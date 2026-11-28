@@ -2401,7 +2401,7 @@
               },
               {
                 "name": "PR_OPENER_TASK_PATTERN",
-                "value": "vikunja-fu-{{.project}}-([0-9]+)-c[0-9]+(?:-retry[0-9]+)?"
+                "value": "vik-([0-9]+)-{{.project}}-follow-up-cmt[0-9]+(?:-retry[0-9]+)?"
               },
               {
                 "name": "PR_OPENER_HEAD_PREFIX",

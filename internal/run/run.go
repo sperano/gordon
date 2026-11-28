@@ -1,14 +1,13 @@
 // Package run defines run identities: which dispatch family a Kelos Task
 // belongs to and the deterministic Task name and branch it gets.
 //
-// A Vikunja task comment follow-up (any of the three modes) and a PR
-// conflict name depart from the legacy TaskSpawner nameTemplates
-// (hollingsworth helm/kelos/templates/commentspawners.yaml,
-// followupspawners.yaml): a Vikunja comment follow-up leads with its task
-// id, vik-<task>-<project>-follow-up-<code><id> (FollowUpKindCode, always
-// the "cmt" code: a Vikunja comment is its own kind of request, same as a
-// GitHub conversation comment), so it sorts with the task's other runs;
-// a PR conflict keeps the conflictspawners.yaml name, pr-conflict-<episode>.
+// A Vikunja task comment follow-up (any of the three modes) departs from
+// the legacy TaskSpawner nameTemplates (hollingsworth
+// helm/kelos/templates/commentspawners.yaml, followupspawners.yaml): it
+// leads with its task id, vik-<task>-<project>-follow-up-<code><id>
+// (FollowUpKindCode, always the "cmt" code: a Vikunja comment is its own
+// kind of request, same as a GitHub conversation comment), so it sorts
+// with the task's other runs.
 // A PR follow-up names its request by a three-letter kind code
 // (FollowUpKindCode) and the request's id; one on an agent pull request
 // leads with its task id, vik-<task>-<workspace>-followup-<pr>-<code><id>,
