@@ -69,6 +69,9 @@ func TestReadinessWaitsForAPendingFollowUp(t *testing.T) {
 		{"another workspace's task-led announcement", func(rd *route.Readiness) {
 			rd.Comments = []event.IssueComment{startNotice("vikunja-5-other-followup-4-rev99")}
 		}, replay.Ledger{}, true},
+		{"another pull request's task-led announcement", func(rd *route.Readiness) {
+			rd.Comments = []event.IssueComment{startNotice("vikunja-5-vigie-followup-44-rev99")}
+		}, replay.Ledger{}, true},
 		{"another review's follow-up", func(rd *route.Readiness) {
 			rd.Tasks = []route.KelosTask{{Name: "pr-followup-vigie-4-r98", Phase: "Succeeded"}}
 		}, replay.Ledger{}, true},

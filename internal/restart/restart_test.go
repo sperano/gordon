@@ -292,13 +292,16 @@ func TestNewestRestartsOlderSuperseded(t *testing.T) {
 
 // TestPullRequestFollowUpsGroupByName: a pull request's follow-ups group
 // by their name without the request kind and id, the three-letter codes
-// and the legacy letters alike, restarts included.
+// and the legacy letters alike, restarts included, and a task-led name
+// groups with the pr-followup- form of the same pull request.
 func TestPullRequestFollowUpsGroupByName(t *testing.T) {
 	cases := map[string][2]string{
-		"task-led codes":   {"vikunja-5-gordon-followup-7-cmt3", "vikunja-5-gordon-followup-7-rev4"},
-		"inline restarted": {"vikunja-5-gordon-followup-7-inl3-retry1", "vikunja-5-gordon-followup-7-cmt4"},
-		"pr-followup code": {"pr-followup-gordon-7-rev3", "pr-followup-gordon-7-cmt4"},
-		"legacy letters":   {"pr-followup-gordon-7-c3", "pr-followup-gordon-7-p4"},
+		"task-led codes":         {"vikunja-5-gordon-followup-7-cmt3", "vikunja-5-gordon-followup-7-rev4"},
+		"inline restarted":       {"vikunja-5-gordon-followup-7-inl3-retry1", "vikunja-5-gordon-followup-7-cmt4"},
+		"pr-followup code":       {"pr-followup-gordon-7-rev3", "pr-followup-gordon-7-cmt4"},
+		"legacy letters":         {"pr-followup-gordon-7-c3", "pr-followup-gordon-7-p4"},
+		"legacy then task-led":   {"pr-followup-gordon-7-c3", "vikunja-5-gordon-followup-7-cmt4"},
+		"task-led then fallback": {"vikunja-5-gordon-followup-7-rev3", "pr-followup-gordon-7-rev4-retry1"},
 	}
 	for name, c := range cases {
 		t.Run(name, func(t *testing.T) {
@@ -319,6 +322,41 @@ func TestPullRequestFollowUpsGroupByName(t *testing.T) {
 			if len(st.decisions) != 2 || st.decisions[0].name != older || st.decisions[0].mark != store.LimitSuperseded ||
 				st.decisions[1].name != newer || st.decisions[1].mark != store.LimitRestarted {
 				t.Errorf("decisions %+v, want %s superseded by %s", st.decisions, older, newer)
+			}
+		})
+	}
+}
+
+// TestFollowUpsOfOtherPullRequestsGroupApart: a task-led follow-up and a
+// pr-followup- one group together only on the same workspace and pull
+// request.
+func TestFollowUpsOfOtherPullRequestsGroupApart(t *testing.T) {
+	cases := map[string][2]string{
+		"other pull request": {"vikunja-5-gordon-followup-7-cmt3", "pr-followup-gordon-77-cmt4"},
+		"other workspace":    {"vikunja-5-gordon-followup-7-cmt3", "pr-followup-vigie-7-cmt4"},
+	}
+	for name, c := range cases {
+		t.Run(name, func(t *testing.T) {
+			labels := map[string]string{"vikunja.spe.quebec/role": "pr-followup"}
+			fu := func(name string, comment int64) store.FailedRun {
+				return store.FailedRun{Name: name, InboxID: 9, Project: "gordon", Identity: run.Identity{Family: run.PRFollowUp,
+					Workspace: "gordon", PR: 7, CommentKind: "c", CommentID: comment, HeadRef: "kelos/vikunja-5"}}
+			}
+			st := &fakeStore{failed: []store.FailedRun{fu(c[0], 3), fu(c[1], 4)}}
+			r, _ := reaper(st, []kelos.Task{
+				stopTask(c[0], 9, labels, "2026-11-20T07:00:00Z", now.Add(-time.Hour)),
+				stopTask(c[1], 9, labels, "2026-11-20T08:00:00Z", now.Add(-time.Hour)),
+			})
+			if err := r.Once(context.Background()); err != nil {
+				t.Fatal(err)
+			}
+			marks := map[string]string{}
+			for _, d := range st.decisions {
+				marks[d.name] = d.mark
+			}
+			want := map[string]string{c[0]: store.LimitRestarted, c[1]: store.LimitRestarted}
+			if !maps.Equal(marks, want) || len(st.decisions) != len(want) {
+				t.Errorf("decisions %+v, want both restarted", st.decisions)
 			}
 		})
 	}
