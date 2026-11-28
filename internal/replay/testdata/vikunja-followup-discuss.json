@@ -59,7 +59,7 @@
         "outcome": "dispatch",
         "runs": [
           {
-            "name": "vikunja-fu-hollingsworth-4302-c90003",
+            "name": "vik-4302-hollingsworth-follow-up-cmt90003",
             "identity": {
               "family": "vikunja-followup-discuss",
               "project": "hollingsworth",
@@ -90,9 +90,9 @@
         ],
         "actions": [
           {
-            "key": "submit-task:kelos/kelos-agents/vikunja-fu-hollingsworth-4302-c90003",
+            "key": "submit-task:kelos/kelos-agents/vik-4302-hollingsworth-follow-up-cmt90003",
             "kind": "submit-task",
-            "target": "kelos/kelos-agents/vikunja-fu-hollingsworth-4302-c90003"
+            "target": "kelos/kelos-agents/vik-4302-hollingsworth-follow-up-cmt90003"
           },
           {
             "key": "react:vikunja/comment/90003:eyes",
@@ -108,12 +108,12 @@
             "detail": "90003"
           },
           {
-            "key": "post-notice:vikunja/task/4302:start:vikunja-fu-hollingsworth-4302-c90003",
+            "key": "post-notice:vikunja/task/4302:start:vik-4302-hollingsworth-follow-up-cmt90003",
             "kind": "post-notice",
             "target": "vikunja/task/4302",
             "value": "start",
-            "detail": "vikunja-fu-hollingsworth-4302-c90003",
-            "after": "submit-task:kelos/kelos-agents/vikunja-fu-hollingsworth-4302-c90003"
+            "detail": "vik-4302-hollingsworth-follow-up-cmt90003",
+            "after": "submit-task:kelos/kelos-agents/vik-4302-hollingsworth-follow-up-cmt90003"
           }
         ]
       }

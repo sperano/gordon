@@ -267,7 +267,7 @@ func TestBusyGroupWaits(t *testing.T) {
 }
 
 func TestNewestRestartsOlderSuperseded(t *testing.T) {
-	older, newer := "vikunja-fu-gordon-5-c3", "vikunja-fu-gordon-5-c4"
+	older, newer := "vik-5-gordon-follow-up-cmt3", "vik-5-gordon-follow-up-cmt4"
 	fu := func(name string, comment int64) store.FailedRun {
 		f := implRun(name, 9, 5, 0)
 		f.Identity = run.Identity{Family: run.VikunjaFollowUp, Project: "gordon", TaskID: 5, CommentID: comment}
@@ -296,12 +296,12 @@ func TestNewestRestartsOlderSuperseded(t *testing.T) {
 // groups with the pr-followup- form of the same pull request.
 func TestPullRequestFollowUpsGroupByName(t *testing.T) {
 	cases := map[string][2]string{
-		"task-led codes":         {"vikunja-5-gordon-followup-7-cmt3", "vikunja-5-gordon-followup-7-rev4"},
-		"inline restarted":       {"vikunja-5-gordon-followup-7-inl3-retry1", "vikunja-5-gordon-followup-7-cmt4"},
+		"task-led codes":         {"vik-5-gordon-followup-7-cmt3", "vik-5-gordon-followup-7-rev4"},
+		"inline restarted":       {"vik-5-gordon-followup-7-inl3-retry1", "vik-5-gordon-followup-7-cmt4"},
 		"pr-followup code":       {"pr-followup-gordon-7-rev3", "pr-followup-gordon-7-cmt4"},
 		"legacy letters":         {"pr-followup-gordon-7-c3", "pr-followup-gordon-7-p4"},
-		"legacy then task-led":   {"pr-followup-gordon-7-c3", "vikunja-5-gordon-followup-7-cmt4"},
-		"task-led then fallback": {"vikunja-5-gordon-followup-7-rev3", "pr-followup-gordon-7-rev4-retry1"},
+		"legacy then task-led":   {"pr-followup-gordon-7-c3", "vik-5-gordon-followup-7-cmt4"},
+		"task-led then fallback": {"vik-5-gordon-followup-7-rev3", "pr-followup-gordon-7-rev4-retry1"},
 	}
 	for name, c := range cases {
 		t.Run(name, func(t *testing.T) {
@@ -332,8 +332,8 @@ func TestPullRequestFollowUpsGroupByName(t *testing.T) {
 // request.
 func TestFollowUpsOfOtherPullRequestsGroupApart(t *testing.T) {
 	cases := map[string][2]string{
-		"other pull request": {"vikunja-5-gordon-followup-7-cmt3", "pr-followup-gordon-77-cmt4"},
-		"other workspace":    {"vikunja-5-gordon-followup-7-cmt3", "pr-followup-vigie-7-cmt4"},
+		"other pull request": {"vik-5-gordon-followup-7-cmt3", "pr-followup-gordon-77-cmt4"},
+		"other workspace":    {"vik-5-gordon-followup-7-cmt3", "pr-followup-vigie-7-cmt4"},
 	}
 	for name, c := range cases {
 		t.Run(name, func(t *testing.T) {
@@ -455,7 +455,7 @@ func TestNotALimitStop(t *testing.T) {
 }
 
 func TestPullRequestRestarts(t *testing.T) {
-	fuName, reviewName, conflictName := "vikunja-5-gordon-followup-7-rev9", "review-gordon-pr-challenger-7-01234567", "pr-conflict-gordon-7"
+	fuName, reviewName, conflictName := "vik-5-gordon-followup-7-rev9", "review-gordon-challenger-7-01234567", "pr-conflict-gordon-7"
 	fu := store.FailedRun{Name: fuName, InboxID: 3, Project: "gordon", Identity: run.Identity{Family: run.PRFollowUp,
 		Workspace: "gordon", PR: 7, CommentKind: "r", CommentID: 9, HeadRef: "kelos/vikunja-5"}}
 	rv := store.FailedRun{Name: reviewName, InboxID: 4, Project: "gordon", Identity: run.Identity{Family: run.PRReview,

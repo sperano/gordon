@@ -66,10 +66,10 @@ var followUpSuffix = regexp.MustCompile(`-(?:[clpr]|` +
 	run.FollowUpKindCode("c") + `|` + run.FollowUpKindCode("l") + `|` + run.FollowUpKindCode("r") + `)\d+$`)
 
 // taskLedFollowUp is a task-led PR follow-up's name without its request
-// kind and id, vikunja-<task>-<workspace>-followup-<pr>; followUpGroup
+// kind and id, vik-<task>-<workspace>-followup-<pr>; followUpGroup
 // rewrites it to pr-followup-<workspace>-<pr>, the fallback form, so both
 // forms of one pull request's follow-ups share a group.
-var taskLedFollowUp = regexp.MustCompile(`^vikunja-\d+-(.+)-followup-(\d+)$`)
+var taskLedFollowUp = regexp.MustCompile(`^vik-\d+-(.+)-followup-(\d+)$`)
 
 // followUpGroup is the pull request a follow-up's name groups on.
 const followUpGroup = "pr-followup-${1}-${2}"
