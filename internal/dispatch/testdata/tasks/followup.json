@@ -17,7 +17,7 @@
       "vikunja.spe.quebec/task": "1624",
       "vikunja.spe.quebec/variant": "claude-opus"
     },
-    "name": "vikunja-fu-gordon-1624-c9001",
+    "name": "vik-1624-gordon-follow-up-cmt9001",
     "namespace": "kelos-agents"
   },
   "spec": {
@@ -413,7 +413,7 @@
               },
               {
                 "name": "PR_OPENER_TASK_PATTERN",
-                "value": "vikunja-fu-gordon-([0-9]+)-c[0-9]+(?:-retry[0-9]+)?"
+                "value": "vik-([0-9]+)-gordon-follow-up-cmt[0-9]+(?:-retry[0-9]+)?"
               },
               {
                 "name": "PR_OPENER_HEAD_PREFIX",

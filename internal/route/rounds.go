@@ -31,9 +31,9 @@ const reviewKind = `(?:[rp]|` + run.ReviewKindCode + `)`
 
 // followUpRun matches a PR follow-up name up to its pull request number,
 // workspace a pattern: pr-followup-<workspace>, or the task-led
-// vikunja-<task>-<workspace>-followup.
+// vik-<task>-<workspace>-followup.
 func followUpRun(workspace string) string {
-	return `(?:pr-followup-` + workspace + `|vikunja-\d+-` + workspace + `-followup)`
+	return `(?:pr-followup-` + workspace + `|vik-\d+-` + workspace + `-followup)`
 }
 
 // reviewRunName is cap_review_rounds.REVIEW_TASK_NAME: a review follow-up

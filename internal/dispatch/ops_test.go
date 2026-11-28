@@ -96,6 +96,20 @@ func TestOpsTask(t *testing.T) {
 	}
 }
 
+// TestFollowUpPROpenerReadsTheTaskID: a Vikunja task comment follow-up's
+// name, vik-<task>-<project>-follow-up-cmt<id>, still leads with the task
+// id its own PR_OPENER_TASK_PATTERN must read back.
+func TestFollowUpPROpenerReadsTheTaskID(t *testing.T) {
+	cfg := fixture(t)
+	rn, _ := prepared(t, cfg, commentCreated(vikunjaTask(gordonID, "in progress")), run.VikunjaFollowUp)
+	if rn.Task == nil {
+		t.Fatal("run has no Task")
+	}
+	if got := prOpenerTaskID(t, rn.Task); got != strconv.Itoa(taskID) {
+		t.Fatalf("the PR opener reads task %q from the follow-up Task name %s", got, rn.Task.Metadata.Name)
+	}
+}
+
 // TestOpsTaskNeedsItsTemplate: without the ops family's entry an ops run
 // is refused, never built from the implementation template.
 func TestOpsTaskNeedsItsTemplate(t *testing.T) {

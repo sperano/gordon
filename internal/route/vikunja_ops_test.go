@@ -194,7 +194,7 @@ func TestOpsFollowUpRunsWithTheUsualProfile(t *testing.T) {
 	fd := family(t, d)
 	expectFamily(t, fd, run.VikunjaFollowUp, route.Dispatch, "")
 	rn := fd.Runs[0]
-	if rn.Name != "vikunja-fu-hollingsworth-5-c9" || rn.Branch != "kelos/vikunja-5" || rn.Identity.Ops ||
+	if rn.Name != "vik-5-hollingsworth-follow-up-cmt9" || rn.Branch != "kelos/vikunja-5" || rn.Identity.Ops ||
 		rn.Profile.Mode != profile.ModeFollowUp || rn.Profile.Profile != profile.ProfileImageBuild ||
 		slices.Contains(rn.Profile.Capabilities, profile.ClusterWrite) {
 		t.Fatalf("follow-up of an ops task %+v", rn)

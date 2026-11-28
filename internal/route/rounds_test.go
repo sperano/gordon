@@ -72,12 +72,12 @@ func TestRoundCapCountsAnnouncedBotRounds(t *testing.T) {
 		{"another PR's run does not count", rounds(2), replay.Ledger{Runs: []route.RunRecord{
 			{Name: "pr-followup-vigie-5-r999", Family: run.PRFollowUp, Workspace: "vigie", PR: 5}}}, route.Dispatch, ""},
 		{"a submitted task-led run counts", rounds(2), replay.Ledger{Runs: []route.RunRecord{
-			{Name: "vikunja-5-vigie-followup-4-rev999-retry1", Family: run.PRFollowUp, Workspace: "vigie", PR: 4}}}, route.Act, route.ReasonRoundCap},
+			{Name: "vik-5-vigie-followup-4-rev999-retry1", Family: run.PRFollowUp, Workspace: "vigie", PR: 4}}}, route.Act, route.ReasonRoundCap},
 		{"a task-led comment run does not count", rounds(2), replay.Ledger{Runs: []route.RunRecord{
-			{Name: "vikunja-5-vigie-followup-4-cmt999", Family: run.PRFollowUp, Workspace: "vigie", PR: 4}}}, route.Dispatch, ""},
-		{"rounds announced by task-led names count", announcedAs(3, "vikunja-5-vigie-followup-4-rev%d"), replay.Ledger{}, route.Act, route.ReasonRoundCap},
+			{Name: "vik-5-vigie-followup-4-cmt999", Family: run.PRFollowUp, Workspace: "vigie", PR: 4}}}, route.Dispatch, ""},
+		{"rounds announced by task-led names count", announcedAs(3, "vik-5-vigie-followup-4-rev%d"), replay.Ledger{}, route.Act, route.ReasonRoundCap},
 		{"rounds announced by coded pr-followup names count", announcedAs(3, "pr-followup-vigie-4-rev%d"), replay.Ledger{}, route.Act, route.ReasonRoundCap},
-		{"another PR's task-led announcements do not count", announcedAs(3, "vikunja-5-vigie-followup-44-rev%d"), replay.Ledger{}, route.Dispatch, ""},
+		{"another PR's task-led announcements do not count", announcedAs(3, "vik-5-vigie-followup-44-rev%d"), replay.Ledger{}, route.Dispatch, ""},
 	}
 	for _, c := range cases {
 		t.Run(c.name, func(t *testing.T) {
@@ -191,9 +191,9 @@ func TestCappedRequestIsNotDraftedOrAnnounced(t *testing.T) {
 	// The same request dispatched below the cap is drafted and announced.
 	fd = family(t, r.Decide(botReview(t, cubic, "**1 issue found**", "now"),
 		route.State{PullRequest: openPR(), History: rounds(0)}, replay.Ledger{}))
-	want := []string{"submit-task:kelos/kelos-agents/vikunja-5-vigie-followup-4-rev88",
+	want := []string{"submit-task:kelos/kelos-agents/vik-5-vigie-followup-4-rev88",
 		"add-label:github/sperano/vigie/pull/4:kelos:follow-up", "convert-to-draft:github/sperano/vigie/pull/4",
-		"post-notice:github/sperano/vigie/pull/4:start:vikunja-5-vigie-followup-4-rev88"}
+		"post-notice:github/sperano/vigie/pull/4:start:vik-5-vigie-followup-4-rev88"}
 	if got := keys(fd.Actions); !slices.Equal(got, want) {
 		t.Errorf("actions %v, want %v", got, want)
 	}

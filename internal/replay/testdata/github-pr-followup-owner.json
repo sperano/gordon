@@ -58,7 +58,7 @@
         "outcome": "dispatch",
         "runs": [
           {
-            "name": "vikunja-4401-vigie-followup-42-cmt700001",
+            "name": "vik-4401-vigie-followup-42-cmt700001",
             "branch": "kelos/vikunja-4401",
             "identity": {
               "family": "pr-followup",
@@ -93,9 +93,9 @@
         ],
         "actions": [
           {
-            "key": "submit-task:kelos/kelos-agents/vikunja-4401-vigie-followup-42-cmt700001",
+            "key": "submit-task:kelos/kelos-agents/vik-4401-vigie-followup-42-cmt700001",
             "kind": "submit-task",
-            "target": "kelos/kelos-agents/vikunja-4401-vigie-followup-42-cmt700001"
+            "target": "kelos/kelos-agents/vik-4401-vigie-followup-42-cmt700001"
           },
           {
             "key": "react:github/sperano/vigie/c/700001:eyes",
@@ -117,12 +117,12 @@
             "after": "add-label:github/sperano/vigie/pull/42:kelos:follow-up"
           },
           {
-            "key": "post-notice:github/sperano/vigie/pull/42:start:vikunja-4401-vigie-followup-42-cmt700001",
+            "key": "post-notice:github/sperano/vigie/pull/42:start:vik-4401-vigie-followup-42-cmt700001",
             "kind": "post-notice",
             "target": "github/sperano/vigie/pull/42",
             "value": "start",
-            "detail": "vikunja-4401-vigie-followup-42-cmt700001",
-            "after": "submit-task:kelos/kelos-agents/vikunja-4401-vigie-followup-42-cmt700001"
+            "detail": "vik-4401-vigie-followup-42-cmt700001",
+            "after": "submit-task:kelos/kelos-agents/vik-4401-vigie-followup-42-cmt700001"
           }
         ]
       }

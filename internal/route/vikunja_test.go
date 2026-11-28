@@ -160,12 +160,12 @@ func TestFreshProjectWins(t *testing.T) {
 	expect(t, gone, route.Stale, route.ReasonProjectNotConfigured)
 	c := r.Decide(comment(t, task(5, 136, nil, "claude-opus"), 9, "<p>/gordon go</p>", "eric"),
 		route.State{Task: fresh(5, 139, nil, "claude-opus")}, replay.Ledger{})
-	if fd := family(t, c); len(fd.Runs) != 1 || fd.Runs[0].Name != "vikunja-fu-lucarne-5-c9" {
+	if fd := family(t, c); len(fd.Runs) != 1 || fd.Runs[0].Name != "vik-5-lucarne-follow-up-cmt9" {
 		t.Errorf("moved task comment runs %+v", fd.Runs)
 	}
 	in := r.Decide(comment(t, task(5, 99, nil, "claude-opus"), 9, "<p>/gordon go</p>", "eric"),
 		route.State{Task: fresh(5, 139, nil, "claude-opus")}, replay.Ledger{})
-	if fd := family(t, in); fd.Outcome != route.Dispatch || len(fd.Runs) != 1 || fd.Runs[0].Name != "vikunja-fu-lucarne-5-c9" {
+	if fd := family(t, in); fd.Outcome != route.Dispatch || len(fd.Runs) != 1 || fd.Runs[0].Name != "vik-5-lucarne-follow-up-cmt9" {
 		t.Errorf("comment on a task moved into a project: %s runs %+v", fd.Outcome, fd.Runs)
 	}
 	between := r.Decide(comment(t, task(5, 99, nil, "claude-opus"), 9, "<p>/gordon go</p>", "eric"),
@@ -184,7 +184,7 @@ func TestTaskCommentModes(t *testing.T) {
 		t.Errorf("pr open follow-up branch %q", fd.Runs[0].Branch)
 	}
 	exists := r.Decide(comment(t, task(5, 136, nil, "claude-opus"), 9, text, "eric"), route.State{Task: fresh(5, 136, nil, "claude-opus")},
-		replay.Ledger{Runs: []route.RunRecord{{Name: "vikunja-fu-sillage-5-c9", Exists: true}}})
+		replay.Ledger{Runs: []route.RunRecord{{Name: "vik-5-sillage-follow-up-cmt9", Exists: true}}})
 	fd = family(t, exists)
 	expectFamily(t, fd, run.VikunjaFollowUpAnswer, route.Duplicate, route.ReasonRunExists)
 	if len(fd.Actions) != 0 {

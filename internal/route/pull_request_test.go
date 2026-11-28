@@ -37,8 +37,8 @@ func prEvent(t *testing.T, o prOpts) event.Delivery {
 
 // reviewDispatch is one reviewer's submission and the supersede of the
 // older heads' reviews that waits for it.
-var reviewDispatch = []string{"submit-task:kelos/kelos-agents/vikunja-5-vigie-pr-challenger-4-abc12345",
-	"supersede-reviews:kelos/kelos-agents/vikunja-5-vigie-pr-challenger-4-abc12345"}
+var reviewDispatch = []string{"submit-task:kelos/kelos-agents/vik-5-vigie-challenger-4-abc12345",
+	"supersede-reviews:kelos/kelos-agents/vik-5-vigie-challenger-4-abc12345"}
 
 func TestReviewGates(t *testing.T) {
 	r := router()
@@ -103,9 +103,9 @@ func TestReviewRunNameFromFreshBranch(t *testing.T) {
 		want string
 	}{
 		{"agent branch", prOpts{action: "opened", author: "sperano", head: "feature"}, openPR(),
-			"vikunja-5-vigie-pr-challenger-4-abc12345"},
+			"vik-5-vigie-challenger-4-abc12345"},
 		{"other branch", prOpts{action: "synchronize", author: "sperano", head: "kelos/vikunja-5"}, other,
-			"review-vigie-pr-challenger-4-abc12345"},
+			"review-vigie-challenger-4-abc12345"},
 	}
 	for _, c := range cases {
 		t.Run(c.name, func(t *testing.T) {
@@ -122,14 +122,14 @@ func TestReviewRunsDeduplicateAndRefuse(t *testing.T) {
 	o := prOpts{action: "synchronize", author: "sperano", head: "feature"}
 	pr := openPR()
 	pr.Files = []string{"cmd/main.go"}
-	led := replay.Ledger{Runs: []route.RunRecord{{Name: "vikunja-5-vigie-pr-challenger-4-abc12345", Active: true}}}
+	led := replay.Ledger{Runs: []route.RunRecord{{Name: "vik-5-vigie-challenger-4-abc12345", Active: true}}}
 	fd := family(t, r.Decide(prEvent(t, o), route.State{PullRequest: pr}, led))
-	if fd.Outcome != route.Dispatch || len(fd.Runs) != 1 || fd.Runs[0].Name != "vikunja-5-vigie-idiomatic-go-4-abc12345" {
+	if fd.Outcome != route.Dispatch || len(fd.Runs) != 1 || fd.Runs[0].Name != "vik-5-vigie-idiomatic-go-4-abc12345" {
 		t.Errorf("partial duplicate: %+v", fd)
 	}
-	allActive := replay.Ledger{Runs: append(slices.Clone(led.Runs), route.RunRecord{Name: "vikunja-5-vigie-idiomatic-go-4-abc12345", Active: true})}
+	allActive := replay.Ledger{Runs: append(slices.Clone(led.Runs), route.RunRecord{Name: "vik-5-vigie-idiomatic-go-4-abc12345", Active: true})}
 	expectFamily(t, family(t, r.Decide(prEvent(t, o), route.State{PullRequest: pr}, allActive)), run.PRReview, route.Duplicate, route.ReasonRunActive)
-	led.Runs = append(led.Runs, route.RunRecord{Name: "vikunja-5-vigie-idiomatic-go-4-abc12345", Exists: true})
+	led.Runs = append(led.Runs, route.RunRecord{Name: "vik-5-vigie-idiomatic-go-4-abc12345", Exists: true})
 	expectFamily(t, family(t, r.Decide(prEvent(t, o), route.State{PullRequest: pr}, led)), run.PRReview, route.Duplicate, route.ReasonRunExists)
 	none := router()
 	none.Config.CommonReviewer = nil

@@ -89,8 +89,8 @@ func TestPRCommentGates(t *testing.T) {
 	draft := openPR()
 	draft.Draft = true
 	fd := family(t, r.Decide(body(), route.State{PullRequest: draft}, replay.Ledger{}))
-	want := []string{"submit-task:kelos/kelos-agents/vikunja-5-vigie-followup-4-cmt77", "react:github/sperano/vigie/c/77:eyes",
-		"post-notice:github/sperano/vigie/pull/4:start:vikunja-5-vigie-followup-4-cmt77"}
+	want := []string{"submit-task:kelos/kelos-agents/vik-5-vigie-followup-4-cmt77", "react:github/sperano/vigie/c/77:eyes",
+		"post-notice:github/sperano/vigie/pull/4:start:vik-5-vigie-followup-4-cmt77"}
 	if got := keys(fd.Actions); !slices.Equal(got, want) {
 		t.Errorf("draft PR actions %v, want %v", got, want)
 	}
@@ -102,7 +102,7 @@ func TestBotSuggestionsNeedOptIn(t *testing.T) {
 		route.State{PullRequest: openPR("kelos:fix-suggestions"), History: &route.PRHistory{}}, replay.Ledger{})
 	fd := family(t, d)
 	expectFamily(t, fd, run.PRFollowUp, route.Dispatch, "")
-	if fd.Runs[0].Name != "vikunja-5-vigie-followup-4-rev88" || fd.Runs[0].Profile.Variant != "claude-opus" {
+	if fd.Runs[0].Name != "vik-5-vigie-followup-4-rev88" || fd.Runs[0].Profile.Variant != "claude-opus" {
 		t.Errorf("run %s variant %s", fd.Runs[0].Name, fd.Runs[0].Profile.Variant)
 	}
 	cubic := r.Decide(ghDelivery(t, "pull_request_review", review("cubic-dev-ai[bot]", "**3 issues found** across 2 files")),
@@ -151,15 +151,15 @@ func TestTaskNameTooLongIsRejected(t *testing.T) {
 
 func TestPRFollowUpExistingRunReplaysWrites(t *testing.T) {
 	r := router()
-	const name = "vikunja-5-vigie-followup-4-cmt77"
+	const name = "vik-5-vigie-followup-4-cmt77"
 	owner := ghDelivery(t, "issue_comment", issueComment("created", "sperano", "/gordon\nplease", true))
 	bot := ghDelivery(t, "pull_request_review", review("cubic-dev-ai[bot]", "**3 issues found**"))
 	react := "react:github/sperano/vigie/c/77:eyes"
 	drafts := []string{"add-label:github/sperano/vigie/pull/4:kelos:follow-up", "convert-to-draft:github/sperano/vigie/pull/4"}
 	active := replay.Ledger{Runs: []route.RunRecord{{Name: name, Active: true}}}
 	finished := replay.Ledger{Runs: []route.RunRecord{{Name: name, Exists: true}}}
-	botActive := replay.Ledger{Runs: []route.RunRecord{{Name: "vikunja-5-vigie-followup-4-rev88", Active: true}}}
-	botFinished := replay.Ledger{Runs: []route.RunRecord{{Name: "vikunja-5-vigie-followup-4-rev88", Exists: true}}}
+	botActive := replay.Ledger{Runs: []route.RunRecord{{Name: "vik-5-vigie-followup-4-rev88", Active: true}}}
+	botFinished := replay.Ledger{Runs: []route.RunRecord{{Name: "vik-5-vigie-followup-4-rev88", Exists: true}}}
 	cases := []struct {
 		name    string
 		d       event.Delivery
@@ -198,9 +198,9 @@ func TestOwnerReactionTargetsNodeID(t *testing.T) {
 	noNode := issueComment("created", "sperano", "/gordon go", true)
 	delete(noNode["comment"].(map[string]any), "node_id")
 	fd = family(t, r.Decide(ghDelivery(t, "issue_comment", noNode), st, replay.Ledger{}))
-	want := []string{"submit-task:kelos/kelos-agents/vikunja-5-vigie-followup-4-cmt77",
+	want := []string{"submit-task:kelos/kelos-agents/vik-5-vigie-followup-4-cmt77",
 		"add-label:github/sperano/vigie/pull/4:kelos:follow-up", "convert-to-draft:github/sperano/vigie/pull/4",
-		"post-notice:github/sperano/vigie/pull/4:start:vikunja-5-vigie-followup-4-cmt77"}
+		"post-notice:github/sperano/vigie/pull/4:start:vik-5-vigie-followup-4-cmt77"}
 	if got := keys(fd.Actions); !slices.Equal(got, want) {
 		t.Errorf("no node id actions %v, want %v", got, want)
 	}
