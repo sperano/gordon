@@ -290,6 +290,40 @@ func TestNewestRestartsOlderSuperseded(t *testing.T) {
 	}
 }
 
+// TestPullRequestFollowUpsGroupByName: a pull request's follow-ups group
+// by their name without the request kind and id, the three-letter codes
+// and the legacy letters alike, restarts included.
+func TestPullRequestFollowUpsGroupByName(t *testing.T) {
+	cases := map[string][2]string{
+		"task-led codes":   {"vikunja-5-gordon-followup-7-cmt3", "vikunja-5-gordon-followup-7-rev4"},
+		"inline restarted": {"vikunja-5-gordon-followup-7-inl3-retry1", "vikunja-5-gordon-followup-7-cmt4"},
+		"pr-followup code": {"pr-followup-gordon-7-rev3", "pr-followup-gordon-7-cmt4"},
+		"legacy letters":   {"pr-followup-gordon-7-c3", "pr-followup-gordon-7-p4"},
+	}
+	for name, c := range cases {
+		t.Run(name, func(t *testing.T) {
+			older, newer := c[0], c[1]
+			fu := func(name string, comment int64) store.FailedRun {
+				return store.FailedRun{Name: name, InboxID: 9, Project: "gordon", Identity: run.Identity{Family: run.PRFollowUp,
+					Workspace: "gordon", PR: 7, CommentKind: "c", CommentID: comment, HeadRef: "kelos/vikunja-5"}}
+			}
+			labels := map[string]string{"vikunja.spe.quebec/role": "pr-followup"}
+			st := &fakeStore{failed: []store.FailedRun{fu(newer, 4), fu(older, 3)}}
+			r, _ := reaper(st, []kelos.Task{
+				stopTask(newer, 9, labels, "2026-11-20T08:00:00Z", now.Add(-time.Hour)),
+				stopTask(older, 9, labels, "2026-11-20T07:00:00Z", now.Add(-time.Hour)),
+			})
+			if err := r.Once(context.Background()); err != nil {
+				t.Fatal(err)
+			}
+			if len(st.decisions) != 2 || st.decisions[0].name != older || st.decisions[0].mark != store.LimitSuperseded ||
+				st.decisions[1].name != newer || st.decisions[1].mark != store.LimitRestarted {
+				t.Errorf("decisions %+v, want %s superseded by %s", st.decisions, older, newer)
+			}
+		})
+	}
+}
+
 func TestGiveUpAfterTheLastRestart(t *testing.T) {
 	name := "vikunja-5-gordon-opus-retry3"
 	st := &fakeStore{failed: []store.FailedRun{implRun(name, 9, 5, 3)}}
@@ -383,7 +417,7 @@ func TestNotALimitStop(t *testing.T) {
 }
 
 func TestPullRequestRestarts(t *testing.T) {
-	fuName, reviewName, conflictName := "pr-followup-gordon-7-r9", "review-gordon-pr-challenger-7-01234567", "pr-conflict-gordon-7"
+	fuName, reviewName, conflictName := "vikunja-5-gordon-followup-7-rev9", "review-gordon-pr-challenger-7-01234567", "pr-conflict-gordon-7"
 	fu := store.FailedRun{Name: fuName, InboxID: 3, Project: "gordon", Identity: run.Identity{Family: run.PRFollowUp,
 		Workspace: "gordon", PR: 7, CommentKind: "r", CommentID: 9, HeadRef: "kelos/vikunja-5"}}
 	rv := store.FailedRun{Name: reviewName, InboxID: 4, Project: "gordon", Identity: run.Identity{Family: run.PRReview,

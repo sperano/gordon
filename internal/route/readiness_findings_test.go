@@ -51,6 +51,24 @@ func TestReadinessWaitsForAPendingFollowUp(t *testing.T) {
 			c.Author = "mallory"
 			rd.Comments = []event.IssueComment{c}
 		}, replay.Ledger{}, true},
+		{"its task-led follow-up Task exists", func(rd *route.Readiness) {
+			rd.Tasks = []route.KelosTask{{Name: "vikunja-5-vigie-followup-4-rev99-retry1", Phase: "Succeeded"}}
+		}, replay.Ledger{}, false},
+		{"Gordon's finished task-led follow-up run", func(*route.Readiness) {}, replay.Ledger{Runs: []route.RunRecord{{
+			Name: "vikunja-5-vigie-followup-4-rev99", Family: "pr-followup", Workspace: "vigie", PR: 4}}}, false},
+		{"announced on the PR by its task-led name", func(rd *route.Readiness) {
+			rd.Comments = []event.IssueComment{startNotice("vikunja-5-vigie-followup-4-rev99")}
+		}, replay.Ledger{}, false},
+		{"announced on the PR by its coded name", func(rd *route.Readiness) {
+			rd.Comments = []event.IssueComment{startNotice("pr-followup-vigie-4-rev99")}
+		}, replay.Ledger{}, false},
+		{"a task-led comment follow-up with the review's id", func(rd *route.Readiness) {
+			rd.Tasks = []route.KelosTask{{Name: "vikunja-5-vigie-followup-4-cmt99", Phase: "Succeeded"}}
+			rd.Comments = []event.IssueComment{startNotice("vikunja-5-vigie-followup-4-cmt99")}
+		}, replay.Ledger{}, true},
+		{"another workspace's task-led announcement", func(rd *route.Readiness) {
+			rd.Comments = []event.IssueComment{startNotice("vikunja-5-other-followup-4-rev99")}
+		}, replay.Ledger{}, true},
 		{"another review's follow-up", func(rd *route.Readiness) {
 			rd.Tasks = []route.KelosTask{{Name: "pr-followup-vigie-4-r98", Phase: "Succeeded"}}
 		}, replay.Ledger{}, true},

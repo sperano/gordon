@@ -19,7 +19,7 @@
       "vikunja.spe.quebec/variant": "claude-opus",
       "vikunja.spe.quebec/workspace": "gordon"
     },
-    "name": "pr-followup-gordon-7-c555",
+    "name": "vikunja-1624-gordon-followup-7-cmt555",
     "namespace": "kelos-agents"
   },
   "spec": {

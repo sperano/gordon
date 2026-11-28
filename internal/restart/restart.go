@@ -60,8 +60,10 @@ const (
 // model never stop at a limit and hold no group.
 var modelFreeRoles = []string{"conflict-reconcile", "merge-close", "pr-open", "pr-readiness"}
 
-// followUpSuffix is limit_reaper.FOLLOW_UP_SUFFIX.
-var followUpSuffix = regexp.MustCompile(`-[clpr]\d+$`)
+// followUpSuffix is limit_reaper.FOLLOW_UP_SUFFIX: a follow-up's request
+// kind and id, the legacy letter or a run.FollowUpKindCode.
+var followUpSuffix = regexp.MustCompile(`-(?:[clpr]|` +
+	run.FollowUpKindCode("c") + `|` + run.FollowUpKindCode("l") + `|` + run.FollowUpKindCode("r") + `)\d+$`)
 
 // Store is the part of the store the pass uses.
 type Store interface {
