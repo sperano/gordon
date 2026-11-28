@@ -9,6 +9,7 @@ import (
 	"github.com/sperano/gordon/internal/event"
 	"github.com/sperano/gordon/internal/notice"
 	"github.com/sperano/gordon/internal/profile"
+	"github.com/sperano/gordon/internal/run"
 )
 
 // Review-round cap reasons (cap_review_rounds.py), decided before the
@@ -24,13 +25,24 @@ const (
 	NoticeSuggestionsCap = notice.SuggestionsCap
 )
 
+// reviewKind matches the request kind of a review follow-up's name: the
+// legacy webhook's r and poller's p, and run.ReviewKindCode.
+const reviewKind = `(?:[rp]|` + run.ReviewKindCode + `)`
+
+// followUpRun matches a PR follow-up name up to its pull request number,
+// workspace a pattern: pr-followup-<workspace>, or the task-led
+// vikunja-<task>-<workspace>-followup.
+func followUpRun(workspace string) string {
+	return `(?:pr-followup-` + workspace + `|vikunja-\d+-` + workspace + `-followup)`
+}
+
 // reviewRunName is cap_review_rounds.REVIEW_TASK_NAME: a review follow-up
-// run (the webhook's -r, the poller's -p), restarts included.
-var reviewRunName = regexp.MustCompile(`^pr-followup-.+-(\d+)-[rp](\d+)(?:-retry\d+)?$`)
+// run, restarts included.
+var reviewRunName = regexp.MustCompile(`^` + followUpRun(`.+`) + `-(\d+)-` + reviewKind + `(\d+)(?:-retry\d+)?$`)
 
 // startedRun is cap_review_rounds.START_COMMENT_TASK for one pull request.
 func startedRun(number int) *regexp.Regexp {
-	return regexp.MustCompile("`pr-followup-[^`]+-" + strconv.Itoa(number) + "-[rp](\\d+)(?:-retry\\d+)?`")
+	return regexp.MustCompile("`" + followUpRun("[^`]+") + "-" + strconv.Itoa(number) + "-" + reviewKind + "(\\d+)(?:-retry\\d+)?`")
 }
 
 // capsOn reports whether a review-round cap is configured.

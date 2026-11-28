@@ -151,8 +151,10 @@ func (t Task) InBucket(title string) bool { return contains(t.Buckets, title) }
 // GitHub is the part of a GitHub delivery Gordon routes on.
 type GitHub struct {
 	Repository string
-	// CommentKind is the legacy follow-up Task-name letter: 'c' issue
-	// comment, 'l' inline review comment, 'r' review; 0 otherwise.
+	// CommentKind is the request kind letter of the request key and
+	// action targets: 'c' issue comment, 'l' inline review comment, 'r'
+	// review; 0 otherwise. A follow-up's Task name carries its
+	// run.FollowUpKindCode instead.
 	CommentKind byte
 	CommentID   int64
 	// CommentNodeID is the comment's or review's GraphQL node id, which

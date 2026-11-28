@@ -60,8 +60,19 @@ const (
 // model never stop at a limit and hold no group.
 var modelFreeRoles = []string{"conflict-reconcile", "merge-close", "pr-open", "pr-readiness"}
 
-// followUpSuffix is limit_reaper.FOLLOW_UP_SUFFIX.
-var followUpSuffix = regexp.MustCompile(`-[clpr]\d+$`)
+// followUpSuffix is limit_reaper.FOLLOW_UP_SUFFIX: a follow-up's request
+// kind and id, the legacy letter or a run.FollowUpKindCode.
+var followUpSuffix = regexp.MustCompile(`-(?:[clpr]|` +
+	run.FollowUpKindCode("c") + `|` + run.FollowUpKindCode("l") + `|` + run.FollowUpKindCode("r") + `)\d+$`)
+
+// taskLedFollowUp is a task-led PR follow-up's name without its request
+// kind and id, vikunja-<task>-<workspace>-followup-<pr>; followUpGroup
+// rewrites it to pr-followup-<workspace>-<pr>, the fallback form, so both
+// forms of one pull request's follow-ups share a group.
+var taskLedFollowUp = regexp.MustCompile(`^vikunja-\d+-(.+)-followup-(\d+)$`)
+
+// followUpGroup is the pull request a follow-up's name groups on.
+const followUpGroup = "pr-followup-${1}-${2}"
 
 // Store is the part of the store the pass uses.
 type Store interface {
@@ -168,7 +179,8 @@ func (r *Reaper) sort(ctx context.Context, failed []store.FailedRun, tasks []kel
 
 // groupKey is limit_reaper.group_key: one Vikunja task, one reviewer on
 // one pull request (any head), or one pull request's follow-ups (the
-// name without its comment or review id).
+// name without its comment or review id, the task-led and pr-followup-
+// forms alike).
 func groupKey(t kelos.Task) string {
 	l := t.Metadata.Labels
 	if id, ok := l[taskLabel]; ok {
@@ -177,7 +189,8 @@ func groupKey(t kelos.Task) string {
 	if l[roleLabel] == reviewRole {
 		return strings.Join([]string{reviewRole, l[workspaceLabel], l[reviewerLabel], l[prLabel]}, "\x00")
 	}
-	return "name\x00" + followUpSuffix.ReplaceAllString(run.StripRetry(t.Metadata.Name), "")
+	name := followUpSuffix.ReplaceAllString(run.StripRetry(t.Metadata.Name), "")
+	return "name\x00" + taskLedFollowUp.ReplaceAllString(name, followUpGroup)
 }
 
 // group restarts the newest stop of a group and supersedes the others.

@@ -1,10 +1,14 @@
 // Package run defines run identities: which dispatch family a Kelos Task
 // belongs to and the deterministic Task name and branch it gets.
 //
-// Follow-up, PR follow-up and conflict names are the legacy TaskSpawner
+// Vikunja follow-up and conflict names are the legacy TaskSpawner
 // nameTemplates (hollingsworth helm/kelos/templates/commentspawners.yaml,
-// followupspawners.yaml), because pod hooks (followup_queued_notice.py)
-// match them. A review of an agent pull request (branch
+// followupspawners.yaml). A PR follow-up names its request by a
+// three-letter kind code (FollowUpKindCode) and the request's id; one on
+// an agent pull request leads with its task id,
+// vikunja-<task>-<workspace>-followup-<pr>-<code><id>, and any other, or
+// one that name would make too long, is
+// pr-followup-<workspace>-<pr>-<code><id>. A review of an agent pull request (branch
 // kelos/vikunja-<task>) leads with its task id,
 // vikunja-<task>-<workspace>-<reviewer>-<pr>-<sha8>; any other review,
 // and one that name would make too long, keeps the reviewspawners.yaml
@@ -113,7 +117,7 @@ type Identity struct {
 	Reviewer  string `json:"reviewer,omitempty"`
 	TaskID    int64  `json:"task_id,omitempty"`
 	CommentID int64  `json:"comment_id,omitempty"`
-	// CommentKind is the follow-up letter: c, l, r (GitHub) or p (poller).
+	// CommentKind is the follow-up letter: c, l or r (event.CommentKind*).
 	CommentKind string `json:"comment_kind,omitempty"`
 	PR          int    `json:"pr,omitempty"`
 	HeadSHA     string `json:"head_sha,omitempty"`
@@ -192,7 +196,7 @@ func (i Identity) baseName(suffix string) string {
 		// between deliveries still deduplicates (commentspawners.yaml).
 		return fmt.Sprintf("vikunja-fu-%s-%d-c%d", i.Project, i.TaskID, i.CommentID)
 	case PRFollowUp:
-		return fmt.Sprintf("pr-followup-%s-%d-%s%d", i.Workspace, i.PR, i.CommentKind, i.CommentID)
+		return i.followUpName(suffix)
 	case PRReview:
 		return i.reviewName(suffix)
 	case PRConflict:
@@ -233,6 +237,47 @@ func (i Identity) reviewName(suffix string) string {
 		}
 	}
 	return reviewNamePrefix + "-" + rest
+}
+
+// followUpNameKind is the word a task-led PR follow-up name carries
+// between its workspace and pull request number.
+const followUpNameKind = "followup"
+
+// followUpKindCodes are the three-letter codes a PR follow-up's name
+// gives its request kind (event.CommentKind*'s letters).
+var followUpKindCodes = map[string]string{
+	"c": "cmt", // a pull-request conversation comment
+	"l": "inl", // an inline review comment
+	"r": ReviewKindCode,
+}
+
+// ReviewKindCode is the code of a review request: the review-round cap
+// counts the follow-ups whose name carries it.
+const ReviewKindCode = "rev"
+
+// FollowUpKindCode is the code a PR follow-up's name carries for a
+// request kind letter; an unknown letter stays as it is.
+func FollowUpKindCode(kind string) string {
+	if code, ok := followUpKindCodes[kind]; ok {
+		return code
+	}
+	return kind
+}
+
+// followUpName leads an agent pull request's follow-up with its Vikunja
+// task id, vikunja-<task>-<workspace>-followup-<pr>-<code><id>, so it
+// sorts with the task's other runs. A follow-up on any other branch, or
+// one whose task-led name and suffix would not fit MaxNameLength, is
+// pr-followup-<workspace>-<pr>-<code><id>.
+func (i Identity) followUpName(suffix string) string {
+	request := fmt.Sprintf("%d-%s%d", i.PR, FollowUpKindCode(i.CommentKind), i.CommentID)
+	if task, ok := TaskIDFromBranch(i.HeadRef); ok {
+		name := fmt.Sprintf("%s-%d-%s-%s-%s", agentNamePrefix, task, i.Workspace, followUpNameKind, request)
+		if len(name)+len(suffix) <= MaxNameLength {
+			return name
+		}
+	}
+	return fmt.Sprintf("%s-%s-%s", PRFollowUp, i.Workspace, request)
 }
 
 func short(sha string) string { return prefix(sha, shortSHALength) }

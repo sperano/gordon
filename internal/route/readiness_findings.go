@@ -108,7 +108,7 @@ func (f *reviewState) followUpExists(review int64) bool {
 func (f *reviewState) announced(review int64) bool {
 	authors := f.g.r.Config.Policy.PullRequestAuthors
 	for _, w := range f.g.r.workspaces(f.pr.Repository) {
-		re := regexp.MustCompile(fmt.Sprintf("`pr-followup-%s-%d-[rp]%d(?:-retry\\d+)?`", regexp.QuoteMeta(w), f.pr.Number, review))
+		re := regexp.MustCompile(fmt.Sprintf("`%s-%d-%s%d(?:-retry\\d+)?`", followUpRun(regexp.QuoteMeta(w)), f.pr.Number, reviewKind, review))
 		if slices.ContainsFunc(f.history.Comments, func(c event.IssueComment) bool {
 			return slices.Contains(authors, c.Author) && re.MatchString(c.Body)
 		}) {

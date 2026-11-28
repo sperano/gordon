@@ -3,6 +3,7 @@ package route_test
 import (
 	"fmt"
 	"slices"
+	"strings"
 	"testing"
 
 	"github.com/sperano/gordon/internal/event"
@@ -37,6 +38,16 @@ func rounds(n int) *route.PRHistory {
 	return h
 }
 
+// announcedAs is rounds(n) with each start notice naming its run by
+// format, which takes the review id.
+func announcedAs(n int, format string) *route.PRHistory {
+	h := rounds(n)
+	for i := range h.Comments {
+		h.Comments[i].Body = fmt.Sprintf("| KELOS TASK | `"+format+"` |", h.Reviews[i].ID)
+	}
+	return h
+}
+
 func botReview(t *testing.T, sender, body, commit string) event.Delivery {
 	b := review(sender, body)
 	b["review"].(map[string]any)["commit_id"] = commit
@@ -60,10 +71,17 @@ func TestRoundCapCountsAnnouncedBotRounds(t *testing.T) {
 			{Name: "pr-followup-vigie-4-r999", Family: run.PRFollowUp, Workspace: "vigie", PR: 4}}}, route.Act, route.ReasonRoundCap},
 		{"another PR's run does not count", rounds(2), replay.Ledger{Runs: []route.RunRecord{
 			{Name: "pr-followup-vigie-5-r999", Family: run.PRFollowUp, Workspace: "vigie", PR: 5}}}, route.Dispatch, ""},
+		{"a submitted task-led run counts", rounds(2), replay.Ledger{Runs: []route.RunRecord{
+			{Name: "vikunja-5-vigie-followup-4-rev999-retry1", Family: run.PRFollowUp, Workspace: "vigie", PR: 4}}}, route.Act, route.ReasonRoundCap},
+		{"a task-led comment run does not count", rounds(2), replay.Ledger{Runs: []route.RunRecord{
+			{Name: "vikunja-5-vigie-followup-4-cmt999", Family: run.PRFollowUp, Workspace: "vigie", PR: 4}}}, route.Dispatch, ""},
+		{"rounds announced by task-led names count", announcedAs(3, "vikunja-5-vigie-followup-4-rev%d"), replay.Ledger{}, route.Act, route.ReasonRoundCap},
+		{"rounds announced by coded pr-followup names count", announcedAs(3, "pr-followup-vigie-4-rev%d"), replay.Ledger{}, route.Act, route.ReasonRoundCap},
+		{"another PR's task-led announcements do not count", announcedAs(3, "vikunja-5-vigie-followup-44-rev%d"), replay.Ledger{}, route.Dispatch, ""},
 	}
 	for _, c := range cases {
 		t.Run(c.name, func(t *testing.T) {
-			if c.name == "a submitted run not announced yet counts" {
+			if strings.HasPrefix(c.name, "a submitted") || strings.HasPrefix(c.name, "a task-led") {
 				c.h.Reviews = append(c.h.Reviews, event.Review{ID: 999, Author: kelosBot, Body: blocking})
 			}
 			fd := family(t, r.Decide(d, route.State{PullRequest: openPR(), History: c.h}, c.led))
@@ -173,9 +191,9 @@ func TestCappedRequestIsNotDraftedOrAnnounced(t *testing.T) {
 	// The same request dispatched below the cap is drafted and announced.
 	fd = family(t, r.Decide(botReview(t, cubic, "**1 issue found**", "now"),
 		route.State{PullRequest: openPR(), History: rounds(0)}, replay.Ledger{}))
-	want := []string{"submit-task:kelos/kelos-agents/pr-followup-vigie-4-r88",
+	want := []string{"submit-task:kelos/kelos-agents/vikunja-5-vigie-followup-4-rev88",
 		"add-label:github/sperano/vigie/pull/4:kelos:follow-up", "convert-to-draft:github/sperano/vigie/pull/4",
-		"post-notice:github/sperano/vigie/pull/4:start:pr-followup-vigie-4-r88"}
+		"post-notice:github/sperano/vigie/pull/4:start:vikunja-5-vigie-followup-4-rev88"}
 	if got := keys(fd.Actions); !slices.Equal(got, want) {
 		t.Errorf("actions %v, want %v", got, want)
 	}
