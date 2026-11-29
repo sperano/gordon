@@ -48,6 +48,8 @@ type mintServer struct {
 	bodies []map[string]any
 	auth   []string
 	status int
+	// header is set on every answer (rate-limit headers).
+	header map[string]string
 	expiry time.Time
 	// held, when set, has the first mint signal arrived and wait for
 	// release before answering.
@@ -69,6 +71,9 @@ func newMint(t *testing.T) *mintServer {
 		_ = json.NewDecoder(r.Body).Decode(&body)
 		m.bodies = append(m.bodies, body)
 		m.auth = append(m.auth, r.Header.Get("Authorization"))
+		for k, v := range m.header {
+			w.Header().Set(k, v)
+		}
 		w.WriteHeader(m.status)
 		if m.status == http.StatusCreated {
 			_ = json.NewEncoder(w).Encode(map[string]any{"token": "ghs_" + body["repositories"].([]any)[0].(string),
@@ -224,19 +229,28 @@ func TestTokenIsRenewedBeforeExpiry(t *testing.T) {
 
 func TestTokenRefusals(t *testing.T) {
 	for _, tc := range []struct {
-		status  int
-		refused bool
-	}{{http.StatusUnprocessableEntity, true}, {http.StatusForbidden, true}, {http.StatusBadGateway, false},
-		{http.StatusTooManyRequests, false}} {
+		name             string
+		status           int
+		header           map[string]string
+		refused, limited bool
+	}{
+		{"unprocessable", http.StatusUnprocessableEntity, nil, true, false},
+		{"forbidden", http.StatusForbidden, map[string]string{"X-RateLimit-Remaining": "4999"}, true, false},
+		{"bad gateway", http.StatusBadGateway, nil, false, false},
+		{"too many requests", http.StatusTooManyRequests, nil, false, true},
+		{"primary limit spent", http.StatusForbidden, map[string]string{"X-RateLimit-Remaining": "0"}, false, true},
+		{"secondary limit", http.StatusForbidden, map[string]string{"Retry-After": "60"}, false, true},
+	} {
 		m := newMint(t)
-		m.status = tc.status
+		m.status, m.header = tc.status, tc.header
 		now := epoch
 		_, err := m.app(t, &now).Token(context.Background(), "gordon", PullRequests)
 		if err == nil {
-			t.Fatalf("HTTP %d: no error", tc.status)
+			t.Fatalf("%s: no error", tc.name)
 		}
-		if errors.Is(err, ErrRefused) != tc.refused {
-			t.Errorf("HTTP %d: refused = %v, want %v (%v)", tc.status, !tc.refused, tc.refused, err)
+		if errors.Is(err, ErrRefused) != tc.refused || errors.Is(err, ErrRateLimited) != tc.limited {
+			t.Errorf("%s: refused, limited = %v, %v, want %v, %v (%v)", tc.name,
+				errors.Is(err, ErrRefused), errors.Is(err, ErrRateLimited), tc.refused, tc.limited, err)
 		}
 		if !strings.Contains(err.Error(), "Resource not accessible by integration") {
 			t.Errorf("HTTP %d: GitHub's message lost: %v", tc.status, err)
@@ -298,9 +312,53 @@ func TestPermissionSetsAreNarrow(t *testing.T) {
 		{"draft", Draft, `{"contents":"write","pull_requests":"write"}`},
 		{"checks", Checks, `{"checks":"write"}`},
 		{"comments", Comments, `{"metadata":"read","pull_requests":"write"}`},
+		{"read", Read, `{"checks":"read","contents":"read","metadata":"read","pull_requests":"read"}`},
 	} {
 		if got, _ := json.Marshal(c.perms); string(got) != c.want {
 			t.Errorf("%s permissions %s, want %s", c.name, got, c.want)
+		}
+	}
+}
+
+func TestFailedMintIsHeld(t *testing.T) {
+	for _, tc := range []struct {
+		name   string
+		status int
+		held   bool
+		kind   error
+	}{
+		{"refused", http.StatusUnprocessableEntity, true, ErrRefused},
+		{"rate limited", http.StatusTooManyRequests, true, ErrRateLimited},
+		{"outage", http.StatusBadGateway, false, nil},
+	} {
+		m := newMint(t)
+		m.status = tc.status
+		now := epoch
+		a := m.app(t, &now)
+		first, _ := a.Token(context.Background(), "gordon", Read)
+		_, err := a.Token(context.Background(), "gordon", Read)
+		want := 1
+		if !tc.held {
+			want = 2
+		}
+		if first != "" || err == nil || len(m.bodies) != want {
+			t.Fatalf("%s: second call %v after %d mints, want an error after %d", tc.name, err, len(m.bodies), want)
+		}
+		if tc.kind != nil && !errors.Is(err, tc.kind) {
+			t.Fatalf("%s: held error %v, want %v", tc.name, err, tc.kind)
+		}
+		if _, err := a.Token(context.Background(), "gordon", PullRequests); err == nil || len(m.bodies) != want+1 {
+			t.Fatalf("%s: another scope: %v after %d mints, want its own mint", tc.name, err, len(m.bodies))
+		}
+		m.status = http.StatusCreated
+		now = epoch.Add(failureHold - time.Second)
+		if _, err := a.Token(context.Background(), "gordon", Read); tc.held != (err != nil) {
+			t.Fatalf("%s: within the hold: %v, held %v", tc.name, err, tc.held)
+		}
+		now = epoch.Add(failureHold)
+		got, err := a.Token(context.Background(), "gordon", Read)
+		if err != nil || got != "ghs_gordon" {
+			t.Fatalf("%s: after the hold: %q, %v, want a fresh mint", tc.name, got, err)
 		}
 	}
 }

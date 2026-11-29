@@ -2,9 +2,9 @@
 // Hollingsworth's github_app_token.py does for the GitHub reactor: the
 // App's JWT (RS256), signed with its private key, is exchanged for a
 // one-hour installation token narrowed to one repository and the
-// permissions of one kind of write. Gordon writes to GitHub as the App
-// (its bot user), never with the read-only token its routing reads use,
-// and a token never grants more than the write it is minted for.
+// permissions of one kind of write or of reads. Gordon writes and reads
+// GitHub as the App (its bot user), and a token never grants more than
+// the write or read it is minted for.
 package githubapp
 
 import (
@@ -48,6 +48,12 @@ const (
 // so a write never starts with a token about to lapse.
 const renewBefore = 5 * time.Minute
 
+// failureHold is how long a refused or rate-limited mint is answered from
+// memory: the scope's next callers get the same error without asking
+// GitHub again, so a spent limit or a missing installation is not hit by
+// every read and write in the meantime.
+const failureHold = time.Minute
+
 // maxResponseBytes caps a token answer.
 const maxResponseBytes = 1 << 20
 
@@ -66,6 +72,10 @@ var (
 	// Merge merges a pull request (auto_merge.MERGE_PERMISSIONS); without
 	// Workflows, a PR touching .github/workflows is refused.
 	Merge = map[string]string{"contents": "write", "pull_requests": "write"}
+	// Read is the worker's GitHub reads (pull requests, their files,
+	// reviews and comments): read-only, so a leaked read token can neither
+	// push nor comment.
+	Read = map[string]string{"contents": "read", "pull_requests": "read", "checks": "read", "metadata": "read"}
 )
 
 // App mints and caches the installation tokens of one App installation.
@@ -82,6 +92,9 @@ type App struct {
 	// minting serializes the mints of one scope, so concurrent writers
 	// on a cold or expiring entry mint one token, not one each.
 	minting map[string]*sync.Mutex
+	// failed holds each scope's last refused or rate-limited mint until
+	// its hold ends.
+	failed map[string]failure
 	// missed, when set, runs after a writer finds no cached token and
 	// before it takes the scope's lock (a test hook).
 	missed func()
@@ -92,10 +105,20 @@ type token struct {
 	expires time.Time
 }
 
+type failure struct {
+	err   error
+	until time.Time
+}
+
 // ErrRefused is GitHub refusing a token: a bad key, an App without the
 // permission, or a repository the installation does not list. A retry
 // cannot help until the owner fixes the App.
 var ErrRefused = errors.New("github app token refused")
+
+// ErrRateLimited is GitHub refusing a mint for a spent rate limit (429, or
+// 403 with X-RateLimit-Remaining: 0 or Retry-After): a later retry can
+// succeed, so it is not ErrRefused.
+var ErrRateLimited = errors.New("github app token rate limited")
 
 // Load reads the App's keys from dir (the mounted Secret).
 func Load(dir, baseURL string, hc *http.Client) (*App, error) {
@@ -189,8 +212,8 @@ func cacheKey(repo string, perms map[string]string) string {
 // permissions, from the cache while it is valid for renewBefore more.
 func (a *App) Token(ctx context.Context, repo string, perms map[string]string) (string, error) {
 	key := cacheKey(repo, perms)
-	if t, ok := a.cached(key); ok {
-		return t, nil
+	if t, ok, err := a.remembered(key); ok {
+		return t, err
 	}
 	if a.missed != nil {
 		a.missed()
@@ -198,20 +221,48 @@ func (a *App) Token(ctx context.Context, repo string, perms map[string]string) (
 	lock := a.scopeLock(key)
 	lock.Lock()
 	defer lock.Unlock()
-	if t, ok := a.cached(key); ok { // another writer minted it meanwhile
-		return t, nil
+	if t, ok, err := a.remembered(key); ok { // another caller minted (or failed) meanwhile
+		return t, err
 	}
 	t, err := a.mint(ctx, repo, perms)
+	a.remember(key, t, err)
 	if err != nil {
 		return "", err
 	}
+	return t.value, nil
+}
+
+// remembered is the scope's cached token, or its held mint failure.
+func (a *App) remembered(key string) (string, bool, error) {
+	if t, ok := a.cached(key); ok {
+		return t, true, nil
+	}
 	a.mu.Lock()
 	defer a.mu.Unlock()
-	if a.cache == nil {
-		a.cache = map[string]token{}
+	if f, ok := a.failed[key]; ok && a.now().Before(f.until) {
+		return "", true, f.err
 	}
-	a.cache[key] = t
-	return t.value, nil
+	return "", false, nil
+}
+
+// remember caches a minted token, or holds a refused or rate-limited
+// mint for failureHold; another failure (an outage) is not held.
+func (a *App) remember(key string, t token, err error) {
+	a.mu.Lock()
+	defer a.mu.Unlock()
+	switch {
+	case err == nil:
+		if a.cache == nil {
+			a.cache = map[string]token{}
+		}
+		a.cache[key] = t
+		delete(a.failed, key)
+	case errors.Is(err, ErrRefused), errors.Is(err, ErrRateLimited):
+		if a.failed == nil {
+			a.failed = map[string]failure{}
+		}
+		a.failed[key] = failure{err: err, until: a.now().Add(failureHold)}
+	}
 }
 
 // cached is the scope's token while it is valid for renewBefore more.
@@ -263,12 +314,13 @@ func (a *App) mint(ctx context.Context, repo string, perms map[string]string) (t
 	if err != nil {
 		return token{}, fmt.Errorf("github app token: %w", err)
 	}
-	return parseToken(resp.StatusCode, data, repo)
+	return parseToken(resp, data, repo)
 }
 
 // parseToken reads the access_tokens answer; GitHub's message is kept,
 // never the token.
-func parseToken(status int, data []byte, repo string) (token, error) {
+func parseToken(resp *http.Response, data []byte, repo string) (token, error) {
+	status := resp.StatusCode
 	var out struct {
 		Token     string    `json:"token"`
 		ExpiresAt time.Time `json:"expires_at"`
@@ -276,10 +328,25 @@ func parseToken(status int, data []byte, repo string) (token, error) {
 	}
 	_ = json.Unmarshal(data, &out) //nolint:errcheck // an undecodable answer has no token
 	switch {
-	case status >= http.StatusInternalServerError, status == http.StatusTooManyRequests:
+	case RateLimited(resp):
+		return token{}, fmt.Errorf("%w for %s: HTTP %d %s", ErrRateLimited, repo, status, out.Message)
+	case status >= http.StatusInternalServerError:
 		return token{}, fmt.Errorf("github app token for %s: HTTP %d %s", repo, status, out.Message)
 	case status != http.StatusCreated || out.Token == "" || out.ExpiresAt.IsZero():
 		return token{}, fmt.Errorf("%w for %s: HTTP %d %s", ErrRefused, repo, status, out.Message)
 	}
 	return token{value: out.Token, expires: out.ExpiresAt}, nil
+}
+
+// RateLimited reports a GitHub answer that is a rate limit, not a
+// refusal: 429, or 403 with the primary limit spent
+// (X-RateLimit-Remaining: 0) or a secondary limit's Retry-After.
+func RateLimited(resp *http.Response) bool {
+	switch resp.StatusCode {
+	case http.StatusTooManyRequests:
+		return true
+	case http.StatusForbidden:
+		return resp.Header.Get("X-RateLimit-Remaining") == "0" || resp.Header.Get("Retry-After") != ""
+	}
+	return false
 }

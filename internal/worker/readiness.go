@@ -13,9 +13,8 @@ import (
 	"github.com/sperano/gordon/internal/upstream"
 )
 
-// ReadinessReader reads, as the GitHub App (the read-only token has no
-// Checks permission), what the readiness gate needs beyond the pull
-// request: its head's check runs and commit date, and its review threads.
+// ReadinessReader reads, as the GitHub App with a scope per read, what
+// the readiness gate needs beyond the pull request: its head's check runs and commit date, and its review threads.
 type ReadinessReader interface {
 	CheckRuns(ctx context.Context, repo, sha string) ([]event.CheckRun, error)
 	Committed(ctx context.Context, repo, sha string) (time.Time, error)

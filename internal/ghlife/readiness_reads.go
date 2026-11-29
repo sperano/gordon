@@ -13,8 +13,8 @@ import (
 	"github.com/sperano/gordon/internal/worker"
 )
 
-// The read scopes of the readiness reads: the read-only token lacks
-// Checks, so the gate reads as the App (reconcile_pr_ready.GITHUB_PERMISSIONS).
+// The read scopes of the readiness reads, one permission each
+// (reconcile_pr_ready.GITHUB_PERMISSIONS).
 var (
 	checksRead   = map[string]string{"checks": "read"}
 	contentsRead = map[string]string{"contents": "read"}

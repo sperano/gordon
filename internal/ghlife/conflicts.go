@@ -27,7 +27,8 @@ import (
 const ConflictRequeue = time.Hour
 
 // ConflictLister lists a repository's open pull requests and reads one
-// fresh, with its mergeability, with the read-only token.
+// fresh, with its mergeability, with the App's read-only
+// installation tokens.
 type ConflictLister interface {
 	OpenPullRequests(ctx context.Context, repo string) ([]upstream.ListedPR, error)
 	PullRequest(ctx context.Context, repo string, number int, withFiles bool) (event.PullRequest, error)
