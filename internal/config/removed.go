@@ -4,10 +4,12 @@ import "github.com/sperano/gordon/internal/profile"
 
 // RemovedWorkerVars are the worker settings earlier releases read and
 // this one ignores: shadow mode (GORDON_SHADOW, GORDON_SHADOW_WINDOW) and
-// the ownership table (GORDON_OWNERSHIP_FILE, whose file is not opened).
-// Gordon executes every family unconditionally. A deployment may still
+// the ownership table (GORDON_OWNERSHIP_FILE, whose file is not opened);
+// Gordon executes every family unconditionally. GORDON_GITHUB_TOKEN_FILE
+// was the read-only GitHub token: the worker reads GitHub as the App
+// (GORDON_GITHUB_APP_DIR) and opens no token file. A deployment may still
 // set them, so they are never refused; the worker logs the ones set.
-var RemovedWorkerVars = []string{"GORDON_SHADOW", "GORDON_SHADOW_WINDOW", "GORDON_OWNERSHIP_FILE"}
+var RemovedWorkerVars = []string{"GORDON_SHADOW", "GORDON_SHADOW_WINDOW", "GORDON_OWNERSHIP_FILE", "GORDON_GITHUB_TOKEN_FILE"}
 
 // removed lists the names of vars that are set, in vars' order.
 func (r *reader) removed(vars []string) []string {

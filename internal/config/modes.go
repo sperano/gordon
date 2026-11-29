@@ -92,7 +92,6 @@ type Worker struct {
 	VikunjaURL       string
 	VikunjaTokenFile string
 	GitHubAPIURL     string
-	GitHubTokenFile  string
 	UpstreamLimit    map[string]int
 
 	Concurrency       int
@@ -147,7 +146,6 @@ func LoadWorker(env Getenv) (Worker, error) {
 		VikunjaURL:       r.baseURL("GORDON_VIKUNJA_URL", ""),
 		VikunjaTokenFile: r.requiredSecretFile("GORDON_VIKUNJA_TOKEN_FILE"),
 		GitHubAPIURL:     r.baseURL("GORDON_GITHUB_API_URL", DefaultGitHubAPIURL),
-		GitHubTokenFile:  r.requiredSecretFile("GORDON_GITHUB_TOKEN_FILE"),
 		UpstreamLimit:    r.limits("GORDON_UPSTREAM_LIMITS"),
 		Concurrency:      r.integer("GORDON_WORKER_CONCURRENCY", DefaultConcurrency, 1),
 		LeaseTTL:         r.duration("GORDON_LEASE_TTL", DefaultLeaseTTL),

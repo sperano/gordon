@@ -19,7 +19,7 @@ import (
 )
 
 // PRLister lists what the GitHub reconciliation recovers from, with the
-// read-only token.
+// App's read-only installation tokens.
 type PRLister interface {
 	OpenPullRequests(ctx context.Context, repo string) ([]upstream.ListedPR, error)
 	ClosedPullRequests(ctx context.Context, repo string, since time.Time) ([]upstream.ListedPR, error)

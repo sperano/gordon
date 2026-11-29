@@ -37,10 +37,11 @@ func (r *reader) github() GitHub {
 	return g
 }
 
-// checkGitHubWriter refuses a worker without the App to write to GitHub
-// as (and to read check runs with): its GitHub writes would queue for ever.
+// checkGitHubWriter refuses a worker without the App to write and read
+// GitHub as: its GitHub writes would queue for ever and its reads would
+// carry no credential.
 func (r *reader) checkGitHubWriter(c Worker) {
 	if c.GitHub.AppDir == "" {
-		r.fail("GORDON_GITHUB_APP_DIR is required: Gordon's GitHub writes and check run reads need it")
+		r.fail("GORDON_GITHUB_APP_DIR is required: Gordon's GitHub writes and reads need it")
 	}
 }

@@ -3,10 +3,14 @@ package app
 import (
 	"bytes"
 	"log/slog"
+	"path/filepath"
+	"strings"
 	"testing"
 
 	"github.com/sperano/gordon/internal/config"
+	"github.com/sperano/gordon/internal/githubapp"
 	"github.com/sperano/gordon/internal/metrics"
+	"github.com/sperano/gordon/internal/upstream"
 )
 
 func TestVikunjaReaderUsesConfiguredTokenFile(t *testing.T) {
@@ -17,11 +21,33 @@ func TestVikunjaReaderUsesConfiguredTokenFile(t *testing.T) {
 	}
 }
 
-func TestGitHubReaderUsesConfiguredTokenFile(t *testing.T) {
-	cfg := config.Worker{GitHubTokenFile: "/github/token"}
-	r := githubReader(cfg, metrics.New())
-	if got := r.Client.TokenFile; got != cfg.GitHubTokenFile {
-		t.Fatalf("TokenFile = %q, want %q", got, cfg.GitHubTokenFile)
+func TestGitHubReaderReadsAsTheApp(t *testing.T) {
+	app := &githubapp.App{AppID: "1234", InstallationID: "77"}
+	r := githubReader(config.Worker{}, metrics.New(), app)
+	if got, want := r.Client.Auth, (upstream.GitHubAppAuth{App: app}); got != want {
+		t.Fatalf("Auth = %#v, want %#v", got, want)
+	}
+	if r.Client.TokenFile != "" || r.Client.Authorization != "" {
+		t.Fatalf("reader kept a token: file %q, header set %v", r.Client.TokenFile, r.Client.Authorization != "")
+	}
+	if got := githubReader(config.Worker{}, metrics.New(), nil).Client.Auth; got != nil {
+		t.Fatalf("Auth without an App = %#v, want none", got)
+	}
+}
+
+func TestWorkerGitHubReaderReadsAsTheLoadedApp(t *testing.T) {
+	cfg := config.Worker{GitHubAPIURL: "https://api.example"}
+	cfg.GitHub.AppDir = appDir(t)
+	app, r, err := gitHubAppAndReader(cfg, metrics.New())
+	if err != nil || app == nil || app.AppID != "1" {
+		t.Fatalf("App %+v, %v, want the App of the key directory", app, err)
+	}
+	if got, want := r.Client.Auth, (upstream.GitHubAppAuth{App: app}); got != want {
+		t.Fatalf("reader Auth = %#v, want the loaded App", got)
+	}
+	cfg.GitHub.AppDir = filepath.Join(t.TempDir(), "missing")
+	if _, _, err := gitHubAppAndReader(cfg, metrics.New()); err == nil || !strings.Contains(err.Error(), "github app appID") {
+		t.Fatalf("missing key directory: %v, want the load error", err)
 	}
 }
 
@@ -57,7 +83,7 @@ func TestWarnRemoved(t *testing.T) {
 	}{
 		"nothing removed": {config.Worker{}, ""},
 		"settings": {config.Worker{Deprecated: []string{"GORDON_SHADOW"}},
-			`{"level":"WARN","msg":"ignoring removed settings: Gordon executes every family","settings":["GORDON_SHADOW"]}` + "\n"},
+			`{"level":"WARN","msg":"ignoring removed settings","settings":["GORDON_SHADOW"]}` + "\n"},
 		"routing fields": {config.Worker{RemovedRouting: []string{config.RemovedImageBuildsField}},
 			`{"level":"WARN","msg":"ignoring removed routing fields: push image builds are fonderie's","fields":["image_builds"]}` + "\n"},
 	}
