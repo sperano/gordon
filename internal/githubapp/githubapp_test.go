@@ -319,3 +319,46 @@ func TestPermissionSetsAreNarrow(t *testing.T) {
 		}
 	}
 }
+
+func TestFailedMintIsHeld(t *testing.T) {
+	for _, tc := range []struct {
+		name   string
+		status int
+		held   bool
+		kind   error
+	}{
+		{"refused", http.StatusUnprocessableEntity, true, ErrRefused},
+		{"rate limited", http.StatusTooManyRequests, true, ErrRateLimited},
+		{"outage", http.StatusBadGateway, false, nil},
+	} {
+		m := newMint(t)
+		m.status = tc.status
+		now := epoch
+		a := m.app(t, &now)
+		first, _ := a.Token(context.Background(), "gordon", Read)
+		_, err := a.Token(context.Background(), "gordon", Read)
+		want := 1
+		if !tc.held {
+			want = 2
+		}
+		if first != "" || err == nil || len(m.bodies) != want {
+			t.Fatalf("%s: second call %v after %d mints, want an error after %d", tc.name, err, len(m.bodies), want)
+		}
+		if tc.kind != nil && !errors.Is(err, tc.kind) {
+			t.Fatalf("%s: held error %v, want %v", tc.name, err, tc.kind)
+		}
+		if _, err := a.Token(context.Background(), "gordon", PullRequests); err == nil || len(m.bodies) != want+1 {
+			t.Fatalf("%s: another scope: %v after %d mints, want its own mint", tc.name, err, len(m.bodies))
+		}
+		m.status = http.StatusCreated
+		now = epoch.Add(failureHold - time.Second)
+		if _, err := a.Token(context.Background(), "gordon", Read); tc.held != (err != nil) {
+			t.Fatalf("%s: within the hold: %v, held %v", tc.name, err, tc.held)
+		}
+		now = epoch.Add(failureHold)
+		got, err := a.Token(context.Background(), "gordon", Read)
+		if err != nil || got != "ghs_gordon" {
+			t.Fatalf("%s: after the hold: %q, %v, want a fresh mint", tc.name, got, err)
+		}
+	}
+}

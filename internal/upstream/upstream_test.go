@@ -23,6 +23,10 @@ var ctx = context.Background()
 // blockedFor is how long a test lets a read that must wait show it waits.
 const blockedFor = 50 * time.Millisecond
 
+// stuckAfter is how long a test waits for a read that must not block
+// before it reports it stuck.
+const stuckAfter = 5 * time.Second
+
 type observed struct {
 	mu      sync.Mutex
 	results []string
@@ -522,5 +526,45 @@ func TestGitHubPullRequestMergeability(t *testing.T) {
 			pr.Conflicting() != tc.conflict {
 			t.Errorf("%s: mergeable %v state %q base %q conflicting %v", name, pr.Mergeable, pr.MergeableState, pr.BaseSHA, pr.Conflicting())
 		}
+	}
+}
+
+// stalledAuth blocks the authorization of path until release closes.
+type stalledAuth struct {
+	path              string
+	entered, released chan struct{}
+}
+
+func (a stalledAuth) Authorization(_ context.Context, path string) (string, error) {
+	if path == a.path {
+		close(a.entered)
+		<-a.released
+	}
+	return "Bearer t", nil
+}
+
+func TestAuthorizationWaitHoldsNoSlot(t *testing.T) {
+	c, _ := client(t, ProviderGitHub, func(w http.ResponseWriter, _ *http.Request) { fmt.Fprint(w, `{}`) })
+	auth := stalledAuth{path: "/repos/o/cold", entered: make(chan struct{}), released: make(chan struct{})}
+	c.Auth, c.Limit = auth, NewLimit(1)
+	cold := make(chan error, 1)
+	go func() { var out map[string]any; cold <- c.get(ctx, auth.path, nil, &out, nil) }()
+	<-auth.entered // the cold repository's read waits on its mint
+	warm := make(chan error, 1)
+	go func() { var out map[string]any; warm <- c.get(ctx, "/repos/o/warm", nil, &out, nil) }()
+	select {
+	case err := <-warm:
+		if err != nil {
+			t.Fatalf("warm read = %v", err)
+		}
+	case <-time.After(stuckAfter):
+		t.Fatal("a read waiting on its authorization held the only slot")
+	}
+	close(auth.released)
+	if err := <-cold; err != nil {
+		t.Fatalf("cold read = %v", err)
+	}
+	if len(c.Limit) != 0 {
+		t.Fatalf("%d slots still held after both reads", len(c.Limit))
 	}
 }

@@ -3,6 +3,8 @@ package app
 import (
 	"bytes"
 	"log/slog"
+	"path/filepath"
+	"strings"
 	"testing"
 
 	"github.com/sperano/gordon/internal/config"
@@ -30,6 +32,22 @@ func TestGitHubReaderReadsAsTheApp(t *testing.T) {
 	}
 	if got := githubReader(config.Worker{}, metrics.New(), nil).Client.Auth; got != nil {
 		t.Fatalf("Auth without an App = %#v, want none", got)
+	}
+}
+
+func TestWorkerGitHubReaderReadsAsTheLoadedApp(t *testing.T) {
+	cfg := config.Worker{GitHubAPIURL: "https://api.example"}
+	cfg.GitHub.AppDir = appDir(t)
+	app, r, err := gitHubAppAndReader(cfg, metrics.New())
+	if err != nil || app == nil || app.AppID != "1" {
+		t.Fatalf("App %+v, %v, want the App of the key directory", app, err)
+	}
+	if got, want := r.Client.Auth, (upstream.GitHubAppAuth{App: app}); got != want {
+		t.Fatalf("reader Auth = %#v, want the loaded App", got)
+	}
+	cfg.GitHub.AppDir = filepath.Join(t.TempDir(), "missing")
+	if _, _, err := gitHubAppAndReader(cfg, metrics.New()); err == nil || !strings.Contains(err.Error(), "github app appID") {
+		t.Fatalf("missing key directory: %v, want the load error", err)
 	}
 }
 

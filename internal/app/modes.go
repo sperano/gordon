@@ -100,7 +100,7 @@ func Worker(ctx context.Context, cfg config.Worker, log *slog.Logger, onListen O
 	if err != nil {
 		return err
 	}
-	app, err := newGitHubApp(cfg)
+	app, github, err := gitHubAppAndReader(cfg, m)
 	if err != nil {
 		return err
 	}
@@ -111,7 +111,7 @@ func Worker(ctx context.Context, cfg config.Worker, log *slog.Logger, onListen O
 	// One Vikunja reader for the router and the reconciliation, so the
 	// Vikunja upstream limit bounds their reads together (the lifecycle
 	// writer reads through its own client, under the outbox's limiter).
-	vikunja, github := vikunjaReader(cfg, m), githubReader(cfg, m, app)
+	vikunja := vikunjaReader(cfg, m)
 	proc := processor(cfg, s, m, log, projects, vikunja, github)
 	proc.State.Readiness = readinessReaders(cfg, k, app, vikunja, github)
 	g := newGroup(ctx)
@@ -161,6 +161,16 @@ func vikunjaReader(cfg config.Worker, m *metrics.Metrics) upstream.Vikunja {
 	return upstream.Vikunja{Client: &upstream.Client{Provider: upstream.ProviderVikunja, BaseURL: cfg.VikunjaURL,
 		TokenFile: cfg.VikunjaTokenFile, HTTP: &http.Client{Timeout: cfg.UpstreamTimeout},
 		Limit: upstream.NewLimit(cfg.UpstreamLimit[upstream.ProviderVikunja]), Observe: upstreamObserver(m)}}
+}
+
+// gitHubAppAndReader loads the GitHub App and the GitHub reader that
+// reads as it.
+func gitHubAppAndReader(cfg config.Worker, m *metrics.Metrics) (*githubapp.App, upstream.GitHub, error) {
+	app, err := newGitHubApp(cfg)
+	if err != nil {
+		return nil, upstream.GitHub{}, err
+	}
+	return app, githubReader(cfg, m, app), nil
 }
 
 // githubReader is the GET-only GitHub client, authorized by the App's

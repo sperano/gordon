@@ -155,6 +155,13 @@ func (c *Client) get(ctx context.Context, path string, query url.Values, out any
 // MaxResponseBytes): a longer body is Invalid, read no further than the cap.
 func (c *Client) getCapped(ctx context.Context, path string, query url.Values, out any, valid func() error, limit int) error {
 	limit = min(limit, MaxResponseBytes)
+	start := time.Now()
+	// Authorized before taking a slot: a read waiting on a token mint
+	// holds no slot the reads of other repositories need.
+	auth, err := c.authorization(ctx, path)
+	if err != nil {
+		return c.authFail(path, err, time.Since(start))
+	}
 	if c.Limit != nil {
 		select {
 		case c.Limit <- struct{}{}:
@@ -163,7 +170,7 @@ func (c *Client) getCapped(ctx context.Context, path string, query url.Values, o
 			return c.fail(path, Unavailable, 0, ctx.Err(), 0)
 		}
 	}
-	start := time.Now()
+	start = time.Now()
 	u := c.BaseURL + path
 	if len(query) > 0 {
 		u += "?" + query.Encode()
@@ -175,10 +182,6 @@ func (c *Client) getCapped(ctx context.Context, path string, query url.Values, o
 	req.Header.Set("Accept", "application/json")
 	for k, v := range c.Headers {
 		req.Header.Set(k, v)
-	}
-	auth, err := c.authorization(ctx, path)
-	if err != nil {
-		return c.authFail(path, err, time.Since(start))
 	}
 	if auth != "" {
 		req.Header.Set("Authorization", auth)

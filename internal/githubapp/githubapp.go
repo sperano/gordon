@@ -48,6 +48,12 @@ const (
 // so a write never starts with a token about to lapse.
 const renewBefore = 5 * time.Minute
 
+// failureHold is how long a refused or rate-limited mint is answered from
+// memory: the scope's next callers get the same error without asking
+// GitHub again, so a spent limit or a missing installation is not hit by
+// every read and write in the meantime.
+const failureHold = time.Minute
+
 // maxResponseBytes caps a token answer.
 const maxResponseBytes = 1 << 20
 
@@ -86,6 +92,9 @@ type App struct {
 	// minting serializes the mints of one scope, so concurrent writers
 	// on a cold or expiring entry mint one token, not one each.
 	minting map[string]*sync.Mutex
+	// failed holds each scope's last refused or rate-limited mint until
+	// its hold ends.
+	failed map[string]failure
 	// missed, when set, runs after a writer finds no cached token and
 	// before it takes the scope's lock (a test hook).
 	missed func()
@@ -94,6 +103,11 @@ type App struct {
 type token struct {
 	value   string
 	expires time.Time
+}
+
+type failure struct {
+	err   error
+	until time.Time
 }
 
 // ErrRefused is GitHub refusing a token: a bad key, an App without the
@@ -198,8 +212,8 @@ func cacheKey(repo string, perms map[string]string) string {
 // permissions, from the cache while it is valid for renewBefore more.
 func (a *App) Token(ctx context.Context, repo string, perms map[string]string) (string, error) {
 	key := cacheKey(repo, perms)
-	if t, ok := a.cached(key); ok {
-		return t, nil
+	if t, ok, err := a.remembered(key); ok {
+		return t, err
 	}
 	if a.missed != nil {
 		a.missed()
@@ -207,20 +221,48 @@ func (a *App) Token(ctx context.Context, repo string, perms map[string]string) (
 	lock := a.scopeLock(key)
 	lock.Lock()
 	defer lock.Unlock()
-	if t, ok := a.cached(key); ok { // another writer minted it meanwhile
-		return t, nil
+	if t, ok, err := a.remembered(key); ok { // another caller minted (or failed) meanwhile
+		return t, err
 	}
 	t, err := a.mint(ctx, repo, perms)
+	a.remember(key, t, err)
 	if err != nil {
 		return "", err
 	}
+	return t.value, nil
+}
+
+// remembered is the scope's cached token, or its held mint failure.
+func (a *App) remembered(key string) (string, bool, error) {
+	if t, ok := a.cached(key); ok {
+		return t, true, nil
+	}
 	a.mu.Lock()
 	defer a.mu.Unlock()
-	if a.cache == nil {
-		a.cache = map[string]token{}
+	if f, ok := a.failed[key]; ok && a.now().Before(f.until) {
+		return "", true, f.err
 	}
-	a.cache[key] = t
-	return t.value, nil
+	return "", false, nil
+}
+
+// remember caches a minted token, or holds a refused or rate-limited
+// mint for failureHold; another failure (an outage) is not held.
+func (a *App) remember(key string, t token, err error) {
+	a.mu.Lock()
+	defer a.mu.Unlock()
+	switch {
+	case err == nil:
+		if a.cache == nil {
+			a.cache = map[string]token{}
+		}
+		a.cache[key] = t
+		delete(a.failed, key)
+	case errors.Is(err, ErrRefused), errors.Is(err, ErrRateLimited):
+		if a.failed == nil {
+			a.failed = map[string]failure{}
+		}
+		a.failed[key] = failure{err: err, until: a.now().Add(failureHold)}
+	}
 }
 
 // cached is the scope's token while it is valid for renewBefore more.

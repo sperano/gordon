@@ -12,7 +12,7 @@ func TestWorkerRequiresItsWriters(t *testing.T) {
 	cases := map[string]string{
 		"GORDON_DISPATCH_CONFIG_FILE":     "GORDON_DISPATCH_CONFIG_FILE is required: nothing could be submitted",
 		"GORDON_VIKUNJA_WRITE_TOKEN_FILE": "GORDON_VIKUNJA_WRITE_TOKEN_FILE is required: Gordon's Vikunja writes need it",
-		"GORDON_GITHUB_APP_DIR":           "GORDON_GITHUB_APP_DIR is required: Gordon's GitHub writes and check run reads need it",
+		"GORDON_GITHUB_APP_DIR":           "GORDON_GITHUB_APP_DIR is required: Gordon's GitHub writes and reads need it",
 		"GORDON_SILLAGE_API_URL":          "GORDON_SILLAGE_API_URL is required: the completion cost notices read it",
 	}
 	for name, want := range cases {
