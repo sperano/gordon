@@ -142,9 +142,7 @@ func Worker(ctx context.Context, cfg config.Worker, log *slog.Logger, onListen O
 	startGitHubReconcile(g, cfg, s, github, m, log)
 	startConflictReconcile(g, cfg, s, github, m, log)
 	startReadinessReconcile(g, cfg, s, github, m, log)
-	if len(cfg.Deprecated) > 0 {
-		log.Warn("ignoring removed settings: Gordon executes every family", "settings", cfg.Deprecated)
-	}
+	warnRemoved(log, cfg)
 	log.Info("worker started", "config", cfg.String())
 	return g.Wait()
 }
@@ -228,4 +226,15 @@ func Migrate(ctx context.Context, cfg config.Migrate, log *slog.Logger) error {
 	}
 	log.Info("migrated", "applied", n, "version", v, "receiver_role", cfg.ReceiverRole, "worker_role", cfg.WorkerRole)
 	return nil
+}
+
+// warnRemoved logs the removed settings and routing fields the worker
+// was started with and ignores.
+func warnRemoved(log *slog.Logger, cfg config.Worker) {
+	if len(cfg.Deprecated) > 0 {
+		log.Warn("ignoring removed settings: Gordon executes every family", "settings", cfg.Deprecated)
+	}
+	if len(cfg.RemovedRouting) > 0 {
+		log.Warn("ignoring removed routing fields: push image builds are fonderie's", "fields", cfg.RemovedRouting)
+	}
 }

@@ -1,9 +1,9 @@
 {
-  "description": "Without a routing catalogue (the defaults), a push builds nothing.",
+  "description": "A merge to gordon's main, an image Gordon built on push until fonderie took push builds over, starts no run: a push routes to no family.",
   "delivery": {
     "source": "github",
     "headers": {
-      "X-GitHub-Delivery": "push-lucarne-3",
+      "X-GitHub-Delivery": "push-gordon-1",
       "X-GitHub-Event": "push"
     },
     "body": {
@@ -12,7 +12,7 @@
       "after": "0123456789abcdef0123456789abcdef01234567",
       "deleted": false,
       "repository": {
-        "full_name": "sperano/lucarne"
+        "full_name": "sperano/gordon"
       },
       "sender": {
         "login": "sperano"
@@ -26,7 +26,7 @@
           "added": [],
           "removed": [],
           "modified": [
-            "web/src/app.ts"
+            "internal/route/route.go"
           ]
         }
       ]
@@ -36,7 +36,7 @@
   "ledger": {},
   "expect": {
     "outcome": "ignore",
-    "reason": "repository-not-configured",
-    "delivery_key": "github/delivery/push-lucarne-3"
+    "reason": "family-not-routed",
+    "delivery_key": "github/delivery/push-gordon-1"
   }
 }

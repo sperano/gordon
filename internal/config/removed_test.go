@@ -57,3 +57,30 @@ func TestWorkerIgnoresRemovedSettings(t *testing.T) {
 		})
 	}
 }
+
+// TestWorkerIgnoresRemovedImageBuilds: a routing file still carrying the
+// image_builds catalogue earlier releases read loads, with the catalogue
+// dropped and named as a removed routing field; one without it names none.
+func TestWorkerIgnoresRemovedImageBuilds(t *testing.T) {
+	env := workerEnv(t)
+	c, err := LoadWorker(envOf(env))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if c.RemovedRouting != nil {
+		t.Fatalf("removed routing %v, want none", c.RemovedRouting)
+	}
+	catalogue := `{"policy":{"pr_readiness":true},"image_builds":{"profile":"image-build-runner","workspace":"merge-close-stub",` +
+		`"runner":{"type":"opencode","image":"builder:1","credential_type":"none"},` +
+		`"images":[{"name":"lucarne","repository":"sperano/lucarne","environment":"hollingsworth","branches":["main"]}]}}`
+	env["GORDON_ROUTING_CONFIG_FILE"] = file(t, "routing.json", catalogue)
+	if c, err = LoadWorker(envOf(env)); err != nil {
+		t.Fatalf("LoadWorker = %v, want image_builds ignored", err)
+	}
+	if want := []string{"image_builds"}; !slices.Equal(c.RemovedRouting, want) {
+		t.Fatalf("removed routing %v, want %v", c.RemovedRouting, want)
+	}
+	if c.Routing.RemovedImageBuilds != nil {
+		t.Fatalf("catalogue kept: %s", c.Routing.RemovedImageBuilds)
+	}
+}

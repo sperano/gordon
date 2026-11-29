@@ -84,6 +84,10 @@ type Worker struct {
 	// Deprecated names the removed settings still set (RemovedWorkerVars),
 	// which the worker ignores and logs once at start.
 	Deprecated []string
+	// RemovedRouting names the removed routing configuration fields the
+	// routing file still sets (RemovedImageBuildsField), which the worker
+	// ignores and logs once at start.
+	RemovedRouting []string
 
 	VikunjaURL       string
 	VikunjaTokenFile string
@@ -167,13 +171,14 @@ func LoadWorker(env Getenv) (Worker, error) {
 		r.fail("GORDON_LEASE_TTL %s must exceed GORDON_UPSTREAM_TIMEOUT %s", c.LeaseTTL, c.UpstreamTimeout)
 	}
 	r.jsonFile("GORDON_ROUTING_CONFIG_FILE", &c.Routing)
+	c.RemovedRouting = removedRouting(&c.Routing)
 	for _, project := range c.Routing.Projects {
 		if project.AutoAssignVariant != "" && !c.Routing.IsAgent(project.AutoAssignVariant) {
 			r.fail("GORDON_ROUTING_CONFIG_FILE project %s: auto_assign_variant %q is not in variants",
 				project.Name, project.AutoAssignVariant)
 		}
 	}
-	for _, validate := range []func() error{c.Routing.ValidateOps, c.Routing.ValidateQueued, c.Routing.ValidateImageBuilds} {
+	for _, validate := range []func() error{c.Routing.ValidateOps, c.Routing.ValidateQueued} {
 		if err := validate(); err != nil {
 			r.fail("GORDON_ROUTING_CONFIG_FILE: %v", err)
 		}
