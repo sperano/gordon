@@ -22,7 +22,11 @@
 // name departs from the legacy taskspawners.yaml template: it leads with
 // the Vikunja task id and carries the variant without its vendor prefix
 // (vikunja-<task>-<project>-<short variant>, ShortVariant; a discuss run
-// adds -discuss), so runs of one task sort together. An image build for a
+// adds -discuss), so runs of one task sort together. A conflict run of an
+// agent pull request leads with its task id,
+// vik-<task>-<workspace>-pr-conflict-<pr>-<base8>-<head8>; any other, or
+// one that name would make too long, keeps the conflictspawners.yaml name,
+// pr-conflict-<episode>. An image build for a
 // push keeps the push spawner's name, image-build-<image>-push-<sha12>.
 package run
 
@@ -225,7 +229,7 @@ func (i Identity) baseName(suffix string) string {
 	case PRReview:
 		return i.reviewName(suffix)
 	case PRConflict:
-		return "pr-conflict-" + i.Episode
+		return i.conflictName(suffix)
 	case ImageBuildPush:
 		return fmt.Sprintf("image-build-%s-push-%s", i.Image, PushRequest(i.HeadSHA))
 	default:
@@ -314,6 +318,33 @@ func (i Identity) followUpName(suffix string) string {
 		}
 	}
 	return fmt.Sprintf("%s-%s-%s", PRFollowUp, i.Workspace, request)
+}
+
+// conflictNameKind is the word a task-led PR conflict name carries
+// between its workspace and pull request number.
+const conflictNameKind = "pr-conflict"
+
+// conflictName leads an agent pull request's conflict run with its
+// Vikunja task id, vik-<task>-<workspace>-pr-conflict-<pr>-<base8>-<head8>
+// (the episode without its route hash), so it sorts with the task's other
+// runs. A conflict on any other branch, one whose episode has no route
+// hash to drop, or one whose task-led name and suffix would not fit
+// MaxNameLength keeps the legacy pr-conflict-<episode>.
+func (i Identity) conflictName(suffix string) string {
+	legacy := conflictNameKind + "-" + i.Episode
+	task, ok := TaskIDFromBranch(i.HeadRef)
+	if !ok {
+		return legacy
+	}
+	_, sides, ok := strings.Cut(i.Episode, "-")
+	if !ok || sides == "" {
+		return legacy
+	}
+	name := fmt.Sprintf("%s-%d-%s-%s-%s", agentNamePrefix, task, i.Workspace, conflictNameKind, sides)
+	if len(name)+len(suffix) > MaxNameLength {
+		return legacy
+	}
+	return name
 }
 
 func short(sha string) string { return prefix(sha, shortSHALength) }
