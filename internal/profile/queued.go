@@ -3,7 +3,7 @@ package profile
 import "fmt"
 
 // ValidateQueued refuses a queued label another policy label already
-// means (an ops label equal to it is ValidateOps's refusal): Gordon removes it from every task whose held run starts or
+// means (a label mode's label equal to it is ValidateLabelModes's refusal): Gordon removes it from every task whose held run starts or
 // stops, so sharing it with, say, the in-progress label would take that
 // label off too. An empty label is the queued labelling off.
 func (c Config) ValidateQueued() error {

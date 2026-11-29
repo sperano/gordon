@@ -21,6 +21,10 @@ const (
 	// (the legacy clusterOperator mode): its profile is the configuration's
 	// OpsProfile, never a project's.
 	ModeOps Mode = "ops"
+	// ModeAWSApply is an implementation run that may apply AWS changes
+	// (the AWS apply operator): its profile is the configuration's
+	// AWSApplyProfile, never a project's.
+	ModeAWSApply Mode = "aws-apply"
 )
 
 // Capability is a named grant a profile carries. Gordon 02 binds each one
@@ -52,12 +56,15 @@ const (
 	// ClusterWrite is the cluster operator's write ClusterRole: only the
 	// ops profile may grant it, and only to an ops run.
 	ClusterWrite Capability = "cluster-write"
+	// AWSApply is the AWS apply operator's credentials: only the
+	// aws-apply profile may grant it, and only to an aws-apply run.
+	AWSApply Capability = "aws-apply"
 )
 
 // writes classifies every known capability: true when it can change
 // something outside the pod. A capability missing here is unknown.
 var writes = map[Capability]bool{
-	GitHubWrite: true, ImageBuildSubmit: true, ClusterWrite: true,
+	GitHubWrite: true, ImageBuildSubmit: true, ClusterWrite: true, AWSApply: true,
 	GitHubReadOnly: false, ClusterRead: false, NamespaceRead: false, PostgresTest: false, PuckDBProdReadOnly: false, Mactest: false,
 }
 
@@ -134,10 +141,13 @@ type Config struct {
 	ReviewProfile  string             `json:"review_profile"`
 	// OpsProfile is the ops mode's profile (executionProfiles.system.ops),
 	// "" while the ops mode is off.
-	OpsProfile     string              `json:"ops_profile,omitempty"`
-	CommonReviewer []Reviewer          `json:"common_reviewers"`
-	StackReviewers map[string]Reviewer `json:"stack_reviewers"`
-	Policy         Policy              `json:"policy"`
+	OpsProfile string `json:"ops_profile,omitempty"`
+	// AWSApplyProfile is the aws-apply mode's profile
+	// (executionProfiles.system.awsApply), "" while the mode is off.
+	AWSApplyProfile string              `json:"aws_apply_profile,omitempty"`
+	CommonReviewer  []Reviewer          `json:"common_reviewers"`
+	StackReviewers  map[string]Reviewer `json:"stack_reviewers"`
+	Policy          Policy              `json:"policy"`
 	// RemovedImageBuilds is the image_builds push catalogue earlier
 	// releases built images from; push builds are fonderie's now. It is
 	// decoded, so a routing file that still has it loads, and never read.
@@ -172,6 +182,13 @@ type Policy struct {
 	OpsLabel    string   `json:"ops_label,omitempty"`
 	OpsOwner    string   `json:"ops_owner,omitempty"`
 	OpsProjects []string `json:"ops_projects,omitempty"`
+	// The aws-apply mode (awsApply), with the ops mode's contract: a task
+	// of an AWSApplyProjects project carrying AWSApplyLabel, created and
+	// started by AWSApplyOwner, gets an aws-apply run instead of its
+	// implementation run. An empty AWSApplyLabel turns the mode off.
+	AWSApplyLabel    string   `json:"aws_apply_label,omitempty"`
+	AWSApplyOwner    string   `json:"aws_apply_owner,omitempty"`
+	AWSApplyProjects []string `json:"aws_apply_projects,omitempty"`
 	// The Vikunja lifecycle (Gordon 06): the bucket a stopped card goes
 	// back to, the labels a start clears and a failure sets, the chain's
 	// auto-merge label and its trusted creator, Gordon's own Vikunja

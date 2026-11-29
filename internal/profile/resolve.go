@@ -21,10 +21,6 @@ const (
 	CodeIncompleteVariant  = "incomplete-variant"
 	CodeConflictingProfile = "conflicting-profile"
 	CodeUnknownCapability  = "unknown-capability"
-	// CodeOpsOff refuses an ops run where the ops mode does not cover
-	// the project; CodeOpsOnly an ops profile or capability outside one.
-	CodeOpsOff  = "ops-not-enabled"
-	CodeOpsOnly = "ops-only"
 )
 
 // Error is a refused resolution; Code is stable for decisions and metrics.
@@ -68,7 +64,7 @@ type Resolved struct {
 	Capabilities     []Capability `json:"capabilities"`
 }
 
-var modes = []Mode{ModeImplement, ModeDiscuss, ModeFollowUp, ModeAnswer, ModeReview, ModeOps}
+var modes = []Mode{ModeImplement, ModeDiscuss, ModeFollowUp, ModeAnswer, ModeReview, ModeOps, ModeAWSApply}
 
 // Resolve returns the run's profile, or an *Error.
 func (c Config) Resolve(r Request) (Resolved, error) {
@@ -79,8 +75,8 @@ func (c Config) Resolve(r Request) (Resolved, error) {
 	if !ok {
 		return Resolved{}, refuse(CodeUnknownProject, "project %q", r.Project)
 	}
-	if r.Mode == ModeOps && !c.Policy.OpsCovers(proj.Name) {
-		return Resolved{}, refuse(CodeOpsOff, "ops in %s", proj.Name)
+	if lm, ok := c.LabelMode(r.Mode); ok && !lm.Covers(proj.Name) {
+		return Resolved{}, refuse(labelModeCodes[lm.Mode].off, "%s in %s", lm.Mode, proj.Name)
 	}
 	out, err := c.agent(r)
 	if err != nil {
@@ -126,11 +122,13 @@ func (c Config) agent(r Request) (Resolved, error) {
 // pickProfile returns the mode's profile: the override when the project
 // allows it, else the default. Follow-ups and answers default to the
 // implementation profile and reviews to the review profile, as legacy does.
-// An ops run takes the ops profile and nothing else; no other mode may.
+// A label mode's run takes its mode's profile and nothing else; no other
+// mode may.
 func (c Config) pickProfile(p Project, r Request) (string, Profile, error) {
 	name := c.defaultProfile(p, r.Mode)
+	_, labelMode := c.LabelMode(r.Mode)
 	if r.Profile != "" && r.Profile != name {
-		if r.Mode == ModeOps || !slices.Contains(p.Allowed[r.Mode], r.Profile) {
+		if labelMode || !slices.Contains(p.Allowed[r.Mode], r.Profile) {
 			return "", Profile{}, refuse(CodeProfileNotAllowed, "profile %q for %s in %s", r.Profile, r.Mode, p.Name)
 		}
 		name = r.Profile
@@ -138,19 +136,35 @@ func (c Config) pickProfile(p Project, r Request) (string, Profile, error) {
 	if name == "" {
 		return "", Profile{}, refuse(CodeNoProfileForMode, "%s in %s", r.Mode, p.Name)
 	}
-	if r.Mode != ModeOps && name == c.OpsProfile {
-		return "", Profile{}, refuse(CodeOpsOnly, "profile %q is the ops profile, not %s's", name, r.Mode)
+	for _, lm := range c.LabelModes() {
+		if r.Mode != lm.Mode && name == lm.Profile {
+			return "", Profile{}, refuse(labelModeCodes[lm.Mode].only, "profile %q is the %s profile, not %s's", name, lm.Mode, r.Mode)
+		}
 	}
 	prof, ok := c.Profiles[name]
 	if !ok {
 		return "", Profile{}, refuse(CodeUnknownProfile, "profile %q", name)
 	}
+	if err := c.checkExclusive(name, prof, r.Mode); err != nil {
+		return "", Profile{}, err
+	}
 	return name, prof, checkProfile(name, prof, r.Mode)
 }
 
+// checkExclusive refuses a label mode's capability to a run of any other
+// mode.
+func (c Config) checkExclusive(name string, p Profile, m Mode) error {
+	for _, lm := range c.LabelModes() {
+		if m != lm.Mode && slices.Contains(p.Capabilities, lm.Capability) {
+			return refuse(labelModeCodes[lm.Mode].only, "profile %q grants %s to %s", name, lm.Capability, m)
+		}
+	}
+	return nil
+}
+
 func (c Config) defaultProfile(p Project, m Mode) string {
-	if m == ModeOps {
-		return c.OpsProfile
+	if lm, ok := c.LabelMode(m); ok {
+		return lm.Profile
 	}
 	if name, ok := p.Profiles[m]; ok {
 		return name
@@ -166,8 +180,7 @@ func (c Config) defaultProfile(p Project, m Mode) string {
 }
 
 // checkProfile enforces that a discuss run is read-only whatever else it
-// asks for, that only an ops run gets ClusterWrite, that every capability
-// is classified, that a read-only profile
+// asks for, that every capability is classified, that a read-only profile
 // carries no writing capability, and that a writing mode gets a profile
 // that is not read-only and grants at least one writing capability.
 func checkProfile(name string, p Profile, m Mode) error {
@@ -179,9 +192,6 @@ func checkProfile(name string, p Profile, m Mode) error {
 		}
 		if p.ReadOnly && writing {
 			return refuse(CodeConflictingProfile, "profile %q is read-only but grants %s", name, capability)
-		}
-		if capability == ClusterWrite && m != ModeOps {
-			return refuse(CodeOpsOnly, "profile %q grants %s to %s", name, capability, m)
 		}
 		grantsWrite = grantsWrite || writing
 	}

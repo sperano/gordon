@@ -9,6 +9,7 @@
 //
 //   - implementation: vik-<task>-<project>-impl-<short variant>
 //   - ops: vik-<task>-<project>-ops-<short variant>
+//   - aws-apply: vik-<task>-<project>-aws-apply-<short variant>
 //   - discuss: vik-<task>-<project>-discuss-<short variant>
 //   - Vikunja `/gordon` follow-up (any of the three modes):
 //     vik-<task>-<project>-followup-cmt<id>
@@ -129,6 +130,10 @@ type Identity struct {
 	// vikunja-ops-* spawners): the task's implementation run, named
 	// vik-<task>-<project>-ops-<short variant>.
 	Ops bool `json:"ops,omitempty"`
+	// AWSApply marks a VikunjaImplement run in the aws-apply mode: the
+	// task's implementation run, named
+	// vik-<task>-<project>-aws-apply-<short variant>.
+	AWSApply bool `json:"aws_apply,omitempty"`
 }
 
 // agentNamePrefix starts the name of a run tied to a Vikunja task by its
@@ -144,6 +149,7 @@ const (
 const (
 	implNameKind     = "impl"
 	opsNameKind      = "ops"
+	awsApplyNameKind = "aws-apply"
 	discussNameKind  = "discuss"
 	followUpNameKind = "followup"
 	reviewNameKind   = "review"
@@ -200,10 +206,7 @@ func (i Identity) Name() string {
 func (i Identity) baseName(suffix string) string {
 	switch i.Family {
 	case VikunjaImplement:
-		if i.Ops {
-			return i.taskName(opsNameKind, ShortVariant(i.Variant))
-		}
-		return i.taskName(implNameKind, ShortVariant(i.Variant))
+		return i.taskName(i.implKind(), ShortVariant(i.Variant))
 	case VikunjaDiscuss:
 		return i.taskName(discussNameKind, ShortVariant(i.Variant))
 	case VikunjaFollowUp, VikunjaFollowUpAnswer, VikunjaFollowUpDiscuss:
@@ -218,6 +221,19 @@ func (i Identity) baseName(suffix string) string {
 		return i.conflictName(suffix)
 	default:
 		return ""
+	}
+}
+
+// implKind is an implementation run's action word: its label mode's,
+// else impl.
+func (i Identity) implKind() string {
+	switch {
+	case i.Ops:
+		return opsNameKind
+	case i.AWSApply:
+		return awsApplyNameKind
+	default:
+		return implNameKind
 	}
 }
 
