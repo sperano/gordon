@@ -12,6 +12,7 @@ import (
 	"github.com/sperano/gordon/internal/config"
 	"github.com/sperano/gordon/internal/dispatch"
 	"github.com/sperano/gordon/internal/event"
+	"github.com/sperano/gordon/internal/githubapp"
 	"github.com/sperano/gordon/internal/intake"
 	"github.com/sperano/gordon/internal/metrics"
 	"github.com/sperano/gordon/internal/route"
@@ -110,7 +111,7 @@ func Worker(ctx context.Context, cfg config.Worker, log *slog.Logger, onListen O
 	// One Vikunja reader for the router and the reconciliation, so the
 	// Vikunja upstream limit bounds their reads together (the lifecycle
 	// writer reads through its own client, under the outbox's limiter).
-	vikunja, github := vikunjaReader(cfg, m), githubReader(cfg, m)
+	vikunja, github := vikunjaReader(cfg, m), githubReader(cfg, m, app)
 	proc := processor(cfg, s, m, log, projects, vikunja, github)
 	proc.State.Readiness = readinessReaders(cfg, k, app, vikunja, github)
 	g := newGroup(ctx)
@@ -162,14 +163,18 @@ func vikunjaReader(cfg config.Worker, m *metrics.Metrics) upstream.Vikunja {
 		Limit: upstream.NewLimit(cfg.UpstreamLimit[upstream.ProviderVikunja]), Observe: upstreamObserver(m)}}
 }
 
-// githubReader is the GET-only GitHub client of the worker's read-only
-// token, shared by the router and the reconciliation so the GitHub
-// upstream limit bounds their reads together.
-func githubReader(cfg config.Worker, m *metrics.Metrics) upstream.GitHub {
-	return upstream.GitHub{Client: &upstream.Client{Provider: upstream.ProviderGitHub, BaseURL: cfg.GitHubAPIURL,
-		TokenFile: cfg.GitHubTokenFile, Headers: upstream.GitHubHeaders,
-		HTTP:  &http.Client{Timeout: cfg.UpstreamTimeout},
-		Limit: upstream.NewLimit(cfg.UpstreamLimit[upstream.ProviderGitHub]), Observe: upstreamObserver(m)}}
+// githubReader is the GET-only GitHub client, authorized by the App's
+// read-only installation tokens (githubapp.Read), shared by the router
+// and the reconciliation so the GitHub upstream limit bounds their reads
+// together. Without an App (config requires one) it sends no credential.
+func githubReader(cfg config.Worker, m *metrics.Metrics, app *githubapp.App) upstream.GitHub {
+	c := &upstream.Client{Provider: upstream.ProviderGitHub, BaseURL: cfg.GitHubAPIURL,
+		Headers: upstream.GitHubHeaders, HTTP: &http.Client{Timeout: cfg.UpstreamTimeout},
+		Limit: upstream.NewLimit(cfg.UpstreamLimit[upstream.ProviderGitHub]), Observe: upstreamObserver(m)}
+	if app != nil {
+		c.Auth = upstream.GitHubAppAuth{App: app}
+	}
+	return upstream.GitHub{Client: c}
 }
 
 func processor(cfg config.Worker, s *store.Store, m *metrics.Metrics, log *slog.Logger, projects *worker.Limiter,
@@ -232,7 +237,7 @@ func Migrate(ctx context.Context, cfg config.Migrate, log *slog.Logger) error {
 // was started with and ignores.
 func warnRemoved(log *slog.Logger, cfg config.Worker) {
 	if len(cfg.Deprecated) > 0 {
-		log.Warn("ignoring removed settings: Gordon executes every family", "settings", cfg.Deprecated)
+		log.Warn("ignoring removed settings", "settings", cfg.Deprecated)
 	}
 	if len(cfg.RemovedRouting) > 0 {
 		log.Warn("ignoring removed routing fields: push image builds are fonderie's", "fields", cfg.RemovedRouting)

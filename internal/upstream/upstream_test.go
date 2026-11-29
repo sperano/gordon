@@ -91,20 +91,26 @@ func TestVikunjaTaskRefusesOtherTask(t *testing.T) {
 
 func TestClassify(t *testing.T) {
 	cases := []struct {
-		status    int
-		remaining string
-		want      Class
+		status     int
+		remaining  string
+		want       Class
+		retryAfter string
 	}{
-		{http.StatusNotFound, "", NotFound}, {http.StatusGone, "", NotFound},
-		{http.StatusUnauthorized, "", Unauthorized}, {http.StatusForbidden, "", Unauthorized},
-		{http.StatusForbidden, "0", RateLimited}, {http.StatusTooManyRequests, "", RateLimited},
-		{http.StatusBadGateway, "", Unavailable}, {http.StatusInternalServerError, "", Unavailable},
-		{http.StatusBadRequest, "", Invalid},
+		{http.StatusNotFound, "", NotFound, ""}, {http.StatusGone, "", NotFound, ""},
+		{http.StatusUnauthorized, "", Unauthorized, ""}, {http.StatusForbidden, "", Unauthorized, ""},
+		{http.StatusForbidden, "0", RateLimited, ""}, {http.StatusTooManyRequests, "", RateLimited, ""},
+		{http.StatusBadGateway, "", Unavailable, ""}, {http.StatusInternalServerError, "", Unavailable, ""},
+		{http.StatusBadRequest, "", Invalid, ""},
+		// A secondary rate limit: 403 with Retry-After, quota left.
+		{http.StatusForbidden, "4999", RateLimited, "60"},
 	}
 	for _, tc := range cases {
 		c, o := client(t, ProviderGitHub, func(w http.ResponseWriter, _ *http.Request) {
 			if tc.remaining != "" {
 				w.Header().Set("X-RateLimit-Remaining", tc.remaining)
+			}
+			if tc.retryAfter != "" {
+				w.Header().Set("Retry-After", tc.retryAfter)
 			}
 			w.WriteHeader(tc.status)
 		})

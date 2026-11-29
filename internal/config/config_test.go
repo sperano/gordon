@@ -41,7 +41,6 @@ func workerEnv(t *testing.T) map[string]string {
 		"GORDON_DATABASE_URL_FILE":            file(t, "db", "postgres://worker:pw@db/gordon\n"),
 		"GORDON_VIKUNJA_URL":                  "https://vikunja.example/api/v1/",
 		"GORDON_VIKUNJA_TOKEN_FILE":           file(t, "vt", "vtoken\n"),
-		"GORDON_GITHUB_TOKEN_FILE":            file(t, "gt", "gtoken"),
 		"GORDON_WORKER_ID":                    "worker-0",
 		"GORDON_DISPATCH_CONFIG_FILE":         file(t, "dispatch.json", `{"version":"d-1","namespace":"kelos-agents"}`),
 		"GORDON_ROUTING_CONFIG_FILE":          file(t, "routing.json", readinessRouting),
@@ -64,10 +63,9 @@ func TestWorkerDefaults(t *testing.T) {
 	if c.Deprecated != nil {
 		t.Fatalf("deprecated settings %v, want none", c.Deprecated)
 	}
-	if c.DatabaseURL != "postgres://worker:pw@db/gordon" || c.VikunjaTokenFile != env["GORDON_VIKUNJA_TOKEN_FILE"] ||
-		c.GitHubTokenFile != env["GORDON_GITHUB_TOKEN_FILE"] {
-		t.Fatalf("secrets read as %q %q %q, want the database URL's content and the tokens' paths",
-			c.DatabaseURL, c.VikunjaTokenFile, c.GitHubTokenFile)
+	if c.DatabaseURL != "postgres://worker:pw@db/gordon" || c.VikunjaTokenFile != env["GORDON_VIKUNJA_TOKEN_FILE"] {
+		t.Fatalf("secrets read as %q %q, want the database URL's content and the token's path",
+			c.DatabaseURL, c.VikunjaTokenFile)
 	}
 	if c.VikunjaURL != "https://vikunja.example/api/v1" || c.GitHubAPIURL != DefaultGitHubAPIURL {
 		t.Fatalf("urls %q %q", c.VikunjaURL, c.GitHubAPIURL)
@@ -177,7 +175,7 @@ func TestWorkerRefusals(t *testing.T) {
 		want string
 	}{
 		"missing database":      {map[string]string{"GORDON_DATABASE_URL_FILE": ""}, "GORDON_DATABASE_URL_FILE is required"},
-		"unreadable token":      {map[string]string{"GORDON_GITHUB_TOKEN_FILE": "/nonexistent"}, "GORDON_GITHUB_TOKEN_FILE: open /nonexistent"},
+		"unreadable token":      {map[string]string{"GORDON_VIKUNJA_TOKEN_FILE": "/nonexistent"}, "GORDON_VIKUNJA_TOKEN_FILE: open /nonexistent"},
 		"empty token":           {map[string]string{"GORDON_VIKUNJA_TOKEN_FILE": "EMPTY"}, "GORDON_VIKUNJA_TOKEN_FILE: "},
 		"whitespace-only token": {map[string]string{"GORDON_VIKUNJA_TOKEN_FILE": "BLANK"}, "GORDON_VIKUNJA_TOKEN_FILE: "},
 		"bad duration":          {map[string]string{"GORDON_LEASE_TTL": "soon"}, `GORDON_LEASE_TTL="soon"`},

@@ -2,9 +2,9 @@
 // Hollingsworth's github_app_token.py does for the GitHub reactor: the
 // App's JWT (RS256), signed with its private key, is exchanged for a
 // one-hour installation token narrowed to one repository and the
-// permissions of one kind of write. Gordon writes to GitHub as the App
-// (its bot user), never with the read-only token its routing reads use,
-// and a token never grants more than the write it is minted for.
+// permissions of one kind of write or of reads. Gordon writes and reads
+// GitHub as the App (its bot user), and a token never grants more than
+// the write or read it is minted for.
 package githubapp
 
 import (
@@ -66,6 +66,10 @@ var (
 	// Merge merges a pull request (auto_merge.MERGE_PERMISSIONS); without
 	// Workflows, a PR touching .github/workflows is refused.
 	Merge = map[string]string{"contents": "write", "pull_requests": "write"}
+	// Read is the worker's GitHub reads (pull requests, their files,
+	// reviews and comments): read-only, so a leaked read token can neither
+	// push nor comment.
+	Read = map[string]string{"contents": "read", "pull_requests": "read", "checks": "read", "metadata": "read"}
 )
 
 // App mints and caches the installation tokens of one App installation.
@@ -96,6 +100,11 @@ type token struct {
 // permission, or a repository the installation does not list. A retry
 // cannot help until the owner fixes the App.
 var ErrRefused = errors.New("github app token refused")
+
+// ErrRateLimited is GitHub refusing a mint for a spent rate limit (429, or
+// 403 with X-RateLimit-Remaining: 0 or Retry-After): a later retry can
+// succeed, so it is not ErrRefused.
+var ErrRateLimited = errors.New("github app token rate limited")
 
 // Load reads the App's keys from dir (the mounted Secret).
 func Load(dir, baseURL string, hc *http.Client) (*App, error) {
@@ -263,12 +272,13 @@ func (a *App) mint(ctx context.Context, repo string, perms map[string]string) (t
 	if err != nil {
 		return token{}, fmt.Errorf("github app token: %w", err)
 	}
-	return parseToken(resp.StatusCode, data, repo)
+	return parseToken(resp, data, repo)
 }
 
 // parseToken reads the access_tokens answer; GitHub's message is kept,
 // never the token.
-func parseToken(status int, data []byte, repo string) (token, error) {
+func parseToken(resp *http.Response, data []byte, repo string) (token, error) {
+	status := resp.StatusCode
 	var out struct {
 		Token     string    `json:"token"`
 		ExpiresAt time.Time `json:"expires_at"`
@@ -276,10 +286,25 @@ func parseToken(status int, data []byte, repo string) (token, error) {
 	}
 	_ = json.Unmarshal(data, &out) //nolint:errcheck // an undecodable answer has no token
 	switch {
-	case status >= http.StatusInternalServerError, status == http.StatusTooManyRequests:
+	case RateLimited(resp):
+		return token{}, fmt.Errorf("%w for %s: HTTP %d %s", ErrRateLimited, repo, status, out.Message)
+	case status >= http.StatusInternalServerError:
 		return token{}, fmt.Errorf("github app token for %s: HTTP %d %s", repo, status, out.Message)
 	case status != http.StatusCreated || out.Token == "" || out.ExpiresAt.IsZero():
 		return token{}, fmt.Errorf("%w for %s: HTTP %d %s", ErrRefused, repo, status, out.Message)
 	}
 	return token{value: out.Token, expires: out.ExpiresAt}, nil
+}
+
+// RateLimited reports a GitHub answer that is a rate limit, not a
+// refusal: 429, or 403 with the primary limit spent
+// (X-RateLimit-Remaining: 0) or a secondary limit's Retry-After.
+func RateLimited(resp *http.Response) bool {
+	switch resp.StatusCode {
+	case http.StatusTooManyRequests:
+		return true
+	case http.StatusForbidden:
+		return resp.Header.Get("X-RateLimit-Remaining") == "0" || resp.Header.Get("Retry-After") != ""
+	}
+	return false
 }

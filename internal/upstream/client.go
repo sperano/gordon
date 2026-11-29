@@ -15,6 +15,8 @@ import (
 	"os"
 	"strings"
 	"time"
+
+	"github.com/sperano/gordon/internal/githubapp"
 )
 
 // MaxResponseBytes caps one response body.
@@ -95,16 +97,31 @@ type Client struct {
 	// TokenFile, when set, is read fresh for every request (a rotated
 	// Secret applies without a restart) and sent as "Bearer <contents>".
 	TokenFile string
-	Headers   map[string]string
-	HTTP      *http.Client
+	// Auth, when set, gives each request's Authorization header from its
+	// path (a token minted for the path's repository) and takes precedence
+	// over TokenFile.
+	Auth    Authorizer
+	Headers map[string]string
+	HTTP    *http.Client
 	// Limit bounds the requests in flight to this provider; nil is unbounded.
 	Limit   chan struct{}
 	Observe Observer
 }
 
-// authorization is the request's Authorization header value: TokenFile's
-// current contents when set, else the static Authorization.
-func (c *Client) authorization() (string, error) {
+// Authorizer gives the Authorization header value of a GET of path. Its
+// error is an *Error when it knows the failure's Class (a refused or rate
+// limited credential), else the read is Unavailable.
+type Authorizer interface {
+	Authorization(ctx context.Context, path string) (string, error)
+}
+
+// authorization is the request's Authorization header value: Auth's when
+// set, else TokenFile's current contents when set, else the static
+// Authorization.
+func (c *Client) authorization(ctx context.Context, path string) (string, error) {
+	if c.Auth != nil {
+		return c.Auth.Authorization(ctx, path)
+	}
 	if c.TokenFile == "" {
 		return c.Authorization, nil
 	}
@@ -159,9 +176,9 @@ func (c *Client) getCapped(ctx context.Context, path string, query url.Values, o
 	for k, v := range c.Headers {
 		req.Header.Set(k, v)
 	}
-	auth, err := c.authorization()
+	auth, err := c.authorization(ctx, path)
 	if err != nil {
-		return c.fail(path, Unavailable, 0, err, time.Since(start))
+		return c.authFail(path, err, time.Since(start))
 	}
 	if auth != "" {
 		req.Header.Set("Authorization", auth)
@@ -208,7 +225,7 @@ func classify(resp *http.Response) (Class, bool) {
 		return "", false
 	case s == http.StatusNotFound || s == http.StatusGone:
 		return NotFound, true
-	case s == http.StatusTooManyRequests || (s == http.StatusForbidden && resp.Header.Get("X-RateLimit-Remaining") == "0"):
+	case githubapp.RateLimited(resp):
 		return RateLimited, true
 	case s == http.StatusUnauthorized || s == http.StatusForbidden:
 		return Unauthorized, true
@@ -217,6 +234,16 @@ func classify(resp *http.Response) (Class, bool) {
 	default:
 		return Invalid, true
 	}
+}
+
+// authFail is the failure of a request whose credential could not be
+// had: the Authorizer's Class when it names one, else Unavailable.
+func (c *Client) authFail(path string, err error, d time.Duration) error {
+	var e *Error
+	if errors.As(err, &e) {
+		return c.fail(path, e.Class, 0, e.Err, d)
+	}
+	return c.fail(path, Unavailable, 0, err, d)
 }
 
 func (c *Client) fail(path string, class Class, status int, err error, d time.Duration) error {

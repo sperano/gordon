@@ -27,8 +27,9 @@ func TestWorkerRequiresItsWriters(t *testing.T) {
 }
 
 // TestWorkerIgnoresRemovedSettings: a deployment still setting shadow
-// mode or the ownership table, whatever their values (the ownership
-// file is not even opened), starts and lists them as deprecated.
+// mode, the ownership table or the read-only GitHub token, whatever their
+// values (neither file is even opened), starts and lists them as
+// deprecated.
 func TestWorkerIgnoresRemovedSettings(t *testing.T) {
 	cases := map[string]map[string]string{
 		"previous chart": {"GORDON_SHADOW": "false", "GORDON_OWNERSHIP_FILE": file(t, "o.json",
@@ -36,6 +37,8 @@ func TestWorkerIgnoresRemovedSettings(t *testing.T) {
 		"shadow on":         {"GORDON_SHADOW": "true"},
 		"invalid values":    {"GORDON_SHADOW": "maybe", "GORDON_SHADOW_WINDOW": "soon", "GORDON_OWNERSHIP_FILE": "/nonexistent"},
 		"unknown rule keys": {"GORDON_OWNERSHIP_FILE": file(t, "o2.json", `{"rules":[],"cutover":true}`)},
+		"read-only token":   {"GORDON_GITHUB_TOKEN_FILE": file(t, "gt", "gtoken")},
+		"unreadable token":  {"GORDON_GITHUB_TOKEN_FILE": "/nonexistent"},
 	}
 	for name, set := range cases {
 		t.Run(name, func(t *testing.T) {
