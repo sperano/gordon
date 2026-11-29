@@ -68,15 +68,22 @@ func (lm LabelMode) Covers(project string) bool {
 
 // ValidateLabelModes refuses a label-mode configuration that would widen
 // an owner-only mode past its contract (kelos.clusterOperator.validate,
-// kelos.awsApply): a label without an owner or a profile, a label another
-// policy label or label mode already means, an unknown project, a profile
-// that is read-only, runs as no ServiceAccount, shares its ServiceAccount,
-// is another label mode's or a project's, and a mode's capability any
-// other profile grants. An empty label is the mode off, which still
-// refuses its capability in every profile.
+// kelos.awsApply): a label without an owner, projects or a profile, a
+// label another policy label or label mode already means, an unknown
+// project, a profile that is read-only, runs as no ServiceAccount, shares
+// its ServiceAccount or does not grant the mode's capability, and a
+// mode's capability any other profile grants. A mode's profile, once set,
+// is reserved to its runs whether the mode is on or off: another mode's,
+// the review profile and a project's profile are refused. An empty label
+// is the mode off, which still refuses its capability in every profile
+// but the mode's own.
 func (c Config) ValidateLabelModes() error {
 	seen := map[string]string{}
-	for _, lm := range c.LabelModes() {
+	modes := c.LabelModes()
+	for i, lm := range modes {
+		if err := c.checkReserved(lm, modes[:i]); err != nil {
+			return err
+		}
 		if lm.Label != "" {
 			if err := c.validateLabelMode(lm, seen); err != nil {
 				return err
@@ -89,8 +96,8 @@ func (c Config) ValidateLabelModes() error {
 	return nil
 }
 
-// validateLabelMode checks one mode that is on; seen maps the labels and
-// profiles of the modes checked before it to their keys.
+// validateLabelMode checks one mode that is on; seen maps the labels of
+// the modes checked before it to their keys.
 func (c Config) validateLabelMode(lm LabelMode, seen map[string]string) error {
 	p := c.Policy
 	if lm.Owner == "" {
@@ -99,24 +106,24 @@ func (c Config) validateLabelMode(lm LabelMode, seen map[string]string) error {
 	if name, ok := p.labelNamed(lm.Label); ok {
 		return fmt.Errorf("policy %s_label %q is already policy %s", lm.key, lm.Label, name)
 	}
-	if other, ok := seen["label:"+lm.Label]; ok {
+	if other, ok := seen[lm.Label]; ok {
 		return fmt.Errorf("policy %s_label %q is already policy %s_label", lm.key, lm.Label, other)
+	}
+	if len(lm.Projects) == 0 {
+		return fmt.Errorf("policy %s_projects is required with %s_label: the mode covers no project", lm.key, lm.key)
 	}
 	for _, project := range lm.Projects {
 		if _, ok := c.projectByName(project); !ok {
 			return fmt.Errorf("policy %s_projects: %q is not a configured project", lm.key, project)
 		}
 	}
-	if other, ok := seen["profile:"+lm.Profile]; ok && lm.Profile != "" {
-		return fmt.Errorf("%s_profile %q is already %s_profile", lm.key, lm.Profile, other)
-	}
-	seen["label:"+lm.Label], seen["profile:"+lm.Profile] = lm.key, lm.key
+	seen[lm.Label] = lm.key
 	return c.checkModeProfile(lm)
 }
 
 // checkModeProfile refuses a missing, read-only or ServiceAccount-less
 // mode profile, one whose ServiceAccount another profile shares, and one
-// a project names for another mode.
+// that does not grant the mode's capability.
 func (c Config) checkModeProfile(lm LabelMode) error {
 	name := lm.Profile
 	prof, ok := c.Profiles[name]
@@ -129,11 +136,31 @@ func (c Config) checkModeProfile(lm LabelMode) error {
 		return fmt.Errorf("%s_profile %q is read-only", lm.key, name)
 	case prof.ServiceAccount == "":
 		return fmt.Errorf("%s_profile %q names no service_account", lm.key, name)
+	case !slices.Contains(prof.Capabilities, lm.Capability):
+		return fmt.Errorf("%s_profile %q does not grant %s", lm.key, name, lm.Capability)
 	}
 	for _, other := range slices.Sorted(maps.Keys(c.Profiles)) {
 		if other != name && c.Profiles[other].ServiceAccount == prof.ServiceAccount {
 			return fmt.Errorf("profile %q shares %s_profile %q's service_account %q", other, lm.key, name, prof.ServiceAccount)
 		}
+	}
+	return nil
+}
+
+// checkReserved refuses a set mode profile that an earlier mode, the
+// review profile or a project also names, on or off: Resolve reserves it
+// to the mode's runs, so any other run of it would be refused.
+func (c Config) checkReserved(lm LabelMode, earlier []LabelMode) error {
+	if lm.Profile == "" {
+		return nil
+	}
+	for _, other := range earlier {
+		if other.Profile == lm.Profile {
+			return fmt.Errorf("%s_profile %q is already %s_profile", lm.key, lm.Profile, other.key)
+		}
+	}
+	if lm.Profile == c.ReviewProfile {
+		return fmt.Errorf("%s_profile %q is review_profile", lm.key, lm.Profile)
 	}
 	return c.checkNoProjectNames(lm)
 }

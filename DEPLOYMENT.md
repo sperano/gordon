@@ -197,7 +197,7 @@ pr-open notice promises a ready-to-merge one).
   unknown or inaccessible user. The executor rechecks assignment, labels,
   and project before writing, so a retry never adds a second assignee.
 - **Blockers and claims** (`vikunja-implement`, `vikunja-discuss`): a run
-  (an ops run aside, below) waits, unsubmitted, while a task blocking it (any project) is open; a
+  (an ops or aws-apply run aside, below) waits, unsubmitted, while a task blocking it (any project) is open; a
   blocker getting done requeues the tasks it blocked. Once submitted, the
   run claims the task: `in progress` (not on a card dragged back since),
   the stale `agent-error` and `action-needed` labels off, Doing in every
@@ -221,20 +221,24 @@ pr-open notice promises a ready-to-merge one).
   ops run is the task's implementation run for the claim, drag-cancel,
   failures, costs and limit restarts; follow-ups, reviews and conflict
   runs on it use their usual profiles. The worker refuses an ops label
-  without an owner or profile, a label another policy label already
-  holds, an unknown project, a read-only or ServiceAccount-less ops
-  profile, its ServiceAccount shared or its profile named by a project,
-  and `cluster-write` in any other profile.
+  without an owner, projects or profile, a label another policy label
+  already holds, an unknown project, a read-only or ServiceAccount-less
+  ops profile, one not granting `cluster-write`, its ServiceAccount shared,
+  and `cluster-write` in any other profile. A set `ops_profile` is
+  reserved to ops runs even with the label off: the worker refuses it as
+  `review_profile` or a project's profile.
 - **AWS apply runs** (`vikunja-implement`): the same owner-only contract
   with its own keys: `policy.aws_apply_label`, `policy.aws_apply_owner`,
   `policy.aws_apply_projects` and `aws_apply_profile` give the run
   `vik-<task>-<project>-aws-apply-<short variant>` (mode `aws-apply`,
   template `vikunja-aws-apply`), refused as `aws-apply-creator-not-owner`
-  or `aws-apply-doer-not-owner`. `discuss` wins over it; a task carrying
+  or `aws-apply-doer-not-owner`; a blocked one is submitted at once, its
+  pod waiting for the blockers, so the `vikunja-aws-apply` family needs the
+  `wait-for-blockers` init container. `discuss` wins over it; a task carrying
   both the ops and the aws-apply labels, in a project both modes cover,
   runs nothing (`conflicting-label-modes`). The worker refuses it as it
-  refuses the ops mode, and also an aws-apply label or profile equal to
-  the ops mode's, and the `aws-apply` capability in any profile but
+  refuses the ops mode (its profile must grant `aws-apply`), and also an
+  aws-apply label or profile equal to the ops mode's, on or off, and the `aws-apply` capability in any profile but
   `aws_apply_profile`.
 - **Drag-cancel** (`vikunja-drag-cancel`): a card in the backlog bucket
   and in no Doing bucket, its PR not open, with a live run: the runs are
