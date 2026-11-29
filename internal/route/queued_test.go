@@ -13,7 +13,7 @@ import (
 	"github.com/sperano/gordon/internal/run"
 )
 
-const heldRun = "vikunja-5-sillage-opus"
+const heldRun = "vik-5-sillage-impl-opus"
 
 func queuedRouter() route.Router {
 	r := router()

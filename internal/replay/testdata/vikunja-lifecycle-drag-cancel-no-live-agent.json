@@ -46,7 +46,7 @@
   "ledger": {
     "runs": [
       {
-        "name": "vikunja-4122-hollingsworth-opus",
+        "name": "vik-4122-hollingsworth-impl-opus",
         "active": false,
         "exists": true,
         "family": "vikunja-implement",

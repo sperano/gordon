@@ -60,8 +60,17 @@ func TestReadinessWaitsForAPendingFollowUp(t *testing.T) {
 			rd.Comments = []event.IssueComment{startNotice("vik-5-vigie-followup-4-rev99")}
 		}, replay.Ledger{}, false},
 		{"announced on the PR by its coded name", func(rd *route.Readiness) {
+			rd.Comments = []event.IssueComment{startNotice("pr-vigie-followup-4-rev99")}
+		}, replay.Ledger{}, false},
+		{"announced on the PR by its older coded name", func(rd *route.Readiness) {
 			rd.Comments = []event.IssueComment{startNotice("pr-followup-vigie-4-rev99")}
 		}, replay.Ledger{}, false},
+		{"its pr- follow-up Task exists", func(rd *route.Readiness) {
+			rd.Tasks = []route.KelosTask{{Name: "pr-vigie-followup-4-rev99", Phase: "Succeeded"}}
+		}, replay.Ledger{}, false},
+		{"another workspace's pr- announcement", func(rd *route.Readiness) {
+			rd.Comments = []event.IssueComment{startNotice("pr-other-followup-4-rev99")}
+		}, replay.Ledger{}, true},
 		{"a task-led comment follow-up with the review's id", func(rd *route.Readiness) {
 			rd.Tasks = []route.KelosTask{{Name: "vik-5-vigie-followup-4-cmt99", Phase: "Succeeded"}}
 			rd.Comments = []event.IssueComment{startNotice("vik-5-vigie-followup-4-cmt99")}

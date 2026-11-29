@@ -15,7 +15,7 @@
       "vikunja.spe.quebec/task": "1624",
       "vikunja.spe.quebec/variant": "claude-opus"
     },
-    "name": "vikunja-1624-gordon-opus",
+    "name": "vik-1624-gordon-impl-opus",
     "namespace": "kelos-agents"
   },
   "spec": {
@@ -450,20 +450,8 @@
                 "value": "https://api.github.com"
               },
               {
-                "name": "PR_OPENER_TASK_NAME",
-                "valueFrom": {
-                  "fieldRef": {
-                    "fieldPath": "metadata.labels['kelos.dev/task']"
-                  }
-                }
-              },
-              {
-                "name": "PR_OPENER_TASK_PATTERN",
-                "value": "vikunja-([0-9]+)-gordon-opus(?:-retry[0-9]+)?"
-              },
-              {
-                "name": "PR_OPENER_HEAD_PREFIX",
-                "value": "kelos/vikunja-"
+                "name": "PR_OPENER_HEAD",
+                "value": "kelos/vikunja-1624"
               }
             ],
             "image": "python:3.15-alpine3.24",

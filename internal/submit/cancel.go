@@ -39,9 +39,10 @@ type Deleter interface {
 // runs (a queued submission is never created) and deletes every live
 // agent Task of the task, the limit reaper's restarts and a legacy
 // spawner's included: Tasks labelled with the task and no role, named
-// vikunja-[ops-]<task>-<...>[-retry<n>], or in the shape before
-// the task id led, vikunja-<...>-<task>[-retry<n>] but not vikunja-fu-*
-// (a run started before the rename is still stopped).
+// vik-<task>-<project>-(impl|ops|discuss)-<...>, or in an older shape
+// (a run started before a rename is still stopped):
+// vikunja-[ops-]<task>-<...>, or vikunja-<...>-<task>[-retry<n>] but not
+// vikunja-fu-*.
 type Canceller struct {
 	Store CancelStore
 	Kelos Deleter
@@ -49,7 +50,7 @@ type Canceller struct {
 
 func agentTaskName(task string) *regexp.Regexp {
 	t := regexp.QuoteMeta(task)
-	return regexp.MustCompile(`^vikunja-(?:(?:ops-)?` + t + `-.+|(?:[^f]|f[^u]|fu[^-]).*-` + t + `(?:-retry[0-9]+)?)$`)
+	return regexp.MustCompile(`^(?:vik-` + t + `-.+-(?:impl|ops|discuss)-.+|vikunja-(?:(?:ops-)?` + t + `-.+|(?:[^f]|f[^u]|fu[^-]).*-` + t + `(?:-retry[0-9]+)?))$`)
 }
 
 func (c *Canceller) task(a action.Action) (string, error) {

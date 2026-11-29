@@ -3,7 +3,6 @@ package dispatch_test
 import (
 	"context"
 	"encoding/json"
-	"regexp"
 	"strconv"
 	"strings"
 	"testing"
@@ -71,7 +70,7 @@ func TestOpsTask(t *testing.T) {
 	}
 	task := rn.Task
 	labels := task.Metadata.Labels
-	if task.Metadata.Name != "vikunja-ops-1624-gordon-opus" || task.Spec.Branch != "kelos/vikunja-1624" ||
+	if task.Metadata.Name != "vik-1624-gordon-ops-opus" || task.Spec.Branch != "kelos/vikunja-1624" ||
 		task.WorkspaceName() != "gordon" || task.Spec.Worker.PodOverrides.ServiceAccountName != opsServiceAccount ||
 		labels[dispatch.ProfileLabel] != opsProfile || labels[dispatch.ModeLabel] != string(profile.ModeOps) {
 		t.Fatalf("ops Task %s branch %q workspace %q sa %q labels %v", task.Metadata.Name, task.Spec.Branch,
@@ -83,30 +82,29 @@ func TestOpsTask(t *testing.T) {
 	if !strings.HasSuffix(task.Spec.Prompt, opsParagraph+"\n") {
 		t.Fatalf("ops prompt lacks the ops paragraph:\n%s", task.Spec.Prompt)
 	}
-	if got := prOpenerTaskID(t, task); got != strconv.Itoa(taskID) {
-		t.Fatalf("the PR opener reads task %q from the ops Task name %s", got, task.Metadata.Name)
+	if got := prOpenerHead(t, task); got != agentBranch {
+		t.Fatalf("the ops Task %s opens its PR from %q, want %q", task.Metadata.Name, got, agentBranch)
 	}
 	// The implementation Task of the same configuration is unchanged.
 	impl, _ := preparedWith(t, opsRouting(), cfg, taskUpdated(vikunjaTask(gordonID), "claude-opus"), run.VikunjaImplement)
 	if strings.Contains(impl.Task.Spec.Prompt, opsParagraph) || impl.Task.Metadata.Labels[dispatch.ProfileLabel] != "default" {
 		t.Fatalf("implementation Task took the ops template: %v", impl.Task.Metadata.Labels)
 	}
-	if got := prOpenerTaskID(t, impl.Task); got != strconv.Itoa(taskID) {
-		t.Fatalf("the PR opener reads task %q from the implementation Task name %s", got, impl.Task.Metadata.Name)
+	if got := prOpenerHead(t, impl.Task); got != agentBranch {
+		t.Fatalf("the implementation Task %s opens its PR from %q, want %q", impl.Task.Metadata.Name, got, agentBranch)
 	}
 }
 
-// TestFollowUpPROpenerReadsTheTaskID: a Vikunja task comment follow-up's
-// name, vik-<task>-<project>-follow-up-cmt<id>, still leads with the task
-// id its own PR_OPENER_TASK_PATTERN must read back.
-func TestFollowUpPROpenerReadsTheTaskID(t *testing.T) {
+// TestFollowUpPROpenerTakesTheBranch: a Vikunja task comment follow-up's
+// PR opener takes the Task's branch, whatever its name.
+func TestFollowUpPROpenerTakesTheBranch(t *testing.T) {
 	cfg := fixture(t)
 	rn, _ := prepared(t, cfg, commentCreated(vikunjaTask(gordonID, "in progress")), run.VikunjaFollowUp)
 	if rn.Task == nil {
 		t.Fatal("run has no Task")
 	}
-	if got := prOpenerTaskID(t, rn.Task); got != strconv.Itoa(taskID) {
-		t.Fatalf("the PR opener reads task %q from the follow-up Task name %s", got, rn.Task.Metadata.Name)
+	if got := prOpenerHead(t, rn.Task); got != agentBranch {
+		t.Fatalf("the follow-up Task %s opens its PR from %q, want %q", rn.Task.Metadata.Name, got, agentBranch)
 	}
 }
 
@@ -129,10 +127,12 @@ func TestOpsTaskNeedsItsTemplate(t *testing.T) {
 	}
 }
 
-// prOpenerTaskID is the task id the pr-opener init container's
-// PR_OPENER_TASK_PATTERN reads from the Task's own name, "" when the
-// pattern does not match the whole name.
-func prOpenerTaskID(t *testing.T, task *kelos.Task) string {
+// agentBranch is the sample task's agent branch.
+var agentBranch = run.BranchPrefix + strconv.Itoa(taskID)
+
+// prOpenerHead is the head branch the pr-opener init container's
+// PR_OPENER_HEAD names.
+func prOpenerHead(t *testing.T, task *kelos.Task) string {
 	t.Helper()
 	b, err := json.Marshal(task.Spec.Worker.PodOverrides.ExtraInitContainers)
 	if err != nil {
@@ -147,15 +147,11 @@ func prOpenerTaskID(t *testing.T, task *kelos.Task) string {
 	}
 	for _, c := range inits {
 		for _, e := range c.Env {
-			if c.Name == "pr-opener" && e.Name == "PR_OPENER_TASK_PATTERN" {
-				m := regexp.MustCompile("^(?:" + e.Value + ")$").FindStringSubmatch(task.Metadata.Name)
-				if m == nil {
-					return ""
-				}
-				return m[1]
+			if c.Name == "pr-opener" && e.Name == "PR_OPENER_HEAD" {
+				return e.Value
 			}
 		}
 	}
-	t.Fatalf("Task %s has no pr-opener PR_OPENER_TASK_PATTERN", task.Metadata.Name)
+	t.Fatalf("Task %s has no pr-opener PR_OPENER_HEAD", task.Metadata.Name)
 	return ""
 }

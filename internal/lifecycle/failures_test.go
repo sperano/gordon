@@ -100,7 +100,7 @@ func TestFailuresSkipLimitStops(t *testing.T) {
 
 func TestPRRunFailures(t *testing.T) {
 	followUp := store.ObservedRun{Name: "pr-followup-gordon-7-c5", InboxID: 4, Family: run.PRFollowUp, Project: "gordon", PR: 7}
-	conflict := store.ObservedRun{Name: "pr-conflict-0123abcd-7-89abcdef-01234567", InboxID: 4, Family: run.PRConflict,
+	conflict := store.ObservedRun{Name: "pr-0123abcd-conflict-7-89abcdef-01234567", InboxID: 4, Family: run.PRConflict,
 		Project: "gordon", PR: 7}
 	noPR := followUp
 	noPR.PR = 0
