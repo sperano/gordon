@@ -133,6 +133,8 @@ func TestValidateLabelModes(t *testing.T) {
 			c.Profiles[opsProfile] = Profile{ServiceAccount: opsServiceAccount, Capabilities: []Capability{GitHubWrite}}
 		}, `ops_profile "cluster-operator" does not grant cluster-write`},
 		"the review profile": {func(c *Config) { c.OpsProfile = c.ReviewProfile }, `ops_profile "review" is review_profile`},
+		"off, the review profile": {func(c *Config) { c.Policy.OpsLabel, c.OpsProfile = "", c.ReviewProfile },
+			`ops_profile "review" is review_profile`},
 		"off, a project's profile": {func(c *Config) { c.Policy.OpsLabel, c.OpsProfile = "", ProfileDefault },
 			`implement profile "default" is the ops profile`},
 	}
@@ -290,6 +292,8 @@ func TestValidateAWSApply(t *testing.T) {
 			c.Profiles[awsApplyProfile] = Profile{ServiceAccount: awsApplyServiceAccount, Capabilities: []Capability{GitHubWrite}}
 		}, `aws_apply_profile "aws-apply-operator" does not grant aws-apply`},
 		"the review profile": {func(c *Config) { c.AWSApplyProfile = c.ReviewProfile }, `aws_apply_profile "review" is review_profile`},
+		"off, the review profile": {func(c *Config) { c.Policy.AWSApplyLabel, c.AWSApplyProfile = "", c.ReviewProfile },
+			`aws_apply_profile "review" is review_profile`},
 		"off, the ops profile": {func(c *Config) { c.Policy.AWSApplyLabel, c.AWSApplyProfile = "", opsProfile },
 			`aws_apply_profile "cluster-operator" is already ops_profile`},
 		"off, with ops off, the ops profile": {func(c *Config) {
