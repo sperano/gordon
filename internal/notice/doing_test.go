@@ -1,14 +1,33 @@
 package notice
 
-import "testing"
+import (
+	"encoding/json"
+	"os"
+	"testing"
+)
 
-func TestUnassignedText(t *testing.T) {
-	got := Unassigned{DoingBucket: "Doing", NoAgentLabel: "no-agent", AgentUsers: []string{"claude-opus", "claude-sonnet"}}.Text()
-	want := "<p>THIS CARD IS IN <code>Doing</code>, BUT NO AGENT USER IS ASSIGNED TO IT, SO NO AGENT WILL START. " +
-		"ASSIGN EXACTLY ONE OF <code>claude-opus</code>, <code>claude-sonnet</code> AND THE AGENT STARTS ON THAT " +
-		"EDIT. IF THIS ONE IS YOURS, ADD <code>no-agent</code> AND I'LL STAY OUT OF IT.</p>" +
-		"<!-- kelos:doing-unassigned -->"
-	if got != want {
-		t.Fatalf("text\n%s\nwant\n%s", got, want)
+// doing_texts.json holds the exact doing-unassigned notice text for these
+// inputs: a Gordon notice with no legacy script before it, pinned like the
+// others because vigie and sillage read notices.
+func TestUnassignedTextGolden(t *testing.T) {
+	b, err := os.ReadFile("testdata/doing_texts.json")
+	if err != nil {
+		t.Fatal(err)
+	}
+	var l map[string]string
+	if err := json.Unmarshal(b, &l); err != nil {
+		t.Fatal(err)
+	}
+	cases := map[string]string{
+		"doing_unassigned": Unassigned{DoingBucket: "Doing", NoAgentLabel: "no-agent",
+			AgentUsers: []string{"claude-opus", "claude-sonnet"}}.Text(),
+	}
+	if len(cases) != len(l) {
+		t.Fatalf("%d cases for %d golden texts", len(cases), len(l))
+	}
+	for key, got := range cases {
+		if got != l[key] {
+			t.Errorf("%s:\n got %s\nwant %s", key, got, l[key])
+		}
 	}
 }

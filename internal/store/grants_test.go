@@ -261,6 +261,8 @@ func TestGrantWorkerUpdatesOnlyMutableColumns(t *testing.T) {
 		`UPDATE runs SET name = 'other'`,
 		`UPDATE requests SET inbox_id = inbox_id`,
 		`DELETE FROM runs`,
+		`UPDATE doing_entries SET task_id = task_id`,
+		`DELETE FROM doing_entries`,
 	} {
 		if _, err := conn.Exec(ctx, q); !denied(err) {
 			t.Errorf("worker %s = %v, want permission denied", q, err)

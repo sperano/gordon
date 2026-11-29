@@ -310,9 +310,10 @@ func decideDoing(t *testing.T, owner, s *store.Store, key string, mark route.Doi
 }
 
 // TestCompleteRecordsTheDoingState pins the ledger's Doing state: none
-// before any decision, then each decision's, except that an entry never
-// goes back (a decision that read the ledger before a newer entry was
-// recorded keeps it); a decision without a mark changes nothing.
+// before any decision, then each decision's, except that a decision with
+// an older entry (it read the ledger before a newer entry was recorded)
+// changes neither the entry nor in_doing; a decision without a mark
+// changes nothing.
 func TestCompleteRecordsTheDoingState(t *testing.T) {
 	s, _ := storetest.Open(t)
 	read := func() route.DoingMark {
@@ -334,7 +335,9 @@ func TestCompleteRecordsTheDoingState(t *testing.T) {
 		{"k1", route.DoingMark{TaskID: 5, Entry: 1, InDoing: true}, route.DoingMark{TaskID: 5, Entry: 1, InDoing: true}},
 		{"k2", route.DoingMark{TaskID: 5, Entry: 1, InDoing: false}, route.DoingMark{TaskID: 5, Entry: 1, InDoing: false}},
 		{"k3", route.DoingMark{TaskID: 5, Entry: 2, InDoing: true}, route.DoingMark{TaskID: 5, Entry: 2, InDoing: true}},
-		{"k4", route.DoingMark{TaskID: 5, Entry: 1, InDoing: false}, route.DoingMark{TaskID: 5, Entry: 2, InDoing: false}},
+		{"k4", route.DoingMark{TaskID: 5, Entry: 1, InDoing: false}, route.DoingMark{TaskID: 5, Entry: 2, InDoing: true}},
+		{"k5", route.DoingMark{TaskID: 5, Entry: 2, InDoing: false}, route.DoingMark{TaskID: 5, Entry: 2, InDoing: false}},
+		{"k6", route.DoingMark{TaskID: 5, Entry: 1, InDoing: true}, route.DoingMark{TaskID: 5, Entry: 2, InDoing: false}},
 	}
 	for _, st := range steps {
 		decideDoing(t, s, s, st.key, st.mark)
@@ -342,7 +345,7 @@ func TestCompleteRecordsTheDoingState(t *testing.T) {
 			t.Fatalf("after %s: %+v, want %+v", st.key, m, st.want)
 		}
 	}
-	accept(t, s, "k5")
+	accept(t, s, "k7")
 	it := claimOne(t, s, "w")
 	if _, err := s.Complete(ctx, it.Lease, route.Decision{Outcome: route.Ignore}); err != nil {
 		t.Fatal(err)

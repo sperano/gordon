@@ -255,14 +255,17 @@ func takenReason(rec route.RunRecord) string {
 }
 
 // recordDoing records a task's Doing state (none: nothing). An entry
-// never goes back: a decision that read the ledger before a concurrent
-// one recorded a newer entry keeps that entry.
+// never goes back, and neither does the in_doing of a newer entry: a
+// decision that read the ledger before a concurrent one recorded a newer
+// entry keeps that entry and whether the card is in Doing.
 func recordDoing(ctx context.Context, tx pgx.Tx, m *route.DoingMark) error {
 	if m == nil {
 		return nil
 	}
 	_, err := tx.Exec(ctx, `INSERT INTO doing_entries (task_id, entry, in_doing) VALUES ($1, $2, $3)
 		ON CONFLICT (task_id) DO UPDATE SET entry = greatest(doing_entries.entry, EXCLUDED.entry),
-			in_doing = EXCLUDED.in_doing, updated_at = now()`, m.TaskID, m.Entry, m.InDoing)
+			in_doing = CASE WHEN EXCLUDED.entry >= doing_entries.entry
+				THEN EXCLUDED.in_doing ELSE doing_entries.in_doing END,
+			updated_at = now()`, m.TaskID, m.Entry, m.InDoing)
 	return err
 }

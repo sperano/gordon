@@ -251,8 +251,13 @@ pr-open notice promises a ready-to-merge one).
   back`), later ones at debug. The worker refuses a queued label another
   policy label already holds. Unset, nothing is labelled.
 - **Unassigned in Doing** (`vikunja-doing-unassigned`): every
-  `task.updated` decision records the task's Doing state (an undone card
-  in the Doing bucket, or not) and counts its entries into Doing. A card
+  `task.updated` decision of a configured project with a fresh task
+  snapshot records the task's Doing state (an undone card in the Doing
+  bucket, or not) and counts its entries into Doing; an unconfigured
+  project, a missing snapshot or a task moved out of the configured
+  projects records nothing. A decision with an older entry than the
+  recorded one changes neither the entry nor whether the card is in
+  Doing. A card
   that just entered Doing (seen there by a webhook or the reconciliation,
   after a decision saw it elsewhere or none saw it yet) with no agent
   user assigned gets one `doing-unassigned` notice naming the agent users
