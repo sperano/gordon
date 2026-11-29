@@ -43,6 +43,9 @@ func cancelOf(task string, runs ...string) action.Action {
 func TestCancelDeletesTheLiveAgentTasks(t *testing.T) {
 	e := newEnv(t, dispatch.Limits{})
 	for _, tk := range []kelos.Task{
+		agentTask("vik-7-gordon-impl-opus", "7", "", kelos.PhaseRunning),
+		agentTask("vik-7-gordon-discuss-sol-retry1", "7", "", kelos.PhasePending),
+		// Started before the vik- scheme.
 		agentTask("vikunja-7-gordon-opus", "7", "", kelos.PhaseRunning),
 		agentTask("vikunja-7-gordon-opus-retry1", "7", "", kelos.PhasePending),
 		agentTask("vikunja-7-gordon-sol-discuss", "7", "", kelos.PhaseRunning),
@@ -64,7 +67,8 @@ func TestCancelDeletesTheLiveAgentTasks(t *testing.T) {
 	if err := c.Execute(ctx, a); err != nil {
 		t.Fatal(err)
 	}
-	want := []string{"vikunja-7-gordon-opus", "vikunja-7-gordon-opus-retry1", "vikunja-7-gordon-sol-discuss", "vikunja-gordon-claude-sonnet-7"}
+	want := []string{"vik-7-gordon-discuss-sol-retry1", "vik-7-gordon-impl-opus", "vikunja-7-gordon-opus", "vikunja-7-gordon-opus-retry1",
+		"vikunja-7-gordon-sol-discuss", "vikunja-gordon-claude-sonnet-7"}
 	if got := e.kelos.Deletes(); !slices.Equal(got, want) {
 		t.Fatalf("deleted %v, want %v", got, want)
 	}
@@ -76,25 +80,37 @@ func TestCancelDeletesTheLiveAgentTasks(t *testing.T) {
 	}
 }
 
-// TestAgentTaskNameMatchesBothShapes: the name guard takes the task's
-// implementation, ops and discuss runs named with the task id first and in
-// the shape before it, never a follow-up or another task's run.
-func TestAgentTaskNameMatchesBothShapes(t *testing.T) {
+// TestAgentTaskNameMatchesEveryShape: the name guard takes the task's
+// implementation, ops and discuss runs named vik-<task>-..., and in the
+// two shapes before it, never a follow-up, review, conflict or another
+// task's run.
+func TestAgentTaskNameMatchesEveryShape(t *testing.T) {
 	cases := map[string]bool{
-		"vikunja-7-gordon-opus":                   true,
-		"vikunja-7-gordon-opus-retry2":            true,
-		"vikunja-7-gordon-sol-discuss":            true,
-		"vikunja-ops-7-hollingsworth-opus":        true,
-		"vikunja-gordon-claude-opus-7":            true,
-		"vikunja-gordon-claude-opus-7-retry1":     true,
-		"vikunja-discuss-gordon-gpt-sol-7":        true,
-		"vikunja-ops-hollingsworth-claude-opus-7": true,
-		"vikunja-fu-gordon-7-c1":                  false,
-		"vikunja-fu-gordon-7":                     false,
-		"vikunja-17-gordon-opus":                  false,
-		"vikunja-gordon-claude-opus-17":           false,
-		"vikunja-7":                               false,
-		"vikunja-7-":                              false,
+		"vik-7-gordon-impl-opus":                    true,
+		"vik-7-gordon-impl-opus-retry2":             true,
+		"vik-7-gordon-discuss-sol":                  true,
+		"vik-7-hollingsworth-ops-opus":              true,
+		"vik-7-gordon-followup-cmt9":                false,
+		"vik-7-gordon-followup-4-rev9":              false,
+		"vik-7-gordon-review-challenger-4-01234567": false,
+		"vik-7-gordon-conflict-4-89abcdef-01234567": false,
+		"vik-17-gordon-impl-opus":                   false,
+		"vik-7-gordon-impl-":                        false,
+		"vik-7-impl-opus":                           false,
+		"vikunja-7-gordon-opus":                     true,
+		"vikunja-7-gordon-opus-retry2":              true,
+		"vikunja-7-gordon-sol-discuss":              true,
+		"vikunja-ops-7-hollingsworth-opus":          true,
+		"vikunja-gordon-claude-opus-7":              true,
+		"vikunja-gordon-claude-opus-7-retry1":       true,
+		"vikunja-discuss-gordon-gpt-sol-7":          true,
+		"vikunja-ops-hollingsworth-claude-opus-7":   true,
+		"vikunja-fu-gordon-7-c1":                    false,
+		"vikunja-fu-gordon-7":                       false,
+		"vikunja-17-gordon-opus":                    false,
+		"vikunja-gordon-claude-opus-17":             false,
+		"vikunja-7":                                 false,
+		"vikunja-7-":                                false,
 	}
 	re := agentTaskName("7")
 	for name, want := range cases {

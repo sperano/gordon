@@ -17,7 +17,7 @@
       "vikunja.spe.quebec/task": "1624",
       "vikunja.spe.quebec/variant": "claude-opus"
     },
-    "name": "vik-1624-gordon-follow-up-cmt9001",
+    "name": "vik-1624-gordon-followup-cmt9001",
     "namespace": "kelos-agents"
   },
   "spec": {
@@ -404,20 +404,8 @@
                 "value": "https://api.github.com"
               },
               {
-                "name": "PR_OPENER_TASK_NAME",
-                "valueFrom": {
-                  "fieldRef": {
-                    "fieldPath": "metadata.labels['kelos.dev/task']"
-                  }
-                }
-              },
-              {
-                "name": "PR_OPENER_TASK_PATTERN",
-                "value": "vik-([0-9]+)-gordon-follow-up-cmt[0-9]+(?:-retry[0-9]+)?"
-              },
-              {
-                "name": "PR_OPENER_HEAD_PREFIX",
-                "value": "kelos/vikunja-"
+                "name": "PR_OPENER_HEAD",
+                "value": "kelos/vikunja-1624"
               }
             ],
             "image": "python:3.15-alpine3.24",

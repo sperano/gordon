@@ -55,7 +55,7 @@
         "outcome": "dispatch",
         "runs": [
           {
-            "name": "vikunja-4201-puckdb-astra-discuss",
+            "name": "vik-4201-puckdb-discuss-astra",
             "branch": "kelos/vikunja-4201",
             "identity": {
               "family": "vikunja-discuss",
@@ -88,9 +88,9 @@
         ],
         "actions": [
           {
-            "key": "submit-task:kelos/kelos-agents/vikunja-4201-puckdb-astra-discuss",
+            "key": "submit-task:kelos/kelos-agents/vik-4201-puckdb-discuss-astra",
             "kind": "submit-task",
-            "target": "kelos/kelos-agents/vikunja-4201-puckdb-astra-discuss"
+            "target": "kelos/kelos-agents/vik-4201-puckdb-discuss-astra"
           },
           {
             "key": "add-label:vikunja/task/4201:in progress",
@@ -98,7 +98,7 @@
             "target": "vikunja/task/4201",
             "value": "in progress",
             "detail": "claim",
-            "after": "submit-task:kelos/kelos-agents/vikunja-4201-puckdb-astra-discuss"
+            "after": "submit-task:kelos/kelos-agents/vik-4201-puckdb-discuss-astra"
           },
           {
             "key": "move-bucket:vikunja/task/4201:Doing",
@@ -106,15 +106,15 @@
             "target": "vikunja/task/4201",
             "value": "Doing",
             "detail": "claim",
-            "after": "submit-task:kelos/kelos-agents/vikunja-4201-puckdb-astra-discuss"
+            "after": "submit-task:kelos/kelos-agents/vik-4201-puckdb-discuss-astra"
           },
           {
-            "key": "post-notice:vikunja/task/4201:start:vikunja-4201-puckdb-astra-discuss",
+            "key": "post-notice:vikunja/task/4201:start:vik-4201-puckdb-discuss-astra",
             "kind": "post-notice",
             "target": "vikunja/task/4201",
             "value": "start",
-            "detail": "vikunja-4201-puckdb-astra-discuss",
-            "after": "submit-task:kelos/kelos-agents/vikunja-4201-puckdb-astra-discuss"
+            "detail": "vik-4201-puckdb-discuss-astra",
+            "after": "submit-task:kelos/kelos-agents/vik-4201-puckdb-discuss-astra"
           }
         ]
       }

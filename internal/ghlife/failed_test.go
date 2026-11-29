@@ -13,7 +13,7 @@ import (
 	"github.com/sperano/gordon/internal/store"
 )
 
-const conflictRun = "pr-conflict-0123abcd-4-89abcdef-01234567"
+const conflictRun = "pr-0123abcd-conflict-4-89abcdef-01234567"
 
 func failedRuns() fakeRuns {
 	r := runs()

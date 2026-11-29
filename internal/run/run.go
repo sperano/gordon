@@ -1,32 +1,27 @@
 // Package run defines run identities: which dispatch family a Kelos Task
 // belongs to and the deterministic Task name and branch it gets.
 //
-// A Vikunja task comment follow-up (any of the three modes) departs from
-// the legacy TaskSpawner nameTemplates (hollingsworth
-// helm/kelos/templates/commentspawners.yaml, followupspawners.yaml): it
-// leads with its task id, vik-<task>-<project>-follow-up-<code><id>
-// (FollowUpKindCode, always the "cmt" code: a Vikunja comment is its own
-// kind of request, same as a GitHub conversation comment), so it sorts
-// with the task's other runs.
-// A PR follow-up names its request by a three-letter kind code
-// (FollowUpKindCode) and the request's id; one on an agent pull request
-// leads with its task id, vik-<task>-<workspace>-followup-<pr>-<code><id>,
-// and any other, or one that name would make too long, is
-// pr-followup-<workspace>-<pr>-<code><id>. A review of an agent pull
-// request (branch kelos/vikunja-<task>) leads with its task id,
-// vik-<task>-<workspace>-<reviewer>-<pr>-<sha8> (the common reviewer,
-// pr-challenger, shortened to challenger to save space); any other
-// review, and one that name would make too long, keeps the
-// reviewspawners.yaml name, review-<workspace>-<reviewer>-<pr>-<sha8>
-// (with the same reviewer shortening). An implementation or discuss run's
-// name departs from the legacy taskspawners.yaml template: it leads with
-// the Vikunja task id and carries the variant without its vendor prefix
-// (vikunja-<task>-<project>-<short variant>, ShortVariant; a discuss run
-// adds -discuss), so runs of one task sort together. A conflict run of an
-// agent pull request leads with its task id,
-// vik-<task>-<workspace>-pr-conflict-<pr>-<base8>-<head8>; any other, or
-// one that name would make too long, keeps the conflictspawners.yaml name,
-// pr-conflict-<episode>.
+// Every Task name says what the run does:
+// <source>-<subject>-<action>-<detail>[-retry<n>]. A run tied to a Vikunja
+// task leads with vik-<task>, so the task's runs sort together; a run on a
+// pull request with no task (or whose task-led name would not fit
+// MaxNameLength) leads with pr-.
+//
+//   - implementation: vik-<task>-<project>-impl-<short variant>
+//   - ops: vik-<task>-<project>-ops-<short variant>
+//   - discuss: vik-<task>-<project>-discuss-<short variant>
+//   - Vikunja `/gordon` follow-up (any of the three modes):
+//     vik-<task>-<project>-followup-cmt<id>
+//   - PR follow-up: vik-<task>-<workspace>-followup-<pr>-<code><id>, else
+//     pr-<workspace>-followup-<pr>-<code><id>
+//   - review: vik-<task>-<workspace>-review-<reviewer>-<pr>-<sha8>, else
+//     pr-<workspace>-review-<reviewer>-<pr>-<sha8>
+//   - conflict: vik-<task>-<workspace>-conflict-<pr>-<base8>-<head8>, else
+//     pr-<hash8>-conflict-<pr>-<base8>-<head8>
+//
+// ShortVariant drops a variant's vendor prefix, FollowUpKindCode names a
+// request kind by three letters, and the common reviewer, pr-challenger,
+// is shortened to challenger. Branches keep BranchPrefix.
 package run
 
 import (
@@ -132,20 +127,27 @@ type Identity struct {
 	Retry int `json:"retry,omitempty"`
 	// Ops marks a VikunjaImplement run in the ops mode (the legacy
 	// vikunja-ops-* spawners): the task's implementation run, named
-	// OpsNamePrefix-<task>-<project>-<short variant>.
+	// vik-<task>-<project>-ops-<short variant>.
 	Ops bool `json:"ops,omitempty"`
 }
 
-// OpsNamePrefix starts an ops run's Task name (the legacy vikunja-ops-*
-// spawners' nameTemplate).
-const OpsNamePrefix = "vikunja-ops"
-
 // agentNamePrefix starts the name of a run tied to a Vikunja task by its
-// id, shortened from "vikunja" to save space; reviewNamePrefix starts a
-// review of a pull request with no task.
+// id, shortened from "vikunja" to save space; prNamePrefix starts the
+// name of a run on a pull request with no task.
 const (
-	agentNamePrefix  = "vik"
-	reviewNamePrefix = "review"
+	agentNamePrefix = "vik"
+	prNamePrefix    = "pr"
+)
+
+// The action words a Task name carries after its task and project, or
+// its pull request's workspace.
+const (
+	implNameKind     = "impl"
+	opsNameKind      = "ops"
+	discussNameKind  = "discuss"
+	followUpNameKind = "followup"
+	reviewNameKind   = "review"
+	conflictNameKind = "conflict"
 )
 
 // commonReviewerName and commonReviewerCode shorten the common reviewer's
@@ -164,10 +166,6 @@ func reviewerCode(name string) string {
 	}
 	return name
 }
-
-// discussNameSuffix ends a discuss run's Task name (before any -retry<n>),
-// so it sorts with the task's implementation runs.
-const discussNameSuffix = "discuss"
 
 // vendorSeparator ends a variant's vendor prefix (claude-opus, gpt-sol).
 const vendorSeparator = "-"
@@ -203,17 +201,15 @@ func (i Identity) baseName(suffix string) string {
 	switch i.Family {
 	case VikunjaImplement:
 		if i.Ops {
-			return fmt.Sprintf("%s-%d-%s-%s", OpsNamePrefix, i.TaskID, i.Project, ShortVariant(i.Variant))
+			return i.taskName(opsNameKind, ShortVariant(i.Variant))
 		}
-		return fmt.Sprintf("vikunja-%d-%s-%s", i.TaskID, i.Project, ShortVariant(i.Variant))
+		return i.taskName(implNameKind, ShortVariant(i.Variant))
 	case VikunjaDiscuss:
-		return fmt.Sprintf("vikunja-%d-%s-%s-%s", i.TaskID, i.Project, ShortVariant(i.Variant), discussNameSuffix)
+		return i.taskName(discussNameKind, ShortVariant(i.Variant))
 	case VikunjaFollowUp, VikunjaFollowUpAnswer, VikunjaFollowUpDiscuss:
 		// One name across the three modes, so a task whose labels change
-		// between deliveries still deduplicates; led by the Vikunja task
-		// id so it sorts with the task's other runs.
-		return fmt.Sprintf("%s-%d-%s-%s-%s%d", agentNamePrefix, i.TaskID, i.Project,
-			vikunjaFollowUpNameKind, FollowUpKindCode(vikunjaFollowUpKind), i.CommentID)
+		// between deliveries still deduplicates.
+		return i.taskName(followUpNameKind, fmt.Sprintf("%s%d", FollowUpKindCode(vikunjaFollowUpKind), i.CommentID))
 	case PRFollowUp:
 		return i.followUpName(suffix)
 	case PRReview:
@@ -223,6 +219,25 @@ func (i Identity) baseName(suffix string) string {
 	default:
 		return ""
 	}
+}
+
+// taskName is a Vikunja task run's name,
+// vik-<task>-<project>-<kind>-<detail>.
+func (i Identity) taskName(kind, detail string) string {
+	return fmt.Sprintf("%s-%d-%s-%s-%s", agentNamePrefix, i.TaskID, i.Project, kind, detail)
+}
+
+// prRunName names a pull-request run vik-<task>-<workspace>-<kind>-<detail>
+// when its head is an agent branch and that name and suffix fit
+// MaxNameLength, else pr-<workspace>-<kind>-<detail>.
+func (i Identity) prRunName(kind, detail, suffix string) string {
+	if task, ok := TaskIDFromBranch(i.HeadRef); ok {
+		name := fmt.Sprintf("%s-%d-%s-%s-%s", agentNamePrefix, task, i.Workspace, kind, detail)
+		if len(name)+len(suffix) <= MaxNameLength {
+			return name
+		}
+	}
+	return fmt.Sprintf("%s-%s-%s-%s", prNamePrefix, i.Workspace, kind, detail)
 }
 
 // Branch is the Task's spec.branch, which Kelos serialises Tasks on; ""
@@ -239,32 +254,14 @@ func (i Identity) Branch() string {
 	}
 }
 
-// reviewName leads an agent pull request's review with its Vikunja task
-// id, vik-<task>-<workspace>-<reviewer>-<pr>-<sha8>, so it sorts with
-// the task's other runs. A review of any other branch, or one whose
-// task-led name and suffix would not fit MaxNameLength, keeps
-// review-<workspace>-<reviewer>-<pr>-<sha8>. The head SHA keeps each
-// head's review its own name; the reviewer is shortened (reviewerCode) to
-// save space.
+// reviewName is vik-<task>-<workspace>-review-<reviewer>-<pr>-<sha8>, or
+// pr-<workspace>-review-<reviewer>-<pr>-<sha8> (prRunName). The head SHA
+// keeps each head's review its own name; the reviewer is shortened
+// (reviewerCode) to save space.
 func (i Identity) reviewName(suffix string) string {
-	rest := fmt.Sprintf("%s-%s-%d-%s", i.Workspace, reviewerCode(i.Reviewer), i.PR, short(i.HeadSHA))
-	if task, ok := TaskIDFromBranch(i.HeadRef); ok {
-		name := fmt.Sprintf("%s-%d-%s", agentNamePrefix, task, rest)
-		if len(name)+len(suffix) <= MaxNameLength {
-			return name
-		}
-	}
-	return reviewNamePrefix + "-" + rest
+	detail := fmt.Sprintf("%s-%d-%s", reviewerCode(i.Reviewer), i.PR, short(i.HeadSHA))
+	return i.prRunName(reviewNameKind, detail, suffix)
 }
-
-// followUpNameKind is the word a task-led PR follow-up name carries
-// between its workspace and pull request number; vikunjaFollowUpNameKind
-// the word a Vikunja task comment follow-up's name carries between its
-// project and request.
-const (
-	followUpNameKind        = "followup"
-	vikunjaFollowUpNameKind = "follow-up"
-)
 
 // vikunjaFollowUpKind is the request kind a Vikunja task comment
 // follow-up's name carries to FollowUpKindCode: a Vikunja `/gordon`
@@ -292,45 +289,29 @@ func FollowUpKindCode(kind string) string {
 	return kind
 }
 
-// followUpName leads an agent pull request's follow-up with its Vikunja
-// task id, vik-<task>-<workspace>-followup-<pr>-<code><id>, so it
-// sorts with the task's other runs. A follow-up on any other branch, or
-// one whose task-led name and suffix would not fit MaxNameLength, is
-// pr-followup-<workspace>-<pr>-<code><id>.
+// followUpName is vik-<task>-<workspace>-followup-<pr>-<code><id>, or
+// pr-<workspace>-followup-<pr>-<code><id> (prRunName).
 func (i Identity) followUpName(suffix string) string {
-	request := fmt.Sprintf("%d-%s%d", i.PR, FollowUpKindCode(i.CommentKind), i.CommentID)
-	if task, ok := TaskIDFromBranch(i.HeadRef); ok {
-		name := fmt.Sprintf("%s-%d-%s-%s-%s", agentNamePrefix, task, i.Workspace, followUpNameKind, request)
+	detail := fmt.Sprintf("%d-%s%d", i.PR, FollowUpKindCode(i.CommentKind), i.CommentID)
+	return i.prRunName(followUpNameKind, detail, suffix)
+}
+
+// conflictName is vik-<task>-<workspace>-conflict-<pr>-<base8>-<head8>
+// (the episode without its route hash) for an agent pull request whose
+// name and suffix fit MaxNameLength. Any other is
+// pr-<hash8>-conflict-<pr>-<base8>-<head8>: the route hash, not the
+// workspace, keeps it within MaxNameLength.
+func (i Identity) conflictName(suffix string) string {
+	hash, sides, _ := strings.Cut(i.Episode, "-")
+	if task, ok := TaskIDFromBranch(i.HeadRef); ok && sides != "" {
+		name := fmt.Sprintf("%s-%d-%s-%s-%s", agentNamePrefix, task, i.Workspace, conflictNameKind, sides)
 		if len(name)+len(suffix) <= MaxNameLength {
 			return name
 		}
 	}
-	return fmt.Sprintf("%s-%s-%s", PRFollowUp, i.Workspace, request)
-}
-
-// conflictNameKind is the word a task-led PR conflict name carries
-// between its workspace and pull request number.
-const conflictNameKind = "pr-conflict"
-
-// conflictName leads an agent pull request's conflict run with its
-// Vikunja task id, vik-<task>-<workspace>-pr-conflict-<pr>-<base8>-<head8>
-// (the episode without its route hash), so it sorts with the task's other
-// runs. A conflict on any other branch, one whose episode has no route
-// hash to drop, or one whose task-led name and suffix would not fit
-// MaxNameLength keeps the legacy pr-conflict-<episode>.
-func (i Identity) conflictName(suffix string) string {
-	legacy := conflictNameKind + "-" + i.Episode
-	task, ok := TaskIDFromBranch(i.HeadRef)
-	if !ok {
-		return legacy
-	}
-	_, sides, ok := strings.Cut(i.Episode, "-")
-	if !ok || sides == "" {
-		return legacy
-	}
-	name := fmt.Sprintf("%s-%d-%s-%s-%s", agentNamePrefix, task, i.Workspace, conflictNameKind, sides)
-	if len(name)+len(suffix) > MaxNameLength {
-		return legacy
+	name := fmt.Sprintf("%s-%s-%s", prNamePrefix, hash, conflictNameKind)
+	if sides != "" {
+		name += "-" + sides
 	}
 	return name
 }

@@ -53,7 +53,7 @@
         "outcome": "dispatch",
         "runs": [
           {
-            "name": "vik-4301-sillage-follow-up-cmt90002",
+            "name": "vik-4301-sillage-followup-cmt90002",
             "identity": {
               "family": "vikunja-followup-answer",
               "project": "sillage",
@@ -84,9 +84,9 @@
         ],
         "actions": [
           {
-            "key": "submit-task:kelos/kelos-agents/vik-4301-sillage-follow-up-cmt90002",
+            "key": "submit-task:kelos/kelos-agents/vik-4301-sillage-followup-cmt90002",
             "kind": "submit-task",
-            "target": "kelos/kelos-agents/vik-4301-sillage-follow-up-cmt90002"
+            "target": "kelos/kelos-agents/vik-4301-sillage-followup-cmt90002"
           },
           {
             "key": "react:vikunja/comment/90002:eyes",
@@ -95,12 +95,12 @@
             "value": "eyes"
           },
           {
-            "key": "post-notice:vikunja/task/4301:start:vik-4301-sillage-follow-up-cmt90002",
+            "key": "post-notice:vikunja/task/4301:start:vik-4301-sillage-followup-cmt90002",
             "kind": "post-notice",
             "target": "vikunja/task/4301",
             "value": "start",
-            "detail": "vik-4301-sillage-follow-up-cmt90002",
-            "after": "submit-task:kelos/kelos-agents/vik-4301-sillage-follow-up-cmt90002"
+            "detail": "vik-4301-sillage-followup-cmt90002",
+            "after": "submit-task:kelos/kelos-agents/vik-4301-sillage-followup-cmt90002"
           }
         ]
       }

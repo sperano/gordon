@@ -54,7 +54,7 @@ func TestConflictDispatch(t *testing.T) {
 	dec := r.DecideAuthenticated(conflictEvent(t, "vigie", false), route.State{PullRequest: conflictedPR("kelos:gpt-sol")}, replay.Ledger{})
 	fd := family(t, dec)
 	expectFamily(t, fd, run.PRConflict, route.Dispatch, "")
-	name := "vik-5-vigie-pr-conflict-4-89abcdef-abc12345"
+	name := "vik-5-vigie-conflict-4-89abcdef-abc12345"
 	if len(fd.Runs) != 1 {
 		t.Fatalf("runs %+v", fd.Runs)
 	}
@@ -134,7 +134,7 @@ func TestConflictRefusedBeforeTheState(t *testing.T) {
 
 func TestConflictRunDeduplicates(t *testing.T) {
 	r := router()
-	name := "vik-5-vigie-pr-conflict-4-89abcdef-abc12345"
+	name := "vik-5-vigie-conflict-4-89abcdef-abc12345"
 	st := route.State{PullRequest: conflictedPR("kelos:follow-up")}
 	led := replay.Ledger{Runs: []route.RunRecord{{Name: name, Exists: true}}}
 	expectFamily(t, family(t, r.DecideAuthenticated(conflictEvent(t, "vigie", false), st, led)), run.PRConflict,

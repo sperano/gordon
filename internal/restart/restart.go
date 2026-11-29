@@ -65,11 +65,12 @@ var modelFreeRoles = []string{"conflict-reconcile", "merge-close", "pr-open", "p
 var followUpSuffix = regexp.MustCompile(`-(?:[clpr]|` +
 	run.FollowUpKindCode("c") + `|` + run.FollowUpKindCode("l") + `|` + run.FollowUpKindCode("r") + `)\d+$`)
 
-// taskLedFollowUp is a task-led PR follow-up's name without its request
-// kind and id, vik-<task>-<workspace>-followup-<pr>; followUpGroup
-// rewrites it to pr-followup-<workspace>-<pr>, the fallback form, so both
-// forms of one pull request's follow-ups share a group.
-var taskLedFollowUp = regexp.MustCompile(`^vik-\d+-(.+)-followup-(\d+)$`)
+// taskLedFollowUp is a PR follow-up's name without its request kind and
+// id, task-led vik-<task>-<workspace>-followup-<pr> or the fallback
+// pr-<workspace>-followup-<pr>; followUpGroup rewrites it to the older
+// pr-followup-<workspace>-<pr>, so every form of one pull request's
+// follow-ups shares a group.
+var taskLedFollowUp = regexp.MustCompile(`^(?:vik-\d+|pr)-(.+)-followup-(\d+)$`)
 
 // followUpGroup is the pull request a follow-up's name groups on.
 const followUpGroup = "pr-followup-${1}-${2}"

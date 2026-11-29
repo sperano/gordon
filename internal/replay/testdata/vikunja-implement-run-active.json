@@ -50,7 +50,7 @@
   "ledger": {
     "runs": [
       {
-        "name": "vikunja-4101-hollingsworth-opus",
+        "name": "vik-4101-hollingsworth-impl-opus",
         "active": true,
         "exists": true
       }

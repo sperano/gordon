@@ -40,10 +40,12 @@ const (
 	sillageOpenPath      = "open"
 )
 
-// conflictRunName is announce_github_start.CONFLICT_NAME, or the
-// task-led name of an agent pull request's conflict run
-// (vik-<task>-<workspace>-pr-conflict-<pr>-<base8>-<head8>).
-var conflictRunName = regexp.MustCompile(`^(?:pr-conflict-[0-9a-f]{8}|vik-\d+-[a-z0-9-]+-pr-conflict)-(\d+)-[0-9a-f]{8}-[0-9a-f]{8}(?:-retry\d+)?$`)
+// conflictRunName is a conflict run's name: an agent pull request's
+// vik-<task>-<workspace>-conflict-<pr>-<base8>-<head8>, any other's
+// pr-<hash8>-conflict-<pr>-<base8>-<head8>, or an older
+// vik-<task>-<workspace>-pr-conflict-... or pr-conflict-<hash8>-...
+// (announce_github_start.CONFLICT_NAME).
+var conflictRunName = regexp.MustCompile(`^(?:pr-conflict-[0-9a-f]{8}|pr-[0-9a-f]{8}-conflict|vik-\d+-[a-z0-9-]+-(?:pr-)?conflict)-(\d+)-[0-9a-f]{8}-[0-9a-f]{8}(?:-retry\d+)?$`)
 
 // MarkMarkdown is notice_kind.mark_markdown: a Markdown notice with its
 // marker as a last block of its own, which GitHub does not render.

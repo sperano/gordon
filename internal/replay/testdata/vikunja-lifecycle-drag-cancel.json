@@ -46,7 +46,7 @@
   "ledger": {
     "runs": [
       {
-        "name": "vikunja-4120-hollingsworth-opus",
+        "name": "vik-4120-hollingsworth-impl-opus",
         "active": true,
         "exists": true,
         "family": "vikunja-implement",
@@ -81,7 +81,7 @@
             "key": "cancel-run:vikunja/task/4120",
             "kind": "cancel-run",
             "target": "vikunja/task/4120",
-            "detail": "vikunja-4120-hollingsworth-opus"
+            "detail": "vik-4120-hollingsworth-impl-opus"
           },
           {
             "key": "remove-label:vikunja/task/4120:in progress",
@@ -91,11 +91,11 @@
             "after": "cancel-run:vikunja/task/4120"
           },
           {
-            "key": "post-notice:vikunja/task/4120:stop:vikunja-4120-hollingsworth-opus",
+            "key": "post-notice:vikunja/task/4120:stop:vik-4120-hollingsworth-impl-opus",
             "kind": "post-notice",
             "target": "vikunja/task/4120",
             "value": "stop",
-            "detail": "vikunja-4120-hollingsworth-opus",
+            "detail": "vik-4120-hollingsworth-impl-opus",
             "after": "remove-label:vikunja/task/4120:in progress"
           }
         ]

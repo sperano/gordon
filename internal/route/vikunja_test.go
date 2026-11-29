@@ -155,19 +155,19 @@ func TestFreshProjectWins(t *testing.T) {
 	r := router()
 	moved := r.Decide(updated(t, task(5, 136, nil, "claude-opus")), route.State{Task: fresh(5, 139, nil, "claude-opus")}, replay.Ledger{})
 	fd := family(t, moved)
-	if fd.Project != "lucarne" || len(fd.Runs) != 1 || fd.Runs[0].Name != "vikunja-5-lucarne-opus" {
+	if fd.Project != "lucarne" || len(fd.Runs) != 1 || fd.Runs[0].Name != "vik-5-lucarne-impl-opus" {
 		t.Errorf("moved task: project %q runs %+v", fd.Project, fd.Runs)
 	}
 	gone := r.Decide(updated(t, task(5, 136, nil, "claude-opus")), route.State{Task: fresh(5, 99, nil, "claude-opus")}, replay.Ledger{})
 	expect(t, gone, route.Stale, route.ReasonProjectNotConfigured)
 	c := r.Decide(comment(t, task(5, 136, nil, "claude-opus"), 9, "<p>/gordon go</p>", "eric"),
 		route.State{Task: fresh(5, 139, nil, "claude-opus")}, replay.Ledger{})
-	if fd := family(t, c); len(fd.Runs) != 1 || fd.Runs[0].Name != "vik-5-lucarne-follow-up-cmt9" {
+	if fd := family(t, c); len(fd.Runs) != 1 || fd.Runs[0].Name != "vik-5-lucarne-followup-cmt9" {
 		t.Errorf("moved task comment runs %+v", fd.Runs)
 	}
 	in := r.Decide(comment(t, task(5, 99, nil, "claude-opus"), 9, "<p>/gordon go</p>", "eric"),
 		route.State{Task: fresh(5, 139, nil, "claude-opus")}, replay.Ledger{})
-	if fd := family(t, in); fd.Outcome != route.Dispatch || len(fd.Runs) != 1 || fd.Runs[0].Name != "vik-5-lucarne-follow-up-cmt9" {
+	if fd := family(t, in); fd.Outcome != route.Dispatch || len(fd.Runs) != 1 || fd.Runs[0].Name != "vik-5-lucarne-followup-cmt9" {
 		t.Errorf("comment on a task moved into a project: %s runs %+v", fd.Outcome, fd.Runs)
 	}
 	between := r.Decide(comment(t, task(5, 99, nil, "claude-opus"), 9, "<p>/gordon go</p>", "eric"),
@@ -186,7 +186,7 @@ func TestTaskCommentModes(t *testing.T) {
 		t.Errorf("pr open follow-up branch %q", fd.Runs[0].Branch)
 	}
 	exists := r.Decide(comment(t, task(5, 136, nil, "claude-opus"), 9, text, "eric"), route.State{Task: fresh(5, 136, nil, "claude-opus")},
-		replay.Ledger{Runs: []route.RunRecord{{Name: "vik-5-sillage-follow-up-cmt9", Exists: true}}})
+		replay.Ledger{Runs: []route.RunRecord{{Name: "vik-5-sillage-followup-cmt9", Exists: true}}})
 	fd = family(t, exists)
 	expectFamily(t, fd, run.VikunjaFollowUpAnswer, route.Duplicate, route.ReasonRunExists)
 	if len(fd.Actions) != 0 {
@@ -240,10 +240,10 @@ func TestDiscussRunDeduplicatesByItsOwnName(t *testing.T) {
 		return family(t, r.Decide(updated(t, task(5, 136, discuss, "claude-opus")),
 			route.State{Task: fresh(5, 136, discuss, "claude-opus")}, led))
 	}
-	expectFamily(t, decide("vikunja-5-sillage-opus-discuss"), run.VikunjaDiscuss, route.Duplicate, route.ReasonRunExists)
-	fd := decide("vikunja-5-sillage-opus")
+	expectFamily(t, decide("vik-5-sillage-discuss-opus"), run.VikunjaDiscuss, route.Duplicate, route.ReasonRunExists)
+	fd := decide("vik-5-sillage-impl-opus")
 	expectFamily(t, fd, run.VikunjaDiscuss, route.Dispatch, "")
-	if len(fd.Runs) != 1 || fd.Runs[0].Name != "vikunja-5-sillage-opus-discuss" {
+	if len(fd.Runs) != 1 || fd.Runs[0].Name != "vik-5-sillage-discuss-opus" {
 		t.Fatalf("discuss runs %+v", fd.Runs)
 	}
 }
