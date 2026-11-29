@@ -1,5 +1,7 @@
 package config
 
+import "github.com/sperano/gordon/internal/profile"
+
 // RemovedWorkerVars are the worker settings earlier releases read and
 // this one ignores: shadow mode (GORDON_SHADOW, GORDON_SHADOW_WINDOW) and
 // the ownership table (GORDON_OWNERSHIP_FILE, whose file is not opened).
@@ -16,4 +18,19 @@ func (r *reader) removed(vars []string) []string {
 		}
 	}
 	return out
+}
+
+// RemovedImageBuildsField is the routing file's push image-build
+// catalogue: push builds are fonderie's, so Gordon submits none. A routing
+// file rendered before Hollingsworth dropped it still loads.
+const RemovedImageBuildsField = "image_builds"
+
+// removedRouting lists the removed routing fields cfg sets and clears
+// them, so nothing keeps their content.
+func removedRouting(cfg *profile.Config) []string {
+	if len(cfg.RemovedImageBuilds) == 0 {
+		return nil
+	}
+	cfg.RemovedImageBuilds = nil
+	return []string{RemovedImageBuildsField}
 }
