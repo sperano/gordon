@@ -78,6 +78,10 @@ const (
 	// back from Kelos, and takes the label off once no run of the task is
 	// held: model-free writes with no legacy implementation.
 	VikunjaQueued Family = "vikunja-queued"
+	// VikunjaDoingUnassigned explains a card that entered Doing with no
+	// agent user assigned, which starts nothing: model-free writes with
+	// no legacy implementation.
+	VikunjaDoingUnassigned Family = "vikunja-doing-unassigned"
 )
 
 // Families lists every family the router decides, in a stable order.
@@ -85,7 +89,7 @@ var Families = []Family{
 	VikunjaImplement, VikunjaDiscuss, VikunjaFollowUp, VikunjaFollowUpAnswer,
 	VikunjaFollowUpDiscuss, PRFollowUp, PRReview, PROpen, MergeClose,
 	VikunjaDragCancel, VikunjaDoneCleanup, VikunjaChain, VikunjaFailure, VikunjaAutoAssign,
-	PRConflict, LimitRestart, PRReadiness, VikunjaCost, VikunjaQueued,
+	PRConflict, LimitRestart, PRReadiness, VikunjaCost, VikunjaQueued, VikunjaDoingUnassigned,
 }
 
 // AgentFamilies are the families whose runs work on a Vikunja task as its

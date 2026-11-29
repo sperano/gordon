@@ -26,7 +26,8 @@ type Roles struct {
 // body digest; a row policy refuses any row that is not a Vikunja or
 // GitHub delivery with the synthetic header), and it updates only the queue
 // bookkeeping and the body (pruning).
-var workerTables = []string{"decisions", "requests", "runs", "actions", "run_completions", "cost_notices"}
+var workerTables = []string{"decisions", "requests", "runs", "actions", "run_completions", "cost_notices",
+	"doing_entries"}
 
 // workerUpdates are the columns the worker may update in each of
 // workerTables; a table it never updates (decisions) has no entry. A
@@ -40,6 +41,8 @@ var workerUpdates = map[string]string{
 	// A cost notice's run, task and finish are fixed; its publication
 	// is not.
 	"cost_notices": "state, rev, body, digest, failures, last_error, next_check, published_at, live_until, updated_at",
+	// A task's Doing state changes with every decision of it.
+	"doing_entries": "entry, in_doing, updated_at",
 }
 
 // gordonTables are every table the schema has: a role's grants on them

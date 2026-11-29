@@ -62,6 +62,18 @@ type Ledger struct {
 	Deliveries []string          `json:"deliveries,omitempty"`
 	Requests   []string          `json:"requests,omitempty"`
 	Runs       []route.RunRecord `json:"runs,omitempty"`
+	// Doing are the recorded Doing states of tasks.
+	Doing []route.DoingMark `json:"doing,omitempty"`
+}
+
+// DoingEntry returns the task's recorded Doing state, zero when none.
+func (l Ledger) DoingEntry(taskID int64) route.DoingMark {
+	for _, m := range l.Doing {
+		if m.TaskID == taskID {
+			return m
+		}
+	}
+	return route.DoingMark{}
 }
 
 func (l Ledger) SeenDelivery(key string) bool   { return slices.Contains(l.Deliveries, key) }

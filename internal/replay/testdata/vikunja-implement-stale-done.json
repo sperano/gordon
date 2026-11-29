@@ -55,6 +55,11 @@
         "outcome": "stale",
         "reason": "task-done"
       }
-    ]
+    ],
+    "doing": {
+      "task_id": 4101,
+      "entry": 0,
+      "in_doing": false
+    }
   }
 }

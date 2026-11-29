@@ -251,7 +251,7 @@ func (e *env) assertStored(t *testing.T, want int) {
 }
 
 // seedLedger writes the fixture's ledger: decided deliveries, handled
-// requests and runs (attached to one seed delivery).
+// requests and runs (attached to one seed delivery), and Doing states.
 func seedLedger(t *testing.T, e *env, l replay.Ledger) {
 	t.Helper()
 	storetest.Exec(t, e.dbURL, `INSERT INTO inbox (source, delivery_key, state) VALUES ('vikunja', 'seed/ledger', 'done')`)
@@ -274,5 +274,9 @@ func seedLedger(t *testing.T, e *env, l replay.Ledger) {
 		identity, _ := json.Marshal(map[string]any{"family": family, "task_id": r.TaskID}) //nolint:errcheck // plain map
 		storetest.Exec(t, e.dbURL, `INSERT INTO runs (name, family, inbox_id, identity, profile, state, task_exists)
 			VALUES ($1, $2, `+seed+`, $3, '{}', $4, $5)`, r.Name, family, identity, state, r.Exists)
+	}
+	for _, m := range l.Doing {
+		storetest.Exec(t, e.dbURL, `INSERT INTO doing_entries (task_id, entry, in_doing) VALUES ($1, $2, $3)`,
+			m.TaskID, m.Entry, m.InDoing)
 	}
 }

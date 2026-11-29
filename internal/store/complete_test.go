@@ -297,3 +297,94 @@ func TestSeenDeliveryIgnoresTheRowBeingDecided(t *testing.T) {
 		t.Fatalf("decided delivery not seen (err %v)", led.Err)
 	}
 }
+
+// decideDoing completes a new delivery (accepted by owner, decided by
+// s) whose decision records mark.
+func decideDoing(t *testing.T, owner, s *store.Store, key string, mark route.DoingMark) {
+	t.Helper()
+	accept(t, owner, key)
+	it := claimOne(t, s, "w")
+	if _, err := s.Complete(ctx, it.Lease, route.Decision{Outcome: route.Ignore, Doing: &mark}); err != nil {
+		t.Fatal(err)
+	}
+}
+
+// TestCompleteRecordsTheDoingState pins the ledger's Doing state: none
+// before any decision, then each decision's, except that an entry never
+// goes back (a decision that read the ledger before a newer entry was
+// recorded keeps it); a decision without a mark changes nothing.
+func TestCompleteRecordsTheDoingState(t *testing.T) {
+	s, _ := storetest.Open(t)
+	read := func() route.DoingMark {
+		t.Helper()
+		led := s.Ledger(ctx)
+		m := led.DoingEntry(5)
+		if led.Err != nil {
+			t.Fatal(led.Err)
+		}
+		return m
+	}
+	if m := read(); m != (route.DoingMark{TaskID: 5}) {
+		t.Fatalf("unrecorded task %+v, want zero", m)
+	}
+	steps := []struct {
+		key        string
+		mark, want route.DoingMark
+	}{
+		{"k1", route.DoingMark{TaskID: 5, Entry: 1, InDoing: true}, route.DoingMark{TaskID: 5, Entry: 1, InDoing: true}},
+		{"k2", route.DoingMark{TaskID: 5, Entry: 1, InDoing: false}, route.DoingMark{TaskID: 5, Entry: 1, InDoing: false}},
+		{"k3", route.DoingMark{TaskID: 5, Entry: 2, InDoing: true}, route.DoingMark{TaskID: 5, Entry: 2, InDoing: true}},
+		{"k4", route.DoingMark{TaskID: 5, Entry: 1, InDoing: false}, route.DoingMark{TaskID: 5, Entry: 2, InDoing: false}},
+	}
+	for _, st := range steps {
+		decideDoing(t, s, s, st.key, st.mark)
+		if m := read(); m != st.want {
+			t.Fatalf("after %s: %+v, want %+v", st.key, m, st.want)
+		}
+	}
+	accept(t, s, "k5")
+	it := claimOne(t, s, "w")
+	if _, err := s.Complete(ctx, it.Lease, route.Decision{Outcome: route.Ignore}); err != nil {
+		t.Fatal(err)
+	}
+	if m := read(); m != (route.DoingMark{TaskID: 5, Entry: 2, InDoing: false}) {
+		t.Fatalf("a decision without a mark changed it: %+v", m)
+	}
+}
+
+// TestCompleteDoingLostLeaseRecordsNothing pins the fence: a worker that
+// lost its lease records no Doing state.
+func TestCompleteDoingLostLeaseRecordsNothing(t *testing.T) {
+	s, dbURL := storetest.Open(t)
+	accept(t, s, "k")
+	it := claimOne(t, s, "w")
+	it.Lease.Token = "00000000-0000-0000-0000-000000000000"
+	mark := route.DoingMark{TaskID: 5, Entry: 1, InDoing: true}
+	if _, err := s.Complete(ctx, it.Lease, route.Decision{Outcome: route.Ignore, Doing: &mark}); !errors.Is(err, store.ErrLeaseLost) {
+		t.Fatalf("Complete with a lost lease = %v, want ErrLeaseLost", err)
+	}
+	if n := count(t, dbURL, `SELECT count(*) FROM doing_entries`); n != 0 {
+		t.Fatalf("%d Doing states recorded, want 0", n)
+	}
+}
+
+// TestGrantWorkerRecordsTheDoingState pins the worker role's rights on
+// the Doing states: it inserts, updates and reads them.
+func TestGrantWorkerRecordsTheDoingState(t *testing.T) {
+	owner, dbURL := storetest.Open(t)
+	worker := role(t, dbURL)
+	if err := owner.Grant(ctx, store.Roles{Worker: worker}); err != nil {
+		t.Fatal(err)
+	}
+	ws, err := store.Open(ctx, storetest.WithUser(t, dbURL, worker, rolePassword))
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer ws.Close()
+	decideDoing(t, owner, ws, "k1", route.DoingMark{TaskID: 5, Entry: 1, InDoing: true})
+	decideDoing(t, owner, ws, "k2", route.DoingMark{TaskID: 5, Entry: 1, InDoing: false})
+	led := ws.Ledger(ctx)
+	if m := led.DoingEntry(5); led.Err != nil || m != (route.DoingMark{TaskID: 5, Entry: 1, InDoing: false}) {
+		t.Fatalf("worker DoingEntry = %+v, %v", m, led.Err)
+	}
+}

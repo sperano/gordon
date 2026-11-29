@@ -75,6 +75,11 @@
         "outcome": "ignore",
         "reason": "pr-open"
       }
-    ]
+    ],
+    "doing": {
+      "task_id": 4121,
+      "entry": 0,
+      "in_doing": false
+    }
   }
 }

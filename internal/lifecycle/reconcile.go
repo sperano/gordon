@@ -196,11 +196,15 @@ func (r *Reconciler) doneLabelled(ctx context.Context, projects string) ([]upstr
 }
 
 // candidate is a task the router may act on: one with an agent assignee
-// (a run to start, a chain), a chain label, or the in-progress,
+// (a run to start, a chain), a chain label, the in-progress,
 // action-needed or queued label (a drag to stop, a done task to clean, a
-// stale queued label).
+// stale queued label), or an undone card in Doing (one nobody assigned
+// an agent to gets its notice).
 func (r *Reconciler) candidate(t event.Task) bool {
 	p := r.Config.Policy
+	if p.DoingBucket != "" && !t.Done && t.InBucket(p.DoingBucket) {
+		return true
+	}
 	for _, a := range t.Assignees {
 		if r.Config.IsAgent(a) {
 			return true

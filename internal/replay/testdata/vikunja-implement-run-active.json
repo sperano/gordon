@@ -67,6 +67,11 @@
         "outcome": "duplicate",
         "reason": "run-active"
       }
-    ]
+    ],
+    "doing": {
+      "task_id": 4101,
+      "entry": 1,
+      "in_doing": true
+    }
   }
 }

@@ -212,6 +212,8 @@ func (e *Executor) render(ctx context.Context, a action.Action, task int64) (str
 	case notice.RestartGaveUp:
 		lt, err := e.limitType(ctx, a.Detail)
 		return notice.GaveUpText(a.Detail, lt, e.maxRestarts()), 0, err
+	case notice.DoingUnassigned:
+		return notice.Unassigned{DoingBucket: p.DoingBucket, NoAgentLabel: p.NoAgentLabel, AgentUsers: e.Agents}.Text(), 0, nil
 	case notice.Queued:
 		h, err := notice.ParseHold(a.Detail)
 		if err != nil {

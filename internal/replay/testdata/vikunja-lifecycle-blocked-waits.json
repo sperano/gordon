@@ -59,6 +59,11 @@
         "outcome": "ignore",
         "reason": "blocked"
       }
-    ]
+    ],
+    "doing": {
+      "task_id": 4110,
+      "entry": 1,
+      "in_doing": true
+    }
   }
 }

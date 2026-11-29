@@ -53,6 +53,11 @@
         "outcome": "conflict",
         "reason": "multiple-agent-assignees"
       }
-    ]
+    ],
+    "doing": {
+      "task_id": 4101,
+      "entry": 1,
+      "in_doing": true
+    }
   }
 }
