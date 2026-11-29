@@ -124,7 +124,9 @@ credentials, ServiceAccount and (read-only) Workspace. Hollingsworth's
 `helm/gordon` (Gordon 05) renders it from the same templates as the
 spawners; `internal/dispatch/testdata/hollingsworth.json` is made from the
 TaskSpawners rendered from `helm/kelos` at `bf18aa5`, with their variables
-substituted, and the tests hold Gordon's Tasks equal to the golden Tasks
+substituted, except the `pr-opener` init containers, which follow
+Hollingsworth's `helm/gordon/files/dispatch-config.json` (`PR_OPENER_HEAD`
+set to `{{.branch}}`); the tests hold Gordon's Tasks equal to the golden Tasks
 in `internal/dispatch/testdata/tasks`.
 
 | Field | |
