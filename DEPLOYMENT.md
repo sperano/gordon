@@ -314,7 +314,9 @@ routing configuration's `policy` carries the round caps
   queues each confirmed conflict as a synthetic `pull_request` delivery
   (action `gordon-conflict`, which only a synthetic delivery is routed
   with); the router re-reads the pull request and submits
-  `pr-conflict-<route hash>-<PR>-<base8>-<head8>` while it is still the
+  `vik-<task>-<workspace>-pr-conflict-<PR>-<base8>-<head8>` (on a branch
+  other than `kelos/vikunja-<task>`, or past the 63-character limit,
+  `pr-conflict-<route hash>-<PR>-<base8>-<head8>`) while it is still the
   same open agent PR in conflict on the same base and head (a moved
   episode is stale, mergeability still computing a retry), on the head
   branch, in the PR's `kelos:` variant (none: ignored; two: a conflict),

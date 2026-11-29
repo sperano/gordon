@@ -238,7 +238,8 @@ func (c *ConflictReconciler) conflict(s workspaceScope, pr event.PullRequest) (c
 	if err != nil {
 		return conflict{}, err
 	}
-	return conflict{delivery: d, run: (run.Identity{Family: run.PRConflict, Episode: episode}).Name()}, nil
+	return conflict{delivery: d, run: (run.Identity{Family: run.PRConflict, Workspace: s.workspace, PR: pr.Number, Episode: episode,
+		HeadRef: pr.HeadRef}).Name()}, nil
 }
 
 // untaken are the conflicts' deliveries whose run is not taken: running,

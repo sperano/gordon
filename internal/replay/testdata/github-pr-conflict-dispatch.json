@@ -77,14 +77,14 @@
       {
         "actions": [
           {
-            "key": "submit-task:kelos/kelos-agents/pr-conflict-22fa40d7-7-11111111-01234567",
+            "key": "submit-task:kelos/kelos-agents/vik-4401-lucarne-pr-conflict-7-11111111-01234567",
             "kind": "submit-task",
-            "target": "kelos/kelos-agents/pr-conflict-22fa40d7-7-11111111-01234567"
+            "target": "kelos/kelos-agents/vik-4401-lucarne-pr-conflict-7-11111111-01234567"
           },
           {
-            "after": "submit-task:kelos/kelos-agents/pr-conflict-22fa40d7-7-11111111-01234567",
-            "detail": "pr-conflict-22fa40d7-7-11111111-01234567",
-            "key": "post-notice:github/sperano/lucarne/pull/7:start:pr-conflict-22fa40d7-7-11111111-01234567",
+            "after": "submit-task:kelos/kelos-agents/vik-4401-lucarne-pr-conflict-7-11111111-01234567",
+            "detail": "vik-4401-lucarne-pr-conflict-7-11111111-01234567",
+            "key": "post-notice:github/sperano/lucarne/pull/7:start:vik-4401-lucarne-pr-conflict-7-11111111-01234567",
             "kind": "post-notice",
             "target": "github/sperano/lucarne/pull/7",
             "value": "start"
@@ -105,7 +105,7 @@
               "variant": "claude-opus",
               "workspace": "lucarne"
             },
-            "name": "pr-conflict-22fa40d7-7-11111111-01234567",
+            "name": "vik-4401-lucarne-pr-conflict-7-11111111-01234567",
             "profile": {
               "agent": "claude-code",
               "capabilities": [
