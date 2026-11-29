@@ -127,7 +127,7 @@ func TestConflictQueuedOnce(t *testing.T) {
 		t.Fatalf("queued %+v", s.queued)
 	}
 	episode := route.Episode(vigie, "vigie", "gpt-sol", 4, baseA, headA)
-	if want := []string{"pr-conflict-" + episode}; !slices.Equal(s.asked, want) {
+	if want := []string{"vik-5-vigie-pr-conflict-4-aaaaaaaa-bbbbbbbb"}; !slices.Equal(s.asked, want) {
 		t.Errorf("asked about runs %v, want %v", s.asked, want)
 	}
 	d := s.queued[0]
@@ -147,7 +147,7 @@ func TestConflictQueuedOnce(t *testing.T) {
 		t.Errorf("queued counted %v", n)
 	}
 	// The episode's run is taken: nothing is queued.
-	s = &conflictInbox{taken: map[string]bool{"pr-conflict-" + episode: true}}
+	s = &conflictInbox{taken: map[string]bool{"vik-5-vigie-pr-conflict-4-aaaaaaaa-bbbbbbbb": true}}
 	c = conflictReconciler(g, s, "vigie")
 	if err := c.Once(context.Background()); err != nil || len(s.queued) != 0 {
 		t.Errorf("taken run: %v, queued %+v", err, s.queued)
