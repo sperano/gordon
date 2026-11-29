@@ -91,6 +91,11 @@
         "outcome": "ignore",
         "reason": "subtask-in-flight"
       }
-    ]
+    ],
+    "doing": {
+      "task_id": 4395,
+      "entry": 1,
+      "in_doing": true
+    }
   }
 }

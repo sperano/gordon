@@ -295,3 +295,21 @@ func TestReconcileWithoutQueuedLabelAsksNothing(t *testing.T) {
 		t.Fatalf("queued %d (%v) with %d held asks, want nothing", n, err, len(held.asks))
 	}
 }
+
+// TestReconcileQueuesAnUnassignedCardInDoing pins that an undone card in
+// Doing is a candidate with no agent or label (its doing-unassigned
+// notice), and that a done one in Doing or a human's card elsewhere is
+// not.
+func TestReconcileQueuesAnUnassignedCardInDoing(t *testing.T) {
+	doing := upstream.ListedTask{Task: event.Task{ID: 5, ProjectID: 3, Assignees: []string{"eric"}, Buckets: []string{"Doing"}}}
+	elsewhere := upstream.ListedTask{Task: event.Task{ID: 6, ProjectID: 3, Buckets: []string{"To-Do"}}}
+	doneDoing := upstream.ListedTask{Task: event.Task{ID: 7, ProjectID: 3, Done: true, Buckets: []string{"Doing"}}}
+	l := &lister{open: []upstream.ListedTask{doing, elsewhere, doneDoing}}
+	in := &inbox{keys: map[string]store.Delivery{}}
+	if err := reconciler(l, in).Once(context.Background()); err != nil {
+		t.Fatal(err)
+	}
+	if got := queuedTasks(in); !slices.Equal(got, []string{"task/5"}) {
+		t.Fatalf("queued %v, want only the undone card in Doing", got)
+	}
+}

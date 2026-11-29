@@ -150,3 +150,29 @@ func TestRestartNoticeFailures(t *testing.T) {
 		t.Fatalf("gave-up without a limit reader: %v, %+v", err, f.comments[5])
 	}
 }
+
+// TestDoingUnassignedNotice: the notice names the Doing bucket, the agent
+// users and the no-agent label, and is posted once per entry: the same
+// entry's action again posts nothing, the next entry's posts again.
+func TestDoingUnassignedNotice(t *testing.T) {
+	f := newFake(t)
+	f.put(Task{ID: 5, ProjectID: 3})
+	ex := executor(f, nil)
+	want := notice.Unassigned{DoingBucket: "Doing", NoAgentLabel: "no-agent", AgentUsers: []string{"claude-opus", "gpt-sol"}}.Text()
+	first := action.Notice(action.VikunjaTask(5), notice.DoingUnassigned, "1")
+	for range 2 {
+		if err := ex.Execute(ctx, first); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if cs := f.comments[5]; len(cs) != 1 || cs[0].Comment != want+notice.ActionMarker(first.Key) {
+		t.Fatalf("comments %+v, want one %q", cs, want)
+	}
+	second := action.Notice(action.VikunjaTask(5), notice.DoingUnassigned, "2")
+	if err := ex.Execute(ctx, second); err != nil {
+		t.Fatal(err)
+	}
+	if cs := f.comments[5]; len(cs) != 2 || cs[1].Comment != want+notice.ActionMarker(second.Key) {
+		t.Fatalf("comments after a second entry %+v", cs)
+	}
+}

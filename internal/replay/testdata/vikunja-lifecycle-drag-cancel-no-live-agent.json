@@ -71,6 +71,11 @@
         "outcome": "ignore",
         "reason": "no-live-agent"
       }
-    ]
+    ],
+    "doing": {
+      "task_id": 4122,
+      "entry": 0,
+      "in_doing": false
+    }
   }
 }

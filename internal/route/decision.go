@@ -51,6 +51,18 @@ type Decision struct {
 	// for (a chain parent, a task a done blocker held): the store queues
 	// a synthetic delivery for each.
 	Requeue []Requeue `json:"requeue,omitempty"`
+	// Doing is the task's Doing state the decision saw, which the store
+	// records: the entry a doing-unassigned notice is keyed by.
+	Doing *DoingMark `json:"doing,omitempty"`
+}
+
+// DoingMark is a task's Doing state: Entry counts its card's entries into
+// Doing (an undone task in the Doing bucket), InDoing is whether it is
+// there now.
+type DoingMark struct {
+	TaskID  int64 `json:"task_id"`
+	Entry   int   `json:"entry"`
+	InDoing bool  `json:"in_doing"`
 }
 
 // Requeue asks for a fresh decision of a related task.
@@ -141,6 +153,9 @@ type Ledger interface {
 	// PRRuns are the runs of a Workspace's pull request: its follow-ups,
 	// reviews and conflict runs.
 	PRRuns(workspace string, pr int) []RunRecord
+	// DoingEntry is the Doing state last recorded for a Vikunja task
+	// (zero for a task never recorded).
+	DoingEntry(taskID int64) DoingMark
 }
 
 // overall is the strongest family outcome, by precedence.

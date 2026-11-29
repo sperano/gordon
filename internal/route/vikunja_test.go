@@ -140,7 +140,9 @@ func TestTaskUpdatedEligibility(t *testing.T) {
 			expectFamily(t, d.Families[0], c.family, c.outcome, c.reason)
 		})
 	}
-	none := r.Decide(updated(t, task(5, 136, nil)), route.State{Task: fresh(5, 136, nil)}, replay.Ledger{})
+	// Already in Doing: no new entry, so no doing-unassigned notice either.
+	inDoing := replay.Ledger{Doing: []route.DoingMark{{TaskID: 5, Entry: 1, InDoing: true}}}
+	none := r.Decide(updated(t, task(5, 136, nil)), route.State{Task: fresh(5, 136, nil)}, inDoing)
 	expectFamily(t, family(t, none), run.VikunjaImplement, route.Ignore, route.ReasonNoAgentAssignee)
 	retry := r.Decide(updated(t, task(5, 136, nil, "claude-opus")), route.State{}, replay.Ledger{})
 	expect(t, retry, route.Retry, route.ReasonStateUnavailable)

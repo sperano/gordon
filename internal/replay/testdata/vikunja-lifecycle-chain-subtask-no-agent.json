@@ -97,6 +97,11 @@
           }
         ]
       }
-    ]
+    ],
+    "doing": {
+      "task_id": 4380,
+      "entry": 1,
+      "in_doing": true
+    }
   }
 }

@@ -10,7 +10,7 @@ first argument. Nothing here is deployed by this repository.
 |---|---|---|---|---|
 | `gordon migrate` | Job or init container, before each rollout | schema owner (DDL) | owner URL | none |
 | `gordon receiver` | Deployment behind the webhook ingress | receiver: `INSERT` on `inbox`, `SELECT (id, delivery_key)` on `inbox`, `SELECT` on `schema_migrations` | receiver URL, webhook keys | none (no ServiceAccount token: `automountServiceAccountToken: false`) |
-| `gordon worker` | Deployment, no ingress | worker: `SELECT, INSERT` on `decisions`, `requests`, `runs`, `actions`, `run_completions` and `cost_notices`, and `UPDATE` of their mutable columns only (a request's outcome and `executed`, a run's state, rerun fields, built Task and observed Task (`task_exists`, `task_uid`, `phase`, `observed_at`), an action's queue columns, a cost notice's publication (`state`, `rev`, `body`, `digest`, `failures`, `last_error`, `next_check`, `published_at`, `live_until`, `updated_at`); nothing on `decisions` and `run_completions`; `internal/store/grants.go` lists the exact columns); on `inbox` `SELECT`, `UPDATE` of its queue columns and `body`, and `INSERT` of its own synthetic deliveries (requeues and reconciliation: `source, delivery_key, request_key, kind, scope, headers, body`, never `body_digest`; a row policy refuses any row but `source` `vikunja` or `github` with the `X-Gordon-Synthetic` header); no `DELETE`, no DDL; a role distinct from the receiver's (`migrate` refuses one role for both) | worker URL, Vikunja read and write tokens, the GitHub App's keys, the ntfy token | `get`, `list`, `create` and `delete` (drag-cancel, superseded reviews) on `kelos.dev` `tasks` in `kelos-agents`; nothing else (no Secrets, no pods) |
+| `gordon worker` | Deployment, no ingress | worker: `SELECT, INSERT` on `decisions`, `requests`, `runs`, `actions`, `run_completions`, `cost_notices` and `doing_entries`, and `UPDATE` of their mutable columns only (a request's outcome and `executed`, a run's state, rerun fields, built Task and observed Task (`task_exists`, `task_uid`, `phase`, `observed_at`), an action's queue columns, a cost notice's publication (`state`, `rev`, `body`, `digest`, `failures`, `last_error`, `next_check`, `published_at`, `live_until`, `updated_at`), a task's Doing state (`entry`, `in_doing`, `updated_at`); nothing on `decisions` and `run_completions`; `internal/store/grants.go` lists the exact columns); on `inbox` `SELECT`, `UPDATE` of its queue columns and `body`, and `INSERT` of its own synthetic deliveries (requeues and reconciliation: `source, delivery_key, request_key, kind, scope, headers, body`, never `body_digest`; a row policy refuses any row but `source` `vikunja` or `github` with the `X-Gordon-Synthetic` header); no `DELETE`, no DDL; a role distinct from the receiver's (`migrate` refuses one role for both) | worker URL, Vikunja read and write tokens, the GitHub App's keys, the ntfy token | `get`, `list`, `create` and `delete` (drag-cancel, superseded reviews) on `kelos.dev` `tasks` in `kelos-agents`; nothing else (no Secrets, no pods) |
 
 `gordon migrate` grants the receiver and worker roles (`GORDON_RECEIVER_ROLE`,
 `GORDON_WORKER_ROLE`) at every run, revoking first every right a role holds on Gordon's tables, so a role moved
@@ -250,6 +250,24 @@ pr-open notice promises a ready-to-merge one).
   action, and each change of its reason, is logged at info (`action held
   back`), later ones at debug. The worker refuses a queued label another
   policy label already holds. Unset, nothing is labelled.
+- **Unassigned in Doing** (`vikunja-doing-unassigned`): every
+  `task.updated` decision of a configured project with a fresh task
+  snapshot records the task's Doing state (an undone card in the Doing
+  bucket, or not) and counts its entries into Doing; an unconfigured
+  project, a missing snapshot or a task moved out of the configured
+  projects records nothing. A decision with an older entry than the
+  recorded one changes neither the entry nor whether the card is in
+  Doing. A card
+  that just entered Doing (seen there by a webhook or the reconciliation,
+  after a decision saw it elsewhere or none saw it yet) with no agent
+  user assigned gets one `doing-unassigned` notice naming the agent users
+  and `no-agent`, keyed by the entry, then `action-needed` while the task
+  is undone. A card staying in Doing gets no second notice; leaving and
+  coming back is a new entry. Tasks the start skips for another reason
+  get none: done, `in progress`, `no-agent`, a `chain` parent (its own
+  chain notice), several agents. A leave no webhook brought is not
+  recorded (the reconciliation queues only cards in Doing), so the next
+  entry after it posts nothing.
 - **Done cleanup** (`vikunja-done-cleanup`): a done task loses `in progress`
   and `action-needed`, each only while it is still done.
 - **Chains** (`vikunja-chain`): `subtask_chain.py`'s rules, from the
@@ -276,6 +294,7 @@ pr-open notice promises a ready-to-merge one).
 | `vikunja-done-cleanup`, `vikunja-chain` | the write token; the reconciliation |
 | `vikunja-failure` | the write token |
 | `vikunja-queued` | the write token; `policy.queued_label` and its label in Vikunja; the reconciliation for stale labels |
+| `vikunja-doing-unassigned` | the write token; the reconciliation for cards already in Doing |
 | `vikunja-cost` | the write token; `GORDON_SILLAGE_API_URL` and egress to Sillage |
 
 ## GitHub lifecycle (Gordon 08, 08b)

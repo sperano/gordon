@@ -1,0 +1,103 @@
+{
+  "description": "The owner moved the card back to Doing with no agent user assigned: a new entry into Doing, so one notice keyed by it and action-needed; nothing starts.",
+  "delivery": {
+    "source": "vikunja",
+    "body": {
+      "event_name": "task.updated",
+      "time": "2026-11-19T08:00:00Z",
+      "data": {
+        "task": {
+          "id": 4101,
+          "project_id": 3,
+          "done": false,
+          "labels": [
+            {
+              "title": "feature"
+            }
+          ],
+          "assignees": [
+            {
+              "username": "eric"
+            }
+          ],
+          "buckets": [
+            {
+              "id": 1,
+              "title": "Doing",
+              "project_view_id": 1
+            }
+          ]
+        },
+        "doer": {
+          "username": "eric"
+        }
+      }
+    }
+  },
+  "state": {
+    "task": {
+      "id": 4101,
+      "project_id": 3,
+      "done": false,
+      "labels": [
+        "feature"
+      ],
+      "assignees": [
+        "eric"
+      ],
+      "buckets": [
+        "Doing"
+      ]
+    }
+  },
+  "ledger": {
+    "doing": [
+      {
+        "task_id": 4101,
+        "entry": 1,
+        "in_doing": false
+      }
+    ]
+  },
+  "expect": {
+    "outcome": "act",
+    "delivery_key": "vikunja/task.updated/4101/3289dd2be575b2c9722c9f324edaf854",
+    "request_key": "vikunja/task/4101",
+    "families": [
+      {
+        "family": "vikunja-implement",
+        "project": "hollingsworth",
+        "outcome": "ignore",
+        "reason": "no-agent-assignee"
+      },
+      {
+        "family": "vikunja-doing-unassigned",
+        "project": "hollingsworth",
+        "outcome": "act",
+        "reason": "no-agent-assignee",
+        "actions": [
+          {
+            "key": "post-notice:vikunja/task/4101:doing-unassigned:2",
+            "kind": "post-notice",
+            "target": "vikunja/task/4101",
+            "value": "doing-unassigned",
+            "detail": "2"
+          },
+          {
+            "key": "add-label:vikunja/task/4101:action-needed",
+            "kind": "add-label",
+            "target": "vikunja/task/4101",
+            "value": "action-needed",
+            "detail": "unless-done",
+            "after": "post-notice:vikunja/task/4101:doing-unassigned:2"
+          }
+        ]
+      }
+    ],
+    "doing": {
+      "task_id": 4101,
+      "entry": 2,
+      "in_doing": true
+    }
+  }
+}

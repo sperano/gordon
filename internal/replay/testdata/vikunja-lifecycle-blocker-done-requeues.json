@@ -102,6 +102,11 @@
         "project_id": 3,
         "depth": 1
       }
-    ]
+    ],
+    "doing": {
+      "task_id": 5000,
+      "entry": 0,
+      "in_doing": false
+    }
   }
 }
