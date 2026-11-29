@@ -142,13 +142,36 @@ func TestWorkerOpsMode(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if p := c.Routing.Policy; !p.OpsCovers("hollingsworth") || p.OpsOwner != "eric" || c.Routing.OpsProfile != "cluster-operator" {
-		t.Fatalf("ops policy %+v profile %q", p, c.Routing.OpsProfile)
+	if lm, _ := c.Routing.LabelMode(profile.ModeOps); !lm.Covers("hollingsworth") || lm.Owner != "eric" || lm.Profile != "cluster-operator" {
+		t.Fatalf("ops mode %+v", lm)
 	}
 	env["GORDON_ROUTING_CONFIG_FILE"] = file(t, "routing.json", `{"policy":{"ops_label":"ops","ops_projects":["hollingsworth"]}}`)
 	if _, err := LoadWorker(envOf(env)); err == nil || !strings.Contains(err.Error(),
 		"GORDON_ROUTING_CONFIG_FILE: policy ops_owner is required with ops_label") {
 		t.Fatalf("ops without an owner: %v", err)
+	}
+}
+
+// TestWorkerAWSApplyMode: the aws-apply keys load beside the ops ones,
+// and a broken aws-apply mode stops the worker.
+func TestWorkerAWSApplyMode(t *testing.T) {
+	env := workerEnv(t)
+	env["GORDON_ROUTING_CONFIG_FILE"] = file(t, "routing.json", `{"aws_apply_profile":"aws-apply-operator",`+
+		`"profiles":{"aws-apply-operator":{"service_account":"kelos-aws-apply",`+
+		`"capabilities":["github-write","github-readonly","aws-apply"]}},`+
+		`"policy":{"pr_readiness":true,"aws_apply_label":"aws-apply","aws_apply_owner":"eric","aws_apply_projects":["hollingsworth"]}}`)
+	c, err := LoadWorker(envOf(env))
+	if err != nil {
+		t.Fatal(err)
+	}
+	lm, _ := c.Routing.LabelMode(profile.ModeAWSApply)
+	if lm.Label != "aws-apply" || !lm.Covers("hollingsworth") || lm.Owner != "eric" || lm.Profile != "aws-apply-operator" {
+		t.Fatalf("aws-apply mode %+v", lm)
+	}
+	env["GORDON_ROUTING_CONFIG_FILE"] = file(t, "routing.json", `{"policy":{"aws_apply_label":"aws-apply","aws_apply_projects":["hollingsworth"]}}`)
+	if _, err := LoadWorker(envOf(env)); err == nil || !strings.Contains(err.Error(),
+		"GORDON_ROUTING_CONFIG_FILE: policy aws_apply_owner is required with aws_apply_label: only the owner's events start an aws-apply run") {
+		t.Fatalf("aws-apply without an owner: %v", err)
 	}
 }
 

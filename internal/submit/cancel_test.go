@@ -81,7 +81,7 @@ func TestCancelDeletesTheLiveAgentTasks(t *testing.T) {
 }
 
 // TestAgentTaskNameMatchesEveryShape: the name guard takes the task's
-// implementation, ops and discuss runs named vik-<task>-..., and in the
+// implementation, ops, aws-apply and discuss runs named vik-<task>-..., and in the
 // two shapes before it, never a follow-up, review, conflict or another
 // task's run.
 func TestAgentTaskNameMatchesEveryShape(t *testing.T) {
@@ -90,6 +90,9 @@ func TestAgentTaskNameMatchesEveryShape(t *testing.T) {
 		"vik-7-gordon-impl-opus-retry2":             true,
 		"vik-7-gordon-discuss-sol":                  true,
 		"vik-7-hollingsworth-ops-opus":              true,
+		"vik-7-hollingsworth-aws-apply-opus":        true,
+		"vik-7-hollingsworth-aws-apply-opus-retry1": true,
+		"vik-17-hollingsworth-aws-apply-opus":       false,
 		"vik-7-gordon-followup-cmt9":                false,
 		"vik-7-gordon-followup-4-rev9":              false,
 		"vik-7-gordon-review-challenger-4-01234567": false,

@@ -136,7 +136,7 @@ in `internal/dispatch/testdata/tasks`.
 | `comments`, `comments_max_bytes` | quote `GET /tasks/{id}/comments` as `Context.comments` (default cap 256 KiB; a failed or larger read is quoted empty, as the legacy `failurePolicy: Ignore`) |
 | `core_labels` | exact, unpadded Vikunja or GitHub label names mapped to positive whole-core CPU requests; after the family, Workspace, profile and variant pod pieces are composed, a selection replaces only the resulting `resources.requests.cpu`; unconfigured labels are inert, aliases for one value may coexist, and labels selecting different values reject the Task |
 | `common_secrets` | Secrets every profile may reference (the admission policy's `commonSecrets`: runner credentials, the variants' Vikunja and Authentik identities, Gordon's own, the run-link token) |
-| `families` | per family (`vikunja-implement`, `vikunja-discuss`, `vikunja-followup`, `vikunja-followup-answer`, `vikunja-followup-discuss`, `pr-followup`, `pr-review`, and `vikunja-ops`, the ops runs' template: the `vikunja-ops-*` spawners' `taskTemplate`, required once the ops mode is on, an ops run without it is rejected `task-spec-no-task-template`): `prompt`, `labels`, `annotations`, `agent_configs` (`@project` and `@vikunja` expand to the project's and the variant's), `ttl_seconds_after_finished`, `pod_failure_policy`, `pod` |
+| `families` | per family (`vikunja-implement`, `vikunja-discuss`, `vikunja-followup`, `vikunja-followup-answer`, `vikunja-followup-discuss`, `pr-followup`, `pr-review`, `vikunja-ops`, the ops runs' template: the `vikunja-ops-*` spawners' `taskTemplate`, and `vikunja-aws-apply`, the aws-apply runs' template; each is required once its mode is on, and a run of the mode without it is rejected `task-spec-no-task-template`): `prompt`, `labels`, `annotations`, `agent_configs` (`@project` and `@vikunja` expand to the project's and the variant's), `ttl_seconds_after_finished`, `pod_failure_policy`, `pod` |
 | `workspaces`, `profiles`, `variants` | pod pieces per Workspace (keyed by the project's writing Workspace; they apply to its read-only copy too), per execution profile (with the `secrets` it grants and its reserved pod `labels`, which nothing else may set) and per variant (`agent_config_suffix`, `vikunja_agent_config`, `pod`). Every routing variant and profile needs an entry, `{}` at least: a run without one is rejected (`task-spec-unknown-variant`, `task-spec-unknown-profile`) |
 | `pod` (each piece) | `labels` (profiles only), `resources`, `affinity`, `env`, `extraInitContainers`, `lastInitContainers`, `volumes`, `volumeMounts`: `resources` and `affinity` objects, each list entry an object with a `name`. Lists concatenate family, Workspace, profile, variant, then volumes repeated by `name` and volume mounts repeated by `mountPath` collapse to the first when equal and reject the Task (`task-spec-pod-invalid`) when they differ; an `env` entry, top-level or in an init container's `env`, marked `"gordonOmitIfEmpty": true` is dropped when its rendered `value` is empty and it has no `valueFrom` (a kept one loses the key), and the key is refused anywhere else; every piece's `lastInitContainers` come after every piece's `extraInitContainers` (the family's `pr-opener` after the puckdb profile's `test-postgres`, as the spawners order them) |
 | `limits` | `default` and per-`variants` caps on unfinished, non-`Waiting` Tasks per variant (`vikunja.spe.quebec/variant`, legacy Tasks included); a Task still without a phase 15 minutes (`submit.UnstartedGrace`) after its creation was refused by the controller and is not counted, but logged and reported by `gordon_kelos_unstarted_tasks`; `0` is unbounded; a `variants` key not in `variants` is refused |
@@ -225,6 +225,17 @@ pr-open notice promises a ready-to-merge one).
   holds, an unknown project, a read-only or ServiceAccount-less ops
   profile, its ServiceAccount shared or its profile named by a project,
   and `cluster-write` in any other profile.
+- **AWS apply runs** (`vikunja-implement`): the same owner-only contract
+  with its own keys: `policy.aws_apply_label`, `policy.aws_apply_owner`,
+  `policy.aws_apply_projects` and `aws_apply_profile` give the run
+  `vik-<task>-<project>-aws-apply-<short variant>` (mode `aws-apply`,
+  template `vikunja-aws-apply`), refused as `aws-apply-creator-not-owner`
+  or `aws-apply-doer-not-owner`. `discuss` wins over it; a task carrying
+  both the ops and the aws-apply labels, in a project both modes cover,
+  runs nothing (`conflicting-label-modes`). The worker refuses it as it
+  refuses the ops mode, and also an aws-apply label or profile equal to
+  the ops mode's, and the `aws-apply` capability in any profile but
+  `aws_apply_profile`.
 - **Drag-cancel** (`vikunja-drag-cancel`): a card in the backlog bucket
   and in no Doing bucket, its PR not open, with a live run: the runs are
   cancelled under the admission lock (a queued submission is never

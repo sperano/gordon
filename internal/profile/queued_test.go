@@ -18,11 +18,11 @@ func TestValidateQueued(t *testing.T) {
 	}
 }
 
-func TestValidateOpsRefusesTheQueuedLabel(t *testing.T) {
+func TestValidateLabelModesRefusesTheQueuedLabel(t *testing.T) {
 	c := opsConfig()
 	c.Policy.QueuedLabel = opsLabel
 	want := `policy ops_label "ops" is already policy queued_label`
-	if err := c.ValidateOps(); err == nil || err.Error() != want {
+	if err := c.ValidateLabelModes(); err == nil || err.Error() != want {
 		t.Fatalf("ops label shared with queued: %v, want %s", err, want)
 	}
 }

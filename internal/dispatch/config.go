@@ -58,12 +58,24 @@ const (
 // their prompt and PR-opener Task pattern are the ops spawners'.
 const OpsFamily run.Family = "vikunja-ops"
 
+// AWSApplyFamily is the Families key of the aws-apply runs' taskTemplate:
+// like ops runs, they belong to run.VikunjaImplement with their own
+// prompt and PR-opener Task pattern.
+const AWSApplyFamily run.Family = "vikunja-aws-apply"
+
+// labelModeFamilies are the Families keys that name no run.Family.
+var labelModeFamilies = []run.Family{OpsFamily, AWSApplyFamily}
+
 // templateFamily is the Families key of a run's taskTemplate.
 func templateFamily(id run.Identity) run.Family {
-	if id.Family == run.VikunjaImplement && id.Ops {
+	switch {
+	case id.Family == run.VikunjaImplement && id.Ops:
 		return OpsFamily
+	case id.Family == run.VikunjaImplement && id.AWSApply:
+		return AWSApplyFamily
+	default:
+		return id.Family
 	}
-	return id.Family
 }
 
 // DefaultCommentsMaxBytes caps the task comments a prompt quotes (the
