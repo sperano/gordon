@@ -2,7 +2,8 @@ package profile
 
 // LegacyVersion names the Hollingsworth configuration Defaults mirrors:
 // helm/kelos/values-hollingsworth.yaml at sperano/hollingsworth bf18aa5
-// (2026-11-20), the Gordon 02 execution profiles included.
+// (2026-11-20), the Gordon 02 execution profiles included except
+// image-build-runner, which push image builds (fonderie's) alone used.
 const LegacyVersion = "hollingsworth-bf18aa5"
 
 // Runner images, as pinned at LegacyVersion.
