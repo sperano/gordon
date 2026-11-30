@@ -459,7 +459,7 @@ func TestNotALimitStop(t *testing.T) {
 }
 
 func TestPullRequestRestarts(t *testing.T) {
-	fuName, reviewName, conflictName := "vik-5-gordon-followup-7-rev9", "pr-gordon-review-challenger-7-01234567", "pr-conflict-gordon-7"
+	fuName, reviewName, conflictName := "vik-5-gordon-followup-7-rev9", "pr-gordon-challenger-7-01234567", "pr-conflict-gordon-7"
 	fu := store.FailedRun{Name: fuName, InboxID: 3, Project: "gordon", Identity: run.Identity{Family: run.PRFollowUp,
 		Workspace: "gordon", PR: 7, CommentKind: "r", CommentID: 9, HeadRef: "kelos/vikunja-5"}}
 	rv := store.FailedRun{Name: reviewName, InboxID: 4, Project: "gordon", Identity: run.Identity{Family: run.PRReview,
