@@ -87,7 +87,7 @@
         "outcome": "dispatch",
         "runs": [
           {
-            "name": "vik-4401-lucarne-review-challenger-7-01234567",
+            "name": "vik-4401-lucarne-challenger-7-01234567",
             "identity": {
               "family": "pr-review",
               "project": "lucarne",
@@ -119,7 +119,7 @@
             }
           },
           {
-            "name": "vik-4401-lucarne-review-idiomatic-go-7-01234567",
+            "name": "vik-4401-lucarne-idiomatic-go-7-01234567",
             "identity": {
               "family": "pr-review",
               "project": "lucarne",
@@ -153,26 +153,26 @@
         ],
         "actions": [
           {
-            "key": "submit-task:kelos/kelos-agents/vik-4401-lucarne-review-challenger-7-01234567",
+            "key": "submit-task:kelos/kelos-agents/vik-4401-lucarne-challenger-7-01234567",
             "kind": "submit-task",
-            "target": "kelos/kelos-agents/vik-4401-lucarne-review-challenger-7-01234567"
+            "target": "kelos/kelos-agents/vik-4401-lucarne-challenger-7-01234567"
           },
           {
-            "key": "supersede-reviews:kelos/kelos-agents/vik-4401-lucarne-review-challenger-7-01234567",
+            "key": "supersede-reviews:kelos/kelos-agents/vik-4401-lucarne-challenger-7-01234567",
             "kind": "supersede-reviews",
-            "target": "kelos/kelos-agents/vik-4401-lucarne-review-challenger-7-01234567",
-            "after": "submit-task:kelos/kelos-agents/vik-4401-lucarne-review-challenger-7-01234567"
+            "target": "kelos/kelos-agents/vik-4401-lucarne-challenger-7-01234567",
+            "after": "submit-task:kelos/kelos-agents/vik-4401-lucarne-challenger-7-01234567"
           },
           {
-            "key": "submit-task:kelos/kelos-agents/vik-4401-lucarne-review-idiomatic-go-7-01234567",
+            "key": "submit-task:kelos/kelos-agents/vik-4401-lucarne-idiomatic-go-7-01234567",
             "kind": "submit-task",
-            "target": "kelos/kelos-agents/vik-4401-lucarne-review-idiomatic-go-7-01234567"
+            "target": "kelos/kelos-agents/vik-4401-lucarne-idiomatic-go-7-01234567"
           },
           {
-            "key": "supersede-reviews:kelos/kelos-agents/vik-4401-lucarne-review-idiomatic-go-7-01234567",
+            "key": "supersede-reviews:kelos/kelos-agents/vik-4401-lucarne-idiomatic-go-7-01234567",
             "kind": "supersede-reviews",
-            "target": "kelos/kelos-agents/vik-4401-lucarne-review-idiomatic-go-7-01234567",
-            "after": "submit-task:kelos/kelos-agents/vik-4401-lucarne-review-idiomatic-go-7-01234567"
+            "target": "kelos/kelos-agents/vik-4401-lucarne-idiomatic-go-7-01234567",
+            "after": "submit-task:kelos/kelos-agents/vik-4401-lucarne-idiomatic-go-7-01234567"
           }
         ]
       },

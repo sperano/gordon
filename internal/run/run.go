@@ -2,8 +2,10 @@
 // belongs to and the deterministic Task name and branch it gets.
 //
 // Every Task name says what the run does:
-// <source>-<subject>-<action>-<detail>[-retry<n>]. A run tied to a Vikunja
-// task leads with vik-<task>, so the task's runs sort together; a run on a
+// <source>-<subject>-<action>-<detail>[-retry<n>], except review, whose
+// name has no separate action word: the reviewer code takes that slot
+// (<source>-<subject>-<reviewer>-<detail>). A run tied to a Vikunja task
+// leads with vik-<task>, so the task's runs sort together; a run on a
 // pull request with no task (or whose task-led name would not fit
 // MaxNameLength) leads with pr-.
 //
@@ -15,8 +17,8 @@
 //     vik-<task>-<project>-followup-cmt<id>
 //   - PR follow-up: vik-<task>-<workspace>-followup-<pr>-<code><id>, else
 //     pr-<workspace>-followup-<pr>-<code><id>
-//   - review: vik-<task>-<workspace>-review-<reviewer>-<pr>-<sha8>, else
-//     pr-<workspace>-review-<reviewer>-<pr>-<sha8>
+//   - review: vik-<task>-<workspace>-<reviewer>-<pr>-<sha8>, else
+//     pr-<workspace>-<reviewer>-<pr>-<sha8>
 //   - conflict: vik-<task>-<workspace>-conflict-<pr>-<base8>-<head8>, else
 //     pr-<hash8>-conflict-<pr>-<base8>-<head8>
 //
@@ -152,7 +154,6 @@ const (
 	awsApplyNameKind = "aws-apply"
 	discussNameKind  = "discuss"
 	followUpNameKind = "followup"
-	reviewNameKind   = "review"
 	conflictNameKind = "conflict"
 )
 
@@ -245,15 +246,20 @@ func (i Identity) taskName(kind, detail string) string {
 
 // prRunName names a pull-request run vik-<task>-<workspace>-<kind>-<detail>
 // when its head is an agent branch and that name and suffix fit
-// MaxNameLength, else pr-<workspace>-<kind>-<detail>.
+// MaxNameLength, else pr-<workspace>-<kind>-<detail>. An empty kind
+// (a review run, which carries no action word) drops its separator.
 func (i Identity) prRunName(kind, detail, suffix string) string {
+	mid := detail
+	if kind != "" {
+		mid = kind + "-" + detail
+	}
 	if task, ok := TaskIDFromBranch(i.HeadRef); ok {
-		name := fmt.Sprintf("%s-%d-%s-%s-%s", agentNamePrefix, task, i.Workspace, kind, detail)
+		name := fmt.Sprintf("%s-%d-%s-%s", agentNamePrefix, task, i.Workspace, mid)
 		if len(name)+len(suffix) <= MaxNameLength {
 			return name
 		}
 	}
-	return fmt.Sprintf("%s-%s-%s-%s", prNamePrefix, i.Workspace, kind, detail)
+	return fmt.Sprintf("%s-%s-%s", prNamePrefix, i.Workspace, mid)
 }
 
 // Branch is the Task's spec.branch, which Kelos serialises Tasks on; ""
@@ -270,13 +276,13 @@ func (i Identity) Branch() string {
 	}
 }
 
-// reviewName is vik-<task>-<workspace>-review-<reviewer>-<pr>-<sha8>, or
-// pr-<workspace>-review-<reviewer>-<pr>-<sha8> (prRunName). The head SHA
-// keeps each head's review its own name; the reviewer is shortened
+// reviewName is vik-<task>-<workspace>-<reviewer>-<pr>-<sha8>, or
+// pr-<workspace>-<reviewer>-<pr>-<sha8> (prRunName). The head SHA keeps
+// each head's review its own name; the reviewer is shortened
 // (reviewerCode) to save space.
 func (i Identity) reviewName(suffix string) string {
 	detail := fmt.Sprintf("%s-%d-%s", reviewerCode(i.Reviewer), i.PR, short(i.HeadSHA))
-	return i.prRunName(reviewNameKind, detail, suffix)
+	return i.prRunName("", detail, suffix)
 }
 
 // vikunjaFollowUpKind is the request kind a Vikunja task comment

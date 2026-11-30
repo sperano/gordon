@@ -95,7 +95,7 @@ func TestAgentTaskNameMatchesEveryShape(t *testing.T) {
 		"vik-17-hollingsworth-aws-apply-opus":       false,
 		"vik-7-gordon-followup-cmt9":                false,
 		"vik-7-gordon-followup-4-rev9":              false,
-		"vik-7-gordon-review-challenger-4-01234567": false,
+		"vik-7-gordon-challenger-4-01234567":        false,
 		"vik-7-gordon-conflict-4-89abcdef-01234567": false,
 		"vik-17-gordon-impl-opus":                   false,
 		"vik-7-gordon-impl-":                        false,
