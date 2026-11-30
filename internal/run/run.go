@@ -2,8 +2,10 @@
 // belongs to and the deterministic Task name and branch it gets.
 //
 // Every Task name says what the run does:
-// <source>-<subject>-<action>-<detail>[-retry<n>]. A run tied to a Vikunja
-// task leads with vik-<task>, so the task's runs sort together; a run on a
+// <source>-<subject>-<action>-<detail>[-retry<n>], except review, whose
+// name has no separate action word: the reviewer code takes that slot
+// (<source>-<subject>-<reviewer>-<detail>). A run tied to a Vikunja task
+// leads with vik-<task>, so the task's runs sort together; a run on a
 // pull request with no task (or whose task-led name would not fit
 // MaxNameLength) leads with pr-.
 //
