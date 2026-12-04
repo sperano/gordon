@@ -1,6 +1,7 @@
 package notice
 
 import (
+	"bytes"
 	"fmt"
 	"html"
 	"regexp"
@@ -21,11 +22,13 @@ const mergeStepsMarker = "<!-- gordon:merge-steps comment="
 // the phrase ("After merging I will watch the deploy") is prose.
 var mergeStepsHeading = regexp.MustCompile(`(?i)^\W*(?:(?:once|after|when)\s+(?:the\s+|this\s+)?(?:pr|pull\s+request)\s+(?:is\s+|gets\s+|has\s+been\s+)?merged|after[\s-]+merg(?:e|ing)|post-merge)\b(?:[^:]*:)?\W*$`)
 
-// blockTag starts or ends a line of a comment's HTML; anyComment is
-// an HTML comment, an unterminated one running to the end.
-var (
-	blockTag   = regexp.MustCompile(`(?i)</?(?:p|br|pre|div|h[1-6]|li|ul|ol|blockquote|table|tr)\b[^>]*>`)
-	anyComment = regexp.MustCompile(`(?s)<!--.*?(?:-->|$)`)
+// blockTag starts or ends a line of a comment's HTML.
+var blockTag = regexp.MustCompile(`(?i)</?(?:p|br|pre|div|h[1-6]|li|ul|ol|blockquote|table|tr)\b[^>]*>`)
+
+// commentOpen and commentClose delimit an HTML comment.
+const (
+	commentOpen  = "<!--"
+	commentClose = "-->"
 )
 
 // firstLine is the first non-blank line of a comment's text.
@@ -72,17 +75,29 @@ func MergeStepsReposted(trusted []event.TaskComment, comment int64) bool {
 	return false
 }
 
-// stripComments drops every HTML comment until none is left: one pass
-// over "<!<!-- x -->-- m -->" would leave "<!-- m -->" behind. Each
-// pass that changes the text shortens it, so the loop ends.
+// stripComments drops every HTML comment, in one pass over body. The
+// text kept so far is scanned as it grows, so a comment that only forms
+// once an inner one is gone ("<!<!-- x -->-- m -->") is dropped too: a
+// close drops the text from the latest open still pending, and an open
+// left pending at the end drops the rest. No "<!--" survives.
 func stripComments(body string) string {
-	for {
-		out := anyComment.ReplaceAllString(body, "")
-		if out == body {
-			return out
+	out := make([]byte, 0, len(body))
+	var opens []int // where each pending comment starts in out
+	for i := 0; i < len(body); i++ {
+		out = append(out, body[i])
+		switch n := len(out); {
+		case bytes.HasSuffix(out, []byte(commentOpen)):
+			opens = append(opens, n-len(commentOpen))
+		case len(opens) > 0 && bytes.HasSuffix(out, []byte(commentClose)) &&
+			n-len(commentClose) >= opens[len(opens)-1]+len(commentOpen):
+			out = out[:opens[len(opens)-1]]
+			opens = opens[:len(opens)-1]
 		}
-		body = out
 	}
+	if len(opens) > 0 {
+		out = out[:opens[0]]
+	}
+	return string(out)
 }
 
 // MergeStepsText reposts the steps comment for the merged PR url,

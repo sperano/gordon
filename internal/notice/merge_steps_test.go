@@ -1,6 +1,7 @@
 package notice
 
 import (
+	"strings"
 	"testing"
 
 	"github.com/sperano/gordon/internal/event"
@@ -75,5 +76,24 @@ func TestMergeStepsText(t *testing.T) {
 		`<!-- gordon:merge-steps comment=12 -->`
 	if got != want {
 		t.Errorf("MergeStepsText:\n got %s\nwant %s", got, want)
+	}
+}
+
+// TestStripComments: comments are dropped, overlapping, nested and
+// unterminated ones included, and the text around them is kept.
+func TestStripComments(t *testing.T) {
+	const depth = 10000
+	for _, tc := range []struct{ name, in, want string }{
+		{"plain", "<p>a</p><!-- x --><p>b</p>", "<p>a</p><p>b</p>"},
+		{"inner open", "a<!-- x <!-- y --> z -->b", "ab"},
+		{"reassembled", "a<!<!-- x -->-- m -->b", "ab"},
+		{"deeply reassembled", strings.Repeat("<!", depth) + strings.Repeat("-- x -->", depth) + "b", "b"},
+		{"unterminated", "a<!-- x <!-- y -->", "a"},
+		{"open as close", "a<!-->b", "a"},
+		{"stray close", "a-->b", "a-->b"},
+	} {
+		if got := stripComments(tc.in); got != tc.want {
+			t.Errorf("%s: stripComments(%.40q) = %.40q, want %q", tc.name, tc.in, got, tc.want)
+		}
 	}
 }

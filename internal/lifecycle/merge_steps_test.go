@@ -27,6 +27,9 @@ func TestMergeStepsReposted(t *testing.T) {
 	}
 	ex := executor(f, nil)
 	a := mergeStepsAction("sperano/vigie#4")
+	if ok, err := ex.Recover(ctx, a); err != nil || ok {
+		t.Fatalf("Recover with steps not reposted = %v, %v, want not applied", ok, err)
+	}
 	for range 2 {
 		if err := ex.Execute(ctx, a); err != nil {
 			t.Fatal(err)
