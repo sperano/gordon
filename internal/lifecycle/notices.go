@@ -48,6 +48,15 @@ func (l Links) Activity(task int64) string {
 }
 
 func (e *Executor) trusted(ctx context.Context, task int64) ([]event.TaskComment, error) {
+	all, err := e.comments(ctx, task)
+	if err != nil {
+		return nil, err
+	}
+	return notice.Trusted(all, e.Policy.VikunjaServiceUser), nil
+}
+
+// comments is every comment on the task, whoever wrote it.
+func (e *Executor) comments(ctx context.Context, task int64) ([]event.TaskComment, error) {
 	cs, err := e.W.Comments(ctx, task)
 	if err != nil {
 		return nil, err
@@ -56,7 +65,7 @@ func (e *Executor) trusted(ctx context.Context, task int64) ([]event.TaskComment
 	for i, c := range cs {
 		out[i] = event.TaskComment{ID: c.ID, Author: c.Author.Username, Body: c.Comment}
 	}
-	return notice.Trusted(out, e.Policy.VikunjaServiceUser), nil
+	return out, nil
 }
 
 // legacyPosted reports a notice of the same intent already on the task,
@@ -100,14 +109,21 @@ func (e *Executor) noticeApplied(ctx context.Context, a action.Action) (bool, er
 	if err != nil {
 		return false, err
 	}
-	cs, err := e.trusted(ctx, id)
+	all, err := e.comments(ctx, id)
 	if err != nil {
 		return false, err
 	}
 	marker := notice.ActionMarker(a.Key)
-	return slices.ContainsFunc(cs, func(c event.TaskComment) bool {
+	if slices.ContainsFunc(notice.Trusted(all, e.Policy.VikunjaServiceUser), func(c event.TaskComment) bool {
 		return strings.Contains(c.Body, marker) || e.legacyPosted(a, c.Body)
-	}), nil
+	}) {
+		return true, nil
+	}
+	if a.Value == notice.MergeSteps { // nothing left to repost is done
+		_, pending := e.pendingMergeSteps(all)
+		return !pending, nil
+	}
+	return false, nil
 }
 
 // heldNotice reports a hold notice whose run is still held: one that
@@ -139,7 +155,7 @@ func (e *Executor) postNotice(ctx context.Context, a action.Action) error {
 		}
 	}
 	text, replace, err := e.render(ctx, a, id)
-	if err != nil {
+	if err != nil || text == "" { // "": no after-merge steps to repost
 		return err
 	}
 	text += notice.ActionMarker(a.Key)
@@ -202,6 +218,9 @@ func (e *Executor) render(ctx context.Context, a action.Action, task int64) (str
 		return text, 0, err
 	case notice.PROpen, notice.Merged:
 		text, err := e.pullRequestText(a)
+		return text, 0, err
+	case notice.MergeSteps:
+		text, err := e.mergeStepsText(ctx, a, task)
 		return text, 0, err
 	case notice.Ready, notice.RoundLimit, notice.ChecksMissing, notice.MergeRefused:
 		text, err := e.readinessText(a)

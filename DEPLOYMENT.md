@@ -386,6 +386,17 @@ routing configuration's `policy` carries the round caps
   finish in `run_completions` (family, project, Task uid, phase,
   completion time and the Task's outputs, the agent's `response` left
   out), once: the usage accounting's (Gordon 10) input.
+- **Merge-close** (`merge-close`): a merged agent PR marks its Vikunja
+  task done, takes the lifecycle labels off and posts the merged notice;
+  then, when the task has a comment (by anyone but
+  `policy.vikunja_service_user`) whose first line is an after-merge
+  heading (a line ending with a colon, "Once the PR is merged, run:",
+  "After merge:", or the phrase alone, "Post-merge"; a sentence such as
+  "After merging I will watch the deploy" is not one), Gordon reposts the latest one, linking
+  the PR and the original, with its HTML comments dropped so a marker in
+  them is never trusted as Gordon's. A steps comment is reposted once
+  (`<!-- gordon:merge-steps comment=<id> -->`): a later PR of the task
+  merged without new steps reposts nothing.
 - **Recovery**: with `GORDON_GITHUB_RECONCILE_INTERVAL`, missed owner
   requests, review-bot findings and merge-closes are queued again (see
   the variable). Their request keys are the webhooks', so nothing is
