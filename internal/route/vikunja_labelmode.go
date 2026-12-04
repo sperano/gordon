@@ -11,17 +11,20 @@ import (
 // implementation run either. Nor does a task carrying the labels of two
 // label modes that cover its project: Gordon does not pick one.
 const (
-	ReasonOpsCreator       = "ops-creator-not-owner"
-	ReasonOpsDoer          = "ops-doer-not-owner"
-	ReasonAWSApplyCreator  = "aws-apply-creator-not-owner"
-	ReasonAWSApplyDoer     = "aws-apply-doer-not-owner"
-	ReasonConflictingModes = "conflicting-label-modes"
+	ReasonOpsCreator          = "ops-creator-not-owner"
+	ReasonOpsDoer             = "ops-doer-not-owner"
+	ReasonAWSApplyCreator     = "aws-apply-creator-not-owner"
+	ReasonAWSApplyDoer        = "aws-apply-doer-not-owner"
+	ReasonAnsibleApplyCreator = "ansible-apply-creator-not-owner"
+	ReasonAnsibleApplyDoer    = "ansible-apply-doer-not-owner"
+	ReasonConflictingModes    = "conflicting-label-modes"
 )
 
 // ownerReasons are each label mode's creator and doer refusals.
 var ownerReasons = map[profile.Mode]struct{ creator, doer string }{
-	profile.ModeOps:      {ReasonOpsCreator, ReasonOpsDoer},
-	profile.ModeAWSApply: {ReasonAWSApplyCreator, ReasonAWSApplyDoer},
+	profile.ModeOps:          {ReasonOpsCreator, ReasonOpsDoer},
+	profile.ModeAWSApply:     {ReasonAWSApplyCreator, ReasonAWSApplyDoer},
+	profile.ModeAnsibleApply: {ReasonAnsibleApplyCreator, ReasonAnsibleApplyDoer},
 }
 
 // startMode is the run a task.updated starts: discuss with its label,

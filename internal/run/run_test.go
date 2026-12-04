@@ -77,6 +77,10 @@ func TestNames(t *testing.T) {
 			"vik-12-hollingsworth-aws-apply-opus", "kelos/vikunja-12"},
 		{Identity{Family: VikunjaImplement, Project: "hollingsworth", Variant: "claude-opus", TaskID: 12, AWSApply: true, Retry: 2},
 			"vik-12-hollingsworth-aws-apply-opus-retry2", "kelos/vikunja-12"},
+		{Identity{Family: VikunjaImplement, Project: "hollingsworth", Variant: "claude-opus", TaskID: 12, AnsibleApply: true},
+			"vik-12-hollingsworth-ansible-apply-opus", "kelos/vikunja-12"},
+		{Identity{Family: VikunjaImplement, Project: "hollingsworth", Variant: "claude-opus", TaskID: 12, AnsibleApply: true, Retry: 2},
+			"vik-12-hollingsworth-ansible-apply-opus-retry2", "kelos/vikunja-12"},
 		{Identity{Family: PRFollowUp, Workspace: "vigie", PR: 4, CommentKind: "r", CommentID: 9, HeadRef: "b", Retry: 1}, "notask-vigie-followup-4-rev9-retry1", "b"},
 		// Too long even with WorkspaceCode: the name keeps vik-<task>, and
 		// the router refuses it.
