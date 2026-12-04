@@ -176,3 +176,36 @@ func TestDoingUnassignedNotice(t *testing.T) {
 		t.Fatalf("comments after a second entry %+v", cs)
 	}
 }
+
+// TestStartNoticeStyles: by default the start notice is the Task's name
+// linked to its Lucarne run; VerboseStart posts the full notice, links
+// and all.
+func TestStartNoticeStyles(t *testing.T) {
+	const run = "https://lucarne.example/runs/hollingsworth/kelos-agents/u-1"
+	verbose := notice.StartText(notice.StartInfo{Task: runName, Model: "claude-opus-5-5[1m]", Effort: "medium",
+		RunURL: run, ActivityURL: "https://sillage.example/task/vikunja.example/5"})
+	cases := map[string]struct {
+		verbose bool
+		want    string
+	}{
+		"terse":   {false, `<p><a href="` + run + `">` + runName + `</a></p><!-- kelos:start task=` + runName + ` -->`},
+		"verbose": {true, verbose},
+	}
+	for name, c := range cases {
+		t.Run(name, func(t *testing.T) {
+			f := newFake(t)
+			f.put(Task{ID: 5, ProjectID: 3})
+			ex := executor(f, startRun())
+			ex.VerboseStart = c.verbose
+			ex.Links = Links{Lucarne: "https://lucarne.example/", Cluster: "hollingsworth", Namespace: "kelos-agents",
+				Sillage: "https://sillage.example", VikunjaWeb: "https://vikunja.example"}
+			a := action.Notice(action.VikunjaTask(5), notice.Start, runName)
+			if err := ex.Execute(ctx, a); err != nil {
+				t.Fatal(err)
+			}
+			if cs := f.comments[5]; len(cs) != 1 || cs[0].Comment != c.want+notice.ActionMarker(a.Key) {
+				t.Fatalf("comments %+v, want one %q", cs, c.want)
+			}
+		})
+	}
+}

@@ -84,7 +84,7 @@ func vikunjaExecutor(cfg config.Worker, s *store.Store, k *kelos.Client, autoAss
 		Policy: cfg.Routing.Policy, Agents: agentUsers(cfg), AutoAssignUsers: autoAssignUsers,
 		Runs: s, Lock: s, Costs: s, Namespace: route.KelosNamespace,
 		MaxRestarts: cfg.Restart.Max, Ntfy: ntfy(cfg),
-		Links: links(cfg),
+		Links: links(cfg), VerboseStart: cfg.Lifecycle.VerboseStart,
 	}
 	if k != nil {
 		ex.Messages, ex.Limits = taskMessages(k), taskLimits(k)

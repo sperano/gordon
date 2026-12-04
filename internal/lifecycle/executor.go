@@ -52,7 +52,10 @@ type Executor struct {
 	Runs            Runs
 	Lock            Locker
 	Links           Links
-	Messages        TaskMessages
+	// VerboseStart posts the full start notice (opener, model, effort,
+	// Task, links, closer); false posts only the Task's Lucarne link.
+	VerboseStart bool
+	Messages     TaskMessages
 	// Limits reads a stopped Task's limit for its restart notices;
 	// MaxRestarts is the restarts a chain may take, which they name.
 	Limits      TaskLimits
