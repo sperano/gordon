@@ -20,7 +20,16 @@ type Lifecycle struct {
 	Lookback, RedispatchAfter time.Duration
 	// The start and failure notices' private links.
 	LucarneURL, LucarneCluster, SillageURL string
+	// VerboseStart posts the full Vikunja start notice instead of the
+	// Task's name alone, linked to its Lucarne run when one is configured.
+	VerboseStart bool
 }
+
+// GORDON_VIKUNJA_START_NOTICE's values.
+const (
+	StartNoticeTerse   = "terse"
+	StartNoticeVerbose = "verbose"
+)
 
 // Lifecycle defaults.
 const (
@@ -35,11 +44,25 @@ func (r *reader) lifecycle() Lifecycle {
 		RedispatchAfter:   r.duration("GORDON_FOLLOWUP_REDISPATCH_AFTER", DefaultRedispatchAfter),
 		LucarneURL:        r.optionalURL("GORDON_LUCARNE_URL"),
 		LucarneCluster:    r.str("GORDON_LUCARNE_CLUSTER", ""),
-		SillageURL:        r.optionalURL("GORDON_SILLAGE_URL")}
+		SillageURL:        r.optionalURL("GORDON_SILLAGE_URL"),
+		VerboseStart:      r.startNotice()}
 	if l.RedispatchAfter >= l.Lookback {
 		r.fail("GORDON_FOLLOWUP_REDISPATCH_AFTER %s must be below GORDON_FOLLOWUP_LOOKBACK %s", l.RedispatchAfter, l.Lookback)
 	}
 	return l
+}
+
+// startNotice reads GORDON_VIKUNJA_START_NOTICE: true for verbose.
+func (r *reader) startNotice() bool {
+	switch v := r.str("GORDON_VIKUNJA_START_NOTICE", StartNoticeTerse); v {
+	case StartNoticeTerse:
+		return false
+	case StartNoticeVerbose:
+		return true
+	default:
+		r.fail("GORDON_VIKUNJA_START_NOTICE=%q: want %q or %q", v, StartNoticeTerse, StartNoticeVerbose)
+		return false
+	}
 }
 
 // offDuration is duration for an interval that zero (or unset) turns off.

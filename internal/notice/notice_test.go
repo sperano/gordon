@@ -9,7 +9,8 @@ import (
 	"github.com/sperano/gordon/internal/event"
 )
 
-// golden holds the exact notice texts for the same inputs, first printed
+// golden holds the exact notice texts for the same inputs (the terse
+// start_link_* forms are Gordon's own), the rest first printed
 // by the scripts Gordon replaced (Hollingsworth helm/kelos/scripts at
 // 034b9a4: wait_for_blockers, drag_cancel, unanswered_notice,
 // subtask_chain, discuss_fallback, pr_open, merge_close). Gordon's notices
@@ -49,6 +50,11 @@ func TestTextsGolden(t *testing.T) {
 			Effort: "medium", RunURL: "https://lucarne.example/runs/c/kelos-agents/u-1",
 			ActivityURL: "https://sillage.example/task/vikunja.example/1626"}),
 		"start_fu_discuss": StartText(StartInfo{Task: "vikunja-fu-gordon-1626-c9", Model: "m", Effort: "high",
+			FollowUp: true, Discuss: true, SourceComment: 9}),
+		"start_link_impl": StartLinkText(StartInfo{Task: "vikunja-gordon-claude-opus-1626", Model: "claude-opus-5-5[1m]",
+			Effort: "medium", RunURL: "https://lucarne.example/runs/c/kelos-agents/u-1",
+			ActivityURL: "https://sillage.example/task/vikunja.example/1626"}),
+		"start_link_fu_discuss": StartLinkText(StartInfo{Task: "vikunja-fu-gordon-1626-c9", Model: "m", Effort: "high",
 			FollowUp: true, Discuss: true, SourceComment: 9}),
 		"stop":                 StopText("To-Do", "Doing", []string{"vikunja-a-claude-opus-5", "vikunja-a-claude-opus-5-retry1"}, ""),
 		"stop_kept":            StopText("To-Do", "Doing", []string{"n"}, LabelKeptNote("in progress")),
@@ -151,5 +157,31 @@ func TestFailedText(t *testing.T) {
 	}
 	if long := truncate(strings.Repeat("é", 400), maxFailureChars); len([]rune(long)) != maxFailureChars || !strings.HasSuffix(long, "…") {
 		t.Errorf("truncated to %d runes", len([]rune(long)))
+	}
+}
+
+// TestStartLinkText: the terse start notice is the Task's name, a link to
+// its run when there is one (escaped), then the discuss and start markers
+// the verbose notice ends with.
+func TestStartLinkText(t *testing.T) {
+	const name = "vik-1626-gordon-impl-opus"
+	cases := map[string]struct {
+		s    StartInfo
+		want string
+	}{
+		"linked": {StartInfo{Task: name, Model: "m", Effort: "high", RunURL: "https://lucarne.example/runs/c/ns/u?a=1&b=2",
+			ActivityURL: "https://sillage.example/task/v/1626"},
+			`<p><a href="https://lucarne.example/runs/c/ns/u?a=1&amp;b=2">` + name + `</a></p><!-- kelos:start task=` + name + ` -->`},
+		"no lucarne": {StartInfo{Task: name},
+			`<p><code>` + name + `</code></p><!-- kelos:start task=` + name + ` -->`},
+		"discuss follow-up": {StartInfo{Task: "vik-1626-c9", FollowUp: true, Discuss: true, SourceComment: 9},
+			`<p><code>vik-1626-c9</code></p><!-- kelos:discuss-start comment=9 --><!-- kelos:discuss --><!-- kelos:start task=vik-1626-c9 -->`},
+		"discuss without its comment": {StartInfo{Task: name, Discuss: true},
+			`<p><code>` + name + `</code></p><!-- kelos:start task=` + name + ` -->`},
+	}
+	for label, c := range cases {
+		if got := StartLinkText(c.s); got != c.want {
+			t.Errorf("%s:\n got %s\nwant %s", label, got, c.want)
+		}
 	}
 }

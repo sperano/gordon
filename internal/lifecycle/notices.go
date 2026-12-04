@@ -239,6 +239,9 @@ func (e *Executor) startText(ctx context.Context, name string, task int64) (stri
 	if r.Family == run.VikunjaFollowUpDiscuss {
 		s.SourceComment = r.Identity.CommentID
 	}
+	if !e.VerboseStart {
+		return notice.StartLinkText(s), s.SourceComment, nil
+	}
 	return notice.StartText(s), s.SourceComment, nil
 }
 

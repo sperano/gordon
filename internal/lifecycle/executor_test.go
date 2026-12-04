@@ -54,9 +54,8 @@ func TestAmbiguousNoticeIsRecovered(t *testing.T) {
 		t.Fatal(err)
 	}
 	cs := f.comments[5]
-	if len(cs) != 1 || !strings.Contains(cs[0].Comment, notice.ActionMarker(a.Key)) ||
-		!strings.Contains(cs[0].Comment, "<!-- kelos:start task="+runName+" -->") ||
-		!strings.Contains(cs[0].Comment, "<code>claude-opus-5-5[1m]</code>") {
+	want := "<p><code>" + runName + "</code></p><!-- kelos:start task=" + runName + " -->" + notice.ActionMarker(a.Key)
+	if len(cs) != 1 || cs[0].Comment != want {
 		t.Fatalf("comments %+v, want the one start notice", cs)
 	}
 }
