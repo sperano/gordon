@@ -1,5 +1,5 @@
 {
-  "description": "Every subtask done: one chain-done notice, and the parent moves to Review for the owner to close.",
+  "description": "Every subtask done: one chain-done notice, then the parent is marked done.",
   "delivery": {
     "source": "vikunja",
     "body": {
@@ -96,10 +96,10 @@
             "value": "chain-done"
           },
           {
-            "key": "move-bucket:vikunja/task/4330:Review",
-            "kind": "move-bucket",
+            "key": "mark-done:vikunja/task/4330",
+            "kind": "mark-done",
             "target": "vikunja/task/4330",
-            "value": "Review"
+            "after": "post-notice:vikunja/task/4330:chain-done"
           }
         ]
       }

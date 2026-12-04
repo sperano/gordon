@@ -39,7 +39,7 @@ func want(t *testing.T, texts map[string]json.RawMessage, key string) string {
 
 func TestTextsGolden(t *testing.T) {
 	l := golden(t)
-	c := Chain{Web: "https://vikunja.example", StartBucket: "Doing", ReviewBucket: "Review", NoAgentLabel: "no-agent",
+	c := Chain{Web: "https://vikunja.example", StartBucket: "Doing", NoAgentLabel: "no-agent",
 		AgentUsers: []string{"claude-opus", "gpt-sol"}}
 	sub := event.Task{ID: 12, Index: 3, Title: `Ship <it> & "more"`}
 	unanswered := func(c int64, assigned []string, reason string) string {

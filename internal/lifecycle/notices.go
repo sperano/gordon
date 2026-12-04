@@ -336,7 +336,7 @@ func (e *Executor) restartText(ctx context.Context, name string) (string, error)
 
 func (e *Executor) chain() notice.Chain {
 	p := e.Policy
-	return notice.Chain{Web: p.VikunjaWebURL, StartBucket: p.DoingBucket, ReviewBucket: p.ReviewBucket,
+	return notice.Chain{Web: p.VikunjaWebURL, StartBucket: p.DoingBucket,
 		NoAgentLabel: p.NoAgentLabel, AgentUsers: e.Agents}
 }
 

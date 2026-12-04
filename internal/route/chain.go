@@ -60,9 +60,9 @@ func (r Router) dropInProgress(fd *FamilyDecision, t event.Task, reason string) 
 	}
 }
 
-// chainStep waits, starts the next subtask, or finishes (run_chain).
+// chainStep waits, starts the next subtask, or finishes (run_chain): a
+// chain whose subtasks are all done marks its parent done.
 func (r Router) chainStep(fd *FamilyDecision, parent event.Task, agent string, st State) {
-	p := r.Config.Policy
 	subs := slices.SortedFunc(slices.Values(st.Subtasks), func(a, b event.Task) int {
 		return cmp.Or(cmp.Compare(a.Index, b.Index), cmp.Compare(a.ID, b.ID))
 	})
@@ -73,11 +73,10 @@ func (r Router) chainStep(fd *FamilyDecision, parent event.Task, agent string, s
 		fd.Reason = ReasonChainNoTasks
 	case len(pending) == 0:
 		fd.Reason = ReasonChainComplete
+		// The notice first: once done, the parent decides nothing more.
 		target := action.VikunjaTask(parent.ID)
-		fd.Actions = append(fd.Actions, action.Notice(target, notice.ChainDone, ""))
-		if p.ReviewBucket != "" && !parent.InBucket(p.ReviewBucket) {
-			fd.Actions = append(fd.Actions, action.New(action.MoveBucket, target, p.ReviewBucket))
-		}
+		done := action.Notice(target, notice.ChainDone, "")
+		fd.Actions = append(fd.Actions, done, action.New(action.MarkDone, target, "").WaitFor(done))
 	case slices.ContainsFunc(pending, r.inFlight):
 		fd.Reason = ReasonChainWaiting
 	default:

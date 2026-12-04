@@ -20,8 +20,8 @@ const (
 
 // Chain is what a chain notice names.
 type Chain struct {
-	Web, StartBucket, ReviewBucket, NoAgentLabel string
-	AgentUsers                                   []string
+	Web, StartBucket, NoAgentLabel string
+	AgentUsers                     []string
 }
 
 // TaskLink is subtask_chain.task_link.
@@ -80,12 +80,8 @@ func (c Chain) DoneText(prs []string) string {
 	if len(prs) == 0 {
 		items.WriteString("<li>NONE ON RECORD.</li>")
 	}
-	where := ""
-	if c.ReviewBucket != "" {
-		where = fmt.Sprintf(" THE CARD GOES TO %s.", code(c.ReviewBucket))
-	}
-	return fmt.Sprintf("<p>%s. EVERY SUBTASK IS DONE.%s LOOK IT OVER AND CLOSE IT YOURSELF.</p><p>MERGED:</p><ul>%s</ul>",
-		chainDoneMark, where, items.String()) + Marker(ChainDone, "")
+	return fmt.Sprintf("<p>%s. EVERY SUBTASK IS DONE, SO I'M MARKING THIS ONE DONE TOO.</p><p>MERGED:</p><ul>%s</ul>",
+		chainDoneMark, items.String()) + Marker(ChainDone, "")
 }
 
 var (
