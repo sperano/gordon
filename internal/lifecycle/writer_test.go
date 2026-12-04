@@ -75,3 +75,33 @@ func TestWriterTokenFileUnreadableIsAPlainRetryableError(t *testing.T) {
 		t.Fatalf("missing token file sent %d requests, want 0 (no request was ever sent)", requests)
 	}
 }
+
+func TestWriterTaskDecodesVikunjaRelatedTasks(t *testing.T) {
+	path := filepath.Join(t.TempDir(), "token")
+	if err := os.WriteFile(path, []byte("tok\n"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	var gotPath, gotExpand string
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		gotPath, gotExpand = r.URL.Path, r.URL.Query().Get("expand")
+		fmt.Fprint(w, `{"id":7,"index":3,"done":false,"related_tasks":{"blocked":[
+			{"id":41,"title":"Schema first","index":12,"done":false,"project_id":2},
+			{"id":42,"title":"Grants","index":13,"done":true}]}}`)
+	}))
+	defer srv.Close()
+	w := &Writer{BaseURL: srv.URL, TokenFile: path, HTTP: srv.Client()}
+	task, err := w.Task(ctx, 7)
+	if err != nil {
+		t.Fatalf("Task: %v", err)
+	}
+	if gotPath != "/tasks/7" || gotExpand != "buckets" {
+		t.Fatalf("request %q expand=%q, want /tasks/7 expand=buckets", gotPath, gotExpand)
+	}
+	want := map[string][]Related{"blocked": {
+		{ID: 41, Title: "Schema first", Index: 12, Done: false},
+		{ID: 42, Title: "Grants", Index: 13, Done: true},
+	}}
+	if !reflect.DeepEqual(task.RelatedTasks, want) {
+		t.Fatalf("related tasks %+v, want %+v", task.RelatedTasks, want)
+	}
+}

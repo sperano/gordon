@@ -84,6 +84,10 @@ const (
 	// agent user assigned, which starts nothing: model-free writes with
 	// no legacy implementation.
 	VikunjaDoingUnassigned Family = "vikunja-doing-unassigned"
+	// VikunjaBlockerWait explains a card in Doing whose run waits for
+	// the open tasks blocking it: model-free writes with no legacy
+	// implementation.
+	VikunjaBlockerWait Family = "vikunja-blocker-wait"
 	// PushTask creates the Vikunja task of a push-trigger rule a push to
 	// its branch matched; PushTaskCatchUp the next one once the rule's
 	// task is done and the branch moved past its commit with a matching
@@ -98,7 +102,7 @@ var Families = []Family{
 	VikunjaFollowUpDiscuss, PRFollowUp, PRReview, PROpen, MergeClose,
 	VikunjaDragCancel, VikunjaDoneCleanup, VikunjaChain, VikunjaFailure, VikunjaAutoAssign,
 	PRConflict, LimitRestart, PRReadiness, VikunjaCost, VikunjaQueued, VikunjaDoingUnassigned,
-	PushTask, PushTaskCatchUp,
+	VikunjaBlockerWait, PushTask, PushTaskCatchUp,
 }
 
 // AgentFamilies are the families whose runs work on a Vikunja task as its

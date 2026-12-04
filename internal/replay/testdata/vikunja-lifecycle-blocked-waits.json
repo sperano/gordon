@@ -1,5 +1,5 @@
 {
-  "description": "A card in Doing whose blocker (in another project) is open starts nothing yet: Gordon waits before submitting.",
+  "description": "A card in Doing whose blocker (in another project) is open starts nothing yet: Gordon waits before submitting, and says so once per Doing entry.",
   "delivery": {
     "source": "vikunja",
     "body": {
@@ -49,7 +49,7 @@
   },
   "ledger": {},
   "expect": {
-    "outcome": "ignore",
+    "outcome": "act",
     "delivery_key": "vikunja/task.updated/4110/066ae8a96ccfe95a4cb90a7823a8ead2",
     "request_key": "vikunja/task/4110",
     "families": [
@@ -58,6 +58,21 @@
         "project": "hollingsworth",
         "outcome": "ignore",
         "reason": "blocked"
+      },
+      {
+        "family": "vikunja-blocker-wait",
+        "project": "hollingsworth",
+        "outcome": "act",
+        "reason": "blocked",
+        "actions": [
+          {
+            "key": "post-notice:vikunja/task/4110:blocker-wait:1",
+            "kind": "post-notice",
+            "target": "vikunja/task/4110",
+            "value": "blocker-wait",
+            "detail": "1"
+          }
+        ]
       }
     ],
     "doing": {
