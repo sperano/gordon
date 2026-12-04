@@ -49,7 +49,7 @@ func (r Router) taskComment(ev event.Event, st State, led Ledger) Decision {
 	if rn, submit, ok := r.submit(&fd, led, id, profile.Request{Project: proj.Name, Variant: variant, Mode: mode}); ok {
 		fd.Actions = append(fd.Actions, react)
 		if family == run.VikunjaFollowUpDiscuss {
-			fd.Actions = append(fd.Actions, action.Notice(action.VikunjaTask(st.Task.ID), NoticeDiscussStart, itoa(c.ID)))
+			fd.Actions = append(fd.Actions, action.New(action.React, action.VikunjaComment(c.ID), reactionTalk))
 		}
 		r.announce(&fd, *st.Task, rn, submit)
 	}

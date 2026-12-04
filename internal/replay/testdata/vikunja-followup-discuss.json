@@ -1,5 +1,5 @@
 {
-  "description": "A follow-up on a discuss task runs read-only and reserves the discuss start comment.",
+  "description": "A follow-up on a discuss task runs read-only and gets a 💬 reaction instead of a discuss start comment.",
   "delivery": {
     "source": "vikunja",
     "body": {
@@ -101,11 +101,10 @@
             "value": "eyes"
           },
           {
-            "key": "post-notice:vikunja/task/4302:discuss-start:90003",
-            "kind": "post-notice",
-            "target": "vikunja/task/4302",
-            "value": "discuss-start",
-            "detail": "90003"
+            "key": "react:vikunja/comment/90003:speech_balloon",
+            "kind": "react",
+            "target": "vikunja/comment/90003",
+            "value": "speech_balloon"
           },
           {
             "key": "post-notice:vikunja/task/4302:start:vik-4302-hollingsworth-followup-cmt90003",

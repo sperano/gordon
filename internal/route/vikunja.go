@@ -23,15 +23,18 @@ const (
 
 // Notice kinds, the legacy `<!-- kelos:<kind> -->` markers.
 const (
-	NoticeUnanswered   = notice.Unanswered
-	NoticeDiscussStart = notice.DiscussStart
-	NoticePROpen       = notice.PROpen
-	NoticeMerged       = notice.Merged
-	NoticeMergeSteps   = notice.MergeSteps
+	NoticeUnanswered = notice.Unanswered
+	NoticePROpen     = notice.PROpen
+	NoticeMerged     = notice.Merged
+	NoticeMergeSteps = notice.MergeSteps
 )
 
 // reactionEyes is the 👀 a follow-up request gets.
 const reactionEyes = "eyes"
+
+// reactionTalk is the 💬 a discuss follow-up request also gets: it says
+// the agent answers read-only, in place of a comment saying so.
+const reactionTalk = "speech_balloon"
 
 // blocked holds why a task cannot start a run, and whether that is a
 // conflict rather than plain ineligibility.

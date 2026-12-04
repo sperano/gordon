@@ -17,8 +17,9 @@ import (
 )
 
 // reactionEmoji maps the router's reaction names to the emoji Vikunja
-// stores (webhook_enricher.FOLLOWUP_REACTION, the reconciler's ⏳).
-var reactionEmoji = map[string]string{"eyes": "👀", "hourglass": "⏳"}
+// stores (webhook_enricher.FOLLOWUP_REACTION, the reconciler's ⏳, a
+// discuss follow-up's 💬).
+var reactionEmoji = map[string]string{"eyes": "👀", "hourglass": "⏳", "speech_balloon": "💬"}
 
 // Runs reads the runs a notice names, and whether a Vikunja task has
 // another run still held back from Kelos.
