@@ -390,8 +390,9 @@ routing configuration's `policy` carries the round caps
   task done, takes the lifecycle labels off and posts the merged notice;
   then, when the task has a comment (by anyone but
   `policy.vikunja_service_user`) whose first line is an after-merge
-  heading ("Once the PR is merged, run:", "After the PR is merged, …",
-  "After merge:", "Post-merge"), Gordon reposts the latest one, linking
+  heading (a line ending with a colon, "Once the PR is merged, run:",
+  "After merge:", or the phrase alone, "Post-merge"; a sentence such as
+  "After merging I will watch the deploy" is not one), Gordon reposts the latest one, linking
   the PR and the original, with its HTML comments dropped so a marker in
   them is never trusted as Gordon's. A steps comment is reposted once
   (`<!-- gordon:merge-steps comment=<id> -->`): a later PR of the task

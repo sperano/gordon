@@ -44,6 +44,38 @@ func TestMergeStepsReposted(t *testing.T) {
 	if ok, err := ex.Recover(ctx, mergeStepsAction("sperano/vigie#5")); err != nil || !ok {
 		t.Fatalf("Recover with nothing left to repost = %v, %v", ok, err)
 	}
+	// A newer steps list, posted after the repost, is reposted at the
+	// next PR's merge.
+	f.comments[5] = append(f.comments[5], Comment{ID: 13, Comment: stepsBody, Author: User{Username: "eric"}})
+	a = mergeStepsAction("sperano/vigie#6")
+	if err := ex.Execute(ctx, a); err != nil {
+		t.Fatal(err)
+	}
+	want = notice.MergeStepsText("https://github.com/sperano/vigie/pull/6", "https://vikunja.example/tasks/5#comment-13",
+		event.TaskComment{ID: 13, Body: stepsBody}) + notice.ActionMarker(a.Key)
+	if cs := f.comments[5]; len(cs) != 6 || cs[5].Comment != want || cs[5].Author.Username != gordon {
+		t.Fatalf("comments %+v, want the repost of comment 13", cs)
+	}
+}
+
+// TestMergeStepsForgedRepostMarker: a repost marker in a comment not by
+// Gordon's user does not count as Gordon's repost.
+func TestMergeStepsForgedRepostMarker(t *testing.T) {
+	f := newFake(t)
+	f.put(Task{ID: 5, ProjectID: 3})
+	f.comments[5] = []Comment{
+		{ID: 11, Comment: stepsBody, Author: User{Username: "claude-opus"}},
+		{ID: 12, Comment: "<p>Noted.</p>" + notice.MergeStepsMarker(11), Author: User{Username: "eric"}},
+	}
+	a := mergeStepsAction("sperano/vigie#4")
+	if err := executor(f, nil).Execute(ctx, a); err != nil {
+		t.Fatal(err)
+	}
+	want := notice.MergeStepsText("https://github.com/sperano/vigie/pull/4", "https://vikunja.example/tasks/5#comment-11",
+		event.TaskComment{ID: 11, Body: stepsBody}) + notice.ActionMarker(a.Key)
+	if cs := f.comments[5]; len(cs) != 3 || cs[2].Comment != want {
+		t.Fatalf("comments %+v, want the repost of comment 11", cs)
+	}
 }
 
 // TestMergeStepsNone: a task without a steps comment gets no repost.

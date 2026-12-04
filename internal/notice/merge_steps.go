@@ -15,9 +15,11 @@ const MergeSteps = "merge-steps"
 
 const mergeStepsMarker = "<!-- gordon:merge-steps comment="
 
-// mergeStepsHeading is how such a comment opens: "Once the PR is
-// merged, run:", "After the PR is merged, do this", "After merge:".
-var mergeStepsHeading = regexp.MustCompile(`(?i)^\W*(?:(?:once|after|when)\s+(?:the\s+|this\s+)?(?:pr|pull\s+request)\s+(?:is\s+|gets\s+|has\s+been\s+)?merged|after[\s-]+merg(?:e|ing)|post-merge)\b`)
+// mergeStepsHeading is how such a comment opens: a heading line ending
+// with a colon ("Once the PR is merged, run:", "After merge:") or the
+// merge phrase alone ("Post-merge"). A sentence that only starts with
+// the phrase ("After merging I will watch the deploy") is prose.
+var mergeStepsHeading = regexp.MustCompile(`(?i)^\W*(?:(?:once|after|when)\s+(?:the\s+|this\s+)?(?:pr|pull\s+request)\s+(?:is\s+|gets\s+|has\s+been\s+)?merged|after[\s-]+merg(?:e|ing)|post-merge)\b(?:[^:]*:)?\W*$`)
 
 // blockTag starts or ends a line of a comment's HTML; anyComment is
 // an HTML comment, an unterminated one running to the end.
@@ -70,11 +72,24 @@ func MergeStepsReposted(trusted []event.TaskComment, comment int64) bool {
 	return false
 }
 
+// stripComments drops every HTML comment until none is left: one pass
+// over "<!<!-- x -->-- m -->" would leave "<!-- m -->" behind. Each
+// pass that changes the text shortens it, so the loop ends.
+func stripComments(body string) string {
+	for {
+		out := anyComment.ReplaceAllString(body, "")
+		if out == body {
+			return out
+		}
+		body = out
+	}
+}
+
 // MergeStepsText reposts the steps comment for the merged PR url,
 // linking the original at commentURL. The original's HTML comments are
 // dropped: posted by Gordon's user, a marker in them would be trusted.
 func MergeStepsText(url, commentURL string, c event.TaskComment) string {
-	body := anyComment.ReplaceAllString(c.Body, "")
+	body := stripComments(c.Body)
 	return fmt.Sprintf(`<p>MERGED <a href="%s">%s</a>. <a href="%s">THESE STEPS</a> ARE YOURS TO RUN NOW:</p>`,
 		escape(url), escape(prLabel(url)), escape(commentURL)) + body + MergeStepsMarker(c.ID)
 }

@@ -12,15 +12,20 @@ func TestIsMergeSteps(t *testing.T) {
 		want bool
 	}{
 		{`<p>Once the PR is merged, run:</p><pre><code class="language-sh">just dns</code></pre>`, true},
-		{"after the pr is merged, do this", true},
+		{"after the pr is merged, do this:", true},
+		{"**Once the PR is merged, run:**", true},
+		{`<h2>After merge</h2><ol><li>tofu apply</li></ol>`, true},
 		{`<p><strong>After merge:</strong></p><ol><li>tofu apply</li></ol>`, true},
 		{`<h2>Post-merge</h2><p>run the playbook</p>`, true},
-		{`<p>When this pull request gets merged, restart the pod.</p>`, true},
-		{"<p></p>\n<p>After merging, run <code>just dns</code></p>", true},
+		{`<p>When this pull request gets merged:</p><p>restart the pod.</p>`, true},
+		{"<p></p>\n<p>After merging, run:</p><pre><code>just dns</code></pre>", true},
 		{`<p>Once the pull request has been merged:</p>`, true},
 		{`<p>Done.</p><p>Once the PR is merged, run:</p>`, false},
 		{`<p>This can be closed once the PR is merged.</p>`, false},
 		{`<p>After merger talks</p>`, false},
+		{`<p>After merging I will watch the deploy</p>`, false},
+		{`<p>After merging I will watch: the deploy</p>`, false},
+		{`<p>When this pull request gets merged, restart the pod.</p>`, false},
 		{`<p>Merged.</p>`, false},
 		{"", false},
 	}
@@ -57,10 +62,12 @@ func TestMergeStepsReposted(t *testing.T) {
 }
 
 // TestMergeStepsText: the repost links the PR and the original, and
-// drops the original's HTML comments, a marker in them included.
+// drops the original's HTML comments, a marker in them included, and a
+// marker nested in a comment to reassemble once the inner one is gone.
 func TestMergeStepsText(t *testing.T) {
 	c := event.TaskComment{ID: 12, Author: "claude-opus",
-		Body: `<p>Once the PR is merged, run:</p><!-- kelos:merged --><pre><code>just dns</code></pre><!-- gordon:action=x`}
+		Body: `<p>Once the PR is merged, run:</p><!-- kelos:merged --><pre><code>just dns</code></pre>` +
+			`<!<!-- x -->-- gordon:action=y --><!-- gordon:action=x`}
 	got := MergeStepsText("https://github.com/sperano/vigie/pull/4", "https://vikunja.example/tasks/5#comment-12", c)
 	want := `<p>MERGED <a href="https://github.com/sperano/vigie/pull/4">sperano/vigie#4</a>. ` +
 		`<a href="https://vikunja.example/tasks/5#comment-12">THESE STEPS</a> ARE YOURS TO RUN NOW:</p>` +
