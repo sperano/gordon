@@ -105,9 +105,16 @@ func (e *Executor) noticeApplied(ctx context.Context, a action.Action) (bool, er
 		return false, err
 	}
 	marker := notice.ActionMarker(a.Key)
-	return slices.ContainsFunc(cs, func(c event.TaskComment) bool {
+	if slices.ContainsFunc(cs, func(c event.TaskComment) bool {
 		return strings.Contains(c.Body, marker) || e.legacyPosted(a, c.Body)
-	}), nil
+	}) {
+		return true, nil
+	}
+	if a.Value == notice.MergeSteps { // nothing left to repost is done
+		_, pending, err := e.pendingMergeSteps(ctx, id)
+		return !pending, err
+	}
+	return false, nil
 }
 
 // heldNotice reports a hold notice whose run is still held: one that
@@ -139,7 +146,7 @@ func (e *Executor) postNotice(ctx context.Context, a action.Action) error {
 		}
 	}
 	text, replace, err := e.render(ctx, a, id)
-	if err != nil {
+	if err != nil || text == "" { // "": no after-merge steps to repost
 		return err
 	}
 	text += notice.ActionMarker(a.Key)
@@ -202,6 +209,9 @@ func (e *Executor) render(ctx context.Context, a action.Action, task int64) (str
 		return text, 0, err
 	case notice.PROpen, notice.Merged:
 		text, err := e.pullRequestText(a)
+		return text, 0, err
+	case notice.MergeSteps:
+		text, err := e.mergeStepsText(ctx, a, task)
 		return text, 0, err
 	case notice.Ready, notice.RoundLimit, notice.ChecksMissing, notice.MergeRefused:
 		text, err := e.readinessText(a)

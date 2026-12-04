@@ -1,5 +1,5 @@
 {
-  "description": "Merging an agent PR marks its task done, takes the lifecycle labels it carries off and posts the merged notice.",
+  "description": "Merging an agent PR marks its task done, takes the lifecycle labels it carries off, posts the merged notice and, after it, the task's after-merge steps repost.",
   "delivery": {
     "source": "github",
     "headers": {
@@ -108,6 +108,14 @@
             "target": "vikunja/task/4401",
             "value": "merged",
             "detail": "sperano/lucarne#7"
+          },
+          {
+            "key": "post-notice:vikunja/task/4401:merge-steps:sperano/lucarne#7",
+            "kind": "post-notice",
+            "target": "vikunja/task/4401",
+            "value": "merge-steps",
+            "detail": "sperano/lucarne#7",
+            "after": "post-notice:vikunja/task/4401:merged:sperano/lucarne#7"
           }
         ]
       }

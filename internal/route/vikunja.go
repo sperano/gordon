@@ -27,6 +27,7 @@ const (
 	NoticeDiscussStart = notice.DiscussStart
 	NoticePROpen       = notice.PROpen
 	NoticeMerged       = notice.Merged
+	NoticeMergeSteps   = notice.MergeSteps
 )
 
 // reactionEyes is the 👀 a follow-up request gets.

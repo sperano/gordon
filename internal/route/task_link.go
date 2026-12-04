@@ -68,7 +68,8 @@ func (r Router) prOpen(fd *FamilyDecision, sent, pr event.PullRequest, t event.T
 }
 
 // mergeClose finishes the task of a merged PR (done, lifecycle labels
-// off, the merged notice once) or clears the PR labels of one closed
+// off, the merged notice once, then the task's after-merge steps
+// reposted, if it lists any) or clears the PR labels of one closed
 // unmerged; a PR reopened since is stale. A merge cannot be undone, so
 // the PR is merged when the delivery or the fresh PR says so: a late
 // unmerged-close delivery of a PR merged since still finishes the task.
@@ -91,7 +92,9 @@ func (r Router) mergeClose(fd *FamilyDecision, sent, pr event.PullRequest, t eve
 		}
 	}
 	if merged {
-		fd.Actions = append(fd.Actions, action.Notice(target, NoticeMerged, prRef(sent)))
+		note := action.Notice(target, NoticeMerged, prRef(sent))
+		steps := action.Notice(target, NoticeMergeSteps, prRef(sent)).WaitFor(note)
+		fd.Actions = append(fd.Actions, note, steps)
 	}
 	fd.Outcome = Act
 }
