@@ -84,6 +84,12 @@ const (
 	// agent user assigned, which starts nothing: model-free writes with
 	// no legacy implementation.
 	VikunjaDoingUnassigned Family = "vikunja-doing-unassigned"
+	// PushTask creates the Vikunja task of a push-trigger rule a push to
+	// its branch matched; PushTaskCatchUp the next one once the rule's
+	// task is done and the branch moved past its commit with a matching
+	// change: model-free writes with no legacy implementation.
+	PushTask        Family = "push-task"
+	PushTaskCatchUp Family = "push-task-catch-up"
 )
 
 // Families lists every family the router decides, in a stable order.
@@ -92,6 +98,7 @@ var Families = []Family{
 	VikunjaFollowUpDiscuss, PRFollowUp, PRReview, PROpen, MergeClose,
 	VikunjaDragCancel, VikunjaDoneCleanup, VikunjaChain, VikunjaFailure, VikunjaAutoAssign,
 	PRConflict, LimitRestart, PRReadiness, VikunjaCost, VikunjaQueued, VikunjaDoingUnassigned,
+	PushTask, PushTaskCatchUp,
 }
 
 // AgentFamilies are the families whose runs work on a Vikunja task as its

@@ -24,7 +24,8 @@ import (
 
 // vikunjaKinds are the action kinds the Vikunja writer performs.
 var vikunjaKinds = []action.Kind{action.React, action.AddLabel, action.RemoveLabel, action.MoveBucket,
-	action.MarkDone, action.PostNotice, action.Assign, action.AssignIfUnassigned, action.SyncLabel, action.Notify, action.PublishCost}
+	action.MarkDone, action.PostNotice, action.Assign, action.AssignIfUnassigned, action.SyncLabel, action.Notify, action.PublishCost,
+	action.CreatePushTask}
 
 // agentUsers are the routing configuration's agent variants, sorted.
 func agentUsers(cfg config.Worker) []string {
@@ -42,7 +43,7 @@ func agentUsers(cfg config.Worker) []string {
 // the target's provider: a provider without its writer defers the
 // action, which stays queued.
 func lifecycleExecutors(out map[action.Kind]worker.Executor, cfg config.Worker, s *store.Store, k *kelos.Client,
-	app *githubapp.App, autoAssignUsers map[int64]int64) {
+	app *githubapp.App, autoAssignUsers map[int64]int64, missing lifecycle.LabelMissing) {
 	if k != nil {
 		out[action.CancelRun] = &submit.Canceller{Store: s, Kelos: k}
 		out[action.SupersedeReviews] = &submit.Superseder{Store: s, Kelos: k}
@@ -56,7 +57,7 @@ func lifecycleExecutors(out map[action.Kind]worker.Executor, cfg config.Worker, 
 			providers[kind][provider] = ex
 		}
 	}
-	vex := vikunjaExecutor(cfg, s, k, autoAssignUsers)
+	vex := vikunjaExecutor(cfg, s, k, autoAssignUsers, missing)
 	if vex != nil {
 		register(upstream.ProviderVikunja, vex, vikunjaKinds)
 	}
@@ -74,7 +75,8 @@ func lifecycleExecutors(out map[action.Kind]worker.Executor, cfg config.Worker, 
 
 // vikunjaExecutor is the Vikunja writer's executor, nil without a write
 // token.
-func vikunjaExecutor(cfg config.Worker, s *store.Store, k *kelos.Client, autoAssignUsers map[int64]int64) *lifecycle.Executor {
+func vikunjaExecutor(cfg config.Worker, s *store.Store, k *kelos.Client, autoAssignUsers map[int64]int64,
+	missing lifecycle.LabelMissing) *lifecycle.Executor {
 	l := cfg.Lifecycle
 	if l.WriteTokenFile == "" {
 		return nil
@@ -85,6 +87,7 @@ func vikunjaExecutor(cfg config.Worker, s *store.Store, k *kelos.Client, autoAss
 		Runs: s, Lock: s, Costs: s, Namespace: route.KelosNamespace,
 		MaxRestarts: cfg.Restart.Max, Ntfy: ntfy(cfg),
 		Links: links(cfg), VerboseStart: cfg.Lifecycle.VerboseStart,
+		PushTasks: cfg.Routing.PushTasks, LabelMissing: missing,
 	}
 	if k != nil {
 		ex.Messages, ex.Limits = taskMessages(k), taskLimits(k)
@@ -197,4 +200,15 @@ func startVikunjaReconcile(g *group, cfg config.Worker, s *store.Store, vikunja 
 		worker.Every(ctx, cfg.Lifecycle.ReconcileInterval, func(ctx context.Context) { vr.Once(ctx) }) //nolint:errcheck // logged and counted
 		return nil
 	})
+}
+
+// labelMissing logs at error and counts a push task held back by a label
+// Gordon's Vikunja user cannot see; m nil only counts nothing.
+func labelMissing(m *metrics.Metrics, log *slog.Logger) lifecycle.LabelMissing {
+	return func(rule, label string) {
+		log.Error("push task not created: label not visible to Gordon's Vikunja user", "rule", rule, "label", label)
+		if m != nil {
+			m.PushTaskLabelMissing.Inc()
+		}
+	}
 }

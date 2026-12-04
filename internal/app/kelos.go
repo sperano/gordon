@@ -48,7 +48,7 @@ func executors(cfg config.Worker, s *store.Store, k *kelos.Client, app *githubap
 			BusyDelay: cfg.Kelos.BusyDelay, Holds: &lifecycle.Holds{Store: s, Policy: cfg.Routing.Policy},
 			Metrics: m, Log: log.With("executor", string(action.SubmitTask))}
 	}
-	lifecycleExecutors(out, cfg, s, k, app, autoAssignUsers)
+	lifecycleExecutors(out, cfg, s, k, app, autoAssignUsers, labelMissing(m, log))
 	return out
 }
 

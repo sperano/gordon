@@ -120,6 +120,9 @@ type State struct {
 	// (an empty Readiness then means no open candidate).
 	Readiness     []Readiness `json:"readiness,omitempty"`
 	ReadinessRead bool        `json:"readiness_read,omitempty"`
+	// PushHead is the branch of the rule that created a done task, read
+	// only for such a task (Reads.PushCatchUp); nil when unread.
+	PushHead *PushHead `json:"push_head,omitempty"`
 }
 
 // PRHistory is what the review-round caps count rounds from.

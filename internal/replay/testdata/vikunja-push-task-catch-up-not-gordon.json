@@ -1,0 +1,86 @@
+{
+  "description": "A done task carrying a rule's mark that Gordon did not create starts no catch-up.",
+  "delivery": {
+    "source": "vikunja",
+    "body": {
+      "event_name": "task.updated",
+      "time": "2026-12-04T08:00:00Z",
+      "data": {
+        "task": {
+          "id": 5004,
+          "project_id": 1,
+          "done": true,
+          "description": "<p>Run it.</p>\n<p><code>gordon:push-task=agentshared@1a2b3c4d5e6f708192a3b4c5d6e7f8091a2b3c4d</code></p>",
+          "assignees": [
+            {
+              "username": "claude-opus"
+            }
+          ]
+        },
+        "doer": {
+          "username": "gordon"
+        }
+      }
+    }
+  },
+  "state": {
+    "task": {
+      "id": 5004,
+      "project_id": 1,
+      "description": "<p>Run it.</p>\n<p><code>gordon:push-task=agentshared@1a2b3c4d5e6f708192a3b4c5d6e7f8091a2b3c4d</code></p>",
+      "done": true,
+      "labels": [
+        "auto-merge"
+      ],
+      "assignees": [
+        "claude-opus"
+      ],
+      "buckets": [
+        "Done"
+      ],
+      "created_by": "eric"
+    },
+    "push_head": {
+      "sha": "9e8d7c6b5a4f3e2d1c0b9a8f7e6d5c4b3a291807",
+      "files": [
+        "helm/kelos/agentshared/go-expert.md"
+      ]
+    }
+  },
+  "ledger": {},
+  "push_tasks": [
+    {
+      "name": "agentshared",
+      "repository": "sperano/hollingsworth",
+      "branch": "main",
+      "paths": [
+        "helm/kelos/agentshared/**"
+      ],
+      "project_id": 1,
+      "title": "Sync agentshared from hollingsworth {short_sha}",
+      "description": "<p>Run <code>scripts/sync-agents-shared</code> and open the PR.</p>",
+      "labels": [
+        "auto-merge"
+      ],
+      "agent": "claude-opus"
+    }
+  ],
+  "expect": {
+    "outcome": "ignore",
+    "delivery_key": "vikunja/task.updated/5004/fe877f4cff9eddabdc84b28de211f8ec",
+    "request_key": "vikunja/task/5004",
+    "families": [
+      {
+        "family": "vikunja-implement",
+        "project": "dotfiles",
+        "outcome": "ignore",
+        "reason": "task-done"
+      }
+    ],
+    "doing": {
+      "task_id": 5004,
+      "entry": 0,
+      "in_doing": false
+    }
+  }
+}

@@ -1,0 +1,56 @@
+{
+  "description": "A tag push to a rule's repository creates nothing.",
+  "delivery": {
+    "source": "github",
+    "headers": {
+      "X-GitHub-Delivery": "push-task-4",
+      "X-GitHub-Event": "push"
+    },
+    "body": {
+      "ref": "refs/tags/v1",
+      "before": "1a2b3c4d5e6f708192a3b4c5d6e7f8091a2b3c4d",
+      "after": "4f2a9c1e0b7d3a5c8e6f1a2b3c4d5e6f7a8b9c0d",
+      "deleted": false,
+      "repository": {
+        "full_name": "sperano/hollingsworth"
+      },
+      "sender": {
+        "login": "sperano"
+      },
+      "commits": [
+        {
+          "id": "4f2a9c1e0b7d3a5c8e6f1a2b3c4d5e6f7a8b9c0d",
+          "added": [],
+          "removed": [],
+          "modified": [
+            "helm/kelos/agentshared/house-rules.md"
+          ]
+        }
+      ]
+    }
+  },
+  "state": {},
+  "ledger": {},
+  "push_tasks": [
+    {
+      "name": "agentshared",
+      "repository": "sperano/hollingsworth",
+      "branch": "main",
+      "paths": [
+        "helm/kelos/agentshared/**"
+      ],
+      "project_id": 1,
+      "title": "Sync agentshared from hollingsworth {short_sha}",
+      "description": "<p>Run <code>scripts/sync-agents-shared</code> and open the PR.</p>",
+      "labels": [
+        "auto-merge"
+      ],
+      "agent": "claude-opus"
+    }
+  ],
+  "expect": {
+    "outcome": "ignore",
+    "reason": "push-not-a-branch",
+    "delivery_key": "github/delivery/push-task-4"
+  }
+}

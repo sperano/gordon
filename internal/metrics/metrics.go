@@ -79,6 +79,9 @@ type Metrics struct {
 	// submit.UnstartedGrace at the last admission check: refused by the
 	// controller, they are not counted against their variant's limit.
 	UnstartedTasks prometheus.Gauge
+	// PushTaskLabelMissing counts push tasks not created because Gordon's
+	// Vikunja user could not see one of their rule's labels.
+	PushTaskLabelMissing prometheus.Counter
 }
 
 // New registers Gordon's metrics, with the Go and process collectors, on
@@ -132,7 +135,8 @@ func New() *Metrics {
 		m.RunObservations, m.Reconciles, m.ReconcileDuration, m.ReconcileLastSuccess,
 		m.LeasesExpired, m.BodiesPruned, m.VikunjaReconciles, m.VikunjaReconcileQueued,
 		m.GitHubReconciles, m.GitHubReconcileQueued, m.LimitRestarts, m.ConflictReconciles, m.ConflictReconcileQueued,
-		m.ReadinessReconciles, m.ReadinessReconcileQueued, m.CostChecks, m.UnstartedTasks)
+		m.ReadinessReconciles, m.ReadinessReconcileQueued, m.CostChecks, m.UnstartedTasks,
+		m.PushTaskLabelMissing)
 	return m
 }
 
@@ -156,6 +160,9 @@ func (m *Metrics) lifecycle() {
 		Name: "readiness_reconcile_queued_total", Help: "Pull-request heads the readiness reconciliation queued."})
 	m.UnstartedTasks = prometheus.NewGauge(prometheus.GaugeOpts{Namespace: namespace, Name: "kelos_unstarted_tasks",
 		Help: "Unfinished Kelos Tasks without a phase past the unstarted grace at the last admission check."})
+	m.PushTaskLabelMissing = prometheus.NewCounter(prometheus.CounterOpts{Namespace: namespace,
+		Name: "push_task_label_missing_total",
+		Help: "Push tasks not created because a label of their rule is not visible to Gordon's Vikunja user."})
 }
 
 func counter(name, help string, labels ...string) *prometheus.CounterVec {

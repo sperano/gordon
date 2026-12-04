@@ -90,14 +90,33 @@ func (f *fakePRs) PullRequest(_ context.Context, repo string, n int, _ bool) (ev
 	return pr, nil
 }
 
+// fakeBranches serves one branch head for every catch-up read and records
+// each read as repo:branch:base; no head answers like an outage.
+type fakeBranches struct {
+	mu    sync.Mutex
+	head  *route.PushHead
+	reads []string
+}
+
+func (f *fakeBranches) BranchSince(_ context.Context, repo, branch, base string) (string, []string, bool, error) {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	f.reads = append(f.reads, repo+":"+branch+":"+base)
+	if f.head == nil {
+		return "", nil, false, &upstream.Error{Provider: upstream.ProviderGitHub, Class: upstream.Unavailable, Status: 503}
+	}
+	return f.head.SHA, f.head.Files, f.head.Truncated, nil
+}
+
 type env struct {
-	store  *store.Store
-	dbURL  string
-	tasks  *fakeTasks
-	prs    *fakePRs
-	proc   *Processor
-	logs   *bytes.Buffer
-	metric *metrics.Metrics
+	store    *store.Store
+	dbURL    string
+	tasks    *fakeTasks
+	prs      *fakePRs
+	branches *fakeBranches
+	proc     *Processor
+	logs     *bytes.Buffer
+	metric   *metrics.Metrics
 }
 
 func newEnv(t *testing.T) *env {
@@ -107,15 +126,16 @@ func newEnv(t *testing.T) *env {
 	m := metrics.New()
 	tasks, prs := &fakeTasks{tasks: map[int64]event.Task{}, comments: map[int64][]event.TaskComment{}}, &fakePRs{prs: map[string]event.PullRequest{},
 		history: map[string]route.PRHistory{}}
+	branches := &fakeBranches{}
 	cfg := profile.Defaults()
 	proc := &Processor{
 		Store: s, Router: route.Router{Config: cfg},
-		State: StateReader{Config: cfg, Tasks: tasks, PRs: prs, History: prs},
+		State: StateReader{Config: cfg, Tasks: tasks, PRs: prs, History: prs, Branches: branches},
 		Owner: "test-worker", Concurrency: testConcurrency, LeaseTTL: testTTL, MaxAttempts: testMaxAttempts,
 		Backoff: testBackoff, Projects: &Limiter{}, DeferDelay: time.Second,
 		Metrics: m, Log: logging.New(logs, slog.LevelDebug),
 	}
-	return &env{store: s, dbURL: dbURL, tasks: tasks, prs: prs, proc: proc, logs: logs, metric: m}
+	return &env{store: s, dbURL: dbURL, tasks: tasks, prs: prs, branches: branches, proc: proc, logs: logs, metric: m}
 }
 
 // storedDelivery is a stored delivery of body as the receiver would keep it.
