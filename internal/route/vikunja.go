@@ -161,7 +161,7 @@ func (r Router) agentStart(proj profile.Project, ev event.Event, fresh event.Tas
 	}
 	variant, _ := r.assignment(fresh)
 	id := run.Identity{Family: family, Project: proj.Name, Variant: variant, TaskID: fresh.ID,
-		Ops: mode == profile.ModeOps, AWSApply: mode == profile.ModeAWSApply}
+		Ops: mode == profile.ModeOps, AWSApply: mode == profile.ModeAWSApply, AnsibleApply: mode == profile.ModeAnsibleApply}
 	if rn, submit, ok := r.submit(&fd, led, id, profile.Request{Project: proj.Name, Variant: variant, Mode: mode}); ok {
 		r.claim(&fd, fresh, rn, submit)
 	}

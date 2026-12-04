@@ -13,8 +13,9 @@
 //   - implementation: vik-<task>-<project>-impl-<short variant>
 //   - ops: vik-<task>-<project>-ops-<short variant>
 //   - aws-apply: vik-<task>-<project>-aws-apply-<short variant>
+//   - ansible-apply: vik-<task>-<project>-ansible-apply-<short variant>
 //   - discuss: vik-<task>-<project>-discuss-<short variant>
-//   - Vikunja `/gordon` follow-up (any of the three modes):
+//   - Vikunja `/gordon` follow-up (any of the four modes):
 //     vik-<task>-<project>-followup-cmt<id>
 //   - PR follow-up: vik-<task>-<workspace>-followup-<pr>-<code><id>, else
 //     notask-<workspace>-followup-<pr>-<code><id>
@@ -139,6 +140,10 @@ type Identity struct {
 	// task's implementation run, named
 	// vik-<task>-<project>-aws-apply-<short variant>.
 	AWSApply bool `json:"aws_apply,omitempty"`
+	// AnsibleApply marks a VikunjaImplement run in the ansible-apply
+	// mode: the task's implementation run, named
+	// vik-<task>-<project>-ansible-apply-<short variant>.
+	AnsibleApply bool `json:"ansible_apply,omitempty"`
 }
 
 // agentNamePrefix starts the name of a run tied to a Vikunja task by its
@@ -166,12 +171,13 @@ func WorkspaceCode(workspace string) string {
 // The action words a Task name carries after its task and project, or
 // its pull request's workspace.
 const (
-	implNameKind     = "impl"
-	opsNameKind      = "ops"
-	awsApplyNameKind = "aws-apply"
-	discussNameKind  = "discuss"
-	followUpNameKind = "followup"
-	conflictNameKind = "conflict"
+	implNameKind         = "impl"
+	opsNameKind          = "ops"
+	awsApplyNameKind     = "aws-apply"
+	ansibleApplyNameKind = "ansible-apply"
+	discussNameKind      = "discuss"
+	followUpNameKind     = "followup"
+	conflictNameKind     = "conflict"
 )
 
 // commonReviewerName and commonReviewerCode shorten the common reviewer's
@@ -250,6 +256,8 @@ func (i Identity) implKind() string {
 		return opsNameKind
 	case i.AWSApply:
 		return awsApplyNameKind
+	case i.AnsibleApply:
+		return ansibleApplyNameKind
 	default:
 		return implNameKind
 	}
