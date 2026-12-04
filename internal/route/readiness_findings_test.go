@@ -68,6 +68,21 @@ func TestReadinessWaitsForAPendingFollowUp(t *testing.T) {
 		{"its pr- follow-up Task exists", func(rd *route.Readiness) {
 			rd.Tasks = []route.KelosTask{{Name: "pr-vigie-followup-4-rev99", Phase: "Succeeded"}}
 		}, replay.Ledger{}, false},
+		{"its notask follow-up Task exists", func(rd *route.Readiness) {
+			rd.Tasks = []route.KelosTask{{Name: "notask-vigie-followup-4-rev99", Phase: "Succeeded"}}
+		}, replay.Ledger{}, false},
+		{"announced on the PR by its notask name", func(rd *route.Readiness) {
+			rd.Comments = []event.IssueComment{startNotice("notask-vigie-followup-4-rev99")}
+		}, replay.Ledger{}, false},
+		{"announced on the PR by its task-led name with the workspace code", func(rd *route.Readiness) {
+			rd.Comments = []event.IssueComment{startNotice("vik-5-2374c080-followup-4-rev99")}
+		}, replay.Ledger{}, false},
+		{"another workspace's code in a task-led announcement", func(rd *route.Readiness) {
+			rd.Comments = []event.IssueComment{startNotice("vik-5-9ea53e0a-followup-4-rev99")}
+		}, replay.Ledger{}, true},
+		{"another workspace's notask announcement", func(rd *route.Readiness) {
+			rd.Comments = []event.IssueComment{startNotice("notask-other-followup-4-rev99")}
+		}, replay.Ledger{}, true},
 		{"another workspace's pr- announcement", func(rd *route.Readiness) {
 			rd.Comments = []event.IssueComment{startNotice("pr-other-followup-4-rev99")}
 		}, replay.Ledger{}, true},

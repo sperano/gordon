@@ -30,10 +30,11 @@ const (
 const reviewKind = `(?:[rp]|` + run.ReviewKindCode + `)`
 
 // followUpRun matches a PR follow-up name up to its pull request number,
-// workspace a pattern: pr-<workspace>-followup, the task-led
-// vik-<task>-<workspace>-followup, or the older pr-followup-<workspace>.
+// workspace a pattern: notask-<workspace>-followup, the task-led
+// vik-<task>-<workspace>-followup, or the older pr-<workspace>-followup
+// and pr-followup-<workspace>.
 func followUpRun(workspace string) string {
-	return `(?:pr-followup-` + workspace + `|(?:vik-\d+|pr)-` + workspace + `-followup)`
+	return `(?:pr-followup-` + workspace + `|(?:vik-\d+|notask|pr)-` + workspace + `-followup)`
 }
 
 // reviewRunName is cap_review_rounds.REVIEW_TASK_NAME: a review follow-up

@@ -66,14 +66,16 @@ var followUpSuffix = regexp.MustCompile(`-(?:[clpr]|` +
 	run.FollowUpKindCode("c") + `|` + run.FollowUpKindCode("l") + `|` + run.FollowUpKindCode("r") + `)\d+$`)
 
 // taskLedFollowUp is a PR follow-up's name without its request kind and
-// id, task-led vik-<task>-<workspace>-followup-<pr> or the fallback
-// pr-<workspace>-followup-<pr>; followUpGroup rewrites it to the older
+// id: task-led vik-<task>-<workspace>-followup-<pr> (the workspace maybe
+// shortened to its run.WorkspaceCode), or notask-<workspace>-followup-<pr>
+// or the older pr-<workspace>-followup-<pr> for a pull request with no
+// task. followUpGroupName rewrites it to the older
 // pr-followup-<workspace>-<pr>, so every form of one pull request's
 // follow-ups shares a group.
-var taskLedFollowUp = regexp.MustCompile(`^(?:vik-\d+|pr)-(.+)-followup-(\d+)$`)
+var taskLedFollowUp = regexp.MustCompile(`^(?:vik-\d+|notask|pr)-(.+)-followup-(\d+)$`)
 
-// followUpGroup is the pull request a follow-up's name groups on.
-const followUpGroup = "pr-followup-${1}-${2}"
+// followUpGroupPrefix starts the name a follow-up groups on.
+const followUpGroupPrefix = "pr-followup-"
 
 // Store is the part of the store the pass uses.
 type Store interface {
@@ -191,7 +193,23 @@ func groupKey(t kelos.Task) string {
 		return strings.Join([]string{reviewRole, l[workspaceLabel], l[reviewerLabel], l[prLabel]}, "\x00")
 	}
 	name := followUpSuffix.ReplaceAllString(run.StripRetry(t.Metadata.Name), "")
-	return "name\x00" + taskLedFollowUp.ReplaceAllString(name, followUpGroup)
+	return "name\x00" + followUpGroupName(name, l[workspaceLabel])
+}
+
+// followUpGroupName is the pull request a follow-up's name groups on,
+// pr-followup-<workspace>-<pr>; a name carrying its workspace label's
+// run.WorkspaceCode groups with the ones carrying the workspace. Any
+// other name is its own group.
+func followUpGroupName(name, workspace string) string {
+	m := taskLedFollowUp.FindStringSubmatch(name)
+	if m == nil {
+		return name
+	}
+	ws := m[1]
+	if workspace != "" && ws == run.WorkspaceCode(workspace) {
+		ws = workspace
+	}
+	return followUpGroupPrefix + ws + "-" + m[2]
 }
 
 // group restarts the newest stop of a group and supersedes the others.
