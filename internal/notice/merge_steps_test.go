@@ -90,6 +90,7 @@ func TestStripComments(t *testing.T) {
 		{"deeply reassembled", strings.Repeat("<!", depth) + strings.Repeat("-- x -->", depth) + "b", "b"},
 		{"unterminated", "a<!-- x <!-- y -->", "a"},
 		{"open as close", "a<!-->b", "a"},
+		{"empty", "a<!---->b", "ab"},
 		{"stray close", "a-->b", "a-->b"},
 	} {
 		if got := stripComments(tc.in); got != tc.want {
