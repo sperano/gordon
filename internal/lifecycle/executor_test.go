@@ -192,6 +192,26 @@ func TestDiscussFollowUpStartIsOneComment(t *testing.T) {
 	}
 }
 
+// removedDiscussStartKind is the notice kind of the discuss fallback
+// comment that a follow-up's 💬 reaction replaced; outbox rows queued
+// before the deploy may still carry it.
+const removedDiscussStartKind = "discuss-start"
+
+// TestQueuedDiscussStartFailsPermanently: a discuss-start notice queued
+// before the deploy fails permanently and posts nothing.
+func TestQueuedDiscussStartFailsPermanently(t *testing.T) {
+	f := newFake(t)
+	f.put(Task{ID: 5, ProjectID: 3})
+	err := executor(f, nil).Execute(ctx, action.Notice(action.VikunjaTask(5), removedDiscussStartKind, "9"))
+	want := `permanent: no text for notice kind "discuss-start"`
+	if !worker.IsPermanent(err) || err.Error() != want {
+		t.Fatalf("err %v, want permanent %q", err, want)
+	}
+	if len(f.comments[5]) != 0 {
+		t.Fatalf("comments %+v, want none", f.comments[5])
+	}
+}
+
 // TestClaimLabelSkipsADraggedCard: a claim's in-progress label is not
 // added once the card went back to the backlog (or the task is done).
 func TestClaimLabelSkipsADraggedCard(t *testing.T) {
