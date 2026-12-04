@@ -53,7 +53,8 @@ type Executor struct {
 	Lock            Locker
 	Links           Links
 	// VerboseStart posts the full start notice (opener, model, effort,
-	// Task, links, closer); false posts only the Task's Lucarne link.
+	// Task, links, closer); false posts only the Task's name, linked to
+	// its Lucarne run when one is configured.
 	VerboseStart bool
 	Messages     TaskMessages
 	// Limits reads a stopped Task's limit for its restart notices;

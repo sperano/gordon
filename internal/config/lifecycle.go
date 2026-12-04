@@ -21,7 +21,7 @@ type Lifecycle struct {
 	// The start and failure notices' private links.
 	LucarneURL, LucarneCluster, SillageURL string
 	// VerboseStart posts the full Vikunja start notice instead of the
-	// Task's Lucarne link alone.
+	// Task's name alone, linked to its Lucarne run when one is configured.
 	VerboseStart bool
 }
 

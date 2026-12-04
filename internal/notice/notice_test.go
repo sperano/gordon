@@ -9,7 +9,8 @@ import (
 	"github.com/sperano/gordon/internal/event"
 )
 
-// golden holds the exact notice texts for the same inputs, first printed
+// golden holds the exact notice texts for the same inputs (the terse
+// start_link_* forms are Gordon's own), the rest first printed
 // by the scripts Gordon replaced (Hollingsworth helm/kelos/scripts at
 // 034b9a4: wait_for_blockers, drag_cancel, unanswered_notice,
 // subtask_chain, discuss_fallback, pr_open, merge_close). Gordon's notices
@@ -49,6 +50,11 @@ func TestTextsGolden(t *testing.T) {
 			Effort: "medium", RunURL: "https://lucarne.example/runs/c/kelos-agents/u-1",
 			ActivityURL: "https://sillage.example/task/vikunja.example/1626"}),
 		"start_fu_discuss": StartText(StartInfo{Task: "vikunja-fu-gordon-1626-c9", Model: "m", Effort: "high",
+			FollowUp: true, Discuss: true, SourceComment: 9}),
+		"start_link_impl": StartLinkText(StartInfo{Task: "vikunja-gordon-claude-opus-1626", Model: "claude-opus-5-5[1m]",
+			Effort: "medium", RunURL: "https://lucarne.example/runs/c/kelos-agents/u-1",
+			ActivityURL: "https://sillage.example/task/vikunja.example/1626"}),
+		"start_link_fu_discuss": StartLinkText(StartInfo{Task: "vikunja-fu-gordon-1626-c9", Model: "m", Effort: "high",
 			FollowUp: true, Discuss: true, SourceComment: 9}),
 		"stop":                 StopText("To-Do", "Doing", []string{"vikunja-a-claude-opus-5", "vikunja-a-claude-opus-5-retry1"}, ""),
 		"stop_kept":            StopText("To-Do", "Doing", []string{"n"}, LabelKeptNote("in progress")),
