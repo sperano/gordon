@@ -13,7 +13,7 @@ import (
 // start_link_* forms are Gordon's own), the rest first printed
 // by the scripts Gordon replaced (Hollingsworth helm/kelos/scripts at
 // 034b9a4: wait_for_blockers, drag_cancel, unanswered_notice,
-// subtask_chain, discuss_fallback, pr_open, merge_close). Gordon's notices
+// subtask_chain, pr_open, merge_close). Gordon's notices
 // must equal them byte for byte: vigie and sillage read them.
 func golden(t *testing.T) map[string]json.RawMessage {
 	t.Helper()
@@ -67,7 +67,6 @@ func TestTextsGolden(t *testing.T) {
 		"chain_no_agent":       c.NoAgentText(),
 		"chain_done":           c.DoneText([]string{"https://github.com/o/r/pull/1", "https://github.com/o/r/pull/2?a=1&b=2"}),
 		"chain_done_none":      c.DoneText(nil),
-		"discuss_fallback":     DiscussFallbackText(9),
 	}
 	for key, got := range cases {
 		if w := want(t, l, key); got != w {

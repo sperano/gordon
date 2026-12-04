@@ -139,12 +139,6 @@ func links(run, activity string) string {
 	return "<p>" + strings.Join(out, " / ") + "</p>"
 }
 
-// DiscussFallbackText is discuss_fallback.fallback_text: the one line a
-// discuss follow-up's start comment begins as.
-func DiscussFallbackText(comment int64) string {
-	return "<p>" + discussLine + "</p>" + DiscussMarker(comment)
-}
-
 // StopText is drag_cancel.stopped_comment.
 func StopText(backlog, start string, names []string, labelNote string) string {
 	tasks := make([]string, len(names))

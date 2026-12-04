@@ -170,29 +170,45 @@ func TestLegacyNoticeCounts(t *testing.T) {
 	}
 }
 
-// TestDiscussStartReplacesFallback: the discuss follow-up's start notice
-// edits its request's fallback line instead of adding a comment.
-func TestDiscussStartReplacesFallback(t *testing.T) {
+// TestDiscussFollowUpStartIsOneComment: a discuss follow-up's start
+// notice is a new comment carrying its request's discuss marker, and it
+// is posted once.
+func TestDiscussFollowUpStartIsOneComment(t *testing.T) {
 	f := newFake(t)
 	f.put(Task{ID: 5, ProjectID: 3})
 	name := "vikunja-fu-hollingsworth-5-c9"
 	ex := executor(f, runs{name: {Name: name, Family: run.VikunjaFollowUpDiscuss,
 		Identity: run.Identity{Family: run.VikunjaFollowUpDiscuss, TaskID: 5, CommentID: 9}}})
-	fallback := action.Notice(action.VikunjaTask(5), notice.DiscussStart, "9")
-	if err := ex.Execute(ctx, fallback); err != nil {
-		t.Fatal(err)
+	a := action.Notice(action.VikunjaTask(5), notice.Start, name)
+	for range 2 {
+		if err := ex.Execute(ctx, a); err != nil {
+			t.Fatal(err)
+		}
 	}
-	if err := ex.Execute(ctx, action.Notice(action.VikunjaTask(5), notice.Start, name)); err != nil {
-		t.Fatal(err)
+	want := "<p><code>" + name + "</code></p>" + notice.DiscussMarker(9) + notice.Marker(notice.Start, name) +
+		notice.ActionMarker(a.Key)
+	if cs := f.comments[5]; len(cs) != 1 || cs[0].Comment != want {
+		t.Fatalf("comments %+v, want one %q", cs, want)
 	}
-	cs := f.comments[5]
-	if len(cs) != 1 || !strings.Contains(cs[0].Comment, "<!-- kelos:start task="+name+" -->") ||
-		!strings.Contains(cs[0].Comment, notice.DiscussMarker(9)) {
-		t.Fatalf("comments %+v, want the fallback replaced by the start notice", cs)
+}
+
+// removedDiscussStartKind is the notice kind of the discuss fallback
+// comment that a follow-up's 💬 reaction replaced; outbox rows queued
+// before the deploy may still carry it.
+const removedDiscussStartKind = "discuss-start"
+
+// TestQueuedDiscussStartFailsPermanently: a discuss-start notice queued
+// before the deploy fails permanently and posts nothing.
+func TestQueuedDiscussStartFailsPermanently(t *testing.T) {
+	f := newFake(t)
+	f.put(Task{ID: 5, ProjectID: 3})
+	err := executor(f, nil).Execute(ctx, action.Notice(action.VikunjaTask(5), removedDiscussStartKind, "9"))
+	want := `permanent: no text for notice kind "discuss-start"`
+	if !worker.IsPermanent(err) || err.Error() != want {
+		t.Fatalf("err %v, want permanent %q", err, want)
 	}
-	// A late fallback after the start notice finds its marker there.
-	if err := ex.Execute(ctx, fallback); err != nil || len(f.comments[5]) != 1 {
-		t.Fatalf("late fallback: %v, %d comments", err, len(f.comments[5]))
+	if len(f.comments[5]) != 0 {
+		t.Fatalf("comments %+v, want none", f.comments[5])
 	}
 }
 
@@ -367,19 +383,23 @@ func TestReactOnce(t *testing.T) {
 	}
 }
 
-// TestReactHourglass: a held follow-up's "hourglass" reaction is stored
-// as ⏳, once.
-func TestReactHourglass(t *testing.T) {
-	f := newFake(t)
-	ex := executor(f, nil)
-	a := action.New(action.React, action.VikunjaComment(9), "hourglass")
-	for range 2 {
-		if err := ex.Execute(ctx, a); err != nil {
-			t.Fatal(err)
-		}
-	}
-	if got := f.reactions[9]; len(got) != 1 || len(got["⏳"]) != 1 {
-		t.Fatalf("reactions %+v, want one ⏳", got)
+// TestReactNamedEmoji: the router's reaction names are stored as their
+// emoji, once: a held follow-up's ⏳, a discuss follow-up's 💬.
+func TestReactNamedEmoji(t *testing.T) {
+	for name, emoji := range map[string]string{"hourglass": "⏳", "speech_balloon": "💬"} {
+		t.Run(name, func(t *testing.T) {
+			f := newFake(t)
+			ex := executor(f, nil)
+			a := action.New(action.React, action.VikunjaComment(9), name)
+			for range 2 {
+				if err := ex.Execute(ctx, a); err != nil {
+					t.Fatal(err)
+				}
+			}
+			if got := f.reactions[9]; len(got) != 1 || len(got[emoji]) != 1 {
+				t.Fatalf("reactions %+v, want one %s", got, emoji)
+			}
+		})
 	}
 }
 

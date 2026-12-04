@@ -71,14 +71,11 @@ func (e *Executor) comments(ctx context.Context, task int64) ([]event.TaskCommen
 // legacyPosted reports a notice of the same intent already on the task,
 // posted by Gordon's user before Gordon kept action markers, or by the
 // legacy script it replaces (the chain's notify_once, the start
-// announcement of that Task, the discuss start comment of that request).
+// announcement of that Task).
 func (e *Executor) legacyPosted(a action.Action, body string) bool {
 	switch a.Value {
 	case notice.Start:
 		return notice.HasKind(body, notice.Start, a.Detail)
-	case notice.DiscussStart:
-		c, err := strconv.ParseInt(a.Detail, 10, 64)
-		return err == nil && strings.Contains(body, notice.DiscussMarker(c))
 	case notice.ChainStarted, notice.ChainWaiting, notice.ChainStopped:
 		sub, err := strconv.ParseInt(a.Detail, 10, 64)
 		return err == nil && notice.AboutTask(body, a.Value, e.Policy.VikunjaWebURL, sub)
@@ -154,7 +151,7 @@ func (e *Executor) postNotice(ctx context.Context, a action.Action) error {
 			return err
 		}
 	}
-	text, replace, err := e.render(ctx, a, id)
+	text, err := e.render(ctx, a, id)
 	if err != nil || text == "" { // "": no after-merge steps to repost
 		return err
 	}
@@ -165,91 +162,60 @@ func (e *Executor) postNotice(ctx context.Context, a action.Action) error {
 		if done, err := e.noticeApplied(ctx, a); err != nil || done {
 			return err
 		}
-		return e.post(ctx, id, text, replace)
+		_, err := e.W.Comment(ctx, id, text)
+		return err
 	})
 }
 
-// post adds the comment; a discuss follow-up's start notice replaces the
-// fallback line its request (comment replace) got.
-func (e *Executor) post(ctx context.Context, id int64, text string, replace int64) error {
-	if replace > 0 {
-		cs, err := e.trusted(ctx, id)
-		if err != nil {
-			return err
-		}
-		if c, ok := notice.Find(cs, e.Policy.VikunjaServiceUser, func(b string) bool {
-			return strings.Contains(b, notice.DiscussMarker(replace))
-		}); ok {
-			return e.W.UpdateComment(ctx, id, c.ID, text)
-		}
-	}
-	_, err := e.W.Comment(ctx, id, text)
-	return err
-}
-
-// render is the notice's text and, for a discuss follow-up's start, the
-// request comment whose fallback line it replaces.
-func (e *Executor) render(ctx context.Context, a action.Action, task int64) (string, int64, error) {
+// render is the notice's text.
+func (e *Executor) render(ctx context.Context, a action.Action, task int64) (string, error) {
 	p := e.Policy
 	switch a.Value {
 	case notice.Start:
 		return e.startText(ctx, a.Detail, task)
-	case notice.DiscussStart:
-		c, err := strconv.ParseInt(a.Detail, 10, 64)
-		if err != nil {
-			return "", 0, worker.Permanent(fmt.Errorf("discuss-start detail %q", a.Detail))
-		}
-		return notice.DiscussFallbackText(c), 0, nil
 	case notice.Unanswered:
-		text, err := e.unansweredText(ctx, a.Detail, task)
-		return text, 0, err
+		return e.unansweredText(ctx, a.Detail, task)
 	case notice.Stop:
 		t, err := e.W.Task(ctx, task)
 		if err != nil {
-			return "", 0, err
+			return "", err
 		}
 		note := ""
 		if hasLabel(t, p.InProgressLabel) {
 			note = notice.LabelKeptNote(p.InProgressLabel)
 		}
-		return notice.StopText(p.BacklogBucket, p.DoingBucket, strings.Split(a.Detail, ","), note), 0, nil
+		return notice.StopText(p.BacklogBucket, p.DoingBucket, strings.Split(a.Detail, ","), note), nil
 	case notice.Failed:
-		text, err := e.failedText(ctx, a.Detail)
-		return text, 0, err
+		return e.failedText(ctx, a.Detail)
 	case notice.PROpen, notice.Merged:
-		text, err := e.pullRequestText(a)
-		return text, 0, err
+		return e.pullRequestText(a)
 	case notice.MergeSteps:
-		text, err := e.mergeStepsText(ctx, a, task)
-		return text, 0, err
+		return e.mergeStepsText(ctx, a, task)
 	case notice.Ready, notice.RoundLimit, notice.ChecksMissing, notice.MergeRefused:
-		text, err := e.readinessText(a)
-		return text, 0, err
+		return e.readinessText(a)
 	case notice.Restart:
-		text, err := e.restartText(ctx, a.Detail)
-		return text, 0, err
+		return e.restartText(ctx, a.Detail)
 	case notice.RestartGaveUp:
 		lt, err := e.limitType(ctx, a.Detail)
-		return notice.GaveUpText(a.Detail, lt, e.maxRestarts()), 0, err
+		return notice.GaveUpText(a.Detail, lt, e.maxRestarts()), err
 	case notice.DoingUnassigned:
-		return notice.Unassigned{DoingBucket: p.DoingBucket, NoAgentLabel: p.NoAgentLabel, AgentUsers: e.Agents}.Text(), 0, nil
+		return notice.Unassigned{DoingBucket: p.DoingBucket, NoAgentLabel: p.NoAgentLabel, AgentUsers: e.Agents}.Text(), nil
 	case notice.Queued:
 		h, err := notice.ParseHold(a.Detail)
 		if err != nil {
-			return "", 0, worker.Permanent(err)
+			return "", worker.Permanent(err)
 		}
-		return notice.QueuedText(h, p.QueuedLabel), 0, nil
+		return notice.QueuedText(h, p.QueuedLabel), nil
 	}
-	text, err := e.chainText(ctx, a, task)
-	return text, 0, err
+	return e.chainText(ctx, a, task)
 }
 
 var followUps = []run.Family{run.VikunjaFollowUp, run.VikunjaFollowUpAnswer, run.VikunjaFollowUpDiscuss}
 
-func (e *Executor) startText(ctx context.Context, name string, task int64) (string, int64, error) {
+func (e *Executor) startText(ctx context.Context, name string, task int64) (string, error) {
 	r, err := e.Runs.RunInfo(ctx, name)
 	if err != nil {
-		return "", 0, err
+		return "", err
 	}
 	s := notice.StartInfo{Task: name, Model: r.Model, Effort: r.Effort,
 		FollowUp: slices.Contains(followUps, r.Family),
@@ -259,9 +225,9 @@ func (e *Executor) startText(ctx context.Context, name string, task int64) (stri
 		s.SourceComment = r.Identity.CommentID
 	}
 	if !e.VerboseStart {
-		return notice.StartLinkText(s), s.SourceComment, nil
+		return notice.StartLinkText(s), nil
 	}
-	return notice.StartText(s), s.SourceComment, nil
+	return notice.StartText(s), nil
 }
 
 func (e *Executor) unansweredText(ctx context.Context, detail string, task int64) (string, error) {
