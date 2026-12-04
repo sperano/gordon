@@ -305,6 +305,8 @@ func TestPullRequestFollowUpsGroupByName(t *testing.T) {
 		"legacy letters":         {"pr-followup-gordon-7-c3", "pr-followup-gordon-7-p4"},
 		"legacy then task-led":   {"pr-followup-gordon-7-c3", "vik-5-gordon-followup-7-cmt4"},
 		"task-led then fallback": {"vik-5-gordon-followup-7-rev3", "pr-gordon-followup-7-rev4-retry1"},
+		"notask code":            {"notask-gordon-followup-7-rev3", "notask-gordon-followup-7-cmt4"},
+		"pr- then notask":        {"pr-gordon-followup-7-rev3", "notask-gordon-followup-7-cmt4-retry1"},
 	}
 	for name, c := range cases {
 		t.Run(name, func(t *testing.T) {
@@ -338,6 +340,9 @@ func TestFollowUpsOfOtherPullRequestsGroupApart(t *testing.T) {
 		"other pull request": {"vik-5-gordon-followup-7-cmt3", "pr-gordon-followup-77-cmt4"},
 		"other workspace":    {"vik-5-gordon-followup-7-cmt3", "pr-vigie-followup-7-cmt4"},
 		"older, other PR":    {"pr-followup-gordon-7-cmt3", "pr-gordon-followup-77-cmt4"},
+		"notask, other PR":   {"notask-gordon-followup-7-cmt3", "notask-gordon-followup-77-cmt4"},
+		// A workspace code with no workspace label to match it.
+		"workspace code": {"vik-5-gordon-followup-7-cmt3", "vik-5-9fe93417-followup-7-cmt4"},
 	}
 	for name, c := range cases {
 		t.Run(name, func(t *testing.T) {
@@ -458,6 +463,48 @@ func TestNotALimitStop(t *testing.T) {
 	}
 }
 
+// TestShortenedFollowUpGroupsWithItsWorkspace: a task-led follow-up whose
+// name carries its workspace label's code groups with the ones carrying
+// the workspace; another workspace's label keeps it apart.
+func TestShortenedFollowUpGroupsWithItsWorkspace(t *testing.T) {
+	cases := map[string]struct {
+		workspace string
+		grouped   bool
+	}{
+		"its workspace":     {"gordon", true},
+		"another workspace": {"vigie", false},
+	}
+	older, newer := "vik-5-gordon-followup-7-cmt3", "vik-5-9fe93417-followup-7-cmt4-retry1"
+	for name, c := range cases {
+		t.Run(name, func(t *testing.T) {
+			labels := map[string]string{"vikunja.spe.quebec/role": "pr-followup", "vikunja.spe.quebec/workspace": c.workspace}
+			fu := func(name string, comment int64) store.FailedRun {
+				return store.FailedRun{Name: name, InboxID: 9, Project: "gordon", Identity: run.Identity{Family: run.PRFollowUp,
+					Workspace: "gordon", PR: 7, CommentKind: "c", CommentID: comment, HeadRef: "kelos/vikunja-5"}}
+			}
+			st := &fakeStore{failed: []store.FailedRun{fu(newer, 4), fu(older, 3)}}
+			r, _ := reaper(st, []kelos.Task{
+				stopTask(newer, 9, labels, "2026-11-20T08:00:00Z", now.Add(-time.Hour)),
+				stopTask(older, 9, labels, "2026-11-20T07:00:00Z", now.Add(-time.Hour)),
+			})
+			if err := r.Once(context.Background()); err != nil {
+				t.Fatal(err)
+			}
+			marks := map[string]string{}
+			for _, d := range st.decisions {
+				marks[d.name] = d.mark
+			}
+			want := map[string]string{older: store.LimitRestarted, newer: store.LimitRestarted}
+			if c.grouped {
+				want[older] = store.LimitSuperseded
+			}
+			if !maps.Equal(marks, want) {
+				t.Errorf("marks %v, want %v", marks, want)
+			}
+		})
+	}
+}
+
 func TestPullRequestRestarts(t *testing.T) {
 	fuName, reviewName, conflictName := "vik-5-gordon-followup-7-rev9", "pr-gordon-challenger-7-01234567", "pr-conflict-gordon-7"
 	fu := store.FailedRun{Name: fuName, InboxID: 3, Project: "gordon", Identity: run.Identity{Family: run.PRFollowUp,
@@ -488,7 +535,8 @@ func TestPullRequestRestarts(t *testing.T) {
 		conflictName: {cfSubmit + "<", "post-notice:github/sperano/gordon/pull/8:start:" + cfRestart.Name() + "<" + cfSubmit},
 		fuName:       {fuSubmit + "<", "post-notice:github/sperano/gordon/pull/7:start:" + fuName + "-retry1<" + fuSubmit},
 		// A review restart announces nothing and supersedes nothing.
-		reviewName: {"submit-task:kelos/kelos-agents/" + reviewName + "-retry1<"},
+		// A run named with the older pr- prefix restarts under notask-.
+		reviewName: {"submit-task:kelos/kelos-agents/notask-gordon-challenger-7-01234567-retry1<"},
 	}
 	if !maps.EqualFunc(got, want, slices.Equal[[]string]) {
 		t.Errorf("actions %v, want %v", got, want)

@@ -133,20 +133,48 @@ func TestBadBotPatternRejectsInsteadOfPanicking(t *testing.T) {
 	expect(t, d, route.Reject, route.ReasonBadBotPattern)
 }
 
+// TestTaskNameTooLongIsRejected: a pull request with no task names its
+// run by the whole workspace, too long here.
 func TestTaskNameTooLongIsRejected(t *testing.T) {
 	r := router()
-	for i := range r.Config.Projects {
-		if r.Config.Projects[i].Name == "vigie" {
-			r.Config.Projects[i].Workspace = strings.Repeat("w", run.MaxNameLength)
-		}
-	}
+	longWorkspace(r)
+	pr := openPR()
+	pr.HeadRef = "feature"
 	d := r.Decide(ghDelivery(t, "issue_comment", issueComment("created", "sperano", "/gordon go", true)),
-		route.State{PullRequest: openPR()}, replay.Ledger{})
+		route.State{PullRequest: pr}, replay.Ledger{})
 	fd := family(t, d)
 	expectFamily(t, fd, run.PRFollowUp, route.Reject, route.ReasonNameTooLong)
 	if len(fd.Runs) != 0 || len(fd.Actions) != 0 {
 		t.Errorf("rejected run keeps runs %v actions %v", fd.Runs, keys(fd.Actions))
 	}
+}
+
+// TestTaskLedNameShortensTheWorkspace: an agent pull request's run keeps
+// vik-<task> and carries the workspace's code when the workspace is too
+// long.
+func TestTaskLedNameShortensTheWorkspace(t *testing.T) {
+	r := router()
+	ws := longWorkspace(r)
+	d := r.Decide(ghDelivery(t, "issue_comment", issueComment("created", "sperano", "/gordon go", true)),
+		route.State{PullRequest: openPR()}, replay.Ledger{})
+	fd := family(t, d)
+	expectFamily(t, fd, run.PRFollowUp, route.Dispatch, "")
+	const want = "vik-5-eb61332f-followup-4-cmt77"
+	if len(fd.Runs) != 1 || fd.Runs[0].Name != want || fd.Runs[0].Identity.Workspace != ws {
+		t.Errorf("runs %+v, want one named %s in workspace %s", fd.Runs, want, ws)
+	}
+}
+
+// longWorkspace gives the vigie project a workspace no run name fits and
+// returns it.
+func longWorkspace(r route.Router) string {
+	ws := strings.Repeat("w", run.MaxNameLength)
+	for i := range r.Config.Projects {
+		if r.Config.Projects[i].Name == "vigie" {
+			r.Config.Projects[i].Workspace = ws
+		}
+	}
+	return ws
 }
 
 func TestPRFollowUpExistingRunReplaysWrites(t *testing.T) {

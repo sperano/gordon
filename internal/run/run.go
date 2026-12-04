@@ -6,8 +6,9 @@
 // name has no separate action word: the reviewer code takes that slot
 // (<source>-<subject>-<reviewer>-<detail>). A run tied to a Vikunja task
 // leads with vik-<task>, so the task's runs sort together; a run on a
-// pull request with no task (or whose task-led name would not fit
-// MaxNameLength) leads with pr-.
+// pull request with no task leads with notask-. A task-led name that
+// would not fit MaxNameLength keeps vik-<task> and carries the
+// workspace's WorkspaceCode in place of the workspace.
 //
 //   - implementation: vik-<task>-<project>-impl-<short variant>
 //   - ops: vik-<task>-<project>-ops-<short variant>
@@ -16,11 +17,11 @@
 //   - Vikunja `/gordon` follow-up (any of the three modes):
 //     vik-<task>-<project>-followup-cmt<id>
 //   - PR follow-up: vik-<task>-<workspace>-followup-<pr>-<code><id>, else
-//     pr-<workspace>-followup-<pr>-<code><id>
+//     notask-<workspace>-followup-<pr>-<code><id>
 //   - review: vik-<task>-<workspace>-<reviewer>-<pr>-<sha8>, else
-//     pr-<workspace>-<reviewer>-<pr>-<sha8>
+//     notask-<workspace>-<reviewer>-<pr>-<sha8>
 //   - conflict: vik-<task>-<workspace>-conflict-<pr>-<base8>-<head8>, else
-//     pr-<hash8>-conflict-<pr>-<base8>-<head8>
+//     notask-<hash8>-conflict-<pr>-<base8>-<head8>
 //
 // ShortVariant drops a variant's vendor prefix, FollowUpKindCode names a
 // request kind by three letters, and the common reviewer, pr-challenger,
@@ -28,6 +29,8 @@
 package run
 
 import (
+	"crypto/sha256"
+	"encoding/hex"
 	"fmt"
 	"regexp"
 	"slices"
@@ -139,12 +142,26 @@ type Identity struct {
 }
 
 // agentNamePrefix starts the name of a run tied to a Vikunja task by its
-// id, shortened from "vikunja" to save space; prNamePrefix starts the
-// name of a run on a pull request with no task.
+// id, shortened from "vikunja" to save space; noTaskNamePrefix starts
+// the name of a run on a pull request with no task. Tasks named with the
+// older pr- prefix stay in history, so the name parsers (restart,
+// route, notice) accept it too.
 const (
-	agentNamePrefix = "vik"
-	prNamePrefix    = "pr"
+	agentNamePrefix  = "vik"
+	noTaskNamePrefix = "notask"
 )
+
+// workspaceCodeLength is how many hex digits of the workspace's SHA-256
+// WorkspaceCode keeps.
+const workspaceCodeLength = 8
+
+// WorkspaceCode is the short form of a workspace a task-led pull-request
+// run's name carries when the workspace would not let it fit
+// MaxNameLength: the first hex digits of the workspace's SHA-256.
+func WorkspaceCode(workspace string) string {
+	sum := sha256.Sum256([]byte(workspace))
+	return hex.EncodeToString(sum[:])[:workspaceCodeLength]
+}
 
 // The action words a Task name carries after its task and project, or
 // its pull request's workspace.
@@ -245,21 +262,30 @@ func (i Identity) taskName(kind, detail string) string {
 }
 
 // prRunName names a pull-request run vik-<task>-<workspace>-<kind>-<detail>
-// when its head is an agent branch and that name and suffix fit
-// MaxNameLength, else pr-<workspace>-<kind>-<detail>. An empty kind
-// (a review run, which carries no action word) drops its separator.
+// when its head is an agent branch (taskLedName), else
+// notask-<workspace>-<kind>-<detail>. An empty kind (a review run, which
+// carries no action word) drops its separator.
 func (i Identity) prRunName(kind, detail, suffix string) string {
 	mid := detail
 	if kind != "" {
 		mid = kind + "-" + detail
 	}
 	if task, ok := TaskIDFromBranch(i.HeadRef); ok {
-		name := fmt.Sprintf("%s-%d-%s-%s", agentNamePrefix, task, i.Workspace, mid)
-		if len(name)+len(suffix) <= MaxNameLength {
-			return name
-		}
+		return taskLedName(task, i.Workspace, mid, suffix)
 	}
-	return fmt.Sprintf("%s-%s-%s", prNamePrefix, i.Workspace, mid)
+	return fmt.Sprintf("%s-%s-%s", noTaskNamePrefix, i.Workspace, mid)
+}
+
+// taskLedName is vik-<task>-<workspace>-<rest>, or
+// vik-<task>-<WorkspaceCode>-<rest> when that name and suffix would not
+// fit MaxNameLength: a run with a task keeps vik-<task> however long its
+// workspace. A name still too long is the router's to refuse.
+func taskLedName(task int64, workspace, rest, suffix string) string {
+	name := fmt.Sprintf("%s-%d-%s-%s", agentNamePrefix, task, workspace, rest)
+	if len(name)+len(suffix) <= MaxNameLength {
+		return name
+	}
+	return fmt.Sprintf("%s-%d-%s-%s", agentNamePrefix, task, WorkspaceCode(workspace), rest)
 }
 
 // Branch is the Task's spec.branch, which Kelos serialises Tasks on; ""
@@ -277,7 +303,7 @@ func (i Identity) Branch() string {
 }
 
 // reviewName is vik-<task>-<workspace>-<reviewer>-<pr>-<sha8>, or
-// pr-<workspace>-<reviewer>-<pr>-<sha8> (prRunName). The head SHA keeps
+// notask-<workspace>-<reviewer>-<pr>-<sha8> (prRunName). The head SHA keeps
 // each head's review its own name; the reviewer is shortened
 // (reviewerCode) to save space.
 func (i Identity) reviewName(suffix string) string {
@@ -312,26 +338,22 @@ func FollowUpKindCode(kind string) string {
 }
 
 // followUpName is vik-<task>-<workspace>-followup-<pr>-<code><id>, or
-// pr-<workspace>-followup-<pr>-<code><id> (prRunName).
+// notask-<workspace>-followup-<pr>-<code><id> (prRunName).
 func (i Identity) followUpName(suffix string) string {
 	detail := fmt.Sprintf("%d-%s%d", i.PR, FollowUpKindCode(i.CommentKind), i.CommentID)
 	return i.prRunName(followUpNameKind, detail, suffix)
 }
 
 // conflictName is vik-<task>-<workspace>-conflict-<pr>-<base8>-<head8>
-// (the episode without its route hash) for an agent pull request whose
-// name and suffix fit MaxNameLength. Any other is
-// pr-<hash8>-conflict-<pr>-<base8>-<head8>: the route hash, not the
-// workspace, keeps it within MaxNameLength.
+// (the episode without its route hash, taskLedName) for an agent pull
+// request. Any other is notask-<hash8>-conflict-<pr>-<base8>-<head8>:
+// the route hash, not the workspace, keeps it within MaxNameLength.
 func (i Identity) conflictName(suffix string) string {
 	hash, sides, _ := strings.Cut(i.Episode, "-")
 	if task, ok := TaskIDFromBranch(i.HeadRef); ok && sides != "" {
-		name := fmt.Sprintf("%s-%d-%s-%s-%s", agentNamePrefix, task, i.Workspace, conflictNameKind, sides)
-		if len(name)+len(suffix) <= MaxNameLength {
-			return name
-		}
+		return taskLedName(task, i.Workspace, conflictNameKind+"-"+sides, suffix)
 	}
-	name := fmt.Sprintf("%s-%s-%s", prNamePrefix, hash, conflictNameKind)
+	name := fmt.Sprintf("%s-%s-%s", noTaskNamePrefix, hash, conflictNameKind)
 	if sides != "" {
 		name += "-" + sides
 	}

@@ -78,6 +78,13 @@ func TestRoundCapCountsAnnouncedBotRounds(t *testing.T) {
 		{"rounds announced by task-led names count", announcedAs(3, "vik-5-vigie-followup-4-rev%d"), replay.Ledger{}, route.Act, route.ReasonRoundCap},
 		{"rounds announced by coded pr- names count", announcedAs(3, "pr-vigie-followup-4-rev%d"), replay.Ledger{}, route.Act, route.ReasonRoundCap},
 		{"rounds announced by older coded pr-followup names count", announcedAs(3, "pr-followup-vigie-4-rev%d"), replay.Ledger{}, route.Act, route.ReasonRoundCap},
+		{"rounds announced by notask names count", announcedAs(3, "notask-vigie-followup-4-rev%d"), replay.Ledger{}, route.Act, route.ReasonRoundCap},
+		{"rounds announced by task-led names with the workspace code count", announcedAs(3, "vik-5-2374c080-followup-4-rev%d"), replay.Ledger{}, route.Act, route.ReasonRoundCap},
+		{"a submitted notask run counts", rounds(2), replay.Ledger{Runs: []route.RunRecord{
+			{Name: "notask-vigie-followup-4-rev999-retry1", Family: run.PRFollowUp, Workspace: "vigie", PR: 4}}}, route.Act, route.ReasonRoundCap},
+		{"a submitted run with the workspace code counts", rounds(2), replay.Ledger{Runs: []route.RunRecord{
+			{Name: "vik-5-2374c080-followup-4-rev999", Family: run.PRFollowUp, Workspace: "vigie", PR: 4}}}, route.Act, route.ReasonRoundCap},
+		{"another PR's notask announcements do not count", announcedAs(3, "notask-vigie-followup-44-rev%d"), replay.Ledger{}, route.Dispatch, ""},
 		{"another PR's pr- announcements do not count", announcedAs(3, "pr-vigie-followup-44-rev%d"), replay.Ledger{}, route.Dispatch, ""},
 		{"another PR's task-led announcements do not count", announcedAs(3, "vik-5-vigie-followup-44-rev%d"), replay.Ledger{}, route.Dispatch, ""},
 	}

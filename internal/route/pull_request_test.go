@@ -105,7 +105,7 @@ func TestReviewRunNameFromFreshBranch(t *testing.T) {
 		{"agent branch", prOpts{action: "opened", author: "sperano", head: "feature"}, openPR(),
 			"vik-5-vigie-challenger-4-abc12345"},
 		{"other branch", prOpts{action: "synchronize", author: "sperano", head: "kelos/vikunja-5"}, other,
-			"pr-vigie-challenger-4-abc12345"},
+			"notask-vigie-challenger-4-abc12345"},
 	}
 	for _, c := range cases {
 		t.Run(c.name, func(t *testing.T) {
