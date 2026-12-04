@@ -222,15 +222,18 @@ visibility and the agent's access) stops the worker at start.
   payload: a payload listing that many counts as matching every rule of
   the branch, since a file changed only by a commit past them is not
   seen.
-- **Create** (`create-push-task`, the Vikunja write token): under a lock
-  on the project, Gordon lists the project's tasks it created (author
+- **Create** (`create-push-task`, the Vikunja write token): Gordon lists
+  the project's tasks it created (author
   `policy.vikunja_service_user`) carrying the rule's mark,
   `gordon:push-task=<rule>@<sha>`, written as the description's last
   line. An undone one for another commit is the dedupe: nothing is
   created, since its agent syncs from the branch when it runs. Otherwise
   it creates the task assigned to `agent` (in the create, so the project's
-  auto-assignment does not add a second agent), adds `labels`, and moves
-  the card to Doing in every manual Kanban view. It does not add the
+  auto-assignment does not add a second agent). Only this listing and the
+  create hold a lock on the project. After it, Gordon adds `labels`,
+  assigns `agent` if the create did not, takes any other agent user off,
+  and moves the card to Doing in every manual Kanban view; a retry skips
+  the labels and assignments already made. It does not add the
   in-progress label: that would keep the implementation run from
   starting. The card entering Doing starts it as for any task, and the
   run's claim adds in progress once its Task is submitted. A lost create

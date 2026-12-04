@@ -352,6 +352,23 @@ func TestCreatePushTaskRefusals(t *testing.T) {
 	}
 }
 
+// TestCreatePushTaskReadsOnlyTheNewestDoneTask: a done task of the
+// commit behind a newer done task of another commit is not looked for,
+// so the commit gets a new task (an old push redelivered by hand).
+func TestCreatePushTaskReadsOnlyTheNewestDoneTask(t *testing.T) {
+	f := pushFake(t)
+	f.put(marked(70, "agentshared", pushSHA, gordon, true))
+	f.put(marked(71, "agentshared", pushOther, gordon, true))
+	if err := pushExecutor(f, pushRule()).Execute(ctx, action.PushTask(3, "agentshared", pushSHA)); err != nil {
+		t.Fatal(err)
+	}
+	want := []string{"PUT /projects/3/tasks", "PUT /tasks/1001/labels",
+		"POST /projects/3/views/1/buckets/11/tasks", "POST /projects/3/views/3/buckets/31/tasks"}
+	if !slices.Equal(f.writes, want) {
+		t.Fatalf("writes %v, want %v", f.writes, want)
+	}
+}
+
 // TestCreatePushTaskLeavesADoneTask: the commit's task done before its
 // setup finished is left as it is.
 func TestCreatePushTaskLeavesADoneTask(t *testing.T) {
@@ -456,7 +473,7 @@ func TestCreatePushTaskReplacesAnotherAgent(t *testing.T) {
 	sole.Assignees = []User{sol}
 	f.put(sole)
 	if applied, err := pushExecutor(f, pushRule()).pushTaskReady(ctx, pushPlan{rule: pushRule(), task: sole}); err != nil || applied {
-		t.Fatalf("ready with only another agent = %v, %v, want not", applied, err)
+		t.Fatalf("ready without the rule agent = %v, %v, want not", applied, err)
 	}
 }
 
