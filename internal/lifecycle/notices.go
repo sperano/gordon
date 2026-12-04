@@ -200,6 +200,8 @@ func (e *Executor) render(ctx context.Context, a action.Action, task int64) (str
 		return notice.GaveUpText(a.Detail, lt, e.maxRestarts()), err
 	case notice.DoingUnassigned:
 		return notice.Unassigned{DoingBucket: p.DoingBucket, NoAgentLabel: p.NoAgentLabel, AgentUsers: e.Agents}.Text(), nil
+	case notice.BlockerWait:
+		return e.blockedText(ctx, task)
 	case notice.Queued:
 		h, err := notice.ParseHold(a.Detail)
 		if err != nil {
@@ -209,6 +211,29 @@ func (e *Executor) render(ctx context.Context, a action.Action, task int64) (str
 	}
 	return e.chainText(ctx, a, task)
 }
+
+// blockedText is the blocker-wait notice from the task's fresh
+// blockers: "" (nothing to post) once it is done, left Doing, or none is
+// open.
+func (e *Executor) blockedText(ctx context.Context, task int64) (string, error) {
+	t, err := e.W.Task(ctx, task)
+	if err != nil || t.Done || !inBucket(t, e.Policy.DoingBucket) {
+		return "", err
+	}
+	var open []event.Task
+	for _, b := range t.RelatedTasks[relationBlocked] {
+		if !b.Done {
+			open = append(open, event.Task{ID: b.ID, Title: b.Title, Index: b.Index})
+		}
+	}
+	if len(open) == 0 {
+		return "", nil
+	}
+	return notice.Blocked{Web: e.Policy.VikunjaWebURL, DoingBucket: e.Policy.DoingBucket, Blockers: open}.Text(), nil
+}
+
+// relationBlocked is Vikunja's relation kind of the tasks blocking one.
+const relationBlocked = "blocked"
 
 var followUps = []run.Family{run.VikunjaFollowUp, run.VikunjaFollowUpAnswer, run.VikunjaFollowUpDiscuss}
 

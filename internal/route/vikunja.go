@@ -106,8 +106,10 @@ func (r Router) taskUpdated(ev event.Event, st State, led Ledger) Decision {
 	}
 	fresh := *st.Task
 	mark, entered := r.doingMark(fresh, led)
-	dec := Decision{Families: []FamilyDecision{r.agentStart(proj, ev, fresh, led)}, Doing: &mark}
+	start := r.agentStart(proj, ev, fresh, led)
+	dec := Decision{Families: []FamilyDecision{start}, Doing: &mark}
 	for _, f := range []func() (FamilyDecision, bool){
+		func() (FamilyDecision, bool) { return r.blockerWait(proj, fresh, start, mark) },
 		func() (FamilyDecision, bool) { return r.doingUnassigned(proj, fresh, mark, entered) },
 		func() (FamilyDecision, bool) { return r.dragCancel(proj, fresh, led) },
 		func() (FamilyDecision, bool) { return r.doneCleanup(proj, fresh) },

@@ -272,8 +272,8 @@ pr-open notice promises a ready-to-merge one).
   unknown or inaccessible user. The executor rechecks assignment, labels,
   and project before writing, so a retry never adds a second assignee.
 - **Blockers and claims** (`vikunja-implement`, `vikunja-discuss`): a run
-  (an ops, aws-apply or ansible-apply run aside, below) waits, unsubmitted, while a task blocking it (any project) is open; a
-  blocker getting done requeues the tasks it blocked. Once submitted, the
+  (an ops, aws-apply or ansible-apply run aside, below) waits, unsubmitted, while a task blocking it (any project) is open,
+  and says so (`vikunja-blocker-wait`, below); a blocker getting done requeues the tasks it blocked. Once submitted, the
   run claims the task: `in progress` (not on a card dragged back since),
   the stale `agent-error` and `action-needed` labels off, Doing in every
   manual Kanban view, the start notice. Follow-ups announce their start
@@ -376,6 +376,15 @@ pr-open notice promises a ready-to-merge one).
   chain notice), several agents. A leave no webhook brought is not
   recorded (the reconciliation queues only cards in Doing), so the next
   entry after it posts nothing.
+- **Waiting for blockers** (`vikunja-blocker-wait`): an implementation
+  or discuss start held only by an open task blocking it gets one
+  `blocker-wait` notice per Doing entry (keyed like `doing-unassigned`),
+  linking the blockers still open when it is posted and saying the agent
+  starts by itself once they are done. Nothing is posted if, by then, the
+  task is done, out of Doing or no blocker is open. A start skipped for
+  another reason (no agent, `in progress`, `no-agent`, a `chain` parent)
+  and a label-mode run (submitted at once, its pod waiting) get none; no
+  `action-needed` either.
 - **Done cleanup** (`vikunja-done-cleanup`): a done task loses `in progress`
   and `action-needed`, each only while it is still done.
 - **Chains** (`vikunja-chain`): `subtask_chain.py`'s rules, from the
@@ -403,6 +412,7 @@ pr-open notice promises a ready-to-merge one).
 | `vikunja-failure` | the write token |
 | `vikunja-queued` | the write token; `policy.queued_label` and its label in Vikunja; the reconciliation for stale labels |
 | `vikunja-doing-unassigned` | the write token; the reconciliation for cards already in Doing |
+| `vikunja-blocker-wait` | the write token; the reconciliation for cards already in Doing |
 | `vikunja-cost` | the write token; `GORDON_SILLAGE_API_URL` and egress to Sillage |
 | `push-task`, `push-task-catch-up` | the write token; `push_tasks` in the routing configuration; `push` deliveries of the rules' repositories; the App's read installation on them (catch-up); each rule's labels visible to Gordon's user and its agent with access to the project |
 

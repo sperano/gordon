@@ -51,3 +51,19 @@ func (r Router) doingUnassigned(proj profile.Project, t event.Task, mark DoingMa
 	}
 	return fd, true
 }
+
+// blockerWait explains a start that waits for the open tasks blocking it,
+// which would otherwise start nothing silently until the last one is
+// done: one notice per Doing entry (keyed by it), listing the blockers
+// open when it is posted. A label-mode run is submitted blocked (its pod
+// waits), and a start skipped for any other reason is not blocked, so
+// neither gets one.
+func (r Router) blockerWait(proj profile.Project, t event.Task, start FamilyDecision, mark DoingMark) (FamilyDecision, bool) {
+	if start.Outcome != Ignore || start.Reason != ReasonBlocked {
+		return FamilyDecision{}, false
+	}
+	fd := r.family(run.VikunjaBlockerWait, proj.Name)
+	fd.Outcome, fd.Reason = Act, ReasonBlocked
+	fd.Actions = []action.Action{action.Notice(action.VikunjaTask(t.ID), notice.BlockerWait, strconv.Itoa(mark.Entry))}
+	return fd, true
+}

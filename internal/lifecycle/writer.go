@@ -181,9 +181,15 @@ type Task struct {
 	Assignees   []User   `json:"assignees"`
 	Buckets     []Bucket `json:"buckets"`
 	// RelatedTasks holds the related tasks by Vikunja relation kind.
-	RelatedTasks map[string][]struct {
-		ID int64 `json:"id"`
-	} `json:"related_tasks"`
+	RelatedTasks map[string][]Related `json:"related_tasks"`
+}
+
+// Related is a related task as Vikunja embeds it in related_tasks.
+type Related struct {
+	ID    int64  `json:"id"`
+	Title string `json:"title"`
+	Index int64  `json:"index"`
+	Done  bool   `json:"done"`
 }
 
 // Task reads a task with its buckets in every view.

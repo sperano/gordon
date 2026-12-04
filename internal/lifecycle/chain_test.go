@@ -12,9 +12,7 @@ func TestChainNotices(t *testing.T) {
 	f := newFake(t)
 	f.board()
 	parent := Task{ID: 40, ProjectID: 3, Title: "Parent"}
-	parent.RelatedTasks = map[string][]struct {
-		ID int64 `json:"id"`
-	}{"subtask": {{ID: 42}, {ID: 41}}}
+	parent.RelatedTasks = map[string][]Related{"subtask": {{ID: 42}, {ID: 41}}}
 	f.put(parent)
 	f.put(Task{ID: 41, ProjectID: 3, Index: 1, Title: "First", Done: true, Assignees: []User{{Username: "eric"}, {Username: "claude-opus"}}})
 	f.put(Task{ID: 42, ProjectID: 3, Index: 2, Title: "Second", Done: true, Labels: []Label{{ID: 4, Title: "chain"}}})
