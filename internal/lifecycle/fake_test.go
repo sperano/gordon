@@ -48,6 +48,13 @@ type fakeVikunja struct {
 	refuseLabelLists int
 	// createDropsAssignees creates tasks without the assignees asked for.
 	createDropsAssignees bool
+	// createAddsAssignee is a user the create adds besides the ones
+	// asked for (a project's auto-assignment).
+	createAddsAssignee *User
+	// createWithoutID answers a create with a task without an id.
+	createWithoutID bool
+	// repeatTaskPages answers every task listing page with the first.
+	repeatTaskPages bool
 }
 
 func newFake(t *testing.T) *fakeVikunja {

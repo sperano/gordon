@@ -83,6 +83,37 @@ func TestPushMatchesRepositoryBranchAndPaths(t *testing.T) {
 	}
 }
 
+// pushOfCommits is a push to main of n commits, each modifying file.
+func pushOfCommits(t *testing.T, n int, file string) event.Delivery {
+	t.Helper()
+	commits := make([]map[string]any, n)
+	for i := range commits {
+		commits[i] = map[string]any{"modified": []string{file}}
+	}
+	body := map[string]any{"ref": "refs/heads/main", "after": pushSHA, "repository": map[string]any{"full_name": pushRepo},
+		"commits": commits}
+	return signed(t, event.SourceGitHub, map[string]string{"X-GitHub-Event": "push", "X-GitHub-Delivery": "p3"}, body)
+}
+
+// TestPushAtTheCommitCapMatchesEveryRule: a payload listing GitHub's
+// maximum of commits may miss a changed file, so it matches every rule
+// of the branch; one commit fewer matches on its files only.
+func TestPushAtTheCommitCapMatchesEveryRule(t *testing.T) {
+	const githubPushCommitCap = 2048
+	r := pushRouter(pushRule("agentshared", "helm/kelos/agentshared/**"))
+	d := r.Decide(pushOfCommits(t, githubPushCommitCap, "README.md"), route.State{}, replay.Ledger{})
+	if len(d.Families) != 1 || d.Families[0].Outcome != route.Act ||
+		d.Families[0].Actions[0] != action.PushTask(dotFiles, "agentshared", pushSHA) {
+		t.Fatalf("at the cap: %+v, want the rule's create", d)
+	}
+	under := r.Decide(pushOfCommits(t, githubPushCommitCap-1, "README.md"), route.State{}, replay.Ledger{})
+	expect(t, under, route.Ignore, route.ReasonPushNotMatched)
+	other := pushRule("agentshared", "**")
+	other.Branch = "release"
+	capped := pushRouter(other).Decide(pushOfCommits(t, githubPushCommitCap, "README.md"), route.State{}, replay.Ledger{})
+	expect(t, capped, route.Ignore, route.ReasonPushNotMatched)
+}
+
 func TestPushRefusesWhatARuleCannotTake(t *testing.T) {
 	r := pushRouter(pushRule("agentshared", "**"))
 	deleted := pushDelivery(t, pushRepo, "refs/heads/main", strings.Repeat("0", 40), "a")
@@ -132,6 +163,8 @@ func TestPushCatchUp(t *testing.T) {
 		{"moved, listing truncated", &route.PushHead{SHA: pushSHA, Files: []string{"x"}, Truncated: true}, route.Act, ""},
 		{"moved elsewhere only", &route.PushHead{SHA: pushSHA, Files: []string{"x"}}, route.Ignore, route.ReasonPushTaskCurrent},
 		{"not moved", &route.PushHead{SHA: pushOld}, route.Ignore, route.ReasonPushTaskCurrent},
+		{"not moved, matching listing", &route.PushHead{SHA: pushOld, Files: []string{"helm/kelos/agentshared/a.md"}, Truncated: true},
+			route.Ignore, route.ReasonPushTaskCurrent},
 		{"branch unread", nil, route.Retry, route.ReasonStateUnavailable},
 	}
 	for _, tc := range cases {
@@ -179,5 +212,21 @@ func TestPushCatchUpTrustsOnlyGordonsTasks(t *testing.T) {
 		if fd, ok := catchUp(d); ok {
 			t.Errorf("%s: catch-up %+v", name, fd)
 		}
+	}
+}
+
+// TestPushCatchUpNeedsAServiceUser: with no Gordon Vikunja user
+// configured, no task counts as Gordon's, an authorless one included.
+func TestPushCatchUpNeedsAServiceUser(t *testing.T) {
+	r := pushRouter(pushRule("agentshared", "**"))
+	r.Config.Policy.VikunjaServiceUser = ""
+	task := doneTask(r, "agentshared")
+	if task.CreatedBy != "" {
+		t.Fatalf("creator %q, want none", task.CreatedBy)
+	}
+	head := &route.PushHead{SHA: pushSHA, Files: []string{"a"}}
+	d := r.Decide(taskUpdated(t, *task), route.State{Task: task, PushHead: head}, replay.Ledger{})
+	if fd, ok := catchUp(d); ok {
+		t.Fatalf("catch-up %+v", fd)
 	}
 }

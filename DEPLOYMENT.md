@@ -174,7 +174,8 @@ Push builds are fonderie's (`sperano/fonderie`; Hollingsworth's
 `helm/fonderie`), which receives the GitHub `push` deliveries itself and
 queues the builds. Gordon submits no image build: the `image-build-push`
 family, its catalogue and the `image-build-runner` profile are gone, and a
-`push` delivery, to any repository, is ignored `family-not-routed`. A
+`push` delivery to a repository with no push-trigger rule is ignored
+`family-not-routed`. A
 routing configuration still holding `image_builds` loads, and the block is
 ignored (above). Build requests (the `image-build` source) stay
 `kelos-owned`. A push to a repository with a push-trigger rule is the
@@ -218,8 +219,9 @@ visibility and the agent's access) stops the worker at start.
   ignored (`push-not-a-branch`, `push-deleted`), another branch or no
   matching file `push-not-matched`, a repository without a rule
   `family-not-routed`. GitHub lists at most 2048 commits in a push
-  payload: a file changed only by a commit past them is not seen, which
-  the catch-up below makes up for once the task is done.
+  payload: a payload listing that many counts as matching every rule of
+  the branch, since a file changed only by a commit past them is not
+  seen.
 - **Create** (`create-push-task`, the Vikunja write token): under a lock
   on the project, Gordon lists the project's tasks it created (author
   `policy.vikunja_service_user`) carrying the rule's mark,

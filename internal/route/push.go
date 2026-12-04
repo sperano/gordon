@@ -42,7 +42,9 @@ func (h PushHead) touches(rule profile.PushTask) bool {
 
 // push routes a verified push to the push-trigger rules it matches: one
 // create-push-task action per rule on the pushed repository whose branch
-// is the pushed branch and whose paths match a changed file. The signed
+// is the pushed branch and whose paths match a changed file, or any rule
+// of the branch when the payload lists GitHub's maximum of commits (its
+// files may miss a match). The signed
 // payload is the push itself, never stale: a commit and its files do not
 // change. Whether an undone task of the rule already exists is fresh
 // Vikunja state the create action checks when it writes, under a lock on
@@ -64,7 +66,7 @@ func (r Router) push(ev event.Event) Decision {
 	}
 	var out []FamilyDecision
 	for _, rule := range rules {
-		if rule.Branch != p.Branch() || !anyMatch(rule.Paths, p.Files) {
+		if rule.Branch != p.Branch() || !(p.Truncated || anyMatch(rule.Paths, p.Files)) {
 			continue
 		}
 		out = append(out, r.createPushTask(run.PushTask, rule, p.After))

@@ -241,13 +241,18 @@ var commitSHA = regexp.MustCompile(`^([0-9a-f]{40}|[0-9a-f]{64})$`)
 // IsCommitSHA reports a full commit id: SHA-1 or SHA-256, lowercase hex.
 func IsCommitSHA(s string) bool { return commitSHA.MatchString(s) }
 
+// maxPushCommits is how many commits GitHub lists at most in a push
+// payload.
+const maxPushCommits = 2048
+
 // push fills a push's ref, commit and changed files. A push is no
 // request: its delivery key alone deduplicates it. Its fields are not
 // checked here: a push no rule routes is ignored whatever it carries,
 // and the router refuses one a rule would route without a branch ref and
 // a full after commit (Push.Valid).
 func push(gh *GitHub, raw githubBody) error {
-	p := &Push{Ref: raw.Ref, After: raw.After, Deleted: raw.Deleted}
+	p := &Push{Ref: raw.Ref, After: raw.After, Deleted: raw.Deleted,
+		Truncated: len(raw.Commits) >= maxPushCommits}
 	seen := map[string]bool{}
 	for _, c := range raw.Commits {
 		for _, batch := range [][]string{c.Added, c.Removed, c.Modified} {

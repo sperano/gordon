@@ -2,6 +2,7 @@ package lifecycle
 
 import (
 	"context"
+	"errors"
 	"fmt"
 	"slices"
 
@@ -45,8 +46,12 @@ func (e *Executor) pushRule(a action.Action) (profile.PushTask, int64, error) {
 	return rule, project, nil
 }
 
-// pushPlan reads the project's tasks Gordon created for the rule: the
-// commit's task, wherever it is, or an undone one of another commit.
+// pushPlan reads the rule's newest task Gordon created in the project:
+// the undone one, else the done one. When it is the commit's task, that
+// is the plan's task; an undone one of another commit is the dedupe. A
+// rule without a task among the done listing's first maxSearchPages
+// pages has none for the commit: an older one would be for a commit the
+// branch has long moved past.
 func (e *Executor) pushPlan(ctx context.Context, a action.Action) (pushPlan, error) {
 	rule, project, err := e.pushRule(a)
 	if err != nil {
@@ -54,28 +59,37 @@ func (e *Executor) pushPlan(ctx context.Context, a action.Action) (pushPlan, err
 	}
 	plan := pushPlan{rule: rule, project: project}
 	for _, done := range []bool{false, true} {
-		tasks, err := e.W.ProjectTasks(ctx, project, done)
-		if err != nil {
-			return pushPlan{}, err
-		}
-		for _, t := range tasks {
+		var found Task
+		var mark pushtask.Mark
+		err := e.W.ProjectTasks(ctx, project, done, func(t Task) bool {
 			m, ok := pushtask.Parse(t.Description)
 			if !ok || m.Rule != rule.Name || t.CreatedBy.Username != e.Policy.VikunjaServiceUser {
-				continue
+				return false
 			}
-			if m.SHA == a.Detail {
-				plan.task, plan.skip = t, false
-				return plan, nil
-			}
-			plan.skip = plan.skip || !t.Done
+			found, mark = t, m
+			return true
+		})
+		switch {
+		case done && errors.Is(err, ErrTaskPages):
+		case err != nil:
+			return pushPlan{}, err
 		}
+		switch {
+		case found.ID == 0:
+			continue
+		case mark.SHA == a.Detail:
+			plan.task = found
+		case !done:
+			plan.skip = true
+		}
+		return plan, nil
 	}
 	return plan, nil
 }
 
 // pushTaskApplied: an undone task of the rule exists for another commit,
-// or the commit's task is done or carries its labels, its agent user and
-// its card in Doing.
+// or the commit's task is done, claimed, or carries its labels, only its
+// agent user and its card in Doing.
 func (e *Executor) pushTaskApplied(ctx context.Context, a action.Action) (bool, error) {
 	plan, err := e.pushPlan(ctx, a)
 	switch {
@@ -89,10 +103,10 @@ func (e *Executor) pushTaskApplied(ctx context.Context, a action.Action) (bool, 
 	return e.pushTaskReady(ctx, plan)
 }
 
-// pushTaskReady reports the commit's task done, or set up.
+// pushTaskReady reports the commit's task done, claimed, or set up.
 func (e *Executor) pushTaskReady(ctx context.Context, plan pushPlan) (bool, error) {
 	t, err := e.W.Task(ctx, plan.task.ID)
-	if err != nil || t.Done {
+	if err != nil || t.Done || e.claimed(t) {
 		return err == nil, err
 	}
 	for _, l := range plan.rule.Labels {
@@ -100,17 +114,35 @@ func (e *Executor) pushTaskReady(ctx context.Context, plan pushPlan) (bool, erro
 			return false, nil
 		}
 	}
-	if !e.agentAssigned(t, plan.rule.Agent) {
+	if !agentAssigned(t, plan.rule.Agent) || len(e.otherAgents(t, plan.rule.Agent)) > 0 {
 		return false, nil
 	}
 	return e.moveApplied(ctx, e.doingMove(t.ID))
 }
 
-// agentAssigned: the rule's agent or another agent user has the task.
-func (e *Executor) agentAssigned(t Task, agent string) bool {
-	return slices.ContainsFunc(t.Assignees, func(u User) bool {
-		return u.Username == agent || slices.Contains(e.Agents, u.Username)
-	})
+// claimed: the task's run has started (its claim added the in-progress
+// label), so its setup is over and its card is its agent's: a task that
+// went on to Review is never moved back to Doing.
+func (e *Executor) claimed(t Task) bool {
+	return hasLabel(t, e.Policy.InProgressLabel)
+}
+
+// agentAssigned: the rule's agent user has the task.
+func agentAssigned(t Task, agent string) bool {
+	return slices.ContainsFunc(t.Assignees, func(u User) bool { return u.Username == agent })
+}
+
+// otherAgents are the agent users on the task besides the rule's (one a
+// project's auto-assignment added): with two agents the task would not
+// start.
+func (e *Executor) otherAgents(t Task, agent string) []User {
+	var out []User
+	for _, u := range t.Assignees {
+		if u.Username != agent && slices.Contains(e.Agents, u.Username) {
+			out = append(out, u)
+		}
+	}
+	return out
 }
 
 // doingMove is the move of a task's card to Doing in every manual view.
@@ -122,8 +154,9 @@ func (e *Executor) doingMove(task int64) action.Action {
 // one exists, then labels it, assigns its agent user and moves its card
 // to Doing, where the router starts its run and claims it with the
 // in-progress label as for any task. The labels and the user are looked
-// up first, so a label Gordon cannot see creates nothing. The check and
-// the create hold the project's lock: two actions never create two tasks.
+// up first, so a label Gordon cannot see creates nothing. Only the check
+// and the create hold the project's lock (two actions never create two
+// tasks); the setup after it is idempotent.
 func (e *Executor) createPushTask(ctx context.Context, a action.Action) error {
 	rule, project, err := e.pushRule(a)
 	if err != nil {
@@ -140,9 +173,20 @@ func (e *Executor) createPushTask(ctx context.Context, a action.Action) error {
 	case !ok:
 		return worker.Permanent(fmt.Errorf("no Vikunja user %q with access to project %d", rule.Agent, project))
 	}
+	id, err := e.ensurePushTask(ctx, a, rule, project, user)
+	if err != nil || id == 0 {
+		return err
+	}
+	return e.setUpPushTask(ctx, id, rule, labels, user)
+}
+
+// ensurePushTask finds or creates the commit's task under the project's
+// lock: 0 when an undone task of the rule for another commit exists.
+func (e *Executor) ensurePushTask(ctx context.Context, a action.Action, rule profile.PushTask, project, user int64) (int64, error) {
 	ctx, cancel := context.WithTimeout(ctx, noticeLockTimeout)
 	defer cancel()
-	return e.Lock.WithTargetLock(ctx, string(a.Target), func(ctx context.Context) error {
+	var id int64
+	err := e.Lock.WithTargetLock(ctx, string(a.Target), func(ctx context.Context) error {
 		plan, err := e.pushPlan(ctx, a)
 		if err != nil || plan.skip {
 			return err
@@ -153,8 +197,10 @@ func (e *Executor) createPushTask(ctx context.Context, a action.Action) error {
 				return err
 			}
 		}
-		return e.setUpPushTask(ctx, plan.task.ID, rule, labels, user)
+		id = plan.task.ID
+		return nil
 	})
+	return id, err
 }
 
 // pushLabels are the ids of the rule's labels; one Gordon's user cannot
@@ -177,11 +223,12 @@ func (e *Executor) pushLabels(ctx context.Context, rule profile.PushTask) (map[s
 	return out, nil
 }
 
-// setUpPushTask adds the missing labels and the agent user, then moves
-// the card to Doing; a task done meanwhile is left alone.
+// setUpPushTask adds the missing labels and the agent user, takes any
+// other agent user off, then moves the card to Doing; a task done or
+// claimed meanwhile is left alone.
 func (e *Executor) setUpPushTask(ctx context.Context, id int64, rule profile.PushTask, labels map[string]int64, user int64) error {
 	t, err := e.W.Task(ctx, id)
-	if err != nil || t.Done {
+	if err != nil || t.Done || e.claimed(t) {
 		return err
 	}
 	for _, title := range rule.Labels {
@@ -191,8 +238,13 @@ func (e *Executor) setUpPushTask(ctx context.Context, id int64, rule profile.Pus
 			}
 		}
 	}
-	if !e.agentAssigned(t, rule.Agent) {
+	if !agentAssigned(t, rule.Agent) {
 		if err := e.W.Assign(ctx, id, user); err != nil {
+			return err
+		}
+	}
+	for _, u := range e.otherAgents(t, rule.Agent) {
+		if err := e.W.Unassign(ctx, id, u.ID); err != nil {
 			return err
 		}
 	}

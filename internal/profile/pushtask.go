@@ -99,13 +99,18 @@ func (c Config) validatePushTask(t PushTask) error {
 	return c.checkPushLabels(t.Labels)
 }
 
-// checkPathPattern refuses an empty pattern, `{a,b}` (not matched) and a
-// segment path.Match refuses.
+// checkPathPattern refuses an empty pattern, `{a,b}` (not matched), an
+// empty segment (a leading, trailing or doubled slash: no file path has
+// one, so the pattern would never match) and a segment path.Match
+// refuses.
 func checkPathPattern(p string) error {
 	if p == "" || strings.ContainsAny(p, "{}") {
 		return fmt.Errorf("path pattern %q is empty or uses {a,b}", p)
 	}
 	for _, seg := range strings.Split(p, "/") {
+		if seg == "" {
+			return fmt.Errorf("path pattern %q has an empty segment", p)
+		}
 		if _, err := path.Match(seg, ""); err != nil {
 			return fmt.Errorf("path pattern %q: %w", p, err)
 		}

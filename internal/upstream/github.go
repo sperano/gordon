@@ -153,8 +153,8 @@ const compareFilesCap = 300
 
 // BranchSince reads a branch's head commit and the files changed from
 // base to it (GET /repos/{repo}/branches/{branch}, then
-// /compare/{base}...{head}): none when the head is base, or when base is
-// ahead of the head. truncated reports a listing at GitHub's cap.
+// /compare/{base}...{head}): none when the head is base. truncated
+// reports a listing at GitHub's cap.
 func (g GitHub) BranchSince(ctx context.Context, repo, branch, base string) (head string, files []string, truncated bool, err error) {
 	if !SafeRepository(repo) || branch == "" || strings.Contains(branch, "..") || !event.IsCommitSHA(base) {
 		return "", nil, false, &Error{Provider: ProviderGitHub, Class: Invalid,

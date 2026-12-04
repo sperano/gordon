@@ -195,6 +195,9 @@ type Push struct {
 	// Files are the paths the push's commits added, removed or modified,
 	// each once, in payload order.
 	Files []string
+	// Truncated is a payload listing GitHub's maximum of commits: Files
+	// may miss what the commits past them changed.
+	Truncated bool
 }
 
 // branchRefPrefix starts a branch's ref.
