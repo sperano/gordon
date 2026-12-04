@@ -346,3 +346,48 @@ func TestParseGitHubConflict(t *testing.T) {
 		t.Errorf("synthetic %+v, request %q", synthetic.GitHub, synthetic.RequestKey)
 	}
 }
+
+const pushSHA = "0123456789abcdef0123456789abcdef01234567"
+
+func TestParseGitHubPush(t *testing.T) {
+	ev, err := ParseGitHub(github("push", "g7", `{"ref":"refs/heads/main","after":"`+pushSHA+`",`+
+		`"repository":{"full_name":"sperano/vigie"},"sender":{"login":"sperano"},"commits":[`+
+		`{"added":["a.go"],"removed":["b.go"],"modified":["c.go","a.go"]},{"added":[],"removed":[],"modified":["b.go","d.go"]}]}`))
+	if err != nil {
+		t.Fatal(err)
+	}
+	want := &Push{Ref: "refs/heads/main", After: pushSHA, Files: []string{"a.go", "b.go", "c.go", "d.go"}}
+	if ev.Kind != GitHubPush || ev.RequestKey != "" || ev.DeliveryKey != "github/delivery/g7" || !reflect.DeepEqual(ev.GitHub.Push, want) {
+		t.Errorf("push %+v %+v, want %+v", ev, ev.GitHub.Push, want)
+	}
+	if b := ev.GitHub.Push.Branch(); b != "main" || !ev.GitHub.Push.Valid() {
+		t.Errorf("branch %q valid %v", b, ev.GitHub.Push.Valid())
+	}
+	tag, err := ParseGitHub(github("push", "g8", `{"ref":"refs/tags/v1","after":"`+strings.Repeat("0", 40)+`","deleted":true,`+
+		`"repository":{"full_name":"sperano/vigie"}}`))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if p := tag.GitHub.Push; !p.Deleted || p.Branch() != "" || p.Files != nil {
+		t.Errorf("tag deletion %+v branch %q", p, p.Branch())
+	}
+}
+
+func TestPushValid(t *testing.T) {
+	for name, c := range map[string]struct {
+		p    Push
+		want bool
+	}{
+		"sha-1":        {Push{Ref: "refs/heads/main", After: pushSHA}, true},
+		"sha-256":      {Push{Ref: "refs/heads/main", After: strings.Repeat("ab", 32)}, true},
+		"no ref":       {Push{After: pushSHA}, false},
+		"no after":     {Push{Ref: "refs/heads/main"}, false},
+		"short after":  {Push{Ref: "refs/heads/main", After: "0123456789ab"}, false},
+		"upper after":  {Push{Ref: "refs/heads/main", After: strings.ToUpper(pushSHA)}, false},
+		"after suffix": {Push{Ref: "refs/heads/main", After: pushSHA + "\nx"}, false},
+	} {
+		if got := c.p.Valid(); got != c.want {
+			t.Errorf("%s: Valid() = %v, want %v", name, got, c.want)
+		}
+	}
+}

@@ -152,6 +152,9 @@ type Config struct {
 	// releases built images from; push builds are fonderie's now. It is
 	// decoded, so a routing file that still has it loads, and never read.
 	RemovedImageBuilds json.RawMessage `json:"image_builds,omitempty"`
+	// PushTasks are the push-trigger rules: a matching push creates a
+	// Vikunja task; none creates nothing.
+	PushTasks []PushTask `json:"push_tasks,omitempty"`
 }
 
 // Policy holds the labels, buckets and identities routing keys on.

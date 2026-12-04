@@ -46,6 +46,8 @@ type fakeVikunja struct {
 	refuseLabelAdds []bool
 	// refuseLabelLists answers that many label lists 503.
 	refuseLabelLists int
+	// createDropsAssignees creates tasks without the assignees asked for.
+	createDropsAssignees bool
 }
 
 func newFake(t *testing.T) *fakeVikunja {

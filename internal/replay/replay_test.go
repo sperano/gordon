@@ -15,7 +15,7 @@ const fixtureDir = "testdata"
 
 // minFixtures is the committed fixture count: deleting one fails, and
 // the glob cannot silently match nothing.
-const minFixtures = 62
+const minFixtures = 74
 
 func load(t *testing.T) []Fixture {
 	t.Helper()

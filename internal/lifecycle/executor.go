@@ -68,6 +68,11 @@ type Executor struct {
 	// Costs holds the cost notices' texts (nil: a publish-cost action
 	// fails).
 	Costs CostBodies
+	// PushTasks are the push-trigger rules a create-push-task action
+	// names; LabelMissing (nil: none) is told about a rule's label
+	// Gordon's user cannot see.
+	PushTasks    []profile.PushTask
+	LabelMissing LabelMissing
 }
 
 // ErrNotVikunja is an action this executor does not write.
@@ -125,6 +130,8 @@ func (e *Executor) handler(k action.Kind) (handler, bool) {
 		return handler{e.notifyApplied, e.notify}, true // checks again under the target lock
 	case action.PublishCost:
 		return handler{e.costApplied, e.publishCost}, true // checks again under the target lock
+	case action.CreatePushTask:
+		return handler{e.pushTaskApplied, e.createPushTask}, true // checks again under the target lock
 	}
 	return handler{}, false
 }

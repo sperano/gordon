@@ -177,7 +177,76 @@ family, its catalogue and the `image-build-runner` profile are gone, and a
 `push` delivery, to any repository, is ignored `family-not-routed`. A
 routing configuration still holding `image_builds` loads, and the block is
 ignored (above). Build requests (the `image-build` source) stay
-`kelos-owned`.
+`kelos-owned`. A push to a repository with a push-trigger rule is the
+`push-task` family's (below).
+
+## Push-trigger rules
+
+The routing configuration's `push_tasks` (`profile.PushTask`, none by
+default) create a Vikunja task when a push to a branch touches a path:
+
+```json
+{"push_tasks": [{
+  "name": "agentshared",
+  "repository": "sperano/hollingsworth",
+  "branch": "main",
+  "paths": ["helm/kelos/agentshared/**"],
+  "project_id": 1,
+  "title": "Sync agentshared from hollingsworth {short_sha}",
+  "description": "<p>Run <code>scripts/sync-agents-shared</code>, then open the PR.</p>",
+  "labels": ["auto-merge"],
+  "agent": "claude-opus"
+}]}
+```
+
+| Field | |
+|---|---|
+| `name` | `[a-z0-9-]`, at most 40 characters, unique: the task's mark and the action key carry it |
+| `repository`, `branch` | `owner/name` and an exact branch name (no glob) |
+| `paths` | at least one file pattern: `*` and `?` stay within a segment, `**` spans directories, no `{a,b}` |
+| `project_id` | a configured project: its card in Doing starts the implementation run there |
+| `title`, `description` | `{short_sha}` (7 characters), `{sha}`, `{repository}` and `{branch}` are replaced; the description is HTML |
+| `labels` | each must be visible to Gordon's Vikunja user; `in_progress_label`, `no_agent_label` and `chain_label` are refused (the task would never start) |
+| `agent` | a configured variant with access to the project |
+
+A rule failing a check that needs no Vikunja read (all but the labels'
+visibility and the agent's access) stops the worker at start.
+
+- **Push** (`push-task`): a push to the rule's repository and branch whose
+  commits changed a file a pattern matches queues `create-push-task` for
+  the rule and the pushed commit (`after`). A tag or deleting push is
+  ignored (`push-not-a-branch`, `push-deleted`), another branch or no
+  matching file `push-not-matched`, a repository without a rule
+  `family-not-routed`. GitHub lists at most 2048 commits in a push
+  payload: a file changed only by a commit past them is not seen, which
+  the catch-up below makes up for once the task is done.
+- **Create** (`create-push-task`, the Vikunja write token): under a lock
+  on the project, Gordon lists the project's tasks it created (author
+  `policy.vikunja_service_user`) carrying the rule's mark,
+  `gordon:push-task=<rule>@<sha>`, written as the description's last
+  line. An undone one for another commit is the dedupe: nothing is
+  created, since its agent syncs from the branch when it runs. Otherwise
+  it creates the task assigned to `agent` (in the create, so the project's
+  auto-assignment does not add a second agent), adds `labels`, and moves
+  the card to Doing in every manual Kanban view. It does not add the
+  in-progress label: that would keep the implementation run from
+  starting. The card entering Doing starts it as for any task, and the
+  run's claim adds in progress once its Task is submitted. A lost create
+  is found again by its mark and finished, never repeated.
+- **Label not visible**: when Gordon's user cannot see one of `labels`,
+  nothing is created; the action is dead-lettered, logged at error
+  (`push task not created: label not visible to Gordon's Vikunja user`,
+  with `rule` and `label`) and counted by
+  `gordon_push_task_label_missing_total`.
+- **Catch-up** (`push-task-catch-up`): a `task.updated` of a done task
+  Gordon created with a rule's mark (in that rule's project) reads the
+  branch's head and the files changed since the marked commit
+  (`GET /repos/{repo}/branches/{branch}`, then
+  `/compare/{sha}...{head}`, as the App with read-only Contents). When
+  the head moved and a changed file matches the rule's paths (or GitHub
+  lists its cap of 300 files), the rule's task is created for the head,
+  with the same dedupe; otherwise `push-task-current`. A branch that
+  cannot be read retries the delivery.
 
 ## Vikunja lifecycle (Gordon 06)
 
@@ -314,6 +383,7 @@ pr-open notice promises a ready-to-merge one).
 | `vikunja-queued` | the write token; `policy.queued_label` and its label in Vikunja; the reconciliation for stale labels |
 | `vikunja-doing-unassigned` | the write token; the reconciliation for cards already in Doing |
 | `vikunja-cost` | the write token; `GORDON_SILLAGE_API_URL` and egress to Sillage |
+| `push-task`, `push-task-catch-up` | the write token; `push_tasks` in the routing configuration; `push` deliveries of the rules' repositories; the App's read installation on them (catch-up); each rule's labels visible to Gordon's user and its agent with access to the project |
 
 ## GitHub lifecycle (Gordon 08, 08b)
 
@@ -556,9 +626,9 @@ Hollingsworth (Gordon 13 deploys it):
   `gordon_readiness_reconcile_runs_total{result}`, `gordon_readiness_reconcile_queued_total`,
   `gordon_limit_restart_decisions_total{result}` (`restarted`, `superseded`, `gave-up`, `name-too-long`, `none`),
   `gordon_cost_notice_checks_total{result}` (`published`, `updated`, `unchanged`, `waiting`, `settled`,
-  `unavailable`, `incompatible`, `raced`, `expired`),
+  `unavailable`, `incompatible`, `raced`, `expired`), `gordon_push_task_label_missing_total`,
   plus the Go and process collectors. `gordon_action_attempts_total`'s
-  `kind` includes `assign`, `sync-label`, `cancel-run`, `supersede-reviews`, `notify`, `merge-pull-request` and `publish-cost`.
+  `kind` includes `assign`, `sync-label`, `cancel-run`, `supersede-reviews`, `notify`, `merge-pull-request`, `publish-cost` and `create-push-task`.
 
 Suggested alerts: `gordon_queue_oldest_age_seconds{state="pending"}` above
 the retry cap, any `gordon_queue_depth{state="failed"}` or
@@ -567,7 +637,8 @@ several intervals (`gordon_vikunja_reconcile_runs_total{result="error"}`,
 `gordon_github_reconcile_runs_total{result="error"}`,
 `gordon_conflict_reconcile_runs_total{result="error"}` and
 `gordon_readiness_reconcile_runs_total{result="error"}` too, once on), `gordon_limit_restart_decisions_total{result="gave-up"}`,
-`gordon_cost_notice_checks_total{result=~"unavailable|incompatible"}` rising for an hour, `gordon_intake_requests_total{result="unavailable"}`,
+`gordon_cost_notice_checks_total{result=~"unavailable|incompatible"}` rising for an hour,
+any `gordon_push_task_label_missing_total`, `gordon_intake_requests_total{result="unavailable"}`,
 `gordon_kelos_submissions_total{result="refused"}` (the Kelos API refused
 a submission's request: the lookup or the admission list before the
 create, through RBAC or authentication, or the create, admission included).

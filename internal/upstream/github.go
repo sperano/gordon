@@ -146,3 +146,49 @@ func (g GitHub) files(ctx context.Context, base string) ([]string, error) {
 	}
 	return out, nil
 }
+
+// compareFilesCap is how many files GitHub's compare lists at most: a
+// listing that long may be missing some.
+const compareFilesCap = 300
+
+// BranchSince reads a branch's head commit and the files changed from
+// base to it (GET /repos/{repo}/branches/{branch}, then
+// /compare/{base}...{head}): none when the head is base, or when base is
+// ahead of the head. truncated reports a listing at GitHub's cap.
+func (g GitHub) BranchSince(ctx context.Context, repo, branch, base string) (head string, files []string, truncated bool, err error) {
+	if !SafeRepository(repo) || branch == "" || strings.Contains(branch, "..") || !event.IsCommitSHA(base) {
+		return "", nil, false, &Error{Provider: ProviderGitHub, Class: Invalid,
+			Err: fmt.Errorf("branch %q of %q since %q", branch, repo, base)}
+	}
+	var b struct {
+		Commit struct {
+			SHA string `json:"sha"`
+		} `json:"commit"`
+	}
+	err = g.Client.get(ctx, fmt.Sprintf("/repos/%s/branches/%s", repo, branch), nil, &b, func() error {
+		if !event.IsCommitSHA(b.Commit.SHA) {
+			return fmt.Errorf("branch %s of %s has no head commit", branch, repo)
+		}
+		return nil
+	})
+	if err != nil || b.Commit.SHA == base {
+		return b.Commit.SHA, nil, false, err
+	}
+	var cmp struct {
+		Files []struct {
+			Filename         string `json:"filename"`
+			PreviousFilename string `json:"previous_filename"`
+		} `json:"files"`
+	}
+	path := fmt.Sprintf("/repos/%s/compare/%s...%s", repo, base, b.Commit.SHA)
+	if err := g.Client.get(ctx, path, url.Values{"per_page": {"1"}}, &cmp, nil); err != nil {
+		return "", nil, false, err
+	}
+	for _, f := range cmp.Files {
+		files = append(files, f.Filename)
+		if f.PreviousFilename != "" {
+			files = append(files, f.PreviousFilename)
+		}
+	}
+	return b.Commit.SHA, files, len(cmp.Files) >= compareFilesCap, nil
+}

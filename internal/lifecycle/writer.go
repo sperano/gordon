@@ -169,14 +169,17 @@ type Bucket struct {
 
 // Task is a task as the lifecycle writes it: with ids, not only titles.
 type Task struct {
-	ID        int64    `json:"id"`
-	ProjectID int64    `json:"project_id"`
-	Title     string   `json:"title"`
-	Index     int64    `json:"index"`
-	Done      bool     `json:"done"`
-	Labels    []Label  `json:"labels"`
-	Assignees []User   `json:"assignees"`
-	Buckets   []Bucket `json:"buckets"`
+	ID        int64  `json:"id"`
+	ProjectID int64  `json:"project_id"`
+	Title     string `json:"title"`
+	// Description (HTML) and CreatedBy identify a push task's mark.
+	Description string   `json:"description"`
+	CreatedBy   User     `json:"created_by"`
+	Index       int64    `json:"index"`
+	Done        bool     `json:"done"`
+	Labels      []Label  `json:"labels"`
+	Assignees   []User   `json:"assignees"`
+	Buckets     []Bucket `json:"buckets"`
 	// RelatedTasks holds the related tasks by Vikunja relation kind.
 	RelatedTasks map[string][]struct {
 		ID int64 `json:"id"`

@@ -1,0 +1,54 @@
+{
+  "description": "A push deleting the rule's branch creates nothing.",
+  "delivery": {
+    "source": "github",
+    "headers": {
+      "X-GitHub-Delivery": "push-task-5",
+      "X-GitHub-Event": "push"
+    },
+    "body": {
+      "ref": "refs/heads/main",
+      "before": "1a2b3c4d5e6f708192a3b4c5d6e7f8091a2b3c4d",
+      "after": "0000000000000000000000000000000000000000",
+      "deleted": true,
+      "repository": {
+        "full_name": "sperano/hollingsworth"
+      },
+      "sender": {
+        "login": "sperano"
+      },
+      "commits": [
+        {
+          "id": "0000000000000000000000000000000000000000",
+          "added": [],
+          "removed": [],
+          "modified": []
+        }
+      ]
+    }
+  },
+  "state": {},
+  "ledger": {},
+  "push_tasks": [
+    {
+      "name": "agentshared",
+      "repository": "sperano/hollingsworth",
+      "branch": "main",
+      "paths": [
+        "helm/kelos/agentshared/**"
+      ],
+      "project_id": 1,
+      "title": "Sync agentshared from hollingsworth {short_sha}",
+      "description": "<p>Run <code>scripts/sync-agents-shared</code> and open the PR.</p>",
+      "labels": [
+        "auto-merge"
+      ],
+      "agent": "claude-opus"
+    }
+  ],
+  "expect": {
+    "outcome": "ignore",
+    "reason": "push-deleted",
+    "delivery_key": "github/delivery/push-task-5"
+  }
+}

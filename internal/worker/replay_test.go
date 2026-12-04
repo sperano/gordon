@@ -63,6 +63,7 @@ func replayFixture(t *testing.T, f replay.Fixture) {
 		}
 	}
 	serveReadiness(e, f.State.Readiness)
+	e.branches.head = f.State.PushHead
 	seedLedger(t, e, f.Ledger)
 	if !deliver(t, e, f, r.Keys) {
 		return

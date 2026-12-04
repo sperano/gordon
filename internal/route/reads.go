@@ -30,6 +30,10 @@ type Reads struct {
 	// synthetic readiness delivery) or of every open candidate on the
 	// completed check run's head.
 	Readiness bool
+	// PushCatchUp reads, once the task is read and CatchUpTask holds for
+	// it, the head of its push-trigger rule's branch and whether the
+	// change since the task's commit touches the rule's paths.
+	PushCatchUp bool
 }
 
 // ChainTask reports a fresh chain parent whose chain steps through its
@@ -56,7 +60,8 @@ func (r Router) Reads(ev event.Event) Reads {
 		}
 	case event.VikunjaTaskUpdated:
 		if _, ok := r.Config.Project(ev.Vikunja.Task.ProjectID); ok {
-			return Reads{Task: ev.Vikunja.Task.ID, Chain: true}
+			return Reads{Task: ev.Vikunja.Task.ID, Chain: true,
+				PushCatchUp: r.Config.PushTaskProject(ev.Vikunja.Task.ProjectID)}
 		}
 		if ev.Vikunja.Task.Done { // a blocker anywhere: its relations requeue
 			return Reads{Task: ev.Vikunja.Task.ID}

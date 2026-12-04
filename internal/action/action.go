@@ -49,6 +49,11 @@ const (
 	// the run Value on the target Vikunja task with the text Gordon
 	// stored for its generation; Detail is "<generation>:<revision>".
 	PublishCost Kind = "publish-cost"
+	// CreatePushTask creates the Vikunja task of the push-trigger rule
+	// Value for the commit Detail in the target project, with its labels,
+	// its agent user and its card in Doing, unless an undone task of the
+	// rule exists.
+	CreatePushTask Kind = "create-push-task"
 )
 
 // Target is the object an action writes to.
@@ -56,6 +61,9 @@ type Target string
 
 // VikunjaTask is a Vikunja task target.
 func VikunjaTask(id int64) Target { return Target(fmt.Sprintf("vikunja/task/%d", id)) }
+
+// VikunjaProject is a Vikunja project target.
+func VikunjaProject(id int64) Target { return Target(fmt.Sprintf("vikunja/project/%d", id)) }
 
 // VikunjaComment is a Vikunja comment target.
 func VikunjaComment(id int64) Target { return Target(fmt.Sprintf("vikunja/comment/%d", id)) }
@@ -133,5 +141,14 @@ func CostNotice(task int64, name string, generation int64, rev int) Action {
 	a := New(PublishCost, VikunjaTask(task), name)
 	a.Detail = fmt.Sprintf("%d:%d", generation, rev)
 	a.Key += ":" + a.Detail
+	return a
+}
+
+// PushTask is the create-push-task action of a rule's task for a commit:
+// its key carries the commit, so each commit's task is its own intent.
+func PushTask(project int64, rule, sha string) Action {
+	a := New(CreatePushTask, VikunjaProject(project), rule)
+	a.Detail = sha
+	a.Key += ":" + sha
 	return a
 }

@@ -86,6 +86,8 @@ func (r Router) route(ev event.Event, st State, led Ledger) Decision {
 		return r.pullRequest(ev, st, led)
 	case event.GitHubCheckRun:
 		return r.checkRun(ev, st, led)
+	case event.GitHubPush:
+		return r.push(ev)
 	default:
 		return Decision{Outcome: Ignore, Reason: ReasonNotRouted}
 	}

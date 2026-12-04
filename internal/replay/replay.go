@@ -41,12 +41,15 @@ const (
 
 // Fixture is one replayed delivery.
 type Fixture struct {
-	Name        string         `json:"-"`
-	Description string         `json:"description"`
-	Delivery    Delivery       `json:"delivery"`
-	State       route.State    `json:"state"`
-	Ledger      Ledger         `json:"ledger"`
-	Expect      route.Decision `json:"expect"`
+	Name        string      `json:"-"`
+	Description string      `json:"description"`
+	Delivery    Delivery    `json:"delivery"`
+	State       route.State `json:"state"`
+	Ledger      Ledger      `json:"ledger"`
+	// PushTasks, when set, are the push-trigger rules the fixture runs
+	// with: the defaults have none.
+	PushTasks []profile.PushTask `json:"push_tasks,omitempty"`
+	Expect    route.Decision     `json:"expect"`
 }
 
 // Delivery is the fixture's raw delivery.
@@ -145,14 +148,16 @@ func Load(dir string) ([]Fixture, error) {
 	return out, nil
 }
 
-// Router is the router fixtures run against: the routing defaults and the
-// fixture key for every source.
+// Router is the router fixtures run against: the routing defaults (with
+// the fixture's push-trigger rules) and the fixture key for every source.
 func (f Fixture) Router() route.Router {
 	keys := auth.Keys{}
 	for _, s := range []event.Source{event.SourceVikunja, event.SourceGitHub, event.SourceWikiComment, event.SourceImageBuild} {
 		keys[s] = FixtureKey
 	}
-	return route.Router{Config: profile.Defaults(), Keys: keys}
+	cfg := profile.Defaults()
+	cfg.PushTasks = f.PushTasks
+	return route.Router{Config: cfg, Keys: keys}
 }
 
 // Build turns the fixture's delivery into the signed bytes a receiver gets.
