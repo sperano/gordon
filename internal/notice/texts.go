@@ -109,6 +109,22 @@ func StartText(s StartInfo) string {
 	return b.String() + Marker(Start, s.Task)
 }
 
+// StartLinkText is the terse start notice: only the Task's name, linked
+// to its Lucarne run when there is one, and the markers the verbose
+// notice ends with (vigie and Gordon's recovery read those, not the
+// prose).
+func StartLinkText(s StartInfo) string {
+	name := code(s.Task)
+	if s.RunURL != "" {
+		name = `<a href="` + escape(s.RunURL) + `">` + escape(s.Task) + `</a>`
+	}
+	text := "<p>" + name + "</p>"
+	if s.Discuss && s.SourceComment > 0 {
+		text += DiscussMarker(s.SourceComment)
+	}
+	return text + Marker(Start, s.Task)
+}
+
 func links(run, activity string) string {
 	var out []string
 	if run != "" {
@@ -121,12 +137,6 @@ func links(run, activity string) string {
 		return ""
 	}
 	return "<p>" + strings.Join(out, " / ") + "</p>"
-}
-
-// DiscussFallbackText is discuss_fallback.fallback_text: the one line a
-// discuss follow-up's start comment begins as.
-func DiscussFallbackText(comment int64) string {
-	return "<p>" + discussLine + "</p>" + DiscussMarker(comment)
 }
 
 // StopText is drag_cancel.stopped_comment.

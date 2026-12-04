@@ -105,7 +105,7 @@ func TestReviewRunNameFromFreshBranch(t *testing.T) {
 		{"agent branch", prOpts{action: "opened", author: "sperano", head: "feature"}, openPR(),
 			"vik-5-vigie-challenger-4-abc12345"},
 		{"other branch", prOpts{action: "synchronize", author: "sperano", head: "kelos/vikunja-5"}, other,
-			"pr-vigie-challenger-4-abc12345"},
+			"notask-vigie-challenger-4-abc12345"},
 	}
 	for _, c := range cases {
 		t.Run(c.name, func(t *testing.T) {
@@ -168,9 +168,13 @@ func TestTaskLink(t *testing.T) {
 	mergedSince := &event.PullRequest{Repository: repo, Number: 4, State: "closed", Merged: true}
 	fd = family(t, r.Decide(prEvent(t, closed), route.State{PullRequest: mergedSince, Task: labelled}, replay.Ledger{}))
 	want = []string{"mark-done:vikunja/task/5", "remove-label:vikunja/task/5:in progress", "remove-label:vikunja/task/5:pr open",
-		"remove-label:vikunja/task/5:action-needed", "post-notice:vikunja/task/5:merged:sperano/vigie#4"}
+		"remove-label:vikunja/task/5:action-needed", "post-notice:vikunja/task/5:merged:sperano/vigie#4",
+		"post-notice:vikunja/task/5:merge-steps:sperano/vigie#4"}
 	if !slices.Equal(keys(fd.Actions), want) {
 		t.Errorf("unmerged delivery of a merged PR %v, want %v", keys(fd.Actions), want)
+	}
+	if steps := fd.Actions[len(fd.Actions)-1]; steps.After != fd.Actions[len(fd.Actions)-2].Key {
+		t.Errorf("merge-steps waits for %q, want the merged notice", steps.After)
 	}
 	draft := prOpts{action: "opened", author: "sperano", head: "kelos/vikunja-5", draft: true}
 	both := r.Decide(prEvent(t, draft), route.State{PullRequest: openPR(), Task: labelled}, replay.Ledger{})

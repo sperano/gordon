@@ -9,6 +9,7 @@ import (
 	"github.com/sperano/gordon/internal/event"
 	"github.com/sperano/gordon/internal/notice"
 	"github.com/sperano/gordon/internal/profile"
+	"github.com/sperano/gordon/internal/run"
 )
 
 // suggestionMarker starts a review thread that is only a suggestion
@@ -104,11 +105,11 @@ func (f *reviewState) followUpExists(review int64) bool {
 
 // announced is review_was_announced: a start notice by a pull-request
 // author names the review's follow-up in any of the repository's
-// Workspaces.
+// Workspaces, by the workspace or its run.WorkspaceCode.
 func (f *reviewState) announced(review int64) bool {
 	authors := f.g.r.Config.Policy.PullRequestAuthors
 	for _, w := range f.g.r.workspaces(f.pr.Repository) {
-		re := regexp.MustCompile(fmt.Sprintf("`%s-%d-%s%d(?:-retry\\d+)?`", followUpRun(regexp.QuoteMeta(w)), f.pr.Number, reviewKind, review))
+		re := regexp.MustCompile(fmt.Sprintf("`%s-%d-%s%d(?:-retry\\d+)?`", followUpRun(workspacePattern(w)), f.pr.Number, reviewKind, review))
 		if slices.ContainsFunc(f.history.Comments, func(c event.IssueComment) bool {
 			return slices.Contains(authors, c.Author) && re.MatchString(c.Body)
 		}) {
@@ -235,4 +236,10 @@ func (f *reviewState) botLimited(bot profile.Bot) []int64 {
 		return nil
 	}
 	return []int64{latest.ID}
+}
+
+// workspacePattern matches a workspace as a follow-up's name carries it:
+// whole, or as its run.WorkspaceCode in a task-led name too long for it.
+func workspacePattern(workspace string) string {
+	return `(?:` + regexp.QuoteMeta(workspace) + `|` + run.WorkspaceCode(workspace) + `)`
 }

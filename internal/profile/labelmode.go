@@ -26,16 +26,19 @@ type LabelMode struct {
 // Error codes of a label-mode refusal: a run where the mode does not
 // cover the project, and the mode's profile or capability outside one.
 const (
-	CodeOpsOff       = "ops-not-enabled"
-	CodeOpsOnly      = "ops-only"
-	CodeAWSApplyOff  = "aws-apply-not-enabled"
-	CodeAWSApplyOnly = "aws-apply-only"
+	CodeOpsOff           = "ops-not-enabled"
+	CodeOpsOnly          = "ops-only"
+	CodeAWSApplyOff      = "aws-apply-not-enabled"
+	CodeAWSApplyOnly     = "aws-apply-only"
+	CodeAnsibleApplyOff  = "ansible-apply-not-enabled"
+	CodeAnsibleApplyOnly = "ansible-apply-only"
 )
 
 // labelModeCodes are each label mode's off and only codes.
 var labelModeCodes = map[Mode]struct{ off, only string }{
-	ModeOps:      {CodeOpsOff, CodeOpsOnly},
-	ModeAWSApply: {CodeAWSApplyOff, CodeAWSApplyOnly},
+	ModeOps:          {CodeOpsOff, CodeOpsOnly},
+	ModeAWSApply:     {CodeAWSApplyOff, CodeAWSApplyOnly},
+	ModeAnsibleApply: {CodeAnsibleApplyOff, CodeAnsibleApplyOnly},
 }
 
 // LabelModes are the configuration's label modes, on or off, in
@@ -47,6 +50,8 @@ func (c Config) LabelModes() []LabelMode {
 			Profile: c.OpsProfile, Capability: ClusterWrite, key: "ops"},
 		{Mode: ModeAWSApply, Label: p.AWSApplyLabel, Owner: p.AWSApplyOwner, Projects: p.AWSApplyProjects,
 			Profile: c.AWSApplyProfile, Capability: AWSApply, key: "aws_apply"},
+		{Mode: ModeAnsibleApply, Label: p.AnsibleApplyLabel, Owner: p.AnsibleApplyOwner, Projects: p.AnsibleApplyProjects,
+			Profile: c.AnsibleApplyProfile, Capability: AnsibleApply, key: "ansible_apply"},
 	}
 }
 

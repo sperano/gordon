@@ -1,6 +1,6 @@
 // Package notice holds Gordon's Vikunja notices: their hidden markers,
 // which notice_kind.py defined for the legacy scripts (`<!-- kelos:<kind> -->`,
-// `<!-- kelos:<kind> task=<name> -->`), the discuss start comment's
+// `<!-- kelos:<kind> task=<name> -->`), a discuss follow-up's
 // per-request marker, Gordon's own action marker, and the texts.
 //
 // A notice is recognised only on a comment its author could not fake:
@@ -30,7 +30,6 @@ const (
 	ChainDone     = "chain-done"
 	PROpen        = "pr-open"
 	Merged        = "merged"
-	DiscussStart  = "discuss-start"
 	BlockerWait   = "blocker-wait"
 	actionMarker  = "<!-- gordon:action="
 	discussMarker = "<!-- kelos:discuss-start comment="
@@ -50,9 +49,8 @@ func Marker(kind, task string) string {
 	return fmt.Sprintf("<!-- kelos:%s -->", kind)
 }
 
-// DiscussMarker is the marker the discuss follow-up's start comment
-// shares between its fallback line and its start notice
-// (wait_for_blockers.discuss_marker).
+// DiscussMarker is the marker a discuss follow-up's start notice carries
+// for its request comment (wait_for_blockers.discuss_marker).
 func DiscussMarker(comment int64) string {
 	return fmt.Sprintf("%s%d -->%s", discussMarker, comment, Marker(Discuss, ""))
 }

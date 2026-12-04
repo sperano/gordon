@@ -23,14 +23,18 @@ const (
 
 // Notice kinds, the legacy `<!-- kelos:<kind> -->` markers.
 const (
-	NoticeUnanswered   = notice.Unanswered
-	NoticeDiscussStart = notice.DiscussStart
-	NoticePROpen       = notice.PROpen
-	NoticeMerged       = notice.Merged
+	NoticeUnanswered = notice.Unanswered
+	NoticePROpen     = notice.PROpen
+	NoticeMerged     = notice.Merged
+	NoticeMergeSteps = notice.MergeSteps
 )
 
 // reactionEyes is the 👀 a follow-up request gets.
 const reactionEyes = "eyes"
+
+// reactionTalk is the 💬 a discuss follow-up request also gets: it says
+// the agent answers read-only, in place of a comment saying so.
+const reactionTalk = "speech_balloon"
 
 // blocked holds why a task cannot start a run, and whether that is a
 // conflict rather than plain ineligibility.
@@ -109,6 +113,7 @@ func (r Router) taskUpdated(ev event.Event, st State, led Ledger) Decision {
 		func() (FamilyDecision, bool) { return r.doneCleanup(proj, fresh) },
 		func() (FamilyDecision, bool) { return r.queuedCleanup(proj, fresh, led) },
 		func() (FamilyDecision, bool) { return r.chain(proj, st) },
+		func() (FamilyDecision, bool) { return r.pushCatchUp(fresh, st.PushHead) },
 	} {
 		if fd, ok := f(); ok {
 			dec.Families = append(dec.Families, fd)
@@ -161,7 +166,7 @@ func (r Router) agentStart(proj profile.Project, ev event.Event, fresh event.Tas
 	}
 	variant, _ := r.assignment(fresh)
 	id := run.Identity{Family: family, Project: proj.Name, Variant: variant, TaskID: fresh.ID,
-		Ops: mode == profile.ModeOps, AWSApply: mode == profile.ModeAWSApply}
+		Ops: mode == profile.ModeOps, AWSApply: mode == profile.ModeAWSApply, AnsibleApply: mode == profile.ModeAnsibleApply}
 	if rn, submit, ok := r.submit(&fd, led, id, profile.Request{Project: proj.Name, Variant: variant, Mode: mode}); ok {
 		r.claim(&fd, fresh, rn, submit)
 	}

@@ -1,0 +1,72 @@
+{
+  "description": "A push to hollingsworth's main touching agentshared/ creates the rule's Dot Files task for the pushed commit.",
+  "delivery": {
+    "source": "github",
+    "headers": {
+      "X-GitHub-Delivery": "push-task-1",
+      "X-GitHub-Event": "push"
+    },
+    "body": {
+      "ref": "refs/heads/main",
+      "before": "1a2b3c4d5e6f708192a3b4c5d6e7f8091a2b3c4d",
+      "after": "4f2a9c1e0b7d3a5c8e6f1a2b3c4d5e6f7a8b9c0d",
+      "deleted": false,
+      "repository": {
+        "full_name": "sperano/hollingsworth"
+      },
+      "sender": {
+        "login": "sperano"
+      },
+      "commits": [
+        {
+          "id": "4f2a9c1e0b7d3a5c8e6f1a2b3c4d5e6f7a8b9c0d",
+          "added": [],
+          "removed": [],
+          "modified": [
+            "README.md",
+            "helm/kelos/agentshared/house-rules.md"
+          ]
+        }
+      ]
+    }
+  },
+  "state": {},
+  "ledger": {},
+  "push_tasks": [
+    {
+      "name": "agentshared",
+      "repository": "sperano/hollingsworth",
+      "branch": "main",
+      "paths": [
+        "helm/kelos/agentshared/**"
+      ],
+      "project_id": 1,
+      "title": "Sync agentshared from hollingsworth {short_sha}",
+      "description": "<p>Run <code>scripts/sync-agents-shared</code> and open the PR.</p>",
+      "labels": [
+        "auto-merge"
+      ],
+      "agent": "claude-opus"
+    }
+  ],
+  "expect": {
+    "outcome": "act",
+    "delivery_key": "github/delivery/push-task-1",
+    "families": [
+      {
+        "family": "push-task",
+        "project": "dotfiles",
+        "outcome": "act",
+        "actions": [
+          {
+            "key": "create-push-task:vikunja/project/1:agentshared:4f2a9c1e0b7d3a5c8e6f1a2b3c4d5e6f7a8b9c0d",
+            "kind": "create-push-task",
+            "target": "vikunja/project/1",
+            "value": "agentshared",
+            "detail": "4f2a9c1e0b7d3a5c8e6f1a2b3c4d5e6f7a8b9c0d"
+          }
+        ]
+      }
+    ]
+  }
+}

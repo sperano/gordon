@@ -175,6 +175,29 @@ func TestWorkerAWSApplyMode(t *testing.T) {
 	}
 }
 
+// TestWorkerAnsibleApplyMode: the ansible-apply keys load beside the ops
+// and aws-apply ones, and a broken ansible-apply mode stops the worker.
+func TestWorkerAnsibleApplyMode(t *testing.T) {
+	env := workerEnv(t)
+	env["GORDON_ROUTING_CONFIG_FILE"] = file(t, "routing.json", `{"ansible_apply_profile":"ansible-apply-operator",`+
+		`"profiles":{"ansible-apply-operator":{"service_account":"kelos-ansible-apply",`+
+		`"capabilities":["github-write","github-readonly","ansible-apply"]}},`+
+		`"policy":{"pr_readiness":true,"ansible_apply_label":"ansible-apply","ansible_apply_owner":"eric","ansible_apply_projects":["hollingsworth"]}}`)
+	c, err := LoadWorker(envOf(env))
+	if err != nil {
+		t.Fatal(err)
+	}
+	lm, _ := c.Routing.LabelMode(profile.ModeAnsibleApply)
+	if lm.Label != "ansible-apply" || !lm.Covers("hollingsworth") || lm.Owner != "eric" || lm.Profile != "ansible-apply-operator" {
+		t.Fatalf("ansible-apply mode %+v", lm)
+	}
+	env["GORDON_ROUTING_CONFIG_FILE"] = file(t, "routing.json", `{"policy":{"ansible_apply_label":"ansible-apply","ansible_apply_projects":["hollingsworth"]}}`)
+	if _, err := LoadWorker(envOf(env)); err == nil || !strings.Contains(err.Error(),
+		"GORDON_ROUTING_CONFIG_FILE: policy ansible_apply_owner is required with ansible_apply_label: only the owner's events start an ansible-apply run") {
+		t.Fatalf("ansible-apply without an owner: %v", err)
+	}
+}
+
 func TestWorkerQueuedLabel(t *testing.T) {
 	env := workerEnv(t)
 	env["GORDON_ROUTING_CONFIG_FILE"] = file(t, "routing.json", `{"policy":{"pr_readiness":true,"queued_label":"queued"}}`)

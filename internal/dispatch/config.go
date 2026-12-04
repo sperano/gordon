@@ -63,8 +63,13 @@ const OpsFamily run.Family = "vikunja-ops"
 // prompt and PR-opener Task pattern.
 const AWSApplyFamily run.Family = "vikunja-aws-apply"
 
+// AnsibleApplyFamily is the Families key of the ansible-apply runs'
+// taskTemplate: like ops runs, they belong to run.VikunjaImplement with
+// their own prompt and PR-opener Task pattern.
+const AnsibleApplyFamily run.Family = "vikunja-ansible-apply"
+
 // labelModeFamilies are the Families keys that name no run.Family.
-var labelModeFamilies = []run.Family{OpsFamily, AWSApplyFamily}
+var labelModeFamilies = []run.Family{OpsFamily, AWSApplyFamily, AnsibleApplyFamily}
 
 // templateFamily is the Families key of a run's taskTemplate.
 func templateFamily(id run.Identity) run.Family {
@@ -73,6 +78,8 @@ func templateFamily(id run.Identity) run.Family {
 		return OpsFamily
 	case id.Family == run.VikunjaImplement && id.AWSApply:
 		return AWSApplyFamily
+	case id.Family == run.VikunjaImplement && id.AnsibleApply:
+		return AnsibleApplyFamily
 	default:
 		return id.Family
 	}

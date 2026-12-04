@@ -13,7 +13,7 @@ func TestLifecycleDefaults(t *testing.T) {
 	}
 	l := c.Lifecycle
 	if l.WriteTokenFile == "" || l.ReconcileInterval != 0 || l.Lookback != DefaultFollowUpLookback ||
-		l.RedispatchAfter != DefaultRedispatchAfter || l.LucarneURL != "" || l.SillageURL != "" {
+		l.RedispatchAfter != DefaultRedispatchAfter || l.LucarneURL != "" || l.SillageURL != "" || l.VerboseStart {
 		t.Fatalf("lifecycle defaults %+v: the writer, no reconciliation, the default window", l)
 	}
 }
@@ -66,6 +66,8 @@ func TestLifecycleRefusals(t *testing.T) {
 			"must be below GORDON_FOLLOWUP_LOOKBACK"},
 		"negative reconcile interval": {map[string]string{"GORDON_VIKUNJA_RECONCILE_INTERVAL": "-1m"},
 			`GORDON_VIKUNJA_RECONCILE_INTERVAL="-1m"`},
+		"bad start notice": {map[string]string{"GORDON_VIKUNJA_START_NOTICE": "loud"},
+			`GORDON_VIKUNJA_START_NOTICE="loud": want "terse" or "verbose"`},
 		"bad lucarne url": {map[string]string{"GORDON_LUCARNE_URL": "lucarne"}, `GORDON_LUCARNE_URL="lucarne"`},
 		"no writer": {map[string]string{"GORDON_VIKUNJA_WRITE_TOKEN_FILE": ""},
 			"GORDON_VIKUNJA_WRITE_TOKEN_FILE is required: Gordon's Vikunja writes need it"},
@@ -106,5 +108,19 @@ func setFiles(t *testing.T, env, set map[string]string) {
 			v = file(t, "r.json", routing)
 		}
 		env[k] = v
+	}
+}
+
+func TestLifecycleStartNotice(t *testing.T) {
+	for v, want := range map[string]bool{StartNoticeTerse: false, StartNoticeVerbose: true} {
+		env := workerEnv(t)
+		env["GORDON_VIKUNJA_START_NOTICE"] = v
+		c, err := LoadWorker(envOf(env))
+		if err != nil {
+			t.Fatalf("GORDON_VIKUNJA_START_NOTICE=%s: %v", v, err)
+		}
+		if c.Lifecycle.VerboseStart != want {
+			t.Fatalf("GORDON_VIKUNJA_START_NOTICE=%s: verbose %v, want %v", v, c.Lifecycle.VerboseStart, want)
+		}
 	}
 }

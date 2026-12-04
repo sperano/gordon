@@ -27,6 +27,12 @@ type HistoryReader interface {
 	History(ctx context.Context, repo string, number int) ([]event.Review, []event.IssueComment, error)
 }
 
+// BranchReader reads a branch's head and the files changed since a
+// commit (upstream.GitHub.BranchSince).
+type BranchReader interface {
+	BranchSince(ctx context.Context, repo, branch, base string) (head string, files []string, truncated bool, err error)
+}
+
 // errNoHistory is a history read with no reader configured.
 var errNoHistory = errors.New("no pull-request history reader")
 
@@ -43,7 +49,12 @@ type StateReader struct {
 	History HistoryReader
 	// Readiness reads the PR readiness state.
 	Readiness Readiness
+	// Branches reads a push-trigger rule's branch for a catch-up.
+	Branches BranchReader
 }
+
+// errNoBranches is a catch-up read with no branch reader configured.
+var errNoBranches = errors.New("no branch reader")
 
 // Read returns the state and the reads' errors, joined. led answers
 // whether an owner request was already handled.
@@ -81,7 +92,26 @@ func (s StateReader) Read(ctx context.Context, ev event.Event, led route.Ledger)
 	if need.Chain && st.Task != nil && (route.Router{Config: s.Config}).ChainTask(*st.Task) {
 		errs = append(errs, s.readChain(ctx, &st))
 	}
+	if need.PushCatchUp && st.Task != nil && (route.Router{Config: s.Config}).CatchUpTask(*st.Task) {
+		errs = append(errs, s.readPushHead(ctx, &st))
+	}
 	return st, errors.Join(errs...)
+}
+
+// readPushHead reads the branch of the rule that created the done task,
+// since the commit the task recorded; a failure leaves it unread, which
+// the router answers with retry.
+func (s StateReader) readPushHead(ctx context.Context, st *route.State) error {
+	if s.Branches == nil {
+		return errNoBranches
+	}
+	rule, mark, _ := route.Router{Config: s.Config}.PushTaskMark(*st.Task)
+	head, files, truncated, err := s.Branches.BranchSince(ctx, rule.Repository, rule.Branch, mark.SHA)
+	if err != nil {
+		return err
+	}
+	st.PushHead = &route.PushHead{SHA: head, Files: files, Truncated: truncated}
+	return nil
 }
 
 func (s StateReader) readParents(ctx context.Context, st *route.State) error {

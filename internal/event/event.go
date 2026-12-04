@@ -122,7 +122,7 @@ type Task struct {
 	// Relations are the task's related tasks, fresh reads only.
 	Relations Relations `json:"relations,omitzero"`
 	// CreatedBy is the username of the task's creator: a label mode (ops,
-	// aws-apply) starts only on its owner's tasks.
+	// aws-apply, ansible-apply) starts only on its owner's tasks.
 	CreatedBy string `json:"created_by,omitempty"`
 	// LabelCreators maps each label title to the usernames that created
 	// a label of that title on the task (a fresh read only): an auto-merge
@@ -179,6 +179,40 @@ type GitHub struct {
 	// CheckRunHeadSHA is a check_run's head_sha: the head whose pull
 	// requests the readiness family decides.
 	CheckRunHeadSHA string
+	// Push is a push delivery's ref, commit and files; nil otherwise.
+	Push *Push
+}
+
+// Push is what the push-trigger rules route a push on.
+type Push struct {
+	// Ref is the pushed ref (refs/heads/<branch>, refs/tags/<tag>).
+	Ref string
+	// After is the commit the ref points to after the push: all zeros
+	// when the push deleted the ref.
+	After string
+	// Deleted is the payload's deleted flag.
+	Deleted bool
+	// Files are the paths the push's commits added, removed or modified,
+	// each once, in payload order.
+	Files []string
+	// Truncated is a payload listing GitHub's maximum of commits: Files
+	// may miss what the commits past them changed.
+	Truncated bool
+}
+
+// branchRefPrefix starts a branch's ref.
+const branchRefPrefix = "refs/heads/"
+
+// Valid reports a push with a ref and a full after commit.
+func (p Push) Valid() bool { return p.Ref != "" && IsCommitSHA(p.After) }
+
+// Branch is the pushed branch, "" for a ref that is no branch (a tag).
+func (p Push) Branch() string {
+	b, ok := strings.CutPrefix(p.Ref, branchRefPrefix)
+	if !ok {
+		return ""
+	}
+	return b
 }
 
 // PullRequest is a GitHub pull-request snapshot, from a delivery or a

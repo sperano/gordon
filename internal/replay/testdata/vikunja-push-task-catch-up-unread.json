@@ -1,0 +1,85 @@
+{
+  "description": "A rule's done task whose branch could not be read is decided again later.",
+  "delivery": {
+    "source": "vikunja",
+    "body": {
+      "event_name": "task.updated",
+      "time": "2026-12-04T08:00:00Z",
+      "data": {
+        "task": {
+          "id": 5005,
+          "project_id": 1,
+          "done": true,
+          "description": "<p>Run it.</p>\n<p><code>gordon:push-task=agentshared@1a2b3c4d5e6f708192a3b4c5d6e7f8091a2b3c4d</code></p>",
+          "assignees": [
+            {
+              "username": "claude-opus"
+            }
+          ]
+        },
+        "doer": {
+          "username": "gordon"
+        }
+      }
+    }
+  },
+  "state": {
+    "task": {
+      "id": 5005,
+      "project_id": 1,
+      "description": "<p>Run it.</p>\n<p><code>gordon:push-task=agentshared@1a2b3c4d5e6f708192a3b4c5d6e7f8091a2b3c4d</code></p>",
+      "done": true,
+      "labels": [
+        "auto-merge"
+      ],
+      "assignees": [
+        "claude-opus"
+      ],
+      "buckets": [
+        "Done"
+      ],
+      "created_by": "gordon"
+    }
+  },
+  "ledger": {},
+  "push_tasks": [
+    {
+      "name": "agentshared",
+      "repository": "sperano/hollingsworth",
+      "branch": "main",
+      "paths": [
+        "helm/kelos/agentshared/**"
+      ],
+      "project_id": 1,
+      "title": "Sync agentshared from hollingsworth {short_sha}",
+      "description": "<p>Run <code>scripts/sync-agents-shared</code> and open the PR.</p>",
+      "labels": [
+        "auto-merge"
+      ],
+      "agent": "claude-opus"
+    }
+  ],
+  "expect": {
+    "outcome": "retry",
+    "delivery_key": "vikunja/task.updated/5005/a9592702175d08f7308c3f49c6710c95",
+    "request_key": "vikunja/task/5005",
+    "families": [
+      {
+        "family": "vikunja-implement",
+        "project": "dotfiles",
+        "outcome": "ignore",
+        "reason": "task-done"
+      },
+      {
+        "family": "push-task-catch-up",
+        "outcome": "retry",
+        "reason": "state-unavailable"
+      }
+    ],
+    "doing": {
+      "task_id": 5005,
+      "entry": 0,
+      "in_doing": false
+    }
+  }
+}

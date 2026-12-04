@@ -64,7 +64,7 @@ type Resolved struct {
 	Capabilities     []Capability `json:"capabilities"`
 }
 
-var modes = []Mode{ModeImplement, ModeDiscuss, ModeFollowUp, ModeAnswer, ModeReview, ModeOps, ModeAWSApply}
+var modes = []Mode{ModeImplement, ModeDiscuss, ModeFollowUp, ModeAnswer, ModeReview, ModeOps, ModeAWSApply, ModeAnsibleApply}
 
 // Resolve returns the run's profile, or an *Error.
 func (c Config) Resolve(r Request) (Resolved, error) {

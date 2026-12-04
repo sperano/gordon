@@ -92,6 +92,7 @@ client address to `X-Forwarded-For` (nginx `$proxy_add_x_forwarded_for`).
 | `GORDON_VIKUNJA_WRITE_TOKEN_FILE` | required | the token the Vikunja lifecycle writes with (labels, buckets, assignees, reactions, comments), Gordon Cole's (`policy.vikunja_service_user`): only that user's comments count as Gordon's notices. The worker is also refused with an empty `policy.vikunja_service_user`, `policy.vikunja_web_url` or `policy.cancel_reaction`. Re-read per request, so a rotated Secret applies without a restart |
 | `GORDON_VIKUNJA_RECONCILE_INTERVAL` | `0` (off) | pace of the Vikunja reconciliation: every open task of the configured projects (and every done one still labelled `in progress`, `action-needed` or `policy.queued_label`) whose state the router may act on is queued as a synthetic `task.updated`, once per state; owner `/gordon` comments of the window that no delivery brought are queued too. Needs a read token that may list tasks (`tasks.read_all`) |
 | `GORDON_FOLLOWUP_LOOKBACK`, `GORDON_FOLLOWUP_REDISPATCH_AFTER` | `12h`, `2m` | the window of the owner requests the reconciliation recovers: older than the second (the webhook may still be on its way), younger than the first |
+| `GORDON_VIKUNJA_START_NOTICE` | `terse` | the Vikunja start notice's form: `terse` posts only the Kelos Task's name, linked to its Lucarne run (plain, without `GORDON_LUCARNE_URL`); `verbose` posts the opener, the discuss line, the MODEL / EFFORT / KELOS TASK table, the `lucarne / sillage` links and the closer. Both end with the same markers. Pull request start notices are always verbose. Any other value refuses the worker. sillage parses only the verbose form as a start announcement |
 | `GORDON_LUCARNE_URL`, `GORDON_LUCARNE_CLUSTER`, `GORDON_SILLAGE_URL` | empty | the start and failure notices' private links (`<lucarne>/runs/<cluster>/kelos-agents/<Task uid>`, `<sillage>/task/<Vikunja host>/<task id>`, on a pull request `<sillage>/open?url=<PR URL>`, only on a private repository); unset, no link |
 | `GORDON_GITHUB_APP_DIR` | required | directory of the GitHub App's keys, one file each: `appID`, `installationID`, `privateKey` (PEM, PKCS#1 or PKCS#8; the `github-app` Secret). Every GitHub write uses an installation token narrowed to its repository and that write's permissions, minted once per scope and cached until near expiry. Every GitHub read (pull requests, files, reviews, comments, listings) uses one installation token per repository narrowed to `contents`, `pull_requests`, `checks` and `metadata`: read, cached and renewed the same way, so reads count against the App's rate limit, not a user's; a refused mint fails the read as `unauthorized`, a rate-limited one (429, or 403 with `X-RateLimit-Remaining: 0` or `Retry-After`) as `rate_limited`; only the rate-limited read is retried (an `unauthorized` one is left to the router, as a refusal a retry cannot fix). Either failure is held for a minute per scope: later calls of that repository and permission set fail with it without minting again |
 | `GORDON_GITHUB_RECONCILE_INTERVAL` | `0` (off) | pace of the GitHub reconciliation: for each configured repository's open pull requests by a pull-request author, the owner's `/gordon` comments, inline comments and reviews and each review bot's latest review with a body, not handled yet, and those pull requests closed from an agent branch, are queued as synthetic deliveries, each once |
@@ -136,7 +137,7 @@ in `internal/dispatch/testdata/tasks`.
 | `comments`, `comments_max_bytes` | quote `GET /tasks/{id}/comments` as `Context.comments` (default cap 256 KiB; a failed or larger read is quoted empty, as the legacy `failurePolicy: Ignore`) |
 | `core_labels` | exact, unpadded Vikunja or GitHub label names mapped to positive whole-core CPU requests; after the family, Workspace, profile and variant pod pieces are composed, a selection replaces only the resulting `resources.requests.cpu`; unconfigured labels are inert, aliases for one value may coexist, and labels selecting different values reject the Task |
 | `common_secrets` | Secrets every profile may reference (the admission policy's `commonSecrets`: runner credentials, the variants' Vikunja and Authentik identities, Gordon's own, the run-link token) |
-| `families` | per family (`vikunja-implement`, `vikunja-discuss`, `vikunja-followup`, `vikunja-followup-answer`, `vikunja-followup-discuss`, `pr-followup`, `pr-review`, `vikunja-ops`, the ops runs' template: the `vikunja-ops-*` spawners' `taskTemplate`, and `vikunja-aws-apply`, the aws-apply runs' template; each is required once its mode is on, and a run of the mode without it is rejected `task-spec-no-task-template`): `prompt`, `labels`, `annotations`, `agent_configs` (`@project` and `@vikunja` expand to the project's and the variant's), `ttl_seconds_after_finished`, `pod_failure_policy`, `pod` |
+| `families` | per family (`vikunja-implement`, `vikunja-discuss`, `vikunja-followup`, `vikunja-followup-answer`, `vikunja-followup-discuss`, `pr-followup`, `pr-review`, `vikunja-ops`, the ops runs' template: the `vikunja-ops-*` spawners' `taskTemplate`, `vikunja-aws-apply`, the aws-apply runs' template, and `vikunja-ansible-apply`, the ansible-apply runs' template; each is required once its mode is on, and a run of the mode without it is rejected `task-spec-no-task-template`): `prompt`, `labels`, `annotations`, `agent_configs` (`@project` and `@vikunja` expand to the project's and the variant's), `ttl_seconds_after_finished`, `pod_failure_policy`, `pod` |
 | `workspaces`, `profiles`, `variants` | pod pieces per Workspace (keyed by the project's writing Workspace; they apply to its read-only copy too), per execution profile (with the `secrets` it grants and its reserved pod `labels`, which nothing else may set) and per variant (`agent_config_suffix`, `vikunja_agent_config`, `pod`). Every routing variant and profile needs an entry, `{}` at least: a run without one is rejected (`task-spec-unknown-variant`, `task-spec-unknown-profile`) |
 | `pod` (each piece) | `labels` (profiles only), `resources`, `affinity`, `env`, `extraInitContainers`, `lastInitContainers`, `volumes`, `volumeMounts`: `resources` and `affinity` objects, each list entry an object with a `name`. Lists concatenate family, Workspace, profile, variant, then volumes repeated by `name` and volume mounts repeated by `mountPath` collapse to the first when equal and reject the Task (`task-spec-pod-invalid`) when they differ; an `env` entry, top-level or in an init container's `env`, marked `"gordonOmitIfEmpty": true` is dropped when its rendered `value` is empty and it has no `valueFrom` (a kept one loses the key), and the key is refused anywhere else; every piece's `lastInitContainers` come after every piece's `extraInitContainers` (the family's `pr-opener` after the puckdb profile's `test-postgres`, as the spawners order them) |
 | `limits` | `default` and per-`variants` caps on unfinished, non-`Waiting` Tasks per variant (`vikunja.spe.quebec/variant`, legacy Tasks included); a Task still without a phase 15 minutes (`submit.UnstartedGrace`) after its creation was refused by the controller and is not counted, but logged and reported by `gordon_kelos_unstarted_tasks`; `0` is unbounded; a `variants` key not in `variants` is refused |
@@ -173,10 +174,84 @@ Push builds are fonderie's (`sperano/fonderie`; Hollingsworth's
 `helm/fonderie`), which receives the GitHub `push` deliveries itself and
 queues the builds. Gordon submits no image build: the `image-build-push`
 family, its catalogue and the `image-build-runner` profile are gone, and a
-`push` delivery, to any repository, is ignored `family-not-routed`. A
+`push` delivery to a repository with no push-trigger rule is ignored
+`family-not-routed`. A
 routing configuration still holding `image_builds` loads, and the block is
 ignored (above). Build requests (the `image-build` source) stay
-`kelos-owned`.
+`kelos-owned`. A push to a repository with a push-trigger rule is the
+`push-task` family's (below).
+
+## Push-trigger rules
+
+The routing configuration's `push_tasks` (`profile.PushTask`, none by
+default) create a Vikunja task when a push to a branch touches a path:
+
+```json
+{"push_tasks": [{
+  "name": "agentshared",
+  "repository": "sperano/hollingsworth",
+  "branch": "main",
+  "paths": ["helm/kelos/agentshared/**"],
+  "project_id": 1,
+  "title": "Sync agentshared from hollingsworth {short_sha}",
+  "description": "<p>Run <code>scripts/sync-agents-shared</code>, then open the PR.</p>",
+  "labels": ["auto-merge"],
+  "agent": "claude-opus"
+}]}
+```
+
+| Field | |
+|---|---|
+| `name` | `[a-z0-9-]`, at most 40 characters, unique: the task's mark and the action key carry it |
+| `repository`, `branch` | `owner/name` and an exact branch name (no glob) |
+| `paths` | at least one file pattern: `*` and `?` stay within a segment, `**` spans directories, no `{a,b}` |
+| `project_id` | a configured project: its card in Doing starts the implementation run there |
+| `title`, `description` | `{short_sha}` (7 characters), `{sha}`, `{repository}` and `{branch}` are replaced; the description is HTML |
+| `labels` | each must be visible to Gordon's Vikunja user; `in_progress_label`, `no_agent_label` and `chain_label` are refused (the task would never start) |
+| `agent` | a configured variant with access to the project |
+
+A rule failing a check that needs no Vikunja read (all but the labels'
+visibility and the agent's access) stops the worker at start.
+
+- **Push** (`push-task`): a push to the rule's repository and branch whose
+  commits changed a file a pattern matches queues `create-push-task` for
+  the rule and the pushed commit (`after`). A tag or deleting push is
+  ignored (`push-not-a-branch`, `push-deleted`), another branch or no
+  matching file `push-not-matched`, a repository without a rule
+  `family-not-routed`. GitHub lists at most 2048 commits in a push
+  payload: a payload listing that many counts as matching every rule of
+  the branch, since a file changed only by a commit past them is not
+  seen.
+- **Create** (`create-push-task`, the Vikunja write token): Gordon lists
+  the project's tasks it created (author
+  `policy.vikunja_service_user`) carrying the rule's mark,
+  `gordon:push-task=<rule>@<sha>`, written as the description's last
+  line. An undone one for another commit is the dedupe: nothing is
+  created, since its agent syncs from the branch when it runs. Otherwise
+  it creates the task assigned to `agent` (in the create, so the project's
+  auto-assignment does not add a second agent). Only this listing and the
+  create hold a lock on the project. After it, Gordon adds `labels`,
+  assigns `agent` if the create did not, takes any other agent user off,
+  and moves the card to Doing in every manual Kanban view; a retry skips
+  the labels and assignments already made. It does not add the
+  in-progress label: that would keep the implementation run from
+  starting. The card entering Doing starts it as for any task, and the
+  run's claim adds in progress once its Task is submitted. A lost create
+  is found again by its mark and finished, never repeated.
+- **Label not visible**: when Gordon's user cannot see one of `labels`,
+  nothing is created; the action is dead-lettered, logged at error
+  (`push task not created: label not visible to Gordon's Vikunja user`,
+  with `rule` and `label`) and counted by
+  `gordon_push_task_label_missing_total`.
+- **Catch-up** (`push-task-catch-up`): a `task.updated` of a done task
+  Gordon created with a rule's mark (in that rule's project) reads the
+  branch's head and the files changed since the marked commit
+  (`GET /repos/{repo}/branches/{branch}`, then
+  `/compare/{sha}...{head}`, as the App with read-only Contents). When
+  the head moved and a changed file matches the rule's paths (or GitHub
+  lists its cap of 300 files), the rule's task is created for the head,
+  with the same dedupe; otherwise `push-task-current`. A branch that
+  cannot be read retries the delivery.
 
 ## Vikunja lifecycle (Gordon 06)
 
@@ -197,7 +272,7 @@ pr-open notice promises a ready-to-merge one).
   unknown or inaccessible user. The executor rechecks assignment, labels,
   and project before writing, so a retry never adds a second assignee.
 - **Blockers and claims** (`vikunja-implement`, `vikunja-discuss`): a run
-  (an ops or aws-apply run aside, below) waits, unsubmitted, while a task blocking it (any project) is open; a
+  (an ops, aws-apply or ansible-apply run aside, below) waits, unsubmitted, while a task blocking it (any project) is open; a
   blocker getting done requeues the tasks it blocked. Once submitted, the
   run claims the task: `in progress` (not on a card dragged back since),
   the stale `agent-error` and `action-needed` labels off, Doing in every
@@ -240,6 +315,22 @@ pr-open notice promises a ready-to-merge one).
   refuses the ops mode (its profile must grant `aws-apply`), and also an
   aws-apply label or profile equal to the ops mode's, on or off, and the `aws-apply` capability in any profile but
   `aws_apply_profile`.
+- **Ansible apply runs** (`vikunja-implement`): the same owner-only
+  contract with its own keys: `policy.ansible_apply_label`,
+  `policy.ansible_apply_owner`, `policy.ansible_apply_projects` and
+  `ansible_apply_profile` give the run
+  `vik-<task>-<project>-ansible-apply-<short variant>` (mode
+  `ansible-apply`, template `vikunja-ansible-apply`), refused as
+  `ansible-apply-creator-not-owner` or `ansible-apply-doer-not-owner`; a
+  blocked one is submitted at once, its pod waiting for the blockers, so
+  the `vikunja-ansible-apply` family needs the `wait-for-blockers` init
+  container. `discuss` wins over it; a task carrying its label with the
+  ops or the aws-apply label, in a project both modes cover, runs nothing
+  (`conflicting-label-modes`). The worker refuses it as it refuses the
+  ops and aws-apply modes (its profile must grant `ansible-apply`), and
+  also an ansible-apply label or profile equal to either other mode's, on
+  or off, and the `ansible-apply` capability in any profile but
+  `ansible_apply_profile`.
 - **Drag-cancel** (`vikunja-drag-cancel`): a card in the backlog bucket
   and in no Doing bucket, its PR not open, with a live run: the runs are
   cancelled under the admission lock (a queued submission is never
@@ -314,6 +405,7 @@ pr-open notice promises a ready-to-merge one).
 | `vikunja-queued` | the write token; `policy.queued_label` and its label in Vikunja; the reconciliation for stale labels |
 | `vikunja-doing-unassigned` | the write token; the reconciliation for cards already in Doing |
 | `vikunja-cost` | the write token; `GORDON_SILLAGE_API_URL` and egress to Sillage |
+| `push-task`, `push-task-catch-up` | the write token; `push_tasks` in the routing configuration; `push` deliveries of the rules' repositories; the App's read installation on them (catch-up); each rule's labels visible to Gordon's user and its agent with access to the project |
 
 ## GitHub lifecycle (Gordon 08, 08b)
 
@@ -351,9 +443,10 @@ routing configuration's `policy` carries the round caps
   queues each confirmed conflict as a synthetic `pull_request` delivery
   (action `gordon-conflict`, which only a synthetic delivery is routed
   with); the router re-reads the pull request and submits
-  `vik-<task>-<workspace>-conflict-<PR>-<base8>-<head8>` (on a branch
-  other than `kelos/vikunja-<task>`, or past the 63-character limit,
-  `pr-<route hash>-conflict-<PR>-<base8>-<head8>`) while it is still the
+  `vik-<task>-<workspace>-conflict-<PR>-<base8>-<head8>` (past the
+  63-character limit, the workspace's 8-hex SHA-256 code in place of the
+  workspace; on a branch other than `kelos/vikunja-<task>`,
+  `notask-<route hash>-conflict-<PR>-<base8>-<head8>`) while it is still the
   same open agent PR in conflict on the same base and head (a moved
   episode is stale, mergeability still computing a retry), on the head
   branch, in the PR's `kelos:` variant (none: ignored; two: a conflict),
@@ -385,6 +478,17 @@ routing configuration's `policy` carries the round caps
   finish in `run_completions` (family, project, Task uid, phase,
   completion time and the Task's outputs, the agent's `response` left
   out), once: the usage accounting's (Gordon 10) input.
+- **Merge-close** (`merge-close`): a merged agent PR marks its Vikunja
+  task done, takes the lifecycle labels off and posts the merged notice;
+  then, when the task has a comment (by anyone but
+  `policy.vikunja_service_user`) whose first line is an after-merge
+  heading (a line ending with a colon, "Once the PR is merged, run:",
+  "After merge:", or the phrase alone, "Post-merge"; a sentence such as
+  "After merging I will watch the deploy" is not one), Gordon reposts the latest one, linking
+  the PR and the original, with its HTML comments dropped so a marker in
+  them is never trusted as Gordon's. A steps comment is reposted once
+  (`<!-- gordon:merge-steps comment=<id> -->`): a later PR of the task
+  merged without new steps reposts nothing.
 - **Recovery**: with `GORDON_GITHUB_RECONCILE_INTERVAL`, missed owner
   requests, review-bot findings and merge-closes are queued again (see
   the variable). Their request keys are the webhooks', so nothing is
@@ -555,9 +659,9 @@ Hollingsworth (Gordon 13 deploys it):
   `gordon_readiness_reconcile_runs_total{result}`, `gordon_readiness_reconcile_queued_total`,
   `gordon_limit_restart_decisions_total{result}` (`restarted`, `superseded`, `gave-up`, `name-too-long`, `none`),
   `gordon_cost_notice_checks_total{result}` (`published`, `updated`, `unchanged`, `waiting`, `settled`,
-  `unavailable`, `incompatible`, `raced`, `expired`),
+  `unavailable`, `incompatible`, `raced`, `expired`), `gordon_push_task_label_missing_total`,
   plus the Go and process collectors. `gordon_action_attempts_total`'s
-  `kind` includes `assign`, `sync-label`, `cancel-run`, `supersede-reviews`, `notify`, `merge-pull-request` and `publish-cost`.
+  `kind` includes `assign`, `sync-label`, `cancel-run`, `supersede-reviews`, `notify`, `merge-pull-request`, `publish-cost` and `create-push-task`.
 
 Suggested alerts: `gordon_queue_oldest_age_seconds{state="pending"}` above
 the retry cap, any `gordon_queue_depth{state="failed"}` or
@@ -566,7 +670,8 @@ several intervals (`gordon_vikunja_reconcile_runs_total{result="error"}`,
 `gordon_github_reconcile_runs_total{result="error"}`,
 `gordon_conflict_reconcile_runs_total{result="error"}` and
 `gordon_readiness_reconcile_runs_total{result="error"}` too, once on), `gordon_limit_restart_decisions_total{result="gave-up"}`,
-`gordon_cost_notice_checks_total{result=~"unavailable|incompatible"}` rising for an hour, `gordon_intake_requests_total{result="unavailable"}`,
+`gordon_cost_notice_checks_total{result=~"unavailable|incompatible"}` rising for an hour,
+any `gordon_push_task_label_missing_total`, `gordon_intake_requests_total{result="unavailable"}`,
 `gordon_kelos_submissions_total{result="refused"}` (the Kelos API refused
 a submission's request: the lookup or the admission list before the
 create, through RBAC or authentication, or the create, admission included).
