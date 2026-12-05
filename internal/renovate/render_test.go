@@ -120,3 +120,16 @@ func TestDescriptionImagesBecomeLinks(t *testing.T) {
 		t.Fatalf("description %q, want %q and no img", got, want)
 	}
 }
+
+// TestDescriptionImageInLinkBecomesText: an image inside a link (a badge)
+// keeps the outer link and becomes its alt text or else its URL, so no
+// link is nested in another and no img is left.
+func TestDescriptionImageInLinkBecomesText(t *testing.T) {
+	body := "### Release Notes\n\n[![badge](https://e.x/p.png)](https://h.x/a) [![](https://e.x/q.png)](https://h.x/b)\n\n### Configuration\n"
+	got := Description(PullRequest{Repository: "o/r", Number: 1, URL: "https://u", Body: body},
+		Update{Package: "p", From: "1", To: "2"})
+	want := `<p><a href="https://h.x/a">badge</a> <a href="https://h.x/b">https://e.x/q.png</a></p>`
+	if !strings.Contains(got, want) || strings.Contains(got, "<img") {
+		t.Fatalf("description %q, want %q and no img", got, want)
+	}
+}
