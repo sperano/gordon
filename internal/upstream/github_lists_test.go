@@ -170,3 +170,42 @@ func TestListStopsAtThePageBound(t *testing.T) {
 		t.Fatalf("endless listing: %v, want invalid", err)
 	}
 }
+
+func TestReviewHasComments(t *testing.T) {
+	var queries []string
+	c, _ := client(t, ProviderGitHub, func(w http.ResponseWriter, r *http.Request) {
+		queries = append(queries, r.URL.Path+"?"+r.URL.RawQuery)
+		switch r.URL.Path {
+		case "/repos/sperano/vigie/pulls/4/reviews/88/comments":
+			fmt.Fprint(w, `[{"id":1,"body":"here","pull_request_review_id":88}]`)
+		case "/repos/sperano/vigie/pulls/4/reviews/89/comments":
+			fmt.Fprint(w, `[]`)
+		default:
+			http.NotFound(w, r)
+		}
+	})
+	gh := GitHub{c}
+	if got, err := gh.ReviewHasComments(ctx, "sperano/vigie", 4, 88); err != nil || !got {
+		t.Errorf("review with an inline comment: %v, %v; want true", got, err)
+	}
+	if got, err := gh.ReviewHasComments(ctx, "sperano/vigie", 4, 89); err != nil || got {
+		t.Errorf("review without inline comments: %v, %v; want false", got, err)
+	}
+	want := []string{"/repos/sperano/vigie/pulls/4/reviews/88/comments?per_page=1",
+		"/repos/sperano/vigie/pulls/4/reviews/89/comments?per_page=1"}
+	if !reflect.DeepEqual(queries, want) {
+		t.Errorf("queries %v, want %v", queries, want)
+	}
+	if _, err := gh.ReviewHasComments(ctx, "sperano/vigie", 4, 90); ClassOf(err) != NotFound {
+		t.Errorf("missing review: %v", err)
+	}
+	if _, err := gh.ReviewHasComments(ctx, "../x", 4, 88); ClassOf(err) != Invalid {
+		t.Errorf("unsafe repository: %v", err)
+	}
+	if _, err := gh.ReviewHasComments(ctx, "sperano/vigie", 4, 0); ClassOf(err) != Invalid {
+		t.Errorf("no review id: %v", err)
+	}
+	if len(queries) != len(want)+1 {
+		t.Errorf("invalid reads reached GitHub: %v", queries)
+	}
+}

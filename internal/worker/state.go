@@ -34,6 +34,15 @@ type BranchReader interface {
 	BranchSince(ctx context.Context, repo, branch, base string) (head string, files []string, truncated bool, err error)
 }
 
+// ReviewReader reads whether a submitted review has inline comments
+// (upstream.GitHub.ReviewHasComments).
+type ReviewReader interface {
+	ReviewHasComments(ctx context.Context, repo string, number int, review int64) (bool, error)
+}
+
+// errNoReviews is a review read with no reader configured.
+var errNoReviews = errors.New("no review reader")
+
 // errNoHistory is a history read with no reader configured.
 var errNoHistory = errors.New("no pull-request history reader")
 
@@ -52,6 +61,8 @@ type StateReader struct {
 	Readiness Readiness
 	// Branches reads a push-trigger rule's branch for a catch-up.
 	Branches BranchReader
+	// Reviews reads an owner's bodyless review's inline comments.
+	Reviews ReviewReader
 }
 
 // errNoBranches is a catch-up read with no branch reader configured.
@@ -76,6 +87,9 @@ func (s StateReader) Read(ctx context.Context, ev event.Event, led route.Ledger)
 	}
 	if need.History {
 		errs = append(errs, s.readHistory(ctx, ev, &st))
+	}
+	if need.ReviewInline {
+		errs = append(errs, s.readReviewInline(ctx, ev, &st))
 	}
 	if need.Readiness {
 		errs = append(errs, s.readReadiness(ctx, ev, &st))
@@ -148,6 +162,22 @@ func (s StateReader) readHistory(ctx context.Context, ev event.Event, st *route.
 		return err
 	}
 	st.History = &route.PRHistory{Reviews: reviews, Comments: comments}
+	return nil
+}
+
+// readReviewInline reads whether the event's review has inline
+// comments; a failure leaves it unread, which the router answers with
+// retry.
+func (s StateReader) readReviewInline(ctx context.Context, ev event.Event, st *route.State) error {
+	if s.Reviews == nil {
+		return errNoReviews
+	}
+	gh := ev.GitHub
+	inline, err := s.Reviews.ReviewHasComments(ctx, gh.Repository, gh.PullRequest.Number, gh.CommentID)
+	if err != nil {
+		return err
+	}
+	st.ReviewInline = &inline
 	return nil
 }
 

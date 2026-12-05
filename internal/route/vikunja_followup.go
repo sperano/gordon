@@ -7,14 +7,15 @@ import (
 	"github.com/sperano/gordon/internal/run"
 )
 
-// taskComment routes a Vikunja `/gordon` comment: an owner follow-up on a
-// task (commentspawners.yaml). The mode follows the fresh labels: discuss
+// taskComment routes a Vikunja `/gordon` comment, or an implicit one
+// (implicitTaskComment): an owner follow-up on a task
+// (commentspawners.yaml). The mode follows the fresh labels: discuss
 // answers read-only, `in progress` or `pr open` works on the task's
 // branch, anything else answers without a branch.
 func (r Router) taskComment(ev event.Event, st State, led Ledger) Decision {
 	p, c := r.Config.Policy, ev.Vikunja.Comment
 	if !isRequest(c.Body, p.Trigger, true) {
-		return Decision{Outcome: Ignore, Reason: ReasonNotARequest}
+		return r.implicitTaskComment(ev, st, led)
 	}
 	if ev.Actor != p.VikunjaOwner {
 		return Decision{Outcome: Reject, Reason: ReasonNotOwner}
@@ -44,16 +45,51 @@ func (r Router) taskComment(ev event.Event, st State, led Ledger) Decision {
 		unanswered(&fd, b.outcome, b.reason, st.Task.ID, c.ID, react)
 		return Decision{Families: []FamilyDecision{fd}}
 	}
-	variant, _ := r.assignment(*st.Task)
-	id := run.Identity{Family: family, Project: proj.Name, Variant: variant, TaskID: st.Task.ID, CommentID: c.ID}
-	if rn, submit, ok := r.submit(&fd, led, id, profile.Request{Project: proj.Name, Variant: variant, Mode: mode}); ok {
-		fd.Actions = append(fd.Actions, react)
-		if family == run.VikunjaFollowUpDiscuss {
-			fd.Actions = append(fd.Actions, action.New(action.React, action.VikunjaComment(c.ID), reactionTalk))
-		}
-		r.announce(&fd, *st.Task, rn, submit)
-	}
+	r.followUp(&fd, led, proj, *st.Task, c.ID, mode)
 	return Decision{Families: []FamilyDecision{fd}}
+}
+
+// implicitTaskComment routes an owner comment without the trigger
+// (ImplicitVikunjaRequest). One that is no request is ignored silently:
+// no 👀 and no unanswered notice, unlike a `/gordon` comment.
+func (r Router) implicitTaskComment(ev event.Event, st State, led Ledger) Decision {
+	p, c := r.Config.Policy, ev.Vikunja.Comment
+	if _, known := r.Config.Project(ev.Vikunja.Task.ProjectID); !known || !p.ImplicitRequests || ev.Actor != p.VikunjaOwner {
+		return Decision{Outcome: Ignore, Reason: ReasonNotARequest}
+	}
+	if led.HandledRequest(ev.RequestKey) {
+		return Decision{Outcome: Duplicate, Reason: ReasonRequestHandled}
+	}
+	if st.Task == nil {
+		return Decision{Outcome: Retry, Reason: ReasonStateUnavailable}
+	}
+	proj, known, _ := r.projectOf(ev.Vikunja.Task.ProjectID, st.Task)
+	if !known {
+		return Decision{Outcome: Ignore, Reason: ReasonProjectNotConfigured}
+	}
+	if b := r.followUpBlocker(*st.Task, *st.Task); b != nil {
+		return Decision{Outcome: Ignore, Reason: b.reason}
+	}
+	family, mode := r.followUpMode(*st.Task)
+	fd := r.family(family, proj.Name)
+	r.followUp(&fd, led, proj, *st.Task, c.ID, mode)
+	return Decision{Families: []FamilyDecision{fd}}
+}
+
+// followUp submits the follow-up run of the owner's comment on task t,
+// with its 👀 (and 💬 for a discuss answer) and start notice.
+func (r Router) followUp(fd *FamilyDecision, led Ledger, proj profile.Project, t event.Task, comment int64, mode profile.Mode) {
+	variant, _ := r.assignment(t)
+	id := run.Identity{Family: fd.Family, Project: proj.Name, Variant: variant, TaskID: t.ID, CommentID: comment}
+	rn, submit, ok := r.submit(fd, led, id, profile.Request{Project: proj.Name, Variant: variant, Mode: mode})
+	if !ok {
+		return
+	}
+	fd.Actions = append(fd.Actions, action.New(action.React, action.VikunjaComment(comment), reactionEyes))
+	if fd.Family == run.VikunjaFollowUpDiscuss {
+		fd.Actions = append(fd.Actions, action.New(action.React, action.VikunjaComment(comment), reactionTalk))
+	}
+	r.announce(fd, t, rn, submit)
 }
 
 func (r Router) followUpMode(t event.Task) (run.Family, profile.Mode) {

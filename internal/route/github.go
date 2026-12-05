@@ -1,6 +1,7 @@
 package route
 
 import (
+	"errors"
 	"regexp"
 	"slices"
 	"strings"
@@ -32,8 +33,8 @@ var requestActions = map[event.Kind]string{
 	event.GitHubReview:        "submitted",
 }
 
-// prComment routes a PR follow-up request: the owner's `/gordon` comment,
-// inline comment or review, or a review bot's findings
+// prComment routes a PR follow-up request: the owner's `/gordon` or
+// implicit comment, inline comment or review, or a review bot's findings
 // (followupspawners.yaml).
 func (r Router) prComment(ev event.Event, st State, led Ledger) Decision {
 	gh := ev.GitHub
@@ -62,6 +63,11 @@ func (r Router) prComment(ev event.Event, st State, led Ledger) Decision {
 	}
 	if st.PullRequest == nil {
 		return Decision{Outcome: Retry, Reason: ReasonStateUnavailable}
+	}
+	if owner && !isRequest(gh.Body, r.Config.Policy.Trigger, false) {
+		if o, why := r.implicitGate(ev, st); why != "" {
+			return Decision{Outcome: o, Reason: why}
+		}
 	}
 	fd := r.family(run.PRFollowUp, proj.Name)
 	pr := *st.PullRequest
@@ -100,6 +106,9 @@ func (r Router) classify(ev event.Event, st State) (bool, string) {
 		}
 		return true, ""
 	}
+	if r.implicitCandidate(prCommentOf(ev)) {
+		return true, "" // gated on the fresh pull request by implicitGate
+	}
 	if ev.Kind != event.GitHubReview {
 		return false, ReasonNotARequest
 	}
@@ -112,6 +121,34 @@ func (r Router) classify(ev event.Event, st State) (bool, string) {
 		}
 	}
 	return false, ReasonNotARequest
+}
+
+// errInlineUnread is a bodyless review whose inline comments were not
+// read.
+var errInlineUnread = errors.New("review inline comments unread")
+
+// implicitGate checks an owner comment without the trigger against the
+// fresh pull request (ImplicitGitHubRequest). One that is no request is
+// ignored silently: no 👀, unlike a `/gordon` comment.
+func (r Router) implicitGate(ev event.Event, st State) (Outcome, string) {
+	ok, err := r.ImplicitGitHubRequest(prCommentOf(ev), *st.PullRequest, func() (bool, error) {
+		if st.ReviewInline == nil {
+			return false, errInlineUnread
+		}
+		return *st.ReviewInline, nil
+	})
+	switch {
+	case err != nil:
+		return Retry, ReasonStateUnavailable
+	case !ok:
+		return Ignore, ReasonNotARequest
+	}
+	return "", ""
+}
+
+func prCommentOf(ev event.Event) PRComment {
+	gh := ev.GitHub
+	return PRComment{Author: ev.Actor, Body: gh.Body, Kind: gh.CommentKind, ReviewID: gh.ReviewID}
 }
 
 // botRequest is "" when the bot's review carries findings it acts on.

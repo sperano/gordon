@@ -17,12 +17,13 @@ type candidateRequest struct {
 	comment event.TaskComment
 }
 
-// requests are the synthetic deliveries of the owner `/gordon` comments of
-// the window on open tasks of the configured projects that no delivery
-// brought (its webhook was lost) and that were not handled, nor withdrawn
-// with the owner's cancel reaction. Tasks a follow-up cannot take are
-// recovered too: the router then answers with the unanswered notice the
-// lost webhook would have got.
+// requests are the synthetic deliveries of the owner requests (`/gordon`
+// comments, and implicit ones while they are on) of the window on open
+// tasks of the configured projects that no delivery brought (its webhook
+// was lost) and that were not handled, nor withdrawn with the owner's
+// cancel reaction. Tasks a `/gordon` follow-up cannot take are recovered
+// too: the router then answers with the unanswered notice the lost
+// webhook would have got.
 func (r *Reconciler) requests(ctx context.Context, open []upstream.ListedTask) ([]store.Delivery, error) {
 	now := time.Now()
 	if r.Now != nil {
@@ -42,7 +43,7 @@ func (r *Reconciler) requests(ctx context.Context, open []upstream.ListedTask) (
 			comments = all
 		}
 		for _, c := range comments {
-			if r.recoverable(c, now) {
+			if r.recoverable(c, lt.Task, now) {
 				found = append(found, candidateRequest{lt.Task, c})
 			}
 		}
@@ -50,10 +51,14 @@ func (r *Reconciler) requests(ctx context.Context, open []upstream.ListedTask) (
 	return r.unseen(ctx, found)
 }
 
-func (r *Reconciler) recoverable(c event.TaskComment, now time.Time) bool {
+// recoverable is an owner request on task t: a `/gordon` comment, or an
+// implicit one (route.Router.ImplicitVikunjaRequest) on the listed task.
+func (r *Reconciler) recoverable(c event.TaskComment, t event.Task, now time.Time) bool {
 	p := r.Config.Policy
 	age := now.Sub(c.Created)
-	return c.Author == p.VikunjaOwner && route.IsVikunjaRequest(c.Body, p.Trigger) && age >= r.After && age < r.Lookback &&
+	request := route.IsVikunjaRequest(c.Body, p.Trigger) ||
+		route.Router{Config: r.Config}.ImplicitVikunjaRequest(c.Author, c.Body, t)
+	return c.Author == p.VikunjaOwner && request && age >= r.After && age < r.Lookback &&
 		!c.ReactedBy(p.CancelReaction, p.VikunjaOwner)
 }
 
