@@ -5,7 +5,10 @@
 -- action), and once dropped no such worker can insert another. Then a
 -- publish-cost action still unfinished, which has no executor any more,
 -- is finished as cancelled rather than deferred for ever; read committed,
--- the UPDATE sees the actions those publications committed. A worker of
+-- the UPDATE sees the actions those publications committed. The DROP does
+-- not wait for an executor of the previous release that already read its
+-- notice body (it holds no cost_notices lock while it posts), so that one
+-- comment can still land after its action is cancelled. A worker of
 -- the previous release still running during the rollout fails its cost
 -- pass, and its observer pass stops at the first finished run (the cost
 -- hook's insert fails), until it is replaced.
