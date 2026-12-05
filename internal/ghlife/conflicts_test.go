@@ -30,6 +30,8 @@ type conflictGitHub struct {
 	listErr map[string]error
 	readErr map[string]error
 	reads   []string
+	// onRead, when set, runs after each read is recorded.
+	onRead func(key string)
 }
 
 func prKey(repo string, n int) string { return fmt.Sprintf("%s#%d", repo, n) }
@@ -44,6 +46,9 @@ func (g *conflictGitHub) PullRequest(_ context.Context, repo string, number int,
 	}
 	k := prKey(repo, number)
 	g.reads = append(g.reads, k)
+	if g.onRead != nil {
+		g.onRead(k)
+	}
 	if err := g.readErr[k]; err != nil {
 		return event.PullRequest{}, err
 	}

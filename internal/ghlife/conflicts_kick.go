@@ -81,6 +81,8 @@ func (c *ConflictReconciler) ticker(d time.Duration) (<-chan time.Time, func()) 
 // push, again ConflictKickDelay after each scan that leaves a candidate's
 // mergeability unknown or fails, up to ConflictKickScans times. A new
 // push to a repository already waiting restarts its delay and budget.
+// A kick due before the armed wait (heard during a slow scan that
+// rescheduled another repository later) re-arms it.
 func (c *ConflictReconciler) Run(ctx context.Context, interval time.Duration) {
 	if ctx.Err() != nil {
 		return
@@ -89,6 +91,7 @@ func (c *ConflictReconciler) Run(ctx context.Context, interval time.Duration) {
 	defer stop()
 	waiting := map[string]kickedScan{}
 	var wait <-chan time.Time
+	var armed time.Time
 	c.Once(ctx) //nolint:errcheck // logged and counted
 	for {
 		select {
@@ -98,13 +101,13 @@ func (c *ConflictReconciler) Run(ctx context.Context, interval time.Duration) {
 			c.Once(ctx) //nolint:errcheck // logged and counted
 		case k := <-c.kickChan():
 			addKick(waiting, k)
-			if wait == nil {
-				wait = c.nextWait(waiting)
+			if wait == nil || waiting[k.repo].due.Before(armed) {
+				wait, armed = c.nextWait(waiting)
 			}
 		case <-wait:
 			c.drainKicks(waiting)
 			c.kicked(ctx, waiting)
-			wait = c.nextWait(waiting)
+			wait, armed = c.nextWait(waiting)
 		}
 	}
 }
@@ -146,12 +149,12 @@ func (c *ConflictReconciler) kicked(ctx context.Context, waiting map[string]kick
 	}
 }
 
-// nextWait waits until the earliest waiting repository is due; nil when
-// none waits.
-func (c *ConflictReconciler) nextWait(waiting map[string]kickedScan) <-chan time.Time {
+// nextWait waits until the earliest waiting repository is due, and
+// returns that due time; nil when none waits.
+func (c *ConflictReconciler) nextWait(waiting map[string]kickedScan) (<-chan time.Time, time.Time) {
 	if len(waiting) == 0 {
-		return nil
+		return nil, time.Time{}
 	}
 	next := slices.MinFunc(slices.Collect(maps.Values(waiting)), func(a, b kickedScan) int { return a.due.Compare(b.due) })
-	return c.after(max(next.due.Sub(c.now()), 0))
+	return c.after(max(next.due.Sub(c.now()), 0)), next.due
 }

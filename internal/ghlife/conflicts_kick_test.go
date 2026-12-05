@@ -325,3 +325,81 @@ func TestConflictRunPassesOnEveryTick(t *testing.T) {
 		t.Fatalf("%v passes, want 3", v)
 	}
 }
+
+// TestConflictRunRestartsTheBudgetOnAnotherPush: a push to a repository
+// whose kicked scans already spent part of the budget gives it a full
+// ConflictKickScans more.
+func TestConflictRunRestartsTheBudgetOnAnotherPush(t *testing.T) {
+	pr := conflictPR(vigie, 4, "kelos/vikunja-5", "main", "kelos:gpt-sol")
+	g := &conflictGitHub{open: map[string][]upstream.ListedPR{vigie: openListing(pr)},
+		fresh: map[string]event.PullRequest{prKey(vigie, 4): pr}}
+	c, clock := kickTest(g, &conflictInbox{}, "vigie")
+	c.Kick(vigie, "main")
+	waits, stop := kickedRun(t, c, clock)
+	fire(t, waits, clock, ConflictKickDelay, ConflictKickDelay) // one scan spent
+	second := next(t, waits, ConflictKickDelay)
+	pushed := ConflictKickDelay + kickLater
+	clock.at(pushed)
+	c.Kick(vigie, "main")
+	second.fire(clock, 2*ConflictKickDelay) // not due: no scan
+	fire(t, waits, clock, pushed-ConflictKickDelay, pushed+ConflictKickDelay)
+	for i := 1; i < ConflictKickScans; i++ {
+		fire(t, waits, clock, ConflictKickDelay, pushed+time.Duration(i+1)*ConflictKickDelay)
+	}
+	stop()
+	if v := testutil.ToFloat64(c.Metrics.ConflictReconciles.WithLabelValues(lifecycle.ReconcileOK)); v != 2+ConflictKickScans {
+		t.Fatalf("%v passes, want %d (start, one scan, then a full budget)", v, 2+ConflictKickScans)
+	}
+}
+
+// TestConflictRunWaitsFromThePushNotFromItsReceipt: a kicked scan is due
+// ConflictKickDelay after Kick heard the push, even when Run reads the
+// kick later.
+func TestConflictRunWaitsFromThePushNotFromItsReceipt(t *testing.T) {
+	pr := clean(conflictPR(vigie, 4, "kelos/vikunja-5", "main", "kelos:gpt-sol"))
+	g := &conflictGitHub{open: map[string][]upstream.ListedPR{vigie: openListing(pr)},
+		fresh: map[string]event.PullRequest{prKey(vigie, 4): pr}}
+	c, clock := kickTest(g, &conflictInbox{}, "vigie")
+	c.Kick(vigie, "main")
+	clock.at(kickLater)
+	waits, stop := kickedRun(t, c, clock)
+	fire(t, waits, clock, ConflictKickDelay-kickLater, ConflictKickDelay)
+	stop()
+	if n := countReads(g, prKey(vigie, 4)); n != 2 {
+		t.Fatalf("%d reads, want 2 (start, one kicked scan): %v", n, g.reads)
+	}
+}
+
+// slowScan is how long the kicked scan of the re-arm test takes.
+const slowScan = 9 * time.Second
+
+// TestConflictRunRearmsForAKickHeardDuringASlowScan: a push heard while
+// a slow scan reschedules another repository later is scanned its own
+// ConflictKickDelay after the push, not at the later wait.
+func TestConflictRunRearmsForAKickHeardDuringASlowScan(t *testing.T) {
+	pr := conflictPR(vigie, 4, "kelos/vikunja-5", "main", "kelos:gpt-sol")
+	other := clean(conflictPR(cocovm, 7, "kelos/vikunja-8", "main", "kelos:gpt-sol"))
+	g := &conflictGitHub{open: map[string][]upstream.ListedPR{vigie: openListing(pr), cocovm: openListing(other)},
+		seq:   map[string][]event.PullRequest{prKey(vigie, 4): {pr, pr}},
+		fresh: map[string]event.PullRequest{prKey(vigie, 4): clean(pr), prKey(cocovm, 7): other}}
+	c, clock := kickTest(g, &conflictInbox{}, "vigie", "cocovm")
+	heard := ConflictKickDelay + time.Second
+	g.onRead = func(key string) {
+		if key == prKey(vigie, 4) && countReads(g, key) == 2 { // vigie's kicked scan
+			clock.at(heard)
+			c.Kick(cocovm, "main")
+			clock.at(ConflictKickDelay + slowScan)
+		}
+	}
+	c.Kick(vigie, "main")
+	waits, stop := kickedRun(t, c, clock)
+	fire(t, waits, clock, ConflictKickDelay, ConflictKickDelay) // vigie: unknown, rescheduled
+	next(t, waits, ConflictKickDelay)                           // armed for vigie, superseded
+	fire(t, waits, clock, heard-slowScan, heard+ConflictKickDelay)
+	fire(t, waits, clock, slowScan-time.Second, 2*ConflictKickDelay+slowScan) // vigie: clean
+	stop()
+	want := []string{prKey(cocovm, 7), prKey(vigie, 4)}
+	if len(g.reads) != 3+len(want) || !slices.Equal(g.reads[3:], want) {
+		t.Fatalf("reads %v, want the start pass and vigie's scan, then %v (cocovm at its own due time, then vigie)", g.reads, want)
+	}
+}
