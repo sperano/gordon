@@ -313,3 +313,48 @@ func TestReconcileQueuesAnUnassignedCardInDoing(t *testing.T) {
 		t.Fatalf("queued %v, want only the undone card in Doing", got)
 	}
 }
+
+// TestReconcileRecoversLostImplicitRequests: with implicit requests on,
+// an owner comment without the trigger on an agent-assigned task whose
+// webhook was lost is queued, once; on a task an implicit request does
+// not reach, or by another user, it is not.
+func TestReconcileRecoversLostImplicitRequests(t *testing.T) {
+	plain := func(id int64, author string) event.TaskComment {
+		return event.TaskComment{ID: id, Author: author, Body: "<p>also the README</p>", Created: now.Add(-time.Hour)}
+	}
+	assigned := upstream.ListedTask{Task: event.Task{ID: 1, ProjectID: 3, Assignees: []string{"claude-opus"}},
+		Comments: []event.TaskComment{plain(10, "eric"), plain(11, "mallory")}}
+	human := upstream.ListedTask{Task: event.Task{ID: 2, ProjectID: 3, Assignees: []string{"eric"}},
+		Comments: []event.TaskComment{plain(20, "eric")}}
+	held := upstream.ListedTask{Task: event.Task{ID: 4, ProjectID: 3, Assignees: []string{"claude-opus"},
+		Labels: []string{"no-agent"}}, Comments: []event.TaskComment{plain(40, "eric")}}
+	l := &lister{open: []upstream.ListedTask{assigned, human, held}}
+	in := &inbox{keys: map[string]store.Delivery{}}
+	r := reconciler(l, in)
+	r.Config.Policy.ImplicitRequests = true
+	if err := r.Once(context.Background()); err != nil {
+		t.Fatal(err)
+	}
+	var comments []string
+	for _, q := range queuedTasks(in) {
+		if strings.HasPrefix(q, "comment/") {
+			comments = append(comments, q)
+		}
+	}
+	if !slices.Equal(comments, []string{"comment/10"}) {
+		t.Fatalf("recovered %v, want comment 10 alone", comments)
+	}
+	if n, err := r.pass(context.Background()); err != nil || n != 0 {
+		t.Fatalf("a second pass queued %d (%v), want none", n, err)
+	}
+	r.Config.Policy.ImplicitRequests = false
+	in.keys = map[string]store.Delivery{}
+	if err := r.Once(context.Background()); err != nil {
+		t.Fatal(err)
+	}
+	for _, q := range queuedTasks(in) {
+		if strings.HasPrefix(q, "comment/") {
+			t.Errorf("flag off recovered %s", q)
+		}
+	}
+}

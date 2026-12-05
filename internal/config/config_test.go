@@ -389,3 +389,25 @@ func TestLoadWorkerWithInvalidDispatchConfigNamesOnlyTheFile(t *testing.T) {
 		t.Fatalf("LoadWorker = %v, want the dispatch file's error alone", err)
 	}
 }
+
+// TestWorkerImplicitRequests: the routing file's policy key
+// implicit_requests turns implicit owner requests on; without it they
+// stay off.
+func TestWorkerImplicitRequests(t *testing.T) {
+	env := workerEnv(t)
+	env["GORDON_ROUTING_CONFIG_FILE"] = file(t, "routing.json", `{"policy":{"pr_readiness":true,"implicit_requests":true}}`)
+	c, err := LoadWorker(envOf(env))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !c.Routing.Policy.ImplicitRequests {
+		t.Errorf("implicit_requests true decoded as off")
+	}
+	env["GORDON_ROUTING_CONFIG_FILE"] = file(t, "routing.json", `{"policy":{"pr_readiness":true}}`)
+	if c, err = LoadWorker(envOf(env)); err != nil {
+		t.Fatal(err)
+	}
+	if c.Routing.Policy.ImplicitRequests {
+		t.Errorf("implicit requests on without the key")
+	}
+}

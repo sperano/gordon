@@ -34,6 +34,19 @@ type fakeLister struct {
 	comments map[bool][]upstream.ListedComment
 	fail     string
 	listed   []int // the PRs whose reviews were listed
+	// inline is whether a review has inline comments; inlineRead the
+	// reviews whose inline comments were read; inlineFail fails a read.
+	inline     map[int64]bool
+	inlineRead []int64
+	inlineFail int64
+}
+
+func (f *fakeLister) ReviewHasComments(_ context.Context, _ string, _ int, review int64) (bool, error) {
+	f.inlineRead = append(f.inlineRead, review)
+	if review == f.inlineFail {
+		return false, errors.New("github down")
+	}
+	return f.inline[review], nil
 }
 
 func (f *fakeLister) OpenPullRequests(_ context.Context, repo string) ([]upstream.ListedPR, error) {
@@ -241,5 +254,86 @@ func TestReconcileKeepsGoingPastAFailingRepository(t *testing.T) {
 	}
 	if got := testutil.ToFloat64(m.GitHubReconciles.WithLabelValues(lifecycle.ReconcileError)); got != 1 {
 		t.Errorf("error passes %v", got)
+	}
+}
+
+// TestReconcileRecoversImplicitRequests: with implicit requests on, the
+// owner's comments and reviews without the trigger on an agent pull
+// request are recovered, once; a bodyless review only with inline
+// comments, read only for such a review in the window, and an inline
+// comment of a review never (its review is the request).
+func TestReconcileRecoversImplicitRequests(t *testing.T) {
+	l := &fakeLister{
+		open: map[string][]upstream.ListedPR{"sperano/vigie": {agentPR(4, "sperano", "kelos/vikunja-5"),
+			agentPR(7, "sperano", "feature")}},
+		closed: map[string][]upstream.ListedPR{},
+		reviews: map[int][]upstream.ListedReview{
+			4: {listed(30, "sperano", "a few nits", ago(time.Hour)),
+				listed(31, "sperano", "", ago(time.Hour)),            // inline comments
+				listed(32, "sperano", "", ago(time.Hour)),            // a bare approval
+				listed(33, "sperano", "", ago(25*time.Hour)),         // out of the window
+				listed(34, "mallory", "a few nits", ago(time.Hour))}, // not the owner
+			7: {listed(40, "sperano", "a few nits", ago(time.Hour))}, // the owner's own PR
+		},
+		comments: map[bool][]upstream.ListedComment{
+			false: {{ID: 91, Author: "sperano", Body: "rename it", PR: 4, Created: ago(time.Hour)},
+				{ID: 94, Author: "mallory", Body: "rename it", PR: 4, Created: ago(time.Hour)},
+				{ID: 90, Author: "sperano", Body: "rename it", PR: 7, Created: ago(time.Hour)}},
+			true: {{ID: 92, ReviewID: 31, Author: "sperano", Body: "here", PR: 4, Created: ago(time.Hour)},
+				{ID: 93, Author: "sperano", Body: "here", PR: 4, Created: ago(time.Hour)}},
+		},
+		inline: map[int64]bool{31: true},
+	}
+	in := &fakeInbox{}
+	r, _ := reconciler(l, in)
+	r.Config.Policy.ImplicitRequests = true
+	if err := r.Once(context.Background()); err != nil {
+		t.Fatal(err)
+	}
+	want := []string{
+		"github/delivery/gordon-reconcile/sperano/vigie/r/30",
+		"github/delivery/gordon-reconcile/sperano/vigie/r/31",
+		"github/delivery/gordon-reconcile/sperano/vigie/c/91",
+		"github/delivery/gordon-reconcile/sperano/vigie/l/93",
+	}
+	if got := keysOf(in.stored); !slices.Equal(got, want) {
+		t.Fatalf("queued %v, want %v", got, want)
+	}
+	if !slices.Equal(l.inlineRead, []int64{31, 32}) {
+		t.Errorf("read the inline comments of %v, want the bodyless reviews in the window", l.inlineRead)
+	}
+	if n, err := r.pass(context.Background()); err != nil || n != 0 {
+		t.Fatalf("a second pass queued %d (%v), want none", n, err)
+	}
+}
+
+// TestReconcileImplicitInlineReadFailure: a failed inline read skips
+// that review with the error; the pull request's other reviews and its
+// comments are still recovered.
+func TestReconcileImplicitInlineReadFailure(t *testing.T) {
+	l := &fakeLister{
+		open:   map[string][]upstream.ListedPR{"sperano/vigie": {agentPR(4, "sperano", "kelos/vikunja-5")}},
+		closed: map[string][]upstream.ListedPR{},
+		reviews: map[int][]upstream.ListedReview{4: {listed(30, "sperano", "a few nits", ago(time.Hour)),
+			listed(31, "sperano", "", ago(time.Hour)),
+			listed(32, "cubic-dev-ai[bot]", "**1 issue found**", ago(time.Hour))}},
+		comments: map[bool][]upstream.ListedComment{
+			false: {{ID: 91, Author: "sperano", Body: "rename it", PR: 4, Created: ago(time.Hour)}}},
+		inlineFail: 31,
+	}
+	in := &fakeInbox{}
+	r, _ := reconciler(l, in)
+	r.Config.Policy.ImplicitRequests = true
+	err := r.Once(context.Background())
+	if err == nil || err.Error() != "sperano/vigie: review 31 of #4: github down" {
+		t.Fatalf("error %v", err)
+	}
+	want := []string{
+		"github/delivery/gordon-reconcile/sperano/vigie/r/30",
+		"github/delivery/gordon-reconcile/sperano/vigie/r/32",
+		"github/delivery/gordon-reconcile/sperano/vigie/c/91",
+	}
+	if got := keysOf(in.stored); !slices.Equal(got, want) {
+		t.Errorf("queued %v, want %v", got, want)
 	}
 }

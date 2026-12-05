@@ -4,6 +4,7 @@ import (
 	"errors"
 	"regexp"
 	"slices"
+	"strings"
 
 	"github.com/sperano/gordon/internal/auth"
 	"github.com/sperano/gordon/internal/event"
@@ -178,6 +179,74 @@ func IsVikunjaRequest(text, trigger string) bool { return isRequest(text, trigge
 // IsGitHubRequest reports whether a GitHub comment's or review's Markdown
 // is an owner command for trigger, as the router matches it.
 func IsGitHubRequest(text, trigger string) bool { return isRequest(text, trigger, false) }
+
+// ImplicitVikunjaRequest reports whether a Vikunja comment without the
+// trigger is a request on its fresh task t (policy implicit_requests):
+// the owner's, on a task with one agent assignee, not done and without
+// the no-agent label. The router and the reconciliation both use it.
+func (r Router) ImplicitVikunjaRequest(author, body string, t event.Task) bool {
+	p := r.Config.Policy
+	return p.ImplicitRequests && author == p.VikunjaOwner && !isRequest(body, p.Trigger, true) &&
+		r.followUpBlocker(t, t) == nil
+}
+
+// PRComment is a GitHub comment or review as the implicit-request
+// predicate sees it: Kind is its event.CommentKind* letter, ReviewID the
+// review an inline comment belongs to (0 for none).
+type PRComment struct {
+	Author, Body string
+	Kind         byte
+	ReviewID     int64
+}
+
+// ImplicitGitHubRequest reports whether a GitHub comment or review
+// without the trigger is a request on its fresh pull request pr (policy
+// implicit_requests): the owner's, on an agent pull request the follow-up
+// gate lets through. An inline comment that belongs to a review is not
+// one (its review is), and a review without a body is one only when it
+// has inline comments, which inline reports; it is called for such a
+// review only, and its error is the predicate's.
+func (r Router) ImplicitGitHubRequest(c PRComment, pr event.PullRequest, inline func() (bool, error)) (bool, error) {
+	if !r.implicitCandidate(c) || !r.AgentPR(pr) {
+		return false, nil
+	}
+	if !bodyless(c) {
+		return true, nil
+	}
+	return inline()
+}
+
+// implicitCandidate is the part of ImplicitGitHubRequest that needs no
+// fresh state.
+func (r Router) implicitCandidate(c PRComment) bool {
+	p := r.Config.Policy
+	return p.ImplicitRequests && c.Author == p.GitHubOwner && !isRequest(c.Body, p.Trigger, false) &&
+		(c.Kind != event.CommentKindInline || c.ReviewID == 0)
+}
+
+// bodyless is a review without a body: a request only with inline
+// comments.
+func bodyless(c PRComment) bool {
+	return c.Kind == event.CommentKindReview && strings.TrimSpace(c.Body) == ""
+}
+
+// AgentPR is a pull request an agent works on, open and by an allowed
+// author with one variant: it carries a `kelos:<variant>` label or comes
+// from a task branch. One the owner opened by hand, an image-build pin or
+// an onboarding pull request is not.
+func (r Router) AgentPR(pr event.PullRequest) bool {
+	var fd FamilyDecision
+	if _, ok := r.prGate(&fd, pr, pr); !ok {
+		return false
+	}
+	if _, ok := run.TaskIDFromBranch(pr.HeadRef); ok {
+		return true
+	}
+	return slices.ContainsFunc(pr.Labels, func(l string) bool {
+		name, ok := strings.CutPrefix(l, r.Config.Policy.VariantLabelPrefix)
+		return ok && r.Config.IsAgent(name)
+	})
+}
 
 // agents returns the task's assignees that are agent variants.
 func (r Router) agents(t event.Task) []string {

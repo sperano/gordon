@@ -104,6 +104,23 @@ func (g GitHub) Reviews(ctx context.Context, repo string, number int) ([]ListedR
 	return out, nil
 }
 
+// ReviewHasComments reports whether a submitted review has inline
+// comments: its first page of one comment is not empty.
+func (g GitHub) ReviewHasComments(ctx context.Context, repo string, number int, review int64) (bool, error) {
+	if err := checkPR(repo, number); err != nil {
+		return false, err
+	}
+	if review <= 0 {
+		return false, &Error{Provider: ProviderGitHub, Class: Invalid, Err: fmt.Errorf("review %d", review)}
+	}
+	var batch []githubCommentJSON
+	path := fmt.Sprintf("/repos/%s/pulls/%d/reviews/%d/comments", repo, number, review)
+	if err := g.Client.get(ctx, path, url.Values{"per_page": {"1"}}, &batch, nil); err != nil {
+		return false, err
+	}
+	return len(batch) > 0, nil
+}
+
 // IssueComments lists a pull request's conversation comments.
 func (g GitHub) IssueComments(ctx context.Context, repo string, number int) ([]event.IssueComment, error) {
 	if err := checkPR(repo, number); err != nil {

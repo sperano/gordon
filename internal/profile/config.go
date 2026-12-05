@@ -173,10 +173,14 @@ type Config struct {
 
 // Policy holds the labels, buckets and identities routing keys on.
 type Policy struct {
-	VikunjaOwner        string   `json:"vikunja_owner"`
-	GitHubOwner         string   `json:"github_owner"`
-	Trigger             string   `json:"trigger"`
-	PullRequestAuthors  []string `json:"pull_request_authors"`
+	VikunjaOwner       string   `json:"vikunja_owner"`
+	GitHubOwner        string   `json:"github_owner"`
+	Trigger            string   `json:"trigger"`
+	PullRequestAuthors []string `json:"pull_request_authors"`
+	// ImplicitRequests makes an owner comment without the trigger a
+	// request on a task assigned to an agent or on an agent pull request
+	// (route.Router.ImplicitVikunjaRequest, ImplicitGitHubRequest).
+	ImplicitRequests    bool     `json:"implicit_requests,omitempty"`
 	ReviewSkipAuthors   []string `json:"review_skip_authors"`
 	InProgressLabel     string   `json:"in_progress_label"`
 	DiscussLabel        string   `json:"discuss_label"`

@@ -124,6 +124,10 @@ type State struct {
 	// PushHead is the branch of the rule that created a done task, read
 	// only for such a task (Reads.PushCatchUp); nil when unread.
 	PushHead *PushHead `json:"push_head,omitempty"`
+	// ReviewInline is whether an owner's bodyless review has inline
+	// comments, read only for an implicit request (Reads.ReviewInline);
+	// nil when unread.
+	ReviewInline *bool `json:"review_inline,omitempty"`
 }
 
 // PRHistory is what the review-round caps count rounds from.

@@ -14,8 +14,9 @@ type Reads struct {
 	Task int64
 	// PullRequest reads the event's pull request, Files its changed files.
 	PullRequest, Files bool
-	// OwnerRequest marks an owner `/gordon` request, whose state the
-	// router reads only once it knows the request is not handled yet.
+	// OwnerRequest marks an owner request (`/gordon` or implicit), whose
+	// state the router reads only once it knows the request is not
+	// handled yet.
 	OwnerRequest bool
 	// Chain reads, once the task is read and ChainTask holds for it, its
 	// subtasks and its comments, and its parents once every subtask is
@@ -35,6 +36,11 @@ type Reads struct {
 	// it, the head of its push-trigger rule's branch and whether the
 	// change since the task's commit touches the rule's paths.
 	PushCatchUp bool
+	// ReviewInline reads whether the event's review has inline comments:
+	// an owner's bodyless review, an implicit request only with them.
+	// It is read after the pull request, and only when the fresh one is
+	// an agent pull request (AgentPR).
+	ReviewInline bool
 }
 
 // ChainTask reports a fresh chain parent whose chain steps through its
@@ -69,7 +75,7 @@ func (r Router) Reads(ev event.Event) Reads {
 		}
 	case event.VikunjaTaskCommentCreated:
 		c := ev.Vikunja.Comment
-		if c != nil && ev.Actor == p.VikunjaOwner && isRequest(c.Body, p.Trigger, true) {
+		if c != nil && ev.Actor == p.VikunjaOwner && (isRequest(c.Body, p.Trigger, true) || r.implicitTask(ev)) {
 			return Reads{Task: ev.Vikunja.Task.ID, OwnerRequest: true}
 		}
 	case event.GitHubIssueComment, event.GitHubReview, event.GitHubReviewComment:
@@ -109,6 +115,9 @@ func (r Router) commentReads(ev event.Event) Reads {
 		}
 		return Reads{PullRequest: true, OwnerRequest: true}
 	}
+	if c := prCommentOf(ev); r.implicitCandidate(c) {
+		return Reads{PullRequest: true, OwnerRequest: true, ReviewInline: bodyless(c)}
+	}
 	if ev.Kind != event.GitHubReview {
 		return Reads{}
 	}
@@ -120,4 +129,12 @@ func (r Router) commentReads(ev event.Event) Reads {
 	// reads no history, whose failure would retry it.
 	found, err := botFindings(p.ReviewBots[i], gh.Body, true)
 	return Reads{PullRequest: true, History: r.capsOn() && found && err == nil}
+}
+
+// implicitTask is an owner comment without the trigger on a configured
+// project's task while implicit requests are on: whether it is a request
+// depends on the fresh task.
+func (r Router) implicitTask(ev event.Event) bool {
+	_, ok := r.Config.Project(ev.Vikunja.Task.ProjectID)
+	return ok && r.Config.Policy.ImplicitRequests
 }

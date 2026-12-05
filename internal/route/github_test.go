@@ -1,6 +1,7 @@
 package route_test
 
 import (
+	"errors"
 	"slices"
 	"strings"
 	"testing"
@@ -231,5 +232,161 @@ func TestOwnerReactionTargetsNodeID(t *testing.T) {
 		"post-notice:github/sperano/vigie/pull/4:start:vik-5-vigie-followup-4-cmt77"}
 	if got := keys(fd.Actions); !slices.Equal(got, want) {
 		t.Errorf("no node id actions %v, want %v", got, want)
+	}
+}
+
+func inlineComment(sender, text string, reviewID int64) map[string]any {
+	c := map[string]any{"id": 66, "node_id": "PRRC_66", "body": text}
+	if reviewID != 0 {
+		c["pull_request_review_id"] = reviewID
+	}
+	return map[string]any{"action": "created", "sender": map[string]any{"login": sender}, "comment": c,
+		"pull_request": map[string]any{"number": 4, "state": "open", "user": map[string]any{"login": "sperano"}}}
+}
+
+// handPR is a pull request the owner opened by hand: no task branch, no
+// variant label.
+func handPR(labels ...string) *event.PullRequest {
+	pr := openPR(labels...)
+	pr.HeadRef = "feature"
+	return pr
+}
+
+func boolPtr(b bool) *bool { return &b }
+
+// TestImplicitPRRequests: with implicit requests on, an owner comment or
+// review without the trigger on an agent pull request is a request; one
+// that fails a condition is ignored without a 👀.
+func TestImplicitPRRequests(t *testing.T) {
+	closed := openPR()
+	closed.State = "closed"
+	stranger := openPR()
+	stranger.Author = "mallory"
+	const onTask, onHand = "vik-5-vigie-followup-4-", "notask-vigie-followup-4-"
+	cases := []struct {
+		name    string
+		r       route.Router
+		kind    string
+		body    map[string]any
+		st      route.State
+		outcome route.Outcome
+		reason  string
+		run     string // the dispatched run's name, "" for none
+	}{
+		{"comment on a task branch PR", implicitRouter(), "issue_comment", issueComment("created", "sperano", "rename it", true),
+			route.State{PullRequest: openPR()}, route.Dispatch, "", onTask + "cmt77"},
+		{"comment on a labelled PR", implicitRouter(), "issue_comment", issueComment("created", "sperano", "rename it", true),
+			route.State{PullRequest: handPR("kelos:claude-opus")}, route.Dispatch, "", onHand + "cmt77"},
+		{"comment on an unlabelled owner PR", implicitRouter(), "issue_comment", issueComment("created", "sperano", "rename it", true),
+			route.State{PullRequest: handPR("kelos:fix-suggestions")}, route.Ignore, route.ReasonNotARequest, ""},
+		{"comment on a closed PR", implicitRouter(), "issue_comment", issueComment("created", "sperano", "rename it", true),
+			route.State{PullRequest: closed}, route.Ignore, route.ReasonNotARequest, ""},
+		{"comment on a stranger's PR", implicitRouter(), "issue_comment", issueComment("created", "sperano", "rename it", true),
+			route.State{PullRequest: stranger}, route.Ignore, route.ReasonNotARequest, ""},
+		{"comment by another user", implicitRouter(), "issue_comment", issueComment("created", "mallory", "rename it", true),
+			route.State{PullRequest: openPR()}, route.Ignore, route.ReasonNotARequest, ""},
+		{"flag off", router(), "issue_comment", issueComment("created", "sperano", "rename it", true),
+			route.State{PullRequest: openPR()}, route.Ignore, route.ReasonNotARequest, ""},
+		{"state unavailable", implicitRouter(), "issue_comment", issueComment("created", "sperano", "rename it", true),
+			route.State{}, route.Retry, route.ReasonStateUnavailable, ""},
+		{"review with a body", implicitRouter(), "pull_request_review", review("sperano", "a few nits"),
+			route.State{PullRequest: openPR()}, route.Dispatch, "", onTask + "rev88"},
+		{"bodyless review with inline comments", implicitRouter(), "pull_request_review", review("sperano", ""),
+			route.State{PullRequest: openPR(), ReviewInline: boolPtr(true)}, route.Dispatch, "", onTask + "rev88"},
+		{"bodyless approval", implicitRouter(), "pull_request_review", review("sperano", ""),
+			route.State{PullRequest: openPR(), ReviewInline: boolPtr(false)}, route.Ignore, route.ReasonNotARequest, ""},
+		{"bodyless review, inline comments unread", implicitRouter(), "pull_request_review", review("sperano", " \n"),
+			route.State{PullRequest: openPR()}, route.Retry, route.ReasonStateUnavailable, ""},
+		{"inline comment of a review", implicitRouter(), "pull_request_review_comment", inlineComment("sperano", "here", 88),
+			route.State{PullRequest: openPR()}, route.Ignore, route.ReasonNotARequest, ""},
+		{"inline comment without a review", implicitRouter(), "pull_request_review_comment", inlineComment("sperano", "here", 0),
+			route.State{PullRequest: openPR()}, route.Dispatch, "", onTask + "inl66"},
+		{"explicit inline comment of a review", implicitRouter(), "pull_request_review_comment",
+			inlineComment("sperano", "/gordon here", 88), route.State{PullRequest: openPR()}, route.Dispatch, "", onTask + "inl66"},
+	}
+	for _, c := range cases {
+		t.Run(c.name, func(t *testing.T) {
+			d := c.r.Decide(ghDelivery(t, c.kind, c.body), c.st, replay.Ledger{})
+			if c.run == "" {
+				expect(t, d, c.outcome, c.reason)
+				if len(d.Families) != 0 {
+					t.Errorf("families %+v, want none: no 👀", d.Families)
+				}
+				return
+			}
+			fd := family(t, d)
+			expectFamily(t, fd, run.PRFollowUp, c.outcome, c.reason)
+			if len(fd.Runs) != 1 || fd.Runs[0].Name != c.run {
+				t.Fatalf("runs %+v, want %s", fd.Runs, c.run)
+			}
+			if i := slices.IndexFunc(fd.Actions, func(a action.Action) bool { return a.Kind == action.React }); i < 0 {
+				t.Errorf("actions %v, want the 👀", keys(fd.Actions))
+			}
+		})
+	}
+}
+
+// TestImplicitPRRequestHandledOnce: a handled implicit request is a
+// duplicate before its state is read (the worker skips the read).
+func TestImplicitPRRequestHandledOnce(t *testing.T) {
+	d := implicitRouter().Decide(ghDelivery(t, "issue_comment", issueComment("created", "sperano", "rename it", true)),
+		route.State{}, replay.Ledger{Requests: []string{"github/sperano/vigie/c/77"}})
+	expect(t, d, route.Duplicate, route.ReasonRequestHandled)
+}
+
+// TestImplicitPRRequestReads: an owner comment without the trigger reads
+// the pull request while implicit requests are on, and a bodyless
+// review its inline comments; an inline comment of a review reads
+// nothing.
+func TestImplicitPRRequestReads(t *testing.T) {
+	cases := []struct {
+		name string
+		r    route.Router
+		kind string
+		body map[string]any
+		want route.Reads
+	}{
+		{"comment", implicitRouter(), "issue_comment", issueComment("created", "sperano", "rename it", true),
+			route.Reads{PullRequest: true, OwnerRequest: true}},
+		{"review with a body", implicitRouter(), "pull_request_review", review("sperano", "nits"),
+			route.Reads{PullRequest: true, OwnerRequest: true}},
+		{"bodyless review", implicitRouter(), "pull_request_review", review("sperano", ""),
+			route.Reads{PullRequest: true, OwnerRequest: true, ReviewInline: true}},
+		{"inline comment of a review", implicitRouter(), "pull_request_review_comment", inlineComment("sperano", "here", 88),
+			route.Reads{}},
+		{"flag off", router(), "issue_comment", issueComment("created", "sperano", "rename it", true), route.Reads{}},
+		{"another user", implicitRouter(), "issue_comment", issueComment("created", "mallory", "rename it", true), route.Reads{}},
+	}
+	for _, c := range cases {
+		t.Run(c.name, func(t *testing.T) {
+			ev, err := event.Parse(ghDelivery(t, c.kind, c.body))
+			if err != nil {
+				t.Fatal(err)
+			}
+			if got := c.r.Reads(ev); got != c.want {
+				t.Errorf("reads %+v, want %+v", got, c.want)
+			}
+		})
+	}
+}
+
+// TestImplicitGitHubRequestInline: the inline comments of a review are
+// read only for a bodyless review, and their read error is the
+// predicate's.
+func TestImplicitGitHubRequestInline(t *testing.T) {
+	r := implicitRouter()
+	down := errors.New("github down")
+	calls := 0
+	failing := func() (bool, error) { calls++; return false, down }
+	withBody := route.PRComment{Author: "sperano", Body: "nits", Kind: event.CommentKindReview}
+	if ok, err := r.ImplicitGitHubRequest(withBody, *openPR(), failing); !ok || err != nil || calls != 0 {
+		t.Errorf("review with a body: %v, %v after %d reads; want true without a read", ok, err, calls)
+	}
+	bodyless := route.PRComment{Author: "sperano", Kind: event.CommentKindReview}
+	if ok, err := r.ImplicitGitHubRequest(bodyless, *openPR(), failing); ok || !errors.Is(err, down) || calls != 1 {
+		t.Errorf("bodyless review: %v, %v after %d reads; want the read's error", ok, err, calls)
+	}
+	if ok, err := r.ImplicitGitHubRequest(bodyless, *handPR(), failing); ok || err != nil || calls != 1 {
+		t.Errorf("bodyless review on a hand PR: %v, %v after %d reads; want false without a read", ok, err, calls)
 	}
 }
