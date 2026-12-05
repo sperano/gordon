@@ -207,7 +207,7 @@ type PRComment struct {
 // has inline comments, which inline reports; it is called for such a
 // review only, and its error is the predicate's.
 func (r Router) ImplicitGitHubRequest(c PRComment, pr event.PullRequest, inline func() (bool, error)) (bool, error) {
-	if !r.implicitCandidate(c) || !r.agentPR(pr) {
+	if !r.implicitCandidate(c) || !r.AgentPR(pr) {
 		return false, nil
 	}
 	if !bodyless(c) {
@@ -230,11 +230,11 @@ func bodyless(c PRComment) bool {
 	return c.Kind == event.CommentKindReview && strings.TrimSpace(c.Body) == ""
 }
 
-// agentPR is a pull request an agent works on, open and by an allowed
+// AgentPR is a pull request an agent works on, open and by an allowed
 // author with one variant: it carries a `kelos:<variant>` label or comes
 // from a task branch. One the owner opened by hand, an image-build pin or
 // an onboarding pull request is not.
-func (r Router) agentPR(pr event.PullRequest) bool {
+func (r Router) AgentPR(pr event.PullRequest) bool {
 	var fd FamilyDecision
 	if _, ok := r.prGate(&fd, pr, pr); !ok {
 		return false

@@ -267,7 +267,8 @@ without `policy.trigger` a request, as if it started with it:
   `kelos/vikunja-<task>` branch. An inline comment that belongs to a
   review is not a request (its `submitted` review is, once per review);
   a review without a body is one only when it has inline comments, which
-  the worker reads (`GET /pulls/{n}/reviews/{id}/comments`).
+  the worker reads (`GET /pulls/{n}/reviews/{id}/comments`) on an agent
+  pull request only.
 
 An implicit comment that meets none of this is ignored without a 👀 or an
 unanswered notice; a `/gordon` comment keeps both. Request keys and their

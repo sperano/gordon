@@ -307,14 +307,16 @@ func TestReconcileRecoversImplicitRequests(t *testing.T) {
 	}
 }
 
-// TestReconcileImplicitInlineReadFailure: a failed inline read stops
-// that pull request's reviews with the error; its comments are still
-// recovered.
+// TestReconcileImplicitInlineReadFailure: a failed inline read skips
+// that review with the error; the pull request's other reviews and its
+// comments are still recovered.
 func TestReconcileImplicitInlineReadFailure(t *testing.T) {
 	l := &fakeLister{
-		open:    map[string][]upstream.ListedPR{"sperano/vigie": {agentPR(4, "sperano", "kelos/vikunja-5")}},
-		closed:  map[string][]upstream.ListedPR{},
-		reviews: map[int][]upstream.ListedReview{4: {listed(31, "sperano", "", ago(time.Hour))}},
+		open:   map[string][]upstream.ListedPR{"sperano/vigie": {agentPR(4, "sperano", "kelos/vikunja-5")}},
+		closed: map[string][]upstream.ListedPR{},
+		reviews: map[int][]upstream.ListedReview{4: {listed(30, "sperano", "a few nits", ago(time.Hour)),
+			listed(31, "sperano", "", ago(time.Hour)),
+			listed(32, "cubic-dev-ai[bot]", "**1 issue found**", ago(time.Hour))}},
 		comments: map[bool][]upstream.ListedComment{
 			false: {{ID: 91, Author: "sperano", Body: "rename it", PR: 4, Created: ago(time.Hour)}}},
 		inlineFail: 31,
@@ -326,7 +328,12 @@ func TestReconcileImplicitInlineReadFailure(t *testing.T) {
 	if err == nil || err.Error() != "sperano/vigie: review 31 of #4: github down" {
 		t.Fatalf("error %v", err)
 	}
-	if got := keysOf(in.stored); !slices.Equal(got, []string{"github/delivery/gordon-reconcile/sperano/vigie/c/91"}) {
-		t.Errorf("queued %v, want the comment alone", got)
+	want := []string{
+		"github/delivery/gordon-reconcile/sperano/vigie/r/30",
+		"github/delivery/gordon-reconcile/sperano/vigie/r/32",
+		"github/delivery/gordon-reconcile/sperano/vigie/c/91",
+	}
+	if got := keysOf(in.stored); !slices.Equal(got, want) {
+		t.Errorf("queued %v, want %v", got, want)
 	}
 }

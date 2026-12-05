@@ -176,7 +176,8 @@ func (r *Reconciler) repository(ctx context.Context, repo string) ([]store.Deliv
 // reviews are an open pull request's owner request reviews in the window
 // and each review bot's latest review with a body, if in the window
 // (poll_review_bot.py: a bot's thread replies are empty reviews, which
-// must not shadow its summary).
+// must not shadow its summary). A review whose inline read fails is
+// skipped with its error; the others are still returned.
 func (r *Reconciler) reviews(ctx context.Context, pr upstream.ListedPR) ([]store.Delivery, error) {
 	reviews, err := r.GitHub.Reviews(ctx, pr.Repository, pr.Number)
 	if err != nil {
@@ -184,10 +185,12 @@ func (r *Reconciler) reviews(ctx context.Context, pr upstream.ListedPR) ([]store
 	}
 	latest := map[string]upstream.ListedReview{}
 	var picked []upstream.ListedReview
+	var errs []error
 	for _, rv := range reviews {
 		owner, err := r.ownerReview(ctx, pr, rv)
-		if err != nil {
-			return nil, fmt.Errorf("review %d of #%d: %w", rv.ID, pr.Number, err)
+		if err != nil { // skip that review only: the others still recover
+			errs = append(errs, fmt.Errorf("review %d of #%d: %w", rv.ID, pr.Number, err))
+			continue
 		}
 		switch {
 		case owner:
@@ -209,11 +212,11 @@ func (r *Reconciler) reviews(ctx context.Context, pr upstream.ListedPR) ([]store
 		}
 		d, err := reviewDelivery(pr, rv)
 		if err != nil {
-			return out, err
+			return out, errors.Join(append(errs, err)...)
 		}
 		out = append(out, d)
 	}
-	return out, nil
+	return out, errors.Join(errs...)
 }
 
 // ownerReview is the owner's request review in the window: a `/gordon`

@@ -38,6 +38,8 @@ type Reads struct {
 	PushCatchUp bool
 	// ReviewInline reads whether the event's review has inline comments:
 	// an owner's bodyless review, an implicit request only with them.
+	// It is read after the pull request, and only when the fresh one is
+	// an agent pull request (AgentPR).
 	ReviewInline bool
 }
 

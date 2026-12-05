@@ -88,7 +88,9 @@ func (s StateReader) Read(ctx context.Context, ev event.Event, led route.Ledger)
 	if need.History {
 		errs = append(errs, s.readHistory(ctx, ev, &st))
 	}
-	if need.ReviewInline {
+	// Only on a fresh agent PR: on any other the router ignores the
+	// review without the read, whose failure would retry it.
+	if need.ReviewInline && st.PullRequest != nil && (route.Router{Config: s.Config}).AgentPR(*st.PullRequest) {
 		errs = append(errs, s.readReviewInline(ctx, ev, &st))
 	}
 	if need.Readiness {
