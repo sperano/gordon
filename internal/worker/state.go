@@ -3,6 +3,7 @@ package worker
 import (
 	"context"
 	"errors"
+	"slices"
 	"sync"
 
 	"github.com/sperano/gordon/internal/event"
@@ -155,7 +156,8 @@ func (s StateReader) readHistory(ctx context.Context, ev event.Event, st *route.
 // decision taking every upstream slot.
 const chainReadFanOut = 4
 
-// readChain reads a chain task's subtasks and comments. Any failure
+// readChain reads a chain task's subtasks and comments, and its parents
+// once every subtask is done (a nested chain closes itself). Any failure
 // leaves the task unread: a chain decided on part of its subtasks could
 // start one out of order, so the router answers retry instead.
 func (s StateReader) readChain(ctx context.Context, st *route.State) error {
@@ -171,6 +173,14 @@ func (s StateReader) readChain(ctx context.Context, st *route.State) error {
 		return err
 	}
 	st.Subtasks, st.Comments = subs, comments
+	if len(subs) == 0 || slices.ContainsFunc(subs, func(t event.Task) bool { return !t.Done }) {
+		return nil
+	}
+	// A complete chain closes itself when it is a step of a chain above.
+	if err := s.readParents(ctx, st); err != nil {
+		st.Task = nil
+		return err
+	}
 	return nil
 }
 

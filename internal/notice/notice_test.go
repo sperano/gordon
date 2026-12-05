@@ -65,8 +65,9 @@ func TestTextsGolden(t *testing.T) {
 		"chain_waiting":        c.WaitingText(sub),
 		"chain_stopped":        c.StoppedText(sub),
 		"chain_no_agent":       c.NoAgentText(),
-		"chain_done":           c.DoneText([]string{"https://github.com/o/r/pull/1", "https://github.com/o/r/pull/2?a=1&b=2"}),
-		"chain_done_none":      c.DoneText(nil),
+		"chain_done":           c.DoneText([]string{"https://github.com/o/r/pull/1", "https://github.com/o/r/pull/2?a=1&b=2"}, false),
+		"chain_done_none":      c.DoneText(nil, false),
+		"chain_done_closed":    c.DoneText([]string{"https://github.com/o/r/pull/1"}, true),
 	}
 	for key, got := range cases {
 		if w := want(t, l, key); got != w {

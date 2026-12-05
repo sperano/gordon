@@ -1,0 +1,143 @@
+{
+  "description": "Every subtask of a nested chain done (its parent carries the chain label): the closed chain-done notice, then the parent marked done so the chain above moves on; no Review move.",
+  "delivery": {
+    "source": "vikunja",
+    "body": {
+      "event_name": "task.updated",
+      "time": "2026-11-20T08:00:00Z",
+      "data": {
+        "task": {
+          "id": 4340,
+          "project_id": 3,
+          "done": false,
+          "labels": [
+            {
+              "title": "chain"
+            },
+            {
+              "title": "in progress"
+            }
+          ],
+          "assignees": [
+            {
+              "username": "claude-opus"
+            }
+          ]
+        },
+        "doer": {
+          "username": "eric"
+        }
+      }
+    }
+  },
+  "state": {
+    "task": {
+      "id": 4340,
+      "project_id": 3,
+      "done": false,
+      "labels": [
+        "chain",
+        "in progress"
+      ],
+      "assignees": [
+        "claude-opus"
+      ],
+      "buckets": [
+        "Doing"
+      ],
+      "relations": {
+        "subtasks": [
+          {
+            "id": 4341,
+            "project_id": 3,
+            "done": false
+          }
+        ],
+        "parents": [
+          {
+            "id": 4339,
+            "project_id": 3,
+            "done": false
+          }
+        ]
+      }
+    },
+    "subtasks": [
+      {
+        "id": 4341,
+        "project_id": 3,
+        "done": true,
+        "labels": [],
+        "assignees": [
+          "claude-opus"
+        ],
+        "buckets": [
+          "Done"
+        ],
+        "index": 1
+      }
+    ],
+    "parents": [
+      {
+        "id": 4339,
+        "project_id": 3,
+        "done": false,
+        "labels": [
+          "chain",
+          "in progress"
+        ],
+        "buckets": [
+          "Doing"
+        ]
+      }
+    ],
+    "parents_read": true
+  },
+  "ledger": {},
+  "expect": {
+    "outcome": "act",
+    "delivery_key": "vikunja/task.updated/4340/74d544787142e82eaab6c9147970077e",
+    "request_key": "vikunja/task/4340",
+    "families": [
+      {
+        "family": "vikunja-implement",
+        "project": "hollingsworth",
+        "outcome": "ignore",
+        "reason": "in-progress"
+      },
+      {
+        "family": "vikunja-chain",
+        "project": "hollingsworth",
+        "outcome": "act",
+        "reason": "chain-complete",
+        "actions": [
+          {
+            "key": "post-notice:vikunja/task/4340:chain-done:closed",
+            "kind": "post-notice",
+            "target": "vikunja/task/4340",
+            "value": "chain-done",
+            "detail": "closed"
+          },
+          {
+            "key": "mark-done:vikunja/task/4340",
+            "kind": "mark-done",
+            "target": "vikunja/task/4340",
+            "after": "post-notice:vikunja/task/4340:chain-done:closed"
+          }
+        ]
+      }
+    ],
+    "requeue": [
+      {
+        "task_id": 4339,
+        "project_id": 3,
+        "depth": 1
+      }
+    ],
+    "doing": {
+      "task_id": 4340,
+      "entry": 1,
+      "in_doing": true
+    }
+  }
+}

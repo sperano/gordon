@@ -62,7 +62,6 @@ func (r Router) dropInProgress(fd *FamilyDecision, t event.Task, reason string) 
 
 // chainStep waits, starts the next subtask, or finishes (run_chain).
 func (r Router) chainStep(fd *FamilyDecision, parent event.Task, agent string, st State) {
-	p := r.Config.Policy
 	subs := slices.SortedFunc(slices.Values(st.Subtasks), func(a, b event.Task) int {
 		return cmp.Or(cmp.Compare(a.Index, b.Index), cmp.Compare(a.ID, b.ID))
 	})
@@ -73,11 +72,7 @@ func (r Router) chainStep(fd *FamilyDecision, parent event.Task, agent string, s
 		fd.Reason = ReasonChainNoTasks
 	case len(pending) == 0:
 		fd.Reason = ReasonChainComplete
-		target := action.VikunjaTask(parent.ID)
-		fd.Actions = append(fd.Actions, action.Notice(target, notice.ChainDone, ""))
-		if p.ReviewBucket != "" && !parent.InBucket(p.ReviewBucket) {
-			fd.Actions = append(fd.Actions, action.New(action.MoveBucket, target, p.ReviewBucket))
-		}
+		r.complete(fd, parent, st)
 	case slices.ContainsFunc(pending, r.inFlight):
 		fd.Reason = ReasonChainWaiting
 	default:
@@ -97,6 +92,30 @@ func (r Router) chainStep(fd *FamilyDecision, parent event.Task, agent string, s
 	if len(fd.Actions) == 0 {
 		fd.Outcome = Ignore
 	}
+}
+
+// complete finishes a chain whose subtasks are all done. A nested chain
+// (a parent of its own carries the chain label) closes itself after its
+// notice, so the chain above counts it done and moves on; a top-level
+// chain moves to Review for the owner to look over and close.
+func (r Router) complete(fd *FamilyDecision, parent event.Task, st State) {
+	p, target := r.Config.Policy, action.VikunjaTask(parent.ID)
+	if r.nested(st) {
+		note := action.Notice(target, notice.ChainDone, notice.ChainClosed)
+		fd.Actions = append(fd.Actions, note, action.New(action.MarkDone, target, "").WaitFor(note))
+		return
+	}
+	fd.Actions = append(fd.Actions, action.Notice(target, notice.ChainDone, ""))
+	if p.ReviewBucket != "" && !parent.InBucket(p.ReviewBucket) {
+		fd.Actions = append(fd.Actions, action.New(action.MoveBucket, target, p.ReviewBucket))
+	}
+}
+
+// nested reports a chain that is itself a step of a chain: one of its
+// fresh parents carries the chain label. Unread parents count as none.
+func (r Router) nested(st State) bool {
+	l := r.Config.Policy.ChainLabel
+	return st.ParentsRead && slices.ContainsFunc(st.Parents, func(t event.Task) bool { return t.HasLabel(l) })
 }
 
 // inFlight reports an open subtask running, in review or stuck on its way.

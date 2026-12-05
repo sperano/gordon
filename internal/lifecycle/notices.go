@@ -79,8 +79,10 @@ func (e *Executor) legacyPosted(a action.Action, body string) bool {
 	case notice.ChainStarted, notice.ChainWaiting, notice.ChainStopped:
 		sub, err := strconv.ParseInt(a.Detail, 10, 64)
 		return err == nil && notice.AboutTask(body, a.Value, e.Policy.VikunjaWebURL, sub)
-	case notice.ChainNoAgent, notice.ChainDone:
+	case notice.ChainNoAgent:
 		return notice.HasKind(body, a.Value, "")
+	case notice.ChainDone: // a closed and a Review chain-done are distinct
+		return notice.HasKind(body, a.Value, "") && notice.DoneClosed(body) == (a.Detail == notice.ChainClosed)
 	case notice.Restart:
 		return notice.HasKind(body, notice.Restart, a.Detail)
 	case notice.RestartGaveUp:
@@ -373,7 +375,7 @@ func (e *Executor) chainText(ctx context.Context, a action.Action, parent int64)
 	case notice.ChainNoAgent:
 		return c.NoAgentText(), nil
 	case notice.ChainDone:
-		return e.doneText(ctx, parent)
+		return e.doneText(ctx, parent, a.Detail == notice.ChainClosed)
 	case notice.ChainStarted, notice.ChainWaiting, notice.ChainStopped:
 	default:
 		return "", worker.Permanent(fmt.Errorf("no text for notice kind %q", a.Value))
@@ -401,7 +403,7 @@ func (e *Executor) chainText(ctx context.Context, a action.Action, parent int64)
 
 // doneText lists the PRs the subtasks' merge notices (and nested chains'
 // done notices) name, in chain order.
-func (e *Executor) doneText(ctx context.Context, parent int64) (string, error) {
+func (e *Executor) doneText(ctx context.Context, parent int64, closed bool) (string, error) {
 	pt, err := e.W.Task(ctx, parent)
 	if err != nil {
 		return "", err
@@ -423,5 +425,5 @@ func (e *Executor) doneText(ctx context.Context, parent int64) (string, error) {
 		}
 		comments = append(comments, cs)
 	}
-	return e.chain().DoneText(notice.MergedPRs(comments, e.Policy.VikunjaServiceUser)), nil
+	return e.chain().DoneText(notice.MergedPRs(comments, e.Policy.VikunjaServiceUser), closed), nil
 }

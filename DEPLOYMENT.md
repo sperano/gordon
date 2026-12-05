@@ -390,8 +390,12 @@ pr-open notice promises a ready-to-merge one).
 - **Chains** (`vikunja-chain`): `subtask_chain.py`'s rules, from the
   parent's fresh state, its fresh subtasks and comments; one subtask at a
   time, its chain label (nested), agent and auto-merge label set before
-  the move to Doing that starts it. Changes of a subtask requeue its
-  parents (at most two levels: a relation cycle cannot loop).
+  the move to Doing that starts it. Once every subtask is done, the
+  chain-done notice; then a nested chain (a parent of its own carries the
+  chain label) is marked done, so the chain above moves on, and a
+  top-level chain moves to `Review` for the owner to close. Changes of a
+  subtask requeue its parents (at most two levels: a relation cycle cannot
+  loop).
 - **Failures** (`vikunja-failure`): a Gordon run whose Task Failed gets the
   failed notice (the Task's status message; the worker reads no pod log),
   `agent-error` and `action-needed`; an answered discussion gets
