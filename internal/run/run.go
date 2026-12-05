@@ -94,6 +94,10 @@ const (
 	// change: model-free writes with no legacy implementation.
 	PushTask        Family = "push-task"
 	PushTaskCatchUp Family = "push-task-catch-up"
+	// RenovateMajorTask creates a Vikunja task for each major update a
+	// Renovate pull request of an opted-in repository proposes: a
+	// model-free write with no legacy implementation.
+	RenovateMajorTask Family = "renovate-major-task"
 )
 
 // Families lists every family the router decides, in a stable order.

@@ -4,6 +4,7 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
+	"io"
 	"net/http"
 	"regexp"
 	"slices"
@@ -34,9 +35,16 @@ func init() {
 		fakeRoute{"DELETE", regexp.MustCompile(`^/tasks/(\d+)/assignees/(\d+)$`), (*fakeVikunja).unassign})
 }
 
-// listTasks serves GET /tasks for ProjectTasks's filter, newest first;
-// any other filter or order is refused.
+// listTasks serves GET /tasks for ProjectTasks's filter, newest first,
+// keeping with a search s only the titles that contain it, case
+// insensitively, as Vikunja's title search does; any other filter or
+// order is refused.
 func (f *fakeVikunja) listTasks(w http.ResponseWriter, r *http.Request, _ []int64) {
+	if f.refuseTaskLists > 0 {
+		f.refuseTaskLists--
+		http.Error(w, "down", http.StatusInternalServerError)
+		return
+	}
 	q := r.URL.Query()
 	m := taskFilter.FindStringSubmatch(q.Get("filter"))
 	if m == nil || q.Get("sort_by") != "id" || q.Get("order_by") != "desc" {
@@ -44,9 +52,14 @@ func (f *fakeVikunja) listTasks(w http.ResponseWriter, r *http.Request, _ []int6
 		return
 	}
 	project, _ := strconv.ParseInt(m[2], 10, 64)
+	search, searched := q["s"]
+	if searched {
+		f.searches = append(f.searches, search[0])
+	}
 	var out []Task
 	for _, t := range f.tasks {
-		if t.ProjectID == project && t.Done == (m[1] == "true") {
+		if t.ProjectID == project && t.Done == (m[1] == "true") &&
+			(!searched || strings.Contains(strings.ToLower(t.Title), strings.ToLower(search[0]))) {
 			out = append(out, *t)
 		}
 	}
@@ -75,7 +88,9 @@ func (f *fakeVikunja) createTask(w http.ResponseWriter, r *http.Request, ids []i
 		Title, Description string
 		Assignees          []struct{ ID int64 }
 	}
-	if err := json.NewDecoder(r.Body).Decode(&body); err != nil {
+	raw, _ := io.ReadAll(r.Body)
+	f.createBodies = append(f.createBodies, string(raw))
+	if err := json.Unmarshal(raw, &body); err != nil {
 		http.Error(w, err.Error(), http.StatusBadRequest)
 		return
 	}

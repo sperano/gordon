@@ -1,0 +1,57 @@
+{
+  "description": "A major-labelled PR by someone other than Renovate creates no task and reads nothing.",
+  "delivery": {
+    "source": "github",
+    "headers": {
+      "X-GitHub-Event": "pull_request",
+      "X-GitHub-Delivery": "renovate-major-3"
+    },
+    "body": {
+      "action": "labeled",
+      "sender": {
+        "login": "sperano"
+      },
+      "repository": {
+        "full_name": "sperano/hollingsworth"
+      },
+      "pull_request": {
+        "number": 486,
+        "title": "chore(deps): update opentofu/setup-opentofu action to v2",
+        "html_url": "https://github.com/sperano/hollingsworth/pull/486",
+        "state": "open",
+        "draft": false,
+        "merged": false,
+        "user": {
+          "login": "sperano"
+        },
+        "head": {
+          "ref": "renovate/opentofu-setup-opentofu-2.x",
+          "sha": "6d1f3a2b4c5e6f708192a3b4c5d6e7f8091a2b3c",
+          "repo": {
+            "full_name": "sperano/hollingsworth"
+          }
+        },
+        "base": {
+          "ref": "main"
+        },
+        "labels": [
+          {
+            "name": "major"
+          }
+        ],
+        "body": "This PR contains the following updates:\n\n| Package | Type | Update | Change |\n|---|---|---|---|\n| [opentofu/setup-opentofu](https://redirect.github.com/opentofu/setup-opentofu) | action | major | `v1` → `v2` |\n\n---\n\n### Release Notes\n\n<details>\n<summary>opentofu/setup-opentofu</summary>\n\n### [`v2.0.2`](https://redirect.github.com/opentofu/setup-opentofu/releases/tag/v2.0.2)\n\n[Compare Source](https://redirect.github.com/opentofu/setup-opentofu/compare/v2.0.1...v2.0.2)\n\n#### What's Changed\n\n- feat: verify download against published SHA256SUMS by default by [@&#8203;somaz94](https://redirect.github.com/somaz94) in [#&#8203;121](https://redirect.github.com/opentofu/setup-opentofu/pull/121)\n\n#### New Contributors\n\n- [@&#8203;somaz94](https://redirect.github.com/somaz94) made their first contribution in [#&#8203;121](https://redirect.github.com/opentofu/setup-opentofu/pull/121)\n\n**Full Changelog**: <https://github.com/opentofu/setup-opentofu/compare/v2...v2.0.2>\n\n### [`v2.0.1`](https://redirect.github.com/opentofu/setup-opentofu/releases/tag/v2.0.1)\n\n[Compare Source](https://redirect.github.com/opentofu/setup-opentofu/compare/v2.0.0...v2.0.1)\n\n#### What's Changed\n\n- dependencies bump by [@&#8203;diofeher](https://redirect.github.com/diofeher) in [#&#8203;96](https://redirect.github.com/opentofu/setup-opentofu/pull/96)\n- feat(error-handling): error notification for network failures by [@&#8203;hoivikaj](https://redirect.github.com/hoivikaj) in [#&#8203;94](https://redirect.github.com/opentofu/setup-opentofu/pull/94)\n- Update README with latest action versions. by [@&#8203;ab](https://redirect.github.com/ab) in [#&#8203;99](https://redirect.github.com/opentofu/setup-opentofu/pull/99)\n- chore(ci): dependabot actions ecosystem, conventional commits by [@&#8203;hoivikaj](https://redirect.github.com/hoivikaj) in [#&#8203;98](https://redirect.github.com/opentofu/setup-opentofu/pull/98)\n- feat: added support for providing optional checksums for ZIP validation by [@&#8203;Snafuh](https://redirect.github.com/Snafuh) in [#&#8203;107](https://redirect.github.com/opentofu/setup-opentofu/pull/107)\n- feat(acc): Add provider_acceptance_tests input for automated acceptance test setup by [@&#8203;hoivikaj](https://redirect.github.com/hoivikaj) in [#&#8203;97](https://redirect.github.com/opentofu/setup-opentofu/pull/97)\n\n#### New Contributors\n\n- [@&#8203;hoivikaj](https://redirect.github.com/hoivikaj) made their first contribution in [#&#8203;94](https://redirect.github.com/opentofu/setup-opentofu/pull/94)\n- [@&#8203;ab](https://redirect.github.com/ab) made their first contribution in [#&#8203;99](https://redirect.github.com/opentofu/setup-opentofu/pull/99)\n- [@&#8203;Snafuh](https://redirect.github.com/Snafuh) made their first contribution in [#&#8203;107](https://redirect.github.com/opentofu/setup-opentofu/pull/107)\n\n**Full Changelog**: <https://github.com/opentofu/setup-opentofu/compare/v2...v2.0.1>\n\n### [`v2.0.0`](https://redirect.github.com/opentofu/setup-opentofu/releases/tag/v2.0.0)\n\n[Compare Source](https://redirect.github.com/opentofu/setup-opentofu/compare/v1.0.8...v2.0.0)\n\n#### What's Changed\n\n- Update Node.js runtime to 24 by [@&#8203;Yantrio](https://redirect.github.com/Yantrio) in [#&#8203;91](https://redirect.github.com/opentofu/setup-opentofu/pull/91)\n\n#### New Contributors\n\n- [@&#8203;Yantrio](https://redirect.github.com/Yantrio) made their first contribution in [#&#8203;91](https://redirect.github.com/opentofu/setup-opentofu/pull/91)\n\n**Full Changelog**: <https://github.com/opentofu/setup-opentofu/compare/v1...v2.0.0>\n\n</details>\n\n---\n\n### Configuration\n\n📅 **Schedule**: (in timezone America/Toronto)\n\n- Branch creation\n  - \"before 6am on saturday\"\n- Automerge\n  - At any time (no schedule defined)\n\n🚦 **Automerge**: Disabled by config. Please merge this manually once you are satisfied.\n\n♻ **Rebasing**: Whenever PR becomes conflicted, or you tick the rebase/retry checkbox.\n\n🔕 **Ignore**: Close this PR and you won't be reminded about this update again.\n\n---\n\n - [ ] <!-- rebase-check -->If you want to rebase/retry this PR, check this box\n\n---\n\nThis PR was generated by [Mend Renovate](https://mend.io/renovate/). View the [repository job log](https://developer.mend.io/github/sperano/hollingsworth).\n<!--renovate-debug:eyJjcmVhdGVkSW5WZXIiOiI0NC4xODguMiIsInVwZGF0ZWRJblZlciI6IjQ0LjE4OC4yIiwidGFyZ2V0QnJhbmNoIjoibWFpbiIsImxhYmVscyI6W119-->\n"
+      },
+      "label": {
+        "name": "major"
+      }
+    }
+  },
+  "state": {},
+  "ledger": {},
+  "expect": {
+    "outcome": "ignore",
+    "reason": "action-not-routed",
+    "delivery_key": "github/delivery/renovate-major-3",
+    "request_key": "github/sperano/hollingsworth/pull/486/labeled/6d1f3a2b4c5e6f708192a3b4c5d6e7f8091a2b3c"
+  }
+}

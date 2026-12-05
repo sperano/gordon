@@ -165,6 +165,10 @@ type Config struct {
 	// PushTasks are the push-trigger rules: a matching push creates a
 	// Vikunja task; none creates nothing.
 	PushTasks []PushTask `json:"push_tasks,omitempty"`
+	// MajorTasks are the repositories whose Renovate major-update pull
+	// requests get a Vikunja task each (Hollingsworth by default; an
+	// empty list turns them off).
+	MajorTasks []MajorTask `json:"renovate_major_tasks"`
 }
 
 // Policy holds the labels, buckets and identities routing keys on.

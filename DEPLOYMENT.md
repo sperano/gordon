@@ -276,6 +276,64 @@ dedupe are unchanged, and both reconciliations recover implicit requests
 with the same predicate. Loop safety rests on no automation commenting as
 either owner.
 
+## Renovate major tasks
+
+The routing configuration's `renovate_major_tasks` (`profile.MajorTask`)
+opt a repository into one Vikunja task per major update a Renovate pull
+request proposes. The default opts in Hollingsworth alone; a routing file
+that sets the key replaces the default, and `[]` turns the tasks off:
+
+```json
+{"renovate_major_tasks": [{
+  "repository": "sperano/hollingsworth",
+  "project_id": 3,
+  "author": "renovate[bot]",
+  "label": "major"
+}]}
+```
+
+| Field | |
+|---|---|
+| `repository` | `owner/name`, listed once, taken by a configured project (Gordon reads only those repositories' pull requests) |
+| `project_id` | a configured project: the tasks are created there |
+| `author`, `label` | the pull requests' GitHub login and the label Renovate puts on major updates; both required |
+
+A rule failing these checks stops the worker at start.
+
+- **Decide** (`renovate-major-task`): a `pull_request` delivery `opened`,
+  `reopened`, `labeled` or `edited` (Renovate retargets an open pull
+  request in place) whose own author and labels are the rule's reads the
+  pull request fresh; any other delivery reads nothing for it. The fresh
+  pull request decides: another author is `major-task-author`, no label
+  `major-task-no-label`, closed `pull-request-closed` (stale), and a body
+  whose update table (`| Package | ... | Change |`) lists no major row
+  `major-task-no-update`. A row is major when its `Update` column says
+  so or, without that column, when the target's major (its first run of
+  digits) differs from the current one. Each major row queues
+  `create-major-task` for the pull request and the update's key,
+  `<package>@<target major>`. The review family is unchanged: the
+  pull request still gets skipped review checks by `review_skip_authors`.
+- **Create** (`create-major-task`, the Vikunja write token): Gordon reads
+  the pull request again as the App (a retargeted one no longer listing
+  the update creates nothing), then, under a lock on the project, searches
+  the project's tasks, done or not, by the title text
+  `Major upgrade: <package> ` and keeps those it created
+  (`policy.vikunja_service_user`) carrying the mark
+  `gordon:renovate-major=<repository>:<package>@<major>`. One found is the
+  dedupe: a redelivery, the `labeled` after `opened`, a rebase or a newer
+  patch of the same major target creates nothing; a newer major target
+  has its own key and gets its own task. Otherwise it creates the task
+  `Major upgrade: <package> <from> → <to>`, unassigned and without
+  labels, in the project's default bucket. In a project with an
+  `auto_assign_variant` (Hollingsworth), `vikunja-auto-assign` then
+  assigns the agent user; an agent starts only once the owner moves the
+  card to Doing, with the release notes in its prompt. Its description
+  links the pull request, renders the body's `### Release Notes` section
+  from Markdown (raw HTML dropped, images turned into links) and ends
+  with the mark. A task whose title no longer contains its
+  package's text is not found by the search; rename the package part of
+  such a title and a later delivery creates a second task.
+
 ## Vikunja lifecycle (Gordon 06)
 
 Gordon decides the Vikunja lifecycle the legacy hooks, init containers and
@@ -442,6 +500,7 @@ pr-open notice promises a ready-to-merge one).
 | `vikunja-blocker-wait` | the write token; the reconciliation for cards already in Doing |
 | `vikunja-cost` | the write token; `GORDON_SILLAGE_API_URL` and egress to Sillage |
 | `push-task`, `push-task-catch-up` | the write token; `push_tasks` in the routing configuration; `push` deliveries of the rules' repositories; the App's read installation on them (catch-up); each rule's labels visible to Gordon's user and its agent with access to the project |
+| `renovate-major-task` | the write token; `renovate_major_tasks` in the routing configuration; `pull_request` deliveries of the rules' repositories; the App's read installation on them |
 
 ## GitHub lifecycle (Gordon 08, 08b)
 
@@ -697,7 +756,7 @@ Hollingsworth (Gordon 13 deploys it):
   `gordon_cost_notice_checks_total{result}` (`published`, `updated`, `unchanged`, `waiting`, `settled`,
   `unavailable`, `incompatible`, `raced`, `expired`), `gordon_push_task_label_missing_total`,
   plus the Go and process collectors. `gordon_action_attempts_total`'s
-  `kind` includes `assign`, `sync-label`, `cancel-run`, `supersede-reviews`, `notify`, `merge-pull-request`, `publish-cost` and `create-push-task`.
+  `kind` includes `assign`, `sync-label`, `cancel-run`, `supersede-reviews`, `notify`, `merge-pull-request`, `publish-cost`, `create-push-task` and `create-major-task`.
 
 Suggested alerts: `gordon_queue_oldest_age_seconds{state="pending"}` above
 the retry cap, any `gordon_queue_depth{state="failed"}` or

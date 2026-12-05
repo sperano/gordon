@@ -240,6 +240,9 @@ type PullRequest struct {
 	MergeableState string `json:"mergeable_state,omitempty"`
 	// CreatedAt is when the pull request was opened (a fresh read).
 	CreatedAt time.Time `json:"created_at,omitzero"`
+	// Body is the pull request's description (a fresh read only: a
+	// delivery's is notification data).
+	Body string `json:"body,omitempty"`
 }
 
 // Conflicting reports a pull request GitHub found in conflict with its

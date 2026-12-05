@@ -94,7 +94,8 @@ func (r Router) Reads(ev event.Event) Reads {
 			return Reads{Readiness: ev.GitHub.Synthetic}
 		}
 		reviews, links := slices.Contains(reviewActions, ev.Action), r.linksTask(ev)
-		out := Reads{PullRequest: reviews || links, Files: reviews}
+		_, major := r.majorEvent(ev)
+		out := Reads{PullRequest: reviews || links || major, Files: reviews}
 		if id, ok := run.TaskIDFromBranch(ev.GitHub.PullRequest.HeadRef); ok && links {
 			out.Task = id
 		}

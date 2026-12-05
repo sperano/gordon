@@ -22,6 +22,18 @@ func TestGitHubPullRequestCreatedAt(t *testing.T) {
 	}
 }
 
+// TestGitHubPullRequestBody: a fresh read carries the body the major
+// tasks parse.
+func TestGitHubPullRequestBody(t *testing.T) {
+	c, _ := client(t, ProviderGitHub, func(w http.ResponseWriter, _ *http.Request) {
+		fmt.Fprint(w, `{"number":7,"state":"open","body":"| Package | Change |\n"}`)
+	})
+	pr, err := GitHub{c}.PullRequest(ctx, "sperano/gordon", 7, false)
+	if err != nil || pr.Body != "| Package | Change |\n" {
+		t.Errorf("Body = %q, %v", pr.Body, err)
+	}
+}
+
 func TestVikunjaTaskLabelCreators(t *testing.T) {
 	c, _ := client(t, ProviderVikunja, func(w http.ResponseWriter, _ *http.Request) {
 		fmt.Fprint(w, `{"id":42,"labels":[{"title":"auto-merge","created_by":{"username":"eric"}},

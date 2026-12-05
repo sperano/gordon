@@ -3,6 +3,7 @@ package app
 import (
 	"bytes"
 	"log/slog"
+	"reflect"
 	"strings"
 	"testing"
 
@@ -47,7 +48,7 @@ func TestVikunjaExecutorTakesThePushTasks(t *testing.T) {
 	cfg.Routing.PushTasks = []profile.PushTask{{Name: "agentshared"}}
 	called := false
 	out := map[action.Kind]worker.Executor{}
-	lifecycleExecutors(out, cfg, nil, nil, nil, nil, func(string, string) { called = true })
+	lifecycleExecutors(out, cfg, nil, nil, nil, nil, func(string, string) { called = true }, nil)
 	vk, ok := out[action.CreatePushTask].(worker.ByProvider).Executors[upstream.ProviderVikunja].(*lifecycle.Executor)
 	if !ok {
 		t.Fatalf("create-push-task executors %+v", out[action.CreatePushTask])
@@ -58,5 +59,25 @@ func TestVikunjaExecutorTakesThePushTasks(t *testing.T) {
 	vk.LabelMissing("r", "l")
 	if !called {
 		t.Fatal("the alarm passed in is not the executor's")
+	}
+}
+
+// TestVikunjaExecutorTakesTheMajorTasks: the Vikunja writer performs
+// create-major-task with the routing file's rules and the GitHub reader
+// passed in.
+func TestVikunjaExecutorTakesTheMajorTasks(t *testing.T) {
+	cfg := config.Worker{Routing: profile.Defaults(), Lifecycle: config.Lifecycle{WriteTokenFile: "/token"}}
+	prs := upstream.GitHub{Client: &upstream.Client{BaseURL: "https://github.example"}}
+	out := map[action.Kind]worker.Executor{}
+	lifecycleExecutors(out, cfg, nil, nil, nil, nil, nil, prs)
+	vk, ok := out[action.CreateMajorTask].(worker.ByProvider).Executors[upstream.ProviderVikunja].(*lifecycle.Executor)
+	if !ok {
+		t.Fatalf("create-major-task executors %+v", out[action.CreateMajorTask])
+	}
+	if !reflect.DeepEqual(vk.MajorTasks, cfg.Routing.MajorTasks) || len(vk.MajorTasks) != 1 {
+		t.Fatalf("executor major tasks %+v, want %+v", vk.MajorTasks, cfg.Routing.MajorTasks)
+	}
+	if got, ok := vk.PRs.(upstream.GitHub); !ok || got.Client != prs.Client {
+		t.Fatalf("executor reader %+v, want the one passed in", vk.PRs)
 	}
 }

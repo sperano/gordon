@@ -164,12 +164,21 @@ var ErrTaskPages = errors.New("more task pages than Gordon reads")
 // until visit returns true, a short page or one with nothing new. A
 // listing still going after maxSearchPages pages is ErrTaskPages.
 func (w *Writer) ProjectTasks(ctx context.Context, project int64, done bool, visit func(Task) bool) error {
+	return w.SearchProjectTasks(ctx, project, done, "", visit)
+}
+
+// SearchProjectTasks is ProjectTasks restricted to the tasks Vikunja's
+// search s matches ("" for every task).
+func (w *Writer) SearchProjectTasks(ctx context.Context, project int64, done bool, s string, visit func(Task) bool) error {
 	filter := fmt.Sprintf("done = %t && project = %d", done, project)
 	seen := map[int64]bool{}
 	for page := 1; page <= maxSearchPages; page++ {
 		var batch []Task
 		q := url.Values{"filter": {filter}, "sort_by": {"id"}, "order_by": {"desc"},
 			"page": {strconv.Itoa(page)}, "per_page": {strconv.Itoa(commentsPageSize)}}
+		if s != "" {
+			q.Set("s", s)
+		}
 		if err := w.get(ctx, "/tasks", q, &batch); err != nil {
 			return err
 		}
@@ -199,11 +208,13 @@ func (w *Writer) Unassign(ctx context.Context, task, user int64) error {
 	return err
 }
 
-// CreateTask creates a task in a project, assigned to the user, and
-// returns it (Vikunja creates with PUT).
+// CreateTask creates a task in a project, assigned to the user (0: to
+// nobody), and returns it (Vikunja creates with PUT).
 func (w *Writer) CreateTask(ctx context.Context, project int64, title, description string, assignee int64) (Task, error) {
-	body := map[string]any{"title": title, "description": description,
-		"assignees": []map[string]int64{{"id": assignee}}}
+	body := map[string]any{"title": title, "description": description}
+	if assignee != 0 {
+		body["assignees"] = []map[string]int64{{"id": assignee}}
+	}
 	var t Task
 	err := w.do(ctx, http.MethodPut, fmt.Sprintf("/projects/%d/tasks", project), nil, body, &t)
 	if err == nil && t.ID <= 0 {
