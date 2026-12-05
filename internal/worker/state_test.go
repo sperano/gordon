@@ -61,6 +61,9 @@ func (f *fakeReviews) ReviewHasComments(_ context.Context, _ string, _ int, revi
 	return f.inline, f.err
 }
 
+// closedState is GitHub's state of a closed pull request.
+const closedState = "closed"
+
 // fixedPRs returns pr, or fails with err.
 type fixedPRs struct {
 	pr  event.PullRequest
@@ -72,9 +75,9 @@ func (f fixedPRs) PullRequest(context.Context, string, int, bool) (event.PullReq
 }
 
 // TestStateReaderReadsAnImplicitReviewsInlineComments: an owner's
-// bodyless review on a fresh agent PR is read for its inline comments
-// while implicit requests are on; a failed or missing reader leaves them
-// unread.
+// bodyless review on a fresh agent PR, by branch or by label alone, is
+// read for its inline comments while implicit requests are on; a failed
+// or missing reader leaves them unread.
 func TestStateReaderReadsAnImplicitReviewsInlineComments(t *testing.T) {
 	cfg := profile.Defaults()
 	cfg.Policy.ImplicitRequests = true
@@ -87,6 +90,13 @@ func TestStateReaderReadsAnImplicitReviewsInlineComments(t *testing.T) {
 	st, err := StateReader{Config: cfg, PRs: agent, Reviews: reviews}.Read(context.Background(), ev, replay.Ledger{})
 	if err != nil || st.PullRequest == nil || st.ReviewInline == nil || !*st.ReviewInline || len(reviews.reads) != 1 || reviews.reads[0] != 88 {
 		t.Fatalf("state %+v (%v), reads %v; want review 88's inline comments read", st, err, reviews.reads)
+	}
+	labelled := fixedPRs{pr: event.PullRequest{Number: 3, Author: cfg.Policy.GitHubOwner, State: event.PullRequestOpen,
+		HeadRef: "feature", Labels: []string{cfg.Policy.VariantLabelPrefix + cfg.DefaultVariant}}}
+	reviews = &fakeReviews{inline: true}
+	st, err = StateReader{Config: cfg, PRs: labelled, Reviews: reviews}.Read(context.Background(), ev, replay.Ledger{})
+	if err != nil || st.ReviewInline == nil || !*st.ReviewInline || len(reviews.reads) != 1 {
+		t.Errorf("label-only agent PR: state %+v (%v), reads %v; want the inline comments read", st, err, reviews.reads)
 	}
 	down := errors.New("github down")
 	st, err = StateReader{Config: cfg, PRs: agent, Reviews: &fakeReviews{err: down}}.Read(context.Background(), ev, replay.Ledger{})
@@ -107,8 +117,9 @@ func TestStateReaderReadsAnImplicitReviewsInlineComments(t *testing.T) {
 
 // TestStateReaderSkipsTheInlineReadOffAnAgentPR: an owner's bodyless
 // review is not read for its inline comments when the fresh pull request
-// is no agent PR (the router ignores it without them) or is unread (the
-// router retries for the PR), so a failing inline read cannot retry it.
+// is no agent PR, hand-opened or closed (the router ignores it without
+// them), or is unread (the router retries for the PR), so a failing
+// inline read cannot retry it.
 func TestStateReaderSkipsTheInlineReadOffAnAgentPR(t *testing.T) {
 	cfg := profile.Defaults()
 	cfg.Policy.ImplicitRequests = true
@@ -122,6 +133,12 @@ func TestStateReaderSkipsTheInlineReadOffAnAgentPR(t *testing.T) {
 	st, err := StateReader{Config: cfg, PRs: byHand, Reviews: reviews}.Read(context.Background(), ev, replay.Ledger{})
 	if err != nil || st.PullRequest == nil || st.ReviewInline != nil || len(reviews.reads) != 0 {
 		t.Errorf("hand-opened PR: state %+v, %v, reads %v; want the PR and no inline read", st, err, reviews.reads)
+	}
+	closedAgent := fixedPRs{pr: event.PullRequest{Number: 3, Author: cfg.Policy.GitHubOwner, State: closedState,
+		HeadRef: "kelos/vikunja-5"}}
+	st, err = StateReader{Config: cfg, PRs: closedAgent, Reviews: reviews}.Read(context.Background(), ev, replay.Ledger{})
+	if err != nil || st.PullRequest == nil || st.ReviewInline != nil || len(reviews.reads) != 0 {
+		t.Errorf("closed agent PR: state %+v, %v, reads %v; want the PR and no inline read", st, err, reviews.reads)
 	}
 	unread := errors.New("pr unavailable")
 	st, err = StateReader{Config: cfg, PRs: fixedPRs{err: unread}, Reviews: reviews}.Read(context.Background(), ev, replay.Ledger{})
