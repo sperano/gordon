@@ -7,6 +7,7 @@ import (
 	"log/slog"
 	"slices"
 	"strings"
+	"sync"
 	"testing"
 	"time"
 
@@ -21,19 +22,46 @@ import (
 // its first pass, at start, runs.
 const runInterval = 24 * time.Hour
 
-// kickedRun runs c.Run with a controlled After: each wait Run asks for is
-// sent on the returned channel, and fires when the test sends on it.
-// stop cancels Run and fails the test if Run asks for another wait
-// before it returns.
-func kickedRun(t *testing.T, c *ConflictReconciler) (waits <-chan chan time.Time, stop func()) {
+// kickEpoch is when a kick test starts, within one conflict requeue
+// window so its delivery keys do not change while its clock advances.
+var kickEpoch = time.Unix(7200*5+30, 0)
+
+// kickClock is a kick test's clock, read by Kick and by Run.
+type kickClock struct {
+	mu  sync.Mutex
+	now time.Time
+}
+
+func (k *kickClock) Now() time.Time {
+	k.mu.Lock()
+	defer k.mu.Unlock()
+	return k.now
+}
+
+// at sets the clock to d after kickEpoch.
+func (k *kickClock) at(d time.Duration) {
+	k.mu.Lock()
+	defer k.mu.Unlock()
+	k.now = kickEpoch.Add(d)
+}
+
+// kickWait is one wait Run asked for: how long, and the channel the test
+// fires it on.
+type kickWait struct {
+	d  time.Duration
+	ch chan time.Time
+}
+
+// kickedRun runs c.Run with a controlled clock and After: each wait Run
+// asks for is sent on the returned channel, and fires when the test
+// sends on it. stop cancels Run and fails the test if Run asks for
+// another wait before it returns.
+func kickedRun(t *testing.T, c *ConflictReconciler, clock *kickClock) (waits <-chan kickWait, stop func()) {
 	t.Helper()
-	asked := make(chan chan time.Time)
+	asked := make(chan kickWait)
 	c.After = func(d time.Duration) <-chan time.Time {
-		if d != ConflictKickDelay {
-			t.Errorf("waited %v, want %v", d, ConflictKickDelay)
-		}
 		ch := make(chan time.Time)
-		asked <- ch
+		asked <- kickWait{d, ch}
 		return ch
 	}
 	ctx, cancel := context.WithCancel(context.Background())
@@ -52,9 +80,35 @@ func kickedRun(t *testing.T, c *ConflictReconciler) (waits <-chan chan time.Time
 	}
 }
 
-func fire(t *testing.T, waits <-chan chan time.Time) {
+// kickTest is a reconciler on a clock at kickEpoch.
+func kickTest(g *conflictGitHub, s *conflictInbox, projects ...string) (*ConflictReconciler, *kickClock) {
+	clock := &kickClock{now: kickEpoch}
+	c := conflictReconciler(g, s, projects...)
+	c.Now = clock.Now
+	return c, clock
+}
+
+// next takes Run's next wait and checks it lasts want.
+func next(t *testing.T, waits <-chan kickWait, want time.Duration) kickWait {
 	t.Helper()
-	(<-waits) <- time.Time{}
+	w := <-waits
+	if w.d != want {
+		t.Errorf("waited %v, want %v", w.d, want)
+	}
+	return w
+}
+
+// fire moves the clock to at and fires w.
+func (w kickWait) fire(clock *kickClock, at time.Duration) {
+	clock.at(at)
+	w.ch <- time.Time{}
+}
+
+// fire takes Run's next wait, checks it lasts want, moves the clock to
+// at and fires it.
+func fire(t *testing.T, waits <-chan kickWait, clock *kickClock, want, at time.Duration) {
+	t.Helper()
+	next(t, waits, want).fire(clock, at)
 }
 
 func clean(pr event.PullRequest) event.PullRequest {
@@ -85,7 +139,7 @@ func TestConflictKickOnlyForAWorkspaceRef(t *testing.T) {
 	c.Kick("sperano/unconfigured", "main")
 	var got []string
 	for len(c.kickChan()) > 0 {
-		got = append(got, <-c.kickChan())
+		got = append(got, (<-c.kickChan()).repo)
 	}
 	if want := []string{vigie, cocovm, cocovm}; !slices.Equal(got, want) {
 		t.Fatalf("kicked %v, want %v", got, want)
@@ -121,12 +175,12 @@ func TestConflictRunScansAKickedRepositoryUntilMergeabilityIsKnown(t *testing.T)
 		seq:   map[string][]event.PullRequest{prKey(vigie, 4): {pr, pr, dirty(pr)}},
 		fresh: map[string]event.PullRequest{prKey(cocovm, 7): clean(other)}}
 	s := &conflictInbox{}
-	c := conflictReconciler(g, s, "vigie", "cocovm")
+	c, clock := kickTest(g, s, "vigie", "cocovm")
 	c.Kick(vigie, "main")
 	c.Kick(vigie, "main")
-	waits, stop := kickedRun(t, c)
-	fire(t, waits) // mergeability still unknown: scanned again
-	fire(t, waits) // in conflict: queued, no further scan
+	waits, stop := kickedRun(t, c, clock)
+	fire(t, waits, clock, ConflictKickDelay, ConflictKickDelay)   // mergeability still unknown: scanned again
+	fire(t, waits, clock, ConflictKickDelay, 2*ConflictKickDelay) // in conflict: queued, no further scan
 	stop()
 	if n := countReads(g, prKey(vigie, 4)); n != 3 {
 		t.Fatalf("%d reads of the kicked PR, want 3 (start, two kicked scans): %v", n, g.reads)
@@ -158,11 +212,11 @@ func TestConflictRunStopsAKickedScanAfterItsBudget(t *testing.T) {
 	}
 	for _, tc := range cases {
 		t.Run(tc.name, func(t *testing.T) {
-			c := conflictReconciler(tc.g, &conflictInbox{}, "vigie")
+			c, clock := kickTest(tc.g, &conflictInbox{}, "vigie")
 			c.Kick(vigie, "main")
-			waits, stop := kickedRun(t, c)
-			for range ConflictKickScans {
-				fire(t, waits)
+			waits, stop := kickedRun(t, c, clock)
+			for i := range ConflictKickScans {
+				fire(t, waits, clock, ConflictKickDelay, time.Duration(i+1)*ConflictKickDelay)
 			}
 			stop()
 			if v := testutil.ToFloat64(c.Metrics.ConflictReconciles.WithLabelValues(tc.result)); v != 1+ConflictKickScans {
@@ -182,5 +236,92 @@ func TestConflictRunEndedBeforeItStartsReadsNothing(t *testing.T) {
 	c.Run(ctx, runInterval)
 	if v := testutil.ToFloat64(c.Metrics.ConflictReconciles.WithLabelValues(lifecycle.ReconcileError)); v != 0 {
 		t.Fatalf("%v passes, want none", v)
+	}
+}
+
+// kickLater is when the second push of a timing test is heard: before
+// the first push's scan is due.
+const kickLater = 7 * time.Second
+
+// TestConflictRunScansALaterKickOfAnotherRepositoryAfterItsOwnDelay: a
+// push to another repository while a scan waits is scanned
+// ConflictKickDelay after that push, not with the waiting scan.
+func TestConflictRunScansALaterKickOfAnotherRepositoryAfterItsOwnDelay(t *testing.T) {
+	pr := clean(conflictPR(vigie, 4, "kelos/vikunja-5", "main", "kelos:gpt-sol"))
+	other := clean(conflictPR(cocovm, 7, "kelos/vikunja-8", "main", "kelos:gpt-sol"))
+	g := &conflictGitHub{open: map[string][]upstream.ListedPR{vigie: openListing(pr), cocovm: openListing(other)},
+		fresh: map[string]event.PullRequest{prKey(vigie, 4): pr, prKey(cocovm, 7): other}}
+	c, clock := kickTest(g, &conflictInbox{}, "vigie", "cocovm")
+	c.Kick(vigie, "main")
+	waits, stop := kickedRun(t, c, clock)
+	first := next(t, waits, ConflictKickDelay)
+	clock.at(kickLater)
+	c.Kick(cocovm, "main")
+	first.fire(clock, ConflictKickDelay)                          // vigie only
+	fire(t, waits, clock, kickLater, kickLater+ConflictKickDelay) // cocovm, its own delay later
+	stop()
+	want := []string{prKey(vigie, 4), prKey(cocovm, 7)}
+	if len(g.reads) != 2+len(want) || !slices.Equal(g.reads[2:], want) {
+		t.Fatalf("reads %v, want the start pass's two, then %v (vigie's kicked scan, then cocovm's)", g.reads, want)
+	}
+}
+
+// TestConflictRunPostponesAWaitingScanOnAnotherPush: a second push to a
+// repository whose scan waits postpones the scan to ConflictKickDelay
+// after that push.
+func TestConflictRunPostponesAWaitingScanOnAnotherPush(t *testing.T) {
+	pr := clean(conflictPR(vigie, 4, "kelos/vikunja-5", "main", "kelos:gpt-sol"))
+	g := &conflictGitHub{open: map[string][]upstream.ListedPR{vigie: openListing(pr)},
+		fresh: map[string]event.PullRequest{prKey(vigie, 4): pr}}
+	c, clock := kickTest(g, &conflictInbox{}, "vigie")
+	c.Kick(vigie, "main")
+	waits, stop := kickedRun(t, c, clock)
+	first := next(t, waits, ConflictKickDelay)
+	clock.at(kickLater)
+	c.Kick(vigie, "main")
+	first.fire(clock, ConflictKickDelay)                          // not due: no scan
+	fire(t, waits, clock, kickLater, kickLater+ConflictKickDelay) // scanned
+	stop()
+	if n := countReads(g, prKey(vigie, 4)); n != 2 {
+		t.Fatalf("%d reads, want 2 (start, one kicked scan): %v", n, g.reads)
+	}
+}
+
+// TestConflictRunPassesOnEveryTick: with no kick, Run passes over every
+// Workspace at start and on each tick of its interval, and stops its
+// ticker when it returns.
+func TestConflictRunPassesOnEveryTick(t *testing.T) {
+	pr := clean(conflictPR(vigie, 4, "kelos/vikunja-5", "main", "kelos:gpt-sol"))
+	other := clean(conflictPR(cocovm, 7, "kelos/vikunja-8", "main", "kelos:gpt-sol"))
+	g := &conflictGitHub{open: map[string][]upstream.ListedPR{vigie: openListing(pr), cocovm: openListing(other)},
+		fresh: map[string]event.PullRequest{prKey(vigie, 4): pr, prKey(cocovm, 7): other}}
+	c := conflictReconciler(g, &conflictInbox{}, "vigie", "cocovm")
+	ticks := make(chan time.Time)
+	var paced time.Duration
+	stopped := false
+	c.Tick = func(d time.Duration) (<-chan time.Time, func()) {
+		paced = d
+		return ticks, func() { stopped = true }
+	}
+	ctx, cancel := context.WithCancel(context.Background())
+	done := make(chan struct{})
+	go func() {
+		defer close(done)
+		c.Run(ctx, runInterval)
+	}()
+	ticks <- time.Time{}
+	ticks <- time.Time{} // taken only once the first tick's pass is done
+	cancel()
+	<-done
+	if paced != runInterval || !stopped {
+		t.Fatalf("ticker paced %v, stopped %v; want %v, stopped", paced, stopped, runInterval)
+	}
+	for _, key := range []string{prKey(vigie, 4), prKey(cocovm, 7)} {
+		if n := countReads(g, key); n != 3 {
+			t.Fatalf("%d reads of %s, want 3 (start and two ticks): %v", n, key, g.reads)
+		}
+	}
+	if v := testutil.ToFloat64(c.Metrics.ConflictReconciles.WithLabelValues(lifecycle.ReconcileOK)); v != 3 {
+		t.Fatalf("%v passes, want 3", v)
 	}
 }

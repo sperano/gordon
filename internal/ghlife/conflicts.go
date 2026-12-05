@@ -59,12 +59,15 @@ type ConflictReconciler struct {
 	Config profile.Config
 	Now    func() time.Time
 	// After waits before a kicked scan; time.After when nil.
-	After   func(time.Duration) <-chan time.Time
+	After func(time.Duration) <-chan time.Time
+	// Tick paces Run's periodic pass and returns its stop; a
+	// time.Ticker when nil.
+	Tick    func(time.Duration) (<-chan time.Time, func())
 	Metrics *metrics.Metrics
 	Log     *slog.Logger
 
 	kicksOnce sync.Once
-	kicks     chan string
+	kicks     chan conflictKick
 }
 
 // workspaceScope is one Workspace's conflict scan.
