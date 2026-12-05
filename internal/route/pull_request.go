@@ -20,8 +20,11 @@ const (
 	ReasonNoReviewers   = "no-reviewers"
 )
 
+// actionReady takes a PR out of draft.
+const actionReady = "ready_for_review"
+
 // reviewActions start reviews (prReview.actions).
-var reviewActions = []string{"opened", "synchronize", "ready_for_review"}
+var reviewActions = []string{"opened", "synchronize", actionReady}
 
 // openActions link a new agent PR to its task (mergespawners.yaml).
 var openActions = []string{"opened", "reopened"}
@@ -76,6 +79,9 @@ func (r Router) pullRequest(ev event.Event, st State, led Ledger) Decision {
 // The `kelos:no-review` label is read from the fresh PR: a label added or
 // removed since the delivery decides, and so does the fresh author; the
 // head branch and SHA the skipped checks name are the delivery's.
+// A ready_for_review whose head moved reviews the fresh head: the
+// synchronize for that head may have been sent while the PR was a draft,
+// so no other delivery would start its review.
 func (r Router) review(ev event.Event, proj profile.Project, pr event.PullRequest, led Ledger) FamilyDecision {
 	p, sent := r.Config.Policy, ev.GitHub.PullRequest
 	fd := r.family(run.PRReview, proj.Name)
@@ -90,7 +96,7 @@ func (r Router) review(ev event.Event, proj profile.Project, pr event.PullReques
 		r.skipLabelled(&fd, sent)
 	case pr.State != event.PullRequestOpen:
 		fd.Outcome, fd.Reason = Stale, ReasonPullRequestClosed
-	case pr.HeadSHA != sent.HeadSHA:
+	case pr.HeadSHA != sent.HeadSHA && (ev.Action != actionReady || pr.Draft):
 		fd.Outcome, fd.Reason = Stale, ReasonHeadMoved
 	case pr.Draft:
 		fd.Outcome, fd.Reason = Stale, ReasonDraft

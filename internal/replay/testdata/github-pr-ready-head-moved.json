@@ -1,0 +1,121 @@
+{
+  "description": "A ready_for_review naming a head pushed over since reviews the fresh head when the PR is ready: the synchronize for that head may have been built while the PR was a draft.",
+  "delivery": {
+    "source": "github",
+    "headers": {
+      "X-GitHub-Event": "pull_request",
+      "X-GitHub-Delivery": "77777777-3333-3333-4444-555555555555"
+    },
+    "body": {
+      "action": "ready_for_review",
+      "sender": {
+        "login": "sperano"
+      },
+      "repository": {
+        "full_name": "sperano/lucarne"
+      },
+      "pull_request": {
+        "number": 7,
+        "state": "open",
+        "draft": false,
+        "merged": false,
+        "user": {
+          "login": "sperano"
+        },
+        "head": {
+          "ref": "kelos/vikunja-4401",
+          "sha": "0123456789abcdef0123456789abcdef01234567",
+          "repo": {
+            "full_name": "sperano/lucarne"
+          }
+        },
+        "base": {
+          "ref": "main"
+        },
+        "labels": [
+          {
+            "name": "kelos:claude-opus"
+          }
+        ]
+      }
+    }
+  },
+  "state": {
+    "pull_request": {
+      "repository": "sperano/lucarne",
+      "number": 7,
+      "state": "open",
+      "draft": false,
+      "merged": false,
+      "author": "sperano",
+      "head_ref": "kelos/vikunja-4401",
+      "head_sha": "fedcba9876543210fedcba9876543210fedcba98",
+      "head_repo": "sperano/lucarne",
+      "base_ref": "main",
+      "labels": [],
+      "files": [
+        "README.md"
+      ]
+    }
+  },
+  "ledger": {},
+  "expect": {
+    "outcome": "dispatch",
+    "delivery_key": "github/delivery/77777777-3333-3333-4444-555555555555",
+    "request_key": "github/sperano/lucarne/pull/7/ready_for_review/0123456789abcdef0123456789abcdef01234567",
+    "families": [
+      {
+        "family": "pr-review",
+        "project": "lucarne",
+        "outcome": "dispatch",
+        "runs": [
+          {
+            "name": "vik-4401-lucarne-challenger-7-fedcba98",
+            "identity": {
+              "family": "pr-review",
+              "project": "lucarne",
+              "workspace": "lucarne",
+              "variant": "claude-opus",
+              "reviewer": "pr-challenger",
+              "pr": 7,
+              "head_sha": "fedcba9876543210fedcba9876543210fedcba98",
+              "head_ref": "kelos/vikunja-4401"
+            },
+            "profile": {
+              "config_version": "hollingsworth-bf18aa5",
+              "variant": "claude-opus",
+              "agent": "claude-code",
+              "model": "claude-opus-5-5[1m]",
+              "effort": "medium",
+              "image": "ericsperano/kelos-claude-code:0.64.0-20261120-031945-6f37b61",
+              "credential_type": "oauth",
+              "credential_secret": "claude-oauth",
+              "mode": "review",
+              "profile": "review",
+              "service_account": "pr-review",
+              "workspace": "lucarne",
+              "read_only": false,
+              "capabilities": [
+                "github-write",
+                "github-readonly"
+              ]
+            }
+          }
+        ],
+        "actions": [
+          {
+            "key": "submit-task:kelos/kelos-agents/vik-4401-lucarne-challenger-7-fedcba98",
+            "kind": "submit-task",
+            "target": "kelos/kelos-agents/vik-4401-lucarne-challenger-7-fedcba98"
+          },
+          {
+            "key": "supersede-reviews:kelos/kelos-agents/vik-4401-lucarne-challenger-7-fedcba98",
+            "kind": "supersede-reviews",
+            "target": "kelos/kelos-agents/vik-4401-lucarne-challenger-7-fedcba98",
+            "after": "submit-task:kelos/kelos-agents/vik-4401-lucarne-challenger-7-fedcba98"
+          }
+        ]
+      }
+    ]
+  }
+}

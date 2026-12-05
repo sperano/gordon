@@ -13,6 +13,7 @@ import (
 
 type prOpts struct {
 	action, author, head, headRepo string
+	sha                            string // the delivery's head; defaults to the fresh PR's
 	draft, merged                  bool
 	labels                         []string
 }
@@ -25,6 +26,9 @@ func prEvent(t *testing.T, o prOpts) event.Delivery {
 	if o.headRepo == "" {
 		o.headRepo = repo
 	}
+	if o.sha == "" {
+		o.sha = freshHead
+	}
 	state := "open"
 	if o.action == "closed" {
 		state = "closed"
@@ -32,8 +36,14 @@ func prEvent(t *testing.T, o prOpts) event.Delivery {
 	return ghDelivery(t, "pull_request", map[string]any{"action": o.action, "sender": map[string]any{"login": o.author},
 		"pull_request": map[string]any{"number": 4, "state": state, "draft": o.draft, "merged": o.merged,
 			"user": map[string]any{"login": o.author}, "labels": labels, "base": map[string]any{"ref": "main"},
-			"head": map[string]any{"ref": o.head, "sha": "abc12345", "repo": map[string]any{"full_name": o.headRepo}}}})
+			"head": map[string]any{"ref": o.head, "sha": o.sha, "repo": map[string]any{"full_name": o.headRepo}}}})
 }
+
+// freshHead is openPR's head; oldHead is a head pushed over since.
+const (
+	freshHead = "abc12345"
+	oldHead   = "0ld01234"
+)
 
 // reviewDispatch is one reviewer's submission and the supersede of the
 // older heads' reviews that waits for it.
@@ -78,6 +88,16 @@ func TestReviewGates(t *testing.T) {
 			open, route.Dispatch, "", reviewDispatch},
 		{"closed since", prOpts{action: "synchronize", author: "sperano", head: "feature"}, closed, route.Stale, route.ReasonPullRequestClosed, nil},
 		{"drafted since", prOpts{action: "synchronize", author: "sperano", head: "feature"}, drafted, route.Stale, route.ReasonDraft, nil},
+		{"synchronize pushed over", prOpts{action: "synchronize", author: "sperano", head: "feature", sha: oldHead}, open,
+			route.Stale, route.ReasonHeadMoved, nil},
+		{"opened pushed over", prOpts{action: "opened", author: "sperano", head: "feature", sha: oldHead}, open,
+			route.Stale, route.ReasonHeadMoved, nil},
+		{"ready pushed over, drafted since", prOpts{action: "ready_for_review", author: "sperano", head: "feature", sha: oldHead}, drafted,
+			route.Stale, route.ReasonHeadMoved, nil},
+		{"ready pushed over, closed since", prOpts{action: "ready_for_review", author: "sperano", head: "feature", sha: oldHead}, closed,
+			route.Stale, route.ReasonPullRequestClosed, nil},
+		{"ready pushed over", prOpts{action: "ready_for_review", author: "sperano", head: "feature", sha: oldHead}, open,
+			route.Dispatch, "", reviewDispatch},
 	}
 	for _, c := range cases {
 		t.Run(c.name, func(t *testing.T) {
@@ -87,6 +107,40 @@ func TestReviewGates(t *testing.T) {
 				t.Errorf("actions %v, want %v", got, c.actions)
 			}
 		})
+	}
+}
+
+// TestReadyForReviewAfterDraftPush: a push and `gh pr ready` landing
+// together send a synchronize built while the PR was a draft and a
+// ready_for_review naming the head before the push. The ready_for_review
+// reviews the fresh head exactly once, and a later delivery for that head
+// starts no second review.
+func TestReadyForReviewAfterDraftPush(t *testing.T) {
+	r := router()
+	stillDraft := openPR()
+	stillDraft.Draft = true
+	push := prOpts{action: "synchronize", author: "sperano", head: "kelos/vikunja-5", draft: true}
+	fd := family(t, r.Decide(prEvent(t, push), route.State{PullRequest: stillDraft}, replay.Ledger{}))
+	expectFamily(t, fd, run.PRReview, route.Ignore, route.ReasonDraft)
+
+	ready := prOpts{action: "ready_for_review", author: "sperano", head: "kelos/vikunja-5", sha: oldHead}
+	fd = family(t, r.Decide(prEvent(t, ready), route.State{PullRequest: openPR()}, replay.Ledger{}))
+	expectFamily(t, fd, run.PRReview, route.Dispatch, "")
+	want := "vik-5-vigie-challenger-4-" + freshHead
+	if len(fd.Runs) != 1 || fd.Runs[0].Name != want || fd.Runs[0].Identity.HeadSHA != freshHead {
+		t.Fatalf("runs %+v, want one named %s on %s", fd.Runs, want, freshHead)
+	}
+	if got := keys(fd.Actions); !slices.Equal(got, reviewDispatch) {
+		t.Errorf("actions %v, want %v", got, reviewDispatch)
+	}
+
+	led := replay.Ledger{Runs: []route.RunRecord{{Name: want, Active: true}}}
+	for _, later := range []prOpts{ready, {action: "synchronize", author: "sperano", head: "kelos/vikunja-5"}} {
+		fd = family(t, r.Decide(prEvent(t, later), route.State{PullRequest: openPR()}, led))
+		expectFamily(t, fd, run.PRReview, route.Duplicate, route.ReasonRunActive)
+		if len(fd.Runs) != 0 || len(fd.Actions) != 0 {
+			t.Errorf("%s after the review: runs %v actions %v", later.action, fd.Runs, keys(fd.Actions))
+		}
 	}
 }
 
