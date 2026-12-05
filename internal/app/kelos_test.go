@@ -111,7 +111,7 @@ func TestHoldWiring(t *testing.T) {
 	cfg := config.Worker{Routing: profile.Defaults(), Kelos: &config.Kelos{}}
 	cfg.Routing.Policy.QueuedLabel = "queued"
 	s := &store.Store{}
-	ex, ok := executors(cfg, s, &kelos.Client{}, nil, nil, discardLog(), nil)[action.SubmitTask].(*submit.Executor)
+	ex, ok := executors(cfg, s, &kelos.Client{}, nil, nil, discardLog(), nil, nil)[action.SubmitTask].(*submit.Executor)
 	if !ok {
 		t.Fatal("no submit executor with Kelos")
 	}

@@ -48,7 +48,8 @@ func (r Router) pullRequest(ev event.Event, st State, led Ledger) Decision {
 		return r.readiness(ev, st, led, "")
 	}
 	reviews := slices.Contains(reviewActions, ev.Action)
-	if !reviews && !r.linksTask(ev) {
+	rule, major := r.majorEvent(ev)
+	if !reviews && !major && !r.linksTask(ev) {
 		return Decision{Outcome: Ignore, Reason: ReasonActionNotRouted}
 	}
 	if st.PullRequest == nil {
@@ -60,6 +61,9 @@ func (r Router) pullRequest(ev event.Event, st State, led Ledger) Decision {
 	}
 	if fd, ok := r.taskLink(ev, proj, st); ok {
 		out = append(out, fd)
+	}
+	if major {
+		out = append(out, r.majorTask(rule, *st.PullRequest))
 	}
 	if len(out) == 0 {
 		return Decision{Outcome: Ignore, Reason: ReasonActionNotRouted}

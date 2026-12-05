@@ -81,6 +81,7 @@ type githubPR struct {
 	Mergeable      *bool     `json:"mergeable"`
 	MergeableState string    `json:"mergeable_state"`
 	CreatedAt      time.Time `json:"created_at"`
+	Body           string    `json:"body"`
 }
 
 // PullRequest reads a pull request; withFiles also lists its changed
@@ -105,7 +106,7 @@ func (g GitHub) PullRequest(ctx context.Context, repo string, number int, withFi
 		State: raw.State, Draft: raw.Draft,
 		Merged: raw.Merged, Author: raw.User.Login, HeadRef: raw.Head.Ref, HeadSHA: raw.Head.SHA,
 		BaseRef: raw.Base.Ref, BaseSHA: raw.Base.SHA, Mergeable: raw.Mergeable, MergeableState: raw.MergeableState,
-		CreatedAt: raw.CreatedAt}
+		CreatedAt: raw.CreatedAt, Body: raw.Body}
 	if raw.Head.Repo != nil {
 		pr.HeadRepo = raw.Head.Repo.FullName
 	}

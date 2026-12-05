@@ -50,6 +50,7 @@ func Defaults() Config {
 		CommonReviewer: []Reviewer{{Name: "pr-challenger", Variant: defaultVariant, Effort: effortMedium}},
 		StackReviewers: stackReviewers(),
 		Policy:         policy(),
+		MajorTasks:     majorTasks(),
 	}
 }
 

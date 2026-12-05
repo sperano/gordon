@@ -55,6 +55,12 @@ type fakeVikunja struct {
 	createWithoutID bool
 	// repeatTaskPages answers every task listing page with the first.
 	repeatTaskPages bool
+	// searches are the s parameters of the task listings, in order.
+	searches []string
+	// refuseTaskLists answers that many task listings 500.
+	refuseTaskLists int
+	// createBodies are the raw bodies of the task creates, in order.
+	createBodies []string
 }
 
 func newFake(t *testing.T) *fakeVikunja {
