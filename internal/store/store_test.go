@@ -115,6 +115,64 @@ func TestMigrateDropsShadowTasks(t *testing.T) {
 	}
 }
 
+// costNoticesVersion is the last schema version with cost_notices.
+const costNoticesVersion = 7
+
+// TestMigrateRetiresCostNotices: the cost notices' table is dropped and
+// every unfinished publish-cost action finished as cancelled, so none
+// waits for ever for an executor; finished ones and other kinds keep
+// their state.
+func TestMigrateRetiresCostNotices(t *testing.T) {
+	dbURL := storetest.Database(t)
+	s, err := store.Open(ctx, dbURL)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer s.Close()
+	if err := s.MigrateTo(ctx, costNoticesVersion); err != nil {
+		t.Fatal(err)
+	}
+	id := accept(t, s, "cost")
+	storetest.Exec(t, dbURL, `INSERT INTO cost_notices (name, inbox_id, family, task_id, phase, finished_at)
+		VALUES ('run', $1, 'vikunja-implement', 5, 'Succeeded', now())`, id)
+	for key, kind := range map[string]string{"pending": "publish-cost", "running": "publish-cost",
+		"ambiguous": "publish-cost", "failed": "publish-cost", "other": "post-notice"} {
+		state := key
+		if key == "other" {
+			state = "pending"
+		}
+		storetest.Exec(t, dbURL, `INSERT INTO actions (inbox_id, key, kind, target, family, state, last_error,
+			lease_token, lease_owner, lease_until)
+			VALUES ($1, $2, $3, 'vikunja/task/5', 'vikunja-cost', $4, 'before',
+				CASE WHEN $4 = 'running' THEN gen_random_uuid() END, CASE WHEN $4 = 'running' THEN 'w' END,
+				CASE WHEN $4 = 'running' THEN now() END)`, id, key, kind, state)
+	}
+	if _, err := s.Migrate(ctx); err != nil {
+		t.Fatal(err)
+	}
+	var exists bool
+	storetest.QueryRow(t, dbURL, `SELECT to_regclass('cost_notices') IS NOT NULL`, nil, &exists)
+	if exists {
+		t.Fatal("cost_notices still exists after the migrations")
+	}
+	want := map[string]string{
+		"pending":   "done|cancelled: completion cost notices retired|true|true",
+		"running":   "done|cancelled: completion cost notices retired|true|true",
+		"ambiguous": "done|cancelled: completion cost notices retired|true|true",
+		"failed":    "failed|before|false|true",
+		"other":     "pending|before|false|true",
+	}
+	for key, w := range want {
+		var got string
+		storetest.QueryRow(t, dbURL, `SELECT state || '|' || last_error || '|' || (finished_at IS NOT NULL)::text
+			|| '|' || (lease_token IS NULL AND lease_owner IS NULL AND lease_until IS NULL)::text
+			FROM actions WHERE key = $1`, []any{key}, &got)
+		if got != w {
+			t.Errorf("action %s = %q, want %q", key, got, w)
+		}
+	}
+}
+
 func TestSchemaVersionUnmigrated(t *testing.T) {
 	s, err := store.Open(ctx, storetest.Database(t))
 	if err != nil {

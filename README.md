@@ -22,9 +22,7 @@ notices, skipped checks, superseded reviews, conflict runs, the pinned
 auto-merge) as the GitHub App; runs a subscription limit stopped are
 restarted once it resets; agent PR heads get their readiness verdict
 (ready to merge, round limit, missing checks) from fresh state, with its
-labels, ntfy and auto-merge. With Sillage's API, each finished run of a
-Vikunja task gets a completion notice of its estimated API-equivalent
-cost and the task's total to date, kept current in place.
+labels, ntfy and auto-merge.
 [DEPLOYMENT.md](DEPLOYMENT.md) is the deployment contract.
 
 ## Contracts
@@ -42,7 +40,7 @@ cost and the task's total to date, kept current in place.
 | `internal/replay` | Sanitized deliveries in `testdata/` with their fresh state, ledger and exact expected decisions. |
 | `internal/pushtask` | The title and description of a push-trigger rule's task, and its mark `gordon:push-task=<rule>@<sha>` (plain text, counted only on a task Gordon's own Vikunja user created): what the dedupe and the catch-up find the rule's tasks by. |
 | `internal/renovate` | A Renovate pull request's major updates read from its body's update table, keyed `<package>@<target major>`, and the task each gets: its title, its description (the pull request's link and its release notes rendered from Markdown) and its mark `gordon:renovate-major=<repository>:<key>` (counted only on a task Gordon's own Vikunja user created). |
-| `internal/notice` | Gordon's Vikunja notices: the legacy `<!-- kelos:<kind> -->` markers, Gordon's action marker, the cost notice's revision marker, and the exact texts in `testdata/` (vigie and sillage parse them). A marker counts only on a comment by Gordon's own Vikunja user. |
+| `internal/notice` | Gordon's Vikunja notices: the legacy `<!-- kelos:<kind> -->` markers, Gordon's action marker, and the exact texts in `testdata/` (vigie and sillage parse them). A marker counts only on a comment by Gordon's own Vikunja user. |
 
 ## Service
 
@@ -56,9 +54,7 @@ cost and the task's total to date, kept current in place.
 | `internal/githubapp` | The GitHub App's installation tokens (RS256 JWT), one per repository and kind of write or reads, cached until near expiry; a refused or rate-limited mint is held for a minute. |
 | `internal/ghlife` | The GitHub writer and its outbox executors (reactions, the draft label and conversion, label removal, skipped checks, PR notices found again by their marker), as the App; the GitHub reconciliation (missed owner requests, review-bot findings and merge-closes), the conflict reconciliation (confirmed merge conflicts of agent PRs), the readiness backstop and reads (check runs, commit dates, review threads) and the merge pinned to the head. |
 | `internal/restart` | The limit restarts: Gordon's runs a subscription limit stopped, restarted as `<name>-retry<n>` once the limit reset, at most a configured number of times. |
-| `internal/sillage` | GET-only client of Sillage's cost API (`/api/v1/cost/task/<Vikunja host>/<id>`): the price table, assumptions, task total and runs by Task uid; a 404 is a task Sillage has not read yet, an answer without the contract's fields is incompatible, anything else unavailable. |
-| `internal/costs` | The completion cost notices (Gordon 12): the observer's hook records each finished run of a Vikunja task once; the pass posts its notice once Sillage's estimate of the run is final (or marked not final after a deadline), keeps the task's newest notice current by editing it in place, and retries with backoff while Sillage is unavailable, never posting a zero. |
-| `internal/lifecycle` | The Vikunja writer and its outbox executors (labels, buckets in every manual view, assignments, label sync, reactions, notices found again by their marker, ntfy sends bookkept in task reactions, cost notices posted or edited to their latest stored revision, push-trigger tasks created once per rule while one is undone, Renovate major tasks created once per package and target major), the failure hook of the run observer, the held-run hooks (the `queued` label and notice of a deferred submission and the ⏳ on a deferred follow-up's request, the label's release once a submission dead-lettered), and the Vikunja reconciliation (missed task changes and owner requests). |
+| `internal/lifecycle` | The Vikunja writer and its outbox executors (labels, buckets in every manual view, assignments, label sync, reactions, notices found again by their marker, ntfy sends bookkept in task reactions, push-trigger tasks created once per rule while one is undone, Renovate major tasks created once per package and target major), the failure hook of the run observer, the held-run hooks (the `queued` label and notice of a deferred submission and the ⏳ on a deferred follow-up's request, the label's release once a submission dead-lettered), and the Vikunja reconciliation (missed task changes and owner requests). |
 | `internal/metrics`, `internal/logging` | Prometheus metrics with fixed label sets; JSON logs with redaction. |
 | `internal/config`, `internal/app`, `cmd/gordon` | Environment configuration, the three modes, health, readiness and metrics. |
 

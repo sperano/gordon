@@ -13,7 +13,6 @@ func TestWorkerRequiresItsWriters(t *testing.T) {
 		"GORDON_DISPATCH_CONFIG_FILE":     "GORDON_DISPATCH_CONFIG_FILE is required: nothing could be submitted",
 		"GORDON_VIKUNJA_WRITE_TOKEN_FILE": "GORDON_VIKUNJA_WRITE_TOKEN_FILE is required: Gordon's Vikunja writes need it",
 		"GORDON_GITHUB_APP_DIR":           "GORDON_GITHUB_APP_DIR is required: Gordon's GitHub writes and reads need it",
-		"GORDON_SILLAGE_API_URL":          "GORDON_SILLAGE_API_URL is required: the completion cost notices read it",
 	}
 	for name, want := range cases {
 		t.Run(name, func(t *testing.T) {
@@ -27,9 +26,9 @@ func TestWorkerRequiresItsWriters(t *testing.T) {
 }
 
 // TestWorkerIgnoresRemovedSettings: a deployment still setting shadow
-// mode, the ownership table or the read-only GitHub token, whatever their
-// values (neither file is even opened), starts and lists them as
-// deprecated.
+// mode, the ownership table, the read-only GitHub token or the cost
+// notices' Sillage API and pacing, whatever their values (neither file is
+// even opened), starts and lists them as deprecated.
 func TestWorkerIgnoresRemovedSettings(t *testing.T) {
 	cases := map[string]map[string]string{
 		"previous chart": {"GORDON_SHADOW": "false", "GORDON_OWNERSHIP_FILE": file(t, "o.json",
@@ -39,6 +38,8 @@ func TestWorkerIgnoresRemovedSettings(t *testing.T) {
 		"unknown rule keys": {"GORDON_OWNERSHIP_FILE": file(t, "o2.json", `{"rules":[],"cutover":true}`)},
 		"read-only token":   {"GORDON_GITHUB_TOKEN_FILE": file(t, "gt", "gtoken")},
 		"unreadable token":  {"GORDON_GITHUB_TOKEN_FILE": "/nonexistent"},
+		"cost notices": {"GORDON_SILLAGE_API_URL": "sillage", "GORDON_COST_WAIT": "2h", "GORDON_COST_DEADLINE": "1h",
+			"GORDON_COST_REFRESH": "often", "GORDON_COST_LIVE_FOR": "-1s"},
 	}
 	for name, set := range cases {
 		t.Run(name, func(t *testing.T) {
