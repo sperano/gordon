@@ -46,7 +46,6 @@ func workerEnv(t *testing.T) map[string]string {
 		"GORDON_ROUTING_CONFIG_FILE":          file(t, "routing.json", readinessRouting),
 		"GORDON_VIKUNJA_WRITE_TOKEN_FILE":     file(t, "wt", "wtoken\n"),
 		"GORDON_GITHUB_APP_DIR":               "/var/run/github-app",
-		"GORDON_SILLAGE_API_URL":              "http://sillage.sillage.svc",
 		"GORDON_READINESS_RECONCILE_INTERVAL": "1m",
 		"GORDON_NTFY_URL":                     "https://ntfy.example/",
 		"GORDON_NTFY_TOPIC":                   "pr-ready",

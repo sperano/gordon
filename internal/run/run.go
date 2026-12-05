@@ -71,11 +71,6 @@ const (
 	// or at its review round limit, labels its task, notifies and merges
 	// on request (reconcile_pr_ready.py): model-free writes.
 	PRReadiness Family = "pr-readiness"
-	// VikunjaCost posts each finished run's completion cost notice on its
-	// Vikunja task, from Sillage's estimate, and keeps the task total of
-	// the latest one current (Gordon 12): model-free writes with no
-	// legacy implementation.
-	VikunjaCost Family = "vikunja-cost"
 	// VikunjaQueued labels and explains a Vikunja task's run Gordon holds
 	// back from Kelos, and takes the label off once no run of the task is
 	// held: model-free writes with no legacy implementation.
@@ -105,7 +100,7 @@ var Families = []Family{
 	VikunjaImplement, VikunjaDiscuss, VikunjaFollowUp, VikunjaFollowUpAnswer,
 	VikunjaFollowUpDiscuss, PRFollowUp, PRReview, PROpen, MergeClose,
 	VikunjaDragCancel, VikunjaDoneCleanup, VikunjaChain, VikunjaFailure, VikunjaAutoAssign,
-	PRConflict, LimitRestart, PRReadiness, VikunjaCost, VikunjaQueued, VikunjaDoingUnassigned,
+	PRConflict, LimitRestart, PRReadiness, VikunjaQueued, VikunjaDoingUnassigned,
 	VikunjaBlockerWait, PushTask, PushTaskCatchUp,
 }
 

@@ -17,7 +17,7 @@ const (
 )
 
 // Pass is one more step of each reconciliation (the Kelos run observer,
-// the limit restarts, the cost notices).
+// the limit restarts).
 type Pass interface {
 	Once(ctx context.Context) error
 }
