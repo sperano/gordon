@@ -157,3 +157,17 @@ func TestDescriptionLinkInImageAltBecomesText(t *testing.T) {
 		t.Fatalf("description %q, want %q and no img", got, want)
 	}
 }
+
+// TestDescriptionAutolinkInAltOfImageInLinkBecomesText: an autolink in the
+// alt text of an image inside a link becomes its text, so the outer link
+// holds no link. (CommonMark forbids an inline link there: a link text
+// cannot contain a link, so [![a [b](c)](d)](h) is no outer link at all.)
+func TestDescriptionAutolinkInAltOfImageInLinkBecomesText(t *testing.T) {
+	body := "### Release Notes\n\n[![a <https://c.x/>](https://d.x/i.png)](https://h.x/)\n\n### Configuration\n"
+	got := Description(PullRequest{Repository: "o/r", Number: 1, URL: "https://u", Body: body},
+		Update{Package: "p", From: "1", To: "2"})
+	want := `<p><a href="https://h.x/">a https://c.x/</a></p>`
+	if !strings.Contains(got, want) || strings.Contains(got, "<img") || strings.Contains(got, `href="https://c.x/"`) {
+		t.Fatalf("description %q, want %q, no img and no link to https://c.x/", got, want)
+	}
+}
