@@ -71,8 +71,13 @@ func (c Chain) NoAgentText() string {
 		chainNoAgentMark, strings.Join(users, ", ")) + Marker(ChainNoAgent, "")
 }
 
-// DoneText is subtask_chain.done_comment.
-func (c Chain) DoneText(prs []string) string {
+// ChainClosed is the chain-done detail of a nested chain, which Gordon
+// closes itself instead of moving it to Review.
+const ChainClosed = "closed"
+
+// DoneText is subtask_chain.done_comment; closed is a nested chain's,
+// whose card Gordon closes so the chain above moves on.
+func (c Chain) DoneText(prs []string, closed bool) string {
 	var items strings.Builder
 	for _, pr := range prs {
 		fmt.Fprintf(&items, `<li><a href="%s">%s</a></li>`, escape(pr), escape(pr))
@@ -80,12 +85,15 @@ func (c Chain) DoneText(prs []string) string {
 	if len(prs) == 0 {
 		items.WriteString("<li>NONE ON RECORD.</li>")
 	}
-	where := ""
-	if c.ReviewBucket != "" {
-		where = fmt.Sprintf(" THE CARD GOES TO %s.", code(c.ReviewBucket))
+	next := " LOOK IT OVER AND CLOSE IT YOURSELF."
+	switch {
+	case closed:
+		next = " THE CARD IS CLOSED, SO THE CHAIN ABOVE MOVES ON."
+	case c.ReviewBucket != "":
+		next = fmt.Sprintf(" THE CARD GOES TO %s.", code(c.ReviewBucket)) + next
 	}
-	return fmt.Sprintf("<p>%s. EVERY SUBTASK IS DONE.%s LOOK IT OVER AND CLOSE IT YOURSELF.</p><p>MERGED:</p><ul>%s</ul>",
-		chainDoneMark, where, items.String()) + Marker(ChainDone, "")
+	return fmt.Sprintf("<p>%s. EVERY SUBTASK IS DONE.%s</p><p>MERGED:</p><ul>%s</ul>",
+		chainDoneMark, next, items.String()) + Marker(ChainDone, "")
 }
 
 var (

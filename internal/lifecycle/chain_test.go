@@ -48,3 +48,29 @@ func TestChainNotices(t *testing.T) {
 		t.Fatalf("chain-started for 42: %v, %d comments", err, len(f.comments[40]))
 	}
 }
+
+// TestClosedChainDoneNotice pins that a nested chain's chain-done notice
+// (detail closed) says the card is closed, not that it goes to Review,
+// and keeps the chain-done marker.
+func TestClosedChainDoneNotice(t *testing.T) {
+	f := newFake(t)
+	f.board()
+	parent := Task{ID: 40, ProjectID: 3, Title: "Parent"}
+	parent.RelatedTasks = map[string][]Related{"subtask": {{ID: 41}}}
+	f.put(parent)
+	f.put(Task{ID: 41, ProjectID: 3, Index: 1, Title: "First", Done: true})
+	f.comments[41] = []Comment{{ID: 1, Author: User{Username: gordon},
+		Comment: `<p>MERGED: <a href="https://github.com/o/r/pull/1">#1</a></p>` + notice.Marker(notice.Merged, "")}}
+	if err := executor(f, nil).Execute(ctx, action.Notice(action.VikunjaTask(40), notice.ChainDone, notice.ChainClosed)); err != nil {
+		t.Fatal(err)
+	}
+	cs := f.comments[40]
+	if len(cs) != 1 {
+		t.Fatalf("%d comments on the parent", len(cs))
+	}
+	want := `<p>CHAIN COMPLETE. EVERY SUBTASK IS DONE. THE CARD IS CLOSED, SO THE CHAIN ABOVE MOVES ON.</p><p>MERGED:</p>` +
+		`<ul><li><a href="https://github.com/o/r/pull/1">https://github.com/o/r/pull/1</a></li></ul>` + notice.Marker(notice.ChainDone, "")
+	if !strings.HasPrefix(cs[0].Comment, want) {
+		t.Errorf("closed done notice %s, want it to start with %s", cs[0].Comment, want)
+	}
+}

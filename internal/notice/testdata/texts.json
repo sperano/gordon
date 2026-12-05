@@ -13,6 +13,7 @@
  "chain_stopped": "<p>THE CHAIN STOPS HERE: <a href=\"https://vikunja.example/tasks/12\">#3 Ship &lt;it&gt; &amp; &quot;more&quot;</a>. YOU PULLED IT OFF <code>Doing</code>, SO I WON'T PUSH IT BACK. DRAG IT TO <code>Doing</code> TO RETRY, OR MARK IT DONE TO SKIP IT, AND THE CHAIN MOVES ON.</p><!-- kelos:chain-stopped -->",
  "chain_no_agent": "<p>THIS CHAIN HAS NO AGENT. ASSIGN THIS TASK TO EXACTLY ONE OF <code>claude-opus</code>, <code>gpt-sol</code>: ITS SUBTASKS GET THAT AGENT, UNLESS ONE HAS ITS OWN. THE FIRST ONE STARTS ON THE NEXT EDIT OF THIS TASK OR THE NEXT RECONCILE.</p><!-- kelos:chain-no-agent -->",
  "chain_done": "<p>CHAIN COMPLETE. EVERY SUBTASK IS DONE. THE CARD GOES TO <code>Review</code>. LOOK IT OVER AND CLOSE IT YOURSELF.</p><p>MERGED:</p><ul><li><a href=\"https://github.com/o/r/pull/1\">https://github.com/o/r/pull/1</a></li><li><a href=\"https://github.com/o/r/pull/2?a=1&amp;b=2\">https://github.com/o/r/pull/2?a=1&amp;b=2</a></li></ul><!-- kelos:chain-done -->",
+ "chain_done_closed": "<p>CHAIN COMPLETE. EVERY SUBTASK IS DONE. THE CARD IS CLOSED, SO THE CHAIN ABOVE MOVES ON.</p><p>MERGED:</p><ul><li><a href=\"https://github.com/o/r/pull/1\">https://github.com/o/r/pull/1</a></li></ul><!-- kelos:chain-done -->",
  "chain_done_none": "<p>CHAIN COMPLETE. EVERY SUBTASK IS DONE. THE CARD GOES TO <code>Review</code>. LOOK IT OVER AND CLOSE IT YOURSELF.</p><p>MERGED:</p><ul><li>NONE ON RECORD.</li></ul><!-- kelos:chain-done -->",
  "pick": [
   "THIS IS A JOB FOR A REAL AGENT.",
