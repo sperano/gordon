@@ -54,6 +54,11 @@ const (
 	// its agent user and its card in Doing, unless an undone task of the
 	// rule exists.
 	CreatePushTask Kind = "create-push-task"
+	// CreateMajorTask creates the Vikunja task of a Renovate major update
+	// in the target project, for the repository Value; Detail is
+	// "<pull request number>:<package>@<target major>". No task is
+	// created when one for the package and major exists.
+	CreateMajorTask Kind = "create-major-task"
 )
 
 // Target is the object an action writes to.
@@ -150,5 +155,15 @@ func PushTask(project int64, rule, sha string) Action {
 	a := New(CreatePushTask, VikunjaProject(project), rule)
 	a.Detail = sha
 	a.Key += ":" + sha
+	return a
+}
+
+// MajorTask is the create-major-task action of a pull request's update:
+// its key carries the pull request and the update, so each update of a
+// decision is its own intent.
+func MajorTask(project int64, repository string, number int, key string) Action {
+	a := New(CreateMajorTask, VikunjaProject(project), repository)
+	a.Detail = fmt.Sprintf("%d:%s", number, key)
+	a.Key += ":" + a.Detail
 	return a
 }

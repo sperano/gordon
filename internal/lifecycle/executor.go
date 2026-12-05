@@ -74,6 +74,11 @@ type Executor struct {
 	// Gordon's user cannot see.
 	PushTasks    []profile.PushTask
 	LabelMissing LabelMissing
+	// MajorTasks are the repositories a create-major-task action may
+	// name; PRs reads the pull request its task describes (nil: the
+	// action fails).
+	MajorTasks []profile.MajorTask
+	PRs        PullRequests
 }
 
 // ErrNotVikunja is an action this executor does not write.
@@ -133,6 +138,8 @@ func (e *Executor) handler(k action.Kind) (handler, bool) {
 		return handler{e.costApplied, e.publishCost}, true // checks again under the target lock
 	case action.CreatePushTask:
 		return handler{e.pushTaskApplied, e.createPushTask}, true // checks again under the target lock
+	case action.CreateMajorTask:
+		return handler{e.majorTaskApplied, e.createMajorTask}, true // checks again under the target lock
 	}
 	return handler{}, false
 }

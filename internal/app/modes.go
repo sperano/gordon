@@ -128,7 +128,7 @@ func Worker(ctx context.Context, cfg config.Worker, log *slog.Logger, onListen O
 		worker.Loop(ctx, store.QueueInbox, cfg.ShutdownGrace, cfg.PollInterval, log, proc.Tick)
 		return nil
 	})
-	out := outbox(cfg, s, m, log, projects, executors(cfg, s, k, app, m, log, autoAssignUsers))
+	out := outbox(cfg, s, m, log, projects, executors(cfg, s, k, app, m, log, autoAssignUsers, github))
 	g.Go(func(ctx context.Context) error {
 		worker.Loop(ctx, store.QueueActions, cfg.ShutdownGrace, cfg.PollInterval, log, out.Tick)
 		return nil

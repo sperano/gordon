@@ -55,6 +55,8 @@ type fakeVikunja struct {
 	createWithoutID bool
 	// repeatTaskPages answers every task listing page with the first.
 	repeatTaskPages bool
+	// searches are the s parameters of the task listings, in order.
+	searches []string
 }
 
 func newFake(t *testing.T) *fakeVikunja {

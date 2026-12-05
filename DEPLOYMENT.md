@@ -253,6 +253,61 @@ visibility and the agent's access) stops the worker at start.
   with the same dedupe; otherwise `push-task-current`. A branch that
   cannot be read retries the delivery.
 
+## Renovate major tasks
+
+The routing configuration's `renovate_major_tasks` (`profile.MajorTask`)
+opt a repository into one Vikunja task per major update a Renovate pull
+request proposes. The default opts in Hollingsworth alone; a routing file
+that sets the key replaces the default, and `[]` turns the tasks off:
+
+```json
+{"renovate_major_tasks": [{
+  "repository": "sperano/hollingsworth",
+  "project_id": 3,
+  "author": "renovate[bot]",
+  "label": "major"
+}]}
+```
+
+| Field | |
+|---|---|
+| `repository` | `owner/name`, listed once, taken by a configured project (Gordon reads only those repositories' pull requests) |
+| `project_id` | a configured project: the tasks are created there |
+| `author`, `label` | the pull requests' GitHub login and the label Renovate puts on major updates; both required |
+
+A rule failing these checks stops the worker at start.
+
+- **Decide** (`renovate-major-task`): a `pull_request` delivery `opened`,
+  `reopened`, `labeled` or `edited` (Renovate retargets an open pull
+  request in place) whose own author and labels are the rule's reads the
+  pull request fresh; any other delivery reads nothing for it. The fresh
+  pull request decides: another author is `major-task-author`, no label
+  `major-task-no-label`, closed `pull-request-closed` (stale), and a body
+  whose update table (`| Package | ... | Change |`) lists no major row
+  `major-task-no-update`. A row is major when its `Update` column says
+  so or, without that column, when the target's major (its first run of
+  digits) differs from the current one. Each major row queues
+  `create-major-task` for the pull request and the update's key,
+  `<package>@<target major>`. The review family is unchanged: the
+  pull request still gets skipped review checks by `review_skip_authors`.
+- **Create** (`create-major-task`, the Vikunja write token): Gordon reads
+  the pull request again as the App (a retargeted one no longer listing
+  the update creates nothing), then, under a lock on the project, searches
+  the project's tasks, done or not, by the title text
+  `Major upgrade: <package> ` and keeps those it created
+  (`policy.vikunja_service_user`) carrying the mark
+  `gordon:renovate-major=<repository>:<package>@<major>`. One found is the
+  dedupe: a redelivery, the `labeled` after `opened`, a rebase or a newer
+  patch of the same major target creates nothing; a newer major target
+  has its own key and gets its own task. Otherwise it creates the task
+  `Major upgrade: <package> <from> → <to>`, assigned to nobody and
+  without labels, so it stays in the project's default bucket and no
+  agent starts. Its description links the pull request, renders the
+  body's `### Release Notes` section from Markdown (raw HTML dropped) and
+  ends with the mark. A task whose title no longer contains its
+  package's text is not found by the search; rename the package part of
+  such a title and a later delivery creates a second task.
+
 ## Vikunja lifecycle (Gordon 06)
 
 Gordon decides the Vikunja lifecycle the legacy hooks, init containers and

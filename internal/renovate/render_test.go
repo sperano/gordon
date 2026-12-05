@@ -1,0 +1,104 @@
+package renovate
+
+import (
+	"strings"
+	"testing"
+)
+
+func TestTitleAndSearch(t *testing.T) {
+	u := Update{"opentofu/setup-opentofu", "v1", "v2"}
+	if got, want := Title(u), "Major upgrade: opentofu/setup-opentofu v1 → v2"; got != want {
+		t.Errorf("Title = %q, want %q", got, want)
+	}
+	if got, want := SearchText(u.Package), "Major upgrade: opentofu/setup-opentofu "; got != want || !strings.HasPrefix(Title(u), got) {
+		t.Errorf("SearchText = %q, want %q, a prefix of the title", got, want)
+	}
+	if got, want := Mark("sperano/hollingsworth", u.Key()), "gordon:renovate-major=sperano/hollingsworth:opentofu/setup-opentofu@2"; got != want {
+		t.Errorf("Mark = %q, want %q", got, want)
+	}
+}
+
+func TestHasMark(t *testing.T) {
+	mark := Mark("sperano/hollingsworth", "pkg@2")
+	for desc, want := range map[string]bool{
+		"<p><code>" + mark + "</code></p>":  true,
+		mark:                                true,
+		"<p><code>" + mark + "0</code></p>": false,
+		"<p>" + mark + "0 then " + mark + " here</p>":                 true,
+		"<p>" + Mark("sperano/hollingsworth", "pkg@3") + "</p>":       false,
+		"<p>" + Mark("sperano/other", "pkg@2") + "</p>":               false,
+		"<p>" + Mark("sperano/hollingsworth", "other-pkg@2") + "</p>": false,
+		"": false,
+	} {
+		if got := HasMark(desc, mark); got != want {
+			t.Errorf("HasMark(%q) = %v, want %v", desc, got, want)
+		}
+	}
+	amp := Mark("o/r", "a&b@1")
+	if !HasMark("<code>"+strings.ReplaceAll(amp, "&", "&amp;")+"</code>", amp) {
+		t.Error("an escaped mark is not found")
+	}
+}
+
+// TestDescriptionWithoutReleaseNotes: the real ubuntu body, which has
+// no release notes.
+func TestDescriptionWithoutReleaseNotes(t *testing.T) {
+	pr := loadPR(t, "pr488.json")
+	got := Description(PullRequest{Repository: "sperano/hollingsworth", Number: pr.Number, URL: pr.HTMLURL, Body: pr.Body},
+		Updates(pr.Body)[0])
+	want := `<p>Renovate proposes upgrading <code>ubuntu</code> from <code>24.04</code> to <code>26.04</code> in ` +
+		`<a href="https://github.com/sperano/hollingsworth/pull/488">sperano/hollingsworth#488</a>.</p>` + "\n" +
+		"<p>The pull request lists no release notes.</p>\n" +
+		"<p><code>gordon:renovate-major=sperano/hollingsworth:ubuntu@26</code></p>"
+	if got != want {
+		t.Errorf("Description =\n%s\nwant\n%s", got, want)
+	}
+}
+
+// TestDescriptionRendersReleaseNotes: the notes are rendered from
+// Markdown; their raw HTML and script links are dropped, and every
+// value is escaped.
+func TestDescriptionRendersReleaseNotes(t *testing.T) {
+	body := "| Package | Change |\n|---|---|\n| a<b | `1` → `2` |\n\n### Release Notes\n\n<details>\n<summary>a</summary>\n\n" +
+		"### [`v2.0.0`](https://example.com/v2)\n\n- **Breaking**: [x](javascript:alert(1))\n\n</details>\n\n---\n"
+	got := Description(PullRequest{Repository: "o/r", Number: 7, URL: "https://github.com/o/r/pull/7?a=1&b=2", Body: body},
+		Updates(body)[0])
+	want := `<p>Renovate proposes upgrading <code>a&lt;b</code> from <code>1</code> to <code>2</code> in ` +
+		`<a href="https://github.com/o/r/pull/7?a=1&amp;b=2">o/r#7</a>.</p>` + "\n" +
+		"<h2>Release notes</h2>\n" +
+		"<!-- raw HTML omitted -->\n" +
+		`<h3><a href="https://example.com/v2"><code>v2.0.0</code></a></h3>` + "\n" +
+		"<ul>\n<li><strong>Breaking</strong>: <a href=\"\">x</a></li>\n</ul>\n" +
+		"<!-- raw HTML omitted -->\n" +
+		"<p><code>gordon:renovate-major=o/r:a&lt;b@2</code></p>"
+	if got != want {
+		t.Errorf("Description =\n%s\nwant\n%s", got, want)
+	}
+	if !HasMark(got, Mark("o/r", "a<b@2")) {
+		t.Error("the description lacks its own mark")
+	}
+}
+
+// TestDescriptionOfARealPullRequest: the real setup-opentofu body's notes
+// are rendered under their heading, before the mark.
+func TestDescriptionOfARealPullRequest(t *testing.T) {
+	pr := loadPR(t, "pr486.json")
+	got := Description(PullRequest{Repository: "sperano/hollingsworth", Number: pr.Number, URL: pr.HTMLURL, Body: pr.Body},
+		Updates(pr.Body)[0])
+	for _, want := range []string{
+		`<a href="https://github.com/sperano/hollingsworth/pull/486">sperano/hollingsworth#486</a>`,
+		"<h2>Release notes</h2>\n",
+		`<h3><a href="https://redirect.github.com/opentofu/setup-opentofu/releases/tag/v2.0.2"><code>v2.0.2</code></a></h3>`,
+		"<h4>What's Changed</h4>",
+	} {
+		if !strings.Contains(got, want) {
+			t.Errorf("description lacks %q", want)
+		}
+	}
+	if strings.Contains(got, "Configuration") || strings.Contains(got, "rebase-check") {
+		t.Error("description carries the body past the release notes")
+	}
+	if !strings.HasSuffix(got, "<p><code>gordon:renovate-major=sperano/hollingsworth:opentofu/setup-opentofu@2</code></p>") {
+		t.Errorf("description ends %q", got[len(got)-120:])
+	}
+}
