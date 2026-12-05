@@ -133,3 +133,27 @@ func TestDescriptionImageInLinkBecomesText(t *testing.T) {
 		t.Fatalf("description %q, want %q and no img", got, want)
 	}
 }
+
+// TestDescriptionImageUnderEmphasisInLinkBecomesText: an image deeper in a
+// link (Link > Emphasis > Image) also becomes text, not a nested link.
+func TestDescriptionImageUnderEmphasisInLinkBecomesText(t *testing.T) {
+	body := "### Release Notes\n\n[*![em](https://e.x/p.png)*](https://h.x/a)\n\n### Configuration\n"
+	got := Description(PullRequest{Repository: "o/r", Number: 1, URL: "https://u", Body: body},
+		Update{Package: "p", From: "1", To: "2"})
+	want := `<p><a href="https://h.x/a"><em>em</em></a></p>`
+	if !strings.Contains(got, want) || strings.Contains(got, "<img") {
+		t.Fatalf("description %q, want %q and no img", got, want)
+	}
+}
+
+// TestDescriptionLinkInImageAltBecomesText: a link or autolink in an
+// image's alt text becomes its text, so the image's link holds no link.
+func TestDescriptionLinkInImageAltBecomesText(t *testing.T) {
+	body := "### Release Notes\n\n![a [b](https://c.x/) *[e](https://f.x/)* https://g.x/z](https://d.x/i.png)\n\n### Configuration\n"
+	got := Description(PullRequest{Repository: "o/r", Number: 1, URL: "https://u", Body: body},
+		Update{Package: "p", From: "1", To: "2"})
+	want := `<p><a href="https://d.x/i.png">a b <em>e</em> https://g.x/z</a></p>`
+	if !strings.Contains(got, want) || strings.Contains(got, "<img") {
+		t.Fatalf("description %q, want %q and no img", got, want)
+	}
+}

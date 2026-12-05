@@ -10,10 +10,12 @@ import (
 // link to it: an upstream changelog's image would otherwise load in the
 // owner's browser (a tracking pixel) when the task is opened. An image
 // already inside a link (a badge, [![alt](img)](href)) becomes its text
-// instead: a link nested in a link is invalid HTML and breaks the outer one.
+// instead, and a link inside an image's alt text becomes its text: a link
+// nested in a link is invalid HTML and breaks the outer one.
 type imagesAsLinks struct{}
 
-func (imagesAsLinks) Transform(doc *ast.Document, _ text.Reader, _ parser.Context) {
+func (imagesAsLinks) Transform(doc *ast.Document, reader text.Reader, _ parser.Context) {
+	source := reader.Source()
 	var images []*ast.Image
 	_ = ast.Walk(doc, func(n ast.Node, entering bool) (ast.WalkStatus, error) {
 		if img, ok := n.(*ast.Image); ok && entering {
@@ -23,6 +25,7 @@ func (imagesAsLinks) Transform(doc *ast.Document, _ text.Reader, _ parser.Contex
 	})
 	for _, img := range images {
 		parent := img.Parent()
+		unwrapLinks(img, source)
 		if inLink(img) {
 			for _, c := range imageText(img) {
 				parent.InsertBefore(parent, img, c)
@@ -61,4 +64,25 @@ func inLink(n ast.Node) bool {
 		}
 	}
 	return false
+}
+
+// unwrapLinks replaces every link and autolink under n with its text.
+func unwrapLinks(n ast.Node, source []byte) {
+	for c := n.FirstChild(); c != nil; {
+		next := c.NextSibling()
+		switch l := c.(type) {
+		case *ast.Link:
+			unwrapLinks(l, source)
+			for gc := l.FirstChild(); gc != nil; gc = l.FirstChild() {
+				l.RemoveChild(l, gc)
+				n.InsertBefore(n, l, gc)
+			}
+			n.RemoveChild(n, l)
+		case *ast.AutoLink:
+			n.ReplaceChild(n, l, ast.NewString(l.Label(source)))
+		default:
+			unwrapLinks(c, source)
+		}
+		c = next
+	}
 }
