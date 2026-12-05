@@ -13,7 +13,7 @@ import (
 
 // TestStateReaderReadsACompleteChainsParents pins that a chain whose
 // subtasks are all done also gets its parents read (the router closes a
-// nested one), one with a subtask open does not, and a failed parent read
+// nested one), one with a subtask open or none at all does not, and a failed parent read
 // leaves the whole state unread (the router retries).
 func TestStateReaderReadsACompleteChainsParents(t *testing.T) {
 	chain := event.Task{ID: 1, ProjectID: 3, Labels: []string{"chain"}, Buckets: []string{"Doing"},
@@ -37,5 +37,14 @@ func TestStateReaderReadsACompleteChainsParents(t *testing.T) {
 	var ue *upstream.Error
 	if st.Task != nil || st.ParentsRead || !errors.As(err, &ue) || ue.Class != upstream.NotFound {
 		t.Fatalf("missing parent: state %+v, err %v, want no state and the not-found read", st, err)
+	}
+	// A chain with no subtasks is not complete: its missing parent is
+	// never read, so the router decides no-tasks.
+	empty := chain
+	empty.Relations.Subtasks = nil
+	tasks.tasks[1] = empty
+	st, err = sr.Read(context.Background(), chainUpdate(1), replay.Ledger{})
+	if err != nil || st.Task == nil || st.ParentsRead || st.Parents != nil || len(st.Subtasks) != 0 {
+		t.Fatalf("empty chain state %+v (%v), want its parents unread", st, err)
 	}
 }

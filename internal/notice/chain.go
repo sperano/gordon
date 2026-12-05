@@ -75,6 +75,15 @@ func (c Chain) NoAgentText() string {
 // closes itself instead of moving it to Review.
 const ChainClosed = "closed"
 
+// chainClosedText is the sentence only a closed chain-done notice says.
+const chainClosedText = " THE CARD IS CLOSED, SO THE CHAIN ABOVE MOVES ON."
+
+// DoneClosed reports a chain-done notice of a nested chain Gordon closed,
+// telling it apart from the top-level one that sends the card to Review.
+func DoneClosed(text string) bool {
+	return strings.Contains(text, chainClosedText)
+}
+
 // DoneText is subtask_chain.done_comment; closed is a nested chain's,
 // whose card Gordon closes so the chain above moves on.
 func (c Chain) DoneText(prs []string, closed bool) string {
@@ -88,7 +97,7 @@ func (c Chain) DoneText(prs []string, closed bool) string {
 	next := " LOOK IT OVER AND CLOSE IT YOURSELF."
 	switch {
 	case closed:
-		next = " THE CARD IS CLOSED, SO THE CHAIN ABOVE MOVES ON."
+		next = chainClosedText
 	case c.ReviewBucket != "":
 		next = fmt.Sprintf(" THE CARD GOES TO %s.", code(c.ReviewBucket)) + next
 	}

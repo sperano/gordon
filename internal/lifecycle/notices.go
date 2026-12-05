@@ -79,8 +79,10 @@ func (e *Executor) legacyPosted(a action.Action, body string) bool {
 	case notice.ChainStarted, notice.ChainWaiting, notice.ChainStopped:
 		sub, err := strconv.ParseInt(a.Detail, 10, 64)
 		return err == nil && notice.AboutTask(body, a.Value, e.Policy.VikunjaWebURL, sub)
-	case notice.ChainNoAgent, notice.ChainDone:
+	case notice.ChainNoAgent:
 		return notice.HasKind(body, a.Value, "")
+	case notice.ChainDone: // a closed and a Review chain-done are distinct
+		return notice.HasKind(body, a.Value, "") && notice.DoneClosed(body) == (a.Detail == notice.ChainClosed)
 	case notice.Restart:
 		return notice.HasKind(body, notice.Restart, a.Detail)
 	case notice.RestartGaveUp:

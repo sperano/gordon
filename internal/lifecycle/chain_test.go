@@ -74,3 +74,39 @@ func TestClosedChainDoneNotice(t *testing.T) {
 		t.Errorf("closed done notice %s, want it to start with %s", cs[0].Comment, want)
 	}
 }
+
+// TestChainDoneVariantsAreDistinct pins that an earlier chain-done of the
+// other variant does not count as posted: a top-level chain that went to
+// Review, later nested and completed again, still gets its closed notice
+// (and the reverse), while the same variant is not posted twice.
+func TestChainDoneVariantsAreDistinct(t *testing.T) {
+	open := notice.Chain{}.DoneText(nil, false)
+	closed := notice.Chain{}.DoneText(nil, true)
+	cases := []struct {
+		name, earlier, detail string
+		wantPosted            bool
+	}{
+		{"closed after review", open, notice.ChainClosed, true},
+		{"review after closed", closed, "", true},
+		{"closed again", closed, notice.ChainClosed, false},
+		{"review again", open, "", false},
+	}
+	for _, c := range cases {
+		t.Run(c.name, func(t *testing.T) {
+			f := newFake(t)
+			f.board()
+			f.put(Task{ID: 40, ProjectID: 3, Title: "Parent"})
+			f.comments[40] = []Comment{{ID: 1, Author: User{Username: gordon}, Comment: c.earlier}}
+			if err := executor(f, nil).Execute(ctx, action.Notice(action.VikunjaTask(40), notice.ChainDone, c.detail)); err != nil {
+				t.Fatal(err)
+			}
+			cs := f.comments[40]
+			if posted := len(cs) == 2; posted != c.wantPosted {
+				t.Fatalf("%d comments on the parent, want posted=%v", len(cs), c.wantPosted)
+			}
+			if c.wantPosted && notice.DoneClosed(cs[1].Comment) != (c.detail == notice.ChainClosed) {
+				t.Errorf("posted notice %s, want closed=%v", cs[1].Comment, c.detail == notice.ChainClosed)
+			}
+		})
+	}
+}
