@@ -21,9 +21,15 @@ func TestTitleAndSearch(t *testing.T) {
 func TestHasMark(t *testing.T) {
 	mark := Mark("sperano/hollingsworth", "pkg@2")
 	for desc, want := range map[string]bool{
-		"<p><code>" + mark + "</code></p>":  true,
-		mark:                                true,
-		"<p><code>" + mark + "0</code></p>": false,
+		"<p><code>" + mark + "</code></p>":                            true,
+		mark:                                                          true,
+		"<p><code>" + mark + "0</code></p>":                           false,
+		"<p>" + mark + "b</p>":                                        false,
+		"<p>" + mark + "B</p>":                                        false,
+		"<p>" + mark + ".1</p>":                                       false,
+		"<p>" + mark + "-beta</p>":                                    false,
+		"<p>" + mark + "+x</p>":                                       false,
+		"<p>" + mark + "_x</p>":                                       false,
 		"<p>" + mark + "0 then " + mark + " here</p>":                 true,
 		"<p>" + Mark("sperano/hollingsworth", "pkg@3") + "</p>":       false,
 		"<p>" + Mark("sperano/other", "pkg@2") + "</p>":               false,
@@ -100,5 +106,17 @@ func TestDescriptionOfARealPullRequest(t *testing.T) {
 	}
 	if !strings.HasSuffix(got, "<p><code>gordon:renovate-major=sperano/hollingsworth:opentofu/setup-opentofu@2</code></p>") {
 		t.Errorf("description ends %q", got[len(got)-120:])
+	}
+}
+
+// TestDescriptionImagesBecomeLinks: a release-note image is rendered as
+// a link to it, with its alt text or else its URL, never as an img.
+func TestDescriptionImagesBecomeLinks(t *testing.T) {
+	body := "### Release Notes\n\n![badge](https://e.x/p.png \"t\") and ![](https://e.x/q.png)\n\n### Configuration\n"
+	got := Description(PullRequest{Repository: "o/r", Number: 1, URL: "https://u", Body: body},
+		Update{Package: "p", From: "1", To: "2"})
+	want := `<p><a href="https://e.x/p.png" title="t">badge</a> and <a href="https://e.x/q.png">https://e.x/q.png</a></p>`
+	if !strings.Contains(got, want) || strings.Contains(got, "<img") {
+		t.Fatalf("description %q, want %q and no img", got, want)
 	}
 }

@@ -300,11 +300,14 @@ A rule failing these checks stops the worker at start.
   dedupe: a redelivery, the `labeled` after `opened`, a rebase or a newer
   patch of the same major target creates nothing; a newer major target
   has its own key and gets its own task. Otherwise it creates the task
-  `Major upgrade: <package> <from> → <to>`, assigned to nobody and
-  without labels, so it stays in the project's default bucket and no
-  agent starts. Its description links the pull request, renders the
-  body's `### Release Notes` section from Markdown (raw HTML dropped) and
-  ends with the mark. A task whose title no longer contains its
+  `Major upgrade: <package> <from> → <to>`, unassigned and without
+  labels, in the project's default bucket. In a project with an
+  `auto_assign_variant` (Hollingsworth), `vikunja-auto-assign` then
+  assigns the agent user; an agent starts only once the owner moves the
+  card to Doing, with the release notes in its prompt. Its description
+  links the pull request, renders the body's `### Release Notes` section
+  from Markdown (raw HTML dropped, images turned into links) and ends
+  with the mark. A task whose title no longer contains its
   package's text is not found by the search; rename the package part of
   such a title and a later delivery creates a second task.
 
@@ -470,6 +473,7 @@ pr-open notice promises a ready-to-merge one).
 | `vikunja-blocker-wait` | the write token; the reconciliation for cards already in Doing |
 | `vikunja-cost` | the write token; `GORDON_SILLAGE_API_URL` and egress to Sillage |
 | `push-task`, `push-task-catch-up` | the write token; `push_tasks` in the routing configuration; `push` deliveries of the rules' repositories; the App's read installation on them (catch-up); each rule's labels visible to Gordon's user and its agent with access to the project |
+| `renovate-major-task` | the write token; `renovate_major_tasks` in the routing configuration; `pull_request` deliveries of the rules' repositories; the App's read installation on them |
 
 ## GitHub lifecycle (Gordon 08, 08b)
 
@@ -725,7 +729,7 @@ Hollingsworth (Gordon 13 deploys it):
   `gordon_cost_notice_checks_total{result}` (`published`, `updated`, `unchanged`, `waiting`, `settled`,
   `unavailable`, `incompatible`, `raced`, `expired`), `gordon_push_task_label_missing_total`,
   plus the Go and process collectors. `gordon_action_attempts_total`'s
-  `kind` includes `assign`, `sync-label`, `cancel-run`, `supersede-reviews`, `notify`, `merge-pull-request`, `publish-cost` and `create-push-task`.
+  `kind` includes `assign`, `sync-label`, `cancel-run`, `supersede-reviews`, `notify`, `merge-pull-request`, `publish-cost`, `create-push-task` and `create-major-task`.
 
 Suggested alerts: `gordon_queue_oldest_age_seconds{state="pending"}` above
 the retry cap, any `gordon_queue_depth{state="failed"}` or

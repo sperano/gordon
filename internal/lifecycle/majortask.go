@@ -88,8 +88,9 @@ func (e *Executor) majorTaskApplied(ctx context.Context, a action.Action) (bool,
 // createMajorTask reads the pull request fresh and, when it still
 // proposes the update, creates the update's task unless one exists,
 // under the project's lock (two actions never create two tasks). The task
-// is assigned to nobody and gets no label: it stays in the project's
-// default bucket for the owner. A pull request retargeted meanwhile
+// is created unassigned and unlabelled in the project's default bucket;
+// in an auto-assign project vikunja-auto-assign then assigns the agent
+// user, and an agent starts only once the owner moves it to Doing. A pull request retargeted meanwhile
 // creates nothing for the update it dropped.
 func (e *Executor) createMajorTask(ctx context.Context, a action.Action) error {
 	plan, err := e.majorPlan(a)

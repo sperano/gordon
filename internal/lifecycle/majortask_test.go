@@ -2,9 +2,11 @@ package lifecycle
 
 import (
 	"context"
+	"encoding/json"
 	"errors"
 	"slices"
 	"strconv"
+	"strings"
 	"testing"
 
 	"github.com/sperano/gordon/internal/action"
@@ -91,6 +93,13 @@ func TestCreateMajorTask(t *testing.T) {
 	}
 	if want := []string{"PUT /projects/3/tasks"}; !slices.Equal(f.writes, want) {
 		t.Fatalf("writes %v, want %v", f.writes, want)
+	}
+	var sent map[string]json.RawMessage
+	if err := json.Unmarshal([]byte(f.createBodies[0]), &sent); err != nil {
+		t.Fatal(err)
+	}
+	if _, ok := sent["assignees"]; ok {
+		t.Fatalf("create body %s names assignees", f.createBodies[0])
 	}
 	if want := []string{majorRepo + "#12"}; !slices.Equal(prs.reads, want) {
 		t.Fatalf("pull request reads %v, want %v", prs.reads, want)
@@ -248,5 +257,20 @@ func TestCreateMajorTaskRefusals(t *testing.T) {
 	}
 	if len(f.writes) != 0 {
 		t.Errorf("writes %v", f.writes)
+	}
+}
+
+// TestCreateMajorTaskSearchFails: a dedupe search that fails creates
+// nothing and is retried.
+func TestCreateMajorTaskSearchFails(t *testing.T) {
+	f := pushFake(t)
+	f.refuseTaskLists = 1
+	ex, _ := majorExecutor(f, majorBody)
+	err := ex.Execute(ctx, majorAction(majorKey))
+	if err == nil || worker.IsPermanent(err) || !strings.Contains(err.Error(), "500") {
+		t.Fatalf("Execute = %v, want a retried 500", err)
+	}
+	if len(f.writes) != 0 {
+		t.Fatalf("writes %v after a failed search", f.writes)
 	}
 }

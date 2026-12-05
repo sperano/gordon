@@ -8,6 +8,8 @@ import (
 
 	"github.com/yuin/goldmark"
 	"github.com/yuin/goldmark/extension"
+	"github.com/yuin/goldmark/parser"
+	"github.com/yuin/goldmark/util"
 )
 
 // titlePrefix starts every task title; SearchText finds a package's
@@ -62,9 +64,15 @@ type PullRequest struct {
 }
 
 // markdown renders release notes the way GitHub shows them (tables,
-// autolinks, strikethrough), dropping their raw HTML: the notes come
-// from upstream changelogs, not from a trusted author.
-var markdown = goldmark.New(goldmark.WithExtensions(extension.GFM))
+// autolinks, strikethrough), dropping their raw HTML and turning their
+// images into links: the notes come from upstream changelogs, not from a
+// trusted author.
+var markdown = goldmark.New(goldmark.WithExtensions(extension.GFM),
+	goldmark.WithParserOptions(parser.WithASTTransformers(util.Prioritized(imagesAsLinks{}, imagesPriority))))
+
+// imagesPriority places imagesAsLinks among the AST transformers, which
+// all run after parsing; it needs no particular place.
+const imagesPriority = 1000
 
 // Description is the task's HTML description: the update and its pull
 // request's link, the pull request's release notes rendered, and the

@@ -33,3 +33,38 @@ func TestWorkerMajorTasks(t *testing.T) {
 		t.Fatalf("unconfigured project: %v", err)
 	}
 }
+
+// TestWorkerMajorTaskRuleDecodedAlone: a rule's omitted keys stay empty
+// instead of keeping the default rule's, its author and label are
+// trimmed, and an unknown key in it is refused.
+func TestWorkerMajorTaskRuleDecodedAlone(t *testing.T) {
+	env := workerEnv(t)
+	load := func(rule string) (Worker, error) {
+		env["GORDON_ROUTING_CONFIG_FILE"] = file(t, "routing.json",
+			`{"policy":{"pr_readiness":true},"renovate_major_tasks":[`+rule+`]}`)
+		return LoadWorker(envOf(env))
+	}
+	_, err := load(`{"project_id":103,"author":"renovate[bot]"}`)
+	if err == nil || !strings.Contains(err.Error(), "renovate_major_tasks: : repository is not owner/name") {
+		t.Fatalf("omitted repository: %v", err)
+	}
+	_, err = load(`{"repository":"sperano/vigie","project_id":103,"author":"renovate[bot]"}`)
+	if err == nil || !strings.Contains(err.Error(), "renovate_major_tasks: sperano/vigie: label is required") {
+		t.Fatalf("omitted label: %v", err)
+	}
+	_, err = load(`{"repository":"sperano/vigie","project_id":103,"author":"  ","label":"major"}`)
+	if err == nil || !strings.Contains(err.Error(), "renovate_major_tasks: sperano/vigie: author is required") {
+		t.Fatalf("blank author: %v", err)
+	}
+	c, err := load(`{"repository":"sperano/vigie","project_id":103,"author":" renovate[bot] ","label":"major\t"}`)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if got := c.Routing.MajorTasks[0]; got.Author != "renovate[bot]" || got.Label != "major" {
+		t.Fatalf("rule %+v, want trimmed author and label", got)
+	}
+	_, err = load(`{"repository":"sperano/vigie","project_id":103,"author":"renovate[bot]","label":"major","x":1}`)
+	if err == nil || !strings.Contains(err.Error(), `unknown field "x"`) {
+		t.Fatalf("unknown key: %v", err)
+	}
+}

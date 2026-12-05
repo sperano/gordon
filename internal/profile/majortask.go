@@ -1,6 +1,8 @@
 package profile
 
 import (
+	"bytes"
+	"encoding/json"
 	"fmt"
 	"strings"
 )
@@ -8,7 +10,9 @@ import (
 // MajorTask opts a repository into Renovate major-upgrade tasks: a pull
 // request by Author on Repository carrying Label gets one Vikunja task in
 // the project ProjectID per major update it proposes, left in the
-// project's default bucket with no label, so no agent starts on it.
+// project's default bucket with no label. In an auto-assign project
+// (Hollingsworth) vikunja-auto-assign then assigns the agent user, so an
+// agent starts only once the owner moves the card to Doing.
 type MajorTask struct {
 	Repository string `json:"repository"`
 	// ProjectID is the Vikunja project the tasks are created in.
@@ -17,6 +21,23 @@ type MajorTask struct {
 	Author string `json:"author"`
 	// Label is the label Renovate puts on its major-update pull requests.
 	Label string `json:"label"`
+}
+
+// UnmarshalJSON decodes a rule into a zero MajorTask, so a key the
+// routing file omits stays empty (and is refused) instead of keeping the
+// default rule's value that encoding/json leaves in a reused slice
+// element, and trims the author and label that routing matches exactly.
+func (t *MajorTask) UnmarshalJSON(b []byte) error {
+	type plain MajorTask
+	var p plain
+	dec := json.NewDecoder(bytes.NewReader(b))
+	dec.DisallowUnknownFields()
+	if err := dec.Decode(&p); err != nil {
+		return err
+	}
+	p.Author, p.Label = strings.TrimSpace(p.Author), strings.TrimSpace(p.Label)
+	*t = MajorTask(p)
+	return nil
 }
 
 // Renovate's defaults for a major-task rule.
