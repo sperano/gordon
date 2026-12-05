@@ -136,7 +136,7 @@ func TestMigrateRetiresCostNotices(t *testing.T) {
 	storetest.Exec(t, dbURL, `INSERT INTO cost_notices (name, inbox_id, family, task_id, phase, finished_at)
 		VALUES ('run', $1, 'vikunja-implement', 5, 'Succeeded', now())`, id)
 	for key, kind := range map[string]string{"pending": "publish-cost", "running": "publish-cost",
-		"ambiguous": "publish-cost", "failed": "publish-cost", "other": "post-notice"} {
+		"ambiguous": "publish-cost", "failed": "publish-cost", "done": "publish-cost", "other": "post-notice"} {
 		state := key
 		if key == "other" {
 			state = "pending"
@@ -160,6 +160,7 @@ func TestMigrateRetiresCostNotices(t *testing.T) {
 		"running":   "done|cancelled: completion cost notices retired|true|true",
 		"ambiguous": "done|cancelled: completion cost notices retired|true|true",
 		"failed":    "failed|before|false|true",
+		"done":      "done|before|false|true",
 		"other":     "pending|before|false|true",
 	}
 	for key, w := range want {

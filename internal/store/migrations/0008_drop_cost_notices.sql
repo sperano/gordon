@@ -1,12 +1,16 @@
 -- Completion cost notices are gone: Lucarne's run page shows a run's cost
--- at its end. The comments already posted stay on their tasks. A
--- publish-cost action still unfinished has no executor any more, so it
--- is finished as cancelled rather than deferred for ever. A worker of the
--- previous release still running during the rollout only fails its cost
--- hook and pass (each logged and retried, neither fatal) until it is
--- replaced.
+-- at its end. The comments already posted stay on their tasks. The table
+-- is dropped first: the DROP waits out a previous release's publication
+-- in flight (it locks cost_notices before it inserts its publish-cost
+-- action), and once dropped no such worker can insert another. Then a
+-- publish-cost action still unfinished, which has no executor any more,
+-- is finished as cancelled rather than deferred for ever; read committed,
+-- the UPDATE sees the actions those publications committed. A worker of
+-- the previous release still running during the rollout fails its cost
+-- pass, and its observer pass stops at the first finished run (the cost
+-- hook's insert fails), until it is replaced.
+DROP TABLE IF EXISTS cost_notices;
 UPDATE actions SET state = 'done', finished_at = now(),
     last_error = 'cancelled: completion cost notices retired',
     lease_token = NULL, lease_owner = NULL, lease_until = NULL
 WHERE kind = 'publish-cost' AND state IN ('pending', 'running', 'ambiguous');
-DROP TABLE IF EXISTS cost_notices;

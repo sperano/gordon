@@ -112,7 +112,9 @@ settings`): Gordon executes every family, reads GitHub as the App, and
 posts no completion cost notices (Lucarne's run page shows a run's cost;
 `0008_drop_cost_notices.sql` drops their table, finishes any unfinished
 `publish-cost` action as cancelled, and leaves the comments already
-posted on their tasks). A deployment may keep setting them until
+posted on their tasks; during that rollout, a pod of the previous release
+fails its cost pass and stops its observer pass at the first finished run
+until it is replaced). A deployment may keep setting them until
 its chart drops them (`config.RemovedWorkerVars`). Likewise the routing
 configuration's `image_builds` block (see "Image builds on push") is
 accepted, ignored and logged once at start (`ignoring removed routing

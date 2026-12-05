@@ -30,33 +30,36 @@ func TestWorkerRequiresItsWriters(t *testing.T) {
 // notices' Sillage API and pacing, whatever their values (neither file is
 // even opened), starts and lists them as deprecated.
 func TestWorkerIgnoresRemovedSettings(t *testing.T) {
-	cases := map[string]map[string]string{
-		"previous chart": {"GORDON_SHADOW": "false", "GORDON_OWNERSHIP_FILE": file(t, "o.json",
+	cases := map[string]struct {
+		set  map[string]string
+		want []string
+	}{
+		"previous chart": {map[string]string{"GORDON_SHADOW": "false", "GORDON_OWNERSHIP_FILE": file(t, "o.json",
 			`{"rules":[{"project":"*","family":"pr-review","owner":"gordon","evidence":["replay-parity"]}]}`)},
-		"shadow on":         {"GORDON_SHADOW": "true"},
-		"invalid values":    {"GORDON_SHADOW": "maybe", "GORDON_SHADOW_WINDOW": "soon", "GORDON_OWNERSHIP_FILE": "/nonexistent"},
-		"unknown rule keys": {"GORDON_OWNERSHIP_FILE": file(t, "o2.json", `{"rules":[],"cutover":true}`)},
-		"read-only token":   {"GORDON_GITHUB_TOKEN_FILE": file(t, "gt", "gtoken")},
-		"unreadable token":  {"GORDON_GITHUB_TOKEN_FILE": "/nonexistent"},
-		"cost notices": {"GORDON_SILLAGE_API_URL": "sillage", "GORDON_COST_WAIT": "2h", "GORDON_COST_DEADLINE": "1h",
+			[]string{"GORDON_SHADOW", "GORDON_OWNERSHIP_FILE"}},
+		"shadow on": {map[string]string{"GORDON_SHADOW": "true"}, []string{"GORDON_SHADOW"}},
+		"invalid values": {map[string]string{"GORDON_SHADOW": "maybe", "GORDON_SHADOW_WINDOW": "soon", "GORDON_OWNERSHIP_FILE": "/nonexistent"},
+			[]string{"GORDON_SHADOW", "GORDON_SHADOW_WINDOW", "GORDON_OWNERSHIP_FILE"}},
+		"unknown rule keys": {map[string]string{"GORDON_OWNERSHIP_FILE": file(t, "o2.json", `{"rules":[],"cutover":true}`)},
+			[]string{"GORDON_OWNERSHIP_FILE"}},
+		"read-only token":  {map[string]string{"GORDON_GITHUB_TOKEN_FILE": file(t, "gt", "gtoken")}, []string{"GORDON_GITHUB_TOKEN_FILE"}},
+		"unreadable token": {map[string]string{"GORDON_GITHUB_TOKEN_FILE": "/nonexistent"}, []string{"GORDON_GITHUB_TOKEN_FILE"}},
+		"cost notices": {map[string]string{"GORDON_SILLAGE_API_URL": "sillage", "GORDON_COST_WAIT": "2h", "GORDON_COST_DEADLINE": "1h",
 			"GORDON_COST_REFRESH": "often", "GORDON_COST_LIVE_FOR": "-1s"},
+			[]string{"GORDON_SILLAGE_API_URL", "GORDON_COST_WAIT", "GORDON_COST_DEADLINE", "GORDON_COST_REFRESH", "GORDON_COST_LIVE_FOR"}},
 	}
-	for name, set := range cases {
+	for name, tc := range cases {
 		t.Run(name, func(t *testing.T) {
 			env := workerEnv(t)
-			var want []string
-			for _, k := range RemovedWorkerVars {
-				if v, ok := set[k]; ok {
-					env[k] = v
-					want = append(want, k)
-				}
+			for k, v := range tc.set {
+				env[k] = v
 			}
 			c, err := LoadWorker(envOf(env))
 			if err != nil {
 				t.Fatalf("LoadWorker = %v, want the removed settings ignored", err)
 			}
-			if !slices.Equal(c.Deprecated, want) {
-				t.Fatalf("deprecated %v, want %v", c.Deprecated, want)
+			if !slices.Equal(c.Deprecated, tc.want) {
+				t.Fatalf("deprecated %v, want %v", c.Deprecated, tc.want)
 			}
 		})
 	}
