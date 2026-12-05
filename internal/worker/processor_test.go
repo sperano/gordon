@@ -5,6 +5,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"slices"
 	"strings"
 	"testing"
 	"time"
@@ -13,6 +14,7 @@ import (
 	"github.com/sperano/gordon/internal/event"
 	"github.com/sperano/gordon/internal/kelos"
 	"github.com/sperano/gordon/internal/route"
+	"github.com/sperano/gordon/internal/store"
 	"github.com/sperano/gordon/internal/store/storetest"
 	"github.com/sperano/gordon/internal/upstream"
 )
@@ -428,5 +430,79 @@ func TestPreparerNotCalledOnRetry(t *testing.T) {
 	}
 	if p.calls != 0 {
 		t.Fatalf("prepared %d times for an item retried on its state", p.calls)
+	}
+}
+
+// pushBody is a push of ref in sperano/vigie, deleting it when deleted.
+func pushBody(ref string, deleted bool) string {
+	return fmt.Sprintf(`{"ref":%q,"after":"9e8d7c6b5a4f3e2d1c0b9a8f7e6d5c4b3a291807","deleted":%t,`+
+		`"repository":{"full_name":"sperano/vigie"},"commits":[]}`, ref, deleted)
+}
+
+func pushStored(t *testing.T, ref string, deleted bool) store.Delivery {
+	t.Helper()
+	return storedDelivery(t, event.SourceGitHub,
+		map[string]string{event.GitHubEventHeader: "push", event.GitHubDeliveryHeader: "push-1"}, pushBody(ref, deleted))
+}
+
+// recordPushes has e's processor record the pushes it hears of.
+func recordPushes(e *env) *[]string {
+	var heard []string
+	e.proc.Pushed = func(repo, branch string) { heard = append(heard, repo+":"+branch) }
+	return &heard
+}
+
+// TestDecidedPushIsHeard: once a push's decision is recorded, Pushed
+// hears of the pushed branch; a tag, a deleted branch and a delivery
+// that is no push are not heard.
+func TestDecidedPushIsHeard(t *testing.T) {
+	cases := []struct {
+		name     string
+		delivery func(t *testing.T) store.Delivery
+		want     []string
+	}{
+		{"branch", func(t *testing.T) store.Delivery { return pushStored(t, "refs/heads/main", false) },
+			[]string{"sperano/vigie:main"}},
+		{"tag", func(t *testing.T) store.Delivery { return pushStored(t, "refs/tags/v1", false) }, nil},
+		{"deleted branch", func(t *testing.T) store.Delivery { return pushStored(t, "refs/heads/old", true) }, nil},
+		{"no push", func(t *testing.T) store.Delivery {
+			return storedDelivery(t, event.SourceVikunja, nil, implementBody)
+		}, nil},
+	}
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			e := newEnv(t)
+			heard := recordPushes(e)
+			e.tasks.tasks[implementTaskID] = eligible() // the delivery that is no push
+			id := e.accept(t, tc.delivery(t))
+			e.tick(t)
+			if n := e.count(t, `SELECT count(*) FROM decisions WHERE inbox_id = $1`, id); n != 1 {
+				t.Fatalf("%d decisions, want 1", n)
+			}
+			if !slices.Equal(*heard, tc.want) {
+				t.Fatalf("heard %v, want %v", *heard, tc.want)
+			}
+		})
+	}
+}
+
+// TestPushNotHeardWhenItsLeaseIsLost: a worker that lost the lease
+// records no decision and tells nobody of the push; the reclaiming
+// worker does, once.
+func TestPushNotHeardWhenItsLeaseIsLost(t *testing.T) {
+	e := newEnv(t)
+	heard := recordPushes(e)
+	e.accept(t, pushStored(t, "refs/heads/main", false))
+	items, err := e.store.Claim(ctx, "slow", 1, testTTL)
+	if err != nil || len(items) != 1 {
+		t.Fatal(err)
+	}
+	storetest.Exec(t, e.dbURL, `UPDATE inbox SET lease_until = now() - interval '1 second'`)
+	if n := e.tick(t); n != 1 {
+		t.Fatal("expired lease not reclaimed")
+	}
+	e.proc.Process(ctx, items[0]) // the slow worker finishes late
+	if want := []string{"sperano/vigie:main"}; !slices.Equal(*heard, want) {
+		t.Fatalf("heard %v, want %v", *heard, want)
 	}
 }

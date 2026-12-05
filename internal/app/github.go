@@ -82,15 +82,17 @@ func conflictReconciler(cfg config.Worker, s *store.Store, github upstream.GitHu
 		Metrics: m, Log: log.With("pass", "conflict-reconcile")}
 }
 
-// startConflictReconcile runs the conflict reconciliation in g, when it is on.
+// startConflictReconcile runs the conflict reconciliation in g, when it is
+// on, and has proc kick it on every push it decides.
 func startConflictReconcile(g *group, cfg config.Worker, s *store.Store, github upstream.GitHub, m *metrics.Metrics,
-	log *slog.Logger) {
+	log *slog.Logger, proc *worker.Processor) {
 	cr := conflictReconciler(cfg, s, github, m, log)
 	if cr == nil {
 		return
 	}
+	proc.Pushed = cr.Kick
 	g.Go(func(ctx context.Context) error {
-		worker.Every(ctx, cfg.GitHub.ConflictInterval, func(ctx context.Context) { cr.Once(ctx) }) //nolint:errcheck // logged and counted
+		cr.Run(ctx, cfg.GitHub.ConflictInterval)
 		return nil
 	})
 }

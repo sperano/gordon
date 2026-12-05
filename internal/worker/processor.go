@@ -58,6 +58,9 @@ type Processor struct {
 	// Projects limits the items decided at once per scope.
 	Projects   *Limiter
 	DeferDelay time.Duration
+	// Pushed, when set, hears of every push to a branch once its decision
+	// is recorded (ghlife.ConflictReconciler.Kick).
+	Pushed func(repo, branch string)
 
 	Metrics *metrics.Metrics
 	Log     *slog.Logger
@@ -115,7 +118,21 @@ func (p *Processor) Process(ctx context.Context, it store.Item) {
 		if p.Tasks != nil && parseErr == nil {
 			p.Tasks.Prepare(readCtx, it.ID, ev, st, &dec)
 		}
-		p.complete(ctx, log, it, source, dec)
+		if p.complete(ctx, log, it, source, dec) && parseErr == nil {
+			p.pushed(ev)
+		}
+	}
+}
+
+// pushed tells Pushed of a push that moved a branch: not a tag, not a
+// deletion.
+func (p *Processor) pushed(ev event.Event) {
+	if p.Pushed == nil || ev.Kind != event.GitHubPush || ev.GitHub == nil || ev.GitHub.Push == nil {
+		return
+	}
+	push := ev.GitHub.Push
+	if branch := push.Branch(); branch != "" && !push.Deleted {
+		p.Pushed(ev.GitHub.Repository, branch)
 	}
 }
 
@@ -187,16 +204,17 @@ func (p *Processor) retry(ctx context.Context, log *slog.Logger, it store.Item, 
 	log.Warn("retry", "reason", reason, "error", cause, "delay", delay.String())
 }
 
-func (p *Processor) complete(ctx context.Context, log *slog.Logger, it store.Item, source string, dec route.Decision) {
+// complete records the decision and reports whether it was recorded.
+func (p *Processor) complete(ctx context.Context, log *slog.Logger, it store.Item, source string, dec route.Decision) bool {
 	rec, err := p.Store.Complete(ctx, it.Lease, dec)
 	switch {
 	case errors.Is(err, store.ErrLeaseLost):
 		p.Metrics.InboxRetries.WithLabelValues(source, RetryLeaseLost).Inc()
 		log.Warn("lease lost before the decision was recorded; another worker decides it")
-		return
+		return false
 	case err != nil:
 		p.retry(ctx, log, it, source, RetryStore, err)
-		return
+		return false
 	}
 	p.Metrics.DecisionLatency.WithLabelValues(source).Observe(time.Since(it.ReceivedAt).Seconds())
 	families := metrics.Families()
@@ -216,6 +234,7 @@ func (p *Processor) complete(ctx context.Context, log *slog.Logger, it store.Ite
 			"executed", executed, "runs", runNames(f.Runs), "actions", len(f.Actions)))
 	}
 	log.Info("decided", attrs...)
+	return true
 }
 
 func runNames(runs []route.Run) []string {
