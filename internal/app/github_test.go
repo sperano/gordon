@@ -21,6 +21,7 @@ import (
 	"github.com/sperano/gordon/internal/kelos"
 	"github.com/sperano/gordon/internal/kelos/kelostest"
 	"github.com/sperano/gordon/internal/lifecycle"
+	"github.com/sperano/gordon/internal/metrics"
 	"github.com/sperano/gordon/internal/profile"
 	"github.com/sperano/gordon/internal/route"
 	"github.com/sperano/gordon/internal/submit"
@@ -131,6 +132,32 @@ func TestConflictReconcilerIsOptIn(t *testing.T) {
 	cfg.GitHub.ConflictInterval = time.Minute
 	if r := conflictReconciler(cfg, nil, upstream.GitHub{}, nil, discardLog()); r == nil || len(r.Config.Projects) == 0 {
 		t.Fatalf("conflict reconciler %+v", r)
+	}
+}
+
+// TestConflictReconcileHearsPushesWhenOn: the processor kicks the
+// conflict reconciliation only when it runs.
+func TestConflictReconcileHearsPushesWhenOn(t *testing.T) {
+	ctx, cancel := context.WithCancel(context.Background())
+	cancel() // Run returns at once: these tests make no pass
+	cfg := config.Worker{Routing: profile.Defaults()}
+	for _, tc := range []struct {
+		name     string
+		interval time.Duration
+		heard    bool
+	}{{"off", 0, false}, {"on", time.Minute, true}} {
+		t.Run(tc.name, func(t *testing.T) {
+			cfg.GitHub.ConflictInterval = tc.interval
+			proc := &worker.Processor{}
+			g := newGroup(ctx)
+			startConflictReconcile(g, cfg, nil, upstream.GitHub{}, metrics.New(), discardLog(), proc)
+			if err := g.Wait(); err != nil {
+				t.Fatal(err)
+			}
+			if (proc.Pushed != nil) != tc.heard {
+				t.Fatalf("processor hears pushes: %v, want %v", proc.Pushed != nil, tc.heard)
+			}
+		})
 	}
 }
 

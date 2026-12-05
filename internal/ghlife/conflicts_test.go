@@ -22,11 +22,16 @@ import (
 )
 
 type conflictGitHub struct {
-	open    map[string][]upstream.ListedPR
-	fresh   map[string]event.PullRequest
+	open  map[string][]upstream.ListedPR
+	fresh map[string]event.PullRequest
+	// seq, when it holds reads of a PR, serves them in order, one per
+	// read, before fresh.
+	seq     map[string][]event.PullRequest
 	listErr map[string]error
 	readErr map[string]error
 	reads   []string
+	// onRead, when set, runs after each read is recorded.
+	onRead func(key string)
 }
 
 func prKey(repo string, n int) string { return fmt.Sprintf("%s#%d", repo, n) }
@@ -41,8 +46,15 @@ func (g *conflictGitHub) PullRequest(_ context.Context, repo string, number int,
 	}
 	k := prKey(repo, number)
 	g.reads = append(g.reads, k)
+	if g.onRead != nil {
+		g.onRead(k)
+	}
 	if err := g.readErr[k]; err != nil {
 		return event.PullRequest{}, err
+	}
+	if q := g.seq[k]; len(q) > 0 {
+		g.seq[k] = q[1:]
+		return q[0], nil
 	}
 	return g.fresh[k], nil
 }

@@ -124,6 +124,8 @@ func Worker(ctx context.Context, cfg config.Worker, log *slog.Logger, onListen O
 		admin.Drain()
 		return nil
 	})
+	// Before the inbox loop starts: it sets proc.Pushed.
+	startConflictReconcile(g, cfg, s, github, m, log, proc)
 	g.Go(func(ctx context.Context) error {
 		worker.Loop(ctx, store.QueueInbox, cfg.ShutdownGrace, cfg.PollInterval, log, proc.Tick)
 		return nil
@@ -141,7 +143,6 @@ func Worker(ctx context.Context, cfg config.Worker, log *slog.Logger, onListen O
 	})
 	startVikunjaReconcile(g, cfg, s, vikunja, m, log)
 	startGitHubReconcile(g, cfg, s, github, m, log)
-	startConflictReconcile(g, cfg, s, github, m, log)
 	startReadinessReconcile(g, cfg, s, github, m, log)
 	warnRemoved(log, cfg)
 	log.Info("worker started", "config", cfg.String())

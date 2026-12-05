@@ -7,6 +7,7 @@ import (
 	"log/slog"
 	"slices"
 	"strings"
+	"sync"
 	"time"
 
 	"github.com/sperano/gordon/internal/event"
@@ -50,15 +51,23 @@ type ConflictStore interface {
 // queues a synthetic delivery the router
 // decides from the fresh state. A PR whose mergeability GitHub has not
 // computed yet is left to the next pass (the read asks GitHub for it).
-// Push and pull_request events start no scan: the pass's interval is the
-// detection delay, where legacy also scanned on events.
+// Besides the periodic pass, a push to a Workspace's ref starts a scan of
+// its repository (Kick, Run), as legacy also scanned on events.
 type ConflictReconciler struct {
-	GitHub  ConflictLister
-	Store   ConflictStore
-	Config  profile.Config
-	Now     func() time.Time
+	GitHub ConflictLister
+	Store  ConflictStore
+	Config profile.Config
+	Now    func() time.Time
+	// After waits before a kicked scan; time.After when nil.
+	After func(time.Duration) <-chan time.Time
+	// Tick paces Run's periodic pass and returns its stop; a
+	// time.Ticker when nil.
+	Tick    func(time.Duration) (<-chan time.Time, func())
 	Metrics *metrics.Metrics
 	Log     *slog.Logger
+
+	kicksOnce sync.Once
+	kicks     chan conflictKick
 }
 
 // workspaceScope is one Workspace's conflict scan.
@@ -72,18 +81,26 @@ type workspaceScope struct {
 // Once runs one pass, counted and logged. A Workspace that fails does
 // not stop the others.
 func (c *ConflictReconciler) Once(ctx context.Context) error {
-	n, err := c.pass(ctx)
-	c.Metrics.ConflictReconcileQueued.Add(float64(n))
+	_, err := c.once(ctx, "")
+	return err
+}
+
+// once runs one pass over repo's Workspaces (every Workspace when repo
+// is ""), counted and logged, and returns how many candidate PRs had no
+// computed mergeability.
+func (c *ConflictReconciler) once(ctx context.Context, repo string) (int, error) {
+	r, err := c.pass(ctx, repo)
+	c.Metrics.ConflictReconcileQueued.Add(float64(r.queued))
 	if err != nil {
 		c.Metrics.ConflictReconciles.WithLabelValues(lifecycle.ReconcileError).Inc()
-		c.Log.Warn("conflict reconciliation failed", "error", err)
-		return err
+		c.Log.Warn("conflict reconciliation failed", "repository", repo, "error", err)
+		return r.unknown, err
 	}
 	c.Metrics.ConflictReconciles.WithLabelValues(lifecycle.ReconcileOK).Inc()
-	if n > 0 {
-		c.Log.Info("conflict reconciliation queued", "conflicts", n)
+	if r.queued > 0 {
+		c.Log.Info("conflict reconciliation queued", "repository", repo, "conflicts", r.queued)
 	}
-	return nil
+	return r.unknown, nil
 }
 
 // scopes are the Workspaces scanned, once each, in project order.
@@ -108,11 +125,21 @@ func (c *ConflictReconciler) scopes() []workspaceScope {
 	return out
 }
 
-func (c *ConflictReconciler) pass(ctx context.Context) (int, error) {
+// passResult is what one pass queued, and how many candidate PRs it left
+// for GitHub to compute their mergeability.
+type passResult struct {
+	queued, unknown int
+}
+
+func (c *ConflictReconciler) pass(ctx context.Context, repo string) (passResult, error) {
 	listed := map[string][]upstream.ListedPR{}
 	var found []conflict
 	var errs []error
+	var r passResult
 	for _, s := range c.scopes() {
+		if repo != "" && s.repo != repo {
+			continue
+		}
 		prs, ok := listed[s.repo]
 		if !ok {
 			var err error
@@ -122,18 +149,19 @@ func (c *ConflictReconciler) pass(ctx context.Context) (int, error) {
 			}
 			listed[s.repo] = prs
 		}
-		cs, err := c.scope(ctx, s, prs)
+		cs, unknown, err := c.scope(ctx, s, prs)
 		if err != nil {
 			errs = append(errs, fmt.Errorf("%s/%s: %w", s.repo, s.workspace, err))
 		}
 		found = append(found, cs...)
+		r.unknown += unknown
 	}
 	ds, err := c.untaken(ctx, found)
 	if err != nil {
-		return 0, errors.Join(append(errs, err)...)
+		return r, errors.Join(append(errs, err)...)
 	}
-	n, err := c.Store.Enqueue(ctx, ds)
-	return n, errors.Join(append(errs, err)...)
+	r.queued, err = c.Store.Enqueue(ctx, ds)
+	return r, errors.Join(append(errs, err)...)
 }
 
 // conflict is one confirmed conflict and the run its episode names.
@@ -142,12 +170,14 @@ type conflict struct {
 	run      string
 }
 
-// scope finds one Workspace's confirmed conflicts; what it found before a
-// read failed is kept.
-func (c *ConflictReconciler) scope(ctx context.Context, s workspaceScope, prs []upstream.ListedPR) ([]conflict, error) {
+// scope finds one Workspace's confirmed conflicts and counts its
+// candidates whose mergeability GitHub has not computed yet; what it
+// found before a read failed is kept.
+func (c *ConflictReconciler) scope(ctx context.Context, s workspaceScope, prs []upstream.ListedPR) ([]conflict, int, error) {
 	bases := c.bases(s, prs)
 	var out []conflict
 	var errs []error
+	unknown := 0
 	for _, listed := range prs {
 		if !c.eligible(listed.PullRequest, s, bases) {
 			continue
@@ -159,6 +189,7 @@ func (c *ConflictReconciler) scope(ctx context.Context, s workspaceScope, prs []
 		}
 		if fresh.Mergeable == nil {
 			c.Log.Debug("conflict mergeability not computed yet", "repository", s.repo, "pr", fresh.Number)
+			unknown++
 			continue
 		}
 		if !c.eligible(fresh, s, bases) || !fresh.Conflicting() {
@@ -171,7 +202,7 @@ func (c *ConflictReconciler) scope(ctx context.Context, s workspaceScope, prs []
 		}
 		out = append(out, cf)
 	}
-	return out, errors.Join(errs...)
+	return out, unknown, errors.Join(errs...)
 }
 
 // bases are the Workspace's ref and the heads of the open agent PRs
