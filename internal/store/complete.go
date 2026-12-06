@@ -48,6 +48,26 @@ var requestKinds = map[event.Kind]bool{
 // its submit action, so two deliveries never queue two submissions.
 // Complete returns the decision as recorded.
 func (s *Store) Complete(ctx context.Context, l Lease, dec route.Decision) (route.Decision, error) {
+	c, err := s.CompleteWith(ctx, l, dec, Transcript{})
+	return c.Decision, err
+}
+
+// Completed is what CompleteWith recorded.
+type Completed struct {
+	Decision route.Decision
+	// TranscriptErr is why the delivery's transcript was dropped, nil
+	// when it was recorded. The decision is recorded either way.
+	TranscriptErr error
+}
+
+// CompleteWith is Complete that also records what the delivery adds to
+// its task's transcript, in the same fenced transaction, whatever the
+// decision (a duplicate delivery adds nothing: its entries' keys are
+// recorded). The transcript is written under a savepoint: when it fails,
+// it alone is rolled back and reported in TranscriptErr, so a transcript
+// write never fails, retries or dead-letters the decision.
+func (s *Store) CompleteWith(ctx context.Context, l Lease, dec route.Decision, t Transcript) (Completed, error) {
+	var transcriptErr error
 	err := pgx.BeginFunc(ctx, s.pool, func(tx pgx.Tx) error {
 		kind, requestKey, err := finishItem(ctx, tx, l)
 		if err != nil {
@@ -61,6 +81,9 @@ func (s *Store) Complete(ctx context.Context, l Lease, dec route.Decision) (rout
 			if !claims {
 				dec = handledElsewhere(dec)
 			}
+		}
+		if transcriptErr, err = recordTranscriptSavepoint(ctx, tx, l.ID, t); err != nil {
+			return err
 		}
 		executed := false
 		for i := range dec.Families {
@@ -92,7 +115,10 @@ func (s *Store) Complete(ctx context.Context, l Lease, dec route.Decision) (rout
 			VALUES ($1, $2, $3, $4, $5)`, l.ID, string(dec.Outcome), dec.Reason, executed, dec)
 		return err
 	})
-	return dec, err
+	if err != nil {
+		transcriptErr = nil
+	}
+	return Completed{Decision: dec, TranscriptErr: transcriptErr}, err
 }
 
 // finishItem marks the leased row done; ErrLeaseLost when the lease is

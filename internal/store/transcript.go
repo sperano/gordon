@@ -1,0 +1,191 @@
+package store
+
+import (
+	"context"
+	"errors"
+	"strings"
+	"time"
+
+	"github.com/jackc/pgx/v5"
+)
+
+// TranscriptSource is where a transcript entry came from.
+type TranscriptSource string
+
+const (
+	SourceVikunja TranscriptSource = "vikunja"
+	SourceGitHub  TranscriptSource = "github"
+	// SourceGordon is an event Gordon recorded itself: a run's or a
+	// subtask's (the transcript triggers of migration v2 0004).
+	SourceGordon TranscriptSource = "gordon"
+)
+
+// TranscriptKind is what a transcript entry is.
+type TranscriptKind string
+
+const (
+	// KindTaskCreated is the task's creation: detail its title, body
+	// its description.
+	KindTaskCreated   TranscriptKind = "task_created"
+	KindOwnerMessage  TranscriptKind = "owner_message"
+	KindAgentReply    TranscriptKind = "agent_reply"
+	KindNotice        TranscriptKind = "notice"
+	KindComment       TranscriptKind = "comment"
+	KindReviewVerdict TranscriptKind = "review_verdict"
+	KindPREvent       TranscriptKind = "pr_event"
+	KindRunEvent      TranscriptKind = "run_event"
+	KindSubtaskEvent  TranscriptKind = "subtask_event"
+)
+
+// PRLink ties an agent pull request to its Vikunja task, so a later
+// comment on it, whose delivery names no head branch, finds the task.
+type PRLink struct {
+	Repository string
+	Number     int
+	TaskID     int64
+}
+
+// TranscriptEntry is one message a delivery adds to a task's transcript.
+type TranscriptEntry struct {
+	// TaskID is the Vikunja task; 0 finds it through the PRLink of
+	// Repository and Number, and an entry neither finds is dropped.
+	TaskID     int64
+	Repository string
+	Number     int
+	// Key deduplicates a redelivery or a reconciler resend.
+	Key    string
+	Source TranscriptSource
+	Kind   TranscriptKind
+	Author string
+	Detail string
+	Ref    string
+	Body   string
+}
+
+// Transcript is what one delivery adds: its pull request links (recorded
+// first) and its entries, at the delivery's received time.
+type Transcript struct {
+	Links   []PRLink
+	Entries []TranscriptEntry
+}
+
+// recordTranscript writes t in the decision's transaction. A link already
+// recorded keeps its task (a pull request's head branch never changes);
+// an entry whose key is recorded is a resend and adds nothing.
+func recordTranscript(ctx context.Context, tx pgx.Tx, inboxID int64, t Transcript) error {
+	for _, l := range t.Links {
+		if _, err := tx.Exec(ctx, `INSERT INTO task_pull_requests (repository, number, vikunja_id)
+			VALUES ($1, $2, $3) ON CONFLICT DO NOTHING`, l.Repository, l.Number, l.TaskID); err != nil {
+			return err
+		}
+	}
+	for _, e := range t.Entries {
+		if err := recordEntry(ctx, tx, inboxID, withoutNUL(e)); err != nil {
+			return err
+		}
+	}
+	return nil
+}
+
+// recordTranscriptSavepoint is recordTranscript under a savepoint. A
+// failed write rolls back to it and comes back as dropped, leaving tx
+// usable; err is a failure to set or release the savepoint, which leaves
+// tx unusable.
+func recordTranscriptSavepoint(ctx context.Context, tx pgx.Tx, inboxID int64, t Transcript) (dropped, err error) {
+	if len(t.Links) == 0 && len(t.Entries) == 0 {
+		return nil, nil
+	}
+	sp, err := tx.Begin(ctx)
+	if err != nil {
+		return nil, err
+	}
+	if dropped = recordTranscript(ctx, sp, inboxID, t); dropped != nil {
+		if err := sp.Rollback(ctx); err != nil {
+			return nil, err
+		}
+		return dropped, nil
+	}
+	return nil, sp.Commit(ctx)
+}
+
+// recordEntry inserts e on its task's transcript under the task's
+// transcript lock (migration v2 0004), so the task's ids follow the
+// commit order. An entry with no TaskID whose pull request has no
+// recorded link is dropped; an entry with a TaskID is kept even before
+// the task sync creates the task's row.
+func recordEntry(ctx context.Context, tx pgx.Tx, inboxID int64, e TranscriptEntry) error {
+	task := e.TaskID
+	if task == 0 {
+		err := tx.QueryRow(ctx, `SELECT vikunja_id FROM task_pull_requests WHERE repository = $1 AND number = $2`,
+			e.Repository, e.Number).Scan(&task)
+		if errors.Is(err, pgx.ErrNoRows) {
+			return nil
+		}
+		if err != nil {
+			return err
+		}
+	}
+	if _, err := tx.Exec(ctx, `SELECT transcript_lock($1)`, task); err != nil {
+		return err
+	}
+	_, err := tx.Exec(ctx, `INSERT INTO transcript_entries (vikunja_id, at, source, kind, author, detail, ref, body, key)
+		SELECT $2, i.received_at, $3, $4, $5, $6, $7, $8, $9 FROM inbox i WHERE i.id = $1
+		ON CONFLICT (key) DO NOTHING`,
+		inboxID, task, string(e.Source), string(e.Kind), e.Author, e.Detail, e.Ref, e.Body, e.Key)
+	return err
+}
+
+// withoutNUL drops the NUL characters PostgreSQL text refuses (a JSON
+// \u0000 in a comment decodes to one), so they cannot fail the decision.
+func withoutNUL(e TranscriptEntry) TranscriptEntry {
+	for _, f := range []*string{&e.Author, &e.Detail, &e.Ref, &e.Body} {
+		*f = strings.ReplaceAll(*f, "\x00", "")
+	}
+	return e
+}
+
+// TranscriptRecord is a recorded transcript entry.
+type TranscriptRecord struct {
+	ID     int64
+	At     time.Time
+	Source TranscriptSource
+	Kind   TranscriptKind
+	Author string
+	Detail string
+	Ref    string
+	Body   string
+}
+
+// ErrNoTask is a task id the store has no row for.
+var ErrNoTask = errors.New("no such task")
+
+// TaskTranscript reads up to limit entries of the task whose Gordon id is
+// id, in recording order (id: each writer holds the task's transcript
+// lock to its commit, so a cursor never skips an entry committed late),
+// starting after the entry after (0: from the first). It also returns
+// the task's Vikunja id; ErrNoTask when there is no such task.
+func (s *Store) TaskTranscript(ctx context.Context, id, after int64, limit int) (int64, []TranscriptRecord, error) {
+	var vikunja int64
+	err := s.pool.QueryRow(ctx, `SELECT vikunja_id FROM tasks WHERE id = $1`, id).Scan(&vikunja)
+	if errors.Is(err, pgx.ErrNoRows) {
+		return 0, nil, ErrNoTask
+	}
+	if err != nil {
+		return 0, nil, err
+	}
+	rows, err := s.pool.Query(ctx, `SELECT e.id, e.at, e.source, e.kind, e.author, e.detail, e.ref, e.body
+		FROM transcript_entries e
+		WHERE e.vikunja_id = $1 AND e.id > $2
+		ORDER BY e.id LIMIT $3`, vikunja, after, limit)
+	if err != nil {
+		return 0, nil, err
+	}
+	out, err := pgx.CollectRows(rows, func(r pgx.CollectableRow) (TranscriptRecord, error) {
+		var e TranscriptRecord
+		var source, kind string
+		err := r.Scan(&e.ID, &e.At, &source, &kind, &e.Author, &e.Detail, &e.Ref, &e.Body)
+		e.Source, e.Kind = TranscriptSource(source), TranscriptKind(kind)
+		return e, err
+	})
+	return vikunja, out, err
+}

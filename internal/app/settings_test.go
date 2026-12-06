@@ -63,19 +63,21 @@ func TestSeedProjectSettingsFailure(t *testing.T) {
 }
 
 func TestV2APISettingsRoutes(t *testing.T) {
-	get := func(cfg config.Receiver) int {
-		rec := httptest.NewRecorder()
-		v2API(cfg, nil).Handler().ServeHTTP(rec, httptest.NewRequest(http.MethodGet, "/v2/projects/gordon/settings", nil))
-		return rec.Code
-	}
-	if got := get(config.Receiver{}); got != http.StatusServiceUnavailable {
-		t.Fatalf("settings without a token file = %d, want 503", got)
-	}
-	token := filepath.Join(t.TempDir(), "token")
-	if err := os.WriteFile(token, []byte("tok"), 0o600); err != nil {
-		t.Fatal(err)
-	}
-	if got := get(config.Receiver{V2TokenFile: token}); got != http.StatusUnauthorized {
-		t.Fatalf("unauthenticated settings with a token file = %d, want 401", got)
+	for _, path := range []string{"/v2/projects/gordon/settings", "/v2/tasks/1/transcript"} {
+		get := func(cfg config.Receiver) int {
+			rec := httptest.NewRecorder()
+			v2API(cfg, nil).Handler().ServeHTTP(rec, httptest.NewRequest(http.MethodGet, path, nil))
+			return rec.Code
+		}
+		if got := get(config.Receiver{}); got != http.StatusServiceUnavailable {
+			t.Fatalf("%s without a token file = %d, want 503", path, got)
+		}
+		token := filepath.Join(t.TempDir(), "token")
+		if err := os.WriteFile(token, []byte("tok"), 0o600); err != nil {
+			t.Fatal(err)
+		}
+		if got := get(config.Receiver{V2TokenFile: token}); got != http.StatusUnauthorized {
+			t.Fatalf("unauthenticated %s with a token file = %d, want 401", path, got)
+		}
 	}
 }

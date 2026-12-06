@@ -2,8 +2,8 @@
 // the frozen v1 webhook routes. It uses the same store as v1 (one
 // database, v2's tables on their own migration track), so a task exists
 // once whichever path touches it. It serves the health endpoint and, when
-// configured (WithSettings), each project's settings behind a bearer
-// token.
+// configured, each project's settings (WithSettings) and each task's
+// transcript (WithTranscript) behind a bearer token.
 package apiv2
 
 import (
@@ -56,12 +56,15 @@ type API struct {
 	// settings is nil while the settings routes are not configured.
 	settings      *SettingsConfig
 	settingsSlots chan struct{}
+	// transcript is nil while the transcript route is not configured.
+	transcript      *TranscriptConfig
+	transcriptSlots chan struct{}
 }
 
 // New returns the tree reading s, reporting build as its version.
 func New(s Schema, build string) *API {
 	return &API{store: s, build: build, checks: make(chan struct{}, maxChecks),
-		settingsSlots: make(chan struct{}, maxSettingsRequests)}
+		settingsSlots: make(chan struct{}, maxSettingsRequests), transcriptSlots: make(chan struct{}, maxTranscriptRequests)}
 }
 
 // WithSettings enables the project settings routes; without it they
@@ -93,6 +96,7 @@ func (a *API) Handler() http.Handler {
 	mux := http.NewServeMux()
 	mux.HandleFunc(PathHealth, a.health)
 	mux.HandleFunc(PathProjectSettings, a.projectSettings)
+	mux.HandleFunc(PathTaskTranscript, a.taskTranscript)
 	mux.HandleFunc(Prefix, func(w http.ResponseWriter, _ *http.Request) {
 		writeJSON(w, http.StatusNotFound, Error{Error: "not found"})
 	})

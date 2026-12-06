@@ -90,11 +90,8 @@ func (a *API) projectSettings(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	// Authorize first, so anonymous requests cannot hold the slots.
-	if status, msg := a.authorize(r); status != 0 {
-		if status == http.StatusUnauthorized {
-			w.Header().Set("WWW-Authenticate", "Bearer")
-		}
-		writeJSON(w, status, Error{Error: msg})
+	if status, msg := authorize(r, a.settings.TokenFile, ErrNotConfigured); status != 0 {
+		writeRefusal(w, status, msg)
 		return
 	}
 	select {
@@ -115,20 +112,28 @@ func (a *API) projectSettings(w http.ResponseWriter, r *http.Request) {
 	writeSettings(w, got, err)
 }
 
-// authorize returns 0 when r carries the token, else the status and
-// error to answer: 401 without it or with another, 503 when the token
-// file cannot be read or is empty.
-func (a *API) authorize(r *http.Request) (int, string) {
-	b, err := os.ReadFile(a.settings.TokenFile)
+// authorize returns 0 when r carries the token in tokenFile, else the
+// status and error to answer: 401 without it or with another, 503 with
+// notConfigured when the token file cannot be read or is empty.
+func authorize(r *http.Request, tokenFile, notConfigured string) (int, string) {
+	b, err := os.ReadFile(tokenFile)
 	token := strings.TrimRight(string(b), "\r\n")
 	if err != nil || token == "" {
-		return http.StatusServiceUnavailable, ErrNotConfigured
+		return http.StatusServiceUnavailable, notConfigured
 	}
 	got, ok := cutBearer(r.Header.Get("Authorization"))
 	if !ok || subtle.ConstantTimeCompare([]byte(got), []byte(token)) != 1 {
 		return http.StatusUnauthorized, ErrUnauthorized
 	}
 	return 0, ""
+}
+
+// writeRefusal answers authorize's refusal, a 401 with its challenge.
+func writeRefusal(w http.ResponseWriter, status int, msg string) {
+	if status == http.StatusUnauthorized {
+		w.Header().Set("WWW-Authenticate", "Bearer")
+	}
+	writeJSON(w, status, Error{Error: msg})
 }
 
 // cutBearer returns the credentials of a Bearer Authorization header,

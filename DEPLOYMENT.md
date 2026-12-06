@@ -9,8 +9,8 @@ first argument. Nothing here is deployed by this repository.
 | Mode | Runs as | Database role | Secrets | Kubernetes rights |
 |---|---|---|---|---|
 | `gordon migrate` | Job or init container, before each rollout | schema owner (DDL) | owner URL | none |
-| `gordon receiver` | Deployment behind the webhook ingress | receiver: `INSERT` on `inbox`, `SELECT (id, delivery_key)` on `inbox`, `SELECT` on `schema_migrations` and `schema_migrations_v2`, `SELECT` and `UPDATE` of a project's defaults (never `project` or `created_at`) on `project_settings` | receiver URL, webhook keys, the `/v2/` settings token | none (no ServiceAccount token: `automountServiceAccountToken: false`) |
-| `gordon worker` | Deployment, no ingress | worker: `SELECT, INSERT` on `decisions`, `requests`, `runs`, `actions`, `run_completions`, `doing_entries`, `tasks`, `task_relations` and `project_settings` (the seed; never updated), and `UPDATE` of their mutable columns only (a request's outcome and `executed`, a run's state, rerun fields, built Task and observed Task (`task_exists`, `task_uid`, `phase`, `observed_at`), an action's queue columns, a task's Doing state (`entry`, `in_doing`, `updated_at`), a task row's fields (never `id`, `vikunja_id` or `created_at`); nothing on `decisions` and `run_completions`; `internal/store/grants.go` lists the exact columns); on `inbox` `SELECT`, `UPDATE` of its queue columns and `body`, and `INSERT` of its own synthetic deliveries (requeues and reconciliation: `source, delivery_key, request_key, kind, scope, headers, body`, never `body_digest`; a row policy refuses any row but `source` `vikunja` or `github` with the `X-Gordon-Synthetic` header); `DELETE` on `task_relations` only (a relation removed in Vikunja), no DDL; a role distinct from the receiver's (`migrate` refuses one role for both) | worker URL, Vikunja read and write tokens, the GitHub App's keys, the ntfy token | `get`, `list`, `create` and `delete` (drag-cancel, superseded reviews) on `kelos.dev` `tasks` in `kelos-agents`; nothing else (no Secrets, no pods) |
+| `gordon receiver` | Deployment behind the webhook ingress | receiver: `INSERT` on `inbox`, `SELECT (id, delivery_key)` on `inbox`, `SELECT` on `schema_migrations` and `schema_migrations_v2`, `SELECT` and `UPDATE` of a project's defaults (never `project` or `created_at`) on `project_settings`, `SELECT (id, vikunja_id)` on `tasks` and `SELECT` on `transcript_entries` (the `/v2/` transcript) | receiver URL, webhook keys, the `/v2/` token | none (no ServiceAccount token: `automountServiceAccountToken: false`) |
+| `gordon worker` | Deployment, no ingress | worker: `SELECT, INSERT` on `decisions`, `requests`, `runs`, `actions`, `run_completions`, `doing_entries`, `tasks`, `task_relations`, `project_settings` (the seed; never updated), `task_pull_requests` and `transcript_entries` (never updated: the transcript triggers on `runs`, `tasks` and `task_relations` insert as the worker too), and `UPDATE` of their mutable columns only (a request's outcome and `executed`, a run's state, rerun fields, built Task and observed Task (`task_exists`, `task_uid`, `phase`, `observed_at`), an action's queue columns, a task's Doing state (`entry`, `in_doing`, `updated_at`), a task row's fields (never `id`, `vikunja_id` or `created_at`); nothing on `decisions` and `run_completions`; `internal/store/grants.go` lists the exact columns); on `inbox` `SELECT`, `UPDATE` of its queue columns and `body`, and `INSERT` of its own synthetic deliveries (requeues and reconciliation: `source, delivery_key, request_key, kind, scope, headers, body`, never `body_digest`; a row policy refuses any row but `source` `vikunja` or `github` with the `X-Gordon-Synthetic` header); `DELETE` on `task_relations` only (a relation removed in Vikunja), no DDL; a role distinct from the receiver's (`migrate` refuses one role for both) | worker URL, Vikunja read and write tokens, the GitHub App's keys, the ntfy token | `get`, `list`, `create` and `delete` (drag-cancel, superseded reviews) on `kelos.dev` `tasks` in `kelos-agents`; nothing else (no Secrets, no pods) |
 
 `gordon migrate` grants the receiver and worker roles (`GORDON_RECEIVER_ROLE`,
 `GORDON_WORKER_ROLE`) at every run, revoking first every right a role holds on Gordon's tables, so a role moved
@@ -50,7 +50,7 @@ Every mode:
 
 | Variable | Default | |
 |---|---|---|
-| `GORDON_LISTEN_ADDR` | `:8080` | `POST /webhook/{vikunja,github,wiki-comment,image-build}` and its versioned alias `POST /v1/webhook/{vikunja,github,wiki-comment,image-build}` (same handler; senders still configured with the unversioned URL keep working); `GET /v2/health`, the `/v2/` API tree (`/v2/health` unauthenticated: see "Probes and metrics"; the project settings routes need `GORDON_V2_TOKEN_FILE`: see "Project settings") |
+| `GORDON_LISTEN_ADDR` | `:8080` | `POST /webhook/{vikunja,github,wiki-comment,image-build}` and its versioned alias `POST /v1/webhook/{vikunja,github,wiki-comment,image-build}` (same handler; senders still configured with the unversioned URL keep working); `GET /v2/health`, the `/v2/` API tree (`/v2/health` unauthenticated: see "Probes and metrics"; the project settings and task transcript routes need `GORDON_V2_TOKEN_FILE`: see "Project settings" and "Task transcript") |
 | `GORDON_VIKUNJA_KEY_FILE` | — | `X-Vikunja-Signature` key (Vikunja webhook secret) |
 | `GORDON_GITHUB_KEY_FILE` | — | `X-Hub-Signature-256` key (GitHub webhook secret) |
 | `GORDON_WIKI_COMMENT_KEY_FILE`, `GORDON_IMAGE_BUILD_KEY_FILE` | — | `X-Kelos-Signature-256` dispatch keys |
@@ -58,7 +58,7 @@ Every mode:
 | `GORDON_TRUSTED_PROXIES` | empty | comma-separated addresses or CIDRs of the webhook ingress proxy only (its pod or Service address, never the whole pod CIDR: any pod in a trusted range can choose its `X-Forwarded-For` and so the client its slots are charged to); a request from one is charged to the nearest untrusted `X-Forwarded-For` address. Required behind a proxy: otherwise every sender shares the proxy's quarter. Keep the receiver reachable from the ingress only (a NetworkPolicy) |
 | `GORDON_REQUEST_DEADLINE` | `30s` | whole request: slot wait and body |
 | `GORDON_SHUTDOWN_GRACE` | `25s` | in-flight requests on SIGTERM (keep under `terminationGracePeriodSeconds`) |
-| `GORDON_V2_TOKEN_FILE` | empty (off) | bearer token of the `/v2/` project settings routes; readable and non-empty at start, re-read per request (rotation). Unset, those routes answer 503 |
+| `GORDON_V2_TOKEN_FILE` | empty (off) | bearer token of the `/v2/` project settings and task transcript routes; readable and non-empty at start, re-read per request (rotation). Unset, those routes answer 503 |
 | `GORDON_ROUTING_CONFIG_FILE` | — | required with `GORDON_V2_TOKEN_FILE` (and read only then): the worker's routing file, which settings edits are checked against |
 
 At least one key file is required, and each one set must be readable and
@@ -761,6 +761,48 @@ are `{"error"}`: 400 an invalid body or edit, 401 without the token, 404 a
 project without a row, 413 a larger body, 503 when the routes are off, the
 token file is unreadable, the database fails or four requests are already
 in flight.
+
+## Task transcript
+
+Each task has a transcript: one ordered list of what happened on it, each
+entry with its source (`vikunja`, `github`, `gordon`), kind, author and
+time. The worker appends, in the transaction that records a delivery's
+decision and whatever the outcome, the task's creation (`task_created`:
+detail the title, body the description), each Vikunja comment
+(`owner_message` by `vikunja_owner`, `notice` by `vikunja_service_user`,
+`agent_reply` by an agent variant, `comment` otherwise) and, on an agent
+pull request (an allowed author's `kelos/vikunja-<task>` branch), each
+posted comment and submitted review (`owner_message` by `github_owner`,
+`review_verdict` for a review bot's review with detail `blocking`,
+`suggestions`, `approve` or `unknown`, `agent_reply` by another allowed
+author, `comment` otherwise) and its opening, reopening, merge or close
+(`pr_event`). Database triggers append the run events (`run_event`:
+`queued`, `started`, `succeeded`, `failed` or `stopped`, ref the Task name,
+author the variant) and the subtask events on each parent (`subtask_event`:
+`added`, `removed` or the subtask's new status, ref its Vikunja id, body its
+title). Only configured projects and repositories get entries; a resend
+of a comment adds nothing. Entries keep their bodies (body retention does
+not reach them) and start with the deployment: earlier history is not
+backfilled. With a personal access token an agent posts on GitHub as the
+owner, so its replies read as `owner_message`.
+
+`GET /v2/tasks/{id}/transcript?after=<entry id>&limit=<n>` reads a task's
+entries by its Gordon id, in recording order (id; `at` is the delivery's
+received time, so it can run backwards):
+`{"task_id","vikunja_task_id","entries":[{"id","at","source","kind",
+"author","detail","ref","body"}],"next"}`, where an empty `author`,
+`detail`, `ref` or `body` is left out, at most `limit` (default 200, 1 to
+1000) entries after the entry id `after`; `next`, set on a full page, is
+the next page's `after`. Every writer holds the task's transcript lock (an
+advisory lock) from its insert to its commit, so a task's ids follow the
+commit order and a cursor never skips an entry committed late. Bodies are Vikunja's HTML
+for `vikunja`, Markdown for `github`, without NUL characters (PostgreSQL
+text refuses them). It needs the settings routes'
+`Authorization: Bearer <token>`; refusals are `{"error"}`: 400 a bad id,
+`after` or `limit`, 401 without the token, 404 an unknown task, 405 a
+method other than `GET` or `HEAD` (with `Allow: GET, HEAD`), 503 when
+the route is off, the token file is unreadable, the database fails or four
+requests are already in flight.
 
 ## Logs
 

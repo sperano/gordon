@@ -510,7 +510,8 @@ func waitForLockWaiters(t *testing.T, conn *pgx.Conn, errs <-chan error) {
 
 // TestGrantWorkerSyncsTasks: the worker writes, closes and reads task
 // rows and replaces their relations, but never changes a row's ids,
-// deletes a task or rewrites a relation; the receiver reads no task.
+// deletes a task or rewrites a relation; the receiver reads only a task's
+// ids (TestTranscriptGrants), no other column and no relation.
 func TestGrantWorkerSyncsTasks(t *testing.T) {
 	owner, dbURL := storetest.Open(t)
 	worker, receiver := role(t, dbURL), role(t, dbURL)
@@ -560,7 +561,7 @@ func TestGrantWorkerSyncsTasks(t *testing.T) {
 		t.Fatal(err)
 	}
 	defer rconn.Close(ctx)
-	for _, q := range []string{`SELECT 1 FROM tasks`, `SELECT 1 FROM task_relations`} {
+	for _, q := range []string{`SELECT title FROM tasks`, `SELECT 1 FROM task_relations`} {
 		if _, err := rconn.Exec(ctx, q); !denied(err) {
 			t.Errorf("receiver %s = %v, want permission denied", q, err)
 		}
