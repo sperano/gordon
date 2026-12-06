@@ -30,7 +30,13 @@ var (
 
 // bindDecision is a merge-close that binds task 5's declared steps.
 func bindDecision() route.Decision {
-	return route.Decision{Outcome: route.Act, BindSteps: &route.StepBinding{TaskID: stepsTask, SHA: stepsMerge,
+	return bindMergeDecision(stepsMerge)
+}
+
+// bindMergeDecision is a merge-close that binds task 5's declared steps
+// to the merge commit sha.
+func bindMergeDecision(sha string) route.Decision {
+	return route.Decision{Outcome: route.Act, BindSteps: &route.StepBinding{TaskID: stepsTask, SHA: sha,
 		Repository: "sperano/gordon", PR: 57}}
 }
 
@@ -209,7 +215,16 @@ func TestDeclaringStepsSetsTheManualStepsFlag(t *testing.T) {
 		t.Fatal(err)
 	}
 	if flag() {
-		t.Fatal("a declaration set the flag of a closed task")
+		t.Fatal("a declaration set the flag of a done task")
+	}
+	if _, err := s.SyncTasks(ctx, []store.TaskRow{taskRow(stepsTask, store.StatusWontDo)}, nil); err != nil {
+		t.Fatal(err)
+	}
+	if err := s.DeclareSteps(ctx, stepsTask, "agent", []profile.Step{planStep}); err != nil {
+		t.Fatal(err)
+	}
+	if flag() {
+		t.Fatal("a declaration set the flag of a won't-do task")
 	}
 }
 
@@ -265,6 +280,48 @@ func TestPendingStepTasksListsOnlySyncWaits(t *testing.T) {
 	}
 	if got := pending(); len(got) != 0 {
 		t.Fatalf("a failed step waiting for the go is pending: %+v", got)
+	}
+}
+
+// TestPendingStepTasksFollowsTheLatestMerge: only the latest merge's
+// next step decides whether the task waits for a sync; an earlier
+// merge's step left waiting does not.
+func TestPendingStepTasksFollowsTheLatestMerge(t *testing.T) {
+	const (
+		secondMerge = "1123456789abcdef0123456789abcdef01234567"
+		thirdMerge  = "2123456789abcdef0123456789abcdef01234567"
+	)
+	s, _ := storetest.Open(t)
+	pending := func() []store.StepTask {
+		t.Helper()
+		got, err := s.PendingStepTasks(ctx, 10)
+		if err != nil {
+			t.Fatal(err)
+		}
+		return got
+	}
+	declareAndBind := func(name, sha string, steps ...profile.Step) {
+		t.Helper()
+		if err := s.DeclareSteps(ctx, stepsTask, "agent", steps); err != nil {
+			t.Fatal(err)
+		}
+		completeWith(t, s, name, bindMergeDecision(sha), store.Transcript{})
+	}
+	if _, err := s.SyncTasks(ctx, []store.TaskRow{taskRow(stepsTask, store.StatusRunning)}, nil); err != nil {
+		t.Fatal(err)
+	}
+	declareAndBind("merge", stepsMerge, applyStep)
+	want := []store.StepTask{{Task: stepsTask, Project: "gordon"}}
+	if got := pending(); !reflect.DeepEqual(got, want) {
+		t.Fatalf("first merge: pending = %+v, want %+v", got, want)
+	}
+	declareAndBind("merge-2", secondMerge, planStep)
+	if got := pending(); len(got) != 0 {
+		t.Fatalf("an earlier merge's sync wait is pending after a merge without one: %+v", got)
+	}
+	declareAndBind("merge-3", thirdMerge, applyStep)
+	if got := pending(); !reflect.DeepEqual(got, want) {
+		t.Fatalf("latest merge waits: pending = %+v, want %+v", got, want)
 	}
 }
 
