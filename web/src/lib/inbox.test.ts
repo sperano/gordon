@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import type { Fetch } from './api';
-import { age, inboxTitle, INBOX_QUERY, loadInbox, modeLabel, taskHref, type Inbox } from './inbox';
+import { age, inboxTitle, INBOX_QUERY, loadInbox, modeLabel, taskHref, type Inbox, type InboxTask } from './inbox';
 import { task } from './inbox.fixture';
 
 const NOW = Date.parse('2026-12-06T12:00:00Z');
@@ -15,6 +15,38 @@ describe('loadInbox', () => {
 		};
 		expect(await loadInbox(fetchFn)).toEqual(inbox);
 		expect(sent).toEqual({ query: INBOX_QUERY, variables: {} });
+	});
+});
+
+describe('INBOX_QUERY', () => {
+	// The fields the rows read (InboxTask), each named in the query's
+	// fragment, so a dropped or misspelt one fails here rather than
+	// rendering blank.
+	const ROW_FIELDS = [
+		'id',
+		'vikunjaId',
+		'project',
+		'title',
+		'status',
+		'mode',
+		'agent',
+		'effort',
+		'local',
+		'manualSteps',
+		'updatedAt'
+	] as const satisfies readonly (keyof InboxTask)[];
+
+	it('selects both lists through the row fragment', () => {
+		expect(INBOX_QUERY).toMatch(/\binbox\s*\{/);
+		expect(INBOX_QUERY).toMatch(/\bwaitingOnYou\s*\{\s*\.\.\.InboxTask\s*\}/);
+		expect(INBOX_QUERY).toMatch(/\breview\s*\{\s*\.\.\.InboxTask\s*\}/);
+	});
+
+	it('selects every field a row reads, and only those', () => {
+		const fragment = /fragment InboxTask on TaskSummary\s*\{([^}]*)\}/.exec(INBOX_QUERY);
+		expect(fragment).not.toBeNull();
+		const fields = fragment![1].trim().split(/\s+/).sort();
+		expect(fields).toEqual([...ROW_FIELDS].sort());
 	});
 });
 

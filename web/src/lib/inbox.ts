@@ -59,7 +59,7 @@ const HOUR = 60 * MINUTE;
 const DAY = 24 * HOUR;
 
 /** How long ago at was, from now, in its largest whole unit (`just now`,
- * `5m`, `3h`, `2d`); a time in the future (clock skew) is `just now`. */
+ * `5m ago`, `3h ago`, `2d ago`); a time in the future (clock skew) is `just now`. */
 export function age(at: string, now: number): string {
 	const elapsed = now - Date.parse(at);
 	if (!(elapsed >= MINUTE)) {
