@@ -23,26 +23,29 @@ func completeChain(parents []event.Task, read bool) route.State {
 
 // TestChainCompleteClosesOnlyANestedChain pins how a complete chain ends:
 // one that is a step of a chain above (a parent carries the chain label)
-// posts its closed notice, then marks itself done, with no Review move; a
-// top-level one, a parent without the chain label or unread parents
-// included, posts the notice and moves to Review for the owner.
+// posts its closed notice, then marks itself done; a top-level one, a
+// parent without the chain label or unread parents included, posts the
+// notice and its row goes to review for the owner. No card is moved.
 func TestChainCompleteClosesOnlyANestedChain(t *testing.T) {
 	r := router()
-	review := []string{"move-bucket:vikunja/task/40:Review", "post-notice:vikunja/task/40:chain-done"}
+	review := []string{"post-notice:vikunja/task/40:chain-done"}
+	running := replay.Ledger{Tasks: []replay.TaskStatus{{TaskID: 40, Status: route.StatusRunning}},
+		Doing: []route.DoingMark{{TaskID: 40, Entry: 1, InDoing: true}}}
 	cases := []struct {
-		name string
-		st   route.State
-		want []string
+		name   string
+		st     route.State
+		want   []string
+		status string
 	}{
 		{"nested", completeChain([]event.Task{{ID: 30, Labels: []string{"chain"}}}, true),
-			[]string{"mark-done:vikunja/task/40", "post-notice:vikunja/task/40:chain-done:closed"}},
-		{"plain parent", completeChain([]event.Task{{ID: 30, Labels: []string{"bug"}}}, true), review},
-		{"no parent", completeChain(nil, true), review},
-		{"parents unread", completeChain([]event.Task{{ID: 30, Labels: []string{"chain"}}}, false), review},
+			[]string{"mark-done:vikunja/task/40", "post-notice:vikunja/task/40:chain-done:closed"}, ""},
+		{"plain parent", completeChain([]event.Task{{ID: 30, Labels: []string{"bug"}}}, true), review, route.StatusReview},
+		{"no parent", completeChain(nil, true), review, route.StatusReview},
+		{"parents unread", completeChain([]event.Task{{ID: 30, Labels: []string{"chain"}}}, false), review, route.StatusReview},
 	}
 	for _, c := range cases {
 		t.Run(c.name, func(t *testing.T) {
-			d := r.Decide(updated(t, task(40, 136, []string{"chain"})), c.st, replay.Ledger{})
+			d := r.Decide(updated(t, task(40, 136, []string{"chain"})), c.st, running)
 			fd, ok := familyOf(d, run.VikunjaChain)
 			if !ok || fd.Outcome != route.Act || fd.Reason != route.ReasonChainComplete {
 				t.Fatalf("chain family %+v (found %v), want act chain-complete", fd, ok)
@@ -50,6 +53,12 @@ func TestChainCompleteClosesOnlyANestedChain(t *testing.T) {
 			if keys := replay.WriteKeys(d); !slices.Equal(keys, c.want) {
 				t.Errorf("wrote %v, want %v", keys, c.want)
 			}
+			var want *route.StatusChange
+			if c.status != "" {
+				want = &route.StatusChange{TaskID: 40, Status: c.status,
+					From: []string{route.StatusQueued, route.StatusRunning, route.StatusWaitingOnYou}, Seed: d.StatusChange.Seed}
+			}
+			expectChange(t, d.StatusChange, want)
 		})
 	}
 }
@@ -101,18 +110,30 @@ func TestClosedNestedChainRequeuesTheChainAbove(t *testing.T) {
 	step.Index = 1
 	next := event.Task{ID: 42, ProjectID: 136, Buckets: []string{"To-Do"}, Index: 2}
 	d = r.Decide(synthetic(t, 30, 136, map[string]any{"requeue": "k", "depth": 1}),
-		route.State{Task: above, Subtasks: []event.Task{step, next}}, replay.Ledger{})
-	want := []string{"assign:vikunja/task/42:claude-opus", "move-bucket:vikunja/task/42:Doing",
-		"post-notice:vikunja/task/30:chain-started:42", "sync-label:vikunja/task/42:auto-merge"}
-	if keys := replay.WriteKeys(d); !slices.Equal(keys, want) {
-		t.Errorf("the chain above wrote %v, want %v", keys, want)
+		route.State{Task: above, Subtasks: []event.Task{step, next}},
+		replay.Ledger{Tasks: []replay.TaskStatus{{TaskID: 30, Status: route.StatusRunning}}})
+	want := []route.Start{{TaskID: 42, Agent: "claude-opus", Chain: 30}}
+	if got := starts(d); !slices.Equal(got, want) {
+		t.Errorf("the chain above started %v, want %v", got, want)
+	}
+	if keys := replay.WriteKeys(d); len(keys) != 0 {
+		t.Errorf("the chain above wrote %v, want only the start command", keys)
 	}
 }
 
-// TestChainPauseFollowsTheRow pins a chain dragged back to the backlog:
-// it acts, writing nothing, while its row shows it under way, so its
-// status goes back to the backlog; once the row is idle it is ignored.
-// No in-progress label is read or taken off.
+// starts are the start commands the decision's families ask for.
+func starts(d route.Decision) []route.Start {
+	out := []route.Start{}
+	for _, fd := range d.Families {
+		out = append(out, fd.Starts...)
+	}
+	return out
+}
+
+// TestChainPauseFollowsTheRow pins a chain the ledger last saw in Doing,
+// dragged back to the backlog: it acts, writing nothing, while its row
+// shows it under way, so its status goes back to the backlog; once the
+// row is idle it is ignored. No in-progress label is read or taken off.
 func TestChainPauseFollowsTheRow(t *testing.T) {
 	paused := &event.Task{ID: 40, ProjectID: 136, Labels: []string{"chain", "in progress"}, Assignees: []string{"claude-opus"},
 		Buckets: []string{"To-Do"}, Relations: event.Relations{Subtasks: []event.Related{{ID: 41}}}}
@@ -129,8 +150,12 @@ func TestChainPauseFollowsTheRow(t *testing.T) {
 	}
 	for _, c := range cases {
 		t.Run(c.status, func(t *testing.T) {
-			led := replay.Ledger{Tasks: []replay.TaskStatus{{TaskID: 40, Status: c.status}}}
+			led := replay.Ledger{Tasks: []replay.TaskStatus{{TaskID: 40, Status: c.status}},
+				Doing: []route.DoingMark{{TaskID: 40, Entry: 1, InDoing: true}}}
 			d := router().Decide(updated(t, task(40, 136, []string{"chain"})), route.State{Task: paused}, led)
+			if _, ok := familyOf(d, run.VikunjaDragCancel); ok {
+				t.Error("a drag-cancel family decided the chain's drag")
+			}
 			fd, ok := familyOf(d, run.VikunjaChain)
 			if !ok || fd.Outcome != c.outcome || fd.Reason != route.ReasonChainPaused || len(fd.Actions) != 0 {
 				t.Fatalf("chain family %+v (found %v), want %s chain-paused with no action", fd, ok, c.outcome)
@@ -143,14 +168,14 @@ func TestChainPauseFollowsTheRow(t *testing.T) {
 }
 
 // TestChainWaitsForASubtaskByItsRow pins that an open subtask whose row
-// shows its start happened holds the chain wherever its card is and
+// shows its start happened or waits (queued) holds the chain wherever its card is and
 // whatever its labels; one whose row is idle, with an old in-progress
 // label, does not: the next one starts.
 func TestChainWaitsForASubtaskByItsRow(t *testing.T) {
 	parent := &event.Task{ID: 40, ProjectID: 136, Labels: []string{"chain"}, Assignees: []string{"claude-opus"},
 		Buckets: []string{"Doing"}, Relations: event.Relations{Subtasks: []event.Related{{ID: 41}}}}
 	sub := event.Task{ID: 41, ProjectID: 136, Labels: []string{"in progress"}, Buckets: []string{"To-Do"}, Index: 1}
-	for _, status := range []string{route.StatusRunning, route.StatusReview, route.StatusWaitingOnYou} {
+	for _, status := range []string{route.StatusQueued, route.StatusRunning, route.StatusReview, route.StatusWaitingOnYou} {
 		led := replay.Ledger{Tasks: []replay.TaskStatus{{TaskID: 41, Status: status}}}
 		d := router().Decide(updated(t, task(40, 136, []string{"chain"})), route.State{Task: parent, Subtasks: []event.Task{sub}}, led)
 		if fd, _ := familyOf(d, run.VikunjaChain); fd.Reason != route.ReasonChainWaiting || len(fd.Actions) != 0 {
@@ -159,7 +184,66 @@ func TestChainWaitsForASubtaskByItsRow(t *testing.T) {
 	}
 	led := replay.Ledger{Tasks: []replay.TaskStatus{{TaskID: 41, Status: route.StatusBacklog}}}
 	d := router().Decide(updated(t, task(40, 136, []string{"chain"})), route.State{Task: parent, Subtasks: []event.Task{sub}}, led)
-	if keys := replay.WriteKeys(d); !slices.Contains(keys, "move-bucket:vikunja/task/41:Doing") {
-		t.Errorf("an idle subtask with an old in-progress label: wrote %v, want its start", keys)
+	if got, want := starts(d), []route.Start{{TaskID: 41, Agent: "claude-opus", Chain: 40}}; !slices.Equal(got, want) {
+		t.Errorf("an idle subtask with an old in-progress label: started %v, want %v", got, want)
+	}
+	inDoing := sub
+	inDoing.Buckets = []string{"Doing", "Review"}
+	d = router().Decide(updated(t, task(40, 136, []string{"chain"})), route.State{Task: parent, Subtasks: []event.Task{inDoing}}, led)
+	if got := starts(d); len(got) != 1 {
+		t.Errorf("an idle subtask in Doing and Review: started %v, want its start: its bucket is not read", got)
+	}
+}
+
+// TestChainStepsFromItsRow pins when a chain steps: while its row is
+// under way, wherever its card is, or once a drag into Doing starts it;
+// an idle row steps nothing, whatever its card, and a chain with no
+// subtasks is not started by a drag.
+func TestChainStepsFromItsRow(t *testing.T) {
+	parent := func(bucket string) *event.Task {
+		return &event.Task{ID: 40, ProjectID: 136, Labels: []string{"chain"}, Assignees: []string{"claude-opus"},
+			Buckets: []string{bucket}, Relations: event.Relations{Subtasks: []event.Related{{ID: 41}}}}
+	}
+	sub := event.Task{ID: 41, ProjectID: 136, Buckets: []string{"To-Do"}, Index: 1}
+	stayed := []route.DoingMark{{TaskID: 40, Entry: 1, InDoing: true}}
+	row := func(status string, doing []route.DoingMark) replay.Ledger {
+		return replay.Ledger{Tasks: []replay.TaskStatus{{TaskID: 40, Status: status}}, Doing: doing}
+	}
+	cases := []struct {
+		name    string
+		tk      *event.Task
+		subs    []event.Task
+		led     replay.Ledger
+		outcome route.Outcome
+		reason  string
+		starts  int
+		status  *route.StatusChange
+	}{
+		{"running, in the backlog", parent("To-Do"), []event.Task{sub}, row(route.StatusRunning, nil), route.Act, "", 1,
+			&route.StatusChange{TaskID: 40, Status: route.StatusRunning, From: []string{route.StatusQueued, route.StatusRunning, route.StatusWaitingOnYou}}},
+		{"idle, staying in Doing", parent("Doing"), []event.Task{sub}, row(route.StatusBacklog, stayed), route.Ignore,
+			route.ReasonChainIdle, 0, nil},
+		{"idle, in the backlog", parent("To-Do"), []event.Task{sub}, row(route.StatusBacklog, nil), route.Ignore,
+			route.ReasonChainIdle, 0, nil},
+		{"in review, staying in Doing", parent("Doing"), []event.Task{sub}, row(route.StatusReview, stayed), route.Ignore,
+			route.ReasonChainIdle, 0, nil},
+		{"dragged into Doing from review", parent("Doing"), []event.Task{sub}, row(route.StatusReview, nil), route.Act, "", 1,
+			&route.StatusChange{TaskID: 40, Status: route.StatusRunning}},
+		{"dragged into Doing with no subtasks", parent("Doing"), nil, row(route.StatusBacklog, nil), route.Ignore,
+			route.ReasonChainNoTasks, 0, nil},
+	}
+	for _, c := range cases {
+		t.Run(c.name, func(t *testing.T) {
+			d := router().Decide(updated(t, task(40, 136, []string{"chain"})), route.State{Task: c.tk, Subtasks: c.subs}, c.led)
+			fd, _ := familyOf(d, run.VikunjaChain)
+			expectFamily(t, fd, run.VikunjaChain, c.outcome, c.reason)
+			if len(fd.Starts) != c.starts {
+				t.Errorf("starts %v, want %d", fd.Starts, c.starts)
+			}
+			if c.status != nil {
+				c.status.Seed = d.StatusChange.Seed
+			}
+			expectChange(t, d.StatusChange, c.status)
+		})
 	}
 }

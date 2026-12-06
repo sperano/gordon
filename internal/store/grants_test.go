@@ -309,9 +309,9 @@ func TestGrantWorkerDispatchRights(t *testing.T) {
 
 // TestGrantWorkerInsertsOnlySyntheticDeliveries: the row policy refuses
 // a worker insert of a delivery without the synthetic header, or of
-// another source than Vikunja and GitHub; the receiver and the worker's
-// own synthetic deliveries (requeues, the Vikunja and GitHub
-// reconciliations) are unaffected.
+// another source than Vikunja, GitHub and commands; the receiver and the
+// worker's own synthetic deliveries (requeues, the Vikunja and GitHub
+// reconciliations, its start commands) are unaffected.
 func TestGrantWorkerInsertsOnlySyntheticDeliveries(t *testing.T) {
 	owner, dbURL := storetest.Open(t)
 	receiver, worker := role(t, dbURL), role(t, dbURL)
@@ -333,8 +333,14 @@ func TestGrantWorkerInsertsOnlySyntheticDeliveries(t *testing.T) {
 	unmarked.DeliveryKey, unmarked.Headers = "forged-unmarked", map[string]string{"X-Test": "1"}
 	internal := syn
 	internal.Source, internal.DeliveryKey = event.SourceImageBuild, "forged-image-build"
+	start, err := store.StartCommand(event.Command{Key: store.StartKey("k"), Task: 41, Name: event.CommandStart, Chain: 40})
+	if err != nil {
+		t.Fatal(err)
+	}
+	command := start
+	command.DeliveryKey, command.Headers = "forged-command", map[string]string{"X-Test": "1"}
 	for name, d := range map[string]store.Delivery{"unmarked github": github, "no synthetic header": unmarked,
-		"synthetic image-build": internal} {
+		"synthetic image-build": internal, "unmarked command": command} {
 		if _, err := ws.Enqueue(ctx, []store.Delivery{d}); !denied(err) {
 			t.Errorf("worker insert of a %s delivery = %v, want permission denied", name, err)
 		}
@@ -345,8 +351,11 @@ func TestGrantWorkerInsertsOnlySyntheticDeliveries(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if n, err := ws.Enqueue(ctx, []store.Delivery{syn, ghSyn}); err != nil || n != 2 {
-		t.Fatalf("worker synthetic Enqueue = %d, %v; want 2 stored", n, err)
+	if n, err := ws.Enqueue(ctx, []store.Delivery{syn, ghSyn, start}); err != nil || n != 3 {
+		t.Fatalf("worker synthetic Enqueue = %d, %v; want 3 stored", n, err)
+	}
+	if queued, err := ws.Queued(ctx, start.DeliveryKey); err != nil || !queued {
+		t.Fatalf("worker Queued = %v, %v; want the start found", queued, err)
 	}
 	rs, err := store.Open(ctx, storetest.WithUser(t, dbURL, receiver, rolePassword))
 	if err != nil {

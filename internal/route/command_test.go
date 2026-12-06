@@ -186,60 +186,6 @@ func TestCommandStartRemovesStaleAgentError(t *testing.T) {
 	}
 }
 
-// TestCommandStartChainParent: a chain parent is still started by its
-// move into Doing, which the chain acts on.
-func TestCommandStartChainParent(t *testing.T) {
-	start := event.Command{Name: event.CommandStart}
-	cases := []struct {
-		name     string
-		st       route.State
-		outcome  route.Outcome
-		reason   string
-		actions  []string
-		requeued bool
-	}{
-		{"assigns, then moves", route.State{Task: inBucket("To-Do", []string{"chain"}), DefaultAgent: "claude-opus"},
-			route.Act, "", []string{"assign:vikunja/task/5:claude-opus", "move-bucket:vikunja/task/5:Doing"}, false},
-		{"moves", route.State{Task: inBucket("To-Do", []string{"chain"}, "claude-opus")},
-			route.Act, "", []string{"move-bucket:vikunja/task/5:Doing"}, false},
-		{"one already in Doing is requeued", route.State{Task: inBucket("Doing", []string{"chain"}, "claude-opus")},
-			route.Act, route.ReasonRequeued, nil, true},
-		{"one in Doing without its agent is assigned and moved", route.State{Task: inBucket("Doing", []string{"chain"}),
-			DefaultAgent: "claude-opus"}, route.Act, "", []string{"assign:vikunja/task/5:claude-opus", "move-bucket:vikunja/task/5:Doing"}, false},
-		{"no agent", route.State{Task: inBucket("To-Do", []string{"chain"})}, route.Ignore, route.ReasonNoAgentAssignee, nil, false},
-		{"a discuss chain parent starts its discuss run", route.State{Task: inBucket("To-Do", []string{"chain", "discuss"}, "claude-opus")},
-			route.Dispatch, "", []string{"submit-task:kelos/kelos-agents/vik-5-sillage-discuss-opus",
-				"post-notice:vikunja/task/5:start:vik-5-sillage-discuss-opus"}, false},
-	}
-	for _, c := range cases {
-		t.Run(c.name, func(t *testing.T) {
-			d, fd := decideCmd(t, router(), start, c.st, replay.Ledger{})
-			expectFamily(t, fd, run.TaskCommand, c.outcome, c.reason)
-			if got := keys(fd.Actions); !slices.Equal(got, nonNil(c.actions)) {
-				t.Errorf("actions %v, want %v", got, c.actions)
-			}
-			if len(fd.Actions) == 2 && fd.Actions[1].After != fd.Actions[0].Key {
-				t.Errorf("the move waits for %q, want the assignment", fd.Actions[1].After)
-			}
-			var want []route.Requeue
-			if c.requeued {
-				want = []route.Requeue{{TaskID: 5, ProjectID: 136, Depth: 1}}
-			}
-			if !slices.Equal(d.Requeue, want) {
-				t.Errorf("requeue %v, want %v", d.Requeue, want)
-			}
-			switch {
-			case c.outcome == route.Dispatch:
-				if d.StatusChange == nil || d.StatusChange.Status != route.StatusRunning {
-					t.Errorf("status change %+v, want running: the command dispatched the run", d.StatusChange)
-				}
-			case d.StatusChange != nil:
-				t.Errorf("status change %+v, want none: the move's update decides it", d.StatusChange)
-			}
-		})
-	}
-}
-
 func nonNil(s []string) []string {
 	if s == nil {
 		return []string{}
@@ -299,6 +245,14 @@ func TestCommandCancel(t *testing.T) {
 			route.Act, "", stop, route.StatusBacklog},
 		{"done", &event.Task{ID: 5, ProjectID: 136, Done: true}, live,
 			route.Ignore, route.ReasonTaskDone, nil, ""},
+		{"pauses a chain under way", inBucket("To-Do", []string{"chain"}, "claude-opus"), rowStatus(route.StatusRunning),
+			route.Act, route.ReasonChainPaused, nil, route.StatusBacklog},
+		{"pauses a chain held for the owner", inBucket("Doing", []string{"chain"}, "claude-opus"),
+			rowStatus(route.StatusWaitingOnYou), route.Act, route.ReasonChainPaused, nil, route.StatusBacklog},
+		{"a chain not under way has nothing to pause", inBucket("Doing", []string{"chain"}, "claude-opus"),
+			rowStatus(route.StatusBacklog), route.Ignore, route.ReasonNoLiveAgent, nil, ""},
+		{"a discuss chain parent is no chain", inBucket("Doing", []string{"chain", "discuss"}, "claude-opus"),
+			rowStatus(route.StatusRunning), route.Ignore, route.ReasonNoLiveAgent, nil, ""},
 	}
 	for _, c := range cases {
 		t.Run(c.name, func(t *testing.T) {

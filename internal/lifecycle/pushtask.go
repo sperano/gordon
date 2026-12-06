@@ -7,6 +7,7 @@ import (
 	"slices"
 
 	"github.com/sperano/gordon/internal/action"
+	"github.com/sperano/gordon/internal/event"
 	"github.com/sperano/gordon/internal/profile"
 	"github.com/sperano/gordon/internal/pushtask"
 	"github.com/sperano/gordon/internal/store"
@@ -90,7 +91,7 @@ func (e *Executor) pushPlan(ctx context.Context, a action.Action) (pushPlan, err
 
 // pushTaskApplied: an undone task of the rule exists for another commit,
 // or the commit's task is done, started, or carries its labels, only its
-// agent user and its card in Doing.
+// agent user and its start command queued.
 func (e *Executor) pushTaskApplied(ctx context.Context, a action.Action) (bool, error) {
 	plan, err := e.pushPlan(ctx, a)
 	switch {
@@ -104,7 +105,8 @@ func (e *Executor) pushTaskApplied(ctx context.Context, a action.Action) (bool, 
 	return e.pushTaskReady(ctx, plan)
 }
 
-// pushTaskReady reports the commit's task done, started, or set up.
+// pushTaskReady reports the commit's task done, started, or set up with
+// its start command queued.
 func (e *Executor) pushTaskReady(ctx context.Context, plan pushPlan) (bool, error) {
 	t, err := e.W.Task(ctx, plan.task.ID)
 	if err != nil || t.Done {
@@ -121,15 +123,14 @@ func (e *Executor) pushTaskReady(ctx context.Context, plan pushPlan) (bool, erro
 	if !agentAssigned(t, plan.rule.Agent) || len(e.otherAgents(t, plan.rule.Agent)) > 0 {
 		return false, nil
 	}
-	return e.moveApplied(ctx, e.doingMove(t.ID))
+	return e.startQueued(ctx, t.ID, plan.rule)
 }
 
 // startedStatuses are the row statuses of a task whose run started.
 var startedStatuses = []store.TaskStatus{store.StatusRunning, store.StatusReview, store.StatusWaitingOnYou}
 
 // started: the task's run has started (its row says so), so its setup is
-// over and its card is its agent's: a task that went on to Review is
-// never moved back to Doing.
+// over and the task is its agent's.
 func (e *Executor) started(ctx context.Context, task int64) (bool, error) {
 	status, err := e.rowStatus(ctx, task)
 	return slices.Contains(startedStatuses, status), err
@@ -153,15 +154,48 @@ func (e *Executor) otherAgents(t Task, agent string) []User {
 	return out
 }
 
-// doingMove is the move of a task's card to Doing in every manual view.
-func (e *Executor) doingMove(task int64) action.Action {
-	return action.New(action.MoveBucket, action.VikunjaTask(task), e.Policy.DoingBucket)
+// pushStartKey is the idempotency key of a push task's start command:
+// one per task (the command's delivery key names the task).
+const pushStartKey = event.SyntheticKeyPrefix + "push-task"
+
+// errNoStarts is a push task set up with no start command queue.
+var errNoStarts = errors.New("no start command queue")
+
+// pushStart is the start command of the push task id, with the rule's
+// agent.
+func pushStart(id int64, rule profile.PushTask) (store.Delivery, error) {
+	return store.StartCommand(event.Command{Key: pushStartKey, Task: id, Name: event.CommandStart, Agent: rule.Agent})
+}
+
+// startQueued reports the push task id's start command queued.
+func (e *Executor) startQueued(ctx context.Context, id int64, rule profile.PushTask) (bool, error) {
+	d, err := pushStart(id, rule)
+	switch {
+	case err != nil:
+		return false, worker.Permanent(err)
+	case e.Starts == nil:
+		return false, worker.Permanent(errNoStarts)
+	}
+	return e.Starts.Queued(ctx, d.DeliveryKey)
+}
+
+// startPushTask queues the start command of the push task id, which the
+// router decides as any start: the card is not moved.
+func (e *Executor) startPushTask(ctx context.Context, id int64, rule profile.PushTask) error {
+	d, err := pushStart(id, rule)
+	switch {
+	case err != nil:
+		return worker.Permanent(err)
+	case e.Starts == nil:
+		return worker.Permanent(errNoStarts)
+	}
+	_, err = e.Starts.Enqueue(ctx, []store.Delivery{d})
+	return err
 }
 
 // createPushTask creates the rule's task for the commit unless an undone
-// one exists, then labels it, assigns its agent user and moves its card
-// to Doing, whose entry the router starts its run on as for any task
-// (a drag into Doing is a start). The labels and the user are looked
+// one exists, then labels it, assigns its agent user and queues its start
+// command, which the router decides as any start. The labels and the user are looked
 // up first, so a label Gordon cannot see creates nothing. Only the check
 // and the create hold the project's lock (two actions never create two
 // tasks); the setup after it is idempotent.
@@ -232,8 +266,8 @@ func (e *Executor) pushLabels(ctx context.Context, rule profile.PushTask) (map[s
 }
 
 // setUpPushTask adds the missing labels and the agent user, takes any
-// other agent user off, then moves the card to Doing; a task done or
-// started meanwhile is left alone.
+// other agent user off, then queues the task's start command; a task
+// done or started meanwhile is left alone.
 func (e *Executor) setUpPushTask(ctx context.Context, id int64, rule profile.PushTask, labels map[string]int64, user int64) error {
 	t, err := e.W.Task(ctx, id)
 	if err != nil || t.Done {
@@ -259,5 +293,5 @@ func (e *Executor) setUpPushTask(ctx context.Context, id int64, rule profile.Pus
 			return err
 		}
 	}
-	return e.move(ctx, e.doingMove(id))
+	return e.startPushTask(ctx, id, rule)
 }

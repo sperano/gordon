@@ -72,14 +72,15 @@ func (c Chain) NoAgentText() string {
 }
 
 // ChainClosed is the chain-done detail of a nested chain, which Gordon
-// closes itself instead of moving it to Review.
+// closes itself instead of leaving it in review for the owner.
 const ChainClosed = "closed"
 
 // chainClosedText is the sentence only a closed chain-done notice says.
 const chainClosedText = " THE CARD IS CLOSED, SO THE CHAIN ABOVE MOVES ON."
 
 // DoneClosed reports a chain-done notice of a nested chain Gordon closed,
-// telling it apart from the top-level one that sends the card to Review.
+// telling it apart from the top-level one, which goes to review for the
+// owner to close.
 func DoneClosed(text string) bool {
 	return strings.Contains(text, chainClosedText)
 }

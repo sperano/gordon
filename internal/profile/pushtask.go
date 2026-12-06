@@ -10,8 +10,8 @@ import (
 // PushTask is a push-trigger rule: a push to Branch of Repository that
 // changes a file matching Paths creates one Vikunja task in the project
 // ProjectID, titled Title, carrying Labels and assigned to the agent
-// user Agent, and moves its card to Doing, where the implementation run
-// starts as for any task. While an undone task of the rule exists no
+// user Agent, and queues its start command, whose decision starts the
+// implementation run as for any task. While an undone task of the rule exists no
 // other is created; once it is done, a branch that moved past the commit
 // it recorded creates the next one.
 type PushTask struct {

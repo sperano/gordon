@@ -53,6 +53,7 @@ func TestCommandDetail(t *testing.T) {
 	cases := map[string]event.Command{
 		"close":                         {Name: event.CommandClose},
 		"start gpt-sol":                 {Name: event.CommandStart, Agent: "gpt-sol"},
+		"start claude-opus chain 12":    {Name: event.CommandStart, Agent: "claude-opus", Chain: 12},
 		"set-relation blocked_by 12":    {Name: event.CommandSetRelation, Relation: &event.CommandRelation{Kind: event.RelationBlockedBy, Other: 12}},
 		"set-relation remove related 3": {Name: event.CommandSetRelation, Relation: &event.CommandRelation{Kind: event.RelationRelated, Other: 3, Remove: true}},
 		"set-flag local on":             {Name: event.CommandSetFlag, Flag: &event.CommandFlag{Name: event.FlagLocal, Set: true}},

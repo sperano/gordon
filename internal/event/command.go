@@ -119,7 +119,17 @@ type Command struct {
 	Subtask *CommandSubtask `json:"subtask,omitempty"`
 	// Flag is a set-flag's flag; nil for any other command.
 	Flag *CommandFlag `json:"flag,omitempty"`
+	// Chain is the chain parent whose chain starts the task with this
+	// start (its Agent then only fills a task with no agent); 0 for any
+	// other command. Only a synthetic command (Gordon's own,
+	// SyntheticHeader) carries it: Parse refuses it on any other.
+	Chain int64 `json:"chain,omitempty"`
 }
+
+// SyntheticKeyPrefix starts the idempotency key of every start command
+// Gordon queues itself (a chain step, a push task's start); the /v2/ API
+// refuses keys with it, so an API client's command never takes one.
+const SyntheticKeyPrefix = "gordon-"
 
 // DeliveryKey names the command: the same key on the same task is one
 // command, however often it is sent.
@@ -136,6 +146,8 @@ func (c Command) Validate() error {
 		return fmt.Errorf("%w: task must be a positive Vikunja task id", ErrMalformed)
 	case !slices.Contains(CommandNames, c.Name):
 		return fmt.Errorf("%w: unknown command %q", ErrMalformed, c.Name)
+	case c.Chain != 0 && (c.Name != CommandStart || c.Chain < 0 || c.Chain == c.Task):
+		return fmt.Errorf("%w: only start takes a chain, another positive Vikunja task id", ErrMalformed)
 	case c.Name == CommandSetRelation:
 		return c.validRelation()
 	case c.Relation != nil:

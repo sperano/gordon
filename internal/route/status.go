@@ -37,7 +37,7 @@ var statuses = []string{StatusBacklog, StatusQueued, StatusRunning, StatusWaitin
 var OpenStatuses = []string{StatusBacklog, StatusQueued, StatusRunning, StatusWaitingOnYou, StatusReview}
 
 // idleStatuses are the open statuses with no run of Gordon's under way
-// and no pull request in review: where a follow-up or a chain starts.
+// and no pull request in review: where a follow-up starts.
 var idleStatuses = []string{StatusBacklog, StatusQueued, StatusWaitingOnYou}
 
 // IsStatusLabel reports a projection label, whatever its status: the

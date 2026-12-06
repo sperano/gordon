@@ -124,7 +124,7 @@ func (r Router) taskUpdated(ev event.Event, st State, led Ledger) Decision {
 		func() (FamilyDecision, bool) { return r.doingUnassigned(proj, fresh, mv) },
 		func() (FamilyDecision, bool) { return r.dragCancel(proj, fresh, led, mv) },
 		func() (FamilyDecision, bool) { return r.doneClose(proj, fresh, led) },
-		func() (FamilyDecision, bool) { return r.chain(proj, st, led) },
+		func() (FamilyDecision, bool) { return r.chain(proj, st, led, mv) },
 		func() (FamilyDecision, bool) { return r.pushCatchUp(fresh, st.PushHead) },
 		func() (FamilyDecision, bool) { return r.postMergeSteps(proj, fresh, st, led) },
 	} {
@@ -133,7 +133,7 @@ func (r Router) taskUpdated(ev event.Event, st State, led Ledger) Decision {
 		}
 	}
 	dec.Requeue = r.requeues(ev, fresh)
-	dec.StatusChange = r.updateStatus(proj, fresh, dec.Families)
+	dec.StatusChange = r.updateStatus(proj, fresh, dec.Families, chainStarted(mv))
 	dec.Card = card(fresh)
 	return dec
 }
