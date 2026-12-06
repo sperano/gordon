@@ -3,6 +3,7 @@ package app
 import (
 	"bytes"
 	"context"
+	"encoding/json"
 	"fmt"
 	"io"
 	"log/slog"
@@ -16,6 +17,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/sperano/gordon/internal/apiv2"
 	"github.com/sperano/gordon/internal/auth"
 	"github.com/sperano/gordon/internal/config"
 	"github.com/sperano/gordon/internal/event"
@@ -82,7 +84,8 @@ func roles(t *testing.T) (receiverURL, workerURL, ownerURL string) {
 		ReceiverRole: recv, WorkerRole: work}, logging.New(&logs, slog.LevelInfo)); err != nil {
 		t.Fatalf("migrate: %v", err)
 	}
-	if want := fmt.Sprintf(`"applied":%d`, store.LatestVersion()); !strings.Contains(logs.String(), want) {
+	latest := store.LatestVersions()
+	if want := fmt.Sprintf(`"applied":%d,"version":%d,"version_v2":%d`, latest.V1+latest.V2, latest.V1, latest.V2); !strings.Contains(logs.String(), want) {
 		t.Fatalf("migrate log %s", logs.String())
 	}
 	return storetest.WithUser(t, ownerURL, recv, rolePassword), storetest.WithUser(t, ownerURL, work, rolePassword), ownerURL
@@ -272,6 +275,30 @@ func TestServiceWebhookVersionedPath(t *testing.T) {
 		t.Fatalf("receiver answered %d, want 202", code)
 	}
 	eventually(t, "the decision", func() bool { return svc.count(t, `SELECT count(*) FROM decisions`) == 1 })
+	svc.cancel()
+	for range 2 {
+		if err := <-svc.done; err != nil {
+			t.Fatalf("mode exited with %v, want a clean shutdown", err)
+		}
+	}
+}
+
+// TestServiceV2Health: the receiver's public listener serves the /v2/
+// tree on the receiver role, healthy once both tracks are migrated.
+func TestServiceV2Health(t *testing.T) {
+	svc := startService(t)
+	code, body := httpGet(t, "http://"+svc.receiver[ServerPublic]+apiv2.PathHealth)
+	var h apiv2.Health
+	if err := json.Unmarshal([]byte(body), &h); err != nil {
+		t.Fatalf("health body %q: %v", body, err)
+	}
+	latest := store.LatestVersions()
+	if code != http.StatusOK || h.Status != apiv2.StatusOK || h.Schema == nil || *h.Schema != latest || h.Required != latest {
+		t.Fatalf("GET %s = %d %s, want 200 ok at %+v", apiv2.PathHealth, code, body, latest)
+	}
+	if code, _ := httpGet(t, "http://"+svc.receiver[ServerAdmin]+apiv2.PathHealth); code != http.StatusNotFound {
+		t.Fatalf("admin GET %s = %d, want 404: the tree is on the public listener", apiv2.PathHealth, code)
+	}
 	svc.cancel()
 	for range 2 {
 		if err := <-svc.done; err != nil {

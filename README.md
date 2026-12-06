@@ -46,8 +46,9 @@ labels, ntfy and auto-merge.
 
 | Package | Role |
 |---|---|
+| `internal/apiv2` | The `/v2/` API tree, served by the receiver beside the frozen v1 webhook routes and sharing their store: `GET /v2/health` (JSON: status, build, each migration track's applied and required version); no client yet. |
 | `internal/intake` | The receiver: method, declared length against the source cap, bounded slots per client address, body read under the request deadline, signature, delivery keys, then the stored row; 2xx only once stored. |
-| `internal/store` | Postgres: the inbox, decisions, handled requests, runs and the action outbox; migrations under an advisory lock; leases fenced by a token, so a worker that lost its lease writes nothing; role grants. |
+| `internal/store` | Postgres: the inbox, decisions, handled requests, runs and the action outbox; migrations under an advisory lock, on two tracks in one schema (v1 in `migrations/`, the `/v2/` API's tables in `migrations_v2/`, each with its own version table); leases fenced by a token, so a worker that lost its lease writes nothing; role grants. |
 | `internal/worker` | Inbox processor (fresh state, route, build the Tasks, one fenced transaction), outbox (recover an ambiguous write before retrying it, defer one the provider cannot take yet), limits, backoff, graceful loops and the reconciler. |
 | `internal/submit` | The Kelos submit executor (a Task of the run's name found first: this generation's is the lost create, another submitter's takes the run; per-variant limits and held branches keep submissions queued and tell the lifecycle why; a run cancelled meanwhile is never created), the run cancellation (drag-cancel), the review supersede, the run observer (state and `task_exists` from Kelos, its finish hooks: the run completion record and the failure notices). |
 | `internal/upstream` | GET-only Vikunja (task with relations and label creators, comments, reactions, task listings, labels) and GitHub (pull requests, their files, reviews and comments, listings) readers, bounded per provider. |

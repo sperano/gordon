@@ -56,8 +56,9 @@ permissions, database roles, or deployment behaviour.
 
 ## Database changes
 
-- Add a new numbered migration in `internal/store/migrations`; never rewrite an
-  applied migration. Migrations must be additive and safe with old application
+- Add a new numbered migration in `internal/store/migrations` (v1) or, for a
+  table of the `/v2/` API, `internal/store/migrations_v2` (its own track and
+  version table, applied after v1's); never rewrite an applied migration. Migrations must be additive and safe with old application
   pods during a rolling deployment.
 - Update `internal/store/grants.go` whenever a migration adds a table or a
   column a runtime role needs. Grant only the exact operations and columns used

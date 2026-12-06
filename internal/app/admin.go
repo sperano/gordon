@@ -21,7 +21,7 @@ const readyTimeout = 2 * time.Second
 // Schema is what readiness checks on the store.
 type Schema interface {
 	Ping(ctx context.Context) error
-	SchemaVersion(ctx context.Context) (int, error)
+	SchemaVersions(ctx context.Context) (store.Versions, error)
 }
 
 // Admin routes, each also served under VersionPrefix. The unversioned
@@ -60,8 +60,9 @@ func (a *Admin) Handler() http.Handler {
 	return mux
 }
 
-// ready is 200 while not draining, the database answers and its schema
-// is at least this binary's (migrations are additive).
+// ready is 200 while not draining, the database answers and each
+// migration track's schema is at least this binary's (migrations are
+// additive).
 func (a *Admin) ready(w http.ResponseWriter, r *http.Request) {
 	if a.draining.Load() {
 		text(w, http.StatusServiceUnavailable, "draining")
@@ -73,13 +74,16 @@ func (a *Admin) ready(w http.ResponseWriter, r *http.Request) {
 		text(w, http.StatusServiceUnavailable, "database unavailable")
 		return
 	}
-	v, err := a.Store.SchemaVersion(ctx)
+	v, err := a.Store.SchemaVersions(ctx)
 	if err != nil {
 		text(w, http.StatusServiceUnavailable, "schema not migrated")
 		return
 	}
-	if want := store.LatestVersion(); v < want {
-		text(w, http.StatusServiceUnavailable, fmt.Sprintf("schema version %d, want %d", v, want))
+	if want := store.LatestVersions(); v.V1 < want.V1 {
+		text(w, http.StatusServiceUnavailable, fmt.Sprintf("schema version %d, want %d", v.V1, want.V1))
+		return
+	} else if v.V2 < want.V2 {
+		text(w, http.StatusServiceUnavailable, fmt.Sprintf("schema v2 version %d, want %d", v.V2, want.V2))
 		return
 	}
 	text(w, http.StatusOK, "ready")

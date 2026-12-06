@@ -67,8 +67,8 @@ func TestGrantReceiverInsertsOnly(t *testing.T) {
 	if _, dup, err := rs.Accept(ctx, signed); err != nil || !dup {
 		t.Fatalf("receiver Accept of the same body under a new key = %v, %v; want dup", dup, err)
 	}
-	if v, err := rs.SchemaVersion(ctx); err != nil || v != store.LatestVersion() {
-		t.Fatalf("receiver SchemaVersion = %d, %v", v, err)
+	if v, err := rs.SchemaVersions(ctx); err != nil || v != store.LatestVersions() {
+		t.Fatalf("receiver SchemaVersions = %+v, %v; want %+v", v, err, store.LatestVersions())
 	}
 	conn, err := pgx.Connect(ctx, storetest.WithUser(t, dbURL, receiver, rolePassword))
 	if err != nil {
@@ -109,6 +109,9 @@ func TestGrantWorkerCannotChangeSchemaOrDelete(t *testing.T) {
 	}
 	if _, err := ws.ClaimActions(ctx, "w", 1, testTTL); err != nil {
 		t.Fatalf("worker ClaimActions: %v", err)
+	}
+	if v, err := ws.SchemaVersions(ctx); err != nil || v != store.LatestVersions() {
+		t.Fatalf("worker SchemaVersions = %+v, %v; want %+v", v, err, store.LatestVersions())
 	}
 	if _, err := ws.Migrate(ctx); !denied(err) {
 		t.Fatalf("worker Migrate = %v, want permission denied", err)

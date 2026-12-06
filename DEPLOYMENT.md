@@ -9,7 +9,7 @@ first argument. Nothing here is deployed by this repository.
 | Mode | Runs as | Database role | Secrets | Kubernetes rights |
 |---|---|---|---|---|
 | `gordon migrate` | Job or init container, before each rollout | schema owner (DDL) | owner URL | none |
-| `gordon receiver` | Deployment behind the webhook ingress | receiver: `INSERT` on `inbox`, `SELECT (id, delivery_key)` on `inbox`, `SELECT` on `schema_migrations` | receiver URL, webhook keys | none (no ServiceAccount token: `automountServiceAccountToken: false`) |
+| `gordon receiver` | Deployment behind the webhook ingress | receiver: `INSERT` on `inbox`, `SELECT (id, delivery_key)` on `inbox`, `SELECT` on `schema_migrations` and `schema_migrations_v2` | receiver URL, webhook keys | none (no ServiceAccount token: `automountServiceAccountToken: false`) |
 | `gordon worker` | Deployment, no ingress | worker: `SELECT, INSERT` on `decisions`, `requests`, `runs`, `actions`, `run_completions` and `doing_entries`, and `UPDATE` of their mutable columns only (a request's outcome and `executed`, a run's state, rerun fields, built Task and observed Task (`task_exists`, `task_uid`, `phase`, `observed_at`), an action's queue columns, a task's Doing state (`entry`, `in_doing`, `updated_at`); nothing on `decisions` and `run_completions`; `internal/store/grants.go` lists the exact columns); on `inbox` `SELECT`, `UPDATE` of its queue columns and `body`, and `INSERT` of its own synthetic deliveries (requeues and reconciliation: `source, delivery_key, request_key, kind, scope, headers, body`, never `body_digest`; a row policy refuses any row but `source` `vikunja` or `github` with the `X-Gordon-Synthetic` header); no `DELETE`, no DDL; a role distinct from the receiver's (`migrate` refuses one role for both) | worker URL, Vikunja read and write tokens, the GitHub App's keys, the ntfy token | `get`, `list`, `create` and `delete` (drag-cancel, superseded reviews) on `kelos.dev` `tasks` in `kelos-agents`; nothing else (no Secrets, no pods) |
 
 `gordon migrate` grants the receiver and worker roles (`GORDON_RECEIVER_ROLE`,
@@ -18,12 +18,14 @@ from one mode to the other keeps nothing of the old one. A new table or receiver
 granted only once `internal/store/grants.go` lists it: change that list in
 the release that adds the migration. The roles themselves (logins and passwords) are
 provisioned outside Gordon (shared Postgres, `tofu/kelos`). Migrations run
-under an advisory lock, each in its own transaction with its version row:
+under an advisory lock, each in its own transaction with its version row,
+on two tracks: v1 (`schema_migrations`), then the `/v2/` API's
+(`schema_migrations_v2`), each numbered from 1:
 concurrent or interrupted runs are safe, and an already migrated database
 is a no-op. Migrations are additive (`0006` drops the retired
 `shadow_tasks`: a worker of an earlier release still running only fails
 its shadow comparison and that table's retention, logged and retried,
-until it is replaced); readiness accepts a schema newer than the binary,
+until it is replaced); readiness requires each track at least at the binary's version and accepts a newer one,
 so the old pods keep serving during a rollout.
 
 The receiver never holds an API token and the worker never holds a webhook
@@ -48,7 +50,7 @@ Every mode:
 
 | Variable | Default | |
 |---|---|---|
-| `GORDON_LISTEN_ADDR` | `:8080` | `POST /webhook/{vikunja,github,wiki-comment,image-build}` and its versioned alias `POST /v1/webhook/{vikunja,github,wiki-comment,image-build}` (same handler; senders still configured with the unversioned URL keep working) |
+| `GORDON_LISTEN_ADDR` | `:8080` | `POST /webhook/{vikunja,github,wiki-comment,image-build}` and its versioned alias `POST /v1/webhook/{vikunja,github,wiki-comment,image-build}` (same handler; senders still configured with the unversioned URL keep working); `GET /v2/health`, the `/v2/` API tree (no authentication, no client yet: see "Probes and metrics") |
 | `GORDON_VIKUNJA_KEY_FILE` | — | `X-Vikunja-Signature` key (Vikunja webhook secret) |
 | `GORDON_GITHUB_KEY_FILE` | — | `X-Hub-Signature-256` key (GitHub webhook secret) |
 | `GORDON_WIKI_COMMENT_KEY_FILE`, `GORDON_IMAGE_BUILD_KEY_FILE` | — | `X-Kelos-Signature-256` dispatch keys |
@@ -668,12 +670,22 @@ repository, a repository without an entry is refused; `cubic_repos`,
 
 ## Probes and metrics
 
-Each path below is also served under `/v1/` (`/v1/healthz`, `/v1/readyz`,
-`/v1/metrics`) with identical behaviour.
+Each admin path below (`/healthz`, `/readyz`, `/metrics`) is also served
+under `/v1/` (`/v1/healthz`, `/v1/readyz`, `/v1/metrics`) with identical
+behaviour.
 
 - Liveness `GET /healthz` (200 while the process serves).
 - Readiness `GET /readyz`: 503 while draining (after SIGTERM), when the
-  database does not answer, or when the schema is behind the binary.
+  database does not answer, or when either migration track is behind the
+  binary.
+- `GET /v2/health` on the receiver's public listener (`GORDON_LISTEN_ADDR`),
+  not the admin one: JSON `{"status","reason","api","build","schema","required"}`.
+  200 `ok` when the database answers and both tracks (`schema.v1`,
+  `schema.v2`) are at least `required`; otherwise 503 `unavailable` with
+  `reason` `database unavailable`, `schema not migrated`, `schema behind`, or
+  `busy` (more than four checks in flight). `build` is the commit the image
+  was built from (`-dirty` for a modified tree), else `unknown`. Whether the
+  ingress exposes `/v2/` is Hollingsworth's choice.
 - `GET /metrics` (Prometheus; all labels from fixed sets):
   `gordon_intake_requests_total{source,result,reason}`,
   `gordon_decisions_total{source,family,outcome,executed}`,
