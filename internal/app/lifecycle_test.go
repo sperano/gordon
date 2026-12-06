@@ -14,6 +14,8 @@ import (
 	"github.com/sperano/gordon/internal/kelos/kelostest"
 	"github.com/sperano/gordon/internal/profile"
 	"github.com/sperano/gordon/internal/route"
+	"github.com/sperano/gordon/internal/store"
+	"github.com/sperano/gordon/internal/upstream"
 )
 
 func TestTaskMessages(t *testing.T) {
@@ -124,5 +126,21 @@ func TestTaskLimits(t *testing.T) {
 	var kerr *kelos.Error
 	if got, err := read(context.Background(), "stopped"); !errors.As(err, &kerr) || kerr.Status != http.StatusServiceUnavailable || got != "" {
 		t.Errorf("Kelos unavailable: %q, %v, want the HTTP 503 error", got, err)
+	}
+}
+
+// TestTaskSyncerFollowsTheVikunjaReconciliation: the task sync is off
+// with the Vikunja reconciliation and otherwise writes the store with the
+// routing configuration.
+func TestTaskSyncerFollowsTheVikunjaReconciliation(t *testing.T) {
+	cfg := config.Worker{Routing: profile.Defaults()}
+	s := &store.Store{}
+	if ts := taskSyncer(cfg, s, upstream.Vikunja{}, nil, discardLog()); ts != nil {
+		t.Fatalf("task syncer %+v with the reconciliation off", ts)
+	}
+	cfg.Lifecycle.ReconcileInterval = time.Minute
+	ts := taskSyncer(cfg, s, upstream.Vikunja{}, nil, discardLog())
+	if ts == nil || ts.Store != s || ts.Config.Version != cfg.Routing.Version || len(ts.Config.Projects) != len(cfg.Routing.Projects) {
+		t.Fatalf("task syncer %+v, want the store and the routing configuration", ts)
 	}
 }

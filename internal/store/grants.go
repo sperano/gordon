@@ -20,13 +20,14 @@ type Roles struct {
 }
 
 // workerTables are the tables the worker reads and inserts into; it
-// never deletes, and it never changes the schema. The inbox is the
-// receiver's for webhooks: the worker inserts only its own synthetic
+// deletes only from workerDeletes, and it never changes the schema. The
+// inbox is the receiver's for webhooks: the worker inserts only its own synthetic
 // deliveries (workerInboxInsert: requeues and reconciliation, never a
 // body digest; a row policy refuses any row that is not a Vikunja or
 // GitHub delivery with the synthetic header), and it updates only the queue
 // bookkeeping and the body (pruning).
-var workerTables = []string{"decisions", "requests", "runs", "actions", "run_completions", "doing_entries"}
+var workerTables = []string{"decisions", "requests", "runs", "actions", "run_completions", "doing_entries",
+	"tasks", "task_relations"}
 
 // workerUpdates are the columns the worker may update in each of
 // workerTables; a table it never updates (decisions) has no entry. A
@@ -39,7 +40,13 @@ var workerUpdates = map[string]string{
 	"actions": "state, attempts, next_attempt_at, lease_token, lease_owner, lease_until, last_error, finished_at",
 	// A task's Doing state changes with every decision of it.
 	"doing_entries": "entry, in_doing, updated_at",
+	// The task sync rewrites a task row's fields, never its ids.
+	"tasks": "project, title, status, mode, agent, effort, flag_local, flag_manual_steps, updated_at",
 }
+
+// workerDeletes are the tables of workerTables the worker may delete
+// from: a task relation removed upstream goes, the rest is history.
+var workerDeletes = []string{"task_relations"}
 
 // gordonTables are every table the schema has: a role's grants on them
 // are revoked before its mode's are applied.
@@ -200,6 +207,9 @@ func workerGrants(name, revoke, usage string) []string {
 		stmts = append(stmts, fmt.Sprintf("GRANT SELECT, INSERT ON %s TO %s", t, role))
 		if cols, ok := workerUpdates[t]; ok {
 			stmts = append(stmts, fmt.Sprintf("GRANT UPDATE (%s) ON %s TO %s", cols, t, role))
+		}
+		if slices.Contains(workerDeletes, t) {
+			stmts = append(stmts, fmt.Sprintf("GRANT DELETE ON %s TO %s", t, role))
 		}
 	}
 	return stmts

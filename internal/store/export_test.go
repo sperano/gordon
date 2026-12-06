@@ -5,6 +5,9 @@ import "context"
 // MigrationLockKey exposes the advisory lock key to the external tests.
 const MigrationLockKey = migrationLockKey
 
+// TaskPassLockKey exposes the task sync pass lock key to the external tests.
+const TaskPassLockKey = taskPassLockKey
+
 // MigrateTo applies the v1 migrations up to version, for the tests of a
 // later migration's effect on rows of an earlier schema.
 func (s *Store) MigrateTo(ctx context.Context, version int) error {

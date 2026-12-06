@@ -15,7 +15,7 @@ type Related struct {
 	Done      bool   `json:"done"`
 }
 
-// Relations are the relation kinds the lifecycle reads.
+// Relations are the relation kinds the lifecycle and the task sync read.
 type Relations struct {
 	// BlockedBy are the tasks this one waits for (Vikunja's "blocked").
 	BlockedBy []Related `json:"blocked_by,omitempty"`
@@ -23,6 +23,9 @@ type Relations struct {
 	Blocking []Related `json:"blocking,omitempty"`
 	Subtasks []Related `json:"subtasks,omitempty"`
 	Parents  []Related `json:"parents,omitempty"`
+	// Related are the tasks plainly linked to this one (Vikunja's
+	// "related"): only the task sync reads them.
+	Related []Related `json:"related,omitempty"`
 }
 
 // OpenBlockers are the tasks blocking t that are not done.

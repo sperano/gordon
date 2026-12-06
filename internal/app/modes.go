@@ -146,6 +146,7 @@ func Worker(ctx context.Context, cfg config.Worker, log *slog.Logger, onListen O
 		return nil
 	})
 	startVikunjaReconcile(g, cfg, s, vikunja, m, log)
+	startTaskSync(g, cfg, s, vikunja, m, log)
 	startGitHubReconcile(g, cfg, s, github, m, log)
 	startReadinessReconcile(g, cfg, s, github, m, log)
 	warnRemoved(log, cfg)

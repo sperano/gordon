@@ -507,3 +507,62 @@ func waitForLockWaiters(t *testing.T, conn *pgx.Conn, errs <-chan error) {
 	}
 	t.Fatalf("Grants never queued on the migration lock")
 }
+
+// TestGrantWorkerSyncsTasks: the worker writes, closes and reads task
+// rows and replaces their relations, but never changes a row's ids,
+// deletes a task or rewrites a relation; the receiver reads no task.
+func TestGrantWorkerSyncsTasks(t *testing.T) {
+	owner, dbURL := storetest.Open(t)
+	worker, receiver := role(t, dbURL), role(t, dbURL)
+	if err := owner.Grant(ctx, store.Roles{Worker: worker, Receiver: receiver}); err != nil {
+		t.Fatal(err)
+	}
+	ws, err := store.Open(ctx, storetest.WithUser(t, dbURL, worker, rolePassword))
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer ws.Close()
+	rows := []store.TaskRow{taskRow(1, store.StatusRunning), taskRow(2, store.StatusBacklog)}
+	parent := []store.TaskRelation{{Task: 1, Kind: store.RelationParent, Other: 2}}
+	if _, err := ws.SyncTasks(ctx, rows, parent); err != nil {
+		t.Fatalf("worker SyncTasks: %v", err)
+	}
+	rows[0].Status = store.StatusReview
+	if n, err := ws.SyncTasks(ctx, rows, nil); n != 1 || err != nil {
+		t.Fatalf("worker SyncTasks of a change and a removed relation = %d, %v", n, err)
+	}
+	if n, err := ws.CloseTasks(ctx, []int64{1}, store.StatusDone); n != 1 || err != nil {
+		t.Fatalf("worker CloseTasks = %d, %v", n, err)
+	}
+	if got, err := ws.OpenTasks(ctx); err != nil || len(got) != 1 || got[0] != 2 {
+		t.Fatalf("worker OpenTasks = %v, %v; want [2]", got, err)
+	}
+	if _, err := ws.SyncTasks(ctx, rows, parent); err != nil {
+		t.Fatalf("worker SyncTasks: %v", err)
+	}
+	conn, err := pgx.Connect(ctx, storetest.WithUser(t, dbURL, worker, rolePassword))
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer conn.Close(ctx)
+	for _, q := range []string{
+		`UPDATE tasks SET vikunja_id = vikunja_id + 10`,
+		`UPDATE tasks SET created_at = now()`,
+		`DELETE FROM tasks`,
+		`UPDATE task_relations SET kind = 'related'`,
+	} {
+		if _, err := conn.Exec(ctx, q); !denied(err) {
+			t.Errorf("worker %s = %v, want permission denied", q, err)
+		}
+	}
+	rconn, err := pgx.Connect(ctx, storetest.WithUser(t, dbURL, receiver, rolePassword))
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer rconn.Close(ctx)
+	for _, q := range []string{`SELECT 1 FROM tasks`, `SELECT 1 FROM task_relations`} {
+		if _, err := rconn.Exec(ctx, q); !denied(err) {
+			t.Errorf("receiver %s = %v, want permission denied", q, err)
+		}
+	}
+}
