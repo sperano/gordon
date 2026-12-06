@@ -104,7 +104,7 @@ func reject(status int, reason string) answer {
 	return answer{status: status, result: ResultRejected, reason: reason, text: reason}
 }
 
-// ServeHTTP handles POST /webhook/{source}.
+// ServeHTTP handles POST /webhook/{source} and POST /v1/webhook/{source}.
 func (rc *Receiver) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 	source := event.Source(r.PathValue("source"))
 	log := rc.Log.With(logging.KeySource, string(source))
