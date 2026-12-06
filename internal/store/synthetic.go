@@ -131,6 +131,22 @@ func enqueue(ctx context.Context, tx pgx.Tx, ds []Delivery) (int, error) {
 	return n, nil
 }
 
+// reviewRequests are the synthetic pull_request synchronize deliveries
+// a decision's re-review commands ask for. One that does not parse (a
+// pull request without a repository or number, which the state read never
+// gives) is skipped: retrying the decision cannot fix it.
+func reviewRequests(dec route.Decision) []Delivery {
+	out := make([]Delivery, 0, len(dec.Reviews))
+	for _, rq := range dec.Reviews {
+		d, err := GitHubSynthetic(event.GitHubEventPullRequest, rq.GUID,
+			event.PullRequestPayload(event.ActionSynchronize, rq.PullRequest))
+		if err == nil {
+			out = append(out, d)
+		}
+	}
+	return out
+}
+
 // requeues are the synthetic deliveries a decision asks for, each naming
 // the delivery that asked. A requeue of a task id the router would refuse
 // (Vikunja's relation data) is skipped: retrying the decision cannot fix

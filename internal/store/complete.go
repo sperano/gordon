@@ -99,7 +99,7 @@ func (s *Store) CompleteWith(ctx context.Context, l Lease, dec route.Decision, t
 		if len(dec.Families) > 0 {
 			dec.Outcome = route.Overall(dec.Families)
 		}
-		if _, err := enqueue(ctx, tx, requeues(dec)); err != nil {
+		if _, err := enqueue(ctx, tx, append(requeues(dec), reviewRequests(dec)...)); err != nil {
 			return err
 		}
 		if err := recordDoing(ctx, tx, dec.Doing); err != nil {

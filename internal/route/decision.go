@@ -51,6 +51,10 @@ type Decision struct {
 	// for (a chain parent, a task a done blocker held): the store queues
 	// a synthetic delivery for each.
 	Requeue []Requeue `json:"requeue,omitempty"`
+	// Reviews are the pull requests a re-review command asks the review
+	// family to decide again: the store queues a synthetic synchronize
+	// for each.
+	Reviews []ReviewRequest `json:"reviews,omitempty"`
 	// Doing is the task's Doing state the decision saw, which the store
 	// records: the entry a doing-unassigned notice is keyed by.
 	Doing *DoingMark `json:"doing,omitempty"`
@@ -128,6 +132,10 @@ type State struct {
 	// comments, read only for an implicit request (Reads.ReviewInline);
 	// nil when unread.
 	ReviewInline *bool `json:"review_inline,omitempty"`
+	// DefaultAgent is the task's project's default agent from its
+	// settings, read only for a start command (Reads.ProjectDefaults);
+	// "" when unread or unset.
+	DefaultAgent string `json:"default_agent,omitempty"`
 }
 
 // PRHistory is what the review-round caps count rounds from.

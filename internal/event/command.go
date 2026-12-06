@@ -1,0 +1,153 @@
+package event
+
+import (
+	"encoding/json"
+	"fmt"
+	"regexp"
+	"slices"
+)
+
+// SourceCommand is the model-free command source: a command the /v2/ API
+// accepted, stored in the inbox like a webhook and routed by the worker.
+const SourceCommand Source = "command"
+
+// CommandTask is the kind of a command on one task.
+const CommandTask Kind = "command/task"
+
+// CommandName is one model-free command.
+type CommandName string
+
+// The commands. Status is no command: it is a read (GET /v2/tasks/{id}).
+const (
+	CommandStart          CommandName = "start"
+	CommandCancel         CommandName = "cancel"
+	CommandClose          CommandName = "close"
+	CommandReReview       CommandName = "re-review"
+	CommandMergeWhenGreen CommandName = "merge-when-green"
+	CommandSetRelation    CommandName = "set-relation"
+)
+
+// CommandNames are every command, in documentation order.
+var CommandNames = []CommandName{CommandStart, CommandCancel, CommandClose, CommandReReview,
+	CommandMergeWhenGreen, CommandSetRelation}
+
+// WordCommands are the commands a one-word `/gordon <command>` comment
+// sends: those that take no argument.
+var WordCommands = []CommandName{CommandStart, CommandCancel, CommandClose, CommandReReview, CommandMergeWhenGreen}
+
+// RelationKind is how a set-relation command relates its task to the
+// other task.
+type RelationKind string
+
+// Relation kinds a set-relation command takes: the task's parent or
+// subtask, the task blocked by or blocking the other, or related.
+const (
+	RelationParent    RelationKind = "parent"
+	RelationSubtask   RelationKind = "subtask"
+	RelationBlockedBy RelationKind = "blocked_by"
+	RelationBlocking  RelationKind = "blocking"
+	RelationRelated   RelationKind = "related"
+)
+
+// RelationKinds are the kinds a set-relation command takes.
+var RelationKinds = []RelationKind{RelationParent, RelationSubtask, RelationBlockedBy, RelationBlocking, RelationRelated}
+
+// vikunjaRelationKinds are Vikunja's relation_kind of each kind.
+var vikunjaRelationKinds = map[RelationKind]string{RelationParent: "parenttask", RelationSubtask: "subtask",
+	RelationBlockedBy: "blocked", RelationBlocking: "blocking", RelationRelated: "related"}
+
+// VikunjaKind is Vikunja's relation_kind for k, "" for an unknown kind.
+func (k RelationKind) VikunjaKind() string { return vikunjaRelationKinds[k] }
+
+// MaxCommandKeyLength bounds a command's idempotency key.
+const MaxCommandKeyLength = 128
+
+// commandKey is what an idempotency key may hold: A-Z a-z 0-9 . _ : ~ -,
+// no space or slash, so it reads unambiguously in the delivery key.
+var commandKey = regexp.MustCompile(`^[A-Za-z0-9._:~-]+$`)
+
+// MaxAgentLength bounds a start's agent name.
+const MaxAgentLength = 64
+
+// agentName is what a start's agent may hold, as an agent user's name
+// does: A-Z a-z 0-9 . _ -. The router still checks it is an agent.
+var agentName = regexp.MustCompile(`^[A-Za-z0-9._-]+$`)
+
+// Command is a command as the inbox stores it and the router reads it.
+type Command struct {
+	// Key is the client's idempotency key: the same key on the same task
+	// is the same command.
+	Key  string      `json:"key"`
+	Task int64       `json:"task"`
+	Name CommandName `json:"command"`
+	// Agent is the agent user a start assigns when the task has none;
+	// "" takes the project's default agent.
+	Agent string `json:"agent,omitempty"`
+	// Relation is a set-relation's relation; nil for any other command.
+	Relation *CommandRelation `json:"relation,omitempty"`
+}
+
+// CommandRelation is a set-relation's relation: the task relates to Other
+// as Kind says; Remove deletes the relation instead of adding it.
+type CommandRelation struct {
+	Kind   RelationKind `json:"kind"`
+	Other  int64        `json:"other_task"`
+	Remove bool         `json:"remove,omitempty"`
+}
+
+// DeliveryKey names the command: the same key on the same task is one
+// command, however often it is sent.
+func (c Command) DeliveryKey() string { return fmt.Sprintf("command/task/%d/%s", c.Task, c.Key) }
+
+// Validate reports why c is not a command the router can route, nil when
+// it is one. The router still checks it against the fresh state.
+func (c Command) Validate() error {
+	switch {
+	case c.Key == "" || len(c.Key) > MaxCommandKeyLength || !commandKey.MatchString(c.Key):
+		return fmt.Errorf("%w: idempotency key must be 1 to %d characters of A-Z a-z 0-9 . _ : ~ -",
+			ErrMalformed, MaxCommandKeyLength)
+	case c.Task <= 0:
+		return fmt.Errorf("%w: task must be a positive Vikunja task id", ErrMalformed)
+	case !slices.Contains(CommandNames, c.Name):
+		return fmt.Errorf("%w: unknown command %q", ErrMalformed, c.Name)
+	case c.Name == CommandSetRelation:
+		return c.validRelation()
+	case c.Relation != nil:
+		return fmt.Errorf("%w: only set-relation takes a relation", ErrMalformed)
+	case c.Agent != "" && c.Name != CommandStart:
+		return fmt.Errorf("%w: only start takes an agent", ErrMalformed)
+	case c.Agent != "" && (len(c.Agent) > MaxAgentLength || !agentName.MatchString(c.Agent)):
+		return fmt.Errorf("%w: agent must be 1 to %d characters of A-Z a-z 0-9 . _ -", ErrMalformed, MaxAgentLength)
+	}
+	return nil
+}
+
+func (c Command) validRelation() error {
+	switch r := c.Relation; {
+	case r == nil:
+		return fmt.Errorf("%w: set-relation needs a relation", ErrMalformed)
+	case c.Agent != "":
+		return fmt.Errorf("%w: only start takes an agent", ErrMalformed)
+	case r.Kind.VikunjaKind() == "":
+		return fmt.Errorf("%w: unknown relation kind %q", ErrMalformed, r.Kind)
+	case r.Other <= 0:
+		return fmt.Errorf("%w: other_task must be a positive Vikunja task id", ErrMalformed)
+	case r.Other == c.Task:
+		return fmt.Errorf("%w: a task cannot relate to itself", ErrMalformed)
+	}
+	return nil
+}
+
+// ParseCommand parses a stored command delivery's body.
+func ParseCommand(body []byte) (Event, error) {
+	var c Command
+	if err := json.Unmarshal(body, &c); err != nil {
+		return Event{}, fmt.Errorf("%w: %v", ErrMalformed, err)
+	}
+	if err := c.Validate(); err != nil {
+		return Event{}, err
+	}
+	key := c.DeliveryKey()
+	return Event{Source: SourceCommand, Kind: CommandTask, Action: string(c.Name), DeliveryKey: key, RequestKey: key,
+		Vikunja: &Vikunja{Task: Task{ID: c.Task}}, Command: &c}, nil
+}

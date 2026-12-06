@@ -13,9 +13,10 @@ import (
 	"github.com/sperano/gordon/internal/store"
 )
 
-// Labels the derivation reads that no routing policy field names.
+// Labels the derivation reads that no routing policy field names; the
+// won't-do label is the one a close command writes.
 const (
-	WontDoLabel      = "Won't Do"
+	WontDoLabel      = route.WontDoLabel
 	LocalLabel       = "local"
 	ManualStepsLabel = "manual steps after merge"
 )

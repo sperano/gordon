@@ -123,9 +123,21 @@ func (a *API) putSettings(ctx context.Context, w http.ResponseWriter, r *http.Re
 // all of them and nothing else; 413 past maxSettingsBody, 400 otherwise.
 func decodeEdit(w http.ResponseWriter, r *http.Request) (settingsEdit, int, error) {
 	var edit settingsEdit
-	dec := json.NewDecoder(http.MaxBytesReader(w, r.Body, maxSettingsBody))
+	if status, err := decodeBody(w, r, maxSettingsBody, &edit); err != nil {
+		return edit, status, err
+	}
+	if missing := edit.missing(); missing != "" {
+		return edit, http.StatusBadRequest, fmt.Errorf("invalid body: %s is required", missing)
+	}
+	return edit, 0, nil
+}
+
+// decodeBody reads r's body into v: one JSON object of v's fields and
+// nothing else; 413 past limit, 400 otherwise.
+func decodeBody(w http.ResponseWriter, r *http.Request, limit int64, v any) (int, error) {
+	dec := json.NewDecoder(http.MaxBytesReader(w, r.Body, limit))
 	dec.DisallowUnknownFields()
-	err := dec.Decode(&edit)
+	err := dec.Decode(v)
 	if err == nil {
 		switch _, tail := dec.Token(); {
 		case errors.As(tail, new(*http.MaxBytesError)):
@@ -135,15 +147,12 @@ func decodeEdit(w http.ResponseWriter, r *http.Request) (settingsEdit, int, erro
 		}
 	}
 	if maxErr := (*http.MaxBytesError)(nil); errors.As(err, &maxErr) {
-		return edit, http.StatusRequestEntityTooLarge, errors.New(ErrBodyTooLarge)
+		return http.StatusRequestEntityTooLarge, errors.New(ErrBodyTooLarge)
 	}
 	if err != nil {
-		return edit, http.StatusBadRequest, fmt.Errorf("invalid body: %w", err)
+		return http.StatusBadRequest, fmt.Errorf("invalid body: %w", err)
 	}
-	if missing := edit.missing(); missing != "" {
-		return edit, http.StatusBadRequest, fmt.Errorf("invalid body: %s is required", missing)
-	}
-	return edit, 0, nil
+	return 0, nil
 }
 
 // missing names the first field the edit lacks, "" when it has all.

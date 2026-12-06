@@ -79,12 +79,18 @@ type Event struct {
 	Actor   string
 	Vikunja *Vikunja
 	GitHub  *GitHub
+	// Command is a command delivery's command (SourceCommand), whose
+	// Vikunja part names only the task id.
+	Command *Command
 }
 
 // Scope is the project hint the worker's per-project limit keys on: the
-// Vikunja project or the GitHub repository; "" for neither.
+// Vikunja project or the GitHub repository; "" for neither, and for a
+// command, which never waits behind a project's deliveries.
 func (e Event) Scope() string {
 	switch {
+	case e.Command != nil:
+		return ""
 	case e.Vikunja != nil:
 		return fmt.Sprintf("vikunja/project/%d", e.Vikunja.Task.ProjectID)
 	case e.GitHub != nil:
@@ -269,14 +275,16 @@ func contains(items []string, want string) bool {
 	return false
 }
 
-// Parse parses an authenticated delivery of a routed source (Vikunja or
-// GitHub); any other source is ErrUnsupported.
+// Parse parses an authenticated delivery of a routed source (Vikunja,
+// GitHub or a command); any other source is ErrUnsupported.
 func Parse(d Delivery) (Event, error) {
 	switch d.Source {
 	case SourceGitHub:
 		return ParseGitHub(d)
 	case SourceVikunja:
 		return ParseVikunja(d.Body)
+	case SourceCommand:
+		return ParseCommand(d.Body)
 	default:
 		return Event{}, fmt.Errorf("%w: source %q", ErrUnsupported, d.Source)
 	}

@@ -62,9 +62,12 @@ func TestSeedProjectSettingsFailure(t *testing.T) {
 }
 
 func TestV2APISettingsRoutes(t *testing.T) {
-	for _, path := range []string{"/v2/projects/gordon/settings", "/v2/tasks/1/transcript"} {
+	routes := []struct{ method, path string }{{http.MethodGet, "/v2/projects/gordon/settings"},
+		{http.MethodGet, "/v2/tasks/1/transcript"}, {http.MethodGet, "/v2/tasks/1"}, {http.MethodPost, "/v2/tasks/1/commands"}}
+	for _, rt := range routes {
+		path := rt.path
 		get := func(cfg config.Receiver, user string) int {
-			req := httptest.NewRequest(http.MethodGet, path, nil)
+			req := httptest.NewRequest(rt.method, path, nil)
 			if user != "" {
 				req.Header.Set(apiv2.HeaderUsername, user)
 			}

@@ -41,6 +41,13 @@ type Reads struct {
 	// It is read after the pull request, and only when the fresh one is
 	// an agent pull request (AgentPR).
 	ReviewInline bool
+	// TaskPullRequest reads, for a re-review command, the task's agent
+	// pull request (the latest Gordon linked to it) into
+	// State.PullRequest.
+	TaskPullRequest bool
+	// ProjectDefaults reads, for a start command, the default agent of
+	// the fresh task's project into State.DefaultAgent.
+	ProjectDefaults bool
 }
 
 // ChainTask reports a fresh chain parent whose chain steps through its
@@ -75,9 +82,17 @@ func (r Router) Reads(ev event.Event) Reads {
 		}
 	case event.VikunjaTaskCommentCreated:
 		c := ev.Vikunja.Comment
-		if c != nil && ev.Actor == p.VikunjaOwner && (isRequest(c.Body, p.Trigger, true) || r.implicitTask(ev)) {
+		if c == nil || ev.Actor != p.VikunjaOwner {
+			break
+		}
+		if name, ok := WordCommand(c.Body, p.Trigger); ok {
+			return commandReads(ev.Vikunja.Task.ID, name)
+		}
+		if isRequest(c.Body, p.Trigger, true) || r.implicitTask(ev) {
 			return Reads{Task: ev.Vikunja.Task.ID, OwnerRequest: true}
 		}
+	case event.CommandTask:
+		return commandReads(ev.Vikunja.Task.ID, ev.Command.Name)
 	case event.GitHubIssueComment, event.GitHubReview, event.GitHubReviewComment:
 		return r.commentReads(ev)
 	case event.GitHubCheckRun:

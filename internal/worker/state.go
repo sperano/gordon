@@ -63,6 +63,10 @@ type StateReader struct {
 	Branches BranchReader
 	// Reviews reads an owner's bodyless review's inline comments.
 	Reviews ReviewReader
+	// TaskPRs finds a re-review command's pull request; Defaults reads a
+	// start command's project default agent.
+	TaskPRs  TaskPullRequests
+	Defaults ProjectDefaults
 }
 
 // errNoBranches is a catch-up read with no branch reader configured.
@@ -102,6 +106,9 @@ func (s StateReader) Read(ctx context.Context, ev event.Event, led route.Ledger)
 		} else {
 			st.Task = &t
 		}
+	}
+	if (need.TaskPullRequest || need.ProjectDefaults) && st.Task != nil {
+		errs = append(errs, s.readCommand(ctx, need, &st))
 	}
 	if need.Parents && st.Task != nil {
 		errs = append(errs, s.readParents(ctx, &st))

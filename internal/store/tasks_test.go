@@ -287,3 +287,23 @@ func TestOpenAndCloseTasks(t *testing.T) {
 		t.Fatalf("OpenTasks = %v, %v; want [1 5]", got, err)
 	}
 }
+
+func TestTaskByID(t *testing.T) {
+	s, _ := storetest.Open(t)
+	row := store.TaskRow{VikunjaID: 2077, Project: "gordon", Title: "M1.4", Status: store.StatusRunning, Mode: store.ModeDo,
+		Agent: "claude-opus", Effort: "high", Local: true, ManualSteps: true}
+	if _, err := s.SyncTasks(ctx, []store.TaskRow{row}, nil); err != nil {
+		t.Fatal(err)
+	}
+	id, _, err := s.TaskByVikunjaID(ctx, 2077)
+	if err != nil {
+		t.Fatal(err)
+	}
+	got, err := s.TaskByID(ctx, id)
+	if err != nil || !reflect.DeepEqual(got, row) {
+		t.Fatalf("TaskByID = %+v, %v; want %+v", got, err, row)
+	}
+	if _, err := s.TaskByID(ctx, id+100); !errors.Is(err, store.ErrNoTask) {
+		t.Fatalf("unknown task: %v, want ErrNoTask", err)
+	}
+}

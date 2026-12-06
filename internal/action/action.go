@@ -55,6 +55,9 @@ const (
 	// "<pull request number>:<package>@<target major>". No task is
 	// created when one for the package and major exists.
 	CreateMajorTask Kind = "create-major-task"
+	// SetRelation adds the Vikunja relation Value ("<relation kind>:<other
+	// task>") to the target task, or removes it when Detail is "remove".
+	SetRelation Kind = "set-relation"
 )
 
 // Target is the object an action writes to.
