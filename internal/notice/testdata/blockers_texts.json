@@ -1,4 +1,4 @@
 {
- "one_blocker": "<p>NOT SO FAST. THIS CARD IS IN <code>Doing</code>, BUT IT IS BLOCKED BY <a href=\"https://vikunja.example/tasks/41\">#3 Ship &lt;the&gt; API</a>. NO AGENT STARTS UNTIL EVERY ONE OF THEM IS DONE; THEN THE AGENT STARTS BY ITSELF.</p><!-- kelos:blocker-wait -->",
- "two_blockers_one_unindexed": "<p>NOT SO FAST. THIS CARD IS IN <code>Doing</code>, BUT IT IS BLOCKED BY <a href=\"https://vikunja.example/tasks/41\">#3 First</a>, <a href=\"https://vikunja.example/tasks/5000\">#5000 Other project</a>. NO AGENT STARTS UNTIL EVERY ONE OF THEM IS DONE; THEN THE AGENT STARTS BY ITSELF.</p><!-- kelos:blocker-wait -->"
+ "one_blocker": "<p>NOT SO FAST. THIS CARD IS IN <code>Doing</code>, BUT IT IS BLOCKED BY <a href=\"https://vikunja.example/tasks/41\">#3 Ship &lt;the&gt; API</a>. NO AGENT STARTS UNTIL EVERY ONE OF THEM IS DONE; THEN THE AGENT STARTS BY ITSELF.</p>",
+ "two_blockers_one_unindexed": "<p>NOT SO FAST. THIS CARD IS IN <code>Doing</code>, BUT IT IS BLOCKED BY <a href=\"https://vikunja.example/tasks/41\">#3 First</a>, <a href=\"https://vikunja.example/tasks/5000\">#5000 Other project</a>. NO AGENT STARTS UNTIL EVERY ONE OF THEM IS DONE; THEN THE AGENT STARTS BY ITSELF.</p>"
 }

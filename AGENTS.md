@@ -90,10 +90,11 @@ permissions, database roles, or deployment behaviour.
 - Dispatch changes must keep Gordon's rendered tasks equal to the golden
   Tasks in `internal/dispatch/testdata/tasks` unless the change is intended:
   update the golden in the same change.
-- Notice text and markers are compatibility APIs (vigie and sillage parse
-  them). Keep them byte-exact to the goldens in `internal/notice/testdata`,
+- Notice text is a compatibility API (sillage parses the start notice's
+  opener). Keep it byte-exact to the goldens in `internal/notice/testdata`,
   and only recognize Gordon notices authored by the configured Gordon Vikunja
-  user.
+  user. New notices carry no `<!-- kelos:<kind> -->` marker; keep reading
+  the marker on older comments (`legacyPosted`).
 
 ## Scope boundaries
 

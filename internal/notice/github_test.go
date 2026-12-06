@@ -58,7 +58,7 @@ func TestCapNoticesRecognised(t *testing.T) {
 		{"cap before markers", "This pull request has reached its review-bot round limit: ...", true, false},
 		{"suggestions before markers", "THIS PULL REQUEST HAS REACHED ITS FIX-SUGGESTIONS ROUND LIMIT", false, true},
 		// A marked notice of another kind quoting the phrase is not a cap.
-		{"other marker", "HAS REACHED ITS REVIEW-BOT ROUND LIMIT " + Marker(Start, "pr-followup-x-1-c2"), false, false},
+		{"other marker", "HAS REACHED ITS REVIEW-BOT ROUND LIMIT " + "<!-- kelos:start task=pr-followup-x-1-c2 -->", false, false},
 		{"plain", "thanks", false, false},
 	}
 	for _, c := range cases {

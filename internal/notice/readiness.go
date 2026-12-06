@@ -90,7 +90,7 @@ const (
 
 // ReadyText is reconcile_pr_ready.ready_comment.
 func ReadyText(h Head) string {
-	return h.opening(readyHeading) + "CHECKS AND AUTOMATED REVIEW FOLLOW-UPS ARE FINISHED.</p>" + Marker(Ready, "")
+	return h.opening(readyHeading) + "CHECKS AND AUTOMATED REVIEW FOLLOW-UPS ARE FINISHED.</p>"
 }
 
 // Limited is one review whose findings a round limit left unaddressed.
@@ -119,7 +119,7 @@ func RoundLimitText(h Head) (string, error) {
 	}
 	return h.opening(roundLimitHeading) + "CHECKS ARE FINISHED, BUT THE REVIEW ROUND LIMIT STOPPED THE AUTOMATED " +
 		"FOLLOW-UPS WITH FINDINGS UNADDRESSED: " + strings.Join(links, ", ") + ". REVIEW THEM, OR ASK FOR A " +
-		"FOLLOW-UP ON THE PULL REQUEST, BEFORE MERGING.</p>" + Marker(RoundLimit, ""), nil
+		"FOLLOW-UP ON THE PULL REQUEST, BEFORE MERGING.</p>", nil
 }
 
 // MissingExtra is a checks-missing notice's payload: the missing names.
@@ -142,14 +142,14 @@ func ChecksMissingText(h Head, minutes int) (string, error) {
 	return h.opening(checksMissingHeading) + fmt.Sprintf("EXPECTED CI CHECKS STILL ABSENT AFTER %d MINUTES: %s. ",
 		minutes, strings.Join(coded, ", ")) + "THE READY-TO-MERGE NOTICE WAITS FOR THEM. IS THE GITHUB ACTIONS " +
 		"WORKFLOW DISABLED, OUT OF MINUTES OR NOT TRIGGERED? IF A CHECK IS GONE FOR GOOD, DROP IT FROM " +
-		"<code>prReadiness.ciChecks</code>.</p>" + Marker(ChecksMissing, ""), nil
+		"<code>prReadiness.ciChecks</code>.</p>", nil
 }
 
 // MergeRefusedText is auto_merge.refused_comment for GitHub's answer,
 // the head's payload.
 func MergeRefusedText(h Head) string {
 	return h.opening(mergeRefusedHeading) + "GITHUB SAID: " + code(h.Extra) +
-		". EVERY SCAN TRIES AGAIN; MERGE IT BY HAND OR REMOVE THE LABEL.</p>" + Marker(MergeRefused, "")
+		". EVERY SCAN TRIES AGAIN; MERGE IT BY HAND OR REMOVE THE LABEL.</p>"
 }
 
 // headings maps each readiness kind to its heading.

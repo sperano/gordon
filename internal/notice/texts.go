@@ -76,9 +76,6 @@ func isDigits(s string) bool {
 type StartInfo struct {
 	Task, Model, Effort string
 	FollowUp, Discuss   bool
-	// SourceComment is a discuss follow-up's request comment, whose
-	// marker the start comment keeps.
-	SourceComment       int64
 	RunURL, ActivityURL string
 }
 
@@ -103,26 +100,17 @@ func StartText(s StartInfo) string {
 	b.WriteString("</tbody></table>")
 	b.WriteString(links(s.RunURL, s.ActivityURL))
 	b.WriteString("<p>" + startCloser + "</p>")
-	if s.Discuss && s.SourceComment > 0 {
-		b.WriteString(DiscussMarker(s.SourceComment))
-	}
-	return b.String() + Marker(Start, s.Task)
+	return b.String()
 }
 
 // StartLinkText is the terse start notice: only the Task's name, linked
-// to its Lucarne run when there is one, and the markers the verbose
-// notice ends with (vigie and Gordon's recovery read those, not the
-// prose).
+// to its Lucarne run when there is one.
 func StartLinkText(s StartInfo) string {
 	name := code(s.Task)
 	if s.RunURL != "" {
 		name = `<a href="` + escape(s.RunURL) + `">` + escape(s.Task) + `</a>`
 	}
-	text := "<p>" + name + "</p>"
-	if s.Discuss && s.SourceComment > 0 {
-		text += DiscussMarker(s.SourceComment)
-	}
-	return text + Marker(Start, s.Task)
+	return "<p>" + name + "</p>"
 }
 
 func links(run, activity string) string {
@@ -145,17 +133,15 @@ const stoppedTail = "ANYTHING THE STOPPED ONE PUSHED STAYS ON THE TASK'S BRANCH.
 // StopText is drag_cancel.stopped_comment: the card moved out of Doing.
 func StopText(backlog, start string, names []string) string {
 	return fmt.Sprintf("<p>THE CARD MOVED TO %s. THE AGENT IS OFF THE CASE. KELOS TASKS DELETED: %s. "+
-		"MOVE THE CARD BACK TO %s TO START A NEW AGENT. "+stoppedTail, code(backlog), codes(names), code(start)) +
-		Marker(Stop, "")
+		"MOVE THE CARD BACK TO %s TO START A NEW AGENT. "+stoppedTail, code(backlog), codes(names), code(start))
 }
 
 // CancelText is the stop notice of a cancel command, which moves no
 // card: a start command starts a new agent wherever the card is. It
-// carries the stop marker.
+// carries the stop notice's closing words.
 func CancelText(trigger string, names []string) string {
 	return fmt.Sprintf("<p>CANCELLED. THE AGENT IS OFF THE CASE. KELOS TASKS DELETED: %s. "+
-		"SEND %s TO START A NEW AGENT. "+stoppedTail, codes(names), code(trigger+" start")) +
-		Marker(Stop, "")
+		"SEND %s TO START A NEW AGENT. "+stoppedTail, codes(names), code(trigger+" start"))
 }
 
 // UnansweredText is unanswered_notice.notice_text with its reasons.
@@ -167,8 +153,7 @@ func UnansweredText(trigger string, comment int64, reasons []string) string {
 	t := code(trigger)
 	return fmt.Sprintf(`<p>%s <a href="#comment-%d">THIS %s COMMENT</a>:</p><ul>%s</ul>`+
 		"<p>FIX THAT, THEN SPEAK UP AGAIN: POST THE REQUEST AS A NEW %s COMMENT. EDITING THE OLD "+
-		"COMMENT STARTS NOTHING. I DON'T HEAR EDITS. LONG STORY.</p>", unansweredMk, comment, t, items.String(), t) +
-		Marker(Unanswered, "")
+		"COMMENT STARTS NOTHING. I DON'T HEAR EDITS. LONG STORY.</p>", unansweredMk, comment, t, items.String(), t)
 }
 
 // FailedInfo is what a failure notice shows.
@@ -195,7 +180,7 @@ func FailedText(f FailedInfo) string {
 	if f.RunURL != "" {
 		fmt.Fprintf(&b, `<p>THE RUN IS ON <a href="%s">LUCARNE</a>. SIGN IN AND YOU LAND RIGHT ON IT.</p>`, escape(f.RunURL))
 	}
-	return b.String() + "<p>" + setbackCloser + "</p>" + Marker(Failed, "")
+	return b.String() + "<p>" + setbackCloser + "</p>"
 }
 
 func retrySteps(f FailedInfo) string {

@@ -35,13 +35,13 @@ func PROpenText(url string, readiness bool) string {
 	if readiness {
 		text += prReadyPromise
 	}
-	return text + "</p>" + Marker(PROpen, "")
+	return text + "</p>"
 }
 
 // MergedText is merge_close.merged_comment.
 func MergedText(url string) string {
 	u := escape(url)
-	return fmt.Sprintf(`<p>MERGED: <a href="%s">%s</a>. %s</p>`, u, u, mergedCloser) + Marker(Merged, "")
+	return fmt.Sprintf(`<p>MERGED: <a href="%s">%s</a>. %s</p>`, u, u, mergedCloser)
 }
 
 // PROpenPosted reports whether text announces the PR's creation

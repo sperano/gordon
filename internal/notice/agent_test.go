@@ -52,7 +52,7 @@ func TestAgentReplyBy(t *testing.T) {
 		{"Gordon's agent reply", "gordon", reply, "gpt-sol", true},
 		{"anyone else's copy", "eric", reply, "", false},
 		{"marker not first", "gordon", "<p>x</p>" + reply, "", false},
-		{"a notice", "gordon", "<p>MERGED</p>" + Marker(Merged, ""), "", false},
+		{"a notice", "gordon", "<p>MERGED</p>" + "<!-- kelos:merged -->", "", false},
 	}
 	for _, c := range cases {
 		agent, ok := AgentReplyBy(c.author, "gordon", c.body)

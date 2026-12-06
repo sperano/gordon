@@ -19,6 +19,5 @@ type Unassigned struct {
 func (u Unassigned) Text() string {
 	return fmt.Sprintf("<p>THIS CARD IS IN %s, BUT NO AGENT USER IS ASSIGNED TO IT, SO NO AGENT WILL START. "+
 		"ASSIGN EXACTLY ONE OF %s AND THE AGENT STARTS ON THAT EDIT. IF THIS ONE IS YOURS, ADD %s AND I'LL "+
-		"STAY OUT OF IT.</p>", code(u.DoingBucket), codes(u.AgentUsers), code(u.NoAgentLabel)) +
-		Marker(DoingUnassigned, "")
+		"STAY OUT OF IT.</p>", code(u.DoingBucket), codes(u.AgentUsers), code(u.NoAgentLabel))
 }

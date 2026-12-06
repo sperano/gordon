@@ -85,8 +85,8 @@ func (e *Executor) refusal(st *ErrStatus) string {
 }
 
 // reportRefusal posts the AUTO-MERGE REFUSED notice on the task the
-// action's Detail names, through the Vikunja executor (found again by its
-// marker, once per head by its signature).
+// action's Detail names, through the Vikunja executor (found again once
+// per head by its signature).
 func (e *Executor) reportRefusal(ctx context.Context, a action.Action, t Target, msg string) error {
 	task, err := strconv.ParseInt(a.Detail, 10, 64)
 	if err != nil || task <= 0 {

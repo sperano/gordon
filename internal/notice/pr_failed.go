@@ -34,7 +34,7 @@ func PRFailedText(f PRFailedInfo) string {
 		fmt.Fprintf(&b, "\n\nTHE RUN IS ON [LUCARNE](%s). %s", f.RunURL, lucarneSignIn)
 	}
 	b.WriteString("\n\n" + setbackCloser)
-	return MarkMarkdown(b.String(), Failed, "")
+	return b.String()
 }
 
 func prRetry(f PRFailedInfo) string {

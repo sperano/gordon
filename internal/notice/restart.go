@@ -36,8 +36,7 @@ func limitHTML(kind string) string {
 	return " (" + code(kind) + ")"
 }
 
-// RestartText is limit_reaper.restarted_comment; its marker names the
-// restart.
+// RestartText is limit_reaper.restarted_comment.
 func RestartText(r RestartInfo) string {
 	watch := ""
 	if r.RunURL != "" {
@@ -45,19 +44,18 @@ func RestartText(r RestartInfo) string {
 	}
 	return fmt.Sprintf("<p>KELOS TASK %s STOPPED AT THE AGENT'S SUBSCRIPTION LIMIT%s. THE LIMIT HAS RESET. "+
 		"TAKE ANOTHER LOOK, SONNY. IT'S GONNA HAPPEN AGAIN! BACK ON THE CASE AS %s (RESTART %d OF %d).</p>%s",
-		code(r.Stopped), limitHTML(r.LimitType), code(r.Restart), r.Attempt, r.Max, watch) + Marker(Restart, r.Restart)
+		code(r.Stopped), limitHTML(r.LimitType), code(r.Restart), r.Attempt, r.Max, watch)
 }
 
 // GaveUpText is limit_reaper.gave_up_comment.
 func GaveUpText(stopped, limitType string, maxRestarts int) string {
 	return fmt.Sprintf("<p>KELOS TASK %s STOPPED AT THE AGENT'S SUBSCRIPTION LIMIT%s AGAIN AFTER %d RESTARTS. "+
 		"AUTOMATIC RESTARTS STOP HERE. IT DOESN'T GET ANY BLUER. RETRY BY HAND: SEE %s, SECTION %s.</p>",
-		code(stopped), limitHTML(limitType), maxRestarts, code("helm/kelos/README.md"), code("Subscription limits")) +
-		Marker(RestartGaveUp, "")
+		code(stopped), limitHTML(limitType), maxRestarts, code("helm/kelos/README.md"), code("Subscription limits"))
 }
 
-// GaveUpPosted reports a gave-up notice about the stopped Task: its kind
-// marker and the Task's name (the legacy marker names no Task).
+// GaveUpPosted reports a legacy gave-up notice about the stopped Task:
+// its kind marker and the Task's name (the marker names no Task).
 func GaveUpPosted(text, stopped string) bool {
 	return stopped != "" && HasKind(text, RestartGaveUp, "") && strings.Contains(text, code(stopped))
 }
