@@ -7,6 +7,7 @@ import (
 	"testing"
 
 	"github.com/sperano/gordon/internal/action"
+	"github.com/sperano/gordon/internal/lifecycle/lifecycletest"
 	"github.com/sperano/gordon/internal/notice"
 	"github.com/sperano/gordon/internal/run"
 	"github.com/sperano/gordon/internal/store"
@@ -199,7 +200,7 @@ func start() action.Action { return action.Notice(pr4, notice.Start, runName) }
 
 func TestStartNoticeOnAPublicRepository(t *testing.T) {
 	f := newFake(t)
-	e, l := executor(f, runs())
+	e, _ := executor(f, runs())
 	for range 2 {
 		if err := e.Execute(ctx, start()); err != nil {
 			t.Fatal(err)
@@ -208,13 +209,12 @@ func TestStartNoticeOnAPublicRepository(t *testing.T) {
 	if len(f.comments) != 1 {
 		t.Fatalf("%d comments, want 1", len(f.comments))
 	}
-	want := notice.PRStartText(notice.PRStartInfo{Task: runName, Model: "claude-opus-5-5", Effort: "high"}) + "\n" +
-		notice.ActionMarker(start().Key)
+	want := notice.PRStartText(notice.PRStartInfo{Task: runName, Model: "claude-opus-5-5", Effort: "high"})
 	if f.comments[0].Body != want {
 		t.Errorf("notice\n%q\nwant\n%q", f.comments[0].Body, want)
 	}
-	if !slices.Equal(l.targets, []string{string(pr4)}) {
-		t.Errorf("locks %v, want the PR's once", l.targets)
+	if n := e.Notices.(*lifecycletest.NoticeLog); !slices.Equal(n.Targets, []string{string(pr4)}) {
+		t.Errorf("locks %v, want the PR's once", n.Targets)
 	}
 }
 
@@ -275,7 +275,7 @@ func TestCapNotices(t *testing.T) {
 	want := []string{notice.ReviewCapText([]string{"cubic-dev-ai[bot]", "gordon-cole-ai[bot]"}, 50, "/gordon"),
 		notice.SuggestionsCapText(p.SuggestionsMaxRounds, p.FixSuggestionsLabel, "/gordon")}
 	for i, w := range want {
-		if !strings.HasPrefix(f.comments[i].Body, w+"\n") {
+		if f.comments[i].Body != w {
 			t.Errorf("notice %d:\n%s\nwant\n%s", i, f.comments[i].Body, w)
 		}
 	}

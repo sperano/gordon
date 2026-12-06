@@ -13,7 +13,9 @@ import (
 	"strings"
 	"sync"
 	"testing"
+	"time"
 
+	"github.com/sperano/gordon/internal/lifecycle/lifecycletest"
 	"github.com/sperano/gordon/internal/profile"
 	"github.com/sperano/gordon/internal/store"
 )
@@ -76,6 +78,10 @@ func newFake(t *testing.T) *fakeVikunja {
 }
 
 const gordon = "gordon"
+
+// fakeNow is when the fake's comments are created and the notice log's
+// attempts recorded.
+var fakeNow = time.Date(2026, 12, 6, 12, 0, 0, 0, time.UTC)
 
 func (f *fakeVikunja) writer() *Writer {
 	return &Writer{BaseURL: f.URL, Authorization: "Bearer t", HTTP: f.Client()}
@@ -191,7 +197,7 @@ func (f *fakeVikunja) addComment(w http.ResponseWriter, r *http.Request, ids []i
 	var body struct{ Comment string }
 	json.NewDecoder(r.Body).Decode(&body) //nolint:errcheck // test server
 	f.nextID++
-	c := Comment{ID: f.nextID, Comment: body.Comment, Author: User{ID: 80, Username: gordon}}
+	c := Comment{ID: f.nextID, Comment: body.Comment, Author: User{ID: 80, Username: gordon}, Created: fakeNow}
 	f.comments[ids[0]] = append(f.comments[ids[0]], c)
 	reply(w, c)
 }
@@ -409,6 +415,6 @@ func executor(f *fakeVikunja, rs runs) *Executor {
 	p := profile.Defaults().Policy
 	p.VikunjaWebURL = "https://vikunja.example"
 	return &Executor{W: f.writer(), Policy: p, Agents: []string{"claude-opus", "gpt-sol"},
-		AutoAssignUsers: map[int64]int64{3: 7}, Runs: rs, Lock: noLock{},
+		AutoAssignUsers: map[int64]int64{3: 7}, Runs: rs, Lock: noLock{}, Notices: lifecycletest.New(fakeNow),
 		Namespace: "kelos-agents"}
 }

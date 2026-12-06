@@ -36,7 +36,7 @@ func TestMergeStepsReposted(t *testing.T) {
 		}
 	}
 	want := notice.MergeStepsText("https://github.com/sperano/vigie/pull/4", "https://vikunja.example/tasks/5#comment-11",
-		event.TaskComment{ID: 11, Body: stepsBody}) + notice.ActionMarker(a.Key)
+		event.TaskComment{ID: 11, Body: stepsBody})
 	if cs := f.comments[5]; len(cs) != 4 || cs[3].Comment != want || cs[3].Author.Username != gordon {
 		t.Fatalf("comments %+v, want the repost of comment 11 once", cs)
 	}
@@ -55,7 +55,7 @@ func TestMergeStepsReposted(t *testing.T) {
 		t.Fatal(err)
 	}
 	want = notice.MergeStepsText("https://github.com/sperano/vigie/pull/6", "https://vikunja.example/tasks/5#comment-13",
-		event.TaskComment{ID: 13, Body: stepsBody}) + notice.ActionMarker(a.Key)
+		event.TaskComment{ID: 13, Body: stepsBody})
 	if cs := f.comments[5]; len(cs) != 6 || cs[5].Comment != want || cs[5].Author.Username != gordon {
 		t.Fatalf("comments %+v, want the repost of comment 13", cs)
 	}
@@ -75,7 +75,7 @@ func TestMergeStepsForgedRepostMarker(t *testing.T) {
 		t.Fatal(err)
 	}
 	want := notice.MergeStepsText("https://github.com/sperano/vigie/pull/4", "https://vikunja.example/tasks/5#comment-11",
-		event.TaskComment{ID: 11, Body: stepsBody}) + notice.ActionMarker(a.Key)
+		event.TaskComment{ID: 11, Body: stepsBody})
 	if cs := f.comments[5]; len(cs) != 3 || cs[2].Comment != want {
 		t.Fatalf("comments %+v, want the repost of comment 11", cs)
 	}

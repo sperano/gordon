@@ -1,7 +1,8 @@
 // Package notice holds Gordon's Vikunja notices: their hidden markers,
 // which notice_kind.py defined for the legacy scripts (`<!-- kelos:<kind> -->`,
 // `<!-- kelos:<kind> task=<name> -->`), a discuss follow-up's
-// per-request marker, Gordon's own action marker, and the texts.
+// per-request marker, the action marker notices carried before Gordon
+// recorded their posts, and the texts.
 //
 // A notice is recognised only on a comment its author could not fake:
 // one posted by Gordon's own Vikunja user. A marker pasted into anyone
@@ -61,8 +62,9 @@ func DiscussMarker(comment int64) string {
 // safeKey keeps an action key inside an HTML comment: no "--" and no ">".
 var unsafeKey = regexp.MustCompile(`[^A-Za-z0-9:/._@=+-]`)
 
-// ActionMarker is the marker of the action that posted a notice: the
-// external trace an ambiguous post is recovered by.
+// ActionMarker is the marker of the action that posted a notice, which
+// notices carried before Gordon recorded their posts (notice_posts): a
+// notice posted with it still counts as posted. New notices carry none.
 func ActionMarker(key string) string {
 	k := strings.ReplaceAll(unsafeKey.ReplaceAllString(key, "_"), "--", "-_")
 	return actionMarker + k + " -->"

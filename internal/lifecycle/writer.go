@@ -2,8 +2,9 @@
 // the outbox executors of labels, buckets, assignments, reactions and
 // notices on Vikunja tasks. Every write is preceded by a read of the
 // state it changes, so a repeated or recovered action that already
-// applied writes nothing twice; a notice is found again by its marker on
-// a comment by Gordon's own Vikunja user.
+// applied writes nothing twice; a notice is found again by its recorded
+// comment, or its exact text after a lost answer, among the comments by
+// Gordon's own Vikunja user.
 package lifecycle
 
 import (
@@ -18,6 +19,7 @@ import (
 	"os"
 	"strconv"
 	"strings"
+	"time"
 
 	"github.com/sperano/gordon/internal/worker"
 )
@@ -201,9 +203,10 @@ func (w *Writer) Task(ctx context.Context, id int64) (Task, error) {
 
 // Comment is a task comment.
 type Comment struct {
-	ID      int64  `json:"id"`
-	Comment string `json:"comment"`
-	Author  User   `json:"author"`
+	ID      int64     `json:"id"`
+	Comment string    `json:"comment"`
+	Author  User      `json:"author"`
+	Created time.Time `json:"created"`
 }
 
 // Comments reads every comment of a task, oldest first.

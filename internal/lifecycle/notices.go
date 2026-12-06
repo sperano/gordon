@@ -8,7 +8,6 @@ import (
 	"slices"
 	"strconv"
 	"strings"
-	"time"
 
 	"github.com/sperano/gordon/internal/action"
 	"github.com/sperano/gordon/internal/event"
@@ -64,15 +63,15 @@ func (e *Executor) comments(ctx context.Context, task int64) ([]event.TaskCommen
 	}
 	out := make([]event.TaskComment, len(cs))
 	for i, c := range cs {
-		out[i] = event.TaskComment{ID: c.ID, Author: c.Author.Username, Body: c.Comment}
+		out[i] = event.TaskComment{ID: c.ID, Author: c.Author.Username, Body: c.Comment, Created: c.Created}
 	}
 	return out, nil
 }
 
 // legacyPosted reports a notice of the same intent already on the task,
-// posted by Gordon's user before Gordon kept action markers, or by the
-// legacy script it replaces (the chain's notify_once, the start
-// announcement of that Task).
+// posted by Gordon's user before Gordon marked its notices with their
+// action keys, or by the legacy script it replaces (the chain's
+// notify_once, the start announcement of that Task).
 func (e *Executor) legacyPosted(a action.Action, body string) bool {
 	switch a.Value {
 	case notice.Start:
@@ -104,28 +103,6 @@ func (e *Executor) legacyPosted(a action.Action, body string) bool {
 	return false
 }
 
-func (e *Executor) noticeApplied(ctx context.Context, a action.Action) (bool, error) {
-	id, err := taskTarget(a)
-	if err != nil {
-		return false, err
-	}
-	all, err := e.comments(ctx, id)
-	if err != nil {
-		return false, err
-	}
-	marker := notice.ActionMarker(a.Key)
-	if slices.ContainsFunc(notice.Trusted(all, e.Policy.VikunjaServiceUser), func(c event.TaskComment) bool {
-		return strings.Contains(c.Body, marker) || e.legacyPosted(a, c.Body)
-	}) {
-		return true, nil
-	}
-	if a.Value == notice.MergeSteps { // nothing left to repost is done
-		_, pending := e.pendingMergeSteps(all)
-		return !pending, nil
-	}
-	return false, nil
-}
-
 // heldNotice reports a hold notice whose run is still held: one that
 // started or stopped before its notice was posted gets none.
 func (e *Executor) heldNotice(ctx context.Context, a action.Action) (bool, error) {
@@ -134,40 +111,6 @@ func (e *Executor) heldNotice(ctx context.Context, a action.Action) (bool, error
 		return false, worker.Permanent(err)
 	}
 	return e.held(ctx, h.Run)
-}
-
-// noticeLockTimeout bounds the check and the post held under a notice's
-// target lock, so a slow Vikunja cannot keep the lock's pool connection
-// idle in its transaction for longer. A post cut short is ambiguous and
-// recovered by its marker.
-const noticeLockTimeout = time.Minute
-
-// postNotice renders the notice, then, holding the target lock, checks
-// again that it is missing and posts it with its action marker. The
-// render (the run's row, the subtasks of a done chain) happens before the
-// lock: the lock's transaction holds a pool connection, and a read needing
-// a second one while every connection is so held would wait for ever.
-func (e *Executor) postNotice(ctx context.Context, a action.Action) error {
-	id, _ := taskTarget(a)
-	if a.Value == notice.Queued {
-		if held, err := e.heldNotice(ctx, a); err != nil || !held {
-			return err
-		}
-	}
-	text, err := e.render(ctx, a, id)
-	if err != nil || text == "" { // "": no after-merge steps to repost
-		return err
-	}
-	text += notice.ActionMarker(a.Key)
-	ctx, cancel := context.WithTimeout(ctx, noticeLockTimeout)
-	defer cancel()
-	return e.Lock.WithTargetLock(ctx, string(a.Target), func(ctx context.Context) error {
-		if done, err := e.noticeApplied(ctx, a); err != nil || done {
-			return err
-		}
-		_, err := e.W.Comment(ctx, id, text)
-		return err
-	})
 }
 
 // render is the notice's text.

@@ -42,14 +42,14 @@ func TestBlockerWaitNotice(t *testing.T) {
 			t.Fatal(err)
 		}
 	}
-	if cs := f.comments[5]; len(cs) != 1 || cs[0].Comment != want+notice.ActionMarker(first.Key) {
+	if cs := f.comments[5]; len(cs) != 1 || cs[0].Comment != want {
 		t.Fatalf("comments %+v, want one %q", cs, want)
 	}
 	second := action.Notice(action.VikunjaTask(5), notice.BlockerWait, "2")
 	if err := ex.Execute(ctx, second); err != nil {
 		t.Fatal(err)
 	}
-	if cs := f.comments[5]; len(cs) != 2 || cs[1].Comment != want+notice.ActionMarker(second.Key) {
+	if cs := f.comments[5]; len(cs) != 2 || cs[1].Comment != want {
 		t.Fatalf("comments after a second entry %+v", cs)
 	}
 }

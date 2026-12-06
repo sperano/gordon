@@ -14,7 +14,7 @@ import (
 // chain runs the subtasks of a task carrying the chain label one at a
 // time, in index order (subtask_chain.advance), from the parent's fresh
 // state, its fresh subtasks and its comments. Every write is idempotent
-// and every notice posted once (its marker on a comment of Gordon's own),
+// and every notice posted once (its recorded comment of Gordon's own),
 // so concurrent or repeated decisions of one parent converge, and a
 // subtask the chain already started is never moved again: the owner
 // stopping it (dragging it back) holds the chain.
