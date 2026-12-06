@@ -124,7 +124,7 @@ func (c Config) checkPushLabels(labels []string) error {
 		switch {
 		case strings.TrimSpace(l) == "":
 			return fmt.Errorf("a label is empty")
-		case l == p.InProgressLabel, l == p.NoAgentLabel, l == p.ChainLabel:
+		case l == p.NoAgentLabel, l == p.ChainLabel:
 			return fmt.Errorf("label %q would keep the task from starting", l)
 		}
 	}

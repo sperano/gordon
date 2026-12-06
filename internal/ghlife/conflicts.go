@@ -11,7 +11,6 @@ import (
 	"time"
 
 	"github.com/sperano/gordon/internal/event"
-	"github.com/sperano/gordon/internal/lifecycle"
 	"github.com/sperano/gordon/internal/metrics"
 	"github.com/sperano/gordon/internal/profile"
 	"github.com/sperano/gordon/internal/route"
@@ -92,11 +91,11 @@ func (c *ConflictReconciler) once(ctx context.Context, repo string) (int, error)
 	r, err := c.pass(ctx, repo)
 	c.Metrics.ConflictReconcileQueued.Add(float64(r.queued))
 	if err != nil {
-		c.Metrics.ConflictReconciles.WithLabelValues(lifecycle.ReconcileError).Inc()
+		c.Metrics.ConflictReconciles.WithLabelValues(ReconcileError).Inc()
 		c.Log.Warn("conflict reconciliation failed", "repository", repo, "error", err)
 		return r.unknown, err
 	}
-	c.Metrics.ConflictReconciles.WithLabelValues(lifecycle.ReconcileOK).Inc()
+	c.Metrics.ConflictReconciles.WithLabelValues(ReconcileOK).Inc()
 	if r.queued > 0 {
 		c.Log.Info("conflict reconciliation queued", "repository", repo, "conflicts", r.queued)
 	}

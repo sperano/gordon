@@ -190,7 +190,6 @@ type Policy struct {
 	// (route.Router.ImplicitVikunjaRequest, ImplicitGitHubRequest).
 	ImplicitRequests    bool     `json:"implicit_requests,omitempty"`
 	ReviewSkipAuthors   []string `json:"review_skip_authors"`
-	InProgressLabel     string   `json:"in_progress_label"`
 	DiscussLabel        string   `json:"discuss_label"`
 	NoAgentLabel        string   `json:"no_agent_label"`
 	ChainLabel          string   `json:"chain_label"`
@@ -227,27 +226,32 @@ type Policy struct {
 	AnsibleApplyOwner    string   `json:"ansible_apply_owner,omitempty"`
 	AnsibleApplyProjects []string `json:"ansible_apply_projects,omitempty"`
 	// The Vikunja lifecycle (Gordon 06): the bucket a stopped card goes
-	// back to, the labels a start clears and a failure sets, the chain's
+	// back to, the label a failure sets and a start clears, the chain's
 	// auto-merge label and its trusted creator, Gordon's own Vikunja
 	// user (only its comments count as notices) and the web base links
 	// point at.
 	BacklogBucket         string `json:"backlog_bucket,omitempty"`
 	AgentErrorLabel       string `json:"agent_error_label,omitempty"`
-	ActionNeededLabel     string `json:"action_needed_label,omitempty"`
 	AutoMergeLabel        string `json:"auto_merge_label,omitempty"`
 	AutoMergeLabelCreator string `json:"auto_merge_label_creator,omitempty"`
 	VikunjaServiceUser    string `json:"vikunja_service_user,omitempty"`
 	VikunjaWebURL         string `json:"vikunja_web_url,omitempty"`
-	// QueuedLabel marks a Vikunja task whose run Gordon holds back from
-	// Kelos (its variant limit full, its branch held), "" for none: the
-	// label comes off once the Task is created or the run stops.
-	QueuedLabel string `json:"queued_label,omitempty"`
+	// RemovedInProgressLabel, RemovedActionNeededLabel and
+	// RemovedQueuedLabel are the in-progress, owner-inbox and queued
+	// labels earlier releases wrote and read; the task's status label
+	// (`gordon:<status>`) replaced them. They are decoded, so a routing
+	// file that still sets them loads, and never read.
+	RemovedInProgressLabel   string `json:"in_progress_label,omitempty"`
+	RemovedActionNeededLabel string `json:"action_needed_label,omitempty"`
+	RemovedQueuedLabel       string `json:"queued_label,omitempty"`
 	// PRReadiness is pr_open's PR_READINESS_ENABLED: the pr-open notice
 	// promises a ready-to-merge notice.
 	PRReadiness bool `json:"pr_readiness,omitempty"`
-	// CancelReaction is the owner's reaction that withdraws a `/gordon`
-	// request: the reconciliation never recovers it.
-	CancelReaction string `json:"cancel_reaction,omitempty"`
+	// RemovedCancelReaction is the owner's reaction that withdrew a
+	// `/gordon` request from the deleted Vikunja reconciliation's
+	// recovery. It is decoded, so a routing file that still sets it
+	// loads, and never read.
+	RemovedCancelReaction string `json:"cancel_reaction,omitempty"`
 	// The review-round caps (cap_review_rounds.py), 0 for none: the
 	// review-bot rounds a pull request may take (followUp.maxRoundsPerPR),
 	// and the pushes whose suggestions-only reviews may start an agent

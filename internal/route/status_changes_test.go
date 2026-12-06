@@ -40,7 +40,7 @@ func TestFamilyStatus(t *testing.T) {
 		{"chain waits for a subtask", FamilyDecision{Family: run.VikunjaChain, Outcome: Act, Reason: ReasonChainWaiting},
 			&StatusChange{TaskID: 5, Status: StatusRunning, From: idleStatuses}},
 		{"chain paused", FamilyDecision{Family: run.VikunjaChain, Outcome: Act, Reason: ReasonChainPaused},
-			&StatusChange{TaskID: 5, Status: StatusBacklog, From: []string{StatusQueued, StatusRunning}}},
+			&StatusChange{TaskID: 5, Status: StatusBacklog, From: []string{StatusQueued, StatusRunning, StatusWaitingOnYou}}},
 		{"chain stopped", FamilyDecision{Family: run.VikunjaChain, Outcome: Act, Actions: held(notice.ChainStopped)},
 			&StatusChange{TaskID: 5, Status: StatusWaitingOnYou, From: chainHeld}},
 		{"chain on a no-agent subtask", FamilyDecision{Family: run.VikunjaChain, Outcome: Act, Actions: held(notice.ChainWaiting)},

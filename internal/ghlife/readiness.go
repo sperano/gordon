@@ -10,7 +10,6 @@ import (
 	"time"
 
 	"github.com/sperano/gordon/internal/event"
-	"github.com/sperano/gordon/internal/lifecycle"
 	"github.com/sperano/gordon/internal/metrics"
 	"github.com/sperano/gordon/internal/profile"
 	"github.com/sperano/gordon/internal/route"
@@ -52,11 +51,11 @@ func (c *ReadinessReconciler) Once(ctx context.Context) error {
 	n, err := c.pass(ctx)
 	c.Metrics.ReadinessReconcileQueued.Add(float64(n))
 	if err != nil {
-		c.Metrics.ReadinessReconciles.WithLabelValues(lifecycle.ReconcileError).Inc()
+		c.Metrics.ReadinessReconciles.WithLabelValues(ReconcileError).Inc()
 		c.Log.Warn("readiness reconciliation failed", "error", err)
 		return err
 	}
-	c.Metrics.ReadinessReconciles.WithLabelValues(lifecycle.ReconcileOK).Inc()
+	c.Metrics.ReadinessReconciles.WithLabelValues(ReconcileOK).Inc()
 	if n > 0 {
 		c.Log.Info("readiness reconciliation queued", "pull_requests", n)
 	}

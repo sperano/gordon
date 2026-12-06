@@ -10,7 +10,6 @@ import (
 	"time"
 
 	"github.com/sperano/gordon/internal/event"
-	"github.com/sperano/gordon/internal/lifecycle"
 	"github.com/sperano/gordon/internal/metrics"
 	"github.com/sperano/gordon/internal/profile"
 	"github.com/sperano/gordon/internal/route"
@@ -29,6 +28,18 @@ type PRLister interface {
 	ReviewHasComments(ctx context.Context, repo string, number int, review int64) (bool, error)
 }
 
+// Inbox is the part of the store the reconciliation queues into.
+type Inbox interface {
+	Enqueue(ctx context.Context, ds []store.Delivery) (int, error)
+	HandledRequests(ctx context.Context, keys []string) (map[string]bool, error)
+}
+
+// Reconcile results, the reconciliation metrics' result label.
+const (
+	ReconcileOK    = "ok"
+	ReconcileError = "error"
+)
+
 // Reconciler recovers the GitHub webhooks that never arrived
 // (poll_review_bot.py, reconcile_merge_close.py, and the owner's PR
 // requests, which legacy did not recover): every pass lists each
@@ -45,7 +56,7 @@ type PRLister interface {
 // key, so it is queued once.
 type Reconciler struct {
 	GitHub PRLister
-	Inbox  lifecycle.Inbox
+	Inbox  Inbox
 	Config profile.Config
 	// Lookback and Grace bound the window: younger than Lookback, older
 	// than Grace (the webhook may still be on its way).
@@ -61,11 +72,11 @@ func (r *Reconciler) Once(ctx context.Context) error {
 	n, err := r.pass(ctx)
 	r.Metrics.GitHubReconcileQueued.Add(float64(n))
 	if err != nil {
-		r.Metrics.GitHubReconciles.WithLabelValues(lifecycle.ReconcileError).Inc()
+		r.Metrics.GitHubReconciles.WithLabelValues(ReconcileError).Inc()
 		r.Log.Warn("github reconciliation failed", "error", err)
 		return err
 	}
-	r.Metrics.GitHubReconciles.WithLabelValues(lifecycle.ReconcileOK).Inc()
+	r.Metrics.GitHubReconciles.WithLabelValues(ReconcileOK).Inc()
 	if n > 0 {
 		r.Log.Info("github reconciliation queued", "deliveries", n)
 	}

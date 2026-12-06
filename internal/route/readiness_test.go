@@ -62,11 +62,10 @@ func headDetail(extra string) string {
 }
 
 var (
-	readyNotice  = "post-notice:" + readyTask + ":ready:" + headDetail("")
-	notifyKey    = "notify:" + readyTask + ":" + readyHead
-	actionNeeded = "add-label:" + readyTask + ":action-needed"
-	readyLabel   = "add-label:" + readyTask + ":ready to merge"
-	mergeKey     = "merge-pull-request:github/sperano/vigie/pull/4:" + readyHead
+	readyNotice = "post-notice:" + readyTask + ":ready:" + headDetail("")
+	notifyKey   = "notify:" + readyTask + ":" + readyHead
+	readyLabel  = "add-label:" + readyTask + ":ready to merge"
+	mergeKey    = "merge-pull-request:github/sperano/vigie/pull/4:" + readyHead
 )
 
 // after maps each action key to the key it waits for.
@@ -94,14 +93,16 @@ func expectActions(t *testing.T, fd route.FamilyDecision, want []string, waits m
 func TestReadinessAnnouncesAReadyHead(t *testing.T) {
 	fd := decideReady(t, readyState(), replay.Ledger{})
 	expectFamily(t, fd, run.PRReadiness, route.Act, route.ReasonReady)
-	expectActions(t, fd, []string{readyNotice, notifyKey, actionNeeded, readyLabel},
-		map[string]string{readyNotice: "", notifyKey: readyNotice, actionNeeded: readyNotice, readyLabel: actionNeeded})
+	expectActions(t, fd, []string{readyNotice, notifyKey, readyLabel},
+		map[string]string{readyNotice: "", notifyKey: readyNotice, readyLabel: readyNotice})
 	if n := fd.Actions[1]; n.Value != readyHead || n.Detail != headDetail("") {
 		t.Errorf("notify %+v", n)
 	}
 }
 
-func TestReadinessReadyLabelWaitsForTheNoticeWhenActionNeededIsOn(t *testing.T) {
+// TestReadinessDoesNotReadActionNeeded: an old action-needed label on
+// the task changes nothing: the ready label waits for the notice.
+func TestReadinessDoesNotReadActionNeeded(t *testing.T) {
 	rd := readyState()
 	rd.Task.Labels = append(rd.Task.Labels, "action-needed")
 	fd := decideReady(t, rd, replay.Ledger{})
@@ -113,8 +114,8 @@ func TestReadinessPostsTheMissingPROpenNoticeFirst(t *testing.T) {
 	rd.TaskComments = nil
 	fd := decideReady(t, rd, replay.Ledger{})
 	created := "post-notice:" + readyTask + ":pr-open:sperano/vigie#4"
-	expectActions(t, fd, []string{created, readyNotice, notifyKey, actionNeeded, readyLabel},
-		map[string]string{readyNotice: created, notifyKey: readyNotice, readyLabel: actionNeeded})
+	expectActions(t, fd, []string{created, readyNotice, notifyKey, readyLabel},
+		map[string]string{readyNotice: created, notifyKey: readyNotice, readyLabel: readyNotice})
 }
 
 func TestReadinessAutoMergeNeedsTheOwnersLabel(t *testing.T) {
@@ -235,8 +236,7 @@ func TestReadinessWithoutNtfySendsNothing(t *testing.T) {
 	r.Config.Policy.Readiness.Notify = false
 	fd := decideWith(t, &r, readyState())
 	expectFamily(t, fd, run.PRReadiness, route.Act, route.ReasonReady)
-	expectActions(t, fd, []string{readyNotice, actionNeeded, readyLabel},
-		map[string]string{actionNeeded: readyNotice, readyLabel: actionNeeded})
+	expectActions(t, fd, []string{readyNotice, readyLabel}, map[string]string{readyLabel: readyNotice})
 }
 
 func TestReadinessRevokesTheRoundLimitLabel(t *testing.T) {
@@ -247,7 +247,7 @@ func TestReadinessRevokesTheRoundLimitLabel(t *testing.T) {
 	rd.PullRequest.Mergeable = nil
 	fd := decideReady(t, rd, replay.Ledger{})
 	expectFamily(t, fd, run.PRReadiness, route.Act, route.ReasonNotMergeable)
-	expectActions(t, fd, []string{revoke, "remove-label:" + readyTask + ":action-needed"}, nil)
+	expectActions(t, fd, []string{revoke}, nil)
 }
 
 func TestReadinessNotReadyRevokesItsLabels(t *testing.T) {
@@ -256,7 +256,7 @@ func TestReadinessNotReadyRevokesItsLabels(t *testing.T) {
 	rd.Task.Labels = append(rd.Task.Labels, "ready to merge", "action-needed")
 	fd := decideReady(t, rd, replay.Ledger{})
 	expectFamily(t, fd, run.PRReadiness, route.Act, route.ReasonNotMergeable)
-	expectActions(t, fd, []string{"remove-label:" + readyTask + ":ready to merge", "remove-label:" + readyTask + ":action-needed"}, nil)
+	expectActions(t, fd, []string{"remove-label:" + readyTask + ":ready to merge"}, nil)
 	rd.Task.Labels = []string{"action-needed"}
 	if fd := decideReady(t, rd, replay.Ledger{}); len(fd.Actions) != 0 {
 		t.Errorf("an action-needed label without a verdict label is left: %v", keys(fd.Actions))
@@ -315,7 +315,7 @@ func TestReadinessAnnouncedHead(t *testing.T) {
 		want   []string
 		reason route.Outcome
 	}{
-		{"labels repaired, ntfy retried", func(*route.Readiness) {}, []string{actionNeeded, readyLabel, notifyKey}, route.Act},
+		{"labels repaired, ntfy retried", func(*route.Readiness) {}, []string{readyLabel, notifyKey}, route.Act},
 		{"all done", func(rd *route.Readiness) {
 			rd.Task.Labels = append(rd.Task.Labels, "ready to merge")
 			rd.Reactions = []string{delivered}
@@ -339,7 +339,7 @@ func TestReadinessAnnouncedHead(t *testing.T) {
 			no := false
 			rd.PullRequest.Mergeable = &no
 			rd.Task.Labels = append(rd.Task.Labels, "ready to merge", "action-needed")
-		}, []string{"remove-label:" + readyTask + ":ready to merge", "remove-label:" + readyTask + ":action-needed"}, route.Act},
+		}, []string{"remove-label:" + readyTask + ":ready to merge"}, route.Act},
 		{"a follow-up started since", func(rd *route.Readiness) {
 			rd.Task.Labels = append(rd.Task.Labels, "ready to merge")
 			rd.Tasks = []route.KelosTask{{Name: "pr-followup-vigie-4-c1", Labels: map[string]string{route.RoleLabel: "pr-followup",

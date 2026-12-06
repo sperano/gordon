@@ -64,37 +64,17 @@ func (v Vikunja) TaskComments(ctx context.Context, id int64) ([]event.TaskCommen
 	return out, nil
 }
 
-// ListedTask is a task of a listing, with the comments Vikunja embeds
-// (expand=comments: at most a page, the oldest) and its comment count.
-type ListedTask struct {
-	Task         event.Task
-	Comments     []event.TaskComment
-	CommentCount int
-	Updated      time.Time
-}
-
-type listedTask struct {
-	vikunjaTask
-	Comments     []vikunjaComment `json:"comments"`
-	CommentCount int              `json:"comment_count"`
-	Updated      time.Time        `json:"updated"`
-}
-
 // Tasks lists every task matching a Vikunja filter (GET /tasks, page by
 // page until an empty or all-seen page, so a server capping pages below
-// TaskPageSize truncates nothing), with their buckets and, with comments,
-// their first comments and comment count.
-func (v Vikunja) Tasks(ctx context.Context, filter string, comments bool) ([]ListedTask, error) {
+// TaskPageSize truncates nothing), with their buckets.
+func (v Vikunja) Tasks(ctx context.Context, filter string) ([]event.Task, error) {
 	expand := []string{"buckets"}
-	if comments {
-		expand = append(expand, "comments", "comment_count")
-	}
-	var out []ListedTask
+	var out []event.Task
 	seen := map[int64]bool{}
 	for page := 1; page <= maxTaskPages+1; page++ {
 		q := url.Values{"filter": {filter}, "expand": expand,
 			"per_page": {strconv.Itoa(TaskPageSize)}, "page": {strconv.Itoa(page)}}
-		var items []listedTask
+		var items []vikunjaTask
 		if err := v.Client.get(ctx, "/tasks", q, &items, nil); err != nil {
 			return nil, err
 		}
@@ -102,7 +82,7 @@ func (v Vikunja) Tasks(ctx context.Context, filter string, comments bool) ([]Lis
 		for _, it := range items {
 			if !seen[it.ID] {
 				seen[it.ID], fresh = true, fresh+1
-				out = append(out, it.toListed())
+				out = append(out, it.toTask())
 			}
 		}
 		if fresh == 0 {
@@ -110,43 +90,4 @@ func (v Vikunja) Tasks(ctx context.Context, filter string, comments bool) ([]Lis
 		}
 	}
 	return nil, &Error{Provider: ProviderVikunja, Class: Invalid, Err: fmt.Errorf("more than %d task pages", maxTaskPages)}
-}
-
-func (it listedTask) toListed() ListedTask {
-	l := ListedTask{Task: it.toTask(), CommentCount: it.CommentCount, Updated: it.Updated}
-	for _, c := range it.Comments {
-		l.Comments = append(l.Comments, c.toComment())
-	}
-	return l
-}
-
-// LabelID is the id of the label titled exactly title that the token
-// sees (GET /labels?s=, paged until a short page or one with nothing new,
-// at most maxTaskPages), and false when it sees none.
-func (v Vikunja) LabelID(ctx context.Context, title string) (int64, bool, error) {
-	seen := map[int64]bool{}
-	for page := 1; page <= maxTaskPages; page++ {
-		var labels []struct {
-			ID    int64  `json:"id"`
-			Title string `json:"title"`
-		}
-		q := url.Values{"s": {title}, "page": {strconv.Itoa(page)}, "per_page": {strconv.Itoa(TaskPageSize)}}
-		if err := v.Client.get(ctx, "/labels", q, &labels, nil); err != nil {
-			return 0, false, err
-		}
-		fresh := 0
-		for _, l := range labels {
-			if l.Title == title {
-				return l.ID, true, nil
-			}
-			if !seen[l.ID] {
-				seen[l.ID], fresh = true, fresh+1
-			}
-		}
-		if len(labels) < TaskPageSize || fresh == 0 {
-			return 0, false, nil
-		}
-	}
-	return 0, false, &Error{Provider: ProviderVikunja, Class: Invalid,
-		Err: fmt.Errorf("labels matching %q: more than %d pages", title, maxTaskPages)}
 }

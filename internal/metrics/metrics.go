@@ -57,10 +57,8 @@ type Metrics struct {
 	LeasesExpired        *prometheus.CounterVec
 	BodiesPruned         prometheus.Counter
 
-	VikunjaReconciles      *prometheus.CounterVec
-	VikunjaReconcileQueued prometheus.Counter
-	GitHubReconciles       *prometheus.CounterVec
-	GitHubReconcileQueued  prometheus.Counter
+	GitHubReconciles      *prometheus.CounterVec
+	GitHubReconcileQueued prometheus.Counter
 	// TaskSyncs and TaskSyncChanged are the task sync's passes, by
 	// result (tasksync.ResultOK, ...), and the task rows it inserted or
 	// changed.
@@ -138,18 +136,16 @@ func New() *Metrics {
 		m.QueueDepth, m.QueueOldest, m.ActionResults, m.ActionDuration, m.ActionQueueLatency,
 		m.Upstream, m.UpstreamDuration, m.Kelos, m.KelosDuration, m.Submissions,
 		m.RunObservations, m.Reconciles, m.ReconcileDuration, m.ReconcileLastSuccess,
-		m.LeasesExpired, m.BodiesPruned, m.VikunjaReconciles, m.VikunjaReconcileQueued,
+		m.LeasesExpired, m.BodiesPruned,
 		m.GitHubReconciles, m.GitHubReconcileQueued, m.LimitRestarts, m.ConflictReconciles, m.ConflictReconcileQueued,
 		m.ReadinessReconciles, m.ReadinessReconcileQueued, m.UnstartedTasks,
 		m.PushTaskLabelMissing, m.TaskSyncs, m.TaskSyncChanged, m.MCPCalls)
 	return m
 }
 
-// lifecycle creates the Vikunja and GitHub reconciliations' metrics.
+// lifecycle creates the GitHub reconciliation's and the task sync's
+// metrics.
 func (m *Metrics) lifecycle() {
-	m.VikunjaReconciles = counter("vikunja_reconcile_runs_total", "Vikunja reconciliation passes by result.", "result")
-	m.VikunjaReconcileQueued = prometheus.NewCounter(prometheus.CounterOpts{Namespace: namespace,
-		Name: "vikunja_reconcile_queued_total", Help: "Synthetic deliveries the Vikunja reconciliation queued."})
 	m.GitHubReconciles = counter("github_reconcile_runs_total", "GitHub reconciliation passes by result.", "result")
 	m.GitHubReconcileQueued = prometheus.NewCounter(prometheus.CounterOpts{Namespace: namespace,
 		Name: "github_reconcile_queued_total", Help: "Synthetic deliveries the GitHub reconciliation queued."})

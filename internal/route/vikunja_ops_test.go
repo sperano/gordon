@@ -67,7 +67,7 @@ func TestOpsStartDispatchesTheOpsRun(t *testing.T) {
 		rn.Profile.ServiceAccount != opsServiceAccount || rn.Profile.Workspace != "hollingsworth" {
 		t.Fatalf("ops run %+v", rn)
 	}
-	// The claim is the implementation run's.
+	// The start notice is the implementation run's.
 	plain := router().Decide(startedBy(t, task(opsTask, hollingsworthID, nil, "claude-opus"), opsOwner),
 		route.State{Task: createdBy(opsOwner, hollingsworthID)}, replay.Ledger{}).Families[0]
 	if got, want := kinds(fd.Actions), kinds(plain.Actions); !slices.Equal(got, want) {
@@ -184,13 +184,14 @@ func TestDragCancelStopsTheOpsRun(t *testing.T) {
 }
 
 // TestOpsFollowUpRunsWithTheUsualProfile pins the legacy comment
-// spawners' behaviour: a follow-up on an ops task is an ordinary
+// spawners' behaviour: a follow-up on a started ops task is an ordinary
 // follow-up, on the task's branch, with the project's profile and no
 // cluster write.
 func TestOpsFollowUpRunsWithTheUsualProfile(t *testing.T) {
-	labels := []string{opsLabel, "in progress"}
+	labels := []string{opsLabel}
 	d := opsRouter().Decide(comment(t, task(opsTask, hollingsworthID, labels, "claude-opus"), 9, "<p>/gordon go</p>", opsOwner),
-		route.State{Task: createdBy(opsOwner, hollingsworthID, labels...)}, replay.Ledger{})
+		route.State{Task: createdBy(opsOwner, hollingsworthID, labels...)},
+		replay.Ledger{Tasks: []replay.TaskStatus{{TaskID: opsTask, Status: route.StatusRunning}}})
 	fd := family(t, d)
 	expectFamily(t, fd, run.VikunjaFollowUp, route.Dispatch, "")
 	rn := fd.Runs[0]

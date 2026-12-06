@@ -117,7 +117,7 @@ func Worker(ctx context.Context, cfg config.Worker, log *slog.Logger, onListen O
 	if err != nil {
 		return err
 	}
-	// One Vikunja reader for the router and the reconciliation, so the
+	// One Vikunja reader for the router and the task sync, so the
 	// Vikunja upstream limit bounds their reads together (the lifecycle
 	// writer reads through its own client, under the outbox's limiter).
 	vikunja := vikunjaReader(cfg, m)
@@ -168,7 +168,6 @@ func Worker(ctx context.Context, cfg config.Worker, log *slog.Logger, onListen O
 		worker.Every(ctx, cfg.ReconcileInterval, func(ctx context.Context) { rec.Once(ctx) }) //nolint:errcheck // logged and counted
 		return nil
 	})
-	startVikunjaReconcile(g, cfg, s, vikunja, m, log)
 	startTaskSync(g, cfg, s, vikunja, m, log)
 	startGitHubReconcile(g, cfg, s, github, m, log)
 	startReadinessReconcile(g, cfg, s, github, m, log)
@@ -284,6 +283,6 @@ func warnRemoved(log *slog.Logger, cfg config.Worker) {
 		log.Warn("ignoring removed settings", "settings", cfg.Deprecated)
 	}
 	if len(cfg.RemovedRouting) > 0 {
-		log.Warn("ignoring removed routing fields: push image builds are fonderie's", "fields", cfg.RemovedRouting)
+		log.Warn("ignoring removed routing fields", "fields", cfg.RemovedRouting)
 	}
 }

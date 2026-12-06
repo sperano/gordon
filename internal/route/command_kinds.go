@@ -20,9 +20,9 @@ const DetailRemove = "remove"
 
 // cmdStart is a start, decided from the task row's status and the fresh
 // task: the run dispatched at once, the agent assigned first when the
-// task has none (the given one, else the project's default). Its claim
-// moves the card into Doing once the Task is submitted; a start waiting
-// for its blockers queues the task, which their getting done starts
+// task has none (the given one, else the project's default). Its card
+// stays where it is: the status label shows the run. A start waiting for
+// its blockers queues the task, which their getting done starts
 // (agentStart). A chain parent is still started by its move into Doing,
 // which its chain acts on: a card already there is requeued instead,
 // since a move to where it is changes nothing. It reports that requeue.
@@ -110,7 +110,7 @@ func (r Router) startRun(fd *FamilyDecision, proj profile.Project, t event.Task,
 		fd.Actions[i] = submit.WaitFor(*assign)
 		submit = fd.Actions[i]
 	}
-	r.claim(fd, t, rn, submit, DetailUnlessDone)
+	r.announce(fd, t, rn, submit)
 }
 
 // startChain assigns the agent when the chain parent has none, then
@@ -140,52 +140,28 @@ func (r Router) startChain(fd *FamilyDecision, t event.Task, agent, fallback str
 // cmdCancel is a cancel, decided from the task row's status and the
 // ledger: the task's live runs stopped as a drag back to the backlog
 // stops them, or a start still waiting for its blockers dropped (the
-// task goes back to the backlog: commandStatus). A card in Doing is
-// then moved to the backlog, so the board shows the row's status and a
-// later drag into Doing starts it again. It is refused with
-// no-live-agent when there is neither, and with pr-open in review.
+// task goes back to the backlog: commandStatus). The card is not moved:
+// the status label shows the backlog. It is refused with no-live-agent
+// when there is neither, and with pr-open in review.
 func (r Router) cmdCancel(fd *FamilyDecision, t event.Task, led Ledger) {
 	status := led.TaskStatus(t.ID)
-	var cancel *action.Action
 	switch live := liveRuns(t, led); {
 	case t.Done:
 		refuse(fd, ReasonTaskDone)
-		return
 	case status == StatusReview:
 		refuse(fd, ReasonPROpen)
-		return
 	case len(live) > 0:
-		c := r.stopRuns(fd, t, live)
-		cancel = &c
+		r.stopRuns(fd, t, live)
 		fd.Outcome = Act
 	case status == StatusQueued:
 		fd.Outcome, fd.Reason = Act, ReasonBlocked
 	default:
 		refuse(fd, ReasonNoLiveAgent)
-		return
 	}
-	r.leaveDoing(fd, t, cancel)
-}
-
-// leaveDoing moves a cancelled task's card from Doing to the backlog,
-// after the runs' cancellation when there is one: the update it causes
-// is then a drag back with no live run left. A card elsewhere, or a
-// policy with no backlog bucket, gets no move.
-func (r Router) leaveDoing(fd *FamilyDecision, t event.Task, cancel *action.Action) {
-	backlog := r.Config.Policy.BacklogBucket
-	if backlog == "" || !r.inDoing(t) {
-		return
-	}
-	move := action.New(action.MoveBucket, action.VikunjaTask(t.ID), backlog)
-	if cancel != nil {
-		move = move.WaitFor(*cancel)
-	}
-	fd.Actions = append(fd.Actions, move)
 }
 
 // cmdClose is a close as won't do: the live runs cancelled as a drag
-// cancels them, then the Won't Do label and the task marked done, whose
-// update takes the in-progress label off (doneClose).
+// cancels them, then the Won't Do label and the task marked done.
 func (r Router) cmdClose(fd *FamilyDecision, t event.Task, led Ledger) {
 	if t.Done {
 		refuse(fd, ReasonTaskDone)

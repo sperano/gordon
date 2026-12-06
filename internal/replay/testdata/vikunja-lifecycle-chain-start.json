@@ -106,12 +106,6 @@
         "outcome": "act",
         "actions": [
           {
-            "key": "add-label:vikunja/task/4300:in progress",
-            "kind": "add-label",
-            "target": "vikunja/task/4300",
-            "value": "in progress"
-          },
-          {
             "key": "assign:vikunja/task/4301:claude-opus",
             "kind": "assign",
             "target": "vikunja/task/4301",

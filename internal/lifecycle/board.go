@@ -22,10 +22,9 @@ type placement struct {
 }
 
 // skipMove reports a move that would resurrect stale work: any move into
-// Doing once the task is done, and a claim's move once the card went
-// back to the backlog (Executor.skip).
+// Doing once the task is done.
 func (e *Executor) skipMove(t Task, a action.Action) bool {
-	return (a.Value == e.Policy.DoingBucket && t.Done) || e.skip(t, a)
+	return a.Value == e.Policy.DoingBucket && t.Done
 }
 
 func (e *Executor) placement(ctx context.Context, a action.Action) (placement, error) {

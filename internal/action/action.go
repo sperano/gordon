@@ -109,7 +109,7 @@ type Action struct {
 	// subject node id; it is not part of a reaction's key.
 	Detail string `json:"detail,omitempty"`
 	// After is the key of an action of the same decision that must be
-	// done first ("" for none): a claim waits for its run's submission,
+	// done first ("" for none): a start notice waits for its run's submission,
 	// a chain's move for the subtask's assignment. When that action is
 	// dead-lettered or cancelled, this one is cancelled.
 	After string `json:"after,omitempty"`

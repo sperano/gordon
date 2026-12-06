@@ -47,7 +47,7 @@ func executors(cfg config.Worker, s *store.Store, k *kelos.Client, app *githubap
 	out := map[action.Kind]worker.Executor{}
 	if k != nil {
 		out[action.SubmitTask] = &submit.Executor{Runs: s, Kelos: k, Limits: cfg.Kelos.Dispatch.Limits,
-			BusyDelay: cfg.Kelos.BusyDelay, Holds: &lifecycle.Holds{Store: s, Policy: cfg.Routing.Policy},
+			BusyDelay: cfg.Kelos.BusyDelay, Holds: &lifecycle.Holds{Store: s},
 			Metrics: m, Log: log.With("executor", string(action.SubmitTask))}
 	}
 	lifecycleExecutors(out, cfg, s, k, app, autoAssignUsers, labelMissing(m, log), prs)
@@ -61,8 +61,7 @@ func passes(cfg config.Worker, s *store.Store, k *kelos.Client, syncs *argocd.Sy
 	if k == nil {
 		return nil
 	}
-	return []worker.Pass{&submit.Observer{Store: s, Kelos: k, Finished: finishHooks(cfg, s),
-		Unsubmitted: &lifecycle.Holds{Store: s, Policy: cfg.Routing.Policy}, Metrics: m,
+	return []worker.Pass{&submit.Observer{Store: s, Kelos: k, Finished: finishHooks(cfg, s), Metrics: m,
 		Log: log.With("pass", "observe")}, limitRestarts(cfg, s, k, m, log),
 		stepsWait(cfg, s, syncs, log)}
 }

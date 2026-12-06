@@ -78,23 +78,22 @@ func TestPostMergeStepsFamily(t *testing.T) {
 		{name: "declared only", task: fresh(5, 136, nil), steps: &route.Steps{Declared: []profile.Step{{Recipe: "onboard-apply"}}}},
 		{name: "done task", task: &event.Task{ID: 5, ProjectID: 136, Done: true}, steps: bound()},
 		{name: "first waits for the go", task: fresh(5, 136, nil), steps: bound(), decided: true, outcome: route.Act,
-			actions: []string{"add-label:vikunja/task/5:action-needed", "post-notice:vikunja/task/5:steps-waiting:" + mergeSHA}},
-		{name: "go already asked", task: fresh(5, 136, []string{"action-needed"}), steps: bound(), decided: true,
+			actions: []string{"post-notice:vikunja/task/5:steps-waiting:" + mergeSHA}},
+		{name: "an old action-needed label is not read", task: fresh(5, 136, []string{"action-needed"}), steps: bound(), decided: true,
 			outcome: route.Act, actions: []string{"post-notice:vikunja/task/5:steps-waiting:" + mergeSHA}},
 		{name: "step running", task: fresh(5, 136, nil), steps: bound(running)},
 		{name: "step failed", task: fresh(5, 136, nil), steps: bound(failed), decided: true, outcome: route.Act,
-			actions: []string{"add-label:vikunja/task/5:action-needed", "post-notice:vikunja/task/5:steps-failed:" + step1}},
+			actions: []string{"post-notice:vikunja/task/5:steps-failed:" + step1}},
 		{name: "step stopped is a failure", task: fresh(5, 136, nil), steps: bound(stopped), decided: true,
-			outcome: route.Act, actions: []string{"add-label:vikunja/task/5:action-needed",
-				"post-notice:vikunja/task/5:steps-failed:" + step1}},
+			outcome: route.Act, actions: []string{"post-notice:vikunja/task/5:steps-failed:" + step1}},
 		{name: "next waits for an unread sync", task: fresh(5, 136, nil), steps: bound(succeeded(step1))},
 		{name: "next waits for ArgoCD", task: fresh(5, 136, nil), steps: bound(succeeded(step1)), synced: ptr(false)},
 		{name: "next runs once synced", task: fresh(5, 136, nil), steps: bound(succeeded(step1)), synced: ptr(true),
 			decided: true, outcome: route.Dispatch, runs: []string{"vik-5-sillage-step2-01234567"}},
 		{name: "all done", task: fresh(5, 136, []string{"in progress", "action-needed", "pr open"}),
 			steps: bound(succeeded(step1), succeeded("vik-5-sillage-step2-01234567")), decided: true, outcome: route.Act,
-			actions: []string{"post-notice:vikunja/task/5:steps-done:" + mergeSHA, "remove-label:vikunja/task/5:in progress",
-				"remove-label:vikunja/task/5:pr open", "remove-label:vikunja/task/5:action-needed", "mark-done:vikunja/task/5"}},
+			actions: []string{"post-notice:vikunja/task/5:steps-done:" + mergeSHA,
+				"remove-label:vikunja/task/5:pr open", "mark-done:vikunja/task/5"}},
 	}
 	for _, c := range cases {
 		t.Run(c.name, func(t *testing.T) {
@@ -125,16 +124,16 @@ func TestPostMergeStepsNotices(t *testing.T) {
 	plan := notice.StepLine{Recipe: "onboard-apply", Args: []string{"plan"}}
 	apply := notice.StepLine{Recipe: "onboard-apply", Args: []string{"apply"}, AfterApp: "gordon"}
 	fd, _ := stepsFamily(t, r, route.State{Task: fresh(5, 136, nil), Steps: bound()}, replay.Ledger{})
-	if got, want := fd.Actions[1].Detail, notice.StepsWaitingText(m, []notice.StepLine{plan, apply}, "/gordon run-steps"); got != want {
+	if got, want := fd.Actions[0].Detail, notice.StepsWaitingText(m, []notice.StepLine{plan, apply}, "/gordon run-steps"); got != want {
 		t.Errorf("waiting notice\n got %s\nwant %s", got, want)
 	}
-	if fd.Actions[1].Value != notice.StepsWaiting {
-		t.Errorf("waiting notice kind %q", fd.Actions[1].Value)
+	if fd.Actions[0].Value != notice.StepsWaiting {
+		t.Errorf("waiting notice kind %q", fd.Actions[0].Value)
 	}
 	failed := route.StepRun{Name: "vik-5-sillage-step2-01234567", Attempt: 1, Finished: true, Phase: kelos.PhaseFailed}
 	st := route.State{Task: fresh(5, 136, nil), Steps: bound(succeeded("s1"), failed)}
 	fd, _ = stepsFamily(t, r, st, replay.Ledger{})
-	if got, want := fd.Actions[1].Detail, notice.StepsFailedText(m, 2, 2, apply, "/gordon run-steps"); got != want {
+	if got, want := fd.Actions[0].Detail, notice.StepsFailedText(m, 2, 2, apply, "/gordon run-steps"); got != want {
 		t.Errorf("failed notice\n got %s\nwant %s", got, want)
 	}
 	st.Steps = bound(succeeded("s1"), succeeded("s2"))
@@ -188,7 +187,7 @@ func TestMergeCloseBindsDeclaredSteps(t *testing.T) {
 	declared := &route.Steps{Declared: []profile.Step{{Recipe: "onboard-apply"}}}
 	d := r.Decide(prEvent(t, closed), route.State{PullRequest: merged, Task: labelled, Steps: declared}, replay.Ledger{})
 	fd := family(t, d)
-	want := []string{"remove-label:vikunja/task/5:pr open", "remove-label:vikunja/task/5:action-needed",
+	want := []string{"remove-label:vikunja/task/5:pr open",
 		"post-notice:vikunja/task/5:merged:sperano/vigie#4", "post-notice:vikunja/task/5:merge-steps:sperano/vigie#4"}
 	if fd.Outcome != route.Act || !slices.Equal(keys(fd.Actions), want) {
 		t.Errorf("merge with steps %s %v, want act %v", fd.Outcome, keys(fd.Actions), want)
@@ -316,7 +315,7 @@ func TestCommandRunSteps(t *testing.T) {
 		{name: "a step runs", r: r, task: fresh(5, 136, nil), steps: bound(route.StepRun{Name: step1, Attempt: 1}),
 			outcome: route.Duplicate, reason: route.ReasonRunActive},
 		{name: "the go", r: r, task: fresh(5, 136, []string{"action-needed"}), steps: bound(), outcome: route.Act,
-			actions: []string{"remove-label:vikunja/task/5:action-needed"}, stepRuns: []string{step1}},
+			actions: []string{}, stepRuns: []string{step1}},
 		{name: "a failed step again", r: r, task: fresh(5, 136, nil), steps: bound(failed), outcome: route.Act,
 			actions: []string{}, stepRuns: []string{step1 + "-a2"}},
 		{name: "sync unread", r: r, task: fresh(5, 136, nil), steps: bound(succeeded("s1")), outcome: route.Retry,

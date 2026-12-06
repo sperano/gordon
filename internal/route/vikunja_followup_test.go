@@ -21,34 +21,49 @@ const implicitText = "<p>also cover the README</p>"
 
 // TestImplicitTaskCommentModes: with implicit requests on, an owner
 // comment without the trigger on an agent-assigned task starts the same
-// run, with the same writes, a `/gordon` comment would, in each mode.
+// run, with the same writes, a `/gordon` comment would, in each mode: a
+// follow-up on the branch once the task row shows its start happened or
+// its pull request is open, never from the in-progress label.
 func TestImplicitTaskCommentModes(t *testing.T) {
+	const branch = "kelos/vikunja-5"
 	cases := []struct {
-		name    string
-		labels  []string
-		family  run.Family
-		runName string
-		branch  string
-		talk    bool
+		name   string
+		labels []string
+		status string
+		family run.Family
+		branch string
+		talk   bool
 	}{
-		{"answer", nil, run.VikunjaFollowUpAnswer, "vik-5-sillage-followup-cmt9", "", false},
-		{"follow-up", []string{"in progress"}, run.VikunjaFollowUp, "vik-5-sillage-followup-cmt9", "kelos/vikunja-5", false},
-		{"discuss", []string{"discuss"}, run.VikunjaFollowUpDiscuss, "vik-5-sillage-followup-cmt9", "", true},
+		{"answer", nil, "", run.VikunjaFollowUpAnswer, "", false},
+		{"answer on a backlog row", nil, route.StatusBacklog, run.VikunjaFollowUpAnswer, "", false},
+		{"answer on a queued row", nil, route.StatusQueued, run.VikunjaFollowUpAnswer, "", false},
+		{"answer on a done row", nil, route.StatusDone, run.VikunjaFollowUpAnswer, "", false},
+		{"the in-progress label is not read", []string{"in progress"}, route.StatusBacklog, run.VikunjaFollowUpAnswer, "", false},
+		{"follow-up while running", nil, route.StatusRunning, run.VikunjaFollowUp, branch, false},
+		{"follow-up in review", nil, route.StatusReview, run.VikunjaFollowUp, branch, false},
+		{"follow-up waiting on the owner", nil, route.StatusWaitingOnYou, run.VikunjaFollowUp, branch, false},
+		{"follow-up with the pr open label", []string{"pr open"}, route.StatusBacklog, run.VikunjaFollowUp, branch, false},
+		{"discuss", []string{"discuss"}, route.StatusRunning, run.VikunjaFollowUpDiscuss, "", true},
 	}
 	for _, c := range cases {
 		t.Run(c.name, func(t *testing.T) {
+			const runName = "vik-5-sillage-followup-cmt9"
+			led := replay.Ledger{}
+			if c.status != "" {
+				led = rowStatus(c.status)
+			}
 			d := implicitRouter().Decide(comment(t, task(5, 136, c.labels, "claude-opus"), 9, implicitText, "eric"),
-				route.State{Task: fresh(5, 136, c.labels, "claude-opus")}, replay.Ledger{})
+				route.State{Task: fresh(5, 136, c.labels, "claude-opus")}, led)
 			fd := family(t, d)
 			expectFamily(t, fd, c.family, route.Dispatch, "")
-			if len(fd.Runs) != 1 || fd.Runs[0].Name != c.runName || fd.Runs[0].Branch != c.branch {
-				t.Fatalf("runs %+v, want %s on %q", fd.Runs, c.runName, c.branch)
+			if len(fd.Runs) != 1 || fd.Runs[0].Name != runName || fd.Runs[0].Branch != c.branch {
+				t.Fatalf("runs %+v, want %s on %q", fd.Runs, runName, c.branch)
 			}
-			want := []string{"submit-task:kelos/kelos-agents/" + c.runName, "react:vikunja/comment/9:eyes"}
+			want := []string{"submit-task:kelos/kelos-agents/" + runName, "react:vikunja/comment/9:eyes"}
 			if c.talk {
 				want = append(want, "react:vikunja/comment/9:speech_balloon")
 			}
-			want = append(want, "post-notice:vikunja/task/5:start:"+c.runName)
+			want = append(want, "post-notice:vikunja/task/5:start:"+runName)
 			if got := keys(fd.Actions); !slices.Equal(got, want) {
 				t.Errorf("actions %v, want %v", got, want)
 			}

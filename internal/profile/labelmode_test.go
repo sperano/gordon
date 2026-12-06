@@ -103,7 +103,6 @@ func TestValidateLabelModes(t *testing.T) {
 	}{
 		"no owner":        {func(c *Config) { c.Policy.OpsOwner = "" }, "ops_owner is required"},
 		"discuss label":   {func(c *Config) { c.Policy.OpsLabel = c.Policy.DiscussLabel }, `"discuss" is already policy discuss_label`},
-		"in progress":     {func(c *Config) { c.Policy.OpsLabel = c.Policy.InProgressLabel }, "in_progress_label"},
 		"unknown project": {func(c *Config) { c.Policy.OpsProjects = []string{"nope"} }, `"nope" is not a configured project`},
 		"no profile":      {func(c *Config) { c.OpsProfile = "" }, "ops_profile is required"},
 		"unknown profile": {func(c *Config) { c.OpsProfile = "ghost" }, `ops_profile "ghost" is not a profile`},
@@ -255,7 +254,6 @@ func TestValidateAWSApply(t *testing.T) {
 		"no owner": {func(c *Config) { c.Policy.AWSApplyOwner = "" },
 			"policy aws_apply_owner is required with aws_apply_label: only the owner's events start an aws-apply run"},
 		"discuss label":   {func(c *Config) { c.Policy.AWSApplyLabel = c.Policy.DiscussLabel }, `policy aws_apply_label "discuss" is already policy discuss_label`},
-		"queued label":    {func(c *Config) { c.Policy.QueuedLabel = awsApplyLabel }, `policy aws_apply_label "aws-apply" is already policy queued_label`},
 		"the ops label":   {func(c *Config) { c.Policy.AWSApplyLabel = opsLabel }, `policy aws_apply_label "ops" is already policy ops_label`},
 		"unknown project": {func(c *Config) { c.Policy.AWSApplyProjects = []string{"nope"} }, `policy aws_apply_projects: "nope" is not a configured project`},
 		"no profile":      {func(c *Config) { c.AWSApplyProfile = "" }, "aws_apply_profile is required with policy aws_apply_label"},

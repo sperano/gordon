@@ -106,7 +106,7 @@ type Vikunja struct {
 	// Redispatch is set on a legacy reconciler resend.
 	Redispatch string
 	// Synthetic is set on a delivery Gordon itself queued (a requeue
-	// after a related change, or a reconciliation): nil on a webhook.
+	// after a related change): nil on a webhook.
 	Synthetic *Synthetic
 }
 

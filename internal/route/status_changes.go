@@ -84,7 +84,7 @@ func chainStatus(task int64, fd FamilyDecision) *StatusChange {
 	case held:
 		return change(task, StatusWaitingOnYou, StatusBacklog, StatusQueued, StatusRunning)
 	case fd.Reason == ReasonChainPaused:
-		return change(task, StatusBacklog, StatusQueued, StatusRunning)
+		return change(task, StatusBacklog, chainActiveStatuses...)
 	case fd.Reason == "" || fd.Reason == ReasonChainWaiting:
 		return change(task, StatusRunning, idleStatuses...)
 	}

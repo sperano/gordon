@@ -72,9 +72,8 @@ const (
 	// or at its review round limit, labels its task, notifies and merges
 	// on request (reconcile_pr_ready.py): model-free writes.
 	PRReadiness Family = "pr-readiness"
-	// VikunjaQueued labels and explains a Vikunja task's run Gordon holds
-	// back from Kelos, and takes the label off once no run of the task is
-	// held: model-free writes with no legacy implementation.
+	// VikunjaQueued explains on its Vikunja task a run Gordon holds back
+	// from Kelos: model-free writes with no legacy implementation.
 	VikunjaQueued Family = "vikunja-queued"
 	// VikunjaDoingUnassigned explains a card that entered Doing with no
 	// agent user assigned, which starts nothing: model-free writes with
@@ -96,10 +95,8 @@ const (
 	RenovateMajorTask Family = "renovate-major-task"
 	// TaskCommand is a model-free command on a task (the /v2/ API's, or
 	// a one-word `/gordon` comment's): its writes directly (a start's
-	// dispatch, whose claim moves the card into Doing; a cancel's stopped
-	// runs and the card's move to the backlog; a chain parent's start
-	// still the move into Doing its chain acts on), with no legacy
-	// implementation.
+	// dispatch; a cancel's stopped runs; a chain parent's start still the
+	// move into Doing its chain acts on), with no legacy implementation.
 	TaskCommand Family = "task-command"
 	// VikunjaProjection writes a Vikunja task's status label
 	// (`gordon:<status>`), the projection of its task row's status: the

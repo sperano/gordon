@@ -15,6 +15,7 @@ import (
 	"github.com/sperano/gordon/internal/notice"
 	"github.com/sperano/gordon/internal/restart"
 	"github.com/sperano/gordon/internal/run"
+	"github.com/sperano/gordon/internal/store"
 	"github.com/sperano/gordon/internal/worker"
 )
 
@@ -178,15 +179,7 @@ func (e *Executor) render(ctx context.Context, a action.Action, task int64) (str
 	case notice.Unanswered:
 		return e.unansweredText(ctx, a.Detail, task)
 	case notice.Stop:
-		t, err := e.W.Task(ctx, task)
-		if err != nil {
-			return "", err
-		}
-		note := ""
-		if hasLabel(t, p.InProgressLabel) {
-			note = notice.LabelKeptNote(p.InProgressLabel)
-		}
-		return notice.StopText(p.BacklogBucket, p.DoingBucket, strings.Split(a.Detail, ","), note), nil
+		return notice.StopText(p.BacklogBucket, p.DoingBucket, strings.Split(a.Detail, ",")), nil
 	case notice.Failed:
 		return e.failedText(ctx, a.Detail)
 	case notice.PROpen, notice.Merged:
@@ -212,17 +205,21 @@ func (e *Executor) render(ctx context.Context, a action.Action, task int64) (str
 		if err != nil {
 			return "", worker.Permanent(err)
 		}
-		return notice.QueuedText(h, p.QueuedLabel), nil
+		return notice.QueuedText(h), nil
 	}
 	return e.chainText(ctx, a, task)
 }
 
 // blockedText is the blocker-wait notice from the task's fresh
-// blockers: "" (nothing to post) once it is done, left Doing, or none is
-// open.
+// blockers: "" (nothing to post) once its row no longer waits (queued),
+// it is done, or none is open.
 func (e *Executor) blockedText(ctx context.Context, task int64) (string, error) {
+	status, err := e.rowStatus(ctx, task)
+	if err != nil || status != store.StatusQueued {
+		return "", err
+	}
 	t, err := e.W.Task(ctx, task)
-	if err != nil || t.Done || !inBucket(t, e.Policy.DoingBucket) {
+	if err != nil || t.Done {
 		return "", err
 	}
 	var open []event.Task
@@ -328,7 +325,7 @@ func (e *Executor) failedText(ctx context.Context, name string) (string, error) 
 			return "", err
 		}
 	}
-	return notice.FailedText(notice.FailedInfo{Task: name, Message: msg, InProgressLabel: e.Policy.InProgressLabel,
+	return notice.FailedText(notice.FailedInfo{Task: name, Message: msg,
 		ErrorLabel: e.Policy.AgentErrorLabel, Namespace: e.Namespace, FollowUp: slices.Contains(followUps, r.Family),
 		RunURL: e.Links.Run(r.TaskUID)}), nil
 }

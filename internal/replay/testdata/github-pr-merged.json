@@ -85,12 +85,6 @@
             "target": "vikunja/task/4401"
           },
           {
-            "key": "remove-label:vikunja/task/4401:in progress",
-            "kind": "remove-label",
-            "target": "vikunja/task/4401",
-            "value": "in progress"
-          },
-          {
             "key": "remove-label:vikunja/task/4401:pr open",
             "kind": "remove-label",
             "target": "vikunja/task/4401",

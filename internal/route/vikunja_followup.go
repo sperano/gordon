@@ -1,6 +1,8 @@
 package route
 
 import (
+	"slices"
+
 	"github.com/sperano/gordon/internal/action"
 	"github.com/sperano/gordon/internal/event"
 	"github.com/sperano/gordon/internal/profile"
@@ -9,9 +11,9 @@ import (
 
 // taskComment routes a Vikunja `/gordon` comment, or an implicit one
 // (implicitTaskComment): an owner follow-up on a task
-// (commentspawners.yaml). The mode follows the fresh labels: discuss
-// answers read-only, `in progress` or `pr open` works on the task's
-// branch, anything else answers without a branch.
+// (commentspawners.yaml). The mode follows the discuss label and the
+// task row (followUpMode): discuss answers read-only, a started task
+// works on its branch, anything else answers without a branch.
 func (r Router) taskComment(ev event.Event, st State, led Ledger) Decision {
 	p, c := r.Config.Policy, ev.Vikunja.Comment
 	// A word command may start with blanks a follow-up may not
@@ -35,7 +37,7 @@ func (r Router) taskComment(ev event.Event, st State, led Ledger) Decision {
 	proj, known, moved := r.projectOf(ev.Vikunja.Task.ProjectID, st.Task)
 	family, mode := run.VikunjaFollowUpAnswer, profile.ModeAnswer
 	if known {
-		family, mode = r.followUpMode(*st.Task)
+		family, mode = r.followUpMode(*st.Task, led)
 	}
 	fd := r.family(family, proj.Name)
 	react := action.New(action.React, action.VikunjaComment(c.ID), reactionEyes)
@@ -76,7 +78,7 @@ func (r Router) implicitTaskComment(ev event.Event, st State, led Ledger) Decisi
 	if b := r.followUpBlocker(*st.Task, *st.Task); b != nil {
 		return Decision{Outcome: Ignore, Reason: b.reason}
 	}
-	family, mode := r.followUpMode(*st.Task)
+	family, mode := r.followUpMode(*st.Task, led)
 	fd := r.family(family, proj.Name)
 	r.followUp(&fd, led, proj, *st.Task, c.ID, mode)
 	return Decision{Families: []FamilyDecision{fd}, StatusChange: r.followUpStatus(proj, *st.Task, fd)}
@@ -98,12 +100,16 @@ func (r Router) followUp(fd *FamilyDecision, led Ledger, proj profile.Project, t
 	r.announce(fd, t, rn, submit)
 }
 
-func (r Router) followUpMode(t event.Task) (run.Family, profile.Mode) {
+// followUpMode is the follow-up a comment on t asks for: a discuss
+// answer on a discuss task, a follow-up of the task's work once its
+// start happened (its row running, in review or waiting on the owner) or
+// its pull request is open, else an answer.
+func (r Router) followUpMode(t event.Task, led Ledger) (run.Family, profile.Mode) {
 	p := r.Config.Policy
 	switch {
 	case t.HasLabel(p.DiscussLabel):
 		return run.VikunjaFollowUpDiscuss, profile.ModeDiscuss
-	case t.HasLabel(p.InProgressLabel) || t.HasLabel(p.PROpenLabel):
+	case slices.Contains(startedStatuses, led.TaskStatus(t.ID)) || t.HasLabel(p.PROpenLabel):
 		return run.VikunjaFollowUp, profile.ModeFollowUp
 	default:
 		return run.VikunjaFollowUpAnswer, profile.ModeAnswer

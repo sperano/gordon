@@ -132,16 +132,15 @@ func TestTaskLimits(t *testing.T) {
 	}
 }
 
-// TestTaskSyncerFollowsTheVikunjaReconciliation: the task sync is off
-// with the Vikunja reconciliation and otherwise writes the store with the
-// routing configuration.
-func TestTaskSyncerFollowsTheVikunjaReconciliation(t *testing.T) {
+// TestTaskSyncerFollowsItsInterval: the task sync is off with its
+// interval and otherwise writes the store with the routing configuration.
+func TestTaskSyncerFollowsItsInterval(t *testing.T) {
 	cfg := config.Worker{Routing: profile.Defaults()}
 	s := &store.Store{}
 	if ts := taskSyncer(cfg, s, upstream.Vikunja{}, nil, discardLog()); ts != nil {
-		t.Fatalf("task syncer %+v with the reconciliation off", ts)
+		t.Fatalf("task syncer %+v with its interval off", ts)
 	}
-	cfg.Lifecycle.ReconcileInterval = time.Minute
+	cfg.Lifecycle.TaskSyncInterval = time.Minute
 	ts := taskSyncer(cfg, s, upstream.Vikunja{}, nil, discardLog())
 	if ts == nil || ts.Store != s || ts.Config.Version != cfg.Routing.Version || len(ts.Config.Projects) != len(cfg.Routing.Projects) {
 		t.Fatalf("task syncer %+v, want the store and the routing configuration", ts)

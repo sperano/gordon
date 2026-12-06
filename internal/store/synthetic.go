@@ -162,20 +162,6 @@ func requeues(dec route.Decision) []Delivery {
 	return out
 }
 
-// KnownDeliveries returns which of keys the inbox holds, in any state.
-func (s *Store) KnownDeliveries(ctx context.Context, keys []string) (map[string]bool, error) {
-	rows, err := s.pool.Query(ctx, `SELECT delivery_key FROM inbox WHERE delivery_key = ANY($1)`, keys)
-	if err != nil {
-		return nil, err
-	}
-	found, err := pgx.CollectRows(rows, pgx.RowTo[string])
-	out := make(map[string]bool, len(found))
-	for _, k := range found {
-		out[k] = true
-	}
-	return out, err
-}
-
 // HandledRequests returns which of keys a decision handled.
 func (s *Store) HandledRequests(ctx context.Context, keys []string) (map[string]bool, error) {
 	rows, err := s.pool.Query(ctx, `SELECT request_key FROM requests WHERE request_key = ANY($1)`, keys)

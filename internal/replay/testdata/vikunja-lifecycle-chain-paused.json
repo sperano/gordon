@@ -1,5 +1,5 @@
 {
-  "description": "A chain parent dragged back to To-Do pauses: it loses in progress, a running subtask keeps going, nothing new starts.",
+  "description": "A chain parent dragged back to To-Do pauses: its row goes back to the backlog (no label is written), a running subtask keeps going, nothing new starts.",
   "delivery": {
     "source": "vikunja",
     "body": {
@@ -73,7 +73,14 @@
       }
     ]
   },
-  "ledger": {},
+  "ledger": {
+    "tasks": [
+      {
+        "task_id": 4340,
+        "status": "running"
+      }
+    ]
+  },
   "expect": {
     "outcome": "act",
     "delivery_key": "vikunja/task.updated/4340/74d544787142e82eaab6c9147970077e",
@@ -89,15 +96,7 @@
         "family": "vikunja-chain",
         "project": "hollingsworth",
         "outcome": "act",
-        "reason": "chain-paused",
-        "actions": [
-          {
-            "key": "remove-label:vikunja/task/4340:in progress",
-            "kind": "remove-label",
-            "target": "vikunja/task/4340",
-            "value": "in progress"
-          }
-        ]
+        "reason": "chain-paused"
       }
     ],
     "doing": {
@@ -110,7 +109,8 @@
       "status": "backlog",
       "from": [
         "queued",
-        "running"
+        "running",
+        "waiting_on_you"
       ],
       "seed": {
         "project": "hollingsworth",

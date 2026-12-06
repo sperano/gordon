@@ -1,5 +1,5 @@
 {
-  "description": "The backstop scan finds an agent PR's head ready (mergeable, both reviewer checks passed five minutes ago, no Task on it, no bot review waiting) on a task the owner labelled auto-merge: READY TO MERGE once, ntfy after it, action-needed then ready to merge, and the merge pinned to the head.",
+  "description": "The backstop scan finds an agent PR's head ready (mergeable, both reviewer checks passed five minutes ago, no Task on it, no bot review waiting) on a task the owner labelled auto-merge: READY TO MERGE once, ntfy after it, then ready to merge (no action-needed), and the merge pinned to the head.",
   "delivery": {
     "source": "github",
     "headers": {
@@ -148,18 +148,11 @@
             "after": "post-notice:vikunja/task/4401:ready:sperano/lucarne#7@0123456789abcdef0123456789abcdef01234567"
           },
           {
-            "key": "add-label:vikunja/task/4401:action-needed",
-            "kind": "add-label",
-            "target": "vikunja/task/4401",
-            "value": "action-needed",
-            "after": "post-notice:vikunja/task/4401:ready:sperano/lucarne#7@0123456789abcdef0123456789abcdef01234567"
-          },
-          {
             "key": "add-label:vikunja/task/4401:ready to merge",
             "kind": "add-label",
             "target": "vikunja/task/4401",
             "value": "ready to merge",
-            "after": "add-label:vikunja/task/4401:action-needed"
+            "after": "post-notice:vikunja/task/4401:ready:sperano/lucarne#7@0123456789abcdef0123456789abcdef01234567"
           },
           {
             "key": "merge-pull-request:github/sperano/lucarne/pull/7:0123456789abcdef0123456789abcdef01234567",

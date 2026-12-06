@@ -29,7 +29,7 @@ const (
 
 // Vikunja reads the tasks a pass derives rows from.
 type Vikunja interface {
-	Tasks(ctx context.Context, filter string, comments bool) ([]upstream.ListedTask, error)
+	Tasks(ctx context.Context, filter string) ([]event.Task, error)
 	Task(ctx context.Context, id int64) (event.Task, error)
 }
 
@@ -91,13 +91,9 @@ func (s *Syncer) pass(ctx context.Context) (int, error) {
 	if projects == "" {
 		return 0, nil
 	}
-	listed, err := s.Vikunja.Tasks(ctx, "done = false && project in "+projects, false)
+	tasks, err := s.Vikunja.Tasks(ctx, "done = false && project in "+projects)
 	if err != nil {
 		return 0, fmt.Errorf("listing open tasks: %w", err)
-	}
-	tasks := make([]event.Task, len(listed))
-	for i, lt := range listed {
-		tasks[i] = lt.Task
 	}
 	left, gone, err := s.left(ctx, tasks)
 	if err != nil {
