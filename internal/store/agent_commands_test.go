@@ -1,6 +1,7 @@
 package store_test
 
 import (
+	"context"
 	"encoding/json"
 	"errors"
 	"reflect"
@@ -155,8 +156,13 @@ func TestAgentCommandLimitSerializesPerTask(t *testing.T) {
 	waitForLockWaiter(t, dbURL)
 	other := agentFlag
 	other.Task = 2081
-	if key, dup, err := owner.AcceptAgentCommandWithin(ctx, other, agentLimit); err != nil || dup ||
-		key != "command/task/2081/mcp-set_flag-r1" {
+	guarded, cancel := context.WithTimeout(ctx, lockWaitGuard)
+	defer cancel()
+	key, dup, err := owner.AcceptAgentCommandWithin(guarded, other, agentLimit)
+	if errors.Is(err, context.DeadlineExceeded) || guarded.Err() != nil {
+		t.Fatalf("other task's call waited on task 2080's lock: %v", err)
+	}
+	if err != nil || dup || key != "command/task/2081/mcp-set_flag-r1" {
 		t.Fatalf("other task's call under 2080's lock = %q, %t, %v; want stored", key, dup, err)
 	}
 	if got := count(t, dbURL, `SELECT count(*) FROM inbox WHERE delivery_key = 'command/task/2081/mcp-set_flag-r1'`); got != 1 {
