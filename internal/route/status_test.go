@@ -15,7 +15,8 @@ func TestStatusLabel(t *testing.T) {
 	if got := route.StatusLabel(route.StatusWaitingOnYou); got != "gordon:waiting_on_you" {
 		t.Fatalf("StatusLabel = %q, want gordon:waiting_on_you", got)
 	}
-	for title, want := range map[string]bool{"gordon:running": true, "gordon:": true, "gordon": false,
+	for title, want := range map[string]bool{"gordon:running": true, "gordon:waiting_on_you": true,
+		"gordon:wont_do": true, "gordon:": false, "gordon:urgent": false, "gordon": false,
 		"in progress": false, "kelos:gordon:running": false} {
 		if got := route.IsStatusLabel(title); got != want {
 			t.Errorf("IsStatusLabel(%q) = %v, want %v", title, got, want)
@@ -35,6 +36,7 @@ func TestProjected(t *testing.T) {
 		{"none", nil, false},
 		{"another status", []string{"gordon:backlog"}, false},
 		{"beside another status", []string{"gordon:running", "gordon:backlog"}, false},
+		{"beside a gordon: label of no status", []string{"gordon:running", "gordon:urgent"}, true},
 	} {
 		t.Run(c.name, func(t *testing.T) {
 			if got := route.Projected(event.Task{Labels: c.labels}, route.StatusRunning); got != c.want {

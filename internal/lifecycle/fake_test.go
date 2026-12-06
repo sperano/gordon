@@ -44,6 +44,9 @@ type fakeVikunja struct {
 	// refuseLabelAdds answers the i-th label add 503, unapplied, when
 	// its i-th value is true.
 	refuseLabelAdds []bool
+	// refuse answers every request of a method and path ("DELETE
+	// /tasks/5/labels/21") 503, unapplied.
+	refuse map[string]bool
 	// refuseLabelLists answers that many label lists 503.
 	refuseLabelLists int
 	// createDropsAssignees creates tasks without the assignees asked for.
@@ -66,7 +69,7 @@ type fakeVikunja struct {
 func newFake(t *testing.T) *fakeVikunja {
 	f := &fakeVikunja{tasks: map[int64]*Task{}, views: map[int64][]View{}, buckets: map[int64][]Bucket{},
 		users: map[int64][]User{}, comments: map[int64][]Comment{}, reactions: map[int64]map[string][]User{},
-		taskReactions: map[int64]map[string][]User{}, nextID: 1000, failNext: map[string]bool{},
+		taskReactions: map[int64]map[string][]User{}, nextID: 1000, failNext: map[string]bool{}, refuse: map[string]bool{},
 		refuseReactions: map[string]int{}}
 	f.Server = httptest.NewServer(http.HandlerFunc(f.serve))
 	t.Cleanup(f.Close)
@@ -123,6 +126,10 @@ func (f *fakeVikunja) serve(w http.ResponseWriter, r *http.Request) {
 		}
 		if r.Method != http.MethodGet {
 			f.writes = append(f.writes, r.Method+" "+r.URL.Path)
+		}
+		if f.refuse[r.Method+" "+r.URL.Path] {
+			http.Error(w, "unavailable", http.StatusServiceUnavailable)
+			return
 		}
 		key := r.Method + " " + rt.re.String()
 		rt.fn(f, w, r, ids)

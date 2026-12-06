@@ -2,6 +2,8 @@ package lifecycle
 
 import (
 	"context"
+	"errors"
+	"net/http"
 	"slices"
 	"strings"
 	"testing"
@@ -68,15 +70,17 @@ func TestProjectStatusCreatesAMissingLabel(t *testing.T) {
 }
 
 // createLabelOnLock creates the label (another worker winning the race)
-// before running fn, and records the lock's target.
+// before running fn under a label's lock, and records that lock's target.
 type createLabelOnLock struct {
 	f      *fakeVikunja
 	target *string
 }
 
 func (l createLabelOnLock) WithTargetLock(ctx context.Context, target string, fn func(context.Context) error) error {
-	*l.target = target
-	l.f.labels = append(l.f.labels, Label{ID: 30, Title: "gordon:done"})
+	if strings.HasPrefix(target, labelLockPrefix) {
+		*l.target = target
+		l.f.labels = append(l.f.labels, Label{ID: 30, Title: "gordon:done"})
+	}
 	return fn(ctx)
 }
 
@@ -103,23 +107,28 @@ func TestProjectStatusLooksAgainUnderTheLabelLock(t *testing.T) {
 	}
 }
 
-// TestProjectStatusApplied covers the check before the write and the
-// recovery of an ambiguous one.
+// TestProjectStatusApplied covers the check before the write, the
+// recovery of an ambiguous one, and what Execute then leaves on the card.
 func TestProjectStatusApplied(t *testing.T) {
 	for _, tc := range []struct {
 		name   string
 		status string
 		labels []int // indexes into projectionFake's labels, after in progress
 		want   bool
+		after  []string // the task's labels after Execute
+		writes []string
 	}{
-		{"shown alone", "running", []int{6}, true},
-		{"missing", "running", nil, false},
-		{"shown beside a stale one", "running", []int{6, 7}, false},
-		{"only a stale one", "running", []int{7}, false},
+		{"shown alone", "running", []int{6}, true, []string{"in progress", "gordon:running"}, nil},
+		{"missing", "running", nil, false, []string{"in progress", "gordon:running"},
+			[]string{"PUT /tasks/5/labels"}},
+		{"shown beside a stale one", "running", []int{6, 7}, false, []string{"in progress", "gordon:running"},
+			[]string{"DELETE /tasks/5/labels/21"}},
+		{"only a stale one", "running", []int{7}, false, []string{"in progress", "gordon:running"},
+			[]string{"DELETE /tasks/5/labels/21", "PUT /tasks/5/labels"}},
 		// The task is running: the action of an older status is left to
 		// the newer decision's, whatever the labels.
-		{"superseded", "backlog", []int{7}, true},
-		{"superseded and unshown", "backlog", nil, true},
+		{"superseded", "backlog", []int{7}, true, []string{"in progress", "gordon:backlog"}, nil},
+		{"superseded and unshown", "backlog", nil, true, []string{"in progress"}, nil},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			f := projectionFake(t)
@@ -136,8 +145,104 @@ func TestProjectStatusApplied(t *testing.T) {
 			if err := ex.Execute(ctx, project(tc.status)); err != nil {
 				t.Fatal(err)
 			}
-			if tc.want && len(f.writes) != 0 {
-				t.Fatalf("writes %v, want none", f.writes)
+			if got := labels(f.get(5)); !slices.Equal(got, tc.after) {
+				t.Fatalf("labels %v, want %v", got, tc.after)
+			}
+			if !slices.Equal(f.writes, tc.writes) {
+				t.Fatalf("writes %v, want %v", f.writes, tc.writes)
+			}
+		})
+	}
+}
+
+// TestProjectStatusAddsTheExistingLabel: a status label Gordon's user
+// sees is put on by its id, not created.
+func TestProjectStatusAddsTheExistingLabel(t *testing.T) {
+	f := projectionFake(t)
+	f.put(doingTask(f))
+	if err := executor(f, nil).Execute(ctx, project("running")); err != nil {
+		t.Fatal(err)
+	}
+	if got := f.get(5).Labels; len(got) != 2 || got[1].ID != 20 {
+		t.Fatalf("labels %+v, want gordon:running (id 20) added", got)
+	}
+}
+
+// TestProjectStatusKeepsOtherGordonLabels: a gordon: label of no status
+// is a person's, left on the card.
+func TestProjectStatusKeepsOtherGordonLabels(t *testing.T) {
+	f := projectionFake(t)
+	urgent := Label{ID: 40, Title: "gordon:urgent"}
+	f.labels = append(f.labels, urgent)
+	f.put(doingTask(f, urgent, f.labels[7]))
+	if err := executor(f, nil).Execute(ctx, project("running")); err != nil {
+		t.Fatal(err)
+	}
+	if got := labels(f.get(5)); !slices.Equal(got, []string{"in progress", "gordon:urgent", "gordon:running"}) {
+		t.Fatalf("labels %v, want gordon:urgent kept beside gordon:running", got)
+	}
+}
+
+// supersedeOnLock moves the task to a newer status (done) once the lock
+// is held, as a newer projection finishing first would, and records the
+// lock's target.
+type supersedeOnLock struct {
+	f       *fakeVikunja
+	targets *[]string
+}
+
+func (l supersedeOnLock) WithTargetLock(ctx context.Context, target string, fn func(context.Context) error) error {
+	*l.targets = append(*l.targets, target)
+	l.f.mu.Lock()
+	l.f.tasks[5].Done = true
+	l.f.mu.Unlock()
+	return fn(ctx)
+}
+
+// TestProjectStatusChecksAgainUnderTheTaskLock: a status that changed
+// between the first check and the task's projection lock is not written.
+func TestProjectStatusChecksAgainUnderTheTaskLock(t *testing.T) {
+	f := projectionFake(t)
+	f.put(doingTask(f, f.labels[7]))
+	var targets []string
+	ex := executor(f, nil)
+	ex.Lock = supersedeOnLock{f, &targets}
+	if err := ex.Execute(ctx, project("running")); err != nil {
+		t.Fatal(err)
+	}
+	if !slices.Equal(targets, []string{"vikunja/projection/vikunja/task/5"}) {
+		t.Fatalf("locked %v, want the task's projection lock", targets)
+	}
+	if len(f.writes) != 0 {
+		t.Fatalf("writes %v, want none", f.writes)
+	}
+}
+
+// TestProjectStatusWriteFailures: a refused removal stops before the add,
+// and a refused label creation is returned wrapped with the label.
+func TestProjectStatusWriteFailures(t *testing.T) {
+	for _, tc := range []struct {
+		name, refuse, status, msg string
+		task                      func(*fakeVikunja) Task
+		writes                    []string
+	}{
+		{"removal", "DELETE /tasks/5/labels/21", "running", "",
+			func(f *fakeVikunja) Task { return doingTask(f, f.labels[7]) }, []string{"DELETE /tasks/5/labels/21"}},
+		{"creation", "PUT /labels", "done", `creating label "gordon:done": `,
+			func(*fakeVikunja) Task { return Task{ID: 5, ProjectID: 3, Done: true} }, []string{"PUT /labels"}},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			f := projectionFake(t)
+			f.put(tc.task(f))
+			f.refuse[tc.refuse] = true
+			err := executor(f, nil).Execute(ctx, project(tc.status))
+			var status *ErrStatus
+			if !errors.As(err, &status) || status.Status != http.StatusServiceUnavailable ||
+				!strings.HasPrefix(err.Error(), tc.msg) {
+				t.Fatalf("Execute: %v, want HTTP %d prefixed %q", err, http.StatusServiceUnavailable, tc.msg)
+			}
+			if !slices.Equal(f.writes, tc.writes) {
+				t.Fatalf("writes %v, want %v", f.writes, tc.writes)
 			}
 		})
 	}

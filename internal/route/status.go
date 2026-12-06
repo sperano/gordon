@@ -1,6 +1,7 @@
 package route
 
 import (
+	"slices"
 	"strings"
 
 	"github.com/sperano/gordon/internal/action"
@@ -29,8 +30,18 @@ const StatusLabelPrefix = "gordon:"
 // StatusLabel is the projection label of status.
 func StatusLabel(status string) string { return StatusLabelPrefix + status }
 
-// IsStatusLabel reports a projection label, whatever its status.
-func IsStatusLabel(title string) bool { return strings.HasPrefix(title, StatusLabelPrefix) }
+// statuses are every task status, the only values a projection label
+// carries.
+var statuses = []string{StatusBacklog, StatusQueued, StatusRunning, StatusWaitingOnYou, StatusReview,
+	StatusDone, StatusWontDo}
+
+// IsStatusLabel reports a projection label, whatever its status: the
+// prefix followed by a task status, so a person's own `gordon:` label
+// (gordon:urgent) is never taken for one.
+func IsStatusLabel(title string) bool {
+	status, ok := strings.CutPrefix(title, StatusLabelPrefix)
+	return ok && slices.Contains(statuses, status)
+}
 
 // TaskStatus is t's status, by precedence: won't do (its label), done,
 // waiting on you (action-needed), review (the Review bucket or an open

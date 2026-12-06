@@ -13,6 +13,11 @@ import (
 // two projections of one status never create its label twice.
 const labelLockPrefix = "vikunja/label/"
 
+// projectionLockPrefix names the lock a task's projection holds from its
+// status check to its last write, so two projections of one task never
+// interleave and leave the older status on the card.
+const projectionLockPrefix = "vikunja/projection/"
+
 // statusView is the part of t the status derivation reads: label and
 // bucket titles, done, and the tasks blocking it.
 func statusView(t Task) event.Task {
@@ -38,24 +43,39 @@ func (e *Executor) projectApplied(ctx context.Context, a action.Action) (bool, e
 	if err != nil {
 		return false, err
 	}
-	t, err := e.W.Task(ctx, id)
-	if err != nil {
-		return false, err
-	}
-	v := statusView(t)
-	return route.TaskStatus(e.Policy, v) != a.Value || route.Projected(v, a.Value), nil
+	_, done, err := e.projectionState(ctx, id, a.Value)
+	return done, err
 }
 
-// project takes every other status label off the task, then puts the
-// action's on, creating the label when Gordon's user sees none of that
-// title.
-func (e *Executor) project(ctx context.Context, a action.Action) error {
-	id, _ := taskTarget(a)
+// projectionState is the fresh task and whether its projection of
+// status has nothing left to write.
+func (e *Executor) projectionState(ctx context.Context, id int64, status string) (Task, bool, error) {
 	t, err := e.W.Task(ctx, id)
 	if err != nil {
-		return err
+		return Task{}, false, err
 	}
-	want, has := route.StatusLabel(a.Value), false
+	v := statusView(t)
+	return t, route.TaskStatus(e.Policy, v) != status || route.Projected(v, status), nil
+}
+
+// project checks again under the task's projection lock, then takes
+// every other status label off the task and puts the action's on.
+func (e *Executor) project(ctx context.Context, a action.Action) error {
+	id, _ := taskTarget(a)
+	return e.Lock.WithTargetLock(ctx, projectionLockPrefix+string(a.Target), func(ctx context.Context) error {
+		t, done, err := e.projectionState(ctx, id, a.Value)
+		if err != nil || done {
+			return err
+		}
+		return e.replaceStatusLabel(ctx, id, t, route.StatusLabel(a.Value))
+	})
+}
+
+// replaceStatusLabel takes every status label but want off t (task id),
+// then puts
+// want on, creating it when Gordon's user sees no label of that title.
+func (e *Executor) replaceStatusLabel(ctx context.Context, id int64, t Task, want string) error {
+	has := false
 	for _, l := range t.Labels {
 		switch {
 		case l.Title == want:

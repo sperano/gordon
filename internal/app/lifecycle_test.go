@@ -9,13 +9,16 @@ import (
 	"testing"
 	"time"
 
+	"github.com/sperano/gordon/internal/action"
 	"github.com/sperano/gordon/internal/config"
 	"github.com/sperano/gordon/internal/kelos"
 	"github.com/sperano/gordon/internal/kelos/kelostest"
+	"github.com/sperano/gordon/internal/lifecycle"
 	"github.com/sperano/gordon/internal/profile"
 	"github.com/sperano/gordon/internal/route"
 	"github.com/sperano/gordon/internal/store"
 	"github.com/sperano/gordon/internal/upstream"
+	"github.com/sperano/gordon/internal/worker"
 )
 
 func TestTaskMessages(t *testing.T) {
@@ -142,5 +145,20 @@ func TestTaskSyncerFollowsTheVikunjaReconciliation(t *testing.T) {
 	ts := taskSyncer(cfg, s, upstream.Vikunja{}, nil, discardLog())
 	if ts == nil || ts.Store != s || ts.Config.Version != cfg.Routing.Version || len(ts.Config.Projects) != len(cfg.Routing.Projects) {
 		t.Fatalf("task syncer %+v, want the store and the routing configuration", ts)
+	}
+}
+
+// TestVikunjaExecutorTakesTheStatusProjection: the Vikunja writer
+// performs project-status, the only executor registered for it.
+func TestVikunjaExecutorTakesTheStatusProjection(t *testing.T) {
+	cfg := config.Worker{Routing: profile.Defaults(), Lifecycle: config.Lifecycle{WriteTokenFile: "/token"}}
+	out := map[action.Kind]worker.Executor{}
+	lifecycleExecutors(out, cfg, nil, nil, nil, nil, nil, nil)
+	byProvider, ok := out[action.ProjectStatus].(worker.ByProvider)
+	if !ok || len(byProvider.Executors) != 1 {
+		t.Fatalf("project-status executors %+v, want the Vikunja writer alone", out[action.ProjectStatus])
+	}
+	if _, ok := byProvider.Executors[upstream.ProviderVikunja].(*lifecycle.Executor); !ok {
+		t.Fatalf("project-status executors %+v, want the Vikunja writer", byProvider.Executors)
 	}
 }
