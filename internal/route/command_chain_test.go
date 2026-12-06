@@ -89,8 +89,8 @@ func chainStep(labels []string, assignees ...string) *event.Task {
 // subtask up in order (the chain label when it has subtasks of its own,
 // the parent's agent when it has none, the parent's auto-merge label),
 // then starts its run or its own chain, and posts the parent's
-// chain-started notice in the decision that makes the subtask running;
-// a start that waits or is refused posts none.
+// chain-started notice in the decision that makes the subtask running,
+// or queued while it waits for its blockers; a refused start posts none.
 func TestCommandChainStep(t *testing.T) {
 	assign, sync := "assign:vikunja/task/5:claude-opus", "sync-label:vikunja/task/5:auto-merge"
 	submitOpus, started := "submit-task:kelos/kelos-agents/vik-5-sillage-impl-opus", "post-notice:vikunja/task/9:chain-started:5"
@@ -100,6 +100,9 @@ func TestCommandChainStep(t *testing.T) {
 	nestedReady.Relations.Subtasks = nested.Relations.Subtasks
 	blocked := chainStep(nil)
 	blocked.Relations.BlockedBy = []event.Related{{ID: 7, ProjectID: 136}}
+	nestedBlocked := chainStep(nil)
+	nestedBlocked.Relations.Subtasks = nested.Relations.Subtasks
+	nestedBlocked.Relations.BlockedBy = blocked.Relations.BlockedBy
 	cases := []struct {
 		name    string
 		tk      *event.Task
@@ -123,8 +126,10 @@ func TestCommandChainStep(t *testing.T) {
 			[]string{"add-label:vikunja/task/5:chain", assign, sync, started}, false, route.StatusRunning},
 		{"a nested chain set up already is requeued", nestedReady, replay.Ledger{}, route.Act, route.ReasonChainStart,
 			[]string{sync, started}, true, route.StatusRunning},
-		{"blocked: set up and queued, no notice", blocked, replay.Ledger{}, route.Act, route.ReasonBlocked,
-			[]string{assign, sync}, false, route.StatusQueued},
+		{"blocked: set up, queued, then announced", blocked, replay.Ledger{}, route.Act, route.ReasonBlocked,
+			[]string{assign, sync, started}, false, route.StatusQueued},
+		{"a blocked nested chain: set up, queued, then announced", nestedBlocked, replay.Ledger{}, route.Act, route.ReasonBlocked,
+			[]string{"add-label:vikunja/task/5:chain", assign, sync, started}, false, route.StatusQueued},
 		{"already started: refused, no notice", chainStep(nil, "claude-opus"), rowStatus(route.StatusRunning),
 			route.Ignore, route.ReasonInProgress, nil, false, ""},
 	}

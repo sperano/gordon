@@ -30,8 +30,8 @@ const (
 const startKeyDigestBytes = 16
 
 // StartKey is the idempotency key of a start command Gordon queues for
-// source (the delivery key of the decision that asks for it, or a
-// push task's action key): event.SyntheticKeyPrefix and a digest of
+// source (the delivery key of the decision that asks for it):
+// event.SyntheticKeyPrefix and a digest of
 // source, so the same source queues one command per task, and the key
 // stays within the command key's characters and length.
 func StartKey(source string) string {

@@ -138,15 +138,17 @@ func (r Router) nested(st State) bool {
 	return st.ParentsRead && slices.ContainsFunc(st.Parents, func(t event.Task) bool { return t.HasLabel(l) })
 }
 
-// inFlight reports an open subtask running, in review or waiting on the
-// owner: its row showing its start happened, or its pull request open.
-// Its bucket is not read: the chain starts it by a command, not a move.
+// inFlight reports an open subtask queued, running, in review or waiting
+// on the owner: its row showing its start happened or waits (for its
+// blockers, or a limit), or its pull request open. Its bucket is not
+// read: the chain starts it by a command, not a move.
 func (r Router) inFlight(t event.Task, led Ledger) bool {
 	p := r.Config.Policy
 	if p.PROpenLabel != "" && t.HasLabel(p.PROpenLabel) {
 		return true
 	}
-	return slices.Contains(startedStatuses, led.TaskStatus(t.ID))
+	status := led.TaskStatus(t.ID)
+	return status == StatusQueued || slices.Contains(startedStatuses, status)
 }
 
 // startedBy reports, for an open subtask, that the chain already started

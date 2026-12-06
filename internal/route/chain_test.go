@@ -168,14 +168,14 @@ func TestChainPauseFollowsTheRow(t *testing.T) {
 }
 
 // TestChainWaitsForASubtaskByItsRow pins that an open subtask whose row
-// shows its start happened holds the chain wherever its card is and
+// shows its start happened or waits (queued) holds the chain wherever its card is and
 // whatever its labels; one whose row is idle, with an old in-progress
 // label, does not: the next one starts.
 func TestChainWaitsForASubtaskByItsRow(t *testing.T) {
 	parent := &event.Task{ID: 40, ProjectID: 136, Labels: []string{"chain"}, Assignees: []string{"claude-opus"},
 		Buckets: []string{"Doing"}, Relations: event.Relations{Subtasks: []event.Related{{ID: 41}}}}
 	sub := event.Task{ID: 41, ProjectID: 136, Labels: []string{"in progress"}, Buckets: []string{"To-Do"}, Index: 1}
-	for _, status := range []string{route.StatusRunning, route.StatusReview, route.StatusWaitingOnYou} {
+	for _, status := range []string{route.StatusQueued, route.StatusRunning, route.StatusReview, route.StatusWaitingOnYou} {
 		led := replay.Ledger{Tasks: []replay.TaskStatus{{TaskID: 41, Status: status}}}
 		d := router().Decide(updated(t, task(40, 136, []string{"chain"})), route.State{Task: parent, Subtasks: []event.Task{sub}}, led)
 		if fd, _ := familyOf(d, run.VikunjaChain); fd.Reason != route.ReasonChainWaiting || len(fd.Actions) != 0 {

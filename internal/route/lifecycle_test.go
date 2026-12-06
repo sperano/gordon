@@ -250,6 +250,29 @@ func TestChainStoppedSubtaskHoldsWhileBlocked(t *testing.T) {
 	}
 }
 
+// TestChainWaitsForAnAnnouncedBlockedSubtask pins that a subtask whose
+// chain start was announced while it waits for its blockers (its row
+// queued) holds the chain as in flight: no stop notice, and the next
+// subtask does not start past it.
+func TestChainWaitsForAnAnnouncedBlockedSubtask(t *testing.T) {
+	r := router()
+	parent := &event.Task{ID: 40, ProjectID: 136, Labels: []string{"chain", "in progress"}, Assignees: []string{"claude-opus"},
+		Buckets: []string{"Doing"}, Relations: event.Relations{Subtasks: []event.Related{{ID: 41}, {ID: 42}}}}
+	waiting := event.Task{ID: 41, ProjectID: 136, Buckets: []string{"To-Do"}, Index: 1,
+		Relations: event.Relations{BlockedBy: []event.Related{{ID: 99, ProjectID: 136}}}}
+	next := event.Task{ID: 42, ProjectID: 136, Buckets: []string{"To-Do"}, Index: 2}
+	st := route.State{Task: parent, Subtasks: []event.Task{waiting, next}, Comments: []event.TaskComment{chainStartedComment(41)}}
+	led := replay.Ledger{Tasks: []replay.TaskStatus{{TaskID: 40, Status: route.StatusRunning}, {TaskID: 41, Status: route.StatusQueued}}}
+	d := r.Decide(updated(t, task(40, 136, []string{"chain"})), st, led)
+	fd, ok := familyOf(d, run.VikunjaChain)
+	if !ok || fd.Reason != route.ReasonChainWaiting {
+		t.Errorf("chain %+v (found %v), want chain-waiting", fd, ok)
+	}
+	if keys := replay.WriteKeys(d); len(keys) != 0 || len(starts(d)) != 0 {
+		t.Errorf("wrote %v, started %v, want nothing", keys, starts(d))
+	}
+}
+
 // TestChainTaskReadsOnlyAStepping pins which chain parents get their
 // subtasks read: only one the chain steps through (its row under way, or
 // a drag into Doing starting it; open, unheld, unblocked), never a done,

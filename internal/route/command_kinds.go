@@ -92,7 +92,9 @@ func (r Router) startAgent(fd *FamilyDecision, t event.Task, agent, fallback str
 // only assigns, and the start waits (ReasonBlocked). A chain step's run
 // also waits for its parent's auto-merge label, and once submitted posts
 // the parent's chain-started notice: queued in the decision that makes
-// the task running, it never lands before the row says it started.
+// the task running (or queued, when its start waits for its blockers,
+// which the chain counts in flight: inFlight), it never lands before the
+// row says the chain started it.
 func (r Router) startRun(fd *FamilyDecision, proj profile.Project, t event.Task, agent, fallback string, parent int64, led Ledger) {
 	variant, assign, ok := r.startAgent(fd, t, agent, fallback)
 	if !ok {
@@ -106,6 +108,13 @@ func (r Router) startRun(fd *FamilyDecision, proj profile.Project, t event.Task,
 	fd.Actions = append(fd.Actions, pre...)
 	if len(t.OpenBlockers()) > 0 {
 		fd.Outcome, fd.Reason = Act, ReasonBlocked
+		if parent != 0 {
+			note := chainStartedNotice(parent, t.ID)
+			if len(pre) > 0 {
+				note = note.WaitFor(pre[len(pre)-1])
+			}
+			fd.Actions = append(fd.Actions, note)
+		}
 		return
 	}
 	family, mode, _ := r.startMode(proj, t)

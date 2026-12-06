@@ -24,9 +24,10 @@ func (r Router) chainStart(t event.Task, parent int64) bool {
 // is requeued so its chain steps; when the start assigns the agent, the
 // update the assignment causes decides it instead, so the chain never
 // reads itself before its agent is set. A chain step (parent not 0) also
-// gets the chain label, its parent's auto-merge label and, unless it
-// waits for its blockers, the parent's chain-started notice, queued in
-// the decision that makes it running. It reports the requeue.
+// gets the chain label, its parent's auto-merge label and the parent's
+// chain-started notice, queued in the decision that makes it running, or
+// queued while it waits for its blockers (the chain counts a queued step
+// in flight: inFlight). It reports the requeue.
 func (r Router) startChain(fd *FamilyDecision, t event.Task, agent, fallback string, parent int64) bool {
 	p, target := r.Config.Policy, action.VikunjaTask(t.ID)
 	_, assign, ok := r.startAgent(fd, t, agent, fallback)
@@ -42,7 +43,7 @@ func (r Router) startChain(fd *FamilyDecision, t event.Task, agent, fallback str
 	}
 	steps = append(steps, r.chainSync(t, parent)...)
 	blocked := len(t.OpenBlockers()) > 0
-	if parent != 0 && !blocked {
+	if parent != 0 {
 		steps = append(steps, chainStartedNotice(parent, t.ID))
 	}
 	fd.Outcome, fd.Reason, fd.Actions = Act, ReasonChainStart, chained(steps)

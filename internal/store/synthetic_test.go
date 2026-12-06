@@ -124,11 +124,12 @@ func TestCompleteQueuesAReReview(t *testing.T) {
 // TestCompleteQueuesChainStarts: a family's start commands are queued in
 // the decision's transaction as Gordon's own commands, keyed by the
 // deciding delivery, which the worker role may insert and the router
-// parses back; one Validate refuses is skipped; a second decision of the
-// same delivery queues nothing more.
+// parses back; one Validate refuses is skipped; the decision is recorded
+// executed though it has no run or action; the same start enqueued again
+// is not stored again.
 func TestCompleteQueuesChainStarts(t *testing.T) {
 	s, dbURL := storetest.Open(t)
-	accept(t, s, "k1")
+	id := accept(t, s, "k1")
 	dec := route.Decision{Outcome: route.Act, DeliveryKey: "k1", Families: []route.FamilyDecision{
 		{Outcome: route.Act, Starts: []route.Start{{TaskID: 0, Chain: 40}, {TaskID: 41, Agent: "claude-opus", Chain: 40}}}}}
 	if _, err := s.Complete(ctx, claimOne(t, s, "w").Lease, dec); err != nil {
@@ -143,6 +144,11 @@ func TestCompleteQueuesChainStarts(t *testing.T) {
 	}
 	if got := count(t, dbURL, `SELECT count(*) FROM inbox WHERE source = 'command'`); got != 1 {
 		t.Fatalf("%d commands queued, want only the valid start", got)
+	}
+	var executed bool
+	storetest.QueryRow(t, dbURL, `SELECT executed FROM decisions WHERE inbox_id = $1`, []any{id}, &executed)
+	if !executed {
+		t.Fatal("decision recorded not executed, want executed: it queued a start")
 	}
 	it := claimOne(t, s, "w")
 	ev, err := event.Parse(it.Delivery())

@@ -141,17 +141,22 @@ func TestCompleteSecondDeliveryOfARequestQueuesNothing(t *testing.T) {
 	if _, err := s.Complete(ctx, items[0].Lease, dispatch()); err != nil {
 		t.Fatal(err)
 	}
-	got, err := s.Complete(ctx, items[1].Lease, dispatch())
+	again := dispatch()
+	again.Families[0].Starts = []route.Start{{TaskID: 41, Agent: "claude-opus", Chain: 40}}
+	got, err := s.Complete(ctx, items[1].Lease, again)
 	if err != nil {
 		t.Fatal(err)
 	}
 	fd := got.Families[0]
 	if got.Outcome != route.Duplicate || got.Reason != route.ReasonRequestHandled || fd.Outcome != route.Duplicate ||
-		len(fd.Runs) != 0 || len(fd.Actions) != 0 {
+		len(fd.Runs) != 0 || len(fd.Actions) != 0 || len(fd.Starts) != 0 {
 		t.Fatalf("second decision = %+v, want a duplicate of the handled request with nothing queued", got)
 	}
 	if n := count(t, dbURL, `SELECT count(*) FROM actions WHERE inbox_id = $1`, second); n != 0 {
 		t.Fatalf("%d actions queued for the second delivery, want none (no second reaction)", n)
+	}
+	if n := count(t, dbURL, `SELECT count(*) FROM inbox WHERE source = 'command'`); n != 0 {
+		t.Fatalf("%d start commands queued for the second delivery, want none", n)
 	}
 	var holder int64
 	storetest.QueryRow(t, dbURL, `SELECT inbox_id FROM requests WHERE request_key = 'vikunja/comment/1'`, nil, &holder)
