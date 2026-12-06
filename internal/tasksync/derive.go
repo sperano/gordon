@@ -30,7 +30,8 @@ var taskModes = map[profile.Mode]store.TaskMode{
 }
 
 // Derive is the task row and relations of t, a task of proj. Effort is
-// left empty (the agent's default): Vikunja has no per-task effort.
+// left empty: Vikunja has no per-task effort, so a new task takes its
+// project's default and an existing one keeps its own (store.SyncTasks).
 func Derive(cfg profile.Config, proj profile.Project, t event.Task) (store.TaskRow, []store.TaskRelation) {
 	row := store.TaskRow{
 		VikunjaID: t.ID, Project: proj.Name, Title: t.Title,

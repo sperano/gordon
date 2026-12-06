@@ -1,0 +1,100 @@
+package store
+
+import (
+	"context"
+	"errors"
+	"fmt"
+	"time"
+
+	"github.com/jackc/pgx/v5"
+)
+
+// ProjectSettings are a project's defaults (the project_settings row): a
+// new task inherits DefaultAgent and DefaultEffort when Vikunja gives it
+// none. An empty DefaultEffort is NULL, the agent's own default; a
+// ConcurrencySlots of 0 is unbounded.
+type ProjectSettings struct {
+	Project          string
+	DefaultAgent     string
+	DefaultMode      TaskMode
+	DefaultEffort    string
+	Reviewers        []string
+	ConcurrencySlots int
+	// UpdatedAt is set by the store; writes ignore it.
+	UpdatedAt time.Time
+}
+
+// ErrNoProjectSettings reports a project without a settings row.
+var ErrNoProjectSettings = errors.New("project has no settings")
+
+// projectSettingsColumns are the columns readProjectSettings scans, in
+// its order.
+const projectSettingsColumns = `project, default_agent, default_mode, coalesce(default_effort, ''), reviewers,
+	concurrency_slots, updated_at`
+
+// SeedProjectSettings inserts each project's settings unless the project
+// already has a row (an edited row is never overwritten) and returns how
+// many it inserted.
+func (s *Store) SeedProjectSettings(ctx context.Context, seeds []ProjectSettings) (int, error) {
+	var inserted int
+	err := pgx.BeginFunc(ctx, s.pool, func(tx pgx.Tx) error {
+		for _, p := range seeds {
+			tag, err := tx.Exec(ctx, `INSERT INTO project_settings
+					(project, default_agent, default_mode, default_effort, reviewers, concurrency_slots)
+				VALUES ($1, $2, $3, nullif($4, ''), $5, $6) ON CONFLICT (project) DO NOTHING`,
+				p.Project, p.DefaultAgent, string(p.DefaultMode), p.DefaultEffort, nonNil(p.Reviewers),
+				p.ConcurrencySlots)
+			if err != nil {
+				return fmt.Errorf("seeding project %s: %w", p.Project, err)
+			}
+			inserted += int(tag.RowsAffected())
+		}
+		return nil
+	})
+	if err != nil {
+		return 0, err
+	}
+	return inserted, nil
+}
+
+// ProjectSettings reads a project's settings; ErrNoProjectSettings when
+// it has none.
+func (s *Store) ProjectSettings(ctx context.Context, project string) (ProjectSettings, error) {
+	return readProjectSettings(s.pool.QueryRow(ctx,
+		"SELECT "+projectSettingsColumns+" FROM project_settings WHERE project = $1", project))
+}
+
+// UpdateProjectSettings replaces the settings of p.Project and returns
+// the stored row; ErrNoProjectSettings when the project has none (only
+// the seed creates a row).
+func (s *Store) UpdateProjectSettings(ctx context.Context, p ProjectSettings) (ProjectSettings, error) {
+	return readProjectSettings(s.pool.QueryRow(ctx, `UPDATE project_settings SET default_agent = $2,
+			default_mode = $3, default_effort = nullif($4, ''), reviewers = $5, concurrency_slots = $6,
+			updated_at = now()
+		WHERE project = $1 RETURNING `+projectSettingsColumns,
+		p.Project, p.DefaultAgent, string(p.DefaultMode), p.DefaultEffort, nonNil(p.Reviewers), p.ConcurrencySlots))
+}
+
+func readProjectSettings(row pgx.Row) (ProjectSettings, error) {
+	var p ProjectSettings
+	var mode string
+	err := row.Scan(&p.Project, &p.DefaultAgent, &mode, &p.DefaultEffort, &p.Reviewers, &p.ConcurrencySlots,
+		&p.UpdatedAt)
+	if errors.Is(err, pgx.ErrNoRows) {
+		return ProjectSettings{}, ErrNoProjectSettings
+	}
+	if err != nil {
+		return ProjectSettings{}, err
+	}
+	p.DefaultMode = TaskMode(mode)
+	return p, nil
+}
+
+// nonNil is names, or an empty list for nil: pgx sends a nil slice as
+// NULL, which the NOT NULL reviewers column refuses.
+func nonNil(names []string) []string {
+	if names == nil {
+		return []string{}
+	}
+	return names
+}

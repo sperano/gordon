@@ -27,6 +27,11 @@ type Receiver struct {
 	// TrustedProxies are the webhook ingress's addresses: a request from
 	// one is charged to the client its X-Forwarded-For names.
 	TrustedProxies intake.Proxies
+	// V2TokenFile holds the bearer token of the /v2/ project settings
+	// routes, "" while they are off; Routing, read only then, is the
+	// routing configuration their edits are checked against.
+	V2TokenFile string
+	Routing     profile.Config
 }
 
 // keyVars names each source's key file variable.
@@ -73,6 +78,7 @@ func LoadReceiver(env Getenv) (Receiver, error) {
 	if len(c.KeyFiles) == 0 {
 		r.fail("no source key file set (GORDON_VIKUNJA_KEY_FILE, GORDON_GITHUB_KEY_FILE, ...)")
 	}
+	c.V2TokenFile, c.Routing = r.v2Settings()
 	return c, r.err()
 }
 

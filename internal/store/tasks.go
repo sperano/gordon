@@ -49,7 +49,9 @@ const (
 )
 
 // TaskRow is a task's typed fields, keyed by its Vikunja task id. An
-// empty Agent or Effort is NULL: the default applies.
+// empty Agent or Effort is "none given": a new task inherits its
+// project's default (NULL without project settings), an existing one
+// keeps what it has.
 type TaskRow struct {
 	VikunjaID   int64
 	Project     string
@@ -155,6 +157,15 @@ func lastPerTask(rows []TaskRow) []TaskRow {
 	return out
 }
 
+// taskColumns are the unnest arguments upsertTasks binds, as u(...).
+const taskColumns = `unnest($1::bigint[], $2::text[], $3::text[], $4::text[], $5::text[], $6::text[], $7::text[],
+	$8::boolean[], $9::boolean[]) WITH ORDINALITY AS u(v, p, ti, s, m, a, e, l, ms, ord)`
+
+// upsertTasks inserts the rows of new tasks, an empty agent or effort
+// inheriting their project's settings (NULL when it has none), then
+// updates the existing ones: there an empty agent or effort keeps the
+// row's, since Vikunja cannot say "the default". It returns how many rows
+// it inserted or changed.
 func upsertTasks(ctx context.Context, tx pgx.Tx, rows []TaskRow) (int, error) {
 	var (
 		ids                                    []int64
@@ -168,19 +179,29 @@ func upsertTasks(ctx context.Context, tx pgx.Tx, rows []TaskRow) (int, error) {
 		ags, efforts = append(ags, r.Agent), append(efforts, r.Effort)
 		locals, manuals = append(locals, r.Local), append(manuals, r.ManualSteps)
 	}
-	tag, err := tx.Exec(ctx, `INSERT INTO tasks AS t
+	args := []any{ids, projects, titles, statuses, modes, ags, efforts, locals, manuals}
+	inserted, err := tx.Exec(ctx, `INSERT INTO tasks
 			(vikunja_id, project, title, status, mode, agent, effort, flag_local, flag_manual_steps)
-		SELECT v, p, ti, s, m, nullif(a, ''), nullif(e, ''), l, ms
-		FROM unnest($1::bigint[], $2::text[], $3::text[], $4::text[], $5::text[], $6::text[], $7::text[],
-			$8::boolean[], $9::boolean[]) AS u(v, p, ti, s, m, a, e, l, ms)
-		ON CONFLICT (vikunja_id) DO UPDATE SET project = excluded.project, title = excluded.title,
-			status = excluded.status, mode = excluded.mode, agent = excluded.agent, effort = excluded.effort,
-			flag_local = excluded.flag_local, flag_manual_steps = excluded.flag_manual_steps, updated_at = now()
-		WHERE (t.project, t.title, t.status, t.mode, t.agent, t.effort, t.flag_local, t.flag_manual_steps)
-			IS DISTINCT FROM (excluded.project, excluded.title, excluded.status, excluded.mode, excluded.agent,
-				excluded.effort, excluded.flag_local, excluded.flag_manual_steps)`,
-		ids, projects, titles, statuses, modes, ags, efforts, locals, manuals)
-	return int(tag.RowsAffected()), err
+		SELECT v, p, ti, s, m, coalesce(nullif(a, ''), ps.default_agent), coalesce(nullif(e, ''), ps.default_effort),
+			l, ms
+		FROM `+taskColumns+` LEFT JOIN project_settings ps ON ps.project = u.p
+		ORDER BY ord
+		ON CONFLICT (vikunja_id) DO NOTHING`, args...)
+	if err != nil {
+		return 0, err
+	}
+	updated, err := tx.Exec(ctx, `UPDATE tasks t SET project = u.p, title = u.ti, status = u.s, mode = u.m,
+			agent = coalesce(nullif(u.a, ''), t.agent), effort = coalesce(nullif(u.e, ''), t.effort),
+			flag_local = u.l, flag_manual_steps = u.ms, updated_at = now()
+		FROM `+taskColumns+`
+		WHERE t.vikunja_id = u.v
+			AND (t.project, t.title, t.status, t.mode, t.agent, t.effort, t.flag_local, t.flag_manual_steps)
+			IS DISTINCT FROM (u.p, u.ti, u.s, u.m, coalesce(nullif(u.a, ''), t.agent),
+				coalesce(nullif(u.e, ''), t.effort), u.l, u.ms)`, args...)
+	if err != nil {
+		return 0, err
+	}
+	return int(inserted.RowsAffected() + updated.RowsAffected()), nil
 }
 
 // edge is a relation by Gordon task id.
