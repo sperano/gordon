@@ -146,7 +146,7 @@ func TestTaskMode(t *testing.T) {
 		{"discuss over ops", hollingsworth, []string{opsLabel, "discuss"}, profile.ModeDiscuss},
 		{"ops", hollingsworth, []string{opsLabel}, profile.ModeOps},
 		{"aws-apply", hollingsworth, []string{awsApplyLabel}, profile.ModeAWSApply},
-		{"conflict takes the first", hollingsworth, []string{awsApplyLabel, opsLabel}, profile.ModeOps},
+		{"conflict takes the configured first mode", hollingsworth, []string{awsApplyLabel, opsLabel}, profile.ModeOps},
 		{"uncovered project", vigie, []string{opsLabel}, profile.ModeImplement},
 	}
 	for _, c := range cases {

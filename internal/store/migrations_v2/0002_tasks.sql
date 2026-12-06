@@ -1,8 +1,11 @@
 -- The typed task row (nextgen Gordon M1.1): one row per task, its state
 -- as fields instead of Vikunja labels and buckets. id is the Gordon id;
 -- vikunja_id the Vikunja task it mirrors. Until Vikunja becomes a
--- projection, the worker's task sync derives every field from Vikunja's
--- labels, buckets and assignees (internal/tasksync).
+-- projection, the worker's task sync derives the status, mode, agent and
+-- flags from Vikunja's labels, buckets and assignees (mode through the
+-- router's start mode, which also reads the creator), the project from
+-- the routing configuration and the title from the task; effort stays
+-- NULL until project settings exist (internal/tasksync).
 CREATE TABLE tasks (
     id                bigint      GENERATED ALWAYS AS IDENTITY PRIMARY KEY,
     vikunja_id        bigint      NOT NULL UNIQUE CHECK (vikunja_id > 0),

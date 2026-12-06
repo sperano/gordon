@@ -14,7 +14,8 @@ type Lifecycle struct {
 	// this stage. Re-read on every write, so a rotated Secret applies
 	// without a restart.
 	WriteTokenFile string
-	// ReconcileInterval paces the Vikunja reconciliation (0: off).
+	// ReconcileInterval paces the Vikunja reconciliation and the task
+	// sync (0: both off).
 	ReconcileInterval time.Duration
 	// Lookback and RedispatchAfter bound the owner requests recovered.
 	Lookback, RedispatchAfter time.Duration

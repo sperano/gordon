@@ -61,8 +61,9 @@ type Metrics struct {
 	VikunjaReconcileQueued prometheus.Counter
 	GitHubReconciles       *prometheus.CounterVec
 	GitHubReconcileQueued  prometheus.Counter
-	// TaskSyncs and TaskSyncChanged are the task sync's passes and the
-	// task rows it inserted or changed.
+	// TaskSyncs and TaskSyncChanged are the task sync's passes, by
+	// result (tasksync.ResultOK, ...), and the task rows it inserted or
+	// changed.
 	TaskSyncs       *prometheus.CounterVec
 	TaskSyncChanged prometheus.Counter
 	// LimitRestarts counts the limit restart pass's decisions about

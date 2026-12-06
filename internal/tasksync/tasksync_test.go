@@ -67,6 +67,19 @@ type fakeStore struct {
 	rels                       []store.TaskRelation
 	closes                     []closeCall
 	changed, closed            int
+	// held makes WithTaskSyncPass report another replica's pass; lockErr
+	// fails it.
+	held    bool
+	lockErr error
+	passes  int
+}
+
+func (f *fakeStore) WithTaskSyncPass(ctx context.Context, fn func(context.Context) error) (bool, error) {
+	if f.lockErr != nil || f.held {
+		return false, f.lockErr
+	}
+	f.passes++
+	return true, fn(ctx)
 }
 
 func (f *fakeStore) SyncTasks(_ context.Context, rows []store.TaskRow, rels []store.TaskRelation) (int, error) {
@@ -169,6 +182,97 @@ func TestPassReadsAtMostMaxReads(t *testing.T) {
 	}
 }
 
+// TestPassRotatesReads: each pass reads the MaxReads open rows after the
+// last one the previous pass read, wrapping around, so rows whose reads
+// keep failing cannot starve the rest.
+func TestPassRotatesReads(t *testing.T) {
+	const extra = 2
+	v := &fakeVikunja{tasks: map[int64]event.Task{}, errs: map[int64]error{}}
+	st := &fakeStore{}
+	for id := int64(1); id <= MaxReads+extra; id++ {
+		st.open = append(st.open, id)
+		v.errs[id] = &upstream.Error{Provider: upstream.ProviderVikunja, Class: upstream.Unavailable}
+	}
+	s, _ := syncer(v, st, config())
+	for range 2 {
+		if err := s.Once(ctx); err != nil {
+			t.Fatal(err)
+		}
+	}
+	var want []int64
+	for id := int64(1); id <= MaxReads; id++ {
+		want = append(want, id)
+	}
+	want = append(want, MaxReads+1, MaxReads+2)
+	for id := int64(1); id <= MaxReads-extra; id++ {
+		want = append(want, id)
+	}
+	if !reflect.DeepEqual(v.reads, want) {
+		t.Fatalf("reads %v, want %v", v.reads, want)
+	}
+}
+
+func TestReadWindow(t *testing.T) {
+	var open []int64
+	for id := int64(10); id < 10+MaxReads+5; id++ {
+		open = append(open, id)
+	}
+	cases := []struct {
+		name  string
+		open  []int64
+		after int64
+		first int64
+		last  int64
+	}{
+		{"from the start", open, 0, 10, 10 + MaxReads - 1},
+		{"after a read id", open, 12, 13, 13 + MaxReads - 1},
+		{"after a gone id", open, 11 + MaxReads + 10, 10, 10 + MaxReads - 1},
+		{"wraps around", open, 10 + MaxReads, 11 + MaxReads, 10 + MaxReads - 5},
+	}
+	for _, c := range cases {
+		t.Run(c.name, func(t *testing.T) {
+			got := readWindow(c.open, c.after)
+			if len(got) != MaxReads || got[0] != c.first || got[MaxReads-1] != c.last {
+				t.Fatalf("readWindow(after %d) = %v, want %d ids from %d to %d", c.after, got, MaxReads, c.first, c.last)
+			}
+		})
+	}
+	if got := readWindow([]int64{3, 5}, 4); !reflect.DeepEqual(got, []int64{3, 5}) {
+		t.Fatalf("short window = %v, want all of [3 5]", got)
+	}
+}
+
+// TestPassSkippedWhileAnotherRuns: while another replica's pass holds
+// the lock, the pass neither reads nor writes and counts as skipped.
+func TestPassSkippedWhileAnotherRuns(t *testing.T) {
+	v := &fakeVikunja{listed: []event.Task{{ID: 1, ProjectID: hollingsworthID}}}
+	st := &fakeStore{held: true}
+	s, _ := syncer(v, st, config())
+	if err := s.Once(ctx); err != nil {
+		t.Fatal(err)
+	}
+	if len(v.filters) != 0 || st.rows != nil {
+		t.Fatalf("listed %q, wrote %+v; want nothing", v.filters, st.rows)
+	}
+	if runs(s, ResultSkipped) != 1 || runs(s, ResultOK) != 0 || runs(s, ResultError) != 0 {
+		t.Fatal("pass not counted as skipped")
+	}
+}
+
+// TestPassRunsUnderTheLock: a pass's reads and writes run inside the
+// pass lock.
+func TestPassRunsUnderTheLock(t *testing.T) {
+	v := &fakeVikunja{listed: []event.Task{{ID: 1, ProjectID: hollingsworthID}}}
+	st := &fakeStore{}
+	s, _ := syncer(v, st, config())
+	if err := s.Once(ctx); err != nil {
+		t.Fatal(err)
+	}
+	if st.passes != 1 || len(st.rows) != 1 {
+		t.Fatalf("passes %d, rows %+v; want one locked pass writing task 1", st.passes, st.rows)
+	}
+}
+
 // TestPassWithoutProjectsDoesNothing: no configured project, no read.
 func TestPassWithoutProjectsDoesNothing(t *testing.T) {
 	cfg := config()
@@ -198,6 +302,7 @@ func TestPassErrors(t *testing.T) {
 		{"open rows", &fakeVikunja{}, &fakeStore{openErr: boom}, "open task rows: boom", false},
 		{"write", &fakeVikunja{}, &fakeStore{syncErr: boom}, "writing task rows: boom", false},
 		{"close", &fakeVikunja{}, &fakeStore{closeErr: boom}, "closing task rows: boom", true},
+		{"lock", &fakeVikunja{}, &fakeStore{lockErr: errors.New("task sync pass lock: boom")}, "task sync pass lock: boom", false},
 	}
 	for _, c := range cases {
 		t.Run(c.name, func(t *testing.T) {

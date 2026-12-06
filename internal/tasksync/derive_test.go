@@ -14,6 +14,8 @@ const (
 	taskID          = 40
 	opsLabel        = "ops"
 	queuedLabel     = "queued"
+	awsLabel        = "aws-apply"
+	ansibleLabel    = "ansible-apply"
 )
 
 // config is the defaults with the ops mode on for hollingsworth and a
@@ -23,6 +25,10 @@ func config() profile.Config {
 	cfg.Policy.OpsLabel, cfg.Policy.OpsOwner = opsLabel, "eric"
 	cfg.Policy.OpsProjects = []string{"hollingsworth"}
 	cfg.Policy.QueuedLabel = queuedLabel
+	cfg.Policy.AWSApplyLabel, cfg.Policy.AWSApplyOwner = awsLabel, "eric"
+	cfg.Policy.AWSApplyProjects = []string{"hollingsworth"}
+	cfg.Policy.AnsibleApplyLabel, cfg.Policy.AnsibleApplyOwner = ansibleLabel, "eric"
+	cfg.Policy.AnsibleApplyProjects = []string{"hollingsworth"}
 	return cfg
 }
 
@@ -43,6 +49,8 @@ func TestStatus(t *testing.T) {
 		{"review bucket", event.Task{Labels: []string{"in progress"}, Buckets: []string{"Review"}}, store.StatusReview, nil},
 		{"pr open", event.Task{Labels: []string{"in progress", "pr open"}, Buckets: []string{"Doing"}}, store.StatusReview, nil},
 		{"queued label", event.Task{Labels: []string{"in progress", queuedLabel}, Buckets: []string{"Doing"}},
+			store.StatusQueued, nil},
+		{"queued label, not started", event.Task{Labels: []string{queuedLabel}, Buckets: []string{"To-Do"}},
 			store.StatusQueued, nil},
 		{"started with an open blocker", event.Task{Buckets: []string{"Doing"}}, store.StatusQueued, blocker},
 		{"started, blocker done", event.Task{Buckets: []string{"Doing"}}, store.StatusRunning, doneBlocker},
@@ -113,6 +121,8 @@ func TestDerive(t *testing.T) {
 		{"discuss with flags", []string{"discuss", LocalLabel, ManualStepsLabel},
 			store.TaskRow{Status: store.StatusBacklog, Mode: store.ModeDiscuss, Local: true, ManualSteps: true}},
 		{"ops", []string{opsLabel}, store.TaskRow{Status: store.StatusBacklog, Mode: store.ModeOps}},
+		{"aws-apply", []string{awsLabel}, store.TaskRow{Status: store.StatusBacklog, Mode: store.ModeAWSApply}},
+		{"ansible-apply", []string{ansibleLabel}, store.TaskRow{Status: store.StatusBacklog, Mode: store.ModeAnsibleApply}},
 	}
 	for _, c := range cases {
 		t.Run(c.name, func(t *testing.T) {

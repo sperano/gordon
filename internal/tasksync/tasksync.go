@@ -22,6 +22,8 @@ const MaxReads = 25
 const (
 	ResultOK    = "ok"
 	ResultError = "error"
+	// ResultSkipped is a pass another replica's running pass held off.
+	ResultSkipped = "skipped"
 )
 
 // Vikunja reads the tasks a pass derives rows from.
@@ -35,6 +37,9 @@ type Store interface {
 	SyncTasks(ctx context.Context, rows []store.TaskRow, rels []store.TaskRelation) (int, error)
 	CloseTasks(ctx context.Context, vikunjaIDs []int64, status store.TaskStatus) (int, error)
 	OpenTasks(ctx context.Context) ([]int64, error)
+	// WithTaskSyncPass runs fn under the pass lock and reports true, or
+	// reports false when another replica's pass holds it.
+	WithTaskSyncPass(ctx context.Context, fn func(context.Context) error) (bool, error)
 }
 
 // Syncer derives the configured projects' task rows from Vikunja.
@@ -44,12 +49,28 @@ type Syncer struct {
 	Config  profile.Config
 	Metrics *metrics.Metrics
 	Log     *slog.Logger
+
+	// readAfter is the last Vikunja id the previous pass read one by
+	// one: the next pass's reads start after it, so rows that keep
+	// failing cannot hold the others past MaxReads.
+	readAfter int64
 }
 
-// Once runs one pass, counted and logged.
+// Once runs one pass under the task sync pass lock, counted and logged;
+// it skips the pass while another replica's holds the lock, so a stale
+// Vikunja snapshot never overwrites a newer one.
 func (s *Syncer) Once(ctx context.Context) error {
-	n, err := s.pass(ctx)
+	var n int
+	ran, err := s.Store.WithTaskSyncPass(ctx, func(ctx context.Context) error {
+		var err error
+		n, err = s.pass(ctx)
+		return err
+	})
 	s.Metrics.TaskSyncChanged.Add(float64(n))
+	if err == nil && !ran {
+		s.Metrics.TaskSyncs.WithLabelValues(ResultSkipped).Inc()
+		return nil
+	}
 	if err != nil {
 		s.Metrics.TaskSyncs.WithLabelValues(ResultError).Inc()
 		s.Log.Warn("task sync failed", "error", err)
@@ -103,8 +124,9 @@ func (s *Syncer) pass(ctx context.Context) (int, error) {
 	return changed + closed, nil
 }
 
-// left reads the open rows' tasks that listed lacks (the first MaxReads,
-// by id): the tasks read, and the ids of those Vikunja no longer has
+// left reads the open rows' tasks that listed lacks (MaxReads of them, by
+// id, starting after the last one the previous pass read and wrapping
+// around): the tasks read, and the ids of those Vikunja no longer has
 // (their rows become won't do, as do the rows of tasks moved out of the
 // configured projects).
 // A failed read is logged and retried next pass.
@@ -118,7 +140,11 @@ func (s *Syncer) left(ctx context.Context, listed []event.Task) (tasks []event.T
 		seen[t.ID] = true
 	}
 	open = slices.DeleteFunc(open, func(id int64) bool { return seen[id] })
-	for _, id := range open[:min(len(open), MaxReads)] {
+	batch := readWindow(open, s.readAfter)
+	if len(batch) > 0 {
+		s.readAfter = batch[len(batch)-1]
+	}
+	for _, id := range batch {
 		t, err := s.Vikunja.Task(ctx, id)
 		switch {
 		case upstream.ClassOf(err) == upstream.NotFound:
@@ -130,6 +156,16 @@ func (s *Syncer) left(ctx context.Context, listed []event.Task) (tasks []event.T
 		}
 	}
 	return tasks, gone, nil
+}
+
+// readWindow is the MaxReads ids of open (ascending) that follow after,
+// wrapping around to the lowest.
+func readWindow(open []int64, after int64) []int64 {
+	if len(open) <= MaxReads {
+		return open
+	}
+	i, _ := slices.BinarySearch(open, after+1)
+	return append(slices.Clone(open[i:]), open[:i]...)[:MaxReads]
 }
 
 func (s *Syncer) projectIDs() string {

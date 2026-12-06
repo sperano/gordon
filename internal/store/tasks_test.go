@@ -1,6 +1,7 @@
 package store_test
 
 import (
+	"context"
 	"errors"
 	"reflect"
 	"testing"
@@ -40,15 +41,37 @@ func relations(t *testing.T, dbURL string) []store.TaskRelation {
 	return out
 }
 
+// agentEffortNull reports whether a task row's agent and effort columns
+// are NULL in the database (TaskByVikunjaID reads NULL as "").
+func agentEffortNull(t *testing.T, dbURL string, vikunjaID int64) (agent, effort bool) {
+	t.Helper()
+	conn, err := pgx.Connect(ctx, dbURL)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer conn.Close(ctx)
+	if err := conn.QueryRow(ctx, `SELECT agent IS NULL, effort IS NULL FROM tasks WHERE vikunja_id = $1`, vikunjaID).
+		Scan(&agent, &effort); err != nil {
+		t.Fatal(err)
+	}
+	return agent, effort
+}
+
 // TestSyncTasksUpserts: a new row is inserted with NULL agent and effort
 // for empty ones, the last row of a task wins, an unchanged row counts
 // nothing and a changed one is rewritten.
 func TestSyncTasksUpserts(t *testing.T) {
-	s, _ := storetest.Open(t)
+	s, dbURL := storetest.Open(t)
 	full := store.TaskRow{VikunjaID: 1, Project: "gordon", Title: "Full", Status: store.StatusRunning,
 		Mode: store.ModeDiscuss, Agent: "claude-opus", Effort: "high", Local: true, ManualSteps: true}
 	if n, err := s.SyncTasks(ctx, []store.TaskRow{taskRow(1, store.StatusBacklog), full, taskRow(2, store.StatusBacklog)}, nil); n != 2 || err != nil {
 		t.Fatalf("SyncTasks = %d, %v; want the 2 tasks inserted", n, err)
+	}
+	if a, e := agentEffortNull(t, dbURL, 2); !a || !e {
+		t.Fatalf("task 2 agent NULL %v, effort NULL %v; want both NULL", a, e)
+	}
+	if a, e := agentEffortNull(t, dbURL, 1); a || e {
+		t.Fatalf("task 1 agent NULL %v, effort NULL %v; want both set", a, e)
 	}
 	if _, got, err := s.TaskByVikunjaID(ctx, 1); err != nil || got != full {
 		t.Fatalf("task 1 = %+v, %v; want the last row %+v", got, err, full)
@@ -63,6 +86,9 @@ func TestSyncTasksUpserts(t *testing.T) {
 	}
 	if _, got, err := s.TaskByVikunjaID(ctx, 1); err != nil || got != cleared {
 		t.Fatalf("task 1 = %+v, %v; want %+v", got, err, cleared)
+	}
+	if a, e := agentEffortNull(t, dbURL, 1); !a || !e {
+		t.Fatalf("cleared task 1 agent NULL %v, effort NULL %v; want both NULL", a, e)
 	}
 	if _, _, err := s.TaskByVikunjaID(ctx, 3); !errors.Is(err, pgx.ErrNoRows) {
 		t.Fatalf("missing task read = %v, want no rows", err)
@@ -122,6 +148,60 @@ func TestSyncTasksReplacesRelations(t *testing.T) {
 	}
 	if got := relations(t, dbURL); !reflect.DeepEqual(got, want) {
 		t.Fatalf("relations %+v, want %+v", got, want)
+	}
+}
+
+// TestSyncTasksRemovesRelationsThroughTheOtherTask: a relation stored on
+// an unsynced task whose other task is synced is deleted when the synced
+// task's relations lack it; the unsynced task's other relations stay.
+func TestSyncTasksRemovesRelationsThroughTheOtherTask(t *testing.T) {
+	s, dbURL := storetest.Open(t)
+	all := []store.TaskRow{taskRow(2, store.StatusBacklog), taskRow(4, store.StatusBacklog), taskRow(5, store.StatusBacklog)}
+	first := []store.TaskRelation{
+		{Task: 4, Kind: store.RelationBlockedBy, Other: 2},
+		{Task: 4, Kind: store.RelationBlockedBy, Other: 5},
+	}
+	if _, err := s.SyncTasks(ctx, all, first); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := s.SyncTasks(ctx, all[:1], nil); err != nil {
+		t.Fatal(err)
+	}
+	want := []store.TaskRelation{{Task: 4, Kind: store.RelationBlockedBy, Other: 5}}
+	if got := relations(t, dbURL); !reflect.DeepEqual(got, want) {
+		t.Fatalf("relations %+v, want %+v", got, want)
+	}
+}
+
+// TestWithTaskSyncPass: fn runs under the lock; while another session
+// holds it, fn does not run and the pass reports false; fn's error is
+// returned.
+func TestWithTaskSyncPass(t *testing.T) {
+	s, dbURL := storetest.Open(t)
+	boom := errors.New("boom")
+	ran, err := s.WithTaskSyncPass(ctx, func(context.Context) error { return boom })
+	if !ran || !errors.Is(err, boom) {
+		t.Fatalf("WithTaskSyncPass = %v, %v; want ran with fn's error", ran, err)
+	}
+	holder, err := pgx.Connect(ctx, dbURL)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer holder.Close(ctx)
+	if _, err := holder.Exec(ctx, "SELECT pg_advisory_lock($1)", store.TaskPassLockKey); err != nil {
+		t.Fatal(err)
+	}
+	called := false
+	ran, err = s.WithTaskSyncPass(ctx, func(context.Context) error { called = true; return nil })
+	if ran || err != nil || called {
+		t.Fatalf("WithTaskSyncPass while held = %v, %v (fn called %v); want skipped", ran, err, called)
+	}
+	if _, err := holder.Exec(ctx, "SELECT pg_advisory_unlock($1)", store.TaskPassLockKey); err != nil {
+		t.Fatal(err)
+	}
+	ran, err = s.WithTaskSyncPass(ctx, func(context.Context) error { called = true; return nil })
+	if !ran || err != nil || !called {
+		t.Fatalf("WithTaskSyncPass after release = %v, %v (fn called %v); want ran", ran, err, called)
 	}
 }
 
