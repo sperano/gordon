@@ -244,6 +244,12 @@ func (p *Processor) complete(ctx context.Context, log *slog.Logger, it store.Ite
 		attrs = append(attrs, slog.Group(string(f.Family), "outcome", string(f.Outcome), "reason", f.Reason,
 			"executed", executed, "runs", runNames(f.Runs), "actions", len(f.Actions)))
 	}
+	if pr := rec.Projection; pr != nil {
+		p.Metrics.Decisions.WithLabelValues(source, metrics.Bound(string(pr.Family), families),
+			metrics.Bound(string(pr.Outcome), metrics.Outcomes), strconv.FormatBool(len(pr.Actions) > 0)).Inc()
+		attrs = append(attrs, slog.Group(string(pr.Family), "outcome", string(pr.Outcome),
+			"executed", len(pr.Actions) > 0, "actions", len(pr.Actions)))
+	}
 	log.Info("decided", attrs...)
 	return true
 }
