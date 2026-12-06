@@ -116,6 +116,20 @@
           }
         ]
       }
-    ]
+    ],
+    "status_change": {
+      "task_id": 4302,
+      "status": "running",
+      "from": [
+        "backlog",
+        "queued",
+        "waiting_on_you"
+      ],
+      "seed": {
+        "project": "hollingsworth",
+        "title": "",
+        "mode": "discuss"
+      }
+    }
   }
 }

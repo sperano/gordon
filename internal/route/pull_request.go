@@ -62,7 +62,7 @@ func (r Router) pullRequest(ev event.Event, st State, led Ledger) Decision {
 	if reviews {
 		out = append(out, r.review(ev, proj, *st.PullRequest, led))
 	}
-	fd, bind, linked := r.taskLink(ev, proj, st)
+	fd, bind, status, linked := r.taskLink(ev, proj, st)
 	if linked {
 		out = append(out, fd)
 	}
@@ -72,7 +72,7 @@ func (r Router) pullRequest(ev event.Event, st State, led Ledger) Decision {
 	if len(out) == 0 {
 		return Decision{Outcome: Ignore, Reason: ReasonActionNotRouted}
 	}
-	dec := Decision{Families: out}
+	dec := Decision{Families: out, StatusChange: status}
 	if bind != nil {
 		// The steps family decides the task again once the binding is
 		// recorded: the steps wait for the owner's go from then on.

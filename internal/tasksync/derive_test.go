@@ -6,6 +6,7 @@ import (
 
 	"github.com/sperano/gordon/internal/event"
 	"github.com/sperano/gordon/internal/profile"
+	"github.com/sperano/gordon/internal/route"
 	"github.com/sperano/gordon/internal/store"
 )
 
@@ -30,53 +31,6 @@ func config() profile.Config {
 	cfg.Policy.AnsibleApplyLabel, cfg.Policy.AnsibleApplyOwner = ansibleLabel, "eric"
 	cfg.Policy.AnsibleApplyProjects = []string{"hollingsworth"}
 	return cfg
-}
-
-func TestStatus(t *testing.T) {
-	blocker := []event.Related{{ID: 9}}
-	doneBlocker := []event.Related{{ID: 9, Done: true}}
-	cases := []struct {
-		name      string
-		task      event.Task
-		want      store.TaskStatus
-		blockedBy []event.Related
-	}{
-		{"won't do over done", event.Task{Done: true, Labels: []string{WontDoLabel}}, store.StatusWontDo, nil},
-		{"won't do undone", event.Task{Labels: []string{WontDoLabel, "in progress"}}, store.StatusWontDo, nil},
-		{"done", event.Task{Done: true, Labels: []string{"action-needed"}}, store.StatusDone, nil},
-		{"action needed over review", event.Task{Labels: []string{"action-needed", "pr open"}, Buckets: []string{"Review"}},
-			store.StatusWaitingOnYou, nil},
-		{"review bucket", event.Task{Labels: []string{"in progress"}, Buckets: []string{"Review"}}, store.StatusReview, nil},
-		{"pr open", event.Task{Labels: []string{"in progress", "pr open"}, Buckets: []string{"Doing"}}, store.StatusReview, nil},
-		{"queued label", event.Task{Labels: []string{"in progress", queuedLabel}, Buckets: []string{"Doing"}},
-			store.StatusQueued, nil},
-		{"queued label, not started", event.Task{Labels: []string{queuedLabel}, Buckets: []string{"To-Do"}},
-			store.StatusQueued, nil},
-		{"started with an open blocker", event.Task{Buckets: []string{"Doing"}}, store.StatusQueued, blocker},
-		{"started, blocker done", event.Task{Buckets: []string{"Doing"}}, store.StatusRunning, doneBlocker},
-		{"in progress", event.Task{Labels: []string{"in progress"}, Buckets: []string{"To-Do"}}, store.StatusRunning, nil},
-		{"doing", event.Task{Buckets: []string{"Doing"}}, store.StatusRunning, nil},
-		{"to-do", event.Task{Buckets: []string{"To-Do"}}, store.StatusBacklog, nil},
-		{"blocked backlog", event.Task{}, store.StatusBacklog, blocker},
-	}
-	for _, c := range cases {
-		t.Run(c.name, func(t *testing.T) {
-			c.task.Relations.BlockedBy = c.blockedBy
-			if got := Status(config().Policy, c.task); got != c.want {
-				t.Fatalf("Status = %q, want %q", got, c.want)
-			}
-		})
-	}
-}
-
-// TestStatusIgnoresEmptyPolicyNames: a policy without a queued label or
-// buckets reads no label or bucket of an empty title.
-func TestStatusIgnoresEmptyPolicyNames(t *testing.T) {
-	var p profile.Policy
-	tk := event.Task{Labels: []string{""}, Buckets: []string{""}}
-	if got := Status(p, tk); got != store.StatusBacklog {
-		t.Fatalf("Status = %q, want backlog", got)
-	}
 }
 
 func TestAgent(t *testing.T) {
@@ -117,12 +71,12 @@ func TestDerive(t *testing.T) {
 		labels []string
 		want   store.TaskRow
 	}{
-		{"do", []string{"in progress"}, store.TaskRow{Status: store.StatusRunning, Mode: store.ModeDo}},
+		{"do", []string{"in progress"}, store.TaskRow{Mode: store.ModeDo}},
 		{"discuss with flags", []string{"discuss", LocalLabel, ManualStepsLabel},
-			store.TaskRow{Status: store.StatusBacklog, Mode: store.ModeDiscuss, Local: true, ManualSteps: true}},
-		{"ops", []string{opsLabel}, store.TaskRow{Status: store.StatusBacklog, Mode: store.ModeOps}},
-		{"aws-apply", []string{awsLabel}, store.TaskRow{Status: store.StatusBacklog, Mode: store.ModeAWSApply}},
-		{"ansible-apply", []string{ansibleLabel}, store.TaskRow{Status: store.StatusBacklog, Mode: store.ModeAnsibleApply}},
+			store.TaskRow{Mode: store.ModeDiscuss, Local: true, ManualSteps: true}},
+		{"ops", []string{opsLabel}, store.TaskRow{Mode: store.ModeOps}},
+		{"aws-apply", []string{awsLabel}, store.TaskRow{Mode: store.ModeAWSApply}},
+		{"ansible-apply", []string{ansibleLabel}, store.TaskRow{Mode: store.ModeAnsibleApply}},
 	}
 	for _, c := range cases {
 		t.Run(c.name, func(t *testing.T) {
@@ -141,16 +95,20 @@ func TestDerive(t *testing.T) {
 	}
 }
 
-// TestTaskModesCoverEveryStartMode: each mode a start can run in has a
-// task mode the schema accepts.
-func TestTaskModesCoverEveryStartMode(t *testing.T) {
-	modes := []profile.Mode{profile.ModeImplement, profile.ModeDiscuss}
-	for _, lm := range config().LabelModes() {
-		modes = append(modes, lm.Mode)
-	}
-	for _, m := range modes {
-		if _, ok := taskModes[m]; !ok {
-			t.Errorf("start mode %q has no task mode", m)
+// TestDeriveLeavesTheStatus: no label, bucket or done flag gives a
+// status; Gordon's decisions own it.
+func TestDeriveLeavesTheStatus(t *testing.T) {
+	cfg := config()
+	proj, _ := cfg.Project(hollingsworthID)
+	for name, tk := range map[string]event.Task{
+		"won't do":      {Done: true, Labels: []string{route.WontDoLabel}},
+		"action needed": {Labels: []string{"action-needed", "pr open"}, Buckets: []string{"Review"}},
+		"queued":        {Labels: []string{"in progress", queuedLabel}, Buckets: []string{"Doing"}},
+		"projected":     {Labels: []string{"gordon:running"}, Buckets: []string{"Doing"}},
+	} {
+		tk.ID, tk.ProjectID = taskID, hollingsworthID
+		if row, _ := Derive(cfg, proj, tk); row.Status != "" {
+			t.Errorf("%s: status %q, want none", name, row.Status)
 		}
 	}
 }

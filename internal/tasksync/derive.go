@@ -13,38 +13,25 @@ import (
 	"github.com/sperano/gordon/internal/store"
 )
 
-// Labels the derivation reads that no routing policy field names; the
-// won't-do label is the one a close command writes.
+// Labels the derivation reads that no routing policy field names.
 const (
-	WontDoLabel      = route.WontDoLabel
 	LocalLabel       = "local"
 	ManualStepsLabel = "manual steps after merge"
 )
 
-// taskModes maps the mode a task's start runs in to its task mode.
-var taskModes = map[profile.Mode]store.TaskMode{
-	profile.ModeImplement:    store.ModeDo,
-	profile.ModeDiscuss:      store.ModeDiscuss,
-	profile.ModeOps:          store.ModeOps,
-	profile.ModeAWSApply:     store.ModeAWSApply,
-	profile.ModeAnsibleApply: store.ModeAnsibleApply,
-}
-
-// Derive is the task row and relations of t, a task of proj. Effort is
-// left empty: Vikunja has no per-task effort, so a new task takes its
-// project's default and an existing one keeps its own (store.SyncTasks).
+// Derive is the task row and relations of t, a task of proj. Status is
+// left empty: Gordon's own decisions set it (route.StatusChange), so a
+// new row starts in the backlog and an existing one keeps its own. Effort
+// is left empty too: Vikunja has no per-task effort, so a new task takes
+// its project's default and an existing one keeps its own
+// (store.SyncTasks).
 func Derive(cfg profile.Config, proj profile.Project, t event.Task) (store.TaskRow, []store.TaskRelation) {
 	row := store.TaskRow{
 		VikunjaID: t.ID, Project: proj.Name, Title: t.Title,
-		Status: Status(cfg.Policy, t), Mode: taskModes[route.Router{Config: cfg}.TaskMode(proj, t)], Agent: Agent(cfg, t),
+		Mode: store.ModeOf(route.Router{Config: cfg}.TaskMode(proj, t)), Agent: Agent(cfg, t),
 		Local: t.HasLabel(LocalLabel), ManualSteps: t.HasLabel(ManualStepsLabel),
 	}
 	return row, Relations(t)
-}
-
-// Status is t's status (route.TaskStatus) as a row status.
-func Status(p profile.Policy, t event.Task) store.TaskStatus {
-	return store.TaskStatus(route.TaskStatus(p, t))
 }
 
 // Agent is t's first assignee that is an agent variant, "" for none.

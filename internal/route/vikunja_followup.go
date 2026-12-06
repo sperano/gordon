@@ -52,7 +52,7 @@ func (r Router) taskComment(ev event.Event, st State, led Ledger) Decision {
 		return Decision{Families: []FamilyDecision{fd}}
 	}
 	r.followUp(&fd, led, proj, *st.Task, c.ID, mode)
-	return Decision{Families: []FamilyDecision{fd}}
+	return Decision{Families: []FamilyDecision{fd}, StatusChange: r.followUpStatus(proj, *st.Task, fd)}
 }
 
 // implicitTaskComment routes an owner comment without the trigger
@@ -79,7 +79,7 @@ func (r Router) implicitTaskComment(ev event.Event, st State, led Ledger) Decisi
 	family, mode := r.followUpMode(*st.Task)
 	fd := r.family(family, proj.Name)
 	r.followUp(&fd, led, proj, *st.Task, c.ID, mode)
-	return Decision{Families: []FamilyDecision{fd}}
+	return Decision{Families: []FamilyDecision{fd}, StatusChange: r.followUpStatus(proj, *st.Task, fd)}
 }
 
 // followUp submits the follow-up run of the owner's comment on task t,

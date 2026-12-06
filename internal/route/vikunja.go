@@ -123,7 +123,8 @@ func (r Router) taskUpdated(ev event.Event, st State, led Ledger) Decision {
 		}
 	}
 	dec.Requeue = r.requeues(ev, fresh)
-	dec.Projection = r.projection(proj, fresh)
+	dec.StatusChange = r.updateStatus(proj, fresh, dec.Families)
+	dec.Card = card(fresh)
 	return dec
 }
 

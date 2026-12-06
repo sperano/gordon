@@ -13,6 +13,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/sperano/gordon/internal/action"
 	"github.com/sperano/gordon/internal/auth"
 	"github.com/sperano/gordon/internal/event"
 	"github.com/sperano/gordon/internal/intake"
@@ -20,6 +21,7 @@ import (
 	"github.com/sperano/gordon/internal/metrics"
 	"github.com/sperano/gordon/internal/replay"
 	"github.com/sperano/gordon/internal/route"
+	"github.com/sperano/gordon/internal/run"
 	"github.com/sperano/gordon/internal/store"
 	"github.com/sperano/gordon/internal/store/storetest"
 	"github.com/sperano/gordon/internal/upstream"
@@ -83,11 +85,30 @@ func replayFixture(t *testing.T, f replay.Fixture) {
 	if err := json.Unmarshal(raw, &got); err != nil {
 		t.Fatal(err)
 	}
+	wantProjection, _ := json.Marshal(seededProjection(exp))
+	haveProjection, _ := json.Marshal(got.Projection)
+	if !bytes.Equal(wantProjection, haveProjection) {
+		t.Fatalf("recorded projection %s, want %s", haveProjection, wantProjection)
+	}
+	got.Projection = nil
 	want, _ := json.Marshal(exp)
 	have, _ := json.Marshal(got)
 	if !bytes.Equal(want, have) {
 		t.Fatalf("recorded decision\n%s\nwant\n%s", have, want)
 	}
+}
+
+// seededProjection is the projection the store queues for a fixture's
+// decision on an empty database: a seeded status change creates its
+// task's row, whose status is projected; with no row there is nothing to
+// project.
+func seededProjection(dec route.Decision) *route.FamilyDecision {
+	c := dec.StatusChange
+	if c == nil || c.Seed == nil {
+		return nil
+	}
+	return &route.FamilyDecision{Family: run.VikunjaProjection, Project: c.Seed.Project, Outcome: route.Act,
+		Actions: []action.Action{action.New(action.ProjectStatus, action.VikunjaTask(c.TaskID), c.Status)}}
 }
 
 // serveReadiness puts the fixture's readiness state behind the readers.

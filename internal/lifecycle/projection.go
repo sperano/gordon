@@ -2,11 +2,15 @@ package lifecycle
 
 import (
 	"context"
+	"errors"
 	"fmt"
+
+	"github.com/jackc/pgx/v5"
 
 	"github.com/sperano/gordon/internal/action"
 	"github.com/sperano/gordon/internal/event"
 	"github.com/sperano/gordon/internal/route"
+	"github.com/sperano/gordon/internal/store"
 )
 
 // labelLockPrefix names the lock a label's lookup and creation hold, so
@@ -18,26 +22,24 @@ const labelLockPrefix = "vikunja/label/"
 // interleave and leave the older status on the card.
 const projectionLockPrefix = "vikunja/projection/"
 
-// statusView is the part of t the status derivation reads: label and
-// bucket titles, done, and the tasks blocking it.
-func statusView(t Task) event.Task {
+// TaskRows reads the task row whose status a projection writes.
+type TaskRows interface {
+	TaskByVikunjaID(ctx context.Context, vikunjaID int64) (int64, store.TaskRow, error)
+}
+
+// labelsView is the part of t a projection reads: its label titles.
+func labelsView(t Task) event.Task {
 	v := event.Task{ID: t.ID, ProjectID: t.ProjectID, Done: t.Done}
 	for _, l := range t.Labels {
 		v.Labels = append(v.Labels, l.Title)
-	}
-	for _, b := range t.Buckets {
-		v.Buckets = append(v.Buckets, b.Title)
-	}
-	for _, b := range t.RelatedTasks[relationBlocked] {
-		v.Relations.BlockedBy = append(v.Relations.BlockedBy, event.Related{ID: b.ID, Done: b.Done})
 	}
 	return v
 }
 
 // projectApplied reports a projection with nothing left to write: the
-// task shows the status label alone, or its status is no longer the
-// action's (the decision of the change that moved it projects the new
-// one, so an older action never overwrites a newer status).
+// task row's status is no longer the action's (the decision that changed
+// it projects the new one, so an older action never overwrites a newer
+// status), or the task shows the status label alone.
 func (e *Executor) projectApplied(ctx context.Context, a action.Action) (bool, error) {
 	id, err := taskTarget(a)
 	if err != nil {
@@ -48,14 +50,25 @@ func (e *Executor) projectApplied(ctx context.Context, a action.Action) (bool, e
 }
 
 // projectionState is the fresh task and whether its projection of
-// status has nothing left to write.
+// status has nothing left to write. The row is read first: a superseded
+// action reads nothing from Vikunja. A task without a row has nothing to
+// project.
 func (e *Executor) projectionState(ctx context.Context, id int64, status string) (Task, bool, error) {
+	_, row, err := e.Tasks.TaskByVikunjaID(ctx, id)
+	if errors.Is(err, pgx.ErrNoRows) {
+		return Task{}, true, nil
+	}
+	if err != nil {
+		return Task{}, false, fmt.Errorf("reading the task row: %w", err)
+	}
+	if string(row.Status) != status {
+		return Task{}, true, nil
+	}
 	t, err := e.W.Task(ctx, id)
 	if err != nil {
 		return Task{}, false, err
 	}
-	v := statusView(t)
-	return t, route.TaskStatus(e.Policy, v) != status || route.Projected(v, status), nil
+	return t, route.Projected(labelsView(t), status), nil
 }
 
 // project resolves the status label first, creating it under its own

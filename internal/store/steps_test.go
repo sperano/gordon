@@ -137,12 +137,10 @@ func TestStepRunsAndTheirLogs(t *testing.T) {
 // TestManualStepsFlagFollowsPendingSteps: the task sync's manual-steps
 // flag is set by the label or by steps left on an open task.
 func TestManualStepsFlagFollowsPendingSteps(t *testing.T) {
-	s, _ := storetest.Open(t)
+	s, dbURL := storetest.Open(t)
 	sync := func(status store.TaskStatus) bool {
 		t.Helper()
-		if _, err := s.SyncTasks(ctx, []store.TaskRow{taskRow(stepsTask, status)}, nil); err != nil {
-			t.Fatal(err)
-		}
+		syncAs(t, s, dbURL, taskRow(stepsTask, status))
 		_, row, err := s.TaskByVikunjaID(ctx, stepsTask)
 		if err != nil {
 			t.Fatal(err)
@@ -178,7 +176,7 @@ func TestManualStepsFlagFollowsPendingSteps(t *testing.T) {
 // TestDeclaringStepsSetsTheManualStepsFlag: a declaration sets the
 // flag of an open task's row at once; only the task sync clears it.
 func TestDeclaringStepsSetsTheManualStepsFlag(t *testing.T) {
-	s, _ := storetest.Open(t)
+	s, dbURL := storetest.Open(t)
 	flag := func() bool {
 		t.Helper()
 		_, row, err := s.TaskByVikunjaID(ctx, stepsTask)
@@ -187,9 +185,7 @@ func TestDeclaringStepsSetsTheManualStepsFlag(t *testing.T) {
 		}
 		return row.ManualSteps
 	}
-	if _, err := s.SyncTasks(ctx, []store.TaskRow{taskRow(stepsTask, store.StatusRunning)}, nil); err != nil {
-		t.Fatal(err)
-	}
+	syncAs(t, s, dbURL, taskRow(stepsTask, store.StatusRunning))
 	if err := s.DeclareSteps(ctx, stepsTask, "agent", []profile.Step{planStep}); err != nil {
 		t.Fatal(err)
 	}
@@ -202,24 +198,18 @@ func TestDeclaringStepsSetsTheManualStepsFlag(t *testing.T) {
 	if !flag() {
 		t.Fatal("clearing the steps cleared the flag; the label it also stands for is unknown there")
 	}
-	if _, err := s.SyncTasks(ctx, []store.TaskRow{taskRow(stepsTask, store.StatusRunning)}, nil); err != nil {
-		t.Fatal(err)
-	}
+	syncAs(t, s, dbURL, taskRow(stepsTask, store.StatusRunning))
 	if flag() {
 		t.Fatal("the task sync kept the flag of cleared steps")
 	}
-	if _, err := s.SyncTasks(ctx, []store.TaskRow{taskRow(stepsTask, store.StatusDone)}, nil); err != nil {
-		t.Fatal(err)
-	}
+	syncAs(t, s, dbURL, taskRow(stepsTask, store.StatusDone))
 	if err := s.DeclareSteps(ctx, stepsTask, "agent", []profile.Step{planStep}); err != nil {
 		t.Fatal(err)
 	}
 	if flag() {
 		t.Fatal("a declaration set the flag of a done task")
 	}
-	if _, err := s.SyncTasks(ctx, []store.TaskRow{taskRow(stepsTask, store.StatusWontDo)}, nil); err != nil {
-		t.Fatal(err)
-	}
+	syncAs(t, s, dbURL, taskRow(stepsTask, store.StatusWontDo))
 	if err := s.DeclareSteps(ctx, stepsTask, "agent", []profile.Step{planStep}); err != nil {
 		t.Fatal(err)
 	}
@@ -231,7 +221,7 @@ func TestDeclaringStepsSetsTheManualStepsFlag(t *testing.T) {
 // TestPendingStepTasksListsOnlySyncWaits: the steps-wait window holds
 // only open tasks whose next step names an Application and has not run.
 func TestPendingStepTasksListsOnlySyncWaits(t *testing.T) {
-	s, _ := storetest.Open(t)
+	s, dbURL := storetest.Open(t)
 	pending := func() []store.StepTask {
 		t.Helper()
 		got, err := s.PendingStepTasks(ctx, 10)
@@ -240,9 +230,7 @@ func TestPendingStepTasksListsOnlySyncWaits(t *testing.T) {
 		}
 		return got
 	}
-	if _, err := s.SyncTasks(ctx, []store.TaskRow{taskRow(stepsTask, store.StatusRunning)}, nil); err != nil {
-		t.Fatal(err)
-	}
+	syncAs(t, s, dbURL, taskRow(stepsTask, store.StatusRunning))
 	if err := s.DeclareSteps(ctx, stepsTask, "agent", []profile.Step{planStep, applyStep}); err != nil {
 		t.Fatal(err)
 	}
@@ -261,15 +249,11 @@ func TestPendingStepTasksListsOnlySyncWaits(t *testing.T) {
 	if got, want := pending(), []store.StepTask{{Task: stepsTask, Project: "gordon"}}; !reflect.DeepEqual(got, want) {
 		t.Fatalf("pending = %+v, want %+v", got, want)
 	}
-	if _, err := s.SyncTasks(ctx, []store.TaskRow{taskRow(stepsTask, store.StatusWontDo)}, nil); err != nil {
-		t.Fatal(err)
-	}
+	syncAs(t, s, dbURL, taskRow(stepsTask, store.StatusWontDo))
 	if got := pending(); len(got) != 0 {
 		t.Fatalf("a closed task's steps are pending: %+v", got)
 	}
-	if _, err := s.SyncTasks(ctx, []store.TaskRow{taskRow(stepsTask, store.StatusRunning)}, nil); err != nil {
-		t.Fatal(err)
-	}
+	syncAs(t, s, dbURL, taskRow(stepsTask, store.StatusRunning))
 	dec, apply := stepRunDecision(2, 1)
 	id = completeWith(t, s, "go-apply", dec, store.Transcript{})
 	if got := pending(); len(got) != 0 {
@@ -291,7 +275,7 @@ func TestPendingStepTasksFollowsTheLatestMerge(t *testing.T) {
 		secondMerge = "1123456789abcdef0123456789abcdef01234567"
 		thirdMerge  = "2123456789abcdef0123456789abcdef01234567"
 	)
-	s, _ := storetest.Open(t)
+	s, dbURL := storetest.Open(t)
 	pending := func() []store.StepTask {
 		t.Helper()
 		got, err := s.PendingStepTasks(ctx, 10)
@@ -307,9 +291,7 @@ func TestPendingStepTasksFollowsTheLatestMerge(t *testing.T) {
 		}
 		completeWith(t, s, name, bindMergeDecision(sha), store.Transcript{})
 	}
-	if _, err := s.SyncTasks(ctx, []store.TaskRow{taskRow(stepsTask, store.StatusRunning)}, nil); err != nil {
-		t.Fatal(err)
-	}
+	syncAs(t, s, dbURL, taskRow(stepsTask, store.StatusRunning))
 	declareAndBind("merge", stepsMerge, applyStep)
 	want := []store.StepTask{{Task: stepsTask, Project: "gordon"}}
 	if got := pending(); !reflect.DeepEqual(got, want) {

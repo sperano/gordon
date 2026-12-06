@@ -108,18 +108,24 @@
       "entry": 0,
       "in_doing": false
     },
-    "projection": {
-      "family": "vikunja-projection",
-      "project": "hollingsworth",
-      "outcome": "act",
-      "actions": [
-        {
-          "key": "project-status:vikunja/task/5000:done",
-          "kind": "project-status",
-          "target": "vikunja/task/5000",
-          "value": "done"
-        }
-      ]
+    "status_change": {
+      "task_id": 5000,
+      "status": "done",
+      "from": [
+        "backlog",
+        "queued",
+        "running",
+        "waiting_on_you",
+        "review"
+      ],
+      "seed": {
+        "project": "hollingsworth",
+        "title": "",
+        "mode": "implement"
+      }
+    },
+    "card": {
+      "task_id": 5000
     }
   }
 }

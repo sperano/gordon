@@ -140,7 +140,7 @@ func TestPasses(t *testing.T) {
 		t.Fatalf("passes %v", got)
 	}
 	obs, ok := got[0].(*submit.Observer)
-	if !ok || len(obs.Finished) != 3 {
+	if !ok || len(obs.Finished) != 4 {
 		t.Fatalf("observer %+v", got[0])
 	}
 	if _, ok := obs.Finished[0].(*submit.Completions); !ok {
@@ -151,6 +151,9 @@ func TestPasses(t *testing.T) {
 	}
 	if l, ok := obs.Finished[2].(*submit.StepLogs); !ok || len(l.Projects) == 0 {
 		t.Errorf("third hook %T, want the step logs with the projects", obs.Finished[2])
+	}
+	if h, ok := obs.Finished[3].(*submit.RunStatus); !ok || h.Store == nil {
+		t.Errorf("fourth hook %T, want the run status with the store", obs.Finished[3])
 	}
 	if h, ok := obs.Unsubmitted.(*lifecycle.Holds); !ok || h.Policy.QueuedLabel != cfg.Routing.Policy.QueuedLabel {
 		t.Errorf("unsubmitted hook %+v, want the held-run hooks with the routing policy", obs.Unsubmitted)

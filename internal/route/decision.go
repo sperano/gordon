@@ -58,10 +58,16 @@ type Decision struct {
 	// Doing is the task's Doing state the decision saw, which the store
 	// records: the entry a doing-unassigned notice is keyed by.
 	Doing *DoingMark `json:"doing,omitempty"`
-	// Projection writes the task's status label (`gordon:<status>`) when
-	// its card does not show the status the decision saw; the store
-	// queues its actions apart from the families, whose outcomes it does
-	// not change.
+	// StatusChange changes the task row's status; the store writes it in the
+	// decision's transaction.
+	StatusChange *StatusChange `json:"status_change,omitempty"`
+	// Card is what the task's card shows of its status: the store
+	// projects the row's status when the card does not show it.
+	Card *Card `json:"card,omitempty"`
+	// Projection is the status label (`gordon:<status>`) the store
+	// queued, when the row's status changed or the card does not show
+	// it: no router sets it. Its actions sit apart from the families,
+	// whose outcomes it does not change.
 	Projection *FamilyDecision `json:"projection,omitempty"`
 	// BindSteps binds the task's declared post-merge steps to the merge
 	// of its pull request; the store writes it in the decision's
