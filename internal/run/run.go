@@ -100,8 +100,9 @@ const (
 	// drag to the backlog), with no legacy implementation.
 	TaskCommand Family = "task-command"
 	// VikunjaProjection writes a Vikunja task's status label
-	// (`gordon:<status>`), the projection of its status that nothing
-	// reads: a model-free write with no legacy implementation.
+	// (`gordon:<status>`), the projection of its task row's status: the
+	// router reads it back only to skip a write the card already shows
+	// (route.Card). A model-free write with no legacy implementation.
 	VikunjaProjection Family = "vikunja-projection"
 	// PostMergeSteps runs a task's declared post-merge steps once its pull
 	// request merged and the owner said go: one model-free runner Task

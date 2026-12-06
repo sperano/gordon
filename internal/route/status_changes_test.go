@@ -85,7 +85,9 @@ func TestUpdateStatusTakesTheFirstFamily(t *testing.T) {
 }
 
 // TestCommandStatusOfRunSteps: the owner's go makes the task running
-// once its step run is dispatched; a refused go changes nothing.
+// from any status (a closed row included: run-steps refuses a task done
+// in Vikunja) once its step run is dispatched; a refused go changes
+// nothing.
 func TestCommandStatusOfRunSteps(t *testing.T) {
 	r := Router{Config: profile.Defaults()}
 	proj, _ := r.Config.Project(136)
@@ -93,7 +95,7 @@ func TestCommandStatusOfRunSteps(t *testing.T) {
 	runSteps := event.Command{Name: event.CommandRunSteps}
 	steps := FamilyDecision{Family: run.PostMergeSteps, Outcome: Dispatch}
 	got := r.commandStatus(runSteps, proj, tk, commanded{fd: FamilyDecision{Outcome: Act}, steps: &steps})
-	want := &StatusChange{TaskID: 5, Status: StatusRunning, From: OpenStatuses,
+	want := &StatusChange{TaskID: 5, Status: StatusRunning,
 		Seed: &TaskSeed{Project: proj.Name, Title: "T", Mode: profile.ModeImplement}}
 	if !reflect.DeepEqual(got, want) {
 		t.Fatalf("commandStatus = %+v, want %+v", got, want)

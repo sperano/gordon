@@ -14,11 +14,17 @@ import (
 )
 
 // fakeRows are task rows by Vikunja id, with their status; err fails
-// every read.
+// every read. Its locked read takes the executor's lock (ex.Lock) and
+// reads the row under it, as the store's reads it on the lock's
+// transaction.
 type fakeRows struct {
 	status map[int64]store.TaskStatus
 	err    error
 	reads  int
+	ex     *Executor
+	// locked counts the reads made under the lock; lockedErr fails them.
+	locked    int
+	lockedErr error
 }
 
 func (f *fakeRows) TaskByVikunjaID(_ context.Context, id int64) (int64, store.TaskRow, error) {
@@ -33,9 +39,21 @@ func (f *fakeRows) TaskByVikunjaID(_ context.Context, id int64) (int64, store.Ta
 	return id + 1000, store.TaskRow{VikunjaID: id, Status: s}, nil
 }
 
+func (f *fakeRows) WithTaskStatus(ctx context.Context, target string, id int64,
+	fn func(context.Context, store.TaskStatus) error) error {
+	return f.ex.Lock.WithTargetLock(ctx, target, func(ctx context.Context) error {
+		f.locked++
+		if f.lockedErr != nil {
+			return f.lockedErr
+		}
+		return fn(ctx, f.status[id])
+	})
+}
+
 // projector is an executor whose task rows have the given statuses.
 func projector(f *fakeVikunja, status map[int64]store.TaskStatus) (*Executor, *fakeRows) {
-	ex, rows := executor(f, nil), &fakeRows{status: status}
+	ex := executor(f, nil)
+	rows := &fakeRows{status: status, ex: ex}
 	ex.Tasks = rows
 	return ex, rows
 }
@@ -284,6 +302,56 @@ func TestProjectStatusChecksAgainUnderTheTaskLock(t *testing.T) {
 	}
 	if !slices.Equal(targets, []string{"vikunja/projection/vikunja/task/5"}) {
 		t.Fatalf("locked %v, want the task's projection lock", targets)
+	}
+	if len(f.writes) != 0 {
+		t.Fatalf("writes %v, want none", f.writes)
+	}
+}
+
+// heldFlag is a Locker recording whether its lock is held.
+type heldFlag struct{ held bool }
+
+func (l *heldFlag) WithTargetLock(ctx context.Context, _ string, fn func(context.Context) error) error {
+	l.held = true
+	defer func() { l.held = false }()
+	return fn(ctx)
+}
+
+// poolCheckedRows are fakeRows whose pool read fails while the lock is
+// held: under it, the store's pool read would need a second connection.
+type poolCheckedRows struct {
+	*fakeRows
+	lock *heldFlag
+}
+
+func (r poolCheckedRows) TaskByVikunjaID(ctx context.Context, id int64) (int64, store.TaskRow, error) {
+	if r.lock.held {
+		return 0, store.TaskRow{}, errors.New("pool read under the projection lock")
+	}
+	return r.fakeRows.TaskByVikunjaID(ctx, id)
+}
+
+// TestProjectStatusReadsTheRowOnTheLock: under the projection lock the
+// row is read on the lock's own transaction, never through the pool, and
+// a failure of that read is returned before any write.
+func TestProjectStatusReadsTheRowOnTheLock(t *testing.T) {
+	f := projectionFake(t)
+	f.put(doingTask(f, f.labels[7]))
+	ex, rows := projector(f, rowsIn(store.StatusRunning))
+	lock := &heldFlag{}
+	ex.Lock, ex.Tasks = lock, poolCheckedRows{rows, lock}
+	if err := ex.Execute(ctx, project("running")); err != nil {
+		t.Fatal(err)
+	}
+	if rows.reads != 1 || rows.locked != 1 {
+		t.Fatalf("pool reads %d, locked reads %d; want one of each", rows.reads, rows.locked)
+	}
+	f.put(doingTask(f, f.labels[7]))
+	f.writes = nil
+	boom := errors.New("boom")
+	rows.lockedErr = boom
+	if err := ex.Execute(ctx, project("running")); !errors.Is(err, boom) {
+		t.Fatalf("Execute = %v, want the locked read's failure", err)
 	}
 	if len(f.writes) != 0 {
 		t.Fatalf("writes %v, want none", f.writes)

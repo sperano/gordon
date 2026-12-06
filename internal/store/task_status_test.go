@@ -1,7 +1,9 @@
 package store_test
 
 import (
+	"context"
 	"errors"
+	"fmt"
 	"slices"
 	"testing"
 
@@ -23,6 +25,20 @@ func TestModeOf(t *testing.T) {
 	} {
 		if got := store.ModeOf(m); got != want {
 			t.Errorf("ModeOf(%q) = %q, want %q", m, got, want)
+		}
+	}
+}
+
+// TestModeOfCoversEveryLabelMode: every label mode the configuration
+// has maps to a task mode of its own, never to the do fallback.
+func TestModeOfCoversEveryLabelMode(t *testing.T) {
+	lms := profile.Defaults().LabelModes()
+	if len(lms) == 0 {
+		t.Fatal("the configuration has no label mode")
+	}
+	for _, lm := range lms {
+		if got := store.ModeOf(lm.Mode); got == store.ModeDo {
+			t.Errorf("label mode %q falls back to %q", lm.Mode, got)
 		}
 	}
 }
@@ -190,6 +206,74 @@ func TestStatusChangeSeedsANewRow(t *testing.T) {
 	}
 	if p, want := projections(t, dbURL, id), []string{"project-status:vikunja/task/5:running vikunja-projection/gordon"}; !slices.Equal(p, want) {
 		t.Fatalf("projections %v, want %v", p, want)
+	}
+}
+
+// TestSeededChangeOnAnExistingRow: a seeded change of a task that has a
+// row changes its status alone, from the statuses it names, and never
+// rewrites the row's project, title, mode, agent or effort with the
+// seed's.
+func TestSeededChangeOnAnExistingRow(t *testing.T) {
+	s, dbURL := storetest.Open(t)
+	stored := taskRow(5, store.StatusRunning)
+	stored.Agent, stored.Effort = "claude-opus", "high"
+	syncAs(t, s, dbURL, stored)
+	seed := &route.TaskSeed{Project: "other", Title: "Seeded", Mode: profile.ModeDiscuss}
+	for i, c := range []struct {
+		from []string
+		want store.TaskStatus
+	}{
+		{[]string{route.StatusBacklog}, store.StatusRunning},
+		{[]string{route.StatusRunning}, store.StatusReview},
+	} {
+		dec := ignored()
+		dec.StatusChange = &route.StatusChange{TaskID: 5, Status: route.StatusReview, From: c.from, Seed: seed}
+		accept(t, s, fmt.Sprintf("k%d", i))
+		if _, err := s.Complete(ctx, claimOne(t, s, "w").Lease, dec); err != nil {
+			t.Fatal(err)
+		}
+		want := stored
+		want.Status = c.want
+		if _, row, err := s.TaskByVikunjaID(ctx, 5); err != nil || row != want {
+			t.Fatalf("from %v: row %+v, %v; want %+v", c.from, row, err, want)
+		}
+	}
+}
+
+// TestWithTaskStatus: fn runs holding the target's lock, with the row's
+// status read on the lock's transaction, "" for a task without a row;
+// fn's error is returned.
+func TestWithTaskStatus(t *testing.T) {
+	s, dbURL := storetest.Open(t)
+	syncAs(t, s, dbURL, taskRow(5, store.StatusReview))
+	other, err := pgx.Connect(ctx, dbURL)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer other.Close(ctx)
+	const target = "vikunja/projection/vikunja/task/5"
+	for id, want := range map[int64]store.TaskStatus{5: store.StatusReview, 6: ""} {
+		err := s.WithTaskStatus(ctx, target, id, func(ctx context.Context, got store.TaskStatus) error {
+			if got != want {
+				t.Errorf("task %d: status %q, want %q", id, got, want)
+			}
+			var free bool
+			if err := other.QueryRow(ctx, `SELECT pg_try_advisory_lock(hashtextextended($1, 0))`,
+				"gordon-target:"+target).Scan(&free); err != nil {
+				return err
+			}
+			if free {
+				t.Errorf("task %d: the target lock was free while fn ran", id)
+			}
+			return nil
+		})
+		if err != nil {
+			t.Fatal(err)
+		}
+	}
+	boom := errors.New("boom")
+	if err := s.WithTaskStatus(ctx, target, 5, func(context.Context, store.TaskStatus) error { return boom }); !errors.Is(err, boom) {
+		t.Fatalf("WithTaskStatus = %v, want fn's error", err)
 	}
 }
 

@@ -142,7 +142,9 @@
       "from": [
         "backlog",
         "queued",
-        "waiting_on_you"
+        "waiting_on_you",
+        "done",
+        "wont_do"
       ],
       "seed": {
         "project": "hollingsworth",

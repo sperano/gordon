@@ -22,9 +22,13 @@ const labelLockPrefix = "vikunja/label/"
 // interleave and leave the older status on the card.
 const projectionLockPrefix = "vikunja/projection/"
 
-// TaskRows reads the task row whose status a projection writes.
+// TaskRows reads the task row whose status a projection writes: alone
+// for the check before the write, and on the projection lock's own
+// transaction under it, so a projection never holds two pool connections.
 type TaskRows interface {
 	TaskByVikunjaID(ctx context.Context, vikunjaID int64) (int64, store.TaskRow, error)
+	WithTaskStatus(ctx context.Context, target string, vikunjaID int64,
+		fn func(context.Context, store.TaskStatus) error) error
 }
 
 // labelsView is the part of t a projection reads: its label titles.
@@ -45,23 +49,23 @@ func (e *Executor) projectApplied(ctx context.Context, a action.Action) (bool, e
 	if err != nil {
 		return false, err
 	}
-	_, done, err := e.projectionState(ctx, id, a.Value)
+	_, row, err := e.Tasks.TaskByVikunjaID(ctx, id)
+	if errors.Is(err, pgx.ErrNoRows) {
+		return true, nil
+	}
+	if err != nil {
+		return false, fmt.Errorf("reading the task row: %w", err)
+	}
+	_, done, err := e.projectionState(ctx, id, a.Value, row.Status)
 	return done, err
 }
 
 // projectionState is the fresh task and whether its projection of
-// status has nothing left to write. The row is read first: a superseded
-// action reads nothing from Vikunja. A task without a row has nothing to
-// project.
-func (e *Executor) projectionState(ctx context.Context, id int64, status string) (Task, bool, error) {
-	_, row, err := e.Tasks.TaskByVikunjaID(ctx, id)
-	if errors.Is(err, pgx.ErrNoRows) {
-		return Task{}, true, nil
-	}
-	if err != nil {
-		return Task{}, false, fmt.Errorf("reading the task row: %w", err)
-	}
-	if string(row.Status) != status {
+// status has nothing left to write, given the task row's status (""
+// when it has no row, which has nothing to project). The row decides
+// first: a superseded action reads nothing from Vikunja.
+func (e *Executor) projectionState(ctx context.Context, id int64, status string, row store.TaskStatus) (Task, bool, error) {
+	if string(row) != status {
 		return Task{}, true, nil
 	}
 	t, err := e.W.Task(ctx, id)
@@ -74,8 +78,8 @@ func (e *Executor) projectionState(ctx context.Context, id int64, status string)
 // project resolves the status label first, creating it under its own
 // lock, so a projection never holds two target locks (two pool
 // connections) at once; then it checks again under the task's
-// projection lock, takes every other status label off the task and puts
-// the action's on.
+// projection lock, against the row read on that lock's transaction,
+// takes every other status label off the task and puts the action's on.
 func (e *Executor) project(ctx context.Context, a action.Action) error {
 	id, _ := taskTarget(a)
 	want := route.StatusLabel(a.Value)
@@ -83,8 +87,8 @@ func (e *Executor) project(ctx context.Context, a action.Action) error {
 	if err != nil {
 		return err
 	}
-	return e.Lock.WithTargetLock(ctx, projectionLockPrefix+string(a.Target), func(ctx context.Context) error {
-		t, done, err := e.projectionState(ctx, id, a.Value)
+	return e.Tasks.WithTaskStatus(ctx, projectionLockPrefix+string(a.Target), id, func(ctx context.Context, row store.TaskStatus) error {
+		t, done, err := e.projectionState(ctx, id, a.Value, row)
 		if err != nil || done {
 			return err
 		}

@@ -10,6 +10,7 @@ import (
 	"github.com/sperano/gordon/internal/event"
 	"github.com/sperano/gordon/internal/metrics"
 	"github.com/sperano/gordon/internal/profile"
+	"github.com/sperano/gordon/internal/route"
 	"github.com/sperano/gordon/internal/store"
 	"github.com/sperano/gordon/internal/upstream"
 )
@@ -111,7 +112,10 @@ func (s *Syncer) pass(ctx context.Context) (int, error) {
 			gone = append(gone, t.ID)
 			continue
 		}
-		if t.Done {
+		switch {
+		case t.Done && t.HasLabel(route.WontDoLabel):
+			gone = append(gone, t.ID)
+		case t.Done:
 			done = append(done, t.ID)
 		}
 		row, r := Derive(s.Config, proj, t)
@@ -126,14 +130,15 @@ func (s *Syncer) pass(ctx context.Context) (int, error) {
 }
 
 // close closes the open rows of the tasks Vikunja has done (done: the
-// decision of the task's close, which reads its labels, missed it) and of
-// the tasks it no longer has or moved out (won't do).
-func (s *Syncer) close(ctx context.Context, done, gone []int64) (int, error) {
+// decision of the task's close, which reads its labels, missed it) and
+// of wontDo: the tasks done with the Won't Do label, as the decision
+// would have, and those Vikunja no longer has or moved out.
+func (s *Syncer) close(ctx context.Context, done, wontDo []int64) (int, error) {
 	finished, err := s.Store.CloseTasks(ctx, done, store.StatusDone)
 	if err != nil {
 		return 0, fmt.Errorf("closing done task rows: %w", err)
 	}
-	dropped, err := s.Store.CloseTasks(ctx, gone, store.StatusWontDo)
+	dropped, err := s.Store.CloseTasks(ctx, wontDo, store.StatusWontDo)
 	if err != nil {
 		return finished, fmt.Errorf("closing task rows: %w", err)
 	}

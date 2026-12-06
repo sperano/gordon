@@ -118,6 +118,15 @@ func TestSyncTasksUpserts(t *testing.T) {
 	if _, got, err := s.TaskByVikunjaID(ctx, 1); err != nil || got != want {
 		t.Fatalf("task 1 = %+v, %v; want %+v: a changed row keeps its agent and status", got, err, want)
 	}
+	retitled := reopened
+	retitled.Title, retitled.Effort = "renamed", ""
+	if n, err := s.SyncTasks(ctx, []store.TaskRow{retitled}, nil); n != 1 || err != nil {
+		t.Fatalf("retitled SyncTasks = %d, %v; want 1", n, err)
+	}
+	want.Title = "renamed"
+	if _, got, err := s.TaskByVikunjaID(ctx, 1); err != nil || got != want {
+		t.Fatalf("task 1 = %+v, %v; want %+v: a row changed with no agent nor effort keeps its own", got, err, want)
+	}
 	unset := taskRow(4, "")
 	if _, err := s.SyncTasks(ctx, []store.TaskRow{unset}, nil); err != nil {
 		t.Fatal(err)

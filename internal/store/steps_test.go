@@ -2,9 +2,10 @@ package store_test
 
 import (
 	"reflect"
+	"testing"
+	"time"
 
 	"github.com/jackc/pgx/v5"
-	"testing"
 
 	"github.com/sperano/gordon/internal/action"
 	"github.com/sperano/gordon/internal/event"
@@ -362,5 +363,75 @@ func TestStepKindCheckIsValidated(t *testing.T) {
 	if got := count(t, dbURL, `SELECT count(*) FROM pg_constraint
 		WHERE conname = 'transcript_entries_kind_check' AND convalidated`); got != 1 {
 		t.Fatalf("%d validated kind checks, want 1", got)
+	}
+}
+
+// TestDeclareStepsLocksTheRowFirst: a declaration waits for the task
+// row's lock before it takes the task's transcript lock, the order a
+// decision's status change takes them in, so the two never deadlock.
+func TestDeclareStepsLocksTheRowFirst(t *testing.T) {
+	s, dbURL := storetest.Open(t)
+	syncAs(t, s, dbURL, taskRow(stepsTask, store.StatusRunning))
+	holder, err := pgx.Connect(ctx, dbURL)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer holder.Close(ctx)
+	tx, err := holder.Begin(ctx)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer tx.Rollback(ctx) //nolint:errcheck // rolled back below
+	if _, err := tx.Exec(ctx, `SELECT 1 FROM tasks WHERE vikunja_id = $1 FOR UPDATE`, stepsTask); err != nil {
+		t.Fatal(err)
+	}
+	var xid string
+	if err := tx.QueryRow(ctx, `SELECT pg_current_xact_id()::xid::text`).Scan(&xid); err != nil {
+		t.Fatal(err)
+	}
+	done := make(chan error, 1)
+	go func() { done <- s.DeclareSteps(ctx, stepsTask, "agent", []profile.Step{planStep}) }()
+	waitForRowLockWaiter(t, dbURL, xid, done)
+	var free bool
+	if err := tx.QueryRow(ctx, `SELECT pg_try_advisory_xact_lock(hashtext('gordon/transcript'), hashint8($1))`,
+		stepsTask).Scan(&free); err != nil {
+		t.Fatal(err)
+	}
+	if !free {
+		t.Fatal("the declaration took the transcript lock before the task row's")
+	}
+	if err := tx.Rollback(ctx); err != nil {
+		t.Fatal(err)
+	}
+	if err := <-done; err != nil {
+		t.Fatalf("declaration after the row lock was released: %v", err)
+	}
+}
+
+// waitForRowLockWaiter returns once a transaction waits for a row lock
+// transaction xid holds; it fails when done (the writer) ends first or
+// lockWait passes.
+func waitForRowLockWaiter(t *testing.T, dbURL, xid string, done <-chan error) {
+	t.Helper()
+	watcher, err := pgx.Connect(ctx, dbURL)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer watcher.Close(ctx)
+	deadline := time.Now().Add(lockWait)
+	for waiting := 0; waiting == 0; {
+		select {
+		case err := <-done:
+			t.Fatalf("write finished (%v) while the task row was locked", err)
+		default:
+		}
+		if time.Now().After(deadline) {
+			t.Fatal("write never waited for the task row")
+		}
+		if err := watcher.QueryRow(ctx, `SELECT count(*) FROM pg_locks
+			WHERE locktype = 'transactionid' AND transactionid::text = $1 AND NOT granted`, xid,
+		).Scan(&waiting); err != nil {
+			t.Fatal(err)
+		}
 	}
 }

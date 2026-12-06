@@ -26,10 +26,14 @@ const stepsLock = `SELECT pg_advisory_xact_lock(hashtext('gordon/steps'), hashin
 // DeclareSteps replaces the steps declared for the task's next merge with
 // steps (none clears them) and records the declaration on its
 // transcript, by declaredBy. Steps already bound to a merge stay. It
-// takes the task's transcript lock before its steps lock, the order a
-// merge-close decision takes them in (CompleteWith, then bindSteps).
+// locks the task row, then the task's transcript lock, then its steps
+// lock: the order a merge-close decision takes them in (CompleteWith's
+// status change, its transcript, then bindSteps).
 func (s *Store) DeclareSteps(ctx context.Context, task int64, declaredBy string, steps []profile.Step) error {
 	return pgx.BeginFunc(ctx, s.pool, func(tx pgx.Tx) error {
+		if _, err := tx.Exec(ctx, `SELECT 1 FROM tasks WHERE vikunja_id = $1 FOR NO KEY UPDATE`, task); err != nil {
+			return err
+		}
 		if _, err := tx.Exec(ctx, `SELECT transcript_lock($1)`, task); err != nil {
 			return err
 		}

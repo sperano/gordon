@@ -1,9 +1,10 @@
 // Package tasksync fills Gordon's typed task rows (store.TaskRow) from
-// Vikunja: every pass derives each open task's status, mode, agent, flags
-// and relations from its labels, buckets and assignees, and closes the
-// rows of tasks that left the open listing. It is the backfill of
-// nextgen Gordon M1.1 and keeps the rows current until Gordon owns the
-// state and Vikunja becomes its projection.
+// Vikunja: every pass derives each open task's mode, agent, flags and
+// relations from its labels, creator and assignees, and closes the rows
+// of tasks that left the open listing (done, or won't do when done with
+// the Won't Do label, gone or moved out). It never derives a status:
+// Gordon's decisions set it (route.StatusChange), a new row starting in
+// the backlog. It is the backfill of nextgen Gordon M1.1.
 package tasksync
 
 import (

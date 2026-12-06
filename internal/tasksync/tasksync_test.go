@@ -13,6 +13,7 @@ import (
 	"github.com/sperano/gordon/internal/event"
 	"github.com/sperano/gordon/internal/metrics"
 	"github.com/sperano/gordon/internal/profile"
+	"github.com/sperano/gordon/internal/route"
 	"github.com/sperano/gordon/internal/store"
 	"github.com/sperano/gordon/internal/upstream"
 )
@@ -112,8 +113,9 @@ func runs(s *Syncer, result string) float64 {
 // TestPassWritesListedAndLeftTasks: the open listing's tasks and the
 // open rows it lacks, read one by one, become rows with no status (a
 // stored row keeps its own); a row whose task Vikunja has done is closed
-// as done, one whose task is gone or moved out of the configured
-// projects as won't do; a failed read is skipped and logged.
+// as done, one whose task is done with the Won't Do label, gone, or moved
+// out of the configured projects as won't do; a failed read is skipped
+// and logged.
 func TestPassWritesListedAndLeftTasks(t *testing.T) {
 	cfg := profile.Defaults()
 	cfg.Projects = []profile.Project{{Name: "hollingsworth", VikunjaID: hollingsworthID}, {Name: "vigie", VikunjaID: vigieID}}
@@ -125,13 +127,14 @@ func TestPassWritesListedAndLeftTasks(t *testing.T) {
 		tasks: map[int64]event.Task{
 			2: {ID: 2, ProjectID: vigieID, Title: "finished", Done: true},
 			4: {ID: 4, ProjectID: otherID, Title: "moved"},
+			6: {ID: 6, ProjectID: vigieID, Title: "dropped", Done: true, Labels: []string{route.WontDoLabel}},
 		},
 		errs: map[int64]error{
 			3: &upstream.Error{Provider: upstream.ProviderVikunja, Class: upstream.NotFound},
 			5: &upstream.Error{Provider: upstream.ProviderVikunja, Class: upstream.Unavailable},
 		},
 	}
-	st := &fakeStore{open: []int64{1, 2, 3, 4, 5}, changed: 2, closed: 1}
+	st := &fakeStore{open: []int64{1, 2, 3, 4, 5, 6}, changed: 2, closed: 1}
 	s, log := syncer(v, st, cfg)
 	if err := s.Once(ctx); err != nil {
 		t.Fatal(err)
@@ -139,12 +142,13 @@ func TestPassWritesListedAndLeftTasks(t *testing.T) {
 	if want := []string{"done = false && project in 3, 103"}; !reflect.DeepEqual(v.filters, want) {
 		t.Fatalf("filters %q, want %q", v.filters, want)
 	}
-	if want := []int64{2, 3, 4, 5}; !reflect.DeepEqual(v.reads, want) {
+	if want := []int64{2, 3, 4, 5, 6}; !reflect.DeepEqual(v.reads, want) {
 		t.Fatalf("reads %v, want %v (the open rows the listing lacks)", v.reads, want)
 	}
 	wantRows := []store.TaskRow{
 		{VikunjaID: 1, Project: "hollingsworth", Title: "open", Mode: store.ModeDo},
 		{VikunjaID: 2, Project: "vigie", Title: "finished", Mode: store.ModeDo},
+		{VikunjaID: 6, Project: "vigie", Title: "dropped", Mode: store.ModeDo},
 	}
 	if !reflect.DeepEqual(st.rows, wantRows) {
 		t.Fatalf("rows %+v, want %+v", st.rows, wantRows)
@@ -152,7 +156,7 @@ func TestPassWritesListedAndLeftTasks(t *testing.T) {
 	if want := []store.TaskRelation{{Task: 1, Kind: store.RelationBlockedBy, Other: 2}}; !reflect.DeepEqual(st.rels, want) {
 		t.Fatalf("relations %+v, want %+v", st.rels, want)
 	}
-	if want := []closeCall{{[]int64{2}, store.StatusDone}, {[]int64{3, 4}, store.StatusWontDo}}; !reflect.DeepEqual(st.closes, want) {
+	if want := []closeCall{{[]int64{2}, store.StatusDone}, {[]int64{3, 4, 6}, store.StatusWontDo}}; !reflect.DeepEqual(st.closes, want) {
 		t.Fatalf("closes %+v, want %+v", st.closes, want)
 	}
 	if !strings.Contains(log.String(), `msg="task sync could not read a task" task=5`) {

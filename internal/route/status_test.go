@@ -102,6 +102,9 @@ func TestTaskUpdatedStatus(t *testing.T) {
 		{"won't do", &event.Task{ID: 5, ProjectID: 136, Title: "T", Done: true, Labels: []string{route.WontDoLabel}},
 			&route.Card{TaskID: 5},
 			&route.StatusChange{TaskID: 5, Status: "wont_do", From: closeableStatuses, Seed: sillageSeed}},
+		// The label alone closes nothing: the task must be done too.
+		{"won't do label, open", &event.Task{ID: 5, ProjectID: 136, Title: "T", Labels: []string{route.WontDoLabel}},
+			&route.Card{TaskID: 5}, nil},
 	} {
 		t.Run(c.name, func(t *testing.T) {
 			d := r.Decide(updated(t, task(5, 136, nil, "claude-opus")), route.State{Task: c.fresh}, replay.Ledger{})
@@ -150,7 +153,8 @@ func TestCommandStatus(t *testing.T) {
 }
 
 // TestFollowUpStatus: a follow-up run started on a task makes it running,
-// unless it is in review or running; an unanswered request changes nothing.
+// unless it is in review or running (a closed row is a reopened task's,
+// opened again); an unanswered request changes nothing.
 func TestFollowUpStatus(t *testing.T) {
 	r := router()
 	waiting := fresh(5, 136, []string{"action-needed"}, "claude-opus")
@@ -159,7 +163,7 @@ func TestFollowUpStatus(t *testing.T) {
 		route.State{Task: waiting}, replay.Ledger{})
 	expect(t, d, route.Dispatch, "")
 	expectChange(t, d.StatusChange, &route.StatusChange{TaskID: 5, Status: "running",
-		From: []string{"backlog", "queued", "waiting_on_you"}, Seed: sillageSeed})
+		From: []string{"backlog", "queued", "waiting_on_you", "done", "wont_do"}, Seed: sillageSeed})
 	d = r.Decide(comment(t, task(5, 136, nil, "claude-opus"), 9, "<p>/gordon fix it</p>", "eric"),
 		route.State{Task: &event.Task{ID: 5, ProjectID: 136, Done: true}}, replay.Ledger{})
 	if d.Outcome == route.Dispatch {
@@ -176,6 +180,7 @@ func TestTaskLinkStatus(t *testing.T) {
 	r := router()
 	open := prOpts{action: "opened", author: "sperano", head: "kelos/vikunja-5"}
 	closed := prOpts{action: "closed", author: "sperano", head: "kelos/vikunja-5"}
+	mergedClose := prOpts{action: "closed", merged: true, author: "sperano", head: "kelos/vikunja-5"}
 	shut := &event.PullRequest{Repository: repo, Number: 4, State: "closed"}
 	merged := &event.PullRequest{Repository: repo, Number: 4, State: "closed", Merged: true,
 		MergeSHA: "0123456789abcdef0123456789abcdef01234567"}
@@ -193,6 +198,10 @@ func TestTaskLinkStatus(t *testing.T) {
 		{"closed unmerged", closed, route.State{PullRequest: shut, Task: tk},
 			&route.StatusChange{TaskID: 5, Status: "waiting_on_you", From: []string{"review"}}},
 		{"merged since", closed, route.State{PullRequest: merged, Task: tk},
+			&route.StatusChange{TaskID: 5, Status: "done", From: openStatuses}},
+		// The delivery's merged flag alone is a merge, though the fresh
+		// pull request read does not say merged yet.
+		{"merged by the delivery", mergedClose, route.State{PullRequest: shut, Task: tk},
 			&route.StatusChange{TaskID: 5, Status: "done", From: openStatuses}},
 		{"merged with steps", closed, route.State{PullRequest: merged, Task: tk, Steps: steps},
 			&route.StatusChange{TaskID: 5, Status: "waiting_on_you", From: openStatuses}},

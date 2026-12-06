@@ -102,21 +102,28 @@ func stepsStatus(task int64, fd FamilyDecision) *StatusChange {
 	}
 }
 
+// followUpStatuses are the statuses a follow-up's run makes running: the
+// idle ones, and the closed ones of a task reopened in Vikunja (a
+// follow-up never runs on a task done there), which Gordon's run opens
+// again.
+var followUpStatuses = append(slices.Clone(idleStatuses), StatusDone, StatusWontDo)
+
 // followUpStatus is the status change of a Vikunja follow-up's family: a
-// run started on an idle task makes it running; a task in review or
-// already running stays as it is.
+// run started on an idle or reopened task makes it running; a task in
+// review or already running stays as it is.
 func (r Router) followUpStatus(proj profile.Project, t event.Task, fd FamilyDecision) *StatusChange {
 	if fd.Outcome != Dispatch {
 		return nil
 	}
-	c := change(t.ID, StatusRunning, idleStatuses...)
+	c := change(t.ID, StatusRunning, followUpStatuses...)
 	c.Seed = r.seed(proj, t)
 	return c
 }
 
 // commandStatus is the status change of a command's decision: a close
 // makes the task won't do at once, and a run-steps' step run makes it
-// running. A start or cancel moves the card, and the update that move
+// running from any status (run-steps refuses a task done in Vikunja, so
+// a closed row is a reopened task's, open again). A start or cancel moves the card, and the update that move
 // causes decides the status.
 func (r Router) commandStatus(c event.Command, proj profile.Project, t event.Task, res commanded) *StatusChange {
 	var s *StatusChange
@@ -126,7 +133,7 @@ func (r Router) commandStatus(c event.Command, proj profile.Project, t event.Tas
 	case c.Name == event.CommandClose:
 		s = change(t.ID, StatusWontDo, closeableStatuses...)
 	case c.Name == event.CommandRunSteps && res.steps != nil:
-		s = change(t.ID, StatusRunning, OpenStatuses...)
+		s = change(t.ID, StatusRunning)
 	default:
 		return nil
 	}
