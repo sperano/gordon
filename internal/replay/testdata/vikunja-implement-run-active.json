@@ -1,5 +1,5 @@
 {
-  "description": "A later edit of a task whose run is still active starts nothing: same Task name.",
+  "description": "A card moved into Doing while its run is still active starts nothing: same Task name.",
   "delivery": {
     "source": "vikunja",
     "body": {

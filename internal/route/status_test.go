@@ -132,8 +132,10 @@ func TestUnconfiguredTaskHasNoStatus(t *testing.T) {
 	}
 }
 
-// TestCommandStatus: a close makes the task won't do at once; a refused
-// close and a cancel (the move it makes decides) change nothing.
+// TestCommandStatus: a close makes the task won't do at once, a cancel
+// puts it back in the backlog, a start that dispatched makes it running
+// and one waiting for its blockers queued; a refused command and a chain
+// parent's start (the move it makes decides) change nothing.
 func TestCommandStatus(t *testing.T) {
 	r := router()
 	open := inBucket("Doing", nil, "claude-opus")
@@ -149,6 +151,20 @@ func TestCommandStatus(t *testing.T) {
 	if fd.Outcome != route.Act {
 		t.Fatalf("cancel %s %s, want act", fd.Outcome, fd.Reason)
 	}
+	expectChange(t, d.StatusChange, &route.StatusChange{TaskID: 5, Status: "backlog", From: route.OpenStatuses, Seed: sillageSeed})
+	d, _ = decideCmd(t, r, event.Command{Name: event.CommandCancel}, route.State{Task: open}, replay.Ledger{})
+	expectChange(t, d.StatusChange, nil)
+
+	d, _ = decideCmd(t, r, event.Command{Name: event.CommandStart}, route.State{Task: open}, replay.Ledger{})
+	expectChange(t, d.StatusChange, &route.StatusChange{TaskID: 5, Status: "running", Seed: sillageSeed})
+	blocked := *open
+	blocked.Relations.BlockedBy = []event.Related{{ID: 7, ProjectID: 136}}
+	d, _ = decideCmd(t, r, event.Command{Name: event.CommandStart}, route.State{Task: &blocked}, replay.Ledger{})
+	expectChange(t, d.StatusChange, &route.StatusChange{TaskID: 5, Status: "queued", Seed: sillageSeed})
+	chain := inBucket("To-Do", []string{"chain"}, "claude-opus")
+	d, _ = decideCmd(t, r, event.Command{Name: event.CommandStart}, route.State{Task: chain}, replay.Ledger{})
+	expectChange(t, d.StatusChange, nil)
+	d, _ = decideCmd(t, r, event.Command{Name: event.CommandStart}, route.State{Task: open}, rowStatus(route.StatusRunning))
 	expectChange(t, d.StatusChange, nil)
 }
 

@@ -3,11 +3,11 @@ package route
 import (
 	"slices"
 	"strconv"
-	"strings"
 
 	"github.com/sperano/gordon/internal/action"
 	"github.com/sperano/gordon/internal/event"
 	"github.com/sperano/gordon/internal/profile"
+	"github.com/sperano/gordon/internal/run"
 )
 
 // WontDoLabel is the label a task closed without being implemented
@@ -18,17 +18,20 @@ const WontDoLabel = "Won't Do"
 // DetailRemove makes a set-relation action delete its relation.
 const DetailRemove = "remove"
 
-// cmdStart is a start: what a drag into Doing does, the agent assigned
-// first when the task has none (the given one, else the project's
-// default). The move is what starts the run (agentStart, on the update it
-// causes); a card already in Doing is requeued instead, since a move to
-// where it is changes nothing. It reports that requeue.
+// cmdStart is a start, decided from the task row's status and the fresh
+// task: the run dispatched at once, the agent assigned first when the
+// task has none (the given one, else the project's default). Its claim
+// moves the card into Doing once the Task is submitted; a start waiting
+// for its blockers queues the task, which their getting done starts
+// (agentStart). A chain parent is still started by its move into Doing,
+// which its chain acts on: a card already there is requeued instead,
+// since a move to where it is changes nothing. It reports that requeue.
 func (r Router) cmdStart(fd *FamilyDecision, proj profile.Project, t event.Task, agent, fallback string, led Ledger) bool {
 	p := r.Config.Policy
 	switch _, _, refused := r.startMode(proj, t); {
 	case t.Done:
 		refuse(fd, ReasonTaskDone)
-	case t.HasLabel(p.InProgressLabel):
+	case slices.Contains(startedStatuses, led.TaskStatus(t.ID)):
 		refuse(fd, ReasonInProgress)
 	case p.NoAgentLabel != "" && t.HasLabel(p.NoAgentLabel):
 		refuse(fd, ReasonNoAgentLabel)
@@ -38,8 +41,10 @@ func (r Router) cmdStart(fd *FamilyDecision, proj profile.Project, t event.Task,
 		refuse(fd, refused)
 	case r.labelMode(proj, t):
 		refuse(fd, ReasonLabelModeStart)
+	case p.ChainLabel != "" && t.HasLabel(p.ChainLabel) && !t.HasLabel(p.DiscussLabel):
+		return r.startChain(fd, t, agent, fallback)
 	default:
-		return r.startWith(fd, t, agent, fallback)
+		r.startRun(fd, proj, t, agent, fallback, led)
 	}
 	return false
 }
@@ -50,23 +55,17 @@ func (r Router) labelMode(proj profile.Project, t event.Task) bool {
 	return ok
 }
 
-// startWith assigns the agent when the task has none, then moves the card
-// into Doing; a card already there with its one agent is requeued
-// instead, and one there with no agent gets the agent assigned and the
-// move like any other.
-func (r Router) startWith(fd *FamilyDecision, t event.Task, agent, fallback string) bool {
-	target, doing := action.VikunjaTask(t.ID), r.Config.Policy.DoingBucket
-	move := action.New(action.MoveBucket, target, doing)
+// startAgent is the agent a start runs: the task's one agent, else the
+// given one, else the fallback, which assign then gives the task (nil
+// when it has one). ok is false when fd holds why none can run.
+func (r Router) startAgent(fd *FamilyDecision, t event.Task, agent, fallback string) (variant string, assign *action.Action, ok bool) {
 	switch agents := r.agents(t); {
 	case len(agents) > 1:
 		fd.Outcome, fd.Reason = Conflict, ReasonMultipleAgents
 	case len(agents) == 1 && agent != "" && agent != agents[0]:
 		fd.Outcome, fd.Reason = Conflict, ReasonOtherAgent
-	case len(agents) == 1 && r.inDoing(t):
-		fd.Outcome, fd.Reason = Act, ReasonRequeued
-		return true
 	case len(agents) == 1:
-		fd.Outcome, fd.Actions = Act, []action.Action{move}
+		return agents[0], nil, true
 	case agent == "" && fallback == "":
 		refuse(fd, ReasonNoAgentAssignee)
 	default:
@@ -75,42 +74,94 @@ func (r Router) startWith(fd *FamilyDecision, t event.Task, agent, fallback stri
 		}
 		if !r.Config.IsAgent(agent) {
 			fd.Outcome, fd.Reason = Reject, ReasonUnknownAgent
-			return false
+			return "", nil, false
 		}
-		assign := action.New(action.Assign, target, agent)
-		fd.Outcome, fd.Actions = Act, []action.Action{assign, move.WaitFor(assign)}
+		a := action.New(action.Assign, action.VikunjaTask(t.ID), agent)
+		return agent, &a, true
+	}
+	return "", nil, false
+}
+
+// startRun dispatches the task's implementation or discuss run with its
+// agent, after the assignment it needs; with a task blocking it open, it
+// only assigns, and the start waits (ReasonBlocked).
+func (r Router) startRun(fd *FamilyDecision, proj profile.Project, t event.Task, agent, fallback string, led Ledger) {
+	variant, assign, ok := r.startAgent(fd, t, agent, fallback)
+	if !ok {
+		return
+	}
+	if assign != nil {
+		fd.Actions = append(fd.Actions, *assign)
+	}
+	if len(t.OpenBlockers()) > 0 {
+		fd.Outcome, fd.Reason = Act, ReasonBlocked
+		return
+	}
+	family, mode, _ := r.startMode(proj, t)
+	id := run.Identity{Family: family, Project: proj.Name, Variant: variant, TaskID: t.ID}
+	rn, submit, ok := r.submit(fd, led, id, profile.Request{Project: proj.Name, Variant: variant, Mode: mode})
+	if !ok {
+		fd.Actions = nil
+		return
+	}
+	if assign != nil {
+		// The run starts once its task is assigned to its agent.
+		i := slices.IndexFunc(fd.Actions, func(a action.Action) bool { return a.Key == submit.Key })
+		fd.Actions[i] = submit.WaitFor(*assign)
+		submit = fd.Actions[i]
+	}
+	r.claim(fd, t, rn, submit, DetailUnlessDone)
+}
+
+// startChain assigns the agent when the chain parent has none, then
+// moves its card into Doing; a card already there with its one agent is
+// requeued instead, and one there with no agent gets the agent assigned
+// and the move like any other.
+func (r Router) startChain(fd *FamilyDecision, t event.Task, agent, fallback string) bool {
+	assigned := len(r.agents(t)) == 1
+	_, assign, ok := r.startAgent(fd, t, agent, fallback)
+	switch {
+	case !ok:
+	case assigned && r.inDoing(t):
+		fd.Outcome, fd.Reason = Act, ReasonRequeued
+		return true
+	default:
+		move := action.New(action.MoveBucket, action.VikunjaTask(t.ID), r.Config.Policy.DoingBucket)
+		if assign != nil {
+			fd.Actions = append(fd.Actions, *assign)
+			move = move.WaitFor(*assign)
+		}
+		fd.Outcome = Act
+		fd.Actions = append(fd.Actions, move)
 	}
 	return false
 }
 
-// cmdCancel is a cancel: what a drag back to the backlog does, which
-// stops the task's live runs (dragCancel, on the update it causes). It is
-// refused with no-live-agent when the task has no live run; a card already
-// in the backlog with one is requeued instead. It reports that requeue.
-func (r Router) cmdCancel(fd *FamilyDecision, t event.Task, led Ledger) bool {
-	p := r.Config.Policy
-	switch {
+// cmdCancel is a cancel, decided from the task row's status and the
+// ledger: the task's live runs stopped as a drag back to the backlog
+// stops them, or a start still waiting for its blockers dropped (the
+// task goes back to the backlog: commandStatus). It is refused with
+// no-live-agent when there is neither, and with pr-open in review.
+func (r Router) cmdCancel(fd *FamilyDecision, t event.Task, led Ledger) {
+	status := led.TaskStatus(t.ID)
+	switch live := liveRuns(t, led); {
 	case t.Done:
 		refuse(fd, ReasonTaskDone)
-	case p.BacklogBucket == "":
-		refuse(fd, ReasonNoBacklogBucket)
-	case p.PROpenLabel != "" && t.HasLabel(p.PROpenLabel):
+	case status == StatusReview:
 		refuse(fd, ReasonPROpen)
-	case len(liveRuns(t, led)) == 0:
-		refuse(fd, ReasonNoLiveAgent)
-	case r.dragged(t):
-		fd.Outcome, fd.Reason = Act, ReasonRequeued
-		return true
-	default:
+	case len(live) > 0:
+		r.stopRuns(fd, t, live)
 		fd.Outcome = Act
-		fd.Actions = []action.Action{action.New(action.MoveBucket, action.VikunjaTask(t.ID), p.BacklogBucket)}
+	case status == StatusQueued:
+		fd.Outcome, fd.Reason = Act, ReasonBlocked
+	default:
+		refuse(fd, ReasonNoLiveAgent)
 	}
-	return false
 }
 
 // cmdClose is a close as won't do: the live runs cancelled as a drag
 // cancels them, then the Won't Do label and the task marked done, whose
-// update takes the in-progress label off (doneCleanup).
+// update takes the in-progress label off (doneClose).
 func (r Router) cmdClose(fd *FamilyDecision, t event.Task, led Ledger) {
 	if t.Done {
 		refuse(fd, ReasonTaskDone)
@@ -119,11 +170,7 @@ func (r Router) cmdClose(fd *FamilyDecision, t event.Task, led Ledger) {
 	target := action.VikunjaTask(t.ID)
 	label := action.New(action.AddLabel, target, WontDoLabel)
 	if live := liveRuns(t, led); len(live) > 0 {
-		cancel := action.New(action.CancelRun, target, "")
-		cancel.Detail = strings.Join(live, ",")
-		fd.Actions = append(fd.Actions, cancel)
-		r.stopQueued(fd, t, cancel)
-		label = label.WaitFor(cancel)
+		label = label.WaitFor(r.cancelRuns(fd, t, live))
 	}
 	fd.Outcome = Act
 	fd.Actions = append(fd.Actions, label, action.New(action.MarkDone, target, "").WaitFor(label))

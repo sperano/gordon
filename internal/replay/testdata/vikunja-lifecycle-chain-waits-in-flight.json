@@ -99,7 +99,7 @@
         "family": "vikunja-implement",
         "project": "hollingsworth",
         "outcome": "ignore",
-        "reason": "in-progress"
+        "reason": "chain-parent"
       },
       {
         "family": "vikunja-chain",

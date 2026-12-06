@@ -115,7 +115,6 @@ func TestOpsStartPrecedence(t *testing.T) {
 		{"ops off", router(), hollingsworthID, []string{opsLabel}, route.Dispatch, "", "vik-5-hollingsworth-impl-opus"},
 		{"project uncovered", opsRouter(), vigieID, []string{opsLabel}, route.Dispatch, "", "vik-5-vigie-impl-opus"},
 		{"no ops label", opsRouter(), hollingsworthID, nil, route.Dispatch, "", "vik-5-hollingsworth-impl-opus"},
-		{"in progress", opsRouter(), hollingsworthID, []string{opsLabel, "in progress"}, route.Ignore, route.ReasonInProgress, ""},
 	}
 	for _, c := range cases {
 		t.Run(c.name, func(t *testing.T) {
@@ -172,7 +171,8 @@ func TestOpsRunDeduplicates(t *testing.T) {
 
 func TestDragCancelStopsTheOpsRun(t *testing.T) {
 	led := replay.Ledger{Runs: []route.RunRecord{{Name: "vik-5-hollingsworth-ops-opus", Active: true,
-		Exists: true, Family: run.VikunjaImplement, TaskID: opsTask}}}
+		Exists: true, Family: run.VikunjaImplement, TaskID: opsTask}},
+		Doing: []route.DoingMark{{TaskID: opsTask, Entry: 1, InDoing: true}}}
 	dragged := createdBy(opsOwner, hollingsworthID, opsLabel, "in progress")
 	dragged.Buckets = []string{"To-Do"}
 	d := opsRouter().Decide(startedBy(t, task(opsTask, hollingsworthID, nil), opsOwner), route.State{Task: dragged}, led)

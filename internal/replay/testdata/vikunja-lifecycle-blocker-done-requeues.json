@@ -1,5 +1,5 @@
 {
-  "description": "A done blocker loses in progress and requeues the task it blocked and its own chain parent; a related task of an unconfigured project is not requeued.",
+  "description": "A done blocker loses in progress and action-needed (each removal written whatever it carries) and requeues the task it blocked and its own chain parent; a related task of an unconfigured project is not requeued.",
   "delivery": {
     "source": "vikunja",
     "body": {
@@ -86,6 +86,13 @@
             "kind": "remove-label",
             "target": "vikunja/task/5000",
             "value": "in progress",
+            "detail": "if-done"
+          },
+          {
+            "key": "remove-label:vikunja/task/5000:action-needed",
+            "kind": "remove-label",
+            "target": "vikunja/task/5000",
+            "value": "action-needed",
             "detail": "if-done"
           }
         ]

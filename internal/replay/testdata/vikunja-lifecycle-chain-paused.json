@@ -86,12 +86,6 @@
         "reason": "not-in-doing"
       },
       {
-        "family": "vikunja-drag-cancel",
-        "project": "hollingsworth",
-        "outcome": "ignore",
-        "reason": "no-live-agent"
-      },
-      {
         "family": "vikunja-chain",
         "project": "hollingsworth",
         "outcome": "act",

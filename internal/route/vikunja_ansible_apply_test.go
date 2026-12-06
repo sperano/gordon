@@ -97,7 +97,6 @@ func TestAnsibleApplyModePrecedence(t *testing.T) {
 		{"aws-apply and ansible-apply", ansibleApplyRouter(), []string{awsApplyLabel, ansibleApplyLabel}, route.Ignore, route.ReasonConflictingModes, ""},
 		{"ansible-apply uncovered", ansibleOnly, []string{opsLabel, ansibleApplyLabel}, route.Dispatch, "", "vik-5-hollingsworth-ops-opus"},
 		{"ansible-apply off", awsApplyRouter(), []string{ansibleApplyLabel}, route.Dispatch, "", "vik-5-hollingsworth-impl-opus"},
-		{"in progress first", ansibleApplyRouter(), []string{opsLabel, ansibleApplyLabel, "in progress"}, route.Ignore, route.ReasonInProgress, ""},
 	}
 	for _, c := range cases {
 		t.Run(c.name, func(t *testing.T) {

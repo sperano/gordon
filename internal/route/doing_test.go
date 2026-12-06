@@ -94,28 +94,30 @@ func TestDoingUnassignedOncePerEntry(t *testing.T) {
 
 // TestDoingUnassignedSkips pins the entries that get no notice: an agent
 // assigned (the run starts), no-agent, and the tasks the start skips for
-// a reason of its own (done, in progress, a chain parent with its own
+// a reason of its own (done, running, a chain parent with its own
 // no-agent notice, several agents: a conflict).
 func TestDoingUnassignedSkips(t *testing.T) {
 	r := router()
 	done := fresh(5, 136, nil)
 	done.Done = true
+	running := replay.Ledger{Tasks: []replay.TaskStatus{{TaskID: 5, Status: route.StatusRunning}}}
 	cases := []struct {
 		name string
 		task *event.Task
+		led  replay.Ledger
 		in   bool
 	}{
-		{"agent assigned", fresh(5, 136, nil, "claude-opus"), true},
-		{"no-agent", fresh(5, 136, []string{"no-agent"}), true},
-		{"in progress", fresh(5, 136, []string{"in progress"}), true},
-		{"chain parent", fresh(5, 136, []string{"chain"}), true},
-		{"two agents", fresh(5, 136, nil, "claude-opus", "claude-sonnet"), true},
-		{"done", done, false},
-		{"not in Doing", &event.Task{ID: 5, ProjectID: 136, Buckets: []string{"To-Do"}}, false},
+		{"agent assigned", fresh(5, 136, nil, "claude-opus"), replay.Ledger{}, true},
+		{"no-agent", fresh(5, 136, []string{"no-agent"}), replay.Ledger{}, true},
+		{"running", fresh(5, 136, nil), running, true},
+		{"chain parent", fresh(5, 136, []string{"chain"}), replay.Ledger{}, true},
+		{"two agents", fresh(5, 136, nil, "claude-opus", "claude-sonnet"), replay.Ledger{}, true},
+		{"done", done, replay.Ledger{}, false},
+		{"not in Doing", &event.Task{ID: 5, ProjectID: 136, Buckets: []string{"To-Do"}}, replay.Ledger{}, false},
 	}
 	for _, c := range cases {
 		t.Run(c.name, func(t *testing.T) {
-			d := r.Decide(updated(t, task(5, 136, c.task.Labels, c.task.Assignees...)), route.State{Task: c.task}, replay.Ledger{})
+			d := r.Decide(updated(t, task(5, 136, c.task.Labels, c.task.Assignees...)), route.State{Task: c.task}, c.led)
 			expectNoUnassigned(t, d)
 			entry := 0
 			if c.in {

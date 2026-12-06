@@ -52,6 +52,8 @@ func stepsFixture(t *testing.T, prompt string) dispatch.Config {
 // headSHA succeeded: its second step runs.
 func stepsSample() sample {
 	s := taskUpdated(vikunjaTask(gordonID, "in progress"), "claude-opus")
+	// A merged task's card has left Doing: no start.
+	s.state.Task.Buckets = []string{"Review"}
 	s.state.Steps = &route.Steps{Merge: &route.StepsMerge{SHA: headSHA, Repository: "sperano/gordon", PR: prNumber,
 		Steps: []route.BoundStep{
 			{Step: profile.Step{Recipe: "onboard-apply"}, Position: 1,

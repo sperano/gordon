@@ -247,9 +247,8 @@ visibility and the agent's access) stops the worker at start.
   assigns `agent` if the create did not, takes any other agent user off,
   and moves the card to Doing in every manual Kanban view; a retry skips
   the labels and assignments already made. It does not add the
-  in-progress label: that would keep the implementation run from
-  starting. The card entering Doing starts it as for any task, and the
-  run's claim adds in progress once its Task is submitted. A lost create
+  in-progress label. The card entering Doing starts it as for any task,
+  and the run's claim adds in progress once its Task is submitted. A lost create
   is found again by its mark and finished, never repeated.
 - **Label not visible**: when Gordon's user cannot see one of `labels`,
   nothing is created; the action is dead-lettered, logged at error
@@ -365,10 +364,21 @@ pr-open notice promises a ready-to-merge one).
   each configured username to a project user id at startup and refuses an
   unknown or inaccessible user. The executor rechecks assignment, labels,
   and project before writing, so a retry never adds a second assignee.
+- **Start** (`vikunja-implement`, `vikunja-discuss`): a card moved into
+  Doing is a start command (the Doing state each `task.updated` records,
+  below, tells the move apart from a card staying there), and a task
+  with blockers whose row is `queued` (a start waiting for them) is
+  started again on each update unless its card was just dragged back to
+  the backlog; a `queued` task without blockers (a limit stop) waits for
+  its restart. The start is decided from the task row's status and the fresh
+  task's labels and assignees, never from its bucket or `in progress`: a
+  row `running`, in `review` or `waiting_on_you` is `in-progress`; a
+  `queued`, `backlog` or closed row (a task reopened in Vikunja) starts.
 - **Blockers and claims** (`vikunja-implement`, `vikunja-discuss`): a run
   (an ops, aws-apply or ansible-apply run aside, below) waits, unsubmitted, while a task blocking it (any project) is open,
   and says so (`vikunja-blocker-wait`, below); a blocker getting done requeues the tasks it blocked. Once submitted, the
-  run claims the task: `in progress` (not on a card dragged back since),
+  run claims the task: `in progress` (not on a card dragged back since,
+  unless a start command started it),
   the stale `agent-error` and `action-needed` labels off, Doing in every
   manual Kanban view, the start notice. Follow-ups announce their start
   and clear the same labels. Each claim waits for its run's submission:
@@ -425,12 +435,15 @@ pr-open notice promises a ready-to-merge one).
   also an ansible-apply label or profile equal to either other mode's, on
   or off, and the `ansible-apply` capability in any profile but
   `ansible_apply_profile`.
-- **Drag-cancel** (`vikunja-drag-cancel`): a card in the backlog bucket
-  and in no Doing bucket, its PR not open, with a live run: the runs are
-  cancelled under the admission lock (a queued submission is never
-  created), the task's live agent Tasks deleted (limit restarts and
-  legacy spawners' included), then `in progress` removed and the stop
-  notice posted.
+- **Drag-cancel** (`vikunja-drag-cancel`): a card the last recorded
+  update saw in Doing, now in the backlog bucket and in no Doing bucket,
+  is a cancel command: with a live run and the task not in `review`, the
+  runs are cancelled under the admission lock (a queued submission is
+  never created), the task's live agent Tasks deleted (limit restarts and
+  legacy spawners' included), then `in progress` removed (written whether
+  the task carries it or not) and the stop notice posted. A card already
+  in the backlog when no update saw it in Doing (a run a start command
+  started) stops nothing.
 - **Held runs** (`vikunja-queued`): with the routing config's
   `policy.queued_label` set (Hollingsworth: `queued`; it must exist in
   Vikunja and be visible to Gordon's user), a run of a Vikunja task
@@ -466,8 +479,8 @@ pr-open notice promises a ready-to-merge one).
   and `no-agent`, keyed by the entry, then `action-needed` while the task
   is undone. A card staying in Doing gets no second notice; leaving and
   coming back is a new entry. Tasks the start skips for another reason
-  get none: done, `in progress`, `no-agent`, a `chain` parent (its own
-  chain notice), several agents. A leave no webhook brought is not
+  get none: done, a row that says it started (`in-progress`), `no-agent`,
+  a `chain` parent (its own chain notice), several agents. A leave no webhook brought is not
   recorded (the reconciliation queues only cards in Doing), so the next
   entry after it posts nothing.
 - **Waiting for blockers** (`vikunja-blocker-wait`): an implementation
@@ -476,11 +489,14 @@ pr-open notice promises a ready-to-merge one).
   linking the blockers still open when it is posted and saying the agent
   starts by itself once they are done. Nothing is posted if, by then, the
   task is done, out of Doing or no blocker is open. A start skipped for
-  another reason (no agent, `in progress`, `no-agent`, a `chain` parent)
+  another reason (no agent, `in-progress`, `no-agent`, a `chain` parent)
   and a label-mode run (submitted at once, its pod waiting) get none; no
   `action-needed` either.
-- **Done cleanup** (`vikunja-done-cleanup`): a done task loses `in progress`
-  and `action-needed`, each only while it is still done.
+- **Done cleanup** (`vikunja-done-cleanup`): a task marked done is a
+  close: its live implementation and discuss runs are cancelled, then it
+  loses `in progress` and `action-needed`, each only while it is still
+  done. The removals are queued on every update of a done task, whatever
+  labels it carries (each one's executor skips a label already gone).
 - **Chains** (`vikunja-chain`): `subtask_chain.py`'s rules, from the
   parent's fresh state, its fresh subtasks and comments; one subtask at a
   time, its chain label (nested), agent and auto-merge label set before
@@ -500,7 +516,9 @@ pr-open notice promises a ready-to-merge one).
 - **Status** (`tasks.status`): Gordon's own decisions and run events set
   a task row's status in their transactions, never a label or bucket: a
   started run makes the task `running`, a blocker wait `queued`, a
-  drag-cancel `backlog`; a chain is `running` while it starts or waits for
+  drag-cancel `backlog` (with no live run to stop, only a `queued`
+  task's); a start command that dispatched makes it `running`, one
+  waiting for its blockers `queued`, a cancel command `backlog`; a chain is `running` while it starts or waits for
   a subtask, `waiting_on_you` while a notice holds it for the owner and
   `backlog` once paused; a post-merge step run makes it `running`, its
   steps waiting for the go or failed `waiting_on_you`, all done `done`; an
@@ -851,29 +869,37 @@ requests are already in flight.
 
 ## Task commands
 
-The model-free commands, each the writes of an existing Gordon action, so
-the family that action belongs to does the rest from the update it causes:
+The model-free commands. A start, a cancel and a close decide their
+runs from the task row's status and the ledger, as the Kanban drag does
+(a card moved into Doing is a start, back to the backlog a cancel,
+marked done a close); the others are the writes of an existing Gordon
+action, so the family that action belongs to does the rest from the
+update it causes:
 
-| Command | Writes | Then |
+| Command | Does | Then |
 | --- | --- | --- |
-| `start` | the agent assigned when the task has none (`agent` from the body, else the project's `default_agent`), then the card moved to `doing_bucket`; a card already there with its agent is requeued | the start, as on a drag into Doing |
-| `cancel` | the card moved to `backlog_bucket`; one already there is decided again (a requeue); refused with `no-live-agent` while the task has no live run | the drag-cancel stops the live runs |
+| `start` | the agent assigned when the task has none (`agent` from the body, else the project's `default_agent`), then the implementation or discuss run dispatched once the assignment is made; with a task blocking it open, only the assignment, the row `queued`. A `chain` parent is instead moved to `doing_bucket` (requeued when it is already there) | the run's claim (in progress, Doing, the start notice); a queued start runs once its blockers are done |
+| `cancel` | the live runs cancelled, `in progress` removed and the stop notice posted, the row back in `backlog`; with no live run, a `queued` start dropped back to `backlog`; refused with `no-live-agent` otherwise and `pr-open` while the task is in `review` | — |
 | `close` | the live runs cancelled, the `Won't Do` label, the task marked done | the done cleanup |
 | `re-review` | a synthetic `pull_request` `synchronize` of the task's latest linked agent pull request at its fresh head | the review family (a head already reviewed stays a duplicate there) |
 | `merge-when-green` | the `auto_merge_label` as its `auto_merge_label_creator` made it | the readiness family merges a ready head |
 | `set-relation` | the Vikunja relation (`parent`, `subtask`, `blocked_by`, `blocking`, `related`) added, or removed with `"remove": true` | the task sync and the requeues |
 | `run-steps` | the next post-merge step's runner Task (the first, or a failed one again as its next attempt), and `action_needed_label` off | the post-merge steps family runs the rest (see "Post-merge steps") |
 
-The worker refuses from the fresh task, and the refusal is the decision's
-reason: `task-done`, `in-progress`, `no-agent-label`,
+The worker refuses from the task row and the fresh task, and the refusal
+is the decision's reason: `task-done`, `in-progress` (a row `running`,
+in `review` or `waiting_on_you`), `no-agent-label`,
 `no-agent-assignee`, `multiple-agent-assignees`, `other-agent-assigned`,
 `unknown-agent`, `conflicting-label-modes`, `label-mode-needs-owner` (an
 ops, aws-apply or ansible-apply start only starts on its owner's own
-move), `no-live-agent`, `pr-open`, `no-backlog-bucket`,
+move), `no-live-agent`, `pr-open`,
 `no-open-pull-request`, `pull-request-closed`, `draft`,
 `auto-merge-not-configured`, `post-merge-steps-off`, `no-pending-steps`,
 `waiting-for-argocd`, and the duplicates `run-active`, `run-exists`,
-`auto-merge-set` and `relation-set`.
+`auto-merge-set` and `relation-set`. A start that dispatched is the
+decision's `dispatch`, one waiting for its blockers `act` with reason
+`blocked`; a cancel that dropped a waiting start is `act` with reason
+`blocked`.
 
 `POST /v2/tasks/{id}/commands` (the Gordon task id) takes
 `{"command","agent","relation":{"kind","other_task","remove"}}` (at most
@@ -897,7 +923,7 @@ flight.
 
 The owner's one-word Vikunja comment `/gordon <command>` (`start`,
 `cancel`, `close`, `re-review`, `merge-when-green`, `run-steps`) sends the same command
-instead of a follow-up: 👀 when it acts, 👀 and the unanswered notice naming
+instead of a follow-up: 👀 when it acts or dispatches, 👀 and the unanswered notice naming
 the reason when it is refused.
 
 ## Agent MCP server

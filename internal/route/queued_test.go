@@ -2,6 +2,7 @@ package route_test
 
 import (
 	"reflect"
+	"slices"
 	"testing"
 
 	"github.com/sperano/gordon/internal/action"
@@ -144,28 +145,30 @@ func TestQueuedCleanup(t *testing.T) {
 }
 
 // TestDragCancelTakesQueuedOff: a held run dragged back is cancelled,
-// then the queued label goes; the stop notice still follows the
-// cancellation alone (the task has no in-progress label).
+// then the queued label goes, as does the in-progress label (written
+// whatever the task carries); the stop notice follows the label.
 func TestDragCancelTakesQueuedOff(t *testing.T) {
 	r := queuedRouter()
-	led := replay.Ledger{Runs: []route.RunRecord{{Name: heldRun, Active: true, Family: run.VikunjaImplement, TaskID: 5}}}
+	led := replay.Ledger{Runs: []route.RunRecord{{Name: heldRun, Active: true, Family: run.VikunjaImplement, TaskID: 5}},
+		Doing: []route.DoingMark{{TaskID: 5, Entry: 1, InDoing: true}}}
 	dragged := &event.Task{ID: 5, ProjectID: 136, Labels: []string{"queued"}, Assignees: []string{"claude-opus"},
 		Buckets: []string{"To-Do"}}
 	fd, ok := familyOf(r.Decide(updated(t, task(5, 136, nil)), route.State{Task: dragged}, led), run.VikunjaDragCancel)
-	cancel := "cancel-run:vikunja/task/5"
+	cancel, unlabel := "cancel-run:vikunja/task/5", "remove-label:vikunja/task/5:in progress"
 	want := []action.Action{
 		{Key: cancel, Kind: action.CancelRun, Target: action.VikunjaTask(5), Detail: heldRun},
 		{Key: "remove-label:vikunja/task/5:queued:stopped", Kind: action.RemoveLabel, Target: action.VikunjaTask(5),
 			Value: "queued", After: cancel},
+		{Key: unlabel, Kind: action.RemoveLabel, Target: action.VikunjaTask(5), Value: "in progress", After: cancel},
 		{Key: "post-notice:vikunja/task/5:stop:" + heldRun, Kind: action.PostNotice, Target: action.VikunjaTask(5),
-			Value: notice.Stop, Detail: heldRun, After: cancel},
+			Value: notice.Stop, Detail: heldRun, After: unlabel},
 	}
 	if !ok || !reflect.DeepEqual(fd.Actions, want) {
 		t.Fatalf("drag-cancel actions\n%+v\nwant\n%+v", fd.Actions, want)
 	}
 	dragged.Labels = nil
 	fd, _ = familyOf(r.Decide(updated(t, task(5, 136, nil)), route.State{Task: dragged}, led), run.VikunjaDragCancel)
-	if len(fd.Actions) != 2 || fd.Actions[1].Kind != action.PostNotice {
-		t.Fatalf("drag-cancel of a task without queued: %+v, want the cancel and the notice", fd.Actions)
+	if got := kinds(fd.Actions); !slices.Equal(got, []action.Kind{action.CancelRun, action.RemoveLabel, action.PostNotice}) {
+		t.Fatalf("drag-cancel of a task without queued: %v, want the cancel, the in-progress removal and the notice", got)
 	}
 }

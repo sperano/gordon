@@ -9,6 +9,7 @@ import (
 	"log/slog"
 	"net/http"
 	"net/http/httptest"
+	"slices"
 	"strings"
 	"testing"
 	"time"
@@ -66,13 +67,15 @@ func replayFixture(t *testing.T, f replay.Fixture) {
 	}
 	serveReadiness(e, f.State.Readiness)
 	e.branches.head = f.State.PushHead
-	seedLedger(t, e, f.Ledger)
+	seedLedger(t, e, f.Ledger, fixtureProject(r, f))
 	if !deliver(t, e, f, r.Keys) {
 		return
 	}
 	e.tick(t)
 	exp := f.Expect
-	if exp.Outcome == route.Retry {
+	if exp.Outcome == route.Retry || slices.ContainsFunc(exp.Families, func(fd route.FamilyDecision) bool {
+		return fd.Outcome == route.Retry
+	}) {
 		if n := e.count(t, `SELECT count(*) FROM inbox WHERE state = 'pending' AND last_error LIKE 'state-unavailable%'`); n != 1 {
 			t.Fatal("retry fixture not queued for a retry")
 		}
@@ -85,7 +88,7 @@ func replayFixture(t *testing.T, f replay.Fixture) {
 	if err := json.Unmarshal(raw, &got); err != nil {
 		t.Fatal(err)
 	}
-	wantProjection, _ := json.Marshal(seededProjection(exp))
+	wantProjection, _ := json.Marshal(seededProjection(exp, f.Ledger, fixtureProject(r, f)))
 	haveProjection, _ := json.Marshal(got.Projection)
 	if !bytes.Equal(wantProjection, haveProjection) {
 		t.Fatalf("recorded projection %s, want %s", haveProjection, wantProjection)
@@ -98,17 +101,44 @@ func replayFixture(t *testing.T, f replay.Fixture) {
 	}
 }
 
+// fixtureProject is the configured project of the fixture's fresh task,
+// "" for none: the project its seeded task row carries.
+func fixtureProject(r route.Router, f replay.Fixture) string {
+	if f.State.Task == nil {
+		return ""
+	}
+	p, _ := r.Config.Project(f.State.Task.ProjectID)
+	return p.Name
+}
+
 // seededProjection is the projection the store queues for a fixture's
-// decision on an empty database: a seeded status change creates its
-// task's row, whose status is projected; with no row there is nothing to
-// project.
-func seededProjection(dec route.Decision) *route.FamilyDecision {
-	c := dec.StatusChange
-	if c == nil || c.Seed == nil {
+// decision on a database holding only the ledger's task rows (project
+// project): the row's status, once the decision's change applied to it
+// (a seeded change creates a missing row), projected when it changed or
+// the card shows another; with no row there is nothing to project.
+func seededProjection(dec route.Decision, l replay.Ledger, project string) *route.FamilyDecision {
+	c, task := dec.StatusChange, int64(0)
+	switch {
+	case dec.Card != nil:
+		task = dec.Card.TaskID
+	case c != nil:
+		task = c.TaskID
+	default:
 		return nil
 	}
-	return &route.FamilyDecision{Family: run.VikunjaProjection, Project: c.Seed.Project, Outcome: route.Act,
-		Actions: []action.Action{action.New(action.ProjectStatus, action.VikunjaTask(c.TaskID), c.Status)}}
+	status, changed := l.TaskStatus(task), false
+	switch {
+	case c == nil:
+	case status == "" && c.Seed != nil:
+		status, project, changed = c.Status, c.Seed.Project, true
+	case status != "" && status != c.Status && (len(c.From) == 0 || slices.Contains(c.From, status)):
+		status, changed = c.Status, true
+	}
+	if status == "" || (dec.Card == nil && !changed) || (dec.Card != nil && dec.Card.Shown == status) {
+		return nil
+	}
+	return &route.FamilyDecision{Family: run.VikunjaProjection, Project: project, Outcome: route.Act,
+		Actions: []action.Action{action.New(action.ProjectStatus, action.VikunjaTask(task), status)}}
 }
 
 // serveReadiness puts the fixture's readiness state behind the readers.
@@ -274,7 +304,7 @@ func (e *env) assertStored(t *testing.T, want int) {
 
 // seedLedger writes the fixture's ledger: decided deliveries, handled
 // requests and runs (attached to one seed delivery), and Doing states.
-func seedLedger(t *testing.T, e *env, l replay.Ledger) {
+func seedLedger(t *testing.T, e *env, l replay.Ledger, project string) {
 	t.Helper()
 	storetest.Exec(t, e.dbURL, `INSERT INTO inbox (source, delivery_key, state) VALUES ('vikunja', 'seed/ledger', 'done')`)
 	for _, k := range l.Deliveries {
@@ -300,5 +330,9 @@ func seedLedger(t *testing.T, e *env, l replay.Ledger) {
 	for _, m := range l.Doing {
 		storetest.Exec(t, e.dbURL, `INSERT INTO doing_entries (task_id, entry, in_doing) VALUES ($1, $2, $3)`,
 			m.TaskID, m.Entry, m.InDoing)
+	}
+	for _, r := range l.Tasks {
+		storetest.Exec(t, e.dbURL, `INSERT INTO tasks (vikunja_id, project, title, status, mode) VALUES ($1, $2, '', $3, 'do')`,
+			r.TaskID, project, r.Status)
 	}
 }
