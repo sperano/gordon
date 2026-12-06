@@ -17,6 +17,7 @@ import (
 	"slices"
 
 	"github.com/sperano/gordon/internal/event"
+	"github.com/sperano/gordon/internal/notice"
 	"github.com/sperano/gordon/internal/profile"
 	"github.com/sperano/gordon/internal/route"
 	"github.com/sperano/gordon/internal/run"
@@ -83,6 +84,10 @@ func vikunja(cfg profile.Config, ev event.Event, st route.State) store.Transcrip
 	case event.VikunjaTaskCommentCreated:
 		c := ev.Vikunja.Comment
 		e.Key, e.Kind, e.Body = ev.RequestKey, vikunjaKind(cfg, ev.Actor), c.Body
+		if agent, ok := notice.AgentReplyBy(ev.Actor, cfg.Policy.VikunjaServiceUser, c.Body); ok {
+			// Gordon's user posted it for the agent (the MCP server).
+			e.Kind, e.Author = store.KindAgentReply, agent
+		}
 		e.Ref = taskURL(cfg, t.ID, fmt.Sprintf("#comment-%d", c.ID))
 	default:
 		return store.Transcript{}

@@ -25,7 +25,7 @@ var ActionKinds = []string{string(action.SubmitTask), string(action.React), stri
 	string(action.AssignIfUnassigned),
 	string(action.CancelRun), string(action.SupersedeReviews), string(action.Notify), string(action.MergePullRequest),
 	string(action.CreatePushTask), string(action.CreateMajorTask), string(action.SetRelation),
-	string(action.ProjectStatus)}
+	string(action.ProjectStatus), string(action.CreateSubtask)}
 
 // QueueStates are the states each queue reports, zero when empty; any
 // other state is summed under Other.

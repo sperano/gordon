@@ -48,6 +48,18 @@ func (f *fakeStore) TaskByVikunjaID(_ context.Context, vikunjaID int64) (int64, 
 	return r.id, r.row, nil
 }
 
+func (f *fakeStore) TaskByID(_ context.Context, id int64) (store.TaskRow, error) {
+	if f.err != nil {
+		return store.TaskRow{}, f.err
+	}
+	for _, r := range f.rows {
+		if r.id == id {
+			return r.row, nil
+		}
+	}
+	return store.TaskRow{}, store.ErrNoTask
+}
+
 func (f *fakeStore) TaskRelationsOf(_ context.Context, id int64) ([]store.RelatedTask, error) {
 	return f.relations[id], f.relErr
 }

@@ -160,6 +160,9 @@ func (r Router) commandDecision(ev event.Event, res commanded) Decision {
 func (r Router) runCommand(c event.Command, proj profile.Project, t event.Task, st State, led Ledger) commanded {
 	res := commanded{fd: r.family(run.TaskCommand, proj.Name), task: t.ID, project: t.ProjectID}
 	fd := &res.fd
+	if r.runAgentCommand(fd, c, t) {
+		return res
+	}
 	switch c.Name {
 	case event.CommandStart:
 		res.requeue = r.cmdStart(fd, proj, t, c.Agent, st.DefaultAgent, led)

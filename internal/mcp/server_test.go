@@ -6,6 +6,7 @@ import (
 	"net/http"
 	"net/http/httptest"
 	"reflect"
+	"slices"
 	"strings"
 	"testing"
 )
@@ -162,8 +163,9 @@ func TestUnknownMethod(t *testing.T) {
 	}
 }
 
-// TestToolsListNamesEveryTool: every read tool is read-only; the one
-// write, set_post_merge_steps, is not and says it is idempotent.
+// TestToolsListNamesEveryTool: every read tool is read-only;
+// set_post_merge_steps is not and says it is idempotent; the queued write
+// tools are neither (a call without a request_id is a new request).
 func TestToolsListNamesEveryTool(t *testing.T) {
 	a := newFixture(t).rpc("tools/list", "")
 	var got struct {
@@ -179,15 +181,18 @@ func TestToolsListNamesEveryTool(t *testing.T) {
 	var names []string
 	for _, tl := range got.Tools {
 		names = append(names, tl.Name)
-		write := tl.Name == ToolSetPostMergeSteps
-		if tl.Annotations["readOnlyHint"] != !write || (write && tl.Annotations["idempotentHint"] != true) ||
+		steps := tl.Name == ToolSetPostMergeSteps
+		queued := slices.ContainsFunc(writeTools, func(w tool) bool { return w.Name == tl.Name })
+		write := steps || queued
+		if tl.Annotations["readOnlyHint"] != !write || (steps && tl.Annotations["idempotentHint"] != true) ||
+			(queued && tl.Annotations["idempotentHint"] != false) ||
 			tl.InputSchema["type"] != "object" ||
 			tl.InputSchema["additionalProperties"] != false {
 			t.Errorf("%s: %v %v", tl.Name, tl.Annotations, tl.InputSchema)
 		}
 	}
 	want := []string{"get_task", "read_transcript", "list_relations", "list_subtasks", "list_attachments", "get_attachment",
-		"set_post_merge_steps", "list_post_merge_steps"}
+		"set_post_merge_steps", "list_post_merge_steps", "post_comment", "create_subtask", "set_relation", "set_flag"}
 	if !reflect.DeepEqual(names, want) {
 		t.Fatalf("tools %v, want %v", names, want)
 	}
@@ -196,6 +201,12 @@ func TestToolsListNamesEveryTool(t *testing.T) {
 	}
 	if req := got.Tools[6].InputSchema["required"]; !reflect.DeepEqual(req, []any{"steps"}) {
 		t.Fatalf("set_post_merge_steps required %v", req)
+	}
+	required := map[int][]any{8: {"text"}, 9: {"title"}, 10: {"kind", "other_task_id"}, 11: {"flag", "value"}}
+	for i, want := range required {
+		if req := got.Tools[i].InputSchema["required"]; !reflect.DeepEqual(req, want) {
+			t.Errorf("%s required %v, want %v", got.Tools[i].Name, req, want)
+		}
 	}
 }
 

@@ -28,11 +28,29 @@ const (
 	// CommandRunSteps is the owner's go for the task's post-merge steps:
 	// the next one runs (the first, or a failed one again).
 	CommandRunSteps CommandName = "run-steps"
+	// CommandComment posts an agent's reply on its task (Gordon MCP
+	// server's post_comment).
+	CommandComment CommandName = "comment"
+	// CommandCreateSubtask creates a subtask of the task
+	// (create_subtask).
+	CommandCreateSubtask CommandName = "create-subtask"
+	// CommandSetFlag sets or clears one of the task's flags (set_flag).
+	CommandSetFlag CommandName = "set-flag"
 )
 
 // CommandNames are every command, in documentation order.
 var CommandNames = []CommandName{CommandStart, CommandCancel, CommandClose, CommandReReview,
-	CommandMergeWhenGreen, CommandSetRelation, CommandRunSteps}
+	CommandMergeWhenGreen, CommandSetRelation, CommandRunSteps, CommandComment, CommandCreateSubtask, CommandSetFlag}
+
+// AgentCommands are the commands only an agent sends, through Gordon's
+// MCP server: the /v2/ API refuses them (an agent reply sent by anyone
+// else would be posted as the agent's).
+var AgentCommands = []CommandName{CommandComment, CommandCreateSubtask, CommandSetFlag}
+
+// AgentCommandHeader marks an inbox row of an agent command, which the
+// worker's MCP server stores: the worker role may insert no other
+// command (store.Grant's row policy).
+const AgentCommandHeader = "X-Gordon-Agent-Command"
 
 // WordCommands are the commands a one-word `/gordon <command>` comment
 // sends: those that take no argument.
@@ -89,14 +107,12 @@ type Command struct {
 	Agent string `json:"agent,omitempty"`
 	// Relation is a set-relation's relation; nil for any other command.
 	Relation *CommandRelation `json:"relation,omitempty"`
-}
-
-// CommandRelation is a set-relation's relation: the task relates to Other
-// as Kind says; Remove deletes the relation instead of adding it.
-type CommandRelation struct {
-	Kind   RelationKind `json:"kind"`
-	Other  int64        `json:"other_task"`
-	Remove bool         `json:"remove,omitempty"`
+	// Text is a comment's Markdown; "" for any other command.
+	Text string `json:"text,omitempty"`
+	// Subtask is a create-subtask's subtask; nil for any other command.
+	Subtask *CommandSubtask `json:"subtask,omitempty"`
+	// Flag is a set-flag's flag; nil for any other command.
+	Flag *CommandFlag `json:"flag,omitempty"`
 }
 
 // DeliveryKey names the command: the same key on the same task is one
@@ -118,6 +134,10 @@ func (c Command) Validate() error {
 		return c.validRelation()
 	case c.Relation != nil:
 		return fmt.Errorf("%w: only set-relation takes a relation", ErrMalformed)
+	case slices.Contains(AgentCommands, c.Name):
+		return c.validAgentCommand()
+	case c.Text != "" || c.Subtask != nil || c.Flag != nil:
+		return fmt.Errorf("%w: only comment, create-subtask and set-flag take a text, a subtask or a flag", ErrMalformed)
 	case c.Agent != "" && c.Name != CommandStart:
 		return fmt.Errorf("%w: only start takes an agent", ErrMalformed)
 	case c.Agent != "" && (len(c.Agent) > MaxAgentLength || !agentName.MatchString(c.Agent)):
@@ -132,6 +152,8 @@ func (c Command) validRelation() error {
 		return fmt.Errorf("%w: set-relation needs a relation", ErrMalformed)
 	case c.Agent != "":
 		return fmt.Errorf("%w: only start takes an agent", ErrMalformed)
+	case c.Text != "" || c.Subtask != nil || c.Flag != nil:
+		return fmt.Errorf("%w: set-relation takes only its relation", ErrMalformed)
 	case r.Kind.VikunjaKind() == "":
 		return fmt.Errorf("%w: unknown relation kind %q", ErrMalformed, r.Kind)
 	case r.Other <= 0:
