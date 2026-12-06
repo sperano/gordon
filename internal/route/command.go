@@ -89,6 +89,8 @@ type commanded struct {
 	review        *event.PullRequest
 	// steps is a run-steps' family: the step run it dispatches.
 	steps *FamilyDecision
+	// status is the task's status change.
+	status *StatusChange
 }
 
 // command routes a /v2/ API command from the fresh task.
@@ -103,7 +105,9 @@ func (r Router) command(ev event.Event, st State, led Ledger) Decision {
 	if !ok {
 		return Decision{Outcome: Ignore, Reason: ReasonProjectNotConfigured}
 	}
-	return r.commandDecision(ev, r.runCommand(*ev.Command, proj, *st.Task, st, led))
+	res := r.runCommand(*ev.Command, proj, *st.Task, st, led)
+	res.status = r.commandStatus(*ev.Command, proj, *st.Task, res)
+	return r.commandDecision(ev, res)
 }
 
 // commandComment routes a one-word `/gordon <command>` comment of the
@@ -127,7 +131,9 @@ func (r Router) commandComment(ev event.Event, st State, led Ledger, name event.
 		unanswered(&fd, o, ReasonProjectNotConfigured, task, c.ID, react)
 		return Decision{Families: []FamilyDecision{fd}}
 	}
-	res := r.runCommand(event.Command{Task: task, Name: name}, proj, *st.Task, st, led)
+	cmd := event.Command{Task: task, Name: name}
+	res := r.runCommand(cmd, proj, *st.Task, st, led)
+	res.status = r.commandStatus(cmd, proj, *st.Task, res)
 	if res.fd.Outcome == Act {
 		res.fd.Actions = append([]action.Action{react}, res.fd.Actions...)
 	} else {
@@ -140,7 +146,7 @@ func (r Router) commandComment(ev event.Event, st State, led Ledger, name event.
 // commandDecision is the decision of a routed command: its family, the
 // task's requeue and the pull request's re-review it asks for.
 func (r Router) commandDecision(ev event.Event, res commanded) Decision {
-	dec := Decision{Families: []FamilyDecision{res.fd}}
+	dec := Decision{Families: []FamilyDecision{res.fd}, StatusChange: res.status}
 	if res.steps != nil {
 		dec.Families = append(dec.Families, *res.steps)
 	}

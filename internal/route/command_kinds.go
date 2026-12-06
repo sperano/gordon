@@ -11,8 +11,8 @@ import (
 )
 
 // WontDoLabel is the label a task closed without being implemented
-// carries (the owner's Vikunja convention); the task sync reads it as
-// the won't-do status.
+// carries (the owner's Vikunja convention); a done task's decision reads
+// it as the won't-do status.
 const WontDoLabel = "Won't Do"
 
 // DetailRemove makes a set-relation action delete its relation.

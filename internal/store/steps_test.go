@@ -2,9 +2,10 @@ package store_test
 
 import (
 	"reflect"
+	"testing"
+	"time"
 
 	"github.com/jackc/pgx/v5"
-	"testing"
 
 	"github.com/sperano/gordon/internal/action"
 	"github.com/sperano/gordon/internal/event"
@@ -137,12 +138,10 @@ func TestStepRunsAndTheirLogs(t *testing.T) {
 // TestManualStepsFlagFollowsPendingSteps: the task sync's manual-steps
 // flag is set by the label or by steps left on an open task.
 func TestManualStepsFlagFollowsPendingSteps(t *testing.T) {
-	s, _ := storetest.Open(t)
+	s, dbURL := storetest.Open(t)
 	sync := func(status store.TaskStatus) bool {
 		t.Helper()
-		if _, err := s.SyncTasks(ctx, []store.TaskRow{taskRow(stepsTask, status)}, nil); err != nil {
-			t.Fatal(err)
-		}
+		syncAs(t, s, dbURL, taskRow(stepsTask, status))
 		_, row, err := s.TaskByVikunjaID(ctx, stepsTask)
 		if err != nil {
 			t.Fatal(err)
@@ -178,7 +177,7 @@ func TestManualStepsFlagFollowsPendingSteps(t *testing.T) {
 // TestDeclaringStepsSetsTheManualStepsFlag: a declaration sets the
 // flag of an open task's row at once; only the task sync clears it.
 func TestDeclaringStepsSetsTheManualStepsFlag(t *testing.T) {
-	s, _ := storetest.Open(t)
+	s, dbURL := storetest.Open(t)
 	flag := func() bool {
 		t.Helper()
 		_, row, err := s.TaskByVikunjaID(ctx, stepsTask)
@@ -187,9 +186,7 @@ func TestDeclaringStepsSetsTheManualStepsFlag(t *testing.T) {
 		}
 		return row.ManualSteps
 	}
-	if _, err := s.SyncTasks(ctx, []store.TaskRow{taskRow(stepsTask, store.StatusRunning)}, nil); err != nil {
-		t.Fatal(err)
-	}
+	syncAs(t, s, dbURL, taskRow(stepsTask, store.StatusRunning))
 	if err := s.DeclareSteps(ctx, stepsTask, "agent", []profile.Step{planStep}); err != nil {
 		t.Fatal(err)
 	}
@@ -202,24 +199,18 @@ func TestDeclaringStepsSetsTheManualStepsFlag(t *testing.T) {
 	if !flag() {
 		t.Fatal("clearing the steps cleared the flag; the label it also stands for is unknown there")
 	}
-	if _, err := s.SyncTasks(ctx, []store.TaskRow{taskRow(stepsTask, store.StatusRunning)}, nil); err != nil {
-		t.Fatal(err)
-	}
+	syncAs(t, s, dbURL, taskRow(stepsTask, store.StatusRunning))
 	if flag() {
 		t.Fatal("the task sync kept the flag of cleared steps")
 	}
-	if _, err := s.SyncTasks(ctx, []store.TaskRow{taskRow(stepsTask, store.StatusDone)}, nil); err != nil {
-		t.Fatal(err)
-	}
+	syncAs(t, s, dbURL, taskRow(stepsTask, store.StatusDone))
 	if err := s.DeclareSteps(ctx, stepsTask, "agent", []profile.Step{planStep}); err != nil {
 		t.Fatal(err)
 	}
 	if flag() {
 		t.Fatal("a declaration set the flag of a done task")
 	}
-	if _, err := s.SyncTasks(ctx, []store.TaskRow{taskRow(stepsTask, store.StatusWontDo)}, nil); err != nil {
-		t.Fatal(err)
-	}
+	syncAs(t, s, dbURL, taskRow(stepsTask, store.StatusWontDo))
 	if err := s.DeclareSteps(ctx, stepsTask, "agent", []profile.Step{planStep}); err != nil {
 		t.Fatal(err)
 	}
@@ -231,7 +222,7 @@ func TestDeclaringStepsSetsTheManualStepsFlag(t *testing.T) {
 // TestPendingStepTasksListsOnlySyncWaits: the steps-wait window holds
 // only open tasks whose next step names an Application and has not run.
 func TestPendingStepTasksListsOnlySyncWaits(t *testing.T) {
-	s, _ := storetest.Open(t)
+	s, dbURL := storetest.Open(t)
 	pending := func() []store.StepTask {
 		t.Helper()
 		got, err := s.PendingStepTasks(ctx, 10)
@@ -240,9 +231,7 @@ func TestPendingStepTasksListsOnlySyncWaits(t *testing.T) {
 		}
 		return got
 	}
-	if _, err := s.SyncTasks(ctx, []store.TaskRow{taskRow(stepsTask, store.StatusRunning)}, nil); err != nil {
-		t.Fatal(err)
-	}
+	syncAs(t, s, dbURL, taskRow(stepsTask, store.StatusRunning))
 	if err := s.DeclareSteps(ctx, stepsTask, "agent", []profile.Step{planStep, applyStep}); err != nil {
 		t.Fatal(err)
 	}
@@ -261,15 +250,11 @@ func TestPendingStepTasksListsOnlySyncWaits(t *testing.T) {
 	if got, want := pending(), []store.StepTask{{Task: stepsTask, Project: "gordon"}}; !reflect.DeepEqual(got, want) {
 		t.Fatalf("pending = %+v, want %+v", got, want)
 	}
-	if _, err := s.SyncTasks(ctx, []store.TaskRow{taskRow(stepsTask, store.StatusWontDo)}, nil); err != nil {
-		t.Fatal(err)
-	}
+	syncAs(t, s, dbURL, taskRow(stepsTask, store.StatusWontDo))
 	if got := pending(); len(got) != 0 {
 		t.Fatalf("a closed task's steps are pending: %+v", got)
 	}
-	if _, err := s.SyncTasks(ctx, []store.TaskRow{taskRow(stepsTask, store.StatusRunning)}, nil); err != nil {
-		t.Fatal(err)
-	}
+	syncAs(t, s, dbURL, taskRow(stepsTask, store.StatusRunning))
 	dec, apply := stepRunDecision(2, 1)
 	id = completeWith(t, s, "go-apply", dec, store.Transcript{})
 	if got := pending(); len(got) != 0 {
@@ -291,7 +276,7 @@ func TestPendingStepTasksFollowsTheLatestMerge(t *testing.T) {
 		secondMerge = "1123456789abcdef0123456789abcdef01234567"
 		thirdMerge  = "2123456789abcdef0123456789abcdef01234567"
 	)
-	s, _ := storetest.Open(t)
+	s, dbURL := storetest.Open(t)
 	pending := func() []store.StepTask {
 		t.Helper()
 		got, err := s.PendingStepTasks(ctx, 10)
@@ -307,9 +292,7 @@ func TestPendingStepTasksFollowsTheLatestMerge(t *testing.T) {
 		}
 		completeWith(t, s, name, bindMergeDecision(sha), store.Transcript{})
 	}
-	if _, err := s.SyncTasks(ctx, []store.TaskRow{taskRow(stepsTask, store.StatusRunning)}, nil); err != nil {
-		t.Fatal(err)
-	}
+	syncAs(t, s, dbURL, taskRow(stepsTask, store.StatusRunning))
 	declareAndBind("merge", stepsMerge, applyStep)
 	want := []store.StepTask{{Task: stepsTask, Project: "gordon"}}
 	if got := pending(); !reflect.DeepEqual(got, want) {
@@ -380,5 +363,75 @@ func TestStepKindCheckIsValidated(t *testing.T) {
 	if got := count(t, dbURL, `SELECT count(*) FROM pg_constraint
 		WHERE conname = 'transcript_entries_kind_check' AND convalidated`); got != 1 {
 		t.Fatalf("%d validated kind checks, want 1", got)
+	}
+}
+
+// TestDeclareStepsLocksTheRowFirst: a declaration waits for the task
+// row's lock before it takes the task's transcript lock, the order a
+// decision's status change takes them in, so the two never deadlock.
+func TestDeclareStepsLocksTheRowFirst(t *testing.T) {
+	s, dbURL := storetest.Open(t)
+	syncAs(t, s, dbURL, taskRow(stepsTask, store.StatusRunning))
+	holder, err := pgx.Connect(ctx, dbURL)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer holder.Close(ctx)
+	tx, err := holder.Begin(ctx)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer tx.Rollback(ctx) //nolint:errcheck // rolled back below
+	if _, err := tx.Exec(ctx, `SELECT 1 FROM tasks WHERE vikunja_id = $1 FOR UPDATE`, stepsTask); err != nil {
+		t.Fatal(err)
+	}
+	var xid string
+	if err := tx.QueryRow(ctx, `SELECT pg_current_xact_id()::xid::text`).Scan(&xid); err != nil {
+		t.Fatal(err)
+	}
+	done := make(chan error, 1)
+	go func() { done <- s.DeclareSteps(ctx, stepsTask, "agent", []profile.Step{planStep}) }()
+	waitForRowLockWaiter(t, dbURL, xid, done)
+	var free bool
+	if err := tx.QueryRow(ctx, `SELECT pg_try_advisory_xact_lock(hashtext('gordon/transcript'), hashint8($1))`,
+		stepsTask).Scan(&free); err != nil {
+		t.Fatal(err)
+	}
+	if !free {
+		t.Fatal("the declaration took the transcript lock before the task row's")
+	}
+	if err := tx.Rollback(ctx); err != nil {
+		t.Fatal(err)
+	}
+	if err := <-done; err != nil {
+		t.Fatalf("declaration after the row lock was released: %v", err)
+	}
+}
+
+// waitForRowLockWaiter returns once a transaction waits for a row lock
+// transaction xid holds; it fails when done (the writer) ends first or
+// lockWait passes.
+func waitForRowLockWaiter(t *testing.T, dbURL, xid string, done <-chan error) {
+	t.Helper()
+	watcher, err := pgx.Connect(ctx, dbURL)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer watcher.Close(ctx)
+	deadline := time.Now().Add(lockWait)
+	for waiting := 0; waiting == 0; {
+		select {
+		case err := <-done:
+			t.Fatalf("write finished (%v) while the task row was locked", err)
+		case <-time.After(admissionPoll):
+		}
+		if time.Now().After(deadline) {
+			t.Fatal("write never waited for the task row")
+		}
+		if err := watcher.QueryRow(ctx, `SELECT count(*) FROM pg_locks
+			WHERE locktype = 'transactionid' AND transactionid::text = $1 AND NOT granted`, xid,
+		).Scan(&waiting); err != nil {
+			t.Fatal(err)
+		}
 	}
 }

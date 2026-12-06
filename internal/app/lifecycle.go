@@ -83,7 +83,7 @@ func vikunjaExecutor(cfg config.Worker, s *store.Store, k *kelos.Client, autoAss
 	ex := &lifecycle.Executor{
 		W:      &lifecycle.Writer{BaseURL: cfg.VikunjaURL, TokenFile: l.WriteTokenFile, HTTP: &http.Client{Timeout: cfg.UpstreamTimeout}},
 		Policy: cfg.Routing.Policy, Agents: agentUsers(cfg), AutoAssignUsers: autoAssignUsers,
-		Runs: s, Lock: s, Namespace: route.KelosNamespace,
+		Runs: s, Lock: s, Tasks: s, Namespace: route.KelosNamespace,
 		MaxRestarts: cfg.Restart.Max, Ntfy: ntfy(cfg),
 		Links: links(cfg), VerboseStart: cfg.Lifecycle.VerboseStart,
 		PushTasks: cfg.Routing.PushTasks, LabelMissing: missing,
@@ -159,11 +159,12 @@ func taskMessages(k *kelos.Client) lifecycle.TaskMessages {
 }
 
 // finishHooks are the observer's hooks: the completion record, the
-// lifecycle's failure notices, the post-merge step logs.
+// lifecycle's failure notices, the post-merge step logs, the task's
+// status.
 func finishHooks(cfg config.Worker, s *store.Store) []submit.FinishHook {
 	return []submit.FinishHook{&submit.Completions{Store: s},
 		&lifecycle.Failures{Store: s, Policy: cfg.Routing.Policy, Projects: cfg.Routing.Projects},
-		&submit.StepLogs{Store: s, Projects: cfg.Routing.Projects}}
+		&submit.StepLogs{Store: s, Projects: cfg.Routing.Projects}, &submit.RunStatus{Store: s}}
 }
 
 // vikunjaReconciler is the Vikunja reconciliation, nil when it is off.

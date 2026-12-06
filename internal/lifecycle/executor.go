@@ -52,7 +52,9 @@ type Executor struct {
 	AutoAssignUsers map[int64]int64
 	Runs            Runs
 	Lock            Locker
-	Links           Links
+	// Tasks reads the task row whose status a projection writes.
+	Tasks TaskRows
+	Links Links
 	// VerboseStart posts the full start notice (opener, model, effort,
 	// Task, links, closer); false posts only the Task's name, linked to
 	// its Lucarne run when one is configured.

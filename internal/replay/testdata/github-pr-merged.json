@@ -119,6 +119,17 @@
           }
         ]
       }
-    ]
+    ],
+    "status_change": {
+      "task_id": 4401,
+      "status": "done",
+      "from": [
+        "backlog",
+        "queued",
+        "running",
+        "waiting_on_you",
+        "review"
+      ]
+    }
   }
 }

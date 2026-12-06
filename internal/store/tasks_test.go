@@ -16,6 +16,20 @@ func taskRow(id int64, status store.TaskStatus) store.TaskRow {
 	return store.TaskRow{VikunjaID: id, Project: "gordon", Title: "T", Status: status, Mode: store.ModeDo}
 }
 
+// syncAs syncs row, then puts its task in row.Status as Gordon's
+// decisions would (the sync keeps a stored row's status), and syncs it
+// again, so the flags follow that status.
+func syncAs(t *testing.T, s *store.Store, dbURL string, row store.TaskRow) {
+	t.Helper()
+	if _, err := s.SyncTasks(ctx, []store.TaskRow{row}, nil); err != nil {
+		t.Fatal(err)
+	}
+	storetest.Exec(t, dbURL, `UPDATE tasks SET status = $2 WHERE vikunja_id = $1`, row.VikunjaID, string(row.Status))
+	if _, err := s.SyncTasks(ctx, []store.TaskRow{row}, nil); err != nil {
+		t.Fatal(err)
+	}
+}
+
 // relations reads every stored relation by Vikunja id, ordered.
 func relations(t *testing.T, dbURL string) []store.TaskRelation {
 	t.Helper()
@@ -58,9 +72,10 @@ func agentEffortNull(t *testing.T, dbURL string, vikunjaID int64) (agent, effort
 }
 
 // TestSyncTasksUpserts: a new row is inserted with NULL agent and effort
-// for empty ones (its project has no settings), the last row of a task
-// wins, an unchanged row counts nothing, a changed one is rewritten and
-// an empty agent or effort keeps the row's, changed or not.
+// for empty ones (its project has no settings) and in the backlog for an
+// empty status, the last row of a task wins, an unchanged row counts
+// nothing, a changed one is rewritten but for its status, and an empty
+// agent or effort keeps the row's, changed or not.
 func TestSyncTasksUpserts(t *testing.T) {
 	s, dbURL := storetest.Open(t)
 	full := store.TaskRow{VikunjaID: 1, Project: "gordon", Title: "Full", Status: store.StatusRunning,
@@ -91,18 +106,33 @@ func TestSyncTasksUpserts(t *testing.T) {
 		t.Fatalf("changed SyncTasks = %d, %v; want 1", n, err)
 	}
 	want := changed
-	want.Effort = full.Effort
+	want.Status, want.Effort = full.Status, full.Effort
 	if _, got, err := s.TaskByVikunjaID(ctx, 1); err != nil || got != want {
-		t.Fatalf("task 1 = %+v, %v; want %+v", got, err, want)
+		t.Fatalf("task 1 = %+v, %v; want %+v: the row keeps its status", got, err, want)
 	}
 	reopened := changed
-	reopened.Status, reopened.Agent = store.StatusRunning, ""
-	if n, err := s.SyncTasks(ctx, []store.TaskRow{reopened}, nil); n != 1 || err != nil {
-		t.Fatalf("changed SyncTasks without agent = %d, %v; want 1", n, err)
+	reopened.Status, reopened.Agent = store.StatusBacklog, ""
+	if n, err := s.SyncTasks(ctx, []store.TaskRow{reopened}, nil); n != 0 || err != nil {
+		t.Fatalf("SyncTasks of a status alone = %d, %v; want 0: Gordon's decisions own it", n, err)
 	}
-	want.Status = reopened.Status
 	if _, got, err := s.TaskByVikunjaID(ctx, 1); err != nil || got != want {
-		t.Fatalf("task 1 = %+v, %v; want %+v: a changed row keeps its agent", got, err, want)
+		t.Fatalf("task 1 = %+v, %v; want %+v: a changed row keeps its agent and status", got, err, want)
+	}
+	retitled := reopened
+	retitled.Title, retitled.Effort = "renamed", ""
+	if n, err := s.SyncTasks(ctx, []store.TaskRow{retitled}, nil); n != 1 || err != nil {
+		t.Fatalf("retitled SyncTasks = %d, %v; want 1", n, err)
+	}
+	want.Title = "renamed"
+	if _, got, err := s.TaskByVikunjaID(ctx, 1); err != nil || got != want {
+		t.Fatalf("task 1 = %+v, %v; want %+v: a row changed with no agent nor effort keeps its own", got, err, want)
+	}
+	unset := taskRow(4, "")
+	if _, err := s.SyncTasks(ctx, []store.TaskRow{unset}, nil); err != nil {
+		t.Fatal(err)
+	}
+	if _, got, err := s.TaskByVikunjaID(ctx, 4); err != nil || got.Status != store.StatusBacklog {
+		t.Fatalf("task 4 = %+v, %v; want a new row without a status in the backlog", got, err)
 	}
 	if _, _, err := s.TaskByVikunjaID(ctx, 3); !errors.Is(err, pgx.ErrNoRows) {
 		t.Fatalf("missing task read = %v, want no rows", err)

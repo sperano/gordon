@@ -111,6 +111,22 @@
           }
         ]
       }
-    ]
+    ],
+    "status_change": {
+      "task_id": 4301,
+      "status": "running",
+      "from": [
+        "backlog",
+        "queued",
+        "waiting_on_you",
+        "done",
+        "wont_do"
+      ],
+      "seed": {
+        "project": "sillage",
+        "title": "",
+        "mode": "implement"
+      }
+    }
   }
 }

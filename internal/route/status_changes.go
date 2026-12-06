@@ -1,0 +1,162 @@
+package route
+
+import (
+	"slices"
+
+	"github.com/sperano/gordon/internal/action"
+	"github.com/sperano/gordon/internal/event"
+	"github.com/sperano/gordon/internal/notice"
+	"github.com/sperano/gordon/internal/profile"
+	"github.com/sperano/gordon/internal/run"
+)
+
+// closeableStatuses are the statuses a won't-do close takes a row from:
+// every open one, and done (a task marked done before its Won't Do label
+// is read as done first).
+var closeableStatuses = append(slices.Clone(OpenStatuses), StatusDone)
+
+// updateStatus is the status change a task.updated decision makes: a done
+// task closes (won't do with the Won't Do label), an open one takes the
+// change of the first of its families that moves it; nil when none
+// does. An open task whose row is closed stays closed until Gordon
+// starts a run on it: an update that reopened it cannot be told from the
+// updates of Gordon's own close, which reach Vikunja one write at a time.
+func (r Router) updateStatus(proj profile.Project, t event.Task, families []FamilyDecision) *StatusChange {
+	var c *StatusChange
+	switch {
+	case t.Done && t.HasLabel(WontDoLabel):
+		c = change(t.ID, StatusWontDo, closeableStatuses...)
+	case t.Done:
+		c = change(t.ID, StatusDone, OpenStatuses...)
+	default:
+		for _, fd := range families {
+			if c = familyStatus(t.ID, fd); c != nil {
+				break
+			}
+		}
+	}
+	if c != nil {
+		c.Seed = r.seed(proj, t)
+	}
+	return c
+}
+
+// familyStatus is the status change a family of a task.updated decision
+// makes, nil for none: a started run makes the task running (any
+// status: a task Gordon starts is open again), a blocker wait queued, a
+// drag-cancel back to the backlog, a chain as chainStatus says, and the
+// post-merge steps running
+// while a step runs, waiting on you for the owner's go or after a
+// failure, and done once every step succeeded.
+func familyStatus(task int64, fd FamilyDecision) *StatusChange {
+	switch {
+	case fd.Family == run.PostMergeSteps:
+		return stepsStatus(task, fd)
+	case fd.Outcome == Dispatch:
+		return change(task, StatusRunning)
+	case fd.Outcome != Act:
+		return nil
+	case fd.Family == run.VikunjaBlockerWait:
+		return change(task, StatusQueued, OpenStatuses...)
+	case fd.Family == run.VikunjaDragCancel:
+		return change(task, StatusBacklog, OpenStatuses...)
+	case fd.Family == run.VikunjaChain:
+		return chainStatus(task, fd)
+	}
+	return nil
+}
+
+// chainHolds are the chain notices that hold a chain for the owner: a
+// subtask the owner stopped, a no-agent subtask, a parent with no agent.
+var chainHolds = []string{notice.ChainStopped, notice.ChainWaiting, notice.ChainNoAgent}
+
+// chainStatus is the status change of a chain parent's acting family:
+// waiting on the owner while a notice holds it, back to the backlog once
+// paused, running while it starts or waits for a subtask.
+func chainStatus(task int64, fd FamilyDecision) *StatusChange {
+	held := slices.ContainsFunc(fd.Actions, func(a action.Action) bool {
+		return a.Kind == action.PostNotice && slices.Contains(chainHolds, a.Value)
+	})
+	switch {
+	case held:
+		return change(task, StatusWaitingOnYou, StatusBacklog, StatusQueued, StatusRunning)
+	case fd.Reason == ReasonChainPaused:
+		return change(task, StatusBacklog, StatusQueued, StatusRunning)
+	case fd.Reason == "" || fd.Reason == ReasonChainWaiting:
+		return change(task, StatusRunning, idleStatuses...)
+	}
+	return nil
+}
+
+// stepsStatus is the status change of a post-merge-steps family.
+func stepsStatus(task int64, fd FamilyDecision) *StatusChange {
+	switch {
+	case fd.Outcome == Dispatch:
+		return change(task, StatusRunning, OpenStatuses...)
+	case fd.Outcome != Act:
+		return nil
+	case slices.ContainsFunc(fd.Actions, func(a action.Action) bool { return a.Kind == action.MarkDone }):
+		return change(task, StatusDone, OpenStatuses...)
+	default:
+		return change(task, StatusWaitingOnYou, OpenStatuses...)
+	}
+}
+
+// followUpStatuses are the statuses a follow-up's run makes running: the
+// idle ones, and the closed ones of a task reopened in Vikunja (a
+// follow-up never runs on a task done there), which Gordon's run opens
+// again.
+var followUpStatuses = append(slices.Clone(idleStatuses), StatusDone, StatusWontDo)
+
+// followUpStatus is the status change of a Vikunja follow-up's family: a
+// run started on an idle or reopened task makes it running; a task in
+// review or already running stays as it is.
+func (r Router) followUpStatus(proj profile.Project, t event.Task, fd FamilyDecision) *StatusChange {
+	if fd.Outcome != Dispatch {
+		return nil
+	}
+	c := change(t.ID, StatusRunning, followUpStatuses...)
+	c.Seed = r.seed(proj, t)
+	return c
+}
+
+// commandStatus is the status change of a command's decision: a close
+// makes the task won't do at once, and a run-steps' step run makes it
+// running from any status (run-steps refuses a task done in Vikunja, so
+// a closed row is a reopened task's, open again). A start or cancel moves the card, and the update that move
+// causes decides the status.
+func (r Router) commandStatus(c event.Command, proj profile.Project, t event.Task, res commanded) *StatusChange {
+	var s *StatusChange
+	switch {
+	case res.fd.Outcome != Act:
+		return nil
+	case c.Name == event.CommandClose:
+		s = change(t.ID, StatusWontDo, closeableStatuses...)
+	case c.Name == event.CommandRunSteps && res.steps != nil:
+		s = change(t.ID, StatusRunning)
+	default:
+		return nil
+	}
+	s.Seed = r.seed(proj, t)
+	return s
+}
+
+// linkStatus is the status change of an agent pull request's link to
+// its task: opened or reopened, the task is in review; merged, it is done,
+// or waits on the owner's go when it bound post-merge steps; closed
+// unmerged, its review is over and it waits on the owner. The task is
+// changed only while open, and has a row already: its run made it one.
+func linkStatus(task int64, fd FamilyDecision, bind *StepBinding, merged bool) *StatusChange {
+	switch {
+	case fd.Outcome != Act:
+		return nil
+	case fd.Family == run.PROpen:
+		return change(task, StatusReview, StatusBacklog, StatusQueued, StatusRunning, StatusWaitingOnYou)
+	case bind != nil:
+		return change(task, StatusWaitingOnYou, OpenStatuses...)
+	case merged:
+		return change(task, StatusDone, OpenStatuses...)
+	default:
+		return change(task, StatusWaitingOnYou, StatusReview)
+	}
+}

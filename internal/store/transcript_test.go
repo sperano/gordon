@@ -287,14 +287,11 @@ func TestSubtaskEvents(t *testing.T) {
 			t.Fatal(err)
 		}
 	}
-	rows[1].Status = store.StatusRunning
-	rows[2].Status = store.StatusRunning
-	if _, err := s.SyncTasks(ctx, rows, child); err != nil {
-		t.Fatal(err)
-	}
+	storetest.Exec(t, dbURL, `UPDATE tasks SET status = 'running' WHERE vikunja_id IN (2, 3)`)
 	if _, err := s.CloseTasks(ctx, []int64{2}, store.StatusDone); err != nil {
 		t.Fatal(err)
 	}
+	storetest.Exec(t, dbURL, `UPDATE tasks SET status = 'running' WHERE vikunja_id = 2`)
 	if _, err := s.SyncTasks(ctx, rows[1:2], nil); err != nil {
 		t.Fatal(err)
 	}

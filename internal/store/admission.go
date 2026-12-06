@@ -2,6 +2,7 @@ package store
 
 import (
 	"context"
+	"errors"
 	"fmt"
 	"time"
 
@@ -49,9 +50,37 @@ func (s *Store) WithAdmission(ctx context.Context, fn func(context.Context) erro
 // duration of fn.
 func (s *Store) WithTargetLock(ctx context.Context, target string, fn func(context.Context) error) error {
 	return pgx.BeginFunc(ctx, s.pool, func(tx pgx.Tx) error {
-		if _, err := tx.Exec(ctx, "SELECT pg_advisory_xact_lock(hashtextextended($1, 0))", "gordon-target:"+target); err != nil {
-			return fmt.Errorf("target lock: %w", err)
+		if err := targetLock(ctx, tx, target); err != nil {
+			return err
 		}
 		return fn(ctx)
 	})
+}
+
+// WithTaskStatus runs fn holding target's lock (WithTargetLock's), with
+// the status of the row mirroring Vikunja task vikunjaID ("" when there
+// is none) read on the lock's own transaction after the lock is taken:
+// fn sees the latest committed status, and the read needs no second pool
+// connection.
+func (s *Store) WithTaskStatus(ctx context.Context, target string, vikunjaID int64,
+	fn func(context.Context, TaskStatus) error) error {
+	return pgx.BeginFunc(ctx, s.pool, func(tx pgx.Tx) error {
+		if err := targetLock(ctx, tx, target); err != nil {
+			return err
+		}
+		var status string
+		err := tx.QueryRow(ctx, `SELECT status FROM tasks WHERE vikunja_id = $1`, vikunjaID).Scan(&status)
+		if err != nil && !errors.Is(err, pgx.ErrNoRows) {
+			return fmt.Errorf("reading the task row: %w", err)
+		}
+		return fn(ctx, TaskStatus(status))
+	})
+}
+
+// targetLock takes target's transaction-scoped advisory lock on tx.
+func targetLock(ctx context.Context, tx pgx.Tx, target string) error {
+	if _, err := tx.Exec(ctx, "SELECT pg_advisory_xact_lock(hashtextextended($1, 0))", "gordon-target:"+target); err != nil {
+		return fmt.Errorf("target lock: %w", err)
+	}
+	return nil
 }

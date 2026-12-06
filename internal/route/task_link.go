@@ -15,9 +15,19 @@ const closedAction = "closed"
 
 // taskLink decides the model-free writes that tie an agent PR to its
 // Vikunja task: pr-open on opened/reopened (pr_open.py) and merge-close
-// on closed (merge_close.py). It applies only to an allowed author's PR
-// on a kelos/vikunja-<id> branch.
-func (r Router) taskLink(ev event.Event, proj profile.Project, st State) (FamilyDecision, *StepBinding, bool) {
+// on closed (merge_close.py), with the task's status change. It applies
+// only to an allowed author's PR on a kelos/vikunja-<id> branch.
+func (r Router) taskLink(ev event.Event, proj profile.Project, st State) (FamilyDecision, *StepBinding, *StatusChange, bool) {
+	fd, bind, linked := r.link(ev, proj, st)
+	if !linked || st.Task == nil || st.Task.Done {
+		return fd, bind, nil, linked
+	}
+	merged := ev.GitHub.PullRequest.Merged || (st.PullRequest != nil && st.PullRequest.Merged)
+	return fd, bind, linkStatus(st.Task.ID, fd, bind, merged), true
+}
+
+// link is taskLink's family and binding.
+func (r Router) link(ev event.Event, proj profile.Project, st State) (FamilyDecision, *StepBinding, bool) {
 	if !r.linksTask(ev) {
 		return FamilyDecision{}, nil, false
 	}
