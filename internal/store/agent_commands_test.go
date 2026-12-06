@@ -126,7 +126,9 @@ func TestAgentCommandLimit(t *testing.T) {
 
 // TestAgentCommandLimitSerializesPerTask: a call waits on its task's
 // agent command lock and counts the rows committed under it, so
-// concurrent calls of one task cannot overshoot the limit together.
+// concurrent calls of one task cannot overshoot the limit together,
+// while another task's call, made in the test goroutine while that
+// lock is held, is stored without waiting on it.
 func TestAgentCommandLimitSerializesPerTask(t *testing.T) {
 	owner, dbURL := storetest.Open(t)
 	conn, err := pgx.Connect(ctx, dbURL)
@@ -151,6 +153,15 @@ func TestAgentCommandLimitSerializesPerTask(t *testing.T) {
 		done <- err
 	}()
 	waitForLockWaiter(t, dbURL)
+	other := agentFlag
+	other.Task = 2081
+	if key, dup, err := owner.AcceptAgentCommandWithin(ctx, other, agentLimit); err != nil || dup ||
+		key != "command/task/2081/mcp-set_flag-r1" {
+		t.Fatalf("other task's call under 2080's lock = %q, %t, %v; want stored", key, dup, err)
+	}
+	if got := count(t, dbURL, `SELECT count(*) FROM inbox WHERE delivery_key = 'command/task/2081/mcp-set_flag-r1'`); got != 1 {
+		t.Fatalf("other task's command stored %d times, want 1", got)
+	}
 	for _, key := range []string{"mcp-set_flag-a", "mcp-set_flag-b"} {
 		d, err := store.AgentCommand(event.Command{Key: key, Task: 2080, Name: agentFlag.Name, Flag: agentFlag.Flag})
 		if err != nil {
