@@ -67,14 +67,14 @@ func (r Router) prOpen(fd *FamilyDecision, sent, pr event.PullRequest, t event.T
 	fd.Outcome = Act
 }
 
-// mergeClose finishes the task of a merged PR (done, lifecycle labels
-// off, the merged notice once, then the task's after-merge steps
-// reposted, if it lists any) or clears the PR labels of one closed
-// unmerged; a PR reopened since is stale. A merge cannot be undone, so
-// the PR is merged when the delivery or the fresh PR says so: a late
-// unmerged-close delivery of a PR merged since still finishes the task.
-// A merged PR whose task declared post-merge steps binds them to its
-// merge commit instead of finishing the task: the steps family finishes
+// mergeClose finishes the task of a merged PR with no post-merge steps
+// declared (done, lifecycle labels off, the merged notice once, then the
+// task's after-merge steps reposted, if it lists any) or clears the PR
+// labels of one closed unmerged; a PR reopened since is stale. A merge
+// cannot be undone, so the PR is merged when the delivery or the fresh
+// PR says so: a late unmerged-close delivery of a PR merged since is
+// handled as the merge. A merged PR whose task declared post-merge steps
+// binds them to its merge commit instead of finishing the task: the steps family finishes
 // it once they ran (postMergeSteps), and until then only the PR labels
 // come off.
 func (r Router) mergeClose(fd *FamilyDecision, sent, pr event.PullRequest, t event.Task, steps *Steps) *StepBinding {

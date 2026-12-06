@@ -98,6 +98,11 @@ func TestStateReaderReadsStepsAndTheirSync(t *testing.T) {
 	if err != nil || st.Steps == nil || st.Synced == nil {
 		t.Fatalf("run-steps: state %+v (%v), want the steps and the sync", st, err)
 	}
+	syncs.synced = false
+	st, err = sr.Read(context.Background(), updateOf(t, 5), replay.Ledger{})
+	if err != nil || st.Synced == nil || *st.Synced {
+		t.Fatalf("not synced yet: state %+v (%v), want the sync read as false", st, err)
+	}
 	none := StateReader{Config: profile.Defaults(), Tasks: commandTasks()}
 	st, err = none.Read(context.Background(), updateOf(t, 5), replay.Ledger{})
 	if err != nil || st.Task == nil || st.Steps != nil {
@@ -140,12 +145,21 @@ func (a appSyncs) Synced(_ context.Context, app, _, _ string) (bool, error) {
 	return err == nil, err
 }
 
+// failedSecond is stepsMerge(app) with its second step failed: it waits
+// for the owner's go, not for a sync.
+func failedSecond(app string) route.Steps {
+	st := stepsMerge(app)
+	st.Merge.Steps[1].Run = route.StepRun{Name: "s2", Attempt: 1, Finished: true, Phase: kelos.PhaseFailed}
+	return st
+}
+
 func TestStepsWaitRequeuesTasksWhoseSyncHappened(t *testing.T) {
 	steps := &fakeSteps{
 		steps: map[int64]route.Steps{5: stepsMerge("synced"), 6: stepsMerge(""), 7: stepsMerge("pending"),
-			8: stepsMerge("broken"), 9: stepsMerge("synced")},
+			8: stepsMerge("broken"), 9: stepsMerge("synced"), 10: failedSecond("synced")},
 		pending: []store.StepTask{{Task: 5, Project: "sillage"}, {Task: 6, Project: "sillage"},
-			{Task: 7, Project: "sillage"}, {Task: 8, Project: "sillage"}, {Task: 9, Project: "not-configured"}},
+			{Task: 7, Project: "sillage"}, {Task: 8, Project: "sillage"}, {Task: 9, Project: "not-configured"},
+			{Task: 10, Project: "sillage"}},
 	}
 	syncs := appSyncs{"synced": nil, "pending": errNotSynced, "broken": errors.New("forbidden")}
 	now := time.Date(2026, 12, 6, 10, 7, 30, 0, time.UTC)

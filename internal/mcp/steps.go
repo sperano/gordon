@@ -47,7 +47,7 @@ var stepTools = []tool{
 		"Gordon runs once your task's pull request merged and the owner said go, instead of an after-merge " +
 		"comment: each an allowlisted `just` recipe with its arguments, optionally after an ArgoCD Application " +
 		"synced the merge. Replaces the steps you declared before; an empty list clears them. A recipe Gordon " +
-		"refuses (not allowlisted, or not runnable in-cluster) stays a manual step for the owner.",
+		"refuses (not allowlisted, or not runnable in-cluster) stays a local step for the owner.",
 		InputSchema: map[string]any{"type": "object", "additionalProperties": false, "required": []string{"steps"},
 			"properties": map[string]any{"steps": map[string]any{"type": "array", "items": stepProperty,
 				"maxItems": profile.MaxSteps}}},

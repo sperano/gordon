@@ -1017,7 +1017,8 @@ already scrubbed of secrets) as the Task's `response` result.
 
 The task's `manual_steps` flag (the task sync) is the `manual steps after
 merge` label or, on an open task, steps declared or left on its latest
-merge.
+merge. A declaration sets it on an open task's row at once; steps cleared
+or all succeeded drop it at the next task sync.
 
 ## Logs
 

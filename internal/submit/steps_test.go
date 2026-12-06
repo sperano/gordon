@@ -62,6 +62,9 @@ func TestTail(t *testing.T) {
 		// The kept 14 bytes start mid-line: the partial line is dropped.
 		"cut on a line": {long, stepLogCut + "third line\n"},
 		"no newline":    {strings.Repeat("a", 50), stepLogCut + strings.Repeat("a", max-len(stepLogCut))},
+		// The 14-byte cut falls on the second byte of an "é": the kept
+		// part starts at the next rune.
+		"mid-rune": {strings.Repeat("é", 25) + "a", stepLogCut + strings.Repeat("é", 6) + "a"},
 	}
 	for name, c := range cases {
 		if got := tail(c.log, max); got != c.want {

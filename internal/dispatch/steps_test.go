@@ -90,15 +90,29 @@ func TestPostMergeStepTask(t *testing.T) {
 }
 
 // TestPostMergeStepTaskGetsNoMCPToken: a step runs no agent, so its
-// Task gets no MCP token even when the builder mints them.
+// Task gets no MCP token even when the builder mints them, and a
+// template naming one is refused.
 func TestPostMergeStepTaskGetsNoMCPToken(t *testing.T) {
 	var minted []int64
-	b := dispatch.Builder{Routing: stepsRouting(), Config: stepsFixture(t, "{{.mcp_token}}"), MCPTokens: minter{&minted}}
+	b := dispatch.Builder{Routing: stepsRouting(), Config: stepsFixture(t, stepsPrompt), MCPTokens: minter{&minted}}
+	if fd := decided(t, b, stepsSample(), run.PostMergeSteps); fd.Outcome != route.Dispatch {
+		t.Fatalf("step Task: %s %q", fd.Outcome, fd.Reason)
+	}
+	if len(minted) != 0 {
+		t.Fatalf("minted MCP tokens for tasks %v, want none for a step run", minted)
+	}
+	b.Config = stepsFixture(t, "{{.mcp_token}}")
 	fd := decided(t, b, stepsSample(), run.PostMergeSteps)
 	if fd.Outcome != route.Reject || fd.Reason != dispatch.ReasonPrefix+dispatch.CodeTemplate {
 		t.Fatalf("step Task naming mcp_token: %s %q", fd.Outcome, fd.Reason)
 	}
+	if len(minted) != 0 {
+		t.Fatalf("minted MCP tokens for tasks %v, want none for a step run", minted)
+	}
 }
+
+// otherMerge is a merge commit the sample's steps are not bound to.
+const otherMerge = "89abcdef0123456789abcdef0123456789abcdef"
 
 // TestPostMergeStepNeedsItsBoundStep: the step's fields come from the
 // task's bound steps; a run whose step they lack is refused.
@@ -108,11 +122,21 @@ func TestPostMergeStepNeedsItsBoundStep(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	id := run.Identity{Family: run.PostMergeSteps, Project: "gordon", Workspace: "gordon", TaskID: 1624, Step: 3,
-		Attempt: 1, HeadSHA: headSHA}
 	s := stepsSample()
-	for name, st := range map[string]route.State{"unread": {}, "other step": s.state} {
-		_, err := b.Build(dispatch.Input{Run: route.Run{Name: id.Name(), Identity: id, Profile: prof}, State: st})
+	cases := map[string]struct {
+		state route.State
+		step  int
+		sha   string
+	}{
+		"unread":      {route.State{}, 1, headSHA},
+		"other step":  {s.state, 3, headSHA},
+		"step zero":   {s.state, 0, headSHA},
+		"other merge": {s.state, 1, otherMerge},
+	}
+	for name, c := range cases {
+		id := run.Identity{Family: run.PostMergeSteps, Project: "gordon", Workspace: "gordon", TaskID: 1624,
+			Step: c.step, Attempt: 1, HeadSHA: c.sha}
+		_, err := b.Build(dispatch.Input{Run: route.Run{Name: id.Name(), Identity: id, Profile: prof}, State: c.state})
 		var derr *dispatch.Error
 		if !errors.As(err, &derr) || derr.Code != dispatch.CodeUnknownStep {
 			t.Errorf("%s: %v, want %s", name, err, dispatch.CodeUnknownStep)

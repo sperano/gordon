@@ -3,6 +3,7 @@ package submit
 import (
 	"context"
 	"slices"
+	"unicode/utf8"
 
 	"github.com/sperano/gordon/internal/kelos"
 	"github.com/sperano/gordon/internal/profile"
@@ -45,12 +46,17 @@ func (s *StepLogs) Finished(ctx context.Context, r store.ObservedRun, t kelos.Ta
 }
 
 // tail is the last max bytes of log, marked as cut when it was, starting
-// on a line when one starts in the kept part.
+// on a line when one starts in the kept part, and never inside a UTF-8
+// sequence.
 func tail(log string, max int) string {
 	if len(log) <= max {
 		return log
 	}
-	kept := log[len(log)-max+len(stepLogCut):]
+	cut := len(log) - max + len(stepLogCut)
+	for cut < len(log) && !utf8.RuneStart(log[cut]) {
+		cut++
+	}
+	kept := log[cut:]
 	for i := 0; i < len(kept); i++ {
 		if kept[i] == '\n' {
 			return stepLogCut + kept[i+1:]

@@ -29,7 +29,7 @@ func stepsCases() map[string]string {
 	}
 	return map[string]string{
 		"waiting":            StepsWaitingText(merge, steps, "/gordon run-steps"),
-		"failed":             StepsFailedText(merge, 2, 2, steps[1], "/gordon run-steps"),
+		"failed":             StepsFailedText(merge, 1, 2, steps[0], "/gordon run-steps"),
 		"done":               StepsDoneText(merge, 2),
 		"waiting_no_link":    StepsWaitingText(StepsMerge{PR: "a<b>&c", SHA: "abc"}, steps[:1], "/gordon run-steps"),
 		"done_short_sha":     StepsDoneText(StepsMerge{PR: "sperano/vigie#12", SHA: "01234567"}, 1),

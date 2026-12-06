@@ -76,8 +76,9 @@ func (m StepsMerge) Next() (int, bool) {
 func (m StepsMerge) PRRef() string { return fmt.Sprintf("%s#%d", m.Repository, m.PR) }
 
 // NeedsSync is the ArgoCD Application whose sync of the merge commit the
-// next step waits for before it runs: "" when the next step has none,
-// runs or ran already, or there is no next step.
+// next step waits for before it runs: "" when the next step has none, is
+// running, or there is no next step. A failed next step keeps its
+// Application: the go that runs it again waits for the sync too.
 func (s *Steps) NeedsSync() string {
 	if s == nil || s.Merge == nil {
 		return ""
@@ -91,6 +92,21 @@ func (s *Steps) NeedsSync() string {
 		return ""
 	}
 	return next.AfterApp
+}
+
+// WaitsForSync is the Application whose sync alone can move the task on:
+// NeedsSync of a next step that has not run yet. A failed step waits for
+// the owner's go, not for a sync, so it has none.
+func (s *Steps) WaitsForSync() string {
+	app := s.NeedsSync()
+	if app == "" {
+		return ""
+	}
+	i, _ := s.Merge.Next()
+	if s.Merge.Steps[i].Run.Attempt > 0 {
+		return ""
+	}
+	return app
 }
 
 // StepBinding binds a task's declared steps to the merge of its pull

@@ -75,7 +75,7 @@ func (w *StepsWait) delivery(ctx context.Context, t store.StepTask, slot int64) 
 		return store.Delivery{}, false, nil
 	}
 	steps, err := w.Store.TaskSteps(ctx, t.Task)
-	app := steps.NeedsSync()
+	app := steps.WaitsForSync()
 	if err != nil || app == "" {
 		return store.Delivery{}, false, err
 	}

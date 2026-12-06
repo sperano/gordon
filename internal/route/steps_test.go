@@ -266,6 +266,27 @@ func TestNeedsSync(t *testing.T) {
 	}
 }
 
+func TestWaitsForSync(t *testing.T) {
+	var none *route.Steps
+	cases := map[string]struct {
+		steps *route.Steps
+		want  string
+	}{
+		"unread":             {none, ""},
+		"no merge":           {&route.Steps{}, ""},
+		"first, no app":      {bound(), ""},
+		"second waits":       {bound(succeeded("s1")), "gordon"},
+		"second runs":        {bound(succeeded("s1"), route.StepRun{Name: "s2", Attempt: 1}), ""},
+		"second failed":      {bound(succeeded("s1"), route.StepRun{Name: "s2", Attempt: 1, Finished: true}), ""},
+		"every step is done": {bound(succeeded("s1"), succeeded("s2")), ""},
+	}
+	for name, c := range cases {
+		if got := c.steps.WaitsForSync(); got != c.want {
+			t.Errorf("%s: %q, want %q", name, got, c.want)
+		}
+	}
+}
+
 func TestCommandRunSteps(t *testing.T) {
 	r := stepsRouter()
 	go1 := event.Command{Name: event.CommandRunSteps}

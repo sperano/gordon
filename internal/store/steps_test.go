@@ -156,15 +156,8 @@ func TestManualStepsFlagFollowsPendingSteps(t *testing.T) {
 	if !sync(store.StatusWaitingOnYou) {
 		t.Fatal("flag not set by a bound step that did not run")
 	}
-	pending, err := s.PendingStepTasks(ctx, 10)
-	if err != nil || !reflect.DeepEqual(pending, []store.StepTask{{Task: stepsTask, Project: "gordon"}}) {
-		t.Fatalf("pending = %+v, %v", pending, err)
-	}
 	if sync(store.StatusWontDo) {
 		t.Fatal("flag set on a closed task")
-	}
-	if pending, _ := s.PendingStepTasks(ctx, 10); len(pending) != 0 {
-		t.Fatalf("a closed task's steps are pending: %+v", pending)
 	}
 	dec, name := stepRunDecision(1, 1)
 	id := completeWith(t, s, "go", dec, store.Transcript{})
@@ -174,8 +167,104 @@ func TestManualStepsFlagFollowsPendingSteps(t *testing.T) {
 	if sync(store.StatusRunning) {
 		t.Fatal("flag set once every step succeeded")
 	}
-	if pending, _ := s.PendingStepTasks(ctx, 10); len(pending) != 0 {
-		t.Fatalf("done steps are pending: %+v", pending)
+}
+
+// TestDeclaringStepsSetsTheManualStepsFlag: a declaration sets the
+// flag of an open task's row at once; only the task sync clears it.
+func TestDeclaringStepsSetsTheManualStepsFlag(t *testing.T) {
+	s, _ := storetest.Open(t)
+	flag := func() bool {
+		t.Helper()
+		_, row, err := s.TaskByVikunjaID(ctx, stepsTask)
+		if err != nil {
+			t.Fatal(err)
+		}
+		return row.ManualSteps
+	}
+	if _, err := s.SyncTasks(ctx, []store.TaskRow{taskRow(stepsTask, store.StatusRunning)}, nil); err != nil {
+		t.Fatal(err)
+	}
+	if err := s.DeclareSteps(ctx, stepsTask, "agent", []profile.Step{planStep}); err != nil {
+		t.Fatal(err)
+	}
+	if !flag() {
+		t.Fatal("flag not set by a declaration before the task sync")
+	}
+	if err := s.DeclareSteps(ctx, stepsTask, "agent", nil); err != nil {
+		t.Fatal(err)
+	}
+	if !flag() {
+		t.Fatal("clearing the steps cleared the flag; the label it also stands for is unknown there")
+	}
+	if _, err := s.SyncTasks(ctx, []store.TaskRow{taskRow(stepsTask, store.StatusRunning)}, nil); err != nil {
+		t.Fatal(err)
+	}
+	if flag() {
+		t.Fatal("the task sync kept the flag of cleared steps")
+	}
+	if _, err := s.SyncTasks(ctx, []store.TaskRow{taskRow(stepsTask, store.StatusDone)}, nil); err != nil {
+		t.Fatal(err)
+	}
+	if err := s.DeclareSteps(ctx, stepsTask, "agent", []profile.Step{planStep}); err != nil {
+		t.Fatal(err)
+	}
+	if flag() {
+		t.Fatal("a declaration set the flag of a closed task")
+	}
+}
+
+// TestPendingStepTasksListsOnlySyncWaits: the steps-wait window holds
+// only open tasks whose next step names an Application and has not run.
+func TestPendingStepTasksListsOnlySyncWaits(t *testing.T) {
+	s, _ := storetest.Open(t)
+	pending := func() []store.StepTask {
+		t.Helper()
+		got, err := s.PendingStepTasks(ctx, 10)
+		if err != nil {
+			t.Fatal(err)
+		}
+		return got
+	}
+	if _, err := s.SyncTasks(ctx, []store.TaskRow{taskRow(stepsTask, store.StatusRunning)}, nil); err != nil {
+		t.Fatal(err)
+	}
+	if err := s.DeclareSteps(ctx, stepsTask, "agent", []profile.Step{planStep, applyStep}); err != nil {
+		t.Fatal(err)
+	}
+	if got := pending(); len(got) != 0 {
+		t.Fatalf("declared, unbound steps are pending: %+v", got)
+	}
+	completeWith(t, s, "merge", bindDecision(), store.Transcript{})
+	if got := pending(); len(got) != 0 {
+		t.Fatalf("a next step with no Application is pending: %+v", got)
+	}
+	dec, plan := stepRunDecision(1, 1)
+	id := completeWith(t, s, "go", dec, store.Transcript{})
+	if err := s.ObserveRun(ctx, plan, id, true, kelos.PhaseSucceeded); err != nil {
+		t.Fatal(err)
+	}
+	if got, want := pending(), []store.StepTask{{Task: stepsTask, Project: "gordon"}}; !reflect.DeepEqual(got, want) {
+		t.Fatalf("pending = %+v, want %+v", got, want)
+	}
+	if _, err := s.SyncTasks(ctx, []store.TaskRow{taskRow(stepsTask, store.StatusWontDo)}, nil); err != nil {
+		t.Fatal(err)
+	}
+	if got := pending(); len(got) != 0 {
+		t.Fatalf("a closed task's steps are pending: %+v", got)
+	}
+	if _, err := s.SyncTasks(ctx, []store.TaskRow{taskRow(stepsTask, store.StatusRunning)}, nil); err != nil {
+		t.Fatal(err)
+	}
+	dec, apply := stepRunDecision(2, 1)
+	id = completeWith(t, s, "go-apply", dec, store.Transcript{})
+	if got := pending(); len(got) != 0 {
+		t.Fatalf("a running step is pending: %+v", got)
+	}
+	if err := s.ObserveRun(ctx, apply, id, true, kelos.PhaseFailed); err != nil {
+		t.Fatal(err)
+	}
+	if got := pending(); len(got) != 0 {
+		t.Fatalf("a failed step waiting for the go is pending: %+v", got)
 	}
 }
 
