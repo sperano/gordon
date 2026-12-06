@@ -1,0 +1,86 @@
+package webapi
+
+import (
+	"context"
+	"errors"
+	"log/slog"
+	"net/http"
+	"time"
+
+	"github.com/99designs/gqlgen/graphql"
+	"github.com/99designs/gqlgen/graphql/handler"
+	"github.com/99designs/gqlgen/graphql/handler/extension"
+	"github.com/99designs/gqlgen/graphql/handler/transport"
+	"github.com/vektah/gqlparser/v2/gqlerror"
+
+	"github.com/sperano/gordon/internal/graph"
+)
+
+const (
+	// maxQueries bounds the GraphQL requests in flight: each one reads
+	// the database.
+	maxQueries = 8
+	// queryTimeout bounds one request's database round trips.
+	queryTimeout = 10 * time.Second
+	// MaxQueryBytes is the largest request body read.
+	MaxQueryBytes = 64 << 10
+	// MaxComplexity bounds a query's fields (aliases included), so one
+	// request cannot fan out into an unbounded number of reads. The
+	// thread page's whole task query is well under a hundred.
+	MaxComplexity = 1000
+)
+
+// newGraphQL serves the schema over POST with a JSON body only (no GET,
+// so a cross-site form or link cannot run a query), with introspection
+// for the client's tooling and the complexity bound.
+func newGraphQL(s graph.Store, log *slog.Logger) http.Handler {
+	srv := handler.New(graph.NewExecutableSchema(graph.Config{Resolvers: &graph.Resolver{Store: s}}))
+	srv.AddTransport(transport.POST{})
+	srv.Use(extension.Introspection{})
+	srv.Use(extension.FixedComplexityLimit(MaxComplexity))
+	srv.SetErrorPresenter(presenter(log))
+	return srv
+}
+
+// presenter shows the caller's own mistakes (a query the schema refuses,
+// a bad id or limit) as they are, and any other failure (the database)
+// as ErrUnavailable, logged: its message can carry SQL.
+func presenter(log *slog.Logger) graphql.ErrorPresenterFunc {
+	return func(ctx context.Context, err error) *gqlerror.Error {
+		if errors.Is(err, graph.ErrBadID) || errors.Is(err, graph.ErrBadLimit) {
+			return graphql.DefaultErrorPresenter(ctx, err)
+		}
+		var gqlErr *gqlerror.Error
+		if errors.As(err, &gqlErr) && gqlErr.Unwrap() == nil {
+			return graphql.DefaultErrorPresenter(ctx, err)
+		}
+		log.Warn("graphql read failed", "error", err)
+		return graphql.DefaultErrorPresenter(ctx, errors.New(ErrUnavailable))
+	}
+}
+
+// query serves PathGraphQL: POST only, at most maxQueries at once.
+func (a *API) query(w http.ResponseWriter, r *http.Request) {
+	if r.Method != http.MethodPost {
+		w.Header().Set("Allow", http.MethodPost)
+		writeError(w, http.StatusMethodNotAllowed, ErrMethodNotAllowed)
+		return
+	}
+	if r.ContentLength > MaxQueryBytes {
+		writeError(w, http.StatusRequestEntityTooLarge, ErrTooLarge)
+		return
+	}
+	if !acquire(a.querySlots) {
+		writeError(w, http.StatusServiceUnavailable, ErrBusy)
+		return
+	}
+	defer func() { <-a.querySlots }()
+	ctx, cancel := context.WithTimeout(r.Context(), queryTimeout)
+	defer cancel()
+	r = r.WithContext(ctx)
+	// A body without a length is cut at the same size; the transport
+	// then answers its own error.
+	r.Body = http.MaxBytesReader(w, r.Body, MaxQueryBytes)
+	w.Header().Set("Cache-Control", "no-store")
+	a.graphql.ServeHTTP(w, r)
+}

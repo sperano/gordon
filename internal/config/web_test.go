@@ -40,8 +40,71 @@ func TestLoadWebReportsEveryProblem(t *testing.T) {
 }
 
 func TestLoadWebNeedsNoDatabase(t *testing.T) {
-	// The modes with a database refuse to start without one; web has none.
+	// The other modes refuse to start without one; web serves the app
+	// without its API.
 	if _, err := LoadWeb(envOf(map[string]string{"GORDON_DATABASE_URL_FILE": ""})); err != nil {
 		t.Fatalf("LoadWeb without a database URL: %v", err)
+	}
+}
+
+func TestLoadWebWithADatabaseReadsTheOwner(t *testing.T) {
+	c, err := LoadWeb(envOf(map[string]string{"GORDON_DATABASE_URL_FILE": file(t, "db", "postgres://web@db/g\n"),
+		"GORDON_ROUTING_CONFIG_FILE": file(t, "routing", `{"policy": {"vikunja_owner": "alice"}}`)}))
+	if err != nil {
+		t.Fatalf("LoadWeb: %v", err)
+	}
+	if c.DatabaseURL != "postgres://web@db/g" || c.Owner != "alice" {
+		t.Fatalf("LoadWeb() database %q owner %q, want postgres://web@db/g and alice", c.DatabaseURL, c.Owner)
+	}
+}
+
+func TestLoadWebOwnerDefaultsToTheBuiltInPolicy(t *testing.T) {
+	c, err := LoadWeb(envOf(map[string]string{"GORDON_DATABASE_URL_FILE": file(t, "db", "postgres://web@db/g"),
+		"GORDON_ROUTING_CONFIG_FILE": file(t, "routing", `{}`)}))
+	if err != nil || c.Owner != "eric" {
+		t.Fatalf("LoadWeb() owner %q, %v; want the built-in eric", c.Owner, err)
+	}
+}
+
+func TestLoadWebWithoutADatabaseIgnoresTheRouting(t *testing.T) {
+	c, err := LoadWeb(envOf(map[string]string{"GORDON_ROUTING_CONFIG_FILE": "/nonexistent"}))
+	if err != nil || c.Owner != "" || c.DatabaseURL != "" {
+		t.Fatalf("LoadWeb() = %+v, %v; want no database, no owner, no error", c, err)
+	}
+}
+
+func TestLoadWebRefusesAnAPIWithoutAnOwner(t *testing.T) {
+	cases := map[string]struct{ routing, want string }{
+		"no routing file": {"", "GORDON_ROUTING_CONFIG_FILE is required with GORDON_DATABASE_URL_FILE: " +
+			"the API answers its policy.vikunja_owner only"},
+		"empty owner": {`{"policy": {"vikunja_owner": ""}}`,
+			"GORDON_ROUTING_CONFIG_FILE: policy.vikunja_owner is empty: the API would answer nobody"},
+	}
+	for name, tc := range cases {
+		env := map[string]string{"GORDON_DATABASE_URL_FILE": file(t, "db", "postgres://web@db/g")}
+		if tc.routing != "" {
+			env["GORDON_ROUTING_CONFIG_FILE"] = file(t, "routing", tc.routing)
+		}
+		if _, err := LoadWeb(envOf(env)); err == nil || err.Error() != tc.want {
+			t.Errorf("%s: LoadWeb() error = %v, want %q", name, err, tc.want)
+		}
+	}
+}
+
+func TestLoadWebRefusesABadRoutingFile(t *testing.T) {
+	path := file(t, "routing", `{"policy": {"nope": 1}}`)
+	_, err := LoadWeb(envOf(map[string]string{"GORDON_DATABASE_URL_FILE": file(t, "db", "postgres://web@db/g"),
+		"GORDON_ROUTING_CONFIG_FILE": path}))
+	want := "GORDON_ROUTING_CONFIG_FILE: " + path + `: json: unknown field "nope"`
+	if err == nil || err.Error() != want {
+		t.Fatalf("LoadWeb() error = %v, want %q", err, want)
+	}
+}
+
+func TestLoadWebRefusesAnEmptyDatabaseURL(t *testing.T) {
+	path := file(t, "db", "\n")
+	if _, err := LoadWeb(envOf(map[string]string{"GORDON_DATABASE_URL_FILE": path})); err == nil ||
+		err.Error() != "GORDON_DATABASE_URL_FILE: "+path+" is empty" {
+		t.Fatalf("LoadWeb() error = %v, want the empty file named", err)
 	}
 }

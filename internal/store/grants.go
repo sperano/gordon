@@ -11,13 +11,24 @@ import (
 	"github.com/sperano/gordon/internal/event"
 )
 
-// Roles are the least-privilege database roles the receiver and the
-// worker log in as; the migrator (the schema owner) grants them. An empty
-// name grants nothing.
+// Roles are the least-privilege database roles the receiver, the worker
+// and the web mode log in as; the migrator (the schema owner) grants
+// them. An empty name grants nothing.
 type Roles struct {
 	Receiver string
 	Worker   string
+	Web      string
 }
+
+// webTables are the tables the web role reads whole (the web app's API,
+// internal/store's web reads); it reads only webRunColumns of runs and
+// writes nothing.
+var webTables = []string{"tasks", "task_relations", "task_pull_requests", "transcript_entries"}
+
+// webRunColumns are the runs columns the web role reads: a task's runs
+// (identity holds the task id and the variant), never the built Task or
+// the profile.
+const webRunColumns = "name, family, identity, state, phase, generation, created_at, updated_at"
 
 // workerTables are the tables the worker reads and inserts into; it
 // deletes only from workerDeletes, and it never changes the schema. The
@@ -65,8 +76,8 @@ var workerDeletes = []string{"task_relations", "post_merge_steps"}
 // are revoked before its mode's are applied.
 var gordonTables = append(append(slices.Clone(versionTables), "inbox"), workerTables...)
 
-// versionTables are the migration tracks' version tables: both roles read
-// them (readiness, the /v2/ health endpoint).
+// versionTables are the migration tracks' version tables: every role
+// reads them (readiness, the /v2/ health endpoint).
 var versionTables = []string{trackV1.table, trackV2.table}
 
 // workerInboxInsert are the inbox columns a synthetic delivery sets.
@@ -139,9 +150,10 @@ func policyRoles(ctx context.Context, tx pgx.Tx) ([]string, error) {
 const workerInboxColumns = "state, attempts, next_attempt_at, lease_token, lease_owner, lease_until, " +
 	"last_error, finished_at, body"
 
-// ErrSameRole refuses one login for both roles: it would hold the union
-// of their rights, so the receiver could read bodies and the outbox.
-var ErrSameRole = errors.New("receiver and worker roles must differ")
+// ErrSameRole refuses one login for two modes: it would hold the union
+// of their rights, so the receiver could read bodies and the outbox, or
+// the web mode write.
+var ErrSameRole = errors.New("receiver, worker and web roles must differ")
 
 // receiverSettingsColumns are the project_settings columns the receiver's
 // /v2/ API may update: a project's defaults, never its name.
@@ -161,17 +173,19 @@ const receiverColumns = "source, delivery_key, request_key, kind, scope, headers
 // the delivery keys, read both tracks' schema versions (readiness,
 // /v2/health), read and edit project settings (/v2/), and read a task's
 // ids and its transcript (/v2/), nothing else:
-// it cannot read a stored body, a decision or the outbox. GRANT is
+// it cannot read a stored body, a decision or the outbox. The web role
+// only reads the tasks, their relations, pull requests, transcripts and
+// runs (webTables, webRunColumns). GRANT is
 // idempotent, so every migrate run re-applies it; a new table or a new
 // receiver column is granted only once it is added to workerTables or
 // receiverColumns. Each role first loses every right on the schema's
-// tables (column rights included), so a role reused for the other mode
+// tables (column rights included), so a role reused for another mode
 // keeps nothing from the one it had.
 func (s *Store) Grant(ctx context.Context, r Roles) error {
-	if r.Receiver != "" && r.Receiver == r.Worker {
+	if shared(r.Receiver, r.Worker) || shared(r.Receiver, r.Web) || shared(r.Worker, r.Web) {
 		return ErrSameRole
 	}
-	if r.Receiver == "" && r.Worker == "" {
+	if r.Receiver == "" && r.Worker == "" && r.Web == "" {
 		return nil
 	}
 	var schema string
@@ -181,6 +195,7 @@ func (s *Store) Grant(ctx context.Context, r Roles) error {
 	usage := "GRANT USAGE ON SCHEMA " + pgx.Identifier{schema}.Sanitize() + " TO "
 	revoke := "REVOKE ALL ON " + strings.Join(gordonTables, ", ") + " FROM "
 	stmts := append(receiverGrants(r.Receiver, revoke, usage), workerGrants(r.Worker, revoke, usage)...)
+	stmts = append(stmts, webGrants(r.Web, revoke, usage)...)
 	return pgx.BeginFunc(ctx, s.pool, func(tx pgx.Tx) error {
 		// Serialize with other Grants (and migrators): the policy is
 		// rebuilt from the roles read here, so a concurrent Grant reading
@@ -217,6 +232,23 @@ func receiverGrants(name, revoke, usage string) []string {
 		"GRANT SELECT, UPDATE (" + receiverSettingsColumns + ") ON project_settings TO " + role,
 		"GRANT SELECT (" + receiverTaskColumns + ") ON tasks TO " + role,
 		"GRANT SELECT ON transcript_entries TO " + role,
+	}
+}
+
+// shared reports whether two role names are one login.
+func shared(a, b string) bool { return a != "" && a == b }
+
+// webGrants are the statements granting name (none when "") the web
+// role's rights, after revoking every other: reads only.
+func webGrants(name, revoke, usage string) []string {
+	if name == "" {
+		return nil
+	}
+	role := pgx.Identifier{name}.Sanitize()
+	return []string{revoke + role, usage + role,
+		"GRANT SELECT ON " + strings.Join(versionTables, ", ") + " TO " + role,
+		"GRANT SELECT ON " + strings.Join(webTables, ", ") + " TO " + role,
+		"GRANT SELECT (" + webRunColumns + ") ON runs TO " + role,
 	}
 }
 

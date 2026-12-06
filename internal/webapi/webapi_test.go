@@ -1,0 +1,241 @@
+package webapi
+
+import (
+	"bytes"
+	"encoding/json"
+	"errors"
+	"fmt"
+	"log/slog"
+	"net/http"
+	"net/http/httptest"
+	"strings"
+	"testing"
+	"time"
+
+	"github.com/sperano/gordon/internal/graph"
+	"github.com/sperano/gordon/internal/graph/graphtest"
+	"github.com/sperano/gordon/internal/store"
+)
+
+const owner = "eric"
+
+var stamp = time.Date(2026, 12, 6, 12, 0, 0, 0, time.UTC)
+
+func taskView(id int64, status store.TaskStatus) store.TaskView {
+	return store.TaskView{ID: id, Row: store.TaskRow{VikunjaID: 2000 + id, Project: "gordon", Title: "T",
+		Status: status, Mode: store.ModeDo}, CreatedAt: stamp, UpdatedAt: stamp}
+}
+
+func newAPI(s *graphtest.Store, log *slog.Logger) *API {
+	return New(Config{Store: s, Owner: owner, Log: log})
+}
+
+// serve sends a request as user (none when "") and returns the recorder.
+func serve(h http.Handler, method, target, user, body string) *httptest.ResponseRecorder {
+	req := httptest.NewRequest(method, target, strings.NewReader(body))
+	if body != "" {
+		req.Header.Set("Content-Type", "application/json")
+	}
+	if user != "" {
+		req.Header.Set(OwnerHeader, user)
+	}
+	rec := httptest.NewRecorder()
+	h.ServeHTTP(rec, req)
+	return rec
+}
+
+// wantRefusal fails unless rec is status with body {"error": msg}.
+func wantRefusal(t *testing.T, rec *httptest.ResponseRecorder, status int, msg string) {
+	t.Helper()
+	want := `{"error":"` + msg + `"}`
+	if rec.Code != status || strings.TrimSpace(rec.Body.String()) != want {
+		t.Fatalf("answer %d %q, want %d %s", rec.Code, rec.Body.String(), status, want)
+	}
+	if got := rec.Header().Get("Content-Type"); got != "application/json" {
+		t.Errorf("Content-Type %q, want application/json", got)
+	}
+}
+
+func query(q string) string {
+	b, _ := json.Marshal(map[string]string{"query": q})
+	return string(b)
+}
+
+func TestOnlyTheOwnerIsAnswered(t *testing.T) {
+	h := newAPI(&graphtest.Store{}, nil).Handler()
+	wantRefusal(t, serve(h, http.MethodPost, PathGraphQL, "", query("{ projects }")),
+		http.StatusUnauthorized, ErrUnauthenticated)
+	wantRefusal(t, serve(h, http.MethodPost, PathGraphQL, "mallory", query("{ projects }")),
+		http.StatusForbidden, ErrForbidden)
+	wantRefusal(t, serve(h, http.MethodGet, "/api/tasks/1/events", "mallory", ""), http.StatusForbidden, ErrForbidden)
+	rec := serve(h, http.MethodPost, PathGraphQL, owner, query("{ projects }"))
+	if rec.Code != http.StatusOK || strings.TrimSpace(rec.Body.String()) != `{"data":{"projects":[]}}` {
+		t.Fatalf("owner's query = %d %q, want 200 with the projects", rec.Code, rec.Body.String())
+	}
+}
+
+func TestEmptyOrRepeatedUserIsUnauthenticated(t *testing.T) {
+	h := newAPI(&graphtest.Store{}, nil).Handler()
+	for name, users := range map[string][]string{"empty": {""}, "repeated": {owner, owner}} {
+		req := httptest.NewRequest(http.MethodPost, PathGraphQL, strings.NewReader(query("{ projects }")))
+		req.Header.Set("Content-Type", "application/json")
+		for _, u := range users {
+			req.Header.Add(OwnerHeader, u)
+		}
+		rec := httptest.NewRecorder()
+		h.ServeHTTP(rec, req)
+		if rec.Code != http.StatusUnauthorized {
+			t.Errorf("%s %s: %d, want 401", name, OwnerHeader, rec.Code)
+		}
+	}
+}
+
+func TestNoOwnerAnswersNobody(t *testing.T) {
+	h := New(Config{Store: &graphtest.Store{}}).Handler()
+	wantRefusal(t, serve(h, http.MethodPost, PathGraphQL, owner, query("{ projects }")),
+		http.StatusServiceUnavailable, ErrNotConfigured)
+}
+
+func TestOffAnswersUnavailable(t *testing.T) {
+	rec := serve(Off(), http.MethodPost, PathGraphQL, owner, query("{ projects }"))
+	wantRefusal(t, rec, http.StatusServiceUnavailable, ErrNotConfigured)
+	if rec.Header().Get("X-Content-Type-Options") != "nosniff" {
+		t.Errorf("X-Content-Type-Options %q, want nosniff", rec.Header().Get("X-Content-Type-Options"))
+	}
+}
+
+func TestAnswersAreNotSniffed(t *testing.T) {
+	h := newAPI(&graphtest.Store{}, nil).Handler()
+	for _, rec := range []*httptest.ResponseRecorder{serve(h, http.MethodPost, PathGraphQL, "", ""),
+		serve(h, http.MethodPost, PathGraphQL, owner, query("{ projects }"))} {
+		if rec.Header().Get("X-Content-Type-Options") != "nosniff" || rec.Header().Get("Referrer-Policy") != "same-origin" {
+			t.Errorf("headers %v, want nosniff and same-origin", rec.Header())
+		}
+	}
+}
+
+func TestUnknownRouteIsNotFound(t *testing.T) {
+	h := newAPI(&graphtest.Store{}, nil).Handler()
+	wantRefusal(t, serve(h, http.MethodGet, "/api/tasks", owner, ""), http.StatusNotFound, ErrNotFound)
+}
+
+func TestGraphQLIsPostOnly(t *testing.T) {
+	h := newAPI(&graphtest.Store{}, nil).Handler()
+	rec := serve(h, http.MethodGet, PathGraphQL+"?query=%7Bprojects%7D", owner, "")
+	wantRefusal(t, rec, http.StatusMethodNotAllowed, ErrMethodNotAllowed)
+	if rec.Header().Get("Allow") != http.MethodPost {
+		t.Errorf("Allow %q, want POST", rec.Header().Get("Allow"))
+	}
+}
+
+func TestGraphQLNeedsAJSONBody(t *testing.T) {
+	s := &graphtest.Store{}
+	h := newAPI(s, nil).Handler()
+	req := httptest.NewRequest(http.MethodPost, PathGraphQL, strings.NewReader("query={projects}"))
+	req.Header.Set("Content-Type", "application/x-www-form-urlencoded")
+	req.Header.Set(OwnerHeader, owner)
+	rec := httptest.NewRecorder()
+	h.ServeHTTP(rec, req)
+	if rec.Code != http.StatusBadRequest || s.Reads["TaskProjects"] != 0 {
+		t.Fatalf("form post = %d %q with %d reads, want 400 and no read", rec.Code, rec.Body.String(), s.Reads["TaskProjects"])
+	}
+}
+
+func TestGraphQLBodyIsBounded(t *testing.T) {
+	s := &graphtest.Store{}
+	h := newAPI(s, nil).Handler()
+	big := query("{ projects }" + strings.Repeat(" ", MaxQueryBytes))
+	wantRefusal(t, serve(h, http.MethodPost, PathGraphQL, owner, big), http.StatusRequestEntityTooLarge, ErrTooLarge)
+	// Without a length, the body is cut at the bound and the transport
+	// refuses it.
+	req := httptest.NewRequest(http.MethodPost, PathGraphQL, strings.NewReader(big))
+	req.ContentLength = -1
+	req.Header.Set("Content-Type", "application/json")
+	req.Header.Set(OwnerHeader, owner)
+	rec := httptest.NewRecorder()
+	h.ServeHTTP(rec, req)
+	if got := gqlMessages(t, rec); len(got) != 1 || got[0] != "could not read request body: http: request body too large" {
+		t.Fatalf("unsized oversized body: errors %q, want the transport's too large", got)
+	}
+	if s.Reads["TaskProjects"] != 0 {
+		t.Fatalf("oversized bodies read the store %d times, want 0", s.Reads["TaskProjects"])
+	}
+}
+
+func TestGraphQLRefusesWhenBusy(t *testing.T) {
+	a := newAPI(&graphtest.Store{}, nil)
+	for range maxQueries {
+		a.querySlots <- struct{}{}
+	}
+	wantRefusal(t, serve(a.Handler(), http.MethodPost, PathGraphQL, owner, query("{ projects }")),
+		http.StatusServiceUnavailable, ErrBusy)
+}
+
+func TestGraphQLBoundsComplexity(t *testing.T) {
+	s := &graphtest.Store{}
+	var q strings.Builder
+	q.WriteString("{")
+	for i := range MaxComplexity + 1 {
+		fmt.Fprintf(&q, " a%d: projects", i)
+	}
+	q.WriteString(" }")
+	rec := serve(newAPI(s, nil).Handler(), http.MethodPost, PathGraphQL, owner, query(q.String()))
+	if !strings.Contains(rec.Body.String(), "operation has complexity 1001, which exceeds the limit of 1000") ||
+		s.Reads["TaskProjects"] != 0 {
+		t.Fatalf("answer %d %.200q with %d reads, want the complexity refusal and no read", rec.Code, rec.Body.String(),
+			s.Reads["TaskProjects"])
+	}
+}
+
+// gqlMessages decodes a GraphQL answer's error messages.
+func gqlMessages(t *testing.T, rec *httptest.ResponseRecorder) []string {
+	t.Helper()
+	var a struct {
+		Errors []struct{ Message string } `json:"errors"`
+	}
+	if err := json.Unmarshal(rec.Body.Bytes(), &a); err != nil {
+		t.Fatalf("answer %q: %v", rec.Body.String(), err)
+	}
+	var out []string
+	for _, e := range a.Errors {
+		out = append(out, e.Message)
+	}
+	return out
+}
+
+func TestStoreFailureIsHiddenAndLogged(t *testing.T) {
+	var logs bytes.Buffer
+	log := slog.New(slog.NewTextHandler(&logs, &slog.HandlerOptions{ReplaceAttr: noTime}))
+	s := &graphtest.Store{Err: errors.New(`ERROR: relation "tasks" does not exist`)}
+	rec := serve(newAPI(s, log).Handler(), http.MethodPost, PathGraphQL, owner, query("{ projects }"))
+	if got := gqlMessages(t, rec); len(got) != 1 || got[0] != ErrUnavailable {
+		t.Fatalf("errors %q, want [%q]", got, ErrUnavailable)
+	}
+	want := `level=WARN msg="graphql read failed" error="input:1:3: projects ERROR: relation \"tasks\" does not exist"` + "\n"
+	if logs.String() != want {
+		t.Fatalf("log %q, want %q", logs.String(), want)
+	}
+}
+
+func TestCallerMistakesAreShown(t *testing.T) {
+	s := &graphtest.Store{Views: []store.TaskView{taskView(1, store.StatusRunning)}}
+	h := newAPI(s, nil).Handler()
+	cases := map[string]string{
+		`{ task(id: "x") { id } }`:                          graph.ErrBadID.Error(),
+		`{ task(id: 1) { transcript(limit: 0) { next } } }`: graph.ErrBadLimit.Error(),
+		`{ nope }`: `Cannot query field "nope" on type "Query".`,
+	}
+	for q, want := range cases {
+		got := gqlMessages(t, serve(h, http.MethodPost, PathGraphQL, owner, query(q)))
+		if len(got) != 1 || !strings.Contains(got[0], want) {
+			t.Errorf("%s: errors %q, want one containing %q", q, got, want)
+		}
+	}
+}
+
+func noTime(_ []string, a slog.Attr) slog.Attr {
+	if a.Key == slog.TimeKey {
+		return slog.Attr{}
+	}
+	return a
+}

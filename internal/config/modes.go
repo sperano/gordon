@@ -235,6 +235,7 @@ type Migrate struct {
 	Common
 	ReceiverRole string
 	WorkerRole   string
+	WebRole      string
 }
 
 // LoadMigrate reads the migrator's configuration: the schema owner's URL
@@ -242,7 +243,7 @@ type Migrate struct {
 func LoadMigrate(env Getenv) (Migrate, error) {
 	r := &reader{env: env}
 	c := Migrate{Common: r.common(), ReceiverRole: r.str("GORDON_RECEIVER_ROLE", ""),
-		WorkerRole: r.str("GORDON_WORKER_ROLE", "")}
+		WorkerRole: r.str("GORDON_WORKER_ROLE", ""), WebRole: r.str("GORDON_WEB_ROLE", "")}
 	return c, r.err()
 }
 

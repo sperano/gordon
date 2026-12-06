@@ -1,0 +1,190 @@
+package store
+
+import (
+	"context"
+	"errors"
+	"strconv"
+	"time"
+
+	"github.com/jackc/pgx/v5"
+)
+
+// The web app's reads (internal/graph): a task's fields with its ids and
+// times, the tasks around it, its runs and pull requests. The web role
+// (Roles.Web) may run every one of them and nothing else.
+
+// TaskView is a task row with its Gordon id and times.
+type TaskView struct {
+	ID        int64
+	Row       TaskRow
+	CreatedAt time.Time
+	UpdatedAt time.Time
+}
+
+// RelatedView is a task related to another, and how (RelatedKind).
+type RelatedView struct {
+	Kind RelatedKind
+	Task TaskView
+}
+
+// RunView is the current generation of a task's run.
+type RunView struct {
+	Name       string
+	Family     string
+	Variant    string
+	State      string
+	Phase      string
+	Generation int
+	CreatedAt  time.Time
+	UpdatedAt  time.Time
+}
+
+// TaskQuery selects tasks by status: the tasks of Project ("" for every
+// project) whose status is one of Statuses, at most Limit of each status,
+// the most recently changed.
+type TaskQuery struct {
+	Project  string
+	Statuses []TaskStatus
+	Limit    int
+}
+
+// BlockedByEdge is a blocked-by relation by Gordon ids: Task is blocked
+// by BlockedBy.
+type BlockedByEdge struct {
+	Task      int64
+	BlockedBy int64
+}
+
+// taskViewColumns are a TaskView's columns of tasks t, in scanTaskView's
+// order.
+const taskViewColumns = `t.id, t.vikunja_id, t.project, t.title, t.status, t.mode, coalesce(t.agent, ''),
+	coalesce(t.effort, ''), t.flag_local, t.flag_manual_steps, t.created_at, t.updated_at`
+
+// scanTaskView scans taskViewColumns after the leading destinations.
+func scanTaskView(row pgx.Row, leading ...any) (TaskView, error) {
+	var v TaskView
+	var status, mode string
+	dest := append(leading, &v.ID, &v.Row.VikunjaID, &v.Row.Project, &v.Row.Title, &status, &mode,
+		&v.Row.Agent, &v.Row.Effort, &v.Row.Local, &v.Row.ManualSteps, &v.CreatedAt, &v.UpdatedAt)
+	err := row.Scan(dest...)
+	v.Row.Status, v.Row.Mode = TaskStatus(status), TaskMode(mode)
+	return v, err
+}
+
+// TaskView reads Gordon task id; ErrNoTask when there is none.
+func (s *Store) TaskView(ctx context.Context, id int64) (TaskView, error) {
+	v, err := scanTaskView(s.pool.QueryRow(ctx, `SELECT `+taskViewColumns+` FROM tasks t WHERE t.id = $1`, id))
+	if errors.Is(err, pgx.ErrNoRows) {
+		return TaskView{}, ErrNoTask
+	}
+	return v, err
+}
+
+// Tasks reads the tasks q selects, each status's most recently changed
+// first (then the highest id), and how many tasks each status has in
+// all; a status without tasks has no count.
+func (s *Store) Tasks(ctx context.Context, q TaskQuery) ([]TaskView, map[TaskStatus]int, error) {
+	statuses := make([]string, len(q.Statuses))
+	for i, st := range q.Statuses {
+		statuses[i] = string(st)
+	}
+	rows, err := s.pool.Query(ctx, `SELECT total, `+taskViewColumns+` FROM (
+			SELECT t.*, count(*) OVER (PARTITION BY t.status) AS total,
+				row_number() OVER (PARTITION BY t.status ORDER BY t.updated_at DESC, t.id DESC) AS rank
+			FROM tasks t WHERE t.status = ANY($1) AND ($2 = '' OR t.project = $2)
+		) t WHERE t.rank <= $3
+		ORDER BY t.status, t.updated_at DESC, t.id DESC`, statuses, q.Project, q.Limit)
+	if err != nil {
+		return nil, nil, err
+	}
+	totals := map[TaskStatus]int{}
+	views, err := pgx.CollectRows(rows, func(r pgx.CollectableRow) (TaskView, error) {
+		var total int
+		v, err := scanTaskView(r, &total)
+		totals[v.Row.Status] = total
+		return v, err
+	})
+	return views, totals, err
+}
+
+// RelatedViews reads every task related to Gordon task id, from both
+// sides of the stored relations, ordered by kind and then id (the
+// relations TaskRelationsOf reads, with their ids and times).
+func (s *Store) RelatedViews(ctx context.Context, id int64) ([]RelatedView, error) {
+	rows, err := s.pool.Query(ctx, `SELECT r.kind, `+taskViewColumns+`
+		FROM (
+			SELECT CASE kind WHEN 'parent' THEN 'parent' WHEN 'blocked_by' THEN 'blocked_by' ELSE 'related' END AS kind,
+				other_id AS id
+			FROM task_relations WHERE task_id = $1
+			UNION ALL
+			SELECT CASE kind WHEN 'parent' THEN 'subtask' WHEN 'blocked_by' THEN 'blocking' ELSE 'related' END,
+				task_id
+			FROM task_relations WHERE other_id = $1
+		) r JOIN tasks t ON t.id = r.id
+		ORDER BY r.kind, t.id`, id)
+	if err != nil {
+		return nil, err
+	}
+	return pgx.CollectRows(rows, func(r pgx.CollectableRow) (RelatedView, error) {
+		var kind string
+		v, err := scanTaskView(r, &kind)
+		return RelatedView{Kind: RelatedKind(kind), Task: v}, err
+	})
+}
+
+// BlockedByAmong reads the blocked-by relations between two of the
+// Gordon task ids, ordered.
+func (s *Store) BlockedByAmong(ctx context.Context, ids []int64) ([]BlockedByEdge, error) {
+	rows, err := s.pool.Query(ctx, `SELECT task_id, other_id FROM task_relations
+		WHERE kind = 'blocked_by' AND task_id = ANY($1) AND other_id = ANY($1)
+		ORDER BY task_id, other_id`, ids)
+	if err != nil {
+		return nil, err
+	}
+	return pgx.CollectRows(rows, func(r pgx.CollectableRow) (BlockedByEdge, error) {
+		var e BlockedByEdge
+		err := r.Scan(&e.Task, &e.BlockedBy)
+		return e, err
+	})
+}
+
+// TaskRuns reads the runs of a Vikunja task (runs.identity's task_id),
+// the most recently created first.
+func (s *Store) TaskRuns(ctx context.Context, vikunjaID int64) ([]RunView, error) {
+	rows, err := s.pool.Query(ctx, `SELECT name, family, coalesce(identity->>'variant', ''), state, phase,
+			generation, created_at, updated_at
+		FROM runs WHERE identity->>'task_id' = $1
+		ORDER BY created_at DESC, name`, strconv.FormatInt(vikunjaID, 10))
+	if err != nil {
+		return nil, err
+	}
+	return pgx.CollectRows(rows, func(r pgx.CollectableRow) (RunView, error) {
+		var v RunView
+		err := r.Scan(&v.Name, &v.Family, &v.Variant, &v.State, &v.Phase, &v.Generation, &v.CreatedAt, &v.UpdatedAt)
+		return v, err
+	})
+}
+
+// TaskPullRequests reads every agent pull request linked to a Vikunja
+// task, the highest number first.
+func (s *Store) TaskPullRequests(ctx context.Context, vikunjaID int64) ([]PRLink, error) {
+	rows, err := s.pool.Query(ctx, `SELECT repository, number, vikunja_id FROM task_pull_requests
+		WHERE vikunja_id = $1 ORDER BY number DESC, repository`, vikunjaID)
+	if err != nil {
+		return nil, err
+	}
+	return pgx.CollectRows(rows, func(r pgx.CollectableRow) (PRLink, error) {
+		var l PRLink
+		err := r.Scan(&l.Repository, &l.Number, &l.TaskID)
+		return l, err
+	})
+}
+
+// TaskProjects reads the projects that have tasks, ordered.
+func (s *Store) TaskProjects(ctx context.Context) ([]string, error) {
+	rows, err := s.pool.Query(ctx, `SELECT DISTINCT project FROM tasks ORDER BY project`)
+	if err != nil {
+		return nil, err
+	}
+	return pgx.CollectRows(rows, pgx.RowTo[string])
+}

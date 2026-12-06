@@ -1,0 +1,161 @@
+# Gordon's client API (nextgen Gordon M3.3): reads only, one query per
+# screen of the web app. Live data comes from the per-task event stream
+# (GET /api/tasks/{id}/events), not from this schema.
+
+"An RFC 3339 time."
+scalar Time
+
+type Query {
+  "The task thread page: one task, with its relations, pull requests, runs and a page of its transcript; null when there is no such task."
+  task(id: ID!): Task
+  "The inbox page: the open tasks waiting on the owner, waiting on you before review, each most recently changed first."
+  inbox: Inbox!
+  "The board page: the tasks of one project (every project's when project is null), in one column per status."
+  board(project: String): Board!
+  "The parent page: a task, its subtasks and the blocked-by edges between them; null when there is no such task."
+  taskGraph(id: ID!): TaskGraph
+  "The projects that have tasks, for the pages' project filter."
+  projects: [String!]!
+}
+
+enum TaskStatus {
+  BACKLOG
+  QUEUED
+  RUNNING
+  WAITING_ON_YOU
+  REVIEW
+  DONE
+  WONT_DO
+}
+
+enum TaskMode {
+  ASK
+  DO
+  DISCUSS
+  OPS
+  AWS_APPLY
+  ANSIBLE_APPLY
+}
+
+"A task's typed fields, without anything read from another table."
+type TaskSummary {
+  id: ID!
+  vikunjaId: Int!
+  project: String!
+  title: String!
+  status: TaskStatus!
+  mode: TaskMode!
+  "The agent variant; null inherits the project's default."
+  agent: String
+  "The effort override; null inherits the project's and the agent's."
+  effort: String
+  local: Boolean!
+  manualSteps: Boolean!
+  createdAt: Time!
+  updatedAt: Time!
+}
+
+"A task with what the thread page shows around it."
+type Task {
+  id: ID!
+  vikunjaId: Int!
+  project: String!
+  title: String!
+  status: TaskStatus!
+  mode: TaskMode!
+  agent: String
+  effort: String
+  local: Boolean!
+  manualSteps: Boolean!
+  createdAt: Time!
+  updatedAt: Time!
+  relations: Relations!
+  "The agent pull requests linked to the task, highest number first."
+  pullRequests: [PullRequest!]!
+  "The task's runs, most recently created first."
+  runs: [Run!]!
+  "Up to limit (1 to 1000) transcript entries after the entry after, in recording order."
+  transcript(after: ID, limit: Int = 200): TranscriptPage!
+}
+
+"The tasks related to a task, each list ordered by id."
+type Relations {
+  parents: [TaskSummary!]!
+  subtasks: [TaskSummary!]!
+  blockedBy: [TaskSummary!]!
+  blocking: [TaskSummary!]!
+  related: [TaskSummary!]!
+}
+
+type PullRequest {
+  repository: String!
+  number: Int!
+  url: String!
+}
+
+"A Kelos run of a task: its current generation's state."
+type Run {
+  name: String!
+  family: String!
+  "The agent variant that ran it; null for a run without one."
+  agent: String
+  "submitting, active or finished."
+  state: String!
+  "The Kelos phase once observed (Succeeded, Failed, ...); null before."
+  phase: String
+  generation: Int!
+  createdAt: Time!
+  updatedAt: Time!
+}
+
+type TranscriptPage {
+  entries: [TranscriptEntry!]!
+  "Set on a full page: the after of the next one."
+  next: ID
+}
+
+"One transcript entry (the /v2/ transcript's fields)."
+type TranscriptEntry {
+  id: ID!
+  at: Time!
+  "vikunja, github or gordon."
+  source: String!
+  "task_created, owner_message, agent_reply, notice, comment, review_verdict, pr_event, run_event, subtask_event or command."
+  kind: String!
+  author: String!
+  detail: String!
+  ref: String!
+  "Vikunja's HTML for source vikunja, Markdown for github, empty for gordon."
+  body: String!
+}
+
+type Inbox {
+  waitingOnYou: [TaskSummary!]!
+  review: [TaskSummary!]!
+}
+
+type Board {
+  project: String
+  "One column per status, in TaskStatus order."
+  columns: [BoardColumn!]!
+}
+
+type BoardColumn {
+  status: TaskStatus!
+  "Every task of the column, of which tasks holds the most recently changed."
+  total: Int!
+  tasks: [TaskSummary!]!
+}
+
+type TaskGraph {
+  task: TaskSummary!
+  "The task's subtasks, ordered by id."
+  subtasks: [TaskSummary!]!
+  "Each blocked-by relation between two of the subtasks."
+  edges: [GraphEdge!]!
+}
+
+type GraphEdge {
+  task: ID!
+  blockedBy: ID!
+}

@@ -11,10 +11,10 @@ first argument. Nothing here is deployed by this repository.
 | `gordon migrate` | Job or init container, before each rollout | schema owner (DDL) | owner URL | none |
 | `gordon receiver` | Deployment behind the webhook ingress | receiver: `INSERT` on `inbox`, `SELECT (id, delivery_key)` on `inbox`, `SELECT` on `schema_migrations` and `schema_migrations_v2`, `SELECT` and `UPDATE` of a project's defaults (never `project` or `created_at`) on `project_settings`, `SELECT` of `id`, `vikunja_id` and the status fields (`project`, `title`, `status`, `mode`, `agent`, `effort`, `flag_local`, `flag_manual_steps`) on `tasks` (the `/v2/` transcript, status and commands) and `SELECT` on `transcript_entries` (the `/v2/` transcript); a `/v2/` command is an `inbox` row of source `command` | receiver URL, webhook keys, the `/v2/` token | none (no ServiceAccount token: `automountServiceAccountToken: false`) |
 | `gordon worker` | Deployment, no ingress (the agent MCP listener, when on, is reached in-cluster) | worker: `SELECT, INSERT` on `decisions`, `requests`, `runs`, `actions`, `run_completions`, `doing_entries`, `tasks`, `task_relations`, `project_settings` (the seed; never updated), `task_pull_requests` and `transcript_entries` (never updated: the transcript triggers on `runs`, `tasks` and `task_relations` insert as the worker too), `notice_posts`, and `UPDATE` of their mutable columns only (a request's outcome and `executed`, a run's state, rerun fields, built Task and observed Task (`task_exists`, `task_uid`, `phase`, `observed_at`), an action's queue columns, a task's Doing state (`entry`, `in_doing`, `updated_at`), a task row's fields (never `id`, `vikunja_id` or `created_at`), a notice record's comment and attempt (never its `key` or `target`); nothing on `decisions` and `run_completions`; `internal/store/grants.go` lists the exact columns); on `inbox` `SELECT`, `UPDATE` of its queue columns and `body`, and `INSERT` of its own synthetic deliveries (requeues, the GitHub reconciliations, its own start commands and agent commands: `source, delivery_key, request_key, kind, scope, headers, body`, never `body_digest`; and the agent commands its MCP server accepts; a row policy refuses any row but `source` `vikunja`, `github` or `command` with the `X-Gordon-Synthetic` header, or `command` with the `X-Gordon-Agent-Command` header); `DELETE` on `task_relations` (a relation removed in Vikunja) and `post_merge_steps` (declared steps a new declaration replaces) only, no DDL; a role distinct from the receiver's (`migrate` refuses one role for both) | worker URL, Vikunja read and write tokens, the GitHub App's keys, the ntfy token, the MCP signing key | `get`, `list`, `create` and `delete` (drag-cancel, superseded reviews) on `kelos.dev` `tasks` in `kelos-agents`; nothing else (no Secrets, no pods) |
-| `gordon web` | Deployment behind the owner's ingress (and its forward auth: the mode authenticates nobody) | none: no database URL yet | none | none (`automountServiceAccountToken: false`) |
+| `gordon web` | Deployment behind the owner's ingress and its forward auth (the API answers only the owner the forward auth names; see "Web API") | web (only with `GORDON_DATABASE_URL_FILE`): `SELECT` on `schema_migrations` and `schema_migrations_v2`, `tasks`, `task_relations`, `task_pull_requests` and `transcript_entries`, and `SELECT` of `name`, `family`, `identity`, `state`, `phase`, `generation`, `created_at` and `updated_at` on `runs`; nothing else (no `inbox`, no write); a role distinct from the receiver's and the worker's | its database URL, when the API is on | none (`automountServiceAccountToken: false`) |
 
-`gordon migrate` grants the receiver and worker roles (`GORDON_RECEIVER_ROLE`,
-`GORDON_WORKER_ROLE`) at every run, revoking first every right a role holds on Gordon's tables, so a role moved
+`gordon migrate` grants the receiver, worker and web roles (`GORDON_RECEIVER_ROLE`,
+`GORDON_WORKER_ROLE`, `GORDON_WEB_ROLE`) at every run, revoking first every right a role holds on Gordon's tables, so a role moved
 from one mode to the other keeps nothing of the old one. A new table or receiver column is
 granted only once `internal/store/grants.go` lists it: change that list in
 the release that adds the migration. The roles themselves (logins and passwords) are
@@ -41,21 +41,26 @@ Every mode:
 
 | Variable | Default | |
 |---|---|---|
-| `GORDON_DATABASE_URL_FILE` | required (not read by `web`) | Postgres URL of the mode's role |
+| `GORDON_DATABASE_URL_FILE` | required (optional for `web`: without it the web API is off) | Postgres URL of the mode's role |
 | `GORDON_ADMIN_ADDR` | `:9090` | `receiver`, `worker` and `web` only (`migrate` serves nothing): `/healthz`, `/readyz`, `/metrics` and the same under `/v1/` (same handlers; not exposed by the ingress) |
 | `GORDON_LOG_LEVEL` | `info` | `debug`, `info`, `warn`, `error` |
 
-`migrate`: `GORDON_RECEIVER_ROLE`, `GORDON_WORKER_ROLE` (optional; empty grants nothing).
+`migrate`: `GORDON_RECEIVER_ROLE`, `GORDON_WORKER_ROLE`, `GORDON_WEB_ROLE` (optional; empty grants nothing; any two equal are refused).
 
 `web` serves the web app embedded in the image (`internal/web`):
 
 | Variable | Default | |
 |---|---|---|
-| `GORDON_LISTEN_ADDR` | `:8080` | `GET`/`HEAD` of the app: its files, and the entry page for every client-side route; any other method 405 |
-| `GORDON_SHUTDOWN_GRACE` | `25s` | in-flight requests on SIGTERM |
+| `GORDON_LISTEN_ADDR` | `:8080` | `GET`/`HEAD` of the app: its files, and the entry page for every client-side route; any other method 405. `/api/`: the web API (see "Web API") |
+| `GORDON_SHUTDOWN_GRACE` | `25s` | in-flight requests on SIGTERM (an open event stream is cut when it ends; the browser reconnects) |
+| `GORDON_DATABASE_URL_FILE` | unset | the web role's URL: turns the web API on. Without it every `/api/` request answers 503 `{"error":"API not configured"}` |
+| `GORDON_ROUTING_CONFIG_FILE` | — | required with `GORDON_DATABASE_URL_FILE`: its `policy.vikunja_owner` (the built-in `eric` when the file leaves it out; refused when empty) is the one user the API answers |
 
-It reads no database, token or key, and authenticates nobody: put it
-behind the ingress's forward auth. Every answer carries a Content
+It holds no token or key, and the app itself authenticates nobody: put it
+behind the ingress's forward auth. Its readiness does not depend on the
+database (the app loads without it; the API answers 503 meanwhile), but
+the mode does not start when the database does not answer at start. Every
+app answer carries a Content
 Security Policy allowing only the app's own origin (`default-src 'self'`,
 `frame-ancestors 'none'`), `X-Content-Type-Options: nosniff` and
 `Referrer-Policy: same-origin`.
@@ -781,9 +786,9 @@ behaviour.
 - Liveness `GET /healthz` (200 while the process serves).
 - Readiness `GET /readyz`: 503 while draining (after SIGTERM), when the
   database does not answer, or when either migration track is behind the
-  binary. `web` has no database: 503 `web app not built` when the image
-  embeds no app (a binary built without `npm run build`), otherwise
-  ready until it drains.
+  binary. `web` checks no database (even with the API on): 503 `web app
+  not built` when the image embeds no app (a binary built without `npm
+  run build`), otherwise ready until it drains.
 - `GET /v2/health` on the receiver's public listener (`GORDON_LISTEN_ADDR`),
   not the admin one: JSON `{"status","reason","api","build","schema","required"}`.
   200 `ok` when the database answers and both tracks (`schema.v1`,
@@ -912,6 +917,54 @@ text refuses them). It needs the settings routes'
 method other than `GET` or `HEAD` (with `Allow: GET, HEAD`), 503 when
 the route is off, the token file is unreadable, the database fails or four
 requests are already in flight.
+
+## Web API
+
+The web mode serves the web app's API under `/api/` on its public
+listener, same origin as the app (its Content Security Policy allows
+only `'self'`), when `GORDON_DATABASE_URL_FILE` is set. It reads only;
+webhooks, `/v1/`, `/v2/` and the agent MCP server do not change.
+
+- **Who**: every request needs exactly one non-empty
+  `X-authentik-username` equal to the routing file's
+  `policy.vikunja_owner`: 401 without one (or with several), 403 for
+  anyone else. The forward auth in front of the mode sets it; keep the
+  mode reachable from the gateway's proxies only (a NetworkPolicy), or
+  anyone who reaches the pod can name the owner. Refusals are
+  `{"error"}` JSON; every answer has `X-Content-Type-Options: nosniff`.
+- **`POST /api/graphql`**: GraphQL over a JSON body
+  (`Content-Type: application/json`; no GET, so a cross-site form or link
+  cannot run a query), at most 64 KiB (413 above with a length; the
+  transport's error without one), complexity at most 1000 fields
+  (aliases included), 10 s, at most eight requests in flight (503
+  `busy`). Introspection is on. The schema is
+  `internal/graph/schema.graphqls`, one query per screen: `task(id)` (the
+  thread page: fields, `relations`, `pullRequests`, `runs` and a
+  `transcript(after, limit)` page, 1 to 1000 entries, default 200),
+  `inbox` (`waitingOnYou` and `review`, at most 200 each, most recently
+  changed first), `board(project)` (one column per status in schema
+  order, each with its `total` and its 200 most recently changed tasks),
+  `taskGraph(id)` (a task, its subtasks, and the blocked-by edges between
+  them) and `projects`. Ids are Gordon's, as strings; `vikunjaId` is the
+  Vikunja id. An unknown task is `null`. A database failure answers the
+  error `database unavailable` (logged with its cause, which the answer
+  never carries); a bad id or limit, and a query the schema refuses, keep
+  their own message.
+- **`GET /api/tasks/{id}/events`**: a `text/event-stream` of one task.
+  It opens with `retry: 3000`, then `event: task` (the task's
+  `TaskSummary`, as the schema names its fields), then each transcript
+  entry after `Last-Event-ID` (a reconnection) or `?after=<entry id>`
+  (both absent: from the first) as `event: entry` with `id:` the entry id
+  and the schema's `TranscriptEntry` as data. Every 2 s it reads the task
+  again (`event: task` when any field changed) and the entries recorded
+  since; an idle stream gets a `: keepalive` comment every 14 s. A run's
+  start and end arrive as its `run_event` entries. It closes after 30
+  minutes, or when a read fails (logged), and the browser's EventSource
+  reconnects from its last entry id; a task that disappears gets
+  `event: gone` (`{"error":"no such task"}`) before the close. Refusals:
+  400 a bad id or `after`/`Last-Event-ID`, 404 an unknown task, 405 a
+  method other than `GET`, 503 when the first read fails or 16 streams
+  are already open. The run's live output is not in it yet.
 
 ## Task commands
 
