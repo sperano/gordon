@@ -62,6 +62,7 @@ func Receiver(ctx context.Context, cfg config.Receiver, log *slog.Logger, onList
 		})}
 	mux := http.NewServeMux()
 	mux.Handle(intake.Path, rc)
+	mux.Handle(intake.PathV1, rc)
 	public := &http.Server{Handler: mux, ReadHeaderTimeout: readHeaderTimeout, ReadTimeout: cfg.RequestDeadline,
 		WriteTimeout: cfg.RequestDeadline + writeSlack, IdleTimeout: idleTimeout, MaxHeaderBytes: maxHeaderBytes}
 	g := newGroup(ctx)

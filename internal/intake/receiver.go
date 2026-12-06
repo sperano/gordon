@@ -26,9 +26,16 @@ import (
 	"github.com/sperano/gordon/internal/store"
 )
 
-// Path is the webhook route; {source} is a source name (vikunja, github,
-// wiki-comment, image-build).
-const Path = "/webhook/{source}"
+// Path is the legacy webhook route; {source} is a source name (vikunja,
+// github, wiki-comment, image-build). PathV1 is the versioned route that
+// replaces it. The receiver serves both (app.Receiver registers each on
+// the same handler) so a sender's already-configured webhook URL keeps
+// working until it moves to PathV1; nothing in this repository can update
+// that sender-side configuration itself.
+const (
+	Path   = "/webhook/{source}"
+	PathV1 = "/v1/webhook/{source}"
+)
 
 // Results of the intake metric.
 const (
