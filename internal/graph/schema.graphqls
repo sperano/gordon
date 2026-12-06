@@ -10,7 +10,7 @@ type Query {
   task(id: ID!): Task
   "The inbox page: the open tasks waiting on the owner, waiting on you before review, each most recently changed first."
   inbox: Inbox!
-  "The board page: the tasks of one project (every project's when project is null), in one column per status."
+  "The board page: the tasks of one project (every project's when project is null; an empty project is refused), in one column per status."
   board(project: String): Board!
   "The parent page: a task, its subtasks and the blocked-by edges between them; null when there is no such task."
   taskGraph(id: ID!): TaskGraph
@@ -120,12 +120,12 @@ type TranscriptEntry {
   at: Time!
   "vikunja, github or gordon."
   source: String!
-  "task_created, owner_message, agent_reply, notice, comment, review_verdict, pr_event, run_event, subtask_event or command."
+  "task_created, owner_message, agent_reply, notice, comment, review_verdict, pr_event, run_event, subtask_event, step or command."
   kind: String!
   author: String!
   detail: String!
   ref: String!
-  "Vikunja's HTML for source vikunja, Markdown for github, empty for gordon."
+  "Vikunja's HTML for source vikunja, Markdown for github; for gordon, the declared steps or the run's command line and log for kind step, empty otherwise."
   body: String!
 }
 
@@ -144,6 +144,7 @@ type BoardColumn {
   status: TaskStatus!
   "Every task of the column, of which tasks holds the most recently changed."
   total: Int!
+  "The column's 200 most recently changed tasks, most recent first: fewer than total when the column holds more."
   tasks: [TaskSummary!]!
 }
 

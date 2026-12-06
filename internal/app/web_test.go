@@ -1,6 +1,7 @@
 package app
 
 import (
+	"bufio"
 	"bytes"
 	"context"
 	"io"
@@ -15,6 +16,7 @@ import (
 	"github.com/sperano/gordon/internal/config"
 	"github.com/sperano/gordon/internal/graph"
 	"github.com/sperano/gordon/internal/graph/graphtest"
+	"github.com/sperano/gordon/internal/store"
 	"github.com/sperano/gordon/internal/web"
 	"github.com/sperano/gordon/internal/webapi"
 )
@@ -182,5 +184,53 @@ func TestWebServesTheEmbeddedBuild(t *testing.T) {
 	}
 	if status != want {
 		t.Fatalf("GET / of the embedded build = %d, want %d", status, want)
+	}
+}
+
+func TestWebShutdownEndsOpenStreams(t *testing.T) {
+	s := &graphtest.Store{Views: []store.TaskView{{ID: 1, Row: store.TaskRow{VikunjaID: 1001, Project: "gordon",
+		Status: store.StatusRunning, Mode: store.ModeDo}}}}
+	addrs, stop := runWebAPI(t, fstest.MapFS{"index.html": {Data: []byte(webIndex)}}, s, slog.New(slog.DiscardHandler))
+	req, err := http.NewRequest(http.MethodGet, "http://"+addrs[ServerWeb]+"/api/tasks/1/events", nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	req.Header.Set(webapi.OwnerHeader, "eric")
+	resp, err := http.DefaultClient.Do(req)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer resp.Body.Close()
+	r := bufio.NewReader(resp.Body)
+	if line, err := r.ReadString('\n'); err != nil || line != "retry: 3000\n" {
+		t.Fatalf("first line %q (%v), want the retry", line, err)
+	}
+	// Without the shutdown hook, Shutdown waits out testGrace for the
+	// stream and returns its deadline error.
+	if err := stop(); err != nil {
+		t.Fatalf("serveWeb returned %v with a stream open, want nil", err)
+	}
+	if _, err := io.ReadAll(r); err != nil {
+		t.Fatalf("stream body after shutdown: %v, want its end", err)
+	}
+}
+
+func TestWebStartsWithTheDatabaseDown(t *testing.T) {
+	ctx, cancel := context.WithCancel(context.Background())
+	a := newAddrs(2)
+	done := make(chan error, 1)
+	cfg := webConfig()
+	cfg.Owner = "eric"
+	cfg.DatabaseURL = "postgres://u:p@127.0.0.1:1/db?connect_timeout=1"
+	go func() { done <- Web(ctx, cfg, slog.New(slog.DiscardHandler), a.on) }()
+	addrs := a.wait(t, 2)
+	status, body := post(t, addrs[ServerWeb], "eric", "{ projects }")
+	cancel()
+	if err := <-done; err != nil {
+		t.Fatalf("Web: %v", err)
+	}
+	if want := `{"errors":[{"message":"database unavailable","path":["projects"]}],"data":null}`; status != http.StatusOK ||
+		body != want {
+		t.Fatalf("query with the database down = %d %q, want 200 %s", status, body, want)
 	}
 }

@@ -4,6 +4,7 @@ import (
 	"bytes"
 	"encoding/json"
 	"errors"
+	"fmt"
 	"net/http"
 	"net/http/httptest"
 	"strings"
@@ -51,7 +52,7 @@ func (a answer) messages() []string {
 // run executes query against s.
 func run(t *testing.T, s graph.Store, query string) answer {
 	t.Helper()
-	srv := handler.New(graph.NewExecutableSchema(graph.Config{Resolvers: &graph.Resolver{Store: s}}))
+	srv := handler.New(graph.NewExecutableSchema(graph.NewConfig(&graph.Resolver{Store: s})))
 	srv.AddTransport(transport.POST{})
 	body, _ := json.Marshal(map[string]string{"query": query})
 	req := httptest.NewRequest(http.MethodPost, "/", bytes.NewReader(body))
@@ -94,13 +95,23 @@ func wantError(t *testing.T, a answer, msg, data string) {
 func TestTaskAnswersEveryField(t *testing.T) {
 	task := view(1, store.StatusWaitingOnYou, 0)
 	task.Row.Mode, task.Row.Agent, task.Row.Effort, task.Row.Local, task.Row.ManualSteps =
-		store.ModeAWSApply, "claude-opus", "high", true, true
+		store.ModeAWSApply, "claude-opus", "high", true, false
 	s := &graphtest.Store{Views: []store.TaskView{task}}
 	a := run(t, s, `{ task(id: "1") { id vikunjaId project title status mode agent effort local manualSteps
 		createdAt updatedAt } }`)
 	wantData(t, a, `{"task":{"id":"1","vikunjaId":1001,"project":"gordon","title":"Task A",
 		"status":"WAITING_ON_YOU","mode":"AWS_APPLY","agent":"claude-opus","effort":"high","local":true,
-		"manualSteps":true,"createdAt":"2026-12-01T10:00:00Z","updatedAt":"2026-12-02T11:30:00Z"}}`)
+		"manualSteps":false,"createdAt":"2026-12-01T10:00:00Z","updatedAt":"2026-12-02T11:30:00Z"}}`)
+}
+
+func TestTaskFlagsAreAnsweredApart(t *testing.T) {
+	for _, local := range []bool{false, true} {
+		task := view(1, store.StatusRunning, 0)
+		task.Row.Local, task.Row.ManualSteps = local, !local
+		s := &graphtest.Store{Views: []store.TaskView{task}}
+		want := fmt.Sprintf(`{"task":{"local":%t,"manualSteps":%t}}`, local, !local)
+		wantData(t, run(t, s, `{ task(id: 1) { local manualSteps } }`), want)
+	}
 }
 
 func TestTaskWithoutAgentOrEffortAnswersNull(t *testing.T) {
@@ -129,8 +140,31 @@ func TestBadIDIsRefused(t *testing.T) {
 }
 
 func TestStoreFailureIsAnError(t *testing.T) {
-	s := &graphtest.Store{Err: errors.New("connection refused")}
-	wantError(t, run(t, s, `{ projects }`), "connection refused", `null`)
+	// Each read fails alone, so a resolver answering null or empty
+	// instead of its error fails the case.
+	cases := []struct{ method, query, data string }{
+		{"TaskProjects", `{ projects }`, `null`},
+		{"TaskView", `{ task(id: 1) { id } }`, `{"task":null}`},
+		{"Tasks", `{ inbox { review { id } } }`, `null`},
+		{"Tasks", `{ board { project } }`, `null`},
+		{"TaskView", `{ taskGraph(id: 1) { task { id } } }`, `{"taskGraph":null}`},
+		{"RelatedViews", `{ taskGraph(id: 1) { task { id } } }`, `{"taskGraph":null}`},
+		{"BlockedByAmong", `{ taskGraph(id: 1) { task { id } } }`, `{"taskGraph":null}`},
+		{"RelatedViews", `{ task(id: 1) { relations { parents { id } } } }`, `{"task":null}`},
+		{"TaskPullRequests", `{ task(id: 1) { pullRequests { number } } }`, `{"task":null}`},
+		{"TaskRuns", `{ task(id: 1) { runs { name } } }`, `{"task":null}`},
+		{"TaskTranscript", `{ task(id: 1) { transcript { next } } }`, `{"task":null}`},
+	}
+	for _, c := range cases {
+		s := &graphtest.Store{Views: []store.TaskView{view(1, store.StatusRunning, 0), view(2, store.StatusBacklog, 0),
+			view(3, store.StatusBacklog, 0)},
+			Relations: []store.TaskRelation{{Task: 2, Kind: store.RelationParent, Other: 1},
+				{Task: 3, Kind: store.RelationParent, Other: 1}},
+			Fail: map[string]error{c.method: errors.New("connection refused")}}
+		t.Run(c.method+" "+c.query, func(t *testing.T) {
+			wantError(t, run(t, s, c.query), "connection refused", c.data)
+		})
+	}
 }
 
 func TestUnknownStoredStatusIsAnError(t *testing.T) {
@@ -211,6 +245,31 @@ func TestTranscriptPageAndNext(t *testing.T) {
 }
 
 func TestTranscriptDefaultLimit(t *testing.T) {
+	s := &graphtest.Store{Views: []store.TaskView{view(1, store.StatusRunning, 0)},
+		Entries: map[int64][]store.TranscriptRecord{}}
+	for i := range graph.DefaultTranscriptLimit + 1 {
+		s.Entries[1] = append(s.Entries[1], store.TranscriptRecord{ID: int64(i + 1), At: created})
+	}
+	var got struct {
+		Task struct {
+			Transcript struct {
+				Entries []struct{ ID string }
+				Next    *string
+			}
+		}
+	}
+	a := run(t, s, `{ task(id: 1) { transcript { entries { id } next } } }`)
+	if err := json.Unmarshal(a.Data, &got); err != nil || len(a.Errors) > 0 {
+		t.Fatalf("answer %s %q: %v", a.Data, a.messages(), err)
+	}
+	page := got.Task.Transcript
+	if len(page.Entries) != 200 || page.Entries[199].ID != "200" || page.Next == nil || *page.Next != "200" {
+		t.Fatalf("default page of %d entries, next %v; want 200 entries ending with 200, next 200",
+			len(page.Entries), page.Next)
+	}
+}
+
+func TestTranscriptNullLimitIsTheDefault(t *testing.T) {
 	s := transcriptStore()
 	wantData(t, run(t, s, `{ task(id: 1) { transcript { entries { id } next } } }`),
 		`{"task":{"transcript":{"entries":[{"id":"10"},{"id":"12"},{"id":"15"}],"next":null}}}`)
@@ -259,6 +318,14 @@ func TestBoardHasAColumnPerStatus(t *testing.T) {
 	wantData(t, run(t, s, `{ board { project columns { total } } }`),
 		`{"board":{"project":null,"columns":[{"total":0},{"total":0},{"total":3},{"total":0},{"total":0},
 		{"total":1},{"total":0}]}}`)
+}
+
+func TestBoardOfAnEmptyProjectIsRefused(t *testing.T) {
+	s := &graphtest.Store{Views: []store.TaskView{view(1, store.StatusRunning, 0)}}
+	wantError(t, run(t, s, `{ board(project: "") { project } }`), graph.ErrBadProject.Error(), `null`)
+	if s.Reads["Tasks"] != 0 {
+		t.Errorf("Tasks read %d times, want 0", s.Reads["Tasks"])
+	}
 }
 
 func TestBoardColumnHoldsTheMostRecent(t *testing.T) {

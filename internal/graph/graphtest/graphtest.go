@@ -13,7 +13,7 @@ import (
 )
 
 // Store holds tasks, relations, runs, pull requests and transcript
-// entries. Err, when set, fails every read. Its methods are safe for
+// entries. Err, when set, fails every read; Fail, one method's. Its methods are safe for
 // concurrent use; set the fields before sharing it, or under Lock.
 type Store struct {
 	sync.Mutex
@@ -23,6 +23,8 @@ type Store struct {
 	PRs       []store.PRLink
 	Entries   map[int64][]store.TranscriptRecord // by Gordon id
 	Err       error
+	// Fail, by method name, fails that method's reads only.
+	Fail map[string]error
 	// Reads counts the calls of each method.
 	Reads map[string]int
 }
@@ -32,6 +34,9 @@ func (s *Store) read(name string) error {
 		s.Reads = map[string]int{}
 	}
 	s.Reads[name]++
+	if err := s.Fail[name]; err != nil {
+		return err
+	}
 	return s.Err
 }
 
@@ -149,7 +154,11 @@ func (s *Store) TaskRuns(_ context.Context, vikunjaID int64) ([]store.RunView, e
 	if err := s.read("TaskRuns"); err != nil {
 		return nil, err
 	}
-	return s.Runs[vikunjaID], nil
+	out := slices.Clone(s.Runs[vikunjaID])
+	slices.SortFunc(out, func(a, b store.RunView) int {
+		return cmp.Or(b.CreatedAt.Compare(a.CreatedAt), cmp.Compare(a.Name, b.Name))
+	})
+	return out, nil
 }
 
 // TaskPullRequests implements graph.Store.
@@ -165,6 +174,9 @@ func (s *Store) TaskPullRequests(_ context.Context, vikunjaID int64) ([]store.PR
 			out = append(out, l)
 		}
 	}
+	slices.SortFunc(out, func(a, b store.PRLink) int {
+		return cmp.Or(cmp.Compare(b.Number, a.Number), cmp.Compare(a.Repository, b.Repository))
+	})
 	return out, nil
 }
 

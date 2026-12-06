@@ -24,17 +24,18 @@ const (
 	queryTimeout = 10 * time.Second
 	// MaxQueryBytes is the largest request body read.
 	MaxQueryBytes = 64 << 10
-	// MaxComplexity bounds a query's fields (aliases included), so one
-	// request cannot fan out into an unbounded number of reads. The
-	// thread page's whole task query is well under a hundred.
-	MaxComplexity = 1000
+	// MaxComplexity bounds a query's fields plus the rows its fields can
+	// read (graph.NewConfig's weights), aliases included, so one request
+	// cannot fan out into an unbounded number of reads: room for a board
+	// (graph.BoardRows) and a few full transcript pages, not for dozens.
+	MaxComplexity = 5000
 )
 
 // newGraphQL serves the schema over POST with a JSON body only (no GET,
 // so a cross-site form or link cannot run a query), with introspection
 // for the client's tooling and the complexity bound.
 func newGraphQL(s graph.Store, log *slog.Logger) http.Handler {
-	srv := handler.New(graph.NewExecutableSchema(graph.Config{Resolvers: &graph.Resolver{Store: s}}))
+	srv := handler.New(graph.NewExecutableSchema(graph.NewConfig(&graph.Resolver{Store: s})))
 	srv.AddTransport(transport.POST{})
 	srv.Use(extension.Introspection{})
 	srv.Use(extension.FixedComplexityLimit(MaxComplexity))
@@ -43,11 +44,11 @@ func newGraphQL(s graph.Store, log *slog.Logger) http.Handler {
 }
 
 // presenter shows the caller's own mistakes (a query the schema refuses,
-// a bad id or limit) as they are, and any other failure (the database)
+// a bad id, limit or project) as they are, and any other failure (the database)
 // as ErrUnavailable, logged: its message can carry SQL.
 func presenter(log *slog.Logger) graphql.ErrorPresenterFunc {
 	return func(ctx context.Context, err error) *gqlerror.Error {
-		if errors.Is(err, graph.ErrBadID) || errors.Is(err, graph.ErrBadLimit) {
+		if errors.Is(err, graph.ErrBadID) || errors.Is(err, graph.ErrBadLimit) || errors.Is(err, graph.ErrBadProject) {
 			return graphql.DefaultErrorPresenter(ctx, err)
 		}
 		var gqlErr *gqlerror.Error

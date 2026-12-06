@@ -278,6 +278,30 @@ func TestOpenRefusesBadURLWithoutEchoingIt(t *testing.T) {
 	}
 }
 
+func TestConnectRefusesBadURLWithoutEchoingIt(t *testing.T) {
+	_, err := store.Connect(ctx, "postgres://u:s3cret@host:notaport/db")
+	if err == nil || err.Error() != "database url invalid" {
+		t.Fatalf("Connect = %v, want the fixed refusal without the URL", err)
+	}
+}
+
+// unreachableDB is a URL nothing answers on: port 1 of the loopback.
+const unreachableDB = "postgres://u:p@127.0.0.1:1/db?connect_timeout=1"
+
+func TestConnectNeedsNoDatabaseUntilARead(t *testing.T) {
+	s, err := store.Connect(ctx, unreachableDB)
+	if err != nil {
+		t.Fatalf("Connect = %v, want a store", err)
+	}
+	defer s.Close()
+	if err := s.Ping(ctx); err == nil {
+		t.Fatal("Ping succeeded with no database, want the connection error")
+	}
+	if _, err := store.Open(ctx, unreachableDB); err == nil || !strings.HasPrefix(err.Error(), "ping: ") {
+		t.Fatalf("Open = %v, want the ping error", err)
+	}
+}
+
 func TestClaimLeaseContention(t *testing.T) {
 	s, _ := storetest.Open(t)
 	const rows, workers = 40, 4

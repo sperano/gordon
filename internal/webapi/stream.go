@@ -70,7 +70,7 @@ var (
 // task's summary (event task, again whenever a field changes) and of its
 // transcript entries after Last-Event-ID or ?after (event entry, id the
 // entry's), until the client goes, StreamLifetime passes, the database
-// fails, or the task disappears (event gone).
+// fails, the task disappears (event gone), or the API shuts down.
 func (a *API) taskEvents(w http.ResponseWriter, r *http.Request) {
 	if r.Method != http.MethodGet {
 		w.Header().Set("Allow", http.MethodGet)
@@ -154,6 +154,8 @@ func (s *stream) run(ctx context.Context, task graph.TaskSummary) {
 	for idle, ticks := 0, 0; ticks < lifetimeTicks; ticks++ {
 		select {
 		case <-ctx.Done():
+			return
+		case <-s.api.done:
 			return
 		case <-t.C():
 		}

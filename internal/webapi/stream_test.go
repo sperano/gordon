@@ -230,6 +230,33 @@ func TestStreamKeepsAnIdleConnectionAlive(t *testing.T) {
 	}
 }
 
+func TestStreamKeepaliveRepeatsEveryInterval(t *testing.T) {
+	d := open(t, newAPI(streamStore(), nil), "/api/tasks/1/events", "")
+	d.idle()
+	for range 2*keepaliveTicks + keepaliveTicks - 1 {
+		d.tick()
+	}
+	want := retry + taskEvent("RUNNING") + ": keepalive\n\n" + ": keepalive\n\n"
+	if got := d.close(); got != want {
+		t.Fatalf("stream after %d idle ticks\n%q\nwant\n%q (one keepalive per %d ticks)", 3*keepaliveTicks-1, got,
+			want, keepaliveTicks)
+	}
+}
+
+func TestStreamEndsOnShutdown(t *testing.T) {
+	a := newAPI(streamStore(), nil)
+	d := open(t, a, "/api/tasks/1/events", "")
+	d.idle()
+	a.Shutdown()
+	a.Shutdown() // a second call is harmless
+	if got, want := d.ended(), retry+taskEvent("RUNNING"); got != want {
+		t.Fatalf("stream %q, want %q", got, want)
+	}
+	if !d.ticker.stopped {
+		t.Error("ticker not stopped")
+	}
+}
+
 func TestStreamEndsAfterItsLifetime(t *testing.T) {
 	d := open(t, newAPI(streamStore(), nil), "/api/tasks/1/events", "")
 	d.idle()
@@ -286,6 +313,8 @@ func TestStreamRefusals(t *testing.T) {
 	wantRefusal(t, serve(h, http.MethodGet, "/api/tasks/x/events", owner, ""), http.StatusBadRequest, ErrBadTaskID)
 	wantRefusal(t, serve(h, http.MethodGet, "/api/tasks/0/events", owner, ""), http.StatusBadRequest, ErrBadTaskID)
 	wantRefusal(t, serve(h, http.MethodGet, "/api/tasks/1/events?after=-1", owner, ""), http.StatusBadRequest, ErrBadAfter)
+	wantRefusal(t, serve(h, http.MethodGet, "/api/tasks/-1/events", owner, ""), http.StatusBadRequest, ErrBadTaskID)
+	wantRefusal(t, serve(h, http.MethodGet, "/api/tasks/1/events?after=0", owner, ""), http.StatusBadRequest, ErrBadAfter)
 	req := httptest.NewRequest(http.MethodGet, "/api/tasks/1/events", nil)
 	req.Header.Set(OwnerHeader, owner)
 	req.Header.Set("Last-Event-ID", "abc")

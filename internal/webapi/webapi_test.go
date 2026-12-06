@@ -171,19 +171,45 @@ func TestGraphQLRefusesWhenBusy(t *testing.T) {
 		http.StatusServiceUnavailable, ErrBusy)
 }
 
-func TestGraphQLBoundsComplexity(t *testing.T) {
-	s := &graphtest.Store{}
+// aliased repeats sel n times under aliases, as one query.
+func aliased(n int, sel string) string {
 	var q strings.Builder
 	q.WriteString("{")
-	for i := range MaxComplexity + 1 {
-		fmt.Fprintf(&q, " a%d: projects", i)
+	for i := range n {
+		fmt.Fprintf(&q, " a%d: %s", i, sel)
 	}
 	q.WriteString(" }")
-	rec := serve(newAPI(s, nil).Handler(), http.MethodPost, PathGraphQL, owner, query(q.String()))
-	if !strings.Contains(rec.Body.String(), "operation has complexity 1001, which exceeds the limit of 1000") ||
-		s.Reads["TaskProjects"] != 0 {
-		t.Fatalf("answer %d %.200q with %d reads, want the complexity refusal and no read", rec.Code, rec.Body.String(),
-			s.Reads["TaskProjects"])
+	return q.String()
+}
+
+func TestGraphQLBoundsComplexity(t *testing.T) {
+	// Each field counts one; transcript, inbox and board add the rows
+	// they can read: the limit (200 by default), 400 and 1400.
+	cases := []struct {
+		name, query string
+		complexity  int
+	}{
+		{"full transcripts", aliased(5, `task(id: 1) { transcript(limit: 1000) { next } }`), 5015},
+		{"default transcripts", aliased(25, `task(id: 1) { transcript { next } }`), 5075},
+		{"boards", aliased(4, `board { columns { total } }`), 5612},
+		{"inboxes", aliased(13, `inbox { review { id } }`), 5239},
+	}
+	for _, c := range cases {
+		s := &graphtest.Store{Views: []store.TaskView{taskView(1, store.StatusRunning)}}
+		rec := serve(newAPI(s, nil).Handler(), http.MethodPost, PathGraphQL, owner, query(c.query))
+		want := fmt.Sprintf("operation has complexity %d, which exceeds the limit of %d", c.complexity, MaxComplexity)
+		if got := gqlMessages(t, rec); len(got) != 1 || got[0] != want || len(s.Reads) != 0 {
+			t.Errorf("%s: errors %q with reads %v, want [%q] and no read", c.name, got, s.Reads, want)
+		}
+	}
+}
+
+func TestGraphQLAllowsQueriesUnderTheBound(t *testing.T) {
+	s := &graphtest.Store{Views: []store.TaskView{taskView(1, store.StatusRunning)}}
+	rec := serve(newAPI(s, nil).Handler(), http.MethodPost, PathGraphQL, owner,
+		query(aliased(4, `task(id: 1) { transcript(limit: 1000) { next } }`)))
+	if got := gqlMessages(t, rec); len(got) != 0 || s.Reads["TaskTranscript"] != 4 {
+		t.Fatalf("errors %q with %d transcript reads, want none and 4 (complexity 4012)", got, s.Reads["TaskTranscript"])
 	}
 }
 
@@ -221,9 +247,11 @@ func TestCallerMistakesAreShown(t *testing.T) {
 	s := &graphtest.Store{Views: []store.TaskView{taskView(1, store.StatusRunning)}}
 	h := newAPI(s, nil).Handler()
 	cases := map[string]string{
-		`{ task(id: "x") { id } }`:                          graph.ErrBadID.Error(),
-		`{ task(id: 1) { transcript(limit: 0) { next } } }`: graph.ErrBadLimit.Error(),
-		`{ nope }`: `Cannot query field "nope" on type "Query".`,
+		`{ task(id: "x") { id } }`:                                graph.ErrBadID.Error(),
+		`{ task(id: 1) { transcript(limit: 0) { next } } }`:       graph.ErrBadLimit.Error(),
+		`{ task(id: 1) { transcript(limit: 1000000) { next } } }`: graph.ErrBadLimit.Error(),
+		`{ board(project: "") { project } }`:                      graph.ErrBadProject.Error(),
+		`{ nope }`:                                                `Cannot query field "nope" on type "Query".`,
 	}
 	for q, want := range cases {
 		got := gqlMessages(t, serve(h, http.MethodPost, PathGraphQL, owner, query(q)))

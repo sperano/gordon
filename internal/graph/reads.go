@@ -15,10 +15,13 @@ const (
 	BoardColumnLimit = 200
 	// MaxTranscriptLimit is the most entries a transcript page holds.
 	MaxTranscriptLimit = 1000
-	// defaultTranscriptLimit is the schema's default limit, for a caller
+	// DefaultTranscriptLimit is the schema's default limit, for a caller
 	// passing null.
-	defaultTranscriptLimit = 200
+	DefaultTranscriptLimit = 200
 )
+
+// ErrBadProject refuses an empty board project: null is every project.
+var ErrBadProject = errors.New("project must not be empty: pass null for every project")
 
 // ErrBadLimit refuses a transcript limit outside 1 to MaxTranscriptLimit.
 var ErrBadLimit = fmt.Errorf("limit must be an integer from 1 to %d", MaxTranscriptLimit)
@@ -65,10 +68,14 @@ func (r *Resolver) inbox(ctx context.Context) (*Inbox, error) {
 }
 
 // board reads project's tasks (every project's when nil), one column per
-// status in AllTaskStatus order.
+// status in AllTaskStatus order. An empty project is refused: the store
+// reads "" as every project, which would answer a mislabelled board.
 func (r *Resolver) board(ctx context.Context, project *string) (*Board, error) {
 	q := store.TaskQuery{Limit: BoardColumnLimit}
 	if project != nil {
+		if *project == "" {
+			return nil, ErrBadProject
+		}
 		q.Project = *project
 	}
 	columns := make([]BoardColumn, len(AllTaskStatus))
@@ -190,7 +197,7 @@ func (r *Resolver) runs(ctx context.Context, vikunjaID int) ([]Run, error) {
 
 // transcript reads a page of task id's transcript.
 func (r *Resolver) transcript(ctx context.Context, id int64, after *ID, limit *int) (*TranscriptPage, error) {
-	n := defaultTranscriptLimit
+	n := DefaultTranscriptLimit
 	if limit != nil {
 		n = *limit
 	}

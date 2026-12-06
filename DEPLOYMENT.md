@@ -53,7 +53,7 @@ Every mode:
 |---|---|---|
 | `GORDON_LISTEN_ADDR` | `:8080` | `GET`/`HEAD` of the app: its files, and the entry page for every client-side route; any other method 405. `/api/`: the web API (see "Web API") |
 | `GORDON_SHUTDOWN_GRACE` | `25s` | in-flight requests on SIGTERM (an open event stream is cut when it ends; the browser reconnects) |
-| `GORDON_DATABASE_URL_FILE` | unset | the web role's URL: turns the web API on. Without it every `/api/` request answers 503 `{"error":"API not configured"}` |
+| `GORDON_DATABASE_URL_FILE` | unset | the web role's URL: turns the web API on. Without it every `/api/` request answers 503 `{"error":"API not configured"}`. The mode starts whether the database answers or not; until it does, the API answers `database unavailable` |
 | `GORDON_ROUTING_CONFIG_FILE` | — | required with `GORDON_DATABASE_URL_FILE`: its `policy.vikunja_owner` (the built-in `eric` when the file leaves it out; refused when empty) is the one user the API answers |
 
 It holds no token or key, and the app itself authenticates nobody: put it
@@ -956,8 +956,9 @@ webhooks, `/v1/`, `/v2/` and the agent MCP server do not change.
 - **`POST /api/graphql`**: GraphQL over a JSON body
   (`Content-Type: application/json`; no GET, so a cross-site form or link
   cannot run a query), at most 64 KiB (413 above with a length; the
-  transport's error without one), complexity at most 1000 fields
-  (aliases included), 10 s, at most eight requests in flight (503
+  transport's error without one), complexity at most 5000 (each field
+  counts one, aliases included, and `transcript` its limit, `inbox` 400
+  and `board` 1400 more: the rows they can read), 10 s, at most eight requests in flight (503
   `busy`). Introspection is on. The schema is
   `internal/graph/schema.graphqls`, one query per screen: `task(id)` (the
   thread page: fields, `relations`, `pullRequests`, `runs` and a
@@ -969,8 +970,9 @@ webhooks, `/v1/`, `/v2/` and the agent MCP server do not change.
   them) and `projects`. Ids are Gordon's, as strings; `vikunjaId` is the
   Vikunja id. An unknown task is `null`. A database failure answers the
   error `database unavailable` (logged with its cause, which the answer
-  never carries); a bad id or limit, and a query the schema refuses, keep
-  their own message.
+  never carries); a bad id or limit, an empty `board` project (`null`
+  is every project), and a query the schema refuses, keep their own
+  message.
 - **`GET /api/tasks/{id}/events`**: a `text/event-stream` of one task.
   It opens with `retry: 3000`, then `event: task` (the task's
   `TaskSummary`, as the schema names its fields), then each transcript
@@ -985,7 +987,8 @@ webhooks, `/v1/`, `/v2/` and the agent MCP server do not change.
   `event: gone` (`{"error":"no such task"}`) before the close. Refusals:
   400 a bad id or `after`/`Last-Event-ID`, 404 an unknown task, 405 a
   method other than `GET`, 503 when the first read fails or 16 streams
-  are already open. The run's live output is not in it yet.
+  are already open. The mode's shutdown ends open streams (the browser
+  reconnects to another pod). The run's live output is not in it yet.
 
 ## Task commands
 

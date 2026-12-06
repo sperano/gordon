@@ -9,6 +9,7 @@ import (
 	"encoding/json"
 	"log/slog"
 	"net/http"
+	"sync"
 	"time"
 
 	"github.com/sperano/gordon/internal/graph"
@@ -53,6 +54,9 @@ type API struct {
 	streamSlots chan struct{}
 	// newTicker paces the event streams (time.NewTicker but in tests).
 	newTicker func(time.Duration) ticker
+	// done closes on Shutdown: every open stream ends.
+	done     chan struct{}
+	shutdown sync.Once
 }
 
 // New returns the API reading c.Store.
@@ -62,7 +66,15 @@ func New(c Config) *API {
 	}
 	return &API{cfg: c, graphql: newGraphQL(c.Store, c.Log),
 		querySlots: make(chan struct{}, maxQueries), streamSlots: make(chan struct{}, maxStreams),
-		newTicker: realTicker}
+		newTicker: realTicker, done: make(chan struct{})}
+}
+
+// Shutdown ends every open event stream, and each later one at its first
+// tick: http.Server.Shutdown waits for handlers but does not cancel
+// their requests, so the server calls it (RegisterOnShutdown) for its
+// streams to end within the grace. Safe to call more than once.
+func (a *API) Shutdown() {
+	a.shutdown.Do(func() { close(a.done) })
 }
 
 // Handler routes the API: mount it on Prefix. Every route needs the

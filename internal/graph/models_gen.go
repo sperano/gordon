@@ -19,7 +19,8 @@ type Board struct {
 type BoardColumn struct {
 	Status TaskStatus `json:"status"`
 	// Every task of the column, of which tasks holds the most recently changed.
-	Total int           `json:"total"`
+	Total int `json:"total"`
+	// The column's 200 most recently changed tasks, most recent first: fewer than total when the column holds more.
 	Tasks []TaskSummary `json:"tasks"`
 }
 
@@ -98,12 +99,12 @@ type TranscriptEntry struct {
 	At time.Time `json:"at"`
 	// vikunja, github or gordon.
 	Source string `json:"source"`
-	// task_created, owner_message, agent_reply, notice, comment, review_verdict, pr_event, run_event, subtask_event or command.
+	// task_created, owner_message, agent_reply, notice, comment, review_verdict, pr_event, run_event, subtask_event, step or command.
 	Kind   string `json:"kind"`
 	Author string `json:"author"`
 	Detail string `json:"detail"`
 	Ref    string `json:"ref"`
-	// Vikunja's HTML for source vikunja, Markdown for github, empty for gordon.
+	// Vikunja's HTML for source vikunja, Markdown for github; for gordon, the declared steps or the run's command line and log for kind step, empty otherwise.
 	Body string `json:"body"`
 }
 
