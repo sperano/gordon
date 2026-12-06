@@ -89,14 +89,14 @@ func TestRestartNotices(t *testing.T) {
 		return "weekly", nil
 	}
 	cases := []struct {
-		a    action.Action
-		want string
+		a            action.Action
+		want, marker string
 	}{
 		{action.Notice(action.VikunjaTask(5), notice.Restart, restarted), notice.RestartText(notice.RestartInfo{
 			Stopped: "vik-5-gordon-impl-opus-retry1", Restart: restarted, LimitType: "weekly", Attempt: 2, Max: 4,
-			RunURL: "https://lucarne.example/runs/c/kelos-agents/uid-7"})},
+			RunURL: "https://lucarne.example/runs/c/kelos-agents/uid-7"}), "<!-- kelos:restart task=" + restarted + " -->"},
 		{action.Notice(action.VikunjaTask(5), notice.RestartGaveUp, "vik-5-gordon-impl-opus-retry3"),
-			notice.GaveUpText("vik-5-gordon-impl-opus-retry3", "weekly", 4)},
+			notice.GaveUpText("vik-5-gordon-impl-opus-retry3", "weekly", 4), "<!-- kelos:restart-gave-up -->"},
 	}
 	for _, c := range cases {
 		f := newFake(t)
@@ -114,7 +114,7 @@ func TestRestartNotices(t *testing.T) {
 		}
 		legacy := newFake(t)
 		legacy.put(Task{ID: 5, ProjectID: 3})
-		legacy.comments[5] = []Comment{{ID: 1, Comment: c.want, Author: User{Username: gordon}}}
+		legacy.comments[5] = []Comment{{ID: 1, Comment: c.want + c.marker, Author: User{Username: gordon}}}
 		lex := executor(legacy, rs)
 		lex.Limits = limits
 		if err := lex.Execute(ctx, c.a); err != nil || len(legacy.comments[5]) != 1 {
@@ -188,7 +188,7 @@ func TestStartNoticeStyles(t *testing.T) {
 		verbose bool
 		want    string
 	}{
-		"terse":   {false, `<p><a href="` + run + `">` + runName + `</a></p><!-- kelos:start task=` + runName + ` -->`},
+		"terse":   {false, `<p><a href="` + run + `">` + runName + `</a></p>`},
 		"verbose": {true, verbose},
 	}
 	for name, c := range cases {

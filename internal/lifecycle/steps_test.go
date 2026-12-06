@@ -16,7 +16,7 @@ func TestStepsNoticesPostTheDecisionsText(t *testing.T) {
 		ex := executor(f, nil)
 		a := action.New(action.PostNotice, action.VikunjaTask(5), kind)
 		a.Key += ":vik-5-sillage-step1-01234567"
-		a.Detail = "<p>" + kind + " text</p>" + notice.Marker(kind, "")
+		a.Detail = "<p>" + kind + " text</p>" + "<!-- kelos:" + kind + " -->"
 		for range 2 {
 			if err := ex.Execute(ctx, a); err != nil {
 				t.Fatalf("%s: %v", kind, err)

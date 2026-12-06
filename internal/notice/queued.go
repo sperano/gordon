@@ -97,6 +97,5 @@ func QueuedText(h Hold) string {
 		why = fmt.Sprintf("%s ALREADY RUNS %d OF ITS %d", code(h.Variant), h.Running, h.Limit)
 	}
 	return fmt.Sprintf("<p>HOLD YOUR HORSES. KELOS TASK %s WAITS IN LINE: %s. IT STARTS BY ITSELF "+
-		"ONCE THAT CLEARS.</p>", code(h.Run), why) +
-		Marker(Queued, h.Run)
+		"ONCE THAT CLEARS.</p>", code(h.Run), why)
 }

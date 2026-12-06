@@ -233,21 +233,27 @@ func TestStartNoticeOnAPrivateRepositoryLinks(t *testing.T) {
 	}
 }
 
-func TestAmbiguousNoticeIsRecovered(t *testing.T) {
+func TestAmbiguousNoticeIsNotRecoveredNorPostedTwice(t *testing.T) {
 	f := newFake(t)
 	e, _ := executor(f, runs())
 	f.failNext["comment"] = true
 	if err := e.Execute(ctx, start()); !worker.IsAmbiguous(err) {
 		t.Fatalf("a 500 after posting is %v, want ambiguous", err)
 	}
-	if ok, err := e.Recover(ctx, start()); !ok || err != nil {
-		t.Fatalf("recover %v %v, want the notice found by its marker", ok, err)
+	if ok, err := e.Recover(ctx, start()); ok || err != nil {
+		t.Fatalf("recover %v %v, want false: only the check under the lock matches the text", ok, err)
+	}
+	if err := e.Execute(ctx, start()); err != nil {
+		t.Fatal(err)
+	}
+	if len(f.comments) != 1 {
+		t.Fatalf("comments %+v, want the one ambiguous post", f.comments)
 	}
 }
 
 func TestLegacyNoticeCountsOnlyFromAnAuthor(t *testing.T) {
 	f := newFake(t)
-	legacy := "BACK ON THE CASE!\n\n" + notice.Marker(notice.Start, runName)
+	legacy := "BACK ON THE CASE!\n\n" + "<!-- kelos:start task=" + runName + " -->"
 	f.addComment("mallory", legacy)
 	e, _ := executor(f, runs())
 	if ok, _ := e.Recover(ctx, start()); ok {

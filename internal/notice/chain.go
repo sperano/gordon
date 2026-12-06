@@ -18,6 +18,24 @@ const (
 	chainDoneMark    = "CHAIN COMPLETE"
 )
 
+// chainPhrases maps each chain notice kind to its opening phrase.
+var chainPhrases = map[string]string{
+	ChainStarted: chainStartedMark, ChainWaiting: chainWaitingMark, ChainStopped: chainStoppedMark,
+	ChainNoAgent: chainNoAgentMark, ChainDone: chainDoneMark,
+}
+
+// IsChain reports whether text is the chain notice of kind: by its legacy
+// marker when it carries any, else by the opening phrase the notice
+// starts with (a title quoting the phrase later in another notice does
+// not count).
+func IsChain(text, kind string) bool {
+	if len(Kinds(text)) > 0 {
+		return HasKind(text, kind, "")
+	}
+	phrase, ok := chainPhrases[kind]
+	return ok && strings.HasPrefix(text, "<p>"+phrase)
+}
+
 // Chain is what a chain notice names.
 type Chain struct {
 	Web, StartBucket, ReviewBucket, NoAgentLabel string
@@ -42,22 +60,20 @@ func (c Chain) StartedText(t event.Task, agent string, nested bool) string {
 			code(agent), code(c.StartBucket))
 	}
 	return fmt.Sprintf("<p>%s: %s. %s ONE CASE AT A TIME. THE NEXT ONE STARTS WHEN THIS ONE IS DONE.</p>",
-		chainStartedMark, c.TaskLink(t), who) + Marker(ChainStarted, "")
+		chainStartedMark, c.TaskLink(t), who)
 }
 
 // WaitingText is subtask_chain.waiting_comment.
 func (c Chain) WaitingText(t event.Task) string {
 	return fmt.Sprintf("<p>%s: %s. IT CARRIES %s, SO NO AGENT TOUCHES IT. DO IT, MARK IT DONE, AND THE CHAIN "+
-		"MOVES ON. I'LL KEEP THE COFFEE WARM.</p>", chainWaitingMark, c.TaskLink(t), code(c.NoAgentLabel)) +
-		Marker(ChainWaiting, "")
+		"MOVES ON. I'LL KEEP THE COFFEE WARM.</p>", chainWaitingMark, c.TaskLink(t), code(c.NoAgentLabel))
 }
 
 // StoppedText is subtask_chain.stopped_comment.
 func (c Chain) StoppedText(t event.Task) string {
 	b := code(c.StartBucket)
 	return fmt.Sprintf("<p>%s: %s. YOU PULLED IT OFF %s, SO I WON'T PUSH IT BACK. DRAG IT TO %s TO RETRY, OR "+
-		"MARK IT DONE TO SKIP IT, AND THE CHAIN MOVES ON.</p>", chainStoppedMark, c.TaskLink(t), b, b) +
-		Marker(ChainStopped, "")
+		"MARK IT DONE TO SKIP IT, AND THE CHAIN MOVES ON.</p>", chainStoppedMark, c.TaskLink(t), b, b)
 }
 
 // NoAgentText is subtask_chain.no_agent_comment.
@@ -68,7 +84,7 @@ func (c Chain) NoAgentText() string {
 	}
 	return fmt.Sprintf("<p>%s. ASSIGN THIS TASK TO EXACTLY ONE OF %s: ITS SUBTASKS GET THAT AGENT, UNLESS ONE HAS "+
 		"ITS OWN. THE FIRST ONE STARTS ON THE NEXT EDIT OF THIS TASK OR THE NEXT RECONCILE.</p>",
-		chainNoAgentMark, strings.Join(users, ", ")) + Marker(ChainNoAgent, "")
+		chainNoAgentMark, strings.Join(users, ", "))
 }
 
 // ChainClosed is the chain-done detail of a nested chain, which Gordon
@@ -103,7 +119,7 @@ func (c Chain) DoneText(prs []string, closed bool) string {
 		next = fmt.Sprintf(" THE CARD GOES TO %s.", code(c.ReviewBucket)) + next
 	}
 	return fmt.Sprintf("<p>%s. EVERY SUBTASK IS DONE.%s</p><p>MERGED:</p><ul>%s</ul>",
-		chainDoneMark, next, items.String()) + Marker(ChainDone, "")
+		chainDoneMark, next, items.String())
 }
 
 var (
@@ -138,7 +154,7 @@ func commentPRs(text string) []string {
 		return out
 	}
 	switch {
-	case HasKind(text, ChainDone, ""):
+	case IsChain(text, ChainDone):
 		return pick(doneLink)
 	case HasKind(text, Merged, ""):
 		return pick(anyLink)

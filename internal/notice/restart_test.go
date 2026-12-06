@@ -38,7 +38,7 @@ func TestRestartTextsGolden(t *testing.T) {
 }
 
 func TestGaveUpPosted(t *testing.T) {
-	text := GaveUpText("vikunja-a-1", "", 3)
+	text := GaveUpText("vikunja-a-1", "", 3) + "<!-- kelos:restart-gave-up -->"
 	cases := []struct {
 		text, stopped string
 		want          bool
@@ -46,6 +46,7 @@ func TestGaveUpPosted(t *testing.T) {
 		{text, "vikunja-a-1", true},
 		{text, "vikunja-a-2", false},
 		{text, "", false},
+		{GaveUpText("vikunja-a-1", "", 3), "vikunja-a-1", false},
 		{"<p>KELOS TASK <code>vikunja-a-1</code></p>", "vikunja-a-1", false},
 		{RestartText(RestartInfo{Stopped: "vikunja-a-1", Restart: "vikunja-a-1-retry1", Attempt: 1, Max: 3}), "vikunja-a-1", false},
 	}

@@ -39,7 +39,7 @@ func TestForgedMarkerDoesNotSuppress(t *testing.T) {
 	ex := executor(f, startRun())
 	a := action.Notice(action.VikunjaTask(5), notice.Start, runName)
 	f.comments[5] = []Comment{{ID: 1, Author: User{Username: "eric"},
-		Comment: notice.ActionMarker(a.Key) + notice.Marker(notice.Start, runName)}}
+		Comment: notice.ActionMarker(a.Key) + "<!-- kelos:start task=" + runName + " -->"}}
 	if applied, err := ex.Recover(ctx, a); err != nil || applied {
 		t.Fatalf("Recover = %v, %v, want not applied", applied, err)
 	}
@@ -54,15 +54,14 @@ func TestLegacyNoticeCounts(t *testing.T) {
 	f := newFake(t)
 	f.put(Task{ID: 5, ProjectID: 3})
 	ex := executor(f, startRun())
-	f.comments[5] = []Comment{{ID: 1, Author: User{Username: gordon}, Comment: "<p>x</p>" + notice.Marker(notice.Start, runName)}}
+	f.comments[5] = []Comment{{ID: 1, Author: User{Username: gordon}, Comment: "<p>x</p>" + "<!-- kelos:start task=" + runName + " -->"}}
 	if err := ex.Execute(ctx, action.Notice(action.VikunjaTask(5), notice.Start, runName)); err != nil || len(f.comments[5]) != 1 {
 		t.Fatalf("Execute = %v, %d comments, want none added", err, len(f.comments[5]))
 	}
 }
 
 // TestDiscussFollowUpStartIsOneComment: a discuss follow-up's start
-// notice is a new comment carrying its request's discuss marker, and it
-// is posted once.
+// notice is a new comment, carrying no marker, and it is posted once.
 func TestDiscussFollowUpStartIsOneComment(t *testing.T) {
 	f := newFake(t)
 	f.put(Task{ID: 5, ProjectID: 3})
@@ -75,7 +74,7 @@ func TestDiscussFollowUpStartIsOneComment(t *testing.T) {
 			t.Fatal(err)
 		}
 	}
-	want := "<p><code>" + name + "</code></p>" + notice.DiscussMarker(9) + notice.Marker(notice.Start, name)
+	want := "<p><code>" + name + "</code></p>"
 	if cs := f.comments[5]; len(cs) != 1 || cs[0].Comment != want {
 		t.Fatalf("comments %+v, want one %q", cs, want)
 	}

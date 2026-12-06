@@ -50,12 +50,12 @@ func TestTextsGolden(t *testing.T) {
 			Effort: "medium", RunURL: "https://lucarne.example/runs/c/kelos-agents/u-1",
 			ActivityURL: "https://sillage.example/task/vikunja.example/1626"}),
 		"start_fu_discuss": StartText(StartInfo{Task: "vikunja-fu-gordon-1626-c9", Model: "m", Effort: "high",
-			FollowUp: true, Discuss: true, SourceComment: 9}),
+			FollowUp: true, Discuss: true}),
 		"start_link_impl": StartLinkText(StartInfo{Task: "vikunja-gordon-claude-opus-1626", Model: "claude-opus-5-5[1m]",
 			Effort: "medium", RunURL: "https://lucarne.example/runs/c/kelos-agents/u-1",
 			ActivityURL: "https://sillage.example/task/vikunja.example/1626"}),
 		"start_link_fu_discuss": StartLinkText(StartInfo{Task: "vikunja-fu-gordon-1626-c9", Model: "m", Effort: "high",
-			FollowUp: true, Discuss: true, SourceComment: 9}),
+			FollowUp: true, Discuss: true}),
 		"stop":                 StopText("To-Do", "Doing", []string{"vikunja-a-claude-opus-5", "vikunja-a-claude-opus-5-retry1"}),
 		"cancel_stop":          CancelText("/gordon", []string{"vikunja-a-claude-opus-5"}),
 		"unanswered":           unanswered(77, nil, "no-agent-assignee"),
@@ -94,7 +94,7 @@ func TestPickLineGolden(t *testing.T) {
 // TestTrustOnlyGordon pins that a marker counts only on a comment by
 // Gordon's own user: anyone else pasting one suppresses nothing.
 func TestTrustOnlyGordon(t *testing.T) {
-	body := `<p>NEXT UP: <a href="https://vikunja.example/tasks/12">x</a></p>` + Marker(ChainStarted, "")
+	body := `<p>NEXT UP: <a href="https://vikunja.example/tasks/12">x</a></p>` + "<!-- kelos:chain-started -->"
 	forged := []event.TaskComment{{ID: 1, Author: "eric", Body: body}}
 	if ChainStartedFor(forged, "gordon", "https://vikunja.example", 12) {
 		t.Error("a chain-started marker by the owner counted")
@@ -111,6 +111,53 @@ func TestTrustOnlyGordon(t *testing.T) {
 	}
 }
 
+// TestChainStartedWithoutMarker: a chain-started notice posted without the
+// legacy marker is found by its opening phrase, by Gordon's user only.
+func TestChainStartedWithoutMarker(t *testing.T) {
+	c := Chain{Web: "https://vikunja.example", StartBucket: "Doing"}
+	body := c.StartedText(event.Task{ID: 12, Index: 3, Title: "x"}, "claude-opus", false)
+	if !ChainStartedFor([]event.TaskComment{{ID: 1, Author: "gordon", Body: body}}, "gordon", c.Web, 12) {
+		t.Errorf("Gordon's unmarked chain-started notice was not found: %s", body)
+	}
+	if ChainStartedFor([]event.TaskComment{{ID: 1, Author: "eric", Body: body}}, "gordon", c.Web, 12) {
+		t.Error("an unmarked chain-started notice by the owner counted")
+	}
+	stopped := c.StoppedText(event.Task{ID: 12, Title: "next up in the chain"})
+	if ChainStartedFor([]event.TaskComment{{ID: 1, Author: "gordon", Body: stopped}}, "gordon", c.Web, 12) {
+		t.Errorf("a chain-stopped notice whose title quotes the phrase counted as started: %s", stopped)
+	}
+}
+
+// TestIsChain: a chain notice is told by its legacy marker when it carries
+// any, else by its opening phrase at its start.
+func TestIsChain(t *testing.T) {
+	done := Chain{}.DoneText(nil, false)
+	sub := event.Task{ID: 41, Title: "First"}
+	waiting, stopped, noAgent := Chain{}.WaitingText(sub), Chain{}.StoppedText(sub), Chain{}.NoAgentText()
+	cases := []struct {
+		name, text, kind string
+		want             bool
+	}{
+		{"unmarked done", done, ChainDone, true},
+		{"unmarked done is not started", done, ChainStarted, false},
+		{"unmarked waiting", waiting, ChainWaiting, true},
+		{"unmarked waiting is not stopped", waiting, ChainStopped, false},
+		{"unmarked stopped", stopped, ChainStopped, true},
+		{"unmarked stopped is not waiting", stopped, ChainWaiting, false},
+		{"unmarked no-agent", noAgent, ChainNoAgent, true},
+		{"unmarked no-agent is not done", noAgent, ChainDone, false},
+		{"phrase not at the start", "<p>NOTE: " + chainDoneMark + "</p>", ChainDone, false},
+		{"marker wins over the phrase", done + "<!-- kelos:merged -->", ChainDone, false},
+		{"legacy marker", "<p>x</p><!-- kelos:chain-no-agent -->", ChainNoAgent, true},
+		{"not a chain kind", "<p>" + chainDoneMark + "</p>", Merged, false},
+	}
+	for _, c := range cases {
+		if got := IsChain(c.text, c.kind); got != c.want {
+			t.Errorf("%s: IsChain = %v, want %v", c.name, got, c.want)
+		}
+	}
+}
+
 func TestActionMarkerStaysAComment(t *testing.T) {
 	m := ActionMarker("post-notice:vikunja/task/1:stop:a--b,c>d")
 	inner := strings.TrimSuffix(strings.TrimPrefix(m, "<!-- "), " -->")
@@ -123,15 +170,19 @@ func TestActionMarkerStaysAComment(t *testing.T) {
 }
 
 func TestMergedPRs(t *testing.T) {
-	merged := `<p>MERGED: <a href="https://github.com/o/r/pull/3">#3</a></p>` + Marker(Merged, "")
+	merged := `<p>MERGED: <a href="https://github.com/o/r/pull/3">#3</a></p>` + "<!-- kelos:merged -->"
 	old := `<p>Merged: <a href="https://github.com/o/r/pull/4">#4</a></p>`
-	nested := `<ul><li><a href="https://github.com/o/r/pull/5?x=1&amp;y=2">p</a></li></ul>` + Marker(ChainDone, "")
+	nested := `<ul><li><a href="https://github.com/o/r/pull/5?x=1&amp;y=2">p</a></li></ul>` + "<!-- kelos:chain-done -->"
+	unmarked := MergedText("https://github.com/o/r/pull/6")
+	unmarkedDone := Chain{}.DoneText([]string{"https://github.com/o/r/pull/7"}, true)
 	got := MergedPRs([][]event.TaskComment{
 		{{Author: "gordon", Body: merged}, {Author: "eric", Body: `MERGED: <a href="https://evil/pull/9">`}},
 		{{Author: "gordon", Body: old}, {Author: "gordon", Body: merged}},
 		{{Author: "gordon", Body: nested}},
+		{{Author: "gordon", Body: unmarked}, {Author: "gordon", Body: unmarkedDone}},
 	}, "gordon")
-	wantPRs := []string{"https://github.com/o/r/pull/3", "https://github.com/o/r/pull/4", "https://github.com/o/r/pull/5?x=1&y=2"}
+	wantPRs := []string{"https://github.com/o/r/pull/3", "https://github.com/o/r/pull/4", "https://github.com/o/r/pull/5?x=1&y=2",
+		"https://github.com/o/r/pull/6", "https://github.com/o/r/pull/7"}
 	if strings.Join(got, " ") != strings.Join(wantPRs, " ") {
 		t.Errorf("merged PRs %v, want %v", got, wantPRs)
 	}
@@ -145,11 +196,13 @@ func TestFailedText(t *testing.T) {
 		"<p>THE LAST WORD: <code>Job has reached the backoff limit</code></p>",
 		"<code>kubectl -n kelos-agents delete task vikunja-g-claude-opus-5</code>",
 		"(<code>kubectl -n kelos-agents delete task vikunja-g-claude-opus-5</code>, OR WAIT FOR ITS TTL), THEN EDIT THIS TASK. MOVING THE CARD STARTS NOTHING WHILE THE FAILED TASK IS THERE.",
-		"<!-- kelos:failed -->",
 	} {
 		if !strings.Contains(got, part) {
 			t.Errorf("failed notice lacks %q:\n%s", part, got)
 		}
+	}
+	if strings.Contains(got, "<!--") {
+		t.Errorf("failed notice carries a marker:\n%s", got)
 	}
 	fu := FailedText(FailedInfo{Task: "vikunja-fu-g-5-c1", FollowUp: true})
 	if !strings.Contains(fu, "COMMENT AGAIN: A NEW COMMENT STARTS A NEW FOLLOW-UP") || strings.Contains(fu, "THE LAST WORD") {
@@ -161,8 +214,7 @@ func TestFailedText(t *testing.T) {
 }
 
 // TestStartLinkText: the terse start notice is the Task's name, a link to
-// its run when there is one (escaped), then the discuss and start markers
-// the verbose notice ends with.
+// its run when there is one (escaped), and no marker, a discuss one's too.
 func TestStartLinkText(t *testing.T) {
 	const name = "vik-1626-gordon-impl-opus"
 	cases := map[string]struct {
@@ -171,13 +223,9 @@ func TestStartLinkText(t *testing.T) {
 	}{
 		"linked": {StartInfo{Task: name, Model: "m", Effort: "high", RunURL: "https://lucarne.example/runs/c/ns/u?a=1&b=2",
 			ActivityURL: "https://sillage.example/task/v/1626"},
-			`<p><a href="https://lucarne.example/runs/c/ns/u?a=1&amp;b=2">` + name + `</a></p><!-- kelos:start task=` + name + ` -->`},
-		"no lucarne": {StartInfo{Task: name},
-			`<p><code>` + name + `</code></p><!-- kelos:start task=` + name + ` -->`},
-		"discuss follow-up": {StartInfo{Task: "vik-1626-c9", FollowUp: true, Discuss: true, SourceComment: 9},
-			`<p><code>vik-1626-c9</code></p><!-- kelos:discuss-start comment=9 --><!-- kelos:discuss --><!-- kelos:start task=vik-1626-c9 -->`},
-		"discuss without its comment": {StartInfo{Task: name, Discuss: true},
-			`<p><code>` + name + `</code></p><!-- kelos:start task=` + name + ` -->`},
+			`<p><a href="https://lucarne.example/runs/c/ns/u?a=1&amp;b=2">` + name + `</a></p>`},
+		"no lucarne":        {StartInfo{Task: name}, `<p><code>` + name + `</code></p>`},
+		"discuss follow-up": {StartInfo{Task: "vik-1626-c9", FollowUp: true, Discuss: true}, `<p><code>vik-1626-c9</code></p>`},
 	}
 	for label, c := range cases {
 		if got := StartLinkText(c.s); got != c.want {

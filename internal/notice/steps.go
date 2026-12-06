@@ -71,7 +71,7 @@ func StepsWaitingText(m StepsMerge, steps []StepLine, goCommand string) string {
 	}
 	return fmt.Sprintf("<p>%s IS MERGED. ITS POST-MERGE STEPS WAIT FOR YOUR GO, ON %s:</p><ol>%s</ol>"+
 		"<p>SEND %s AND I'LL RUN THEM IN ORDER, STOPPING AT THE FIRST FAILURE.</p>",
-		m.prLink(), m.commit(), items.String(), code(goCommand)) + Marker(StepsWaiting, "")
+		m.prLink(), m.commit(), items.String(), code(goCommand))
 }
 
 // StepsFailedText is the notice that step n of total failed: the steps
@@ -79,12 +79,11 @@ func StepsWaitingText(m StepsMerge, steps []StepLine, goCommand string) string {
 func StepsFailedText(m StepsMerge, n, total int, s StepLine, goCommand string) string {
 	return fmt.Sprintf("<p>POST-MERGE STEP %d OF %d FAILED: %s ON %s OF %s. THE STEPS AFTER IT DO NOT RUN, "+
 		"AND I DO NOT RETRY IT: ITS LOG IS ON THE TASK'S TRANSCRIPT. ONCE YOU HAVE LOOKED, SEND %s TO RUN "+
-		"IT AGAIN.</p>", n, total, code(s.Command()), m.commit(), m.prLink(), code(goCommand)) +
-		Marker(StepsFailed, "")
+		"IT AGAIN.</p>", n, total, code(s.Command()), m.commit(), m.prLink(), code(goCommand))
 }
 
 // StepsDoneText is the notice that every post-merge step succeeded.
 func StepsDoneText(m StepsMerge, total int) string {
 	return fmt.Sprintf("<p>POST-MERGE STEPS OF %s DONE: %d OF %d SUCCEEDED ON %s. CASE CLOSED.</p>", m.prLink(),
-		total, total, m.commit()) + Marker(StepsDone, "")
+		total, total, m.commit())
 }

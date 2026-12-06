@@ -1,8 +1,8 @@
-// Package notice holds Gordon's Vikunja notices: their hidden markers,
-// which notice_kind.py defined for the legacy scripts (`<!-- kelos:<kind> -->`,
-// `<!-- kelos:<kind> task=<name> -->`), a discuss follow-up's
-// per-request marker, the action marker notices carried before Gordon
-// recorded their posts, and the texts.
+// Package notice holds Gordon's Vikunja notices: their texts, and the
+// readers of the hidden markers notices carried before Gordon recorded
+// their posts: the legacy kind markers notice_kind.py defined
+// (`<!-- kelos:<kind> -->`, `<!-- kelos:<kind> task=<name> -->`) and the
+// action markers. New notices carry neither.
 //
 // A notice is recognised only on a comment its author could not fake:
 // one posted by Gordon's own Vikunja user. A marker pasted into anyone
@@ -17,7 +17,8 @@ import (
 	"github.com/sperano/gordon/internal/event"
 )
 
-// Kinds of the notices Gordon posts, notice_kind.py's names.
+// Kinds of the notices Gordon posts, notice_kind.py's names: the action
+// keys' and the legacy markers'.
 const (
 	Start        = "start"
 	Stop         = "stop"
@@ -32,32 +33,14 @@ const (
 	PROpen       = "pr-open"
 	Merged       = "merged"
 	BlockerWait  = "blocker-wait"
-	// CancelStop is no marker kind: it renders a cancel command's stop
-	// notice, which carries Stop's marker.
-	CancelStop    = "cancel-stop"
-	actionMarker  = "<!-- gordon:action="
-	discussMarker = "<!-- kelos:discuss-start comment="
+	// CancelStop is no legacy marker kind: it renders a cancel command's
+	// stop notice.
+	CancelStop   = "cancel-stop"
+	actionMarker = "<!-- gordon:action="
 )
 
-// taskName is notice_kind.TASK_NAME: a Kelos Task name in a marker.
-var taskName = regexp.MustCompile(`^[A-Za-z0-9][A-Za-z0-9._-]*$`)
-
-// markerPattern is notice_kind.MARKER.
+// markerPattern is notice_kind.MARKER, the legacy kind marker.
 var markerPattern = regexp.MustCompile(`<!-- kelos:([a-z][a-z-]*)(?: task=([A-Za-z0-9][A-Za-z0-9._-]*))? -->`)
-
-// Marker is the legacy kind marker; task names the Task of a start notice.
-func Marker(kind, task string) string {
-	if task != "" && taskName.MatchString(task) {
-		return fmt.Sprintf("<!-- kelos:%s task=%s -->", kind, task)
-	}
-	return fmt.Sprintf("<!-- kelos:%s -->", kind)
-}
-
-// DiscussMarker is the marker a discuss follow-up's start notice carries
-// for its request comment (wait_for_blockers.discuss_marker).
-func DiscussMarker(comment int64) string {
-	return fmt.Sprintf("%s%d -->%s", discussMarker, comment, Marker(Discuss, ""))
-}
 
 // safeKey keeps an action key inside an HTML comment: no "--" and no ">".
 var unsafeKey = regexp.MustCompile(`[^A-Za-z0-9:/._@=+-]`)
@@ -133,7 +116,7 @@ func TaskHref(web string, id int64) string {
 // AboutTask reports whether text is a kind notice linking the task:
 // subtask_chain.carries for a per-subtask chain notice.
 func AboutTask(text, kind, web string, id int64) bool {
-	return HasKind(text, kind, "") && strings.Contains(text, `<a href="`+TaskHref(web, id)+`"`)
+	return IsChain(text, kind) && strings.Contains(text, `<a href="`+TaskHref(web, id)+`"`)
 }
 
 // ChainStartedFor reports whether a trusted comment announces that the

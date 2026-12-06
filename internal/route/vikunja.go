@@ -26,7 +26,7 @@ const (
 	ReasonChain         = "chain-parent"
 )
 
-// Notice kinds, the legacy `<!-- kelos:<kind> -->` markers.
+// Notice kinds, as the action keys name them.
 const (
 	NoticeUnanswered = notice.Unanswered
 	NoticePROpen     = notice.PROpen

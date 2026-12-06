@@ -57,13 +57,13 @@ func TestParseHoldRefusals(t *testing.T) {
 func TestQueuedText(t *testing.T) {
 	limit := QueuedText(Hold{Run: "vikunja-7-gordon-sonnet", Reason: HoldLimit, Variant: "claude-sonnet", Running: 2, Limit: 2})
 	want := "<p>HOLD YOUR HORSES. KELOS TASK <code>vikunja-7-gordon-sonnet</code> WAITS IN LINE: " +
-		"<code>claude-sonnet</code> ALREADY RUNS 2 OF ITS 2. IT STARTS BY ITSELF ONCE THAT CLEARS.</p><!-- kelos:queued task=vikunja-7-gordon-sonnet -->"
+		"<code>claude-sonnet</code> ALREADY RUNS 2 OF ITS 2. IT STARTS BY ITSELF ONCE THAT CLEARS.</p>"
 	if limit != want {
 		t.Fatalf("limit text\n%s\nwant\n%s", limit, want)
 	}
 	branch := QueuedText(Hold{Run: "r", Reason: HoldBranch, Branch: "kelos/<x>", Holder: "y"})
 	want = "<p>HOLD YOUR HORSES. KELOS TASK <code>r</code> WAITS IN LINE: BRANCH <code>kelos/&lt;x&gt;</code> " +
-		"IS HELD BY KELOS TASK <code>y</code>. IT STARTS BY ITSELF ONCE THAT CLEARS.</p><!-- kelos:queued task=r -->"
+		"IS HELD BY KELOS TASK <code>y</code>. IT STARTS BY ITSELF ONCE THAT CLEARS.</p>"
 	if branch != want {
 		t.Fatalf("branch text\n%s\nwant\n%s", branch, want)
 	}

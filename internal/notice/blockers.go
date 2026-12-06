@@ -25,5 +25,5 @@ func (b Blocked) Text() string {
 	}
 	return fmt.Sprintf("<p>NOT SO FAST. THIS CARD IS IN %s, BUT IT IS BLOCKED BY %s. NO AGENT STARTS UNTIL "+
 		"EVERY ONE OF THEM IS DONE; THEN THE AGENT STARTS BY ITSELF.</p>", code(b.DoingBucket),
-		strings.Join(links, ", ")) + Marker(BlockerWait, "")
+		strings.Join(links, ", "))
 }

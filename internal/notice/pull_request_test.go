@@ -41,7 +41,7 @@ func TestPullRequestNoticesPosted(t *testing.T) {
 		{MergedText(other), false},
 		{`<p>Merged: <a href="` + url + `">#4</a></p>`, true},
 		{`<p>Ready: <a href="` + url + `">#4</a></p>`, false},
-		{`<p>Merged: <a href="` + url + `">#4</a></p>` + Marker(PROpen, ""), false},
+		{`<p>Merged: <a href="` + url + `">#4</a></p>` + "<!-- kelos:pr-open -->", false},
 	}
 	for _, c := range cases {
 		if got := MergedPosted(c.text, url); got != c.want {

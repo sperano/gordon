@@ -80,9 +80,9 @@ func (e *Executor) legacyPosted(a action.Action, body string) bool {
 		sub, err := strconv.ParseInt(a.Detail, 10, 64)
 		return err == nil && notice.AboutTask(body, a.Value, e.Policy.VikunjaWebURL, sub)
 	case notice.ChainNoAgent:
-		return notice.HasKind(body, a.Value, "")
+		return notice.IsChain(body, a.Value)
 	case notice.ChainDone: // a closed and a Review chain-done are distinct
-		return notice.HasKind(body, a.Value, "") && notice.DoneClosed(body) == (a.Detail == notice.ChainClosed)
+		return notice.IsChain(body, a.Value) && notice.DoneClosed(body) == (a.Detail == notice.ChainClosed)
 	case notice.Restart:
 		return notice.HasKind(body, notice.Restart, a.Detail)
 	case notice.RestartGaveUp:
@@ -194,9 +194,6 @@ func (e *Executor) startText(ctx context.Context, name string, task int64) (stri
 		FollowUp: slices.Contains(followUps, r.Family),
 		Discuss:  r.Family == run.VikunjaDiscuss || r.Family == run.VikunjaFollowUpDiscuss,
 		RunURL:   e.Links.Run(r.TaskUID), ActivityURL: e.Links.Activity(task)}
-	if r.Family == run.VikunjaFollowUpDiscuss {
-		s.SourceComment = r.Identity.CommentID
-	}
 	if !e.VerboseStart {
 		return notice.StartLinkText(s), nil
 	}

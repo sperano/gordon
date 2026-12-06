@@ -208,7 +208,7 @@ func (w *heldWorld) queuedNotices() []string {
 	defer w.vik.mu.Unlock()
 	var out []string
 	for _, c := range w.vik.comments[heldID] {
-		if strings.Contains(c.Comment, notice.Marker(notice.Queued, w.runName())) {
+		if strings.Contains(c.Comment, "KELOS TASK <code>"+w.runName()+"</code> WAITS IN LINE") {
 			out = append(out, c.Comment)
 		}
 	}
