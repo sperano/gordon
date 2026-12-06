@@ -1,8 +1,9 @@
 // Package apiv2 is Gordon's /v2/ API tree, served by the receiver beside
 // the frozen v1 webhook routes. It uses the same store as v1 (one
 // database, v2's tables on their own migration track), so a task exists
-// once whichever path touches it. It has no client yet: only the health
-// endpoint.
+// once whichever path touches it. It serves the health endpoint and, when
+// configured (WithSettings), each project's settings behind a bearer
+// token.
 package apiv2
 
 import (
@@ -52,11 +53,22 @@ type API struct {
 	store  Schema
 	build  string
 	checks chan struct{}
+	// settings is nil while the settings routes are not configured.
+	settings      *SettingsConfig
+	settingsSlots chan struct{}
 }
 
 // New returns the tree reading s, reporting build as its version.
 func New(s Schema, build string) *API {
-	return &API{store: s, build: build, checks: make(chan struct{}, maxChecks)}
+	return &API{store: s, build: build, checks: make(chan struct{}, maxChecks),
+		settingsSlots: make(chan struct{}, maxSettingsRequests)}
+}
+
+// WithSettings enables the project settings routes; without it they
+// answer 503.
+func (a *API) WithSettings(c SettingsConfig) *API {
+	a.settings = &c
+	return a
 }
 
 // Health is the body of GET /v2/health.
@@ -80,6 +92,7 @@ type Error struct {
 func (a *API) Handler() http.Handler {
 	mux := http.NewServeMux()
 	mux.HandleFunc(PathHealth, a.health)
+	mux.HandleFunc(PathProjectSettings, a.projectSettings)
 	mux.HandleFunc(Prefix, func(w http.ResponseWriter, _ *http.Request) {
 		writeJSON(w, http.StatusNotFound, Error{Error: "not found"})
 	})

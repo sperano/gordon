@@ -9,8 +9,8 @@ first argument. Nothing here is deployed by this repository.
 | Mode | Runs as | Database role | Secrets | Kubernetes rights |
 |---|---|---|---|---|
 | `gordon migrate` | Job or init container, before each rollout | schema owner (DDL) | owner URL | none |
-| `gordon receiver` | Deployment behind the webhook ingress | receiver: `INSERT` on `inbox`, `SELECT (id, delivery_key)` on `inbox`, `SELECT` on `schema_migrations` and `schema_migrations_v2` | receiver URL, webhook keys | none (no ServiceAccount token: `automountServiceAccountToken: false`) |
-| `gordon worker` | Deployment, no ingress | worker: `SELECT, INSERT` on `decisions`, `requests`, `runs`, `actions`, `run_completions`, `doing_entries`, `tasks` and `task_relations`, and `UPDATE` of their mutable columns only (a request's outcome and `executed`, a run's state, rerun fields, built Task and observed Task (`task_exists`, `task_uid`, `phase`, `observed_at`), an action's queue columns, a task's Doing state (`entry`, `in_doing`, `updated_at`), a task row's fields (never `id`, `vikunja_id` or `created_at`); nothing on `decisions` and `run_completions`; `internal/store/grants.go` lists the exact columns); on `inbox` `SELECT`, `UPDATE` of its queue columns and `body`, and `INSERT` of its own synthetic deliveries (requeues and reconciliation: `source, delivery_key, request_key, kind, scope, headers, body`, never `body_digest`; a row policy refuses any row but `source` `vikunja` or `github` with the `X-Gordon-Synthetic` header); `DELETE` on `task_relations` only (a relation removed in Vikunja), no DDL; a role distinct from the receiver's (`migrate` refuses one role for both) | worker URL, Vikunja read and write tokens, the GitHub App's keys, the ntfy token | `get`, `list`, `create` and `delete` (drag-cancel, superseded reviews) on `kelos.dev` `tasks` in `kelos-agents`; nothing else (no Secrets, no pods) |
+| `gordon receiver` | Deployment behind the webhook ingress | receiver: `INSERT` on `inbox`, `SELECT (id, delivery_key)` on `inbox`, `SELECT` on `schema_migrations` and `schema_migrations_v2`, `SELECT` and `UPDATE` of a project's defaults (never `project` or `created_at`) on `project_settings` | receiver URL, webhook keys, the `/v2/` settings token | none (no ServiceAccount token: `automountServiceAccountToken: false`) |
+| `gordon worker` | Deployment, no ingress | worker: `SELECT, INSERT` on `decisions`, `requests`, `runs`, `actions`, `run_completions`, `doing_entries`, `tasks`, `task_relations` and `project_settings` (the seed; never updated), and `UPDATE` of their mutable columns only (a request's outcome and `executed`, a run's state, rerun fields, built Task and observed Task (`task_exists`, `task_uid`, `phase`, `observed_at`), an action's queue columns, a task's Doing state (`entry`, `in_doing`, `updated_at`), a task row's fields (never `id`, `vikunja_id` or `created_at`); nothing on `decisions` and `run_completions`; `internal/store/grants.go` lists the exact columns); on `inbox` `SELECT`, `UPDATE` of its queue columns and `body`, and `INSERT` of its own synthetic deliveries (requeues and reconciliation: `source, delivery_key, request_key, kind, scope, headers, body`, never `body_digest`; a row policy refuses any row but `source` `vikunja` or `github` with the `X-Gordon-Synthetic` header); `DELETE` on `task_relations` only (a relation removed in Vikunja), no DDL; a role distinct from the receiver's (`migrate` refuses one role for both) | worker URL, Vikunja read and write tokens, the GitHub App's keys, the ntfy token | `get`, `list`, `create` and `delete` (drag-cancel, superseded reviews) on `kelos.dev` `tasks` in `kelos-agents`; nothing else (no Secrets, no pods) |
 
 `gordon migrate` grants the receiver and worker roles (`GORDON_RECEIVER_ROLE`,
 `GORDON_WORKER_ROLE`) at every run, revoking first every right a role holds on Gordon's tables, so a role moved
@@ -50,7 +50,7 @@ Every mode:
 
 | Variable | Default | |
 |---|---|---|
-| `GORDON_LISTEN_ADDR` | `:8080` | `POST /webhook/{vikunja,github,wiki-comment,image-build}` and its versioned alias `POST /v1/webhook/{vikunja,github,wiki-comment,image-build}` (same handler; senders still configured with the unversioned URL keep working); `GET /v2/health`, the `/v2/` API tree (no authentication, no client yet: see "Probes and metrics") |
+| `GORDON_LISTEN_ADDR` | `:8080` | `POST /webhook/{vikunja,github,wiki-comment,image-build}` and its versioned alias `POST /v1/webhook/{vikunja,github,wiki-comment,image-build}` (same handler; senders still configured with the unversioned URL keep working); `GET /v2/health`, the `/v2/` API tree (`/v2/health` unauthenticated: see "Probes and metrics"; the project settings routes need `GORDON_V2_TOKEN_FILE`: see "Project settings") |
 | `GORDON_VIKUNJA_KEY_FILE` | — | `X-Vikunja-Signature` key (Vikunja webhook secret) |
 | `GORDON_GITHUB_KEY_FILE` | — | `X-Hub-Signature-256` key (GitHub webhook secret) |
 | `GORDON_WIKI_COMMENT_KEY_FILE`, `GORDON_IMAGE_BUILD_KEY_FILE` | — | `X-Kelos-Signature-256` dispatch keys |
@@ -58,6 +58,8 @@ Every mode:
 | `GORDON_TRUSTED_PROXIES` | empty | comma-separated addresses or CIDRs of the webhook ingress proxy only (its pod or Service address, never the whole pod CIDR: any pod in a trusted range can choose its `X-Forwarded-For` and so the client its slots are charged to); a request from one is charged to the nearest untrusted `X-Forwarded-For` address. Required behind a proxy: otherwise every sender shares the proxy's quarter. Keep the receiver reachable from the ingress only (a NetworkPolicy) |
 | `GORDON_REQUEST_DEADLINE` | `30s` | whole request: slot wait and body |
 | `GORDON_SHUTDOWN_GRACE` | `25s` | in-flight requests on SIGTERM (keep under `terminationGracePeriodSeconds`) |
+| `GORDON_V2_TOKEN_FILE` | empty (off) | bearer token of the `/v2/` project settings routes; readable and non-empty at start, re-read per request (rotation). Unset, those routes answer 503 |
+| `GORDON_ROUTING_CONFIG_FILE` | — | required with `GORDON_V2_TOKEN_FILE` (and read only then): the worker's routing file, which settings edits are checked against |
 
 At least one key file is required, and each one set must be readable and
 non-empty at start; a source without a key refuses every delivery (403
@@ -688,6 +690,36 @@ behaviour.
   `database unavailable`. `build` is the commit the image was built from
   (`-dirty` for a modified tree), else its module version, else `unknown`.
   Whether the ingress exposes `/v2/` is Hollingsworth's choice.
+
+## Project settings
+
+Each configured project has a `project_settings` row: its default agent,
+mode (`ask`, `do` or `discuss`), effort (empty: the agent's own), reviewer
+names and concurrency slots (0: unbounded). At start the worker seeds the
+row of every project of the routing configuration that has none: the
+project's `auto_assign_variant` (else `default_variant`) and that variant's
+effort, mode `do`, the common reviewers then the project's stack reviewers,
+and the agent's variant limit from the dispatch configuration's `limits`.
+It never rewrites a row, so an edit survives restarts and configuration
+changes; a project removed from the configuration keeps its row. A task
+row the task sync creates after its project's row exists takes the default
+agent and effort when Vikunja gives it none (no assignee; Vikunja has no
+effort); later passes keep a row's agent or effort when Vikunja has none.
+The mode, reviewers and slots are stored only: routing, the review family
+and the limits still read the configuration.
+
+`GET /v2/projects/{name}/settings` reads a project's row, `PUT` replaces it
+with a JSON object of `default_agent`, `default_mode`, `default_effort`,
+`reviewers` and `concurrency_slots` (all required, nothing else, at most
+64 KiB), checked against the routing configuration: a configured variant,
+an effort its runner takes, configured reviewers each once, 0 to 100
+slots. Both need `Authorization: Bearer <token>` (`GORDON_V2_TOKEN_FILE`)
+and answer the stored row: `{"project","default_agent","default_mode",
+"default_effort","reviewers","concurrency_slots","updated_at"}`. Refusals
+are `{"error"}`: 400 an invalid body or edit, 401 without the token, 404 a
+project without a row, 413 a larger body, 503 when the routes are off, the
+token file is unreadable, the database fails or four requests are already
+in flight.
 - `GET /metrics` (Prometheus; all labels from fixed sets):
   `gordon_intake_requests_total{source,result,reason}`,
   `gordon_decisions_total{source,family,outcome,executed}`,

@@ -58,8 +58,9 @@ func agentEffortNull(t *testing.T, dbURL string, vikunjaID int64) (agent, effort
 }
 
 // TestSyncTasksUpserts: a new row is inserted with NULL agent and effort
-// for empty ones, the last row of a task wins, an unchanged row counts
-// nothing and a changed one is rewritten.
+// for empty ones (its project has no settings), the last row of a task
+// wins, an unchanged row counts nothing, a changed one is rewritten and
+// an empty agent or effort keeps the row's.
 func TestSyncTasksUpserts(t *testing.T) {
 	s, dbURL := storetest.Open(t)
 	full := store.TaskRow{VikunjaID: 1, Project: "gordon", Title: "Full", Status: store.StatusRunning,
@@ -79,16 +80,20 @@ func TestSyncTasksUpserts(t *testing.T) {
 	if n, err := s.SyncTasks(ctx, []store.TaskRow{full, taskRow(2, store.StatusBacklog)}, nil); n != 0 || err != nil {
 		t.Fatalf("unchanged SyncTasks = %d, %v; want 0", n, err)
 	}
-	cleared := full
-	cleared.Agent, cleared.Effort, cleared.Status = "", "", store.StatusDone
-	if n, err := s.SyncTasks(ctx, []store.TaskRow{cleared}, nil); n != 1 || err != nil {
+	unassigned := full
+	unassigned.Agent, unassigned.Effort = "", ""
+	if n, err := s.SyncTasks(ctx, []store.TaskRow{unassigned}, nil); n != 0 || err != nil {
+		t.Fatalf("SyncTasks without agent nor effort = %d, %v; want 0: the row keeps its own", n, err)
+	}
+	changed := unassigned
+	changed.Status, changed.Agent = store.StatusDone, "claude-fable"
+	if n, err := s.SyncTasks(ctx, []store.TaskRow{changed}, nil); n != 1 || err != nil {
 		t.Fatalf("changed SyncTasks = %d, %v; want 1", n, err)
 	}
-	if _, got, err := s.TaskByVikunjaID(ctx, 1); err != nil || got != cleared {
-		t.Fatalf("task 1 = %+v, %v; want %+v", got, err, cleared)
-	}
-	if a, e := agentEffortNull(t, dbURL, 1); !a || !e {
-		t.Fatalf("cleared task 1 agent NULL %v, effort NULL %v; want both NULL", a, e)
+	want := changed
+	want.Effort = full.Effort
+	if _, got, err := s.TaskByVikunjaID(ctx, 1); err != nil || got != want {
+		t.Fatalf("task 1 = %+v, %v; want %+v", got, err, want)
 	}
 	if _, _, err := s.TaskByVikunjaID(ctx, 3); !errors.Is(err, pgx.ErrNoRows) {
 		t.Fatalf("missing task read = %v, want no rows", err)
@@ -98,8 +103,49 @@ func TestSyncTasksUpserts(t *testing.T) {
 	}
 }
 
-// TestSyncTasksRefusesBadFields: the schema refuses a status or mode
-// outside its sets.
+// TestSyncTasksInheritsProjectSettings: a task created once its project
+// has settings takes the default agent and effort Vikunja does not give
+// it, and keeps them when the settings change later; a task created
+// before, or in a project without settings, inherits nothing.
+func TestSyncTasksInheritsProjectSettings(t *testing.T) {
+	s, dbURL := storetest.Open(t)
+	before := taskRow(1, store.StatusBacklog)
+	if _, err := s.SyncTasks(ctx, []store.TaskRow{before}, nil); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := s.SeedProjectSettings(ctx, []store.ProjectSettings{{Project: "gordon", DefaultAgent: "claude-fable",
+		DefaultMode: store.ModeDiscuss, DefaultEffort: "low"}}); err != nil {
+		t.Fatal(err)
+	}
+	assigned := taskRow(3, store.StatusRunning)
+	assigned.Agent = "claude-opus"
+	elsewhere := taskRow(4, store.StatusBacklog)
+	elsewhere.Project = "vigie"
+	rows := []store.TaskRow{before, taskRow(2, store.StatusBacklog), assigned, elsewhere}
+	if n, err := s.SyncTasks(ctx, rows, nil); n != 3 || err != nil {
+		t.Fatalf("SyncTasks = %d, %v; want the 3 new tasks inserted", n, err)
+	}
+	if _, err := s.UpdateProjectSettings(ctx, store.ProjectSettings{Project: "gordon", DefaultAgent: "claude-opus",
+		DefaultMode: store.ModeDo, DefaultEffort: "max"}); err != nil {
+		t.Fatal(err)
+	}
+	if n, err := s.SyncTasks(ctx, rows, nil); n != 0 || err != nil {
+		t.Fatalf("SyncTasks after a settings change = %d, %v; want 0", n, err)
+	}
+	inherited := taskRow(2, store.StatusBacklog)
+	inherited.Agent, inherited.Effort = "claude-fable", "low"
+	assignedWant := assigned
+	assignedWant.Effort = "low"
+	for _, want := range []store.TaskRow{before, inherited, assignedWant, elsewhere} {
+		if _, got, err := s.TaskByVikunjaID(ctx, want.VikunjaID); err != nil || got != want {
+			t.Errorf("task %d = %+v, %v; want %+v", want.VikunjaID, got, err, want)
+		}
+	}
+	if a, e := agentEffortNull(t, dbURL, 1); !a || !e {
+		t.Fatalf("task created before the settings: agent NULL %v, effort NULL %v; want both NULL", a, e)
+	}
+}
+
 func TestSyncTasksRefusesBadFields(t *testing.T) {
 	s, _ := storetest.Open(t)
 	const checkViolation = "23514"

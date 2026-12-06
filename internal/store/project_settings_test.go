@@ -1,0 +1,169 @@
+package store_test
+
+import (
+	"errors"
+	"reflect"
+	"strings"
+	"testing"
+	"time"
+
+	"github.com/jackc/pgx/v5"
+	"github.com/jackc/pgx/v5/pgconn"
+	"github.com/sperano/gordon/internal/store"
+	"github.com/sperano/gordon/internal/store/storetest"
+)
+
+// settingsCheckViolation is the SQLSTATE of a refused CHECK constraint.
+const settingsCheckViolation = "23514"
+
+func gordonSettings() store.ProjectSettings {
+	return store.ProjectSettings{Project: "gordon", DefaultAgent: "claude-fable", DefaultMode: store.ModeDo,
+		DefaultEffort: "high", Reviewers: []string{"pr-challenger", "idiomatic-go"}, ConcurrencySlots: 2}
+}
+
+// withoutTime is p with UpdatedAt cleared, for comparing what was stored.
+func withoutTime(p store.ProjectSettings) store.ProjectSettings {
+	p.UpdatedAt = time.Time{}
+	return p
+}
+
+func TestSeedProjectSettingsNeverOverwrites(t *testing.T) {
+	s, _ := storetest.Open(t)
+	other := store.ProjectSettings{Project: "vigie", DefaultAgent: "claude-opus", DefaultMode: store.ModeDo}
+	if n, err := s.SeedProjectSettings(ctx, []store.ProjectSettings{gordonSettings(), other}); n != 2 || err != nil {
+		t.Fatalf("SeedProjectSettings = %d, %v; want 2 inserted", n, err)
+	}
+	got, err := s.ProjectSettings(ctx, "gordon")
+	if err != nil || !reflect.DeepEqual(withoutTime(got), gordonSettings()) || got.UpdatedAt.IsZero() {
+		t.Fatalf("gordon settings = %+v, %v; want %+v with its update time", got, err, gordonSettings())
+	}
+	// nil reviewers are stored as an empty list, an empty effort as NULL.
+	want := other
+	want.Reviewers = []string{}
+	if got, err := s.ProjectSettings(ctx, "vigie"); err != nil || !reflect.DeepEqual(withoutTime(got), want) {
+		t.Fatalf("vigie settings = %+v, %v; want %+v", got, err, want)
+	}
+	reseed := gordonSettings()
+	reseed.DefaultAgent = "claude-opus"
+	if n, err := s.SeedProjectSettings(ctx, []store.ProjectSettings{reseed}); n != 0 || err != nil {
+		t.Fatalf("reseed = %d, %v; want nothing inserted", n, err)
+	}
+	if got, _ := s.ProjectSettings(ctx, "gordon"); got.DefaultAgent != "claude-fable" {
+		t.Fatalf("reseed overwrote the agent: %q", got.DefaultAgent)
+	}
+	if n, err := s.SeedProjectSettings(ctx, nil); n != 0 || err != nil {
+		t.Fatalf("empty seed = %d, %v", n, err)
+	}
+}
+
+func TestSeedProjectSettingsIsAllOrNothing(t *testing.T) {
+	s, _ := storetest.Open(t)
+	bad := gordonSettings()
+	bad.Project, bad.DefaultMode = "vigie", store.ModeOps
+	_, err := s.SeedProjectSettings(ctx, []store.ProjectSettings{gordonSettings(), bad})
+	var pgErr *pgconn.PgError
+	if !errors.As(err, &pgErr) || pgErr.Code != settingsCheckViolation || !strings.HasPrefix(err.Error(), "seeding project vigie: ") {
+		t.Fatalf("seeding an ops default = %v, want vigie's check violation", err)
+	}
+	if _, err := s.ProjectSettings(ctx, "gordon"); !errors.Is(err, store.ErrNoProjectSettings) {
+		t.Fatalf("gordon after a failed seed = %v, want no settings", err)
+	}
+}
+
+func TestUpdateProjectSettings(t *testing.T) {
+	s, dbURL := storetest.Open(t)
+	if _, err := s.UpdateProjectSettings(ctx, gordonSettings()); !errors.Is(err, store.ErrNoProjectSettings) {
+		t.Fatalf("update before the seed = %v, want no settings", err)
+	}
+	if _, err := s.SeedProjectSettings(ctx, []store.ProjectSettings{gordonSettings()}); err != nil {
+		t.Fatal(err)
+	}
+	storetest.Exec(t, dbURL, `UPDATE project_settings SET updated_at = now() - interval '1 hour'`)
+	before, _ := s.ProjectSettings(ctx, "gordon")
+	edit := store.ProjectSettings{Project: "gordon", DefaultAgent: "claude-opus", DefaultMode: store.ModeDiscuss,
+		ConcurrencySlots: 0, UpdatedAt: time.Unix(1, 0)}
+	got, err := s.UpdateProjectSettings(ctx, edit)
+	want := edit
+	want.Reviewers, want.UpdatedAt = []string{}, time.Time{}
+	if err != nil || !reflect.DeepEqual(withoutTime(got), want) || !got.UpdatedAt.After(before.UpdatedAt) {
+		t.Fatalf("UpdateProjectSettings = %+v, %v; want %+v with a newer update time than %v", got, err, want, before.UpdatedAt)
+	}
+	if read, err := s.ProjectSettings(ctx, "gordon"); err != nil || !reflect.DeepEqual(read, got) {
+		t.Fatalf("read back %+v, %v; want %+v", read, err, got)
+	}
+	if _, err := s.ProjectSettings(ctx, "nope"); !errors.Is(err, store.ErrNoProjectSettings) {
+		t.Fatalf("unknown project = %v, want no settings", err)
+	}
+}
+
+func TestProjectSettingsChecks(t *testing.T) {
+	s, _ := storetest.Open(t)
+	if _, err := s.SeedProjectSettings(ctx, []store.ProjectSettings{gordonSettings()}); err != nil {
+		t.Fatal(err)
+	}
+	for name, edit := range map[string]func(*store.ProjectSettings){
+		"label mode":     func(p *store.ProjectSettings) { p.DefaultMode = store.ModeAWSApply },
+		"no agent":       func(p *store.ProjectSettings) { p.DefaultAgent = "" },
+		"negative slots": func(p *store.ProjectSettings) { p.ConcurrencySlots = -1 },
+	} {
+		p := gordonSettings()
+		edit(&p)
+		_, err := s.UpdateProjectSettings(ctx, p)
+		var pgErr *pgconn.PgError
+		if !errors.As(err, &pgErr) || pgErr.Code != settingsCheckViolation {
+			t.Errorf("%s: UpdateProjectSettings = %v, want a check violation", name, err)
+		}
+	}
+}
+
+func TestGrantProjectSettings(t *testing.T) {
+	owner, dbURL := storetest.Open(t)
+	worker, receiver := role(t, dbURL), role(t, dbURL)
+	if err := owner.Grant(ctx, store.Roles{Worker: worker, Receiver: receiver}); err != nil {
+		t.Fatal(err)
+	}
+	ws, err := store.Open(ctx, storetest.WithUser(t, dbURL, worker, rolePassword))
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer ws.Close()
+	rs, err := store.Open(ctx, storetest.WithUser(t, dbURL, receiver, rolePassword))
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer rs.Close()
+	if n, err := ws.SeedProjectSettings(ctx, []store.ProjectSettings{gordonSettings()}); n != 1 || err != nil {
+		t.Fatalf("worker SeedProjectSettings = %d, %v", n, err)
+	}
+	if n, err := ws.SyncTasks(ctx, []store.TaskRow{taskRow(1, store.StatusBacklog)}, nil); n != 1 || err != nil {
+		t.Fatalf("worker SyncTasks inheriting the settings = %d, %v", n, err)
+	}
+	if _, err := ws.UpdateProjectSettings(ctx, gordonSettings()); !denied(err) {
+		t.Fatalf("worker UpdateProjectSettings = %v, want permission denied", err)
+	}
+	if _, err := rs.ProjectSettings(ctx, "gordon"); err != nil {
+		t.Fatalf("receiver ProjectSettings: %v", err)
+	}
+	edit := gordonSettings()
+	edit.DefaultMode = store.ModeDiscuss
+	if got, err := rs.UpdateProjectSettings(ctx, edit); err != nil || got.DefaultMode != store.ModeDiscuss {
+		t.Fatalf("receiver UpdateProjectSettings = %+v, %v", got, err)
+	}
+	if _, err := rs.SeedProjectSettings(ctx, []store.ProjectSettings{{Project: "vigie", DefaultAgent: "a",
+		DefaultMode: store.ModeDo}}); !denied(err) {
+		t.Fatalf("receiver SeedProjectSettings = %v, want permission denied", err)
+	}
+	for who, user := range map[string]string{"worker": worker, "receiver": receiver} {
+		conn, err := pgx.Connect(ctx, storetest.WithUser(t, dbURL, user, rolePassword))
+		if err != nil {
+			t.Fatal(err)
+		}
+		for _, q := range []string{`UPDATE project_settings SET project = 'other'`,
+			`UPDATE project_settings SET created_at = now()`, `DELETE FROM project_settings`} {
+			if _, err := conn.Exec(ctx, q); !denied(err) {
+				t.Errorf("%s %s = %v, want permission denied", who, q, err)
+			}
+		}
+		conn.Close(ctx)
+	}
+}

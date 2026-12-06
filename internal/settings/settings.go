@@ -1,0 +1,118 @@
+// Package settings derives each project's default settings from the
+// trusted routing and dispatch configurations (the seed of the
+// project_settings rows) and checks an edit of them against the routing
+// configuration: the agent must be a variant, the effort one its runner
+// takes, each reviewer a configured one.
+package settings
+
+import (
+	"cmp"
+	"errors"
+	"fmt"
+	"slices"
+
+	"github.com/sperano/gordon/internal/dispatch"
+	"github.com/sperano/gordon/internal/profile"
+	"github.com/sperano/gordon/internal/store"
+)
+
+// DefaultMode is a seeded project's default mode: an implementation run,
+// what a task without a mode label gets.
+const DefaultMode = store.ModeDo
+
+// MaxConcurrencySlots bounds an edited project's concurrency slots.
+const MaxConcurrencySlots = 100
+
+// Modes are the default modes a project may set. The label modes (ops,
+// aws-apply, ansible-apply) stay gated on their owner and label: never a
+// project's default.
+var Modes = []store.TaskMode{store.ModeAsk, store.ModeDo, store.ModeDiscuss}
+
+// Seeds are the settings of each project of cfg, in its order: the agent
+// is the project's auto-assigned variant (the configuration's default
+// variant without one) and the effort that variant's; the reviewers are
+// the common reviewers then the project's stack reviewers; the slots are
+// the agent's variant limit in limits (0, unbounded, for a limit <= 0). A
+// project named twice is seeded once, from its first entry.
+func Seeds(cfg profile.Config, limits dispatch.Limits) []store.ProjectSettings {
+	var out []store.ProjectSettings
+	seen := map[string]bool{}
+	for _, p := range cfg.Projects {
+		if seen[p.Name] {
+			continue
+		}
+		seen[p.Name] = true
+		agent := cmp.Or(p.AutoAssignVariant, cfg.DefaultVariant)
+		out = append(out, store.ProjectSettings{Project: p.Name, DefaultAgent: agent, DefaultMode: DefaultMode,
+			DefaultEffort: cfg.Variants[agent].Effort, Reviewers: reviewers(cfg, p),
+			ConcurrencySlots: max(limits.For(agent), 0)})
+	}
+	return out
+}
+
+// reviewers are the names of the common reviewers, then of the stack
+// reviewers of p's agent configs, each once.
+func reviewers(cfg profile.Config, p profile.Project) []string {
+	out := []string{}
+	add := func(name string) {
+		if !slices.Contains(out, name) {
+			out = append(out, name)
+		}
+	}
+	for _, rv := range cfg.CommonReviewer {
+		add(rv.Name)
+	}
+	for _, stack := range p.AgentConfigs {
+		if rv, ok := cfg.StackReviewers[stack]; ok {
+			add(rv.Name)
+		}
+	}
+	return out
+}
+
+// ErrInvalid wraps every refusal of Validate.
+var ErrInvalid = errors.New("invalid project settings")
+
+// Validate checks an edit of a project's settings against cfg; every
+// refusal wraps ErrInvalid and names the field.
+func Validate(cfg profile.Config, s store.ProjectSettings) error {
+	variant, ok := cfg.Variants[s.DefaultAgent]
+	if !ok {
+		return fmt.Errorf("%w: default_agent %q is not a configured agent", ErrInvalid, s.DefaultAgent)
+	}
+	if !slices.Contains(Modes, s.DefaultMode) {
+		return fmt.Errorf("%w: default_mode %q: want one of %v", ErrInvalid, s.DefaultMode, Modes)
+	}
+	if efforts := cfg.Runners[variant.Runner].Efforts; s.DefaultEffort != "" && !slices.Contains(efforts, s.DefaultEffort) {
+		return fmt.Errorf("%w: default_effort %q: agent %s takes %q", ErrInvalid, s.DefaultEffort, s.DefaultAgent, efforts)
+	}
+	if err := validReviewers(cfg, s.Reviewers); err != nil {
+		return err
+	}
+	if s.ConcurrencySlots < 0 || s.ConcurrencySlots > MaxConcurrencySlots {
+		return fmt.Errorf("%w: concurrency_slots %d: want 0 (unbounded) to %d", ErrInvalid, s.ConcurrencySlots,
+			MaxConcurrencySlots)
+	}
+	return nil
+}
+
+// validReviewers refuses a reviewer name that is not configured (common
+// or stack) or named twice.
+func validReviewers(cfg profile.Config, names []string) error {
+	known := map[string]bool{}
+	for _, rv := range cfg.CommonReviewer {
+		known[rv.Name] = true
+	}
+	for _, rv := range cfg.StackReviewers {
+		known[rv.Name] = true
+	}
+	for i, name := range names {
+		if !known[name] {
+			return fmt.Errorf("%w: reviewer %q is not a configured reviewer", ErrInvalid, name)
+		}
+		if slices.Contains(names[:i], name) {
+			return fmt.Errorf("%w: reviewer %q is named twice", ErrInvalid, name)
+		}
+	}
+	return nil
+}
