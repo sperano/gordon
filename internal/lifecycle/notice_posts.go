@@ -36,10 +36,10 @@ const AttemptSkew = time.Minute
 // created) is the notice rec records, whose text is text: its confirmed
 // comment, or, while a post is pending (one whose comment id may never
 // have come back), a comment with exactly its text, created since that
-// post was attempted and recorded for none of the target's other
-// notices. text "" matches the confirmed comment only. Two notices of
-// one text whose posts both went unconfirmed within that window are not
-// told apart; the target lock serializes their posts.
+// post was attempted, less AttemptSkew, and recorded for none of the
+// target's other notices. text "" matches the confirmed comment only.
+// Two notices of one text whose posts both went unconfirmed within that
+// window are not told apart; the target lock serializes their posts.
 func IsNotice(rec store.NoticePost, text string, id int64, body string, created time.Time) bool {
 	if rec.CommentID != 0 && id == rec.CommentID {
 		return true

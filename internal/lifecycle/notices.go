@@ -69,9 +69,9 @@ func (e *Executor) comments(ctx context.Context, task int64) ([]event.TaskCommen
 }
 
 // legacyPosted reports a notice of the same intent already on the task,
-// posted by Gordon's user before Gordon kept action keys, or by the
-// legacy script it replaces (the chain's notify_once, the start
-// announcement of that Task).
+// posted by Gordon's user before Gordon marked its notices with their
+// action keys, or by the legacy script it replaces (the chain's
+// notify_once, the start announcement of that Task).
 func (e *Executor) legacyPosted(a action.Action, body string) bool {
 	switch a.Value {
 	case notice.Start:
