@@ -196,6 +196,10 @@ func TestCommandStartChainParent(t *testing.T) {
 		{"one in Doing without its agent is assigned and moved", route.State{Task: inBucket("Doing", []string{"chain"}),
 			DefaultAgent: "claude-opus"}, route.Act, "", []string{"assign:vikunja/task/5:claude-opus", "move-bucket:vikunja/task/5:Doing"}, false},
 		{"no agent", route.State{Task: inBucket("To-Do", []string{"chain"})}, route.Ignore, route.ReasonNoAgentAssignee, nil, false},
+		{"a discuss chain parent starts its discuss run", route.State{Task: inBucket("To-Do", []string{"chain", "discuss"}, "claude-opus")},
+			route.Dispatch, "", []string{"submit-task:kelos/kelos-agents/vik-5-sillage-discuss-opus",
+				"add-label:vikunja/task/5:in progress", "move-bucket:vikunja/task/5:Doing",
+				"post-notice:vikunja/task/5:start:vik-5-sillage-discuss-opus"}, false},
 	}
 	for _, c := range cases {
 		t.Run(c.name, func(t *testing.T) {
@@ -214,7 +218,12 @@ func TestCommandStartChainParent(t *testing.T) {
 			if !slices.Equal(d.Requeue, want) {
 				t.Errorf("requeue %v, want %v", d.Requeue, want)
 			}
-			if d.StatusChange != nil {
+			switch {
+			case c.outcome == route.Dispatch:
+				if d.StatusChange == nil || d.StatusChange.Status != route.StatusRunning {
+					t.Errorf("status change %+v, want running: the command dispatched the run", d.StatusChange)
+				}
+			case d.StatusChange != nil:
 				t.Errorf("status change %+v, want none: the move's update decides it", d.StatusChange)
 			}
 		})
@@ -256,6 +265,8 @@ func TestCommandCancel(t *testing.T) {
 	live := replay.Ledger{Runs: []route.RunRecord{liveRun}}
 	stop := []string{"cancel-run:vikunja/task/5", "remove-label:vikunja/task/5:in progress",
 		"post-notice:vikunja/task/5:stop:" + liveRun.Name}
+	toBacklog := "move-bucket:vikunja/task/5:To-Do"
+	stopAndMove := append(slices.Clone(stop), toBacklog)
 	cases := []struct {
 		name    string
 		tk      *event.Task
@@ -265,18 +276,20 @@ func TestCommandCancel(t *testing.T) {
 		actions []string
 		status  string
 	}{
-		{"stops a run in Doing", inBucket("Doing", []string{"in progress"}, "claude-opus"), live,
-			route.Act, "", stop, route.StatusBacklog},
+		{"stops a run in Doing and moves its card to the backlog", inBucket("Doing", []string{"in progress"}, "claude-opus"), live,
+			route.Act, "", stopAndMove, route.StatusBacklog},
 		{"stops a run whose card is in the backlog", inBucket("To-Do", nil, "claude-opus"), live,
 			route.Act, "", stop, route.StatusBacklog},
-		{"drops a start waiting for its blockers", inBucket("Doing", nil, "claude-opus"), rowStatus(route.StatusQueued),
-			route.Act, route.ReasonBlocked, nil, route.StatusBacklog},
+		{"drops a start waiting for its blockers and moves its card to the backlog", inBucket("Doing", nil, "claude-opus"),
+			rowStatus(route.StatusQueued), route.Act, route.ReasonBlocked, []string{toBacklog}, route.StatusBacklog},
+		{"drops a start waiting for its blockers whose card is in the backlog", inBucket("To-Do", nil, "claude-opus"),
+			rowStatus(route.StatusQueued), route.Act, route.ReasonBlocked, nil, route.StatusBacklog},
 		{"no live run", inBucket("Doing", nil, "claude-opus"), rowStatus(route.StatusRunning),
 			route.Ignore, route.ReasonNoLiveAgent, nil, ""},
 		{"in review", inBucket("Doing", nil, "claude-opus"), rowStatus(route.StatusReview, liveRun),
 			route.Ignore, route.ReasonPROpen, nil, ""},
 		{"the pr open label is not read", inBucket("Doing", []string{"pr open"}, "claude-opus"), live,
-			route.Act, "", stop, route.StatusBacklog},
+			route.Act, "", stopAndMove, route.StatusBacklog},
 		{"done", &event.Task{ID: 5, ProjectID: 136, Done: true}, live,
 			route.Ignore, route.ReasonTaskDone, nil, ""},
 	}
@@ -286,6 +299,9 @@ func TestCommandCancel(t *testing.T) {
 			expectFamily(t, fd, run.TaskCommand, c.outcome, c.reason)
 			if got := keys(fd.Actions); !slices.Equal(got, nonNil(c.actions)) {
 				t.Errorf("actions %v, want %v", got, c.actions)
+			}
+			if n := len(fd.Actions); n > 1 && fd.Actions[n-1].Key == toBacklog && fd.Actions[n-1].After != fd.Actions[0].Key {
+				t.Errorf("the move waits for %q, want the cancellation %q", fd.Actions[n-1].After, fd.Actions[0].Key)
 			}
 			if d.Requeue != nil {
 				t.Errorf("requeue %+v, want none", d.Requeue)
@@ -301,6 +317,19 @@ func TestCommandCancel(t *testing.T) {
 				t.Errorf("status %q, want %q", got, c.status)
 			}
 		})
+	}
+}
+
+func TestCommandCancelWithoutBacklogBucketLeavesTheCard(t *testing.T) {
+	r := router()
+	r.Config.Policy.BacklogBucket = ""
+	_, fd := decideCmd(t, r, event.Command{Name: event.CommandCancel},
+		route.State{Task: inBucket("Doing", nil, "claude-opus")}, replay.Ledger{Runs: []route.RunRecord{liveRun}})
+	expectFamily(t, fd, run.TaskCommand, route.Act, "")
+	want := []string{"cancel-run:vikunja/task/5", "remove-label:vikunja/task/5:in progress",
+		"post-notice:vikunja/task/5:stop:" + liveRun.Name}
+	if got := keys(fd.Actions); !slices.Equal(got, want) {
+		t.Errorf("actions %v, want %v", got, want)
 	}
 }
 

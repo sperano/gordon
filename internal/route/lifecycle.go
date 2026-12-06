@@ -117,10 +117,11 @@ func (r Router) dragCancel(proj profile.Project, t event.Task, led Ledger, mv mo
 }
 
 // stopRuns cancels the task's live runs, then takes the queued and
-// in-progress labels off and posts the stop notice. The in-progress
-// label's removal is written whether or not the task carries it (its
-// executor skips a label already gone): the router no longer reads it.
-func (r Router) stopRuns(fd *FamilyDecision, t event.Task, live []string) {
+// in-progress labels off and posts the stop notice; it returns the
+// cancellation. The in-progress label's removal is written whether or
+// not the task carries it (its executor skips a label already gone):
+// the router no longer reads it.
+func (r Router) stopRuns(fd *FamilyDecision, t event.Task, live []string) action.Action {
 	target := action.VikunjaTask(t.ID)
 	cancel := r.cancelRuns(fd, t, live)
 	// The notice comes last: it says whether the label could be removed.
@@ -130,6 +131,7 @@ func (r Router) stopRuns(fd *FamilyDecision, t event.Task, live []string) {
 		fd.Actions = append(fd.Actions, last)
 	}
 	fd.Actions = append(fd.Actions, action.Notice(target, notice.Stop, cancel.Detail).WaitFor(last))
+	return cancel
 }
 
 // cancelRuns cancels the live runs and takes the queued label off once

@@ -73,11 +73,21 @@ func replayFixture(t *testing.T, f replay.Fixture) {
 	}
 	e.tick(t)
 	exp := f.Expect
+	// A retry of the decision or of any one family retries the whole item
+	// (needsRetry): nothing is recorded, so there is no decision to
+	// compare; the router-level replay test checks the families.
 	if exp.Outcome == route.Retry || slices.ContainsFunc(exp.Families, func(fd route.FamilyDecision) bool {
 		return fd.Outcome == route.Retry
 	}) {
 		if n := e.count(t, `SELECT count(*) FROM inbox WHERE state = 'pending' AND last_error LIKE 'state-unavailable%'`); n != 1 {
 			t.Fatal("retry fixture not queued for a retry")
+		}
+		if n := e.count(t, `SELECT count(*) FROM decisions d JOIN inbox i ON i.id = d.inbox_id
+			WHERE i.delivery_key NOT LIKE 'seed/%'`); n != 0 {
+			t.Fatalf("retry fixture recorded %d decisions, want none", n)
+		}
+		if n := e.count(t, `SELECT count(*) FROM actions`); n != 0 {
+			t.Fatalf("retry fixture queued %d actions, want none", n)
 		}
 		return
 	}
