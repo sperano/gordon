@@ -129,7 +129,10 @@ func (s *Syncer) pass(ctx context.Context) (int, error) {
 // around): the tasks read, and the ids of those Vikunja no longer has
 // (their rows become won't do, as do the rows of tasks moved out of the
 // configured projects).
-// A failed read is logged and retried next pass.
+// A failed read is logged; the cursor still moves past it, so it is read
+// again next pass only while at most MaxReads rows are left, and otherwise
+// once the cursor wraps around (a row whose read keeps failing cannot hold
+// the others back).
 func (s *Syncer) left(ctx context.Context, listed []event.Task) (tasks []event.Task, gone []int64, err error) {
 	open, err := s.Store.OpenTasks(ctx)
 	if err != nil {
