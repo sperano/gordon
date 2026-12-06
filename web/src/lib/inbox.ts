@@ -1,0 +1,84 @@
+// The inbox page's data: who needs the owner, from Gordon's own tables
+// (the web API's inbox query) instead of Vigie's polling of Vikunja and
+// GitHub.
+import { graphql, type Fetch } from './api';
+
+export const INBOX_QUERY = `query Inbox {
+  inbox {
+    waitingOnYou { ...InboxTask }
+    review { ...InboxTask }
+  }
+}
+fragment InboxTask on TaskSummary {
+  id vikunjaId project title status mode agent effort local manualSteps updatedAt
+}`;
+
+/** How often the page reads the inbox again while it is visible: the
+ * inbox has no event stream (the stream is per task). */
+export const REFRESH_MS = 30_000;
+
+export type TaskMode = 'ASK' | 'DO' | 'DISCUSS' | 'OPS' | 'AWS_APPLY' | 'ANSIBLE_APPLY';
+
+export interface InboxTask {
+	id: string;
+	vikunjaId: number;
+	project: string;
+	title: string;
+	status: string;
+	mode: TaskMode;
+	agent: string | null;
+	effort: string | null;
+	local: boolean;
+	manualSteps: boolean;
+	updatedAt: string;
+}
+
+export interface Inbox {
+	waitingOnYou: InboxTask[];
+	review: InboxTask[];
+}
+
+/** Reads the inbox. */
+export async function loadInbox(fetchFn: Fetch): Promise<Inbox> {
+	return (await graphql<{ inbox: Inbox }>(fetchFn, INBOX_QUERY)).inbox;
+}
+
+/** The thread page of a task (the app's route; see route.ts). */
+export function taskHref(task: Pick<InboxTask, 'id'>): string {
+	return `/tasks/${encodeURIComponent(task.id)}`;
+}
+
+/** A mode as the tracker writes it: AWS_APPLY is aws-apply. */
+export function modeLabel(mode: TaskMode): string {
+	return mode.toLowerCase().replaceAll('_', '-');
+}
+
+const SECOND = 1000;
+const MINUTE = 60 * SECOND;
+const HOUR = 60 * MINUTE;
+const DAY = 24 * HOUR;
+
+/** How long ago at was, from now, in its largest whole unit (`just now`,
+ * `5m`, `3h`, `2d`); a time in the future (clock skew) is `just now`. */
+export function age(at: string, now: number): string {
+	const elapsed = now - Date.parse(at);
+	if (!(elapsed >= MINUTE)) {
+		return 'just now';
+	}
+	if (elapsed < HOUR) {
+		return `${Math.floor(elapsed / MINUTE)}m ago`;
+	}
+	if (elapsed < DAY) {
+		return `${Math.floor(elapsed / HOUR)}h ago`;
+	}
+	return `${Math.floor(elapsed / DAY)}d ago`;
+}
+
+export const APP_TITLE = 'gordon';
+
+/** The tab's title: the count of tasks needing the owner in front, as
+ * Vigie's tab showed it, so a background tab tells at a glance. */
+export function inboxTitle(inbox: Inbox | undefined): string {
+	const count = inbox ? inbox.waitingOnYou.length + inbox.review.length : 0;
+	return count > 0 ? `(${count}) ${APP_TITLE}` : APP_TITLE;
+}

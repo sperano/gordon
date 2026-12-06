@@ -1,5 +1,25 @@
 <script lang="ts">
+	import InboxPage from './lib/InboxPage.svelte';
 	import ThemeToggle from './lib/ThemeToggle.svelte';
+	import { loadInbox, type Inbox } from './lib/inbox';
+	import { routeOf } from './lib/route';
+
+	interface Props {
+		/** The path the page shows (location.pathname). */
+		pathname?: string;
+		/** Reads the inbox (the web API through fetch). */
+		load?: () => Promise<Inbox>;
+		now?: () => number;
+	}
+
+	let {
+		pathname = window.location.pathname,
+		load = () => loadInbox((input, init) => fetch(input, init)),
+		now = Date.now
+	}: Props = $props();
+
+	const route = $derived(routeOf(pathname));
+	const headings = { inbox: 'Inbox', task: 'Task', 'not-found': 'Not found' } as const;
 </script>
 
 <div class="shell">
@@ -8,19 +28,33 @@
 			<span class="name">gordon</span>
 			<span class="tagline">one app, one ledger</span>
 		</div>
+		<ul class="links">
+			<li>
+				<a href="/" aria-current={route.page === 'inbox' ? 'page' : undefined}>Inbox</a>
+			</li>
+		</ul>
 		<div class="nav-foot">
 			<ThemeToggle />
 		</div>
 	</nav>
 	<div class="page">
 		<header class="top">
-			<h1>gordon</h1>
+			<h1>{headings[route.page]}</h1>
 		</header>
 		<main class="main">
-			<section class="surface">
-				<h2>Nothing to show yet</h2>
-				<p>The inbox, the board and the task threads arrive here next.</p>
-			</section>
+			{#if route.page === 'inbox'}
+				<InboxPage {load} {now} />
+			{:else if route.page === 'task'}
+				<section class="surface">
+					<h2>Task {route.id}</h2>
+					<p>The task thread page is not built yet. <a href="/">Back to the inbox</a></p>
+				</section>
+			{:else}
+				<section class="surface">
+					<h2>Nothing here</h2>
+					<p>No page has this address. <a href="/">Go to the inbox</a></p>
+				</section>
+			{/if}
 		</main>
 	</div>
 </div>
@@ -42,6 +76,28 @@
 	.brand {
 		display: flex;
 		flex-direction: column;
+	}
+	.links {
+		flex: 1;
+		list-style: none;
+		margin: var(--space-6) 0 0;
+		padding: 0;
+	}
+	.links a {
+		display: block;
+		padding: var(--space-1) var(--space-2);
+		border-radius: var(--radius-sm);
+		color: var(--color-nav-fg);
+		text-decoration: none;
+	}
+	.links a:hover {
+		background: var(--color-nav-hover);
+	}
+	.links a[aria-current='page'] {
+		background: var(--color-nav-current);
+	}
+	.links a:focus-visible {
+		outline-color: var(--color-nav-focus);
 	}
 	.name {
 		font-size: var(--font-size-xl);
