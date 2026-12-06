@@ -98,8 +98,8 @@ func (f *fakeVikunja) AttachmentContent(_ context.Context, _, id int64, maxBytes
 }
 
 // fixture is a server over fakes: own task 2080 is Gordon task 7, whose
-// parent is 8 (Vikunja 2074) and subtask 9 (Vikunja 2108); 10 is
-// unrelated.
+// parent is 8 (Vikunja 2074) and subtask 9 (Vikunja 2108); 11 (Vikunja
+// 2300) is another subtask of 8, two relations away; 10 is unrelated.
 type fixture struct {
 	t        *testing.T
 	store    *fakeStore
@@ -115,6 +115,8 @@ var (
 	parentRow  = store.TaskRow{VikunjaID: 2074, Project: "gordon", Title: "M1", Status: store.StatusBacklog, Mode: store.ModeDo}
 	subtaskRow = store.TaskRow{VikunjaID: 2108, Project: "gordon", Title: "M4.7", Status: store.StatusQueued,
 		Mode: store.ModeDiscuss, Agent: "codex"}
+	// secondHopRow is a subtask of the parent only: two relations away.
+	secondHopRow = store.TaskRow{VikunjaID: 2300, Project: "gordon", Title: "M1.9", Status: store.StatusBacklog, Mode: store.ModeDo}
 )
 
 func newFixture(t *testing.T) *fixture {
@@ -122,9 +124,10 @@ func newFixture(t *testing.T) *fixture {
 	f := &fixture{t: t,
 		store: &fakeStore{
 			rows: map[int64]gordonRow{ownTask: {7, ownRow}, 2074: {8, parentRow}, 2108: {9, subtaskRow},
-				2200: {10, store.TaskRow{VikunjaID: 2200, Title: "other"}}},
+				2200: {10, store.TaskRow{VikunjaID: 2200, Title: "other"}}, 2300: {11, secondHopRow}},
 			relations: map[int64][]store.RelatedTask{
 				7: {{Kind: store.RelatedParent, ID: 8, Row: parentRow}, {Kind: store.RelatedSubtask, ID: 9, Row: subtaskRow}},
+				8: {{Kind: store.RelatedSubtask, ID: 7, Row: ownRow}, {Kind: store.RelatedSubtask, ID: 11, Row: secondHopRow}},
 				9: {{Kind: store.RelatedParent, ID: 7, Row: ownRow}},
 			},
 		},

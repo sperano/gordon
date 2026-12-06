@@ -73,6 +73,8 @@ func TestVerifyRefusesForgedTokens(t *testing.T) {
 		"other task":      "gmcp1_2081_" + mac,
 		"leading zero":    "gmcp1_02080_" + mac,
 		"zero task":       "gmcp1_0_" + mac,
+		"minted zero":     k.Mint(0),
+		"minted negative": k.Mint(-1),
 		"negative task":   "gmcp1_-2080_" + mac,
 		"other prefix":    "gmcp2_2080_" + mac,
 		"extra part":      k.Mint(2080) + "_x",

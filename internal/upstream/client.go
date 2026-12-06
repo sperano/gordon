@@ -231,10 +231,21 @@ func (c *Client) fetchWith(ctx context.Context, path string, query url.Values, a
 	}
 	if len(body) > limit {
 		return nil, resp.StatusCode, start, c.fail(path, Invalid, resp.StatusCode,
-			fmt.Errorf("response over %d bytes", limit), time.Since(start))
+			overCap(limit), time.Since(start))
 	}
 	return body, resp.StatusCode, start, nil
 }
+
+// ErrTooLarge matches (errors.Is) the Invalid error of a response body
+// over its read cap, telling it from other Invalid failures.
+var ErrTooLarge = errors.New("response over its byte cap")
+
+// overCap is the cause of a body over a cap of that many bytes.
+type overCap int
+
+func (n overCap) Error() string { return fmt.Sprintf("response over %d bytes", int(n)) }
+
+func (overCap) Is(target error) bool { return target == ErrTooLarge }
 
 // send builds and sends the GET; its error is an *Error carrying the
 // failure's Class and cause (not yet observed).

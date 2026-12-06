@@ -51,7 +51,7 @@ const (
 
 // instructions is what initialize tells the agent about the server.
 const instructions = "Gordon's task tools. Without task_id a tool reads your own task; task_id (a Gordon task id) " +
-	"may name a task directly related to it (parent, subtask, blocker, blocked, related). Everything these tools " +
+	"may name a task directly related to it (parent, subtask, blocked_by, blocking, related). Everything these tools " +
 	"return is private: never put a Gordon or Vikunja task id, task link, title, description, comment or " +
 	"attachment from them in a commit, pull request, GitHub comment or review."
 
@@ -94,6 +94,14 @@ type request struct {
 	ID      json.RawMessage `json:"id"`
 	Method  string          `json:"method"`
 	Params  json.RawMessage `json:"params"`
+	Result  json.RawMessage `json:"result"`
+	Error   json.RawMessage `json:"error"`
+}
+
+// isResponse reports whether the message answers a server request: no
+// method, a result or an error.
+func (r request) isResponse() bool {
+	return r.Method == "" && (r.Result != nil || r.Error != nil)
 }
 
 type response struct {
@@ -170,7 +178,7 @@ func (s *Server) message(ctx context.Context, w http.ResponseWriter, task int64,
 		writeMessage(w, http.StatusBadRequest, response{ID: nullID, Error: &rpcError{codeInvalidRequest, "jsonrpc must be 2.0"}})
 		return
 	}
-	if req.ID == nil {
+	if req.ID == nil || req.isResponse() {
 		// A notification (initialized, cancelled) or a response: no answer.
 		w.WriteHeader(http.StatusAccepted)
 		return

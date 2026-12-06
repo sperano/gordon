@@ -4,6 +4,7 @@ import (
 	"context"
 	"encoding/base64"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"mime"
 	"strings"
@@ -69,7 +70,7 @@ func (a attachmentArgs) check() *toolError {
 }
 
 // getAttachment answers the attachment's metadata as text, then its
-// content: an image, text when it is UTF-8 text, else an embedded blob.
+// content: text when it is UTF-8 text, an image, else an embedded blob.
 // The attachment must be listed on the task: an id of another task's
 // attachment is not found, whatever Vikunja would serve for it.
 func (s *Server) getAttachment(ctx context.Context, own int64, raw json.RawMessage) (any, *toolError) {
@@ -96,7 +97,7 @@ func (s *Server) getAttachment(ctx context.Context, own int64, raw json.RawMessa
 	}
 	body, served, verr := s.reads.Vikunja.AttachmentContent(ctx, t.Row.VikunjaID, meta.ID, MaxAttachmentBytes)
 	if verr != nil {
-		if upstream.ClassOf(verr) == upstream.Invalid {
+		if errors.Is(verr, upstream.ErrTooLarge) {
 			return nil, fail(ResultInvalid, "attachment %d is over the %d byte limit", meta.ID, MaxAttachmentBytes)
 		}
 		return nil, s.vikunjaError("attachment", verr)
@@ -121,10 +122,11 @@ func attachmentResult(task int64, meta upstream.Attachment, mediaType string, bo
 	info.Mime = mediaType
 	var content map[string]any
 	switch {
-	case strings.HasPrefix(mediaType, "image/"):
-		content = map[string]any{"type": "image", "mimeType": mediaType, "data": base64.StdEncoding.EncodeToString(body)}
+	// Text first: an SVG is an image/ type the agent reads as XML.
 	case isText(mediaType) && utf8.Valid(body):
 		content = textContent(string(body))
+	case strings.HasPrefix(mediaType, "image/"):
+		content = map[string]any{"type": "image", "mimeType": mediaType, "data": base64.StdEncoding.EncodeToString(body)}
 	default:
 		content = map[string]any{"type": "resource", "resource": map[string]any{
 			"uri":      fmt.Sprintf("gordon://tasks/%d/attachments/%d", task, meta.ID),

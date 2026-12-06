@@ -100,7 +100,7 @@ func (a transcriptArgs) check() *toolError {
 	}
 	if a.Limit < 0 || a.Limit > MaxTranscriptLimit {
 		return &toolError{result: ResultInvalid, rpc: true,
-			msg: "limit must be from 1 to " + strconv.Itoa(MaxTranscriptLimit)}
+			msg: "limit must be from 0 to " + strconv.Itoa(MaxTranscriptLimit)}
 	}
 	return nil
 }
@@ -163,7 +163,9 @@ type Relation struct {
 	Task TaskSummary `json:"task"`
 }
 
-// relatedOf reads the tasks related to the call's task.
+// relatedOf reads the tasks related to the call's task that the token
+// reads: a related task's relations two hops from the token's task are
+// left out.
 func (s *Server) relatedOf(ctx context.Context, own int64, raw json.RawMessage) (int64, []store.RelatedTask, *toolError) {
 	var a taskArgs
 	t, err := s.resolve(ctx, own, raw, &a)
@@ -174,7 +176,13 @@ func (s *Server) relatedOf(ctx context.Context, own int64, raw json.RawMessage) 
 	if rerr != nil {
 		return 0, nil, s.unavailable("task relations", rerr)
 	}
-	return t.ID, related, nil
+	visible := make([]store.RelatedTask, 0, len(related))
+	for _, r := range related {
+		if t.within(r.ID) {
+			visible = append(visible, r)
+		}
+	}
+	return t.ID, visible, nil
 }
 
 func (s *Server) listRelations(ctx context.Context, own int64, raw json.RawMessage) (any, *toolError) {

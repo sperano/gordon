@@ -27,8 +27,9 @@ var Tools = []string{ToolGetTask, ToolReadTranscript, ToolListRelations, ToolLis
 // Tool call results, the fixed set of the result label.
 const (
 	ResultOK = "ok"
-	// ResultInvalid is a call refused before any read: unknown tool,
-	// unreadable or out-of-range arguments.
+	// ResultInvalid is a call refused for what it asks: unknown tool,
+	// unreadable or out-of-range arguments, or an attachment over the
+	// size limit (refused once its size is read).
 	ResultInvalid = "invalid"
 	// ResultRefused is a task outside the token's scope.
 	ResultRefused = "refused"
@@ -59,8 +60,8 @@ type tool struct {
 }
 
 // taskIDProperty is the optional task_id every tool takes.
-var taskIDProperty = map[string]any{"type": "integer", "minimum": 1,
-	"description": "Gordon task id; omit for your own task. Must be your task or directly related to it."}
+var taskIDProperty = map[string]any{"type": "integer", "minimum": 0,
+	"description": "Gordon task id; 0 or omitted: your own task. Must be your task or directly related to it."}
 
 func readTool(name, title, description string, props map[string]any, required ...string) tool {
 	all := map[string]any{"task_id": taskIDProperty}
@@ -83,13 +84,15 @@ var toolList = []tool{
 		"messages, agent replies, notices, PR events, review verdicts, run and subtask events. Pass the "+
 		"answer's next as after to read the following page.", map[string]any{
 		"after": map[string]any{"type": "integer", "minimum": 0, "description": "Entry id to read after; 0 or omitted: from the first."},
-		"limit": map[string]any{"type": "integer", "minimum": 1, "maximum": MaxTranscriptLimit,
-			"description": fmt.Sprintf("Entries per page (default %d).", DefaultTranscriptLimit)},
+		"limit": map[string]any{"type": "integer", "minimum": 0, "maximum": MaxTranscriptLimit,
+			"description": fmt.Sprintf("Entries per page; 0 or omitted: %d.", DefaultTranscriptLimit)},
 	}),
 	readTool(ToolListRelations, "List relations", "Every task related to a task: parent, subtask, "+
-		"blocked_by, blocking, related, each with its status.", nil),
-	readTool(ToolListSubtasks, "List subtasks", "A task's subtasks with their status, mode and agent.", nil),
-	readTool(ToolListAttachments, "List attachments", "A task's attachments: id, name, type, size.", nil),
+		"blocked_by, blocking, related, each with its status. For a task related to yours, only its "+
+		"relations to your task and to tasks related to yours.", nil),
+	readTool(ToolListSubtasks, "List subtasks", "A task's subtasks with their status, mode and agent. For a "+
+		"task related to yours, only your task and tasks related to yours.", nil),
+	readTool(ToolListAttachments, "List attachments", "A task's attachments: id, name, mime, size, created.", nil),
 	readTool(ToolGetAttachment, "Get attachment", fmt.Sprintf("One attachment's content (at most %d bytes): "+
 		"an image, text, or a base64 blob.", MaxAttachmentBytes), map[string]any{
 		"attachment_id": map[string]any{"type": "integer", "minimum": 1, "description": "From list_attachments."},

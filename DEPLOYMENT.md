@@ -905,7 +905,8 @@ never an agent), 405 another method than `POST`, 413 a body over 64 KiB,
 A token reads its own task and the tasks directly related to it (parent,
 subtask, blocked by, blocking, related, from Gordon's `task_relations`);
 any other task id is refused with the same message whether or not it
-exists. Tools (`tools/list`; each takes an optional `task_id`, a Gordon
+exists. `list_relations` and `list_subtasks` of a related task list only
+its relations to tasks in that scope, never a task two relations away. Tools (`tools/list`; each takes an optional `task_id`, a Gordon
 task id, defaulting to the token's task; all annotated read-only):
 
 | Tool | Answer (`structuredContent`, and the same JSON as text) |

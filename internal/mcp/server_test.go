@@ -75,6 +75,15 @@ func TestBusyWhenEverySlotIsTaken(t *testing.T) {
 	}
 }
 
+func TestServedRequestsFreeTheirSlot(t *testing.T) {
+	f := newFixture(t)
+	for i := range maxRequests + 1 {
+		if status, body := f.post(`{"jsonrpc":"2.0","id":1,"method":"ping"}`); status != http.StatusOK {
+			t.Fatalf("request %d: %d %q", i, status, body)
+		}
+	}
+}
+
 func TestRefusesLargeBody(t *testing.T) {
 	status, body := newFixture(t).post(`{"jsonrpc":"2.0","id":1,"method":"ping","params":{"x":"` +
 		strings.Repeat("a", maxBody) + `"}}`)
@@ -111,7 +120,8 @@ func TestMalformedMessages(t *testing.T) {
 func TestNotificationsAndResponsesGetNoAnswer(t *testing.T) {
 	f := newFixture(t)
 	for _, body := range []string{`{"jsonrpc":"2.0","method":"notifications/initialized"}`,
-		`{"jsonrpc":"2.0","result":{}}`} {
+		`{"jsonrpc":"2.0","result":{}}`, `{"jsonrpc":"2.0","id":4,"result":{}}`,
+		`{"jsonrpc":"2.0","id":"s-1","error":{"code":-32601,"message":"no"}}`} {
 		status, raw := f.post(body)
 		if status != http.StatusAccepted || len(raw) != 0 {
 			t.Errorf("%s: %d %q", body, status, raw)

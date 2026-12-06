@@ -61,6 +61,17 @@ func TestGetAttachmentText(t *testing.T) {
 	}
 }
 
+func TestGetAttachmentSVGIsText(t *testing.T) {
+	f := newFixture(t)
+	withAttachments(f)
+	f.vikunja.attachments[ownTask][0].Mime = "image/svg+xml"
+	f.vikunja.contents[3] = []byte("<svg/>")
+	r := f.call(ToolGetAttachment, `{"attachment_id":3}`)
+	if r.IsError || len(r.Content) != 2 || !reflect.DeepEqual(r.Content[1], map[string]any{"type": "text", "text": "<svg/>"}) {
+		t.Fatalf("%+v", r.Content)
+	}
+}
+
 func TestGetAttachmentBinaryIsABlob(t *testing.T) {
 	f := newFixture(t)
 	withAttachments(f)
@@ -106,15 +117,25 @@ func TestGetAttachmentOverTheLimit(t *testing.T) {
 	}
 	// A file larger than Vikunja listed it is cut at the cap: Invalid.
 	f.vikunja.attachments[ownTask][0].Size = 4
-	f.vikunja.contentErr = &upstream.Error{Class: upstream.Invalid}
+	f.vikunja.contentErr = &upstream.Error{Class: upstream.Invalid, Err: upstream.ErrTooLarge}
 	if msg := f.callError(ToolGetAttachment, `{"attachment_id":3}`); msg != "attachment 3 is over the 4194304 byte limit" {
+		t.Fatalf("%q", msg)
+	}
+	// Another Invalid read (a Vikunja 400) is no size refusal.
+	f.vikunja.contentErr = &upstream.Error{Class: upstream.Invalid}
+	if msg := f.callError(ToolGetAttachment, `{"attachment_id":3}`); msg != "attachment unavailable, retry later" {
 		t.Fatalf("%q", msg)
 	}
 	f.vikunja.contentErr = &upstream.Error{Class: upstream.NotFound}
 	if msg := f.callError(ToolGetAttachment, `{"attachment_id":3}`); msg != "attachment not found in Vikunja" {
 		t.Fatalf("%q", msg)
 	}
-	want := []string{"get_attachment/invalid", "get_attachment/invalid", "get_attachment/not_found"}
+	f.vikunja.contentErr, f.vikunja.err = nil, &upstream.Error{Class: upstream.Unavailable}
+	if msg := f.callError(ToolGetAttachment, `{"attachment_id":3}`); msg != "attachments unavailable, retry later" {
+		t.Fatalf("%q", msg)
+	}
+	want := []string{"get_attachment/invalid", "get_attachment/invalid", "get_attachment/unavailable",
+		"get_attachment/not_found", "get_attachment/unavailable"}
 	if !reflect.DeepEqual(f.observed, want) {
 		t.Fatalf("observed %v", f.observed)
 	}

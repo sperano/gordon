@@ -104,6 +104,16 @@ func TestVikunjaAttachmentContent(t *testing.T) {
 	}
 }
 
+func TestVikunjaAttachmentContentErrorStatusIsNotTooLarge(t *testing.T) {
+	c, _ := client(t, ProviderVikunja, func(w http.ResponseWriter, _ *http.Request) {
+		w.WriteHeader(http.StatusBadRequest)
+	})
+	_, _, err := Vikunja{c}.AttachmentContent(ctx, 5, 3, 4)
+	if ClassOf(err) != Invalid || errors.Is(err, ErrTooLarge) {
+		t.Fatalf("err %v, want Invalid and not ErrTooLarge", err)
+	}
+}
+
 func TestVikunjaAttachmentContentOverBudgetIsInvalid(t *testing.T) {
 	c, o := client(t, ProviderVikunja, func(w http.ResponseWriter, _ *http.Request) {
 		w.Write([]byte("12345"))
@@ -111,7 +121,7 @@ func TestVikunjaAttachmentContentOverBudgetIsInvalid(t *testing.T) {
 	_, _, err := Vikunja{c}.AttachmentContent(ctx, 5, 3, 4)
 	var e *Error
 	if !errors.As(err, &e) || e.Class != Invalid || e.Path != "/tasks/5/attachments/3" ||
-		!strings.Contains(err.Error(), "response over 4 bytes") {
+		!strings.Contains(err.Error(), "response over 4 bytes") || !errors.Is(err, ErrTooLarge) {
 		t.Fatalf("err %v", err)
 	}
 	if !reflect.DeepEqual(o.results, []string{"vikunja/invalid"}) {

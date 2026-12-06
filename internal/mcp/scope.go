@@ -37,7 +37,15 @@ type Reads struct {
 type scoped struct {
 	ID  int64
 	Row store.TaskRow
+	// Scope is the Gordon ids the token reads (its task and the tasks
+	// related to it) when the task is a related one; nil for the token's
+	// own task, all of whose relations are in scope.
+	Scope map[int64]bool
 }
+
+// within reports whether the token reads Gordon task id, a task related
+// to the scoped one.
+func (t scoped) within(id int64) bool { return t.Scope == nil || t.Scope[id] }
 
 // target resolves a call's task_id for the agent of Vikunja task own:
 // its own task when taskID is 0, else a task directly related to it. A
@@ -58,9 +66,13 @@ func (s *Server) target(ctx context.Context, own, taskID int64) (scoped, *toolEr
 	if err != nil {
 		return scoped{}, s.unavailable("task relations", err)
 	}
+	scope := map[int64]bool{id: true}
+	for _, r := range related {
+		scope[r.ID] = true
+	}
 	for _, r := range related {
 		if r.ID == taskID {
-			return scoped{ID: r.ID, Row: r.Row}, nil
+			return scoped{ID: r.ID, Row: r.Row, Scope: scope}, nil
 		}
 	}
 	return scoped{}, fail(ResultRefused, "task %d is neither your task nor directly related to it", taskID)
