@@ -4,6 +4,7 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
+	"fmt"
 	"io"
 	"log/slog"
 	"reflect"
@@ -191,7 +192,20 @@ func TestWriteToolsUnavailable(t *testing.T) {
 	if msg := g.callError(ToolSetFlag, `{"flag":"local","value":true}`); msg != "inbox unavailable, retry later" {
 		t.Errorf("inbox down: %q", msg)
 	}
+	lim, limCmds := withCommands(t)
+	limCmds.err = fmt.Errorf("accept: %w", store.ErrAgentCommandLimit)
+	if msg := lim.callError(ToolPostComment, `{"text":"a"}`); msg != "your task reached its limit of 60 writes per 1h0m0s, retry later" {
+		t.Errorf("limit: %q", msg)
+	}
+	if want := []string{ToolPostComment + "/" + ResultRefused}; !reflect.DeepEqual(lim.observed, want) {
+		t.Errorf("limit observed %v, want %v", lim.observed, want)
+	}
 	h, cmds := withCommands(t)
+	h.store.idErr = map[int64]error{12: errors.New("db down")}
+	if msg := h.callError(ToolSetRelation, `{"kind":"related","other_task_id":12}`); msg != "task row unavailable, retry later" {
+		t.Errorf("other task's row down: %q", msg)
+	}
+	h.store.idErr = nil
 	h.store.relErr = errors.New("db down")
 	if msg := h.callError(ToolSetRelation, `{"kind":"related","other_task_id":12}`); msg != "task relations unavailable, retry later" {
 		t.Errorf("relations down: %q", msg)

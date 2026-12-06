@@ -5,6 +5,7 @@ import (
 	"errors"
 	"reflect"
 	"testing"
+	"time"
 
 	"github.com/jackc/pgx/v5"
 	"github.com/sperano/gordon/internal/event"
@@ -71,5 +72,54 @@ func TestWorkerAcceptsAgentCommands(t *testing.T) {
 	if _, err := conn.Exec(ctx, `INSERT INTO inbox (source, delivery_key, request_key, kind, scope, headers, body)
 		VALUES ('command', 'command/task/5/k', 'command/task/5/k', 'command/task', '', '{}', $1)`, body); !denied(err) {
 		t.Fatalf("worker insert of an owner's command = %v, want permission denied", err)
+	}
+}
+
+// agentLimit is the per-task limit TestAgentCommandLimit sets.
+const agentLimit = 2
+
+// TestAgentCommandLimit: a task's agent commands within the window count
+// toward its limit (an older one, an owner's command row and another
+// task's do not); past it a new one is refused with ErrAgentCommandLimit
+// and not stored, while a repeated key still answers dup.
+func TestAgentCommandLimit(t *testing.T) {
+	owner, dbURL := storetest.Open(t)
+	flag := func(task int64, key string) event.Command {
+		c := agentFlag
+		c.Task, c.Key = task, key
+		return c
+	}
+	if _, _, err := owner.Accept(ctx, store.Delivery{Source: event.SourceCommand, DeliveryKey: "command/task/2080/k",
+		RequestKey: "command/task/2080/k", Kind: event.CommandTask, Headers: map[string]string{}, Body: []byte(`{}`)}); err != nil {
+		t.Fatal(err)
+	}
+	for _, c := range []event.Command{flag(2080, "mcp-set_flag-old"), flag(2081, "mcp-set_flag-r1")} {
+		if _, dup, err := owner.AcceptAgentCommand(ctx, c); err != nil || dup {
+			t.Fatalf("%s = %t, %v", c.DeliveryKey(), dup, err)
+		}
+	}
+	conn, err := pgx.Connect(ctx, dbURL)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer conn.Close(ctx)
+	if _, err := conn.Exec(ctx, `UPDATE inbox SET received_at = now() - make_interval(secs => $1)
+		WHERE delivery_key = 'command/task/2080/mcp-set_flag-old'`, (store.AgentCommandWindow + time.Minute).Seconds()); err != nil {
+		t.Fatal(err)
+	}
+	for _, key := range []string{"mcp-set_flag-r1", "mcp-set_flag-r2"} {
+		if _, dup, err := owner.AcceptAgentCommandWithin(ctx, flag(2080, key), agentLimit); err != nil || dup {
+			t.Fatalf("%s within the limit = %t, %v; want stored", key, dup, err)
+		}
+	}
+	key, dup, err := owner.AcceptAgentCommandWithin(ctx, flag(2080, "mcp-set_flag-r3"), agentLimit)
+	if !errors.Is(err, store.ErrAgentCommandLimit) || dup || key != "command/task/2080/mcp-set_flag-r3" {
+		t.Fatalf("past the limit = %q, %t, %v; want ErrAgentCommandLimit", key, dup, err)
+	}
+	if _, dup, err := owner.AcceptAgentCommandWithin(ctx, flag(2080, "mcp-set_flag-r1"), agentLimit); err != nil || !dup {
+		t.Fatalf("repeat past the limit = %t, %v; want a duplicate", dup, err)
+	}
+	if got := count(t, dbURL, `SELECT count(*) FROM inbox WHERE delivery_key = 'command/task/2080/mcp-set_flag-r3'`); got != 0 {
+		t.Fatalf("refused command stored %d times", got)
 	}
 }

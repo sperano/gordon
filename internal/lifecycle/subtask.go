@@ -45,9 +45,21 @@ func subtaskOf(a action.Action) (subtaskPlan, error) {
 	return subtaskPlan{parent: parent, spec: spec, mark: SubtaskMark(parent, a.Value)}, nil
 }
 
+// markLine is the mark's paragraph, the description's last line.
+func (p subtaskPlan) markLine() string {
+	return "<p><code>" + html.EscapeString(p.mark) + "</code></p>"
+}
+
 // description is the subtask's description: the agent's, then the mark.
 func (p subtaskPlan) description() string {
-	return p.spec.Description + "\n<p><code>" + html.EscapeString(p.mark) + "</code></p>"
+	return p.spec.Description + "\n" + p.markLine()
+}
+
+// hasMark: description ends with the plan's mark line, whole. Neither a
+// key that only starts another key's mark nor the mark quoted in the
+// agent's text above it counts.
+func (p subtaskPlan) hasMark(description string) bool {
+	return strings.HasSuffix(strings.TrimSpace(description), p.markLine())
 }
 
 // findSubtask returns the task Gordon's user created in the parent's
@@ -55,11 +67,10 @@ func (p subtaskPlan) description() string {
 // search by its title finds the candidates, the author and the mark
 // decide.
 func (e *Executor) findSubtask(ctx context.Context, project int64, p subtaskPlan) (int64, error) {
-	mark := html.EscapeString(p.mark)
 	for _, done := range []bool{false, true} {
 		var found int64
 		err := e.W.SearchProjectTasks(ctx, project, done, p.spec.Title, func(t Task) bool {
-			if t.CreatedBy.Username == e.Policy.VikunjaServiceUser && strings.Contains(t.Description, mark) {
+			if t.CreatedBy.Username == e.Policy.VikunjaServiceUser && p.hasMark(t.Description) {
 				found = t.ID
 			}
 			return found != 0

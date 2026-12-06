@@ -132,7 +132,8 @@ func (e *Executor) render(ctx context.Context, a action.Action, task int64) (str
 	case notice.MergeSteps:
 		return e.mergeStepsText(ctx, a, task)
 	case notice.StepsWaiting, notice.StepsFailed, notice.StepsDone, notice.AgentReply:
-		// The decision rendered it from the steps it saw.
+		// The decision rendered it: from the steps it saw, or from the
+		// agent's reply.
 		return a.Detail, nil
 	case notice.Ready, notice.RoundLimit, notice.ChecksMissing, notice.MergeRefused:
 		return e.readinessText(a)

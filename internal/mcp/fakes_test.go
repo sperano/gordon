@@ -33,6 +33,8 @@ type fakeStore struct {
 	transcript []store.TranscriptRecord
 	err        error
 	relErr     error
+	// idErr fails TaskByID of these Gordon ids only.
+	idErr map[int64]error
 	// read records the last transcript read's id, after and limit.
 	read [3]int64
 }
@@ -51,6 +53,9 @@ func (f *fakeStore) TaskByVikunjaID(_ context.Context, vikunjaID int64) (int64, 
 func (f *fakeStore) TaskByID(_ context.Context, id int64) (store.TaskRow, error) {
 	if f.err != nil {
 		return store.TaskRow{}, f.err
+	}
+	if err := f.idErr[id]; err != nil {
+		return store.TaskRow{}, err
 	}
 	for _, r := range f.rows {
 		if r.id == id {

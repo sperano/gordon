@@ -8,7 +8,8 @@ import (
 )
 
 // SourceCommand is the model-free command source: a command the /v2/ API
-// accepted, stored in the inbox like a webhook and routed by the worker.
+// or an agent's write tool on Gordon's MCP server sent, stored in the
+// inbox like a webhook and routed by the worker.
 const SourceCommand Source = "command"
 
 // CommandTask is the kind of a command on one task.
@@ -46,6 +47,11 @@ var CommandNames = []CommandName{CommandStart, CommandCancel, CommandClose, Comm
 // MCP server: the /v2/ API refuses them (an agent reply sent by anyone
 // else would be posted as the agent's).
 var AgentCommands = []CommandName{CommandComment, CommandCreateSubtask, CommandSetFlag}
+
+// AgentKeyPrefix starts the idempotency key of every command an agent's
+// write tool sends; the /v2/ API refuses keys with it, so an API client's
+// command never takes an agent's key on the same task.
+const AgentKeyPrefix = "mcp-"
 
 // AgentCommandHeader marks an inbox row of an agent command, which the
 // worker's MCP server stores: the worker role may insert no other

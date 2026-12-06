@@ -60,7 +60,9 @@ type tool struct {
 	Annotations map[string]any `json:"annotations"`
 }
 
-// taskIDProperty is the optional task_id every tool takes.
+// taskIDProperty is the optional task_id every readTool takes;
+// set_post_merge_steps and the write tools act on the token's own task
+// only.
 var taskIDProperty = map[string]any{"type": "integer", "minimum": 0,
 	"description": "Gordon task id; 0 or omitted: your own task. Must be your task or directly related to it."}
 

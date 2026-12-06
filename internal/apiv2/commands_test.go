@@ -141,6 +141,8 @@ func TestCommandRefusals(t *testing.T) {
 		{"agent comment", commandsPath, "k", `{"command":"comment"}`, http.StatusBadRequest, ErrAgentCommand},
 		{"agent subtask", commandsPath, "k", `{"command":"create-subtask"}`, http.StatusBadRequest, ErrAgentCommand},
 		{"agent flag", commandsPath, "k", `{"command":"set-flag"}`, http.StatusBadRequest, ErrAgentCommand},
+		{"agent key", commandsPath, "mcp-set_relation-r1", `{"command":"close"}`, http.StatusBadRequest,
+			"idempotency keys starting with mcp- are reserved for agents' commands"},
 		{"agent off start", commandsPath, "k", `{"command":"close","agent":"claude-opus"}`, http.StatusBadRequest, "only start takes an agent"},
 		{"bad agent", commandsPath, "k", `{"command":"start","agent":"claude opus"}`, http.StatusBadRequest,
 			"agent must be 1 to 64 characters of A-Z a-z 0-9 . _ -"},

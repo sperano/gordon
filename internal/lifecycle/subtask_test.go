@@ -78,8 +78,8 @@ func TestCreateSubtaskRecoversALostCreate(t *testing.T) {
 	ex := executor(f, nil)
 	a := subtaskAction(t, "Split")
 	f.failNext["PUT "+`^/projects/(\d+)/tasks$`] = true
-	if err := ex.Execute(ctx, a); err == nil {
-		t.Fatal("lost create: want an error")
+	if err := ex.Execute(ctx, a); !worker.IsAmbiguous(err) {
+		t.Fatalf("lost create: %v, want an ambiguous error", err)
 	}
 	if applied, err := ex.Recover(ctx, a); err != nil || applied {
 		t.Fatalf("Recover = %v, %v, want created but not related", applied, err)
@@ -97,19 +97,28 @@ func TestCreateSubtaskRecoversALostCreate(t *testing.T) {
 }
 
 // TestCreateSubtaskFindsOnlyGordonsMarkedTask: a task with the title but
-// another author, or Gordon's with another mark, is not the subtask; a
-// done one with the mark is.
+// another author, or Gordon's with another mark (one whose key the
+// action's key only starts, or the action's mark quoted above another
+// last line), is not the subtask; a done one with the mark is.
 func TestCreateSubtaskFindsOnlyGordonsMarkedTask(t *testing.T) {
 	f := subtaskFake(t)
 	f.put(Task{ID: 20, ProjectID: 3, Title: "Split", Description: subtaskMarkLine, CreatedBy: User{Username: "mallory"}})
 	f.put(Task{ID: 21, ProjectID: 3, Title: "Split", Description: "<p><code>gordon:subtask=5/other</code></p>",
 		CreatedBy: User{Username: gordon}})
+	f.put(Task{ID: 23, ProjectID: 3, Title: "Split", Description: "<p><code>gordon:subtask=5/" + subtaskKey + "0</code></p>",
+		CreatedBy: User{Username: gordon}})
+	f.put(Task{ID: 24, ProjectID: 3, Title: "Split", Description: subtaskMarkLine + "\n<p><code>gordon:subtask=5/other</code></p>",
+		CreatedBy: User{Username: gordon}})
 	ex := executor(f, nil)
 	if err := ex.Execute(ctx, subtaskAction(t, "Split")); err != nil {
 		t.Fatal(err)
 	}
-	if n := len(created(f)); n != 3 {
-		t.Fatalf("%d tasks, want a new one besides the two", n)
+	tasks := created(f)
+	if len(tasks) != 5 {
+		t.Fatalf("%d tasks, want a new one besides the four", len(tasks))
+	}
+	if subs := f.get(5).RelatedTasks[relationSubtask]; len(subs) != 1 || subs[0].ID <= 24 {
+		t.Fatalf("parent's subtasks %+v, want only the new task", subs)
 	}
 	f2 := subtaskFake(t)
 	f2.put(Task{ID: 22, ProjectID: 3, Title: "Split", Description: subtaskMarkLine, CreatedBy: User{Username: gordon}, Done: true})

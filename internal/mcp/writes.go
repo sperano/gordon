@@ -28,10 +28,6 @@ const (
 	ToolSetFlag       = "set_flag"
 )
 
-// commandKeyPrefix starts the key of every command a write tool sends,
-// then its tool: an API client's keys never meet an agent's.
-const commandKeyPrefix = "mcp-"
-
 // MaxRequestIDLength bounds a write tool's request_id.
 const MaxRequestIDLength = 64
 
@@ -137,18 +133,23 @@ func (s *Server) withCommands(r runner) runner {
 	}
 }
 
-// send stores command c of tool on the token's own task t, keyed by the
-// call's request id (a fresh one when it has none).
+// send stores command c of tool on the token's own task t, keyed by
+// event.AgentKeyPrefix, the tool and the call's request id (a fresh one
+// when it has none).
 func (s *Server) send(ctx context.Context, tool string, t scoped, w writeArgs, c event.Command) (any, *toolError) {
 	id := w.RequestID
 	if id == "" {
 		id = s.newRequestID()
 	}
-	c.Key, c.Task = commandKeyPrefix+tool+"-"+id, t.Row.VikunjaID
+	c.Key, c.Task = event.AgentKeyPrefix+tool+"-"+id, t.Row.VikunjaID
 	if err := c.Validate(); err != nil {
 		return nil, invalid("%s", strings.TrimPrefix(err.Error(), event.ErrMalformed.Error()+": "))
 	}
 	_, dup, err := s.reads.Commands.AcceptAgentCommand(ctx, c)
+	if errors.Is(err, store.ErrAgentCommandLimit) {
+		return nil, fail(ResultRefused, "your task reached its limit of %d writes per %s, retry later",
+			store.MaxAgentCommandsPerTask, store.AgentCommandWindow)
+	}
 	if err != nil {
 		return nil, s.unavailable("inbox", err)
 	}
