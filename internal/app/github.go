@@ -38,7 +38,7 @@ func githubExecutor(cfg config.Worker, s *store.Store, k *kelos.Client, app *git
 	l := cfg.Lifecycle
 	ex := &ghlife.Executor{
 		W:      &ghlife.Writer{App: app, BaseURL: cfg.GitHubAPIURL, HTTP: &http.Client{Timeout: cfg.UpstreamTimeout}},
-		Policy: cfg.Routing.Policy, Runs: s, Lock: s, MaxRestarts: cfg.Restart.Max,
+		Policy: cfg.Routing.Policy, Runs: s, Lock: s, Notices: s, MaxRestarts: cfg.Restart.Max,
 		Links: lifecycle.Links{Lucarne: l.LucarneURL, Cluster: l.LucarneCluster, Namespace: route.KelosNamespace,
 			Sillage: l.SillageURL, VikunjaWeb: cfg.Routing.Policy.VikunjaWebURL},
 	}

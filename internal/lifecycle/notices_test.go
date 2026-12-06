@@ -37,7 +37,7 @@ func TestPullRequestNotices(t *testing.T) {
 				t.Fatalf("%s: %v", c.kind, err)
 			}
 		}
-		if cs := f.comments[5]; len(cs) != 1 || cs[0].Comment != c.want+notice.ActionMarker(a.Key) {
+		if cs := f.comments[5]; len(cs) != 1 || cs[0].Comment != c.want {
 			t.Fatalf("%s comments %+v, want one %q", c.kind, cs, c.want)
 		}
 		legacy := newFake(t)
@@ -109,7 +109,7 @@ func TestRestartNotices(t *testing.T) {
 				t.Fatalf("%s: %v", c.a.Value, err)
 			}
 		}
-		if cs := f.comments[5]; len(cs) != 1 || cs[0].Comment != c.want+notice.ActionMarker(c.a.Key) {
+		if cs := f.comments[5]; len(cs) != 1 || cs[0].Comment != c.want {
 			t.Fatalf("%s comments %+v, want one %q", c.a.Value, cs, c.want)
 		}
 		legacy := newFake(t)
@@ -165,14 +165,14 @@ func TestDoingUnassignedNotice(t *testing.T) {
 			t.Fatal(err)
 		}
 	}
-	if cs := f.comments[5]; len(cs) != 1 || cs[0].Comment != want+notice.ActionMarker(first.Key) {
+	if cs := f.comments[5]; len(cs) != 1 || cs[0].Comment != want {
 		t.Fatalf("comments %+v, want one %q", cs, want)
 	}
 	second := action.Notice(action.VikunjaTask(5), notice.DoingUnassigned, "2")
 	if err := ex.Execute(ctx, second); err != nil {
 		t.Fatal(err)
 	}
-	if cs := f.comments[5]; len(cs) != 2 || cs[1].Comment != want+notice.ActionMarker(second.Key) {
+	if cs := f.comments[5]; len(cs) != 2 || cs[1].Comment != want {
 		t.Fatalf("comments after a second entry %+v", cs)
 	}
 }
@@ -203,7 +203,7 @@ func TestStartNoticeStyles(t *testing.T) {
 			if err := ex.Execute(ctx, a); err != nil {
 				t.Fatal(err)
 			}
-			if cs := f.comments[5]; len(cs) != 1 || cs[0].Comment != c.want+notice.ActionMarker(a.Key) {
+			if cs := f.comments[5]; len(cs) != 1 || cs[0].Comment != c.want {
 				t.Fatalf("comments %+v, want one %q", cs, c.want)
 			}
 		})

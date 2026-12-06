@@ -27,7 +27,8 @@ type Roles struct {
 // GitHub delivery with the synthetic header), and it updates only the queue
 // bookkeeping and the body (pruning).
 var workerTables = []string{"decisions", "requests", "runs", "actions", "run_completions", "doing_entries",
-	"tasks", "task_relations", "project_settings", "task_pull_requests", "transcript_entries", "post_merge_steps"}
+	"tasks", "task_relations", "project_settings", "task_pull_requests", "transcript_entries", "post_merge_steps",
+	"notice_posts"}
 
 // workerUpdates are the columns the worker may update in each of
 // workerTables; a table it never updates (decisions) has no entry. A
@@ -45,6 +46,8 @@ var workerUpdates = map[string]string{
 	// A merge binds a task's declared steps; their recipe, arguments and
 	// position are fixed once declared.
 	"post_merge_steps": "merge_sha, repository, pr_number, bound_at",
+	// A notice's record follows its posts; its key is fixed.
+	"notice_posts": "comment_id, attempted_at, updated_at",
 	// project_settings has no entry: the worker seeds and reads them, the
 	// receiver's /v2/ API edits them. task_pull_requests and
 	// transcript_entries have none either: a link and an entry are fixed

@@ -49,7 +49,7 @@ func TestFailedNotices(t *testing.T) {
 					t.Fatal(err)
 				}
 			}
-			want := notice.PRFailedText(c.want) + "\n" + notice.ActionMarker(a.Key)
+			want := notice.PRFailedText(c.want)
 			if len(f.comments) != 1 || f.comments[0].Body != want {
 				t.Fatalf("comments %+v\nwant one %q", f.comments, want)
 			}
@@ -75,8 +75,7 @@ func TestFailedNoticeWaitsForItsReads(t *testing.T) {
 		t.Fatal(err)
 	}
 	want := notice.PRFailedText(notice.PRFailedInfo{Task: runName, Trigger: "/gordon", Namespace: "kelos-agents",
-		RunURL: "https://lucarne.example/runs/hollingsworth/kelos-agents/uid-1"}) + "\n" +
-		notice.ActionMarker(a.Key)
+		RunURL: "https://lucarne.example/runs/hollingsworth/kelos-agents/uid-1"})
 	if len(f.comments) != 1 || f.comments[0].Body != want {
 		t.Fatalf("comments %+v, want one %q", f.comments, want)
 	}
@@ -115,7 +114,7 @@ func TestGaveUpNotice(t *testing.T) {
 					t.Fatal(err)
 				}
 			}
-			want := notice.GaveUpText(conflictRun, "weekly", c.want) + "\n" + notice.ActionMarker(a.Key)
+			want := notice.GaveUpText(conflictRun, "weekly", c.want)
 			if len(f.comments) != 1 || f.comments[0].Body != want {
 				t.Fatalf("comments %+v\nwant one %q", f.comments, want)
 			}
@@ -133,7 +132,7 @@ func TestGaveUpNotice(t *testing.T) {
 	if err := e.Execute(ctx, a); err != nil {
 		t.Fatal(err)
 	}
-	if want := notice.GaveUpText(conflictRun, "", restart.DefaultMaxRestarts) + "\n" + notice.ActionMarker(a.Key); len(f.comments) != 1 ||
+	if want := notice.GaveUpText(conflictRun, "", restart.DefaultMaxRestarts); len(f.comments) != 1 ||
 		f.comments[0].Body != want {
 		t.Errorf("without a reader: comments %+v, want %q", f.comments, want)
 	}

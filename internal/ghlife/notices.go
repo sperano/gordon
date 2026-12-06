@@ -11,9 +11,11 @@ import (
 
 	"github.com/sperano/gordon/internal/action"
 	"github.com/sperano/gordon/internal/githubapp"
+	"github.com/sperano/gordon/internal/lifecycle"
 	"github.com/sperano/gordon/internal/notice"
 	"github.com/sperano/gordon/internal/restart"
 	"github.com/sperano/gordon/internal/run"
+	"github.com/sperano/gordon/internal/store"
 	"github.com/sperano/gordon/internal/worker"
 )
 
@@ -27,13 +29,14 @@ const (
 // noticeLockTimeout bounds the check and the post held under a notice's
 // target lock (lifecycle's), so a slow GitHub cannot keep the lock's pool
 // connection idle for longer. A post cut short is ambiguous and
-// recovered by its marker.
+// recovered by its text.
 const noticeLockTimeout = time.Minute
 
 type comment struct {
-	ID   int64  `json:"id"`
-	Body string `json:"body"`
-	User struct {
+	ID        int64     `json:"id"`
+	Body      string    `json:"body"`
+	CreatedAt time.Time `json:"created_at"`
+	User      struct {
 		Login string `json:"login"`
 	} `json:"user"`
 }
@@ -88,38 +91,62 @@ func legacyPosted(a action.Action, body string) bool {
 	return false
 }
 
+// noticeApplied reports a notice already on the pull request: its
+// recorded comment, or one posted before Gordon recorded them. Only the
+// check under the lock, which has the text, recovers an ambiguous post.
 func (e *Executor) noticeApplied(ctx context.Context, a action.Action, t Target) (bool, error) {
 	if err := pullTarget(a, t); err != nil {
 		return false, err
 	}
-	cs, err := e.trusted(ctx, t)
+	rec, err := e.Notices.NoticePost(ctx, a.Key)
 	if err != nil {
 		return false, err
 	}
-	marker := notice.ActionMarker(a.Key)
-	return slices.ContainsFunc(cs, func(c comment) bool {
-		return strings.Contains(c.Body, marker) || legacyPosted(a, c.Body)
-	}), nil
+	id, err := e.findNotice(ctx, a, t, rec, "")
+	return id != 0, err
 }
 
-// postNotice renders the notice, then, holding the target lock, checks
-// again that it is missing and posts it with its action marker. The
-// render (the run's row) happens before the lock, as the Vikunja
-// notices' do: the lock's transaction holds a pool connection.
+// findNotice returns the trusted comment that is the notice
+// (lifecycle.IsNotice, or a comment posted before notices were recorded:
+// its action marker, or the legacy script's notice), 0 for none.
+func (e *Executor) findNotice(ctx context.Context, a action.Action, t Target, rec store.NoticePost, text string) (int64, error) {
+	cs, err := e.trusted(ctx, t)
+	if err != nil {
+		return 0, err
+	}
+	marker := notice.ActionMarker(a.Key)
+	for _, c := range cs {
+		if lifecycle.IsNotice(rec, text, c.ID, c.Body, c.CreatedAt) || strings.Contains(c.Body, marker) ||
+			legacyPosted(a, c.Body) {
+			return c.ID, nil
+		}
+	}
+	return 0, nil
+}
+
+// postNotice renders the notice and records the attempt, then, holding
+// the target lock, checks again that it is missing, posts it and records
+// its comment. The render (the run's row) and the attempt happen before
+// the lock, as the Vikunja notices' do: the lock's transaction holds a
+// pool connection, and the attempt must survive a lost post.
 func (e *Executor) postNotice(ctx context.Context, a action.Action, t Target) error {
 	text, err := e.render(ctx, a, t)
 	if err != nil {
 		return err
 	}
-	text += "\n" + notice.ActionMarker(a.Key)
+	if err := e.Notices.NoticeAttempt(ctx, string(a.Target), a.Key); err != nil {
+		return err
+	}
 	ctx, cancel := context.WithTimeout(ctx, noticeLockTimeout)
 	defer cancel()
-	return e.Lock.WithTargetLock(ctx, string(a.Target), func(ctx context.Context) error {
-		if done, err := e.noticeApplied(ctx, a, t); err != nil || done {
-			return err
+	return e.Notices.WithNoticeLock(ctx, string(a.Target), a.Key, func(ctx context.Context, rec store.NoticePost) (int64, error) {
+		if found, err := e.findNotice(ctx, a, t, rec, text); err != nil || found != 0 {
+			return found, err
 		}
+		var posted comment
 		p := path("repos", t.Owner, t.Name, "issues", fmt.Sprint(t.N), "comments")
-		return e.W.REST(ctx, t.Repo, githubapp.Comments, http.MethodPost, p, map[string]string{"body": text}, nil)
+		err := e.W.REST(ctx, t.Repo, githubapp.Comments, http.MethodPost, p, map[string]string{"body": text}, &posted)
+		return posted.ID, err
 	})
 }
 

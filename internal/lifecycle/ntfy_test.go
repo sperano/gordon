@@ -212,7 +212,7 @@ func TestReadinessNoticesRenderAndDeduplicate(t *testing.T) {
 				t.Fatalf("%s: %v", c.kind, err)
 			}
 		}
-		if cs := f.comments[5]; len(cs) != 1 || cs[0].Comment != c.want+notice.ActionMarker(a.Key) {
+		if cs := f.comments[5]; len(cs) != 1 || cs[0].Comment != c.want {
 			t.Fatalf("%s comments %+v, want one %q", c.kind, cs, c.want)
 		}
 		// A notice of the head by Gordon's user counts; one by anyone

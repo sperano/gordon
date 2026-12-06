@@ -49,6 +49,8 @@ type Executor struct {
 	AutoAssignUsers map[int64]int64
 	Runs            Runs
 	Lock            Locker
+	// Notices records the notices' posts.
+	Notices NoticeLog
 	// Tasks reads the task row whose status a projection writes.
 	Tasks TaskRows
 	Links Links

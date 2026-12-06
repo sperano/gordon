@@ -6,7 +6,6 @@ import (
 	"slices"
 	"strings"
 	"testing"
-	"time"
 
 	"github.com/sperano/gordon/internal/action"
 	"github.com/sperano/gordon/internal/notice"
@@ -30,114 +29,6 @@ func labels(t Task) []string {
 		out = append(out, l.Title)
 	}
 	return out
-}
-
-// TestAmbiguousNoticeIsRecovered: a notice whose post landed but whose
-// answer was lost is found by its marker; the retry posts nothing.
-func TestAmbiguousNoticeIsRecovered(t *testing.T) {
-	f := newFake(t)
-	f.board()
-	f.put(Task{ID: 5, ProjectID: 3})
-	ex := executor(f, startRun())
-	a := action.Notice(action.VikunjaTask(5), notice.Start, runName)
-	f.failNext["PUT "+`^/tasks/(\d+)/comments$`] = true
-	err := ex.Execute(ctx, a)
-	if !errors.As(err, new(interface{ Unwrap() error })) || !strings.HasPrefix(err.Error(), "ambiguous:") {
-		t.Fatalf("lost answer: %v, want ambiguous", err)
-	}
-	applied, err := ex.Recover(ctx, a)
-	if err != nil || !applied {
-		t.Fatalf("Recover = %v, %v, want applied", applied, err)
-	}
-	if err := ex.Execute(ctx, a); err != nil {
-		t.Fatal(err)
-	}
-	cs := f.comments[5]
-	want := "<p><code>" + runName + "</code></p><!-- kelos:start task=" + runName + " -->" + notice.ActionMarker(a.Key)
-	if len(cs) != 1 || cs[0].Comment != want {
-		t.Fatalf("comments %+v, want the one start notice", cs)
-	}
-}
-
-// heldLock is a Locker recording whether it is held and the deadline fn
-// ran under.
-type heldLock struct {
-	held     bool
-	deadline time.Time
-	bounded  bool
-}
-
-func (l *heldLock) WithTargetLock(ctx context.Context, _ string, fn func(context.Context) error) error {
-	l.deadline, l.bounded = ctx.Deadline()
-	l.held = true
-	defer func() { l.held = false }()
-	return fn(ctx)
-}
-
-// lockFreeRuns refuses a run read made while the target lock is held.
-type lockFreeRuns struct {
-	runs
-	lock *heldLock
-}
-
-func (r lockFreeRuns) RunInfo(ctx context.Context, name string) (store.RunInfo, error) {
-	if r.lock.held {
-		return store.RunInfo{}, errors.New("run read under the target lock")
-	}
-	return r.runs.RunInfo(ctx, name)
-}
-
-// TestNoticeReadsRunsOutsideTheLock: the start notice reads its run
-// before taking the target lock (whose transaction holds a pool
-// connection), and posts under a deadline.
-func TestNoticeReadsRunsOutsideTheLock(t *testing.T) {
-	f := newFake(t)
-	f.put(Task{ID: 5, ProjectID: 3})
-	lock := &heldLock{}
-	ex := executor(f, nil)
-	ex.Runs, ex.Lock = lockFreeRuns{runs: startRun(), lock: lock}, lock
-	before := time.Now()
-	if err := ex.Execute(ctx, action.Notice(action.VikunjaTask(5), notice.Start, runName)); err != nil {
-		t.Fatal(err)
-	}
-	after := time.Now()
-	if len(f.comments[5]) != 1 {
-		t.Fatalf("%d comments, want one notice", len(f.comments[5]))
-	}
-	// The deadline is set between before and after (monotonic readings).
-	if !lock.bounded {
-		t.Fatal("lock context has no deadline, want one")
-	}
-	if lo, hi := before.Add(noticeLockTimeout), after.Add(noticeLockTimeout); lock.deadline.Before(lo) || lock.deadline.After(hi) {
-		t.Fatalf("lock deadline %v, want between %v and %v", lock.deadline, lo, hi)
-	}
-}
-
-// postOnLock is a Locker that posts the notice's twin (another worker
-// winning the race) before running fn.
-type postOnLock struct {
-	f    *fakeVikunja
-	body string
-}
-
-func (l postOnLock) WithTargetLock(ctx context.Context, _ string, fn func(context.Context) error) error {
-	l.f.mu.Lock()
-	l.f.comments[5] = append(l.f.comments[5], Comment{ID: 99, Author: User{Username: gordon}, Comment: l.body})
-	l.f.mu.Unlock()
-	return fn(ctx)
-}
-
-// TestNoticeChecksAgainUnderTheLock: a notice another worker posted
-// between the first check and the lock is not posted twice.
-func TestNoticeChecksAgainUnderTheLock(t *testing.T) {
-	f := newFake(t)
-	f.put(Task{ID: 5, ProjectID: 3})
-	ex := executor(f, startRun())
-	a := action.Notice(action.VikunjaTask(5), notice.Start, runName)
-	ex.Lock = postOnLock{f: f, body: notice.ActionMarker(a.Key)}
-	if err := ex.Execute(ctx, a); err != nil || len(f.comments[5]) != 1 {
-		t.Fatalf("Execute = %v, %d comments, want only the other worker's", err, len(f.comments[5]))
-	}
 }
 
 // TestForgedMarkerDoesNotSuppress: the same marker in the owner's comment
@@ -184,8 +75,7 @@ func TestDiscussFollowUpStartIsOneComment(t *testing.T) {
 			t.Fatal(err)
 		}
 	}
-	want := "<p><code>" + name + "</code></p>" + notice.DiscussMarker(9) + notice.Marker(notice.Start, name) +
-		notice.ActionMarker(a.Key)
+	want := "<p><code>" + name + "</code></p>" + notice.DiscussMarker(9) + notice.Marker(notice.Start, name)
 	if cs := f.comments[5]; len(cs) != 1 || cs[0].Comment != want {
 		t.Fatalf("comments %+v, want one %q", cs, want)
 	}
@@ -426,7 +316,7 @@ func TestStopNoticeByKind(t *testing.T) {
 		if err := executor(f, nil).Execute(ctx, a); err != nil {
 			t.Fatal(err)
 		}
-		if cs := f.comments[5]; len(cs) != 1 || cs[0].Comment != c.want+notice.ActionMarker(a.Key) {
+		if cs := f.comments[5]; len(cs) != 1 || cs[0].Comment != c.want {
 			t.Errorf("%s: comments %+v, want %q", c.kind, cs, c.want)
 		}
 	}

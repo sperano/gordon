@@ -21,7 +21,9 @@ type Executor struct {
 	Policy profile.Policy
 	Runs   lifecycle.Runs
 	Lock   lifecycle.Locker
-	Links  lifecycle.Links
+	// Notices records the notices' posts.
+	Notices lifecycle.NoticeLog
+	Links   lifecycle.Links
 	// Messages reads a failed run's Task status message for its notice
 	// (nil: none).
 	Messages lifecycle.TaskMessages
