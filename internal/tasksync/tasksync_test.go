@@ -114,8 +114,8 @@ func runs(s *Syncer, result string) float64 {
 // open rows it lacks, read one by one, become rows with no status (a
 // stored row keeps its own); a row whose task Vikunja has done is closed
 // as done, one whose task is done with the Won't Do label, gone, or moved
-// out of the configured projects as won't do; a failed read is skipped
-// and logged.
+// out of the configured projects as won't do; an open task with the
+// Won't Do label stays open; a failed read is skipped and logged.
 func TestPassWritesListedAndLeftTasks(t *testing.T) {
 	cfg := profile.Defaults()
 	cfg.Projects = []profile.Project{{Name: "hollingsworth", VikunjaID: hollingsworthID}, {Name: "vigie", VikunjaID: vigieID}}
@@ -123,6 +123,7 @@ func TestPassWritesListedAndLeftTasks(t *testing.T) {
 		listed: []event.Task{
 			{ID: 1, ProjectID: hollingsworthID, Title: "open", Labels: []string{"in progress"},
 				Relations: event.Relations{BlockedBy: []event.Related{{ID: 2, Done: true}}}},
+			{ID: 7, ProjectID: hollingsworthID, Title: "labelled", Labels: []string{route.WontDoLabel}},
 		},
 		tasks: map[int64]event.Task{
 			2: {ID: 2, ProjectID: vigieID, Title: "finished", Done: true},
@@ -147,6 +148,7 @@ func TestPassWritesListedAndLeftTasks(t *testing.T) {
 	}
 	wantRows := []store.TaskRow{
 		{VikunjaID: 1, Project: "hollingsworth", Title: "open", Mode: store.ModeDo},
+		{VikunjaID: 7, Project: "hollingsworth", Title: "labelled", Mode: store.ModeDo},
 		{VikunjaID: 2, Project: "vigie", Title: "finished", Mode: store.ModeDo},
 		{VikunjaID: 6, Project: "vigie", Title: "dropped", Mode: store.ModeDo},
 	}

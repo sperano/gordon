@@ -277,6 +277,41 @@ func TestWithTaskStatus(t *testing.T) {
 	}
 }
 
+// TestWithTaskStatusReadsAfterTheLock: a status committed while fn's
+// caller waits for the target lock is the one fn sees.
+func TestWithTaskStatusReadsAfterTheLock(t *testing.T) {
+	s, dbURL := storetest.Open(t)
+	syncAs(t, s, dbURL, taskRow(5, store.StatusReview))
+	holder, err := pgx.Connect(ctx, dbURL)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer holder.Close(ctx)
+	const target = "vikunja/projection/vikunja/task/5"
+	if _, err := holder.Exec(ctx, `SELECT pg_advisory_lock(hashtextextended($1, 0))`, "gordon-target:"+target); err != nil {
+		t.Fatal(err)
+	}
+	got := make(chan store.TaskStatus, 1)
+	done := make(chan error, 1)
+	go func() {
+		done <- s.WithTaskStatus(ctx, target, 5, func(_ context.Context, st store.TaskStatus) error {
+			got <- st
+			return nil
+		})
+	}()
+	waitForLockWaiter(t, dbURL)
+	storetest.Exec(t, dbURL, `UPDATE tasks SET status = $2 WHERE vikunja_id = $1`, int64(5), string(store.StatusDone))
+	if _, err := holder.Exec(ctx, `SELECT pg_advisory_unlock(hashtextextended($1, 0))`, "gordon-target:"+target); err != nil {
+		t.Fatal(err)
+	}
+	if err := <-done; err != nil {
+		t.Fatal(err)
+	}
+	if st := <-got; st != store.StatusDone {
+		t.Fatalf("status %q, want done (committed before the lock was released)", st)
+	}
+}
+
 // TestDuplicateRequestChangesNoStatus: a second delivery of an owner
 // request another delivery handled changes no status.
 func TestDuplicateRequestChangesNoStatus(t *testing.T) {

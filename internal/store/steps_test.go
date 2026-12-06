@@ -423,7 +423,7 @@ func waitForRowLockWaiter(t *testing.T, dbURL, xid string, done <-chan error) {
 		select {
 		case err := <-done:
 			t.Fatalf("write finished (%v) while the task row was locked", err)
-		default:
+		case <-time.After(admissionPoll):
 		}
 		if time.Now().After(deadline) {
 			t.Fatal("write never waited for the task row")
