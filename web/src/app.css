@@ -1,0 +1,265 @@
+/*
+ * Gordon's one theme: the colour tokens every page draws with, replacing
+ * the three sets Vigie, Sillage and Lucarne each kept. Each colour is
+ * declared once as light-dark(<light>, <dark>), so the two schemes sit side
+ * by side; the root's color-scheme picks one. With no choice stored it is
+ * the system's (prefers-color-scheme); the theme switch sets data-theme on
+ * <html> to light or dark (src/lib/theme.ts, public/theme-init.js before the
+ * first paint).
+ *
+ * Components use the tokens and never a colour of their own (`npm run
+ * lint:colors`); src/lib/tokens.test.ts checks the contrast of every pair
+ * the pages draw, in both schemes.
+ */
+:root {
+	color-scheme: light dark;
+
+	/* Page and text. */
+	--color-bg: light-dark(#f3f5f7, #0f161d);
+	--color-surface: light-dark(#ffffff, #17212b);
+	--color-surface-sunken: light-dark(#e9edf1, #121a22);
+	--color-fg: light-dark(#172a3a, #e3e9ef);
+	--color-muted: light-dark(#536373, #9fadba);
+	--color-border: light-dark(#d5dde5, #2d3a47);
+	--color-control-border: light-dark(#7b8794, #7d8b99);
+	--color-hover: light-dark(#eef2f6, #1c2834);
+	--color-selected: light-dark(#e2ecf8, #22344a);
+	--color-link: light-dark(#1f5f9e, #8cbcf2);
+	--color-focus: light-dark(#0b57d0, #8ab4f8);
+	--color-shadow: light-dark(#d5dde5, #080c10);
+
+	/* The primary action (Send, New task): a filled button. */
+	--color-accent: light-dark(#1f62d0, #8cbcf2);
+	--color-on-accent: light-dark(#ffffff, #0f161d);
+
+	/* The navigation column: dark in both schemes. */
+	--color-nav-bg: light-dark(#172a3a, #0a1016);
+	--color-nav-fg: light-dark(#ffffff, #e3e9ef);
+	--color-nav-muted: light-dark(#b9c6d3, #9fadba);
+	--color-nav-hover: light-dark(#24384b, #17212b);
+	--color-nav-current: light-dark(#1f62d0, #2a5aa8);
+	--color-nav-focus: light-dark(#8ab4f8, #8ab4f8);
+
+	/* Tones: a text or mark colour and the tint it sits on (chips, rows). */
+	--color-neutral: light-dark(#3b4a59, #c5d0da);
+	--color-neutral-bg: light-dark(#e9edf1, #24303c);
+	--color-info: light-dark(#1f5f9e, #8cbcf2);
+	--color-info-bg: light-dark(#e2ecf8, #1b2a41);
+	--color-success: light-dark(#17743a, #8fe3aa);
+	--color-success-bg: light-dark(#ddf3e4, #133823);
+	--color-warning: light-dark(#7c4a03, #f5cd6e);
+	--color-warning-bg: light-dark(#fdf0d2, #3f2e0b);
+	--color-attention: light-dark(#9a3412, #ffbd88);
+	--color-attention-bg: light-dark(#ffeddb, #3f2210);
+	--color-danger: light-dark(#b3261e, #ffb3ab);
+	--color-danger-bg: light-dark(#fde4e2, #4a1a17);
+	--color-running: light-dark(#5b3fb8, #c4b8f7);
+	--color-running-bg: light-dark(#ece8fb, #2a2347);
+	--color-merged: light-dark(#9c2f80, #e486c9);
+	--color-merged-bg: light-dark(#f8e3f2, #3d1a33);
+
+	/* Gordon's task statuses, each one tone (the board, the inbox, chips). */
+	--color-status-backlog: var(--color-neutral);
+	--color-status-backlog-bg: var(--color-neutral-bg);
+	--color-status-queued: var(--color-info);
+	--color-status-queued-bg: var(--color-info-bg);
+	--color-status-running: var(--color-success);
+	--color-status-running-bg: var(--color-success-bg);
+	--color-status-waiting-on-you: var(--color-warning);
+	--color-status-waiting-on-you-bg: var(--color-warning-bg);
+	--color-status-review: var(--color-info);
+	--color-status-review-bg: var(--color-info-bg);
+	--color-status-done: var(--color-neutral);
+	--color-status-done-bg: var(--color-neutral-bg);
+	--color-status-wont-do: var(--color-muted);
+	--color-status-wont-do-bg: var(--color-neutral-bg);
+
+	/* Code, logs and diffs (the live run, Lucarne's views). */
+	--color-code-bg: light-dark(#eef1f5, #111a22);
+	--color-diff-add: var(--color-success);
+	--color-diff-add-bg: var(--color-success-bg);
+	--color-diff-del: var(--color-danger);
+	--color-diff-del-bg: var(--color-danger-bg);
+	--color-diff-hunk: var(--color-info);
+	--color-diff-hunk-bg: var(--color-info-bg);
+
+	/* Charts (Sillage's timeline and costs): marks on a surface. Waiting,
+	   running and review also differ by pattern or text, never colour
+	   alone. */
+	--color-chart-event: var(--color-info);
+	--color-chart-running: var(--color-running);
+	--color-chart-waiting: var(--color-warning);
+	--color-chart-review: var(--color-attention);
+	--color-chart-success: var(--color-success);
+	--color-chart-failure: var(--color-danger);
+	--color-chart-merged: var(--color-merged);
+	--color-chart-unknown: light-dark(#75818d, #7f8c99);
+	--color-chart-selected: light-dark(#0f766e, #3fd0bd);
+	--color-chart-cursor: var(--color-link);
+	--color-chart-grid: light-dark(#d9e0e8, #2b3743);
+
+	/* Typography. */
+	--font-sans: system-ui, -apple-system, 'Segoe UI', Roboto, sans-serif;
+	--font-mono: ui-monospace, 'SF Mono', Menlo, Consolas, 'Liberation Mono', monospace;
+	--font-size-xs: 0.75rem;
+	--font-size-sm: 0.875rem;
+	--font-size-md: 1rem;
+	--font-size-lg: 1.25rem;
+	--font-size-xl: 1.5rem;
+	--line-height: 1.5;
+	--line-height-tight: 1.2;
+
+	/* Spacing, radii, the focus ring. */
+	--space-1: 0.25rem;
+	--space-2: 0.5rem;
+	--space-3: 0.75rem;
+	--space-4: 1rem;
+	--space-6: 1.5rem;
+	--space-8: 2rem;
+	--radius-sm: 4px;
+	--radius: 0.5rem;
+	--radius-pill: 999px;
+	--focus-ring: 2px solid var(--color-focus);
+	--focus-offset: 2px;
+
+	/* The shell. */
+	--nav-width: 13.75rem;
+	--page-narrow: 60rem;
+	--page-wide: 90rem;
+}
+
+/* The switch's choice wins over the system's. */
+:root[data-theme='light'] {
+	color-scheme: light;
+}
+:root[data-theme='dark'] {
+	color-scheme: dark;
+}
+
+body {
+	box-sizing: border-box;
+	min-height: 100vh;
+	margin: 0;
+	background: var(--color-bg);
+	color: var(--color-fg);
+	font-family: var(--font-sans);
+	font-size: var(--font-size-md);
+	line-height: var(--line-height);
+}
+
+h1,
+h2,
+h3 {
+	line-height: var(--line-height-tight);
+}
+h1 {
+	font-size: var(--font-size-xl);
+}
+h2 {
+	font-size: var(--font-size-lg);
+}
+h3 {
+	font-size: var(--font-size-md);
+}
+
+a {
+	color: var(--color-link);
+}
+
+code,
+pre,
+kbd {
+	font-family: var(--font-mono);
+	font-size: var(--font-size-sm);
+}
+pre {
+	background: var(--color-code-bg);
+	border-radius: var(--radius-sm);
+	padding: var(--space-2) var(--space-3);
+	overflow-x: auto;
+}
+
+:focus-visible {
+	outline: var(--focus-ring);
+	outline-offset: var(--focus-offset);
+}
+
+/* Form controls: the page's colours, never the browser's own. */
+button,
+input,
+select,
+textarea {
+	font: inherit;
+	color: var(--color-fg);
+	background: var(--color-surface);
+	border: 1px solid var(--color-control-border);
+	border-radius: var(--radius-sm);
+	padding: var(--space-1) var(--space-2);
+}
+button {
+	cursor: pointer;
+}
+button:disabled {
+	color: var(--color-muted);
+	cursor: default;
+}
+button.primary {
+	background: var(--color-accent);
+	border-color: var(--color-accent);
+	color: var(--color-on-accent);
+	font-weight: 600;
+}
+input[type='checkbox'],
+input[type='radio'] {
+	accent-color: var(--color-accent);
+	padding: 0;
+	border: none;
+}
+
+/* A card on the page. */
+.surface {
+	background: var(--color-surface);
+	border: 1px solid var(--color-border);
+	border-radius: var(--radius);
+	box-shadow: 0 1px 2px var(--color-shadow);
+	padding: var(--space-4) var(--space-6);
+}
+
+/* A small rounded label: a status, an agent, a mode. Its tone class sets
+   both colours. */
+.chip {
+	display: inline-block;
+	border-radius: var(--radius-pill);
+	padding: 0 var(--space-2);
+	font-size: var(--font-size-sm);
+	color: var(--color-neutral);
+	background: var(--color-neutral-bg);
+}
+.chip.info {
+	color: var(--color-info);
+	background: var(--color-info-bg);
+}
+.chip.success {
+	color: var(--color-success);
+	background: var(--color-success-bg);
+}
+.chip.warning {
+	color: var(--color-warning);
+	background: var(--color-warning-bg);
+}
+.chip.attention {
+	color: var(--color-attention);
+	background: var(--color-attention-bg);
+}
+.chip.danger {
+	color: var(--color-danger);
+	background: var(--color-danger-bg);
+}
+.chip.running {
+	color: var(--color-running);
+	background: var(--color-running-bg);
+}
+.chip.merged {
+	color: var(--color-merged);
+	background: var(--color-merged-bg);
+}

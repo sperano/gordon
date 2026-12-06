@@ -1,0 +1,130 @@
+package app
+
+import (
+	"bytes"
+	"context"
+	"io"
+	"log/slog"
+	"net"
+	"net/http"
+	"strings"
+	"sync"
+	"testing"
+	"testing/fstest"
+
+	"github.com/sperano/gordon/internal/config"
+	"github.com/sperano/gordon/internal/web"
+)
+
+const webIndex = "<!doctype html><title>gordon</title>"
+
+func webConfig() config.Web {
+	return config.Web{ListenAddr: "127.0.0.1:0", AdminAddr: "127.0.0.1:0", ShutdownGrace: testGrace}
+}
+
+// runWeb starts serveWeb and returns its listeners' addresses and a stop
+// function returning serveWeb's error. The server also stops when the test
+// ends, so a test that fails before calling stop leaks nothing.
+func runWeb(t *testing.T, files fstest.MapFS, log *slog.Logger) (map[string]string, func() error) {
+	t.Helper()
+	ctx, cancel := context.WithCancel(context.Background())
+	a := newAddrs(2)
+	done := make(chan error, 1)
+	go func() { done <- serveWeb(ctx, webConfig(), files, log, a.on) }()
+	stop := sync.OnceValue(func() error {
+		cancel()
+		return <-done
+	})
+	t.Cleanup(func() { _ = stop() })
+	return a.wait(t, 2), stop
+}
+
+func fetch(t *testing.T, url string) (int, string) {
+	t.Helper()
+	resp, err := http.Get(url)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer resp.Body.Close()
+	body, _ := io.ReadAll(resp.Body)
+	return resp.StatusCode, strings.TrimSpace(string(body))
+}
+
+func TestWebServesTheAppAndItsProbes(t *testing.T) {
+	addrs, stop := runWeb(t, fstest.MapFS{"index.html": {Data: []byte(webIndex)}}, slog.New(slog.DiscardHandler))
+	for _, path := range []string{"/", "/tasks/12"} {
+		if status, body := fetch(t, "http://"+addrs[ServerWeb]+path); status != http.StatusOK || body != webIndex {
+			t.Errorf("GET %s = %d %q, want the entry page", path, status, body)
+		}
+	}
+	if status, body := fetch(t, "http://"+addrs[ServerWeb]+PathReadyz); status != http.StatusOK || body != webIndex {
+		t.Errorf("public %s = %d %q, want the entry page (probes are on the admin listener)", PathReadyz, status, body)
+	}
+	if status, body := fetch(t, "http://"+addrs[ServerAdmin]+PathReadyz); status != http.StatusOK || body != "ready" {
+		t.Errorf("readyz = %d %q, want 200 ready", status, body)
+	}
+	if status, _ := fetch(t, "http://"+addrs[ServerAdmin]+PathMetrics); status != http.StatusOK {
+		t.Errorf("metrics = %d, want 200", status)
+	}
+	if err := stop(); err != nil {
+		t.Fatalf("serveWeb returned %v after its context ended, want nil", err)
+	}
+}
+
+func TestWebWithoutABuildIsNotReady(t *testing.T) {
+	var logs bytes.Buffer
+	addrs, _ := runWeb(t, fstest.MapFS{".gitkeep": {}}, untimedLog(&logs))
+	if status, body := fetch(t, "http://"+addrs[ServerAdmin]+PathReadyz); status != http.StatusServiceUnavailable ||
+		body != "web app not built" {
+		t.Errorf("readyz = %d %q, want 503 web app not built", status, body)
+	}
+	if status, body := fetch(t, "http://"+addrs[ServerWeb]+"/"); status != http.StatusServiceUnavailable ||
+		body != "web app not built" {
+		t.Errorf("GET / = %d %q, want 503 web app not built", status, body)
+	}
+	if first, _, _ := strings.Cut(logs.String(), "\n"); first != `{"level":"WARN","msg":"web app not built: every page answers 503"}` {
+		t.Errorf("first log line %q, want the not-built warning", first)
+	}
+}
+
+func TestWebReportsABusyAddress(t *testing.T) {
+	ln, err := net.Listen("tcp", "127.0.0.1:0")
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer ln.Close()
+	for name, cfg := range map[string]config.Web{
+		"admin listener: ": {ListenAddr: "127.0.0.1:0", AdminAddr: ln.Addr().String(), ShutdownGrace: testGrace},
+		"web listener: ":   {ListenAddr: ln.Addr().String(), AdminAddr: "127.0.0.1:0", ShutdownGrace: testGrace},
+	} {
+		err := serveWeb(context.Background(), cfg, fstest.MapFS{}, slog.New(slog.DiscardHandler), nil)
+		if err == nil || !strings.HasPrefix(err.Error(), name) {
+			t.Errorf("busy %s: %v, want an error starting with it", name, err)
+		}
+	}
+}
+
+func TestWebServesTheEmbeddedBuild(t *testing.T) {
+	ctx, cancel := context.WithCancel(context.Background())
+	a := newAddrs(2)
+	done := make(chan error, 1)
+	go func() { done <- Web(ctx, webConfig(), slog.New(slog.DiscardHandler), a.on) }()
+	addrs := a.wait(t, 2)
+	status, _ := fetch(t, "http://"+addrs[ServerWeb]+"/")
+	cancel()
+	if err := <-done; err != nil {
+		t.Fatalf("Web: %v", err)
+	}
+	// 200 with `npm run build` run in web/, 503 with only the placeholder.
+	h, err := web.New(web.Dist())
+	if err != nil {
+		t.Fatal(err)
+	}
+	want := http.StatusOK
+	if h.Built() != nil {
+		want = http.StatusServiceUnavailable
+	}
+	if status != want {
+		t.Fatalf("GET / of the embedded build = %d, want %d", status, want)
+	}
+}

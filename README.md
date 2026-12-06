@@ -9,10 +9,11 @@ replaced the webhook glue and its project × model × mode TaskSpawner
 fan-out. Kelos stays the execution
 engine; Sillage keeps usage history and Lucarne run inspection.
 
-The service runs as one image in three modes: `gordon receiver` (signed
+The service runs as one image in four modes: `gordon receiver` (signed
 webhook intake that stores each verified delivery before answering),
 `gordon worker` (fresh-state reads, routing, the action outbox and
-periodic reconciliation) and `gordon migrate` (schema and role grants).
+periodic reconciliation), `gordon web` (the web app, embedded in the
+binary) and `gordon migrate` (schema and role grants).
 Every dispatched run gets its Kelos Task, built from the trusted dispatch
 configuration, and the outbox submits it. The outbox also performs the
 Vikunja lifecycle's writes (start notices, drag-cancel, done cleanup,
@@ -61,14 +62,22 @@ labels, ntfy and auto-merge.
 | `internal/transcript` | What a decided delivery adds to its task's transcript: the task's creation, a Vikunja comment, an agent PR's comment, review (with the review bot's verdict) or opening and closing, a `/v2/` command, each with its source, kind and author (an agent reply Gordon's user posted is the named agent's); only for configured projects and repositories. |
 | `internal/settings` | Project settings from trusted configuration: each project's seed (default agent and its effort, mode `do`, common and stack reviewers, the agent's variant limit as slots) and the checks an edit through `/v2/` must pass. |
 | `internal/tasksync` | The task sync, on its interval (`GORDON_VIKUNJA_RECONCILE_INTERVAL`): derives each open task's typed row (mode, agent, flags, relations) from its Vikunja labels and assignees, never its status (a new row starts in the backlog, an existing one keeps Gordon's), reads the open rows the listing lacks one by one (done, deleted or moved; a bounded window that rotates each pass), and closes the open rows of tasks done in Vikunja as done (as won't do when they carry the `Won't Do` label) and of deleted or moved-out tasks as won't do. One replica runs a pass at a time (an advisory lock held from the reads to the writes). |
+| `internal/web` | The web mode's handler: the Svelte 5 app built from `web/` and embedded from `internal/web/dist` (`all:dist`; a binary built without it embeds only `.gitkeep`, answers every page 503 `web app not built` and is not ready). Every file of the build by path, the entry page for a client-side route (a path with no extension outside `assets/`), 404 for another missing file or any dotfile; `assets/` (content-hashed names) cached for a year, the rest revalidated by a SHA-256 ETag; a Content Security Policy of `'self'` only, so the build has no inline script or style. |
+| `web/` | The web app (Svelte 5, Vite, TypeScript): `src/app.css` is Gordon's one theme, the colour tokens that replace Vigie's, Sillage's and Lucarne's three sets, each declared once as `light-dark(<light>, <dark>)`; the system's scheme (`prefers-color-scheme`) by default, and a System / Light / Dark switch that stores the choice in `localStorage` (`gordon.theme`) and sets `data-theme` on `<html>` (`public/theme-init.js` applies it before the first paint). Components use the tokens, never a colour of their own (`npm run lint:colors`); `src/lib/tokens.test.ts` checks WCAG AA contrast of every pair the pages draw, in both schemes. |
 | `internal/metrics`, `internal/logging` | Prometheus metrics with fixed label sets; JSON logs with redaction. |
-| `internal/config`, `internal/app`, `cmd/gordon` | Environment configuration, the three modes, health, readiness and metrics. |
+| `internal/config`, `internal/app`, `cmd/gordon` | Environment configuration, the four modes, health, readiness and metrics. |
 
 ## Checks
 
 ```sh
 go build ./... && go vet ./... && go test ./...
+(cd web && npm ci && npm run check && npm test && npm run build)
 ```
+
+The Go checks pass without Node: the embedded app is then the
+placeholder. `npm run build` writes the app into `internal/web/dist`
+(ignored by git but for `.gitkeep`), so a Go build after it embeds the
+real app, as the image's does.
 
 The store, worker and service tests need Postgres: they skip without
 `GORDON_TEST_DATABASE_URL` (an admin URL that may create databases and
