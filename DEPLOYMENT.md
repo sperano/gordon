@@ -1,7 +1,7 @@
 # Deployment contract
 
 What a deployment of Gordon (Hollingsworth `helm/gordon`, Gordon 05) must
-provide. One image (`Dockerfile`), one binary, three modes chosen by the
+provide. One image (`Dockerfile`), one binary, four modes chosen by the
 first argument. Nothing here is deployed by this repository.
 
 ## Modes and identities
@@ -11,6 +11,7 @@ first argument. Nothing here is deployed by this repository.
 | `gordon migrate` | Job or init container, before each rollout | schema owner (DDL) | owner URL | none |
 | `gordon receiver` | Deployment behind the webhook ingress | receiver: `INSERT` on `inbox`, `SELECT (id, delivery_key)` on `inbox`, `SELECT` on `schema_migrations` and `schema_migrations_v2`, `SELECT` and `UPDATE` of a project's defaults (never `project` or `created_at`) on `project_settings`, `SELECT` of `id`, `vikunja_id` and the status fields (`project`, `title`, `status`, `mode`, `agent`, `effort`, `flag_local`, `flag_manual_steps`) on `tasks` (the `/v2/` transcript, status and commands) and `SELECT` on `transcript_entries` (the `/v2/` transcript); a `/v2/` command is an `inbox` row of source `command` | receiver URL, webhook keys, the `/v2/` token | none (no ServiceAccount token: `automountServiceAccountToken: false`) |
 | `gordon worker` | Deployment, no ingress (the agent MCP listener, when on, is reached in-cluster) | worker: `SELECT, INSERT` on `decisions`, `requests`, `runs`, `actions`, `run_completions`, `doing_entries`, `tasks`, `task_relations`, `project_settings` (the seed; never updated), `task_pull_requests` and `transcript_entries` (never updated: the transcript triggers on `runs`, `tasks` and `task_relations` insert as the worker too), `notice_posts`, and `UPDATE` of their mutable columns only (a request's outcome and `executed`, a run's state, rerun fields, built Task and observed Task (`task_exists`, `task_uid`, `phase`, `observed_at`), an action's queue columns, a task's Doing state (`entry`, `in_doing`, `updated_at`), a task row's fields (never `id`, `vikunja_id` or `created_at`), a notice record's comment and attempt (never its `key` or `target`); nothing on `decisions` and `run_completions`; `internal/store/grants.go` lists the exact columns); on `inbox` `SELECT`, `UPDATE` of its queue columns and `body`, and `INSERT` of its own synthetic deliveries (requeues, the GitHub reconciliations, its own start commands and agent commands: `source, delivery_key, request_key, kind, scope, headers, body`, never `body_digest`; and the agent commands its MCP server accepts; a row policy refuses any row but `source` `vikunja`, `github` or `command` with the `X-Gordon-Synthetic` header, or `command` with the `X-Gordon-Agent-Command` header); `DELETE` on `task_relations` (a relation removed in Vikunja) and `post_merge_steps` (declared steps a new declaration replaces) only, no DDL; a role distinct from the receiver's (`migrate` refuses one role for both) | worker URL, Vikunja read and write tokens, the GitHub App's keys, the ntfy token, the MCP signing key | `get`, `list`, `create` and `delete` (drag-cancel, superseded reviews) on `kelos.dev` `tasks` in `kelos-agents`; nothing else (no Secrets, no pods) |
+| `gordon web` | Deployment behind the owner's ingress (and its forward auth: the mode authenticates nobody) | none: no database URL yet | none | none (`automountServiceAccountToken: false`) |
 
 `gordon migrate` grants the receiver and worker roles (`GORDON_RECEIVER_ROLE`,
 `GORDON_WORKER_ROLE`) at every run, revoking first every right a role holds on Gordon's tables, so a role moved
@@ -40,11 +41,24 @@ Every mode:
 
 | Variable | Default | |
 |---|---|---|
-| `GORDON_DATABASE_URL_FILE` | required | Postgres URL of the mode's role |
-| `GORDON_ADMIN_ADDR` | `:9090` | `receiver` and `worker` only (`migrate` serves nothing): `/healthz`, `/readyz`, `/metrics` and the same under `/v1/` (same handlers; not exposed by the ingress) |
+| `GORDON_DATABASE_URL_FILE` | required (not read by `web`) | Postgres URL of the mode's role |
+| `GORDON_ADMIN_ADDR` | `:9090` | `receiver`, `worker` and `web` only (`migrate` serves nothing): `/healthz`, `/readyz`, `/metrics` and the same under `/v1/` (same handlers; not exposed by the ingress) |
 | `GORDON_LOG_LEVEL` | `info` | `debug`, `info`, `warn`, `error` |
 
 `migrate`: `GORDON_RECEIVER_ROLE`, `GORDON_WORKER_ROLE` (optional; empty grants nothing).
+
+`web` serves the web app embedded in the image (`internal/web`):
+
+| Variable | Default | |
+|---|---|---|
+| `GORDON_LISTEN_ADDR` | `:8080` | `GET`/`HEAD` of the app: its files, and the entry page for every client-side route; any other method 405 |
+| `GORDON_SHUTDOWN_GRACE` | `25s` | in-flight requests on SIGTERM |
+
+It reads no database, token or key, and authenticates nobody: put it
+behind the ingress's forward auth. Every answer carries a Content
+Security Policy allowing only the app's own origin (`default-src 'self'`,
+`frame-ancestors 'none'`), `X-Content-Type-Options: nosniff` and
+`Referrer-Policy: same-origin`.
 
 `receiver`:
 
@@ -767,7 +781,9 @@ behaviour.
 - Liveness `GET /healthz` (200 while the process serves).
 - Readiness `GET /readyz`: 503 while draining (after SIGTERM), when the
   database does not answer, or when either migration track is behind the
-  binary.
+  binary. `web` has no database: 503 `web app not built` when the image
+  embeds no app (a binary built without `npm run build`), otherwise
+  ready until it drains.
 - `GET /v2/health` on the receiver's public listener (`GORDON_LISTEN_ADDR`),
   not the admin one: JSON `{"status","reason","api","build","schema","required"}`.
   200 `ok` when the database answers and both tracks (`schema.v1`,

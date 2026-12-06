@@ -32,3 +32,8 @@ go.work.sum
 # Editor/IDE
 # .idea/
 # .vscode/
+
+# The web app's build output, embedded by internal/web; only the
+# placeholder that keeps go:embed compiling without Node is tracked.
+/internal/web/dist/*
+!/internal/web/dist/.gitkeep

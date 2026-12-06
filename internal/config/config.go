@@ -215,10 +215,15 @@ func quotedURL(name, v string) string {
 func (r *reader) common() Common {
 	c := Common{AdminAddr: r.str("GORDON_ADMIN_ADDR", DefaultAdminAddr)}
 	c.DatabaseURL = r.requiredSecret("GORDON_DATABASE_URL_FILE")
+	c.LogLevel = r.logLevel()
+	return c
+}
+
+// logLevel reads GORDON_LOG_LEVEL, info by default.
+func (r *reader) logLevel() slog.Level {
 	level, err := logging.ParseLevel(r.str("GORDON_LOG_LEVEL", "info"))
 	if err != nil {
 		r.fail("GORDON_LOG_LEVEL: %v", err)
 	}
-	c.LogLevel = level
-	return c
+	return level
 }

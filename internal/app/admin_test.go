@@ -123,3 +123,43 @@ func TestAdminRoutesGETOnly(t *testing.T) {
 		}
 	}
 }
+
+func TestReadinessWithoutAStore(t *testing.T) {
+	notBuilt := errors.New("web app not built")
+	cases := []struct {
+		name   string
+		check  func() error
+		drain  bool
+		status int
+		body   string
+	}{
+		{"no check", nil, false, http.StatusOK, "ready"},
+		{"check passes", func() error { return nil }, false, http.StatusOK, "ready"},
+		{"check fails", func() error { return notBuilt }, false, http.StatusServiceUnavailable, "web app not built"},
+		{"draining first", func() error { return notBuilt }, true, http.StatusServiceUnavailable, "draining"},
+	}
+	for _, c := range cases {
+		t.Run(c.name, func(t *testing.T) {
+			a := &Admin{Check: c.check, Metrics: metrics.New()}
+			if c.drain {
+				a.Drain()
+			}
+			if status, body := get(t, a.Handler(), PathReadyz); status != c.status || body != c.body {
+				t.Fatalf("readyz = %d %q, want %d %q", status, body, c.status, c.body)
+			}
+		})
+	}
+}
+
+func TestReadinessChecksBeforeTheStore(t *testing.T) {
+	a := &Admin{Store: fakeSchema{pingErr: errors.New("refused")}, Check: func() error { return errors.New("not built") },
+		Metrics: metrics.New()}
+	if status, body := get(t, a.Handler(), PathReadyz); status != http.StatusServiceUnavailable || body != "not built" {
+		t.Fatalf("readyz = %d %q, want 503 not built", status, body)
+	}
+	a.Check = func() error { return nil }
+	if status, body := get(t, a.Handler(), PathReadyz); status != http.StatusServiceUnavailable ||
+		body != "database unavailable" {
+		t.Fatalf("readyz = %d %q, want 503 database unavailable", status, body)
+	}
+}

@@ -8,6 +8,9 @@ import (
 )
 
 func TestUsage(t *testing.T) {
+	if want := "usage: gordon receiver|worker|web|migrate"; usage != want {
+		t.Errorf("usage = %q, want %q", usage, want)
+	}
 	for _, args := range [][]string{nil, {"serve"}, {"worker", "extra"}} {
 		var out, errOut bytes.Buffer
 		if code := run(context.Background(), args, func(string) string { return "" }, &out, &errOut); code != exitUsage {
@@ -27,5 +30,35 @@ func TestConfigErrorExitsWithItsReason(t *testing.T) {
 			!strings.Contains(out.String(), `"mode":"`+mode+`"`) {
 			t.Errorf("%s with no configuration: exit %d, log %s", mode, code, out.String())
 		}
+	}
+}
+
+func TestWebConfigErrorExitsWithItsReason(t *testing.T) {
+	var out bytes.Buffer
+	env := func(k string) string {
+		if k == "GORDON_LOG_LEVEL" {
+			return "loud"
+		}
+		return ""
+	}
+	code := run(context.Background(), []string{"web"}, env, &out, &out)
+	if code != exitFailed || !strings.Contains(out.String(), `GORDON_LOG_LEVEL: log level \"loud\"`) ||
+		!strings.Contains(out.String(), `"mode":"web"`) {
+		t.Errorf("web with a bad log level: exit %d, log %s", code, out.String())
+	}
+}
+
+func TestWebStartsAndStopsOnCancel(t *testing.T) {
+	ctx, cancel := context.WithCancel(context.Background())
+	cancel()
+	env := func(k string) string {
+		return map[string]string{"GORDON_LISTEN_ADDR": "127.0.0.1:0", "GORDON_ADMIN_ADDR": "127.0.0.1:0"}[k]
+	}
+	var out bytes.Buffer
+	if code := run(ctx, []string{"web"}, env, &out, &out); code != exitOK {
+		t.Fatalf("web stopped by its context: exit %d, log %s", code, out.String())
+	}
+	if !strings.Contains(out.String(), `"msg":"web started"`) {
+		t.Errorf("log %s, want the start line", out.String())
 	}
 }

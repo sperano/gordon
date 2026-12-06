@@ -1,7 +1,7 @@
 // Command gordon is Gordon's one binary. Its first argument picks the
 // mode: receiver (the public webhook intake), worker (decisions, actions
-// and reconciliation) or migrate (schema and role grants, as the schema
-// owner). Configuration is environment variables; see DEPLOYMENT.md.
+// and reconciliation), web (the embedded web app) or migrate (schema and
+// role grants, as the schema owner). Configuration is environment variables; see DEPLOYMENT.md.
 package main
 
 import (
@@ -25,7 +25,7 @@ const (
 	exitUsage  = 2
 )
 
-const usage = "usage: gordon receiver|worker|migrate"
+const usage = "usage: gordon receiver|worker|web|migrate"
 
 func main() {
 	ctx, stop := signal.NotifyContext(context.Background(), syscall.SIGTERM, syscall.SIGINT)
@@ -51,6 +51,11 @@ func run(ctx context.Context, args []string, env config.Getenv, stdout, stderr i
 		var cfg config.Worker
 		if cfg, err = config.LoadWorker(env); err == nil {
 			err = app.Worker(ctx, cfg, logger(stdout, cfg.LogLevel, args[0]), nil)
+		}
+	case "web":
+		var cfg config.Web
+		if cfg, err = config.LoadWeb(env); err == nil {
+			err = app.Web(ctx, cfg, logger(stdout, cfg.LogLevel, args[0]), nil)
 		}
 	case "migrate":
 		var cfg config.Migrate
