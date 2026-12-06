@@ -239,7 +239,7 @@ func TestTasksMatchGoldens(t *testing.T) {
 		{"implement-sonnet", taskUpdated(vikunjaTask(gordonID), "claude-sonnet"), run.VikunjaImplement, profile.ModeImplement},
 		{"implement-puckdb", taskUpdated(vikunjaTask(puckdbID), "claude-opus"), run.VikunjaImplement, profile.ModeImplement},
 		{"discuss", taskUpdated(vikunjaTask(gordonID, "discuss"), "claude-opus"), run.VikunjaDiscuss, profile.ModeDiscuss},
-		{"followup", commentCreated(vikunjaTask(gordonID, "in progress")), run.VikunjaFollowUp, profile.ModeFollowUp},
+		{"followup", commentCreated(vikunjaTask(gordonID, "pr open")), run.VikunjaFollowUp, profile.ModeFollowUp},
 		{"followup-answer", commentCreated(vikunjaTask(gordonID)), run.VikunjaFollowUpAnswer, profile.ModeAnswer},
 		{"followup-discuss", commentCreated(vikunjaTask(gordonID, "discuss")), run.VikunjaFollowUpDiscuss, profile.ModeDiscuss},
 		{"pr-followup", prComment(), run.PRFollowUp, profile.ModeFollowUp},

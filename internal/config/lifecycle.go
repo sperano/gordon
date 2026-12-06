@@ -14,11 +14,10 @@ type Lifecycle struct {
 	// this stage. Re-read on every write, so a rotated Secret applies
 	// without a restart.
 	WriteTokenFile string
-	// ReconcileInterval paces the Vikunja reconciliation and the task
-	// sync (0: both off).
-	ReconcileInterval time.Duration
-	// Lookback and RedispatchAfter bound the owner requests recovered.
-	Lookback, RedispatchAfter time.Duration
+	// TaskSyncInterval paces the task sync (0: off). It is still read
+	// from GORDON_VIKUNJA_RECONCILE_INTERVAL, the name of the deleted
+	// Vikunja reconciliation it shared.
+	TaskSyncInterval time.Duration
 	// The start and failure notices' private links.
 	LucarneURL, LucarneCluster, SillageURL string
 	// VerboseStart posts the full Vikunja start notice instead of the
@@ -32,24 +31,13 @@ const (
 	StartNoticeVerbose = "verbose"
 )
 
-// Lifecycle defaults.
-const (
-	DefaultFollowUpLookback = 12 * time.Hour
-	DefaultRedispatchAfter  = 2 * time.Minute
-)
-
 func (r *reader) lifecycle() Lifecycle {
 	l := Lifecycle{WriteTokenFile: r.optionalSecretFile("GORDON_VIKUNJA_WRITE_TOKEN_FILE"),
-		ReconcileInterval: r.offDuration("GORDON_VIKUNJA_RECONCILE_INTERVAL"),
-		Lookback:          r.duration("GORDON_FOLLOWUP_LOOKBACK", DefaultFollowUpLookback),
-		RedispatchAfter:   r.duration("GORDON_FOLLOWUP_REDISPATCH_AFTER", DefaultRedispatchAfter),
-		LucarneURL:        r.optionalURL("GORDON_LUCARNE_URL"),
-		LucarneCluster:    r.str("GORDON_LUCARNE_CLUSTER", ""),
-		SillageURL:        r.optionalURL("GORDON_SILLAGE_URL"),
-		VerboseStart:      r.startNotice()}
-	if l.RedispatchAfter >= l.Lookback {
-		r.fail("GORDON_FOLLOWUP_REDISPATCH_AFTER %s must be below GORDON_FOLLOWUP_LOOKBACK %s", l.RedispatchAfter, l.Lookback)
-	}
+		TaskSyncInterval: r.offDuration("GORDON_VIKUNJA_RECONCILE_INTERVAL"),
+		LucarneURL:       r.optionalURL("GORDON_LUCARNE_URL"),
+		LucarneCluster:   r.str("GORDON_LUCARNE_CLUSTER", ""),
+		SillageURL:       r.optionalURL("GORDON_SILLAGE_URL"),
+		VerboseStart:     r.startNotice()}
 	return l
 }
 
@@ -83,7 +71,7 @@ func (r *reader) optionalURL(name string) string {
 }
 
 // checkWriter refuses a worker without a token to write to Vikunja with
-// (its claims, labels and notices would queue for ever) or without the
+// (its labels, notices and status labels would queue for ever) or without the
 // policy its notices key on.
 func (r *reader) checkWriter(c Worker) {
 	if c.Lifecycle.WriteTokenFile == "" {
@@ -94,13 +82,11 @@ func (r *reader) checkWriter(c Worker) {
 
 // checkLifecyclePolicy refuses an empty policy field the Vikunja families
 // need: Gordon's own user (without it no notice is trusted, so each is
-// posted again), the web base its links and chain notices match on, and
-// the reaction that withdraws a request.
+// posted again) and the web base its links and chain notices match on.
 func (r *reader) checkLifecyclePolicy(p profile.Policy) {
 	for _, f := range []struct{ name, value string }{
 		{"vikunja_service_user", p.VikunjaServiceUser},
 		{"vikunja_web_url", p.VikunjaWebURL},
-		{"cancel_reaction", p.CancelReaction},
 	} {
 		if f.value == "" {
 			r.fail("GORDON_ROUTING_CONFIG_FILE policy %s is empty: Gordon's Vikunja notices need it", f.name)

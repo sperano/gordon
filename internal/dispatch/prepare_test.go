@@ -121,7 +121,7 @@ func withReviewPod(edit func(*dispatch.Pod), reason string) unbuildable {
 func TestUnbuildableTaskRejectsTheFamily(t *testing.T) {
 	cases := map[string]unbuildable{
 		"no template": {func(c *dispatch.Config) { delete(c.Families, run.VikunjaFollowUp) },
-			commentCreated(vikunjaTask(gordonID, "in progress")), "task-spec-no-task-template"},
+			commentCreated(vikunjaTask(gordonID, "pr open")), "task-spec-no-task-template"},
 		"missing variable": {func(c *dispatch.Config) {
 			f := c.Families[run.VikunjaImplement]
 			f.Prompt = "Task {{.task}} for {{.nobody}}"

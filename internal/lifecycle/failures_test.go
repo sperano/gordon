@@ -16,7 +16,6 @@ type queued struct {
 	inbox   int64
 	family  run.Family
 	actions []string
-	newer   bool
 }
 
 func (q *queued) QueueRunActions(_ context.Context, inboxID int64, family run.Family, _ string, actions []action.Action) error {
@@ -26,8 +25,6 @@ func (q *queued) QueueRunActions(_ context.Context, inboxID int64, family run.Fa
 	}
 	return nil
 }
-
-func (q *queued) NewerRun(context.Context, string, []run.Family) (bool, error) { return q.newer, nil }
 
 func TestFailures(t *testing.T) {
 	failed := store.ObservedRun{Name: "vikunja-gordon-claude-opus-5", InboxID: 3, Family: run.VikunjaImplement,
@@ -43,22 +40,24 @@ func TestFailures(t *testing.T) {
 		name  string
 		r     store.ObservedRun
 		phase string
-		newer bool
 		want  []string
 	}{
-		{"failed", failed, kelos.PhaseFailed, false, []string{
+		{"failed", failed, kelos.PhaseFailed, []string{
 			"post-notice:vikunja/task/5:failed:vikunja-gordon-claude-opus-5|vikunja-gordon-claude-opus-5",
-			"add-label:vikunja/task/5:agent-error|", "add-label:vikunja/task/5:action-needed|unless-done"}},
-		{"succeeded implementation", failed, kelos.PhaseSucceeded, false, nil},
-		{"answered discussion", discuss, kelos.PhaseSucceeded, false,
-			[]string{"add-label:vikunja/task/5:action-needed|unless-done"}},
-		{"discussion asked again since", discuss, kelos.PhaseSucceeded, true, nil},
-		{"review run", review, kelos.PhaseFailed, false, nil},
-		{"run without a task", untasked, kelos.PhaseFailed, false, nil},
+			"add-label:vikunja/task/5:agent-error|"}},
+		{"failed discussion", discuss, kelos.PhaseFailed, []string{
+			"post-notice:vikunja/task/5:failed:vikunja-discuss-gordon-claude-opus-5|vikunja-discuss-gordon-claude-opus-5",
+			"add-label:vikunja/task/5:agent-error|"}},
+		{"succeeded implementation", failed, kelos.PhaseSucceeded, nil},
+		// The run's end leaves the task waiting on the owner
+		// (submit.RunStatus): no action-needed label.
+		{"answered discussion", discuss, kelos.PhaseSucceeded, nil},
+		{"review run", review, kelos.PhaseFailed, nil},
+		{"run without a task", untasked, kelos.PhaseFailed, nil},
 	}
 	for _, c := range cases {
 		t.Run(c.name, func(t *testing.T) {
-			q := &queued{newer: c.newer}
+			q := &queued{}
 			f := &Failures{Store: q, Policy: profile.Defaults().Policy}
 			if err := f.Finished(context.Background(), c.r, kelos.Task{Status: &kelos.Status{Phase: c.phase}}); err != nil {
 				t.Fatal(err)

@@ -191,7 +191,7 @@ func IsGitHubRequest(text, trigger string) bool { return isRequest(text, trigger
 // ImplicitVikunjaRequest reports whether a Vikunja comment without the
 // trigger is a request on its fresh task t (policy implicit_requests):
 // the owner's, on a task with one agent assignee, not done and without
-// the no-agent label. The router and the reconciliation both use it.
+// the no-agent label.
 func (r Router) ImplicitVikunjaRequest(author, body string, t event.Task) bool {
 	p := r.Config.Policy
 	return p.ImplicitRequests && author == p.VikunjaOwner && !isRequest(body, p.Trigger, true) &&

@@ -151,9 +151,9 @@ func stepsNotice(task int64, kind, id, text string) action.Action {
 
 // postMergeSteps decides the steps of the task's latest merge on each of
 // its updates: nothing while a step runs or waits for its ArgoCD
-// Application (or its sync is unread); the waiting-for-your-go notice (and the action-needed
-// label) before the first step ran; the next step's run once the one
-// before it succeeded; the failure notice (and the label) once a step
+// Application (or its sync is unread); the waiting-for-your-go notice
+// before the first step ran; the next step's run once the one
+// before it succeeded; the failure notice once a step
 // failed, never retried; and once every step succeeded, the done notice,
 // the task marked done and the merge-close labels off.
 func (r Router) postMergeSteps(proj profile.Project, t event.Task, st State, led Ledger) (FamilyDecision, bool) {
@@ -185,20 +185,11 @@ func (r Router) postMergeSteps(proj profile.Project, t event.Task, st State, led
 	return fd, true
 }
 
-// needsAttention is the action-needed label, unless the task carries it.
-func (r Router) needsAttention(t event.Task) []action.Action {
-	l := r.Config.Policy.ActionNeededLabel
-	if l == "" || t.HasLabel(l) {
-		return nil
-	}
-	return []action.Action{action.New(action.AddLabel, action.VikunjaTask(t.ID), l)}
-}
-
 // stepsWaiting announces the merge's steps waiting for the owner's go.
 func (r Router) stepsWaiting(fd *FamilyDecision, t event.Task, m StepsMerge) {
 	text := notice.StepsWaitingText(noticeMerge(m), stepLines(m), r.goCommand())
 	fd.Outcome = Act
-	fd.Actions = append(r.needsAttention(t), stepsNotice(t.ID, notice.StepsWaiting, m.SHA, text))
+	fd.Actions = []action.Action{stepsNotice(t.ID, notice.StepsWaiting, m.SHA, text)}
 }
 
 // stepFailed announces step i's failed attempt, once per attempt.
@@ -206,7 +197,7 @@ func (r Router) stepFailed(fd *FamilyDecision, t event.Task, m StepsMerge, i int
 	s := m.Steps[i]
 	text := notice.StepsFailedText(noticeMerge(m), s.Position, len(m.Steps), stepLine(s.Step), r.goCommand())
 	fd.Outcome = Act
-	fd.Actions = append(r.needsAttention(t), stepsNotice(t.ID, notice.StepsFailed, s.Run.Name, text))
+	fd.Actions = []action.Action{stepsNotice(t.ID, notice.StepsFailed, s.Run.Name, text)}
 }
 
 // stepsDone announces every step done and finishes the task as a merge
@@ -248,7 +239,7 @@ func (r Router) stepRun(fd *FamilyDecision, proj profile.Project, t event.Task, 
 
 // cmdRunSteps is the owner's go: the next step of the task's latest
 // merge runs (the first, or a failed one again), unless one runs or waits
-// for its ArgoCD Application; action-needed comes off.
+// for its ArgoCD Application.
 func (r Router) cmdRunSteps(fd *FamilyDecision, proj profile.Project, t event.Task, st State, led Ledger) *FamilyDecision {
 	if !r.Config.PostMergeSteps.Enabled() {
 		refuse(fd, ReasonStepsOff)
@@ -283,8 +274,5 @@ func (r Router) cmdRunSteps(fd *FamilyDecision, proj profile.Project, t event.Ta
 		return nil
 	}
 	fd.Outcome = Act
-	if l := r.Config.Policy.ActionNeededLabel; l != "" && t.HasLabel(l) {
-		fd.Actions = append(fd.Actions, action.New(action.RemoveLabel, action.VikunjaTask(t.ID), l))
-	}
 	return &steps
 }

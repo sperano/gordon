@@ -124,8 +124,7 @@ func (r Router) taskUpdated(ev event.Event, st State, led Ledger) Decision {
 		func() (FamilyDecision, bool) { return r.doingUnassigned(proj, fresh, mv) },
 		func() (FamilyDecision, bool) { return r.dragCancel(proj, fresh, led, mv) },
 		func() (FamilyDecision, bool) { return r.doneClose(proj, fresh, led) },
-		func() (FamilyDecision, bool) { return r.queuedCleanup(proj, fresh, led) },
-		func() (FamilyDecision, bool) { return r.chain(proj, st) },
+		func() (FamilyDecision, bool) { return r.chain(proj, st, led) },
 		func() (FamilyDecision, bool) { return r.pushCatchUp(fresh, st.PushHead) },
 		func() (FamilyDecision, bool) { return r.postMergeSteps(proj, fresh, st, led) },
 	} {
@@ -141,8 +140,8 @@ func (r Router) taskUpdated(ev event.Event, st State, led Ledger) Decision {
 
 // unconfiguredDone ignores a task of an unconfigured project, but a done
 // one still requeues the configured tasks it blocked (blockers count in
-// any project) and its configured parents. An unread one requeues nothing:
-// the reconciliation is the backstop.
+// any project) and its configured parents. An unread one requeues
+// nothing.
 func (r Router) unconfiguredDone(ev event.Event, st State) Decision {
 	dec := Decision{Outcome: Ignore, Reason: ReasonProjectNotConfigured}
 	if st.Task != nil && st.Task.Done {
@@ -157,7 +156,7 @@ func (r Router) unconfiguredDone(ev event.Event, st State) Decision {
 // on each update (waitingStart); a card dragged back to the backlog
 // starts nothing. Eligible
 // from the task row's status and the fresh task, and waiting while a task
-// blocking it is open; a dispatched run claims the task once submitted.
+// blocking it is open; a dispatched run is announced once submitted.
 func (r Router) agentStart(proj profile.Project, ev event.Event, fresh event.Task, led Ledger, mv move) FamilyDecision {
 	family, mode, refused := r.startMode(proj, fresh)
 	fd := r.family(family, proj.Name)
@@ -190,7 +189,7 @@ func (r Router) agentStart(proj profile.Project, ev event.Event, fresh event.Tas
 	id := run.Identity{Family: family, Project: proj.Name, Variant: variant, TaskID: fresh.ID,
 		Ops: mode == profile.ModeOps, AWSApply: mode == profile.ModeAWSApply, AnsibleApply: mode == profile.ModeAnsibleApply}
 	if rn, submit, ok := r.submit(&fd, led, id, profile.Request{Project: proj.Name, Variant: variant, Mode: mode}); ok {
-		r.claim(&fd, fresh, rn, submit, DetailClaim)
+		r.announce(&fd, fresh, rn, submit)
 	}
 	return fd
 }
@@ -218,7 +217,7 @@ func (r Router) projectOf(sent int64, fresh *event.Task) (p profile.Project, ok,
 }
 
 // submit resolves and deduplicates one run; on success fd dispatches it
-// and submit is its submission, which the run's claim waits for.
+// and submit is its submission, which the run's start notice waits for.
 func (r Router) submit(fd *FamilyDecision, led Ledger, id run.Identity, req profile.Request) (Run, action.Action, bool) {
 	if reason, dup := existing(led, id.Name()); dup {
 		fd.Outcome, fd.Reason = Duplicate, reason

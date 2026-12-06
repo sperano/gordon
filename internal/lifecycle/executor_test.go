@@ -10,7 +10,6 @@ import (
 
 	"github.com/sperano/gordon/internal/action"
 	"github.com/sperano/gordon/internal/notice"
-	"github.com/sperano/gordon/internal/route"
 	"github.com/sperano/gordon/internal/run"
 	"github.com/sperano/gordon/internal/store"
 	"github.com/sperano/gordon/internal/worker"
@@ -212,49 +211,16 @@ func TestQueuedDiscussStartFailsPermanently(t *testing.T) {
 	}
 }
 
-// TestClaimLabelSkipsADraggedCard: a claim's in-progress label is not
-// added once the card went back to the backlog (or the task is done).
-func TestClaimLabelSkipsADraggedCard(t *testing.T) {
-	f := newFake(t)
-	f.board()
-	f.put(Task{ID: 5, ProjectID: 3, Buckets: []Bucket{f.buckets[1][0]}})
-	ex := executor(f, nil)
-	claim := action.New(action.AddLabel, action.VikunjaTask(5), "in progress")
-	claim.Detail = route.DetailClaim
-	if err := ex.Execute(ctx, claim); err != nil || len(labels(f.get(5))) != 0 {
-		t.Fatalf("claim on a dragged card: %v, labels %v", err, labels(f.get(5)))
-	}
-	f.put(Task{ID: 5, ProjectID: 3, Buckets: []Bucket{f.buckets[1][1]}})
-	if err := ex.Execute(ctx, claim); err != nil || !slices.Equal(labels(f.get(5)), []string{"in progress"}) {
-		t.Fatalf("claim in Doing: %v, labels %v", err, labels(f.get(5)))
-	}
-	if err := ex.Execute(ctx, claim); err != nil || len(f.get(5).Labels) != 1 {
-		t.Fatalf("repeated claim: %v, labels %v", err, labels(f.get(5)))
-	}
-	f.put(Task{ID: 5, ProjectID: 3, Done: true, Buckets: []Bucket{f.buckets[1][1]}})
-	if err := ex.Execute(ctx, claim); err != nil || len(labels(f.get(5))) != 0 {
-		t.Fatalf("claim on a done task in Doing: %v, labels %v", err, labels(f.get(5)))
-	}
-}
-
+// TestLabelConditions: a removal takes off every label of the title; a
+// title Gordon cannot see is permanent.
 func TestLabelConditions(t *testing.T) {
 	f := newFake(t)
 	f.board()
-	f.put(Task{ID: 5, ProjectID: 3, Labels: []Label{{ID: 1, Title: "in progress"}}})
+	f.put(Task{ID: 5, ProjectID: 3, Labels: []Label{{ID: 1, Title: "in progress"}, {ID: 9, Title: "in progress"}}})
 	ex := executor(f, nil)
-	ifDone := action.New(action.RemoveLabel, action.VikunjaTask(5), "in progress")
-	ifDone.Detail = route.DetailIfDone
-	if err := ex.Execute(ctx, ifDone); err != nil || len(f.get(5).Labels) != 1 {
-		t.Fatalf("removal from a reopened task: %v, labels %v", err, labels(f.get(5)))
-	}
-	f.put(Task{ID: 5, ProjectID: 3, Done: true, Labels: []Label{{ID: 1, Title: "in progress"}, {ID: 9, Title: "in progress"}}})
-	if err := ex.Execute(ctx, ifDone); err != nil || len(f.get(5).Labels) != 0 {
-		t.Fatalf("removal from a done task: %v, labels %v", err, labels(f.get(5)))
-	}
-	unlessDone := action.New(action.AddLabel, action.VikunjaTask(5), "action-needed")
-	unlessDone.Detail = route.DetailUnlessDone
-	if err := ex.Execute(ctx, unlessDone); err != nil || len(f.get(5).Labels) != 0 {
-		t.Fatalf("owner inbox label on a done task: %v, labels %v", err, labels(f.get(5)))
+	removal := action.New(action.RemoveLabel, action.VikunjaTask(5), "in progress")
+	if err := ex.Execute(ctx, removal); err != nil || len(f.get(5).Labels) != 0 {
+		t.Fatalf("removal: %v, labels %v", err, labels(f.get(5)))
 	}
 	missing := action.New(action.AddLabel, action.VikunjaTask(5), "no-such-label")
 	if err := ex.Execute(ctx, missing); !worker.IsPermanent(err) {
@@ -418,7 +384,9 @@ func TestMarkDone(t *testing.T) {
 	}
 }
 
-// TestUnansweredAndStop renders the notices that read the task now.
+// TestUnansweredAndStop renders the notices: the unanswered one reads
+// the task now; the stop notice names the deleted Tasks and says nothing
+// of an in-progress label the task still carries.
 func TestUnansweredAndStop(t *testing.T) {
 	f := newFake(t)
 	f.put(Task{ID: 5, ProjectID: 3, Labels: []Label{{ID: 1, Title: "in progress"}},
@@ -434,11 +402,33 @@ func TestUnansweredAndStop(t *testing.T) {
 	if len(cs) != 2 || !strings.Contains(cs[0].Comment, `<a href="#comment-9">`) ||
 		!strings.Contains(cs[0].Comment, "(<code>claude-opus</code>, <code>gpt-sol</code>)") ||
 		!strings.Contains(cs[1].Comment, "<code>a</code>, <code>b</code>") ||
-		!strings.Contains(cs[1].Comment, "LABEL COULD NOT BE REMOVED") {
+		strings.Contains(cs[1].Comment, "LABEL COULD NOT BE REMOVED") {
 		t.Fatalf("comments %+v", cs)
 	}
 	if err := ex.Execute(ctx, action.Notice(action.VikunjaTask(5), notice.Unanswered, "bad")); !worker.IsPermanent(err) {
 		t.Fatalf("malformed detail: %v, want permanent", err)
+	}
+}
+
+// TestStopNoticeByKind pins that a drag-cancel's stop notice says the
+// card moved and a cancel command's, which moves no card, says to send
+// the start command instead.
+func TestStopNoticeByKind(t *testing.T) {
+	for _, c := range []struct {
+		kind, want string
+	}{
+		{notice.Stop, notice.StopText("To-Do", "Doing", []string{"a", "b"})},
+		{notice.CancelStop, notice.CancelText("/gordon", []string{"a", "b"})},
+	} {
+		f := newFake(t)
+		f.put(Task{ID: 5, ProjectID: 3})
+		a := action.Notice(action.VikunjaTask(5), c.kind, "a,b")
+		if err := executor(f, nil).Execute(ctx, a); err != nil {
+			t.Fatal(err)
+		}
+		if cs := f.comments[5]; len(cs) != 1 || cs[0].Comment != c.want+notice.ActionMarker(a.Key) {
+			t.Errorf("%s: comments %+v, want %q", c.kind, cs, c.want)
+		}
 	}
 }
 

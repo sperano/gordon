@@ -4,8 +4,10 @@ import (
 	"reflect"
 	"slices"
 	"strconv"
+	"strings"
 	"testing"
 
+	"github.com/sperano/gordon/internal/action"
 	"github.com/sperano/gordon/internal/event"
 	"github.com/sperano/gordon/internal/replay"
 	"github.com/sperano/gordon/internal/route"
@@ -109,12 +111,12 @@ func TestDragCancelIsAMoveOutOfDoing(t *testing.T) {
 	d := r.Decide(updated(t, task(5, 136, nil)), route.State{Task: backlog}, led)
 	fd, _ := familyOf(d, run.VikunjaDragCancel)
 	expectFamily(t, fd, run.VikunjaDragCancel, route.Act, "")
-	want := []string{"cancel-run:vikunja/task/5", "remove-label:vikunja/task/5:in progress", "post-notice:vikunja/task/5:stop:" + runName}
+	want := []string{"cancel-run:vikunja/task/5", "post-notice:vikunja/task/5:stop:" + runName}
 	if got := keys(fd.Actions); !slices.Equal(got, want) {
 		t.Fatalf("actions %v, want %v", got, want)
 	}
-	if fd.Actions[0].Detail != runName || fd.Actions[1].After != fd.Actions[0].Key || fd.Actions[2].After != fd.Actions[1].Key {
-		t.Errorf("actions %+v: want the run cancelled, then the label, then the notice", fd.Actions)
+	if fd.Actions[0].Detail != runName || fd.Actions[1].After != fd.Actions[0].Key {
+		t.Errorf("actions %+v: want the run cancelled, then the notice", fd.Actions)
 	}
 	if d.StatusChange == nil || d.StatusChange.Status != route.StatusBacklog {
 		t.Errorf("status change %+v, want backlog", d.StatusChange)
@@ -169,36 +171,29 @@ func TestDragCancelFromTheRow(t *testing.T) {
 }
 
 // TestDoneCloses pins the close a task marked done sends: its live agent
-// runs cancelled, then the in-progress and action-needed labels taken off
-// while it is still done, whatever labels it carries.
+// runs cancelled, and nothing for a done task with none (no label of
+// Gordon's state to take off, whatever it carries).
 func TestDoneCloses(t *testing.T) {
 	r := router()
-	done := &event.Task{ID: 5, ProjectID: 136, Done: true, Buckets: []string{"Done"}}
+	done := &event.Task{ID: 5, ProjectID: 136, Done: true, Labels: []string{"in progress", "action-needed"}, Buckets: []string{"Done"}}
 	d := r.Decide(updated(t, task(5, 136, nil)), route.State{Task: done}, replay.Ledger{})
-	fd, _ := familyOf(d, run.VikunjaDoneCleanup)
-	expectFamily(t, fd, run.VikunjaDoneCleanup, route.Act, "")
-	want := []string{"remove-label:vikunja/task/5:in progress", "remove-label:vikunja/task/5:action-needed"}
-	if got := keys(fd.Actions); !slices.Equal(got, want) {
-		t.Fatalf("actions %v, want %v", got, want)
+	if fd, ok := familyOf(d, run.VikunjaDoneCleanup); ok {
+		t.Fatalf("a done task with no live run closed: %+v", fd)
 	}
-	for _, a := range fd.Actions {
-		if a.Detail != route.DetailIfDone || a.After != "" {
-			t.Errorf("%s: detail %q after %q, want if-done and nothing to wait for", a.Key, a.Detail, a.After)
-		}
+	if keys := replay.WriteKeys(d); slices.ContainsFunc(keys, func(k string) bool { return strings.HasPrefix(k, "remove-label:") }) {
+		t.Fatalf("a done task's decision removed labels: %v", keys)
 	}
 
 	live := route.RunRecord{Name: "vik-5-sillage-impl-opus", Active: true, Exists: true, Family: run.VikunjaImplement, TaskID: 5}
 	d = r.Decide(updated(t, task(5, 136, nil)), route.State{Task: done}, replay.Ledger{Runs: []route.RunRecord{live}})
-	fd, _ = familyOf(d, run.VikunjaDoneCleanup)
-	want = append([]string{"cancel-run:vikunja/task/5"}, want...)
-	if got := keys(fd.Actions); !slices.Equal(got, want) {
-		t.Fatalf("with a live run: actions %v, want %v", got, want)
-	}
-	if fd.Actions[0].Detail != live.Name || fd.Actions[1].After != fd.Actions[0].Key || fd.Actions[2].After != fd.Actions[0].Key {
-		t.Errorf("actions %+v: want the run cancelled, then each label", fd.Actions)
+	fd, _ := familyOf(d, run.VikunjaDoneCleanup)
+	expectFamily(t, fd, run.VikunjaDoneCleanup, route.Act, "")
+	want := []action.Action{{Key: "cancel-run:vikunja/task/5", Kind: action.CancelRun, Target: action.VikunjaTask(5), Detail: live.Name}}
+	if !reflect.DeepEqual(fd.Actions, want) {
+		t.Fatalf("with a live run: actions %+v, want %+v", fd.Actions, want)
 	}
 	if _, ok := familyOf(r.Decide(updated(t, task(5, 136, nil)), route.State{Task: fresh(5, 136, nil, "claude-opus")},
-		replay.Ledger{}), run.VikunjaDoneCleanup); ok {
+		replay.Ledger{Runs: []route.RunRecord{live}}), run.VikunjaDoneCleanup); ok {
 		t.Error("an open task was closed")
 	}
 }

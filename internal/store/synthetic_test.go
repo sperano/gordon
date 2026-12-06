@@ -11,7 +11,7 @@ import (
 )
 
 // TestSyntheticRefusesIDsTheRouterRefuses: Vikunja's data can carry a
-// task or comment id that is not positive; building its delivery fails
+// task id that is not positive; building its delivery fails
 // instead of panicking the worker.
 func TestSyntheticRefusesIDsTheRouterRefuses(t *testing.T) {
 	syn := event.Synthetic{Reconcile: "request"}
@@ -19,13 +19,6 @@ func TestSyntheticRefusesIDsTheRouterRefuses(t *testing.T) {
 		if _, err := store.TaskUpdate(id, 3, syn); !errors.Is(err, event.ErrMalformed) {
 			t.Errorf("TaskUpdate(%d) = %v, want ErrMalformed", id, err)
 		}
-		c := event.TaskComment{ID: id, Body: "/gordon go", Author: "owner"}
-		if _, err := store.CommentCreated(7, 3, c, syn); !errors.Is(err, event.ErrMalformed) {
-			t.Errorf("CommentCreated(comment %d) = %v, want ErrMalformed", id, err)
-		}
-	}
-	if _, err := store.CommentCreated(0, 3, event.TaskComment{ID: 9, Author: "owner"}, syn); !errors.Is(err, event.ErrMalformed) {
-		t.Errorf("CommentCreated(task 0) = %v, want ErrMalformed", err)
 	}
 	d, err := store.TaskUpdate(7, 3, syn)
 	if err != nil || d.RequestKey != "vikunja/task/7" || d.Headers[store.SyntheticHeader] != store.SyntheticReconcile {

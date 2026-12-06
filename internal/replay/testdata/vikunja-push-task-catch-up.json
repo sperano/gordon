@@ -78,27 +78,6 @@
         "reason": "task-done"
       },
       {
-        "family": "vikunja-done-cleanup",
-        "project": "dotfiles",
-        "outcome": "act",
-        "actions": [
-          {
-            "key": "remove-label:vikunja/task/5001:in progress",
-            "kind": "remove-label",
-            "target": "vikunja/task/5001",
-            "value": "in progress",
-            "detail": "if-done"
-          },
-          {
-            "key": "remove-label:vikunja/task/5001:action-needed",
-            "kind": "remove-label",
-            "target": "vikunja/task/5001",
-            "value": "action-needed",
-            "detail": "if-done"
-          }
-        ]
-      },
-      {
         "family": "push-task-catch-up",
         "project": "dotfiles",
         "outcome": "act",

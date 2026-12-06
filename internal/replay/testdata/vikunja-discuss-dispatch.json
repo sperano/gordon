@@ -93,22 +93,6 @@
             "target": "kelos/kelos-agents/vik-4201-puckdb-discuss-astra"
           },
           {
-            "key": "add-label:vikunja/task/4201:in progress",
-            "kind": "add-label",
-            "target": "vikunja/task/4201",
-            "value": "in progress",
-            "detail": "claim",
-            "after": "submit-task:kelos/kelos-agents/vik-4201-puckdb-discuss-astra"
-          },
-          {
-            "key": "move-bucket:vikunja/task/4201:Doing",
-            "kind": "move-bucket",
-            "target": "vikunja/task/4201",
-            "value": "Doing",
-            "detail": "claim",
-            "after": "submit-task:kelos/kelos-agents/vik-4201-puckdb-discuss-astra"
-          },
-          {
             "key": "post-notice:vikunja/task/4201:start:vik-4201-puckdb-discuss-astra",
             "kind": "post-notice",
             "target": "vikunja/task/4201",

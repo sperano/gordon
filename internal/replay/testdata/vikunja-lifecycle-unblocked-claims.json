@@ -1,5 +1,5 @@
 {
-  "description": "A task whose start waited for its cross-project blocker (its row queued, its card staying in Doing) is requeued once the blocker got done: it is submitted, then claimed: in progress, Doing, the agent-error label off, the start notice.",
+  "description": "A task whose start waited for its cross-project blocker (its row queued, its card staying in Doing) is requeued once the blocker got done: it is submitted, then announced: the agent-error label off, the start notice; no in-progress label, no move.",
   "delivery": {
     "source": "vikunja",
     "body": {
@@ -106,26 +106,10 @@
             "target": "kelos/kelos-agents/vik-4111-hollingsworth-impl-opus"
           },
           {
-            "key": "add-label:vikunja/task/4111:in progress",
-            "kind": "add-label",
-            "target": "vikunja/task/4111",
-            "value": "in progress",
-            "detail": "claim",
-            "after": "submit-task:kelos/kelos-agents/vik-4111-hollingsworth-impl-opus"
-          },
-          {
             "key": "remove-label:vikunja/task/4111:agent-error",
             "kind": "remove-label",
             "target": "vikunja/task/4111",
             "value": "agent-error",
-            "after": "submit-task:kelos/kelos-agents/vik-4111-hollingsworth-impl-opus"
-          },
-          {
-            "key": "move-bucket:vikunja/task/4111:Doing",
-            "kind": "move-bucket",
-            "target": "vikunja/task/4111",
-            "value": "Doing",
-            "detail": "claim",
             "after": "submit-task:kelos/kelos-agents/vik-4111-hollingsworth-impl-opus"
           },
           {

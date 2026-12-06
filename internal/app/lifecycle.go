@@ -167,43 +167,17 @@ func finishHooks(cfg config.Worker, s *store.Store) []submit.FinishHook {
 		&submit.StepLogs{Store: s, Projects: cfg.Routing.Projects}, &submit.RunStatus{Store: s}}
 }
 
-// vikunjaReconciler is the Vikunja reconciliation, nil when it is off.
-func vikunjaReconciler(cfg config.Worker, s *store.Store, vikunja upstream.Vikunja, m *metrics.Metrics,
-	log *slog.Logger) *lifecycle.Reconciler {
-	l := cfg.Lifecycle
-	if l.ReconcileInterval <= 0 {
-		return nil
-	}
-	return &lifecycle.Reconciler{Tasks: vikunja, Inbox: s, Held: s, Config: cfg.Routing,
-		Lookback: l.Lookback, After: l.RedispatchAfter, Metrics: m, Log: log.With("pass", "vikunja-reconcile")}
-}
-
-// startVikunjaReconcile runs the Vikunja reconciliation in g, when it is on.
-func startVikunjaReconcile(g *group, cfg config.Worker, s *store.Store, vikunja upstream.Vikunja, m *metrics.Metrics,
-	log *slog.Logger) {
-	vr := vikunjaReconciler(cfg, s, vikunja, m, log)
-	if vr == nil {
-		return
-	}
-	g.Go(func(ctx context.Context) error {
-		worker.Every(ctx, cfg.Lifecycle.ReconcileInterval, func(ctx context.Context) { vr.Once(ctx) }) //nolint:errcheck // logged and counted
-		return nil
-	})
-}
-
-// taskSyncer is the task sync, nil when the Vikunja reconciliation that
-// paces it is off.
+// taskSyncer is the task sync, nil when its interval is off.
 func taskSyncer(cfg config.Worker, s *store.Store, vikunja upstream.Vikunja, m *metrics.Metrics,
 	log *slog.Logger) *tasksync.Syncer {
-	if cfg.Lifecycle.ReconcileInterval <= 0 {
+	if cfg.Lifecycle.TaskSyncInterval <= 0 {
 		return nil
 	}
 	return &tasksync.Syncer{Vikunja: vikunja, Store: s, Config: cfg.Routing, Metrics: m,
 		Log: log.With("pass", "task-sync")}
 }
 
-// startTaskSync runs the task sync in g, on the Vikunja reconciliation's
-// interval, when it is on.
+// startTaskSync runs the task sync in g, on its interval, when it is on.
 func startTaskSync(g *group, cfg config.Worker, s *store.Store, vikunja upstream.Vikunja, m *metrics.Metrics,
 	log *slog.Logger) {
 	ts := taskSyncer(cfg, s, vikunja, m, log)
@@ -211,7 +185,7 @@ func startTaskSync(g *group, cfg config.Worker, s *store.Store, vikunja upstream
 		return
 	}
 	g.Go(func(ctx context.Context) error {
-		worker.Every(ctx, cfg.Lifecycle.ReconcileInterval, func(ctx context.Context) { ts.Once(ctx) }) //nolint:errcheck // logged and counted
+		worker.Every(ctx, cfg.Lifecycle.TaskSyncInterval, func(ctx context.Context) { ts.Once(ctx) }) //nolint:errcheck // logged and counted
 		return nil
 	})
 }

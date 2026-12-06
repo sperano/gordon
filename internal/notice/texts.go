@@ -139,21 +139,23 @@ func links(run, activity string) string {
 	return "<p>" + strings.Join(out, " / ") + "</p>"
 }
 
-// StopText is drag_cancel.stopped_comment.
-func StopText(backlog, start string, names []string, labelNote string) string {
-	tasks := make([]string, len(names))
-	for i, n := range names {
-		tasks[i] = code(n)
-	}
-	return fmt.Sprintf("<p>THE CARD MOVED TO %s. THE AGENT IS OFF THE CASE. KELOS TASKS DELETED: %s.%s "+
-		"MOVE THE CARD BACK TO %s TO START A NEW AGENT. ANYTHING THE STOPPED ONE PUSHED STAYS ON THE "+
-		"TASK'S BRANCH. CATCH YOU LATER.</p>", code(backlog), strings.Join(tasks, ", "), labelNote, code(start)) +
+// stoppedTail is the end every stop notice shares.
+const stoppedTail = "ANYTHING THE STOPPED ONE PUSHED STAYS ON THE TASK'S BRANCH. CATCH YOU LATER.</p>"
+
+// StopText is drag_cancel.stopped_comment: the card moved out of Doing.
+func StopText(backlog, start string, names []string) string {
+	return fmt.Sprintf("<p>THE CARD MOVED TO %s. THE AGENT IS OFF THE CASE. KELOS TASKS DELETED: %s. "+
+		"MOVE THE CARD BACK TO %s TO START A NEW AGENT. "+stoppedTail, code(backlog), codes(names), code(start)) +
 		Marker(Stop, "")
 }
 
-// LabelKeptNote is drag_cancel's sentence when the label stayed.
-func LabelKeptNote(label string) string {
-	return fmt.Sprintf(" THE %s LABEL COULD NOT BE REMOVED; REMOVE IT BEFORE MOVING THE CARD BACK.", code(label))
+// CancelText is the stop notice of a cancel command, which moves no
+// card: a start command starts a new agent wherever the card is. It
+// carries the stop marker.
+func CancelText(trigger string, names []string) string {
+	return fmt.Sprintf("<p>CANCELLED. THE AGENT IS OFF THE CASE. KELOS TASKS DELETED: %s. "+
+		"SEND %s TO START A NEW AGENT. "+stoppedTail, codes(names), code(trigger+" start")) +
+		Marker(Stop, "")
 }
 
 // UnansweredText is unanswered_notice.notice_text with its reasons.
@@ -171,9 +173,9 @@ func UnansweredText(trigger string, comment int64, reasons []string) string {
 
 // FailedInfo is what a failure notice shows.
 type FailedInfo struct {
-	Task, Message, InProgressLabel, ErrorLabel, Namespace string
-	FollowUp                                              bool
-	RunURL                                                string
+	Task, Message, ErrorLabel, Namespace string
+	FollowUp                             bool
+	RunURL                               string
 }
 
 // FailedText is report_failures.failed_comment from what Gordon knows:
@@ -200,13 +202,9 @@ func retrySteps(f FailedInfo) string {
 	if f.FollowUp {
 		return "COMMENT AGAIN: A NEW COMMENT STARTS A NEW FOLLOW-UP"
 	}
-	edit := "EDIT THIS TASK"
-	if f.InProgressLabel != "" {
-		edit = fmt.Sprintf("REMOVE %s FROM THIS TASK (EDIT IT IF IT HAS NONE)", code(f.InProgressLabel))
-	}
 	del := code(fmt.Sprintf("kubectl -n %s delete task %s", f.Namespace, f.Task))
-	return fmt.Sprintf("DELETE THE FAILED TASK (%s, OR WAIT FOR ITS TTL), THEN %s. MOVING THE CARD STARTS "+
-		"NOTHING WHILE THE FAILED TASK IS THERE", del, edit)
+	return fmt.Sprintf("DELETE THE FAILED TASK (%s, OR WAIT FOR ITS TTL), THEN EDIT THIS TASK. MOVING THE CARD "+
+		"STARTS NOTHING WHILE THE FAILED TASK IS THERE", del)
 }
 
 // truncate is report_failures.truncate: whitespace collapsed, cut with "…".

@@ -56,8 +56,8 @@ func TestTextsGolden(t *testing.T) {
 			ActivityURL: "https://sillage.example/task/vikunja.example/1626"}),
 		"start_link_fu_discuss": StartLinkText(StartInfo{Task: "vikunja-fu-gordon-1626-c9", Model: "m", Effort: "high",
 			FollowUp: true, Discuss: true, SourceComment: 9}),
-		"stop":                 StopText("To-Do", "Doing", []string{"vikunja-a-claude-opus-5", "vikunja-a-claude-opus-5-retry1"}, ""),
-		"stop_kept":            StopText("To-Do", "Doing", []string{"n"}, LabelKeptNote("in progress")),
+		"stop":                 StopText("To-Do", "Doing", []string{"vikunja-a-claude-opus-5", "vikunja-a-claude-opus-5-retry1"}),
+		"cancel_stop":          CancelText("/gordon", []string{"vikunja-a-claude-opus-5"}),
 		"unanswered":           unanswered(77, nil, "no-agent-assignee"),
 		"unanswered_two":       unanswered(78, []string{"claude-opus", "gpt-sol"}, "multiple-agent-assignees"),
 		"chain_started":        c.StartedText(sub, "claude-opus", false),
@@ -139,12 +139,12 @@ func TestMergedPRs(t *testing.T) {
 
 func TestFailedText(t *testing.T) {
 	got := FailedText(FailedInfo{Task: "vikunja-g-claude-opus-5", Message: "Job   has\nreached the backoff limit",
-		InProgressLabel: "in progress", ErrorLabel: "agent-error", Namespace: "kelos-agents"})
+		ErrorLabel: "agent-error", Namespace: "kelos-agents"})
 	for _, part := range []string{
 		"<p>KELOS TASK <code>vikunja-g-claude-opus-5</code> FAILED. LABELLED <code>agent-error</code> UNTIL THE NEXT ATTEMPT STARTS.</p>",
 		"<p>THE LAST WORD: <code>Job has reached the backoff limit</code></p>",
 		"<code>kubectl -n kelos-agents delete task vikunja-g-claude-opus-5</code>",
-		"REMOVE <code>in progress</code> FROM THIS TASK",
+		"(<code>kubectl -n kelos-agents delete task vikunja-g-claude-opus-5</code>, OR WAIT FOR ITS TTL), THEN EDIT THIS TASK. MOVING THE CARD STARTS NOTHING WHILE THE FAILED TASK IS THERE.",
 		"<!-- kelos:failed -->",
 	} {
 		if !strings.Contains(got, part) {

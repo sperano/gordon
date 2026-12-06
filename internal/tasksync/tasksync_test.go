@@ -36,16 +36,9 @@ type fakeVikunja struct {
 	reads   []int64
 }
 
-func (f *fakeVikunja) Tasks(_ context.Context, filter string, comments bool) ([]upstream.ListedTask, error) {
-	if comments {
-		return nil, errors.New("comments asked for")
-	}
+func (f *fakeVikunja) Tasks(_ context.Context, filter string) ([]event.Task, error) {
 	f.filters = append(f.filters, filter)
-	out := make([]upstream.ListedTask, len(f.listed))
-	for i, t := range f.listed {
-		out[i] = upstream.ListedTask{Task: t}
-	}
-	return out, f.listErr
+	return f.listed, f.listErr
 }
 
 func (f *fakeVikunja) Task(_ context.Context, id int64) (event.Task, error) {

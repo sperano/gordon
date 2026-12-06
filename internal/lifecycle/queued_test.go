@@ -3,7 +3,6 @@ package lifecycle
 import (
 	"context"
 	"errors"
-	"maps"
 	"reflect"
 	"slices"
 	"strings"
@@ -11,7 +10,6 @@ import (
 
 	"github.com/sperano/gordon/internal/action"
 	"github.com/sperano/gordon/internal/notice"
-	"github.com/sperano/gordon/internal/profile"
 	"github.com/sperano/gordon/internal/route"
 	"github.com/sperano/gordon/internal/run"
 	"github.com/sperano/gordon/internal/store"
@@ -51,23 +49,17 @@ func (q *queueLog) HoldNotices(_ context.Context, inboxID int64, name, kind stri
 	return len(keys), last, q.noticeErr
 }
 
-func queuedPolicy() profile.Policy {
-	p := profile.Defaults().Policy
-	p.QueuedLabel = queuedLabel
-	return p
-}
-
 var limitHold = notice.Hold{Run: runName, Reason: notice.HoldLimit, Variant: "claude-opus", Running: 2, Limit: 2}
 
 func TestHoldsQueueTheHoldOnItsRun(t *testing.T) {
 	q := &queueLog{}
-	h := &Holds{Store: q, Policy: queuedPolicy()}
+	h := &Holds{Store: q}
 	r := store.SubmitRun{Name: runName, InboxID: 9, Family: run.VikunjaFollowUp, Project: "hollingsworth", TaskID: 5,
 		CommentID: 7}
 	if err := h.Held(ctx, r, limitHold); err != nil {
 		t.Fatal(err)
 	}
-	want := []queuedCall{{9, run.VikunjaQueued, "hollingsworth", route.HoldActions(queuedPolicy(), 5, 7, limitHold, 0)}}
+	want := []queuedCall{{9, run.VikunjaQueued, "hollingsworth", route.HoldActions(5, 7, limitHold, 0)}}
 	if acts := want[0].actions; acts[len(acts)-1].Kind != action.React {
 		t.Fatalf("a held follow-up's actions end with %+v, want its request's ⏳", acts[len(acts)-1])
 	}
@@ -90,7 +82,7 @@ var branchHold = notice.Hold{Run: runName, Reason: notice.HoldBranch, Branch: "k
 // seq; a new reason, back to an earlier one included, takes the next.
 func TestHoldsNumberEachChangedHold(t *testing.T) {
 	q := &queueLog{}
-	h := &Holds{Store: q, Policy: queuedPolicy()}
+	h := &Holds{Store: q}
 	r := store.SubmitRun{Name: runName, InboxID: 9, Family: run.VikunjaImplement, Project: "hollingsworth", TaskID: 5}
 	busier := limitHold
 	busier.Running = 3
@@ -102,7 +94,7 @@ func TestHoldsNumberEachChangedHold(t *testing.T) {
 		if err := h.Held(ctx, r, s.hold); err != nil {
 			t.Fatal(err)
 		}
-		if got, want := q.calls[i].actions, route.HoldActions(queuedPolicy(), 5, 0, s.hold, s.seq); !reflect.DeepEqual(got, want) {
+		if got, want := q.calls[i].actions, route.HoldActions(5, 0, s.hold, s.seq); !reflect.DeepEqual(got, want) {
 			t.Fatalf("deferral %d queued\n%+v\nwant\n%+v", i, got, want)
 		}
 	}
@@ -113,7 +105,7 @@ func TestHoldsNumberEachChangedHold(t *testing.T) {
 // hold again posts none.
 func TestChangedHoldPostsANewNotice(t *testing.T) {
 	q := &queueLog{}
-	h := &Holds{Store: q, Policy: queuedPolicy()}
+	h := &Holds{Store: q}
 	ex, f := heldExecutor(t, store.RunSubmitting)
 	r := store.SubmitRun{Name: runName, InboxID: 9, Family: run.VikunjaImplement, TaskID: 5}
 	var notes []action.Action
@@ -121,16 +113,16 @@ func TestChangedHoldPostsANewNotice(t *testing.T) {
 		if err := h.Held(ctx, r, hold); err != nil {
 			t.Fatal(err)
 		}
-		note := q.calls[len(q.calls)-1].actions[1]
+		note := q.calls[len(q.calls)-1].actions[0]
 		if err := ex.Execute(ctx, note); err != nil {
 			t.Fatal(err)
 		}
 		notes = append(notes, note)
 	}
 	want := []string{
-		notice.QueuedText(limitHold, queuedLabel) + notice.ActionMarker(notes[0].Key),
-		notice.QueuedText(branchHold, queuedLabel) + notice.ActionMarker(notes[1].Key),
-		notice.QueuedText(limitHold, queuedLabel) + notice.ActionMarker(notes[3].Key),
+		notice.QueuedText(limitHold) + notice.ActionMarker(notes[0].Key),
+		notice.QueuedText(branchHold) + notice.ActionMarker(notes[1].Key),
+		notice.QueuedText(limitHold) + notice.ActionMarker(notes[3].Key),
 	}
 	var got []string
 	for _, c := range f.comments[5] {
@@ -144,6 +136,8 @@ func TestChangedHoldPostsANewNotice(t *testing.T) {
 	}
 }
 
+// TestHoldsSkipRunsOfNoTask: a run of no Vikunja task (a review, or one
+// with no task id) queues nothing.
 func TestHoldsSkipRunsOfNoTask(t *testing.T) {
 	q := &queueLog{}
 	runs := []store.SubmitRun{
@@ -151,178 +145,46 @@ func TestHoldsSkipRunsOfNoTask(t *testing.T) {
 		{Name: runName, InboxID: 9, Family: run.VikunjaImplement},
 	}
 	for _, r := range runs {
-		if err := (&Holds{Store: q, Policy: queuedPolicy()}).Held(ctx, r, limitHold); err != nil {
+		if err := (&Holds{Store: q}).Held(ctx, r, limitHold); err != nil {
 			t.Fatal(err)
 		}
-		if err := (&Holds{Store: q, Policy: queuedPolicy()}).Unsubmitted(ctx, store.ObservedRun{Name: r.Name,
-			InboxID: r.InboxID, Family: r.Family, TaskID: r.TaskID}); err != nil {
-			t.Fatal(err)
-		}
-	}
-	implement := store.SubmitRun{Name: runName, InboxID: 9, Family: run.VikunjaImplement, TaskID: 5}
-	off := &Holds{Store: q, Policy: profile.Defaults().Policy}
-	if err := off.Held(ctx, implement, limitHold); err != nil {
-		t.Fatal(err)
-	}
-	if err := off.Unsubmitted(ctx, store.ObservedRun{Name: runName, InboxID: 9, Family: run.VikunjaImplement, TaskID: 5}); err != nil {
-		t.Fatal(err)
 	}
 	if len(q.calls) != 0 {
-		t.Fatalf("queued %+v for runs of no task or with no queued label, want nothing", q.calls)
+		t.Fatalf("queued %+v for runs of no task, want nothing", q.calls)
 	}
 }
 
-func TestHoldsReleaseAnUnsubmittedRun(t *testing.T) {
-	q := &queueLog{}
-	h := &Holds{Store: q, Policy: queuedPolicy()}
-	if err := h.Unsubmitted(ctx, store.ObservedRun{Name: runName, InboxID: 9, Family: run.VikunjaDiscuss,
-		Project: "hollingsworth", TaskID: 5}); err != nil {
-		t.Fatal(err)
-	}
-	release, _ := route.ReleaseAction(queuedPolicy(), 5, runName)
-	want := []queuedCall{{9, run.VikunjaQueued, "hollingsworth", []action.Action{release}}}
-	if !reflect.DeepEqual(q.calls, want) {
-		t.Fatalf("queued %+v, want %+v", q.calls, want)
-	}
-}
-
-// heldExecutor is the Vikunja executor with the queued label on, task 5
-// open and the run in state.
+// heldExecutor is the Vikunja executor with task 5 open and the run in
+// state.
 func heldExecutor(t *testing.T, state string) (*Executor, *fakeVikunja) {
 	f := newFake(t)
 	f.board()
-	f.labels = append(f.labels, Label{ID: queuedLabelID, Title: queuedLabel})
 	f.put(Task{ID: 5, ProjectID: 3})
 	rs := runs{}
 	if state != "" {
 		rs[runName] = store.RunInfo{Name: runName, Family: run.VikunjaImplement, State: state}
 	}
-	ex := executor(f, rs)
-	ex.Policy.QueuedLabel = queuedLabel
-	return ex, f
-}
-
-func TestHeldLabelOnlyWhileTheRunIsHeld(t *testing.T) {
-	label := route.HoldActions(queuedPolicy(), 5, 0, limitHold, 0)[0]
-	cases := map[string]struct {
-		state string
-		done  bool
-		want  []string
-	}{
-		"held":        {store.RunSubmitting, false, []string{queuedLabel}},
-		"started":     {"active", false, nil},
-		"stopped":     {store.RunFinished, false, nil},
-		"unknown run": {"", false, nil},
-		"done task":   {store.RunSubmitting, true, nil},
-	}
-	for name, c := range cases {
-		t.Run(name, func(t *testing.T) {
-			ex, f := heldExecutor(t, c.state)
-			f.tasks[5].Done = c.done
-			if err := ex.Execute(ctx, label); err != nil {
-				t.Fatal(err)
-			}
-			if got := labels(f.get(5)); !slices.Equal(got, c.want) {
-				t.Fatalf("labels %v, want %v", got, c.want)
-			}
-		})
-	}
-}
-
-// startingRuns is runs whose run reads as submitting once, then as
-// started: its Task created while the queued label was being added.
-type startingRuns struct {
-	runs
-	reads int
-}
-
-func (r *startingRuns) RunInfo(ctx context.Context, name string) (store.RunInfo, error) {
-	i, err := r.runs.RunInfo(ctx, name)
-	if r.reads++; r.reads > 1 {
-		i.State = "active"
-	}
-	return i, err
-}
-
-// TestHeldLabelTakenOffWhenTheRunStartsMeanwhile: a run started while
-// its queued label was added loses the label again (its removal may have
-// run first), unless another run of the task is still held.
-func TestHeldLabelTakenOffWhenTheRunStartsMeanwhile(t *testing.T) {
-	label := route.HoldActions(queuedPolicy(), 5, 0, limitHold, 0)[0]
-	other := store.RunInfo{Name: "vikunja-fu-hollingsworth-5-c9", Family: run.VikunjaFollowUp,
-		Identity: run.Identity{TaskID: 5}, State: store.RunSubmitting}
-	for name, c := range map[string]struct {
-		others runs
-		want   []string
-	}{
-		"alone":              {runs{}, nil},
-		"another run held":   {runs{other.Name: other}, []string{queuedLabel}},
-		"another task's run": {runs{other.Name: {Name: other.Name, Family: run.VikunjaFollowUp, Identity: run.Identity{TaskID: 6}, State: store.RunSubmitting}}, nil},
-	} {
-		t.Run(name, func(t *testing.T) {
-			ex, f := heldExecutor(t, store.RunSubmitting)
-			rs := ex.Runs.(runs)
-			maps.Copy(rs, c.others)
-			ex.Runs = &startingRuns{runs: rs}
-			if err := ex.Execute(ctx, label); err != nil {
-				t.Fatal(err)
-			}
-			if got := labels(f.get(5)); !slices.Equal(got, c.want) {
-				t.Fatalf("labels %v, want %v", got, c.want)
-			}
-		})
-	}
-}
-
-// TestUnheldRemovalWaitsForTheOtherHeldRun: a held run's removal leaves
-// the queued label while another run of the task is still held.
-func TestUnheldRemovalWaitsForTheOtherHeldRun(t *testing.T) {
-	removal := route.HoldActions(queuedPolicy(), 5, 0, limitHold, 0)[2]
-	release, _ := route.ReleaseAction(queuedPolicy(), 5, runName)
-	other := "vikunja-fu-hollingsworth-5-c9"
-	for name, c := range map[string]struct {
-		state string
-		want  []string
-	}{
-		"other held":    {store.RunSubmitting, []string{queuedLabel}},
-		"other started": {"active", nil},
-		"no other run":  {"", nil},
-	} {
-		for _, a := range []action.Action{removal, release} {
-			t.Run(name+" "+a.Key, func(t *testing.T) {
-				ex, f := heldExecutor(t, "active")
-				f.tasks[5].Labels = []Label{{ID: queuedLabelID, Title: queuedLabel}}
-				if c.state != "" {
-					ex.Runs.(runs)[other] = store.RunInfo{Name: other, Family: run.VikunjaFollowUp,
-						Identity: run.Identity{TaskID: 5}, State: c.state}
-				}
-				if err := ex.Execute(ctx, a); err != nil {
-					t.Fatal(err)
-				}
-				if got := labels(f.get(5)); !slices.Equal(got, c.want) {
-					t.Fatalf("labels %v, want %v", got, c.want)
-				}
-			})
-		}
-	}
+	return executor(f, rs), f
 }
 
 func TestHeldNoticeOnlyWhileTheRunIsHeld(t *testing.T) {
-	note := route.HoldActions(queuedPolicy(), 5, 0, limitHold, 0)[1]
+	note := route.HoldActions(5, 0, limitHold, 0)[0]
 	ex, f := heldExecutor(t, store.RunSubmitting)
 	if err := ex.Execute(ctx, note); err != nil {
 		t.Fatal(err)
 	}
-	want := notice.QueuedText(limitHold, queuedLabel) + notice.ActionMarker(note.Key)
+	want := notice.QueuedText(limitHold) + notice.ActionMarker(note.Key)
 	if cs := f.comments[5]; len(cs) != 1 || cs[0].Comment != want {
 		t.Fatalf("comments %+v, want the one hold notice %q", cs, want)
 	}
 	if err := ex.Execute(ctx, note); err != nil || len(f.comments[5]) != 1 {
 		t.Fatalf("a repeated hold notice: %v, %d comments; want still one", err, len(f.comments[5]))
 	}
-	started, f := heldExecutor(t, "active")
-	if err := started.Execute(ctx, note); err != nil || len(f.comments[5]) != 0 {
-		t.Fatalf("the notice of a started run: %v, %d comments; want none", err, len(f.comments[5]))
+	for _, state := range []string{"active", store.RunFinished, ""} { // "": a run Gordon does not know
+		gone, f := heldExecutor(t, state)
+		if err := gone.Execute(ctx, note); err != nil || len(f.comments[5]) != 0 {
+			t.Fatalf("the notice of a run %q: %v, %d comments; want none", state, err, len(f.comments[5]))
+		}
 	}
 	bad := note
 	bad.Key, bad.Detail = note.Key+":bad", "nonsense"

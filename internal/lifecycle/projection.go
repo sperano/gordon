@@ -60,6 +60,18 @@ func (e *Executor) projectApplied(ctx context.Context, a action.Action) (bool, e
 	return done, err
 }
 
+// rowStatus is the status of the Vikunja task's row, "" when it has none.
+func (e *Executor) rowStatus(ctx context.Context, id int64) (store.TaskStatus, error) {
+	_, row, err := e.Tasks.TaskByVikunjaID(ctx, id)
+	switch {
+	case errors.Is(err, pgx.ErrNoRows):
+		return "", nil
+	case err != nil:
+		return "", fmt.Errorf("reading the task row: %w", err)
+	}
+	return row.Status, nil
+}
+
 // projectionState is the fresh task and whether its projection of
 // status has nothing left to write, given the task row's status (""
 // when it has no row, which has nothing to project). The row decides

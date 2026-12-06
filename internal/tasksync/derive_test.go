@@ -14,18 +14,15 @@ const (
 	hollingsworthID = 3
 	taskID          = 40
 	opsLabel        = "ops"
-	queuedLabel     = "queued"
 	awsLabel        = "aws-apply"
 	ansibleLabel    = "ansible-apply"
 )
 
-// config is the defaults with the ops mode on for hollingsworth and a
-// queued label.
+// config is the defaults with the label modes on for hollingsworth.
 func config() profile.Config {
 	cfg := profile.Defaults()
 	cfg.Policy.OpsLabel, cfg.Policy.OpsOwner = opsLabel, "eric"
 	cfg.Policy.OpsProjects = []string{"hollingsworth"}
-	cfg.Policy.QueuedLabel = queuedLabel
 	cfg.Policy.AWSApplyLabel, cfg.Policy.AWSApplyOwner = awsLabel, "eric"
 	cfg.Policy.AWSApplyProjects = []string{"hollingsworth"}
 	cfg.Policy.AnsibleApplyLabel, cfg.Policy.AnsibleApplyOwner = ansibleLabel, "eric"
@@ -103,7 +100,7 @@ func TestDeriveLeavesTheStatus(t *testing.T) {
 	for name, tk := range map[string]event.Task{
 		"won't do":      {Done: true, Labels: []string{route.WontDoLabel}},
 		"action needed": {Labels: []string{"action-needed", "pr open"}, Buckets: []string{"Review"}},
-		"queued":        {Labels: []string{"in progress", queuedLabel}, Buckets: []string{"Doing"}},
+		"queued":        {Labels: []string{"in progress", "queued"}, Buckets: []string{"Doing"}},
 		"projected":     {Labels: []string{"gordon:running"}, Buckets: []string{"Doing"}},
 	} {
 		tk.ID, tk.ProjectID = taskID, hollingsworthID

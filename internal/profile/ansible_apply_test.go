@@ -108,8 +108,6 @@ func TestValidateAnsibleApply(t *testing.T) {
 			"policy ansible_apply_owner is required with ansible_apply_label: only the owner's events start an ansible-apply run"},
 		"discuss label": {func(c *Config) { c.Policy.AnsibleApplyLabel = c.Policy.DiscussLabel },
 			`policy ansible_apply_label "discuss" is already policy discuss_label`},
-		"queued label": {func(c *Config) { c.Policy.QueuedLabel = ansibleApplyLabel },
-			`policy ansible_apply_label "ansible-apply" is already policy queued_label`},
 		"the ops label": {func(c *Config) { c.Policy.AnsibleApplyLabel = opsLabel },
 			`policy ansible_apply_label "ops" is already policy ops_label`},
 		"the aws-apply label": {func(c *Config) { c.Policy.AnsibleApplyLabel = awsApplyLabel },

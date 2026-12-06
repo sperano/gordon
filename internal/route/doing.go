@@ -51,7 +51,7 @@ func (r Router) move(t event.Task, led Ledger) move {
 
 // doingUnassigned explains a card that just entered Doing with no agent
 // user assigned, which would otherwise start nothing silently: one notice
-// per entry (keyed by it) and the action-needed label. A task the start
+// per entry (keyed by it). A task the start
 // skips for another reason gets none: done, already in progress,
 // no-agent, or a chain parent (whose own no-agent notice says it).
 func (r Router) doingUnassigned(proj profile.Project, t event.Task, mv move) (FamilyDecision, bool) {
@@ -61,14 +61,9 @@ func (r Router) doingUnassigned(proj profile.Project, t event.Task, mv move) (Fa
 	if b := r.startBlocker(t, mv.status); b == nil || b.reason != ReasonNoAgentAssignee {
 		return FamilyDecision{}, false
 	}
-	p, fd, target := r.Config.Policy, r.family(run.VikunjaDoingUnassigned, proj.Name), action.VikunjaTask(t.ID)
-	post := action.Notice(target, notice.DoingUnassigned, strconv.Itoa(mv.mark.Entry))
+	fd := r.family(run.VikunjaDoingUnassigned, proj.Name)
+	post := action.Notice(action.VikunjaTask(t.ID), notice.DoingUnassigned, strconv.Itoa(mv.mark.Entry))
 	fd.Outcome, fd.Reason, fd.Actions = Act, ReasonNoAgentAssignee, []action.Action{post}
-	if l := p.ActionNeededLabel; l != "" && !t.HasLabel(l) {
-		label := action.New(action.AddLabel, target, l)
-		label.Detail = DetailUnlessDone
-		fd.Actions = append(fd.Actions, label.WaitFor(post))
-	}
 	return fd, true
 }
 

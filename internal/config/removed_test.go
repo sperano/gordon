@@ -26,8 +26,9 @@ func TestWorkerRequiresItsWriters(t *testing.T) {
 }
 
 // TestWorkerIgnoresRemovedSettings: a deployment still setting shadow
-// mode, the ownership table, the read-only GitHub token or the cost
-// notices' Sillage API and pacing, whatever their values (neither file is
+// mode, the ownership table, the read-only GitHub token, the cost
+// notices' Sillage API and pacing or the Vikunja reconciliation's
+// request window, whatever their values (neither file is
 // even opened), starts and lists them as deprecated.
 func TestWorkerIgnoresRemovedSettings(t *testing.T) {
 	cases := map[string]struct {
@@ -47,6 +48,8 @@ func TestWorkerIgnoresRemovedSettings(t *testing.T) {
 		"cost notices": {map[string]string{"GORDON_SILLAGE_API_URL": "sillage", "GORDON_COST_WAIT": "2h", "GORDON_COST_DEADLINE": "1h",
 			"GORDON_COST_REFRESH": "often", "GORDON_COST_LIVE_FOR": "-1s"},
 			[]string{"GORDON_SILLAGE_API_URL", "GORDON_COST_WAIT", "GORDON_COST_DEADLINE", "GORDON_COST_REFRESH", "GORDON_COST_LIVE_FOR"}},
+		"request window inverted": {map[string]string{"GORDON_FOLLOWUP_LOOKBACK": "1m", "GORDON_FOLLOWUP_REDISPATCH_AFTER": "2m"},
+			[]string{"GORDON_FOLLOWUP_LOOKBACK", "GORDON_FOLLOWUP_REDISPATCH_AFTER"}},
 	}
 	for name, tc := range cases {
 		t.Run(name, func(t *testing.T) {
@@ -89,5 +92,31 @@ func TestWorkerIgnoresRemovedImageBuilds(t *testing.T) {
 	}
 	if c.Routing.RemovedImageBuilds != nil {
 		t.Fatalf("catalogue kept: %s", c.Routing.RemovedImageBuilds)
+	}
+}
+
+// TestWorkerIgnoresRemovedPolicyLabels: a routing file still setting the
+// in-progress, owner-inbox and queued labels or the cancel reaction loads,
+// with each cleared and named as a removed routing field (in a fixed
+// order); an empty one names nothing.
+func TestWorkerIgnoresRemovedPolicyLabels(t *testing.T) {
+	env := workerEnv(t)
+	env["GORDON_ROUTING_CONFIG_FILE"] = file(t, "routing.json", `{"policy":{"pr_readiness":true,`+
+		`"queued_label":"queued","cancel_reaction":"👎","in_progress_label":"in progress","action_needed_label":"action-needed"}}`)
+	c, err := LoadWorker(envOf(env))
+	if err != nil {
+		t.Fatalf("LoadWorker = %v, want the removed policy fields ignored", err)
+	}
+	want := []string{RemovedInProgressField, RemovedActionNeededField, RemovedQueuedLabelField, RemovedCancelReactionField}
+	if !slices.Equal(c.RemovedRouting, want) {
+		t.Fatalf("removed routing %v, want %v", c.RemovedRouting, want)
+	}
+	p := c.Routing.Policy
+	if p.RemovedInProgressLabel != "" || p.RemovedActionNeededLabel != "" || p.RemovedQueuedLabel != "" || p.RemovedCancelReaction != "" {
+		t.Fatalf("removed policy fields kept: %+v", p)
+	}
+	env["GORDON_ROUTING_CONFIG_FILE"] = file(t, "routing2.json", `{"policy":{"pr_readiness":true,"queued_label":""}}`)
+	if c, err = LoadWorker(envOf(env)); err != nil || c.RemovedRouting != nil {
+		t.Fatalf("LoadWorker = %v, removed routing %v; want none named", err, c.RemovedRouting)
 	}
 }

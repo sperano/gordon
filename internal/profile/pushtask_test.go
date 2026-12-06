@@ -58,7 +58,6 @@ func TestValidatePushTasksRefusals(t *testing.T) {
 		"not an agent": {edit(func(r *PushTask) { r.Agent = "eric" }), `push_tasks: agentshared: agent "eric" is not in variants`},
 		"project":      {edit(func(r *PushTask) { r.ProjectID = 999 }), `push_tasks: agentshared: project_id 999 is not a configured project`},
 		"empty label":  {edit(func(r *PushTask) { r.Labels = []string{""} }), `push_tasks: agentshared: a label is empty`},
-		"in progress":  {edit(func(r *PushTask) { r.Labels = []string{"in progress"} }), `push_tasks: agentshared: label "in progress" would keep the task from starting`},
 		"no agent":     {edit(func(r *PushTask) { r.Labels = []string{Defaults().Policy.NoAgentLabel} }), `push_tasks: agentshared: label "` + Defaults().Policy.NoAgentLabel + `" would keep the task from starting`},
 		"chain":        {edit(func(r *PushTask) { r.Labels = []string{Defaults().Policy.ChainLabel} }), `push_tasks: agentshared: label "` + Defaults().Policy.ChainLabel + `" would keep the task from starting`},
 	}

@@ -2,7 +2,6 @@ package store_test
 
 import (
 	"context"
-	"maps"
 	"slices"
 	"sync"
 	"testing"
@@ -10,7 +9,6 @@ import (
 
 	"github.com/sperano/gordon/internal/action"
 	"github.com/sperano/gordon/internal/event"
-	"github.com/sperano/gordon/internal/kelos"
 	"github.com/sperano/gordon/internal/route"
 	"github.com/sperano/gordon/internal/run"
 	"github.com/sperano/gordon/internal/store"
@@ -185,25 +183,12 @@ func TestLedgerTaskRuns(t *testing.T) {
 	}
 }
 
-func TestRunInfoAndNewerRun(t *testing.T) {
-	s, dbURL := storetest.Open(t)
+func TestRunInfo(t *testing.T) {
+	s, _ := storetest.Open(t)
 	recorded(t, s, "k1", "vikunja/comment/1", submitOnly())
 	info, err := s.RunInfo(ctx, runName)
 	if err != nil || info.Family != run.VikunjaFollowUp || info.Identity.CommentID != 1 || info.State != "submitting" {
 		t.Fatalf("RunInfo = %+v, %v", info, err)
-	}
-	if newer, err := s.NewerRun(ctx, runName, []run.Family{run.VikunjaFollowUp}); err != nil || newer {
-		t.Fatalf("NewerRun alone = %v, %v", newer, err)
-	}
-	dec := submitOnly()
-	fd := &dec.Families[0]
-	fd.Runs[0].Name, fd.Runs[0].Identity.CommentID = "vikunja-fu-gordon-5-c2", 2
-	fd.Actions = []action.Action{action.New(action.SubmitTask, action.KelosTask(route.KelosNamespace, "vikunja-fu-gordon-5-c2"), "")}
-	dec.RequestKey = "vikunja/comment/2"
-	recorded(t, s, "k2", "vikunja/comment/2", dec)
-	storetest.Exec(t, dbURL, `UPDATE runs SET created_at = created_at + interval '1 second' WHERE name = 'vikunja-fu-gordon-5-c2'`)
-	if newer, err := s.NewerRun(ctx, runName, []run.Family{run.VikunjaFollowUp}); err != nil || !newer {
-		t.Fatalf("NewerRun with a later run = %v, %v", newer, err)
 	}
 }
 
@@ -251,68 +236,12 @@ func TestTargetLockSerialises(t *testing.T) {
 	}
 }
 
-func TestKnownDeliveriesAndHandledRequests(t *testing.T) {
+func TestHandledRequests(t *testing.T) {
 	s, _ := storetest.Open(t)
 	recorded(t, s, "k1", "vikunja/comment/1", submitOnly())
-	known, err := s.KnownDeliveries(ctx, []string{"k1", "k9"})
-	if err != nil || !known["k1"] || known["k9"] {
-		t.Fatalf("KnownDeliveries = %v, %v", known, err)
-	}
 	handled, err := s.HandledRequests(ctx, []string{"vikunja/comment/1", "vikunja/comment/9"})
 	if err != nil || !handled["vikunja/comment/1"] || handled["vikunja/comment/9"] {
 		t.Fatalf("HandledRequests = %v, %v", handled, err)
-	}
-}
-
-// TestHeldTasks: a task is held while a run of the families is still
-// submitting; not once its Task exists, not for another family.
-func TestHeldTasks(t *testing.T) {
-	s, _ := storetest.Open(t)
-	id := recorded(t, s, "k1", "vikunja/comment/1", submitOnly())
-	families := []run.Family{run.VikunjaFollowUp}
-	got, err := s.HeldTasks(ctx, []int64{5, 55}, families)
-	if err != nil || !maps.Equal(got, map[int64]bool{5: true}) {
-		t.Fatalf("HeldTasks = %v (%v), want task 5", got, err)
-	}
-	if got, err := s.HeldTasks(ctx, []int64{5}, run.AgentFamilies); err != nil || len(got) != 0 {
-		t.Fatalf("HeldTasks of other families = %v (%v), want none", got, err)
-	}
-	if err := s.RunSubmitted(ctx, runName, id, "uid", kelos.PhaseRunning); err != nil {
-		t.Fatal(err)
-	}
-	if got, err := s.HeldTasks(ctx, []int64{5}, families); err != nil || len(got) != 0 {
-		t.Fatalf("HeldTasks once created = %v (%v), want none", got, err)
-	}
-}
-
-// TestTaskHeldBesides: another run of the task still submitting holds
-// it; the run itself, another family's run or another task's does not,
-// nor the run once its Task is created.
-func TestTaskHeldBesides(t *testing.T) {
-	s, _ := storetest.Open(t)
-	id := recorded(t, s, "k1", "vikunja/comment/1", submitOnly())
-	families := []run.Family{run.VikunjaFollowUp}
-	for _, c := range []struct {
-		name     string
-		task     int64
-		besides  string
-		families []run.Family
-		want     bool
-	}{
-		{"another run", 5, "vikunja-5-gordon-opus", families, true},
-		{"the run itself", 5, runName, families, false},
-		{"another family", 5, "vikunja-5-gordon-opus", run.AgentFamilies, false},
-		{"another task", 55, "vikunja-5-gordon-opus", families, false},
-	} {
-		if got, err := s.TaskHeldBesides(ctx, c.task, c.besides, c.families); err != nil || got != c.want {
-			t.Errorf("%s: TaskHeldBesides = %v (%v), want %v", c.name, got, err, c.want)
-		}
-	}
-	if err := s.RunSubmitted(ctx, runName, id, "uid", kelos.PhaseRunning); err != nil {
-		t.Fatal(err)
-	}
-	if got, err := s.TaskHeldBesides(ctx, 5, "vikunja-5-gordon-opus", families); err != nil || got {
-		t.Fatalf("TaskHeldBesides once created = %v (%v), want false", got, err)
 	}
 }
 

@@ -91,12 +91,12 @@ func ParseHold(detail string) (Hold, error) {
 
 // QueuedText is the notice of a held run: why it waits, and that it
 // starts by itself.
-func QueuedText(h Hold, label string) string {
+func QueuedText(h Hold) string {
 	why := fmt.Sprintf("BRANCH %s IS HELD BY KELOS TASK %s", code(h.Branch), code(h.Holder))
 	if h.Reason != HoldBranch {
 		why = fmt.Sprintf("%s ALREADY RUNS %d OF ITS %d", code(h.Variant), h.Running, h.Limit)
 	}
 	return fmt.Sprintf("<p>HOLD YOUR HORSES. KELOS TASK %s WAITS IN LINE: %s. IT STARTS BY ITSELF "+
-		"ONCE THAT CLEARS, AND THE %s LABEL COMES OFF.</p>", code(h.Run), why, code(label)) +
+		"ONCE THAT CLEARS.</p>", code(h.Run), why) +
 		Marker(Queued, h.Run)
 }

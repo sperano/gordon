@@ -1,5 +1,5 @@
 {
-  "description": "A completed check run on a head whose last bot review only has suggestions, after the suggestions cap took the label off: no agent will address them, so ROUND LIMIT REACHED once, the ready label off, action-needed then round-limit-reached on.",
+  "description": "A completed check run on a head whose last bot review only has suggestions, after the suggestions cap took the label off: no agent will address them, so ROUND LIMIT REACHED once, the ready label off, then round-limit-reached on (no action-needed).",
   "delivery": {
     "source": "github",
     "headers": {
@@ -140,18 +140,11 @@
             "value": "ready to merge"
           },
           {
-            "key": "add-label:vikunja/task/4402:action-needed",
-            "kind": "add-label",
-            "target": "vikunja/task/4402",
-            "value": "action-needed",
-            "after": "post-notice:vikunja/task/4402:round-limit:sperano/lucarne#7@0123456789abcdef0123456789abcdef01234567 [{\"author\":\"gordon-cole-ai[bot]\",\"review\":880001}]"
-          },
-          {
             "key": "add-label:vikunja/task/4402:round-limit-reached",
             "kind": "add-label",
             "target": "vikunja/task/4402",
             "value": "round-limit-reached",
-            "after": "add-label:vikunja/task/4402:action-needed"
+            "after": "post-notice:vikunja/task/4402:round-limit:sperano/lucarne#7@0123456789abcdef0123456789abcdef01234567 [{\"author\":\"gordon-cole-ai[bot]\",\"review\":880001}]"
           }
         ]
       }

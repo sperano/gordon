@@ -63,7 +63,7 @@
     }
   ],
   "expect": {
-    "outcome": "act",
+    "outcome": "ignore",
     "delivery_key": "vikunja/task.updated/5003/cc7b5a91355469fd1ff47fd27e31124c",
     "request_key": "vikunja/task/5003",
     "families": [
@@ -72,27 +72,6 @@
         "project": "dotfiles",
         "outcome": "ignore",
         "reason": "task-done"
-      },
-      {
-        "family": "vikunja-done-cleanup",
-        "project": "dotfiles",
-        "outcome": "act",
-        "actions": [
-          {
-            "key": "remove-label:vikunja/task/5003:in progress",
-            "kind": "remove-label",
-            "target": "vikunja/task/5003",
-            "value": "in progress",
-            "detail": "if-done"
-          },
-          {
-            "key": "remove-label:vikunja/task/5003:action-needed",
-            "kind": "remove-label",
-            "target": "vikunja/task/5003",
-            "value": "action-needed",
-            "detail": "if-done"
-          }
-        ]
       },
       {
         "family": "push-task-catch-up",
