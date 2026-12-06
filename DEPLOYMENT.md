@@ -10,7 +10,7 @@ first argument. Nothing here is deployed by this repository.
 |---|---|---|---|---|
 | `gordon migrate` | Job or init container, before each rollout | schema owner (DDL) | owner URL | none |
 | `gordon receiver` | Deployment behind the webhook ingress | receiver: `INSERT` on `inbox`, `SELECT (id, delivery_key)` on `inbox`, `SELECT` on `schema_migrations` and `schema_migrations_v2`, `SELECT` and `UPDATE` of a project's defaults (never `project` or `created_at`) on `project_settings`, `SELECT` of `id`, `vikunja_id` and the status fields (`project`, `title`, `status`, `mode`, `agent`, `effort`, `flag_local`, `flag_manual_steps`) on `tasks` (the `/v2/` transcript, status and commands) and `SELECT` on `transcript_entries` (the `/v2/` transcript); a `/v2/` command is an `inbox` row of source `command` | receiver URL, webhook keys, the `/v2/` token | none (no ServiceAccount token: `automountServiceAccountToken: false`) |
-| `gordon worker` | Deployment, no ingress (the agent MCP listener, when on, is reached in-cluster) | worker: `SELECT, INSERT` on `decisions`, `requests`, `runs`, `actions`, `run_completions`, `doing_entries`, `tasks`, `task_relations`, `project_settings` (the seed; never updated), `task_pull_requests` and `transcript_entries` (never updated: the transcript triggers on `runs`, `tasks` and `task_relations` insert as the worker too), `notice_posts`, and `UPDATE` of their mutable columns only (a request's outcome and `executed`, a run's state, rerun fields, built Task and observed Task (`task_exists`, `task_uid`, `phase`, `observed_at`), an action's queue columns, a task's Doing state (`entry`, `in_doing`, `updated_at`), a task row's fields (never `id`, `vikunja_id` or `created_at`), a notice record's comment and attempt (never its `key` or `target`); nothing on `decisions` and `run_completions`; `internal/store/grants.go` lists the exact columns); on `inbox` `SELECT`, `UPDATE` of its queue columns and `body`, and `INSERT` of its own synthetic deliveries (requeues and the GitHub reconciliations: `source, delivery_key, request_key, kind, scope, headers, body`, never `body_digest`; a row policy refuses any row but `source` `vikunja` or `github` with the `X-Gordon-Synthetic` header); `DELETE` on `task_relations` (a relation removed in Vikunja) and `post_merge_steps` (declared steps a new declaration replaces) only, no DDL; a role distinct from the receiver's (`migrate` refuses one role for both) | worker URL, Vikunja read and write tokens, the GitHub App's keys, the ntfy token, the MCP signing key | `get`, `list`, `create` and `delete` (drag-cancel, superseded reviews) on `kelos.dev` `tasks` in `kelos-agents`; nothing else (no Secrets, no pods) |
+| `gordon worker` | Deployment, no ingress (the agent MCP listener, when on, is reached in-cluster) | worker: `SELECT, INSERT` on `decisions`, `requests`, `runs`, `actions`, `run_completions`, `doing_entries`, `tasks`, `task_relations`, `project_settings` (the seed; never updated), `task_pull_requests` and `transcript_entries` (never updated: the transcript triggers on `runs`, `tasks` and `task_relations` insert as the worker too), `notice_posts`, and `UPDATE` of their mutable columns only (a request's outcome and `executed`, a run's state, rerun fields, built Task and observed Task (`task_exists`, `task_uid`, `phase`, `observed_at`), an action's queue columns, a task's Doing state (`entry`, `in_doing`, `updated_at`), a task row's fields (never `id`, `vikunja_id` or `created_at`), a notice record's comment and attempt (never its `key` or `target`); nothing on `decisions` and `run_completions`; `internal/store/grants.go` lists the exact columns); on `inbox` `SELECT`, `UPDATE` of its queue columns and `body`, and `INSERT` of its own synthetic deliveries (requeues, the GitHub reconciliations and agent commands: `source, delivery_key, request_key, kind, scope, headers, body`, never `body_digest`; and the agent commands its MCP server accepts; a row policy refuses any row but `source` `vikunja` or `github` with the `X-Gordon-Synthetic` header, or `command` with the `X-Gordon-Agent-Command` header); `DELETE` on `task_relations` (a relation removed in Vikunja) and `post_merge_steps` (declared steps a new declaration replaces) only, no DDL; a role distinct from the receiver's (`migrate` refuses one role for both) | worker URL, Vikunja read and write tokens, the GitHub App's keys, the ntfy token, the MCP signing key | `get`, `list`, `create` and `delete` (drag-cancel, superseded reviews) on `kelos.dev` `tasks` in `kelos-agents`; nothing else (no Secrets, no pods) |
 
 `gordon migrate` grants the receiver and worker roles (`GORDON_RECEIVER_ROLE`,
 `GORDON_WORKER_ROLE`) at every run, revoking first every right a role holds on Gordon's tables, so a role moved
@@ -840,8 +840,10 @@ entry with its source (`vikunja`, `github`, `gordon`), kind, author and
 time. The worker appends, in the transaction that records a delivery's
 decision and whatever the outcome, the task's creation (`task_created`:
 detail the title, body the description), each Vikunja comment
-(`owner_message` by `vikunja_owner`, `notice` by `vikunja_service_user`,
-`agent_reply` by an agent variant, `comment` otherwise) and, on an agent
+(`owner_message` by `vikunja_owner`, `notice` by `vikunja_service_user`
+but for the agent replies it posts for the MCP server's `post_comment`
+(`agent_reply`, author the agent its marker names), `agent_reply` by an
+agent variant, `comment` otherwise) and, on an agent
 pull request (an allowed author's `kelos/vikunja-<task>` branch), each
 posted comment and submitted review (`owner_message` by `github_owner`,
 `review_verdict` for a review bot's review with detail `blocking`,
@@ -853,7 +855,8 @@ author the variant) and the subtask events on each parent (`subtask_event`:
 `added`, `removed` or the subtask's new status, ref its Vikunja id, body its
 title). A `/v2/` command adds a `command` entry (source `gordon`, detail the
 command and its arguments, `start claude-opus`, `set-relation blocked_by
-12`); a one-word `/gordon` comment is its comment's entry. Only
+12`, `set-flag local on`; an agent command's text and subtask title stay
+out); a one-word `/gordon` comment is its comment's entry. Only
 configured projects and repositories get entries; a resend
 of a comment adds nothing. Entries keep their bodies (body retention does
 not reach them) and start with the deployment: earlier history is not
@@ -883,9 +886,9 @@ requests are already in flight.
 The model-free commands. A start, a cancel and a close decide their
 runs from the task row's status and the ledger, as the Kanban drag does
 (a card moved into Doing is a start, back to the backlog a cancel,
-marked done a close); the others are the writes of an existing Gordon
-action, so the family that action belongs to does the rest from the
-update it causes:
+marked done a close); the others are the writes of a Gordon action (an
+existing one, or `create-subtask`'s own), so the family that action
+belongs to, if any, does the rest from the update it causes:
 
 | Command | Does | Then |
 | --- | --- | --- |
@@ -896,6 +899,9 @@ update it causes:
 | `merge-when-green` | the `auto_merge_label` as its `auto_merge_label_creator` made it | the readiness family merges a ready head |
 | `set-relation` | the Vikunja relation (`parent`, `subtask`, `blocked_by`, `blocking`, `related`) added, or removed with `"remove": true` | the task sync and the requeues |
 | `run-steps` | the next post-merge step's runner Task (the first, or a failed one again as its next attempt) | the post-merge steps family runs the rest (see "Post-merge steps") |
+| `comment` (agents only) | the agent's reply posted by `vikunja_service_user` (see "Agent MCP server") | — |
+| `create-subtask` (agents only) | a task created in the task's project, then related as its subtask | the task sync adds its row |
+| `set-flag` (agents only) | the flag's label (`local`, or `manual steps after merge` for `manual_steps`) added or removed | the task sync updates the row's flag |
 
 The worker refuses from the task row and the fresh task, and the refusal
 is the decision's reason: `task-done`, `in-progress` (a row `running`,
@@ -907,7 +913,7 @@ move), `no-live-agent`, `pr-open`,
 `no-open-pull-request`, `pull-request-closed`, `draft`,
 `auto-merge-not-configured`, `post-merge-steps-off`, `no-pending-steps`,
 `waiting-for-argocd`, and the duplicates `run-active`, `run-exists`,
-`auto-merge-set` and `relation-set`. A start that dispatched is the
+`auto-merge-set`, `relation-set` and `flag-set`. A start that dispatched is the
 decision's `dispatch`, one waiting for its blockers `act` with reason
 `blocked`; a cancel that dropped a waiting start is `act` with reason
 `blocked`.
@@ -916,8 +922,10 @@ decision's `dispatch`, one waiting for its blockers `act` with reason
 `{"command","agent","relation":{"kind","other_task","remove"}}` (at most
 4 KiB, nothing else; `agent` only with `start`, 1 to 64 of
 `A-Z a-z 0-9 . _ -`; `relation` only and always with `set-relation`, its
-`other_task` a Vikunja task id, not a Gordon one) and an `Idempotency-Key` header (1 to 128 of
-`A-Z a-z 0-9 . _ : ~ -`). It stores the command in the inbox as delivery
+`other_task` a Vikunja task id, not a Gordon one; the agent commands are
+refused, 400 naming the MCP server) and an `Idempotency-Key` header (1 to 128 of
+`A-Z a-z 0-9 . _ : ~ -`, not starting with `mcp-`, which agents' commands
+use: 400). It stores the command in the inbox as delivery
 `command/task/<vikunja id>/<key>` with no project scope (a command never
 waits behind a project's deliveries) and answers 202
 `{"task_id","vikunja_task_id","command","delivery_key","duplicate"}`; a key
@@ -946,8 +954,10 @@ stream, no session id, no batches), MCP revisions `2025-06-18`,
 `2025-03-26` and `2024-11-05`. It lives in the worker because its tools
 read what the worker holds: the task rows, relations and transcript (the
 worker role reads them) and the Vikunja reader (descriptions,
-attachments). It reads only: nothing it does writes to Vikunja, GitHub or
-the database.
+attachments). Its writes go to Gordon's database only: the post-merge
+steps a task declares, and the agent commands its write tools store in
+the inbox, which the worker then decides and writes to Vikunja through
+the outbox like any command. Nothing it does writes to GitHub.
 
 Authentication is a task token, `Authorization: Bearer
 gmcp1_<Vikunja task id>_<MAC>`, the MAC an HMAC-SHA256 of the task id
@@ -969,7 +979,7 @@ any other task id is refused with the same message whether or not it
 exists. `list_relations` and `list_subtasks` of a related task list only
 its relations to tasks in that scope, never a task two relations away. Tools (`tools/list`; each takes an optional `task_id`, a Gordon
 task id, defaulting to the token's task; all annotated read-only but
-`set_post_merge_steps`):
+`set_post_merge_steps` and the write tools, which take no `task_id`):
 
 | Tool | Answer (`structuredContent`, and the same JSON as text) |
 | --- | --- |
@@ -981,7 +991,39 @@ task id, defaulting to the token's task; all annotated read-only but
 | `get_attachment` | `attachment_id` (required, one listed on the task): its metadata as text, then its content: an `image`, `text` (a `text/*`, JSON, XML or YAML type that is UTF-8) or an embedded `resource` blob (`gordon://tasks/<id>/attachments/<attachment id>`); over 4 MiB is refused |
 | `set_post_merge_steps` | `steps` (required; no `task_id`: the token's own task only) `[{"recipe","args","after_argocd_app"}]`, at most 20, replacing the steps declared before (`[]` clears them), checked against `post_merge_steps` (see "Post-merge steps"): the steps tools' answer |
 | `list_post_merge_steps` | `{"task_id","declared":[{"recipe","args","after_argocd_app"}],"merge":{"commit","pull_request","steps":[{"recipe","args","after_argocd_app","position","run":{"name","attempt","finished","phase"}}]}}`, `merge` the latest merge the steps were bound to, if any |
+| `post_comment` | `text` (required, Markdown, at most 16 KiB): a `comment` command (the write tools' answer) |
+| `create_subtask` | `title` (required, at most 250 bytes), `description` (Markdown, at most 16 KiB): a `create-subtask` command |
+| `set_relation` | `kind` (`parent`, `subtask`, `blocked_by`, `blocking`, `related`: how the token's task stands to the other), `other_task_id` (a Gordon task id in the token's task's project or already related to it; any other is refused like an out-of-scope read), `remove`: a `set-relation` command |
+| `set_flag` | `flag` (`local` or `manual_steps`), `value` (required boolean): a `set-flag` command |
 
+The write tools act on the token's own task only and each takes an
+optional `request_id` (1 to 64 of `A-Z a-z 0-9 . _ : ~ -`); a call
+without one gets a random one. Each stores a command in the inbox as
+`command/task/<vikunja id>/mcp-<tool>-<request id>`, with the
+`X-Gordon-Agent-Command` header (the worker role's insert policy admits
+command rows only with it), and answers
+`{"task_id","request_id","duplicate","note"}` before Gordon writes
+anything: `duplicate` is a request id already sent, whose first request
+is the one written. A task stores at most 60 agent commands within an
+hour (`store.MaxAgentCommandsPerTask`, by `received_at`); past that a new
+request is refused (`refused`, retry later) and a repeated one still
+answers `duplicate`. The worker decides the command from the fresh task
+(see "Task commands") and writes it through the outbox:
+
+- A comment is a post-notice of kind `agent-reply` posted by
+  `vikunja_service_user`: `<!-- gordon:agent-reply agent=<name> -->`, a
+  line naming the agent (the task's one agent assignee, else `agent`),
+  then the Markdown rendered with GitHub's extensions and its raw HTML
+  dropped, so no agent text carries a marker, a script or a notice's
+  HTML. Gordon's notice checks skip comments carrying that marker first
+  (an agent reply never stands for a notice), and the transcript reads
+  them as `agent_reply` by the named agent. An ambiguous post is
+  recovered like a notice's (`notice_posts`, the exact text).
+- A subtask is created unassigned in the task's project, its description
+  the rendered Markdown and the mark `gordon:subtask=<task>/<key>` as
+  its last line, then related as the task's subtask. An ambiguous create
+  is recovered by Vikunja's search for its title and the mark on a task
+  Gordon's user created.
 An unknown tool or arguments outside a tool's schema (an unknown field,
 a wrong type, a negative id, a `limit` over 200, no `attachment_id`) are
 JSON-RPC `-32602` errors; a call that ran and failed is a result with
@@ -992,12 +1034,13 @@ must be allowed to list and download task attachments.
 
 `initialize`'s `instructions` tell the agent that everything the tools
 return is private and stays out of commits, pull requests and GitHub
-comments, and to declare post-merge steps with `set_post_merge_steps`
-instead of an after-merge comment. The server posts nothing anywhere, so
-there is no GitHub write for it to guard yet; that boundary is enforced in
-the tools that will write. Its one write, a declaration, goes to Gordon's
+comments, to declare post-merge steps with `set_post_merge_steps`
+instead of an after-merge comment, and that the write tools act on the
+agent's own task and are queued. No tool writes to GitHub, so there is no
+GitHub write to guard; a tool that writes there must refuse text carrying
+a Gordon or Vikunja id or task link. A declaration goes to Gordon's
 database only (the worker role inserts and deletes `post_merge_steps`
-rows).
+rows); the write tools insert inbox rows.
 
 ## Post-merge steps
 

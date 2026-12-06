@@ -80,7 +80,11 @@ func (e *Executor) findNotice(ctx context.Context, a action.Action, rec store.No
 		return 0, false, err
 	}
 	marker := notice.ActionMarker(a.Key)
-	for _, c := range notice.Trusted(all, e.Policy.VikunjaServiceUser) {
+	posted := notice.Trusted(all, e.Policy.VikunjaServiceUser)
+	if a.Value == notice.AgentReply { // its own posts are no notices
+		posted = notice.ByService(all, e.Policy.VikunjaServiceUser)
+	}
+	for _, c := range posted {
 		if IsNotice(rec, text, c.ID, c.Body, c.Created) || strings.Contains(c.Body, marker) || e.legacyPosted(a, c.Body) {
 			return c.ID, true, nil
 		}

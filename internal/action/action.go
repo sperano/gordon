@@ -63,6 +63,11 @@ const (
 	// status still is Value; a task whose status changed since is left to
 	// the newer decision's action.
 	ProjectStatus Kind = "project-status"
+	// CreateSubtask creates a subtask of the target task in its project
+	// and relates them, once per Value (the agent command's key, which
+	// the subtask's description carries as its mark); Detail is the
+	// subtask's title and HTML description (route.SubtaskSpec, JSON).
+	CreateSubtask Kind = "create-subtask"
 )
 
 // Target is the object an action writes to.

@@ -15,6 +15,9 @@ type Store interface {
 	// TaskByVikunjaID is the row mirroring a Vikunja task with its Gordon
 	// id; pgx.ErrNoRows when it has none.
 	TaskByVikunjaID(ctx context.Context, vikunjaID int64) (int64, store.TaskRow, error)
+	// TaskByID is the row of a Gordon task id; store.ErrNoTask when
+	// there is none.
+	TaskByID(ctx context.Context, id int64) (store.TaskRow, error)
 	TaskRelationsOf(ctx context.Context, id int64) ([]store.RelatedTask, error)
 	TaskTranscript(ctx context.Context, id, after int64, limit int) (int64, []store.TranscriptRecord, error)
 }
@@ -35,6 +38,9 @@ type Reads struct {
 	// answer unavailable), checked against StepRules.
 	Steps     Steps
 	StepRules StepRules
+	// Commands stores the write tools' commands (nil: they answer
+	// unavailable).
+	Commands Commands
 }
 
 // scoped is a task a call may read: its Gordon id and row.

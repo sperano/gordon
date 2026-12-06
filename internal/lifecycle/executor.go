@@ -140,6 +140,8 @@ func (e *Executor) handler(k action.Kind) (handler, bool) {
 		return handler{e.relationApplied, e.setRelation}, true
 	case action.ProjectStatus:
 		return handler{e.projectApplied, e.project}, true
+	case action.CreateSubtask:
+		return handler{e.subtaskApplied, e.createSubtask}, true // checks again under the target lock
 	}
 	return handler{}, false
 }

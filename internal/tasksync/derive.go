@@ -14,10 +14,11 @@ import (
 	"github.com/sperano/gordon/internal/store"
 )
 
-// Labels the derivation reads that no routing policy field names.
+// Labels the derivation reads that no routing policy field names: the
+// flags' labels, which a set-flag command writes.
 const (
-	LocalLabel       = "local"
-	ManualStepsLabel = "manual steps after merge"
+	LocalLabel       = route.LocalLabel
+	ManualStepsLabel = route.ManualStepsLabel
 )
 
 // Derive is the task row and relations of t, a task of proj. Status is
