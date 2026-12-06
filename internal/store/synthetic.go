@@ -2,6 +2,8 @@ package store
 
 import (
 	"context"
+	"crypto/sha256"
+	"encoding/hex"
 	"encoding/json"
 	"fmt"
 
@@ -18,7 +20,39 @@ const SyntheticHeader = event.SyntheticHeader
 const (
 	SyntheticRequeue   = "requeue"
 	SyntheticReconcile = "reconcile"
+	// SyntheticStart is a start command Gordon queued itself (a chain
+	// step, a push task's start).
+	SyntheticStart = "start"
 )
+
+// startKeyDigestBytes is how much of a SHA-256 digest a start command's
+// idempotency key carries: 128 bits, hex-encoded.
+const startKeyDigestBytes = 16
+
+// StartKey is the idempotency key of a start command Gordon queues for
+// source (the delivery key of the decision that asks for it, or a
+// push task's action key): event.SyntheticKeyPrefix and a digest of
+// source, so the same source queues one command per task, and the key
+// stays within the command key's characters and length.
+func StartKey(source string) string {
+	sum := sha256.Sum256([]byte(source))
+	return event.SyntheticKeyPrefix + hex.EncodeToString(sum[:startKeyDigestBytes])
+}
+
+// StartCommand is the synthetic delivery of Gordon's own start command
+// c, which the worker routes like any command; it fails on a command
+// Validate refuses.
+func StartCommand(c event.Command) (Delivery, error) {
+	if err := c.Validate(); err != nil {
+		return Delivery{}, err
+	}
+	raw, err := json.Marshal(c)
+	if err != nil {
+		return Delivery{}, fmt.Errorf("start command: %w", err)
+	}
+	return Delivery{Source: event.SourceCommand, DeliveryKey: c.DeliveryKey(), RequestKey: c.DeliveryKey(),
+		Kind: event.CommandTask, Headers: map[string]string{SyntheticHeader: SyntheticStart}, Body: raw}, nil
+}
 
 type synthTask struct {
 	ID        int64 `json:"id"`
@@ -134,6 +168,32 @@ func requeues(dec route.Decision) []Delivery {
 		d, err := TaskUpdate(q.TaskID, q.ProjectID, event.Synthetic{Requeue: dec.DeliveryKey, Depth: q.Depth})
 		if err == nil {
 			out = append(out, d)
+		}
+	}
+	return out
+}
+
+// Queued reports whether the inbox holds a delivery keyed key (a start
+// command Gordon queued, whether or not it was decided yet).
+func (s *Store) Queued(ctx context.Context, key string) (bool, error) {
+	var found bool
+	err := s.pool.QueryRow(ctx, `SELECT EXISTS (SELECT 1 FROM inbox WHERE delivery_key = $1)`, key).Scan(&found)
+	return found, err
+}
+
+// starts are the start commands a decision's families ask for, each
+// keyed by the delivery that asked (StartKey). One Validate refuses (a
+// task id that is not positive, from Vikunja's relation data) is
+// skipped: retrying the decision cannot fix it.
+func starts(dec route.Decision) []Delivery {
+	var out []Delivery
+	for _, fd := range dec.Families {
+		for _, s := range fd.Starts {
+			d, err := StartCommand(event.Command{Key: StartKey(dec.DeliveryKey), Task: s.TaskID,
+				Name: event.CommandStart, Agent: s.Agent, Chain: s.Chain})
+			if err == nil {
+				out = append(out, d)
+			}
 		}
 	}
 	return out

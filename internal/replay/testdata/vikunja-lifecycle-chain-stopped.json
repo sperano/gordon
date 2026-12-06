@@ -113,11 +113,6 @@
     "status_change": {
       "task_id": 4350,
       "status": "waiting_on_you",
-      "from": [
-        "backlog",
-        "queued",
-        "running"
-      ],
       "seed": {
         "project": "hollingsworth",
         "title": "",

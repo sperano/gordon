@@ -96,6 +96,7 @@ func (s *Store) CompleteWith(ctx context.Context, l Lease, dec route.Decision, t
 		executed := false
 		for i := range dec.Families {
 			fd := &dec.Families[i]
+			executed = executed || len(fd.Starts) > 0
 			if len(fd.Runs) == 0 && len(fd.Actions) == 0 {
 				continue
 			}
@@ -117,7 +118,10 @@ func (s *Store) CompleteWith(ctx context.Context, l Lease, dec route.Decision, t
 		if err := bindSteps(ctx, tx, dec.BindSteps); err != nil {
 			return err
 		}
-		if _, err := enqueue(ctx, tx, append(requeues(dec), reviewRequests(dec)...)); err != nil {
+		// The start commands share the transaction of the decision that
+		// asks for them: a chain step starts only once its parent's
+		// decision is recorded.
+		if _, err := enqueue(ctx, tx, slices.Concat(requeues(dec), reviewRequests(dec), starts(dec))); err != nil {
 			return err
 		}
 		if err := recordDoing(ctx, tx, dec.Doing); err != nil {
@@ -190,7 +194,7 @@ func claimRequest(ctx context.Context, tx pgx.Tx, key string, inboxID int64, o r
 func handledElsewhere(dec route.Decision) route.Decision {
 	families := make([]route.FamilyDecision, len(dec.Families))
 	for i, fd := range dec.Families {
-		fd.Outcome, fd.Reason, fd.Runs, fd.Actions = route.Duplicate, route.ReasonRequestHandled, nil, nil
+		fd.Outcome, fd.Reason, fd.Runs, fd.Actions, fd.Starts = route.Duplicate, route.ReasonRequestHandled, nil, nil, nil
 		families[i] = fd
 	}
 	dec.Families, dec.Outcome, dec.Reason = families, route.Duplicate, route.ReasonRequestHandled

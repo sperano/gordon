@@ -1,5 +1,5 @@
 {
-  "description": "Every open subtask waits for a blocker (one in another project): the chain holds.",
+  "description": "Every open subtask waits for a blocker (one in another project): the chain just dragged into Doing holds, queued.",
   "delivery": {
     "source": "vikunja",
     "body": {
@@ -80,7 +80,7 @@
   },
   "ledger": {},
   "expect": {
-    "outcome": "ignore",
+    "outcome": "act",
     "delivery_key": "vikunja/task.updated/4390/873b8d9ddf1b7bec7f96c16c5d31c037",
     "request_key": "vikunja/task/4390",
     "families": [
@@ -93,7 +93,7 @@
       {
         "family": "vikunja-chain",
         "project": "hollingsworth",
-        "outcome": "ignore",
+        "outcome": "act",
         "reason": "blocked"
       }
     ],
@@ -101,6 +101,15 @@
       "task_id": 4390,
       "entry": 1,
       "in_doing": true
+    },
+    "status_change": {
+      "task_id": 4390,
+      "status": "queued",
+      "seed": {
+        "project": "hollingsworth",
+        "title": "",
+        "mode": "implement"
+      }
     },
     "card": {
       "task_id": 4390

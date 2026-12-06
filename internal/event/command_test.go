@@ -29,6 +29,21 @@ func TestParseCommand(t *testing.T) {
 	}
 }
 
+// TestParseCommandChainNeedsTheSyntheticHeader: a start naming a chain
+// parses only from a delivery Gordon queued itself.
+func TestParseCommandChainNeedsTheSyntheticHeader(t *testing.T) {
+	body := []byte(`{"key":"gordon-1","task":5,"command":"start","agent":"claude-opus","chain":9}`)
+	_, err := event.Parse(event.Delivery{Source: event.SourceCommand, Body: body})
+	if !errors.Is(err, event.ErrMalformed) || !strings.Contains(err.Error(), "only Gordon's own commands take a chain") {
+		t.Fatalf("Parse without the header = %v, want ErrMalformed", err)
+	}
+	ev, err := event.Parse(event.Delivery{Source: event.SourceCommand, Body: body,
+		Headers: map[string]string{event.SyntheticHeader: "start"}})
+	if err != nil || ev.Command.Chain != 9 || ev.Command.Agent != "claude-opus" {
+		t.Fatalf("Parse with the header = %+v, %v, want the chain step", ev.Command, err)
+	}
+}
+
 func TestParseCommandRunSteps(t *testing.T) {
 	ev, err := event.ParseCommand([]byte(`{"key":"k","task":5,"command":"run-steps"}`))
 	if err != nil {
@@ -82,6 +97,11 @@ func TestCommandValidate(t *testing.T) {
 		{"unknown kind", event.Command{Key: "k", Task: 5, Name: event.CommandSetRelation, Relation: rel("duplicates", 6)}, `unknown relation kind "duplicates"`},
 		{"no other task", event.Command{Key: "k", Task: 5, Name: event.CommandSetRelation, Relation: rel(event.RelationRelated, 0)}, "other_task must be"},
 		{"itself", event.Command{Key: "k", Task: 5, Name: event.CommandSetRelation, Relation: rel(event.RelationRelated, 5)}, "cannot relate to itself"},
+		{"chain step", event.Command{Key: "k", Task: 5, Name: event.CommandStart, Agent: "claude-opus", Chain: 9}, ""},
+		{"chain off start", event.Command{Key: "k", Task: 5, Name: event.CommandCancel, Chain: 9}, "only start takes a chain"},
+		{"chain on an agent command", event.Command{Key: "k", Task: 5, Name: event.CommandComment, Text: "x", Chain: 9}, "only start takes a chain"},
+		{"negative chain", event.Command{Key: "k", Task: 5, Name: event.CommandStart, Chain: -9}, "only start takes a chain"},
+		{"chain of itself", event.Command{Key: "k", Task: 5, Name: event.CommandStart, Chain: 5}, "only start takes a chain"},
 	}
 	for _, c := range cases {
 		t.Run(c.name, func(t *testing.T) {

@@ -72,11 +72,22 @@ type Executor struct {
 	// Gordon's user cannot see.
 	PushTasks    []profile.PushTask
 	LabelMissing LabelMissing
+	// Starts queues a push task's start command (nil: a
+	// create-push-task action fails once its task is set up).
+	Starts Starts
 	// MajorTasks are the repositories a create-major-task action may
 	// name; PRs reads the pull request its task describes (nil: the
 	// action fails).
 	MajorTasks []profile.MajorTask
 	PRs        PullRequests
+}
+
+// Starts queues Gordon's own start commands in the inbox
+// (store.Store.Enqueue), each unless its key is stored already, and finds
+// one queued by its delivery key (store.Store.Queued).
+type Starts interface {
+	Enqueue(ctx context.Context, ds []store.Delivery) (int, error)
+	Queued(ctx context.Context, key string) (bool, error)
 }
 
 // ErrNotVikunja is an action this executor does not write.

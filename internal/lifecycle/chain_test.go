@@ -38,6 +38,10 @@ func TestChainNotices(t *testing.T) {
 		`<li><a href="https://github.com/o/r/pull/2">https://github.com/o/r/pull/2</a></li>`) {
 		t.Errorf("done notice %s", cs[1].Comment)
 	}
+	// A complete chain's card is not moved: the notice promises no move.
+	if !strings.Contains(cs[1].Comment, "<p>CHAIN COMPLETE. EVERY SUBTASK IS DONE. LOOK IT OVER AND CLOSE IT YOURSELF.</p>") {
+		t.Errorf("done notice %s, want no card move promised", cs[1].Comment)
+	}
 	// The legacy chain posted the same notice: notify_once by kind and link.
 	again := action.Notice(action.VikunjaTask(40), notice.ChainStarted, "41")
 	again.Key += ":other-decision"

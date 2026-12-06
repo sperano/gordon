@@ -1,5 +1,5 @@
 {
-  "description": "A late delivery of the parent from before it entered Doing is decided on the fresh state: the subtask already started is in flight, so the chain waits.",
+  "description": "A late delivery of a chain under way is decided on the fresh state and the rows: the subtask already started (its row running) is in flight, so the chain waits.",
   "delivery": {
     "source": "vikunja",
     "body": {
@@ -73,17 +73,35 @@
       }
     ]
   },
-  "ledger": {},
+  "ledger": {
+    "tasks": [
+      {
+        "task_id": 4395,
+        "status": "running"
+      },
+      {
+        "task_id": 4396,
+        "status": "running"
+      }
+    ],
+    "doing": [
+      {
+        "task_id": 4395,
+        "entry": 1,
+        "in_doing": true
+      }
+    ]
+  },
   "expect": {
-    "outcome": "stale",
+    "outcome": "ignore",
     "delivery_key": "vikunja/task.updated/4395/ea000a0e844472e460a619b1b374075f",
     "request_key": "vikunja/task/4395",
     "families": [
       {
         "family": "vikunja-implement",
         "project": "hollingsworth",
-        "outcome": "stale",
-        "reason": "chain-parent"
+        "outcome": "ignore",
+        "reason": "stayed-in-doing"
       },
       {
         "family": "vikunja-chain",

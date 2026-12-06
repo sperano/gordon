@@ -199,24 +199,28 @@ func TestDoneCloses(t *testing.T) {
 }
 
 // TestChainRedecisionConverges pins that deciding a chain again after its
-// writes landed (the subtask assigned and in Doing) writes nothing more:
-// Gordon's own task.updated events end there. The same chain before the
-// subtask started writes its start.
+// start landed (the subtask's row running, as its start command made it)
+// writes and starts nothing more: Gordon's own task.updated events end
+// there. The same chain before the subtask started starts it.
 func TestChainRedecisionConverges(t *testing.T) {
 	r := router()
 	parent := &event.Task{ID: 40, ProjectID: 136, Labels: []string{"chain", "in progress"}, Assignees: []string{"claude-opus"},
 		Buckets: []string{"Doing"}, Relations: event.Relations{Subtasks: []event.Related{{ID: 41}}}}
-	sub := event.Task{ID: 41, ProjectID: 136, Assignees: []string{"claude-opus"}, Buckets: []string{"Doing"}, Index: 1}
-	d := r.Decide(updated(t, task(40, 136, []string{"chain"})), route.State{Task: parent, Subtasks: []event.Task{sub}}, replay.Ledger{})
-	if keys := replay.WriteKeys(d); len(keys) != 0 {
-		t.Errorf("a second decision wrote %v", keys)
+	sub := event.Task{ID: 41, ProjectID: 136, Assignees: []string{"claude-opus"}, Buckets: []string{"To-Do"}, Index: 1}
+	led := replay.Ledger{Tasks: []replay.TaskStatus{{TaskID: 40, Status: route.StatusRunning}, {TaskID: 41, Status: route.StatusRunning}},
+		Doing: []route.DoingMark{{TaskID: 40, Entry: 1, InDoing: true}}}
+	d := r.Decide(updated(t, task(40, 136, []string{"chain"})), route.State{Task: parent, Subtasks: []event.Task{sub}, Comments: []event.TaskComment{chainStartedComment(41)}}, led)
+	if keys := replay.WriteKeys(d); len(keys) != 0 || len(starts(d)) != 0 || d.StatusChange != nil {
+		t.Errorf("a second decision wrote %v, started %v, changed %+v", keys, starts(d), d.StatusChange)
 	}
+	led.Tasks = led.Tasks[:1]
 	unstarted := event.Task{ID: 41, ProjectID: 136, Buckets: []string{"To-Do"}, Index: 1}
-	d = r.Decide(updated(t, task(40, 136, []string{"chain"})), route.State{Task: parent, Subtasks: []event.Task{unstarted}}, replay.Ledger{})
-	want := []string{"assign:vikunja/task/41:claude-opus", "move-bucket:vikunja/task/41:Doing",
-		"post-notice:vikunja/task/40:chain-started:41", "sync-label:vikunja/task/41:auto-merge"}
-	if keys := replay.WriteKeys(d); !slices.Equal(keys, want) {
-		t.Errorf("the unstarted chain wrote %v, want %v", keys, want)
+	d = r.Decide(updated(t, task(40, 136, []string{"chain"})), route.State{Task: parent, Subtasks: []event.Task{unstarted}}, led)
+	if got, want := starts(d), []route.Start{{TaskID: 41, Agent: "claude-opus", Chain: 40}}; !slices.Equal(got, want) {
+		t.Errorf("the unstarted chain started %v, want %v", got, want)
+	}
+	if keys := replay.WriteKeys(d); len(keys) != 0 {
+		t.Errorf("the unstarted chain wrote %v, want only its start command", keys)
 	}
 }
 
@@ -247,29 +251,47 @@ func TestChainStoppedSubtaskHoldsWhileBlocked(t *testing.T) {
 }
 
 // TestChainTaskReadsOnlyAStepping pins which chain parents get their
-// subtasks read: only one the chain steps through (Doing, open, unheld,
-// unblocked), never a done, paused, held or blocked one.
+// subtasks read: only one the chain steps through (its row under way, or
+// a drag into Doing starting it; open, unheld, unblocked), never a done,
+// idle, paused, held or blocked one.
 func TestChainTaskReadsOnlyAStepping(t *testing.T) {
 	r := router()
-	base := event.Task{ID: 40, ProjectID: 136, Labels: []string{"chain"}, Buckets: []string{"Doing"}}
+	base := event.Task{ID: 40, ProjectID: 136, Labels: []string{"chain"}, Buckets: []string{"To-Do"}}
+	row := func(status string) replay.Ledger {
+		return replay.Ledger{Tasks: []replay.TaskStatus{{TaskID: 40, Status: status}}}
+	}
+	inDoing := func(status string) replay.Ledger {
+		led := row(status)
+		led.Doing = []route.DoingMark{{TaskID: 40, Entry: 1, InDoing: true}}
+		return led
+	}
+	doing := func(t *event.Task) { t.Buckets = []string{"Doing"} }
 	cases := []struct {
 		name string
 		edit func(*event.Task)
+		led  replay.Ledger
 		want bool
 	}{
-		{"stepping", func(*event.Task) {}, true},
-		{"no chain label", func(t *event.Task) { t.Labels = nil }, false},
-		{"done", func(t *event.Task) { t.Done = true }, false},
-		{"paused", func(t *event.Task) { t.Buckets = []string{"To-Do"} }, false},
-		{"discuss", func(t *event.Task) { t.Labels = append(t.Labels, "discuss") }, false},
-		{"no-agent", func(t *event.Task) { t.Labels = append(t.Labels, "no-agent") }, false},
-		{"blocked", func(t *event.Task) { t.Relations.BlockedBy = []event.Related{{ID: 9}} }, false},
+		{"running", func(*event.Task) {}, row(route.StatusRunning), true},
+		{"queued", func(*event.Task) {}, row(route.StatusQueued), true},
+		{"held for the owner", func(*event.Task) {}, row(route.StatusWaitingOnYou), true},
+		{"idle", func(*event.Task) {}, row(route.StatusBacklog), false},
+		{"in review", func(*event.Task) {}, row(route.StatusReview), false},
+		{"no row", func(*event.Task) {}, replay.Ledger{}, false},
+		{"dragged into Doing", doing, row(route.StatusBacklog), true},
+		{"staying in Doing, idle", doing, inDoing(route.StatusBacklog), false},
+		{"dragged back to the backlog", func(*event.Task) {}, inDoing(route.StatusRunning), false},
+		{"no chain label", func(t *event.Task) { t.Labels = nil }, row(route.StatusRunning), false},
+		{"done", func(t *event.Task) { t.Done = true }, row(route.StatusRunning), false},
+		{"discuss", func(t *event.Task) { t.Labels = append(t.Labels, "discuss") }, row(route.StatusRunning), false},
+		{"no-agent", func(t *event.Task) { t.Labels = append(t.Labels, "no-agent") }, row(route.StatusRunning), false},
+		{"blocked", func(t *event.Task) { t.Relations.BlockedBy = []event.Related{{ID: 9}} }, row(route.StatusRunning), false},
 	}
 	for _, c := range cases {
 		tk := base
 		tk.Labels = slices.Clone(base.Labels)
 		c.edit(&tk)
-		if got := r.ChainTask(tk); got != c.want {
+		if got := r.ChainTask(tk, c.led); got != c.want {
 			t.Errorf("%s: ChainTask = %v, want %v", c.name, got, c.want)
 		}
 	}

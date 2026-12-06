@@ -18,10 +18,10 @@ var closeableStatuses = append(slices.Clone(OpenStatuses), StatusDone)
 // updateStatus is the status change a task.updated decision makes: a done
 // task closes (won't do with the Won't Do label), an open one takes the
 // change of the first of its families that moves it; nil when none
-// does. An open task whose row is closed stays closed until Gordon
+// does. chainStarted is a drag that starts a chain (chainStarted). An open task whose row is closed stays closed until Gordon
 // starts a run on it: an update that reopened it cannot be told from the
 // updates of Gordon's own close, which reach Vikunja one write at a time.
-func (r Router) updateStatus(proj profile.Project, t event.Task, families []FamilyDecision) *StatusChange {
+func (r Router) updateStatus(proj profile.Project, t event.Task, families []FamilyDecision, chainStarted bool) *StatusChange {
 	var c *StatusChange
 	switch {
 	case t.Done && t.HasLabel(WontDoLabel):
@@ -30,7 +30,7 @@ func (r Router) updateStatus(proj profile.Project, t event.Task, families []Fami
 		c = change(t.ID, StatusDone, OpenStatuses...)
 	default:
 		for _, fd := range families {
-			if c = familyStatus(t.ID, fd); c != nil {
+			if c = familyStatus(t.ID, fd, chainStarted); c != nil {
 				break
 			}
 		}
@@ -49,7 +49,7 @@ func (r Router) updateStatus(proj profile.Project, t event.Task, families []Fami
 // post-merge steps running
 // while a step runs, waiting on you for the owner's go or after a
 // failure, and done once every step succeeded.
-func familyStatus(task int64, fd FamilyDecision) *StatusChange {
+func familyStatus(task int64, fd FamilyDecision, chainStarted bool) *StatusChange {
 	switch {
 	case fd.Family == run.PostMergeSteps:
 		return stepsStatus(task, fd)
@@ -64,7 +64,7 @@ func familyStatus(task int64, fd FamilyDecision) *StatusChange {
 	case fd.Family == run.VikunjaDragCancel:
 		return change(task, StatusBacklog, OpenStatuses...)
 	case fd.Family == run.VikunjaChain:
-		return chainStatus(task, fd)
+		return chainStatus(task, fd, chainStarted)
 	}
 	return nil
 }
@@ -75,18 +75,32 @@ var chainHolds = []string{notice.ChainStopped, notice.ChainWaiting, notice.Chain
 
 // chainStatus is the status change of a chain parent's acting family:
 // waiting on the owner while a notice holds it, back to the backlog once
-// paused, running while it starts or waits for a subtask.
-func chainStatus(task int64, fd FamilyDecision) *StatusChange {
+// paused, queued while it waits for the tasks blocking it or its
+// subtasks, in review once a top-level chain is complete (a nested one is
+// marked done instead), running while it starts or waits for a subtask.
+// A chain under way changes only from a status under way, so a decision
+// that read it before a pause cannot undo the pause; one a drag just
+// started changes from any status (a task Gordon starts is open again).
+func chainStatus(task int64, fd FamilyDecision, started bool) *StatusChange {
+	from := chainActiveStatuses
+	if started {
+		from = nil
+	}
 	held := slices.ContainsFunc(fd.Actions, func(a action.Action) bool {
 		return a.Kind == action.PostNotice && slices.Contains(chainHolds, a.Value)
 	})
+	closes := slices.ContainsFunc(fd.Actions, func(a action.Action) bool { return a.Kind == action.MarkDone })
 	switch {
 	case held:
-		return change(task, StatusWaitingOnYou, StatusBacklog, StatusQueued, StatusRunning)
+		return change(task, StatusWaitingOnYou, from...)
 	case fd.Reason == ReasonChainPaused:
 		return change(task, StatusBacklog, chainActiveStatuses...)
+	case fd.Reason == ReasonBlocked:
+		return change(task, StatusQueued, from...)
+	case fd.Reason == ReasonChainComplete && !closes:
+		return change(task, StatusReview, from...)
 	case fd.Reason == "" || fd.Reason == ReasonChainWaiting:
-		return change(task, StatusRunning, idleStatuses...)
+		return change(task, StatusRunning, from...)
 	}
 	return nil
 }
@@ -129,8 +143,8 @@ func (r Router) followUpStatus(proj profile.Project, t event.Task, fd FamilyDeci
 // puts it back in the backlog; a close makes it won't do at once; a
 // run-steps' step run makes it running from any status (run-steps
 // refuses a task done in Vikunja, so a closed row is a reopened task's,
-// open again). A chain parent's start moves the card, and the update that
-// move causes decides the status.
+// open again); a chain's start makes it running from any status, its
+// chain then stepping from that row.
 func (r Router) commandStatus(c event.Command, proj profile.Project, t event.Task, res commanded) *StatusChange {
 	var s *StatusChange
 	switch {
@@ -140,6 +154,8 @@ func (r Router) commandStatus(c event.Command, proj profile.Project, t event.Tas
 		return nil
 	case c.Name == event.CommandStart && res.fd.Reason == ReasonBlocked:
 		s = change(t.ID, StatusQueued)
+	case c.Name == event.CommandStart && res.fd.Reason == ReasonChainStart:
+		s = change(t.ID, StatusRunning)
 	case c.Name == event.CommandCancel:
 		s = change(t.ID, StatusBacklog, OpenStatuses...)
 	case c.Name == event.CommandClose:

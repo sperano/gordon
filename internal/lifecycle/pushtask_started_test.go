@@ -9,9 +9,9 @@ import (
 )
 
 // TestCreatePushTaskLeavesAStartedTask: a commit's task whose run
-// started (its row running, in review or waiting on the owner) and moved
-// on to Review is applied and never moved back to Doing, by a later
-// catch-up of the same head.
+// started (its row running, in review or waiting on the owner) is
+// applied, and a later catch-up of the same head neither moves its card
+// nor queues another start.
 func TestCreatePushTaskLeavesAStartedTask(t *testing.T) {
 	for _, status := range []store.TaskStatus{store.StatusRunning, store.StatusReview, store.StatusWaitingOnYou} {
 		t.Run(string(status), func(t *testing.T) {

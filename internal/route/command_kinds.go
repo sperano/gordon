@@ -24,11 +24,15 @@ const DetailRemove = "remove"
 // task has none (the given one, else the project's default). Its card
 // stays where it is: the status label shows the run. A start waiting for
 // its blockers queues the task, which their getting done starts
-// (agentStart). A chain parent is still started by its move into Doing,
-// which its chain acts on: a card already there is requeued instead,
-// since a move to where it is changes nothing. It reports that requeue.
-func (r Router) cmdStart(fd *FamilyDecision, proj profile.Project, t event.Task, agent, fallback string, led Ledger) bool {
-	p := r.Config.Policy
+// (agentStart). A chain starts as startChain says. A chain step (c.Chain,
+// a start its parent's chain queued) only fills a task with no agent with
+// c.Agent, and starts as startRun and startChain say. It reports a
+// requeue of the task.
+func (r Router) cmdStart(fd *FamilyDecision, proj profile.Project, t event.Task, c event.Command, fallback string, led Ledger) bool {
+	p, agent := r.Config.Policy, c.Agent
+	if c.Chain != 0 {
+		agent, fallback = "", c.Agent
+	}
 	switch _, _, refused := r.startMode(proj, t); {
 	case t.Done:
 		refuse(fd, ReasonTaskDone)
@@ -42,10 +46,10 @@ func (r Router) cmdStart(fd *FamilyDecision, proj profile.Project, t event.Task,
 		refuse(fd, refused)
 	case r.labelMode(proj, t):
 		refuse(fd, ReasonLabelModeStart)
-	case p.ChainLabel != "" && t.HasLabel(p.ChainLabel) && !t.HasLabel(p.DiscussLabel):
-		return r.startChain(fd, t, agent, fallback)
+	case r.chainStart(t, c.Chain):
+		return r.startChain(fd, t, agent, fallback, c.Chain)
 	default:
-		r.startRun(fd, proj, t, agent, fallback, led)
+		r.startRun(fd, proj, t, agent, fallback, c.Chain, led)
 	}
 	return false
 }
@@ -85,15 +89,21 @@ func (r Router) startAgent(fd *FamilyDecision, t event.Task, agent, fallback str
 
 // startRun dispatches the task's implementation or discuss run with its
 // agent, after the assignment it needs; with a task blocking it open, it
-// only assigns, and the start waits (ReasonBlocked).
-func (r Router) startRun(fd *FamilyDecision, proj profile.Project, t event.Task, agent, fallback string, led Ledger) {
+// only assigns, and the start waits (ReasonBlocked). A chain step's run
+// also waits for its parent's auto-merge label, and once submitted posts
+// the parent's chain-started notice: queued in the decision that makes
+// the task running, it never lands before the row says it started.
+func (r Router) startRun(fd *FamilyDecision, proj profile.Project, t event.Task, agent, fallback string, parent int64, led Ledger) {
 	variant, assign, ok := r.startAgent(fd, t, agent, fallback)
 	if !ok {
 		return
 	}
+	var pre []action.Action
 	if assign != nil {
-		fd.Actions = append(fd.Actions, *assign)
+		pre = append(pre, *assign)
 	}
+	pre = chained(append(pre, r.chainSync(t, parent)...))
+	fd.Actions = append(fd.Actions, pre...)
 	if len(t.OpenBlockers()) > 0 {
 		fd.Outcome, fd.Reason = Act, ReasonBlocked
 		return
@@ -105,45 +115,24 @@ func (r Router) startRun(fd *FamilyDecision, proj profile.Project, t event.Task,
 		fd.Actions = nil
 		return
 	}
-	if assign != nil {
-		// The run starts once its task is assigned to its agent.
+	if len(pre) > 0 {
+		// The run starts once its task is set up.
 		i := slices.IndexFunc(fd.Actions, func(a action.Action) bool { return a.Key == submit.Key })
-		fd.Actions[i] = submit.WaitFor(*assign)
+		fd.Actions[i] = submit.WaitFor(pre[len(pre)-1])
 		submit = fd.Actions[i]
 	}
 	r.announce(fd, t, rn, submit)
-}
-
-// startChain assigns the agent when the chain parent has none, then
-// moves its card into Doing; a card already there with its one agent is
-// requeued instead, and one there with no agent gets the agent assigned
-// and the move like any other.
-func (r Router) startChain(fd *FamilyDecision, t event.Task, agent, fallback string) bool {
-	assigned := len(r.agents(t)) == 1
-	_, assign, ok := r.startAgent(fd, t, agent, fallback)
-	switch {
-	case !ok:
-	case assigned && r.inDoing(t):
-		fd.Outcome, fd.Reason = Act, ReasonRequeued
-		return true
-	default:
-		move := action.New(action.MoveBucket, action.VikunjaTask(t.ID), r.Config.Policy.DoingBucket)
-		if assign != nil {
-			fd.Actions = append(fd.Actions, *assign)
-			move = move.WaitFor(*assign)
-		}
-		fd.Outcome = Act
-		fd.Actions = append(fd.Actions, move)
+	if parent != 0 {
+		fd.Actions = append(fd.Actions, chainStartedNotice(parent, t.ID).WaitFor(submit))
 	}
-	return false
 }
 
 // cmdCancel is a cancel, decided from the task row's status and the
 // ledger: the task's live runs stopped as a drag back to the backlog
 // stops them, under the cancel command's own stop notice, or a start
-// still waiting for its blockers dropped (the task goes back to the
-// backlog: commandStatus). The card is not moved: the status label
-// shows the backlog. It is refused with no-live-agent
+// still waiting for its blockers dropped, or a chain under way paused
+// (the task goes back to the backlog: commandStatus). The card is not
+// moved: the status label shows the backlog. It is refused with no-live-agent
 // when there is neither, and with pr-open in review.
 func (r Router) cmdCancel(fd *FamilyDecision, t event.Task, led Ledger) {
 	status := led.TaskStatus(t.ID)
@@ -155,6 +144,8 @@ func (r Router) cmdCancel(fd *FamilyDecision, t event.Task, led Ledger) {
 	case len(live) > 0:
 		r.stopRuns(fd, t, live, notice.CancelStop)
 		fd.Outcome = Act
+	case r.chainStart(t, 0) && slices.Contains(chainActiveStatuses, status):
+		fd.Outcome, fd.Reason = Act, ReasonChainPaused
 	case status == StatusQueued:
 		fd.Outcome, fd.Reason = Act, ReasonBlocked
 	default:

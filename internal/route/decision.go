@@ -101,6 +101,23 @@ type FamilyDecision struct {
 	Reason  string          `json:"reason,omitempty"`
 	Runs    []Run           `json:"runs,omitempty"`
 	Actions []action.Action `json:"actions,omitempty"`
+	// Starts are the start commands the family asks for: the store
+	// queues each as a synthetic command in the decision's transaction,
+	// which the started task's own decision then decides.
+	Starts []Start `json:"starts,omitempty"`
+}
+
+// Start asks for a start command of a task: a chain's next subtask,
+// which its agent (when it has none) and its parent's chain start. Its
+// decision sets the subtask's row status and posts the parent's
+// chain-started notice in one transaction, so the notice never lands
+// before the row says the subtask started.
+type Start struct {
+	TaskID int64 `json:"task_id"`
+	// Agent is the agent assigned when the task has none.
+	Agent string `json:"agent,omitempty"`
+	// Chain is the chain parent starting it.
+	Chain int64 `json:"chain"`
 }
 
 // Run is one Kelos Task to submit.

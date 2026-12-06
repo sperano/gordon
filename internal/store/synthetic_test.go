@@ -26,6 +26,32 @@ func TestSyntheticRefusesIDsTheRouterRefuses(t *testing.T) {
 	}
 }
 
+// TestStartCommand: Gordon's own start command is a synthetic command
+// delivery keyed by its task and key; one Validate refuses is an error.
+// StartKey is the reserved prefix and the first 128 bits of the SHA-256
+// of its source (printf %s source | sha256sum).
+func TestStartCommand(t *testing.T) {
+	c := event.Command{Key: store.StartKey("vikunja/task.updated/40/abc"), Task: 41, Name: event.CommandStart,
+		Agent: "claude-opus", Chain: 40}
+	if c.Key != "gordon-e19e9bfef20f1840c8575f4d7a861e61" {
+		t.Fatalf("StartKey = %q", c.Key)
+	}
+	d, err := store.StartCommand(c)
+	if err != nil {
+		t.Fatal(err)
+	}
+	want := "command/task/41/" + c.Key
+	body := `{"key":"` + c.Key + `","task":41,"command":"start","agent":"claude-opus","chain":40}`
+	if d.Source != event.SourceCommand || d.DeliveryKey != want || d.RequestKey != want || d.Kind != event.CommandTask ||
+		d.Headers[store.SyntheticHeader] != store.SyntheticStart || len(d.Headers) != 1 || string(d.Body) != body {
+		t.Fatalf("StartCommand = %+v", d)
+	}
+	c.Task = 0
+	if _, err := store.StartCommand(c); !errors.Is(err, event.ErrMalformed) {
+		t.Fatalf("StartCommand of task 0 = %v, want ErrMalformed", err)
+	}
+}
+
 // TestCompleteSkipsARequeueOfAnInvalidTask: one bad relation id does not
 // fail the decision or drop the other requeues.
 func TestCompleteSkipsARequeueOfAnInvalidTask(t *testing.T) {
@@ -92,5 +118,45 @@ func TestCompleteQueuesAReReview(t *testing.T) {
 	got := ev.GitHub.PullRequest
 	if ev.Action != event.ActionSynchronize || !ev.GitHub.Synthetic || got.Number != pr.Number || got.HeadSHA != pr.HeadSHA {
 		t.Fatalf("queued %s of %+v (synthetic %v), want a synchronize of #12 at its head", ev.Action, got, ev.GitHub.Synthetic)
+	}
+}
+
+// TestCompleteQueuesChainStarts: a family's start commands are queued in
+// the decision's transaction as Gordon's own commands, keyed by the
+// deciding delivery, which the worker role may insert and the router
+// parses back; one Validate refuses is skipped; a second decision of the
+// same delivery queues nothing more.
+func TestCompleteQueuesChainStarts(t *testing.T) {
+	s, dbURL := storetest.Open(t)
+	accept(t, s, "k1")
+	dec := route.Decision{Outcome: route.Act, DeliveryKey: "k1", Families: []route.FamilyDecision{
+		{Outcome: route.Act, Starts: []route.Start{{TaskID: 0, Chain: 40}, {TaskID: 41, Agent: "claude-opus", Chain: 40}}}}}
+	if _, err := s.Complete(ctx, claimOne(t, s, "w").Lease, dec); err != nil {
+		t.Fatal(err)
+	}
+	key := "command/task/41/" + store.StartKey("k1")
+	if queued, err := s.Queued(ctx, key); err != nil || !queued {
+		t.Fatalf("Queued(%s) = %v, %v, want the start", key, queued, err)
+	}
+	if queued, err := s.Queued(ctx, "command/task/0/"+store.StartKey("k1")); err != nil || queued {
+		t.Fatalf("the invalid start queued: %v, %v", queued, err)
+	}
+	if got := count(t, dbURL, `SELECT count(*) FROM inbox WHERE source = 'command'`); got != 1 {
+		t.Fatalf("%d commands queued, want only the valid start", got)
+	}
+	it := claimOne(t, s, "w")
+	ev, err := event.Parse(it.Delivery())
+	if err != nil {
+		t.Fatal(err)
+	}
+	if c := ev.Command; it.DeliveryKey != key || c.Name != event.CommandStart || c.Task != 41 || c.Agent != "claude-opus" || c.Chain != 40 {
+		t.Fatalf("queued %s %+v, want the chain step", it.DeliveryKey, c)
+	}
+	d, err := store.StartCommand(event.Command{Key: store.StartKey("k1"), Task: 41, Name: event.CommandStart, Agent: "claude-opus", Chain: 40})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if n, err := s.Enqueue(ctx, []store.Delivery{d}); err != nil || n != 0 {
+		t.Fatalf("Enqueue of the same start = %d, %v, want 0 stored", n, err)
 	}
 }
