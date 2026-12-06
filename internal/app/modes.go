@@ -30,6 +30,9 @@ type OnListen func(server string, addr net.Addr)
 const (
 	ServerPublic = "public"
 	ServerAdmin  = "admin"
+	// ServerV2 serves the /v2/ tree alone, the listener only the
+	// Authentik gateway reaches.
+	ServerV2 = "v2"
 )
 
 // start binds addr and serves srv in g until g's context ends.
@@ -45,12 +48,11 @@ func start(g *group, log *slog.Logger, name, addr string, srv *http.Server, grac
 	return nil
 }
 
-// Receiver runs the public webhook receiver and the /v2/ API tree until
-// ctx ends. It holds the
-// receiver database role (it inserts deliveries and reads only their keys
-// and both tracks' schema versions, and reads and edits project settings)
-// and the webhook keys and /v2/ token; no upstream API token and no
-// Kubernetes right.
+// Receiver runs the public webhook receiver and, on its own listener,
+// the /v2/ API tree until ctx ends. It holds the receiver database role
+// (it inserts deliveries and reads only their keys and both tracks'
+// schema versions, and reads and edits project settings) and the webhook
+// keys; no upstream API token and no Kubernetes right.
 func Receiver(ctx context.Context, cfg config.Receiver, log *slog.Logger, onListen OnListen) error {
 	s, err := store.Open(ctx, cfg.DatabaseURL)
 	if err != nil {
@@ -67,26 +69,39 @@ func Receiver(ctx context.Context, cfg config.Receiver, log *slog.Logger, onList
 	mux := http.NewServeMux()
 	mux.Handle(intake.Path, rc)
 	mux.Handle(intake.PathV1, rc)
-	mux.Handle(apiv2.Prefix, v2API(cfg, s).Handler())
-	public := &http.Server{Handler: mux, ReadHeaderTimeout: readHeaderTimeout, ReadTimeout: cfg.RequestDeadline,
-		WriteTimeout: cfg.RequestDeadline + writeSlack, IdleTimeout: idleTimeout, MaxHeaderBytes: maxHeaderBytes}
+	v2 := http.NewServeMux()
+	v2.Handle(apiv2.Prefix, v2API(cfg, s).Handler())
+	public, v2Server := receiverServer(cfg, mux), receiverServer(cfg, v2)
 	g := newGroup(ctx)
 	if err := start(g, log, ServerAdmin, cfg.AdminAddr, adminServer(admin.Handler()), cfg.ShutdownGrace, onListen); err != nil {
 		g.cancel()
 		return err
 	}
-	if err := start(g, log, ServerPublic, cfg.ListenAddr, public, cfg.ShutdownGrace, onListen); err != nil {
-		g.cancel()
-		g.Wait() //nolint:errcheck // reporting the listener error
-		return err
+	for _, l := range []struct {
+		name, addr string
+		srv        *http.Server
+	}{{ServerPublic, cfg.ListenAddr, public}, {ServerV2, cfg.V2ListenAddr, v2Server}} {
+		if err := start(g, log, l.name, l.addr, l.srv, cfg.ShutdownGrace, onListen); err != nil {
+			g.cancel()
+			g.Wait() //nolint:errcheck // reporting the listener error
+			return err
+		}
 	}
 	g.Go(func(ctx context.Context) error {
 		<-ctx.Done()
 		admin.Drain()
 		return nil
 	})
-	log.Info("receiver started", "sources", len(cfg.KeyFiles), "max_in_flight", cfg.MaxInFlight)
+	warnRemovedSettings(log, cfg.Deprecated)
+	log.Info("receiver started", "sources", len(cfg.KeyFiles), "max_in_flight", cfg.MaxInFlight,
+		"v2_settings", cfg.V2Owner != "")
 	return g.Wait()
+}
+
+// receiverServer serves h with the receiver's request bounds.
+func receiverServer(cfg config.Receiver, h http.Handler) *http.Server {
+	return &http.Server{Handler: h, ReadHeaderTimeout: readHeaderTimeout, ReadTimeout: cfg.RequestDeadline,
+		WriteTimeout: cfg.RequestDeadline + writeSlack, IdleTimeout: idleTimeout, MaxHeaderBytes: maxHeaderBytes}
 }
 
 // Worker runs the inbox processor, the outbox and the periodic
@@ -174,6 +189,14 @@ func Worker(ctx context.Context, cfg config.Worker, log *slog.Logger, onListen O
 	warnRemoved(log, cfg)
 	log.Info("worker started", "config", cfg.String())
 	return g.Wait()
+}
+
+// warnRemovedSettings logs the removed settings a mode was started with
+// and ignores, nothing when there are none.
+func warnRemovedSettings(log *slog.Logger, names []string) {
+	if len(names) > 0 {
+		log.Warn("ignoring removed settings", "settings", names)
+	}
 }
 
 // upstreamObserver counts and times upstream reads.
@@ -280,9 +303,7 @@ func Migrate(ctx context.Context, cfg config.Migrate, log *slog.Logger) error {
 // warnRemoved logs the removed settings and routing fields the worker
 // was started with and ignores.
 func warnRemoved(log *slog.Logger, cfg config.Worker) {
-	if len(cfg.Deprecated) > 0 {
-		log.Warn("ignoring removed settings", "settings", cfg.Deprecated)
-	}
+	warnRemovedSettings(log, cfg.Deprecated)
 	if len(cfg.RemovedRouting) > 0 {
 		log.Warn("ignoring removed routing fields", "fields", cfg.RemovedRouting)
 	}

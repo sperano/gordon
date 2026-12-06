@@ -27,11 +27,17 @@ type Receiver struct {
 	// TrustedProxies are the webhook ingress's addresses: a request from
 	// one is charged to the client its X-Forwarded-For names.
 	TrustedProxies intake.Proxies
-	// V2TokenFile holds the bearer token of the /v2/ project settings
-	// routes, "" while they are off; Routing, read only then, is the
-	// routing configuration their edits are checked against.
-	V2TokenFile string
-	Routing     profile.Config
+	// V2ListenAddr is the /v2/ API's listener, apart from ListenAddr's
+	// webhooks and /v1/.
+	V2ListenAddr string
+	// V2Owner is the only identity the /v2/ routes but health answer, ""
+	// while they are off; Routing, read only then, is the routing
+	// configuration settings edits are checked against.
+	V2Owner string
+	Routing profile.Config
+	// Deprecated names the removed settings still set
+	// (RemovedReceiverVars), which the receiver ignores and logs at start.
+	Deprecated []string
 }
 
 // keyVars names each source's key file variable.
@@ -52,6 +58,8 @@ const (
 func LoadReceiver(env Getenv) (Receiver, error) {
 	r := &reader{env: env}
 	c := Receiver{Common: r.common(), ListenAddr: r.str("GORDON_LISTEN_ADDR", DefaultListenAddr),
+		V2ListenAddr:    r.str("GORDON_V2_LISTEN_ADDR", DefaultV2ListenAddr),
+		Deprecated:      r.removed(RemovedReceiverVars),
 		KeyFiles:        map[event.Source]string{},
 		MaxInFlight:     r.integer("GORDON_MAX_IN_FLIGHT", DefaultMaxInFlight, 1),
 		RequestDeadline: r.duration("GORDON_REQUEST_DEADLINE", DefaultRequestDeadline),
@@ -78,7 +86,7 @@ func LoadReceiver(env Getenv) (Receiver, error) {
 	if len(c.KeyFiles) == 0 {
 		r.fail("no source key file set (GORDON_VIKUNJA_KEY_FILE, GORDON_GITHUB_KEY_FILE, ...)")
 	}
-	c.V2TokenFile, c.Routing = r.v2Settings()
+	c.V2Owner, c.Routing = r.v2Settings()
 	return c, r.err()
 }
 

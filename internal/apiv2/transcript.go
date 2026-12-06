@@ -42,11 +42,9 @@ type TranscriptStore interface {
 	TaskTranscript(ctx context.Context, id, after int64, limit int) (int64, []store.TranscriptRecord, error)
 }
 
-// TranscriptConfig enables the transcript route: the store and the file
-// holding the bearer token (the settings routes' token).
+// TranscriptConfig enables the transcript route: the store it reads.
 type TranscriptConfig struct {
-	Store     TranscriptStore
-	TokenFile string
+	Store TranscriptStore
 }
 
 // TranscriptPage is the body of a transcript answer: the task's entries,
@@ -87,10 +85,6 @@ func (a *API) taskTranscript(w http.ResponseWriter, r *http.Request) {
 	}
 	if a.transcript == nil {
 		writeJSON(w, http.StatusServiceUnavailable, Error{Error: ErrTranscriptNotConfigured})
-		return
-	}
-	if status, msg := authorize(r, a.transcript.TokenFile, ErrTranscriptNotConfigured); status != 0 {
-		writeRefusal(w, status, msg)
 		return
 	}
 	id, after, limit, msg := transcriptQuery(r)
