@@ -1,0 +1,160 @@
+import { act, render, screen, within } from '@testing-library/svelte';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import InboxPage from './InboxPage.svelte';
+import { inboxTitle, type Inbox as InboxData } from './inbox';
+import { task } from './inbox.fixture';
+
+const NOW = Date.parse('2026-12-06T12:00:00Z');
+const REFRESH = 1000;
+
+const FULL: InboxData = {
+	waitingOnYou: [
+		task({ id: '7', title: 'Answer me', project: 'hollingsworth', mode: 'DISCUSS', agent: 'codex', local: true }),
+		task({ id: '8', title: 'Second', updatedAt: '2026-12-04T12:00:00Z' })
+	],
+	review: [task({ id: '9', title: 'Merge me', status: 'REVIEW', effort: 'high', manualSteps: true })]
+};
+
+/** A load answering each of answers in turn, then the last one again. */
+function loader(...answers: (InboxData | Error)[]) {
+	return vi.fn(async () => {
+		const next = answers.length > 1 ? answers.shift()! : answers[0];
+		if (next instanceof Error) {
+			throw next;
+		}
+		return next;
+	});
+}
+
+function setVisibility(state: DocumentVisibilityState) {
+	Object.defineProperty(document, 'visibilityState', { configurable: true, get: () => state });
+	document.dispatchEvent(new Event('visibilitychange'));
+}
+
+beforeEach(() => {
+	vi.useFakeTimers();
+	Object.defineProperty(document, 'visibilityState', { configurable: true, get: () => 'visible' });
+});
+
+afterEach(() => {
+	vi.useRealTimers();
+});
+
+async function settle() {
+	await act(() => vi.advanceTimersByTimeAsync(0));
+}
+
+describe('InboxPage', () => {
+	it('lists the tasks waiting on the owner and in review, with their fields', async () => {
+		render(InboxPage, { load: loader(FULL), now: () => NOW, refreshMs: REFRESH });
+		await settle();
+
+		const waiting = screen.getByRole('region', { name: 'Waiting on you' });
+		expect(within(waiting).getByRole('heading', { level: 2 }).textContent).toMatch(/Waiting on you\s*2/);
+		const rows = within(waiting).getAllByRole('listitem');
+		expect(rows.map((r) => within(r).getByRole('link').textContent)).toEqual(['Answer me', 'Second']);
+		expect(within(rows[0]).getByRole('link').getAttribute('href')).toBe('/tasks/7');
+		expect([...rows[0].querySelectorAll('.chip')].map((c) => c.textContent)).toEqual([
+			'hollingsworth',
+			'discuss',
+			'codex',
+			'local'
+		]);
+		expect(rows[0].querySelector('time')?.textContent).toBe('1h ago');
+		expect(rows[0].querySelector('time')?.getAttribute('datetime')).toBe('2026-12-06T11:00:00Z');
+		expect(rows[1].querySelector('time')?.textContent).toBe('2d ago');
+
+		const review = screen.getByRole('region', { name: 'In review' });
+		const reviewRow = within(review).getByRole('listitem');
+		expect(within(reviewRow).getByRole('link').getAttribute('href')).toBe('/tasks/9');
+		expect([...reviewRow.querySelectorAll('.chip')].map((c) => c.textContent)).toEqual([
+			'gordon',
+			'do',
+			'effort high',
+			'manual steps'
+		]);
+		expect(document.title).toBe('(3) gordon');
+	});
+
+	it('says when nothing needs the owner', async () => {
+		render(InboxPage, { load: loader({ waitingOnYou: [], review: [] }), now: () => NOW, refreshMs: REFRESH });
+		expect(screen.getByText('Reading the inbox…')).toBeTruthy();
+		await settle();
+		expect(screen.getByText('Nothing is waiting on you.')).toBeTruthy();
+		expect(screen.getByText('No pull request waits for your review.')).toBeTruthy();
+		expect(screen.queryByText('Reading the inbox…')).toBeNull();
+		expect(document.title).toBe('gordon');
+	});
+
+	it('shows the error of a failed first read', async () => {
+		render(InboxPage, { load: loader(new Error('database unavailable')), now: () => NOW, refreshMs: REFRESH });
+		await settle();
+		expect(screen.getByRole('alert').textContent).toBe('Could not read the inbox: database unavailable');
+		expect(screen.queryByRole('region')).toBeNull();
+		expect(screen.queryByText('Reading the inbox…')).toBeNull();
+	});
+
+	it('reads again on each interval, keeps the last answer under an error and clears the error once read', async () => {
+		const updated: InboxData = { waitingOnYou: [], review: FULL.review };
+		const load = loader(FULL, new Error('Gordon is unreachable'), updated);
+		render(InboxPage, { load, now: () => NOW, refreshMs: REFRESH });
+		await settle();
+		expect(load).toHaveBeenCalledTimes(1);
+
+		await act(() => vi.advanceTimersByTimeAsync(REFRESH));
+		expect(load).toHaveBeenCalledTimes(2);
+		expect(screen.getByRole('alert').textContent).toBe('Could not read the inbox: Gordon is unreachable');
+		expect(within(screen.getByRole('region', { name: 'Waiting on you' })).getAllByRole('listitem')).toHaveLength(2);
+
+		await act(() => vi.advanceTimersByTimeAsync(REFRESH));
+		expect(load).toHaveBeenCalledTimes(3);
+		expect(screen.queryByRole('alert')).toBeNull();
+		expect(screen.getByText('Nothing is waiting on you.')).toBeTruthy();
+		expect(document.title).toBe('(1) gordon');
+	});
+
+	it('measures the ages against the clock of the last read', async () => {
+		let clock = NOW;
+		render(InboxPage, { load: loader(FULL), now: () => clock, refreshMs: REFRESH });
+		await settle();
+		expect(screen.getAllByRole('listitem')[0].querySelector('time')?.textContent).toBe('1h ago');
+		clock = NOW + 2 * 60 * 60 * 1000;
+		await act(() => vi.advanceTimersByTimeAsync(REFRESH));
+		expect(screen.getAllByRole('listitem')[0].querySelector('time')?.textContent).toBe('3h ago');
+	});
+
+	it('skips the reads of a hidden tab and reads again when it is shown', async () => {
+		const load = loader(FULL);
+		render(InboxPage, { load, now: () => NOW, refreshMs: REFRESH });
+		await settle();
+		setVisibility('hidden');
+		await act(() => vi.advanceTimersByTimeAsync(3 * REFRESH));
+		expect(load).toHaveBeenCalledTimes(1);
+		await act(() => setVisibility('visible'));
+		await settle();
+		expect(load).toHaveBeenCalledTimes(2);
+	});
+
+	it('does not start a read while one is under way', async () => {
+		let release: (value: InboxData) => void = () => {};
+		const load = vi.fn(() => new Promise<InboxData>((resolve) => (release = resolve)));
+		render(InboxPage, { load, now: () => NOW, refreshMs: REFRESH });
+		await act(() => vi.advanceTimersByTimeAsync(2 * REFRESH));
+		expect(load).toHaveBeenCalledTimes(1);
+		await act(() => release(FULL));
+		await act(() => vi.advanceTimersByTimeAsync(REFRESH));
+		expect(load).toHaveBeenCalledTimes(2);
+	});
+
+	it('stops reading and restores the title once unmounted', async () => {
+		const load = loader(FULL);
+		const { unmount } = render(InboxPage, { load, now: () => NOW, refreshMs: REFRESH });
+		await settle();
+		expect(document.title).toBe('(3) gordon');
+		unmount();
+		expect(document.title).toBe(inboxTitle(undefined));
+		await vi.advanceTimersByTimeAsync(3 * REFRESH);
+		setVisibility('visible');
+		expect(load).toHaveBeenCalledTimes(1);
+	});
+});
