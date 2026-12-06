@@ -38,6 +38,12 @@ const (
 const (
 	ErrTasksNotConfigured = "task API not configured"
 	ErrNoIdempotencyKey   = "the " + IdempotencyKeyHeader + " header is required"
+	// ErrAgentCommand refuses a command only an agent sends, through
+	// Gordon's MCP server: its reply would be posted as the agent's.
+	ErrAgentCommand = "that command is an agent's: agents send it through Gordon's MCP server"
+	// ErrAgentKey refuses an idempotency key starting with
+	// event.AgentKeyPrefix, which agents' commands use.
+	ErrAgentKey = "idempotency keys starting with " + event.AgentKeyPrefix + " are reserved for agents' commands"
 )
 
 // TaskStore is what the task routes read and write: the task rows and
@@ -166,6 +172,14 @@ func (a *API) taskCommand(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	c := event.Command{Key: key, Task: row.VikunjaID, Name: body.Command, Agent: body.Agent, Relation: body.Relation}
+	if slices.Contains(event.AgentCommands, c.Name) {
+		writeJSON(w, http.StatusBadRequest, Error{Error: ErrAgentCommand})
+		return
+	}
+	if strings.HasPrefix(key, event.AgentKeyPrefix) {
+		writeJSON(w, http.StatusBadRequest, Error{Error: ErrAgentKey})
+		return
+	}
 	if err := c.Validate(); err != nil {
 		writeJSON(w, http.StatusBadRequest, Error{Error: strings.TrimPrefix(err.Error(), event.ErrMalformed.Error()+": ")})
 		return

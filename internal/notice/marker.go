@@ -90,8 +90,22 @@ func HasKind(text, kind, task string) bool {
 	return false
 }
 
-// Trusted are the comments by Gordon's own Vikunja user.
+// Trusted are the comments by Gordon's own Vikunja user, but for the
+// agent replies it posts: an agent wrote their text, so they are never
+// one of Gordon's notices, whatever they say.
 func Trusted(comments []event.TaskComment, service string) []event.TaskComment {
+	var out []event.TaskComment
+	for _, c := range ByService(comments, service) {
+		if _, agent := AgentReplyBy(c.Author, service, c.Body); !agent {
+			out = append(out, c)
+		}
+	}
+	return out
+}
+
+// ByService are every comment by Gordon's own Vikunja user, its agent
+// replies included.
+func ByService(comments []event.TaskComment, service string) []event.TaskComment {
 	var out []event.TaskComment
 	for _, c := range comments {
 		if service != "" && c.Author == service {

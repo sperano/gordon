@@ -22,7 +22,8 @@ const (
 
 // Tools are the tool names, the fixed set of the tool label.
 var Tools = []string{ToolGetTask, ToolReadTranscript, ToolListRelations, ToolListSubtasks,
-	ToolListAttachments, ToolGetAttachment, ToolSetPostMergeSteps, ToolListPostMergeSteps}
+	ToolListAttachments, ToolGetAttachment, ToolSetPostMergeSteps, ToolListPostMergeSteps,
+	ToolPostComment, ToolCreateSubtask, ToolSetRelation, ToolSetFlag}
 
 // Tool call results, the fixed set of the result label.
 const (
@@ -59,7 +60,9 @@ type tool struct {
 	Annotations map[string]any `json:"annotations"`
 }
 
-// taskIDProperty is the optional task_id every tool takes.
+// taskIDProperty is the optional task_id every readTool takes;
+// set_post_merge_steps and the write tools act on the token's own task
+// only.
 var taskIDProperty = map[string]any{"type": "integer", "minimum": 0,
 	"description": "Gordon task id; 0 or omitted: your own task. Must be your task or directly related to it."}
 
@@ -97,7 +100,7 @@ var toolList = append([]tool{
 		"an image, text, or a base64 blob.", MaxAttachmentBytes), map[string]any{
 		"attachment_id": map[string]any{"type": "integer", "minimum": 1, "description": "From list_attachments."},
 	}, "attachment_id"),
-}, stepTools...)
+}, append(stepTools, writeTools...)...)
 
 // toolError is a failed call, answered as a tool result with isError so
 // the agent reads why.
@@ -162,6 +165,11 @@ func (s *Server) runners() map[string]runner {
 		// The steps tools, with no steps store, answer unavailable.
 		ToolSetPostMergeSteps:  s.withSteps(s.setPostMergeSteps),
 		ToolListPostMergeSteps: s.withSteps(s.listPostMergeSteps),
+		// The write tools, with no inbox, answer unavailable.
+		ToolPostComment:   s.withCommands(s.postComment),
+		ToolCreateSubtask: s.withCommands(s.createSubtask),
+		ToolSetRelation:   s.withCommands(s.setRelation),
+		ToolSetFlag:       s.withCommands(s.setFlag),
 	}
 }
 

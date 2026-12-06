@@ -1,6 +1,10 @@
 package store
 
-import "context"
+import (
+	"context"
+
+	"github.com/sperano/gordon/internal/event"
+)
 
 // MigrationLockKey exposes the advisory lock key to the external tests.
 const MigrationLockKey = migrationLockKey
@@ -27,3 +31,13 @@ func (s *Store) MigrateTo(ctx context.Context, version int) error {
 	}
 	return nil
 }
+
+// AcceptAgentCommandWithin is AcceptAgentCommand with limit in place of
+// MaxAgentCommandsPerTask.
+func (s *Store) AcceptAgentCommandWithin(ctx context.Context, c event.Command, limit int) (string, bool, error) {
+	return s.acceptAgentCommand(ctx, c, limit)
+}
+
+// AgentCommandLockPrefix exposes the agent command lock key's prefix to
+// the external tests.
+const AgentCommandLockPrefix = agentCommandLockPrefix

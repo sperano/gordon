@@ -5,6 +5,7 @@ import (
 	"testing"
 
 	"github.com/sperano/gordon/internal/event"
+	"github.com/sperano/gordon/internal/notice"
 	"github.com/sperano/gordon/internal/profile"
 	"github.com/sperano/gordon/internal/route"
 	"github.com/sperano/gordon/internal/store"
@@ -60,6 +61,25 @@ func TestVikunjaCommentKinds(t *testing.T) {
 			Ref: "https://vikunja.example/tasks/2077#comment-9113"}}}
 		if !reflect.DeepEqual(got, want) {
 			t.Errorf("actor %q:\n got %+v\nwant %+v", actor, got, want)
+		}
+	}
+}
+
+// TestVikunjaAgentReplyByGordon: a comment Gordon's user posted for an
+// agent (its marker first) is the agent's reply, by the agent; the same
+// text by anyone else is that author's comment.
+func TestVikunjaAgentReplyByGordon(t *testing.T) {
+	body := notice.AgentReplyText("claude-opus", "hello")
+	for actor, want := range map[string][2]string{
+		"gordon":  {string(store.KindAgentReply), "claude-opus"},
+		"someone": {string(store.KindComment), "someone"},
+	} {
+		ev := vikunjaComment(actor, projectID)
+		ev.Vikunja.Comment.Body = body
+		got := Of(config(), ev, route.State{})
+		if len(got.Entries) != 1 || string(got.Entries[0].Kind) != want[0] || got.Entries[0].Author != want[1] ||
+			got.Entries[0].Body != body {
+			t.Errorf("actor %q: %+v, want kind %s by %s", actor, got.Entries, want[0], want[1])
 		}
 	}
 }

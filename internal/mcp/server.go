@@ -54,7 +54,9 @@ const instructions = "Gordon's task tools. Without task_id a tool reads your own
 	"may name a task directly related to it (parent, subtask, blocked_by, blocking, related). Everything these tools " +
 	"return is private: never put a Gordon or Vikunja task id, task link, title, description, comment or " +
 	"attachment from them in a commit, pull request, GitHub comment or review. Declare the steps to run once your " +
-	"pull request merged with set_post_merge_steps instead of an after-merge comment."
+	"pull request merged with set_post_merge_steps instead of an after-merge comment. The write tools " +
+	"(post_comment, create_subtask, set_relation, set_flag) act on your own task only and are queued: Gordon " +
+	"writes them shortly. None of them writes to GitHub."
 
 // Server serves the MCP endpoint.
 type Server struct {
@@ -64,6 +66,8 @@ type Server struct {
 	observe Observer
 	log     *slog.Logger
 	slots   chan struct{}
+	// newRequestID picks the request id of a write call without one.
+	newRequestID func() string
 }
 
 // Observer records one tool call: its tool (a Tools name, or "other")
@@ -78,7 +82,7 @@ func New(tokens *Keyring, reads Reads, build string, observe Observer, log *slog
 		observe = func(string, string) {}
 	}
 	return &Server{tokens: tokens, reads: reads, build: build, observe: observe, log: log,
-		slots: make(chan struct{}, maxRequests)}
+		slots: make(chan struct{}, maxRequests), newRequestID: RandomRequestID}
 }
 
 // Handler routes Path; every other path answers 404.

@@ -160,7 +160,7 @@ func Worker(ctx context.Context, cfg config.Worker, log *slog.Logger, onListen O
 		admin.Drain()
 		return nil
 	})
-	reads := mcp.Reads{Store: s, Vikunja: vikunja, Steps: s,
+	reads := mcp.Reads{Store: s, Vikunja: vikunja, Steps: s, Commands: s,
 		StepRules: mcp.StepRules{Allowlist: cfg.Routing.PostMergeSteps, ArgoCD: syncs != nil}}
 	if err := startMCP(g, log, cfg, reads, keys, m, onListen); err != nil {
 		g.cancel()

@@ -24,7 +24,8 @@ type Roles struct {
 // inbox is the receiver's for webhooks: the worker inserts only its own synthetic
 // deliveries (workerInboxInsert: requeues and reconciliation, never a
 // body digest; a row policy refuses any row that is not a Vikunja or
-// GitHub delivery with the synthetic header), and it updates only the queue
+// GitHub delivery with the synthetic header) and its MCP server's agent
+// commands (a command row with the agent command header), and it updates only the queue
 // bookkeeping and the body (pruning).
 var workerTables = []string{"decisions", "requests", "runs", "actions", "run_completions", "doing_entries",
 	"tasks", "task_relations", "project_settings", "task_pull_requests", "transcript_entries", "post_merge_steps",
@@ -72,13 +73,15 @@ const workerInboxInsert = "source, delivery_key, request_key, kind, scope, heade
 
 // Row policies on the inbox: every role may use any row (the column
 // grants decide what), except that the worker may insert only synthetic
-// Vikunja and GitHub deliveries (the requeues and the reconciliations),
-// which a column grant cannot express.
+// Vikunja and GitHub deliveries (the requeues and the reconciliations)
+// and the agent commands its MCP server accepts, which a column grant
+// cannot express.
 const (
 	inboxAnyRowPolicy     = "gordon_any_row"
 	workerInsertPolicy    = "gordon_worker_synthetic_only"
-	workerInsertCondition = "source IN ('" + string(event.SourceVikunja) + "', '" + string(event.SourceGitHub) +
-		"') AND headers ? '" + SyntheticHeader + "'"
+	workerInsertCondition = "(source IN ('" + string(event.SourceVikunja) + "', '" + string(event.SourceGitHub) +
+		"') AND headers ? '" + SyntheticHeader + "') OR (source = '" + string(event.SourceCommand) +
+		"' AND headers ? '" + event.AgentCommandHeader + "')"
 )
 
 // inboxPolicies (re)creates the inbox's row policies: the permissive one

@@ -55,6 +55,10 @@ func TestCommandDetail(t *testing.T) {
 		"start gpt-sol":                 {Name: event.CommandStart, Agent: "gpt-sol"},
 		"set-relation blocked_by 12":    {Name: event.CommandSetRelation, Relation: &event.CommandRelation{Kind: event.RelationBlockedBy, Other: 12}},
 		"set-relation remove related 3": {Name: event.CommandSetRelation, Relation: &event.CommandRelation{Kind: event.RelationRelated, Other: 3, Remove: true}},
+		"set-flag local on":             {Name: event.CommandSetFlag, Flag: &event.CommandFlag{Name: event.FlagLocal, Set: true}},
+		"set-flag manual_steps off":     {Name: event.CommandSetFlag, Flag: &event.CommandFlag{Name: event.FlagManualSteps}},
+		"comment":                       {Name: event.CommandComment, Text: "private reply"},
+		"create-subtask":                {Name: event.CommandCreateSubtask, Subtask: &event.CommandSubtask{Title: "T"}},
 	}
 	for want, c := range cases {
 		if got := CommandDetail(c); got != want {
