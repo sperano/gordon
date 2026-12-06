@@ -350,3 +350,53 @@ func (s *Store) TaskByID(ctx context.Context, id int64) (TaskRow, error) {
 	r.Status, r.Mode = TaskStatus(status), TaskMode(mode)
 	return r, err
 }
+
+// RelatedKind is how a related task stands to the task whose relations
+// are read: its parent, its subtask, a task it is blocked by, a task it
+// blocks, or a related one.
+type RelatedKind string
+
+// Related kinds, both directions of the stored relations.
+const (
+	RelatedParent    RelatedKind = "parent"
+	RelatedSubtask   RelatedKind = "subtask"
+	RelatedBlockedBy RelatedKind = "blocked_by"
+	RelatedBlocking  RelatedKind = "blocking"
+	RelatedRelated   RelatedKind = "related"
+)
+
+// RelatedTask is one task related to another, with its Gordon id.
+type RelatedTask struct {
+	Kind RelatedKind
+	ID   int64
+	Row  TaskRow
+}
+
+// TaskRelationsOf reads every task related to Gordon task id, from both
+// sides of the stored relations, ordered by kind and then id: none when
+// it has none or there is no such task.
+func (s *Store) TaskRelationsOf(ctx context.Context, id int64) ([]RelatedTask, error) {
+	rows, err := s.pool.Query(ctx, `SELECT r.kind, t.id, t.vikunja_id, t.project, t.title, t.status, t.mode,
+			coalesce(t.agent, ''), coalesce(t.effort, ''), t.flag_local, t.flag_manual_steps
+		FROM (
+			SELECT CASE kind WHEN 'parent' THEN 'parent' WHEN 'blocked_by' THEN 'blocked_by' ELSE 'related' END AS kind,
+				other_id AS id
+			FROM task_relations WHERE task_id = $1
+			UNION ALL
+			SELECT CASE kind WHEN 'parent' THEN 'subtask' WHEN 'blocked_by' THEN 'blocking' ELSE 'related' END,
+				task_id
+			FROM task_relations WHERE other_id = $1
+		) r JOIN tasks t ON t.id = r.id
+		ORDER BY r.kind, t.id`, id)
+	if err != nil {
+		return nil, err
+	}
+	return pgx.CollectRows(rows, func(row pgx.CollectableRow) (RelatedTask, error) {
+		var t RelatedTask
+		var kind, status, mode string
+		err := row.Scan(&kind, &t.ID, &t.Row.VikunjaID, &t.Row.Project, &t.Row.Title, &status, &mode,
+			&t.Row.Agent, &t.Row.Effort, &t.Row.Local, &t.Row.ManualSteps)
+		t.Kind, t.Row.Status, t.Row.Mode = RelatedKind(kind), TaskStatus(status), TaskMode(mode)
+		return t, err
+	})
+}

@@ -122,6 +122,8 @@ type Worker struct {
 	Restart Restart
 	// Readiness is the PR readiness backstop's and ntfy's.
 	Readiness Readiness
+	// MCP is the agent MCP server's and its task tokens'.
+	MCP MCP
 }
 
 // Worker defaults.
@@ -194,6 +196,7 @@ func LoadWorker(env Getenv) (Worker, error) {
 	c.GitHub = r.github()
 	c.Restart = r.restart()
 	c.Readiness = r.readiness()
+	c.MCP = r.mcp()
 	r.checkWriter(c)
 	r.checkGitHubWriter(c)
 	r.checkReadiness(c)
@@ -250,10 +253,10 @@ func (c Worker) String() string {
 	}
 	return fmt.Sprintf("id=%s concurrency=%d lease=%s poll=%s attempts=%d backoff=%s..%s project_limit=%d "+
 		"upstream=%v reconcile=%s retention=%s config=%s dispatch=%s kelos=%s vikunja_writer=%v "+
-		"vikunja_reconcile=%s github_writer=%v github_reconcile=%s conflict_reconcile=%s readiness_reconcile=%s ntfy=%v",
+		"vikunja_reconcile=%s github_writer=%v github_reconcile=%s conflict_reconcile=%s readiness_reconcile=%s ntfy=%v %s",
 		c.ID, c.Concurrency,
 		c.LeaseTTL, c.PollInterval, c.MaxAttempts, c.Backoff.Base, c.Backoff.Max, c.ProjectLimit, c.UpstreamLimit,
 		c.ReconcileInterval, c.BodyRetention, c.Routing.Version, dispatchVersion, kelosURL,
 		c.Lifecycle.WriteTokenFile != "", c.Lifecycle.ReconcileInterval, c.GitHub.AppDir != "", c.GitHub.ReconcileInterval,
-		c.GitHub.ConflictInterval, c.Readiness.ReconcileInterval, c.Readiness.NtfyToken != "")
+		c.GitHub.ConflictInterval, c.Readiness.ReconcileInterval, c.Readiness.NtfyToken != "", c.MCP)
 }

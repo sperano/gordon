@@ -154,32 +154,100 @@ func (c *Client) get(ctx context.Context, path string, query url.Values, out any
 // getCapped is get with the body capped at limit bytes (at most
 // MaxResponseBytes): a longer body is Invalid, read no further than the cap.
 func (c *Client) getCapped(ctx context.Context, path string, query url.Values, out any, valid func() error, limit int) error {
+	body, status, start, err := c.fetchWith(ctx, path, query, "application/json", limit, nil)
+	if err != nil {
+		return err
+	}
+	if err := json.Unmarshal(body, out); err != nil {
+		return c.fail(path, Invalid, status, err, time.Since(start))
+	}
+	if raw, ok := out.(*json.RawMessage); ok {
+		// json.Unmarshal strips surrounding whitespace from RawMessage;
+		// Kelos quotes the HTTP body byte-for-byte in task prompts.
+		*raw = body
+	}
+	if valid != nil {
+		if err := valid(); err != nil {
+			return c.fail(path, Invalid, status, err, time.Since(start))
+		}
+	}
+	c.observe(ResultOK, time.Since(start))
+	return nil
+}
+
+// getRaw reads path's body as it is, capped at limit bytes (at most
+// MaxResponseBytes), with the response's Content-Type.
+func (c *Client) getRaw(ctx context.Context, path string, limit int) ([]byte, string, error) {
+	var contentType string
+	body, _, start, err := c.fetchWith(ctx, path, nil, "*/*", limit, func(resp *http.Response) {
+		contentType = resp.Header.Get("Content-Type")
+	})
+	if err != nil {
+		return nil, "", err
+	}
+	c.observe(ResultOK, time.Since(start))
+	return body, contentType, nil
+}
+
+// fetchWith sends the GET and reads its 2xx body, capped at limit
+// bytes, calling onOK (when set) with the response before the body is
+// read; every failure is observed and returned as an *Error. It returns
+// the status and when the request started, for the caller's own checks
+// and observation.
+func (c *Client) fetchWith(ctx context.Context, path string, query url.Values, accept string, limit int,
+	onOK func(*http.Response)) ([]byte, int, time.Time, error) {
 	limit = min(limit, MaxResponseBytes)
 	start := time.Now()
 	// Authorized before taking a slot: a read waiting on a token mint
 	// holds no slot the reads of other repositories need.
 	auth, err := c.authorization(ctx, path)
 	if err != nil {
-		return c.authFail(path, err, time.Since(start))
+		return nil, 0, start, c.authFail(path, err, time.Since(start))
 	}
 	if c.Limit != nil {
 		select {
 		case c.Limit <- struct{}{}:
 			defer func() { <-c.Limit }()
 		case <-ctx.Done():
-			return c.fail(path, Unavailable, 0, ctx.Err(), 0)
+			return nil, 0, start, c.fail(path, Unavailable, 0, ctx.Err(), 0)
 		}
 	}
 	start = time.Now()
+	resp, err := c.send(ctx, path, query, accept, auth)
+	if err != nil {
+		return nil, 0, start, c.fail(path, ClassOf(err), 0, errors.Unwrap(err), time.Since(start))
+	}
+	defer resp.Body.Close()
+	if class, failed := classify(resp); failed {
+		io.Copy(io.Discard, io.LimitReader(resp.Body, MaxResponseBytes)) //nolint:errcheck // drained for reuse
+		return nil, resp.StatusCode, start, c.fail(path, class, resp.StatusCode, nil, time.Since(start))
+	}
+	if onOK != nil {
+		onOK(resp)
+	}
+	body, err := io.ReadAll(io.LimitReader(resp.Body, int64(limit)+1))
+	if err != nil {
+		return nil, resp.StatusCode, start, c.fail(path, Unavailable, resp.StatusCode, err, time.Since(start))
+	}
+	if len(body) > limit {
+		return nil, resp.StatusCode, start, c.fail(path, Invalid, resp.StatusCode,
+			fmt.Errorf("response over %d bytes", limit), time.Since(start))
+	}
+	return body, resp.StatusCode, start, nil
+}
+
+// send builds and sends the GET; its error is an *Error carrying the
+// failure's Class and cause (not yet observed).
+func (c *Client) send(ctx context.Context, path string, query url.Values, accept, auth string) (*http.Response, error) {
 	u := c.BaseURL + path
 	if len(query) > 0 {
 		u += "?" + query.Encode()
 	}
 	req, err := http.NewRequestWithContext(ctx, http.MethodGet, u, nil)
 	if err != nil {
-		return c.fail(path, Invalid, 0, err, time.Since(start))
+		return nil, &Error{Class: Invalid, Err: err}
 	}
-	req.Header.Set("Accept", "application/json")
+	req.Header.Set("Accept", accept)
 	for k, v := range c.Headers {
 		req.Header.Set(k, v)
 	}
@@ -190,35 +258,9 @@ func (c *Client) getCapped(ctx context.Context, path string, query url.Values, o
 	if err != nil {
 		// The error quotes the request URL, which holds no credential
 		// (the token travels in a header).
-		return c.fail(path, Unavailable, 0, err, time.Since(start))
+		return nil, &Error{Class: Unavailable, Err: err}
 	}
-	defer resp.Body.Close()
-	if class, failed := classify(resp); failed {
-		io.Copy(io.Discard, io.LimitReader(resp.Body, MaxResponseBytes)) //nolint:errcheck // drained for reuse
-		return c.fail(path, class, resp.StatusCode, nil, time.Since(start))
-	}
-	body, err := io.ReadAll(io.LimitReader(resp.Body, int64(limit)+1))
-	if err != nil {
-		return c.fail(path, Unavailable, resp.StatusCode, err, time.Since(start))
-	}
-	if len(body) > limit {
-		return c.fail(path, Invalid, resp.StatusCode, fmt.Errorf("response over %d bytes", limit), time.Since(start))
-	}
-	if err := json.Unmarshal(body, out); err != nil {
-		return c.fail(path, Invalid, resp.StatusCode, err, time.Since(start))
-	}
-	if raw, ok := out.(*json.RawMessage); ok {
-		// json.Unmarshal strips surrounding whitespace from RawMessage;
-		// Kelos quotes the HTTP body byte-for-byte in task prompts.
-		*raw = body
-	}
-	if valid != nil {
-		if err := valid(); err != nil {
-			return c.fail(path, Invalid, resp.StatusCode, err, time.Since(start))
-		}
-	}
-	c.observe(ResultOK, time.Since(start))
-	return nil
+	return resp, nil
 }
 
 // classify maps a status to a failure class; failed is false for 2xx.

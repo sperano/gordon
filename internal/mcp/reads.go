@@ -1,0 +1,210 @@
+package mcp
+
+import (
+	"context"
+	"encoding/json"
+	"strconv"
+	"time"
+
+	"github.com/sperano/gordon/internal/store"
+)
+
+// taskArgs is the task_id every tool takes; 0 is the agent's own task.
+type taskArgs struct {
+	TaskID int64 `json:"task_id"`
+}
+
+func (a taskArgs) taskID() int64 { return a.TaskID }
+
+// check refuses a negative task id (0 is "omitted").
+func (a taskArgs) check() *toolError {
+	if a.TaskID < 0 {
+		return &toolError{result: ResultInvalid, msg: "task_id must be a positive integer", rpc: true}
+	}
+	return nil
+}
+
+// Task is get_task's answer.
+type Task struct {
+	TaskSummary
+	Effort      string `json:"effort"`
+	Local       bool   `json:"local"`
+	ManualSteps bool   `json:"manual_steps"`
+	// Own is true for the token's task.
+	Own bool `json:"own"`
+	// Description is the task's Vikunja description (HTML).
+	Description string `json:"description"`
+}
+
+// TaskSummary is a task as relation and subtask lists show it.
+type TaskSummary struct {
+	ID        int64  `json:"id"`
+	VikunjaID int64  `json:"vikunja_id"`
+	Project   string `json:"project"`
+	Title     string `json:"title"`
+	Status    string `json:"status"`
+	Mode      string `json:"mode"`
+	Agent     string `json:"agent"`
+}
+
+func summary(id int64, r store.TaskRow) TaskSummary {
+	return TaskSummary{ID: id, VikunjaID: r.VikunjaID, Project: r.Project, Title: r.Title,
+		Status: string(r.Status), Mode: string(r.Mode), Agent: r.Agent}
+}
+
+// scopedArgs are a tool's arguments: they embed taskArgs and check
+// their own values.
+type scopedArgs interface {
+	taskID() int64
+	check() *toolError
+}
+
+// resolve decodes a call's arguments into args (a pointer), checks them
+// and resolves their task.
+func (s *Server) resolve(ctx context.Context, own int64, raw json.RawMessage, args scopedArgs) (scoped, *toolError) {
+	if err := decodeArgs(raw, args); err != nil {
+		return scoped{}, err
+	}
+	if err := args.check(); err != nil {
+		return scoped{}, err
+	}
+	return s.target(ctx, own, args.taskID())
+}
+
+func (s *Server) getTask(ctx context.Context, own int64, raw json.RawMessage) (any, *toolError) {
+	var a taskArgs
+	t, err := s.resolve(ctx, own, raw, &a)
+	if err != nil {
+		return nil, err
+	}
+	vt, verr := s.reads.Vikunja.Task(ctx, t.Row.VikunjaID)
+	if verr != nil {
+		return nil, s.vikunjaError("task description", verr)
+	}
+	return structured(Task{TaskSummary: summary(t.ID, t.Row), Effort: t.Row.Effort, Local: t.Row.Local,
+		ManualSteps: t.Row.ManualSteps, Own: t.Row.VikunjaID == own, Description: vt.Description}), nil
+}
+
+type transcriptArgs struct {
+	taskArgs
+	After int64 `json:"after"`
+	Limit int   `json:"limit"`
+}
+
+func (a transcriptArgs) check() *toolError {
+	if err := a.taskArgs.check(); err != nil {
+		return err
+	}
+	if a.After < 0 {
+		return &toolError{result: ResultInvalid, msg: "after must not be negative", rpc: true}
+	}
+	if a.Limit < 0 || a.Limit > MaxTranscriptLimit {
+		return &toolError{result: ResultInvalid, rpc: true,
+			msg: "limit must be from 1 to " + strconv.Itoa(MaxTranscriptLimit)}
+	}
+	return nil
+}
+
+// Transcript is read_transcript's answer; Next, when set, is the after
+// of the following page.
+type Transcript struct {
+	TaskID  int64             `json:"task_id"`
+	Entries []TranscriptEntry `json:"entries"`
+	Next    int64             `json:"next,omitempty"`
+}
+
+// TranscriptEntry is one transcript entry. Body is Vikunja's HTML for
+// source vikunja, Markdown for github, empty for gordon.
+type TranscriptEntry struct {
+	ID     int64     `json:"id"`
+	At     time.Time `json:"at"`
+	Source string    `json:"source"`
+	Kind   string    `json:"kind"`
+	Author string    `json:"author,omitempty"`
+	Detail string    `json:"detail,omitempty"`
+	Ref    string    `json:"ref,omitempty"`
+	Body   string    `json:"body,omitempty"`
+}
+
+func (s *Server) readTranscript(ctx context.Context, own int64, raw json.RawMessage) (any, *toolError) {
+	var a transcriptArgs
+	t, err := s.resolve(ctx, own, raw, &a)
+	if err != nil {
+		return nil, err
+	}
+	limit := a.Limit
+	if limit == 0 {
+		limit = DefaultTranscriptLimit
+	}
+	_, records, rerr := s.reads.Store.TaskTranscript(ctx, t.ID, a.After, limit)
+	if rerr != nil {
+		return nil, s.unavailable("transcript", rerr)
+	}
+	out := Transcript{TaskID: t.ID, Entries: make([]TranscriptEntry, len(records))}
+	for i, e := range records {
+		out.Entries[i] = TranscriptEntry{ID: e.ID, At: e.At, Source: string(e.Source), Kind: string(e.Kind),
+			Author: e.Author, Detail: e.Detail, Ref: e.Ref, Body: e.Body}
+	}
+	if len(records) == limit {
+		out.Next = records[len(records)-1].ID
+	}
+	return structured(out), nil
+}
+
+// Relations is list_relations' answer.
+type Relations struct {
+	TaskID    int64      `json:"task_id"`
+	Relations []Relation `json:"relations"`
+}
+
+// Relation is one related task and how it stands to the read task.
+type Relation struct {
+	Kind string      `json:"kind"`
+	Task TaskSummary `json:"task"`
+}
+
+// relatedOf reads the tasks related to the call's task.
+func (s *Server) relatedOf(ctx context.Context, own int64, raw json.RawMessage) (int64, []store.RelatedTask, *toolError) {
+	var a taskArgs
+	t, err := s.resolve(ctx, own, raw, &a)
+	if err != nil {
+		return 0, nil, err
+	}
+	related, rerr := s.reads.Store.TaskRelationsOf(ctx, t.ID)
+	if rerr != nil {
+		return 0, nil, s.unavailable("task relations", rerr)
+	}
+	return t.ID, related, nil
+}
+
+func (s *Server) listRelations(ctx context.Context, own int64, raw json.RawMessage) (any, *toolError) {
+	id, related, err := s.relatedOf(ctx, own, raw)
+	if err != nil {
+		return nil, err
+	}
+	out := Relations{TaskID: id, Relations: make([]Relation, len(related))}
+	for i, r := range related {
+		out.Relations[i] = Relation{Kind: string(r.Kind), Task: summary(r.ID, r.Row)}
+	}
+	return structured(out), nil
+}
+
+// Subtasks is list_subtasks' answer.
+type Subtasks struct {
+	TaskID   int64         `json:"task_id"`
+	Subtasks []TaskSummary `json:"subtasks"`
+}
+
+func (s *Server) listSubtasks(ctx context.Context, own int64, raw json.RawMessage) (any, *toolError) {
+	id, related, err := s.relatedOf(ctx, own, raw)
+	if err != nil {
+		return nil, err
+	}
+	out := Subtasks{TaskID: id, Subtasks: []TaskSummary{}}
+	for _, r := range related {
+		if r.Kind == store.RelatedSubtask {
+			out.Subtasks = append(out.Subtasks, summary(r.ID, r.Row))
+		}
+	}
+	return structured(out), nil
+}

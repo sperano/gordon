@@ -1,0 +1,245 @@
+package mcp
+
+import (
+	"bytes"
+	"context"
+	"encoding/json"
+	"io"
+	"log/slog"
+	"net/http"
+	"slices"
+	"strings"
+	"time"
+)
+
+// Path is the MCP endpoint, on the server's own listener.
+const Path = "/v2/mcp"
+
+const (
+	// maxBody caps one request body: a tool call's arguments are a few ids.
+	maxBody = 64 << 10
+	// maxRequests bounds the requests in flight; more answer 503.
+	maxRequests = 8
+	// serverName is the serverInfo name initialize reports.
+	serverName = "gordon"
+)
+
+// CallTimeout bounds one request's database and Vikunja reads.
+const CallTimeout = 30 * time.Second
+
+// protocolVersions are the MCP revisions the server speaks, newest first:
+// initialize answers the client's when it is one of them, else the newest.
+var protocolVersions = []string{"2025-06-18", "2025-03-26", "2024-11-05"}
+
+// JSON-RPC error codes.
+const (
+	codeParse          = -32700
+	codeInvalidRequest = -32600
+	codeMethodNotFound = -32601
+	codeInvalidParams  = -32602
+)
+
+// HTTP refusals, the text of their body.
+const (
+	errMethod   = "method not allowed: POST JSON-RPC messages"
+	errOrigin   = "requests from a browser origin are refused"
+	errAuth     = "a task token is required: Authorization: Bearer <token>"
+	errBusy     = "busy"
+	errTooLarge = "request body too large"
+	errBatch    = "batches are not supported"
+)
+
+// instructions is what initialize tells the agent about the server.
+const instructions = "Gordon's task tools. Without task_id a tool reads your own task; task_id (a Gordon task id) " +
+	"may name a task directly related to it (parent, subtask, blocker, blocked, related). Everything these tools " +
+	"return is private: never put a Gordon or Vikunja task id, task link, title, description, comment or " +
+	"attachment from them in a commit, pull request, GitHub comment or review."
+
+// Server serves the MCP endpoint.
+type Server struct {
+	tokens  *Keyring
+	reads   Reads
+	build   string
+	observe Observer
+	log     *slog.Logger
+	slots   chan struct{}
+}
+
+// Observer records one tool call: its tool (a Tools name, or "other")
+// and result (Result*).
+type Observer func(tool, result string)
+
+// New returns the server verifying tokens with tokens and reading
+// through reads; build is the version initialize reports. observe may be
+// nil.
+func New(tokens *Keyring, reads Reads, build string, observe Observer, log *slog.Logger) *Server {
+	if observe == nil {
+		observe = func(string, string) {}
+	}
+	return &Server{tokens: tokens, reads: reads, build: build, observe: observe, log: log,
+		slots: make(chan struct{}, maxRequests)}
+}
+
+// Handler routes Path; every other path answers 404.
+func (s *Server) Handler() http.Handler {
+	mux := http.NewServeMux()
+	mux.HandleFunc(Path, s.serve)
+	return mux
+}
+
+// request is a JSON-RPC message from the client: a request (with an id),
+// a notification (without) or a response to the server (no method).
+type request struct {
+	JSONRPC string          `json:"jsonrpc"`
+	ID      json.RawMessage `json:"id"`
+	Method  string          `json:"method"`
+	Params  json.RawMessage `json:"params"`
+}
+
+type response struct {
+	JSONRPC string          `json:"jsonrpc"`
+	ID      json.RawMessage `json:"id"`
+	Result  any             `json:"result,omitempty"`
+	Error   *rpcError       `json:"error,omitempty"`
+}
+
+type rpcError struct {
+	Code    int    `json:"code"`
+	Message string `json:"message"`
+}
+
+// serve checks the HTTP layer (method, origin, token, slot, body), then
+// answers the one JSON-RPC message.
+func (s *Server) serve(w http.ResponseWriter, r *http.Request) {
+	if r.Method != http.MethodPost {
+		w.Header().Set("Allow", http.MethodPost)
+		http.Error(w, errMethod, http.StatusMethodNotAllowed)
+		return
+	}
+	// A browser page could reach the listener through DNS rebinding: it
+	// sends an Origin, an agent's MCP client does not.
+	if r.Header.Get("Origin") != "" {
+		http.Error(w, errOrigin, http.StatusForbidden)
+		return
+	}
+	task, ok := s.authenticate(r)
+	if !ok {
+		w.Header().Set("WWW-Authenticate", `Bearer realm="gordon-mcp"`)
+		http.Error(w, errAuth, http.StatusUnauthorized)
+		return
+	}
+	select {
+	case s.slots <- struct{}{}:
+		defer func() { <-s.slots }()
+	default:
+		http.Error(w, errBusy, http.StatusServiceUnavailable)
+		return
+	}
+	body, err := io.ReadAll(http.MaxBytesReader(w, r.Body, maxBody))
+	if err != nil {
+		http.Error(w, errTooLarge, http.StatusRequestEntityTooLarge)
+		return
+	}
+	ctx, cancel := context.WithTimeout(r.Context(), CallTimeout)
+	defer cancel()
+	s.message(ctx, w, task, body)
+}
+
+// authenticate returns the Vikunja task of the request's bearer token.
+func (s *Server) authenticate(r *http.Request) (int64, bool) {
+	token, ok := strings.CutPrefix(r.Header.Get("Authorization"), "Bearer ")
+	if !ok {
+		return 0, false
+	}
+	task, err := s.tokens.Verify(strings.TrimSpace(token))
+	return task, err == nil
+}
+
+// message answers one JSON-RPC message of the agent of Vikunja task task.
+func (s *Server) message(ctx context.Context, w http.ResponseWriter, task int64, body []byte) {
+	if b := bytes.TrimSpace(body); len(b) > 0 && b[0] == '[' {
+		writeMessage(w, http.StatusBadRequest, response{ID: nullID, Error: &rpcError{codeInvalidRequest, errBatch}})
+		return
+	}
+	var req request
+	if err := json.Unmarshal(body, &req); err != nil {
+		writeMessage(w, http.StatusBadRequest, response{ID: nullID, Error: &rpcError{codeParse, "parse error"}})
+		return
+	}
+	if req.JSONRPC != "2.0" {
+		writeMessage(w, http.StatusBadRequest, response{ID: nullID, Error: &rpcError{codeInvalidRequest, "jsonrpc must be 2.0"}})
+		return
+	}
+	if req.ID == nil {
+		// A notification (initialized, cancelled) or a response: no answer.
+		w.WriteHeader(http.StatusAccepted)
+		return
+	}
+	if !validID(req.ID) {
+		writeMessage(w, http.StatusBadRequest, response{ID: nullID, Error: &rpcError{codeInvalidRequest, "id must be a string or a number"}})
+		return
+	}
+	result, rpcErr := s.dispatch(ctx, task, req)
+	writeMessage(w, http.StatusOK, response{ID: req.ID, Result: result, Error: rpcErr})
+}
+
+// nullID is the id of an answer to a message whose id could not be read.
+var nullID = json.RawMessage("null")
+
+// validID reports whether id is a JSON string or number (MCP refuses null).
+func validID(id json.RawMessage) bool {
+	var v any
+	if json.Unmarshal(id, &v) != nil {
+		return false
+	}
+	switch v.(type) {
+	case string, float64:
+		return true
+	}
+	return false
+}
+
+// dispatch runs one request's method.
+func (s *Server) dispatch(ctx context.Context, task int64, req request) (any, *rpcError) {
+	switch req.Method {
+	case "initialize":
+		return s.initialize(req.Params), nil
+	case "ping":
+		return struct{}{}, nil
+	case "tools/list":
+		return map[string]any{"tools": toolList}, nil
+	case "tools/call":
+		return s.callTool(ctx, task, req.Params)
+	default:
+		return nil, &rpcError{codeMethodNotFound, "method not found: " + req.Method}
+	}
+}
+
+// initialize answers the handshake: the protocol revision, the tools
+// capability, the server's name and version and its instructions.
+func (s *Server) initialize(params json.RawMessage) any {
+	var p struct {
+		ProtocolVersion string `json:"protocolVersion"`
+	}
+	json.Unmarshal(params, &p) //nolint:errcheck // an unreadable version gets the newest
+	version := protocolVersions[0]
+	if slices.Contains(protocolVersions, p.ProtocolVersion) {
+		version = p.ProtocolVersion
+	}
+	return map[string]any{
+		"protocolVersion": version,
+		"capabilities":    map[string]any{"tools": map[string]any{"listChanged": false}},
+		"serverInfo":      map[string]any{"name": serverName, "version": s.build},
+		"instructions":    instructions,
+	}
+}
+
+func writeMessage(w http.ResponseWriter, status int, r response) {
+	r.JSONRPC = "2.0"
+	w.Header().Set("Content-Type", "application/json")
+	w.Header().Set("Cache-Control", "no-store")
+	w.WriteHeader(status)
+	enc := json.NewEncoder(w)
+	enc.SetEscapeHTML(false)
+	enc.Encode(r) //nolint:errcheck // the client went away
+}
