@@ -102,6 +102,37 @@ func TestCompleteWithDropsAFailedTranscriptAndKeepsTheDecision(t *testing.T) {
 	}
 }
 
+// characterNotInRepertoire is PostgreSQL's SQLSTATE for a NUL in text.
+const characterNotInRepertoire = "22021"
+
+// TestCompleteWithFailedDecisionReportsNoDroppedTranscript: when the
+// transcript is dropped and a later write then fails the transaction,
+// CompleteWith returns that failure alone; the delivery stays pending
+// for its retry, which records the transcript again.
+func TestCompleteWithFailedDecisionReportsNoDroppedTranscript(t *testing.T) {
+	s, dbURL := storetest.Open(t)
+	id := acceptRequest(t, s, "k", "vikunja/comment/1")
+	// A link to task 0 breaks the vikunja_id > 0 CHECK.
+	bad := store.Transcript{Links: []store.PRLink{{Repository: "sperano/gordon", Number: 52}},
+		Entries: []store.TranscriptEntry{ownerMessage("vikunja/comment/1")}}
+	// PostgreSQL text refuses a NUL, so the decision's insert fails.
+	dec := route.Decision{Outcome: route.Ignore, Reason: "bad\x00reason"}
+	c, err := s.CompleteWith(ctx, claimOne(t, s, "w").Lease, dec, bad)
+	var pgErr *pgconn.PgError
+	if !errors.As(err, &pgErr) || pgErr.Code != characterNotInRepertoire {
+		t.Fatalf("CompleteWith = %v, want a character_not_in_repertoire error", err)
+	}
+	if c.TranscriptErr != nil {
+		t.Fatalf("TranscriptErr = %v, want nil when the transaction failed", c.TranscriptErr)
+	}
+	if n := count(t, dbURL, `SELECT count(*) FROM decisions WHERE inbox_id = $1`, id); n != 0 {
+		t.Fatalf("%d decisions, want none", n)
+	}
+	if n := count(t, dbURL, `SELECT count(*) FROM inbox WHERE id = $1 AND state = 'pending'`, id); n != 1 {
+		t.Fatalf("%d pending inbox rows, want the delivery left pending", n)
+	}
+}
+
 func TestCompleteWithRecordsMessagesAtTheirReceivedTime(t *testing.T) {
 	s, dbURL := storetest.Open(t)
 	id := completeWith(t, s, "k1", route.Decision{Outcome: route.Ignore},
