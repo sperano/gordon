@@ -109,9 +109,9 @@ func TestHealthRefusesOtherMethods(t *testing.T) {
 }
 
 func TestUnknownPathIsNotFound(t *testing.T) {
-	h := New(&fakeSchema{}, testBuild).Handler()
+	h := New(&fakeSchema{}, testBuild).WithOwner(testOwner).Handler()
 	for _, path := range []string{Prefix, Prefix + "tasks", PathHealth + "/x"} {
-		rec := do(t, h, http.MethodGet, path)
+		rec := send(h, http.MethodGet, path, testOwner, "")
 		if body := strings.TrimSpace(rec.Body.String()); rec.Code != http.StatusNotFound || body != `{"error":"not found"}` {
 			t.Errorf("GET %s = %d %s, want 404", path, rec.Code, body)
 		}

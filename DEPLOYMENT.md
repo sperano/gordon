@@ -9,7 +9,7 @@ first argument. Nothing here is deployed by this repository.
 | Mode | Runs as | Database role | Secrets | Kubernetes rights |
 |---|---|---|---|---|
 | `gordon migrate` | Job or init container, before each rollout | schema owner (DDL) | owner URL | none |
-| `gordon receiver` | Deployment behind the webhook ingress | receiver: `INSERT` on `inbox`, `SELECT (id, delivery_key)` on `inbox`, `SELECT` on `schema_migrations` and `schema_migrations_v2`, `SELECT` and `UPDATE` of a project's defaults (never `project` or `created_at`) on `project_settings`, `SELECT (id, vikunja_id)` on `tasks` and `SELECT` on `transcript_entries` (the `/v2/` transcript) | receiver URL, webhook keys, the `/v2/` token | none (no ServiceAccount token: `automountServiceAccountToken: false`) |
+| `gordon receiver` | Deployment behind the webhook ingress | receiver: `INSERT` on `inbox`, `SELECT (id, delivery_key)` on `inbox`, `SELECT` on `schema_migrations` and `schema_migrations_v2`, `SELECT` and `UPDATE` of a project's defaults and `updated_by` (never `project` or `created_at`) on `project_settings`, `SELECT (id, vikunja_id)` on `tasks` and `SELECT` on `transcript_entries` (the `/v2/` transcript) | receiver URL, webhook keys, the routing file (the `/v2/` owner and settings checks) | none (no ServiceAccount token: `automountServiceAccountToken: false`) |
 | `gordon worker` | Deployment, no ingress | worker: `SELECT, INSERT` on `decisions`, `requests`, `runs`, `actions`, `run_completions`, `doing_entries`, `tasks`, `task_relations`, `project_settings` (the seed; never updated), `task_pull_requests` and `transcript_entries` (never updated: the transcript triggers on `runs`, `tasks` and `task_relations` insert as the worker too), and `UPDATE` of their mutable columns only (a request's outcome and `executed`, a run's state, rerun fields, built Task and observed Task (`task_exists`, `task_uid`, `phase`, `observed_at`), an action's queue columns, a task's Doing state (`entry`, `in_doing`, `updated_at`), a task row's fields (never `id`, `vikunja_id` or `created_at`); nothing on `decisions` and `run_completions`; `internal/store/grants.go` lists the exact columns); on `inbox` `SELECT`, `UPDATE` of its queue columns and `body`, and `INSERT` of its own synthetic deliveries (requeues and reconciliation: `source, delivery_key, request_key, kind, scope, headers, body`, never `body_digest`; a row policy refuses any row but `source` `vikunja` or `github` with the `X-Gordon-Synthetic` header); `DELETE` on `task_relations` only (a relation removed in Vikunja), no DDL; a role distinct from the receiver's (`migrate` refuses one role for both) | worker URL, Vikunja read and write tokens, the GitHub App's keys, the ntfy token | `get`, `list`, `create` and `delete` (drag-cancel, superseded reviews) on `kelos.dev` `tasks` in `kelos-agents`; nothing else (no Secrets, no pods) |
 
 `gordon migrate` grants the receiver and worker roles (`GORDON_RECEIVER_ROLE`,
@@ -50,7 +50,8 @@ Every mode:
 
 | Variable | Default | |
 |---|---|---|
-| `GORDON_LISTEN_ADDR` | `:8080` | `POST /webhook/{vikunja,github,wiki-comment,image-build}` and its versioned alias `POST /v1/webhook/{vikunja,github,wiki-comment,image-build}` (same handler; senders still configured with the unversioned URL keep working); `GET /v2/health`, the `/v2/` API tree (`/v2/health` unauthenticated: see "Probes and metrics"; the project settings and task transcript routes need `GORDON_V2_TOKEN_FILE`: see "Project settings" and "Task transcript") |
+| `GORDON_LISTEN_ADDR` | `:8080` | `POST /webhook/{vikunja,github,wiki-comment,image-build}` and its versioned alias `POST /v1/webhook/{vikunja,github,wiki-comment,image-build}` (same handler; senders still configured with the unversioned URL keep working). Not `/v2/` (404 here) |
+| `GORDON_V2_LISTEN_ADDR` | `:8081` | the `/v2/` API tree alone, behind Authentik forward-auth: see "The /v2/ listener". Only the gateway may reach it (a NetworkPolicy): it trusts `X-authentik-username` |
 | `GORDON_VIKUNJA_KEY_FILE` | — | `X-Vikunja-Signature` key (Vikunja webhook secret) |
 | `GORDON_GITHUB_KEY_FILE` | — | `X-Hub-Signature-256` key (GitHub webhook secret) |
 | `GORDON_WIKI_COMMENT_KEY_FILE`, `GORDON_IMAGE_BUILD_KEY_FILE` | — | `X-Kelos-Signature-256` dispatch keys |
@@ -58,14 +59,18 @@ Every mode:
 | `GORDON_TRUSTED_PROXIES` | empty | comma-separated addresses or CIDRs of the webhook ingress proxy only (its pod or Service address, never the whole pod CIDR: any pod in a trusted range can choose its `X-Forwarded-For` and so the client its slots are charged to); a request from one is charged to the nearest untrusted `X-Forwarded-For` address. Required behind a proxy: otherwise every sender shares the proxy's quarter. Keep the receiver reachable from the ingress only (a NetworkPolicy) |
 | `GORDON_REQUEST_DEADLINE` | `30s` | whole request: slot wait and body |
 | `GORDON_SHUTDOWN_GRACE` | `25s` | in-flight requests on SIGTERM (keep under `terminationGracePeriodSeconds`) |
-| `GORDON_V2_TOKEN_FILE` | empty (off) | bearer token of the `/v2/` project settings and task transcript routes; readable and non-empty at start, re-read per request (rotation). Unset, those routes answer 503 |
-| `GORDON_ROUTING_CONFIG_FILE` | — | required with `GORDON_V2_TOKEN_FILE` (and read only then): the worker's routing file, which settings edits are checked against |
+| `GORDON_ROUTING_CONFIG_FILE` | empty (off) | the worker's routing file; set, it turns on the `/v2/` project settings and task transcript routes, for its `policy.vikunja_owner` alone (refused when empty), and settings edits are checked against it. Unset, those routes answer 503 |
 
 At least one key file is required, and each one set must be readable and
 non-empty at start; a source without a key refuses every delivery (403
 signed, 401 unsigned). Key files are re-read per request, so a rotated
 Secret applies without a restart. The proxy in front must append the
 client address to `X-Forwarded-For` (nginx `$proxy_add_x_forwarded_for`).
+
+Removed receiver settings: `GORDON_V2_TOKEN_FILE` (the `/v2/` bearer
+token, replaced by Authentik). A deployment may still set it: it is
+ignored (the file is not opened) and logged at start (`ignoring removed
+settings`, `config.RemovedReceiverVars`).
 
 `worker`:
 
@@ -680,8 +685,8 @@ behaviour.
 - Readiness `GET /readyz`: 503 while draining (after SIGTERM), when the
   database does not answer, or when either migration track is behind the
   binary.
-- `GET /v2/health` on the receiver's public listener (`GORDON_LISTEN_ADDR`),
-  not the admin one: JSON `{"status","reason","api","build","schema","required"}`.
+- `GET /v2/health` on the receiver's v2 listener (`GORDON_V2_LISTEN_ADDR`),
+  not the public or admin one, without an identity: JSON `{"status","reason","api","build","schema","required"}`.
   200 `ok` when the database answers and both tracks (`schema.v1`,
   `schema.v2`) are at least `required`; otherwise 503 `unavailable` with
   `reason` `database unavailable`, `schema not migrated`, `schema behind`, or
@@ -689,7 +694,7 @@ behaviour.
   track's version table does not exist; any other failure to read it is
   `database unavailable`. `build` is the commit the image was built from
   (`-dirty` for a modified tree), else its module version, else `unknown`.
-  Whether the ingress exposes `/v2/` is Hollingsworth's choice.
+  Hollingsworth routes it to probes without forward-auth.
 
 - `GET /metrics` (Prometheus; all labels from fixed sets):
   `gordon_intake_requests_total{source,result,reason}`,
@@ -732,6 +737,22 @@ any `gordon_push_task_label_missing_total`, `gordon_intake_requests_total{result
 a submission's request: the lookup or the admission list before the
 create, through RBAC or authentication, or the create, admission included).
 
+## The /v2/ listener
+
+`/v2/` authenticates only through Authentik forward-auth: Gordon verifies
+no token. The gateway sets `X-authentik-username`, and the receiver trusts
+it because only the gateway's proxies (and Gordon's own pods) can reach
+`GORDON_V2_LISTEN_ADDR`; keep that NetworkPolicy in place, or any pod that
+reaches the port can name itself the owner. Every route but `/v2/health`
+needs exactly one non-empty `X-authentik-username` naming
+`policy.vikunja_owner` (Vikunja signs in through Authentik, so the names
+match), checked before the route's in-flight cap; refusals are
+`{"error"}`: 401 `no authenticated identity` without it (or with several),
+403 `forbidden` for anyone else, 503 `v2 API not configured` while
+`GORDON_ROUTING_CONFIG_FILE` is unset. An edit records the caller
+(`updated_by`). Agents get no `/v2/` access through this; one that needs
+it later gets its own Authentik identity.
+
 ## Project settings
 
 Each configured project has a `project_settings` row: its default agent,
@@ -754,13 +775,14 @@ with a JSON object of `default_agent`, `default_mode`, `default_effort`,
 `reviewers` and `concurrency_slots` (all required, nothing else, at most
 64 KiB), checked against the routing configuration: a configured variant,
 an effort its runner takes, configured reviewers each once, 0 to 100
-slots. Both need `Authorization: Bearer <token>` (`GORDON_V2_TOKEN_FILE`;
-the scheme in any case, checked before the in-flight cap) and answer the stored row: `{"project","default_agent","default_mode",
-"default_effort","reviewers","concurrency_slots","updated_at"}`. Refusals
-are `{"error"}`: 400 an invalid body or edit, 401 without the token, 404 a
-project without a row, 413 a larger body, 503 when the routes are off, the
-token file is unreadable, the database fails or four requests are already
-in flight.
+slots. Both need the owner's identity ("The /v2/ listener") and answer
+the stored row: `{"project","default_agent","default_mode",
+"default_effort","reviewers","concurrency_slots","updated_at","updated_by"}`,
+where `updated_by` is the Authentik username of the last edit, empty for a
+row not edited since its seed. Refusals are `{"error"}`: 400 an invalid
+body or edit, 401 or 403 the identity, 404 a project without a row, 413 a
+larger body, 503 when the routes are off, the database fails or four
+requests are already in flight.
 
 ## Task transcript
 
@@ -797,12 +819,11 @@ the next page's `after`. Every writer holds the task's transcript lock (an
 advisory lock) from its insert to its commit, so a task's ids follow the
 commit order and a cursor never skips an entry committed late. Bodies are Vikunja's HTML
 for `vikunja`, Markdown for `github`, without NUL characters (PostgreSQL
-text refuses them). It needs the settings routes'
-`Authorization: Bearer <token>`; refusals are `{"error"}`: 400 a bad id,
-`after` or `limit`, 401 without the token, 404 an unknown task, 405 a
-method other than `GET` or `HEAD` (with `Allow: GET, HEAD`), 503 when
-the route is off, the token file is unreadable, the database fails or four
-requests are already in flight.
+text refuses them). It needs the owner's identity ("The /v2/ listener");
+refusals are `{"error"}`: 400 a bad id, `after` or `limit`, 401 or 403 the
+identity, 404 an unknown task, 405 a method other than `GET` or `HEAD`
+(with `Allow: GET, HEAD`), 503 when the route is off, the database fails
+or four requests are already in flight.
 
 ## Logs
 

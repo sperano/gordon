@@ -2,14 +2,11 @@ package apiv2
 
 import (
 	"context"
-	"crypto/subtle"
 	"encoding/json"
 	"errors"
 	"fmt"
 	"io"
 	"net/http"
-	"os"
-	"strings"
 	"time"
 
 	"github.com/sperano/gordon/internal/profile"
@@ -28,13 +25,11 @@ const (
 	maxSettingsRequests = 4
 	// maxSettingsBody caps a PUT body.
 	maxSettingsBody = 64 << 10
-	bearerPrefix    = "Bearer "
 )
 
 // Settings refusals, the error of their body.
 const (
 	ErrNotConfigured    = "settings API not configured"
-	ErrUnauthorized     = "unauthorized"
 	ErrNoProject        = "project has no settings"
 	ErrBodyTooLarge     = "body too large"
 	ErrMethodNotAllowed = "method not allowed"
@@ -46,19 +41,16 @@ type SettingsStore interface {
 	UpdateProjectSettings(ctx context.Context, p store.ProjectSettings) (store.ProjectSettings, error)
 }
 
-// SettingsConfig enables the settings routes: the store, the routing
-// configuration edits are checked against and the file holding the
-// bearer token every request must present (re-read on each, so it
-// rotates).
+// SettingsConfig enables the settings routes: the store and the routing
+// configuration edits are checked against.
 type SettingsConfig struct {
-	Store     SettingsStore
-	Routing   profile.Config
-	TokenFile string
+	Store   SettingsStore
+	Routing profile.Config
 }
 
 // ProjectSettings is the body of a settings answer. An empty
 // DefaultEffort is the agent's own default; ConcurrencySlots 0 is
-// unbounded.
+// unbounded; an empty UpdatedBy is a row never edited since its seed.
 type ProjectSettings struct {
 	Project          string    `json:"project"`
 	DefaultAgent     string    `json:"default_agent"`
@@ -67,6 +59,7 @@ type ProjectSettings struct {
 	Reviewers        []string  `json:"reviewers"`
 	ConcurrencySlots int       `json:"concurrency_slots"`
 	UpdatedAt        time.Time `json:"updated_at"`
+	UpdatedBy        string    `json:"updated_by"`
 }
 
 // settingsEdit is a PUT body: every field is required.
@@ -89,11 +82,6 @@ func (a *API) projectSettings(w http.ResponseWriter, r *http.Request) {
 		writeJSON(w, http.StatusServiceUnavailable, Error{Error: ErrNotConfigured})
 		return
 	}
-	// Authorize first, so anonymous requests cannot hold the slots.
-	if status, msg := authorize(r, a.settings.TokenFile, ErrNotConfigured); status != 0 {
-		writeRefusal(w, status, msg)
-		return
-	}
 	select {
 	case a.settingsSlots <- struct{}{}:
 		defer func() { <-a.settingsSlots }()
@@ -112,41 +100,8 @@ func (a *API) projectSettings(w http.ResponseWriter, r *http.Request) {
 	writeSettings(w, got, err)
 }
 
-// authorize returns 0 when r carries the token in tokenFile, else the
-// status and error to answer: 401 without it or with another, 503 with
-// notConfigured when the token file cannot be read or is empty.
-func authorize(r *http.Request, tokenFile, notConfigured string) (int, string) {
-	b, err := os.ReadFile(tokenFile)
-	token := strings.TrimRight(string(b), "\r\n")
-	if err != nil || token == "" {
-		return http.StatusServiceUnavailable, notConfigured
-	}
-	got, ok := cutBearer(r.Header.Get("Authorization"))
-	if !ok || subtle.ConstantTimeCompare([]byte(got), []byte(token)) != 1 {
-		return http.StatusUnauthorized, ErrUnauthorized
-	}
-	return 0, ""
-}
-
-// writeRefusal answers authorize's refusal, a 401 with its challenge.
-func writeRefusal(w http.ResponseWriter, status int, msg string) {
-	if status == http.StatusUnauthorized {
-		w.Header().Set("WWW-Authenticate", "Bearer")
-	}
-	writeJSON(w, status, Error{Error: msg})
-}
-
-// cutBearer returns the credentials of a Bearer Authorization header,
-// its scheme matched case-insensitively (RFC 7235).
-func cutBearer(header string) (string, bool) {
-	if len(header) < len(bearerPrefix) || !strings.EqualFold(header[:len(bearerPrefix)], bearerPrefix) {
-		return "", false
-	}
-	return header[len(bearerPrefix):], true
-}
-
 // putSettings replaces project name's settings with r's body once it is
-// complete and valid.
+// complete and valid, recording the caller as its editor.
 func (a *API) putSettings(ctx context.Context, w http.ResponseWriter, r *http.Request, name string) {
 	edit, status, err := decodeEdit(w, r)
 	if err != nil {
@@ -155,7 +110,7 @@ func (a *API) putSettings(ctx context.Context, w http.ResponseWriter, r *http.Re
 	}
 	p := store.ProjectSettings{Project: name, DefaultAgent: *edit.DefaultAgent,
 		DefaultMode: store.TaskMode(*edit.DefaultMode), DefaultEffort: *edit.DefaultEffort,
-		Reviewers: *edit.Reviewers, ConcurrencySlots: *edit.ConcurrencySlots}
+		Reviewers: *edit.Reviewers, ConcurrencySlots: *edit.ConcurrencySlots, UpdatedBy: Caller(r.Context())}
 	if err := settings.Validate(a.settings.Routing, p); err != nil {
 		writeJSON(w, http.StatusBadRequest, Error{Error: err.Error()})
 		return
@@ -223,6 +178,6 @@ func writeSettings(w http.ResponseWriter, p store.ProjectSettings, err error) {
 		}
 		writeJSON(w, http.StatusOK, ProjectSettings{Project: p.Project, DefaultAgent: p.DefaultAgent,
 			DefaultMode: string(p.DefaultMode), DefaultEffort: p.DefaultEffort, Reviewers: reviewers,
-			ConcurrencySlots: p.ConcurrencySlots, UpdatedAt: p.UpdatedAt})
+			ConcurrencySlots: p.ConcurrencySlots, UpdatedAt: p.UpdatedAt, UpdatedBy: p.UpdatedBy})
 	}
 }

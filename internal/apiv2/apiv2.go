@@ -3,7 +3,8 @@
 // database, v2's tables on their own migration track), so a task exists
 // once whichever path touches it. It serves the health endpoint and, when
 // configured, each project's settings (WithSettings) and each task's
-// transcript (WithTranscript) behind a bearer token.
+// transcript (WithTranscript) to the owner alone (WithOwner), identified
+// by the Authentik forward-auth header (HeaderUsername).
 package apiv2
 
 import (
@@ -53,6 +54,9 @@ type API struct {
 	store  Schema
 	build  string
 	checks chan struct{}
+	// owner is the only caller of the routes but health, "" while none
+	// is configured.
+	owner string
 	// settings is nil while the settings routes are not configured.
 	settings      *SettingsConfig
 	settingsSlots chan struct{}
@@ -91,7 +95,8 @@ type Error struct {
 	Error string `json:"error"`
 }
 
-// Handler routes the tree: mount it on Prefix.
+// Handler routes the tree behind the owner check (requireOwner): mount
+// it on Prefix.
 func (a *API) Handler() http.Handler {
 	mux := http.NewServeMux()
 	mux.HandleFunc(PathHealth, a.health)
@@ -100,7 +105,7 @@ func (a *API) Handler() http.Handler {
 	mux.HandleFunc(Prefix, func(w http.ResponseWriter, _ *http.Request) {
 		writeJSON(w, http.StatusNotFound, Error{Error: "not found"})
 	})
-	return mux
+	return a.requireOwner(mux)
 }
 
 // health answers 200 when the database answers and each migration track

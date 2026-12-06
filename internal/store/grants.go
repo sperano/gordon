@@ -133,8 +133,10 @@ const workerInboxColumns = "state, attempts, next_attempt_at, lease_token, lease
 var ErrSameRole = errors.New("receiver and worker roles must differ")
 
 // receiverSettingsColumns are the project_settings columns the receiver's
-// /v2/ API may update: a project's defaults, never its name.
-const receiverSettingsColumns = "default_agent, default_mode, default_effort, reviewers, concurrency_slots, updated_at"
+// /v2/ API may update: a project's defaults and who edited them, never
+// its name.
+const receiverSettingsColumns = "default_agent, default_mode, default_effort, reviewers, concurrency_slots, " +
+	"updated_at, updated_by"
 
 // receiverColumns are the inbox columns the receiver writes: the verified
 // delivery, never its queue bookkeeping (state, attempts, lease).

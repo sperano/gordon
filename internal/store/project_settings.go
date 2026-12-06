@@ -22,15 +22,21 @@ type ProjectSettings struct {
 	ConcurrencySlots int
 	// UpdatedAt is set by the store; writes ignore it.
 	UpdatedAt time.Time
+	// UpdatedBy is who made the last edit (the /v2/ caller), empty for a
+	// row never edited; UpdateProjectSettings requires it.
+	UpdatedBy string
 }
 
 // ErrNoProjectSettings reports a project without a settings row.
 var ErrNoProjectSettings = errors.New("project has no settings")
 
+// ErrNoEditor refuses an edit that does not say who made it.
+var ErrNoEditor = errors.New("project settings edit without its editor")
+
 // projectSettingsColumns are the columns readProjectSettings scans, in
 // its order.
 const projectSettingsColumns = `project, default_agent, default_mode, coalesce(default_effort, ''), reviewers,
-	concurrency_slots, updated_at`
+	concurrency_slots, updated_at, coalesce(updated_by, '')`
 
 // SeedProjectSettings inserts each project's settings unless the project
 // already has a row (an edited row is never overwritten) and returns how
@@ -65,21 +71,26 @@ func (s *Store) ProjectSettings(ctx context.Context, project string) (ProjectSet
 }
 
 // UpdateProjectSettings replaces the settings of p.Project and returns
-// the stored row; ErrNoProjectSettings when the project has none (only
-// the seed creates a row).
+// the stored row, recording p.UpdatedBy as its editor; ErrNoEditor
+// without one, ErrNoProjectSettings when the project has none (only the
+// seed creates a row).
 func (s *Store) UpdateProjectSettings(ctx context.Context, p ProjectSettings) (ProjectSettings, error) {
+	if p.UpdatedBy == "" {
+		return ProjectSettings{}, ErrNoEditor
+	}
 	return readProjectSettings(s.pool.QueryRow(ctx, `UPDATE project_settings SET default_agent = $2,
 			default_mode = $3, default_effort = nullif($4, ''), reviewers = $5, concurrency_slots = $6,
-			updated_at = now()
+			updated_at = now(), updated_by = $7
 		WHERE project = $1 RETURNING `+projectSettingsColumns,
-		p.Project, p.DefaultAgent, string(p.DefaultMode), p.DefaultEffort, nonNil(p.Reviewers), p.ConcurrencySlots))
+		p.Project, p.DefaultAgent, string(p.DefaultMode), p.DefaultEffort, nonNil(p.Reviewers), p.ConcurrencySlots,
+		p.UpdatedBy))
 }
 
 func readProjectSettings(row pgx.Row) (ProjectSettings, error) {
 	var p ProjectSettings
 	var mode string
 	err := row.Scan(&p.Project, &p.DefaultAgent, &mode, &p.DefaultEffort, &p.Reviewers, &p.ConcurrencySlots,
-		&p.UpdatedAt)
+		&p.UpdatedAt, &p.UpdatedBy)
 	if errors.Is(err, pgx.ErrNoRows) {
 		return ProjectSettings{}, ErrNoProjectSettings
 	}

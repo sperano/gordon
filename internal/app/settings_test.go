@@ -5,11 +5,10 @@ import (
 	"errors"
 	"net/http"
 	"net/http/httptest"
-	"os"
-	"path/filepath"
 	"reflect"
 	"testing"
 
+	"github.com/sperano/gordon/internal/apiv2"
 	"github.com/sperano/gordon/internal/config"
 	"github.com/sperano/gordon/internal/dispatch"
 	"github.com/sperano/gordon/internal/profile"
@@ -64,20 +63,24 @@ func TestSeedProjectSettingsFailure(t *testing.T) {
 
 func TestV2APISettingsRoutes(t *testing.T) {
 	for _, path := range []string{"/v2/projects/gordon/settings", "/v2/tasks/1/transcript"} {
-		get := func(cfg config.Receiver) int {
+		get := func(cfg config.Receiver, user string) int {
+			req := httptest.NewRequest(http.MethodGet, path, nil)
+			if user != "" {
+				req.Header.Set(apiv2.HeaderUsername, user)
+			}
 			rec := httptest.NewRecorder()
-			v2API(cfg, nil).Handler().ServeHTTP(rec, httptest.NewRequest(http.MethodGet, path, nil))
+			v2API(cfg, nil).Handler().ServeHTTP(rec, req)
 			return rec.Code
 		}
-		if got := get(config.Receiver{}); got != http.StatusServiceUnavailable {
-			t.Fatalf("%s without a token file = %d, want 503", path, got)
+		if got := get(config.Receiver{}, "eric"); got != http.StatusServiceUnavailable {
+			t.Fatalf("%s without an owner = %d, want 503", path, got)
 		}
-		token := filepath.Join(t.TempDir(), "token")
-		if err := os.WriteFile(token, []byte("tok"), 0o600); err != nil {
-			t.Fatal(err)
+		on := config.Receiver{V2Owner: "eric"}
+		if got := get(on, ""); got != http.StatusUnauthorized {
+			t.Fatalf("%s without an identity = %d, want 401", path, got)
 		}
-		if got := get(config.Receiver{V2TokenFile: token}); got != http.StatusUnauthorized {
-			t.Fatalf("unauthenticated %s with a token file = %d, want 401", path, got)
+		if got := get(on, "mallory"); got != http.StatusForbidden {
+			t.Fatalf("%s as another user = %d, want 403", path, got)
 		}
 	}
 }
