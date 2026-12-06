@@ -24,8 +24,8 @@ import (
 // request as invalid), and any other error when the write certainly did
 // not happen (refused before sending, rate limited).
 //
-// Recover looks for the write's external marker (the reaction, the label,
-// the notice's marker comment, the Task of that name) after an attempt
+// Recover looks for the write's external trace (the reaction, the label,
+// the notice's comment, the Task of that name) after an attempt
 // that may have reached the provider: applied is true when the write is
 // already there, so it is not made twice. Any Recover error leaves the
 // outcome unknown: the action stays ambiguous and is never written blind.

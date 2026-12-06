@@ -120,9 +120,9 @@ func TestChangedHoldPostsANewNotice(t *testing.T) {
 		notes = append(notes, note)
 	}
 	want := []string{
-		notice.QueuedText(limitHold) + notice.ActionMarker(notes[0].Key),
-		notice.QueuedText(branchHold) + notice.ActionMarker(notes[1].Key),
-		notice.QueuedText(limitHold) + notice.ActionMarker(notes[3].Key),
+		notice.QueuedText(limitHold),
+		notice.QueuedText(branchHold),
+		notice.QueuedText(limitHold),
 	}
 	var got []string
 	for _, c := range f.comments[5] {
@@ -173,7 +173,7 @@ func TestHeldNoticeOnlyWhileTheRunIsHeld(t *testing.T) {
 	if err := ex.Execute(ctx, note); err != nil {
 		t.Fatal(err)
 	}
-	want := notice.QueuedText(limitHold) + notice.ActionMarker(note.Key)
+	want := notice.QueuedText(limitHold)
 	if cs := f.comments[5]; len(cs) != 1 || cs[0].Comment != want {
 		t.Fatalf("comments %+v, want the one hold notice %q", cs, want)
 	}

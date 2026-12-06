@@ -4,8 +4,9 @@
 // and the pull-request notices (start, round caps), as the GitHub App.
 // Every write is preceded by a read of the state it changes, so a
 // repeated or recovered action that already applied writes nothing
-// twice; a notice is found again by its marker on a comment by a
-// pull-request author (the App's bot or a Workspace token's user).
+// twice; a notice is found again by its recorded comment, or its exact
+// text after a lost answer, among the comments by a pull-request author
+// (the App's bot or a Workspace token's user).
 package ghlife
 
 import (

@@ -13,8 +13,10 @@ import (
 	"strings"
 	"sync"
 	"testing"
+	"time"
 
 	"github.com/sperano/gordon/internal/lifecycle"
+	"github.com/sperano/gordon/internal/lifecycle/lifecycletest"
 	"github.com/sperano/gordon/internal/profile"
 	"github.com/sperano/gordon/internal/run"
 	"github.com/sperano/gordon/internal/store"
@@ -209,7 +211,7 @@ func (f *fakeGitHub) issueComments(w http.ResponseWriter, r *http.Request) {
 		var body map[string]string
 		_ = json.NewDecoder(r.Body).Decode(&body)
 		f.nextID++
-		c := comment{ID: f.nextID, Body: body["body"]}
+		c := comment{ID: f.nextID, Body: body["body"], CreatedAt: fakeNow}
 		c.User.Login = appBot
 		f.comments = append(f.comments, c)
 		f.writes = append(f.writes, "comment")
@@ -228,7 +230,7 @@ func (f *fakeGitHub) addComment(author, body string) {
 	f.mu.Lock()
 	defer f.mu.Unlock()
 	f.nextID++
-	c := comment{ID: f.nextID, Body: body}
+	c := comment{ID: f.nextID, Body: body, CreatedAt: fakeNow}
 	c.User.Login = author
 	f.comments = append(f.comments, c)
 }
@@ -262,9 +264,13 @@ func (l *lockCount) WithTargetLock(ctx context.Context, target string, fn func(c
 	return fn(ctx)
 }
 
+// fakeNow is when the fake's comments are created and the notice log's
+// attempts recorded.
+var fakeNow = time.Date(2026, 12, 6, 12, 0, 0, 0, time.UTC)
+
 func executor(f *fakeGitHub, runs fakeRuns) (*Executor, *lockCount) {
 	l := &lockCount{}
-	return &Executor{W: f.writer(), Policy: profile.Defaults().Policy, Runs: runs, Lock: l,
+	return &Executor{W: f.writer(), Policy: profile.Defaults().Policy, Runs: runs, Lock: l, Notices: lifecycletest.New(fakeNow),
 		Links: lifecycle.Links{Lucarne: "https://lucarne.example", Cluster: "hollingsworth", Namespace: "kelos-agents",
 			Sillage: "https://sillage.example"}}, l
 }
