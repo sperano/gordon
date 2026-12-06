@@ -288,14 +288,15 @@ func Migrate(ctx context.Context, cfg config.Migrate, log *slog.Logger) error {
 	if err != nil {
 		return err
 	}
-	if err := s.Grant(ctx, store.Roles{Receiver: cfg.ReceiverRole, Worker: cfg.WorkerRole}); err != nil {
+	if err := s.Grant(ctx, store.Roles{Receiver: cfg.ReceiverRole, Worker: cfg.WorkerRole, Web: cfg.WebRole}); err != nil {
 		return err
 	}
 	v, err := s.SchemaVersions(ctx)
 	if err != nil {
 		return err
 	}
-	log.Info("migrated", "applied", n, "version", v.V1, "version_v2", v.V2, "receiver_role", cfg.ReceiverRole, "worker_role", cfg.WorkerRole)
+	log.Info("migrated", "applied", n, "version", v.V1, "version_v2", v.V2, "receiver_role", cfg.ReceiverRole, "worker_role", cfg.WorkerRole,
+		"web_role", cfg.WebRole)
 	return nil
 }
 

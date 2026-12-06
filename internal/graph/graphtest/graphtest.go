@@ -1,0 +1,218 @@
+// Package graphtest is an in-memory graph.Store for tests of the
+// resolvers and the web API. It answers the way internal/store does:
+// ErrNoTask for an unknown task, the same orders and limits.
+package graphtest
+
+import (
+	"cmp"
+	"context"
+	"slices"
+	"sync"
+
+	"github.com/sperano/gordon/internal/store"
+)
+
+// Store holds tasks, relations, runs, pull requests and transcript
+// entries. Err, when set, fails every read; Fail, one method's. Its methods are safe for
+// concurrent use; set the fields before sharing it, or under Lock.
+type Store struct {
+	sync.Mutex
+	Views     []store.TaskView
+	Relations []store.TaskRelation // by Gordon ids
+	Runs      map[int64][]store.RunView
+	PRs       []store.PRLink
+	Entries   map[int64][]store.TranscriptRecord // by Gordon id
+	Err       error
+	// Fail, by method name, fails that method's reads only.
+	Fail map[string]error
+	// Reads counts the calls of each method.
+	Reads map[string]int
+}
+
+func (s *Store) read(name string) error {
+	if s.Reads == nil {
+		s.Reads = map[string]int{}
+	}
+	s.Reads[name]++
+	if err := s.Fail[name]; err != nil {
+		return err
+	}
+	return s.Err
+}
+
+func (s *Store) view(id int64) (store.TaskView, bool) {
+	for _, v := range s.Views {
+		if v.ID == id {
+			return v, true
+		}
+	}
+	return store.TaskView{}, false
+}
+
+// TaskView implements graph.Store.
+func (s *Store) TaskView(_ context.Context, id int64) (store.TaskView, error) {
+	s.Lock()
+	defer s.Unlock()
+	if err := s.read("TaskView"); err != nil {
+		return store.TaskView{}, err
+	}
+	v, ok := s.view(id)
+	if !ok {
+		return store.TaskView{}, store.ErrNoTask
+	}
+	return v, nil
+}
+
+// Tasks implements graph.Store.
+func (s *Store) Tasks(_ context.Context, q store.TaskQuery) ([]store.TaskView, map[store.TaskStatus]int, error) {
+	s.Lock()
+	defer s.Unlock()
+	if err := s.read("Tasks"); err != nil {
+		return nil, nil, err
+	}
+	var all []store.TaskView
+	for _, v := range s.Views {
+		if slices.Contains(q.Statuses, v.Row.Status) && (q.Project == "" || v.Row.Project == q.Project) {
+			all = append(all, v)
+		}
+	}
+	slices.SortFunc(all, func(a, b store.TaskView) int {
+		return cmp.Or(cmp.Compare(a.Row.Status, b.Row.Status), b.UpdatedAt.Compare(a.UpdatedAt), cmp.Compare(b.ID, a.ID))
+	})
+	totals := map[store.TaskStatus]int{}
+	var out []store.TaskView
+	for _, v := range all {
+		if totals[v.Row.Status]++; totals[v.Row.Status] <= q.Limit {
+			out = append(out, v)
+		}
+	}
+	return out, totals, nil
+}
+
+// RelatedViews implements graph.Store.
+func (s *Store) RelatedViews(_ context.Context, id int64) ([]store.RelatedView, error) {
+	s.Lock()
+	defer s.Unlock()
+	if err := s.read("RelatedViews"); err != nil {
+		return nil, err
+	}
+	var out []store.RelatedView
+	for _, r := range s.Relations {
+		kind, other, ok := relatedOf(r, id)
+		if !ok {
+			continue
+		}
+		if v, found := s.view(other); found {
+			out = append(out, store.RelatedView{Kind: kind, Task: v})
+		}
+	}
+	slices.SortFunc(out, func(a, b store.RelatedView) int {
+		return cmp.Or(cmp.Compare(a.Kind, b.Kind), cmp.Compare(a.Task.ID, b.Task.ID))
+	})
+	return out, nil
+}
+
+// relatedOf is how relation r's other task stands to task id, if r
+// touches it.
+func relatedOf(r store.TaskRelation, id int64) (store.RelatedKind, int64, bool) {
+	forward := map[store.RelationKind]store.RelatedKind{store.RelationParent: store.RelatedParent,
+		store.RelationBlockedBy: store.RelatedBlockedBy, store.RelationRelated: store.RelatedRelated}
+	backward := map[store.RelationKind]store.RelatedKind{store.RelationParent: store.RelatedSubtask,
+		store.RelationBlockedBy: store.RelatedBlocking, store.RelationRelated: store.RelatedRelated}
+	switch id {
+	case r.Task:
+		return forward[r.Kind], r.Other, true
+	case r.Other:
+		return backward[r.Kind], r.Task, true
+	}
+	return "", 0, false
+}
+
+// BlockedByAmong implements graph.Store.
+func (s *Store) BlockedByAmong(_ context.Context, ids []int64) ([]store.BlockedByEdge, error) {
+	s.Lock()
+	defer s.Unlock()
+	if err := s.read("BlockedByAmong"); err != nil {
+		return nil, err
+	}
+	var out []store.BlockedByEdge
+	for _, r := range s.Relations {
+		if r.Kind == store.RelationBlockedBy && slices.Contains(ids, r.Task) && slices.Contains(ids, r.Other) {
+			out = append(out, store.BlockedByEdge{Task: r.Task, BlockedBy: r.Other})
+		}
+	}
+	slices.SortFunc(out, func(a, b store.BlockedByEdge) int {
+		return cmp.Or(cmp.Compare(a.Task, b.Task), cmp.Compare(a.BlockedBy, b.BlockedBy))
+	})
+	return out, nil
+}
+
+// TaskRuns implements graph.Store.
+func (s *Store) TaskRuns(_ context.Context, vikunjaID int64) ([]store.RunView, error) {
+	s.Lock()
+	defer s.Unlock()
+	if err := s.read("TaskRuns"); err != nil {
+		return nil, err
+	}
+	out := slices.Clone(s.Runs[vikunjaID])
+	slices.SortFunc(out, func(a, b store.RunView) int {
+		return cmp.Or(b.CreatedAt.Compare(a.CreatedAt), cmp.Compare(a.Name, b.Name))
+	})
+	return out, nil
+}
+
+// TaskPullRequests implements graph.Store.
+func (s *Store) TaskPullRequests(_ context.Context, vikunjaID int64) ([]store.PRLink, error) {
+	s.Lock()
+	defer s.Unlock()
+	if err := s.read("TaskPullRequests"); err != nil {
+		return nil, err
+	}
+	var out []store.PRLink
+	for _, l := range s.PRs {
+		if l.TaskID == vikunjaID {
+			out = append(out, l)
+		}
+	}
+	slices.SortFunc(out, func(a, b store.PRLink) int {
+		return cmp.Or(cmp.Compare(b.Number, a.Number), cmp.Compare(a.Repository, b.Repository))
+	})
+	return out, nil
+}
+
+// TaskTranscript implements graph.Store.
+func (s *Store) TaskTranscript(_ context.Context, id, after int64, limit int) (int64, []store.TranscriptRecord, error) {
+	s.Lock()
+	defer s.Unlock()
+	if err := s.read("TaskTranscript"); err != nil {
+		return 0, nil, err
+	}
+	v, ok := s.view(id)
+	if !ok {
+		return 0, nil, store.ErrNoTask
+	}
+	var out []store.TranscriptRecord
+	for _, e := range s.Entries[id] {
+		if e.ID > after && len(out) < limit {
+			out = append(out, e)
+		}
+	}
+	return v.Row.VikunjaID, out, nil
+}
+
+// TaskProjects implements graph.Store.
+func (s *Store) TaskProjects(context.Context) ([]string, error) {
+	s.Lock()
+	defer s.Unlock()
+	if err := s.read("TaskProjects"); err != nil {
+		return nil, err
+	}
+	var out []string
+	for _, v := range s.Views {
+		if !slices.Contains(out, v.Row.Project) {
+			out = append(out, v.Row.Project)
+		}
+	}
+	slices.Sort(out)
+	return out, nil
+}

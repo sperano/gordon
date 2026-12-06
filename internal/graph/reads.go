@@ -1,0 +1,224 @@
+package graph
+
+import (
+	"context"
+	"errors"
+	"fmt"
+
+	"github.com/sperano/gordon/internal/store"
+)
+
+const (
+	// InboxLimit and BoardColumnLimit are the most tasks an inbox list
+	// and a board column hold: the most recently changed.
+	InboxLimit       = 200
+	BoardColumnLimit = 200
+	// MaxTranscriptLimit is the most entries a transcript page holds.
+	MaxTranscriptLimit = 1000
+	// DefaultTranscriptLimit is the schema's default limit, for a caller
+	// passing null.
+	DefaultTranscriptLimit = 200
+)
+
+// ErrBadProject refuses an empty board project: null is every project.
+var ErrBadProject = errors.New("project must not be empty: pass null for every project")
+
+// ErrBadLimit refuses a transcript limit outside 1 to MaxTranscriptLimit.
+var ErrBadLimit = fmt.Errorf("limit must be an integer from 1 to %d", MaxTranscriptLimit)
+
+// githubURL is where a pull request's page is.
+const githubURL = "https://github.com/"
+
+// task reads task id; nil when there is none.
+func (r *Resolver) task(ctx context.Context, id int64) (*Task, error) {
+	v, err := r.Store.TaskView(ctx, id)
+	if errors.Is(err, store.ErrNoTask) {
+		return nil, nil
+	}
+	if err != nil {
+		return nil, err
+	}
+	s, err := Summary(v)
+	if err != nil {
+		return nil, err
+	}
+	return &Task{TaskSummary: s}, nil
+}
+
+// inbox reads the open tasks waiting on the owner.
+func (r *Resolver) inbox(ctx context.Context) (*Inbox, error) {
+	views, _, err := r.Store.Tasks(ctx, store.TaskQuery{
+		Statuses: []store.TaskStatus{store.StatusWaitingOnYou, store.StatusReview}, Limit: InboxLimit})
+	if err != nil {
+		return nil, err
+	}
+	in := &Inbox{WaitingOnYou: []TaskSummary{}, Review: []TaskSummary{}}
+	for _, v := range views {
+		s, err := Summary(v)
+		if err != nil {
+			return nil, err
+		}
+		if v.Row.Status == store.StatusWaitingOnYou {
+			in.WaitingOnYou = append(in.WaitingOnYou, s)
+		} else {
+			in.Review = append(in.Review, s)
+		}
+	}
+	return in, nil
+}
+
+// board reads project's tasks (every project's when nil), one column per
+// status in AllTaskStatus order. An empty project is refused: the store
+// reads "" as every project, which would answer a mislabelled board.
+func (r *Resolver) board(ctx context.Context, project *string) (*Board, error) {
+	q := store.TaskQuery{Limit: BoardColumnLimit}
+	if project != nil {
+		if *project == "" {
+			return nil, ErrBadProject
+		}
+		q.Project = *project
+	}
+	columns := make([]BoardColumn, len(AllTaskStatus))
+	index := map[store.TaskStatus]int{}
+	for i, st := range AllTaskStatus {
+		columns[i] = BoardColumn{Status: st, Tasks: []TaskSummary{}}
+		index[storeStatus(st)] = i
+		q.Statuses = append(q.Statuses, storeStatus(st))
+	}
+	views, totals, err := r.Store.Tasks(ctx, q)
+	if err != nil {
+		return nil, err
+	}
+	for st, total := range totals {
+		if i, ok := index[st]; ok {
+			columns[i].Total = total
+		}
+	}
+	for _, v := range views {
+		s, err := Summary(v)
+		if err != nil {
+			return nil, err
+		}
+		i := index[v.Row.Status]
+		columns[i].Tasks = append(columns[i].Tasks, s)
+	}
+	return &Board{Project: project, Columns: columns}, nil
+}
+
+// taskGraph reads task id, its subtasks and the blocked-by edges between
+// them; nil when there is no such task.
+func (r *Resolver) taskGraph(ctx context.Context, id int64) (*TaskGraph, error) {
+	t, err := r.task(ctx, id)
+	if t == nil || err != nil {
+		return nil, err
+	}
+	related, err := r.Store.RelatedViews(ctx, id)
+	if err != nil {
+		return nil, err
+	}
+	g := &TaskGraph{Task: &t.TaskSummary, Subtasks: []TaskSummary{}, Edges: []GraphEdge{}}
+	var ids []int64
+	for _, rel := range related {
+		if rel.Kind != store.RelatedSubtask {
+			continue
+		}
+		s, err := Summary(rel.Task)
+		if err != nil {
+			return nil, err
+		}
+		g.Subtasks = append(g.Subtasks, s)
+		ids = append(ids, rel.Task.ID)
+	}
+	if len(ids) < 2 {
+		return g, nil
+	}
+	edges, err := r.Store.BlockedByAmong(ctx, ids)
+	if err != nil {
+		return nil, err
+	}
+	for _, e := range edges {
+		g.Edges = append(g.Edges, GraphEdge{Task: ID(e.Task), BlockedBy: ID(e.BlockedBy)})
+	}
+	return g, nil
+}
+
+// relations reads the tasks related to task id, by kind.
+func (r *Resolver) relations(ctx context.Context, id int64) (*Relations, error) {
+	related, err := r.Store.RelatedViews(ctx, id)
+	if err != nil {
+		return nil, err
+	}
+	rel := &Relations{Parents: []TaskSummary{}, Subtasks: []TaskSummary{}, BlockedBy: []TaskSummary{},
+		Blocking: []TaskSummary{}, Related: []TaskSummary{}}
+	lists := map[store.RelatedKind]*[]TaskSummary{store.RelatedParent: &rel.Parents,
+		store.RelatedSubtask: &rel.Subtasks, store.RelatedBlockedBy: &rel.BlockedBy,
+		store.RelatedBlocking: &rel.Blocking, store.RelatedRelated: &rel.Related}
+	for _, v := range related {
+		list, ok := lists[v.Kind]
+		if !ok {
+			return nil, fmt.Errorf("unknown relation kind %q", v.Kind)
+		}
+		s, err := Summary(v.Task)
+		if err != nil {
+			return nil, err
+		}
+		*list = append(*list, s)
+	}
+	return rel, nil
+}
+
+// pullRequests reads a Vikunja task's agent pull requests.
+func (r *Resolver) pullRequests(ctx context.Context, vikunjaID int) ([]PullRequest, error) {
+	links, err := r.Store.TaskPullRequests(ctx, int64(vikunjaID))
+	if err != nil {
+		return nil, err
+	}
+	out := make([]PullRequest, len(links))
+	for i, l := range links {
+		out[i] = PullRequest{Repository: l.Repository, Number: l.Number,
+			URL: fmt.Sprintf("%s%s/pull/%d", githubURL, l.Repository, l.Number)}
+	}
+	return out, nil
+}
+
+// runs reads a Vikunja task's runs.
+func (r *Resolver) runs(ctx context.Context, vikunjaID int) ([]Run, error) {
+	views, err := r.Store.TaskRuns(ctx, int64(vikunjaID))
+	if err != nil {
+		return nil, err
+	}
+	out := make([]Run, len(views))
+	for i, v := range views {
+		out[i] = Run{Name: v.Name, Family: v.Family, Agent: optional(v.Variant), State: v.State,
+			Phase: optional(v.Phase), Generation: v.Generation, CreatedAt: v.CreatedAt, UpdatedAt: v.UpdatedAt}
+	}
+	return out, nil
+}
+
+// transcript reads a page of task id's transcript.
+func (r *Resolver) transcript(ctx context.Context, id int64, after *ID, limit *int) (*TranscriptPage, error) {
+	n := DefaultTranscriptLimit
+	if limit != nil {
+		n = *limit
+	}
+	if n < 1 || n > MaxTranscriptLimit {
+		return nil, ErrBadLimit
+	}
+	var from int64
+	if after != nil {
+		from = int64(*after)
+	}
+	_, records, err := r.Store.TaskTranscript(ctx, id, from, n)
+	if err != nil {
+		return nil, err
+	}
+	page := &TranscriptPage{Entries: make([]TranscriptEntry, len(records))}
+	for i, e := range records {
+		page.Entries[i] = Entry(e)
+	}
+	if len(records) == n {
+		last := ID(records[len(records)-1].ID)
+		page.Next = &last
+	}
+	return page, nil
+}

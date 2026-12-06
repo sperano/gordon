@@ -1,6 +1,7 @@
 package app
 
 import (
+	"bufio"
 	"bytes"
 	"context"
 	"io"
@@ -13,7 +14,11 @@ import (
 	"testing/fstest"
 
 	"github.com/sperano/gordon/internal/config"
+	"github.com/sperano/gordon/internal/graph"
+	"github.com/sperano/gordon/internal/graph/graphtest"
+	"github.com/sperano/gordon/internal/store"
 	"github.com/sperano/gordon/internal/web"
+	"github.com/sperano/gordon/internal/webapi"
 )
 
 const webIndex = "<!doctype html><title>gordon</title>"
@@ -27,10 +32,18 @@ func webConfig() config.Web {
 // ends, so a test that fails before calling stop leaks nothing.
 func runWeb(t *testing.T, files fstest.MapFS, log *slog.Logger) (map[string]string, func() error) {
 	t.Helper()
+	return runWebAPI(t, files, nil, log)
+}
+
+// runWebAPI is runWeb with the API reading s (off when nil).
+func runWebAPI(t *testing.T, files fstest.MapFS, s graph.Store, log *slog.Logger) (map[string]string, func() error) {
+	t.Helper()
 	ctx, cancel := context.WithCancel(context.Background())
 	a := newAddrs(2)
 	done := make(chan error, 1)
-	go func() { done <- serveWeb(ctx, webConfig(), files, log, a.on) }()
+	cfg := webConfig()
+	cfg.Owner = "eric"
+	go func() { done <- serveWeb(ctx, cfg, files, s, log, a.on) }()
 	stop := sync.OnceValue(func() error {
 		cancel()
 		return <-done
@@ -71,6 +84,51 @@ func TestWebServesTheAppAndItsProbes(t *testing.T) {
 	}
 }
 
+// post sends a GraphQL query as user to the web listener at addr.
+func post(t *testing.T, addr, user, query string) (int, string) {
+	t.Helper()
+	req, err := http.NewRequest(http.MethodPost, "http://"+addr+webapi.PathGraphQL,
+		strings.NewReader(`{"query":"`+query+`"}`))
+	if err != nil {
+		t.Fatal(err)
+	}
+	req.Header.Set("Content-Type", "application/json")
+	req.Header.Set(webapi.OwnerHeader, user)
+	resp, err := http.DefaultClient.Do(req)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer resp.Body.Close()
+	body, _ := io.ReadAll(resp.Body)
+	return resp.StatusCode, strings.TrimSpace(string(body))
+}
+
+func TestWebServesTheAPIBesideTheApp(t *testing.T) {
+	s := &graphtest.Store{}
+	addrs, _ := runWebAPI(t, fstest.MapFS{"index.html": {Data: []byte(webIndex)}}, s, slog.New(slog.DiscardHandler))
+	if status, body := post(t, addrs[ServerWeb], "eric", "{ projects }"); status != http.StatusOK ||
+		body != `{"data":{"projects":[]}}` {
+		t.Errorf("owner's query = %d %q, want 200 with the projects", status, body)
+	}
+	if status, body := post(t, addrs[ServerWeb], "mallory", "{ projects }"); status != http.StatusForbidden ||
+		body != `{"error":"not the owner"}` {
+		t.Errorf("another user's query = %d %q, want 403", status, body)
+	}
+	if status, body := fetch(t, "http://"+addrs[ServerWeb]+"/tasks/12"); status != http.StatusOK || body != webIndex {
+		t.Errorf("GET /tasks/12 = %d %q, want the entry page", status, body)
+	}
+}
+
+func TestWebWithoutADatabaseHasNoAPI(t *testing.T) {
+	addrs, _ := runWeb(t, fstest.MapFS{"index.html": {Data: []byte(webIndex)}}, slog.New(slog.DiscardHandler))
+	for _, path := range []string{webapi.PathGraphQL, "/api/tasks/1/events"} {
+		if status, body := fetch(t, "http://"+addrs[ServerWeb]+path); status != http.StatusServiceUnavailable ||
+			body != `{"error":"API not configured"}` {
+			t.Errorf("GET %s = %d %q, want 503 API not configured", path, status, body)
+		}
+	}
+}
+
 func TestWebWithoutABuildIsNotReady(t *testing.T) {
 	var logs bytes.Buffer
 	addrs, _ := runWeb(t, fstest.MapFS{".gitkeep": {}}, untimedLog(&logs))
@@ -97,7 +155,7 @@ func TestWebReportsABusyAddress(t *testing.T) {
 		"admin listener: ": {ListenAddr: "127.0.0.1:0", AdminAddr: ln.Addr().String(), ShutdownGrace: testGrace},
 		"web listener: ":   {ListenAddr: ln.Addr().String(), AdminAddr: "127.0.0.1:0", ShutdownGrace: testGrace},
 	} {
-		err := serveWeb(context.Background(), cfg, fstest.MapFS{}, slog.New(slog.DiscardHandler), nil)
+		err := serveWeb(context.Background(), cfg, fstest.MapFS{}, nil, slog.New(slog.DiscardHandler), nil)
 		if err == nil || !strings.HasPrefix(err.Error(), name) {
 			t.Errorf("busy %s: %v, want an error starting with it", name, err)
 		}
@@ -126,5 +184,53 @@ func TestWebServesTheEmbeddedBuild(t *testing.T) {
 	}
 	if status != want {
 		t.Fatalf("GET / of the embedded build = %d, want %d", status, want)
+	}
+}
+
+func TestWebShutdownEndsOpenStreams(t *testing.T) {
+	s := &graphtest.Store{Views: []store.TaskView{{ID: 1, Row: store.TaskRow{VikunjaID: 1001, Project: "gordon",
+		Status: store.StatusRunning, Mode: store.ModeDo}}}}
+	addrs, stop := runWebAPI(t, fstest.MapFS{"index.html": {Data: []byte(webIndex)}}, s, slog.New(slog.DiscardHandler))
+	req, err := http.NewRequest(http.MethodGet, "http://"+addrs[ServerWeb]+"/api/tasks/1/events", nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	req.Header.Set(webapi.OwnerHeader, "eric")
+	resp, err := http.DefaultClient.Do(req)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer resp.Body.Close()
+	r := bufio.NewReader(resp.Body)
+	if line, err := r.ReadString('\n'); err != nil || line != "retry: 3000\n" {
+		t.Fatalf("first line %q (%v), want the retry", line, err)
+	}
+	// Without the shutdown hook, Shutdown waits out testGrace for the
+	// stream and returns its deadline error.
+	if err := stop(); err != nil {
+		t.Fatalf("serveWeb returned %v with a stream open, want nil", err)
+	}
+	if _, err := io.ReadAll(r); err != nil {
+		t.Fatalf("stream body after shutdown: %v, want its end", err)
+	}
+}
+
+func TestWebStartsWithTheDatabaseDown(t *testing.T) {
+	ctx, cancel := context.WithCancel(context.Background())
+	a := newAddrs(2)
+	done := make(chan error, 1)
+	cfg := webConfig()
+	cfg.Owner = "eric"
+	cfg.DatabaseURL = "postgres://u:p@127.0.0.1:1/db?connect_timeout=1"
+	go func() { done <- Web(ctx, cfg, slog.New(slog.DiscardHandler), a.on) }()
+	addrs := a.wait(t, 2)
+	status, body := post(t, addrs[ServerWeb], "eric", "{ projects }")
+	cancel()
+	if err := <-done; err != nil {
+		t.Fatalf("Web: %v", err)
+	}
+	if want := `{"errors":[{"message":"database unavailable","path":["projects"]}],"data":null}`; status != http.StatusOK ||
+		body != want {
+		t.Fatalf("query with the database down = %d %q, want 200 %s", status, body, want)
 	}
 }

@@ -344,9 +344,10 @@ func TestReceiver(t *testing.T) {
 
 func TestMigrate(t *testing.T) {
 	env := map[string]string{"GORDON_DATABASE_URL_FILE": file(t, "db", "postgres://owner@db/g"),
-		"GORDON_RECEIVER_ROLE": "gordon_receiver", "GORDON_WORKER_ROLE": "gordon_worker"}
+		"GORDON_RECEIVER_ROLE": "gordon_receiver", "GORDON_WORKER_ROLE": "gordon_worker", "GORDON_WEB_ROLE": "gordon_web"}
 	c, err := LoadMigrate(envOf(env))
-	if err != nil || c.ReceiverRole != "gordon_receiver" || c.WorkerRole != "gordon_worker" || c.DatabaseURL != "postgres://owner@db/g" {
+	if err != nil || c.ReceiverRole != "gordon_receiver" || c.WorkerRole != "gordon_worker" || c.WebRole != "gordon_web" ||
+		c.DatabaseURL != "postgres://owner@db/g" {
 		t.Fatalf("LoadMigrate = %+v, %v", c, err)
 	}
 }

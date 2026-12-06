@@ -1,0 +1,34 @@
+package graph
+
+// Complexity weights of the fields that read rows: each costs one, as
+// any field, plus its selection and the most rows it can read, so a complexity bound
+// bounds the rows a query reads, aliases included, not only its fields.
+const (
+	// InboxRows is the most rows inbox reads: two lists.
+	InboxRows = 2 * InboxLimit
+)
+
+// BoardRows is the most rows board reads: one column per status.
+var BoardRows = BoardColumnLimit * len(AllTaskStatus)
+
+// NewConfig is the executable schema's configuration for r: its
+// resolvers and the complexity weights above. Serve the schema with it,
+// so a complexity limit counts rows.
+func NewConfig(r *Resolver) Config {
+	c := Config{Resolvers: r}
+	c.Complexity.Query.Inbox = func(child int) int { return 1 + child + InboxRows }
+	c.Complexity.Query.Board = func(child int, _ *string) int { return 1 + child + BoardRows }
+	c.Complexity.Task.Transcript = func(child int, _ *ID, limit *int) int { return 1 + child + TranscriptRows(limit) }
+	return c
+}
+
+// TranscriptRows is the most rows a transcript page of limit reads: the
+// default for nil, capped to 1 to MaxTranscriptLimit (the resolver
+// refuses a limit outside, with its own error rather than the bound's).
+func TranscriptRows(limit *int) int {
+	n := DefaultTranscriptLimit
+	if limit != nil {
+		n = *limit
+	}
+	return min(max(n, 1), MaxTranscriptLimit)
+}

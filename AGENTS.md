@@ -23,6 +23,11 @@ permissions, database roles, or deployment behaviour.
   go test ./...
   ```
 
+- After changing `internal/graph/schema.graphqls` or `gqlgen.yml`, run
+  `go generate ./internal/graph` (gqlgen, pinned as a `tool` in `go.mod`)
+  and commit what it rewrites; the resolvers' bodies stay in
+  `schema.resolvers.go` and call the readers in `reads.go`.
+
 - Changes under `web/` (the Svelte app and its theme) also require, in `web/`:
 
   ```sh
