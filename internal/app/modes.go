@@ -9,6 +9,7 @@ import (
 	"time"
 
 	"github.com/sperano/gordon/internal/action"
+	"github.com/sperano/gordon/internal/apiv2"
 	"github.com/sperano/gordon/internal/config"
 	"github.com/sperano/gordon/internal/dispatch"
 	"github.com/sperano/gordon/internal/event"
@@ -43,9 +44,10 @@ func start(g *group, log *slog.Logger, name, addr string, srv *http.Server, grac
 	return nil
 }
 
-// Receiver runs the public webhook receiver until ctx ends. It holds the
+// Receiver runs the public webhook receiver and the /v2/ API tree until
+// ctx ends. It holds the
 // receiver database role (it inserts deliveries and reads only their keys
-// and the schema version) and the webhook keys; no API token
+// and both tracks' schema versions) and the webhook keys; no API token
 // and no Kubernetes right.
 func Receiver(ctx context.Context, cfg config.Receiver, log *slog.Logger, onListen OnListen) error {
 	s, err := store.Open(ctx, cfg.DatabaseURL)
@@ -63,6 +65,7 @@ func Receiver(ctx context.Context, cfg config.Receiver, log *slog.Logger, onList
 	mux := http.NewServeMux()
 	mux.Handle(intake.Path, rc)
 	mux.Handle(intake.PathV1, rc)
+	mux.Handle(apiv2.Prefix, apiv2.New(s, apiv2.BuildVersion()).Handler())
 	public := &http.Server{Handler: mux, ReadHeaderTimeout: readHeaderTimeout, ReadTimeout: cfg.RequestDeadline,
 		WriteTimeout: cfg.RequestDeadline + writeSlack, IdleTimeout: idleTimeout, MaxHeaderBytes: maxHeaderBytes}
 	g := newGroup(ctx)
@@ -238,11 +241,11 @@ func Migrate(ctx context.Context, cfg config.Migrate, log *slog.Logger) error {
 	if err := s.Grant(ctx, store.Roles{Receiver: cfg.ReceiverRole, Worker: cfg.WorkerRole}); err != nil {
 		return err
 	}
-	v, err := s.SchemaVersion(ctx)
+	v, err := s.SchemaVersions(ctx)
 	if err != nil {
 		return err
 	}
-	log.Info("migrated", "applied", n, "version", v, "receiver_role", cfg.ReceiverRole, "worker_role", cfg.WorkerRole)
+	log.Info("migrated", "applied", n, "version", v.V1, "version_v2", v.V2, "receiver_role", cfg.ReceiverRole, "worker_role", cfg.WorkerRole)
 	return nil
 }
 

@@ -3,6 +3,7 @@ package app
 import (
 	"context"
 	"errors"
+	"fmt"
 	"io"
 	"net/http"
 	"net/http/httptest"
@@ -15,12 +16,12 @@ import (
 
 type fakeSchema struct {
 	pingErr    error
-	version    int
+	version    store.Versions
 	versionErr error
 }
 
 func (f fakeSchema) Ping(context.Context) error { return f.pingErr }
-func (f fakeSchema) SchemaVersion(context.Context) (int, error) {
+func (f fakeSchema) SchemaVersions(context.Context) (store.Versions, error) {
 	return f.version, f.versionErr
 }
 
@@ -33,7 +34,12 @@ func get(t *testing.T, h http.Handler, path string) (int, string) {
 }
 
 func TestReadiness(t *testing.T) {
-	latest := store.LatestVersion()
+	latest := store.LatestVersions()
+	v1Ahead, v2Ahead, v1Behind, v2Behind := latest, latest, latest, latest
+	v1Ahead.V1++
+	v2Ahead.V2++
+	v1Behind.V1--
+	v2Behind.V2--
 	cases := []struct {
 		name   string
 		schema fakeSchema
@@ -42,10 +48,15 @@ func TestReadiness(t *testing.T) {
 		body   string
 	}{
 		{"ready", fakeSchema{version: latest}, false, http.StatusOK, "ready"},
-		{"schema ahead", fakeSchema{version: latest + 1}, false, http.StatusOK, "ready"},
+		{"v1 schema ahead", fakeSchema{version: v1Ahead}, false, http.StatusOK, "ready"},
+		{"v2 schema ahead", fakeSchema{version: v2Ahead}, false, http.StatusOK, "ready"},
 		{"database down", fakeSchema{pingErr: errors.New("refused")}, false, http.StatusServiceUnavailable, "database unavailable"},
-		{"never migrated", fakeSchema{versionErr: errors.New("no table")}, false, http.StatusServiceUnavailable, "schema not migrated"},
-		{"schema behind", fakeSchema{version: latest - 1}, false, http.StatusServiceUnavailable, "schema version"},
+		{"never migrated", fakeSchema{versionErr: fmt.Errorf("schema v1: %w", store.ErrUnmigrated)}, false, http.StatusServiceUnavailable, "schema not migrated"},
+		{"versions unreadable", fakeSchema{versionErr: context.DeadlineExceeded}, false, http.StatusServiceUnavailable, "database unavailable"},
+		{"v1 schema behind", fakeSchema{version: v1Behind}, false, http.StatusServiceUnavailable,
+			fmt.Sprintf("schema version %d, want %d", v1Behind.V1, latest.V1)},
+		{"v2 schema behind", fakeSchema{version: v2Behind}, false, http.StatusServiceUnavailable,
+			fmt.Sprintf("schema v2 version %d, want %d", v2Behind.V2, latest.V2)},
 		{"draining", fakeSchema{version: latest}, true, http.StatusServiceUnavailable, "draining"},
 	}
 	for _, tc := range cases {
@@ -56,7 +67,7 @@ func TestReadiness(t *testing.T) {
 			}
 			for _, prefix := range []string{"", VersionPrefix} {
 				status, body := get(t, a.Handler(), prefix+"/readyz")
-				if status != tc.status || !strings.HasPrefix(body, tc.body) {
+				if status != tc.status || body != tc.body {
 					t.Fatalf("%s/readyz = %d %q, want %d %q", prefix, status, body, tc.status, tc.body)
 				}
 				if status, body := get(t, a.Handler(), prefix+"/healthz"); status != http.StatusOK || body != "ok" {
@@ -92,7 +103,7 @@ func TestMetricsEndpoint(t *testing.T) {
 // TestAdminRoutesGETOnly checks the versioned admin routes keep the
 // unversioned ones' method restriction and that unknown paths stay 404.
 func TestAdminRoutesGETOnly(t *testing.T) {
-	h := (&Admin{Store: fakeSchema{version: store.LatestVersion()}, Metrics: metrics.New()}).Handler()
+	h := (&Admin{Store: fakeSchema{version: store.LatestVersions()}, Metrics: metrics.New()}).Handler()
 	cases := []struct {
 		method, path string
 		status       int

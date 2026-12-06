@@ -5,6 +5,7 @@ import (
 	"errors"
 	"fmt"
 	"slices"
+	"strings"
 	"sync"
 	"testing"
 	"time"
@@ -88,8 +89,9 @@ func TestMigrateIsIdempotentAndConcurrent(t *testing.T) {
 		}
 		total += applied[i]
 	}
-	if total != store.LatestVersion() {
-		t.Fatalf("migrations applied %d times in all, want each once (%d)", total, store.LatestVersion())
+	latest := store.LatestVersions()
+	if total != latest.V1+latest.V2 {
+		t.Fatalf("migrations applied %d times in all, want each once (%d)", total, latest.V1+latest.V2)
 	}
 	s, err := store.Open(ctx, dbURL)
 	if err != nil {
@@ -99,8 +101,8 @@ func TestMigrateIsIdempotentAndConcurrent(t *testing.T) {
 	if n, err := s.Migrate(ctx); n != 0 || err != nil {
 		t.Fatalf("re-run Migrate = %d, %v; want 0, nil", n, err)
 	}
-	if v, err := s.SchemaVersion(ctx); v != store.LatestVersion() || err != nil {
-		t.Fatalf("SchemaVersion = %d, %v; want %d", v, err, store.LatestVersion())
+	if v, err := s.SchemaVersions(ctx); v != latest || err != nil {
+		t.Fatalf("SchemaVersions = %+v, %v; want %+v", v, err, latest)
 	}
 }
 
@@ -180,8 +182,73 @@ func TestSchemaVersionUnmigrated(t *testing.T) {
 		t.Fatal(err)
 	}
 	defer s.Close()
-	if _, err := s.SchemaVersion(ctx); err == nil {
-		t.Fatal("SchemaVersion on an unmigrated database succeeded")
+	if v, err := s.SchemaVersions(ctx); !errors.Is(err, store.ErrUnmigrated) || !strings.HasPrefix(err.Error(), "schema v1: ") {
+		t.Fatalf("SchemaVersions on an unmigrated database = %+v, %v; want a schema v1 ErrUnmigrated", v, err)
+	}
+}
+
+// TestSchemaVersionsReadFailureIsNotUnmigrated: a failure other than a
+// missing version table (here a cancelled context) is not reported as an
+// unmigrated schema.
+func TestSchemaVersionsReadFailureIsNotUnmigrated(t *testing.T) {
+	s, err := store.Open(ctx, storetest.Database(t))
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer s.Close()
+	if _, err := s.Migrate(ctx); err != nil {
+		t.Fatal(err)
+	}
+	cancelled, cancel := context.WithCancel(ctx)
+	cancel()
+	if v, err := s.SchemaVersions(cancelled); !errors.Is(err, context.Canceled) || errors.Is(err, store.ErrUnmigrated) {
+		t.Fatalf("SchemaVersions with a cancelled context = %+v, %v; want context.Canceled, not ErrUnmigrated", v, err)
+	}
+}
+
+// TestMigrateOpensTheV2Track: a database a v1-only release migrated has
+// no v2 version table, so its versions read as unmigrated until Migrate
+// applies exactly the v2 track, after the v1 rows it leaves alone.
+func TestMigrateOpensTheV2Track(t *testing.T) {
+	dbURL := storetest.Database(t)
+	s, err := store.Open(ctx, dbURL)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer s.Close()
+	latest := store.LatestVersions()
+	if err := s.MigrateTo(ctx, latest.V1); err != nil {
+		t.Fatal(err)
+	}
+	if v, err := s.SchemaVersions(ctx); !errors.Is(err, store.ErrUnmigrated) || !strings.HasPrefix(err.Error(), "schema v2: ") {
+		t.Fatalf("SchemaVersions without the v2 track = %+v, %v; want a schema v2 ErrUnmigrated", v, err)
+	}
+	if n, err := s.Migrate(ctx); n != latest.V2 || err != nil {
+		t.Fatalf("Migrate = %d, %v; want the %d v2 migrations only", n, err, latest.V2)
+	}
+	if v, err := s.SchemaVersions(ctx); v != latest || err != nil {
+		t.Fatalf("SchemaVersions = %+v, %v; want %+v", v, err, latest)
+	}
+	var comment string
+	storetest.QueryRow(t, dbURL, `SELECT coalesce(obj_description('schema_migrations_v2'::regclass, 'pg_class'), '')`,
+		nil, &comment)
+	if want := "Applied migrations of the /v2/ API track (internal/store/migrations_v2)."; comment != want {
+		t.Fatalf("schema_migrations_v2 comment = %q, want %q", comment, want)
+	}
+}
+
+// TestMigrateLeavesAV2TrackAheadAlone: a v2 track a newer release
+// advanced is neither rolled back nor re-applied.
+func TestMigrateLeavesAV2TrackAheadAlone(t *testing.T) {
+	s, dbURL := storetest.Open(t)
+	latest := store.LatestVersions()
+	storetest.Exec(t, dbURL, `INSERT INTO schema_migrations_v2 (version) VALUES ($1)`, latest.V2+1)
+	if n, err := s.Migrate(ctx); n != 0 || err != nil {
+		t.Fatalf("Migrate = %d, %v; want 0, nil", n, err)
+	}
+	want := store.Versions{V1: latest.V1, V2: latest.V2 + 1}
+	if v, err := s.SchemaVersions(ctx); v != want || err != nil {
+		t.Fatalf("SchemaVersions = %+v, %v; want %+v", v, err, want)
 	}
 }
 

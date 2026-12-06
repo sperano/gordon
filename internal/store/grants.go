@@ -43,7 +43,11 @@ var workerUpdates = map[string]string{
 
 // gordonTables are every table the schema has: a role's grants on them
 // are revoked before its mode's are applied.
-var gordonTables = append([]string{"schema_migrations", "inbox"}, workerTables...)
+var gordonTables = append(append(slices.Clone(versionTables), "inbox"), workerTables...)
+
+// versionTables are the migration tracks' version tables: both roles read
+// them (readiness, the /v2/ health endpoint).
+var versionTables = []string{trackV1.table, trackV2.table}
 
 // workerInboxInsert are the inbox columns a synthetic delivery sets.
 const workerInboxInsert = "source, delivery_key, request_key, kind, scope, headers, body"
@@ -123,8 +127,9 @@ const receiverColumns = "source, delivery_key, request_key, kind, scope, headers
 
 // Grant gives each role exactly what its mode needs. The receiver may
 // insert a delivery's own columns, read the new row's id (RETURNING) and
-// the delivery keys, and read the schema version (readiness), nothing
-// else: it cannot read a stored body, a decision or the outbox. GRANT is
+// the delivery keys, and read both tracks' schema versions (readiness,
+// /v2/health), nothing else: it cannot read a stored body, a decision or
+// the outbox. GRANT is
 // idempotent, so every migrate run re-applies it; a new table or a new
 // receiver column is granted only once it is added to workerTables or
 // receiverColumns. Each role first loses every right on the schema's
@@ -174,7 +179,7 @@ func receiverGrants(name, revoke, usage string) []string {
 	return []string{
 		revoke + role,
 		usage + role,
-		"GRANT SELECT ON schema_migrations TO " + role,
+		"GRANT SELECT ON " + strings.Join(versionTables, ", ") + " TO " + role,
 		"GRANT INSERT (" + receiverColumns + ") ON inbox TO " + role,
 		"GRANT SELECT (id, delivery_key) ON inbox TO " + role,
 	}
@@ -188,7 +193,7 @@ func workerGrants(name, revoke, usage string) []string {
 	}
 	role := pgx.Identifier{name}.Sanitize()
 	stmts := []string{revoke + role, usage + role,
-		"GRANT SELECT ON schema_migrations TO " + role,
+		"GRANT SELECT ON " + strings.Join(versionTables, ", ") + " TO " + role,
 		"GRANT SELECT, UPDATE (" + workerInboxColumns + ") ON inbox TO " + role,
 		"GRANT INSERT (" + workerInboxInsert + ") ON inbox TO " + role}
 	for _, t := range workerTables {
