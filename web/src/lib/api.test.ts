@@ -121,4 +121,20 @@ describe('graphql timeout', () => {
 		await graphql(fetchFn, 'q');
 		expect(vi.getTimerCount()).toBe(0);
 	});
+
+	it('clears its timer when the request fails', async () => {
+		vi.useFakeTimers();
+		const fetchFn: Fetch = async () => {
+			throw new TypeError('Failed to fetch');
+		};
+		expect((await failure(graphql(fetchFn, 'q'))).message).toBe('Gordon is unreachable');
+		expect(vi.getTimerCount()).toBe(0);
+	});
+
+	it('clears its timer on an HTTP error', async () => {
+		vi.useFakeTimers();
+		const { fetchFn } = answering(503, '{"error":"API not configured"}');
+		expect((await failure(graphql(fetchFn, 'q'))).message).toBe('API not configured');
+		expect(vi.getTimerCount()).toBe(0);
+	});
 });
