@@ -814,7 +814,7 @@ the family that action belongs to does the rest from the update it causes:
 
 | Command | Writes | Then |
 | --- | --- | --- |
-| `start` | the agent assigned when the task has none (`agent` from the body, else the project's `default_agent`), then the card moved to `doing_bucket`; a card already there is decided again (a requeue) | the start, as on a drag into Doing |
+| `start` | the agent assigned when the task has none (`agent` from the body, else the project's `default_agent`), then the card moved to `doing_bucket`; a card already there with its agent is requeued | the start, as on a drag into Doing |
 | `cancel` | the card moved to `backlog_bucket`; one already there is decided again (a requeue); refused with `no-live-agent` while the task has no live run | the drag-cancel stops the live runs |
 | `close` | the live runs cancelled, the `Won't Do` label, the task marked done | the done cleanup |
 | `re-review` | a synthetic `pull_request` `synchronize` of the task's latest linked agent pull request at its fresh head | the review family (a head already reviewed stays a duplicate there) |

@@ -139,6 +139,8 @@ func TestCommandRefusals(t *testing.T) {
 			"idempotency key must be 1 to 128 characters of A-Z a-z 0-9 . _ : ~ -"},
 		{"unknown command", commandsPath, "k", `{"command":"reboot"}`, http.StatusBadRequest, `unknown command \"reboot\"`},
 		{"agent off start", commandsPath, "k", `{"command":"close","agent":"claude-opus"}`, http.StatusBadRequest, "only start takes an agent"},
+		{"bad agent", commandsPath, "k", `{"command":"start","agent":"claude opus"}`, http.StatusBadRequest,
+			"agent must be 1 to 64 characters of A-Z a-z 0-9 . _ -"},
 		{"unknown field", commandsPath, "k", `{"command":"start","force":true}`, http.StatusBadRequest,
 			`invalid body: json: unknown field \"force\"`},
 		{"too large", commandsPath, "k", `{"command":"start","agent":"` + strings.Repeat("a", maxCommandBody) + `"}`,

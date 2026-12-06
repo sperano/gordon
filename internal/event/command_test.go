@@ -47,6 +47,7 @@ func TestCommandValidate(t *testing.T) {
 	}{
 		{"start", event.Command{Key: "k", Task: 5, Name: event.CommandStart}, ""},
 		{"start with an agent", event.Command{Key: "k", Task: 5, Name: event.CommandStart, Agent: "claude-opus"}, ""},
+		{"agent with a dot and an underscore", event.Command{Key: "k", Task: 5, Name: event.CommandStart, Agent: "claude.opus_4"}, ""},
 		{"relation", event.Command{Key: "k", Task: 5, Name: event.CommandSetRelation, Relation: rel(event.RelationRelated, 6)}, ""},
 		{"longest key", event.Command{Key: strings.Repeat("a", event.MaxCommandKeyLength), Task: 5, Name: event.CommandClose}, ""},
 		{"no key", event.Command{Task: 5, Name: event.CommandClose}, "idempotency key"},
