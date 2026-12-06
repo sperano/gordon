@@ -233,7 +233,7 @@ func TestStartNoticeOnAPrivateRepositoryLinks(t *testing.T) {
 	}
 }
 
-func TestAmbiguousNoticeIsRecovered(t *testing.T) {
+func TestAmbiguousNoticeIsNotRecoveredNorPostedTwice(t *testing.T) {
 	f := newFake(t)
 	e, _ := executor(f, runs())
 	f.failNext["comment"] = true

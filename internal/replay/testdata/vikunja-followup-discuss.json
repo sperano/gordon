@@ -1,5 +1,5 @@
 {
-  "description": "A follow-up on a discuss task runs read-only and gets a 💬 reaction on its request, and its start notice is a plain comment carrying the discuss marker.",
+  "description": "A follow-up on a discuss task runs read-only and gets a 💬 reaction on its request, and its start notice is a plain comment.",
   "delivery": {
     "source": "vikunja",
     "body": {

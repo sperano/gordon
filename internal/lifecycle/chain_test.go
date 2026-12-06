@@ -114,3 +114,19 @@ func TestChainDoneVariantsAreDistinct(t *testing.T) {
 		})
 	}
 }
+
+// TestUnmarkedChainNoAgentIsNotPostedTwice pins that a chain-no-agent
+// notice Gordon already posted without a marker counts by its opening
+// phrase: a re-run under another decision posts nothing.
+func TestUnmarkedChainNoAgentIsNotPostedTwice(t *testing.T) {
+	f := newFake(t)
+	f.board()
+	f.put(Task{ID: 40, ProjectID: 3, Title: "Parent"})
+	f.comments[40] = []Comment{{ID: 1, Author: User{Username: gordon}, Comment: notice.Chain{}.NoAgentText()}}
+	if err := executor(f, nil).Execute(ctx, action.Notice(action.VikunjaTask(40), notice.ChainNoAgent, "")); err != nil {
+		t.Fatal(err)
+	}
+	if cs := f.comments[40]; len(cs) != 1 {
+		t.Fatalf("%d comments on the parent, want the earlier notice only", len(cs))
+	}
+}

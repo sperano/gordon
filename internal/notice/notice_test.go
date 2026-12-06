@@ -132,12 +132,20 @@ func TestChainStartedWithoutMarker(t *testing.T) {
 // any, else by its opening phrase at its start.
 func TestIsChain(t *testing.T) {
 	done := Chain{}.DoneText(nil, false)
+	sub := event.Task{ID: 41, Title: "First"}
+	waiting, stopped, noAgent := Chain{}.WaitingText(sub), Chain{}.StoppedText(sub), Chain{}.NoAgentText()
 	cases := []struct {
 		name, text, kind string
 		want             bool
 	}{
 		{"unmarked done", done, ChainDone, true},
 		{"unmarked done is not started", done, ChainStarted, false},
+		{"unmarked waiting", waiting, ChainWaiting, true},
+		{"unmarked waiting is not stopped", waiting, ChainStopped, false},
+		{"unmarked stopped", stopped, ChainStopped, true},
+		{"unmarked stopped is not waiting", stopped, ChainWaiting, false},
+		{"unmarked no-agent", noAgent, ChainNoAgent, true},
+		{"unmarked no-agent is not done", noAgent, ChainDone, false},
 		{"phrase not at the start", "<p>NOTE: " + chainDoneMark + "</p>", ChainDone, false},
 		{"marker wins over the phrase", done + "<!-- kelos:merged -->", ChainDone, false},
 		{"legacy marker", "<p>x</p><!-- kelos:chain-no-agent -->", ChainNoAgent, true},
