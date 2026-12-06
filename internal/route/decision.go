@@ -193,6 +193,9 @@ type Ledger interface {
 	// DoingEntry is the Doing state last recorded for a Vikunja task
 	// (zero for a task never recorded).
 	DoingEntry(taskID int64) DoingMark
+	// TaskStatus is a Vikunja task's row status (tasks.status), "" for a
+	// task without a row.
+	TaskStatus(taskID int64) string
 }
 
 // overall is the strongest family outcome, by precedence.

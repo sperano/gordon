@@ -25,9 +25,6 @@ const (
 	// ReasonOtherAgent refuses a start naming an agent while another one
 	// is assigned.
 	ReasonOtherAgent = "other-agent-assigned"
-	// ReasonNoBacklogBucket refuses a cancel without a backlog bucket
-	// configured: the drag it stands for has nowhere to go.
-	ReasonNoBacklogBucket = "no-backlog-bucket"
 	// ReasonAutoMergeOff refuses a merge-when-green without an auto-merge
 	// label and its trusted creator configured.
 	ReasonAutoMergeOff = "auto-merge-not-configured"
@@ -37,8 +34,8 @@ const (
 	// ReasonRelationSet is a set-relation whose relation is already as
 	// asked.
 	ReasonRelationSet = "relation-set"
-	// ReasonRequeued is a start or cancel whose card is already where
-	// the command would move it: the task's decision runs again instead.
+	// ReasonRequeued is a start of a chain parent whose card is already
+	// in Doing: the task's decision runs again instead.
 	ReasonRequeued = "requeued"
 )
 
@@ -134,7 +131,7 @@ func (r Router) commandComment(ev event.Event, st State, led Ledger, name event.
 	cmd := event.Command{Task: task, Name: name}
 	res := r.runCommand(cmd, proj, *st.Task, st, led)
 	res.status = r.commandStatus(cmd, proj, *st.Task, res)
-	if res.fd.Outcome == Act {
+	if res.fd.Outcome == Act || res.fd.Outcome == Dispatch {
 		res.fd.Actions = append([]action.Action{react}, res.fd.Actions...)
 	} else {
 		res.fd.Actions = nil
@@ -167,7 +164,7 @@ func (r Router) runCommand(c event.Command, proj profile.Project, t event.Task, 
 	case event.CommandStart:
 		res.requeue = r.cmdStart(fd, proj, t, c.Agent, st.DefaultAgent, led)
 	case event.CommandCancel:
-		res.requeue = r.cmdCancel(fd, t, led)
+		r.cmdCancel(fd, t, led)
 	case event.CommandClose:
 		r.cmdClose(fd, t, led)
 	case event.CommandReReview:

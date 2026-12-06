@@ -1,5 +1,5 @@
 {
-  "description": "A task requeued after its cross-project blocker got done is submitted, then claimed: in progress, Doing, the agent-error label off, the start notice.",
+  "description": "A task whose start waited for its cross-project blocker (its row queued, its card staying in Doing) is requeued once the blocker got done: it is submitted, then claimed: in progress, Doing, the agent-error label off, the start notice.",
   "delivery": {
     "source": "vikunja",
     "body": {
@@ -42,7 +42,21 @@
       }
     }
   },
-  "ledger": {},
+  "ledger": {
+    "doing": [
+      {
+        "task_id": 4111,
+        "entry": 1,
+        "in_doing": true
+      }
+    ],
+    "tasks": [
+      {
+        "task_id": 4111,
+        "status": "queued"
+      }
+    ]
+  },
   "expect": {
     "outcome": "dispatch",
     "delivery_key": "vikunja/task.updated/4111/73e05675b7b8b7d4f903a0bd197e5cdc",

@@ -49,15 +49,20 @@ const MaxRequeueDepth = 2
 // is submitted (wait_for_blockers.py after the wait): the in-progress
 // label, the start-cleared labels, the Doing bucket in every manual view
 // and the start notice. Each waits for the submission, so a run that is
-// never created claims nothing.
-func (r Router) claim(fd *FamilyDecision, t event.Task, rn Run, submit action.Action) {
+// never created claims nothing. detail conditions the label and the move:
+// DetailClaim (a drag's start: not on a card dragged back since) or
+// DetailUnlessDone (a start command's, whose card may never have been in
+// Doing: the move is its card's).
+func (r Router) claim(fd *FamilyDecision, t event.Task, rn Run, submit action.Action, detail string) {
 	p, target := r.Config.Policy, action.VikunjaTask(t.ID)
 	label := action.New(action.AddLabel, target, p.InProgressLabel)
-	label.Detail = DetailClaim
+	label.Detail = detail
 	fd.Actions = append(fd.Actions, label.WaitFor(submit))
 	r.clearStartLabels(fd, t, submit)
 	move := action.New(action.MoveBucket, target, p.DoingBucket)
-	move.Detail = DetailClaim
+	if detail == DetailClaim {
+		move.Detail = detail
+	}
 	fd.Actions = append(fd.Actions, move.WaitFor(submit),
 		action.Notice(target, notice.Start, rn.Name).WaitFor(submit))
 }
@@ -87,62 +92,85 @@ func (r Router) dragged(t event.Task) bool {
 	return p.BacklogBucket != "" && !t.Done && t.InBucket(p.BacklogBucket) && !t.InBucket(p.DoingBucket)
 }
 
-// dragCancel stops a task's live implementation and discuss runs when its
-// card is dragged back to the backlog (drag_cancel.py): the runs are
-// cancelled (a queued submission never created, a live Task deleted),
-// then the in-progress label goes and the stop notice is posted. A task
-// with its PR open is finished, not stopped.
-func (r Router) dragCancel(proj profile.Project, t event.Task, led Ledger) (FamilyDecision, bool) {
-	if !r.dragged(t) {
+// dragCancel is the cancel command a card moved from Doing back to the
+// backlog sends (drag_cancel.py): the task's live implementation and
+// discuss runs are cancelled (a queued submission never created, a live
+// Task deleted), then the in-progress label goes and the stop notice is
+// posted. A task in review is finished, not stopped; one with no live run
+// has nothing to stop (a start still waiting for its blockers is dropped
+// by its status: familyStatus).
+func (r Router) dragCancel(proj profile.Project, t event.Task, led Ledger, mv move) (FamilyDecision, bool) {
+	if !mv.left {
 		return FamilyDecision{}, false
 	}
-	p, fd := r.Config.Policy, r.family(run.VikunjaDragCancel, proj.Name)
-	if p.PROpenLabel != "" && t.HasLabel(p.PROpenLabel) {
+	fd := r.family(run.VikunjaDragCancel, proj.Name)
+	switch live := liveRuns(t, led); {
+	case mv.status == StatusReview:
 		fd.Outcome, fd.Reason = Ignore, ReasonPROpen
-		return fd, true
-	}
-	var live []string
-	for _, rec := range led.TaskRuns(t.ID, run.AgentFamilies) {
-		if rec.Active {
-			live = append(live, rec.Name)
-		}
-	}
-	if len(live) == 0 {
+	case len(live) == 0:
 		fd.Outcome, fd.Reason = Ignore, ReasonNoLiveAgent
-		return fd, true
+	default:
+		r.stopRuns(&fd, t, live)
+		fd.Outcome = Act
 	}
-	target := action.VikunjaTask(t.ID)
-	cancel := action.New(action.CancelRun, target, "")
-	cancel.Detail = strings.Join(live, ",")
-	fd.Actions = append(fd.Actions, cancel)
-	r.stopQueued(&fd, t, cancel)
-	// The notice comes last: it says whether the label could be removed.
-	last := cancel
-	if t.HasLabel(p.InProgressLabel) {
-		last = action.New(action.RemoveLabel, target, p.InProgressLabel).WaitFor(cancel)
-		fd.Actions = append(fd.Actions, last)
-	}
-	fd.Actions = append(fd.Actions, action.Notice(target, notice.Stop, cancel.Detail).WaitFor(last))
-	fd.Outcome = Act
 	return fd, true
 }
 
-// doneCleanup takes the in-progress and action-needed labels off a done
-// task (done_unlabel.py, action_needed.on_update): each removal re-reads
-// the task and removes only while it is still done. Like the legacy
-// hooks it says nothing about a task that has neither label.
-func (r Router) doneCleanup(proj profile.Project, t event.Task) (FamilyDecision, bool) {
-	p := r.Config.Policy
+// stopRuns cancels the task's live runs, then takes the queued and
+// in-progress labels off and posts the stop notice; it returns the
+// cancellation. The in-progress label's removal is written whether or
+// not the task carries it (its executor skips a label already gone):
+// the router no longer reads it.
+func (r Router) stopRuns(fd *FamilyDecision, t event.Task, live []string) action.Action {
+	target := action.VikunjaTask(t.ID)
+	cancel := r.cancelRuns(fd, t, live)
+	// The notice comes last: it says whether the label could be removed.
+	last := cancel
+	if l := r.Config.Policy.InProgressLabel; l != "" {
+		last = action.New(action.RemoveLabel, target, l).WaitFor(cancel)
+		fd.Actions = append(fd.Actions, last)
+	}
+	fd.Actions = append(fd.Actions, action.Notice(target, notice.Stop, cancel.Detail).WaitFor(last))
+	return cancel
+}
+
+// cancelRuns cancels the live runs and takes the queued label off once
+// they are; it returns the cancellation.
+func (r Router) cancelRuns(fd *FamilyDecision, t event.Task, live []string) action.Action {
+	cancel := action.New(action.CancelRun, action.VikunjaTask(t.ID), "")
+	cancel.Detail = strings.Join(live, ",")
+	fd.Actions = append(fd.Actions, cancel)
+	r.stopQueued(fd, t, cancel)
+	return cancel
+}
+
+// doneClose is the close a task marked done sends: its live
+// implementation and discuss runs cancelled (marking a task done stops
+// nothing by itself), then the in-progress and action-needed labels off
+// (done_unlabel.py, action_needed.on_update), each removal re-reading the
+// task and removing only while it is still done. The removals are written
+// on every update of a done task, whatever its labels: the router no
+// longer reads them, and their executor skips a label already gone.
+func (r Router) doneClose(proj profile.Project, t event.Task, led Ledger) (FamilyDecision, bool) {
 	if !t.Done {
 		return FamilyDecision{}, false
 	}
-	fd := r.family(run.VikunjaDoneCleanup, proj.Name)
+	p, fd := r.Config.Policy, r.family(run.VikunjaDoneCleanup, proj.Name)
+	var cancel *action.Action
+	if live := liveRuns(t, led); len(live) > 0 {
+		c := r.cancelRuns(&fd, t, live)
+		cancel = &c
+	}
 	for _, l := range []string{p.InProgressLabel, p.ActionNeededLabel} {
-		if l != "" && t.HasLabel(l) {
-			a := action.New(action.RemoveLabel, action.VikunjaTask(t.ID), l)
-			a.Detail = DetailIfDone
-			fd.Actions = append(fd.Actions, a)
+		if l == "" {
+			continue
 		}
+		a := action.New(action.RemoveLabel, action.VikunjaTask(t.ID), l)
+		a.Detail = DetailIfDone
+		if cancel != nil {
+			a = a.WaitFor(*cancel)
+		}
+		fd.Actions = append(fd.Actions, a)
 	}
 	fd.Outcome = Act
 	return fd, len(fd.Actions) > 0

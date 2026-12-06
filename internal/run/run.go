@@ -95,9 +95,11 @@ const (
 	// model-free write with no legacy implementation.
 	RenovateMajorTask Family = "renovate-major-task"
 	// TaskCommand is a model-free command on a task (the /v2/ API's, or
-	// a one-word `/gordon` comment's): the writes that make the existing
-	// family it stands for act (a start's move into Doing, a cancel's
-	// drag to the backlog), with no legacy implementation.
+	// a one-word `/gordon` comment's): its writes directly (a start's
+	// dispatch, whose claim moves the card into Doing; a cancel's stopped
+	// runs and the card's move to the backlog; a chain parent's start
+	// still the move into Doing its chain acts on), with no legacy
+	// implementation.
 	TaskCommand Family = "task-command"
 	// VikunjaProjection writes a Vikunja task's status label
 	// (`gordon:<status>`), the projection of its task row's status: the

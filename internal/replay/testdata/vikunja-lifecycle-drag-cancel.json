@@ -1,5 +1,5 @@
 {
-  "description": "A card dragged back to To-Do while its implementation run is live: the run is cancelled, in progress removed, the stop notice posted.",
+  "description": "A card dragged from Doing back to To-Do while its implementation run is live: the run is cancelled, in progress removed, the stop notice posted.",
   "delivery": {
     "source": "vikunja",
     "body": {
@@ -59,6 +59,13 @@
         "family": "vikunja-followup",
         "task_id": 4120
       }
+    ],
+    "doing": [
+      {
+        "task_id": 4120,
+        "entry": 1,
+        "in_doing": true
+      }
     ]
   },
   "expect": {
@@ -103,7 +110,7 @@
     ],
     "doing": {
       "task_id": 4120,
-      "entry": 0,
+      "entry": 1,
       "in_doing": false
     },
     "status_change": {

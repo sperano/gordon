@@ -44,7 +44,8 @@ func (r Router) updateStatus(proj profile.Project, t event.Task, families []Fami
 // familyStatus is the status change a family of a task.updated decision
 // makes, nil for none: a started run makes the task running (any
 // status: a task Gordon starts is open again), a blocker wait queued, a
-// drag-cancel back to the backlog, a chain as chainStatus says, and the
+// drag-cancel back to the backlog (with no run to stop, only a start
+// still waiting: queued), a chain as chainStatus says, and the
 // post-merge steps running
 // while a step runs, waiting on you for the owner's go or after a
 // failure, and done once every step succeeded.
@@ -54,6 +55,8 @@ func familyStatus(task int64, fd FamilyDecision) *StatusChange {
 		return stepsStatus(task, fd)
 	case fd.Outcome == Dispatch:
 		return change(task, StatusRunning)
+	case fd.Family == run.VikunjaDragCancel && fd.Reason == ReasonNoLiveAgent:
+		return change(task, StatusBacklog, StatusQueued)
 	case fd.Outcome != Act:
 		return nil
 	case fd.Family == run.VikunjaBlockerWait:
@@ -120,16 +123,25 @@ func (r Router) followUpStatus(proj profile.Project, t event.Task, fd FamilyDeci
 	return c
 }
 
-// commandStatus is the status change of a command's decision: a close
-// makes the task won't do at once, and a run-steps' step run makes it
-// running from any status (run-steps refuses a task done in Vikunja, so
-// a closed row is a reopened task's, open again). A start or cancel moves the card, and the update that move
-// causes decides the status.
+// commandStatus is the status change of a command's decision: a start
+// that dispatched makes the task running from any status (a task Gordon
+// starts is open again), one waiting for its blockers queued; a cancel
+// puts it back in the backlog; a close makes it won't do at once; a
+// run-steps' step run makes it running from any status (run-steps
+// refuses a task done in Vikunja, so a closed row is a reopened task's,
+// open again). A chain parent's start moves the card, and the update that
+// move causes decides the status.
 func (r Router) commandStatus(c event.Command, proj profile.Project, t event.Task, res commanded) *StatusChange {
 	var s *StatusChange
 	switch {
+	case c.Name == event.CommandStart && res.fd.Outcome == Dispatch:
+		s = change(t.ID, StatusRunning)
 	case res.fd.Outcome != Act:
 		return nil
+	case c.Name == event.CommandStart && res.fd.Reason == ReasonBlocked:
+		s = change(t.ID, StatusQueued)
+	case c.Name == event.CommandCancel:
+		s = change(t.ID, StatusBacklog, OpenStatuses...)
 	case c.Name == event.CommandClose:
 		s = change(t.ID, StatusWontDo, closeableStatuses...)
 	case c.Name == event.CommandRunSteps && res.steps != nil:

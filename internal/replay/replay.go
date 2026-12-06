@@ -67,6 +67,24 @@ type Ledger struct {
 	Runs       []route.RunRecord `json:"runs,omitempty"`
 	// Doing are the recorded Doing states of tasks.
 	Doing []route.DoingMark `json:"doing,omitempty"`
+	// Tasks are the task rows' statuses.
+	Tasks []TaskStatus `json:"tasks,omitempty"`
+}
+
+// TaskStatus is a task row's status in a fixture's ledger.
+type TaskStatus struct {
+	TaskID int64  `json:"task_id"`
+	Status string `json:"status"`
+}
+
+// TaskStatus returns the task's row status, "" when it has none.
+func (l Ledger) TaskStatus(taskID int64) string {
+	for _, s := range l.Tasks {
+		if s.TaskID == taskID {
+			return s.Status
+		}
+	}
+	return ""
 }
 
 // DoingEntry returns the task's recorded Doing state, zero when none.

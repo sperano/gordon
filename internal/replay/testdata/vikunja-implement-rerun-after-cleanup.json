@@ -1,5 +1,5 @@
 {
-  "description": "The ledger keeps a finished run after Kelos deleted its Task; with in progress removed and the card in Doing, the owner's restart runs again under the same name.",
+  "description": "The ledger keeps a finished run after Kelos deleted its Task; the owner's move of the card into Doing, its row back in the backlog, runs it again under the same name.",
   "delivery": {
     "source": "vikunja",
     "body": {
@@ -49,6 +49,12 @@
         "name": "vik-4101-hollingsworth-impl-opus",
         "active": false,
         "exists": false
+      }
+    ],
+    "tasks": [
+      {
+        "task_id": 4101,
+        "status": "backlog"
       }
     ]
   },

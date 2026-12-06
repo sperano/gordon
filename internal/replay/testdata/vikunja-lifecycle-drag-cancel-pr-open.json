@@ -1,5 +1,5 @@
 {
-  "description": "A card dragged to To-Do with its PR open stops nothing, not even its still-active run: the open PR is the deliverable.",
+  "description": "A card dragged from Doing to To-Do while its task is in review stops nothing, not even its still-active run: the open PR is the deliverable.",
   "delivery": {
     "source": "vikunja",
     "body": {
@@ -56,6 +56,19 @@
         "family": "vikunja-implement",
         "task_id": 4121
       }
+    ],
+    "doing": [
+      {
+        "task_id": 4121,
+        "entry": 1,
+        "in_doing": true
+      }
+    ],
+    "tasks": [
+      {
+        "task_id": 4121,
+        "status": "review"
+      }
     ]
   },
   "expect": {
@@ -78,7 +91,7 @@
     ],
     "doing": {
       "task_id": 4121,
-      "entry": 0,
+      "entry": 1,
       "in_doing": false
     },
     "card": {
