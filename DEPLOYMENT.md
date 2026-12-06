@@ -815,31 +815,34 @@ the family that action belongs to does the rest from the update it causes:
 | Command | Writes | Then |
 | --- | --- | --- |
 | `start` | the agent assigned when the task has none (`agent` from the body, else the project's `default_agent`), then the card moved to `doing_bucket`; a card already there is decided again (a requeue) | the start, as on a drag into Doing |
-| `cancel` | the card moved to `backlog_bucket`; one already there is decided again | the drag-cancel stops the live runs |
+| `cancel` | the card moved to `backlog_bucket`; one already there is decided again (a requeue); refused with `no-live-agent` while the task has no live run | the drag-cancel stops the live runs |
 | `close` | the live runs cancelled, the `Won't Do` label, the task marked done | the done cleanup |
 | `re-review` | a synthetic `pull_request` `synchronize` of the task's latest linked agent pull request at its fresh head | the review family (a head already reviewed stays a duplicate there) |
 | `merge-when-green` | the `auto_merge_label` as its `auto_merge_label_creator` made it | the readiness family merges a ready head |
 | `set-relation` | the Vikunja relation (`parent`, `subtask`, `blocked_by`, `blocking`, `related`) added, or removed with `"remove": true` | the task sync and the requeues |
 
 The worker refuses from the fresh task, and the refusal is the decision's
-reason: `task-done`, `in-progress`, `no-agent-label`, `run-active`,
+reason: `task-done`, `in-progress`, `no-agent-label`,
 `no-agent-assignee`, `multiple-agent-assignees`, `other-agent-assigned`,
-`unknown-agent`, `label-mode-needs-owner` (an ops, aws-apply or
-ansible-apply start only starts on its owner's own move), `no-live-agent`,
-`pr-open`, `no-backlog-bucket`, `no-open-pull-request`,
-`pull-request-closed`, `draft`, `auto-merge-not-configured`, and the
-duplicates `auto-merge-set` and `relation-set`.
+`unknown-agent`, `conflicting-label-modes`, `label-mode-needs-owner` (an
+ops, aws-apply or ansible-apply start only starts on its owner's own
+move), `no-live-agent`, `pr-open`, `no-backlog-bucket`,
+`no-open-pull-request`, `pull-request-closed`, `draft`,
+`auto-merge-not-configured`, and the duplicates `run-active`,
+`auto-merge-set` and `relation-set`.
 
 `POST /v2/tasks/{id}/commands` (the Gordon task id) takes
 `{"command","agent","relation":{"kind","other_task","remove"}}` (at most
-4 KiB, nothing else; `agent` only with `start`, `relation` only and always
-with `set-relation`) and an `Idempotency-Key` header (1 to 128 of
+4 KiB, nothing else; `agent` only with `start`, 1 to 64 of
+`A-Z a-z 0-9 . _ -`; `relation` only and always with `set-relation`, its
+`other_task` a Vikunja task id, not a Gordon one) and an `Idempotency-Key` header (1 to 128 of
 `A-Z a-z 0-9 . _ : ~ -`). It stores the command in the inbox as delivery
 `command/task/<vikunja id>/<key>` with no project scope (a command never
 waits behind a project's deliveries) and answers 202
 `{"task_id","vikunja_task_id","command","delivery_key","duplicate"}`; a key
-already sent for the task answers `"duplicate": true` and the first command
-sent with it is the one decided. `GET /v2/tasks/{id}` is the status read:
+already sent for the task answers `"duplicate": true` without `command`:
+the first command sent with it is the one decided, and the repeated body
+is not checked against it. `GET /v2/tasks/{id}` is the status read:
 `{"task_id","vikunja_task_id","project","title","status","mode","agent",
 "effort","local","manual_steps"}`. Both need the settings routes'
 `Authorization: Bearer <token>`; refusals are `{"error"}`: 400 a bad id,

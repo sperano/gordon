@@ -1,6 +1,7 @@
 package store_test
 
 import (
+	"encoding/json"
 	"errors"
 	"testing"
 	"time"
@@ -565,5 +566,47 @@ func TestGrantWorkerSyncsTasks(t *testing.T) {
 		if _, err := rconn.Exec(ctx, q); !denied(err) {
 			t.Errorf("receiver %s = %v, want permission denied", q, err)
 		}
+	}
+}
+
+// TestGrantReceiverServesTasks: the receiver reads a task's status
+// columns and stores a command, and still writes no task.
+func TestGrantReceiverServesTasks(t *testing.T) {
+	owner, dbURL := storetest.Open(t)
+	worker, receiver := role(t, dbURL), role(t, dbURL)
+	if err := owner.Grant(ctx, store.Roles{Worker: worker, Receiver: receiver}); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := owner.SyncTasks(ctx, []store.TaskRow{taskRow(transcriptTask, store.StatusQueued)}, nil); err != nil {
+		t.Fatal(err)
+	}
+	id, _, err := owner.TaskByVikunjaID(ctx, transcriptTask)
+	if err != nil {
+		t.Fatal(err)
+	}
+	rs, err := store.Open(ctx, storetest.WithUser(t, dbURL, receiver, rolePassword))
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer rs.Close()
+	if got, err := rs.TaskByID(ctx, id); err != nil || got.Status != store.StatusQueued {
+		t.Fatalf("receiver TaskByID = %+v, %v; want the queued row", got, err)
+	}
+	raw, err := json.Marshal(event.Command{Key: "k", Task: transcriptTask, Name: event.CommandStart})
+	if err != nil {
+		t.Fatal(err)
+	}
+	c := store.Delivery{Source: event.SourceCommand, DeliveryKey: "command/task/5/k", RequestKey: "command/task/5/k",
+		Kind: event.CommandTask, Body: raw}
+	if _, dup, err := rs.Accept(ctx, c); err != nil || dup {
+		t.Fatalf("receiver Accept(command) = %v, %v; want stored", dup, err)
+	}
+	conn, err := pgx.Connect(ctx, storetest.WithUser(t, dbURL, receiver, rolePassword))
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer conn.Close(ctx)
+	if _, err := conn.Exec(ctx, `UPDATE tasks SET status = 'done'`); !denied(err) {
+		t.Errorf("receiver UPDATE tasks = %v, want permission denied", err)
 	}
 }

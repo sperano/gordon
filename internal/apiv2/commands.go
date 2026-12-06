@@ -72,11 +72,13 @@ type commandBody struct {
 // CommandAccepted is the body of an accepted command: the worker decides
 // it from the fresh task, its outcome lands in the decisions and, through
 // the writes it causes, the task's transcript. Duplicate is a key already
-// sent for the task: the first command sent with it is the one decided.
+// sent for the task: the first command sent with it is the one decided,
+// so a duplicate leaves Command out (its body is not checked against the
+// stored command).
 type CommandAccepted struct {
 	TaskID        int64             `json:"task_id"`
 	VikunjaTaskID int64             `json:"vikunja_task_id"`
-	Command       event.CommandName `json:"command"`
+	Command       event.CommandName `json:"command,omitempty"`
 	DeliveryKey   string            `json:"delivery_key"`
 	Duplicate     bool              `json:"duplicate"`
 }
@@ -190,8 +192,11 @@ func (a *API) acceptCommand(ctx context.Context, w http.ResponseWriter, id int64
 		writeJSON(w, http.StatusServiceUnavailable, Error{Error: ReasonDatabase})
 		return
 	}
-	writeJSON(w, http.StatusAccepted, CommandAccepted{TaskID: id, VikunjaTaskID: c.Task, Command: c.Name,
-		DeliveryKey: d.DeliveryKey, Duplicate: dup})
+	answer := CommandAccepted{TaskID: id, VikunjaTaskID: c.Task, Command: c.Name, DeliveryKey: d.DeliveryKey, Duplicate: dup}
+	if dup {
+		answer.Command = ""
+	}
+	writeJSON(w, http.StatusAccepted, answer)
 }
 
 // writeTaskError answers a failed task row read: 404 for no such task,

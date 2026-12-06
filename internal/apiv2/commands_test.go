@@ -22,7 +22,7 @@ type fakeTasks struct {
 }
 
 var testRow = store.TaskRow{VikunjaID: testVikunjaID, Project: "gordon", Title: "M1.4", Status: store.StatusRunning,
-	Mode: store.ModeDo, Agent: "claude-opus", Effort: "high", Local: true}
+	Mode: store.ModeDo, Agent: "claude-opus", Effort: "high", Local: true, ManualSteps: true}
 
 func (f *fakeTasks) TaskByID(_ context.Context, id int64) (store.TaskRow, error) {
 	switch {
@@ -68,7 +68,7 @@ func postCommand(api *API, path, key, body string) *httptest.ResponseRecorder {
 func TestTaskStatus(t *testing.T) {
 	rec := send(tasksAPI(t, &fakeTasks{}).Handler(), http.MethodGet, "/v2/tasks/7", bearer, "")
 	check(t, rec, http.StatusOK, `{"task_id":7,"vikunja_task_id":2077,"project":"gordon","title":"M1.4",`+
-		`"status":"running","mode":"do","agent":"claude-opus","effort":"high","local":true,"manual_steps":false}`+"\n")
+		`"status":"running","mode":"do","agent":"claude-opus","effort":"high","local":true,"manual_steps":true}`+"\n")
 }
 
 func TestTaskStatusStoreAnswers(t *testing.T) {
@@ -121,7 +121,7 @@ func TestCommandKeyRepeatedIsADuplicate(t *testing.T) {
 	api := tasksAPI(t, f)
 	postCommand(api, commandsPath, "k-1", `{"command":"cancel"}`)
 	rec := postCommand(api, commandsPath, "k-1", `{"command":"close"}`)
-	check(t, rec, http.StatusAccepted, `{"task_id":7,"vikunja_task_id":2077,"command":"close",`+
+	check(t, rec, http.StatusAccepted, `{"task_id":7,"vikunja_task_id":2077,`+
 		`"delivery_key":"command/task/2077/k-1","duplicate":true}`+"\n")
 	if len(f.accepted) != 1 || !strings.Contains(string(f.accepted[0].Body), `"cancel"`) {
 		t.Errorf("stored %d deliveries, want only the first command", len(f.accepted))

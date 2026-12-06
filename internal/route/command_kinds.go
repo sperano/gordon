@@ -51,7 +51,9 @@ func (r Router) labelMode(proj profile.Project, t event.Task) bool {
 }
 
 // startWith assigns the agent when the task has none, then moves the card
-// into Doing, or requeues a card already there.
+// into Doing; a card already there with its one agent is requeued
+// instead, and one there with no agent gets the agent assigned and the
+// move like any other.
 func (r Router) startWith(fd *FamilyDecision, t event.Task, agent, fallback string) bool {
 	target, doing := action.VikunjaTask(t.ID), r.Config.Policy.DoingBucket
 	move := action.New(action.MoveBucket, target, doing)
@@ -82,9 +84,9 @@ func (r Router) startWith(fd *FamilyDecision, t event.Task, agent, fallback stri
 }
 
 // cmdCancel is a cancel: what a drag back to the backlog does, which
-// stops the task's live runs (dragCancel, on the update it causes). A
-// card already in the backlog is requeued instead. It reports that
-// requeue.
+// stops the task's live runs (dragCancel, on the update it causes). It is
+// refused with no-live-agent when the task has no live run; a card already
+// in the backlog with one is requeued instead. It reports that requeue.
 func (r Router) cmdCancel(fd *FamilyDecision, t event.Task, led Ledger) bool {
 	p := r.Config.Policy
 	switch {

@@ -64,6 +64,8 @@ func TestCommandReReviewFromAComment(t *testing.T) {
 func TestCommandMergeWhenGreen(t *testing.T) {
 	off := router()
 	off.Config.Policy.AutoMergeLabelCreator = ""
+	noLabel := router()
+	noLabel.Config.Policy.AutoMergeLabel = ""
 	byOwner := inBucket("Review", []string{"auto-merge"}, "claude-opus")
 	byOwner.LabelCreators = map[string][]string{"auto-merge": {"eric"}}
 	byOther := inBucket("Review", []string{"auto-merge"}, "claude-opus")
@@ -81,6 +83,7 @@ func TestCommandMergeWhenGreen(t *testing.T) {
 		{"already set", router(), byOwner, route.Duplicate, route.ReasonAutoMergeSet, nil},
 		{"done", router(), &event.Task{ID: 5, ProjectID: 136, Done: true}, route.Ignore, route.ReasonTaskDone, nil},
 		{"not configured", off, inBucket("Review", nil, "claude-opus"), route.Ignore, route.ReasonAutoMergeOff, nil},
+		{"no label configured", noLabel, inBucket("Review", nil, "claude-opus"), route.Ignore, route.ReasonAutoMergeOff, nil},
 	}
 	for _, c := range cases {
 		t.Run(c.name, func(t *testing.T) {

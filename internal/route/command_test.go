@@ -2,6 +2,7 @@ package route_test
 
 import (
 	"encoding/json"
+	"reflect"
 	"slices"
 	"testing"
 
@@ -166,6 +167,8 @@ func TestCommandCancel(t *testing.T) {
 			route.Act, route.ReasonRequeued, nil, true},
 		{"no live run", router(), inBucket("Doing", nil, "claude-opus"), replay.Ledger{},
 			route.Ignore, route.ReasonNoLiveAgent, nil, false},
+		{"a card in the backlog without a live run", router(), inBucket("To-Do", nil, "claude-opus"), replay.Ledger{},
+			route.Ignore, route.ReasonNoLiveAgent, nil, false},
 		{"pr open", router(), inBucket("Doing", []string{"pr open"}, "claude-opus"), live,
 			route.Ignore, route.ReasonPROpen, nil, false},
 		{"done", router(), &event.Task{ID: 5, ProjectID: 136, Done: true}, live,
@@ -180,8 +183,12 @@ func TestCommandCancel(t *testing.T) {
 			if got := keys(fd.Actions); !slices.Equal(got, nonNil(c.actions)) {
 				t.Errorf("actions %v, want %v", got, c.actions)
 			}
-			if got := len(d.Requeue) == 1; got != c.requeued {
-				t.Errorf("requeued %v (%v), want %v", got, d.Requeue, c.requeued)
+			var want []route.Requeue
+			if c.requeued {
+				want = []route.Requeue{{TaskID: 5, ProjectID: 136, Depth: 1}}
+			}
+			if !reflect.DeepEqual(d.Requeue, want) {
+				t.Errorf("requeue %+v, want %+v", d.Requeue, want)
 			}
 		})
 	}
@@ -256,6 +263,23 @@ func TestOneWordCommentSendsTheCommand(t *testing.T) {
 	if got := keys(fd.Actions); !slices.Equal(got, want) {
 		t.Errorf("actions %v, want %v", got, want)
 	}
+}
+
+// TestOneWordCommentWithLeadingBlanks: a word command with blanks after
+// its paragraph tag, which WordCommand accepts, is sent as the command,
+// not taken for an implicit comment.
+func TestOneWordCommentWithLeadingBlanks(t *testing.T) {
+	r := router()
+	st := route.State{Task: inBucket("To-Do", nil, "claude-opus")}
+	d := r.Decide(comment(t, task(5, 136, nil, "claude-opus"), 9, "<p> /gordon start </p>", "eric"), st, replay.Ledger{})
+	fd := family(t, d)
+	expectFamily(t, fd, run.TaskCommand, route.Act, "")
+	want := []string{"react:vikunja/comment/9:eyes", "move-bucket:vikunja/task/5:Doing"}
+	if got := keys(fd.Actions); !slices.Equal(got, want) {
+		t.Errorf("actions %v, want %v", got, want)
+	}
+	d = r.Decide(comment(t, task(5, 136, nil, "claude-opus"), 9, "<p> /gordon start</p>", "mallory"), st, replay.Ledger{})
+	expect(t, d, route.Reject, route.ReasonNotOwner)
 }
 
 func TestOneWordCommentRefusalIsUnanswered(t *testing.T) {

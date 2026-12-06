@@ -14,13 +14,16 @@ import (
 // branch, anything else answers without a branch.
 func (r Router) taskComment(ev event.Event, st State, led Ledger) Decision {
 	p, c := r.Config.Policy, ev.Vikunja.Comment
-	if !isRequest(c.Body, p.Trigger, true) {
+	// A word command may start with blanks a follow-up may not
+	// (WordCommand), so it is told apart before the request gate.
+	name, word := WordCommand(c.Body, p.Trigger)
+	if !word && !isRequest(c.Body, p.Trigger, true) {
 		return r.implicitTaskComment(ev, st, led)
 	}
 	if ev.Actor != p.VikunjaOwner {
 		return Decision{Outcome: Reject, Reason: ReasonNotOwner}
 	}
-	if name, ok := WordCommand(c.Body, p.Trigger); ok {
+	if word {
 		return r.commandComment(ev, st, led, name)
 	}
 	if led.HandledRequest(ev.RequestKey) {

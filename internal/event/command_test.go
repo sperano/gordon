@@ -54,6 +54,9 @@ func TestCommandValidate(t *testing.T) {
 		{"key with a slash", event.Command{Key: "a/b", Task: 5, Name: event.CommandClose}, "idempotency key"},
 		{"no task", event.Command{Key: "k", Name: event.CommandClose}, "task must be a positive"},
 		{"unknown command", event.Command{Key: "k", Task: 5, Name: "status"}, `unknown command "status"`},
+		{"longest agent", event.Command{Key: "k", Task: 5, Name: event.CommandStart, Agent: strings.Repeat("a", event.MaxAgentLength)}, ""},
+		{"long agent", event.Command{Key: "k", Task: 5, Name: event.CommandStart, Agent: strings.Repeat("a", event.MaxAgentLength+1)}, "agent must be 1 to 64 characters"},
+		{"agent with a space", event.Command{Key: "k", Task: 5, Name: event.CommandStart, Agent: "claude opus"}, "agent must be 1 to 64 characters"},
 		{"agent off start", event.Command{Key: "k", Task: 5, Name: event.CommandCancel, Agent: "x"}, "only start takes an agent"},
 		{"relation off set-relation", event.Command{Key: "k", Task: 5, Name: event.CommandClose, Relation: rel(event.RelationRelated, 6)}, "only set-relation takes a relation"},
 		{"set-relation without one", event.Command{Key: "k", Task: 5, Name: event.CommandSetRelation}, "set-relation needs a relation"},
@@ -85,26 +88,32 @@ func TestRelationVikunjaKinds(t *testing.T) {
 	}
 }
 
+// TestPullRequestPayloadParsesBack: the synthetic payload parses back to
+// the pull request it was built from, base SHA, draft and merged included.
 func TestPullRequestPayloadParsesBack(t *testing.T) {
-	pr := event.PullRequest{Repository: "sperano/sillage", Number: 12, Title: "Fix", URL: "https://github.com/sperano/sillage/pull/12",
+	open := event.PullRequest{Repository: "sperano/sillage", Number: 12, Title: "Fix", URL: "https://github.com/sperano/sillage/pull/12",
 		State: "open", Author: "sperano", HeadRef: "kelos/vikunja-5", HeadSHA: "0123456789abcdef0123456789abcdef01234567",
 		HeadRepo: "sperano/sillage", BaseRef: "main", BaseSHA: "89abcdef0123456789abcdef0123456789abcdef", Labels: []string{"kelos:claude-opus"}}
-	raw, err := json.Marshal(event.PullRequestPayload(event.ActionSynchronize, pr))
-	if err != nil {
-		t.Fatal(err)
-	}
-	headers := map[string]string{event.GitHubEventHeader: event.GitHubEventPullRequest, event.GitHubDeliveryHeader: "g-1"}
-	ev, err := event.ParseGitHub(event.Delivery{Source: event.SourceGitHub, Headers: headers, Body: raw})
-	if err != nil {
-		t.Fatal(err)
-	}
-	if ev.Kind != event.GitHubPullRequest || ev.Action != event.ActionSynchronize {
-		t.Errorf("parsed %s/%s, want a pull_request synchronize", ev.Kind, ev.Action)
-	}
-	got := ev.GitHub.PullRequest
-	if got.Repository != pr.Repository || got.Number != pr.Number || got.Title != pr.Title || got.URL != pr.URL ||
-		got.State != pr.State || got.Author != pr.Author || got.HeadRef != pr.HeadRef || got.HeadSHA != pr.HeadSHA ||
-		got.HeadRepo != pr.HeadRepo || got.BaseRef != pr.BaseRef || !reflect.DeepEqual(got.Labels, pr.Labels) {
-		t.Errorf("parsed %+v, want %+v", got, pr)
+	draft, merged := open, open
+	draft.Draft = true
+	merged.State, merged.Merged = "closed", true
+	for name, pr := range map[string]event.PullRequest{"open": open, "draft": draft, "merged": merged} {
+		t.Run(name, func(t *testing.T) {
+			raw, err := json.Marshal(event.PullRequestPayload(event.ActionSynchronize, pr))
+			if err != nil {
+				t.Fatal(err)
+			}
+			headers := map[string]string{event.GitHubEventHeader: event.GitHubEventPullRequest, event.GitHubDeliveryHeader: "g-1"}
+			ev, err := event.ParseGitHub(event.Delivery{Source: event.SourceGitHub, Headers: headers, Body: raw})
+			if err != nil {
+				t.Fatal(err)
+			}
+			if ev.Kind != event.GitHubPullRequest || ev.Action != event.ActionSynchronize {
+				t.Errorf("parsed %s/%s, want a pull_request synchronize", ev.Kind, ev.Action)
+			}
+			if got := ev.GitHub.PullRequest; !reflect.DeepEqual(got, pr) {
+				t.Errorf("parsed %+v, want %+v", got, pr)
+			}
+		})
 	}
 }

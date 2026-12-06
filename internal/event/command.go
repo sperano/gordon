@@ -62,9 +62,16 @@ func (k RelationKind) VikunjaKind() string { return vikunjaRelationKinds[k] }
 // MaxCommandKeyLength bounds a command's idempotency key.
 const MaxCommandKeyLength = 128
 
-// commandKey is what an idempotency key may hold: printable ASCII
-// without spaces or slashes, so it reads unambiguously in the delivery key.
+// commandKey is what an idempotency key may hold: A-Z a-z 0-9 . _ : ~ -,
+// no space or slash, so it reads unambiguously in the delivery key.
 var commandKey = regexp.MustCompile(`^[A-Za-z0-9._:~-]+$`)
+
+// MaxAgentLength bounds a start's agent name.
+const MaxAgentLength = 64
+
+// agentName is what a start's agent may hold, as an agent user's name
+// does: A-Z a-z 0-9 . _ -. The router still checks it is an agent.
+var agentName = regexp.MustCompile(`^[A-Za-z0-9._-]+$`)
 
 // Command is a command as the inbox stores it and the router reads it.
 type Command struct {
@@ -109,6 +116,8 @@ func (c Command) Validate() error {
 		return fmt.Errorf("%w: only set-relation takes a relation", ErrMalformed)
 	case c.Agent != "" && c.Name != CommandStart:
 		return fmt.Errorf("%w: only start takes an agent", ErrMalformed)
+	case c.Agent != "" && (len(c.Agent) > MaxAgentLength || !agentName.MatchString(c.Agent)):
+		return fmt.Errorf("%w: agent must be 1 to %d characters of A-Z a-z 0-9 . _ -", ErrMalformed, MaxAgentLength)
 	}
 	return nil
 }
