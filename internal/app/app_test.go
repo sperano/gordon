@@ -196,8 +196,13 @@ func startService(t *testing.T, edits ...func(*config.Worker)) *service {
 
 func (svc *service) post(t *testing.T, body string) int {
 	t.Helper()
+	return svc.postPath(t, "/webhook/vikunja", body)
+}
+
+func (svc *service) postPath(t *testing.T, path, body string) int {
+	t.Helper()
 	sig, value, _ := auth.Sign(event.SourceVikunja, svc.key, []byte(body))
-	req, _ := http.NewRequest(http.MethodPost, "http://"+svc.receiver[ServerPublic]+"/webhook/vikunja", strings.NewReader(body))
+	req, _ := http.NewRequest(http.MethodPost, "http://"+svc.receiver[ServerPublic]+path, strings.NewReader(body))
 	req.Header.Set(sig, value)
 	resp, err := http.DefaultClient.Do(req)
 	if err != nil {
@@ -255,6 +260,23 @@ func TestServiceEndToEnd(t *testing.T) {
 	}
 	if strings.Contains(svc.logs.String(), "Bearer") || strings.Contains(svc.logs.String(), rolePassword) {
 		t.Fatal("a credential reached the log")
+	}
+}
+
+// TestServiceWebhookVersionedPath checks that the receiver accepts a
+// delivery on the versioned route (intake.PathV1), not only the legacy
+// one (intake.Path) that existing senders are still configured with.
+func TestServiceWebhookVersionedPath(t *testing.T) {
+	svc := startService(t)
+	if code := svc.postPath(t, "/v1/webhook/vikunja", taskBody); code != http.StatusAccepted {
+		t.Fatalf("receiver answered %d, want 202", code)
+	}
+	eventually(t, "the decision", func() bool { return svc.count(t, `SELECT count(*) FROM decisions`) == 1 })
+	svc.cancel()
+	for range 2 {
+		if err := <-svc.done; err != nil {
+			t.Fatalf("mode exited with %v, want a clean shutdown", err)
+		}
 	}
 }
 
