@@ -39,7 +39,7 @@ Every mode:
 | Variable | Default | |
 |---|---|---|
 | `GORDON_DATABASE_URL_FILE` | required | Postgres URL of the mode's role |
-| `GORDON_ADMIN_ADDR` | `:9090` | `receiver` and `worker` only (`migrate` serves nothing): `/healthz`, `/readyz`, `/metrics` (not exposed by the ingress) |
+| `GORDON_ADMIN_ADDR` | `:9090` | `receiver` and `worker` only (`migrate` serves nothing): `/healthz`, `/readyz`, `/metrics` and the same under `/v1/` (same handlers; not exposed by the ingress) |
 | `GORDON_LOG_LEVEL` | `info` | `debug`, `info`, `warn`, `error` |
 
 `migrate`: `GORDON_RECEIVER_ROLE`, `GORDON_WORKER_ROLE` (optional; empty grants nothing).
@@ -667,6 +667,9 @@ repository, a repository without an entry is refused; `cubic_repos`,
 | `pr-readiness` | the App; Task `list`; the Vikunja write token; the readiness backstop; `pr_readiness` and `readiness.ci_checks` in the policy; `check_run` deliveries mirrored; with `readiness.notify`, the ntfy publisher |
 
 ## Probes and metrics
+
+Each path below is also served under `/v1/` (`/v1/healthz`, `/v1/readyz`,
+`/v1/metrics`) with identical behaviour.
 
 - Liveness `GET /healthz` (200 while the process serves).
 - Readiness `GET /readyz`: 503 while draining (after SIGTERM), when the
