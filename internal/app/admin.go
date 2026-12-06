@@ -1,5 +1,5 @@
-// Package app runs Gordon's modes: the public receiver, the worker and
-// the migrator. Each mode serves its health, readiness and metrics on a
+// Package app runs Gordon's modes: the public receiver, the worker, the
+// web app and the migrator. Each mode serves its health, readiness and metrics on a
 // separate admin listener, so the public port exposes only the webhooks.
 package app
 
@@ -37,7 +37,11 @@ const (
 
 // Admin serves /healthz, /readyz and /metrics, and the same under /v1/.
 type Admin struct {
-	Store    Schema
+	// Store is the database readiness checks; nil in a mode without one.
+	Store Schema
+	// Check, when set, is one more readiness condition: its error is the
+	// 503's text.
+	Check    func() error
 	Metrics  *metrics.Metrics
 	draining atomic.Bool
 }
@@ -61,12 +65,22 @@ func (a *Admin) Handler() http.Handler {
 	return mux
 }
 
-// ready is 200 while not draining, the database answers and each
-// migration track's schema is at least this binary's (migrations are
-// additive).
+// ready is 200 while not draining, Check passes and, with a Store, the
+// database answers and each migration track's schema is at least this
+// binary's (migrations are additive).
 func (a *Admin) ready(w http.ResponseWriter, r *http.Request) {
 	if a.draining.Load() {
 		text(w, http.StatusServiceUnavailable, "draining")
+		return
+	}
+	if a.Check != nil {
+		if err := a.Check(); err != nil {
+			text(w, http.StatusServiceUnavailable, err.Error())
+			return
+		}
+	}
+	if a.Store == nil {
+		text(w, http.StatusOK, "ready")
 		return
 	}
 	ctx, cancel := context.WithTimeout(r.Context(), readyTimeout)

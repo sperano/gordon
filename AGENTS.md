@@ -23,6 +23,18 @@ permissions, database roles, or deployment behaviour.
   go test ./...
   ```
 
+- Changes under `web/` (the Svelte app and its theme) also require, in `web/`:
+
+  ```sh
+  npm ci
+  npm run check   # svelte-check and the colour lint
+  npm test
+  npm run build   # writes internal/web/dist, embedded by internal/web
+  ```
+
+  Colours live only in `web/src/app.css`, as `light-dark()` tokens; a new
+  pair drawn on the page gets a row in `src/lib/tokens.test.ts`.
+
 - Changes to `internal/store`, `internal/worker`, migrations, grants, or service
   integration also require `scripts/test-postgres.sh`. It starts a disposable
   PostgreSQL instance and accepts additional `go test` arguments.
@@ -80,6 +92,8 @@ permissions, database roles, or deployment behaviour.
 
 ## Scope boundaries
 
+- The web app's build output (`internal/web/dist`) is never committed:
+  only its `.gitkeep`, which keeps `go:embed` compiling without Node.
 - This repository builds the Gordon image; deployment manifests live in
   Hollingsworth. Every merge to `main` is built and deployed there
   automatically, so the new image must start with the deployed configuration.

@@ -1,0 +1,2 @@
+# Installed in the image by npm ci, never copied from a checkout.
+web/node_modules
