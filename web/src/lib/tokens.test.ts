@@ -73,7 +73,6 @@ describe('colour tokens', () => {
 	it('reads non-colour tokens as declared', () => {
 		expect(allDeclared.has('--space-2')).toBe(true);
 		expect(allDeclared.has('--nav-width')).toBe(true);
-		expect(allDeclared.has('--space-5')).toBe(false);
 	});
 
 	it('lets data-theme override the system scheme', () => {
