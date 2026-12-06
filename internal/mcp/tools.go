@@ -22,7 +22,7 @@ const (
 
 // Tools are the tool names, the fixed set of the tool label.
 var Tools = []string{ToolGetTask, ToolReadTranscript, ToolListRelations, ToolListSubtasks,
-	ToolListAttachments, ToolGetAttachment}
+	ToolListAttachments, ToolGetAttachment, ToolSetPostMergeSteps, ToolListPostMergeSteps}
 
 // Tool call results, the fixed set of the result label.
 const (
@@ -77,7 +77,7 @@ func readTool(name, title, description string, props map[string]any, required ..
 }
 
 // toolList is the answer of tools/list, in Tools order.
-var toolList = []tool{
+var toolList = append([]tool{
 	readTool(ToolGetTask, "Get task", "A task's typed fields (status, mode, agent, effort, flags) and its "+
 		"description (Vikunja HTML).", nil),
 	readTool(ToolReadTranscript, "Read transcript", "A page of a task's transcript, oldest first: owner "+
@@ -97,7 +97,7 @@ var toolList = []tool{
 		"an image, text, or a base64 blob.", MaxAttachmentBytes), map[string]any{
 		"attachment_id": map[string]any{"type": "integer", "minimum": 1, "description": "From list_attachments."},
 	}, "attachment_id"),
-}
+}, stepTools...)
 
 // toolError is a failed call, answered as a tool result with isError so
 // the agent reads why.
@@ -159,6 +159,9 @@ func (s *Server) runners() map[string]runner {
 		ToolListSubtasks:    s.listSubtasks,
 		ToolListAttachments: s.listAttachments,
 		ToolGetAttachment:   s.getAttachment,
+		// The steps tools, with no steps store, answer unavailable.
+		ToolSetPostMergeSteps:  s.withSteps(s.setPostMergeSteps),
+		ToolListPostMergeSteps: s.withSteps(s.listPostMergeSteps),
 	}
 }
 

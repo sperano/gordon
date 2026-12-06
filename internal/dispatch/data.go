@@ -1,6 +1,7 @@
 package dispatch
 
 import (
+	"encoding/json"
 	"strconv"
 	"strings"
 
@@ -44,10 +45,15 @@ type Input struct {
 //   - runs of a task (a Vikunja task id in the identity) when the
 //     Builder mints MCP tokens: mcp_token, the task's token for Gordon's
 //     agent MCP server (internal/mcp). Unset otherwise, so a template
-//     naming it fails to build rather than render an empty token.
+//     naming it fails to build rather than render an empty token;
+//   - post-merge-steps, the step's fields from the task's bound steps
+//     (route.State.Steps), never from the payload: recipe, args (a list)
+//     and args_json (the list as a JSON array), step and steps (its
+//     position and the merge's step count), attempt, merge_sha and pr
+//     (the merged pull request's number).
 type Data map[string]any
 
-func (b Builder) data(in Input, proj profile.Project) Data {
+func (b Builder) data(in Input, proj profile.Project) (Data, error) {
 	id, prof := in.Run.Identity, in.Run.Profile
 	d := Data{
 		"name": in.Run.Name, "family": string(id.Family), "project": proj.Name, "project_title": proj.Title,
@@ -56,10 +62,13 @@ func (b Builder) data(in Input, proj profile.Project) Data {
 		"reviewer":      id.Reviewer, "profile": prof.Profile, "mode": string(prof.Mode), "model": prof.Model,
 		"effort": prof.Effort, "branch": in.Run.Branch, "Branch": in.Run.Branch,
 	}
-	if b.MCPTokens != nil && id.TaskID > 0 {
+	if b.MCPTokens != nil && id.TaskID > 0 && id.Family != run.PostMergeSteps {
 		d["mcp_token"] = b.MCPTokens.Mint(id.TaskID)
 	}
 	switch {
+	case id.Family == run.PostMergeSteps:
+		d["task"] = strconv.FormatInt(id.TaskID, 10)
+		return d, stepData(d, in)
 	case in.Event.Vikunja != nil:
 		vikunjaData(d, in)
 	case in.Event.GitHub != nil:
@@ -68,7 +77,33 @@ func (b Builder) data(in Input, proj profile.Project) Data {
 			conflictData(d, in)
 		}
 	}
-	return d
+	return d, nil
+}
+
+// stepData are a post-merge step's fields: its bound step of the
+// identity's merge and position, still allowlisted for the project.
+func stepData(d Data, in Input) error {
+	id := in.Run.Identity
+	var m *route.StepsMerge
+	if in.State.Steps != nil {
+		m = in.State.Steps.Merge
+	}
+	if m == nil || m.SHA != id.HeadSHA || id.Step < 1 || id.Step > len(m.Steps) {
+		return refuse(CodeUnknownStep, "step %d of %s", id.Step, id.HeadSHA)
+	}
+	s := m.Steps[id.Step-1]
+	args := s.Args
+	if args == nil {
+		args = []string{}
+	}
+	raw, err := json.Marshal(args)
+	if err != nil {
+		return refuse(CodeUnknownStep, "step %d arguments: %v", id.Step, err)
+	}
+	d["recipe"], d["args"], d["args_json"] = s.Recipe, args, string(raw)
+	d["step"], d["steps"], d["attempt"] = strconv.Itoa(s.Position), strconv.Itoa(len(m.Steps)), strconv.Itoa(id.Attempt)
+	d["merge_sha"], d["pr"] = m.SHA, strconv.Itoa(m.PR)
+	return nil
 }
 
 // conflictData are the conflict dispatch's fields

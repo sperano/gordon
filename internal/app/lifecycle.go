@@ -159,10 +159,11 @@ func taskMessages(k *kelos.Client) lifecycle.TaskMessages {
 }
 
 // finishHooks are the observer's hooks: the completion record, the
-// lifecycle's failure notices.
+// lifecycle's failure notices, the post-merge step logs.
 func finishHooks(cfg config.Worker, s *store.Store) []submit.FinishHook {
 	return []submit.FinishHook{&submit.Completions{Store: s},
-		&lifecycle.Failures{Store: s, Policy: cfg.Routing.Policy, Projects: cfg.Routing.Projects}}
+		&lifecycle.Failures{Store: s, Policy: cfg.Routing.Policy, Projects: cfg.Routing.Projects},
+		&submit.StepLogs{Store: s, Projects: cfg.Routing.Projects}}
 }
 
 // vikunjaReconciler is the Vikunja reconciliation, nil when it is off.

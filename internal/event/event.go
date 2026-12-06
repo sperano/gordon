@@ -249,6 +249,9 @@ type PullRequest struct {
 	// Body is the pull request's description (a fresh read only: a
 	// delivery's is notification data).
 	Body string `json:"body,omitempty"`
+	// MergeSHA is a merged pull request's merge commit (a fresh read
+	// only).
+	MergeSHA string `json:"merge_sha,omitempty"`
 }
 
 // Conflicting reports a pull request GitHub found in conflict with its

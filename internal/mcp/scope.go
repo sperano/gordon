@@ -31,6 +31,10 @@ type Vikunja interface {
 type Reads struct {
 	Store   Store
 	Vikunja Vikunja
+	// Steps reads and declares post-merge steps (nil: the steps tools
+	// answer unavailable), checked against StepRules.
+	Steps     Steps
+	StepRules StepRules
 }
 
 // scoped is a task a call may read: its Gordon id and row.

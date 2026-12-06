@@ -22,6 +22,9 @@ const (
 	CodePod               = "pod-invalid"
 	CodeSecretNotGranted  = "secret-not-granted"
 	CodeCoreLabelConflict = "core-label-conflict"
+	// CodeUnknownStep is a post-merge step run whose step the task's
+	// bound steps do not have.
+	CodeUnknownStep = "unknown-step"
 )
 
 // ReasonPrefix starts the family reason of a run whose Task cannot be built.
@@ -66,8 +69,9 @@ func (b Builder) Build(in Input) (kelos.Task, error) {
 	}
 	// A variant's entry may be empty, but it must be there: a missing one
 	// would build the Task without its variant's identity and pod pieces.
+	// A model-free run has no variant: no variant's piece applies to it.
 	variant, ok := b.Config.Variants[id.Variant]
-	if !ok {
+	if !ok && prof.Mode != profile.ModeModelFree {
 		return kelos.Task{}, refuse(CodeUnknownVariant, "variant %q", id.Variant)
 	}
 	// Likewise a profile: without its entry the Task would lack the
@@ -75,7 +79,10 @@ func (b Builder) Build(in Input) (kelos.Task, error) {
 	if _, ok := b.Config.Profiles[prof.Profile]; !ok {
 		return kelos.Task{}, refuse(CodeUnknownProfile, "profile %q", prof.Profile)
 	}
-	d := b.data(in, proj)
+	d, err := b.data(in, proj)
+	if err != nil {
+		return kelos.Task{}, err
+	}
 	prompt, err := render("prompt", fam.Prompt, d)
 	if err != nil {
 		return kelos.Task{}, err
@@ -147,7 +154,9 @@ func (b Builder) metadata(in Input, fam Family, prof profile.Resolved, d Data) (
 		m.Annotations[k] = out
 	}
 	m.Labels[ProfileLabel], m.Labels[ModeLabel], m.Labels[ManagedLabel] = prof.Profile, string(prof.Mode), "true"
-	m.Labels[VariantLabel] = in.Run.Identity.Variant
+	if v := in.Run.Identity.Variant; v != "" {
+		m.Labels[VariantLabel] = v
+	}
 	if prof.Mode == profile.ModeDiscuss {
 		m.Labels[DiscussLabel] = "true"
 	}

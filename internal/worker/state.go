@@ -67,6 +67,12 @@ type StateReader struct {
 	// start command's project default agent.
 	TaskPRs  TaskPullRequests
 	Defaults ProjectDefaults
+	// Steps reads a task's post-merge steps (nil: none are read, as if
+	// the task had none); Syncs whether the ArgoCD Application its next
+	// step waits for synced the merge commit (nil: such a step's
+	// decision is retried).
+	Steps StepsReader
+	Syncs SyncReader
 }
 
 // errNoBranches is a catch-up read with no branch reader configured.
@@ -109,6 +115,9 @@ func (s StateReader) Read(ctx context.Context, ev event.Event, led route.Ledger)
 	}
 	if (need.TaskPullRequest || need.ProjectDefaults) && st.Task != nil {
 		errs = append(errs, s.readCommand(ctx, need, &st))
+	}
+	if need.Steps && st.Task != nil {
+		errs = append(errs, s.readSteps(ctx, &st))
 	}
 	if need.Parents && st.Task != nil {
 		errs = append(errs, s.readParents(ctx, &st))

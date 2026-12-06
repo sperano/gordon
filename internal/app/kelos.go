@@ -1,6 +1,7 @@
 package app
 
 import (
+	"github.com/sperano/gordon/internal/argocd"
 	"log/slog"
 	"time"
 
@@ -55,13 +56,41 @@ func executors(cfg config.Worker, s *store.Store, k *kelos.Client, app *githubap
 
 // passes are the reconciler's Kelos passes: the run observer, the limit
 // restarts.
-func passes(cfg config.Worker, s *store.Store, k *kelos.Client, m *metrics.Metrics, log *slog.Logger) []worker.Pass {
+func passes(cfg config.Worker, s *store.Store, k *kelos.Client, syncs *argocd.Syncs, m *metrics.Metrics,
+	log *slog.Logger) []worker.Pass {
 	if k == nil {
 		return nil
 	}
 	return []worker.Pass{&submit.Observer{Store: s, Kelos: k, Finished: finishHooks(cfg, s),
 		Unsubmitted: &lifecycle.Holds{Store: s, Policy: cfg.Routing.Policy}, Metrics: m,
-		Log: log.With("pass", "observe")}, limitRestarts(cfg, s, k, m, log)}
+		Log: log.With("pass", "observe")}, limitRestarts(cfg, s, k, m, log),
+		stepsWait(cfg, s, syncs, log)}
+}
+
+// stepsWait is the steps wait pass; without an ArgoCD reader (syncs
+// nil) it requeues nothing.
+func stepsWait(cfg config.Worker, s *store.Store, syncs *argocd.Syncs, log *slog.Logger) *worker.StepsWait {
+	w := &worker.StepsWait{Store: s, Config: cfg.Routing, Interval: cfg.ReconcileInterval, Now: time.Now,
+		Log: log.With("pass", "steps-wait")}
+	if syncs != nil {
+		// A nil *Syncs in the interface would read with no client.
+		w.Syncs = syncs
+	}
+	return w
+}
+
+// argoCDSyncs reads ArgoCD Applications through the Kelos API settings
+// in the configured namespace; nil when none is configured.
+func argoCDSyncs(cfg config.Worker, commits argocd.Commits) (*argocd.Syncs, error) {
+	if cfg.Kelos == nil || cfg.Kelos.ArgoCDNamespace == "" {
+		return nil, nil
+	}
+	hc, err := kelos.NewHTTPClient(cfg.Kelos.CAFile, cfg.UpstreamTimeout)
+	if err != nil {
+		return nil, err
+	}
+	return &argocd.Syncs{Apps: &argocd.Client{BaseURL: cfg.Kelos.APIURL, Namespace: cfg.Kelos.ArgoCDNamespace,
+		TokenFile: cfg.Kelos.TokenFile, HTTP: hc}, Commits: commits}, nil
 }
 
 // limitRestarts is the limit restart pass.

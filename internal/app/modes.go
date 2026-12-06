@@ -127,6 +127,14 @@ func Worker(ctx context.Context, cfg config.Worker, log *slog.Logger, onListen O
 	}
 	proc := processor(cfg, s, m, log, projects, vikunja, github, keys)
 	proc.State.Readiness = readinessReaders(cfg, k, app, vikunja, github)
+	syncs, err := argoCDSyncs(cfg, github)
+	if err != nil {
+		return err
+	}
+	if syncs != nil {
+		// A nil *Syncs in the interface would read with no client.
+		proc.State.Syncs = syncs
+	}
 	g := newGroup(ctx)
 	if err := start(g, log, ServerAdmin, cfg.AdminAddr, adminServer(admin.Handler()), cfg.ShutdownGrace, onListen); err != nil {
 		g.cancel()
@@ -137,7 +145,9 @@ func Worker(ctx context.Context, cfg config.Worker, log *slog.Logger, onListen O
 		admin.Drain()
 		return nil
 	})
-	if err := startMCP(g, log, cfg, mcp.Reads{Store: s, Vikunja: vikunja}, keys, m, onListen); err != nil {
+	reads := mcp.Reads{Store: s, Vikunja: vikunja, Steps: s,
+		StepRules: mcp.StepRules{Allowlist: cfg.Routing.PostMergeSteps, ArgoCD: syncs != nil}}
+	if err := startMCP(g, log, cfg, reads, keys, m, onListen); err != nil {
 		g.cancel()
 		return err
 	}
@@ -152,7 +162,7 @@ func Worker(ctx context.Context, cfg config.Worker, log *slog.Logger, onListen O
 		worker.Loop(ctx, store.QueueActions, cfg.ShutdownGrace, cfg.PollInterval, log, out.Tick)
 		return nil
 	})
-	rec := &worker.Reconciler{Store: s, BodyRetention: cfg.BodyRetention, Passes: passes(cfg, s, k, m, log),
+	rec := &worker.Reconciler{Store: s, BodyRetention: cfg.BodyRetention, Passes: passes(cfg, s, k, syncs, m, log),
 		Metrics: m, Log: log}
 	g.Go(func(ctx context.Context) error {
 		worker.Every(ctx, cfg.ReconcileInterval, func(ctx context.Context) { rec.Once(ctx) }) //nolint:errcheck // logged and counted
@@ -211,7 +221,7 @@ func processor(cfg config.Worker, s *store.Store, m *metrics.Metrics, log *slog.
 	p := &worker.Processor{
 		Store: s, Router: route.Router{Config: cfg.Routing},
 		State: worker.StateReader{Config: cfg.Routing, Tasks: vikunja, PRs: github, History: github,
-			Branches: github, Reviews: github, TaskPRs: s, Defaults: s},
+			Branches: github, Reviews: github, TaskPRs: s, Defaults: s, Steps: s},
 		Owner: cfg.ID, Concurrency: cfg.Concurrency, LeaseTTL: cfg.LeaseTTL,
 		MaxAttempts: cfg.MaxAttempts, Backoff: cfg.Backoff, Projects: projects,
 		DeferDelay: cfg.DeferDelay, Metrics: m, Log: log,

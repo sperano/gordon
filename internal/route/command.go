@@ -76,7 +76,7 @@ func WordCommand(body, trigger string) (event.CommandName, bool) {
 // commandReads is what a command reads besides its task.
 func commandReads(task int64, name event.CommandName) Reads {
 	return Reads{Task: task, OwnerRequest: true, TaskPullRequest: name == event.CommandReReview,
-		ProjectDefaults: name == event.CommandStart}
+		ProjectDefaults: name == event.CommandStart, Steps: name == event.CommandRunSteps}
 }
 
 // commanded is a routed command: its family and what it asks the store
@@ -87,6 +87,8 @@ type commanded struct {
 	task, project int64
 	requeue       bool
 	review        *event.PullRequest
+	// steps is a run-steps' family: the step run it dispatches.
+	steps *FamilyDecision
 }
 
 // command routes a /v2/ API command from the fresh task.
@@ -139,6 +141,9 @@ func (r Router) commandComment(ev event.Event, st State, led Ledger, name event.
 // task's requeue and the pull request's re-review it asks for.
 func (r Router) commandDecision(ev event.Event, res commanded) Decision {
 	dec := Decision{Families: []FamilyDecision{res.fd}}
+	if res.steps != nil {
+		dec.Families = append(dec.Families, *res.steps)
+	}
 	if res.requeue {
 		dec.Requeue = []Requeue{{TaskID: res.task, ProjectID: res.project, Depth: 1}}
 	}
@@ -165,6 +170,8 @@ func (r Router) runCommand(c event.Command, proj profile.Project, t event.Task, 
 		r.cmdMergeWhenGreen(fd, t)
 	case event.CommandSetRelation:
 		r.cmdSetRelation(fd, t, *c.Relation)
+	case event.CommandRunSteps:
+		res.steps = r.cmdRunSteps(fd, proj, t, st, led)
 	}
 	return res
 }

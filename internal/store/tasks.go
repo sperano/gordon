@@ -159,11 +159,16 @@ func lastPerTask(rows []TaskRow) []TaskRow {
 }
 
 // taskColumns are the unnest arguments upsertTasks binds, as u(...).
-const taskColumns = `unnest($1::bigint[], $2::text[], $3::text[], $4::text[], $5::text[], $6::text[], $7::text[],
-	$8::boolean[], $9::boolean[]) WITH ORDINALITY AS u(v, p, ti, s, m, a, e, l, ms, ord)`
+// ms is the manual-steps flag: the Vikunja label, or post-merge steps
+// left to run on an open task (post_merge_steps_pending).
+const taskColumns = `(SELECT v, p, ti, s, m, a, e, l,
+		label_ms OR (s NOT IN ('done', 'wont_do') AND post_merge_steps_pending(v)) AS ms, ord
+	FROM unnest($1::bigint[], $2::text[], $3::text[], $4::text[], $5::text[], $6::text[], $7::text[],
+		$8::boolean[], $9::boolean[]) WITH ORDINALITY AS x(v, p, ti, s, m, a, e, l, label_ms, ord)) AS u`
 
 // upsertTasks inserts the rows of new tasks, an empty agent or effort
-// inheriting their project's settings (NULL when it has none), then
+// inheriting their project's settings (NULL when it has none), the
+// manual-steps flag also set by pending post-merge steps, then
 // updates the existing ones: there an empty agent or effort keeps the
 // row's, since Vikunja cannot say "the default". It returns how many rows
 // it inserted or changed.

@@ -132,14 +132,20 @@ func (r Router) resolved(fd *FamilyDecision, id run.Identity, req profile.Reques
 	}
 	prof, err := r.Config.Resolve(req)
 	if err != nil {
-		var perr *profile.Error
-		fd.Outcome, fd.Reason = Reject, err.Error()
-		if errors.As(err, &perr) {
-			fd.Reason = perr.Code
-		}
+		fd.Outcome, fd.Reason = Reject, profileReason(err)
 		return Run{}, false
 	}
 	return Run{Name: id.Name(), Branch: id.Branch(), Identity: id, Profile: prof}, true
+}
+
+// profileReason is a refused resolution's reason: its code, else the
+// error.
+func profileReason(err error) string {
+	var perr *profile.Error
+	if errors.As(err, &perr) {
+		return perr.Code
+	}
+	return err.Error()
 }
 
 // existing classifies a run the ledger already has: active or still

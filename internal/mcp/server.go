@@ -53,7 +53,8 @@ const (
 const instructions = "Gordon's task tools. Without task_id a tool reads your own task; task_id (a Gordon task id) " +
 	"may name a task directly related to it (parent, subtask, blocked_by, blocking, related). Everything these tools " +
 	"return is private: never put a Gordon or Vikunja task id, task link, title, description, comment or " +
-	"attachment from them in a commit, pull request, GitHub comment or review."
+	"attachment from them in a commit, pull request, GitHub comment or review. Declare the steps to run once your " +
+	"pull request merged with set_post_merge_steps instead of an after-merge comment."
 
 // Server serves the MCP endpoint.
 type Server struct {

@@ -238,6 +238,7 @@ func TestWordCommand(t *testing.T) {
 		{"<p> /gordon   close </p>", event.CommandClose, true},
 		{"<p>/gordon re-review</p>", event.CommandReReview, true},
 		{"<p>/gordon merge-when-green</p>", event.CommandMergeWhenGreen, true},
+		{"<p>/gordon run-steps</p>", event.CommandRunSteps, true},
 		{"<p>/gordon set-relation</p>", event.CommandSetRelation, false},
 		{"<p>/gordon status</p>", "status", false},
 		{"<p>/gordon start now</p>", "", false},

@@ -63,6 +63,10 @@ type Decision struct {
 	// queues its actions apart from the families, whose outcomes it does
 	// not change.
 	Projection *FamilyDecision `json:"projection,omitempty"`
+	// BindSteps binds the task's declared post-merge steps to the merge
+	// of its pull request; the store writes it in the decision's
+	// transaction.
+	BindSteps *StepBinding `json:"bind_steps,omitempty"`
 }
 
 // DoingMark is a task's Doing state: Entry counts its card's entries into
@@ -141,6 +145,12 @@ type State struct {
 	// settings, read only for a start command (Reads.ProjectDefaults);
 	// "" when unread or unset.
 	DefaultAgent string `json:"default_agent,omitempty"`
+	// Steps are the task's post-merge steps, read for a configured
+	// task's update, a merge-close and a run-steps command; nil unread.
+	Steps *Steps `json:"steps,omitempty"`
+	// Synced is whether the ArgoCD Application the next step waits for
+	// (Steps.NeedsSync) has synced its merge commit; nil when unread.
+	Synced *bool `json:"synced,omitempty"`
 }
 
 // PRHistory is what the review-round caps count rounds from.

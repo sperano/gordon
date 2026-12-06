@@ -222,7 +222,7 @@ func TestResolveEffortOverrideAndAllowedProfile(t *testing.T) {
 func TestCapabilityWrites(t *testing.T) {
 	cases := map[Capability][2]bool{
 		GitHubWrite: {true, true}, ImageBuildSubmit: {true, true},
-		GitHubReadOnly: {false, true}, ClusterRead: {false, true}, PostgresTest: {false, true},
+		GitHubReadOnly: {false, true}, ClusterRead: {false, true}, PostgresTest: {false, true}, PostMergeStep: {true, true},
 		PuckDBProdReadOnly: {false, true}, Mactest: {false, true}, ClusterWrite: {true, true}, AWSApply: {true, true}, AnsibleApply: {true, true}, NamespaceRead: {false, true}, "vault-admin": {false, false},
 	}
 	for c, want := range cases {
