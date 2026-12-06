@@ -40,12 +40,14 @@ type vikunjaTask struct {
 	RelatedTasks map[string][]event.Related `json:"related_tasks"`
 }
 
-// Vikunja's related_tasks keys of the relations the lifecycle reads.
+// Vikunja's related_tasks keys of the relations the lifecycle and the
+// task sync read.
 const (
 	relationBlocked    = "blocked"
 	relationBlocking   = "blocking"
 	relationSubtask    = "subtask"
 	relationParentTask = "parenttask"
+	relationRelated    = "related"
 )
 
 // toTask converts an API task; Buckets is never nil.
@@ -73,6 +75,7 @@ func (raw vikunjaTask) toTask() event.Task {
 	t.Relations = event.Relations{
 		BlockedBy: raw.RelatedTasks[relationBlocked], Blocking: raw.RelatedTasks[relationBlocking],
 		Subtasks: raw.RelatedTasks[relationSubtask], Parents: raw.RelatedTasks[relationParentTask],
+		Related: raw.RelatedTasks[relationRelated],
 	}
 	return t
 }

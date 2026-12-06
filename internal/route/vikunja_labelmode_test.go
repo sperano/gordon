@@ -128,3 +128,32 @@ func TestBlockedAWSApplyStartDispatches(t *testing.T) {
 		t.Fatalf("blocked aws-apply start runs %+v", fd.Runs)
 	}
 }
+
+// TestTaskMode: the mode a start runs in, whoever started it: discuss
+// first, then the label mode covering the project, the first one's with
+// two conflicting labels, else implementation.
+func TestTaskMode(t *testing.T) {
+	r := awsApplyRouter()
+	hollingsworth, _ := r.Config.Project(hollingsworthID)
+	vigie, _ := r.Config.Project(vigieID)
+	cases := []struct {
+		name   string
+		proj   profile.Project
+		labels []string
+		want   profile.Mode
+	}{
+		{"no label", hollingsworth, nil, profile.ModeImplement},
+		{"discuss over ops", hollingsworth, []string{opsLabel, "discuss"}, profile.ModeDiscuss},
+		{"ops", hollingsworth, []string{opsLabel}, profile.ModeOps},
+		{"aws-apply", hollingsworth, []string{awsApplyLabel}, profile.ModeAWSApply},
+		{"conflict takes the first", hollingsworth, []string{awsApplyLabel, opsLabel}, profile.ModeOps},
+		{"uncovered project", vigie, []string{opsLabel}, profile.ModeImplement},
+	}
+	for _, c := range cases {
+		t.Run(c.name, func(t *testing.T) {
+			if got := r.TaskMode(c.proj, event.Task{ID: opsTask, ProjectID: c.proj.VikunjaID, Labels: c.labels}); got != c.want {
+				t.Fatalf("TaskMode = %q, want %q", got, c.want)
+			}
+		})
+	}
+}

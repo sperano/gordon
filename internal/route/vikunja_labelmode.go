@@ -49,6 +49,14 @@ func (r Router) startMode(proj profile.Project, t event.Task) (family run.Family
 	return run.VikunjaImplement, mode, ""
 }
 
+// TaskMode is the mode a start of t runs in (startMode's): discuss, a
+// label mode, or implementation. With two label modes' labels, nothing
+// starts and TaskMode is the first one's.
+func (r Router) TaskMode(proj profile.Project, t event.Task) profile.Mode {
+	_, mode, _ := r.startMode(proj, t)
+	return mode
+}
+
 // ownerBlocker is why a label-mode start is not the owner's
 // (kelos.clusterOperator.filters): the task's creator and the event's
 // doer must both be the mode's owner. A synthetic delivery has no doer,

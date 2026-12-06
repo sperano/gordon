@@ -27,6 +27,7 @@ func TestVikunjaTaskRelations(t *testing.T) {
 		Blocking:  []event.Related{{ID: 10, ProjectID: 3, Done: true}},
 		Subtasks:  []event.Related{{ID: 11, ProjectID: 3, Index: 1}},
 		Parents:   []event.Related{{ID: 12, ProjectID: 3}},
+		Related:   []event.Related{{ID: 13}},
 	}
 	if err != nil || got.Index != 12 || !reflect.DeepEqual(got.Relations, want) {
 		t.Fatalf("Task = %+v, %v; want relations %+v", got, err, want)

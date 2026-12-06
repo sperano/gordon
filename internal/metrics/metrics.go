@@ -61,6 +61,10 @@ type Metrics struct {
 	VikunjaReconcileQueued prometheus.Counter
 	GitHubReconciles       *prometheus.CounterVec
 	GitHubReconcileQueued  prometheus.Counter
+	// TaskSyncs and TaskSyncChanged are the task sync's passes and the
+	// task rows it inserted or changed.
+	TaskSyncs       *prometheus.CounterVec
+	TaskSyncChanged prometheus.Counter
 	// LimitRestarts counts the limit restart pass's decisions about
 	// failed runs, by result (store.LimitRestarted, ...).
 	LimitRestarts *prometheus.CounterVec
@@ -133,7 +137,7 @@ func New() *Metrics {
 		m.LeasesExpired, m.BodiesPruned, m.VikunjaReconciles, m.VikunjaReconcileQueued,
 		m.GitHubReconciles, m.GitHubReconcileQueued, m.LimitRestarts, m.ConflictReconciles, m.ConflictReconcileQueued,
 		m.ReadinessReconciles, m.ReadinessReconcileQueued, m.UnstartedTasks,
-		m.PushTaskLabelMissing)
+		m.PushTaskLabelMissing, m.TaskSyncs, m.TaskSyncChanged)
 	return m
 }
 
@@ -145,6 +149,9 @@ func (m *Metrics) lifecycle() {
 	m.GitHubReconciles = counter("github_reconcile_runs_total", "GitHub reconciliation passes by result.", "result")
 	m.GitHubReconcileQueued = prometheus.NewCounter(prometheus.CounterOpts{Namespace: namespace,
 		Name: "github_reconcile_queued_total", Help: "Synthetic deliveries the GitHub reconciliation queued."})
+	m.TaskSyncs = counter("task_sync_runs_total", "Task sync passes by result.", "result")
+	m.TaskSyncChanged = prometheus.NewCounter(prometheus.CounterOpts{Namespace: namespace,
+		Name: "task_sync_changed_total", Help: "Task rows the task sync inserted or changed."})
 	m.LimitRestarts = counter("limit_restart_decisions_total",
 		"Failed runs the limit restart pass decided about, by result.", "result")
 	m.ConflictReconciles = counter("conflict_reconcile_runs_total", "Conflict reconciliation passes by result.", "result")

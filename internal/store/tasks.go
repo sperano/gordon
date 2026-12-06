@@ -1,0 +1,276 @@
+package store
+
+import (
+	"cmp"
+	"context"
+	"fmt"
+	"slices"
+
+	"github.com/jackc/pgx/v5"
+)
+
+// TaskStatus is a task's one status field (the tasks.status column).
+type TaskStatus string
+
+// Task statuses.
+const (
+	StatusBacklog      TaskStatus = "backlog"
+	StatusQueued       TaskStatus = "queued"
+	StatusRunning      TaskStatus = "running"
+	StatusWaitingOnYou TaskStatus = "waiting_on_you"
+	StatusReview       TaskStatus = "review"
+	StatusDone         TaskStatus = "done"
+	StatusWontDo       TaskStatus = "wont_do"
+)
+
+// TaskMode is what a task's run may do (the tasks.mode column).
+type TaskMode string
+
+// Task modes.
+const (
+	ModeAsk          TaskMode = "ask"
+	ModeDo           TaskMode = "do"
+	ModeDiscuss      TaskMode = "discuss"
+	ModeOps          TaskMode = "ops"
+	ModeAWSApply     TaskMode = "aws-apply"
+	ModeAnsibleApply TaskMode = "ansible-apply"
+)
+
+// RelationKind is how a relation's task relates to its other task.
+type RelationKind string
+
+// Relation kinds: Task's parent is Other, Task is blocked by Other, the
+// two are related (symmetric).
+const (
+	RelationParent    RelationKind = "parent"
+	RelationBlockedBy RelationKind = "blocked_by"
+	RelationRelated   RelationKind = "related"
+)
+
+// TaskRow is a task's typed fields, keyed by its Vikunja task id. An
+// empty Agent or Effort is NULL: the default applies.
+type TaskRow struct {
+	VikunjaID   int64
+	Project     string
+	Title       string
+	Status      TaskStatus
+	Mode        TaskMode
+	Agent       string
+	Effort      string
+	Local       bool
+	ManualSteps bool
+}
+
+// TaskRelation is a relation between two tasks, by Vikunja task id.
+type TaskRelation struct {
+	Task  int64
+	Kind  RelationKind
+	Other int64
+}
+
+// taskSyncLock serializes SyncTasks: two passes replacing the same
+// tasks' relations at once could each delete what the other inserts.
+const taskSyncLock = "gordon-task-sync"
+
+// closedStatuses are the statuses OpenTasks leaves out.
+var closedStatuses = []string{string(StatusDone), string(StatusWontDo)}
+
+// SyncTasks upserts rows (the last row of a Vikunja id wins) and makes
+// rels the whole set of relations touching those tasks: every other one
+// touching them is deleted. A relation naming a task without a row is
+// skipped. It returns how many task rows it inserted or changed.
+func (s *Store) SyncTasks(ctx context.Context, rows []TaskRow, rels []TaskRelation) (int, error) {
+	rows = lastPerTask(rows)
+	if len(rows) == 0 {
+		return 0, nil
+	}
+	var changed int
+	err := pgx.BeginFunc(ctx, s.pool, func(tx pgx.Tx) error {
+		if _, err := tx.Exec(ctx, "SELECT pg_advisory_xact_lock(hashtextextended($1, 0))", taskSyncLock); err != nil {
+			return fmt.Errorf("task sync lock: %w", err)
+		}
+		n, err := upsertTasks(ctx, tx, rows)
+		if err != nil {
+			return fmt.Errorf("upserting tasks: %w", err)
+		}
+		changed = n
+		if err := replaceRelations(ctx, tx, rows, rels); err != nil {
+			return fmt.Errorf("replacing task relations: %w", err)
+		}
+		return nil
+	})
+	return changed, err
+}
+
+// lastPerTask keeps each Vikunja id's last row, in first-seen order.
+func lastPerTask(rows []TaskRow) []TaskRow {
+	at := map[int64]int{}
+	var out []TaskRow
+	for _, r := range rows {
+		if i, ok := at[r.VikunjaID]; ok {
+			out[i] = r
+			continue
+		}
+		at[r.VikunjaID] = len(out)
+		out = append(out, r)
+	}
+	return out
+}
+
+func upsertTasks(ctx context.Context, tx pgx.Tx, rows []TaskRow) (int, error) {
+	var (
+		ids                                    []int64
+		projects, titles, statuses, modes, ags []string
+		efforts                                []string
+		locals, manuals                        []bool
+	)
+	for _, r := range rows {
+		ids, projects, titles = append(ids, r.VikunjaID), append(projects, r.Project), append(titles, r.Title)
+		statuses, modes = append(statuses, string(r.Status)), append(modes, string(r.Mode))
+		ags, efforts = append(ags, r.Agent), append(efforts, r.Effort)
+		locals, manuals = append(locals, r.Local), append(manuals, r.ManualSteps)
+	}
+	tag, err := tx.Exec(ctx, `INSERT INTO tasks AS t
+			(vikunja_id, project, title, status, mode, agent, effort, flag_local, flag_manual_steps)
+		SELECT v, p, ti, s, m, nullif(a, ''), nullif(e, ''), l, ms
+		FROM unnest($1::bigint[], $2::text[], $3::text[], $4::text[], $5::text[], $6::text[], $7::text[],
+			$8::boolean[], $9::boolean[]) AS u(v, p, ti, s, m, a, e, l, ms)
+		ON CONFLICT (vikunja_id) DO UPDATE SET project = excluded.project, title = excluded.title,
+			status = excluded.status, mode = excluded.mode, agent = excluded.agent, effort = excluded.effort,
+			flag_local = excluded.flag_local, flag_manual_steps = excluded.flag_manual_steps, updated_at = now()
+		WHERE (t.project, t.title, t.status, t.mode, t.agent, t.effort, t.flag_local, t.flag_manual_steps)
+			IS DISTINCT FROM (excluded.project, excluded.title, excluded.status, excluded.mode, excluded.agent,
+				excluded.effort, excluded.flag_local, excluded.flag_manual_steps)`,
+		ids, projects, titles, statuses, modes, ags, efforts, locals, manuals)
+	return int(tag.RowsAffected()), err
+}
+
+// edge is a relation by Gordon task id.
+type edge struct {
+	task  int64
+	kind  RelationKind
+	other int64
+}
+
+// replaceRelations deletes the relations touching rows' tasks that rels
+// lacks and inserts the ones they lack.
+func replaceRelations(ctx context.Context, tx pgx.Tx, rows []TaskRow, rels []TaskRelation) error {
+	scope := make([]int64, len(rows))
+	for i, r := range rows {
+		scope[i] = r.VikunjaID
+	}
+	gordon, err := gordonIDs(ctx, tx, append(scope, relationIDs(rels)...))
+	if err != nil {
+		return err
+	}
+	edges := gordonEdges(gordon, rels)
+	scoped := make([]int64, 0, len(scope))
+	for _, v := range scope {
+		scoped = append(scoped, gordon[v])
+	}
+	var tasks, others []int64
+	var kinds []string
+	for _, e := range edges {
+		tasks, kinds, others = append(tasks, e.task), append(kinds, string(e.kind)), append(others, e.other)
+	}
+	if _, err := tx.Exec(ctx, `DELETE FROM task_relations r
+		WHERE (r.task_id = ANY($1) OR r.other_id = ANY($1))
+			AND (r.task_id, r.kind, r.other_id) NOT IN
+				(SELECT * FROM unnest($2::bigint[], $3::text[], $4::bigint[]))`,
+		scoped, tasks, kinds, others); err != nil {
+		return err
+	}
+	_, err = tx.Exec(ctx, `INSERT INTO task_relations (task_id, kind, other_id)
+		SELECT * FROM unnest($1::bigint[], $2::text[], $3::bigint[]) ON CONFLICT DO NOTHING`,
+		tasks, kinds, others)
+	return err
+}
+
+func relationIDs(rels []TaskRelation) []int64 {
+	out := make([]int64, 0, 2*len(rels))
+	for _, r := range rels {
+		out = append(out, r.Task, r.Other)
+	}
+	return out
+}
+
+// gordonIDs maps the Vikunja ids that have a task row to its Gordon id.
+func gordonIDs(ctx context.Context, tx pgx.Tx, vikunja []int64) (map[int64]int64, error) {
+	rows, err := tx.Query(ctx, `SELECT vikunja_id, id FROM tasks WHERE vikunja_id = ANY($1)`, vikunja)
+	if err != nil {
+		return nil, err
+	}
+	out := map[int64]int64{}
+	var v, g int64
+	_, err = pgx.ForEachRow(rows, []any{&v, &g}, func() error {
+		out[v] = g
+		return nil
+	})
+	return out, err
+}
+
+// gordonEdges are rels by Gordon id, each once, sorted: a relation naming
+// a task without a row or relating a task to itself is dropped, and a
+// related pair is stored with the lower id first.
+func gordonEdges(gordon map[int64]int64, rels []TaskRelation) []edge {
+	seen := map[edge]bool{}
+	var out []edge
+	for _, r := range rels {
+		t, okT := gordon[r.Task]
+		o, okO := gordon[r.Other]
+		if !okT || !okO || t == o {
+			continue
+		}
+		if r.Kind == RelationRelated && t > o {
+			t, o = o, t
+		}
+		e := edge{task: t, kind: r.Kind, other: o}
+		if !seen[e] {
+			seen[e] = true
+			out = append(out, e)
+		}
+	}
+	slices.SortFunc(out, func(a, b edge) int {
+		return cmp.Or(cmp.Compare(a.task, b.task), cmp.Compare(a.kind, b.kind), cmp.Compare(a.other, b.other))
+	})
+	return out
+}
+
+// CloseTasks sets the status of the rows of the given Vikunja tasks
+// (none with an empty list) to status, a closed one, and returns how many
+// changed.
+func (s *Store) CloseTasks(ctx context.Context, vikunjaIDs []int64, status TaskStatus) (int, error) {
+	if !slices.Contains(closedStatuses, string(status)) {
+		return 0, fmt.Errorf("close tasks: %q is not a closed status", status)
+	}
+	if len(vikunjaIDs) == 0 {
+		return 0, nil
+	}
+	tag, err := s.pool.Exec(ctx, `UPDATE tasks SET status = $2, updated_at = now()
+		WHERE vikunja_id = ANY($1) AND status <> $2`, vikunjaIDs, string(status))
+	return int(tag.RowsAffected()), err
+}
+
+// OpenTasks are the Vikunja ids of the task rows not done nor won't do,
+// ascending.
+func (s *Store) OpenTasks(ctx context.Context) ([]int64, error) {
+	rows, err := s.pool.Query(ctx, `SELECT vikunja_id FROM tasks WHERE status <> ALL($1) ORDER BY vikunja_id`, closedStatuses)
+	if err != nil {
+		return nil, err
+	}
+	return pgx.CollectRows(rows, pgx.RowTo[int64])
+}
+
+// TaskByVikunjaID reads the task row mirroring a Vikunja task, with its
+// Gordon id; pgx.ErrNoRows when it has none.
+func (s *Store) TaskByVikunjaID(ctx context.Context, vikunjaID int64) (int64, TaskRow, error) {
+	var id int64
+	r := TaskRow{VikunjaID: vikunjaID}
+	var status, mode string
+	err := s.pool.QueryRow(ctx, `SELECT id, project, title, status, mode, coalesce(agent, ''), coalesce(effort, ''),
+			flag_local, flag_manual_steps
+		FROM tasks WHERE vikunja_id = $1`, vikunjaID).
+		Scan(&id, &r.Project, &r.Title, &status, &mode, &r.Agent, &r.Effort, &r.Local, &r.ManualSteps)
+	r.Status, r.Mode = TaskStatus(status), TaskMode(mode)
+	return id, r, err
+}

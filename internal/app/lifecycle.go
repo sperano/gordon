@@ -16,6 +16,7 @@ import (
 	"github.com/sperano/gordon/internal/route"
 	"github.com/sperano/gordon/internal/store"
 	"github.com/sperano/gordon/internal/submit"
+	"github.com/sperano/gordon/internal/tasksync"
 	"github.com/sperano/gordon/internal/upstream"
 	"github.com/sperano/gordon/internal/worker"
 )
@@ -184,6 +185,31 @@ func startVikunjaReconcile(g *group, cfg config.Worker, s *store.Store, vikunja 
 	}
 	g.Go(func(ctx context.Context) error {
 		worker.Every(ctx, cfg.Lifecycle.ReconcileInterval, func(ctx context.Context) { vr.Once(ctx) }) //nolint:errcheck // logged and counted
+		return nil
+	})
+}
+
+// taskSyncer is the task sync, nil when the Vikunja reconciliation that
+// paces it is off.
+func taskSyncer(cfg config.Worker, s *store.Store, vikunja upstream.Vikunja, m *metrics.Metrics,
+	log *slog.Logger) *tasksync.Syncer {
+	if cfg.Lifecycle.ReconcileInterval <= 0 {
+		return nil
+	}
+	return &tasksync.Syncer{Vikunja: vikunja, Store: s, Config: cfg.Routing, Metrics: m,
+		Log: log.With("pass", "task-sync")}
+}
+
+// startTaskSync runs the task sync in g, on the Vikunja reconciliation's
+// interval, when it is on.
+func startTaskSync(g *group, cfg config.Worker, s *store.Store, vikunja upstream.Vikunja, m *metrics.Metrics,
+	log *slog.Logger) {
+	ts := taskSyncer(cfg, s, vikunja, m, log)
+	if ts == nil {
+		return
+	}
+	g.Go(func(ctx context.Context) error {
+		worker.Every(ctx, cfg.Lifecycle.ReconcileInterval, func(ctx context.Context) { ts.Once(ctx) }) //nolint:errcheck // logged and counted
 		return nil
 	})
 }
