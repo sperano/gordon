@@ -58,23 +58,30 @@ func (e *Executor) projectionState(ctx context.Context, id int64, status string)
 	return t, route.TaskStatus(e.Policy, v) != status || route.Projected(v, status), nil
 }
 
-// project checks again under the task's projection lock, then takes
-// every other status label off the task and puts the action's on.
+// project resolves the status label first, creating it under its own
+// lock, so a projection never holds two target locks (two pool
+// connections) at once; then it checks again under the task's
+// projection lock, takes every other status label off the task and puts
+// the action's on.
 func (e *Executor) project(ctx context.Context, a action.Action) error {
 	id, _ := taskTarget(a)
+	want := route.StatusLabel(a.Value)
+	label, err := e.statusLabelID(ctx, want)
+	if err != nil {
+		return err
+	}
 	return e.Lock.WithTargetLock(ctx, projectionLockPrefix+string(a.Target), func(ctx context.Context) error {
 		t, done, err := e.projectionState(ctx, id, a.Value)
 		if err != nil || done {
 			return err
 		}
-		return e.replaceStatusLabel(ctx, id, t, route.StatusLabel(a.Value))
+		return e.replaceStatusLabel(ctx, id, t, want, label)
 	})
 }
 
 // replaceStatusLabel takes every status label but want off t (task id),
-// then puts
-// want on, creating it when Gordon's user sees no label of that title.
-func (e *Executor) replaceStatusLabel(ctx context.Context, id int64, t Task, want string) error {
+// then puts want (label id) on.
+func (e *Executor) replaceStatusLabel(ctx context.Context, id int64, t Task, want string, label int64) error {
 	has := false
 	for _, l := range t.Labels {
 		switch {
@@ -88,10 +95,6 @@ func (e *Executor) replaceStatusLabel(ctx context.Context, id int64, t Task, wan
 	}
 	if has {
 		return nil
-	}
-	label, err := e.statusLabelID(ctx, want)
-	if err != nil {
-		return err
 	}
 	return e.W.AddLabel(ctx, id, label)
 }

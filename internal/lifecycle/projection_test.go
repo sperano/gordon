@@ -107,6 +107,43 @@ func TestProjectStatusLooksAgainUnderTheLabelLock(t *testing.T) {
 	}
 }
 
+// flatLock is a Locker that refuses a lock taken while another is held:
+// each holds a pool connection, so nesting them can exhaust the pool.
+type flatLock struct {
+	held    bool
+	targets *[]string
+}
+
+func (l *flatLock) WithTargetLock(ctx context.Context, target string, fn func(context.Context) error) error {
+	if l.held {
+		return errors.New("nested target lock: " + target)
+	}
+	*l.targets = append(*l.targets, target)
+	l.held = true
+	defer func() { l.held = false }()
+	return fn(ctx)
+}
+
+// TestProjectStatusNeverNestsLocks: creating a missing label takes its
+// lock before the task's projection lock, never inside it.
+func TestProjectStatusNeverNestsLocks(t *testing.T) {
+	f := projectionFake(t)
+	f.put(Task{ID: 5, ProjectID: 3, Done: true})
+	var targets []string
+	ex := executor(f, nil)
+	ex.Lock = &flatLock{targets: &targets}
+	if err := ex.Execute(ctx, project("done")); err != nil {
+		t.Fatal(err)
+	}
+	want := []string{"vikunja/label/gordon:done", "vikunja/projection/vikunja/task/5"}
+	if !slices.Equal(targets, want) {
+		t.Fatalf("locked %v, want %v", targets, want)
+	}
+	if got := labels(f.get(5)); !slices.Equal(got, []string{"gordon:done"}) {
+		t.Fatalf("labels %v, want gordon:done", got)
+	}
+}
+
 // TestProjectStatusApplied covers the check before the write, the
 // recovery of an ambiguous one, and what Execute then leaves on the card.
 func TestProjectStatusApplied(t *testing.T) {
