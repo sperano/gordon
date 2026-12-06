@@ -1,14 +1,16 @@
-// Fails when a colour is written anywhere in the app but src/app.css, the
-// one theme: a hex colour in any file, or a colour function (rgb(), hsl(),
-// light-dark()...) in a .svelte, .css, .html or .ts file. Components use
-// the tokens (var(--color-...)).
+// Fails when a colour is written anywhere under src/ or in index.html but
+// src/app.css, the one theme: a hex colour in any file, or a colour function
+// (rgb(), hsl(), light-dark()...) in a .svelte, .css, .html or .ts file.
+// Components use the tokens (var(--color-...)). A '#' that starts a numeric
+// character reference (&#169;) or a fragment (href="#bad", url(#add)) is not
+// a colour.
 import { readdirSync, readFileSync } from 'node:fs';
 import { join, relative } from 'node:path';
 import { fileURLToPath } from 'node:url';
 
 export const THEME_FILE = 'src/app.css';
 
-const HEX = /#(?:[0-9a-fA-F]{8}|[0-9a-fA-F]{6}|[0-9a-fA-F]{3,4})\b/g;
+const HEX = /(?<!&|href=["']?|url\(["']?)#(?:[0-9a-fA-F]{8}|[0-9a-fA-F]{6}|[0-9a-fA-F]{3,4})\b/g;
 const FUNCTION = /\b(?:rgba?|hsla?|hwb|lab|lch|oklab|oklch|color|light-dark)\(/g;
 const FUNCTION_FILES = /\.(?:svelte|css|html|ts)$/;
 // Tests compare and parse colours on purpose.

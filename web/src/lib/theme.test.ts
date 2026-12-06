@@ -1,5 +1,5 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
-import { applyTheme, readTheme, storeTheme, THEME_STORAGE_KEY, watchTheme } from './theme';
+import { applyTheme, localStore, readTheme, storeTheme, THEME_STORAGE_KEY, watchTheme } from './theme';
 
 function memory(initial: Record<string, string> = {}) {
 	const items = new Map(Object.entries(initial));
@@ -90,5 +90,21 @@ describe('watchTheme', () => {
 		stop();
 		fire(THEME_STORAGE_KEY, 'light');
 		expect(seen).toEqual(['dark', 'system', 'system', 'system']);
+	});
+});
+
+describe('localStore', () => {
+	afterEach(() => vi.restoreAllMocks());
+
+	it('is window.localStorage when it can be read', () => {
+		expect(localStore()).toBe(window.localStorage);
+	});
+
+	it('is undefined when reading localStorage throws, so the choice falls back to system', () => {
+		vi.spyOn(window, 'localStorage', 'get').mockImplementation(() => {
+			throw new Error('SecurityError');
+		});
+		expect(localStore()).toBeUndefined();
+		expect(readTheme(localStore())).toBe('system');
 	});
 });

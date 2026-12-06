@@ -1,4 +1,4 @@
-// The theme's colour tokens, read from app.css: every one resolves to a
+// The theme's tokens, read from app.css: every colour resolves to a
 // colour in both schemes, every token a component uses exists, and every
 // pair the pages draw passes WCAG AA in both schemes.
 import { readdirSync, readFileSync } from 'node:fs';
@@ -21,6 +21,10 @@ const SCHEMES: Scheme[] = ['light', 'dark'];
 const DECLARATION = /^\s*(--color-[a-z0-9-]+):\s*(.+);$/gm;
 const PAIR = /^light-dark\((#[0-9a-f]{6}),\s*(#[0-9a-f]{6})\)$/;
 const ALIAS = /^var\((--color-[a-z0-9-]+)\)$/;
+
+// Every custom property app.css declares, colours or not.
+const ANY_DECLARATION = /^\s*(--[a-z0-9-]+):/gm;
+const allDeclared = new Set([...css.matchAll(ANY_DECLARATION)].map((m) => m[1]));
 
 const declared = new Map([...css.matchAll(DECLARATION)].map((m) => [m[1], m[2]]));
 
@@ -59,10 +63,17 @@ describe('colour tokens', () => {
 
 	it('defines every token the components use', () => {
 		const used = sources(SRC).flatMap((f) =>
-			[...readFileSync(f, 'utf8').matchAll(/var\((--color-[a-z0-9-]+)\)/g)].map((m) => `${f}: ${m[1]}`)
+			[...readFileSync(f, 'utf8').matchAll(/var\((--[a-z0-9-]+)/g)].map((m) => `${f}: ${m[1]}`)
 		);
-		expect(used.length).toBeGreaterThan(0);
-		expect(used.filter((u) => !declared.has(u.split(': ')[1]))).toEqual([]);
+		expect(used.some((u) => u.endsWith(': --color-fg'))).toBe(true);
+		expect(used.some((u) => u.endsWith(': --space-2'))).toBe(true);
+		expect(used.filter((u) => !allDeclared.has(u.split(': ')[1]))).toEqual([]);
+	});
+
+	it('reads non-colour tokens as declared', () => {
+		expect(allDeclared.has('--space-2')).toBe(true);
+		expect(allDeclared.has('--nav-width')).toBe(true);
+		expect(allDeclared.has('--space-5')).toBe(false);
 	});
 
 	it('lets data-theme override the system scheme', () => {

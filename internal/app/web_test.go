@@ -8,6 +8,7 @@ import (
 	"net"
 	"net/http"
 	"strings"
+	"sync"
 	"testing"
 	"testing/fstest"
 
@@ -22,18 +23,20 @@ func webConfig() config.Web {
 }
 
 // runWeb starts serveWeb and returns its listeners' addresses and a stop
-// function returning serveWeb's error.
+// function returning serveWeb's error. The server also stops when the test
+// ends, so a test that fails before calling stop leaks nothing.
 func runWeb(t *testing.T, files fstest.MapFS, log *slog.Logger) (map[string]string, func() error) {
 	t.Helper()
 	ctx, cancel := context.WithCancel(context.Background())
 	a := newAddrs(2)
 	done := make(chan error, 1)
 	go func() { done <- serveWeb(ctx, webConfig(), files, log, a.on) }()
-	got := a.wait(t, 2)
-	return got, func() error {
+	stop := sync.OnceValue(func() error {
 		cancel()
 		return <-done
-	}
+	})
+	t.Cleanup(func() { _ = stop() })
+	return a.wait(t, 2), stop
 }
 
 func fetch(t *testing.T, url string) (int, string) {
@@ -70,8 +73,7 @@ func TestWebServesTheAppAndItsProbes(t *testing.T) {
 
 func TestWebWithoutABuildIsNotReady(t *testing.T) {
 	var logs bytes.Buffer
-	addrs, stop := runWeb(t, fstest.MapFS{".gitkeep": {}}, untimedLog(&logs))
-	defer stop() //nolint:errcheck // the assertions are on the probes
+	addrs, _ := runWeb(t, fstest.MapFS{".gitkeep": {}}, untimedLog(&logs))
 	if status, body := fetch(t, "http://"+addrs[ServerAdmin]+PathReadyz); status != http.StatusServiceUnavailable ||
 		body != "web app not built" {
 		t.Errorf("readyz = %d %q, want 503 web app not built", status, body)

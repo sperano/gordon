@@ -8,6 +8,9 @@ import (
 )
 
 func TestUsage(t *testing.T) {
+	if want := "usage: gordon receiver|worker|web|migrate"; usage != want {
+		t.Errorf("usage = %q, want %q", usage, want)
+	}
 	for _, args := range [][]string{nil, {"serve"}, {"worker", "extra"}} {
 		var out, errOut bytes.Buffer
 		if code := run(context.Background(), args, func(string) string { return "" }, &out, &errOut); code != exitUsage {
@@ -45,7 +48,7 @@ func TestWebConfigErrorExitsWithItsReason(t *testing.T) {
 	}
 }
 
-func TestWebServesUntilCancelled(t *testing.T) {
+func TestWebStartsAndStopsOnCancel(t *testing.T) {
 	ctx, cancel := context.WithCancel(context.Background())
 	cancel()
 	env := func(k string) string {
