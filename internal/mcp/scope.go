@@ -1,0 +1,93 @@
+package mcp
+
+import (
+	"context"
+	"errors"
+
+	"github.com/jackc/pgx/v5"
+	"github.com/sperano/gordon/internal/event"
+	"github.com/sperano/gordon/internal/store"
+	"github.com/sperano/gordon/internal/upstream"
+)
+
+// Store is what the tools read from Gordon's database.
+type Store interface {
+	// TaskByVikunjaID is the row mirroring a Vikunja task with its Gordon
+	// id; pgx.ErrNoRows when it has none.
+	TaskByVikunjaID(ctx context.Context, vikunjaID int64) (int64, store.TaskRow, error)
+	TaskRelationsOf(ctx context.Context, id int64) ([]store.RelatedTask, error)
+	TaskTranscript(ctx context.Context, id, after int64, limit int) (int64, []store.TranscriptRecord, error)
+}
+
+// Vikunja is what the tools read from Vikunja: what Gordon's rows do not
+// hold yet (descriptions, attachments).
+type Vikunja interface {
+	Task(ctx context.Context, id int64) (event.Task, error)
+	Attachments(ctx context.Context, task int64) ([]upstream.Attachment, error)
+	AttachmentContent(ctx context.Context, task, id int64, maxBytes int) ([]byte, string, error)
+}
+
+// Reads are the server's sources.
+type Reads struct {
+	Store   Store
+	Vikunja Vikunja
+}
+
+// scoped is a task a call may read: its Gordon id and row.
+type scoped struct {
+	ID  int64
+	Row store.TaskRow
+	// Scope is the Gordon ids the token reads (its task and the tasks
+	// related to it) when the task is a related one; nil for the token's
+	// own task, all of whose relations are in scope.
+	Scope map[int64]bool
+}
+
+// within reports whether the token reads Gordon task id, a task related
+// to the scoped one.
+func (t scoped) within(id int64) bool { return t.Scope == nil || t.Scope[id] }
+
+// target resolves a call's task_id for the agent of Vikunja task own:
+// its own task when taskID is 0, else a task directly related to it. A
+// task outside that scope is refused the same whether or not it exists,
+// so the answer tells nothing about other tasks.
+func (s *Server) target(ctx context.Context, own, taskID int64) (scoped, *toolError) {
+	id, row, err := s.reads.Store.TaskByVikunjaID(ctx, own)
+	if errors.Is(err, pgx.ErrNoRows) {
+		return scoped{}, fail(ResultNotFound, "your task has no Gordon row yet: the task sync adds it within minutes")
+	}
+	if err != nil {
+		return scoped{}, s.unavailable("task row", err)
+	}
+	if taskID == 0 || taskID == id {
+		return scoped{ID: id, Row: row}, nil
+	}
+	related, err := s.reads.Store.TaskRelationsOf(ctx, id)
+	if err != nil {
+		return scoped{}, s.unavailable("task relations", err)
+	}
+	scope := map[int64]bool{id: true}
+	for _, r := range related {
+		scope[r.ID] = true
+	}
+	for _, r := range related {
+		if r.ID == taskID {
+			return scoped{ID: r.ID, Row: r.Row, Scope: scope}, nil
+		}
+	}
+	return scoped{}, fail(ResultRefused, "task %d is neither your task nor directly related to it", taskID)
+}
+
+// unavailable logs a failed read (never its arguments) and answers it.
+func (s *Server) unavailable(what string, err error) *toolError {
+	s.log.Warn("mcp read failed", "read", what, "err", err)
+	return fail(ResultUnavailable, "%s unavailable, retry later", what)
+}
+
+// vikunjaError answers a failed Vikunja read: not found, or unavailable.
+func (s *Server) vikunjaError(what string, err error) *toolError {
+	if upstream.ClassOf(err) == upstream.NotFound {
+		return fail(ResultNotFound, "%s not found in Vikunja", what)
+	}
+	return s.unavailable(what, err)
+}

@@ -1,0 +1,213 @@
+package mcp
+
+import (
+	"bytes"
+	"context"
+	"encoding/json"
+	"io"
+	"log/slog"
+	"net/http"
+	"net/http/httptest"
+	"testing"
+
+	"github.com/jackc/pgx/v5"
+	"github.com/sperano/gordon/internal/event"
+	"github.com/sperano/gordon/internal/store"
+	"github.com/sperano/gordon/internal/upstream"
+)
+
+// ownTask is the Vikunja task the test token is minted for.
+const ownTask = 2080
+
+type gordonRow struct {
+	id  int64
+	row store.TaskRow
+}
+
+// fakeStore serves rows by Vikunja id, relations by Gordon id and one
+// transcript, paged like the store (entries after the cursor, at most
+// limit).
+type fakeStore struct {
+	rows       map[int64]gordonRow
+	relations  map[int64][]store.RelatedTask
+	transcript []store.TranscriptRecord
+	err        error
+	relErr     error
+	// read records the last transcript read's id, after and limit.
+	read [3]int64
+}
+
+func (f *fakeStore) TaskByVikunjaID(_ context.Context, vikunjaID int64) (int64, store.TaskRow, error) {
+	if f.err != nil {
+		return 0, store.TaskRow{}, f.err
+	}
+	r, ok := f.rows[vikunjaID]
+	if !ok {
+		return 0, store.TaskRow{}, pgx.ErrNoRows
+	}
+	return r.id, r.row, nil
+}
+
+func (f *fakeStore) TaskRelationsOf(_ context.Context, id int64) ([]store.RelatedTask, error) {
+	return f.relations[id], f.relErr
+}
+
+func (f *fakeStore) TaskTranscript(_ context.Context, id, after int64, limit int) (int64, []store.TranscriptRecord, error) {
+	f.read = [3]int64{id, after, int64(limit)}
+	if f.relErr != nil {
+		return 0, nil, f.relErr
+	}
+	var out []store.TranscriptRecord
+	for _, e := range f.transcript {
+		if e.ID > after && len(out) < limit {
+			out = append(out, e)
+		}
+	}
+	return 0, out, nil
+}
+
+// fakeVikunja serves tasks, attachment lists and contents by task.
+type fakeVikunja struct {
+	descriptions map[int64]string
+	attachments  map[int64][]upstream.Attachment
+	contents     map[int64][]byte
+	served       string
+	err          error
+	contentErr   error
+	// budget is the last content read's maxBytes.
+	budget int
+}
+
+func (f *fakeVikunja) Task(_ context.Context, id int64) (event.Task, error) {
+	if f.err != nil {
+		return event.Task{}, f.err
+	}
+	return event.Task{ID: id, Description: f.descriptions[id]}, nil
+}
+
+func (f *fakeVikunja) Attachments(_ context.Context, task int64) ([]upstream.Attachment, error) {
+	return f.attachments[task], f.err
+}
+
+func (f *fakeVikunja) AttachmentContent(_ context.Context, _, id int64, maxBytes int) ([]byte, string, error) {
+	f.budget = maxBytes
+	if f.contentErr != nil {
+		return nil, "", f.contentErr
+	}
+	return f.contents[id], f.served, nil
+}
+
+// fixture is a server over fakes: own task 2080 is Gordon task 7, whose
+// parent is 8 (Vikunja 2074) and subtask 9 (Vikunja 2108); 11 (Vikunja
+// 2300) is another subtask of 8, two relations away; 10 is unrelated.
+type fixture struct {
+	t        *testing.T
+	store    *fakeStore
+	vikunja  *fakeVikunja
+	server   *Server
+	token    string
+	observed []string
+}
+
+var (
+	ownRow = store.TaskRow{VikunjaID: ownTask, Project: "gordon", Title: "M1.6", Status: store.StatusRunning,
+		Mode: store.ModeDo, Agent: "claude-opus", Effort: "high", Local: true}
+	parentRow  = store.TaskRow{VikunjaID: 2074, Project: "gordon", Title: "M1", Status: store.StatusBacklog, Mode: store.ModeDo}
+	subtaskRow = store.TaskRow{VikunjaID: 2108, Project: "gordon", Title: "M4.7", Status: store.StatusQueued,
+		Mode: store.ModeDiscuss, Agent: "codex"}
+	// secondHopRow is a subtask of the parent only: two relations away.
+	secondHopRow = store.TaskRow{VikunjaID: 2300, Project: "gordon", Title: "M1.9", Status: store.StatusBacklog, Mode: store.ModeDo}
+)
+
+func newFixture(t *testing.T) *fixture {
+	t.Helper()
+	f := &fixture{t: t,
+		store: &fakeStore{
+			rows: map[int64]gordonRow{ownTask: {7, ownRow}, 2074: {8, parentRow}, 2108: {9, subtaskRow},
+				2200: {10, store.TaskRow{VikunjaID: 2200, Title: "other"}}, 2300: {11, secondHopRow}},
+			relations: map[int64][]store.RelatedTask{
+				7: {{Kind: store.RelatedParent, ID: 8, Row: parentRow}, {Kind: store.RelatedSubtask, ID: 9, Row: subtaskRow}},
+				8: {{Kind: store.RelatedSubtask, ID: 7, Row: ownRow}, {Kind: store.RelatedSubtask, ID: 11, Row: secondHopRow}},
+				9: {{Kind: store.RelatedParent, ID: 7, Row: ownRow}},
+			},
+		},
+		vikunja: &fakeVikunja{descriptions: map[int64]string{ownTask: "<p>Tools</p>", 2074: "<p>M1</p>"}},
+	}
+	k := keyring(t)
+	f.token = k.Mint(ownTask)
+	f.server = New(k, Reads{Store: f.store, Vikunja: f.vikunja}, "abc123",
+		func(tool, result string) { f.observed = append(f.observed, tool+"/"+result) },
+		slog.New(slog.NewTextHandler(io.Discard, nil)))
+	return f
+}
+
+// post sends body with the fixture's token and returns the status and
+// the raw answer.
+func (f *fixture) post(body string) (int, []byte) {
+	f.t.Helper()
+	req := httptest.NewRequest(http.MethodPost, Path, bytes.NewBufferString(body))
+	req.Header.Set("Authorization", "Bearer "+f.token)
+	rec := httptest.NewRecorder()
+	f.server.Handler().ServeHTTP(rec, req)
+	return rec.Code, rec.Body.Bytes()
+}
+
+// rpcAnswer is a decoded JSON-RPC answer.
+type rpcAnswer struct {
+	JSONRPC string          `json:"jsonrpc"`
+	ID      json.RawMessage `json:"id"`
+	Result  json.RawMessage `json:"result"`
+	Error   *rpcError       `json:"error"`
+}
+
+// rpc sends one request and decodes its 200 answer.
+func (f *fixture) rpc(method, params string) rpcAnswer {
+	f.t.Helper()
+	body := `{"jsonrpc":"2.0","id":1,"method":"` + method + `"`
+	if params != "" {
+		body += `,"params":` + params
+	}
+	status, raw := f.post(body + "}")
+	if status != http.StatusOK {
+		f.t.Fatalf("%s: status %d: %s", method, status, raw)
+	}
+	var a rpcAnswer
+	if err := json.Unmarshal(raw, &a); err != nil {
+		f.t.Fatalf("%s: %v: %s", method, err, raw)
+	}
+	if a.JSONRPC != "2.0" || string(a.ID) != "1" {
+		f.t.Fatalf("%s: envelope %s", method, raw)
+	}
+	return a
+}
+
+// toolResult is a decoded tools/call result.
+type toolResult struct {
+	Content           []map[string]any `json:"content"`
+	StructuredContent json.RawMessage  `json:"structuredContent"`
+	IsError           bool             `json:"isError"`
+}
+
+// call runs a tool and decodes its result; it fails on a protocol error.
+func (f *fixture) call(tool, args string) toolResult {
+	f.t.Helper()
+	a := f.rpc("tools/call", `{"name":"`+tool+`","arguments":`+args+`}`)
+	if a.Error != nil {
+		f.t.Fatalf("%s: protocol error %+v", tool, a.Error)
+	}
+	var r toolResult
+	if err := json.Unmarshal(a.Result, &r); err != nil {
+		f.t.Fatal(err)
+	}
+	return r
+}
+
+// callError runs a tool expected to fail and returns its message.
+func (f *fixture) callError(tool, args string) string {
+	f.t.Helper()
+	r := f.call(tool, args)
+	if !r.IsError || len(r.Content) != 1 || r.Content[0]["type"] != "text" {
+		f.t.Fatalf("%s(%s): want one text error, got %+v", tool, args, r)
+	}
+	return r.Content[0]["text"].(string)
+}

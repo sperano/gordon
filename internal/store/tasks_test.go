@@ -307,3 +307,64 @@ func TestTaskByID(t *testing.T) {
 		t.Fatalf("unknown task: %v, want ErrNoTask", err)
 	}
 }
+
+// TestTaskRelationsOf: each stored relation reads from both sides, with
+// the kind as the read task sees it, ordered by kind then id.
+func TestTaskRelationsOf(t *testing.T) {
+	s, _ := storetest.Open(t)
+	rows := []store.TaskRow{taskRow(10, store.StatusRunning), taskRow(11, store.StatusBacklog),
+		taskRow(12, store.StatusDone), taskRow(13, store.StatusQueued), taskRow(14, store.StatusReview),
+		taskRow(15, store.StatusBacklog), taskRow(16, store.StatusBacklog), taskRow(17, store.StatusBacklog)}
+	rows[1].Agent, rows[1].Effort, rows[1].Local = "claude-opus", "high", true
+	rows[3].ManualSteps = true
+	rels := []store.TaskRelation{
+		{Task: 10, Kind: store.RelationParent, Other: 11},    // 10's parent is 11
+		{Task: 12, Kind: store.RelationParent, Other: 10},    // 12 is 10's subtask
+		{Task: 10, Kind: store.RelationBlockedBy, Other: 13}, // 10 blocked by 13
+		{Task: 14, Kind: store.RelationBlockedBy, Other: 10}, // 10 blocks 14
+		// 17 comes from the first side of the query, 15 from the second
+		// and, rewritten below, after 17 in the table: only the id
+		// tie-break orders them.
+		{Task: 10, Kind: store.RelationRelated, Other: 17},
+		{Task: 15, Kind: store.RelationRelated, Other: 10},
+		{Task: 15, Kind: store.RelationRelated, Other: 16}, // not 10's
+	}
+	if _, err := s.SyncTasks(ctx, rows, rels); err != nil {
+		t.Fatal(err)
+	}
+	rows[5].Title = "renamed"
+	if _, err := s.SyncTasks(ctx, rows, rels); err != nil {
+		t.Fatal(err)
+	}
+	ids := map[int64]int64{}
+	for _, r := range rows {
+		id, _, err := s.TaskByVikunjaID(ctx, r.VikunjaID)
+		if err != nil {
+			t.Fatal(err)
+		}
+		ids[r.VikunjaID] = id
+	}
+	got, err := s.TaskRelationsOf(ctx, ids[10])
+	if err != nil {
+		t.Fatal(err)
+	}
+	want := []store.RelatedTask{
+		{Kind: store.RelatedBlockedBy, ID: ids[13], Row: rows[3]},
+		{Kind: store.RelatedBlocking, ID: ids[14], Row: rows[4]},
+		{Kind: store.RelatedParent, ID: ids[11], Row: rows[1]},
+		{Kind: store.RelatedRelated, ID: ids[15], Row: rows[5]},
+		{Kind: store.RelatedRelated, ID: ids[17], Row: rows[7]},
+		{Kind: store.RelatedSubtask, ID: ids[12], Row: rows[2]},
+	}
+	if !reflect.DeepEqual(got, want) {
+		t.Fatalf("TaskRelationsOf = %+v\nwant %+v", got, want)
+	}
+	// The related side of a stored related pair reads it too.
+	got, err = s.TaskRelationsOf(ctx, ids[16])
+	if err != nil || !reflect.DeepEqual(got, []store.RelatedTask{{Kind: store.RelatedRelated, ID: ids[15], Row: rows[5]}}) {
+		t.Fatalf("TaskRelationsOf(16) = %+v, %v", got, err)
+	}
+	if got, err := s.TaskRelationsOf(ctx, ids[16]+100); err != nil || len(got) != 0 {
+		t.Fatalf("unknown task: %+v, %v; want none", got, err)
+	}
+}

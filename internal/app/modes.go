@@ -15,6 +15,7 @@ import (
 	"github.com/sperano/gordon/internal/event"
 	"github.com/sperano/gordon/internal/githubapp"
 	"github.com/sperano/gordon/internal/intake"
+	"github.com/sperano/gordon/internal/mcp"
 	"github.com/sperano/gordon/internal/metrics"
 	"github.com/sperano/gordon/internal/route"
 	"github.com/sperano/gordon/internal/store"
@@ -120,7 +121,11 @@ func Worker(ctx context.Context, cfg config.Worker, log *slog.Logger, onListen O
 	// Vikunja upstream limit bounds their reads together (the lifecycle
 	// writer reads through its own client, under the outbox's limiter).
 	vikunja := vikunjaReader(cfg, m)
-	proc := processor(cfg, s, m, log, projects, vikunja, github)
+	keys, err := mcpKeyring(cfg)
+	if err != nil {
+		return err
+	}
+	proc := processor(cfg, s, m, log, projects, vikunja, github, keys)
 	proc.State.Readiness = readinessReaders(cfg, k, app, vikunja, github)
 	g := newGroup(ctx)
 	if err := start(g, log, ServerAdmin, cfg.AdminAddr, adminServer(admin.Handler()), cfg.ShutdownGrace, onListen); err != nil {
@@ -132,6 +137,10 @@ func Worker(ctx context.Context, cfg config.Worker, log *slog.Logger, onListen O
 		admin.Drain()
 		return nil
 	})
+	if err := startMCP(g, log, cfg, mcp.Reads{Store: s, Vikunja: vikunja}, keys, m, onListen); err != nil {
+		g.cancel()
+		return err
+	}
 	// Before the inbox loop starts: it sets proc.Pushed.
 	startConflictReconcile(g, cfg, s, github, m, log, proc)
 	g.Go(func(ctx context.Context) error {
@@ -198,7 +207,7 @@ func githubReader(cfg config.Worker, m *metrics.Metrics, app *githubapp.App) ups
 }
 
 func processor(cfg config.Worker, s *store.Store, m *metrics.Metrics, log *slog.Logger, projects *worker.Limiter,
-	vikunja upstream.Vikunja, github upstream.GitHub) *worker.Processor {
+	vikunja upstream.Vikunja, github upstream.GitHub, keys *mcp.Keyring) *worker.Processor {
 	p := &worker.Processor{
 		Store: s, Router: route.Router{Config: cfg.Routing},
 		State: worker.StateReader{Config: cfg.Routing, Tasks: vikunja, PRs: github, History: github,
@@ -209,8 +218,12 @@ func processor(cfg config.Worker, s *store.Store, m *metrics.Metrics, log *slog.
 	}
 	if cfg.Kelos != nil {
 		// The task comments a prompt quotes are one more Vikunja read.
-		p.Tasks = dispatch.Preparer{Builder: dispatch.Builder{Routing: cfg.Routing, Config: cfg.Kelos.Dispatch},
-			Comments: vikunja}
+		b := dispatch.Builder{Routing: cfg.Routing, Config: cfg.Kelos.Dispatch}
+		if keys != nil {
+			// A nil *Keyring in the interface would mint with no key.
+			b.MCPTokens = keys
+		}
+		p.Tasks = dispatch.Preparer{Builder: b, Comments: vikunja}
 	}
 	return p
 }

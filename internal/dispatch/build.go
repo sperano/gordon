@@ -43,6 +43,13 @@ func refuse(code, format string, args ...any) error {
 type Builder struct {
 	Routing profile.Config
 	Config  Config
+	// MCPTokens, when set, mints the mcp_token of runs of a task.
+	MCPTokens TokenMinter
+}
+
+// TokenMinter mints the agent MCP token of a Vikunja task (mcp.Keyring).
+type TokenMinter interface {
+	Mint(task int64) string
 }
 
 // Build returns the Task of one run.

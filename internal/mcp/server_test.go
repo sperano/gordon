@@ -1,0 +1,203 @@
+package mcp
+
+import (
+	"bytes"
+	"encoding/json"
+	"net/http"
+	"net/http/httptest"
+	"reflect"
+	"strings"
+	"testing"
+)
+
+func TestRefusesOtherMethods(t *testing.T) {
+	f := newFixture(t)
+	for _, method := range []string{http.MethodGet, http.MethodDelete} {
+		rec := httptest.NewRecorder()
+		req := httptest.NewRequest(method, Path, nil)
+		req.Header.Set("Authorization", "Bearer "+f.token)
+		f.server.Handler().ServeHTTP(rec, req)
+		if rec.Code != http.StatusMethodNotAllowed || rec.Header().Get("Allow") != "POST" ||
+			strings.TrimSpace(rec.Body.String()) != errMethod {
+			t.Errorf("%s: %d allow %q %q", method, rec.Code, rec.Header().Get("Allow"), rec.Body)
+		}
+	}
+}
+
+func TestUnknownPathIsNotFound(t *testing.T) {
+	rec := httptest.NewRecorder()
+	newFixture(t).server.Handler().ServeHTTP(rec, httptest.NewRequest(http.MethodPost, "/v2/other", nil))
+	if rec.Code != http.StatusNotFound {
+		t.Fatalf("status %d", rec.Code)
+	}
+}
+
+func TestRefusesBrowserOrigin(t *testing.T) {
+	f := newFixture(t)
+	req := httptest.NewRequest(http.MethodPost, Path, strings.NewReader(`{}`))
+	req.Header.Set("Authorization", "Bearer "+f.token)
+	req.Header.Set("Origin", "https://evil.example")
+	rec := httptest.NewRecorder()
+	f.server.Handler().ServeHTTP(rec, req)
+	if rec.Code != http.StatusForbidden || strings.TrimSpace(rec.Body.String()) != errOrigin {
+		t.Fatalf("%d %q", rec.Code, rec.Body)
+	}
+}
+
+func TestRefusesMissingOrBadToken(t *testing.T) {
+	f := newFixture(t)
+	for name, header := range map[string]string{
+		"none":       "",
+		"not bearer": "Basic " + f.token,
+		"forged":     "Bearer gmcp1_2080_AAAA",
+	} {
+		req := httptest.NewRequest(http.MethodPost, Path, strings.NewReader(`{}`))
+		if header != "" {
+			req.Header.Set("Authorization", header)
+		}
+		rec := httptest.NewRecorder()
+		f.server.Handler().ServeHTTP(rec, req)
+		if rec.Code != http.StatusUnauthorized || rec.Header().Get("WWW-Authenticate") != `Bearer realm="gordon-mcp"` ||
+			strings.TrimSpace(rec.Body.String()) != errAuth {
+			t.Errorf("%s: %d %q %q", name, rec.Code, rec.Header().Get("WWW-Authenticate"), rec.Body)
+		}
+	}
+}
+
+func TestBusyWhenEverySlotIsTaken(t *testing.T) {
+	f := newFixture(t)
+	for range maxRequests {
+		f.server.slots <- struct{}{}
+	}
+	status, body := f.post(`{"jsonrpc":"2.0","id":1,"method":"ping"}`)
+	if status != http.StatusServiceUnavailable || strings.TrimSpace(string(body)) != errBusy {
+		t.Fatalf("%d %q", status, body)
+	}
+}
+
+func TestServedRequestsFreeTheirSlot(t *testing.T) {
+	f := newFixture(t)
+	for i := range maxRequests + 1 {
+		if status, body := f.post(`{"jsonrpc":"2.0","id":1,"method":"ping"}`); status != http.StatusOK {
+			t.Fatalf("request %d: %d %q", i, status, body)
+		}
+	}
+}
+
+func TestRefusesLargeBody(t *testing.T) {
+	status, body := newFixture(t).post(`{"jsonrpc":"2.0","id":1,"method":"ping","params":{"x":"` +
+		strings.Repeat("a", maxBody) + `"}}`)
+	if status != http.StatusRequestEntityTooLarge || strings.TrimSpace(string(body)) != errTooLarge {
+		t.Fatalf("%d %q", status, body)
+	}
+}
+
+func TestMalformedMessages(t *testing.T) {
+	f := newFixture(t)
+	for name, c := range map[string]struct {
+		body string
+		code int
+		msg  string
+	}{
+		"batch":       {`[{"jsonrpc":"2.0","id":1,"method":"ping"}]`, codeInvalidRequest, errBatch},
+		"not json":    {`{`, codeParse, "parse error"},
+		"old version": {`{"jsonrpc":"1.0","id":1,"method":"ping"}`, codeInvalidRequest, "jsonrpc must be 2.0"},
+		"null id":     {`{"jsonrpc":"2.0","id":null,"method":"ping"}`, codeInvalidRequest, "id must be a string or a number"},
+		"object id":   {`{"jsonrpc":"2.0","id":{},"method":"ping"}`, codeInvalidRequest, "id must be a string or a number"},
+	} {
+		status, raw := f.post(c.body)
+		var a rpcAnswer
+		if err := json.Unmarshal(raw, &a); err != nil {
+			t.Fatalf("%s: %v %s", name, err, raw)
+		}
+		if status != http.StatusBadRequest || string(a.ID) != "null" || a.Error == nil ||
+			a.Error.Code != c.code || a.Error.Message != c.msg {
+			t.Errorf("%s: %d %s", name, status, raw)
+		}
+	}
+}
+
+func TestNotificationsAndResponsesGetNoAnswer(t *testing.T) {
+	f := newFixture(t)
+	for _, body := range []string{`{"jsonrpc":"2.0","method":"notifications/initialized"}`,
+		`{"jsonrpc":"2.0","result":{}}`, `{"jsonrpc":"2.0","id":4,"result":{}}`,
+		`{"jsonrpc":"2.0","id":"s-1","error":{"code":-32601,"message":"no"}}`} {
+		status, raw := f.post(body)
+		if status != http.StatusAccepted || len(raw) != 0 {
+			t.Errorf("%s: %d %q", body, status, raw)
+		}
+	}
+}
+
+func TestStringIDIsEchoed(t *testing.T) {
+	status, raw := newFixture(t).post(`{"jsonrpc":"2.0","id":"a-1","method":"ping"}`)
+	if status != http.StatusOK || strings.TrimSpace(string(raw)) != `{"jsonrpc":"2.0","id":"a-1","result":{}}` {
+		t.Fatalf("%d %s", status, raw)
+	}
+}
+
+func TestInitializeNegotiatesTheVersion(t *testing.T) {
+	f := newFixture(t)
+	for requested, want := range map[string]string{"2025-03-26": "2025-03-26", "2024-11-05": "2024-11-05",
+		"2099-01-01": "2025-06-18", "": "2025-06-18"} {
+		a := f.rpc("initialize", `{"protocolVersion":"`+requested+`","capabilities":{},"clientInfo":{"name":"c"}}`)
+		var got map[string]any
+		if err := json.Unmarshal(a.Result, &got); err != nil {
+			t.Fatal(err)
+		}
+		wantResult := map[string]any{"protocolVersion": want,
+			"capabilities": map[string]any{"tools": map[string]any{"listChanged": false}},
+			"serverInfo":   map[string]any{"name": "gordon", "version": "abc123"},
+			"instructions": instructions}
+		if !reflect.DeepEqual(got, wantResult) {
+			t.Errorf("%q: %v", requested, got)
+		}
+	}
+}
+
+func TestUnknownMethod(t *testing.T) {
+	a := newFixture(t).rpc("resources/list", "")
+	if a.Error == nil || a.Error.Code != codeMethodNotFound || a.Error.Message != "method not found: resources/list" {
+		t.Fatalf("%+v", a.Error)
+	}
+}
+
+func TestToolsListNamesEveryToolReadOnly(t *testing.T) {
+	a := newFixture(t).rpc("tools/list", "")
+	var got struct {
+		Tools []struct {
+			Name        string         `json:"name"`
+			InputSchema map[string]any `json:"inputSchema"`
+			Annotations map[string]any `json:"annotations"`
+		} `json:"tools"`
+	}
+	if err := json.Unmarshal(a.Result, &got); err != nil {
+		t.Fatal(err)
+	}
+	var names []string
+	for _, tl := range got.Tools {
+		names = append(names, tl.Name)
+		if tl.Annotations["readOnlyHint"] != true || tl.InputSchema["type"] != "object" ||
+			tl.InputSchema["additionalProperties"] != false {
+			t.Errorf("%s: %v %v", tl.Name, tl.Annotations, tl.InputSchema)
+		}
+	}
+	want := []string{"get_task", "read_transcript", "list_relations", "list_subtasks", "list_attachments", "get_attachment"}
+	if !reflect.DeepEqual(names, want) {
+		t.Fatalf("tools %v, want %v", names, want)
+	}
+	if req := got.Tools[5].InputSchema["required"]; !reflect.DeepEqual(req, []any{"attachment_id"}) {
+		t.Fatalf("get_attachment required %v", req)
+	}
+}
+
+func TestAnswersAreJSONAndNotCached(t *testing.T) {
+	f := newFixture(t)
+	req := httptest.NewRequest(http.MethodPost, Path, bytes.NewBufferString(`{"jsonrpc":"2.0","id":1,"method":"ping"}`))
+	req.Header.Set("Authorization", "Bearer "+f.token)
+	rec := httptest.NewRecorder()
+	f.server.Handler().ServeHTTP(rec, req)
+	if rec.Header().Get("Content-Type") != "application/json" || rec.Header().Get("Cache-Control") != "no-store" {
+		t.Fatalf("headers %v", rec.Header())
+	}
+}
