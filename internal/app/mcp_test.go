@@ -1,0 +1,137 @@
+package app
+
+import (
+	"context"
+	"io"
+	"log/slog"
+	"net"
+	"net/http"
+	"strings"
+	"testing"
+
+	"github.com/prometheus/client_golang/prometheus/testutil"
+	"github.com/sperano/gordon/internal/config"
+	"github.com/sperano/gordon/internal/dispatch"
+	"github.com/sperano/gordon/internal/mcp"
+	"github.com/sperano/gordon/internal/metrics"
+	"github.com/sperano/gordon/internal/upstream"
+	"github.com/sperano/gordon/internal/worker"
+)
+
+var mcpKey = []byte(strings.Repeat("m", mcp.MinKeyBytes))
+
+func TestMCPKeyringOnlyWithAKey(t *testing.T) {
+	if k, err := mcpKeyring(config.Worker{}); k != nil || err != nil {
+		t.Fatalf("no key: %v, %v", k, err)
+	}
+	k, err := mcpKeyring(config.Worker{MCP: config.MCP{Key: mcpKey}})
+	if err != nil || k == nil {
+		t.Fatalf("key: %v, %v", k, err)
+	}
+	if task, err := k.Verify(k.Mint(5)); err != nil || task != 5 {
+		t.Fatalf("Verify = %d, %v", task, err)
+	}
+}
+
+// preparer is the processor's Task preparer.
+func preparer(t *testing.T, keys *mcp.Keyring) dispatch.Preparer {
+	t.Helper()
+	cfg := config.Worker{Kelos: &config.Kelos{}}
+	p := processor(cfg, nil, metrics.New(), slog.New(slog.DiscardHandler), &worker.Limiter{}, upstream.Vikunja{},
+		upstream.GitHub{}, keys)
+	prep, ok := p.Tasks.(dispatch.Preparer)
+	if !ok {
+		t.Fatalf("Tasks %T", p.Tasks)
+	}
+	return prep
+}
+
+func TestProcessorMintsTokensWithAKeyring(t *testing.T) {
+	k, err := mcp.NewKeyring(mcpKey)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if got := preparer(t, k).Builder.MCPTokens; got != k {
+		t.Fatalf("MCPTokens %v, want the keyring", got)
+	}
+	if got := preparer(t, nil).Builder.MCPTokens; got != nil {
+		t.Fatalf("MCPTokens %#v without a keyring, want nil", got)
+	}
+}
+
+func TestStartMCPServesAndCountsCalls(t *testing.T) {
+	k, err := mcp.NewKeyring(mcpKey)
+	if err != nil {
+		t.Fatal(err)
+	}
+	m := metrics.New()
+	g := newGroup(context.Background())
+	var addr net.Addr
+	cfg := config.Worker{MCP: config.MCP{ListenAddr: "127.0.0.1:0", Key: mcpKey}, ShutdownGrace: testGrace}
+	err = startMCP(g, slog.New(slog.DiscardHandler), cfg, mcp.Reads{}, k, m, func(name string, a net.Addr) {
+		if name == ServerMCP {
+			addr = a
+		}
+	})
+	if err != nil || addr == nil {
+		t.Fatalf("startMCP: %v, addr %v", err, addr)
+	}
+	defer func() {
+		g.cancel()
+		if err := g.Wait(); err != nil {
+			t.Error(err)
+		}
+	}()
+	req, err := http.NewRequest(http.MethodPost, "http://"+addr.String()+mcp.Path,
+		strings.NewReader(`{"jsonrpc":"2.0","id":1,"method":"tools/call","params":{"name":"nope"}}`))
+	if err != nil {
+		t.Fatal(err)
+	}
+	req.Header.Set("Authorization", "Bearer "+k.Mint(5))
+	resp, err := http.DefaultClient.Do(req)
+	if err != nil {
+		t.Fatal(err)
+	}
+	body, _ := io.ReadAll(resp.Body)
+	resp.Body.Close()
+	if resp.StatusCode != http.StatusOK || !strings.Contains(string(body), `"message":"unknown tool: nope"`) {
+		t.Fatalf("%d %s", resp.StatusCode, body)
+	}
+	if got := testutil.ToFloat64(m.MCPCalls.WithLabelValues(metrics.Other, mcp.ResultInvalid)); got != 1 {
+		t.Fatalf("mcp_tool_calls_total{other,invalid} = %v", got)
+	}
+}
+
+func TestStartMCPWithoutListenerServesNothing(t *testing.T) {
+	k, err := mcp.NewKeyring(mcpKey)
+	if err != nil {
+		t.Fatal(err)
+	}
+	g := newGroup(context.Background())
+	listened := false
+	err = startMCP(g, slog.New(slog.DiscardHandler), config.Worker{MCP: config.MCP{Key: mcpKey}}, mcp.Reads{}, k,
+		metrics.New(), func(string, net.Addr) { listened = true })
+	g.cancel()
+	if err != nil || listened || g.Wait() != nil {
+		t.Fatalf("err %v, listened %v", err, listened)
+	}
+}
+
+func TestStartMCPReportsABusyAddress(t *testing.T) {
+	ln, err := net.Listen("tcp", "127.0.0.1:0")
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer ln.Close()
+	k, err := mcp.NewKeyring(mcpKey)
+	if err != nil {
+		t.Fatal(err)
+	}
+	g := newGroup(context.Background())
+	defer g.cancel()
+	cfg := config.Worker{MCP: config.MCP{ListenAddr: ln.Addr().String(), Key: mcpKey}}
+	err = startMCP(g, slog.New(slog.DiscardHandler), cfg, mcp.Reads{}, k, metrics.New(), nil)
+	if err == nil || !strings.HasPrefix(err.Error(), "mcp listener: ") {
+		t.Fatalf("err %v", err)
+	}
+}

@@ -79,6 +79,19 @@
       "task_id": 4110,
       "entry": 1,
       "in_doing": true
+    },
+    "projection": {
+      "family": "vikunja-projection",
+      "project": "hollingsworth",
+      "outcome": "act",
+      "actions": [
+        {
+          "key": "project-status:vikunja/task/4110:queued",
+          "kind": "project-status",
+          "target": "vikunja/task/4110",
+          "value": "queued"
+        }
+      ]
     }
   }
 }

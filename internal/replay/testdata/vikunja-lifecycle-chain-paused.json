@@ -110,6 +110,19 @@
       "task_id": 4340,
       "entry": 0,
       "in_doing": false
+    },
+    "projection": {
+      "family": "vikunja-projection",
+      "project": "hollingsworth",
+      "outcome": "act",
+      "actions": [
+        {
+          "key": "project-status:vikunja/task/4340:running",
+          "kind": "project-status",
+          "target": "vikunja/task/4340",
+          "value": "running"
+        }
+      ]
     }
   }
 }

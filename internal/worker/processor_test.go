@@ -356,6 +356,7 @@ func TestGordonFamilyWithNothingQueuedIsNotExecuted(t *testing.T) {
 	e.accept(t, storedDelivery(t, event.SourceVikunja, nil, implementBody))
 	idle := eligible()
 	idle.Buckets = []string{"To-Do"}
+	idle.Labels = append(idle.Labels, "gordon:backlog") // no projection to queue
 	e.tasks.tasks[implementTaskID] = idle
 	e.tick(t)
 	if n := e.count(t, `SELECT count(*) FROM actions`) + e.count(t, `SELECT count(*) FROM runs`); n != 0 {
@@ -409,7 +410,9 @@ func TestPreparerRejectIsRecorded(t *testing.T) {
 	p := &rejecting{}
 	e.proc.Tasks = p
 	id := e.accept(t, storedDelivery(t, event.SourceVikunja, nil, implementBody))
-	e.tasks.tasks[implementTaskID] = eligible()
+	shown := eligible()
+	shown.Labels = append(shown.Labels, "gordon:running") // no projection to queue
+	e.tasks.tasks[implementTaskID] = shown
 	e.tick(t)
 	dec := recorded(t, e, id)
 	if p.calls != 1 || dec.Outcome != route.Reject || dec.Families[0].Reason != "task-spec-x" ||

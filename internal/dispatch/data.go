@@ -40,7 +40,11 @@ type Input struct {
 //     Payload.Review.ID, Payload.PullRequest.Head.SHA (and .GetSHA),
 //     Payload.PullRequest.Head.Ref, Payload.PullRequest.Base.Ref;
 //   - pr-conflict, the conflict dispatch's fields: id and ID (the
-//     episode), number, title, url, base_ref, base_sha, head_sha.
+//     episode), number, title, url, base_ref, base_sha, head_sha;
+//   - runs of a task (a Vikunja task id in the identity) when the
+//     Builder mints MCP tokens: mcp_token, the task's token for Gordon's
+//     agent MCP server (internal/mcp). Unset otherwise, so a template
+//     naming it fails to build rather than render an empty token.
 type Data map[string]any
 
 func (b Builder) data(in Input, proj profile.Project) Data {
@@ -51,6 +55,9 @@ func (b Builder) data(in Input, proj profile.Project) Data {
 		"short_variant": run.ShortVariant(id.Variant),
 		"reviewer":      id.Reviewer, "profile": prof.Profile, "mode": string(prof.Mode), "model": prof.Model,
 		"effort": prof.Effort, "branch": in.Run.Branch, "Branch": in.Run.Branch,
+	}
+	if b.MCPTokens != nil && id.TaskID > 0 {
+		d["mcp_token"] = b.MCPTokens.Mint(id.TaskID)
 	}
 	switch {
 	case in.Event.Vikunja != nil:

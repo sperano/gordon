@@ -222,3 +222,11 @@ func (w *Writer) CreateTask(ctx context.Context, project int64, title, descripti
 	}
 	return t, err
 }
+
+// CreateLabel creates a label titled title, owned by Gordon's user
+// (Vikunja creates with PUT).
+func (w *Writer) CreateLabel(ctx context.Context, title string) (Label, error) {
+	var l Label
+	err := w.do(ctx, http.MethodPut, "/labels", nil, map[string]string{"title": title}, &l)
+	return l, err
+}

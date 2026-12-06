@@ -80,6 +80,19 @@
       "task_id": 5005,
       "entry": 0,
       "in_doing": false
+    },
+    "projection": {
+      "family": "vikunja-projection",
+      "project": "dotfiles",
+      "outcome": "act",
+      "actions": [
+        {
+          "key": "project-status:vikunja/task/5005:done",
+          "kind": "project-status",
+          "target": "vikunja/task/5005",
+          "value": "done"
+        }
+      ]
     }
   }
 }

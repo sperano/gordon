@@ -191,23 +191,36 @@ func prepared(t *testing.T, cfg dispatch.Config, s sample, family run.Family) (r
 // preparedWith is prepared with the routing configuration routing.
 func preparedWith(t *testing.T, routing profile.Config, cfg dispatch.Config, s sample, family run.Family) (route.Run, route.FamilyDecision) {
 	t.Helper()
-	dec := route.Router{Config: routing}.DecideAuthenticated(s.delivery, s.state, ledger{})
+	return preparedBy(t, dispatch.Builder{Routing: routing, Config: cfg}, s, family)
+}
+
+// preparedBy is prepared with the Builder b.
+func preparedBy(t *testing.T, b dispatch.Builder, s sample, family run.Family) (route.Run, route.FamilyDecision) {
+	t.Helper()
+	fd := decided(t, b, s, family)
+	if len(fd.Runs) != 1 {
+		t.Fatalf("%s: %s %s with %d runs", family, fd.Outcome, fd.Reason, len(fd.Runs))
+	}
+	return fd.Runs[0], fd
+}
+
+// decided is the family decision of s with its Tasks built by b.
+func decided(t *testing.T, b dispatch.Builder, s sample, family run.Family) route.FamilyDecision {
+	t.Helper()
+	dec := route.Router{Config: b.Routing}.DecideAuthenticated(s.delivery, s.state, ledger{})
 	ev, err := event.Parse(s.delivery)
 	if err != nil {
 		t.Fatal(err)
 	}
-	p := dispatch.Preparer{Builder: dispatch.Builder{Routing: routing, Config: cfg}, Comments: fakeComments(comments)}
+	p := dispatch.Preparer{Builder: b, Comments: fakeComments(comments)}
 	p.Prepare(context.Background(), inboxID, ev, s.state, &dec)
 	for _, fd := range dec.Families {
 		if fd.Family == family {
-			if len(fd.Runs) != 1 {
-				t.Fatalf("%s: %s %s with %d runs", family, fd.Outcome, fd.Reason, len(fd.Runs))
-			}
-			return fd.Runs[0], fd
+			return fd
 		}
 	}
 	t.Fatalf("no %s family in %+v", family, dec)
-	return route.Run{}, route.FamilyDecision{}
+	return route.FamilyDecision{}
 }
 
 // TestTasksMatchGoldens builds each permission mode's Task and compares it

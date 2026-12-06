@@ -131,7 +131,8 @@ func doing(id int64, variant string, labels ...string) event.Task {
 // state) and decides it; it returns the run name.
 func (e *env) implement(t *testing.T, id int64, variant string) string {
 	t.Helper()
-	task := doing(id, variant)
+	// Its status label shown, the decision queues the submission alone.
+	task := doing(id, variant, "gordon:running")
 	e.tasks.mu.Lock()
 	e.tasks.m[id] = task
 	e.tasks.mu.Unlock()

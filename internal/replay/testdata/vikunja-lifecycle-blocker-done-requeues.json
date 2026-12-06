@@ -107,6 +107,19 @@
       "task_id": 5000,
       "entry": 0,
       "in_doing": false
+    },
+    "projection": {
+      "family": "vikunja-projection",
+      "project": "hollingsworth",
+      "outcome": "act",
+      "actions": [
+        {
+          "key": "project-status:vikunja/task/5000:done",
+          "kind": "project-status",
+          "target": "vikunja/task/5000",
+          "value": "done"
+        }
+      ]
     }
   }
 }

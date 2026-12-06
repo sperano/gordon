@@ -42,30 +42,9 @@ func Derive(cfg profile.Config, proj profile.Project, t event.Task) (store.TaskR
 	return row, Relations(t)
 }
 
-// Status is t's status, by precedence: won't do (its label), done,
-// waiting on you (action-needed), review (the Review bucket or an open
-// PR), queued (the queued label, or started with open blockers), running
-// (in progress or in Doing), else backlog.
+// Status is t's status (route.TaskStatus) as a row status.
 func Status(p profile.Policy, t event.Task) store.TaskStatus {
-	has := func(label string) bool { return label != "" && t.HasLabel(label) }
-	in := func(bucket string) bool { return bucket != "" && t.InBucket(bucket) }
-	started := has(p.InProgressLabel) || in(p.DoingBucket)
-	switch {
-	case t.HasLabel(WontDoLabel):
-		return store.StatusWontDo
-	case t.Done:
-		return store.StatusDone
-	case has(p.ActionNeededLabel):
-		return store.StatusWaitingOnYou
-	case in(p.ReviewBucket) || has(p.PROpenLabel):
-		return store.StatusReview
-	case has(p.QueuedLabel) || (started && len(t.OpenBlockers()) > 0):
-		return store.StatusQueued
-	case started:
-		return store.StatusRunning
-	default:
-		return store.StatusBacklog
-	}
+	return store.TaskStatus(route.TaskStatus(p, t))
 }
 
 // Agent is t's first assignee that is an agent variant, "" for none.

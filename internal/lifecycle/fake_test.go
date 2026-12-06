@@ -44,6 +44,9 @@ type fakeVikunja struct {
 	// refuseLabelAdds answers the i-th label add 503, unapplied, when
 	// its i-th value is true.
 	refuseLabelAdds []bool
+	// refuse answers every request of a method and path ("DELETE
+	// /tasks/5/labels/21") 503, unapplied.
+	refuse map[string]bool
 	// refuseLabelLists answers that many label lists 503.
 	refuseLabelLists int
 	// createDropsAssignees creates tasks without the assignees asked for.
@@ -66,7 +69,7 @@ type fakeVikunja struct {
 func newFake(t *testing.T) *fakeVikunja {
 	f := &fakeVikunja{tasks: map[int64]*Task{}, views: map[int64][]View{}, buckets: map[int64][]Bucket{},
 		users: map[int64][]User{}, comments: map[int64][]Comment{}, reactions: map[int64]map[string][]User{},
-		taskReactions: map[int64]map[string][]User{}, nextID: 1000, failNext: map[string]bool{},
+		taskReactions: map[int64]map[string][]User{}, nextID: 1000, failNext: map[string]bool{}, refuse: map[string]bool{},
 		refuseReactions: map[string]int{}}
 	f.Server = httptest.NewServer(http.HandlerFunc(f.serve))
 	t.Cleanup(f.Close)
@@ -95,6 +98,7 @@ var routes = []fakeRoute{
 	{"DELETE", regexp.MustCompile(`^/tasks/(\d+)/labels/(\d+)$`), (*fakeVikunja).removeLabel},
 	{"PUT", regexp.MustCompile(`^/tasks/(\d+)/assignees$`), (*fakeVikunja).assign},
 	{"GET", regexp.MustCompile(`^/labels$`), (*fakeVikunja).listLabels},
+	{"PUT", regexp.MustCompile(`^/labels$`), (*fakeVikunja).createLabel},
 	{"GET", regexp.MustCompile(`^/projects/(\d+)/views$`), (*fakeVikunja).listViews},
 	{"GET", regexp.MustCompile(`^/projects/(\d+)/views/(\d+)/buckets$`), (*fakeVikunja).listBuckets},
 	{"POST", regexp.MustCompile(`^/projects/(\d+)/views/(\d+)/buckets/(\d+)/tasks$`), (*fakeVikunja).move},
@@ -122,6 +126,10 @@ func (f *fakeVikunja) serve(w http.ResponseWriter, r *http.Request) {
 		}
 		if r.Method != http.MethodGet {
 			f.writes = append(f.writes, r.Method+" "+r.URL.Path)
+		}
+		if f.refuse[r.Method+" "+r.URL.Path] {
+			http.Error(w, "unavailable", http.StatusServiceUnavailable)
+			return
 		}
 		key := r.Method + " " + rt.re.String()
 		rt.fn(f, w, r, ids)
@@ -260,6 +268,15 @@ func (f *fakeVikunja) listLabels(w http.ResponseWriter, r *http.Request, _ []int
 	}
 	s := r.URL.Query().Get("s")
 	reply(w, paged(r, slices.DeleteFunc(slices.Clone(f.labels), func(l Label) bool { return !strings.Contains(l.Title, s) })))
+}
+
+func (f *fakeVikunja) createLabel(w http.ResponseWriter, r *http.Request, _ []int64) {
+	var body struct{ Title string }
+	json.NewDecoder(r.Body).Decode(&body) //nolint:errcheck // test server
+	f.nextID++
+	l := Label{ID: f.nextID, Title: body.Title, CreatedBy: User{ID: 80, Username: gordon}}
+	f.labels = append(f.labels, l)
+	reply(w, l)
 }
 
 func (f *fakeVikunja) listViews(w http.ResponseWriter, _ *http.Request, ids []int64) {
