@@ -97,3 +97,20 @@ func TestWarnRemoved(t *testing.T) {
 		})
 	}
 }
+
+func TestWarnRemovedReceiverSettings(t *testing.T) {
+	for names, want := range map[string]string{
+		"":                     "",
+		"GORDON_V2_TOKEN_FILE": `{"level":"WARN","msg":"ignoring removed settings","settings":["GORDON_V2_TOKEN_FILE"]}` + "\n",
+	} {
+		var logs bytes.Buffer
+		var deprecated []string
+		if names != "" {
+			deprecated = []string{names}
+		}
+		warnRemovedSettings(untimedLog(&logs), deprecated)
+		if logs.String() != want {
+			t.Errorf("removed %q: logged %q, want %q", names, logs.String(), want)
+		}
+	}
+}

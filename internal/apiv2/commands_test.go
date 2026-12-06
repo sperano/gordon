@@ -49,14 +49,14 @@ func (f *fakeTasks) Accept(_ context.Context, d store.Delivery) (int64, bool, er
 
 func tasksAPI(t *testing.T, f *fakeTasks) *API {
 	t.Helper()
-	return New(&fakeSchema{}, testBuild).WithTasks(TasksConfig{Store: f, TokenFile: tokenFile(t, testToken)})
+	return New(&fakeSchema{}, testBuild).WithOwner(testOwner).WithTasks(TasksConfig{Store: f})
 }
 
 const commandsPath = "/v2/tasks/7/commands"
 
 func postCommand(api *API, path, key, body string) *httptest.ResponseRecorder {
 	req := httptest.NewRequest(http.MethodPost, path, strings.NewReader(body))
-	req.Header.Set("Authorization", bearer)
+	req.Header.Set(HeaderUsername, testOwner)
 	if key != "" {
 		req.Header.Set(IdempotencyKeyHeader, key)
 	}
@@ -66,15 +66,15 @@ func postCommand(api *API, path, key, body string) *httptest.ResponseRecorder {
 }
 
 func TestTaskStatus(t *testing.T) {
-	rec := send(tasksAPI(t, &fakeTasks{}).Handler(), http.MethodGet, "/v2/tasks/7", bearer, "")
+	rec := send(tasksAPI(t, &fakeTasks{}).Handler(), http.MethodGet, "/v2/tasks/7", testOwner, "")
 	check(t, rec, http.StatusOK, `{"task_id":7,"vikunja_task_id":2077,"project":"gordon","title":"M1.4",`+
 		`"status":"running","mode":"do","agent":"claude-opus","effort":"high","local":true,"manual_steps":true}`+"\n")
 }
 
 func TestTaskStatusStoreAnswers(t *testing.T) {
-	check(t, send(tasksAPI(t, &fakeTasks{}).Handler(), http.MethodGet, "/v2/tasks/8", bearer, ""),
+	check(t, send(tasksAPI(t, &fakeTasks{}).Handler(), http.MethodGet, "/v2/tasks/8", testOwner, ""),
 		http.StatusNotFound, `{"error":"no such task"}`+"\n")
-	check(t, send(tasksAPI(t, &fakeTasks{readErr: errors.New("down")}).Handler(), http.MethodGet, "/v2/tasks/7", bearer, ""),
+	check(t, send(tasksAPI(t, &fakeTasks{readErr: errors.New("down")}).Handler(), http.MethodGet, "/v2/tasks/7", testOwner, ""),
 		http.StatusServiceUnavailable, `{"error":"database unavailable"}`+"\n")
 }
 
@@ -177,23 +177,23 @@ func TestCommandDatabaseFailures(t *testing.T) {
 	}
 }
 
-func TestTaskRoutesAuthorization(t *testing.T) {
-	api := tasksAPI(t, &fakeTasks{})
+func TestTaskRoutesIdentity(t *testing.T) {
+	f := &fakeTasks{}
+	api := tasksAPI(t, f)
 	for _, r := range []struct{ method, path string }{{http.MethodGet, "/v2/tasks/7"}, {http.MethodPost, commandsPath}} {
-		rec := send(api.Handler(), r.method, r.path, "Bearer wrong", `{"command":"start"}`)
-		check(t, rec, http.StatusUnauthorized, `{"error":"unauthorized"}`+"\n")
-		if got := rec.Header().Get("WWW-Authenticate"); got != "Bearer" {
-			t.Errorf("%s %s challenge %q, want Bearer", r.method, r.path, got)
-		}
+		check(t, send(api.Handler(), r.method, r.path, "", `{"command":"start"}`),
+			http.StatusUnauthorized, `{"error":"`+ErrNoIdentity+`"}`+"\n")
+		check(t, send(api.Handler(), r.method, r.path, "mallory", `{"command":"start"}`),
+			http.StatusForbidden, `{"error":"`+ErrForbidden+`"}`+"\n")
 	}
-	unreadable := New(&fakeSchema{}, testBuild).WithTasks(TasksConfig{Store: &fakeTasks{}, TokenFile: "/nonexistent"})
-	check(t, send(unreadable.Handler(), http.MethodGet, "/v2/tasks/7", bearer, ""),
-		http.StatusServiceUnavailable, `{"error":"task API not configured"}`+"\n")
+	if len(f.accepted) != 0 {
+		t.Errorf("a refused command was stored: %+v", f.accepted)
+	}
 }
 
 func TestTaskRoutesNotConfigured(t *testing.T) {
-	api := New(&fakeSchema{}, testBuild)
-	check(t, send(api.Handler(), http.MethodGet, "/v2/tasks/7", bearer, ""),
+	api := New(&fakeSchema{}, testBuild).WithOwner(testOwner)
+	check(t, send(api.Handler(), http.MethodGet, "/v2/tasks/7", testOwner, ""),
 		http.StatusServiceUnavailable, `{"error":"task API not configured"}`+"\n")
 	check(t, postCommand(api, commandsPath, "k", `{"command":"start"}`),
 		http.StatusServiceUnavailable, `{"error":"task API not configured"}`+"\n")
@@ -206,7 +206,7 @@ func TestTaskRoutesMethods(t *testing.T) {
 		{http.MethodGet, commandsPath, "POST"},
 	}
 	for _, c := range cases {
-		rec := send(api.Handler(), c.method, c.path, bearer, "")
+		rec := send(api.Handler(), c.method, c.path, testOwner, "")
 		check(t, rec, http.StatusMethodNotAllowed, `{"error":"method not allowed"}`+"\n")
 		if got := rec.Header().Get("Allow"); got != c.allow {
 			t.Errorf("%s %s Allow %q, want %q", c.method, c.path, got, c.allow)

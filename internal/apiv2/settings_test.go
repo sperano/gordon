@@ -5,8 +5,6 @@ import (
 	"errors"
 	"net/http"
 	"net/http/httptest"
-	"os"
-	"path/filepath"
 	"reflect"
 	"strings"
 	"testing"
@@ -16,7 +14,8 @@ import (
 	"github.com/sperano/gordon/internal/store"
 )
 
-const testToken = "s3cret"
+// testOwner is the configured owner, the only accepted caller.
+const testOwner = "eric"
 
 var testUpdated = time.Date(2026, 12, 6, 10, 0, 0, 0, time.UTC)
 
@@ -65,25 +64,16 @@ func seeded() store.ProjectSettings {
 		DefaultEffort: "medium", Reviewers: []string{"pr-challenger"}, ConcurrencySlots: 2, UpdatedAt: testUpdated}
 }
 
-func tokenFile(t *testing.T, content string) string {
-	t.Helper()
-	path := filepath.Join(t.TempDir(), "token")
-	if err := os.WriteFile(path, []byte(content), 0o600); err != nil {
-		t.Fatal(err)
-	}
-	return path
-}
-
 func settingsAPI(t *testing.T, f *fakeSettings) *API {
 	t.Helper()
-	return New(&fakeSchema{}, testBuild).WithSettings(SettingsConfig{Store: f, Routing: routing(),
-		TokenFile: tokenFile(t, testToken+"\n")})
+	return New(&fakeSchema{}, testBuild).WithOwner(testOwner).WithSettings(SettingsConfig{Store: f, Routing: routing()})
 }
 
-func send(h http.Handler, method, path, auth, body string) *httptest.ResponseRecorder {
+// send sends a request as user, without the identity header when "".
+func send(h http.Handler, method, path, user, body string) *httptest.ResponseRecorder {
 	req := httptest.NewRequest(method, path, strings.NewReader(body))
-	if auth != "" {
-		req.Header.Set("Authorization", auth)
+	if user != "" {
+		req.Header.Set(HeaderUsername, user)
 	}
 	rec := httptest.NewRecorder()
 	h.ServeHTTP(rec, req)
@@ -92,9 +82,8 @@ func send(h http.Handler, method, path, auth, body string) *httptest.ResponseRec
 
 const (
 	settingsPath = "/v2/projects/gordon/settings"
-	bearer       = "Bearer " + testToken
 	seededBody   = `{"project":"gordon","default_agent":"claude-opus","default_mode":"do","default_effort":"medium",` +
-		`"reviewers":["pr-challenger"],"concurrency_slots":2,"updated_at":"2026-12-06T10:00:00Z"}` + "\n"
+		`"reviewers":["pr-challenger"],"concurrency_slots":2,"updated_at":"2026-12-06T10:00:00Z","updated_by":""}` + "\n"
 	editBody = `{"default_agent":"claude-fable","default_mode":"discuss","default_effort":"",` +
 		`"reviewers":["pr-challenger","idiomatic-go"],"concurrency_slots":0}`
 )
@@ -111,15 +100,15 @@ func check(t *testing.T, rec *httptest.ResponseRecorder, status int, body string
 
 func TestSettingsGet(t *testing.T) {
 	h := settingsAPI(t, &fakeSettings{row: seeded()}).Handler()
-	check(t, send(h, http.MethodGet, settingsPath, bearer, ""), http.StatusOK, seededBody)
-	check(t, send(h, http.MethodGet, "/v2/projects/other/settings", bearer, ""), http.StatusNotFound,
+	check(t, send(h, http.MethodGet, settingsPath, testOwner, ""), http.StatusOK, seededBody)
+	check(t, send(h, http.MethodGet, "/v2/projects/other/settings", testOwner, ""), http.StatusNotFound,
 		`{"error":"project has no settings"}`+"\n")
 }
 
 func TestSettingsGetWithoutReviewersAnswersAnEmptyList(t *testing.T) {
 	row := seeded()
 	row.Reviewers = nil
-	rec := send(settingsAPI(t, &fakeSettings{row: row}).Handler(), http.MethodGet, settingsPath, bearer, "")
+	rec := send(settingsAPI(t, &fakeSettings{row: row}).Handler(), http.MethodGet, settingsPath, testOwner, "")
 	if !strings.Contains(rec.Body.String(), `"reviewers":[]`) {
 		t.Fatalf("body %q, want an empty reviewer list", rec.Body.String())
 	}
@@ -128,23 +117,23 @@ func TestSettingsGetWithoutReviewersAnswersAnEmptyList(t *testing.T) {
 func TestSettingsDatabaseFailure(t *testing.T) {
 	h := settingsAPI(t, &fakeSettings{row: seeded(), err: errors.New("down")}).Handler()
 	want := `{"error":"database unavailable"}` + "\n"
-	check(t, send(h, http.MethodGet, settingsPath, bearer, ""), http.StatusServiceUnavailable, want)
-	check(t, send(h, http.MethodPut, settingsPath, bearer, editBody), http.StatusServiceUnavailable, want)
+	check(t, send(h, http.MethodGet, settingsPath, testOwner, ""), http.StatusServiceUnavailable, want)
+	check(t, send(h, http.MethodPut, settingsPath, testOwner, editBody), http.StatusServiceUnavailable, want)
 }
 
 func TestSettingsPut(t *testing.T) {
 	f := &fakeSettings{row: seeded()}
 	h := settingsAPI(t, f).Handler()
-	rec := send(h, http.MethodPut, settingsPath, bearer, editBody)
+	rec := send(h, http.MethodPut, settingsPath, testOwner, editBody)
 	check(t, rec, http.StatusOK, `{"project":"gordon","default_agent":"claude-fable","default_mode":"discuss",`+
 		`"default_effort":"","reviewers":["pr-challenger","idiomatic-go"],"concurrency_slots":0,`+
-		`"updated_at":"2026-12-06T10:00:00Z"}`+"\n")
+		`"updated_at":"2026-12-06T10:00:00Z","updated_by":"eric"}`+"\n")
 	want := []store.ProjectSettings{{Project: "gordon", DefaultAgent: "claude-fable", DefaultMode: store.ModeDiscuss,
-		Reviewers: []string{"pr-challenger", "idiomatic-go"}}}
+		Reviewers: []string{"pr-challenger", "idiomatic-go"}, UpdatedBy: testOwner}}
 	if !reflect.DeepEqual(f.updated, want) {
 		t.Fatalf("stored %+v, want %+v", f.updated, want)
 	}
-	check(t, send(h, http.MethodPut, "/v2/projects/other/settings", bearer, editBody), http.StatusNotFound,
+	check(t, send(h, http.MethodPut, "/v2/projects/other/settings", testOwner, editBody), http.StatusNotFound,
 		`{"error":"project has no settings"}`+"\n")
 }
 
@@ -174,7 +163,7 @@ func TestSettingsPutRefusals(t *testing.T) {
 	for name, tc := range cases {
 		t.Run(name, func(t *testing.T) {
 			f := &fakeSettings{row: seeded()}
-			check(t, send(settingsAPI(t, f).Handler(), http.MethodPut, settingsPath, bearer, tc.body), tc.status,
+			check(t, send(settingsAPI(t, f).Handler(), http.MethodPut, settingsPath, testOwner, tc.body), tc.status,
 				`{"error":"`+tc.want+`"}`+"\n")
 			if len(f.updated) != 0 {
 				t.Fatalf("a refused edit was stored: %+v", f.updated)
@@ -204,76 +193,48 @@ func TestSettingsMissingFieldsInOrder(t *testing.T) {
 	}
 }
 
-func TestSettingsAuthorization(t *testing.T) {
-	h := settingsAPI(t, &fakeSettings{row: seeded()}).Handler()
-	for name, auth := range map[string]string{"none": "", "wrong": "Bearer nope", "not bearer": "Basic " + testToken,
-		"token with newline": bearer + "\n"} {
-		rec := send(h, http.MethodGet, settingsPath, auth, "")
-		check(t, rec, http.StatusUnauthorized, `{"error":"unauthorized"}`+"\n")
-		if got := rec.Header().Get("WWW-Authenticate"); got != "Bearer" {
-			t.Errorf("%s: WWW-Authenticate %q, want Bearer", name, got)
-		}
+// TestSettingsIdentity: only the owner reaches the routes; a refused
+// caller neither reads nor writes the store.
+func TestSettingsIdentity(t *testing.T) {
+	f := &fakeSettings{row: seeded()}
+	h := settingsAPI(t, f).Handler()
+	for _, method := range []string{http.MethodGet, http.MethodPut} {
+		check(t, send(h, method, settingsPath, "", editBody), http.StatusUnauthorized,
+			`{"error":"no authenticated identity"}`+"\n")
+		check(t, send(h, method, settingsPath, "mallory", editBody), http.StatusForbidden, `{"error":"forbidden"}`+"\n")
+		check(t, send(h, method, settingsPath, "Eric", editBody), http.StatusForbidden, `{"error":"forbidden"}`+"\n")
 	}
-}
-
-func TestSettingsBearerSchemeIsCaseInsensitive(t *testing.T) {
-	h := settingsAPI(t, &fakeSettings{row: seeded()}).Handler()
-	for _, scheme := range []string{"bearer ", "BEARER ", "bEaReR "} {
-		check(t, send(h, http.MethodGet, settingsPath, scheme+testToken, ""), http.StatusOK, seededBody)
+	if len(f.updated) != 0 {
+		t.Fatalf("a refused caller's edit was stored: %+v", f.updated)
 	}
-}
-
-func TestSettingsTokenFileUnusable(t *testing.T) {
-	want := `{"error":"settings API not configured"}` + "\n"
-	for name, path := range map[string]string{"missing": filepath.Join(t.TempDir(), "absent"),
-		"empty": tokenFile(t, "\n")} {
-		h := New(&fakeSchema{}, testBuild).WithSettings(SettingsConfig{Store: &fakeSettings{row: seeded()},
-			Routing: routing(), TokenFile: path}).Handler()
-		rec := send(h, http.MethodGet, settingsPath, "Bearer ", "")
-		check(t, rec, http.StatusServiceUnavailable, want)
-		if got := rec.Header().Get("WWW-Authenticate"); got != "" {
-			t.Errorf("%s: WWW-Authenticate %q, want none", name, got)
-		}
-	}
-}
-
-func TestSettingsTokenRotates(t *testing.T) {
-	path := tokenFile(t, testToken)
-	h := New(&fakeSchema{}, testBuild).WithSettings(SettingsConfig{Store: &fakeSettings{row: seeded()},
-		Routing: routing(), TokenFile: path}).Handler()
-	if err := os.WriteFile(path, []byte("rotated"), 0o600); err != nil {
-		t.Fatal(err)
-	}
-	check(t, send(h, http.MethodGet, settingsPath, bearer, ""), http.StatusUnauthorized, `{"error":"unauthorized"}`+"\n")
-	check(t, send(h, http.MethodGet, settingsPath, "Bearer rotated", ""), http.StatusOK, seededBody)
 }
 
 func TestSettingsNotConfigured(t *testing.T) {
-	h := New(&fakeSchema{}, testBuild).Handler()
-	check(t, send(h, http.MethodGet, settingsPath, bearer, ""), http.StatusServiceUnavailable,
+	h := New(&fakeSchema{}, testBuild).WithOwner(testOwner).Handler()
+	check(t, send(h, http.MethodGet, settingsPath, testOwner, ""), http.StatusServiceUnavailable,
 		`{"error":"settings API not configured"}`+"\n")
 }
 
 func TestSettingsMethodNotAllowed(t *testing.T) {
-	rec := send(settingsAPI(t, &fakeSettings{row: seeded()}).Handler(), http.MethodDelete, settingsPath, bearer, "")
+	rec := send(settingsAPI(t, &fakeSettings{row: seeded()}).Handler(), http.MethodDelete, settingsPath, testOwner, "")
 	check(t, rec, http.StatusMethodNotAllowed, `{"error":"method not allowed"}`+"\n")
 	if got := rec.Header().Get("Allow"); got != "GET, HEAD, PUT" {
 		t.Fatalf("Allow %q", got)
 	}
 }
 
-// TestSettingsBusy: with every slot held, an authorized request answers
-// busy, while one without the token is still refused as unauthorized:
-// the token is checked before a slot is taken.
+// TestSettingsBusy: with every slot held, the owner's request answers
+// busy, while one without an identity is still refused: the identity is
+// checked before a slot is taken.
 func TestSettingsBusy(t *testing.T) {
 	a := settingsAPI(t, &fakeSettings{row: seeded()})
 	for range maxSettingsRequests {
 		a.settingsSlots <- struct{}{}
 	}
-	check(t, send(a.Handler(), http.MethodGet, settingsPath, bearer, ""), http.StatusServiceUnavailable,
+	check(t, send(a.Handler(), http.MethodGet, settingsPath, testOwner, ""), http.StatusServiceUnavailable,
 		`{"error":"busy"}`+"\n")
-	rec := send(a.Handler(), http.MethodGet, settingsPath, "Bearer nope", "")
-	check(t, rec, http.StatusUnauthorized, `{"error":"unauthorized"}`+"\n")
+	check(t, send(a.Handler(), http.MethodGet, settingsPath, "", ""), http.StatusUnauthorized,
+		`{"error":"no authenticated identity"}`+"\n")
 	<-a.settingsSlots
-	check(t, send(a.Handler(), http.MethodGet, settingsPath, bearer, ""), http.StatusOK, seededBody)
+	check(t, send(a.Handler(), http.MethodGet, settingsPath, testOwner, ""), http.StatusOK, seededBody)
 }

@@ -60,13 +60,14 @@ func records(n int) []store.TranscriptRecord {
 
 func transcriptAPI(t *testing.T, f *fakeTranscript) *API {
 	t.Helper()
-	return New(&fakeSchema{}, testBuild).WithTranscript(TranscriptConfig{Store: f, TokenFile: tokenFile(t, testToken)})
+	return New(&fakeSchema{}, testBuild).WithOwner(testOwner).WithTranscript(TranscriptConfig{Store: f})
 }
 
-func getTranscript(api *API, target, token string) *httptest.ResponseRecorder {
+// getTranscript reads target as user, without the identity header when "".
+func getTranscript(api *API, target, user string) *httptest.ResponseRecorder {
 	req := httptest.NewRequest(http.MethodGet, target, nil)
-	if token != "" {
-		req.Header.Set("Authorization", "Bearer "+token)
+	if user != "" {
+		req.Header.Set(HeaderUsername, user)
 	}
 	rec := httptest.NewRecorder()
 	api.Handler().ServeHTTP(rec, req)
@@ -80,7 +81,7 @@ func TestTranscriptReadsAPage(t *testing.T) {
 		{ID: 5, At: testAt.Add(time.Minute), Source: store.SourceGordon, Kind: store.KindRunEvent,
 			Author: "claude-opus", Detail: "queued", Ref: "vik-2077-gordon-impl-opus"},
 	}}
-	rec := getTranscript(transcriptAPI(t, f), "/v2/tasks/7/transcript", testToken)
+	rec := getTranscript(transcriptAPI(t, f), "/v2/tasks/7/transcript", testOwner)
 	if rec.Code != http.StatusOK {
 		t.Fatalf("status %d, body %s", rec.Code, rec.Body)
 	}
@@ -98,7 +99,7 @@ func TestTranscriptReadsAPage(t *testing.T) {
 }
 
 func TestTranscriptEmptyIsAnEmptyList(t *testing.T) {
-	rec := getTranscript(transcriptAPI(t, &fakeTranscript{}), "/v2/tasks/7/transcript", testToken)
+	rec := getTranscript(transcriptAPI(t, &fakeTranscript{}), "/v2/tasks/7/transcript", testOwner)
 	if want := `{"task_id":7,"vikunja_task_id":2077,"entries":[]}` + "\n"; rec.Code != http.StatusOK || rec.Body.String() != want {
 		t.Fatalf("got %d %s, want 200 %s", rec.Code, rec.Body, want)
 	}
@@ -111,7 +112,7 @@ func TestTranscriptPages(t *testing.T) {
 	var nexts []int64
 	target := "/v2/tasks/7/transcript?limit=2"
 	for range len(f.entries) {
-		rec := getTranscript(api, target, testToken)
+		rec := getTranscript(api, target, testOwner)
 		var page TranscriptPage
 		if err := json.Unmarshal(rec.Body.Bytes(), &page); err != nil || rec.Code != http.StatusOK {
 			t.Fatalf("page %s: %d %s %v", target, rec.Code, rec.Body, err)
@@ -139,7 +140,7 @@ func TestTranscriptPages(t *testing.T) {
 func TestTranscriptLimitBounds(t *testing.T) {
 	f := &fakeTranscript{}
 	api := transcriptAPI(t, f)
-	if rec := getTranscript(api, "/v2/tasks/7/transcript?limit=1000", testToken); rec.Code != http.StatusOK {
+	if rec := getTranscript(api, "/v2/tasks/7/transcript?limit=1000", testOwner); rec.Code != http.StatusOK {
 		t.Fatalf("limit at the maximum = %d, want 200", rec.Code)
 	}
 	if want := [][2]int64{{0, MaxTranscriptLimit}}; !reflect.DeepEqual(f.calls, want) {
@@ -161,7 +162,7 @@ func TestTranscriptRefusesBadQueries(t *testing.T) {
 	}
 	for target, msg := range cases {
 		f := &fakeTranscript{}
-		rec := getTranscript(transcriptAPI(t, f), target, testToken)
+		rec := getTranscript(transcriptAPI(t, f), target, testOwner)
 		want := `{"error":"` + msg + `"}` + "\n"
 		if rec.Code != http.StatusBadRequest || rec.Body.String() != want {
 			t.Errorf("%s = %d %s, want 400 %s", target, rec.Code, rec.Body, want)
@@ -188,28 +189,24 @@ func TestTranscriptStoreAnswers(t *testing.T) {
 			http.StatusServiceUnavailable, ReasonDatabase},
 	}
 	for _, c := range cases {
-		rec := getTranscript(transcriptAPI(t, c.f), c.target, testToken)
+		rec := getTranscript(transcriptAPI(t, c.f), c.target, testOwner)
 		if want := `{"error":"` + c.body + `"}` + "\n"; rec.Code != c.status || rec.Body.String() != want {
 			t.Errorf("%s = %d %s, want %d %s", c.name, rec.Code, rec.Body, c.status, want)
 		}
 	}
 }
 
-func TestTranscriptAuthorization(t *testing.T) {
+func TestTranscriptIdentity(t *testing.T) {
 	f := &fakeTranscript{}
 	api := transcriptAPI(t, f)
-	for _, token := range []string{"", "wrong"} {
-		rec := getTranscript(api, "/v2/tasks/7/transcript", token)
-		if rec.Code != http.StatusUnauthorized || rec.Header().Get("WWW-Authenticate") != "Bearer" ||
-			rec.Body.String() != `{"error":"unauthorized"}`+"\n" {
-			t.Errorf("token %q = %d %q %s, want 401 with a Bearer challenge", token, rec.Code,
-				rec.Header().Get("WWW-Authenticate"), rec.Body)
+	for user, want := range map[string]struct {
+		status int
+		body   string
+	}{"": {http.StatusUnauthorized, ErrNoIdentity}, "mallory": {http.StatusForbidden, ErrForbidden}} {
+		rec := getTranscript(api, "/v2/tasks/7/transcript", user)
+		if body := `{"error":"` + want.body + `"}` + "\n"; rec.Code != want.status || rec.Body.String() != body {
+			t.Errorf("user %q = %d %s, want %d %s", user, rec.Code, rec.Body, want.status, body)
 		}
-	}
-	empty := New(&fakeSchema{}, testBuild).WithTranscript(TranscriptConfig{Store: f, TokenFile: tokenFile(t, "\n")})
-	rec := getTranscript(empty, "/v2/tasks/7/transcript", testToken)
-	if want := `{"error":"` + ErrTranscriptNotConfigured + `"}` + "\n"; rec.Code != http.StatusServiceUnavailable || rec.Body.String() != want {
-		t.Errorf("empty token file = %d %s, want 503 %s", rec.Code, rec.Body, want)
 	}
 	if len(f.calls) != 0 {
 		t.Errorf("refused requests read the store %v", f.calls)
@@ -217,7 +214,7 @@ func TestTranscriptAuthorization(t *testing.T) {
 }
 
 func TestTranscriptNotConfigured(t *testing.T) {
-	rec := getTranscript(New(&fakeSchema{}, testBuild), "/v2/tasks/7/transcript", testToken)
+	rec := getTranscript(New(&fakeSchema{}, testBuild).WithOwner(testOwner), "/v2/tasks/7/transcript", testOwner)
 	if want := `{"error":"` + ErrTranscriptNotConfigured + `"}` + "\n"; rec.Code != http.StatusServiceUnavailable || rec.Body.String() != want {
 		t.Fatalf("unconfigured = %d %s, want 503 %s", rec.Code, rec.Body, want)
 	}
@@ -226,6 +223,7 @@ func TestTranscriptNotConfigured(t *testing.T) {
 func TestTranscriptMethods(t *testing.T) {
 	api := transcriptAPI(t, &fakeTranscript{})
 	req := httptest.NewRequest(http.MethodPost, "/v2/tasks/7/transcript", nil)
+	req.Header.Set(HeaderUsername, testOwner)
 	rec := httptest.NewRecorder()
 	api.Handler().ServeHTTP(rec, req)
 	if rec.Code != http.StatusMethodNotAllowed || rec.Header().Get("Allow") != "GET, HEAD" {
@@ -238,7 +236,7 @@ func TestTranscriptBusy(t *testing.T) {
 	for range maxTranscriptRequests {
 		api.transcriptSlots <- struct{}{}
 	}
-	rec := getTranscript(api, "/v2/tasks/7/transcript", testToken)
+	rec := getTranscript(api, "/v2/tasks/7/transcript", testOwner)
 	if want := `{"error":"busy"}` + "\n"; rec.Code != http.StatusServiceUnavailable || rec.Body.String() != want {
 		t.Fatalf("full slots = %d %s, want 503 %s", rec.Code, rec.Body, want)
 	}

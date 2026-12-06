@@ -16,6 +16,16 @@ import (
 // settingsCheckViolation is the SQLSTATE of a refused CHECK constraint.
 const settingsCheckViolation = "23514"
 
+// settingsEditor is who the tests' edits are made by.
+const settingsEditor = "eric"
+
+// gordonEdit is gordonSettings as an edit by settingsEditor.
+func gordonEdit() store.ProjectSettings {
+	p := gordonSettings()
+	p.UpdatedBy = settingsEditor
+	return p
+}
+
 func gordonSettings() store.ProjectSettings {
 	return store.ProjectSettings{Project: "gordon", DefaultAgent: "claude-fable", DefaultMode: store.ModeDo,
 		DefaultEffort: "high", Reviewers: []string{"pr-challenger", "idiomatic-go"}, ConcurrencySlots: 2}
@@ -72,7 +82,7 @@ func TestSeedProjectSettingsIsAllOrNothing(t *testing.T) {
 
 func TestUpdateProjectSettings(t *testing.T) {
 	s, dbURL := storetest.Open(t)
-	if _, err := s.UpdateProjectSettings(ctx, gordonSettings()); !errors.Is(err, store.ErrNoProjectSettings) {
+	if _, err := s.UpdateProjectSettings(ctx, gordonEdit()); !errors.Is(err, store.ErrNoProjectSettings) {
 		t.Fatalf("update before the seed = %v, want no settings", err)
 	}
 	if _, err := s.SeedProjectSettings(ctx, []store.ProjectSettings{gordonSettings()}); err != nil {
@@ -81,7 +91,7 @@ func TestUpdateProjectSettings(t *testing.T) {
 	storetest.Exec(t, dbURL, `UPDATE project_settings SET updated_at = now() - interval '1 hour'`)
 	before, _ := s.ProjectSettings(ctx, "gordon")
 	edit := store.ProjectSettings{Project: "gordon", DefaultAgent: "claude-opus", DefaultMode: store.ModeDiscuss,
-		ConcurrencySlots: 0, UpdatedAt: time.Unix(1, 0)}
+		ConcurrencySlots: 0, UpdatedAt: time.Unix(1, 0), UpdatedBy: settingsEditor}
 	got, err := s.UpdateProjectSettings(ctx, edit)
 	want := edit
 	want.Reviewers, want.UpdatedAt = []string{}, time.Time{}
@@ -96,6 +106,34 @@ func TestUpdateProjectSettings(t *testing.T) {
 	}
 }
 
+func TestUpdateProjectSettingsRecordsEachEditor(t *testing.T) {
+	s, _ := storetest.Open(t)
+	if _, err := s.SeedProjectSettings(ctx, []store.ProjectSettings{gordonSettings()}); err != nil {
+		t.Fatal(err)
+	}
+	if got, err := s.ProjectSettings(ctx, "gordon"); err != nil || got.UpdatedBy != "" {
+		t.Fatalf("seeded row's editor = %q, %v; want none", got.UpdatedBy, err)
+	}
+	anonymous := gordonSettings()
+	anonymous.DefaultAgent = "claude-opus"
+	if _, err := s.UpdateProjectSettings(ctx, anonymous); !errors.Is(err, store.ErrNoEditor) {
+		t.Fatalf("edit without an editor = %v, want ErrNoEditor", err)
+	}
+	if got, _ := s.ProjectSettings(ctx, "gordon"); got.DefaultAgent != "claude-fable" {
+		t.Fatalf("refused edit stored its agent %q", got.DefaultAgent)
+	}
+	for _, editor := range []string{settingsEditor, "akadmin"} {
+		edit := gordonSettings()
+		edit.UpdatedBy = editor
+		if got, err := s.UpdateProjectSettings(ctx, edit); err != nil || got.UpdatedBy != editor {
+			t.Fatalf("edit by %s = %+v, %v; want it recorded", editor, got, err)
+		}
+		if got, err := s.ProjectSettings(ctx, "gordon"); err != nil || got.UpdatedBy != editor {
+			t.Fatalf("read back after %s's edit: editor %q, %v", editor, got.UpdatedBy, err)
+		}
+	}
+}
+
 func TestProjectSettingsChecks(t *testing.T) {
 	s, _ := storetest.Open(t)
 	if _, err := s.SeedProjectSettings(ctx, []store.ProjectSettings{gordonSettings()}); err != nil {
@@ -106,13 +144,33 @@ func TestProjectSettingsChecks(t *testing.T) {
 		"no agent":       func(p *store.ProjectSettings) { p.DefaultAgent = "" },
 		"negative slots": func(p *store.ProjectSettings) { p.ConcurrencySlots = -1 },
 	} {
-		p := gordonSettings()
+		p := gordonEdit()
 		edit(&p)
 		_, err := s.UpdateProjectSettings(ctx, p)
 		var pgErr *pgconn.PgError
 		if !errors.As(err, &pgErr) || pgErr.Code != settingsCheckViolation {
 			t.Errorf("%s: UpdateProjectSettings = %v, want a check violation", name, err)
 		}
+	}
+}
+
+// TestProjectSettingsRefusesEmptyEditor pins the column's CHECK: the
+// store refuses an empty editor before any SQL, so only a direct write
+// reaches it.
+func TestProjectSettingsRefusesEmptyEditor(t *testing.T) {
+	s, dbURL := storetest.Open(t)
+	if _, err := s.SeedProjectSettings(ctx, []store.ProjectSettings{gordonSettings()}); err != nil {
+		t.Fatal(err)
+	}
+	conn, err := pgx.Connect(ctx, dbURL)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer conn.Close(ctx)
+	_, err = conn.Exec(ctx, `UPDATE project_settings SET updated_by = '' WHERE project = 'gordon'`)
+	var pgErr *pgconn.PgError
+	if !errors.As(err, &pgErr) || pgErr.Code != settingsCheckViolation {
+		t.Fatalf("empty updated_by = %v, want a check violation", err)
 	}
 }
 
@@ -138,15 +196,16 @@ func TestGrantProjectSettings(t *testing.T) {
 	if n, err := ws.SyncTasks(ctx, []store.TaskRow{taskRow(1, store.StatusBacklog)}, nil); n != 1 || err != nil {
 		t.Fatalf("worker SyncTasks inheriting the settings = %d, %v", n, err)
 	}
-	if _, err := ws.UpdateProjectSettings(ctx, gordonSettings()); !denied(err) {
+	if _, err := ws.UpdateProjectSettings(ctx, gordonEdit()); !denied(err) {
 		t.Fatalf("worker UpdateProjectSettings = %v, want permission denied", err)
 	}
 	if _, err := rs.ProjectSettings(ctx, "gordon"); err != nil {
 		t.Fatalf("receiver ProjectSettings: %v", err)
 	}
-	edit := gordonSettings()
+	edit := gordonEdit()
 	edit.DefaultMode = store.ModeDiscuss
-	if got, err := rs.UpdateProjectSettings(ctx, edit); err != nil || got.DefaultMode != store.ModeDiscuss {
+	if got, err := rs.UpdateProjectSettings(ctx, edit); err != nil || got.DefaultMode != store.ModeDiscuss ||
+		got.UpdatedBy != settingsEditor {
 		t.Fatalf("receiver UpdateProjectSettings = %+v, %v", got, err)
 	}
 	if _, err := rs.SeedProjectSettings(ctx, []store.ProjectSettings{{Project: "vigie", DefaultAgent: "a",
