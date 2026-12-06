@@ -6,6 +6,7 @@ import (
 	"net/http"
 	"net/http/httptest"
 	"reflect"
+	"strings"
 	"testing"
 
 	"github.com/sperano/gordon/internal/apiv2"
@@ -84,6 +85,27 @@ func TestV2APISettingsRoutes(t *testing.T) {
 		}
 		if got := get(on, "mallory"); got != http.StatusForbidden {
 			t.Fatalf("%s as another user = %d, want 403", path, got)
+		}
+	}
+}
+
+// TestV2APIOwnerRoutesAreWired sends the owner a store-free bad request on
+// each route: 400 proves v2API configured it (an unwired route answers 503).
+func TestV2APIOwnerRoutesAreWired(t *testing.T) {
+	routes := []struct{ method, path, body string }{
+		{http.MethodPut, "/v2/projects/gordon/settings", "{}"},
+		{http.MethodGet, "/v2/tasks/0/transcript", ""},
+		{http.MethodGet, "/v2/tasks/0", ""},
+		{http.MethodPost, "/v2/tasks/0/commands", "{}"},
+	}
+	api := v2API(config.Receiver{V2Owner: "eric"}, nil).Handler()
+	for _, rt := range routes {
+		req := httptest.NewRequest(rt.method, rt.path, strings.NewReader(rt.body))
+		req.Header.Set(apiv2.HeaderUsername, "eric")
+		rec := httptest.NewRecorder()
+		api.ServeHTTP(rec, req)
+		if rec.Code != http.StatusBadRequest {
+			t.Fatalf("%s %s as the owner = %d %s, want 400", rt.method, rt.path, rec.Code, rec.Body)
 		}
 	}
 }
