@@ -137,6 +137,8 @@ func (e *Executor) handler(k action.Kind) (handler, bool) {
 		return handler{e.majorTaskApplied, e.createMajorTask}, true // checks again under the target lock
 	case action.SetRelation:
 		return handler{e.relationApplied, e.setRelation}, true
+	case action.ProjectStatus:
+		return handler{e.projectApplied, e.project}, true
 	}
 	return handler{}, false
 }

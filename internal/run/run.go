@@ -98,6 +98,10 @@ const (
 	// family it stands for act (a start's move into Doing, a cancel's
 	// drag to the backlog), with no legacy implementation.
 	TaskCommand Family = "task-command"
+	// VikunjaProjection writes a Vikunja task's status label
+	// (`gordon:<status>`), the projection of its status that nothing
+	// reads: a model-free write with no legacy implementation.
+	VikunjaProjection Family = "vikunja-projection"
 )
 
 // Families lists every family the router decides, in a stable order.
@@ -106,7 +110,7 @@ var Families = []Family{
 	VikunjaFollowUpDiscuss, PRFollowUp, PRReview, PROpen, MergeClose,
 	VikunjaDragCancel, VikunjaDoneCleanup, VikunjaChain, VikunjaFailure, VikunjaAutoAssign,
 	PRConflict, LimitRestart, PRReadiness, VikunjaQueued, VikunjaDoingUnassigned,
-	VikunjaBlockerWait, PushTask, PushTaskCatchUp, TaskCommand,
+	VikunjaBlockerWait, PushTask, PushTaskCatchUp, TaskCommand, VikunjaProjection,
 }
 
 // AgentFamilies are the families whose runs work on a Vikunja task as its

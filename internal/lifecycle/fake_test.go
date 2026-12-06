@@ -95,6 +95,7 @@ var routes = []fakeRoute{
 	{"DELETE", regexp.MustCompile(`^/tasks/(\d+)/labels/(\d+)$`), (*fakeVikunja).removeLabel},
 	{"PUT", regexp.MustCompile(`^/tasks/(\d+)/assignees$`), (*fakeVikunja).assign},
 	{"GET", regexp.MustCompile(`^/labels$`), (*fakeVikunja).listLabels},
+	{"PUT", regexp.MustCompile(`^/labels$`), (*fakeVikunja).createLabel},
 	{"GET", regexp.MustCompile(`^/projects/(\d+)/views$`), (*fakeVikunja).listViews},
 	{"GET", regexp.MustCompile(`^/projects/(\d+)/views/(\d+)/buckets$`), (*fakeVikunja).listBuckets},
 	{"POST", regexp.MustCompile(`^/projects/(\d+)/views/(\d+)/buckets/(\d+)/tasks$`), (*fakeVikunja).move},
@@ -260,6 +261,15 @@ func (f *fakeVikunja) listLabels(w http.ResponseWriter, r *http.Request, _ []int
 	}
 	s := r.URL.Query().Get("s")
 	reply(w, paged(r, slices.DeleteFunc(slices.Clone(f.labels), func(l Label) bool { return !strings.Contains(l.Title, s) })))
+}
+
+func (f *fakeVikunja) createLabel(w http.ResponseWriter, r *http.Request, _ []int64) {
+	var body struct{ Title string }
+	json.NewDecoder(r.Body).Decode(&body) //nolint:errcheck // test server
+	f.nextID++
+	l := Label{ID: f.nextID, Title: body.Title, CreatedBy: User{ID: 80, Username: gordon}}
+	f.labels = append(f.labels, l)
+	reply(w, l)
 }
 
 func (f *fakeVikunja) listViews(w http.ResponseWriter, _ *http.Request, ids []int64) {

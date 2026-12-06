@@ -99,6 +99,12 @@ func (s *Store) CompleteWith(ctx context.Context, l Lease, dec route.Decision, t
 		if len(dec.Families) > 0 {
 			dec.Outcome = route.Overall(dec.Families)
 		}
+		if p := dec.Projection; p != nil && len(p.Actions) > 0 {
+			if err := insertActions(ctx, tx, l.ID, p); err != nil {
+				return err
+			}
+			executed = true
+		}
 		if _, err := enqueue(ctx, tx, append(requeues(dec), reviewRequests(dec)...)); err != nil {
 			return err
 		}

@@ -492,6 +492,18 @@ pr-open notice promises a ready-to-merge one).
 - Every notice is posted once: before posting, Gordon looks for its action
   marker, or the legacy marker of the same notice, on a comment by its
   own user; a lost answer is recovered the same way, never posted blind.
+- **Status label** (`vikunja-projection`): every `task.updated` decision of
+  a configured project projects the task's status on its card as one
+  label, `gordon:<status>` (`backlog`, `queued`, `running`,
+  `waiting_on_you`, `review`, `done`, `wont_do`: the task row's status, as
+  derived from the fresh task), queued as a `project-status` action apart
+  from the decision's families, whose outcomes it does not change. The
+  executor re-derives the status when it runs and leaves an action whose
+  status is no longer the task's to the newer decision; otherwise it
+  removes every other `gordon:` label and adds this one, creating it as
+  Gordon's user (`PUT /labels`, under a lock per title) when that user
+  sees no label of that title. Gordon writes the label and nothing reads
+  it: no decision depends on it and the status derivation ignores it.
 
 ### What the Vikunja families need
 
@@ -506,6 +518,7 @@ pr-open notice promises a ready-to-merge one).
 | `vikunja-queued` | the write token; `policy.queued_label` and its label in Vikunja; the reconciliation for stale labels |
 | `vikunja-doing-unassigned` | the write token; the reconciliation for cards already in Doing |
 | `vikunja-blocker-wait` | the write token; the reconciliation for cards already in Doing |
+| `vikunja-projection` | the write token, allowed to create labels (`labels.create`) unless each `gordon:<status>` label already exists visible to Gordon's user; the reconciliation for cards no webhook brought since the deploy |
 | `push-task`, `push-task-catch-up` | the write token; `push_tasks` in the routing configuration; `push` deliveries of the rules' repositories; the App's read installation on them (catch-up); each rule's labels visible to Gordon's user and its agent with access to the project |
 | `renovate-major-task` | the write token; `renovate_major_tasks` in the routing configuration; `pull_request` deliveries of the rules' repositories; the App's read installation on them |
 

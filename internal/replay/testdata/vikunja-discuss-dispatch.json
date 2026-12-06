@@ -123,6 +123,19 @@
       "task_id": 4201,
       "entry": 1,
       "in_doing": true
+    },
+    "projection": {
+      "family": "vikunja-projection",
+      "project": "puckdb",
+      "outcome": "act",
+      "actions": [
+        {
+          "key": "project-status:vikunja/task/4201:running",
+          "kind": "project-status",
+          "target": "vikunja/task/4201",
+          "value": "running"
+        }
+      ]
     }
   }
 }

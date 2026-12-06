@@ -391,3 +391,36 @@ func TestGrantWorkerRecordsTheDoingState(t *testing.T) {
 		t.Fatalf("worker DoingEntry = %+v, %v", m, led.Err)
 	}
 }
+
+// TestCompleteQueuesTheProjection: a decision's status projection is
+// queued under its own family, and the delivery's outcome stays the
+// families'.
+func TestCompleteQueuesTheProjection(t *testing.T) {
+	s, dbURL := storetest.Open(t)
+	id := accept(t, s, "k")
+	it := claimOne(t, s, "w")
+	project := action.New(action.ProjectStatus, action.VikunjaTask(5), route.StatusRunning)
+	dec := route.Decision{DeliveryKey: "k", RequestKey: "vikunja/task/5",
+		Families: []route.FamilyDecision{{Family: run.VikunjaImplement, Project: "gordon", Outcome: route.Ignore,
+			Reason: route.ReasonInProgress}},
+		Projection: &route.FamilyDecision{Family: run.VikunjaProjection, Project: "gordon", Outcome: route.Act,
+			Actions: []action.Action{project}}}
+	got, err := s.Complete(ctx, it.Lease, dec)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if got.Outcome != route.Ignore {
+		t.Fatalf("outcome %s, want the families' ignore", got.Outcome)
+	}
+	var key, family, value string
+	storetest.QueryRow(t, dbURL, `SELECT key, family, value FROM actions WHERE inbox_id = $1 AND state = 'pending'`,
+		[]any{id}, &key, &family, &value)
+	if key != "project-status:vikunja/task/5:running" || family != "vikunja-projection" || value != "running" {
+		t.Fatalf("queued %q %q %q, want the projection", key, family, value)
+	}
+	var executed bool
+	storetest.QueryRow(t, dbURL, `SELECT executed FROM decisions WHERE inbox_id = $1`, []any{id}, &executed)
+	if !executed {
+		t.Fatal("decision recorded as not executed")
+	}
+}

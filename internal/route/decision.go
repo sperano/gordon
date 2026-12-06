@@ -58,6 +58,11 @@ type Decision struct {
 	// Doing is the task's Doing state the decision saw, which the store
 	// records: the entry a doing-unassigned notice is keyed by.
 	Doing *DoingMark `json:"doing,omitempty"`
+	// Projection writes the task's status label (`gordon:<status>`) when
+	// its card does not show the status the decision saw; the store
+	// queues its actions apart from the families, whose outcomes it does
+	// not change.
+	Projection *FamilyDecision `json:"projection,omitempty"`
 }
 
 // DoingMark is a task's Doing state: Entry counts its card's entries into
