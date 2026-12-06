@@ -48,6 +48,14 @@ var requestKinds = map[event.Kind]bool{
 // its submit action, so two deliveries never queue two submissions.
 // Complete returns the decision as recorded.
 func (s *Store) Complete(ctx context.Context, l Lease, dec route.Decision) (route.Decision, error) {
+	return s.CompleteWith(ctx, l, dec, Transcript{})
+}
+
+// CompleteWith is Complete that also records what the delivery adds to
+// its task's transcript, in the same fenced transaction, whatever the
+// decision (a duplicate delivery adds nothing: its entries' keys are
+// recorded).
+func (s *Store) CompleteWith(ctx context.Context, l Lease, dec route.Decision, t Transcript) (route.Decision, error) {
 	err := pgx.BeginFunc(ctx, s.pool, func(tx pgx.Tx) error {
 		kind, requestKey, err := finishItem(ctx, tx, l)
 		if err != nil {
@@ -61,6 +69,9 @@ func (s *Store) Complete(ctx context.Context, l Lease, dec route.Decision) (rout
 			if !claims {
 				dec = handledElsewhere(dec)
 			}
+		}
+		if err := recordTranscript(ctx, tx, l.ID, t); err != nil {
+			return err
 		}
 		executed := false
 		for i := range dec.Families {

@@ -13,6 +13,7 @@ import (
 	"github.com/sperano/gordon/internal/metrics"
 	"github.com/sperano/gordon/internal/route"
 	"github.com/sperano/gordon/internal/store"
+	"github.com/sperano/gordon/internal/transcript"
 	"github.com/sperano/gordon/internal/upstream"
 )
 
@@ -118,7 +119,11 @@ func (p *Processor) Process(ctx context.Context, it store.Item) {
 		if p.Tasks != nil && parseErr == nil {
 			p.Tasks.Prepare(readCtx, it.ID, ev, st, &dec)
 		}
-		if p.complete(ctx, log, it, source, dec) && parseErr == nil {
+		var t store.Transcript
+		if parseErr == nil {
+			t = transcript.Of(p.Router.Config, ev, st)
+		}
+		if p.complete(ctx, log, it, source, dec, t) && parseErr == nil {
 			p.pushed(ev)
 		}
 	}
@@ -204,9 +209,11 @@ func (p *Processor) retry(ctx context.Context, log *slog.Logger, it store.Item, 
 	log.Warn("retry", "reason", reason, "error", cause, "delay", delay.String())
 }
 
-// complete records the decision and reports whether it was recorded.
-func (p *Processor) complete(ctx context.Context, log *slog.Logger, it store.Item, source string, dec route.Decision) bool {
-	rec, err := p.Store.Complete(ctx, it.Lease, dec)
+// complete records the decision, with what the delivery adds to its
+// task's transcript, and reports whether it was recorded.
+func (p *Processor) complete(ctx context.Context, log *slog.Logger, it store.Item, source string, dec route.Decision,
+	t store.Transcript) bool {
+	rec, err := p.Store.CompleteWith(ctx, it.Lease, dec, t)
 	switch {
 	case errors.Is(err, store.ErrLeaseLost):
 		p.Metrics.InboxRetries.WithLabelValues(source, RetryLeaseLost).Inc()

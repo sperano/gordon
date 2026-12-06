@@ -27,7 +27,7 @@ type Roles struct {
 // GitHub delivery with the synthetic header), and it updates only the queue
 // bookkeeping and the body (pruning).
 var workerTables = []string{"decisions", "requests", "runs", "actions", "run_completions", "doing_entries",
-	"tasks", "task_relations", "project_settings"}
+	"tasks", "task_relations", "project_settings", "task_pull_requests", "transcript_entries"}
 
 // workerUpdates are the columns the worker may update in each of
 // workerTables; a table it never updates (decisions) has no entry. A
@@ -43,7 +43,9 @@ var workerUpdates = map[string]string{
 	// The task sync rewrites a task row's fields, never its ids.
 	"tasks": "project, title, status, mode, agent, effort, flag_local, flag_manual_steps, updated_at",
 	// project_settings has no entry: the worker seeds and reads them, the
-	// receiver's /v2/ API edits them.
+	// receiver's /v2/ API edits them. task_pull_requests and
+	// transcript_entries have none either: a link and an entry are fixed
+	// once inserted (the worker's own transcript triggers insert too).
 }
 
 // workerDeletes are the tables of workerTables the worker may delete
@@ -141,7 +143,8 @@ const receiverColumns = "source, delivery_key, request_key, kind, scope, headers
 // Grant gives each role exactly what its mode needs. The receiver may
 // insert a delivery's own columns, read the new row's id (RETURNING) and
 // the delivery keys, read both tracks' schema versions (readiness,
-// /v2/health), and read and edit project settings (/v2/), nothing else:
+// /v2/health), read and edit project settings (/v2/), and read a task's
+// ids and its transcript (/v2/), nothing else:
 // it cannot read a stored body, a decision or the outbox. GRANT is
 // idempotent, so every migrate run re-applies it; a new table or a new
 // receiver column is granted only once it is added to workerTables or
@@ -196,6 +199,8 @@ func receiverGrants(name, revoke, usage string) []string {
 		"GRANT INSERT (" + receiverColumns + ") ON inbox TO " + role,
 		"GRANT SELECT (id, delivery_key) ON inbox TO " + role,
 		"GRANT SELECT, UPDATE (" + receiverSettingsColumns + ") ON project_settings TO " + role,
+		"GRANT SELECT (id, vikunja_id) ON tasks TO " + role,
+		"GRANT SELECT ON transcript_entries TO " + role,
 	}
 }
 
