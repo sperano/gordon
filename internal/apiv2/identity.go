@@ -7,8 +7,8 @@ import (
 
 // HeaderUsername carries the caller's Authentik username. The gateway's
 // forward-auth sets it; the v2 listener trusts it because only the
-// gateway can reach that listener (Hollingsworth's NetworkPolicy), so
-// Gordon verifies no token itself.
+// gateway's proxies and Gordon's own pods can reach that listener
+// (Hollingsworth's NetworkPolicy), so Gordon verifies no token itself.
 const HeaderUsername = "X-authentik-username"
 
 // Identity refusals, the error of their body.

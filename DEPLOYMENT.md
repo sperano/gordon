@@ -51,7 +51,7 @@ Every mode:
 | Variable | Default | |
 |---|---|---|
 | `GORDON_LISTEN_ADDR` | `:8080` | `POST /webhook/{vikunja,github,wiki-comment,image-build}` and its versioned alias `POST /v1/webhook/{vikunja,github,wiki-comment,image-build}` (same handler; senders still configured with the unversioned URL keep working). Not `/v2/` (404 here) |
-| `GORDON_V2_LISTEN_ADDR` | `:8081` | the `/v2/` API tree alone, behind Authentik forward-auth: see "The /v2/ listener". Only the gateway may reach it (a NetworkPolicy): it trusts `X-authentik-username` |
+| `GORDON_V2_LISTEN_ADDR` | `:8081` | the `/v2/` API tree alone, behind Authentik forward-auth: see "The /v2/ listener". Only the gateway's proxies and Gordon's own pods may reach it (a NetworkPolicy): it trusts `X-authentik-username` |
 | `GORDON_VIKUNJA_KEY_FILE` | — | `X-Vikunja-Signature` key (Vikunja webhook secret) |
 | `GORDON_GITHUB_KEY_FILE` | — | `X-Hub-Signature-256` key (GitHub webhook secret) |
 | `GORDON_WIKI_COMMENT_KEY_FILE`, `GORDON_IMAGE_BUILD_KEY_FILE` | — | `X-Kelos-Signature-256` dispatch keys |

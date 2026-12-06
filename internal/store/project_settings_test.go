@@ -154,6 +154,26 @@ func TestProjectSettingsChecks(t *testing.T) {
 	}
 }
 
+// TestProjectSettingsRefusesEmptyEditor pins the column's CHECK: the
+// store refuses an empty editor before any SQL, so only a direct write
+// reaches it.
+func TestProjectSettingsRefusesEmptyEditor(t *testing.T) {
+	s, dbURL := storetest.Open(t)
+	if _, err := s.SeedProjectSettings(ctx, []store.ProjectSettings{gordonSettings()}); err != nil {
+		t.Fatal(err)
+	}
+	conn, err := pgx.Connect(ctx, dbURL)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer conn.Close(ctx)
+	_, err = conn.Exec(ctx, `UPDATE project_settings SET updated_by = '' WHERE project = 'gordon'`)
+	var pgErr *pgconn.PgError
+	if !errors.As(err, &pgErr) || pgErr.Code != settingsCheckViolation {
+		t.Fatalf("empty updated_by = %v, want a check violation", err)
+	}
+}
+
 func TestGrantProjectSettings(t *testing.T) {
 	owner, dbURL := storetest.Open(t)
 	worker, receiver := role(t, dbURL), role(t, dbURL)
