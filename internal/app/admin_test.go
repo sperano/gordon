@@ -54,12 +54,14 @@ func TestReadiness(t *testing.T) {
 			if tc.drain {
 				a.Drain()
 			}
-			status, body := get(t, a.Handler(), "/readyz")
-			if status != tc.status || !strings.HasPrefix(body, tc.body) {
-				t.Fatalf("readyz = %d %q, want %d %q", status, body, tc.status, tc.body)
-			}
-			if status, body := get(t, a.Handler(), "/healthz"); status != http.StatusOK || body != "ok" {
-				t.Fatalf("healthz = %d %q, want 200 ok whatever readiness says", status, body)
+			for _, prefix := range []string{"", VersionPrefix} {
+				status, body := get(t, a.Handler(), prefix+"/readyz")
+				if status != tc.status || !strings.HasPrefix(body, tc.body) {
+					t.Fatalf("%s/readyz = %d %q, want %d %q", prefix, status, body, tc.status, tc.body)
+				}
+				if status, body := get(t, a.Handler(), prefix+"/healthz"); status != http.StatusOK || body != "ok" {
+					t.Fatalf("%s/healthz = %d %q, want 200 ok whatever readiness says", prefix, status, body)
+				}
 			}
 		})
 	}
@@ -69,18 +71,44 @@ func TestMetricsEndpoint(t *testing.T) {
 	m := metrics.New()
 	m.Intake.WithLabelValues("vikunja", "accepted", "").Inc()
 	m.SetQueues(nil)
-	status, body := get(t, (&Admin{Store: fakeSchema{}, Metrics: m}).Handler(), "/metrics")
-	if status != http.StatusOK {
-		t.Fatalf("metrics = %d", status)
+	for _, path := range []string{"/metrics", "/v1/metrics"} {
+		status, body := get(t, (&Admin{Store: fakeSchema{}, Metrics: m}).Handler(), path)
+		if status != http.StatusOK {
+			t.Fatalf("%s = %d", path, status)
+		}
+		for _, want := range []string{
+			`gordon_intake_requests_total{reason="",result="accepted",source="vikunja"} 1`,
+			`gordon_queue_depth{queue="actions",state="ambiguous"} 0`,
+			`gordon_queue_oldest_age_seconds{queue="inbox",state="pending"} 0`,
+			"go_goroutines", "process_",
+		} {
+			if !strings.Contains(body, want) {
+				t.Errorf("%s lacks %q", path, want)
+			}
+		}
 	}
-	for _, want := range []string{
-		`gordon_intake_requests_total{reason="",result="accepted",source="vikunja"} 1`,
-		`gordon_queue_depth{queue="actions",state="ambiguous"} 0`,
-		`gordon_queue_oldest_age_seconds{queue="inbox",state="pending"} 0`,
-		"go_goroutines", "process_",
-	} {
-		if !strings.Contains(body, want) {
-			t.Errorf("metrics lack %q", want)
+}
+
+// TestAdminRoutesGETOnly checks the versioned admin routes keep the
+// unversioned ones' method restriction and that unknown paths stay 404.
+func TestAdminRoutesGETOnly(t *testing.T) {
+	h := (&Admin{Store: fakeSchema{version: store.LatestVersion()}, Metrics: metrics.New()}).Handler()
+	cases := []struct {
+		method, path string
+		status       int
+	}{
+		{http.MethodPost, "/healthz", http.StatusMethodNotAllowed},
+		{http.MethodPost, "/v1/healthz", http.StatusMethodNotAllowed},
+		{http.MethodPost, "/v1/readyz", http.StatusMethodNotAllowed},
+		{http.MethodPost, "/v1/metrics", http.StatusMethodNotAllowed},
+		{http.MethodGet, "/v1/", http.StatusNotFound},
+		{http.MethodGet, "/v2/healthz", http.StatusNotFound},
+	}
+	for _, tc := range cases {
+		rec := httptest.NewRecorder()
+		h.ServeHTTP(rec, httptest.NewRequest(tc.method, tc.path, nil))
+		if rec.Code != tc.status {
+			t.Errorf("%s %s = %d, want %d", tc.method, tc.path, rec.Code, tc.status)
 		}
 	}
 }

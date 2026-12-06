@@ -24,7 +24,17 @@ type Schema interface {
 	SchemaVersion(ctx context.Context) (int, error)
 }
 
-// Admin serves /healthz, /readyz and /metrics.
+// Admin routes, each also served under VersionPrefix. The unversioned
+// paths stay until the deployment's probes and scrape point at the
+// versioned ones.
+const (
+	VersionPrefix = "/v1"
+	PathHealthz   = "/healthz"
+	PathReadyz    = "/readyz"
+	PathMetrics   = "/metrics"
+)
+
+// Admin serves /healthz, /readyz and /metrics, and the same under /v1/.
 type Admin struct {
 	Store    Schema
 	Metrics  *metrics.Metrics
@@ -37,10 +47,16 @@ func (a *Admin) Drain() { a.draining.Store(true) }
 
 // Handler is the admin mux.
 func (a *Admin) Handler() http.Handler {
+	routes := map[string]http.Handler{
+		PathHealthz: http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) { text(w, http.StatusOK, "ok") }),
+		PathReadyz:  http.HandlerFunc(a.ready),
+		PathMetrics: promhttp.HandlerFor(a.Metrics.Registry, promhttp.HandlerOpts{}),
+	}
 	mux := http.NewServeMux()
-	mux.HandleFunc("GET /healthz", func(w http.ResponseWriter, _ *http.Request) { text(w, http.StatusOK, "ok") })
-	mux.HandleFunc("GET /readyz", a.ready)
-	mux.Handle("GET /metrics", promhttp.HandlerFor(a.Metrics.Registry, promhttp.HandlerOpts{}))
+	for path, h := range routes {
+		mux.Handle("GET "+path, h)
+		mux.Handle("GET "+VersionPrefix+path, h)
+	}
 	return mux
 }
 
