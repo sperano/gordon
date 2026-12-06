@@ -410,6 +410,28 @@ func TestUnansweredAndStop(t *testing.T) {
 	}
 }
 
+// TestStopNoticeByKind pins that a drag-cancel's stop notice says the
+// card moved and a cancel command's, which moves no card, says to send
+// the start command instead.
+func TestStopNoticeByKind(t *testing.T) {
+	for _, c := range []struct {
+		kind, want string
+	}{
+		{notice.Stop, notice.StopText("To-Do", "Doing", []string{"a", "b"})},
+		{notice.CancelStop, notice.CancelText("/gordon", []string{"a", "b"})},
+	} {
+		f := newFake(t)
+		f.put(Task{ID: 5, ProjectID: 3})
+		a := action.Notice(action.VikunjaTask(5), c.kind, "a,b")
+		if err := executor(f, nil).Execute(ctx, a); err != nil {
+			t.Fatal(err)
+		}
+		if cs := f.comments[5]; len(cs) != 1 || cs[0].Comment != c.want+notice.ActionMarker(a.Key) {
+			t.Errorf("%s: comments %+v, want %q", c.kind, cs, c.want)
+		}
+	}
+}
+
 func TestStartNoticeOfUnknownRun(t *testing.T) {
 	f := newFake(t)
 	f.put(Task{ID: 5, ProjectID: 3})

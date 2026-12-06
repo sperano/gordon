@@ -170,6 +170,22 @@ func TestCommandStartOrder(t *testing.T) {
 	}
 }
 
+// TestCommandStartRemovesStaleAgentError: a start takes a failed
+// attempt's agent-error label off after the submission; a task without
+// it gets no removal (TestCommandStart's claimed actions).
+func TestCommandStartRemovesStaleAgentError(t *testing.T) {
+	_, fd := decideCmd(t, router(), event.Command{Name: event.CommandStart},
+		route.State{Task: inBucket("To-Do", []string{"agent-error"}, "claude-opus")}, replay.Ledger{})
+	submit := "submit-task:kelos/kelos-agents/vik-5-sillage-impl-opus"
+	want := []string{submit, "remove-label:vikunja/task/5:agent-error", "post-notice:vikunja/task/5:start:vik-5-sillage-impl-opus"}
+	if got := keys(fd.Actions); !slices.Equal(got, want) {
+		t.Fatalf("actions %v, want %v", got, want)
+	}
+	if after := fd.Actions[1].After; after != submit {
+		t.Errorf("the removal waits for %q, want the submission %q", after, submit)
+	}
+}
+
 // TestCommandStartChainParent: a chain parent is still started by its
 // move into Doing, which the chain acts on.
 func TestCommandStartChainParent(t *testing.T) {
@@ -257,7 +273,7 @@ func TestCommandNeedsFreshStateAndRunsOnce(t *testing.T) {
 
 func TestCommandCancel(t *testing.T) {
 	live := replay.Ledger{Runs: []route.RunRecord{liveRun}}
-	stop := []string{"cancel-run:vikunja/task/5", "post-notice:vikunja/task/5:stop:" + liveRun.Name}
+	stop := []string{"cancel-run:vikunja/task/5", "post-notice:vikunja/task/5:cancel-stop:" + liveRun.Name}
 	cases := []struct {
 		name    string
 		tk      *event.Task

@@ -18,19 +18,22 @@ import (
 
 // Kinds of the notices Gordon posts, notice_kind.py's names.
 const (
-	Start         = "start"
-	Stop          = "stop"
-	Discuss       = "discuss"
-	Unanswered    = "unanswered"
-	Failed        = "failed"
-	ChainStarted  = "chain-started"
-	ChainWaiting  = "chain-waiting"
-	ChainStopped  = "chain-stopped"
-	ChainNoAgent  = "chain-no-agent"
-	ChainDone     = "chain-done"
-	PROpen        = "pr-open"
-	Merged        = "merged"
-	BlockerWait   = "blocker-wait"
+	Start        = "start"
+	Stop         = "stop"
+	Discuss      = "discuss"
+	Unanswered   = "unanswered"
+	Failed       = "failed"
+	ChainStarted = "chain-started"
+	ChainWaiting = "chain-waiting"
+	ChainStopped = "chain-stopped"
+	ChainNoAgent = "chain-no-agent"
+	ChainDone    = "chain-done"
+	PROpen       = "pr-open"
+	Merged       = "merged"
+	BlockerWait  = "blocker-wait"
+	// CancelStop is no marker kind: it renders a cancel command's stop
+	// notice, which carries Stop's marker.
+	CancelStop    = "cancel-stop"
 	actionMarker  = "<!-- gordon:action="
 	discussMarker = "<!-- kelos:discuss-start comment="
 )

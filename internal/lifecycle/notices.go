@@ -180,6 +180,8 @@ func (e *Executor) render(ctx context.Context, a action.Action, task int64) (str
 		return e.unansweredText(ctx, a.Detail, task)
 	case notice.Stop:
 		return notice.StopText(p.BacklogBucket, p.DoingBucket, strings.Split(a.Detail, ",")), nil
+	case notice.CancelStop:
+		return notice.CancelText(p.Trigger, strings.Split(a.Detail, ",")), nil
 	case notice.Failed:
 		return e.failedText(ctx, a.Detail)
 	case notice.PROpen, notice.Merged:

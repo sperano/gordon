@@ -139,15 +139,22 @@ func links(run, activity string) string {
 	return "<p>" + strings.Join(out, " / ") + "</p>"
 }
 
-// StopText is drag_cancel.stopped_comment.
+// stoppedTail is the end every stop notice shares.
+const stoppedTail = "ANYTHING THE STOPPED ONE PUSHED STAYS ON THE TASK'S BRANCH. CATCH YOU LATER.</p>"
+
+// StopText is drag_cancel.stopped_comment: the card moved out of Doing.
 func StopText(backlog, start string, names []string) string {
-	tasks := make([]string, len(names))
-	for i, n := range names {
-		tasks[i] = code(n)
-	}
 	return fmt.Sprintf("<p>THE CARD MOVED TO %s. THE AGENT IS OFF THE CASE. KELOS TASKS DELETED: %s. "+
-		"MOVE THE CARD BACK TO %s TO START A NEW AGENT. ANYTHING THE STOPPED ONE PUSHED STAYS ON THE "+
-		"TASK'S BRANCH. CATCH YOU LATER.</p>", code(backlog), strings.Join(tasks, ", "), code(start)) +
+		"MOVE THE CARD BACK TO %s TO START A NEW AGENT. "+stoppedTail, code(backlog), codes(names), code(start)) +
+		Marker(Stop, "")
+}
+
+// CancelText is the stop notice of a cancel command, which moves no
+// card: a start command starts a new agent wherever the card is. It
+// carries the stop marker.
+func CancelText(trigger string, names []string) string {
+	return fmt.Sprintf("<p>CANCELLED. THE AGENT IS OFF THE CASE. KELOS TASKS DELETED: %s. "+
+		"SEND %s TO START A NEW AGENT. "+stoppedTail, codes(names), code(trigger+" start")) +
 		Marker(Stop, "")
 }
 

@@ -57,6 +57,7 @@ func TestTextsGolden(t *testing.T) {
 		"start_link_fu_discuss": StartLinkText(StartInfo{Task: "vikunja-fu-gordon-1626-c9", Model: "m", Effort: "high",
 			FollowUp: true, Discuss: true, SourceComment: 9}),
 		"stop":                 StopText("To-Do", "Doing", []string{"vikunja-a-claude-opus-5", "vikunja-a-claude-opus-5-retry1"}),
+		"cancel_stop":          CancelText("/gordon", []string{"vikunja-a-claude-opus-5"}),
 		"unanswered":           unanswered(77, nil, "no-agent-assignee"),
 		"unanswered_two":       unanswered(78, []string{"claude-opus", "gpt-sol"}, "multiple-agent-assignees"),
 		"chain_started":        c.StartedText(sub, "claude-opus", false),

@@ -6,6 +6,7 @@ import (
 
 	"github.com/sperano/gordon/internal/action"
 	"github.com/sperano/gordon/internal/event"
+	"github.com/sperano/gordon/internal/notice"
 	"github.com/sperano/gordon/internal/profile"
 	"github.com/sperano/gordon/internal/run"
 )
@@ -139,9 +140,10 @@ func (r Router) startChain(fd *FamilyDecision, t event.Task, agent, fallback str
 
 // cmdCancel is a cancel, decided from the task row's status and the
 // ledger: the task's live runs stopped as a drag back to the backlog
-// stops them, or a start still waiting for its blockers dropped (the
-// task goes back to the backlog: commandStatus). The card is not moved:
-// the status label shows the backlog. It is refused with no-live-agent
+// stops them, under the cancel command's own stop notice, or a start
+// still waiting for its blockers dropped (the task goes back to the
+// backlog: commandStatus). The card is not moved: the status label
+// shows the backlog. It is refused with no-live-agent
 // when there is neither, and with pr-open in review.
 func (r Router) cmdCancel(fd *FamilyDecision, t event.Task, led Ledger) {
 	status := led.TaskStatus(t.ID)
@@ -151,7 +153,7 @@ func (r Router) cmdCancel(fd *FamilyDecision, t event.Task, led Ledger) {
 	case status == StatusReview:
 		refuse(fd, ReasonPROpen)
 	case len(live) > 0:
-		r.stopRuns(fd, t, live)
+		r.stopRuns(fd, t, live, notice.CancelStop)
 		fd.Outcome = Act
 	case status == StatusQueued:
 		fd.Outcome, fd.Reason = Act, ReasonBlocked

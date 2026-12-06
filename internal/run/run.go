@@ -79,9 +79,9 @@ const (
 	// agent user assigned, which starts nothing: model-free writes with
 	// no legacy implementation.
 	VikunjaDoingUnassigned Family = "vikunja-doing-unassigned"
-	// VikunjaBlockerWait explains a card in Doing whose run waits for
-	// the open tasks blocking it: model-free writes with no legacy
-	// implementation.
+	// VikunjaBlockerWait explains a start whose run waits for the open
+	// tasks blocking it (the task row queued): model-free writes with no
+	// legacy implementation.
 	VikunjaBlockerWait Family = "vikunja-blocker-wait"
 	// PushTask creates the Vikunja task of a push-trigger rule a push to
 	// its branch matched; PushTaskCatchUp the next one once the rule's

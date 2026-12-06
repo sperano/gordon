@@ -71,17 +71,18 @@ func (r Router) dragCancel(proj profile.Project, t event.Task, led Ledger, mv mo
 	case len(live) == 0:
 		fd.Outcome, fd.Reason = Ignore, ReasonNoLiveAgent
 	default:
-		r.stopRuns(&fd, t, live)
+		r.stopRuns(&fd, t, live, notice.Stop)
 		fd.Outcome = Act
 	}
 	return fd, true
 }
 
-// stopRuns cancels the task's live runs, then posts the stop notice; it
-// returns the cancellation.
-func (r Router) stopRuns(fd *FamilyDecision, t event.Task, live []string) action.Action {
+// stopRuns cancels the task's live runs, then posts the stop notice of
+// kind (notice.Stop for a drag out of Doing, notice.CancelStop for a
+// cancel command); it returns the cancellation.
+func (r Router) stopRuns(fd *FamilyDecision, t event.Task, live []string, kind string) action.Action {
 	cancel := r.cancelRuns(fd, t, live)
-	fd.Actions = append(fd.Actions, action.Notice(action.VikunjaTask(t.ID), notice.Stop, cancel.Detail).WaitFor(cancel))
+	fd.Actions = append(fd.Actions, action.Notice(action.VikunjaTask(t.ID), kind, cancel.Detail).WaitFor(cancel))
 	return cancel
 }
 

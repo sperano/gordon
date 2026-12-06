@@ -180,9 +180,11 @@ func TestHeldNoticeOnlyWhileTheRunIsHeld(t *testing.T) {
 	if err := ex.Execute(ctx, note); err != nil || len(f.comments[5]) != 1 {
 		t.Fatalf("a repeated hold notice: %v, %d comments; want still one", err, len(f.comments[5]))
 	}
-	started, f := heldExecutor(t, "active")
-	if err := started.Execute(ctx, note); err != nil || len(f.comments[5]) != 0 {
-		t.Fatalf("the notice of a started run: %v, %d comments; want none", err, len(f.comments[5]))
+	for _, state := range []string{"active", store.RunFinished, ""} { // "": a run Gordon does not know
+		gone, f := heldExecutor(t, state)
+		if err := gone.Execute(ctx, note); err != nil || len(f.comments[5]) != 0 {
+			t.Fatalf("the notice of a run %q: %v, %d comments; want none", state, err, len(f.comments[5]))
+		}
 	}
 	bad := note
 	bad.Key, bad.Detail = note.Key+":bad", "nonsense"
