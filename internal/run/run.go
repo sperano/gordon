@@ -93,6 +93,11 @@ const (
 	// Renovate pull request of an opted-in repository proposes: a
 	// model-free write with no legacy implementation.
 	RenovateMajorTask Family = "renovate-major-task"
+	// TaskCommand is a model-free command on a task (the /v2/ API's, or
+	// a one-word `/gordon` comment's): the writes that make the existing
+	// family it stands for act (a start's move into Doing, a cancel's
+	// drag to the backlog), with no legacy implementation.
+	TaskCommand Family = "task-command"
 )
 
 // Families lists every family the router decides, in a stable order.
@@ -101,7 +106,7 @@ var Families = []Family{
 	VikunjaFollowUpDiscuss, PRFollowUp, PRReview, PROpen, MergeClose,
 	VikunjaDragCancel, VikunjaDoneCleanup, VikunjaChain, VikunjaFailure, VikunjaAutoAssign,
 	PRConflict, LimitRestart, PRReadiness, VikunjaQueued, VikunjaDoingUnassigned,
-	VikunjaBlockerWait, PushTask, PushTaskCatchUp,
+	VikunjaBlockerWait, PushTask, PushTaskCatchUp, TaskCommand,
 }
 
 // AgentFamilies are the families whose runs work on a Vikunja task as its

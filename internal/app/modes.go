@@ -202,7 +202,7 @@ func processor(cfg config.Worker, s *store.Store, m *metrics.Metrics, log *slog.
 	p := &worker.Processor{
 		Store: s, Router: route.Router{Config: cfg.Routing},
 		State: worker.StateReader{Config: cfg.Routing, Tasks: vikunja, PRs: github, History: github,
-			Branches: github, Reviews: github},
+			Branches: github, Reviews: github, TaskPRs: s, Defaults: s},
 		Owner: cfg.ID, Concurrency: cfg.Concurrency, LeaseTTL: cfg.LeaseTTL,
 		MaxAttempts: cfg.MaxAttempts, Backoff: cfg.Backoff, Projects: projects,
 		DeferDelay: cfg.DeferDelay, Metrics: m, Log: log,

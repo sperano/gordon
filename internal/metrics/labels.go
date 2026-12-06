@@ -12,7 +12,7 @@ import (
 
 // Sources are the source label values.
 var Sources = []string{string(event.SourceVikunja), string(event.SourceGitHub),
-	string(event.SourceWikiComment), string(event.SourceImageBuild)}
+	string(event.SourceWikiComment), string(event.SourceImageBuild), string(event.SourceCommand)}
 
 // Outcomes are the outcome label values.
 var Outcomes = []string{string(route.Dispatch), string(route.Act), string(route.Ignore), string(route.Reject),
@@ -24,7 +24,7 @@ var ActionKinds = []string{string(action.SubmitTask), string(action.React), stri
 	string(action.ConvertDraft), string(action.SkippedChecks), string(action.Assign), string(action.SyncLabel),
 	string(action.AssignIfUnassigned),
 	string(action.CancelRun), string(action.SupersedeReviews), string(action.Notify), string(action.MergePullRequest),
-	string(action.CreatePushTask), string(action.CreateMajorTask)}
+	string(action.CreatePushTask), string(action.CreateMajorTask), string(action.SetRelation)}
 
 // QueueStates are the states each queue reports, zero when empty; any
 // other state is summed under Other.

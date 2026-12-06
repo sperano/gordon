@@ -12,13 +12,15 @@ import (
 	"github.com/sperano/gordon/internal/store"
 )
 
-// v2API is the receiver's /v2/ tree: the project settings and task
-// transcript routes are on when the configuration names their token file.
+// v2API is the receiver's /v2/ tree: the project settings, task
+// transcript, task status and command routes are on when the
+// configuration names their token file.
 func v2API(cfg config.Receiver, s *store.Store) *apiv2.API {
 	api := apiv2.New(s, apiv2.BuildVersion())
 	if cfg.V2TokenFile != "" {
 		api.WithSettings(apiv2.SettingsConfig{Store: s, Routing: cfg.Routing, TokenFile: cfg.V2TokenFile})
 		api.WithTranscript(apiv2.TranscriptConfig{Store: s, TokenFile: cfg.V2TokenFile})
+		api.WithTasks(apiv2.TasksConfig{Store: s, TokenFile: cfg.V2TokenFile})
 	}
 	return api
 }

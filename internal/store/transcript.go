@@ -35,6 +35,8 @@ const (
 	KindPREvent       TranscriptKind = "pr_event"
 	KindRunEvent      TranscriptKind = "run_event"
 	KindSubtaskEvent  TranscriptKind = "subtask_event"
+	// KindCommand is a model-free command sent through the /v2/ API.
+	KindCommand TranscriptKind = "command"
 )
 
 // PRLink ties an agent pull request to its Vikunja task, so a later
@@ -188,4 +190,16 @@ func (s *Store) TaskTranscript(ctx context.Context, id, after int64, limit int) 
 		return e, err
 	})
 	return vikunja, out, err
+}
+
+// TaskPullRequest is the agent pull request Gordon linked to a Vikunja
+// task, the highest numbered when it linked several; ok is false when it
+// linked none.
+func (s *Store) TaskPullRequest(ctx context.Context, vikunjaID int64) (repository string, number int, ok bool, err error) {
+	err = s.pool.QueryRow(ctx, `SELECT repository, number FROM task_pull_requests WHERE vikunja_id = $1
+		ORDER BY number DESC, repository LIMIT 1`, vikunjaID).Scan(&repository, &number)
+	if errors.Is(err, pgx.ErrNoRows) {
+		return "", 0, false, nil
+	}
+	return repository, number, err == nil, err
 }

@@ -135,6 +135,8 @@ func (e *Executor) handler(k action.Kind) (handler, bool) {
 		return handler{e.pushTaskApplied, e.createPushTask}, true // checks again under the target lock
 	case action.CreateMajorTask:
 		return handler{e.majorTaskApplied, e.createMajorTask}, true // checks again under the target lock
+	case action.SetRelation:
+		return handler{e.relationApplied, e.setRelation}, true
 	}
 	return handler{}, false
 }
@@ -200,6 +202,9 @@ func (e *Executor) labelApplied(ctx context.Context, a action.Action) (bool, err
 	if err != nil {
 		return false, err
 	}
+	if a.Detail == route.DetailTrusted {
+		return hasLabelBy(t, a.Value, e.Policy.AutoMergeLabelCreator), nil
+	}
 	if hasLabel(t, a.Value) || e.skip(t, a) {
 		return true, nil
 	}
@@ -233,7 +238,11 @@ func (e *Executor) labelID(ctx context.Context, title string) (int64, error) {
 
 func (e *Executor) addLabel(ctx context.Context, a action.Action) error {
 	id, _ := taskTarget(a)
-	label, err := e.labelID(ctx, a.Value)
+	find := e.labelID
+	if a.Detail == route.DetailTrusted {
+		find = e.trustedLabelID
+	}
+	label, err := find(ctx, a.Value)
 	if err != nil {
 		return err
 	}

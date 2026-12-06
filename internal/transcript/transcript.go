@@ -53,6 +53,8 @@ const (
 // its task's transcript under the trusted configuration cfg.
 func Of(cfg profile.Config, ev event.Event, st route.State) store.Transcript {
 	switch {
+	case ev.Command != nil:
+		return command(cfg, ev, st)
 	case ev.Vikunja != nil:
 		return vikunja(cfg, ev, st)
 	case ev.GitHub != nil:

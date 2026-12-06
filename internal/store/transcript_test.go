@@ -516,10 +516,47 @@ func TestTranscriptGrants(t *testing.T) {
 	defer rconn.Close(ctx)
 	for _, q := range []string{
 		`INSERT INTO transcript_entries (vikunja_id, source, kind) VALUES (1, 'gordon', 'notice')`,
-		`UPDATE transcript_entries SET body = ''`, `SELECT 1 FROM task_pull_requests`, `SELECT title FROM tasks`,
+		`UPDATE transcript_entries SET body = ''`, `SELECT 1 FROM task_pull_requests`, `UPDATE tasks SET title = ''`,
 	} {
 		if _, err := rconn.Exec(ctx, q); !denied(err) {
 			t.Errorf("receiver %s = %v, want permission denied", q, err)
 		}
+	}
+}
+
+func TestTaskPullRequest(t *testing.T) {
+	s, _ := storetest.Open(t)
+	if _, _, ok, err := s.TaskPullRequest(ctx, transcriptTask); ok || err != nil {
+		t.Fatalf("no link: ok %v, %v; want none", ok, err)
+	}
+	links := []store.PRLink{{Repository: "sperano/gordon", Number: 52, TaskID: transcriptTask},
+		{Repository: "sperano/gordon", Number: 60, TaskID: transcriptTask}, {Repository: "sperano/gordon", Number: 70, TaskID: 99}}
+	completeWith(t, s, "k1", route.Decision{Outcome: route.Ignore}, store.Transcript{Links: links})
+	repo, number, ok, err := s.TaskPullRequest(ctx, transcriptTask)
+	if err != nil || !ok || repo != "sperano/gordon" || number != 60 {
+		t.Fatalf("TaskPullRequest = %s#%d, %v, %v; want the highest numbered link, sperano/gordon#60", repo, number, ok, err)
+	}
+}
+
+// TestCommandEntriesAreRecorded: the v2 migration lets a command entry
+// into the transcript.
+func TestCommandEntriesAreRecorded(t *testing.T) {
+	s, dbURL := storetest.Open(t)
+	e := store.TranscriptEntry{TaskID: transcriptTask, Key: "command/task/5/k", Source: store.SourceGordon,
+		Kind: store.KindCommand, Detail: "start claude-opus"}
+	completeWith(t, s, "k1", route.Decision{Outcome: route.Act}, store.Transcript{Entries: []store.TranscriptEntry{e}})
+	want := []entry{{Task: transcriptTask, Source: "gordon", Kind: "command", Detail: "start claude-opus"}}
+	if got := entries(t, dbURL); !reflect.DeepEqual(got, want) {
+		t.Fatalf("entries %+v, want %+v", got, want)
+	}
+}
+
+// TestCommandKindCheckIsValidated: 0005 adds the widened kind check NOT
+// VALID and 0006 validates it, so the migrated check is a validated one.
+func TestCommandKindCheckIsValidated(t *testing.T) {
+	_, dbURL := storetest.Open(t)
+	if got := count(t, dbURL, `SELECT count(*) FROM pg_constraint
+		WHERE conname = 'transcript_entries_kind_check' AND convalidated`); got != 1 {
+		t.Fatalf("%d validated kind checks, want 1", got)
 	}
 }

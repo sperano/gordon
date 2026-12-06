@@ -136,6 +136,11 @@ var ErrSameRole = errors.New("receiver and worker roles must differ")
 // /v2/ API may update: a project's defaults, never its name.
 const receiverSettingsColumns = "default_agent, default_mode, default_effort, reviewers, concurrency_slots, updated_at"
 
+// receiverTaskColumns are the tasks columns the receiver's /v2/ API reads:
+// the ids a transcript or a command resolves, and the fields a status
+// read answers.
+const receiverTaskColumns = "id, vikunja_id, project, title, status, mode, agent, effort, flag_local, flag_manual_steps"
+
 // receiverColumns are the inbox columns the receiver writes: the verified
 // delivery, never its queue bookkeeping (state, attempts, lease).
 const receiverColumns = "source, delivery_key, request_key, kind, scope, headers, body, body_digest"
@@ -199,7 +204,7 @@ func receiverGrants(name, revoke, usage string) []string {
 		"GRANT INSERT (" + receiverColumns + ") ON inbox TO " + role,
 		"GRANT SELECT (id, delivery_key) ON inbox TO " + role,
 		"GRANT SELECT, UPDATE (" + receiverSettingsColumns + ") ON project_settings TO " + role,
-		"GRANT SELECT (id, vikunja_id) ON tasks TO " + role,
+		"GRANT SELECT (" + receiverTaskColumns + ") ON tasks TO " + role,
 		"GRANT SELECT ON transcript_entries TO " + role,
 	}
 }

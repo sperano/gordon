@@ -69,3 +69,35 @@ func TestEnqueueCountsNothingOnFailure(t *testing.T) {
 		t.Fatalf("%d rows stored after a failed Enqueue", got)
 	}
 }
+
+// TestCompleteQueuesAReReview: a decision's re-review becomes one
+// synthetic pull_request synchronize of the pull request at its head,
+// keyed by its GUID; one the parser would refuse is skipped.
+func TestCompleteQueuesAReReview(t *testing.T) {
+	s, dbURL := storetest.Open(t)
+	accept(t, s, "k1")
+	pr := event.PullRequest{Repository: "sperano/sillage", Number: 12, State: "open", HeadRef: "kelos/vikunja-5",
+		HeadSHA: "0123456789abcdef0123456789abcdef01234567", Author: "sperano"}
+	dec := route.Decision{Outcome: route.Act, DeliveryKey: "k1", Reviews: []route.ReviewRequest{
+		{PullRequest: event.PullRequest{Number: 3}, GUID: "gordon-command/bad"},
+		{PullRequest: pr, GUID: "gordon-command/command/task/5/k"}}}
+	if _, err := s.Complete(ctx, claimOne(t, s, "w").Lease, dec); err != nil {
+		t.Fatal(err)
+	}
+	if got := count(t, dbURL, `SELECT count(*) FROM inbox WHERE headers ? 'X-Gordon-Synthetic'`); got != 1 {
+		t.Fatalf("%d synthetic deliveries, want only the valid re-review", got)
+	}
+	it := claimOne(t, s, "w")
+	if it.DeliveryKey != "github/delivery/gordon-command/command/task/5/k" || it.Kind != event.GitHubPullRequest ||
+		it.Scope != "github/sperano/sillage" {
+		t.Fatalf("queued %s %s %s, want the re-review's pull_request", it.DeliveryKey, it.Kind, it.Scope)
+	}
+	ev, err := event.Parse(it.Delivery())
+	if err != nil {
+		t.Fatal(err)
+	}
+	got := ev.GitHub.PullRequest
+	if ev.Action != event.ActionSynchronize || !ev.GitHub.Synthetic || got.Number != pr.Number || got.HeadSHA != pr.HeadSHA {
+		t.Fatalf("queued %s of %+v (synthetic %v), want a synchronize of #12 at its head", ev.Action, got, ev.GitHub.Synthetic)
+	}
+}
