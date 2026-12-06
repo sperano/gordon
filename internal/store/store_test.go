@@ -182,8 +182,27 @@ func TestSchemaVersionUnmigrated(t *testing.T) {
 		t.Fatal(err)
 	}
 	defer s.Close()
-	if v, err := s.SchemaVersions(ctx); err == nil {
-		t.Fatalf("SchemaVersions on an unmigrated database = %+v, want an error", v)
+	if v, err := s.SchemaVersions(ctx); !errors.Is(err, store.ErrUnmigrated) || !strings.HasPrefix(err.Error(), "schema v1: ") {
+		t.Fatalf("SchemaVersions on an unmigrated database = %+v, %v; want a schema v1 ErrUnmigrated", v, err)
+	}
+}
+
+// TestSchemaVersionsReadFailureIsNotUnmigrated: a failure other than a
+// missing version table (here a cancelled context) is not reported as an
+// unmigrated schema.
+func TestSchemaVersionsReadFailureIsNotUnmigrated(t *testing.T) {
+	s, err := store.Open(ctx, storetest.Database(t))
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer s.Close()
+	if _, err := s.Migrate(ctx); err != nil {
+		t.Fatal(err)
+	}
+	cancelled, cancel := context.WithCancel(ctx)
+	cancel()
+	if v, err := s.SchemaVersions(cancelled); !errors.Is(err, context.Canceled) || errors.Is(err, store.ErrUnmigrated) {
+		t.Fatalf("SchemaVersions with a cancelled context = %+v, %v; want context.Canceled, not ErrUnmigrated", v, err)
 	}
 }
 
@@ -201,8 +220,8 @@ func TestMigrateOpensTheV2Track(t *testing.T) {
 	if err := s.MigrateTo(ctx, latest.V1); err != nil {
 		t.Fatal(err)
 	}
-	if v, err := s.SchemaVersions(ctx); err == nil || !strings.Contains(err.Error(), "schema v2: ") {
-		t.Fatalf("SchemaVersions without the v2 track = %+v, %v; want a schema v2 error", v, err)
+	if v, err := s.SchemaVersions(ctx); !errors.Is(err, store.ErrUnmigrated) || !strings.HasPrefix(err.Error(), "schema v2: ") {
+		t.Fatalf("SchemaVersions without the v2 track = %+v, %v; want a schema v2 ErrUnmigrated", v, err)
 	}
 	if n, err := s.Migrate(ctx); n != latest.V2 || err != nil {
 		t.Fatalf("Migrate = %d, %v; want the %d v2 migrations only", n, err, latest.V2)

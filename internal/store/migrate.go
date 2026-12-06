@@ -3,6 +3,7 @@ package store
 import (
 	"context"
 	"embed"
+	"errors"
 	"fmt"
 	"io/fs"
 	"path"
@@ -11,6 +12,7 @@ import (
 	"strings"
 
 	"github.com/jackc/pgx/v5"
+	"github.com/jackc/pgx/v5/pgconn"
 )
 
 //go:embed migrations/*.sql migrations_v2/*.sql
@@ -184,12 +186,25 @@ func version(ctx context.Context, q querier, tr track) (int, error) {
 	return v, err
 }
 
+// ErrUnmigrated is SchemaVersions' error when a track's version table
+// does not exist: that track was never migrated. Any other error (a lost
+// connection, a deadline, a missing grant) is returned as is.
+var ErrUnmigrated = errors.New("schema not migrated")
+
+// undefinedTable is PostgreSQL's SQLSTATE for a relation that does not
+// exist.
+const undefinedTable = "42P01"
+
 // SchemaVersions are the database's applied schema versions; an error
-// when a track was never migrated.
+// wrapping ErrUnmigrated when a track was never migrated.
 func (s *Store) SchemaVersions(ctx context.Context) (Versions, error) {
 	var vs Versions
 	for _, tr := range tracks {
 		v, err := version(ctx, s.pool, tr)
+		var pgErr *pgconn.PgError
+		if errors.As(err, &pgErr) && pgErr.Code == undefinedTable {
+			return Versions{}, fmt.Errorf("schema %s: %w: %w", tr.name, ErrUnmigrated, err)
+		}
 		if err != nil {
 			return Versions{}, fmt.Errorf("schema %s: %w", tr.name, err)
 		}

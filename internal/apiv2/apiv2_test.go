@@ -2,8 +2,8 @@ package apiv2
 
 import (
 	"context"
-	"encoding/json"
 	"errors"
+	"fmt"
 	"net/http"
 	"net/http/httptest"
 	"strings"
@@ -51,8 +51,7 @@ func TestHealth(t *testing.T) {
 	ahead.V1++
 	ahead.V2++
 	versions := func(v store.Versions) string {
-		b, _ := json.Marshal(v)
-		return string(b)
+		return fmt.Sprintf(`{"v1":%d,"v2":%d}`, v.V1, v.V2)
 	}
 	tail := `"api":"v2","build":"` + testBuild + `"`
 	req := `"required":` + versions(latest)
@@ -68,8 +67,10 @@ func TestHealth(t *testing.T) {
 			`{"status":"ok",` + tail + `,"schema":` + versions(ahead) + `,` + req + `}`},
 		{"database down", &fakeSchema{pingErr: errors.New("refused")}, http.StatusServiceUnavailable,
 			`{"status":"unavailable","reason":"database unavailable",` + tail + `,` + req + `}`},
-		{"never migrated", &fakeSchema{versionErr: errors.New("no table")}, http.StatusServiceUnavailable,
+		{"never migrated", &fakeSchema{versionErr: fmt.Errorf("schema v2: %w", store.ErrUnmigrated)}, http.StatusServiceUnavailable,
 			`{"status":"unavailable","reason":"schema not migrated",` + tail + `,` + req + `}`},
+		{"versions unreadable", &fakeSchema{versionErr: context.DeadlineExceeded}, http.StatusServiceUnavailable,
+			`{"status":"unavailable","reason":"database unavailable",` + tail + `,` + req + `}`},
 		{"v1 behind", &fakeSchema{versions: v1Behind}, http.StatusServiceUnavailable,
 			`{"status":"unavailable","reason":"schema behind",` + tail + `,"schema":` + versions(v1Behind) + `,` + req + `}`},
 		{"v2 behind", &fakeSchema{versions: v2Behind}, http.StatusServiceUnavailable,

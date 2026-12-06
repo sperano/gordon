@@ -2,12 +2,13 @@
 // the frozen v1 webhook routes. It uses the same store as v1 (one
 // database, v2's tables on their own migration track), so a task exists
 // once whichever path touches it. It has no client yet: only the health
-// and version endpoint.
+// endpoint.
 package apiv2
 
 import (
 	"context"
 	"encoding/json"
+	"errors"
 	"net/http"
 	"time"
 
@@ -119,8 +120,11 @@ func (a *API) check(ctx context.Context, h *Health) string {
 		return ReasonDatabase
 	}
 	v, err := a.store.SchemaVersions(ctx)
-	if err != nil {
+	if errors.Is(err, store.ErrUnmigrated) {
 		return ReasonUnmigrated
+	}
+	if err != nil {
+		return ReasonDatabase
 	}
 	h.Schema = &v
 	if v.V1 < h.Required.V1 || v.V2 < h.Required.V2 {

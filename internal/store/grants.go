@@ -127,8 +127,9 @@ const receiverColumns = "source, delivery_key, request_key, kind, scope, headers
 
 // Grant gives each role exactly what its mode needs. The receiver may
 // insert a delivery's own columns, read the new row's id (RETURNING) and
-// the delivery keys, and read the schema version (readiness), nothing
-// else: it cannot read a stored body, a decision or the outbox. GRANT is
+// the delivery keys, and read both tracks' schema versions (readiness,
+// /v2/health), nothing else: it cannot read a stored body, a decision or
+// the outbox. GRANT is
 // idempotent, so every migrate run re-applies it; a new table or a new
 // receiver column is granted only once it is added to workerTables or
 // receiverColumns. Each role first loses every right on the schema's

@@ -683,9 +683,11 @@ behaviour.
   200 `ok` when the database answers and both tracks (`schema.v1`,
   `schema.v2`) are at least `required`; otherwise 503 `unavailable` with
   `reason` `database unavailable`, `schema not migrated`, `schema behind`, or
-  `busy` (more than four checks in flight). `build` is the commit the image
-  was built from (`-dirty` for a modified tree), else `unknown`. Whether the
-  ingress exposes `/v2/` is Hollingsworth's choice.
+  `busy` (more than four checks in flight). `schema not migrated` means a
+  track's version table does not exist; any other failure to read it is
+  `database unavailable`. `build` is the commit the image was built from
+  (`-dirty` for a modified tree), else its module version, else `unknown`.
+  Whether the ingress exposes `/v2/` is Hollingsworth's choice.
 - `GET /metrics` (Prometheus; all labels from fixed sets):
   `gordon_intake_requests_total{source,result,reason}`,
   `gordon_decisions_total{source,family,outcome,executed}`,

@@ -5,6 +5,7 @@ package app
 
 import (
 	"context"
+	"errors"
 	"fmt"
 	"net/http"
 	"sync/atomic"
@@ -75,8 +76,12 @@ func (a *Admin) ready(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	v, err := a.Store.SchemaVersions(ctx)
-	if err != nil {
+	if errors.Is(err, store.ErrUnmigrated) {
 		text(w, http.StatusServiceUnavailable, "schema not migrated")
+		return
+	}
+	if err != nil {
+		text(w, http.StatusServiceUnavailable, "database unavailable")
 		return
 	}
 	if want := store.LatestVersions(); v.V1 < want.V1 {
