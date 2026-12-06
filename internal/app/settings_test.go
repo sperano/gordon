@@ -5,11 +5,11 @@ import (
 	"errors"
 	"net/http"
 	"net/http/httptest"
-	"os"
-	"path/filepath"
 	"reflect"
+	"strings"
 	"testing"
 
+	"github.com/sperano/gordon/internal/apiv2"
 	"github.com/sperano/gordon/internal/config"
 	"github.com/sperano/gordon/internal/dispatch"
 	"github.com/sperano/gordon/internal/profile"
@@ -67,20 +67,45 @@ func TestV2APISettingsRoutes(t *testing.T) {
 		{http.MethodGet, "/v2/tasks/1/transcript"}, {http.MethodGet, "/v2/tasks/1"}, {http.MethodPost, "/v2/tasks/1/commands"}}
 	for _, rt := range routes {
 		path := rt.path
-		get := func(cfg config.Receiver) int {
+		get := func(cfg config.Receiver, user string) int {
+			req := httptest.NewRequest(rt.method, path, nil)
+			if user != "" {
+				req.Header.Set(apiv2.HeaderUsername, user)
+			}
 			rec := httptest.NewRecorder()
-			v2API(cfg, nil).Handler().ServeHTTP(rec, httptest.NewRequest(rt.method, path, nil))
+			v2API(cfg, nil).Handler().ServeHTTP(rec, req)
 			return rec.Code
 		}
-		if got := get(config.Receiver{}); got != http.StatusServiceUnavailable {
-			t.Fatalf("%s without a token file = %d, want 503", path, got)
+		if got := get(config.Receiver{}, "eric"); got != http.StatusServiceUnavailable {
+			t.Fatalf("%s without an owner = %d, want 503", path, got)
 		}
-		token := filepath.Join(t.TempDir(), "token")
-		if err := os.WriteFile(token, []byte("tok"), 0o600); err != nil {
-			t.Fatal(err)
+		on := config.Receiver{V2Owner: "eric"}
+		if got := get(on, ""); got != http.StatusUnauthorized {
+			t.Fatalf("%s without an identity = %d, want 401", path, got)
 		}
-		if got := get(config.Receiver{V2TokenFile: token}); got != http.StatusUnauthorized {
-			t.Fatalf("unauthenticated %s with a token file = %d, want 401", path, got)
+		if got := get(on, "mallory"); got != http.StatusForbidden {
+			t.Fatalf("%s as another user = %d, want 403", path, got)
+		}
+	}
+}
+
+// TestV2APIOwnerRoutesAreWired sends the owner a store-free bad request on
+// each route: 400 proves v2API configured it (an unwired route answers 503).
+func TestV2APIOwnerRoutesAreWired(t *testing.T) {
+	routes := []struct{ method, path, body string }{
+		{http.MethodPut, "/v2/projects/gordon/settings", "{}"},
+		{http.MethodGet, "/v2/tasks/0/transcript", ""},
+		{http.MethodGet, "/v2/tasks/0", ""},
+		{http.MethodPost, "/v2/tasks/0/commands", "{}"},
+	}
+	api := v2API(config.Receiver{V2Owner: "eric"}, nil).Handler()
+	for _, rt := range routes {
+		req := httptest.NewRequest(rt.method, rt.path, strings.NewReader(rt.body))
+		req.Header.Set(apiv2.HeaderUsername, "eric")
+		rec := httptest.NewRecorder()
+		api.ServeHTTP(rec, req)
+		if rec.Code != http.StatusBadRequest {
+			t.Fatalf("%s %s as the owner = %d %s, want 400", rt.method, rt.path, rec.Code, rec.Body)
 		}
 	}
 }

@@ -175,7 +175,8 @@ func startService(t *testing.T, edits ...func(*config.Worker)) *service {
 	t.Cleanup(github.Close)
 	rcfg := config.Receiver{Common: config.Common{DatabaseURL: receiverURL, AdminAddr: "127.0.0.1:0"},
 		ListenAddr: "127.0.0.1:0", KeyFiles: map[event.Source]string{event.SourceVikunja: writeFile(t, dir, "vk", string(svc.key))},
-		MaxInFlight: config.DefaultMaxInFlight, RequestDeadline: config.DefaultRequestDeadline, ShutdownGrace: testGrace}
+		MaxInFlight: config.DefaultMaxInFlight, RequestDeadline: config.DefaultRequestDeadline, ShutdownGrace: testGrace,
+		V2ListenAddr: "127.0.0.1:0", V2Owner: testV2Owner, Routing: profile.Defaults()}
 	wcfg := config.Worker{Common: config.Common{DatabaseURL: workerURL, AdminAddr: "127.0.0.1:0"}, ID: "e2e",
 		VikunjaURL: vikunja.URL, VikunjaTokenFile: writeFile(t, dir, "vikunja-token", "vt"),
 		GitHubAPIURL:  github.URL,
@@ -190,10 +191,10 @@ func startService(t *testing.T, edits ...func(*config.Worker)) *service {
 	svc.cancel = cancel
 	t.Cleanup(cancel)
 	log := logging.New(svc.logs, slog.LevelDebug)
-	ra, wa := newAddrs(2), newAddrs(1)
+	ra, wa := newAddrs(3), newAddrs(1)
 	go func() { svc.done <- Receiver(ctx, rcfg, log.With("mode", "receiver"), ra.on) }()
 	go func() { svc.done <- Worker(ctx, wcfg, log.With("mode", "worker"), wa.on) }()
-	svc.receiver, svc.worker = ra.wait(t, 2), wa.wait(t, 1)
+	svc.receiver, svc.worker = ra.wait(t, 3), wa.wait(t, 1)
 	return svc
 }
 
@@ -283,11 +284,15 @@ func TestServiceWebhookVersionedPath(t *testing.T) {
 	}
 }
 
-// TestServiceV2Health: the receiver's public listener serves the /v2/
-// tree on the receiver role, healthy once both tracks are migrated.
+// testV2Owner is the receiver's configured /v2/ owner.
+const testV2Owner = "eric"
+
+// TestServiceV2Health: the receiver's v2 listener, and it alone, serves
+// the /v2/ tree on the receiver role, healthy once both tracks are
+// migrated, without an identity.
 func TestServiceV2Health(t *testing.T) {
 	svc := startService(t)
-	code, body := httpGet(t, "http://"+svc.receiver[ServerPublic]+apiv2.PathHealth)
+	code, body := httpGet(t, "http://"+svc.receiver[ServerV2]+apiv2.PathHealth)
 	var h apiv2.Health
 	if err := json.Unmarshal([]byte(body), &h); err != nil {
 		t.Fatalf("health body %q: %v", body, err)
@@ -296,15 +301,73 @@ func TestServiceV2Health(t *testing.T) {
 	if code != http.StatusOK || h.Status != apiv2.StatusOK || h.Schema == nil || *h.Schema != latest || h.Required != latest {
 		t.Fatalf("GET %s = %d %s, want 200 ok at %+v", apiv2.PathHealth, code, body, latest)
 	}
-	if code, _ := httpGet(t, "http://"+svc.receiver[ServerAdmin]+apiv2.PathHealth); code != http.StatusNotFound {
-		t.Fatalf("admin GET %s = %d, want 404: the tree is on the public listener", apiv2.PathHealth, code)
+	for _, server := range []string{ServerPublic, ServerAdmin} {
+		if code, _ := httpGet(t, "http://"+svc.receiver[server]+apiv2.PathHealth); code != http.StatusNotFound {
+			t.Fatalf("%s GET %s = %d, want 404: the tree is on the v2 listener only", server, apiv2.PathHealth, code)
+		}
 	}
+	svc.stop(t)
+}
+
+// TestServiceV2SettingsRecordsTheEditor: through the v2 listener, the
+// owner's edit of a seeded project is stored with the owner as its
+// editor, and a request without an identity is refused.
+func TestServiceV2SettingsRecordsTheEditor(t *testing.T) {
+	svc := startService(t)
+	url := "http://" + svc.receiver[ServerV2] + "/v2/projects/" + profile.Defaults().Projects[0].Name + "/settings"
+	if code, body := v2Do(t, http.MethodGet, url, "", ""); code != http.StatusUnauthorized {
+		t.Fatalf("GET without identity = %d %s, want 401", code, body)
+	}
+	var seeded apiv2.ProjectSettings
+	eventually(t, "the worker's seed", func() bool {
+		code, body := v2Do(t, http.MethodGet, url, testV2Owner, "")
+		return code == http.StatusOK && json.Unmarshal([]byte(body), &seeded) == nil
+	})
+	if seeded.UpdatedBy != "" {
+		t.Fatalf("seeded row's editor %q, want none", seeded.UpdatedBy)
+	}
+	edit, _ := json.Marshal(map[string]any{"default_agent": seeded.DefaultAgent, "default_mode": "discuss",
+		"default_effort": seeded.DefaultEffort, "reviewers": seeded.Reviewers, "concurrency_slots": seeded.ConcurrencySlots})
+	if code, body := v2Do(t, http.MethodPut, url, testV2Owner, string(edit)); code != http.StatusOK {
+		t.Fatalf("PUT = %d %s, want 200", code, body)
+	}
+	var got apiv2.ProjectSettings
+	if code, body := v2Do(t, http.MethodGet, url, testV2Owner, ""); code != http.StatusOK ||
+		json.Unmarshal([]byte(body), &got) != nil || got.UpdatedBy != testV2Owner || got.DefaultMode != "discuss" {
+		t.Fatalf("read back = %d %s, want discuss edited by %s", code, body, testV2Owner)
+	}
+	svc.stop(t)
+}
+
+// stop shuts both modes down and requires a clean exit.
+func (svc *service) stop(t *testing.T) {
+	t.Helper()
 	svc.cancel()
 	for range 2 {
 		if err := <-svc.done; err != nil {
 			t.Fatalf("mode exited with %v, want a clean shutdown", err)
 		}
 	}
+}
+
+// v2Do sends method to url as user (no identity header when "") and
+// returns the status and body.
+func v2Do(t *testing.T, method, url, user, body string) (int, string) {
+	t.Helper()
+	req, err := http.NewRequest(method, url, strings.NewReader(body))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if user != "" {
+		req.Header.Set(apiv2.HeaderUsername, user)
+	}
+	resp, err := http.DefaultClient.Do(req)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer resp.Body.Close()
+	b, _ := io.ReadAll(resp.Body)
+	return resp.StatusCode, string(b)
 }
 
 func httpGet(t *testing.T, url string) (int, string) {

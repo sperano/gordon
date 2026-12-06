@@ -56,11 +56,9 @@ type TaskStore interface {
 	Accept(ctx context.Context, d store.Delivery) (int64, bool, error)
 }
 
-// TasksConfig enables the task routes: the store and the file holding
-// the bearer token (the settings routes' token).
+// TasksConfig enables the task routes: the store they read and write.
 type TasksConfig struct {
-	Store     TaskStore
-	TokenFile string
+	Store TaskStore
 }
 
 // WithTasks enables the task status and command routes; without it they
@@ -107,7 +105,7 @@ type TaskStatus struct {
 }
 
 // taskRequest runs the checks every task route shares: the method, the
-// configuration, the token, the task id and a slot. It returns the id
+// configuration, the task id and a slot (the owner check ran before it). It returns the id
 // and the slot's release, or false once it answered.
 func (a *API) taskRequest(w http.ResponseWriter, r *http.Request, methods ...string) (int64, func(), bool) {
 	if !slices.Contains(methods, r.Method) {
@@ -117,10 +115,6 @@ func (a *API) taskRequest(w http.ResponseWriter, r *http.Request, methods ...str
 	}
 	if a.tasks == nil {
 		writeJSON(w, http.StatusServiceUnavailable, Error{Error: ErrTasksNotConfigured})
-		return 0, nil, false
-	}
-	if status, msg := authorize(r, a.tasks.TokenFile, ErrTasksNotConfigured); status != 0 {
-		writeRefusal(w, status, msg)
 		return 0, nil, false
 	}
 	id, err := strconv.ParseInt(r.PathValue("id"), 10, 64)

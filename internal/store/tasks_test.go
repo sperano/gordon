@@ -165,7 +165,7 @@ func TestSyncTasksInheritsProjectSettings(t *testing.T) {
 		t.Fatalf("SyncTasks = %d, %v; want the 3 new tasks inserted", n, err)
 	}
 	if _, err := s.UpdateProjectSettings(ctx, store.ProjectSettings{Project: "gordon", DefaultAgent: "claude-opus",
-		DefaultMode: store.ModeDo, DefaultEffort: "max"}); err != nil {
+		DefaultMode: store.ModeDo, DefaultEffort: "max", UpdatedBy: settingsEditor}); err != nil {
 		t.Fatal(err)
 	}
 	if n, err := s.SyncTasks(ctx, rows, nil); n != 0 || err != nil {
