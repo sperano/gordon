@@ -287,7 +287,11 @@ func Parse(d Delivery) (Event, error) {
 	case SourceVikunja:
 		return ParseVikunja(d.Body)
 	case SourceCommand:
-		return ParseCommand(d.Body)
+		ev, err := ParseCommand(d.Body)
+		if err == nil && ev.Command.Chain != 0 && d.Header(SyntheticHeader) == "" {
+			return Event{}, fmt.Errorf("%w: only Gordon's own commands take a chain", ErrMalformed)
+		}
+		return ev, err
 	default:
 		return Event{}, fmt.Errorf("%w: source %q", ErrUnsupported, d.Source)
 	}

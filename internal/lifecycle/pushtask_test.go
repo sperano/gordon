@@ -5,6 +5,7 @@ import (
 	"encoding/json"
 	"errors"
 	"io"
+	"maps"
 	"net/http"
 	"regexp"
 	"slices"
@@ -13,6 +14,7 @@ import (
 	"testing"
 
 	"github.com/sperano/gordon/internal/action"
+	"github.com/sperano/gordon/internal/event"
 	"github.com/sperano/gordon/internal/profile"
 	"github.com/sperano/gordon/internal/pushtask"
 	"github.com/sperano/gordon/internal/store"
@@ -135,10 +137,12 @@ func pushRule() profile.PushTask {
 		Description: "<p>Run the sync.</p>", Labels: []string{syncLabel}, Agent: "claude-opus"}
 }
 
-// pushExecutor is the executor of the rules, with no task row.
+// pushExecutor is the executor of the rules, with no task row and an
+// empty start queue.
 func pushExecutor(f *fakeVikunja, rules ...profile.PushTask) *Executor {
 	ex, _ := projector(f, map[int64]store.TaskStatus{})
 	ex.PushTasks = rules
+	ex.Starts = &fakeStarts{f: f}
 	return ex
 }
 
@@ -163,8 +167,9 @@ func marked(id int64, rule, sha, creator string, done bool) Task {
 }
 
 // TestCreatePushTask: the task is created as titled and described,
-// assigned in the create, labelled and moved to Doing in every manual
-// view; it gets no in-progress label.
+// assigned in the create, labelled, and its start command queued with
+// the rule's agent, as Gordon's own synthetic command; its card is not
+// moved and it gets no in-progress label.
 func TestCreatePushTask(t *testing.T) {
 	f := pushFake(t)
 	ex := pushExecutor(f, pushRule())
@@ -195,13 +200,19 @@ func TestCreatePushTask(t *testing.T) {
 	if len(got.Assignees) != 1 || got.Assignees[0].Username != "claude-opus" {
 		t.Fatalf("assignees %+v", got.Assignees)
 	}
-	if f.inBucket(got.ID, 1) != "Doing" || f.inBucket(got.ID, 3) != "Doing" {
-		t.Fatalf("buckets %+v, want Doing in both manual views", got.Buckets)
+	if f.inBucket(got.ID, 1) != "To-Do" || f.inBucket(got.ID, 3) != "To-Do" {
+		t.Fatalf("buckets %+v, want the card left in To-Do", got.Buckets)
 	}
-	want := []string{"PUT /projects/3/tasks", "PUT /tasks/1001/labels",
-		"POST /projects/3/views/1/buckets/11/tasks", "POST /projects/3/views/3/buckets/31/tasks"}
+	want := []string{"PUT /projects/3/tasks", "PUT /tasks/1001/labels", queueStart}
 	if !slices.Equal(f.writes, want) {
 		t.Fatalf("writes %v, want %v", f.writes, want)
+	}
+	queued := ex.Starts.(*fakeStarts).queued
+	wantBody := `{"key":"gordon-push-task","task":1001,"command":"start","agent":"claude-opus"}`
+	if len(queued) != 1 || queued[0].Source != event.SourceCommand || queued[0].Kind != event.CommandTask ||
+		queued[0].RequestKey != queued[0].DeliveryKey || string(queued[0].Body) != wantBody ||
+		!maps.Equal(queued[0].Headers, map[string]string{store.SyntheticHeader: store.SyntheticStart}) {
+		t.Fatalf("queued %+v, want the start command %s", queued, wantBody)
 	}
 	if applied, err := ex.Recover(ctx, a); err != nil || !applied {
 		t.Fatalf("Recover after = %v, %v, want applied", applied, err)
@@ -209,7 +220,8 @@ func TestCreatePushTask(t *testing.T) {
 }
 
 // TestCreatePushTaskAssignsWhenTheCreateDidNot: a Vikunja that ignores
-// the create's assignees gets the agent user assigned before the move.
+// the create's assignees gets the agent user assigned before its start is
+// queued.
 func TestCreatePushTaskAssignsWhenTheCreateDidNot(t *testing.T) {
 	f := pushFake(t)
 	f.createDropsAssignees = true
@@ -220,8 +232,8 @@ func TestCreatePushTaskAssignsWhenTheCreateDidNot(t *testing.T) {
 	if len(got.Assignees) != 1 || got.Assignees[0].Username != "claude-opus" {
 		t.Fatalf("assignees %+v", got.Assignees)
 	}
-	if i := slices.Index(f.writes, "PUT /tasks/1001/assignees"); i < 0 || i > slices.Index(f.writes, "POST /projects/3/views/1/buckets/11/tasks") {
-		t.Fatalf("writes %v, want the assignment before the move", f.writes)
+	if i := slices.Index(f.writes, "PUT /tasks/1001/assignees"); i < 0 || i > slices.Index(f.writes, queueStart) {
+		t.Fatalf("writes %v, want the assignment before the start", f.writes)
 	}
 }
 
@@ -279,8 +291,8 @@ func TestCreatePushTaskRecoversALostCreate(t *testing.T) {
 		t.Fatal(err)
 	}
 	tasks := pushTasks(f)
-	if len(tasks) != 1 || f.inBucket(tasks[0].ID, 1) != "Doing" || len(tasks[0].Labels) != 1 {
-		t.Fatalf("tasks %+v, want one set up", tasks)
+	if len(tasks) != 1 || len(tasks[0].Labels) != 1 || len(ex.Starts.(*fakeStarts).queued) != 1 {
+		t.Fatalf("tasks %+v, want one set up and started", tasks)
 	}
 	if n := strings.Count(strings.Join(f.writes, "\n"), "PUT /projects/3/tasks"); n != 1 {
 		t.Fatalf("%d creates, want 1", n)
@@ -379,8 +391,7 @@ func TestCreatePushTaskReadsOnlyTheNewestDoneTask(t *testing.T) {
 	if err := pushExecutor(f, pushRule()).Execute(ctx, action.PushTask(3, "agentshared", pushSHA)); err != nil {
 		t.Fatal(err)
 	}
-	want := []string{"PUT /projects/3/tasks", "PUT /tasks/1001/labels",
-		"POST /projects/3/views/1/buckets/11/tasks", "POST /projects/3/views/3/buckets/31/tasks"}
+	want := []string{"PUT /projects/3/tasks", "PUT /tasks/1001/labels", queueStart}
 	if !slices.Equal(f.writes, want) {
 		t.Fatalf("writes %v, want %v", f.writes, want)
 	}
@@ -417,31 +428,9 @@ func setUp(id int64, bucket string, extra ...Label) Task {
 	return t
 }
 
-// TestCreatePushTaskMovesAnUnclaimedTask: a labelled, assigned task not
-// in Doing whose run has not started (its setup stopped before the move;
-// an old in-progress label is not read) is not applied, and Execute
-// moves it.
-func TestCreatePushTaskMovesAnUnclaimedTask(t *testing.T) {
-	f := pushFake(t)
-	f.put(setUp(70, "To-Do", Label{ID: 1, Title: "in progress"}))
-	ex := pushExecutor(f, pushRule())
-	ex.Tasks.(*fakeRows).status[70] = store.StatusBacklog
-	a := action.PushTask(3, "agentshared", pushSHA)
-	if applied, err := ex.Recover(ctx, a); err != nil || applied {
-		t.Fatalf("Recover = %v, %v, want not applied", applied, err)
-	}
-	if err := ex.Execute(ctx, a); err != nil {
-		t.Fatal(err)
-	}
-	want := []string{"POST /projects/3/views/1/buckets/11/tasks", "POST /projects/3/views/3/buckets/31/tasks"}
-	if !slices.Equal(f.writes, want) {
-		t.Fatalf("writes %v, want %v", f.writes, want)
-	}
-}
-
 // TestCreatePushTaskReplacesAnotherAgent: an agent user the project's
 // auto-assignment added besides the rule's is taken off before the
-// move, so the rule's agent runs the task alone.
+// start, so the rule's agent runs the task alone.
 func TestCreatePushTaskReplacesAnotherAgent(t *testing.T) {
 	f := pushFake(t)
 	sol := User{ID: 9, Username: "gpt-sol"}
@@ -457,7 +446,7 @@ func TestCreatePushTaskReplacesAnotherAgent(t *testing.T) {
 		t.Fatalf("assignees %+v, want only claude-opus", got.Assignees)
 	}
 	want := []string{"PUT /projects/3/tasks", "PUT /tasks/1001/labels", "PUT /tasks/1001/assignees",
-		"DELETE /tasks/1001/assignees/9", "POST /projects/3/views/1/buckets/11/tasks", "POST /projects/3/views/3/buckets/31/tasks"}
+		"DELETE /tasks/1001/assignees/9", queueStart}
 	if !slices.Equal(f.writes, want) {
 		t.Fatalf("writes %v, want %v", f.writes, want)
 	}
@@ -492,8 +481,8 @@ func TestCreatePushTaskWithoutAnID(t *testing.T) {
 	if err := ex.Execute(ctx, a); err != nil {
 		t.Fatal(err)
 	}
-	if tasks := pushTasks(f); len(tasks) != 1 || f.inBucket(tasks[0].ID, 1) != "Doing" {
-		t.Fatalf("tasks %+v, want one set up", tasks)
+	if tasks := pushTasks(f); len(tasks) != 1 || len(ex.Starts.(*fakeStarts).queued) != 1 {
+		t.Fatalf("tasks %+v, want one set up and started", tasks)
 	}
 }
 

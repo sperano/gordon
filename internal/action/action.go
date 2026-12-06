@@ -46,9 +46,9 @@ const (
 	// reported on.
 	MergePullRequest Kind = "merge-pull-request"
 	// CreatePushTask creates the Vikunja task of the push-trigger rule
-	// Value for the commit Detail in the target project, with its labels,
-	// its agent user and its card in Doing, unless an undone task of the
-	// rule exists.
+	// Value for the commit Detail in the target project, with its labels
+	// and its agent user, then queues its start command, unless an undone
+	// task of the rule exists.
 	CreatePushTask Kind = "create-push-task"
 	// CreateMajorTask creates the Vikunja task of a Renovate major update
 	// in the target project, for the repository Value; Detail is

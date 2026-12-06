@@ -25,6 +25,13 @@ const (
 	ReasonChainWaiting  = "subtask-in-flight"
 	ReasonChainNoTasks  = "no-subtasks"
 	ReasonChainComplete = "chain-complete"
+	// ReasonChainIdle is a chain whose row is not under way and that
+	// nothing starts: no start command, no drag into Doing.
+	ReasonChainIdle = "chain-not-started"
+	// ReasonChainStart is a start command of a chain (a chain parent, or
+	// a chain's subtask with subtasks of its own): its row goes running
+	// and its own decision steps it.
+	ReasonChainStart = "chain-start"
 )
 
 // MaxRequeueDepth bounds requeues: a webhook delivery (depth 0) requeues
@@ -59,13 +66,15 @@ func (r Router) dragged(t event.Task) bool {
 // discuss runs are cancelled (a queued submission never created, a live
 // Task deleted), then the stop notice is posted. A task in review is finished, not stopped; one with no live run
 // has nothing to stop (a start still waiting for its blockers is dropped
-// by its status: familyStatus).
+// by its status: familyStatus). A chain with no live run of its own
+// leaves the drag to its chain, which pauses it (Router.chain).
 func (r Router) dragCancel(proj profile.Project, t event.Task, led Ledger, mv move) (FamilyDecision, bool) {
-	if !mv.left {
+	live := liveRuns(t, led)
+	if !mv.left || len(live) == 0 && r.chainStart(t, 0) {
 		return FamilyDecision{}, false
 	}
 	fd := r.family(run.VikunjaDragCancel, proj.Name)
-	switch live := liveRuns(t, led); {
+	switch {
 	case mv.status == StatusReview:
 		fd.Outcome, fd.Reason = Ignore, ReasonPROpen
 	case len(live) == 0:

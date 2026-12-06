@@ -10,7 +10,7 @@ first argument. Nothing here is deployed by this repository.
 |---|---|---|---|---|
 | `gordon migrate` | Job or init container, before each rollout | schema owner (DDL) | owner URL | none |
 | `gordon receiver` | Deployment behind the webhook ingress | receiver: `INSERT` on `inbox`, `SELECT (id, delivery_key)` on `inbox`, `SELECT` on `schema_migrations` and `schema_migrations_v2`, `SELECT` and `UPDATE` of a project's defaults and `updated_by` (never `project` or `created_at`) on `project_settings`, `SELECT` of `id`, `vikunja_id` and the status fields (`project`, `title`, `status`, `mode`, `agent`, `effort`, `flag_local`, `flag_manual_steps`) on `tasks` (the `/v2/` transcript, status and commands) and `SELECT` on `transcript_entries` (the `/v2/` transcript); a `/v2/` command is an `inbox` row of source `command` | receiver URL, webhook keys, the routing file (the `/v2/` owner and settings checks) | none (no ServiceAccount token: `automountServiceAccountToken: false`) |
-| `gordon worker` | Deployment, no ingress (the agent MCP listener, when on, is reached in-cluster) | worker: `SELECT, INSERT` on `decisions`, `requests`, `runs`, `actions`, `run_completions`, `doing_entries`, `tasks`, `task_relations`, `project_settings` (the seed; never updated), `task_pull_requests` and `transcript_entries` (never updated: the transcript triggers on `runs`, `tasks` and `task_relations` insert as the worker too), `notice_posts`, and `UPDATE` of their mutable columns only (a request's outcome and `executed`, a run's state, rerun fields, built Task and observed Task (`task_exists`, `task_uid`, `phase`, `observed_at`), an action's queue columns, a task's Doing state (`entry`, `in_doing`, `updated_at`), a task row's fields (never `id`, `vikunja_id` or `created_at`), a notice record's comment and attempt (never its `key` or `target`); nothing on `decisions` and `run_completions`; `internal/store/grants.go` lists the exact columns); on `inbox` `SELECT`, `UPDATE` of its queue columns and `body`, and `INSERT` of its own synthetic deliveries (requeues, the GitHub reconciliations and agent commands: `source, delivery_key, request_key, kind, scope, headers, body`, never `body_digest`; and the agent commands its MCP server accepts; a row policy refuses any row but `source` `vikunja` or `github` with the `X-Gordon-Synthetic` header, or `command` with the `X-Gordon-Agent-Command` header); `DELETE` on `task_relations` (a relation removed in Vikunja) and `post_merge_steps` (declared steps a new declaration replaces) only, no DDL; a role distinct from the receiver's (`migrate` refuses one role for both) | worker URL, Vikunja read and write tokens, the GitHub App's keys, the ntfy token, the MCP signing key | `get`, `list`, `create` and `delete` (drag-cancel, superseded reviews) on `kelos.dev` `tasks` in `kelos-agents`; nothing else (no Secrets, no pods) |
+| `gordon worker` | Deployment, no ingress (the agent MCP listener, when on, is reached in-cluster) | worker: `SELECT, INSERT` on `decisions`, `requests`, `runs`, `actions`, `run_completions`, `doing_entries`, `tasks`, `task_relations`, `project_settings` (the seed; never updated), `task_pull_requests` and `transcript_entries` (never updated: the transcript triggers on `runs`, `tasks` and `task_relations` insert as the worker too), `notice_posts`, and `UPDATE` of their mutable columns only (a request's outcome and `executed`, a run's state, rerun fields, built Task and observed Task (`task_exists`, `task_uid`, `phase`, `observed_at`), an action's queue columns, a task's Doing state (`entry`, `in_doing`, `updated_at`), a task row's fields (never `id`, `vikunja_id` or `created_at`), a notice record's comment and attempt (never its `key` or `target`); nothing on `decisions` and `run_completions`; `internal/store/grants.go` lists the exact columns); on `inbox` `SELECT`, `UPDATE` of its queue columns and `body`, and `INSERT` of its own synthetic deliveries (requeues, the GitHub reconciliations, its own start commands and agent commands: `source, delivery_key, request_key, kind, scope, headers, body`, never `body_digest`; and the agent commands its MCP server accepts; a row policy refuses any row but `source` `vikunja`, `github` or `command` with the `X-Gordon-Synthetic` header, or `command` with the `X-Gordon-Agent-Command` header); `DELETE` on `task_relations` (a relation removed in Vikunja) and `post_merge_steps` (declared steps a new declaration replaces) only, no DDL; a role distinct from the receiver's (`migrate` refuses one role for both) | worker URL, Vikunja read and write tokens, the GitHub App's keys, the ntfy token, the MCP signing key | `get`, `list`, `create` and `delete` (drag-cancel, superseded reviews) on `kelos.dev` `tasks` in `kelos-agents`; nothing else (no Secrets, no pods) |
 
 `gordon migrate` grants the receiver and worker roles (`GORDON_RECEIVER_ROLE`,
 `GORDON_WORKER_ROLE`) at every run, revoking first every right a role holds on Gordon's tables, so a role moved
@@ -224,7 +224,7 @@ default) create a Vikunja task when a push to a branch touches a path:
 | `name` | `[a-z0-9-]`, at most 40 characters, unique: the task's mark and the action key carry it |
 | `repository`, `branch` | `owner/name` and an exact branch name (no glob) |
 | `paths` | at least one file pattern: `*` and `?` stay within a segment, `**` spans directories, no `{a,b}` |
-| `project_id` | a configured project: its card in Doing starts the implementation run there |
+| `project_id` | a configured project: the task's start command starts the implementation run there |
 | `title`, `description` | `{short_sha}` (7 characters), `{sha}`, `{repository}` and `{branch}` are replaced; the description is HTML |
 | `labels` | each must be visible to Gordon's Vikunja user; `no_agent_label` and `chain_label` are refused (the task would never start) |
 | `agent` | a configured variant with access to the project |
@@ -251,10 +251,11 @@ visibility and the agent's access) stops the worker at start.
   auto-assignment does not add a second agent). Only this listing and the
   create hold a lock on the project. After it, Gordon adds `labels`,
   assigns `agent` if the create did not, takes any other agent user off,
-  and moves the card to Doing in every manual Kanban view; a retry skips
-  the labels and assignments already made. The card entering Doing
-  starts it as for any task. A task whose row says its run started
-  (`running`, `review`, `waiting_on_you`) is never moved back to Doing.
+  and queues the task's `start` command with `agent` (Gordon's own,
+  idempotency key `gordon-push-task`, so once per task), decided as any
+  start; the card is not moved. A retry skips the labels and assignments
+  already made and a start already queued. A task whose row says its run
+  started (`running`, `review`, `waiting_on_you`) is left alone.
   A lost create
   is found again by its mark and finished, never repeated.
 - **Label not visible**: when Gordon's user cannot see one of `labels`,
@@ -366,8 +367,7 @@ buckets and labels (`backlog_bucket`, `agent_error_label`,
 one). Gordon's state is the task row's status, which the
 `gordon:<status>` label projects (below): Gordon writes no `in progress`,
 `action-needed` or `queued` label and reads none, and moves no card into
-Doing when a task's run starts (a chain still starts its parent and each
-subtask by that move: Chains, below). The policy's `in_progress_label`,
+Doing when a task's run starts, a chain's included (Chains, below). The policy's `in_progress_label`,
 `action_needed_label`, `queued_label` and `cancel_reaction` are removed:
 a routing file still setting them loads, and the worker logs them once
 at start (`ignoring removed routing fields`).
@@ -504,20 +504,33 @@ at start (`ignoring removed routing fields`).
   task with no live run has nothing to close (its row's status is the
   decision's, below).
 - **Chains** (`vikunja-chain`): `subtask_chain.py`'s rules, from the
-  parent's fresh state, its fresh subtasks and comments; one subtask at a
-  time, its chain label (nested), agent and auto-merge label set before
-  the move to Doing that starts it. A chain still steps while its parent
-  is in Doing and starts its subtasks by that move; a subtask is in flight
-  while its card is in Doing or Review, its pull request is open
-  (`pr open`) or its row says it started (`running`, `review`,
-  `waiting_on_you`). A parent dragged back to the backlog pauses: its row
-  goes back to `backlog` from `queued`, `running` or `waiting_on_you`;
-  no label is written. Once every subtask is done, the
+  parent's row status, its fresh state, its fresh subtasks and comments;
+  one subtask at a time. A chain steps while its row is under way
+  (`queued`, `running` or `waiting_on_you`): a `start` command (below) or
+  its card entering Doing (a drag is a start) starts it, its row
+  `running`, or `queued` while a task blocking it is open; a `cancel`
+  command or its card leaving Doing for the backlog pauses it, its row
+  back in `backlog` (a chain with no live run of its own gets no
+  drag-cancel). No bucket is read but through the drag's recorded Doing
+  state, and no card is moved. The chain starts its next subtask with a
+  `start` command it queues in its own decision's transaction (Gordon's
+  own, idempotency key `gordon-` and a digest of the deciding delivery,
+  naming the parent and its agent); the subtask's own decision of it
+  gives it the chain label when it has subtasks of its own (it then runs
+  as a chain too), the parent's agent when it has none, and the parent's
+  auto-merge label, then starts its run or its own chain and posts the
+  parent's chain-started notice, in the decision that makes the subtask
+  `running`: the notice never lands before the row says it started. A
+  subtask is in flight while its pull request is open (`pr open`) or its
+  row says it started (`running`, `review`, `waiting_on_you`); one with
+  the chain-started notice and not in flight was stopped by the owner and
+  holds the chain. A start the subtask refuses posts nothing, and the
+  chain's next decision queues it again. Once every subtask is done, the
   chain-done notice; then a nested chain (a parent of its own carries the
   chain label) is marked done, so the chain above moves on, and a
-  top-level chain moves to `Review` for the owner to close. Changes of a
-  subtask requeue its parents (at most two levels: a relation cycle cannot
-  loop).
+  top-level chain's row goes to `review` for the owner to close. Changes
+  of a subtask requeue its parents (at most two levels: a relation cycle
+  cannot loop).
 - **Failures** (`vikunja-failure`): a Gordon run whose Task Failed gets the
   failed notice (the Task's status message; the worker reads no pod log)
   and `agent-error`. Any run's end leaves its task `waiting_on_you`
@@ -536,8 +549,11 @@ at start (`ignoring removed routing fields`).
   drag-cancel `backlog` (with no live run to stop, only a `queued`
   task's); a start command that dispatched makes it `running`, one
   waiting for its blockers `queued`, a cancel command `backlog`; a chain is `running` while it starts or waits for
-  a subtask, `waiting_on_you` while a notice holds it for the owner and
-  `backlog` once paused; a post-merge step run makes it `running`, its
+  a subtask, `queued` while it waits for its blockers or its subtasks',
+  `waiting_on_you` while a notice holds it for the owner, `backlog` once
+  paused and, top-level and complete, `review` (a chain under way changes
+  only from a status under way, so a decision read before a pause cannot
+  undo it); a post-merge step run makes it `running`, its
   steps waiting for the go or failed `waiting_on_you`, all done `done`; an
   agent PR opened (or reopened) puts it in `review`, merged `done` (or
   `waiting_on_you` when it bound post-merge steps), closed unmerged
@@ -913,8 +929,8 @@ belongs to, if any, does the rest from the update it causes:
 
 | Command | Does | Then |
 | --- | --- | --- |
-| `start` | the agent assigned when the task has none (`agent` from the body, else the project's `default_agent`), then the implementation or discuss run dispatched once the assignment is made; with a task blocking it open, only the assignment, the row `queued`. A `chain` parent is instead moved to `doing_bucket` (requeued when it is already there) | the start notice (no label, no move into Doing); a queued start runs once its blockers are done |
-| `cancel` | the live runs cancelled and a stop notice posted that, the card not being moved, says to send `<trigger> start` for a new agent (a drag-cancel's says to move the card back to Doing), the row back in `backlog`; with no live run, a `queued` start dropped back to `backlog`; refused with `no-live-agent` otherwise and `pr-open` while the task is in `review` | — |
+| `start` | the agent assigned when the task has none (`agent` from the body, else the project's `default_agent`), then the implementation or discuss run dispatched once the assignment is made; with a task blocking it open, only the assignment, the row `queued`. A `chain` parent instead starts its chain: the agent assigned when it has none, the row `running` (`queued` while blocked) and its own decision requeued so its chain steps (unless the start assigned the agent: that update decides it) | the start notice (no label, no move into Doing); a queued start runs once its blockers are done |
+| `cancel` | the live runs cancelled and a stop notice posted that, the card not being moved, says to send `<trigger> start` for a new agent (a drag-cancel's says to move the card back to Doing), the row back in `backlog`; with no live run, a `queued` start dropped back to `backlog`, or a `chain` under way paused (`backlog`); refused with `no-live-agent` otherwise and `pr-open` while the task is in `review` | — |
 | `close` | the live runs cancelled, the `Won't Do` label, the task marked done | the done cleanup |
 | `re-review` | a synthetic `pull_request` `synchronize` of the task's latest linked agent pull request at its fresh head | the review family (a head already reviewed stays a duplicate there) |
 | `merge-when-green` | the `auto_merge_label` as its `auto_merge_label_creator` made it | the readiness family merges a ready head |
@@ -946,7 +962,9 @@ decision's `dispatch`, one waiting for its blockers `act` with reason
 `other_task` a Vikunja task id, not a Gordon one; the agent commands are
 refused, 400 naming the MCP server) and an `Idempotency-Key` header (1 to 128 of
 `A-Z a-z 0-9 . _ : ~ -`, not starting with `mcp-`, which agents' commands
-use: 400). It stores the command in the inbox as delivery
+use, nor `gordon-`, which Gordon's own start commands use: 400). Only
+Gordon's own start (the `X-Gordon-Synthetic` header) may name a chain
+parent (`chain`); the body takes no such field. It stores the command in the inbox as delivery
 `command/task/<vikunja id>/<key>` with no project scope (a command never
 waits behind a project's deliveries) and answers 202
 `{"task_id","vikunja_task_id","command","delivery_key","duplicate"}`; a key

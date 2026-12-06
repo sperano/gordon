@@ -10,7 +10,7 @@ import (
 	"github.com/sperano/gordon/internal/store"
 )
 
-// command is a /v2/ API command's entry, on a task of a configured
+// command is a /v2/ API command's entry (or Gordon's own start command's), on a task of a configured
 // project only (the fresh task's: the command names no project). A
 // one-word `/gordon` comment is its comment's entry instead.
 func command(cfg profile.Config, ev event.Event, st route.State) store.Transcript {
@@ -30,13 +30,17 @@ var flagValues = map[bool]string{true: "on", false: "off"}
 
 // CommandDetail is a command entry's detail: the command and its
 // arguments, "start claude-opus", "set-relation blocked_by 12",
-// "set-relation remove related 12", "set-flag local on". A comment's
+// "set-relation remove related 12", "set-flag local on", a chain step's
+// "start claude-opus chain 12". A comment's
 // text and a subtask's title stay out: the reply is its own entry, the
 // subtask its subtask event.
 func CommandDetail(c event.Command) string {
 	parts := []string{string(c.Name)}
 	if c.Agent != "" {
 		parts = append(parts, c.Agent)
+	}
+	if c.Chain != 0 {
+		parts = append(parts, "chain", strconv.FormatInt(c.Chain, 10))
 	}
 	if r := c.Relation; r != nil {
 		if r.Remove {

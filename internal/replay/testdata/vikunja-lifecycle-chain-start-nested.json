@@ -1,5 +1,5 @@
 {
-  "description": "A next subtask with subtasks of its own gets the chain label before anything moves it, and keeps its own agent.",
+  "description": "A next subtask with subtasks of its own is started by a start command with the parent's agent, as any subtask: its own decision gives it the chain label (startChain), so it keeps its own agent.",
   "delivery": {
     "source": "vikunja",
     "body": {
@@ -96,35 +96,11 @@
         "family": "vikunja-chain",
         "project": "hollingsworth",
         "outcome": "act",
-        "actions": [
+        "starts": [
           {
-            "key": "add-label:vikunja/task/4311:chain",
-            "kind": "add-label",
-            "target": "vikunja/task/4311",
-            "value": "chain"
-          },
-          {
-            "key": "sync-label:vikunja/task/4311:auto-merge",
-            "kind": "sync-label",
-            "target": "vikunja/task/4311",
-            "value": "auto-merge",
-            "detail": "4310",
-            "after": "add-label:vikunja/task/4311:chain"
-          },
-          {
-            "key": "move-bucket:vikunja/task/4311:Doing",
-            "kind": "move-bucket",
-            "target": "vikunja/task/4311",
-            "value": "Doing",
-            "after": "sync-label:vikunja/task/4311:auto-merge"
-          },
-          {
-            "key": "post-notice:vikunja/task/4310:chain-started:4311",
-            "kind": "post-notice",
-            "target": "vikunja/task/4310",
-            "value": "chain-started",
-            "detail": "4311",
-            "after": "move-bucket:vikunja/task/4311:Doing"
+            "task_id": 4311,
+            "agent": "claude-opus",
+            "chain": 4310
           }
         ]
       }
@@ -137,11 +113,6 @@
     "status_change": {
       "task_id": 4310,
       "status": "running",
-      "from": [
-        "backlog",
-        "queued",
-        "waiting_on_you"
-      ],
       "seed": {
         "project": "hollingsworth",
         "title": "",

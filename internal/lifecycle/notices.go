@@ -307,9 +307,12 @@ func (e *Executor) restartText(ctx context.Context, name string) (string, error)
 		Attempt: r.Identity.Retry, Max: e.maxRestarts(), RunURL: e.Links.Run(r.TaskUID)}), nil
 }
 
+// chain is what the chain notices name. No review bucket: a complete
+// chain's card is not moved (its row goes to review), so its done notice
+// promises no move.
 func (e *Executor) chain() notice.Chain {
 	p := e.Policy
-	return notice.Chain{Web: p.VikunjaWebURL, StartBucket: p.DoingBucket, ReviewBucket: p.ReviewBucket,
+	return notice.Chain{Web: p.VikunjaWebURL, StartBucket: p.DoingBucket,
 		NoAgentLabel: p.NoAgentLabel, AgentUsers: e.Agents}
 }
 

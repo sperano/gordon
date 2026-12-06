@@ -1,5 +1,5 @@
 {
-  "description": "A chain parent dragged back to To-Do pauses: its row goes back to the backlog (no label is written), a running subtask keeps going, nothing new starts.",
+  "description": "A chain parent the ledger last saw in Doing, dragged back to To-Do, pauses: its row goes back to the backlog (no label is written), a running subtask keeps going, nothing new starts.",
   "delivery": {
     "source": "vikunja",
     "body": {
@@ -79,6 +79,13 @@
         "task_id": 4340,
         "status": "running"
       }
+    ],
+    "doing": [
+      {
+        "task_id": 4340,
+        "entry": 1,
+        "in_doing": true
+      }
     ]
   },
   "expect": {
@@ -101,7 +108,7 @@
     ],
     "doing": {
       "task_id": 4340,
-      "entry": 0,
+      "entry": 1,
       "in_doing": false
     },
     "status_change": {

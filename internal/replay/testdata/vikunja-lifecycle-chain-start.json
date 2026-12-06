@@ -1,5 +1,5 @@
 {
-  "description": "A chain parent in Doing starts its lowest-index open subtask: the parent labelled, the subtask assigned the parent's agent, its auto-merge label synchronised, then moved to Doing, then announced. A chain-started marker in the owner's own comment proves nothing.",
+  "description": "A chain parent dragged into Doing starts (its row running) and queues a start command of its lowest-index open subtask, with the parent's agent for a subtask that has none: the subtask's own decision assigns it, synchronises its auto-merge label, starts its run and posts the chain-started notice. No card is moved. A chain-started marker in the owner's own comment proves nothing.",
   "delivery": {
     "source": "vikunja",
     "body": {
@@ -104,35 +104,11 @@
         "family": "vikunja-chain",
         "project": "hollingsworth",
         "outcome": "act",
-        "actions": [
+        "starts": [
           {
-            "key": "assign:vikunja/task/4301:claude-opus",
-            "kind": "assign",
-            "target": "vikunja/task/4301",
-            "value": "claude-opus"
-          },
-          {
-            "key": "sync-label:vikunja/task/4301:auto-merge",
-            "kind": "sync-label",
-            "target": "vikunja/task/4301",
-            "value": "auto-merge",
-            "detail": "4300",
-            "after": "assign:vikunja/task/4301:claude-opus"
-          },
-          {
-            "key": "move-bucket:vikunja/task/4301:Doing",
-            "kind": "move-bucket",
-            "target": "vikunja/task/4301",
-            "value": "Doing",
-            "after": "sync-label:vikunja/task/4301:auto-merge"
-          },
-          {
-            "key": "post-notice:vikunja/task/4300:chain-started:4301",
-            "kind": "post-notice",
-            "target": "vikunja/task/4300",
-            "value": "chain-started",
-            "detail": "4301",
-            "after": "move-bucket:vikunja/task/4301:Doing"
+            "task_id": 4301,
+            "agent": "claude-opus",
+            "chain": 4300
           }
         ]
       }
@@ -145,11 +121,6 @@
     "status_change": {
       "task_id": 4300,
       "status": "running",
-      "from": [
-        "backlog",
-        "queued",
-        "waiting_on_you"
-      ],
       "seed": {
         "project": "hollingsworth",
         "title": "",

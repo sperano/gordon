@@ -34,9 +34,6 @@ const (
 	// ReasonRelationSet is a set-relation whose relation is already as
 	// asked.
 	ReasonRelationSet = "relation-set"
-	// ReasonRequeued is a start of a chain parent whose card is already
-	// in Doing: the task's decision runs again instead.
-	ReasonRequeued = "requeued"
 )
 
 // DetailTrusted adds a label only as created by the trusted auto-merge
@@ -165,7 +162,7 @@ func (r Router) runCommand(c event.Command, proj profile.Project, t event.Task, 
 	}
 	switch c.Name {
 	case event.CommandStart:
-		res.requeue = r.cmdStart(fd, proj, t, c.Agent, st.DefaultAgent, led)
+		res.requeue = r.cmdStart(fd, proj, t, c, st.DefaultAgent, led)
 	case event.CommandCancel:
 		r.cmdCancel(fd, t, led)
 	case event.CommandClose:
