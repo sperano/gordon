@@ -87,9 +87,32 @@ func recordTranscript(ctx context.Context, tx pgx.Tx, inboxID int64, t Transcrip
 	return nil
 }
 
+// recordTranscriptSavepoint is recordTranscript under a savepoint. A
+// failed write rolls back to it and comes back as dropped, leaving tx
+// usable; err is a failure to set or release the savepoint, which leaves
+// tx unusable.
+func recordTranscriptSavepoint(ctx context.Context, tx pgx.Tx, inboxID int64, t Transcript) (dropped, err error) {
+	if len(t.Links) == 0 && len(t.Entries) == 0 {
+		return nil, nil
+	}
+	sp, err := tx.Begin(ctx)
+	if err != nil {
+		return nil, err
+	}
+	if dropped = recordTranscript(ctx, sp, inboxID, t); dropped != nil {
+		if err := sp.Rollback(ctx); err != nil {
+			return nil, err
+		}
+		return dropped, nil
+	}
+	return nil, sp.Commit(ctx)
+}
+
 // recordEntry inserts e on its task's transcript under the task's
 // transcript lock (migration v2 0004), so the task's ids follow the
-// commit order; an entry whose task is unknown is dropped.
+// commit order. An entry with no TaskID whose pull request has no
+// recorded link is dropped; an entry with a TaskID is kept even before
+// the task sync creates the task's row.
 func recordEntry(ctx context.Context, tx pgx.Tx, inboxID int64, e TranscriptEntry) error {
 	task := e.TaskID
 	if task == 0 {

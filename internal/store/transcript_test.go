@@ -7,6 +7,7 @@ import (
 	"time"
 
 	"github.com/jackc/pgx/v5"
+	"github.com/jackc/pgx/v5/pgconn"
 	"github.com/sperano/gordon/internal/kelos"
 	"github.com/sperano/gordon/internal/route"
 	"github.com/sperano/gordon/internal/store"
@@ -56,10 +57,49 @@ func ownerMessage(key string) store.TranscriptEntry {
 func completeWith(t *testing.T, s *store.Store, key string, dec route.Decision, tr store.Transcript) int64 {
 	t.Helper()
 	id := acceptRequest(t, s, key, "req/"+key)
-	if _, err := s.CompleteWith(ctx, claimOne(t, s, "w").Lease, dec, tr); err != nil {
+	c, err := s.CompleteWith(ctx, claimOne(t, s, "w").Lease, dec, tr)
+	if err != nil {
 		t.Fatal(err)
 	}
+	if c.TranscriptErr != nil {
+		t.Fatalf("transcript dropped: %v", c.TranscriptErr)
+	}
 	return id
+}
+
+// checkViolation is PostgreSQL's SQLSTATE for a CHECK constraint failure.
+const checkViolation = "23514"
+
+func TestCompleteWithDropsAFailedTranscriptAndKeepsTheDecision(t *testing.T) {
+	s, dbURL := storetest.Open(t)
+	id := acceptRequest(t, s, "k", "vikunja/comment/1")
+	// A link to task 0 breaks the vikunja_id > 0 CHECK.
+	bad := store.Transcript{Links: []store.PRLink{{Repository: "sperano/gordon", Number: 52}},
+		Entries: []store.TranscriptEntry{ownerMessage("vikunja/comment/1")}}
+	c, err := s.CompleteWith(ctx, claimOne(t, s, "w").Lease, submitOnly(), bad)
+	if err != nil {
+		t.Fatalf("CompleteWith = %v, want the decision recorded", err)
+	}
+	var pgErr *pgconn.PgError
+	if !errors.As(c.TranscriptErr, &pgErr) || pgErr.Code != checkViolation {
+		t.Fatalf("TranscriptErr = %v, want a check violation", c.TranscriptErr)
+	}
+	if c.Decision.Outcome != route.Dispatch {
+		t.Fatalf("outcome %q, want %q", c.Decision.Outcome, route.Dispatch)
+	}
+	if n := count(t, dbURL, `SELECT count(*) FROM decisions WHERE inbox_id = $1 AND outcome = 'dispatch'`, id); n != 1 {
+		t.Fatalf("%d dispatch decisions, want 1", n)
+	}
+	if n := count(t, dbURL, `SELECT count(*) FROM runs WHERE name = $1`, runName); n != 1 {
+		t.Fatalf("%d runs, want 1", n)
+	}
+	if n := count(t, dbURL, `SELECT count(*) FROM task_pull_requests`); n != 0 {
+		t.Fatalf("%d pull request links, want the failed transcript rolled back", n)
+	}
+	// The run's own event comes from its trigger, outside the savepoint.
+	if got, want := entries(t, dbURL), []entry{runEvent("queued")}; !reflect.DeepEqual(got, want) {
+		t.Fatalf("entries %+v, want %+v", got, want)
+	}
 }
 
 func TestCompleteWithRecordsMessagesAtTheirReceivedTime(t *testing.T) {

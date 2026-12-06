@@ -2,10 +2,12 @@ package worker
 
 import (
 	"reflect"
+	"strings"
 	"testing"
 
 	"github.com/jackc/pgx/v5"
 	"github.com/sperano/gordon/internal/event"
+	"github.com/sperano/gordon/internal/store/storetest"
 )
 
 // transcriptRows reads every transcript entry as task/kind/author/detail.
@@ -57,5 +59,29 @@ func TestUnconfiguredProjectHasNoTranscript(t *testing.T) {
 	e.tick(t)
 	if got := e.transcriptRows(t); len(got) != 0 {
 		t.Fatalf("transcript %v, want none", got)
+	}
+}
+
+// TestFailedTranscriptKeepsTheDecision: a transcript write that fails
+// is logged and dropped; the decision and its run are still recorded.
+func TestFailedTranscriptKeepsTheDecision(t *testing.T) {
+	e := newEnv(t)
+	storetest.Exec(t, e.dbURL, `ALTER TABLE transcript_entries
+		ADD CONSTRAINT no_owner_message CHECK (kind <> 'owner_message')`)
+	task := eligible()
+	task.Labels = append(task.Labels, "in progress")
+	e.tasks.tasks[implementTaskID] = task
+	id := e.accept(t, storedDelivery(t, event.SourceVikunja, nil, ownerCommentOn(3)))
+	e.tick(t)
+	if state, attempts, lastErr := e.inboxRow(t, id); state != "done" || attempts != 1 || lastErr != "" {
+		t.Fatalf("inbox row %s/%d/%q, want done/1/\"\"", state, attempts, lastErr)
+	}
+	want := [][4]string{{"4101", "run_event", "claude-opus", "queued"}}
+	if got := e.transcriptRows(t); !reflect.DeepEqual(got, want) {
+		t.Fatalf("transcript %v, want %v", got, want)
+	}
+	const logged = `"msg":"transcript entries dropped; the decision is recorded"`
+	if !strings.Contains(e.logs.String(), logged) || !strings.Contains(e.logs.String(), "no_owner_message") {
+		t.Fatalf("logs %s, want %s naming the constraint", e.logs.String(), logged)
 	}
 }

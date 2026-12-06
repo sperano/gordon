@@ -213,7 +213,8 @@ func (p *Processor) retry(ctx context.Context, log *slog.Logger, it store.Item, 
 // task's transcript, and reports whether it was recorded.
 func (p *Processor) complete(ctx context.Context, log *slog.Logger, it store.Item, source string, dec route.Decision,
 	t store.Transcript) bool {
-	rec, err := p.Store.CompleteWith(ctx, it.Lease, dec, t)
+	c, err := p.Store.CompleteWith(ctx, it.Lease, dec, t)
+	rec := c.Decision
 	switch {
 	case errors.Is(err, store.ErrLeaseLost):
 		p.Metrics.InboxRetries.WithLabelValues(source, RetryLeaseLost).Inc()
@@ -222,6 +223,9 @@ func (p *Processor) complete(ctx context.Context, log *slog.Logger, it store.Ite
 	case err != nil:
 		p.retry(ctx, log, it, source, RetryStore, err)
 		return false
+	}
+	if c.TranscriptErr != nil {
+		log.Warn("transcript entries dropped; the decision is recorded", "error", logging.Scrub(c.TranscriptErr.Error()))
 	}
 	p.Metrics.DecisionLatency.WithLabelValues(source).Observe(time.Since(it.ReceivedAt).Seconds())
 	families := metrics.Families()
