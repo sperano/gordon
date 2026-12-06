@@ -89,18 +89,19 @@ func (a *API) projectSettings(w http.ResponseWriter, r *http.Request) {
 		writeJSON(w, http.StatusServiceUnavailable, Error{Error: ErrNotConfigured})
 		return
 	}
-	select {
-	case a.settingsSlots <- struct{}{}:
-		defer func() { <-a.settingsSlots }()
-	default:
-		writeJSON(w, http.StatusServiceUnavailable, Error{Error: ReasonBusy})
-		return
-	}
+	// Authorize first, so anonymous requests cannot hold the slots.
 	if status, msg := a.authorize(r); status != 0 {
 		if status == http.StatusUnauthorized {
 			w.Header().Set("WWW-Authenticate", "Bearer")
 		}
 		writeJSON(w, status, Error{Error: msg})
+		return
+	}
+	select {
+	case a.settingsSlots <- struct{}{}:
+		defer func() { <-a.settingsSlots }()
+	default:
+		writeJSON(w, http.StatusServiceUnavailable, Error{Error: ReasonBusy})
 		return
 	}
 	ctx, cancel := context.WithTimeout(r.Context(), settingsTimeout)
@@ -123,11 +124,20 @@ func (a *API) authorize(r *http.Request) (int, string) {
 	if err != nil || token == "" {
 		return http.StatusServiceUnavailable, ErrNotConfigured
 	}
-	got, ok := strings.CutPrefix(r.Header.Get("Authorization"), bearerPrefix)
+	got, ok := cutBearer(r.Header.Get("Authorization"))
 	if !ok || subtle.ConstantTimeCompare([]byte(got), []byte(token)) != 1 {
 		return http.StatusUnauthorized, ErrUnauthorized
 	}
 	return 0, ""
+}
+
+// cutBearer returns the credentials of a Bearer Authorization header,
+// its scheme matched case-insensitively (RFC 7235).
+func cutBearer(header string) (string, bool) {
+	if len(header) < len(bearerPrefix) || !strings.EqualFold(header[:len(bearerPrefix)], bearerPrefix) {
+		return "", false
+	}
+	return header[len(bearerPrefix):], true
 }
 
 // putSettings replaces project name's settings with r's body once it is
@@ -157,7 +167,10 @@ func decodeEdit(w http.ResponseWriter, r *http.Request) (settingsEdit, int, erro
 	dec.DisallowUnknownFields()
 	err := dec.Decode(&edit)
 	if err == nil {
-		if _, tail := dec.Token(); !errors.Is(tail, io.EOF) {
+		switch _, tail := dec.Token(); {
+		case errors.As(tail, new(*http.MaxBytesError)):
+			err = tail
+		case !errors.Is(tail, io.EOF):
 			err = errors.New("content after the JSON object")
 		}
 	}

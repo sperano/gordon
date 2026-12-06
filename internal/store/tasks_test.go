@@ -60,7 +60,7 @@ func agentEffortNull(t *testing.T, dbURL string, vikunjaID int64) (agent, effort
 // TestSyncTasksUpserts: a new row is inserted with NULL agent and effort
 // for empty ones (its project has no settings), the last row of a task
 // wins, an unchanged row counts nothing, a changed one is rewritten and
-// an empty agent or effort keeps the row's.
+// an empty agent or effort keeps the row's, changed or not.
 func TestSyncTasksUpserts(t *testing.T) {
 	s, dbURL := storetest.Open(t)
 	full := store.TaskRow{VikunjaID: 1, Project: "gordon", Title: "Full", Status: store.StatusRunning,
@@ -94,6 +94,15 @@ func TestSyncTasksUpserts(t *testing.T) {
 	want.Effort = full.Effort
 	if _, got, err := s.TaskByVikunjaID(ctx, 1); err != nil || got != want {
 		t.Fatalf("task 1 = %+v, %v; want %+v", got, err, want)
+	}
+	reopened := changed
+	reopened.Status, reopened.Agent = store.StatusRunning, ""
+	if n, err := s.SyncTasks(ctx, []store.TaskRow{reopened}, nil); n != 1 || err != nil {
+		t.Fatalf("changed SyncTasks without agent = %d, %v; want 1", n, err)
+	}
+	want.Status = reopened.Status
+	if _, got, err := s.TaskByVikunjaID(ctx, 1); err != nil || got != want {
+		t.Fatalf("task 1 = %+v, %v; want %+v: a changed row keeps its agent", got, err, want)
 	}
 	if _, _, err := s.TaskByVikunjaID(ctx, 3); !errors.Is(err, pgx.ErrNoRows) {
 		t.Fatalf("missing task read = %v, want no rows", err)

@@ -691,35 +691,6 @@ behaviour.
   (`-dirty` for a modified tree), else its module version, else `unknown`.
   Whether the ingress exposes `/v2/` is Hollingsworth's choice.
 
-## Project settings
-
-Each configured project has a `project_settings` row: its default agent,
-mode (`ask`, `do` or `discuss`), effort (empty: the agent's own), reviewer
-names and concurrency slots (0: unbounded). At start the worker seeds the
-row of every project of the routing configuration that has none: the
-project's `auto_assign_variant` (else `default_variant`) and that variant's
-effort, mode `do`, the common reviewers then the project's stack reviewers,
-and the agent's variant limit from the dispatch configuration's `limits`.
-It never rewrites a row, so an edit survives restarts and configuration
-changes; a project removed from the configuration keeps its row. A task
-row the task sync creates after its project's row exists takes the default
-agent and effort when Vikunja gives it none (no assignee; Vikunja has no
-effort); later passes keep a row's agent or effort when Vikunja has none.
-The mode, reviewers and slots are stored only: routing, the review family
-and the limits still read the configuration.
-
-`GET /v2/projects/{name}/settings` reads a project's row, `PUT` replaces it
-with a JSON object of `default_agent`, `default_mode`, `default_effort`,
-`reviewers` and `concurrency_slots` (all required, nothing else, at most
-64 KiB), checked against the routing configuration: a configured variant,
-an effort its runner takes, configured reviewers each once, 0 to 100
-slots. Both need `Authorization: Bearer <token>` (`GORDON_V2_TOKEN_FILE`)
-and answer the stored row: `{"project","default_agent","default_mode",
-"default_effort","reviewers","concurrency_slots","updated_at"}`. Refusals
-are `{"error"}`: 400 an invalid body or edit, 401 without the token, 404 a
-project without a row, 413 a larger body, 503 when the routes are off, the
-token file is unreadable, the database fails or four requests are already
-in flight.
 - `GET /metrics` (Prometheus; all labels from fixed sets):
   `gordon_intake_requests_total{source,result,reason}`,
   `gordon_decisions_total{source,family,outcome,executed}`,
@@ -760,6 +731,36 @@ any `gordon_push_task_label_missing_total`, `gordon_intake_requests_total{result
 `gordon_kelos_submissions_total{result="refused"}` (the Kelos API refused
 a submission's request: the lookup or the admission list before the
 create, through RBAC or authentication, or the create, admission included).
+
+## Project settings
+
+Each configured project has a `project_settings` row: its default agent,
+mode (`ask`, `do` or `discuss`), effort (empty: the agent's own), reviewer
+names and concurrency slots (0: unbounded). At start the worker seeds the
+row of every project of the routing configuration that has none: the
+project's `auto_assign_variant` (else `default_variant`) and that variant's
+effort, mode `do`, the common reviewers then the project's stack reviewers,
+and the agent's variant limit from the dispatch configuration's `limits`.
+It never rewrites a row, so an edit survives restarts and configuration
+changes; a project removed from the configuration keeps its row. A task
+row the task sync creates after its project's row exists takes the default
+agent and effort when Vikunja gives it none (no assignee; Vikunja has no
+effort); later passes keep a row's agent or effort when Vikunja has none.
+The mode, reviewers and slots are stored only: routing, the review family
+and the limits still read the configuration.
+
+`GET /v2/projects/{name}/settings` reads a project's row, `PUT` replaces it
+with a JSON object of `default_agent`, `default_mode`, `default_effort`,
+`reviewers` and `concurrency_slots` (all required, nothing else, at most
+64 KiB), checked against the routing configuration: a configured variant,
+an effort its runner takes, configured reviewers each once, 0 to 100
+slots. Both need `Authorization: Bearer <token>` (`GORDON_V2_TOKEN_FILE`;
+the scheme in any case, checked before the in-flight cap) and answer the stored row: `{"project","default_agent","default_mode",
+"default_effort","reviewers","concurrency_slots","updated_at"}`. Refusals
+are `{"error"}`: 400 an invalid body or edit, 401 without the token, 404 a
+project without a row, 413 a larger body, 503 when the routes are off, the
+token file is unreadable, the database fails or four requests are already
+in flight.
 
 ## Logs
 

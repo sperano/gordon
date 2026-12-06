@@ -166,6 +166,8 @@ func TestSettingsPutRefusals(t *testing.T) {
 			"invalid body: content after the JSON object"},
 		"not JSON": {"nope", http.StatusBadRequest,
 			"invalid body: invalid character 'o' in literal null (expecting 'u')"},
+		"too large after a valid object": {editBody + strings.Repeat(" ", maxSettingsBody),
+			http.StatusRequestEntityTooLarge, "body too large"},
 		"too large": {`{"default_agent":"` + strings.Repeat("a", maxSettingsBody) + `"}`,
 			http.StatusRequestEntityTooLarge, "body too large"},
 	}
@@ -214,6 +216,13 @@ func TestSettingsAuthorization(t *testing.T) {
 	}
 }
 
+func TestSettingsBearerSchemeIsCaseInsensitive(t *testing.T) {
+	h := settingsAPI(t, &fakeSettings{row: seeded()}).Handler()
+	for _, scheme := range []string{"bearer ", "BEARER ", "bEaReR "} {
+		check(t, send(h, http.MethodGet, settingsPath, scheme+testToken, ""), http.StatusOK, seededBody)
+	}
+}
+
 func TestSettingsTokenFileUnusable(t *testing.T) {
 	want := `{"error":"settings API not configured"}` + "\n"
 	for name, path := range map[string]string{"missing": filepath.Join(t.TempDir(), "absent"),
@@ -253,6 +262,9 @@ func TestSettingsMethodNotAllowed(t *testing.T) {
 	}
 }
 
+// TestSettingsBusy: with every slot held, an authorized request answers
+// busy, while one without the token is still refused as unauthorized:
+// the token is checked before a slot is taken.
 func TestSettingsBusy(t *testing.T) {
 	a := settingsAPI(t, &fakeSettings{row: seeded()})
 	for range maxSettingsRequests {
@@ -260,6 +272,8 @@ func TestSettingsBusy(t *testing.T) {
 	}
 	check(t, send(a.Handler(), http.MethodGet, settingsPath, bearer, ""), http.StatusServiceUnavailable,
 		`{"error":"busy"}`+"\n")
+	rec := send(a.Handler(), http.MethodGet, settingsPath, "Bearer nope", "")
+	check(t, rec, http.StatusUnauthorized, `{"error":"unauthorized"}`+"\n")
 	<-a.settingsSlots
 	check(t, send(a.Handler(), http.MethodGet, settingsPath, bearer, ""), http.StatusOK, seededBody)
 }
