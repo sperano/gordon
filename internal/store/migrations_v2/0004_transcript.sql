@@ -44,7 +44,15 @@ CREATE TABLE transcript_entries (
     key        text        UNIQUE
 );
 
-CREATE INDEX transcript_entries_task ON transcript_entries (vikunja_id, at, id);
+CREATE INDEX transcript_entries_task ON transcript_entries (vikunja_id, id);
+
+-- Every writer takes its task's transcript lock before inserting an entry
+-- and holds it to its commit, so a task's ids follow the commit order and
+-- a reader's id cursor never skips an entry committed late. The two-key
+-- form keeps it apart from Gordon's single-key advisory locks.
+CREATE FUNCTION transcript_lock(task bigint) RETURNS void LANGUAGE sql AS $$
+    SELECT pg_advisory_xact_lock(hashtext('gordon/transcript'), hashint8(task))
+$$;
 
 -- A run of a task: queued when a generation is recorded, started once its
 -- Task is created, then succeeded, failed or stopped (finished with no
@@ -66,6 +74,7 @@ BEGIN
     ELSE
         RETURN NULL;
     END IF;
+    PERFORM transcript_lock(task);
     INSERT INTO transcript_entries (vikunja_id, source, kind, author, detail, ref, key)
     VALUES (task, 'gordon', 'run_event', coalesce(NEW.identity->>'variant', ''), ev, NEW.name,
         format('run/%s/%s/%s', NEW.name, NEW.inbox_id, ev))
@@ -80,6 +89,7 @@ CREATE TRIGGER transcript_run_event AFTER INSERT OR UPDATE OF state, inbox_id ON
 -- or added / removed as a subtask.
 CREATE FUNCTION transcript_subtask_event(child bigint, parent bigint, change text) RETURNS void
 LANGUAGE sql AS $$
+    SELECT transcript_lock(p.vikunja_id) FROM tasks p WHERE p.id = parent;
     INSERT INTO transcript_entries (vikunja_id, source, kind, detail, ref, body)
     SELECT p.vikunja_id, 'gordon', 'subtask_event', change, c.vikunja_id::text, c.title
     FROM tasks c, tasks p WHERE c.id = child AND p.id = parent

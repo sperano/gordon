@@ -3,6 +3,7 @@ package store
 import (
 	"context"
 	"errors"
+	"strings"
 	"time"
 
 	"github.com/jackc/pgx/v5"
@@ -79,19 +80,45 @@ func recordTranscript(ctx context.Context, tx pgx.Tx, inboxID int64, t Transcrip
 		}
 	}
 	for _, e := range t.Entries {
-		if _, err := tx.Exec(ctx, `INSERT INTO transcript_entries
-				(vikunja_id, at, source, kind, author, detail, ref, body, key)
-			SELECT task, i.received_at, $5, $6, $7, $8, $9, $10, $11
-			FROM inbox i, coalesce(nullif($2::bigint, 0),
-				(SELECT vikunja_id FROM task_pull_requests WHERE repository = $3 AND number = $4)) AS task
-			WHERE i.id = $1 AND task IS NOT NULL
-			ON CONFLICT (key) DO NOTHING`,
-			inboxID, e.TaskID, e.Repository, e.Number, string(e.Source), string(e.Kind),
-			e.Author, e.Detail, e.Ref, e.Body, e.Key); err != nil {
+		if err := recordEntry(ctx, tx, inboxID, withoutNUL(e)); err != nil {
 			return err
 		}
 	}
 	return nil
+}
+
+// recordEntry inserts e on its task's transcript under the task's
+// transcript lock (migration v2 0004), so the task's ids follow the
+// commit order; an entry whose task is unknown is dropped.
+func recordEntry(ctx context.Context, tx pgx.Tx, inboxID int64, e TranscriptEntry) error {
+	task := e.TaskID
+	if task == 0 {
+		err := tx.QueryRow(ctx, `SELECT vikunja_id FROM task_pull_requests WHERE repository = $1 AND number = $2`,
+			e.Repository, e.Number).Scan(&task)
+		if errors.Is(err, pgx.ErrNoRows) {
+			return nil
+		}
+		if err != nil {
+			return err
+		}
+	}
+	if _, err := tx.Exec(ctx, `SELECT transcript_lock($1)`, task); err != nil {
+		return err
+	}
+	_, err := tx.Exec(ctx, `INSERT INTO transcript_entries (vikunja_id, at, source, kind, author, detail, ref, body, key)
+		SELECT $2, i.received_at, $3, $4, $5, $6, $7, $8, $9 FROM inbox i WHERE i.id = $1
+		ON CONFLICT (key) DO NOTHING`,
+		inboxID, task, string(e.Source), string(e.Kind), e.Author, e.Detail, e.Ref, e.Body, e.Key)
+	return err
+}
+
+// withoutNUL drops the NUL characters PostgreSQL text refuses (a JSON
+// \u0000 in a comment decodes to one), so they cannot fail the decision.
+func withoutNUL(e TranscriptEntry) TranscriptEntry {
+	for _, f := range []*string{&e.Author, &e.Detail, &e.Ref, &e.Body} {
+		*f = strings.ReplaceAll(*f, "\x00", "")
+	}
+	return e
 }
 
 // TranscriptRecord is a recorded transcript entry.
@@ -110,9 +137,10 @@ type TranscriptRecord struct {
 var ErrNoTask = errors.New("no such task")
 
 // TaskTranscript reads up to limit entries of the task whose Gordon id is
-// id, oldest first (received or recorded time, then id), starting after
-// the entry after (0: from the first). It also returns the task's
-// Vikunja id; ErrNoTask when there is no such task.
+// id, in recording order (id: each writer holds the task's transcript
+// lock to its commit, so a cursor never skips an entry committed late),
+// starting after the entry after (0: from the first). It also returns
+// the task's Vikunja id; ErrNoTask when there is no such task.
 func (s *Store) TaskTranscript(ctx context.Context, id, after int64, limit int) (int64, []TranscriptRecord, error) {
 	var vikunja int64
 	err := s.pool.QueryRow(ctx, `SELECT vikunja_id FROM tasks WHERE id = $1`, id).Scan(&vikunja)
@@ -124,9 +152,8 @@ func (s *Store) TaskTranscript(ctx context.Context, id, after int64, limit int) 
 	}
 	rows, err := s.pool.Query(ctx, `SELECT e.id, e.at, e.source, e.kind, e.author, e.detail, e.ref, e.body
 		FROM transcript_entries e
-		WHERE e.vikunja_id = $1 AND ($2 = 0 OR (e.at, e.id) >
-			(SELECT a.at, a.id FROM transcript_entries a WHERE a.id = $2 AND a.vikunja_id = $1))
-		ORDER BY e.at, e.id LIMIT $3`, vikunja, after, limit)
+		WHERE e.vikunja_id = $1 AND e.id > $2
+		ORDER BY e.id LIMIT $3`, vikunja, after, limit)
 	if err != nil {
 		return 0, nil, err
 	}

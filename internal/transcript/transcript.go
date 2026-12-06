@@ -112,10 +112,11 @@ func taskURL(cfg profile.Config, id int64, fragment string) string {
 
 // github is a pull request comment's, review's or event's entry, and the
 // link of an agent pull request whose head branch the delivery or the
-// fresh state names.
+// fresh state names. A reconciled delivery (synthetic) counts as the
+// webhook it stands for: both carry the same request key, the entry's.
 func github(cfg profile.Config, ev event.Event, st route.State) store.Transcript {
 	gh := ev.GitHub
-	if gh.Synthetic || !gh.OnPullRequest {
+	if !gh.OnPullRequest {
 		return store.Transcript{}
 	}
 	if _, ok := cfg.PRProject(gh.Repository); !ok {
@@ -153,7 +154,7 @@ func github(cfg profile.Config, ev event.Event, st route.State) store.Transcript
 // links nothing; its entry finds the task through an earlier link.
 func agentTask(cfg profile.Config, pr event.PullRequest) (int64, bool) {
 	id, ok := run.TaskIDFromBranch(pr.HeadRef)
-	if !ok || !slices.Contains(cfg.Policy.PullRequestAuthors, pr.Author) {
+	if !ok || id < 1 || !slices.Contains(cfg.Policy.PullRequestAuthors, pr.Author) {
 		return 0, false
 	}
 	return id, true

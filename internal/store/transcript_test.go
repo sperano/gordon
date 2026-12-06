@@ -31,7 +31,7 @@ func entries(t *testing.T, dbURL string) []entry {
 	}
 	defer conn.Close(ctx)
 	rows, err := conn.Query(ctx, `SELECT vikunja_id, source, kind, author, detail, ref, body
-		FROM transcript_entries ORDER BY at, id`)
+		FROM transcript_entries ORDER BY id`)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -80,6 +80,18 @@ func TestCompleteWithRecordsMessagesAtTheirReceivedTime(t *testing.T) {
 		store.Transcript{Entries: []store.TranscriptEntry{ownerMessage("vikunja/comment/1")}})
 	if got := entries(t, dbURL); len(got) != 1 {
 		t.Fatalf("after a resend: %+v, want the one entry", got)
+	}
+}
+
+func TestCompleteWithDropsNULCharacters(t *testing.T) {
+	s, dbURL := storetest.Open(t)
+	e := store.TranscriptEntry{TaskID: transcriptTask, Key: "vikunja/comment/1", Source: store.SourceVikunja,
+		Kind: store.KindComment, Author: "a\x00b", Detail: "c\x00d", Ref: "e\x00f", Body: "<p>g\x00o</p>"}
+	completeWith(t, s, "k1", route.Decision{Outcome: route.Ignore}, store.Transcript{Entries: []store.TranscriptEntry{e}})
+	want := []entry{{Task: transcriptTask, Source: "vikunja", Kind: "comment", Author: "ab", Detail: "cd", Ref: "ef",
+		Body: "<p>go</p>"}}
+	if got := entries(t, dbURL); !reflect.DeepEqual(got, want) {
+		t.Fatalf("entries %+v, want %+v", got, want)
 	}
 }
 
@@ -232,7 +244,7 @@ func TestTaskTranscriptOrdersAndPages(t *testing.T) {
 		t.Fatal(err)
 	}
 	base := time.Date(2026, 12, 6, 9, 0, 0, 0, time.UTC)
-	// Inserted out of time order, with two entries at one time.
+	// Read in recording order, whatever their time, two at one time.
 	for _, e := range []struct {
 		task int64
 		at   time.Duration
@@ -257,24 +269,123 @@ func TestTaskTranscriptOrdersAndPages(t *testing.T) {
 		}
 		return bodies, ids
 	}
-	if got, _ := read(0, 10); !reflect.DeepEqual(got, []string{"a", "b1", "b2", "c"}) {
+	if got, _ := read(0, 10); !reflect.DeepEqual(got, []string{"c", "a", "b1", "b2"}) {
 		t.Fatalf("whole transcript %v", got)
 	}
 	first, ids := read(0, 2)
-	if !reflect.DeepEqual(first, []string{"a", "b1"}) {
+	if !reflect.DeepEqual(first, []string{"c", "a"}) {
 		t.Fatalf("first page %v", first)
 	}
-	if rest, _ := read(ids[1], 10); !reflect.DeepEqual(rest, []string{"b2", "c"}) {
-		t.Fatalf("after %d: %v, want b2 c", ids[1], rest)
+	if rest, _ := read(ids[1], 10); !reflect.DeepEqual(rest, []string{"b1", "b2"}) {
+		t.Fatalf("after %d: %v, want b1 b2", ids[1], rest)
 	}
 	var foreign int64
 	storetest.QueryRow(t, dbURL, `SELECT id FROM transcript_entries WHERE vikunja_id = 6`, nil, &foreign)
-	if got, _ := read(foreign, 10); len(got) != 0 {
-		t.Fatalf("after another task's entry: %v, want nothing", got)
+	if got, _ := read(foreign, 10); !reflect.DeepEqual(got, []string{"b1", "b2"}) {
+		t.Fatalf("after another task's entry: %v, want the later b1 b2", got)
 	}
 	if _, _, err := s.TaskTranscript(ctx, gordonID+100, 0, 10); !errors.Is(err, store.ErrNoTask) {
 		t.Fatalf("unknown task: %v, want ErrNoTask", err)
 	}
+}
+
+// lockWait bounds how long a test waits for a writer to block on a
+// transcript lock.
+const lockWait = 10 * time.Second
+
+// blockedByTranscriptLock runs write while another transaction holds
+// task's transcript lock: write must wait for it, then succeed once the
+// holder ends.
+func blockedByTranscriptLock(t *testing.T, dbURL string, task int64, write func() error) {
+	t.Helper()
+	holder, err := pgx.Connect(ctx, dbURL)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer holder.Close(ctx)
+	tx, err := holder.Begin(ctx)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer tx.Rollback(ctx) //nolint:errcheck // rolled back below
+	if _, err := tx.Exec(ctx, `SELECT transcript_lock($1)`, task); err != nil {
+		t.Fatal(err)
+	}
+	done := make(chan error, 1)
+	go func() { done <- write() }()
+	watcher, err := pgx.Connect(ctx, dbURL)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer watcher.Close(ctx)
+	deadline := time.Now().Add(lockWait)
+	for waiting := 0; waiting == 0; {
+		select {
+		case err := <-done:
+			t.Fatalf("write finished (%v) while the task's transcript lock was held", err)
+		default:
+		}
+		if time.Now().After(deadline) {
+			t.Fatal("write never waited for the task's transcript lock")
+		}
+		if err := watcher.QueryRow(ctx, `SELECT count(*) FROM pg_locks l JOIN pg_database d ON d.oid = l.database
+			WHERE d.datname = current_database() AND l.locktype = 'advisory' AND l.objsubid = 2 AND NOT l.granted`,
+		).Scan(&waiting); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if err := tx.Rollback(ctx); err != nil {
+		t.Fatal(err)
+	}
+	if err := <-done; err != nil {
+		t.Fatalf("write after the lock was released: %v", err)
+	}
+}
+
+// TestTranscriptWritersTakeTheTasksLock: every writer holds the task's
+// transcript lock from its insert to its commit, so a task's entry ids
+// follow the commit order and a reader's cursor skips none.
+func TestTranscriptWritersTakeTheTasksLock(t *testing.T) {
+	t.Run("decision entry", func(t *testing.T) {
+		s, dbURL := storetest.Open(t)
+		acceptRequest(t, s, "k1", "req/k1")
+		lease := claimOne(t, s, "w").Lease
+		blockedByTranscriptLock(t, dbURL, transcriptTask, func() error {
+			_, err := s.CompleteWith(ctx, lease, route.Decision{Outcome: route.Ignore},
+				store.Transcript{Entries: []store.TranscriptEntry{ownerMessage("vikunja/comment/1")}})
+			return err
+		})
+		want := []entry{{Task: transcriptTask, Source: "vikunja", Kind: "owner_message", Author: "eric", Body: "<p>go</p>"}}
+		if got := entries(t, dbURL); !reflect.DeepEqual(got, want) {
+			t.Fatalf("entries %+v, want %+v", got, want)
+		}
+	})
+	t.Run("run event", func(t *testing.T) {
+		s, dbURL := storetest.Open(t)
+		acceptRequest(t, s, "k1", "req/k1")
+		lease := claimOne(t, s, "w").Lease
+		blockedByTranscriptLock(t, dbURL, transcriptTask, func() error {
+			_, err := s.CompleteWith(ctx, lease, submitOnly(), store.Transcript{})
+			return err
+		})
+		if got := entries(t, dbURL); !reflect.DeepEqual(got, []entry{runEvent("queued")}) {
+			t.Fatalf("entries %+v, want the queued run event", got)
+		}
+	})
+	t.Run("subtask event", func(t *testing.T) {
+		s, dbURL := storetest.Open(t)
+		rows := []store.TaskRow{taskRow(1, store.StatusRunning), taskRow(2, store.StatusBacklog)}
+		if _, err := s.SyncTasks(ctx, rows, nil); err != nil {
+			t.Fatal(err)
+		}
+		blockedByTranscriptLock(t, dbURL, 1, func() error {
+			_, err := s.SyncTasks(ctx, rows, []store.TaskRelation{{Task: 2, Kind: store.RelationParent, Other: 1}})
+			return err
+		})
+		if got := entries(t, dbURL); !reflect.DeepEqual(got, []entry{subtaskEvent("added", 2)}) {
+			t.Fatalf("entries %+v, want the added subtask event", got)
+		}
+	})
 }
 
 // TestTranscriptGrants: the worker records messages and its writes fire

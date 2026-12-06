@@ -787,14 +787,20 @@ backfilled. With a personal access token an agent posts on GitHub as the
 owner, so its replies read as `owner_message`.
 
 `GET /v2/tasks/{id}/transcript?after=<entry id>&limit=<n>` reads a task's
-entries by its Gordon id, oldest first (time, then id): `{"task_id",
-"vikunja_task_id","entries":[{"id","at","source","kind","author","detail",
-"ref","body"}],"next"}`, at most `limit` (default 200, 1 to 1000) entries;
-`next`, set on a full page, is the next page's `after` (an `after` that is
-not one of the task's entries reads nothing). Bodies are Vikunja's HTML
-for `vikunja`, Markdown for `github`. It needs the settings routes'
+entries by its Gordon id, in recording order (id; `at` is the delivery's
+received time, so it can run backwards):
+`{"task_id","vikunja_task_id","entries":[{"id","at","source","kind",
+"author","detail","ref","body"}],"next"}`, where an empty `author`,
+`detail`, `ref` or `body` is left out, at most `limit` (default 200, 1 to
+1000) entries after the entry id `after`; `next`, set on a full page, is
+the next page's `after`. Every writer holds the task's transcript lock (an
+advisory lock) from its insert to its commit, so a task's ids follow the
+commit order and a cursor never skips an entry committed late. Bodies are Vikunja's HTML
+for `vikunja`, Markdown for `github`, without NUL characters (PostgreSQL
+text refuses them). It needs the settings routes'
 `Authorization: Bearer <token>`; refusals are `{"error"}`: 400 a bad id,
-`after` or `limit`, 401 without the token, 404 an unknown task, 503 when
+`after` or `limit`, 401 without the token, 404 an unknown task, 405 a
+method other than `GET` or `HEAD` (with `Allow: GET, HEAD`), 503 when
 the route is off, the token file is unreadable, the database fails or four
 requests are already in flight.
 

@@ -187,23 +187,36 @@ func TestNonAgentPullRequestAddsNothing(t *testing.T) {
 	handmade.HeadRef = "feature"
 	stranger := agentPR()
 	stranger.Author = "stranger"
-	for name, pr := range map[string]event.PullRequest{"other branch": handmade, "other author": stranger} {
+	zero := agentPR()
+	zero.HeadRef = "kelos/vikunja-0"
+	for name, pr := range map[string]event.PullRequest{"other branch": handmade, "other author": stranger,
+		"task 0": zero} {
 		if got := Of(config(), prEventOf("opened", pr), route.State{}); !reflect.DeepEqual(got, store.Transcript{}) {
 			t.Errorf("%s: %+v, want nothing", name, got)
 		}
 	}
 }
 
-func TestGitHubSkippedDeliveries(t *testing.T) {
-	synthetic := prEventOf("opened", agentPR())
+func TestReconciledDeliveryIsRecorded(t *testing.T) {
+	synthetic := prEventOf("closed", agentPR())
 	synthetic.GitHub.Synthetic = true
+	got := Of(config(), synthetic, route.State{})
+	want := store.Transcript{Links: link(), Entries: []store.TranscriptEntry{{TaskID: taskID, Repository: repo,
+		Number: 52, Key: "github/sperano/gordon/pull/52/closed/sha", Source: store.SourceGitHub,
+		Kind: store.KindPREvent, Author: owner, Detail: PRClosed, Ref: "https://github.com/sperano/gordon/pull/52"}}}
+	if !reflect.DeepEqual(got, want) {
+		t.Errorf("got %+v, want %+v", got, want)
+	}
+}
+
+func TestGitHubSkippedDeliveries(t *testing.T) {
 	unconfigured := prEventOf("opened", agentPR())
 	unconfigured.GitHub.Repository = "sperano/other"
 	issue := ghComment(event.GitHubIssueComment, "created", owner, "hi")
 	issue.GitHub.OnPullRequest = false
 	push := event.Event{Source: event.SourceGitHub, Kind: event.GitHubPush,
 		GitHub: &event.GitHub{Repository: repo, Push: &event.Push{Ref: "refs/heads/main"}}}
-	for name, ev := range map[string]event.Event{"synthetic": synthetic, "unconfigured repository": unconfigured,
+	for name, ev := range map[string]event.Event{"unconfigured repository": unconfigured,
 		"plain issue": issue, "push": push} {
 		if got := Of(config(), ev, route.State{}); !reflect.DeepEqual(got, store.Transcript{}) {
 			t.Errorf("%s: %+v, want nothing", name, got)

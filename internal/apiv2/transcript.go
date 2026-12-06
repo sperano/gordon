@@ -50,7 +50,7 @@ type TranscriptConfig struct {
 }
 
 // TranscriptPage is the body of a transcript answer: the task's entries,
-// oldest first. Next, when set, is the after of the following page.
+// in recording order. Next, when set, is the after of the following page.
 type TranscriptPage struct {
 	TaskID        int64             `json:"task_id"`
 	VikunjaTaskID int64             `json:"vikunja_task_id"`
