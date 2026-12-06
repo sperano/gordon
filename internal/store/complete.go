@@ -39,8 +39,9 @@ var requestKinds = map[event.Kind]bool{
 // Complete finishes a claimed row with its decision, in one transaction
 // fenced by the lease: the decision; for each family that has runs or
 // actions, its runs and its actions in the outbox (an unanswered owner
-// request's reaction and notice included); the decision's requeues
-// (synthetic inbox rows); the task's Doing state; and the handled request.
+// request's reaction and notice included); the task row's status change
+// and the projection of its status; the decision's requeues (synthetic
+// inbox rows); the task's Doing state; and the handled request.
 //
 // The owner request is claimed first: when another delivery of it was
 // recorded since the router read the ledger, this one queues nothing and
@@ -82,6 +83,13 @@ func (s *Store) CompleteWith(ctx context.Context, l Lease, dec route.Decision, t
 				dec = handledElsewhere(dec)
 			}
 		}
+		// The status goes before the transcript: the task row is locked
+		// before any transcript lock, the order the task sync takes them
+		// in, so the two never wait on each other.
+		changed, err := changeStatus(ctx, tx, dec)
+		if err != nil {
+			return err
+		}
 		if transcriptErr, err = recordTranscriptSavepoint(ctx, tx, l.ID, t); err != nil {
 			return err
 		}
@@ -99,11 +107,15 @@ func (s *Store) CompleteWith(ctx context.Context, l Lease, dec route.Decision, t
 		if len(dec.Families) > 0 {
 			dec.Outcome = route.Overall(dec.Families)
 		}
-		if p := dec.Projection; p != nil && len(p.Actions) > 0 {
-			if err := insertActions(ctx, tx, l.ID, p); err != nil {
-				return err
-			}
-			executed = true
+		// The projection is queued after the families' actions.
+		if dec.Projection, err = projectStatus(ctx, tx, l.ID, dec, changed); err != nil {
+			return err
+		}
+		executed = executed || dec.Projection != nil
+		// The binding goes before the requeues: the task's next decision
+		// reads the bound steps.
+		if err := bindSteps(ctx, tx, dec.BindSteps); err != nil {
+			return err
 		}
 		if _, err := enqueue(ctx, tx, append(requeues(dec), reviewRequests(dec)...)); err != nil {
 			return err
@@ -182,6 +194,7 @@ func handledElsewhere(dec route.Decision) route.Decision {
 		families[i] = fd
 	}
 	dec.Families, dec.Outcome, dec.Reason = families, route.Duplicate, route.ReasonRequestHandled
+	dec.StatusChange = nil
 	return dec
 }
 

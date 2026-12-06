@@ -18,6 +18,10 @@ type Kelos struct {
 	// BusyDelay is how long a submission deferred by a full variant
 	// limit or a held branch waits.
 	BusyDelay time.Duration
+	// ArgoCDNamespace is where the worker reads ArgoCD Applications
+	// through the same API (a post-merge step waiting for one's sync);
+	// "" reads none, and such a step cannot be declared.
+	ArgoCDNamespace string
 }
 
 // Kelos defaults.
@@ -42,5 +46,6 @@ func (r *reader) kelos() *Kelos {
 	k.TokenFile = r.str("GORDON_KELOS_TOKEN_FILE", kelos.InClusterTokenFile)
 	k.CAFile = r.str("GORDON_KELOS_CA_FILE", kelos.InClusterCAFile)
 	k.BusyDelay = r.duration("GORDON_KELOS_BUSY_DELAY", DefaultBusyDelay)
+	k.ArgoCDNamespace = r.str("GORDON_ARGOCD_NAMESPACE", "")
 	return &k
 }

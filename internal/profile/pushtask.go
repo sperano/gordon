@@ -57,7 +57,7 @@ var (
 // whose task would never start: a missing or repeated name, a repository,
 // branch or path pattern that cannot match, an unconfigured project, an
 // agent that is not a variant, an empty title, and a label that holds a
-// task back from starting (in progress, no agent, chain).
+// task back from starting (no agent, chain).
 func (c Config) ValidatePushTasks() error {
 	seen := map[string]bool{}
 	for _, t := range c.PushTasks {
@@ -124,7 +124,7 @@ func (c Config) checkPushLabels(labels []string) error {
 		switch {
 		case strings.TrimSpace(l) == "":
 			return fmt.Errorf("a label is empty")
-		case l == p.InProgressLabel, l == p.NoAgentLabel, l == p.ChainLabel:
+		case l == p.NoAgentLabel, l == p.ChainLabel:
 			return fmt.Errorf("label %q would keep the task from starting", l)
 		}
 	}

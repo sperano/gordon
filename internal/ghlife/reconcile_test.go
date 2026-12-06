@@ -11,7 +11,6 @@ import (
 
 	"github.com/prometheus/client_golang/prometheus/testutil"
 	"github.com/sperano/gordon/internal/event"
-	"github.com/sperano/gordon/internal/lifecycle"
 	"github.com/sperano/gordon/internal/logging"
 	"github.com/sperano/gordon/internal/metrics"
 	"github.com/sperano/gordon/internal/profile"
@@ -89,10 +88,6 @@ func (f *fakeInbox) Enqueue(_ context.Context, ds []store.Delivery) (int, error)
 	return n, nil
 }
 
-func (f *fakeInbox) KnownDeliveries(context.Context, []string) (map[string]bool, error) {
-	return nil, nil
-}
-
 func (f *fakeInbox) HandledRequests(_ context.Context, keys []string) (map[string]bool, error) {
 	out := map[string]bool{}
 	for _, k := range keys {
@@ -101,7 +96,7 @@ func (f *fakeInbox) HandledRequests(_ context.Context, keys []string) (map[strin
 	return out, nil
 }
 
-var _ lifecycle.Inbox = (*fakeInbox)(nil)
+var _ Inbox = (*fakeInbox)(nil)
 
 func config() profile.Config {
 	c := profile.Defaults()
@@ -192,7 +187,7 @@ func TestReconcileRecoversMissedRequests(t *testing.T) {
 	if got := testutil.ToFloat64(m.GitHubReconcileQueued); got != float64(len(want)) {
 		t.Errorf("queued metric %v", got)
 	}
-	if got := testutil.ToFloat64(m.GitHubReconciles.WithLabelValues(lifecycle.ReconcileOK)); got != 2 {
+	if got := testutil.ToFloat64(m.GitHubReconciles.WithLabelValues(ReconcileOK)); got != 2 {
 		t.Errorf("ok passes %v", got)
 	}
 }
@@ -252,7 +247,7 @@ func TestReconcileKeepsGoingPastAFailingRepository(t *testing.T) {
 	if got := keysOf(in.stored); !slices.Equal(got, []string{"github/delivery/gordon-reconcile/sperano/vigie/c/70"}) {
 		t.Errorf("the healthy repository's recovery was dropped: %v", got)
 	}
-	if got := testutil.ToFloat64(m.GitHubReconciles.WithLabelValues(lifecycle.ReconcileError)); got != 1 {
+	if got := testutil.ToFloat64(m.GitHubReconciles.WithLabelValues(ReconcileError)); got != 1 {
 		t.Errorf("error passes %v", got)
 	}
 }

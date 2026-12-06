@@ -50,9 +50,10 @@ func TestBlockerWaitOnBlockedStart(t *testing.T) {
 	}
 }
 
-// TestBlockerWaitKeyedByEntry pins that a card staying in Doing keeps the
-// entry's key (the outbox and the notice's marker post it once), and that
-// coming back to Doing is a new key.
+// TestBlockerWaitKeyedByEntry pins that a card staying in Doing while
+// its start waits (its row queued) keeps the entry's key (the outbox and
+// the notice's marker post it once), and that coming back to Doing is a
+// new key.
 func TestBlockerWaitKeyedByEntry(t *testing.T) {
 	r := router()
 	ev := updated(t, task(5, 136, nil, "claude-opus"))
@@ -62,7 +63,7 @@ func TestBlockerWaitKeyedByEntry(t *testing.T) {
 		led  replay.Ledger
 		key  string
 	}{
-		{"same entry", doingLedger(1, true), blockerWait1},
+		{"same entry", queuedRow(doingLedger(1, true)), blockerWait1},
 		{"re-entry", doingLedger(1, false), "post-notice:vikunja/task/5:blocker-wait:2"},
 	}
 	for _, c := range cases {
@@ -74,31 +75,41 @@ func TestBlockerWaitKeyedByEntry(t *testing.T) {
 	}
 }
 
+// queuedRow is led with task 5's row queued.
+func queuedRow(led replay.Ledger) replay.Ledger {
+	led.Tasks = []replay.TaskStatus{{TaskID: 5, Status: route.StatusQueued}}
+	return led
+}
+
 // TestBlockerWaitSkips pins the starts that get no blocker-wait notice:
 // every blocker done (the run dispatches), and the starts skipped for a
-// reason of their own even while blocked (no agent: its own notice; in
-// progress; no-agent; a chain parent; not in Doing).
+// reason of their own even while blocked (no agent: its own notice;
+// running; no-agent; a chain parent; not in Doing; staying in Doing with
+// no start waiting).
 func TestBlockerWaitSkips(t *testing.T) {
 	unblocked := blockedBy(nil, "claude-opus")
 	unblocked.Relations.BlockedBy[0].Done = true
 	away := blockedBy(nil, "claude-opus")
 	away.Buckets = []string{"To-Do"}
+	running := replay.Ledger{Tasks: []replay.TaskStatus{{TaskID: 5, Status: route.StatusRunning}}}
 	cases := []struct {
 		name string
 		task *event.Task
+		led  replay.Ledger
 		want route.Outcome
 	}{
-		{"blockers done", unblocked, route.Dispatch},
-		{"no agent", blockedBy(nil), route.Ignore},
-		{"in progress", blockedBy([]string{"in progress"}, "claude-opus"), route.Ignore},
-		{"no-agent", blockedBy([]string{"no-agent"}, "claude-opus"), route.Ignore},
-		{"chain parent", blockedBy([]string{"chain"}, "claude-opus"), route.Ignore},
-		{"not in Doing", away, route.Ignore},
+		{"blockers done", unblocked, replay.Ledger{}, route.Dispatch},
+		{"no agent", blockedBy(nil), replay.Ledger{}, route.Ignore},
+		{"running", blockedBy(nil, "claude-opus"), running, route.Ignore},
+		{"no-agent", blockedBy([]string{"no-agent"}, "claude-opus"), replay.Ledger{}, route.Ignore},
+		{"chain parent", blockedBy([]string{"chain"}, "claude-opus"), replay.Ledger{}, route.Ignore},
+		{"not in Doing", away, replay.Ledger{}, route.Ignore},
+		{"staying in Doing", blockedBy(nil, "claude-opus"), doingLedger(1, true), route.Ignore},
 	}
 	for _, c := range cases {
 		t.Run(c.name, func(t *testing.T) {
 			d := router().Decide(updated(t, task(5, 136, c.task.Labels, c.task.Assignees...)),
-				route.State{Task: c.task}, replay.Ledger{})
+				route.State{Task: c.task}, c.led)
 			if fd := d.Families[0]; fd.Outcome != c.want || fd.Reason == route.ReasonBlocked {
 				t.Fatalf("start %s/%q, want %s for another reason", fd.Outcome, fd.Reason, c.want)
 			}

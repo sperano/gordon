@@ -176,7 +176,16 @@ func (e *Executor) createLocked(ctx context.Context, r store.SubmitRun) error {
 // checked reports a submission admission checks: its variant has a limit
 // or its Task a branch.
 func (e *Executor) checked(r store.SubmitRun) bool {
-	return e.Limits.For(r.Variant) > 0 || r.Task.Spec.Branch != ""
+	return e.variantLimit(r) > 0 || r.Task.Spec.Branch != ""
+}
+
+// variantLimit is the limit of the run's variant; a model-free run (a
+// post-merge step) has no variant and counts against no limit.
+func (e *Executor) variantLimit(r store.SubmitRun) int {
+	if r.Variant == "" {
+		return 0
+	}
+	return e.Limits.For(r.Variant)
 }
 
 // locked reports a submission created under the admission lock: a checked
@@ -296,7 +305,7 @@ func (e *Executor) held(ctx context.Context, r store.SubmitRun, h notice.Hold) e
 // is full, or its branch is held in its Workspace. A Task that never
 // started (unstarted) holds no slot: it is reported, loudly, not counted.
 func (e *Executor) admit(ctx context.Context, r store.SubmitRun) (*notice.Hold, error) {
-	limit := e.Limits.For(r.Variant)
+	limit := e.variantLimit(r)
 	branch, ws := r.Task.Spec.Branch, r.Task.WorkspaceName()
 	tasks, err := e.Kelos.List(ctx, "")
 	if kelos.IsRefused(err) {

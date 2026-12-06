@@ -13,7 +13,6 @@ import (
 
 	"github.com/prometheus/client_golang/prometheus/testutil"
 	"github.com/sperano/gordon/internal/event"
-	"github.com/sperano/gordon/internal/lifecycle"
 	"github.com/sperano/gordon/internal/logging"
 	"github.com/sperano/gordon/internal/upstream"
 )
@@ -207,8 +206,8 @@ func TestConflictRunStopsAKickedScanAfterItsBudget(t *testing.T) {
 		result string
 	}{
 		{"mergeability never computed", &conflictGitHub{open: map[string][]upstream.ListedPR{vigie: openListing(pr)},
-			fresh: map[string]event.PullRequest{prKey(vigie, 4): pr}}, lifecycle.ReconcileOK},
-		{"listing fails", &conflictGitHub{listErr: map[string]error{vigie: errors.New("down")}}, lifecycle.ReconcileError},
+			fresh: map[string]event.PullRequest{prKey(vigie, 4): pr}}, ReconcileOK},
+		{"listing fails", &conflictGitHub{listErr: map[string]error{vigie: errors.New("down")}}, ReconcileError},
 	}
 	for _, tc := range cases {
 		t.Run(tc.name, func(t *testing.T) {
@@ -234,7 +233,7 @@ func TestConflictRunEndedBeforeItStartsReadsNothing(t *testing.T) {
 	ctx, cancel := context.WithCancel(context.Background())
 	cancel()
 	c.Run(ctx, runInterval)
-	if v := testutil.ToFloat64(c.Metrics.ConflictReconciles.WithLabelValues(lifecycle.ReconcileError)); v != 0 {
+	if v := testutil.ToFloat64(c.Metrics.ConflictReconciles.WithLabelValues(ReconcileError)); v != 0 {
 		t.Fatalf("%v passes, want none", v)
 	}
 }
@@ -321,7 +320,7 @@ func TestConflictRunPassesOnEveryTick(t *testing.T) {
 			t.Fatalf("%d reads of %s, want 3 (start and two ticks): %v", n, key, g.reads)
 		}
 	}
-	if v := testutil.ToFloat64(c.Metrics.ConflictReconciles.WithLabelValues(lifecycle.ReconcileOK)); v != 3 {
+	if v := testutil.ToFloat64(c.Metrics.ConflictReconciles.WithLabelValues(ReconcileOK)); v != 3 {
 		t.Fatalf("%v passes, want 3", v)
 	}
 }
@@ -347,7 +346,7 @@ func TestConflictRunRestartsTheBudgetOnAnotherPush(t *testing.T) {
 		fire(t, waits, clock, ConflictKickDelay, pushed+time.Duration(i+1)*ConflictKickDelay)
 	}
 	stop()
-	if v := testutil.ToFloat64(c.Metrics.ConflictReconciles.WithLabelValues(lifecycle.ReconcileOK)); v != 2+ConflictKickScans {
+	if v := testutil.ToFloat64(c.Metrics.ConflictReconciles.WithLabelValues(ReconcileOK)); v != 2+ConflictKickScans {
 		t.Fatalf("%v passes, want %d (start, one scan, then a full budget)", v, 2+ConflictKickScans)
 	}
 }

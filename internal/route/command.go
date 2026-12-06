@@ -25,9 +25,6 @@ const (
 	// ReasonOtherAgent refuses a start naming an agent while another one
 	// is assigned.
 	ReasonOtherAgent = "other-agent-assigned"
-	// ReasonNoBacklogBucket refuses a cancel without a backlog bucket
-	// configured: the drag it stands for has nowhere to go.
-	ReasonNoBacklogBucket = "no-backlog-bucket"
 	// ReasonAutoMergeOff refuses a merge-when-green without an auto-merge
 	// label and its trusted creator configured.
 	ReasonAutoMergeOff = "auto-merge-not-configured"
@@ -37,8 +34,8 @@ const (
 	// ReasonRelationSet is a set-relation whose relation is already as
 	// asked.
 	ReasonRelationSet = "relation-set"
-	// ReasonRequeued is a start or cancel whose card is already where
-	// the command would move it: the task's decision runs again instead.
+	// ReasonRequeued is a start of a chain parent whose card is already
+	// in Doing: the task's decision runs again instead.
 	ReasonRequeued = "requeued"
 )
 
@@ -76,7 +73,7 @@ func WordCommand(body, trigger string) (event.CommandName, bool) {
 // commandReads is what a command reads besides its task.
 func commandReads(task int64, name event.CommandName) Reads {
 	return Reads{Task: task, OwnerRequest: true, TaskPullRequest: name == event.CommandReReview,
-		ProjectDefaults: name == event.CommandStart}
+		ProjectDefaults: name == event.CommandStart, Steps: name == event.CommandRunSteps}
 }
 
 // commanded is a routed command: its family and what it asks the store
@@ -87,6 +84,10 @@ type commanded struct {
 	task, project int64
 	requeue       bool
 	review        *event.PullRequest
+	// steps is a run-steps' family: the step run it dispatches.
+	steps *FamilyDecision
+	// status is the task's status change.
+	status *StatusChange
 }
 
 // command routes a /v2/ API command from the fresh task.
@@ -101,7 +102,9 @@ func (r Router) command(ev event.Event, st State, led Ledger) Decision {
 	if !ok {
 		return Decision{Outcome: Ignore, Reason: ReasonProjectNotConfigured}
 	}
-	return r.commandDecision(ev, r.runCommand(*ev.Command, proj, *st.Task, st, led))
+	res := r.runCommand(*ev.Command, proj, *st.Task, st, led)
+	res.status = r.commandStatus(*ev.Command, proj, *st.Task, res)
+	return r.commandDecision(ev, res)
 }
 
 // commandComment routes a one-word `/gordon <command>` comment of the
@@ -125,8 +128,10 @@ func (r Router) commandComment(ev event.Event, st State, led Ledger, name event.
 		unanswered(&fd, o, ReasonProjectNotConfigured, task, c.ID, react)
 		return Decision{Families: []FamilyDecision{fd}}
 	}
-	res := r.runCommand(event.Command{Task: task, Name: name}, proj, *st.Task, st, led)
-	if res.fd.Outcome == Act {
+	cmd := event.Command{Task: task, Name: name}
+	res := r.runCommand(cmd, proj, *st.Task, st, led)
+	res.status = r.commandStatus(cmd, proj, *st.Task, res)
+	if res.fd.Outcome == Act || res.fd.Outcome == Dispatch {
 		res.fd.Actions = append([]action.Action{react}, res.fd.Actions...)
 	} else {
 		res.fd.Actions = nil
@@ -138,7 +143,10 @@ func (r Router) commandComment(ev event.Event, st State, led Ledger, name event.
 // commandDecision is the decision of a routed command: its family, the
 // task's requeue and the pull request's re-review it asks for.
 func (r Router) commandDecision(ev event.Event, res commanded) Decision {
-	dec := Decision{Families: []FamilyDecision{res.fd}}
+	dec := Decision{Families: []FamilyDecision{res.fd}, StatusChange: res.status}
+	if res.steps != nil {
+		dec.Families = append(dec.Families, *res.steps)
+	}
 	if res.requeue {
 		dec.Requeue = []Requeue{{TaskID: res.task, ProjectID: res.project, Depth: 1}}
 	}
@@ -156,7 +164,7 @@ func (r Router) runCommand(c event.Command, proj profile.Project, t event.Task, 
 	case event.CommandStart:
 		res.requeue = r.cmdStart(fd, proj, t, c.Agent, st.DefaultAgent, led)
 	case event.CommandCancel:
-		res.requeue = r.cmdCancel(fd, t, led)
+		r.cmdCancel(fd, t, led)
 	case event.CommandClose:
 		r.cmdClose(fd, t, led)
 	case event.CommandReReview:
@@ -165,6 +173,8 @@ func (r Router) runCommand(c event.Command, proj profile.Project, t event.Task, 
 		r.cmdMergeWhenGreen(fd, t)
 	case event.CommandSetRelation:
 		r.cmdSetRelation(fd, t, *c.Relation)
+	case event.CommandRunSteps:
+		res.steps = r.cmdRunSteps(fd, proj, t, st, led)
 	}
 	return res
 }

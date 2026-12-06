@@ -106,7 +106,7 @@ type Vikunja struct {
 	// Redispatch is set on a legacy reconciler resend.
 	Redispatch string
 	// Synthetic is set on a delivery Gordon itself queued (a requeue
-	// after a related change, or a reconciliation): nil on a webhook.
+	// after a related change): nil on a webhook.
 	Synthetic *Synthetic
 }
 
@@ -249,6 +249,9 @@ type PullRequest struct {
 	// Body is the pull request's description (a fresh read only: a
 	// delivery's is notification data).
 	Body string `json:"body,omitempty"`
+	// MergeSHA is a merged pull request's merge commit (a fresh read
+	// only).
+	MergeSHA string `json:"merge_sha,omitempty"`
 }
 
 // Conflicting reports a pull request GitHub found in conflict with its

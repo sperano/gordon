@@ -21,6 +21,8 @@ const (
 	CodeIncompleteVariant  = "incomplete-variant"
 	CodeConflictingProfile = "conflicting-profile"
 	CodeUnknownCapability  = "unknown-capability"
+	CodeUnknownRecipe      = "unknown-recipe"
+	CodeStepOnly           = "post-merge-step-only"
 )
 
 // Error is a refused resolution; Code is stable for decisions and metrics.
@@ -152,8 +154,11 @@ func (c Config) pickProfile(p Project, r Request) (string, Profile, error) {
 }
 
 // checkExclusive refuses a label mode's capability to a run of any other
-// mode.
+// mode, and post-merge-step to any agent run.
 func (c Config) checkExclusive(name string, p Profile, m Mode) error {
+	if m != ModeModelFree && slices.Contains(p.Capabilities, PostMergeStep) {
+		return refuse(CodeStepOnly, "profile %q grants %s to %s", name, PostMergeStep, m)
+	}
 	for _, lm := range c.LabelModes() {
 		if m != lm.Mode && slices.Contains(p.Capabilities, lm.Capability) {
 			return refuse(labelModeCodes[lm.Mode].only, "profile %q grants %s to %s", name, lm.Capability, m)

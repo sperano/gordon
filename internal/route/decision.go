@@ -58,11 +58,21 @@ type Decision struct {
 	// Doing is the task's Doing state the decision saw, which the store
 	// records: the entry a doing-unassigned notice is keyed by.
 	Doing *DoingMark `json:"doing,omitempty"`
-	// Projection writes the task's status label (`gordon:<status>`) when
-	// its card does not show the status the decision saw; the store
-	// queues its actions apart from the families, whose outcomes it does
-	// not change.
+	// StatusChange changes the task row's status; the store writes it in the
+	// decision's transaction.
+	StatusChange *StatusChange `json:"status_change,omitempty"`
+	// Card is what the task's card shows of its status: the store
+	// projects the row's status when the card does not show it.
+	Card *Card `json:"card,omitempty"`
+	// Projection is the status label (`gordon:<status>`) the store
+	// queued, when the row's status changed or the card does not show
+	// it: no router sets it. Its actions sit apart from the families,
+	// whose outcomes it does not change.
 	Projection *FamilyDecision `json:"projection,omitempty"`
+	// BindSteps binds the task's declared post-merge steps to the merge
+	// of its pull request; the store writes it in the decision's
+	// transaction.
+	BindSteps *StepBinding `json:"bind_steps,omitempty"`
 }
 
 // DoingMark is a task's Doing state: Entry counts its card's entries into
@@ -141,6 +151,12 @@ type State struct {
 	// settings, read only for a start command (Reads.ProjectDefaults);
 	// "" when unread or unset.
 	DefaultAgent string `json:"default_agent,omitempty"`
+	// Steps are the task's post-merge steps, read for a configured
+	// task's update, a merge-close and a run-steps command; nil unread.
+	Steps *Steps `json:"steps,omitempty"`
+	// Synced is whether the ArgoCD Application the next step waits for
+	// (Steps.NeedsSync) has synced its merge commit; nil when unread.
+	Synced *bool `json:"synced,omitempty"`
 }
 
 // PRHistory is what the review-round caps count rounds from.
@@ -177,6 +193,9 @@ type Ledger interface {
 	// DoingEntry is the Doing state last recorded for a Vikunja task
 	// (zero for a task never recorded).
 	DoingEntry(taskID int64) DoingMark
+	// TaskStatus is a Vikunja task's row status (tasks.status), "" for a
+	// task without a row.
+	TaskStatus(taskID int64) string
 }
 
 // overall is the strongest family outcome, by precedence.

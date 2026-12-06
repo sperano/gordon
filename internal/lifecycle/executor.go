@@ -11,7 +11,6 @@ import (
 	"github.com/sperano/gordon/internal/action"
 	"github.com/sperano/gordon/internal/profile"
 	"github.com/sperano/gordon/internal/route"
-	"github.com/sperano/gordon/internal/run"
 	"github.com/sperano/gordon/internal/store"
 	"github.com/sperano/gordon/internal/worker"
 )
@@ -21,11 +20,9 @@ import (
 // discuss follow-up's 💬).
 var reactionEmoji = map[string]string{"eyes": "👀", "hourglass": "⏳", "speech_balloon": "💬"}
 
-// Runs reads the runs a notice names, and whether a Vikunja task has
-// another run still held back from Kelos.
+// Runs reads the runs a notice names.
 type Runs interface {
 	RunInfo(ctx context.Context, name string) (store.RunInfo, error)
-	TaskHeldBesides(ctx context.Context, task int64, name string, families []run.Family) (bool, error)
 }
 
 // Locker serialises the check and the post of notices on one target, so
@@ -52,7 +49,9 @@ type Executor struct {
 	AutoAssignUsers map[int64]int64
 	Runs            Runs
 	Lock            Locker
-	Links           Links
+	// Tasks reads the task row whose status a projection writes.
+	Tasks TaskRows
+	Links Links
 	// VerboseStart posts the full start notice (opener, model, effort,
 	// Task, links, closer); false posts only the Task's name, linked to
 	// its Lucarne run when one is configured.
@@ -114,7 +113,7 @@ func (e *Executor) handler(k action.Kind) (handler, bool) {
 	case action.AddLabel:
 		return handler{e.labelApplied, e.addLabel}, true
 	case action.RemoveLabel:
-		return handler{e.unlabelApplied, e.unlabel}, true
+		return handler{e.unlabelApplied, e.removeLabel}, true
 	case action.MoveBucket:
 		return handler{e.moveApplied, e.move}, true
 	case action.Assign:
@@ -173,28 +172,6 @@ func hasLabel(t Task, title string) bool {
 	return slices.ContainsFunc(t.Labels, func(l Label) bool { return l.Title == title })
 }
 
-func inBucket(t Task, title string) bool {
-	return slices.ContainsFunc(t.Buckets, func(b Bucket) bool { return b.Title == title })
-}
-
-// skip reports a conditional label or move write the task no longer
-// wants: a claim on a card dragged back to the backlog or done since, a
-// label for an undone task on one done since, a removal from a done task
-// on one reopened since.
-func (e *Executor) skip(t Task, a action.Action) bool {
-	switch a.Detail {
-	case route.DetailClaim:
-		p := e.Policy
-		dragged := p.BacklogBucket != "" && inBucket(t, p.BacklogBucket) && !inBucket(t, p.DoingBucket)
-		return t.Done || dragged
-	case route.DetailUnlessDone:
-		return t.Done
-	case route.DetailIfDone:
-		return !t.Done
-	}
-	return false
-}
-
 func (e *Executor) labelApplied(ctx context.Context, a action.Action) (bool, error) {
 	id, err := taskTarget(a)
 	if err != nil {
@@ -207,17 +184,11 @@ func (e *Executor) labelApplied(ctx context.Context, a action.Action) (bool, err
 	if a.Detail == route.DetailTrusted {
 		return hasLabelBy(t, a.Value, e.Policy.AutoMergeLabelCreator), nil
 	}
-	if hasLabel(t, a.Value) || e.skip(t, a) {
-		return true, nil
-	}
-	if name := route.HeldRun(a.Detail); name != "" {
-		return e.heldLabelApplied(ctx, t, name)
-	}
-	return false, nil
+	return hasLabel(t, a.Value), nil
 }
 
-// held reports a run still waiting for its Task: a held run's queued
-// label and notice are not written once it started or stopped.
+// held reports a run still waiting for its Task: a held run's notice is
+// not posted once it started or stopped.
 func (e *Executor) held(ctx context.Context, name string) (bool, error) {
 	r, err := e.Runs.RunInfo(ctx, name)
 	if errors.Is(err, store.ErrUnknownRun) {
@@ -248,10 +219,7 @@ func (e *Executor) addLabel(ctx context.Context, a action.Action) error {
 	if err != nil {
 		return err
 	}
-	if err := e.W.AddLabel(ctx, id, label); err != nil {
-		return err
-	}
-	return e.unlessStillHeld(ctx, a)
+	return e.W.AddLabel(ctx, id, label)
 }
 
 func (e *Executor) unlabelApplied(ctx context.Context, a action.Action) (bool, error) {
@@ -263,39 +231,25 @@ func (e *Executor) unlabelApplied(ctx context.Context, a action.Action) (bool, e
 	if err != nil {
 		return false, err
 	}
-	if e.skip(t, a) {
-		return true, nil
-	}
-	if name := route.UnheldRun(a.Detail); name != "" {
-		return e.unheldApplied(ctx, t, name, hasLabel(t, a.Value))
-	}
 	return !hasLabel(t, a.Value), nil
 }
 
 // removeLabel removes every label of that title, by the ids on the task
 // (Gordon may not see a label by title it did not create).
 func (e *Executor) removeLabel(ctx context.Context, a action.Action) error {
-	_, err := e.removeLabels(ctx, a)
-	return err
-}
-
-// removeLabels removes the labels and returns the ids it removed.
-func (e *Executor) removeLabels(ctx context.Context, a action.Action) ([]int64, error) {
 	id, _ := taskTarget(a)
 	t, err := e.W.Task(ctx, id)
 	if err != nil {
-		return nil, err
+		return err
 	}
-	var removed []int64
 	for _, l := range t.Labels {
 		if l.Title == a.Value {
 			if err := e.W.RemoveLabel(ctx, id, l.ID); err != nil {
-				return removed, err
+				return err
 			}
-			removed = append(removed, l.ID)
 		}
 	}
-	return removed, nil
+	return nil
 }
 
 func (e *Executor) doneApplied(ctx context.Context, a action.Action) (bool, error) {

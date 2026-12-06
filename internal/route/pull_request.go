@@ -62,7 +62,8 @@ func (r Router) pullRequest(ev event.Event, st State, led Ledger) Decision {
 	if reviews {
 		out = append(out, r.review(ev, proj, *st.PullRequest, led))
 	}
-	if fd, ok := r.taskLink(ev, proj, st); ok {
+	fd, bind, status, linked := r.taskLink(ev, proj, st)
+	if linked {
 		out = append(out, fd)
 	}
 	if major {
@@ -71,7 +72,14 @@ func (r Router) pullRequest(ev event.Event, st State, led Ledger) Decision {
 	if len(out) == 0 {
 		return Decision{Outcome: Ignore, Reason: ReasonActionNotRouted}
 	}
-	return Decision{Families: out}
+	dec := Decision{Families: out, StatusChange: status}
+	if bind != nil {
+		// The steps family decides the task again once the binding is
+		// recorded: the steps wait for the owner's go from then on.
+		dec.BindSteps = bind
+		dec.Requeue = []Requeue{{TaskID: bind.TaskID, ProjectID: st.Task.ProjectID, Depth: 1}}
+	}
+	return dec
 }
 
 // review schedules one review run per applicable reviewer

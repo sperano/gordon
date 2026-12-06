@@ -15,6 +15,7 @@ import (
 	"github.com/sperano/gordon/internal/action"
 	"github.com/sperano/gordon/internal/profile"
 	"github.com/sperano/gordon/internal/pushtask"
+	"github.com/sperano/gordon/internal/store"
 	"github.com/sperano/gordon/internal/worker"
 )
 
@@ -134,8 +135,9 @@ func pushRule() profile.PushTask {
 		Description: "<p>Run the sync.</p>", Labels: []string{syncLabel}, Agent: "claude-opus"}
 }
 
+// pushExecutor is the executor of the rules, with no task row.
 func pushExecutor(f *fakeVikunja, rules ...profile.PushTask) *Executor {
-	ex := executor(f, nil)
+	ex, _ := projector(f, map[int64]store.TaskStatus{})
 	ex.PushTasks = rules
 	return ex
 }
@@ -162,7 +164,7 @@ func marked(id int64, rule, sha, creator string, done bool) Task {
 
 // TestCreatePushTask: the task is created as titled and described,
 // assigned in the create, labelled and moved to Doing in every manual
-// view; it does not get the in-progress label, which the run's claim adds.
+// view; it gets no in-progress label.
 func TestCreatePushTask(t *testing.T) {
 	f := pushFake(t)
 	ex := pushExecutor(f, pushRule())
@@ -415,32 +417,15 @@ func setUp(id int64, bucket string, extra ...Label) Task {
 	return t
 }
 
-// TestCreatePushTaskLeavesAClaimedTask: a commit's task its run claimed
-// (in progress) and moved on to Review is applied and never moved back
-// to Doing, by a later catch-up of the same head.
-func TestCreatePushTaskLeavesAClaimedTask(t *testing.T) {
-	f := pushFake(t)
-	f.put(setUp(70, "Review", Label{ID: 1, Title: "in progress"}))
-	ex := pushExecutor(f, pushRule())
-	a := action.PushTask(3, "agentshared", pushSHA)
-	if applied, err := ex.Recover(ctx, a); err != nil || !applied {
-		t.Fatalf("Recover = %v, %v, want applied", applied, err)
-	}
-	if err := ex.Execute(ctx, a); err != nil {
-		t.Fatal(err)
-	}
-	if len(f.writes) != 0 || f.inBucket(70, 1) != "Review" {
-		t.Fatalf("writes %v, bucket %s, want none and Review", f.writes, f.inBucket(70, 1))
-	}
-}
-
 // TestCreatePushTaskMovesAnUnclaimedTask: a labelled, assigned task not
-// in Doing and not claimed (its setup stopped before the move) is not
-// applied, and Execute moves it.
+// in Doing whose run has not started (its setup stopped before the move;
+// an old in-progress label is not read) is not applied, and Execute
+// moves it.
 func TestCreatePushTaskMovesAnUnclaimedTask(t *testing.T) {
 	f := pushFake(t)
-	f.put(setUp(70, "To-Do"))
+	f.put(setUp(70, "To-Do", Label{ID: 1, Title: "in progress"}))
 	ex := pushExecutor(f, pushRule())
+	ex.Tasks.(*fakeRows).status[70] = store.StatusBacklog
 	a := action.PushTask(3, "agentshared", pushSHA)
 	if applied, err := ex.Recover(ctx, a); err != nil || applied {
 		t.Fatalf("Recover = %v, %v, want not applied", applied, err)

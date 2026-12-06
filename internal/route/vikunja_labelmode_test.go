@@ -94,7 +94,6 @@ func TestLabelModePrecedence(t *testing.T) {
 		{"ops and aws-apply", awsApplyRouter(), []string{opsLabel, awsApplyLabel}, route.Ignore, route.ReasonConflictingModes, ""},
 		{"aws-apply uncovered", opsOnly, []string{opsLabel, awsApplyLabel}, route.Dispatch, "", "vik-5-hollingsworth-ops-opus"},
 		{"aws-apply off", opsRouter(), []string{awsApplyLabel}, route.Dispatch, "", "vik-5-hollingsworth-impl-opus"},
-		{"in progress first", awsApplyRouter(), []string{opsLabel, awsApplyLabel, "in progress"}, route.Ignore, route.ReasonInProgress, ""},
 	}
 	for _, c := range cases {
 		t.Run(c.name, func(t *testing.T) {
@@ -154,6 +153,30 @@ func TestTaskMode(t *testing.T) {
 			if got := r.TaskMode(c.proj, event.Task{ID: opsTask, ProjectID: c.proj.VikunjaID, Labels: c.labels}); got != c.want {
 				t.Fatalf("TaskMode = %q, want %q", got, c.want)
 			}
+		})
+	}
+}
+
+// TestStartedRowWinsOverLabelModes pins that a task whose row says it
+// started is in progress before any label mode is judged: conflicting
+// modes, an ops creator not the owner.
+func TestStartedRowWinsOverLabelModes(t *testing.T) {
+	running := replay.Ledger{Tasks: []replay.TaskStatus{{TaskID: opsTask, Status: route.StatusRunning}}}
+	cases := []struct {
+		name    string
+		r       route.Router
+		labels  []string
+		creator string
+	}{
+		{"ops and aws-apply", awsApplyRouter(), []string{opsLabel, awsApplyLabel}, opsOwner},
+		{"ops and ansible-apply", ansibleApplyRouter(), []string{opsLabel, ansibleApplyLabel}, opsOwner},
+		{"ops by another creator", opsRouter(), []string{opsLabel}, "claude-opus"},
+	}
+	for _, c := range cases {
+		t.Run(c.name, func(t *testing.T) {
+			d := c.r.Decide(startedBy(t, task(opsTask, hollingsworthID, c.labels, "claude-opus"), c.creator),
+				route.State{Task: createdBy(c.creator, hollingsworthID, c.labels...)}, running)
+			expectFamily(t, d.Families[0], run.VikunjaImplement, route.Ignore, route.ReasonInProgress)
 		})
 	}
 }

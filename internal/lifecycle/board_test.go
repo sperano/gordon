@@ -4,12 +4,10 @@ import (
 	"testing"
 
 	"github.com/sperano/gordon/internal/action"
-	"github.com/sperano/gordon/internal/route"
 )
 
 // TestStaleDoingMoveIsSkipped: a delayed move into Doing never puts a
-// done task back there, and a claim's move never pulls a card dragged
-// back to the backlog; a chain's move of a subtask waiting in To-Do
+// done task back there; a chain's move of a subtask waiting in To-Do
 // still runs.
 func TestStaleDoingMoveIsSkipped(t *testing.T) {
 	f := newFake(t)
@@ -17,8 +15,6 @@ func TestStaleDoingMoveIsSkipped(t *testing.T) {
 	ex := executor(f, nil)
 	todo, review := f.buckets[1][0], f.buckets[1][2]
 	chain := action.New(action.MoveBucket, action.VikunjaTask(5), "Doing")
-	claim := chain
-	claim.Detail = route.DetailClaim
 	cases := []struct {
 		name   string
 		task   Task
@@ -26,8 +22,6 @@ func TestStaleDoingMoveIsSkipped(t *testing.T) {
 		bucket string
 	}{
 		{"chain move of a done subtask", Task{ID: 5, ProjectID: 3, Done: true, Buckets: []Bucket{review}}, chain, "Review"},
-		{"claim move of a done task", Task{ID: 5, ProjectID: 3, Done: true, Buckets: []Bucket{review}}, claim, "Review"},
-		{"claim move of a dragged card", Task{ID: 5, ProjectID: 3, Buckets: []Bucket{todo}}, claim, "To-Do"},
 		{"chain move of a waiting subtask", Task{ID: 5, ProjectID: 3, Buckets: []Bucket{todo}}, chain, "Doing"},
 	}
 	for _, c := range cases {

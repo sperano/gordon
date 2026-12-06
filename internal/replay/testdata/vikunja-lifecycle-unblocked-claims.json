@@ -1,5 +1,5 @@
 {
-  "description": "A task requeued after its cross-project blocker got done is submitted, then claimed: in progress, Doing, the agent-error label off, the start notice.",
+  "description": "A task whose start waited for its cross-project blocker (its row queued, its card staying in Doing) is requeued once the blocker got done: it is submitted, then announced: the agent-error label off, the start notice; no in-progress label, no move.",
   "delivery": {
     "source": "vikunja",
     "body": {
@@ -42,7 +42,21 @@
       }
     }
   },
-  "ledger": {},
+  "ledger": {
+    "doing": [
+      {
+        "task_id": 4111,
+        "entry": 1,
+        "in_doing": true
+      }
+    ],
+    "tasks": [
+      {
+        "task_id": 4111,
+        "status": "queued"
+      }
+    ]
+  },
   "expect": {
     "outcome": "dispatch",
     "delivery_key": "vikunja/task.updated/4111/73e05675b7b8b7d4f903a0bd197e5cdc",
@@ -92,26 +106,10 @@
             "target": "kelos/kelos-agents/vik-4111-hollingsworth-impl-opus"
           },
           {
-            "key": "add-label:vikunja/task/4111:in progress",
-            "kind": "add-label",
-            "target": "vikunja/task/4111",
-            "value": "in progress",
-            "detail": "claim",
-            "after": "submit-task:kelos/kelos-agents/vik-4111-hollingsworth-impl-opus"
-          },
-          {
             "key": "remove-label:vikunja/task/4111:agent-error",
             "kind": "remove-label",
             "target": "vikunja/task/4111",
             "value": "agent-error",
-            "after": "submit-task:kelos/kelos-agents/vik-4111-hollingsworth-impl-opus"
-          },
-          {
-            "key": "move-bucket:vikunja/task/4111:Doing",
-            "kind": "move-bucket",
-            "target": "vikunja/task/4111",
-            "value": "Doing",
-            "detail": "claim",
             "after": "submit-task:kelos/kelos-agents/vik-4111-hollingsworth-impl-opus"
           },
           {
@@ -130,18 +128,17 @@
       "entry": 1,
       "in_doing": true
     },
-    "projection": {
-      "family": "vikunja-projection",
-      "project": "hollingsworth",
-      "outcome": "act",
-      "actions": [
-        {
-          "key": "project-status:vikunja/task/4111:running",
-          "kind": "project-status",
-          "target": "vikunja/task/4111",
-          "value": "running"
-        }
-      ]
+    "status_change": {
+      "task_id": 4111,
+      "status": "running",
+      "seed": {
+        "project": "hollingsworth",
+        "title": "",
+        "mode": "implement"
+      }
+    },
+    "card": {
+      "task_id": 4111
     }
   }
 }

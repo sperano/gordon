@@ -8,7 +8,6 @@ import (
 	"github.com/sperano/gordon/internal/kelos"
 	"github.com/sperano/gordon/internal/notice"
 	"github.com/sperano/gordon/internal/profile"
-	"github.com/sperano/gordon/internal/route"
 	"github.com/sperano/gordon/internal/run"
 	"github.com/sperano/gordon/internal/store"
 )
@@ -16,25 +15,19 @@ import (
 // FailureStore is the part of the store the failure hook uses.
 type FailureStore interface {
 	QueueRunActions(ctx context.Context, inboxID int64, family run.Family, project string, actions []action.Action) error
-	NewerRun(ctx context.Context, name string, families []run.Family) (bool, error)
 }
 
 // agentRunFamilies are the families whose runs work on a Vikunja task.
 var agentRunFamilies = append(slices.Clone(run.AgentFamilies), followUps...)
-
-// discussFamilies are the runs that answer on the task (the legacy
-// vikunja.spe.quebec/discuss Tasks).
-var discussFamilies = []run.Family{run.VikunjaDiscuss, run.VikunjaFollowUpDiscuss}
 
 // prRunFamilies are the runs that work on a pull request and report
 // their failure there.
 var prRunFamilies = []run.Family{run.PRFollowUp, run.PRConflict}
 
 // Failures is the observer's hook for Gordon's own runs. On a Vikunja
-// task (report_failures.py, action_needed.flag_discussions), a Failed run
-// gets the failed notice, the agent-error label and the action-needed
-// label, and a discuss run that Succeeded gets action-needed, unless the
-// owner asked again since. A Failed PR follow-up or conflict run gets a
+// task (report_failures.py), a Failed run gets the failed notice and the
+// agent-error label; the run's end leaves the task waiting on the owner
+// (submit.RunStatus), which its status label shows. A Failed PR follow-up or conflict run gets a
 // failure notice on its pull request. A Task the subscription limit
 // stopped is the limit restarts' (limit_reaper.py), never reported as
 // failed.
@@ -56,9 +49,9 @@ func (f *Failures) Finished(ctx context.Context, r store.ObservedRun, t kelos.Ta
 	if r.TaskID <= 0 || !slices.Contains(agentRunFamilies, r.Family) {
 		return nil
 	}
-	actions, err := f.actions(ctx, r, t.Phase())
-	if err != nil || len(actions) == 0 {
-		return err
+	actions := f.actions(r, t.Phase())
+	if len(actions) == 0 {
+		return nil
 	}
 	return f.Store.QueueRunActions(ctx, r.InboxID, run.VikunjaFailure, r.Project, actions)
 }
@@ -76,29 +69,14 @@ func (f *Failures) prFailed(ctx context.Context, r store.ObservedRun, phase stri
 	return f.Store.QueueRunActions(ctx, r.InboxID, r.Family, r.Project, []action.Action{a})
 }
 
-func (f *Failures) actions(ctx context.Context, r store.ObservedRun, phase string) ([]action.Action, error) {
-	p, target := f.Policy, action.VikunjaTask(r.TaskID)
-	ownerInbox := func() []action.Action {
-		if p.ActionNeededLabel == "" {
-			return nil
-		}
-		a := action.New(action.AddLabel, target, p.ActionNeededLabel)
-		a.Detail = route.DetailUnlessDone
-		return []action.Action{a}
+func (f *Failures) actions(r store.ObservedRun, phase string) []action.Action {
+	if phase != kelos.PhaseFailed {
+		return nil
 	}
-	switch {
-	case phase == kelos.PhaseFailed:
-		out := []action.Action{action.Notice(target, notice.Failed, r.Name)}
-		if p.AgentErrorLabel != "" {
-			out = append(out, action.New(action.AddLabel, target, p.AgentErrorLabel))
-		}
-		return append(out, ownerInbox()...), nil
-	case phase == kelos.PhaseSucceeded && slices.Contains(discussFamilies, r.Family):
-		newer, err := f.Store.NewerRun(ctx, r.Name, agentRunFamilies)
-		if err != nil || newer {
-			return nil, err
-		}
-		return ownerInbox(), nil
+	target := action.VikunjaTask(r.TaskID)
+	out := []action.Action{action.Notice(target, notice.Failed, r.Name)}
+	if l := f.Policy.AgentErrorLabel; l != "" {
+		out = append(out, action.New(action.AddLabel, target, l))
 	}
-	return nil, nil
+	return out
 }

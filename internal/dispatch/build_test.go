@@ -80,6 +80,7 @@ func (ledger) HandledRequest(string) bool                     { return false }
 func (ledger) Run(string) (route.RunRecord, bool)             { return route.RunRecord{}, false }
 func (ledger) TaskRuns(int64, []run.Family) []route.RunRecord { return nil }
 func (ledger) DoingEntry(int64) route.DoingMark               { return route.DoingMark{} }
+func (ledger) TaskStatus(int64) string                        { return "" }
 func (ledger) PRRuns(string, int) []route.RunRecord           { return nil }
 func (f fakeComments) Comments(context.Context, int64, int) (json.RawMessage, error) {
 	return json.RawMessage(f), nil
@@ -238,7 +239,7 @@ func TestTasksMatchGoldens(t *testing.T) {
 		{"implement-sonnet", taskUpdated(vikunjaTask(gordonID), "claude-sonnet"), run.VikunjaImplement, profile.ModeImplement},
 		{"implement-puckdb", taskUpdated(vikunjaTask(puckdbID), "claude-opus"), run.VikunjaImplement, profile.ModeImplement},
 		{"discuss", taskUpdated(vikunjaTask(gordonID, "discuss"), "claude-opus"), run.VikunjaDiscuss, profile.ModeDiscuss},
-		{"followup", commentCreated(vikunjaTask(gordonID, "in progress")), run.VikunjaFollowUp, profile.ModeFollowUp},
+		{"followup", commentCreated(vikunjaTask(gordonID, "pr open")), run.VikunjaFollowUp, profile.ModeFollowUp},
 		{"followup-answer", commentCreated(vikunjaTask(gordonID)), run.VikunjaFollowUpAnswer, profile.ModeAnswer},
 		{"followup-discuss", commentCreated(vikunjaTask(gordonID, "discuss")), run.VikunjaFollowUpDiscuss, profile.ModeDiscuss},
 		{"pr-followup", prComment(), run.PRFollowUp, profile.ModeFollowUp},

@@ -34,8 +34,6 @@ import (
 const (
 	gordonProject = 147
 	heldID        = 1624
-	queuedLabel   = "queued"
-	queuedLabelID = 7
 	heldTTL       = time.Minute
 	heldBusyDelay = 5 * time.Minute
 	// maxDrainTicks bounds a drain: a loop of actions would never end.
@@ -100,7 +98,6 @@ func newHeldWorld(t *testing.T) *heldWorld {
 	w.api = &kelos.Client{BaseURL: srv.URL, Namespace: route.KelosNamespace, HTTP: srv.Client()}
 	w.board()
 	routing := profile.Defaults()
-	routing.Policy.QueuedLabel = queuedLabel
 	cfg := dispatchFixture(t)
 	cfg.Limits = dispatch.Limits{Default: 1}
 	backoff := worker.Backoff{Base: time.Second, Max: time.Minute}
@@ -109,7 +106,7 @@ func newHeldWorld(t *testing.T) *heldWorld {
 		Tasks: dispatch.Preparer{Builder: dispatch.Builder{Routing: routing, Config: cfg}, Comments: vikunjaTasks{w.vik}},
 		Owner: "w", Concurrency: 4, LeaseTTL: heldTTL, MaxAttempts: 3, Backoff: backoff,
 		Projects: &worker.Limiter{}, DeferDelay: time.Second, Metrics: w.m, Log: w.log}
-	w.holds = &Holds{Store: s, Policy: routing.Policy}
+	w.holds = &Holds{Store: s}
 	vik := &Executor{W: w.vik.writer(), Policy: routing.Policy, Agents: []string{"claude-opus"}, Runs: s, Lock: s,
 		Namespace: route.KelosNamespace}
 	ex := map[action.Kind]worker.Executor{
@@ -150,7 +147,7 @@ func (w *heldWorld) board() {
 	for i, title := range []string{"To-Do", "Doing", "Review"} {
 		f.buckets[1] = append(f.buckets[1], Bucket{ID: 10 + int64(i), Title: title, ViewID: 1})
 	}
-	f.labels = []Label{{ID: 1, Title: "in progress"}, {ID: queuedLabelID, Title: queuedLabel}}
+	f.labels = []Label{{ID: 1, Title: "in progress"}, {ID: 7, Title: "queued"}}
 	f.put(Task{ID: heldID, ProjectID: gordonProject, Assignees: []User{{ID: 7, Username: "claude-opus"}},
 		Buckets: []Bucket{f.buckets[1][1]}})
 }
@@ -225,16 +222,16 @@ func (w *heldWorld) submitState(t *testing.T) string {
 	return st
 }
 
-// held defers the run once: queued label, one notice, no Task.
+// held defers the run once: one notice, no label, no Task.
 func (w *heldWorld) held(t *testing.T) {
 	t.Helper()
 	w.update(t, "Doing")
 	w.drain(t)
-	if got := labels(w.vik.get(heldID)); !slices.Equal(got, []string{queuedLabel}) {
-		t.Fatalf("labels of the held task %v, want only %s", got, queuedLabel)
+	if got := labels(w.vik.get(heldID)); len(got) != 0 {
+		t.Fatalf("labels of the held task %v, want none", got)
 	}
 	want := notice.QueuedText(notice.Hold{Run: w.runName(), Reason: notice.HoldLimit, Variant: "claude-opus",
-		Running: 1, Limit: 1}, queuedLabel)
+		Running: 1, Limit: 1})
 	if ns := w.queuedNotices(); len(ns) != 1 || !strings.HasPrefix(ns[0], want) {
 		t.Fatalf("hold notices %q, want one starting %q", ns, want)
 	}
@@ -243,10 +240,10 @@ func (w *heldWorld) held(t *testing.T) {
 	}
 }
 
-// TestRunDeferredThenSubmitted: a held run's task gets queued and one
-// notice however often the submission is deferred again (a busier
-// variant included); once its Task is created, queued comes off and in
-// progress goes on.
+// TestRunDeferredThenSubmitted: a held run's task gets one notice however
+// often the submission is deferred again (a busier variant included);
+// once its Task is created, no label goes on: neither queued nor in
+// progress.
 func TestRunDeferredThenSubmitted(t *testing.T) {
 	w := newHeldWorld(t)
 	w.held(t)
@@ -264,8 +261,8 @@ func TestRunDeferredThenSubmitted(t *testing.T) {
 	if st := w.submitState(t); st != store.ActionDone || len(w.kelos.Creates()) != 1 {
 		t.Fatalf("submission %s with %d creates, want done and one", st, len(w.kelos.Creates()))
 	}
-	if got := labels(w.vik.get(heldID)); !slices.Equal(got, []string{"in progress"}) {
-		t.Fatalf("labels of the started task %v, want only in progress", got)
+	if got := labels(w.vik.get(heldID)); len(got) != 0 {
+		t.Fatalf("labels of the started task %v, want none", got)
 	}
 	if ns := w.queuedNotices(); len(ns) != 1 {
 		t.Fatalf("%d hold notices after the start, want the one", len(ns))
@@ -273,7 +270,8 @@ func TestRunDeferredThenSubmitted(t *testing.T) {
 }
 
 // TestRunDeferredThenCancelled: a held run whose card is dragged back to
-// the backlog is cancelled before any Task, and queued comes off.
+// the backlog is cancelled before any Task, and no Task is created once
+// the slot frees.
 func TestRunDeferredThenCancelled(t *testing.T) {
 	w := newHeldWorld(t)
 	w.held(t)
@@ -296,7 +294,7 @@ func TestRunDeferredThenCancelled(t *testing.T) {
 }
 
 // TestRunDeferredThenDeadLettered: a held run whose submission is
-// refused for good loses queued once the observer finishes it.
+// refused for good is finished by the observer, with no label written.
 func TestRunDeferredThenDeadLettered(t *testing.T) {
 	w := newHeldWorld(t)
 	w.held(t)
@@ -306,10 +304,7 @@ func TestRunDeferredThenDeadLettered(t *testing.T) {
 	if st := w.submitState(t); st != store.ActionFailed {
 		t.Fatalf("refused submission %s, want failed", st)
 	}
-	if got := labels(w.vik.get(heldID)); !slices.Equal(got, []string{queuedLabel}) {
-		t.Fatalf("labels before the observer %v, want queued still", got)
-	}
-	obs := &submit.Observer{Store: w.store, Kelos: w.api, Unsubmitted: w.holds, Metrics: w.m, Log: w.log}
+	obs := &submit.Observer{Store: w.store, Kelos: w.api, Metrics: w.m, Log: w.log}
 	if err := obs.Once(ctx); err != nil {
 		t.Fatal(err)
 	}

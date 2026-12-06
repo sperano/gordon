@@ -120,18 +120,26 @@ func TestTaskUpdatedEligibility(t *testing.T) {
 		name    string
 		sent    []string
 		now     []string
+		status  string
 		family  run.Family
 		outcome route.Outcome
 		reason  string
 	}{
-		{"chain parent", []string{"chain"}, []string{"chain"}, run.VikunjaImplement, route.Ignore, route.ReasonChain},
-		{"chain discuss", []string{"chain", "discuss"}, []string{"chain", "discuss"}, run.VikunjaDiscuss, route.Dispatch, ""},
-		{"in progress", []string{"in progress"}, []string{"in progress"}, run.VikunjaImplement, route.Ignore, route.ReasonInProgress},
-		{"claimed since", nil, []string{"in progress"}, run.VikunjaImplement, route.Stale, route.ReasonInProgress},
-		{"no-agent", []string{"no-agent"}, []string{"no-agent"}, run.VikunjaImplement, route.Ignore, route.ReasonNoAgentLabel},
+		{"chain parent", []string{"chain"}, []string{"chain"}, "", run.VikunjaImplement, route.Ignore, route.ReasonChain},
+		{"chain discuss", []string{"chain", "discuss"}, []string{"chain", "discuss"}, "", run.VikunjaDiscuss, route.Dispatch, ""},
+		{"the in-progress label is not read", []string{"in progress"}, []string{"in progress"}, route.StatusBacklog,
+			run.VikunjaImplement, route.Dispatch, ""},
+		{"running", nil, nil, route.StatusRunning, run.VikunjaImplement, route.Ignore, route.ReasonInProgress},
+		{"in review", nil, nil, route.StatusReview, run.VikunjaImplement, route.Ignore, route.ReasonInProgress},
+		{"waiting on the owner", nil, nil, route.StatusWaitingOnYou, run.VikunjaImplement, route.Ignore, route.ReasonInProgress},
+		{"queued", nil, nil, route.StatusQueued, run.VikunjaImplement, route.Dispatch, ""},
+		{"reopened", nil, nil, route.StatusDone, run.VikunjaImplement, route.Dispatch, ""},
+		{"no-agent", []string{"no-agent"}, []string{"no-agent"}, "", run.VikunjaImplement, route.Ignore, route.ReasonNoAgentLabel},
+		{"no-agent since", nil, []string{"no-agent"}, "", run.VikunjaImplement, route.Stale, route.ReasonNoAgentLabel},
 	}
 	for _, c := range cases {
-		d := r.Decide(updated(t, task(5, 136, c.sent, "claude-opus")), route.State{Task: fresh(5, 136, c.now, "claude-opus")}, replay.Ledger{})
+		led := replay.Ledger{Tasks: []replay.TaskStatus{{TaskID: 5, Status: c.status}}}
+		d := r.Decide(updated(t, task(5, 136, c.sent, "claude-opus")), route.State{Task: fresh(5, 136, c.now, "claude-opus")}, led)
 		// The agent family comes first; a chain parent adds its chain's.
 		t.Run(c.name, func(t *testing.T) {
 			if len(d.Families) == 0 {
@@ -140,12 +148,54 @@ func TestTaskUpdatedEligibility(t *testing.T) {
 			expectFamily(t, d.Families[0], c.family, c.outcome, c.reason)
 		})
 	}
-	// Already in Doing: no new entry, so no doing-unassigned notice either.
-	inDoing := replay.Ledger{Doing: []route.DoingMark{{TaskID: 5, Entry: 1, InDoing: true}}}
-	none := r.Decide(updated(t, task(5, 136, nil)), route.State{Task: fresh(5, 136, nil)}, inDoing)
-	expectFamily(t, family(t, none), run.VikunjaImplement, route.Ignore, route.ReasonNoAgentAssignee)
 	retry := r.Decide(updated(t, task(5, 136, nil, "claude-opus")), route.State{}, replay.Ledger{})
 	expect(t, retry, route.Retry, route.ReasonStateUnavailable)
+}
+
+// TestOnlyAMoveIntoDoingStarts: a card's update starts its run only when
+// the card moved into Doing, or while its row is queued with blockers (a
+// start waiting for them; a queued task without blockers waits for its
+// limit restart); a card dragged back to the backlog starts nothing.
+func TestOnlyAMoveIntoDoingStarts(t *testing.T) {
+	r := router()
+	inDoing := []route.DoingMark{{TaskID: 5, Entry: 1, InDoing: true}}
+	out := []route.DoingMark{{TaskID: 5, Entry: 1}}
+	backlog := &event.Task{ID: 5, ProjectID: 136, Assignees: []string{"claude-opus"}, Buckets: []string{"To-Do"}}
+	doneBlocker := event.Relations{BlockedBy: []event.Related{{ID: 7, ProjectID: 136, Done: true}}}
+	waitingInDoing := fresh(5, 136, nil, "claude-opus")
+	waitingInDoing.Relations = doneBlocker
+	waitingInBacklog := *backlog
+	waitingInBacklog.Relations = doneBlocker
+	queued := []replay.TaskStatus{{TaskID: 5, Status: route.StatusQueued}}
+	cases := []struct {
+		name    string
+		tk      *event.Task
+		led     replay.Ledger
+		outcome route.Outcome
+		reason  string
+	}{
+		{"entered", fresh(5, 136, nil, "claude-opus"), replay.Ledger{Doing: out}, route.Dispatch, ""},
+		{"stayed in Doing", fresh(5, 136, nil, "claude-opus"), replay.Ledger{Doing: inDoing}, route.Ignore, route.ReasonStayedInDoing},
+		{"stayed in Doing without an agent", fresh(5, 136, nil), replay.Ledger{Doing: inDoing}, route.Ignore, route.ReasonStayedInDoing},
+		{"stayed in Doing, waiting for its blockers", waitingInDoing, replay.Ledger{Doing: inDoing, Tasks: queued}, route.Dispatch, ""},
+		{"stayed in Doing, queued without blockers", fresh(5, 136, nil, "claude-opus"), replay.Ledger{Doing: inDoing, Tasks: queued},
+			route.Ignore, route.ReasonStayedInDoing},
+		{"in the backlog", backlog, replay.Ledger{}, route.Ignore, route.ReasonNotInDoing},
+		{"in the backlog, waiting for its blockers", &waitingInBacklog, replay.Ledger{Doing: out, Tasks: queued}, route.Dispatch, ""},
+		{"dragged back, waiting for its blockers", &waitingInBacklog, replay.Ledger{Doing: inDoing, Tasks: queued},
+			route.Ignore, route.ReasonNotInDoing},
+	}
+	for _, c := range cases {
+		t.Run(c.name, func(t *testing.T) {
+			d := r.Decide(updated(t, task(5, 136, nil, c.tk.Assignees...)), route.State{Task: c.tk}, c.led)
+			expectFamily(t, d.Families[0], run.VikunjaImplement, c.outcome, c.reason)
+			if c.outcome != route.Dispatch && slices.ContainsFunc(d.Families, func(fd route.FamilyDecision) bool {
+				return fd.Family == run.VikunjaDoingUnassigned
+			}) {
+				t.Errorf("a card that did not enter Doing got the doing-unassigned notice: %+v", d.Families)
+			}
+		})
+	}
 }
 
 // TestFreshProjectWins pins that a task moved since the delivery runs

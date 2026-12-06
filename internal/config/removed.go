@@ -9,10 +9,13 @@ import "github.com/sperano/gordon/internal/profile"
 // was the read-only GitHub token: the worker reads GitHub as the App
 // (GORDON_GITHUB_APP_DIR) and opens no token file. GORDON_SILLAGE_API_URL
 // and GORDON_COST_* paced the completion cost notices, which Lucarne's
-// run page replaced. A deployment may still set them, so they are never
-// refused; the worker logs the ones set.
+// run page replaced. GORDON_FOLLOWUP_LOOKBACK and
+// GORDON_FOLLOWUP_REDISPATCH_AFTER bounded the deleted Vikunja
+// reconciliation's recovery of owner requests. A deployment may still
+// set them, so they are never refused; the worker logs the ones set.
 var RemovedWorkerVars = []string{"GORDON_SHADOW", "GORDON_SHADOW_WINDOW", "GORDON_OWNERSHIP_FILE", "GORDON_GITHUB_TOKEN_FILE",
-	"GORDON_SILLAGE_API_URL", "GORDON_COST_WAIT", "GORDON_COST_DEADLINE", "GORDON_COST_REFRESH", "GORDON_COST_LIVE_FOR"}
+	"GORDON_SILLAGE_API_URL", "GORDON_COST_WAIT", "GORDON_COST_DEADLINE", "GORDON_COST_REFRESH", "GORDON_COST_LIVE_FOR",
+	"GORDON_FOLLOWUP_LOOKBACK", "GORDON_FOLLOWUP_REDISPATCH_AFTER"}
 
 // removed lists the names of vars that are set, in vars' order.
 func (r *reader) removed(vars []string) []string {
@@ -25,17 +28,43 @@ func (r *reader) removed(vars []string) []string {
 	return out
 }
 
-// RemovedImageBuildsField is the routing file's push image-build
-// catalogue: push builds are fonderie's, so Gordon submits none. A routing
-// file rendered before Hollingsworth dropped it still loads.
-const RemovedImageBuildsField = "image_builds"
+// Removed routing fields. image_builds is the push image-build catalogue:
+// push builds are fonderie's, so Gordon submits none. The policy's
+// in_progress_label, action_needed_label and queued_label named the
+// labels of Gordon's state the status label replaced. A routing file
+// rendered before Hollingsworth dropped them still loads. The policy's
+// cancel_reaction withdrew a request from the deleted Vikunja
+// reconciliation's recovery.
+const (
+	RemovedImageBuildsField    = "image_builds"
+	RemovedInProgressField     = "policy.in_progress_label"
+	RemovedActionNeededField   = "policy.action_needed_label"
+	RemovedQueuedLabelField    = "policy.queued_label"
+	RemovedCancelReactionField = "policy.cancel_reaction"
+)
 
-// removedRouting lists the removed routing fields cfg sets and clears
-// them, so nothing keeps their content.
+// removedRouting lists the removed routing fields cfg sets, in a fixed
+// order, and clears them, so nothing keeps their content.
 func removedRouting(cfg *profile.Config) []string {
-	if len(cfg.RemovedImageBuilds) == 0 {
-		return nil
+	var out []string
+	if len(cfg.RemovedImageBuilds) > 0 {
+		cfg.RemovedImageBuilds = nil
+		out = append(out, RemovedImageBuildsField)
 	}
-	cfg.RemovedImageBuilds = nil
-	return []string{RemovedImageBuildsField}
+	p := &cfg.Policy
+	for _, f := range []struct {
+		name  string
+		value *string
+	}{
+		{RemovedInProgressField, &p.RemovedInProgressLabel},
+		{RemovedActionNeededField, &p.RemovedActionNeededLabel},
+		{RemovedQueuedLabelField, &p.RemovedQueuedLabel},
+		{RemovedCancelReactionField, &p.RemovedCancelReaction},
+	} {
+		if *f.value != "" {
+			*f.value = ""
+			out = append(out, f.name)
+		}
+	}
+	return out
 }

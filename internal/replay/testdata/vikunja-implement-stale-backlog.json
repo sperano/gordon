@@ -1,5 +1,5 @@
 {
-  "description": "The enriched delivery put the card in Doing; it is back in To-Do now: stale.",
+  "description": "The delivery put the card in Doing; the fresh read shows it back in To-Do, and no update saw it enter Doing: nothing starts, nothing is cancelled.",
   "delivery": {
     "source": "vikunja",
     "body": {
@@ -52,21 +52,15 @@
   },
   "ledger": {},
   "expect": {
-    "outcome": "stale",
+    "outcome": "ignore",
     "delivery_key": "vikunja/task.updated/4101/642c26a06e509e21fd5f227fdf586f1e",
     "request_key": "vikunja/task/4101",
     "families": [
       {
         "family": "vikunja-implement",
         "project": "hollingsworth",
-        "outcome": "stale",
-        "reason": "not-in-doing"
-      },
-      {
-        "family": "vikunja-drag-cancel",
-        "project": "hollingsworth",
         "outcome": "ignore",
-        "reason": "no-live-agent"
+        "reason": "not-in-doing"
       }
     ],
     "doing": {
@@ -74,18 +68,8 @@
       "entry": 0,
       "in_doing": false
     },
-    "projection": {
-      "family": "vikunja-projection",
-      "project": "hollingsworth",
-      "outcome": "act",
-      "actions": [
-        {
-          "key": "project-status:vikunja/task/4101:backlog",
-          "kind": "project-status",
-          "target": "vikunja/task/4101",
-          "value": "backlog"
-        }
-      ]
+    "card": {
+      "task_id": 4101
     }
   }
 }

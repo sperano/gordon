@@ -7,7 +7,6 @@ import (
 	"github.com/sperano/gordon/internal/action"
 	"github.com/sperano/gordon/internal/event"
 	"github.com/sperano/gordon/internal/notice"
-	"github.com/sperano/gordon/internal/profile"
 	"github.com/sperano/gordon/internal/replay"
 	"github.com/sperano/gordon/internal/route"
 	"github.com/sperano/gordon/internal/run"
@@ -15,41 +14,21 @@ import (
 
 const heldRun = "vik-5-sillage-impl-opus"
 
-func queuedRouter() route.Router {
-	r := router()
-	r.Config.Policy.QueuedLabel = "queued"
-	return r
-}
-
-func queuedPolicy() profile.Policy {
-	p := profile.Defaults().Policy
-	p.QueuedLabel = "queued"
-	return p
-}
-
+// TestHoldActions: a held run's writes are its hold notice alone, keyed
+// by its place among the run's hold notices after the first: no label
+// says the task waits.
 func TestHoldActions(t *testing.T) {
 	h := notice.Hold{Run: heldRun, Reason: notice.HoldLimit, Variant: "claude-opus", Running: 2, Limit: 2}
-	target := action.VikunjaTask(5)
 	want := []action.Action{
-		{Key: "add-label:vikunja/task/5:queued:" + heldRun, Kind: action.AddLabel, Target: target, Value: "queued",
-			Detail: route.DetailHeld + heldRun},
 		{Key: "post-notice:vikunja/task/5:queued:" + heldRun + ":limit:claude-opus:2", Kind: action.PostNotice,
-			Target: target, Value: notice.Queued, Detail: heldRun + ":limit:claude-opus:2:2"},
-		{Key: "remove-label:vikunja/task/5:queued:created:" + heldRun, Kind: action.RemoveLabel, Target: target,
-			Value: "queued", Detail: route.DetailUnheld + heldRun, After: "submit-task:kelos/kelos-agents/" + heldRun},
+			Target: action.VikunjaTask(5), Value: notice.Queued, Detail: heldRun + ":limit:claude-opus:2:2"},
 	}
-	if got := route.HoldActions(queuedPolicy(), 5, 0, h, 0); !reflect.DeepEqual(got, want) {
+	if got := route.HoldActions(5, 0, h, 0); !reflect.DeepEqual(got, want) {
 		t.Fatalf("hold actions\n%+v\nwant\n%+v", got, want)
 	}
-	want[1].Key += ":2"
-	if got := route.HoldActions(queuedPolicy(), 5, 0, h, 2); !reflect.DeepEqual(got, want) {
+	want[0].Key += ":2"
+	if got := route.HoldActions(5, 0, h, 2); !reflect.DeepEqual(got, want) {
 		t.Fatalf("the third hold notice's actions\n%+v\nwant\n%+v", got, want)
-	}
-	if got := route.HoldActions(profile.Defaults().Policy, 5, 0, h, 0); got != nil {
-		t.Fatalf("hold actions without a queued label: %+v", got)
-	}
-	if got := route.HoldActions(profile.Defaults().Policy, 5, 7, h, 0); got != nil {
-		t.Fatalf("a follow-up's hold actions without a queued label: %+v", got)
 	}
 }
 
@@ -65,107 +44,43 @@ func TestHoldActionsReactOnAFollowUpsRequest(t *testing.T) {
 		hold notice.Hold
 		seq  int
 	}{{limit, 0}, {branch, 1}} {
-		got := route.HoldActions(queuedPolicy(), 5, 7, s.hold, s.seq)
-		if plain := route.HoldActions(queuedPolicy(), 5, 0, s.hold, s.seq); len(got) != len(plain)+1 ||
+		got := route.HoldActions(5, 7, s.hold, s.seq)
+		if plain := route.HoldActions(5, 0, s.hold, s.seq); len(got) != len(plain)+1 ||
 			!reflect.DeepEqual(got[:len(plain)], plain) || got[len(plain)] != want {
 			t.Fatalf("hold %d of a follow-up\n%+v\nwant\n%+v then %+v", i, got, plain, want)
 		}
 	}
 }
 
-func TestHeldAndUnheldRun(t *testing.T) {
-	for detail, want := range map[string][2]string{
-		route.DetailHeld + heldRun:   {heldRun, ""},
-		route.DetailUnheld + heldRun: {"", heldRun},
-		heldRun:                      {"", ""},
-		route.DetailClaim:            {"", ""},
-		"":                           {"", ""},
-	} {
-		if got := [2]string{route.HeldRun(detail), route.UnheldRun(detail)}; got != want {
-			t.Errorf("HeldRun, UnheldRun(%q) = %q, want %q", detail, got, want)
+// TestQueuedLabelIsNotRead: a task still carrying an old queued label,
+// with or without a run held, gets no queued family: Gordon neither reads
+// nor writes that label.
+func TestQueuedLabelIsNotRead(t *testing.T) {
+	tk := &event.Task{ID: 5, ProjectID: 136, Labels: []string{"queued"}, Buckets: []string{"Review"}}
+	for _, runs := range [][]route.RunRecord{nil, {{Name: heldRun, Active: true, Family: run.VikunjaImplement, TaskID: 5}}} {
+		dec := router().Decide(updated(t, task(5, 136, nil)), route.State{Task: tk}, replay.Ledger{Runs: runs})
+		if fd, ok := familyOf(dec, run.VikunjaQueued); ok {
+			t.Fatalf("runs %+v: queued family %+v, want none", runs, fd)
 		}
 	}
 }
 
-func TestReleaseAction(t *testing.T) {
-	a, ok := route.ReleaseAction(queuedPolicy(), 5, heldRun)
-	want := action.Action{Key: "remove-label:vikunja/task/5:queued:released:" + heldRun, Kind: action.RemoveLabel,
-		Target: action.VikunjaTask(5), Value: "queued", Detail: route.DetailUnheld + heldRun}
-	if !ok || a != want {
-		t.Fatalf("release %+v (%v), want %+v", a, ok, want)
-	}
-	if _, ok := route.ReleaseAction(profile.Defaults().Policy, 5, heldRun); ok {
-		t.Fatal("a release without a queued label")
-	}
-}
-
-// queuedTask is task 5 of sillage, open, not in Doing (so no run starts).
-func queuedTask(labels ...string) *event.Task {
-	return &event.Task{ID: 5, ProjectID: 136, Labels: labels, Buckets: []string{"Review"}}
-}
-
-func TestQueuedCleanup(t *testing.T) {
-	r := queuedRouter()
-	d := updated(t, task(5, 136, nil))
-	cases := []struct {
-		name string
-		runs []route.RunRecord
-		want route.FamilyDecision
-	}{
-		{"no run held", []route.RunRecord{{Name: heldRun, Active: true, Exists: true, Family: run.VikunjaImplement, TaskID: 5}},
-			route.FamilyDecision{Family: run.VikunjaQueued, Project: "sillage", Outcome: route.Act,
-				Actions: []action.Action{{Key: "remove-label:vikunja/task/5:queued:cleared", Kind: action.RemoveLabel,
-					Target: action.VikunjaTask(5), Value: "queued"}}}},
-		{"a follow-up held", []route.RunRecord{{Name: "vikunja-fu-sillage-5-c9", Active: true, Family: run.VikunjaFollowUp, TaskID: 5}},
-			route.FamilyDecision{Family: run.VikunjaQueued, Project: "sillage", Outcome: route.Ignore, Reason: route.ReasonRunHeld}},
-		{"a run ended with no Task", []route.RunRecord{{Name: heldRun, Family: run.VikunjaImplement, TaskID: 5}},
-			route.FamilyDecision{Family: run.VikunjaQueued, Project: "sillage", Outcome: route.Act,
-				Actions: []action.Action{{Key: "remove-label:vikunja/task/5:queued:cleared", Kind: action.RemoveLabel,
-					Target: action.VikunjaTask(5), Value: "queued"}}}},
-		{"a review held", []route.RunRecord{{Name: "review", Active: true, Family: run.PRReview, TaskID: 5}},
-			route.FamilyDecision{Family: run.VikunjaQueued, Project: "sillage", Outcome: route.Act,
-				Actions: []action.Action{{Key: "remove-label:vikunja/task/5:queued:cleared", Kind: action.RemoveLabel,
-					Target: action.VikunjaTask(5), Value: "queued"}}}},
-	}
-	for _, c := range cases {
-		t.Run(c.name, func(t *testing.T) {
-			fd, ok := familyOf(r.Decide(d, route.State{Task: queuedTask("queued")}, replay.Ledger{Runs: c.runs}), run.VikunjaQueued)
-			if !ok || !reflect.DeepEqual(fd, c.want) {
-				t.Fatalf("cleanup %+v (found %v), want %+v", fd, ok, c.want)
-			}
-		})
-	}
-	if fd, ok := familyOf(r.Decide(d, route.State{Task: queuedTask()}, replay.Ledger{}), run.VikunjaQueued); ok {
-		t.Fatalf("a task without the label got a cleanup: %+v", fd)
-	}
-	if fd, ok := familyOf(router().Decide(d, route.State{Task: queuedTask("queued")}, replay.Ledger{}), run.VikunjaQueued); ok {
-		t.Fatalf("a cleanup with no queued label configured: %+v", fd)
-	}
-}
-
-// TestDragCancelTakesQueuedOff: a held run dragged back is cancelled,
-// then the queued label goes; the stop notice still follows the
-// cancellation alone (the task has no in-progress label).
-func TestDragCancelTakesQueuedOff(t *testing.T) {
-	r := queuedRouter()
-	led := replay.Ledger{Runs: []route.RunRecord{{Name: heldRun, Active: true, Family: run.VikunjaImplement, TaskID: 5}}}
-	dragged := &event.Task{ID: 5, ProjectID: 136, Labels: []string{"queued"}, Assignees: []string{"claude-opus"},
+// TestDragCancelStopsAHeldRun: a held run dragged back is cancelled,
+// then the stop notice is posted after the cancellation; no label comes
+// off, whatever the task carries.
+func TestDragCancelStopsAHeldRun(t *testing.T) {
+	led := replay.Ledger{Runs: []route.RunRecord{{Name: heldRun, Active: true, Family: run.VikunjaImplement, TaskID: 5}},
+		Doing: []route.DoingMark{{TaskID: 5, Entry: 1, InDoing: true}}}
+	dragged := &event.Task{ID: 5, ProjectID: 136, Labels: []string{"queued", "in progress"}, Assignees: []string{"claude-opus"},
 		Buckets: []string{"To-Do"}}
-	fd, ok := familyOf(r.Decide(updated(t, task(5, 136, nil)), route.State{Task: dragged}, led), run.VikunjaDragCancel)
+	fd, ok := familyOf(router().Decide(updated(t, task(5, 136, nil)), route.State{Task: dragged}, led), run.VikunjaDragCancel)
 	cancel := "cancel-run:vikunja/task/5"
 	want := []action.Action{
 		{Key: cancel, Kind: action.CancelRun, Target: action.VikunjaTask(5), Detail: heldRun},
-		{Key: "remove-label:vikunja/task/5:queued:stopped", Kind: action.RemoveLabel, Target: action.VikunjaTask(5),
-			Value: "queued", After: cancel},
 		{Key: "post-notice:vikunja/task/5:stop:" + heldRun, Kind: action.PostNotice, Target: action.VikunjaTask(5),
 			Value: notice.Stop, Detail: heldRun, After: cancel},
 	}
 	if !ok || !reflect.DeepEqual(fd.Actions, want) {
 		t.Fatalf("drag-cancel actions\n%+v\nwant\n%+v", fd.Actions, want)
-	}
-	dragged.Labels = nil
-	fd, _ = familyOf(r.Decide(updated(t, task(5, 136, nil)), route.State{Task: dragged}, led), run.VikunjaDragCancel)
-	if len(fd.Actions) != 2 || fd.Actions[1].Kind != action.PostNotice {
-		t.Fatalf("drag-cancel of a task without queued: %+v, want the cancel and the notice", fd.Actions)
 	}
 }

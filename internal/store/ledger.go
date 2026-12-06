@@ -152,3 +152,16 @@ func (l *Ledger) DoingEntry(taskID int64) route.DoingMark {
 	}
 	return m
 }
+
+// TaskStatus returns a Vikunja task's row status, "" when it has no row.
+func (l *Ledger) TaskStatus(taskID int64) string {
+	if l.Err != nil {
+		return ""
+	}
+	var status string
+	err := l.q.QueryRow(l.ctx, `SELECT status FROM tasks WHERE vikunja_id = $1`, taskID).Scan(&status)
+	if err != nil && !errors.Is(err, pgx.ErrNoRows) {
+		l.Err = err
+	}
+	return status
+}

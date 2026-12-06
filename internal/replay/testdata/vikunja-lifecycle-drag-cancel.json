@@ -1,5 +1,5 @@
 {
-  "description": "A card dragged back to To-Do while its implementation run is live: the run is cancelled, in progress removed, the stop notice posted.",
+  "description": "A card dragged from Doing back to To-Do while its implementation run is live: the run is cancelled, then the stop notice posted; no label comes off.",
   "delivery": {
     "source": "vikunja",
     "body": {
@@ -59,6 +59,13 @@
         "family": "vikunja-followup",
         "task_id": 4120
       }
+    ],
+    "doing": [
+      {
+        "task_id": 4120,
+        "entry": 1,
+        "in_doing": true
+      }
     ]
   },
   "expect": {
@@ -84,40 +91,39 @@
             "detail": "vik-4120-hollingsworth-impl-opus"
           },
           {
-            "key": "remove-label:vikunja/task/4120:in progress",
-            "kind": "remove-label",
-            "target": "vikunja/task/4120",
-            "value": "in progress",
-            "after": "cancel-run:vikunja/task/4120"
-          },
-          {
             "key": "post-notice:vikunja/task/4120:stop:vik-4120-hollingsworth-impl-opus",
             "kind": "post-notice",
             "target": "vikunja/task/4120",
             "value": "stop",
             "detail": "vik-4120-hollingsworth-impl-opus",
-            "after": "remove-label:vikunja/task/4120:in progress"
+            "after": "cancel-run:vikunja/task/4120"
           }
         ]
       }
     ],
     "doing": {
       "task_id": 4120,
-      "entry": 0,
+      "entry": 1,
       "in_doing": false
     },
-    "projection": {
-      "family": "vikunja-projection",
-      "project": "hollingsworth",
-      "outcome": "act",
-      "actions": [
-        {
-          "key": "project-status:vikunja/task/4120:running",
-          "kind": "project-status",
-          "target": "vikunja/task/4120",
-          "value": "running"
-        }
-      ]
+    "status_change": {
+      "task_id": 4120,
+      "status": "backlog",
+      "from": [
+        "backlog",
+        "queued",
+        "running",
+        "waiting_on_you",
+        "review"
+      ],
+      "seed": {
+        "project": "hollingsworth",
+        "title": "",
+        "mode": "implement"
+      }
+    },
+    "card": {
+      "task_id": 4120
     }
   }
 }

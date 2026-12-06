@@ -89,7 +89,8 @@ const taskPassReleaseTimeout = 5 * time.Second
 // closedStatuses are the statuses OpenTasks leaves out.
 var closedStatuses = []string{string(StatusDone), string(StatusWontDo)}
 
-// SyncTasks upserts rows (the last row of a Vikunja id wins) and makes
+// SyncTasks upserts rows (the last row of a Vikunja id wins; an existing
+// row keeps its status, a new one takes the row's or the backlog) and makes
 // rels the whole set of relations touching those tasks: every other one
 // touching them is deleted. A relation naming a task without a row is
 // skipped. It returns how many task rows it inserted or changed.
@@ -158,15 +159,27 @@ func lastPerTask(rows []TaskRow) []TaskRow {
 	return out
 }
 
-// taskColumns are the unnest arguments upsertTasks binds, as u(...).
-const taskColumns = `unnest($1::bigint[], $2::text[], $3::text[], $4::text[], $5::text[], $6::text[], $7::text[],
-	$8::boolean[], $9::boolean[]) WITH ORDINALITY AS u(v, p, ti, s, m, a, e, l, ms, ord)`
+// taskColumns are the unnest arguments upsertTasks binds, as u(...): an
+// empty status is the backlog. label_ms is the manual-steps label; the
+// flag is also set by post-merge steps left to run on an open task
+// (post_merge_steps_pending).
+const taskColumns = `(SELECT v, p, ti, coalesce(nullif(s, ''), 'backlog') AS s, m, a, e, l, label_ms, ord
+	FROM unnest($1::bigint[], $2::text[], $3::text[], $4::text[], $5::text[], $6::text[], $7::text[],
+		$8::boolean[], $9::boolean[]) WITH ORDINALITY AS x(v, p, ti, s, m, a, e, l, label_ms, ord)) AS u`
 
-// upsertTasks inserts the rows of new tasks, an empty agent or effort
-// inheriting their project's settings (NULL when it has none), then
-// updates the existing ones: there an empty agent or effort keeps the
-// row's, since Vikunja cannot say "the default". It returns how many rows
-// it inserted or changed.
+// manualSteps is the manual-steps flag of a row in status (an SQL
+// expression) of the unnested u.
+func manualSteps(status string) string {
+	return `(u.label_ms OR (` + status + ` NOT IN ('done', 'wont_do') AND post_merge_steps_pending(u.v)))`
+}
+
+// upsertTasks inserts the rows of new tasks, an empty status the backlog
+// and an empty agent or effort inheriting their project's settings (NULL
+// when it has none), the manual-steps flag also set by pending post-merge
+// steps, then updates the existing ones but for their status, which
+// Gordon's decisions own (route.StatusChange): there an empty agent or
+// effort keeps the row's, since Vikunja cannot say "the default". It
+// returns how many rows it inserted or changed.
 func upsertTasks(ctx context.Context, tx pgx.Tx, rows []TaskRow) (int, error) {
 	var (
 		ids                                    []int64
@@ -184,21 +197,21 @@ func upsertTasks(ctx context.Context, tx pgx.Tx, rows []TaskRow) (int, error) {
 	inserted, err := tx.Exec(ctx, `INSERT INTO tasks
 			(vikunja_id, project, title, status, mode, agent, effort, flag_local, flag_manual_steps)
 		SELECT v, p, ti, s, m, coalesce(nullif(a, ''), ps.default_agent), coalesce(nullif(e, ''), ps.default_effort),
-			l, ms
+			l, `+manualSteps("u.s")+`
 		FROM `+taskColumns+` LEFT JOIN project_settings ps ON ps.project = u.p
 		ORDER BY ord
 		ON CONFLICT (vikunja_id) DO NOTHING`, args...)
 	if err != nil {
 		return 0, err
 	}
-	updated, err := tx.Exec(ctx, `UPDATE tasks t SET project = u.p, title = u.ti, status = u.s, mode = u.m,
+	updated, err := tx.Exec(ctx, `UPDATE tasks t SET project = u.p, title = u.ti, mode = u.m,
 			agent = coalesce(nullif(u.a, ''), t.agent), effort = coalesce(nullif(u.e, ''), t.effort),
-			flag_local = u.l, flag_manual_steps = u.ms, updated_at = now()
+			flag_local = u.l, flag_manual_steps = `+manualSteps("t.status")+`, updated_at = now()
 		FROM `+taskColumns+`
 		WHERE t.vikunja_id = u.v
-			AND (t.project, t.title, t.status, t.mode, t.agent, t.effort, t.flag_local, t.flag_manual_steps)
-			IS DISTINCT FROM (u.p, u.ti, u.s, u.m, coalesce(nullif(u.a, ''), t.agent),
-				coalesce(nullif(u.e, ''), t.effort), u.l, u.ms)`, args...)
+			AND (t.project, t.title, t.mode, t.agent, t.effort, t.flag_local, t.flag_manual_steps)
+			IS DISTINCT FROM (u.p, u.ti, u.m, coalesce(nullif(u.a, ''), t.agent),
+				coalesce(nullif(u.e, ''), t.effort), u.l, `+manualSteps("t.status")+`)`, args...)
 	if err != nil {
 		return 0, err
 	}
@@ -296,9 +309,10 @@ func gordonEdges(gordon map[int64]int64, rels []TaskRelation) []edge {
 	return out
 }
 
-// CloseTasks sets the status of the rows of the given Vikunja tasks
+// CloseTasks sets the status of the open rows of the given Vikunja tasks
 // (none with an empty list) to status, a closed one, and returns how many
-// changed.
+// changed: a row already closed keeps its status, which Gordon's
+// decision of the close set.
 func (s *Store) CloseTasks(ctx context.Context, vikunjaIDs []int64, status TaskStatus) (int, error) {
 	if !slices.Contains(closedStatuses, string(status)) {
 		return 0, fmt.Errorf("close tasks: %q is not a closed status", status)
@@ -307,7 +321,7 @@ func (s *Store) CloseTasks(ctx context.Context, vikunjaIDs []int64, status TaskS
 		return 0, nil
 	}
 	tag, err := s.pool.Exec(ctx, `UPDATE tasks SET status = $2, updated_at = now()
-		WHERE vikunja_id = ANY($1) AND status <> $2`, vikunjaIDs, string(status))
+		WHERE vikunja_id = ANY($1) AND status <> ALL($3)`, vikunjaIDs, string(status), closedStatuses)
 	return int(tag.RowsAffected()), err
 }
 

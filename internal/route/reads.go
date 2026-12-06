@@ -48,6 +48,11 @@ type Reads struct {
 	// ProjectDefaults reads, for a start command, the default agent of
 	// the fresh task's project into State.DefaultAgent.
 	ProjectDefaults bool
+	// Steps reads the task's post-merge steps into State.Steps (a
+	// configured task's update, a merge-close, a run-steps command), and
+	// then, when the next step waits for an ArgoCD Application
+	// (Steps.NeedsSync), whether it synced the merge commit.
+	Steps bool
 }
 
 // ChainTask reports a fresh chain parent whose chain steps through its
@@ -75,7 +80,7 @@ func (r Router) Reads(ev event.Event) Reads {
 	case event.VikunjaTaskUpdated:
 		if _, ok := r.Config.Project(ev.Vikunja.Task.ProjectID); ok {
 			return Reads{Task: ev.Vikunja.Task.ID, Chain: true,
-				PushCatchUp: r.Config.PushTaskProject(ev.Vikunja.Task.ProjectID)}
+				PushCatchUp: r.Config.PushTaskProject(ev.Vikunja.Task.ProjectID), Steps: true}
 		}
 		if ev.Vikunja.Task.Done { // a blocker anywhere: its relations requeue
 			return Reads{Task: ev.Vikunja.Task.ID}
@@ -112,7 +117,7 @@ func (r Router) Reads(ev event.Event) Reads {
 		_, major := r.majorEvent(ev)
 		out := Reads{PullRequest: reviews || links || major, Files: reviews}
 		if id, ok := run.TaskIDFromBranch(ev.GitHub.PullRequest.HeadRef); ok && links {
-			out.Task = id
+			out.Task, out.Steps = id, ev.Action == closedAction
 		}
 		return out
 	}

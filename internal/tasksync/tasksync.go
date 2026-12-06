@@ -10,6 +10,7 @@ import (
 	"github.com/sperano/gordon/internal/event"
 	"github.com/sperano/gordon/internal/metrics"
 	"github.com/sperano/gordon/internal/profile"
+	"github.com/sperano/gordon/internal/route"
 	"github.com/sperano/gordon/internal/store"
 	"github.com/sperano/gordon/internal/upstream"
 )
@@ -28,7 +29,7 @@ const (
 
 // Vikunja reads the tasks a pass derives rows from.
 type Vikunja interface {
-	Tasks(ctx context.Context, filter string, comments bool) ([]upstream.ListedTask, error)
+	Tasks(ctx context.Context, filter string) ([]event.Task, error)
 	Task(ctx context.Context, id int64) (event.Task, error)
 }
 
@@ -90,13 +91,9 @@ func (s *Syncer) pass(ctx context.Context) (int, error) {
 	if projects == "" {
 		return 0, nil
 	}
-	listed, err := s.Vikunja.Tasks(ctx, "done = false && project in "+projects, false)
+	tasks, err := s.Vikunja.Tasks(ctx, "done = false && project in "+projects)
 	if err != nil {
 		return 0, fmt.Errorf("listing open tasks: %w", err)
-	}
-	tasks := make([]event.Task, len(listed))
-	for i, lt := range listed {
-		tasks[i] = lt.Task
 	}
 	left, gone, err := s.left(ctx, tasks)
 	if err != nil {
@@ -104,11 +101,18 @@ func (s *Syncer) pass(ctx context.Context) (int, error) {
 	}
 	var rows []store.TaskRow
 	var rels []store.TaskRelation
+	var done []int64
 	for _, t := range append(tasks, left...) {
 		proj, ok := s.Config.Project(t.ProjectID)
 		if !ok {
 			gone = append(gone, t.ID)
 			continue
+		}
+		switch {
+		case t.Done && t.HasLabel(route.WontDoLabel):
+			gone = append(gone, t.ID)
+		case t.Done:
+			done = append(done, t.ID)
 		}
 		row, r := Derive(s.Config, proj, t)
 		rows, rels = append(rows, row), append(rels, r...)
@@ -117,11 +121,24 @@ func (s *Syncer) pass(ctx context.Context) (int, error) {
 	if err != nil {
 		return 0, fmt.Errorf("writing task rows: %w", err)
 	}
-	closed, err := s.Store.CloseTasks(ctx, gone, store.StatusWontDo)
+	closed, err := s.close(ctx, done, gone)
+	return changed + closed, err
+}
+
+// close closes the open rows of the tasks Vikunja has done (done: the
+// decision of the task's close, which reads its labels, missed it) and
+// of wontDo: the tasks done with the Won't Do label, as the decision
+// would have, and those Vikunja no longer has or moved out.
+func (s *Syncer) close(ctx context.Context, done, wontDo []int64) (int, error) {
+	finished, err := s.Store.CloseTasks(ctx, done, store.StatusDone)
 	if err != nil {
-		return changed, fmt.Errorf("closing task rows: %w", err)
+		return 0, fmt.Errorf("closing done task rows: %w", err)
 	}
-	return changed + closed, nil
+	dropped, err := s.Store.CloseTasks(ctx, wontDo, store.StatusWontDo)
+	if err != nil {
+		return finished, fmt.Errorf("closing task rows: %w", err)
+	}
+	return finished + dropped, nil
 }
 
 // left reads the open rows' tasks that listed lacks (MaxReads of them, by

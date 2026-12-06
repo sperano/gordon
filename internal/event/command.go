@@ -25,15 +25,19 @@ const (
 	CommandReReview       CommandName = "re-review"
 	CommandMergeWhenGreen CommandName = "merge-when-green"
 	CommandSetRelation    CommandName = "set-relation"
+	// CommandRunSteps is the owner's go for the task's post-merge steps:
+	// the next one runs (the first, or a failed one again).
+	CommandRunSteps CommandName = "run-steps"
 )
 
 // CommandNames are every command, in documentation order.
 var CommandNames = []CommandName{CommandStart, CommandCancel, CommandClose, CommandReReview,
-	CommandMergeWhenGreen, CommandSetRelation}
+	CommandMergeWhenGreen, CommandSetRelation, CommandRunSteps}
 
 // WordCommands are the commands a one-word `/gordon <command>` comment
 // sends: those that take no argument.
-var WordCommands = []CommandName{CommandStart, CommandCancel, CommandClose, CommandReReview, CommandMergeWhenGreen}
+var WordCommands = []CommandName{CommandStart, CommandCancel, CommandClose, CommandReReview, CommandMergeWhenGreen,
+	CommandRunSteps}
 
 // RelationKind is how a set-relation command relates its task to the
 // other task.

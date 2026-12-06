@@ -1,5 +1,5 @@
 {
-  "description": "The owner moved the card back to Doing with no agent user assigned: a new entry into Doing, so one notice keyed by it and action-needed; nothing starts.",
+  "description": "The owner moved the card back to Doing with no agent user assigned: a new entry into Doing, so one notice keyed by it and no label; nothing starts.",
   "delivery": {
     "source": "vikunja",
     "body": {
@@ -82,14 +82,6 @@
             "target": "vikunja/task/4101",
             "value": "doing-unassigned",
             "detail": "2"
-          },
-          {
-            "key": "add-label:vikunja/task/4101:action-needed",
-            "kind": "add-label",
-            "target": "vikunja/task/4101",
-            "value": "action-needed",
-            "detail": "unless-done",
-            "after": "post-notice:vikunja/task/4101:doing-unassigned:2"
           }
         ]
       }
@@ -99,18 +91,8 @@
       "entry": 2,
       "in_doing": true
     },
-    "projection": {
-      "family": "vikunja-projection",
-      "project": "hollingsworth",
-      "outcome": "act",
-      "actions": [
-        {
-          "key": "project-status:vikunja/task/4101:running",
-          "kind": "project-status",
-          "target": "vikunja/task/4101",
-          "value": "running"
-        }
-      ]
+    "card": {
+      "task_id": 4101
     }
   }
 }

@@ -1,5 +1,5 @@
 {
-  "description": "A later edit of a task whose run is still active starts nothing: same Task name.",
+  "description": "A card moved into Doing while its run is still active starts nothing: same Task name.",
   "delivery": {
     "source": "vikunja",
     "body": {
@@ -73,18 +73,8 @@
       "entry": 1,
       "in_doing": true
     },
-    "projection": {
-      "family": "vikunja-projection",
-      "project": "hollingsworth",
-      "outcome": "act",
-      "actions": [
-        {
-          "key": "project-status:vikunja/task/4101:running",
-          "kind": "project-status",
-          "target": "vikunja/task/4101",
-          "value": "running"
-        }
-      ]
+    "card": {
+      "task_id": 4101
     }
   }
 }

@@ -85,7 +85,7 @@ func TestWarnRemoved(t *testing.T) {
 		"settings": {config.Worker{Deprecated: []string{"GORDON_SHADOW"}},
 			`{"level":"WARN","msg":"ignoring removed settings","settings":["GORDON_SHADOW"]}` + "\n"},
 		"routing fields": {config.Worker{RemovedRouting: []string{config.RemovedImageBuildsField}},
-			`{"level":"WARN","msg":"ignoring removed routing fields: push image builds are fonderie's","fields":["image_builds"]}` + "\n"},
+			`{"level":"WARN","msg":"ignoring removed routing fields","fields":["image_builds"]}` + "\n"},
 	}
 	for name, c := range cases {
 		t.Run(name, func(t *testing.T) {

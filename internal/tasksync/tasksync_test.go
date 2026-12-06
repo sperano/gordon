@@ -13,6 +13,7 @@ import (
 	"github.com/sperano/gordon/internal/event"
 	"github.com/sperano/gordon/internal/metrics"
 	"github.com/sperano/gordon/internal/profile"
+	"github.com/sperano/gordon/internal/route"
 	"github.com/sperano/gordon/internal/store"
 	"github.com/sperano/gordon/internal/upstream"
 )
@@ -35,16 +36,9 @@ type fakeVikunja struct {
 	reads   []int64
 }
 
-func (f *fakeVikunja) Tasks(_ context.Context, filter string, comments bool) ([]upstream.ListedTask, error) {
-	if comments {
-		return nil, errors.New("comments asked for")
-	}
+func (f *fakeVikunja) Tasks(_ context.Context, filter string) ([]event.Task, error) {
 	f.filters = append(f.filters, filter)
-	out := make([]upstream.ListedTask, len(f.listed))
-	for i, t := range f.listed {
-		out[i] = upstream.ListedTask{Task: t}
-	}
-	return out, f.listErr
+	return f.listed, f.listErr
 }
 
 func (f *fakeVikunja) Task(_ context.Context, id int64) (event.Task, error) {
@@ -63,10 +57,12 @@ type closeCall struct {
 type fakeStore struct {
 	open                       []int64
 	openErr, syncErr, closeErr error
-	rows                       []store.TaskRow
-	rels                       []store.TaskRelation
-	closes                     []closeCall
-	changed, closed            int
+	// wontDoErr fails the won't-do close only.
+	wontDoErr       error
+	rows            []store.TaskRow
+	rels            []store.TaskRelation
+	closes          []closeCall
+	changed, closed int
 	// held makes WithTaskSyncPass report another replica's pass; lockErr
 	// fails it.
 	held    bool
@@ -89,6 +85,9 @@ func (f *fakeStore) SyncTasks(_ context.Context, rows []store.TaskRow, rels []st
 
 func (f *fakeStore) CloseTasks(_ context.Context, ids []int64, status store.TaskStatus) (int, error) {
 	f.closes = append(f.closes, closeCall{ids, status})
+	if status == store.StatusWontDo && f.wontDoErr != nil {
+		return 0, f.wontDoErr
+	}
 	return f.closed, f.closeErr
 }
 
@@ -105,9 +104,11 @@ func runs(s *Syncer, result string) float64 {
 }
 
 // TestPassWritesListedAndLeftTasks: the open listing's tasks and the
-// open rows it lacks, read one by one, become rows; a row whose task is
-// gone or moved out of the configured projects is closed as won't do;
-// a failed read is skipped and logged.
+// open rows it lacks, read one by one, become rows with no status (a
+// stored row keeps its own); a row whose task Vikunja has done is closed
+// as done, one whose task is done with the Won't Do label, gone, or moved
+// out of the configured projects as won't do; an open task with the
+// Won't Do label stays open; a failed read is skipped and logged.
 func TestPassWritesListedAndLeftTasks(t *testing.T) {
 	cfg := profile.Defaults()
 	cfg.Projects = []profile.Project{{Name: "hollingsworth", VikunjaID: hollingsworthID}, {Name: "vigie", VikunjaID: vigieID}}
@@ -115,17 +116,19 @@ func TestPassWritesListedAndLeftTasks(t *testing.T) {
 		listed: []event.Task{
 			{ID: 1, ProjectID: hollingsworthID, Title: "open", Labels: []string{"in progress"},
 				Relations: event.Relations{BlockedBy: []event.Related{{ID: 2, Done: true}}}},
+			{ID: 7, ProjectID: hollingsworthID, Title: "labelled", Labels: []string{route.WontDoLabel}},
 		},
 		tasks: map[int64]event.Task{
 			2: {ID: 2, ProjectID: vigieID, Title: "finished", Done: true},
 			4: {ID: 4, ProjectID: otherID, Title: "moved"},
+			6: {ID: 6, ProjectID: vigieID, Title: "dropped", Done: true, Labels: []string{route.WontDoLabel}},
 		},
 		errs: map[int64]error{
 			3: &upstream.Error{Provider: upstream.ProviderVikunja, Class: upstream.NotFound},
 			5: &upstream.Error{Provider: upstream.ProviderVikunja, Class: upstream.Unavailable},
 		},
 	}
-	st := &fakeStore{open: []int64{1, 2, 3, 4, 5}, changed: 2, closed: 1}
+	st := &fakeStore{open: []int64{1, 2, 3, 4, 5, 6}, changed: 2, closed: 1}
 	s, log := syncer(v, st, cfg)
 	if err := s.Once(ctx); err != nil {
 		t.Fatal(err)
@@ -133,12 +136,14 @@ func TestPassWritesListedAndLeftTasks(t *testing.T) {
 	if want := []string{"done = false && project in 3, 103"}; !reflect.DeepEqual(v.filters, want) {
 		t.Fatalf("filters %q, want %q", v.filters, want)
 	}
-	if want := []int64{2, 3, 4, 5}; !reflect.DeepEqual(v.reads, want) {
+	if want := []int64{2, 3, 4, 5, 6}; !reflect.DeepEqual(v.reads, want) {
 		t.Fatalf("reads %v, want %v (the open rows the listing lacks)", v.reads, want)
 	}
 	wantRows := []store.TaskRow{
-		{VikunjaID: 1, Project: "hollingsworth", Title: "open", Status: store.StatusRunning, Mode: store.ModeDo},
-		{VikunjaID: 2, Project: "vigie", Title: "finished", Status: store.StatusDone, Mode: store.ModeDo},
+		{VikunjaID: 1, Project: "hollingsworth", Title: "open", Mode: store.ModeDo},
+		{VikunjaID: 7, Project: "hollingsworth", Title: "labelled", Mode: store.ModeDo},
+		{VikunjaID: 2, Project: "vigie", Title: "finished", Mode: store.ModeDo},
+		{VikunjaID: 6, Project: "vigie", Title: "dropped", Mode: store.ModeDo},
 	}
 	if !reflect.DeepEqual(st.rows, wantRows) {
 		t.Fatalf("rows %+v, want %+v", st.rows, wantRows)
@@ -146,14 +151,14 @@ func TestPassWritesListedAndLeftTasks(t *testing.T) {
 	if want := []store.TaskRelation{{Task: 1, Kind: store.RelationBlockedBy, Other: 2}}; !reflect.DeepEqual(st.rels, want) {
 		t.Fatalf("relations %+v, want %+v", st.rels, want)
 	}
-	if want := []closeCall{{[]int64{3, 4}, store.StatusWontDo}}; !reflect.DeepEqual(st.closes, want) {
+	if want := []closeCall{{[]int64{2}, store.StatusDone}, {[]int64{3, 4, 6}, store.StatusWontDo}}; !reflect.DeepEqual(st.closes, want) {
 		t.Fatalf("closes %+v, want %+v", st.closes, want)
 	}
 	if !strings.Contains(log.String(), `msg="task sync could not read a task" task=5`) {
 		t.Fatalf("log %q lacks the failed read", log.String())
 	}
-	if got := testutil.ToFloat64(s.Metrics.TaskSyncChanged); got != 3 {
-		t.Fatalf("changed = %v, want the 2 synced plus the 1 closed", got)
+	if got := testutil.ToFloat64(s.Metrics.TaskSyncChanged); got != 4 {
+		t.Fatalf("changed = %v, want the 2 synced plus the 1 closed per close", got)
 	}
 	if runs(s, ResultOK) != 1 || runs(s, ResultError) != 0 {
 		t.Fatal("pass not counted as ok")
@@ -301,7 +306,8 @@ func TestPassErrors(t *testing.T) {
 		{"listing", &fakeVikunja{listErr: boom}, &fakeStore{}, "listing open tasks: boom", false},
 		{"open rows", &fakeVikunja{}, &fakeStore{openErr: boom}, "open task rows: boom", false},
 		{"write", &fakeVikunja{}, &fakeStore{syncErr: boom}, "writing task rows: boom", false},
-		{"close", &fakeVikunja{}, &fakeStore{closeErr: boom}, "closing task rows: boom", true},
+		{"close done", &fakeVikunja{}, &fakeStore{closeErr: boom}, "closing done task rows: boom", true},
+		{"close", &fakeVikunja{}, &fakeStore{wontDoErr: boom}, "closing task rows: boom", true},
 		{"lock", &fakeVikunja{}, &fakeStore{lockErr: errors.New("task sync pass lock: boom")}, "task sync pass lock: boom", false},
 	}
 	for _, c := range cases {

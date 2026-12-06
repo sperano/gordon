@@ -9,6 +9,7 @@ import (
 	"github.com/sperano/gordon/internal/action"
 	"github.com/sperano/gordon/internal/profile"
 	"github.com/sperano/gordon/internal/pushtask"
+	"github.com/sperano/gordon/internal/store"
 	"github.com/sperano/gordon/internal/worker"
 )
 
@@ -88,7 +89,7 @@ func (e *Executor) pushPlan(ctx context.Context, a action.Action) (pushPlan, err
 }
 
 // pushTaskApplied: an undone task of the rule exists for another commit,
-// or the commit's task is done, claimed, or carries its labels, only its
+// or the commit's task is done, started, or carries its labels, only its
 // agent user and its card in Doing.
 func (e *Executor) pushTaskApplied(ctx context.Context, a action.Action) (bool, error) {
 	plan, err := e.pushPlan(ctx, a)
@@ -103,11 +104,14 @@ func (e *Executor) pushTaskApplied(ctx context.Context, a action.Action) (bool, 
 	return e.pushTaskReady(ctx, plan)
 }
 
-// pushTaskReady reports the commit's task done, claimed, or set up.
+// pushTaskReady reports the commit's task done, started, or set up.
 func (e *Executor) pushTaskReady(ctx context.Context, plan pushPlan) (bool, error) {
 	t, err := e.W.Task(ctx, plan.task.ID)
-	if err != nil || t.Done || e.claimed(t) {
+	if err != nil || t.Done {
 		return err == nil, err
+	}
+	if started, err := e.started(ctx, t.ID); err != nil || started {
+		return started, err
 	}
 	for _, l := range plan.rule.Labels {
 		if !hasLabel(t, l) {
@@ -120,11 +124,15 @@ func (e *Executor) pushTaskReady(ctx context.Context, plan pushPlan) (bool, erro
 	return e.moveApplied(ctx, e.doingMove(t.ID))
 }
 
-// claimed: the task's run has started (its claim added the in-progress
-// label), so its setup is over and its card is its agent's: a task that
-// went on to Review is never moved back to Doing.
-func (e *Executor) claimed(t Task) bool {
-	return hasLabel(t, e.Policy.InProgressLabel)
+// startedStatuses are the row statuses of a task whose run started.
+var startedStatuses = []store.TaskStatus{store.StatusRunning, store.StatusReview, store.StatusWaitingOnYou}
+
+// started: the task's run has started (its row says so), so its setup is
+// over and its card is its agent's: a task that went on to Review is
+// never moved back to Doing.
+func (e *Executor) started(ctx context.Context, task int64) (bool, error) {
+	status, err := e.rowStatus(ctx, task)
+	return slices.Contains(startedStatuses, status), err
 }
 
 // agentAssigned: the rule's agent user has the task.
@@ -152,8 +160,8 @@ func (e *Executor) doingMove(task int64) action.Action {
 
 // createPushTask creates the rule's task for the commit unless an undone
 // one exists, then labels it, assigns its agent user and moves its card
-// to Doing, where the router starts its run and claims it with the
-// in-progress label as for any task. The labels and the user are looked
+// to Doing, whose entry the router starts its run on as for any task
+// (a drag into Doing is a start). The labels and the user are looked
 // up first, so a label Gordon cannot see creates nothing. Only the check
 // and the create hold the project's lock (two actions never create two
 // tasks); the setup after it is idempotent.
@@ -225,10 +233,13 @@ func (e *Executor) pushLabels(ctx context.Context, rule profile.PushTask) (map[s
 
 // setUpPushTask adds the missing labels and the agent user, takes any
 // other agent user off, then moves the card to Doing; a task done or
-// claimed meanwhile is left alone.
+// started meanwhile is left alone.
 func (e *Executor) setUpPushTask(ctx context.Context, id int64, rule profile.PushTask, labels map[string]int64, user int64) error {
 	t, err := e.W.Task(ctx, id)
-	if err != nil || t.Done || e.claimed(t) {
+	if err != nil || t.Done {
+		return err
+	}
+	if started, err := e.started(ctx, id); err != nil || started {
 		return err
 	}
 	for _, title := range rule.Labels {

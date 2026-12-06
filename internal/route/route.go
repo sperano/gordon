@@ -132,14 +132,20 @@ func (r Router) resolved(fd *FamilyDecision, id run.Identity, req profile.Reques
 	}
 	prof, err := r.Config.Resolve(req)
 	if err != nil {
-		var perr *profile.Error
-		fd.Outcome, fd.Reason = Reject, err.Error()
-		if errors.As(err, &perr) {
-			fd.Reason = perr.Code
-		}
+		fd.Outcome, fd.Reason = Reject, profileReason(err)
 		return Run{}, false
 	}
 	return Run{Name: id.Name(), Branch: id.Branch(), Identity: id, Profile: prof}, true
+}
+
+// profileReason is a refused resolution's reason: its code, else the
+// error.
+func profileReason(err error) string {
+	var perr *profile.Error
+	if errors.As(err, &perr) {
+		return perr.Code
+	}
+	return err.Error()
 }
 
 // existing classifies a run the ledger already has: active or still
@@ -185,7 +191,7 @@ func IsGitHubRequest(text, trigger string) bool { return isRequest(text, trigger
 // ImplicitVikunjaRequest reports whether a Vikunja comment without the
 // trigger is a request on its fresh task t (policy implicit_requests):
 // the owner's, on a task with one agent assignee, not done and without
-// the no-agent label. The router and the reconciliation both use it.
+// the no-agent label.
 func (r Router) ImplicitVikunjaRequest(author, body string, t event.Task) bool {
 	p := r.Config.Policy
 	return p.ImplicitRequests && author == p.VikunjaOwner && !isRequest(body, p.Trigger, true) &&

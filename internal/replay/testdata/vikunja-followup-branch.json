@@ -1,5 +1,5 @@
 {
-  "description": "The owner's /gordon on a task in progress works on the task's branch, behind Kelos's branch lock.",
+  "description": "The owner's /gordon on a task whose run started (its row running) works on the task's branch, behind Kelos's branch lock; the in-progress label is not read.",
   "delivery": {
     "source": "vikunja",
     "body": {
@@ -47,7 +47,14 @@
       ]
     }
   },
-  "ledger": {},
+  "ledger": {
+    "tasks": [
+      {
+        "task_id": 4301,
+        "status": "running"
+      }
+    ]
+  },
   "expect": {
     "outcome": "dispatch",
     "delivery_key": "vikunja/comment/90001",
@@ -111,6 +118,22 @@
           }
         ]
       }
-    ]
+    ],
+    "status_change": {
+      "task_id": 4301,
+      "status": "running",
+      "from": [
+        "backlog",
+        "queued",
+        "waiting_on_you",
+        "done",
+        "wont_do"
+      ],
+      "seed": {
+        "project": "sillage",
+        "title": "",
+        "mode": "implement"
+      }
+    }
   }
 }

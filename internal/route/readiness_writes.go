@@ -24,12 +24,9 @@ const (
 const DeliveredReaction = "🔔"
 
 // labels is mark_readiness: the other verdict's label comes off, then
-// the verdict's own label goes on after the action-needed label (last,
-// so a failed step is retried by the next scan, and once it is on the
-// action label is not put back after the owner took it off). NOT_READY
-// takes the action label off with a verdict label it revokes. Nothing
-// without a verdict label configured. The additions wait for after, the
-// notice the verdict posts, when it posts one.
+// the verdict's own label goes on. Nothing without a verdict label
+// configured. The addition waits for after, the notice the verdict
+// posts, when it posts one.
 func (g *gate) labels(v readyVerdict, after *action.Action) {
 	p, t := g.r.Config.Policy, g.rd.Task
 	titles := map[readyVerdict]string{verdictReady: p.ReadyToMergeLabel, verdictRoundLimit: p.RoundLimitLabel}
@@ -43,9 +40,6 @@ func (g *gate) labels(v readyVerdict, after *action.Action) {
 			held = append(held, titles[other])
 		}
 	}
-	if len(held) > 0 && wanted == "" && p.ActionNeededLabel != "" && t.HasLabel(p.ActionNeededLabel) {
-		held = append(held, p.ActionNeededLabel)
-	}
 	for _, l := range held {
 		g.add(action.New(action.RemoveLabel, g.target, l))
 	}
@@ -53,13 +47,7 @@ func (g *gate) labels(v readyVerdict, after *action.Action) {
 		return
 	}
 	add := action.New(action.AddLabel, g.target, wanted)
-	if l := p.ActionNeededLabel; l != "" && !t.HasLabel(l) {
-		first := action.New(action.AddLabel, g.target, l)
-		if after != nil {
-			first = first.WaitFor(*after)
-		}
-		add = add.WaitFor(g.add(first))
-	} else if after != nil {
+	if after != nil {
 		add = add.WaitFor(*after)
 	}
 	g.add(add)

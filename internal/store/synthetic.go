@@ -25,23 +25,9 @@ type synthTask struct {
 	ProjectID int64 `json:"project_id"`
 }
 
-type synthComment struct {
-	ID      int64  `json:"id"`
-	Comment string `json:"comment"`
-}
-
-type synthUser struct {
-	Username string `json:"username"`
-}
-
 type synthData struct {
-	Task    synthTask        `json:"task"`
-	Comment *synthComment    `json:"comment,omitempty"`
-	Doer    *synthUser       `json:"doer,omitempty"`
-	Gordon  *event.Synthetic `json:"gordon,omitempty"`
-	// Redispatch makes a reconciled comment's delivery key differ from
-	// its webhook's, so a lost webhook does not shadow its recovery.
-	Redispatch string `json:"redispatch,omitempty"`
+	Task   synthTask        `json:"task"`
+	Gordon *event.Synthetic `json:"gordon,omitempty"`
 }
 
 // TaskUpdate is a synthetic task.updated: the router re-reads the task.
@@ -49,15 +35,6 @@ type synthData struct {
 // positive), which come from Vikunja's data.
 func TaskUpdate(task, project int64, s event.Synthetic) (Delivery, error) {
 	return synthetic(SyntheticKind(s), "task.updated", synthData{Task: synthTask{task, project}, Gordon: &s})
-}
-
-// CommentCreated is a synthetic task.comment.created for an owner request
-// whose webhook never arrived; its author is the comment's, as Vikunja's
-// comment listing reports it. It fails as TaskUpdate does, and on a
-// comment id that is not positive.
-func CommentCreated(task, project int64, c event.TaskComment, s event.Synthetic) (Delivery, error) {
-	return synthetic(SyntheticKind(s), "task.comment.created", synthData{Task: synthTask{task, project},
-		Comment: &synthComment{c.ID, c.Body}, Doer: &synthUser{c.Author}, Gordon: &s, Redispatch: SyntheticReconcile})
 }
 
 // SyntheticKind is the header value of a synthetic delivery.
@@ -160,20 +137,6 @@ func requeues(dec route.Decision) []Delivery {
 		}
 	}
 	return out
-}
-
-// KnownDeliveries returns which of keys the inbox holds, in any state.
-func (s *Store) KnownDeliveries(ctx context.Context, keys []string) (map[string]bool, error) {
-	rows, err := s.pool.Query(ctx, `SELECT delivery_key FROM inbox WHERE delivery_key = ANY($1)`, keys)
-	if err != nil {
-		return nil, err
-	}
-	found, err := pgx.CollectRows(rows, pgx.RowTo[string])
-	out := make(map[string]bool, len(found))
-	for _, k := range found {
-		out[k] = true
-	}
-	return out, err
 }
 
 // HandledRequests returns which of keys a decision handled.

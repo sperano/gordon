@@ -67,7 +67,7 @@ func TestOpsStartDispatchesTheOpsRun(t *testing.T) {
 		rn.Profile.ServiceAccount != opsServiceAccount || rn.Profile.Workspace != "hollingsworth" {
 		t.Fatalf("ops run %+v", rn)
 	}
-	// The claim is the implementation run's.
+	// The start notice is the implementation run's.
 	plain := router().Decide(startedBy(t, task(opsTask, hollingsworthID, nil, "claude-opus"), opsOwner),
 		route.State{Task: createdBy(opsOwner, hollingsworthID)}, replay.Ledger{}).Families[0]
 	if got, want := kinds(fd.Actions), kinds(plain.Actions); !slices.Equal(got, want) {
@@ -115,7 +115,6 @@ func TestOpsStartPrecedence(t *testing.T) {
 		{"ops off", router(), hollingsworthID, []string{opsLabel}, route.Dispatch, "", "vik-5-hollingsworth-impl-opus"},
 		{"project uncovered", opsRouter(), vigieID, []string{opsLabel}, route.Dispatch, "", "vik-5-vigie-impl-opus"},
 		{"no ops label", opsRouter(), hollingsworthID, nil, route.Dispatch, "", "vik-5-hollingsworth-impl-opus"},
-		{"in progress", opsRouter(), hollingsworthID, []string{opsLabel, "in progress"}, route.Ignore, route.ReasonInProgress, ""},
 	}
 	for _, c := range cases {
 		t.Run(c.name, func(t *testing.T) {
@@ -172,7 +171,8 @@ func TestOpsRunDeduplicates(t *testing.T) {
 
 func TestDragCancelStopsTheOpsRun(t *testing.T) {
 	led := replay.Ledger{Runs: []route.RunRecord{{Name: "vik-5-hollingsworth-ops-opus", Active: true,
-		Exists: true, Family: run.VikunjaImplement, TaskID: opsTask}}}
+		Exists: true, Family: run.VikunjaImplement, TaskID: opsTask}},
+		Doing: []route.DoingMark{{TaskID: opsTask, Entry: 1, InDoing: true}}}
 	dragged := createdBy(opsOwner, hollingsworthID, opsLabel, "in progress")
 	dragged.Buckets = []string{"To-Do"}
 	d := opsRouter().Decide(startedBy(t, task(opsTask, hollingsworthID, nil), opsOwner), route.State{Task: dragged}, led)
@@ -184,13 +184,14 @@ func TestDragCancelStopsTheOpsRun(t *testing.T) {
 }
 
 // TestOpsFollowUpRunsWithTheUsualProfile pins the legacy comment
-// spawners' behaviour: a follow-up on an ops task is an ordinary
+// spawners' behaviour: a follow-up on a started ops task is an ordinary
 // follow-up, on the task's branch, with the project's profile and no
 // cluster write.
 func TestOpsFollowUpRunsWithTheUsualProfile(t *testing.T) {
-	labels := []string{opsLabel, "in progress"}
+	labels := []string{opsLabel}
 	d := opsRouter().Decide(comment(t, task(opsTask, hollingsworthID, labels, "claude-opus"), 9, "<p>/gordon go</p>", opsOwner),
-		route.State{Task: createdBy(opsOwner, hollingsworthID, labels...)}, replay.Ledger{})
+		route.State{Task: createdBy(opsOwner, hollingsworthID, labels...)},
+		replay.Ledger{Tasks: []replay.TaskStatus{{TaskID: opsTask, Status: route.StatusRunning}}})
 	fd := family(t, d)
 	expectFamily(t, fd, run.VikunjaFollowUp, route.Dispatch, "")
 	rn := fd.Runs[0]

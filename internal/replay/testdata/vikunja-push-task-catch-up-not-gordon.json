@@ -82,18 +82,24 @@
       "entry": 0,
       "in_doing": false
     },
-    "projection": {
-      "family": "vikunja-projection",
-      "project": "dotfiles",
-      "outcome": "act",
-      "actions": [
-        {
-          "key": "project-status:vikunja/task/5004:done",
-          "kind": "project-status",
-          "target": "vikunja/task/5004",
-          "value": "done"
-        }
-      ]
+    "status_change": {
+      "task_id": 5004,
+      "status": "done",
+      "from": [
+        "backlog",
+        "queued",
+        "running",
+        "waiting_on_you",
+        "review"
+      ],
+      "seed": {
+        "project": "dotfiles",
+        "title": "",
+        "mode": "implement"
+      }
+    },
+    "card": {
+      "task_id": 5004
     }
   }
 }

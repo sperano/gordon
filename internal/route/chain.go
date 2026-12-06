@@ -18,7 +18,7 @@ import (
 // so concurrent or repeated decisions of one parent converge, and a
 // subtask the chain already started is never moved again: the owner
 // stopping it (dragging it back) holds the chain.
-func (r Router) chain(proj profile.Project, st State) (FamilyDecision, bool) {
+func (r Router) chain(proj profile.Project, st State, led Ledger) (FamilyDecision, bool) {
 	p, parent := r.Config.Policy, *st.Task
 	if p.ChainLabel == "" || !parent.HasLabel(p.ChainLabel) {
 		return FamilyDecision{}, false
@@ -27,9 +27,9 @@ func (r Router) chain(proj profile.Project, st State) (FamilyDecision, bool) {
 	target := action.VikunjaTask(parent.ID)
 	switch {
 	case parent.Done:
-		r.dropInProgress(&fd, parent, ReasonTaskDone)
+		fd.Outcome, fd.Reason = Ignore, ReasonTaskDone
 	case p.BacklogBucket != "" && parent.InBucket(p.BacklogBucket) && !parent.InBucket(p.DoingBucket):
-		r.dropInProgress(&fd, parent, ReasonChainPaused)
+		r.pause(&fd, led.TaskStatus(parent.ID))
 	case !parent.InBucket(p.DoingBucket):
 		fd.Outcome, fd.Reason = Ignore, ReasonNotInDoing
 	case parent.HasLabel(p.DiscussLabel) || parent.HasLabel(p.NoAgentLabel):
@@ -43,25 +43,28 @@ func (r Router) chain(proj profile.Project, st State) (FamilyDecision, bool) {
 			fd.Actions = append(fd.Actions, action.Notice(target, notice.ChainNoAgent, ""))
 			return fd, true
 		}
-		if !parent.HasLabel(p.InProgressLabel) {
-			fd.Actions = append(fd.Actions, action.New(action.AddLabel, target, p.InProgressLabel))
-		}
-		r.chainStep(&fd, parent, agent, st)
+		r.chainStep(&fd, parent, agent, st, led)
 	}
 	return fd, true
 }
 
-// dropInProgress removes a stopped or finished chain's in-progress label.
-func (r Router) dropInProgress(fd *FamilyDecision, t event.Task, reason string) {
-	fd.Outcome, fd.Reason = Ignore, reason
-	if l := r.Config.Policy.InProgressLabel; t.HasLabel(l) {
+// pause is a chain dragged back to the backlog: it acts, writing
+// nothing, while the parent's row still shows it under way, so its
+// status goes back to the backlog (chainStatus); a paused chain is
+// ignored.
+func (r Router) pause(fd *FamilyDecision, status string) {
+	fd.Outcome, fd.Reason = Ignore, ReasonChainPaused
+	if slices.Contains(chainActiveStatuses, status) {
 		fd.Outcome = Act
-		fd.Actions = append(fd.Actions, action.New(action.RemoveLabel, action.VikunjaTask(t.ID), l))
 	}
 }
 
+// chainActiveStatuses are the parent row statuses of a chain under way
+// (chainStatus): stepping through its subtasks or held for the owner.
+var chainActiveStatuses = []string{StatusQueued, StatusRunning, StatusWaitingOnYou}
+
 // chainStep waits, starts the next subtask, or finishes (run_chain).
-func (r Router) chainStep(fd *FamilyDecision, parent event.Task, agent string, st State) {
+func (r Router) chainStep(fd *FamilyDecision, parent event.Task, agent string, st State, led Ledger) {
 	subs := slices.SortedFunc(slices.Values(st.Subtasks), func(a, b event.Task) int {
 		return cmp.Or(cmp.Compare(a.Index, b.Index), cmp.Compare(a.ID, b.ID))
 	})
@@ -73,7 +76,7 @@ func (r Router) chainStep(fd *FamilyDecision, parent event.Task, agent string, s
 	case len(pending) == 0:
 		fd.Reason = ReasonChainComplete
 		r.complete(fd, parent, st)
-	case slices.ContainsFunc(pending, r.inFlight):
+	case slices.ContainsFunc(pending, func(t event.Task) bool { return r.inFlight(t, led) }):
 		fd.Reason = ReasonChainWaiting
 	default:
 		if i := slices.IndexFunc(pending, r.startedBy(st.Comments)); i >= 0 {
@@ -118,20 +121,20 @@ func (r Router) nested(st State) bool {
 	return st.ParentsRead && slices.ContainsFunc(st.Parents, func(t event.Task) bool { return t.HasLabel(l) })
 }
 
-// inFlight reports an open subtask running, in review or stuck on its way.
-func (r Router) inFlight(t event.Task) bool {
+// inFlight reports an open subtask running, in review or stuck on its
+// way: its card in Doing or Review (where the chain put it), its pull
+// request open, or its row showing its start happened.
+func (r Router) inFlight(t event.Task, led Ledger) bool {
 	p := r.Config.Policy
 	for _, b := range []string{p.DoingBucket, p.ReviewBucket} {
 		if b != "" && t.InBucket(b) {
 			return true
 		}
 	}
-	for _, l := range []string{p.InProgressLabel, p.PROpenLabel} {
-		if l != "" && t.HasLabel(l) {
-			return true
-		}
+	if p.PROpenLabel != "" && t.HasLabel(p.PROpenLabel) {
+		return true
 	}
-	return false
+	return slices.Contains(startedStatuses, led.TaskStatus(t.ID))
 }
 
 // startedBy reports, for an open subtask, that the chain already started

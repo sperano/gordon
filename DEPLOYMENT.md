@@ -10,7 +10,7 @@ first argument. Nothing here is deployed by this repository.
 |---|---|---|---|---|
 | `gordon migrate` | Job or init container, before each rollout | schema owner (DDL) | owner URL | none |
 | `gordon receiver` | Deployment behind the webhook ingress | receiver: `INSERT` on `inbox`, `SELECT (id, delivery_key)` on `inbox`, `SELECT` on `schema_migrations` and `schema_migrations_v2`, `SELECT` and `UPDATE` of a project's defaults and `updated_by` (never `project` or `created_at`) on `project_settings`, `SELECT` of `id`, `vikunja_id` and the status fields (`project`, `title`, `status`, `mode`, `agent`, `effort`, `flag_local`, `flag_manual_steps`) on `tasks` (the `/v2/` transcript, status and commands) and `SELECT` on `transcript_entries` (the `/v2/` transcript); a `/v2/` command is an `inbox` row of source `command` | receiver URL, webhook keys, the routing file (the `/v2/` owner and settings checks) | none (no ServiceAccount token: `automountServiceAccountToken: false`) |
-| `gordon worker` | Deployment, no ingress (the agent MCP listener, when on, is reached in-cluster) | worker: `SELECT, INSERT` on `decisions`, `requests`, `runs`, `actions`, `run_completions`, `doing_entries`, `tasks`, `task_relations`, `project_settings` (the seed; never updated), `task_pull_requests` and `transcript_entries` (never updated: the transcript triggers on `runs`, `tasks` and `task_relations` insert as the worker too), and `UPDATE` of their mutable columns only (a request's outcome and `executed`, a run's state, rerun fields, built Task and observed Task (`task_exists`, `task_uid`, `phase`, `observed_at`), an action's queue columns, a task's Doing state (`entry`, `in_doing`, `updated_at`), a task row's fields (never `id`, `vikunja_id` or `created_at`); nothing on `decisions` and `run_completions`; `internal/store/grants.go` lists the exact columns); on `inbox` `SELECT`, `UPDATE` of its queue columns and `body`, and `INSERT` of its own synthetic deliveries (requeues and reconciliation: `source, delivery_key, request_key, kind, scope, headers, body`, never `body_digest`; a row policy refuses any row but `source` `vikunja` or `github` with the `X-Gordon-Synthetic` header); `DELETE` on `task_relations` only (a relation removed in Vikunja), no DDL; a role distinct from the receiver's (`migrate` refuses one role for both) | worker URL, Vikunja read and write tokens, the GitHub App's keys, the ntfy token, the MCP signing key | `get`, `list`, `create` and `delete` (drag-cancel, superseded reviews) on `kelos.dev` `tasks` in `kelos-agents`; nothing else (no Secrets, no pods) |
+| `gordon worker` | Deployment, no ingress (the agent MCP listener, when on, is reached in-cluster) | worker: `SELECT, INSERT` on `decisions`, `requests`, `runs`, `actions`, `run_completions`, `doing_entries`, `tasks`, `task_relations`, `project_settings` (the seed; never updated), `task_pull_requests` and `transcript_entries` (never updated: the transcript triggers on `runs`, `tasks` and `task_relations` insert as the worker too), and `UPDATE` of their mutable columns only (a request's outcome and `executed`, a run's state, rerun fields, built Task and observed Task (`task_exists`, `task_uid`, `phase`, `observed_at`), an action's queue columns, a task's Doing state (`entry`, `in_doing`, `updated_at`), a task row's fields (never `id`, `vikunja_id` or `created_at`); nothing on `decisions` and `run_completions`; `internal/store/grants.go` lists the exact columns); on `inbox` `SELECT`, `UPDATE` of its queue columns and `body`, and `INSERT` of its own synthetic deliveries (requeues and the GitHub reconciliations: `source, delivery_key, request_key, kind, scope, headers, body`, never `body_digest`; a row policy refuses any row but `source` `vikunja` or `github` with the `X-Gordon-Synthetic` header); `DELETE` on `task_relations` (a relation removed in Vikunja) and `post_merge_steps` (declared steps a new declaration replaces) only, no DDL; a role distinct from the receiver's (`migrate` refuses one role for both) | worker URL, Vikunja read and write tokens, the GitHub App's keys, the ntfy token, the MCP signing key | `get`, `list`, `create` and `delete` (drag-cancel, superseded reviews) on `kelos.dev` `tasks` in `kelos-agents`; nothing else (no Secrets, no pods) |
 
 `gordon migrate` grants the receiver and worker roles (`GORDON_RECEIVER_ROLE`,
 `GORDON_WORKER_ROLE`) at every run, revoking first every right a role holds on Gordon's tables, so a role moved
@@ -78,7 +78,7 @@ settings`, `config.RemovedReceiverVars`).
 |---|---|---|
 | `GORDON_WORKER_ID` | hostname | lease owner name (the pod name) |
 | `GORDON_VIKUNJA_URL` | required | API base, e.g. `https://vikunja.example/api/v1` |
-| `GORDON_VIKUNJA_TOKEN_FILE` | required | read token: `GET /tasks/{id}` (`tasks.read_one`) and its comments (`tasks_comments.read_all`); with `pr-readiness` and `policy.readiness.notify` also `GET /tasks/{id}/reactions` (`reactions.read_all`); with the reconciliation also `GET /tasks` (listing, `tasks.read_all`) and `GET /labels` (`labels.read_all`). Vikunja answers a route the token lacks with 401, which the worker logs as `vikunja: unauthorized (HTTP 401) on GET <path>` and retries. Re-read per request, so a rotated Secret applies without a restart |
+| `GORDON_VIKUNJA_TOKEN_FILE` | required | read token: `GET /tasks/{id}` (`tasks.read_one`) and its comments (`tasks_comments.read_all`); with `pr-readiness` and `policy.readiness.notify` also `GET /tasks/{id}/reactions` (`reactions.read_all`); with the task sync also `GET /tasks` (listing, `tasks.read_all`). Vikunja answers a route the token lacks with 401, which the worker logs as `vikunja: unauthorized (HTTP 401) on GET <path>` and retries. Re-read per request, so a rotated Secret applies without a restart |
 | `GORDON_GITHUB_API_URL` | `https://api.github.com` | |
 | `GORDON_ROUTING_CONFIG_FILE` | `profile.Defaults()` | JSON `profile.Config` (unknown fields refused) |
 | `GORDON_WORKER_CONCURRENCY` | `4` | per queue: inbox items decided at once, and separately outbox actions performed at once (up to twice this in flight per process) |
@@ -98,9 +98,9 @@ settings`, `config.RemovedReceiverVars`).
 | `GORDON_KELOS_TOKEN_FILE` | the pod's ServiceAccount token | re-read per request (projected tokens rotate) |
 | `GORDON_KELOS_CA_FILE` | the pod's ServiceAccount `ca.crt` | CA bundle trusted for the API server; an empty value is the same as unset |
 | `GORDON_KELOS_BUSY_DELAY` | `30s` | wait of a submission deferred by a full variant limit, a held branch or a timed-out wait for the admission lock |
-| `GORDON_VIKUNJA_WRITE_TOKEN_FILE` | required | the token the Vikunja lifecycle writes with (labels, buckets, assignees, reactions, comments), Gordon Cole's (`policy.vikunja_service_user`): only that user's comments count as Gordon's notices. The worker is also refused with an empty `policy.vikunja_service_user`, `policy.vikunja_web_url` or `policy.cancel_reaction`. Re-read per request, so a rotated Secret applies without a restart |
-| `GORDON_VIKUNJA_RECONCILE_INTERVAL` | `0` (off) | pace of the Vikunja reconciliation: every open task of the configured projects (and every done one still labelled `in progress`, `action-needed` or `policy.queued_label`) whose state the router may act on is queued as a synthetic `task.updated`, once per state; owner `/gordon` (and, with `policy.implicit_requests`, implicit) comments of the window that no delivery brought are queued too. Needs a read token that may list tasks (`tasks.read_all`). Also paces the task sync, which writes the typed `tasks` rows and their relations from the same open tasks' labels, buckets and assignees (and reads, one by one, at most 25 open rows a pass that the listing no longer has, each pass starting after the last row the previous one read). One replica runs a pass at a time: a replica whose interval comes while another's pass runs skips it |
-| `GORDON_FOLLOWUP_LOOKBACK`, `GORDON_FOLLOWUP_REDISPATCH_AFTER` | `12h`, `2m` | the window of the owner requests the reconciliation recovers: older than the second (the webhook may still be on its way), younger than the first |
+| `GORDON_ARGOCD_NAMESPACE` | empty (off) | where the worker reads ArgoCD Applications (`get` on `applications.argoproj.io`), through the Kubernetes API, token and CA above, for the post-merge steps that wait for a sync; off, such a step cannot be declared |
+| `GORDON_VIKUNJA_WRITE_TOKEN_FILE` | required | the token the Vikunja lifecycle writes with (labels, buckets, assignees, reactions, comments), Gordon Cole's (`policy.vikunja_service_user`): only that user's comments count as Gordon's notices. The worker is also refused with an empty `policy.vikunja_service_user` or `policy.vikunja_web_url`. Re-read per request, so a rotated Secret applies without a restart |
+| `GORDON_VIKUNJA_RECONCILE_INTERVAL` | `0` (off) | pace of the task sync (the name is the deleted Vikunja reconciliation's, which it shared): every pass lists the configured projects' open tasks (`tasks.read_all` on the read token) and writes their typed `tasks` rows and relations from their labels, creators and assignees, never their status (Gordon's decisions set it), and closes the open rows of tasks done in Vikunja (won't do with the `Won't Do` label) (it reads, one by one, at most 25 open rows a pass that the listing no longer has, each pass starting after the last row the previous one read). One replica runs a pass at a time: a replica whose interval comes while another's pass runs skips it. Gordon no longer sweeps Vikunja for task changes or owner requests a webhook missed: a lost `task.updated` or `/gordon` comment is acted on only when the task's next delivery arrives |
 | `GORDON_VIKUNJA_START_NOTICE` | `terse` | the Vikunja start notice's form: `terse` posts only the Kelos Task's name, linked to its Lucarne run (plain, without `GORDON_LUCARNE_URL`); `verbose` posts the opener, the discuss line, the MODEL / EFFORT / KELOS TASK table, the `lucarne / sillage` links and the closer. Both end with the same markers. Pull request start notices are always verbose. Any other value refuses the worker. sillage parses only the verbose form as a start announcement |
 | `GORDON_LUCARNE_URL`, `GORDON_LUCARNE_CLUSTER`, `GORDON_SILLAGE_URL` | empty | the start and failure notices' private links (`<lucarne>/runs/<cluster>/kelos-agents/<Task uid>`, `<sillage>/task/<Vikunja host>/<task id>`, on a pull request `<sillage>/open?url=<PR URL>`, only on a private repository); unset, no link |
 | `GORDON_GITHUB_APP_DIR` | required | directory of the GitHub App's keys, one file each: `appID`, `installationID`, `privateKey` (PEM, PKCS#1 or PKCS#8; the `github-app` Secret). Every GitHub write uses an installation token narrowed to its repository and that write's permissions, minted once per scope and cached until near expiry. Every GitHub read (pull requests, files, reviews, comments, listings) uses one installation token per repository narrowed to `contents`, `pull_requests`, `checks` and `metadata`: read, cached and renewed the same way, so reads count against the App's rate limit, not a user's; a refused mint fails the read as `unauthorized`, a rate-limited one (429, or 403 with `X-RateLimit-Remaining: 0` or `Retry-After`) as `rate_limited`; only the rate-limited read is retried (an `unauthorized` one is left to the router, as a refusal a retry cannot fix). Either failure is held for a minute per scope: later calls of that repository and permission set fail with it without minting again |
@@ -117,8 +117,9 @@ settings`, `config.RemovedReceiverVars`).
 Removed settings: `GORDON_SHADOW`, `GORDON_SHADOW_WINDOW`,
 `GORDON_OWNERSHIP_FILE`, `GORDON_GITHUB_TOKEN_FILE` (whose files are never
 opened), `GORDON_SILLAGE_API_URL` and `GORDON_COST_WAIT`,
-`GORDON_COST_DEADLINE`, `GORDON_COST_REFRESH`, `GORDON_COST_LIVE_FOR` are
-ignored, whatever their value, and logged once at start (`ignoring removed
+`GORDON_COST_DEADLINE`, `GORDON_COST_REFRESH`, `GORDON_COST_LIVE_FOR`, and
+`GORDON_FOLLOWUP_LOOKBACK`, `GORDON_FOLLOWUP_REDISPATCH_AFTER` (the
+deleted Vikunja reconciliation's request window) are ignored, whatever their value, and logged once at start (`ignoring removed
 settings`): Gordon executes every family, reads GitHub as the App, and
 posts no completion cost notices (Lucarne's run page shows a run's cost;
 `0008_drop_cost_notices.sql` drops their table, finishes any unfinished
@@ -127,9 +128,10 @@ posted on their tasks; during that rollout, a pod of the previous release
 fails its cost pass and stops its observer pass at the first finished run
 until it is replaced). A deployment may keep setting them until
 its chart drops them (`config.RemovedWorkerVars`). Likewise the routing
-configuration's `image_builds` block (see "Image builds on push") is
-accepted, ignored and logged once at start (`ignoring removed routing
-fields`, `config.RemovedImageBuildsField`).
+configuration's `image_builds` block (see "Image builds on push") and the
+policy's `in_progress_label`, `action_needed_label`, `queued_label` and
+`cancel_reaction` are accepted, ignored and logged once at start
+(`ignoring removed routing fields`, `config.RemovedImageBuildsField`, ...).
 
 ## Dispatch configuration
 
@@ -224,7 +226,7 @@ default) create a Vikunja task when a push to a branch touches a path:
 | `paths` | at least one file pattern: `*` and `?` stay within a segment, `**` spans directories, no `{a,b}` |
 | `project_id` | a configured project: its card in Doing starts the implementation run there |
 | `title`, `description` | `{short_sha}` (7 characters), `{sha}`, `{repository}` and `{branch}` are replaced; the description is HTML |
-| `labels` | each must be visible to Gordon's Vikunja user; `in_progress_label`, `no_agent_label` and `chain_label` are refused (the task would never start) |
+| `labels` | each must be visible to Gordon's Vikunja user; `no_agent_label` and `chain_label` are refused (the task would never start) |
 | `agent` | a configured variant with access to the project |
 
 A rule failing a check that needs no Vikunja read (all but the labels'
@@ -250,10 +252,10 @@ visibility and the agent's access) stops the worker at start.
   create hold a lock on the project. After it, Gordon adds `labels`,
   assigns `agent` if the create did not, takes any other agent user off,
   and moves the card to Doing in every manual Kanban view; a retry skips
-  the labels and assignments already made. It does not add the
-  in-progress label: that would keep the implementation run from
-  starting. The card entering Doing starts it as for any task, and the
-  run's claim adds in progress once its Task is submitted. A lost create
+  the labels and assignments already made. The card entering Doing
+  starts it as for any task. A task whose row says its run started
+  (`running`, `review`, `waiting_on_you`) is never moved back to Doing.
+  A lost create
   is found again by its mark and finished, never repeated.
 - **Label not visible**: when Gordon's user cannot see one of `labels`,
   nothing is created; the action is dead-lettered, logged at error
@@ -289,8 +291,9 @@ without `policy.trigger` a request, as if it started with it:
 
 An implicit comment that meets none of this is ignored without a 👀 or an
 unanswered notice; a `/gordon` comment keeps both. Request keys and their
-dedupe are unchanged, and both reconciliations recover implicit requests
-with the same predicate. Loop safety rests on no automation commenting as
+dedupe are unchanged, and the GitHub reconciliation recovers implicit
+requests with the same predicate (nothing recovers a missed Vikunja
+comment). Loop safety rests on no automation commenting as
 either owner.
 
 ## Renovate major tasks
@@ -357,10 +360,17 @@ Gordon decides the Vikunja lifecycle the legacy hooks, init containers and
 reconcilers performed, as durable actions on its families, and writes
 with the write token; the routing configuration's `policy` carries the
 buckets and labels (`backlog_bucket`, `agent_error_label`,
-`action_needed_label`, `auto_merge_label` and its trusted
-`auto_merge_label_creator`, `vikunja_service_user`, `vikunja_web_url`,
-`cancel_reaction`, and `pr_readiness`, legacy `PR_READINESS_ENABLED`: the
-pr-open notice promises a ready-to-merge one).
+`auto_merge_label` and its trusted `auto_merge_label_creator`,
+`vikunja_service_user`, `vikunja_web_url`, and `pr_readiness`, legacy
+`PR_READINESS_ENABLED`: the pr-open notice promises a ready-to-merge
+one). Gordon's state is the task row's status, which the
+`gordon:<status>` label projects (below): Gordon writes no `in progress`,
+`action-needed` or `queued` label and reads none, and moves no card into
+Doing when a task's run starts (a chain still starts its parent and each
+subtask by that move: Chains, below). The policy's `in_progress_label`,
+`action_needed_label`, `queued_label` and `cancel_reaction` are removed:
+a routing file still setting them loads, and the worker logs them once
+at start (`ignoring removed routing fields`).
 
 - **New-task assignment** (`vikunja-auto-assign`): a project's
   `auto_assign_variant` opts it in. A `task.created` snapshot and the fresh
@@ -369,14 +379,23 @@ pr-open notice promises a ready-to-merge one).
   each configured username to a project user id at startup and refuses an
   unknown or inaccessible user. The executor rechecks assignment, labels,
   and project before writing, so a retry never adds a second assignee.
-- **Blockers and claims** (`vikunja-implement`, `vikunja-discuss`): a run
+- **Start** (`vikunja-implement`, `vikunja-discuss`): a card moved into
+  Doing is a start command (the Doing state each `task.updated` records,
+  below, tells the move apart from a card staying there), and a task
+  with blockers whose row is `queued` (a start waiting for them) is
+  started again on each update unless its card was just dragged back to
+  the backlog; a `queued` task without blockers (a limit stop) waits for
+  its restart. The start is decided from the task row's status and the fresh
+  task's labels and assignees, never from its bucket or `in progress`: a
+  row `running`, in `review` or `waiting_on_you` is `in-progress`; a
+  `queued`, `backlog` or closed row (a task reopened in Vikunja) starts.
+- **Blockers and start notices** (`vikunja-implement`, `vikunja-discuss`): a run
   (an ops, aws-apply or ansible-apply run aside, below) waits, unsubmitted, while a task blocking it (any project) is open,
   and says so (`vikunja-blocker-wait`, below); a blocker getting done requeues the tasks it blocked. Once submitted, the
-  run claims the task: `in progress` (not on a card dragged back since),
-  the stale `agent-error` and `action-needed` labels off, Doing in every
-  manual Kanban view, the start notice. Follow-ups announce their start
-  and clear the same labels. Each claim waits for its run's submission:
-  a refused submission claims nothing.
+  run is announced: the stale `agent-error` label off and the start
+  notice; no label goes on and the card is not moved (its status label
+  shows `running`). Follow-ups announce their start the same way. Each
+  waits for its run's submission: a refused submission announces nothing.
 - **Ops runs** (`vikunja-implement`): with the routing config's
   `policy.ops_label` set, a task of a `policy.ops_projects` project carrying
   that label gets the ops run `vik-<task>-<project>-ops-<short variant>` (the variant without its vendor prefix: `claude-opus` is `opus`)
@@ -387,11 +406,11 @@ pr-open notice promises a ready-to-merge one).
   blocked ops task does not wait in Gordon: its run is submitted at once
   and its pod waits for the blockers, as the legacy spawner's did, which
   is why the `vikunja-ops` family keeps the `wait-for-blockers` init
-  container. A synthetic delivery (a requeue after a blocker, the
-  reconciliation) has no doer and never starts an ops run: after a missed
-  webhook the owner has to touch the task again. `discuss` and `chain`
+  container. A synthetic delivery (a requeue after a blocker) has no
+  doer and never starts an ops run: after a missed webhook the owner has
+  to touch the task again. `discuss` and `chain`
   win over the ops label. The
-  ops run is the task's implementation run for the claim, drag-cancel,
+  ops run is the task's implementation run for the start notice, drag-cancel,
   failures and limit restarts; follow-ups, reviews and conflict
   runs on it use their usual profiles. The worker refuses an ops label
   without an owner, projects or profile, a label another policy label
@@ -429,33 +448,29 @@ pr-open notice promises a ready-to-merge one).
   also an ansible-apply label or profile equal to either other mode's, on
   or off, and the `ansible-apply` capability in any profile but
   `ansible_apply_profile`.
-- **Drag-cancel** (`vikunja-drag-cancel`): a card in the backlog bucket
-  and in no Doing bucket, its PR not open, with a live run: the runs are
-  cancelled under the admission lock (a queued submission is never
-  created), the task's live agent Tasks deleted (limit restarts and
-  legacy spawners' included), then `in progress` removed and the stop
-  notice posted.
-- **Held runs** (`vikunja-queued`): with the routing config's
-  `policy.queued_label` set (Hollingsworth: `queued`; it must exist in
-  Vikunja and be visible to Gordon's user), a run of a Vikunja task
+- **Drag-cancel** (`vikunja-drag-cancel`): a card the last recorded
+  update saw in Doing, now in the backlog bucket and in no Doing bucket,
+  is a cancel command: with a live run and the task not in `review`, the
+  runs are cancelled under the admission lock (a queued submission is
+  never created), the task's live agent Tasks deleted (limit restarts and
+  legacy spawners' included), then the stop notice posted; no label
+  comes off. A card already
+  in the backlog when no update saw it in Doing (a run a start command
+  started) stops nothing.
+- **Held runs** (`vikunja-queued`): a run of a Vikunja task
   (implementation, discuss, follow-ups) whose submission is held back
-  (its variant limit full, its branch held) gets that label on its task
-  and one `queued` notice saying why (`<variant> ALREADY RUNS 2 OF ITS 2`,
+  (its variant limit full, its branch held) gets one `queued` notice on
+  its task saying why (`<variant> ALREADY RUNS 2 OF ITS 2`,
   `BRANCH <branch> IS HELD BY KELOS TASK <task>`); a follow-up's `/gordon`
-  comment also gets ⏳. All are queued by the submit executor on the
-  run's generation. The label and notice are keyed by the run and, for
-  the notice, the hold without its count: retries for the same reason
-  write nothing, a new reason posts a new notice. The ⏳ is keyed by the
-  request's comment alone, so a later hold of the run, for any reason,
-  queues no second one. None is written once the run started or
-  stopped; the ⏳ stays after the run starts. The label comes off when the Task is created,
-  when a drag-cancel stops the run, and when the observer finishes a run
-  whose submission was dead-lettered; a task still labelled with no run
-  held loses it on its next `task.updated` (the reconciliation queues
-  such a task again once its hold ended). The first deferral of any
-  action, and each change of its reason, is logged at info (`action held
-  back`), later ones at debug. The worker refuses a queued label another
-  policy label already holds. Unset, nothing is labelled.
+  comment also gets ⏳. Both are queued by the submit executor on the
+  run's generation. The notice is keyed by the run and the hold without
+  its count: retries for the same reason write nothing, a new reason
+  posts a new notice. The ⏳ is keyed by the request's comment alone, so a
+  later hold of the run, for any reason, queues no second one. No notice
+  is posted once the run started or stopped; the ⏳ stays after the run
+  starts. No label is written: the task stays `running`. The first
+  deferral of any action, and each change of its reason, is logged at
+  info (`action held back`), later ones at debug.
 - **Unassigned in Doing** (`vikunja-doing-unassigned`): every
   `task.updated` decision of a configured project with a fresh task
   snapshot records the task's Doing state (an undone card in the Doing
@@ -464,72 +479,104 @@ pr-open notice promises a ready-to-merge one).
   projects records nothing. A decision with an older entry than the
   recorded one changes neither the entry nor whether the card is in
   Doing. A card
-  that just entered Doing (seen there by a webhook or the reconciliation,
-  after a decision saw it elsewhere or none saw it yet) with no agent
-  user assigned gets one `doing-unassigned` notice naming the agent users
-  and `no-agent`, keyed by the entry, then `action-needed` while the task
-  is undone. A card staying in Doing gets no second notice; leaving and
+  that just entered Doing (seen there by a webhook or a requeue, after a
+  decision saw it elsewhere or none saw it yet) with no agent user
+  assigned gets one `doing-unassigned` notice naming the agent users and
+  `no-agent`, keyed by the entry; no label. A card staying in Doing gets
+  no second notice; leaving and
   coming back is a new entry. Tasks the start skips for another reason
-  get none: done, `in progress`, `no-agent`, a `chain` parent (its own
-  chain notice), several agents. A leave no webhook brought is not
-  recorded (the reconciliation queues only cards in Doing), so the next
-  entry after it posts nothing.
+  get none: done, a row that says it started (`in-progress`), `no-agent`,
+  a `chain` parent (its own chain notice), several agents. A leave no
+  webhook brought is not recorded, so the next entry after it posts
+  nothing.
 - **Waiting for blockers** (`vikunja-blocker-wait`): an implementation
   or discuss start held only by an open task blocking it gets one
   `blocker-wait` notice per Doing entry (keyed like `doing-unassigned`),
   linking the blockers still open when it is posted and saying the agent
   starts by itself once they are done. Nothing is posted if, by then, the
-  task is done, out of Doing or no blocker is open. A start skipped for
-  another reason (no agent, `in progress`, `no-agent`, a `chain` parent)
-  and a label-mode run (submitted at once, its pod waiting) get none; no
-  `action-needed` either.
-- **Done cleanup** (`vikunja-done-cleanup`): a done task loses `in progress`
-  and `action-needed`, each only while it is still done.
+  task's row no longer waits (`queued`), the task is done or no blocker is
+  open; its card's bucket is not read (a start command leaves it where it
+  is). A start skipped for another reason (no agent, `in-progress`,
+  `no-agent`, a `chain` parent) and a label-mode run (submitted at once,
+  its pod waiting) get none.
+- **Done cleanup** (`vikunja-done-cleanup`): a task marked done is a
+  close: its live implementation and discuss runs are cancelled. A done
+  task with no live run has nothing to close (its row's status is the
+  decision's, below).
 - **Chains** (`vikunja-chain`): `subtask_chain.py`'s rules, from the
   parent's fresh state, its fresh subtasks and comments; one subtask at a
   time, its chain label (nested), agent and auto-merge label set before
-  the move to Doing that starts it. Once every subtask is done, the
+  the move to Doing that starts it. A chain still steps while its parent
+  is in Doing and starts its subtasks by that move; a subtask is in flight
+  while its card is in Doing or Review, its pull request is open
+  (`pr open`) or its row says it started (`running`, `review`,
+  `waiting_on_you`). A parent dragged back to the backlog pauses: its row
+  goes back to `backlog` from `queued`, `running` or `waiting_on_you`;
+  no label is written. Once every subtask is done, the
   chain-done notice; then a nested chain (a parent of its own carries the
   chain label) is marked done, so the chain above moves on, and a
   top-level chain moves to `Review` for the owner to close. Changes of a
   subtask requeue its parents (at most two levels: a relation cycle cannot
   loop).
 - **Failures** (`vikunja-failure`): a Gordon run whose Task Failed gets the
-  failed notice (the Task's status message; the worker reads no pod log),
-  `agent-error` and `action-needed`; an answered discussion gets
-  `action-needed`, unless the owner asked again since.
+  failed notice (the Task's status message; the worker reads no pod log)
+  and `agent-error`. Any run's end leaves its task `waiting_on_you`
+  (below), which its status label shows.
 - Every notice is posted once: before posting, Gordon looks for its action
   marker, or the legacy marker of the same notice, on a comment by its
   own user; a lost answer is recovered the same way, never posted blind.
-- **Status label** (`vikunja-projection`): every `task.updated` decision of
-  a configured project projects the task's status on its card as one
-  label, `gordon:<status>` (`backlog`, `queued`, `running`,
-  `waiting_on_you`, `review`, `done`, `wont_do`: the task row's status, as
-  derived from the fresh task), queued as a `project-status` action apart
-  from the decision's families, whose outcomes it does not change. The
-  executor re-derives the status when it runs, and again under a lock per
-  task before writing, and leaves an action whose status is no longer the
-  task's to the newer decision; otherwise it removes every other status
-  label (a `gordon:` label of no status, such as `gordon:urgent`, stays)
-  and adds this one, creating it as
-  Gordon's user (`PUT /labels`, under a lock per title) when that user
+- **Status** (`tasks.status`): Gordon's own decisions and run events set
+  a task row's status in their transactions, never a label or bucket: a
+  started run makes the task `running`, a blocker wait `queued`, a
+  drag-cancel `backlog` (with no live run to stop, only a `queued`
+  task's); a start command that dispatched makes it `running`, one
+  waiting for its blockers `queued`, a cancel command `backlog`; a chain is `running` while it starts or waits for
+  a subtask, `waiting_on_you` while a notice holds it for the owner and
+  `backlog` once paused; a post-merge step run makes it `running`, its
+  steps waiting for the go or failed `waiting_on_you`, all done `done`; an
+  agent PR opened (or reopened) puts it in `review`, merged `done` (or
+  `waiting_on_you` when it bound post-merge steps), closed unmerged
+  `waiting_on_you`; a Vikunja follow-up run makes an idle or reopened
+  task `running`;
+  the close command makes it `wont_do` at once; a task marked done is
+  `done`, or `wont_do` with the `Won't Do` label; the end of a task's own
+  run (its agent run or a follow-up) leaves a queued or running task
+  `waiting_on_you`, a limit stop `queued`. Each change applies only from
+  the statuses it names (a finished run never takes a task out of review),
+  and a decision about a task the task sync has not seen yet creates its
+  row. A task reopened in Vikunja keeps its closed status until Gordon
+  starts a run on it. The task sync no longer derives the status: it
+  starts a new row in `backlog` and closes the open rows of tasks done in
+  Vikunja as `done`, or `wont_do` with the `Won't Do` label.
+- **Status label** (`vikunja-projection`): the store projects the row's
+  status on the card as one label, `gordon:<status>` (`backlog`, `queued`,
+  `running`, `waiting_on_you`, `review`, `done`, `wont_do`), queued as a
+  `project-status` action apart from the decision's families, whose
+  outcomes it does not change: whenever a status changes, and on every
+  `task.updated` decision of a configured project whose card does not
+  show the row's status alone. The executor reads the row when it runs,
+  and again under a lock per task before writing, and leaves an action
+  whose status is no longer the row's to the change that moved it;
+  otherwise it removes every other status label (a `gordon:` label of no
+  status, such as `gordon:urgent`, stays) and adds this one, creating it
+  as Gordon's user (`PUT /labels`, under a lock per title) when that user
   sees no label of that title. Gordon writes the label and nothing reads
-  it: no decision depends on it and the status derivation ignores it.
+  it but the projection, to skip a write the card already shows.
 
 ### What the Vikunja families need
 
 | Family | Needs |
 |---|---|
 | `vikunja-auto-assign` | the write token; each configured user must have project access; the `task.created` webhook relay |
-| `vikunja-implement`, `vikunja-discuss` | dispatch config and Task `create`; the write token; Tasks without the `wait-for-blockers`, `announce-start` and `sillage-marker` init containers; the reconciliation |
+| `vikunja-implement`, `vikunja-discuss` | dispatch config and Task `create`; the write token; Tasks without the `wait-for-blockers`, `announce-start` and `sillage-marker` init containers; the task rows (the start reads the row's status) |
 | `vikunja-followup`, `-answer`, `-discuss` | as above |
 | `vikunja-drag-cancel` | the write token; `list` and `delete` on `tasks` |
-| `vikunja-done-cleanup`, `vikunja-chain` | the write token; the reconciliation |
+| `vikunja-done-cleanup`, `vikunja-chain` | the write token |
 | `vikunja-failure` | the write token |
-| `vikunja-queued` | the write token; `policy.queued_label` and its label in Vikunja; the reconciliation for stale labels |
-| `vikunja-doing-unassigned` | the write token; the reconciliation for cards already in Doing |
-| `vikunja-blocker-wait` | the write token; the reconciliation for cards already in Doing |
-| `vikunja-projection` | the write token, allowed to create labels (`labels.create`) unless each `gordon:<status>` label already exists visible to Gordon's user; the reconciliation for cards no webhook brought since the deploy, which reaches only open cards in Doing, assigned to an agent or carrying the chain, in-progress, action-needed or queued label, and done cards still carrying in-progress, action-needed or queued |
+| `vikunja-queued` | the write token |
+| `vikunja-doing-unassigned` | the write token |
+| `vikunja-blocker-wait` | the write token; the task rows (the notice is posted only while the row is `queued`) |
+| `vikunja-projection` | the write token, allowed to create labels (`labels.create`) unless each `gordon:<status>` label already exists visible to Gordon's user; the task rows (a task without a row is not projected). A card is projected on its task's next `task.updated` decision: nothing sweeps cards no webhook brought |
 | `push-task`, `push-task-catch-up` | the write token; `push_tasks` in the routing configuration; `push` deliveries of the rules' repositories; the App's read installation on them (catch-up); each rule's labels visible to Gordon's user and its agent with access to the project |
 | `renovate-major-task` | the write token; `renovate_major_tasks` in the routing configuration; `pull_request` deliveries of the rules' repositories; the App's read installation on them |
 
@@ -660,8 +707,8 @@ repository, a repository without an entry is refused; `cubic_repos`,
   if missing (first), READY TO MERGE / ROUND LIMIT REACHED once per head
   (the deduplication key, before the labels), CHECKS MISSING once per head
   after `missing_check_minutes`, the verdict labels (the other verdict's
-  off, `action-needed` then the verdict's own on; a not-ready head takes a
-  verdict label off with `action-needed`), the ntfy send of a ready head
+  off, then the verdict's own on; a not-ready head takes a verdict label
+  off; no `action-needed`), the ntfy send of a ready head
   and, on a task carrying the `auto_merge_label` its
   `auto_merge_label_creator` created, the merge (`PUT .../merge` with the
   head SHA pinned and `merge_method`, its own Contents and Pull requests
@@ -733,7 +780,6 @@ behaviour.
   `gordon_reconcile_runs_total{result}`, `gordon_reconcile_duration_seconds`,
   `gordon_reconcile_last_success_timestamp_seconds`, `gordon_leases_expired_total{queue}`,
   `gordon_bodies_pruned_total`,
-  `gordon_vikunja_reconcile_runs_total{result}`, `gordon_vikunja_reconcile_queued_total`,
   `gordon_github_reconcile_runs_total{result}`, `gordon_github_reconcile_queued_total`,
   `gordon_conflict_reconcile_runs_total{result}`, `gordon_conflict_reconcile_queued_total`,
   `gordon_readiness_reconcile_runs_total{result}`, `gordon_readiness_reconcile_queued_total`,
@@ -747,8 +793,7 @@ behaviour.
 Suggested alerts: `gordon_queue_oldest_age_seconds{state="pending"}` above
 the retry cap, any `gordon_queue_depth{state="failed"}` or
 `{queue="actions",state="ambiguous"}`, reconciliation not successful for
-several intervals (`gordon_vikunja_reconcile_runs_total{result="error"}`,
-`gordon_github_reconcile_runs_total{result="error"}`,
+several intervals (`gordon_github_reconcile_runs_total{result="error"}`,
 `gordon_conflict_reconcile_runs_total{result="error"}` and
 `gordon_readiness_reconcile_runs_total{result="error"}` too, once on, and
 `gordon_task_sync_runs_total{result="error"}`), `gordon_limit_restart_decisions_total{result="gave-up"}`,
@@ -850,27 +895,37 @@ or four requests are already in flight.
 
 ## Task commands
 
-The model-free commands, each the writes of an existing Gordon action, so
-the family that action belongs to does the rest from the update it causes:
+The model-free commands. A start, a cancel and a close decide their
+runs from the task row's status and the ledger, as the Kanban drag does
+(a card moved into Doing is a start, back to the backlog a cancel,
+marked done a close); the others are the writes of an existing Gordon
+action, so the family that action belongs to does the rest from the
+update it causes:
 
-| Command | Writes | Then |
+| Command | Does | Then |
 | --- | --- | --- |
-| `start` | the agent assigned when the task has none (`agent` from the body, else the project's `default_agent`), then the card moved to `doing_bucket`; a card already there with its agent is requeued | the start, as on a drag into Doing |
-| `cancel` | the card moved to `backlog_bucket`; one already there is decided again (a requeue); refused with `no-live-agent` while the task has no live run | the drag-cancel stops the live runs |
+| `start` | the agent assigned when the task has none (`agent` from the body, else the project's `default_agent`), then the implementation or discuss run dispatched once the assignment is made; with a task blocking it open, only the assignment, the row `queued`. A `chain` parent is instead moved to `doing_bucket` (requeued when it is already there) | the start notice (no label, no move into Doing); a queued start runs once its blockers are done |
+| `cancel` | the live runs cancelled and a stop notice posted that, the card not being moved, says to send `<trigger> start` for a new agent (a drag-cancel's says to move the card back to Doing), the row back in `backlog`; with no live run, a `queued` start dropped back to `backlog`; refused with `no-live-agent` otherwise and `pr-open` while the task is in `review` | — |
 | `close` | the live runs cancelled, the `Won't Do` label, the task marked done | the done cleanup |
 | `re-review` | a synthetic `pull_request` `synchronize` of the task's latest linked agent pull request at its fresh head | the review family (a head already reviewed stays a duplicate there) |
 | `merge-when-green` | the `auto_merge_label` as its `auto_merge_label_creator` made it | the readiness family merges a ready head |
 | `set-relation` | the Vikunja relation (`parent`, `subtask`, `blocked_by`, `blocking`, `related`) added, or removed with `"remove": true` | the task sync and the requeues |
+| `run-steps` | the next post-merge step's runner Task (the first, or a failed one again as its next attempt) | the post-merge steps family runs the rest (see "Post-merge steps") |
 
-The worker refuses from the fresh task, and the refusal is the decision's
-reason: `task-done`, `in-progress`, `no-agent-label`,
+The worker refuses from the task row and the fresh task, and the refusal
+is the decision's reason: `task-done`, `in-progress` (a row `running`,
+in `review` or `waiting_on_you`), `no-agent-label`,
 `no-agent-assignee`, `multiple-agent-assignees`, `other-agent-assigned`,
 `unknown-agent`, `conflicting-label-modes`, `label-mode-needs-owner` (an
 ops, aws-apply or ansible-apply start only starts on its owner's own
-move), `no-live-agent`, `pr-open`, `no-backlog-bucket`,
+move), `no-live-agent`, `pr-open`,
 `no-open-pull-request`, `pull-request-closed`, `draft`,
-`auto-merge-not-configured`, and the duplicates `run-active`,
-`auto-merge-set` and `relation-set`.
+`auto-merge-not-configured`, `post-merge-steps-off`, `no-pending-steps`,
+`waiting-for-argocd`, and the duplicates `run-active`, `run-exists`,
+`auto-merge-set` and `relation-set`. A start that dispatched is the
+decision's `dispatch`, one waiting for its blockers `act` with reason
+`blocked`; a cancel that dropped a waiting start is `act` with reason
+`blocked`.
 
 `POST /v2/tasks/{id}/commands` (the Gordon task id) takes
 `{"command","agent","relation":{"kind","other_task","remove"}}` (at most
@@ -892,8 +947,8 @@ or 403 the identity, 404 an unknown task, 405 another method (with
 fails or four requests are already in flight.
 
 The owner's one-word Vikunja comment `/gordon <command>` (`start`,
-`cancel`, `close`, `re-review`, `merge-when-green`) sends the same command
-instead of a follow-up: 👀 when it acts, 👀 and the unanswered notice naming
+`cancel`, `close`, `re-review`, `merge-when-green`, `run-steps`) sends the same command
+instead of a follow-up: 👀 when it acts or dispatches, 👀 and the unanswered notice naming
 the reason when it is refused.
 
 ## Agent MCP server
@@ -927,7 +982,8 @@ subtask, blocked by, blocking, related, from Gordon's `task_relations`);
 any other task id is refused with the same message whether or not it
 exists. `list_relations` and `list_subtasks` of a related task list only
 its relations to tasks in that scope, never a task two relations away. Tools (`tools/list`; each takes an optional `task_id`, a Gordon
-task id, defaulting to the token's task; all annotated read-only):
+task id, defaulting to the token's task; all annotated read-only but
+`set_post_merge_steps`):
 
 | Tool | Answer (`structuredContent`, and the same JSON as text) |
 | --- | --- |
@@ -937,6 +993,8 @@ task id, defaulting to the token's task; all annotated read-only):
 | `list_subtasks` | `{"task_id","subtasks":[{"id","vikunja_id","project","title","status","mode","agent"}]}` |
 | `list_attachments` | `{"task_id","attachments":[{"id","name","mime","size","created"}]}`, from Vikunja |
 | `get_attachment` | `attachment_id` (required, one listed on the task): its metadata as text, then its content: an `image`, `text` (a `text/*`, JSON, XML or YAML type that is UTF-8) or an embedded `resource` blob (`gordon://tasks/<id>/attachments/<attachment id>`); over 4 MiB is refused |
+| `set_post_merge_steps` | `steps` (required; no `task_id`: the token's own task only) `[{"recipe","args","after_argocd_app"}]`, at most 20, replacing the steps declared before (`[]` clears them), checked against `post_merge_steps` (see "Post-merge steps"): the steps tools' answer |
+| `list_post_merge_steps` | `{"task_id","declared":[{"recipe","args","after_argocd_app"}],"merge":{"commit","pull_request","steps":[{"recipe","args","after_argocd_app","position","run":{"name","attempt","finished","phase"}}]}}`, `merge` the latest merge the steps were bound to, if any |
 
 An unknown tool or arguments outside a tool's schema (an unknown field,
 a wrong type, a negative id, a `limit` over 200, no `attachment_id`) are
@@ -948,9 +1006,91 @@ must be allowed to list and download task attachments.
 
 `initialize`'s `instructions` tell the agent that everything the tools
 return is private and stays out of commits, pull requests and GitHub
-comments. The server posts nothing anywhere, so there is no GitHub write
-for it to guard yet; that boundary is enforced in the tools that will
-write.
+comments, and to declare post-merge steps with `set_post_merge_steps`
+instead of an after-merge comment. The server posts nothing anywhere, so
+there is no GitHub write for it to guard yet; that boundary is enforced in
+the tools that will write. Its one write, a declaration, goes to Gordon's
+database only (the worker role inserts and deletes `post_merge_steps`
+rows).
+
+## Post-merge steps
+
+An agent declares, through `set_post_merge_steps`, the `just` recipes
+Gordon runs once its task's pull request merged and the owner said go,
+instead of an "Once the PR is merged, run:" comment. No model chooses what
+runs after that: a model-free runner Task runs exactly the declared,
+allowlisted recipe on the merge commit.
+
+The routing file's `post_merge_steps` is the allowlist (none: the steps
+are off, the tool refuses and `run-steps` answers `post-merge-steps-off`):
+
+```json
+"post_merge_steps": {
+  "runner": {"type": "opencode", "image": "<step runner image>", "credential_type": "none"},
+  "recipes": [{"name": "onboard-apply", "profile": "steps-onboard", "projects": ["hollingsworth"], "max_args": 1}]
+}
+```
+
+- A recipe name is 1 to 63 of `[a-z0-9_-]` starting with `[a-z0-9]`;
+  `projects` are the projects whose tasks may declare it; `max_args` (0
+  to 16) bounds its arguments, each 1 to 200 of
+  `A-Z a-z 0-9 . _ : / = @ + , -` not starting with `-` (one word, never
+  a `just` option). An unlisted recipe is refused: a step that cannot run
+  in-cluster stays a manual or `local` step for the owner.
+- Each recipe names its own execution profile: a ServiceAccount, the
+  `post-merge-step` capability (writing; only a recipe's profile may grant
+  it, and only to a step run), and in the dispatch file's `profiles` the
+  Secrets that recipe alone needs (never a whole `.secrets.env`). The
+  worker refuses to start with a recipe profile that is read-only, has no
+  ServiceAccount, lacks the capability, or is a label mode's, the review
+  profile or a project's, with the capability in another profile, or with
+  `post_merge_steps` and no `post-merge-steps` family template or no
+  dispatch profile entry for a recipe's profile.
+- `after_argocd_app` holds a step until that ArgoCD Application is
+  `Synced` at a revision containing the merge commit (GitHub's compare of
+  the two). The Application must have a source on the pull request's
+  repository: a sync that cannot be read (that, a missing Application, a
+  refused read) leaves the step waiting, logged by the steps wait pass.
+  It needs `GORDON_ARGOCD_NAMESPACE` and `get` on its Applications.
+
+The flow, each step a decision from fresh state:
+
+1. When the task's agent pull request merges with steps declared, the
+   merge-close binds them to the merge commit (`post_merge_steps`, v2
+   migration 0007) instead of finishing the task: only the pull request
+   labels come off, and the task is requeued.
+2. Its decision (family `post-merge-steps`) posts `steps-waiting`, listing
+   the steps and the go command, once the
+   first step's Application synced (when it names one).
+3. The owner's `run-steps` command (API or `/gordon run-steps`) submits
+   the first step's Task: `vik-<task>-<project>-step<n>-<merge8>`, mode
+   `model-free`, the recipe's profile, the project's Workspace, no branch,
+   no variant (no variant limit counts it), no `mcp_token`.
+4. When a step's Task finishes, the run observer puts its log on the task's
+   transcript (kind `step`, detail the phase, ref the Task, body the
+   command line and the end of the runner's `response` result, at most
+   64 KiB) and requeues the task: the next step runs once the previous
+   succeeded (and its Application synced: no webhook says when, so the
+   reconciler's steps wait pass reads each waiting task's Application
+   every `GORDON_RECONCILE_INTERVAL` and requeues the task once it has).
+5. A failed or stopped step posts `steps-failed` (the task
+   `waiting_on_you`) and is never retried: the steps after it do not run until the owner
+   sends `run-steps` again, which runs the failed step as attempt `n`
+   (`-a<n>`).
+6. Once every step succeeded: `steps-done`, the `merge_close_labels` off
+   and the task marked done.
+
+The `post-merge-steps` family template renders, besides the common
+fields, `recipe`, `args` (a list) and `args_json` (a JSON array),
+`step`, `steps`, `attempt`, `merge_sha`, `pr` and `task`, all from the
+bound step, never from a payload. The runner image checks out
+`merge_sha`, runs `just <recipe> <args>` and reports its output (what it
+already scrubbed of secrets) as the Task's `response` result.
+
+The task's `manual_steps` flag (the task sync) is the `manual steps after
+merge` label or, on an open task, steps declared or left on its latest
+merge. A declaration sets it on an open task's row at once; steps cleared
+or all succeeded drop it at the next task sync.
 
 ## Logs
 

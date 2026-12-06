@@ -1,5 +1,5 @@
 {
-  "description": "A card in To-Do whose run already finished stops nothing and keeps its label.",
+  "description": "A card dragged from Doing to To-Do whose run already finished stops nothing and keeps its label; its task waiting on the owner stays so.",
   "delivery": {
     "source": "vikunja",
     "body": {
@@ -52,6 +52,19 @@
         "family": "vikunja-implement",
         "task_id": 4122
       }
+    ],
+    "doing": [
+      {
+        "task_id": 4122,
+        "entry": 1,
+        "in_doing": true
+      }
+    ],
+    "tasks": [
+      {
+        "task_id": 4122,
+        "status": "waiting_on_you"
+      }
     ]
   },
   "expect": {
@@ -74,21 +87,23 @@
     ],
     "doing": {
       "task_id": 4122,
-      "entry": 0,
+      "entry": 1,
       "in_doing": false
     },
-    "projection": {
-      "family": "vikunja-projection",
-      "project": "hollingsworth",
-      "outcome": "act",
-      "actions": [
-        {
-          "key": "project-status:vikunja/task/4122:running",
-          "kind": "project-status",
-          "target": "vikunja/task/4122",
-          "value": "running"
-        }
-      ]
+    "status_change": {
+      "task_id": 4122,
+      "status": "backlog",
+      "from": [
+        "queued"
+      ],
+      "seed": {
+        "project": "hollingsworth",
+        "title": "",
+        "mode": "implement"
+      }
+    },
+    "card": {
+      "task_id": 4122
     }
   }
 }

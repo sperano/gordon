@@ -87,21 +87,6 @@ func (s *Store) RunInfo(ctx context.Context, name string) (RunInfo, error) {
 	return r, err
 }
 
-// NewerRun reports whether a run of the same Vikunja task in one of
-// families was created after the named run: the owner asked again since.
-func (s *Store) NewerRun(ctx context.Context, name string, families []run.Family) (bool, error) {
-	fs := make([]string, len(families))
-	for i, f := range families {
-		fs[i] = string(f)
-	}
-	var newer bool
-	err := s.pool.QueryRow(ctx, `SELECT EXISTS (SELECT 1 FROM runs o, runs r
-		WHERE r.name = $1 AND o.name <> r.name AND o.family = ANY($2)
-		  AND o.identity->>'task_id' = r.identity->>'task_id' AND o.created_at > r.created_at)`,
-		name, fs).Scan(&newer)
-	return newer, err
-}
-
 // QueueRunActions queues a run generation's lifecycle actions (its
 // failure notice and labels) on its inbox row, each key at most once.
 func (s *Store) QueueRunActions(ctx context.Context, inboxID int64, family run.Family, project string, actions []action.Action) error {

@@ -1,5 +1,5 @@
 {
-  "description": "An owner follow-up on a task flagged for the owner clears action-needed and agent-error once its run is submitted, and announces it.",
+  "description": "An owner follow-up on a task whose run ended (its row waiting on the owner) clears agent-error once its run is submitted, and announces it; action-needed is neither read nor written.",
   "delivery": {
     "source": "vikunja",
     "body": {
@@ -55,7 +55,14 @@
       ]
     }
   },
-  "ledger": {},
+  "ledger": {
+    "tasks": [
+      {
+        "task_id": 4140,
+        "status": "waiting_on_you"
+      }
+    ]
+  },
   "expect": {
     "outcome": "dispatch",
     "delivery_key": "vikunja/comment/91000",
@@ -119,13 +126,6 @@
             "after": "submit-task:kelos/kelos-agents/vik-4140-hollingsworth-followup-cmt91000"
           },
           {
-            "key": "remove-label:vikunja/task/4140:action-needed",
-            "kind": "remove-label",
-            "target": "vikunja/task/4140",
-            "value": "action-needed",
-            "after": "submit-task:kelos/kelos-agents/vik-4140-hollingsworth-followup-cmt91000"
-          },
-          {
             "key": "post-notice:vikunja/task/4140:start:vik-4140-hollingsworth-followup-cmt91000",
             "kind": "post-notice",
             "target": "vikunja/task/4140",
@@ -135,6 +135,22 @@
           }
         ]
       }
-    ]
+    ],
+    "status_change": {
+      "task_id": 4140,
+      "status": "running",
+      "from": [
+        "backlog",
+        "queued",
+        "waiting_on_you",
+        "done",
+        "wont_do"
+      ],
+      "seed": {
+        "project": "hollingsworth",
+        "title": "",
+        "mode": "implement"
+      }
+    }
   }
 }

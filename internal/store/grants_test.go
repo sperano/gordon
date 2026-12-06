@@ -9,6 +9,7 @@ import (
 	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgconn"
 	"github.com/sperano/gordon/internal/event"
+	"github.com/sperano/gordon/internal/profile"
 	"github.com/sperano/gordon/internal/route"
 	"github.com/sperano/gordon/internal/store"
 	"github.com/sperano/gordon/internal/store/storetest"
@@ -510,7 +511,7 @@ func waitForLockWaiters(t *testing.T, conn *pgx.Conn, errs <-chan error) {
 }
 
 // TestGrantWorkerSyncsTasks: the worker writes, closes and reads task
-// rows and replaces their relations, but never changes a row's ids,
+// rows, seeds and changes their status, and replaces their relations, but never changes a row's ids,
 // deletes a task or rewrites a relation; the receiver reads only a task's
 // ids (TestTranscriptGrants), no other column and no relation.
 func TestGrantWorkerSyncsTasks(t *testing.T) {
@@ -529,7 +530,7 @@ func TestGrantWorkerSyncsTasks(t *testing.T) {
 	if _, err := ws.SyncTasks(ctx, rows, parent); err != nil {
 		t.Fatalf("worker SyncTasks: %v", err)
 	}
-	rows[0].Status = store.StatusReview
+	rows[0].Title = "Renamed"
 	if n, err := ws.SyncTasks(ctx, rows, nil); n != 1 || err != nil {
 		t.Fatalf("worker SyncTasks of a change and a removed relation = %d, %v", n, err)
 	}
@@ -541,6 +542,18 @@ func TestGrantWorkerSyncsTasks(t *testing.T) {
 	}
 	if _, err := ws.SyncTasks(ctx, rows, parent); err != nil {
 		t.Fatalf("worker SyncTasks: %v", err)
+	}
+	id := accept(t, owner, "k")
+	seeded := route.Decision{StatusChange: &route.StatusChange{TaskID: 7, Status: route.StatusRunning,
+		Seed: &route.TaskSeed{Project: "gordon", Title: "T", Mode: profile.ModeImplement}}}
+	if _, err := ws.Complete(ctx, claimOne(t, ws, "w").Lease, seeded); err != nil {
+		t.Fatalf("worker Complete of a seeded status change: %v", err)
+	}
+	if err := ws.ChangeRunStatus(ctx, id, route.StatusChange{TaskID: 2, Status: route.StatusWaitingOnYou}); err != nil {
+		t.Fatalf("worker ChangeRunStatus: %v", err)
+	}
+	if n := count(t, dbURL, `SELECT count(*) FROM tasks WHERE (vikunja_id, status) IN ((7, 'running'), (2, 'waiting_on_you'))`); n != 2 {
+		t.Fatalf("%d rows changed by the worker's status writes, want 2", n)
 	}
 	conn, err := pgx.Connect(ctx, storetest.WithUser(t, dbURL, worker, rolePassword))
 	if err != nil {

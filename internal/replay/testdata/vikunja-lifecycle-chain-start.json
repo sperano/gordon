@@ -106,12 +106,6 @@
         "outcome": "act",
         "actions": [
           {
-            "key": "add-label:vikunja/task/4300:in progress",
-            "kind": "add-label",
-            "target": "vikunja/task/4300",
-            "value": "in progress"
-          },
-          {
             "key": "assign:vikunja/task/4301:claude-opus",
             "kind": "assign",
             "target": "vikunja/task/4301",
@@ -148,18 +142,22 @@
       "entry": 1,
       "in_doing": true
     },
-    "projection": {
-      "family": "vikunja-projection",
-      "project": "hollingsworth",
-      "outcome": "act",
-      "actions": [
-        {
-          "key": "project-status:vikunja/task/4300:running",
-          "kind": "project-status",
-          "target": "vikunja/task/4300",
-          "value": "running"
-        }
-      ]
+    "status_change": {
+      "task_id": 4300,
+      "status": "running",
+      "from": [
+        "backlog",
+        "queued",
+        "waiting_on_you"
+      ],
+      "seed": {
+        "project": "hollingsworth",
+        "title": "",
+        "mode": "implement"
+      }
+    },
+    "card": {
+      "task_id": 4300
     }
   }
 }

@@ -1,0 +1,112 @@
+package store
+
+import (
+	"context"
+	"errors"
+
+	"github.com/jackc/pgx/v5"
+	"github.com/sperano/gordon/internal/action"
+	"github.com/sperano/gordon/internal/profile"
+	"github.com/sperano/gordon/internal/route"
+	"github.com/sperano/gordon/internal/run"
+)
+
+// taskModes maps the mode a task's start runs in to its task mode.
+var taskModes = map[profile.Mode]TaskMode{
+	profile.ModeImplement:    ModeDo,
+	profile.ModeDiscuss:      ModeDiscuss,
+	profile.ModeOps:          ModeOps,
+	profile.ModeAWSApply:     ModeAWSApply,
+	profile.ModeAnsibleApply: ModeAnsibleApply,
+}
+
+// ModeOf is the task mode of start mode m: do for a mode no task starts
+// in, so a row is never refused for its mode.
+func ModeOf(m profile.Mode) TaskMode {
+	if mode, ok := taskModes[m]; ok {
+		return mode
+	}
+	return ModeDo
+}
+
+// recordStatus writes the decision's status change, then queues the
+// projection of the row's status (projectStatus); it returns the
+// projection queued, nil for none.
+func recordStatus(ctx context.Context, tx pgx.Tx, inboxID int64, dec route.Decision) (*route.FamilyDecision, error) {
+	changed, err := changeStatus(ctx, tx, dec)
+	if err != nil {
+		return nil, err
+	}
+	return projectStatus(ctx, tx, inboxID, dec, changed)
+}
+
+// changeStatus writes the decision's status change, if any, and reports
+// whether the row's status changed.
+func changeStatus(ctx context.Context, tx pgx.Tx, dec route.Decision) (bool, error) {
+	if dec.StatusChange == nil {
+		return false, nil
+	}
+	return applyStatus(ctx, tx, dec.StatusChange)
+}
+
+// projectStatus queues the projection of the row's status when it
+// changed or the decision's card shows another (a task without a row
+// projects nothing); it returns the projection queued, nil for none. The
+// card and the change name one task: a task.updated decision's.
+func projectStatus(ctx context.Context, tx pgx.Tx, inboxID int64, dec route.Decision, changed bool) (*route.FamilyDecision, error) {
+	var task int64
+	shown := ""
+	switch {
+	case dec.Card != nil:
+		task, shown = dec.Card.TaskID, dec.Card.Shown
+	case changed:
+		task = dec.StatusChange.TaskID
+	default:
+		return nil, nil
+	}
+	var project, status string
+	err := tx.QueryRow(ctx, `SELECT project, status FROM tasks WHERE vikunja_id = $1`, task).Scan(&project, &status)
+	if errors.Is(err, pgx.ErrNoRows) || (err == nil && status == shown) {
+		return nil, nil
+	}
+	if err != nil {
+		return nil, err
+	}
+	fd := &route.FamilyDecision{Family: run.VikunjaProjection, Project: project, Outcome: route.Act,
+		Actions: []action.Action{action.New(action.ProjectStatus, action.VikunjaTask(task), status)}}
+	return fd, insertActions(ctx, tx, inboxID, fd)
+}
+
+// applyStatus sets the task row's status to c's when the row's is one of
+// c.From (any when empty), or creates the row in that status from c.Seed
+// when the task has none (its agent and effort its project's defaults);
+// it reports whether the row's status changed.
+func applyStatus(ctx context.Context, tx pgx.Tx, c *route.StatusChange) (bool, error) {
+	if s := c.Seed; s != nil {
+		tag, err := tx.Exec(ctx, `INSERT INTO tasks (vikunja_id, project, title, status, mode, agent, effort)
+			SELECT $1, $2, $3, $4, $5, ps.default_agent, ps.default_effort
+			FROM (SELECT $2::text AS project) p LEFT JOIN project_settings ps ON ps.project = p.project
+			ON CONFLICT (vikunja_id) DO NOTHING`, c.TaskID, s.Project, s.Title, c.Status, string(ModeOf(s.Mode)))
+		if err != nil || tag.RowsAffected() > 0 {
+			return err == nil, err
+		}
+	}
+	from := c.From
+	if from == nil {
+		from = []string{}
+	}
+	tag, err := tx.Exec(ctx, `UPDATE tasks SET status = $2, updated_at = now()
+		WHERE vikunja_id = $1 AND status <> $2 AND (cardinality($3::text[]) = 0 OR status = ANY($3))`,
+		c.TaskID, c.Status, from)
+	return err == nil && tag.RowsAffected() > 0, err
+}
+
+// ChangeRunStatus writes a status change a run's end makes (no decision
+// carries it), with the projection of the new status queued on the run
+// generation's inbox row when the status changed.
+func (s *Store) ChangeRunStatus(ctx context.Context, inboxID int64, c route.StatusChange) error {
+	return pgx.BeginFunc(ctx, s.pool, func(tx pgx.Tx) error {
+		_, err := recordStatus(ctx, tx, inboxID, route.Decision{StatusChange: &c})
+		return err
+	})
+}
