@@ -23,6 +23,7 @@
 //     notask-<workspace>-<reviewer>-<pr>-<sha8>
 //   - conflict: vik-<task>-<workspace>-conflict-<pr>-<base8>-<head8>, else
 //     notask-<hash8>-conflict-<pr>-<base8>-<head8>
+//   - post-merge step: vik-<task>-<project>-step<n>-<merge8>[-a<attempt>]
 //
 // ShortVariant drops a variant's vendor prefix, FollowUpKindCode names a
 // request kind by three letters, and the common reviewer, pr-challenger,
@@ -102,6 +103,12 @@ const (
 	// (`gordon:<status>`), the projection of its status that nothing
 	// reads: a model-free write with no legacy implementation.
 	VikunjaProjection Family = "vikunja-projection"
+	// PostMergeSteps runs a task's declared post-merge steps once its pull
+	// request merged and the owner said go: one model-free runner Task
+	// per step, in order, stopping at the first failure; its model-free
+	// writes announce the steps waiting for the go, a failure and the
+	// end. No legacy implementation.
+	PostMergeSteps Family = "post-merge-steps"
 )
 
 // Families lists every family the router decides, in a stable order.
@@ -110,7 +117,7 @@ var Families = []Family{
 	VikunjaFollowUpDiscuss, PRFollowUp, PRReview, PROpen, MergeClose,
 	VikunjaDragCancel, VikunjaDoneCleanup, VikunjaChain, VikunjaFailure, VikunjaAutoAssign,
 	PRConflict, LimitRestart, PRReadiness, VikunjaQueued, VikunjaDoingUnassigned,
-	VikunjaBlockerWait, PushTask, PushTaskCatchUp, TaskCommand, VikunjaProjection,
+	VikunjaBlockerWait, PushTask, PushTaskCatchUp, TaskCommand, VikunjaProjection, PostMergeSteps,
 }
 
 // AgentFamilies are the families whose runs work on a Vikunja task as its
@@ -163,6 +170,11 @@ type Identity struct {
 	// mode: the task's implementation run, named
 	// vik-<task>-<project>-ansible-apply-<short variant>.
 	AnsibleApply bool `json:"ansible_apply,omitempty"`
+	// Step is a PostMergeSteps run's step, from 1, and Attempt its
+	// attempt, from 1 (a step run again after it failed); HeadSHA is the
+	// merge commit it runs on.
+	Step    int `json:"step,omitempty"`
+	Attempt int `json:"attempt,omitempty"`
 }
 
 // agentNamePrefix starts the name of a run tied to a Vikunja task by its
@@ -197,6 +209,7 @@ const (
 	discussNameKind      = "discuss"
 	followUpNameKind     = "followup"
 	conflictNameKind     = "conflict"
+	stepNameKind         = "step"
 )
 
 // commonReviewerName and commonReviewerCode shorten the common reviewer's
@@ -262,9 +275,21 @@ func (i Identity) baseName(suffix string) string {
 		return i.reviewName(suffix)
 	case PRConflict:
 		return i.conflictName(suffix)
+	case PostMergeSteps:
+		return i.stepName()
 	default:
 		return ""
 	}
+}
+
+// stepName is vik-<task>-<project>-step<n>-<merge8>, with -a<attempt>
+// from the second attempt on.
+func (i Identity) stepName() string {
+	name := i.taskName(fmt.Sprintf("%s%d", stepNameKind, i.Step), short(i.HeadSHA))
+	if i.Attempt > 1 {
+		name += fmt.Sprintf("-a%d", i.Attempt)
+	}
+	return name
 }
 
 // implKind is an implementation run's action word: its label mode's,

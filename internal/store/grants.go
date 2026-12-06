@@ -27,7 +27,7 @@ type Roles struct {
 // GitHub delivery with the synthetic header), and it updates only the queue
 // bookkeeping and the body (pruning).
 var workerTables = []string{"decisions", "requests", "runs", "actions", "run_completions", "doing_entries",
-	"tasks", "task_relations", "project_settings", "task_pull_requests", "transcript_entries"}
+	"tasks", "task_relations", "project_settings", "task_pull_requests", "transcript_entries", "post_merge_steps"}
 
 // workerUpdates are the columns the worker may update in each of
 // workerTables; a table it never updates (decisions) has no entry. A
@@ -42,6 +42,9 @@ var workerUpdates = map[string]string{
 	"doing_entries": "entry, in_doing, updated_at",
 	// The task sync rewrites a task row's fields, never its ids.
 	"tasks": "project, title, status, mode, agent, effort, flag_local, flag_manual_steps, updated_at",
+	// A merge binds a task's declared steps; their recipe, arguments and
+	// position are fixed once declared.
+	"post_merge_steps": "merge_sha, repository, pr_number, bound_at",
 	// project_settings has no entry: the worker seeds and reads them, the
 	// receiver's /v2/ API edits them. task_pull_requests and
 	// transcript_entries have none either: a link and an entry are fixed
@@ -49,8 +52,9 @@ var workerUpdates = map[string]string{
 }
 
 // workerDeletes are the tables of workerTables the worker may delete
-// from: a task relation removed upstream goes, the rest is history.
-var workerDeletes = []string{"task_relations"}
+// from: a task relation removed upstream goes, and so do the declared
+// post-merge steps a new declaration replaces; the rest is history.
+var workerDeletes = []string{"task_relations", "post_merge_steps"}
 
 // gordonTables are every table the schema has: a role's grants on them
 // are revoked before its mode's are applied.

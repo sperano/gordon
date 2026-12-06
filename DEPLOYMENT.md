@@ -93,6 +93,7 @@ client address to `X-Forwarded-For` (nginx `$proxy_add_x_forwarded_for`).
 | `GORDON_KELOS_TOKEN_FILE` | the pod's ServiceAccount token | re-read per request (projected tokens rotate) |
 | `GORDON_KELOS_CA_FILE` | the pod's ServiceAccount `ca.crt` | CA bundle trusted for the API server; an empty value is the same as unset |
 | `GORDON_KELOS_BUSY_DELAY` | `30s` | wait of a submission deferred by a full variant limit, a held branch or a timed-out wait for the admission lock |
+| `GORDON_ARGOCD_NAMESPACE` | empty (off) | where the worker reads ArgoCD Applications (`get` on `applications.argoproj.io`), through the Kubernetes API, token and CA above, for the post-merge steps that wait for a sync; off, such a step cannot be declared |
 | `GORDON_VIKUNJA_WRITE_TOKEN_FILE` | required | the token the Vikunja lifecycle writes with (labels, buckets, assignees, reactions, comments), Gordon Cole's (`policy.vikunja_service_user`): only that user's comments count as Gordon's notices. The worker is also refused with an empty `policy.vikunja_service_user`, `policy.vikunja_web_url` or `policy.cancel_reaction`. Re-read per request, so a rotated Secret applies without a restart |
 | `GORDON_VIKUNJA_RECONCILE_INTERVAL` | `0` (off) | pace of the Vikunja reconciliation: every open task of the configured projects (and every done one still labelled `in progress`, `action-needed` or `policy.queued_label`) whose state the router may act on is queued as a synthetic `task.updated`, once per state; owner `/gordon` (and, with `policy.implicit_requests`, implicit) comments of the window that no delivery brought are queued too. Needs a read token that may list tasks (`tasks.read_all`). Also paces the task sync, which writes the typed `tasks` rows and their relations from the same open tasks' labels, buckets and assignees (and reads, one by one, at most 25 open rows a pass that the listing no longer has, each pass starting after the last row the previous one read). One replica runs a pass at a time: a replica whose interval comes while another's pass runs skips it |
 | `GORDON_FOLLOWUP_LOOKBACK`, `GORDON_FOLLOWUP_REDISPATCH_AFTER` | `12h`, `2m` | the window of the owner requests the reconciliation recovers: older than the second (the webhook may still be on its way), younger than the first |
@@ -840,6 +841,7 @@ the family that action belongs to does the rest from the update it causes:
 | `re-review` | a synthetic `pull_request` `synchronize` of the task's latest linked agent pull request at its fresh head | the review family (a head already reviewed stays a duplicate there) |
 | `merge-when-green` | the `auto_merge_label` as its `auto_merge_label_creator` made it | the readiness family merges a ready head |
 | `set-relation` | the Vikunja relation (`parent`, `subtask`, `blocked_by`, `blocking`, `related`) added, or removed with `"remove": true` | the task sync and the requeues |
+| `run-steps` | the next post-merge step's runner Task (the first, or a failed one again as its next attempt), and `action_needed_label` off | the post-merge steps family runs the rest (see "Post-merge steps") |
 
 The worker refuses from the fresh task, and the refusal is the decision's
 reason: `task-done`, `in-progress`, `no-agent-label`,
@@ -848,7 +850,8 @@ reason: `task-done`, `in-progress`, `no-agent-label`,
 ops, aws-apply or ansible-apply start only starts on its owner's own
 move), `no-live-agent`, `pr-open`, `no-backlog-bucket`,
 `no-open-pull-request`, `pull-request-closed`, `draft`,
-`auto-merge-not-configured`, and the duplicates `run-active`,
+`auto-merge-not-configured`, `post-merge-steps-off`, `no-pending-steps`,
+`waiting-for-argocd`, and the duplicates `run-active`, `run-exists`,
 `auto-merge-set` and `relation-set`.
 
 `POST /v2/tasks/{id}/commands` (the Gordon task id) takes
@@ -872,7 +875,7 @@ file is unreadable, the database fails or four requests are already in
 flight.
 
 The owner's one-word Vikunja comment `/gordon <command>` (`start`,
-`cancel`, `close`, `re-review`, `merge-when-green`) sends the same command
+`cancel`, `close`, `re-review`, `merge-when-green`, `run-steps`) sends the same command
 instead of a follow-up: 👀 when it acts, 👀 and the unanswered notice naming
 the reason when it is refused.
 
@@ -907,7 +910,8 @@ subtask, blocked by, blocking, related, from Gordon's `task_relations`);
 any other task id is refused with the same message whether or not it
 exists. `list_relations` and `list_subtasks` of a related task list only
 its relations to tasks in that scope, never a task two relations away. Tools (`tools/list`; each takes an optional `task_id`, a Gordon
-task id, defaulting to the token's task; all annotated read-only):
+task id, defaulting to the token's task; all annotated read-only but
+`set_post_merge_steps`):
 
 | Tool | Answer (`structuredContent`, and the same JSON as text) |
 | --- | --- |
@@ -917,6 +921,8 @@ task id, defaulting to the token's task; all annotated read-only):
 | `list_subtasks` | `{"task_id","subtasks":[{"id","vikunja_id","project","title","status","mode","agent"}]}` |
 | `list_attachments` | `{"task_id","attachments":[{"id","name","mime","size","created"}]}`, from Vikunja |
 | `get_attachment` | `attachment_id` (required, one listed on the task): its metadata as text, then its content: an `image`, `text` (a `text/*`, JSON, XML or YAML type that is UTF-8) or an embedded `resource` blob (`gordon://tasks/<id>/attachments/<attachment id>`); over 4 MiB is refused |
+| `set_post_merge_steps` | `steps` (required; no `task_id`: the token's own task only) `[{"recipe","args","after_argocd_app"}]`, at most 20, replacing the steps declared before (`[]` clears them), checked against `post_merge_steps` (see "Post-merge steps"): the steps tools' answer |
+| `list_post_merge_steps` | `{"task_id","declared":[{"recipe","args","after_argocd_app"}],"merge":{"commit","pull_request","steps":[{"recipe","args","after_argocd_app","position","run":{"name","attempt","finished","phase"}}]}}`, `merge` the latest merge the steps were bound to, if any |
 
 An unknown tool or arguments outside a tool's schema (an unknown field,
 a wrong type, a negative id, a `limit` over 200, no `attachment_id`) are
@@ -928,9 +934,90 @@ must be allowed to list and download task attachments.
 
 `initialize`'s `instructions` tell the agent that everything the tools
 return is private and stays out of commits, pull requests and GitHub
-comments. The server posts nothing anywhere, so there is no GitHub write
-for it to guard yet; that boundary is enforced in the tools that will
-write.
+comments, and to declare post-merge steps with `set_post_merge_steps`
+instead of an after-merge comment. The server posts nothing anywhere, so
+there is no GitHub write for it to guard yet; that boundary is enforced in
+the tools that will write. Its one write, a declaration, goes to Gordon's
+database only (the worker role inserts and deletes `post_merge_steps`
+rows).
+
+## Post-merge steps
+
+An agent declares, through `set_post_merge_steps`, the `just` recipes
+Gordon runs once its task's pull request merged and the owner said go,
+instead of an "Once the PR is merged, run:" comment. No model chooses what
+runs after that: a model-free runner Task runs exactly the declared,
+allowlisted recipe on the merge commit.
+
+The routing file's `post_merge_steps` is the allowlist (none: the steps
+are off, the tool refuses and `run-steps` answers `post-merge-steps-off`):
+
+```json
+"post_merge_steps": {
+  "runner": {"type": "opencode", "image": "<step runner image>", "credential_type": "none"},
+  "recipes": [{"name": "onboard-apply", "profile": "steps-onboard", "projects": ["hollingsworth"], "max_args": 1}]
+}
+```
+
+- A recipe name is 1 to 63 of `[a-z0-9_-]` starting with `[a-z0-9]`;
+  `projects` are the projects whose tasks may declare it; `max_args` (0
+  to 16) bounds its arguments, each 1 to 200 of
+  `A-Z a-z 0-9 . _ : / = @ + , -` not starting with `-` (one word, never
+  a `just` option). An unlisted recipe is refused: a step that cannot run
+  in-cluster stays a manual or `local` step for the owner.
+- Each recipe names its own execution profile: a ServiceAccount, the
+  `post-merge-step` capability (writing; only a recipe's profile may grant
+  it, and only to a step run), and in the dispatch file's `profiles` the
+  Secrets that recipe alone needs (never a whole `.secrets.env`). The
+  worker refuses to start with a recipe profile that is read-only, has no
+  ServiceAccount, lacks the capability, or is a label mode's, the review
+  profile or a project's, with the capability in another profile, or with
+  `post_merge_steps` and no `post-merge-steps` family template or no
+  dispatch profile entry for a recipe's profile.
+- `after_argocd_app` holds a step until that ArgoCD Application is
+  `Synced` at a revision containing the merge commit (GitHub's compare of
+  the two). The Application must have a source on the pull request's
+  repository: a sync that cannot be read (that, a missing Application, a
+  refused read) leaves the step waiting, logged by the steps wait pass.
+  It needs `GORDON_ARGOCD_NAMESPACE` and `get` on its Applications.
+
+The flow, each step a decision from fresh state:
+
+1. When the task's agent pull request merges with steps declared, the
+   merge-close binds them to the merge commit (`post_merge_steps`, v2
+   migration 0007) instead of finishing the task: only the pull request
+   labels come off, and the task is requeued.
+2. Its decision (family `post-merge-steps`) posts `steps-waiting`, listing
+   the steps and the go command, with `action_needed_label`, once the
+   first step's Application synced (when it names one).
+3. The owner's `run-steps` command (API or `/gordon run-steps`) submits
+   the first step's Task: `vik-<task>-<project>-step<n>-<merge8>`, mode
+   `model-free`, the recipe's profile, the project's Workspace, no branch,
+   no variant (no variant limit counts it), no `mcp_token`.
+4. When a step's Task finishes, the run observer puts its log on the task's
+   transcript (kind `step`, detail the phase, ref the Task, body the
+   command line and the end of the runner's `response` result, at most
+   64 KiB) and requeues the task: the next step runs once the previous
+   succeeded (and its Application synced: no webhook says when, so the
+   reconciler's steps wait pass reads each waiting task's Application
+   every `GORDON_RECONCILE_INTERVAL` and requeues the task once it has).
+5. A failed or stopped step posts `steps-failed` and `action_needed_label`
+   and is never retried: the steps after it do not run until the owner
+   sends `run-steps` again, which runs the failed step as attempt `n`
+   (`-a<n>`).
+6. Once every step succeeded: `steps-done`, the `merge_close_labels` off
+   and the task marked done.
+
+The `post-merge-steps` family template renders, besides the common
+fields, `recipe`, `args` (a list) and `args_json` (a JSON array),
+`step`, `steps`, `attempt`, `merge_sha`, `pr` and `task`, all from the
+bound step, never from a payload. The runner image checks out
+`merge_sha`, runs `just <recipe> <args>` and reports its output (what it
+already scrubbed of secrets) as the Task's `response` result.
+
+The task's `manual_steps` flag (the task sync) is the `manual steps after
+merge` label or, on an open task, steps declared or left on its latest
+merge.
 
 ## Logs
 

@@ -183,7 +183,7 @@ func LoadWorker(env Getenv) (Worker, error) {
 		}
 	}
 	for _, validate := range []func() error{c.Routing.ValidateLabelModes, c.Routing.ValidateQueued,
-		c.Routing.ValidatePushTasks, c.Routing.ValidateMajorTasks} {
+		c.Routing.ValidatePushTasks, c.Routing.ValidateMajorTasks, c.Routing.ValidatePostMergeSteps} {
 		if err := validate(); err != nil {
 			r.fail("GORDON_ROUTING_CONFIG_FILE: %v", err)
 		}
@@ -198,6 +198,7 @@ func LoadWorker(env Getenv) (Worker, error) {
 	c.Readiness = r.readiness()
 	c.MCP = r.mcp()
 	r.checkWriter(c)
+	r.checkSteps(c)
 	r.checkGitHubWriter(c)
 	r.checkReadiness(c)
 	return c, r.err()

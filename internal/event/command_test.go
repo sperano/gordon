@@ -4,6 +4,7 @@ import (
 	"encoding/json"
 	"errors"
 	"reflect"
+	"slices"
 	"strings"
 	"testing"
 
@@ -25,6 +26,19 @@ func TestParseCommand(t *testing.T) {
 	}
 	if s := ev.Scope(); s != "" {
 		t.Errorf("scope %q, want none: a command never waits behind a project", s)
+	}
+}
+
+func TestParseCommandRunSteps(t *testing.T) {
+	ev, err := event.ParseCommand([]byte(`{"key":"k","task":5,"command":"run-steps"}`))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if ev.Action != "run-steps" || ev.Command == nil || ev.Command.Name != event.CommandRunSteps {
+		t.Errorf("event %+v, want action run-steps", ev)
+	}
+	if !slices.Contains(event.CommandNames, event.CommandRunSteps) || !slices.Contains(event.WordCommands, event.CommandRunSteps) {
+		t.Errorf("run-steps missing from CommandNames %v or WordCommands %v", event.CommandNames, event.WordCommands)
 	}
 }
 
@@ -62,6 +76,9 @@ func TestCommandValidate(t *testing.T) {
 		{"relation off set-relation", event.Command{Key: "k", Task: 5, Name: event.CommandClose, Relation: rel(event.RelationRelated, 6)}, "only set-relation takes a relation"},
 		{"set-relation without one", event.Command{Key: "k", Task: 5, Name: event.CommandSetRelation}, "set-relation needs a relation"},
 		{"set-relation with an agent", event.Command{Key: "k", Task: 5, Name: event.CommandSetRelation, Agent: "x", Relation: rel(event.RelationRelated, 6)}, "only start takes an agent"},
+		{"run-steps", event.Command{Key: "k", Task: 5, Name: event.CommandRunSteps}, ""},
+		{"run-steps with an agent", event.Command{Key: "k", Task: 5, Name: event.CommandRunSteps, Agent: "x"}, "malformed delivery: only start takes an agent"},
+		{"run-steps with a relation", event.Command{Key: "k", Task: 5, Name: event.CommandRunSteps, Relation: rel(event.RelationRelated, 6)}, "malformed delivery: only set-relation takes a relation"},
 		{"unknown kind", event.Command{Key: "k", Task: 5, Name: event.CommandSetRelation, Relation: rel("duplicates", 6)}, `unknown relation kind "duplicates"`},
 		{"no other task", event.Command{Key: "k", Task: 5, Name: event.CommandSetRelation, Relation: rel(event.RelationRelated, 0)}, "other_task must be"},
 		{"itself", event.Command{Key: "k", Task: 5, Name: event.CommandSetRelation, Relation: rel(event.RelationRelated, 5)}, "cannot relate to itself"},

@@ -66,12 +66,16 @@ const (
 	// AnsibleApply is the Ansible apply operator's credentials: only the
 	// ansible-apply profile may grant it, and only to an ansible-apply run.
 	AnsibleApply Capability = "ansible-apply"
+	// PostMergeStep is a post-merge step runner's credentials (the
+	// Secrets its dispatch profile lists): only a recipe's profile may
+	// grant it, and only to a model-free step run.
+	PostMergeStep Capability = "post-merge-step"
 )
 
 // writes classifies every known capability: true when it can change
 // something outside the pod. A capability missing here is unknown.
 var writes = map[Capability]bool{
-	GitHubWrite: true, ImageBuildSubmit: true, ClusterWrite: true, AWSApply: true, AnsibleApply: true,
+	GitHubWrite: true, ImageBuildSubmit: true, ClusterWrite: true, AWSApply: true, AnsibleApply: true, PostMergeStep: true,
 	GitHubReadOnly: false, ClusterRead: false, NamespaceRead: false, PostgresTest: false, PuckDBProdReadOnly: false, Mactest: false,
 }
 
@@ -169,6 +173,10 @@ type Config struct {
 	// requests get a Vikunja task each (Hollingsworth by default; an
 	// empty list turns them off).
 	MajorTasks []MajorTask `json:"renovate_major_tasks"`
+	// PostMergeSteps are the recipes an agent may declare as its task's
+	// post-merge steps and the runner that runs them; none turns the
+	// steps off.
+	PostMergeSteps PostMergeSteps `json:"post_merge_steps,omitzero"`
 }
 
 // Policy holds the labels, buckets and identities routing keys on.

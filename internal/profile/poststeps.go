@@ -1,0 +1,271 @@
+package profile
+
+import (
+	"fmt"
+	"maps"
+	"regexp"
+	"slices"
+)
+
+// ModeModelFree is a run no agent works in (a post-merge step): its
+// profile is its recipe's, never a project's.
+const ModeModelFree Mode = "model-free"
+
+// PostMergeSteps is the allowlist of the post-merge steps an agent may
+// declare for its task (routing key post_merge_steps) and the runner
+// that runs them. Each recipe is a `just` recipe of its projects'
+// repositories, run on the merge commit by a model-free runner Task under
+// the recipe's own execution profile. No recipe turns the steps off.
+type PostMergeSteps struct {
+	// Runner is the step runner's worker: type, image and credentials.
+	Runner StepRunner `json:"runner"`
+	// Recipes are the recipes a step may name.
+	Recipes []Recipe `json:"recipes"`
+}
+
+// StepRunner is the step runner's worker type, image and credential type
+// (a model-free image: credentials none).
+type StepRunner struct {
+	Type           string `json:"type"`
+	Image          string `json:"image"`
+	CredentialType string `json:"credential_type"`
+}
+
+// Recipe is one allowlisted recipe.
+type Recipe struct {
+	// Name is the `just` recipe.
+	Name string `json:"name"`
+	// Profile is the execution profile its runner Task runs as: only the
+	// Secrets and roles this recipe needs.
+	Profile string `json:"profile"`
+	// Projects are the projects whose tasks may declare it.
+	Projects []string `json:"projects"`
+	// MaxArgs is how many arguments a step may pass it (0: none).
+	MaxArgs int `json:"max_args,omitempty"`
+}
+
+// Step argument and name limits.
+const (
+	// MaxStepArgs bounds a recipe's max_args.
+	MaxStepArgs = 16
+	// MaxStepArgLength bounds one argument.
+	MaxStepArgLength = 200
+	// MaxSteps bounds the steps one task declares.
+	MaxSteps = 20
+	// maxRecipeName bounds a recipe name.
+	maxRecipeName = 63
+)
+
+var (
+	// recipeName is what a recipe name may hold: `just` recipe names
+	// without a leading - or _.
+	recipeName = regexp.MustCompile(`^[a-z0-9][a-z0-9_-]*$`)
+	// stepArg is what a step argument may hold: no blank, quote, shell
+	// metacharacter or leading -, so it reaches the recipe as one word
+	// and is never read as a `just` option.
+	stepArg = regexp.MustCompile(`^[A-Za-z0-9._:/=@+,][A-Za-z0-9._:/=@+,-]*$`)
+	// argoCDApp is an ArgoCD Application name (a DNS-1123 subdomain
+	// label set).
+	argoCDApp = regexp.MustCompile(`^[a-z0-9]([-a-z0-9.]*[a-z0-9])?$`)
+)
+
+// maxArgoCDApp bounds an ArgoCD Application name.
+const maxArgoCDApp = 253
+
+// Enabled reports whether any recipe is allowlisted.
+func (s PostMergeSteps) Enabled() bool { return len(s.Recipes) > 0 }
+
+// Recipe returns the allowlisted recipe of a name.
+func (s PostMergeSteps) Recipe(name string) (Recipe, bool) {
+	for _, r := range s.Recipes {
+		if r.Name == name {
+			return r, true
+		}
+	}
+	return Recipe{}, false
+}
+
+// Step is one declared post-merge step: a recipe, its arguments and the
+// ArgoCD Application that must have synced the merge first ("" for none).
+type Step struct {
+	Recipe   string   `json:"recipe"`
+	Args     []string `json:"args"`
+	AfterApp string   `json:"after_argocd_app,omitempty"`
+}
+
+// CheckSteps refuses steps a project's task may not declare: more than
+// MaxSteps, a recipe not allowlisted for the project, more arguments
+// than the recipe takes, an argument or an ArgoCD Application name that
+// is malformed, and an ArgoCD condition while argoCD is false (Gordon
+// cannot read ArgoCD).
+func (s PostMergeSteps) CheckSteps(project string, steps []Step, argoCD bool) error {
+	if len(steps) > MaxSteps {
+		return fmt.Errorf("at most %d steps", MaxSteps)
+	}
+	for i, st := range steps {
+		if err := s.checkStep(project, st, argoCD); err != nil {
+			return fmt.Errorf("step %d: %w", i+1, err)
+		}
+	}
+	return nil
+}
+
+func (s PostMergeSteps) checkStep(project string, st Step, argoCD bool) error {
+	r, ok := s.Recipe(st.Recipe)
+	if !ok || !slices.Contains(r.Projects, project) {
+		return fmt.Errorf("recipe %q is not allowlisted for project %s: a step that cannot run in-cluster "+
+			"stays a local step for the owner", st.Recipe, project)
+	}
+	if len(st.Args) > r.MaxArgs {
+		return fmt.Errorf("recipe %q takes at most %d arguments", st.Recipe, r.MaxArgs)
+	}
+	for _, a := range st.Args {
+		if len(a) > MaxStepArgLength || !stepArg.MatchString(a) {
+			return fmt.Errorf("argument %q: want 1 to %d characters of A-Z a-z 0-9 . _ : / = @ + , - "+
+				"not starting with -", a, MaxStepArgLength)
+		}
+	}
+	if st.AfterApp == "" {
+		return nil
+	}
+	if !argoCD {
+		return fmt.Errorf("after_argocd_app: Gordon does not read ArgoCD here")
+	}
+	if len(st.AfterApp) > maxArgoCDApp || !argoCDApp.MatchString(st.AfterApp) {
+		return fmt.Errorf("after_argocd_app %q is not an ArgoCD Application name", st.AfterApp)
+	}
+	return nil
+}
+
+// ValidatePostMergeSteps refuses an allowlist that could run a recipe
+// outside its contract: a runner without type, image or credential
+// type; a recipe name that is malformed or listed twice, with no
+// project, an unknown project, or max_args out of range; a recipe
+// profile that is unknown, read-only, runs as no ServiceAccount, does not
+// grant post-merge-step, or is a label mode's, the review profile or a
+// project's; and post-merge-step granted by any other profile. No recipe
+// is valid (the steps are off) as long as no profile grants the
+// capability.
+func (c Config) ValidatePostMergeSteps() error {
+	s := c.PostMergeSteps
+	if err := c.checkStepCapability(); err != nil {
+		return err
+	}
+	if !s.Enabled() {
+		return nil
+	}
+	if s.Runner.Type == "" || s.Runner.Image == "" || s.Runner.CredentialType == "" {
+		return fmt.Errorf("post_merge_steps: runner type, image and credential_type are required")
+	}
+	seen := map[string]bool{}
+	for _, r := range s.Recipes {
+		if seen[r.Name] {
+			return fmt.Errorf("post_merge_steps: recipe %q is listed twice", r.Name)
+		}
+		seen[r.Name] = true
+		if err := c.checkRecipe(r); err != nil {
+			return fmt.Errorf("post_merge_steps: recipe %q: %w", r.Name, err)
+		}
+	}
+	return nil
+}
+
+func (c Config) checkRecipe(r Recipe) error {
+	if len(r.Name) > maxRecipeName || !recipeName.MatchString(r.Name) {
+		return fmt.Errorf("the name must be 1 to %d characters of [a-z0-9_-], starting with [a-z0-9]", maxRecipeName)
+	}
+	if r.MaxArgs < 0 || r.MaxArgs > MaxStepArgs {
+		return fmt.Errorf("max_args must be 0 to %d", MaxStepArgs)
+	}
+	if len(r.Projects) == 0 {
+		return fmt.Errorf("projects is required")
+	}
+	for _, p := range r.Projects {
+		if _, ok := c.projectByName(p); !ok {
+			return fmt.Errorf("project %q is not a configured project", p)
+		}
+	}
+	return c.checkStepProfile(r.Profile)
+}
+
+// checkStepProfile refuses a recipe profile that is not a step profile.
+func (c Config) checkStepProfile(name string) error {
+	prof, ok := c.Profiles[name]
+	switch {
+	case name == "":
+		return fmt.Errorf("profile is required")
+	case !ok:
+		return fmt.Errorf("profile %q is not a profile", name)
+	case prof.ServiceAccount == "":
+		return fmt.Errorf("profile %q names no service_account", name)
+	case !slices.Contains(prof.Capabilities, PostMergeStep):
+		return fmt.Errorf("profile %q does not grant %s", name, PostMergeStep)
+	case name == c.ReviewProfile:
+		return fmt.Errorf("profile %q is review_profile", name)
+	}
+	for _, lm := range c.LabelModes() {
+		if lm.Profile == name {
+			return fmt.Errorf("profile %q is the %s profile", name, lm.Mode)
+		}
+	}
+	if err := c.checkNotProjectProfile(name); err != nil {
+		return err
+	}
+	return checkProfile(name, prof, ModeModelFree)
+}
+
+// checkNotProjectProfile refuses a profile a project names or allows for
+// any mode: an agent run must never get a step's credentials.
+func (c Config) checkNotProjectProfile(name string) error {
+	for _, p := range c.Projects {
+		for _, mode := range slices.Sorted(maps.Keys(p.Profiles)) {
+			if p.Profiles[mode] == name {
+				return fmt.Errorf("profile %q is project %s's %s profile", name, p.Name, mode)
+			}
+		}
+		for _, mode := range slices.Sorted(maps.Keys(p.Allowed)) {
+			if slices.Contains(p.Allowed[mode], name) {
+				return fmt.Errorf("profile %q is allowed to project %s's %s runs", name, p.Name, mode)
+			}
+		}
+	}
+	return nil
+}
+
+// checkStepCapability refuses post-merge-step in a profile no recipe
+// names.
+func (c Config) checkStepCapability() error {
+	for _, name := range slices.Sorted(maps.Keys(c.Profiles)) {
+		if !slices.Contains(c.Profiles[name].Capabilities, PostMergeStep) {
+			continue
+		}
+		if !slices.ContainsFunc(c.PostMergeSteps.Recipes, func(r Recipe) bool { return r.Profile == name }) {
+			return fmt.Errorf("profile %q grants %s but no post_merge_steps recipe names it", name, PostMergeStep)
+		}
+	}
+	return nil
+}
+
+// ResolveStep returns the profile of a recipe's runner Task in a
+// project: the step runner's worker, the recipe's profile, the project's
+// Workspace (the runner checks out the merge commit), mode model-free.
+// No variant, model or effort: no agent runs.
+func (c Config) ResolveStep(recipe, project string) (Resolved, error) {
+	r, ok := c.PostMergeSteps.Recipe(recipe)
+	if !ok || !slices.Contains(r.Projects, project) {
+		return Resolved{}, refuse(CodeUnknownRecipe, "recipe %q in %s", recipe, project)
+	}
+	proj, ok := c.projectByName(project)
+	if !ok {
+		return Resolved{}, refuse(CodeUnknownProject, "project %q", project)
+	}
+	if err := c.checkStepProfile(r.Profile); err != nil {
+		return Resolved{}, refuse(CodeUnknownProfile, "%v", err)
+	}
+	prof, run := c.Profiles[r.Profile], c.PostMergeSteps.Runner
+	return Resolved{
+		ConfigVersion: c.Version, Agent: run.Type, Image: run.Image, CredentialType: run.CredentialType,
+		Mode: ModeModelFree, Profile: r.Profile, ServiceAccount: prof.ServiceAccount, Workspace: proj.Workspace,
+		Capabilities: slices.Clone(prof.Capabilities),
+	}, nil
+}

@@ -10,6 +10,7 @@ import (
 	"time"
 
 	"github.com/sperano/gordon/internal/action"
+	"github.com/sperano/gordon/internal/argocd"
 	"github.com/sperano/gordon/internal/config"
 	"github.com/sperano/gordon/internal/dispatch"
 	"github.com/sperano/gordon/internal/kelos"
@@ -22,6 +23,7 @@ import (
 	"github.com/sperano/gordon/internal/store/storetest"
 	"github.com/sperano/gordon/internal/submit"
 	"github.com/sperano/gordon/internal/upstream"
+	"github.com/sperano/gordon/internal/worker"
 )
 
 const kelosToken = "kelos-sa-token"
@@ -123,20 +125,22 @@ func TestHoldWiring(t *testing.T) {
 }
 
 // TestPasses: the observer (its completion record first, then the
-// failure notices) and the limit restarts.
+// failure notices, then the step logs), the limit restarts and the
+// steps wait.
 func TestPasses(t *testing.T) {
 	cfg := config.Worker{Routing: profile.Defaults(), Kelos: &config.Kelos{}, Restart: config.Restart{Max: 4, Grace: time.Minute,
-		Fallback: time.Hour}}
+		Fallback: time.Hour}, ReconcileInterval: 2 * time.Minute}
 	k := &kelos.Client{}
-	if got := passes(cfg, nil, nil, nil, discardLog()); got != nil {
+	if got := passes(cfg, nil, nil, nil, nil, discardLog()); got != nil {
 		t.Fatalf("passes without Kelos %v", got)
 	}
-	got := passes(cfg, nil, k, nil, discardLog())
-	if len(got) != 2 {
+	syncs := &argocd.Syncs{}
+	got := passes(cfg, nil, k, syncs, nil, discardLog())
+	if len(got) != 3 {
 		t.Fatalf("passes %v", got)
 	}
 	obs, ok := got[0].(*submit.Observer)
-	if !ok || len(obs.Finished) != 2 {
+	if !ok || len(obs.Finished) != 3 {
 		t.Fatalf("observer %+v", got[0])
 	}
 	if _, ok := obs.Finished[0].(*submit.Completions); !ok {
@@ -145,11 +149,21 @@ func TestPasses(t *testing.T) {
 	if f, ok := obs.Finished[1].(*lifecycle.Failures); !ok || len(f.Projects) == 0 {
 		t.Errorf("second hook %T, want the failure notices with the projects", obs.Finished[1])
 	}
+	if l, ok := obs.Finished[2].(*submit.StepLogs); !ok || len(l.Projects) == 0 {
+		t.Errorf("third hook %T, want the step logs with the projects", obs.Finished[2])
+	}
 	if h, ok := obs.Unsubmitted.(*lifecycle.Holds); !ok || h.Policy.QueuedLabel != cfg.Routing.Policy.QueuedLabel {
 		t.Errorf("unsubmitted hook %+v, want the held-run hooks with the routing policy", obs.Unsubmitted)
 	}
 	r, ok := got[1].(*restart.Reaper)
 	if !ok || r.MaxRestarts != 4 || r.Grace != time.Minute || r.Fallback != time.Hour || len(r.Config.Projects) == 0 {
 		t.Errorf("limit restarts %+v", got[1])
+	}
+	if w, ok := got[2].(*worker.StepsWait); !ok || w.Interval != 2*time.Minute || len(w.Config.Projects) == 0 ||
+		w.Now == nil || w.Syncs != syncs {
+		t.Errorf("steps wait %+v, want the ArgoCD reader", got[2])
+	}
+	if w := passes(cfg, nil, k, nil, nil, discardLog())[2].(*worker.StepsWait); w.Syncs != nil {
+		t.Errorf("steps wait without ArgoCD reads %v", w.Syncs)
 	}
 }

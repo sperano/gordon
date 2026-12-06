@@ -59,7 +59,9 @@ type githubPR struct {
 	State        string `json:"state"`
 	Draft        bool   `json:"draft"`
 	Merged       bool   `json:"merged"`
-	User         struct {
+	// MergeCommitSHA is the merge commit of a merged pull request.
+	MergeCommitSHA string `json:"merge_commit_sha"`
+	User           struct {
 		Login string `json:"login"`
 	} `json:"user"`
 	Head struct {
@@ -107,6 +109,9 @@ func (g GitHub) PullRequest(ctx context.Context, repo string, number int, withFi
 		Merged: raw.Merged, Author: raw.User.Login, HeadRef: raw.Head.Ref, HeadSHA: raw.Head.SHA,
 		BaseRef: raw.Base.Ref, BaseSHA: raw.Base.SHA, Mergeable: raw.Mergeable, MergeableState: raw.MergeableState,
 		CreatedAt: raw.CreatedAt, Body: raw.Body}
+	if raw.Merged {
+		pr.MergeSHA = raw.MergeCommitSHA
+	}
 	if raw.Head.Repo != nil {
 		pr.HeadRepo = raw.Head.Repo.FullName
 	}
@@ -192,4 +197,30 @@ func (g GitHub) BranchSince(ctx context.Context, repo, branch, base string) (hea
 		}
 	}
 	return b.Commit.SHA, files, len(cmp.Files) >= compareFilesCap, nil
+}
+
+// Compare statuses that mean head contains base (GitHub's compare API).
+const (
+	compareIdentical = "identical"
+	compareAhead     = "ahead"
+)
+
+// Contains reports whether commit head contains commit base: equal to
+// it, or ahead of it on the repository's history.
+func (g GitHub) Contains(ctx context.Context, repo, base, head string) (bool, error) {
+	if !SafeRepository(repo) || !event.IsCommitSHA(base) || !event.IsCommitSHA(head) {
+		return false, &Error{Provider: ProviderGitHub, Class: Invalid,
+			Err: fmt.Errorf("compare %q of %q with %q", head, repo, base)}
+	}
+	if base == head {
+		return true, nil
+	}
+	var cmp struct {
+		Status string `json:"status"`
+	}
+	path := fmt.Sprintf("/repos/%s/compare/%s...%s", repo, base, head)
+	if err := g.Client.get(ctx, path, url.Values{"per_page": {"1"}}, &cmp, nil); err != nil {
+		return false, err
+	}
+	return cmp.Status == compareIdentical || cmp.Status == compareAhead, nil
 }

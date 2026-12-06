@@ -105,6 +105,11 @@ func (s *Store) CompleteWith(ctx context.Context, l Lease, dec route.Decision, t
 			}
 			executed = true
 		}
+		// The binding goes before the requeues: the task's next decision
+		// reads the bound steps.
+		if err := bindSteps(ctx, tx, dec.BindSteps); err != nil {
+			return err
+		}
 		if _, err := enqueue(ctx, tx, append(requeues(dec), reviewRequests(dec)...)); err != nil {
 			return err
 		}

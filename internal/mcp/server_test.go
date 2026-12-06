@@ -162,7 +162,9 @@ func TestUnknownMethod(t *testing.T) {
 	}
 }
 
-func TestToolsListNamesEveryToolReadOnly(t *testing.T) {
+// TestToolsListNamesEveryTool: every read tool is read-only; the one
+// write, set_post_merge_steps, is not and says it is idempotent.
+func TestToolsListNamesEveryTool(t *testing.T) {
 	a := newFixture(t).rpc("tools/list", "")
 	var got struct {
 		Tools []struct {
@@ -177,17 +179,23 @@ func TestToolsListNamesEveryToolReadOnly(t *testing.T) {
 	var names []string
 	for _, tl := range got.Tools {
 		names = append(names, tl.Name)
-		if tl.Annotations["readOnlyHint"] != true || tl.InputSchema["type"] != "object" ||
+		write := tl.Name == ToolSetPostMergeSteps
+		if tl.Annotations["readOnlyHint"] != !write || (write && tl.Annotations["idempotentHint"] != true) ||
+			tl.InputSchema["type"] != "object" ||
 			tl.InputSchema["additionalProperties"] != false {
 			t.Errorf("%s: %v %v", tl.Name, tl.Annotations, tl.InputSchema)
 		}
 	}
-	want := []string{"get_task", "read_transcript", "list_relations", "list_subtasks", "list_attachments", "get_attachment"}
+	want := []string{"get_task", "read_transcript", "list_relations", "list_subtasks", "list_attachments", "get_attachment",
+		"set_post_merge_steps", "list_post_merge_steps"}
 	if !reflect.DeepEqual(names, want) {
 		t.Fatalf("tools %v, want %v", names, want)
 	}
 	if req := got.Tools[5].InputSchema["required"]; !reflect.DeepEqual(req, []any{"attachment_id"}) {
 		t.Fatalf("get_attachment required %v", req)
+	}
+	if req := got.Tools[6].InputSchema["required"]; !reflect.DeepEqual(req, []any{"steps"}) {
+		t.Fatalf("set_post_merge_steps required %v", req)
 	}
 }
 
