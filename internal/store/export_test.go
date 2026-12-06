@@ -37,3 +37,7 @@ func (s *Store) MigrateTo(ctx context.Context, version int) error {
 func (s *Store) AcceptAgentCommandWithin(ctx context.Context, c event.Command, limit int) (string, bool, error) {
 	return s.acceptAgentCommand(ctx, c, limit)
 }
+
+// AgentCommandLockPrefix exposes the agent command lock key's prefix to
+// the external tests.
+const AgentCommandLockPrefix = agentCommandLockPrefix

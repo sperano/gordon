@@ -79,8 +79,8 @@ func TestWorkerAcceptsAgentCommands(t *testing.T) {
 const agentLimit = 2
 
 // TestAgentCommandLimit: a task's agent commands within the window count
-// toward its limit (an older one, an owner's command row and another
-// task's do not); past it a new one is refused with ErrAgentCommandLimit
+// toward its limit (an older one, another task's, and an owner's command
+// row without the agent header, even with an agent-like key, do not); past it a new one is refused with ErrAgentCommandLimit
 // and not stored, while a repeated key still answers dup.
 func TestAgentCommandLimit(t *testing.T) {
 	owner, dbURL := storetest.Open(t)
@@ -89,8 +89,8 @@ func TestAgentCommandLimit(t *testing.T) {
 		c.Task, c.Key = task, key
 		return c
 	}
-	if _, _, err := owner.Accept(ctx, store.Delivery{Source: event.SourceCommand, DeliveryKey: "command/task/2080/k",
-		RequestKey: "command/task/2080/k", Kind: event.CommandTask, Headers: map[string]string{}, Body: []byte(`{}`)}); err != nil {
+	if _, _, err := owner.Accept(ctx, store.Delivery{Source: event.SourceCommand, DeliveryKey: "command/task/2080/mcp-set_flag-owner",
+		RequestKey: "command/task/2080/mcp-set_flag-owner", Kind: event.CommandTask, Headers: map[string]string{}, Body: []byte(`{}`)}); err != nil {
 		t.Fatal(err)
 	}
 	for _, c := range []event.Command{flag(2080, "mcp-set_flag-old"), flag(2081, "mcp-set_flag-r1")} {
@@ -121,5 +121,51 @@ func TestAgentCommandLimit(t *testing.T) {
 	}
 	if got := count(t, dbURL, `SELECT count(*) FROM inbox WHERE delivery_key = 'command/task/2080/mcp-set_flag-r3'`); got != 0 {
 		t.Fatalf("refused command stored %d times", got)
+	}
+}
+
+// TestAgentCommandLimitSerializesPerTask: a call waits on its task's
+// agent command lock and counts the rows committed under it, so
+// concurrent calls of one task cannot overshoot the limit together.
+func TestAgentCommandLimitSerializesPerTask(t *testing.T) {
+	owner, dbURL := storetest.Open(t)
+	conn, err := pgx.Connect(ctx, dbURL)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer conn.Close(ctx)
+	tx, err := conn.Begin(ctx)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer tx.Rollback(ctx) //nolint:errcheck // committed below
+	if _, err := tx.Exec(ctx, "SELECT pg_advisory_xact_lock(hashtextextended($1, 0))",
+		store.AgentCommandLockPrefix+"2080"); err != nil {
+		t.Fatal(err)
+	}
+	waiting := agentFlag
+	waiting.Key = "mcp-set_flag-waiting"
+	done := make(chan error, 1)
+	go func() {
+		_, _, err := owner.AcceptAgentCommandWithin(ctx, waiting, agentLimit)
+		done <- err
+	}()
+	waitForLockWaiter(t, dbURL)
+	for _, key := range []string{"mcp-set_flag-a", "mcp-set_flag-b"} {
+		d, err := store.AgentCommand(event.Command{Key: key, Task: 2080, Name: agentFlag.Name, Flag: agentFlag.Flag})
+		if err != nil {
+			t.Fatal(err)
+		}
+		if _, err := tx.Exec(ctx, `INSERT INTO inbox (source, delivery_key, request_key, kind, scope, headers, body)
+			VALUES ($1, $2, $3, $4, $5, $6, $7)`, string(d.Source), d.DeliveryKey, d.RequestKey, string(d.Kind),
+			d.Scope, d.Headers, d.Body); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if err := tx.Commit(ctx); err != nil {
+		t.Fatal(err)
+	}
+	if err := <-done; !errors.Is(err, store.ErrAgentCommandLimit) {
+		t.Fatalf("call waiting on the lock = %v, want ErrAgentCommandLimit", err)
 	}
 }

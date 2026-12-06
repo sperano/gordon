@@ -57,19 +57,45 @@ func (s *Store) acceptAgentCommand(ctx context.Context, c event.Command, limit i
 	if err != nil {
 		return "", false, err
 	}
-	var id int64
-	err = s.pool.QueryRow(ctx, `INSERT INTO inbox (source, delivery_key, request_key, kind, scope, headers, body)
-		SELECT $1, $2, $3, $4, $5, $6, $7
-		WHERE NOT EXISTS (SELECT 1 FROM inbox WHERE delivery_key = $2)
-		  AND (SELECT count(*) FROM inbox WHERE source = $1 AND headers ? $8 AND delivery_key LIKE $9
-		       AND received_at > now() - make_interval(secs => $10)) < $11
-		ON CONFLICT DO NOTHING RETURNING id`,
-		string(d.Source), d.DeliveryKey, d.RequestKey, string(d.Kind), d.Scope, d.Headers, d.Body,
-		event.AgentCommandHeader, agentCommandsOf(c.Task), AgentCommandWindow.Seconds(), limit).Scan(&id)
-	if !errors.Is(err, pgx.ErrNoRows) {
+	inserted := false
+	err = pgx.BeginFunc(ctx, s.pool, func(tx pgx.Tx) error {
+		if err := agentCommandLock(ctx, tx, c.Task); err != nil {
+			return err
+		}
+		var id int64
+		err := tx.QueryRow(ctx, `INSERT INTO inbox (source, delivery_key, request_key, kind, scope, headers, body)
+			SELECT $1, $2, $3, $4, $5, $6, $7
+			WHERE NOT EXISTS (SELECT 1 FROM inbox WHERE delivery_key = $2)
+			  AND (SELECT count(*) FROM inbox WHERE source = $1 AND headers ? $8 AND delivery_key LIKE $9
+			       AND received_at > now() - make_interval(secs => $10)) < $11
+			ON CONFLICT DO NOTHING RETURNING id`,
+			string(d.Source), d.DeliveryKey, d.RequestKey, string(d.Kind), d.Scope, d.Headers, d.Body,
+			event.AgentCommandHeader, agentCommandsOf(c.Task), AgentCommandWindow.Seconds(), limit).Scan(&id)
+		if errors.Is(err, pgx.ErrNoRows) {
+			return nil
+		}
+		inserted = err == nil
+		return err
+	})
+	if err != nil || inserted {
 		return d.DeliveryKey, false, err
 	}
 	return s.notInserted(ctx, d.DeliveryKey)
+}
+
+// agentCommandLockPrefix prefixes the per-task advisory lock key that
+// serializes the limit count and the insert of a task's agent commands.
+const agentCommandLockPrefix = "gordon-agent-commands:"
+
+// agentCommandLock takes task's agent command lock for tx, so concurrent
+// calls of one task count each other's rows and cannot overshoot the
+// limit together.
+func agentCommandLock(ctx context.Context, tx pgx.Tx, task int64) error {
+	if _, err := tx.Exec(ctx, "SELECT pg_advisory_xact_lock(hashtextextended($1, 0))",
+		fmt.Sprintf("%s%d", agentCommandLockPrefix, task)); err != nil {
+		return fmt.Errorf("agent command lock: %w", err)
+	}
+	return nil
 }
 
 // agentCommandsOf is the LIKE pattern of task's agent command delivery
