@@ -1,0 +1,110 @@
+package event_test
+
+import (
+	"encoding/json"
+	"errors"
+	"reflect"
+	"strings"
+	"testing"
+
+	"github.com/sperano/gordon/internal/event"
+)
+
+func TestParseCommand(t *testing.T) {
+	body := `{"key":"k-1","task":5,"command":"set-relation","relation":{"kind":"blocked_by","other_task":7}}`
+	ev, err := event.Parse(event.Delivery{Source: event.SourceCommand, Body: []byte(body)})
+	if err != nil {
+		t.Fatal(err)
+	}
+	want := event.Event{Source: event.SourceCommand, Kind: event.CommandTask, Action: "set-relation",
+		DeliveryKey: "command/task/5/k-1", RequestKey: "command/task/5/k-1", Vikunja: &event.Vikunja{Task: event.Task{ID: 5}},
+		Command: &event.Command{Key: "k-1", Task: 5, Name: event.CommandSetRelation,
+			Relation: &event.CommandRelation{Kind: event.RelationBlockedBy, Other: 7}}}
+	if !reflect.DeepEqual(ev, want) {
+		t.Errorf("event %+v, want %+v", ev, want)
+	}
+	if s := ev.Scope(); s != "" {
+		t.Errorf("scope %q, want none: a command never waits behind a project", s)
+	}
+}
+
+func TestParseCommandRefusesMalformed(t *testing.T) {
+	for _, body := range []string{`not json`, `{"key":"k","task":5,"command":"reboot"}`} {
+		if _, err := event.ParseCommand([]byte(body)); !errors.Is(err, event.ErrMalformed) {
+			t.Errorf("ParseCommand(%s) = %v, want ErrMalformed", body, err)
+		}
+	}
+}
+
+func TestCommandValidate(t *testing.T) {
+	rel := func(kind event.RelationKind, other int64) *event.CommandRelation {
+		return &event.CommandRelation{Kind: kind, Other: other}
+	}
+	cases := []struct {
+		name string
+		c    event.Command
+		want string // "" for valid
+	}{
+		{"start", event.Command{Key: "k", Task: 5, Name: event.CommandStart}, ""},
+		{"start with an agent", event.Command{Key: "k", Task: 5, Name: event.CommandStart, Agent: "claude-opus"}, ""},
+		{"relation", event.Command{Key: "k", Task: 5, Name: event.CommandSetRelation, Relation: rel(event.RelationRelated, 6)}, ""},
+		{"longest key", event.Command{Key: strings.Repeat("a", event.MaxCommandKeyLength), Task: 5, Name: event.CommandClose}, ""},
+		{"no key", event.Command{Task: 5, Name: event.CommandClose}, "idempotency key"},
+		{"long key", event.Command{Key: strings.Repeat("a", event.MaxCommandKeyLength+1), Task: 5, Name: event.CommandClose}, "idempotency key"},
+		{"key with a slash", event.Command{Key: "a/b", Task: 5, Name: event.CommandClose}, "idempotency key"},
+		{"no task", event.Command{Key: "k", Name: event.CommandClose}, "task must be a positive"},
+		{"unknown command", event.Command{Key: "k", Task: 5, Name: "status"}, `unknown command "status"`},
+		{"agent off start", event.Command{Key: "k", Task: 5, Name: event.CommandCancel, Agent: "x"}, "only start takes an agent"},
+		{"relation off set-relation", event.Command{Key: "k", Task: 5, Name: event.CommandClose, Relation: rel(event.RelationRelated, 6)}, "only set-relation takes a relation"},
+		{"set-relation without one", event.Command{Key: "k", Task: 5, Name: event.CommandSetRelation}, "set-relation needs a relation"},
+		{"set-relation with an agent", event.Command{Key: "k", Task: 5, Name: event.CommandSetRelation, Agent: "x", Relation: rel(event.RelationRelated, 6)}, "only start takes an agent"},
+		{"unknown kind", event.Command{Key: "k", Task: 5, Name: event.CommandSetRelation, Relation: rel("duplicates", 6)}, `unknown relation kind "duplicates"`},
+		{"no other task", event.Command{Key: "k", Task: 5, Name: event.CommandSetRelation, Relation: rel(event.RelationRelated, 0)}, "other_task must be"},
+		{"itself", event.Command{Key: "k", Task: 5, Name: event.CommandSetRelation, Relation: rel(event.RelationRelated, 5)}, "cannot relate to itself"},
+	}
+	for _, c := range cases {
+		t.Run(c.name, func(t *testing.T) {
+			err := c.c.Validate()
+			switch {
+			case c.want == "" && err != nil:
+				t.Errorf("Validate() = %v, want nil", err)
+			case c.want != "" && (!errors.Is(err, event.ErrMalformed) || !strings.Contains(err.Error(), c.want)):
+				t.Errorf("Validate() = %v, want ErrMalformed naming %q", err, c.want)
+			}
+		})
+	}
+}
+
+func TestRelationVikunjaKinds(t *testing.T) {
+	want := map[event.RelationKind]string{event.RelationParent: "parenttask", event.RelationSubtask: "subtask",
+		event.RelationBlockedBy: "blocked", event.RelationBlocking: "blocking", event.RelationRelated: "related", "copiedto": ""}
+	for k, v := range want {
+		if got := k.VikunjaKind(); got != v {
+			t.Errorf("%s.VikunjaKind() = %q, want %q", k, got, v)
+		}
+	}
+}
+
+func TestPullRequestPayloadParsesBack(t *testing.T) {
+	pr := event.PullRequest{Repository: "sperano/sillage", Number: 12, Title: "Fix", URL: "https://github.com/sperano/sillage/pull/12",
+		State: "open", Author: "sperano", HeadRef: "kelos/vikunja-5", HeadSHA: "0123456789abcdef0123456789abcdef01234567",
+		HeadRepo: "sperano/sillage", BaseRef: "main", BaseSHA: "89abcdef0123456789abcdef0123456789abcdef", Labels: []string{"kelos:claude-opus"}}
+	raw, err := json.Marshal(event.PullRequestPayload(event.ActionSynchronize, pr))
+	if err != nil {
+		t.Fatal(err)
+	}
+	headers := map[string]string{event.GitHubEventHeader: event.GitHubEventPullRequest, event.GitHubDeliveryHeader: "g-1"}
+	ev, err := event.ParseGitHub(event.Delivery{Source: event.SourceGitHub, Headers: headers, Body: raw})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if ev.Kind != event.GitHubPullRequest || ev.Action != event.ActionSynchronize {
+		t.Errorf("parsed %s/%s, want a pull_request synchronize", ev.Kind, ev.Action)
+	}
+	got := ev.GitHub.PullRequest
+	if got.Repository != pr.Repository || got.Number != pr.Number || got.Title != pr.Title || got.URL != pr.URL ||
+		got.State != pr.State || got.Author != pr.Author || got.HeadRef != pr.HeadRef || got.HeadSHA != pr.HeadSHA ||
+		got.HeadRepo != pr.HeadRepo || got.BaseRef != pr.BaseRef || !reflect.DeepEqual(got.Labels, pr.Labels) {
+		t.Errorf("parsed %+v, want %+v", got, pr)
+	}
+}

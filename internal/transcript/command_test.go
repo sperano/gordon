@@ -1,0 +1,64 @@
+package transcript
+
+import (
+	"encoding/json"
+	"reflect"
+	"testing"
+
+	"github.com/sperano/gordon/internal/event"
+	"github.com/sperano/gordon/internal/route"
+	"github.com/sperano/gordon/internal/store"
+)
+
+func commandEvent(t *testing.T, c event.Command) event.Event {
+	t.Helper()
+	c.Key, c.Task = "k-1", taskID
+	raw, err := json.Marshal(c)
+	if err != nil {
+		t.Fatal(err)
+	}
+	ev, err := event.ParseCommand(raw)
+	if err != nil {
+		t.Fatal(err)
+	}
+	return ev
+}
+
+func TestCommandEntry(t *testing.T) {
+	ev := commandEvent(t, event.Command{Name: event.CommandStart, Agent: "claude-opus"})
+	got := Of(config(), ev, route.State{Task: &event.Task{ID: taskID, ProjectID: projectID}})
+	want := store.Transcript{Entries: []store.TranscriptEntry{{TaskID: taskID, Key: "command/task/2077/k-1",
+		Source: store.SourceGordon, Kind: store.KindCommand, Detail: "start claude-opus"}}}
+	if !reflect.DeepEqual(got, want) {
+		t.Fatalf("got %+v\nwant %+v", got, want)
+	}
+}
+
+// TestCommandEntryNeedsAConfiguredFreshTask: the command names no
+// project, so an unread task or one of another project adds nothing.
+func TestCommandEntryNeedsAConfiguredFreshTask(t *testing.T) {
+	ev := commandEvent(t, event.Command{Name: event.CommandCancel})
+	for name, st := range map[string]route.State{
+		"unread":       {},
+		"unconfigured": {Task: &event.Task{ID: taskID, ProjectID: 999}},
+		"another task": {Task: &event.Task{ID: taskID + 1, ProjectID: projectID}},
+	} {
+		if got := Of(config(), ev, st); len(got.Entries) != 0 {
+			t.Errorf("%s: %+v, want nothing", name, got)
+		}
+	}
+}
+
+func TestCommandDetail(t *testing.T) {
+	cases := map[string]event.Command{
+		"close":                         {Name: event.CommandClose},
+		"start gpt-sol":                 {Name: event.CommandStart, Agent: "gpt-sol"},
+		"set-relation blocked_by 12":    {Name: event.CommandSetRelation, Relation: &event.CommandRelation{Kind: event.RelationBlockedBy, Other: 12}},
+		"set-relation remove related 3": {Name: event.CommandSetRelation, Relation: &event.CommandRelation{Kind: event.RelationRelated, Other: 3, Remove: true}},
+	}
+	for want, c := range cases {
+		if got := CommandDetail(c); got != want {
+			t.Errorf("CommandDetail(%+v) = %q, want %q", c, got, want)
+		}
+	}
+}

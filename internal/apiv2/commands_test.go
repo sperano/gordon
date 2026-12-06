@@ -1,0 +1,213 @@
+package apiv2
+
+import (
+	"context"
+	"encoding/json"
+	"errors"
+	"net/http"
+	"net/http/httptest"
+	"reflect"
+	"strings"
+	"testing"
+
+	"github.com/sperano/gordon/internal/event"
+	"github.com/sperano/gordon/internal/store"
+)
+
+// fakeTasks holds task 7 (Vikunja 2077) and an inbox that refuses a
+// delivery key it already stored, as the store does.
+type fakeTasks struct {
+	readErr, acceptErr error
+	accepted           []store.Delivery
+}
+
+var testRow = store.TaskRow{VikunjaID: testVikunjaID, Project: "gordon", Title: "M1.4", Status: store.StatusRunning,
+	Mode: store.ModeDo, Agent: "claude-opus", Effort: "high", Local: true}
+
+func (f *fakeTasks) TaskByID(_ context.Context, id int64) (store.TaskRow, error) {
+	switch {
+	case f.readErr != nil:
+		return store.TaskRow{}, f.readErr
+	case id != 7:
+		return store.TaskRow{}, store.ErrNoTask
+	}
+	return testRow, nil
+}
+
+func (f *fakeTasks) Accept(_ context.Context, d store.Delivery) (int64, bool, error) {
+	if f.acceptErr != nil {
+		return 0, false, f.acceptErr
+	}
+	for _, a := range f.accepted {
+		if a.DeliveryKey == d.DeliveryKey {
+			return 0, true, nil
+		}
+	}
+	f.accepted = append(f.accepted, d)
+	return int64(len(f.accepted)), false, nil
+}
+
+func tasksAPI(t *testing.T, f *fakeTasks) *API {
+	t.Helper()
+	return New(&fakeSchema{}, testBuild).WithTasks(TasksConfig{Store: f, TokenFile: tokenFile(t, testToken)})
+}
+
+const commandsPath = "/v2/tasks/7/commands"
+
+func postCommand(api *API, path, key, body string) *httptest.ResponseRecorder {
+	req := httptest.NewRequest(http.MethodPost, path, strings.NewReader(body))
+	req.Header.Set("Authorization", bearer)
+	if key != "" {
+		req.Header.Set(IdempotencyKeyHeader, key)
+	}
+	rec := httptest.NewRecorder()
+	api.Handler().ServeHTTP(rec, req)
+	return rec
+}
+
+func TestTaskStatus(t *testing.T) {
+	rec := send(tasksAPI(t, &fakeTasks{}).Handler(), http.MethodGet, "/v2/tasks/7", bearer, "")
+	check(t, rec, http.StatusOK, `{"task_id":7,"vikunja_task_id":2077,"project":"gordon","title":"M1.4",`+
+		`"status":"running","mode":"do","agent":"claude-opus","effort":"high","local":true,"manual_steps":false}`+"\n")
+}
+
+func TestTaskStatusStoreAnswers(t *testing.T) {
+	check(t, send(tasksAPI(t, &fakeTasks{}).Handler(), http.MethodGet, "/v2/tasks/8", bearer, ""),
+		http.StatusNotFound, `{"error":"no such task"}`+"\n")
+	check(t, send(tasksAPI(t, &fakeTasks{readErr: errors.New("down")}).Handler(), http.MethodGet, "/v2/tasks/7", bearer, ""),
+		http.StatusServiceUnavailable, `{"error":"database unavailable"}`+"\n")
+}
+
+func TestCommandIsStored(t *testing.T) {
+	f := &fakeTasks{}
+	rec := postCommand(tasksAPI(t, f), commandsPath, "k-1", `{"command":"start","agent":"claude-opus"}`)
+	check(t, rec, http.StatusAccepted, `{"task_id":7,"vikunja_task_id":2077,"command":"start",`+
+		`"delivery_key":"command/task/2077/k-1","duplicate":false}`+"\n")
+	if len(f.accepted) != 1 {
+		t.Fatalf("%d deliveries stored, want 1", len(f.accepted))
+	}
+	d := f.accepted[0]
+	if d.Source != event.SourceCommand || d.Kind != event.CommandTask || d.DeliveryKey != "command/task/2077/k-1" ||
+		d.RequestKey != d.DeliveryKey || d.Scope != "" {
+		t.Errorf("delivery %+v, want a command keyed command/task/2077/k-1 with no scope", d)
+	}
+	ev, err := event.Parse(event.Delivery{Source: d.Source, Body: d.Body})
+	if err != nil {
+		t.Fatalf("the stored body does not parse: %v", err)
+	}
+	want := event.Command{Key: "k-1", Task: testVikunjaID, Name: event.CommandStart, Agent: "claude-opus"}
+	if !reflect.DeepEqual(*ev.Command, want) || ev.DeliveryKey != d.DeliveryKey {
+		t.Errorf("stored command %+v (%s), want %+v", *ev.Command, ev.DeliveryKey, want)
+	}
+}
+
+func TestCommandRelationIsStored(t *testing.T) {
+	f := &fakeTasks{}
+	body := `{"command":"set-relation","relation":{"kind":"blocked_by","other_task":2075,"remove":true}}`
+	if rec := postCommand(tasksAPI(t, f), commandsPath, "k-2", body); rec.Code != http.StatusAccepted {
+		t.Fatalf("status %d %s, want 202", rec.Code, rec.Body)
+	}
+	var stored event.Command
+	if err := json.Unmarshal(f.accepted[0].Body, &stored); err != nil {
+		t.Fatal(err)
+	}
+	if want := (event.CommandRelation{Kind: event.RelationBlockedBy, Other: 2075, Remove: true}); stored.Relation == nil || *stored.Relation != want {
+		t.Errorf("relation %+v, want %+v", stored.Relation, want)
+	}
+}
+
+func TestCommandKeyRepeatedIsADuplicate(t *testing.T) {
+	f := &fakeTasks{}
+	api := tasksAPI(t, f)
+	postCommand(api, commandsPath, "k-1", `{"command":"cancel"}`)
+	rec := postCommand(api, commandsPath, "k-1", `{"command":"close"}`)
+	check(t, rec, http.StatusAccepted, `{"task_id":7,"vikunja_task_id":2077,"command":"close",`+
+		`"delivery_key":"command/task/2077/k-1","duplicate":true}`+"\n")
+	if len(f.accepted) != 1 || !strings.Contains(string(f.accepted[0].Body), `"cancel"`) {
+		t.Errorf("stored %d deliveries, want only the first command", len(f.accepted))
+	}
+}
+
+func TestCommandRefusals(t *testing.T) {
+	cases := []struct {
+		name, path, key, body string
+		status                int
+		err                   string
+	}{
+		{"no key", commandsPath, "", `{"command":"start"}`, http.StatusBadRequest, ErrNoIdempotencyKey},
+		{"bad key", commandsPath, "a b", `{"command":"start"}`, http.StatusBadRequest,
+			"idempotency key must be 1 to 128 characters of A-Z a-z 0-9 . _ : ~ -"},
+		{"unknown command", commandsPath, "k", `{"command":"reboot"}`, http.StatusBadRequest, `unknown command \"reboot\"`},
+		{"agent off start", commandsPath, "k", `{"command":"close","agent":"claude-opus"}`, http.StatusBadRequest, "only start takes an agent"},
+		{"unknown field", commandsPath, "k", `{"command":"start","force":true}`, http.StatusBadRequest,
+			`invalid body: json: unknown field \"force\"`},
+		{"too large", commandsPath, "k", `{"command":"start","agent":"` + strings.Repeat("a", maxCommandBody) + `"}`,
+			http.StatusRequestEntityTooLarge, ErrBodyTooLarge},
+		{"bad task id", "/v2/tasks/x/commands", "k", `{"command":"start"}`, http.StatusBadRequest, ErrBadTaskID},
+		{"no such task", "/v2/tasks/8/commands", "k", `{"command":"start"}`, http.StatusNotFound, ErrNoTask},
+	}
+	for _, c := range cases {
+		t.Run(c.name, func(t *testing.T) {
+			f := &fakeTasks{}
+			check(t, postCommand(tasksAPI(t, f), c.path, c.key, c.body), c.status, `{"error":"`+c.err+`"}`+"\n")
+			if len(f.accepted) != 0 {
+				t.Errorf("a refused command was stored: %+v", f.accepted)
+			}
+		})
+	}
+}
+
+func TestCommandDatabaseFailures(t *testing.T) {
+	for name, f := range map[string]*fakeTasks{"read": {readErr: errors.New("down")}, "insert": {acceptErr: errors.New("down")}} {
+		t.Run(name, func(t *testing.T) {
+			check(t, postCommand(tasksAPI(t, f), commandsPath, "k", `{"command":"start"}`),
+				http.StatusServiceUnavailable, `{"error":"database unavailable"}`+"\n")
+		})
+	}
+}
+
+func TestTaskRoutesAuthorization(t *testing.T) {
+	api := tasksAPI(t, &fakeTasks{})
+	for _, r := range []struct{ method, path string }{{http.MethodGet, "/v2/tasks/7"}, {http.MethodPost, commandsPath}} {
+		rec := send(api.Handler(), r.method, r.path, "Bearer wrong", `{"command":"start"}`)
+		check(t, rec, http.StatusUnauthorized, `{"error":"unauthorized"}`+"\n")
+		if got := rec.Header().Get("WWW-Authenticate"); got != "Bearer" {
+			t.Errorf("%s %s challenge %q, want Bearer", r.method, r.path, got)
+		}
+	}
+	unreadable := New(&fakeSchema{}, testBuild).WithTasks(TasksConfig{Store: &fakeTasks{}, TokenFile: "/nonexistent"})
+	check(t, send(unreadable.Handler(), http.MethodGet, "/v2/tasks/7", bearer, ""),
+		http.StatusServiceUnavailable, `{"error":"task API not configured"}`+"\n")
+}
+
+func TestTaskRoutesNotConfigured(t *testing.T) {
+	api := New(&fakeSchema{}, testBuild)
+	check(t, send(api.Handler(), http.MethodGet, "/v2/tasks/7", bearer, ""),
+		http.StatusServiceUnavailable, `{"error":"task API not configured"}`+"\n")
+	check(t, postCommand(api, commandsPath, "k", `{"command":"start"}`),
+		http.StatusServiceUnavailable, `{"error":"task API not configured"}`+"\n")
+}
+
+func TestTaskRoutesMethods(t *testing.T) {
+	api := tasksAPI(t, &fakeTasks{})
+	cases := []struct{ method, path, allow string }{
+		{http.MethodPost, "/v2/tasks/7", "GET, HEAD"},
+		{http.MethodGet, commandsPath, "POST"},
+	}
+	for _, c := range cases {
+		rec := send(api.Handler(), c.method, c.path, bearer, "")
+		check(t, rec, http.StatusMethodNotAllowed, `{"error":"method not allowed"}`+"\n")
+		if got := rec.Header().Get("Allow"); got != c.allow {
+			t.Errorf("%s %s Allow %q, want %q", c.method, c.path, got, c.allow)
+		}
+	}
+}
+
+func TestTaskRoutesBusy(t *testing.T) {
+	api := tasksAPI(t, &fakeTasks{})
+	for range maxTaskRequests {
+		api.taskSlots <- struct{}{}
+	}
+	check(t, postCommand(api, commandsPath, "k", `{"command":"start"}`),
+		http.StatusServiceUnavailable, `{"error":"busy"}`+"\n")
+}

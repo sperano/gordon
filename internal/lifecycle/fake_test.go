@@ -103,6 +103,8 @@ var routes = []fakeRoute{
 	{"PUT", regexp.MustCompile(`^/comments/(\d+)/reactions$`), (*fakeVikunja).react},
 	{"GET", regexp.MustCompile(`^/tasks/(\d+)/reactions$`), (*fakeVikunja).listTaskReactions},
 	{"PUT", regexp.MustCompile(`^/tasks/(\d+)/reactions$`), (*fakeVikunja).reactTask},
+	{"PUT", regexp.MustCompile(`^/tasks/(\d+)/relations$`), (*fakeVikunja).addRelation},
+	{"DELETE", regexp.MustCompile(`^/tasks/(\d+)/relations/[a-z]+/(\d+)$`), (*fakeVikunja).removeRelation},
 }
 
 func (f *fakeVikunja) serve(w http.ResponseWriter, r *http.Request) {

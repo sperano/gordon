@@ -561,7 +561,7 @@ func TestGrantWorkerSyncsTasks(t *testing.T) {
 		t.Fatal(err)
 	}
 	defer rconn.Close(ctx)
-	for _, q := range []string{`SELECT title FROM tasks`, `SELECT 1 FROM task_relations`} {
+	for _, q := range []string{`SELECT updated_at FROM tasks`, `SELECT 1 FROM task_relations`} {
 		if _, err := rconn.Exec(ctx, q); !denied(err) {
 			t.Errorf("receiver %s = %v, want permission denied", q, err)
 		}

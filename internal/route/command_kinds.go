@@ -1,0 +1,207 @@
+package route
+
+import (
+	"slices"
+	"strconv"
+	"strings"
+
+	"github.com/sperano/gordon/internal/action"
+	"github.com/sperano/gordon/internal/event"
+	"github.com/sperano/gordon/internal/profile"
+)
+
+// WontDoLabel is the label a task closed without being implemented
+// carries (the owner's Vikunja convention); the task sync reads it as
+// the won't-do status.
+const WontDoLabel = "Won't Do"
+
+// DetailRemove makes a set-relation action delete its relation.
+const DetailRemove = "remove"
+
+// cmdStart is a start: what a drag into Doing does, the agent assigned
+// first when the task has none (the given one, else the project's
+// default). The move is what starts the run (agentStart, on the update it
+// causes); a card already in Doing is requeued instead, since a move to
+// where it is changes nothing. It reports that requeue.
+func (r Router) cmdStart(fd *FamilyDecision, proj profile.Project, t event.Task, agent, fallback string, led Ledger) bool {
+	p := r.Config.Policy
+	switch _, _, refused := r.startMode(proj, t); {
+	case t.Done:
+		refuse(fd, ReasonTaskDone)
+	case t.HasLabel(p.InProgressLabel):
+		refuse(fd, ReasonInProgress)
+	case p.NoAgentLabel != "" && t.HasLabel(p.NoAgentLabel):
+		refuse(fd, ReasonNoAgentLabel)
+	case len(liveRuns(t, led)) > 0:
+		fd.Outcome, fd.Reason = Duplicate, ReasonRunActive
+	case refused != "":
+		refuse(fd, refused)
+	case r.labelMode(proj, t):
+		refuse(fd, ReasonLabelModeStart)
+	default:
+		return r.startWith(fd, t, agent, fallback)
+	}
+	return false
+}
+
+// labelMode reports a task whose start runs in a label mode.
+func (r Router) labelMode(proj profile.Project, t event.Task) bool {
+	_, ok := r.Config.LabelMode(r.TaskMode(proj, t))
+	return ok
+}
+
+// startWith assigns the agent when the task has none, then moves the card
+// into Doing, or requeues a card already there.
+func (r Router) startWith(fd *FamilyDecision, t event.Task, agent, fallback string) bool {
+	target, doing := action.VikunjaTask(t.ID), r.Config.Policy.DoingBucket
+	move := action.New(action.MoveBucket, target, doing)
+	switch agents := r.agents(t); {
+	case len(agents) > 1:
+		fd.Outcome, fd.Reason = Conflict, ReasonMultipleAgents
+	case len(agents) == 1 && agent != "" && agent != agents[0]:
+		fd.Outcome, fd.Reason = Conflict, ReasonOtherAgent
+	case len(agents) == 1 && r.inDoing(t):
+		fd.Outcome, fd.Reason = Act, ReasonRequeued
+		return true
+	case len(agents) == 1:
+		fd.Outcome, fd.Actions = Act, []action.Action{move}
+	case agent == "" && fallback == "":
+		refuse(fd, ReasonNoAgentAssignee)
+	default:
+		if agent == "" {
+			agent = fallback
+		}
+		if !r.Config.IsAgent(agent) {
+			fd.Outcome, fd.Reason = Reject, ReasonUnknownAgent
+			return false
+		}
+		assign := action.New(action.Assign, target, agent)
+		fd.Outcome, fd.Actions = Act, []action.Action{assign, move.WaitFor(assign)}
+	}
+	return false
+}
+
+// cmdCancel is a cancel: what a drag back to the backlog does, which
+// stops the task's live runs (dragCancel, on the update it causes). A
+// card already in the backlog is requeued instead. It reports that
+// requeue.
+func (r Router) cmdCancel(fd *FamilyDecision, t event.Task, led Ledger) bool {
+	p := r.Config.Policy
+	switch {
+	case t.Done:
+		refuse(fd, ReasonTaskDone)
+	case p.BacklogBucket == "":
+		refuse(fd, ReasonNoBacklogBucket)
+	case p.PROpenLabel != "" && t.HasLabel(p.PROpenLabel):
+		refuse(fd, ReasonPROpen)
+	case len(liveRuns(t, led)) == 0:
+		refuse(fd, ReasonNoLiveAgent)
+	case r.dragged(t):
+		fd.Outcome, fd.Reason = Act, ReasonRequeued
+		return true
+	default:
+		fd.Outcome = Act
+		fd.Actions = []action.Action{action.New(action.MoveBucket, action.VikunjaTask(t.ID), p.BacklogBucket)}
+	}
+	return false
+}
+
+// cmdClose is a close as won't do: the live runs cancelled as a drag
+// cancels them, then the Won't Do label and the task marked done, whose
+// update takes the in-progress label off (doneCleanup).
+func (r Router) cmdClose(fd *FamilyDecision, t event.Task, led Ledger) {
+	if t.Done {
+		refuse(fd, ReasonTaskDone)
+		return
+	}
+	target := action.VikunjaTask(t.ID)
+	label := action.New(action.AddLabel, target, WontDoLabel)
+	if live := liveRuns(t, led); len(live) > 0 {
+		cancel := action.New(action.CancelRun, target, "")
+		cancel.Detail = strings.Join(live, ",")
+		fd.Actions = append(fd.Actions, cancel)
+		r.stopQueued(fd, t, cancel)
+		label = label.WaitFor(cancel)
+	}
+	fd.Outcome = Act
+	fd.Actions = append(fd.Actions, label, action.New(action.MarkDone, target, "").WaitFor(label))
+}
+
+// cmdReReview is a re-review: the task's open pull request at its fresh
+// head, which the review family decides as a synchronize (a review of a
+// head already reviewed stays a duplicate there). It returns that pull
+// request.
+func (r Router) cmdReReview(fd *FamilyDecision, pr *event.PullRequest) *event.PullRequest {
+	switch {
+	case pr == nil:
+		refuse(fd, ReasonNoPullRequest)
+	case pr.State != event.PullRequestOpen:
+		refuse(fd, ReasonPullRequestClosed)
+	case pr.Draft:
+		refuse(fd, ReasonDraft)
+	default:
+		fd.Outcome = Act
+		return pr
+	}
+	return nil
+}
+
+// cmdMergeWhenGreen is a merge when green: the auto-merge label as its
+// trusted creator made it, which the readiness family merges the task's
+// pull request on once its head is ready.
+func (r Router) cmdMergeWhenGreen(fd *FamilyDecision, t event.Task) {
+	p := r.Config.Policy
+	switch {
+	case p.AutoMergeLabel == "" || p.AutoMergeLabelCreator == "":
+		refuse(fd, ReasonAutoMergeOff)
+	case t.Done:
+		refuse(fd, ReasonTaskDone)
+	case t.LabelBy(p.AutoMergeLabel, p.AutoMergeLabelCreator):
+		fd.Outcome, fd.Reason = Duplicate, ReasonAutoMergeSet
+	default:
+		label := action.New(action.AddLabel, action.VikunjaTask(t.ID), p.AutoMergeLabel)
+		label.Detail = DetailTrusted
+		fd.Outcome, fd.Actions = Act, []action.Action{label}
+	}
+}
+
+// cmdSetRelation adds or removes a relation of the task in Vikunja, unless
+// the fresh task already has it as asked.
+func (r Router) cmdSetRelation(fd *FamilyDecision, t event.Task, rel event.CommandRelation) {
+	if hasRelation(t, rel) != rel.Remove {
+		fd.Outcome, fd.Reason = Duplicate, ReasonRelationSet
+		return
+	}
+	a := action.New(action.SetRelation, action.VikunjaTask(t.ID),
+		RelationValue(rel.Kind.VikunjaKind(), rel.Other))
+	if rel.Remove {
+		a.Key += ":" + DetailRemove
+		a.Detail = DetailRemove
+	}
+	fd.Outcome, fd.Actions = Act, []action.Action{a}
+}
+
+// RelationValue is a set-relation action's value: Vikunja's relation
+// kind and the other task, "<kind>:<other>".
+func RelationValue(vikunjaKind string, other int64) string {
+	return vikunjaKind + ":" + strconv.FormatInt(other, 10)
+}
+
+// hasRelation reports whether the fresh task relates to rel's other task
+// as rel's kind says.
+func hasRelation(t event.Task, rel event.CommandRelation) bool {
+	var rels []event.Related
+	switch rel.Kind {
+	case event.RelationParent:
+		rels = t.Relations.Parents
+	case event.RelationSubtask:
+		rels = t.Relations.Subtasks
+	case event.RelationBlockedBy:
+		rels = t.Relations.BlockedBy
+	case event.RelationBlocking:
+		rels = t.Relations.Blocking
+	case event.RelationRelated:
+		rels = t.Relations.Related
+	}
+	return slices.ContainsFunc(rels, func(o event.Related) bool { return o.ID == rel.Other })
+}

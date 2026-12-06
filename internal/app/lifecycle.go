@@ -24,7 +24,7 @@ import (
 // vikunjaKinds are the action kinds the Vikunja writer performs.
 var vikunjaKinds = []action.Kind{action.React, action.AddLabel, action.RemoveLabel, action.MoveBucket,
 	action.MarkDone, action.PostNotice, action.Assign, action.AssignIfUnassigned, action.SyncLabel, action.Notify,
-	action.CreatePushTask, action.CreateMajorTask}
+	action.CreatePushTask, action.CreateMajorTask, action.SetRelation}
 
 // agentUsers are the routing configuration's agent variants, sorted.
 func agentUsers(cfg config.Worker) []string {

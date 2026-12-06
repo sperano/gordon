@@ -20,6 +20,9 @@ func (r Router) taskComment(ev event.Event, st State, led Ledger) Decision {
 	if ev.Actor != p.VikunjaOwner {
 		return Decision{Outcome: Reject, Reason: ReasonNotOwner}
 	}
+	if name, ok := WordCommand(c.Body, p.Trigger); ok {
+		return r.commandComment(ev, st, led, name)
+	}
 	if led.HandledRequest(ev.RequestKey) {
 		return Decision{Outcome: Duplicate, Reason: ReasonRequestHandled}
 	}

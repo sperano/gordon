@@ -516,7 +516,7 @@ func TestTranscriptGrants(t *testing.T) {
 	defer rconn.Close(ctx)
 	for _, q := range []string{
 		`INSERT INTO transcript_entries (vikunja_id, source, kind) VALUES (1, 'gordon', 'notice')`,
-		`UPDATE transcript_entries SET body = ''`, `SELECT 1 FROM task_pull_requests`, `SELECT title FROM tasks`,
+		`UPDATE transcript_entries SET body = ''`, `SELECT 1 FROM task_pull_requests`, `UPDATE tasks SET title = ''`,
 	} {
 		if _, err := rconn.Exec(ctx, q); !denied(err) {
 			t.Errorf("receiver %s = %v, want permission denied", q, err)

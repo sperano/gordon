@@ -1,0 +1,146 @@
+package worker
+
+import (
+	"context"
+	"encoding/json"
+	"errors"
+	"testing"
+
+	"github.com/sperano/gordon/internal/event"
+	"github.com/sperano/gordon/internal/profile"
+	"github.com/sperano/gordon/internal/replay"
+	"github.com/sperano/gordon/internal/store"
+)
+
+// fakeTaskPRs links task 5 to sperano/sillage#12, or fails.
+type fakeTaskPRs struct {
+	err   error
+	reads int
+}
+
+func (f *fakeTaskPRs) TaskPullRequest(_ context.Context, id int64) (string, int, bool, error) {
+	f.reads++
+	if f.err != nil {
+		return "", 0, false, f.err
+	}
+	if id != 5 {
+		return "", 0, false, nil
+	}
+	return "sperano/sillage", 12, true, nil
+}
+
+// fakeDefaults holds sillage's settings, or fails.
+type fakeDefaults struct {
+	err      error
+	projects []string
+}
+
+func (f *fakeDefaults) ProjectSettings(_ context.Context, project string) (store.ProjectSettings, error) {
+	f.projects = append(f.projects, project)
+	if f.err != nil {
+		return store.ProjectSettings{}, f.err
+	}
+	if project != "sillage" {
+		return store.ProjectSettings{}, store.ErrNoProjectSettings
+	}
+	return store.ProjectSettings{Project: project, DefaultAgent: "gpt-sol"}, nil
+}
+
+// commandOn is a parsed command name on task.
+func commandOn(t *testing.T, task int64, name event.CommandName) event.Event {
+	t.Helper()
+	raw, err := json.Marshal(event.Command{Key: "k", Task: task, Name: name})
+	if err != nil {
+		t.Fatal(err)
+	}
+	ev, err := event.ParseCommand(raw)
+	if err != nil {
+		t.Fatal(err)
+	}
+	return ev
+}
+
+func commandTasks() *fakeTasks {
+	return &fakeTasks{tasks: map[int64]event.Task{5: {ID: 5, ProjectID: 136}, 6: {ID: 6, ProjectID: 136},
+		8: {ID: 8, ProjectID: 99}}}
+}
+
+func TestStateReaderReadsAReReviewsPullRequest(t *testing.T) {
+	pr := event.PullRequest{Repository: "sperano/sillage", Number: 12, State: "open"}
+	prs := &fakeTaskPRs{}
+	sr := StateReader{Config: profile.Defaults(), Tasks: commandTasks(), PRs: fixedPRs{pr: pr}, TaskPRs: prs}
+	st, err := sr.Read(context.Background(), commandOn(t, 5, event.CommandReReview), replay.Ledger{})
+	if err != nil || st.Task == nil || st.PullRequest == nil || st.PullRequest.Number != 12 {
+		t.Fatalf("state %+v (%v), want the task and its pull request", st, err)
+	}
+	st, err = sr.Read(context.Background(), commandOn(t, 6, event.CommandReReview), replay.Ledger{})
+	if err != nil || st.Task == nil || st.PullRequest != nil {
+		t.Fatalf("unlinked task: state %+v (%v), want the task and no pull request", st, err)
+	}
+	if _, err := sr.Read(context.Background(), commandOn(t, 5, event.CommandCancel), replay.Ledger{}); err != nil || prs.reads != 2 {
+		t.Fatalf("a cancel read the pull request link (%d reads, %v)", prs.reads, err)
+	}
+}
+
+// TestStateReaderReReviewFailuresLeaveTheTaskUnread: a failed link or
+// pull request read must not read as no pull request.
+func TestStateReaderReReviewFailuresLeaveTheTaskUnread(t *testing.T) {
+	down := errors.New("down")
+	cases := map[string]StateReader{
+		"link":         {Config: profile.Defaults(), Tasks: commandTasks(), PRs: fixedPRs{}, TaskPRs: &fakeTaskPRs{err: down}},
+		"pull request": {Config: profile.Defaults(), Tasks: commandTasks(), PRs: fixedPRs{err: down}, TaskPRs: &fakeTaskPRs{}},
+		"no reader":    {Config: profile.Defaults(), Tasks: commandTasks(), PRs: fixedPRs{}},
+	}
+	for name, sr := range cases {
+		t.Run(name, func(t *testing.T) {
+			st, err := sr.Read(context.Background(), commandOn(t, 5, event.CommandReReview), replay.Ledger{})
+			if err == nil || st.Task != nil || st.PullRequest != nil {
+				t.Fatalf("state %+v (%v), want nothing read and the error", st, err)
+			}
+		})
+	}
+}
+
+func TestStateReaderReadsAStartsDefaultAgent(t *testing.T) {
+	defaults := &fakeDefaults{}
+	sr := StateReader{Config: profile.Defaults(), Tasks: commandTasks(), Defaults: defaults}
+	st, err := sr.Read(context.Background(), commandOn(t, 5, event.CommandStart), replay.Ledger{})
+	if err != nil || st.Task == nil || st.DefaultAgent != "gpt-sol" {
+		t.Fatalf("state %+v (%v), want sillage's default agent", st, err)
+	}
+	st, err = sr.Read(context.Background(), commandOn(t, 8, event.CommandStart), replay.Ledger{})
+	if err != nil || st.Task == nil || st.DefaultAgent != "" || len(defaults.projects) != 1 {
+		t.Fatalf("unconfigured project: state %+v (%v), reads %v, want no settings read", st, err, defaults.projects)
+	}
+	noSettings := profile.Defaults()
+	noSettings.Projects = append(noSettings.Projects, profile.Project{Name: "empty", VikunjaID: 77})
+	tasks := commandTasks()
+	tasks.tasks[9] = event.Task{ID: 9, ProjectID: 77}
+	sr = StateReader{Config: noSettings, Tasks: tasks, Defaults: defaults}
+	st, err = sr.Read(context.Background(), commandOn(t, 9, event.CommandStart), replay.Ledger{})
+	if err != nil || st.Task == nil || st.DefaultAgent != "" {
+		t.Fatalf("project without settings: state %+v (%v), want no default", st, err)
+	}
+}
+
+func TestStateReaderStartFailuresLeaveTheTaskUnread(t *testing.T) {
+	for name, d := range map[string]ProjectDefaults{"read": &fakeDefaults{err: errors.New("down")}, "no reader": nil} {
+		t.Run(name, func(t *testing.T) {
+			sr := StateReader{Config: profile.Defaults(), Tasks: commandTasks(), Defaults: d}
+			st, err := sr.Read(context.Background(), commandOn(t, 5, event.CommandStart), replay.Ledger{})
+			if err == nil || st.Task != nil {
+				t.Fatalf("state %+v (%v), want nothing read and the error", st, err)
+			}
+		})
+	}
+}
+
+func TestStateReaderSkipsAHandledCommand(t *testing.T) {
+	tasks := commandTasks()
+	sr := StateReader{Config: profile.Defaults(), Tasks: tasks}
+	ev := commandOn(t, 5, event.CommandCancel)
+	st, err := sr.Read(context.Background(), ev, replay.Ledger{Requests: []string{ev.RequestKey}})
+	if err != nil || st.Task != nil || tasks.reads != 0 {
+		t.Fatalf("handled command: state %+v (%v), %d reads, want none", st, err, tasks.reads)
+	}
+}

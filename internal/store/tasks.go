@@ -3,6 +3,7 @@ package store
 import (
 	"cmp"
 	"context"
+	"errors"
 	"fmt"
 	"slices"
 	"time"
@@ -332,4 +333,20 @@ func (s *Store) TaskByVikunjaID(ctx context.Context, vikunjaID int64) (int64, Ta
 		Scan(&id, &r.Project, &r.Title, &status, &mode, &r.Agent, &r.Effort, &r.Local, &r.ManualSteps)
 	r.Status, r.Mode = TaskStatus(status), TaskMode(mode)
 	return id, r, err
+}
+
+// TaskByID reads the task row of Gordon task id; ErrNoTask when there is
+// none.
+func (s *Store) TaskByID(ctx context.Context, id int64) (TaskRow, error) {
+	var r TaskRow
+	var status, mode string
+	err := s.pool.QueryRow(ctx, `SELECT vikunja_id, project, title, status, mode, coalesce(agent, ''),
+			coalesce(effort, ''), flag_local, flag_manual_steps
+		FROM tasks WHERE id = $1`, id).
+		Scan(&r.VikunjaID, &r.Project, &r.Title, &status, &mode, &r.Agent, &r.Effort, &r.Local, &r.ManualSteps)
+	if errors.Is(err, pgx.ErrNoRows) {
+		return TaskRow{}, ErrNoTask
+	}
+	r.Status, r.Mode = TaskStatus(status), TaskMode(mode)
+	return r, err
 }
