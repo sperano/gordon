@@ -79,6 +79,10 @@ type Executor struct {
 	// NewTasks writes a created task's row (nil: a create-task with
 	// typed fields fails once its task is set up).
 	NewTasks NewTaskRows
+	// Branches records a created task branched from a message in its
+	// parent's thread (nil: such a create-task fails once its task is
+	// set up).
+	Branches Branches
 	// MajorTasks are the repositories a create-major-task action may
 	// name; PRs reads the pull request its task describes (nil: the
 	// action fails).

@@ -11,6 +11,13 @@ import (
 // 0004). An entry whose key is recorded already adds nothing, so a reply
 // recorded before a lost answer is never recorded twice.
 func (s *Store) RecordAskReply(ctx context.Context, e TranscriptEntry) error {
+	return s.RecordKeyedEntry(ctx, e)
+}
+
+// RecordKeyedEntry appends e to its task's transcript outside a
+// decision, at the time of the write, under the task's transcript lock:
+// an entry whose key is recorded already adds nothing.
+func (s *Store) RecordKeyedEntry(ctx context.Context, e TranscriptEntry) error {
 	e = withoutNUL(e)
 	return pgx.BeginFunc(ctx, s.pool, func(tx pgx.Tx) error {
 		if _, err := tx.Exec(ctx, `SELECT transcript_lock($1)`, e.TaskID); err != nil {
