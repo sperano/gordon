@@ -95,7 +95,9 @@ func (f *fakeKelos) AcknowledgeResume(context.Context, kelos.Session) error {
 }
 
 // fakeStore records replies by key and the locks taken, and whether
-// each lock's wait was bounded; lockErr fails the lock before fn runs.
+// each lock's wait was bounded; lockErr fails the lock before fn runs,
+// and lockWaits holds it until the wait runs out, like a lock held
+// elsewhere.
 type fakeStore struct {
 	recorded      map[string]bool
 	entries       []store.TranscriptEntry
@@ -104,6 +106,7 @@ type fakeStore struct {
 	recordErr     error
 	keyErr        error
 	lockErr       error
+	lockWaits     bool
 }
 
 func (f *fakeStore) WithTargetLock(ctx context.Context, target string, fn func(context.Context) error) error {
@@ -112,6 +115,10 @@ func (f *fakeStore) WithTargetLock(ctx context.Context, target string, fn func(c
 	f.lockDeadlines = append(f.lockDeadlines, bounded)
 	if f.lockErr != nil {
 		return f.lockErr
+	}
+	if f.lockWaits {
+		<-ctx.Done()
+		return ctx.Err()
 	}
 	return fn(ctx)
 }

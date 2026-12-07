@@ -370,9 +370,25 @@ func TestAskLockFails(t *testing.T) {
 	rt := &fakeRuntime{onMessage: func(request) []event { panic("posted") }}
 	h := newHarness(readySession(), rt)
 	h.store.lockErr = errDown
-	if err := h.ex.Execute(context.Background(), askAction(t)); err != errDown {
-		t.Fatalf("err %v, want the store's", err)
+	err := h.ex.Execute(context.Background(), askAction(t))
+	if want := "locking session ask-gordon: down"; err == nil || err.Error() != want || !errors.Is(err, errDown) {
+		t.Fatalf("err %v, want %q wrapping the store's", err, want)
 	}
+	if len(rt.requests) != 0 {
+		t.Errorf("requests %+v, want none", rt.requests)
+	}
+	expectEntries(t, h.store)
+}
+
+// TestAskLockWaitRunsOut: a wait that runs out before the lock is
+// taken (another ask holds it) defers the ask as out of time, not as a
+// running turn; nothing is posted or recorded.
+func TestAskLockWaitRunsOut(t *testing.T) {
+	rt := &fakeRuntime{onMessage: func(request) []event { panic("posted") }}
+	h := newHarness(readySession(), rt)
+	h.store.lockWaits = true
+	h.ex.MaxWait = time.Nanosecond
+	expectDeferred(t, h.ex.Execute(context.Background(), askAction(t)), errNoTime, "")
 	if len(rt.requests) != 0 {
 		t.Errorf("requests %+v, want none", rt.requests)
 	}

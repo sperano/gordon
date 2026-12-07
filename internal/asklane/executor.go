@@ -184,7 +184,8 @@ func (e *Executor) patchErr(err error, format, name string) error {
 // converse posts the message unless the runtime has it already, waits
 // for its turn's end and records the reply. The lock covers the journal
 // check and the send (a check-then-act), both bounded by the attempt's
-// wait, which also bounds the wait for the lock.
+// wait, which also bounds the wait for the lock: a wait that runs out
+// before the lock is taken has posted nothing.
 func (e *Executor) converse(ctx context.Context, target string, q ask, s kelos.Session) error {
 	waitCtx, cancel := context.WithDeadline(ctx, e.waitUntil(ctx))
 	defer cancel()
@@ -195,11 +196,16 @@ func (e *Executor) converse(ctx context.Context, target string, q ask, s kelos.S
 	defer stream.Close() //nolint:errcheck // the turn's outcome is read already
 	rt := newRuntime(stream)
 	var t *turn
+	locked := false
 	err = e.Store.WithTargetLock(waitCtx, target, func(context.Context) error {
+		locked = true
 		var err error
 		t, err = e.post(rt, q)
 		return err
 	})
+	if err != nil && !locked {
+		return e.waitErr(waitCtx, fmt.Errorf("locking session %s: %w", q.session, err), errNoTime)
+	}
 	if err != nil {
 		return e.waitErr(waitCtx, err, errRunning)
 	}
