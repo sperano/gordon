@@ -197,6 +197,27 @@ func TestRetractIdleCheckFailure(t *testing.T) {
 	}
 }
 
+// TestRetractIdleCheckSkipsFinishedTasksBehindAnUnfinishedRun: with a
+// run still unfinished, the task stays running and no finished
+// responder's Task is read: one whose read is refused fails nothing.
+func TestRetractIdleCheckSkipsFinishedTasksBehindAnUnfinishedRun(t *testing.T) {
+	e := newEnv(t, dispatch.Limits{})
+	impl := e.implement(t, implementID, "claude-opus")
+	e.perform(t)
+	done := e.followUp(t, impl, implementID, 9000)
+	storetest.Exec(t, e.dbURL, `UPDATE runs SET state = 'finished', task_exists = true WHERE name = $1`, done)
+	fu := e.followUp(t, impl, implementID, 9001)
+	e.setStatus(t, implementID, "running")
+	refused := &kelos.Error{Status: http.StatusForbidden}
+	r := &Retractor{Store: e.store, Kelos: getFails{TaskAPI: e.api, name: done, err: refused}}
+	if err := r.Execute(ctx, retractOf("1624", fu)); err != nil {
+		t.Fatalf("Execute = %v, want nil", err)
+	}
+	if got := e.status(t, implementID); got != "running" {
+		t.Fatalf("status %q, want running", got)
+	}
+}
+
 func TestRetractRefusesOtherTargets(t *testing.T) {
 	r := &Retractor{}
 	for _, a := range []action.Action{
@@ -213,14 +234,23 @@ func TestRetractRefusesOtherTargets(t *testing.T) {
 	}
 }
 
-// lockWatch is the store, recording whether SettleTaskStatus is under
-// way; staleReads TaskResponders reads before it returns no responder,
-// as if each finished after it.
+// lockWatch is the store, recording whether SettleTaskStatus or
+// WithAdmission is under way; staleReads TaskResponders reads before it
+// returns no responder, as if each finished after it.
 type lockWatch struct {
 	*store.Store
 	locked     bool
+	admitted   bool
 	staleReads int
 	settles    int
+}
+
+func (l *lockWatch) WithAdmission(ctx context.Context, fn func(context.Context) error) error {
+	return l.Store.WithAdmission(ctx, func(ctx context.Context) error {
+		l.admitted = true
+		defer func() { l.admitted = false }()
+		return fn(ctx)
+	})
 }
 
 func (l *lockWatch) TaskResponders(ctx context.Context, task int64, except string) ([]store.Responder, error) {
@@ -240,22 +270,29 @@ func (l *lockWatch) SettleTaskStatus(ctx context.Context, inboxID int64, c route
 }
 
 // getWatch is a Kelos API counting the Gets made while watch holds the
-// task's row lock.
+// task's row lock, and those of a Task other than the retracted run's
+// made holding the admission lock.
 type getWatch struct {
 	TaskAPI
-	watch  *lockWatch
-	locked *int
+	watch     *lockWatch
+	retracted string
+	locked    *int
+	admitted  *int
 }
 
 func (g getWatch) Get(ctx context.Context, name string) (kelos.Task, json.RawMessage, error) {
 	if g.watch.locked {
 		*g.locked++
 	}
+	if g.watch.admitted && name != g.retracted {
+		*g.admitted++
+	}
 	return g.TaskAPI.Get(ctx, name)
 }
 
 // TestRetractIdleCheckReadsKelosOutsideTheRowLock: the finished run's
-// Task is read before the task's row is locked, never holding it; a
+// Task is read before the task's row is locked, never holding it nor the
+// admission lock; a
 // responder the locked read finds that was not read before is read
 // again on the next attempt, and past settleAttempts the status stays and
 // the retryable errUnchecked is returned.
@@ -280,8 +317,9 @@ func TestRetractIdleCheckReadsKelosOutsideTheRowLock(t *testing.T) {
 			fu := e.followUp(t, impl, implementID, 9001)
 			e.setStatus(t, implementID, "running")
 			watch := &lockWatch{Store: e.store, staleReads: c.staleReads}
-			var lockedGets int
-			r := &Retractor{Store: watch, Kelos: getWatch{TaskAPI: e.api, watch: watch, locked: &lockedGets}}
+			var lockedGets, admittedGets int
+			r := &Retractor{Store: watch, Kelos: getWatch{TaskAPI: e.api, watch: watch, retracted: fu,
+				locked: &lockedGets, admitted: &admittedGets}}
 			err := r.Execute(ctx, retractOf("1624", fu))
 			switch {
 			case c.wantUnchecked && (!errors.Is(err, errUnchecked) || worker.IsPermanent(err)):
@@ -291,6 +329,9 @@ func TestRetractIdleCheckReadsKelosOutsideTheRowLock(t *testing.T) {
 			}
 			if lockedGets != 0 {
 				t.Fatalf("%d Kelos reads holding the task's row lock, want 0", lockedGets)
+			}
+			if admittedGets != 0 {
+				t.Fatalf("%d responder Task reads holding the admission lock, want 0", admittedGets)
 			}
 			if watch.settles != c.wantSettles {
 				t.Fatalf("%d settle attempts, want %d", watch.settles, c.wantSettles)

@@ -30,8 +30,8 @@ type RetractStore interface {
 // between its check and its create, it finishes each named run still
 // waiting for its Task, which is then never created. A run whose Task
 // exists, recorded or not yet (created under the lock a moment ago), has
-// started: it is left alone, and nothing is deleted. Still under the
-// lock, a task left with no unfinished run answering it moves from
+// started: it is left alone, and nothing is deleted. Once the lock is
+// released, a task left with no unfinished run answering it moves from
 // running to waiting_on_you: decided from what the retraction left, not
 // from the router's earlier view.
 type Retractor struct {
@@ -39,34 +39,51 @@ type Retractor struct {
 	Kelos TaskAPI
 }
 
-// Execute retracts the runs the action names that have not started.
+// Execute retracts the runs the action names that have not started,
+// then settles the task's status. The settle reads Kelos for each
+// finished responder, so it runs after the admission lock is released,
+// never stalling other submissions; it needs no lock but the task's row
+// (idle): a run admitted meanwhile is unfinished in the store, which
+// keeps the task running.
 func (r *Retractor) Execute(ctx context.Context, a action.Action) error {
 	task, names, err := retracted(a)
 	if err != nil {
 		return err
 	}
-	return r.Store.WithAdmission(ctx, func(ctx context.Context) error {
-		var queued []string
-		inbox := int64(0)
-		for _, name := range names {
-			run, ok, err := r.unstarted(ctx, name)
-			if err != nil {
-				return err
-			}
-			if run.InboxID != 0 {
-				inbox = run.InboxID
-			}
-			if ok {
-				queued = append(queued, name)
-			}
-		}
-		if len(queued) > 0 {
-			if _, err := r.Store.CancelRuns(ctx, queued); err != nil {
-				return err
-			}
-		}
-		return r.idle(ctx, task, inbox)
+	var inbox int64
+	err = r.Store.WithAdmission(ctx, func(ctx context.Context) error {
+		inbox, err = r.retract(ctx, names)
+		return err
 	})
+	if err != nil {
+		return err
+	}
+	return r.idle(ctx, task, inbox)
+}
+
+// retract finishes each of names still waiting for its Task, and returns
+// a named run's generation (0 when Gordon knows none of them).
+func (r *Retractor) retract(ctx context.Context, names []string) (int64, error) {
+	var queued []string
+	inbox := int64(0)
+	for _, name := range names {
+		run, ok, err := r.unstarted(ctx, name)
+		if err != nil {
+			return 0, err
+		}
+		if run.InboxID != 0 {
+			inbox = run.InboxID
+		}
+		if ok {
+			queued = append(queued, name)
+		}
+	}
+	if len(queued) > 0 {
+		if _, err := r.Store.CancelRuns(ctx, queued); err != nil {
+			return 0, err
+		}
+	}
+	return inbox, nil
 }
 
 // settleAttempts bounds how often idle reads the finished responders'
