@@ -43,6 +43,7 @@
 		{#if task.effort}<span class="chip">effort {task.effort}</span>{/if}
 		{#if task.local}<span class="chip warning">local</span>{/if}
 		{#if task.manualSteps}<span class="chip attention">manual steps</span>{/if}
+		{#if task.fixSuggestions}<span class="chip">fix suggestions</span>{/if}
 		{#each pullRequests as pr (pr.url)}
 			<a class="chip merged" href={pr.url} target="_blank" rel="noopener noreferrer"
 				>{pr.repository}#{pr.number}</a

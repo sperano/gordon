@@ -44,8 +44,10 @@ var workerUpdates = map[string]string{
 	"actions": "state, attempts, next_attempt_at, lease_token, lease_owner, lease_until, last_error, finished_at",
 	// A task's Doing state changes with every decision of it.
 	"doing_entries": "entry, in_doing, updated_at",
-	// The task sync rewrites a task row's fields, never its ids.
-	"tasks": "project, title, status, mode, agent, effort, flag_local, flag_manual_steps, updated_at",
+	// The task sync rewrites a task row's fields, never its ids; the
+	// suggestions cap turns its fix-suggestions flag off.
+	"tasks": "project, title, status, mode, agent, effort, flag_local, flag_manual_steps, flag_fix_suggestions, " +
+		"updated_at",
 	// A merge binds a task's declared steps; their recipe, arguments and
 	// position are fixed once declared.
 	"post_merge_steps": "merge_sha, repository, pr_number, bound_at",
@@ -175,12 +177,13 @@ var ErrSameRole = errors.New("receiver, worker and web roles must differ")
 // /v2/ API may update: a project's defaults and who edited them, never
 // its name.
 const receiverSettingsColumns = "default_agent, default_mode, default_effort, reviewers, concurrency_slots, " +
-	"updated_at, updated_by"
+	"fix_suggestions, updated_at, updated_by"
 
 // receiverTaskColumns are the tasks columns the receiver's /v2/ API reads:
 // the ids a transcript or a command resolves, and the fields a status
 // read answers.
-const receiverTaskColumns = "id, vikunja_id, project, title, status, mode, agent, effort, flag_local, flag_manual_steps"
+const receiverTaskColumns = "id, vikunja_id, project, title, status, mode, agent, effort, flag_local, " +
+	"flag_manual_steps, flag_fix_suggestions"
 
 // receiverColumns are the inbox columns the receiver writes: the verified
 // delivery, never its queue bookkeeping (state, attempts, lease).

@@ -23,6 +23,10 @@ type PRTask struct {
 	// runs' cores (the dispatch configuration's core_labels): none
 	// without a task, or when Vikunja no longer has it.
 	Labels []string `json:"labels,omitempty"`
+	// FixSuggestions is the linked task's fix-suggestions flag: its review
+	// bots' suggestions, not only their blocking findings, start
+	// follow-ups. Without a linked task suggestions never count.
+	FixSuggestions bool `json:"fix_suggestions,omitempty"`
 }
 
 // LinkedTaskID is the Vikunja task a pull request is linked to: the id
@@ -57,3 +61,8 @@ func prTask(fd *FamilyDecision, pr event.PullRequest, st State) (PRTask, bool) {
 	}
 	return *st.PRTask, true
 }
+
+// suggestionsOn reports whether review bots' suggestions count on the
+// pull request linked to t: it is linked to a task whose fix-suggestions
+// flag is on.
+func (t PRTask) suggestionsOn() bool { return t.ID != 0 && t.FixSuggestions }

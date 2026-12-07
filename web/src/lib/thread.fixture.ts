@@ -72,6 +72,7 @@ export function thread(over: Partial<Thread> = {}): Thread {
 			effort: 'high',
 			local: false,
 			manualSteps: false,
+			fixSuggestions: false,
 			createdAt: '2026-12-06T11:00:00Z',
 			updatedAt: '2026-12-06T12:00:00Z'
 		},

@@ -1,7 +1,8 @@
 // Package ghlife performs Gordon's GitHub writes (Gordon 08): the outbox
 // executors of the 👀 reaction, the follow-up draft label and
-// conversion, the fix-suggestions label removal, skipped review checks
-// and the pull-request notices (start, round caps), as the GitHub App.
+// conversion, label removals (the fix-suggestions label's, queued by a
+// release before the task flag replaced it), skipped review checks and
+// the pull-request notices (start, round caps), as the GitHub App.
 // Every write is preceded by a read of the state it changes, so a
 // repeated or recovered action that already applied writes nothing
 // twice; a notice is found again by its recorded comment, or its exact

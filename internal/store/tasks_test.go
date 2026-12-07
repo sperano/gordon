@@ -12,8 +12,11 @@ import (
 	"github.com/sperano/gordon/internal/store/storetest"
 )
 
+// taskRow is a row of project gordon in status, with the fix-suggestions
+// flag a new row takes when its project has no settings.
 func taskRow(id int64, status store.TaskStatus) store.TaskRow {
-	return store.TaskRow{VikunjaID: id, Project: "gordon", Title: "T", Status: status, Mode: store.ModeDo}
+	return store.TaskRow{VikunjaID: id, Project: "gordon", Title: "T", Status: status, Mode: store.ModeDo,
+		FixSuggestions: store.DefaultFixSuggestions}
 }
 
 // syncAs syncs row, then puts its task in row.Status as Gordon's
@@ -79,7 +82,8 @@ func agentEffortNull(t *testing.T, dbURL string, vikunjaID int64) (agent, effort
 func TestSyncTasksUpserts(t *testing.T) {
 	s, dbURL := storetest.Open(t)
 	full := store.TaskRow{VikunjaID: 1, Project: "gordon", Title: "Full", Status: store.StatusRunning,
-		Mode: store.ModeDiscuss, Agent: "claude-opus", Effort: "high", Local: true, ManualSteps: true}
+		Mode: store.ModeDiscuss, Agent: "claude-opus", Effort: "high", Local: true, ManualSteps: true,
+		FixSuggestions: store.DefaultFixSuggestions}
 	if n, err := s.SyncTasks(ctx, []store.TaskRow{taskRow(1, store.StatusBacklog), full, taskRow(2, store.StatusBacklog)}, nil); n != 2 || err != nil {
 		t.Fatalf("SyncTasks = %d, %v; want the 2 tasks inserted", n, err)
 	}
@@ -144,8 +148,9 @@ func TestSyncTasksUpserts(t *testing.T) {
 
 // TestSyncTasksInheritsProjectSettings: a task created once its project
 // has settings takes the default agent and effort Vikunja does not give
-// it, and keeps them when the settings change later; a task created
-// before, or in a project without settings, inherits nothing.
+// it and the project's fix-suggestions setting (off here), and keeps them
+// when the settings change later; a task created before, or in a project
+// without settings, inherits nothing (fix suggestions on).
 func TestSyncTasksInheritsProjectSettings(t *testing.T) {
 	s, dbURL := storetest.Open(t)
 	before := taskRow(1, store.StatusBacklog)
@@ -172,9 +177,9 @@ func TestSyncTasksInheritsProjectSettings(t *testing.T) {
 		t.Fatalf("SyncTasks after a settings change = %d, %v; want 0", n, err)
 	}
 	inherited := taskRow(2, store.StatusBacklog)
-	inherited.Agent, inherited.Effort = "claude-fable", "low"
+	inherited.Agent, inherited.Effort, inherited.FixSuggestions = "claude-fable", "low", false
 	assignedWant := assigned
-	assignedWant.Effort = "low"
+	assignedWant.Effort, assignedWant.FixSuggestions = "low", false
 	for _, want := range []store.TaskRow{before, inherited, assignedWant, elsewhere} {
 		if _, got, err := s.TaskByVikunjaID(ctx, want.VikunjaID); err != nil || got != want {
 			t.Errorf("task %d = %+v, %v; want %+v", want.VikunjaID, got, err, want)
@@ -321,7 +326,7 @@ func TestOpenAndCloseTasks(t *testing.T) {
 func TestTaskByID(t *testing.T) {
 	s, _ := storetest.Open(t)
 	row := store.TaskRow{VikunjaID: 2077, Project: "gordon", Title: "M1.4", Status: store.StatusRunning, Mode: store.ModeDo,
-		Agent: "claude-opus", Effort: "high", Local: true, ManualSteps: true}
+		Agent: "claude-opus", Effort: "high", Local: true, ManualSteps: true, FixSuggestions: store.DefaultFixSuggestions}
 	if _, err := s.SyncTasks(ctx, []store.TaskRow{row}, nil); err != nil {
 		t.Fatal(err)
 	}

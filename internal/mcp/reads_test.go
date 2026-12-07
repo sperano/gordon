@@ -15,7 +15,8 @@ func TestGetTaskOwn(t *testing.T) {
 	for _, args := range []string{`{}`, `null`, `{"task_id":7}`} {
 		r := f.call(ToolGetTask, args)
 		want := `{"id":7,"vikunja_id":2080,"project":"gordon","title":"M1.6","status":"running","mode":"do",` +
-			`"agent":"claude-opus","effort":"high","local":true,"manual_steps":false,"own":true,"description":"<p>Tools</p>"}`
+			`"agent":"claude-opus","effort":"high","local":true,"manual_steps":false,"fix_suggestions":true,"own":true,` +
+			`"description":"<p>Tools</p>"}`
 		if r.IsError || string(r.StructuredContent) != want || r.Content[0]["text"] != want {
 			t.Errorf("%s: %+v\nwant %s", args, r, want)
 		}
@@ -28,7 +29,8 @@ func TestGetTaskOwn(t *testing.T) {
 func TestGetTaskRelated(t *testing.T) {
 	r := newFixture(t).call(ToolGetTask, `{"task_id":8}`)
 	want := `{"id":8,"vikunja_id":2074,"project":"gordon","title":"M1","status":"backlog","mode":"do",` +
-		`"agent":"","effort":"","local":false,"manual_steps":false,"own":false,"description":"<p>M1</p>"}`
+		`"agent":"","effort":"","local":false,"manual_steps":false,"fix_suggestions":false,"own":false,` +
+		`"description":"<p>M1</p>"}`
 	if r.IsError || string(r.StructuredContent) != want {
 		t.Fatalf("%s\nwant %s", r.StructuredContent, want)
 	}

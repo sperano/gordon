@@ -196,11 +196,13 @@ type TaskSummary struct {
 	// The agent variant; null inherits the project's default.
 	Agent *string `json:"agent,omitempty"`
 	// The effort override; null inherits the project's and the agent's.
-	Effort      *string   `json:"effort,omitempty"`
-	Local       bool      `json:"local"`
-	ManualSteps bool      `json:"manualSteps"`
-	CreatedAt   time.Time `json:"createdAt"`
-	UpdatedAt   time.Time `json:"updatedAt"`
+	Effort      *string `json:"effort,omitempty"`
+	Local       bool    `json:"local"`
+	ManualSteps bool    `json:"manualSteps"`
+	// Whether review bots' suggestions, not only their blocking findings, start follow-ups on the task's pull requests.
+	FixSuggestions bool      `json:"fixSuggestions"`
+	CreatedAt      time.Time `json:"createdAt"`
+	UpdatedAt      time.Time `json:"updatedAt"`
 }
 
 // Token counters as the runners reported them, each summed on its own (runners count cached input and reasoning differently).

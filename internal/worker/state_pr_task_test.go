@@ -18,15 +18,16 @@ import (
 // fakeLinked serves task rows' agents and projects' default agents, and
 // records each read (task@project).
 type fakeLinked struct {
-	agents   map[int64]string
-	defaults map[string]string
-	err      error
-	reads    []string
+	agents      map[int64]string
+	defaults    map[string]string
+	suggestions map[int64]bool
+	err         error
+	reads       []string
 }
 
 func (f *fakeLinked) LinkedTask(_ context.Context, id int64, project string) (store.LinkedTask, error) {
 	f.reads = append(f.reads, fmt.Sprintf("%d@%s", id, project))
-	return store.LinkedTask{Agent: f.agents[id], DefaultAgent: f.defaults[project]}, f.err
+	return store.LinkedTask{Agent: f.agents[id], DefaultAgent: f.defaults[project], FixSuggestions: f.suggestions[id]}, f.err
 }
 
 // taskFive serves Vikunja task 5, labelled cores:4.
@@ -43,8 +44,9 @@ func prCommentEvent(cfg profile.Config) event.Event {
 }
 
 // TestStateReaderReadsThePRsLinkedTask: a request on a pull request reads
-// its linked task after the fresh pull request: the task row's agent,
-// the project's default agent and the task's Vikunja labels; a pull
+// its linked task after the fresh pull request: the task row's agent and
+// fix-suggestions flag, the project's default agent and the task's
+// Vikunja labels; a pull
 // request on another branch reads only the project's default.
 func TestStateReaderReadsThePRsLinkedTask(t *testing.T) {
 	cfg := profile.Defaults()
@@ -52,11 +54,14 @@ func TestStateReaderReadsThePRsLinkedTask(t *testing.T) {
 	ev := prCommentEvent(cfg)
 	agent := fixedPRs{pr: event.PullRequest{Number: 3, Author: cfg.Policy.GitHubOwner, State: event.PullRequestOpen,
 		HeadRef: "kelos/vikunja-5"}}
-	linked := &fakeLinked{agents: map[int64]string{5: "gpt-sol"}, defaults: map[string]string{proj: "claude-sonnet"}}
+	linked := &fakeLinked{agents: map[int64]string{5: "gpt-sol"}, defaults: map[string]string{proj: "claude-sonnet"},
+		suggestions: map[int64]bool{5: true}}
 	st, err := StateReader{Config: cfg, PRs: agent, Linked: linked, Tasks: taskFive()}.Read(context.Background(), ev, replay.Ledger{})
-	want := route.PRTask{ID: 5, Agent: "gpt-sol", DefaultAgent: "claude-sonnet", Labels: []string{"cores:4"}}
+	want := route.PRTask{ID: 5, Agent: "gpt-sol", DefaultAgent: "claude-sonnet", Labels: []string{"cores:4"},
+		FixSuggestions: true}
 	if err != nil || st.PRTask == nil || st.PRTask.ID != want.ID || st.PRTask.Agent != want.Agent ||
-		st.PRTask.DefaultAgent != want.DefaultAgent || !slices.Equal(st.PRTask.Labels, want.Labels) {
+		st.PRTask.DefaultAgent != want.DefaultAgent || !slices.Equal(st.PRTask.Labels, want.Labels) ||
+		st.PRTask.FixSuggestions != want.FixSuggestions {
 		t.Fatalf("linked task %+v (%v), want %+v", st.PRTask, err, want)
 	}
 	if w := []string{"5@" + proj}; !slices.Equal(linked.reads, w) {

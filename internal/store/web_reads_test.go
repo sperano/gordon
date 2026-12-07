@@ -81,7 +81,7 @@ func TestWebTaskView(t *testing.T) {
 		t.Fatal(err)
 	}
 	want := store.TaskRow{VikunjaID: 102, Project: "courge", Title: "Deploy", Status: store.StatusRunning,
-		Mode: store.ModeAWSApply, Agent: "claude-opus", Effort: "high", Local: true}
+		Mode: store.ModeAWSApply, Agent: "claude-opus", Effort: "high", Local: true, FixSuggestions: true}
 	if v.ID != id || v.Row != want || !v.UpdatedAt.Equal(time.Date(2026, 12, 6, 12, 5, 0, 0, time.UTC)) ||
 		v.CreatedAt.IsZero() {
 		t.Fatalf("TaskView = %+v, want id %d, %+v, updated 12:05", v, id, want)

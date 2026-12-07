@@ -43,8 +43,11 @@ type Readiness struct {
 	TaskComments  []event.TaskComment `json:"task_comments"`
 	// Reactions are the reaction values on the task (the ntfy
 	// bookkeeping), read only with ntfy on.
-	Reactions []string  `json:"reactions,omitempty"`
-	ReadAt    time.Time `json:"read_at"`
+	Reactions []string `json:"reactions,omitempty"`
+	// FixSuggestions is the task's fix-suggestions flag (store.LinkedTask),
+	// read only with review bots configured: their suggestions count.
+	FixSuggestions bool      `json:"fix_suggestions,omitempty"`
+	ReadAt         time.Time `json:"read_at"`
 }
 
 // KelosTask is what the readiness gate reads of a Kelos Task: its name,

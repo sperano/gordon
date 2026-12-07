@@ -6,7 +6,7 @@ import { thread } from './thread.fixture';
 describe('TaskHeader', () => {
 	it('shows the flags and the default agent, and no relations when there are none', () => {
 		const t = thread();
-		const task = { ...t.task, agent: null, effort: null, local: true, manualSteps: true, status: 'WAITING_ON_YOU' as const, mode: 'AWS_APPLY' as const };
+		const task = { ...t.task, agent: null, effort: null, local: true, manualSteps: true, fixSuggestions: true, status: 'WAITING_ON_YOU' as const, mode: 'AWS_APPLY' as const };
 		const { container } = render(TaskHeader, { task, relations: t.relations, pullRequests: [] });
 		expect([...container.querySelectorAll('.fields > *')].map((c) => c.textContent)).toEqual([
 			'gordon',
@@ -14,6 +14,7 @@ describe('TaskHeader', () => {
 			'default agent',
 			'local',
 			'manual steps',
+			'fix suggestions',
 			'ball: you'
 		]);
 		expect(container.querySelector('.title .status')?.textContent).toBe('waiting on you');

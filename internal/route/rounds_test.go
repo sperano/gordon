@@ -134,10 +134,10 @@ func TestRoundCapNeedsTheHistory(t *testing.T) {
 	r.Config.Policy.MaxRoundsPerPR, r.Config.Policy.SuggestionsMaxRounds = 0, 0
 	expectFamily(t, family(t, r.Decide(d, withLinked(route.State{PullRequest: openPR()}), replay.Ledger{})),
 		run.PRFollowUp, route.Dispatch, "")
-	// Without the fix-suggestions label there is no suggestions cap.
-	r.Config.Policy.SuggestionsMaxRounds, r.Config.Policy.FixSuggestionsLabel = 4, ""
+	// The suggestions cap alone needs it too.
+	r.Config.Policy.SuggestionsMaxRounds = 4
 	expectFamily(t, family(t, r.Decide(d, withLinked(route.State{PullRequest: openPR()}), replay.Ledger{})),
-		run.PRFollowUp, route.Dispatch, "")
+		run.PRFollowUp, route.Retry, route.ReasonStateUnavailable)
 }
 
 // suggestionRounds are announced suggestions-only Kelos reviews, one per
@@ -155,9 +155,9 @@ func suggestionRounds(heads ...string) *route.PRHistory {
 func TestSuggestionsCapCountsReviewedHeads(t *testing.T) {
 	r := router()
 	r.Config.Policy.SuggestionsMaxRounds = 2
-	pr := openPR("kelos:fix-suggestions")
+	pr := openPR()
 	d := botReview(t, kelosBot, suggestion, "now")
-	removed := "remove-label:github/sperano/vigie/pull/4:kelos:fix-suggestions"
+	cleared := "clear-fix-suggestions:vikunja/task/5"
 	cases := []struct {
 		name    string
 		h       *route.PRHistory
@@ -171,10 +171,10 @@ func TestSuggestionsCapCountsReviewedHeads(t *testing.T) {
 	}
 	for _, c := range cases {
 		t.Run(c.name, func(t *testing.T) {
-			fd := family(t, r.Decide(d, withLinked(route.State{PullRequest: pr, History: c.h}), replay.Ledger{}))
+			fd := family(t, r.Decide(d, suggesting(withLinked(route.State{PullRequest: pr, History: c.h})), replay.Ledger{}))
 			expectFamily(t, fd, run.PRFollowUp, c.outcome, c.reason)
 			if c.outcome == route.Act {
-				want := []string{removed, "post-notice:github/sperano/vigie/pull/4:suggestions-cap"}
+				want := []string{cleared, "post-notice:github/sperano/vigie/pull/4:suggestions-cap"}
 				if got := keys(fd.Actions); !slices.Equal(got, want) {
 					t.Errorf("actions %v, want %v", got, want)
 				}
@@ -182,8 +182,8 @@ func TestSuggestionsCapCountsReviewedHeads(t *testing.T) {
 		})
 	}
 	// Blocking findings are never held by the suggestions cap.
-	fd := family(t, r.Decide(botReview(t, kelosBot, blocking, "now"), withLinked(route.State{PullRequest: pr,
-		History: suggestionRounds("a", "b")}), replay.Ledger{}))
+	fd := family(t, r.Decide(botReview(t, kelosBot, blocking, "now"), suggesting(withLinked(route.State{PullRequest: pr,
+		History: suggestionRounds("a", "b")})), replay.Ledger{}))
 	expectFamily(t, fd, run.PRFollowUp, route.Dispatch, "")
 }
 
@@ -237,15 +237,13 @@ func TestBotReviewReadsHistoryOnlyWhenARequest(t *testing.T) {
 }
 
 // TestSuggestionsCapAloneReadsHistory: with only the suggestions cap on
-// (no bot-round cap) and the fix-suggestions label configured, a
-// suggestions review still reads the PR history; without the label it
-// does not, there being no cap to decide.
+// (no bot-round cap), a suggestions review still reads the PR history;
+// with no cap at all it does not, there being no cap to decide.
 func TestSuggestionsCapAloneReadsHistory(t *testing.T) {
 	const suggestionsLimit = 4
 	r := router()
 	r.Config.Policy.MaxRoundsPerPR = 0
 	r.Config.Policy.SuggestionsMaxRounds = suggestionsLimit
-	r.Config.Policy.FixSuggestionsLabel = "kelos:fix-suggestions"
 	ev, err := event.Parse(botReview(t, kelosBot, suggestion, "now"))
 	if err != nil {
 		t.Fatal(err)
@@ -253,9 +251,9 @@ func TestSuggestionsCapAloneReadsHistory(t *testing.T) {
 	if got, want := r.Reads(ev), (route.Reads{PullRequest: true, History: true, LinkedTask: "vigie"}); got != want {
 		t.Errorf("suggestions review under the suggestions cap alone reads %+v, want %+v", got, want)
 	}
-	r.Config.Policy.FixSuggestionsLabel = ""
+	r.Config.Policy.SuggestionsMaxRounds = 0
 	if got, want := r.Reads(ev), (route.Reads{PullRequest: true, LinkedTask: "vigie"}); got != want {
-		t.Errorf("suggestions review without the fix-suggestions label reads %+v, want %+v", got, want)
+		t.Errorf("suggestions review without a cap reads %+v, want %+v", got, want)
 	}
 }
 

@@ -1,5 +1,5 @@
 {
-  "description": "A blocking review-bot verdict starts a follow-up with the PR's kelos:claude-sonnet variant; a bot request gets no reaction.",
+  "description": "A blocking review-bot verdict starts a follow-up with its linked task's agent (claude-sonnet); a bot request gets no reaction.",
   "delivery": {
     "source": "github",
     "headers": {

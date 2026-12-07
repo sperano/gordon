@@ -327,7 +327,8 @@ func TestServiceV2SettingsRecordsTheEditor(t *testing.T) {
 		t.Fatalf("seeded row's editor %q, want none", seeded.UpdatedBy)
 	}
 	edit, _ := json.Marshal(map[string]any{"default_agent": seeded.DefaultAgent, "default_mode": "discuss",
-		"default_effort": seeded.DefaultEffort, "reviewers": seeded.Reviewers, "concurrency_slots": seeded.ConcurrencySlots})
+		"default_effort": seeded.DefaultEffort, "reviewers": seeded.Reviewers, "concurrency_slots": seeded.ConcurrencySlots,
+		"fix_suggestions": seeded.FixSuggestions})
 	if code, body := v2Do(t, http.MethodPut, url, testV2Owner, string(edit)); code != http.StatusOK {
 		t.Fatalf("PUT = %d %s, want 200", code, body)
 	}
