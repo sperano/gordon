@@ -11,6 +11,7 @@ import (
 
 	"github.com/sperano/gordon/internal/route"
 	"github.com/sperano/gordon/internal/run"
+	"github.com/sperano/gordon/internal/transcript"
 )
 
 // Validate refuses a Config that could build a Task admission refuses,
@@ -27,6 +28,13 @@ func (c Config) Validate() error {
 	}
 	if c.CommentsMaxBytes < 0 {
 		return fmt.Errorf("dispatch config: comments_max_bytes %d is negative", c.CommentsMaxBytes)
+	}
+	if c.TranscriptMaxBytes < 0 {
+		return fmt.Errorf("dispatch config: transcript_max_bytes %d is negative", c.TranscriptMaxBytes)
+	}
+	if c.TranscriptMaxBytes > 0 && c.TranscriptMaxBytes < transcript.MinMaxBytes {
+		return fmt.Errorf("dispatch config: transcript_max_bytes %d is below the minimum %d",
+			c.TranscriptMaxBytes, transcript.MinMaxBytes)
 	}
 	for _, label := range slices.Sorted(maps.Keys(c.CoreLabels)) {
 		trimmed := strings.TrimSpace(label)

@@ -89,6 +89,14 @@ func templateFamily(id run.Identity) run.Family {
 // legacy contextSources maxResponseBytes).
 const DefaultCommentsMaxBytes = 256 << 10
 
+// DefaultTranscriptMaxBytes caps the rendered transcript a prompt quotes
+// when the configuration sets no cap.
+const DefaultTranscriptMaxBytes = 128 << 10
+
+// TranscriptEntryLimit is the most transcript entries a prompt's read
+// fetches, before the byte cap applies.
+const TranscriptEntryLimit = 1000
+
 // Config is the trusted Task configuration.
 type Config struct {
 	// Version names this configuration; each Task records it next to the
@@ -102,6 +110,9 @@ type Config struct {
 	// failed legacy fetch was).
 	Comments         bool `json:"comments"`
 	CommentsMaxBytes int  `json:"comments_max_bytes,omitempty"`
+	// TranscriptMaxBytes caps the rendered transcript a Vikunja run's
+	// prompt quotes as transcript: the newest entries that fit are kept.
+	TranscriptMaxBytes int `json:"transcript_max_bytes,omitempty"`
 	// CoreLabels maps trusted Vikunja or GitHub label names to whole CPU
 	// cores requested by the agent container. Labels outside this map do
 	// nothing; two labels selecting different values refuse the Task.
@@ -185,6 +196,14 @@ func (l Limits) For(variant string) int {
 		return n
 	}
 	return l.Default
+}
+
+// transcriptMax is the transcript cap in effect.
+func (c Config) transcriptMax() int {
+	if c.TranscriptMaxBytes == 0 {
+		return DefaultTranscriptMaxBytes
+	}
+	return c.TranscriptMaxBytes
 }
 
 // commentsMax is the comments cap in effect.
