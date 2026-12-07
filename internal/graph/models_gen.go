@@ -41,6 +41,15 @@ type BoardParent struct {
 	Parent *TaskSummary `json:"parent"`
 }
 
+// What the worker made of a command stored on a task.
+type CommandOutcome struct {
+	State CommandState `json:"state"`
+	// For REFUSED: the task was already as the command asked, so it changed nothing.
+	Unchanged bool `json:"unchanged"`
+	// For REFUSED: the decision's reason (relation-cycle, relation-set, task-done, ...); null otherwise.
+	Reason *string `json:"reason,omitempty"`
+}
+
 // A stored command: its outcome lands in the task's status and transcript.
 type CommandReceipt struct {
 	Task ID `json:"task"`
@@ -105,6 +114,13 @@ type NewTaskFields struct {
 	// lane; in DO or DISCUSS mode the task is started, and its run reads the
 	// description. False saves the task for later, in the backlog.
 	Send *bool `json:"send,omitempty"`
+	// Branch into subtask: the transcript entry (a message) the task is
+	// branched from. The task must then have one PARENT relation, to the task
+	// whose thread holds the entry. That thread records the command (a
+	// command entry whose ref is entry/<id>), its refusal, and the task once
+	// created (a subtask_event entry of detail branched whose ref is
+	// task/<the new task's id>, keyed by the command's key and /created).
+	BranchedFrom *ID `json:"branchedFrom,omitempty"`
 }
 
 // What a new task may take in a configured project.
@@ -348,6 +364,66 @@ type TranscriptPage struct {
 	Entries []TranscriptEntry `json:"entries"`
 	// Set on a full page: the after of the next one.
 	Next *ID `json:"next,omitempty"`
+}
+
+type CommandState string
+
+const (
+	// Stored, not decided yet (or the key names no command of the task).
+	CommandStateWaiting CommandState = "WAITING"
+	// Decided and acted on: its writes are queued.
+	CommandStateRecorded CommandState = "RECORDED"
+	// Decided, and it did nothing: reason says why.
+	CommandStateRefused CommandState = "REFUSED"
+)
+
+var AllCommandState = []CommandState{
+	CommandStateWaiting,
+	CommandStateRecorded,
+	CommandStateRefused,
+}
+
+func (e CommandState) IsValid() bool {
+	switch e {
+	case CommandStateWaiting, CommandStateRecorded, CommandStateRefused:
+		return true
+	}
+	return false
+}
+
+func (e CommandState) String() string {
+	return string(e)
+}
+
+func (e *CommandState) UnmarshalGQL(v any) error {
+	str, ok := v.(string)
+	if !ok {
+		return fmt.Errorf("enums must be strings")
+	}
+
+	*e = CommandState(str)
+	if !e.IsValid() {
+		return fmt.Errorf("%s is not a valid CommandState", str)
+	}
+	return nil
+}
+
+func (e CommandState) MarshalGQL(w io.Writer) {
+	_, _ = fmt.Fprint(w, strconv.Quote(e.String()))
+}
+
+func (e *CommandState) UnmarshalJSON(b []byte) error {
+	s, err := strconv.Unquote(string(b))
+	if err != nil {
+		return err
+	}
+	return e.UnmarshalGQL(s)
+}
+
+func (e CommandState) MarshalJSON() ([]byte, error) {
+	var buf bytes.Buffer
+	e.MarshalGQL(&buf)
+	return buf.Bytes(), nil
 }
 
 // How much of a cost is known: COMPLETE, every part; PARTIAL, a lower bound

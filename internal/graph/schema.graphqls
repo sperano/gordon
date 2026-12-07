@@ -34,6 +34,31 @@ type Query {
   that names none. Nothing is stored.
   """
   parseQuickAdd(line: String!, project: String): QuickAdd!
+  """
+  What became of the command a mutation stored on task id under key, as
+  the task's transcript records it: for a page that does not follow the
+  task's event stream (the parent page's relations). The task's
+  transcript entry keyed by the command says the same.
+  """
+  commandOutcome(id: ID!, key: String!): CommandOutcome!
+}
+
+"What the worker made of a command stored on a task."
+type CommandOutcome {
+  state: CommandState!
+  "For REFUSED: the task was already as the command asked, so it changed nothing."
+  unchanged: Boolean!
+  "For REFUSED: the decision's reason (relation-cycle, relation-set, task-done, ...); null otherwise."
+  reason: String
+}
+
+enum CommandState {
+  "Stored, not decided yet (or the key names no command of the task)."
+  WAITING
+  "Decided and acted on: its writes are queued."
+  RECORDED
+  "Decided, and it did nothing: reason says why."
+  REFUSED
 }
 
 """
@@ -105,6 +130,15 @@ input NewTaskFields {
   description. False saves the task for later, in the backlog.
   """
   send: Boolean = false
+  """
+  Branch into subtask: the transcript entry (a message) the task is
+  branched from. The task must then have one PARENT relation, to the task
+  whose thread holds the entry. That thread records the command (a
+  command entry whose ref is entry/<id>), its refusal, and the task once
+  created (a subtask_event entry of detail branched whose ref is
+  task/<the new task's id>, keyed by the command's key and /created).
+  """
+  branchedFrom: ID
 }
 
 "A relation of a new task: it relates to the task other as kind says."

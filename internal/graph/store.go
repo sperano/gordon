@@ -23,6 +23,11 @@ type Store interface {
 	TaskRunStreams(ctx context.Context, vikunjaID int64, limit int) ([]store.RunStreamView, error)
 	RunEvents(ctx context.Context, uid string, after int64, limit int) ([]store.StoredRunEvent, error)
 	TaskUsage(ctx context.Context, vikunjaID int64, limit int) (store.TaskUsageView, error)
+	// EntryTask is the Vikunja task whose transcript holds an entry;
+	// store.ErrNoEntry when there is none.
+	EntryTask(ctx context.Context, id int64) (int64, error)
+	// EntriesByKey are the transcript entries recorded under keys.
+	EntriesByKey(ctx context.Context, keys []string) ([]store.TranscriptRecord, error)
 	// ProjectSettings are a project's defaults, which a new task takes;
 	// store.ErrNoProjectSettings for a project without a row.
 	ProjectSettings(ctx context.Context, project string) (store.ProjectSettings, error)

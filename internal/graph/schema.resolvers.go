@@ -101,6 +101,11 @@ func (r *queryResolver) ParseQuickAdd(ctx context.Context, line string, project 
 	return r.parseQuickAdd(ctx, line, project)
 }
 
+// CommandOutcome is the resolver for the commandOutcome field.
+func (r *queryResolver) CommandOutcome(ctx context.Context, id ID, key string) (*CommandOutcome, error) {
+	return r.commandOutcome(ctx, id, key)
+}
+
 // Relations is the resolver for the relations field.
 func (r *taskResolver) Relations(ctx context.Context, obj *Task) (*Relations, error) {
 	return r.relations(ctx, int64(obj.ID))
