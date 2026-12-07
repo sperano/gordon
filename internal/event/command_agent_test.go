@@ -72,9 +72,9 @@ func TestAgentCommandValidate(t *testing.T) {
 		{"unknown flag", with(cmd(event.CommandSetFlag), func(c *event.Command) { c.Flag = &event.CommandFlag{Name: "urgent"} }),
 			`unknown flag "urgent"`},
 		{"text off agent commands", with(cmd(event.CommandClose), func(c *event.Command) { c.Text = "x" }),
-			"only comment, create-subtask and set-flag take"},
+			"only ask, comment, create-subtask and set-flag take"},
 		{"flag off agent commands", with(cmd(event.CommandStart), func(c *event.Command) { c.Flag = flag }),
-			"only comment, create-subtask and set-flag take"},
+			"only ask, comment, create-subtask and set-flag take"},
 		{"set-relation with a text", with(cmd(event.CommandSetRelation), func(c *event.Command) {
 			c.Relation, c.Text = &event.CommandRelation{Kind: event.RelationRelated, Other: 6}, "x"
 		}), "set-relation takes only its relation"},

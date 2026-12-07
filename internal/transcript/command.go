@@ -12,7 +12,9 @@ import (
 
 // command is a /v2/ API command's entry (or Gordon's own start command's), on a task of a configured
 // project only (the fresh task's: the command names no project). A
-// one-word `/gordon` comment is its comment's entry instead.
+// one-word `/gordon` comment is its comment's entry instead. An ask is
+// the owner's message (owner_message, detail "ask", body its text),
+// whatever its outcome.
 func command(cfg profile.Config, ev event.Event, st route.State) store.Transcript {
 	if st.Task == nil || st.Task.ID != ev.Command.Task {
 		return store.Transcript{}
@@ -22,6 +24,10 @@ func command(cfg profile.Config, ev event.Event, st route.State) store.Transcrip
 	}
 	e := store.TranscriptEntry{TaskID: st.Task.ID, Source: store.SourceGordon, Kind: store.KindCommand,
 		Key: ev.RequestKey, Detail: CommandDetail(*ev.Command)}
+	if ev.Command.Name == event.CommandAsk {
+		// The owner's message, as the prompt and the thread read it.
+		e.Kind, e.Author, e.Body = store.KindOwnerMessage, cfg.Policy.VikunjaOwner, ev.Command.Text
+	}
 	return store.Transcript{Entries: []store.TranscriptEntry{e}}
 }
 
@@ -31,8 +37,8 @@ var flagValues = map[bool]string{true: "on", false: "off"}
 // CommandDetail is a command entry's detail: the command and its
 // arguments, "start claude-opus", "set-relation blocked_by 12",
 // "set-relation remove related 12", "set-flag local on", a chain step's
-// "start claude-opus chain 12", "retract comment 9001". A comment's
-// text and a subtask's title stay out: the reply is its own entry, the
+// "start claude-opus chain 12", "retract comment 9001", "ask". A
+// comment's or an ask's text and a subtask's title stay out: the reply is its own entry, the
 // subtask its subtask event.
 func CommandDetail(c event.Command) string {
 	parts := []string{string(c.Name)}

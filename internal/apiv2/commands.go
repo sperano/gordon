@@ -30,8 +30,9 @@ const (
 	taskTimeout = 5 * time.Second
 	// maxTaskRequests bounds the status reads and commands in flight.
 	maxTaskRequests = 4
-	// maxCommandBody caps a command body.
-	maxCommandBody = 4 << 10
+	// maxCommandBody caps a command body: room for an ask's longest text
+	// with every byte JSON-escaped (\u0001 is 6 bytes).
+	maxCommandBody = 8 * event.MaxAskText
 )
 
 // Task route refusals, the error of their body.
@@ -79,6 +80,7 @@ type commandBody struct {
 	Agent    string                 `json:"agent"`
 	Relation *event.CommandRelation `json:"relation"`
 	Comment  int64                  `json:"comment"`
+	Text     string                 `json:"text"`
 }
 
 // CommandAccepted is the body of an accepted command: the worker decides
@@ -180,7 +182,7 @@ func (a *API) taskCommand(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	c := event.Command{Key: key, Task: row.VikunjaID, Name: body.Command, Agent: body.Agent, Relation: body.Relation,
-		Comment: body.Comment}
+		Comment: body.Comment, Text: body.Text}
 	if slices.Contains(event.AgentCommands, c.Name) {
 		writeJSON(w, http.StatusBadRequest, Error{Error: ErrAgentCommand})
 		return

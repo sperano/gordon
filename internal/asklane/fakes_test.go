@@ -1,0 +1,131 @@
+package asklane
+
+import (
+	"bytes"
+	"context"
+	"encoding/json"
+	"errors"
+	"io"
+	"time"
+
+	"github.com/sperano/gordon/internal/kelos"
+	"github.com/sperano/gordon/internal/store"
+)
+
+// fakeRuntime is a Session runtime's client stream: it replays journal
+// on subscribe, answers a message and an interrupt with the events their
+// functions return, then ends (io.EOF), or blocks until the stream's
+// context ends when block is set.
+type fakeRuntime struct {
+	journal     []event
+	onMessage   func(request) []event
+	onInterrupt func(request) []event
+	block       bool
+
+	ctx      context.Context
+	out      bytes.Buffer
+	requests []request
+	closed   bool
+}
+
+func (f *fakeRuntime) emit(events ...event) {
+	enc := json.NewEncoder(&f.out)
+	for _, e := range events {
+		if err := enc.Encode(e); err != nil {
+			panic(err)
+		}
+	}
+}
+
+func (f *fakeRuntime) Write(p []byte) (int, error) {
+	var r request
+	if err := json.Unmarshal(p, &r); err != nil {
+		return 0, err
+	}
+	f.requests = append(f.requests, r)
+	switch {
+	case r.Type == reqSubscribe:
+		f.emit(f.journal...)
+		f.emit(event{Type: evHistoryEnd})
+	case r.Type == reqMessage && f.onMessage != nil:
+		f.emit(f.onMessage(r)...)
+	case r.Type == reqInterrupt && f.onInterrupt != nil:
+		f.emit(f.onInterrupt(r)...)
+	}
+	return len(p), nil
+}
+
+func (f *fakeRuntime) Read(p []byte) (int, error) {
+	if f.out.Len() > 0 {
+		return f.out.Read(p)
+	}
+	if f.block {
+		<-f.ctx.Done()
+		return 0, f.ctx.Err()
+	}
+	return 0, io.EOF
+}
+
+func (f *fakeRuntime) Close() error {
+	f.closed = true
+	return nil
+}
+
+// fakeKelos serves one Session and records the resume writes.
+type fakeKelos struct {
+	session  kelos.Session
+	getErr   error
+	patchErr error
+	resumes  []string
+	acks     int
+}
+
+func (f *fakeKelos) GetSession(context.Context, string) (kelos.Session, error) {
+	return f.session, f.getErr
+}
+
+func (f *fakeKelos) RequestResume(_ context.Context, _ kelos.Session, value string) error {
+	f.resumes = append(f.resumes, value)
+	return f.patchErr
+}
+
+func (f *fakeKelos) AcknowledgeResume(context.Context, kelos.Session) error {
+	f.acks++
+	return f.patchErr
+}
+
+// fakeStore records replies by key and the locks taken.
+type fakeStore struct {
+	recorded  map[string]bool
+	entries   []store.TranscriptEntry
+	locks     []string
+	recordErr error
+}
+
+func (f *fakeStore) WithTargetLock(ctx context.Context, target string, fn func(context.Context) error) error {
+	f.locks = append(f.locks, target)
+	return fn(ctx)
+}
+
+func (f *fakeStore) RecordAskReply(_ context.Context, e store.TranscriptEntry) error {
+	if f.recordErr != nil {
+		return f.recordErr
+	}
+	if f.recorded == nil {
+		f.recorded = map[string]bool{}
+	}
+	if !f.recorded[e.Key] {
+		f.recorded[e.Key] = true
+		f.entries = append(f.entries, e)
+	}
+	return nil
+}
+
+func (f *fakeStore) TranscriptKeyRecorded(_ context.Context, key string) (bool, error) {
+	return f.recorded[key], nil
+}
+
+var errDown = errors.New("down")
+
+// at is a fixed runtime time.
+var at = time.Date(2026, 12, 7, 12, 0, 0, 0, time.UTC)

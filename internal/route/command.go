@@ -177,6 +177,8 @@ func (r Router) runCommand(c event.Command, proj profile.Project, t event.Task, 
 		res.steps = r.cmdRunSteps(fd, proj, t, st, led)
 	case event.CommandRetract:
 		r.cmdRetract(fd, t, c, led)
+	case event.CommandAsk:
+		r.cmdAsk(fd, proj, c, t)
 	}
 	return res
 }

@@ -130,6 +130,31 @@ func TestCommandRetractCommentIsStored(t *testing.T) {
 	}
 }
 
+// TestCommandAskIsStored: an ask's text is stored with it, its longest
+// text fully escaped fits the body cap.
+func TestCommandAskIsStored(t *testing.T) {
+	for name, text := range map[string]string{"plain": "why **this**?",
+		"longest escaped": strings.Repeat("\x01", event.MaxAskText)} {
+		t.Run(name, func(t *testing.T) {
+			f := &fakeTasks{}
+			body, err := json.Marshal(map[string]string{"command": "ask", "text": text})
+			if err != nil {
+				t.Fatal(err)
+			}
+			if rec := postCommand(tasksAPI(t, f), commandsPath, "k-4", string(body)); rec.Code != http.StatusAccepted {
+				t.Fatalf("status %d %s, want 202", rec.Code, rec.Body)
+			}
+			var stored event.Command
+			if err := json.Unmarshal(f.accepted[0].Body, &stored); err != nil {
+				t.Fatal(err)
+			}
+			if want := (event.Command{Key: "k-4", Task: testVikunjaID, Name: event.CommandAsk, Text: text}); !reflect.DeepEqual(stored, want) {
+				t.Errorf("stored %+v, want %+v", stored, want)
+			}
+		})
+	}
+}
+
 func TestCommandKeyRepeatedIsADuplicate(t *testing.T) {
 	f := &fakeTasks{}
 	api := tasksAPI(t, f)
@@ -154,6 +179,10 @@ func TestCommandRefusals(t *testing.T) {
 		{"unknown command", commandsPath, "k", `{"command":"reboot"}`, http.StatusBadRequest, `unknown command \"reboot\"`},
 		{"comment off retract", commandsPath, "k", `{"command":"cancel","comment":9001}`, http.StatusBadRequest,
 			"only retract takes a comment"},
+		{"ask without text", commandsPath, "k", `{"command":"ask"}`, http.StatusBadRequest, "text is required"},
+		{"text off ask", commandsPath, "k", `{"command":"close","text":"x"}`, http.StatusBadRequest,
+			"only ask, comment, create-subtask and set-flag take a text, a subtask or a flag"},
+		{"agent comment with text", commandsPath, "k", `{"command":"comment","text":"x"}`, http.StatusBadRequest, ErrAgentCommand},
 		{"agent comment", commandsPath, "k", `{"command":"comment"}`, http.StatusBadRequest, ErrAgentCommand},
 		{"agent subtask", commandsPath, "k", `{"command":"create-subtask"}`, http.StatusBadRequest, ErrAgentCommand},
 		{"agent flag", commandsPath, "k", `{"command":"set-flag"}`, http.StatusBadRequest, ErrAgentCommand},
