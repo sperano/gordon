@@ -19,6 +19,8 @@ models:
     model: github.com/sperano/gordon/internal/graph.ID
   Int:
     model: github.com/99designs/gqlgen/graphql.Int
+  Int64:
+    model: github.com/99designs/gqlgen/graphql.Int64
   Task:
     model: github.com/sperano/gordon/internal/graph.Task
     fields:
@@ -33,4 +35,6 @@ models:
       siblings:
         resolver: true
       runStreams:
+        resolver: true
+      cost:
         resolver: true

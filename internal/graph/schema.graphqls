@@ -5,6 +5,9 @@
 "An RFC 3339 time."
 scalar Time
 
+"A 64-bit integer: a token count can pass Int's 32 bits."
+scalar Int64
+
 type Query {
   "The task thread page: one task, with its relations, pull requests, runs and a page of its transcript; null when there is no such task."
   task(id: ID!): Task
@@ -105,6 +108,70 @@ type Task {
   siblings: [TaskSummary!]!
   "The stored output of the task's runs (the 100 most recently created streams), oldest first."
   runStreams: [RunStream!]!
+  "What the task's runs cost, from the usage their runners reported in the stored streams (the 100 most recently created)."
+  cost: TaskCost!
+}
+
+"""
+How much of a cost is known: COMPLETE, every part; PARTIAL, a lower bound
+(a part unknown, or more to come); UNKNOWN, nothing (never $0).
+"""
+enum CostStatus {
+  COMPLETE
+  PARTIAL
+  UNKNOWN
+}
+
+"Token counters as the runners reported them, each summed on its own (runners count cached input and reasoning differently)."
+type Tokens {
+  input: Int64!
+  output: Int64!
+  cacheRead: Int64!
+  cacheWrite: Int64!
+  reasoning: Int64!
+}
+
+"""
+A task's cost: the sum of its runs' as their runners reported it (Claude
+Code's total_cost_usd, OpenCode's estimate), not what was billed; a runner
+that reports no cost (Codex) leaves its run UNKNOWN.
+"""
+type TaskCost {
+  status: CostStatus!
+  "The sum of the known costs in USD, a decimal string; null when none is known."
+  costUSD: String
+  tokens: Tokens!
+  "The task's older run streams left out (past the 100 read): when set, status is at most PARTIAL."
+  omittedRuns: Int!
+  "Each stream read, oldest first."
+  runs: [RunCost!]!
+}
+
+"A run stream's cost: the sum of its attempts'."
+type RunCost {
+  taskUid: String!
+  runName: String!
+  "The runner kind Lucarne gave (claude-code, codex, opencode); null before its first snapshot."
+  runner: String
+  "The stream ended: no more usage will come."
+  final: Boolean!
+  status: CostStatus!
+  costUSD: String
+  tokens: Tokens!
+  "Why it is not COMPLETE, in order: in-progress, no-usage-reported, cost-not-reported, events-dropped."
+  notes: [String!]!
+  attempts: [AttemptCost!]!
+  createdAt: Time!
+}
+
+"One attempt's (one pod's) cost."
+type AttemptCost {
+  id: String!
+  status: CostStatus!
+  costUSD: String
+  tokens: Tokens!
+  "Where the figures come from: session (the attempt's last running total), step (the sum of its steps), or empty for none."
+  source: String!
 }
 
 "The tasks related to a task, each list ordered by id."

@@ -81,6 +81,11 @@ func (r *taskResolver) RunStreams(ctx context.Context, obj *Task) ([]RunStream, 
 	return r.runStreams(ctx, obj.VikunjaID)
 }
 
+// Cost is the resolver for the cost field.
+func (r *taskResolver) Cost(ctx context.Context, obj *Task) (*TaskCost, error) {
+	return r.cost(ctx, obj.VikunjaID)
+}
+
 // Mutation returns MutationResolver implementation.
 func (r *Resolver) Mutation() MutationResolver { return &mutationResolver{r} }
 

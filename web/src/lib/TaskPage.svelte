@@ -7,6 +7,7 @@
 	import RunBlock from './RunBlock.svelte';
 	import TaskHeader from './TaskHeader.svelte';
 	import TaskSidebar from './TaskSidebar.svelte';
+	import TaskTabs from './TaskTabs.svelte';
 	import ThreadEntry from './ThreadEntry.svelte';
 	import { APP_TITLE } from './inbox';
 	import { openTaskStream, type OpenSource, type StreamStatus } from './taskstream';
@@ -158,6 +159,7 @@
 {:else if page}
 	<div class="page">
 		<section class="surface thread">
+			<TaskTabs {id} current="thread" />
 			<TaskHeader task={page.task} relations={page.side.relations} pullRequests={page.side.pullRequests} />
 			{#if error}
 				<p class="error" role="alert">Could not read the task: {error}</p>

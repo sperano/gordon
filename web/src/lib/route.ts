@@ -6,17 +6,24 @@ export type Route =
 	| { page: 'inbox' }
 	| { page: 'task'; id: string }
 	| { page: 'graph'; id: string }
+	| { page: 'history'; id: string }
+	| { page: 'cost'; id: string }
 	| { page: 'board'; project: string | null }
 	| { page: 'not-found' };
 
 const TASK_PATH = /^\/tasks\/(\d+)\/?$/;
 /** A parent task's page: its subtasks' graph and their last messages. */
 const GRAPH_PATH = /^\/tasks\/(\d+)\/graph\/?$/;
+/** A task's history: its transcript and runs on one time axis. */
+const HISTORY_PATH = /^\/tasks\/(\d+)\/history\/?$/;
+/** A task's cost: what its runs' runners reported. */
+const COST_PATH = /^\/tasks\/(\d+)\/cost\/?$/;
 /** /board is every project's board, /board/{project} one project's. */
 const BOARD_PATH = /^\/board(?:\/([^/]+))?\/?$/;
 
 /** The page pathname shows: the inbox at / and /inbox, a task at
- * /tasks/{id}, its parent page at /tasks/{id}/graph, a board at /board and /board/{project}. */
+ * /tasks/{id}, its parent page at /tasks/{id}/graph, its history at
+ * /tasks/{id}/history, its cost at /tasks/{id}/cost, a board at /board and /board/{project}. */
 export function routeOf(pathname: string): Route {
 	if (pathname === '/' || pathname === '/inbox' || pathname === '/inbox/') {
 		return { page: 'inbox' };
@@ -28,6 +35,14 @@ export function routeOf(pathname: string): Route {
 	const graph = GRAPH_PATH.exec(pathname);
 	if (graph) {
 		return { page: 'graph', id: graph[1] };
+	}
+	const history = HISTORY_PATH.exec(pathname);
+	if (history) {
+		return { page: 'history', id: history[1] };
+	}
+	const cost = COST_PATH.exec(pathname);
+	if (cost) {
+		return { page: 'cost', id: cost[1] };
 	}
 	const board = BOARD_PATH.exec(pathname);
 	if (board) {

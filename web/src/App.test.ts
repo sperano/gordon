@@ -98,6 +98,24 @@ describe('App', () => {
 		expect(load).not.toHaveBeenCalled();
 	});
 
+	it.each([
+		['/tasks/5/history', 'History', 'query Task('],
+		['/tasks/5/cost', 'Cost', 'query TaskCost(']
+	])('shows %s through the web API', async (pathname, heading, query) => {
+		const load = vi.fn(async () => EMPTY);
+		const bodies: { query: string; variables: Record<string, unknown> }[] = [];
+		const fetchFn: Fetch = async (_input, init) => {
+			bodies.push(JSON.parse(init.body as string));
+			return new Response(JSON.stringify({ data: { task: null } }), { status: 200 });
+		};
+		render(App, { pathname, load, now: () => 0, fetchFn });
+		await act(() => new Promise((r) => setTimeout(r, 0)));
+		expect(screen.getByRole('heading', { level: 1 }).textContent).toBe(heading);
+		expect(screen.getByText('No task has this id.')).toBeTruthy();
+		expect(bodies.map((b) => [b.query.slice(0, query.length), b.variables])).toEqual([[query, { id: '5' }]]);
+		expect(load).not.toHaveBeenCalled();
+	});
+
 	it('says no page has an unknown address', () => {
 		render(App, { pathname: '/nowhere', load: vi.fn(async () => EMPTY), now: () => 0 });
 		expect(screen.getByRole('heading', { level: 1 }).textContent).toBe('Not found');

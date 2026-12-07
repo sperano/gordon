@@ -185,7 +185,8 @@ func aliased(n int, sel string) string {
 func TestGraphQLBoundsComplexity(t *testing.T) {
 	// Each field counts one; transcript, inbox, board, runEvents and
 	// runStreams add the rows they can read: the limit (200 by default),
-	// 400, 2800, the limit (500 by default) and 100; a mutation counts
+	// 400, 2800, the limit (500 by default) and 100, cost 200 (streams and
+	// usage); a mutation counts
 	// graph.CommandCost.
 	cases := []struct {
 		name, query string
@@ -198,6 +199,7 @@ func TestGraphQLBoundsComplexity(t *testing.T) {
 		{"full run event pages", aliased(5, `runEvents(taskUid: "a", limit: 1000) { next }`), 5010},
 		{"default run event pages", aliased(10, `runEvents(taskUid: "a") { next }`), 5020},
 		{"run streams", aliased(50, `task(id: 1) { runStreams { taskUid } }`), 5150},
+		{"costs", aliased(25, `task(id: 1) { cost { status } }`), 5075},
 		{"start commands", "mutation " + aliased(5, `startTask(id: 1, key: "k") { task }`), 5005},
 		{"close commands", "mutation " + aliased(5, `closeTask(id: 1, key: "k") { task }`), 5005},
 	}

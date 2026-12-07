@@ -10,6 +10,16 @@ import (
 	"time"
 )
 
+// One attempt's (one pod's) cost.
+type AttemptCost struct {
+	ID      string     `json:"id"`
+	Status  CostStatus `json:"status"`
+	CostUsd *string    `json:"costUSD,omitempty"`
+	Tokens  *Tokens    `json:"tokens"`
+	// Where the figures come from: session (the attempt's last running total), step (the sum of its steps), or empty for none.
+	Source string `json:"source"`
+}
+
 type Board struct {
 	Project *string `json:"project,omitempty"`
 	// One column per status, in TaskStatus order.
@@ -91,6 +101,23 @@ type Run struct {
 	UpdatedAt  time.Time `json:"updatedAt"`
 }
 
+// A run stream's cost: the sum of its attempts'.
+type RunCost struct {
+	TaskUID string `json:"taskUid"`
+	RunName string `json:"runName"`
+	// The runner kind Lucarne gave (claude-code, codex, opencode); null before its first snapshot.
+	Runner *string `json:"runner,omitempty"`
+	// The stream ended: no more usage will come.
+	Final   bool       `json:"final"`
+	Status  CostStatus `json:"status"`
+	CostUsd *string    `json:"costUSD,omitempty"`
+	Tokens  *Tokens    `json:"tokens"`
+	// Why it is not COMPLETE, in order: in-progress, no-usage-reported, cost-not-reported, events-dropped.
+	Notes     []string      `json:"notes"`
+	Attempts  []AttemptCost `json:"attempts"`
+	CreatedAt time.Time     `json:"createdAt"`
+}
+
 // One stored event of a run stream.
 type RunEvent struct {
 	// Its position in the stream: positions grow in stream order.
@@ -128,6 +155,20 @@ type RunStream struct {
 	UpdatedAt time.Time `json:"updatedAt"`
 }
 
+// A task's cost: the sum of its runs' as their runners reported it (Claude
+// Code's total_cost_usd, OpenCode's estimate), not what was billed; a runner
+// that reports no cost (Codex) leaves its run UNKNOWN.
+type TaskCost struct {
+	Status CostStatus `json:"status"`
+	// The sum of the known costs in USD, a decimal string; null when none is known.
+	CostUsd *string `json:"costUSD,omitempty"`
+	Tokens  *Tokens `json:"tokens"`
+	// The task's older run streams left out (past the 100 read): when set, status is at most PARTIAL.
+	OmittedRuns int `json:"omittedRuns"`
+	// Each stream read, oldest first.
+	Runs []RunCost `json:"runs"`
+}
+
 type TaskGraph struct {
 	Task *TaskSummary `json:"task"`
 	// The task's subtasks, ordered by id.
@@ -162,6 +203,15 @@ type TaskSummary struct {
 	UpdatedAt   time.Time `json:"updatedAt"`
 }
 
+// Token counters as the runners reported them, each summed on its own (runners count cached input and reasoning differently).
+type Tokens struct {
+	Input      int64 `json:"input"`
+	Output     int64 `json:"output"`
+	CacheRead  int64 `json:"cacheRead"`
+	CacheWrite int64 `json:"cacheWrite"`
+	Reasoning  int64 `json:"reasoning"`
+}
+
 // One transcript entry (the /v2/ transcript's fields).
 type TranscriptEntry struct {
 	ID ID        `json:"id"`
@@ -181,6 +231,65 @@ type TranscriptPage struct {
 	Entries []TranscriptEntry `json:"entries"`
 	// Set on a full page: the after of the next one.
 	Next *ID `json:"next,omitempty"`
+}
+
+// How much of a cost is known: COMPLETE, every part; PARTIAL, a lower bound
+// (a part unknown, or more to come); UNKNOWN, nothing (never $0).
+type CostStatus string
+
+const (
+	CostStatusComplete CostStatus = "COMPLETE"
+	CostStatusPartial  CostStatus = "PARTIAL"
+	CostStatusUnknown  CostStatus = "UNKNOWN"
+)
+
+var AllCostStatus = []CostStatus{
+	CostStatusComplete,
+	CostStatusPartial,
+	CostStatusUnknown,
+}
+
+func (e CostStatus) IsValid() bool {
+	switch e {
+	case CostStatusComplete, CostStatusPartial, CostStatusUnknown:
+		return true
+	}
+	return false
+}
+
+func (e CostStatus) String() string {
+	return string(e)
+}
+
+func (e *CostStatus) UnmarshalGQL(v any) error {
+	str, ok := v.(string)
+	if !ok {
+		return fmt.Errorf("enums must be strings")
+	}
+
+	*e = CostStatus(str)
+	if !e.IsValid() {
+		return fmt.Errorf("%s is not a valid CostStatus", str)
+	}
+	return nil
+}
+
+func (e CostStatus) MarshalGQL(w io.Writer) {
+	_, _ = fmt.Fprint(w, strconv.Quote(e.String()))
+}
+
+func (e *CostStatus) UnmarshalJSON(b []byte) error {
+	s, err := strconv.Unquote(string(b))
+	if err != nil {
+		return err
+	}
+	return e.UnmarshalGQL(s)
+}
+
+func (e CostStatus) MarshalJSON() ([]byte, error) {
+	var buf bytes.Buffer
+	e.MarshalGQL(&buf)
+	return buf.Bytes(), nil
 }
 
 type TaskMode string
