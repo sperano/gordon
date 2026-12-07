@@ -27,6 +27,7 @@ type Store struct {
 	Streams   map[int64][]store.RunStreamView    // by Vikunja id, oldest first
 	Events    map[string][]store.StoredRunEvent  // by Task UID, in stream order
 	Usage     map[string][]store.AttemptUsage    // by Task UID, by attempt
+	Slots     map[string]store.SlotUse           // by project
 	// Commands are the web commands stored, in order (duplicates once).
 	Commands []event.Command
 	Err      error
@@ -309,6 +310,15 @@ func (s *Store) TaskRunStreams(_ context.Context, vikunjaID int64, limit int) ([
 
 // TaskUsage implements graph.Store: the limit last of Streams, the Usage
 // of those, and the count of all.
+func (s *Store) RunSlotUse(_ context.Context, project string) (store.SlotUse, error) {
+	s.Lock()
+	defer s.Unlock()
+	if err := s.read("RunSlotUse"); err != nil {
+		return store.SlotUse{}, err
+	}
+	return s.Slots[project], nil
+}
+
 func (s *Store) TaskUsage(_ context.Context, vikunjaID int64, limit int) (store.TaskUsageView, error) {
 	s.Lock()
 	defer s.Unlock()

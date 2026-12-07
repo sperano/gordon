@@ -11,4 +11,7 @@ type Resolver struct {
 	// Projects are the routing configuration's project names: the
 	// projects a createTask may name.
 	Projects []string
+	// ParallelProjects are the names of the projects whose chains run
+	// their subtasks in parallel: a task graph's schedule says so.
+	ParallelProjects []string
 }

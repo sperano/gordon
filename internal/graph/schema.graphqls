@@ -344,6 +344,45 @@ type TaskGraph {
   edges: [GraphEdge!]!
   "The last message (owner message, agent reply or comment) of each subtask that has one, ordered by task id."
   lastMessages: [TaskMessage!]!
+  "How the scheduler runs the subtasks, read from the ledger."
+  schedule: ChainSchedule!
+}
+
+"A chain's subtasks as the scheduler sees them from the ledger, and its project's concurrency slots."
+type ChainSchedule {
+  "Whether the subtasks run side by side (the project's parallel_subtasks), else one at a time."
+  parallel: Boolean!
+  "Each subtask's state, ordered by task id."
+  nodes: [ScheduleNode!]!
+  slots: SlotUse!
+}
+
+type ScheduleNode {
+  task: ID!
+  state: ScheduleState!
+  "The subtasks not finished this one waits for (blocked-by), ordered by id."
+  waitingOn: [ID!]!
+}
+
+enum ScheduleState {
+  "Done or won't do."
+  FINISHED
+  "Started: queued, running, in review or waiting on the owner."
+  IN_FLIGHT
+  "Waits for a subtask not finished."
+  BLOCKED
+  "On a blocked-by cycle: none of its members can start until the owner breaks it."
+  CYCLE
+  "Free to start: the chain starts it in its turn (one at a time) or when a slot frees (parallel)."
+  READY
+}
+
+"A project's concurrency slots and how many its runs take."
+type SlotUse {
+  "The project's concurrency slots; 0 is unbounded (a sequential chain ignores them)."
+  slots: Int!
+  "The project's runs not finished."
+  used: Int!
 }
 
 "A task's newest transcript entry of a message kind."

@@ -25,7 +25,17 @@ const GRAPH: TaskGraph = {
 	lastMessages: [
 		{ task: '11', entry: entry(5, { author: 'claude-opus', kind: 'agent_reply', at: '2026-12-06T11:48:00Z', body: '<p>adding <b>retries</b></p>' }) },
 		{ task: '12', entry: entry(6, { source: 'github', author: 'octo', kind: 'comment', at: '2026-12-06T09:00:00Z', body: 'merged' }) }
-	]
+	],
+	schedule: {
+		parallel: true,
+		slots: { slots: 3, used: 1 },
+		nodes: [
+			{ task: '11', state: 'IN_FLIGHT', waitingOn: [] },
+			{ task: '12', state: 'FINISHED', waitingOn: [] },
+			{ task: '13', state: 'READY', waitingOn: [] },
+			{ task: '14', state: 'BLOCKED', waitingOn: ['11', '13'] }
+		]
+	}
 };
 
 function loader(...answers: (TaskGraph | null | Error)[]) {
@@ -82,6 +92,7 @@ describe('ParentPage', () => {
 			'1 running',
 			'2 backlog',
 			'1 done',
+			'Side by side · 1 of 3 slots in use',
 			'Open the thread'
 		]);
 		expect(screen.getByRole('link', { name: 'Open the thread' }).getAttribute('href')).toBe('/tasks/10');
@@ -113,6 +124,13 @@ describe('ParentPage', () => {
 			['14<13', 'M 552 56 C 612 56, 564 56, 624 56']
 		]);
 		expect(graphNode('Add retry').querySelector('a')?.getAttribute('href')).toBe('/tasks/11');
+	});
+
+	it("shows each subtask's scheduler state on its card", async () => {
+		renderPage();
+		await settle();
+		const states = [RETRY, METRICS, PANEL, RUNBOOK].map((t) => childCard(t.title).querySelector('.state')?.textContent);
+		expect(states).toEqual(['In flight', 'Finished', 'Ready', 'Blocked']);
 	});
 
 	it("shows a card per subtask with its last message's author, age and text", async () => {
@@ -156,7 +174,8 @@ describe('ParentPage', () => {
 	});
 
 	it('counts a single subtask in the singular', async () => {
-		renderPage(loader({ ...GRAPH, subtasks: [PANEL], edges: [], lastMessages: [] }));
+		const schedule = { parallel: false, slots: { slots: 0, used: 0 }, nodes: [] };
+		renderPage(loader({ ...GRAPH, subtasks: [PANEL], edges: [], lastMessages: [], schedule }));
 		await settle();
 		const facts = screen.getByRole('heading', { level: 2 }).nextElementSibling!;
 		expect([...facts.children].map((c) => c.textContent?.trim())).toEqual([
@@ -164,6 +183,7 @@ describe('ParentPage', () => {
 			'courge',
 			'1 subtask',
 			'1 backlog',
+			'One subtask at a time',
 			'Open the thread'
 		]);
 	});

@@ -1,19 +1,21 @@
 <script lang="ts">
 	// One subtask under its parent: its id, title (a link to its thread),
-	// status, and its last message, cut to an excerpt.
+	// status, its scheduler state, and its last message, cut to an excerpt.
 	import StatusBadge from './StatusBadge.svelte';
 	import { age } from './inbox';
-	import { excerpt } from './parent';
+	import { excerpt, scheduleLabel, type ScheduleState } from './parent';
 	import { threadHref, type Entry, type TaskSummary } from './thread';
 
 	interface Props {
 		task: TaskSummary;
 		message: Entry | undefined;
+		/** The scheduler's state of the subtask, when known. */
+		state?: ScheduleState;
 		/** The time the ages are measured against (ms since the epoch). */
 		now: number;
 	}
 
-	let { task, message, now }: Props = $props();
+	let { task, message, state, now }: Props = $props();
 </script>
 
 <li class="child">
@@ -21,6 +23,9 @@
 		<span class="id">#{task.vikunjaId}</span>
 		<a class="title" href={threadHref(task.id)}>{task.title}</a>
 		<StatusBadge status={task.status} small />
+		{#if state}
+			<span class="state" class:cycle={state === 'CYCLE'}>{scheduleLabel(state)}</span>
+		{/if}
 	</span>
 	{#if message}
 		<p class="message">
@@ -53,9 +58,13 @@
 	}
 	.id,
 	.who,
-	.empty {
+	.empty,
+	.state {
 		color: var(--color-muted);
 		font-size: var(--font-size-xs);
+	}
+	.state.cycle {
+		font-weight: 600;
 	}
 	.title {
 		font-weight: 600;

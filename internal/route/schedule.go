@@ -139,6 +139,18 @@ func component(id int64, edges map[int64][]int64) []int64 {
 	return out
 }
 
+// OnCycle are the tasks of a blocked-by graph (each task to the tasks
+// blocking it) that are on a cycle: those that reach themselves.
+func OnCycle(edges map[int64][]int64) map[int64]bool {
+	out := map[int64]bool{}
+	for id := range edges {
+		if reach(id, edges)[id] {
+			out[id] = true
+		}
+	}
+	return out
+}
+
 // reach is every task id reaches by one edge or more.
 func reach(id int64, edges map[int64][]int64) map[int64]bool {
 	seen := map[int64]bool{}

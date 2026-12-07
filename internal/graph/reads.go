@@ -143,6 +143,7 @@ func (r *Resolver) taskGraph(ctx context.Context, id int64) (*TaskGraph, error) 
 		return nil, err
 	}
 	g := &TaskGraph{Task: &t.TaskSummary, Subtasks: []TaskSummary{}, Edges: []GraphEdge{}, LastMessages: []TaskMessage{}}
+	var subs []store.TaskView
 	var ids []int64
 	for _, rel := range related {
 		if rel.Kind != store.RelatedSubtask {
@@ -153,16 +154,25 @@ func (r *Resolver) taskGraph(ctx context.Context, id int64) (*TaskGraph, error) 
 			return nil, err
 		}
 		g.Subtasks = append(g.Subtasks, s)
-		ids = append(ids, rel.Task.ID)
+		subs, ids = append(subs, rel.Task), append(ids, rel.Task.ID)
 	}
-	if len(ids) == 0 {
-		return g, nil
-	}
-	if g.LastMessages, err = r.lastMessages(ctx, ids); err != nil {
+	edges, err := r.subtaskEdges(ctx, g, ids)
+	if err != nil {
 		return nil, err
 	}
-	if len(ids) < 2 {
-		return g, nil
+	g.Schedule, err = r.schedule(ctx, t.Project, subs, edges)
+	return g, err
+}
+
+// subtaskEdges reads the last messages of the subtasks ids into g, and
+// the blocked-by edges between them.
+func (r *Resolver) subtaskEdges(ctx context.Context, g *TaskGraph, ids []int64) ([]store.BlockedByEdge, error) {
+	if len(ids) == 0 {
+		return nil, nil
+	}
+	var err error
+	if g.LastMessages, err = r.lastMessages(ctx, ids); err != nil || len(ids) < 2 {
+		return nil, err
 	}
 	edges, err := r.Store.BlockedByAmong(ctx, ids)
 	if err != nil {
@@ -171,7 +181,7 @@ func (r *Resolver) taskGraph(ctx context.Context, id int64) (*TaskGraph, error) 
 	for _, e := range edges {
 		g.Edges = append(g.Edges, GraphEdge{Task: ID(e.Task), BlockedBy: ID(e.BlockedBy)})
 	}
-	return g, nil
+	return edges, nil
 }
 
 // lastMessages reads the last message of each of the tasks ids.

@@ -25,11 +25,28 @@ const pendingStarts = `SELECT (convert_from(body, 'UTF8')::jsonb->>'task')::bigi
 	FROM inbox WHERE state = 'pending' AND source = '` + string(event.SourceCommand) + `'
 		AND headers->>'` + SyntheticHeader + `' = '` + SyntheticStart + `'`
 
-// slotsUsed counts a project's slots in use: its runs not finished (an
-// agent submitted or about to be) and the start commands its chains
-// queued and the worker has not decided yet.
-const slotsUsed = `SELECT (SELECT count(*) FROM runs WHERE project = $1 AND state <> '` + runFinished + `')
+// runsUsed counts a project's runs not finished (an agent submitted or
+// about to be).
+const runsUsed = `SELECT count(*) FROM runs WHERE project = $1 AND state <> '` + runFinished + `'`
+
+// slotsUsed counts a project's slots in use: its runs not finished and
+// the start commands its chains queued and the worker has not decided
+// yet.
+const slotsUsed = `SELECT (` + runsUsed + `)
 	+ (SELECT count(*) FROM (` + pendingStarts + `) s JOIN tasks p ON p.vikunja_id = s.chain WHERE p.project = $1)`
+
+// projectSlots reads a project's concurrency slots, 0 (unbounded)
+// without settings.
+const projectSlots = `SELECT coalesce((SELECT concurrency_slots FROM project_settings WHERE project = $1), 0)`
+
+// RunSlotUse is the web role's read of SlotUse: the project's slots and
+// its runs not finished, without the start commands not decided yet
+// (the web role reads no inbox body), which the worker counts too.
+func (s *Store) RunSlotUse(ctx context.Context, project string) (SlotUse, error) {
+	var u SlotUse
+	err := s.pool.QueryRow(ctx, `SELECT (`+projectSlots+`), (`+runsUsed+`)`, project).Scan(&u.Slots, &u.Used)
+	return u, err
+}
 
 // SlotUse is a project's concurrency slots (0: unbounded) and how many
 // are in use.
@@ -54,8 +71,7 @@ func (s *Store) SlotUse(ctx context.Context, project string) (SlotUse, error) {
 
 func slotUse(ctx context.Context, q querier, project string) (SlotUse, error) {
 	var u SlotUse
-	err := q.QueryRow(ctx, `SELECT coalesce((SELECT concurrency_slots FROM project_settings WHERE project = $1), 0),
-		(`+slotsUsed+`)`, project).Scan(&u.Slots, &u.Used)
+	err := q.QueryRow(ctx, `SELECT (`+projectSlots+`), (`+slotsUsed+`)`, project).Scan(&u.Slots, &u.Used)
 	return u, err
 }
 

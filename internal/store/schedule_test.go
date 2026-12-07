@@ -203,3 +203,22 @@ func TestWaitingParents(t *testing.T) {
 		t.Fatalf("WaitingParents = %v, %v, want [40 50]", got, err)
 	}
 }
+
+// TestRunSlotUseAsTheWebRole pins the web role's read of a project's
+// slots: its concurrency slots and its runs not finished, through its
+// own grants.
+func TestRunSlotUseAsTheWebRole(t *testing.T) {
+	_, web, dbURL := webStore(t)
+	setSlots(t, dbURL, 2)
+	seedActiveRun(t, dbURL, "one", schedProject, 41)
+	seedActiveRun(t, dbURL, "elsewhere", "gordon", 42)
+	storetest.Exec(t, dbURL, `INSERT INTO runs (name, family, project, inbox_id, identity, profile, state)
+		SELECT 'done', 'vikunja-implement', $1, inbox_id, identity, '{}', 'finished' FROM runs WHERE name = 'one'`,
+		schedProject)
+	if u, err := web.RunSlotUse(ctx, schedProject); err != nil || u != (store.SlotUse{Slots: 2, Used: 1}) {
+		t.Fatalf("RunSlotUse = %+v, %v, want 1 of 2", u, err)
+	}
+	if u, err := web.RunSlotUse(ctx, "unset"); err != nil || u != (store.SlotUse{}) {
+		t.Fatalf("RunSlotUse without settings = %+v, %v, want unbounded and unused", u, err)
+	}
+}

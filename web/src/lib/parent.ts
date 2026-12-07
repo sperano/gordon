@@ -12,6 +12,7 @@ export const PARENT_QUERY = `query Parent($id: ID!) {
     subtasks { ...GraphTask }
     edges { task blockedBy }
     lastMessages { task entry { id at source kind author detail ref body } }
+    schedule { parallel slots { slots used } nodes { task state waitingOn } }
   }
 }
 fragment GraphTask on TaskSummary {
@@ -32,11 +33,52 @@ export interface TaskMessage {
 	entry: Entry;
 }
 
+/** A subtask's state as the scheduler sees it from the ledger. */
+export type ScheduleState = 'FINISHED' | 'IN_FLIGHT' | 'BLOCKED' | 'CYCLE' | 'READY';
+
+export interface ScheduleNode {
+	task: string;
+	state: ScheduleState;
+	waitingOn: string[];
+}
+
+/** How the chain runs its subtasks, and its project's slots (0: unbounded). */
+export interface ChainSchedule {
+	parallel: boolean;
+	slots: { slots: number; used: number };
+	nodes: ScheduleNode[];
+}
+
 export interface TaskGraph {
 	task: TaskSummary;
 	subtasks: TaskSummary[];
 	edges: GraphEdge[];
 	lastMessages: TaskMessage[];
+	schedule: ChainSchedule;
+}
+
+const SCHEDULE_LABELS: Record<ScheduleState, string> = {
+	FINISHED: 'Finished',
+	IN_FLIGHT: 'In flight',
+	BLOCKED: 'Blocked',
+	CYCLE: 'On a cycle',
+	READY: 'Ready'
+};
+
+export function scheduleLabel(state: ScheduleState): string {
+	return SCHEDULE_LABELS[state];
+}
+
+/** The header's line on how the subtasks run: one at a time, or side by
+ * side within the project's slots. */
+export function scheduleText(s: ChainSchedule): string {
+	if (!s.parallel) {
+		return 'One subtask at a time';
+	}
+	if (s.slots.slots === 0) {
+		return `Side by side · ${s.slots.used} running, no slot limit`;
+	}
+	return `Side by side · ${s.slots.used} of ${s.slots.slots} slots in use`;
 }
 
 /** Reads task id's graph; null when there is no such task. */

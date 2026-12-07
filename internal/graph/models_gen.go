@@ -41,6 +41,15 @@ type BoardParent struct {
 	Parent *TaskSummary `json:"parent"`
 }
 
+// A chain's subtasks as the scheduler sees them from the ledger, and its project's concurrency slots.
+type ChainSchedule struct {
+	// Whether the subtasks run side by side (the project's parallel_subtasks), else one at a time.
+	Parallel bool `json:"parallel"`
+	// Each subtask's state, ordered by task id.
+	Nodes []ScheduleNode `json:"nodes"`
+	Slots *SlotUse       `json:"slots"`
+}
+
 // A stored command: its outcome lands in the task's status and transcript.
 type CommandReceipt struct {
 	Task ID `json:"task"`
@@ -166,6 +175,21 @@ type RunStream struct {
 	UpdatedAt time.Time `json:"updatedAt"`
 }
 
+type ScheduleNode struct {
+	Task  ID            `json:"task"`
+	State ScheduleState `json:"state"`
+	// The subtasks not finished this one waits for (blocked-by), ordered by id.
+	WaitingOn []ID `json:"waitingOn"`
+}
+
+// A project's concurrency slots and how many its runs take.
+type SlotUse struct {
+	// The project's concurrency slots; 0 is unbounded (a sequential chain ignores them).
+	Slots int `json:"slots"`
+	// The project's runs not finished.
+	Used int `json:"used"`
+}
+
 // A task's cost: the sum of its runs' as their runners reported it (Claude
 // Code's total_cost_usd, OpenCode's estimate), not what was billed; a runner
 // that reports no cost (Codex) leaves its run UNKNOWN.
@@ -188,6 +212,8 @@ type TaskGraph struct {
 	Edges []GraphEdge `json:"edges"`
 	// The last message (owner message, agent reply or comment) of each subtask that has one, ordered by task id.
 	LastMessages []TaskMessage `json:"lastMessages"`
+	// How the scheduler runs the subtasks, read from the ledger.
+	Schedule *ChainSchedule `json:"schedule"`
 }
 
 // A task's newest transcript entry of a message kind.
@@ -418,6 +444,72 @@ func (e *RelationKind) UnmarshalJSON(b []byte) error {
 }
 
 func (e RelationKind) MarshalJSON() ([]byte, error) {
+	var buf bytes.Buffer
+	e.MarshalGQL(&buf)
+	return buf.Bytes(), nil
+}
+
+type ScheduleState string
+
+const (
+	// Done or won't do.
+	ScheduleStateFinished ScheduleState = "FINISHED"
+	// Started: queued, running, in review or waiting on the owner.
+	ScheduleStateInFlight ScheduleState = "IN_FLIGHT"
+	// Waits for a subtask not finished.
+	ScheduleStateBlocked ScheduleState = "BLOCKED"
+	// On a blocked-by cycle: none of its members can start until the owner breaks it.
+	ScheduleStateCycle ScheduleState = "CYCLE"
+	// Free to start: the chain starts it in its turn (one at a time) or when a slot frees (parallel).
+	ScheduleStateReady ScheduleState = "READY"
+)
+
+var AllScheduleState = []ScheduleState{
+	ScheduleStateFinished,
+	ScheduleStateInFlight,
+	ScheduleStateBlocked,
+	ScheduleStateCycle,
+	ScheduleStateReady,
+}
+
+func (e ScheduleState) IsValid() bool {
+	switch e {
+	case ScheduleStateFinished, ScheduleStateInFlight, ScheduleStateBlocked, ScheduleStateCycle, ScheduleStateReady:
+		return true
+	}
+	return false
+}
+
+func (e ScheduleState) String() string {
+	return string(e)
+}
+
+func (e *ScheduleState) UnmarshalGQL(v any) error {
+	str, ok := v.(string)
+	if !ok {
+		return fmt.Errorf("enums must be strings")
+	}
+
+	*e = ScheduleState(str)
+	if !e.IsValid() {
+		return fmt.Errorf("%s is not a valid ScheduleState", str)
+	}
+	return nil
+}
+
+func (e ScheduleState) MarshalGQL(w io.Writer) {
+	_, _ = fmt.Fprint(w, strconv.Quote(e.String()))
+}
+
+func (e *ScheduleState) UnmarshalJSON(b []byte) error {
+	s, err := strconv.Unquote(string(b))
+	if err != nil {
+		return err
+	}
+	return e.UnmarshalGQL(s)
+}
+
+func (e ScheduleState) MarshalJSON() ([]byte, error) {
 	var buf bytes.Buffer
 	e.MarshalGQL(&buf)
 	return buf.Bytes(), nil
