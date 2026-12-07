@@ -7,9 +7,10 @@ import "time"
 // run's output from its pods, how many runs one worker follows at once,
 // and how long a stream is kept after its last write.
 type RunEvents struct {
-	// On follows runs; the run keys' cluster is Lifecycle.LucarneCluster
-	// and the API server Kelos's (GORDON_KELOS_API_URL).
-	On        bool
+	// On follows runs; the API server is Kelos's (GORDON_KELOS_API_URL).
+	On bool
+	// Cluster is the run keys' cluster.
+	Cluster   string
 	Followers int
 	Retention time.Duration
 }
@@ -28,8 +29,16 @@ const (
 	DefaultRunEventRetention = 30 * 24 * time.Hour
 )
 
+// The run keys' cluster setting, and the name it had while Lucarne
+// served the runs, still read when the new one is unset.
+const (
+	RunEventsClusterVar       = "GORDON_RUN_EVENTS_CLUSTER"
+	LegacyRunEventsClusterVar = "GORDON_LUCARNE_CLUSTER"
+)
+
 func (r *reader) runEvents() RunEvents {
 	return RunEvents{On: r.runEventsOn(),
+		Cluster:   r.str(RunEventsClusterVar, r.str(LegacyRunEventsClusterVar, "")),
 		Followers: r.integer("GORDON_RUN_EVENTS_FOLLOWERS", DefaultRunEventFollowers, 1),
 		Retention: r.duration("GORDON_RUN_EVENTS_RETENTION", DefaultRunEventRetention)}
 }
@@ -50,7 +59,7 @@ func (r *reader) runEventsOn() bool {
 // checkRunEvents refuses a follower without the cluster its run keys
 // name.
 func (r *reader) checkRunEvents(c Worker) {
-	if c.RunEvents.On && c.Lifecycle.LucarneCluster == "" {
-		r.fail("GORDON_RUN_EVENTS=on needs GORDON_LUCARNE_CLUSTER (the run keys' cluster)")
+	if c.RunEvents.On && c.RunEvents.Cluster == "" {
+		r.fail("GORDON_RUN_EVENTS=on needs %s (the run keys' cluster)", RunEventsClusterVar)
 	}
 }

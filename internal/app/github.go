@@ -10,7 +10,6 @@ import (
 	"github.com/sperano/gordon/internal/ghlife"
 	"github.com/sperano/gordon/internal/githubapp"
 	"github.com/sperano/gordon/internal/kelos"
-	"github.com/sperano/gordon/internal/lifecycle"
 	"github.com/sperano/gordon/internal/metrics"
 	"github.com/sperano/gordon/internal/route"
 	"github.com/sperano/gordon/internal/store"
@@ -35,12 +34,10 @@ func newGitHubApp(cfg config.Worker) (*githubapp.App, error) {
 // Kelos, its failure notices quote the Task's status message and its
 // gave-up notices name the limit.
 func githubExecutor(cfg config.Worker, s *store.Store, k *kelos.Client, app *githubapp.App) *ghlife.Executor {
-	l := cfg.Lifecycle
 	ex := &ghlife.Executor{
 		W:      &ghlife.Writer{App: app, BaseURL: cfg.GitHubAPIURL, HTTP: &http.Client{Timeout: cfg.UpstreamTimeout}},
 		Policy: cfg.Routing.Policy, Runs: s, Lock: s, Notices: s, MaxRestarts: cfg.Restart.Max,
-		Links: lifecycle.Links{Lucarne: l.LucarneURL, Cluster: l.LucarneCluster, Namespace: route.KelosNamespace,
-			Sillage: l.SillageURL, VikunjaWeb: cfg.Routing.Policy.VikunjaWebURL},
+		Links: links(cfg, s), Namespace: route.KelosNamespace,
 	}
 	if k != nil {
 		ex.Messages, ex.Limits = taskMessages(k), taskLimits(k)

@@ -35,7 +35,7 @@ func runEvents(cfg config.Worker, s *store.Store, m *metrics.Metrics, log *slog.
 	if err != nil {
 		return nil, nil, fmt.Errorf("run events: %w", err)
 	}
-	src, err := kube.New(kube.Config{Cluster: cfg.Lifecycle.LucarneCluster, Namespaces: []string{route.KelosNamespace}},
+	src, err := kube.New(kube.Config{Cluster: cfg.RunEvents.Cluster, Namespaces: []string{route.KelosNamespace}},
 		clients)
 	if err != nil {
 		return nil, nil, fmt.Errorf("run events: %w", err)
@@ -45,7 +45,7 @@ func runEvents(cfg config.Worker, s *store.Store, m *metrics.Metrics, log *slog.
 	if err != nil {
 		return nil, nil, fmt.Errorf("run events: %w", err)
 	}
-	pods := &runstream.Pods{Hub: hub, Cluster: cfg.Lifecycle.LucarneCluster, Namespace: route.KelosNamespace}
+	pods := &runstream.Pods{Hub: hub, Cluster: cfg.RunEvents.Cluster, Namespace: route.KelosNamespace}
 	return &runstream.Manager{Store: s,
 		Follower: &runstream.Follower{Source: pods, Store: s, TTL: cfg.LeaseTTL, Caps: runstream.DefaultCaps},
 		Owner:    cfg.ID, Max: c.Followers, RetryWait: runstream.DefaultRetryWait, Retention: c.Retention,

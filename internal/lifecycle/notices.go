@@ -4,7 +4,6 @@ import (
 	"cmp"
 	"context"
 	"fmt"
-	"net/url"
 	"slices"
 	"strconv"
 	"strings"
@@ -17,35 +16,6 @@ import (
 	"github.com/sperano/gordon/internal/store"
 	"github.com/sperano/gordon/internal/worker"
 )
-
-// Links are the private links a start or failure notice carries.
-type Links struct {
-	// Lucarne and Cluster make the run link
-	// (<lucarne>/runs/<cluster>/<namespace>/<Task uid>, run_link.run_url).
-	Lucarne, Cluster, Namespace string
-	// Sillage and VikunjaWeb make the activity link
-	// (<sillage>/task/<Vikunja host>/<task id>, sillage_story_url).
-	Sillage, VikunjaWeb string
-}
-
-// Run is the run's Lucarne link, "" without a base, a cluster or a uid.
-func (l Links) Run(uid string) string {
-	if l.Lucarne == "" || l.Cluster == "" || uid == "" {
-		return ""
-	}
-	parts := []string{strings.TrimRight(l.Lucarne, "/"), "runs", url.PathEscape(l.Cluster),
-		url.PathEscape(l.Namespace), url.PathEscape(uid)}
-	return strings.Join(parts, "/")
-}
-
-// Activity is the task's Sillage story link, "" without a base.
-func (l Links) Activity(task int64) string {
-	u, err := url.Parse(l.VikunjaWeb)
-	if l.Sillage == "" || err != nil || u.Hostname() == "" {
-		return ""
-	}
-	return fmt.Sprintf("%s/task/%s/%d", strings.TrimRight(l.Sillage, "/"), url.PathEscape(u.Hostname()), task)
-}
 
 func (e *Executor) trusted(ctx context.Context, task int64) ([]event.TaskComment, error) {
 	all, err := e.comments(ctx, task)
@@ -126,7 +96,7 @@ func (e *Executor) render(ctx context.Context, a action.Action, task int64) (str
 	case notice.CancelStop:
 		return notice.CancelText(p.Trigger, strings.Split(a.Detail, ",")), nil
 	case notice.Failed:
-		return e.failedText(ctx, a.Detail)
+		return e.failedText(ctx, a.Detail, task)
 	case notice.PROpen, notice.Merged:
 		return e.pullRequestText(a)
 	case notice.MergeSteps:
@@ -138,7 +108,7 @@ func (e *Executor) render(ctx context.Context, a action.Action, task int64) (str
 	case notice.Ready, notice.RoundLimit, notice.ChecksMissing, notice.MergeRefused:
 		return e.readinessText(a)
 	case notice.Restart:
-		return e.restartText(ctx, a.Detail)
+		return e.restartText(ctx, a.Detail, task)
 	case notice.RestartGaveUp:
 		lt, err := e.limitType(ctx, a.Detail)
 		return notice.GaveUpText(a.Detail, lt, e.maxRestarts()), err
@@ -190,10 +160,13 @@ func (e *Executor) startText(ctx context.Context, name string, task int64) (stri
 	if err != nil {
 		return "", err
 	}
+	page, err := e.Links.TaskPage(ctx, task)
+	if err != nil {
+		return "", err
+	}
 	s := notice.StartInfo{Task: name, Model: r.Model, Effort: r.Effort,
 		FollowUp: slices.Contains(followUps, r.Family),
-		Discuss:  r.Family == run.VikunjaDiscuss || r.Family == run.VikunjaFollowUpDiscuss,
-		RunURL:   e.Links.Run(r.TaskUID), ActivityURL: e.Links.Activity(task)}
+		Discuss:  r.Family == run.VikunjaDiscuss || r.Family == run.VikunjaFollowUpDiscuss, TaskURL: page}
 	if !e.VerboseStart {
 		return notice.StartLinkText(s), nil
 	}
@@ -257,8 +230,12 @@ func (e *Executor) readinessText(a action.Action) (string, error) {
 	return text, nil
 }
 
-func (e *Executor) failedText(ctx context.Context, name string) (string, error) {
+func (e *Executor) failedText(ctx context.Context, name string, task int64) (string, error) {
 	r, err := e.Runs.RunInfo(ctx, name)
+	if err != nil {
+		return "", err
+	}
+	page, err := e.Links.TaskPage(ctx, task)
 	if err != nil {
 		return "", err
 	}
@@ -270,7 +247,7 @@ func (e *Executor) failedText(ctx context.Context, name string) (string, error) 
 	}
 	return notice.FailedText(notice.FailedInfo{Task: name, Message: msg,
 		ErrorLabel: e.Policy.AgentErrorLabel, Namespace: e.Namespace, FollowUp: slices.Contains(followUps, r.Family),
-		RunURL: e.Links.Run(r.TaskUID)}), nil
+		TaskURL: page}), nil
 }
 
 // maxRestarts is the restarts a chain may take, the pass's default
@@ -286,7 +263,7 @@ func (e *Executor) limitType(ctx context.Context, name string) (string, error) {
 
 // restartText is the restart notice of the restart run name: the Task it
 // restarts is the run's previous attempt.
-func (e *Executor) restartText(ctx context.Context, name string) (string, error) {
+func (e *Executor) restartText(ctx context.Context, name string, task int64) (string, error) {
 	r, err := e.Runs.RunInfo(ctx, name)
 	if err != nil {
 		return "", err
@@ -300,8 +277,12 @@ func (e *Executor) restartText(ctx context.Context, name string) (string, error)
 	if err != nil {
 		return "", err
 	}
+	page, err := e.Links.TaskPage(ctx, task)
+	if err != nil {
+		return "", err
+	}
 	return notice.RestartText(notice.RestartInfo{Stopped: prev.Name(), Restart: name, LimitType: lt,
-		Attempt: r.Identity.Retry, Max: e.maxRestarts(), RunURL: e.Links.Run(r.TaskUID)}), nil
+		Attempt: r.Identity.Retry, Max: e.maxRestarts(), TaskURL: page}), nil
 }
 
 // chain is what the chain notices name. No review bucket: a complete

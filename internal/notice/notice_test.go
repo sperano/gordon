@@ -47,13 +47,11 @@ func TestTextsGolden(t *testing.T) {
 	}
 	cases := map[string]string{
 		"start_impl": StartText(StartInfo{Task: "vikunja-gordon-claude-opus-1626", Model: "claude-opus-5-5[1m]",
-			Effort: "medium", RunURL: "https://lucarne.example/runs/c/kelos-agents/u-1",
-			ActivityURL: "https://sillage.example/task/vikunja.example/1626"}),
+			Effort: "medium", TaskURL: "https://gordon.example/tasks/41"}),
 		"start_fu_discuss": StartText(StartInfo{Task: "vikunja-fu-gordon-1626-c9", Model: "m", Effort: "high",
 			FollowUp: true, Discuss: true}),
 		"start_link_impl": StartLinkText(StartInfo{Task: "vikunja-gordon-claude-opus-1626", Model: "claude-opus-5-5[1m]",
-			Effort: "medium", RunURL: "https://lucarne.example/runs/c/kelos-agents/u-1",
-			ActivityURL: "https://sillage.example/task/vikunja.example/1626"}),
+			Effort: "medium", TaskURL: "https://gordon.example/tasks/41"}),
 		"start_link_fu_discuss": StartLinkText(StartInfo{Task: "vikunja-fu-gordon-1626-c9", Model: "m", Effort: "high",
 			FollowUp: true, Discuss: true}),
 		"stop":                 StopText("To-Do", "Doing", []string{"vikunja-a-claude-opus-5", "vikunja-a-claude-opus-5-retry1"}),
@@ -204,6 +202,16 @@ func TestFailedText(t *testing.T) {
 	if strings.Contains(got, "<!--") {
 		t.Errorf("failed notice carries a marker:\n%s", got)
 	}
+	if strings.Contains(got, "GORDON</a>") {
+		t.Errorf("failed notice without a page links one:\n%s", got)
+	}
+	linked := FailedText(FailedInfo{Task: "vikunja-g-claude-opus-5", Namespace: "kelos-agents",
+		TaskURL: "https://gordon.example/tasks/41?a=1&b=2"})
+	const page = `<p>THE TASK IS ON <a href="https://gordon.example/tasks/41?a=1&amp;b=2">GORDON</a>. ` +
+		`SIGN IN AND YOU LAND RIGHT ON IT.</p><p>` + setbackCloser + `</p>`
+	if !strings.HasSuffix(linked, page) {
+		t.Errorf("failed notice with a page:\n got %s\nwant the suffix %s", linked, page)
+	}
 	fu := FailedText(FailedInfo{Task: "vikunja-fu-g-5-c1", FollowUp: true})
 	if !strings.Contains(fu, "COMMENT AGAIN: A NEW COMMENT STARTS A NEW FOLLOW-UP") || strings.Contains(fu, "THE LAST WORD") {
 		t.Errorf("follow-up failed notice: %s", fu)
@@ -214,17 +222,16 @@ func TestFailedText(t *testing.T) {
 }
 
 // TestStartLinkText: the terse start notice is the Task's name, a link to
-// its run when there is one (escaped), and no marker, a discuss one's too.
+// the task's page when there is one (escaped), and no marker, a discuss one's too.
 func TestStartLinkText(t *testing.T) {
 	const name = "vik-1626-gordon-impl-opus"
 	cases := map[string]struct {
 		s    StartInfo
 		want string
 	}{
-		"linked": {StartInfo{Task: name, Model: "m", Effort: "high", RunURL: "https://lucarne.example/runs/c/ns/u?a=1&b=2",
-			ActivityURL: "https://sillage.example/task/v/1626"},
-			`<p><a href="https://lucarne.example/runs/c/ns/u?a=1&amp;b=2">` + name + `</a></p>`},
-		"no lucarne":        {StartInfo{Task: name}, `<p><code>` + name + `</code></p>`},
+		"linked": {StartInfo{Task: name, Model: "m", Effort: "high", TaskURL: "https://gordon.example/tasks/41?a=1&b=2"},
+			`<p><a href="https://gordon.example/tasks/41?a=1&amp;b=2">` + name + `</a></p>`},
+		"no page":           {StartInfo{Task: name}, `<p><code>` + name + `</code></p>`},
 		"discuss follow-up": {StartInfo{Task: "vik-1626-c9", FollowUp: true, Discuss: true}, `<p><code>vik-1626-c9</code></p>`},
 	}
 	for label, c := range cases {

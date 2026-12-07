@@ -23,7 +23,10 @@ type Executor struct {
 	Lock   lifecycle.Locker
 	// Notices records the notices' posts.
 	Notices lifecycle.NoticeLog
-	Links   lifecycle.Links
+	// Links make the task page link of a private repository's notices;
+	// Namespace is the Kelos namespace a failure notice's retry names.
+	Links     lifecycle.Links
+	Namespace string
 	// Messages reads a failed run's Task status message for its notice
 	// (nil: none).
 	Messages lifecycle.TaskMessages

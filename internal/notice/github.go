@@ -2,7 +2,6 @@ package notice
 
 import (
 	"fmt"
-	"net/url"
 	"regexp"
 	"sort"
 	"strings"
@@ -37,7 +36,6 @@ const (
 	suggestionsCapPhrase = "HAS REACHED ITS FIX-SUGGESTIONS ROUND LIMIT"
 	capConfig            = "followUp.maxRoundsPerPR"
 	suggestionsCapConfig = "followUp.fixSuggestions.maxRounds"
-	sillageOpenPath      = "open"
 )
 
 // conflictRunName is a conflict run's name: an agent pull request's
@@ -101,9 +99,9 @@ func SuggestionsCapText(maxRounds int, label, trigger string) string {
 // PRStartInfo is what a pull request's start notice shows.
 type PRStartInfo struct {
 	Task, Model, Effort string
-	// RunURL and ActivityURL are the private links, set only on a private
-	// repository.
-	RunURL, ActivityURL string
+	// TaskURL is the task's page in Gordon's web app, a private link set
+	// only on a private repository.
+	TaskURL string
 }
 
 // PRStartText is announce_github_start.started_comment, announced at
@@ -122,22 +120,9 @@ func PRStartText(s PRStartInfo) string {
 		rows = append(rows, "| EFFORT | `"+s.Effort+"` |")
 	}
 	rows = append(rows, "| KELOS TASK | `"+s.Task+"` |")
-	var links []string
-	if s.RunURL != "" {
-		links = append(links, "[lucarne]("+s.RunURL+")")
-	}
-	if s.ActivityURL != "" {
-		links = append(links, "[sillage]("+s.ActivityURL+")")
-	}
 	linkBlock := ""
-	if len(links) > 0 {
-		linkBlock = strings.Join(links, " / ") + "\n\n"
+	if s.TaskURL != "" {
+		linkBlock = "[" + taskLinkName + "](" + s.TaskURL + ")\n\n"
 	}
 	return PickLine(lines, s.Task) + "\n\n" + strings.Join(rows, "\n") + "\n\n" + linkBlock + startCloser
-}
-
-// SillagePRURL is announce_github_start.sillage_pr_url: Sillage's link
-// resolving a pull request to its story.
-func SillagePRURL(base, prURL string) string {
-	return strings.TrimRight(base, "/") + "/" + sillageOpenPath + "?" + url.Values{"url": {prURL}}.Encode()
 }

@@ -17,12 +17,13 @@ const conflictRun = "pr-0123abcd-conflict-4-89abcdef-01234567"
 
 func failedRuns() fakeRuns {
 	r := runs()
-	r[conflictRun] = store.RunInfo{Name: conflictRun, Family: run.PRConflict, TaskUID: "uid-2"}
+	r[conflictRun] = store.RunInfo{Name: conflictRun, Family: run.PRConflict, TaskUID: "uid-2",
+		Identity: run.Identity{Family: run.PRConflict, TaskID: 7}}
 	return r
 }
 
 // TestFailedNotices: a failed PR run's notice quotes its Task's message
-// and links its run only on a private repository, tells a conflict's retry
+// and links its task's page only on a private repository, tells a conflict's retry
 // from a follow-up's, and is posted once.
 func TestFailedNotices(t *testing.T) {
 	message := func(_ context.Context, name string) (string, error) { return "backoff limit of " + name, nil }
@@ -35,7 +36,7 @@ func TestFailedNotices(t *testing.T) {
 		{"public follow-up", runName, false, notice.PRFailedInfo{Task: runName, Trigger: "/gordon", Namespace: "kelos-agents"}},
 		{"private conflict", conflictRun, true, notice.PRFailedInfo{Task: conflictRun, Message: "backoff limit of " + conflictRun,
 			Trigger: "/gordon", Conflict: true, Namespace: "kelos-agents",
-			RunURL: "https://lucarne.example/runs/hollingsworth/kelos-agents/uid-2"}},
+			TaskURL: "https://gordon.example/tasks/43"}},
 	}
 	for _, c := range cases {
 		t.Run(c.name, func(t *testing.T) {
@@ -75,7 +76,7 @@ func TestFailedNoticeWaitsForItsReads(t *testing.T) {
 		t.Fatal(err)
 	}
 	want := notice.PRFailedText(notice.PRFailedInfo{Task: runName, Trigger: "/gordon", Namespace: "kelos-agents",
-		RunURL: "https://lucarne.example/runs/hollingsworth/kelos-agents/uid-1"})
+		TaskURL: "https://gordon.example/tasks/41"})
 	if len(f.comments) != 1 || f.comments[0].Body != want {
 		t.Fatalf("comments %+v, want one %q", f.comments, want)
 	}
@@ -87,6 +88,27 @@ func TestFailedNoticeWaitsForItsReads(t *testing.T) {
 	}
 	if err := e.Execute(ctx, action.Notice(pr4, notice.Failed, "pr-followup-vigie-4-c1")); !errors.Is(err, store.ErrUnknownRun) {
 		t.Errorf("unknown run: %v", err)
+	}
+}
+
+// TestFailedNoticeWaitsForTheTaskRow: on a private repository a failed
+// read of the task row posts nothing; a public repository's notice reads
+// no row, so a failing one does not hold it.
+func TestFailedNoticeWaitsForTheTaskRow(t *testing.T) {
+	f := newFake(t)
+	f.private = true
+	e, _ := executor(f, failedRuns())
+	readErr := errors.New("db down")
+	e.Links.Tasks = taskIDs{err: readErr}
+	a := action.Notice(pr4, notice.Failed, conflictRun)
+	if err := e.Execute(ctx, a); !errors.Is(err, readErr) || len(f.comments) != 0 {
+		t.Fatalf("failed task read: %v, %d comments", err, len(f.comments))
+	}
+	f.private = false
+	want := notice.PRFailedText(notice.PRFailedInfo{Task: conflictRun, Trigger: "/gordon", Conflict: true,
+		Namespace: "kelos-agents"})
+	if err := e.Execute(ctx, a); err != nil || len(f.comments) != 1 || f.comments[0].Body != want {
+		t.Fatalf("public with a failing task read: %v, comments %+v; want one %q", err, f.comments, want)
 	}
 }
 

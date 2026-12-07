@@ -8,12 +8,12 @@ func TestPRFailedText(t *testing.T) {
 		want string
 	}{
 		"follow-up": {PRFailedInfo{Task: "pr-followup-gordon-7-c5", Message: "pod  `oom`\nkilled", Trigger: "/gordon",
-			RunURL: "https://lucarne.example/runs/c/kelos-agents/uid-1"},
+			TaskURL: "https://gordon.example/tasks/41"},
 			"KELOS TASK `pr-followup-gordon-7-c5` FAILED.\n\nTHE LAST WORD: `pod 'oom' killed`\n\n" +
 				"THAT'S NO BACKEND HICCUP. READ THE LOGS BEFORE YOU RETRY. TO RETRY: COMMENT AGAIN WITH A REQUEST " +
 				"STARTING WITH `/gordon`: A NEW COMMENT STARTS A NEW FOLLOW-UP. IF THIS FOLLOW-UP DRAFTED THE PULL " +
 				"REQUEST, IT STAYS A DRAFT UNTIL THE NEXT ONE MARKS IT READY, OR YOU DO.\n\n" +
-				"THE RUN IS ON [LUCARNE](https://lucarne.example/runs/c/kelos-agents/uid-1). SIGN IN AND YOU LAND RIGHT ON IT.\n\n" +
+				"THE TASK IS ON [GORDON](https://gordon.example/tasks/41). SIGN IN AND YOU LAND RIGHT ON IT.\n\n" +
 				"WE'VE ALL HAD OUR SOCKS TOSSED AROUND."},
 		"conflict without a message": {PRFailedInfo{Task: "pr-conflict-0123abcd-7-89abcdef-01234567", Conflict: true,
 			Namespace: "kelos-agents"},

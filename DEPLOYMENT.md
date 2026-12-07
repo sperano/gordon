@@ -120,9 +120,9 @@ settings`, `config.RemovedReceiverVars`).
 | `GORDON_ARGOCD_NAMESPACE` | empty (off) | where the worker reads ArgoCD Applications (`get` on `applications.argoproj.io`), through the Kubernetes API, token and CA above, for the post-merge steps that wait for a sync; off, such a step cannot be declared |
 | `GORDON_VIKUNJA_WRITE_TOKEN_FILE` | required | the token the Vikunja lifecycle writes with (labels, buckets, assignees, reactions, comments), Gordon Cole's (`policy.vikunja_service_user`): only that user's comments count as Gordon's notices. The worker is also refused with an empty `policy.vikunja_service_user` or `policy.vikunja_web_url`. Re-read per request, so a rotated Secret applies without a restart |
 | `GORDON_VIKUNJA_RECONCILE_INTERVAL` | `0` (off) | pace of the task sync (the name is the deleted Vikunja reconciliation's, which it shared): every pass lists the configured projects' open tasks (`tasks.read_all` on the read token) and writes their typed `tasks` rows and relations from their labels, creators and assignees, never their status (Gordon's decisions set it), and closes the open rows of tasks done in Vikunja (won't do with the `Won't Do` label) (it reads, one by one, at most 25 open rows a pass that the listing no longer has, each pass starting after the last row the previous one read). One replica runs a pass at a time: a replica whose interval comes while another's pass runs skips it. Gordon no longer sweeps Vikunja for task changes or owner requests a webhook missed: a lost `task.updated` or `/gordon` comment is acted on only when the task's next delivery arrives |
-| `GORDON_VIKUNJA_START_NOTICE` | `terse` | the Vikunja start notice's form: `terse` posts only the Kelos Task's name, linked to its Lucarne run (plain, without `GORDON_LUCARNE_URL`); `verbose` posts the opener, the discuss line, the MODEL / EFFORT / KELOS TASK table, the `lucarne / sillage` links and the closer. Neither carries a marker. Pull request start notices are always verbose. Any other value refuses the worker. sillage parses only the verbose form as a start announcement |
-| `GORDON_LUCARNE_URL`, `GORDON_LUCARNE_CLUSTER`, `GORDON_SILLAGE_URL` | empty | the start and failure notices' private links (`<lucarne>/runs/<cluster>/kelos-agents/<Task uid>`, `<sillage>/task/<Vikunja host>/<task id>`, on a pull request `<sillage>/open?url=<PR URL>`, only on a private repository); unset, no link |
-| `GORDON_RUN_EVENTS` | `off` | `on`: the worker reads each run's output from its pods and stores it ("Run events"); needs `GORDON_LUCARNE_CLUSTER` (the run keys' cluster) and the pod RBAC in `kelos-agents`. Any other value refuses the worker. `GORDON_LUCARNE_API_URL`, which pointed the follower at Lucarne's API, is a removed setting: ignored and logged |
+| `GORDON_VIKUNJA_START_NOTICE` | `terse` | the Vikunja start notice's form: `terse` posts only the Kelos Task's name, linked to the task's page (plain, without `GORDON_WEB_URL`); `verbose` posts the opener, the discuss line, the MODEL / EFFORT / KELOS TASK table, the `gordon` link to the task's page and the closer. Neither carries a marker. Pull request start notices are always verbose. Any other value refuses the worker. sillage parses only the verbose form as a start announcement |
+| `GORDON_WEB_URL` | empty | the web app's base URL (`https://gordon.spe.quebec`): the start, restart and failure notices link the task's page, `<web>/tasks/<Gordon id>` (on a pull request, the task its `kelos/vikunja-<id>` branch names, only on a private repository); unset, or a task without a row, no link |
+| `GORDON_RUN_EVENTS` | `off` | `on`: the worker reads each run's output from its pods and stores it ("Run events"); needs `GORDON_RUN_EVENTS_CLUSTER` (the run keys' cluster; its former name `GORDON_LUCARNE_CLUSTER` is still read while it is unset) and the pod RBAC in `kelos-agents`. Any other value refuses the worker. `GORDON_LUCARNE_API_URL`, which pointed the follower at Lucarne's API, is a removed setting: ignored and logged |
 | `GORDON_RUN_EVENTS_FOLLOWERS` | `8` | runs one worker follows at once, each holding up to 64 MiB in memory while followed (its retained events and as much of replay); at least 1 |
 | `GORDON_RUN_EVENTS_RETENTION` | `720h` | how long a stored run stream is kept after its last write (its end, for a finished run) |
 | `GORDON_GITHUB_APP_DIR` | required | directory of the GitHub App's keys, one file each: `appID`, `installationID`, `privateKey` (PEM, PKCS#1 or PKCS#8; the `github-app` Secret). Every GitHub write uses an installation token narrowed to its repository and that write's permissions, minted once per scope and cached until near expiry. Every GitHub read (pull requests, files, reviews, comments, listings) uses one installation token per repository narrowed to `contents`, `pull_requests`, `checks` and `metadata`: read, cached and renewed the same way, so reads count against the App's rate limit, not a user's; a refused mint fails the read as `unauthorized`, a rate-limited one (429, or 403 with `X-RateLimit-Remaining: 0` or `Retry-After`) as `rate_limited`; only the rate-limited read is retried (an `unauthorized` one is left to the router, as a refusal a retry cannot fix). Either failure is held for a minute per scope: later calls of that repository and permission set fail with it without minting again |
@@ -140,9 +140,11 @@ settings`, `config.RemovedReceiverVars`).
 Removed settings: `GORDON_SHADOW`, `GORDON_SHADOW_WINDOW`,
 `GORDON_OWNERSHIP_FILE`, `GORDON_GITHUB_TOKEN_FILE` (whose files are never
 opened), `GORDON_SILLAGE_API_URL` and `GORDON_COST_WAIT`,
-`GORDON_COST_DEADLINE`, `GORDON_COST_REFRESH`, `GORDON_COST_LIVE_FOR`, and
+`GORDON_COST_DEADLINE`, `GORDON_COST_REFRESH`, `GORDON_COST_LIVE_FOR`,
 `GORDON_FOLLOWUP_LOOKBACK`, `GORDON_FOLLOWUP_REDISPATCH_AFTER` (the
-deleted Vikunja reconciliation's request window) are ignored, whatever their value, and logged once at start (`ignoring removed
+deleted Vikunja reconciliation's request window), `GORDON_LUCARNE_API_URL`,
+and `GORDON_LUCARNE_URL`, `GORDON_SILLAGE_URL` (the notices' former run and
+activity links, replaced by `GORDON_WEB_URL`) are ignored, whatever their value, and logged once at start (`ignoring removed
 settings`): Gordon executes every family, reads GitHub as the App, and
 posts no completion cost notices (Lucarne's run page shows a run's cost;
 `0008_drop_cost_notices.sql` drops their table, finishes any unfinished
@@ -697,7 +699,7 @@ routing configuration's `policy` carries the round caps
   once its Task is gone (its TTL), as the legacy Task name allowed.
 - **Failed PR runs**: a Failed `pr-followup` or `pr-conflict` run gets a
   failure notice on its pull request (its
-  Task's status message and the run link only on a private repository); legacy
+  Task's status message and the link to its task's page only on a private repository); legacy
   reported neither. A Task the subscription limit stopped is never
   reported failed, on a pull request or a Vikunja task: the limit restarts
   take it.

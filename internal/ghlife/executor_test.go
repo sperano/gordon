@@ -2,6 +2,8 @@ package ghlife
 
 import (
 	"context"
+	"errors"
+	"net/http"
 	"slices"
 	"strings"
 	"testing"
@@ -193,7 +195,7 @@ const runName = "pr-followup-vigie-4-c77"
 
 func runs() fakeRuns {
 	return fakeRuns{runName: store.RunInfo{Name: runName, Family: run.PRFollowUp, Model: "claude-opus-5-5",
-		Effort: "high", TaskUID: "uid-1"}}
+		Effort: "high", TaskUID: "uid-1", Identity: run.Identity{Family: run.PRFollowUp, PR: 4, HeadRef: "kelos/vikunja-5"}}}
 }
 
 func start() action.Action { return action.Notice(pr4, notice.Start, runName) }
@@ -225,11 +227,63 @@ func TestStartNoticeOnAPrivateRepositoryLinks(t *testing.T) {
 	if err := e.Execute(ctx, start()); err != nil {
 		t.Fatal(err)
 	}
-	for _, link := range []string{"[lucarne](https://lucarne.example/runs/hollingsworth/kelos-agents/uid-1)",
-		"[sillage](https://sillage.example/open?url=https%3A%2F%2Fgithub.com%2Fsperano%2Fvigie%2Fpull%2F4)"} {
-		if !strings.Contains(f.comments[0].Body, link) {
-			t.Errorf("private notice lacks %s:\n%s", link, f.comments[0].Body)
-		}
+	want := notice.PRStartText(notice.PRStartInfo{Task: runName, Model: "claude-opus-5-5", Effort: "high",
+		TaskURL: "https://gordon.example/tasks/41"})
+	if len(f.comments) != 1 || f.comments[0].Body != want {
+		t.Errorf("comments %+v\nwant one %q", f.comments, want)
+	}
+}
+
+// TestStartNoticeWaitsForTheVisibility: a failed visibility read posts
+// nothing, so the action retries and the retry posts the linked notice.
+func TestStartNoticeWaitsForTheVisibility(t *testing.T) {
+	f := newFake(t)
+	f.private = true
+	e, _ := executor(f, runs())
+	f.failNext["repo"] = true
+	var st *ErrStatus
+	if err := e.Execute(ctx, start()); !errors.As(err, &st) || st.Status != http.StatusInternalServerError ||
+		len(f.comments) != 0 {
+		t.Fatalf("failed visibility read: %v, %d comments", err, len(f.comments))
+	}
+	want := notice.PRStartText(notice.PRStartInfo{Task: runName, Model: "claude-opus-5-5", Effort: "high",
+		TaskURL: "https://gordon.example/tasks/41"})
+	if err := e.Execute(ctx, start()); err != nil || len(f.comments) != 1 || f.comments[0].Body != want {
+		t.Fatalf("retry: %v, comments %+v; want one %q", err, f.comments, want)
+	}
+}
+
+// TestStartNoticeLinksOnlyItsTask: on a private repository, a run whose
+// branch names no task, or a task without a row, gets no link; a failed
+// read of the task row posts nothing, so the action retries. A public
+// repository's notice reads no row, so a failing one does not hold it.
+func TestStartNoticeLinksOnlyItsTask(t *testing.T) {
+	bare := notice.PRStartText(notice.PRStartInfo{Task: runName, Model: "claude-opus-5-5", Effort: "high"})
+	for name, ref := range map[string]string{"no task branch": "feature/x", "no task row": "kelos/vikunja-9"} {
+		t.Run(name, func(t *testing.T) {
+			f := newFake(t)
+			f.private = true
+			rs := runs()
+			r := rs[runName]
+			r.Identity.HeadRef = ref
+			rs[runName] = r
+			e, _ := executor(f, rs)
+			if err := e.Execute(ctx, start()); err != nil || len(f.comments) != 1 || f.comments[0].Body != bare {
+				t.Fatalf("%v, comments %+v; want one %q", err, f.comments, bare)
+			}
+		})
+	}
+	f := newFake(t)
+	f.private = true
+	e, _ := executor(f, runs())
+	readErr := errors.New("db down")
+	e.Links.Tasks = taskIDs{err: readErr}
+	if err := e.Execute(ctx, start()); !errors.Is(err, readErr) || len(f.comments) != 0 {
+		t.Fatalf("failed task read: %v, %d comments", err, len(f.comments))
+	}
+	f.private = false
+	if err := e.Execute(ctx, start()); err != nil || len(f.comments) != 1 || f.comments[0].Body != bare {
+		t.Fatalf("public with a failing task read: %v, comments %+v; want one %q", err, f.comments, bare)
 	}
 }
 

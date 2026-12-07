@@ -176,34 +176,45 @@ func (e *Executor) render(ctx context.Context, a action.Action, t Target) (strin
 	return "", worker.Permanent(fmt.Errorf("no GitHub notice %q", a.Value))
 }
 
-// startText is the run's start notice; the private links only on a
-// private repository (announce_github_start.private_links): they name the
-// cluster, the agents' namespace and private hosts.
+// startText is the run's start notice; the task page link only on a
+// private repository (announce_github_start.private_links): it names a
+// private host. A public repository's notice reads no task row.
 func (e *Executor) startText(ctx context.Context, name string, t Target) (string, error) {
 	r, err := e.Runs.RunInfo(ctx, name)
 	if err != nil {
 		return "", err
 	}
 	s := notice.PRStartInfo{Task: name, Model: r.Model, Effort: r.Effort}
-	if e.Links.Run(r.TaskUID) != "" || e.Links.Sillage != "" {
-		repo, err := e.visibility(ctx, t)
-		if err != nil {
-			return "", err
-		}
-		if repo.Private {
-			s.RunURL = e.Links.Run(r.TaskUID)
-			if e.Links.Sillage != "" && repo.HTMLURL != "" {
-				s.ActivityURL = notice.SillagePRURL(e.Links.Sillage, fmt.Sprintf("%s/pull/%d", repo.HTMLURL, t.N))
-			}
-		}
+	task := runTask(r)
+	if !e.Links.MayLink(task) {
+		return notice.PRStartText(s), nil
+	}
+	repo, err := e.visibility(ctx, t)
+	if err != nil {
+		return "", err
+	}
+	if !repo.Private {
+		return notice.PRStartText(s), nil
+	}
+	if s.TaskURL, err = e.Links.TaskPage(ctx, task); err != nil {
+		return "", err
 	}
 	return notice.PRStartText(s), nil
 }
 
+// runTask is the run's Vikunja task: its identity's, or its pull
+// request's kelos/vikunja-<id> branch's; 0 for none.
+func runTask(r store.RunInfo) int64 {
+	if r.Identity.TaskID != 0 {
+		return r.Identity.TaskID
+	}
+	task, _ := run.TaskIDFromBranch(r.Identity.HeadRef)
+	return task
+}
+
 // repoVisibility is the part of a repository its notices' links need.
 type repoVisibility struct {
-	Private bool   `json:"private"`
-	HTMLURL string `json:"html_url"`
+	Private bool `json:"private"`
 }
 
 // visibility reads whether the repository is private; one GitHub refuses
@@ -222,24 +233,26 @@ func (e *Executor) visibility(ctx context.Context, t Target) (repoVisibility, er
 }
 
 // failedText is a failed PR run's notice: its Task's status message and
-// the run link on a private repository only, as for the start notice: the
-// message is the agent's or the cluster's text.
+// the task page link on a private repository only, as for the start
+// notice: the message is the agent's or the cluster's text.
 func (e *Executor) failedText(ctx context.Context, name string, t Target) (string, error) {
 	r, err := e.Runs.RunInfo(ctx, name)
 	if err != nil {
 		return "", err
 	}
 	f := notice.PRFailedInfo{Task: name, Trigger: e.Policy.Trigger, Conflict: r.Family == run.PRConflict,
-		Namespace: e.Links.Namespace}
-	url := e.Links.Run(r.TaskUID)
-	if e.Messages == nil && url == "" {
+		Namespace: e.Namespace}
+	task := runTask(r)
+	if e.Messages == nil && !e.Links.MayLink(task) {
 		return notice.PRFailedText(f), nil
 	}
 	repo, err := e.visibility(ctx, t)
 	if err != nil || !repo.Private {
 		return notice.PRFailedText(f), err
 	}
-	f.RunURL = url
+	if f.TaskURL, err = e.Links.TaskPage(ctx, task); err != nil {
+		return "", err
+	}
 	if e.Messages != nil {
 		if f.Message, err = e.Messages(ctx, name); err != nil {
 			return "", err
