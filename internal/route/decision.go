@@ -192,6 +192,9 @@ type RunRecord struct {
 	// Family and TaskID locate the run on its Vikunja task.
 	Family run.Family `json:"family,omitempty"`
 	TaskID int64      `json:"task_id,omitempty"`
+	// Comment is the owner's request a follow-up answers (0 for any
+	// other run).
+	Comment int64 `json:"comment,omitempty"`
 	// Workspace and PR locate a PR follow-up run on its pull request.
 	Workspace string `json:"workspace,omitempty"`
 	PR        int    `json:"pr,omitempty"`

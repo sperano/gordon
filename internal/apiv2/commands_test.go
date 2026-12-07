@@ -116,6 +116,20 @@ func TestCommandRelationIsStored(t *testing.T) {
 	}
 }
 
+func TestCommandRetractCommentIsStored(t *testing.T) {
+	f := &fakeTasks{}
+	if rec := postCommand(tasksAPI(t, f), commandsPath, "k-3", `{"command":"retract","comment":9001}`); rec.Code != http.StatusAccepted {
+		t.Fatalf("status %d %s, want 202", rec.Code, rec.Body)
+	}
+	var stored event.Command
+	if err := json.Unmarshal(f.accepted[0].Body, &stored); err != nil {
+		t.Fatal(err)
+	}
+	if want := (event.Command{Key: "k-3", Task: testVikunjaID, Name: event.CommandRetract, Comment: 9001}); !reflect.DeepEqual(stored, want) {
+		t.Errorf("stored %+v, want %+v", stored, want)
+	}
+}
+
 func TestCommandKeyRepeatedIsADuplicate(t *testing.T) {
 	f := &fakeTasks{}
 	api := tasksAPI(t, f)
@@ -138,6 +152,8 @@ func TestCommandRefusals(t *testing.T) {
 		{"bad key", commandsPath, "a b", `{"command":"start"}`, http.StatusBadRequest,
 			"idempotency key must be 1 to 128 characters of A-Z a-z 0-9 . _ : ~ -"},
 		{"unknown command", commandsPath, "k", `{"command":"reboot"}`, http.StatusBadRequest, `unknown command \"reboot\"`},
+		{"comment off retract", commandsPath, "k", `{"command":"cancel","comment":9001}`, http.StatusBadRequest,
+			"only retract takes a comment"},
 		{"agent comment", commandsPath, "k", `{"command":"comment"}`, http.StatusBadRequest, ErrAgentCommand},
 		{"agent subtask", commandsPath, "k", `{"command":"create-subtask"}`, http.StatusBadRequest, ErrAgentCommand},
 		{"agent flag", commandsPath, "k", `{"command":"set-flag"}`, http.StatusBadRequest, ErrAgentCommand},

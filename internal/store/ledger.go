@@ -87,7 +87,8 @@ func (l *Ledger) TaskRuns(taskID int64, families []run.Family) []route.RunRecord
 	for i, f := range families {
 		names[i] = string(f)
 	}
-	rows, err := l.q.Query(l.ctx, `SELECT name, state, task_exists, family FROM runs
+	rows, err := l.q.Query(l.ctx, `SELECT name, state, task_exists, family,
+			coalesce((identity->>'comment_id')::bigint, 0) FROM runs
 		WHERE identity->>'task_id' = $1 AND family = ANY($2) ORDER BY name`, strconv.FormatInt(taskID, 10), names)
 	if err != nil {
 		l.Err = err
@@ -96,7 +97,7 @@ func (l *Ledger) TaskRuns(taskID int64, families []run.Family) []route.RunRecord
 	out, err := pgx.CollectRows(rows, func(r pgx.CollectableRow) (route.RunRecord, error) {
 		rec := route.RunRecord{TaskID: taskID}
 		var state, family string
-		err := r.Scan(&rec.Name, &state, &rec.Exists, &family)
+		err := r.Scan(&rec.Name, &state, &rec.Exists, &family, &rec.Comment)
 		rec.Active, rec.Family = state != runFinished, run.Family(family)
 		return rec, err
 	})

@@ -29,6 +29,9 @@ const (
 	// CommandRunSteps is the owner's go for the task's post-merge steps:
 	// the next one runs (the first, or a failed one again).
 	CommandRunSteps CommandName = "run-steps"
+	// CommandRetract takes back the task's queued messages (one, by its
+	// Vikunja comment, or all) before their follow-up starts.
+	CommandRetract CommandName = "retract"
 	// CommandComment posts an agent's reply on its task (Gordon MCP
 	// server's post_comment).
 	CommandComment CommandName = "comment"
@@ -41,7 +44,8 @@ const (
 
 // CommandNames are every command, in documentation order.
 var CommandNames = []CommandName{CommandStart, CommandCancel, CommandClose, CommandReReview,
-	CommandMergeWhenGreen, CommandSetRelation, CommandRunSteps, CommandComment, CommandCreateSubtask, CommandSetFlag}
+	CommandMergeWhenGreen, CommandSetRelation, CommandRunSteps, CommandRetract, CommandComment, CommandCreateSubtask,
+	CommandSetFlag}
 
 // AgentCommands are the commands only an agent sends, through Gordon's
 // MCP server: the /v2/ API refuses them (an agent reply sent by anyone
@@ -61,7 +65,7 @@ const AgentCommandHeader = "X-Gordon-Agent-Command"
 // WordCommands are the commands a one-word `/gordon <command>` comment
 // sends: those that take no argument.
 var WordCommands = []CommandName{CommandStart, CommandCancel, CommandClose, CommandReReview, CommandMergeWhenGreen,
-	CommandRunSteps}
+	CommandRunSteps, CommandRetract}
 
 // RelationKind is how a set-relation command relates its task to the
 // other task.
@@ -119,6 +123,10 @@ type Command struct {
 	Subtask *CommandSubtask `json:"subtask,omitempty"`
 	// Flag is a set-flag's flag; nil for any other command.
 	Flag *CommandFlag `json:"flag,omitempty"`
+	// Comment is the Vikunja comment whose queued follow-up a retract
+	// takes back; 0 takes back every queued one, and any other command
+	// has none.
+	Comment int64 `json:"comment,omitempty"`
 	// Chain is the chain parent whose chain starts the task with this
 	// start (its Agent then only fills a task with no agent); 0 for any
 	// other command. Only a synthetic command (Gordon's own,
@@ -148,6 +156,10 @@ func (c Command) Validate() error {
 		return fmt.Errorf("%w: unknown command %q", ErrMalformed, c.Name)
 	case c.Chain != 0 && (c.Name != CommandStart || c.Chain < 0 || c.Chain == c.Task):
 		return fmt.Errorf("%w: only start takes a chain, another positive Vikunja task id", ErrMalformed)
+	case c.Comment != 0 && c.Name != CommandRetract:
+		return fmt.Errorf("%w: only retract takes a comment", ErrMalformed)
+	case c.Comment < 0:
+		return fmt.Errorf("%w: comment must be a positive Vikunja comment id", ErrMalformed)
 	case c.Name == CommandSetRelation:
 		return c.validRelation()
 	case c.Relation != nil:

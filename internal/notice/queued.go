@@ -12,10 +12,12 @@ import (
 const Queued = "queued"
 
 // Why Gordon holds a run back: its variant's concurrency limit is full,
-// or another unfinished Task holds its branch in its Workspace.
+// another unfinished Task holds its branch in its Workspace, or another
+// run of its Vikunja task answers first (one responder per task).
 const (
 	HoldLimit  = "limit"
 	HoldBranch = "branch"
+	HoldTask   = "task"
 )
 
 // holdSep separates a hold detail's fields; no Task, variant or branch
@@ -30,7 +32,8 @@ type Hold struct {
 	// Variant, Running and Limit describe a full variant limit.
 	Variant        string
 	Running, Limit int
-	// Branch and Holder are a held branch and the Task holding it.
+	// Branch and Holder are a held branch and the Task holding it; for a
+	// task hold, Holder is the run of the task that answers first.
 	Branch, Holder string
 }
 
@@ -41,26 +44,37 @@ var ErrHold = errors.New("bad hold detail")
 // variant and its limit, the running count left out (a run held again
 // for the same reason, however many Tasks its variant runs, is the same
 // hold, and its notice is posted once); for a held branch, the branch
-// and the Task holding it.
+// and the Task holding it; for a task hold, nothing more: a queued
+// message waiting behind one run, then behind the next queued before it,
+// is one hold, and its notice is posted once.
 func (h Hold) Key() string {
-	if h.Reason == HoldBranch {
+	switch h.Reason {
+	case HoldBranch:
 		return strings.Join([]string{h.Run, HoldBranch, h.Branch, h.Holder}, holdSep)
+	case HoldTask:
+		return strings.Join([]string{h.Run, HoldTask}, holdSep)
 	}
 	return strings.Join([]string{h.Run, HoldLimit, h.Variant, strconv.Itoa(h.Limit)}, holdSep)
 }
 
 // Detail is the hold as a notice action's detail, read by ParseHold.
 func (h Hold) Detail() string {
-	if h.Reason == HoldBranch {
+	switch h.Reason {
+	case HoldBranch:
 		return h.Key()
+	case HoldTask:
+		return h.Key() + holdSep + h.Holder
 	}
 	return h.Key() + holdSep + strconv.Itoa(h.Running)
 }
 
 // Message is the hold in a log line or a deferral reason.
 func (h Hold) Message() string {
-	if h.Reason == HoldBranch {
+	switch h.Reason {
+	case HoldBranch:
 		return fmt.Sprintf("branch %s held by %s", h.Branch, h.Holder)
+	case HoldTask:
+		return fmt.Sprintf("task answered first by %s", h.Holder)
 	}
 	return fmt.Sprintf("variant %s runs %d of %d", h.Variant, h.Running, h.Limit)
 }
@@ -69,10 +83,13 @@ func (h Hold) Message() string {
 func ParseHold(detail string) (Hold, error) {
 	f := strings.Split(detail, holdSep)
 	bad := fmt.Errorf("%w: %q", ErrHold, detail)
-	if len(f) != 4 && len(f) != 5 || f[0] == "" {
+	if len(f) < 3 || len(f) > 5 || f[0] == "" {
 		return Hold{}, bad
 	}
 	switch h := (Hold{Run: f[0], Reason: f[1]}); {
+	case h.Reason == HoldTask && len(f) == 3 && f[2] != "":
+		h.Holder = f[2]
+		return h, nil
 	case h.Reason == HoldBranch && len(f) == 4 && f[2] != "" && f[3] != "":
 		h.Branch, h.Holder = f[2], f[3]
 		return h, nil
@@ -90,12 +107,23 @@ func ParseHold(detail string) (Hold, error) {
 }
 
 // QueuedText is the notice of a held run: why it waits, and that it
-// starts by itself.
-func QueuedText(h Hold) string {
-	why := fmt.Sprintf("BRANCH %s IS HELD BY KELOS TASK %s", code(h.Branch), code(h.Holder))
-	if h.Reason != HoldBranch {
+// starts by itself; a task hold's also names the comment (the owner's
+// trigger and RetractWord) that takes the message back until then.
+func QueuedText(trigger string, h Hold) string {
+	var why, after string
+	switch h.Reason {
+	case HoldBranch:
+		why = fmt.Sprintf("BRANCH %s IS HELD BY KELOS TASK %s", code(h.Branch), code(h.Holder))
+	case HoldTask:
+		why = fmt.Sprintf("THIS TASK IS ANSWERED BY KELOS TASK %s FIRST", code(h.Holder))
+		after = fmt.Sprintf(" %s TAKES IT BACK UNTIL THEN.", code(trigger+" "+RetractWord))
+	default:
 		why = fmt.Sprintf("%s ALREADY RUNS %d OF ITS %d", code(h.Variant), h.Running, h.Limit)
 	}
 	return fmt.Sprintf("<p>HOLD YOUR HORSES. KELOS TASK %s WAITS IN LINE: %s. IT STARTS BY ITSELF "+
-		"ONCE THAT CLEARS.</p>", code(h.Run), why)
+		"ONCE THAT CLEARS.%s</p>", code(h.Run), why, after)
 }
+
+// RetractWord is the word command that takes back the task's queued
+// messages (event.CommandRetract).
+const RetractWord = "retract"

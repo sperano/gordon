@@ -9,6 +9,7 @@ func TestHoldRoundTrip(t *testing.T) {
 	for _, h := range []Hold{
 		{Run: "vikunja-7-gordon-sonnet", Reason: HoldLimit, Variant: "claude-sonnet", Running: 2, Limit: 2},
 		{Run: "vikunja-fu-gordon-7-c9", Reason: HoldBranch, Branch: "kelos/vikunja-7", Holder: "vikunja-7-gordon-opus"},
+		{Run: "vik-7-gordon-followup-cmt9", Reason: HoldTask, Holder: "vik-7-gordon-impl-opus"},
 	} {
 		got, err := ParseHold(h.Detail())
 		if err != nil || got != h {
@@ -33,10 +34,23 @@ func TestHoldKeyLeavesTheCountOut(t *testing.T) {
 	}
 }
 
+func TestTaskHoldKeyLeavesTheHolderOut(t *testing.T) {
+	a := Hold{Run: "r", Reason: HoldTask, Holder: "x"}
+	b := a
+	b.Holder = "y"
+	if a.Key() != "r:task" || b.Key() != a.Key() {
+		t.Fatalf("keys %q %q", a.Key(), b.Key())
+	}
+	if a.Detail() != "r:task:x" || b.Detail() != "r:task:y" {
+		t.Fatalf("details %q %q", a.Detail(), b.Detail())
+	}
+}
+
 func TestHoldMessage(t *testing.T) {
 	cases := map[string]Hold{
 		"variant claude-sonnet runs 2 of 2": {Reason: HoldLimit, Variant: "claude-sonnet", Running: 2, Limit: 2},
 		"branch kelos/x held by y":          {Reason: HoldBranch, Branch: "kelos/x", Holder: "y"},
+		"task answered first by y":          {Reason: HoldTask, Holder: "y"},
 	}
 	for want, h := range cases {
 		if got := h.Message(); got != want {
@@ -47,7 +61,8 @@ func TestHoldMessage(t *testing.T) {
 
 func TestParseHoldRefusals(t *testing.T) {
 	for _, d := range []string{"", "r", ":limit:v:2:2", "r:limit:v:2", "r:limit::2:2", "r:limit:v:x:2",
-		"r:limit:v:2:x", "r:branch:b", "r:branch::y", "r:branch:b:", "r:other:a:b", "r:branch:b:y:z"} {
+		"r:limit:v:2:x", "r:branch:b", "r:branch::y", "r:branch:b:", "r:other:a:b", "r:branch:b:y:z",
+		"r:task", "r:task:", "r:task:y:z", ":task:y", "r:limit:v", "r:other:y"} {
 		if _, err := ParseHold(d); !errors.Is(err, ErrHold) {
 			t.Fatalf("ParseHold(%q) = %v, want ErrHold", d, err)
 		}
@@ -55,16 +70,23 @@ func TestParseHoldRefusals(t *testing.T) {
 }
 
 func TestQueuedText(t *testing.T) {
-	limit := QueuedText(Hold{Run: "vikunja-7-gordon-sonnet", Reason: HoldLimit, Variant: "claude-sonnet", Running: 2, Limit: 2})
+	limit := QueuedText("/gordon", Hold{Run: "vikunja-7-gordon-sonnet", Reason: HoldLimit, Variant: "claude-sonnet", Running: 2, Limit: 2})
 	want := "<p>HOLD YOUR HORSES. KELOS TASK <code>vikunja-7-gordon-sonnet</code> WAITS IN LINE: " +
 		"<code>claude-sonnet</code> ALREADY RUNS 2 OF ITS 2. IT STARTS BY ITSELF ONCE THAT CLEARS.</p>"
 	if limit != want {
 		t.Fatalf("limit text\n%s\nwant\n%s", limit, want)
 	}
-	branch := QueuedText(Hold{Run: "r", Reason: HoldBranch, Branch: "kelos/<x>", Holder: "y"})
+	branch := QueuedText("/gordon", Hold{Run: "r", Reason: HoldBranch, Branch: "kelos/<x>", Holder: "y"})
 	want = "<p>HOLD YOUR HORSES. KELOS TASK <code>r</code> WAITS IN LINE: BRANCH <code>kelos/&lt;x&gt;</code> " +
 		"IS HELD BY KELOS TASK <code>y</code>. IT STARTS BY ITSELF ONCE THAT CLEARS.</p>"
 	if branch != want {
 		t.Fatalf("branch text\n%s\nwant\n%s", branch, want)
+	}
+	task := QueuedText("@bot", Hold{Run: "r", Reason: HoldTask, Holder: "y<z>"})
+	want = "<p>HOLD YOUR HORSES. KELOS TASK <code>r</code> WAITS IN LINE: THIS TASK IS ANSWERED BY KELOS TASK " +
+		"<code>y&lt;z&gt;</code> FIRST. IT STARTS BY ITSELF ONCE THAT CLEARS. <code>@bot retract</code> TAKES IT " +
+		"BACK UNTIL THEN.</p>"
+	if task != want {
+		t.Fatalf("task text\n%s\nwant\n%s", task, want)
 	}
 }

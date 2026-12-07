@@ -106,7 +106,7 @@ settings`, `config.RemovedReceiverVars`).
 | `GORDON_LEASE_TTL` | `2m` | must exceed `GORDON_UPSTREAM_TIMEOUT`; an item's fresh-state reads, and each outbox attempt (recovery and write), are cut at half of it, the write then being ambiguous |
 | `GORDON_UPSTREAM_TIMEOUT` | `10s` | one upstream request |
 | `GORDON_POLL_INTERVAL` | `1s` | idle wait between claims |
-| `GORDON_MAX_ATTEMPTS` | `20` | inbox retries and attempted actions; then the row is dead-lettered (`failed`). A deferred action (no executor yet, a full limit, a held branch) counts no attempt and stays queued |
+| `GORDON_MAX_ATTEMPTS` | `20` | inbox retries and attempted actions; then the row is dead-lettered (`failed`). A deferred action (no executor yet, a full limit, a held branch, a task answered by another run) counts no attempt and stays queued |
 | `GORDON_RETRY_BASE`, `GORDON_RETRY_MAX` | `5s`, `10m` | exponential backoff |
 | `GORDON_DEFER_DELAY` | `2s` | wait of a row deferred by a full provider or project limit; a full Kelos variant limit, a held branch or a timed-out admission lock wait waits `GORDON_KELOS_BUSY_DELAY` |
 | `GORDON_RECONCILE_INTERVAL` | `30s` | lease expiry, queue gauges, body pruning, agent session pruning (`GORDON_SESSION_RETENTION`) |
@@ -485,14 +485,32 @@ at start (`ignoring removed routing fields`).
   comes off. A card already
   in the backlog when no update saw it in Doing (a run a start command
   started) stops nothing.
+- **One responder per task**: a run of a Vikunja task (implementation,
+  discuss, follow-ups) is submitted only while no other run of the task
+  answers it: none whose Kelos Task has not finished (checked against
+  Kelos under the admission lock, so a create not yet recorded counts),
+  and none queued before it (an earlier generation still submitting, its
+  submission pending, running or ambiguous; a dead-lettered one holds
+  nothing). A second message on a task, a follow-up during a `do` run
+  included, is thus queued and starts as the next turn once the run
+  before it ends, in the order the messages came; until then the owner
+  takes it back with `retract` ("Task commands"). Its prompt is rendered
+  when it is decided, so the turn before it reaches it through the
+  resumed session, not through the prompt's transcript. Commands never
+  queue: they decide at once. PR follow-ups and conflict runs are not
+  task responders; the branch hold below keeps them apart from the
+  task's runs.
 - **Held runs** (`vikunja-queued`): a run of a Vikunja task
   (implementation, discuss, follow-ups) whose submission is held back
-  (its variant limit full, its branch held) gets one `queued` notice on
-  its task saying why (`<variant> ALREADY RUNS 2 OF ITS 2`,
-  `BRANCH <branch> IS HELD BY KELOS TASK <task>`); a follow-up's `/gordon`
+  (its variant limit full, its branch held, another run answering its
+  task first) gets one `queued` notice on its task saying why
+  (`<variant> ALREADY RUNS 2 OF ITS 2`,
+  `BRANCH <branch> IS HELD BY KELOS TASK <task>`,
+  `THIS TASK IS ANSWERED BY KELOS TASK <task> FIRST`, followed by
+  `` `<trigger> retract` TAKES IT BACK UNTIL THEN``); a follow-up's `/gordon`
   comment also gets ⏳. Both are queued by the submit executor on the
   run's generation. The notice is keyed by the run and the hold without
-  its count: retries for the same reason write nothing, a new reason
+  its count (a task hold, without the run it waits for): retries for the same reason write nothing, a new reason
   posts a new notice. The ⏳ is keyed by the request's comment alone, so a
   later hold of the run, for any reason, queues no second one. No notice
   is posted once the run started or stopped; the ⏳ stays after the run
@@ -826,7 +844,7 @@ behaviour.
   `gordon_upstream_requests_total{provider,result}`, `gordon_upstream_request_duration_seconds{provider}`,
   `gordon_kelos_requests_total{op,result}`, `gordon_kelos_request_duration_seconds{op}`,
   `gordon_kelos_submissions_total{result}` (`created`, `recovered`, `collision`, `deferred-limit`,
-  `deferred-branch`, `deferred-admission`, `refused`, `ambiguous`, `error`), `gordon_kelos_unstarted_tasks`
+  `deferred-branch`, `deferred-task`, `deferred-admission`, `refused`, `ambiguous`, `error`), `gordon_kelos_unstarted_tasks`
   (Tasks without a phase 15 minutes after their creation at the last admission check, not counted against
   their variant's limit), `gordon_run_observations_total{state}`,
   `gordon_reconcile_runs_total{result}`, `gordon_reconcile_duration_seconds`,
@@ -842,7 +860,7 @@ behaviour.
   `gordon_run_stream_follows_total{result}` (`ended`, `error`, `lease_lost`, `stopped`), `gordon_run_streams_pruned_total`,
   `gordon_agent_session_requests_total{op,result}` (`put`, `get`, `latest`; `ok`, `invalid`, `refused`, `not_found`, `unavailable`), `gordon_agent_sessions_pruned_total`,
   plus the Go and process collectors. `gordon_action_attempts_total`'s
-  `kind` includes `assign`, `sync-label`, `cancel-run`, `supersede-reviews`, `notify`, `merge-pull-request`, `create-push-task` and `create-major-task`.
+  `kind` includes `assign`, `sync-label`, `cancel-run`, `retract-run`, `supersede-reviews`, `notify`, `merge-pull-request`, `create-push-task` and `create-major-task`.
 
 Suggested alerts: `gordon_queue_oldest_age_seconds{state="pending"}` above
 the retry cap, any `gordon_queue_depth{state="failed"}` or
@@ -926,7 +944,7 @@ author the variant) and the subtask events on each parent (`subtask_event`:
 `added`, `removed` or the subtask's new status, ref its Vikunja id, body its
 title). A `/v2/` command adds a `command` entry (source `gordon`, detail the
 command and its arguments, `start claude-opus`, `set-relation blocked_by
-12`, `set-flag local on`; an agent command's text and subtask title stay
+12`, `set-flag local on`, `retract comment 9001`; an agent command's text and subtask title stay
 out); a one-word `/gordon` comment is its comment's entry. Only
 configured projects and repositories get entries; a resend
 of a comment adds nothing. Entries keep their bodies (body retention does
@@ -1089,6 +1107,7 @@ belongs to, if any, does the rest from the update it causes:
 | `merge-when-green` | the `auto_merge_label` as its `auto_merge_label_creator` made it | the readiness family merges a ready head |
 | `set-relation` | the Vikunja relation (`parent`, `subtask`, `blocked_by`, `blocking`, `related`) added, or removed with `"remove": true` | the task sync and the requeues |
 | `run-steps` | the next post-merge step's runner Task (the first, or a failed one again as its next attempt) | the post-merge steps family runs the rest (see "Post-merge steps") |
+| `retract` | the task's queued messages taken back: each follow-up still waiting for its Task (only the one answering the Vikunja comment `comment`, when given) finished under the admission lock, its submission cancelled; one whose Task was created meanwhile is left running. With no other live run of the task left, the row goes from `running` to `waiting_on_you`; refused with `nothing-queued` when nothing is queued | — |
 | `comment` (agents only) | the agent's reply posted by `vikunja_service_user` (see "Agent MCP server") | — |
 | `create-subtask` (agents only) | a task created in the task's project, then related as its subtask | the task sync adds its row |
 | `set-flag` (agents only) | the flag's label (`local`, or `manual steps after merge` for `manual_steps`) added or removed | the task sync updates the row's flag |
@@ -1102,16 +1121,17 @@ ops, aws-apply or ansible-apply start only starts on its owner's own
 move), `no-live-agent`, `pr-open`,
 `no-open-pull-request`, `pull-request-closed`, `draft`,
 `auto-merge-not-configured`, `post-merge-steps-off`, `no-pending-steps`,
-`waiting-for-argocd`, and the duplicates `run-active`, `run-exists`,
+`waiting-for-argocd`, `nothing-queued`, and the duplicates `run-active`, `run-exists`,
 `auto-merge-set`, `relation-set` and `flag-set`. A start that dispatched is the
 decision's `dispatch`, one waiting for its blockers `act` with reason
 `blocked`; a cancel that dropped a waiting start is `act` with reason
 `blocked`.
 
 `POST /v2/tasks/{id}/commands` (the Gordon task id) takes
-`{"command","agent","relation":{"kind","other_task","remove"}}` (at most
+`{"command","agent","relation":{"kind","other_task","remove"},"comment"}` (at most
 4 KiB, nothing else; `agent` only with `start`, 1 to 64 of
-`A-Z a-z 0-9 . _ -`; `relation` only and always with `set-relation`, its
+`A-Z a-z 0-9 . _ -`; `comment` only with `retract`, a positive Vikunja
+comment id; `relation` only and always with `set-relation`, its
 `other_task` a Vikunja task id, not a Gordon one; the agent commands are
 refused, 400 naming the MCP server) and an `Idempotency-Key` header (1 to 128 of
 `A-Z a-z 0-9 . _ : ~ -`, not starting with `mcp-`, which agents' commands
@@ -1132,7 +1152,7 @@ or 403 the identity, 404 an unknown task, 405 another method (with
 fails or four requests are already in flight.
 
 The owner's one-word Vikunja comment `/gordon <command>` (`start`,
-`cancel`, `close`, `re-review`, `merge-when-green`, `run-steps`) sends the same command
+`cancel`, `close`, `re-review`, `merge-when-green`, `run-steps`, `retract`: every queued message) sends the same command
 instead of a follow-up: 👀 when it acts or dispatches, 👀 and the unanswered notice naming
 the reason when it is refused.
 
