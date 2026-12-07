@@ -135,3 +135,13 @@ it('draws a failed run in the failure tone, and dashes a run whose start is not 
 	]);
 	expect(rows()[1]).toBe('2026-12-06 12:10:00 UTC (created) Agents run vik-1001-impl (claude-code) · succeeded · start not recorded');
 });
+
+it("dashes a running run whose start is only the stream's first store", async () => {
+	render(HistoryPage, { id: '1', load: loader(thread({ entries: [], runStreams: [stream('aa')] })), now: () => NOW });
+	await settle();
+	const svg = screen.getByRole('img');
+	expect([...svg.querySelectorAll('rect.bar')].map((r) => r.getAttribute('class')?.replace(/\s*svelte-\S+/g, ''))).toEqual([
+		'bar running dashed'
+	]);
+	expect(rows()).toEqual(['2026-12-06 12:01:00 UTC (first stored) Agents run vik-1001-impl (claude-code) · running · still running']);
+});

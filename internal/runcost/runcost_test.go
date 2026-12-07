@@ -106,7 +106,7 @@ func TestOfSumsSteps(t *testing.T) {
 	}
 	dropped := stream("dd", store.StreamRunFinished)
 	dropped.SourceDropped = 1
-	// Gordon's own drops (its queue full) mark a step sum the same way.
+	// Gordon's own drops (past its per-stream event or byte caps) mark a step sum the same way.
 	lost := stream("ee", store.StreamRunFinished)
 	lost.Dropped = 2
 	got := runcost.Of(store.TaskUsageView{
