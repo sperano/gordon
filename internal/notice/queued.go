@@ -35,7 +35,13 @@ type Hold struct {
 	// Branch and Holder are a held branch and the Task holding it; for a
 	// task hold, Holder is the run of the task that answers first.
 	Branch, Holder string
+	// Retractable is a task hold of a follow-up, an owner's message the
+	// retract command takes back; a held agent run is not one.
+	Retractable bool
 }
+
+// retractable ends a retractable task hold's detail.
+const retractable = "retract"
 
 // ErrHold is a hold detail that names no hold.
 var ErrHold = errors.New("bad hold detail")
@@ -63,6 +69,9 @@ func (h Hold) Detail() string {
 	case HoldBranch:
 		return h.Key()
 	case HoldTask:
+		if h.Retractable {
+			return strings.Join([]string{h.Key(), h.Holder, retractable}, holdSep)
+		}
 		return h.Key() + holdSep + h.Holder
 	}
 	return h.Key() + holdSep + strconv.Itoa(h.Running)
@@ -87,8 +96,8 @@ func ParseHold(detail string) (Hold, error) {
 		return Hold{}, bad
 	}
 	switch h := (Hold{Run: f[0], Reason: f[1]}); {
-	case h.Reason == HoldTask && len(f) == 3 && f[2] != "":
-		h.Holder = f[2]
+	case h.Reason == HoldTask && (len(f) == 3 || len(f) == 4 && f[3] == retractable) && f[2] != "":
+		h.Holder, h.Retractable = f[2], len(f) == 4
 		return h, nil
 	case h.Reason == HoldBranch && len(f) == 4 && f[2] != "" && f[3] != "":
 		h.Branch, h.Holder = f[2], f[3]
@@ -107,8 +116,9 @@ func ParseHold(detail string) (Hold, error) {
 }
 
 // QueuedText is the notice of a held run: why it waits, and that it
-// starts by itself; a task hold's also names the comment (the owner's
-// trigger and RetractWord) that takes the message back until then.
+// starts by itself; a retractable task hold's also names the comment
+// (the owner's trigger and RetractWord) that takes the message back until
+// then.
 func QueuedText(trigger string, h Hold) string {
 	var why, after string
 	switch h.Reason {
@@ -116,7 +126,9 @@ func QueuedText(trigger string, h Hold) string {
 		why = fmt.Sprintf("BRANCH %s IS HELD BY KELOS TASK %s", code(h.Branch), code(h.Holder))
 	case HoldTask:
 		why = fmt.Sprintf("THIS TASK IS ANSWERED BY KELOS TASK %s FIRST", code(h.Holder))
-		after = fmt.Sprintf(" %s TAKES IT BACK UNTIL THEN.", code(trigger+" "+RetractWord))
+		if h.Retractable {
+			after = fmt.Sprintf(" %s TAKES IT BACK UNTIL THEN.", code(trigger+" "+RetractWord))
+		}
 	default:
 		why = fmt.Sprintf("%s ALREADY RUNS %d OF ITS %d", code(h.Variant), h.Running, h.Limit)
 	}

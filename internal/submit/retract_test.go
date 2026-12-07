@@ -9,8 +9,24 @@ import (
 	"github.com/sperano/gordon/internal/dispatch"
 	"github.com/sperano/gordon/internal/kelos"
 	"github.com/sperano/gordon/internal/store"
+	"github.com/sperano/gordon/internal/store/storetest"
 	"github.com/sperano/gordon/internal/worker"
 )
+
+// setStatus gives the task's row status, creating the row when missing.
+func (e *env) setStatus(t *testing.T, task int64, status string) {
+	t.Helper()
+	storetest.Exec(t, e.dbURL, `INSERT INTO tasks (vikunja_id, project, title, status, mode)
+		VALUES ($1, 'gordon', 'Ship it', $2, 'do')
+		ON CONFLICT (vikunja_id) DO UPDATE SET status = excluded.status`, task, status)
+}
+
+func (e *env) status(t *testing.T, task int64) string {
+	t.Helper()
+	var status string
+	storetest.QueryRow(t, e.dbURL, `SELECT status FROM tasks WHERE vikunja_id = $1`, []any{task}, &status)
+	return status
+}
 
 func retractOf(task string, runs ...string) action.Action {
 	a := action.New(action.RetractRun, action.Target(vikunjaTaskPrefix+task), "")
@@ -27,9 +43,13 @@ func TestRetractedMessageIsNeverAnswered(t *testing.T) {
 	e.perform(t)
 	fu := e.followUp(t, impl, implementID, 9001)
 	e.perform(t)
+	e.setStatus(t, implementID, "running")
 	r := &Retractor{Store: e.store, Kelos: e.api}
 	if err := r.Execute(ctx, retractOf("1624", fu, "vik-1624-gordon-followup-cmt404")); err != nil {
 		t.Fatal(err)
+	}
+	if got := e.status(t, implementID); got != "running" {
+		t.Fatalf("status %q with the live run left, want running", got)
 	}
 	if st, _, msg := e.action(t, fu); st != store.ActionDone || msg != "cancelled: run stopped" {
 		t.Fatalf("submission %s %q, want done, cancelled", st, msg)
@@ -74,11 +94,57 @@ func TestRetractLeavesStartedRuns(t *testing.T) {
 	}
 }
 
+// TestRetractOfTheLastMessageIdlesTheTask: retracting the only unfinished
+// run of the task moves its status from running to waiting_on_you, with
+// the status projection queued on the retracted run's generation. A task
+// in another status stays, and so does one whose named follow-up started
+// meanwhile (its Task created under the lock, not recorded yet): the
+// retraction decides from what it left, not from the router's view.
+func TestRetractOfTheLastMessageIdlesTheTask(t *testing.T) {
+	for _, c := range []struct {
+		name, from, want string
+		started          bool
+	}{
+		{"running", "running", "waiting_on_you", false},
+		{"review", "review", "review", false},
+		{"started meanwhile", "running", "running", true},
+	} {
+		t.Run(c.name, func(t *testing.T) {
+			e := newEnv(t, dispatch.Limits{})
+			impl := e.implement(t, implementID, "claude-opus")
+			e.perform(t)
+			e.kelos.SetPhase(impl, kelos.PhaseSucceeded)
+			storetest.Exec(t, e.dbURL, `UPDATE runs SET state = 'finished' WHERE name = $1`, impl)
+			fu := e.followUp(t, impl, implementID, 9001)
+			if c.started {
+				e.kelos.Put(running(fu, "claude-opus", "gordon", "", kelos.PhaseRunning))
+			}
+			e.setStatus(t, implementID, c.from)
+			r := &Retractor{Store: e.store, Kelos: e.api}
+			if err := r.Execute(ctx, retractOf("1624", fu)); err != nil {
+				t.Fatal(err)
+			}
+			if got := e.status(t, implementID); got != c.want {
+				t.Fatalf("status %q, want %q", got, c.want)
+			}
+			var projections int
+			storetest.QueryRow(t, e.dbURL, `SELECT count(*) FROM actions a JOIN runs r ON r.inbox_id = a.inbox_id
+				WHERE r.name = $1 AND a.kind = $2 AND a.value = 'waiting_on_you'`,
+				[]any{fu, string(action.ProjectStatus)}, &projections)
+			if want := map[bool]int{true: 1, false: 0}[c.want == "waiting_on_you"]; projections != want {
+				t.Fatalf("%d status projections on the retracted run's row, want %d", projections, want)
+			}
+		})
+	}
+}
+
 func TestRetractRefusesOtherTargets(t *testing.T) {
 	r := &Retractor{}
 	for _, a := range []action.Action{
 		retractOf("", "x"),
 		retractOf("5/6", "x"),
+		retractOf("x", "y"),
+		retractOf("0", "y"),
 		retractOf("5"),
 		{Kind: action.CancelRun, Target: action.VikunjaTask(5), Detail: "x"},
 	} {

@@ -162,8 +162,6 @@ func (r Router) commandStatus(c event.Command, proj profile.Project, t event.Tas
 		s = change(t.ID, StatusWontDo, closeableStatuses...)
 	case c.Name == event.CommandRunSteps && res.steps != nil:
 		s = change(t.ID, StatusRunning)
-	case c.Name == event.CommandRetract && res.idle:
-		s = change(t.ID, StatusWaitingOnYou, StatusRunning)
 	default:
 		return nil
 	}

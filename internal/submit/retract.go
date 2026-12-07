@@ -4,10 +4,12 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"strconv"
 	"strings"
 
 	"github.com/sperano/gordon/internal/action"
 	"github.com/sperano/gordon/internal/kelos"
+	"github.com/sperano/gordon/internal/route"
 	"github.com/sperano/gordon/internal/store"
 	"github.com/sperano/gordon/internal/worker"
 )
@@ -17,6 +19,8 @@ type RetractStore interface {
 	RunToSubmit(ctx context.Context, name string) (store.SubmitRun, error)
 	CancelRuns(ctx context.Context, names []string) ([]string, error)
 	WithAdmission(ctx context.Context, fn func(context.Context) error) error
+	TaskResponders(ctx context.Context, task int64, except string) ([]store.Responder, error)
+	ChangeRunStatus(ctx context.Context, inboxID int64, c route.StatusChange) error
 }
 
 // Retractor takes back a Vikunja task's queued messages
@@ -24,7 +28,10 @@ type RetractStore interface {
 // between its check and its create, it finishes each named run still
 // waiting for its Task, which is then never created. A run whose Task
 // exists, recorded or not yet (created under the lock a moment ago), has
-// started: it is left alone, and nothing is deleted.
+// started: it is left alone, and nothing is deleted. Still under the
+// lock, a task left with no unfinished run answering it moves from
+// running to waiting_on_you: decided from what the retraction left, not
+// from the router's earlier view.
 type Retractor struct {
 	Store RetractStore
 	Kelos TaskAPI
@@ -32,27 +39,53 @@ type Retractor struct {
 
 // Execute retracts the runs the action names that have not started.
 func (r *Retractor) Execute(ctx context.Context, a action.Action) error {
-	names, err := retracted(a)
+	task, names, err := retracted(a)
 	if err != nil {
 		return err
 	}
 	return r.Store.WithAdmission(ctx, func(ctx context.Context) error {
 		var queued []string
+		inbox := int64(0)
 		for _, name := range names {
-			ok, err := r.unstarted(ctx, name)
+			run, ok, err := r.unstarted(ctx, name)
 			if err != nil {
 				return err
+			}
+			if run.InboxID != 0 {
+				inbox = run.InboxID
 			}
 			if ok {
 				queued = append(queued, name)
 			}
 		}
-		if len(queued) == 0 {
+		if len(queued) > 0 {
+			if _, err := r.Store.CancelRuns(ctx, queued); err != nil {
+				return err
+			}
+		}
+		return r.idle(ctx, task, inbox)
+	})
+}
+
+// idle moves task from running to waiting_on_you when no unfinished run
+// answers it any longer; inbox is a retracted run's generation, which the
+// status projection is queued on (0, no run the action names is known:
+// nothing moves).
+func (r *Retractor) idle(ctx context.Context, task, inbox int64) error {
+	if inbox == 0 {
+		return nil
+	}
+	others, err := r.Store.TaskResponders(ctx, task, "")
+	if err != nil {
+		return err
+	}
+	for _, o := range others {
+		if !o.Finished {
 			return nil
 		}
-		_, err := r.Store.CancelRuns(ctx, queued)
-		return err
-	})
+	}
+	return r.Store.ChangeRunStatus(ctx, inbox, route.StatusChange{TaskID: task, Status: route.StatusWaitingOnYou,
+		From: []string{route.StatusRunning}})
 }
 
 // Recover retracts again: retracting is idempotent (a run finished stays
@@ -64,33 +97,35 @@ func (r *Retractor) Recover(ctx context.Context, a action.Action) (bool, error) 
 	return true, nil
 }
 
-// unstarted reports a run still submitting with no Task of its name in
-// Kelos.
-func (r *Retractor) unstarted(ctx context.Context, name string) (bool, error) {
+// unstarted reads the run and reports it still submitting with no Task
+// of its name in Kelos; a run Gordon does not know is the zero run.
+func (r *Retractor) unstarted(ctx context.Context, name string) (store.SubmitRun, bool, error) {
 	run, err := r.Store.RunToSubmit(ctx, name)
 	switch {
 	case errors.Is(err, store.ErrNoRun):
-		return false, nil
+		return store.SubmitRun{}, false, nil
 	case err != nil:
-		return false, err
+		return run, false, err
 	case run.Submitted():
-		return false, nil
+		return run, false, nil
 	}
 	_, _, err = r.Kelos.Get(ctx, name)
 	switch {
 	case kelos.IsNotFound(err):
-		return true, nil
+		return run, true, nil
 	case err != nil:
-		return false, refusedPermanent(err)
+		return run, false, refusedPermanent(err)
 	}
-	return false, nil
+	return run, false, nil
 }
 
-// retracted is the run names a retraction's action names.
-func retracted(a action.Action) ([]string, error) {
+// retracted is the Vikunja task and the run names a retraction's action
+// names.
+func retracted(a action.Action) (int64, []string, error) {
 	id, ok := strings.CutPrefix(string(a.Target), vikunjaTaskPrefix)
-	if a.Kind != action.RetractRun || !ok || id == "" || strings.Contains(id, "/") || a.Detail == "" {
-		return nil, worker.Permanent(fmt.Errorf("not a retraction: %s %s", a.Kind, a.Target))
+	task, err := strconv.ParseInt(id, 10, 64)
+	if a.Kind != action.RetractRun || !ok || err != nil || task <= 0 || a.Detail == "" {
+		return 0, nil, worker.Permanent(fmt.Errorf("not a retraction: %s %s", a.Kind, a.Target))
 	}
-	return strings.Split(a.Detail, ","), nil
+	return task, strings.Split(a.Detail, ","), nil
 }

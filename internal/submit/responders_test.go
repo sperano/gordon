@@ -45,7 +45,7 @@ func (e *env) followUp(t *testing.T, src string, task, comment int64) string {
 type allHolds struct{ got []notice.Hold }
 
 func (h *allHolds) Held(_ context.Context, r store.SubmitRun, hold notice.Hold) error {
-	if r.Name == hold.Run && r.TaskID == implementID && r.CommentID > 0 {
+	if r.Name == hold.Run && r.TaskID == implementID {
 		h.got = append(h.got, hold)
 	}
 	return nil
@@ -76,7 +76,7 @@ func TestFollowUpWaitsForTheTasksLiveRun(t *testing.T) {
 		testutil.ToFloat64(e.metrics.Deferred.WithLabelValues(store.QueueActions, LimitTask)) != 1 {
 		t.Fatalf("follow-up during the run: %s, %d attempts, %q; want held for the task", st, attempts, msg)
 	}
-	want := []notice.Hold{{Run: fu, Reason: notice.HoldTask, Holder: impl}}
+	want := []notice.Hold{{Run: fu, Reason: notice.HoldTask, Holder: impl, Retractable: true}}
 	if !slices.Equal(h.got, want) {
 		t.Fatalf("holds %+v, want %+v", h.got, want)
 	}
@@ -169,18 +169,67 @@ func TestLiveTaskOfASubmittingRunHolds(t *testing.T) {
 	}
 }
 
-// TestResponderWithoutLimitOrBranchTakesTheAdmission: a follow-up with
-// no variant limit and no branch is still checked under the lock, which
-// keeps a second responder from passing the check the first one fills.
+// TestResponderWithoutLimitOrBranchTakesTheAdmission: two follow-ups of
+// one task, with no variant limit and no branch, are each checked under
+// the lock, so the second does not pass the check the first one fills:
+// one is created, the other held behind it.
 func TestResponderWithoutLimitOrBranchTakesTheAdmission(t *testing.T) {
 	e := newEnv(t, dispatch.Limits{})
 	runs := &countingRuns{Runs: e.store}
 	e.exec.Runs = runs
-	name := e.implement(t, implementID, "claude-opus")
-	storetest.Exec(t, e.dbURL, `UPDATE runs SET task = task #- '{spec,branch}', family = 'vikunja-followup'`)
+	impl := e.implement(t, implementID, "claude-opus")
+	storetest.Exec(t, e.dbURL, `UPDATE runs SET state = 'finished' WHERE name = $1`, impl)
+	storetest.Exec(t, e.dbURL, `UPDATE actions SET state = 'done' WHERE target = $1`,
+		string(action.KelosTask(route.KelosNamespace, impl)))
+	first := e.followUp(t, impl, implementID, 9001)
+	second := e.followUp(t, impl, implementID, 9002)
 	e.perform(t)
-	if st, _, _ := e.action(t, name); st != store.ActionDone || runs.admissions != 1 || len(e.kelos.Creates()) != 1 {
-		t.Fatalf("a follow-up: %s with %d admissions, %d creates; want one of each", st, runs.admissions,
-			len(e.kelos.Creates()))
+	if st, _, msg := e.action(t, second); st != store.ActionPending || msg != "task answered first by "+first {
+		t.Fatalf("second follow-up %s %q, want held behind %s", st, msg, first)
+	}
+	if st, _, _ := e.action(t, first); st != store.ActionDone || runs.admissions != 2 ||
+		!slices.Equal(e.created(), []string{first}) {
+		t.Fatalf("first follow-up %s with %d admissions, created %v; want it alone created, both admitted", st,
+			runs.admissions, e.created())
+	}
+}
+
+// TestHeldAgentRunIsNotRetractable: an implementation run held behind
+// its task's live follow-up is no owner's message, so its hold does not
+// offer the retract command.
+func TestHeldAgentRunIsNotRetractable(t *testing.T) {
+	e := newEnv(t, dispatch.Limits{})
+	h := &allHolds{}
+	e.exec.Holds = h
+	impl := e.implement(t, implementID, "claude-opus")
+	fu := e.followUp(t, impl, implementID, 9001)
+	storetest.Exec(t, e.dbURL, `UPDATE actions SET state = 'done' WHERE target = $1`,
+		string(action.KelosTask(route.KelosNamespace, fu)))
+	e.kelos.Put(running(fu, "claude-opus", "gordon", "", kelos.PhaseRunning))
+	e.perform(t)
+	want := []notice.Hold{{Run: impl, Reason: notice.HoldTask, Holder: fu}}
+	if !slices.Equal(h.got, want) {
+		t.Fatalf("holds %+v, want %+v", h.got, want)
+	}
+}
+
+// TestCancelledRunStillInKelosHolds: a run finished by a cancel while
+// Kelos still runs its Task (not deleted yet) holds a new follow-up,
+// which starts once that Task ends.
+func TestCancelledRunStillInKelosHolds(t *testing.T) {
+	e := newEnv(t, dispatch.Limits{})
+	impl := e.implement(t, implementID, "claude-opus")
+	e.perform(t)
+	storetest.Exec(t, e.dbURL, `UPDATE runs SET state = 'finished' WHERE name = $1`, impl)
+	fu := e.followUp(t, impl, implementID, 9001)
+	e.perform(t)
+	if st, _, msg := e.action(t, fu); st != store.ActionPending || msg != "task answered first by "+impl {
+		t.Fatalf("follow-up %s %q, want held by the cancelled run's Task", st, msg)
+	}
+	e.kelos.SetPhase(impl, kelos.PhaseFailed)
+	e.due(t)
+	e.perform(t)
+	if st, _, _ := e.action(t, fu); st != store.ActionDone || !slices.Equal(e.created(), []string{impl, fu}) {
+		t.Fatalf("after its Task ended: %s, created %v", st, e.created())
 	}
 }

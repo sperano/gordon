@@ -10,6 +10,7 @@ func TestHoldRoundTrip(t *testing.T) {
 		{Run: "vikunja-7-gordon-sonnet", Reason: HoldLimit, Variant: "claude-sonnet", Running: 2, Limit: 2},
 		{Run: "vikunja-fu-gordon-7-c9", Reason: HoldBranch, Branch: "kelos/vikunja-7", Holder: "vikunja-7-gordon-opus"},
 		{Run: "vik-7-gordon-followup-cmt9", Reason: HoldTask, Holder: "vik-7-gordon-impl-opus"},
+		{Run: "vik-7-gordon-followup-cmt9", Reason: HoldTask, Holder: "vik-7-gordon-impl-opus", Retractable: true},
 	} {
 		got, err := ParseHold(h.Detail())
 		if err != nil || got != h {
@@ -44,6 +45,11 @@ func TestTaskHoldKeyLeavesTheHolderOut(t *testing.T) {
 	if a.Detail() != "r:task:x" || b.Detail() != "r:task:y" {
 		t.Fatalf("details %q %q", a.Detail(), b.Detail())
 	}
+	c := a
+	c.Retractable = true
+	if c.Key() != a.Key() || c.Detail() != "r:task:x:retract" {
+		t.Fatalf("retractable key %q detail %q", c.Key(), c.Detail())
+	}
 }
 
 func TestHoldMessage(t *testing.T) {
@@ -62,7 +68,7 @@ func TestHoldMessage(t *testing.T) {
 func TestParseHoldRefusals(t *testing.T) {
 	for _, d := range []string{"", "r", ":limit:v:2:2", "r:limit:v:2", "r:limit::2:2", "r:limit:v:x:2",
 		"r:limit:v:2:x", "r:branch:b", "r:branch::y", "r:branch:b:", "r:other:a:b", "r:branch:b:y:z",
-		"r:task", "r:task:", "r:task:y:z", ":task:y", "r:limit:v", "r:other:y"} {
+		"r:task", "r:task:", "r:task:y:z", ":task:y", "r:task::retract", "r:task:y:retract:z", "r:limit:v", "r:other:y"} {
 		if _, err := ParseHold(d); !errors.Is(err, ErrHold) {
 			t.Fatalf("ParseHold(%q) = %v, want ErrHold", d, err)
 		}
@@ -82,7 +88,13 @@ func TestQueuedText(t *testing.T) {
 	if branch != want {
 		t.Fatalf("branch text\n%s\nwant\n%s", branch, want)
 	}
-	task := QueuedText("@bot", Hold{Run: "r", Reason: HoldTask, Holder: "y<z>"})
+	agent := QueuedText("@bot", Hold{Run: "r", Reason: HoldTask, Holder: "y"})
+	want = "<p>HOLD YOUR HORSES. KELOS TASK <code>r</code> WAITS IN LINE: THIS TASK IS ANSWERED BY KELOS TASK " +
+		"<code>y</code> FIRST. IT STARTS BY ITSELF ONCE THAT CLEARS.</p>"
+	if agent != want {
+		t.Fatalf("held agent run's text\n%s\nwant\n%s", agent, want)
+	}
+	task := QueuedText("@bot", Hold{Run: "r", Reason: HoldTask, Holder: "y<z>", Retractable: true})
 	want = "<p>HOLD YOUR HORSES. KELOS TASK <code>r</code> WAITS IN LINE: THIS TASK IS ANSWERED BY KELOS TASK " +
 		"<code>y&lt;z&gt;</code> FIRST. IT STARTS BY ITSELF ONCE THAT CLEARS. <code>@bot retract</code> TAKES IT " +
 		"BACK UNTIL THEN.</p>"

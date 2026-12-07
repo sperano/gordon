@@ -85,8 +85,6 @@ type commanded struct {
 	steps *FamilyDecision
 	// status is the task's status change.
 	status *StatusChange
-	// idle is a retract that left the task no live run answering it.
-	idle bool
 }
 
 // command routes a /v2/ API command from the fresh task.
@@ -178,7 +176,7 @@ func (r Router) runCommand(c event.Command, proj profile.Project, t event.Task, 
 	case event.CommandRunSteps:
 		res.steps = r.cmdRunSteps(fd, proj, t, st, led)
 	case event.CommandRetract:
-		res.idle = r.cmdRetract(fd, t, c, led)
+		r.cmdRetract(fd, t, c, led)
 	}
 	return res
 }

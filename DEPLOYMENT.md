@@ -108,7 +108,7 @@ settings`, `config.RemovedReceiverVars`).
 | `GORDON_POLL_INTERVAL` | `1s` | idle wait between claims |
 | `GORDON_MAX_ATTEMPTS` | `20` | inbox retries and attempted actions; then the row is dead-lettered (`failed`). A deferred action (no executor yet, a full limit, a held branch, a task answered by another run) counts no attempt and stays queued |
 | `GORDON_RETRY_BASE`, `GORDON_RETRY_MAX` | `5s`, `10m` | exponential backoff |
-| `GORDON_DEFER_DELAY` | `2s` | wait of a row deferred by a full provider or project limit; a full Kelos variant limit, a held branch or a timed-out admission lock wait waits `GORDON_KELOS_BUSY_DELAY` |
+| `GORDON_DEFER_DELAY` | `2s` | wait of a row deferred by a full provider or project limit; a full Kelos variant limit, a held branch, a task answered by another run or a timed-out admission lock wait waits `GORDON_KELOS_BUSY_DELAY` |
 | `GORDON_RECONCILE_INTERVAL` | `30s` | lease expiry, queue gauges, body pruning, agent session pruning (`GORDON_SESSION_RETENTION`) |
 | `GORDON_BODY_RETENTION` | `168h` | stored bodies of finished rows, and the built Tasks (prompts) of finished runs, are dropped after this; keys, decisions, requests and runs stay |
 | `GORDON_SHUTDOWN_GRACE` | `25s` | in-flight items on SIGTERM; past it their leases expire and another worker recovers them |
@@ -116,7 +116,7 @@ settings`, `config.RemovedReceiverVars`).
 | `GORDON_KELOS_API_URL` | `https://kubernetes.default.svc` | Kubernetes API base |
 | `GORDON_KELOS_TOKEN_FILE` | the pod's ServiceAccount token | re-read per request (projected tokens rotate) |
 | `GORDON_KELOS_CA_FILE` | the pod's ServiceAccount `ca.crt` | CA bundle trusted for the API server; an empty value is the same as unset |
-| `GORDON_KELOS_BUSY_DELAY` | `30s` | wait of a submission deferred by a full variant limit, a held branch or a timed-out wait for the admission lock |
+| `GORDON_KELOS_BUSY_DELAY` | `30s` | wait of a submission deferred by a full variant limit, a held branch, a task answered by another run or a timed-out wait for the admission lock |
 | `GORDON_ARGOCD_NAMESPACE` | empty (off) | where the worker reads ArgoCD Applications (`get` on `applications.argoproj.io`), through the Kubernetes API, token and CA above, for the post-merge steps that wait for a sync; off, such a step cannot be declared |
 | `GORDON_VIKUNJA_WRITE_TOKEN_FILE` | required | the token the Vikunja lifecycle writes with (labels, buckets, assignees, reactions, comments), Gordon Cole's (`policy.vikunja_service_user`): only that user's comments count as Gordon's notices. The worker is also refused with an empty `policy.vikunja_service_user` or `policy.vikunja_web_url`. Re-read per request, so a rotated Secret applies without a restart |
 | `GORDON_VIKUNJA_RECONCILE_INTERVAL` | `0` (off) | pace of the task sync (the name is the deleted Vikunja reconciliation's, which it shared): every pass lists the configured projects' open tasks (`tasks.read_all` on the read token) and writes their typed `tasks` rows and relations from their labels, creators and assignees, never their status (Gordon's decisions set it), and closes the open rows of tasks done in Vikunja (won't do with the `Won't Do` label) (it reads, one by one, at most 25 open rows a pass that the listing no longer has, each pass starting after the last row the previous one read). One replica runs a pass at a time: a replica whose interval comes while another's pass runs skips it. Gordon no longer sweeps Vikunja for task changes or owner requests a webhook missed: a lost `task.updated` or `/gordon` comment is acted on only when the task's next delivery arrives |
@@ -488,13 +488,14 @@ at start (`ignoring removed routing fields`).
 - **One responder per task**: a run of a Vikunja task (implementation,
   discuss, follow-ups) is submitted only while no other run of the task
   answers it: none whose Kelos Task has not finished (checked against
-  Kelos under the admission lock, so a create not yet recorded counts),
+  Kelos under the admission lock, so a create not yet recorded counts,
+  and so does a run cancelled while Kelos still deletes its Task),
   and none queued before it (an earlier generation still submitting, its
   submission pending, running or ambiguous; a dead-lettered one holds
   nothing). A second message on a task, a follow-up during a `do` run
   included, is thus queued and starts as the next turn once the run
   before it ends, in the order the messages came; until then the owner
-  takes it back with `retract` ("Task commands"). Its prompt is rendered
+  takes a queued follow-up back with `retract` ("Task commands"). Its prompt is rendered
   when it is decided, so the turn before it reaches it through the
   resumed session, not through the prompt's transcript. Commands never
   queue: they decide at once. PR follow-ups and conflict runs are not
@@ -506,8 +507,9 @@ at start (`ignoring removed routing fields`).
   task first) gets one `queued` notice on its task saying why
   (`<variant> ALREADY RUNS 2 OF ITS 2`,
   `BRANCH <branch> IS HELD BY KELOS TASK <task>`,
-  `THIS TASK IS ANSWERED BY KELOS TASK <task> FIRST`, followed by
-  `` `<trigger> retract` TAKES IT BACK UNTIL THEN``); a follow-up's `/gordon`
+  `THIS TASK IS ANSWERED BY KELOS TASK <task> FIRST`, followed, for a
+  follow-up, by `` `<trigger> retract` TAKES IT BACK UNTIL THEN``: a held
+  implementation or discuss run is no message to retract); a follow-up's `/gordon`
   comment also gets ⏳. Both are queued by the submit executor on the
   run's generation. The notice is keyed by the run and the hold without
   its count (a task hold, without the run it waits for): retries for the same reason write nothing, a new reason
@@ -1107,7 +1109,7 @@ belongs to, if any, does the rest from the update it causes:
 | `merge-when-green` | the `auto_merge_label` as its `auto_merge_label_creator` made it | the readiness family merges a ready head |
 | `set-relation` | the Vikunja relation (`parent`, `subtask`, `blocked_by`, `blocking`, `related`) added, or removed with `"remove": true` | the task sync and the requeues |
 | `run-steps` | the next post-merge step's runner Task (the first, or a failed one again as its next attempt) | the post-merge steps family runs the rest (see "Post-merge steps") |
-| `retract` | the task's queued messages taken back: each follow-up still waiting for its Task (only the one answering the Vikunja comment `comment`, when given) finished under the admission lock, its submission cancelled; one whose Task was created meanwhile is left running. With no other live run of the task left, the row goes from `running` to `waiting_on_you`; refused with `nothing-queued` when nothing is queued | — |
+| `retract` | the task's queued messages taken back: each follow-up still waiting for its Task (only the one answering the Vikunja comment `comment`, when given) finished under the admission lock, its submission cancelled; one whose Task was created meanwhile is left running. When the retraction, still under the lock, leaves no unfinished run of the task, the row goes from `running` to `waiting_on_you`; refused with `nothing-queued` when nothing is queued | — |
 | `comment` (agents only) | the agent's reply posted by `vikunja_service_user` (see "Agent MCP server") | — |
 | `create-subtask` (agents only) | a task created in the task's project, then related as its subtask | the task sync adds its row |
 | `set-flag` (agents only) | the flag's label (`local`, or `manual steps after merge` for `manual_steps`) added or removed | the task sync updates the row's flag |
