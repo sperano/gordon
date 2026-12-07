@@ -106,18 +106,22 @@ func TestOfSumsSteps(t *testing.T) {
 	}
 	dropped := stream("dd", store.StreamRunFinished)
 	dropped.SourceDropped = 1
+	// Gordon's own drops (its queue full) mark a step sum the same way.
+	lost := stream("ee", store.StreamRunFinished)
+	lost.Dropped = 2
 	got := runcost.Of(store.TaskUsageView{
 		Streams: []store.RunStreamView{stream("aa", store.StreamRunFinished), stream("bb", store.StreamRunFinished),
-			stream("cc", store.StreamRunFinished), dropped},
+			stream("cc", store.StreamRunFinished), dropped, lost},
 		Usage: []store.AttemptUsage{steps("aa", 2, 2, "0.0309"), steps("bb", 3, 1, "0.01"), steps("cc", 2, 0, ""),
-			steps("dd", 1, 1, "0.5")},
-		Total: 4,
+			steps("dd", 1, 1, "0.5"), steps("ee", 1, 1, "0.25")},
+		Total: 5,
 	})
 	want := []string{
 		"aa complete 0.0309",
 		"bb partial 0.01 cost-not-reported",
 		"cc unknown  cost-not-reported",
 		"dd partial 0.5 events-dropped",
+		"ee partial 0.25 events-dropped",
 	}
 	if !reflect.DeepEqual(summary(got), want) {
 		t.Fatalf("runs = %q, want %q", summary(got), want)
@@ -125,8 +129,8 @@ func TestOfSumsSteps(t *testing.T) {
 	if a := got.Runs[0].Attempts[0]; a.Source != runcost.SourceSteps || a.Tokens != (store.UsageTokens{Input: 10, Output: 1}) {
 		t.Fatalf("step attempt = %+v", a)
 	}
-	if got.CostUSD != "0.5409" || got.Status != runcost.StatusPartial {
-		t.Fatalf("task = %s %q, want partial 0.5409", got.Status, got.CostUSD)
+	if got.CostUSD != "0.7909" || got.Status != runcost.StatusPartial {
+		t.Fatalf("task = %s %q, want partial 0.7909", got.Status, got.CostUSD)
 	}
 }
 

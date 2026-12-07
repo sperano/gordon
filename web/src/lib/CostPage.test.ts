@@ -145,3 +145,17 @@ it('reads again every interval and keeps the last answer under an error', async 
 	expect(screen.getByRole('alert').textContent).toBe('Could not read the cost: database unavailable');
 	expect(within(screen.getByRole('table')).getAllByRole('row')).toHaveLength(6);
 });
+
+it('leaves the runner out of a run that names none', async () => {
+	render(CostPage, { id: '1', load: loader(data({ runs: [run({ runner: null })], status: 'COMPLETE' })) });
+	await settle();
+	expect(cells(screen.getAllByRole('row')[1])[0]).toBe('vik-1001-impl 2026-12-06 12:00:00 UTC');
+});
+
+it('shows only the error when the first read fails', async () => {
+	render(CostPage, { id: '1', load: loader(new Error('database unavailable')) });
+	await settle();
+	expect(screen.getByRole('alert').textContent).toBe('Could not read the cost: database unavailable');
+	expect(screen.queryByText('Reading the cost…')).toBeNull();
+	expect(screen.queryByRole('table')).toBeNull();
+});

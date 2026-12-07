@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import type { Fetch } from './api';
-import { COST_QUERY, costHref, formatCost, loadCost, noteText, type CostStatus } from './cost';
+import { costHref, formatCost, loadCost, noteText, type CostStatus } from './cost';
 
 describe('formatCost', () => {
 	it.each([
@@ -40,10 +40,15 @@ it('reads the cost query, null for no such task', async () => {
 	};
 	expect((await loadCost(fetchFn, '7'))?.id).toBe('7');
 	expect(await loadCost(fetchFn, '8')).toBeNull();
-	expect(bodies).toEqual([
-		{ query: COST_QUERY, variables: { id: '7' } },
-		{ query: COST_QUERY, variables: { id: '8' } }
-	]);
+	expect(bodies.map((b) => b.variables)).toEqual([{ id: '7' }, { id: '8' }]);
+	// Every field the cost page reads, written out here rather than taken from COST_QUERY.
+	const tokens = 'tokens { input output cacheRead cacheWrite reasoning }';
+	const want = `query TaskCost($id: ID!) { task(id: $id) { id vikunjaId title status cost {
+		status costUSD omittedRuns ${tokens}
+		runs { taskUid runName runner final status costUSD notes createdAt ${tokens}
+			attempts { id status costUSD source ${tokens} } } } } }`;
+	const words = (q: string) => q.replace(/\s+/g, ' ').replace(/\s*([{}])\s*/g, '$1').trim();
+	expect(bodies.map((b) => words(b.query))).toEqual([words(want), words(want)]);
 });
 
 it('links the cost tab', () => {

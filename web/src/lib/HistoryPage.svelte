@@ -92,8 +92,8 @@
 			{:else}
 				<HistoryTimeline {history} now={readAt} />
 				<p class="hint">
-					Dots are recorded events, bars runs between their recorded start and end; a dashed bar ended
-					without a recorded end time. A gap is time with nothing recorded, not idle time.
+					Dots are recorded events, bars runs between their recorded start and end; a dashed bar lacks a
+					recorded start or end time. A gap is time with nothing recorded, not idle time.
 				</p>
 			{/if}
 		</section>

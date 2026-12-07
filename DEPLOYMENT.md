@@ -1081,8 +1081,10 @@ change.
   those streams' runners reported in their usage events, per attempt,
   run and task: an attempt's last session-scope usage, else the sum of
   its step-scope usage; a cost the runner did not report is `UNKNOWN`,
-  never 0, and makes the sums above it `PARTIAL`, as do a run still
-  followed, events dropped from a step sum, and older streams left out)
+  never 0; a sum with no known cost is `UNKNOWN`, and one with a known
+  cost is `PARTIAL` when a part's cost was not reported, a run is still
+  followed, events were dropped from a step sum, or older streams are
+  left out)
   and a `transcript(after, limit)` page, 1 to 1000 entries, default 200),
   `runEvents(taskUid, after, limit)` (a page of one stream's stored
   events, Lucarne's events as JSON text with their position, 1 to 1000,

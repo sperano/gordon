@@ -1,7 +1,8 @@
 <script lang="ts">
 	// The history on one time axis: a row per lane, a dot per event, a bar
-	// per run (solid between known ends; dashed to the axis's end when the
-	// run ended without a recorded end time). The list beside it is the
+	// per run (solid between recorded ends; dashed when its start is not
+	// recorded, or it ended without a recorded end time, then reaching the
+	// axis's end). The list beside it is the
 	// accessible reading; this is the picture.
 	import { formatTime } from '../run/lib/format';
 	import { LANES, type History, type HistoryRun, type Lane } from './history';
@@ -61,7 +62,7 @@
 		{#if item.kind === 'run'}
 			<rect
 				class="bar {tone(item)}"
-				class:dashed={item.open === 'unknown'}
+				class:dashed={item.open === 'unknown' || item.start !== 'started'}
 				x={x(item.at)}
 				y={laneY('agents') - BAR_HEIGHT / 2}
 				width={Math.max(2, x(barEnd(item)) - x(item.at))}

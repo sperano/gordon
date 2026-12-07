@@ -109,3 +109,29 @@ it('reads again every interval and keeps the last answer under an error', async 
 	expect(screen.getByRole('alert').textContent).toBe('Could not read the history: database unavailable');
 	expect(rows()).toHaveLength(4);
 });
+
+it('draws a failed run in the failure tone, and dashes a run whose start is not recorded', async () => {
+	const failed = JSON.stringify({
+		key: { cluster: 'c', namespace: 'n', taskUID: 'aa' },
+		taskName: 'x',
+		phase: 'failed',
+		started: '2026-12-06T12:00:00Z',
+		completed: '2026-12-06T12:05:00Z'
+	});
+	const unstarted = JSON.stringify({
+		key: { cluster: 'c', namespace: 'n', taskUID: 'bb' },
+		taskName: 'y',
+		phase: 'succeeded',
+		created: '2026-12-06T12:10:00Z',
+		completed: '2026-12-06T12:20:00Z'
+	});
+	const t = thread({ entries: [], runStreams: [stream('aa', { run: failed }), stream('bb', { run: unstarted })] });
+	render(HistoryPage, { id: '1', load: loader(t), now: () => NOW });
+	await settle();
+	const svg = screen.getByRole('img');
+	expect([...svg.querySelectorAll('rect.bar')].map((r) => r.getAttribute('class')?.replace(/\s*svelte-\S+/g, ''))).toEqual([
+		'bar failure',
+		'bar success dashed'
+	]);
+	expect(rows()[1]).toBe('2026-12-06 12:10:00 UTC (created) Agents run vik-1001-impl (claude-code) · succeeded · start not recorded');
+});
