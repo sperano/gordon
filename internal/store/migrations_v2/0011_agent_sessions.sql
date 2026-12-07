@@ -1,6 +1,6 @@
 -- Agent sessions (nextgen Gordon M2.3): the Claude Code session file
--- (its JSONL transcript) a run leaves at pod exit, so the task's next
--- run can resume the conversation instead of re-reading it. Stored here,
+-- (its JSONL transcript) a run uploads through the agent listener, so a
+-- later run of the task can resume the conversation. Stored here,
 -- never on a branch: it holds everything the model saw.
 --
 -- A session is keyed by the Kelos Task's UID (a retry or a new

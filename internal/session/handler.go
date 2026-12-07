@@ -11,6 +11,7 @@ import (
 	"regexp"
 	"strconv"
 	"strings"
+	"sync"
 	"time"
 
 	"github.com/sperano/gordon/internal/store"
@@ -34,6 +35,9 @@ const (
 	// maxRequests bounds the session requests in flight (each may hold a
 	// whole file in memory); more answer 503.
 	maxRequests = 2
+	// maxRequestsPerTask bounds one task's session requests in flight,
+	// so one token cannot take every slot from the other tasks.
+	maxRequestsPerTask = 1
 	// maxUIDLength bounds a Task UID (Kubernetes UIDs are 36 characters).
 	maxUIDLength = 64
 	// TransferTimeout bounds one request, its body and its answer: the
@@ -111,6 +115,9 @@ type Handler struct {
 	observe Observer
 	log     *slog.Logger
 	slots   chan struct{}
+	// mu guards inFlight, the session requests in flight by task.
+	mu       sync.Mutex
+	inFlight map[int64]int
 	// maxBytes caps an upload: MaxBytes.
 	maxBytes int64
 }
@@ -122,7 +129,7 @@ func New(tokens Verifier, st Store, observe Observer, log *slog.Logger) *Handler
 		observe = func(string, string) {}
 	}
 	return &Handler{tokens: tokens, store: st, observe: observe, log: log, slots: make(chan struct{}, maxRequests),
-		maxBytes: MaxBytes}
+		inFlight: map[int64]int{}, maxBytes: MaxBytes}
 }
 
 // Register routes the session paths on mux.
@@ -158,13 +165,11 @@ func (h *Handler) serve(w http.ResponseWriter, r *http.Request, c call) string {
 		http.Error(w, errAuth, http.StatusUnauthorized)
 		return ResultRefused
 	}
-	select {
-	case h.slots <- struct{}{}:
-		defer func() { <-h.slots }()
-	default:
+	if !h.acquire(task) {
 		http.Error(w, errBusy, http.StatusServiceUnavailable)
 		return ResultUnavailable
 	}
+	defer h.release(task)
 	deadline := time.Now().Add(TransferTimeout)
 	rc := http.NewResponseController(w)
 	// A server without deadlines (a test's) has none to extend.
@@ -173,6 +178,33 @@ func (h *Handler) serve(w http.ResponseWriter, r *http.Request, c call) string {
 	ctx, cancel := context.WithDeadline(r.Context(), deadline)
 	defer cancel()
 	return c(w, r.WithContext(ctx), task)
+}
+
+// acquire takes one of task's slots and one of the shared slots, or
+// neither when either is full.
+func (h *Handler) acquire(task int64) bool {
+	h.mu.Lock()
+	defer h.mu.Unlock()
+	if h.inFlight[task] >= maxRequestsPerTask {
+		return false
+	}
+	select {
+	case h.slots <- struct{}{}:
+	default:
+		return false
+	}
+	h.inFlight[task]++
+	return true
+}
+
+// release frees the slots acquire took for task.
+func (h *Handler) release(task int64) {
+	h.mu.Lock()
+	defer h.mu.Unlock()
+	<-h.slots
+	if h.inFlight[task]--; h.inFlight[task] == 0 {
+		delete(h.inFlight, task)
+	}
 }
 
 // authenticate returns the Vikunja task of the request's bearer token.

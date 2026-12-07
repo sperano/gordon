@@ -20,6 +20,8 @@ const (
 	sessionFile = "{\"a\":1}\n\x00\n"
 	// sessionFileSHA is sha256sum of sessionFile, computed outside Go.
 	sessionFileSHA = "29d1f12a92f606178be55ac05342de766137b1343c4db3ae7e8beb7dfe5adfed"
+	// nextSessionID is a second session id, for a replacement upload.
+	nextSessionID = "0d4c1f7e-5b2a-4c3d-9e8f-1a2b3c4d5e6f"
 )
 
 func putSession(t *testing.T, s *store.Store, task int64, uid, body string) store.Session {
@@ -52,12 +54,17 @@ func TestPutSessionReplacesTheRunsFile(t *testing.T) {
 	followedRun(t, s)
 	first := putSession(t, s, 5, streamUID, "old\n")
 	storetest.Exec(t, dbURL, `UPDATE agent_sessions SET updated_at = updated_at - interval '1 hour'`)
-	second := putSession(t, s, 5, streamUID, sessionFile)
+	second, err := s.PutSession(ctx, store.SessionPut{VikunjaID: 5, TaskUID: streamUID, SessionID: nextSessionID,
+		Body: []byte(sessionFile)})
+	if err != nil {
+		t.Fatal(err)
+	}
 	if !second.CreatedAt.Equal(first.CreatedAt) || second.UpdatedAt.Before(first.UpdatedAt) {
 		t.Fatalf("second put %+v after %+v: want its creation kept and its update moved", second, first)
 	}
 	got, err := s.SessionOf(ctx, 5, streamUID)
-	if err != nil || string(got.Body) != sessionFile || got.Bytes != int64(len(sessionFile)) {
+	if err != nil || string(got.Body) != sessionFile || got.Bytes != int64(len(sessionFile)) ||
+		hex.EncodeToString(got.SHA256) != sessionFileSHA || got.SessionID != nextSessionID {
 		t.Fatalf("SessionOf = %+v, %v", got, err)
 	}
 	if n := count(t, dbURL, `SELECT count(*) FROM agent_sessions`); n != 1 {

@@ -109,7 +109,7 @@ settings`, `config.RemovedReceiverVars`).
 | `GORDON_MAX_ATTEMPTS` | `20` | inbox retries and attempted actions; then the row is dead-lettered (`failed`). A deferred action (no executor yet, a full limit, a held branch) counts no attempt and stays queued |
 | `GORDON_RETRY_BASE`, `GORDON_RETRY_MAX` | `5s`, `10m` | exponential backoff |
 | `GORDON_DEFER_DELAY` | `2s` | wait of a row deferred by a full provider or project limit; a full Kelos variant limit, a held branch or a timed-out admission lock wait waits `GORDON_KELOS_BUSY_DELAY` |
-| `GORDON_RECONCILE_INTERVAL` | `30s` | lease expiry, queue gauges, body pruning |
+| `GORDON_RECONCILE_INTERVAL` | `30s` | lease expiry, queue gauges, body pruning, agent session pruning (`GORDON_SESSION_RETENTION`) |
 | `GORDON_BODY_RETENTION` | `168h` | stored bodies of finished rows, and the built Tasks (prompts) of finished runs, are dropped after this; keys, decisions, requests and runs stay |
 | `GORDON_SHUTDOWN_GRACE` | `25s` | in-flight items on SIGTERM; past it their leases expire and another worker recovers them |
 | `GORDON_DISPATCH_CONFIG_FILE` | required | JSON `dispatch.Config` (unknown fields refused; below) |
@@ -1264,7 +1264,7 @@ that is not lower-case hex and dashes (at most 64), an empty or
 unreadable body; 401 without a valid token (`WWW-Authenticate: Bearer`);
 403 with an `Origin` header; 405 another method; 413 a body over
 64 MiB; 503 with two session requests in flight (each may hold a whole
-file in memory); 500 a database failure. A request may take up to
+file in memory), or with one already in flight for the token's task; 500 a database failure. A request may take up to
 two minutes, body and answer included. Nothing logs a file's content.
 The reconciliation deletes a session `GORDON_SESSION_RETENTION` after
 its last upload.

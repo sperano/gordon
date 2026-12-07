@@ -201,3 +201,20 @@ func TestReconcileKeepsSessionsWithoutARetention(t *testing.T) {
 		t.Fatalf("%d sessions, want the one kept", n)
 	}
 }
+
+func TestReconcilePrunesSessionsWhenBodyPruneFails(t *testing.T) {
+	e := newEnv(t)
+	oldSession(t, e)
+	storetest.Exec(t, e.dbURL, `CREATE FUNCTION refuse_body_prune() RETURNS trigger LANGUAGE plpgsql AS
+		$$ BEGIN RAISE EXCEPTION 'body prune refused'; END $$`)
+	storetest.Exec(t, e.dbURL, `CREATE TRIGGER refuse_body_prune BEFORE UPDATE OF body ON inbox
+		FOR EACH STATEMENT EXECUTE FUNCTION refuse_body_prune()`)
+	r := &Reconciler{Store: e.store, BodyRetention: time.Hour, SessionRetention: time.Hour, Metrics: e.metric,
+		Log: logging.New(e.logs, slog.LevelInfo)}
+	if err := r.Once(ctx); err == nil || !strings.Contains(err.Error(), "body prune refused") {
+		t.Fatalf("Once = %v, want the body prune's error", err)
+	}
+	if n := e.count(t, `SELECT count(*) FROM agent_sessions`); n != 0 {
+		t.Fatalf("%d sessions left past their retention after a failed body prune, want 0", n)
+	}
+}

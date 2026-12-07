@@ -313,6 +313,39 @@ func TestRequestsPastTheSlotsAnswerBusy(t *testing.T) {
 		"latest/not_found")
 }
 
+func TestATaskHoldsOneSlotAtATime(t *testing.T) {
+	f := newFixture(t)
+	if !f.h.acquire(task) {
+		t.Fatal("the first slot was refused")
+	}
+	f.want(t, f.do(http.MethodGet, Prefix+"latest", nil, task), http.StatusServiceUnavailable, errBusy+"\n",
+		"latest/unavailable")
+	f.observed = nil
+	f.want(t, f.do(http.MethodGet, Prefix+"latest", nil, task+1), http.StatusNotFound, errNone+"\n",
+		"latest/not_found")
+	f.h.release(task)
+	f.observed = nil
+	f.want(t, f.do(http.MethodGet, Prefix+"latest", nil, task), http.StatusNotFound, errNone+"\n",
+		"latest/not_found")
+	if len(f.h.inFlight) != 0 || len(f.h.slots) != 0 {
+		t.Fatalf("in flight %v with %d slots taken after every request ended, want none", f.h.inFlight,
+			len(f.h.slots))
+	}
+}
+
+func TestAFullSharedPoolTakesNoTaskSlot(t *testing.T) {
+	f := newFixture(t)
+	for range maxRequests {
+		f.h.slots <- struct{}{}
+	}
+	if f.h.acquire(task) {
+		t.Fatal("acquired a slot past the shared pool")
+	}
+	if n := f.h.inFlight[task]; n != 0 {
+		t.Fatalf("task holds %d slots after a refusal, want 0", n)
+	}
+}
+
 // deadlineStore records the deadline of the context a read gets.
 type deadlineStore struct {
 	*fakeStore
@@ -322,6 +355,23 @@ type deadlineStore struct {
 func (d *deadlineStore) LatestSession(ctx context.Context, vikunjaID int64) (store.Session, error) {
 	d.deadline, _ = ctx.Deadline()
 	return d.fakeStore.LatestSession(ctx, vikunjaID)
+}
+
+// deadlineRecorder records the connection deadlines a handler sets
+// through http.ResponseController.
+type deadlineRecorder struct {
+	*httptest.ResponseRecorder
+	read, write time.Time
+}
+
+func (d *deadlineRecorder) SetReadDeadline(t time.Time) error {
+	d.read = t
+	return nil
+}
+
+func (d *deadlineRecorder) SetWriteDeadline(t time.Time) error {
+	d.write = t
+	return nil
 }
 
 func TestRequestsRunWithinTheTransferTimeout(t *testing.T) {
@@ -334,9 +384,14 @@ func TestRequestsRunWithinTheTransferTimeout(t *testing.T) {
 	New(keys, st, nil, slog.New(slog.DiscardHandler)).Register(mux)
 	req := httptest.NewRequest(http.MethodGet, Prefix+"latest", nil)
 	req.Header.Set("Authorization", "Bearer "+keys.Mint(task))
+	rec := &deadlineRecorder{ResponseRecorder: httptest.NewRecorder()}
 	before := time.Now()
-	mux.ServeHTTP(httptest.NewRecorder(), req)
+	mux.ServeHTTP(rec, req)
 	if st.deadline.Before(before.Add(TransferTimeout)) || st.deadline.After(time.Now().Add(TransferTimeout)) {
 		t.Fatalf("deadline %v, want %v after the request", st.deadline, TransferTimeout)
+	}
+	if !rec.read.Equal(st.deadline) || !rec.write.Equal(st.deadline) {
+		t.Fatalf("connection deadlines read %v write %v, want both the request's %v", rec.read, rec.write,
+			st.deadline)
 	}
 }

@@ -1,9 +1,11 @@
-// Package session is the agent session store's HTTP side: a run uploads
-// its Claude Code session file (the conversation's JSONL) when its pod
-// exits, and the task's next run downloads it to resume the conversation
-// instead of re-reading the task. The files live in Postgres, never on a
-// branch: they hold everything the model saw. An agent authenticates with
-// its task's MCP token and reaches its own task's sessions only.
+// Package session is the agent session store's HTTP side: the routes
+// through which a run uploads its Claude Code session file (the
+// conversation's JSONL) and reads it back, and the session id Gordon
+// picks for a task. Nothing uploads at pod exit or resumes from a stored
+// file yet: that wiring is a later step. The files live in Postgres,
+// never on a branch: they hold everything the model saw. An agent
+// authenticates with its task's MCP token and reaches its own task's
+// sessions only.
 package session
 
 import (
