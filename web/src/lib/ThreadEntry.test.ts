@@ -1,5 +1,5 @@
-import { render, screen } from '@testing-library/svelte';
-import { describe, expect, it } from 'vitest';
+import { fireEvent, render, screen } from '@testing-library/svelte';
+import { describe, expect, it, vi } from 'vitest';
 import ThreadEntry from './ThreadEntry.svelte';
 import { entry } from './thread.fixture';
 
@@ -45,6 +45,44 @@ describe('ThreadEntry', () => {
 		expect(container.querySelector('.event .what')?.textContent?.replace(/\s+/g, ' ').trim()).toBe('step failed just dns');
 		expect(container.querySelector('details summary')?.textContent).toBe('Details');
 		expect(container.querySelector('details pre')?.textContent).toBe('$ just dns\nexit 1');
+	});
+
+	it("renders a message sent through Gordon as Markdown, with how far it got in place of its detail", () => {
+		const { container } = render(ThreadEntry, {
+			entry: entry(1, { source: 'gordon', kind: 'owner_message', detail: 'do', ref: 'message/42', body: 'wrap the *call*' }),
+			progress: { label: 'do → run started', tone: 'running' }
+		});
+		expect(container.querySelector('.body em')?.textContent).toBe('call');
+		const chips = [...container.querySelectorAll('header .chip')];
+		expect(chips.map((c) => c.textContent)).toEqual(['do → run started']);
+		expect(chips[0].classList.contains('running')).toBe(true);
+		expect(screen.queryByRole('button')).toBeNull();
+	});
+
+	it('offers to retract a queued message, naming it', async () => {
+		const onretract = vi.fn();
+		render(ThreadEntry, {
+			entry: entry(1, { source: 'gordon', kind: 'owner_message', detail: 'do', ref: 'message/42', body: 'go' }),
+			progress: { label: 'do · queued', tone: 'info', retract: '42' },
+			onretract
+		});
+		await fireEvent.click(screen.getByRole('button', { name: 'Retract' }));
+		expect(onretract.mock.calls).toEqual([['42']]);
+	});
+
+	it('shows no retract on a page that sends nothing', () => {
+		render(ThreadEntry, {
+			entry: entry(1, { source: 'gordon', kind: 'owner_message', detail: 'do', ref: 'message/42', body: 'go' }),
+			progress: { label: 'do · queued', tone: 'info', retract: '42' }
+		});
+		expect(screen.queryByRole('button', { name: 'Retract' })).toBeNull();
+	});
+
+	it("keeps Gordon's notice as plain text", () => {
+		const { container } = render(ThreadEntry, {
+			entry: entry(1, { source: 'gordon', kind: 'notice', author: 'gordon', detail: 'refused task-done', body: 'do was refused: *task-done*' })
+		});
+		expect(container.querySelector('.body pre')?.textContent).toBe('do was refused: *task-done*');
 	});
 
 	it('links an event whose ref is a link, and names an unknown kind as it is', () => {

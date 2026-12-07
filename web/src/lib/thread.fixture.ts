@@ -75,6 +75,7 @@ export function thread(over: Partial<Thread> = {}): Thread {
 			createdAt: '2026-12-06T11:00:00Z',
 			updatedAt: '2026-12-06T12:00:00Z'
 		},
+		messageModes: ['ASK', 'DO'],
 		relations: { parents: [], subtasks: [], blockedBy: [], blocking: [], related: [] },
 		siblings: [],
 		pullRequests: [],

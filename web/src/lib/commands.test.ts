@@ -1,0 +1,172 @@
+import { describe, expect, it } from 'vitest';
+import type { Fetch } from './api';
+import {
+	commandKey,
+	commandMutation,
+	commandsApi,
+	defaultMode,
+	MAX_MESSAGE_BYTES,
+	outcomeOf,
+	progressOf,
+	refusalText,
+	RETRACT_MUTATION,
+	ROW_COMMANDS,
+	rowCommands,
+	SEND_MUTATION,
+	sendProblem,
+	type RowCommand
+} from './commands';
+import type { TaskStatus } from './thread';
+import { entry } from './thread.fixture';
+
+function answering(data: unknown, bodies: unknown[]): Fetch {
+	return async (_input, init) => {
+		bodies.push(JSON.parse(init.body as string));
+		return new Response(JSON.stringify({ data }), { status: 200 });
+	};
+}
+
+const KEY = commandKey(1001, 'k1');
+const sent = (id: number, mode: 'ask' | 'do', ref = '') =>
+	entry(id, { source: 'gordon', kind: 'owner_message', detail: mode, ref, body: 'go', key: KEY });
+const runEvent = (id: number, detail: string, ref: string) =>
+	entry(id, { source: 'gordon', kind: 'run_event', author: 'claude-opus', detail, ref, body: '', key: `run/${ref}/${detail}` });
+const refusal = (id: number, detail: string) =>
+	entry(id, { source: 'gordon', kind: 'notice', author: 'gordon', detail, body: '', key: `${KEY}/refused` });
+
+describe('commandsApi', () => {
+	it('sends a message with its mode, text and key', async () => {
+		const bodies: unknown[] = [];
+		const receipt = { task: '1', command: 'do', duplicate: false };
+		const api = commandsApi(answering({ sendMessage: receipt }, bodies));
+		expect(await api.sendMessage('1', 'k1', 'DO', 'wrap it')).toEqual(receipt);
+		expect(bodies).toEqual([{ query: SEND_MUTATION, variables: { id: '1', key: 'k1', mode: 'DO', text: 'wrap it' } }]);
+	});
+
+	it('retracts the message named', async () => {
+		const bodies: unknown[] = [];
+		const receipt = { task: '1', command: 'retract', duplicate: false };
+		expect(await commandsApi(answering({ retract: receipt }, bodies)).retract('1', 'k2', '42')).toEqual(receipt);
+		expect(bodies).toEqual([{ query: RETRACT_MUTATION, variables: { id: '1', key: 'k2', message: '42' } }]);
+	});
+
+	it.each<RowCommand>(['rereview', 'mergeWhenGreen', 'closeTask', 'cancelTask'])('sends %s as its mutation', async (command) => {
+		const bodies: unknown[] = [];
+		const receipt = { task: '1', command, duplicate: true };
+		expect(await commandsApi(answering({ [command]: receipt }, bodies)).command(command, '1', 'k3')).toEqual(receipt);
+		expect(bodies).toEqual([{ query: commandMutation(command), variables: { id: '1', key: 'k3' } }]);
+		expect(commandMutation(command)).toContain(`${command}(id: $id, key: $key)`);
+	});
+});
+
+describe('rowCommands', () => {
+	const names = (status: TaskStatus, prs = 0) =>
+		rowCommands(status, Array.from({ length: prs }, (_, i) => ({ number: i + 1 }))).map((c) => c.command);
+
+	it('offers what applies to the status', () => {
+		expect(names('BACKLOG')).toEqual(['mergeWhenGreen', 'closeTask']);
+		expect(names('QUEUED')).toEqual(['mergeWhenGreen', 'closeTask', 'cancelTask']);
+		expect(names('RUNNING')).toEqual(['mergeWhenGreen', 'closeTask', 'cancelTask']);
+		expect(names('WAITING_ON_YOU')).toEqual(['mergeWhenGreen', 'closeTask']);
+		expect(names('REVIEW', 1)).toEqual(['rereview', 'mergeWhenGreen', 'closeTask']);
+	});
+
+	it('offers a re-review only with a pull request', () => {
+		expect(names('RUNNING', 1)).toContain('rereview');
+		expect(names('REVIEW')).not.toContain('rereview');
+	});
+
+	it('offers nothing on a closed task', () => {
+		expect(names('DONE', 1)).toEqual([]);
+		expect(names('WONT_DO', 1)).toEqual([]);
+	});
+
+	it('confirms only what is hard to undo', () => {
+		expect(ROW_COMMANDS.filter((c) => c.confirm).map((c) => c.command)).toEqual(['closeTask', 'cancelTask']);
+	});
+});
+
+describe('outcomeOf', () => {
+	it('waits until the transcript holds the command', () => {
+		expect(outcomeOf(KEY, [entry(1)])).toEqual({ state: 'waiting' });
+		expect(outcomeOf(KEY, [entry(1, { key: commandKey(1001, 'k10') })])).toEqual({ state: 'waiting' });
+	});
+
+	it('reads a recorded command, and its refusal over it', () => {
+		const command = entry(1, { source: 'gordon', kind: 'command', detail: 're-review', key: KEY });
+		expect(outcomeOf(KEY, [command])).toEqual({ state: 'recorded' });
+		const refused = outcomeOf(KEY, [command, refusal(2, 'refused no-open-pull-request')]);
+		expect(refused).toEqual({ state: 'refused', unchanged: false, reason: 'no-open-pull-request' });
+		const unchanged = outcomeOf(KEY, [command, refusal(2, 'unchanged auto-merge-set')]);
+		expect(unchanged).toEqual({ state: 'refused', unchanged: true, reason: 'auto-merge-set' });
+		expect([refused, unchanged].map((o) => (o.state === 'refused' ? refusalText(o) : ''))).toEqual([
+			'refused: no-open-pull-request',
+			'changed nothing: auto-merge-set'
+		]);
+	});
+});
+
+describe('progressOf', () => {
+	it('reads nothing for a message not sent through Gordon', () => {
+		expect(progressOf(entry(1), [])).toBeUndefined();
+		expect(progressOf(entry(1, { source: 'gordon', kind: 'owner_message', detail: 'do' }), [])).toBeUndefined();
+	});
+
+	it('follows an ask to its reply', () => {
+		const ask = sent(1, 'ask');
+		expect(progressOf(ask, [ask])).toEqual({ label: 'ask · answering…', tone: 'info' });
+		const other = entry(2, { source: 'gordon', kind: 'agent_reply', key: 'ask/ask-gordon/1001/web-k10' });
+		expect(progressOf(ask, [ask, other])?.label).toBe('ask · answering…');
+		const reply = entry(3, { source: 'gordon', kind: 'agent_reply', key: 'ask/ask-gordon/1001/web-k1' });
+		expect(progressOf(ask, [ask, other, reply])).toEqual({ label: 'ask · answered', tone: 'success' });
+	});
+
+	it("follows a do through its run's events, retractable while queued", () => {
+		const run = 'vik-1001-gordon-followup-msg42';
+		const message = sent(1, 'do', 'message/42');
+		expect(progressOf(message, [message])).toEqual({ label: 'do · deciding…', tone: 'info' });
+		const queued = runEvent(2, 'queued', run);
+		expect(progressOf(message, [message, queued])).toEqual({ label: 'do · queued', tone: 'info', retract: '42' });
+		const started = runEvent(3, 'started', run);
+		expect(progressOf(message, [message, queued, started])).toEqual({ label: 'do → run started', tone: 'running' });
+		expect(progressOf(message, [message, queued, started, runEvent(4, 'succeeded', run)])?.label).toBe('do · run finished');
+		expect(progressOf(message, [message, queued, runEvent(5, 'stopped', run)])).toEqual({
+			label: 'do · taken back or stopped',
+			tone: 'neutral'
+		});
+		expect(progressOf(message, [message, queued, runEvent(6, 'failed', run)])?.tone).toBe('danger');
+	});
+
+	it("reads a retry of the message's run, and no other message's", () => {
+		const message = sent(1, 'do', 'message/42');
+		const others = [runEvent(2, 'started', 'vik-1001-gordon-followup-msg421'), runEvent(3, 'started', 'vik-1001-gordon-followup-cmt42')];
+		expect(progressOf(message, [message, ...others])?.label).toBe('do · deciding…');
+		const retry = runEvent(4, 'queued', 'vik-1001-gordon-followup-msg42-retry1');
+		expect(progressOf(message, [message, ...others, retry])?.retract).toBe('42');
+	});
+
+	it('says why a message was refused', () => {
+		const message = sent(1, 'do', 'message/42');
+		expect(progressOf(message, [message, refusal(2, 'refused task-spec-task-template-invalid')])).toEqual({
+			label: 'do · refused: task-spec-task-template-invalid',
+			tone: 'danger'
+		});
+		const ask = sent(1, 'ask');
+		expect(progressOf(ask, [ask, refusal(2, 'refused ask-off')])?.label).toBe('ask · refused: ask-off');
+	});
+});
+
+describe('the reply box', () => {
+	it('starts on ask where the task takes one, else on do', () => {
+		expect(defaultMode(['ASK', 'DO'])).toBe('ASK');
+		expect(defaultMode(['DO'])).toBe('DO');
+		expect(defaultMode([])).toBeUndefined();
+	});
+
+	it('refuses a blank message and one over the bound', () => {
+		expect(sendProblem(' \n')).toBe('Write a message first.');
+		expect(sendProblem('go')).toBeUndefined();
+		expect(sendProblem('a'.repeat(MAX_MESSAGE_BYTES))).toBeUndefined();
+		expect(sendProblem('é'.repeat(MAX_MESSAGE_BYTES / 2 + 1))).toBe('The message is over 16 KiB.');
+	});
+});

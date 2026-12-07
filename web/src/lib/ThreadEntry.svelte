@@ -4,9 +4,18 @@
 	// a pull request, a subtask, a command, a step) as one line.
 	import { formatTime } from '../run/lib/format';
 	import EntryBody from './EntryBody.svelte';
+	import type { Progress } from './commands';
 	import type { Entry } from './thread';
 
-	let { entry }: { entry: Entry } = $props();
+	interface Props {
+		entry: Entry;
+		/** How far a message sent through Gordon got (commands.ts progressOf). */
+		progress?: Progress;
+		/** Takes back the queued follow-up of Gordon message id; absent, or while one is being taken back, no button. */
+		onretract?: (message: string) => void;
+	}
+
+	let { entry, progress, onretract }: Props = $props();
 
 	/** The kinds shown as messages; any other is an event line. */
 	const MESSAGES = new Set(['owner_message', 'agent_reply', 'comment', 'review_verdict', 'notice', 'task_created']);
@@ -38,7 +47,13 @@
 				<strong>{who}</strong>
 				<time datetime={entry.at}>{formatTime(entry.at)}</time>
 				{#if label}<span class="chip">{label}</span>{/if}
-				{#if entry.detail}<span class="chip info">{entry.detail}</span>{/if}
+				{#if progress}
+					<span class="chip {progress.tone}" role="status">{progress.label}</span>
+					{#if progress.retract && onretract}
+						{@const message = progress.retract}
+						<button type="button" class="retract" onclick={() => onretract(message)}>Retract</button>
+					{/if}
+				{:else if entry.detail}<span class="chip info">{entry.detail}</span>{/if}
 				{#if link}<a href={link} target="_blank" rel="noopener noreferrer">source</a>{/if}
 			</header>
 			<EntryBody {entry} />
@@ -115,5 +130,9 @@
 	}
 	.event details {
 		flex-basis: 100%;
+	}
+	.retract {
+		font-size: var(--font-size-sm);
+		padding: 0 var(--space-2);
 	}
 </style>

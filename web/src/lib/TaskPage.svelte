@@ -1,15 +1,28 @@
 <script lang="ts">
 	// The task thread page: the header, the transcript with each run's
 	// output where it started (the live one streaming), the runs and the
-	// tasks around it on the side. The task query reads it once; the task's
-	// event stream keeps it current.
+	// tasks around it on the side, and under the thread the reply box and
+	// the one-click commands. The task query reads it once; the task's event
+	// stream keeps it current, and brings what became of what was sent.
 	import { onMount } from 'svelte';
+	import CommandRow from './CommandRow.svelte';
+	import ReplyBox from './ReplyBox.svelte';
 	import RunBlock from './RunBlock.svelte';
 	import TaskHeader from './TaskHeader.svelte';
 	import TaskSidebar from './TaskSidebar.svelte';
 	import TaskTabs from './TaskTabs.svelte';
 	import ThreadEntry from './ThreadEntry.svelte';
+	import {
+		progressOf,
+		rowCommands,
+		sentThroughGordon,
+		type CommandsApi,
+		type MessageMode,
+		type Progress,
+		type RowCommandSpec
+	} from './commands';
 	import { APP_TITLE } from './inbox';
+	import { Outbox } from './outbox.svelte';
 	import { openTaskStream, type OpenSource, type StreamStatus } from './taskstream';
 	import { placeRuns, type RunEventPage, type Thread, type ThreadSide } from './thread';
 	import { ThreadState, type Defer } from './threadstate.svelte';
@@ -26,9 +39,20 @@
 		openSource?: OpenSource;
 		/** Delays the rendering of streamed run events (tests render at once). */
 		defer?: Defer;
+		/** Sends the reply box's messages and the commands; without it the page only reads. */
+		commands?: CommandsApi;
+		/** A fresh idempotency key for each message and command. */
+		newKey?: () => string;
 	}
 
-	let { id, load, loadSide, loadEvents, openSource, defer }: Props = $props();
+	let { id, load, loadSide, loadEvents, openSource, defer, commands, newKey = () => crypto.randomUUID() }: Props = $props();
+
+	/** The outbox slot of the reply box's messages; a command's is its name. */
+	const MESSAGE_SLOT = 'message';
+	const RETRACT_SLOT = 'retract:';
+	const MODE_LABELS: Record<MessageMode, string> = { ASK: 'ask', DO: 'do' };
+	// svelte-ignore state_referenced_locally
+	const outbox = new Outbox(newKey);
 
 	let page = $state<ThreadState | undefined>();
 	let missing = $state(false);
@@ -43,6 +67,44 @@
 	const items = $derived(
 		page ? placeRuns(page.entries, [...page.runs.values()].map((v) => v.header)) : []
 	);
+
+	const tracked = $derived(page ? outbox.tracked(page.task.vikunjaId, page.entries) : []);
+	// A message leaves the box's list once the transcript holds it: the thread shows it from there.
+	const pendingMessages = $derived(tracked.filter((i) => i.slot === MESSAGE_SLOT && i.outcome.state === 'waiting'));
+	const sentCommands = $derived(tracked.filter((i) => i.slot !== MESSAGE_SLOT));
+	const busy = $derived(
+		new Set(
+			sentCommands
+				.filter((i) => i.state === 'sending' || (i.state === 'stored' && i.outcome.state === 'waiting'))
+				.map((i) => i.slot)
+		)
+	);
+	const applicable = $derived(page ? rowCommands(page.task.status, page.side.pullRequests) : []);
+	const progress = $derived.by(() => {
+		const entries = page?.entries ?? [];
+		const out = new Map<string, Progress>();
+		for (const e of entries) {
+			const p = sentThroughGordon(e) ? progressOf(e, entries) : undefined;
+			if (p) {
+				out.set(e.id, p);
+			}
+		}
+		return out;
+	});
+
+	function sendMessage(api: CommandsApi, mode: MessageMode, text: string) {
+		void outbox.send(MESSAGE_SLOT, MODE_LABELS[mode], text, (key) => api.sendMessage(id, key, mode, text));
+	}
+
+	function sendCommand(api: CommandsApi, spec: RowCommandSpec) {
+		void outbox.send(spec.command, spec.label, '', (key) => api.command(spec.command, id, key));
+	}
+
+	function retract(api: CommandsApi, messageId: string) {
+		if (!busy.has(RETRACT_SLOT + messageId)) {
+			void outbox.send(RETRACT_SLOT + messageId, 'Retract', '', (key) => api.retract(id, key, messageId));
+		}
+	}
 
 	function message(e: unknown): string {
 		return e instanceof Error ? e.message : String(e);
@@ -179,7 +241,11 @@
 				{#each items as item (item.kind === 'entry' ? `e${item.entry.id}` : `r${item.uid}`)}
 					<li>
 						{#if item.kind === 'entry'}
-							<ThreadEntry entry={item.entry} />
+							<ThreadEntry
+								entry={item.entry}
+								progress={progress.get(item.entry.id)}
+								onretract={commands ? (m) => commands && retract(commands, m) : undefined}
+							/>
 						{:else}
 							{@const view = page.runs.get(item.uid)}
 							{#if view}
@@ -194,6 +260,25 @@
 					<li class="empty">Nothing in the thread yet.</li>
 				{/each}
 			</ol>
+			{#if commands}
+				{@const api = commands}
+				<ReplyBox
+					project={page.task.project}
+					modes={page.side.messageModes}
+					pending={pendingMessages}
+					onsend={(mode, text) => sendMessage(api, mode, text)}
+					onretry={(key) => void outbox.retry(key)}
+					ondiscard={(key) => outbox.dismiss(key)}
+				/>
+				<CommandRow
+					commands={applicable}
+					sent={sentCommands}
+					{busy}
+					onsend={(spec) => sendCommand(api, spec)}
+					onretry={(key) => void outbox.retry(key)}
+					ondismiss={(key) => outbox.dismiss(key)}
+				/>
+			{/if}
 		</section>
 		<TaskSidebar id={page.task.id} runs={page.side.runs} subtasks={page.side.relations.subtasks} siblings={page.side.siblings} />
 	</div>

@@ -10,6 +10,7 @@
 	import ThemeToggle from './lib/ThemeToggle.svelte';
 	import type { Fetch } from './lib/api';
 	import { loadBoard, sendCommand } from './lib/board';
+	import { commandsApi } from './lib/commands';
 	import { loadCost } from './lib/cost';
 	import { isShortcut } from './lib/dialog';
 	import { loadInbox, type Inbox } from './lib/inbox';
@@ -60,6 +61,7 @@
 	/** The key that opens the quick-add line from any page. */
 	const NEW_TASK_KEY = 'n';
 	const tasks = $derived(newTaskApi(fetchFn));
+	const commands = $derived(commandsApi(fetchFn));
 	let adding = $state(false);
 
 	function keydown(e: KeyboardEvent) {
@@ -110,6 +112,8 @@
 					loadSide={(id) => loadSide(fetchFn, id)}
 					loadEvents={(uid, after) => loadRunEvents(fetchFn, uid, after)}
 					{openSource}
+					{commands}
+					{newKey}
 				/>
 			{:else if route.page === 'graph'}
 				<ParentPage id={route.id} load={(id) => loadParent(fetchFn, id)} {now} />
