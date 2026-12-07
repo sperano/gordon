@@ -3,6 +3,7 @@ package ghlife
 import (
 	"context"
 	"errors"
+	"net/http"
 	"slices"
 	"strings"
 	"testing"
@@ -230,6 +231,25 @@ func TestStartNoticeOnAPrivateRepositoryLinks(t *testing.T) {
 		TaskURL: "https://gordon.example/tasks/41"})
 	if len(f.comments) != 1 || f.comments[0].Body != want {
 		t.Errorf("comments %+v\nwant one %q", f.comments, want)
+	}
+}
+
+// TestStartNoticeWaitsForTheVisibility: a failed visibility read posts
+// nothing, so the action retries and the retry posts the linked notice.
+func TestStartNoticeWaitsForTheVisibility(t *testing.T) {
+	f := newFake(t)
+	f.private = true
+	e, _ := executor(f, runs())
+	f.failNext["repo"] = true
+	var st *ErrStatus
+	if err := e.Execute(ctx, start()); !errors.As(err, &st) || st.Status != http.StatusInternalServerError ||
+		len(f.comments) != 0 {
+		t.Fatalf("failed visibility read: %v, %d comments", err, len(f.comments))
+	}
+	want := notice.PRStartText(notice.PRStartInfo{Task: runName, Model: "claude-opus-5-5", Effort: "high",
+		TaskURL: "https://gordon.example/tasks/41"})
+	if err := e.Execute(ctx, start()); err != nil || len(f.comments) != 1 || f.comments[0].Body != want {
+		t.Fatalf("retry: %v, comments %+v; want one %q", err, f.comments, want)
 	}
 }
 

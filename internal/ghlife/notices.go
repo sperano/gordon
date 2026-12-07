@@ -190,8 +190,11 @@ func (e *Executor) startText(ctx context.Context, name string, t Target) (string
 		return notice.PRStartText(s), nil
 	}
 	repo, err := e.visibility(ctx, t)
-	if err != nil || !repo.Private {
-		return notice.PRStartText(s), err
+	if err != nil {
+		return "", err
+	}
+	if !repo.Private {
+		return notice.PRStartText(s), nil
 	}
 	if s.TaskURL, err = e.Links.TaskPage(ctx, task); err != nil {
 		return "", err
