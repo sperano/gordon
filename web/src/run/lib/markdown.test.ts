@@ -95,6 +95,9 @@ describe('parseMarkdown', () => {
       { type: 'paragraph', children: [text('a | b')] },
       { type: 'rule' },
     ]);
+    expect(parseMarkdown('a | b\n|---|---|---|')).toEqual([
+      { type: 'paragraph', children: [text('a | b\n|---|---|---|')] },
+    ]);
   });
 
   it('keeps raw HTML as paragraph text', () => {
