@@ -44,7 +44,7 @@ type BoardParent struct {
 // A stored command: its outcome lands in the task's status and transcript.
 type CommandReceipt struct {
 	Task ID `json:"task"`
-	// The /v2/ API's name of the command: start, cancel, close, re-review, merge-when-green, set-relation, run-steps, retract or ask.
+	// The /v2/ API's name of the command: start, cancel, close, re-review, merge-when-green, set-relation, run-steps, retract, ask or do.
 	Command string `json:"command"`
 	// The key was already sent for the task: the first command sent with it is the one decided.
 	Duplicate bool `json:"duplicate"`
@@ -332,10 +332,16 @@ type TranscriptEntry struct {
 	// task_created, owner_message, agent_reply, notice, comment, review_verdict, pr_event, run_event, subtask_event, step or command.
 	Kind   string `json:"kind"`
 	Author string `json:"author"`
+	// The kind's qualifier: a run or pull request event, a verdict, a command and its arguments, ask or do for an owner_message sent with sendMessage, and for the notice of a command that did nothing its verdict and reason (refused no-open-pull-request, unchanged auto-merge-set).
 	Detail string `json:"detail"`
-	Ref    string `json:"ref"`
-	// Vikunja's HTML for source vikunja, Markdown for github; for gordon, the declared steps or the run's command line and log for kind step, empty otherwise.
+	// Where it lives: a URL, a run's name, a subtask's Vikunja id, or message/<id> for a sendMessage DO (the id retract takes).
+	Ref string `json:"ref"`
+	// Vikunja's HTML for source vikunja, Markdown for github; for gordon, the owner's Markdown for an owner_message (a sendMessage), the sentence of a refused command's notice, the declared steps or the run's command line and log for kind step, empty otherwise.
 	Body string `json:"body"`
+	// What deduplicates the entry; null for one recorded once. A command sent
+	// with a mutation's key is command/task/<vikunjaId>/web-<key>, and the
+	// notice of a command the worker refused that key and /refused.
+	Key *string `json:"key,omitempty"`
 }
 
 type TranscriptPage struct {
@@ -403,20 +409,26 @@ func (e CostStatus) MarshalJSON() ([]byte, error) {
 	return buf.Bytes(), nil
 }
 
-// Who answers a sendMessage: ASK is the project's warm ask-lane Session.
+// Who answers a sendMessage.
 type MessageMode string
 
 const (
+	// The project's warm ask-lane Session: an answer in seconds, read-only.
 	MessageModeAsk MessageMode = "ASK"
+	// A follow-up run of the task's agent, as a `/gordon` comment on the task
+	// starts: it waits behind the run answering the task, and retract takes
+	// it back until it starts.
+	MessageModeDo MessageMode = "DO"
 )
 
 var AllMessageMode = []MessageMode{
 	MessageModeAsk,
+	MessageModeDo,
 }
 
 func (e MessageMode) IsValid() bool {
 	switch e {
-	case MessageModeAsk:
+	case MessageModeAsk, MessageModeDo:
 		return true
 	}
 	return false

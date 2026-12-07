@@ -239,7 +239,8 @@ func transcriptStore() *graphtest.Store {
 	return &graphtest.Store{Views: []store.TaskView{view(1, store.StatusRunning, 0)},
 		Entries: map[int64][]store.TranscriptRecord{1: {
 			{ID: 10, At: at, Source: store.TranscriptSource("vikunja"), Kind: store.TranscriptKind("owner_message"),
-				Author: "eric", Ref: "https://vikunja.example/tasks/1001#comment-1", Body: "<p>go</p>"},
+				Author: "eric", Ref: "https://vikunja.example/tasks/1001#comment-1", Body: "<p>go</p>",
+				Key: "vikunja/comment/1"},
 			{ID: 12, At: at.Add(time.Minute), Source: store.TranscriptSource("gordon"),
 				Kind: store.TranscriptKind("run_event"), Author: "claude-opus", Detail: "started", Ref: "vik-1001"},
 			{ID: 15, At: at.Add(2 * time.Minute), Source: store.TranscriptSource("github"),
@@ -257,6 +258,9 @@ func TestTranscriptPageAndNext(t *testing.T) {
 		"detail":"started","ref":"vik-1001","body":""}],"next":"12"}}}`)
 	wantData(t, run(t, s, `{ task(id: 1) { transcript(after: "12", limit: 2) { entries { id } next } } }`),
 		`{"task":{"transcript":{"entries":[{"id":"15"}],"next":null}}}`)
+	// An entry's key says which command it records; one recorded once has none.
+	wantData(t, run(t, s, `{ task(id: 1) { transcript(limit: 2) { entries { id key } } } }`),
+		`{"task":{"transcript":{"entries":[{"id":"10","key":"vikunja/comment/1"},{"id":"12","key":null}]}}}`)
 }
 
 func TestTranscriptDefaultLimit(t *testing.T) {

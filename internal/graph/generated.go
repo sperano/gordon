@@ -90,7 +90,7 @@ type ComplexityRoot struct {
 		CreateTask     func(childComplexity int, project string, key string, title string, description *string, fields *NewTaskFields) int
 		MergeWhenGreen func(childComplexity int, id ID, key string) int
 		Rereview       func(childComplexity int, id ID, key string) int
-		Retract        func(childComplexity int, id ID, key string, comment *ID) int
+		Retract        func(childComplexity int, id ID, key string, comment *ID, message *ID) int
 		RunSteps       func(childComplexity int, id ID, key string) int
 		SendMessage    func(childComplexity int, id ID, key string, mode MessageMode, text string) int
 		SetRelation    func(childComplexity int, id ID, key string, kind RelationKind, other ID, remove *bool) int
@@ -222,6 +222,7 @@ type ComplexityRoot struct {
 		ID           func(childComplexity int) int
 		Local        func(childComplexity int) int
 		ManualSteps  func(childComplexity int) int
+		MessageModes func(childComplexity int) int
 		Mode         func(childComplexity int) int
 		Project      func(childComplexity int) int
 		PullRequests func(childComplexity int) int
@@ -285,6 +286,7 @@ type ComplexityRoot struct {
 		Body   func(childComplexity int) int
 		Detail func(childComplexity int) int
 		ID     func(childComplexity int) int
+		Key    func(childComplexity int) int
 		Kind   func(childComplexity int) int
 		Ref    func(childComplexity int) int
 		Source func(childComplexity int) int
@@ -308,7 +310,7 @@ type MutationResolver interface {
 	MergeWhenGreen(ctx context.Context, id ID, key string) (*CommandReceipt, error)
 	SetRelation(ctx context.Context, id ID, key string, kind RelationKind, other ID, remove *bool) (*CommandReceipt, error)
 	RunSteps(ctx context.Context, id ID, key string) (*CommandReceipt, error)
-	Retract(ctx context.Context, id ID, key string, comment *ID) (*CommandReceipt, error)
+	Retract(ctx context.Context, id ID, key string, comment *ID, message *ID) (*CommandReceipt, error)
 	SendMessage(ctx context.Context, id ID, key string, mode MessageMode, text string) (*CommandReceipt, error)
 	CreateTask(ctx context.Context, project string, key string, title string, description *string, fields *NewTaskFields) (*CreateTaskReceipt, error)
 }
@@ -561,7 +563,7 @@ func (e *executableSchema) Complexity(ctx context.Context, typeName, field strin
 			return 0, false
 		}
 
-		return e.ComplexityRoot.Mutation.Retract(childComplexity, args["id"].(ID), args["key"].(string), args["comment"].(*ID)), true
+		return e.ComplexityRoot.Mutation.Retract(childComplexity, args["id"].(ID), args["key"].(string), args["comment"].(*ID), args["message"].(*ID)), true
 	case "Mutation.runSteps":
 		if e.ComplexityRoot.Mutation.RunSteps == nil {
 			break
@@ -1156,6 +1158,12 @@ func (e *executableSchema) Complexity(ctx context.Context, typeName, field strin
 		}
 
 		return e.ComplexityRoot.Task.ManualSteps(childComplexity), true
+	case "Task.messageModes":
+		if e.ComplexityRoot.Task.MessageModes == nil {
+			break
+		}
+
+		return e.ComplexityRoot.Task.MessageModes(childComplexity), true
 	case "Task.mode":
 		if e.ComplexityRoot.Task.Mode == nil {
 			break
@@ -1437,6 +1445,12 @@ func (e *executableSchema) Complexity(ctx context.Context, typeName, field strin
 		}
 
 		return e.ComplexityRoot.TranscriptEntry.ID(childComplexity), true
+	case "TranscriptEntry.key":
+		if e.ComplexityRoot.TranscriptEntry.Key == nil {
+			break
+		}
+
+		return e.ComplexityRoot.TranscriptEntry.Key(childComplexity), true
 	case "TranscriptEntry.kind":
 		if e.ComplexityRoot.TranscriptEntry.Kind == nil {
 			break
@@ -1907,6 +1921,8 @@ func (ec *executionContext) childFields_Task(ctx context.Context, field graphql.
 		return ec.fieldContext_Task_createdAt(ctx, field)
 	case "updatedAt":
 		return ec.fieldContext_Task_updatedAt(ctx, field)
+	case "messageModes":
+		return ec.fieldContext_Task_messageModes(ctx, field)
 	case "relations":
 		return ec.fieldContext_Task_relations(ctx, field)
 	case "pullRequests":
@@ -2029,6 +2045,8 @@ func (ec *executionContext) childFields_TranscriptEntry(ctx context.Context, fie
 		return ec.fieldContext_TranscriptEntry_ref(ctx, field)
 	case "body":
 		return ec.fieldContext_TranscriptEntry_body(ctx, field)
+	case "key":
+		return ec.fieldContext_TranscriptEntry_key(ctx, field)
 	}
 	return nil, fmt.Errorf("no field named %q was found under type TranscriptEntry", field.Name)
 }
@@ -2320,6 +2338,14 @@ func (ec *executionContext) field_Mutation_retract_args(ctx context.Context, raw
 		return nil, err
 	}
 	args["comment"] = arg2
+	arg3, err := graphql.ProcessArgField(ctx, rawArgs, "message",
+		func(ctx context.Context, v any) (*ID, error) {
+			return ec.unmarshalOID2ᚖgithubᚗcomᚋsperanoᚋgordonᚋinternalᚋgraphᚐID(ctx, v)
+		})
+	if err != nil {
+		return nil, err
+	}
+	args["message"] = arg3
 	return args, nil
 }
 
@@ -3573,7 +3599,7 @@ func (ec *executionContext) _Mutation_retract(ctx context.Context, field graphql
 		},
 		func(ctx context.Context) (any, error) {
 			fc := graphql.GetFieldContext(ctx)
-			return ec.Resolvers.Mutation().Retract(ctx, fc.Args["id"].(ID), fc.Args["key"].(string), fc.Args["comment"].(*ID))
+			return ec.Resolvers.Mutation().Retract(ctx, fc.Args["id"].(ID), fc.Args["key"].(string), fc.Args["comment"].(*ID), fc.Args["message"].(*ID))
 		},
 		nil,
 		func(ctx context.Context, selections ast.SelectionSet, v *CommandReceipt) graphql.Marshaler {
@@ -6063,6 +6089,29 @@ func (ec *executionContext) fieldContext_Task_updatedAt(_ context.Context, field
 	return graphql.NewScalarFieldContext("Task", field, false, false, "Time")
 }
 
+func (ec *executionContext) _Task_messageModes(ctx context.Context, field graphql.CollectedField, obj *Task) (ret graphql.Marshaler) {
+	return graphql.ResolveField(
+		ctx,
+		ec.OperationContext,
+		field,
+		func(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
+			return ec.fieldContext_Task_messageModes(ctx, field)
+		},
+		func(ctx context.Context) (any, error) {
+			return obj.MessageModes, nil
+		},
+		nil,
+		func(ctx context.Context, selections ast.SelectionSet, v []MessageMode) graphql.Marshaler {
+			return ec.marshalNMessageMode2ᚕgithubᚗcomᚋsperanoᚋgordonᚋinternalᚋgraphᚐMessageModeᚄ(ctx, selections, v)
+		},
+		true,
+		true,
+	)
+}
+func (ec *executionContext) fieldContext_Task_messageModes(_ context.Context, field graphql.CollectedField) (fc *graphql.FieldContext, err error) {
+	return graphql.NewScalarFieldContext("Task", field, false, false, "MessageMode")
+}
+
 func (ec *executionContext) _Task_relations(ctx context.Context, field graphql.CollectedField, obj *Task) (ret graphql.Marshaler) {
 	return graphql.ResolveField(
 		ctx,
@@ -7187,6 +7236,29 @@ func (ec *executionContext) _TranscriptEntry_body(ctx context.Context, field gra
 	)
 }
 func (ec *executionContext) fieldContext_TranscriptEntry_body(_ context.Context, field graphql.CollectedField) (fc *graphql.FieldContext, err error) {
+	return graphql.NewScalarFieldContext("TranscriptEntry", field, false, false, "String")
+}
+
+func (ec *executionContext) _TranscriptEntry_key(ctx context.Context, field graphql.CollectedField, obj *TranscriptEntry) (ret graphql.Marshaler) {
+	return graphql.ResolveField(
+		ctx,
+		ec.OperationContext,
+		field,
+		func(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
+			return ec.fieldContext_TranscriptEntry_key(ctx, field)
+		},
+		func(ctx context.Context) (any, error) {
+			return obj.Key, nil
+		},
+		nil,
+		func(ctx context.Context, selections ast.SelectionSet, v *string) graphql.Marshaler {
+			return ec.marshalOString2ᚖstring(ctx, selections, v)
+		},
+		true,
+		false,
+	)
+}
+func (ec *executionContext) fieldContext_TranscriptEntry_key(_ context.Context, field graphql.CollectedField) (fc *graphql.FieldContext, err error) {
 	return graphql.NewScalarFieldContext("TranscriptEntry", field, false, false, "String")
 }
 
@@ -9772,6 +9844,11 @@ func (ec *executionContext) _Task(ctx context.Context, sel ast.SelectionSet, obj
 			if out.Values[i] == graphql.Null {
 				atomic.AddUint32(&out.Invalids, 1)
 			}
+		case "messageModes":
+			out.Values[i] = ec._Task_messageModes(ctx, field, obj)
+			if out.Values[i] == graphql.Null {
+				atomic.AddUint32(&out.Invalids, 1)
+			}
 		case "relations":
 			out.ResolveConcurrently(ec.OperationContext, &deferred, i,
 				true, true,
@@ -10160,6 +10237,11 @@ func (ec *executionContext) _TranscriptEntry(ctx context.Context, sel ast.Select
 		case "body":
 			out.Values[i] = ec._TranscriptEntry_body(ctx, field, obj)
 			if out.Values[i] == graphql.Null {
+				out.Invalids++
+			}
+		case "key":
+			out.Values[i] = ec._TranscriptEntry_key(ctx, field, obj)
+			if out.Values[i] == graphql.RequiredNull {
 				out.Invalids++
 			}
 		default:
@@ -10761,6 +10843,36 @@ func (ec *executionContext) unmarshalNMessageMode2githubᚗcomᚋsperanoᚋgordo
 
 func (ec *executionContext) marshalNMessageMode2githubᚗcomᚋsperanoᚋgordonᚋinternalᚋgraphᚐMessageMode(ctx context.Context, sel ast.SelectionSet, v MessageMode) graphql.Marshaler {
 	return v
+}
+
+func (ec *executionContext) unmarshalNMessageMode2ᚕgithubᚗcomᚋsperanoᚋgordonᚋinternalᚋgraphᚐMessageModeᚄ(ctx context.Context, v any) ([]MessageMode, error) {
+	vSlice := graphql.CoerceList(v)
+	var err error
+	res := make([]MessageMode, len(vSlice))
+	for i := range vSlice {
+		ctx := graphql.WithPathContext(ctx, graphql.NewPathWithIndex(i))
+		res[i], err = ec.unmarshalNMessageMode2githubᚗcomᚋsperanoᚋgordonᚋinternalᚋgraphᚐMessageMode(ctx, vSlice[i])
+		if err != nil {
+			return nil, err
+		}
+	}
+	return res, nil
+}
+
+func (ec *executionContext) marshalNMessageMode2ᚕgithubᚗcomᚋsperanoᚋgordonᚋinternalᚋgraphᚐMessageModeᚄ(ctx context.Context, sel ast.SelectionSet, v []MessageMode) graphql.Marshaler {
+	ret := graphql.MarshalSliceConcurrently(ctx, len(v), 0, false, func(ctx context.Context, i int) graphql.Marshaler {
+		fc := graphql.GetFieldContext(ctx)
+		fc.Result = &v[i]
+		return ec.marshalNMessageMode2githubᚗcomᚋsperanoᚋgordonᚋinternalᚋgraphᚐMessageMode(ctx, sel, v[i])
+	})
+
+	for _, e := range ret {
+		if e == graphql.Null {
+			return graphql.Null
+		}
+	}
+
+	return ret
 }
 
 func (ec *executionContext) marshalNNewTaskAgent2githubᚗcomᚋsperanoᚋgordonᚋinternalᚋgraphᚐNewTaskAgent(ctx context.Context, sel ast.SelectionSet, v NewTaskAgent) graphql.Marshaler {

@@ -47,8 +47,8 @@ func (r *mutationResolver) RunSteps(ctx context.Context, id ID, key string) (*Co
 }
 
 // Retract is the resolver for the retract field.
-func (r *mutationResolver) Retract(ctx context.Context, id ID, key string, comment *ID) (*CommandReceipt, error) {
-	return r.retract(ctx, id, key, comment)
+func (r *mutationResolver) Retract(ctx context.Context, id ID, key string, comment *ID, message *ID) (*CommandReceipt, error) {
+	return r.retract(ctx, id, key, comment, message)
 }
 
 // SendMessage is the resolver for the sendMessage field.
