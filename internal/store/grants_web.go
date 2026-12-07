@@ -8,9 +8,10 @@ import (
 )
 
 // webTables are the tables the web role reads whole (the web app's API,
-// internal/store's web reads); it reads only webRunColumns of runs.
+// internal/store's web reads, the imported attachments' list and
+// content); it reads only webRunColumns of runs.
 var webTables = []string{"tasks", "task_relations", "task_pull_requests", "transcript_entries",
-	"run_streams", "run_attempts", "run_events"}
+	"run_streams", "run_attempts", "run_events", "task_attachments", "task_attachment_chunks"}
 
 // webRunColumns are the runs columns the web role reads: a task's runs
 // (identity holds the task id and the variant), never the built Task or

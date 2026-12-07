@@ -69,6 +69,8 @@ type Ledger struct {
 	Doing []route.DoingMark `json:"doing,omitempty"`
 	// Tasks are the task rows' statuses.
 	Tasks []TaskStatus `json:"tasks,omitempty"`
+	// Archived are the tasks whose rows the import archived.
+	Archived []int64 `json:"archived,omitempty"`
 }
 
 // TaskStatus is a task row's status in a fixture's ledger.
@@ -86,6 +88,9 @@ func (l Ledger) TaskStatus(taskID int64) string {
 	}
 	return ""
 }
+
+// TaskArchived reports whether the task's row is archived.
+func (l Ledger) TaskArchived(taskID int64) bool { return slices.Contains(l.Archived, taskID) }
 
 // DoingEntry returns the task's recorded Doing state, zero when none.
 func (l Ledger) DoingEntry(taskID int64) route.DoingMark {

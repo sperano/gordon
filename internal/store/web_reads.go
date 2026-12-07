@@ -224,7 +224,7 @@ type TaskMessage struct {
 	Entry TranscriptRecord
 }
 
-// LastMessages reads the newest transcript entry of a MessageKinds kind
+// LastMessages reads the last transcript entry (transcriptOrder) of a MessageKinds kind
 // of each of the Gordon task ids that has one, ordered by task id.
 func (s *Store) LastMessages(ctx context.Context, ids []int64) ([]TaskMessage, error) {
 	kinds := make([]string, len(MessageKinds))
@@ -235,7 +235,7 @@ func (s *Store) LastMessages(ctx context.Context, ids []int64) ([]TaskMessage, e
 		FROM tasks t CROSS JOIN LATERAL (
 			SELECT * FROM transcript_entries e
 			WHERE e.vikunja_id = t.vikunja_id AND e.kind = ANY($2)
-			ORDER BY e.id DESC LIMIT 1
+			ORDER BY `+transcriptOrderDesc("e.")+` LIMIT 1
 		) e
 		WHERE t.id = ANY($1)
 		ORDER BY t.id`, ids, kinds)

@@ -34,6 +34,10 @@ const (
 	// ReasonRelationSet is a set-relation whose relation is already as
 	// asked.
 	ReasonRelationSet = "relation-set"
+	// ReasonTaskArchived refuses every command on an archived task: one
+	// the Vikunja import archived (closed, or of a project Gordon does not
+	// route), which is read-only.
+	ReasonTaskArchived = "task-archived"
 )
 
 // DetailTrusted adds a label only as created by the trusted auto-merge
@@ -157,6 +161,10 @@ func (r Router) commandDecision(ev event.Event, res commanded) Decision {
 func (r Router) runCommand(c event.Command, proj profile.Project, t event.Task, st State, led Ledger) commanded {
 	res := commanded{fd: r.family(run.TaskCommand, proj.Name), task: t.ID, project: t.ProjectID}
 	fd := &res.fd
+	if led.TaskArchived(t.ID) {
+		refuse(fd, ReasonTaskArchived)
+		return res
+	}
 	if r.runAgentCommand(fd, c, t) {
 		return res
 	}
