@@ -1,7 +1,7 @@
 // Package webapi is the web app's API, served by the web mode beside the
-// app on the same origin: the GraphQL read API (internal/graph) at
-// PathGraphQL and one server-sent event stream per task at
-// PathTaskEvents. It trusts the forward auth in front of the mode for
+// app on the same origin: the GraphQL API (internal/graph: the reads and
+// the board's start and close commands) at PathGraphQL and one
+// server-sent event stream per task at PathTaskEvents. It trusts the forward auth in front of the mode for
 // the caller's identity (OwnerHeader) and answers only the owner.
 package webapi
 

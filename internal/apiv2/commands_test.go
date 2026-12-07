@@ -145,6 +145,8 @@ func TestCommandRefusals(t *testing.T) {
 			"idempotency keys starting with mcp- are reserved for agents' commands"},
 		{"gordon's key", commandsPath, "gordon-push-task", `{"command":"start"}`, http.StatusBadRequest,
 			"idempotency keys starting with gordon- are reserved for Gordon's own commands"},
+		{"web app's key", commandsPath, "web-k", `{"command":"close"}`, http.StatusBadRequest,
+			"idempotency keys starting with web- are reserved for the web app's commands"},
 		{"chain field", commandsPath, "k", `{"command":"start","chain":9}`, http.StatusBadRequest,
 			`invalid body: json: unknown field \"chain\"`},
 		{"agent off start", commandsPath, "k", `{"command":"close","agent":"claude-opus"}`, http.StatusBadRequest, "only start takes an agent"},

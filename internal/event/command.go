@@ -58,6 +58,18 @@ const AgentKeyPrefix = "mcp-"
 // command (store.Grant's row policy).
 const AgentCommandHeader = "X-Gordon-Agent-Command"
 
+// WebCommands are the commands the web app sends (the board's drag to
+// running and to done): its database role may store no other
+// (store.Grant's row policy).
+var WebCommands = []CommandName{CommandStart, CommandClose}
+
+// WebCommandHeader marks an inbox row of a command the web app stored.
+const WebCommandHeader = "X-Gordon-Web-Command"
+
+// WebKeyPrefix starts the idempotency key of every command the web app
+// stores: the client's key follows it.
+const WebKeyPrefix = "web-"
+
 // WordCommands are the commands a one-word `/gordon <command>` comment
 // sends: those that take no argument.
 var WordCommands = []CommandName{CommandStart, CommandCancel, CommandClose, CommandReReview, CommandMergeWhenGreen,

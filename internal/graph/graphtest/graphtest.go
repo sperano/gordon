@@ -9,11 +9,13 @@ import (
 	"slices"
 	"sync"
 
+	"github.com/sperano/gordon/internal/event"
 	"github.com/sperano/gordon/internal/store"
 )
 
 // Store holds tasks, relations, runs, pull requests, transcript
-// entries and run streams with their events. Err, when set, fails every read; Fail, one method's. Its methods are safe for
+// entries, run streams with their events and the web commands stored.
+// Err, when set, fails every call; Fail, one method's. Its methods are safe for
 // concurrent use; set the fields before sharing it, or under Lock.
 type Store struct {
 	sync.Mutex
@@ -24,7 +26,9 @@ type Store struct {
 	Entries   map[int64][]store.TranscriptRecord // by Gordon id
 	Streams   map[int64][]store.RunStreamView    // by Vikunja id, oldest first
 	Events    map[string][]store.StoredRunEvent  // by Task UID, in stream order
-	Err       error
+	// Commands are the web commands stored, in order (duplicates once).
+	Commands []event.Command
+	Err      error
 	// Fail, by method name, fails that method's reads only.
 	Fail map[string]error
 	// Reads counts the calls of each method.
@@ -147,6 +151,53 @@ func (s *Store) BlockedByAmong(_ context.Context, ids []int64) ([]store.BlockedB
 		return cmp.Or(cmp.Compare(a.Task, b.Task), cmp.Compare(a.BlockedBy, b.BlockedBy))
 	})
 	return out, nil
+}
+
+// FirstParents implements graph.Store: the lowest-id parent of each of
+// ids that has one, ordered by task id.
+func (s *Store) FirstParents(_ context.Context, ids []int64) ([]store.ParentView, error) {
+	s.Lock()
+	defer s.Unlock()
+	if err := s.read("FirstParents"); err != nil {
+		return nil, err
+	}
+	first := map[int64]int64{}
+	for _, r := range s.Relations {
+		if r.Kind == store.RelationParent && slices.Contains(ids, r.Task) {
+			if p, ok := first[r.Task]; !ok || r.Other < p {
+				first[r.Task] = r.Other
+			}
+		}
+	}
+	var out []store.ParentView
+	for task, parent := range first {
+		if v, ok := s.view(parent); ok {
+			out = append(out, store.ParentView{Task: task, Parent: v})
+		}
+	}
+	slices.SortFunc(out, func(a, b store.ParentView) int { return cmp.Compare(a.Task, b.Task) })
+	return out, nil
+}
+
+// AcceptWebCommand implements graph.Store: it refuses what
+// store.WebCommand refuses and stores a delivery key once.
+func (s *Store) AcceptWebCommand(_ context.Context, c event.Command) (string, bool, error) {
+	s.Lock()
+	defer s.Unlock()
+	if err := s.read("AcceptWebCommand"); err != nil {
+		return "", false, err
+	}
+	d, err := store.WebCommand(c)
+	if err != nil {
+		return "", false, err
+	}
+	for _, old := range s.Commands {
+		if old.DeliveryKey() == d.DeliveryKey {
+			return d.DeliveryKey, true, nil
+		}
+	}
+	s.Commands = append(s.Commands, c)
+	return d.DeliveryKey, false, nil
 }
 
 // TaskRuns implements graph.Store.

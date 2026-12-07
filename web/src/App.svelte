@@ -1,8 +1,10 @@
 <script lang="ts">
+	import BoardPage from './lib/BoardPage.svelte';
 	import InboxPage from './lib/InboxPage.svelte';
 	import TaskPage from './lib/TaskPage.svelte';
 	import ThemeToggle from './lib/ThemeToggle.svelte';
 	import type { Fetch } from './lib/api';
+	import { loadBoard, sendCommand } from './lib/board';
 	import { loadInbox, type Inbox } from './lib/inbox';
 	import { routeOf } from './lib/route';
 	import type { OpenSource } from './lib/taskstream';
@@ -18,6 +20,8 @@
 		fetchFn?: Fetch;
 		/** Opens a task's event stream (an EventSource by default). */
 		openSource?: OpenSource;
+		/** A fresh idempotency key for each board drop. */
+		newKey?: () => string;
 	}
 
 	let {
@@ -25,11 +29,15 @@
 		load = () => loadInbox((input, init) => fetch(input, init)),
 		now = Date.now,
 		fetchFn = (input, init) => fetch(input, init),
-		openSource
+		openSource,
+		newKey
 	}: Props = $props();
 
 	const route = $derived(routeOf(pathname));
-	const headings = { inbox: 'Inbox', task: 'Task', 'not-found': 'Not found' } as const;
+	const headings = { inbox: 'Inbox', task: 'Task', board: 'Board', 'not-found': 'Not found' } as const;
+	const heading = $derived(
+		route.page === 'board' ? `${route.project ?? 'All projects'} / Board` : headings[route.page]
+	);
 </script>
 
 <div class="shell">
@@ -42,6 +50,9 @@
 			<li>
 				<a href="/" aria-current={route.page === 'inbox' ? 'page' : undefined}>Inbox</a>
 			</li>
+			<li>
+				<a href="/board" aria-current={route.page === 'board' ? 'page' : undefined}>Board</a>
+			</li>
 		</ul>
 		<div class="nav-foot">
 			<ThemeToggle />
@@ -49,7 +60,7 @@
 	</nav>
 	<div class="page">
 		<header class="top">
-			<h1>{headings[route.page]}</h1>
+			<h1>{heading}</h1>
 		</header>
 		<main class="main">
 			{#if route.page === 'inbox'}
@@ -61,6 +72,14 @@
 					loadSide={(id) => loadSide(fetchFn, id)}
 					loadEvents={(uid, after) => loadRunEvents(fetchFn, uid, after)}
 					{openSource}
+				/>
+			{:else if route.page === 'board'}
+				<BoardPage
+					project={route.project}
+					load={(project) => loadBoard(fetchFn, project)}
+					send={(command, id, key) => sendCommand(fetchFn, command, id, key)}
+					{newKey}
+					{now}
 				/>
 			{:else}
 				<section class="surface">

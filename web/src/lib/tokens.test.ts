@@ -4,6 +4,7 @@
 import { readdirSync, readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { describe, expect, it } from 'vitest';
+import { PARENT_TONES } from './board';
 import { contrast } from './contrast';
 
 // vitest runs from web/ (npm test).
@@ -84,6 +85,7 @@ describe('colour tokens', () => {
 
 const TONES = ['neutral', 'info', 'success', 'warning', 'attention', 'danger', 'running', 'merged'];
 const STATUSES = ['backlog', 'queued', 'running', 'waiting-on-you', 'review', 'done', 'wont-do'];
+const PARENTS = Array.from({ length: PARENT_TONES }, (_, i) => i + 1);
 const CHARTS = ['event', 'running', 'waiting', 'review', 'success', 'failure', 'merged', 'unknown', 'selected', 'cursor'];
 
 // [foreground, background, minimum ratio]
@@ -100,6 +102,8 @@ const PAIRS: [string, string, number][] = [
 	['link', 'info-bg', TEXT],
 	['on-accent', 'accent', TEXT],
 	['accent', 'surface', GRAPHIC],
+	// The board column that takes the dragged task.
+	['accent', 'surface-sunken', GRAPHIC],
 	['control-border', 'surface', GRAPHIC],
 	['focus', 'bg', GRAPHIC],
 	['focus', 'surface', GRAPHIC],
@@ -114,7 +118,9 @@ const PAIRS: [string, string, number][] = [
 	]),
 	...STATUSES.map((s): [string, string, number] => [`status-${s}`, `status-${s}-bg`, TEXT]),
 	...['add', 'del', 'hunk'].map((d): [string, string, number] => [`diff-${d}`, `diff-${d}-bg`, TEXT]),
-	...CHARTS.map((c): [string, string, number] => [`chart-${c}`, 'surface', GRAPHIC])
+	...CHARTS.map((c): [string, string, number] => [`chart-${c}`, 'surface', GRAPHIC]),
+	// The board's parent stripes, on a card.
+	...PARENTS.map((p): [string, string, number] => [`parent-${p}`, 'surface', GRAPHIC])
 ];
 
 describe.each(SCHEMES)('%s scheme contrast', (scheme) => {

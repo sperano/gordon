@@ -8,8 +8,14 @@ const (
 	InboxRows = 2 * InboxLimit
 )
 
-// BoardRows is the most rows board reads: one column per status.
-var BoardRows = BoardColumnLimit * len(AllTaskStatus)
+// BoardRows is the most rows board reads: one column per status, and
+// a parent for each of its tasks.
+var BoardRows = 2 * BoardColumnLimit * len(AllTaskStatus)
+
+// CommandCost is a mutation's weight: each stores a command the worker
+// acts on, so the complexity bound lets a request hold only a few
+// (aliases), not thousands.
+const CommandCost = 1000
 
 // NewConfig is the executable schema's configuration for r: its
 // resolvers and the complexity weights above. Serve the schema with it,
@@ -18,6 +24,8 @@ func NewConfig(r *Resolver) Config {
 	c := Config{Resolvers: r}
 	c.Complexity.Query.Inbox = func(child int) int { return 1 + child + InboxRows }
 	c.Complexity.Query.Board = func(child int, _ *string) int { return 1 + child + BoardRows }
+	c.Complexity.Mutation.StartTask = func(child int, _ ID, _ string) int { return child + CommandCost }
+	c.Complexity.Mutation.CloseTask = func(child int, _ ID, _ string) int { return child + CommandCost }
 	c.Complexity.Task.Transcript = func(child int, _ *ID, limit *int) int { return 1 + child + TranscriptRows(limit) }
 	c.Complexity.Task.RunStreams = func(child int) int { return 1 + child + MaxTaskRunStreams }
 	c.Complexity.Query.RunEvents = func(child int, _ string, _ *ID, limit *int) int {

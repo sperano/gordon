@@ -58,6 +58,15 @@
 	--color-merged: light-dark(#9c2f80, #e486c9);
 	--color-merged-bg: light-dark(#f8e3f2, #3d1a33);
 
+	/* The board's parent stripes: a parent's subtasks share one, by its id
+	 * (board.ts parentTone); marks on the card's surface. */
+	--color-parent-1: light-dark(#6d4fc2, #b6a5f5);
+	--color-parent-2: light-dark(#0f7a6f, #4fd1c0);
+	--color-parent-3: light-dark(#b4540c, #f5a25b);
+	--color-parent-4: light-dark(#b02a74, #f08ac4);
+	--color-parent-5: light-dark(#2563c9, #8db8f5);
+	--color-parent-6: light-dark(#5f7a12, #b5d468);
+
 	/* Gordon's task statuses, each one tone (the board, the inbox, chips). */
 	--color-status-backlog: var(--color-neutral);
 	--color-status-backlog-bg: var(--color-neutral-bg);
@@ -126,6 +135,7 @@
 	--nav-width: 13.75rem;
 	--page-narrow: 60rem;
 	--page-wide: 90rem;
+	--board-column-width: 16rem;
 	/* The most a run's output takes in the thread before it scrolls. */
 	--run-output-height: 32rem;
 }

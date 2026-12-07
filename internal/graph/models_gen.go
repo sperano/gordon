@@ -14,6 +14,8 @@ type Board struct {
 	Project *string `json:"project,omitempty"`
 	// One column per status, in TaskStatus order.
 	Columns []BoardColumn `json:"columns"`
+	// The parent of each task of the columns that has one (the lowest id when it has several), ordered by task id.
+	Parents []BoardParent `json:"parents"`
 }
 
 type BoardColumn struct {
@@ -24,6 +26,20 @@ type BoardColumn struct {
 	Tasks []TaskSummary `json:"tasks"`
 }
 
+type BoardParent struct {
+	Task   ID           `json:"task"`
+	Parent *TaskSummary `json:"parent"`
+}
+
+// A stored command: its outcome lands in the task's status and transcript.
+type CommandReceipt struct {
+	Task ID `json:"task"`
+	// start or close.
+	Command string `json:"command"`
+	// The key was already sent for the task: the first command sent with it is the one decided.
+	Duplicate bool `json:"duplicate"`
+}
+
 type GraphEdge struct {
 	Task      ID `json:"task"`
 	BlockedBy ID `json:"blockedBy"`
@@ -32,6 +48,14 @@ type GraphEdge struct {
 type Inbox struct {
 	WaitingOnYou []TaskSummary `json:"waitingOnYou"`
 	Review       []TaskSummary `json:"review"`
+}
+
+// The board's drags, the /v2/ API's start and close commands: each is stored
+// for the worker, which decides it from the fresh task (a start of a running
+// task or a close of a closed one changes nothing). key is the client's
+// idempotency key, 1 to 124 characters of A-Z a-z 0-9 . _ : ~ -: the same key
+// on the same task is one command, however often it is sent.
+type Mutation struct {
 }
 
 type PullRequest struct {

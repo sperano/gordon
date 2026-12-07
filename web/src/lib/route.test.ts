@@ -13,7 +13,17 @@ describe('routeOf', () => {
 		expect(routeOf(path)).toEqual({ page: 'task', id });
 	});
 
-	it.each(['/tasks/', '/tasks/abc', '/tasks/1/x', '/board', '/inboxes'])('has no page at %s', (path) => {
+	it.each([
+		['/board', null],
+		['/board/', null],
+		['/board/gordon', 'gordon'],
+		['/board/gordon/', 'gordon'],
+		['/board/a%20b', 'a b']
+	])('shows the board of %s', (path, project) => {
+		expect(routeOf(path)).toEqual({ page: 'board', project });
+	});
+
+	it.each(['/tasks/', '/tasks/abc', '/tasks/1/x', '/board/a/b', '/board/%E0', '/boards', '/inboxes'])('has no page at %s', (path) => {
 		expect(routeOf(path)).toEqual({ page: 'not-found' });
 	});
 });

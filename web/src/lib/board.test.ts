@@ -1,0 +1,131 @@
+import { describe, expect, it } from 'vitest';
+import type { Fetch } from './api';
+import {
+	BOARD_QUERY,
+	boardHref,
+	CLOSE_MUTATION,
+	commandMessage,
+	draggable,
+	dropCommand,
+	loadBoard,
+	parentsByTask,
+	parentTone,
+	sendCommand,
+	START_MUTATION
+} from './board';
+import { board, summary } from './board.fixture';
+import type { TaskStatus } from './thread';
+
+/** A fetch answering data, recording each request's body. */
+function answering(data: unknown, bodies: unknown[]): Fetch {
+	return async (_input, init) => {
+		bodies.push(JSON.parse(init.body as string));
+		return new Response(JSON.stringify({ data }), { status: 200 });
+	};
+}
+
+describe('loadBoard', () => {
+	it("sends the board query with the project and returns the board and the projects", async () => {
+		const b = board([summary()]);
+		const bodies: unknown[] = [];
+		expect(await loadBoard(answering({ board: b, projects: ['gordon'] }, bodies), 'gordon')).toEqual({
+			board: b,
+			projects: ['gordon']
+		});
+		expect(bodies).toEqual([{ query: BOARD_QUERY, variables: { project: 'gordon' } }]);
+	});
+
+	it('sends a null project for every project', async () => {
+		const bodies: unknown[] = [];
+		await loadBoard(answering({ board: board([], [], null), projects: [] }, bodies), null);
+		expect(bodies).toEqual([{ query: BOARD_QUERY, variables: { project: null } }]);
+	});
+});
+
+describe('sendCommand', () => {
+	it('sends a start as startTask with its id and key', async () => {
+		const bodies: unknown[] = [];
+		const receipt = { task: '4', command: 'start', duplicate: false };
+		expect(await sendCommand(answering({ startTask: receipt }, bodies), 'start', '4', 'k1')).toEqual(receipt);
+		expect(bodies).toEqual([{ query: START_MUTATION, variables: { id: '4', key: 'k1' } }]);
+	});
+
+	it('sends a close as closeTask with its id and key', async () => {
+		const bodies: unknown[] = [];
+		const receipt = { task: '5', command: 'close', duplicate: true };
+		expect(await sendCommand(answering({ closeTask: receipt }, bodies), 'close', '5', 'k2')).toEqual(receipt);
+		expect(bodies).toEqual([{ query: CLOSE_MUTATION, variables: { id: '5', key: 'k2' } }]);
+	});
+});
+
+describe('dropCommand', () => {
+	const OPEN: TaskStatus[] = ['BACKLOG', 'QUEUED', 'WAITING_ON_YOU', 'REVIEW'];
+
+	it.each(OPEN)('starts a %s task dropped on running and closes it on done', (status) => {
+		expect(dropCommand(status, 'RUNNING')).toBe('start');
+		expect(dropCommand(status, 'DONE')).toBe('close');
+	});
+
+	it('closes a running task dropped on done, and does not start it again', () => {
+		expect(dropCommand('RUNNING', 'DONE')).toBe('close');
+		expect(dropCommand('RUNNING', 'RUNNING')).toBeNull();
+	});
+
+	it.each(['DONE', 'WONT_DO'] as TaskStatus[])('sends nothing for a %s task', (status) => {
+		expect(dropCommand(status, 'RUNNING')).toBeNull();
+		expect(dropCommand(status, 'DONE')).toBeNull();
+	});
+
+	it.each(['BACKLOG', 'QUEUED', 'WAITING_ON_YOU', 'REVIEW', 'WONT_DO'] as TaskStatus[])(
+		'takes no drop on %s',
+		(to) => {
+			expect(dropCommand('BACKLOG', to)).toBeNull();
+			expect(dropCommand('RUNNING', to)).toBeNull();
+		}
+	);
+});
+
+describe('draggable', () => {
+	it('drags open tasks only', () => {
+		expect(['BACKLOG', 'QUEUED', 'RUNNING', 'WAITING_ON_YOU', 'REVIEW'].every((s) => draggable(s as TaskStatus))).toBe(
+			true
+		);
+		expect(draggable('DONE')).toBe(false);
+		expect(draggable('WONT_DO')).toBe(false);
+	});
+});
+
+describe('parentTone', () => {
+	it('cycles through the tones by id, from 1', () => {
+		expect([6, 7, 8, 11, 12].map((id) => parentTone(String(id)))).toEqual([1, 2, 3, 6, 1]);
+	});
+
+	it('reads ids past the safe integers exactly', () => {
+		// 2^63 - 1 = 9223372036854775807 ≡ 1 (mod 6).
+		expect(parentTone('9223372036854775807')).toBe(2);
+	});
+});
+
+describe('parentsByTask', () => {
+	it('maps each task to its parent', () => {
+		const parent = { id: '9', vikunjaId: 109, title: 'Epic' };
+		expect([...parentsByTask(board([], [{ task: '2', parent }])).entries()]).toEqual([['2', parent]]);
+	});
+});
+
+describe('boardHref', () => {
+	it('links every project at /board and one at /board/{project}, encoded', () => {
+		expect(boardHref(null)).toBe('/board');
+		expect(boardHref('gordon')).toBe('/board/gordon');
+		expect(boardHref('a b/c')).toBe('/board/a%20b%2Fc');
+	});
+});
+
+describe('commandMessage', () => {
+	it('says the command was sent, or already sent', () => {
+		const t = { title: 'Fix it' };
+		expect(commandMessage('start', t, false)).toBe('Start of “Fix it” sent.');
+		expect(commandMessage('close', t, false)).toBe('Close of “Fix it” sent.');
+		expect(commandMessage('start', t, true)).toBe('Start of “Fix it” was already sent.');
+	});
+});

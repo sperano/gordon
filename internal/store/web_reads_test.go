@@ -180,6 +180,36 @@ func TestWebRelatedViewsAndEdges(t *testing.T) {
 	}
 }
 
+func TestWebFirstParents(t *testing.T) {
+	owner, web, _ := webStore(t)
+	rels := []store.TaskRelation{{Task: 102, Kind: store.RelationParent, Other: 104},
+		{Task: 102, Kind: store.RelationParent, Other: 101}, {Task: 103, Kind: store.RelationParent, Other: 105},
+		{Task: 104, Kind: store.RelationBlockedBy, Other: 105}, {Task: 106, Kind: store.RelationParent, Other: 101}}
+	var rows []store.TaskRow
+	for i := int64(101); i <= 106; i++ {
+		rows = append(rows, taskRow(i, store.StatusBacklog))
+	}
+	if _, err := owner.SyncTasks(ctx, rows, rels); err != nil {
+		t.Fatal(err)
+	}
+	g := func(v int64) int64 { return gordonID(t, owner, v) }
+	parents, err := web.FirstParents(ctx, []int64{g(101), g(102), g(103), g(104)})
+	if err != nil {
+		t.Fatal(err)
+	}
+	type pair struct{ Task, Parent int64 }
+	var got []pair
+	for _, p := range parents {
+		got = append(got, pair{p.Task, p.Parent.Row.VikunjaID})
+	}
+	// 102's lowest-id parent is 101 (synced first, so the lower id);
+	// 106 is not asked for, 104 is only blocked.
+	want := []pair{{g(102), 101}, {g(103), 105}}
+	if !reflect.DeepEqual(got, want) {
+		t.Errorf("FirstParents = %v, want %v", got, want)
+	}
+}
+
 func TestWebTaskRuns(t *testing.T) {
 	owner, web, dbURL := webStore(t)
 	inbox := accept(t, owner, "k")
@@ -245,7 +275,7 @@ func TestWebRoleReadsTheTranscript(t *testing.T) {
 	}
 }
 
-func TestWebRoleReadsOnly(t *testing.T) {
+func TestWebRoleWritesNothingElse(t *testing.T) {
 	owner, web, dbURL, name := webRole(t)
 	accept(t, owner, "k")
 	if v, err := web.SchemaVersions(ctx); err != nil || v != store.LatestVersions() {

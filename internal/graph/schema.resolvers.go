@@ -7,7 +7,19 @@ package graph
 
 import (
 	"context"
+
+	"github.com/sperano/gordon/internal/event"
 )
+
+// StartTask is the resolver for the startTask field.
+func (r *mutationResolver) StartTask(ctx context.Context, id ID, key string) (*CommandReceipt, error) {
+	return r.command(ctx, event.CommandStart, id, key)
+}
+
+// CloseTask is the resolver for the closeTask field.
+func (r *mutationResolver) CloseTask(ctx context.Context, id ID, key string) (*CommandReceipt, error) {
+	return r.command(ctx, event.CommandClose, id, key)
+}
 
 // Task is the resolver for the task field.
 func (r *queryResolver) Task(ctx context.Context, id ID) (*Task, error) {
@@ -69,6 +81,9 @@ func (r *taskResolver) RunStreams(ctx context.Context, obj *Task) ([]RunStream, 
 	return r.runStreams(ctx, obj.VikunjaID)
 }
 
+// Mutation returns MutationResolver implementation.
+func (r *Resolver) Mutation() MutationResolver { return &mutationResolver{r} }
+
 // Query returns QueryResolver implementation.
 func (r *Resolver) Query() QueryResolver { return &queryResolver{r} }
 
@@ -76,6 +91,7 @@ func (r *Resolver) Query() QueryResolver { return &queryResolver{r} }
 func (r *Resolver) Task() TaskResolver { return &taskResolver{r} }
 
 type (
-	queryResolver struct{ *Resolver }
-	taskResolver  struct{ *Resolver }
+	mutationResolver struct{ *Resolver }
+	queryResolver    struct{ *Resolver }
+	taskResolver     struct{ *Resolver }
 )
