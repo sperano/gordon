@@ -127,6 +127,13 @@ func asError(err error) (*Error, bool) {
 	return e, ok
 }
 
+// IsConflict reports a write refused with a Conflict: a name taken, or
+// an object changed since the version the write was conditional on.
+func IsConflict(err error) bool {
+	e, ok := asError(err)
+	return ok && e.Status == http.StatusConflict
+}
+
 // IsAlreadyExists reports a create refused because the name is taken.
 func IsAlreadyExists(err error) bool {
 	e, ok := asError(err)

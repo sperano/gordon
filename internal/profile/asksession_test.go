@@ -19,7 +19,8 @@ func validAsk() *AskSession {
 // TestValidateAskSessions: no session and a valid one pass.
 func TestValidateAskSessions(t *testing.T) {
 	for name, a := range map[string]*AskSession{"none": nil, "valid": validAsk(),
-		"dotted name": {Name: "ask.hollingsworth", Variant: defaultVariant}} {
+		"dotted name":     {Name: "ask.hollingsworth", Variant: defaultVariant},
+		"largest timeout": {Name: "ask", Variant: defaultVariant, TurnTimeoutSeconds: MaxAskTurnTimeoutSeconds}} {
 		if err := askConfig(a).ValidateAskSessions(); err != nil {
 			t.Errorf("%s: %v", name, err)
 		}
@@ -42,6 +43,8 @@ func TestValidateAskSessionsRefusals(t *testing.T) {
 		"name too long":    {edit(func(a *AskSession) { a.Name = strings.Repeat("a", maxSessionName+1) }), "is not a Kubernetes object name"},
 		"unknown variant":  {edit(func(a *AskSession) { a.Variant = "nobody" }), `ask_session variant "nobody" is not in variants`},
 		"negative timeout": {edit(func(a *AskSession) { a.TurnTimeoutSeconds = -1 }), "turn_timeout_seconds -1 is negative"},
+		"timeout overflows": {edit(func(a *AskSession) { a.TurnTimeoutSeconds = MaxAskTurnTimeoutSeconds + 1 }),
+			"turn_timeout_seconds 9223372037 is over 9223372036"},
 	}
 	for name, c := range cases {
 		err := askConfig(c.a).ValidateAskSessions()
@@ -57,5 +60,8 @@ func TestAskTurnTimeout(t *testing.T) {
 	}
 	if got := (AskSession{TurnTimeoutSeconds: 90}).TurnTimeout(); got != 90*time.Second {
 		t.Errorf("set %s, want 1m30s", got)
+	}
+	if got := (AskSession{TurnTimeoutSeconds: MaxAskTurnTimeoutSeconds}).TurnTimeout(); got != 9223372036*time.Second {
+		t.Errorf("largest %s, want 9223372036s, not wrapped", got)
 	}
 }

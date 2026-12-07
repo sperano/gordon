@@ -117,9 +117,9 @@ type annotationPatch struct {
 }
 
 // RequestResume asks the controller to resume the idle-suspended Session
-// s as read: the request annotation set to value, the controller's
-// times of an earlier request removed. A Session changed since s was
-// read is refused with a Conflict.
+// s as read: the request annotation set to value, the acknowledgement
+// of an earlier request and the controller's times of both removed. A
+// Session changed since s was read is refused with a Conflict.
 func (c *Client) RequestResume(ctx context.Context, s Session, value string) error {
 	return c.patchAnnotations(ctx, s, map[string]*string{ResumeRequestAnnotation: &value,
 		resumeRequestTimeAnnotation: nil, ResumeAckAnnotation: nil, resumeAckTimeAnnotation: nil})

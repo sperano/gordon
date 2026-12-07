@@ -79,7 +79,7 @@ func (c *Client) exec(ctx context.Context, pod, container string, command []stri
 	conn, resp, err := websocket.Dial(ctx, u, &websocket.DialOptions{HTTPClient: c.HTTP, HTTPHeader: h,
 		Subprotocols: []string{ExecProtocolV5, ExecProtocolV4}})
 	if err != nil {
-		e := &Error{Op: opExec, Sent: true, Err: err}
+		e := &Error{Op: opExec, Sent: !dialError(err), Err: err}
 		if resp != nil {
 			e.Status = resp.StatusCode
 		}

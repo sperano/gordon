@@ -16,16 +16,49 @@ import (
 // resume, once, and the ask waits for it; nothing is dialed.
 func TestAskResumesAnIdleSession(t *testing.T) {
 	h := newHarness(idleSession(), &fakeRuntime{})
-	expectDeferred(t, h.ex.Execute(context.Background(), askAction(t)), errResuming)
+	expectDeferred(t, h.ex.Execute(context.Background(), askAction(t)), errResuming, LimitSession)
 	if !reflect.DeepEqual(h.kelos.resumes, []string{"resume-1"}) {
 		t.Errorf("resumes %v, want one", h.kelos.resumes)
 	}
 	requested := idleSession()
 	requested.Metadata.Annotations = map[string]string{kelos.ResumeRequestAnnotation: "resume-0"}
 	h.kelos.session = requested
-	expectDeferred(t, h.ex.Execute(context.Background(), askAction(t)), errResuming)
+	expectDeferred(t, h.ex.Execute(context.Background(), askAction(t)), errResuming, LimitSession)
 	if len(h.kelos.resumes) != 1 || len(h.dialed) != 0 {
 		t.Errorf("resumes %v, dialed %v; want no second request, nothing dialed", h.kelos.resumes, h.dialed)
+	}
+}
+
+// TestAskResumesAgainAfterAnAcknowledgedResume: the request and its
+// acknowledgement of an earlier resume stay on the Session; its next
+// idle suspension gets a request of its own.
+func TestAskResumesAgainAfterAnAcknowledgedResume(t *testing.T) {
+	s := idleSession()
+	s.Metadata.Annotations = map[string]string{kelos.ResumeRequestAnnotation: "resume-0",
+		kelos.ResumeAckAnnotation: "resume-0"}
+	h := newHarness(s, &fakeRuntime{})
+	expectDeferred(t, h.ex.Execute(context.Background(), askAction(t)), errResuming, LimitSession)
+	if !reflect.DeepEqual(h.kelos.resumes, []string{"resume-1"}) || len(h.dialed) != 0 {
+		t.Errorf("resumes %v, dialed %v; want a new request, nothing dialed", h.kelos.resumes, h.dialed)
+	}
+}
+
+// TestAskResumeRace: a resume write that lost a race with another write
+// to the Session (a Conflict) defers the ask, to read it again.
+func TestAskResumeRace(t *testing.T) {
+	unacked := readySession()
+	unacked.Metadata.Annotations = map[string]string{kelos.ResumeRequestAnnotation: "r"}
+	conflict := &kelos.Error{Op: "patch-session", Status: http.StatusConflict, Reason: "Conflict"}
+	for name, s := range map[string]kelos.Session{"request": idleSession(), "acknowledgement": unacked} {
+		t.Run(name, func(t *testing.T) {
+			h := newHarness(s, &fakeRuntime{})
+			h.kelos.patchErr = conflict
+			expectDeferred(t, h.ex.Execute(context.Background(), askAction(t)), errResuming, LimitSession)
+			if len(h.kelos.resumes)+h.kelos.acks != 1 || len(h.dialed) != 0 {
+				t.Errorf("resumes %v, acks %d, dialed %v; want one write, nothing dialed", h.kelos.resumes,
+					h.kelos.acks, h.dialed)
+			}
+		})
 	}
 }
 
@@ -60,7 +93,7 @@ func TestAskSessionNotReady(t *testing.T) {
 			s := readySession()
 			edit(&s)
 			h := newHarness(s, &fakeRuntime{})
-			expectDeferred(t, h.ex.Execute(context.Background(), askAction(t)), errNotReady)
+			expectDeferred(t, h.ex.Execute(context.Background(), askAction(t)), errNotReady, LimitSession)
 			if len(h.dialed) != 0 || len(h.kelos.resumes) != 0 {
 				t.Errorf("dialed %v, resumes %v", h.dialed, h.kelos.resumes)
 			}

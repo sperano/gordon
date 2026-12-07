@@ -1135,8 +1135,10 @@ The model-free commands. A start, a cancel and a close decide their
 runs from the task row's status and the ledger, as the Kanban drag does
 (a card moved into Doing is a start, back to the backlog a cancel,
 marked done a close); the others are the writes of a Gordon action (an
-existing one, or `create-subtask`'s own), so the family that action
-belongs to, if any, does the rest from the update it causes:
+existing one, or `create-subtask`'s or `ask`'s own), so the family that
+action belongs to, if any, does the rest from the update it causes
+(`ask`'s `ask-session` belongs to none: it records its reply itself, see
+"Ask lane"):
 
 | Command | Does | Then |
 | --- | --- | --- |
@@ -1345,7 +1347,8 @@ command (see "Task commands") from its project's warm Kelos Session: a
 
 `name` is the Session's (a Kubernetes object name), `variant` an agent
 variant, the author of the replies, and `turn_timeout_seconds` how long
-one ask's turn may run (default 1800; negative refused). A project
+one ask's turn may run (default 1800; negative or over 9223372036, the
+longest duration in seconds, refused). A project
 without `ask_session` refuses asks (`ask-lane-off`); the worker refuses
 to start on an invalid one. The Session itself (worker, credentials,
 Workspace, PVC, idle policy) is deployed with Kelos, not by Gordon: its
@@ -1362,10 +1365,12 @@ key>`. Each attempt:
 1. Reads the Session. Idle-suspended by its policy, it is asked to
    resume (the controller's `kelos.dev/session-idle-resume-request`
    annotation, as `kelos session connect` sets it, conditional on the
-   version read) and the ask deferred; pending or without a pod, it is
+   version read; a new value when the one there is an earlier resume's,
+   acknowledged) and the ask deferred; pending or without a pod, it is
    deferred; resumed, its request is acknowledged (which starts its next
-   idle period). Suspended by its spec, failed or missing, the attempt
-   fails and is retried.
+   idle period). A resume write that lost a race (a Conflict: the
+   Session changed since it was read) defers the ask too. Suspended by
+   its spec, failed or missing, the attempt fails and is retried.
 2. Execs `/kelos/bin/kelos-session-runtime client` in the pod's
    `kelos-agent` container (the API server's websocket exec,
    `v5.channel.k8s.io`, or `v4`) and, holding the Session's target lock,
@@ -1378,8 +1383,10 @@ key>`. Each attempt:
    `Ask from the owner on task <id> "<title>" (project <name>):`, a blank
    line, then the text.
 3. Waits for the turn's end, at most 45 seconds and 10 seconds short of
-   the attempt's deadline (half of `GORDON_LEASE_TTL`): a turn still
-   running defers the ask, which looks again after
+   the attempt's deadline (half of `GORDON_LEASE_TTL`); the same wait
+   bounds the exec's connection, the wait for the target lock and the
+   journal replay. A turn still running, or a wait that ran out before
+   the exec connected, defers the ask, which looks again after
    `GORDON_KELOS_BUSY_DELAY`, without counting an attempt. A started turn
    past `turn_timeout_seconds` (from the time the runtime recorded the
    message) is interrupted.

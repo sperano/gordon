@@ -142,10 +142,23 @@ func TestExecRefused(t *testing.T) {
 	c := &kelos.Client{BaseURL: srv.URL, Namespace: ns, HTTP: srv.Client(), Observe: o.observe}
 	_, err := c.Exec(context.Background(), "p", "kelos-agent", []string{"x"})
 	var e *kelos.Error
-	if !errors.As(err, &e) || e.Op != "exec" || e.Status != http.StatusForbidden || !kelos.IsRefused(err) {
+	if !errors.As(err, &e) || e.Op != "exec" || e.Status != http.StatusForbidden || !e.Sent || !kelos.IsRefused(err) {
 		t.Fatalf("err %v, want a refused exec", err)
 	}
 	if o.list() != "exec=refused" {
 		t.Errorf("observed %s", o.list())
+	}
+}
+
+// TestExecUnreachable: an API server that cannot be reached never got
+// the exec: the failure is not sent, so not ambiguous.
+func TestExecUnreachable(t *testing.T) {
+	srv := httptest.NewServer(http.NotFoundHandler())
+	srv.Close()
+	c := &kelos.Client{BaseURL: srv.URL, Namespace: ns, HTTP: &http.Client{}}
+	_, err := c.Exec(context.Background(), "p", "kelos-agent", []string{"x"})
+	var e *kelos.Error
+	if !errors.As(err, &e) || e.Op != "exec" || e.Sent || e.Status != 0 || kelos.IsAmbiguous(err) {
+		t.Fatalf("err %v, want an exec not sent", err)
 	}
 }

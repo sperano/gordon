@@ -6,6 +6,8 @@ import (
 	"io"
 	"net/http"
 	"net/http/httptest"
+	"os"
+	"path/filepath"
 	"reflect"
 	"testing"
 
@@ -18,8 +20,11 @@ type sessionRequest struct {
 	body                            map[string]any
 }
 
+// sessionToken is the bearer token the Session tests' client reads.
+const sessionToken = "s3ssion-token"
+
 // sessionServer answers every request with status and body, and records
-// what it got.
+// what it got; the client sends sessionToken.
 func sessionServer(t *testing.T, status int, body string) (*kelos.Client, *[]sessionRequest, *observed) {
 	t.Helper()
 	var got []sessionRequest
@@ -41,8 +46,13 @@ func sessionServer(t *testing.T, status int, body string) (*kelos.Client, *[]ses
 		_, _ = io.WriteString(w, body)
 	}))
 	t.Cleanup(srv.Close)
+	token := filepath.Join(t.TempDir(), "token")
+	if err := os.WriteFile(token, []byte(sessionToken+"\n"), 0o600); err != nil {
+		t.Fatal(err)
+	}
 	o := &observed{}
-	return &kelos.Client{BaseURL: srv.URL, Namespace: ns, HTTP: srv.Client(), Observe: o.observe}, &got, o
+	return &kelos.Client{BaseURL: srv.URL, Namespace: ns, HTTP: srv.Client(), TokenFile: token, Observe: o.observe},
+		&got, o
 }
 
 const sessionPath = "/apis/kelos.dev/v1alpha2/namespaces/kelos-agents/sessions/ask-gordon"
@@ -59,7 +69,8 @@ func TestGetSession(t *testing.T) {
 		s.ResumeRequest() != "r1" || s.ResumeAcknowledged() || s.SuspendedBySpec() || s.IdleSuspended() {
 		t.Errorf("session %+v", s)
 	}
-	if len(*got) != 1 || (*got)[0].method != http.MethodGet || (*got)[0].path != sessionPath {
+	if len(*got) != 1 || (*got)[0].method != http.MethodGet || (*got)[0].path != sessionPath ||
+		(*got)[0].auth != "Bearer "+sessionToken {
 		t.Errorf("requests %+v", *got)
 	}
 	if o.list() != "get-session=ok" {
@@ -87,7 +98,7 @@ func TestRequestResume(t *testing.T) {
 		t.Fatal(err)
 	}
 	want := sessionRequest{method: http.MethodPatch, path: sessionPath, contentType: "application/merge-patch+json",
-		body: map[string]any{"metadata": map[string]any{"resourceVersion": "42", "annotations": map[string]any{
+		auth: "Bearer " + sessionToken, body: map[string]any{"metadata": map[string]any{"resourceVersion": "42", "annotations": map[string]any{
 			"kelos.dev/session-idle-resume-request":              "r2",
 			"kelos.dev/session-idle-resume-request-time":         nil,
 			"kelos.dev/session-idle-resume-acknowledgement":      nil,
@@ -122,8 +133,27 @@ func TestAcknowledgeResume(t *testing.T) {
 func TestPatchSessionConflict(t *testing.T) {
 	c, _, _ := sessionServer(t, http.StatusConflict, `{"reason":"Conflict","message":"the object has been modified"}`)
 	err := c.RequestResume(context.Background(), kelos.Session{Metadata: kelos.Metadata{Name: "ask-gordon"}}, "r")
-	if e, ok := err.(*kelos.Error); !ok || e.Status != http.StatusConflict || e.Reason != "Conflict" {
+	if e, ok := err.(*kelos.Error); !ok || e.Status != http.StatusConflict || e.Reason != "Conflict" ||
+		!kelos.IsConflict(err) || kelos.IsAlreadyExists(err) {
 		t.Fatalf("err %v, want a 409 Conflict", err)
+	}
+}
+
+func TestIsConflict(t *testing.T) {
+	cases := map[string]struct {
+		err  error
+		want bool
+	}{
+		"conflict":       {&kelos.Error{Status: http.StatusConflict, Reason: "Conflict"}, true},
+		"already exists": {&kelos.Error{Status: http.StatusConflict, Reason: kelos.ReasonAlreadyExists}, true},
+		"not found":      {&kelos.Error{Status: http.StatusNotFound}, false},
+		"other error":    {io.EOF, false},
+		"none":           {nil, false},
+	}
+	for name, c := range cases {
+		if got := kelos.IsConflict(c.err); got != c.want {
+			t.Errorf("%s: %v, want %v", name, got, c.want)
+		}
 	}
 }
 

@@ -85,6 +85,7 @@ var (
 	errNotReady = errors.New("session not ready")
 	errBusy     = errors.New("session busy with another turn")
 	errRunning  = errors.New("turn still running")
+	errNoTime   = errors.New("no time left to reach the session")
 )
 
 // ask is a decoded ask-session action.
@@ -149,9 +150,11 @@ func (e *Executor) ready(ctx context.Context, name string) (kelos.Session, error
 	case s.SuspendedBySpec():
 		return s, fmt.Errorf("session %s is suspended by its spec", name)
 	case s.IdleSuspended():
-		if s.ResumeRequest() == "" {
+		// An acknowledged request is an earlier resume, done: this
+		// suspension needs a request of its own.
+		if s.ResumeRequest() == "" || s.ResumeAcknowledged() {
 			if err := e.Kelos.RequestResume(ctx, s, e.newID()); err != nil {
-				return s, fmt.Errorf("requesting session %s resume: %w", name, err)
+				return s, e.patchErr(err, "requesting session %s resume: %w", name)
 			}
 		}
 		return s, worker.Deferred(errResuming, LimitSession, e.BusyDelay)
@@ -162,34 +165,46 @@ func (e *Executor) ready(ctx context.Context, name string) (kelos.Session, error
 	}
 	if s.ResumeRequest() != "" && !s.ResumeAcknowledged() {
 		if err := e.Kelos.AcknowledgeResume(ctx, s); err != nil {
-			return s, fmt.Errorf("acknowledging session %s resume: %w", name, err)
+			return s, e.patchErr(err, "acknowledging session %s resume: %w", name)
 		}
 	}
 	return s, nil
 }
 
+// patchErr defers an ask whose resume write lost a race (the Session
+// changed since it was read: another ask, the controller), to read it
+// again; any other failure is wrapped with format.
+func (e *Executor) patchErr(err error, format, name string) error {
+	if kelos.IsConflict(err) {
+		return worker.Deferred(errResuming, LimitSession, e.BusyDelay)
+	}
+	return fmt.Errorf(format, name, err)
+}
+
 // converse posts the message unless the runtime has it already, waits
-// for its turn's end and records the reply.
+// for its turn's end and records the reply. The lock covers the journal
+// check and the send (a check-then-act), both bounded by the attempt's
+// wait, which also bounds the wait for the lock.
 func (e *Executor) converse(ctx context.Context, target string, q ask, s kelos.Session) error {
 	waitCtx, cancel := context.WithDeadline(ctx, e.waitUntil(ctx))
 	defer cancel()
 	stream, err := e.Dial(waitCtx, s.Status.PodName)
 	if err != nil {
-		return fmt.Errorf("connecting to session %s: %w", q.session, err)
+		return e.waitErr(waitCtx, fmt.Errorf("connecting to session %s: %w", q.session, err), errNoTime)
 	}
 	defer stream.Close() //nolint:errcheck // the turn's outcome is read already
 	rt := newRuntime(stream)
 	var t *turn
-	err = e.Store.WithTargetLock(ctx, target, func(context.Context) error {
+	err = e.Store.WithTargetLock(waitCtx, target, func(context.Context) error {
 		var err error
 		t, err = e.post(rt, q)
 		return err
 	})
 	if err != nil {
-		return e.waitErr(waitCtx, err)
+		return e.waitErr(waitCtx, err, errRunning)
 	}
 	if err := e.await(rt, t, q); err != nil {
-		return e.waitErr(waitCtx, err)
+		return e.waitErr(waitCtx, err, errRunning)
 	}
 	return e.record(ctx, q, t)
 }
@@ -233,23 +248,24 @@ func (e *Executor) overdue(t *turn, spec route.AskSpec) bool {
 		e.now().Sub(*t.at) > time.Duration(spec.TurnTimeoutSeconds)*time.Second
 }
 
-// waitErr defers an ask whose wait ran out with its turn still going;
-// any other error is returned as is.
-func (e *Executor) waitErr(waitCtx context.Context, err error) error {
+// waitErr defers an ask whose wait ran out, as reason (its turn still
+// going, or no time left to connect); any other error is returned as is.
+func (e *Executor) waitErr(waitCtx context.Context, err, reason error) error {
 	if waitCtx.Err() != nil {
-		return worker.Deferred(errRunning, "", e.BusyDelay)
+		return worker.Deferred(reason, "", e.BusyDelay)
 	}
 	return err
 }
 
-// record appends the turn's reply to the task's transcript.
+// record appends the turn's reply to the task's transcript; a turn that
+// said nothing gets a note with its end.
 func (e *Executor) record(ctx context.Context, q ask, t *turn) error {
 	detail, body := ReplyDetail, t.reply()
 	if t.status != StatusCompleted {
 		detail += " " + t.status
-		if body == "" {
-			body = fmt.Sprintf("(no reply: the session's turn ended %s)", t.status)
-		}
+	}
+	if body == "" {
+		body = fmt.Sprintf("(no reply: the session's turn ended %s)", t.status)
 	}
 	return e.Store.RecordAskReply(ctx, store.TranscriptEntry{TaskID: q.spec.Task, Key: q.key,
 		Source: store.SourceGordon, Kind: store.KindAgentReply, Author: q.spec.Variant, Detail: detail,
@@ -267,18 +283,25 @@ func Message(spec route.AskSpec) string {
 		spec.Text)
 }
 
-// waitUntil is when this attempt stops waiting for the turn.
+// waitUntil is when this attempt stops waiting for the turn. It is on
+// the real clock, which ctx's deadline is on.
 func (e *Executor) waitUntil(ctx context.Context) time.Time {
-	maxWait, margin := e.MaxWait, e.Margin
+	d, ok := ctx.Deadline()
+	return waitDeadline(time.Now(), d, ok, e.MaxWait, e.Margin)
+}
+
+// waitDeadline is now plus maxWait, clipped to margin before deadline
+// when the attempt has one; a zero maxWait or margin takes its default.
+func waitDeadline(now, deadline time.Time, hasDeadline bool, maxWait, margin time.Duration) time.Time {
 	if maxWait <= 0 {
 		maxWait = DefaultMaxWait
 	}
 	if margin <= 0 {
 		margin = DefaultMargin
 	}
-	until := time.Now().Add(maxWait)
-	if d, ok := ctx.Deadline(); ok && d.Add(-margin).Before(until) {
-		until = d.Add(-margin)
+	until := now.Add(maxWait)
+	if hasDeadline && deadline.Add(-margin).Before(until) {
+		until = deadline.Add(-margin)
 	}
 	return until
 }

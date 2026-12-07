@@ -96,11 +96,12 @@ func expectEntries(t *testing.T, s *fakeStore, want ...store.TranscriptEntry) {
 	}
 }
 
-// expectDeferred checks err holds the ask back as reason, for BusyDelay.
-func expectDeferred(t *testing.T, err error, reason error) {
+// expectDeferred checks err holds the ask back as reason, under limit,
+// for BusyDelay.
+func expectDeferred(t *testing.T, err error, reason error, limit string) {
 	t.Helper()
-	if !errors.Is(err, reason) || worker.IsPermanent(err) || err.Error() != "deferred: "+reason.Error() {
-		t.Fatalf("err %v, want deferred %v", err, reason)
+	if err != worker.Deferred(reason, limit, busyDelay) {
+		t.Fatalf("err %#v, want deferred %v under %q for %s", err, reason, limit, busyDelay)
 	}
 }
 
@@ -121,8 +122,9 @@ func TestAskPostedAndAnswered(t *testing.T) {
 		t.Errorf("requests %+v\nwant %+v", rt.requests, wantReqs)
 	}
 	expectEntries(t, h.store, reply("ask", "First.\n\nSecond."))
-	if want := []string{"kelos-session/kelos-agents/ask-gordon"}; !reflect.DeepEqual(h.store.locks, want) {
-		t.Errorf("locks %v, want %v", h.store.locks, want)
+	if want := []string{"kelos-session/kelos-agents/ask-gordon"}; !reflect.DeepEqual(h.store.locks, want) ||
+		!reflect.DeepEqual(h.store.lockDeadlines, []bool{true}) {
+		t.Errorf("locks %v, bounded %v; want %v, bounded", h.store.locks, h.store.lockDeadlines, want)
 	}
 	if !reflect.DeepEqual(h.dialed, []string{podName}) || !rt.closed {
 		t.Errorf("dialed %v, closed %v", h.dialed, rt.closed)
@@ -181,7 +183,7 @@ func TestAskWaitsForABusySession(t *testing.T) {
 		t.Run(name, func(t *testing.T) {
 			rt := &fakeRuntime{journal: journal, onMessage: func(request) []event { panic("posted") }}
 			h := newHarness(readySession(), rt)
-			expectDeferred(t, h.ex.Execute(context.Background(), askAction(t)), errBusy)
+			expectDeferred(t, h.ex.Execute(context.Background(), askAction(t)), errBusy, LimitSession)
 			expectEntries(t, h.store)
 		})
 	}
@@ -209,7 +211,7 @@ func TestAskTurnNotDone(t *testing.T) {
 	h := newHarness(readySession(), rt)
 	h.ex.MaxWait = time.Nanosecond
 	err := h.ex.Execute(context.Background(), askAction(t))
-	expectDeferred(t, err, errRunning)
+	expectDeferred(t, err, errRunning, "")
 	expectEntries(t, h.store)
 }
 
@@ -257,7 +259,11 @@ func TestAskTurnEndedOtherwise(t *testing.T) {
 	}{
 		"failed with text": {answer("turn-2", "failed"), reply("ask failed", "First.\n\nSecond.")},
 		"failed silently":  {silent, reply("ask failed", "(no reply: the session's turn ended failed)")},
-		"removed":          {removed, reply("ask removed", "(no reply: the session's turn ended removed)")},
+		"completed silently": {func(r request) []event {
+			return []event{{Type: evUserMessage, RequestID: r.RequestID, TurnID: "turn-2"}, {Type: evTurnStarted, TurnID: "turn-2"},
+				{Type: "tool.started", TurnID: "turn-2"}, {Type: evTurnCompleted, TurnID: "turn-2", Status: StatusCompleted}}
+		}, reply("ask", "(no reply: the session's turn ended completed)")},
+		"removed": {removed, reply("ask removed", "(no reply: the session's turn ended removed)")},
 	}
 	for name, c := range cases {
 		t.Run(name, func(t *testing.T) {
@@ -291,15 +297,25 @@ func TestAskOverdueTurnInterrupted(t *testing.T) {
 	expectEntries(t, h.store, reply("ask interrupted", "Looking."))
 }
 
-// TestAskNotOverdue: a turn within its timeout, or not started, is left
-// running.
+// TestAskNotOverdue: a turn within its timeout, not started, without a
+// start time, or with no timeout, is left running.
 func TestAskNotOverdue(t *testing.T) {
 	for name, c := range map[string]struct {
-		started bool
-		after   time.Duration
-	}{"within its timeout": {true, 600 * time.Second}, "not started": {false, time.Hour}} {
+		started, stamped bool
+		timeout          int
+		after            time.Duration
+	}{
+		"within its timeout": {true, true, 600, 600 * time.Second},
+		"not started":        {false, true, 600, time.Hour},
+		"no start time":      {true, false, 600, time.Hour},
+		"no timeout":         {true, true, 0, time.Hour},
+	} {
 		t.Run(name, func(t *testing.T) {
-			journal := []event{{Type: evUserMessage, RequestID: requestID, TurnID: "turn-2", Timestamp: &at}}
+			msg := event{Type: evUserMessage, RequestID: requestID, TurnID: "turn-2"}
+			if c.stamped {
+				msg.Timestamp = &at
+			}
+			journal := []event{msg}
 			if c.started {
 				journal = append(journal, event{Type: evTurnStarted, TurnID: "turn-2"})
 			}
@@ -307,10 +323,92 @@ func TestAskNotOverdue(t *testing.T) {
 			h := newHarness(readySession(), rt)
 			h.ex.MaxWait = time.Nanosecond
 			h.ex.Now = func() time.Time { return at.Add(c.after) }
-			expectDeferred(t, h.ex.Execute(context.Background(), askAction(t)), errRunning)
+			a := askAction(t)
+			if c.timeout != spec.TurnTimeoutSeconds {
+				a = askActionWith(t, func(s *route.AskSpec) { s.TurnTimeoutSeconds = c.timeout })
+			}
+			expectDeferred(t, h.ex.Execute(context.Background(), a), errRunning, "")
 			if len(rt.requests) != 1 {
 				t.Errorf("requests %+v, want no interrupt", rt.requests)
 			}
 		})
+	}
+}
+
+// askActionWith is askAction with spec edited.
+func askActionWith(t *testing.T, edit func(*route.AskSpec)) action.Action {
+	t.Helper()
+	s := spec
+	edit(&s)
+	raw, err := json.Marshal(s)
+	if err != nil {
+		t.Fatal(err)
+	}
+	a := askAction(t)
+	a.Detail = string(raw)
+	return a
+}
+
+// TestAskKeyLookupFails: a failed reply lookup is retried, before the
+// Session is read.
+func TestAskKeyLookupFails(t *testing.T) {
+	h := newHarness(idleSession(), &fakeRuntime{})
+	h.store.keyErr = errDown
+	if err := h.ex.Execute(context.Background(), askAction(t)); err != errDown {
+		t.Errorf("Execute: %v, want the store's", err)
+	}
+	if ok, err := h.ex.Recover(context.Background(), askAction(t)); ok || err != errDown {
+		t.Errorf("Recover = %v, %v; want the store's", ok, err)
+	}
+	if len(h.dialed) != 0 || len(h.kelos.resumes) != 0 {
+		t.Errorf("dialed %v, resumes %v; want nothing", h.dialed, h.kelos.resumes)
+	}
+}
+
+// TestAskLockFails: a lock not taken posts nothing and is retried.
+func TestAskLockFails(t *testing.T) {
+	rt := &fakeRuntime{onMessage: func(request) []event { panic("posted") }}
+	h := newHarness(readySession(), rt)
+	h.store.lockErr = errDown
+	if err := h.ex.Execute(context.Background(), askAction(t)); err != errDown {
+		t.Fatalf("err %v, want the store's", err)
+	}
+	if len(rt.requests) != 0 {
+		t.Errorf("requests %+v, want none", rt.requests)
+	}
+	expectEntries(t, h.store)
+}
+
+// TestAskNoTimeToConnect: an attempt whose wait ran out before it could
+// connect (its deadline within the margin) is deferred, not failed.
+func TestAskNoTimeToConnect(t *testing.T) {
+	h := newHarness(readySession(), &fakeRuntime{})
+	h.ex.Margin = time.Hour
+	h.ex.Dial = func(ctx context.Context, _ string) (Stream, error) { return nil, ctx.Err() }
+	ctx, cancel := context.WithTimeout(context.Background(), time.Minute)
+	defer cancel()
+	expectDeferred(t, h.ex.Execute(ctx, askAction(t)), errNoTime, "")
+}
+
+// TestWaitDeadline: an attempt waits MaxWait, clipped to Margin before
+// its deadline; zero values take the defaults.
+func TestWaitDeadline(t *testing.T) {
+	cases := map[string]struct {
+		deadline        time.Time
+		hasDeadline     bool
+		maxWait, margin time.Duration
+		want            time.Time
+	}{
+		"defaults, no deadline":    {time.Time{}, false, 0, 0, at.Add(DefaultMaxWait)},
+		"max wait, no deadline":    {time.Time{}, false, time.Minute, time.Second, at.Add(time.Minute)},
+		"clipped to the deadline":  {at.Add(20 * time.Second), true, time.Minute, 10 * time.Second, at.Add(10 * time.Second)},
+		"default margin":           {at.Add(20 * time.Second), true, time.Minute, 0, at.Add(20*time.Second - DefaultMargin)},
+		"deadline past the wait":   {at.Add(time.Hour), true, time.Minute, 10 * time.Second, at.Add(time.Minute)},
+		"deadline within a margin": {at.Add(5 * time.Second), true, time.Minute, 10 * time.Second, at.Add(-5 * time.Second)},
+	}
+	for name, c := range cases {
+		if got := waitDeadline(at, c.deadline, c.hasDeadline, c.maxWait, c.margin); !got.Equal(c.want) {
+			t.Errorf("%s: %s, want %s", name, got, c.want)
+		}
 	}
 }
