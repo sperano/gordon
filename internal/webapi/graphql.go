@@ -37,7 +37,7 @@ const (
 // cross-origin JSON POST needs a CORS preflight, which nothing answers),
 // with introspection for the client's tooling and the complexity bound.
 func newGraphQL(c Config) http.Handler {
-	r := &graph.Resolver{Store: c.Store, Projects: c.Projects}
+	r := &graph.Resolver{Store: c.Store, Routing: c.Routing}
 	srv := handler.New(graph.NewExecutableSchema(graph.NewConfig(r)))
 	srv.AddTransport(transport.POST{})
 	srv.Use(extension.Introspection{})

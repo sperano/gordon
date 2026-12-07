@@ -168,6 +168,10 @@ type State struct {
 	// settings, read only for a start command (Reads.ProjectDefaults);
 	// "" when unread or unset.
 	DefaultAgent string `json:"default_agent,omitempty"`
+	// Defaults are the settings of a create-task's project, read only
+	// for one (Reads.NewTaskDefaults): nil when unread, empty for a
+	// project without settings.
+	Defaults *ProjectDefaults `json:"defaults,omitempty"`
 	// Steps are the task's post-merge steps, read for a configured
 	// task's update, a merge-close and a run-steps command; nil unread.
 	Steps *Steps `json:"steps,omitempty"`

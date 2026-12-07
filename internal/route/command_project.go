@@ -2,18 +2,170 @@ package route
 
 import (
 	"encoding/json"
+	"slices"
 
 	"github.com/sperano/gordon/internal/action"
 	"github.com/sperano/gordon/internal/event"
 	"github.com/sperano/gordon/internal/notice"
+	"github.com/sperano/gordon/internal/profile"
 	"github.com/sperano/gordon/internal/run"
 )
 
+// Refusals of a create-task's typed fields (ReasonUnknownAgent and
+// ReasonAskOff are the others).
+const (
+	// ReasonNoDefaultAgent refuses a create-task naming no agent in a
+	// project that has no default one.
+	ReasonNoDefaultAgent = "no-default-agent"
+	// ReasonUnknownEffort refuses an effort the task's agent does not take.
+	ReasonUnknownEffort = "unknown-effort"
+)
+
+// What a create-task does once its task is created (NewTaskSpec.Then).
+const (
+	// ThenStart queues the task's start: its run reads the description.
+	ThenStart = "start"
+	// ThenAsk queues the description as the task's first ask-lane message.
+	ThenAsk = "ask"
+)
+
+// ProjectDefaults are a project's settings a create-task falls back on
+// (store.ProjectSettings): empty for a project without a settings row.
+type ProjectDefaults struct {
+	Agent  string `json:"agent,omitempty"`
+	Mode   string `json:"mode,omitempty"`
+	Effort string `json:"effort,omitempty"`
+}
+
+// NewTaskRelation is a relation of a created task: Vikunja's relation
+// kind and the other task's Vikunja id.
+type NewTaskRelation struct {
+	Kind  string `json:"kind"`
+	Other int64  `json:"other"`
+}
+
+// NewTaskSpec is a create-task action's detail: the task as decided,
+// every default resolved. A detail holding only a title and a
+// description (a SubtaskSpec) is a task with no typed field.
+type NewTaskSpec struct {
+	Title string `json:"title"`
+	// Description is the description rendered to HTML.
+	Description string `json:"description"`
+	// Project is the project's name, the task row's.
+	Project string `json:"project,omitempty"`
+	// Agent is the agent variant assigned to the task; Mode one of
+	// event.NewTaskModes; Effort the task row's effort ("" for the
+	// agent's own).
+	Agent  string `json:"agent,omitempty"`
+	Mode   string `json:"mode,omitempty"`
+	Effort string `json:"effort,omitempty"`
+	// Labels are the Vikunja labels the task carries: the discuss label
+	// of a discuss task and its flags', which the task sync reads back.
+	Labels    []string          `json:"labels,omitempty"`
+	Relations []NewTaskRelation `json:"relations,omitempty"`
+	// Then is what follows the creation: "", ThenStart or ThenAsk, whose
+	// message is Message (Markdown).
+	Then    string `json:"then,omitempty"`
+	Message string `json:"message,omitempty"`
+}
+
+// NewTask resolves a create-task's task in proj against the trusted
+// configuration: what the command leaves out takes d's default (the
+// configuration's agent without one). reason is why it is refused, ""
+// for a task that can be created.
+func (r Router) NewTask(proj profile.Project, d ProjectDefaults, n event.CommandNewTask) (spec NewTaskSpec, reason string) {
+	spec = NewTaskSpec{Title: n.Title, Description: notice.Markdown(n.Description), Project: proj.Name}
+	spec.Mode = newTaskMode(proj, d, n)
+	spec.Agent, spec.Effort = r.newTaskAgent(proj, d, n)
+	variant, known := r.Config.Variants[spec.Agent]
+	switch {
+	case spec.Agent == "":
+		return spec, ReasonNoDefaultAgent
+	case !known:
+		return spec, ReasonUnknownAgent
+	case spec.Effort != "" && !slices.Contains(r.Config.Runners[variant.Runner].Efforts, spec.Effort):
+		return spec, ReasonUnknownEffort
+	case spec.Mode == event.NewTaskAsk && proj.AskSession == nil:
+		return spec, ReasonAskOff
+	}
+	spec.Labels = r.newTaskLabels(spec.Mode, n)
+	for _, rel := range n.Relations {
+		spec.Relations = append(spec.Relations, NewTaskRelation{Kind: rel.Kind.VikunjaKind(), Other: rel.Other})
+	}
+	if n.Send {
+		spec.Then, spec.Message = newTaskThen(spec.Mode, n)
+	}
+	return spec, ""
+}
+
+// newTaskAgent is the task's agent and effort: the command's, else the
+// project's default agent (the configuration's without settings) and,
+// for that agent only, its default effort: another agent's effort is
+// its own.
+func (r Router) newTaskAgent(proj profile.Project, d ProjectDefaults, n event.CommandNewTask) (agent, effort string) {
+	fallback := d.Agent
+	if fallback == "" {
+		fallback = proj.AutoAssignVariant
+	}
+	if fallback == "" {
+		fallback = r.Config.DefaultVariant
+	}
+	agent, effort = n.Agent, n.Effort
+	if agent == "" {
+		agent = fallback
+	}
+	if effort == "" && agent == d.Agent {
+		effort = d.Effort
+	}
+	return agent, effort
+}
+
+// newTaskMode is the task's mode: the command's, else the project's
+// default, else do; a default of ask in a project without an ask session
+// is do.
+func newTaskMode(proj profile.Project, d ProjectDefaults, n event.CommandNewTask) string {
+	switch {
+	case n.Mode != "":
+		return n.Mode
+	case d.Mode == event.NewTaskAsk && proj.AskSession == nil, !slices.Contains(event.NewTaskModes, d.Mode):
+		return event.NewTaskDo
+	}
+	return d.Mode
+}
+
+// newTaskLabels are the labels of a task of mode with n's flags.
+func (r Router) newTaskLabels(mode string, n event.CommandNewTask) []string {
+	var labels []string
+	if mode == event.NewTaskDiscuss {
+		labels = append(labels, r.Config.Policy.DiscussLabel)
+	}
+	if n.Local {
+		labels = append(labels, LocalLabel)
+	}
+	if n.ManualSteps {
+		labels = append(labels, ManualStepsLabel)
+	}
+	return labels
+}
+
+// newTaskThen is what a sent task's creation is followed by: in ask mode
+// its description as an ask (its title without one), else its start.
+func newTaskThen(mode string, n event.CommandNewTask) (then, message string) {
+	if mode != event.NewTaskAsk {
+		return ThenStart, ""
+	}
+	if n.Description != "" {
+		return ThenAsk, n.Description
+	}
+	return ThenAsk, n.Title
+}
+
 // projectCommand routes a command on a project (event.CommandProject):
-// a create-task, decided from the trusted configuration alone (no
-// upstream read: the task does not exist yet). The task sync adds the
-// created task's row.
-func (r Router) projectCommand(ev event.Event, led Ledger) Decision {
+// a create-task, decided from the trusted configuration and the
+// project's settings (no upstream read: the task does not exist yet).
+// The created task's row is written by its action, then kept by the
+// task sync.
+func (r Router) projectCommand(ev event.Event, st State, led Ledger) Decision {
 	if led.HandledRequest(ev.RequestKey) {
 		return Decision{Outcome: Duplicate, Reason: ReasonRequestHandled}
 	}
@@ -22,21 +174,28 @@ func (r Router) projectCommand(ev event.Event, led Ledger) Decision {
 	if !ok {
 		return Decision{Outcome: Ignore, Reason: ReasonProjectNotConfigured}
 	}
+	if st.Defaults == nil {
+		return Decision{Outcome: Retry, Reason: ReasonStateUnavailable}
+	}
 	fd := r.family(run.TaskCommand, proj.Name)
-	fd.Outcome, fd.Actions = Act, []action.Action{createTask(proj.VikunjaID, c)}
+	spec, reason := r.NewTask(proj, *st.Defaults, *c.NewTask)
+	if reason != "" {
+		fd.Outcome, fd.Reason = Reject, reason
+		return Decision{Families: []FamilyDecision{fd}}
+	}
+	fd.Outcome, fd.Actions = Act, []action.Action{createTask(proj.VikunjaID, c.Key, spec)}
 	return Decision{Families: []FamilyDecision{fd}}
 }
 
-// createTask is the create-task action of command c in the Vikunja
-// project: its value is the command's key (the task's mark) and its
-// detail the title and rendered description, as a subtask's.
-func createTask(project int64, c event.Command) action.Action {
-	spec := SubtaskSpec{Title: c.NewTask.Title, Description: notice.Markdown(c.NewTask.Description)}
+// createTask is the create-task action of the command under key in the
+// Vikunja project: its value is the key (the task's mark) and its detail
+// the task as decided.
+func createTask(project int64, key string, spec NewTaskSpec) action.Action {
 	detail, err := json.Marshal(spec)
 	if err != nil {
 		panic(err) // a plain struct always marshals
 	}
-	a := action.New(action.CreateTask, action.VikunjaProject(project), c.Key)
+	a := action.New(action.CreateTask, action.VikunjaProject(project), key)
 	a.Detail = string(detail)
 	return a
 }

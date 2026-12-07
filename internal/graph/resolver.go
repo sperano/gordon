@@ -1,5 +1,7 @@
 package graph
 
+import "github.com/sperano/gordon/internal/profile"
+
 //go:generate go tool gqlgen generate
 
 // Resolver answers the schema's queries from a Store and stores its
@@ -8,7 +10,8 @@ package graph
 // Store.TaskProjects as it is; its mutations call commands.go.
 type Resolver struct {
 	Store Store
-	// Projects are the routing configuration's project names: the
-	// projects a createTask may name.
-	Projects []string
+	// Routing is the trusted routing configuration: the projects a
+	// createTask may name, and the agents, efforts and ask lanes its
+	// typed fields are checked against.
+	Routing profile.Config
 }

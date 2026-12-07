@@ -16,6 +16,7 @@ import (
 
 	"github.com/sperano/gordon/internal/graph"
 	"github.com/sperano/gordon/internal/graph/graphtest"
+	"github.com/sperano/gordon/internal/profile"
 	"github.com/sperano/gordon/internal/store"
 )
 
@@ -49,13 +50,23 @@ func (a answer) messages() []string {
 	return out
 }
 
-// testProjects are the configured projects the resolvers run with.
-var testProjects = []string{"gordon", "wiki"}
+// testRouting is the routing configuration the resolvers run with: the
+// default agents, and two projects, gordon (auto-assigned to claude-opus,
+// with an ask lane) and wiki (neither).
+func testRouting() profile.Config {
+	c := profile.Defaults()
+	c.Projects = []profile.Project{
+		{Name: "gordon", VikunjaID: 147, AutoAssignVariant: "claude-opus",
+			AskSession: &profile.AskSession{Name: "ask-gordon", Variant: "claude-fable"}},
+		{Name: "wiki", VikunjaID: 9},
+	}
+	return c
+}
 
 // run executes query against s.
 func run(t *testing.T, s graph.Store, query string) answer {
 	t.Helper()
-	srv := handler.New(graph.NewExecutableSchema(graph.NewConfig(&graph.Resolver{Store: s, Projects: testProjects})))
+	srv := handler.New(graph.NewExecutableSchema(graph.NewConfig(&graph.Resolver{Store: s, Routing: testRouting()})))
 	srv.AddTransport(transport.POST{})
 	body, _ := json.Marshal(map[string]string{"query": query})
 	req := httptest.NewRequest(http.MethodPost, "/", bytes.NewReader(body))

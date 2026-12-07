@@ -48,6 +48,9 @@ type Reads struct {
 	// ProjectDefaults reads, for a start command, the default agent of
 	// the fresh task's project into State.DefaultAgent.
 	ProjectDefaults bool
+	// NewTaskDefaults reads, for a create-task, the settings of the
+	// project the command names into State.Defaults.
+	NewTaskDefaults bool
 	// Steps reads the task's post-merge steps into State.Steps (a
 	// configured task's update, a merge-close, a run-steps command), and
 	// then, when the next step waits for an ArgoCD Application
@@ -104,6 +107,9 @@ func (r Router) Reads(ev event.Event) Reads {
 		}
 	case event.CommandTask:
 		return commandReads(ev.Vikunja.Task.ID, ev.Command.Name)
+	case event.CommandProject:
+		_, ok := r.Config.ProjectNamed(ev.Command.Project)
+		return Reads{NewTaskDefaults: ok}
 	case event.GitHubIssueComment, event.GitHubReview, event.GitHubReviewComment:
 		return r.commentReads(ev)
 	case event.GitHubCheckRun:

@@ -9,6 +9,7 @@ import (
 	"github.com/sperano/gordon/internal/event"
 	"github.com/sperano/gordon/internal/profile"
 	"github.com/sperano/gordon/internal/replay"
+	"github.com/sperano/gordon/internal/route"
 	"github.com/sperano/gordon/internal/store"
 )
 
@@ -43,7 +44,57 @@ func (f *fakeDefaults) ProjectSettings(_ context.Context, project string) (store
 	if project != "sillage" {
 		return store.ProjectSettings{}, store.ErrNoProjectSettings
 	}
-	return store.ProjectSettings{Project: project, DefaultAgent: "gpt-sol"}, nil
+	return store.ProjectSettings{Project: project, DefaultAgent: "gpt-sol", DefaultMode: store.ModeDiscuss,
+		DefaultEffort: "high"}, nil
+}
+
+// createIn is a parsed create-task in project.
+func createIn(t *testing.T, project string) event.Event {
+	t.Helper()
+	raw, err := json.Marshal(event.Command{Key: "k", Name: event.CommandCreateTask, Project: project,
+		NewTask: &event.CommandNewTask{Title: "T"}})
+	if err != nil {
+		t.Fatal(err)
+	}
+	ev, err := event.ParseCommand(raw)
+	if err != nil {
+		t.Fatal(err)
+	}
+	return ev
+}
+
+// TestStateReaderReadsACreateTasksDefaults: a create-task reads its
+// project's settings (empty ones for a project without a row), no task,
+// and nothing for a project the configuration lacks.
+func TestStateReaderReadsACreateTasksDefaults(t *testing.T) {
+	defaults := &fakeDefaults{}
+	tasks := commandTasks()
+	sr := StateReader{Config: profile.Defaults(), Tasks: tasks, Defaults: defaults}
+	st, err := sr.Read(context.Background(), createIn(t, "sillage"), replay.Ledger{})
+	want := route.ProjectDefaults{Agent: "gpt-sol", Mode: "discuss", Effort: "high"}
+	if err != nil || st.Defaults == nil || *st.Defaults != want || st.Task != nil {
+		t.Fatalf("state %+v (%v), want sillage's defaults %+v and no task", st, err, want)
+	}
+	st, err = sr.Read(context.Background(), createIn(t, "vigie"), replay.Ledger{})
+	if err != nil || st.Defaults == nil || *st.Defaults != (route.ProjectDefaults{}) {
+		t.Fatalf("project without settings: state %+v (%v), want empty defaults", st, err)
+	}
+	st, err = sr.Read(context.Background(), createIn(t, "nowhere"), replay.Ledger{})
+	if err != nil || st.Defaults != nil || len(defaults.projects) != 2 {
+		t.Fatalf("unconfigured project: state %+v (%v), reads %v, want no settings read", st, err, defaults.projects)
+	}
+}
+
+func TestStateReaderCreateTaskFailuresLeaveTheDefaultsUnread(t *testing.T) {
+	for name, d := range map[string]ProjectDefaults{"read": &fakeDefaults{err: errors.New("down")}, "no reader": nil} {
+		t.Run(name, func(t *testing.T) {
+			sr := StateReader{Config: profile.Defaults(), Tasks: commandTasks(), Defaults: d}
+			st, err := sr.Read(context.Background(), createIn(t, "sillage"), replay.Ledger{})
+			if err == nil || st.Defaults != nil {
+				t.Fatalf("state %+v (%v), want no defaults and the error", st, err)
+			}
+		})
+	}
 }
 
 // commandOn is a parsed command name on task.

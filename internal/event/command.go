@@ -134,9 +134,9 @@ type Command struct {
 	// Project is a create-task's project (the routing configuration's
 	// name); "" for any other command.
 	Project string `json:"project,omitempty"`
-	// NewTask is a create-task's task: its title and its description's
-	// Markdown; nil for any other command.
-	NewTask *CommandSubtask `json:"new_task,omitempty"`
+	// NewTask is a create-task's task: its title, its description's
+	// Markdown and its typed fields; nil for any other command.
+	NewTask *CommandNewTask `json:"new_task,omitempty"`
 	// Agent is the agent user a start assigns when the task has none;
 	// "" takes the project's default agent.
 	Agent string `json:"agent,omitempty"`

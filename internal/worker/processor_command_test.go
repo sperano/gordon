@@ -73,12 +73,14 @@ func (l linkedPR) TaskPullRequest(_ context.Context, _ int64) (string, int, bool
 }
 
 // TestCreateTaskThroughTheProcessor: the web app's stored create-task is
-// decided without a task read into its create-task action in the named
-// project, with no transcript entry (the task has no row yet).
+// decided without a task read, from its project's settings, into its
+// create-task action in the named project, with no transcript entry (the
+// task has no row yet).
 func TestCreateTaskThroughTheProcessor(t *testing.T) {
 	e := newEnv(t)
+	e.proc.State.Defaults = e.store
 	d, err := store.WebCommand(event.Command{Key: event.WebKeyPrefix + "n1", Name: event.CommandCreateTask,
-		Project: "hollingsworth", NewTask: &event.CommandSubtask{Title: "Fix it"}})
+		Project: "hollingsworth", NewTask: &event.CommandNewTask{Title: "Fix it"}})
 	if err != nil {
 		t.Fatal(err)
 	}

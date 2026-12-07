@@ -3,7 +3,6 @@ package config
 import (
 	"log/slog"
 	"reflect"
-	"slices"
 	"testing"
 	"time"
 )
@@ -60,16 +59,28 @@ func TestLoadWebWithADatabaseReadsTheOwner(t *testing.T) {
 	}
 }
 
-func TestLoadWebReadsTheProjectNames(t *testing.T) {
+// TestLoadWebReadsTheRouting: the API gets the routing configuration
+// (its projects, and the defaults' agents a new task is checked against),
+// and none without a database.
+func TestLoadWebReadsTheRouting(t *testing.T) {
 	c, err := LoadWeb(envOf(map[string]string{"GORDON_DATABASE_URL_FILE": file(t, "db", "postgres://web@db/g"),
 		"GORDON_ROUTING_CONFIG_FILE": file(t, "routing",
-			`{"projects": [{"name": "gordon", "vikunja_id": 7}, {"name": "wiki", "vikunja_id": 8}]}`)}))
-	if err != nil || !slices.Equal(c.Projects, []string{"gordon", "wiki"}) {
-		t.Fatalf("LoadWeb() projects %q, %v; want gordon and wiki", c.Projects, err)
+			`{"projects": [{"name": "gordon", "vikunja_id": 7, "ask_session": {"name": "ask-gordon", "variant": "claude-fable"}},
+				{"name": "wiki", "vikunja_id": 8}]}`)}))
+	if err != nil {
+		t.Fatalf("LoadWeb: %v", err)
+	}
+	gordon, ok := c.Routing.ProjectNamed("gordon")
+	_, wiki := c.Routing.ProjectNamed("wiki")
+	if len(c.Routing.Projects) != 2 || !ok || !wiki || gordon.AskSession == nil || gordon.AskSession.Name != "ask-gordon" {
+		t.Fatalf("LoadWeb() projects %+v; want gordon, with its ask session, and wiki", c.Routing.Projects)
+	}
+	if !c.Routing.IsAgent("claude-fable") {
+		t.Fatalf("LoadWeb() variants %v, want the built-in agents", c.Routing.Variants)
 	}
 	none, err := LoadWeb(envOf(map[string]string{"GORDON_ROUTING_CONFIG_FILE": "/nonexistent"}))
-	if err != nil || none.Projects != nil {
-		t.Fatalf("LoadWeb() without a database: projects %q, %v; want none", none.Projects, err)
+	if err != nil || len(none.Routing.Projects) != 0 || len(none.Routing.Variants) != 0 {
+		t.Fatalf("LoadWeb() without a database: routing %+v, %v; want none", none.Routing, err)
 	}
 }
 

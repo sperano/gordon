@@ -23,6 +23,9 @@ type Store interface {
 	TaskRunStreams(ctx context.Context, vikunjaID int64, limit int) ([]store.RunStreamView, error)
 	RunEvents(ctx context.Context, uid string, after int64, limit int) ([]store.StoredRunEvent, error)
 	TaskUsage(ctx context.Context, vikunjaID int64, limit int) (store.TaskUsageView, error)
-	// AcceptWebCommand is the only write: the board's commands.
+	// ProjectSettings are a project's defaults, which a new task takes;
+	// store.ErrNoProjectSettings for a project without a row.
+	ProjectSettings(ctx context.Context, project string) (store.ProjectSettings, error)
+	// AcceptWebCommand is the only write: the web app's commands.
 	AcceptWebCommand(ctx context.Context, c event.Command) (string, bool, error)
 }

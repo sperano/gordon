@@ -13,6 +13,7 @@ import (
 	"time"
 
 	"github.com/sperano/gordon/internal/graph"
+	"github.com/sperano/gordon/internal/profile"
 )
 
 // Routes of the API.
@@ -39,13 +40,14 @@ const (
 )
 
 // Config is the API's: the store it reads and the owner, the only user
-// it answers ("" answers nobody), and the routing configuration's
-// project names, the projects a task may be created in.
+// it answers ("" answers nobody), and the trusted routing configuration,
+// whose projects a task may be created in and whose agents, efforts and
+// ask lanes a new task's fields are checked against.
 type Config struct {
-	Store    graph.Store
-	Owner    string
-	Projects []string
-	Log      *slog.Logger
+	Store   graph.Store
+	Owner   string
+	Routing profile.Config
+	Log     *slog.Logger
 }
 
 // API serves the web app's API.
