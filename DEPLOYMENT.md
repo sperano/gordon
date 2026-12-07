@@ -1039,9 +1039,10 @@ events); past them its oldest events are deleted, down to nine tenths,
 and counted (`run_streams.dropped`; `source_dropped` is what Lucarne had
 dropped before Gordon read it). A stream, its attempts and its events are
 deleted `GORDON_RUN_EVENTS_RETENTION` after its last write. The web role
-reads them (`TaskRunStreams`, `RunStreamOf`, `RunEvents` in
+reads them (`TaskRunStreams`, `RunStreamOf`, `RunEvents` and
+`TaskUsage`, the session and step usage events summed per attempt, in
 `internal/store`), and the web API serves them (`runStreams`,
-`runEvents` and the task event stream: see "Web API").
+`runEvents`, `cost` and the task event stream: see "Web API").
 
 Lucarne must admit the worker's pods (its NetworkPolicy), and the
 worker's egress must reach Lucarne's Service. Lucarne has no
@@ -1069,15 +1070,20 @@ change.
   cannot run a query or a mutation), at most 64 KiB (413 above with a length; the
   transport's error without one), complexity at most 5000 (each field
   counts one, aliases included, and `transcript` and `runEvents` their
-  limit, `inbox` 400, `board` 2800 and `runStreams` 100 more: the rows
+  limit, `inbox` 400, `board` 2800, `runStreams` 100 and `cost` 200 more: the rows
   they can read; each mutation 1000, so a request holds at most four), 10 s, at most eight requests in flight (503
   `busy`). Introspection is on. The schema is
   `internal/graph/schema.graphqls`, one query per screen: `task(id)` (the
   thread page: fields, `relations`, `siblings` (the other subtasks of
   its parents), `pullRequests`, `runs`, `runStreams` (the stored output
   of its runs, see "Run events": the 100 most recently created streams,
-  oldest first, Lucarne's run and attempts as JSON text) and a
-  `transcript(after, limit)` page, 1 to 1000 entries, default 200),
+  oldest first, Lucarne's run and attempts as JSON text), `cost` (what
+  those streams' runners reported in their usage events, per attempt,
+  run and task: an attempt's last session-scope usage, else the sum of
+  its step-scope usage; a cost the runner did not report is `UNKNOWN`,
+  never 0, and makes the sums above it `PARTIAL`, as do a run still
+  followed, events dropped from a step sum, and older streams left out)
+  and a `transcript(after, limit)` page, 1 to 1000 entries, default 200),
   `runEvents(taskUid, after, limit)` (a page of one stream's stored
   events, Lucarne's events as JSON text with their position, 1 to 1000,
   default 500; empty for a stream the store does not hold),

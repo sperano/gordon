@@ -105,24 +105,31 @@ func (s *Store) TaskRunStreams(ctx context.Context, vikunjaID int64, limit int) 
 	var out []RunStreamView
 	err := pgx.BeginTxFunc(ctx, s.pool, pgx.TxOptions{IsoLevel: pgx.RepeatableRead, AccessMode: pgx.ReadOnly},
 		func(tx pgx.Tx) error {
-			rows, err := tx.Query(ctx, `SELECT * FROM (SELECT `+runStreamColumns+` FROM run_streams
-				WHERE vikunja_id = $1 ORDER BY created_at DESC, task_uid DESC LIMIT $2) s
-				ORDER BY created_at, task_uid`, vikunjaID, limit)
-			if err != nil {
-				return err
-			}
-			out, err = pgx.CollectRows(rows, func(r pgx.CollectableRow) (RunStreamView, error) {
-				return scanRunStream(r)
-			})
-			if err != nil {
-				return err
-			}
-			return attachAttempts(ctx, tx, out)
+			var err error
+			out, err = taskRunStreams(ctx, tx, vikunjaID, limit)
+			return err
 		})
 	if err != nil {
 		return nil, err
 	}
 	return out, nil
+}
+
+// taskRunStreams is TaskRunStreams in tx.
+func taskRunStreams(ctx context.Context, tx pgx.Tx, vikunjaID int64, limit int) ([]RunStreamView, error) {
+	rows, err := tx.Query(ctx, `SELECT * FROM (SELECT `+runStreamColumns+` FROM run_streams
+		WHERE vikunja_id = $1 ORDER BY created_at DESC, task_uid DESC LIMIT $2) s
+		ORDER BY created_at, task_uid`, vikunjaID, limit)
+	if err != nil {
+		return nil, err
+	}
+	out, err := pgx.CollectRows(rows, func(r pgx.CollectableRow) (RunStreamView, error) {
+		return scanRunStream(r)
+	})
+	if err != nil {
+		return nil, err
+	}
+	return out, attachAttempts(ctx, tx, out)
 }
 
 // RunEvents reads at most limit of a stream's events stored after

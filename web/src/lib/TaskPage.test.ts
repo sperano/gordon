@@ -91,6 +91,12 @@ describe('TaskPage', () => {
 		expect(within(header).getByRole('link', { name: 'M3 read side' }).getAttribute('href')).toBe('/tasks/2');
 		expect(within(header).getByText('blocked by').nextElementSibling?.textContent).toMatch(/M3.3 API\s*done/);
 		expect(document.title).toBe('Add retry · gordon');
+		const tabs = screen.getByRole('navigation', { name: 'Task views' });
+		expect(within(tabs).getAllByRole('link').map((a) => [a.getAttribute('href'), a.getAttribute('aria-current')])).toEqual([
+			['/tasks/1', 'page'],
+			['/tasks/1/history', null],
+			['/tasks/1/cost', null]
+		]);
 	});
 
 	it('shows the thread: messages with their bodies, events as lines', async () => {

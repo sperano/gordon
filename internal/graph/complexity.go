@@ -12,6 +12,10 @@ const (
 // a parent for each of its tasks.
 var BoardRows = 2 * BoardColumnLimit * len(AllTaskStatus)
 
+// CostRows is the most rows a task's cost reads, as weighed: its streams
+// and a usage row for each (most runs have one attempt).
+const CostRows = 2 * MaxTaskRunStreams
+
 // CommandCost is a mutation's weight: each stores a command the worker
 // acts on, so the complexity bound lets a request hold only a few
 // (aliases), not thousands.
@@ -28,6 +32,7 @@ func NewConfig(r *Resolver) Config {
 	c.Complexity.Mutation.CloseTask = func(child int, _ ID, _ string) int { return child + CommandCost }
 	c.Complexity.Task.Transcript = func(child int, _ *ID, limit *int) int { return 1 + child + TranscriptRows(limit) }
 	c.Complexity.Task.RunStreams = func(child int) int { return 1 + child + MaxTaskRunStreams }
+	c.Complexity.Task.Cost = func(child int) int { return 1 + child + CostRows }
 	c.Complexity.Query.RunEvents = func(child int, _ string, _ *ID, limit *int) int {
 		return 1 + child + RunEventRows(limit)
 	}

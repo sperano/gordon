@@ -37,6 +37,14 @@ type DirectiveRoot struct {
 }
 
 type ComplexityRoot struct {
+	AttemptCost struct {
+		CostUsd func(childComplexity int) int
+		ID      func(childComplexity int) int
+		Source  func(childComplexity int) int
+		Status  func(childComplexity int) int
+		Tokens  func(childComplexity int) int
+	}
+
 	Board struct {
 		Columns func(childComplexity int) int
 		Parents func(childComplexity int) int
@@ -109,6 +117,19 @@ type ComplexityRoot struct {
 		UpdatedAt  func(childComplexity int) int
 	}
 
+	RunCost struct {
+		Attempts  func(childComplexity int) int
+		CostUsd   func(childComplexity int) int
+		CreatedAt func(childComplexity int) int
+		Final     func(childComplexity int) int
+		Notes     func(childComplexity int) int
+		RunName   func(childComplexity int) int
+		Runner    func(childComplexity int) int
+		Status    func(childComplexity int) int
+		TaskUID   func(childComplexity int) int
+		Tokens    func(childComplexity int) int
+	}
+
 	RunEvent struct {
 		Event func(childComplexity int) int
 		Pos   func(childComplexity int) int
@@ -134,6 +155,7 @@ type ComplexityRoot struct {
 
 	Task struct {
 		Agent        func(childComplexity int) int
+		Cost         func(childComplexity int) int
 		CreatedAt    func(childComplexity int) int
 		Effort       func(childComplexity int) int
 		ID           func(childComplexity int) int
@@ -151,6 +173,14 @@ type ComplexityRoot struct {
 		Transcript   func(childComplexity int, after *ID, limit *int) int
 		UpdatedAt    func(childComplexity int) int
 		VikunjaID    func(childComplexity int) int
+	}
+
+	TaskCost struct {
+		CostUsd     func(childComplexity int) int
+		OmittedRuns func(childComplexity int) int
+		Runs        func(childComplexity int) int
+		Status      func(childComplexity int) int
+		Tokens      func(childComplexity int) int
 	}
 
 	TaskGraph struct {
@@ -178,6 +208,14 @@ type ComplexityRoot struct {
 		Title       func(childComplexity int) int
 		UpdatedAt   func(childComplexity int) int
 		VikunjaID   func(childComplexity int) int
+	}
+
+	Tokens struct {
+		CacheRead  func(childComplexity int) int
+		CacheWrite func(childComplexity int) int
+		Input      func(childComplexity int) int
+		Output     func(childComplexity int) int
+		Reasoning  func(childComplexity int) int
 	}
 
 	TranscriptEntry struct {
@@ -220,6 +258,7 @@ type TaskResolver interface {
 	Transcript(ctx context.Context, obj *Task, after *ID, limit *int) (*TranscriptPage, error)
 	Siblings(ctx context.Context, obj *Task) ([]TaskSummary, error)
 	RunStreams(ctx context.Context, obj *Task) ([]RunStream, error)
+	Cost(ctx context.Context, obj *Task) (*TaskCost, error)
 }
 
 // endregion ************************** generated!.gotpl **************************
@@ -239,6 +278,37 @@ func (e *executableSchema) Complexity(ctx context.Context, typeName, field strin
 	ec := newExecutionContext(nil, e, nil)
 	_ = ec
 	switch typeName + "." + field {
+
+	case "AttemptCost.costUSD":
+		if e.ComplexityRoot.AttemptCost.CostUsd == nil {
+			break
+		}
+
+		return e.ComplexityRoot.AttemptCost.CostUsd(childComplexity), true
+	case "AttemptCost.id":
+		if e.ComplexityRoot.AttemptCost.ID == nil {
+			break
+		}
+
+		return e.ComplexityRoot.AttemptCost.ID(childComplexity), true
+	case "AttemptCost.source":
+		if e.ComplexityRoot.AttemptCost.Source == nil {
+			break
+		}
+
+		return e.ComplexityRoot.AttemptCost.Source(childComplexity), true
+	case "AttemptCost.status":
+		if e.ComplexityRoot.AttemptCost.Status == nil {
+			break
+		}
+
+		return e.ComplexityRoot.AttemptCost.Status(childComplexity), true
+	case "AttemptCost.tokens":
+		if e.ComplexityRoot.AttemptCost.Tokens == nil {
+			break
+		}
+
+		return e.ComplexityRoot.AttemptCost.Tokens(childComplexity), true
 
 	case "Board.columns":
 		if e.ComplexityRoot.Board.Columns == nil {
@@ -516,6 +586,67 @@ func (e *executableSchema) Complexity(ctx context.Context, typeName, field strin
 
 		return e.ComplexityRoot.Run.UpdatedAt(childComplexity), true
 
+	case "RunCost.attempts":
+		if e.ComplexityRoot.RunCost.Attempts == nil {
+			break
+		}
+
+		return e.ComplexityRoot.RunCost.Attempts(childComplexity), true
+	case "RunCost.costUSD":
+		if e.ComplexityRoot.RunCost.CostUsd == nil {
+			break
+		}
+
+		return e.ComplexityRoot.RunCost.CostUsd(childComplexity), true
+	case "RunCost.createdAt":
+		if e.ComplexityRoot.RunCost.CreatedAt == nil {
+			break
+		}
+
+		return e.ComplexityRoot.RunCost.CreatedAt(childComplexity), true
+	case "RunCost.final":
+		if e.ComplexityRoot.RunCost.Final == nil {
+			break
+		}
+
+		return e.ComplexityRoot.RunCost.Final(childComplexity), true
+	case "RunCost.notes":
+		if e.ComplexityRoot.RunCost.Notes == nil {
+			break
+		}
+
+		return e.ComplexityRoot.RunCost.Notes(childComplexity), true
+	case "RunCost.runName":
+		if e.ComplexityRoot.RunCost.RunName == nil {
+			break
+		}
+
+		return e.ComplexityRoot.RunCost.RunName(childComplexity), true
+	case "RunCost.runner":
+		if e.ComplexityRoot.RunCost.Runner == nil {
+			break
+		}
+
+		return e.ComplexityRoot.RunCost.Runner(childComplexity), true
+	case "RunCost.status":
+		if e.ComplexityRoot.RunCost.Status == nil {
+			break
+		}
+
+		return e.ComplexityRoot.RunCost.Status(childComplexity), true
+	case "RunCost.taskUid":
+		if e.ComplexityRoot.RunCost.TaskUID == nil {
+			break
+		}
+
+		return e.ComplexityRoot.RunCost.TaskUID(childComplexity), true
+	case "RunCost.tokens":
+		if e.ComplexityRoot.RunCost.Tokens == nil {
+			break
+		}
+
+		return e.ComplexityRoot.RunCost.Tokens(childComplexity), true
+
 	case "RunEvent.event":
 		if e.ComplexityRoot.RunEvent.Event == nil {
 			break
@@ -609,6 +740,12 @@ func (e *executableSchema) Complexity(ctx context.Context, typeName, field strin
 		}
 
 		return e.ComplexityRoot.Task.Agent(childComplexity), true
+	case "Task.cost":
+		if e.ComplexityRoot.Task.Cost == nil {
+			break
+		}
+
+		return e.ComplexityRoot.Task.Cost(childComplexity), true
 	case "Task.createdAt":
 		if e.ComplexityRoot.Task.CreatedAt == nil {
 			break
@@ -716,6 +853,37 @@ func (e *executableSchema) Complexity(ctx context.Context, typeName, field strin
 		}
 
 		return e.ComplexityRoot.Task.VikunjaID(childComplexity), true
+
+	case "TaskCost.costUSD":
+		if e.ComplexityRoot.TaskCost.CostUsd == nil {
+			break
+		}
+
+		return e.ComplexityRoot.TaskCost.CostUsd(childComplexity), true
+	case "TaskCost.omittedRuns":
+		if e.ComplexityRoot.TaskCost.OmittedRuns == nil {
+			break
+		}
+
+		return e.ComplexityRoot.TaskCost.OmittedRuns(childComplexity), true
+	case "TaskCost.runs":
+		if e.ComplexityRoot.TaskCost.Runs == nil {
+			break
+		}
+
+		return e.ComplexityRoot.TaskCost.Runs(childComplexity), true
+	case "TaskCost.status":
+		if e.ComplexityRoot.TaskCost.Status == nil {
+			break
+		}
+
+		return e.ComplexityRoot.TaskCost.Status(childComplexity), true
+	case "TaskCost.tokens":
+		if e.ComplexityRoot.TaskCost.Tokens == nil {
+			break
+		}
+
+		return e.ComplexityRoot.TaskCost.Tokens(childComplexity), true
 
 	case "TaskGraph.edges":
 		if e.ComplexityRoot.TaskGraph.Edges == nil {
@@ -827,6 +995,37 @@ func (e *executableSchema) Complexity(ctx context.Context, typeName, field strin
 		}
 
 		return e.ComplexityRoot.TaskSummary.VikunjaID(childComplexity), true
+
+	case "Tokens.cacheRead":
+		if e.ComplexityRoot.Tokens.CacheRead == nil {
+			break
+		}
+
+		return e.ComplexityRoot.Tokens.CacheRead(childComplexity), true
+	case "Tokens.cacheWrite":
+		if e.ComplexityRoot.Tokens.CacheWrite == nil {
+			break
+		}
+
+		return e.ComplexityRoot.Tokens.CacheWrite(childComplexity), true
+	case "Tokens.input":
+		if e.ComplexityRoot.Tokens.Input == nil {
+			break
+		}
+
+		return e.ComplexityRoot.Tokens.Input(childComplexity), true
+	case "Tokens.output":
+		if e.ComplexityRoot.Tokens.Output == nil {
+			break
+		}
+
+		return e.ComplexityRoot.Tokens.Output(childComplexity), true
+	case "Tokens.reasoning":
+		if e.ComplexityRoot.Tokens.Reasoning == nil {
+			break
+		}
+
+		return e.ComplexityRoot.Tokens.Reasoning(childComplexity), true
 
 	case "TranscriptEntry.at":
 		if e.ComplexityRoot.TranscriptEntry.At == nil {
@@ -993,6 +1192,22 @@ var parsedSchema = gqlparser.MustLoadSchema(sources...)
 // Each function is generated once per unique object type, deduplicating the
 // switch statements that were previously inlined in every fieldContext_* function.
 
+func (ec *executionContext) childFields_AttemptCost(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
+	switch field.Name {
+	case "id":
+		return ec.fieldContext_AttemptCost_id(ctx, field)
+	case "status":
+		return ec.fieldContext_AttemptCost_status(ctx, field)
+	case "costUSD":
+		return ec.fieldContext_AttemptCost_costUSD(ctx, field)
+	case "tokens":
+		return ec.fieldContext_AttemptCost_tokens(ctx, field)
+	case "source":
+		return ec.fieldContext_AttemptCost_source(ctx, field)
+	}
+	return nil, fmt.Errorf("no field named %q was found under type AttemptCost", field.Name)
+}
+
 func (ec *executionContext) childFields_Board(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
 	switch field.Name {
 	case "project":
@@ -1109,6 +1324,32 @@ func (ec *executionContext) childFields_Run(ctx context.Context, field graphql.C
 	return nil, fmt.Errorf("no field named %q was found under type Run", field.Name)
 }
 
+func (ec *executionContext) childFields_RunCost(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
+	switch field.Name {
+	case "taskUid":
+		return ec.fieldContext_RunCost_taskUid(ctx, field)
+	case "runName":
+		return ec.fieldContext_RunCost_runName(ctx, field)
+	case "runner":
+		return ec.fieldContext_RunCost_runner(ctx, field)
+	case "final":
+		return ec.fieldContext_RunCost_final(ctx, field)
+	case "status":
+		return ec.fieldContext_RunCost_status(ctx, field)
+	case "costUSD":
+		return ec.fieldContext_RunCost_costUSD(ctx, field)
+	case "tokens":
+		return ec.fieldContext_RunCost_tokens(ctx, field)
+	case "notes":
+		return ec.fieldContext_RunCost_notes(ctx, field)
+	case "attempts":
+		return ec.fieldContext_RunCost_attempts(ctx, field)
+	case "createdAt":
+		return ec.fieldContext_RunCost_createdAt(ctx, field)
+	}
+	return nil, fmt.Errorf("no field named %q was found under type RunCost", field.Name)
+}
+
 func (ec *executionContext) childFields_RunEvent(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
 	switch field.Name {
 	case "pos":
@@ -1193,8 +1434,26 @@ func (ec *executionContext) childFields_Task(ctx context.Context, field graphql.
 		return ec.fieldContext_Task_siblings(ctx, field)
 	case "runStreams":
 		return ec.fieldContext_Task_runStreams(ctx, field)
+	case "cost":
+		return ec.fieldContext_Task_cost(ctx, field)
 	}
 	return nil, fmt.Errorf("no field named %q was found under type Task", field.Name)
+}
+
+func (ec *executionContext) childFields_TaskCost(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
+	switch field.Name {
+	case "status":
+		return ec.fieldContext_TaskCost_status(ctx, field)
+	case "costUSD":
+		return ec.fieldContext_TaskCost_costUSD(ctx, field)
+	case "tokens":
+		return ec.fieldContext_TaskCost_tokens(ctx, field)
+	case "omittedRuns":
+		return ec.fieldContext_TaskCost_omittedRuns(ctx, field)
+	case "runs":
+		return ec.fieldContext_TaskCost_runs(ctx, field)
+	}
+	return nil, fmt.Errorf("no field named %q was found under type TaskCost", field.Name)
 }
 
 func (ec *executionContext) childFields_TaskGraph(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
@@ -1249,6 +1508,22 @@ func (ec *executionContext) childFields_TaskSummary(ctx context.Context, field g
 		return ec.fieldContext_TaskSummary_updatedAt(ctx, field)
 	}
 	return nil, fmt.Errorf("no field named %q was found under type TaskSummary", field.Name)
+}
+
+func (ec *executionContext) childFields_Tokens(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
+	switch field.Name {
+	case "input":
+		return ec.fieldContext_Tokens_input(ctx, field)
+	case "output":
+		return ec.fieldContext_Tokens_output(ctx, field)
+	case "cacheRead":
+		return ec.fieldContext_Tokens_cacheRead(ctx, field)
+	case "cacheWrite":
+		return ec.fieldContext_Tokens_cacheWrite(ctx, field)
+	case "reasoning":
+		return ec.fieldContext_Tokens_reasoning(ctx, field)
+	}
+	return nil, fmt.Errorf("no field named %q was found under type Tokens", field.Name)
 }
 
 func (ec *executionContext) childFields_TranscriptEntry(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
@@ -1624,6 +1899,130 @@ func (ec *executionContext) field___Type_inputFields_args(ctx context.Context, r
 // endregion ***************************** args.gotpl *****************************
 
 // region    **************************** field.gotpl *****************************
+
+func (ec *executionContext) _AttemptCost_id(ctx context.Context, field graphql.CollectedField, obj *AttemptCost) (ret graphql.Marshaler) {
+	return graphql.ResolveField(
+		ctx,
+		ec.OperationContext,
+		field,
+		func(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
+			return ec.fieldContext_AttemptCost_id(ctx, field)
+		},
+		func(ctx context.Context) (any, error) {
+			return obj.ID, nil
+		},
+		nil,
+		func(ctx context.Context, selections ast.SelectionSet, v string) graphql.Marshaler {
+			return ec.marshalNString2string(ctx, selections, v)
+		},
+		true,
+		true,
+	)
+}
+func (ec *executionContext) fieldContext_AttemptCost_id(_ context.Context, field graphql.CollectedField) (fc *graphql.FieldContext, err error) {
+	return graphql.NewScalarFieldContext("AttemptCost", field, false, false, "String")
+}
+
+func (ec *executionContext) _AttemptCost_status(ctx context.Context, field graphql.CollectedField, obj *AttemptCost) (ret graphql.Marshaler) {
+	return graphql.ResolveField(
+		ctx,
+		ec.OperationContext,
+		field,
+		func(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
+			return ec.fieldContext_AttemptCost_status(ctx, field)
+		},
+		func(ctx context.Context) (any, error) {
+			return obj.Status, nil
+		},
+		nil,
+		func(ctx context.Context, selections ast.SelectionSet, v CostStatus) graphql.Marshaler {
+			return ec.marshalNCostStatus2githubᚗcomᚋsperanoᚋgordonᚋinternalᚋgraphᚐCostStatus(ctx, selections, v)
+		},
+		true,
+		true,
+	)
+}
+func (ec *executionContext) fieldContext_AttemptCost_status(_ context.Context, field graphql.CollectedField) (fc *graphql.FieldContext, err error) {
+	return graphql.NewScalarFieldContext("AttemptCost", field, false, false, "CostStatus")
+}
+
+func (ec *executionContext) _AttemptCost_costUSD(ctx context.Context, field graphql.CollectedField, obj *AttemptCost) (ret graphql.Marshaler) {
+	return graphql.ResolveField(
+		ctx,
+		ec.OperationContext,
+		field,
+		func(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
+			return ec.fieldContext_AttemptCost_costUSD(ctx, field)
+		},
+		func(ctx context.Context) (any, error) {
+			return obj.CostUsd, nil
+		},
+		nil,
+		func(ctx context.Context, selections ast.SelectionSet, v *string) graphql.Marshaler {
+			return ec.marshalOString2ᚖstring(ctx, selections, v)
+		},
+		true,
+		false,
+	)
+}
+func (ec *executionContext) fieldContext_AttemptCost_costUSD(_ context.Context, field graphql.CollectedField) (fc *graphql.FieldContext, err error) {
+	return graphql.NewScalarFieldContext("AttemptCost", field, false, false, "String")
+}
+
+func (ec *executionContext) _AttemptCost_tokens(ctx context.Context, field graphql.CollectedField, obj *AttemptCost) (ret graphql.Marshaler) {
+	return graphql.ResolveField(
+		ctx,
+		ec.OperationContext,
+		field,
+		func(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
+			return ec.fieldContext_AttemptCost_tokens(ctx, field)
+		},
+		func(ctx context.Context) (any, error) {
+			return obj.Tokens, nil
+		},
+		nil,
+		func(ctx context.Context, selections ast.SelectionSet, v *Tokens) graphql.Marshaler {
+			return ec.marshalNTokens2ᚖgithubᚗcomᚋsperanoᚋgordonᚋinternalᚋgraphᚐTokens(ctx, selections, v)
+		},
+		true,
+		true,
+	)
+}
+func (ec *executionContext) fieldContext_AttemptCost_tokens(_ context.Context, field graphql.CollectedField) (fc *graphql.FieldContext, err error) {
+	fc = &graphql.FieldContext{
+		Object:     "AttemptCost",
+		Field:      field,
+		IsMethod:   false,
+		IsResolver: false,
+		Child: func(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
+			return ec.childFields_Tokens(ctx, field)
+		},
+	}
+	return fc, nil
+}
+
+func (ec *executionContext) _AttemptCost_source(ctx context.Context, field graphql.CollectedField, obj *AttemptCost) (ret graphql.Marshaler) {
+	return graphql.ResolveField(
+		ctx,
+		ec.OperationContext,
+		field,
+		func(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
+			return ec.fieldContext_AttemptCost_source(ctx, field)
+		},
+		func(ctx context.Context) (any, error) {
+			return obj.Source, nil
+		},
+		nil,
+		func(ctx context.Context, selections ast.SelectionSet, v string) graphql.Marshaler {
+			return ec.marshalNString2string(ctx, selections, v)
+		},
+		true,
+		true,
+	)
+}
+func (ec *executionContext) fieldContext_AttemptCost_source(_ context.Context, field graphql.CollectedField) (fc *graphql.FieldContext, err error) {
+	return graphql.NewScalarFieldContext("AttemptCost", field, false, false, "String")
+}
 
 func (ec *executionContext) _Board_project(ctx context.Context, field graphql.CollectedField, obj *Board) (ret graphql.Marshaler) {
 	return graphql.ResolveField(
@@ -2832,6 +3231,254 @@ func (ec *executionContext) fieldContext_Run_updatedAt(_ context.Context, field 
 	return graphql.NewScalarFieldContext("Run", field, false, false, "Time")
 }
 
+func (ec *executionContext) _RunCost_taskUid(ctx context.Context, field graphql.CollectedField, obj *RunCost) (ret graphql.Marshaler) {
+	return graphql.ResolveField(
+		ctx,
+		ec.OperationContext,
+		field,
+		func(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
+			return ec.fieldContext_RunCost_taskUid(ctx, field)
+		},
+		func(ctx context.Context) (any, error) {
+			return obj.TaskUID, nil
+		},
+		nil,
+		func(ctx context.Context, selections ast.SelectionSet, v string) graphql.Marshaler {
+			return ec.marshalNString2string(ctx, selections, v)
+		},
+		true,
+		true,
+	)
+}
+func (ec *executionContext) fieldContext_RunCost_taskUid(_ context.Context, field graphql.CollectedField) (fc *graphql.FieldContext, err error) {
+	return graphql.NewScalarFieldContext("RunCost", field, false, false, "String")
+}
+
+func (ec *executionContext) _RunCost_runName(ctx context.Context, field graphql.CollectedField, obj *RunCost) (ret graphql.Marshaler) {
+	return graphql.ResolveField(
+		ctx,
+		ec.OperationContext,
+		field,
+		func(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
+			return ec.fieldContext_RunCost_runName(ctx, field)
+		},
+		func(ctx context.Context) (any, error) {
+			return obj.RunName, nil
+		},
+		nil,
+		func(ctx context.Context, selections ast.SelectionSet, v string) graphql.Marshaler {
+			return ec.marshalNString2string(ctx, selections, v)
+		},
+		true,
+		true,
+	)
+}
+func (ec *executionContext) fieldContext_RunCost_runName(_ context.Context, field graphql.CollectedField) (fc *graphql.FieldContext, err error) {
+	return graphql.NewScalarFieldContext("RunCost", field, false, false, "String")
+}
+
+func (ec *executionContext) _RunCost_runner(ctx context.Context, field graphql.CollectedField, obj *RunCost) (ret graphql.Marshaler) {
+	return graphql.ResolveField(
+		ctx,
+		ec.OperationContext,
+		field,
+		func(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
+			return ec.fieldContext_RunCost_runner(ctx, field)
+		},
+		func(ctx context.Context) (any, error) {
+			return obj.Runner, nil
+		},
+		nil,
+		func(ctx context.Context, selections ast.SelectionSet, v *string) graphql.Marshaler {
+			return ec.marshalOString2ᚖstring(ctx, selections, v)
+		},
+		true,
+		false,
+	)
+}
+func (ec *executionContext) fieldContext_RunCost_runner(_ context.Context, field graphql.CollectedField) (fc *graphql.FieldContext, err error) {
+	return graphql.NewScalarFieldContext("RunCost", field, false, false, "String")
+}
+
+func (ec *executionContext) _RunCost_final(ctx context.Context, field graphql.CollectedField, obj *RunCost) (ret graphql.Marshaler) {
+	return graphql.ResolveField(
+		ctx,
+		ec.OperationContext,
+		field,
+		func(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
+			return ec.fieldContext_RunCost_final(ctx, field)
+		},
+		func(ctx context.Context) (any, error) {
+			return obj.Final, nil
+		},
+		nil,
+		func(ctx context.Context, selections ast.SelectionSet, v bool) graphql.Marshaler {
+			return ec.marshalNBoolean2bool(ctx, selections, v)
+		},
+		true,
+		true,
+	)
+}
+func (ec *executionContext) fieldContext_RunCost_final(_ context.Context, field graphql.CollectedField) (fc *graphql.FieldContext, err error) {
+	return graphql.NewScalarFieldContext("RunCost", field, false, false, "Boolean")
+}
+
+func (ec *executionContext) _RunCost_status(ctx context.Context, field graphql.CollectedField, obj *RunCost) (ret graphql.Marshaler) {
+	return graphql.ResolveField(
+		ctx,
+		ec.OperationContext,
+		field,
+		func(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
+			return ec.fieldContext_RunCost_status(ctx, field)
+		},
+		func(ctx context.Context) (any, error) {
+			return obj.Status, nil
+		},
+		nil,
+		func(ctx context.Context, selections ast.SelectionSet, v CostStatus) graphql.Marshaler {
+			return ec.marshalNCostStatus2githubᚗcomᚋsperanoᚋgordonᚋinternalᚋgraphᚐCostStatus(ctx, selections, v)
+		},
+		true,
+		true,
+	)
+}
+func (ec *executionContext) fieldContext_RunCost_status(_ context.Context, field graphql.CollectedField) (fc *graphql.FieldContext, err error) {
+	return graphql.NewScalarFieldContext("RunCost", field, false, false, "CostStatus")
+}
+
+func (ec *executionContext) _RunCost_costUSD(ctx context.Context, field graphql.CollectedField, obj *RunCost) (ret graphql.Marshaler) {
+	return graphql.ResolveField(
+		ctx,
+		ec.OperationContext,
+		field,
+		func(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
+			return ec.fieldContext_RunCost_costUSD(ctx, field)
+		},
+		func(ctx context.Context) (any, error) {
+			return obj.CostUsd, nil
+		},
+		nil,
+		func(ctx context.Context, selections ast.SelectionSet, v *string) graphql.Marshaler {
+			return ec.marshalOString2ᚖstring(ctx, selections, v)
+		},
+		true,
+		false,
+	)
+}
+func (ec *executionContext) fieldContext_RunCost_costUSD(_ context.Context, field graphql.CollectedField) (fc *graphql.FieldContext, err error) {
+	return graphql.NewScalarFieldContext("RunCost", field, false, false, "String")
+}
+
+func (ec *executionContext) _RunCost_tokens(ctx context.Context, field graphql.CollectedField, obj *RunCost) (ret graphql.Marshaler) {
+	return graphql.ResolveField(
+		ctx,
+		ec.OperationContext,
+		field,
+		func(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
+			return ec.fieldContext_RunCost_tokens(ctx, field)
+		},
+		func(ctx context.Context) (any, error) {
+			return obj.Tokens, nil
+		},
+		nil,
+		func(ctx context.Context, selections ast.SelectionSet, v *Tokens) graphql.Marshaler {
+			return ec.marshalNTokens2ᚖgithubᚗcomᚋsperanoᚋgordonᚋinternalᚋgraphᚐTokens(ctx, selections, v)
+		},
+		true,
+		true,
+	)
+}
+func (ec *executionContext) fieldContext_RunCost_tokens(_ context.Context, field graphql.CollectedField) (fc *graphql.FieldContext, err error) {
+	fc = &graphql.FieldContext{
+		Object:     "RunCost",
+		Field:      field,
+		IsMethod:   false,
+		IsResolver: false,
+		Child: func(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
+			return ec.childFields_Tokens(ctx, field)
+		},
+	}
+	return fc, nil
+}
+
+func (ec *executionContext) _RunCost_notes(ctx context.Context, field graphql.CollectedField, obj *RunCost) (ret graphql.Marshaler) {
+	return graphql.ResolveField(
+		ctx,
+		ec.OperationContext,
+		field,
+		func(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
+			return ec.fieldContext_RunCost_notes(ctx, field)
+		},
+		func(ctx context.Context) (any, error) {
+			return obj.Notes, nil
+		},
+		nil,
+		func(ctx context.Context, selections ast.SelectionSet, v []string) graphql.Marshaler {
+			return ec.marshalNString2ᚕstringᚄ(ctx, selections, v)
+		},
+		true,
+		true,
+	)
+}
+func (ec *executionContext) fieldContext_RunCost_notes(_ context.Context, field graphql.CollectedField) (fc *graphql.FieldContext, err error) {
+	return graphql.NewScalarFieldContext("RunCost", field, false, false, "String")
+}
+
+func (ec *executionContext) _RunCost_attempts(ctx context.Context, field graphql.CollectedField, obj *RunCost) (ret graphql.Marshaler) {
+	return graphql.ResolveField(
+		ctx,
+		ec.OperationContext,
+		field,
+		func(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
+			return ec.fieldContext_RunCost_attempts(ctx, field)
+		},
+		func(ctx context.Context) (any, error) {
+			return obj.Attempts, nil
+		},
+		nil,
+		func(ctx context.Context, selections ast.SelectionSet, v []AttemptCost) graphql.Marshaler {
+			return ec.marshalNAttemptCost2ᚕgithubᚗcomᚋsperanoᚋgordonᚋinternalᚋgraphᚐAttemptCostᚄ(ctx, selections, v)
+		},
+		true,
+		true,
+	)
+}
+func (ec *executionContext) fieldContext_RunCost_attempts(_ context.Context, field graphql.CollectedField) (fc *graphql.FieldContext, err error) {
+	fc = &graphql.FieldContext{
+		Object:     "RunCost",
+		Field:      field,
+		IsMethod:   false,
+		IsResolver: false,
+		Child: func(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
+			return ec.childFields_AttemptCost(ctx, field)
+		},
+	}
+	return fc, nil
+}
+
+func (ec *executionContext) _RunCost_createdAt(ctx context.Context, field graphql.CollectedField, obj *RunCost) (ret graphql.Marshaler) {
+	return graphql.ResolveField(
+		ctx,
+		ec.OperationContext,
+		field,
+		func(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
+			return ec.fieldContext_RunCost_createdAt(ctx, field)
+		},
+		func(ctx context.Context) (any, error) {
+			return obj.CreatedAt, nil
+		},
+		nil,
+		func(ctx context.Context, selections ast.SelectionSet, v time.Time) graphql.Marshaler {
+			return ec.marshalNTime2timeᚐTime(ctx, selections, v)
+		},
+		true,
+		true,
+	)
+}
+func (ec *executionContext) fieldContext_RunCost_createdAt(_ context.Context, field graphql.CollectedField) (fc *graphql.FieldContext, err error) {
+	return graphql.NewScalarFieldContext("RunCost", field, false, false, "Time")
+}
+
 func (ec *executionContext) _RunEvent_pos(ctx context.Context, field graphql.CollectedField, obj *RunEvent) (ret graphql.Marshaler) {
 	return graphql.ResolveField(
 		ctx,
@@ -3643,6 +4290,171 @@ func (ec *executionContext) fieldContext_Task_runStreams(_ context.Context, fiel
 	return fc, nil
 }
 
+func (ec *executionContext) _Task_cost(ctx context.Context, field graphql.CollectedField, obj *Task) (ret graphql.Marshaler) {
+	return graphql.ResolveField(
+		ctx,
+		ec.OperationContext,
+		field,
+		func(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
+			return ec.fieldContext_Task_cost(ctx, field)
+		},
+		func(ctx context.Context) (any, error) {
+			return ec.Resolvers.Task().Cost(ctx, obj)
+		},
+		nil,
+		func(ctx context.Context, selections ast.SelectionSet, v *TaskCost) graphql.Marshaler {
+			return ec.marshalNTaskCost2ᚖgithubᚗcomᚋsperanoᚋgordonᚋinternalᚋgraphᚐTaskCost(ctx, selections, v)
+		},
+		true,
+		true,
+	)
+}
+func (ec *executionContext) fieldContext_Task_cost(_ context.Context, field graphql.CollectedField) (fc *graphql.FieldContext, err error) {
+	fc = &graphql.FieldContext{
+		Object:     "Task",
+		Field:      field,
+		IsMethod:   true,
+		IsResolver: true,
+		Child: func(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
+			return ec.childFields_TaskCost(ctx, field)
+		},
+	}
+	return fc, nil
+}
+
+func (ec *executionContext) _TaskCost_status(ctx context.Context, field graphql.CollectedField, obj *TaskCost) (ret graphql.Marshaler) {
+	return graphql.ResolveField(
+		ctx,
+		ec.OperationContext,
+		field,
+		func(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
+			return ec.fieldContext_TaskCost_status(ctx, field)
+		},
+		func(ctx context.Context) (any, error) {
+			return obj.Status, nil
+		},
+		nil,
+		func(ctx context.Context, selections ast.SelectionSet, v CostStatus) graphql.Marshaler {
+			return ec.marshalNCostStatus2githubᚗcomᚋsperanoᚋgordonᚋinternalᚋgraphᚐCostStatus(ctx, selections, v)
+		},
+		true,
+		true,
+	)
+}
+func (ec *executionContext) fieldContext_TaskCost_status(_ context.Context, field graphql.CollectedField) (fc *graphql.FieldContext, err error) {
+	return graphql.NewScalarFieldContext("TaskCost", field, false, false, "CostStatus")
+}
+
+func (ec *executionContext) _TaskCost_costUSD(ctx context.Context, field graphql.CollectedField, obj *TaskCost) (ret graphql.Marshaler) {
+	return graphql.ResolveField(
+		ctx,
+		ec.OperationContext,
+		field,
+		func(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
+			return ec.fieldContext_TaskCost_costUSD(ctx, field)
+		},
+		func(ctx context.Context) (any, error) {
+			return obj.CostUsd, nil
+		},
+		nil,
+		func(ctx context.Context, selections ast.SelectionSet, v *string) graphql.Marshaler {
+			return ec.marshalOString2ᚖstring(ctx, selections, v)
+		},
+		true,
+		false,
+	)
+}
+func (ec *executionContext) fieldContext_TaskCost_costUSD(_ context.Context, field graphql.CollectedField) (fc *graphql.FieldContext, err error) {
+	return graphql.NewScalarFieldContext("TaskCost", field, false, false, "String")
+}
+
+func (ec *executionContext) _TaskCost_tokens(ctx context.Context, field graphql.CollectedField, obj *TaskCost) (ret graphql.Marshaler) {
+	return graphql.ResolveField(
+		ctx,
+		ec.OperationContext,
+		field,
+		func(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
+			return ec.fieldContext_TaskCost_tokens(ctx, field)
+		},
+		func(ctx context.Context) (any, error) {
+			return obj.Tokens, nil
+		},
+		nil,
+		func(ctx context.Context, selections ast.SelectionSet, v *Tokens) graphql.Marshaler {
+			return ec.marshalNTokens2ᚖgithubᚗcomᚋsperanoᚋgordonᚋinternalᚋgraphᚐTokens(ctx, selections, v)
+		},
+		true,
+		true,
+	)
+}
+func (ec *executionContext) fieldContext_TaskCost_tokens(_ context.Context, field graphql.CollectedField) (fc *graphql.FieldContext, err error) {
+	fc = &graphql.FieldContext{
+		Object:     "TaskCost",
+		Field:      field,
+		IsMethod:   false,
+		IsResolver: false,
+		Child: func(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
+			return ec.childFields_Tokens(ctx, field)
+		},
+	}
+	return fc, nil
+}
+
+func (ec *executionContext) _TaskCost_omittedRuns(ctx context.Context, field graphql.CollectedField, obj *TaskCost) (ret graphql.Marshaler) {
+	return graphql.ResolveField(
+		ctx,
+		ec.OperationContext,
+		field,
+		func(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
+			return ec.fieldContext_TaskCost_omittedRuns(ctx, field)
+		},
+		func(ctx context.Context) (any, error) {
+			return obj.OmittedRuns, nil
+		},
+		nil,
+		func(ctx context.Context, selections ast.SelectionSet, v int) graphql.Marshaler {
+			return ec.marshalNInt2int(ctx, selections, v)
+		},
+		true,
+		true,
+	)
+}
+func (ec *executionContext) fieldContext_TaskCost_omittedRuns(_ context.Context, field graphql.CollectedField) (fc *graphql.FieldContext, err error) {
+	return graphql.NewScalarFieldContext("TaskCost", field, false, false, "Int")
+}
+
+func (ec *executionContext) _TaskCost_runs(ctx context.Context, field graphql.CollectedField, obj *TaskCost) (ret graphql.Marshaler) {
+	return graphql.ResolveField(
+		ctx,
+		ec.OperationContext,
+		field,
+		func(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
+			return ec.fieldContext_TaskCost_runs(ctx, field)
+		},
+		func(ctx context.Context) (any, error) {
+			return obj.Runs, nil
+		},
+		nil,
+		func(ctx context.Context, selections ast.SelectionSet, v []RunCost) graphql.Marshaler {
+			return ec.marshalNRunCost2ᚕgithubᚗcomᚋsperanoᚋgordonᚋinternalᚋgraphᚐRunCostᚄ(ctx, selections, v)
+		},
+		true,
+		true,
+	)
+}
+func (ec *executionContext) fieldContext_TaskCost_runs(_ context.Context, field graphql.CollectedField) (fc *graphql.FieldContext, err error) {
+	fc = &graphql.FieldContext{
+		Object:     "TaskCost",
+		Field:      field,
+		IsMethod:   false,
+		IsResolver: false,
+		Child: func(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
+			return ec.childFields_RunCost(ctx, field)
+		},
+	}
+	return fc, nil
+}
+
 func (ec *executionContext) _TaskGraph_task(ctx context.Context, field graphql.CollectedField, obj *TaskGraph) (ret graphql.Marshaler) {
 	return graphql.ResolveField(
 		ctx,
@@ -4100,6 +4912,121 @@ func (ec *executionContext) _TaskSummary_updatedAt(ctx context.Context, field gr
 }
 func (ec *executionContext) fieldContext_TaskSummary_updatedAt(_ context.Context, field graphql.CollectedField) (fc *graphql.FieldContext, err error) {
 	return graphql.NewScalarFieldContext("TaskSummary", field, false, false, "Time")
+}
+
+func (ec *executionContext) _Tokens_input(ctx context.Context, field graphql.CollectedField, obj *Tokens) (ret graphql.Marshaler) {
+	return graphql.ResolveField(
+		ctx,
+		ec.OperationContext,
+		field,
+		func(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
+			return ec.fieldContext_Tokens_input(ctx, field)
+		},
+		func(ctx context.Context) (any, error) {
+			return obj.Input, nil
+		},
+		nil,
+		func(ctx context.Context, selections ast.SelectionSet, v int64) graphql.Marshaler {
+			return ec.marshalNInt642int64(ctx, selections, v)
+		},
+		true,
+		true,
+	)
+}
+func (ec *executionContext) fieldContext_Tokens_input(_ context.Context, field graphql.CollectedField) (fc *graphql.FieldContext, err error) {
+	return graphql.NewScalarFieldContext("Tokens", field, false, false, "Int64")
+}
+
+func (ec *executionContext) _Tokens_output(ctx context.Context, field graphql.CollectedField, obj *Tokens) (ret graphql.Marshaler) {
+	return graphql.ResolveField(
+		ctx,
+		ec.OperationContext,
+		field,
+		func(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
+			return ec.fieldContext_Tokens_output(ctx, field)
+		},
+		func(ctx context.Context) (any, error) {
+			return obj.Output, nil
+		},
+		nil,
+		func(ctx context.Context, selections ast.SelectionSet, v int64) graphql.Marshaler {
+			return ec.marshalNInt642int64(ctx, selections, v)
+		},
+		true,
+		true,
+	)
+}
+func (ec *executionContext) fieldContext_Tokens_output(_ context.Context, field graphql.CollectedField) (fc *graphql.FieldContext, err error) {
+	return graphql.NewScalarFieldContext("Tokens", field, false, false, "Int64")
+}
+
+func (ec *executionContext) _Tokens_cacheRead(ctx context.Context, field graphql.CollectedField, obj *Tokens) (ret graphql.Marshaler) {
+	return graphql.ResolveField(
+		ctx,
+		ec.OperationContext,
+		field,
+		func(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
+			return ec.fieldContext_Tokens_cacheRead(ctx, field)
+		},
+		func(ctx context.Context) (any, error) {
+			return obj.CacheRead, nil
+		},
+		nil,
+		func(ctx context.Context, selections ast.SelectionSet, v int64) graphql.Marshaler {
+			return ec.marshalNInt642int64(ctx, selections, v)
+		},
+		true,
+		true,
+	)
+}
+func (ec *executionContext) fieldContext_Tokens_cacheRead(_ context.Context, field graphql.CollectedField) (fc *graphql.FieldContext, err error) {
+	return graphql.NewScalarFieldContext("Tokens", field, false, false, "Int64")
+}
+
+func (ec *executionContext) _Tokens_cacheWrite(ctx context.Context, field graphql.CollectedField, obj *Tokens) (ret graphql.Marshaler) {
+	return graphql.ResolveField(
+		ctx,
+		ec.OperationContext,
+		field,
+		func(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
+			return ec.fieldContext_Tokens_cacheWrite(ctx, field)
+		},
+		func(ctx context.Context) (any, error) {
+			return obj.CacheWrite, nil
+		},
+		nil,
+		func(ctx context.Context, selections ast.SelectionSet, v int64) graphql.Marshaler {
+			return ec.marshalNInt642int64(ctx, selections, v)
+		},
+		true,
+		true,
+	)
+}
+func (ec *executionContext) fieldContext_Tokens_cacheWrite(_ context.Context, field graphql.CollectedField) (fc *graphql.FieldContext, err error) {
+	return graphql.NewScalarFieldContext("Tokens", field, false, false, "Int64")
+}
+
+func (ec *executionContext) _Tokens_reasoning(ctx context.Context, field graphql.CollectedField, obj *Tokens) (ret graphql.Marshaler) {
+	return graphql.ResolveField(
+		ctx,
+		ec.OperationContext,
+		field,
+		func(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
+			return ec.fieldContext_Tokens_reasoning(ctx, field)
+		},
+		func(ctx context.Context) (any, error) {
+			return obj.Reasoning, nil
+		},
+		nil,
+		func(ctx context.Context, selections ast.SelectionSet, v int64) graphql.Marshaler {
+			return ec.marshalNInt642int64(ctx, selections, v)
+		},
+		true,
+		true,
+	)
+}
+func (ec *executionContext) fieldContext_Tokens_reasoning(_ context.Context, field graphql.CollectedField) (fc *graphql.FieldContext, err error) {
+	return graphql.NewScalarFieldContext("Tokens", field, false, false, "Int64")
 }
 
 func (ec *executionContext) _TranscriptEntry_id(ctx context.Context, field graphql.CollectedField, obj *TranscriptEntry) (ret graphql.Marshaler) {
@@ -5422,6 +6349,59 @@ func (ec *executionContext) fieldContext___Type_isOneOf(_ context.Context, field
 
 // region    **************************** object.gotpl ****************************
 
+var attemptCostImplementors = []string{"AttemptCost"}
+
+func (ec *executionContext) _AttemptCost(ctx context.Context, sel ast.SelectionSet, obj *AttemptCost) graphql.Marshaler {
+	fields := graphql.CollectFields(ec.OperationContext, sel, attemptCostImplementors)
+
+	out := graphql.NewFieldSet(fields)
+	deferred := graphql.NewDeferredGroup(ctx)
+	for i, field := range fields {
+		switch field.Name {
+		case "__typename":
+			out.Values[i] = graphql.MarshalString("AttemptCost")
+		case "id":
+			out.Values[i] = ec._AttemptCost_id(ctx, field, obj)
+			if out.Values[i] == graphql.Null {
+				out.Invalids++
+			}
+		case "status":
+			out.Values[i] = ec._AttemptCost_status(ctx, field, obj)
+			if out.Values[i] == graphql.Null {
+				out.Invalids++
+			}
+		case "costUSD":
+			out.Values[i] = ec._AttemptCost_costUSD(ctx, field, obj)
+			if out.Values[i] == graphql.RequiredNull {
+				out.Invalids++
+			}
+		case "tokens":
+			out.Values[i] = ec._AttemptCost_tokens(ctx, field, obj)
+			if out.Values[i] == graphql.Null {
+				out.Invalids++
+			}
+		case "source":
+			out.Values[i] = ec._AttemptCost_source(ctx, field, obj)
+			if out.Values[i] == graphql.Null {
+				out.Invalids++
+			}
+		default:
+			panic("unknown field " + strconv.Quote(field.Name))
+		}
+	}
+	out.Dispatch(ctx)
+	if out.Invalids > 0 {
+		return graphql.Null
+	}
+
+	if n := len(deferred.Defers); n > 0 {
+		atomic.AddInt32(&ec.Deferred, int32(min(n, math.MaxInt32)))
+		ec.ProcessDeferredGroup(deferred)
+	}
+
+	return out
+}
+
 var boardImplementors = []string{"Board"}
 
 func (ec *executionContext) _Board(ctx context.Context, sel ast.SelectionSet, obj *Board) graphql.Marshaler {
@@ -5965,6 +6945,84 @@ func (ec *executionContext) _Run(ctx context.Context, sel ast.SelectionSet, obj 
 	return out
 }
 
+var runCostImplementors = []string{"RunCost"}
+
+func (ec *executionContext) _RunCost(ctx context.Context, sel ast.SelectionSet, obj *RunCost) graphql.Marshaler {
+	fields := graphql.CollectFields(ec.OperationContext, sel, runCostImplementors)
+
+	out := graphql.NewFieldSet(fields)
+	deferred := graphql.NewDeferredGroup(ctx)
+	for i, field := range fields {
+		switch field.Name {
+		case "__typename":
+			out.Values[i] = graphql.MarshalString("RunCost")
+		case "taskUid":
+			out.Values[i] = ec._RunCost_taskUid(ctx, field, obj)
+			if out.Values[i] == graphql.Null {
+				out.Invalids++
+			}
+		case "runName":
+			out.Values[i] = ec._RunCost_runName(ctx, field, obj)
+			if out.Values[i] == graphql.Null {
+				out.Invalids++
+			}
+		case "runner":
+			out.Values[i] = ec._RunCost_runner(ctx, field, obj)
+			if out.Values[i] == graphql.RequiredNull {
+				out.Invalids++
+			}
+		case "final":
+			out.Values[i] = ec._RunCost_final(ctx, field, obj)
+			if out.Values[i] == graphql.Null {
+				out.Invalids++
+			}
+		case "status":
+			out.Values[i] = ec._RunCost_status(ctx, field, obj)
+			if out.Values[i] == graphql.Null {
+				out.Invalids++
+			}
+		case "costUSD":
+			out.Values[i] = ec._RunCost_costUSD(ctx, field, obj)
+			if out.Values[i] == graphql.RequiredNull {
+				out.Invalids++
+			}
+		case "tokens":
+			out.Values[i] = ec._RunCost_tokens(ctx, field, obj)
+			if out.Values[i] == graphql.Null {
+				out.Invalids++
+			}
+		case "notes":
+			out.Values[i] = ec._RunCost_notes(ctx, field, obj)
+			if out.Values[i] == graphql.Null {
+				out.Invalids++
+			}
+		case "attempts":
+			out.Values[i] = ec._RunCost_attempts(ctx, field, obj)
+			if out.Values[i] == graphql.Null {
+				out.Invalids++
+			}
+		case "createdAt":
+			out.Values[i] = ec._RunCost_createdAt(ctx, field, obj)
+			if out.Values[i] == graphql.Null {
+				out.Invalids++
+			}
+		default:
+			panic("unknown field " + strconv.Quote(field.Name))
+		}
+	}
+	out.Dispatch(ctx)
+	if out.Invalids > 0 {
+		return graphql.Null
+	}
+
+	if n := len(deferred.Defers); n > 0 {
+		atomic.AddInt32(&ec.Deferred, int32(min(n, math.MaxInt32)))
+		ec.ProcessDeferredGroup(deferred)
+	}
+
+	return out
+}
+
 var runEventImplementors = []string{"RunEvent"}
 
 func (ec *executionContext) _RunEvent(ctx context.Context, sel ast.SelectionSet, obj *RunEvent) graphql.Marshaler {
@@ -6226,6 +7284,65 @@ func (ec *executionContext) _Task(ctx context.Context, sel ast.SelectionSet, obj
 				func(ctx context.Context) graphql.Marshaler {
 					return ec._Task_runStreams(ctx, field, obj)
 				})
+		case "cost":
+			out.ResolveConcurrently(ec.OperationContext, &deferred, i,
+				true, true,
+				func(ctx context.Context) graphql.Marshaler {
+					return ec._Task_cost(ctx, field, obj)
+				})
+		default:
+			panic("unknown field " + strconv.Quote(field.Name))
+		}
+	}
+	out.Dispatch(ctx)
+	if out.Invalids > 0 {
+		return graphql.Null
+	}
+
+	if n := len(deferred.Defers); n > 0 {
+		atomic.AddInt32(&ec.Deferred, int32(min(n, math.MaxInt32)))
+		ec.ProcessDeferredGroup(deferred)
+	}
+
+	return out
+}
+
+var taskCostImplementors = []string{"TaskCost"}
+
+func (ec *executionContext) _TaskCost(ctx context.Context, sel ast.SelectionSet, obj *TaskCost) graphql.Marshaler {
+	fields := graphql.CollectFields(ec.OperationContext, sel, taskCostImplementors)
+
+	out := graphql.NewFieldSet(fields)
+	deferred := graphql.NewDeferredGroup(ctx)
+	for i, field := range fields {
+		switch field.Name {
+		case "__typename":
+			out.Values[i] = graphql.MarshalString("TaskCost")
+		case "status":
+			out.Values[i] = ec._TaskCost_status(ctx, field, obj)
+			if out.Values[i] == graphql.Null {
+				out.Invalids++
+			}
+		case "costUSD":
+			out.Values[i] = ec._TaskCost_costUSD(ctx, field, obj)
+			if out.Values[i] == graphql.RequiredNull {
+				out.Invalids++
+			}
+		case "tokens":
+			out.Values[i] = ec._TaskCost_tokens(ctx, field, obj)
+			if out.Values[i] == graphql.Null {
+				out.Invalids++
+			}
+		case "omittedRuns":
+			out.Values[i] = ec._TaskCost_omittedRuns(ctx, field, obj)
+			if out.Values[i] == graphql.Null {
+				out.Invalids++
+			}
+		case "runs":
+			out.Values[i] = ec._TaskCost_runs(ctx, field, obj)
+			if out.Values[i] == graphql.Null {
+				out.Invalids++
+			}
 		default:
 			panic("unknown field " + strconv.Quote(field.Name))
 		}
@@ -6397,6 +7514,59 @@ func (ec *executionContext) _TaskSummary(ctx context.Context, sel ast.SelectionS
 			}
 		case "updatedAt":
 			out.Values[i] = ec._TaskSummary_updatedAt(ctx, field, obj)
+			if out.Values[i] == graphql.Null {
+				out.Invalids++
+			}
+		default:
+			panic("unknown field " + strconv.Quote(field.Name))
+		}
+	}
+	out.Dispatch(ctx)
+	if out.Invalids > 0 {
+		return graphql.Null
+	}
+
+	if n := len(deferred.Defers); n > 0 {
+		atomic.AddInt32(&ec.Deferred, int32(min(n, math.MaxInt32)))
+		ec.ProcessDeferredGroup(deferred)
+	}
+
+	return out
+}
+
+var tokensImplementors = []string{"Tokens"}
+
+func (ec *executionContext) _Tokens(ctx context.Context, sel ast.SelectionSet, obj *Tokens) graphql.Marshaler {
+	fields := graphql.CollectFields(ec.OperationContext, sel, tokensImplementors)
+
+	out := graphql.NewFieldSet(fields)
+	deferred := graphql.NewDeferredGroup(ctx)
+	for i, field := range fields {
+		switch field.Name {
+		case "__typename":
+			out.Values[i] = graphql.MarshalString("Tokens")
+		case "input":
+			out.Values[i] = ec._Tokens_input(ctx, field, obj)
+			if out.Values[i] == graphql.Null {
+				out.Invalids++
+			}
+		case "output":
+			out.Values[i] = ec._Tokens_output(ctx, field, obj)
+			if out.Values[i] == graphql.Null {
+				out.Invalids++
+			}
+		case "cacheRead":
+			out.Values[i] = ec._Tokens_cacheRead(ctx, field, obj)
+			if out.Values[i] == graphql.Null {
+				out.Invalids++
+			}
+		case "cacheWrite":
+			out.Values[i] = ec._Tokens_cacheWrite(ctx, field, obj)
+			if out.Values[i] == graphql.Null {
+				out.Invalids++
+			}
+		case "reasoning":
+			out.Values[i] = ec._Tokens_reasoning(ctx, field, obj)
 			if out.Values[i] == graphql.Null {
 				out.Invalids++
 			}
@@ -6885,6 +8055,26 @@ func (ec *executionContext) ___Type(ctx context.Context, sel ast.SelectionSet, o
 
 // region    ***************************** type.gotpl *****************************
 
+func (ec *executionContext) marshalNAttemptCost2githubᚗcomᚋsperanoᚋgordonᚋinternalᚋgraphᚐAttemptCost(ctx context.Context, sel ast.SelectionSet, v AttemptCost) graphql.Marshaler {
+	return ec._AttemptCost(ctx, sel, &v)
+}
+
+func (ec *executionContext) marshalNAttemptCost2ᚕgithubᚗcomᚋsperanoᚋgordonᚋinternalᚋgraphᚐAttemptCostᚄ(ctx context.Context, sel ast.SelectionSet, v []AttemptCost) graphql.Marshaler {
+	ret := graphql.MarshalSliceConcurrently(ctx, len(v), 0, false, func(ctx context.Context, i int) graphql.Marshaler {
+		fc := graphql.GetFieldContext(ctx)
+		fc.Result = &v[i]
+		return ec.marshalNAttemptCost2githubᚗcomᚋsperanoᚋgordonᚋinternalᚋgraphᚐAttemptCost(ctx, sel, v[i])
+	})
+
+	for _, e := range ret {
+		if e == graphql.Null {
+			return graphql.Null
+		}
+	}
+
+	return ret
+}
+
 func (ec *executionContext) marshalNBoard2ᚖgithubᚗcomᚋsperanoᚋgordonᚋinternalᚋgraphᚐBoard(ctx context.Context, sel ast.SelectionSet, v *Board) graphql.Marshaler {
 	if v == nil {
 		graphql.AddInvalidNullError(ctx, "Board!")
@@ -6955,6 +8145,16 @@ func (ec *executionContext) marshalNCommandReceipt2ᚖgithubᚗcomᚋsperanoᚋg
 	return ec._CommandReceipt(ctx, sel, v)
 }
 
+func (ec *executionContext) unmarshalNCostStatus2githubᚗcomᚋsperanoᚋgordonᚋinternalᚋgraphᚐCostStatus(ctx context.Context, v any) (CostStatus, error) {
+	var res CostStatus
+	err := res.UnmarshalGQL(v)
+	return res, graphql.ErrorOnPath(ctx, err)
+}
+
+func (ec *executionContext) marshalNCostStatus2githubᚗcomᚋsperanoᚋgordonᚋinternalᚋgraphᚐCostStatus(ctx context.Context, sel ast.SelectionSet, v CostStatus) graphql.Marshaler {
+	return v
+}
+
 func (ec *executionContext) marshalNGraphEdge2githubᚗcomᚋsperanoᚋgordonᚋinternalᚋgraphᚐGraphEdge(ctx context.Context, sel ast.SelectionSet, v GraphEdge) graphql.Marshaler {
 	return ec._GraphEdge(ctx, sel, &v)
 }
@@ -7007,6 +8207,20 @@ func (ec *executionContext) marshalNInt2int(ctx context.Context, sel ast.Selecti
 	return res
 }
 
+func (ec *executionContext) unmarshalNInt642int64(ctx context.Context, v any) (int64, error) {
+	res, err := graphql.UnmarshalInt64(v)
+	return res, graphql.ErrorOnPath(ctx, err)
+}
+
+func (ec *executionContext) marshalNInt642int64(ctx context.Context, sel ast.SelectionSet, v int64) graphql.Marshaler {
+	_ = sel
+	res := graphql.MarshalInt64(v)
+	if res == graphql.Null {
+		graphql.AddInvalidNullFromMarshaler(ctx, "Int64!")
+	}
+	return res
+}
+
 func (ec *executionContext) marshalNPullRequest2githubᚗcomᚋsperanoᚋgordonᚋinternalᚋgraphᚐPullRequest(ctx context.Context, sel ast.SelectionSet, v PullRequest) graphql.Marshaler {
 	return ec._PullRequest(ctx, sel, &v)
 }
@@ -7044,6 +8258,26 @@ func (ec *executionContext) marshalNRun2ᚕgithubᚗcomᚋsperanoᚋgordonᚋint
 		fc := graphql.GetFieldContext(ctx)
 		fc.Result = &v[i]
 		return ec.marshalNRun2githubᚗcomᚋsperanoᚋgordonᚋinternalᚋgraphᚐRun(ctx, sel, v[i])
+	})
+
+	for _, e := range ret {
+		if e == graphql.Null {
+			return graphql.Null
+		}
+	}
+
+	return ret
+}
+
+func (ec *executionContext) marshalNRunCost2githubᚗcomᚋsperanoᚋgordonᚋinternalᚋgraphᚐRunCost(ctx context.Context, sel ast.SelectionSet, v RunCost) graphql.Marshaler {
+	return ec._RunCost(ctx, sel, &v)
+}
+
+func (ec *executionContext) marshalNRunCost2ᚕgithubᚗcomᚋsperanoᚋgordonᚋinternalᚋgraphᚐRunCostᚄ(ctx context.Context, sel ast.SelectionSet, v []RunCost) graphql.Marshaler {
+	ret := graphql.MarshalSliceConcurrently(ctx, len(v), 0, false, func(ctx context.Context, i int) graphql.Marshaler {
+		fc := graphql.GetFieldContext(ctx)
+		fc.Result = &v[i]
+		return ec.marshalNRunCost2githubᚗcomᚋsperanoᚋgordonᚋinternalᚋgraphᚐRunCost(ctx, sel, v[i])
 	})
 
 	for _, e := range ret {
@@ -7146,6 +8380,14 @@ func (ec *executionContext) marshalNString2ᚕstringᚄ(ctx context.Context, sel
 	return ret
 }
 
+func (ec *executionContext) marshalNTaskCost2ᚖgithubᚗcomᚋsperanoᚋgordonᚋinternalᚋgraphᚐTaskCost(ctx context.Context, sel ast.SelectionSet, v *TaskCost) graphql.Marshaler {
+	if v == nil {
+		graphql.AddInvalidNullError(ctx, "TaskCost!")
+		return graphql.Null
+	}
+	return ec._TaskCost(ctx, sel, v)
+}
+
 func (ec *executionContext) marshalNTaskMessage2githubᚗcomᚋsperanoᚋgordonᚋinternalᚋgraphᚐTaskMessage(ctx context.Context, sel ast.SelectionSet, v TaskMessage) graphql.Marshaler {
 	return ec._TaskMessage(ctx, sel, &v)
 }
@@ -7226,6 +8468,14 @@ func (ec *executionContext) marshalNTime2timeᚐTime(ctx context.Context, sel as
 		graphql.AddInvalidNullFromMarshaler(ctx, "Time!")
 	}
 	return res
+}
+
+func (ec *executionContext) marshalNTokens2ᚖgithubᚗcomᚋsperanoᚋgordonᚋinternalᚋgraphᚐTokens(ctx context.Context, sel ast.SelectionSet, v *Tokens) graphql.Marshaler {
+	if v == nil {
+		graphql.AddInvalidNullError(ctx, "Tokens!")
+		return graphql.Null
+	}
+	return ec._Tokens(ctx, sel, v)
 }
 
 func (ec *executionContext) marshalNTranscriptEntry2githubᚗcomᚋsperanoᚋgordonᚋinternalᚋgraphᚐTranscriptEntry(ctx context.Context, sel ast.SelectionSet, v TranscriptEntry) graphql.Marshaler {

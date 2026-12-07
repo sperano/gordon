@@ -26,6 +26,7 @@ type Store struct {
 	Entries   map[int64][]store.TranscriptRecord // by Gordon id
 	Streams   map[int64][]store.RunStreamView    // by Vikunja id, oldest first
 	Events    map[string][]store.StoredRunEvent  // by Task UID, in stream order
+	Usage     map[string][]store.AttemptUsage    // by Task UID, by attempt
 	// Commands are the web commands stored, in order (duplicates once).
 	Commands []event.Command
 	Err      error
@@ -304,6 +305,22 @@ func (s *Store) TaskRunStreams(_ context.Context, vikunjaID int64, limit int) ([
 	}
 	all := s.Streams[vikunjaID]
 	return slices.Clone(all[max(0, len(all)-limit):]), nil
+}
+
+// TaskUsage implements graph.Store: the limit last of Streams, the Usage
+// of those, and the count of all.
+func (s *Store) TaskUsage(_ context.Context, vikunjaID int64, limit int) (store.TaskUsageView, error) {
+	s.Lock()
+	defer s.Unlock()
+	if err := s.read("TaskUsage"); err != nil {
+		return store.TaskUsageView{}, err
+	}
+	all := s.Streams[vikunjaID]
+	v := store.TaskUsageView{Streams: slices.Clone(all[max(0, len(all)-limit):]), Total: len(all)}
+	for _, st := range v.Streams {
+		v.Usage = append(v.Usage, s.Usage[st.TaskUID]...)
+	}
+	return v, nil
 }
 
 // RunEvents implements graph.Store.

@@ -1,11 +1,14 @@
 <script lang="ts">
 	import BoardPage from './lib/BoardPage.svelte';
+	import CostPage from './lib/CostPage.svelte';
+	import HistoryPage from './lib/HistoryPage.svelte';
 	import InboxPage from './lib/InboxPage.svelte';
 	import ParentPage from './lib/ParentPage.svelte';
 	import TaskPage from './lib/TaskPage.svelte';
 	import ThemeToggle from './lib/ThemeToggle.svelte';
 	import type { Fetch } from './lib/api';
 	import { loadBoard, sendCommand } from './lib/board';
+	import { loadCost } from './lib/cost';
 	import { loadInbox, type Inbox } from './lib/inbox';
 	import { loadParent } from './lib/parent';
 	import { routeOf } from './lib/route';
@@ -36,7 +39,15 @@
 	}: Props = $props();
 
 	const route = $derived(routeOf(pathname));
-	const headings = { inbox: 'Inbox', task: 'Task', graph: 'Subtasks', board: 'Board', 'not-found': 'Not found' } as const;
+	const headings = {
+		inbox: 'Inbox',
+		task: 'Task',
+		graph: 'Subtasks',
+		history: 'History',
+		cost: 'Cost',
+		board: 'Board',
+		'not-found': 'Not found'
+	} as const;
 	const heading = $derived(
 		route.page === 'board' ? `${route.project ?? 'All projects'} / Board` : headings[route.page]
 	);
@@ -77,6 +88,10 @@
 				/>
 			{:else if route.page === 'graph'}
 				<ParentPage id={route.id} load={(id) => loadParent(fetchFn, id)} {now} />
+			{:else if route.page === 'history'}
+				<HistoryPage id={route.id} load={(id) => loadThread(fetchFn, id)} {now} />
+			{:else if route.page === 'cost'}
+				<CostPage id={route.id} load={(id) => loadCost(fetchFn, id)} />
 			{:else if route.page === 'board'}
 				<BoardPage
 					project={route.project}
