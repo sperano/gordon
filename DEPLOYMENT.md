@@ -1013,7 +1013,9 @@ events); past them its oldest events are deleted, down to nine tenths,
 and counted (`run_streams.dropped`; `source_dropped` is what Lucarne had
 dropped before Gordon read it). A stream, its attempts and its events are
 deleted `GORDON_RUN_EVENTS_RETENTION` after its last write. The web role
-reads them (`RunStreamOf`, `RunEvents` in `internal/store`).
+reads them (`TaskRunStreams`, `RunStreamOf`, `RunEvents` in
+`internal/store`), and the web API serves them (`runStreams`,
+`runEvents` and the task event stream: see "Web API").
 
 Lucarne must admit the worker's pods (its NetworkPolicy), and the
 worker's egress must reach Lucarne's Service. Lucarne has no
@@ -1038,12 +1040,19 @@ webhooks, `/v1/`, `/v2/` and the agent MCP server do not change.
   (`Content-Type: application/json`; no GET, so a cross-site form or link
   cannot run a query), at most 64 KiB (413 above with a length; the
   transport's error without one), complexity at most 5000 (each field
-  counts one, aliases included, and `transcript` its limit, `inbox` 400
-  and `board` 1400 more: the rows they can read), 10 s, at most eight requests in flight (503
+  counts one, aliases included, and `transcript` and `runEvents` their
+  limit, `inbox` 400, `board` 1400 and `runStreams` 100 more: the rows
+  they can read), 10 s, at most eight requests in flight (503
   `busy`). Introspection is on. The schema is
   `internal/graph/schema.graphqls`, one query per screen: `task(id)` (the
-  thread page: fields, `relations`, `pullRequests`, `runs` and a
+  thread page: fields, `relations`, `siblings` (the other subtasks of
+  its parents), `pullRequests`, `runs`, `runStreams` (the stored output
+  of its runs, see "Run events": the 100 most recently created streams,
+  oldest first, Lucarne's run and attempts as JSON text) and a
   `transcript(after, limit)` page, 1 to 1000 entries, default 200),
+  `runEvents(taskUid, after, limit)` (a page of one stream's stored
+  events, Lucarne's events as JSON text with their position, 1 to 1000,
+  default 500; empty for a stream the store does not hold),
   `inbox` (`waitingOnYou` and `review`, at most 200 each, most recently
   changed first), `board(project)` (one column per status in schema
   order, each with its `total` and its 200 most recently changed tasks),
@@ -1058,18 +1067,28 @@ webhooks, `/v1/`, `/v2/` and the agent MCP server do not change.
   It opens with `retry: 3000`, then `event: task` (the task's
   `TaskSummary`, as the schema names its fields), then each transcript
   entry after `Last-Event-ID` (a reconnection) or `?after=<entry id>`
-  (both absent: from the first) as `event: entry` with `id:` the entry id
-  and the schema's `TranscriptEntry` as data. Every 2 s it reads the task
-  again (`event: task` when any field changed) and the entries recorded
-  since; an idle stream gets a `: keepalive` comment every 14 s. A run's
-  start and end arrive as its `run_event` entries. It closes after 30
-  minutes, or when a read fails (logged), and the browser's EventSource
-  reconnects from its last entry id; a task that disappears gets
-  `event: gone` (`{"error":"no such task"}`) before the close. Refusals:
-  400 a bad id or `after`/`Last-Event-ID`, 404 an unknown task, 405 a
-  method other than `GET`, 503 when the first read fails or 16 streams
-  are already open. The mode's shutdown ends open streams (the browser
-  reconnects to another pod). The run's live output is not in it yet.
+  (both absent: from the first) as `event: entry` with the schema's
+  `TranscriptEntry` as data. It also follows the stored output of the
+  task's runs still followed upstream (stream `ended` empty; the eight
+  newest at most) and of the runs the cursor names: `event: run` with the
+  schema's `RunStream` as data (again whenever it changes), then each of
+  its events after the cursor's position as `event: run-event`
+  (`{"taskUid","pos","event"}`, `event` Lucarne's event as JSON); once a
+  run's stream has ended and its last event is sent, the stream stops
+  following it. Every entry and run event carries `id:` the stream's
+  cursor after it: the entry id alone, or `<entry id>,<task uid>:<pos>`
+  for each followed run (`0` for the entry before the first). Every 2 s
+  it reads the task again (`event: task` when any field changed), the
+  entries recorded since and the followed runs; an idle stream gets a
+  `: keepalive` comment every 14 s. A run's start and end also arrive as
+  its `run_event` entries. It closes after 30 minutes, or when a read
+  fails (logged), and the browser's EventSource reconnects from its last
+  cursor; a task that disappears gets `event: gone`
+  (`{"error":"no such task"}`) before the close. Refusals: 400 a bad id
+  or `after`/`Last-Event-ID` (anything the stream would not have sent),
+  404 an unknown task, 405 a method other than `GET`, 503 when the first
+  read fails or 16 streams are already open. The mode's shutdown ends
+  open streams (the browser reconnects to another pod).
 
 ## Task commands
 

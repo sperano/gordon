@@ -16,6 +16,8 @@ type Query {
   taskGraph(id: ID!): TaskGraph
   "The projects that have tasks, for the pages' project filter."
   projects: [String!]!
+  "Up to limit (1 to 1000) stored events of the run stream of Kelos Task taskUid after position after, in stream order; empty for a stream the store does not hold."
+  runEvents(taskUid: String!, after: ID, limit: Int = 500): RunEventPage!
 }
 
 enum TaskStatus {
@@ -76,6 +78,10 @@ type Task {
   runs: [Run!]!
   "Up to limit (1 to 1000) transcript entries after the entry after, in recording order."
   transcript(after: ID, limit: Int = 200): TranscriptPage!
+  "The other subtasks of the task's parents, ordered by id (each once)."
+  siblings: [TaskSummary!]!
+  "The stored output of the task's runs (the 100 most recently created streams), oldest first."
+  runStreams: [RunStream!]!
 }
 
 "The tasks related to a task, each list ordered by id."
@@ -106,6 +112,45 @@ type Run {
   generation: Int!
   createdAt: Time!
   updatedAt: Time!
+}
+
+"""
+A run's output as Gordon stored it from Lucarne's stream, kept after
+Kelos deletes the run's Task. run, attempts and the events are Lucarne's
+transcript contract (lucarne.transcript/v1) as JSON text, as sent.
+"""
+type RunStream {
+  "The Kelos Task's UID: a retry or a new generation of a run is another stream."
+  taskUid: String!
+  runName: String!
+  "Lucarne's Run; null before its first snapshot."
+  run: String
+  "Lucarne's Attempt of each attempt, latest state, by attempt id."
+  attempts: [String!]!
+  "The events stored."
+  events: Int!
+  "The oldest events Gordon dropped past its caps."
+  dropped: Int!
+  "The events Lucarne had dropped before Gordon read them."
+  sourceDropped: Int!
+  "Why nothing more will come (run_finished, run_deleted, run_not_found, stream_closed); empty while the run is followed."
+  ended: String!
+  createdAt: Time!
+  updatedAt: Time!
+}
+
+type RunEventPage {
+  events: [RunEvent!]!
+  "Set on a full page: the after of the next one."
+  next: ID
+}
+
+"One stored event of a run stream."
+type RunEvent {
+  "Its position in the stream: positions grow in stream order."
+  pos: ID!
+  "Lucarne's event as JSON text."
+  event: String!
 }
 
 type TranscriptPage {

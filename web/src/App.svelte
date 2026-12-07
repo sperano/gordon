@@ -1,8 +1,12 @@
 <script lang="ts">
 	import InboxPage from './lib/InboxPage.svelte';
+	import TaskPage from './lib/TaskPage.svelte';
 	import ThemeToggle from './lib/ThemeToggle.svelte';
+	import type { Fetch } from './lib/api';
 	import { loadInbox, type Inbox } from './lib/inbox';
 	import { routeOf } from './lib/route';
+	import type { OpenSource } from './lib/taskstream';
+	import { loadRunEvents, loadSide, loadThread } from './lib/thread';
 
 	interface Props {
 		/** The path the page shows (location.pathname). */
@@ -10,12 +14,18 @@
 		/** Reads the inbox (the web API through fetch). */
 		load?: () => Promise<Inbox>;
 		now?: () => number;
+		/** The web API's transport, for the thread page. */
+		fetchFn?: Fetch;
+		/** Opens a task's event stream (an EventSource by default). */
+		openSource?: OpenSource;
 	}
 
 	let {
 		pathname = window.location.pathname,
 		load = () => loadInbox((input, init) => fetch(input, init)),
-		now = Date.now
+		now = Date.now,
+		fetchFn = (input, init) => fetch(input, init),
+		openSource
 	}: Props = $props();
 
 	const route = $derived(routeOf(pathname));
@@ -45,10 +55,13 @@
 			{#if route.page === 'inbox'}
 				<InboxPage {load} {now} />
 			{:else if route.page === 'task'}
-				<section class="surface">
-					<h2>Task {route.id}</h2>
-					<p>The task thread page is not built yet. <a href="/">Back to the inbox</a></p>
-				</section>
+				<TaskPage
+					id={route.id}
+					load={(id) => loadThread(fetchFn, id)}
+					loadSide={(id) => loadSide(fetchFn, id)}
+					loadEvents={(uid, after) => loadRunEvents(fetchFn, uid, after)}
+					{openSource}
+				/>
 			{:else}
 				<section class="surface">
 					<h2>Nothing here</h2>

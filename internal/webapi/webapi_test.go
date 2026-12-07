@@ -183,8 +183,9 @@ func aliased(n int, sel string) string {
 }
 
 func TestGraphQLBoundsComplexity(t *testing.T) {
-	// Each field counts one; transcript, inbox and board add the rows
-	// they can read: the limit (200 by default), 400 and 1400.
+	// Each field counts one; transcript, inbox, board, runEvents and
+	// runStreams add the rows they can read: the limit (200 by default),
+	// 400, 1400, the limit (500 by default) and 100.
 	cases := []struct {
 		name, query string
 		complexity  int
@@ -193,6 +194,9 @@ func TestGraphQLBoundsComplexity(t *testing.T) {
 		{"default transcripts", aliased(25, `task(id: 1) { transcript { next } }`), 5075},
 		{"boards", aliased(4, `board { columns { total } }`), 5612},
 		{"inboxes", aliased(13, `inbox { review { id } }`), 5239},
+		{"full run event pages", aliased(5, `runEvents(taskUid: "a", limit: 1000) { next }`), 5010},
+		{"default run event pages", aliased(10, `runEvents(taskUid: "a") { next }`), 5020},
+		{"run streams", aliased(50, `task(id: 1) { runStreams { taskUid } }`), 5150},
 	}
 	for _, c := range cases {
 		s := &graphtest.Store{Views: []store.TaskView{taskView(1, store.StatusRunning)}}
@@ -250,6 +254,7 @@ func TestCallerMistakesAreShown(t *testing.T) {
 		`{ task(id: "x") { id } }`:                                graph.ErrBadID.Error(),
 		`{ task(id: 1) { transcript(limit: 0) { next } } }`:       graph.ErrBadLimit.Error(),
 		`{ task(id: 1) { transcript(limit: 1000000) { next } } }`: graph.ErrBadLimit.Error(),
+		`{ runEvents(taskUid: "a", limit: 0) { next } }`:          graph.ErrBadLimit.Error(),
 		`{ board(project: "") { project } }`:                      graph.ErrBadProject.Error(),
 		`{ nope }`:                                                `Cannot query field "nope" on type "Query".`,
 	}

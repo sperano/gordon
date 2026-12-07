@@ -126,6 +126,8 @@
 	--nav-width: 13.75rem;
 	--page-narrow: 60rem;
 	--page-wide: 90rem;
+	/* The most a run's output takes in the thread before it scrolls. */
+	--run-output-height: 32rem;
 }
 
 /* The switch's choice wins over the system's. */

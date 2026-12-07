@@ -1,0 +1,102 @@
+<script lang="ts">
+	// Beside the thread: the task's runs, its subtasks and its siblings
+	// (the other subtasks of its parents).
+	import { formatTime } from '../run/lib/format';
+	import StatusBadge from './StatusBadge.svelte';
+	import { threadHref, type RelatedTask, type RunSummary } from './thread';
+
+	let {
+		runs,
+		subtasks,
+		siblings
+	}: { runs: RunSummary[]; subtasks: RelatedTask[]; siblings: RelatedTask[] } = $props();
+</script>
+
+{#snippet tasks(list: RelatedTask[], empty: string)}
+	{#if list.length === 0}
+		<p class="empty">{empty}</p>
+	{:else}
+		<ul>
+			{#each list as t (t.id)}
+				<li><a href={threadHref(t.id)}>{t.title}</a> <StatusBadge status={t.status} small /></li>
+			{/each}
+		</ul>
+	{/if}
+{/snippet}
+
+<aside class="sidebar">
+	<section class="surface" aria-label="Runs on this task">
+		<h3>Runs on this task</h3>
+		{#if runs.length === 0}
+			<p class="empty">No run yet.</p>
+		{:else}
+			<ul>
+				{#each runs as run (run.name)}
+					<li>
+						<span class="dot {run.state}" aria-hidden="true"></span>
+						<span class="name">{run.name}</span>
+						<span class="meta">
+							{run.agent ?? run.family} · {run.state}{run.phase ? ` (${run.phase})` : ''}
+							{#if run.generation > 1}· generation {run.generation}{/if}
+						</span>
+						<time class="meta" datetime={run.createdAt}>{formatTime(run.createdAt)}</time>
+					</li>
+				{/each}
+			</ul>
+		{/if}
+	</section>
+	<section class="surface" aria-label="Subtasks">
+		<h3>Subtasks</h3>
+		{@render tasks(subtasks, 'None.')}
+	</section>
+	<section class="surface" aria-label="Siblings">
+		<h3>Siblings</h3>
+		{@render tasks(siblings, 'No parent, or no other subtask under it.')}
+	</section>
+</aside>
+
+<style>
+	.sidebar {
+		display: flex;
+		flex-direction: column;
+		gap: var(--space-4);
+	}
+	.surface {
+		padding: var(--space-4);
+	}
+	h3 {
+		margin: 0 0 var(--space-2);
+	}
+	ul {
+		list-style: none;
+		margin: 0;
+		padding: 0;
+		display: flex;
+		flex-direction: column;
+		gap: var(--space-2);
+	}
+	li {
+		overflow-wrap: anywhere;
+	}
+	.dot {
+		display: inline-block;
+		width: var(--space-2);
+		height: var(--space-2);
+		border-radius: var(--radius-pill);
+		background: var(--color-muted);
+	}
+	.dot.active,
+	.dot.submitting {
+		background: var(--color-success);
+	}
+	.meta {
+		display: block;
+		color: var(--color-muted);
+		font-size: var(--font-size-xs);
+	}
+	.empty {
+		margin: 0;
+		color: var(--color-muted);
+		font-size: var(--font-size-sm);
+	}
+</style>

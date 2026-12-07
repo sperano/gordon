@@ -36,15 +36,17 @@ const (
 
 // Stream events, the event field of each.
 const (
-	EventTask  = "task"
-	EventEntry = "entry"
-	EventGone  = "gone"
+	EventTask     = "task"
+	EventEntry    = "entry"
+	EventRun      = "run"
+	EventRunEvent = "run-event"
+	EventGone     = "gone"
 )
 
 // Stream refusals.
 const (
 	ErrBadTaskID = "task id must be a positive integer"
-	ErrBadAfter  = "after must be a positive entry id"
+	ErrBadAfter  = "after must be an event id the stream sent"
 	ErrNoTask    = "no such task"
 )
 
@@ -67,17 +69,20 @@ var (
 )
 
 // taskEvents serves PathTaskEvents: GET, a text/event-stream of the
-// task's summary (event task, again whenever a field changes) and of its
-// transcript entries after Last-Event-ID or ?after (event entry, id the
-// entry's), until the client goes, StreamLifetime passes, the database
-// fails, the task disappears (event gone), or the API shuts down.
+// task's summary (event task, again whenever a field changes), of its
+// transcript entries (event entry) and of its followed runs' stored
+// output (event run for a stream's header, again whenever it changes;
+// event run-event for each event), resumed from the cursor of
+// Last-Event-ID or ?after (each entry and run event's id), until the
+// client goes, StreamLifetime passes, the database fails, the task
+// disappears (event gone), or the API shuts down.
 func (a *API) taskEvents(w http.ResponseWriter, r *http.Request) {
 	if r.Method != http.MethodGet {
 		w.Header().Set("Allow", http.MethodGet)
 		writeError(w, http.StatusMethodNotAllowed, ErrMethodNotAllowed)
 		return
 	}
-	id, after, msg := streamQuery(r)
+	id, at, msg := streamQuery(r)
 	if msg != "" {
 		writeError(w, http.StatusBadRequest, msg)
 		return
@@ -87,7 +92,7 @@ func (a *API) taskEvents(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	defer func() { <-a.streamSlots }()
-	s := &stream{api: a, w: w, rc: http.NewResponseController(w), id: id, after: after}
+	s := &stream{api: a, w: w, rc: http.NewResponseController(w), id: id, after: at.entry, runs: at.runs}
 	task, err := s.readTask(r.Context())
 	switch {
 	case errors.Is(err, store.ErrNoTask):
@@ -101,24 +106,23 @@ func (a *API) taskEvents(w http.ResponseWriter, r *http.Request) {
 	s.run(r.Context(), task)
 }
 
-// streamQuery reads the task id and the entry to start after:
-// Last-Event-ID (a reconnection) over ?after, 0 without either; msg
-// names the first bad one.
-func streamQuery(r *http.Request) (id, after int64, msg string) {
+// streamQuery reads the task id and the cursor to resume from:
+// Last-Event-ID (a reconnection) over ?after, the start without either;
+// msg names the first bad one.
+func streamQuery(r *http.Request) (id int64, at cursor, msg string) {
 	id, err := strconv.ParseInt(r.PathValue("id"), 10, 64)
 	if err != nil || id <= 0 {
-		return 0, 0, ErrBadTaskID
+		return 0, cursor{}, ErrBadTaskID
 	}
 	s := r.Header.Get("Last-Event-ID")
 	if s == "" {
 		s = r.URL.Query().Get("after")
 	}
-	if s != "" {
-		if after, err = strconv.ParseInt(s, 10, 64); err != nil || after <= 0 {
-			return 0, 0, ErrBadAfter
-		}
+	at, ok := parseCursor(s)
+	if !ok {
+		return 0, cursor{}, ErrBadAfter
 	}
-	return id, after, ""
+	return id, at, ""
 }
 
 // stream is one open event stream.
@@ -130,6 +134,12 @@ type stream struct {
 	after int64
 	// task is the JSON of the task summary last sent.
 	task []byte
+	// vikunjaID is the task's, whose runs the stream follows.
+	vikunjaID int64
+	// runs are the followed run streams' positions, by Task UID.
+	runs map[string]int64
+	// headers are the JSON of each followed stream's header last sent.
+	headers map[string][]byte
 }
 
 // run writes the stream's events until it ends.
@@ -146,6 +156,10 @@ func (s *stream) run(ctx context.Context, task graph.TaskSummary) {
 		return
 	}
 	if _, err := s.entries(ctx); err != nil {
+		s.end(err)
+		return
+	}
+	if _, err := s.followRuns(ctx); err != nil {
 		s.end(err)
 		return
 	}
@@ -188,7 +202,11 @@ func (s *stream) poll(ctx context.Context) (sent bool, err error) {
 		return false, err
 	}
 	n, err := s.entries(ctx)
-	return sent || n > 0, err
+	if err != nil {
+		return false, err
+	}
+	m, err := s.followRuns(ctx)
+	return sent || n > 0 || m > 0, err
 }
 
 // sendTask sends task unless it is the one last sent; sent reports
@@ -216,6 +234,7 @@ func (s *stream) readTask(ctx context.Context) (graph.TaskSummary, error) {
 	if err != nil {
 		return graph.TaskSummary{}, err
 	}
+	s.vikunjaID = v.Row.VikunjaID
 	return graph.Summary(v)
 }
 
@@ -229,10 +248,10 @@ func (s *stream) entries(ctx context.Context) (int, error) {
 			return total, err
 		}
 		for _, e := range records {
-			if err := s.send(EventEntry, strconv.FormatInt(e.ID, 10), graph.Entry(e)); err != nil {
+			s.after = e.ID
+			if err := s.send(EventEntry, s.cursor().String(), graph.Entry(e)); err != nil {
 				return total, err
 			}
-			s.after = e.ID
 			total++
 		}
 		if len(records) < streamPage {

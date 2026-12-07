@@ -1,0 +1,320 @@
+import { act, fireEvent, render, screen, within } from '@testing-library/svelte';
+import { afterEach, describe, expect, it, vi } from 'vitest';
+import TaskPage from './TaskPage.svelte';
+import { CLOSED } from './taskstream';
+import { FakeSource } from './taskstream.fake';
+import type { RunEventPage, Thread, ThreadSide } from './thread';
+import { entry, related, runMessage, stream, thread } from './thread.fixture';
+
+const started = (id: number, ref = 'vik-1001-impl') =>
+	entry(id, { source: 'gordon', kind: 'run_event', author: 'claude-opus', detail: 'started', ref, body: '' });
+
+function sideOf(t: Thread): ThreadSide {
+	const { entries, truncated, ...side } = t;
+	void entries;
+	void truncated;
+	return side;
+}
+
+interface Setup {
+	thread?: Thread | null | Error;
+	side?: ThreadSide | null;
+	pages?: RunEventPage[];
+}
+
+function setup({ thread: t = thread(), side, pages = [] }: Setup = {}) {
+	const sources: FakeSource[] = [];
+	const load = vi.fn(async () => {
+		if (t instanceof Error) {
+			throw t;
+		}
+		return t;
+	});
+	const loadSide = vi.fn(async () => (side === undefined ? sideOf(t as Thread) : side));
+	const loadEvents = vi.fn(async () => pages.shift() ?? { events: [], next: null });
+	render(TaskPage, {
+		id: '1',
+		load,
+		loadSide,
+		loadEvents,
+		openSource: (url: string) => {
+			const s = new FakeSource(url);
+			sources.push(s);
+			return s;
+		},
+		defer: (render: () => void) => render()
+	});
+	return { sources, load, loadSide, loadEvents, last: () => sources[sources.length - 1] };
+}
+
+/** The thread's own rows (a run's conversation is a list too). */
+function threadItems(): HTMLElement[] {
+	return [...screen.getByRole('list', { name: 'Thread' }).querySelectorAll<HTMLElement>(':scope > li')];
+}
+
+async function settle() {
+	await act(() => new Promise((r) => setTimeout(r, 0)));
+}
+
+afterEach(() => {
+	document.title = '';
+});
+
+describe('TaskPage', () => {
+	it('shows the header: the typed fields, the pull requests, the ball and the related tasks', async () => {
+		setup({
+			thread: thread({
+				pullRequests: [{ repository: 'sperano/gordon', number: 72, url: 'https://github.com/sperano/gordon/pull/72' }],
+				relations: {
+					parents: [related('2', 'M3 read side', 'RUNNING')],
+					subtasks: [],
+					blockedBy: [related('3', 'M3.3 API', 'DONE')],
+					blocking: [],
+					related: []
+				}
+			})
+		});
+		await settle();
+		const header = screen.getByRole('banner');
+		expect(within(header).getByRole('heading', { level: 2 }).textContent).toBe('Add retry');
+		expect([...header.querySelectorAll('.fields > *')].map((c) => c.textContent)).toEqual([
+			'gordon',
+			'do',
+			'claude-opus',
+			'effort high',
+			'sperano/gordon#72',
+			'ball: agent'
+		]);
+		expect(within(header).getByRole('link', { name: 'sperano/gordon#72' }).getAttribute('href')).toBe(
+			'https://github.com/sperano/gordon/pull/72'
+		);
+		expect(within(header).getByRole('link', { name: 'M3 read side' }).getAttribute('href')).toBe('/tasks/2');
+		expect(within(header).getByText('blocked by').nextElementSibling?.textContent).toMatch(/M3.3 API\s*done/);
+		expect(document.title).toBe('Add retry · gordon');
+	});
+
+	it('shows the thread: messages with their bodies, events as lines', async () => {
+		setup({
+			thread: thread({
+				entries: [
+					entry(1, { body: '<p>wrap the <strong>call</strong></p><script>alert(1)</script>' }),
+					entry(2, { source: 'github', kind: 'comment', author: 'pr-challenger', body: 'Blocking: **no test**' }),
+					entry(3, { source: 'github', kind: 'pr_event', author: '', detail: 'opened', ref: 'https://github.com/sperano/gordon/pull/72', body: '' })
+				]
+			})
+		});
+		await settle();
+		const items = threadItems();
+		expect(items[0].querySelector('strong')?.textContent).toBe('eric');
+		expect(items[0].querySelector('.body')?.textContent).toBe('wrap the call');
+		expect(items[0].querySelector('.body p strong')?.textContent).toBe('call');
+		expect(items[0].querySelector('script')).toBeNull();
+		expect(items[1].querySelector('.body strong')?.textContent).toBe('no test');
+		expect(items[2].querySelector('.event')?.textContent).toMatch(/pull request\s*opened/);
+	});
+
+	it('streams the live run inline after its start, and new entries after it', async () => {
+		const { last } = setup({ thread: thread({ entries: [entry(1), started(2)], runStreams: [stream('aa')] }) });
+		await settle();
+		const source = last();
+		expect(source.url).toBe('/api/tasks/1/events?after=2%2Caa%3A0');
+		const run = screen.getByRole('region', { name: 'Run vik-1001-impl' });
+		expect(within(run).getByText('live')).toBeTruthy();
+		expect(within(run).getByRole('button', { name: 'Collapse' }).getAttribute('aria-expanded')).toBe('true');
+		await act(() => {
+			source.emit('run-event', { taskUid: 'aa', pos: '1', event: runMessage(1, 'Reading worker.go') });
+			source.emit('entry', entry(3, { body: '<p>and Retry-After?</p>' }));
+		});
+		expect(within(run).getByText('Reading worker.go')).toBeTruthy();
+		const items = threadItems();
+		expect(items.map((i) => (i.querySelector('.run') ? 'run' : i.querySelector('.body')?.textContent))).toEqual([
+			'message 1',
+			undefined,
+			'run',
+			'and Retry-After?'
+		]);
+	});
+
+	it('collapses a finished run and reads its events when opened', async () => {
+		const { loadEvents } = setup({
+			thread: thread({ entries: [started(1)], runStreams: [stream('aa', { ended: 'run_finished', events: 2 })] }),
+			pages: [
+				{ events: [{ pos: '4', event: JSON.stringify(runMessage(1, 'first')) }], next: '4' },
+				{ events: [{ pos: '6', event: JSON.stringify(runMessage(2, 'second')) }], next: null }
+			]
+		});
+		await settle();
+		const run = screen.getByRole('region', { name: 'Run vik-1001-impl' });
+		expect(within(run).getByText('finished')).toBeTruthy();
+		expect(loadEvents).not.toHaveBeenCalled();
+		await fireEvent.click(within(run).getByRole('button', { name: 'Expand' }));
+		await settle();
+		expect(loadEvents.mock.calls).toEqual([
+			['aa', 0],
+			['aa', 4]
+		]);
+		expect(within(run).getByText('first')).toBeTruthy();
+		expect(within(run).getByText('second')).toBeTruthy();
+		await fireEvent.click(within(run).getByRole('button', { name: 'Collapse' }));
+		await fireEvent.click(within(run).getByRole('button', { name: 'Expand' }));
+		await settle();
+		expect(loadEvents).toHaveBeenCalledTimes(2);
+	});
+
+	it("says when a finished run's events cannot be read", async () => {
+		const { loadEvents } = setup({
+			thread: thread({ runStreams: [stream('aa', { ended: 'run_finished', events: 1 })] })
+		});
+		loadEvents.mockRejectedValueOnce(new Error('database unavailable'));
+		await settle();
+		await fireEvent.click(screen.getByRole('button', { name: 'Expand' }));
+		await settle();
+		expect(screen.getByRole('alert').textContent).toBe("Could not read the run's output: database unavailable");
+	});
+
+	it('reads what surrounds the thread again after a run event and a status change', async () => {
+		const t = thread({ entries: [entry(1)] });
+		const side: ThreadSide = { ...sideOf(t), runs: [{ name: 'vik-1001-impl', family: 'vikunja-impl', agent: 'claude-opus', state: 'active', phase: null, generation: 1, createdAt: '2026-12-06T12:00:00Z', updatedAt: '2026-12-06T12:00:00Z' }] };
+		const { last, loadSide } = setup({ thread: t, side });
+		await settle();
+		await act(() => last().emit('entry', entry(2)));
+		expect(loadSide).not.toHaveBeenCalled();
+		await act(() => last().emit('entry', started(3)));
+		await settle();
+		expect(loadSide).toHaveBeenCalledTimes(1);
+		expect(within(screen.getByRole('complementary')).getByText('vik-1001-impl')).toBeTruthy();
+		await act(() => last().emit('task', { ...t.task, updatedAt: 'later' }));
+		await settle();
+		expect(loadSide).toHaveBeenCalledTimes(1);
+		side.task = { ...t.task, status: 'REVIEW' };
+		await act(() => last().emit('task', side.task));
+		await settle();
+		expect(loadSide).toHaveBeenCalledTimes(2);
+		expect(screen.getByText('ball: you (review)')).toBeTruthy();
+	});
+
+	it('lists the runs, subtasks and siblings on the side', async () => {
+		setup({
+			thread: thread({
+				relations: { parents: [], subtasks: [related('5', 'Child', 'QUEUED')], blockedBy: [], blocking: [], related: [] },
+				siblings: [related('6', 'Sibling', 'WAITING_ON_YOU')]
+			})
+		});
+		await settle();
+		const side = screen.getByRole('complementary');
+		expect(within(side).getByText('No run yet.')).toBeTruthy();
+		expect(within(within(side).getByRole('region', { name: 'Subtasks' })).getByRole('link').textContent).toBe('Child');
+		const siblings = within(side).getByRole('region', { name: 'Siblings' });
+		expect(within(siblings).getByRole('listitem').textContent).toMatch(/Sibling\s*waiting on you/);
+	});
+
+	it('offers to reconnect a stream that stopped, from where the page stands', async () => {
+		const { sources, last } = setup({ thread: thread({ entries: [entry(4)] }) });
+		await settle();
+		const first = last();
+		first.readyState = CLOSED;
+		await act(() => first.onerror?.(new Event('error')));
+		await act(() => first.emit('entry', entry(5)));
+		expect(screen.getByRole('status').textContent).toMatch('Live updates stopped.');
+		await fireEvent.click(screen.getByRole('button', { name: 'Reconnect' }));
+		expect(sources).toHaveLength(2);
+		expect(first.closed).toBe(true);
+		expect(last().url).toBe('/api/tasks/1/events?after=5');
+	});
+
+	it('says reconnecting while the browser retries', async () => {
+		const { last } = setup();
+		await settle();
+		await act(() => last().onerror?.(new Event('error')));
+		expect(screen.getByRole('status').textContent).toBe('Live updates interrupted: reconnecting…');
+	});
+
+	it('says there is no such task, read or gone', async () => {
+		setup({ thread: null });
+		await settle();
+		expect(screen.getByRole('heading', { level: 2 }).textContent).toBe('No such task');
+	});
+
+	it('says the task disappeared when the stream says gone', async () => {
+		const { last } = setup();
+		await settle();
+		await act(() => last().emit('gone', { error: 'no such task' }));
+		expect(screen.getByRole('heading', { level: 2 }).textContent).toBe('No such task');
+		expect(last().closed).toBe(true);
+	});
+
+	it('says why the task could not be read', async () => {
+		setup({ thread: new Error('database unavailable') });
+		expect(screen.getByText('Reading the task…')).toBeTruthy();
+		await settle();
+		expect(screen.getByRole('alert').textContent).toBe('Could not read the task: database unavailable');
+	});
+
+	it('says the transcript is longer than the page reads', async () => {
+		setup({ thread: thread({ truncated: true }) });
+		await settle();
+		expect(screen.getByRole('note').textContent).toBe(
+			'The transcript is longer than this page reads: its oldest entries are shown.'
+		);
+	});
+
+	it('keeps a run that ends open, and reads the events the stream did not bring', async () => {
+		const { last, loadEvents } = setup({
+			thread: thread({ runStreams: [stream('aa')] }),
+			pages: [{ events: [{ pos: '2', event: JSON.stringify(runMessage(2, 'last words')) }], next: null }]
+		});
+		await settle();
+		await act(() => last().emit('run-event', { taskUid: 'aa', pos: '1', event: runMessage(1, 'working') }));
+		expect(loadEvents).not.toHaveBeenCalled();
+		await act(() => last().emit('run', stream('aa', { ended: 'run_deleted', events: 2 })));
+		await settle();
+		const run = screen.getByRole('region', { name: 'Run vik-1001-impl' });
+		expect(within(run).getByText('Task deleted')).toBeTruthy();
+		expect(within(run).getByRole('button', { name: 'Collapse' })).toBeTruthy();
+		expect(loadEvents.mock.calls).toEqual([['aa', 1]]);
+		expect(within(run).getByText('last words')).toBeTruthy();
+	});
+
+	it('stops reading a run at an empty page', async () => {
+		const { loadEvents } = setup({
+			thread: thread({ runStreams: [stream('aa', { ended: 'stream_closed', events: 5 })] }),
+			pages: [{ events: [], next: '9' }]
+		});
+		await settle();
+		expect(screen.getByText('stream closed')).toBeTruthy();
+		await fireEvent.click(screen.getByRole('button', { name: 'Expand' }));
+		await settle();
+		expect(loadEvents).toHaveBeenCalledTimes(1);
+	});
+
+	it('says why what surrounds the thread could not be read again, or that the task is gone', async () => {
+		const { last, loadSide } = setup();
+		await settle();
+		loadSide.mockRejectedValueOnce(new Error('database unavailable'));
+		await act(() => last().emit('entry', started(2)));
+		await settle();
+		expect(screen.getByRole('alert').textContent).toBe('Could not read the task: database unavailable');
+		loadSide.mockResolvedValueOnce(null);
+		await act(() => last().emit('entry', started(3)));
+		await settle();
+		expect(screen.getByRole('heading', { level: 2 }).textContent).toBe('No such task');
+	});
+
+	it('reads what surrounds the thread once more when asked during a read', async () => {
+		const { last, loadSide } = setup();
+		await settle();
+		let release!: () => void;
+		const t = thread();
+		loadSide.mockImplementationOnce(() => new Promise((r) => (release = () => r(sideOf(t)))));
+		await act(() => {
+			last().emit('entry', started(2));
+			last().emit('entry', started(3));
+			last().emit('entry', started(4));
+		});
+		expect(loadSide).toHaveBeenCalledTimes(1);
+		await act(() => release());
+		await settle();
+		expect(loadSide).toHaveBeenCalledTimes(2);
+	});
+});
+

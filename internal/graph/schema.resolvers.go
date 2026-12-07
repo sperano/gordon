@@ -34,6 +34,11 @@ func (r *queryResolver) Projects(ctx context.Context) ([]string, error) {
 	return r.Store.TaskProjects(ctx)
 }
 
+// RunEvents is the resolver for the runEvents field.
+func (r *queryResolver) RunEvents(ctx context.Context, taskUID string, after *ID, limit *int) (*RunEventPage, error) {
+	return r.runEvents(ctx, taskUID, after, limit)
+}
+
 // Relations is the resolver for the relations field.
 func (r *taskResolver) Relations(ctx context.Context, obj *Task) (*Relations, error) {
 	return r.relations(ctx, int64(obj.ID))
@@ -52,6 +57,16 @@ func (r *taskResolver) Runs(ctx context.Context, obj *Task) ([]Run, error) {
 // Transcript is the resolver for the transcript field.
 func (r *taskResolver) Transcript(ctx context.Context, obj *Task, after *ID, limit *int) (*TranscriptPage, error) {
 	return r.transcript(ctx, int64(obj.ID), after, limit)
+}
+
+// Siblings is the resolver for the siblings field.
+func (r *taskResolver) Siblings(ctx context.Context, obj *Task) ([]TaskSummary, error) {
+	return r.siblings(ctx, int64(obj.ID))
+}
+
+// RunStreams is the resolver for the runStreams field.
+func (r *taskResolver) RunStreams(ctx context.Context, obj *Task) ([]RunStream, error) {
+	return r.runStreams(ctx, obj.VikunjaID)
 }
 
 // Query returns QueryResolver implementation.
