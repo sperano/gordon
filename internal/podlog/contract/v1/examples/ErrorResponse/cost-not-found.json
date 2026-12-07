@@ -1,0 +1,6 @@
+{
+  "error": {
+    "code": "cost_not_found",
+    "message": "Sillage holds no cost of this run: it has not seen the run yet"
+  }
+}

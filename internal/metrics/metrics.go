@@ -177,7 +177,7 @@ func (m *Metrics) lifecycle() {
 	m.PushTaskLabelMissing = prometheus.NewCounter(prometheus.CounterOpts{Namespace: namespace,
 		Name: "push_task_label_missing_total",
 		Help: "Push tasks not created because a label of their rule is not visible to Gordon's Vikunja user."})
-	m.RunStreamFollows = counter("run_stream_follows_total", "Lucarne run stream follows that returned, by result.",
+	m.RunStreamFollows = counter("run_stream_follows_total", "Run stream follows that returned, by result.",
 		"result")
 	m.RunStreamsPruned = prometheus.NewCounter(prometheus.CounterOpts{Namespace: namespace,
 		Name: "run_streams_pruned_total", Help: "Stored run streams deleted after their retention."})

@@ -88,7 +88,7 @@ func (s *stream) cursor() cursor {
 	return cursor{entry: s.after, runs: s.runs}
 }
 
-// runEventData is a run-event's data: the event as Lucarne sent it.
+// runEventData is a run-event's data: the event as stored.
 type runEventData struct {
 	TaskUID string          `json:"taskUid"`
 	Pos     graph.ID        `json:"pos"`

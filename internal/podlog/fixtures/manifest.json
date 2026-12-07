@@ -1,0 +1,249 @@
+{
+  "manifestVersion": 1,
+  "deployed": {
+    "recordedOn": "2026-10-25",
+    "kelos": "v0.60.0",
+    "runners": {
+      "claude-code": "2.1.296",
+      "codex": "0.162.1",
+      "opencode": "1.19.0"
+    },
+    "source": "sperano/hollingsworth docker/kelos-agent/Dockerfile at 066eab4: KELOS_VERSION, CLAUDE_CODE_VERSION, CODEX_VERSION, OPENCODE_VERSION"
+  },
+  "captureGap": "No fixture is captured from a real run: no authorized, sanitized capture exists yet. Every fixture is synthetic, written from the upstream sources named in basis. Replace or complement them with captured fixtures (provenance \"captured\") once a capture is authorized; private transcripts never go in this repository.",
+  "basis": {
+    "claude-code": [
+      "kelos-dev/kelos v0.60.0 claude-code/kelos_entrypoint.sh: claude --dangerously-skip-permissions --output-format stream-json --verbose -p, piped to /kelos/kelos-capture",
+      "@anthropic-ai/claude-code 2.1.296 bundled CLI: system/init, system/api_retry, system/compact_boundary, rate_limit_event and result message builders",
+      "@anthropic-ai/claude-agent-sdk 0.3.316 sdk.d.ts (Claude Code 2.1.316): the SDKMessage union, for the hook, status, notice and task_updated shapes",
+      "a live Kelos run's stream-json output: system/task_started, tool_progress heartbeats and system/task_notification around a long Bash call, not documented in the bundled CLI's packaged source",
+      "sperano/hollingsworth docker/kelos-agent/limit_capture.py and kelos_entrypoint.sh: limit-resets-at/limit-type outputs and the ---KELOS_LIMIT_HIT--- stderr line"
+    ],
+    "codex": [
+      "kelos-dev/kelos v0.60.0 codex/kelos_entrypoint.sh: codex exec --dangerously-bypass-approvals-and-sandbox --json, piped to /kelos/kelos-capture",
+      "openai/codex rust-v0.162.1 codex-rs/exec/src/exec_events.rs: ThreadEvent and ThreadItem shapes",
+      "openai/codex rust-v0.162.1 codex-rs/exec/src/event_processor_with_jsonl_output.rs: item ids item_<n>, warnings and reroutes as error items, server errors as top-level error events"
+    ],
+    "opencode": [
+      "kelos-dev/kelos v0.60.0 opencode/kelos_entrypoint.sh: opencode run --format json --auto, piped to /kelos/kelos-capture; no --thinking",
+      "sst/opencode v1.19.0 packages/opencode/src/cli/cmd/run.ts: emit() writes {type, timestamp, sessionID, ...} for tool_use, step_start, step_finish, text, reasoning and error",
+      "sst/opencode v1.19.0 packages/schema/src/v1/session.ts: part, tool state and named error shapes"
+    ],
+    "kelos": [
+      "kelos-dev/kelos v0.60.0 internal/capture/capture.go: the ---KELOS_OUTPUTS_START--- / ---KELOS_OUTPUTS_END--- block on stdout, keys branch, pr, commit, base-branch, cost-usd, input-tokens, output-tokens, response (base64), degenerate",
+      "kelos-dev/kelos v0.60.0 */kelos_entrypoint.sh: ---KELOS_SETUP_COMMAND_START---, _DONE--- and _FAILED--- exit=<n> on stderr, each after an empty line"
+    ]
+  },
+  "notObservable": {
+    "claude-code": {},
+    "codex": {
+      "cost": "codex exec --json reports token counts only (turn.completed usage), never a cost.",
+      "edit_diff": "file_change items carry path and kind (add, delete, update) but no diff or file content."
+    },
+    "opencode": {
+      "retry": "run --format json never emits RetryPart or session.status retry; only the final session.error reaches stdout.",
+      "reasoning": "reasoning parts are emitted only with --thinking, which the Kelos entrypoint does not pass.",
+      "session_start": "no session or turn start event; every line carries sessionID, and step_start/step_finish bound each model step."
+    }
+  },
+  "fixtures": [
+    {
+      "file": "claude-code/2.1.296/session-basic.log",
+      "runner": "claude-code",
+      "version": "2.1.296",
+      "provenance": "synthetic",
+      "scenarios": ["startup_text", "setup_markers", "session_start", "reasoning", "assistant_text", "tool_success", "edit", "usage", "cost", "kelos_outputs"],
+      "lines": { "blank": 2, "json": 11, "text": 13 },
+      "notes": "One assistant line per content block, repeating the message id and usage, as stream-json does. Per-line timestamp fields are not modelled: the bundle shows user and assistant lines may carry one; verify with a capture."
+    },
+    {
+      "file": "claude-code/2.1.296/tool-failures.log",
+      "runner": "claude-code",
+      "version": "2.1.296",
+      "provenance": "synthetic",
+      "scenarios": ["session_start", "tool_failure", "usage", "cost"],
+      "lines": { "blank": 0, "json": 9, "text": 0 },
+      "notes": "Bash exit code 1, Read of a missing file and an Edit whose old_string is absent, each a tool_result with is_error true. The error texts are illustrative."
+    },
+    {
+      "file": "claude-code/2.1.296/api-retries.log",
+      "runner": "claude-code",
+      "version": "2.1.296",
+      "provenance": "synthetic",
+      "scenarios": ["retry", "rate_limit", "usage", "cost"],
+      "lines": { "blank": 0, "json": 6, "text": 0 },
+      "notes": "system/api_retry with error_status 529 and with a no_response wait, then an allowed_warning rate_limit_event."
+    },
+    {
+      "file": "claude-code/2.1.296/limit-hit.log",
+      "runner": "claude-code",
+      "version": "2.1.296",
+      "provenance": "synthetic",
+      "scenarios": ["rate_limit", "limit_hit", "session_failure", "kelos_outputs"],
+      "lines": { "blank": 1, "json": 4, "text": 9 },
+      "notes": "A rejected rate_limit_event, the Hollingsworth limit outputs and the ---KELOS_LIMIT_HIT--- stderr line written with Python's json.dump spacing. The assistant and result texts are illustrative."
+    },
+    {
+      "file": "claude-code/2.1.296/failed-session.log",
+      "runner": "claude-code",
+      "version": "2.1.296",
+      "provenance": "synthetic",
+      "scenarios": ["session_failure", "non_json_line"],
+      "lines": { "blank": 0, "json": 3, "text": 1 },
+      "notes": "result subtype error_during_execution, then a kelos-capture error on stderr."
+    },
+    {
+      "file": "claude-code/2.1.296/malformed-lines.log",
+      "runner": "claude-code",
+      "version": "2.1.296",
+      "provenance": "synthetic",
+      "scenarios": ["non_json_line", "truncated_line", "malformed_json", "unknown_event", "unknown_item", "compaction"],
+      "lines": { "blank": 0, "json": 7, "text": 3 },
+      "notes": "A stderr warning, an assistant line cut in half, invalid JSON, an unknown type, an unknown system subtype, an unknown content block and a compact_boundary."
+    },
+    {
+      "file": "claude-code/2.1.296/interleaved.log",
+      "runner": "claude-code",
+      "version": "2.1.296",
+      "provenance": "synthetic",
+      "scenarios": ["session_start", "assistant_text", "parallel_tools", "subagent", "tool_success", "tool_failure", "partial_message", "duplicate_line", "usage", "cost"],
+      "lines": { "blank": 0, "json": 15, "text": 0 },
+      "notes": "Two tool calls of one message whose results come back interleaved with a Task subagent's lines (parent_tool_use_id), a stream_event partial message, a Bash call interrupted (its error text is illustrative), and the same assistant line printed twice. Whether Claude Code interleaves subagent and main-agent lines this way is unverified."
+    },
+    {
+      "file": "claude-code/2.1.296/background-task.log",
+      "runner": "claude-code",
+      "version": "2.1.296",
+      "provenance": "synthetic",
+      "scenarios": ["session_start", "background_task", "tool_success", "assistant_text", "usage", "cost"],
+      "lines": { "blank": 0, "json": 10, "text": 0 },
+      "notes": "system/task_started, two tool_progress heartbeats, system/task_updated and system/task_notification around a Bash call's tool_use/tool_result, modelled after a sample observed in a live run; the CLI's packaged source does not document this shape, so field names and presence are unverified. The task_updated line has the shape of one seen in a live run on 2026-10-30."
+    },
+    {
+      "file": "claude-code/2.1.296/runner-notices.log",
+      "runner": "claude-code",
+      "version": "2.1.296",
+      "provenance": "synthetic",
+      "scenarios": ["session_start", "runner_notice", "background_task", "tool_success", "assistant_text", "unknown_event", "usage", "cost"],
+      "lines": { "blank": 0, "json": 19, "text": 0 },
+      "notes": "Hook, status, informational, notification, tool_use_summary, files_persisted and permission_denied lines, task_updated lines for a known and an unknown background task, and a system subtype no adapter knows. Shapes follow @anthropic-ai/claude-agent-sdk 0.3.316 sdk.d.ts (SDKMessage, Claude Code 2.1.316), not a capture: which of them Claude Code 2.1.296 prints in -p mode is unverified."
+    },
+    {
+      "file": "codex/0.162.1/session-basic.log",
+      "runner": "codex",
+      "version": "0.162.1",
+      "provenance": "synthetic",
+      "scenarios": ["startup_text", "setup_markers", "session_start", "reasoning", "assistant_text", "tool_success", "edit", "todo", "usage", "kelos_outputs"],
+      "lines": { "blank": 2, "json": 13, "text": 12 },
+      "notes": "turn.completed usage is the thread's running total (last_total_token_usage), not the turn's own."
+    },
+    {
+      "file": "codex/0.162.1/tool-failures.log",
+      "runner": "codex",
+      "version": "0.162.1",
+      "provenance": "synthetic",
+      "scenarios": ["tool_failure", "mcp_tool", "usage"],
+      "lines": { "blank": 0, "json": 10, "text": 0 },
+      "notes": "A failed command (exit 1), a failed file_change, a failed MCP call and a declined command."
+    },
+    {
+      "file": "codex/0.162.1/reconnects.log",
+      "runner": "codex",
+      "version": "0.162.1",
+      "provenance": "synthetic",
+      "scenarios": ["retry", "usage"],
+      "lines": { "blank": 0, "json": 7, "text": 0 },
+      "notes": "Stream retries surface as top-level error events; their \"Reconnecting... n/m\" wording is illustrative and must be checked against a capture. A model reroute is an error item."
+    },
+    {
+      "file": "codex/0.162.1/failed-session.log",
+      "runner": "codex",
+      "version": "0.162.1",
+      "provenance": "synthetic",
+      "scenarios": ["session_failure"],
+      "lines": { "blank": 0, "json": 4, "text": 0 },
+      "notes": "An error event followed by turn.failed carrying the same message."
+    },
+    {
+      "file": "codex/0.162.1/malformed-lines.log",
+      "runner": "codex",
+      "version": "0.162.1",
+      "provenance": "synthetic",
+      "scenarios": ["non_json_line", "truncated_line", "malformed_json", "unknown_event", "unknown_item", "duplicate_keys"],
+      "lines": { "blank": 0, "json": 8, "text": 3 },
+      "notes": "The web_search item repeats \"id\" with two values (serde flatten of ThreadItem.id and WebSearchItem.id); a decoder keeps one of them. collab_tool_call is a known item type no adapter is required to render."
+    },
+    {
+      "file": "codex/0.162.1/interleaved.log",
+      "runner": "codex",
+      "version": "0.162.1",
+      "provenance": "synthetic",
+      "scenarios": ["session_start", "reasoning", "todo", "parallel_tools", "mcp_tool", "tool_success", "duplicate_update", "assistant_text", "usage"],
+      "lines": { "blank": 0, "json": 16, "text": 0 },
+      "notes": "Two commands and an MCP call in flight together, completing out of order between todo_list updates. The plan is updated twice with the same items (Codex prints an item.updated for every plan update, changed or not), and the todo_list's item.completed at the turn's end repeats its last update. Whether 0.162.1 runs these calls in parallel is unverified."
+    },
+    {
+      "file": "codex/0.162.1/interrupted.log",
+      "runner": "codex",
+      "version": "0.162.1",
+      "provenance": "synthetic",
+      "scenarios": ["session_start", "tool_success", "cancelled_tool", "mcp_tool"],
+      "lines": { "blank": 0, "json": 8, "text": 0 },
+      "notes": "A turn interrupted while a command and an MCP call run: Codex completes the items it started from the turn's state and prints no turn line. The in_progress status of those completions is illustrative; what an interrupted command reports must be checked against a capture."
+    },
+    {
+      "file": "opencode/1.19.0/session-basic.log",
+      "runner": "opencode",
+      "version": "1.19.0",
+      "provenance": "synthetic",
+      "scenarios": ["startup_text", "setup_markers", "assistant_text", "tool_success", "edit", "usage", "cost", "kelos_outputs"],
+      "lines": { "blank": 2, "json": 9, "text": 12 },
+      "notes": "timestamp is Date.now() in milliseconds when the line was written; tool and text parts also carry their own start/end times. The edit tool's diff is in state.metadata.diff."
+    },
+    {
+      "file": "opencode/1.19.0/tool-failures.log",
+      "runner": "opencode",
+      "version": "1.19.0",
+      "provenance": "synthetic",
+      "scenarios": ["tool_success", "tool_failure", "usage", "cost"],
+      "lines": { "blank": 0, "json": 8, "text": 0 },
+      "notes": "A failing go test is a completed bash call with metadata.exit 1: the shell tool returns whatever the exit code. A read of a missing file and an edit whose oldString is absent throw, so their state.status is error with state.error instead of output; the error texts are the tools' own messages."
+    },
+    {
+      "file": "opencode/1.19.0/edits.log",
+      "runner": "opencode",
+      "version": "1.19.0",
+      "provenance": "synthetic",
+      "scenarios": ["edit", "tool_success", "tool_failure", "usage", "cost"],
+      "lines": { "blank": 0, "json": 7, "text": 0 },
+      "notes": "edit creating a file (empty oldString), write of a new and of an existing file (metadata.exists), apply_patch adding, updating, deleting and moving files (metadata.files), and an edit refused because nothing changes. Diffs are createTwoFilesPatch output with its Index header; the patch text is illustrative."
+    },
+    {
+      "file": "opencode/1.19.0/interleaved.log",
+      "runner": "opencode",
+      "version": "1.19.0",
+      "provenance": "synthetic",
+      "scenarios": ["assistant_text", "parallel_tools", "subagent", "edit", "tool_success", "tool_failure", "non_json_line", "duplicate_line", "compaction", "session_failure", "truncated_line", "usage", "cost"],
+      "lines": { "blank": 0, "json": 13, "text": 2 },
+      "notes": "Four calls of one step printed as each finishes (read before the bash call issued first), a stderr line between them, an edit, a task call whose subagent prints nothing of its own, the read and the edit printed again when compaction prunes them (state.time.compacted), the synthetic user text of the compaction prompt, a bash call aborted while running (Tool execution aborted, metadata.interrupted), the MessageAbortedError, and a last line cut when the log ends. When pruning happens and the abort error's wording are illustrative."
+    },
+    {
+      "file": "opencode/1.19.0/errors.log",
+      "runner": "opencode",
+      "version": "1.19.0",
+      "provenance": "synthetic",
+      "scenarios": ["session_failure"],
+      "lines": { "blank": 0, "json": 4, "text": 0 },
+      "notes": "session.error as error lines with NamedError shapes: APIError (isRetryable), ProviderAuthError, UnknownError."
+    },
+    {
+      "file": "opencode/1.19.0/malformed-lines.log",
+      "runner": "opencode",
+      "version": "1.19.0",
+      "provenance": "synthetic",
+      "scenarios": ["startup_text", "non_json_line", "truncated_line", "malformed_json", "unknown_event"],
+      "lines": { "blank": 0, "json": 4, "text": 3 },
+      "notes": "The first line is the Kelos entrypoint's warning for an unrecognized provider prefix, written to stderr before opencode starts."
+    }
+  ]
+}

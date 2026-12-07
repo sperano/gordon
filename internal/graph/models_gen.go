@@ -132,9 +132,9 @@ type RunEventPage struct {
 	Next *ID `json:"next,omitempty"`
 }
 
-// A run's output as Gordon stored it from Lucarne's stream, kept after
-// Kelos deletes the run's Task. run, attempts and the events are Lucarne's
-// transcript contract (lucarne.transcript/v1) as JSON text, as sent.
+// A run's output as Gordon stored it from the run's pods, kept after Kelos
+// deletes the run's Task. run, attempts and the events are the transcript
+// contract (lucarne.transcript/v1) as JSON text, as read.
 type RunStream struct {
 	// The Kelos Task's UID: a retry or a new generation of a run is another stream.
 	TaskUID string `json:"taskUid"`

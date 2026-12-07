@@ -27,8 +27,8 @@ func TestWorkerRequiresItsWriters(t *testing.T) {
 
 // TestWorkerIgnoresRemovedSettings: a deployment still setting shadow
 // mode, the ownership table, the read-only GitHub token, the cost
-// notices' Sillage API and pacing or the Vikunja reconciliation's
-// request window, whatever their values (neither file is
+// notices' Sillage API and pacing, the Vikunja reconciliation's
+// request window or Lucarne's API, whatever their values (neither file is
 // even opened), starts and lists them as deprecated.
 func TestWorkerIgnoresRemovedSettings(t *testing.T) {
 	cases := map[string]struct {
@@ -50,6 +50,8 @@ func TestWorkerIgnoresRemovedSettings(t *testing.T) {
 			[]string{"GORDON_SILLAGE_API_URL", "GORDON_COST_WAIT", "GORDON_COST_DEADLINE", "GORDON_COST_REFRESH", "GORDON_COST_LIVE_FOR"}},
 		"request window inverted": {map[string]string{"GORDON_FOLLOWUP_LOOKBACK": "1m", "GORDON_FOLLOWUP_REDISPATCH_AFTER": "2m"},
 			[]string{"GORDON_FOLLOWUP_LOOKBACK", "GORDON_FOLLOWUP_REDISPATCH_AFTER"}},
+		// Without GORDON_LUCARNE_CLUSTER, which the API URL used to need.
+		"lucarne api": {map[string]string{"GORDON_LUCARNE_API_URL": "not a url"}, []string{"GORDON_LUCARNE_API_URL"}},
 	}
 	for name, tc := range cases {
 		t.Run(name, func(t *testing.T) {

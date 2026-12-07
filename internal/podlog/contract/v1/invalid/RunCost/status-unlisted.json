@@ -1,0 +1,10 @@
+{
+  "schema": "lucarne.transcript/v1",
+  "final": true,
+  "run": { "status": "free", "notes": [] },
+  "categories": [],
+  "total": { "status": "complete", "estimatedUSD": "4.26", "notes": [] },
+  "runs": 1,
+  "prices": { "version": "2026-11-22.1", "verifiedAt": "2026-11-22" },
+  "assumptions": []
+}

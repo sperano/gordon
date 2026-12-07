@@ -9,13 +9,14 @@ import (
 	"github.com/jackc/pgx/v5"
 )
 
-// Run events (nextgen Gordon M2.2): each followed run's Lucarne stream,
+// Run events (nextgen Gordon M2.2): each followed run's stream (read from
+// its pods, lucarne.transcript/v1),
 // stored as it flows (run_streams, run_attempts, run_events). A stream
 // is keyed by its Kelos Task's UID; the worker following it holds its
 // lease, and every write is fenced by the lease token.
 
-// Run stream end reasons (run_streams.ended): Lucarne's two end reasons,
-// a run Lucarne no longer knows, and a cursor Lucarne answered 204.
+// Run stream end reasons (run_streams.ended): the stream's two end
+// reasons, a run whose Task is gone, and a cursor at the stream's end.
 const (
 	StreamRunFinished = "run_finished"
 	StreamRunDeleted  = "run_deleted"
@@ -51,13 +52,14 @@ type RunStream struct {
 	LastSeq   int64
 }
 
-// RunAttempt is an attempt's latest state, Lucarne's Attempt as sent.
+// RunAttempt is an attempt's latest state, the contract's Attempt as
+// encoded.
 type RunAttempt struct {
 	ID   string
 	Body json.RawMessage
 }
 
-// RunEvent is one of Lucarne's events as sent, with the fields Gordon
+// RunEvent is one of the contract's events as encoded, with the fields Gordon
 // keys and filters it by.
 type RunEvent struct {
 	ID      string
@@ -68,7 +70,7 @@ type RunEvent struct {
 
 // RunStreamUpdate is what one snapshot or one streamed update adds to a
 // stream: its new position, the run (nil: unchanged), attempts and
-// events, Lucarne's dropped count (negative: unchanged) and, once
+// events, the source's dropped count (negative: unchanged) and, once
 // nothing more will come, why (Ended).
 type RunStreamUpdate struct {
 	Epoch         string
@@ -133,7 +135,7 @@ func (s *Store) ReleaseRunStream(ctx context.Context, l StreamLease, wait time.D
 
 // RecordRunStream writes an update in one transaction fenced by the
 // lease, which it renews for ttl (or ends, with the stream): events
-// already stored (by Lucarne's event id) are skipped, attempts replace
+// already stored (by their event id) are skipped, attempts replace
 // their earlier state, and past caps the oldest events go.
 func (s *Store) RecordRunStream(ctx context.Context, l StreamLease, u RunStreamUpdate, ttl time.Duration,
 	caps RunEventCaps) error {

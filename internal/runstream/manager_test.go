@@ -20,9 +20,9 @@ func lease(uid string) store.RunStream {
 		VikunjaID: 5, Epoch: "e", LastSeq: 1}
 }
 
-func newManager(st *fakeStore, lu *fakeLucarne, max int) *Manager {
-	return &Manager{Store: st, Follower: &Follower{Lucarne: lu, Store: st, TTL: time.Hour, Caps: DefaultCaps,
-		Idle: time.Hour}, Owner: "w", Max: max, RetryWait: testRetryWait, Retention: time.Hour,
+func newManager(st *fakeStore, lu *fakeSource, max int) *Manager {
+	return &Manager{Store: st, Follower: &Follower{Source: lu, Store: st, TTL: time.Hour, Caps: DefaultCaps},
+		Owner: "w", Max: max, RetryWait: testRetryWait, Retention: time.Hour,
 		Metrics: metrics.New(), Log: slog.New(slog.DiscardHandler)}
 }
 
@@ -33,9 +33,9 @@ func follows(m *Manager, result string) float64 {
 func TestManagerFollowsWhatItClaims(t *testing.T) {
 	st := newFakeStore(lease("a"), lease("b"), lease("c"))
 	st.pruned = 4
-	lu := &fakeLucarne{streams: []streamResult{
+	lu := &fakeSource{streams: []streamResult{
 		{body: sse("end", "e:2", `{"seq":2,"reason":"run_finished"}`)},
-		{err: errors.New("lucarne: status 503 \"unavailable\"")},
+		{err: errors.New("kube: status 503 \"unavailable\"")},
 	}}
 	m := newManager(st, lu, 2)
 	m.Tick(ctx(t))
@@ -64,7 +64,7 @@ func TestManagerFollowsWhatItClaims(t *testing.T) {
 
 func TestManagerClaimsOnlyFreeSlots(t *testing.T) {
 	st := newFakeStore(lease("a"))
-	lu := &fakeLucarne{streams: []streamResult{{block: true}}}
+	lu := &fakeSource{streams: []streamResult{{block: true}}}
 	m := newManager(st, lu, 1)
 	c, cancel := context.WithCancel(context.Background())
 	defer cancel()
@@ -84,7 +84,7 @@ func TestManagerClaimsOnlyFreeSlots(t *testing.T) {
 func TestManagerStopsAFollowWhoseLeaseIsLost(t *testing.T) {
 	st := newFakeStore(lease("a"))
 	st.renewErr = store.ErrLeaseLost
-	lu := &fakeLucarne{streams: []streamResult{{block: true}}}
+	lu := &fakeSource{streams: []streamResult{{block: true}}}
 	m := newManager(st, lu, 1)
 	m.Follower.TTL = 3 * time.Millisecond // renewed (and lost) every millisecond
 	m.Tick(ctx(t))
@@ -97,7 +97,7 @@ func TestManagerStopsAFollowWhoseLeaseIsLost(t *testing.T) {
 func TestManagerKeepsFollowingWhenPruneFails(t *testing.T) {
 	st := newFakeStore(lease("a"))
 	st.pruneErr = errors.New("db down")
-	lu := &fakeLucarne{streams: []streamResult{{body: sse("end", "e:2", `{"seq":2,"reason":"run_finished"}`)}}}
+	lu := &fakeSource{streams: []streamResult{{body: sse("end", "e:2", `{"seq":2,"reason":"run_finished"}`)}}}
 	m := newManager(st, lu, 1)
 	m.Tick(ctx(t))
 	m.Wait()

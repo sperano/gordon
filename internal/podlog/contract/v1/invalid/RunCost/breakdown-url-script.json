@@ -1,0 +1,11 @@
+{
+  "schema": "lucarne.transcript/v1",
+  "final": true,
+  "run": { "status": "none", "notes": [] },
+  "categories": [],
+  "total": { "status": "none", "notes": [] },
+  "runs": 1,
+  "prices": { "version": "2026-11-22.1", "verifiedAt": "2026-11-22" },
+  "assumptions": [],
+  "breakdownURL": "javascript:alert(1)"
+}

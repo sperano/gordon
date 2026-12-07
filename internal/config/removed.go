@@ -11,11 +11,13 @@ import "github.com/sperano/gordon/internal/profile"
 // and GORDON_COST_* paced the completion cost notices, which Lucarne's
 // run page replaced. GORDON_FOLLOWUP_LOOKBACK and
 // GORDON_FOLLOWUP_REDISPATCH_AFTER bounded the deleted Vikunja
-// reconciliation's recovery of owner requests. A deployment may still
+// reconciliation's recovery of owner requests. GORDON_LUCARNE_API_URL
+// was Lucarne's API, which the run events were read from: the worker
+// reads them from the pods (GORDON_RUN_EVENTS). A deployment may still
 // set them, so they are never refused; the worker logs the ones set.
 var RemovedWorkerVars = []string{"GORDON_SHADOW", "GORDON_SHADOW_WINDOW", "GORDON_OWNERSHIP_FILE", "GORDON_GITHUB_TOKEN_FILE",
 	"GORDON_SILLAGE_API_URL", "GORDON_COST_WAIT", "GORDON_COST_DEADLINE", "GORDON_COST_REFRESH", "GORDON_COST_LIVE_FOR",
-	"GORDON_FOLLOWUP_LOOKBACK", "GORDON_FOLLOWUP_REDISPATCH_AFTER"}
+	"GORDON_FOLLOWUP_LOOKBACK", "GORDON_FOLLOWUP_REDISPATCH_AFTER", "GORDON_LUCARNE_API_URL"}
 
 // removed lists the names of vars that are set, in vars' order.
 func (r *reader) removed(vars []string) []string {
