@@ -142,13 +142,18 @@ func TestPromptTruncatesAtRuneBoundary(t *testing.T) {
 }
 
 // TestPromptTruncatesToTheNoteAlone: at the smallest cap, the newest
-// entry truncates to the note alone, which fits the cap exactly.
+// entry truncates to the note alone, which fits the cap exactly; below
+// it (a cap Validate refuses), truncate still returns the note alone.
 func TestPromptTruncatesToTheNoteAlone(t *testing.T) {
 	e := store.TranscriptRecord{At: at, Kind: store.KindOwnerMessage, Author: "a",
 		Body: strings.Repeat("x", MinMaxBytes)}
-	got := Prompt(store.RecentTranscript{Started: true, Entries: []store.TranscriptRecord{e}}, MinMaxBytes)
-	if got != NoteTruncated {
-		t.Fatalf("got %q, want %q", got, NoteTruncated)
+	for name, maxBytes := range map[string]int{"minimum cap": MinMaxBytes, "below the minimum": 1} {
+		t.Run(name, func(t *testing.T) {
+			got := Prompt(store.RecentTranscript{Started: true, Entries: []store.TranscriptRecord{e}}, maxBytes)
+			if got != NoteTruncated {
+				t.Fatalf("got %q, want %q", got, NoteTruncated)
+			}
+		})
 	}
 }
 

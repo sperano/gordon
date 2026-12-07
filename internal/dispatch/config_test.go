@@ -90,6 +90,16 @@ func TestProfilePodLabelsAccepted(t *testing.T) {
 	}
 }
 
+// TestValidateAcceptsTheMinimumTranscriptCap: a cap equal to the
+// truncation note's length is the smallest one accepted.
+func TestValidateAcceptsTheMinimumTranscriptCap(t *testing.T) {
+	c := fixture(t)
+	c.TranscriptMaxBytes = transcript.MinMaxBytes
+	if err := c.Validate(); err != nil {
+		t.Fatal(err)
+	}
+}
+
 func TestLimitsFor(t *testing.T) {
 	l := dispatch.Limits{Default: 4, Variants: map[string]int{"claude-sonnet": 2, "qwen-coder": 0}}
 	for variant, want := range map[string]int{"claude-sonnet": 2, "claude-opus": 4, "qwen-coder": 0} {
