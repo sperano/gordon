@@ -11,7 +11,7 @@ first argument. Nothing here is deployed by this repository.
 | `gordon migrate` | Job or init container, before each rollout | schema owner (DDL) | owner URL | none |
 | `gordon receiver` | Deployment behind the webhook ingress | receiver: `INSERT` on `inbox`, `SELECT (id, delivery_key)` on `inbox`, `SELECT` on `schema_migrations` and `schema_migrations_v2`, `SELECT` and `UPDATE` of a project's defaults and `updated_by` (never `project` or `created_at`) on `project_settings`, `SELECT` of `id`, `vikunja_id` and the status fields (`project`, `title`, `status`, `mode`, `agent`, `effort`, `flag_local`, `flag_manual_steps`) on `tasks` (the `/v2/` transcript, status and commands) and `SELECT` on `transcript_entries` (the `/v2/` transcript); a `/v2/` command is an `inbox` row of source `command` | receiver URL, webhook keys, the routing file (the `/v2/` owner and settings checks) | none (no ServiceAccount token: `automountServiceAccountToken: false`) |
 | `gordon worker` | Deployment, no ingress (the agent MCP listener, when on, is reached in-cluster) | worker: `SELECT, INSERT` on `decisions`, `requests`, `runs`, `actions`, `run_completions`, `doing_entries`, `tasks`, `task_relations`, `project_settings` (the seed; never updated), `task_pull_requests` and `transcript_entries` (never updated: the transcript triggers on `runs`, `tasks` and `task_relations` insert as the worker too), `notice_posts`, and `UPDATE` of their mutable columns only (a request's outcome and `executed`, a run's state, rerun fields, built Task and observed Task (`task_exists`, `task_uid`, `phase`, `observed_at`), an action's queue columns, a task's Doing state (`entry`, `in_doing`, `updated_at`), a task row's fields (never `id`, `vikunja_id` or `created_at`), a notice record's comment and attempt (never its `key` or `target`); nothing on `decisions` and `run_completions`; `internal/store/grants.go` lists the exact columns); on `inbox` `SELECT`, `UPDATE` of its queue columns and `body`, and `INSERT` of its own synthetic deliveries (requeues, the GitHub reconciliations, its own start commands and agent commands: `source, delivery_key, request_key, kind, scope, headers, body`, never `body_digest`; and the agent commands its MCP server accepts; a row policy refuses any row but `source` `vikunja`, `github` or `command` with the `X-Gordon-Synthetic` header, or `command` with the `X-Gordon-Agent-Command` header); `SELECT, INSERT, DELETE` on `run_streams`, `run_attempts` and `run_events` (the run events: "Run events") with `UPDATE` of a stream's position, state, counts and lease and of an attempt's `body` only (never a stream's `task_uid`, `run_name`, `vikunja_id` or `created_at`, nor an event); `SELECT, INSERT, DELETE` on `agent_sessions` with `UPDATE` of a session's file (`session_id`, `body`, `bytes`, `sha256`, `updated_at`) only (never its `task_uid`, `vikunja_id`, `run_name` or `created_at`; "Agent session store"); `DELETE` on `task_relations` (a relation removed in Vikunja) and `post_merge_steps` (declared steps a new declaration replaces) only, no DDL; a role distinct from the receiver's (`migrate` refuses one role for both) | worker URL, Vikunja read and write tokens, the GitHub App's keys, the ntfy token, the MCP signing key | `get`, `list`, `create` and `delete` (drag-cancel, superseded reviews) on `kelos.dev` `tasks` in `kelos-agents`; once a project has an `ask_session` (see "Ask lane"), also `get` and `patch` on `kelos.dev` `sessions` and `get` and `create` on `pods/exec` there; with `GORDON_RUN_EVENTS=on` (see "Run events"), also `get` on `batch` `jobs`, `get` and `list` on `pods` and `get` on `pods/log` there; nothing else (no Secrets, no other pod access) |
-| `gordon web` | Deployment behind the owner's ingress and its forward auth (the API answers only the owner the forward auth names; see "Web API") | web (only with `GORDON_DATABASE_URL_FILE`): `SELECT` on `schema_migrations` and `schema_migrations_v2`, `tasks`, `task_relations`, `task_pull_requests`, `transcript_entries`, `project_settings` (a new task's defaults; never written), `run_streams`, `run_attempts` and `run_events`, and `SELECT` of `name`, `family`, `identity`, `state`, `phase`, `generation`, `created_at` and `updated_at` on `runs`; `INSERT` of `source`, `delivery_key`, `request_key`, `kind`, `scope`, `headers` and `body` on `inbox` and `SELECT` of its `id`, a row policy admitting only the web app's commands, the owner's commands and `create-task`, never an agent's (see "Web API"); nothing else (no stored body, no other write); a role distinct from the receiver's and the worker's | its database URL, when the API is on | none (`automountServiceAccountToken: false`) |
+| `gordon web` | Deployment behind the owner's ingress and its forward auth (the API answers only the owner the forward auth names; see "Web API") | web (only with `GORDON_DATABASE_URL_FILE`): `SELECT` on `schema_migrations` and `schema_migrations_v2`, `tasks`, `task_relations`, `task_pull_requests`, `transcript_entries`, `project_settings`, `run_streams`, `run_attempts` and `run_events`, and `SELECT` of `name`, `family`, `identity`, `state`, `phase`, `generation`, `created_at` and `updated_at` on `runs`; `INSERT` of `source`, `delivery_key`, `request_key`, `kind`, `scope`, `headers` and `body` on `inbox` and `SELECT` of its `id`, a row policy admitting only the web app's commands, the owner's commands and `create-task`, never an agent's (see "Web API"); `UPDATE` of a project's defaults and `updated_by` on `project_settings` (the receiver's columns: the settings page; never `project` or `created_at`, no insert or delete); nothing else (no stored body, no other write); a role distinct from the receiver's and the worker's | its database URL, when the API is on | none (`automountServiceAccountToken: false`) |
 
 `gordon migrate` grants the receiver, worker and web roles (`GORDON_RECEIVER_ROLE`,
 `GORDON_WORKER_ROLE`, `GORDON_WEB_ROLE`) at every run, revoking first every right a role holds on Gordon's tables, so a role moved
@@ -55,6 +55,7 @@ Every mode:
 | `GORDON_SHUTDOWN_GRACE` | `25s` | in-flight requests on SIGTERM (an open event stream is cut when it ends; the browser reconnects) |
 | `GORDON_DATABASE_URL_FILE` | unset | the web role's URL: turns the web API on. Without it every `/api/` request answers 503 `{"error":"API not configured"}`. The mode starts whether the database answers or not; until it does, the API answers `database unavailable` |
 | `GORDON_ROUTING_CONFIG_FILE` | — | required with `GORDON_DATABASE_URL_FILE`: its `policy.vikunja_owner` (the built-in `eric` when the file leaves it out; refused when empty) is the one user the API answers, and its `projects` are the projects `createTask` may name, with their ask sessions, and its agents and their efforts the ones a new task may take (the worker's file: the router decides each `create-task` against its own copy, so mount the same one) |
+| `GORDON_ONBOARD_PROJECT` | unset | only with `GORDON_DATABASE_URL_FILE`: the routing-file project whose agents onboard a repository (the deployment repository's). It turns the new-project form on: the form's onboarding task is created there. Refused at start when it is not one of the routing file's projects; unset, the form says it is off and `onboardProject` is refused |
 
 It holds no token or key, and the app itself authenticates nobody: put it
 behind the ingress's forward auth. Its readiness does not depend on the
@@ -950,6 +951,15 @@ body or edit, 401 or 403 the identity, 404 a project without a row, 413 a
 larger body, 503 when the routes are off, the database fails or four
 requests are already in flight.
 
+The web app's settings page (`/settings/{project}`) edits the same row
+through the web API's `updateProjectSettings` mutation, which runs the
+`/v2/` route's checks and write (`internal/settings` `Apply`) as the web
+role, with the owner as `updated_by`. The two differ in one thing: `PUT`
+is last write wins, and the mutation, given the `updatedAt` its caller
+read (`ifUpdatedAt`, which the page always sends), is refused with
+`the settings were edited since you read them` when the row changed
+since, writing nothing. See "Web API".
+
 ## Task transcript
 
 Each task has a transcript: one ordered list of what happened on it, each
@@ -1248,6 +1258,56 @@ server do not change.
   404 an unknown task, 405 a method other than `GET`, 503 when the first
   read fails or 16 streams are already open. The mode's shutdown ends
   open streams (the browser reconnects to another pod).
+
+### Project settings and new projects
+
+Two pages write outside the task commands; both are the owner's only.
+
+- **`projectSettings(project)`** reads the settings page: the project's
+  row (null before the worker seeds it), its repository and Workspace from
+  the routing file, the configured projects, what an edit may name (agents
+  with their efforts, modes, reviewers, the most slots) and `askLane`.
+  Without `project` it answers the first configured project, and null when
+  none is; an unknown project is refused.
+  **`updateProjectSettings(project, settings, ifUpdatedAt)`** replaces the
+  row's five settings (see "Project settings" for the checks and for
+  `ifUpdatedAt`) and answers the stored row. It is the web role's one
+  `UPDATE`; run `gordon migrate` of this version first, or it is refused
+  `permission denied`. A refused edit names its field
+  (`invalid project settings: default_effort …`).
+- **`askLane`** is what Gordon knows of the project's warm pod: the
+  routing file's `ask_session` (Session name, agent, turn timeout) and,
+  from the transcripts, the last ask sent to it and the last reply it gave
+  (task, time, and the turn's status when it did not end normally). It is
+  read-only. The web mode has no Kubernetes access, so whether the Session
+  exists, runs, idles or is suspended is not shown, and nothing restarts
+  it or refreshes its clone; the Session is the deployment's object and
+  `ask_session` the routing file's, changed by a pull request there.
+- **`newProjectOptions`** is what the new-project form (`/projects/new`)
+  offers: the onboarding project (null: the form is off), the GitHub owner
+  (`policy.github_owner`), the visibilities and licenses, the
+  AgentConfigs the configured projects use and the configured projects (a
+  parent). **`onboardProject(key, project, start)`** checks the answers
+  (`internal/onboard`: a name that is a lowercase DNS label of at most 63
+  characters and no configured project or repository; for a new
+  repository a visibility of `private` or `public`, a license of
+  `gpl-3.0`, `mit`, `apache-2.0` or `none` and a one-line description of
+  at most 350 characters, none of the three for an existing one; a title
+  of at most 100; a parent that is a configured project; at most 16
+  AgentConfig names and 32 check names of at most 100 characters, each
+  once; a null list is left to the onboarding script) and stores one
+  `create-task` in `GORDON_ONBOARD_PROJECT`, exactly as `createTask`
+  does: title `Onboard <owner>/<name>`, mode `do`, `send` when `start`
+  (the default), and a description that tells the agent to follow the
+  deployment's onboarding skill and gives every answer under the flag of
+  `scripts/onboard.py --declare-only --yes` that takes it. The answer is
+  `createTask`'s. Gordon opens no pull request and holds no GitHub token
+  for it: the task's agent opens the declaration pull request, the owner
+  merges it, and the deployment's onboard runner applies it. A refused
+  answer names its field (`invalid new project: visibility …`). Gordon
+  cannot tell whether the repository exists, whether an AgentConfig it
+  does not use exists, or what the checks are called: the script refuses
+  those.
 
 ## Task commands
 
