@@ -26,7 +26,9 @@ import (
 // the project, variant, model, effort and repository turned into template
 // variables; testdata/tasks/ holds the Task Gordon must build for each
 // sample request below (first rendered by those spawners from the same
-// chart: pod hooks still depend on its shape). The pr-conflict family and
+// chart: pod hooks still depend on its shape). The Vikunja families'
+// prompts depart from those spawners: they quote .transcript in place of
+// the comments block, with comments off. The pr-conflict family and
 // its Task come from the conflict spawner Hollingsworth e60c284 renders
 // for the gordon Workspace and claude-opus.
 const (

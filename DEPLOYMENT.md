@@ -957,9 +957,14 @@ another comment, `<bot> review, verdict blocking`, `pull request merged
 by <login>`, `run <Task name> (<variant>) started`, `subtask <id>
 "<title>" done`, `command "start claude-opus"`. A `task_created` entry is
 only its header (`eric created the task "<title>"`): the prompt quotes
-the current description. The newest entries whose rendering fits
+the current description. A GitHub comment by anyone but the owner, an
+agent or a review bot keeps its header and URL, but its body is replaced
+by a note (anyone can comment on a public repository), and a quoted
+`</transcript>` is escaped (`<\/transcript>`) so that no body ends the
+template's block. The newest entries whose rendering fits
 `transcript_max_bytes` are kept (at most `dispatch.TranscriptEntryLimit`
-are read), and a note comes first when older entries are left out, when
+are read; the newest alone over the cap is kept truncated, ending with a
+note), and a note comes first when older entries are left out, when
 the transcript lacks the task's creation (the task predates the
 transcript: its earlier comments are only on Vikunja), or when the read
 failed (the prompt then holds only that note, and the agent reads the

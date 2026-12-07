@@ -108,7 +108,8 @@ func TestNoCommentOrTranscriptReadForGitHubRuns(t *testing.T) {
 	cr := &countingComments{body: "[]"}
 	tr := &fakeTranscripts{t: sampleTranscript()}
 	dec := prepareTranscript(t, fixture(t), tr, prOpened())
-	dec2 := prepareWith(t, fixture(t), cr, prOpened())
+	// Comments on: a GitHub run would read them if the gating were wrong.
+	dec2 := prepareWith(t, withCommentsPrompt(fixture(t)), cr, prOpened())
 	if cr.reads != 0 || dec2.Families[0].Runs[0].Task == nil {
 		t.Fatalf("%d comment reads for a review, Task %v", cr.reads, dec2.Families[0].Runs[0].Task)
 	}
