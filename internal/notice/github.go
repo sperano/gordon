@@ -38,6 +38,11 @@ const (
 	suggestionsCapConfig = "followUp.fixSuggestions.maxRounds"
 )
 
+// ConflictResolvingLine follows a conflict run's opener: it says what
+// the run is doing, which the opener's voice only hints at.
+const ConflictResolvingLine = "THIS PULL REQUEST HAS MERGE CONFLICTS WITH ITS BASE BRANCH. " +
+	"A KELOS AGENT IS WORKING ON RESOLVING THEM."
+
 // conflictRunName is a conflict run's name: an agent pull request's
 // vik-<task>-<workspace>-conflict-<pr>-<base8>-<head8>, any other's
 // notask-<hash8>-conflict-<pr>-<base8>-<head8>, or an older
@@ -106,11 +111,13 @@ type PRStartInfo struct {
 
 // PRStartText is announce_github_start.started_comment, announced at
 // submission: no JOB UID and NODE rows (the run ledger, not the comment,
-// deduplicates Gordon's runs, and no pod exists yet).
+// deduplicates Gordon's runs, and no pod exists yet). A conflict run's
+// notice says, after its opener, that the agent is resolving the
+// conflicts.
 func PRStartText(s PRStartInfo) string {
-	lines := PRFollowUpStartedLines
+	lines, intro := PRFollowUpStartedLines, ""
 	if conflictRunName.MatchString(s.Task) {
-		lines = ConflictStartedLines
+		lines, intro = ConflictStartedLines, ConflictResolvingLine+"\n\n"
 	}
 	rows := []string{"| | |", "|---|---|"}
 	if s.Model != "" {
@@ -124,5 +131,5 @@ func PRStartText(s PRStartInfo) string {
 	if s.TaskURL != "" {
 		linkBlock = "[" + taskLinkName + "](" + s.TaskURL + ")\n\n"
 	}
-	return PickLine(lines, s.Task) + "\n\n" + strings.Join(rows, "\n") + "\n\n" + linkBlock + startCloser
+	return PickLine(lines, s.Task) + "\n\n" + intro + strings.Join(rows, "\n") + "\n\n" + linkBlock + startCloser
 }

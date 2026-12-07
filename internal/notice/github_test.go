@@ -69,7 +69,7 @@ func TestCapNoticesRecognised(t *testing.T) {
 	}
 }
 
-func TestPRStartTextPicksTheConflictOpenerByName(t *testing.T) {
+func TestPRStartTextPicksTheConflictOpenerAndLineByName(t *testing.T) {
 	cases := map[string][]string{
 		"pr-conflict-0123abcd-7-89abcdef-01234567":                      ConflictStartedLines,
 		"pr-conflict-0123abcd-7-89abcdef-01234567-retry1":               ConflictStartedLines,
@@ -94,9 +94,13 @@ func TestPRStartTextPicksTheConflictOpenerByName(t *testing.T) {
 		"xvik-1809-gordon-pr-conflict-7-89abcdef-01234567":              PRFollowUpStartedLines,
 	}
 	for name, pool := range cases {
-		opener, _, _ := strings.Cut(PRStartText(PRStartInfo{Task: name}), "\n")
-		if !slices.Contains(pool, opener) {
-			t.Errorf("%s: opener %q, want one of %q", name, opener, pool)
+		paragraphs := strings.Split(PRStartText(PRStartInfo{Task: name}), "\n\n")
+		if !slices.Contains(pool, paragraphs[0]) {
+			t.Errorf("%s: opener %q, want one of %q", name, paragraphs[0], pool)
+		}
+		resolving := paragraphs[1] == ConflictResolvingLine
+		if conflict := slices.Equal(pool, ConflictStartedLines); resolving != conflict {
+			t.Errorf("%s: second paragraph %q, resolving line expected %v", name, paragraphs[1], conflict)
 		}
 	}
 }
