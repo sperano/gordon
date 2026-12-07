@@ -1,0 +1,115 @@
+// The settings page and the new-project form from the shell, through the
+// web API's transport.
+import { act, fireEvent, render, screen } from '@testing-library/svelte';
+import { describe, expect, it, vi } from 'vitest';
+import App from './App.svelte';
+import type { Fetch } from './lib/api';
+import { OPTIONS } from './lib/newproject.fixture';
+import { page, settings } from './lib/settings.fixture';
+
+const EMPTY = { waitingOnYou: [], review: [] };
+
+interface Body {
+	query: string;
+	variables: Record<string, unknown>;
+}
+
+/** A web API answering the settings and new-project queries, recording
+ * each body. */
+function api() {
+	const bodies: Body[] = [];
+	const fetchFn: Fetch = async (_input, init) => {
+		const body = JSON.parse(init.body as string) as Body;
+		bodies.push(body);
+		let data: unknown;
+		if (body.query.includes('updateProjectSettings')) {
+			data = { updateProjectSettings: settings({ defaultMode: 'DISCUSS', updatedAt: '2026-12-07T12:00:00Z' }) };
+		} else if (body.query.includes('projectSettings')) {
+			data = { projectSettings: page({ project: (body.variables.project as string | null) ?? 'gordon' }) };
+		} else if (body.query.includes('newProjectOptions')) {
+			data = { newProjectOptions: OPTIONS };
+		} else {
+			data = { onboardProject: { project: 'hollingsworth', command: 'create-task', duplicate: false } };
+		}
+		return new Response(JSON.stringify({ data }), { status: 200 });
+	};
+	return { bodies, fetchFn };
+}
+
+async function settle() {
+	await act(() => new Promise((r) => setTimeout(r, 0)));
+}
+
+function mount(pathname: string, fetchFn: Fetch) {
+	const load = vi.fn(async () => EMPTY);
+	render(App, { pathname, load, now: () => Date.parse('2026-12-07T13:00:00Z'), fetchFn, newKey: () => 'key-1' });
+	return load;
+}
+
+describe('App settings', () => {
+	it('links the settings from the navigation', async () => {
+		const { fetchFn } = api();
+		mount('/', fetchFn);
+		await settle();
+		const link = screen.getByRole('link', { name: 'Settings' });
+		expect(link.getAttribute('href')).toBe('/settings');
+		expect(link.getAttribute('aria-current')).toBeNull();
+	});
+
+	it.each([
+		['/settings', 'Settings', null],
+		['/settings/wiki', 'wiki / Settings', 'wiki']
+	])('shows the settings at %s without reading the inbox', async (path, heading, project) => {
+		const { bodies, fetchFn } = api();
+		const load = mount(path, fetchFn);
+		await settle();
+		expect(screen.getByRole('heading', { level: 1 }).textContent).toBe(heading);
+		expect(screen.getByRole('link', { name: 'Settings' }).getAttribute('aria-current')).toBe('page');
+		expect(bodies.map((b) => b.variables)).toEqual([{ project }]);
+		expect(screen.getByRole('form', { name: `${project ?? 'gordon'} settings` })).toBeTruthy();
+		expect(load).not.toHaveBeenCalled();
+	});
+
+	it('saves an edit through the mutation, against the time the settings were read', async () => {
+		const { bodies, fetchFn } = api();
+		mount('/settings/gordon', fetchFn);
+		await settle();
+		await fireEvent.change(screen.getByLabelText('Mode'), { target: { value: 'DISCUSS' } });
+		await fireEvent.click(screen.getByRole('button', { name: 'Save' }));
+		await settle();
+		expect(bodies[1].query).toContain('updateProjectSettings');
+		expect(bodies[1].variables).toEqual({
+			project: 'gordon',
+			settings: { defaultAgent: 'gpt-sol', defaultMode: 'DISCUSS', defaultEffort: 'high', reviewers: ['pr-challenger'], concurrencySlots: 2 },
+			ifUpdatedAt: '2026-12-07T10:00:00.123456Z'
+		});
+		expect(screen.getByRole('status').textContent).toContain('Saved');
+	});
+
+	it('typing n in a settings field opens no quick add', async () => {
+		const { fetchFn } = api();
+		mount('/settings/gordon', fetchFn);
+		await settle();
+		await fireEvent.keyDown(screen.getByLabelText('Parallel slots'), { key: 'n' });
+		expect(screen.queryByRole('dialog')).toBeNull();
+	});
+
+	it('shows the new-project form at /projects/new and sends its answers', async () => {
+		const { bodies, fetchFn } = api();
+		mount('/projects/new', fetchFn);
+		await settle();
+		expect(screen.getByRole('heading', { level: 1 }).textContent).toBe('New project');
+		expect(screen.getByRole('link', { name: 'Settings' }).getAttribute('aria-current')).toBe('page');
+		await fireEvent.input(screen.getByLabelText('Repository name'), { target: { value: 'courge' } });
+		await fireEvent.click(screen.getByRole('radio', { name: 'Existing: adopt it as it is' }));
+		await fireEvent.click(screen.getByRole('button', { name: 'Start onboarding' }));
+		await settle();
+		expect(bodies[1].query).toContain('onboardProject');
+		expect(bodies[1].variables).toEqual({
+			key: 'key-1',
+			start: true,
+			project: { name: 'courge', existing: true, agentConfigs: null, ciChecks: null }
+		});
+		expect(screen.getByRole('status').textContent).toContain('Onboard sperano/courge');
+	});
+});
