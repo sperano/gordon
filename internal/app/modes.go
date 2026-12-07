@@ -162,7 +162,7 @@ func Worker(ctx context.Context, cfg config.Worker, log *slog.Logger, onListen O
 	})
 	reads := mcp.Reads{Store: s, Vikunja: vikunja, Steps: s, Commands: s,
 		StepRules: mcp.StepRules{Allowlist: cfg.Routing.PostMergeSteps, ArgoCD: syncs != nil}}
-	if err := startMCP(g, log, cfg, reads, keys, m, onListen); err != nil {
+	if err := startMCP(g, log, cfg, reads, s, keys, m, onListen); err != nil {
 		g.cancel()
 		return err
 	}
@@ -177,8 +177,8 @@ func Worker(ctx context.Context, cfg config.Worker, log *slog.Logger, onListen O
 		worker.Loop(ctx, store.QueueActions, cfg.ShutdownGrace, cfg.PollInterval, log, out.Tick)
 		return nil
 	})
-	rec := &worker.Reconciler{Store: s, BodyRetention: cfg.BodyRetention, Passes: passes(cfg, s, k, syncs, m, log),
-		Metrics: m, Log: log}
+	rec := &worker.Reconciler{Store: s, BodyRetention: cfg.BodyRetention, SessionRetention: cfg.MCP.SessionRetention,
+		Passes: passes(cfg, s, k, syncs, m, log), Metrics: m, Log: log}
 	g.Go(func(ctx context.Context) error {
 		worker.Every(ctx, cfg.ReconcileInterval, func(ctx context.Context) { rec.Once(ctx) }) //nolint:errcheck // logged and counted
 		return nil

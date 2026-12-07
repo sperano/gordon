@@ -165,3 +165,56 @@ func TestReconcileKeepsUpkeepWhenCancelOrphansFails(t *testing.T) {
 		t.Fatalf("failed actions depth = %v, want 1: the queue gauges were skipped", v)
 	}
 }
+
+// oldSession stores a session of task 5 last written two hours ago.
+func oldSession(t *testing.T, e *env) {
+	t.Helper()
+	storetest.Exec(t, e.dbURL, `INSERT INTO agent_sessions (task_uid, vikunja_id, run_name, session_id, body, bytes,
+		sha256, updated_at) VALUES ('ab-1', 5, 'r', gen_random_uuid(), 'x', 1, sha256('x'), now() - interval '2 hours')`)
+}
+
+func TestReconcilePrunesSessionsPastTheirRetention(t *testing.T) {
+	e := newEnv(t)
+	oldSession(t, e)
+	r := &Reconciler{Store: e.store, SessionRetention: time.Hour, Metrics: e.metric,
+		Log: logging.New(e.logs, slog.LevelInfo)}
+	if err := r.Once(ctx); err != nil {
+		t.Fatal(err)
+	}
+	if n := e.count(t, `SELECT count(*) FROM agent_sessions`); n != 0 {
+		t.Fatalf("%d sessions left past their retention, want 0", n)
+	}
+	if v := testutil.ToFloat64(e.metric.SessionsPruned); v != 1 {
+		t.Fatalf("agent_sessions_pruned_total %v, want 1", v)
+	}
+}
+
+func TestReconcileKeepsSessionsWithoutARetention(t *testing.T) {
+	e := newEnv(t)
+	oldSession(t, e)
+	r := &Reconciler{Store: e.store, BodyRetention: time.Minute, Metrics: e.metric,
+		Log: logging.New(e.logs, slog.LevelInfo)}
+	if err := r.Once(ctx); err != nil {
+		t.Fatal(err)
+	}
+	if n := e.count(t, `SELECT count(*) FROM agent_sessions`); n != 1 {
+		t.Fatalf("%d sessions, want the one kept", n)
+	}
+}
+
+func TestReconcilePrunesSessionsWhenBodyPruneFails(t *testing.T) {
+	e := newEnv(t)
+	oldSession(t, e)
+	storetest.Exec(t, e.dbURL, `CREATE FUNCTION refuse_body_prune() RETURNS trigger LANGUAGE plpgsql AS
+		$$ BEGIN RAISE EXCEPTION 'body prune refused'; END $$`)
+	storetest.Exec(t, e.dbURL, `CREATE TRIGGER refuse_body_prune BEFORE UPDATE OF body ON inbox
+		FOR EACH STATEMENT EXECUTE FUNCTION refuse_body_prune()`)
+	r := &Reconciler{Store: e.store, BodyRetention: time.Hour, SessionRetention: time.Hour, Metrics: e.metric,
+		Log: logging.New(e.logs, slog.LevelInfo)}
+	if err := r.Once(ctx); err == nil || !strings.Contains(err.Error(), "body prune refused") {
+		t.Fatalf("Once = %v, want the body prune's error", err)
+	}
+	if n := e.count(t, `SELECT count(*) FROM agent_sessions`); n != 0 {
+		t.Fatalf("%d sessions left past their retention after a failed body prune, want 0", n)
+	}
+}

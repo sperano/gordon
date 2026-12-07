@@ -9,6 +9,7 @@ import (
 	"github.com/sperano/gordon/internal/profile"
 	"github.com/sperano/gordon/internal/route"
 	"github.com/sperano/gordon/internal/run"
+	"github.com/sperano/gordon/internal/session"
 )
 
 // Input is everything one run's Task is built from: the run as routed
@@ -50,6 +51,10 @@ type Input struct {
 //     Builder mints MCP tokens: mcp_token, the task's token for Gordon's
 //     agent MCP server (internal/mcp). Unset otherwise, so a template
 //     naming it fails to build rather than render an empty token;
+//   - runs of a task but post-merge steps: session_id, the Claude Code
+//     session id Gordon chose for the task's conversation (session.ID),
+//     the same for every run of the task, so a run resumes the session
+//     the previous one stored (internal/session);
 //   - post-merge-steps, the step's fields from the task's bound steps
 //     (route.State.Steps), never from the payload: recipe, args (a list)
 //     and args_json (the list as a JSON array), step and steps (its
@@ -68,6 +73,9 @@ func (b Builder) data(in Input, proj profile.Project) (Data, error) {
 	}
 	if b.MCPTokens != nil && id.TaskID > 0 && id.Family != run.PostMergeSteps {
 		d["mcp_token"] = b.MCPTokens.Mint(id.TaskID)
+	}
+	if id.TaskID > 0 && id.Family != run.PostMergeSteps {
+		d["session_id"] = session.ID(id.TaskID)
 	}
 	switch {
 	case id.Family == run.PostMergeSteps:

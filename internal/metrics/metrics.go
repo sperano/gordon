@@ -90,6 +90,11 @@ type Metrics struct {
 	// deleted past their retention.
 	RunStreamFollows *prometheus.CounterVec
 	RunStreamsPruned prometheus.Counter
+	// SessionRequests counts the agent session store's requests, by
+	// operation (session.Ops) and result (session.Results), and
+	// SessionsPruned the sessions deleted past their retention.
+	SessionRequests *prometheus.CounterVec
+	SessionsPruned  prometheus.Counter
 }
 
 // New registers Gordon's metrics, with the Go and process collectors, on
@@ -144,7 +149,8 @@ func New() *Metrics {
 		m.LeasesExpired, m.BodiesPruned,
 		m.GitHubReconciles, m.GitHubReconcileQueued, m.LimitRestarts, m.ConflictReconciles, m.ConflictReconcileQueued,
 		m.ReadinessReconciles, m.ReadinessReconcileQueued, m.UnstartedTasks,
-		m.PushTaskLabelMissing, m.TaskSyncs, m.TaskSyncChanged, m.MCPCalls, m.RunStreamFollows, m.RunStreamsPruned)
+		m.PushTaskLabelMissing, m.TaskSyncs, m.TaskSyncChanged, m.MCPCalls, m.RunStreamFollows, m.RunStreamsPruned,
+		m.SessionRequests, m.SessionsPruned)
 	return m
 }
 
@@ -175,6 +181,10 @@ func (m *Metrics) lifecycle() {
 		"result")
 	m.RunStreamsPruned = prometheus.NewCounter(prometheus.CounterOpts{Namespace: namespace,
 		Name: "run_streams_pruned_total", Help: "Stored run streams deleted after their retention."})
+	m.SessionRequests = counter("agent_session_requests_total", "Agent session store requests by operation and result.",
+		"op", "result")
+	m.SessionsPruned = prometheus.NewCounter(prometheus.CounterOpts{Namespace: namespace,
+		Name: "agent_sessions_pruned_total", Help: "Stored agent sessions deleted after their retention."})
 }
 
 func counter(name, help string, labels ...string) *prometheus.CounterVec {

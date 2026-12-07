@@ -14,6 +14,8 @@ import (
 	"github.com/sperano/gordon/internal/dispatch"
 	"github.com/sperano/gordon/internal/mcp"
 	"github.com/sperano/gordon/internal/metrics"
+	"github.com/sperano/gordon/internal/session"
+	"github.com/sperano/gordon/internal/store"
 	"github.com/sperano/gordon/internal/upstream"
 	"github.com/sperano/gordon/internal/worker"
 )
@@ -68,7 +70,7 @@ func TestStartMCPServesAndCountsCalls(t *testing.T) {
 	g := newGroup(context.Background())
 	var addr net.Addr
 	cfg := config.Worker{MCP: config.MCP{ListenAddr: "127.0.0.1:0", Key: mcpKey}, ShutdownGrace: testGrace}
-	err = startMCP(g, slog.New(slog.DiscardHandler), cfg, mcp.Reads{}, k, m, func(name string, a net.Addr) {
+	err = startMCP(g, slog.New(slog.DiscardHandler), cfg, mcp.Reads{}, sessionStub{}, k, m, func(name string, a net.Addr) {
 		if name == ServerMCP {
 			addr = a
 		}
@@ -100,6 +102,48 @@ func TestStartMCPServesAndCountsCalls(t *testing.T) {
 	if got := testutil.ToFloat64(m.MCPCalls.WithLabelValues(metrics.Other, mcp.ResultInvalid)); got != 1 {
 		t.Fatalf("mcp_tool_calls_total{other,invalid} = %v", got)
 	}
+	latestSessionServed(t, addr, k, m)
+}
+
+// sessionStub holds one session of task 5.
+type sessionStub struct{}
+
+func (sessionStub) PutSession(context.Context, store.SessionPut) (store.Session, error) {
+	return store.Session{}, store.ErrNotTaskRun
+}
+
+func (sessionStub) SessionOf(context.Context, int64, string) (store.Session, error) {
+	return store.Session{}, store.ErrNoSession
+}
+
+func (sessionStub) LatestSession(_ context.Context, task int64) (store.Session, error) {
+	if task != 5 {
+		return store.Session{}, store.ErrNoSession
+	}
+	return store.Session{TaskUID: "ab-1", SessionID: session.ID(5), Body: []byte("{}\n")}, nil
+}
+
+// latestSessionServed checks the agent listener serves the session store
+// beside the MCP endpoint and counts its requests.
+func latestSessionServed(t *testing.T, addr net.Addr, k *mcp.Keyring, m *metrics.Metrics) {
+	t.Helper()
+	req, err := http.NewRequest(http.MethodGet, "http://"+addr.String()+session.Prefix+"latest", nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	req.Header.Set("Authorization", "Bearer "+k.Mint(5))
+	resp, err := http.DefaultClient.Do(req)
+	if err != nil {
+		t.Fatal(err)
+	}
+	body, _ := io.ReadAll(resp.Body)
+	resp.Body.Close()
+	if resp.StatusCode != http.StatusOK || string(body) != "{}\n" || resp.Header.Get(session.HeaderSessionID) != session.ID(5) {
+		t.Fatalf("latest session: %d %q %v", resp.StatusCode, body, resp.Header)
+	}
+	if got := testutil.ToFloat64(m.SessionRequests.WithLabelValues(session.OpLatest, session.ResultOK)); got != 1 {
+		t.Fatalf("agent_session_requests_total{latest,ok} = %v", got)
+	}
 }
 
 func TestStartMCPWithoutListenerServesNothing(t *testing.T) {
@@ -109,7 +153,7 @@ func TestStartMCPWithoutListenerServesNothing(t *testing.T) {
 	}
 	g := newGroup(context.Background())
 	listened := false
-	err = startMCP(g, slog.New(slog.DiscardHandler), config.Worker{MCP: config.MCP{Key: mcpKey}}, mcp.Reads{}, k,
+	err = startMCP(g, slog.New(slog.DiscardHandler), config.Worker{MCP: config.MCP{Key: mcpKey}}, mcp.Reads{}, sessionStub{}, k,
 		metrics.New(), func(string, net.Addr) { listened = true })
 	g.cancel()
 	if err != nil || listened || g.Wait() != nil {
@@ -130,7 +174,7 @@ func TestStartMCPReportsABusyAddress(t *testing.T) {
 	g := newGroup(context.Background())
 	defer g.cancel()
 	cfg := config.Worker{MCP: config.MCP{ListenAddr: ln.Addr().String(), Key: mcpKey}}
-	err = startMCP(g, slog.New(slog.DiscardHandler), cfg, mcp.Reads{}, k, metrics.New(), nil)
+	err = startMCP(g, slog.New(slog.DiscardHandler), cfg, mcp.Reads{}, sessionStub{}, k, metrics.New(), nil)
 	if err == nil || !strings.HasPrefix(err.Error(), "mcp listener: ") {
 		t.Fatalf("err %v", err)
 	}

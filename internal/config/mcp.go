@@ -2,6 +2,7 @@ package config
 
 import (
 	"fmt"
+	"time"
 
 	"github.com/sperano/gordon/internal/mcp"
 )
@@ -14,13 +15,21 @@ type MCP struct {
 	// token as mcp_token, and the endpoint verifies them. nil mints none.
 	// Read once at start: a rotated key applies on the next rollout.
 	Key []byte
+	// SessionRetention is how long an agent session file is kept after
+	// its last upload (GORDON_SESSION_RETENTION, positive).
+	SessionRetention time.Duration
 }
+
+// DefaultSessionRetention keeps a session file a month after its last
+// upload, like a run's events.
+const DefaultSessionRetention = 30 * 24 * time.Hour
 
 // mcp reads GORDON_MCP_LISTEN_ADDR and GORDON_MCP_KEY_FILE. The key may
 // be set alone (Tasks get tokens before the endpoint is exposed); the
 // listener needs the key.
 func (r *reader) mcp() MCP {
-	c := MCP{ListenAddr: r.str("GORDON_MCP_LISTEN_ADDR", "")}
+	c := MCP{ListenAddr: r.str("GORDON_MCP_LISTEN_ADDR", ""),
+		SessionRetention: r.duration("GORDON_SESSION_RETENTION", DefaultSessionRetention)}
 	if key := r.secretFile("GORDON_MCP_KEY_FILE"); key != "" {
 		if len(key) < mcp.MinKeyBytes {
 			r.fail("GORDON_MCP_KEY_FILE: want at least %d bytes", mcp.MinKeyBytes)
@@ -40,5 +49,5 @@ func (c MCP) String() string {
 	if addr == "" {
 		addr = "off"
 	}
-	return fmt.Sprintf("mcp=%s mcp_signing=%v", addr, c.Key != nil)
+	return fmt.Sprintf("mcp=%s mcp_signing=%v session_retention=%s", addr, c.Key != nil, c.SessionRetention)
 }
