@@ -1086,8 +1086,9 @@ change.
   order, each with its `total` and its 200 most recently changed tasks,
   and `parents`: each of those tasks' parent, the lowest id when it has
   several),
-  `taskGraph(id)` (a task, its subtasks, and the blocked-by edges between
-  them) and `projects`. Ids are Gordon's, as strings; `vikunjaId` is the
+  `taskGraph(id)` (a task, its subtasks, the blocked-by edges between
+  them, and `lastMessages`: each subtask's newest owner message, agent
+  reply or comment) and `projects`. Ids are Gordon's, as strings; `vikunjaId` is the
   Vikunja id. An unknown task is `null`. A database failure answers the
   error `database unavailable` (logged with its cause, which the answer
   never carries); a bad id or limit, an empty `board` project (`null`

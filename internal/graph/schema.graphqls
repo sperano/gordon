@@ -12,7 +12,7 @@ type Query {
   inbox: Inbox!
   "The board page: the tasks of one project (every project's when project is null; an empty project is refused), in one column per status."
   board(project: String): Board!
-  "The parent page: a task, its subtasks and the blocked-by edges between them; null when there is no such task."
+  "The parent page: a task, its subtasks with their last message and the blocked-by edges between them; null when there is no such task."
   taskGraph(id: ID!): TaskGraph
   "The projects that have tasks, for the pages' project filter."
   projects: [String!]!
@@ -229,6 +229,14 @@ type TaskGraph {
   subtasks: [TaskSummary!]!
   "Each blocked-by relation between two of the subtasks."
   edges: [GraphEdge!]!
+  "The last message (owner message, agent reply or comment) of each subtask that has one, ordered by task id."
+  lastMessages: [TaskMessage!]!
+}
+
+"A task's newest transcript entry of a message kind."
+type TaskMessage {
+  task: ID!
+  entry: TranscriptEntry!
 }
 
 type GraphEdge {

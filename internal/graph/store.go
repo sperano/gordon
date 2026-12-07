@@ -15,6 +15,7 @@ type Store interface {
 	RelatedViews(ctx context.Context, id int64) ([]store.RelatedView, error)
 	BlockedByAmong(ctx context.Context, ids []int64) ([]store.BlockedByEdge, error)
 	FirstParents(ctx context.Context, ids []int64) ([]store.ParentView, error)
+	LastMessages(ctx context.Context, ids []int64) ([]store.TaskMessage, error)
 	TaskRuns(ctx context.Context, vikunjaID int64) ([]store.RunView, error)
 	TaskPullRequests(ctx context.Context, vikunjaID int64) ([]store.PRLink, error)
 	TaskTranscript(ctx context.Context, id, after int64, limit int) (int64, []store.TranscriptRecord, error)

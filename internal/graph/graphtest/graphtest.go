@@ -179,6 +179,31 @@ func (s *Store) FirstParents(_ context.Context, ids []int64) ([]store.ParentView
 	return out, nil
 }
 
+// LastMessages implements graph.Store: the last entry of a
+// store.MessageKinds kind in Entries of each of ids that has one, ordered
+// by task id.
+func (s *Store) LastMessages(_ context.Context, ids []int64) ([]store.TaskMessage, error) {
+	s.Lock()
+	defer s.Unlock()
+	if err := s.read("LastMessages"); err != nil {
+		return nil, err
+	}
+	var out []store.TaskMessage
+	for _, id := range ids {
+		var last *store.TranscriptRecord
+		for _, e := range s.Entries[id] {
+			if slices.Contains(store.MessageKinds, e.Kind) && (last == nil || e.ID > last.ID) {
+				last = &e
+			}
+		}
+		if last != nil {
+			out = append(out, store.TaskMessage{Task: id, Entry: *last})
+		}
+	}
+	slices.SortFunc(out, func(a, b store.TaskMessage) int { return cmp.Compare(a.Task, b.Task) })
+	return out, nil
+}
+
 // AcceptWebCommand implements graph.Store: it refuses what
 // store.WebCommand refuses and stores a delivery key once.
 func (s *Store) AcceptWebCommand(_ context.Context, c event.Command) (string, bool, error) {

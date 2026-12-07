@@ -1,0 +1,210 @@
+import { act, fireEvent, render, screen, within } from '@testing-library/svelte';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import ParentPage from './ParentPage.svelte';
+import { summary } from './board.fixture';
+import type { TaskGraph } from './parent';
+import { entry } from './thread.fixture';
+
+const NOW = Date.parse('2026-12-06T12:00:00Z');
+const REFRESH = 1000;
+
+const PARENT = summary({ id: '10', vikunjaId: 110, title: 'Ingest reliability', status: 'RUNNING', project: 'courge' });
+const RETRY = summary({ id: '11', vikunjaId: 111, title: 'Add retry', status: 'RUNNING' });
+const METRICS = summary({ id: '12', vikunjaId: 112, title: 'Metrics endpoint', status: 'DONE' });
+const PANEL = summary({ id: '13', vikunjaId: 113, title: 'Grafana panel', status: 'BACKLOG' });
+const RUNBOOK = summary({ id: '14', vikunjaId: 114, title: 'Runbook page', status: 'BACKLOG' });
+
+const GRAPH: TaskGraph = {
+	task: PARENT,
+	subtasks: [RETRY, METRICS, PANEL, RUNBOOK],
+	edges: [
+		{ task: '13', blockedBy: '12' },
+		{ task: '14', blockedBy: '11' },
+		{ task: '14', blockedBy: '13' }
+	],
+	lastMessages: [
+		{ task: '11', entry: entry(5, { author: 'claude-opus', kind: 'agent_reply', at: '2026-12-06T11:48:00Z', body: '<p>adding <b>retries</b></p>' }) },
+		{ task: '12', entry: entry(6, { source: 'github', author: 'octo', kind: 'comment', at: '2026-12-06T09:00:00Z', body: 'merged' }) }
+	]
+};
+
+function loader(...answers: (TaskGraph | null | Error)[]) {
+	return vi.fn(async (_id: string) => {
+		const next = answers.length > 1 ? answers.shift()! : answers[0];
+		if (next instanceof Error) {
+			throw next;
+		}
+		return next;
+	});
+}
+
+let visibility: DocumentVisibilityState = 'visible';
+
+beforeEach(() => {
+	vi.useFakeTimers();
+	visibility = 'visible';
+	Object.defineProperty(document, 'visibilityState', { configurable: true, get: () => visibility });
+});
+
+afterEach(() => {
+	vi.useRealTimers();
+});
+
+async function settle() {
+	await act(() => vi.advanceTimersByTimeAsync(0));
+}
+
+function renderPage(load = loader(GRAPH)) {
+	const r = render(ParentPage, { id: '10', load, now: () => NOW, refreshMs: REFRESH });
+	return { load, ...r };
+}
+
+function graphNode(title: string) {
+	return within(screen.getByRole('list', { name: 'Dependency graph' })).getByRole('link', { name: title }).closest('li')!;
+}
+
+function childCard(title: string) {
+	const region = screen.getByRole('region', { name: 'Subtasks' });
+	return within(region).getByRole('link', { name: title }).closest('li')!;
+}
+
+describe('ParentPage', () => {
+	it('heads the page with the parent, its counts and a link to its thread', async () => {
+		renderPage();
+		await settle();
+		const head = screen.getByRole('heading', { level: 2 });
+		expect(head.textContent).toBe('#110 Ingest reliability');
+		const facts = head.nextElementSibling!;
+		expect([...facts.children].map((c) => c.textContent?.trim())).toEqual([
+			'running',
+			'courge',
+			'4 subtasks',
+			'1 running',
+			'2 backlog',
+			'1 done',
+			'Open the thread'
+		]);
+		expect(screen.getByRole('link', { name: 'Open the thread' }).getAttribute('href')).toBe('/tasks/10');
+		expect(document.title).toBe('Ingest reliability · gordon');
+	});
+
+	it('draws each subtask as a node with its tone and blockers, and an arrow per edge', async () => {
+		const { container } = renderPage();
+		await settle();
+		const nodes = [RETRY, METRICS, PANEL, RUNBOOK].map((t) => graphNode(t.title));
+		expect(nodes.map((n) => [n.dataset.tone, n.querySelector('.meta')?.textContent])).toEqual([
+			['running', 'starts by itself'],
+			['idle', 'starts by itself'],
+			['idle', 'blocked by #112'],
+			['waiting', 'blocked by #111, #113']
+		]);
+		expect(nodes.map((n) => [n.style.left, n.style.top])).toEqual([
+			['0px', '0px'],
+			['0px', '136px'],
+			['312px', '0px'],
+			['624px', '0px']
+		]);
+		// Blocker's right side to the task's left side, at the nodes' middle
+		// height; the bend is half the gap, at least a quarter node wide.
+		const edges = [...container.querySelectorAll('path[data-edge]')];
+		expect(edges.map((p) => [p.getAttribute('data-edge'), p.getAttribute('d')])).toEqual([
+			['13<12', 'M 240 192 C 300 192, 252 56, 312 56'],
+			['14<11', 'M 240 56 C 432 56, 432 56, 624 56'],
+			['14<13', 'M 552 56 C 612 56, 564 56, 624 56']
+		]);
+		expect(graphNode('Add retry').querySelector('a')?.getAttribute('href')).toBe('/tasks/11');
+	});
+
+	it("shows a card per subtask with its last message's author, age and text", async () => {
+		renderPage();
+		await settle();
+		expect(childCard('Add retry').querySelector('.message')?.textContent?.replace(/\s+/g, ' ').trim()).toBe(
+			'claude-opus · 12m ago adding retries'
+		);
+		expect(childCard('Metrics endpoint').querySelector('.message')?.textContent?.replace(/\s+/g, ' ').trim()).toBe(
+			'octo · 3h ago merged'
+		);
+		expect(childCard('Grafana panel').querySelector('.message')?.textContent).toBe('No message yet.');
+	});
+
+	it('says what a drop of a node on another would do, without writing', async () => {
+		const { load } = renderPage();
+		await settle();
+		const drop = async (from: string, to: string) => {
+			await fireEvent.dragStart(graphNode(from));
+			await fireEvent.dragOver(graphNode(to));
+			await fireEvent.drop(graphNode(to));
+		};
+		await drop('Runbook page', 'Metrics endpoint');
+		expect(screen.getByRole('status').textContent).toBe(
+			'“Runbook page” blocked by “Metrics endpoint” is not saved: the app cannot set relations yet. Add it in Vikunja for now.'
+		);
+		await drop('Grafana panel', 'Metrics endpoint');
+		expect(screen.getByRole('status').textContent).toBe('“Grafana panel” is already blocked by “Metrics endpoint”.');
+		await drop('Add retry', 'Runbook page');
+		expect(screen.getByRole('status').textContent).toBe('“Add retry” cannot wait for “Runbook page”: “Runbook page” already waits for it.');
+		await drop('Add retry', 'Add retry');
+		expect(screen.getByRole('status').textContent).toBe('“Add retry” cannot wait for “Runbook page”: “Runbook page” already waits for it.');
+		expect(load).toHaveBeenCalledTimes(1);
+	});
+
+	it('ignores a drop that no node drag started', async () => {
+		renderPage();
+		await settle();
+		await fireEvent.drop(graphNode('Add retry'));
+		expect(screen.queryByRole('status')).toBeNull();
+	});
+
+	it('counts a single subtask in the singular', async () => {
+		renderPage(loader({ ...GRAPH, subtasks: [PANEL], edges: [], lastMessages: [] }));
+		await settle();
+		const facts = screen.getByRole('heading', { level: 2 }).nextElementSibling!;
+		expect([...facts.children].map((c) => c.textContent?.trim())).toEqual([
+			'running',
+			'courge',
+			'1 subtask',
+			'1 backlog',
+			'Open the thread'
+		]);
+	});
+
+		it('says a parent without subtasks has nothing to draw', async () => {
+		renderPage(loader({ ...GRAPH, subtasks: [], edges: [], lastMessages: [] }));
+		await settle();
+		expect(screen.getByText('No subtask: nothing to draw.')).toBeTruthy();
+		expect(screen.queryByRole('list', { name: 'Dependency graph' })).toBeNull();
+		expect(screen.getByRole('heading', { level: 2 }).nextElementSibling?.textContent).toContain('0 subtasks');
+	});
+
+	it('says when there is no such task', async () => {
+		renderPage(loader(null));
+		await settle();
+		expect(screen.getByText('No task has this id.')).toBeTruthy();
+	});
+
+	it('reads again on the interval while visible, and keeps the last answer under an error', async () => {
+		const moved = { ...GRAPH, subtasks: [{ ...PANEL, status: 'RUNNING' as const }], edges: [] };
+		const { load } = renderPage(loader(GRAPH, new Error('database unavailable'), moved));
+		await settle();
+		await act(() => vi.advanceTimersByTimeAsync(REFRESH));
+		expect(screen.getByRole('alert').textContent).toBe('Could not read the task: database unavailable');
+		expect(graphNode('Add retry')).toBeTruthy();
+		visibility = 'hidden';
+		await act(() => vi.advanceTimersByTimeAsync(REFRESH));
+		expect(load).toHaveBeenCalledTimes(2);
+		visibility = 'visible';
+		await act(() => document.dispatchEvent(new Event('visibilitychange')));
+		await settle();
+		expect(load).toHaveBeenCalledTimes(3);
+		expect(screen.queryByRole('alert')).toBeNull();
+		expect(graphNode('Grafana panel').dataset.tone).toBe('running');
+		expect(load.mock.calls.map((c) => c[0])).toEqual(['10', '10', '10']);
+	});
+
+	it('resets the tab title when it leaves', async () => {
+		const { unmount } = renderPage();
+		await settle();
+		unmount();
+		expect(document.title).toBe('gordon');
+	});
+});

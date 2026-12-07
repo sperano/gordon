@@ -203,9 +203,21 @@ describe('TaskPage', () => {
 		await settle();
 		const side = screen.getByRole('complementary');
 		expect(within(side).getByText('No run yet.')).toBeTruthy();
-		expect(within(within(side).getByRole('region', { name: 'Subtasks' })).getByRole('link').textContent).toBe('Child');
+		const subtasks = within(within(side).getByRole('region', { name: 'Subtasks' }));
+		expect(subtasks.getAllByRole('link').map((a) => [a.textContent, a.getAttribute('href')])).toEqual([
+			['Child', '/tasks/5'],
+			['Dependency graph', `/tasks/${thread().task.id}/graph`]
+		]);
 		const siblings = within(side).getByRole('region', { name: 'Siblings' });
 		expect(within(siblings).getByRole('listitem').textContent).toMatch(/Sibling\s*waiting on you/);
+	});
+
+	it('links no dependency graph from a task without subtasks', async () => {
+		setup({ thread: thread() });
+		await settle();
+		const subtasks = within(screen.getByRole('region', { name: 'Subtasks' }));
+		expect(subtasks.getByText('None.')).toBeTruthy();
+		expect(subtasks.queryByRole('link')).toBeNull();
 	});
 
 	it('offers to reconnect a stream that stopped, from where the page stands', async () => {

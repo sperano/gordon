@@ -193,7 +193,7 @@
 				{/each}
 			</ol>
 		</section>
-		<TaskSidebar runs={page.side.runs} subtasks={page.side.relations.subtasks} siblings={page.side.siblings} />
+		<TaskSidebar id={page.task.id} runs={page.side.runs} subtasks={page.side.relations.subtasks} siblings={page.side.siblings} />
 	</div>
 {:else if error}
 	<p class="error" role="alert">Could not read the task: {error}</p>
