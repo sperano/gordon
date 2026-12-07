@@ -150,6 +150,7 @@ func TestStoreFailureIsAnError(t *testing.T) {
 		{"TaskView", `{ taskGraph(id: 1) { task { id } } }`, `{"taskGraph":null}`},
 		{"RelatedViews", `{ taskGraph(id: 1) { task { id } } }`, `{"taskGraph":null}`},
 		{"BlockedByAmong", `{ taskGraph(id: 1) { task { id } } }`, `{"taskGraph":null}`},
+		{"LastMessages", `{ taskGraph(id: 1) { task { id } } }`, `{"taskGraph":null}`},
 		{"RelatedViews", `{ task(id: 1) { relations { parents { id } } } }`, `{"task":null}`},
 		{"TaskPullRequests", `{ task(id: 1) { pullRequests { number } } }`, `{"task":null}`},
 		{"TaskRuns", `{ task(id: 1) { runs { name } } }`, `{"task":null}`},
@@ -407,4 +408,35 @@ func TestProjects(t *testing.T) {
 	other.Row.Project = "courge"
 	s := &graphtest.Store{Views: []store.TaskView{view(1, store.StatusBacklog, 0), other, view(3, store.StatusDone, 0)}}
 	wantData(t, run(t, s, `{ projects }`), `{"projects":["courge","gordon"]}`)
+}
+
+func TestTaskGraphHasEachSubtasksLastMessage(t *testing.T) {
+	at := func(m int) time.Time { return updated.Add(time.Duration(m) * time.Minute) }
+	s := &graphtest.Store{Views: []store.TaskView{view(1, store.StatusRunning, 0), view(2, store.StatusDone, 0),
+		view(3, store.StatusQueued, 0), view(4, store.StatusBacklog, 0)},
+		Relations: []store.TaskRelation{{Task: 2, Kind: store.RelationParent, Other: 1},
+			{Task: 3, Kind: store.RelationParent, Other: 1}, {Task: 4, Kind: store.RelationParent, Other: 1}},
+		Entries: map[int64][]store.TranscriptRecord{
+			1: {{ID: 1, At: at(1), Source: store.SourceVikunja, Kind: store.KindOwnerMessage, Body: "parent"}},
+			2: {{ID: 2, At: at(2), Source: store.SourceVikunja, Kind: store.KindOwnerMessage, Author: "eric", Body: "<p>go</p>"},
+				{ID: 5, At: at(5), Source: store.SourceVikunja, Kind: store.KindAgentReply, Author: "claude-opus",
+					Body: "<p>done</p>"},
+				{ID: 6, At: at(6), Source: store.SourceGordon, Kind: store.KindRunEvent, Detail: "succeeded"}},
+			3: {{ID: 3, At: at(3), Source: store.SourceGordon, Kind: store.KindNotice}},
+			4: {{ID: 4, At: at(4), Source: store.SourceGitHub, Kind: store.KindComment, Author: "octo", Body: "lgtm"}}}}
+	wantData(t, run(t, s, `{ taskGraph(id: 1) { lastMessages { task entry { id at source kind author body } } } }`),
+		`{"taskGraph":{"lastMessages":[
+		{"task":"2","entry":{"id":"5","at":"2026-12-02T11:35:00Z","source":"vikunja","kind":"agent_reply",
+			"author":"claude-opus","body":"\u003cp\u003edone\u003c/p\u003e"}},
+		{"task":"4","entry":{"id":"4","at":"2026-12-02T11:34:00Z","source":"github","kind":"comment",
+			"author":"octo","body":"lgtm"}}]}}`)
+}
+
+func TestTaskGraphWithoutSubtasksReadsNoMessages(t *testing.T) {
+	s := &graphtest.Store{Views: []store.TaskView{view(1, store.StatusRunning, 0)}}
+	wantData(t, run(t, s, `{ taskGraph(id: 1) { subtasks { id } edges { task } lastMessages { task } } }`),
+		`{"taskGraph":{"subtasks":[],"edges":[],"lastMessages":[]}}`)
+	if s.Reads["LastMessages"] != 0 {
+		t.Errorf("LastMessages read %d times, want 0", s.Reads["LastMessages"])
+	}
 }

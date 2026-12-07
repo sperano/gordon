@@ -134,6 +134,14 @@ type TaskGraph struct {
 	Subtasks []TaskSummary `json:"subtasks"`
 	// Each blocked-by relation between two of the subtasks.
 	Edges []GraphEdge `json:"edges"`
+	// The last message (owner message, agent reply or comment) of each subtask that has one, ordered by task id.
+	LastMessages []TaskMessage `json:"lastMessages"`
+}
+
+// A task's newest transcript entry of a message kind.
+type TaskMessage struct {
+	Task  ID               `json:"task"`
+	Entry *TranscriptEntry `json:"entry"`
 }
 
 // A task's typed fields, without anything read from another table.

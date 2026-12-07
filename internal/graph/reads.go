@@ -142,7 +142,7 @@ func (r *Resolver) taskGraph(ctx context.Context, id int64) (*TaskGraph, error) 
 	if err != nil {
 		return nil, err
 	}
-	g := &TaskGraph{Task: &t.TaskSummary, Subtasks: []TaskSummary{}, Edges: []GraphEdge{}}
+	g := &TaskGraph{Task: &t.TaskSummary, Subtasks: []TaskSummary{}, Edges: []GraphEdge{}, LastMessages: []TaskMessage{}}
 	var ids []int64
 	for _, rel := range related {
 		if rel.Kind != store.RelatedSubtask {
@@ -155,6 +155,12 @@ func (r *Resolver) taskGraph(ctx context.Context, id int64) (*TaskGraph, error) 
 		g.Subtasks = append(g.Subtasks, s)
 		ids = append(ids, rel.Task.ID)
 	}
+	if len(ids) == 0 {
+		return g, nil
+	}
+	if g.LastMessages, err = r.lastMessages(ctx, ids); err != nil {
+		return nil, err
+	}
 	if len(ids) < 2 {
 		return g, nil
 	}
@@ -166,6 +172,20 @@ func (r *Resolver) taskGraph(ctx context.Context, id int64) (*TaskGraph, error) 
 		g.Edges = append(g.Edges, GraphEdge{Task: ID(e.Task), BlockedBy: ID(e.BlockedBy)})
 	}
 	return g, nil
+}
+
+// lastMessages reads the last message of each of the tasks ids.
+func (r *Resolver) lastMessages(ctx context.Context, ids []int64) ([]TaskMessage, error) {
+	messages, err := r.Store.LastMessages(ctx, ids)
+	if err != nil {
+		return nil, err
+	}
+	out := make([]TaskMessage, len(messages))
+	for i, m := range messages {
+		e := Entry(m.Entry)
+		out[i] = TaskMessage{Task: ID(m.Task), Entry: &e}
+	}
+	return out, nil
 }
 
 // relations reads the tasks related to task id, by kind.

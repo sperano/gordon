@@ -154,9 +154,15 @@ type ComplexityRoot struct {
 	}
 
 	TaskGraph struct {
-		Edges    func(childComplexity int) int
-		Subtasks func(childComplexity int) int
-		Task     func(childComplexity int) int
+		Edges        func(childComplexity int) int
+		LastMessages func(childComplexity int) int
+		Subtasks     func(childComplexity int) int
+		Task         func(childComplexity int) int
+	}
+
+	TaskMessage struct {
+		Entry func(childComplexity int) int
+		Task  func(childComplexity int) int
 	}
 
 	TaskSummary struct {
@@ -717,6 +723,12 @@ func (e *executableSchema) Complexity(ctx context.Context, typeName, field strin
 		}
 
 		return e.ComplexityRoot.TaskGraph.Edges(childComplexity), true
+	case "TaskGraph.lastMessages":
+		if e.ComplexityRoot.TaskGraph.LastMessages == nil {
+			break
+		}
+
+		return e.ComplexityRoot.TaskGraph.LastMessages(childComplexity), true
 	case "TaskGraph.subtasks":
 		if e.ComplexityRoot.TaskGraph.Subtasks == nil {
 			break
@@ -729,6 +741,19 @@ func (e *executableSchema) Complexity(ctx context.Context, typeName, field strin
 		}
 
 		return e.ComplexityRoot.TaskGraph.Task(childComplexity), true
+
+	case "TaskMessage.entry":
+		if e.ComplexityRoot.TaskMessage.Entry == nil {
+			break
+		}
+
+		return e.ComplexityRoot.TaskMessage.Entry(childComplexity), true
+	case "TaskMessage.task":
+		if e.ComplexityRoot.TaskMessage.Task == nil {
+			break
+		}
+
+		return e.ComplexityRoot.TaskMessage.Task(childComplexity), true
 
 	case "TaskSummary.agent":
 		if e.ComplexityRoot.TaskSummary.Agent == nil {
@@ -1180,8 +1205,20 @@ func (ec *executionContext) childFields_TaskGraph(ctx context.Context, field gra
 		return ec.fieldContext_TaskGraph_subtasks(ctx, field)
 	case "edges":
 		return ec.fieldContext_TaskGraph_edges(ctx, field)
+	case "lastMessages":
+		return ec.fieldContext_TaskGraph_lastMessages(ctx, field)
 	}
 	return nil, fmt.Errorf("no field named %q was found under type TaskGraph", field.Name)
+}
+
+func (ec *executionContext) childFields_TaskMessage(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
+	switch field.Name {
+	case "task":
+		return ec.fieldContext_TaskMessage_task(ctx, field)
+	case "entry":
+		return ec.fieldContext_TaskMessage_entry(ctx, field)
+	}
+	return nil, fmt.Errorf("no field named %q was found under type TaskMessage", field.Name)
 }
 
 func (ec *executionContext) childFields_TaskSummary(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
@@ -3702,6 +3739,93 @@ func (ec *executionContext) fieldContext_TaskGraph_edges(_ context.Context, fiel
 	return fc, nil
 }
 
+func (ec *executionContext) _TaskGraph_lastMessages(ctx context.Context, field graphql.CollectedField, obj *TaskGraph) (ret graphql.Marshaler) {
+	return graphql.ResolveField(
+		ctx,
+		ec.OperationContext,
+		field,
+		func(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
+			return ec.fieldContext_TaskGraph_lastMessages(ctx, field)
+		},
+		func(ctx context.Context) (any, error) {
+			return obj.LastMessages, nil
+		},
+		nil,
+		func(ctx context.Context, selections ast.SelectionSet, v []TaskMessage) graphql.Marshaler {
+			return ec.marshalNTaskMessage2ᚕgithubᚗcomᚋsperanoᚋgordonᚋinternalᚋgraphᚐTaskMessageᚄ(ctx, selections, v)
+		},
+		true,
+		true,
+	)
+}
+func (ec *executionContext) fieldContext_TaskGraph_lastMessages(_ context.Context, field graphql.CollectedField) (fc *graphql.FieldContext, err error) {
+	fc = &graphql.FieldContext{
+		Object:     "TaskGraph",
+		Field:      field,
+		IsMethod:   false,
+		IsResolver: false,
+		Child: func(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
+			return ec.childFields_TaskMessage(ctx, field)
+		},
+	}
+	return fc, nil
+}
+
+func (ec *executionContext) _TaskMessage_task(ctx context.Context, field graphql.CollectedField, obj *TaskMessage) (ret graphql.Marshaler) {
+	return graphql.ResolveField(
+		ctx,
+		ec.OperationContext,
+		field,
+		func(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
+			return ec.fieldContext_TaskMessage_task(ctx, field)
+		},
+		func(ctx context.Context) (any, error) {
+			return obj.Task, nil
+		},
+		nil,
+		func(ctx context.Context, selections ast.SelectionSet, v ID) graphql.Marshaler {
+			return ec.marshalNID2githubᚗcomᚋsperanoᚋgordonᚋinternalᚋgraphᚐID(ctx, selections, v)
+		},
+		true,
+		true,
+	)
+}
+func (ec *executionContext) fieldContext_TaskMessage_task(_ context.Context, field graphql.CollectedField) (fc *graphql.FieldContext, err error) {
+	return graphql.NewScalarFieldContext("TaskMessage", field, false, false, "ID")
+}
+
+func (ec *executionContext) _TaskMessage_entry(ctx context.Context, field graphql.CollectedField, obj *TaskMessage) (ret graphql.Marshaler) {
+	return graphql.ResolveField(
+		ctx,
+		ec.OperationContext,
+		field,
+		func(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
+			return ec.fieldContext_TaskMessage_entry(ctx, field)
+		},
+		func(ctx context.Context) (any, error) {
+			return obj.Entry, nil
+		},
+		nil,
+		func(ctx context.Context, selections ast.SelectionSet, v *TranscriptEntry) graphql.Marshaler {
+			return ec.marshalNTranscriptEntry2ᚖgithubᚗcomᚋsperanoᚋgordonᚋinternalᚋgraphᚐTranscriptEntry(ctx, selections, v)
+		},
+		true,
+		true,
+	)
+}
+func (ec *executionContext) fieldContext_TaskMessage_entry(_ context.Context, field graphql.CollectedField) (fc *graphql.FieldContext, err error) {
+	fc = &graphql.FieldContext{
+		Object:     "TaskMessage",
+		Field:      field,
+		IsMethod:   false,
+		IsResolver: false,
+		Child: func(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
+			return ec.childFields_TranscriptEntry(ctx, field)
+		},
+	}
+	return fc, nil
+}
+
 func (ec *executionContext) _TaskSummary_id(ctx context.Context, field graphql.CollectedField, obj *TaskSummary) (ret graphql.Marshaler) {
 	return graphql.ResolveField(
 		ctx,
@@ -6145,6 +6269,49 @@ func (ec *executionContext) _TaskGraph(ctx context.Context, sel ast.SelectionSet
 			if out.Values[i] == graphql.Null {
 				out.Invalids++
 			}
+		case "lastMessages":
+			out.Values[i] = ec._TaskGraph_lastMessages(ctx, field, obj)
+			if out.Values[i] == graphql.Null {
+				out.Invalids++
+			}
+		default:
+			panic("unknown field " + strconv.Quote(field.Name))
+		}
+	}
+	out.Dispatch(ctx)
+	if out.Invalids > 0 {
+		return graphql.Null
+	}
+
+	if n := len(deferred.Defers); n > 0 {
+		atomic.AddInt32(&ec.Deferred, int32(min(n, math.MaxInt32)))
+		ec.ProcessDeferredGroup(deferred)
+	}
+
+	return out
+}
+
+var taskMessageImplementors = []string{"TaskMessage"}
+
+func (ec *executionContext) _TaskMessage(ctx context.Context, sel ast.SelectionSet, obj *TaskMessage) graphql.Marshaler {
+	fields := graphql.CollectFields(ec.OperationContext, sel, taskMessageImplementors)
+
+	out := graphql.NewFieldSet(fields)
+	deferred := graphql.NewDeferredGroup(ctx)
+	for i, field := range fields {
+		switch field.Name {
+		case "__typename":
+			out.Values[i] = graphql.MarshalString("TaskMessage")
+		case "task":
+			out.Values[i] = ec._TaskMessage_task(ctx, field, obj)
+			if out.Values[i] == graphql.Null {
+				out.Invalids++
+			}
+		case "entry":
+			out.Values[i] = ec._TaskMessage_entry(ctx, field, obj)
+			if out.Values[i] == graphql.Null {
+				out.Invalids++
+			}
 		default:
 			panic("unknown field " + strconv.Quote(field.Name))
 		}
@@ -6979,6 +7146,26 @@ func (ec *executionContext) marshalNString2ᚕstringᚄ(ctx context.Context, sel
 	return ret
 }
 
+func (ec *executionContext) marshalNTaskMessage2githubᚗcomᚋsperanoᚋgordonᚋinternalᚋgraphᚐTaskMessage(ctx context.Context, sel ast.SelectionSet, v TaskMessage) graphql.Marshaler {
+	return ec._TaskMessage(ctx, sel, &v)
+}
+
+func (ec *executionContext) marshalNTaskMessage2ᚕgithubᚗcomᚋsperanoᚋgordonᚋinternalᚋgraphᚐTaskMessageᚄ(ctx context.Context, sel ast.SelectionSet, v []TaskMessage) graphql.Marshaler {
+	ret := graphql.MarshalSliceConcurrently(ctx, len(v), 0, false, func(ctx context.Context, i int) graphql.Marshaler {
+		fc := graphql.GetFieldContext(ctx)
+		fc.Result = &v[i]
+		return ec.marshalNTaskMessage2githubᚗcomᚋsperanoᚋgordonᚋinternalᚋgraphᚐTaskMessage(ctx, sel, v[i])
+	})
+
+	for _, e := range ret {
+		if e == graphql.Null {
+			return graphql.Null
+		}
+	}
+
+	return ret
+}
+
 func (ec *executionContext) unmarshalNTaskMode2githubᚗcomᚋsperanoᚋgordonᚋinternalᚋgraphᚐTaskMode(ctx context.Context, v any) (TaskMode, error) {
 	var res TaskMode
 	err := res.UnmarshalGQL(v)
@@ -7059,6 +7246,14 @@ func (ec *executionContext) marshalNTranscriptEntry2ᚕgithubᚗcomᚋsperanoᚋ
 	}
 
 	return ret
+}
+
+func (ec *executionContext) marshalNTranscriptEntry2ᚖgithubᚗcomᚋsperanoᚋgordonᚋinternalᚋgraphᚐTranscriptEntry(ctx context.Context, sel ast.SelectionSet, v *TranscriptEntry) graphql.Marshaler {
+	if v == nil {
+		graphql.AddInvalidNullError(ctx, "TranscriptEntry!")
+		return graphql.Null
+	}
+	return ec._TranscriptEntry(ctx, sel, v)
 }
 
 func (ec *executionContext) marshalNTranscriptPage2ᚖgithubᚗcomᚋsperanoᚋgordonᚋinternalᚋgraphᚐTranscriptPage(ctx context.Context, sel ast.SelectionSet, v *TranscriptPage) graphql.Marshaler {

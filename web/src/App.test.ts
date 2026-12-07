@@ -82,6 +82,22 @@ describe('App', () => {
 		expect(load).not.toHaveBeenCalled();
 	});
 
+	it("shows a parent's page through the web API at /tasks/{id}/graph", async () => {
+		const load = vi.fn(async () => EMPTY);
+		const bodies: { query: string; variables: Record<string, unknown> }[] = [];
+		const fetchFn: Fetch = async (_input, init) => {
+			bodies.push(JSON.parse(init.body as string));
+			const data = { taskGraph: { task: summary({ id: '5', title: 'Epic' }), subtasks: [], edges: [], lastMessages: [] } };
+			return new Response(JSON.stringify({ data }), { status: 200 });
+		};
+		render(App, { pathname: '/tasks/5/graph', load, now: () => 0, fetchFn });
+		await act(() => new Promise((r) => setTimeout(r, 0)));
+		expect(screen.getByRole('heading', { level: 1 }).textContent).toBe('Subtasks');
+		expect(screen.getByRole('heading', { level: 2 }).textContent).toBe('#101 Epic');
+		expect(bodies.map((b) => b.variables)).toEqual([{ id: '5' }]);
+		expect(load).not.toHaveBeenCalled();
+	});
+
 	it('says no page has an unknown address', () => {
 		render(App, { pathname: '/nowhere', load: vi.fn(async () => EMPTY), now: () => 0 });
 		expect(screen.getByRole('heading', { level: 1 }).textContent).toBe('Not found');

@@ -3,13 +3,15 @@
 	// (the other subtasks of its parents).
 	import { formatTime } from '../run/lib/format';
 	import StatusBadge from './StatusBadge.svelte';
+	import { graphHref } from './parent';
 	import { threadHref, type RelatedTask, type RunSummary } from './thread';
 
 	let {
+		id,
 		runs,
 		subtasks,
 		siblings
-	}: { runs: RunSummary[]; subtasks: RelatedTask[]; siblings: RelatedTask[] } = $props();
+	}: { id: string; runs: RunSummary[]; subtasks: RelatedTask[]; siblings: RelatedTask[] } = $props();
 </script>
 
 {#snippet tasks(list: RelatedTask[], empty: string)}
@@ -48,6 +50,9 @@
 	<section class="surface" aria-label="Subtasks">
 		<h3>Subtasks</h3>
 		{@render tasks(subtasks, 'None.')}
+		{#if subtasks.length > 0}
+			<p class="graph"><a href={graphHref(id)}>Dependency graph</a></p>
+		{/if}
 	</section>
 	<section class="surface" aria-label="Siblings">
 		<h3>Siblings</h3>
@@ -93,6 +98,9 @@
 		display: block;
 		color: var(--color-muted);
 		font-size: var(--font-size-xs);
+	}
+	.graph {
+		margin: var(--space-2) 0 0;
 	}
 	.empty {
 		margin: 0;
