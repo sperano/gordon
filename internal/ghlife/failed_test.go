@@ -91,6 +91,27 @@ func TestFailedNoticeWaitsForItsReads(t *testing.T) {
 	}
 }
 
+// TestFailedNoticeWaitsForTheTaskRow: on a private repository a failed
+// read of the task row posts nothing; a public repository's notice reads
+// no row, so a failing one does not hold it.
+func TestFailedNoticeWaitsForTheTaskRow(t *testing.T) {
+	f := newFake(t)
+	f.private = true
+	e, _ := executor(f, failedRuns())
+	readErr := errors.New("db down")
+	e.Links.Tasks = taskIDs{err: readErr}
+	a := action.Notice(pr4, notice.Failed, conflictRun)
+	if err := e.Execute(ctx, a); !errors.Is(err, readErr) || len(f.comments) != 0 {
+		t.Fatalf("failed task read: %v, %d comments", err, len(f.comments))
+	}
+	f.private = false
+	want := notice.PRFailedText(notice.PRFailedInfo{Task: conflictRun, Trigger: "/gordon", Conflict: true,
+		Namespace: "kelos-agents"})
+	if err := e.Execute(ctx, a); err != nil || len(f.comments) != 1 || f.comments[0].Body != want {
+		t.Fatalf("public with a failing task read: %v, comments %+v; want one %q", err, f.comments, want)
+	}
+}
+
 // TestGaveUpNotice: a PR run's gave-up notice names the limit that
 // stopped it and the configured restarts (the default unless set), and
 // waits for a failed limit read.

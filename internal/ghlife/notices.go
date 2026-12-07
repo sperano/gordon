@@ -178,35 +178,35 @@ func (e *Executor) render(ctx context.Context, a action.Action, t Target) (strin
 
 // startText is the run's start notice; the task page link only on a
 // private repository (announce_github_start.private_links): it names a
-// private host.
+// private host. A public repository's notice reads no task row.
 func (e *Executor) startText(ctx context.Context, name string, t Target) (string, error) {
 	r, err := e.Runs.RunInfo(ctx, name)
 	if err != nil {
 		return "", err
 	}
 	s := notice.PRStartInfo{Task: name, Model: r.Model, Effort: r.Effort}
-	page, err := e.taskPage(ctx, r)
-	if err != nil || page == "" {
-		return notice.PRStartText(s), err
+	task := runTask(r)
+	if !e.Links.MayLink(task) {
+		return notice.PRStartText(s), nil
 	}
 	repo, err := e.visibility(ctx, t)
-	if err != nil {
-		return "", err
+	if err != nil || !repo.Private {
+		return notice.PRStartText(s), err
 	}
-	if repo.Private {
-		s.TaskURL = page
+	if s.TaskURL, err = e.Links.TaskPage(ctx, task); err != nil {
+		return "", err
 	}
 	return notice.PRStartText(s), nil
 }
 
-// taskPage is the page of the run's Vikunja task (its identity's, or its
-// pull request's kelos/vikunja-<id> branch's), "" for none.
-func (e *Executor) taskPage(ctx context.Context, r store.RunInfo) (string, error) {
-	task := r.Identity.TaskID
-	if task == 0 {
-		task, _ = run.TaskIDFromBranch(r.Identity.HeadRef)
+// runTask is the run's Vikunja task: its identity's, or its pull
+// request's kelos/vikunja-<id> branch's; 0 for none.
+func runTask(r store.RunInfo) int64 {
+	if r.Identity.TaskID != 0 {
+		return r.Identity.TaskID
 	}
-	return e.Links.TaskPage(ctx, task)
+	task, _ := run.TaskIDFromBranch(r.Identity.HeadRef)
+	return task
 }
 
 // repoVisibility is the part of a repository its notices' links need.
@@ -239,18 +239,17 @@ func (e *Executor) failedText(ctx context.Context, name string, t Target) (strin
 	}
 	f := notice.PRFailedInfo{Task: name, Trigger: e.Policy.Trigger, Conflict: r.Family == run.PRConflict,
 		Namespace: e.Namespace}
-	page, err := e.taskPage(ctx, r)
-	if err != nil {
-		return "", err
-	}
-	if e.Messages == nil && page == "" {
+	task := runTask(r)
+	if e.Messages == nil && !e.Links.MayLink(task) {
 		return notice.PRFailedText(f), nil
 	}
 	repo, err := e.visibility(ctx, t)
 	if err != nil || !repo.Private {
 		return notice.PRFailedText(f), err
 	}
-	f.TaskURL = page
+	if f.TaskURL, err = e.Links.TaskPage(ctx, task); err != nil {
+		return "", err
+	}
 	if e.Messages != nil {
 		if f.Message, err = e.Messages(ctx, name); err != nil {
 			return "", err

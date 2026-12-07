@@ -29,10 +29,16 @@ type TaskIDs interface {
 	TaskByVikunjaID(ctx context.Context, vikunjaID int64) (int64, store.TaskRow, error)
 }
 
+// MayLink is whether a notice of Vikunja task vikunjaID can carry a
+// link at all, known without a read: a base and a task.
+func (l Links) MayLink(vikunjaID int64) bool {
+	return l.Web != "" && vikunjaID != 0
+}
+
 // TaskPage is the page of Vikunja task vikunjaID: "" without a base, a
 // task (0) or its row; a failed read is returned, to be retried.
 func (l Links) TaskPage(ctx context.Context, vikunjaID int64) (string, error) {
-	if l.Web == "" || vikunjaID == 0 {
+	if !l.MayLink(vikunjaID) {
 		return "", nil
 	}
 	id, _, err := l.Tasks.TaskByVikunjaID(ctx, vikunjaID)

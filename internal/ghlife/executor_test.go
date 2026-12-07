@@ -235,7 +235,8 @@ func TestStartNoticeOnAPrivateRepositoryLinks(t *testing.T) {
 
 // TestStartNoticeLinksOnlyItsTask: on a private repository, a run whose
 // branch names no task, or a task without a row, gets no link; a failed
-// read of the task row posts nothing, so the action retries.
+// read of the task row posts nothing, so the action retries. A public
+// repository's notice reads no row, so a failing one does not hold it.
 func TestStartNoticeLinksOnlyItsTask(t *testing.T) {
 	bare := notice.PRStartText(notice.PRStartInfo{Task: runName, Model: "claude-opus-5-5", Effort: "high"})
 	for name, ref := range map[string]string{"no task branch": "feature/x", "no task row": "kelos/vikunja-9"} {
@@ -259,6 +260,10 @@ func TestStartNoticeLinksOnlyItsTask(t *testing.T) {
 	e.Links.Tasks = taskIDs{err: readErr}
 	if err := e.Execute(ctx, start()); !errors.Is(err, readErr) || len(f.comments) != 0 {
 		t.Fatalf("failed task read: %v, %d comments", err, len(f.comments))
+	}
+	f.private = false
+	if err := e.Execute(ctx, start()); err != nil || len(f.comments) != 1 || f.comments[0].Body != bare {
+		t.Fatalf("public with a failing task read: %v, comments %+v; want one %q", err, f.comments, bare)
 	}
 }
 

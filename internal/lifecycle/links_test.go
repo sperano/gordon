@@ -8,8 +8,9 @@ import (
 )
 
 // TestTaskPage: the page is the web base (a trailing slash dropped) and
-// the task's Gordon id; no base, no task or no row is no link without a
-// read or an error; a failed read is returned.
+// the task's Gordon id; no base or no task is no link without a read, no
+// row is no link after one read, without an error; a failed read is
+// returned. MayLink is false exactly when no read is made.
 func TestTaskPage(t *testing.T) {
 	readErr := errors.New("db down")
 	cases := map[string]struct {
@@ -28,7 +29,11 @@ func TestTaskPage(t *testing.T) {
 	for name, c := range cases {
 		t.Run(name, func(t *testing.T) {
 			rows := &fakeRows{status: map[int64]store.TaskStatus{5: store.StatusRunning}, err: c.readErr}
-			got, err := Links{Web: c.web, Tasks: rows}.TaskPage(ctx, c.task)
+			l := Links{Web: c.web, Tasks: rows}
+			if may := l.MayLink(c.task); may != (c.reads == 1) {
+				t.Errorf("MayLink = %t", may)
+			}
+			got, err := l.TaskPage(ctx, c.task)
 			if !errors.Is(err, c.readErr) || got != c.want || rows.reads != c.reads {
 				t.Fatalf("TaskPage = %q, %v after %d reads; want %q, %v after %d", got, err, rows.reads,
 					c.want, c.readErr, c.reads)

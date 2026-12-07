@@ -177,6 +177,22 @@ func TestRestartNoticeFailures(t *testing.T) {
 	}
 }
 
+// TestRestartNoticeWaitsForTheTaskRow: a failed read of the task row
+// posts no restart notice: the action retries.
+func TestRestartNoticeWaitsForTheTaskRow(t *testing.T) {
+	f := newFake(t)
+	f.put(Task{ID: 5, ProjectID: 3})
+	const restarted = "vik-5-gordon-impl-opus-retry1"
+	id := run.Identity{Family: run.VikunjaImplement, Project: "gordon", Variant: "claude-opus", TaskID: 5, Retry: 1}
+	ex := executor(f, runs{restarted: {Name: restarted, Family: run.VikunjaImplement, Identity: id}})
+	readErr := errors.New("db down")
+	ex.Links = Links{Web: "https://gordon.example", Tasks: &fakeRows{err: readErr}}
+	a := action.Notice(action.VikunjaTask(5), notice.Restart, restarted)
+	if err := ex.Execute(ctx, a); !errors.Is(err, readErr) || len(f.comments[5]) != 0 {
+		t.Fatalf("failed task read: %v, %d comments", err, len(f.comments[5]))
+	}
+}
+
 // TestDoingUnassignedNotice: the notice names the Doing bucket, the agent
 // users and the no-agent label, and is posted once per entry: the same
 // entry's action again posts nothing, the next entry's posts again.
@@ -205,7 +221,7 @@ func TestDoingUnassignedNotice(t *testing.T) {
 
 // TestStartNoticeStyles: by default the start notice is the Task's name
 // linked to its task's page; VerboseStart posts the full notice, link
-// and all.
+// and all. In either style a failed read of the task row posts nothing.
 func TestStartNoticeStyles(t *testing.T) {
 	const run = "https://gordon.example/tasks/1005"
 	verbose := notice.StartText(notice.StartInfo{Task: runName, Model: "claude-opus-5-5[1m]", Effort: "medium",
@@ -223,8 +239,13 @@ func TestStartNoticeStyles(t *testing.T) {
 			f.put(Task{ID: 5, ProjectID: 3})
 			ex := executor(f, startRun())
 			ex.VerboseStart = c.verbose
-			ex.Links = pageLinks()
+			readErr := errors.New("db down")
+			ex.Links = Links{Web: "https://gordon.example", Tasks: &fakeRows{err: readErr}}
 			a := action.Notice(action.VikunjaTask(5), notice.Start, runName)
+			if err := ex.Execute(ctx, a); !errors.Is(err, readErr) || len(f.comments[5]) != 0 {
+				t.Fatalf("failed task read: %v, %d comments", err, len(f.comments[5]))
+			}
+			ex.Links = pageLinks()
 			if err := ex.Execute(ctx, a); err != nil {
 				t.Fatal(err)
 			}
