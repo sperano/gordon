@@ -44,9 +44,18 @@ type BoardParent struct {
 // A stored command: its outcome lands in the task's status and transcript.
 type CommandReceipt struct {
 	Task ID `json:"task"`
-	// start or close.
+	// The /v2/ API's name of the command: start, cancel, close, re-review, merge-when-green, set-relation, run-steps, retract or ask.
 	Command string `json:"command"`
 	// The key was already sent for the task: the first command sent with it is the one decided.
+	Duplicate bool `json:"duplicate"`
+}
+
+// A stored createTask: the task appears in the project once created and read by the task sync.
+type CreateTaskReceipt struct {
+	Project string `json:"project"`
+	// create-task.
+	Command string `json:"command"`
+	// The key was already sent for the project: the first createTask sent with it is the one decided.
 	Duplicate bool `json:"duplicate"`
 }
 
@@ -60,11 +69,13 @@ type Inbox struct {
 	Review       []TaskSummary `json:"review"`
 }
 
-// The board's drags, the /v2/ API's start and close commands: each is stored
-// for the worker, which decides it from the fresh task (a start of a running
-// task or a close of a closed one changes nothing). key is the client's
+// The model-free commands, the /v2/ API's (DEPLOYMENT.md "Task commands"):
+// each is stored for the worker, which decides it from the fresh task (a
+// start of a running task or a close of a closed one changes nothing), so
+// an answer says only that the command is stored. key is the client's
 // idempotency key, 1 to 124 characters of A-Z a-z 0-9 . _ : ~ -: the same key
-// on the same task is one command, however often it is sent.
+// on the same task (for createTask, in the same project) is one command,
+// however often it is sent. Ids are Gordon's.
 type Mutation struct {
 }
 
@@ -287,6 +298,126 @@ func (e *CostStatus) UnmarshalJSON(b []byte) error {
 }
 
 func (e CostStatus) MarshalJSON() ([]byte, error) {
+	var buf bytes.Buffer
+	e.MarshalGQL(&buf)
+	return buf.Bytes(), nil
+}
+
+// Who answers a sendMessage: ASK is the project's warm ask-lane Session.
+type MessageMode string
+
+const (
+	MessageModeAsk MessageMode = "ASK"
+)
+
+var AllMessageMode = []MessageMode{
+	MessageModeAsk,
+}
+
+func (e MessageMode) IsValid() bool {
+	switch e {
+	case MessageModeAsk:
+		return true
+	}
+	return false
+}
+
+func (e MessageMode) String() string {
+	return string(e)
+}
+
+func (e *MessageMode) UnmarshalGQL(v any) error {
+	str, ok := v.(string)
+	if !ok {
+		return fmt.Errorf("enums must be strings")
+	}
+
+	*e = MessageMode(str)
+	if !e.IsValid() {
+		return fmt.Errorf("%s is not a valid MessageMode", str)
+	}
+	return nil
+}
+
+func (e MessageMode) MarshalGQL(w io.Writer) {
+	_, _ = fmt.Fprint(w, strconv.Quote(e.String()))
+}
+
+func (e *MessageMode) UnmarshalJSON(b []byte) error {
+	s, err := strconv.Unquote(string(b))
+	if err != nil {
+		return err
+	}
+	return e.UnmarshalGQL(s)
+}
+
+func (e MessageMode) MarshalJSON() ([]byte, error) {
+	var buf bytes.Buffer
+	e.MarshalGQL(&buf)
+	return buf.Bytes(), nil
+}
+
+// How a task relates to the other task of setRelation.
+type RelationKind string
+
+const (
+	// The other task is the task's parent.
+	RelationKindParent RelationKind = "PARENT"
+	// The other task is the task's subtask.
+	RelationKindSubtask RelationKind = "SUBTASK"
+	// The task is blocked by the other task.
+	RelationKindBlockedBy RelationKind = "BLOCKED_BY"
+	// The task blocks the other task.
+	RelationKindBlocking RelationKind = "BLOCKING"
+	RelationKindRelated  RelationKind = "RELATED"
+)
+
+var AllRelationKind = []RelationKind{
+	RelationKindParent,
+	RelationKindSubtask,
+	RelationKindBlockedBy,
+	RelationKindBlocking,
+	RelationKindRelated,
+}
+
+func (e RelationKind) IsValid() bool {
+	switch e {
+	case RelationKindParent, RelationKindSubtask, RelationKindBlockedBy, RelationKindBlocking, RelationKindRelated:
+		return true
+	}
+	return false
+}
+
+func (e RelationKind) String() string {
+	return string(e)
+}
+
+func (e *RelationKind) UnmarshalGQL(v any) error {
+	str, ok := v.(string)
+	if !ok {
+		return fmt.Errorf("enums must be strings")
+	}
+
+	*e = RelationKind(str)
+	if !e.IsValid() {
+		return fmt.Errorf("%s is not a valid RelationKind", str)
+	}
+	return nil
+}
+
+func (e RelationKind) MarshalGQL(w io.Writer) {
+	_, _ = fmt.Fprint(w, strconv.Quote(e.String()))
+}
+
+func (e *RelationKind) UnmarshalJSON(b []byte) error {
+	s, err := strconv.Unquote(string(b))
+	if err != nil {
+		return err
+	}
+	return e.UnmarshalGQL(s)
+}
+
+func (e RelationKind) MarshalJSON() ([]byte, error) {
 	var buf bytes.Buffer
 	e.MarshalGQL(&buf)
 	return buf.Bytes(), nil

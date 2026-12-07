@@ -5,6 +5,7 @@ import (
 	"errors"
 	"log/slog"
 	"net/http"
+	"slices"
 	"time"
 
 	"github.com/99designs/gqlgen/graphql"
@@ -35,23 +36,28 @@ const (
 // so a cross-site form or link cannot run a query or a mutation: a
 // cross-origin JSON POST needs a CORS preflight, which nothing answers),
 // with introspection for the client's tooling and the complexity bound.
-func newGraphQL(s graph.Store, log *slog.Logger) http.Handler {
-	srv := handler.New(graph.NewExecutableSchema(graph.NewConfig(&graph.Resolver{Store: s})))
+func newGraphQL(c Config) http.Handler {
+	r := &graph.Resolver{Store: c.Store, Projects: c.Projects}
+	srv := handler.New(graph.NewExecutableSchema(graph.NewConfig(r)))
 	srv.AddTransport(transport.POST{})
 	srv.Use(extension.Introspection{})
 	srv.Use(extension.FixedComplexityLimit(MaxComplexity))
-	srv.SetErrorPresenter(presenter(log))
+	srv.SetErrorPresenter(presenter(c.Log))
 	return srv
 }
 
-// presenter shows the caller's own mistakes (a query the schema refuses,
-// a bad id, limit, project or command key, a command on no task) as they
-// are, and any other failure (the database) as ErrUnavailable, logged:
-// its message can carry SQL.
+// callerErrors are the caller's own mistakes: a bad id, limit, project
+// or command key, a command on no task (or relating to none), a
+// createTask in no configured project, arguments the command refuses.
+var callerErrors = []error{graph.ErrBadID, graph.ErrBadLimit, graph.ErrBadProject, graph.ErrBadKey, graph.ErrNoTask,
+	graph.ErrNoOtherTask, graph.ErrUnknownProject, graph.ErrBadCommand}
+
+// presenter shows the caller's own mistakes (callerErrors, a query the
+// schema refuses) as they are, and any other failure (the database) as
+// ErrUnavailable, logged: its message can carry SQL.
 func presenter(log *slog.Logger) graphql.ErrorPresenterFunc {
 	return func(ctx context.Context, err error) *gqlerror.Error {
-		if errors.Is(err, graph.ErrBadID) || errors.Is(err, graph.ErrBadLimit) || errors.Is(err, graph.ErrBadProject) ||
-			errors.Is(err, graph.ErrBadKey) || errors.Is(err, graph.ErrNoTask) {
+		if slices.ContainsFunc(callerErrors, func(e error) bool { return errors.Is(err, e) }) {
 			return graphql.DefaultErrorPresenter(ctx, err)
 		}
 		var gqlErr *gqlerror.Error

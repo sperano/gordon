@@ -58,7 +58,7 @@ func serveWeb(ctx context.Context, cfg config.Web, files fs.FS, s graph.Store, l
 	admin := &Admin{Check: h.Built, Metrics: metrics.New()}
 	public := &http.Server{ReadHeaderTimeout: readHeaderTimeout, ReadTimeout: webReadTimeout,
 		WriteTimeout: webWriteTimeout, IdleTimeout: idleTimeout, MaxHeaderBytes: maxHeaderBytes}
-	public.Handler = webMux(h, webAPI(public, s, cfg.Owner, log))
+	public.Handler = webMux(h, webAPI(public, s, webapi.Config{Owner: cfg.Owner, Projects: cfg.Projects, Log: log}))
 	g := newGroup(ctx)
 	if err := start(g, log, ServerAdmin, cfg.AdminAddr, adminServer(admin.Handler()), cfg.ShutdownGrace, onListen); err != nil {
 		g.cancel()
@@ -78,13 +78,14 @@ func serveWeb(ctx context.Context, cfg config.Web, files fs.FS, s graph.Store, l
 	return g.Wait()
 }
 
-// webAPI is the API reading s (webapi.Off when s is nil), its streams
-// ended by srv's shutdown.
-func webAPI(srv *http.Server, s graph.Store, owner string, log *slog.Logger) http.Handler {
+// webAPI is the API of c reading s (webapi.Off when s is nil), its
+// streams ended by srv's shutdown.
+func webAPI(srv *http.Server, s graph.Store, c webapi.Config) http.Handler {
 	if s == nil {
 		return webapi.Off()
 	}
-	a := webapi.New(webapi.Config{Store: s, Owner: owner, Log: log})
+	c.Store = s
+	a := webapi.New(c)
 	srv.RegisterOnShutdown(a.Shutdown)
 	return a.Handler()
 }

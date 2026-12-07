@@ -11,7 +11,7 @@ first argument. Nothing here is deployed by this repository.
 | `gordon migrate` | Job or init container, before each rollout | schema owner (DDL) | owner URL | none |
 | `gordon receiver` | Deployment behind the webhook ingress | receiver: `INSERT` on `inbox`, `SELECT (id, delivery_key)` on `inbox`, `SELECT` on `schema_migrations` and `schema_migrations_v2`, `SELECT` and `UPDATE` of a project's defaults and `updated_by` (never `project` or `created_at`) on `project_settings`, `SELECT` of `id`, `vikunja_id` and the status fields (`project`, `title`, `status`, `mode`, `agent`, `effort`, `flag_local`, `flag_manual_steps`) on `tasks` (the `/v2/` transcript, status and commands) and `SELECT` on `transcript_entries` (the `/v2/` transcript); a `/v2/` command is an `inbox` row of source `command` | receiver URL, webhook keys, the routing file (the `/v2/` owner and settings checks) | none (no ServiceAccount token: `automountServiceAccountToken: false`) |
 | `gordon worker` | Deployment, no ingress (the agent MCP listener, when on, is reached in-cluster) | worker: `SELECT, INSERT` on `decisions`, `requests`, `runs`, `actions`, `run_completions`, `doing_entries`, `tasks`, `task_relations`, `project_settings` (the seed; never updated), `task_pull_requests` and `transcript_entries` (never updated: the transcript triggers on `runs`, `tasks` and `task_relations` insert as the worker too), `notice_posts`, and `UPDATE` of their mutable columns only (a request's outcome and `executed`, a run's state, rerun fields, built Task and observed Task (`task_exists`, `task_uid`, `phase`, `observed_at`), an action's queue columns, a task's Doing state (`entry`, `in_doing`, `updated_at`), a task row's fields (never `id`, `vikunja_id` or `created_at`), a notice record's comment and attempt (never its `key` or `target`); nothing on `decisions` and `run_completions`; `internal/store/grants.go` lists the exact columns); on `inbox` `SELECT`, `UPDATE` of its queue columns and `body`, and `INSERT` of its own synthetic deliveries (requeues, the GitHub reconciliations, its own start commands and agent commands: `source, delivery_key, request_key, kind, scope, headers, body`, never `body_digest`; and the agent commands its MCP server accepts; a row policy refuses any row but `source` `vikunja`, `github` or `command` with the `X-Gordon-Synthetic` header, or `command` with the `X-Gordon-Agent-Command` header); `SELECT, INSERT, DELETE` on `run_streams`, `run_attempts` and `run_events` (the run events: "Run events") with `UPDATE` of a stream's position, state, counts and lease and of an attempt's `body` only (never a stream's `task_uid`, `run_name`, `vikunja_id` or `created_at`, nor an event); `SELECT, INSERT, DELETE` on `agent_sessions` with `UPDATE` of a session's file (`session_id`, `body`, `bytes`, `sha256`, `updated_at`) only (never its `task_uid`, `vikunja_id`, `run_name` or `created_at`; "Agent session store"); `DELETE` on `task_relations` (a relation removed in Vikunja) and `post_merge_steps` (declared steps a new declaration replaces) only, no DDL; a role distinct from the receiver's (`migrate` refuses one role for both) | worker URL, Vikunja read and write tokens, the GitHub App's keys, the ntfy token, the MCP signing key | `get`, `list`, `create` and `delete` (drag-cancel, superseded reviews) on `kelos.dev` `tasks` in `kelos-agents`; once a project has an `ask_session` (see "Ask lane"), also `get` and `patch` on `kelos.dev` `sessions` and `get` and `create` on `pods/exec` there; with `GORDON_RUN_EVENTS=on` (see "Run events"), also `get` on `batch` `jobs`, `get` and `list` on `pods` and `get` on `pods/log` there; nothing else (no Secrets, no other pod access) |
-| `gordon web` | Deployment behind the owner's ingress and its forward auth (the API answers only the owner the forward auth names; see "Web API") | web (only with `GORDON_DATABASE_URL_FILE`): `SELECT` on `schema_migrations` and `schema_migrations_v2`, `tasks`, `task_relations`, `task_pull_requests`, `transcript_entries`, `run_streams`, `run_attempts` and `run_events`, and `SELECT` of `name`, `family`, `identity`, `state`, `phase`, `generation`, `created_at` and `updated_at` on `runs`; `INSERT` of `source`, `delivery_key`, `request_key`, `kind`, `scope`, `headers` and `body` on `inbox` and `SELECT` of its `id`, a row policy admitting only the board's start and close commands (see "Web API"); nothing else (no stored body, no other write); a role distinct from the receiver's and the worker's | its database URL, when the API is on | none (`automountServiceAccountToken: false`) |
+| `gordon web` | Deployment behind the owner's ingress and its forward auth (the API answers only the owner the forward auth names; see "Web API") | web (only with `GORDON_DATABASE_URL_FILE`): `SELECT` on `schema_migrations` and `schema_migrations_v2`, `tasks`, `task_relations`, `task_pull_requests`, `transcript_entries`, `run_streams`, `run_attempts` and `run_events`, and `SELECT` of `name`, `family`, `identity`, `state`, `phase`, `generation`, `created_at` and `updated_at` on `runs`; `INSERT` of `source`, `delivery_key`, `request_key`, `kind`, `scope`, `headers` and `body` on `inbox` and `SELECT` of its `id`, a row policy admitting only the web app's commands, the owner's commands and `create-task`, never an agent's (see "Web API"); nothing else (no stored body, no other write); a role distinct from the receiver's and the worker's | its database URL, when the API is on | none (`automountServiceAccountToken: false`) |
 
 `gordon migrate` grants the receiver, worker and web roles (`GORDON_RECEIVER_ROLE`,
 `GORDON_WORKER_ROLE`, `GORDON_WEB_ROLE`) at every run, revoking first every right a role holds on Gordon's tables, so a role moved
@@ -54,7 +54,7 @@ Every mode:
 | `GORDON_LISTEN_ADDR` | `:8080` | `GET`/`HEAD` of the app: its files, and the entry page for every client-side route; any other method 405. `/api/`: the web API (see "Web API") |
 | `GORDON_SHUTDOWN_GRACE` | `25s` | in-flight requests on SIGTERM (an open event stream is cut when it ends; the browser reconnects) |
 | `GORDON_DATABASE_URL_FILE` | unset | the web role's URL: turns the web API on. Without it every `/api/` request answers 503 `{"error":"API not configured"}`. The mode starts whether the database answers or not; until it does, the API answers `database unavailable` |
-| `GORDON_ROUTING_CONFIG_FILE` | — | required with `GORDON_DATABASE_URL_FILE`: its `policy.vikunja_owner` (the built-in `eric` when the file leaves it out; refused when empty) is the one user the API answers |
+| `GORDON_ROUTING_CONFIG_FILE` | — | required with `GORDON_DATABASE_URL_FILE`: its `policy.vikunja_owner` (the built-in `eric` when the file leaves it out; refused when empty) is the one user the API answers, and its `projects` names are the projects `createTask` may name (the worker's file: the router refuses any other) |
 
 It holds no token or key, and the app itself authenticates nobody: put it
 behind the ingress's forward auth. Its readiness does not depend on the
@@ -1071,9 +1071,9 @@ events on with the Role that grants them.
 The web mode serves the web app's API under `/api/` on its public
 listener, same origin as the app (its Content Security Policy allows
 only `'self'`), when `GORDON_DATABASE_URL_FILE` is set. It reads, and
-stores the board's two commands (`startTask`, `closeTask`) in the inbox
-like `/v2/`'s; webhooks, `/v1/`, `/v2/` and the agent MCP server do not
-change.
+stores the model-free commands (one mutation each, see "Task commands")
+in the inbox like `/v2/`'s; webhooks, `/v1/`, `/v2/` and the agent MCP
+server do not change.
 
 - **Who**: every request needs exactly one non-empty
   `X-authentik-username` equal to the routing file's
@@ -1117,17 +1117,35 @@ change.
   Vikunja id. An unknown task is `null`. A database failure answers the
   error `database unavailable` (logged with its cause, which the answer
   never carries); a bad id or limit, an empty `board` project (`null`
-  is every project), a bad command key, a command on no task, and a
-  query the schema refuses, keep their own message.
-- **Mutations**: `startTask(id, key)` and `closeTask(id, key)`, the
-  board's drags to running and to done, store the `/v2/` API's `start`
-  and `close` command on the task (inbox source `command`, header
+  is every project), a bad command key, a command on no task (or a
+  relation to none: `no such other task`), a `createTask` in no
+  configured project (`no such project`), arguments the `/v2/` API
+  refuses too (`bad command: <its reason>`), and a query the schema
+  refuses, keep their own message.
+- **Mutations**: one per owner command of "Task commands", each storing
+  that `/v2/` command on the task `id` (inbox source `command`, header
   `X-Gordon-Web-Command`, idempotency key `web-<key>`; `key` is 1 to 124
   characters of `A-Z a-z 0-9 . _ : ~ -`), which the worker decides from
-  the fresh task like any command; the answer
-  (`{task, command, duplicate}`) says only that it is stored, and
-  `duplicate` is a key already sent for the task. The web role's row
-  policy (`gordon_web_commands_only`) refuses any other inbox row.
+  the fresh task like any command: `startTask(id, key, agent)` `start`
+  (the board's drag to running), `cancelTask` `cancel`, `closeTask`
+  `close` (the drag to done), `rereview` `re-review`, `mergeWhenGreen`
+  `merge-when-green`, `setRelation(id, key, kind, other, remove)`
+  `set-relation` (`kind` `PARENT`, `SUBTASK`, `BLOCKED_BY`, `BLOCKING`
+  or `RELATED`; `other` a Gordon id, stored as its Vikunja id),
+  `runSteps` `run-steps`, `retract(id, key, comment)` `retract`
+  (`comment` a Vikunja comment id) and `sendMessage(id, key, mode,
+  text)` `ask` for `mode: ASK`, the only mode (a do message has no
+  command yet: a follow-up run answers an owner's Vikunja comment). The
+  answer (`{task, command, duplicate}`) says only that it is stored, and
+  `duplicate` is a key already sent for the task. `createTask(project,
+  key, title, description)` stores a `create-task` on the project
+  instead (inbox kind `command/project`, delivery
+  `command/project/<project>/web-<key>`): `project` one of the routing
+  file's project names, `title` and `description` (Markdown) as an
+  agent's `create_subtask`; its answer is `{project, command,
+  duplicate}`, and the task shows once the task sync reads it. The web
+  role's row policy (`gordon_web_commands_only`) refuses any other inbox
+  row: an agent's command, a chain step, another key, header or kind.
 - **`GET /api/tasks/{id}/events`**: a `text/event-stream` of one task.
   It opens with `retry: 3000`, then `event: task` (the task's
   `TaskSummary`, as the schema names its fields), then each transcript
@@ -1161,7 +1179,7 @@ The model-free commands. A start, a cancel and a close decide their
 runs from the task row's status and the ledger, as the Kanban drag does
 (a card moved into Doing is a start, back to the backlog a cancel,
 marked done a close); the others are the writes of a Gordon action (an
-existing one, or `create-subtask`'s or `ask`'s own), so the family that
+existing one, or `create-subtask`'s, `create-task`'s or `ask`'s own), so the family that
 action belongs to, if any, does the rest from the update it causes
 (`ask`'s `ask-session` belongs to none: it records its reply itself, see
 "Ask lane"):
@@ -1179,6 +1197,7 @@ action belongs to, if any, does the rest from the update it causes
 | `ask` | the owner's `text` posted to the project's warm Session (see "Ask lane"); refused with `ask-lane-off` when the project has no `ask_session` | the Session's reply joins the transcript when its turn ends |
 | `comment` (agents only) | the agent's reply posted by `vikunja_service_user` (see "Agent MCP server") | — |
 | `create-subtask` (agents only) | a task created in the task's project, then related as its subtask | the task sync adds its row |
+| `create-task` (web app only) | a task created by `vikunja_service_user` in the named project, titled and described as asked, its description ending in its mark (`gordon:task=<Vikunja project id>/<key>`, by which a retry finds it instead of creating another); refused with `project-not-configured` for a project the routing file does not name. A command on a project, not a task: inbox kind `command/project`, delivery `command/project/<project>/<key>`, no project scope | the task sync adds its row |
 | `set-flag` (agents only) | the flag's label (`local`, or `manual steps after merge` for `manual_steps`) added or removed | the task sync updates the row's flag |
 
 The worker refuses from the task row and the fresh task, and the refusal
@@ -1203,7 +1222,8 @@ decision's `dispatch`, one waiting for its blockers `act` with reason
 comment id; `text` only and always with `ask`, Markdown of at most
 16 KiB, UTF-8 without NUL and not blank; `relation` only and always with `set-relation`, its
 `other_task` a Vikunja task id, not a Gordon one; the agent commands are
-refused, 400 naming the MCP server) and an `Idempotency-Key` header (1 to 128 of
+refused, 400 naming the MCP server, and `create-task`, which names a
+project, 400) and an `Idempotency-Key` header (1 to 128 of
 `A-Z a-z 0-9 . _ : ~ -`, not starting with `mcp-`, which agents' commands
 use, nor `gordon-`, which Gordon's own start commands use, nor `web-`,
 which the web app's commands use: 400). Only

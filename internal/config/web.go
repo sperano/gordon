@@ -20,6 +20,9 @@ type Web struct {
 	// Owner is the routing configuration's policy.vikunja_owner, read
 	// only with DatabaseURL: the one user the API answers.
 	Owner string
+	// Projects are the routing configuration's project names, read with
+	// Owner: the projects the API's createTask may name.
+	Projects []string
 }
 
 // LoadWeb reads the web mode's configuration.
@@ -31,24 +34,29 @@ func LoadWeb(env Getenv) (Web, error) {
 		ShutdownGrace: r.duration("GORDON_SHUTDOWN_GRACE", DefaultShutdownGrace),
 		DatabaseURL:   r.secretFile("GORDON_DATABASE_URL_FILE")}
 	if c.DatabaseURL != "" {
-		c.Owner = r.webOwner()
+		c.Owner, c.Projects = r.webRouting()
 	}
 	return c, r.err()
 }
 
-// webOwner reads the API's owner from the routing configuration,
-// required with the database: without it the API would answer nobody.
-func (r *reader) webOwner() string {
+// webRouting reads the API's owner and project names from the routing
+// configuration, required with the database: without it the API would
+// answer nobody.
+func (r *reader) webRouting() (string, []string) {
 	if r.str("GORDON_ROUTING_CONFIG_FILE", "") == "" {
 		r.fail("GORDON_ROUTING_CONFIG_FILE is required with GORDON_DATABASE_URL_FILE: the API answers its policy.vikunja_owner only")
-		return ""
+		return "", nil
 	}
 	routing := profile.Defaults()
 	if !r.jsonFile("GORDON_ROUTING_CONFIG_FILE", &routing) {
-		return ""
+		return "", nil
 	}
 	if routing.Policy.VikunjaOwner == "" {
 		r.fail("GORDON_ROUTING_CONFIG_FILE: policy.vikunja_owner is empty: the API would answer nobody")
 	}
-	return routing.Policy.VikunjaOwner
+	projects := make([]string, 0, len(routing.Projects))
+	for _, p := range routing.Projects {
+		projects = append(projects, p.Name)
+	}
+	return routing.Policy.VikunjaOwner, projects
 }

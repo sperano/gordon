@@ -12,13 +12,53 @@ import (
 )
 
 // StartTask is the resolver for the startTask field.
-func (r *mutationResolver) StartTask(ctx context.Context, id ID, key string) (*CommandReceipt, error) {
-	return r.command(ctx, event.CommandStart, id, key)
+func (r *mutationResolver) StartTask(ctx context.Context, id ID, key string, agent *string) (*CommandReceipt, error) {
+	return r.startTask(ctx, id, key, agent)
+}
+
+// CancelTask is the resolver for the cancelTask field.
+func (r *mutationResolver) CancelTask(ctx context.Context, id ID, key string) (*CommandReceipt, error) {
+	return r.command(ctx, id, key, event.Command{Name: event.CommandCancel})
 }
 
 // CloseTask is the resolver for the closeTask field.
 func (r *mutationResolver) CloseTask(ctx context.Context, id ID, key string) (*CommandReceipt, error) {
-	return r.command(ctx, event.CommandClose, id, key)
+	return r.command(ctx, id, key, event.Command{Name: event.CommandClose})
+}
+
+// Rereview is the resolver for the rereview field.
+func (r *mutationResolver) Rereview(ctx context.Context, id ID, key string) (*CommandReceipt, error) {
+	return r.command(ctx, id, key, event.Command{Name: event.CommandReReview})
+}
+
+// MergeWhenGreen is the resolver for the mergeWhenGreen field.
+func (r *mutationResolver) MergeWhenGreen(ctx context.Context, id ID, key string) (*CommandReceipt, error) {
+	return r.command(ctx, id, key, event.Command{Name: event.CommandMergeWhenGreen})
+}
+
+// SetRelation is the resolver for the setRelation field.
+func (r *mutationResolver) SetRelation(ctx context.Context, id ID, key string, kind RelationKind, other ID, remove *bool) (*CommandReceipt, error) {
+	return r.setRelation(ctx, id, key, kind, other, remove)
+}
+
+// RunSteps is the resolver for the runSteps field.
+func (r *mutationResolver) RunSteps(ctx context.Context, id ID, key string) (*CommandReceipt, error) {
+	return r.command(ctx, id, key, event.Command{Name: event.CommandRunSteps})
+}
+
+// Retract is the resolver for the retract field.
+func (r *mutationResolver) Retract(ctx context.Context, id ID, key string, comment *ID) (*CommandReceipt, error) {
+	return r.retract(ctx, id, key, comment)
+}
+
+// SendMessage is the resolver for the sendMessage field.
+func (r *mutationResolver) SendMessage(ctx context.Context, id ID, key string, mode MessageMode, text string) (*CommandReceipt, error) {
+	return r.sendMessage(ctx, id, key, mode, text)
+}
+
+// CreateTask is the resolver for the createTask field.
+func (r *mutationResolver) CreateTask(ctx context.Context, project string, key string, title string, description *string) (*CreateTaskReceipt, error) {
+	return r.createTask(ctx, project, key, title, description)
 }
 
 // Task is the resolver for the task field.
