@@ -198,7 +198,8 @@ func TestGraphQLBoundsComplexity(t *testing.T) {
 		{"full run event pages", aliased(5, `runEvents(taskUid: "a", limit: 1000) { next }`), 5010},
 		{"default run event pages", aliased(10, `runEvents(taskUid: "a") { next }`), 5020},
 		{"run streams", aliased(50, `task(id: 1) { runStreams { taskUid } }`), 5150},
-		{"commands", "mutation " + aliased(5, `startTask(id: 1, key: "k") { task }`), 5005},
+		{"start commands", "mutation " + aliased(5, `startTask(id: 1, key: "k") { task }`), 5005},
+		{"close commands", "mutation " + aliased(5, `closeTask(id: 1, key: "k") { task }`), 5005},
 	}
 	for _, c := range cases {
 		s := &graphtest.Store{Views: []store.TaskView{taskView(1, store.StatusRunning)}}
@@ -258,8 +259,8 @@ func TestCallerMistakesAreShown(t *testing.T) {
 		`{ task(id: 1) { transcript(limit: 1000000) { next } } }`: graph.ErrBadLimit.Error(),
 		`{ runEvents(taskUid: "a", limit: 0) { next } }`:          graph.ErrBadLimit.Error(),
 		`{ board(project: "") { project } }`:                      graph.ErrBadProject.Error(),
-		`mutation { startTask(id: 1, key: "a b") { task } }`:      graph.ErrBadKey.Error(),
-		`mutation { closeTask(id: 9, key: "k") { task } }`:        graph.ErrNoTask.Error(),
+		`mutation { startTask(id: 1, key: "a b") { task } }`:      "key must be 1 to 124 characters of A-Z a-z 0-9 . _ : ~ -",
+		`mutation { closeTask(id: 9, key: "k") { task } }`:        "no such task",
 		`{ nope }`: `Cannot query field "nope" on type "Query".`,
 	}
 	for q, want := range cases {

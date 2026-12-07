@@ -11,7 +11,8 @@ import (
 
 // The web app's reads (internal/graph): a task's fields with its ids and
 // times, the tasks around it, its runs and pull requests. The web role
-// (Roles.Web) may run every one of them and nothing else.
+// (Roles.Web) may run every one of them; its one write is the board's
+// start and close commands (AcceptWebCommand).
 
 // TaskView is a task row with its Gordon id and times.
 type TaskView struct {

@@ -60,7 +60,8 @@ func TestBadCommandKeyIsRefused(t *testing.T) {
 	for name, key := range map[string]string{"empty": "", "too long": strings.Repeat("a", graph.MaxCommandKeyLength+1),
 		"space": "a b", "slash": "a/b"} {
 		s := commandStore()
-		wantError(t, run(t, s, `mutation { startTask(id: 1, key: "`+key+`") { task } }`), graph.ErrBadKey.Error(), `null`)
+		wantError(t, run(t, s, `mutation { startTask(id: 1, key: "`+key+`") { task } }`),
+			"key must be 1 to 124 characters of A-Z a-z 0-9 . _ : ~ -", `null`)
 		if s.Reads["TaskView"] != 0 || s.Reads["AcceptWebCommand"] != 0 {
 			t.Errorf("%s key: reads %v, want none", name, s.Reads)
 		}
@@ -69,7 +70,7 @@ func TestBadCommandKeyIsRefused(t *testing.T) {
 
 func TestCommandOnNoTaskIsRefused(t *testing.T) {
 	s := commandStore()
-	wantError(t, run(t, s, `mutation { closeTask(id: 9, key: "k") { task } }`), graph.ErrNoTask.Error(), `null`)
+	wantError(t, run(t, s, `mutation { closeTask(id: 9, key: "k") { task } }`), "no such task", `null`)
 	if s.Reads["AcceptWebCommand"] != 0 {
 		t.Errorf("AcceptWebCommand called %d times, want 0", s.Reads["AcceptWebCommand"])
 	}

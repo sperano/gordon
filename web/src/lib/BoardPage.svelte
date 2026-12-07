@@ -36,31 +36,43 @@
 	let readAt = $state(0);
 	let dragging = $state<TaskSummary | undefined>();
 	let sending = $state<string | undefined>();
-	let loading = false;
+	let reading: Promise<void> | undefined;
+	let readAgain = false;
 
 	const parents = $derived(page ? parentsByTask(page.board) : new Map());
 
-	/** Reads the board unless a read is under way; a failed read keeps
-	 * the last answer on screen under the error. */
-	async function refresh() {
-		if (loading) {
-			return;
+	/** Reads the board. While a read is under way, a periodic read is
+	 * skipped, but one that must see a change made since (again) runs
+	 * once more after it, and both settle with the last read. A failed
+	 * read keeps the last answer on screen under the error. */
+	function refresh(again = false): Promise<void> {
+		if (reading) {
+			readAgain ||= again;
+			return reading;
 		}
-		loading = true;
-		try {
-			page = await load(project);
-			error = undefined;
-		} catch (e) {
-			error = `Could not read the board: ${message(e)}`;
-		} finally {
-			readAt = now();
-			loading = false;
-		}
+		reading = readUntilCurrent();
+		return reading;
 	}
 
-	/** Sends the command a drop of task on column means, then reads the
-	 * board again: the worker decides the command from the fresh task,
-	 * so the card moves once the board shows its new status. */
+	async function readUntilCurrent() {
+		do {
+			readAgain = false;
+			try {
+				page = await load(project);
+				error = undefined;
+			} catch (e) {
+				error = `Could not read the board: ${message(e)}`;
+			} finally {
+				readAt = now();
+			}
+		} while (readAgain);
+		reading = undefined;
+	}
+
+	/** Sends the command a drop of task on column means, then, once it is
+	 * stored, reads the board again: the worker decides the command from
+	 * the fresh task, so the card moves once the board shows its new
+	 * status. A refused command leaves the board as it was. */
 	async function drop(task: TaskSummary, column: Column) {
 		dragging = undefined;
 		const command = dropCommand(task.status, column.status);
@@ -79,7 +91,7 @@
 		} finally {
 			sending = undefined;
 		}
-		await refresh();
+		await refresh(true);
 	}
 
 	function message(e: unknown): string {

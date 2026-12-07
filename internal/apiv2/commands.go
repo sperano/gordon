@@ -47,6 +47,10 @@ const (
 	// ErrSyntheticKey refuses an idempotency key starting with
 	// event.SyntheticKeyPrefix, which Gordon's own start commands use.
 	ErrSyntheticKey = "idempotency keys starting with " + event.SyntheticKeyPrefix + " are reserved for Gordon's own commands"
+	// ErrWebKey refuses an idempotency key starting with
+	// event.WebKeyPrefix, which the web app's commands use: one sent here
+	// would share their delivery keys.
+	ErrWebKey = "idempotency keys starting with " + event.WebKeyPrefix + " are reserved for the web app's commands"
 )
 
 // TaskStore is what the task routes read and write: the task rows and
@@ -185,6 +189,10 @@ func (a *API) taskCommand(w http.ResponseWriter, r *http.Request) {
 	}
 	if strings.HasPrefix(key, event.SyntheticKeyPrefix) {
 		writeJSON(w, http.StatusBadRequest, Error{Error: ErrSyntheticKey})
+		return
+	}
+	if strings.HasPrefix(key, event.WebKeyPrefix) {
+		writeJSON(w, http.StatusBadRequest, Error{Error: ErrWebKey})
 		return
 	}
 	if err := c.Validate(); err != nil {

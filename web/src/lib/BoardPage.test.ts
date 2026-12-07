@@ -158,6 +158,35 @@ describe('BoardPage', () => {
 		expect(screen.getByRole('status').textContent).toBe('Close of “Build it” sent.');
 	});
 
+	it('reads the board again after a drop made while a read was under way', async () => {
+		let answer!: (p: Page) => void;
+		const load = vi.fn(async (_project: string | null) => FULL);
+		const { send } = renderPage({ load });
+		await settle();
+		load.mockImplementationOnce(() => new Promise<Page>((resolve) => (answer = resolve)));
+		await act(() => vi.advanceTimersByTimeAsync(REFRESH));
+		expect(load).toHaveBeenCalledTimes(2);
+		await dragTo('Plan it', 'running');
+		expect(send).toHaveBeenCalledTimes(1);
+		expect(load).toHaveBeenCalledTimes(2);
+		await act(() => answer(FULL));
+		await settle();
+		expect(load).toHaveBeenCalledTimes(3);
+	});
+
+	it('skips a periodic read while one is under way', async () => {
+		let answer!: (p: Page) => void;
+		const load = vi.fn((_project: string | null) => new Promise<Page>((resolve) => (answer = resolve)));
+		renderPage({ load });
+		await settle();
+		await act(() => vi.advanceTimersByTimeAsync(REFRESH));
+		expect(load).toHaveBeenCalledTimes(1);
+		await act(() => answer(FULL));
+		await settle();
+		expect(load).toHaveBeenCalledTimes(1);
+		expect(card('Plan it')).toBeTruthy();
+	});
+
 	it('sends a fresh key for each drop', async () => {
 		const { send } = renderPage();
 		await settle();
@@ -214,5 +243,18 @@ describe('BoardPage', () => {
 		Object.defineProperty(document, 'visibilityState', { configurable: true, get: () => 'hidden' });
 		await act(() => vi.advanceTimersByTimeAsync(REFRESH));
 		expect(load).toHaveBeenCalledTimes(1);
+	});
+
+	it('reads the board when a hidden tab is shown again', async () => {
+		const { load } = renderPage();
+		await settle();
+		Object.defineProperty(document, 'visibilityState', { configurable: true, get: () => 'hidden' });
+		document.dispatchEvent(new Event('visibilitychange'));
+		await settle();
+		expect(load).toHaveBeenCalledTimes(1);
+		Object.defineProperty(document, 'visibilityState', { configurable: true, get: () => 'visible' });
+		document.dispatchEvent(new Event('visibilitychange'));
+		await settle();
+		expect(load).toHaveBeenCalledTimes(2);
 	});
 });

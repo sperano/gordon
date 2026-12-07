@@ -104,7 +104,8 @@ func forgedWebRows(t *testing.T) map[string]store.Delivery {
 	chain := webCommand(event.CommandStart, "k")
 	chain.Chain = 100
 	return map[string]store.Delivery{
-		"webhook":         delivery("forged-webhook"),
+		"vikunja comment": delivery("forged-webhook"),
+		"github source":   with(func(d *store.Delivery) { d.Source = event.SourceGitHub }),
 		"unmarked start":  with(func(d *store.Delivery) { d.Headers = map[string]string{"X-Test": "1"} }),
 		"cancel":          with(func(d *store.Delivery) { d.Body = body(cancel) }),
 		"chained start":   with(func(d *store.Delivery) { d.Body = body(chain) }),

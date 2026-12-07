@@ -1147,7 +1147,8 @@ decision's `dispatch`, one waiting for its blockers `act` with reason
 `other_task` a Vikunja task id, not a Gordon one; the agent commands are
 refused, 400 naming the MCP server) and an `Idempotency-Key` header (1 to 128 of
 `A-Z a-z 0-9 . _ : ~ -`, not starting with `mcp-`, which agents' commands
-use, nor `gordon-`, which Gordon's own start commands use: 400). Only
+use, nor `gordon-`, which Gordon's own start commands use, nor `web-`,
+which the web app's commands use: 400). Only
 Gordon's own start (the `X-Gordon-Synthetic` header) may name a chain
 parent (`chain`); the body takes no such field. It stores the command in the inbox as delivery
 `command/task/<vikunja id>/<key>` with no project scope (a command never
