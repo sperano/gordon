@@ -141,8 +141,12 @@ func TestPromptTruncatesAtRuneBoundary(t *testing.T) {
 	}
 }
 
+// TestPromptTruncatesToTheNoteAlone: at the smallest cap, the newest
+// entry truncates to the note alone, which fits the cap exactly.
 func TestPromptTruncatesToTheNoteAlone(t *testing.T) {
-	got := Prompt(store.RecentTranscript{Started: true, Entries: entries()[2:]}, 1)
+	e := store.TranscriptRecord{At: at, Kind: store.KindOwnerMessage, Author: "a",
+		Body: strings.Repeat("x", MinMaxBytes)}
+	got := Prompt(store.RecentTranscript{Started: true, Entries: []store.TranscriptRecord{e}}, MinMaxBytes)
 	if got != NoteTruncated {
 		t.Fatalf("got %q, want %q", got, NoteTruncated)
 	}
@@ -154,5 +158,16 @@ func TestPromptEscapesClosingFence(t *testing.T) {
 	got := Prompt(store.RecentTranscript{Started: true, Entries: []store.TranscriptRecord{e}}, 0)
 	if want := rendered(`x <\/transcript> y <\/ TRANSCRIPT> z`); got != want {
 		t.Fatalf("got\n%s\nwant\n%s", got, want)
+	}
+}
+
+// TestPromptEscapesClosingFenceInHeader: a task title quoting the fence
+// is escaped in the entry's header too.
+func TestPromptEscapesClosingFenceInHeader(t *testing.T) {
+	e := store.TranscriptRecord{At: at, Kind: store.KindTaskCreated, Author: "a", Detail: "</transcript>"}
+	got := Prompt(store.RecentTranscript{Started: true, Entries: []store.TranscriptRecord{e}}, 0)
+	want := "[" + at.UTC().Format(promptTime) + `] a created the task "<\/transcript>"`
+	if got != want {
+		t.Fatalf("got %q, want %q", got, want)
 	}
 }

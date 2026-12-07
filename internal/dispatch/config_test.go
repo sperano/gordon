@@ -2,11 +2,13 @@ package dispatch_test
 
 import (
 	"encoding/json"
+	"fmt"
 	"strings"
 	"testing"
 
 	"github.com/sperano/gordon/internal/dispatch"
 	"github.com/sperano/gordon/internal/run"
+	"github.com/sperano/gordon/internal/transcript"
 )
 
 func TestValidateRefusals(t *testing.T) {
@@ -21,6 +23,8 @@ func TestValidateRefusals(t *testing.T) {
 		"negative cap":    {func(c *dispatch.Config) { c.CommentsMaxBytes = -1 }, "comments_max_bytes -1 is negative"},
 		"negative transcript cap": {func(c *dispatch.Config) { c.TranscriptMaxBytes = -1 },
 			"transcript_max_bytes -1 is negative"},
+		"transcript cap below the note": {func(c *dispatch.Config) { c.TranscriptMaxBytes = transcript.MinMaxBytes - 1 },
+			fmt.Sprintf("transcript_max_bytes %d is below the minimum %d", transcript.MinMaxBytes-1, transcript.MinMaxBytes)},
 		"empty core label": {func(c *dispatch.Config) { c.CoreLabels = map[string]int{" ": 2} },
 			"core_labels contains an empty label"},
 		"padded core label": {func(c *dispatch.Config) { c.CoreLabels = map[string]int{" cores:2 ": 2} },
