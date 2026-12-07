@@ -67,6 +67,43 @@ type Run struct {
 	UpdatedAt  time.Time `json:"updatedAt"`
 }
 
+// One stored event of a run stream.
+type RunEvent struct {
+	// Its position in the stream: positions grow in stream order.
+	Pos ID `json:"pos"`
+	// Lucarne's event as JSON text.
+	Event string `json:"event"`
+}
+
+type RunEventPage struct {
+	Events []RunEvent `json:"events"`
+	// Set on a full page: the after of the next one.
+	Next *ID `json:"next,omitempty"`
+}
+
+// A run's output as Gordon stored it from Lucarne's stream, kept after
+// Kelos deletes the run's Task. run, attempts and the events are Lucarne's
+// transcript contract (lucarne.transcript/v1) as JSON text, as sent.
+type RunStream struct {
+	// The Kelos Task's UID: a retry or a new generation of a run is another stream.
+	TaskUID string `json:"taskUid"`
+	RunName string `json:"runName"`
+	// Lucarne's Run; null before its first snapshot.
+	Run *string `json:"run,omitempty"`
+	// Lucarne's Attempt of each attempt, latest state, by attempt id.
+	Attempts []string `json:"attempts"`
+	// The events stored.
+	Events int `json:"events"`
+	// The oldest events Gordon dropped past its caps.
+	Dropped int `json:"dropped"`
+	// The events Lucarne had dropped before Gordon read them.
+	SourceDropped int `json:"sourceDropped"`
+	// Why nothing more will come (run_finished, run_deleted, run_not_found, stream_closed); empty while the run is followed.
+	Ended     string    `json:"ended"`
+	CreatedAt time.Time `json:"createdAt"`
+	UpdatedAt time.Time `json:"updatedAt"`
+}
+
 type TaskGraph struct {
 	Task *TaskSummary `json:"task"`
 	// The task's subtasks, ordered by id.

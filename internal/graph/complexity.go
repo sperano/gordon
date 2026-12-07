@@ -19,6 +19,10 @@ func NewConfig(r *Resolver) Config {
 	c.Complexity.Query.Inbox = func(child int) int { return 1 + child + InboxRows }
 	c.Complexity.Query.Board = func(child int, _ *string) int { return 1 + child + BoardRows }
 	c.Complexity.Task.Transcript = func(child int, _ *ID, limit *int) int { return 1 + child + TranscriptRows(limit) }
+	c.Complexity.Task.RunStreams = func(child int) int { return 1 + child + MaxTaskRunStreams }
+	c.Complexity.Query.RunEvents = func(child int, _ string, _ *ID, limit *int) int {
+		return 1 + child + RunEventRows(limit)
+	}
 	return c
 }
 

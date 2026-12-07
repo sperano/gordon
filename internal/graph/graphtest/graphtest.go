@@ -12,8 +12,8 @@ import (
 	"github.com/sperano/gordon/internal/store"
 )
 
-// Store holds tasks, relations, runs, pull requests and transcript
-// entries. Err, when set, fails every read; Fail, one method's. Its methods are safe for
+// Store holds tasks, relations, runs, pull requests, transcript
+// entries and run streams with their events. Err, when set, fails every read; Fail, one method's. Its methods are safe for
 // concurrent use; set the fields before sharing it, or under Lock.
 type Store struct {
 	sync.Mutex
@@ -22,6 +22,8 @@ type Store struct {
 	Runs      map[int64][]store.RunView
 	PRs       []store.PRLink
 	Entries   map[int64][]store.TranscriptRecord // by Gordon id
+	Streams   map[int64][]store.RunStreamView    // by Vikunja id, oldest first
+	Events    map[string][]store.StoredRunEvent  // by Task UID, in stream order
 	Err       error
 	// Fail, by method name, fails that method's reads only.
 	Fail map[string]error
@@ -214,5 +216,32 @@ func (s *Store) TaskProjects(context.Context) ([]string, error) {
 		}
 	}
 	slices.Sort(out)
+	return out, nil
+}
+
+// TaskRunStreams implements graph.Store: the limit last of Streams.
+func (s *Store) TaskRunStreams(_ context.Context, vikunjaID int64, limit int) ([]store.RunStreamView, error) {
+	s.Lock()
+	defer s.Unlock()
+	if err := s.read("TaskRunStreams"); err != nil {
+		return nil, err
+	}
+	all := s.Streams[vikunjaID]
+	return slices.Clone(all[max(0, len(all)-limit):]), nil
+}
+
+// RunEvents implements graph.Store.
+func (s *Store) RunEvents(_ context.Context, uid string, after int64, limit int) ([]store.StoredRunEvent, error) {
+	s.Lock()
+	defer s.Unlock()
+	if err := s.read("RunEvents"); err != nil {
+		return nil, err
+	}
+	var out []store.StoredRunEvent
+	for _, e := range s.Events[uid] {
+		if e.Pos > after && len(out) < limit {
+			out = append(out, e)
+		}
+	}
 	return out, nil
 }

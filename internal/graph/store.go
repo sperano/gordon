@@ -16,4 +16,6 @@ type Store interface {
 	TaskPullRequests(ctx context.Context, vikunjaID int64) ([]store.PRLink, error)
 	TaskTranscript(ctx context.Context, id, after int64, limit int) (int64, []store.TranscriptRecord, error)
 	TaskProjects(ctx context.Context) ([]string, error)
+	TaskRunStreams(ctx context.Context, vikunjaID int64, limit int) ([]store.RunStreamView, error)
+	RunEvents(ctx context.Context, uid string, after int64, limit int) ([]store.StoredRunEvent, error)
 }

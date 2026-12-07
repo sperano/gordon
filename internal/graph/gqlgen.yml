@@ -30,3 +30,7 @@ models:
         resolver: true
       transcript:
         resolver: true
+      siblings:
+        resolver: true
+      runStreams:
+        resolver: true
