@@ -26,14 +26,17 @@ type Pass interface {
 // of crashed or stalled workers (a running action becomes ambiguous, to be
 // recovered), cancels the pending actions whose prerequisite failed or was
 // cancelled, refreshes the queue depth and age gauges, drops stored
-// bodies and built Tasks past their retention, then runs its Passes. A
+// bodies and built Tasks, and agent sessions, past their retention, then
+// runs its Passes. A
 // failed pass does not stop the next one; the run fails if any did.
 type Reconciler struct {
 	Store         *store.Store
 	BodyRetention time.Duration
-	Passes        []Pass
-	Metrics       *metrics.Metrics
-	Log           *slog.Logger
+	// SessionRetention is the agent sessions' retention; 0 keeps them.
+	SessionRetention time.Duration
+	Passes           []Pass
+	Metrics          *metrics.Metrics
+	Log              *slog.Logger
 }
 
 // Once runs one reconciliation.
@@ -98,14 +101,27 @@ func (r *Reconciler) queueStats(ctx context.Context) error {
 	return nil
 }
 
+// prune runs each retention whatever another's outcome.
 func (r *Reconciler) prune(ctx context.Context) error {
+	return errors.Join(r.pruneBodies(ctx), r.pruneSessions(ctx))
+}
+
+func (r *Reconciler) pruneBodies(ctx context.Context) error {
 	if r.BodyRetention <= 0 {
 		return nil
 	}
-	// Each prune runs whatever the other's outcome.
 	n, bodiesErr := r.Store.PruneBodies(ctx, r.BodyRetention)
 	r.Metrics.BodiesPruned.Add(float64(n))
 	n, tasksErr := r.Store.PruneTasks(ctx, r.BodyRetention)
 	r.Metrics.BodiesPruned.Add(float64(n))
 	return errors.Join(bodiesErr, tasksErr)
+}
+
+func (r *Reconciler) pruneSessions(ctx context.Context) error {
+	if r.SessionRetention <= 0 {
+		return nil
+	}
+	n, err := r.Store.PruneSessions(ctx, r.SessionRetention)
+	r.Metrics.SessionsPruned.Add(float64(n))
+	return err
 }
