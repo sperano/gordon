@@ -57,8 +57,10 @@ func sqlList(values []string) string {
 }
 
 // webGrants are the statements granting name (none when "") the web
-// role's rights, after revoking every other: the reads, and the insert
-// of a web command (its row's id for RETURNING), never a stored body.
+// role's rights, after revoking every other: the reads, the edit of a
+// project's settings (receiverSettingsColumns: never its name, never a
+// new row) and the insert of a web command (its row's id for RETURNING),
+// never a stored body.
 func webGrants(name, revoke, usage string) []string {
 	if name == "" {
 		return nil
@@ -68,6 +70,9 @@ func webGrants(name, revoke, usage string) []string {
 		"GRANT SELECT ON " + strings.Join(versionTables, ", ") + " TO " + role,
 		"GRANT SELECT ON " + strings.Join(webTables, ", ") + " TO " + role,
 		"GRANT SELECT (" + webRunColumns + ") ON runs TO " + role,
+		// The settings page's edit: the columns the /v2/ settings route
+		// writes, through the same code (settings.Apply).
+		"GRANT UPDATE (" + receiverSettingsColumns + ") ON project_settings TO " + role,
 		"GRANT INSERT (" + workerInboxInsert + ") ON inbox TO " + role,
 		"GRANT SELECT (id) ON inbox TO " + role,
 	}

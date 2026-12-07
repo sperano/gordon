@@ -193,8 +193,9 @@ const receiverColumns = "source, delivery_key, request_key, kind, scope, headers
 // ids and its transcript (/v2/), nothing else:
 // it cannot read a stored body, a decision or the outbox. The web role
 // reads the tasks, their relations, pull requests, transcripts, runs and
-// run streams (webTables, webRunColumns) and stores only the web app's
-// commands (webGrants). GRANT is
+// run streams (webTables, webRunColumns), edits a project's settings as
+// the receiver does (receiverSettingsColumns) and stores only the web
+// app's commands (webGrants). GRANT is
 // idempotent, so every migrate run re-applies it; a new table or a new
 // receiver column is granted only once it is added to workerTables or
 // receiverColumns. Each role first loses every right on the schema's

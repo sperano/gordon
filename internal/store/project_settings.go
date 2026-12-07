@@ -33,6 +33,16 @@ var ErrNoProjectSettings = errors.New("project has no settings")
 // ErrNoEditor refuses an edit that does not say who made it.
 var ErrNoEditor = errors.New("project settings edit without its editor")
 
+// ErrSettingsChanged refuses an edit of settings somebody edited since
+// the editor read them (UpdateProjectSettingsIf).
+var ErrSettingsChanged = errors.New("project settings changed since they were read")
+
+// rowQuerier is what an update of a settings row runs on: the pool, or
+// the transaction that checked the row first.
+type rowQuerier interface {
+	QueryRow(ctx context.Context, sql string, args ...any) pgx.Row
+}
+
 // projectSettingsColumns are the columns readProjectSettings scans, in
 // its order.
 const projectSettingsColumns = `project, default_agent, default_mode, coalesce(default_effort, ''), reviewers,
@@ -75,10 +85,41 @@ func (s *Store) ProjectSettings(ctx context.Context, project string) (ProjectSet
 // without one, ErrNoProjectSettings when the project has none (only the
 // seed creates a row).
 func (s *Store) UpdateProjectSettings(ctx context.Context, p ProjectSettings) (ProjectSettings, error) {
+	return updateProjectSettings(ctx, s.pool, p)
+}
+
+// UpdateProjectSettingsIf is UpdateProjectSettings for an editor who read
+// the row when its UpdatedAt was unchanged: ErrSettingsChanged when the
+// row was edited since (the row is locked between the check and the
+// write, so two editors of one reading cannot both win).
+func (s *Store) UpdateProjectSettingsIf(ctx context.Context, p ProjectSettings, unchanged time.Time) (ProjectSettings, error) {
+	var out ProjectSettings
+	err := pgx.BeginFunc(ctx, s.pool, func(tx pgx.Tx) error {
+		var at time.Time
+		err := tx.QueryRow(ctx, "SELECT updated_at FROM project_settings WHERE project = $1 FOR UPDATE", p.Project).Scan(&at)
+		switch {
+		case errors.Is(err, pgx.ErrNoRows):
+			return ErrNoProjectSettings
+		case err != nil:
+			return err
+		case !at.Equal(unchanged):
+			return ErrSettingsChanged
+		}
+		out, err = updateProjectSettings(ctx, tx, p)
+		return err
+	})
+	if err != nil {
+		return ProjectSettings{}, err
+	}
+	return out, nil
+}
+
+// updateProjectSettings is UpdateProjectSettings on q.
+func updateProjectSettings(ctx context.Context, q rowQuerier, p ProjectSettings) (ProjectSettings, error) {
 	if p.UpdatedBy == "" {
 		return ProjectSettings{}, ErrNoEditor
 	}
-	return readProjectSettings(s.pool.QueryRow(ctx, `UPDATE project_settings SET default_agent = $2,
+	return readProjectSettings(q.QueryRow(ctx, `UPDATE project_settings SET default_agent = $2,
 			default_mode = $3, default_effort = nullif($4, ''), reviewers = $5, concurrency_slots = $6,
 			updated_at = now(), updated_by = $7
 		WHERE project = $1 RETURNING `+projectSettingsColumns,
