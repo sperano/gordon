@@ -238,11 +238,12 @@ func (r Router) recoverWrites(fd *FamilyDecision, owner bool, gh *event.GitHub, 
 }
 
 // followUpWrites adds the reactor's writes: 👀 on an owner request, and
-// the draft label and, once labelled, the draft conversion when draft is
-// set (github_reactor.GitHub.draft). The 👀 is
-// GraphQL addReaction on the comment's or review's node id, its Detail
-// (REST has no reactions on a submitted review), as github_reactor.py
-// does; a delivery without a node id gets none, as in legacy.
+// the conversion of the pull request to a draft when draft is set and it
+// is not one already (github_reactor.GitHub.draft, without its label).
+// The 👀 is GraphQL addReaction on the comment's or review's node id, its
+// Detail (REST has no reactions on a submitted review), as
+// github_reactor.py does; a delivery without a node id gets none, as in
+// legacy.
 func (r Router) followUpWrites(fd *FamilyDecision, owner bool, gh *event.GitHub, pr event.PullRequest, draft bool) {
 	if owner && gh.CommentNodeID != "" {
 		target := action.GitHubComment(gh.Repository, string(gh.CommentKind), gh.CommentID)
@@ -250,9 +251,7 @@ func (r Router) followUpWrites(fd *FamilyDecision, owner bool, gh *event.GitHub,
 		react.Detail = gh.CommentNodeID
 		fd.Actions = append(fd.Actions, react)
 	}
-	if label := r.Config.Policy.DraftLabel; draft && label != "" && !pr.Draft {
-		target := action.PullRequest(gh.Repository, pr.Number)
-		labelled := action.New(action.AddLabel, target, label)
-		fd.Actions = append(fd.Actions, labelled, action.New(action.ConvertDraft, target, "").WaitFor(labelled))
+	if draft && !pr.Draft {
+		fd.Actions = append(fd.Actions, action.New(action.ConvertDraft, action.PullRequest(gh.Repository, pr.Number), ""))
 	}
 }

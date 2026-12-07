@@ -131,16 +131,9 @@
             "target": "kelos/kelos-agents/vik-4401-vigie-followup-42-rev800001"
           },
           {
-            "key": "add-label:github/sperano/vigie/pull/42:kelos:follow-up",
-            "kind": "add-label",
-            "target": "github/sperano/vigie/pull/42",
-            "value": "kelos:follow-up"
-          },
-          {
             "key": "convert-to-draft:github/sperano/vigie/pull/42",
             "kind": "convert-to-draft",
-            "target": "github/sperano/vigie/pull/42",
-            "after": "add-label:github/sperano/vigie/pull/42:kelos:follow-up"
+            "target": "github/sperano/vigie/pull/42"
           },
           {
             "key": "post-notice:github/sperano/vigie/pull/42:start:vik-4401-vigie-followup-42-rev800001",

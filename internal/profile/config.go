@@ -201,7 +201,6 @@ type Policy struct {
 	CloseLabels       []string `json:"close_labels"`
 	DoingBucket       string   `json:"doing_bucket"`
 	ReviewBucket      string   `json:"review_bucket"`
-	DraftLabel        string   `json:"draft_label"`
 	NoReviewLabel     string   `json:"no_review_label"`
 	ReviewBots        []Bot    `json:"review_bots"`
 	// The ops mode (clusterOperator): a task of an OpsProjects project
@@ -255,6 +254,11 @@ type Policy struct {
 	// cap removed: the linked task's fix-suggestions flag does both now.
 	// Decoded, so a routing file that still sets it loads, and never read.
 	RemovedFixSuggestionsLabel string `json:"fix_suggestions_label,omitempty"`
+	// RemovedDraftLabel named the pull request label a follow-up added
+	// before converting its pull request to a draft: the follow-up converts
+	// it directly now. Decoded, so a routing file that still sets it loads,
+	// and never read.
+	RemovedDraftLabel string `json:"draft_label,omitempty"`
 	// PRReadiness is pr_open's PR_READINESS_ENABLED: the pr-open notice
 	// promises a ready-to-merge notice.
 	PRReadiness bool `json:"pr_readiness,omitempty"`

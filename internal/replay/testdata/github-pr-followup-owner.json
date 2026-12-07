@@ -1,5 +1,5 @@
 {
-  "description": "The owner's /gordon PR comment starts a follow-up on the PR head with the default variant, reacts and drafts the PR.",
+  "description": "The owner's /gordon PR comment starts a follow-up on the PR head with its linked task's agent, reacts and converts the PR to a draft directly (no draft label).",
   "delivery": {
     "source": "github",
     "headers": {
@@ -109,16 +109,9 @@
             "detail": "IC_kwDOAAAAAM4AAAAB"
           },
           {
-            "key": "add-label:github/sperano/vigie/pull/42:kelos:follow-up",
-            "kind": "add-label",
-            "target": "github/sperano/vigie/pull/42",
-            "value": "kelos:follow-up"
-          },
-          {
             "key": "convert-to-draft:github/sperano/vigie/pull/42",
             "kind": "convert-to-draft",
-            "target": "github/sperano/vigie/pull/42",
-            "after": "add-label:github/sperano/vigie/pull/42:kelos:follow-up"
+            "target": "github/sperano/vigie/pull/42"
           },
           {
             "key": "post-notice:github/sperano/vigie/pull/42:start:vik-4401-vigie-followup-42-cmt700001",

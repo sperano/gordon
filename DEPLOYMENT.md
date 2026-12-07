@@ -155,8 +155,8 @@ until it is replaced). A deployment may keep setting them until
 its chart drops them (`config.RemovedWorkerVars`). Likewise the routing
 configuration's `image_builds` block (see "Image builds on push") and the
 policy's `in_progress_label`, `action_needed_label`, `queued_label`,
-`cancel_reaction`, `variant_label_prefix` and `fix_suggestions_label` are
-accepted, ignored and logged once at start (`ignoring removed routing fields`,
+`cancel_reaction`, `variant_label_prefix`, `fix_suggestions_label` and
+`draft_label` are accepted, ignored and logged once at start (`ignoring removed routing fields`,
 `config.RemovedImageBuildsField`, ...).
 
 ## Dispatch configuration
@@ -667,10 +667,12 @@ routing configuration's `policy` carries the round caps
 `values-hollingsworth.yaml`'s `50` and `4` by default).
 
 - **PR follow-ups** (`pr-followup`): an owner request gets 👀 (GraphQL
-  `addReaction`), any request the draft label then, once labelled, the
-  draft conversion (a draft is left alone, label included; a repository
-  without the label gets neither), and once the run is submitted the start
-  notice on the pull request. A review bot's request is stopped before it
+  `addReaction`), any request the conversion of its pull request to a
+  draft (a draft is left alone), and once the run is submitted the start
+  notice on the pull request. No draft label is added: the
+  `kelos:follow-up` label and `policy.draft_label` are no longer used, and
+  an add-label on a pull request queued by an earlier release is done
+  without a write, its draft conversion still made. A review bot's request is stopped before it
   is submitted once the pull request took `max_rounds_per_pr` bot rounds
   (bot reviews named by a start notice from a pull-request author, or by a
   run of the ledger), or, for a suggestions-only review, once

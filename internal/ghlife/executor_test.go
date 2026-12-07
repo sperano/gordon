@@ -5,7 +5,6 @@ import (
 	"errors"
 	"net/http"
 	"slices"
-	"strings"
 	"testing"
 
 	"github.com/sperano/gordon/internal/action"
@@ -71,22 +70,20 @@ func TestReactionByAnotherUserIsNotTheApps(t *testing.T) {
 	}
 }
 
-func draftActions() (action.Action, action.Action) {
-	label := action.New(action.AddLabel, pr4, "kelos:follow-up")
-	return label, action.New(action.ConvertDraft, pr4, "").WaitFor(label)
-}
-
-func TestDraftLabelsThenConverts(t *testing.T) {
+func TestDraftConvertsOnce(t *testing.T) {
 	f := newFake(t)
 	e, _ := executor(f, nil)
-	label, draft := draftActions()
-	for _, a := range []action.Action{label, draft, label, draft} {
-		if err := e.Execute(ctx, a); err != nil {
+	draft := action.New(action.ConvertDraft, pr4, "")
+	if ok, err := e.Recover(ctx, draft); ok || err != nil {
+		t.Fatalf("recover %v %v before the conversion, want not applied", ok, err)
+	}
+	for range 2 {
+		if err := e.Execute(ctx, draft); err != nil {
 			t.Fatal(err)
 		}
 	}
-	if got := f.wrote(); !slices.Equal(got, []string{"label " + labelID, "draft " + prNode}) {
-		t.Errorf("writes %v, want one label and one conversion", got)
+	if got := f.wrote(); !slices.Equal(got, []string{"draft " + prNode}) {
+		t.Errorf("writes %v, want one conversion", got)
 	}
 	if !slices.Contains(f.tokens, "vigie:contents,pull_requests") {
 		t.Errorf("token scopes %v: the conversion needs contents", f.tokens)
@@ -97,25 +94,32 @@ func TestDraftLeavesADraftAlone(t *testing.T) {
 	f := newFake(t)
 	f.draft = true
 	e, _ := executor(f, nil)
-	label, draft := draftActions()
-	for _, a := range []action.Action{label, draft} {
-		if err := e.Execute(ctx, a); err != nil {
-			t.Fatal(err)
-		}
+	if err := e.Execute(ctx, action.New(action.ConvertDraft, pr4, "")); err != nil {
+		t.Fatal(err)
 	}
 	if got := f.wrote(); len(got) != 0 {
 		t.Errorf("writes %v on a draft, want none", got)
 	}
 }
 
-func TestDraftLabelMissingFromTheRepository(t *testing.T) {
+// TestRetiredDraftLabelIsDoneWithoutAWrite: an add-label an earlier
+// release queued with its draft conversion is done without a write, and
+// the conversion waiting for it still drafts the pull request.
+func TestRetiredDraftLabelIsDoneWithoutAWrite(t *testing.T) {
 	f := newFake(t)
-	f.repoLabel = false
 	e, _ := executor(f, nil)
-	label, _ := draftActions()
-	err := e.Execute(ctx, label)
-	if !worker.IsPermanent(err) || !strings.Contains(err.Error(), `label "kelos:follow-up" missing from sperano/vigie, not drafted`) {
-		t.Errorf("missing label: %v, want permanent", err)
+	label := action.New(action.AddLabel, pr4, "kelos:follow-up")
+	draft := action.New(action.ConvertDraft, pr4, "").WaitFor(label)
+	if ok, err := e.Recover(ctx, label); !ok || err != nil {
+		t.Fatalf("recover %v %v, want applied", ok, err)
+	}
+	for _, a := range []action.Action{label, draft} {
+		if err := e.Execute(ctx, a); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if got := f.wrote(); !slices.Equal(got, []string{"draft " + prNode}) || len(f.labels) != 0 {
+		t.Errorf("writes %v, labels %v; want the conversion alone", got, f.labels)
 	}
 }
 

@@ -51,7 +51,7 @@ func (e *Executor) handler(k action.Kind) (handler, bool) {
 	case action.React:
 		return handler{e.reactApplied, e.react}, true
 	case action.AddLabel:
-		return handler{e.labelApplied, e.addLabel}, true
+		return handler{retiredDraftLabel, nil}, true
 	case action.ConvertDraft:
 		return handler{e.draftApplied, e.convertDraft}, true
 	case action.RemoveLabel:
@@ -152,19 +152,18 @@ func (e *Executor) react(ctx context.Context, a action.Action, t Target) error {
 		map[string]any{"subject": a.Detail, "content": content}, nil, true)
 }
 
-const prStateQuery = `query($owner: String!, $name: String!, $number: Int!, $label: String!) { repository(owner: $owner, name: $name) { ` +
-	`pullRequest(number: $number) { id isDraft labels(first: 100) { nodes { name } } } label(name: $label) { id } } }`
+const prStateQuery = `query($owner: String!, $name: String!, $number: Int!) { repository(owner: $owner, name: $name) { ` +
+	`pullRequest(number: $number) { id isDraft labels(first: 100) { nodes { name } } } } }`
 
-// prState is a pull request's draft flag and labels, and the id of a
-// repository label (github_reactor.PULL_REQUEST_STATE).
+// prState is a pull request's draft flag and labels
+// (github_reactor.PULL_REQUEST_STATE).
 type prState struct {
-	ID      string
-	Draft   bool
-	Labels  []string
-	LabelID string
+	ID     string
+	Draft  bool
+	Labels []string
 }
 
-func (e *Executor) state(ctx context.Context, t Target, label string, perms map[string]string) (prState, error) {
+func (e *Executor) state(ctx context.Context, t Target, perms map[string]string) (prState, error) {
 	var out struct {
 		Repository *struct {
 			PullRequest *struct {
@@ -176,12 +175,9 @@ func (e *Executor) state(ctx context.Context, t Target, label string, perms map[
 					} `json:"nodes"`
 				} `json:"labels"`
 			} `json:"pullRequest"`
-			Label *struct {
-				ID string `json:"id"`
-			} `json:"label"`
 		} `json:"repository"`
 	}
-	vars := map[string]any{"owner": t.Owner, "name": t.Name, "number": t.N, "label": label}
+	vars := map[string]any{"owner": t.Owner, "name": t.Name, "number": t.N}
 	if err := e.W.GraphQL(ctx, t.Repo, perms, prStateQuery, vars, &out, false); err != nil {
 		return prState{}, err
 	}
@@ -193,49 +189,30 @@ func (e *Executor) state(ctx context.Context, t Target, label string, perms map[
 	for _, l := range pr.Labels.Nodes {
 		st.Labels = append(st.Labels, l.Name)
 	}
-	if out.Repository.Label != nil {
-		st.LabelID = out.Repository.Label.ID
-	}
 	return st, nil
 }
 
-// labelApplied: the label is on, or the PR is a draft already, which the
-// reactor leaves alone (github_reactor.GitHub.draft), label included.
-func (e *Executor) labelApplied(ctx context.Context, a action.Action, t Target) (bool, error) {
-	if err := pullTarget(a, t); err != nil {
-		return false, err
-	}
-	st, err := e.state(ctx, t, a.Value, githubapp.PullRequests)
-	return err == nil && (st.Draft || slices.Contains(st.Labels, a.Value)), err
-}
-
-const addLabels = `mutation($pull: ID!, $label: ID!) { addLabelsToLabelable(input: {labelableId: $pull, labelIds: [$label]}) { clientMutationId } }`
-
-// addLabel adds a label the repository already has: REST would create a
-// missing one, the reactor refuses instead (and drafts nothing).
-func (e *Executor) addLabel(ctx context.Context, a action.Action, t Target) error {
-	st, err := e.state(ctx, t, a.Value, githubapp.PullRequests)
-	if err != nil {
-		return err
-	}
-	if st.LabelID == "" {
-		return worker.Permanent(fmt.Errorf("label %q missing from %s, not drafted", a.Value, t.FullName()))
-	}
-	return e.W.GraphQL(ctx, t.Repo, githubapp.PullRequests, addLabels, map[string]any{"pull": st.ID, "label": st.LabelID}, nil, true)
+// retiredDraftLabel is an add-label on a pull request: only the draft
+// label of a follow-up, which Gordon no longer adds (the follow-up
+// converts its pull request to a draft directly). One queued by an
+// earlier release is done without a write, so the draft conversion
+// waiting for it still runs.
+func retiredDraftLabel(_ context.Context, a action.Action, t Target) (bool, error) {
+	return true, pullTarget(a, t)
 }
 
 func (e *Executor) draftApplied(ctx context.Context, a action.Action, t Target) (bool, error) {
 	if err := pullTarget(a, t); err != nil {
 		return false, err
 	}
-	st, err := e.state(ctx, t, "", githubapp.Draft)
+	st, err := e.state(ctx, t, githubapp.Draft)
 	return err == nil && st.Draft, err
 }
 
 const convertToDraft = `mutation($pull: ID!) { convertPullRequestToDraft(input: {pullRequestId: $pull}) { pullRequest { isDraft } } }`
 
 func (e *Executor) convertDraft(ctx context.Context, a action.Action, t Target) error {
-	st, err := e.state(ctx, t, "", githubapp.Draft)
+	st, err := e.state(ctx, t, githubapp.Draft)
 	if err != nil {
 		return err
 	}
@@ -246,7 +223,7 @@ func (e *Executor) unlabelApplied(ctx context.Context, a action.Action, t Target
 	if err := pullTarget(a, t); err != nil {
 		return false, err
 	}
-	st, err := e.state(ctx, t, a.Value, githubapp.PullRequests)
+	st, err := e.state(ctx, t, githubapp.PullRequests)
 	return err == nil && !slices.Contains(st.Labels, a.Value), err
 }
 
