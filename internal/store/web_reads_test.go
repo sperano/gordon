@@ -278,17 +278,20 @@ func TestWebRoleReadsTheTranscript(t *testing.T) {
 func TestWebLastMessages(t *testing.T) {
 	owner, web, dbURL := webStore(t)
 	// 101: its newest message is the agent reply, not the later notice
-	// or run event; 102: a comment; 103: no message; 104: not asked for.
+	// or run event; 102: the comment entered last, not the reply dated
+	// later; 103: no message; 104: not asked for; 105: an owner message.
 	storetest.Exec(t, dbURL, `INSERT INTO transcript_entries (vikunja_id, at, source, kind, author, body) VALUES
 		(101, '2026-12-06T10:00:00Z', 'vikunja', 'owner_message', 'eric', '<p>go</p>'),
 		(101, '2026-12-06T10:05:00Z', 'vikunja', 'agent_reply', 'claude-opus', '<p>done</p>'),
 		(101, '2026-12-06T10:06:00Z', 'vikunja', 'notice', 'gordon', '<p>run</p>'),
 		(101, '2026-12-06T10:07:00Z', 'gordon', 'run_event', 'claude-opus', ''),
+		(102, '2026-12-06T11:30:00Z', 'vikunja', 'agent_reply', 'claude-opus', '<p>dated later</p>'),
 		(102, '2026-12-06T11:00:00Z', 'github', 'comment', 'octo', 'looks good'),
 		(103, '2026-12-06T12:00:00Z', 'gordon', 'notice', 'gordon', '<p>queued</p>'),
-		(104, '2026-12-06T13:00:00Z', 'vikunja', 'owner_message', 'eric', '<p>later</p>')`)
+		(104, '2026-12-06T13:00:00Z', 'vikunja', 'owner_message', 'eric', '<p>later</p>'),
+		(105, '2026-12-06T14:00:00Z', 'vikunja', 'owner_message', 'eric', '<p>ship it</p>')`)
 	g := func(v int64) int64 { return gordonID(t, owner, v) }
-	got, err := web.LastMessages(ctx, []int64{g(103), g(102), g(101)})
+	got, err := web.LastMessages(ctx, []int64{g(105), g(103), g(102), g(101)})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -305,7 +308,8 @@ func TestWebLastMessages(t *testing.T) {
 	}
 	at := func(h, m int) time.Time { return time.Date(2026, 12, 6, h, m, 0, 0, time.UTC) }
 	want := []msg{{g(101), at(10, 5), store.SourceVikunja, store.KindAgentReply, "claude-opus", "<p>done</p>"},
-		{g(102), at(11, 0), store.SourceGitHub, store.KindComment, "octo", "looks good"}}
+		{g(102), at(11, 0), store.SourceGitHub, store.KindComment, "octo", "looks good"},
+		{g(105), at(14, 0), store.SourceVikunja, store.KindOwnerMessage, "eric", "<p>ship it</p>"}}
 	if !reflect.DeepEqual(have, want) {
 		t.Errorf("LastMessages = %+v, want %+v", have, want)
 	}

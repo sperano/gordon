@@ -131,8 +131,8 @@ func (r *Resolver) boardParents(ctx context.Context, ids []int64) ([]BoardParent
 	return out, nil
 }
 
-// taskGraph reads task id, its subtasks and the blocked-by edges between
-// them; nil when there is no such task.
+// taskGraph reads task id, its subtasks, the blocked-by edges between
+// them and each subtask's last message; nil when there is no such task.
 func (r *Resolver) taskGraph(ctx context.Context, id int64) (*TaskGraph, error) {
 	t, err := r.task(ctx, id)
 	if t == nil || err != nil {

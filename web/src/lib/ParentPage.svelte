@@ -104,7 +104,7 @@
 				<DependencyGraph subtasks={graph.subtasks} edges={graph.edges} {onpropose} />
 				<p class="hint">
 					An arrow goes from a blocker to the task it holds back; a subtask without one starts by
-					itself. Drag a node onto another to make it wait for that one.
+					itself. Drag a node onto another to ask whether it could wait for that one; nothing is saved yet.
 				</p>
 			</section>
 			<section class="surface" aria-labelledby="children-heading">

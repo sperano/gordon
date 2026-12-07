@@ -104,10 +104,13 @@ describe('ParentPage', () => {
 			['312px', '0px'],
 			['624px', '0px']
 		]);
-		expect([...container.querySelectorAll('path[data-edge]')].map((p) => p.getAttribute('data-edge'))).toEqual([
-			'13<12',
-			'14<11',
-			'14<13'
+		// Blocker's right side to the task's left side, at the nodes' middle
+		// height; the bend is half the gap, at least a quarter node wide.
+		const edges = [...container.querySelectorAll('path[data-edge]')];
+		expect(edges.map((p) => [p.getAttribute('data-edge'), p.getAttribute('d')])).toEqual([
+			['13<12', 'M 240 192 C 300 192, 252 56, 312 56'],
+			['14<11', 'M 240 56 C 432 56, 432 56, 624 56'],
+			['14<13', 'M 552 56 C 612 56, 564 56, 624 56']
 		]);
 		expect(graphNode('Add retry').querySelector('a')?.getAttribute('href')).toBe('/tasks/11');
 	});
@@ -152,7 +155,20 @@ describe('ParentPage', () => {
 		expect(screen.queryByRole('status')).toBeNull();
 	});
 
-	it('says a parent without subtasks has nothing to draw', async () => {
+	it('counts a single subtask in the singular', async () => {
+		renderPage(loader({ ...GRAPH, subtasks: [PANEL], edges: [], lastMessages: [] }));
+		await settle();
+		const facts = screen.getByRole('heading', { level: 2 }).nextElementSibling!;
+		expect([...facts.children].map((c) => c.textContent?.trim())).toEqual([
+			'running',
+			'courge',
+			'1 subtask',
+			'1 backlog',
+			'Open the thread'
+		]);
+	});
+
+		it('says a parent without subtasks has nothing to draw', async () => {
 		renderPage(loader({ ...GRAPH, subtasks: [], edges: [], lastMessages: [] }));
 		await settle();
 		expect(screen.getByText('No subtask: nothing to draw.')).toBeTruthy();

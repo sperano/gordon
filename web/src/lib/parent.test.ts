@@ -151,6 +151,11 @@ describe('excerpt', () => {
 		const exact = 'é'.repeat(EXCERPT_CHARS);
 		expect(excerpt({ source: 'github', body: exact })).toBe(exact);
 	});
+
+	it('drops the space a cut ends on before the ellipsis', () => {
+		const body = `${'a'.repeat(EXCERPT_CHARS - 2)} ${'b'.repeat(5)}`;
+		expect(excerpt({ source: 'github', body })).toBe(`${'a'.repeat(EXCERPT_CHARS - 2)}…`);
+	});
 });
 
 describe('childCounts', () => {
