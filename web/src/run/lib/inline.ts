@@ -5,7 +5,9 @@
 // The parser is linear in its input apart from the nesting it allows
 // (MAX_INLINE_DEPTH): every search for a closing delimiter goes through a
 // Finder, which never scans the same stretch twice for the same character,
-// so 64 KiB of unmatched delimiters cannot stall the page.
+// and a link destination's balanced parentheses are looked for only within
+// MAX_DESTINATION_SCAN characters, so 64 KiB of unmatched delimiters cannot
+// stall the page.
 import { safeHref } from './links';
 
 /** How deep emphasis and link text nest before delimiters stay literal. */
@@ -25,6 +27,9 @@ const BARE_URL_PREFIXES = ['https://', 'http://'];
 // Characters that end a bare URL, and trailing ones it does not keep.
 const URL_STOP = /[\s<>"'`]/;
 const URL_TRAILING = '.,:;!?)]}';
+// How far a link destination is scanned for the ')' that balances its
+// parentheses: the bound keeps 64 KiB of '[a](' openers linear.
+export const MAX_DESTINATION_SCAN = 2048;
 const ESCAPABLE = /[!-/:-@[-`{-~]/;
 const WORD = /[\p{L}\p{N}]/u;
 const SPACE = /\s/;
@@ -189,12 +194,34 @@ class InlineParser {
   private link(i: number): Match | null {
     const close = this.finder.find(']', i + 1);
     if (close === -1 || this.text[close + 1] !== '(') return null;
-    const end = this.finder.find(')', close + 2);
+    const end = this.destinationEnd(close + 2);
     if (end === -1) return null;
     const href = safeHref(this.text.slice(close + 2, end).trim());
     if (href === null) return null;
     const children = parseInline(this.text.slice(i + 1, close), this.depth + 1);
     return { node: { type: 'link', href, children }, end: end + 1 };
+  }
+
+  /**
+   * The ')' that closes a link destination starting at from: the first one
+   * that balances the parentheses opened before it within
+   * MAX_DESTINATION_SCAN characters, or else the first ')' (-1 when there
+   * is none).
+   */
+  private destinationEnd(from: number): number {
+    const first = this.finder.find(')', from);
+    if (first === -1) return -1;
+    const limit = Math.min(this.text.length, from + MAX_DESTINATION_SCAN);
+    let depth = 0;
+    for (let at = from; at < limit; at++) {
+      const ch = this.text[at];
+      if (ch === '(') depth++;
+      else if (ch === ')') {
+        if (depth === 0) return at;
+        depth--;
+      }
+    }
+    return first;
   }
 
   private autolink(i: number): Match | null {

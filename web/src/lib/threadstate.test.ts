@@ -20,6 +20,14 @@ describe('ThreadState', () => {
 		expect(s.entries.map((e) => e.id)).toEqual(['4', '5', '6', '7', '8']);
 	});
 
+	it('stops saying the transcript is truncated once the stream brings a later entry', () => {
+		const s = new ThreadState(thread({ entries: [entry(4)], truncated: true }));
+		s.addEntry(entry(4));
+		expect(s.truncated).toBe(true);
+		s.addEntry(entry(5));
+		expect(s.truncated).toBe(false);
+	});
+
 	it('orders the runs by creation and keeps their events across a new header', () => {
 		const s = new ThreadState(
 			thread({ runStreams: [stream('bb', { createdAt: '2026-12-06T13:00:00Z' }), stream('aa')] })

@@ -279,7 +279,11 @@ function isDelimiterRow(line: string): boolean {
 
 function table(lines: readonly string[], i: number): Parsed | null {
   const head = lines[i] ?? '';
-  if (!head.includes('|') || !isDelimiterRow(lines[i + 1] ?? '')) return null;
+  const delimiter = lines[i + 1] ?? '';
+  if (!head.includes('|') || !isDelimiterRow(delimiter)) return null;
+  // GFM: the delimiter row has as many cells as the header.
+  const headCells = tableCells(head);
+  if (tableCells(delimiter).length !== headCells.length) return null;
   const rows: (readonly Inline[])[][] = [];
   let next = i + 2;
   for (; next < lines.length; next++) {
@@ -287,6 +291,6 @@ function table(lines: readonly string[], i: number): Parsed | null {
     if (isBlank(line) || !line.includes('|')) break;
     rows.push(tableCells(line).map((cell) => parseInline(cell)));
   }
-  const header = tableCells(head).map((cell) => parseInline(cell));
+  const header = headCells.map((cell) => parseInline(cell));
   return { block: { type: 'table', header, rows }, next };
 }

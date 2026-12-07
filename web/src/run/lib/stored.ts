@@ -22,7 +22,7 @@ export interface RunStreamData {
   readonly updatedAt: string;
 }
 
-/** A header with its JSON decoded; what could not be read is left out and counted. */
+/** A header with its JSON decoded; what could not be read is left out. */
 export interface StreamHeader {
   readonly taskUid: string;
   readonly runName: string;
@@ -78,7 +78,7 @@ export function decodeEvent(value: unknown): TranscriptEvent | undefined {
   return event as unknown as TranscriptEvent;
 }
 
-/** The header of data, its run and attempts decoded; an attempt that is not an object with an id is left out. */
+/** The header of data, its run and attempts decoded; an attempt that is not an object with a string id and an object coverage is left out. */
 export function decodeHeader(data: RunStreamData): StreamHeader {
   const run = data.run == null ? undefined : parse(data.run);
   const attempts: Attempt[] = [];

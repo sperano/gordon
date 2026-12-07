@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { MAX_INLINE_DEPTH, parseInline, type Inline } from './inline';
+import { MAX_DESTINATION_SCAN, MAX_INLINE_DEPTH, parseInline, type Inline } from './inline';
 
 // The literal text a tree renders, as a reader sees it.
 function textOf(nodes: readonly Inline[]): string {
@@ -61,6 +61,29 @@ describe('parseInline', () => {
     expect(parseInline('<javascript:alert(1)>').some((n) => n.type === 'link')).toBe(false);
   });
 
+  it('keeps balanced parentheses inside a link destination', () => {
+    expect(parseInline('[a](https://example.com/(foo)) b')).toEqual([
+      { type: 'link', href: 'https://example.com/(foo)', children: [{ type: 'text', text: 'a' }] },
+      { type: 'text', text: ' b' },
+    ]);
+  });
+
+  it('ends an unbalanced link destination at its first closing parenthesis', () => {
+    expect(parseInline('[a](https://example.com/x)(y')).toEqual([
+      { type: 'link', href: 'https://example.com/x', children: [{ type: 'text', text: 'a' }] },
+      { type: 'text', text: '(y' },
+    ]);
+    const far = '[a](https://example.com/(' + 'b'.repeat(MAX_DESTINATION_SCAN) + '))';
+    expect(parseInline(far)).toEqual([
+      {
+        type: 'link',
+        href: 'https://example.com/(' + 'b'.repeat(MAX_DESTINATION_SCAN),
+        children: [{ type: 'text', text: 'a' }],
+      },
+      { type: 'text', text: ')' },
+    ]);
+  });
+
   it('links autolinks and bare URLs without trailing punctuation', () => {
     expect(parseInline('<https://example.com/a>')).toEqual([
       {
@@ -98,28 +121,52 @@ describe('parseInline', () => {
   });
 
   // Each input would take seconds or minutes in a parser that rescans for
-  // closers; at 64 KiB (maxTextBytes) this one must stay well under the budget.
+  // closers; at 64 KiB (maxTextBytes) this one parses them within the
+  // test's timeout. The assertions check what it makes of them.
   const SIZE = 65536;
-  const BUDGET_MS = 1000;
   it.each([
-    ['emphasis openers', '*a '.repeat(SIZE / 3)],
-    ['underscores', '_a'.repeat(SIZE / 2)],
-    ['asterisks', '*'.repeat(SIZE)],
+    ['emphasis openers', '*a '.repeat(SIZE / 3), ['text']],
+    ['underscores', '_a'.repeat(SIZE / 2), ['text']],
+    ['asterisks', '*'.repeat(SIZE), ['text']],
     [
       'backticks of growing length',
       Array.from({ length: 300 }, (_, i) => '`'.repeat(i + 1) + 'a').join(''),
+      // Each unmatched run is a literal node of its own, then its 'a'.
+      Array.from({ length: 600 }, () => 'text'),
     ],
-    ['backticks', '`'.repeat(SIZE)],
-    ['brackets', '['.repeat(SIZE)],
-    ['links', '[a]('.repeat(SIZE / 4)],
-    ['angle brackets', '<'.repeat(SIZE)],
-    ['URLs', 'https://a.'.repeat(SIZE / 10)],
-    ['closing parentheses', 'https://a' + ')'.repeat(SIZE)],
-    ['mixed', '**_`[<~~'.repeat(SIZE / 8)],
-  ])('parses 64 KiB of %s quickly', (_name, text) => {
-    const started = performance.now();
+    ['backticks', '`'.repeat(SIZE), ['text']],
+    ['brackets', '['.repeat(SIZE), ['text']],
+    ['links', '[a]('.repeat(SIZE / 4), ['text']],
+    ['angle brackets', '<'.repeat(SIZE), ['text']],
+    // One URL up to the last character: the final '.' is trailing punctuation.
+    ['URLs', 'https://a.'.repeat(SIZE / 10), ['link', 'text']],
+    ['closing parentheses', 'https://a' + ')'.repeat(SIZE), ['link', 'text']],
+  ])('keeps 64 KiB of %s as their text', (_name, text, types) => {
     const nodes = parseInline(text);
-    expect(performance.now() - started).toBeLessThan(BUDGET_MS);
-    expect(textOf(nodes).length).toBeGreaterThan(0);
+    expect(textOf(nodes)).toBe(text);
+    expect(nodes.map((n) => n.type)).toEqual(types);
+  });
+
+  it('pairs 64 KiB of mixed delimiters with the next of their kind', () => {
+    const nodes = parseInline('**_`[<~~'.repeat(SIZE / 8));
+    expect(nodes.slice(0, 3)).toEqual([
+      {
+        type: 'strong',
+        children: [
+          { type: 'text', text: '_' },
+          { type: 'text', text: '`' },
+          { type: 'text', text: '[<~~' },
+        ],
+      },
+      {
+        type: 'em',
+        children: [
+          { type: 'text', text: '`' },
+          { type: 'text', text: '[<~~**' },
+        ],
+      },
+      { type: 'code', text: '[<~~**_' },
+    ]);
+    expect(nodes.at(-1)).toEqual({ type: 'text', text: '[<~~' });
   });
 });

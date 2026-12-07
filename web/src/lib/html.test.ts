@@ -20,6 +20,26 @@ describe('sanitize', () => {
 		]);
 	});
 
+	it('drops every embedding element with its content', () => {
+		expect(
+			sanitize(
+				'<iframe>a</iframe><svg onload="f()"><text>b</text></svg><object>c</object><embed>' +
+					'<template>d</template><noscript>e</noscript><math><mi>f</mi></math>kept'
+			)
+		).toEqual([text('kept')]);
+	});
+
+	it('leaves dropped elements out of the text it flattens past the bound', () => {
+		const open = '<blockquote>'.repeat(MAX_DEPTH);
+		const close = '</blockquote>'.repeat(MAX_DEPTH);
+		const html = `${open}<span>a<b><script>s()</script><svg><text>v</text></svg>b</b><style>x</style>c</span>${close}`;
+		let node = sanitize(html)[0];
+		while (node.type === 'element') {
+			node = node.children[0];
+		}
+		expect(node).toEqual(text('abc'));
+	});
+
 	it('keeps only http, https and mailto links', () => {
 		expect(sanitize('<a href="https://example.com/x">a</a><a href="javascript:alert(1)">b</a><a href=" mailto:e@x ">c</a><a>d</a>')).toEqual([
 			{ type: 'element', tag: 'a', href: 'https://example.com/x', children: [text('a')] },

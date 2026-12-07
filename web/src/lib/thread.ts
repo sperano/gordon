@@ -127,7 +127,7 @@ export interface Thread {
 	runs: RunSummary[];
 	runStreams: RunStreamData[];
 	entries: Entry[];
-	/** Whether the transcript holds more than MAX_ENTRIES: the oldest are shown. */
+	/** Whether the transcript holds more than MAX_ENTRIES: the oldest are read, the stream brings the rest. */
 	truncated: boolean;
 }
 

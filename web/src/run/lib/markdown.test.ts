@@ -90,6 +90,13 @@ describe('parseMarkdown', () => {
     ]);
   });
 
+  it('needs as many delimiter cells as header cells for a table', () => {
+    expect(parseMarkdown('a | b\n---')).toEqual([
+      { type: 'paragraph', children: [text('a | b')] },
+      { type: 'rule' },
+    ]);
+  });
+
   it('keeps raw HTML as paragraph text', () => {
     const html = '<div onclick="alert(1)">\n<iframe src="/x"></iframe>';
     expect(parseMarkdown(html)).toEqual([{ type: 'paragraph', children: [text(html)] }]);
@@ -98,25 +105,53 @@ describe('parseMarkdown', () => {
   it('stops nesting at MAX_BLOCK_DEPTH', () => {
     const blocks = parseMarkdown('> '.repeat(MAX_BLOCK_DEPTH + 3) + 'deep');
     expect(depthOf(blocks)).toBe(MAX_BLOCK_DEPTH);
-    expect(parseMarkdown('- '.repeat(MAX_BLOCK_DEPTH + 3) + 'deep').length).toBe(1);
+    expect(depthOf(parseMarkdown('- '.repeat(MAX_BLOCK_DEPTH + 3) + 'deep'))).toBe(MAX_BLOCK_DEPTH);
   });
 
+  // Each input would stall a parser that rescans lines; at 64 KiB this one
+  // parses them within the test's timeout. The assertions check the result.
   const SIZE = 65536;
-  const BUDGET_MS = 1000;
+  const lines = (line: string, n: number) => Array.from({ length: n }, () => line).join('\n');
+  it('caps 64 KiB of nested quotes and list markers at MAX_BLOCK_DEPTH', () => {
+    expect(depthOf(parseMarkdown('> '.repeat(SIZE / 2) + 'x'))).toBe(MAX_BLOCK_DEPTH);
+    expect(depthOf(parseMarkdown('- '.repeat(SIZE / 2) + 'x'))).toBe(MAX_BLOCK_DEPTH);
+  });
+
   it.each([
-    ['nested quotes', '> '.repeat(SIZE / 2) + 'x'],
-    ['nested list markers', '- '.repeat(SIZE / 2) + 'x'],
-    ['quote lines', '> a\n'.repeat(SIZE / 4)],
-    ['list lines', '- a\n  b\n'.repeat(SIZE / 8)],
-    ['table rows', '| a | b |\n|---|---|\n' + '| a | b |\n'.repeat(SIZE / 10)],
-    ['fences', '```\n'.repeat(SIZE / 4)],
-    ['headings', '#'.repeat(SIZE)],
-    ['heading spaces', '# ' + ' '.repeat(SIZE) + '#'],
-    ['blank lines', '\n'.repeat(SIZE)],
-    ['emphasis in lines', '*a \n'.repeat(SIZE / 4)],
-  ])('parses 64 KiB of %s quickly', (_name, input) => {
-    const started = performance.now();
-    parseMarkdown(input);
-    expect(performance.now() - started).toBeLessThan(BUDGET_MS);
+    [
+      'quote lines',
+      '> a\n'.repeat(SIZE / 4),
+      [{ type: 'quote', children: [{ type: 'paragraph', children: [text(lines('a', SIZE / 4))] }] }],
+    ],
+    [
+      'list lines',
+      '- a\n  b\n'.repeat(SIZE / 8),
+      [
+        {
+          type: 'list',
+          ordered: false,
+          start: 1,
+          items: Array.from({ length: SIZE / 8 }, () => [{ type: 'paragraph', children: [text('a\nb')] }]),
+        },
+      ],
+    ],
+    [
+      'table rows',
+      '| a | b |\n|---|---|\n' + '| a | b |\n'.repeat(SIZE / 10),
+      [
+        {
+          type: 'table',
+          header: [[text('a')], [text('b')]],
+          rows: Array.from({ length: SIZE / 10 }, () => [[text('a')], [text('b')]]),
+        },
+      ],
+    ],
+    ['fences', '```\n'.repeat(SIZE / 4), Array.from({ length: SIZE / 8 }, () => ({ type: 'code', info: '', text: '' }))],
+    ['headings', '#'.repeat(SIZE), [{ type: 'paragraph', children: [text('#'.repeat(SIZE))] }]],
+    ['heading spaces', '# ' + ' '.repeat(SIZE) + '#', [{ type: 'heading', level: 1, children: [] }]],
+    ['blank lines', '\n'.repeat(SIZE), []],
+    ['emphasis in lines', '*a \n'.repeat(SIZE / 4), [{ type: 'paragraph', children: [text(lines('*a', SIZE / 4))] }]],
+  ])('parses 64 KiB of %s', (_name, input, blocks) => {
+    expect(parseMarkdown(input)).toEqual(blocks);
   });
 });

@@ -17,6 +17,8 @@ export type Defer = (render: () => void) => void;
 export class ThreadState {
 	side: ThreadSide = $state.raw() as unknown as ThreadSide;
 	entries: Entry[] = $state.raw([]);
+	/** Whether only the transcript's oldest entries are held: until the stream, which starts after the
+	 * last entry read and sends every later one, brings the next. */
 	truncated = $state(false);
 	/** Each stored run's view, by Task UID, in the order the streams were created. */
 	runs: ReadonlyMap<string, StoredRunView> = $state.raw(new Map());
@@ -60,6 +62,7 @@ export class ThreadState {
 		}
 		this.lastEntry = id;
 		this.entries = [...this.entries, entry];
+		this.truncated = false;
 		return SIDE_KINDS.has(entry.kind);
 	}
 

@@ -50,7 +50,7 @@ function element(el: Element, depth: number): HtmlNode[] {
 		return [];
 	}
 	if (depth >= MAX_DEPTH) {
-		return [{ type: 'text', text: el.textContent ?? '' }];
+		return [{ type: 'text', text: keptText(el) }];
 	}
 	const children = convert(el.childNodes, depth + 1);
 	if (tag === 'img') {
@@ -69,4 +69,20 @@ function element(el: Element, depth: number): HtmlNode[] {
 		return SAFE_URL.test(href) ? [{ type: 'element', tag, href, children }] : children;
 	}
 	return [{ type: 'element', tag, children }];
+}
+
+/** The text under el, less what the dropped elements inside it hold; a walk, so depth costs no stack. */
+function keptText(el: Element): string {
+	const walker = el.ownerDocument.createTreeWalker(el, NodeFilter.SHOW_ELEMENT | NodeFilter.SHOW_TEXT, (node) =>
+		node.nodeType === Node.ELEMENT_NODE && DROPPED.has((node as Element).tagName.toLowerCase())
+			? NodeFilter.FILTER_REJECT
+			: NodeFilter.FILTER_ACCEPT
+	);
+	let text = '';
+	for (let node = walker.nextNode(); node !== null; node = walker.nextNode()) {
+		if (node.nodeType === Node.TEXT_NODE) {
+			text += node.textContent ?? '';
+		}
+	}
+	return text;
 }

@@ -1,7 +1,7 @@
 // Lucarne transcript and API contract, version 1: the TypeScript mirror of
-// contract/v1/transcript.schema.json and the Go package contract.
-// contract/README.md is the specification; contract.test.ts keeps the three
-// in step.
+// Lucarne's contract/v1/transcript.schema.json and its Go package contract,
+// whose contract/README.md is the specification. Those live in Lucarne's
+// repository; nothing here checks that this copy stays in step with them.
 
 export const SCHEMA_VERSION = 'lucarne.transcript/v1';
 export const API_PREFIX = '/api/v1';
