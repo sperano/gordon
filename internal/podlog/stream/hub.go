@@ -115,6 +115,12 @@ type entry struct {
 	ready chan struct{}
 	run   *run
 	err   error
+	// abandoned is an open that failed because the context of the request
+	// that started it ended (canceled or past its deadline): a waiter
+	// whose own context is live tries again.
+	abandoned bool
+	// waiters counts the requests that waited for this open.
+	waiters int
 }
 
 // New returns a hub reading from cfg.Source, which must be set.
@@ -179,9 +185,10 @@ func (h *Hub) acquire(ctx context.Context, key contract.RunKey) (*run, bool, err
 			return nil, false, ErrClosed
 		}
 		if e, ok := h.runs[key]; ok {
+			e.waiters++
 			h.mu.Unlock()
-			r, err := h.await(ctx, e)
-			if errors.Is(err, context.Canceled) && ctx.Err() == nil {
+			r, abandoned, err := h.await(ctx, e)
+			if abandoned && ctx.Err() == nil {
 				// The request that opened it gave up; this one tries.
 				continue
 			}
@@ -195,23 +202,26 @@ func (h *Hub) acquire(ctx context.Context, key contract.RunKey) (*run, bool, err
 		h.runs[key] = e
 		h.mu.Unlock()
 		r, err := h.open(ctx, key)
-		h.opened(key, e, r, err)
+		h.opened(key, e, r, err, err != nil && ctx.Err() != nil)
 		return r, true, err
 	}
 }
 
-func (h *Hub) await(ctx context.Context, e *entry) (*run, error) {
+// await waits for e's open and returns its run, whether the opener
+// abandoned it, and its error.
+func (h *Hub) await(ctx context.Context, e *entry) (*run, bool, error) {
 	select {
 	case <-e.ready:
-		return e.run, e.err
+		return e.run, e.abandoned, e.err
 	case <-ctx.Done():
-		return nil, ctx.Err()
+		return nil, false, ctx.Err()
 	}
 }
 
-// opened records the outcome of opening the run with key. A run that could
+// opened records the outcome of opening the run with key; abandoned is an
+// open that failed because its request's context ended. A run that could
 // not be opened is forgotten: the next request tries again.
-func (h *Hub) opened(key contract.RunKey, e *entry, r *run, err error) {
+func (h *Hub) opened(key contract.RunKey, e *entry, r *run, err error, abandoned bool) {
 	h.mu.Lock()
 	defer h.mu.Unlock()
 	if err != nil {
@@ -220,7 +230,7 @@ func (h *Hub) opened(key contract.RunKey, e *entry, r *run, err error) {
 		r.stop()
 		err, r = ErrClosed, nil
 	}
-	e.run, e.err = r, err
+	e.run, e.err, e.abandoned = r, err, abandoned
 	close(e.ready)
 }
 

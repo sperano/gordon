@@ -162,3 +162,93 @@ func TestStreamAfterAnotherEpochResets(t *testing.T) {
 		t.Errorf("subscription %+v, want an epoch_changed reset", sub)
 	}
 }
+
+// stalledSource is a source whose first resolution of a run waits for
+// release, then fails with its context's error.
+type stalledSource struct {
+	*streamtest.Source
+	entered chan struct{}
+	release chan struct{}
+	stalled bool
+}
+
+func (s *stalledSource) Run(ctx context.Context, key contract.RunKey) (kube.Run, error) {
+	if !s.stalled {
+		s.stalled = true
+		close(s.entered)
+		<-s.release
+		return kube.Run{}, ctx.Err()
+	}
+	return s.Source.Run(ctx, key)
+}
+
+// pastDeadline is a deadline long gone: a context with it has expired.
+var pastDeadline = time.Unix(0, 0)
+
+// waiters is the number of requests that waited for the open of key.
+func (h *Hub) waiters(key contract.RunKey) int {
+	h.mu.Lock()
+	defer h.mu.Unlock()
+	if e, ok := h.runs[key]; ok {
+		return e.waiters
+	}
+	return 0
+}
+
+func TestWaiterOpensARunItsOpenerAbandoned(t *testing.T) {
+	t.Parallel()
+	tests := map[string]struct {
+		opener func() (context.Context, context.CancelFunc)
+		want   error
+	}{
+		"canceled": {
+			opener: func() (context.Context, context.CancelFunc) {
+				ctx, cancel := context.WithCancel(context.Background())
+				cancel()
+				return ctx, cancel
+			},
+			want: context.Canceled,
+		},
+		"past deadline": {
+			opener: func() (context.Context, context.CancelFunc) {
+				return context.WithDeadline(context.Background(), pastDeadline)
+			},
+			want: context.DeadlineExceeded,
+		},
+	}
+	for name, tt := range tests {
+		t.Run(name, func(t *testing.T) {
+			t.Parallel()
+			src := &stalledSource{
+				Source:  source(contract.PhaseRunning, running()),
+				entered: make(chan struct{}),
+				release: make(chan struct{}),
+			}
+			h := newHub(t, src)
+			ctx, cancel := tt.opener()
+			defer cancel()
+			openerErr := make(chan error, 1)
+			go func() {
+				_, err := h.Snapshot(ctx, streamtest.Key)
+				openerErr <- err
+			}()
+			<-src.entered
+			waiterErr := make(chan error, 1)
+			go func() {
+				_, err := h.Snapshot(context.Background(), streamtest.Key)
+				waiterErr <- err
+			}()
+			eventually(t, "the waiter to wait", func() bool { return h.waiters(streamtest.Key) == 1 })
+			close(src.release)
+			if err := <-openerErr; !errors.Is(err, tt.want) {
+				t.Fatalf("opener error %v, want %v", err, tt.want)
+			}
+			if err := <-waiterErr; err != nil {
+				t.Fatalf("waiter error %v, want the run opened again", err)
+			}
+			if calls := src.RunCalls(); calls != 1 {
+				t.Errorf("%d resolutions after the stalled one, want 1", calls)
+			}
+		})
+	}
+}

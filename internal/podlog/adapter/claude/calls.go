@@ -12,32 +12,56 @@ const orderCompactFactor = 2
 // openCalls maps the ID of each tool call waiting for its result to the
 // tool's name, oldest first.
 type openCalls struct {
-	names map[string]string
-	order []string
+	names map[string]openCall
+	order []openedAt
+	seq   uint64
 }
 
-func newOpenCalls() *openCalls { return &openCalls{names: make(map[string]string)} }
+// openCall is an open call's tool name and when it was opened.
+type openCall struct {
+	name string
+	seq  uint64
+}
+
+// openedAt is an entry of order: a call ID and when it was opened. An
+// entry whose seq is not the call's current one is stale: the call was
+// closed, and maybe opened again later.
+type openedAt struct {
+	id  string
+	seq uint64
+}
+
+func newOpenCalls() *openCalls { return &openCalls{names: make(map[string]openCall)} }
 
 // open records a call; the oldest open call goes when maxOpenCalls are.
 func (c *openCalls) open(id, name string) {
-	if _, ok := c.names[id]; !ok {
-		for len(c.names) >= maxOpenCalls {
-			c.evictOldest()
-		}
-		if len(c.order) >= orderCompactFactor*maxOpenCalls {
-			c.compact()
-		}
-		c.order = append(c.order, id)
+	if call, ok := c.names[id]; ok {
+		c.names[id] = openCall{name: name, seq: call.seq}
+		return
 	}
-	c.names[id] = name
+	for len(c.names) >= maxOpenCalls {
+		c.evictOldest()
+	}
+	if len(c.order) >= orderCompactFactor*maxOpenCalls {
+		c.compact()
+	}
+	c.seq++
+	c.order = append(c.order, openedAt{id: id, seq: c.seq})
+	c.names[id] = openCall{name: name, seq: c.seq}
 }
 
-// compact drops the IDs of closed calls from order.
+// current reports whether e is the entry of a call still open.
+func (c *openCalls) current(e openedAt) bool {
+	call, ok := c.names[e.id]
+	return ok && call.seq == e.seq
+}
+
+// compact drops the stale entries from order.
 func (c *openCalls) compact() {
 	open := c.order[:0]
-	for _, id := range c.order {
-		if _, ok := c.names[id]; ok {
-			open = append(open, id)
+	for _, e := range c.order {
+		if c.current(e) {
+			open = append(open, e)
 		}
 	}
 	c.order = open
@@ -45,14 +69,14 @@ func (c *openCalls) compact() {
 
 // lookup returns an open call's tool name and whether the call is open.
 func (c *openCalls) lookup(id string) (string, bool) {
-	name, ok := c.names[id]
-	return name, ok
+	call, ok := c.names[id]
+	return call.name, ok
 }
 
 // close forgets a call and returns its tool's name, empty when it is not
 // open.
 func (c *openCalls) close(id string) string {
-	name := c.names[id]
+	name := c.names[id].name
 	delete(c.names, id)
 	if len(c.names) == 0 {
 		c.order = c.order[:0]
@@ -60,14 +84,14 @@ func (c *openCalls) close(id string) string {
 	return name
 }
 
-// evictOldest forgets the oldest call still open; order also holds the
-// IDs of calls closed since, which it skips.
+// evictOldest forgets the oldest call still open; order also holds stale
+// entries of calls closed since, which it skips.
 func (c *openCalls) evictOldest() {
 	for len(c.order) > 0 {
-		id := c.order[0]
+		e := c.order[0]
 		c.order = c.order[1:]
-		if _, ok := c.names[id]; ok {
-			delete(c.names, id)
+		if c.current(e) {
+			delete(c.names, e.id)
 			return
 		}
 	}

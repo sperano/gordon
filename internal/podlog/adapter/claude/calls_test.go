@@ -45,3 +45,21 @@ func TestOpenCallReopened(t *testing.T) {
 		t.Errorf("a closed call closed again gave %q", got)
 	}
 }
+
+func TestReopenedCallIsEvictedAfterOlderOpenCalls(t *testing.T) {
+	t.Parallel()
+	c := newOpenCalls()
+	c.open("a", "Read")
+	c.open("b", "Bash")
+	c.close("a")
+	c.open("a", "Edit")
+	for i := range maxOpenCalls - 1 {
+		c.open("fill"+strconv.Itoa(i), "Grep")
+	}
+	if got := c.close("b"); got != "" {
+		t.Errorf("close(b) = %q, want b, the oldest open call, evicted", got)
+	}
+	if got := c.close("a"); got != "Edit" {
+		t.Errorf("close(a) = %q, want the reopened call kept", got)
+	}
+}

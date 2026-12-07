@@ -6,6 +6,7 @@ import (
 	"errors"
 	"strconv"
 	"sync"
+	"testing"
 	"time"
 
 	"github.com/sperano/gordon/internal/store"
@@ -105,6 +106,7 @@ type fakeSource struct {
 	streams   []streamResult
 	cursors   []string
 	snapped   int
+	opened    int
 	closed    int
 }
 
@@ -145,7 +147,19 @@ func (l *fakeSource) Events(_ context.Context, _ string, epoch string, seq int64
 	if r.err != nil {
 		return nil, r.err
 	}
+	l.opened++
 	return &fakeFrames{src: l, result: r}, nil
+}
+
+// checkClosed fails t unless the follower opened want streams and closed
+// each of them.
+func checkClosed(t *testing.T, l *fakeSource, want int) {
+	t.Helper()
+	l.mu.Lock()
+	defer l.mu.Unlock()
+	if l.opened != want || l.closed != want {
+		t.Errorf("streams opened %d, closed %d; want %d each", l.opened, l.closed, want)
+	}
 }
 
 // fakeFrames plays a scripted stream: its frames, then errStreamEnded or,

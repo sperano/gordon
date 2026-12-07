@@ -55,6 +55,7 @@ func TestFollowSnapshotThenStreamToItsEnd(t *testing.T) {
 	if !reflect.DeepEqual(lu.cursors, []string{"e:2"}) {
 		t.Fatalf("stream opened at %v, want after the snapshot's e:2", lu.cursors)
 	}
+	checkClosed(t, lu, 1)
 }
 
 func TestFollowResumesAtItsStoredPosition(t *testing.T) {
@@ -69,6 +70,7 @@ func TestFollowResumesAtItsStoredPosition(t *testing.T) {
 	if got := st.ended[testUID]; got != store.StreamRunDeleted {
 		t.Fatalf("ended %q, want run_deleted", got)
 	}
+	checkClosed(t, lu, 1)
 }
 
 // TestFollowReadsASnapshotAgain: a reset, a new epoch and a skipped seq
@@ -94,6 +96,7 @@ func TestFollowReadsASnapshotAgain(t *testing.T) {
 			if len(st.updates) != 2 || st.updates[0].Epoch != "f" || st.updates[1].Ended != store.StreamRunFinished {
 				t.Fatalf("updates = %+v, want the snapshot then the end", st.updates)
 			}
+			checkClosed(t, lu, 2)
 		})
 	}
 }
@@ -121,6 +124,7 @@ func TestFollowEndsARunTheSourceNoLongerHas(t *testing.T) {
 			if !reflect.DeepEqual(st.updates, []store.RunStreamUpdate{want}) {
 				t.Fatalf("updates = %+v, want %+v", st.updates, want)
 			}
+			checkClosed(t, lu, 0)
 		})
 	}
 }
@@ -139,26 +143,28 @@ func TestFollowFails(t *testing.T) {
 		err     error
 		message string
 		updates int
+		streams int
 	}{
 		"snapshot unavailable": {lu: &fakeSource{snapshots: []snapResult{{err: unavailable}}}, err: unavailable},
 		"stream unavailable":   {lu: &fakeSource{streams: []streamResult{{err: unavailable}}}, rs: stream("e", 1), err: unavailable},
 		"stream closed early": {lu: &fakeSource{streams: []streamResult{{body: sse("transcript", "e:2", evJSON("a"))}}},
-			rs: stream("e", 1), err: errStreamEnded, updates: 1},
+			rs: stream("e", 1), err: errStreamEnded, updates: 1, streams: 1},
 		"resets forever": {lu: &fakeSource{snapshots: snaps, streams: resets}, rs: stream("e", 1), err: errTooManyResets,
-			updates: maxResets},
+			updates: maxResets, streams: maxResets + 1},
 		"unknown end": {lu: &fakeSource{streams: []streamResult{{body: sse("end", "e:2", `{"reason":"bored"}`)}}},
-			rs: stream("e", 1), message: `run end: unknown reason "bored"`},
+			rs: stream("e", 1), message: `run end: unknown reason "bored"`, streams: 1},
 		"event without id": {lu: &fakeSource{streams: []streamResult{{body: sse("transcript", "e:2", `{"kind":"x"}`)}}},
-			rs: stream("e", 1), message: "run event: no id or kind"},
+			rs: stream("e", 1), message: "run event: no id or kind", streams: 1},
 		"attempt without id": {lu: &fakeSource{snapshots: []snapResult{{s: func() Snapshot {
 			s := snap("e", 1)
 			s.Attempts = []json.RawMessage{json.RawMessage(`{"v":1}`)}
 			return s
 		}()}}}, message: "run attempt: no id"},
 		"run update without run": {lu: &fakeSource{streams: []streamResult{{body: sse("run", "e:2", `{"seq":2}`)}}},
-			rs: stream("e", 1), message: "run run update: no run"},
+			rs: stream("e", 1), message: "run run update: no run", streams: 1},
 		"run update with a null run": {lu: &fakeSource{streams: []streamResult{{body: sse("run", "e:2",
-			`{"seq":2,"run":null}`)}}}, rs: stream("e", 1), message: "run run update: no run"},
+			`{"seq":2,"run":null}`)}}}, rs: stream("e", 1), message: "run run update: no run",
+			streams: 1},
 	} {
 		t.Run(name, func(t *testing.T) {
 			f := newFollower(c.lu, newFakeStore(c.rs))
@@ -170,6 +176,7 @@ func TestFollowFails(t *testing.T) {
 			if len(st.updates) != c.updates {
 				t.Fatalf("%d updates, want %d", len(st.updates), c.updates)
 			}
+			checkClosed(t, c.lu, c.streams)
 		})
 	}
 }
@@ -185,6 +192,7 @@ func TestFollowStopsOnALostLease(t *testing.T) {
 	if len(st.updates) != 0 {
 		t.Fatalf("updates = %+v, want none", st.updates)
 	}
+	checkClosed(t, lu, 1)
 }
 
 func ctx(t *testing.T) context.Context {

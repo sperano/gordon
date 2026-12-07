@@ -189,9 +189,10 @@ guarantee. Finished Tasks are deleted 72 hours after completion (Kelos
 
 ## Limits
 
-Named in [`limits.go`](limits.go), published in every snapshot and by
-`GET /api/v1/contract`, and enforced by the schema where JSON Schema can
-(`maxLength` counts characters, an upper bound of the byte limit).
+Named in [`limits.go`](limits.go), published in every snapshot, and
+enforced by the schema where JSON Schema can (`maxLength` counts
+characters, an upper bound of the byte limit). Lucarne also publishes them
+by `GET /api/v1/contract`; Gordon serves no such route.
 
 | Limit | Value | Bounds |
 | --- | --- | --- |
@@ -238,6 +239,9 @@ The home page, `/[?q={query}]`, searches the runs of the run list (below);
   deployment's (an authenticating proxy), not the link's.
 
 ## HTTP API
+
+This is Lucarne's API; Gordon serves none of these routes, and reads the
+same snapshots and streams in process.
 
 All endpoints are `GET`, under `/api/v1`, and answer JSON (`no-store`)
 except the stream.

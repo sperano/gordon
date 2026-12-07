@@ -99,7 +99,7 @@ func TestToolAttachmentsAreRaw(t *testing.T) {
 		attachments string
 		raw         string
 	}{
-		{"file", `[{"type":"file","mime":"image/png","url":"data:image/png;base64,AA=="}]`, "image/png"},
+		{"file", `[{"type":"file","mime":"image/png","url":"data:image/png;base64,AA=="}]`, `[{"type":"file","mime":"image/png","url":"data:image/png;base64,AA=="}]`},
 		{"not an array", `{"type":"file"}`, `{"type":"file"}`},
 		{"empty", `[]`, ""},
 		{"null", `null`, ""},
@@ -116,7 +116,7 @@ func TestToolAttachmentsAreRaw(t *testing.T) {
 				return
 			}
 			if len(events) != 3 || events[2].Kind != contract.KindRaw || events[2].Raw.Reason != contract.RawUnsupported ||
-				!strings.Contains(events[2].Raw.Text, c.raw) {
+				events[2].Raw.Text != c.raw {
 				t.Errorf("events = %s", adaptertest.Dump(events))
 			}
 		})

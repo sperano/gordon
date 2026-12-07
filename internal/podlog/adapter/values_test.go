@@ -2,6 +2,7 @@ package adapter
 
 import (
 	"encoding/json"
+	"net/http"
 	"strings"
 	"testing"
 
@@ -35,6 +36,27 @@ func TestCountAndHTTPStatus(t *testing.T) {
 	ok, low, high := 529, 99, 600
 	if HTTPStatus(&ok) == nil || HTTPStatus(&low) != nil || HTTPStatus(&high) != nil || HTTPStatus(nil) != nil {
 		t.Error("HTTPStatus keeps only HTTP status codes")
+	}
+}
+
+func TestCountKeepsZero(t *testing.T) {
+	t.Parallel()
+	zero := int64(0)
+	if got := Count(&zero); got == nil || *got != 0 {
+		t.Errorf("Count(0) = %v, want 0 kept", got)
+	}
+}
+
+// lastHTTPStatus is the highest code of the 5xx class.
+const lastHTTPStatus = 599
+
+func TestHTTPStatusKeepsItsEdges(t *testing.T) {
+	t.Parallel()
+	for _, code := range []int{http.StatusContinue, lastHTTPStatus} {
+		in := code
+		if got := HTTPStatus(&in); got == nil || *got != code {
+			t.Errorf("HTTPStatus(%d) = %v, want %d kept", code, got, code)
+		}
 	}
 }
 
