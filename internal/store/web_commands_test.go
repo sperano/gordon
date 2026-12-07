@@ -85,7 +85,9 @@ func ownerCommands() []event.Command {
 	retract.Comment = 9001
 	ask := webCommand(event.CommandAsk, "ask")
 	ask.Text = "why?"
-	return []event.Command{start, webCommand(event.CommandCancel, "cancel"), webCommand(event.CommandClose, "close"),
+	do := webCommand(event.CommandDo, "do")
+	do.Text = "wrap the call"
+	return []event.Command{do, start, webCommand(event.CommandCancel, "cancel"), webCommand(event.CommandClose, "close"),
 		webCommand(event.CommandReReview, "rr"), webCommand(event.CommandMergeWhenGreen, "mwg"), rel,
 		webCommand(event.CommandRunSteps, "steps"), retract, ask, webCreate("create")}
 }

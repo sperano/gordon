@@ -52,8 +52,10 @@ func (e *Executor) answeredFirst(ctx context.Context, r store.SubmitRun, tasks [
 	return nil, nil
 }
 
-// taskHold is r held behind holder; a follow-up (an owner's message, its
-// comment set) is one the retract command takes back.
+// taskHold is r held behind holder; a follow-up (an owner's message: its
+// Vikunja comment or its Gordon message set) is one the retract command
+// takes back.
 func taskHold(r store.SubmitRun, holder string) *notice.Hold {
-	return &notice.Hold{Run: r.Name, Reason: notice.HoldTask, Holder: holder, Retractable: r.CommentID != 0}
+	return &notice.Hold{Run: r.Name, Reason: notice.HoldTask, Holder: holder,
+		Retractable: r.CommentID != 0 || r.MessageID != 0}
 }

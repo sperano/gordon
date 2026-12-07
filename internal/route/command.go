@@ -99,6 +99,9 @@ func (r Router) command(ev event.Event, st State, led Ledger) Decision {
 	if !ok {
 		return Decision{Outcome: Ignore, Reason: ReasonProjectNotConfigured}
 	}
+	if ev.Command.Name == event.CommandDo {
+		return r.cmdDo(ev, proj, *st.Task, led)
+	}
 	res := r.runCommand(*ev.Command, proj, *st.Task, st, led)
 	res.status = r.commandStatus(*ev.Command, proj, *st.Task, res)
 	return r.commandDecision(ev, res)

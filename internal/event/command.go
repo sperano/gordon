@@ -43,11 +43,17 @@ const (
 	// CommandAsk posts the owner's message to the task's project's warm
 	// Session (the ask lane); its reply joins the transcript.
 	CommandAsk CommandName = "ask"
+	// CommandDo is the owner's message sent through Gordon (the web app's
+	// reply box in do mode, the /v2/ API) rather than as a Vikunja comment:
+	// a Gordon-owned message, answered by the follow-up run a `/gordon`
+	// comment would start. Its inbox row is the message, and that row's id
+	// the message id its run is named after.
+	CommandDo CommandName = "do"
 )
 
 // CommandNames are every command, in documentation order.
 var CommandNames = []CommandName{CommandStart, CommandCancel, CommandClose, CommandReReview,
-	CommandMergeWhenGreen, CommandSetRelation, CommandRunSteps, CommandRetract, CommandAsk, CommandComment,
+	CommandMergeWhenGreen, CommandSetRelation, CommandRunSteps, CommandRetract, CommandAsk, CommandDo, CommandComment,
 	CommandCreateSubtask, CommandSetFlag, CommandCreateTask}
 
 // AgentCommands are the commands only an agent sends, through Gordon's
@@ -70,7 +76,7 @@ const AgentCommandHeader = "X-Gordon-Agent-Command"
 // create-task. Its database role may store no other (store.Grant's row
 // policy): never an agent's.
 var WebCommands = []CommandName{CommandStart, CommandCancel, CommandClose, CommandReReview, CommandMergeWhenGreen,
-	CommandSetRelation, CommandRunSteps, CommandRetract, CommandAsk, CommandCreateTask}
+	CommandSetRelation, CommandRunSteps, CommandRetract, CommandAsk, CommandDo, CommandCreateTask}
 
 // WebCommandHeader marks an inbox row of a command the web app stored.
 const WebCommandHeader = "X-Gordon-Web-Command"
@@ -142,7 +148,7 @@ type Command struct {
 	Agent string `json:"agent,omitempty"`
 	// Relation is a set-relation's relation; nil for any other command.
 	Relation *CommandRelation `json:"relation,omitempty"`
-	// Text is a comment's or an ask's Markdown; "" for any other
+	// Text is a comment's, an ask's or a do's Markdown; "" for any other
 	// command.
 	Text string `json:"text,omitempty"`
 	// Subtask is a create-subtask's subtask; nil for any other command.
@@ -153,6 +159,10 @@ type Command struct {
 	// takes back; 0 takes back every queued one, and any other command
 	// has none.
 	Comment int64 `json:"comment,omitempty"`
+	// Message is the Gordon message (a do command's inbox row id) whose
+	// queued follow-up a retract takes back, in place of Comment; 0 for
+	// any other command.
+	Message int64 `json:"message,omitempty"`
 	// Chain is the chain parent whose chain starts the task with this
 	// start (its Agent then only fills a task with no agent); 0 for any
 	// other command. Only a synthetic command (Gordon's own,
@@ -209,16 +219,22 @@ func (c Command) Validate() error {
 		return fmt.Errorf("%w: only retract takes a comment", ErrMalformed)
 	case c.Comment < 0:
 		return fmt.Errorf("%w: comment must be a positive Vikunja comment id", ErrMalformed)
+	case c.Message != 0 && c.Name != CommandRetract:
+		return fmt.Errorf("%w: only retract takes a message", ErrMalformed)
+	case c.Message < 0:
+		return fmt.Errorf("%w: message must be a positive Gordon message id", ErrMalformed)
+	case c.Message != 0 && c.Comment != 0:
+		return fmt.Errorf("%w: retract takes a comment or a message, not both", ErrMalformed)
 	case c.Name == CommandSetRelation:
 		return c.validRelation()
 	case c.Relation != nil:
 		return fmt.Errorf("%w: only set-relation takes a relation", ErrMalformed)
 	case slices.Contains(AgentCommands, c.Name):
 		return c.validAgentCommand()
-	case c.Name == CommandAsk:
-		return c.validAsk()
+	case c.Name == CommandAsk || c.Name == CommandDo:
+		return c.validMessage()
 	case c.Text != "" || c.Subtask != nil || c.Flag != nil:
-		return fmt.Errorf("%w: only ask, comment, create-subtask and set-flag take a text, a subtask or a flag",
+		return fmt.Errorf("%w: only ask, do, comment, create-subtask and set-flag take a text, a subtask or a flag",
 			ErrMalformed)
 	case c.Agent != "" && c.Name != CommandStart:
 		return fmt.Errorf("%w: only start takes an agent", ErrMalformed)

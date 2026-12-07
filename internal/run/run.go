@@ -17,6 +17,8 @@
 //   - discuss: vik-<task>-<project>-discuss-<short variant>
 //   - Vikunja `/gordon` follow-up (any of the four modes):
 //     vik-<task>-<project>-followup-cmt<id>
+//   - follow-up of a Gordon-owned message (a do command):
+//     vik-<task>-<project>-followup-msg<id>
 //   - PR follow-up: vik-<task>-<workspace>-followup-<pr>-<code><id>, else
 //     notask-<workspace>-followup-<pr>-<code><id>
 //   - review: vik-<task>-<workspace>-<reviewer>-<pr>-<sha8>, else
@@ -147,6 +149,10 @@ type Identity struct {
 	Reviewer  string `json:"reviewer,omitempty"`
 	TaskID    int64  `json:"task_id,omitempty"`
 	CommentID int64  `json:"comment_id,omitempty"`
+	// MessageID is the Gordon-owned message a Vikunja follow-up answers
+	// in place of a comment (a do command's inbox row id): such a run has
+	// no CommentID.
+	MessageID int64 `json:"message_id,omitempty"`
 	// CommentKind is the follow-up letter: c, l or r (event.CommentKind*).
 	CommentKind string `json:"comment_kind,omitempty"`
 	PR          int    `json:"pr,omitempty"`
@@ -268,6 +274,9 @@ func (i Identity) baseName(suffix string) string {
 	case VikunjaFollowUp, VikunjaFollowUpAnswer, VikunjaFollowUpDiscuss:
 		// One name across the three modes, so a task whose labels change
 		// between deliveries still deduplicates.
+		if i.MessageID != 0 {
+			return i.taskName(followUpNameKind, fmt.Sprintf("%s%d", MessageKindCode, i.MessageID))
+		}
 		return i.taskName(followUpNameKind, fmt.Sprintf("%s%d", FollowUpKindCode(vikunjaFollowUpKind), i.CommentID))
 	case PRFollowUp:
 		return i.followUpName(suffix)
@@ -367,6 +376,12 @@ func (i Identity) reviewName(suffix string) string {
 // follow-up's name carries to FollowUpKindCode: a Vikunja `/gordon`
 // comment is the same kind of request as a GitHub conversation comment.
 const vikunjaFollowUpKind = "c"
+
+// MessageKindCode is the code a follow-up's name carries before the id of
+// the Gordon-owned message it answers, where a comment's follow-up
+// carries cmt: the two ids come from different sequences, and never
+// share a name.
+const MessageKindCode = "msg"
 
 // followUpKindCodes are the three-letter codes a PR follow-up's name
 // gives its request kind (event.CommentKind*'s letters).

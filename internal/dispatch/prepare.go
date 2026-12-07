@@ -34,9 +34,10 @@ type Preparer struct {
 
 // Prepare sets each run's Task. A family one of whose runs cannot be
 // built is a reject naming why, with no run and no write, as a profile
-// refusal is: half a family is never submitted.
+// refusal is: half a family is never submitted. A decision left with no
+// run does not make its task running either (notRunning).
 func (p Preparer) Prepare(ctx context.Context, inboxID int64, ev event.Event, st route.State, dec *route.Decision) {
-	comments, fetched := "", false
+	comments, fetched, rejected := "", false, false
 	transcripts := map[int64]string{}
 	for i := range dec.Families {
 		fd := &dec.Families[i]
@@ -56,6 +57,7 @@ func (p Preparer) Prepare(ctx context.Context, inboxID int64, ev event.Event, st
 			t, err := p.Builder.Build(in)
 			if err != nil {
 				reject(fd, err)
+				rejected = true
 				break
 			}
 			rn.Task = &t
@@ -64,6 +66,24 @@ func (p Preparer) Prepare(ctx context.Context, inboxID int64, ev event.Event, st
 	if len(dec.Families) > 0 {
 		dec.Outcome = route.Overall(dec.Families)
 	}
+	if rejected {
+		notRunning(dec)
+	}
+}
+
+// notRunning drops the decision's change of its task to running once no
+// family is left with a run: the router set it for the run it dispatched,
+// and a task shown running with nothing started would wait forever.
+func notRunning(dec *route.Decision) {
+	if dec.StatusChange == nil || dec.StatusChange.Status != route.StatusRunning {
+		return
+	}
+	for _, fd := range dec.Families {
+		if len(fd.Runs) > 0 {
+			return
+		}
+	}
+	dec.StatusChange = nil
 }
 
 // comments reads the task's comments; "" when the read fails or the
