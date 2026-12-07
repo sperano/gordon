@@ -19,6 +19,9 @@ type Attachment struct {
 	Mime    string
 	Size    int64
 	Created time.Time
+	// Author is the username of who attached it, "" when Vikunja names
+	// no one.
+	Author string
 }
 
 type vikunjaAttachment struct {
@@ -29,7 +32,8 @@ type vikunjaAttachment struct {
 		Mime string `json:"mime"`
 		Size int64  `json:"size"`
 	} `json:"file"`
-	Created time.Time `json:"created"`
+	Created   time.Time    `json:"created"`
+	CreatedBy *vikunjaUser `json:"created_by"`
 }
 
 // Attachments lists a task's attachments in Vikunja's order (GET
@@ -55,7 +59,11 @@ func (v Vikunja) Attachments(ctx context.Context, task int64) ([]Attachment, err
 			return nil, err
 		}
 		for _, a := range items {
-			out = append(out, Attachment{ID: a.ID, Name: a.File.Name, Mime: a.File.Mime, Size: a.File.Size, Created: a.Created})
+			at := Attachment{ID: a.ID, Name: a.File.Name, Mime: a.File.Mime, Size: a.File.Size, Created: a.Created}
+			if a.CreatedBy != nil {
+				at.Author = a.CreatedBy.Username
+			}
+			out = append(out, at)
 		}
 		if len(items) < TaskPageSize {
 			return out, nil

@@ -1,0 +1,146 @@
+package upstream
+
+import (
+	"errors"
+	"fmt"
+	"io"
+	"net/http"
+	"reflect"
+	"strings"
+	"testing"
+	"time"
+)
+
+const importTaskJSON = `{"id":5,"project_id":136,"title":"T","description":"<p>d</p>","done":true,
+	"created":"2026-01-02T03:04:05Z","updated":"2026-02-02T03:04:05Z","done_at":"2026-03-02T03:04:05Z",
+	"related_tasks":{"subtask":[{"id":6}],"precedes":[{"id":7},{"id":8}]},"labels":[{"title":"local"}]}`
+
+func TestVikunjaImportTasks(t *testing.T) {
+	var queries []string
+	c, o := client(t, ProviderVikunja, func(w http.ResponseWriter, r *http.Request) {
+		queries = append(queries, r.URL.Query().Get("filter")+"/"+r.URL.Query().Get("page"))
+		if r.URL.Query().Get("page") == "1" {
+			fmt.Fprint(w, "["+importTaskJSON+"]")
+			return
+		}
+		fmt.Fprint(w, "["+importTaskJSON+"]") // all seen: the end
+	})
+	got, err := Vikunja{c}.ImportTasks(ctx, "project = 136")
+	if err != nil || len(got) != 1 {
+		t.Fatalf("ImportTasks = %+v, %v", got, err)
+	}
+	it := got[0]
+	if it.Task.ID != 5 || !it.Task.Done || it.Task.Description != "<p>d</p>" || !it.Task.HasLabel("local") {
+		t.Errorf("task %+v", it.Task)
+	}
+	if want := time.Date(2026, 1, 2, 3, 4, 5, 0, time.UTC); !it.Created.Equal(want) {
+		t.Errorf("created %v, want %v", it.Created, want)
+	}
+	if want := time.Date(2026, 3, 2, 3, 4, 5, 0, time.UTC); !it.DoneAt.Equal(want) {
+		t.Errorf("done at %v, want %v", it.DoneAt, want)
+	}
+	if want := map[string][]int64{"subtask": {6}, "precedes": {7, 8}}; !reflect.DeepEqual(it.Relations, want) {
+		t.Errorf("relations %v, want %v", it.Relations, want)
+	}
+	if len(it.Task.Relations.Subtasks) != 1 || !strings.Contains(string(it.Raw), `"precedes"`) {
+		t.Errorf("typed relations %+v, raw %s", it.Task.Relations, it.Raw)
+	}
+	if !reflect.DeepEqual(queries, []string{"project = 136/1", "project = 136/2"}) ||
+		!reflect.DeepEqual(o.results, []string{"vikunja/ok", "vikunja/ok"}) {
+		t.Errorf("queries %v, observed %v", queries, o.results)
+	}
+}
+
+func TestVikunjaImportTaskOpenHasNoDoneTime(t *testing.T) {
+	c, _ := client(t, ProviderVikunja, func(w http.ResponseWriter, r *http.Request) {
+		if !strings.HasPrefix(r.URL.Path, "/tasks/") || r.URL.Query().Get("expand") != "buckets" {
+			t.Errorf("read %s", r.URL)
+		}
+		fmt.Fprint(w, strings.Replace(importTaskJSON, `"done":true`, `"done":false`, 1))
+	})
+	it, err := Vikunja{c}.ImportTask(ctx, 5)
+	if err != nil || it.Task.Done || !it.DoneAt.IsZero() {
+		t.Fatalf("ImportTask = %+v, %v", it, err)
+	}
+	if _, err := (Vikunja{c}).ImportTask(ctx, 6); ClassOf(err) != Invalid {
+		t.Fatalf("another task's answer: %v", err)
+	}
+	if _, err := (Vikunja{c}).ImportTask(ctx, 0); ClassOf(err) != Invalid {
+		t.Fatalf("id 0: %v", err)
+	}
+}
+
+func TestVikunjaProjects(t *testing.T) {
+	c, _ := client(t, ProviderVikunja, func(w http.ResponseWriter, r *http.Request) {
+		if r.URL.Path != "/projects" || r.URL.Query().Get("is_archived") != "true" {
+			t.Errorf("read %s", r.URL)
+		}
+		if r.URL.Query().Get("page") == "1" {
+			fmt.Fprint(w, `[{"id":1,"title":"Inbox"},{"id":9,"title":"Old","is_archived":true}]`)
+			return
+		}
+		fmt.Fprint(w, `[]`)
+	})
+	got, err := Vikunja{c}.Projects(ctx)
+	want := []Project{{ID: 1, Title: "Inbox"}, {ID: 9, Title: "Old", Archived: true}}
+	if err != nil || !reflect.DeepEqual(got, want) {
+		t.Fatalf("Projects = %+v, %v; want %+v", got, err, want)
+	}
+}
+
+func TestVikunjaImportComments(t *testing.T) {
+	c, _ := client(t, ProviderVikunja, func(w http.ResponseWriter, r *http.Request) {
+		if r.URL.Query().Get("page") == "1" {
+			fmt.Fprint(w, `[{"id":9,"comment":"<p>hi</p>","author":{"username":"eric"},"created":"2026-01-02T03:04:05Z"}]`)
+			return
+		}
+		fmt.Fprint(w, `[]`)
+	})
+	got, err := Vikunja{c}.ImportComments(ctx, 5)
+	if err != nil || len(got) != 1 || got[0].ID != 9 || got[0].Author != "eric" || got[0].Body != "<p>hi</p>" {
+		t.Fatalf("ImportComments = %+v, %v", got, err)
+	}
+}
+
+func TestVikunjaStreamAttachment(t *testing.T) {
+	c, o := client(t, ProviderVikunja, func(w http.ResponseWriter, r *http.Request) {
+		if r.URL.Path != "/tasks/5/attachments/3" {
+			t.Errorf("path %s", r.URL.Path)
+		}
+		w.Header().Set("Content-Type", "image/png")
+		fmt.Fprint(w, "PNGDATA")
+	})
+	var got, typ string
+	err := Vikunja{c}.StreamAttachment(ctx, 5, 3, func(body io.Reader, contentType string) error {
+		b, err := io.ReadAll(body)
+		got, typ = string(b), contentType
+		return err
+	})
+	if err != nil || got != "PNGDATA" || typ != "image/png" || !reflect.DeepEqual(o.results, []string{"vikunja/ok"}) {
+		t.Fatalf("StreamAttachment = %q %q %v, observed %v", got, typ, err, o.results)
+	}
+}
+
+// TestVikunjaStreamAttachmentErrors: the reader's own error comes back as
+// it is, unobserved; a status failure is classified before read runs.
+func TestVikunjaStreamAttachmentErrors(t *testing.T) {
+	status := http.StatusOK
+	c, o := client(t, ProviderVikunja, func(w http.ResponseWriter, _ *http.Request) {
+		w.WriteHeader(status)
+		fmt.Fprint(w, "x")
+	})
+	mine := errors.New("too large")
+	err := Vikunja{c}.StreamAttachment(ctx, 5, 3, func(io.Reader, string) error { return mine })
+	if !errors.Is(err, mine) || len(o.results) != 0 {
+		t.Fatalf("reader error = %v, observed %v", err, o.results)
+	}
+	status = http.StatusNotFound
+	called := false
+	err = Vikunja{c}.StreamAttachment(ctx, 5, 3, func(io.Reader, string) error { called = true; return nil })
+	if ClassOf(err) != NotFound || called {
+		t.Fatalf("404 = %v, read called %v", err, called)
+	}
+	if err := (Vikunja{c}).StreamAttachment(ctx, 0, 3, nil); ClassOf(err) != Invalid {
+		t.Fatalf("task 0: %v", err)
+	}
+}

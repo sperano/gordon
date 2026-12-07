@@ -197,31 +197,11 @@ func (c *Client) getRaw(ctx context.Context, path string, limit int) ([]byte, st
 func (c *Client) fetchWith(ctx context.Context, path string, query url.Values, accept string, limit int,
 	onOK func(*http.Response)) ([]byte, int, time.Time, error) {
 	limit = min(limit, MaxResponseBytes)
-	start := time.Now()
-	// Authorized before taking a slot: a read waiting on a token mint
-	// holds no slot the reads of other repositories need.
-	auth, err := c.authorization(ctx, path)
+	resp, start, release, err := c.open(ctx, path, query, accept)
 	if err != nil {
-		return nil, 0, start, c.authFail(path, err, time.Since(start))
+		return nil, 0, start, err
 	}
-	if c.Limit != nil {
-		select {
-		case c.Limit <- struct{}{}:
-			defer func() { <-c.Limit }()
-		case <-ctx.Done():
-			return nil, 0, start, c.fail(path, Unavailable, 0, ctx.Err(), 0)
-		}
-	}
-	start = time.Now()
-	resp, err := c.send(ctx, path, query, accept, auth)
-	if err != nil {
-		return nil, 0, start, c.fail(path, ClassOf(err), 0, errors.Unwrap(err), time.Since(start))
-	}
-	defer resp.Body.Close()
-	if class, failed := classify(resp); failed {
-		io.Copy(io.Discard, io.LimitReader(resp.Body, MaxResponseBytes)) //nolint:errcheck // drained for reuse
-		return nil, resp.StatusCode, start, c.fail(path, class, resp.StatusCode, nil, time.Since(start))
-	}
+	defer release()
 	if onOK != nil {
 		onOK(resp)
 	}
@@ -234,6 +214,77 @@ func (c *Client) fetchWith(ctx context.Context, path string, query url.Values, a
 			overCap(limit), time.Since(start))
 	}
 	return body, resp.StatusCode, start, nil
+}
+
+// open sends the GET and returns its 2xx response, whose body the caller
+// reads, and release, which closes it and frees the request's slot; every
+// failure is observed and returned as an *Error (nothing to release).
+func (c *Client) open(ctx context.Context, path string, query url.Values, accept string) (
+	*http.Response, time.Time, func(), error) {
+	start := time.Now()
+	// Authorized before taking a slot: a read waiting on a token mint
+	// holds no slot the reads of other repositories need.
+	auth, err := c.authorization(ctx, path)
+	if err != nil {
+		return nil, start, nil, c.authFail(path, err, time.Since(start))
+	}
+	free := func() {}
+	if c.Limit != nil {
+		select {
+		case c.Limit <- struct{}{}:
+			free = func() { <-c.Limit }
+		case <-ctx.Done():
+			return nil, start, nil, c.fail(path, Unavailable, 0, ctx.Err(), 0)
+		}
+	}
+	start = time.Now()
+	resp, err := c.send(ctx, path, query, accept, auth)
+	if err != nil {
+		free()
+		return nil, start, nil, c.fail(path, ClassOf(err), 0, errors.Unwrap(err), time.Since(start))
+	}
+	if class, failed := classify(resp); failed {
+		io.Copy(io.Discard, io.LimitReader(resp.Body, MaxResponseBytes)) //nolint:errcheck // drained for reuse
+		resp.Body.Close()
+		free()
+		return nil, start, nil, c.fail(path, class, resp.StatusCode, nil, time.Since(start))
+	}
+	return resp, start, func() { resp.Body.Close(); free() }, nil
+}
+
+// stream sends the GET and hands its 2xx body, unbuffered, and its
+// Content-Type to read, which bounds what it reads itself. A failure to
+// read the body is the read's (Unavailable); any other error of read is
+// returned as it is, unobserved: it is the caller's, not the provider's.
+func (c *Client) stream(ctx context.Context, path string, read func(body io.Reader, contentType string) error) error {
+	resp, start, release, err := c.open(ctx, path, nil, "*/*")
+	if err != nil {
+		return err
+	}
+	defer release()
+	body := &readErr{r: resp.Body}
+	if err := read(body, resp.Header.Get("Content-Type")); err != nil {
+		if body.err != nil {
+			return c.fail(path, Unavailable, resp.StatusCode, body.err, time.Since(start))
+		}
+		return err
+	}
+	c.observe(ResultOK, time.Since(start))
+	return nil
+}
+
+// readErr is a reader that keeps its first read error other than EOF.
+type readErr struct {
+	r   io.Reader
+	err error
+}
+
+func (r *readErr) Read(p []byte) (int, error) {
+	n, err := r.r.Read(p)
+	if err != nil && err != io.EOF && r.err == nil {
+		r.err = err
+	}
+	return n, err
 }
 
 // ErrTooLarge matches (errors.Is) the Invalid error of a response body
