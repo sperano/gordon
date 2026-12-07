@@ -303,6 +303,8 @@ func (e *Executor) chainText(ctx context.Context, a action.Action, parent int64)
 		return c.NoAgentText(), nil
 	case notice.ChainDone:
 		return e.doneText(ctx, parent, a.Detail == notice.ChainClosed)
+	case notice.ChainCycle:
+		return e.cycleText(ctx, a)
 	case notice.ChainStarted, notice.ChainWaiting, notice.ChainStopped:
 	default:
 		return "", worker.Permanent(fmt.Errorf("no text for notice kind %q", a.Value))
@@ -321,11 +323,46 @@ func (e *Executor) chainText(ctx context.Context, a action.Action, parent int64)
 	case notice.ChainStopped:
 		return c.StoppedText(eventTask(t)), nil
 	}
+	return e.startedText(ctx, c, t, parent)
+}
+
+// startedText is the chain-started notice of subtask t on parent: a
+// parallel chain's (its parent's project has parallel subtasks) says the
+// subtasks run side by side, any other's one at a time.
+func (e *Executor) startedText(ctx context.Context, c notice.Chain, t Task, parent int64) (string, error) {
 	agent := ""
 	if i := slices.IndexFunc(t.Assignees, func(u User) bool { return slices.Contains(e.Agents, u.Username) }); i >= 0 {
 		agent = t.Assignees[i].Username
 	}
-	return c.StartedText(eventTask(t), agent, hasLabel(t, e.Policy.ChainLabel)), nil
+	nested := hasLabel(t, e.Policy.ChainLabel)
+	if len(e.ParallelProjects) == 0 {
+		return c.StartedText(eventTask(t), agent, nested), nil
+	}
+	pt, err := e.W.Task(ctx, parent)
+	if err != nil {
+		return "", err
+	}
+	if e.ParallelProjects[pt.ProjectID] {
+		return c.ParallelStartedText(eventTask(t), agent, nested), nil
+	}
+	return c.StartedText(eventTask(t), agent, nested), nil
+}
+
+// cycleText is a chain-cycle notice naming its members, read fresh.
+func (e *Executor) cycleText(ctx context.Context, a action.Action) (string, error) {
+	ids, err := notice.ParseCycleDetail(a.Detail)
+	if err != nil {
+		return "", worker.Permanent(fmt.Errorf("%s detail %q", a.Value, a.Detail))
+	}
+	members := make([]event.Task, len(ids))
+	for i, id := range ids {
+		t, err := e.W.Task(ctx, id)
+		if err != nil {
+			return "", err
+		}
+		members[i] = eventTask(t)
+	}
+	return e.chain().CycleText(members), nil
 }
 
 // doneText lists the PRs the subtasks' merge notices (and nested chains'
