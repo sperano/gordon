@@ -17,20 +17,44 @@ var webTables = []string{"tasks", "task_relations", "task_pull_requests", "trans
 // the profile.
 const webRunColumns = "name, family, identity, state, phase, generation, created_at, updated_at"
 
-// The web role's insert check on the inbox (AcceptWebCommand): only a
-// command row with the web command header, a start or a close
-// (event.WebCommands) without a chain, under a key starting with
-// event.WebKeyPrefix, and neither the synthetic nor the agent command
-// header, which a column grant cannot express.
-const (
-	webInsertPolicy    = "gordon_web_commands_only"
-	webInsertCondition = "source = '" + string(event.SourceCommand) + "' AND kind = '" + string(event.CommandTask) +
-		"' AND headers ? '" + event.WebCommandHeader + "' AND NOT headers ? '" + SyntheticHeader +
-		"' AND NOT headers ? '" + event.AgentCommandHeader + "' AND delivery_key LIKE 'command/task/%/" +
-		event.WebKeyPrefix + "%' AND convert_from(body, 'UTF8')::jsonb ->> 'command' IN (" + webCommandList +
-		") AND NOT convert_from(body, 'UTF8')::jsonb ? 'chain'"
-	webCommandList = "'" + string(event.CommandStart) + "', '" + string(event.CommandClose) + "'"
-)
+// webInsertPolicy names the web role's insert check on the inbox.
+const webInsertPolicy = "gordon_web_commands_only"
+
+// webInsertCondition is the web role's insert check on the inbox
+// (AcceptWebCommand), which a column grant cannot express: only a command
+// row with the web command header and neither the synthetic nor the
+// agent command header, without a chain, under a key starting with
+// event.WebKeyPrefix, and either a task command of event.WebCommands
+// (kind event.CommandTask) or a create-task (kind event.CommandProject):
+// never an agent's command.
+var webInsertCondition = "source = '" + string(event.SourceCommand) + "' AND headers ? '" + event.WebCommandHeader +
+	"' AND NOT headers ? '" + SyntheticHeader + "' AND NOT headers ? '" + event.AgentCommandHeader +
+	"' AND NOT " + webBody + " ? 'chain' AND ((kind = '" + string(event.CommandTask) +
+	"' AND delivery_key LIKE 'command/task/%/" + event.WebKeyPrefix + "%' AND " + webBody + " ->> 'command' IN (" +
+	sqlList(webTaskCommands()) + ")) OR (kind = '" + string(event.CommandProject) +
+	"' AND delivery_key LIKE 'command/project/%/" + event.WebKeyPrefix + "%' AND " + webBody + " ->> 'command' = '" +
+	string(event.CommandCreateTask) + "'))"
+
+// webBody is an inbox row's body as JSON, in webInsertCondition.
+const webBody = "convert_from(body, 'UTF8')::jsonb"
+
+// webTaskCommands are the web commands on a task: every one but
+// create-task, which is on a project.
+func webTaskCommands() []string {
+	var out []string
+	for _, c := range event.WebCommands {
+		if c != event.CommandCreateTask {
+			out = append(out, string(c))
+		}
+	}
+	return out
+}
+
+// sqlList is values as a list of SQL string literals; each holds only
+// a command name's characters, never a quote.
+func sqlList(values []string) string {
+	return "'" + strings.Join(values, "', '") + "'"
+}
 
 // webGrants are the statements granting name (none when "") the web
 // role's rights, after revoking every other: the reads, and the insert

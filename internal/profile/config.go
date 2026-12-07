@@ -336,6 +336,17 @@ func (c Config) Project(vikunjaID int64) (Project, bool) {
 	return Project{}, false
 }
 
+// ProjectNamed returns the project of a name (Project.Name, the task
+// rows' and the project settings' project).
+func (c Config) ProjectNamed(name string) (Project, bool) {
+	for _, p := range c.Projects {
+		if p.Name == name {
+			return p, true
+		}
+	}
+	return Project{}, false
+}
+
 // PRProject returns the project whose Workspace takes a repository's pull
 // requests: the first project on that repository, as kelos.prWorkspace
 // picks the first Workspace on a repository.

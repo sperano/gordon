@@ -26,7 +26,8 @@ func SubtaskMark(parent int64, key string) string {
 	return fmt.Sprintf("%s%d/%s", subtaskMarkPrefix, parent, key)
 }
 
-// subtaskPlan is what a create-subtask action names.
+// subtaskPlan is what a create-subtask action names; a create-task's
+// (newTaskOf) is one with no parent.
 type subtaskPlan struct {
 	parent int64
 	spec   route.SubtaskSpec
