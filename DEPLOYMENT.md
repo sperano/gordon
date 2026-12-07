@@ -1345,6 +1345,7 @@ gmcp1_...`, as the MCP server) and reaches that task's sessions only:
 | Route | Answer |
 | --- | --- |
 | `PUT /v2/sessions/{uid}` | stores the body (1 byte to 64 MiB) as the session file of the run whose current Kelos Task has UID `uid`, replacing the one stored for it: `{"task_uid","run_name","session_id","bytes","sha256"}`. 404 when no run of the token's task has that Task UID (`runs.task_uid`: another task's run, an unknown UID, or a generation since replaced) |
+| `PUT /v2/sessions/run/{name}` | the same upload for the run named `name` (its Kelos Task's name, which a pod reads from its `kelos.dev/task` label; it has no way to read the Task's UID), stored under that run's current Task UID. 404 when the token's task has no run of that name, or the run has no Task yet; 400 a `name` that is not a Kubernetes object name |
 | `GET /v2/sessions/{uid}` | the session file stored for run `uid` of the token's task; 404 without one |
 | `GET /v2/sessions/latest` | the session file of the token's task written last; 404 when the task has none |
 

@@ -48,6 +48,9 @@ func (f *fakeStore) PutSession(_ context.Context, p store.SessionPut) (store.Ses
 	if f.err != nil {
 		return store.Session{}, f.err
 	}
+	if p.TaskUID == "" && p.RunName == runOf5 {
+		p.TaskUID = runUID
+	}
 	if r, ok := f.runs[p.TaskUID]; !ok || r.task != p.VikunjaID {
 		return store.Session{}, store.ErrNotTaskRun
 	}
@@ -151,6 +154,35 @@ func TestPutRefusesAnotherTasksRun(t *testing.T) {
 		errNotRun+"\n", "put/not_found")
 	if len(f.st.sessions) != 0 {
 		t.Fatalf("stored %v", f.st.sessions)
+	}
+}
+
+func TestPutByNameStoresUnderTheRunsTaskUID(t *testing.T) {
+	f := newFixture(t)
+	rec := f.do(http.MethodPut, Prefix+"run/"+runOf5, strings.NewReader(file), task)
+	if rec.Code != http.StatusOK {
+		t.Fatalf("answer %d %q", rec.Code, rec.Body.String())
+	}
+	got, ok := f.st.sessions[task][runUID]
+	if !ok || string(got.Body) != file || got.SessionID != ID(task) {
+		t.Fatalf("stored %+v, %v", got, ok)
+	}
+}
+
+func TestPutByNameRefusesARunOfAnotherTaskOrNone(t *testing.T) {
+	f := newFixture(t)
+	f.want(t, f.do(http.MethodPut, Prefix+"run/"+runOf5, strings.NewReader(file), task+1),
+		http.StatusNotFound, errNotRun+"\n", OpPut+"/"+ResultNotFound)
+	f.observed = nil
+	f.want(t, f.do(http.MethodPut, Prefix+"run/unknown-run", strings.NewReader(file), task),
+		http.StatusNotFound, errNotRun+"\n", OpPut+"/"+ResultNotFound)
+}
+
+func TestPutByNameRefusesBadNames(t *testing.T) {
+	for _, name := range []string{"Upper", "-lead", "trail-", "a_b", strings.Repeat("a", maxNameLength+1)} {
+		f := newFixture(t)
+		f.want(t, f.do(http.MethodPut, Prefix+"run/"+name, strings.NewReader(file), task),
+			http.StatusBadRequest, errName+"\n", OpPut+"/"+ResultInvalid)
 	}
 }
 

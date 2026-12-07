@@ -49,6 +49,40 @@ func TestPutSessionStoresTheRunsFile(t *testing.T) {
 	}
 }
 
+func TestPutSessionByRunNameStoresUnderTheRunsTaskUID(t *testing.T) {
+	s, _ := storetest.Open(t)
+	followedRun(t, s)
+	put, err := s.PutSession(ctx, store.SessionPut{VikunjaID: 5, RunName: runName, SessionID: sessionID,
+		Body: []byte(sessionFile)})
+	if err != nil || put.TaskUID != streamUID || put.RunName != runName {
+		t.Fatalf("PutSession = %+v, %v", put, err)
+	}
+	if got, err := s.SessionOf(ctx, 5, streamUID); err != nil || string(got.Body) != sessionFile {
+		t.Fatalf("SessionOf = %+v, %v", got, err)
+	}
+}
+
+func TestPutSessionByRunNameRefusesWhatIsNoRunOfTheTask(t *testing.T) {
+	s, dbURL := storetest.Open(t)
+	followedRun(t, s)
+	notSubmitted := "vik-5-p-not-submitted"
+	storetest.Exec(t, dbURL, `INSERT INTO runs (name, family, project, inbox_id, identity, profile)
+		SELECT '`+notSubmitted+`', family, project, inbox_id, identity, profile FROM runs WHERE name = '`+runName+`'`)
+	for _, c := range []struct {
+		task int64
+		name string
+	}{{6, runName}, {5, "vik-5-p-unknown"}, {5, notSubmitted}} {
+		_, err := s.PutSession(ctx, store.SessionPut{VikunjaID: c.task, RunName: c.name, SessionID: sessionID,
+			Body: []byte(sessionFile)})
+		if !errors.Is(err, store.ErrNotTaskRun) {
+			t.Errorf("PutSession task %d run %s = %v, want ErrNotTaskRun", c.task, c.name, err)
+		}
+	}
+	if n := count(t, dbURL, `SELECT count(*) FROM agent_sessions`); n != 0 {
+		t.Fatalf("%d sessions stored, want none", n)
+	}
+}
+
 func TestPutSessionReplacesTheRunsFile(t *testing.T) {
 	s, dbURL := storetest.Open(t)
 	followedRun(t, s)
