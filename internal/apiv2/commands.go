@@ -78,6 +78,7 @@ type commandBody struct {
 	Command  event.CommandName      `json:"command"`
 	Agent    string                 `json:"agent"`
 	Relation *event.CommandRelation `json:"relation"`
+	Comment  int64                  `json:"comment"`
 }
 
 // CommandAccepted is the body of an accepted command: the worker decides
@@ -178,7 +179,8 @@ func (a *API) taskCommand(w http.ResponseWriter, r *http.Request) {
 	if writeTaskError(w, err) {
 		return
 	}
-	c := event.Command{Key: key, Task: row.VikunjaID, Name: body.Command, Agent: body.Agent, Relation: body.Relation}
+	c := event.Command{Key: key, Task: row.VikunjaID, Name: body.Command, Agent: body.Agent, Relation: body.Relation,
+		Comment: body.Comment}
 	if slices.Contains(event.AgentCommands, c.Name) {
 		writeJSON(w, http.StatusBadRequest, Error{Error: ErrAgentCommand})
 		return

@@ -91,6 +91,12 @@ func applyStatus(ctx context.Context, tx pgx.Tx, c *route.StatusChange) (bool, e
 			return err == nil, err
 		}
 	}
+	// The row is locked even when its status stays, so a retraction
+	// settling the task's status (SettleTaskStatus) sees this decision's
+	// runs or comes before it.
+	if err := lockTaskRow(ctx, tx, c.TaskID); err != nil {
+		return false, err
+	}
 	from := c.From
 	if from == nil {
 		from = []string{}

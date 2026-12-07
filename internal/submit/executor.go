@@ -39,6 +39,7 @@ type Runs interface {
 	RunSubmitted(ctx context.Context, name string, inboxID int64, uid, phase string) error
 	ObserveRun(ctx context.Context, name string, inboxID int64, exists bool, phase string) error
 	WithAdmission(ctx context.Context, fn func(context.Context) error) error
+	TaskResponders(ctx context.Context, task int64, except string) ([]store.Responder, error)
 }
 
 // Submission results, the kelos_submissions_total result label.
@@ -48,6 +49,7 @@ const (
 	ResultCollision = "collision"
 	ResultLimit     = "deferred-limit"
 	ResultBranch    = "deferred-branch"
+	ResultTask      = "deferred-task"
 	ResultAdmission = "deferred-admission"
 	ResultRefused   = "refused"
 	ResultAmbiguous = "ambiguous"
@@ -56,12 +58,13 @@ const (
 
 // Results lists every submission result.
 var Results = []string{ResultCreated, ResultRecovered, ResultCollision, ResultLimit, ResultBranch,
-	ResultAdmission, ResultRefused, ResultAmbiguous, ResultError}
+	ResultTask, ResultAdmission, ResultRefused, ResultAmbiguous, ResultError}
 
 // Deferral limit labels (deferred_total{queue="actions"}).
 const (
 	LimitVariant   = "variant"
 	LimitBranch    = "branch"
+	LimitTask      = "task"
 	LimitAdmission = "admission"
 )
 
@@ -75,9 +78,10 @@ var ErrNoTask = errors.New("run has no built Task")
 // means the create already landed (a lost response, a crash), another
 // submitter's (a legacy spawner during the migration) means the run is
 // taken; neither is created twice. A run past its variant's concurrency
-// limit, or whose branch another unfinished Task holds in the same
-// Workspace (Kelos's branch lock), stays queued instead of waiting in
-// Kelos, where a waiting Task would hold a limit slot.
+// limit, whose branch another unfinished Task holds in the same
+// Workspace (Kelos's branch lock), or whose Vikunja task another run
+// answers first (responders), stays queued instead of waiting in Kelos,
+// where a waiting Task would hold a limit slot.
 type Executor struct {
 	Runs   Runs
 	Kelos  TaskAPI
@@ -173,10 +177,10 @@ func (e *Executor) createLocked(ctx context.Context, r store.SubmitRun) error {
 	return e.created(ctx, r, created, createErr)
 }
 
-// checked reports a submission admission checks: its variant has a limit
-// or its Task a branch.
+// checked reports a submission admission checks: its variant has a limit,
+// its Task a branch, or it answers a Vikunja task.
 func (e *Executor) checked(r store.SubmitRun) bool {
-	return e.variantLimit(r) > 0 || r.Task.Spec.Branch != ""
+	return e.variantLimit(r) > 0 || r.Task.Spec.Branch != "" || responder(r)
 }
 
 // variantLimit is the limit of the run's variant; a model-free run (a
@@ -289,8 +293,11 @@ func (e *Executor) existing(ctx context.Context, r store.SubmitRun) (bool, error
 // hook that failed leaves the deferral standing; the next one tries again.
 func (e *Executor) held(ctx context.Context, r store.SubmitRun, h notice.Hold) error {
 	limit, result := LimitVariant, ResultLimit
-	if h.Reason == notice.HoldBranch {
+	switch h.Reason {
+	case notice.HoldBranch:
 		limit, result = LimitBranch, ResultBranch
+	case notice.HoldTask:
+		limit, result = LimitTask, ResultTask
 	}
 	e.count(result)
 	if e.Holds != nil {
@@ -301,12 +308,11 @@ func (e *Executor) held(ctx context.Context, r store.SubmitRun, h notice.Hold) e
 	return worker.Deferred(errors.New(h.Message()), limit, e.BusyDelay)
 }
 
-// admit holds back a submission Kelos cannot run yet: its variant's limit
-// is full, or its branch is held in its Workspace. A Task that never
-// started (unstarted) holds no slot: it is reported, loudly, not counted.
+// admit holds back a submission Kelos cannot run yet: another run answers
+// its Vikunja task first, its branch is held in its Workspace, or its
+// variant's limit is full. A Task that never started (unstarted) holds
+// no slot: it is reported, loudly, not counted.
 func (e *Executor) admit(ctx context.Context, r store.SubmitRun) (*notice.Hold, error) {
-	limit := e.variantLimit(r)
-	branch, ws := r.Task.Spec.Branch, r.Task.WorkspaceName()
 	tasks, err := e.Kelos.List(ctx, "")
 	if kelos.IsRefused(err) {
 		// The list is forbidden, as a refused lookup: dead-letter.
@@ -316,6 +322,17 @@ func (e *Executor) admit(ctx context.Context, r store.SubmitRun) (*notice.Hold, 
 	if err != nil {
 		return nil, err
 	}
+	if hold, err := e.answeredFirst(ctx, r, tasks); hold != nil || err != nil {
+		return hold, err
+	}
+	return e.admitTasks(r, tasks), nil
+}
+
+// admitTasks holds back a submission whose branch an unfinished Task
+// holds in its Workspace or whose variant's limit is full.
+func (e *Executor) admitTasks(r store.SubmitRun, tasks []kelos.Task) *notice.Hold {
+	limit := e.variantLimit(r)
+	branch, ws := r.Task.Spec.Branch, r.Task.WorkspaceName()
 	now := e.now()
 	running, stale, skipped := 0, 0, []string(nil)
 	for _, t := range tasks {
@@ -323,7 +340,7 @@ func (e *Executor) admit(ctx context.Context, r store.SubmitRun) (*notice.Hold, 
 			continue
 		}
 		if branch != "" && t.Spec.Branch == branch && t.WorkspaceName() == ws {
-			return &notice.Hold{Run: r.Name, Reason: notice.HoldBranch, Branch: branch, Holder: t.Metadata.Name}, nil
+			return &notice.Hold{Run: r.Name, Reason: notice.HoldBranch, Branch: branch, Holder: t.Metadata.Name}
 		}
 		never := unstarted(t, now)
 		if never {
@@ -344,9 +361,9 @@ func (e *Executor) admit(ctx context.Context, r store.SubmitRun) (*notice.Hold, 
 			"grace", UnstartedGrace.String())
 	}
 	if limit > 0 && running >= limit {
-		return &notice.Hold{Run: r.Name, Reason: notice.HoldLimit, Variant: r.Variant, Running: running, Limit: limit}, nil
+		return &notice.Hold{Run: r.Name, Reason: notice.HoldLimit, Variant: r.Variant, Running: running, Limit: limit}
 	}
-	return nil, nil
+	return nil
 }
 
 func (e *Executor) count(result string) {

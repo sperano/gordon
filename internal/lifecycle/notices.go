@@ -151,7 +151,7 @@ func (e *Executor) render(ctx context.Context, a action.Action, task int64) (str
 		if err != nil {
 			return "", worker.Permanent(err)
 		}
-		return notice.QueuedText(h), nil
+		return notice.QueuedText(p.Trigger, h), nil
 	}
 	return e.chainText(ctx, a, task)
 }

@@ -120,9 +120,9 @@ func TestChangedHoldPostsANewNotice(t *testing.T) {
 		notes = append(notes, note)
 	}
 	want := []string{
-		notice.QueuedText(limitHold),
-		notice.QueuedText(branchHold),
-		notice.QueuedText(limitHold),
+		notice.QueuedText("", limitHold),
+		notice.QueuedText("", branchHold),
+		notice.QueuedText("", limitHold),
 	}
 	var got []string
 	for _, c := range f.comments[5] {
@@ -173,7 +173,7 @@ func TestHeldNoticeOnlyWhileTheRunIsHeld(t *testing.T) {
 	if err := ex.Execute(ctx, note); err != nil {
 		t.Fatal(err)
 	}
-	want := notice.QueuedText(limitHold)
+	want := notice.QueuedText("", limitHold)
 	if cs := f.comments[5]; len(cs) != 1 || cs[0].Comment != want {
 		t.Fatalf("comments %+v, want the one hold notice %q", cs, want)
 	}
@@ -190,5 +190,24 @@ func TestHeldNoticeOnlyWhileTheRunIsHeld(t *testing.T) {
 	bad.Key, bad.Detail = note.Key+":bad", "nonsense"
 	if err := ex.Execute(ctx, bad); !worker.IsPermanent(err) || !strings.Contains(err.Error(), "bad hold detail") {
 		t.Fatalf("a bad hold detail: %v, want a permanent refusal", err)
+	}
+}
+
+// TestHeldFollowUpNoticeNamesTheRetractComment: a follow-up held behind
+// its task's run posts the notice naming the owner's trigger and the
+// retract word.
+func TestHeldFollowUpNoticeNamesTheRetractComment(t *testing.T) {
+	hold := notice.Hold{Run: runName, Reason: notice.HoldTask, Holder: "vik-5-gordon-impl-opus", Retractable: true}
+	note := route.HoldActions(5, 7, hold, 0)[0]
+	ex, f := heldExecutor(t, store.RunSubmitting)
+	ex.Policy.Trigger = "@bot"
+	if err := ex.Execute(ctx, note); err != nil {
+		t.Fatal(err)
+	}
+	want := "<p>HOLD YOUR HORSES. KELOS TASK <code>" + runName + "</code> WAITS IN LINE: THIS TASK IS ANSWERED BY " +
+		"KELOS TASK <code>vik-5-gordon-impl-opus</code> FIRST. IT STARTS BY ITSELF ONCE THAT CLEARS. " +
+		"<code>@bot retract</code> TAKES IT BACK UNTIL THEN.</p>"
+	if cs := f.comments[5]; len(cs) != 1 || cs[0].Comment != want {
+		t.Fatalf("comments %+v, want the one hold notice %q", cs, want)
 	}
 }

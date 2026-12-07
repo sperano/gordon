@@ -36,8 +36,8 @@ func agentUsers(cfg config.Worker) []string {
 	return out
 }
 
-// lifecycleExecutors registers the run cancellation and the review
-// supersede (with Kelos), and under each kind the Vikunja writer (with a
+// lifecycleExecutors registers the run cancellation, the retraction of
+// queued messages and the review supersede (with Kelos), and under each kind the Vikunja writer (with a
 // write token) and the GitHub writer (with the App) perform, routed by
 // the target's provider: a provider without its writer defers the
 // action, which stays queued.
@@ -45,6 +45,7 @@ func lifecycleExecutors(out map[action.Kind]worker.Executor, cfg config.Worker, 
 	app *githubapp.App, autoAssignUsers map[int64]int64, missing lifecycle.LabelMissing, prs lifecycle.PullRequests) {
 	if k != nil {
 		out[action.CancelRun] = &submit.Canceller{Store: s, Kelos: k}
+		out[action.RetractRun] = &submit.Retractor{Store: s, Kelos: k}
 		out[action.SupersedeReviews] = &submit.Superseder{Store: s, Kelos: k}
 	}
 	providers := map[action.Kind]map[string]worker.Executor{}

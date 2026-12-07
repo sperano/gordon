@@ -230,7 +230,7 @@ func (w *heldWorld) held(t *testing.T) {
 	if got := labels(w.vik.get(heldID)); len(got) != 0 {
 		t.Fatalf("labels of the held task %v, want none", got)
 	}
-	want := notice.QueuedText(notice.Hold{Run: w.runName(), Reason: notice.HoldLimit, Variant: "claude-opus",
+	want := notice.QueuedText("", notice.Hold{Run: w.runName(), Reason: notice.HoldLimit, Variant: "claude-opus",
 		Running: 1, Limit: 1})
 	if ns := w.queuedNotices(); len(ns) != 1 || !strings.HasPrefix(ns[0], want) {
 		t.Fatalf("hold notices %q, want one starting %q", ns, want)

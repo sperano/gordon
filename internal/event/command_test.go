@@ -57,6 +57,19 @@ func TestParseCommandRunSteps(t *testing.T) {
 	}
 }
 
+func TestParseCommandRetract(t *testing.T) {
+	ev, err := event.ParseCommand([]byte(`{"key":"k","task":5,"command":"retract","comment":9001}`))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if ev.Action != "retract" || ev.Command == nil || ev.Command.Name != event.CommandRetract || ev.Command.Comment != 9001 {
+		t.Errorf("event %+v, want a retract of comment 9001", ev)
+	}
+	if !slices.Contains(event.WordCommands, event.CommandRetract) {
+		t.Errorf("retract missing from WordCommands %v", event.WordCommands)
+	}
+}
+
 func TestParseCommandRefusesMalformed(t *testing.T) {
 	for _, body := range []string{`not json`, `{"key":"k","task":5,"command":"reboot"}`} {
 		if _, err := event.ParseCommand([]byte(body)); !errors.Is(err, event.ErrMalformed) {
@@ -102,6 +115,13 @@ func TestCommandValidate(t *testing.T) {
 		{"chain on an agent command", event.Command{Key: "k", Task: 5, Name: event.CommandComment, Text: "x", Chain: 9}, "only start takes a chain"},
 		{"negative chain", event.Command{Key: "k", Task: 5, Name: event.CommandStart, Chain: -9}, "only start takes a chain"},
 		{"chain of itself", event.Command{Key: "k", Task: 5, Name: event.CommandStart, Chain: 5}, "only start takes a chain"},
+		{"retract", event.Command{Key: "k", Task: 5, Name: event.CommandRetract}, ""},
+		{"retract of a comment", event.Command{Key: "k", Task: 5, Name: event.CommandRetract, Comment: 9001}, ""},
+		{"negative comment", event.Command{Key: "k", Task: 5, Name: event.CommandRetract, Comment: -1}, "comment must be a positive"},
+		{"comment off retract", event.Command{Key: "k", Task: 5, Name: event.CommandCancel, Comment: 9001}, "only retract takes a comment"},
+		{"comment on set-relation", event.Command{Key: "k", Task: 5, Name: event.CommandSetRelation, Relation: rel(event.RelationRelated, 6), Comment: 9001}, "only retract takes a comment"},
+		{"comment on an agent command", event.Command{Key: "k", Task: 5, Name: event.CommandComment, Text: "x", Comment: 9001}, "only retract takes a comment"},
+		{"retract with an agent", event.Command{Key: "k", Task: 5, Name: event.CommandRetract, Agent: "x"}, "only start takes an agent"},
 	}
 	for _, c := range cases {
 		t.Run(c.name, func(t *testing.T) {

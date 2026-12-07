@@ -31,6 +31,10 @@ const (
 	// CancelRun stops a Vikunja task's implementation and discuss runs:
 	// queued submissions are cancelled, live Kelos Tasks deleted.
 	CancelRun Kind = "cancel-run"
+	// RetractRun takes back a Vikunja task's queued follow-ups, the runs
+	// Detail names: each one still waiting for its Task is finished and
+	// its submission cancelled; one whose Task exists is left running.
+	RetractRun Kind = "retract-run"
 	// SupersedeReviews stops the reviews of older heads of the target
 	// review run's pull request, by the same reviewer
 	// (supersede_reviews.py): queued submissions are cancelled, live
