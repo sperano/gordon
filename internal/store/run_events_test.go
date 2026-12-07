@@ -127,6 +127,28 @@ func TestClaimRunStreams(t *testing.T) {
 	}
 }
 
+// TestClaimRunStreamsFirstSighting pins which runs with no stream row yet
+// get one: those not finished, and finished ones whose Task is present.
+func TestClaimRunStreamsFirstSighting(t *testing.T) {
+	s, dbURL := storetest.Open(t)
+	recorded(t, s, "k1", "vikunja/comment/1", withTask("p"))
+	for _, c := range []struct {
+		name, state string
+		taskExists  bool
+	}{
+		{"finished with its Task present", "finished", true},
+		{"active with its Task gone", "active", false},
+	} {
+		storetest.Exec(t, dbURL, `DELETE FROM run_streams`)
+		storetest.Exec(t, dbURL, `UPDATE runs SET task_uid = $1, state = $2, task_exists = $3`,
+			streamUID, c.state, c.taskExists)
+		got, err := s.ClaimRunStreams(ctx, "w", 10, streamTTL)
+		if err != nil || len(got) != 1 || got[0].TaskUID != streamUID {
+			t.Fatalf("ClaimRunStreams of a run %s = %+v, %v; want its stream", c.name, got, err)
+		}
+	}
+}
+
 func TestRecordRunStream(t *testing.T) {
 	s, _ := storetest.Open(t)
 	followedRun(t, s)
