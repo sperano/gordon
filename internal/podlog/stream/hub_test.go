@@ -170,6 +170,8 @@ type stalledSource struct {
 	entered chan struct{}
 	release chan struct{}
 	stalled bool
+	// fail is the stalled open's error; nil returns its context's.
+	fail error
 }
 
 func (s *stalledSource) Run(ctx context.Context, key contract.RunKey) (kube.Run, error) {
@@ -177,6 +179,9 @@ func (s *stalledSource) Run(ctx context.Context, key contract.RunKey) (kube.Run,
 		s.stalled = true
 		close(s.entered)
 		<-s.release
+		if s.fail != nil {
+			return kube.Run{}, s.fail
+		}
 		return kube.Run{}, ctx.Err()
 	}
 	return s.Source.Run(ctx, key)
@@ -250,5 +255,38 @@ func TestWaiterOpensARunItsOpenerAbandoned(t *testing.T) {
 				t.Errorf("%d resolutions after the stalled one, want 1", calls)
 			}
 		})
+	}
+}
+
+func TestWaiterSharesItsOpenersOwnFailure(t *testing.T) {
+	t.Parallel()
+	src := &stalledSource{
+		Source:  source(contract.PhaseRunning, running()),
+		entered: make(chan struct{}),
+		release: make(chan struct{}),
+		fail:    kube.ErrUnavailable,
+	}
+	h := newHub(t, src)
+	openerErr := make(chan error, 1)
+	go func() {
+		_, err := h.Snapshot(context.Background(), streamtest.Key)
+		openerErr <- err
+	}()
+	<-src.entered
+	waiterErr := make(chan error, 1)
+	go func() {
+		_, err := h.Snapshot(context.Background(), streamtest.Key)
+		waiterErr <- err
+	}()
+	eventually(t, "the waiter to wait", func() bool { return h.waiters(streamtest.Key) == 1 })
+	close(src.release)
+	if err := <-openerErr; !errors.Is(err, kube.ErrUnavailable) {
+		t.Fatalf("opener error %v, want %v", err, kube.ErrUnavailable)
+	}
+	if err := <-waiterErr; !errors.Is(err, kube.ErrUnavailable) {
+		t.Fatalf("waiter error %v, want %v", err, kube.ErrUnavailable)
+	}
+	if calls := src.RunCalls(); calls != 0 {
+		t.Errorf("%d resolutions after the stalled one, want 0", calls)
 	}
 }
