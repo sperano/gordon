@@ -320,6 +320,33 @@ func TestBoardHasAColumnPerStatus(t *testing.T) {
 		{"total":1},{"total":0}]}}`)
 }
 
+func TestBoardHasEachTasksFirstParent(t *testing.T) {
+	outside := view(9, store.StatusRunning, 0)
+	outside.Row.Project = "vigie"
+	s := &graphtest.Store{Views: []store.TaskView{view(1, store.StatusRunning, 0), view(2, store.StatusBacklog, 0),
+		view(3, store.StatusDone, 0), view(4, store.StatusRunning, 0), outside},
+		Relations: []store.TaskRelation{{Task: 2, Kind: store.RelationParent, Other: 9},
+			{Task: 2, Kind: store.RelationParent, Other: 4}, {Task: 3, Kind: store.RelationParent, Other: 1},
+			{Task: 1, Kind: store.RelationBlockedBy, Other: 4}}}
+	wantData(t, run(t, s, `{ board(project: "gordon") { parents { task parent { id project } } } }`),
+		`{"board":{"parents":[{"task":"2","parent":{"id":"4","project":"gordon"}},
+		{"task":"3","parent":{"id":"1","project":"gordon"}}]}}`)
+}
+
+func TestEmptyBoardReadsNoParents(t *testing.T) {
+	s := &graphtest.Store{}
+	wantData(t, run(t, s, `{ board { parents { task } } }`), `{"board":{"parents":[]}}`)
+	if s.Reads["FirstParents"] != 0 {
+		t.Errorf("FirstParents read %d times, want 0", s.Reads["FirstParents"])
+	}
+}
+
+func TestBoardParentFailureIsAnError(t *testing.T) {
+	s := &graphtest.Store{Views: []store.TaskView{view(1, store.StatusRunning, 0)},
+		Fail: map[string]error{"FirstParents": errors.New("connection refused")}}
+	wantError(t, run(t, s, `{ board { parents { task } } }`), "connection refused", `null`)
+}
+
 func TestBoardOfAnEmptyProjectIsRefused(t *testing.T) {
 	s := &graphtest.Store{Views: []store.TaskView{view(1, store.StatusRunning, 0)}}
 	wantError(t, run(t, s, `{ board(project: "") { project } }`), graph.ErrBadProject.Error(), `null`)

@@ -1,7 +1,8 @@
-import { act, render, screen } from '@testing-library/svelte';
+import { act, fireEvent, render, screen } from '@testing-library/svelte';
 import { describe, expect, it, vi } from 'vitest';
 import App from './App.svelte';
 import type { Fetch } from './lib/api';
+import { board, summary } from './lib/board.fixture';
 import { FakeSource } from './lib/taskstream.fake';
 import { entry, thread } from './lib/thread.fixture';
 
@@ -52,6 +53,32 @@ describe('App', () => {
 		expect(bodies.map((b) => b.variables)).toEqual([{ id: '132' }]);
 		expect(sources.map((s) => s.url)).toEqual(['/api/tasks/132/events?after=7']);
 		expect(screen.getByRole('link', { name: 'Inbox' }).getAttribute('aria-current')).toBeNull();
+		expect(load).not.toHaveBeenCalled();
+	});
+
+	it.each([
+		['/board/vigie', 'vigie / Board', 'vigie'],
+		['/board', 'All projects / Board', null]
+	])("shows %s's board through the web API and sends a drop's command", async (pathname, heading, project) => {
+		const load = vi.fn(async () => EMPTY);
+		const bodies: { query: string; variables: Record<string, unknown> }[] = [];
+		const fetchFn: Fetch = async (_input, init) => {
+			const body = JSON.parse(init.body as string);
+			bodies.push(body);
+			const data = body.query.startsWith('mutation')
+				? { startTask: { task: '1', command: 'start', duplicate: false } }
+				: { board: board([summary({ title: 'Plan it' })], [], project), projects: ['vigie'] };
+			return new Response(JSON.stringify({ data }), { status: 200 });
+		};
+		render(App, { pathname, load, now: () => 0, fetchFn, newKey: () => 'k' });
+		await act(() => new Promise((r) => setTimeout(r, 0)));
+		expect(screen.getByRole('heading', { level: 1 }).textContent).toBe(heading);
+		expect(screen.getByRole('link', { name: 'Board' }).getAttribute('aria-current')).toBe('page');
+		expect(screen.getByRole('link', { name: 'Inbox' }).getAttribute('aria-current')).toBeNull();
+		await fireEvent.dragStart(screen.getByRole('link', { name: 'Plan it' }).closest('li')!);
+		await fireEvent.drop(screen.getByRole('region', { name: 'running' }));
+		await act(() => new Promise((r) => setTimeout(r, 0)));
+		expect(bodies.map((b) => b.variables)).toEqual([{ project }, { id: '1', key: 'k' }, { project }]);
 		expect(load).not.toHaveBeenCalled();
 	});
 

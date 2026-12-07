@@ -1,0 +1,123 @@
+// The board page's data: one project's tasks (every project's without
+// one) in a column per Gordon status, each task's parent for its colour
+// stripe, and the two commands a drag sends.
+import { graphql, type Fetch } from './api';
+import type { TaskStatus, TaskSummary } from './thread';
+
+export const BOARD_QUERY = `query Board($project: String) {
+  board(project: $project) {
+    project
+    columns { status total tasks { ...BoardTask } }
+    parents { task parent { id vikunjaId title } }
+  }
+  projects
+}
+fragment BoardTask on TaskSummary {
+  id vikunjaId project title status mode agent effort local manualSteps createdAt updatedAt
+}`;
+
+export const START_MUTATION = `mutation Start($id: ID!, $key: String!) {
+  startTask(id: $id, key: $key) { task command duplicate }
+}`;
+
+export const CLOSE_MUTATION = `mutation Close($id: ID!, $key: String!) {
+  closeTask(id: $id, key: $key) { task command duplicate }
+}`;
+
+/** How often the page reads the board again while it is visible. */
+export const REFRESH_MS = 30_000;
+
+export interface BoardColumn {
+	status: TaskStatus;
+	/** Every task of the status; tasks holds the most recent of them. */
+	total: number;
+	tasks: TaskSummary[];
+}
+
+export type BoardParentTask = Pick<TaskSummary, 'id' | 'vikunjaId' | 'title'>;
+
+export interface Board {
+	project: string | null;
+	columns: BoardColumn[];
+	parents: { task: string; parent: BoardParentTask }[];
+}
+
+export interface BoardPage {
+	board: Board;
+	/** Every project with tasks, for the project picker. */
+	projects: string[];
+}
+
+/** Reads project's board (every project's for null) and the projects. */
+export async function loadBoard(fetchFn: Fetch, project: string | null): Promise<BoardPage> {
+	const data = await graphql<{ board: Board; projects: string[] }>(fetchFn, BOARD_QUERY, { project });
+	return { board: data.board, projects: data.projects };
+}
+
+/** A command a drag sends. */
+export type BoardCommand = 'start' | 'close';
+
+export interface CommandReceipt {
+	task: string;
+	command: BoardCommand;
+	duplicate: boolean;
+}
+
+/** Sends command on task id under the idempotency key: the worker
+ * decides it from the fresh task. */
+export async function sendCommand(fetchFn: Fetch, command: BoardCommand, id: string, key: string): Promise<CommandReceipt> {
+	if (command === 'start') {
+		return (await graphql<{ startTask: CommandReceipt }>(fetchFn, START_MUTATION, { id, key })).startTask;
+	}
+	return (await graphql<{ closeTask: CommandReceipt }>(fetchFn, CLOSE_MUTATION, { id, key })).closeTask;
+}
+
+/** The statuses whose tasks are closed: nothing starts or closes them
+ * from the board. */
+const CLOSED: TaskStatus[] = ['DONE', 'WONT_DO'];
+
+/** The command dropping a task of status from on column to sends: a
+ * start on running, a close on done, for an open task not already
+ * there; null anywhere else (no other column takes a drop). */
+export function dropCommand(from: TaskStatus, to: TaskStatus): BoardCommand | null {
+	if (CLOSED.includes(from) || from === to) {
+		return null;
+	}
+	if (to === 'RUNNING') {
+		return 'start';
+	}
+	if (to === 'DONE') {
+		return 'close';
+	}
+	return null;
+}
+
+/** Whether a task of status can be dragged: an open one. */
+export function draggable(status: TaskStatus): boolean {
+	return !CLOSED.includes(status);
+}
+
+/** How many parent stripe colours app.css has (--color-parent-1 to -N). */
+export const PARENT_TONES = 6;
+
+/** The stripe colour (1 to PARENT_TONES) of a parent, from its Gordon id,
+ * so its subtasks share one colour on every load. */
+export function parentTone(parentId: string): number {
+	return Number(BigInt(parentId) % BigInt(PARENT_TONES)) + 1;
+}
+
+/** Each task's parent, by task id. */
+export function parentsByTask(board: Board): Map<string, BoardParentTask> {
+	return new Map(board.parents.map((p) => [p.task, p.parent]));
+}
+
+/** The board page of project (every project's for null). */
+export function boardHref(project: string | null): string {
+	return project === null ? '/board' : `/board/${encodeURIComponent(project)}`;
+}
+
+/** What the page says once a command is stored. */
+export function commandMessage(command: BoardCommand, task: Pick<TaskSummary, 'title'>, duplicate: boolean): string {
+	const verb = command === 'start' ? 'Start' : 'Close';
+	return duplicate ? `${verb} of “${task.title}” was already sent.` : `${verb} of “${task.title}” sent.`;
+}

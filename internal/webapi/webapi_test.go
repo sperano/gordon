@@ -185,24 +185,26 @@ func aliased(n int, sel string) string {
 func TestGraphQLBoundsComplexity(t *testing.T) {
 	// Each field counts one; transcript, inbox, board, runEvents and
 	// runStreams add the rows they can read: the limit (200 by default),
-	// 400, 1400, the limit (500 by default) and 100.
+	// 400, 2800, the limit (500 by default) and 100; a mutation counts
+	// graph.CommandCost.
 	cases := []struct {
 		name, query string
 		complexity  int
 	}{
 		{"full transcripts", aliased(5, `task(id: 1) { transcript(limit: 1000) { next } }`), 5015},
 		{"default transcripts", aliased(25, `task(id: 1) { transcript { next } }`), 5075},
-		{"boards", aliased(4, `board { columns { total } }`), 5612},
+		{"boards", aliased(2, `board { columns { total } }`), 5606},
 		{"inboxes", aliased(13, `inbox { review { id } }`), 5239},
 		{"full run event pages", aliased(5, `runEvents(taskUid: "a", limit: 1000) { next }`), 5010},
 		{"default run event pages", aliased(10, `runEvents(taskUid: "a") { next }`), 5020},
 		{"run streams", aliased(50, `task(id: 1) { runStreams { taskUid } }`), 5150},
+		{"commands", "mutation " + aliased(5, `startTask(id: 1, key: "k") { task }`), 5005},
 	}
 	for _, c := range cases {
 		s := &graphtest.Store{Views: []store.TaskView{taskView(1, store.StatusRunning)}}
 		rec := serve(newAPI(s, nil).Handler(), http.MethodPost, PathGraphQL, owner, query(c.query))
 		want := fmt.Sprintf("operation has complexity %d, which exceeds the limit of %d", c.complexity, MaxComplexity)
-		if got := gqlMessages(t, rec); len(got) != 1 || got[0] != want || len(s.Reads) != 0 {
+		if got := gqlMessages(t, rec); len(got) != 1 || got[0] != want || len(s.Reads) != 0 || len(s.Commands) != 0 {
 			t.Errorf("%s: errors %q with reads %v, want [%q] and no read", c.name, got, s.Reads, want)
 		}
 	}
@@ -241,7 +243,7 @@ func TestStoreFailureIsHiddenAndLogged(t *testing.T) {
 	if got := gqlMessages(t, rec); len(got) != 1 || got[0] != ErrUnavailable {
 		t.Fatalf("errors %q, want [%q]", got, ErrUnavailable)
 	}
-	want := `level=WARN msg="graphql read failed" error="input:1:3: projects ERROR: relation \"tasks\" does not exist"` + "\n"
+	want := `level=WARN msg="graphql request failed" error="input:1:3: projects ERROR: relation \"tasks\" does not exist"` + "\n"
 	if logs.String() != want {
 		t.Fatalf("log %q, want %q", logs.String(), want)
 	}
@@ -256,7 +258,9 @@ func TestCallerMistakesAreShown(t *testing.T) {
 		`{ task(id: 1) { transcript(limit: 1000000) { next } } }`: graph.ErrBadLimit.Error(),
 		`{ runEvents(taskUid: "a", limit: 0) { next } }`:          graph.ErrBadLimit.Error(),
 		`{ board(project: "") { project } }`:                      graph.ErrBadProject.Error(),
-		`{ nope }`:                                                `Cannot query field "nope" on type "Query".`,
+		`mutation { startTask(id: 1, key: "a b") { task } }`:      graph.ErrBadKey.Error(),
+		`mutation { closeTask(id: 9, key: "k") { task } }`:        graph.ErrNoTask.Error(),
+		`{ nope }`: `Cannot query field "nope" on type "Query".`,
 	}
 	for q, want := range cases {
 		got := gqlMessages(t, serve(h, http.MethodPost, PathGraphQL, owner, query(q)))

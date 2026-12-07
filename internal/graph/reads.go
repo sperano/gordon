@@ -94,6 +94,7 @@ func (r *Resolver) board(ctx context.Context, project *string) (*Board, error) {
 			columns[i].Total = total
 		}
 	}
+	ids := make([]int64, 0, len(views))
 	for _, v := range views {
 		s, err := Summary(v)
 		if err != nil {
@@ -101,8 +102,33 @@ func (r *Resolver) board(ctx context.Context, project *string) (*Board, error) {
 		}
 		i := index[v.Row.Status]
 		columns[i].Tasks = append(columns[i].Tasks, s)
+		ids = append(ids, v.ID)
 	}
-	return &Board{Project: project, Columns: columns}, nil
+	parents, err := r.boardParents(ctx, ids)
+	if err != nil {
+		return nil, err
+	}
+	return &Board{Project: project, Columns: columns, Parents: parents}, nil
+}
+
+// boardParents reads the first parent of each of the tasks ids.
+func (r *Resolver) boardParents(ctx context.Context, ids []int64) ([]BoardParent, error) {
+	out := []BoardParent{}
+	if len(ids) == 0 {
+		return out, nil
+	}
+	parents, err := r.Store.FirstParents(ctx, ids)
+	if err != nil {
+		return nil, err
+	}
+	for _, p := range parents {
+		s, err := Summary(p.Parent)
+		if err != nil {
+			return nil, err
+		}
+		out = append(out, BoardParent{Task: ID(p.Task), Parent: &s})
+	}
+	return out, nil
 }
 
 // taskGraph reads task id, its subtasks and the blocked-by edges between

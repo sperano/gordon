@@ -11,7 +11,7 @@ first argument. Nothing here is deployed by this repository.
 | `gordon migrate` | Job or init container, before each rollout | schema owner (DDL) | owner URL | none |
 | `gordon receiver` | Deployment behind the webhook ingress | receiver: `INSERT` on `inbox`, `SELECT (id, delivery_key)` on `inbox`, `SELECT` on `schema_migrations` and `schema_migrations_v2`, `SELECT` and `UPDATE` of a project's defaults and `updated_by` (never `project` or `created_at`) on `project_settings`, `SELECT` of `id`, `vikunja_id` and the status fields (`project`, `title`, `status`, `mode`, `agent`, `effort`, `flag_local`, `flag_manual_steps`) on `tasks` (the `/v2/` transcript, status and commands) and `SELECT` on `transcript_entries` (the `/v2/` transcript); a `/v2/` command is an `inbox` row of source `command` | receiver URL, webhook keys, the routing file (the `/v2/` owner and settings checks) | none (no ServiceAccount token: `automountServiceAccountToken: false`) |
 | `gordon worker` | Deployment, no ingress (the agent MCP listener, when on, is reached in-cluster) | worker: `SELECT, INSERT` on `decisions`, `requests`, `runs`, `actions`, `run_completions`, `doing_entries`, `tasks`, `task_relations`, `project_settings` (the seed; never updated), `task_pull_requests` and `transcript_entries` (never updated: the transcript triggers on `runs`, `tasks` and `task_relations` insert as the worker too), `notice_posts`, and `UPDATE` of their mutable columns only (a request's outcome and `executed`, a run's state, rerun fields, built Task and observed Task (`task_exists`, `task_uid`, `phase`, `observed_at`), an action's queue columns, a task's Doing state (`entry`, `in_doing`, `updated_at`), a task row's fields (never `id`, `vikunja_id` or `created_at`), a notice record's comment and attempt (never its `key` or `target`); nothing on `decisions` and `run_completions`; `internal/store/grants.go` lists the exact columns); on `inbox` `SELECT`, `UPDATE` of its queue columns and `body`, and `INSERT` of its own synthetic deliveries (requeues, the GitHub reconciliations, its own start commands and agent commands: `source, delivery_key, request_key, kind, scope, headers, body`, never `body_digest`; and the agent commands its MCP server accepts; a row policy refuses any row but `source` `vikunja`, `github` or `command` with the `X-Gordon-Synthetic` header, or `command` with the `X-Gordon-Agent-Command` header); `SELECT, INSERT, DELETE` on `run_streams`, `run_attempts` and `run_events` (the run events: "Run events") with `UPDATE` of a stream's position, state, counts and lease and of an attempt's `body` only (never a stream's `task_uid`, `run_name`, `vikunja_id` or `created_at`, nor an event); `SELECT, INSERT, DELETE` on `agent_sessions` with `UPDATE` of a session's file (`session_id`, `body`, `bytes`, `sha256`, `updated_at`) only (never its `task_uid`, `vikunja_id`, `run_name` or `created_at`; "Agent session store"); `DELETE` on `task_relations` (a relation removed in Vikunja) and `post_merge_steps` (declared steps a new declaration replaces) only, no DDL; a role distinct from the receiver's (`migrate` refuses one role for both) | worker URL, Vikunja read and write tokens, the GitHub App's keys, the ntfy token, the MCP signing key | `get`, `list`, `create` and `delete` (drag-cancel, superseded reviews) on `kelos.dev` `tasks` in `kelos-agents`; nothing else (no Secrets, no pods) |
-| `gordon web` | Deployment behind the owner's ingress and its forward auth (the API answers only the owner the forward auth names; see "Web API") | web (only with `GORDON_DATABASE_URL_FILE`): `SELECT` on `schema_migrations` and `schema_migrations_v2`, `tasks`, `task_relations`, `task_pull_requests`, `transcript_entries`, `run_streams`, `run_attempts` and `run_events`, and `SELECT` of `name`, `family`, `identity`, `state`, `phase`, `generation`, `created_at` and `updated_at` on `runs`; nothing else (no `inbox`, no write); a role distinct from the receiver's and the worker's | its database URL, when the API is on | none (`automountServiceAccountToken: false`) |
+| `gordon web` | Deployment behind the owner's ingress and its forward auth (the API answers only the owner the forward auth names; see "Web API") | web (only with `GORDON_DATABASE_URL_FILE`): `SELECT` on `schema_migrations` and `schema_migrations_v2`, `tasks`, `task_relations`, `task_pull_requests`, `transcript_entries`, `run_streams`, `run_attempts` and `run_events`, and `SELECT` of `name`, `family`, `identity`, `state`, `phase`, `generation`, `created_at` and `updated_at` on `runs`; `INSERT` of `source`, `delivery_key`, `request_key`, `kind`, `scope`, `headers` and `body` on `inbox` and `SELECT` of its `id`, a row policy admitting only the board's start and close commands (see "Web API"); nothing else (no stored body, no other write); a role distinct from the receiver's and the worker's | its database URL, when the API is on | none (`automountServiceAccountToken: false`) |
 
 `gordon migrate` grants the receiver, worker and web roles (`GORDON_RECEIVER_ROLE`,
 `GORDON_WORKER_ROLE`, `GORDON_WEB_ROLE`) at every run, revoking first every right a role holds on Gordon's tables, so a role moved
@@ -1026,8 +1026,10 @@ cluster.
 
 The web mode serves the web app's API under `/api/` on its public
 listener, same origin as the app (its Content Security Policy allows
-only `'self'`), when `GORDON_DATABASE_URL_FILE` is set. It reads only;
-webhooks, `/v1/`, `/v2/` and the agent MCP server do not change.
+only `'self'`), when `GORDON_DATABASE_URL_FILE` is set. It reads, and
+stores the board's two commands (`startTask`, `closeTask`) in the inbox
+like `/v2/`'s; webhooks, `/v1/`, `/v2/` and the agent MCP server do not
+change.
 
 - **Who**: every request needs exactly one non-empty
   `X-authentik-username` equal to the routing file's
@@ -1038,11 +1040,11 @@ webhooks, `/v1/`, `/v2/` and the agent MCP server do not change.
   `{"error"}` JSON; every answer has `X-Content-Type-Options: nosniff`.
 - **`POST /api/graphql`**: GraphQL over a JSON body
   (`Content-Type: application/json`; no GET, so a cross-site form or link
-  cannot run a query), at most 64 KiB (413 above with a length; the
+  cannot run a query or a mutation), at most 64 KiB (413 above with a length; the
   transport's error without one), complexity at most 5000 (each field
   counts one, aliases included, and `transcript` and `runEvents` their
-  limit, `inbox` 400, `board` 1400 and `runStreams` 100 more: the rows
-  they can read), 10 s, at most eight requests in flight (503
+  limit, `inbox` 400, `board` 2800 and `runStreams` 100 more: the rows
+  they can read; each mutation 1000, so a request holds at most four), 10 s, at most eight requests in flight (503
   `busy`). Introspection is on. The schema is
   `internal/graph/schema.graphqls`, one query per screen: `task(id)` (the
   thread page: fields, `relations`, `siblings` (the other subtasks of
@@ -1055,14 +1057,25 @@ webhooks, `/v1/`, `/v2/` and the agent MCP server do not change.
   default 500; empty for a stream the store does not hold),
   `inbox` (`waitingOnYou` and `review`, at most 200 each, most recently
   changed first), `board(project)` (one column per status in schema
-  order, each with its `total` and its 200 most recently changed tasks),
+  order, each with its `total` and its 200 most recently changed tasks,
+  and `parents`: each of those tasks' parent, the lowest id when it has
+  several),
   `taskGraph(id)` (a task, its subtasks, and the blocked-by edges between
   them) and `projects`. Ids are Gordon's, as strings; `vikunjaId` is the
   Vikunja id. An unknown task is `null`. A database failure answers the
   error `database unavailable` (logged with its cause, which the answer
   never carries); a bad id or limit, an empty `board` project (`null`
-  is every project), and a query the schema refuses, keep their own
-  message.
+  is every project), a bad command key, a command on no task, and a
+  query the schema refuses, keep their own message.
+- **Mutations**: `startTask(id, key)` and `closeTask(id, key)`, the
+  board's drags to running and to done, store the `/v2/` API's `start`
+  and `close` command on the task (inbox source `command`, header
+  `X-Gordon-Web-Command`, idempotency key `web-<key>`; `key` is 1 to 124
+  characters of `A-Z a-z 0-9 . _ : ~ -`), which the worker decides from
+  the fresh task like any command; the answer
+  (`{task, command, duplicate}`) says only that it is stored, and
+  `duplicate` is a key already sent for the task. The web role's row
+  policy (`gordon_web_commands_only`) refuses any other inbox row.
 - **`GET /api/tasks/{id}/events`**: a `text/event-stream` of one task.
   It opens with `retry: 3000`, then `event: task` (the task's
   `TaskSummary`, as the schema names its fields), then each transcript

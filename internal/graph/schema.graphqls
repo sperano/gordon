@@ -1,6 +1,6 @@
-# Gordon's client API (nextgen Gordon M3.3): reads only, one query per
-# screen of the web app. Live data comes from the per-task event stream
-# (GET /api/tasks/{id}/events), not from this schema.
+# Gordon's client API (nextgen Gordon M3.3): one query per screen of the
+# web app, and the board's two commands. Live data comes from the per-task
+# event stream (GET /api/tasks/{id}/events), not from this schema.
 
 "An RFC 3339 time."
 scalar Time
@@ -18,6 +18,29 @@ type Query {
   projects: [String!]!
   "Up to limit (1 to 1000) stored events of the run stream of Kelos Task taskUid after position after, in stream order; empty for a stream the store does not hold."
   runEvents(taskUid: String!, after: ID, limit: Int = 500): RunEventPage!
+}
+
+"""
+The board's drags, the /v2/ API's start and close commands: each is stored
+for the worker, which decides it from the fresh task (a start of a running
+task or a close of a closed one changes nothing). key is the client's
+idempotency key, 1 to 124 characters of A-Z a-z 0-9 . _ : ~ -: the same key
+on the same task is one command, however often it is sent.
+"""
+type Mutation {
+  "Queues a start of the task (the board's drag to running)."
+  startTask(id: ID!, key: String!): CommandReceipt!
+  "Queues a close of the task (the board's drag to done)."
+  closeTask(id: ID!, key: String!): CommandReceipt!
+}
+
+"A stored command: its outcome lands in the task's status and transcript."
+type CommandReceipt {
+  task: ID!
+  "start or close."
+  command: String!
+  "The key was already sent for the task: the first command sent with it is the one decided."
+  duplicate: Boolean!
 }
 
 enum TaskStatus {
@@ -183,6 +206,13 @@ type Board {
   project: String
   "One column per status, in TaskStatus order."
   columns: [BoardColumn!]!
+  "The parent of each task of the columns that has one (the lowest id when it has several), ordered by task id."
+  parents: [BoardParent!]!
+}
+
+type BoardParent {
+  task: ID!
+  parent: TaskSummary!
 }
 
 type BoardColumn {

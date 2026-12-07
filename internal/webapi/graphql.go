@@ -32,8 +32,9 @@ const (
 )
 
 // newGraphQL serves the schema over POST with a JSON body only (no GET,
-// so a cross-site form or link cannot run a query), with introspection
-// for the client's tooling and the complexity bound.
+// so a cross-site form or link cannot run a query or a mutation: a
+// cross-origin JSON POST needs a CORS preflight, which nothing answers),
+// with introspection for the client's tooling and the complexity bound.
 func newGraphQL(s graph.Store, log *slog.Logger) http.Handler {
 	srv := handler.New(graph.NewExecutableSchema(graph.NewConfig(&graph.Resolver{Store: s})))
 	srv.AddTransport(transport.POST{})
@@ -44,18 +45,20 @@ func newGraphQL(s graph.Store, log *slog.Logger) http.Handler {
 }
 
 // presenter shows the caller's own mistakes (a query the schema refuses,
-// a bad id, limit or project) as they are, and any other failure (the database)
-// as ErrUnavailable, logged: its message can carry SQL.
+// a bad id, limit, project or command key, a command on no task) as they
+// are, and any other failure (the database) as ErrUnavailable, logged:
+// its message can carry SQL.
 func presenter(log *slog.Logger) graphql.ErrorPresenterFunc {
 	return func(ctx context.Context, err error) *gqlerror.Error {
-		if errors.Is(err, graph.ErrBadID) || errors.Is(err, graph.ErrBadLimit) || errors.Is(err, graph.ErrBadProject) {
+		if errors.Is(err, graph.ErrBadID) || errors.Is(err, graph.ErrBadLimit) || errors.Is(err, graph.ErrBadProject) ||
+			errors.Is(err, graph.ErrBadKey) || errors.Is(err, graph.ErrNoTask) {
 			return graphql.DefaultErrorPresenter(ctx, err)
 		}
 		var gqlErr *gqlerror.Error
 		if errors.As(err, &gqlErr) && gqlErr.Unwrap() == nil {
 			return graphql.DefaultErrorPresenter(ctx, err)
 		}
-		log.Warn("graphql read failed", "error", err)
+		log.Warn("graphql request failed", "error", err)
 		return graphql.DefaultErrorPresenter(ctx, errors.New(ErrUnavailable))
 	}
 }

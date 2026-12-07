@@ -55,6 +55,12 @@ type BlockedByEdge struct {
 	BlockedBy int64
 }
 
+// ParentView is a task's parent: Task is the subtask's Gordon id.
+type ParentView struct {
+	Task   int64
+	Parent TaskView
+}
+
 // taskViewColumns are a TaskView's columns of tasks t, in scanTaskView's
 // order.
 const taskViewColumns = `t.id, t.vikunja_id, t.project, t.title, t.status, t.mode, coalesce(t.agent, ''),
@@ -145,6 +151,24 @@ func (s *Store) BlockedByAmong(ctx context.Context, ids []int64) ([]BlockedByEdg
 		var e BlockedByEdge
 		err := r.Scan(&e.Task, &e.BlockedBy)
 		return e, err
+	})
+}
+
+// FirstParents reads the parent of each of the Gordon task ids that has
+// one (the lowest id when it has several), ordered by task id.
+func (s *Store) FirstParents(ctx context.Context, ids []int64) ([]ParentView, error) {
+	rows, err := s.pool.Query(ctx, `SELECT DISTINCT ON (r.task_id) r.task_id, `+taskViewColumns+`
+		FROM task_relations r JOIN tasks t ON t.id = r.other_id
+		WHERE r.kind = 'parent' AND r.task_id = ANY($1)
+		ORDER BY r.task_id, r.other_id`, ids)
+	if err != nil {
+		return nil, err
+	}
+	return pgx.CollectRows(rows, func(r pgx.CollectableRow) (ParentView, error) {
+		var p ParentView
+		v, err := scanTaskView(r, &p.Task)
+		p.Parent = v
+		return p, err
 	})
 }
 

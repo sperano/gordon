@@ -20,17 +20,6 @@ type Roles struct {
 	Web      string
 }
 
-// webTables are the tables the web role reads whole (the web app's API,
-// internal/store's web reads); it reads only webRunColumns of runs and
-// writes nothing.
-var webTables = []string{"tasks", "task_relations", "task_pull_requests", "transcript_entries",
-	"run_streams", "run_attempts", "run_events"}
-
-// webRunColumns are the runs columns the web role reads: a task's runs
-// (identity holds the task id and the variant), never the built Task or
-// the profile.
-const webRunColumns = "name, family, identity, state, phase, generation, created_at, updated_at"
-
 // workerTables are the tables the worker reads and inserts into; it
 // deletes only from workerDeletes, and it never changes the schema. The
 // inbox is the receiver's for webhooks: the worker inserts only its own synthetic
@@ -99,7 +88,8 @@ var versionTables = []string{trackV1.table, trackV2.table}
 const workerInboxInsert = "source, delivery_key, request_key, kind, scope, headers, body"
 
 // Row policies on the inbox: every role may use any row (the column
-// grants decide what), except that the worker may insert only synthetic
+// grants decide what), except that the web role may insert only the web
+// app's commands (webInsertCondition) and the worker only synthetic
 // Vikunja, GitHub and command deliveries (the requeues, the
 // reconciliations and Gordon's own start commands) and the agent
 // commands its MCP server accepts, which a column grant cannot express.
@@ -112,49 +102,60 @@ const (
 )
 
 // inboxPolicies (re)creates the inbox's row policies: the permissive one
-// for every role (a table owner, the migrator, bypasses them anyway) and,
-// for the restricted roles (none when empty), the restrictive insert check.
-func inboxPolicies(restricted []string) []string {
+// for every role (a table owner, the migrator, bypasses them anyway) and
+// the restrictive insert checks, each for the roles it covers (none when
+// empty): workers for workerInsertCondition, web roles for
+// webInsertCondition.
+func inboxPolicies(workers, webs []string) []string {
 	stmts := []string{
 		"ALTER TABLE inbox ENABLE ROW LEVEL SECURITY",
 		"DROP POLICY IF EXISTS " + inboxAnyRowPolicy + " ON inbox",
 		"CREATE POLICY " + inboxAnyRowPolicy + " ON inbox USING (true) WITH CHECK (true)",
-		"DROP POLICY IF EXISTS " + workerInsertPolicy + " ON inbox",
 	}
-	if len(restricted) == 0 {
-		return stmts
-	}
-	roles := make([]string, len(restricted))
-	for i, r := range restricted {
-		roles[i] = pgx.Identifier{r}.Sanitize()
-	}
-	return append(stmts, "CREATE POLICY "+workerInsertPolicy+" ON inbox AS RESTRICTIVE FOR INSERT TO "+
-		strings.Join(roles, ", ")+" WITH CHECK ("+workerInsertCondition+")")
+	stmts = append(stmts, insertPolicy(workerInsertPolicy, workerInsertCondition, workers)...)
+	return append(stmts, insertPolicy(webInsertPolicy, webInsertCondition, webs)...)
 }
 
-// restrictedRoles are the roles the worker insert policy covers after r
-// is granted: every role it covered (a former worker keeps its INSERT
-// grant until it is granted another mode), plus r's worker, minus r's
-// receiver (a role reused as the receiver must insert webhooks). A Grant
-// without a worker role thus never lifts the check from a worker.
-func restrictedRoles(current []string, r Roles) []string {
+// insertPolicy (re)creates the restrictive insert policy name checking
+// condition for roles; without roles it only drops it.
+func insertPolicy(name, condition string, roles []string) []string {
+	stmts := []string{"DROP POLICY IF EXISTS " + name + " ON inbox"}
+	if len(roles) == 0 {
+		return stmts
+	}
+	quoted := make([]string, len(roles))
+	for i, r := range roles {
+		quoted[i] = pgx.Identifier{r}.Sanitize()
+	}
+	return append(stmts, "CREATE POLICY "+name+" ON inbox AS RESTRICTIVE FOR INSERT TO "+
+		strings.Join(quoted, ", ")+" WITH CHECK ("+condition+")")
+}
+
+// coveredRoles are the roles an insert policy covers after a Grant:
+// every role it covered (a former worker or web role keeps its INSERT
+// grant until it is granted another mode), plus own (the Grant's role of
+// the policy's mode, none when ""), minus the Grant's roles of the other
+// modes (a role reused as the receiver must insert webhooks, and a role
+// under both policies could insert nothing). A Grant without the
+// policy's role thus never lifts the check from a former one.
+func coveredRoles(current []string, own string, others ...string) []string {
 	out := slices.DeleteFunc(slices.Clone(current), func(role string) bool {
-		return role == r.Receiver || role == r.Worker
+		return role == own || slices.Contains(others, role)
 	})
-	if r.Worker != "" {
-		out = append(out, r.Worker)
+	if own != "" {
+		out = append(out, own)
 	}
 	slices.Sort(out)
 	return out
 }
 
-// policyRoles reads the roles the worker insert policy covers now (none
+// policyRoles reads the roles the insert policy name covers now (none
 // before it exists).
-func policyRoles(ctx context.Context, tx pgx.Tx) ([]string, error) {
+func policyRoles(ctx context.Context, tx pgx.Tx, name string) ([]string, error) {
 	var roles []string
 	err := tx.QueryRow(ctx, `SELECT roles::text[] FROM pg_policies
 		WHERE schemaname = current_schema() AND tablename = 'inbox' AND policyname = $1`,
-		workerInsertPolicy).Scan(&roles)
+		name).Scan(&roles)
 	if errors.Is(err, pgx.ErrNoRows) {
 		return nil, nil
 	}
@@ -191,8 +192,9 @@ const receiverColumns = "source, delivery_key, request_key, kind, scope, headers
 // /v2/health), read and edit project settings (/v2/), and read a task's
 // ids and its transcript (/v2/), nothing else:
 // it cannot read a stored body, a decision or the outbox. The web role
-// only reads the tasks, their relations, pull requests, transcripts,
-// runs and run streams (webTables, webRunColumns). GRANT is
+// reads the tasks, their relations, pull requests, transcripts, runs and
+// run streams (webTables, webRunColumns) and stores only the web app's
+// commands (webGrants). GRANT is
 // idempotent, so every migrate run re-applies it; a new table or a new
 // receiver column is granted only once it is added to workerTables or
 // receiverColumns. Each role first loses every right on the schema's
@@ -214,17 +216,23 @@ func (s *Store) Grant(ctx context.Context, r Roles) error {
 	stmts := append(receiverGrants(r.Receiver, revoke, usage), workerGrants(r.Worker, revoke, usage)...)
 	stmts = append(stmts, webGrants(r.Web, revoke, usage)...)
 	return pgx.BeginFunc(ctx, s.pool, func(tx pgx.Tx) error {
-		// Serialize with other Grants (and migrators): the policy is
+		// Serialize with other Grants (and migrators): the policies are
 		// rebuilt from the roles read here, so a concurrent Grant reading
 		// the same old set would drop the other's worker from it.
 		if _, err := tx.Exec(ctx, "SELECT pg_advisory_xact_lock($1)", migrationLockKey); err != nil {
 			return fmt.Errorf("grant lock: %w", err)
 		}
-		current, err := policyRoles(ctx, tx)
+		workers, err := policyRoles(ctx, tx, workerInsertPolicy)
 		if err != nil {
 			return err
 		}
-		for _, q := range append(stmts, inboxPolicies(restrictedRoles(current, r))...) {
+		webs, err := policyRoles(ctx, tx, webInsertPolicy)
+		if err != nil {
+			return err
+		}
+		workers = coveredRoles(workers, r.Worker, r.Receiver, r.Web)
+		webs = coveredRoles(webs, r.Web, r.Receiver, r.Worker)
+		for _, q := range append(stmts, inboxPolicies(workers, webs)...) {
 			if _, err := tx.Exec(ctx, q); err != nil {
 				return fmt.Errorf("%s: %w", q, err)
 			}
@@ -254,20 +262,6 @@ func receiverGrants(name, revoke, usage string) []string {
 
 // shared reports whether two role names are one login.
 func shared(a, b string) bool { return a != "" && a == b }
-
-// webGrants are the statements granting name (none when "") the web
-// role's rights, after revoking every other: reads only.
-func webGrants(name, revoke, usage string) []string {
-	if name == "" {
-		return nil
-	}
-	role := pgx.Identifier{name}.Sanitize()
-	return []string{revoke + role, usage + role,
-		"GRANT SELECT ON " + strings.Join(versionTables, ", ") + " TO " + role,
-		"GRANT SELECT ON " + strings.Join(webTables, ", ") + " TO " + role,
-		"GRANT SELECT (" + webRunColumns + ") ON runs TO " + role,
-	}
-}
 
 // workerGrants are the statements granting name (none when "") the
 // worker's rights, after revoking every other.
