@@ -1,0 +1,218 @@
+import { act, fireEvent, render, screen, within } from '@testing-library/svelte';
+import { describe, expect, it } from 'vitest';
+import NewTaskForm from './NewTaskForm.svelte';
+import { emptyDraft, MAX_RELATIONS, type Draft } from './newtask';
+import { fakeApi, keys, OPTIONS } from './newtask.fixture';
+
+async function settle() {
+	await act(() => new Promise((r) => setTimeout(r, 0)));
+}
+
+function mount(initial: Draft = emptyDraft(OPTIONS, 'gordon'), notCarried: string[] = []) {
+	const { api, created } = fakeApi();
+	const made: string[] = [];
+	render(NewTaskForm, {
+		options: OPTIONS,
+		initial,
+		notCarried,
+		create: api.create,
+		loadTasks: api.tasks,
+		loadTask: api.task,
+		newKey: keys(),
+		oncreated: (p: string) => made.push(p)
+	});
+	return { api, created, made };
+}
+
+function field<T extends HTMLElement = HTMLInputElement>(name: string): T {
+	return screen.getByLabelText<T>(name);
+}
+
+function efforts(): string[] {
+	const group = screen.getByRole('group', { name: 'Effort' });
+	return within(group)
+		.queryAllByRole('radio')
+		.map((r) => r.parentElement!.textContent!.trim());
+}
+
+async function choose(name: string, value: string) {
+	await fireEvent.change(field<HTMLSelectElement>(name), { target: { value } });
+}
+
+describe('NewTaskForm', () => {
+	it('opens at the project\'s defaults, the title focused, and offers no attachment', () => {
+		mount();
+		expect(document.activeElement).toBe(field('Title'));
+		expect(field<HTMLSelectElement>('Project').value).toBe('gordon');
+		expect(field<HTMLSelectElement>('Agent').selectedOptions[0].textContent).toBe('Default (gpt-sol)');
+		expect(field<HTMLSelectElement>('Mode').value).toBe('ASK');
+		expect([...field<HTMLSelectElement>('Mode').options].map((o) => o.textContent)).toEqual(['ask', 'do', 'discuss']);
+		expect(efforts()).toEqual(['Default (high)', 'low', 'medium', 'high', 'xhigh']);
+		expect(document.querySelector('input[type="file"]')).toBeNull();
+		expect(screen.getByText(/Screenshots cannot be attached yet/)).toBeTruthy();
+	});
+
+	it('follows the project and the agent: modes, efforts and the default\'s name', async () => {
+		mount();
+		await choose('Agent', 'claude-opus');
+		expect(efforts()).toEqual(['Default', 'low', 'medium', 'high', 'xhigh', 'max']);
+		await fireEvent.click(screen.getByRole('radio', { name: 'max' }));
+		await choose('Agent', 'gpt-sol');
+		expect(screen.getByRole<HTMLInputElement>('radio', { name: 'Default (high)' }).checked).toBe(true);
+		await choose('Agent', 'deepseek');
+		expect(efforts()).toEqual([]);
+		expect(screen.getByText('deepseek takes no effort setting.')).toBeTruthy();
+		await choose('Project', 'wiki');
+		expect([...field<HTMLSelectElement>('Mode').options].map((o) => o.value)).toEqual(['DO', 'DISCUSS']);
+		expect(field<HTMLSelectElement>('Mode').value).toBe('DO');
+		expect(field<HTMLSelectElement>('Agent').options[0].textContent).toBe('Default (claude-opus)');
+	});
+
+	it('saves for later with typed fields, then starts a new task under a new key', async () => {
+		const { created, made } = mount();
+		await fireEvent.input(field('Title'), { target: { value: ' Fix it ' } });
+		await fireEvent.input(field('Description'), { target: { value: 'See @eric and *this* +that' } });
+		await choose('Mode', 'DISCUSS');
+		await fireEvent.click(screen.getByRole('checkbox', { name: 'Local' }));
+		await fireEvent.click(screen.getByRole('button', { name: 'Save for later' }));
+		await settle();
+		expect(created).toEqual([
+			{
+				key: 'k1',
+				send: false,
+				draft: {
+					project: 'gordon',
+					title: ' Fix it ',
+					description: 'See @eric and *this* +that',
+					agent: '',
+					mode: 'DISCUSS',
+					effort: '',
+					local: true,
+					manualSteps: false,
+					relations: []
+				}
+			}
+		]);
+		expect(made).toEqual(['gordon']);
+		const status = screen.getByRole('status');
+		expect(status.textContent).toContain('“Fix it” is on its way to gordon: it waits in the backlog');
+		expect(within(status).getByRole('link', { name: "Open gordon's board" }).getAttribute('href')).toBe('/board/gordon');
+		expect(field('Title').value).toBe('');
+		await fireEvent.input(field('Title'), { target: { value: 'Next' } });
+		await fireEvent.click(screen.getByRole('button', { name: 'Ask now' }));
+		await settle();
+		expect(created[1]).toMatchObject({ key: 'k2', send: true });
+	});
+
+	it('asks now on Ctrl+Enter and saves for later on the form\'s Enter', async () => {
+		const { created } = mount();
+		await fireEvent.input(field('Title'), { target: { value: 'Why' } });
+		await fireEvent.keyDown(field('Title'), { key: 'Enter', ctrlKey: true });
+		await settle();
+		await fireEvent.input(field('Title'), { target: { value: 'Later' } });
+		await fireEvent.submit(screen.getByRole('form', { name: 'New task' }));
+		await settle();
+		expect(created.map((c) => [c.draft.title, c.send])).toEqual([
+			['Why', true],
+			['Later', false]
+		]);
+	});
+
+	it('says what Ask now does in the chosen mode', async () => {
+		mount();
+		expect(screen.getByText(/Ask now sends the description \(the title without one\) to gordon's ask session\./)).toBeTruthy();
+		await choose('Mode', 'DO');
+		expect(screen.getByText(/Ask now starts gpt-sol on the task\./)).toBeTruthy();
+		await choose('Mode', 'DISCUSS');
+		expect(screen.getByText(/Ask now starts gpt-sol to discuss the task; it opens no pull request\./)).toBeTruthy();
+	});
+
+	it('sends nothing without a title', async () => {
+		const { created } = mount();
+		await fireEvent.click(screen.getByRole('button', { name: 'Ask now' }));
+		await settle();
+		expect(created).toEqual([]);
+		expect(screen.getByRole('alert').textContent).toBe('Give the task a title.');
+	});
+
+	it('keeps the draft and its key when the save fails', async () => {
+		const { api } = mount();
+		api.create.mockRejectedValueOnce(new Error('bad command: no agent "x"'));
+		await fireEvent.input(field('Title'), { target: { value: 'Fix it' } });
+		await fireEvent.click(screen.getByRole('button', { name: 'Save for later' }));
+		await settle();
+		expect(screen.getByRole('alert').textContent).toBe('Could not save the task: bad command: no agent "x"');
+		expect(field('Title').value).toBe('Fix it');
+		await fireEvent.click(screen.getByRole('button', { name: 'Save for later' }));
+		await settle();
+		expect(api.create.mock.calls.map((c) => c[1])).toEqual(['k1', 'k1']);
+	});
+
+	it('opens with a quick-add line\'s draft and lists what the line could not carry', () => {
+		const draft: Draft = {
+			...emptyDraft(OPTIONS, 'wiki'),
+			title: 'Fix it',
+			agent: 'gpt-sol',
+			effort: 'xhigh',
+			manualSteps: true,
+			relations: [{ kind: 'BLOCKED_BY', task: '12', title: 'Add retry' }]
+		};
+		mount(draft, ['*dooo: no mode or flag "dooo"']);
+		expect(field('Title').value).toBe('Fix it');
+		expect(field<HTMLSelectElement>('Project').value).toBe('wiki');
+		expect(field<HTMLSelectElement>('Agent').value).toBe('gpt-sol');
+		expect(screen.getByRole<HTMLInputElement>('radio', { name: 'xhigh' }).checked).toBe(true);
+		expect(screen.getByRole<HTMLInputElement>('checkbox', { name: 'Manual steps after merge' }).checked).toBe(true);
+		expect(within(screen.getByRole('list', { name: 'Blocked by: picked' })).getByText('#12 Add retry')).toBeTruthy();
+		expect(screen.getByRole('alert').textContent).toContain('*dooo: no mode or flag "dooo"');
+	});
+
+	it('picks relations by title or id, each task once, and removes them', async () => {
+		const { api, created } = mount();
+		await fireEvent.input(field('Title'), { target: { value: 'Fix it' } });
+		await fireEvent.input(field('Parent'), { target: { value: 'retry' } });
+		await settle();
+		const found = within(screen.getByRole('list', { name: 'Parent: matching tasks' })).getAllByRole('button');
+		expect(found.map((b) => b.textContent?.replace(/\s+/g, ' ').trim())).toEqual(['#12 Add retry gordon', '#13 Retry the upload gordon']);
+		await fireEvent.click(found[0]);
+		expect(field('Parent').value).toBe('');
+		// A task already related is not offered again, under any relation.
+		await fireEvent.input(field('Blocked by'), { target: { value: 'retry' } });
+		await settle();
+		await fireEvent.keyDown(field('Blocked by'), { key: 'Enter' });
+		expect(within(screen.getByRole('list', { name: 'Blocked by: picked' })).getByText('#13 Retry the upload')).toBeTruthy();
+		// An id the recent tasks lack is read on its own.
+		await fireEvent.input(field('Related'), { target: { value: '#99' } });
+		await settle();
+		await fireEvent.click(screen.getByRole('button', { name: /#99\s+An old one/ }));
+		await fireEvent.input(field('Related'), { target: { value: 'nothing like it' } });
+		await settle();
+		expect(screen.getByText('No task matches.')).toBeTruthy();
+		expect(api.tasks).toHaveBeenCalledTimes(1);
+		await fireEvent.click(screen.getByRole('button', { name: 'Remove blocked by #13' }));
+		await fireEvent.click(screen.getByRole('button', { name: 'Save for later' }));
+		await settle();
+		expect(created[0].draft.relations).toEqual([
+			{ kind: 'PARENT', task: '12', title: 'Add retry' },
+			{ kind: 'RELATED', task: '99', title: 'An old one' }
+		]);
+	});
+
+	it('says so when the tasks cannot be read, and reads them again on the next search', async () => {
+		const { api } = mount();
+		api.tasks.mockRejectedValueOnce(new Error('database unavailable'));
+		await fireEvent.input(field('Parent'), { target: { value: 'retry' } });
+		await settle();
+		expect(screen.getByRole('alert').textContent).toBe('Could not read the tasks: database unavailable');
+		await fireEvent.input(field('Parent'), { target: { value: 'retry ' } });
+		await settle();
+		expect(screen.getByRole('list', { name: 'Parent: matching tasks' })).toBeTruthy();
+	});
+
+	it('takes no relation past the API\'s bound', () => {
+		const relations = Array.from({ length: MAX_RELATIONS }, (_, i) => ({ kind: 'RELATED' as const, task: String(i + 100), title: 'T' }));
+		mount({ ...emptyDraft(OPTIONS, 'gordon'), relations });
+		expect(field('Parent').disabled).toBe(true);
+		expect(field('Related').getAttribute('placeholder')).toBe('No more relations fit');
+	});
+});

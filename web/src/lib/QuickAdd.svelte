@@ -1,0 +1,322 @@
+<script lang="ts">
+	import { onMount } from 'svelte';
+	import { modeLabel } from './inbox';
+	import {
+		createdMessage,
+		draftOf,
+		emptyDraft,
+		failure,
+		flagged,
+		lineBytes,
+		lineProblems,
+		MAX_LINE_BYTES,
+		PARSE_DELAY_MS,
+		withoutChip,
+		type Chip,
+		type CreateReceipt,
+		type Draft,
+		type NewTaskProject,
+		type QuickAdd
+	} from './newtask';
+
+	interface Props {
+		options: NewTaskProject[];
+		/** The project of a line without a +project. */
+		project: string | null;
+		parse: (line: string, project: string | null) => Promise<QuickAdd>;
+		create: (draft: Draft, key: string, send: boolean) => Promise<CreateReceipt>;
+		/** A fresh idempotency key for each task. */
+		newKey: () => string;
+		/** Tab: the full form, with the line's draft and what it could not carry. */
+		onform: (draft: Draft, notCarried: string[]) => void;
+		oncreated?: (project: string) => void;
+		parseDelayMs?: number;
+	}
+
+	let { options, project, parse, create, newKey, onform, oncreated, parseDelayMs = PARSE_DELAY_MS }: Props = $props();
+
+	const uid = $props.id();
+	let line = $state('');
+	let parsed = $state<QuickAdd | undefined>();
+	let error = $state<string | undefined>();
+	let notice = $state<string | undefined>();
+	let busy = $state(false);
+	/** The task's idempotency key, kept until it is stored. */
+	let key: string | undefined;
+	let timer: ReturnType<typeof setTimeout> | undefined;
+	let input: HTMLInputElement;
+
+	const tooLong = $derived(lineBytes(line) > MAX_LINE_BYTES);
+	/** The parse of the line as it reads now; an older one is shown until the new one arrives. */
+	const current = $derived(parsed?.line === line);
+	const summary = $derived(parsed && parsed.project ? summaryOf(parsed) : '');
+
+	function summaryOf(p: QuickAdd): string {
+		const parts = [p.project, p.agent ?? 'no agent', p.mode ? modeLabel(p.mode) : '', p.effort ?? ''];
+		return parts.filter((s) => s !== '' && s !== null).join(' · ');
+	}
+
+	/** The parse of the line as it reads now, read when the one held is of
+	 * an older line; undefined when it cannot be read, or the line changed
+	 * while it was. */
+	async function fresh(): Promise<QuickAdd | undefined> {
+		clearTimeout(timer);
+		const of = line;
+		if (parsed?.line === of) {
+			return parsed;
+		}
+		if (of.trim() === '' || lineBytes(of) > MAX_LINE_BYTES) {
+			parsed = undefined;
+			return undefined;
+		}
+		try {
+			const p = await parse(of, project);
+			if (p.line !== line) {
+				return undefined;
+			}
+			parsed = p;
+			error = undefined;
+			return p;
+		} catch (e) {
+			error = `Could not read the line: ${failure(e)}`;
+			return undefined;
+		}
+	}
+
+	function edited() {
+		notice = undefined;
+		clearTimeout(timer);
+		timer = setTimeout(() => void fresh(), parseDelayMs);
+	}
+
+	/** Makes the chip's token plain text again: the word stays in the title. */
+	async function remove(index: number, chip: Chip) {
+		const p = await fresh();
+		const now = p?.chips[index];
+		if (!p || !now || now.text !== chip.text) {
+			return;
+		}
+		line = withoutChip(line, now);
+		input.focus();
+		await fresh();
+	}
+
+	/** Enter saves the line's task for later; with send, its first message follows. */
+	async function submit(send: boolean) {
+		if (busy || line.trim() === '') {
+			return;
+		}
+		busy = true;
+		notice = undefined;
+		try {
+			const p = await fresh();
+			if (!p) {
+				error ??= tooLong ? 'The line is too long.' : 'The line changed while it was read: try again.';
+				return;
+			}
+			if (!p.ok) {
+				error = `Not saved. ${lineProblems(p).join('; ')}`;
+				return;
+			}
+			const draft = draftOf(p, options);
+			key ??= newKey();
+			const receipt = await create(draft, key, send);
+			notice = createdMessage(draft.title, draft.project, send, receipt.duplicate);
+			error = undefined;
+			line = '';
+			parsed = undefined;
+			key = undefined;
+			oncreated?.(draft.project);
+		} catch (e) {
+			error = `Could not save the task: ${failure(e)}`;
+		} finally {
+			busy = false;
+		}
+	}
+
+	/** Tab: the full form with what the line says. A token that names
+	 * nothing is listed there, never carried as text nor dropped unsaid. */
+	async function openForm() {
+		if (line.trim() === '') {
+			onform(emptyDraft(options, project), []);
+			return;
+		}
+		const p = await fresh();
+		if (p) {
+			onform(draftOf(p, options), flagged(p));
+			return;
+		}
+		const draft = emptyDraft(options, project);
+		onform({ ...draft, title: line.trim() }, ['The line could not be read: its tokens are in the title as text.']);
+	}
+
+	function keydown(e: KeyboardEvent) {
+		if (e.isComposing) {
+			return;
+		}
+		if (e.key === 'Enter') {
+			e.preventDefault();
+			void submit(e.ctrlKey || e.metaKey);
+		} else if (e.key === 'Tab' && !e.shiftKey && !e.ctrlKey && !e.metaKey && !e.altKey) {
+			e.preventDefault();
+			void openForm();
+		}
+	}
+
+	onMount(() => {
+		input.focus();
+		return () => clearTimeout(timer);
+	});
+</script>
+
+<div class="quick-add">
+	{#if parsed && parsed.chips.length > 0}
+		<ul class="chips" aria-label="Recognized in the line">
+			{#each parsed.chips as chip, i (`${chip.start}:${chip.text}`)}
+				<li class={['chip', chip.error ? 'danger' : 'info']}>
+					<span class="token">{chip.text}</span>
+					{#if chip.detail}<span class="detail">{chip.detail}</span>{/if}
+					{#if chip.error}<span class="why">{chip.error}</span>{/if}
+					<button
+						type="button"
+						class="remove"
+						aria-label={`Remove ${chip.text}: keep it as text`}
+						disabled={busy}
+						onclick={() => remove(i, chip)}>×</button
+					>
+				</li>
+			{/each}
+		</ul>
+	{/if}
+	<label class="label" for={`${uid}-line`}>Quick add</label>
+	<input
+		bind:this={input}
+		bind:value={line}
+		id={`${uid}-line`}
+		class="line"
+		type="text"
+		autocomplete="off"
+		spellcheck="false"
+		placeholder="Fix the flaky retry +gordon @claude-opus *do !high #12"
+		aria-describedby={`${uid}-hint`}
+		aria-invalid={parsed && current && !parsed.ok ? 'true' : undefined}
+		oninput={edited}
+		onkeydown={keydown}
+	/>
+	<div class="reading" aria-live="polite">
+		{#if tooLong}
+			<p class="problem">The line is over {MAX_LINE_BYTES} bytes: open the full form (Tab) for a longer text.</p>
+		{:else if parsed}
+			<p class="preview">
+				<span class="title">{parsed.title === '' ? 'No title yet' : parsed.title}</span>
+				{#if summary}<span class="fields">{summary}</span>{/if}
+			</p>
+			{#each parsed.problems as problem (problem)}
+				<p class="problem">{problem}</p>
+			{/each}
+		{/if}
+	</div>
+	{#if error}
+		<p class="error" role="alert">{error}</p>
+	{/if}
+	{#if notice}
+		<p class="notice" role="status">{notice}</p>
+	{/if}
+	<p class="hint" id={`${uid}-hint`}>
+		<kbd>Enter</kbd> saves for later, <kbd>Ctrl</kbd>+<kbd>Enter</kbd> asks now, <kbd>Tab</kbd> opens the full form.
+		Tokens: <code>+project</code> <code>@agent</code> <code>*mode</code> or <code>*local</code>
+		<code>!effort</code> <code>#task</code> (<code>#parent:12</code>, <code>#blocked:12</code>); write
+		<code>\@word</code> or <code>"@word"</code> for plain text.
+	</p>
+</div>
+
+<style>
+	.quick-add {
+		display: flex;
+		flex-direction: column;
+		gap: var(--space-2);
+	}
+	.label {
+		font-size: var(--font-size-sm);
+		font-weight: 600;
+	}
+	.line {
+		padding: var(--space-2) var(--space-3);
+		font-size: var(--font-size-lg);
+	}
+	.line[aria-invalid='true'] {
+		border-color: var(--color-danger);
+	}
+	.chips {
+		display: flex;
+		flex-wrap: wrap;
+		gap: var(--space-1) var(--space-2);
+		list-style: none;
+		margin: 0;
+		padding: 0;
+	}
+	.chips li {
+		display: inline-flex;
+		align-items: center;
+		gap: var(--space-1);
+	}
+	.token {
+		font-family: var(--font-mono);
+	}
+	.detail,
+	.why {
+		font-size: var(--font-size-xs);
+	}
+	.why {
+		font-weight: 600;
+	}
+	.remove {
+		padding: 0 var(--space-1);
+		border: none;
+		border-radius: var(--radius-pill);
+		background: none;
+		color: inherit;
+		line-height: 1;
+	}
+	.reading {
+		min-height: var(--space-6);
+	}
+	.preview,
+	.problem,
+	.hint,
+	.error,
+	.notice {
+		margin: 0;
+	}
+	.preview {
+		display: flex;
+		flex-wrap: wrap;
+		gap: var(--space-1) var(--space-3);
+		align-items: baseline;
+	}
+	.title {
+		font-weight: 600;
+	}
+	.fields,
+	.hint {
+		color: var(--color-muted);
+		font-size: var(--font-size-sm);
+	}
+	.problem {
+		color: var(--color-danger);
+		font-size: var(--font-size-sm);
+	}
+	.error,
+	.notice {
+		padding: var(--space-2) var(--space-4);
+		border-radius: var(--radius-sm);
+	}
+	.error {
+		color: var(--color-danger);
+		background: var(--color-danger-bg);
+	}
+	.notice {
+		color: var(--color-info);
+		background: var(--color-info-bg);
+	}
+</style>
