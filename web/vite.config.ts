@@ -19,8 +19,8 @@ export default defineConfig({
 	resolve: process.env.VITEST ? { conditions: ['browser'] } : undefined,
 	test: {
 		environment: 'jsdom',
-		// Unmounts each test's components after it.
-		setupFiles: ['@testing-library/svelte/vitest'],
+		// Unmounts each test's components after it; stands in for the observers jsdom lacks.
+		setupFiles: ['@testing-library/svelte/vitest', 'src/test-setup.ts'],
 		include: ['src/**/*.test.ts', 'scripts/**/*.test.ts']
 	}
 });

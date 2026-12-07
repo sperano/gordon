@@ -1,0 +1,72 @@
+// Vikunja's comment HTML, made safe to show: parsed in an inert document
+// (DOMParser runs no script and loads nothing) and rebuilt from an
+// allowlist of elements, keeping only http(s) and mailto links. The page
+// renders the result as elements, never as markup.
+
+export type HtmlNode =
+	| { type: 'text'; text: string }
+	| { type: 'element'; tag: string; href?: string; children: HtmlNode[] };
+
+/** The elements kept; any other is replaced by its children (its text stays). */
+const KEPT = new Set([
+	'p', 'br', 'strong', 'b', 'em', 'i', 'u', 's', 'del', 'code', 'pre', 'blockquote', 'ul', 'ol', 'li',
+	'a', 'h1', 'h2', 'h3', 'h4', 'h5', 'h6', 'hr', 'table', 'thead', 'tbody', 'tr', 'th', 'td'
+]);
+
+/** The elements dropped with everything inside them. */
+const DROPPED = new Set(['script', 'style', 'template', 'iframe', 'object', 'embed', 'noscript', 'svg', 'math']);
+
+/** Headings in a comment sit below the page's: h1 shows as h4. */
+const HEADING_OFFSET = 3;
+const MAX_HEADING = 6;
+const HEADING = /^h([1-6])$/;
+
+/** The deepest nesting kept: deeper content is flattened to its text. */
+export const MAX_DEPTH = 32;
+
+const SAFE_URL = /^(?:https?:|mailto:)/i;
+
+/** The safe nodes of an HTML fragment. */
+export function sanitize(html: string): HtmlNode[] {
+	const doc = new DOMParser().parseFromString(html, 'text/html');
+	return convert(doc.body.childNodes, 0);
+}
+
+function convert(nodes: NodeListOf<ChildNode>, depth: number): HtmlNode[] {
+	const out: HtmlNode[] = [];
+	for (const node of nodes) {
+		if (node.nodeType === Node.TEXT_NODE) {
+			out.push({ type: 'text', text: node.textContent ?? '' });
+		} else if (node.nodeType === Node.ELEMENT_NODE) {
+			out.push(...element(node as Element, depth));
+		}
+	}
+	return out;
+}
+
+function element(el: Element, depth: number): HtmlNode[] {
+	const tag = el.tagName.toLowerCase();
+	if (DROPPED.has(tag)) {
+		return [];
+	}
+	if (depth >= MAX_DEPTH) {
+		return [{ type: 'text', text: el.textContent ?? '' }];
+	}
+	const children = convert(el.childNodes, depth + 1);
+	if (tag === 'img') {
+		const alt = el.getAttribute('alt');
+		return alt ? [{ type: 'text', text: `[${alt}]` }] : [];
+	}
+	if (!KEPT.has(tag)) {
+		return children;
+	}
+	const heading = HEADING.exec(tag);
+	if (heading) {
+		return [{ type: 'element', tag: `h${Math.min(MAX_HEADING, Number(heading[1]) + HEADING_OFFSET)}`, children }];
+	}
+	if (tag === 'a') {
+		const href = el.getAttribute('href')?.trim() ?? '';
+		return SAFE_URL.test(href) ? [{ type: 'element', tag, href, children }] : children;
+	}
+	return [{ type: 'element', tag, children }];
+}

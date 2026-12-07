@@ -1,0 +1,268 @@
+// The task thread page's data: the web API's task query (the task, its
+// relations, pull requests, runs, siblings, stored run streams and its
+// whole transcript) and the stored events of a finished run, page by page.
+import { graphql, type Fetch } from './api';
+import type { TaskMode } from './inbox';
+import type { RunStreamData } from '../run/lib/stored';
+
+/** The most entries or events one read returns: the API's bound. */
+export const PAGE_LIMIT = 1000;
+
+const SUMMARY = 'id vikunjaId project title status mode agent effort local manualSteps createdAt updatedAt';
+
+/** The task's fields and what changes around its thread as it goes. */
+const SIDE_FIELDS = `${SUMMARY}
+    relations {
+      parents { ...Related }
+      subtasks { ...Related }
+      blockedBy { ...Related }
+      blocking { ...Related }
+      related { ...Related }
+    }
+    siblings { ...Related }
+    pullRequests { repository number url }
+    runs { name family agent state phase generation createdAt updatedAt }
+    runStreams { taskUid runName run attempts events dropped sourceDropped ended createdAt updatedAt }`;
+
+const RELATED_FRAGMENT = 'fragment Related on TaskSummary { id vikunjaId project title status }';
+
+export const TASK_QUERY = `query Task($id: ID!) {
+  task(id: $id) {
+    ${SIDE_FIELDS}
+    transcript(limit: ${PAGE_LIMIT}) {
+      entries { id at source kind author detail ref body }
+      next
+    }
+  }
+}
+${RELATED_FRAGMENT}`;
+
+export const TRANSCRIPT_QUERY = `query Transcript($id: ID!, $after: ID) {
+  task(id: $id) {
+    transcript(after: $after, limit: ${PAGE_LIMIT}) {
+      entries { id at source kind author detail ref body }
+      next
+    }
+  }
+}`;
+
+/** What changes around the thread as it goes: read again after a run, PR or subtask event. */
+export const SIDE_QUERY = `query TaskSide($id: ID!) {
+  task(id: $id) {
+    ${SIDE_FIELDS}
+  }
+}
+${RELATED_FRAGMENT}`;
+
+export const RUN_EVENTS_QUERY = `query RunEvents($uid: String!, $after: ID) {
+  runEvents(taskUid: $uid, after: $after, limit: ${PAGE_LIMIT}) {
+    events { pos event }
+    next
+  }
+}`;
+
+/** The most transcript entries the page reads: five full pages. */
+export const MAX_ENTRIES = 5 * PAGE_LIMIT;
+
+export type TaskStatus = 'BACKLOG' | 'QUEUED' | 'RUNNING' | 'WAITING_ON_YOU' | 'REVIEW' | 'DONE' | 'WONT_DO';
+
+export interface TaskSummary {
+	id: string;
+	vikunjaId: number;
+	project: string;
+	title: string;
+	status: TaskStatus;
+	mode: TaskMode;
+	agent: string | null;
+	effort: string | null;
+	local: boolean;
+	manualSteps: boolean;
+	createdAt: string;
+	updatedAt: string;
+}
+
+export type RelatedTask = Pick<TaskSummary, 'id' | 'vikunjaId' | 'project' | 'title' | 'status'>;
+
+export interface Relations {
+	parents: RelatedTask[];
+	subtasks: RelatedTask[];
+	blockedBy: RelatedTask[];
+	blocking: RelatedTask[];
+	related: RelatedTask[];
+}
+
+export interface PullRequest {
+	repository: string;
+	number: number;
+	url: string;
+}
+
+export interface RunSummary {
+	name: string;
+	family: string;
+	agent: string | null;
+	state: string;
+	phase: string | null;
+	generation: number;
+	createdAt: string;
+	updatedAt: string;
+}
+
+export interface Entry {
+	id: string;
+	at: string;
+	source: string;
+	kind: string;
+	author: string;
+	detail: string;
+	ref: string;
+	body: string;
+}
+
+export interface Thread {
+	task: TaskSummary;
+	relations: Relations;
+	siblings: RelatedTask[];
+	pullRequests: PullRequest[];
+	runs: RunSummary[];
+	runStreams: RunStreamData[];
+	entries: Entry[];
+	/** Whether the transcript holds more than MAX_ENTRIES: the oldest are shown. */
+	truncated: boolean;
+}
+
+interface TranscriptPage {
+	entries: Entry[];
+	next: string | null;
+}
+
+type TaskAnswer = { task: (TaskSummary & Omit<Thread, 'task' | 'entries' | 'truncated'> & { transcript: TranscriptPage }) | null };
+
+/** Reads task id's thread, every transcript page up to MAX_ENTRIES; null for no such task. */
+export async function loadThread(fetchFn: Fetch, id: string): Promise<Thread | null> {
+	const answer = await graphql<TaskAnswer>(fetchFn, TASK_QUERY, { id });
+	if (!answer.task) {
+		return null;
+	}
+	const { relations, siblings, pullRequests, runs, runStreams, transcript, ...task } = answer.task;
+	const entries = [...transcript.entries];
+	let next = transcript.next;
+	while (next !== null && entries.length < MAX_ENTRIES) {
+		const page = await graphql<{ task: { transcript: TranscriptPage } | null }>(fetchFn, TRANSCRIPT_QUERY, {
+			id,
+			after: next
+		});
+		if (!page.task) {
+			return null;
+		}
+		entries.push(...page.task.transcript.entries);
+		next = page.task.transcript.next;
+	}
+	return { task, relations, siblings, pullRequests, runs, runStreams, entries, truncated: next !== null };
+}
+
+/** The thread less its transcript. */
+export type ThreadSide = Omit<Thread, 'entries' | 'truncated'>;
+
+/** Reads what changes around task id's thread; null for no such task. */
+export async function loadSide(fetchFn: Fetch, id: string): Promise<ThreadSide | null> {
+	const answer = await graphql<{ task: (TaskSummary & Omit<ThreadSide, 'task'>) | null }>(fetchFn, SIDE_QUERY, {
+		id
+	});
+	if (!answer.task) {
+		return null;
+	}
+	const { relations, siblings, pullRequests, runs, runStreams, ...task } = answer.task;
+	return { task, relations, siblings, pullRequests, runs, runStreams };
+}
+
+export interface RunEventPage {
+	events: { pos: string; event: string }[];
+	next: string | null;
+}
+
+/** Reads a page of run stream uid's stored events after position after (0: from the first). */
+export async function loadRunEvents(fetchFn: Fetch, uid: string, after: number): Promise<RunEventPage> {
+	const answer = await graphql<{ runEvents: RunEventPage }>(fetchFn, RUN_EVENTS_QUERY, {
+		uid,
+		after: after > 0 ? String(after) : null
+	});
+	return answer.runEvents;
+}
+
+/** Who has to act next, by status: the "ball" of the page's header. */
+export interface Ball {
+	holder: 'agent' | 'gordon' | 'you' | 'nobody';
+	label: string;
+}
+
+export function ballOf(status: TaskStatus): Ball {
+	switch (status) {
+		case 'RUNNING':
+			return { holder: 'agent', label: 'ball: agent' };
+		case 'QUEUED':
+			return { holder: 'gordon', label: 'ball: Gordon (queued)' };
+		case 'WAITING_ON_YOU':
+			return { holder: 'you', label: 'ball: you' };
+		case 'REVIEW':
+			return { holder: 'you', label: 'ball: you (review)' };
+		case 'BACKLOG':
+			return { holder: 'nobody', label: 'ball: nobody (not started)' };
+		case 'DONE':
+		case 'WONT_DO':
+			return { holder: 'nobody', label: 'ball: nobody (closed)' };
+	}
+}
+
+/** A status as the page writes it: WAITING_ON_YOU is waiting on you. */
+export function statusLabel(status: TaskStatus): string {
+	return status === 'WONT_DO' ? "won't do" : status.toLowerCase().replaceAll('_', ' ');
+}
+
+/** A status's colour token suffix (app.css --color-status-*). */
+export function statusTone(status: TaskStatus): string {
+	return status.toLowerCase().replaceAll('_', '-');
+}
+
+/** One row of the thread: an entry, or a run's output where it started. */
+export type ThreadItem = { kind: 'entry'; entry: Entry } | { kind: 'run'; uid: string };
+
+/** The transcript's run_event detail of a run that started. */
+export const RUN_STARTED = 'started';
+
+/**
+ * The thread in order: each entry, and each run stream right after the
+ * entry of its run's start (a run_event entry whose ref is the run's name
+ * and whose detail is "started"; the n-th stream of a name after its
+ * n-th start). A stream whose start is not in the transcript follows
+ * every entry, oldest first.
+ */
+export function placeRuns(entries: Entry[], streams: Pick<RunStreamData, 'taskUid' | 'runName'>[]): ThreadItem[] {
+	const pending = new Map<string, string[]>();
+	for (const s of streams) {
+		pending.set(s.runName, [...(pending.get(s.runName) ?? []), s.taskUid]);
+	}
+	const items: ThreadItem[] = [];
+	for (const entry of entries) {
+		items.push({ kind: 'entry', entry });
+		if (entry.kind !== 'run_event' || entry.detail !== RUN_STARTED) {
+			continue;
+		}
+		const uid = pending.get(entry.ref)?.shift();
+		if (uid !== undefined) {
+			items.push({ kind: 'run', uid });
+		}
+	}
+	const placed = new Set(items.flatMap((i) => (i.kind === 'run' ? [i.uid] : [])));
+	for (const s of streams) {
+		if (!placed.has(s.taskUid)) {
+			items.push({ kind: 'run', uid: s.taskUid });
+		}
+	}
+	return items;
+}
+
+/** The thread page of a task (the app's route; see route.ts). */
+export function threadHref(id: string): string {
+	return `/tasks/${encodeURIComponent(id)}`;
+}

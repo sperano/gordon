@@ -1,0 +1,51 @@
+import { describe, expect, it } from 'vitest';
+import { MAX_DEPTH, sanitize, type HtmlNode } from './html';
+
+const text = (t: string): HtmlNode => ({ type: 'text', text: t });
+
+describe('sanitize', () => {
+	it('keeps the allowed elements and their text', () => {
+		expect(sanitize('<p>go <strong>now</strong><br>ok</p>')).toEqual([
+			{
+				type: 'element',
+				tag: 'p',
+				children: [text('go '), { type: 'element', tag: 'strong', children: [text('now')] }, { type: 'element', tag: 'br', children: [] }, text('ok')]
+			}
+		]);
+	});
+
+	it('drops scripts and styles with their content, and unwraps other elements', () => {
+		expect(sanitize('<script>alert(1)</script><style>p{}</style><span class="x" onclick="evil()">kept</span>')).toEqual([
+			text('kept')
+		]);
+	});
+
+	it('keeps only http, https and mailto links', () => {
+		expect(sanitize('<a href="https://example.com/x">a</a><a href="javascript:alert(1)">b</a><a href=" mailto:e@x ">c</a><a>d</a>')).toEqual([
+			{ type: 'element', tag: 'a', href: 'https://example.com/x', children: [text('a')] },
+			text('b'),
+			{ type: 'element', tag: 'a', href: 'mailto:e@x', children: [text('c')] },
+			text('d')
+		]);
+	});
+
+	it('shows an image as its alt text, or not at all', () => {
+		expect(sanitize('<img src="https://x/a.png" alt="graph"><img src="https://x/b.png">')).toEqual([text('[graph]')]);
+	});
+
+	it('moves headings below the page headings', () => {
+		expect(sanitize('<h1>a</h1><h3>b</h3>').map((n) => (n.type === 'element' ? n.tag : ''))).toEqual(['h4', 'h6']);
+	});
+
+	it('flattens what is nested deeper than the bound to its text', () => {
+		const html = '<blockquote>'.repeat(MAX_DEPTH + 2) + 'deep' + '</blockquote>'.repeat(MAX_DEPTH + 2);
+		let node = sanitize(html)[0];
+		let depth = 0;
+		while (node.type === 'element') {
+			node = node.children[0];
+			depth++;
+		}
+		expect(depth).toBe(MAX_DEPTH);
+		expect(node).toEqual(text('deep'));
+	});
+});

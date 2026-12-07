@@ -94,6 +94,10 @@ const PAIRS: [string, string, number][] = [
 	...['bg', 'surface', 'surface-sunken', 'hover'].map((bg): [string, string, number] => ['muted', bg, TEXT]),
 	['link', 'bg', TEXT],
 	['link', 'surface', TEXT],
+	// A user message of a run's conversation.
+	['fg', 'info-bg', TEXT],
+	['muted', 'info-bg', TEXT],
+	['link', 'info-bg', TEXT],
 	['on-accent', 'accent', TEXT],
 	['accent', 'surface', GRAPHIC],
 	['control-border', 'surface', GRAPHIC],
