@@ -111,11 +111,11 @@ func (a *API) putSettings(ctx context.Context, w http.ResponseWriter, r *http.Re
 	p := store.ProjectSettings{Project: name, DefaultAgent: *edit.DefaultAgent,
 		DefaultMode: store.TaskMode(*edit.DefaultMode), DefaultEffort: *edit.DefaultEffort,
 		Reviewers: *edit.Reviewers, ConcurrencySlots: *edit.ConcurrencySlots, UpdatedBy: Caller(r.Context())}
-	if err := settings.Validate(a.settings.Routing, p); err != nil {
+	got, err := settings.Apply(ctx, a.settings.Routing, p, a.settings.Store.UpdateProjectSettings)
+	if errors.Is(err, settings.ErrInvalid) {
 		writeJSON(w, http.StatusBadRequest, Error{Error: err.Error()})
 		return
 	}
-	got, err := a.settings.Store.UpdateProjectSettings(ctx, p)
 	writeSettings(w, got, err)
 }
 
