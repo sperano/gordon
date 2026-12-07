@@ -21,8 +21,7 @@ func runEventsConfig(t *testing.T) config.Worker {
 	}
 	return config.Worker{ID: "w1", LeaseTTL: 2 * time.Minute,
 		Kelos:     &config.Kelos{APIURL: "https://kubernetes.example", TokenFile: token},
-		Lifecycle: config.Lifecycle{LucarneCluster: "hollingsworth"},
-		RunEvents: config.RunEvents{On: true, Followers: 3, Retention: time.Hour}}
+		RunEvents: config.RunEvents{On: true, Cluster: "hollingsworth", Followers: 3, Retention: time.Hour}}
 }
 
 // TestRunEventsReadThePodsWhenOn: no follower while the run events are
@@ -67,7 +66,7 @@ func TestRunEventsRefusals(t *testing.T) {
 		t.Fatalf("runEvents = %v, want the CA file refused", err)
 	}
 	cfg = runEventsConfig(t)
-	cfg.Lifecycle.LucarneCluster = "Not A Label"
+	cfg.RunEvents.Cluster = "Not A Label"
 	if _, _, err := runEvents(cfg, &store.Store{}, metrics.New(), discardLog()); err == nil ||
 		!strings.HasPrefix(err.Error(), "run events: kube: config: ") {
 		t.Fatalf("runEvents = %v, want the cluster refused", err)

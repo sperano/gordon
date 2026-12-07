@@ -15,8 +15,9 @@ type PRFailedInfo struct {
 	Conflict bool
 	// Namespace is the Kelos namespace the retry's delete names.
 	Namespace string
-	// RunURL is the run's Lucarne link, set only on a private repository.
-	RunURL string
+	// TaskURL is the task's page in Gordon's web app, set only on a
+	// private repository.
+	TaskURL string
 }
 
 // PRFailedText is a failed PR follow-up's or conflict run's notice on its
@@ -30,8 +31,8 @@ func PRFailedText(f PRFailedInfo) string {
 		fmt.Fprintf(&b, "\n\nTHE LAST WORD: %s", mdCode(msg))
 	}
 	fmt.Fprintf(&b, "\n\n%s. TO RETRY: %s.", agentVerdict, prRetry(f))
-	if f.RunURL != "" {
-		fmt.Fprintf(&b, "\n\nTHE RUN IS ON [LUCARNE](%s). %s", f.RunURL, lucarneSignIn)
+	if f.TaskURL != "" {
+		fmt.Fprintf(&b, "\n\n%s [%s](%s). %s", taskOn, taskPlace, f.TaskURL, signIn)
 	}
 	b.WriteString("\n\n" + setbackCloser)
 	return b.String()

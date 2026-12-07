@@ -86,7 +86,7 @@ func vikunjaExecutor(cfg config.Worker, s *store.Store, k *kelos.Client, autoAss
 		Policy: cfg.Routing.Policy, Agents: agentUsers(cfg), AutoAssignUsers: autoAssignUsers,
 		Runs: s, Lock: s, Notices: s, Tasks: s, Namespace: route.KelosNamespace,
 		MaxRestarts: cfg.Restart.Max, Ntfy: ntfy(cfg),
-		Links: links(cfg), VerboseStart: cfg.Lifecycle.VerboseStart,
+		Links: links(cfg, s), VerboseStart: cfg.Lifecycle.VerboseStart,
 		PushTasks: cfg.Routing.PushTasks, LabelMissing: missing, Starts: s,
 		MajorTasks: cfg.Routing.MajorTasks, PRs: prs,
 	}
@@ -96,11 +96,9 @@ func vikunjaExecutor(cfg config.Worker, s *store.Store, k *kelos.Client, autoAss
 	return ex
 }
 
-// links are the notices' Lucarne and Sillage links.
-func links(cfg config.Worker) lifecycle.Links {
-	l := cfg.Lifecycle
-	return lifecycle.Links{Lucarne: l.LucarneURL, Cluster: l.LucarneCluster, Namespace: route.KelosNamespace,
-		Sillage: l.SillageURL, VikunjaWeb: cfg.Routing.Policy.VikunjaWebURL}
+// links make the notices' links to the task's page in the web app.
+func links(cfg config.Worker, tasks lifecycle.TaskIDs) lifecycle.Links {
+	return lifecycle.Links{Web: cfg.Lifecycle.WebURL, Tasks: tasks}
 }
 
 func resolveAutoAssignUsers(ctx context.Context, cfg config.Worker) (map[int64]int64, error) {

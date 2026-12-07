@@ -12,7 +12,7 @@ func TestLifecycleDefaults(t *testing.T) {
 		t.Fatal(err)
 	}
 	l := c.Lifecycle
-	if l.WriteTokenFile == "" || l.TaskSyncInterval != 0 || l.LucarneURL != "" || l.SillageURL != "" || l.VerboseStart {
+	if l.WriteTokenFile == "" || l.TaskSyncInterval != 0 || l.WebURL != "" || l.VerboseStart {
 		t.Fatalf("lifecycle defaults %+v: the writer, no task sync", l)
 	}
 }
@@ -22,17 +22,14 @@ func TestLifecycleOverrides(t *testing.T) {
 	env["GORDON_VIKUNJA_WRITE_TOKEN_FILE"] = file(t, "w", "wtoken\n")
 	writeTokenFile := env["GORDON_VIKUNJA_WRITE_TOKEN_FILE"]
 	env["GORDON_VIKUNJA_RECONCILE_INTERVAL"] = "5m"
-	env["GORDON_LUCARNE_URL"] = "https://lucarne.example/"
-	env["GORDON_LUCARNE_CLUSTER"] = "hollingsworth"
-	env["GORDON_SILLAGE_URL"] = "https://sillage.example"
+	env["GORDON_WEB_URL"] = "https://gordon.example/"
 	c, err := LoadWorker(envOf(env))
 	if err != nil {
 		t.Fatal(err)
 	}
 	l := c.Lifecycle
 	if l.WriteTokenFile != writeTokenFile || l.TaskSyncInterval != 5*time.Minute ||
-		l.LucarneURL != "https://lucarne.example" || l.LucarneCluster != "hollingsworth" ||
-		l.SillageURL != "https://sillage.example" {
+		l.WebURL != "https://gordon.example" {
 		t.Fatalf("lifecycle overrides %+v", l)
 	}
 	if !strings.Contains(c.String(), "vikunja_writer=true task_sync=5m0s") || strings.Contains(c.String(), "wtoken") {
@@ -63,7 +60,7 @@ func TestLifecycleRefusals(t *testing.T) {
 			`GORDON_VIKUNJA_RECONCILE_INTERVAL="-1m"`},
 		"bad start notice": {map[string]string{"GORDON_VIKUNJA_START_NOTICE": "loud"},
 			`GORDON_VIKUNJA_START_NOTICE="loud": want "terse" or "verbose"`},
-		"bad lucarne url": {map[string]string{"GORDON_LUCARNE_URL": "lucarne"}, `GORDON_LUCARNE_URL="lucarne"`},
+		"bad web url": {map[string]string{"GORDON_WEB_URL": "gordon"}, `GORDON_WEB_URL="gordon"`},
 		"no writer": {map[string]string{"GORDON_VIKUNJA_WRITE_TOKEN_FILE": ""},
 			"GORDON_VIKUNJA_WRITE_TOKEN_FILE is required: Gordon's Vikunja writes need it"},
 		"no service user": {routingWith(`"vikunja_service_user":""`),

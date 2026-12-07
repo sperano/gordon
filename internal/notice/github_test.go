@@ -26,17 +26,15 @@ func githubTexts(t *testing.T) map[string]string {
 
 func TestGitHubTextsGolden(t *testing.T) {
 	want := githubTexts(t)
-	sillage := SillagePRURL("https://sillage.example/", "https://github.com/sperano/gordon/pull/12")
 	got := map[string]string{
 		"start_full": PRStartText(PRStartInfo{Task: "pr-followup-gordon-12-r345", Model: "claude-opus-5-5", Effort: "high",
-			RunURL: "https://lucarne.example/runs/c/kelos-agents/uid-1", ActivityURL: sillage}),
+			TaskURL: "https://gordon.example/tasks/41"}),
 		"start_bare":       PRStartText(PRStartInfo{Task: "pr-followup-gordon-12-c99"}),
 		"start_conflict":   PRStartText(PRStartInfo{Task: "pr-conflict-0123abcd-7-89abcdef-01234567", Model: "m"}),
 		"cap_many":         ReviewCapText([]string{"gordon-cole-ai[bot]", "cubic-dev-ai[bot]"}, 50, "/gordon"),
 		"cap_one":          ReviewCapText([]string{"cubic-dev-ai[bot]"}, 1, "/gordon"),
 		"suggestions_many": SuggestionsCapText(4, "kelos:fix-suggestions", "/gordon"),
 		"suggestions_one":  SuggestionsCapText(1, "kelos:fix-suggestions", "/gordon"),
-		"sillage":          sillage,
 	}
 	if len(got) != len(want) {
 		t.Fatalf("%d texts, the goldens have %d", len(got), len(want))

@@ -17,12 +17,13 @@ const conflictRun = "pr-0123abcd-conflict-4-89abcdef-01234567"
 
 func failedRuns() fakeRuns {
 	r := runs()
-	r[conflictRun] = store.RunInfo{Name: conflictRun, Family: run.PRConflict, TaskUID: "uid-2"}
+	r[conflictRun] = store.RunInfo{Name: conflictRun, Family: run.PRConflict, TaskUID: "uid-2",
+		Identity: run.Identity{Family: run.PRConflict, TaskID: 7}}
 	return r
 }
 
 // TestFailedNotices: a failed PR run's notice quotes its Task's message
-// and links its run only on a private repository, tells a conflict's retry
+// and links its task's page only on a private repository, tells a conflict's retry
 // from a follow-up's, and is posted once.
 func TestFailedNotices(t *testing.T) {
 	message := func(_ context.Context, name string) (string, error) { return "backoff limit of " + name, nil }
@@ -35,7 +36,7 @@ func TestFailedNotices(t *testing.T) {
 		{"public follow-up", runName, false, notice.PRFailedInfo{Task: runName, Trigger: "/gordon", Namespace: "kelos-agents"}},
 		{"private conflict", conflictRun, true, notice.PRFailedInfo{Task: conflictRun, Message: "backoff limit of " + conflictRun,
 			Trigger: "/gordon", Conflict: true, Namespace: "kelos-agents",
-			RunURL: "https://lucarne.example/runs/hollingsworth/kelos-agents/uid-2"}},
+			TaskURL: "https://gordon.example/tasks/43"}},
 	}
 	for _, c := range cases {
 		t.Run(c.name, func(t *testing.T) {
@@ -75,7 +76,7 @@ func TestFailedNoticeWaitsForItsReads(t *testing.T) {
 		t.Fatal(err)
 	}
 	want := notice.PRFailedText(notice.PRFailedInfo{Task: runName, Trigger: "/gordon", Namespace: "kelos-agents",
-		RunURL: "https://lucarne.example/runs/hollingsworth/kelos-agents/uid-1"})
+		TaskURL: "https://gordon.example/tasks/41"})
 	if len(f.comments) != 1 || f.comments[0].Body != want {
 		t.Fatalf("comments %+v, want one %q", f.comments, want)
 	}

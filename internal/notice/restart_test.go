@@ -21,7 +21,7 @@ func TestRestartTextsGolden(t *testing.T) {
 	}
 	cases := map[string]string{
 		"restart_link": RestartText(RestartInfo{Stopped: "vikunja-vigie-claude-opus-12", Restart: "vikunja-vigie-claude-opus-12-retry1",
-			LimitType: "five_hour<x>", Attempt: 1, Max: 3, RunURL: "https://lucarne.example/runs/c/kelos-agents/uid-1"}),
+			LimitType: "five_hour<x>", Attempt: 1, Max: 3, TaskURL: "https://gordon.example/tasks/41"}),
 		"restart_bare": RestartText(RestartInfo{Stopped: "pr-followup-vigie-4-r9-retry1", Restart: "pr-followup-vigie-4-r9-retry2",
 			Attempt: 2, Max: 3}),
 		"gave_up":      GaveUpText("vikunja-vigie-claude-opus-12", "five_hour<x>", 3),

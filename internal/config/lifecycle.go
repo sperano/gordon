@@ -18,10 +18,11 @@ type Lifecycle struct {
 	// from GORDON_VIKUNJA_RECONCILE_INTERVAL, the name of the deleted
 	// Vikunja reconciliation it shared.
 	TaskSyncInterval time.Duration
-	// The start and failure notices' private links.
-	LucarneURL, LucarneCluster, SillageURL string
+	// WebURL is Gordon's web app, whose task pages the start, restart
+	// and failure notices link; "" for no link.
+	WebURL string
 	// VerboseStart posts the full Vikunja start notice instead of the
-	// Task's name alone, linked to its Lucarne run when one is configured.
+	// Task's name alone, linked to the task's page when WebURL is set.
 	VerboseStart bool
 }
 
@@ -34,9 +35,7 @@ const (
 func (r *reader) lifecycle() Lifecycle {
 	l := Lifecycle{WriteTokenFile: r.optionalSecretFile("GORDON_VIKUNJA_WRITE_TOKEN_FILE"),
 		TaskSyncInterval: r.offDuration("GORDON_VIKUNJA_RECONCILE_INTERVAL"),
-		LucarneURL:       r.optionalURL("GORDON_LUCARNE_URL"),
-		LucarneCluster:   r.str("GORDON_LUCARNE_CLUSTER", ""),
-		SillageURL:       r.optionalURL("GORDON_SILLAGE_URL"),
+		WebURL:           r.optionalURL("GORDON_WEB_URL"),
 		VerboseStart:     r.startNotice()}
 	return l
 }

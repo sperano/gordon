@@ -15,6 +15,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/jackc/pgx/v5"
 	"github.com/sperano/gordon/internal/lifecycle"
 	"github.com/sperano/gordon/internal/lifecycle/lifecycletest"
 	"github.com/sperano/gordon/internal/profile"
@@ -268,9 +269,29 @@ func (l *lockCount) WithTargetLock(ctx context.Context, target string, fn func(c
 // attempts recorded.
 var fakeNow = time.Date(2026, 12, 6, 12, 0, 0, 0, time.UTC)
 
+// taskIDs are the Gordon ids of Vikunja tasks; err fails every read.
+type taskIDs struct {
+	ids map[int64]int64
+	err error
+}
+
+func (t taskIDs) TaskByVikunjaID(_ context.Context, vikunjaID int64) (int64, store.TaskRow, error) {
+	if t.err != nil {
+		return 0, store.TaskRow{}, t.err
+	}
+	id, ok := t.ids[vikunjaID]
+	if !ok {
+		return 0, store.TaskRow{}, pgx.ErrNoRows
+	}
+	return id, store.TaskRow{VikunjaID: vikunjaID}, nil
+}
+
+// pages link a web app on which Vikunja tasks 5 and 7 are Gordon's 41
+// and 43.
+var pages = lifecycle.Links{Web: "https://gordon.example", Tasks: taskIDs{ids: map[int64]int64{5: 41, 7: 43}}}
+
 func executor(f *fakeGitHub, runs fakeRuns) (*Executor, *lockCount) {
 	l := &lockCount{}
 	return &Executor{W: f.writer(), Policy: profile.Defaults().Policy, Runs: runs, Lock: l, Notices: lifecycletest.New(fakeNow),
-		Links: lifecycle.Links{Lucarne: "https://lucarne.example", Cluster: "hollingsworth", Namespace: "kelos-agents",
-			Sillage: "https://sillage.example"}}, l
+		Links: pages, Namespace: "kelos-agents"}, l
 }

@@ -11,10 +11,15 @@ const (
 	RestartGaveUp = "restart-gave-up"
 )
 
-// Lucarne's run link sentence (wait_for_blockers.LUCARNE_RUN, LUCARNE_SIGN_IN).
+// The sentence linking a notice to the task's page in Gordon's web app:
+// "THE TASK IS ON GORDON. SIGN IN AND YOU LAND RIGHT ON IT.", the link on
+// taskPlace (or, in a restart notice, on the whole of taskOn and
+// taskPlace). taskLinkName is the full start notice's link.
 const (
-	lucarneRun    = "THE RUN IS ON LUCARNE"
-	lucarneSignIn = "SIGN IN AND YOU LAND RIGHT ON IT."
+	taskOn       = "THE TASK IS ON"
+	taskPlace    = "GORDON"
+	signIn       = "SIGN IN AND YOU LAND RIGHT ON IT."
+	taskLinkName = "gordon"
 )
 
 // RestartInfo is what a limit restart's notice shows.
@@ -25,8 +30,8 @@ type RestartInfo struct {
 	LimitType string
 	// Attempt is this restart's number, of at most Max.
 	Attempt, Max int
-	// RunURL is the restart's Lucarne run, "" for none.
-	RunURL string
+	// TaskURL is the task's page in Gordon's web app, "" for none.
+	TaskURL string
 }
 
 func limitHTML(kind string) string {
@@ -39,8 +44,8 @@ func limitHTML(kind string) string {
 // RestartText is limit_reaper.restarted_comment.
 func RestartText(r RestartInfo) string {
 	watch := ""
-	if r.RunURL != "" {
-		watch = fmt.Sprintf(`<p>WANT TO WATCH? <a href="%s">%s</a>. %s</p>`, escape(r.RunURL), lucarneRun, lucarneSignIn)
+	if r.TaskURL != "" {
+		watch = fmt.Sprintf(`<p>WANT TO WATCH? <a href="%s">%s %s</a>. %s</p>`, escape(r.TaskURL), taskOn, taskPlace, signIn)
 	}
 	return fmt.Sprintf("<p>KELOS TASK %s STOPPED AT THE AGENT'S SUBSCRIPTION LIMIT%s. THE LIMIT HAS RESET. "+
 		"TAKE ANOTHER LOOK, SONNY. IT'S GONNA HAPPEN AGAIN! BACK ON THE CASE AS %s (RESTART %d OF %d).</p>%s",

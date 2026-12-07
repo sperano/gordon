@@ -10,6 +10,7 @@ import (
 	"github.com/sperano/gordon/internal/action"
 	"github.com/sperano/gordon/internal/notice"
 	"github.com/sperano/gordon/internal/run"
+	"github.com/sperano/gordon/internal/store"
 	"github.com/sperano/gordon/internal/worker"
 )
 
@@ -75,9 +76,34 @@ func TestFailedNoticeWaitsForTheMessage(t *testing.T) {
 	}
 }
 
+// pageLinks link the pages of a web app on which task 5 is Gordon's 1005.
+func pageLinks() Links {
+	return Links{Web: "https://gordon.example", Tasks: &fakeRows{status: map[int64]store.TaskStatus{5: store.StatusRunning}}}
+}
+
+// TestFailedNoticeLinksTheTaskPage: the failed notice links its task's
+// page; a failed read of the task row posts nothing (the action retries).
+func TestFailedNoticeLinksTheTaskPage(t *testing.T) {
+	f := newFake(t)
+	f.put(Task{ID: 5, ProjectID: 3})
+	ex := executor(f, startRun())
+	readErr := errors.New("db down")
+	ex.Links = Links{Web: "https://gordon.example", Tasks: &fakeRows{err: readErr}}
+	a := action.Notice(action.VikunjaTask(5), notice.Failed, runName)
+	if err := ex.Execute(ctx, a); !errors.Is(err, readErr) || len(f.comments[5]) != 0 {
+		t.Fatalf("failed read: %v, %d comments", err, len(f.comments[5]))
+	}
+	ex.Links = pageLinks()
+	want := notice.FailedText(notice.FailedInfo{Task: runName, ErrorLabel: ex.Policy.AgentErrorLabel,
+		Namespace: "kelos-agents", TaskURL: "https://gordon.example/tasks/1005"})
+	if err := ex.Execute(ctx, a); err != nil || len(f.comments[5]) != 1 || f.comments[5][0].Comment != want {
+		t.Fatalf("failed notice: %v, %+v; want %q", err, f.comments[5], want)
+	}
+}
+
 // TestRestartNotices: a restart's notice names the Task it restarts (the
 // run's previous attempt) with its limit, the restart's number of the
-// configured maximum and its run link; the gave-up notice names the
+// configured maximum and its task's page; the gave-up notice names the
 // stopped Task. Each is posted once, and the legacy reaper's counts.
 func TestRestartNotices(t *testing.T) {
 	const restarted = "vik-5-gordon-impl-opus-retry2"
@@ -94,7 +120,7 @@ func TestRestartNotices(t *testing.T) {
 	}{
 		{action.Notice(action.VikunjaTask(5), notice.Restart, restarted), notice.RestartText(notice.RestartInfo{
 			Stopped: "vik-5-gordon-impl-opus-retry1", Restart: restarted, LimitType: "weekly", Attempt: 2, Max: 4,
-			RunURL: "https://lucarne.example/runs/c/kelos-agents/uid-7"}), "<!-- kelos:restart task=" + restarted + " -->"},
+			TaskURL: "https://gordon.example/tasks/1005"}), "<!-- kelos:restart task=" + restarted + " -->"},
 		{action.Notice(action.VikunjaTask(5), notice.RestartGaveUp, "vik-5-gordon-impl-opus-retry3"),
 			notice.GaveUpText("vik-5-gordon-impl-opus-retry3", "weekly", 4), "<!-- kelos:restart-gave-up -->"},
 	}
@@ -103,7 +129,7 @@ func TestRestartNotices(t *testing.T) {
 		f.put(Task{ID: 5, ProjectID: 3})
 		ex := executor(f, rs)
 		ex.Limits, ex.MaxRestarts = limits, 4
-		ex.Links = Links{Lucarne: "https://lucarne.example", Cluster: "c", Namespace: "kelos-agents"}
+		ex.Links = pageLinks()
 		for range 2 {
 			if err := ex.Execute(ctx, c.a); err != nil {
 				t.Fatalf("%s: %v", c.a.Value, err)
@@ -178,12 +204,12 @@ func TestDoingUnassignedNotice(t *testing.T) {
 }
 
 // TestStartNoticeStyles: by default the start notice is the Task's name
-// linked to its Lucarne run; VerboseStart posts the full notice, links
+// linked to its task's page; VerboseStart posts the full notice, link
 // and all.
 func TestStartNoticeStyles(t *testing.T) {
-	const run = "https://lucarne.example/runs/hollingsworth/kelos-agents/u-1"
+	const run = "https://gordon.example/tasks/1005"
 	verbose := notice.StartText(notice.StartInfo{Task: runName, Model: "claude-opus-5-5[1m]", Effort: "medium",
-		RunURL: run, ActivityURL: "https://sillage.example/task/vikunja.example/5"})
+		TaskURL: run})
 	cases := map[string]struct {
 		verbose bool
 		want    string
@@ -197,8 +223,7 @@ func TestStartNoticeStyles(t *testing.T) {
 			f.put(Task{ID: 5, ProjectID: 3})
 			ex := executor(f, startRun())
 			ex.VerboseStart = c.verbose
-			ex.Links = Links{Lucarne: "https://lucarne.example/", Cluster: "hollingsworth", Namespace: "kelos-agents",
-				Sillage: "https://sillage.example", VikunjaWeb: "https://vikunja.example"}
+			ex.Links = pageLinks()
 			a := action.Notice(action.VikunjaTask(5), notice.Start, runName)
 			if err := ex.Execute(ctx, a); err != nil {
 				t.Fatal(err)

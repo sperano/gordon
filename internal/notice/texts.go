@@ -76,7 +76,8 @@ func isDigits(s string) bool {
 type StartInfo struct {
 	Task, Model, Effort string
 	FollowUp, Discuss   bool
-	RunURL, ActivityURL string
+	// TaskURL is the task's page in Gordon's web app, "" for none.
+	TaskURL string
 }
 
 // StartText is wait_for_blockers.started_comment without its NODE row:
@@ -98,33 +99,28 @@ func StartText(s StartInfo) string {
 		}
 	}
 	b.WriteString("</tbody></table>")
-	b.WriteString(links(s.RunURL, s.ActivityURL))
+	b.WriteString(taskLink(s.TaskURL))
 	b.WriteString("<p>" + startCloser + "</p>")
 	return b.String()
 }
 
 // StartLinkText is the terse start notice: only the Task's name, linked
-// to its Lucarne run when there is one.
+// to the task's page when there is one.
 func StartLinkText(s StartInfo) string {
 	name := code(s.Task)
-	if s.RunURL != "" {
-		name = `<a href="` + escape(s.RunURL) + `">` + escape(s.Task) + `</a>`
+	if s.TaskURL != "" {
+		name = `<a href="` + escape(s.TaskURL) + `">` + escape(s.Task) + `</a>`
 	}
 	return "<p>" + name + "</p>"
 }
 
-func links(run, activity string) string {
-	var out []string
-	if run != "" {
-		out = append(out, `<a href="`+escape(run)+`">lucarne</a>`)
-	}
-	if activity != "" {
-		out = append(out, `<a href="`+escape(activity)+`">sillage</a>`)
-	}
-	if len(out) == 0 {
+// taskLink is the full start notice's link to the task's page, "" for
+// none.
+func taskLink(page string) string {
+	if page == "" {
 		return ""
 	}
-	return "<p>" + strings.Join(out, " / ") + "</p>"
+	return `<p><a href="` + escape(page) + `">` + taskLinkName + `</a></p>`
 }
 
 // stoppedTail is the end every stop notice shares.
@@ -160,7 +156,8 @@ func UnansweredText(trigger string, comment int64, reasons []string) string {
 type FailedInfo struct {
 	Task, Message, ErrorLabel, Namespace string
 	FollowUp                             bool
-	RunURL                               string
+	// TaskURL is the task's page in Gordon's web app, "" for none.
+	TaskURL string
 }
 
 // FailedText is report_failures.failed_comment from what Gordon knows:
@@ -177,8 +174,8 @@ func FailedText(f FailedInfo) string {
 		fmt.Fprintf(&b, "<p>THE LAST WORD: %s</p>", code(msg))
 	}
 	fmt.Fprintf(&b, "<p>%s. TO RETRY: %s.</p>", agentVerdict, retrySteps(f))
-	if f.RunURL != "" {
-		fmt.Fprintf(&b, `<p>THE RUN IS ON <a href="%s">LUCARNE</a>. SIGN IN AND YOU LAND RIGHT ON IT.</p>`, escape(f.RunURL))
+	if f.TaskURL != "" {
+		fmt.Fprintf(&b, `<p>%s <a href="%s">%s</a>. %s</p>`, taskOn, escape(f.TaskURL), taskPlace, signIn)
 	}
 	return b.String() + "<p>" + setbackCloser + "</p>"
 }
