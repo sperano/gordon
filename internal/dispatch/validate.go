@@ -28,6 +28,9 @@ func (c Config) Validate() error {
 	if c.CommentsMaxBytes < 0 {
 		return fmt.Errorf("dispatch config: comments_max_bytes %d is negative", c.CommentsMaxBytes)
 	}
+	if c.TranscriptMaxBytes < 0 {
+		return fmt.Errorf("dispatch config: transcript_max_bytes %d is negative", c.TranscriptMaxBytes)
+	}
 	for _, label := range slices.Sorted(maps.Keys(c.CoreLabels)) {
 		trimmed := strings.TrimSpace(label)
 		if trimmed == "" {

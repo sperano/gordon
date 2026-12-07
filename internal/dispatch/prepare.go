@@ -7,6 +7,8 @@ import (
 
 	"github.com/sperano/gordon/internal/event"
 	"github.com/sperano/gordon/internal/route"
+	"github.com/sperano/gordon/internal/store"
+	"github.com/sperano/gordon/internal/transcript"
 )
 
 // CommentReader reads a Vikunja task's comments as raw JSON, reading no
@@ -15,10 +17,19 @@ type CommentReader interface {
 	Comments(ctx context.Context, taskID int64, maxBytes int) (json.RawMessage, error)
 }
 
+// TranscriptReader reads the end of a Vikunja task's transcript
+// (store.Store.RecentTranscript).
+type TranscriptReader interface {
+	RecentTranscript(ctx context.Context, vikunjaID int64, exclude []string, limit int) (store.RecentTranscript, error)
+}
+
 // Preparer builds the Task of every run a decision dispatches.
 type Preparer struct {
 	Builder  Builder
 	Comments CommentReader
+	// Transcripts reads the transcript a Vikunja run's prompt quotes;
+	// without it the prompt says the transcript could not be read.
+	Transcripts TranscriptReader
 }
 
 // Prepare sets each run's Task. A family one of whose runs cannot be
@@ -26,14 +37,23 @@ type Preparer struct {
 // refusal is: half a family is never submitted.
 func (p Preparer) Prepare(ctx context.Context, inboxID int64, ev event.Event, st route.State, dec *route.Decision) {
 	comments, fetched := "", false
+	transcripts := map[int64]string{}
 	for i := range dec.Families {
 		fd := &dec.Families[i]
 		for j := range fd.Runs {
 			rn := &fd.Runs[j]
-			if p.Builder.Config.Comments && vikunjaFamily(rn.Identity.Family) && !fetched {
-				comments, fetched = p.comments(ctx, rn.Identity.TaskID), true
+			in := Input{Run: *rn, Event: ev, State: st, InboxID: inboxID}
+			if vikunjaFamily(rn.Identity.Family) {
+				if p.Builder.Config.Comments && !fetched {
+					comments, fetched = p.comments(ctx, rn.Identity.TaskID), true
+				}
+				task := rn.Identity.TaskID
+				if _, ok := transcripts[task]; !ok {
+					transcripts[task] = p.transcript(ctx, task, ev)
+				}
+				in.Comments, in.Transcript = comments, transcripts[task]
 			}
-			t, err := p.Builder.Build(Input{Run: *rn, Event: ev, State: st, InboxID: inboxID, Comments: comments})
+			t, err := p.Builder.Build(in)
 			if err != nil {
 				reject(fd, err)
 				break
@@ -59,6 +79,27 @@ func (p Preparer) comments(ctx context.Context, taskID int64) string {
 		return ""
 	}
 	return string(raw)
+}
+
+// transcript renders the end of the task's transcript, leaving out the
+// entry of the delivery being decided (an earlier attempt's decision may
+// have recorded it): the prompt quotes that event on its own. A failed
+// read renders transcript.NoteUnavailable.
+func (p Preparer) transcript(ctx context.Context, taskID int64, ev event.Event) string {
+	if p.Transcripts == nil {
+		return transcript.NoteUnavailable
+	}
+	var exclude []string
+	for _, k := range []string{ev.DeliveryKey, ev.RequestKey} {
+		if k != "" {
+			exclude = append(exclude, k)
+		}
+	}
+	t, err := p.Transcripts.RecentTranscript(ctx, taskID, exclude, TranscriptEntryLimit)
+	if err != nil {
+		return transcript.NoteUnavailable
+	}
+	return transcript.Prompt(t, p.Builder.Config.transcriptMax())
 }
 
 func reject(fd *route.FamilyDecision, err error) {

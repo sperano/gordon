@@ -14,13 +14,15 @@ import (
 // Input is everything one run's Task is built from: the run as routed
 // (identity and resolved profile), the delivery and the fresh state the
 // router decided on, the inbox row that recorded it, and the task's
-// comments ("" when not fetched or the fetch failed).
+// comments ("" when not fetched or the fetch failed) and, for a Vikunja
+// family, the end of its transcript as transcript.Prompt renders it.
 type Input struct {
-	Run      route.Run
-	Event    event.Event
-	State    route.State
-	InboxID  int64
-	Comments string
+	Run        route.Run
+	Event      event.Event
+	State      route.State
+	InboxID    int64
+	Comments   string
+	Transcript string
 }
 
 // Data is the template data of a run, a map so that templates read the
@@ -33,7 +35,9 @@ type Input struct {
 //     spec.branch);
 //   - Vikunja families: task, comment, Title (the fresh task title), Body
 //     (the description for implement and discuss, the request comment
-//     for follow-ups), description, author, Context.comments, Branch;
+//     for follow-ups), description, author, Context.comments, Branch,
+//     transcript (the end of the task's transcript before this event,
+//     oldest first: transcript.Prompt);
 //   - GitHub families: Number, Title, URL, Branch (the PR head), Event
 //     (issue_comment, pull_request_review_comment, pull_request_review,
 //     pull_request), Action, CommentURL, CommentBody and
@@ -134,6 +138,7 @@ func vikunjaData(d Data, in Input) {
 		d["author"], d["Body"] = in.Event.Actor, v.Comment.Body
 	}
 	d["Context"] = map[string]any{"comments": in.Comments}
+	d["transcript"] = in.Transcript
 }
 
 func githubData(d Data, in Input) {

@@ -3,6 +3,7 @@ package store
 import (
 	"context"
 	"errors"
+	"slices"
 	"strings"
 	"time"
 
@@ -182,13 +183,7 @@ func (s *Store) TaskTranscript(ctx context.Context, id, after int64, limit int) 
 	if err != nil {
 		return 0, nil, err
 	}
-	out, err := pgx.CollectRows(rows, func(r pgx.CollectableRow) (TranscriptRecord, error) {
-		var e TranscriptRecord
-		var source, kind string
-		err := r.Scan(&e.ID, &e.At, &source, &kind, &e.Author, &e.Detail, &e.Ref, &e.Body)
-		e.Source, e.Kind = TranscriptSource(source), TranscriptKind(kind)
-		return e, err
-	})
+	out, err := pgx.CollectRows(rows, scanTranscriptRecord)
 	return vikunja, out, err
 }
 
@@ -202,4 +197,55 @@ func (s *Store) TaskPullRequest(ctx context.Context, vikunjaID int64) (repositor
 		return "", 0, false, nil
 	}
 	return repository, number, err == nil, err
+}
+
+// RecentTranscript is the end of a task's transcript a run's prompt
+// quotes.
+type RecentTranscript struct {
+	// Entries are the newest entries read, oldest first.
+	Entries []TranscriptRecord
+	// Earlier reports entries before Entries that the read left out.
+	Earlier bool
+	// Started reports that the task's creation is recorded: without it
+	// the transcript starts after the task's first comments (no
+	// backfill of the history before the transcript was deployed).
+	Started bool
+}
+
+// RecentTranscript reads the newest limit entries of the Vikunja task
+// vikunjaID's transcript, leaving out the entries whose key is in
+// exclude (the delivery being decided, recorded by an earlier attempt).
+// Started looks at every entry, the excluded ones included.
+func (s *Store) RecentTranscript(ctx context.Context, vikunjaID int64, exclude []string, limit int) (RecentTranscript, error) {
+	var out RecentTranscript
+	if exclude == nil {
+		exclude = []string{}
+	}
+	rows, err := s.pool.Query(ctx, `SELECT id, at, source, kind, author, detail, ref, body
+		FROM transcript_entries
+		WHERE vikunja_id = $1 AND (key IS NULL OR NOT key = ANY($2))
+		ORDER BY id DESC LIMIT $3`, vikunjaID, exclude, limit+1)
+	if err != nil {
+		return out, err
+	}
+	newest, err := pgx.CollectRows(rows, scanTranscriptRecord)
+	if err != nil {
+		return out, err
+	}
+	if len(newest) > limit {
+		newest, out.Earlier = newest[:limit], true
+	}
+	slices.Reverse(newest)
+	out.Entries = newest
+	err = s.pool.QueryRow(ctx, `SELECT EXISTS (SELECT 1 FROM transcript_entries
+		WHERE vikunja_id = $1 AND kind = $2)`, vikunjaID, string(KindTaskCreated)).Scan(&out.Started)
+	return out, err
+}
+
+func scanTranscriptRecord(r pgx.CollectableRow) (TranscriptRecord, error) {
+	var e TranscriptRecord
+	var source, kind string
+	err := r.Scan(&e.ID, &e.At, &source, &kind, &e.Author, &e.Detail, &e.Ref, &e.Body)
+	e.Source, e.Kind = TranscriptSource(source), TranscriptKind(kind)
+	return e, err
 }

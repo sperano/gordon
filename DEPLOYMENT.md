@@ -163,14 +163,17 @@ spawners; `internal/dispatch/testdata/hollingsworth.json` is made from the
 TaskSpawners rendered from `helm/kelos` at `bf18aa5`, with their variables
 substituted, except the `pr-opener` init containers, which follow
 Hollingsworth's `helm/gordon/files/dispatch-config.json` (`PR_OPENER_HEAD`
-set to `{{.branch}}`); the tests hold Gordon's Tasks equal to the golden Tasks
-in `internal/dispatch/testdata/tasks`.
+set to `{{.branch}}`), and the Vikunja families' prompts, which quote
+`.transcript` instead of `.Context.comments` (`comments` off); the tests
+hold Gordon's Tasks equal to the golden Tasks in
+`internal/dispatch/testdata/tasks`.
 
 | Field | |
 |---|---|
 | `version` | required; recorded on each Task (`gordon.spe.quebec/config-version`, after the routing version) |
 | `namespace` | `kelos-agents` (the only value: every submit action names it) |
 | `comments`, `comments_max_bytes` | quote `GET /tasks/{id}/comments` as `Context.comments` (default cap 256 KiB; a failed or larger read is quoted empty, as the legacy `failurePolicy: Ignore`) |
+| `transcript_max_bytes` | cap on `.transcript`, a Vikunja run's quote of its task's transcript (default 128 KiB): see "Prompt transcript" |
 | `core_labels` | exact, unpadded Vikunja or GitHub label names mapped to positive whole-core CPU requests; after the family, Workspace, profile and variant pod pieces are composed, a selection replaces only the resulting `resources.requests.cpu`; unconfigured labels are inert, aliases for one value may coexist, and labels selecting different values reject the Task |
 | `common_secrets` | Secrets every profile may reference (the admission policy's `commonSecrets`: runner credentials, the variants' Vikunja and Authentik identities, Gordon's own, the run-link token) |
 | `families` | per family (`vikunja-implement`, `vikunja-discuss`, `vikunja-followup`, `vikunja-followup-answer`, `vikunja-followup-discuss`, `pr-followup`, `pr-review`, `vikunja-ops`, the ops runs' template: the `vikunja-ops-*` spawners' `taskTemplate`, `vikunja-aws-apply`, the aws-apply runs' template, and `vikunja-ansible-apply`, the ansible-apply runs' template; each is required once its mode is on, and a run of the mode without it is rejected `task-spec-no-task-template`): `prompt`, `labels`, `annotations`, `agent_configs` (`@project` and `@vikunja` expand to the project's and the variant's), `ttl_seconds_after_finished`, `pod_failure_policy`, `pod` |
@@ -182,7 +185,7 @@ Prompt, label and annotation values, agent config names and pod strings
 (pod `labels` aside: they are literal, and a `{{` in one is refused)
 holding `{{` are Go templates over the legacy Kelos variables (`.task`,
 `.comment`, `.Title`, `.Body`, `.description`, `.author`,
-`.Context.comments`, `.Number`, `.URL`, `.Branch`, `.Event`, `.Action`,
+`.Context.comments`, `.transcript` (Vikunja runs), `.Number`, `.URL`, `.Branch`, `.Event`, `.Action`,
 `.CommentURL`, `.CommentBody`, `.Payload...`) plus `.project`,
 `.project_title`, `.workspace`, `.repository`, `.variant`, `.reviewer`,
 `.profile`, `.mode`, `.model`, `.effort`, `.branch` and, for the runs of
@@ -938,6 +941,29 @@ refusals are `{"error"}`: 400 a bad id, `after` or `limit`, 401 or 403 the
 identity, 404 an unknown task, 405 a method other than `GET` or `HEAD`
 (with `Allow: GET, HEAD`), 503 when the route is off, the database fails
 or four requests are already in flight.
+
+### Prompt transcript
+
+A Vikunja run's prompt (`implement`, `discuss` and the follow-ups,
+`ops`, `aws-apply` and `ansible-apply` included) quotes its task's
+transcript as `.transcript`: the worker reads it from the store when it
+builds the Task, leaving out the entries keyed by the delivery being
+decided (an earlier attempt may have recorded it; the prompt quotes that
+event as `.Body`). Entries are oldest first, separated by a blank line,
+each a header line, `[<time, UTC>] <who and what> <<URL>>`, then its body
+(Vikunja HTML, GitHub Markdown) on the next lines: `eric (owner)`,
+`claude-opus (agent)`, `gordon (Gordon notice)`, a plain author for
+another comment, `<bot> review, verdict blocking`, `pull request merged
+by <login>`, `run <Task name> (<variant>) started`, `subtask <id>
+"<title>" done`, `command "start claude-opus"`. A `task_created` entry is
+only its header (`eric created the task "<title>"`): the prompt quotes
+the current description. The newest entries whose rendering fits
+`transcript_max_bytes` are kept (at most `dispatch.TranscriptEntryLimit`
+are read), and a note comes first when older entries are left out, when
+the transcript lacks the task's creation (the task predates the
+transcript: its earlier comments are only on Vikunja), or when the read
+failed (the prompt then holds only that note, and the agent reads the
+transcript through the Gordon MCP server).
 
 ## Web API
 

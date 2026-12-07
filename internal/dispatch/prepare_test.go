@@ -4,6 +4,7 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
+	"reflect"
 	"strconv"
 	"strings"
 	"testing"
@@ -14,6 +15,8 @@ import (
 	"github.com/sperano/gordon/internal/replay"
 	"github.com/sperano/gordon/internal/route"
 	"github.com/sperano/gordon/internal/run"
+	"github.com/sperano/gordon/internal/store"
+	"github.com/sperano/gordon/internal/transcript"
 )
 
 // countingComments answers with body (or err) and counts its reads.
@@ -43,6 +46,16 @@ func prepareWith(t *testing.T, cfg dispatch.Config, cr dispatch.CommentReader, s
 	return dec
 }
 
+// withCommentsPrompt is cfg quoting the task comments, as a deployed
+// configuration that still uses Context.comments does.
+func withCommentsPrompt(cfg dispatch.Config) dispatch.Config {
+	f := cfg.Families[run.VikunjaImplement]
+	f.Prompt = "<vikunja-comments>\n{{.Context.comments}}\n</vikunja-comments>"
+	cfg.Families[run.VikunjaImplement] = f
+	cfg.Comments = true
+	return cfg
+}
+
 func TestCommentsQuotedOrLeftEmpty(t *testing.T) {
 	big := "[" + strings.Repeat(`{"id":1},`, 100) + `{"id":2}]`
 	cases := map[string]struct {
@@ -58,7 +71,7 @@ func TestCommentsQuotedOrLeftEmpty(t *testing.T) {
 	}
 	for name, tc := range cases {
 		t.Run(name, func(t *testing.T) {
-			cfg := fixture(t)
+			cfg := withCommentsPrompt(fixture(t))
 			switch {
 			case tc.max < 0:
 				cfg.Comments = false
@@ -91,11 +104,114 @@ func TestCommentsQuotedOrLeftEmpty(t *testing.T) {
 	}
 }
 
-func TestNoCommentReadForGitHubRuns(t *testing.T) {
+func TestNoCommentOrTranscriptReadForGitHubRuns(t *testing.T) {
 	cr := &countingComments{body: "[]"}
-	dec := prepareWith(t, fixture(t), cr, prOpened())
-	if cr.reads != 0 || dec.Families[0].Runs[0].Task == nil {
-		t.Fatalf("%d comment reads for a review, Task %v", cr.reads, dec.Families[0].Runs[0].Task)
+	tr := &fakeTranscripts{t: sampleTranscript()}
+	dec := prepareTranscript(t, fixture(t), tr, prOpened())
+	dec2 := prepareWith(t, fixture(t), cr, prOpened())
+	if cr.reads != 0 || dec2.Families[0].Runs[0].Task == nil {
+		t.Fatalf("%d comment reads for a review, Task %v", cr.reads, dec2.Families[0].Runs[0].Task)
+	}
+	if len(tr.reads) != 0 || dec.Families[0].Runs[0].Task == nil {
+		t.Fatalf("%d transcript reads for a review, Task %v", len(tr.reads), dec.Families[0].Runs[0].Task)
+	}
+}
+
+// prepareTranscript routes and prepares s with the transcript reader tr
+// (none when nil).
+func prepareTranscript(t *testing.T, cfg dispatch.Config, tr *fakeTranscripts, s sample) route.Decision {
+	t.Helper()
+	routing := profile.Defaults()
+	dec := route.Router{Config: routing}.DecideAuthenticated(s.delivery, s.state, ledger{})
+	ev, err := event.Parse(s.delivery)
+	if err != nil {
+		t.Fatal(err)
+	}
+	p := dispatch.Preparer{Builder: dispatch.Builder{Routing: routing, Config: cfg}}
+	if tr != nil {
+		p.Transcripts = tr
+	}
+	p.Prepare(context.Background(), inboxID, ev, s.state, &dec)
+	return dec
+}
+
+// transcriptBlock is the prompt's transcript block quoting text.
+func transcriptBlock(text string) string { return "<transcript>\n" + text + "\n</transcript>" }
+
+// sampleRendered is sampleTranscript as the prompt quotes it.
+const sampleRendered = `[2026-12-01 09:00 UTC] eric created the task "Ship the thing" <https://vikunja.example/tasks/1624>
+
+[2026-12-01 09:05 UTC] eric (owner) <https://vikunja.example/tasks/1624#comment-1>:
+<p>earlier</p>
+
+[2026-12-01 09:06 UTC] run vik-1624-gordon-impl-opus (claude-opus) queued`
+
+// TestTranscriptReadLeavesOutTheDecidedDelivery: a follow-up's prompt
+// quotes its task's transcript, read once, without the entry the
+// delivery itself may have recorded on an earlier attempt.
+func TestTranscriptReadLeavesOutTheDecidedDelivery(t *testing.T) {
+	s := commentCreated(vikunjaTask(gordonID, "pr open"))
+	ev, err := event.Parse(s.delivery)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if ev.DeliveryKey == "" || ev.RequestKey == "" {
+		t.Fatalf("sample keys %q, %q: want both", ev.DeliveryKey, ev.RequestKey)
+	}
+	tr := &fakeTranscripts{t: sampleTranscript()}
+	dec := prepareTranscript(t, fixture(t), tr, s)
+	want := []transcriptRead{{taskID, []string{ev.DeliveryKey, ev.RequestKey}, dispatch.TranscriptEntryLimit}}
+	if !reflect.DeepEqual(tr.reads, want) {
+		t.Fatalf("reads %+v, want %+v", tr.reads, want)
+	}
+	prompt := dec.Families[0].Runs[0].Task.Spec.Prompt
+	if !strings.Contains(prompt, transcriptBlock(sampleRendered)) {
+		t.Fatalf("prompt lacks the transcript:\n%s", prompt)
+	}
+}
+
+func TestTranscriptUnreadableSaysSo(t *testing.T) {
+	cases := map[string]*fakeTranscripts{
+		"read failed": {err: errors.New("store down")},
+		"no reader":   nil,
+	}
+	for name, tr := range cases {
+		t.Run(name, func(t *testing.T) {
+			dec := prepareTranscript(t, fixture(t), tr, taskUpdated(vikunjaTask(gordonID), "claude-opus"))
+			prompt := dec.Families[0].Runs[0].Task.Spec.Prompt
+			if !strings.Contains(prompt, transcriptBlock(transcript.NoteUnavailable)) {
+				t.Fatalf("prompt lacks the unavailable note:\n%s", prompt)
+			}
+		})
+	}
+}
+
+// TestTranscriptCapKeepsTheNewestEntries: the configured cap, or the
+// default without one, bounds the quoted transcript.
+func TestTranscriptCapKeepsTheNewestEntries(t *testing.T) {
+	newest := sampleTranscript().Entries[1:]
+	tail := transcript.Entry(newest[0]) + "\n\n" + transcript.Entry(newest[1])
+	big := sampleTranscript()
+	big.Entries[0].Detail = strings.Repeat("x", dispatch.DefaultTranscriptMaxBytes)
+	cases := map[string]struct {
+		cap  int
+		t    store.RecentTranscript
+		want string
+	}{
+		"configured cap": {len(tail), sampleTranscript(), transcript.NoteEarlier + "\n\n" + tail},
+		"default cap":    {0, big, transcript.NoteEarlier + "\n\n" + tail},
+		"under the cap":  {len(sampleRendered), sampleTranscript(), sampleRendered},
+	}
+	for name, tc := range cases {
+		t.Run(name, func(t *testing.T) {
+			cfg := fixture(t)
+			cfg.TranscriptMaxBytes = tc.cap
+			dec := prepareTranscript(t, cfg, &fakeTranscripts{t: tc.t}, taskUpdated(vikunjaTask(gordonID), "claude-opus"))
+			prompt := dec.Families[0].Runs[0].Task.Spec.Prompt
+			if !strings.Contains(prompt, transcriptBlock(tc.want)) {
+				t.Fatalf("prompt lacks %q:\n%s", tc.want, prompt)
+			}
+		})
 	}
 }
 

@@ -19,6 +19,8 @@ func TestValidateRefusals(t *testing.T) {
 	}{
 		"other namespace": {func(c *dispatch.Config) { c.Namespace = "default" }, `namespace "default", want "kelos-agents"`},
 		"negative cap":    {func(c *dispatch.Config) { c.CommentsMaxBytes = -1 }, "comments_max_bytes -1 is negative"},
+		"negative transcript cap": {func(c *dispatch.Config) { c.TranscriptMaxBytes = -1 },
+			"transcript_max_bytes -1 is negative"},
 		"empty core label": {func(c *dispatch.Config) { c.CoreLabels = map[string]int{" ": 2} },
 			"core_labels contains an empty label"},
 		"padded core label": {func(c *dispatch.Config) { c.CoreLabels = map[string]int{" cores:2 ": 2} },

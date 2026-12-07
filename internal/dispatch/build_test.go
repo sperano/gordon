@@ -8,6 +8,7 @@ import (
 	"slices"
 	"strings"
 	"testing"
+	"time"
 
 	"github.com/sperano/gordon/internal/dispatch"
 	"github.com/sperano/gordon/internal/event"
@@ -16,6 +17,7 @@ import (
 	"github.com/sperano/gordon/internal/profile"
 	"github.com/sperano/gordon/internal/route"
 	"github.com/sperano/gordon/internal/run"
+	"github.com/sperano/gordon/internal/store"
 )
 
 // The fixture: testdata/hollingsworth.json is a dispatch Config made from
@@ -87,6 +89,38 @@ func (f fakeComments) Comments(context.Context, int64, int) (json.RawMessage, er
 }
 
 type fakeComments string
+
+// fakeTranscripts answers every read with t (or err) and records the
+// reads' arguments.
+type fakeTranscripts struct {
+	t     store.RecentTranscript
+	err   error
+	reads []transcriptRead
+}
+
+type transcriptRead struct {
+	task    int64
+	exclude []string
+	limit   int
+}
+
+func (f *fakeTranscripts) RecentTranscript(_ context.Context, task int64, exclude []string, limit int) (store.RecentTranscript, error) {
+	f.reads = append(f.reads, transcriptRead{task, exclude, limit})
+	return f.t, f.err
+}
+
+// sampleTranscript is the transcript the goldens quote.
+func sampleTranscript() store.RecentTranscript {
+	at := func(minute int) time.Time { return time.Date(2026, 12, 1, 9, minute, 0, 0, time.UTC) }
+	return store.RecentTranscript{Started: true, Entries: []store.TranscriptRecord{
+		{ID: 1, At: at(0), Source: store.SourceVikunja, Kind: store.KindTaskCreated, Author: "eric",
+			Detail: title, Ref: "https://vikunja.example/tasks/1624", Body: desc},
+		{ID: 2, At: at(5), Source: store.SourceVikunja, Kind: store.KindOwnerMessage, Author: "eric",
+			Ref: "https://vikunja.example/tasks/1624#comment-1", Body: "<p>earlier</p>"},
+		{ID: 3, At: at(6), Source: store.SourceGordon, Kind: store.KindRunEvent, Author: "claude-opus",
+			Detail: "queued", Ref: "vik-1624-gordon-impl-opus"},
+	}}
+}
 
 // sample is one request, routed by the real router with the routing
 // defaults.
@@ -213,7 +247,7 @@ func decided(t *testing.T, b dispatch.Builder, s sample, family run.Family) rout
 	if err != nil {
 		t.Fatal(err)
 	}
-	p := dispatch.Preparer{Builder: b, Comments: fakeComments(comments)}
+	p := dispatch.Preparer{Builder: b, Comments: fakeComments(comments), Transcripts: &fakeTranscripts{t: sampleTranscript()}}
 	p.Prepare(context.Background(), inboxID, ev, s.state, &dec)
 	for _, fd := range dec.Families {
 		if fd.Family == family {

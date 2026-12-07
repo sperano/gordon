@@ -357,6 +357,58 @@ func TestTaskTranscriptOrdersAndPages(t *testing.T) {
 	}
 }
 
+// TestRecentTranscriptForPrompt: the newest entries of the task, oldest
+// first, without the excluded keys (an entry without a key always
+// stays), with whether the read left older ones out and whether the
+// task's creation is recorded, even when excluded.
+func TestRecentTranscriptForPrompt(t *testing.T) {
+	s, dbURL := storetest.Open(t)
+	insert := func(task int64, kind string, key *string, body string) {
+		storetest.Exec(t, dbURL, `INSERT INTO transcript_entries (vikunja_id, source, kind, key, body)
+			VALUES ($1, 'vikunja', $2, $3, $4)`, task, kind, key, body)
+	}
+	key := func(k string) *string { return &k }
+	insert(transcriptTask, string(store.KindTaskCreated), key("created"), "start")
+	insert(transcriptTask, string(store.KindComment), key("c1"), "one")
+	insert(6, string(store.KindComment), key("other"), "other task")
+	insert(transcriptTask, string(store.KindSubtaskEvent), nil, "no key")
+	insert(transcriptTask, string(store.KindComment), key("c2"), "two")
+	bodies := func(rt store.RecentTranscript) []string {
+		var out []string
+		for _, e := range rt.Entries {
+			out = append(out, e.Body)
+		}
+		return out
+	}
+	cases := map[string]struct {
+		task    int64
+		exclude []string
+		limit   int
+		want    []string
+		earlier bool
+		started bool
+	}{
+		"all":                 {transcriptTask, nil, 10, []string{"start", "one", "no key", "two"}, false, true},
+		"exactly the limit":   {transcriptTask, nil, 4, []string{"start", "one", "no key", "two"}, false, true},
+		"newest within limit": {transcriptTask, nil, 2, []string{"no key", "two"}, true, true},
+		"excluded keys":       {transcriptTask, []string{"c2", "created"}, 10, []string{"one", "no key"}, false, true},
+		"not started":         {6, nil, 10, []string{"other task"}, false, false},
+		"no entries":          {99, nil, 10, nil, false, false},
+	}
+	for name, tc := range cases {
+		t.Run(name, func(t *testing.T) {
+			rt, err := s.RecentTranscript(ctx, tc.task, tc.exclude, tc.limit)
+			if err != nil {
+				t.Fatal(err)
+			}
+			if got := bodies(rt); !reflect.DeepEqual(got, tc.want) || rt.Earlier != tc.earlier || rt.Started != tc.started {
+				t.Fatalf("got %v earlier %v started %v; want %v earlier %v started %v",
+					got, rt.Earlier, rt.Started, tc.want, tc.earlier, tc.started)
+			}
+		})
+	}
+}
+
 // lockWait bounds how long a test waits for a writer to block on a
 // transcript lock.
 const lockWait = 10 * time.Second
@@ -494,6 +546,9 @@ func TestTranscriptGrants(t *testing.T) {
 	}
 	if _, recs, err := rs.TaskTranscript(ctx, gordonID, 0, 10); err != nil || len(recs) != 2 {
 		t.Fatalf("receiver TaskTranscript = %d records, %v; want the message and the run", len(recs), err)
+	}
+	if rt, err := ws.RecentTranscript(ctx, transcriptTask, nil, 10); err != nil || len(rt.Entries) != 2 {
+		t.Fatalf("worker RecentTranscript = %d records, %v; want the message and the run", len(rt.Entries), err)
 	}
 	wconn, err := pgx.Connect(ctx, storetest.WithUser(t, dbURL, worker, rolePassword))
 	if err != nil {

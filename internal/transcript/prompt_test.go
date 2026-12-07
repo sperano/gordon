@@ -1,0 +1,107 @@
+package transcript
+
+import (
+	"strings"
+	"testing"
+	"time"
+
+	"github.com/sperano/gordon/internal/store"
+)
+
+// at is an entry time; a non-UTC zone shows the rendering converts it.
+var at = time.Date(2026, 12, 7, 4, 28, 52, 0, time.FixedZone("EST", -5*60*60))
+
+const atText = "[2026-12-07 09:28 UTC] "
+
+func TestEntryRendersEachKind(t *testing.T) {
+	cases := map[string]struct {
+		e    store.TranscriptRecord
+		want string
+	}{
+		"task created": {store.TranscriptRecord{Kind: store.KindTaskCreated, Author: "eric", Detail: "Ship it",
+			Ref: "https://v/tasks/1", Body: "<p>old description</p>"},
+			`eric created the task "Ship it" <https://v/tasks/1>`},
+		"owner message": {store.TranscriptRecord{Kind: store.KindOwnerMessage, Author: "eric",
+			Ref: "https://v/tasks/1#comment-2", Body: "  <p>go</p>\n"},
+			"eric (owner) <https://v/tasks/1#comment-2>:\n<p>go</p>"},
+		"agent reply": {store.TranscriptRecord{Kind: store.KindAgentReply, Author: "claude-opus", Body: "done"},
+			"claude-opus (agent):\ndone"},
+		"notice": {store.TranscriptRecord{Kind: store.KindNotice, Author: "gordon", Body: "<p>run</p>"},
+			"gordon (Gordon notice):\n<p>run</p>"},
+		"comment":                {store.TranscriptRecord{Kind: store.KindComment, Author: "alice", Body: "hi"}, "alice:\nhi"},
+		"comment without author": {store.TranscriptRecord{Kind: store.KindComment, Body: "hi"}, "unknown:\nhi"},
+		"review verdict": {store.TranscriptRecord{Kind: store.KindReviewVerdict, Author: "bot", Detail: "blocking",
+			Ref: "https://g/pull/7#r", Body: "fix it"},
+			"bot review, verdict blocking <https://g/pull/7#r>:\nfix it"},
+		"pr event": {store.TranscriptRecord{Kind: store.KindPREvent, Author: "bot", Detail: "merged",
+			Ref: "https://g/pull/7"}, "pull request merged by bot <https://g/pull/7>"},
+		"run event": {store.TranscriptRecord{Kind: store.KindRunEvent, Author: "claude-opus", Detail: "failed",
+			Ref: "vik-1-gordon-impl-opus"}, "run vik-1-gordon-impl-opus (claude-opus) failed"},
+		"subtask event": {store.TranscriptRecord{Kind: store.KindSubtaskEvent, Detail: "done", Ref: "12",
+			Body: "Step one"}, `subtask 12 "Step one" done`},
+		"command": {store.TranscriptRecord{Kind: store.KindCommand, Detail: "start claude-opus"},
+			`command "start claude-opus"`},
+		"command with author": {store.TranscriptRecord{Kind: store.KindCommand, Author: "eric", Detail: "cancel"},
+			`eric sent the command "cancel"`},
+		"unknown kind": {store.TranscriptRecord{Kind: "later_kind", Author: "x", Detail: "d", Body: "b"},
+			"x later_kind d:\nb"},
+	}
+	for name, tc := range cases {
+		t.Run(name, func(t *testing.T) {
+			tc.e.At = at
+			if got := Entry(tc.e); got != atText+tc.want {
+				t.Fatalf("got\n%s\nwant\n%s", got, atText+tc.want)
+			}
+		})
+	}
+}
+
+// entries are three owner messages, oldest first, of the same size.
+func entries() []store.TranscriptRecord {
+	out := make([]store.TranscriptRecord, 0, 3)
+	for _, body := range []string{"1", "2", "3"} {
+		out = append(out, store.TranscriptRecord{At: at, Kind: store.KindOwnerMessage, Author: "a", Body: body})
+	}
+	return out
+}
+
+func rendered(bodies ...string) string {
+	parts := make([]string, len(bodies))
+	for i, b := range bodies {
+		parts[i] = atText + "a (owner):\n" + b
+	}
+	return strings.Join(parts, "\n\n")
+}
+
+func TestPromptNotesAndCap(t *testing.T) {
+	entrySize := len(rendered("1"))
+	twoEntries := 2*entrySize + len("\n\n")
+	cases := map[string]struct {
+		t    store.RecentTranscript
+		max  int
+		want string
+	}{
+		"whole": {store.RecentTranscript{Started: true, Entries: entries()}, 0, rendered("1", "2", "3")},
+		"not started": {store.RecentTranscript{Entries: entries()}, 0,
+			NoteNotStarted + "\n\n" + rendered("1", "2", "3")},
+		"read left earlier out": {store.RecentTranscript{Started: true, Earlier: true, Entries: entries()}, 0,
+			NoteEarlier + "\n\n" + rendered("1", "2", "3")},
+		"cap fits two exactly": {store.RecentTranscript{Started: true, Entries: entries()}, twoEntries,
+			NoteEarlier + "\n\n" + rendered("2", "3")},
+		"cap one byte short of two": {store.RecentTranscript{Started: true, Entries: entries()}, twoEntries - 1,
+			NoteEarlier + "\n\n" + rendered("3")},
+		"newest over the cap": {store.RecentTranscript{Started: true, Entries: entries()}, entrySize - 1,
+			NoteEarlier + "\n\n" + NoteEmpty},
+		"empty":              {store.RecentTranscript{Started: true}, 0, NoteEmpty},
+		"empty, not started": {store.RecentTranscript{}, 0, NoteNotStarted + "\n\n" + NoteEmpty},
+		"both notes": {store.RecentTranscript{Earlier: true, Entries: entries()[2:]}, 0,
+			NoteNotStarted + "\n\n" + NoteEarlier + "\n\n" + rendered("3")},
+	}
+	for name, tc := range cases {
+		t.Run(name, func(t *testing.T) {
+			if got := Prompt(tc.t, tc.max); got != tc.want {
+				t.Fatalf("got\n%s\nwant\n%s", got, tc.want)
+			}
+		})
+	}
+}
