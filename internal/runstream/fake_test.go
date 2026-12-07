@@ -4,9 +4,7 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
-	"io"
 	"strconv"
-	"strings"
 	"sync"
 	"time"
 
@@ -99,14 +97,15 @@ func (f *fakeStore) PruneRunStreams(context.Context, time.Duration) (int64, erro
 	return f.pruned, f.pruneErr
 }
 
-// fakeLucarne answers snapshots and streams from scripts, in order, and
+// fakeSource answers snapshots and streams from scripts, in order, and
 // records the cursors streams were opened at.
-type fakeLucarne struct {
+type fakeSource struct {
 	mu        sync.Mutex
 	snapshots []snapResult
 	streams   []streamResult
 	cursors   []string
 	snapped   int
+	closed    int
 }
 
 type snapResult struct {
@@ -114,15 +113,15 @@ type snapResult struct {
 	err error
 }
 
-// streamResult is a stream's body, or an error; block keeps the body
-// open (after body) until the request's context ends.
+// streamResult is a stream's frames, or an error; block keeps the stream
+// open (after its frames) until the follower's context ends.
 type streamResult struct {
-	body  string
+	body  []Frame
 	block bool
 	err   error
 }
 
-func (l *fakeLucarne) Snapshot(context.Context, string) (Snapshot, error) {
+func (l *fakeSource) Snapshot(context.Context, string) (Snapshot, error) {
 	l.mu.Lock()
 	defer l.mu.Unlock()
 	l.snapped++
@@ -134,7 +133,7 @@ func (l *fakeLucarne) Snapshot(context.Context, string) (Snapshot, error) {
 	return r.s, r.err
 }
 
-func (l *fakeLucarne) Events(ctx context.Context, _ string, epoch string, seq int64) (io.ReadCloser, error) {
+func (l *fakeSource) Events(_ context.Context, _ string, epoch string, seq int64) (Frames, error) {
 	l.mu.Lock()
 	defer l.mu.Unlock()
 	l.cursors = append(l.cursors, epoch+":"+itoa(seq))
@@ -146,16 +145,33 @@ func (l *fakeLucarne) Events(ctx context.Context, _ string, epoch string, seq in
 	if r.err != nil {
 		return nil, r.err
 	}
-	if !r.block {
-		return io.NopCloser(strings.NewReader(r.body)), nil
+	return &fakeFrames{src: l, result: r}, nil
+}
+
+// fakeFrames plays a scripted stream: its frames, then errStreamEnded or,
+// blocking, the context's error once it ends.
+type fakeFrames struct {
+	src    *fakeSource
+	result streamResult
+}
+
+func (f *fakeFrames) Next(ctx context.Context) (Frame, error) {
+	if len(f.result.body) > 0 {
+		next := f.result.body[0]
+		f.result.body = f.result.body[1:]
+		return next, nil
 	}
-	pr, pw := io.Pipe()
-	go func() {
-		pw.Write([]byte(r.body)) //nolint:errcheck // the reader closes on cancel
-		<-ctx.Done()
-		pw.CloseWithError(ctx.Err())
-	}()
-	return pr, nil
+	if !f.result.block {
+		return Frame{}, errStreamEnded
+	}
+	<-ctx.Done()
+	return Frame{}, ctx.Err()
+}
+
+func (f *fakeFrames) Close() {
+	f.src.mu.Lock()
+	f.src.closed++
+	f.src.mu.Unlock()
 }
 
 func itoa(n int64) string { return strconv.FormatInt(n, 10) }
@@ -170,13 +186,9 @@ func snap(epoch string, lastSeq int64, events ...string) Snapshot {
 	return s
 }
 
-// sse is one server-sent event.
-func sse(name, id, data string) string {
-	out := "event: " + name + "\n"
-	if id != "" {
-		out += "id: " + id + "\n"
-	}
-	return out + "data: " + data + "\n\n"
+// sse is a stream of one frame.
+func sse(name, id, data string) []Frame {
+	return []Frame{{Event: name, ID: id, Data: data}}
 }
 
 func evJSON(id string) string {

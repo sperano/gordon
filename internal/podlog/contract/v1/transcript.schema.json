@@ -1,0 +1,723 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://github.com/sperano/gordon/internal/podlog/contract/v1/transcript.schema.json",
+  "title": "Lucarne transcript and API contract, version 1",
+  "description": "Validate a document against one of the $defs: Snapshot, Event, AttemptUpdate, RunUpdate, Reset, End, ErrorResponse, ContractInfo, SourceLine, RunList, RunCost. contract/README.md is the prose specification.",
+  "$defs": {
+    "SchemaVersion": { "const": "lucarne.transcript/v1" },
+    "Label": { "type": "string", "minLength": 1, "maxLength": 256 },
+    "Text": { "type": "string", "maxLength": 65536 },
+    "ToolInputText": { "type": "string", "maxLength": 16384 },
+    "ToolOutputText": { "type": "string", "maxLength": 32768 },
+    "DiffText": { "type": "string", "maxLength": 65536 },
+    "RawText": { "type": "string", "maxLength": 8192 },
+    "SourceText": { "type": "string", "maxLength": 65536 },
+    "Path": { "type": "string", "minLength": 1, "maxLength": 4096 },
+    "Count": { "type": "integer", "minimum": 0, "maximum": 9007199254740991 },
+    "Seq": { "type": "integer", "minimum": 1, "maximum": 9007199254740991 },
+    "Line": { "type": "integer", "minimum": 1, "maximum": 9007199254740991 },
+    "Time": {
+      "description": "RFC 3339 in UTC, as the source gave it; never inferred.",
+      "type": "string",
+      "pattern": "^[0-9]{4}-[0-9]{2}-[0-9]{2}T[0-9]{2}:[0-9]{2}:[0-9]{2}(\\.[0-9]{1,9})?Z$"
+    },
+    "DNSLabel": {
+      "type": "string",
+      "pattern": "^[a-z0-9]([-a-z0-9]{0,61}[a-z0-9])?$"
+    },
+    "UID": {
+      "type": "string",
+      "pattern": "^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$"
+    },
+    "AttemptID": {
+      "description": "<podUID>.<container>.<restart>",
+      "type": "string",
+      "pattern": "^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}\\.[a-z0-9]([-a-z0-9]{0,61}[a-z0-9])?\\.(0|[1-9][0-9]{0,9})$"
+    },
+    "Origin": {
+      "description": "The first 8 bytes of the SHA-256 of the first line of a log read, in lowercase hex.",
+      "type": "string",
+      "pattern": "^[0-9a-f]{16}$"
+    },
+    "EventID": {
+      "description": "<attemptID>:<origin>:<line>:<part>, or <attemptID>:<origin>:<line>:gap.<part> for a gap event. <origin> names the first line of the log read the line ordinals count from.",
+      "type": "string",
+      "pattern": "^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}\\.[a-z0-9]([-a-z0-9]{0,61}[a-z0-9])?\\.(0|[1-9][0-9]{0,9}):[0-9a-f]{16}:[1-9][0-9]{0,15}:(gap\\.)?(0|[1-9][0-9]{0,5})$"
+    },
+    "Epoch": { "type": "string", "pattern": "^[0-9a-z]{1,32}$" },
+    "DecimalUSD": {
+      "description": "The source's cost as a plain decimal string, never a float.",
+      "type": "string",
+      "pattern": "^(0|[1-9][0-9]{0,15})(\\.[0-9]{1,18})?$"
+    },
+    "RunnerKind": { "enum": ["claude-code", "codex", "opencode", "unknown"] },
+
+    "RunKey": {
+      "type": "object",
+      "required": ["cluster", "namespace", "taskUID"],
+      "properties": {
+        "cluster": { "$ref": "#/$defs/DNSLabel" },
+        "namespace": { "$ref": "#/$defs/DNSLabel" },
+        "taskUID": { "$ref": "#/$defs/UID" }
+      },
+      "additionalProperties": false
+    },
+    "AttemptKey": {
+      "type": "object",
+      "required": ["podUID", "container", "restart"],
+      "properties": {
+        "podUID": { "$ref": "#/$defs/UID" },
+        "container": { "$ref": "#/$defs/DNSLabel" },
+        "restart": { "type": "integer", "minimum": 0, "maximum": 9999999999 }
+      },
+      "additionalProperties": false
+    },
+    "Run": {
+      "type": "object",
+      "required": ["key", "taskName", "phase"],
+      "properties": {
+        "key": { "$ref": "#/$defs/RunKey" },
+        "taskName": { "$ref": "#/$defs/Label" },
+        "runner": { "$ref": "#/$defs/RunnerKind" },
+        "phase": {
+          "enum": ["pending", "waiting", "running", "succeeded", "failed", "unknown"]
+        },
+        "deleted": { "type": "boolean" },
+        "created": { "$ref": "#/$defs/Time" },
+        "started": { "$ref": "#/$defs/Time" },
+        "completed": { "$ref": "#/$defs/Time" }
+      },
+      "additionalProperties": false
+    },
+    "Runner": {
+      "type": "object",
+      "required": ["kind"],
+      "properties": {
+        "kind": { "$ref": "#/$defs/RunnerKind" },
+        "version": { "$ref": "#/$defs/Label" }
+      },
+      "additionalProperties": false
+    },
+    "ContainerState": {
+      "type": "object",
+      "required": ["state"],
+      "properties": {
+        "state": { "enum": ["waiting", "running", "terminated", "unknown"] },
+        "exitCode": { "type": "integer" },
+        "reason": { "$ref": "#/$defs/Label" },
+        "startedAt": { "$ref": "#/$defs/Time" },
+        "finishedAt": { "$ref": "#/$defs/Time" }
+      },
+      "additionalProperties": false
+    },
+    "Coverage": {
+      "type": "object",
+      "required": ["state", "lines", "gaps", "truncatedLines"],
+      "properties": {
+        "state": { "enum": ["pending", "following", "ended", "unavailable", "expired"] },
+        "lines": { "$ref": "#/$defs/Count" },
+        "gaps": { "$ref": "#/$defs/Count" },
+        "truncatedLines": { "$ref": "#/$defs/Count" },
+        "reason": { "$ref": "#/$defs/Label" }
+      },
+      "additionalProperties": false
+    },
+    "Attempt": {
+      "type": "object",
+      "required": ["id", "key", "podName", "runner", "container", "coverage"],
+      "properties": {
+        "id": { "$ref": "#/$defs/AttemptID" },
+        "key": { "$ref": "#/$defs/AttemptKey" },
+        "podName": { "$ref": "#/$defs/Label" },
+        "nodeName": { "$ref": "#/$defs/Label" },
+        "runner": { "$ref": "#/$defs/Runner" },
+        "container": { "$ref": "#/$defs/ContainerState" },
+        "coverage": { "$ref": "#/$defs/Coverage" }
+      },
+      "additionalProperties": false
+    },
+    "Stream": {
+      "type": "object",
+      "required": ["epoch", "lastSeq", "droppedEvents"],
+      "properties": {
+        "epoch": { "$ref": "#/$defs/Epoch" },
+        "lastSeq": { "$ref": "#/$defs/Count" },
+        "droppedEvents": { "$ref": "#/$defs/Count" }
+      },
+      "additionalProperties": false
+    },
+    "Limits": {
+      "type": "object",
+      "required": [
+        "maxLineBytes",
+        "maxAttemptLogBytes",
+        "maxTextBytes",
+        "maxToolInputBytes",
+        "maxToolOutputBytes",
+        "maxDiffBytes",
+        "maxRawBytes",
+        "maxPathBytes",
+        "maxLabelBytes",
+        "maxEventsPerRun",
+        "maxRunBytes",
+        "maxAttemptsPerRun",
+        "maxReplayUpdates",
+        "maxClientQueue",
+        "maxSourceBytes",
+        "maxRunSourceBytes",
+        "maxListedRuns"
+      ],
+      "properties": {
+        "maxLineBytes": { "$ref": "#/$defs/Count" },
+        "maxAttemptLogBytes": { "$ref": "#/$defs/Count" },
+        "maxTextBytes": { "$ref": "#/$defs/Count" },
+        "maxToolInputBytes": { "$ref": "#/$defs/Count" },
+        "maxToolOutputBytes": { "$ref": "#/$defs/Count" },
+        "maxDiffBytes": { "$ref": "#/$defs/Count" },
+        "maxRawBytes": { "$ref": "#/$defs/Count" },
+        "maxPathBytes": { "$ref": "#/$defs/Count" },
+        "maxLabelBytes": { "$ref": "#/$defs/Count" },
+        "maxEventsPerRun": { "$ref": "#/$defs/Count" },
+        "maxRunBytes": { "$ref": "#/$defs/Count" },
+        "maxAttemptsPerRun": { "$ref": "#/$defs/Count" },
+        "maxReplayUpdates": { "$ref": "#/$defs/Count" },
+        "maxClientQueue": { "$ref": "#/$defs/Count" },
+        "maxSourceBytes": { "$ref": "#/$defs/Count" },
+        "maxRunSourceBytes": { "$ref": "#/$defs/Count" },
+        "maxListedRuns": { "$ref": "#/$defs/Count" }
+      },
+      "additionalProperties": false
+    },
+
+    "Source": {
+      "type": "object",
+      "required": ["line", "part"],
+      "properties": {
+        "line": { "$ref": "#/$defs/Line" },
+        "part": { "type": "integer", "minimum": 0, "maximum": 999999 },
+        "type": { "$ref": "#/$defs/Label" },
+        "logTime": { "$ref": "#/$defs/Time" },
+        "runnerTime": { "$ref": "#/$defs/Time" }
+      },
+      "additionalProperties": false
+    },
+    "Message": {
+      "type": "object",
+      "required": ["role", "type", "text"],
+      "properties": {
+        "role": { "enum": ["user", "assistant"] },
+        "type": { "enum": ["text", "reasoning"] },
+        "text": { "$ref": "#/$defs/Text" },
+        "messageId": { "$ref": "#/$defs/Label" },
+        "media": {
+          "description": "The image and document blocks that came with the text, in source order; never their bytes.",
+          "type": "array",
+          "minItems": 1,
+          "maxItems": 64,
+          "items": { "$ref": "#/$defs/Media" }
+        }
+      },
+      "additionalProperties": false
+    },
+    "ToolCall": {
+      "type": "object",
+      "required": ["callId", "name"],
+      "properties": {
+        "callId": { "$ref": "#/$defs/Label" },
+        "name": { "$ref": "#/$defs/Label" },
+        "input": { "description": "The source's input when it fits maxToolInputBytes serialized." },
+        "inputText": { "$ref": "#/$defs/ToolInputText" },
+        "title": { "$ref": "#/$defs/Label" },
+        "parentCallId": { "$ref": "#/$defs/Label" }
+      },
+      "not": {
+        "properties": { "input": true, "inputText": true },
+        "required": ["input", "inputText"]
+      },
+      "additionalProperties": false
+    },
+    "ToolProgress": {
+      "type": "object",
+      "required": ["callId", "phase"],
+      "properties": {
+        "callId": { "$ref": "#/$defs/Label" },
+        "phase": {
+          "enum": ["started", "running", "completed", "failed", "killed", "unknown"]
+        },
+        "elapsedMs": { "$ref": "#/$defs/Count" },
+        "detail": { "$ref": "#/$defs/Text" },
+        "subtype": { "$ref": "#/$defs/Label" },
+        "background": { "type": "boolean" }
+      },
+      "additionalProperties": false
+    },
+    "ToolResult": {
+      "type": "object",
+      "required": ["callId", "status"],
+      "properties": {
+        "callId": { "$ref": "#/$defs/Label" },
+        "status": { "enum": ["ok", "error", "declined", "unknown"] },
+        "output": { "$ref": "#/$defs/ToolOutputText" },
+        "exitCode": { "type": "integer" },
+        "media": {
+          "description": "The result's image and document blocks, in source order; never their bytes.",
+          "type": "array",
+          "minItems": 1,
+          "maxItems": 64,
+          "items": { "$ref": "#/$defs/Media" }
+        }
+      },
+      "additionalProperties": false
+    },
+    "Media": {
+      "type": "object",
+      "required": ["type"],
+      "properties": {
+        "type": { "enum": ["image", "document"] },
+        "mediaType": { "$ref": "#/$defs/Label" },
+        "byteSize": {
+          "description": "The decoded size of a base64 source; absent when the source does not give it.",
+          "type": "integer",
+          "minimum": 0
+        },
+        "title": { "$ref": "#/$defs/Label" }
+      },
+      "if": { "properties": { "type": { "const": "image" } } },
+      "then": { "not": { "properties": { "title": true }, "required": ["title"] } },
+      "additionalProperties": false
+    },
+    "Edit": {
+      "type": "object",
+      "required": ["path", "change"],
+      "properties": {
+        "callId": { "$ref": "#/$defs/Label" },
+        "path": { "$ref": "#/$defs/Path" },
+        "change": { "enum": ["add", "update", "delete", "unknown"] },
+        "diff": { "$ref": "#/$defs/DiffText" },
+        "before": { "$ref": "#/$defs/DiffText" },
+        "after": { "$ref": "#/$defs/DiffText" }
+      },
+      "additionalProperties": false
+    },
+    "Usage": {
+      "type": "object",
+      "required": ["scope"],
+      "properties": {
+        "scope": { "enum": ["message", "step", "turn", "session"] },
+        "inputTokens": { "$ref": "#/$defs/Count" },
+        "outputTokens": { "$ref": "#/$defs/Count" },
+        "cacheReadTokens": { "$ref": "#/$defs/Count" },
+        "cacheWriteTokens": { "$ref": "#/$defs/Count" },
+        "reasoningTokens": { "$ref": "#/$defs/Count" },
+        "totalTokens": { "$ref": "#/$defs/Count" },
+        "costUSD": { "$ref": "#/$defs/DecimalUSD" },
+        "durationMs": { "$ref": "#/$defs/Count" },
+        "apiDurationMs": { "$ref": "#/$defs/Count" },
+        "turns": { "$ref": "#/$defs/Count" }
+      },
+      "additionalProperties": false
+    },
+    "Retry": {
+      "type": "object",
+      "required": ["attempt"],
+      "properties": {
+        "attempt": { "type": "integer", "minimum": 1, "maximum": 999999 },
+        "max": { "type": "integer", "minimum": 1, "maximum": 999999 },
+        "delayMs": { "$ref": "#/$defs/Count" }
+      },
+      "additionalProperties": false
+    },
+    "ErrorInfo": {
+      "type": "object",
+      "required": ["message"],
+      "properties": {
+        "message": { "$ref": "#/$defs/Text" },
+        "code": { "$ref": "#/$defs/Label" },
+        "status": { "type": "integer", "minimum": 100, "maximum": 599 },
+        "retry": { "$ref": "#/$defs/Retry" }
+      },
+      "additionalProperties": false
+    },
+    "Output": {
+      "type": "object",
+      "required": ["key", "value"],
+      "properties": {
+        "key": { "$ref": "#/$defs/Label" },
+        "value": { "$ref": "#/$defs/Text" }
+      },
+      "additionalProperties": false
+    },
+    "Lifecycle": {
+      "type": "object",
+      "required": ["phase"],
+      "properties": {
+        "phase": {
+          "enum": [
+            "setup_started",
+            "setup_completed",
+            "setup_failed",
+            "session_started",
+            "step_started",
+            "step_completed",
+            "turn_started",
+            "turn_completed",
+            "turn_failed",
+            "compacted",
+            "thinking",
+            "session_completed",
+            "rate_limit_status",
+            "runner_notice",
+            "limit_hit",
+            "kelos_outputs"
+          ]
+        },
+        "sessionId": { "$ref": "#/$defs/Label" },
+        "model": { "$ref": "#/$defs/Label" },
+        "runnerVersion": { "$ref": "#/$defs/Label" },
+        "subtype": { "$ref": "#/$defs/Label" },
+        "isError": { "type": "boolean" },
+        "stopReason": { "$ref": "#/$defs/Label" },
+        "exitCode": { "type": "integer" },
+        "detail": { "$ref": "#/$defs/Text" },
+        "outputs": {
+          "type": "array",
+          "maxItems": 64,
+          "items": { "$ref": "#/$defs/Output" }
+        }
+      },
+      "additionalProperties": false
+    },
+    "Raw": {
+      "type": "object",
+      "required": ["reason", "text", "bytes"],
+      "properties": {
+        "reason": {
+          "enum": ["text", "malformed_json", "unknown_type", "unsupported", "oversized"]
+        },
+        "text": { "$ref": "#/$defs/RawText" },
+        "bytes": { "$ref": "#/$defs/Count" }
+      },
+      "additionalProperties": false
+    },
+    "Gap": {
+      "type": "object",
+      "required": ["reason"],
+      "properties": {
+        "reason": {
+          "enum": ["source_truncated", "read_interrupted", "input_limit", "attempt_expired"]
+        },
+        "lines": { "$ref": "#/$defs/Count" },
+        "detail": { "$ref": "#/$defs/Label" }
+      },
+      "additionalProperties": false
+    },
+
+    "Event": {
+      "type": "object",
+      "required": ["seq", "id", "attempt", "kind", "source"],
+      "properties": {
+        "seq": { "$ref": "#/$defs/Seq" },
+        "id": { "$ref": "#/$defs/EventID" },
+        "attempt": { "$ref": "#/$defs/AttemptID" },
+        "kind": {
+          "enum": [
+            "message",
+            "tool_call",
+            "tool_progress",
+            "tool_result",
+            "edit",
+            "usage",
+            "error",
+            "lifecycle",
+            "raw",
+            "gap"
+          ]
+        },
+        "source": { "$ref": "#/$defs/Source" },
+        "truncated": {
+          "type": "array",
+          "maxItems": 8,
+          "uniqueItems": true,
+          "items": { "type": "string", "pattern": "^[a-z][A-Za-z]{0,31}$" }
+        }
+      },
+      "oneOf": [
+        {
+          "properties": {
+            "kind": { "const": "message" },
+            "message": { "$ref": "#/$defs/Message" }
+          },
+          "required": ["message"]
+        },
+        {
+          "properties": {
+            "kind": { "const": "tool_call" },
+            "toolCall": { "$ref": "#/$defs/ToolCall" }
+          },
+          "required": ["toolCall"]
+        },
+        {
+          "properties": {
+            "kind": { "const": "tool_progress" },
+            "toolProgress": { "$ref": "#/$defs/ToolProgress" }
+          },
+          "required": ["toolProgress"]
+        },
+        {
+          "properties": {
+            "kind": { "const": "tool_result" },
+            "toolResult": { "$ref": "#/$defs/ToolResult" }
+          },
+          "required": ["toolResult"]
+        },
+        {
+          "properties": {
+            "kind": { "const": "edit" },
+            "edit": { "$ref": "#/$defs/Edit" }
+          },
+          "required": ["edit"]
+        },
+        {
+          "properties": {
+            "kind": { "const": "usage" },
+            "usage": { "$ref": "#/$defs/Usage" }
+          },
+          "required": ["usage"]
+        },
+        {
+          "properties": {
+            "kind": { "const": "error" },
+            "error": { "$ref": "#/$defs/ErrorInfo" }
+          },
+          "required": ["error"]
+        },
+        {
+          "properties": {
+            "kind": { "const": "lifecycle" },
+            "lifecycle": { "$ref": "#/$defs/Lifecycle" }
+          },
+          "required": ["lifecycle"]
+        },
+        {
+          "properties": {
+            "kind": { "const": "raw" },
+            "raw": { "$ref": "#/$defs/Raw" }
+          },
+          "required": ["raw"]
+        },
+        {
+          "properties": {
+            "kind": { "const": "gap" },
+            "gap": { "$ref": "#/$defs/Gap" }
+          },
+          "required": ["gap"]
+        }
+      ],
+      "if": { "properties": { "kind": { "const": "gap" } } },
+      "then": { "properties": { "id": { "type": "string", "pattern": ":gap\\.[0-9]+$" } } },
+      "else": { "properties": { "id": { "type": "string", "pattern": ":[0-9]+$" } } },
+      "unevaluatedProperties": false
+    },
+
+    "Snapshot": {
+      "type": "object",
+      "required": ["schema", "run", "attempts", "events", "stream", "limits"],
+      "properties": {
+        "schema": { "$ref": "#/$defs/SchemaVersion" },
+        "run": { "$ref": "#/$defs/Run" },
+        "attempts": {
+          "type": "array",
+          "maxItems": 16,
+          "items": { "$ref": "#/$defs/Attempt" }
+        },
+        "events": {
+          "type": "array",
+          "maxItems": 20000,
+          "items": { "$ref": "#/$defs/Event" }
+        },
+        "stream": { "$ref": "#/$defs/Stream" },
+        "limits": { "$ref": "#/$defs/Limits" }
+      },
+      "additionalProperties": false
+    },
+    "AttemptUpdate": {
+      "type": "object",
+      "required": ["seq", "attempt"],
+      "properties": {
+        "seq": { "$ref": "#/$defs/Seq" },
+        "attempt": { "$ref": "#/$defs/Attempt" }
+      },
+      "additionalProperties": false
+    },
+    "RunUpdate": {
+      "type": "object",
+      "required": ["seq", "run"],
+      "properties": {
+        "seq": { "$ref": "#/$defs/Seq" },
+        "run": { "$ref": "#/$defs/Run" }
+      },
+      "additionalProperties": false
+    },
+    "Reset": {
+      "type": "object",
+      "required": ["epoch", "reason"],
+      "properties": {
+        "epoch": { "$ref": "#/$defs/Epoch" },
+        "reason": {
+          "enum": ["epoch_changed", "replay_expired", "client_too_slow", "bad_cursor"]
+        }
+      },
+      "additionalProperties": false
+    },
+    "End": {
+      "type": "object",
+      "required": ["seq", "reason"],
+      "properties": {
+        "seq": { "$ref": "#/$defs/Seq" },
+        "reason": { "enum": ["run_finished", "run_deleted"] }
+      },
+      "additionalProperties": false
+    },
+    "Live": {
+      "type": "object",
+      "required": ["lastSeq"],
+      "properties": {
+        "lastSeq": { "$ref": "#/$defs/Count" }
+      },
+      "additionalProperties": false
+    },
+    "ErrorResponse": {
+      "type": "object",
+      "required": ["error"],
+      "properties": {
+        "error": {
+          "type": "object",
+          "required": ["code", "message"],
+          "properties": {
+            "code": {
+              "enum": [
+                "invalid_run_key",
+                "run_not_found",
+                "not_implemented",
+                "internal",
+                "not_found",
+                "method_not_allowed",
+                "unavailable",
+                "invalid_event_id",
+                "source_not_found",
+                "cost_not_found"
+              ]
+            },
+            "message": { "$ref": "#/$defs/Label" }
+          },
+          "additionalProperties": false
+        }
+      },
+      "additionalProperties": false
+    },
+    "ContractInfo": {
+      "type": "object",
+      "required": ["schema", "limits"],
+      "properties": {
+        "schema": { "$ref": "#/$defs/SchemaVersion" },
+        "limits": { "$ref": "#/$defs/Limits" }
+      },
+      "additionalProperties": false
+    },
+    "SourceLine": {
+      "description": "The log line an event came from, as the runner wrote it: text is cut to maxSourceBytes, bytes is the whole line's length.",
+      "type": "object",
+      "required": ["schema", "attempt", "origin", "line", "text", "bytes"],
+      "properties": {
+        "schema": { "$ref": "#/$defs/SchemaVersion" },
+        "attempt": { "$ref": "#/$defs/AttemptID" },
+        "origin": { "$ref": "#/$defs/Origin" },
+        "line": { "$ref": "#/$defs/Line" },
+        "text": { "$ref": "#/$defs/SourceText" },
+        "bytes": { "$ref": "#/$defs/Count" }
+      },
+      "additionalProperties": false
+    },
+    "RunList": {
+      "description": "The runs of the allowlisted namespaces, newest first: at most maxListedRuns; omittedRuns counts the older ones left out.",
+      "type": "object",
+      "required": ["schema", "runs", "omittedRuns"],
+      "properties": {
+        "schema": { "$ref": "#/$defs/SchemaVersion" },
+        "runs": {
+          "type": "array",
+          "maxItems": 1000,
+          "items": { "$ref": "#/$defs/Run" }
+        },
+        "omittedRuns": { "$ref": "#/$defs/Count" }
+      },
+      "additionalProperties": false
+    },
+    "CostStatus": { "enum": ["complete", "partial", "unknown", "none"] },
+    "CostEstimate": {
+      "description": "An estimate: unknown has no amount and is never zero, partial is a lower bound; notes say what lowers its coverage.",
+      "type": "object",
+      "required": ["status", "notes"],
+      "properties": {
+        "status": { "$ref": "#/$defs/CostStatus" },
+        "estimatedUSD": { "$ref": "#/$defs/DecimalUSD" },
+        "notes": { "type": "array", "maxItems": 32, "items": { "$ref": "#/$defs/Label" } }
+      },
+      "additionalProperties": false
+    },
+    "CostCategory": {
+      "type": "object",
+      "required": ["category", "tokens"],
+      "properties": {
+        "category": { "$ref": "#/$defs/Label" },
+        "tokens": { "$ref": "#/$defs/Count" },
+        "estimatedUSD": { "$ref": "#/$defs/DecimalUSD" },
+        "unpriced": { "type": "boolean" }
+      },
+      "additionalProperties": false
+    },
+    "CostPrices": {
+      "type": "object",
+      "required": ["version", "verifiedAt"],
+      "properties": {
+        "version": { "$ref": "#/$defs/Label" },
+        "verifiedAt": { "$ref": "#/$defs/Label" }
+      },
+      "additionalProperties": false
+    },
+    "CostAssumption": {
+      "type": "object",
+      "required": ["code", "text"],
+      "properties": {
+        "code": { "$ref": "#/$defs/Label" },
+        "text": { "$ref": "#/$defs/Text" }
+      },
+      "additionalProperties": false
+    },
+    "RunCost": {
+      "description": "A run's estimated API-equivalent cost and its task's to date, as Sillage reports it at the providers' public list prices: not what was billed. final is false while more usage of the run may arrive.",
+      "type": "object",
+      "required": ["schema", "final", "run", "categories", "total", "runs", "prices", "assumptions"],
+      "properties": {
+        "schema": { "$ref": "#/$defs/SchemaVersion" },
+        "final": { "type": "boolean" },
+        "run": { "$ref": "#/$defs/CostEstimate" },
+        "categories": {
+          "type": "array",
+          "maxItems": 32,
+          "items": { "$ref": "#/$defs/CostCategory" }
+        },
+        "total": { "$ref": "#/$defs/CostEstimate" },
+        "runs": { "$ref": "#/$defs/Count" },
+        "prices": { "$ref": "#/$defs/CostPrices" },
+        "assumptions": {
+          "type": "array",
+          "maxItems": 32,
+          "items": { "$ref": "#/$defs/CostAssumption" }
+        },
+        "breakdownURL": { "type": "string", "maxLength": 2048, "pattern": "^https?://\\S+$" }
+      },
+      "additionalProperties": false
+    }
+  }
+}

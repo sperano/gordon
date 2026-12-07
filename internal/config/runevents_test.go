@@ -19,7 +19,7 @@ func TestRunEventsOffByDefault(t *testing.T) {
 
 func TestRunEventsLoad(t *testing.T) {
 	env := workerEnv(t)
-	env["GORDON_LUCARNE_API_URL"] = "http://lucarne.lucarne.svc:8080/"
+	env["GORDON_RUN_EVENTS"] = "on"
 	env["GORDON_LUCARNE_CLUSTER"] = "hollingsworth"
 	env["GORDON_RUN_EVENTS_FOLLOWERS"] = "3"
 	env["GORDON_RUN_EVENTS_RETENTION"] = "240h"
@@ -27,12 +27,26 @@ func TestRunEventsLoad(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	want := RunEvents{LucarneAPIURL: "http://lucarne.lucarne.svc:8080", Followers: 3, Retention: 240 * time.Hour}
+	want := RunEvents{On: true, Followers: 3, Retention: 240 * time.Hour}
 	if c.RunEvents != want {
 		t.Fatalf("run events %+v, want %+v", c.RunEvents, want)
 	}
-	if s := c.String(); !strings.Contains(s,
-		`run_events="http://lucarne.lucarne.svc:8080" run_event_followers=3 run_event_retention=240h0m0s`) {
+	if s := c.String(); !strings.Contains(s, `run_events=true run_event_followers=3 run_event_retention=240h0m0s`) {
+		t.Fatalf("String() = %q", s)
+	}
+}
+
+func TestRunEventsOff(t *testing.T) {
+	env := workerEnv(t)
+	env["GORDON_RUN_EVENTS"] = "off"
+	c, err := LoadWorker(envOf(env))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if c.RunEvents.On {
+		t.Fatal("GORDON_RUN_EVENTS=off turned the run events on")
+	}
+	if s := c.String(); !strings.Contains(s, `run_events=false `) {
 		t.Fatalf("String() = %q", s)
 	}
 }
@@ -42,9 +56,9 @@ func TestRunEventsRefusals(t *testing.T) {
 		env  map[string]string
 		want string
 	}{
-		"no cluster": {map[string]string{"GORDON_LUCARNE_API_URL": "http://lucarne:8080"},
-			"GORDON_LUCARNE_API_URL needs GORDON_LUCARNE_CLUSTER (the run keys' cluster)"},
-		"bad url":           {map[string]string{"GORDON_LUCARNE_API_URL": "lucarne"}, `GORDON_LUCARNE_API_URL="lucarne": want an http or https URL with a host`},
+		"no cluster": {map[string]string{"GORDON_RUN_EVENTS": "on"},
+			"GORDON_RUN_EVENTS=on needs GORDON_LUCARNE_CLUSTER (the run keys' cluster)"},
+		"bad switch":        {map[string]string{"GORDON_RUN_EVENTS": "yes"}, `GORDON_RUN_EVENTS="yes": want "off" or "on"`},
 		"no followers":      {map[string]string{"GORDON_RUN_EVENTS_FOLLOWERS": "0"}, `GORDON_RUN_EVENTS_FOLLOWERS="0": want an integer >= 1`},
 		"no retention":      {map[string]string{"GORDON_RUN_EVENTS_RETENTION": "0s"}, `GORDON_RUN_EVENTS_RETENTION="0s": want a positive duration such as 30s`},
 		"garbled retention": {map[string]string{"GORDON_RUN_EVENTS_RETENTION": "month"}, `GORDON_RUN_EVENTS_RETENTION="month": want a positive duration such as 30s`},

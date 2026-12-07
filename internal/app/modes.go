@@ -186,7 +186,10 @@ func Worker(ctx context.Context, cfg config.Worker, log *slog.Logger, onListen O
 	startTaskSync(g, cfg, s, vikunja, m, log)
 	startGitHubReconcile(g, cfg, s, github, m, log)
 	startReadinessReconcile(g, cfg, s, github, m, log)
-	startRunEvents(g, cfg, s, m, log)
+	if err := startRunEvents(g, cfg, s, m, log); err != nil {
+		g.cancel()
+		return err
+	}
 	warnRemoved(log, cfg)
 	log.Info("worker started", "config", cfg.String())
 	return g.Wait()

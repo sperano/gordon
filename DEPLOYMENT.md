@@ -10,7 +10,7 @@ first argument. Nothing here is deployed by this repository.
 |---|---|---|---|---|
 | `gordon migrate` | Job or init container, before each rollout | schema owner (DDL) | owner URL | none |
 | `gordon receiver` | Deployment behind the webhook ingress | receiver: `INSERT` on `inbox`, `SELECT (id, delivery_key)` on `inbox`, `SELECT` on `schema_migrations` and `schema_migrations_v2`, `SELECT` and `UPDATE` of a project's defaults and `updated_by` (never `project` or `created_at`) on `project_settings`, `SELECT` of `id`, `vikunja_id` and the status fields (`project`, `title`, `status`, `mode`, `agent`, `effort`, `flag_local`, `flag_manual_steps`) on `tasks` (the `/v2/` transcript, status and commands) and `SELECT` on `transcript_entries` (the `/v2/` transcript); a `/v2/` command is an `inbox` row of source `command` | receiver URL, webhook keys, the routing file (the `/v2/` owner and settings checks) | none (no ServiceAccount token: `automountServiceAccountToken: false`) |
-| `gordon worker` | Deployment, no ingress (the agent MCP listener, when on, is reached in-cluster) | worker: `SELECT, INSERT` on `decisions`, `requests`, `runs`, `actions`, `run_completions`, `doing_entries`, `tasks`, `task_relations`, `project_settings` (the seed; never updated), `task_pull_requests` and `transcript_entries` (never updated: the transcript triggers on `runs`, `tasks` and `task_relations` insert as the worker too), `notice_posts`, and `UPDATE` of their mutable columns only (a request's outcome and `executed`, a run's state, rerun fields, built Task and observed Task (`task_exists`, `task_uid`, `phase`, `observed_at`), an action's queue columns, a task's Doing state (`entry`, `in_doing`, `updated_at`), a task row's fields (never `id`, `vikunja_id` or `created_at`), a notice record's comment and attempt (never its `key` or `target`); nothing on `decisions` and `run_completions`; `internal/store/grants.go` lists the exact columns); on `inbox` `SELECT`, `UPDATE` of its queue columns and `body`, and `INSERT` of its own synthetic deliveries (requeues, the GitHub reconciliations, its own start commands and agent commands: `source, delivery_key, request_key, kind, scope, headers, body`, never `body_digest`; and the agent commands its MCP server accepts; a row policy refuses any row but `source` `vikunja`, `github` or `command` with the `X-Gordon-Synthetic` header, or `command` with the `X-Gordon-Agent-Command` header); `SELECT, INSERT, DELETE` on `run_streams`, `run_attempts` and `run_events` (the run events: "Run events") with `UPDATE` of a stream's position, state, counts and lease and of an attempt's `body` only (never a stream's `task_uid`, `run_name`, `vikunja_id` or `created_at`, nor an event); `SELECT, INSERT, DELETE` on `agent_sessions` with `UPDATE` of a session's file (`session_id`, `body`, `bytes`, `sha256`, `updated_at`) only (never its `task_uid`, `vikunja_id`, `run_name` or `created_at`; "Agent session store"); `DELETE` on `task_relations` (a relation removed in Vikunja) and `post_merge_steps` (declared steps a new declaration replaces) only, no DDL; a role distinct from the receiver's (`migrate` refuses one role for both) | worker URL, Vikunja read and write tokens, the GitHub App's keys, the ntfy token, the MCP signing key | `get`, `list`, `create` and `delete` (drag-cancel, superseded reviews) on `kelos.dev` `tasks` in `kelos-agents`; once a project has an `ask_session` (see "Ask lane"), also `get` and `patch` on `kelos.dev` `sessions` and `get` and `create` on `pods/exec` there; nothing else (no Secrets, no other pod access) |
+| `gordon worker` | Deployment, no ingress (the agent MCP listener, when on, is reached in-cluster) | worker: `SELECT, INSERT` on `decisions`, `requests`, `runs`, `actions`, `run_completions`, `doing_entries`, `tasks`, `task_relations`, `project_settings` (the seed; never updated), `task_pull_requests` and `transcript_entries` (never updated: the transcript triggers on `runs`, `tasks` and `task_relations` insert as the worker too), `notice_posts`, and `UPDATE` of their mutable columns only (a request's outcome and `executed`, a run's state, rerun fields, built Task and observed Task (`task_exists`, `task_uid`, `phase`, `observed_at`), an action's queue columns, a task's Doing state (`entry`, `in_doing`, `updated_at`), a task row's fields (never `id`, `vikunja_id` or `created_at`), a notice record's comment and attempt (never its `key` or `target`); nothing on `decisions` and `run_completions`; `internal/store/grants.go` lists the exact columns); on `inbox` `SELECT`, `UPDATE` of its queue columns and `body`, and `INSERT` of its own synthetic deliveries (requeues, the GitHub reconciliations, its own start commands and agent commands: `source, delivery_key, request_key, kind, scope, headers, body`, never `body_digest`; and the agent commands its MCP server accepts; a row policy refuses any row but `source` `vikunja`, `github` or `command` with the `X-Gordon-Synthetic` header, or `command` with the `X-Gordon-Agent-Command` header); `SELECT, INSERT, DELETE` on `run_streams`, `run_attempts` and `run_events` (the run events: "Run events") with `UPDATE` of a stream's position, state, counts and lease and of an attempt's `body` only (never a stream's `task_uid`, `run_name`, `vikunja_id` or `created_at`, nor an event); `SELECT, INSERT, DELETE` on `agent_sessions` with `UPDATE` of a session's file (`session_id`, `body`, `bytes`, `sha256`, `updated_at`) only (never its `task_uid`, `vikunja_id`, `run_name` or `created_at`; "Agent session store"); `DELETE` on `task_relations` (a relation removed in Vikunja) and `post_merge_steps` (declared steps a new declaration replaces) only, no DDL; a role distinct from the receiver's (`migrate` refuses one role for both) | worker URL, Vikunja read and write tokens, the GitHub App's keys, the ntfy token, the MCP signing key | `get`, `list`, `create` and `delete` (drag-cancel, superseded reviews) on `kelos.dev` `tasks` in `kelos-agents`; once a project has an `ask_session` (see "Ask lane"), also `get` and `patch` on `kelos.dev` `sessions` and `get` and `create` on `pods/exec` there; with `GORDON_RUN_EVENTS=on` (see "Run events"), also `get` on `batch` `jobs`, `get` and `list` on `pods` and `get` on `pods/log` there; nothing else (no Secrets, no other pod access) |
 | `gordon web` | Deployment behind the owner's ingress and its forward auth (the API answers only the owner the forward auth names; see "Web API") | web (only with `GORDON_DATABASE_URL_FILE`): `SELECT` on `schema_migrations` and `schema_migrations_v2`, `tasks`, `task_relations`, `task_pull_requests`, `transcript_entries`, `run_streams`, `run_attempts` and `run_events`, and `SELECT` of `name`, `family`, `identity`, `state`, `phase`, `generation`, `created_at` and `updated_at` on `runs`; `INSERT` of `source`, `delivery_key`, `request_key`, `kind`, `scope`, `headers` and `body` on `inbox` and `SELECT` of its `id`, a row policy admitting only the board's start and close commands (see "Web API"); nothing else (no stored body, no other write); a role distinct from the receiver's and the worker's | its database URL, when the API is on | none (`automountServiceAccountToken: false`) |
 
 `gordon migrate` grants the receiver, worker and web roles (`GORDON_RECEIVER_ROLE`,
@@ -122,8 +122,8 @@ settings`, `config.RemovedReceiverVars`).
 | `GORDON_VIKUNJA_RECONCILE_INTERVAL` | `0` (off) | pace of the task sync (the name is the deleted Vikunja reconciliation's, which it shared): every pass lists the configured projects' open tasks (`tasks.read_all` on the read token) and writes their typed `tasks` rows and relations from their labels, creators and assignees, never their status (Gordon's decisions set it), and closes the open rows of tasks done in Vikunja (won't do with the `Won't Do` label) (it reads, one by one, at most 25 open rows a pass that the listing no longer has, each pass starting after the last row the previous one read). One replica runs a pass at a time: a replica whose interval comes while another's pass runs skips it. Gordon no longer sweeps Vikunja for task changes or owner requests a webhook missed: a lost `task.updated` or `/gordon` comment is acted on only when the task's next delivery arrives |
 | `GORDON_VIKUNJA_START_NOTICE` | `terse` | the Vikunja start notice's form: `terse` posts only the Kelos Task's name, linked to its Lucarne run (plain, without `GORDON_LUCARNE_URL`); `verbose` posts the opener, the discuss line, the MODEL / EFFORT / KELOS TASK table, the `lucarne / sillage` links and the closer. Neither carries a marker. Pull request start notices are always verbose. Any other value refuses the worker. sillage parses only the verbose form as a start announcement |
 | `GORDON_LUCARNE_URL`, `GORDON_LUCARNE_CLUSTER`, `GORDON_SILLAGE_URL` | empty | the start and failure notices' private links (`<lucarne>/runs/<cluster>/kelos-agents/<Task uid>`, `<sillage>/task/<Vikunja host>/<task id>`, on a pull request `<sillage>/open?url=<PR URL>`, only on a private repository); unset, no link |
-| `GORDON_LUCARNE_API_URL` | empty (off) | Lucarne's in-cluster base URL (its Service, not the forward-auth host), for example `http://lucarne.lucarne.svc:8080`: the worker follows each run's stream from it and stores it ("Run events"). Needs `GORDON_LUCARNE_CLUSTER` (the run keys' cluster) |
-| `GORDON_RUN_EVENTS_FOLLOWERS` | `8` | runs one worker follows at once (Lucarne follows at most 16, viewers included); at least 1 |
+| `GORDON_RUN_EVENTS` | `off` | `on`: the worker reads each run's output from its pods and stores it ("Run events"); needs `GORDON_LUCARNE_CLUSTER` (the run keys' cluster) and the pod RBAC in `kelos-agents`. Any other value refuses the worker. `GORDON_LUCARNE_API_URL`, which pointed the follower at Lucarne's API, is a removed setting: ignored and logged |
+| `GORDON_RUN_EVENTS_FOLLOWERS` | `8` | runs one worker follows at once, each holding up to 64 MiB in memory while followed (its retained events and as much of replay); at least 1 |
 | `GORDON_RUN_EVENTS_RETENTION` | `720h` | how long a stored run stream is kept after its last write (its end, for a finished run) |
 | `GORDON_GITHUB_APP_DIR` | required | directory of the GitHub App's keys, one file each: `appID`, `installationID`, `privateKey` (PEM, PKCS#1 or PKCS#8; the `github-app` Secret). Every GitHub write uses an installation token narrowed to its repository and that write's permissions, minted once per scope and cached until near expiry. Every GitHub read (pull requests, files, reviews, comments, listings) uses one installation token per repository narrowed to `contents`, `pull_requests`, `checks` and `metadata`: read, cached and renewed the same way, so reads count against the App's rate limit, not a user's; a refused mint fails the read as `unauthorized`, a rate-limited one (429, or 403 with `X-RateLimit-Remaining: 0` or `Retry-After`) as `rate_limited`; only the rate-limited read is retried (an `unauthorized` one is left to the router, as a refusal a retry cannot fix). Either failure is held for a minute per scope: later calls of that repository and permission set fail with it without minting again |
 | `GORDON_GITHUB_RECONCILE_INTERVAL` | `0` (off) | pace of the GitHub reconciliation: for each configured repository's open pull requests by a pull-request author, the owner's `/gordon` (and, with `policy.implicit_requests`, implicit) comments, inline comments and reviews and each review bot's latest review with a body, not handled yet, and those pull requests closed from an agent branch, are queued as synthetic deliveries, each once |
@@ -1009,45 +1009,60 @@ transcript through the Gordon MCP server).
 
 ## Run events
 
-With `GORDON_LUCARNE_API_URL` set, the worker stores each run's Lucarne
-stream (Lucarne's `contract/README.md`, "HTTP API" and "SSE stream and
-replay") in Postgres as it flows, so a finished run stays readable after
-Kelos deletes its Task (72 hours after it finished) and Lucarne forgets
-it. Each worker follows at most `GORDON_RUN_EVENTS_FOLLOWERS` runs: every
+With `GORDON_RUN_EVENTS=on`, the worker reads each run's output from its
+pods and stores it in Postgres as it flows, so a finished run stays
+readable after Kelos deletes its Task (72 hours after it finished). The
+reading is Lucarne's, folded in (`internal/podlog`): a run is a Kelos
+Task found by UID in `kelos-agents`; its attempts are the `kelos-agent`
+container instances of the pods its Job controls (Task, Job and pod
+matched by UID, checked again before each log read); each attempt's log
+is read with timestamps, followed while the container runs and read
+again after a break without repeating lines, and parsed by its runner's
+adapter (Claude Code, Codex, OpenCode; any other runner's lines are kept
+raw) into `lucarne.transcript/v1` events
+(`internal/podlog/contract/README.md`), the schema stored streams and the
+web app already use. A hub in the worker follows at most
+`GORDON_RUN_EVENTS_FOLLOWERS` runs, polling each Task and its pods every
+2 s, and numbers every update in a random epoch per run it opens (a
+worker restart, or a run it dropped, starts another).
+
+Each worker follows at most `GORDON_RUN_EVENTS_FOLLOWERS` runs: every
 10 s it claims the runs of a task whose Kelos Task UID it knows that are
 not finished, or finished with their Task still present (a stream it
 already started is claimed even once its Task is gone, so its follow
 records the end), one lease per run (`GORDON_LEASE_TTL`, renewed while it follows;
 every write is fenced by it, so two replicas never follow one run). A run
-it has not read yet starts from its snapshot
-(`GET /api/v1/runs/<cluster>/kelos-agents/<Task UID>`), then its stream
-after the snapshot's cursor; each update is written as it arrives
-(`run_streams`: the Run, the cursor, counts and the end reason;
-`run_attempts`: each attempt's latest state; `run_events`: each event as
-Lucarne sent it, deduplicated by its event id). A follow that breaks
-resumes from the stored cursor 30 s later; a `reset`, a new epoch or a
+it has not read yet starts from its snapshot (the hub's run, attempts and
+retained events, waiting up to 3 s for the logs of finished attempts),
+then its updates after the snapshot's cursor; each update is written as
+it arrives (`run_streams`: the Run, the cursor, counts and the end
+reason; `run_attempts`: each attempt's latest state; `run_events`: each
+event as encoded, deduplicated by its event id). A follow that fails
+resumes from the stored cursor 30 s later; a `reset` (a cursor of another
+epoch, or a follower more than 1024 updates behind), a new epoch or a
 `seq` that does not follow the last loads the snapshot again (events
 already stored, or older than one stored, are skipped: those were pruned
-past the caps). A stream silent for a minute (Lucarne sends
-a keepalive every 15 s) is closed and reopened the same way. Lucarne's `end` (`run_finished`,
-`run_deleted`), a 404 `run_not_found` or a 204 on the cursor
+past the caps). The `end` update (`run_finished`, `run_deleted`), a Task
+the namespace no longer holds (`run_not_found`) or a cursor at the end
 (`stream_closed`) ends the stream for good. Runs of no task, and runs
-whose Task was gone before the deployment, are not followed.
+whose Task was gone before they were followed, are not followed.
 
-Each stream keeps at most Lucarne's own bounds (20 000 events, 32 MiB of
+Each stream keeps at most the hub's own bounds (20 000 events, 32 MiB of
 events); past them its oldest events are deleted, down to nine tenths,
-and counted (`run_streams.dropped`; `source_dropped` is what Lucarne had
-dropped before Gordon read it). A stream, its attempts and its events are
+and counted (`run_streams.dropped`; `source_dropped` is what the hub had
+dropped before the follower read it). A stream, its attempts and its events are
 deleted `GORDON_RUN_EVENTS_RETENTION` after its last write. The web role
 reads them (`TaskRunStreams`, `RunStreamOf`, `RunEvents` and
 `TaskUsage`, the session and step usage events summed per attempt, in
 `internal/store`), and the web API serves them (`runStreams`,
 `runEvents`, `cost` and the task event stream: see "Web API").
 
-Lucarne must admit the worker's pods (its NetworkPolicy), and the
-worker's egress must reach Lucarne's Service. Lucarne has no
-authentication of its own: never point the URL at a host outside the
-cluster.
+The hub reads the Kelos API server (`GORDON_KELOS_API_URL`, its token
+and CA files) as the worker's ServiceAccount, and needs in
+`kelos-agents`, besides the Task access the worker has: `get` on `batch`
+`jobs`, `get` and `list` on `pods` and `get` on `pods/log`. Without them
+every follow fails `forbidden` and is retried 30 s later; turn the run
+events on with the Role that grants them.
 
 ## Web API
 

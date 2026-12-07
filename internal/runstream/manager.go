@@ -8,6 +8,7 @@ import (
 	"time"
 
 	"github.com/sperano/gordon/internal/metrics"
+	"github.com/sperano/gordon/internal/podlog/contract"
 	"github.com/sperano/gordon/internal/store"
 )
 
@@ -178,10 +179,7 @@ const (
 	ClaimInterval = 10 * time.Second
 	// DefaultRetryWait is the wait after a failed follow.
 	DefaultRetryWait = 30 * time.Second
-	// DefaultIdle is four of Lucarne's 15 s keepalive intervals.
-	DefaultIdle = time.Minute
 )
 
-// DefaultCaps are Lucarne's own per-run bounds (maxEventsPerRun,
-// maxRunBytes).
-var DefaultCaps = store.RunEventCaps{Events: 20000, Bytes: 32 << 20}
+// DefaultCaps are the stream hub's own per-run bounds.
+var DefaultCaps = store.RunEventCaps{Events: contract.MaxEventsPerRun, Bytes: contract.MaxRunBytes}

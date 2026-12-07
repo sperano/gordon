@@ -2,46 +2,69 @@ package app
 
 import (
 	"context"
+	"errors"
+	"fmt"
 	"log/slog"
-	"net/http"
 
 	"github.com/sperano/gordon/internal/config"
 	"github.com/sperano/gordon/internal/metrics"
+	"github.com/sperano/gordon/internal/podlog/kube"
+	podstream "github.com/sperano/gordon/internal/podlog/stream"
 	"github.com/sperano/gordon/internal/route"
 	"github.com/sperano/gordon/internal/runstream"
 	"github.com/sperano/gordon/internal/store"
 	"github.com/sperano/gordon/internal/worker"
 )
 
-// runEvents is the run event follower, nil without Lucarne's API URL.
-// Its HTTP client bounds the wait for an answer's headers, never a
-// whole stream (the follower's idle bound does).
-func runEvents(cfg config.Worker, s *store.Store, m *metrics.Metrics, log *slog.Logger) *runstream.Manager {
+// runEvents is the run event follower and the hub it reads the pods
+// through, both nil when the run events are off. The hub reads the
+// Kelos namespace's Tasks, Jobs, pods and logs from Kelos's API server,
+// with the worker's credentials, and follows at most one run per
+// follower.
+func runEvents(cfg config.Worker, s *store.Store, m *metrics.Metrics, log *slog.Logger) (*runstream.Manager,
+	*podstream.Hub, error) {
 	c := cfg.RunEvents
-	if c.LucarneAPIURL == "" {
-		return nil
+	if !c.On {
+		return nil, nil, nil
 	}
-	transport := http.DefaultTransport.(*http.Transport).Clone()
-	transport.ResponseHeaderTimeout = cfg.UpstreamTimeout
-	lucarne := &runstream.Client{BaseURL: c.LucarneAPIURL, Cluster: cfg.Lifecycle.LucarneCluster,
-		Namespace: route.KelosNamespace, HTTP: &http.Client{Transport: transport}}
+	if cfg.Kelos == nil {
+		return nil, nil, errors.New("run events: no Kelos API configuration")
+	}
+	k := cfg.Kelos
+	clients, err := kube.NewClients(kube.RESTConfig(k.APIURL, k.TokenFile, k.CAFile))
+	if err != nil {
+		return nil, nil, fmt.Errorf("run events: %w", err)
+	}
+	src, err := kube.New(kube.Config{Cluster: cfg.Lifecycle.LucarneCluster, Namespaces: []string{route.KelosNamespace}},
+		clients)
+	if err != nil {
+		return nil, nil, fmt.Errorf("run events: %w", err)
+	}
+	log = log.With("pass", "run-events")
+	hub, err := podstream.New(podstream.Config{Source: src, Logger: log, MaxRuns: c.Followers})
+	if err != nil {
+		return nil, nil, fmt.Errorf("run events: %w", err)
+	}
+	pods := &runstream.Pods{Hub: hub, Cluster: cfg.Lifecycle.LucarneCluster, Namespace: route.KelosNamespace}
 	return &runstream.Manager{Store: s,
-		Follower: &runstream.Follower{Lucarne: lucarne, Store: s, TTL: cfg.LeaseTTL, Caps: runstream.DefaultCaps,
-			Idle: runstream.DefaultIdle},
-		Owner: cfg.ID, Max: c.Followers, RetryWait: runstream.DefaultRetryWait, Retention: c.Retention,
-		Metrics: m, Log: log.With("pass", "run-events")}
+		Follower: &runstream.Follower{Source: pods, Store: s, TTL: cfg.LeaseTTL, Caps: runstream.DefaultCaps},
+		Owner:    cfg.ID, Max: c.Followers, RetryWait: runstream.DefaultRetryWait, Retention: c.Retention,
+		Metrics: m, Log: log}, hub, nil
 }
 
-// startRunEvents follows the runs' Lucarne streams in g, when it is on;
-// once g ends it waits for the follows to give their leases up.
-func startRunEvents(g *group, cfg config.Worker, s *store.Store, m *metrics.Metrics, log *slog.Logger) {
-	re := runEvents(cfg, s, m, log)
-	if re == nil {
-		return
+// startRunEvents follows the runs' output in g, when it is on; once g
+// ends it waits for the follows to give their leases up, then stops the
+// hub.
+func startRunEvents(g *group, cfg config.Worker, s *store.Store, m *metrics.Metrics, log *slog.Logger) error {
+	re, hub, err := runEvents(cfg, s, m, log)
+	if err != nil || re == nil {
+		return err
 	}
 	g.Go(func(ctx context.Context) error {
 		worker.Every(ctx, runstream.ClaimInterval, re.Tick)
 		re.Wait()
+		hub.Close()
 		return nil
 	})
+	return nil
 }

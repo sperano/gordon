@@ -85,6 +85,14 @@ permissions, database roles, or deployment behaviour.
 
 ## Compatibility fixtures
 
+- `internal/podlog` is Lucarne's log reading folded in. Its contract
+  (`lucarne.transcript/v1`) is what stored run streams and `web/src/run/`
+  read: a change touches the schema, the Go types,
+  `web/src/run/lib/contract.ts` and an example together, and stays
+  backward compatible. An adapter's golden files
+  (`go test ./internal/podlog/adapter/<runner>/ -update`) are copied to
+  `web/src/run/dev/goldens/<runner>-<name>`; a test keeps them equal.
+
 - Sanitized deliveries and exact routing outcomes belong in
   `internal/replay/testdata`.
 - Dispatch changes must keep Gordon's rendered tasks equal to the golden

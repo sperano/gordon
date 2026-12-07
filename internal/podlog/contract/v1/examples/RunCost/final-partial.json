@@ -1,0 +1,28 @@
+{
+  "schema": "lucarne.transcript/v1",
+  "final": true,
+  "run": {
+    "status": "partial",
+    "estimatedUSD": "4.261875",
+    "notes": ["cache-write-ttl-unknown"]
+  },
+  "categories": [
+    { "category": "uncachedInput", "tokens": 18250, "estimatedUSD": "0.091250" },
+    { "category": "cacheRead", "tokens": 2400000, "estimatedUSD": "1.200000" },
+    { "category": "cacheWrite5m", "tokens": 120000, "estimatedUSD": "0.750000" },
+    { "category": "cacheWriteUnknownTTL", "tokens": 4000, "unpriced": true },
+    { "category": "output", "tokens": 88825, "estimatedUSD": "2.220625" }
+  ],
+  "total": {
+    "status": "partial",
+    "estimatedUSD": "11.502300",
+    "notes": ["cache-write-ttl-unknown", "attributed-by-task-name"]
+  },
+  "runs": 3,
+  "prices": { "version": "2026-11-22.1", "verifiedAt": "2026-11-22" },
+  "assumptions": [
+    { "code": "no-batch", "text": "Batch pricing is not modelled." },
+    { "code": "no-server-tools", "text": "Server-side tool charges are not reported." }
+  ],
+  "breakdownURL": "https://sillage.example.com/task/tracker.example.com/301#cost"
+}

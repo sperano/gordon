@@ -5,6 +5,7 @@ import (
 	"encoding/json"
 	"errors"
 	"reflect"
+	"slices"
 	"testing"
 	"time"
 
@@ -15,8 +16,8 @@ const testUID = "3f8e2a4c-1b2d-4e5f-8a9b-0c1d2e3f4a5b"
 
 var testLease = store.StreamLease{TaskUID: testUID, Token: "t1"}
 
-func newFollower(l Lucarne, s Recorder) *Follower {
-	return &Follower{Lucarne: l, Store: s, TTL: time.Minute, Caps: DefaultCaps, Idle: time.Hour}
+func newFollower(l Source, s Recorder) *Follower {
+	return &Follower{Source: l, Store: s, TTL: time.Minute, Caps: DefaultCaps}
 }
 
 func stream(epoch string, seq int64) store.RunStream {
@@ -27,12 +28,12 @@ func TestFollowSnapshotThenStreamToItsEnd(t *testing.T) {
 	s := snap("e", 2, evJSON("ev1"))
 	s.Attempts = []json.RawMessage{json.RawMessage(`{"id":"p.c.0","v":1}`)}
 	s.Stream.DroppedEvents = 3
-	lu := &fakeLucarne{snapshots: []snapResult{{s: s}}, streams: []streamResult{{body: ": keepalive\n\n" +
-		sse("transcript", "e:3", evJSON("ev2")) +
-		sse("attempt", "e:4", `{"seq":4,"attempt":{"id":"p.c.0","v":2}}`) +
-		sse("live", "", `{"lastSeq":4}`) +
-		sse("run", "e:5", `{"seq":5,"run":{"phase":"succeeded"}}`) +
-		sse("end", "e:6", `{"seq":6,"reason":"run_finished"}`)}}}
+	lu := &fakeSource{snapshots: []snapResult{{s: s}}, streams: []streamResult{{body: slices.Concat(
+		sse("transcript", "e:3", evJSON("ev2")),
+		sse("attempt", "e:4", `{"seq":4,"attempt":{"id":"p.c.0","v":2}}`),
+		sse("live", "", `{"lastSeq":4}`),
+		sse("run", "e:5", `{"seq":5,"run":{"phase":"succeeded"}}`),
+		sse("end", "e:6", `{"seq":6,"reason":"run_finished"}`))}}}
 	st := newFakeStore(stream("", 0))
 	if err := newFollower(lu, st).Follow(ctx(t), stream("", 0)); err != nil {
 		t.Fatalf("Follow = %v, want nil", err)
@@ -57,7 +58,7 @@ func TestFollowSnapshotThenStreamToItsEnd(t *testing.T) {
 }
 
 func TestFollowResumesAtItsStoredPosition(t *testing.T) {
-	lu := &fakeLucarne{streams: []streamResult{{body: sse("end", "e:8", `{"seq":8,"reason":"run_deleted"}`)}}}
+	lu := &fakeSource{streams: []streamResult{{body: sse("end", "e:8", `{"seq":8,"reason":"run_deleted"}`)}}}
 	st := newFakeStore(stream("e", 7))
 	if err := newFollower(lu, st).Follow(ctx(t), stream("e", 7)); err != nil {
 		t.Fatal(err)
@@ -73,15 +74,15 @@ func TestFollowResumesAtItsStoredPosition(t *testing.T) {
 // TestFollowReadsASnapshotAgain: a reset, a new epoch and a skipped seq
 // each load a snapshot, and the stream reopens after it.
 func TestFollowReadsASnapshotAgain(t *testing.T) {
-	for name, first := range map[string]string{
+	for name, first := range map[string][]Frame{
 		"reset":     sse("reset", "", `{"epoch":"f","reason":"epoch_changed"}`),
 		"new epoch": sse("transcript", "f:8", evJSON("ev9")),
 		"seq gap":   sse("transcript", "e:9", evJSON("ev9")),
 		"bad id":    sse("run", "e", `{"seq":8,"run":{}}`),
 	} {
 		t.Run(name, func(t *testing.T) {
-			lu := &fakeLucarne{snapshots: []snapResult{{s: snap("f", 20)}},
-				streams: []streamResult{{body: first + sse("transcript", "e:8", evJSON("never"))},
+			lu := &fakeSource{snapshots: []snapResult{{s: snap("f", 20)}},
+				streams: []streamResult{{body: slices.Concat(first, sse("transcript", "e:8", evJSON("never")))},
 					{body: sse("end", "f:21", `{"seq":21,"reason":"run_finished"}`)}}}
 			st := newFakeStore(stream("e", 7))
 			if err := newFollower(lu, st).Follow(ctx(t), stream("e", 7)); err != nil {
@@ -97,8 +98,8 @@ func TestFollowReadsASnapshotAgain(t *testing.T) {
 	}
 }
 
-func TestFollowEndsARunLucarneNoLongerHas(t *testing.T) {
-	for name, lu := range map[string]*fakeLucarne{
+func TestFollowEndsARunTheSourceNoLongerHas(t *testing.T) {
+	for name, lu := range map[string]*fakeSource{
 		"snapshot 404": {snapshots: []snapResult{{err: ErrRunNotFound}}},
 		"stream 404":   {streams: []streamResult{{err: ErrRunNotFound}}},
 		"stream 204":   {streams: []streamResult{{err: ErrStreamClosed}}},
@@ -125,7 +126,7 @@ func TestFollowEndsARunLucarneNoLongerHas(t *testing.T) {
 }
 
 func TestFollowFails(t *testing.T) {
-	unavailable := errors.New("lucarne: status 503 \"unavailable\"")
+	unavailable := errors.New("kube: status 503 \"unavailable\"")
 	resets := []streamResult{}
 	snaps := []snapResult{}
 	for range maxResets + 1 {
@@ -133,38 +134,34 @@ func TestFollowFails(t *testing.T) {
 		snaps = append(snaps, snapResult{s: snap("e", 1)})
 	}
 	for name, c := range map[string]struct {
-		lu      *fakeLucarne
+		lu      *fakeSource
 		rs      store.RunStream
 		err     error
 		message string
 		updates int
 	}{
-		"snapshot unavailable": {lu: &fakeLucarne{snapshots: []snapResult{{err: unavailable}}}, err: unavailable},
-		"stream unavailable":   {lu: &fakeLucarne{streams: []streamResult{{err: unavailable}}}, rs: stream("e", 1), err: unavailable},
-		"stream closed early": {lu: &fakeLucarne{streams: []streamResult{{body: sse("transcript", "e:2", evJSON("a"))}}},
+		"snapshot unavailable": {lu: &fakeSource{snapshots: []snapResult{{err: unavailable}}}, err: unavailable},
+		"stream unavailable":   {lu: &fakeSource{streams: []streamResult{{err: unavailable}}}, rs: stream("e", 1), err: unavailable},
+		"stream closed early": {lu: &fakeSource{streams: []streamResult{{body: sse("transcript", "e:2", evJSON("a"))}}},
 			rs: stream("e", 1), err: errStreamEnded, updates: 1},
-		"resets forever": {lu: &fakeLucarne{snapshots: snaps, streams: resets}, rs: stream("e", 1), err: errTooManyResets,
+		"resets forever": {lu: &fakeSource{snapshots: snaps, streams: resets}, rs: stream("e", 1), err: errTooManyResets,
 			updates: maxResets},
-		"unknown end": {lu: &fakeLucarne{streams: []streamResult{{body: sse("end", "e:2", `{"reason":"bored"}`)}}},
-			rs: stream("e", 1), message: `lucarne end: unknown reason "bored"`},
-		"event without id": {lu: &fakeLucarne{streams: []streamResult{{body: sse("transcript", "e:2", `{"kind":"x"}`)}}},
-			rs: stream("e", 1), message: "lucarne event: no id or kind"},
-		"attempt without id": {lu: &fakeLucarne{snapshots: []snapResult{{s: func() Snapshot {
+		"unknown end": {lu: &fakeSource{streams: []streamResult{{body: sse("end", "e:2", `{"reason":"bored"}`)}}},
+			rs: stream("e", 1), message: `run end: unknown reason "bored"`},
+		"event without id": {lu: &fakeSource{streams: []streamResult{{body: sse("transcript", "e:2", `{"kind":"x"}`)}}},
+			rs: stream("e", 1), message: "run event: no id or kind"},
+		"attempt without id": {lu: &fakeSource{snapshots: []snapResult{{s: func() Snapshot {
 			s := snap("e", 1)
 			s.Attempts = []json.RawMessage{json.RawMessage(`{"v":1}`)}
 			return s
-		}()}}}, message: "lucarne attempt: no id"},
-		"run update without run": {lu: &fakeLucarne{streams: []streamResult{{body: sse("run", "e:2", `{"seq":2}`)}}},
-			rs: stream("e", 1), message: "lucarne run update: no run"},
-		"run update with a null run": {lu: &fakeLucarne{streams: []streamResult{{body: sse("run", "e:2",
-			`{"seq":2,"run":null}`)}}}, rs: stream("e", 1), message: "lucarne run update: no run"},
-		"idle stream": {lu: &fakeLucarne{streams: []streamResult{{block: true}}}, rs: stream("e", 1), err: errIdle},
+		}()}}}, message: "run attempt: no id"},
+		"run update without run": {lu: &fakeSource{streams: []streamResult{{body: sse("run", "e:2", `{"seq":2}`)}}},
+			rs: stream("e", 1), message: "run run update: no run"},
+		"run update with a null run": {lu: &fakeSource{streams: []streamResult{{body: sse("run", "e:2",
+			`{"seq":2,"run":null}`)}}}, rs: stream("e", 1), message: "run run update: no run"},
 	} {
 		t.Run(name, func(t *testing.T) {
 			f := newFollower(c.lu, newFakeStore(c.rs))
-			if name == "idle stream" {
-				f.Idle = time.Millisecond
-			}
 			st := f.Store.(*fakeStore)
 			err := f.Follow(ctx(t), c.rs)
 			if c.err != nil && !errors.Is(err, c.err) || c.message != "" && (err == nil || err.Error() != c.message) {
@@ -178,8 +175,8 @@ func TestFollowFails(t *testing.T) {
 }
 
 func TestFollowStopsOnALostLease(t *testing.T) {
-	lu := &fakeLucarne{streams: []streamResult{{body: sse("transcript", "e:2", evJSON("a")) +
-		sse("transcript", "e:3", evJSON("b"))}}}
+	lu := &fakeSource{streams: []streamResult{{body: slices.Concat(sse("transcript", "e:2", evJSON("a")),
+		sse("transcript", "e:3", evJSON("b")))}}}
 	st := newFakeStore(stream("e", 1))
 	st.tokens[testUID] = "another"
 	if err := newFollower(lu, st).Follow(ctx(t), stream("e", 1)); !errors.Is(err, store.ErrLeaseLost) {

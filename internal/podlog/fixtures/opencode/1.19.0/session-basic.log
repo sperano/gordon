@@ -1,0 +1,23 @@
+
+---KELOS_SETUP_COMMAND_START---
+Cloning into '/workspace/repo'...
+
+---KELOS_SETUP_COMMAND_DONE---
+{"type":"step_start","timestamp":1792915200100,"sessionID":"ses_01ExampleSession","part":{"id":"prt_01","sessionID":"ses_01ExampleSession","messageID":"msg_01ExampleA","type":"step-start","snapshot":"4b825dc6"}}
+{"type":"text","timestamp":1792915200900,"sessionID":"ses_01ExampleSession","part":{"id":"prt_02","sessionID":"ses_01ExampleSession","messageID":"msg_01ExampleA","type":"text","text":"I'll look at the greeting first.","time":{"start":1792915200400,"end":1792915200900}}}
+{"type":"tool_use","timestamp":1792915201200,"sessionID":"ses_01ExampleSession","part":{"id":"prt_03","sessionID":"ses_01ExampleSession","messageID":"msg_01ExampleA","type":"tool","callID":"call_01ExampleRead","tool":"read","state":{"status":"completed","input":{"filePath":"/workspace/repo/greet.go"},"output":"<file>\n00001| package widget\n00002| \n00003| func Greeting() string {\n00004| \treturn \"Hello\"\n00005| }\n</file>","title":"greet.go","metadata":{"preview":"package widget"},"time":{"start":1792915200950,"end":1792915201180}}}}
+{"type":"tool_use","timestamp":1792915202100,"sessionID":"ses_01ExampleSession","part":{"id":"prt_04","sessionID":"ses_01ExampleSession","messageID":"msg_01ExampleA","type":"tool","callID":"call_01ExampleEdit","tool":"edit","state":{"status":"completed","input":{"filePath":"/workspace/repo/greet.go","oldString":"return \"Hello\"","newString":"return \"Hello, world\""},"output":"Edit applied successfully.","title":"greet.go","metadata":{"diagnostics":{},"diff":"Index: /workspace/repo/greet.go\n===================================================================\n--- /workspace/repo/greet.go\n+++ /workspace/repo/greet.go\n@@ -3,3 +3,3 @@\n func Greeting() string {\n-\treturn \"Hello\"\n+\treturn \"Hello, world\"\n }\n","filediff":{"file":"/workspace/repo/greet.go","patch":"Index: /workspace/repo/greet.go\n===================================================================\n--- /workspace/repo/greet.go\n+++ /workspace/repo/greet.go\n@@ -3,3 +3,3 @@\n func Greeting() string {\n-\treturn \"Hello\"\n+\treturn \"Hello, world\"\n }\n","additions":1,"deletions":1}},"time":{"start":1792915201300,"end":1792915202050}}}}
+{"type":"tool_use","timestamp":1792915204300,"sessionID":"ses_01ExampleSession","part":{"id":"prt_05","sessionID":"ses_01ExampleSession","messageID":"msg_01ExampleA","type":"tool","callID":"call_01ExampleBash","tool":"bash","state":{"status":"completed","input":{"command":"go test ./...","description":"Run the tests"},"output":"ok  \texample.com/widget\t0.004s\n","title":"go test ./...","metadata":{"output":"ok  \texample.com/widget\t0.004s\n","exit":0,"truncated":false},"time":{"start":1792915202200,"end":1792915204250}}}}
+{"type":"step_finish","timestamp":1792915204400,"sessionID":"ses_01ExampleSession","part":{"id":"prt_06","sessionID":"ses_01ExampleSession","messageID":"msg_01ExampleA","type":"step-finish","reason":"tool-calls","cost":0.0215,"tokens":{"total":15622,"input":3120,"output":214,"reasoning":0,"cache":{"read":10240,"write":2048}}}}
+{"type":"step_start","timestamp":1792915204500,"sessionID":"ses_01ExampleSession","part":{"id":"prt_07","sessionID":"ses_01ExampleSession","messageID":"msg_01ExampleB","type":"step-start","snapshot":"5c936ed7"}}
+{"type":"text","timestamp":1792915205600,"sessionID":"ses_01ExampleSession","part":{"id":"prt_08","sessionID":"ses_01ExampleSession","messageID":"msg_01ExampleB","type":"text","text":"The greeting now reads \"Hello, world\" and the tests pass.","time":{"start":1792915204700,"end":1792915205600}}}
+{"type":"step_finish","timestamp":1792915205700,"sessionID":"ses_01ExampleSession","part":{"id":"prt_09","sessionID":"ses_01ExampleSession","messageID":"msg_01ExampleB","type":"step-finish","reason":"stop","cost":0.0094,"tokens":{"total":13741,"input":410,"output":19,"reasoning":0,"cache":{"read":13312,"write":0}}}}
+---KELOS_OUTPUTS_START---
+branch: agent/example-42
+pr: https://github.com/example/widget/pull/7
+commit: 9f2c4e1a7b3d5f60812e4c9a0b1d2e3f4a5b6c7d
+base-branch: main
+cost-usd: 0.0309
+input-tokens: 3530
+output-tokens: 233
+---KELOS_OUTPUTS_END---
