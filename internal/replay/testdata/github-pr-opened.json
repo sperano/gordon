@@ -60,6 +60,10 @@
         "README.md"
       ]
     },
+    "pr_task": {
+      "id": 4401,
+      "agent": "claude-opus"
+    },
     "task": {
       "id": 4401,
       "project_id": 139,

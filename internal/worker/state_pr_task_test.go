@@ -1,0 +1,104 @@
+package worker
+
+import (
+	"context"
+	"errors"
+	"fmt"
+	"slices"
+	"testing"
+
+	"github.com/sperano/gordon/internal/event"
+	"github.com/sperano/gordon/internal/profile"
+	"github.com/sperano/gordon/internal/replay"
+	"github.com/sperano/gordon/internal/route"
+	"github.com/sperano/gordon/internal/store"
+	"github.com/sperano/gordon/internal/upstream"
+)
+
+// fakeLinked serves task rows' agents and projects' default agents, and
+// records each read (task@project).
+type fakeLinked struct {
+	agents   map[int64]string
+	defaults map[string]string
+	err      error
+	reads    []string
+}
+
+func (f *fakeLinked) LinkedTask(_ context.Context, id int64, project string) (store.LinkedTask, error) {
+	f.reads = append(f.reads, fmt.Sprintf("%d@%s", id, project))
+	return store.LinkedTask{Agent: f.agents[id], DefaultAgent: f.defaults[project]}, f.err
+}
+
+// taskFive serves Vikunja task 5, labelled cores:4.
+func taskFive() *fakeTasks {
+	return &fakeTasks{tasks: map[int64]event.Task{5: {ID: 5, Labels: []string{"cores:4"}}}, comments: map[int64][]event.TaskComment{}}
+}
+
+// prCommentEvent is the owner's `/gordon` comment on pull request 3 of
+// the first project's repository.
+func prCommentEvent(cfg profile.Config) event.Event {
+	return event.Event{Kind: event.GitHubIssueComment, Action: "created", Actor: cfg.Policy.GitHubOwner, RequestKey: "github/req/77",
+		GitHub: &event.GitHub{Repository: cfg.Projects[0].Repository, OnPullRequest: true, CommentKind: event.CommentKindIssue,
+			CommentID: 77, Body: cfg.Policy.Trigger + " go", PullRequest: event.PullRequest{Number: 3}}}
+}
+
+// TestStateReaderReadsThePRsLinkedTask: a request on a pull request reads
+// its linked task after the fresh pull request: the task row's agent,
+// the project's default agent and the task's Vikunja labels; a pull
+// request on another branch reads only the project's default.
+func TestStateReaderReadsThePRsLinkedTask(t *testing.T) {
+	cfg := profile.Defaults()
+	proj := cfg.Projects[0].Name
+	ev := prCommentEvent(cfg)
+	agent := fixedPRs{pr: event.PullRequest{Number: 3, Author: cfg.Policy.GitHubOwner, State: event.PullRequestOpen,
+		HeadRef: "kelos/vikunja-5"}}
+	linked := &fakeLinked{agents: map[int64]string{5: "gpt-sol"}, defaults: map[string]string{proj: "claude-sonnet"}}
+	st, err := StateReader{Config: cfg, PRs: agent, Linked: linked, Tasks: taskFive()}.Read(context.Background(), ev, replay.Ledger{})
+	want := route.PRTask{ID: 5, Agent: "gpt-sol", DefaultAgent: "claude-sonnet", Labels: []string{"cores:4"}}
+	if err != nil || st.PRTask == nil || st.PRTask.ID != want.ID || st.PRTask.Agent != want.Agent ||
+		st.PRTask.DefaultAgent != want.DefaultAgent || !slices.Equal(st.PRTask.Labels, want.Labels) {
+		t.Fatalf("linked task %+v (%v), want %+v", st.PRTask, err, want)
+	}
+	if w := []string{"5@" + proj}; !slices.Equal(linked.reads, w) {
+		t.Errorf("reads %v, want %v", linked.reads, w)
+	}
+	byHand := fixedPRs{pr: event.PullRequest{Number: 3, Author: cfg.Policy.GitHubOwner, State: event.PullRequestOpen, HeadRef: "feature"}}
+	tasks := taskFive()
+	st, err = StateReader{Config: cfg, PRs: byHand, Linked: linked, Tasks: tasks}.Read(context.Background(), ev, replay.Ledger{})
+	if err != nil || st.PRTask == nil || st.PRTask.ID != 0 || st.PRTask.DefaultAgent != "claude-sonnet" || tasks.reads != 0 {
+		t.Errorf("hand PR: linked task %+v (%v), %d Vikunja reads; want the project default alone", st.PRTask, err, tasks.reads)
+	}
+}
+
+// TestStateReaderLinkedTaskFailures: a failing row read or Vikunja read
+// leaves the linked task unread (the router retries); a task Vikunja no
+// longer has selects no cores but is read.
+func TestStateReaderLinkedTaskFailures(t *testing.T) {
+	cfg := profile.Defaults()
+	ev := prCommentEvent(cfg)
+	agent := fixedPRs{pr: event.PullRequest{Number: 3, Author: cfg.Policy.GitHubOwner, State: event.PullRequestOpen,
+		HeadRef: "kelos/vikunja-5"}}
+	down := errors.New("rows down")
+	st, err := StateReader{Config: cfg, PRs: agent, Linked: &fakeLinked{err: down}, Tasks: taskFive()}.Read(context.Background(), ev,
+		replay.Ledger{})
+	if !errors.Is(err, down) || st.PRTask != nil || st.PullRequest == nil {
+		t.Errorf("row failure: %+v, %v", st.PRTask, err)
+	}
+	st, err = StateReader{Config: cfg, PRs: agent, Tasks: taskFive()}.Read(context.Background(), ev, replay.Ledger{})
+	if !errors.Is(err, errNoLinkedTasks) || st.PRTask != nil {
+		t.Errorf("no reader: %+v, %v", st.PRTask, err)
+	}
+	unavailable := taskFive()
+	unavailable.down = true
+	st, err = StateReader{Config: cfg, PRs: agent, Linked: &fakeLinked{}, Tasks: unavailable}.Read(context.Background(), ev,
+		replay.Ledger{})
+	if upstream.ClassOf(err) != upstream.Unavailable || st.PRTask != nil {
+		t.Errorf("Vikunja down: %+v, %v", st.PRTask, err)
+	}
+	gone := &fakeTasks{tasks: map[int64]event.Task{}, comments: map[int64][]event.TaskComment{}}
+	st, err = StateReader{Config: cfg, PRs: agent, Linked: &fakeLinked{agents: map[int64]string{5: "gpt-sol"}}, Tasks: gone}.Read(
+		context.Background(), ev, replay.Ledger{})
+	if err != nil || st.PRTask == nil || st.PRTask.Agent != "gpt-sol" || len(st.PRTask.Labels) != 0 {
+		t.Errorf("task gone from Vikunja: %+v, %v; want the row's agent and no labels", st.PRTask, err)
+	}
+}

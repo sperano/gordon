@@ -60,7 +60,7 @@ func (r Router) pullRequest(ev event.Event, st State, led Ledger) Decision {
 	}
 	var out []FamilyDecision
 	if reviews {
-		out = append(out, r.review(ev, proj, *st.PullRequest, led))
+		out = append(out, r.review(ev, proj, st, led))
 	}
 	fd, bind, status, linked := r.taskLink(ev, proj, st)
 	if linked {
@@ -89,9 +89,10 @@ func (r Router) pullRequest(ev event.Event, st State, led Ledger) Decision {
 // head branch and SHA the skipped checks name are the delivery's.
 // A ready_for_review whose head moved reviews the fresh head: the
 // synchronize for that head may have been sent while the PR was a draft,
-// so no other delivery would start its review.
-func (r Router) review(ev event.Event, proj profile.Project, pr event.PullRequest, led Ledger) FamilyDecision {
-	p, sent := r.Config.Policy, ev.GitHub.PullRequest
+// so no other delivery would start its review. The review runs wait for
+// the pull request's linked task, whose labels select their cores.
+func (r Router) review(ev event.Event, proj profile.Project, st State, led Ledger) FamilyDecision {
+	p, sent, pr := r.Config.Policy, ev.GitHub.PullRequest, *st.PullRequest
 	fd := r.family(run.PRReview, proj.Name)
 	switch {
 	case slices.Contains(p.ReviewSkipAuthors, pr.Author):
@@ -109,7 +110,9 @@ func (r Router) review(ev event.Event, proj profile.Project, pr event.PullReques
 	case pr.Draft:
 		fd.Outcome, fd.Reason = Stale, ReasonDraft
 	default:
-		r.reviewRuns(&fd, proj, pr, led)
+		if _, ok := prTask(&fd, pr, st); ok {
+			r.reviewRuns(&fd, proj, pr, led)
+		}
 	}
 	return fd
 }

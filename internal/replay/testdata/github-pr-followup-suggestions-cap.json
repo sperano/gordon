@@ -66,6 +66,10 @@
       ],
       "files": []
     },
+    "pr_task": {
+      "id": 4401,
+      "agent": "claude-sonnet"
+    },
     "history": {
       "reviews": [
         {

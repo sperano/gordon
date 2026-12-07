@@ -1,0 +1,128 @@
+{
+  "description": "A PR still carrying two kelos:<variant> labels (opened before they stopped being read): its linked task's agent picks the variant, the labels nothing.",
+  "delivery": {
+    "source": "github",
+    "headers": {
+      "X-GitHub-Event": "issue_comment",
+      "X-GitHub-Delivery": "44444444-2222-3333-4444-555555555555"
+    },
+    "body": {
+      "action": "created",
+      "sender": {
+        "login": "sperano"
+      },
+      "repository": {
+        "full_name": "sperano/vigie"
+      },
+      "issue": {
+        "number": 42,
+        "pull_request": {
+          "url": "https://api.github.com/repos/sperano/vigie/pulls/42"
+        }
+      },
+      "comment": {
+        "id": 700003,
+        "body": "/gordon fix it"
+      }
+    }
+  },
+  "state": {
+    "pull_request": {
+      "repository": "sperano/vigie",
+      "number": 42,
+      "state": "open",
+      "draft": false,
+      "merged": false,
+      "author": "sperano",
+      "head_ref": "kelos/vikunja-4401",
+      "head_sha": "a1b2c3d4e5f60718293a4b5c6d7e8f9012345678",
+      "head_repo": "sperano/vigie",
+      "base_ref": "main",
+      "labels": [
+        "kelos:claude-sonnet",
+        "kelos:gpt-sol"
+      ],
+      "files": []
+    },
+    "pr_task": {
+      "id": 4401,
+      "agent": "gpt-sol",
+      "default_agent": "claude-sonnet"
+    }
+  },
+  "ledger": {},
+  "expect": {
+    "outcome": "dispatch",
+    "delivery_key": "github/delivery/44444444-2222-3333-4444-555555555555",
+    "request_key": "github/sperano/vigie/c/700003",
+    "families": [
+      {
+        "family": "pr-followup",
+        "project": "vigie",
+        "outcome": "dispatch",
+        "runs": [
+          {
+            "name": "vik-4401-vigie-followup-42-cmt700003",
+            "branch": "kelos/vikunja-4401",
+            "identity": {
+              "family": "pr-followup",
+              "project": "vigie",
+              "workspace": "vigie",
+              "variant": "gpt-sol",
+              "comment_id": 700003,
+              "comment_kind": "c",
+              "pr": 42,
+              "head_ref": "kelos/vikunja-4401"
+            },
+            "profile": {
+              "config_version": "hollingsworth-bf18aa5",
+              "variant": "gpt-sol",
+              "agent": "codex",
+              "model": "gpt-5.6-sol",
+              "effort": "medium",
+              "image": "ericsperano/kelos-codex:0.64.0-20261120-031945-6f37b61",
+              "credential_type": "oauth",
+              "credential_secret": "codex-oauth",
+              "mode": "followup",
+              "profile": "default",
+              "service_account": "",
+              "workspace": "vigie",
+              "read_only": false,
+              "capabilities": [
+                "github-write",
+                "github-readonly"
+              ]
+            }
+          }
+        ],
+        "actions": [
+          {
+            "key": "submit-task:kelos/kelos-agents/vik-4401-vigie-followup-42-cmt700003",
+            "kind": "submit-task",
+            "target": "kelos/kelos-agents/vik-4401-vigie-followup-42-cmt700003"
+          },
+          {
+            "key": "add-label:github/sperano/vigie/pull/42:kelos:follow-up",
+            "kind": "add-label",
+            "target": "github/sperano/vigie/pull/42",
+            "value": "kelos:follow-up"
+          },
+          {
+            "key": "convert-to-draft:github/sperano/vigie/pull/42",
+            "kind": "convert-to-draft",
+            "target": "github/sperano/vigie/pull/42",
+            "after": "add-label:github/sperano/vigie/pull/42:kelos:follow-up"
+          },
+          {
+            "key": "post-notice:github/sperano/vigie/pull/42:start:vik-4401-vigie-followup-42-cmt700003",
+            "kind": "post-notice",
+            "target": "github/sperano/vigie/pull/42",
+            "value": "start",
+            "detail": "vik-4401-vigie-followup-42-cmt700003",
+            "after": "submit-task:kelos/kelos-agents/vik-4401-vigie-followup-42-cmt700003"
+          }
+        ]
+      }
+    ]
+  }
+}

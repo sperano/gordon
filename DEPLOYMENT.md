@@ -154,9 +154,10 @@ fails its cost pass and stops its observer pass at the first finished run
 until it is replaced). A deployment may keep setting them until
 its chart drops them (`config.RemovedWorkerVars`). Likewise the routing
 configuration's `image_builds` block (see "Image builds on push") and the
-policy's `in_progress_label`, `action_needed_label`, `queued_label` and
-`cancel_reaction` are accepted, ignored and logged once at start
-(`ignoring removed routing fields`, `config.RemovedImageBuildsField`, ...).
+policy's `in_progress_label`, `action_needed_label`, `queued_label`,
+`cancel_reaction` and `variant_label_prefix` are accepted, ignored and
+logged once at start (`ignoring removed routing fields`,
+`config.RemovedImageBuildsField`, ...).
 
 ## Dispatch configuration
 
@@ -180,7 +181,7 @@ hold Gordon's Tasks equal to the golden Tasks in
 | `namespace` | `kelos-agents` (the only value: every submit action names it) |
 | `comments`, `comments_max_bytes` | quote `GET /tasks/{id}/comments` as `Context.comments` (default cap 256 KiB; a failed or larger read is quoted empty, as the legacy `failurePolicy: Ignore`) |
 | `transcript_max_bytes` | cap on `.transcript`, a Vikunja run's quote of its task's transcript (default 128 KiB): see "Prompt transcript" |
-| `core_labels` | exact, unpadded Vikunja or GitHub label names mapped to positive whole-core CPU requests; after the family, Workspace, profile and variant pod pieces are composed, a selection replaces only the resulting `resources.requests.cpu`; unconfigured labels are inert, aliases for one value may coexist, and labels selecting different values reject the Task |
+| `core_labels` | exact, unpadded Vikunja label names mapped to positive whole-core CPU requests, read on a Vikunja run's task and, for a run on a pull request (follow-up, review, conflict), on its linked task (a pull request's own labels select nothing; one linked to no task selects none); after the family, Workspace, profile and variant pod pieces are composed, a selection replaces only the resulting `resources.requests.cpu`; unconfigured labels are inert, aliases for one value may coexist, and labels selecting different values reject the Task |
 | `common_secrets` | Secrets every profile may reference (the admission policy's `commonSecrets`: runner credentials, the variants' Vikunja and Authentik identities, Gordon's own, the run-link token) |
 | `families` | per family (`vikunja-implement`, `vikunja-discuss`, `vikunja-followup`, `vikunja-followup-answer`, `vikunja-followup-discuss`, `pr-followup`, `pr-review`, `vikunja-ops`, the ops runs' template: the `vikunja-ops-*` spawners' `taskTemplate`, `vikunja-aws-apply`, the aws-apply runs' template, and `vikunja-ansible-apply`, the ansible-apply runs' template; each is required once its mode is on, and a run of the mode without it is rejected `task-spec-no-task-template`): `prompt`, `labels`, `annotations`, `agent_configs` (`@project` and `@vikunja` expand to the project's and the variant's), `ttl_seconds_after_finished`, `pod_failure_policy`, `pod` |
 | `workspaces`, `profiles`, `variants` | pod pieces per Workspace (keyed by the project's writing Workspace; they apply to its read-only copy too), per execution profile (with the `secrets` it grants and its reserved pod `labels`, which nothing else may set) and per variant (`agent_config_suffix`, `vikunja_agent_config`, `pod`). Every routing variant and profile needs an entry, `{}` at least: a run without one is rejected (`task-spec-unknown-variant`, `task-spec-unknown-profile`) |
@@ -312,9 +313,9 @@ without `policy.trigger` a request, as if it started with it:
   with one agent assignee, not done and without `no-agent` (the mode
   follows the labels, as for `/gordon`);
 - on GitHub, a `github_owner` conversation comment or review on an open
-  pull request by a pull-request author with one variant that is an agent
-  pull request: it carries a `kelos:<variant>` label or comes from a
-  `kelos/vikunja-<task>` branch. An inline comment that belongs to a
+  pull request by a pull-request author that is an agent pull request:
+  one linked to a task, from a `kelos/vikunja-<task>` branch (a
+  `kelos:<variant>` label makes none). An inline comment that belongs to a
   review is not a request (its `submitted` review is, once per review);
   a review without a body is one only when it has inline comments, which
   the worker reads (`GET /pulls/{n}/reviews/{id}/comments`) on an agent
@@ -693,10 +694,27 @@ routing configuration's `policy` carries the round caps
   `notask-<route hash>-conflict-<PR>-<base8>-<head8>`) while it is still the
   same open agent PR in conflict on the same base and head (a moved
   episode is stale, mergeability still computing a retry), on the head
-  branch, in the PR's `kelos:` variant (none: ignored; two: a conflict),
-  with the follow-up execution profile, and announces it on the pull
+  branch, in the variant of its linked task (below; a pull request linked
+  to no task is no agent's to fix: the scan skips it and the router
+  ignores it, `no-linked-task`), with the follow-up execution profile, and announces it on the pull
   request once submitted. An episode whose run finished is run again only
   once its Task is gone (its TTL), as the legacy Task name allowed.
+- **A run on a pull request takes its linked task's fields**, never the
+  pull request's labels: Gordon links an agent pull request to its task by
+  its `kelos/vikunja-<task>` head branch (`task_pull_requests`). After the
+  fresh pull request, the worker reads the task's row (`tasks.agent`), its
+  project's default agent (`project_settings.default_agent`, the project
+  being the repository's, or the conflict Workspace's) and the task's
+  fresh Vikunja labels (a task Vikunja answers 404 for has none); a failed
+  read retries the delivery. A follow-up or conflict runs as the row's
+  agent, else the project's default agent, else `default_variant` (a name
+  that is no configured variant falls through); a follow-up on a pull
+  request linked to no task (opened by hand on another branch) takes the
+  project's default agent. The task's labels select the cores of
+  follow-up, review and conflict runs (`core_labels`). The
+  `kelos:<variant>` labels agents put on their pull requests, and
+  `policy.variant_label_prefix`, are no longer read: two of them are no
+  longer a conflict.
 - **Failed PR runs**: a Failed `pr-followup` or `pr-conflict` run gets a
   failure notice on its pull request (its
   Task's status message and the link to its task's page only on a private repository); legacy

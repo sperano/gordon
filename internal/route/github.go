@@ -4,7 +4,6 @@ import (
 	"errors"
 	"regexp"
 	"slices"
-	"strings"
 
 	"github.com/sperano/gordon/internal/action"
 	"github.com/sperano/gordon/internal/event"
@@ -19,7 +18,6 @@ const (
 	ReasonNotAPullRequest         = "not-a-pull-request"
 	ReasonAuthorNotAllowed        = "pull-request-author-not-allowed"
 	ReasonPullRequestClosed       = "pull-request-closed"
-	ReasonMultipleVariantLabels   = "multiple-variant-labels"
 	ReasonActionNotRouted         = "action-not-routed"
 	// ReasonBadBotPattern refuses a review bot's review whose configured
 	// pattern does not compile, instead of panicking on the delivery.
@@ -71,7 +69,7 @@ func (r Router) prComment(ev event.Event, st State, led Ledger) Decision {
 	}
 	fd := r.family(run.PRFollowUp, proj.Name)
 	pr := *st.PullRequest
-	variant, ok := r.prGate(&fd, gh.PullRequest, pr)
+	variant, ok := r.prRunVariant(&fd, gh.PullRequest, st)
 	if !ok {
 		return Decision{Families: []FamilyDecision{fd}}
 	}
@@ -194,46 +192,35 @@ func matches(pattern, text string) (bool, error) {
 	return re.MatchString(text), nil
 }
 
-// prGate checks the fresh pull request and picks its variant.
-func (r Router) prGate(fd *FamilyDecision, sent, pr event.PullRequest) (string, bool) {
+// prRunVariant checks the fresh pull request (prGate) and picks the
+// variant of a run on it from its linked task (PRVariant).
+func (r Router) prRunVariant(fd *FamilyDecision, sent event.PullRequest, st State) (string, bool) {
+	pr := *st.PullRequest
+	if !r.prGate(fd, sent, pr) {
+		return "", false
+	}
+	t, ok := prTask(fd, pr, st)
+	if !ok {
+		return "", false
+	}
+	return r.PRVariant(t), true
+}
+
+// prGate checks the fresh pull request: an allowed author's, still open.
+func (r Router) prGate(fd *FamilyDecision, sent, pr event.PullRequest) bool {
 	p := r.Config.Policy
 	switch {
 	case !slices.Contains(p.PullRequestAuthors, pr.Author):
 		fd.Outcome, fd.Reason = Reject, ReasonAuthorNotAllowed
-		return "", false
+		return false
 	case pr.State != event.PullRequestOpen:
 		fd.Outcome, fd.Reason = Ignore, ReasonPullRequestClosed
 		if sent.State == "" || sent.State == event.PullRequestOpen {
 			fd.Outcome = Stale
 		}
-		return "", false
+		return false
 	}
-	variant, ok := r.prVariant(pr)
-	if !ok {
-		fd.Outcome, fd.Reason = Conflict, ReasonMultipleVariantLabels
-	}
-	return variant, ok
-}
-
-// prVariant is the PR's one non-default `kelos:<variant>` label, else the
-// default variant. Two such labels are a conflict: legacy started
-// whichever spawner won the Task-name race.
-func (r Router) prVariant(pr event.PullRequest) (string, bool) {
-	var found []string
-	for _, l := range pr.Labels {
-		name, ok := strings.CutPrefix(l, r.Config.Policy.VariantLabelPrefix)
-		if ok && name != r.Config.DefaultVariant && r.Config.IsAgent(name) {
-			found = append(found, name)
-		}
-	}
-	switch len(found) {
-	case 0:
-		return r.Config.DefaultVariant, true
-	case 1:
-		return found[0], true
-	default:
-		return "", false
-	}
+	return true
 }
 
 // recoverWrites replays the follow-up writes of a request whose run

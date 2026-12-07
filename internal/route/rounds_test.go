@@ -93,7 +93,7 @@ func TestRoundCapCountsAnnouncedBotRounds(t *testing.T) {
 			if strings.HasPrefix(c.name, "a submitted") || strings.HasPrefix(c.name, "a task-led") {
 				c.h.Reviews = append(c.h.Reviews, event.Review{ID: 999, Author: kelosBot, Body: blocking})
 			}
-			fd := family(t, r.Decide(d, route.State{PullRequest: openPR(), History: c.h}, c.led))
+			fd := family(t, r.Decide(d, withLinked(route.State{PullRequest: openPR(), History: c.h}), c.led))
 			expectFamily(t, fd, run.PRFollowUp, c.outcome, c.reason)
 			if c.outcome == route.Act {
 				if got := keys(fd.Actions); !slices.Equal(got, []string{capNotice}) || len(fd.Runs) != 0 {
@@ -114,7 +114,7 @@ func TestRoundCapIgnoresWhatIsNoRound(t *testing.T) {
 	h.Reviews = append(h.Reviews, event.Review{ID: 1001, Author: cubic, Body: "**1 issue found**"},
 		event.Review{ID: 1002, Author: "sperano", Body: "/gordon fix"}, event.Review{ID: 88, Author: cubic, Body: "**1 issue found**"})
 	h.Comments = append(h.Comments, started("sperano", 1002), started(kelosBot, 88))
-	fd := family(t, r.Decide(botReview(t, cubic, "**1 issue found**", "now"), route.State{PullRequest: openPR(), History: h}, replay.Ledger{}))
+	fd := family(t, r.Decide(botReview(t, cubic, "**1 issue found**", "now"), withLinked(route.State{PullRequest: openPR(), History: h}), replay.Ledger{}))
 	expectFamily(t, fd, run.PRFollowUp, route.Dispatch, "")
 }
 
@@ -122,21 +122,21 @@ func TestOwnerRequestIsNeverCapped(t *testing.T) {
 	r := router()
 	r.Config.Policy.MaxRoundsPerPR = 1
 	d := ghDelivery(t, "issue_comment", issueComment("created", "sperano", "/gordon go on", true))
-	fd := family(t, r.Decide(d, route.State{PullRequest: openPR()}, replay.Ledger{}))
+	fd := family(t, r.Decide(d, withLinked(route.State{PullRequest: openPR()}), replay.Ledger{}))
 	expectFamily(t, fd, run.PRFollowUp, route.Dispatch, "")
 }
 
 func TestRoundCapNeedsTheHistory(t *testing.T) {
 	r := router()
 	d := botReview(t, cubic, "**1 issue found**", "now")
-	expectFamily(t, family(t, r.Decide(d, route.State{PullRequest: openPR()}, replay.Ledger{})),
+	expectFamily(t, family(t, r.Decide(d, withLinked(route.State{PullRequest: openPR()}), replay.Ledger{})),
 		run.PRFollowUp, route.Retry, route.ReasonStateUnavailable)
 	r.Config.Policy.MaxRoundsPerPR, r.Config.Policy.SuggestionsMaxRounds = 0, 0
-	expectFamily(t, family(t, r.Decide(d, route.State{PullRequest: openPR()}, replay.Ledger{})),
+	expectFamily(t, family(t, r.Decide(d, withLinked(route.State{PullRequest: openPR()}), replay.Ledger{})),
 		run.PRFollowUp, route.Dispatch, "")
 	// Without the fix-suggestions label there is no suggestions cap.
 	r.Config.Policy.SuggestionsMaxRounds, r.Config.Policy.FixSuggestionsLabel = 4, ""
-	expectFamily(t, family(t, r.Decide(d, route.State{PullRequest: openPR()}, replay.Ledger{})),
+	expectFamily(t, family(t, r.Decide(d, withLinked(route.State{PullRequest: openPR()}), replay.Ledger{})),
 		run.PRFollowUp, route.Dispatch, "")
 }
 
@@ -171,7 +171,7 @@ func TestSuggestionsCapCountsReviewedHeads(t *testing.T) {
 	}
 	for _, c := range cases {
 		t.Run(c.name, func(t *testing.T) {
-			fd := family(t, r.Decide(d, route.State{PullRequest: pr, History: c.h}, replay.Ledger{}))
+			fd := family(t, r.Decide(d, withLinked(route.State{PullRequest: pr, History: c.h}), replay.Ledger{}))
 			expectFamily(t, fd, run.PRFollowUp, c.outcome, c.reason)
 			if c.outcome == route.Act {
 				want := []string{removed, "post-notice:github/sperano/vigie/pull/4:suggestions-cap"}
@@ -182,8 +182,8 @@ func TestSuggestionsCapCountsReviewedHeads(t *testing.T) {
 		})
 	}
 	// Blocking findings are never held by the suggestions cap.
-	fd := family(t, r.Decide(botReview(t, kelosBot, blocking, "now"), route.State{PullRequest: pr,
-		History: suggestionRounds("a", "b")}, replay.Ledger{}))
+	fd := family(t, r.Decide(botReview(t, kelosBot, blocking, "now"), withLinked(route.State{PullRequest: pr,
+		History: suggestionRounds("a", "b")}), replay.Ledger{}))
 	expectFamily(t, fd, run.PRFollowUp, route.Dispatch, "")
 }
 
@@ -191,7 +191,7 @@ func TestCappedRequestIsNotDraftedOrAnnounced(t *testing.T) {
 	r := router()
 	r.Config.Policy.MaxRoundsPerPR = 1
 	fd := family(t, r.Decide(botReview(t, cubic, "**1 issue found**", "now"),
-		route.State{PullRequest: openPR(), History: rounds(1)}, replay.Ledger{}))
+		withLinked(route.State{PullRequest: openPR(), History: rounds(1)}), replay.Ledger{}))
 	for _, a := range fd.Actions {
 		if a.Key != capNotice {
 			t.Errorf("capped request writes %s", a.Key)
@@ -199,7 +199,7 @@ func TestCappedRequestIsNotDraftedOrAnnounced(t *testing.T) {
 	}
 	// The same request dispatched below the cap is drafted and announced.
 	fd = family(t, r.Decide(botReview(t, cubic, "**1 issue found**", "now"),
-		route.State{PullRequest: openPR(), History: rounds(0)}, replay.Ledger{}))
+		withLinked(route.State{PullRequest: openPR(), History: rounds(0)}), replay.Ledger{}))
 	want := []string{"submit-task:kelos/kelos-agents/vik-5-vigie-followup-4-rev88",
 		"add-label:github/sperano/vigie/pull/4:kelos:follow-up", "convert-to-draft:github/sperano/vigie/pull/4",
 		"post-notice:github/sperano/vigie/pull/4:start:vik-5-vigie-followup-4-rev88"}
@@ -230,7 +230,7 @@ func TestBotReviewReadsHistoryOnlyWhenARequest(t *testing.T) {
 		if err != nil {
 			t.Fatal(err)
 		}
-		if got, want := r.Reads(ev), (route.Reads{PullRequest: true, History: c.history}); got != want {
+		if got, want := r.Reads(ev), (route.Reads{PullRequest: true, History: c.history, LinkedTask: "vigie"}); got != want {
 			t.Errorf("%s reads %+v, want %+v", c.name, got, want)
 		}
 	}
@@ -250,11 +250,11 @@ func TestSuggestionsCapAloneReadsHistory(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if got, want := r.Reads(ev), (route.Reads{PullRequest: true, History: true}); got != want {
+	if got, want := r.Reads(ev), (route.Reads{PullRequest: true, History: true, LinkedTask: "vigie"}); got != want {
 		t.Errorf("suggestions review under the suggestions cap alone reads %+v, want %+v", got, want)
 	}
 	r.Config.Policy.FixSuggestionsLabel = ""
-	if got, want := r.Reads(ev), (route.Reads{PullRequest: true}); got != want {
+	if got, want := r.Reads(ev), (route.Reads{PullRequest: true, LinkedTask: "vigie"}); got != want {
 		t.Errorf("suggestions review without the fix-suggestions label reads %+v, want %+v", got, want)
 	}
 }
@@ -269,7 +269,7 @@ func TestBotReviewSkipsHistoryWithTheCapsOff(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if got, want := r.Reads(ev), (route.Reads{PullRequest: true}); got != want {
+	if got, want := r.Reads(ev), (route.Reads{PullRequest: true, LinkedTask: "vigie"}); got != want {
 		t.Errorf("findings review with the caps off reads %+v, want %+v", got, want)
 	}
 }

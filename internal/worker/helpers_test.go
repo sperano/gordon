@@ -130,7 +130,7 @@ func newEnv(t *testing.T) *env {
 	cfg := profile.Defaults()
 	proc := &Processor{
 		Store: s, Router: route.Router{Config: cfg},
-		State: StateReader{Config: cfg, Tasks: tasks, PRs: prs, History: prs, Branches: branches},
+		State: StateReader{Config: cfg, Tasks: tasks, PRs: prs, History: prs, Branches: branches, Linked: s},
 		Owner: "test-worker", Concurrency: testConcurrency, LeaseTTL: testTTL, MaxAttempts: testMaxAttempts,
 		Backoff: testBackoff, Projects: &Limiter{}, DeferDelay: time.Second,
 		Metrics: m, Log: logging.New(logs, slog.LevelDebug),

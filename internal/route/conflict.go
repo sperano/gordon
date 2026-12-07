@@ -21,7 +21,10 @@ const (
 	ReasonEpisodeMoved           = "episode-moved"
 	ReasonMergeabilityUnknown    = "mergeability-unknown"
 	ReasonNoConflict             = "no-conflict"
-	ReasonNoVariantLabel         = "no-kelos-label"
+	// ReasonNoLinkedTask skips a pull request linked to no task: no
+	// agent's to fix (an image-build pin, an onboarding pull request,
+	// one opened by hand on another branch).
+	ReasonNoLinkedTask = "no-linked-task"
 )
 
 // Hash and SHA prefix lengths of a conflict episode
@@ -71,7 +74,7 @@ func (r Router) conflict(ev event.Event, st State, led Ledger) Decision {
 	if !r.conflictGate(&fd, gh, pr) {
 		return Decision{Families: []FamilyDecision{fd}}
 	}
-	variant, ok := r.conflictVariant(&fd, pr)
+	variant, ok := r.conflictVariant(&fd, pr, st)
 	if !ok {
 		return Decision{Families: []FamilyDecision{fd}}
 	}
@@ -111,32 +114,27 @@ func (r Router) conflictGate(fd *FamilyDecision, gh *event.GitHub, pr event.Pull
 	return false
 }
 
-// conflictVariant is reconcile_conflicts.route_variant: a PR without a
-// `kelos:` label is no agent's to fix; one with two non-default variant
-// labels is a conflict.
-func (r Router) conflictVariant(fd *FamilyDecision, pr event.PullRequest) (string, bool) {
-	if !r.hasVariantLabel(pr) {
-		fd.Outcome, fd.Reason = Ignore, ReasonNoVariantLabel
+// conflictVariant is the variant of the conflict run: only an agent pull
+// request (linked to a task) is an agent's to fix, and its run takes the
+// linked task's agent (PRVariant).
+func (r Router) conflictVariant(fd *FamilyDecision, pr event.PullRequest, st State) (string, bool) {
+	if _, ok := LinkedTaskID(pr); !ok {
+		fd.Outcome, fd.Reason = Ignore, ReasonNoLinkedTask
 		return "", false
 	}
-	variant, ok := r.prVariant(pr)
+	t, ok := prTask(fd, pr, st)
 	if !ok {
-		fd.Outcome, fd.Reason = Conflict, ReasonMultipleVariantLabels
+		return "", false
 	}
-	return variant, ok
-}
-
-func (r Router) hasVariantLabel(pr event.PullRequest) bool {
-	prefix := r.Config.Policy.VariantLabelPrefix
-	return slices.ContainsFunc(pr.Labels, func(l string) bool { return strings.HasPrefix(l, prefix) })
+	return r.PRVariant(t), true
 }
 
 // ConflictVariant is the variant a conflict run of the pull request
-// takes, false when it would take none (no `kelos:` label, or two
-// variant labels), as the router decides it.
-func (r Router) ConflictVariant(pr event.PullRequest) (string, bool) {
-	if !r.hasVariantLabel(pr) {
+// takes given its linked task t, as the router decides it; false when it
+// would take none (the pull request is linked to no task).
+func (r Router) ConflictVariant(pr event.PullRequest, t PRTask) (string, bool) {
+	if _, ok := LinkedTaskID(pr); !ok {
 		return "", false
 	}
-	return r.prVariant(pr)
+	return r.PRVariant(t), true
 }

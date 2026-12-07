@@ -67,6 +67,9 @@ type StateReader struct {
 	// start command's project default agent.
 	TaskPRs  TaskPullRequests
 	Defaults ProjectDefaults
+	// Linked reads a pull request's linked task row and its project's
+	// default agent, for the runs on a pull request (Reads.LinkedTask).
+	Linked LinkedTasks
 	// Steps reads a task's post-merge steps (nil: none are read, as if
 	// the task had none); Syncs whether the ArgoCD Application its next
 	// step waits for synced the merge commit (nil: such a step's
@@ -94,6 +97,9 @@ func (s StateReader) Read(ctx context.Context, ev event.Event, led route.Ledger)
 		} else {
 			st.PullRequest = &p
 		}
+	}
+	if need.LinkedTask != "" && st.PullRequest != nil {
+		errs = append(errs, s.readPRTask(ctx, need.LinkedTask, &st))
 	}
 	if need.History {
 		errs = append(errs, s.readHistory(ctx, ev, &st))

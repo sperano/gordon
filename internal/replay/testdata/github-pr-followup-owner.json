@@ -44,6 +44,10 @@
         "kelos:fix-suggestions"
       ],
       "files": []
+    },
+    "pr_task": {
+      "id": 4401,
+      "agent": "claude-opus"
     }
   },
   "ledger": {},

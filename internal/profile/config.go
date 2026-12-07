@@ -201,7 +201,6 @@ type Policy struct {
 	CloseLabels         []string `json:"close_labels"`
 	DoingBucket         string   `json:"doing_bucket"`
 	ReviewBucket        string   `json:"review_bucket"`
-	VariantLabelPrefix  string   `json:"variant_label_prefix"`
 	DraftLabel          string   `json:"draft_label"`
 	FixSuggestionsLabel string   `json:"fix_suggestions_label"`
 	NoReviewLabel       string   `json:"no_review_label"`
@@ -247,6 +246,11 @@ type Policy struct {
 	RemovedInProgressLabel   string `json:"in_progress_label,omitempty"`
 	RemovedActionNeededLabel string `json:"action_needed_label,omitempty"`
 	RemovedQueuedLabel       string `json:"queued_label,omitempty"`
+	// RemovedVariantLabelPrefix prefixed the `kelos:<variant>` pull
+	// request labels that picked a run's variant and made a pull request
+	// an agent's: its linked task's agent does both now. Decoded, so a
+	// routing file that still sets it loads, and never read.
+	RemovedVariantLabelPrefix string `json:"variant_label_prefix,omitempty"`
 	// PRReadiness is pr_open's PR_READINESS_ENABLED: the pr-open notice
 	// promises a ready-to-merge notice.
 	PRReadiness bool `json:"pr_readiness,omitempty"`

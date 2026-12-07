@@ -66,6 +66,7 @@ func replayFixture(t *testing.T, f replay.Fixture) {
 		}
 	}
 	serveReadiness(e, f.State.Readiness)
+	serveLinkedTask(e, f.State.PRTask)
 	e.branches.head = f.State.PushHead
 	seedLedger(t, e, f.Ledger, fixtureProject(r, f))
 	if !deliver(t, e, f, r.Keys) {
@@ -149,6 +150,26 @@ func seededProjection(dec route.Decision, l replay.Ledger, project string) *rout
 	}
 	return &route.FamilyDecision{Family: run.VikunjaProjection, Project: project, Outcome: route.Act,
 		Actions: []action.Action{action.New(action.ProjectStatus, action.VikunjaTask(task), status)}}
+}
+
+// serveLinkedTask puts the fixture's linked task behind the readers: its
+// row's agent and its project's default agent, and its Vikunja labels
+// unless the fixture's fresh task is that task.
+func serveLinkedTask(e *env, lt *route.PRTask) {
+	if lt == nil {
+		return
+	}
+	e.proc.State.Linked = fixtureLinked{*lt}
+	if _, ok := e.tasks.tasks[lt.ID]; lt.ID != 0 && !ok {
+		e.tasks.tasks[lt.ID] = event.Task{ID: lt.ID, Labels: lt.Labels}
+	}
+}
+
+// fixtureLinked serves a fixture's linked task.
+type fixtureLinked struct{ t route.PRTask }
+
+func (f fixtureLinked) LinkedTask(context.Context, int64, string) (store.LinkedTask, error) {
+	return store.LinkedTask{Agent: f.t.Agent, DefaultAgent: f.t.DefaultAgent}, nil
 }
 
 // serveReadiness puts the fixture's readiness state behind the readers.

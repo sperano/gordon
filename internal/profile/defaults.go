@@ -164,7 +164,7 @@ func policy() Policy {
 		AgentErrorLabel: "agent-error",
 		AutoMergeLabel:  "auto-merge", AutoMergeLabelCreator: "eric",
 		VikunjaServiceUser: "gordon", VikunjaWebURL: "https://vikunja.spe.quebec",
-		VariantLabelPrefix: "kelos:", DraftLabel: "kelos:follow-up",
+		DraftLabel:          "kelos:follow-up",
 		FixSuggestionsLabel: "kelos:fix-suggestions", NoReviewLabel: "kelos:no-review",
 		MaxRoundsPerPR: defaultMaxRoundsPerPR, SuggestionsMaxRounds: defaultSuggestionsMaxRounds,
 		ReadyToMergeLabel: "ready to merge", RoundLimitLabel: "round-limit-reached", Readiness: readiness(),

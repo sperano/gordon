@@ -213,14 +213,15 @@ func TestRecoveredDeliveriesRouteAsWebhooks(t *testing.T) {
 	r := route.Router{Config: config()}
 	fresh := pr.PullRequest
 	task := event.Task{ID: 5, ProjectID: 1}
+	linked := &route.PRTask{ID: 5}
 	cases := []struct {
 		d       store.Delivery
 		st      route.State
 		request string
 		outcome route.Outcome
 	}{
-		{rv, route.State{PullRequest: &fresh, History: &route.PRHistory{}}, "github/sperano/vigie/r/2", route.Dispatch},
-		{c, route.State{PullRequest: &fresh}, "github/sperano/vigie/c/70", route.Dispatch},
+		{rv, route.State{PullRequest: &fresh, PRTask: linked, History: &route.PRHistory{}}, "github/sperano/vigie/r/2", route.Dispatch},
+		{c, route.State{PullRequest: &fresh, PRTask: linked}, "github/sperano/vigie/c/70", route.Dispatch},
 		{cl, route.State{PullRequest: &merged.PullRequest, Task: &task}, "github/sperano/vigie/pull/4/closed/abc12345", route.Act},
 	}
 	for _, tc := range cases {
