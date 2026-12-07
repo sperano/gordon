@@ -1,6 +1,10 @@
 package submit
 
 import (
+	"context"
+	"encoding/json"
+	"errors"
+	"net/http"
 	"slices"
 	"strings"
 	"testing"
@@ -96,24 +100,33 @@ func TestRetractLeavesStartedRuns(t *testing.T) {
 
 // TestRetractOfTheLastMessageIdlesTheTask: retracting the only unfinished
 // run of the task moves its status from running to waiting_on_you, with
-// the status projection queued on the retracted run's generation. A task
-// in another status stays, and so does one whose named follow-up started
-// meanwhile (its Task created under the lock, not recorded yet): the
-// retraction decides from what it left, not from the router's view.
+// the status projection queued on the retracted run's generation, also
+// when the finished run's Task is gone. A task in another status stays,
+// and so does one whose named follow-up started meanwhile (its Task
+// created under the lock, not recorded yet), or whose finished run's Task
+// Kelos still runs (cancelled, not deleted yet): the retraction decides
+// from what it left, not from the router's view.
 func TestRetractOfTheLastMessageIdlesTheTask(t *testing.T) {
 	for _, c := range []struct {
 		name, from, want string
 		started          bool
+		phase            string // the finished run's Task's phase; "" for deleted
 	}{
-		{"running", "running", "waiting_on_you", false},
-		{"review", "review", "review", false},
-		{"started meanwhile", "running", "running", true},
+		{"running", "running", "waiting_on_you", false, kelos.PhaseSucceeded},
+		{"finished Task gone", "running", "waiting_on_you", false, ""},
+		{"review", "review", "review", false, kelos.PhaseSucceeded},
+		{"started meanwhile", "running", "running", true, kelos.PhaseSucceeded},
+		{"cancelled Task still running", "running", "running", false, kelos.PhaseRunning},
 	} {
 		t.Run(c.name, func(t *testing.T) {
 			e := newEnv(t, dispatch.Limits{})
 			impl := e.implement(t, implementID, "claude-opus")
 			e.perform(t)
-			e.kelos.SetPhase(impl, kelos.PhaseSucceeded)
+			if c.phase == "" {
+				e.kelos.Delete(impl)
+			} else {
+				e.kelos.SetPhase(impl, c.phase)
+			}
 			storetest.Exec(t, e.dbURL, `UPDATE runs SET state = 'finished' WHERE name = $1`, impl)
 			fu := e.followUp(t, impl, implementID, 9001)
 			if c.started {
@@ -133,6 +146,51 @@ func TestRetractOfTheLastMessageIdlesTheTask(t *testing.T) {
 				[]any{fu, string(action.ProjectStatus)}, &projections)
 			if want := map[bool]int{true: 1, false: 0}[c.want == "waiting_on_you"]; projections != want {
 				t.Fatalf("%d status projections on the retracted run's row, want %d", projections, want)
+			}
+		})
+	}
+}
+
+// getFails is a Kelos API whose Get of name fails with err.
+type getFails struct {
+	TaskAPI
+	name string
+	err  error
+}
+
+func (g getFails) Get(ctx context.Context, name string) (kelos.Task, json.RawMessage, error) {
+	if name == g.name {
+		return kelos.Task{}, nil, g.err
+	}
+	return g.TaskAPI.Get(ctx, name)
+}
+
+// TestRetractIdleCheckFailure: when the finished run's Task cannot be
+// read, the status stays and the error is returned: a refused read is
+// permanent, any other is retried.
+func TestRetractIdleCheckFailure(t *testing.T) {
+	for _, c := range []struct {
+		name      string
+		err       error
+		permanent bool
+	}{
+		{"refused", &kelos.Error{Status: http.StatusForbidden}, true},
+		{"unavailable", &kelos.Error{Status: http.StatusServiceUnavailable}, false},
+	} {
+		t.Run(c.name, func(t *testing.T) {
+			e := newEnv(t, dispatch.Limits{})
+			impl := e.implement(t, implementID, "claude-opus")
+			e.perform(t)
+			storetest.Exec(t, e.dbURL, `UPDATE runs SET state = 'finished' WHERE name = $1`, impl)
+			fu := e.followUp(t, impl, implementID, 9001)
+			e.setStatus(t, implementID, "running")
+			r := &Retractor{Store: e.store, Kelos: getFails{TaskAPI: e.api, name: impl, err: c.err}}
+			err := r.Execute(ctx, retractOf("1624", fu))
+			if !errors.Is(err, c.err) || worker.IsPermanent(err) != c.permanent {
+				t.Fatalf("Execute = %v, want %v, permanent %v", err, c.err, c.permanent)
+			}
+			if got := e.status(t, implementID); got != "running" {
+				t.Fatalf("status %q, want running", got)
 			}
 		})
 	}
