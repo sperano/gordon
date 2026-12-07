@@ -85,6 +85,11 @@ type Metrics struct {
 	// MCPCalls counts the agent MCP server's tool calls, by tool
 	// (mcp.Tools, or other) and result (mcp.Results).
 	MCPCalls *prometheus.CounterVec
+	// RunStreamFollows counts the run stream follows that returned, by
+	// result (runstream.Results), and RunStreamsPruned the streams
+	// deleted past their retention.
+	RunStreamFollows *prometheus.CounterVec
+	RunStreamsPruned prometheus.Counter
 }
 
 // New registers Gordon's metrics, with the Go and process collectors, on
@@ -139,7 +144,7 @@ func New() *Metrics {
 		m.LeasesExpired, m.BodiesPruned,
 		m.GitHubReconciles, m.GitHubReconcileQueued, m.LimitRestarts, m.ConflictReconciles, m.ConflictReconcileQueued,
 		m.ReadinessReconciles, m.ReadinessReconcileQueued, m.UnstartedTasks,
-		m.PushTaskLabelMissing, m.TaskSyncs, m.TaskSyncChanged, m.MCPCalls)
+		m.PushTaskLabelMissing, m.TaskSyncs, m.TaskSyncChanged, m.MCPCalls, m.RunStreamFollows, m.RunStreamsPruned)
 	return m
 }
 
@@ -166,6 +171,10 @@ func (m *Metrics) lifecycle() {
 	m.PushTaskLabelMissing = prometheus.NewCounter(prometheus.CounterOpts{Namespace: namespace,
 		Name: "push_task_label_missing_total",
 		Help: "Push tasks not created because a label of their rule is not visible to Gordon's Vikunja user."})
+	m.RunStreamFollows = counter("run_stream_follows_total", "Lucarne run stream follows that returned, by result.",
+		"result")
+	m.RunStreamsPruned = prometheus.NewCounter(prometheus.CounterOpts{Namespace: namespace,
+		Name: "run_streams_pruned_total", Help: "Stored run streams deleted after their retention."})
 }
 
 func counter(name, help string, labels ...string) *prometheus.CounterVec {

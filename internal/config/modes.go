@@ -132,6 +132,8 @@ type Worker struct {
 	Readiness Readiness
 	// MCP is the agent MCP server's and its task tokens'.
 	MCP MCP
+	// RunEvents is the Lucarne run event follower's.
+	RunEvents RunEvents
 }
 
 // Worker defaults.
@@ -205,10 +207,12 @@ func LoadWorker(env Getenv) (Worker, error) {
 	c.Restart = r.restart()
 	c.Readiness = r.readiness()
 	c.MCP = r.mcp()
+	c.RunEvents = r.runEvents()
 	r.checkWriter(c)
 	r.checkSteps(c)
 	r.checkGitHubWriter(c)
 	r.checkReadiness(c)
+	r.checkRunEvents(c)
 	return c, r.err()
 }
 
@@ -263,10 +267,12 @@ func (c Worker) String() string {
 	}
 	return fmt.Sprintf("id=%s concurrency=%d lease=%s poll=%s attempts=%d backoff=%s..%s project_limit=%d "+
 		"upstream=%v reconcile=%s retention=%s config=%s dispatch=%s kelos=%s vikunja_writer=%v "+
-		"task_sync=%s github_writer=%v github_reconcile=%s conflict_reconcile=%s readiness_reconcile=%s ntfy=%v %s",
+		"task_sync=%s github_writer=%v github_reconcile=%s conflict_reconcile=%s readiness_reconcile=%s ntfy=%v "+
+		"run_events=%q run_event_followers=%d run_event_retention=%s %s",
 		c.ID, c.Concurrency,
 		c.LeaseTTL, c.PollInterval, c.MaxAttempts, c.Backoff.Base, c.Backoff.Max, c.ProjectLimit, c.UpstreamLimit,
 		c.ReconcileInterval, c.BodyRetention, c.Routing.Version, dispatchVersion, kelosURL,
 		c.Lifecycle.WriteTokenFile != "", c.Lifecycle.TaskSyncInterval, c.GitHub.AppDir != "", c.GitHub.ReconcileInterval,
-		c.GitHub.ConflictInterval, c.Readiness.ReconcileInterval, c.Readiness.NtfyToken != "", c.MCP)
+		c.GitHub.ConflictInterval, c.Readiness.ReconcileInterval, c.Readiness.NtfyToken != "",
+		c.RunEvents.LucarneAPIURL, c.RunEvents.Followers, c.RunEvents.Retention, c.MCP)
 }

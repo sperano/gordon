@@ -23,7 +23,8 @@ type Roles struct {
 // webTables are the tables the web role reads whole (the web app's API,
 // internal/store's web reads); it reads only webRunColumns of runs and
 // writes nothing.
-var webTables = []string{"tasks", "task_relations", "task_pull_requests", "transcript_entries"}
+var webTables = []string{"tasks", "task_relations", "task_pull_requests", "transcript_entries",
+	"run_streams", "run_attempts", "run_events"}
 
 // webRunColumns are the runs columns the web role reads: a task's runs
 // (identity holds the task id and the variant), never the built Task or
@@ -41,7 +42,7 @@ const webRunColumns = "name, family, identity, state, phase, generation, created
 // bookkeeping and the body (pruning).
 var workerTables = []string{"decisions", "requests", "runs", "actions", "run_completions", "doing_entries",
 	"tasks", "task_relations", "project_settings", "task_pull_requests", "transcript_entries", "post_merge_steps",
-	"notice_posts"}
+	"notice_posts", "run_streams", "run_attempts", "run_events"}
 
 // workerUpdates are the columns the worker may update in each of
 // workerTables; a table it never updates (decisions) has no entry. A
@@ -61,16 +62,25 @@ var workerUpdates = map[string]string{
 	"post_merge_steps": "merge_sha, repository, pr_number, bound_at",
 	// A notice's record follows its posts; its key is fixed.
 	"notice_posts": "comment_id, attempted_at, updated_at",
+	// A followed run's stream: its position, state, counts and lease;
+	// its run and task are fixed once claimed.
+	"run_streams": "epoch, last_seq, run, source_dropped, ended, events, bytes, dropped, " +
+		"lease_token, lease_owner, lease_until, updated_at",
+	// An attempt's state is replaced by its latest; an event is fixed.
+	"run_attempts": "body",
 	// project_settings has no entry: the worker seeds and reads them, the
 	// receiver's /v2/ API edits them. task_pull_requests and
 	// transcript_entries have none either: a link and an entry are fixed
-	// once inserted (the worker's own transcript triggers insert too).
+	// once inserted (the worker's own transcript triggers insert too);
+	// neither has run_events.
 }
 
 // workerDeletes are the tables of workerTables the worker may delete
 // from: a task relation removed upstream goes, and so do the declared
-// post-merge steps a new declaration replaces; the rest is history.
-var workerDeletes = []string{"task_relations", "post_merge_steps"}
+// post-merge steps a new declaration replaces, the run events past a
+// stream's caps and the streams past their retention; the rest is
+// history.
+var workerDeletes = []string{"task_relations", "post_merge_steps", "run_streams", "run_attempts", "run_events"}
 
 // gordonTables are every table the schema has: a role's grants on them
 // are revoked before its mode's are applied.
@@ -176,8 +186,8 @@ const receiverColumns = "source, delivery_key, request_key, kind, scope, headers
 // /v2/health), read and edit project settings (/v2/), and read a task's
 // ids and its transcript (/v2/), nothing else:
 // it cannot read a stored body, a decision or the outbox. The web role
-// only reads the tasks, their relations, pull requests, transcripts and
-// runs (webTables, webRunColumns). GRANT is
+// only reads the tasks, their relations, pull requests, transcripts,
+// runs and run streams (webTables, webRunColumns). GRANT is
 // idempotent, so every migrate run re-applies it; a new table or a new
 // receiver column is granted only once it is added to workerTables or
 // receiverColumns. Each role first loses every right on the schema's
