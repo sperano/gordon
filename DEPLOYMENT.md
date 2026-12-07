@@ -984,8 +984,10 @@ stream (Lucarne's `contract/README.md`, "HTTP API" and "SSE stream and
 replay") in Postgres as it flows, so a finished run stays readable after
 Kelos deletes its Task (72 hours after it finished) and Lucarne forgets
 it. Each worker follows at most `GORDON_RUN_EVENTS_FOLLOWERS` runs: every
-10 s it claims the runs of a task whose Kelos Task UID it knows and whose Task is not
-gone, one lease per run (`GORDON_LEASE_TTL`, renewed while it follows;
+10 s it claims the runs of a task whose Kelos Task UID it knows that are
+not finished, or finished with their Task still present (a stream it
+already started is claimed even once its Task is gone, so its follow
+records the end), one lease per run (`GORDON_LEASE_TTL`, renewed while it follows;
 every write is fenced by it, so two replicas never follow one run). A run
 it has not read yet starts from its snapshot
 (`GET /api/v1/runs/<cluster>/kelos-agents/<Task UID>`), then its stream
@@ -995,7 +997,8 @@ after the snapshot's cursor; each update is written as it arrives
 Lucarne sent it, deduplicated by its event id). A follow that breaks
 resumes from the stored cursor 30 s later; a `reset`, a new epoch or a
 `seq` that does not follow the last loads the snapshot again (events
-already stored are skipped). A stream silent for a minute (Lucarne sends
+already stored, or older than one stored, are skipped: those were pruned
+past the caps). A stream silent for a minute (Lucarne sends
 a keepalive every 15 s) is closed and reopened the same way. Lucarne's `end` (`run_finished`,
 `run_deleted`), a 404 `run_not_found` or a 204 on the cursor
 (`stream_closed`) ends the stream for good. Runs of no task, and runs

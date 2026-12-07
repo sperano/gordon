@@ -79,7 +79,9 @@ func TestClaimRunStreams(t *testing.T) {
 	noStream(t, s, "of a run with no Task yet")
 	storetest.Exec(t, dbURL, `UPDATE runs SET task_uid = 'Not-A-UID', state = 'active'`)
 	noStream(t, s, "of a run whose UID is not one")
-	storetest.Exec(t, dbURL, `UPDATE runs SET task_uid = $1`, streamUID)
+	storetest.Exec(t, dbURL, `UPDATE runs SET task_uid = $1, state = 'finished', task_exists = false`, streamUID)
+	noStream(t, s, "of a finished run whose Task is gone, never followed")
+	storetest.Exec(t, dbURL, `UPDATE runs SET state = 'active', task_exists = true`)
 	first := claimStream(t, s)
 	want := store.RunStream{StreamLease: store.StreamLease{TaskUID: streamUID, Token: first.Token},
 		RunName: runName, VikunjaID: transcriptTask}
@@ -109,9 +111,20 @@ func TestClaimRunStreams(t *testing.T) {
 	noStream(t, s, "during its retry wait")
 	storetest.Exec(t, dbURL, `UPDATE run_streams SET lease_until = now() - interval '1 second'`)
 	storetest.Exec(t, dbURL, `UPDATE runs SET state = 'finished', task_exists = false`)
-	noStream(t, s, "of a finished run whose Task is gone")
-	storetest.Exec(t, dbURL, `UPDATE runs SET task_exists = true`)
-	claimStream(t, s)
+	third := claimStream(t, s)
+	storetest.Exec(t, dbURL, `UPDATE run_streams SET lease_until = now() - interval '1 second'`)
+	fourth := claimStream(t, s)
+	if fourth.Token == third.Token {
+		t.Fatal("a claim of an expired lease reused its token")
+	}
+	if err := s.RecordRunStream(ctx, third.StreamLease, store.RunStreamUpdate{Epoch: "e", LastSeq: 1,
+		SourceDropped: -1}, streamTTL, wideCaps); !errors.Is(err, store.ErrLeaseLost) {
+		t.Fatalf("RecordRunStream with an expired lease = %v, want ErrLeaseLost", err)
+	}
+	if err := s.RecordRunStream(ctx, fourth.StreamLease, store.RunStreamUpdate{Epoch: "e", LastSeq: 1,
+		SourceDropped: -1}, streamTTL, wideCaps); err != nil {
+		t.Fatalf("RecordRunStream with the new lease: %v", err)
+	}
 }
 
 func TestRecordRunStream(t *testing.T) {
@@ -183,13 +196,7 @@ func TestRecordRunStreamDropsTheOldestPastItsCaps(t *testing.T) {
 	s, _ := storetest.Open(t)
 	followedRun(t, s)
 	l := claimStream(t, s).StreamLease
-	batch := func(from, to int) []store.RunEvent {
-		var out []store.RunEvent
-		for i := from; i <= to; i++ {
-			out = append(out, ev(fmt.Sprintf("ev%02d", i)))
-		}
-		return out
-	}
+	batch := evRange
 	// 11 events past a cap of 10 keep 9 (the cap less a tenth).
 	record(t, s, l, store.RunStreamUpdate{Epoch: "e", LastSeq: 1, SourceDropped: -1, Events: batch(1, 11)},
 		store.RunEventCaps{Events: 10, Bytes: 1 << 20})
@@ -215,6 +222,40 @@ func TestRecordRunStreamDropsTheOldestPastItsCaps(t *testing.T) {
 	if v, err := s.RunStreamOf(ctx, streamUID); err != nil || v.Events != 9 || v.Dropped != 4 {
 		t.Fatalf("RunStreamOf = %+v, %v; want 9 events, 4 dropped", v, err)
 	}
+}
+
+// TestRecordRunStreamSkipsPrunedEventsOnASnapshot: a snapshot read
+// again after the caps pruned the oldest events does not add them back.
+func TestRecordRunStreamSkipsPrunedEventsOnASnapshot(t *testing.T) {
+	s, _ := storetest.Open(t)
+	followedRun(t, s)
+	l := claimStream(t, s).StreamLease
+	caps := store.RunEventCaps{Events: 10, Bytes: 1 << 20}
+	record(t, s, l, store.RunStreamUpdate{Epoch: "e", LastSeq: 1, SourceDropped: -1, Events: evRange(1, 11)}, caps)
+	record(t, s, l, store.RunStreamUpdate{Epoch: "f", LastSeq: 1, SourceDropped: -1, Events: evRange(1, 12)}, caps)
+	if got := eventIDs(t, s, 0, 20); !reflect.DeepEqual(got, idRange(3, 12)) {
+		t.Fatalf("events after the snapshot = %v, want %v", got, idRange(3, 12))
+	}
+	if v, err := s.RunStreamOf(ctx, streamUID); err != nil || v.Events != 10 || v.Dropped != 2 {
+		t.Fatalf("RunStreamOf = %+v, %v; want 10 events, 2 dropped", v, err)
+	}
+}
+
+// evRange is the events ev<from> to ev<to>, two digits each.
+func evRange(from, to int) []store.RunEvent {
+	var out []store.RunEvent
+	for _, id := range idRange(from, to) {
+		out = append(out, ev(id))
+	}
+	return out
+}
+
+func idRange(from, to int) []string {
+	var out []string
+	for i := from; i <= to; i++ {
+		out = append(out, fmt.Sprintf("ev%02d", i))
+	}
+	return out
 }
 
 func TestPruneRunStreams(t *testing.T) {

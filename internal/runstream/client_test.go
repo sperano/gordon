@@ -2,9 +2,11 @@ package runstream
 
 import (
 	"errors"
+	"fmt"
 	"io"
 	"net/http"
 	"net/http/httptest"
+	"strings"
 	"testing"
 )
 
@@ -69,6 +71,12 @@ func TestClientSnapshotErrors(t *testing.T) {
 			`{"error":{"code":"unavailable","message":"busy"}}`), message: `lucarne: status 503 "unavailable"`},
 		"no epoch": {h: answer(http.StatusOK, "application/json", `{"run":{},"stream":{}}`),
 			message: "lucarne snapshot: no epoch or run"},
+		"no run": {h: answer(http.StatusOK, "application/json", `{"stream":{"epoch":"ep"}}`),
+			message: "lucarne snapshot: no epoch or run"},
+		"null run": {h: answer(http.StatusOK, "application/json", `{"run":null,"stream":{"epoch":"ep"}}`),
+			message: "lucarne snapshot: no epoch or run"},
+		"too large": {h: answer(http.StatusOK, "application/json", `{"run":"`+strings.Repeat("x", maxSnapshotBytes)+`"}`),
+			message: fmt.Sprintf("lucarne snapshot: larger than %d bytes", maxSnapshotBytes)},
 		"not json": {h: answer(http.StatusOK, "application/json", `{`),
 			message: "lucarne snapshot: unexpected end of JSON input"},
 	} {

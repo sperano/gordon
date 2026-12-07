@@ -86,7 +86,7 @@ func (c *Client) Snapshot(ctx context.Context, uid string) (Snapshot, error) {
 	if err := json.Unmarshal(b, &s); err != nil {
 		return Snapshot{}, fmt.Errorf("lucarne snapshot: %w", err)
 	}
-	if s.Stream.Epoch == "" || len(s.Run) == 0 {
+	if s.Stream.Epoch == "" || len(s.Run) == 0 || string(s.Run) == "null" {
 		return Snapshot{}, errors.New("lucarne snapshot: no epoch or run")
 	}
 	return s, nil

@@ -36,12 +36,27 @@ type StoredRunEvent struct {
 	RunEvent
 }
 
-// RunStreamOf reads a stream by Task UID; ErrNoRunStream when there is
-// none.
+// RunStreamOf reads a stream by Task UID, its header and attempts from
+// one snapshot; ErrNoRunStream when there is none.
 func (s *Store) RunStreamOf(ctx context.Context, uid string) (RunStreamView, error) {
+	var v RunStreamView
+	err := pgx.BeginTxFunc(ctx, s.pool, pgx.TxOptions{IsoLevel: pgx.RepeatableRead, AccessMode: pgx.ReadOnly},
+		func(tx pgx.Tx) error {
+			var err error
+			v, err = readRunStream(ctx, tx, uid)
+			return err
+		})
+	if err != nil {
+		return RunStreamView{}, err
+	}
+	return v, nil
+}
+
+// readRunStream reads a stream's header and attempts in tx.
+func readRunStream(ctx context.Context, tx pgx.Tx, uid string) (RunStreamView, error) {
 	v := RunStreamView{TaskUID: uid}
 	var run []byte
-	err := s.pool.QueryRow(ctx, `SELECT run_name, vikunja_id, run, events, dropped, source_dropped, ended,
+	err := tx.QueryRow(ctx, `SELECT run_name, vikunja_id, run, events, dropped, source_dropped, ended,
 			created_at, updated_at
 		FROM run_streams WHERE task_uid = $1`, uid).Scan(&v.RunName, &v.VikunjaID, &run, &v.Events, &v.Dropped,
 		&v.SourceDropped, &v.Ended, &v.CreatedAt, &v.UpdatedAt)
@@ -52,7 +67,7 @@ func (s *Store) RunStreamOf(ctx context.Context, uid string) (RunStreamView, err
 		return RunStreamView{}, err
 	}
 	v.Run = run
-	rows, err := s.pool.Query(ctx, `SELECT attempt_id, body::text FROM run_attempts WHERE task_uid = $1
+	rows, err := tx.Query(ctx, `SELECT attempt_id, body::text FROM run_attempts WHERE task_uid = $1
 		ORDER BY attempt_id`, uid)
 	if err != nil {
 		return RunStreamView{}, err

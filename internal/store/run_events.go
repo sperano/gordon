@@ -81,17 +81,19 @@ type RunStreamUpdate struct {
 }
 
 // ClaimRunStreams leases at most limit streams to follow for ttl: the
-// runs of a task whose Task UID is known (a UID's form) and whose Task is not gone
-// (not finished, or finished with its Task still present), whose stream
-// has not ended and is not leased (or its lease, or the wait after a
-// failed follow, expired). A run seen for the first time gets its
-// stream row. Each stream gets a token of its own.
+// runs of a task whose Task UID is known (a UID's form) whose stream has
+// not ended and is not leased (or its lease, or the wait after a failed
+// follow, expired). A run seen for the first time gets its stream row
+// only while its Task is not gone (not finished, or finished with its
+// Task still present); a stream already started is claimed even once its
+// Task is gone, so its follow records how it ended. Each stream gets a
+// token of its own.
 func (s *Store) ClaimRunStreams(ctx context.Context, owner string, limit int, ttl time.Duration) ([]RunStream, error) {
 	rows, err := s.pool.Query(ctx, `WITH candidates AS (
 			SELECT DISTINCT ON (r.task_uid) r.task_uid, r.name, (r.identity->>'task_id')::bigint AS vikunja_id, r.updated_at
 			FROM runs r LEFT JOIN run_streams rs ON rs.task_uid = r.task_uid
 			WHERE r.task_uid ~ '^[0-9a-f-]+$' AND coalesce((r.identity->>'task_id')::bigint, 0) > 0
-				AND (r.state <> 'finished' OR r.task_exists)
+				AND (r.state <> 'finished' OR r.task_exists OR rs.task_uid IS NOT NULL)
 				AND (rs.task_uid IS NULL OR (rs.ended = '' AND (rs.lease_until IS NULL OR rs.lease_until < now())))
 			ORDER BY r.task_uid, r.updated_at
 		), picked AS (
@@ -204,7 +206,11 @@ func upsertAttempts(ctx context.Context, tx pgx.Tx, uid string, attempts []RunAt
 }
 
 // insertEvents stores the events not stored yet, in order; it returns
-// how many it added and their bytes.
+// how many it added and their bytes. An event that comes before one the
+// stream already holds is skipped too: the stream holds a run's history
+// in order, less its oldest events past the caps, so such an event is
+// stored already or was pruned, and a snapshot read again must not add
+// it back as the newest.
 func insertEvents(ctx context.Context, tx pgx.Tx, uid string, events []RunEvent) (int, int64, error) {
 	if len(events) == 0 {
 		return 0, 0, nil
@@ -216,10 +222,14 @@ func insertEvents(ctx context.Context, tx pgx.Tx, uid string, events []RunEvent)
 	}
 	var added int
 	var bytes int64
-	err := tx.QueryRow(ctx, `WITH added AS (
+	err := tx.QueryRow(ctx, `WITH batch AS (
+			SELECT * FROM unnest($2::text[], $3::text[], $4::text[], $5::text[]) WITH ORDINALITY AS t(id, kind, attempt, body, n)
+		), held AS (
+			SELECT coalesce(max(b.n), 0) AS n FROM batch b JOIN run_events e ON e.task_uid = $1 AND e.event_id = b.id
+		), added AS (
 			INSERT INTO run_events (task_uid, event_id, kind, attempt, body, bytes)
 			SELECT $1, id, kind, attempt, body::json, octet_length(body)
-			FROM unnest($2::text[], $3::text[], $4::text[], $5::text[]) WITH ORDINALITY AS t(id, kind, attempt, body, n)
+			FROM batch WHERE n > (SELECT n FROM held)
 			ORDER BY n
 			ON CONFLICT (task_uid, event_id) DO NOTHING
 			RETURNING bytes)

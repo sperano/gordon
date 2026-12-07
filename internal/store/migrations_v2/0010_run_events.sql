@@ -7,8 +7,8 @@
 -- of the same run name is another Task, another stream) and names its
 -- Vikunja task, like the transcript. Only runs of a task are followed.
 -- The worker that follows a stream holds its lease (token and expiry);
--- every write is fenced by the token. A stream that ended, or that has
--- not changed for the retention, is deleted with its events and attempts.
+-- every write is fenced by the token. A stream is deleted, with its
+-- events and attempts, once its last write is older than the retention.
 CREATE TABLE run_streams (
     task_uid       text        PRIMARY KEY CHECK (task_uid ~ '^[0-9a-f-]+$'),
     run_name       text        NOT NULL CHECK (run_name <> ''),
@@ -57,7 +57,8 @@ CREATE TABLE run_attempts (
 -- The events (Lucarne's Event, as sent), in the order Gordon stored
 -- them (id), deduplicated by Lucarne's event id, which is stable for the
 -- same log read the same way: a snapshot read again after a reset or a
--- new epoch adds only what was missing.
+-- new epoch adds only the events after the last one the stream holds
+-- (an earlier one is stored already or was pruned past the caps).
 CREATE TABLE run_events (
     id       bigint  GENERATED ALWAYS AS IDENTITY PRIMARY KEY,
     task_uid text    NOT NULL REFERENCES run_streams (task_uid) ON DELETE CASCADE,

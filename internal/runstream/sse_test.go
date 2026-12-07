@@ -1,6 +1,7 @@
 package runstream
 
 import (
+	"bufio"
 	"errors"
 	"reflect"
 	"strings"
@@ -38,7 +39,7 @@ func TestFrames(t *testing.T) {
 
 func TestFramesRefuseAnOversizedLine(t *testing.T) {
 	f := newFrames(strings.NewReader("data: "+strings.Repeat("x", maxFrameBytes)+"\n\n"), func() {})
-	if _, err := f.next(); err == nil || errors.Is(err, errStreamEnded) {
-		t.Fatalf("next of an oversized line = %v, want the scanner's error", err)
+	if _, err := f.next(); !errors.Is(err, bufio.ErrTooLong) {
+		t.Fatalf("next of an oversized line = %v, want bufio.ErrTooLong", err)
 	}
 }

@@ -62,8 +62,9 @@ var workerUpdates = map[string]string{
 	"post_merge_steps": "merge_sha, repository, pr_number, bound_at",
 	// A notice's record follows its posts; its key is fixed.
 	"notice_posts": "comment_id, attempted_at, updated_at",
-	// A followed run's stream: its position, state, counts and lease;
-	// its run and task are fixed once claimed.
+	// A followed run's stream: its position, state, counts and lease,
+	// and its run (each snapshot or run update replaces it); its run
+	// name and task are fixed once claimed.
 	"run_streams": "epoch, last_seq, run, source_dropped, ended, events, bytes, dropped, " +
 		"lease_token, lease_owner, lease_until, updated_at",
 	// An attempt's state is replaced by its latest; an event is fixed.

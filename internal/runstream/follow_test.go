@@ -156,6 +156,8 @@ func TestFollowFails(t *testing.T) {
 		}()}}}, message: "lucarne attempt: no id"},
 		"run update without run": {lu: &fakeLucarne{streams: []streamResult{{body: sse("run", "e:2", `{"seq":2}`)}}},
 			rs: stream("e", 1), message: "lucarne run update: no run"},
+		"run update with a null run": {lu: &fakeLucarne{streams: []streamResult{{body: sse("run", "e:2",
+			`{"seq":2,"run":null}`)}}}, rs: stream("e", 1), message: "lucarne run update: no run"},
 		"idle stream": {lu: &fakeLucarne{streams: []streamResult{{block: true}}}, rs: stream("e", 1), err: errIdle},
 	} {
 		t.Run(name, func(t *testing.T) {
