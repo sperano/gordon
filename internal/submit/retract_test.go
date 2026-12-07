@@ -12,6 +12,7 @@ import (
 	"github.com/sperano/gordon/internal/action"
 	"github.com/sperano/gordon/internal/dispatch"
 	"github.com/sperano/gordon/internal/kelos"
+	"github.com/sperano/gordon/internal/route"
 	"github.com/sperano/gordon/internal/store"
 	"github.com/sperano/gordon/internal/store/storetest"
 	"github.com/sperano/gordon/internal/worker"
@@ -209,5 +210,94 @@ func TestRetractRefusesOtherTargets(t *testing.T) {
 		if err := r.Execute(ctx, a); !worker.IsPermanent(err) {
 			t.Errorf("Execute(%s %s %q) = %v, want permanent", a.Kind, a.Target, a.Detail, err)
 		}
+	}
+}
+
+// lockWatch is the store, recording whether SettleTaskStatus is under
+// way; staleReads TaskResponders reads before it returns no responder,
+// as if each finished after it.
+type lockWatch struct {
+	*store.Store
+	locked     bool
+	staleReads int
+	settles    int
+}
+
+func (l *lockWatch) TaskResponders(ctx context.Context, task int64, except string) ([]store.Responder, error) {
+	if l.staleReads > 0 {
+		l.staleReads--
+		return nil, nil
+	}
+	return l.Store.TaskResponders(ctx, task, except)
+}
+
+func (l *lockWatch) SettleTaskStatus(ctx context.Context, inboxID int64, c route.StatusChange,
+	busy func(context.Context, []store.Responder) (bool, error)) error {
+	l.locked = true
+	defer func() { l.locked = false }()
+	l.settles++
+	return l.Store.SettleTaskStatus(ctx, inboxID, c, busy)
+}
+
+// getWatch is a Kelos API counting the Gets made while watch holds the
+// task's row lock.
+type getWatch struct {
+	TaskAPI
+	watch  *lockWatch
+	locked *int
+}
+
+func (g getWatch) Get(ctx context.Context, name string) (kelos.Task, json.RawMessage, error) {
+	if g.watch.locked {
+		*g.locked++
+	}
+	return g.TaskAPI.Get(ctx, name)
+}
+
+// TestRetractIdleCheckReadsKelosOutsideTheRowLock: the finished run's
+// Task is read before the task's row is locked, never holding it; a
+// responder the locked read finds that was not read before is read
+// again on the next attempt, and past settleAttempts the status stays and
+// the retryable errUnchecked is returned.
+func TestRetractIdleCheckReadsKelosOutsideTheRowLock(t *testing.T) {
+	for _, c := range []struct {
+		name          string
+		staleReads    int
+		want          string
+		wantSettles   int
+		wantUnchecked bool
+	}{
+		{"read before the lock", 0, "waiting_on_you", 1, false},
+		{"finished meanwhile", 1, "waiting_on_you", 2, false},
+		{"finished meanwhile every attempt", settleAttempts, "running", settleAttempts, true},
+	} {
+		t.Run(c.name, func(t *testing.T) {
+			e := newEnv(t, dispatch.Limits{})
+			impl := e.implement(t, implementID, "claude-opus")
+			e.perform(t)
+			e.kelos.SetPhase(impl, kelos.PhaseSucceeded)
+			storetest.Exec(t, e.dbURL, `UPDATE runs SET state = 'finished' WHERE name = $1`, impl)
+			fu := e.followUp(t, impl, implementID, 9001)
+			e.setStatus(t, implementID, "running")
+			watch := &lockWatch{Store: e.store, staleReads: c.staleReads}
+			var lockedGets int
+			r := &Retractor{Store: watch, Kelos: getWatch{TaskAPI: e.api, watch: watch, locked: &lockedGets}}
+			err := r.Execute(ctx, retractOf("1624", fu))
+			switch {
+			case c.wantUnchecked && (!errors.Is(err, errUnchecked) || worker.IsPermanent(err)):
+				t.Fatalf("Execute = %v, want the retryable errUnchecked", err)
+			case !c.wantUnchecked && err != nil:
+				t.Fatalf("Execute = %v, want nil", err)
+			}
+			if lockedGets != 0 {
+				t.Fatalf("%d Kelos reads holding the task's row lock, want 0", lockedGets)
+			}
+			if watch.settles != c.wantSettles {
+				t.Fatalf("%d settle attempts, want %d", watch.settles, c.wantSettles)
+			}
+			if got := e.status(t, implementID); got != c.want {
+				t.Fatalf("status %q, want %q", got, c.want)
+			}
+		})
 	}
 }

@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"slices"
 	"strconv"
 	"strings"
 
@@ -19,6 +20,7 @@ type RetractStore interface {
 	RunToSubmit(ctx context.Context, name string) (store.SubmitRun, error)
 	CancelRuns(ctx context.Context, names []string) ([]string, error)
 	WithAdmission(ctx context.Context, fn func(context.Context) error) error
+	TaskResponders(ctx context.Context, task int64, except string) ([]store.Responder, error)
 	SettleTaskStatus(ctx context.Context, inboxID int64, c route.StatusChange,
 		busy func(context.Context, []store.Responder) (bool, error)) error
 }
@@ -67,36 +69,85 @@ func (r *Retractor) Execute(ctx context.Context, a action.Action) error {
 	})
 }
 
+// settleAttempts bounds how often idle reads the finished responders'
+// Tasks again when the locked read finds one it did not read; past it,
+// the action is retried.
+const settleAttempts = 3
+
+// errUnchecked reports a finished responder the locked read returns
+// whose Task was not read before the lock was taken.
+var errUnchecked = errors.New("a responder finished after its Task was read")
+
 // idle moves task from running to waiting_on_you when no run answers it
 // any longer; inbox is a retracted run's generation, which the status
 // projection is queued on (0, no run the action names is known: nothing
 // moves). The check and the write share one transaction on the task's
 // locked row, so a follow-up a decision records meanwhile keeps it
-// running.
+// running. Kelos is read before that transaction, never holding the row
+// lock: a responder that finished in between is read on the next
+// attempt.
 func (r *Retractor) idle(ctx context.Context, task, inbox int64) error {
 	if inbox == 0 {
 		return nil
 	}
-	return r.Store.SettleTaskStatus(ctx, inbox, route.StatusChange{TaskID: task, Status: route.StatusWaitingOnYou,
-		From: []string{route.StatusRunning}}, r.answering)
+	c := route.StatusChange{TaskID: task, Status: route.StatusWaitingOnYou, From: []string{route.StatusRunning}}
+	for range settleAttempts {
+		live, err := r.liveTasks(ctx, task)
+		if err != nil {
+			return err
+		}
+		err = r.Store.SettleTaskStatus(ctx, inbox, c, func(_ context.Context, others []store.Responder) (bool, error) {
+			return answering(others, live)
+		})
+		if !errors.Is(err, errUnchecked) {
+			return err
+		}
+	}
+	return fmt.Errorf("settle task %d: %w", task, errUnchecked)
 }
 
-// answering reports a responder still answering its task: one Gordon
-// has not finished, or one finished whose Task Kelos still runs (a
-// cancelled run whose Task is still being deleted), which holds the
-// task's next message too (answeredFirst).
-func (r *Retractor) answering(ctx context.Context, others []store.Responder) (bool, error) {
+// liveTasks reads, for each finished responder of task, whether Kelos
+// still runs its Task (a cancelled run whose Task is still being
+// deleted), which holds the task's next message too (answeredFirst). A
+// task with an unfinished responder is answered whatever they report:
+// none is read.
+func (r *Retractor) liveTasks(ctx context.Context, task int64) (map[string]bool, error) {
+	others, err := r.Store.TaskResponders(ctx, task, "")
+	if err != nil {
+		return nil, err
+	}
+	live := make(map[string]bool, len(others))
 	for _, o := range others {
 		if !o.Finished {
-			return true, nil
+			return nil, nil
 		}
 		t, _, err := r.Kelos.Get(ctx, o.Name)
 		switch {
 		case kelos.IsNotFound(err):
-			continue
+			live[o.Name] = false
 		case err != nil:
-			return false, refusedPermanent(err)
-		case !t.Finished():
+			return nil, refusedPermanent(err)
+		default:
+			live[o.Name] = !t.Finished()
+		}
+	}
+	return live, nil
+}
+
+// answering reports a responder still answering its task: one Gordon
+// has not finished, whatever the others report, or one finished whose
+// Task live reports running. A finished responder live has no entry for
+// was read unfinished, or not at all: errUnchecked.
+func answering(others []store.Responder, live map[string]bool) (bool, error) {
+	if slices.ContainsFunc(others, func(o store.Responder) bool { return !o.Finished }) {
+		return true, nil
+	}
+	for _, o := range others {
+		running, read := live[o.Name]
+		switch {
+		case !read:
+			return false, errUnchecked
+		case running:
 			return true, nil
 		}
 	}
