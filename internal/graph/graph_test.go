@@ -66,7 +66,13 @@ func testRouting() profile.Config {
 // run executes query against s.
 func run(t *testing.T, s graph.Store, query string) answer {
 	t.Helper()
-	srv := handler.New(graph.NewExecutableSchema(graph.NewConfig(&graph.Resolver{Store: s, Routing: testRouting()})))
+	return runResolver(t, &graph.Resolver{Store: s, Routing: testRouting()}, query)
+}
+
+// runResolver executes query with r.
+func runResolver(t *testing.T, r *graph.Resolver, query string) answer {
+	t.Helper()
+	srv := handler.New(graph.NewExecutableSchema(graph.NewConfig(r)))
 	srv.AddTransport(transport.POST{})
 	body, _ := json.Marshal(map[string]string{"query": query})
 	req := httptest.NewRequest(http.MethodPost, "/", bytes.NewReader(body))

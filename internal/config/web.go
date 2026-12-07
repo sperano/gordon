@@ -24,6 +24,10 @@ type Web struct {
 	// projects the API's createTask may name, and the agents, efforts and
 	// ask lanes a new task's fields are checked against.
 	Routing profile.Config
+	// OnboardProject is the routing project whose agents onboard a
+	// repository (the deployment's own): the new-project form creates
+	// its onboarding task there. "" turns the form off.
+	OnboardProject string
 }
 
 // LoadWeb reads the web mode's configuration.
@@ -36,8 +40,26 @@ func LoadWeb(env Getenv) (Web, error) {
 		DatabaseURL:   r.secretFile("GORDON_DATABASE_URL_FILE")}
 	if c.DatabaseURL != "" {
 		c.Owner, c.Routing = r.webRouting()
+		c.OnboardProject = r.onboardProject(c.Routing)
 	}
 	return c, r.err()
+}
+
+// onboardProject reads GORDON_ONBOARD_PROJECT, which must name a project
+// of the routing configuration: a form whose task would be created
+// nowhere is a misconfiguration, not a form turned off.
+func (r *reader) onboardProject(routing profile.Config) string {
+	name := r.str("GORDON_ONBOARD_PROJECT", "")
+	// No project at all is a routing file that failed to load, which
+	// has its own error.
+	if name == "" || len(routing.Projects) == 0 {
+		return name
+	}
+	if _, ok := routing.ProjectNamed(name); !ok {
+		r.fail("GORDON_ONBOARD_PROJECT: project %q is not in GORDON_ROUTING_CONFIG_FILE", name)
+		return ""
+	}
+	return name
 }
 
 // webRouting reads the API's owner and the routing configuration,

@@ -8,6 +8,7 @@ import (
 	"context"
 	"slices"
 	"sync"
+	"time"
 
 	"github.com/sperano/gordon/internal/event"
 	"github.com/sperano/gordon/internal/store"
@@ -29,6 +30,10 @@ type Store struct {
 	Usage     map[string][]store.AttemptUsage    // by Task UID, by attempt
 	// Settings are the projects' settings, by project.
 	Settings map[string]store.ProjectSettings
+	// SettingsNow is the UpdatedAt an edit of a project's settings gets.
+	SettingsNow time.Time
+	// Asks are the ask lanes' activity, by "<project>/<session>".
+	Asks map[string]store.AskActivity
 	// Commands are the web commands stored, in order (duplicates once).
 	Commands []event.Command
 	Err      error
@@ -353,4 +358,47 @@ func (s *Store) ProjectSettings(_ context.Context, project string) (store.Projec
 		return store.ProjectSettings{}, store.ErrNoProjectSettings
 	}
 	return p, nil
+}
+
+// UpdateProjectSettings implements graph.Store: the settings replaced,
+// their UpdatedAt set to SettingsNow.
+func (s *Store) UpdateProjectSettings(_ context.Context, p store.ProjectSettings) (store.ProjectSettings, error) {
+	s.Lock()
+	defer s.Unlock()
+	return s.updateSettings(p, nil)
+}
+
+// UpdateProjectSettingsIf implements graph.Store.
+func (s *Store) UpdateProjectSettingsIf(_ context.Context, p store.ProjectSettings, unchanged time.Time) (store.ProjectSettings, error) {
+	s.Lock()
+	defer s.Unlock()
+	return s.updateSettings(p, &unchanged)
+}
+
+func (s *Store) updateSettings(p store.ProjectSettings, unchanged *time.Time) (store.ProjectSettings, error) {
+	if err := s.read("UpdateProjectSettings"); err != nil {
+		return store.ProjectSettings{}, err
+	}
+	have, ok := s.Settings[p.Project]
+	switch {
+	case p.UpdatedBy == "":
+		return store.ProjectSettings{}, store.ErrNoEditor
+	case !ok:
+		return store.ProjectSettings{}, store.ErrNoProjectSettings
+	case unchanged != nil && !have.UpdatedAt.Equal(*unchanged):
+		return store.ProjectSettings{}, store.ErrSettingsChanged
+	}
+	p.UpdatedAt = s.SettingsNow
+	s.Settings[p.Project] = p
+	return p, nil
+}
+
+// AskActivity implements graph.Store.
+func (s *Store) AskActivity(_ context.Context, project, session string) (store.AskActivity, error) {
+	s.Lock()
+	defer s.Unlock()
+	if err := s.read("AskActivity"); err != nil {
+		return store.AskActivity{}, err
+	}
+	return s.Asks[project+"/"+session], nil
 }

@@ -134,3 +134,28 @@ func TestLoadWebRefusesAnEmptyDatabaseURL(t *testing.T) {
 		t.Fatalf("LoadWeb() error = %v, want the empty file named", err)
 	}
 }
+
+// TestLoadWebReadsTheOnboardProject: the new-project form's project is a
+// project of the routing file; none turns the form off, and one the file
+// lacks stops the mode.
+func TestLoadWebReadsTheOnboardProject(t *testing.T) {
+	env := func(project string) Getenv {
+		return envOf(map[string]string{"GORDON_DATABASE_URL_FILE": file(t, "db", "postgres://web@db/g"),
+			"GORDON_ROUTING_CONFIG_FILE": file(t, "routing", `{"projects": [{"name": "homelab", "vikunja_id": 7}]}`),
+			"GORDON_ONBOARD_PROJECT":     project})
+	}
+	for _, name := range []string{"", "homelab"} {
+		if c, err := LoadWeb(env(name)); err != nil || c.OnboardProject != name {
+			t.Errorf("LoadWeb with onboard project %q = %q, %v", name, c.OnboardProject, err)
+		}
+	}
+	_, err := LoadWeb(env("nowhere"))
+	want := `GORDON_ONBOARD_PROJECT: project "nowhere" is not in GORDON_ROUTING_CONFIG_FILE`
+	if err == nil || err.Error() != want {
+		t.Fatalf("LoadWeb with an unconfigured onboard project = %v, want %s", err, want)
+	}
+	// Without a database the API is off, and the form with it.
+	if c, err := LoadWeb(envOf(map[string]string{"GORDON_ONBOARD_PROJECT": "nowhere"})); err != nil || c.OnboardProject != "" {
+		t.Fatalf("LoadWeb without a database = %q, %v; want no onboard project", c.OnboardProject, err)
+	}
+}

@@ -1,6 +1,10 @@
 package graph
 
-import "github.com/sperano/gordon/internal/event"
+import (
+	"time"
+
+	"github.com/sperano/gordon/internal/event"
+)
 
 // Complexity weights of the fields that read rows: each costs one, as
 // any field, plus its selection and the most rows it can read, so a complexity bound
@@ -46,12 +50,13 @@ func NewConfig(r *Resolver) Config {
 	c.Complexity.Query.ParseQuickAdd = func(child int, _ string, _ *string) int {
 		return 1 + child + projects + QuickAddRows
 	}
+	c.Complexity.Query.ProjectSettings = func(child int, _ *string) int { return 1 + child + SettingsRows }
 	weighMutations(&c)
 	return c
 }
 
 // weighMutations gives every mutation of c CommandCost on top of its
-// selection: each stores a command.
+// selection: each stores a command, or writes a project's settings.
 func weighMutations(c *Config) {
 	m := &c.Complexity.Mutation
 	task := func(child int, _ ID, _ string) int { return child + CommandCost }
@@ -61,6 +66,10 @@ func weighMutations(c *Config) {
 	m.Retract = func(child int, _ ID, _ string, _, _ *ID) int { return child + CommandCost }
 	m.SendMessage = func(child int, _ ID, _ string, _ MessageMode, _ string) int { return child + CommandCost }
 	m.CreateTask = func(child int, _, _, _ string, _ *string, _ *NewTaskFields) int { return child + CommandCost }
+	m.UpdateProjectSettings = func(child int, _ string, _ ProjectSettingsInput, _ *time.Time) int {
+		return child + CommandCost
+	}
+	m.OnboardProject = func(child int, _ string, _ NewProjectInput, _ *bool) int { return child + CommandCost }
 }
 
 // TranscriptRows is the most rows a transcript page of limit reads: the

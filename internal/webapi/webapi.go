@@ -47,7 +47,10 @@ type Config struct {
 	Store   graph.Store
 	Owner   string
 	Routing profile.Config
-	Log     *slog.Logger
+	// OnboardProject is the configured project the new-project form's
+	// onboarding task is created in; "" turns the form off.
+	OnboardProject string
+	Log            *slog.Logger
 }
 
 // API serves the web app's API.

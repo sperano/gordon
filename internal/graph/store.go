@@ -2,6 +2,7 @@ package graph
 
 import (
 	"context"
+	"time"
 
 	"github.com/sperano/gordon/internal/event"
 	"github.com/sperano/gordon/internal/store"
@@ -26,6 +27,13 @@ type Store interface {
 	// ProjectSettings are a project's defaults, which a new task takes;
 	// store.ErrNoProjectSettings for a project without a row.
 	ProjectSettings(ctx context.Context, project string) (store.ProjectSettings, error)
-	// AcceptWebCommand is the only write: the web app's commands.
+	// UpdateProjectSettings replaces a project's settings, and
+	// UpdateProjectSettingsIf only those unchanged since unchanged
+	// (store.ErrSettingsChanged otherwise): the settings page's write.
+	UpdateProjectSettings(ctx context.Context, p store.ProjectSettings) (store.ProjectSettings, error)
+	UpdateProjectSettingsIf(ctx context.Context, p store.ProjectSettings, unchanged time.Time) (store.ProjectSettings, error)
+	// AskActivity is what the transcripts hold of a project's ask lane.
+	AskActivity(ctx context.Context, project, session string) (store.AskActivity, error)
+	// AcceptWebCommand is the other write: the web app's commands.
 	AcceptWebCommand(ctx context.Context, c event.Command) (string, bool, error)
 }
