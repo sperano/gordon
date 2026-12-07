@@ -130,6 +130,9 @@ type Project struct {
 	// further profiles a trusted override may pick per mode.
 	Profiles map[Mode]string   `json:"profiles"`
 	Allowed  map[Mode][]string `json:"allowed,omitempty"`
+	// AskSession is the warm Kelos Session the project's ask-lane
+	// messages go to; nil turns the ask lane off for the project.
+	AskSession *AskSession `json:"ask_session,omitempty"`
 }
 
 // Reviewer is one PR reviewer (vikunjaSpawners.prReview.reviewers).

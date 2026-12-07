@@ -1,0 +1,327 @@
+package asklane
+
+import (
+	"context"
+	"encoding/json"
+	"errors"
+	"fmt"
+	"io"
+	"strings"
+	"time"
+
+	"github.com/google/uuid"
+
+	"github.com/sperano/gordon/internal/action"
+	"github.com/sperano/gordon/internal/kelos"
+	"github.com/sperano/gordon/internal/route"
+	"github.com/sperano/gordon/internal/store"
+	"github.com/sperano/gordon/internal/worker"
+)
+
+// LimitSession is the deferred_total limit label of an ask held back
+// by its Session: busy with another turn, or not ready yet.
+const LimitSession = "session"
+
+// Defaults of the turn wait.
+const (
+	// DefaultMaxWait is the longest one attempt waits for the turn's
+	// end before handing the action back, to look again later.
+	DefaultMaxWait = 45 * time.Second
+	// DefaultMargin is what an attempt leaves of its deadline for
+	// recording its outcome.
+	DefaultMargin = 10 * time.Second
+)
+
+// Kelos reads and resumes Sessions.
+type Kelos interface {
+	GetSession(ctx context.Context, name string) (kelos.Session, error)
+	RequestResume(ctx context.Context, s kelos.Session, value string) error
+	AcknowledgeResume(ctx context.Context, s kelos.Session) error
+}
+
+// Stream is a connection to a Session runtime: its client's stdio.
+type Stream interface {
+	io.ReadWriter
+	Close() error
+}
+
+// Dialer connects to the runtime in a Session's pod; the stream lives
+// until ctx ends or it is closed.
+type Dialer func(ctx context.Context, pod string) (Stream, error)
+
+// Store is where the executor serializes its writes to one Session and
+// records replies.
+type Store interface {
+	WithTargetLock(ctx context.Context, target string, fn func(context.Context) error) error
+	RecordAskReply(ctx context.Context, e store.TranscriptEntry) error
+	TranscriptKeyRecorded(ctx context.Context, key string) (bool, error)
+}
+
+// Executor performs ask-session actions: it resumes the Session when
+// its idle policy suspended it, posts the message as its own turn once
+// no other turn is under way, waits for the turn's end and records its
+// reply. Each attempt is idempotent: the message's request id finds it
+// in the runtime's journal, so a resend never posts it twice. While the
+// Session resumes, is busy or the turn still runs, the action is
+// deferred (no attempt counted) and looked at again after BusyDelay.
+type Executor struct {
+	Kelos Kelos
+	Dial  Dialer
+	Store Store
+	// BusyDelay is how long a deferred ask waits.
+	BusyDelay time.Duration
+	// MaxWait and Margin bound one attempt's wait for the turn
+	// (DefaultMaxWait and DefaultMargin when zero).
+	MaxWait, Margin time.Duration
+	// Now is the clock a turn's age is measured on; NewID makes a resume
+	// request's value.
+	Now   func() time.Time
+	NewID func() string
+}
+
+// Errors an ask is deferred or retried with.
+var (
+	errResuming = errors.New("session resuming after idle suspension")
+	errNotReady = errors.New("session not ready")
+	errBusy     = errors.New("session busy with another turn")
+	errRunning  = errors.New("turn still running")
+	errNoTime   = errors.New("no time left to reach the session")
+)
+
+// ask is a decoded ask-session action.
+type ask struct {
+	spec    route.AskSpec
+	session string
+	// id is the message's request id; key the reply's transcript key.
+	id, key string
+}
+
+func parseAsk(a action.Action) (ask, error) {
+	var spec route.AskSpec
+	if err := json.Unmarshal([]byte(a.Detail), &spec); err != nil {
+		return ask{}, fmt.Errorf("ask detail: %w", err)
+	}
+	_, name, ok := strings.Cut(strings.TrimPrefix(string(a.Target), "kelos-session/"), "/")
+	if !ok || name == "" || spec.Task <= 0 || a.Value == "" {
+		return ask{}, fmt.Errorf("ask %q: no session, task or value", a.Key)
+	}
+	return ask{spec: spec, session: name, id: "gordon/" + a.Value, key: ReplyKey(name, a.Value)}, nil
+}
+
+// ReplyKey is the transcript key of an ask's reply.
+func ReplyKey(session, value string) string { return "ask/" + session + "/" + value }
+
+// Execute posts the ask and records its reply; see Executor.
+func (e *Executor) Execute(ctx context.Context, a action.Action) error {
+	q, err := parseAsk(a)
+	if err != nil {
+		return worker.Permanent(err)
+	}
+	if done, err := e.Store.TranscriptKeyRecorded(ctx, q.key); err != nil || done {
+		return err
+	}
+	s, err := e.ready(ctx, q.session)
+	if err != nil {
+		return err
+	}
+	return e.converse(ctx, string(a.Target), q, s)
+}
+
+// Recover reports an ask whose reply is recorded; any other ask is
+// executed again, which finds a message already posted.
+func (e *Executor) Recover(ctx context.Context, a action.Action) (bool, error) {
+	q, err := parseAsk(a)
+	if err != nil {
+		return false, worker.Permanent(err)
+	}
+	return e.Store.TranscriptKeyRecorded(ctx, q.key)
+}
+
+// ready returns the Session once its pod runs: an idle-suspended one is
+// asked to resume and the ask deferred, a pending resume is
+// acknowledged.
+func (e *Executor) ready(ctx context.Context, name string) (kelos.Session, error) {
+	s, err := e.Kelos.GetSession(ctx, name)
+	switch {
+	case kelos.IsNotFound(err):
+		return s, fmt.Errorf("session %s not found", name)
+	case err != nil:
+		return s, err
+	case s.SuspendedBySpec():
+		return s, fmt.Errorf("session %s is suspended by its spec", name)
+	case s.IdleSuspended():
+		// An acknowledged request is an earlier resume, done: this
+		// suspension needs a request of its own.
+		if s.ResumeRequest() == "" || s.ResumeAcknowledged() {
+			if err := e.Kelos.RequestResume(ctx, s, e.newID()); err != nil {
+				return s, e.patchErr(err, "requesting session %s resume: %w", name)
+			}
+		}
+		return s, worker.Deferred(errResuming, LimitSession, e.BusyDelay)
+	case s.Status.Phase == kelos.SessionFailed:
+		return s, fmt.Errorf("session %s failed: %s", name, s.Status.Message)
+	case s.Status.Phase != kelos.SessionReady || s.Status.PodName == "":
+		return s, worker.Deferred(errNotReady, LimitSession, e.BusyDelay)
+	}
+	if s.ResumeRequest() != "" && !s.ResumeAcknowledged() {
+		if err := e.Kelos.AcknowledgeResume(ctx, s); err != nil {
+			return s, e.patchErr(err, "acknowledging session %s resume: %w", name)
+		}
+	}
+	return s, nil
+}
+
+// patchErr defers an ask whose resume write lost a race (the Session
+// changed since it was read: another ask, the controller), to read it
+// again; any other failure is wrapped with format.
+func (e *Executor) patchErr(err error, format, name string) error {
+	if kelos.IsConflict(err) {
+		return worker.Deferred(errResuming, LimitSession, e.BusyDelay)
+	}
+	return fmt.Errorf(format, name, err)
+}
+
+// converse posts the message unless the runtime has it already, waits
+// for its turn's end and records the reply. The lock covers the journal
+// check and the send (a check-then-act), both bounded by the attempt's
+// wait, which also bounds the wait for the lock: a wait that runs out
+// before the lock is taken has posted nothing.
+func (e *Executor) converse(ctx context.Context, target string, q ask, s kelos.Session) error {
+	waitCtx, cancel := context.WithDeadline(ctx, e.waitUntil(ctx))
+	defer cancel()
+	stream, err := e.Dial(waitCtx, s.Status.PodName)
+	if err != nil {
+		return e.waitErr(waitCtx, fmt.Errorf("connecting to session %s: %w", q.session, err), errNoTime)
+	}
+	defer stream.Close() //nolint:errcheck // the turn's outcome is read already
+	rt := newRuntime(stream)
+	var t *turn
+	locked := false
+	err = e.Store.WithTargetLock(waitCtx, target, func(context.Context) error {
+		locked = true
+		var err error
+		t, err = e.post(rt, q)
+		return err
+	})
+	if err != nil && !locked {
+		return e.waitErr(waitCtx, fmt.Errorf("locking session %s: %w", q.session, err), errNoTime)
+	}
+	if err != nil {
+		return e.waitErr(waitCtx, err, errRunning)
+	}
+	if err := e.await(rt, t, q); err != nil {
+		return e.waitErr(waitCtx, err, errRunning)
+	}
+	return e.record(ctx, q, t)
+}
+
+// post finds the message in the runtime's journal, or posts it when the
+// Session has no other turn under way or waiting.
+func (e *Executor) post(rt *runtime, q ask) (*turn, error) {
+	if err := rt.replay(); err != nil {
+		return nil, err
+	}
+	if t := rt.conv.byRequest(q.id); t != nil {
+		return t, nil
+	}
+	if rt.conv.busy() {
+		return nil, worker.Deferred(errBusy, LimitSession, e.BusyDelay)
+	}
+	return rt.send(q.id, Message(q.spec))
+}
+
+// await reads until t ends, interrupting it once it runs past its
+// timeout.
+func (e *Executor) await(rt *runtime, t *turn, q ask) error {
+	interrupted := false
+	for !t.completed {
+		if !interrupted && t.started && e.overdue(t, q.spec) {
+			if err := rt.interrupt(q.id + "/interrupt"); err != nil {
+				return err
+			}
+			interrupted = true
+		}
+		if _, err := rt.next(); err != nil {
+			return err
+		}
+	}
+	return nil
+}
+
+// overdue reports a turn running past the ask's timeout.
+func (e *Executor) overdue(t *turn, spec route.AskSpec) bool {
+	return t.at != nil && spec.TurnTimeoutSeconds > 0 &&
+		e.now().Sub(*t.at) > time.Duration(spec.TurnTimeoutSeconds)*time.Second
+}
+
+// waitErr defers an ask whose wait ran out, as reason (its turn still
+// going, or no time left to connect); any other error is returned as is.
+func (e *Executor) waitErr(waitCtx context.Context, err, reason error) error {
+	if waitCtx.Err() != nil {
+		return worker.Deferred(reason, "", e.BusyDelay)
+	}
+	return err
+}
+
+// record appends the turn's reply to the task's transcript; a turn that
+// said nothing gets a note with its end.
+func (e *Executor) record(ctx context.Context, q ask, t *turn) error {
+	detail, body := ReplyDetail, t.reply()
+	if t.status != StatusCompleted {
+		detail += " " + t.status
+	}
+	if body == "" {
+		body = fmt.Sprintf("(no reply: the session's turn ended %s)", t.status)
+	}
+	return e.Store.RecordAskReply(ctx, store.TranscriptEntry{TaskID: q.spec.Task, Key: q.key,
+		Source: store.SourceGordon, Kind: store.KindAgentReply, Author: q.spec.Variant, Detail: detail,
+		Ref: q.session, Body: body})
+}
+
+// ReplyDetail is an ask reply entry's detail; a turn that did not
+// complete adds its status ("ask interrupted", "ask failed").
+const ReplyDetail = "ask"
+
+// Message is what the Session receives for an ask: the task it is about,
+// then the owner's text.
+func Message(spec route.AskSpec) string {
+	return fmt.Sprintf("Ask from the owner on task %d %q (project %s):\n\n%s", spec.Task, spec.Title, spec.Project,
+		spec.Text)
+}
+
+// waitUntil is when this attempt stops waiting for the turn. It is on
+// the real clock, which ctx's deadline is on.
+func (e *Executor) waitUntil(ctx context.Context) time.Time {
+	d, ok := ctx.Deadline()
+	return waitDeadline(time.Now(), d, ok, e.MaxWait, e.Margin)
+}
+
+// waitDeadline is now plus maxWait, clipped to margin before deadline
+// when the attempt has one; a zero maxWait or margin takes its default.
+func waitDeadline(now, deadline time.Time, hasDeadline bool, maxWait, margin time.Duration) time.Time {
+	if maxWait <= 0 {
+		maxWait = DefaultMaxWait
+	}
+	if margin <= 0 {
+		margin = DefaultMargin
+	}
+	until := now.Add(maxWait)
+	if hasDeadline && deadline.Add(-margin).Before(until) {
+		until = deadline.Add(-margin)
+	}
+	return until
+}
+
+func (e *Executor) now() time.Time {
+	if e.Now == nil {
+		return time.Now()
+	}
+	return e.Now()
+}
+
+func (e *Executor) newID() string {
+	if e.NewID == nil {
+		return uuid.NewString()
+	}
+	return e.NewID()
+}

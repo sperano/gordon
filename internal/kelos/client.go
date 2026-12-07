@@ -55,7 +55,8 @@ const (
 // Observer records one API request: its operation, result and duration.
 type Observer func(op, result string, d time.Duration)
 
-// Client reads and creates Tasks in one namespace.
+// Client reads and creates Tasks, reads and patches Sessions and execs
+// into pods, in one namespace.
 type Client struct {
 	BaseURL   string
 	Namespace string
@@ -124,6 +125,13 @@ func asError(err error) (*Error, bool) {
 	var e *Error
 	ok := errors.As(err, &e)
 	return e, ok
+}
+
+// IsConflict reports a write refused with a Conflict: a name taken, or
+// an object changed since the version the write was conditional on.
+func IsConflict(err error) bool {
+	e, ok := asError(err)
+	return ok && e.Status == http.StatusConflict
 }
 
 // IsAlreadyExists reports a create refused because the name is taken.
@@ -284,13 +292,26 @@ type status struct {
 }
 
 func (c *Client) do(ctx context.Context, op, method, u string, q url.Values, body []byte, limit int64, out any) error {
+	return c.doAs(ctx, op, method, u, q, contentJSON, body, limit, out)
+}
+
+// Request body content types.
+const (
+	contentJSON       = "application/json"
+	contentMergePatch = "application/merge-patch+json"
+)
+
+// doAs is do with the body sent as contentType.
+func (c *Client) doAs(ctx context.Context, op, method, u string, q url.Values, contentType string, body []byte,
+	limit int64, out any) error {
 	start := time.Now()
-	err := c.send(ctx, op, method, u, q, body, limit, out)
+	err := c.send(ctx, op, method, u, q, contentType, body, limit, out)
 	c.observe(op, err, time.Since(start))
 	return err
 }
 
-func (c *Client) send(ctx context.Context, op, method, u string, q url.Values, body []byte, limit int64, out any) error {
+func (c *Client) send(ctx context.Context, op, method, u string, q url.Values, contentType string, body []byte,
+	limit int64, out any) error {
 	if len(q) > 0 {
 		u += "?" + q.Encode()
 	}
@@ -300,7 +321,7 @@ func (c *Client) send(ctx context.Context, op, method, u string, q url.Values, b
 	}
 	req.Header.Set("Accept", "application/json")
 	if body != nil {
-		req.Header.Set("Content-Type", "application/json")
+		req.Header.Set("Content-Type", contentType)
 	}
 	if err := c.authorize(req); err != nil {
 		return &Error{Op: op, Err: err}
@@ -332,6 +353,12 @@ func (c *Client) send(ctx context.Context, op, method, u string, q url.Values, b
 }
 
 func (c *Client) authorize(req *http.Request) error {
+	return c.authorizeHeader(req.Header)
+}
+
+// authorizeHeader sets h's bearer token, read from TokenFile (none when
+// it is "").
+func (c *Client) authorizeHeader(h http.Header) error {
 	if c.TokenFile == "" {
 		return nil
 	}
@@ -343,7 +370,7 @@ func (c *Client) authorize(req *http.Request) error {
 	if token == "" {
 		return fmt.Errorf("token: %s is empty", c.TokenFile)
 	}
-	req.Header.Set("Authorization", "Bearer "+token)
+	h.Set("Authorization", "Bearer "+token)
 	return nil
 }
 
@@ -381,7 +408,7 @@ const (
 var Results = []string{ResultOK, ResultNotFound, ResultRefused, ResultError, ResultTooLarge}
 
 // Ops lists every observed operation.
-var Ops = []string{"create", "get", "list", "delete"}
+var Ops = []string{"create", "get", "list", "delete", opGetSession, opPatchSession, opExec}
 
 func (c *Client) observe(op string, err error, d time.Duration) {
 	if c.Observe == nil {

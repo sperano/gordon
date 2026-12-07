@@ -1,0 +1,240 @@
+// Package asklane is the ask lane's dispatch target: it posts an owner's
+// message to its project's warm Kelos Session and records the Session's
+// reply in the task's transcript. The Session scales to zero on its own
+// (its idle policy suspends it); Gordon asks the Session controller to
+// resume it when a message comes, and talks to the Session runtime in
+// its pod over an exec stream, as `kelos session connect` does.
+package asklane
+
+import (
+	"encoding/json"
+	"errors"
+	"fmt"
+	"io"
+	"strings"
+	"time"
+)
+
+// The Session runtime's client: the agent container runs it, and it
+// bridges its stdio to the runtime (kelos cmd/kelos-session-runtime).
+const (
+	AgentContainer = "kelos-agent"
+	runtimeClient  = "/kelos/bin/kelos-session-runtime"
+)
+
+// RuntimeCommand is the exec command that connects to the runtime.
+var RuntimeCommand = []string{runtimeClient, "client"}
+
+// Runtime event types Gordon reads (kelos sessionruntime protocol.go).
+const (
+	evHistoryEnd     = "history.end"
+	evUserMessage    = "user.message"
+	evMessageRemoved = "user.message.removed"
+	evTurnStarted    = "turn.started"
+	evAssistant      = "assistant.message"
+	evTurnCompleted  = "turn.completed"
+	evError          = "error"
+)
+
+// Runtime request types Gordon sends.
+const (
+	reqSubscribe = "subscribe"
+	reqMessage   = "message"
+	reqInterrupt = "interrupt"
+)
+
+// Turn statuses: a turn.completed's status.
+const (
+	StatusCompleted   = "completed"
+	StatusInterrupted = "interrupted"
+	// StatusRemoved is Gordon's: the pending message was removed before
+	// its turn started.
+	StatusRemoved = "removed"
+)
+
+// queuePrefix makes the runtime take a message as a plain new turn: never
+// a Session command (a text starting with "/") and never steered into
+// the turn under way.
+const queuePrefix = "/queue "
+
+// event is one runtime event, the fields Gordon reads.
+type event struct {
+	Type      string     `json:"type"`
+	RequestID string     `json:"requestId,omitempty"`
+	TurnID    string     `json:"turnId,omitempty"`
+	Text      string     `json:"text,omitempty"`
+	Status    string     `json:"status,omitempty"`
+	Timestamp *time.Time `json:"timestamp,omitempty"`
+}
+
+// request is one client request.
+type request struct {
+	Type          string `json:"type"`
+	RequestID     string `json:"requestId,omitempty"`
+	Text          string `json:"text,omitempty"`
+	HistoryBounds bool   `json:"historyBounds,omitempty"`
+}
+
+// turn is one conversation turn, as its events tell it.
+type turn struct {
+	id        string
+	requestID string
+	// at is when the runtime recorded its message (nil when unknown).
+	at        *time.Time
+	started   bool
+	completed bool
+	status    string
+	replies   []string
+}
+
+// reply is the turn's text: its assistant messages, in order.
+func (t *turn) reply() string { return strings.Join(t.replies, "\n\n") }
+
+// conversation is the Session's turns, from its retained journal and
+// what happens next.
+type conversation struct {
+	turns map[string]*turn
+	// order is the turns in their first event's order.
+	order []string
+	// rejected is the error the runtime gave a request, by request id.
+	rejected map[string]string
+}
+
+func newConversation() *conversation {
+	return &conversation{turns: map[string]*turn{}, rejected: map[string]string{}}
+}
+
+func (c *conversation) turn(id string) *turn {
+	t := c.turns[id]
+	if t == nil {
+		t = &turn{id: id}
+		c.turns[id] = t
+		c.order = append(c.order, id)
+	}
+	return t
+}
+
+// apply records one event.
+func (c *conversation) apply(e event) {
+	if e.Type == evError {
+		if e.RequestID != "" {
+			c.rejected[e.RequestID] = e.Text
+		}
+		return
+	}
+	if e.TurnID == "" {
+		return
+	}
+	t := c.turn(e.TurnID)
+	switch e.Type {
+	case evUserMessage:
+		t.requestID, t.at = e.RequestID, e.Timestamp
+	case evTurnStarted:
+		t.started = true
+	case evAssistant:
+		if e.Text != "" {
+			t.replies = append(t.replies, e.Text)
+		}
+	case evTurnCompleted:
+		t.completed, t.status = true, e.Status
+	case evMessageRemoved:
+		t.completed, t.status = true, StatusRemoved
+	}
+}
+
+// byRequest is the turn of the message sent with that request id, nil
+// when the runtime has none.
+func (c *conversation) byRequest(id string) *turn {
+	for _, tid := range c.order {
+		if t := c.turns[tid]; t.requestID == id {
+			return t
+		}
+	}
+	return nil
+}
+
+// busy reports a turn under way or waiting: a new message would join it
+// (the runtime merges pending messages) instead of being its own turn.
+func (c *conversation) busy() bool {
+	for _, t := range c.turns {
+		if !t.completed {
+			return true
+		}
+	}
+	return false
+}
+
+// runtime is a connection to the Session runtime: requests are JSON
+// lines on its stdin, events JSON lines on its stdout.
+type runtime struct {
+	dec  *json.Decoder
+	enc  *json.Encoder
+	conv *conversation
+}
+
+func newRuntime(rw io.ReadWriter) *runtime {
+	return &runtime{dec: json.NewDecoder(rw), enc: json.NewEncoder(rw), conv: newConversation()}
+}
+
+// errEnded is a runtime stream that ended while Gordon still read it.
+var errEnded = errors.New("session runtime stream ended")
+
+// next reads and applies one event.
+func (r *runtime) next() (event, error) {
+	var e event
+	if err := r.dec.Decode(&e); err != nil {
+		if errors.Is(err, io.EOF) {
+			return e, errEnded
+		}
+		return e, fmt.Errorf("reading the session runtime: %w", err)
+	}
+	r.conv.apply(e)
+	return e, nil
+}
+
+// replay subscribes from the journal's start and reads its retained
+// events, up to the end of the history.
+func (r *runtime) replay() error {
+	if err := r.enc.Encode(request{Type: reqSubscribe, HistoryBounds: true}); err != nil {
+		return fmt.Errorf("subscribing to the session runtime: %w", err)
+	}
+	for {
+		e, err := r.next()
+		if err != nil {
+			return err
+		}
+		if e.Type == evHistoryEnd {
+			return nil
+		}
+	}
+}
+
+// ErrRejected is a message the runtime refused.
+var ErrRejected = errors.New("session runtime refused the message")
+
+// send posts text as its own turn under request id, and reads until the
+// runtime records it.
+func (r *runtime) send(id, text string) (*turn, error) {
+	if err := r.enc.Encode(request{Type: reqMessage, RequestID: id, Text: queuePrefix + text}); err != nil {
+		return nil, fmt.Errorf("sending to the session runtime: %w", err)
+	}
+	for {
+		if t := r.conv.byRequest(id); t != nil {
+			return t, nil
+		}
+		if msg, ok := r.conv.rejected[id]; ok {
+			return nil, fmt.Errorf("%w: %s", ErrRejected, msg)
+		}
+		if _, err := r.next(); err != nil {
+			return nil, err
+		}
+	}
+}
+
+// interrupt asks the runtime to stop the turn under way.
+func (r *runtime) interrupt(id string) error {
+	if err := r.enc.Encode(request{Type: reqInterrupt, RequestID: id}); err != nil {
+		return fmt.Errorf("interrupting the session turn: %w", err)
+	}
+	return nil
+}

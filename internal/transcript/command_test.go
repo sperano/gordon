@@ -34,6 +34,22 @@ func TestCommandEntry(t *testing.T) {
 	}
 }
 
+// TestAskEntry: an ask is the owner's message, its text the body.
+func TestAskEntry(t *testing.T) {
+	ev := commandEvent(t, event.Command{Name: event.CommandAsk, Text: "why **this**?"})
+	cfg := config()
+	got := Of(cfg, ev, route.State{Task: &event.Task{ID: taskID, ProjectID: projectID}})
+	want := store.Transcript{Entries: []store.TranscriptEntry{{TaskID: taskID, Key: "command/task/2077/k-1",
+		Source: store.SourceGordon, Kind: store.KindOwnerMessage, Author: cfg.Policy.VikunjaOwner, Detail: "ask",
+		Body: "why **this**?"}}}
+	if want.Entries[0].Author == "" {
+		t.Fatal("the test configuration has no owner")
+	}
+	if !reflect.DeepEqual(got, want) {
+		t.Fatalf("got %+v\nwant %+v", got, want)
+	}
+}
+
 // TestCommandEntryNeedsAConfiguredFreshTask: the command names no
 // project, so an unread task or one of another project adds nothing.
 func TestCommandEntryNeedsAConfiguredFreshTask(t *testing.T) {
@@ -58,6 +74,7 @@ func TestCommandDetail(t *testing.T) {
 		"set-relation remove related 3": {Name: event.CommandSetRelation, Relation: &event.CommandRelation{Kind: event.RelationRelated, Other: 3, Remove: true}},
 		"set-flag local on":             {Name: event.CommandSetFlag, Flag: &event.CommandFlag{Name: event.FlagLocal, Set: true}},
 		"retract":                       {Name: event.CommandRetract},
+		"ask":                           {Name: event.CommandAsk, Text: "why?"},
 		"retract comment 9001":          {Name: event.CommandRetract, Comment: 9001},
 		"set-flag manual_steps off":     {Name: event.CommandSetFlag, Flag: &event.CommandFlag{Name: event.FlagManualSteps}},
 		"comment":                       {Name: event.CommandComment, Text: "private reply"},

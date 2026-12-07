@@ -1,6 +1,7 @@
 // Package kelos is Gordon's view of the Kelos Task API (kelos.dev/v1alpha2
 // Tasks): the resource Gordon submits, and a small Kubernetes REST client
-// that creates, reads and lists them in one namespace. Pod-level pieces
+// that creates, reads and lists them in one namespace; it also reads and
+// resumes the ask lane's Sessions and execs into their pods. Pod-level pieces
 // (env, volumes, containers, resources, affinity) stay raw JSON: Gordon
 // copies them from trusted configuration and never interprets more of
 // them than the admission pre-check needs.

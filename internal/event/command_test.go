@@ -70,6 +70,24 @@ func TestParseCommandRetract(t *testing.T) {
 	}
 }
 
+// TestParseCommandAsk: an ask carries its text; it is no word command
+// (it needs its text) and no agent or web command.
+func TestParseCommandAsk(t *testing.T) {
+	ev, err := event.ParseCommand([]byte(`{"key":"k","task":5,"command":"ask","text":"why **this**?"}`))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if ev.Action != "ask" || ev.Command == nil || ev.Command.Name != event.CommandAsk || ev.Command.Text != "why **this**?" {
+		t.Errorf("event %+v, want an ask", ev)
+	}
+	for name, list := range map[string][]event.CommandName{"WordCommands": event.WordCommands,
+		"AgentCommands": event.AgentCommands, "WebCommands": event.WebCommands} {
+		if slices.Contains(list, event.CommandAsk) {
+			t.Errorf("ask in %s %v", name, list)
+		}
+	}
+}
+
 func TestParseCommandRefusesMalformed(t *testing.T) {
 	for _, body := range []string{`not json`, `{"key":"k","task":5,"command":"reboot"}`} {
 		if _, err := event.ParseCommand([]byte(body)); !errors.Is(err, event.ErrMalformed) {
@@ -122,6 +140,18 @@ func TestCommandValidate(t *testing.T) {
 		{"comment on set-relation", event.Command{Key: "k", Task: 5, Name: event.CommandSetRelation, Relation: rel(event.RelationRelated, 6), Comment: 9001}, "only retract takes a comment"},
 		{"comment on an agent command", event.Command{Key: "k", Task: 5, Name: event.CommandComment, Text: "x", Comment: 9001}, "only retract takes a comment"},
 		{"retract with an agent", event.Command{Key: "k", Task: 5, Name: event.CommandRetract, Agent: "x"}, "only start takes an agent"},
+		{"ask", event.Command{Key: "k", Task: 5, Name: event.CommandAsk, Text: "why?"}, ""},
+		{"longest ask", event.Command{Key: "k", Task: 5, Name: event.CommandAsk, Text: strings.Repeat("a", event.MaxAskText)}, ""},
+		{"long ask", event.Command{Key: "k", Task: 5, Name: event.CommandAsk, Text: strings.Repeat("a", event.MaxAskText+1)}, "text is over 16384 bytes"},
+		{"blank ask", event.Command{Key: "k", Task: 5, Name: event.CommandAsk, Text: " \n"}, "text is required"},
+		{"ask without text", event.Command{Key: "k", Task: 5, Name: event.CommandAsk}, "text is required"},
+		{"ask with a NUL", event.Command{Key: "k", Task: 5, Name: event.CommandAsk, Text: "a\x00b"}, "text must be UTF-8 text without NUL"},
+		{"ask not UTF-8", event.Command{Key: "k", Task: 5, Name: event.CommandAsk, Text: "a\xffb"}, "text must be UTF-8 text without NUL"},
+		{"ask with an agent", event.Command{Key: "k", Task: 5, Name: event.CommandAsk, Text: "x", Agent: "claude-opus"}, "ask takes only its text"},
+		{"ask with a flag", event.Command{Key: "k", Task: 5, Name: event.CommandAsk, Text: "x", Flag: &event.CommandFlag{Name: event.FlagLocal}}, "ask takes only its text"},
+		{"ask with a subtask", event.Command{Key: "k", Task: 5, Name: event.CommandAsk, Text: "x", Subtask: &event.CommandSubtask{Title: "T"}}, "ask takes only its text"},
+		{"ask with a relation", event.Command{Key: "k", Task: 5, Name: event.CommandAsk, Text: "x", Relation: rel(event.RelationRelated, 6)}, "only set-relation takes a relation"},
+		{"text off ask", event.Command{Key: "k", Task: 5, Name: event.CommandStart, Text: "x"}, "only ask, comment, create-subtask and set-flag take a text"},
 	}
 	for _, c := range cases {
 		t.Run(c.name, func(t *testing.T) {

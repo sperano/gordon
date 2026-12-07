@@ -39,6 +39,8 @@ const (
 	MaxCommentText     = 16 << 10
 	MaxSubtaskTitle    = 250
 	MaxSubtaskDescText = 16 << 10
+	// MaxAskText bounds an ask's message, which the transcript keeps.
+	MaxAskText = 16 << 10
 )
 
 // CommandRelation is a set-relation's relation: the task relates to Other
@@ -76,6 +78,14 @@ func (c Command) validAgentCommand() error {
 		return fmt.Errorf("%w: unknown flag %q", ErrMalformed, c.Flag.Name)
 	}
 	return nil
+}
+
+// validAsk checks an ask: its text, and no other argument.
+func (c Command) validAsk() error {
+	if c.Agent != "" || c.Subtask != nil || c.Flag != nil {
+		return fmt.Errorf("%w: ask takes only its text", ErrMalformed)
+	}
+	return checkText("text", c.Text, MaxAskText, true)
 }
 
 // checkText refuses a text over max bytes, one that is not UTF-8 or holds

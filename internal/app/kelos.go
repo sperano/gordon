@@ -1,9 +1,12 @@
 package app
 
 import (
-	"github.com/sperano/gordon/internal/argocd"
+	"context"
 	"log/slog"
 	"time"
+
+	"github.com/sperano/gordon/internal/argocd"
+	"github.com/sperano/gordon/internal/asklane"
 
 	"github.com/sperano/gordon/internal/action"
 	"github.com/sperano/gordon/internal/config"
@@ -49,9 +52,19 @@ func executors(cfg config.Worker, s *store.Store, k *kelos.Client, app *githubap
 		out[action.SubmitTask] = &submit.Executor{Runs: s, Kelos: k, Limits: cfg.Kelos.Dispatch.Limits,
 			BusyDelay: cfg.Kelos.BusyDelay, Holds: &lifecycle.Holds{Store: s},
 			Metrics: m, Log: log.With("executor", string(action.SubmitTask))}
+		out[action.AskSession] = askExecutor(cfg, s, k)
 	}
 	lifecycleExecutors(out, cfg, s, k, app, autoAssignUsers, labelMissing(m, log), prs)
 	return out
+}
+
+// askExecutor posts ask-lane messages to the projects' warm Sessions
+// through the Kelos API, in the Tasks' namespace.
+func askExecutor(cfg config.Worker, s *store.Store, k *kelos.Client) *asklane.Executor {
+	return &asklane.Executor{Kelos: k, Store: s, BusyDelay: cfg.Kelos.BusyDelay, Now: time.Now,
+		Dial: func(ctx context.Context, pod string) (asklane.Stream, error) {
+			return k.Exec(ctx, pod, asklane.AgentContainer, asklane.RuntimeCommand)
+		}}
 }
 
 // passes are the reconciler's Kelos passes: the run observer, the limit

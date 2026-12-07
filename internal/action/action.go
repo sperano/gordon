@@ -72,6 +72,11 @@ const (
 	// the subtask's description carries as its mark); Detail is the
 	// subtask's title and HTML description (route.SubtaskSpec, JSON).
 	CreateSubtask Kind = "create-subtask"
+	// AskSession posts an ask-lane message to the target Kelos Session
+	// and records its reply in the task's transcript, once per Value
+	// (the ask's "<task>/<command key>"); Detail is the ask
+	// (route.AskSpec, JSON).
+	AskSession Kind = "ask-session"
 )
 
 // Target is the object an action writes to.
@@ -100,6 +105,12 @@ func GitHubComment(repo, kind string, id int64) Target {
 // KelosTask is a Kelos Task target.
 func KelosTask(namespace, name string) Target {
 	return Target(fmt.Sprintf("kelos/%s/%s", namespace, name))
+}
+
+// KelosSession is a Kelos Session target: its own provider, so an ask
+// waiting for its turn never holds a slot of the Task writes'.
+func KelosSession(namespace, name string) Target {
+	return Target(fmt.Sprintf("kelos-session/%s/%s", namespace, name))
 }
 
 // Action is one intended write.

@@ -40,12 +40,15 @@ const (
 	CommandCreateSubtask CommandName = "create-subtask"
 	// CommandSetFlag sets or clears one of the task's flags (set_flag).
 	CommandSetFlag CommandName = "set-flag"
+	// CommandAsk posts the owner's message to the task's project's warm
+	// Session (the ask lane); its reply joins the transcript.
+	CommandAsk CommandName = "ask"
 )
 
 // CommandNames are every command, in documentation order.
 var CommandNames = []CommandName{CommandStart, CommandCancel, CommandClose, CommandReReview,
-	CommandMergeWhenGreen, CommandSetRelation, CommandRunSteps, CommandRetract, CommandComment, CommandCreateSubtask,
-	CommandSetFlag}
+	CommandMergeWhenGreen, CommandSetRelation, CommandRunSteps, CommandRetract, CommandAsk, CommandComment,
+	CommandCreateSubtask, CommandSetFlag}
 
 // AgentCommands are the commands only an agent sends, through Gordon's
 // MCP server: the /v2/ API refuses them (an agent reply sent by anyone
@@ -129,7 +132,8 @@ type Command struct {
 	Agent string `json:"agent,omitempty"`
 	// Relation is a set-relation's relation; nil for any other command.
 	Relation *CommandRelation `json:"relation,omitempty"`
-	// Text is a comment's Markdown; "" for any other command.
+	// Text is a comment's or an ask's Markdown; "" for any other
+	// command.
 	Text string `json:"text,omitempty"`
 	// Subtask is a create-subtask's subtask; nil for any other command.
 	Subtask *CommandSubtask `json:"subtask,omitempty"`
@@ -178,8 +182,11 @@ func (c Command) Validate() error {
 		return fmt.Errorf("%w: only set-relation takes a relation", ErrMalformed)
 	case slices.Contains(AgentCommands, c.Name):
 		return c.validAgentCommand()
+	case c.Name == CommandAsk:
+		return c.validAsk()
 	case c.Text != "" || c.Subtask != nil || c.Flag != nil:
-		return fmt.Errorf("%w: only comment, create-subtask and set-flag take a text, a subtask or a flag", ErrMalformed)
+		return fmt.Errorf("%w: only ask, comment, create-subtask and set-flag take a text, a subtask or a flag",
+			ErrMalformed)
 	case c.Agent != "" && c.Name != CommandStart:
 		return fmt.Errorf("%w: only start takes an agent", ErrMalformed)
 	case c.Agent != "" && (len(c.Agent) > MaxAgentLength || !agentName.MatchString(c.Agent)):
