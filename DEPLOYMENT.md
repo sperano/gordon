@@ -581,6 +581,34 @@ at start (`ignoring removed routing fields`).
   top-level chain's row goes to `review` for the owner to close. Changes
   of a subtask requeue its parents (at most two levels: a relation cycle
   cannot loop).
+  The chain is a scheduler over the subtasks' blocked-by graph: each
+  decision plans every subtask as a node (finished: done in Vikunja, a
+  discuss subtask too; in flight; held: stopped by the owner or
+  `no-agent`; blocked, with the open tasks it waits on, inside the graph
+  or not; on a cycle; or startable) and records the plan as the family's
+  `schedule`, in subtask index then id order. A project's
+  `parallel_subtasks` (routing configuration, default `false`) chooses
+  the mode: `false` keeps the rules above, one subtask at a time; `true`
+  starts every startable subtask at once (a blocked-by edge is the only
+  thing that orders them), posts one stopped notice per held subtask, and
+  its started notices say the subtasks run side by side. A blocked-by
+  cycle among the open subtasks (or a subtask both blocking and blocked by
+  one outside task) that no subtask in flight will break gets one
+  `chain-cycle` notice naming its members, and the parent goes
+  `waiting_on_you` once nothing else can start. When the decision is
+  recorded, under a per-project advisory lock, a subtask whose start
+  command is still pending or whose run is not finished is in flight and
+  not started again, whichever decision asks; and a parallel chain starts
+  no more subtasks than the project's `concurrency_slots` leave free
+  (Project settings: its runs not finished plus the chain start commands
+  not decided yet; 0 is unbounded), the rest recorded `waiting_slot`.
+  When the observer records a run of a parallel project finished (or its
+  Task gone), it requeues that project's parents under way that have a
+  subtask in the backlog, keyed by the run's generation; the reconciler's
+  slot-wake pass does the same once per `GORDON_RECONCILE_INTERVAL` for
+  every parallel project with a free slot, the backstop for a lost
+  wake-up, a vanished Task or slots raised. A sequential chain ignores
+  the slots, as before.
 - **Failures** (`vikunja-failure`): a Gordon run whose Task Failed gets the
   failed notice (the Task's status message; the worker reads no pod log)
   and `agent-error`. Any run's end leaves its task `waiting_on_you`
@@ -909,8 +937,10 @@ changes; a project removed from the configuration keeps its row. A task
 row the task sync creates after its project's row exists takes the default
 agent and effort when Vikunja gives it none (no assignee; Vikunja has no
 effort); later passes keep a row's agent or effort when Vikunja has none.
-The mode, reviewers and slots are stored only: routing, the review family
-and the limits still read the configuration.
+The mode and reviewers are stored only: routing, the review family and
+the limits still read the configuration. The slots cap the parallel
+chains of the project (`parallel_subtasks`, Chains above) and nothing
+else: a sequential chain and every other run go by the variant limits.
 
 `GET /v2/projects/{name}/settings` reads a project's row, `PUT` replaces it
 with a JSON object of `default_agent`, `default_mode`, `default_effort`,
@@ -1112,8 +1142,12 @@ server do not change.
   and `parents`: each of those tasks' parent, the lowest id when it has
   several),
   `taskGraph(id)` (a task, its subtasks, the blocked-by edges between
-  them, and `lastMessages`: each subtask's newest owner message, agent
-  reply or comment) and `projects`. Ids are Gordon's, as strings; `vikunjaId` is the
+  them, `lastMessages`: each subtask's newest owner message, agent
+  reply or comment, and `schedule`: from the ledger, whether the
+  project's chains run side by side, its `slots` (concurrency slots and
+  its runs not finished) and each subtask's state, finished, in flight,
+  blocked by a sibling, on a cycle or ready, with the siblings it waits
+  on) and `projects`. Ids are Gordon's, as strings; `vikunjaId` is the
   Vikunja id. An unknown task is `null`. A database failure answers the
   error `database unavailable` (logged with its cause, which the answer
   never carries); a bad id or limit, an empty `board` project (`null`
