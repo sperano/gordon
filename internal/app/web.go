@@ -86,6 +86,8 @@ func webAPI(srv *http.Server, s graph.Store, c webapi.Config) http.Handler {
 		return webapi.Off()
 	}
 	c.Store = s
+	// *store.Store serves the attachments too; a test's store may not.
+	c.Attachments, _ = s.(webapi.Attachments)
 	a := webapi.New(c)
 	srv.RegisterOnShutdown(a.Shutdown)
 	return a.Handler()

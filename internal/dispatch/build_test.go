@@ -85,6 +85,7 @@ func (ledger) Run(string) (route.RunRecord, bool)             { return route.Run
 func (ledger) TaskRuns(int64, []run.Family) []route.RunRecord { return nil }
 func (ledger) DoingEntry(int64) route.DoingMark               { return route.DoingMark{} }
 func (ledger) TaskStatus(int64) string                        { return "" }
+func (ledger) TaskArchived(int64) bool                        { return false }
 func (ledger) PRRuns(string, int) []route.RunRecord           { return nil }
 func (f fakeComments) Comments(context.Context, int64, int) (json.RawMessage, error) {
 	return json.RawMessage(f), nil

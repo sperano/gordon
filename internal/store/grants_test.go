@@ -3,6 +3,7 @@ package store_test
 import (
 	"encoding/json"
 	"errors"
+	"slices"
 	"testing"
 	"time"
 
@@ -630,5 +631,18 @@ func TestGrantReceiverServesTasks(t *testing.T) {
 	defer conn.Close(ctx)
 	if _, err := conn.Exec(ctx, `UPDATE tasks SET status = 'done'`); !denied(err) {
 		t.Errorf("receiver UPDATE tasks = %v, want permission denied", err)
+	}
+}
+
+// TestGrantRevokesOnEveryTable: the tables a role's grants are revoked on
+// are every table the migrations create.
+func TestGrantRevokesOnEveryTable(t *testing.T) {
+	_, dbURL := storetest.Open(t)
+	var tables []string
+	storetest.QueryRow(t, dbURL, `SELECT array_agg(tablename::text ORDER BY tablename) FROM pg_tables
+		WHERE schemaname = current_schema()`, nil, &tables)
+	got := slices.Sorted(slices.Values(store.GordonTables))
+	if !slices.Equal(got, tables) {
+		t.Fatalf("revoked on %v, schema has %v", got, tables)
 	}
 }

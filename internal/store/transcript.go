@@ -162,11 +162,34 @@ type TranscriptRecord struct {
 // ErrNoTask is a task id the store has no row for.
 var ErrNoTask = errors.New("no such task")
 
+// transcriptOrder is a task's transcript order over the entry columns of
+// prefix: the historical entries (the Vikunja import's, older than every
+// entry recorded as it happened) first, by time, then the others in
+// recording order (id: each writer holds the task's transcript lock to
+// its commit, so a cursor never skips an entry committed late). It is a
+// list of keys, for ORDER BY and for a row comparison with a cursor's.
+func transcriptOrder(prefix string) string {
+	return "NOT " + prefix + "historical, " + historicalAt(prefix) + ", " + prefix + "id"
+}
+
+// transcriptOrderDesc is transcriptOrder backwards.
+func transcriptOrderDesc(prefix string) string {
+	return "NOT " + prefix + "historical DESC, " + historicalAt(prefix) + " DESC, " + prefix + "id DESC"
+}
+
+// historicalAt is the order's time key: a historical entry's time, and
+// for every other entry the same lowest time, so that id orders them.
+func historicalAt(prefix string) string {
+	return "CASE WHEN " + prefix + "historical THEN " + prefix + "at ELSE '-infinity'::timestamptz END"
+}
+
 // TaskTranscript reads up to limit entries of the task whose Gordon id is
-// id, in recording order (id: each writer holds the task's transcript
-// lock to its commit, so a cursor never skips an entry committed late),
-// starting after the entry after (0: from the first). It also returns
-// the task's Vikunja id; ErrNoTask when there is no such task.
+// id, in transcript order (transcriptOrder), starting after the entry
+// after (0: from the first; an id that is no entry is a position among
+// the entries recorded as they happened, after every historical one). It
+// also returns the task's Vikunja id; ErrNoTask when there is no such
+// task. An entry imported as historical after a reader passed its place
+// is not sent to that reader: the import runs once, before the switch.
 func (s *Store) TaskTranscript(ctx context.Context, id, after int64, limit int) (int64, []TranscriptRecord, error) {
 	var vikunja int64
 	err := s.pool.QueryRow(ctx, `SELECT vikunja_id FROM tasks WHERE id = $1`, id).Scan(&vikunja)
@@ -176,10 +199,15 @@ func (s *Store) TaskTranscript(ctx context.Context, id, after int64, limit int) 
 	if err != nil {
 		return 0, nil, err
 	}
-	rows, err := s.pool.Query(ctx, `SELECT e.id, e.at, e.source, e.kind, e.author, e.detail, e.ref, e.body
-		FROM transcript_entries e
-		WHERE e.vikunja_id = $1 AND e.id > $2
-		ORDER BY e.id LIMIT $3`, vikunja, after, limit)
+	rows, err := s.pool.Query(ctx, `WITH c AS (
+			SELECT coalesce((SELECT NOT historical FROM transcript_entries WHERE id = $2), $2 <> 0) AS live,
+				coalesce((SELECT `+historicalAt("")+` FROM transcript_entries WHERE id = $2),
+					'-infinity') AS at
+		)
+		SELECT e.id, e.at, e.source, e.kind, e.author, e.detail, e.ref, e.body
+		FROM transcript_entries e, c
+		WHERE e.vikunja_id = $1 AND (`+transcriptOrder("e.")+`) > (c.live, c.at, $2)
+		ORDER BY `+transcriptOrder("e.")+` LIMIT $3`, vikunja, after, limit)
 	if err != nil {
 		return 0, nil, err
 	}
@@ -213,7 +241,7 @@ type RecentTranscript struct {
 }
 
 // RecentTranscript reads the newest limit entries of the Vikunja task
-// vikunjaID's transcript, leaving out the entries whose key is in
+// vikunjaID's transcript (the last in transcriptOrder), leaving out the entries whose key is in
 // exclude (the delivery being decided, recorded by an earlier attempt).
 // Started looks at every entry, the excluded ones included.
 func (s *Store) RecentTranscript(ctx context.Context, vikunjaID int64, exclude []string, limit int) (RecentTranscript, error) {
@@ -221,10 +249,10 @@ func (s *Store) RecentTranscript(ctx context.Context, vikunjaID int64, exclude [
 	if exclude == nil {
 		exclude = []string{}
 	}
-	rows, err := s.pool.Query(ctx, `SELECT id, at, source, kind, author, detail, ref, body
-		FROM transcript_entries
-		WHERE vikunja_id = $1 AND (key IS NULL OR NOT key = ANY($2))
-		ORDER BY id DESC LIMIT $3`, vikunjaID, exclude, limit+1)
+	rows, err := s.pool.Query(ctx, `SELECT e.id, e.at, e.source, e.kind, e.author, e.detail, e.ref, e.body
+		FROM transcript_entries e
+		WHERE e.vikunja_id = $1 AND (e.key IS NULL OR NOT e.key = ANY($2))
+		ORDER BY `+transcriptOrderDesc("e.")+` LIMIT $3`, vikunjaID, exclude, limit+1)
 	if err != nil {
 		return out, err
 	}

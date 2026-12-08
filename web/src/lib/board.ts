@@ -13,7 +13,7 @@ export const BOARD_QUERY = `query Board($project: String) {
   projects
 }
 fragment BoardTask on TaskSummary {
-  id vikunjaId project title status mode agent effort local manualSteps createdAt updatedAt
+  id vikunjaId project title status mode agent effort local manualSteps archived createdAt updatedAt
 }`;
 
 export const START_MUTATION = `mutation Start($id: ID!, $key: String!) {
@@ -92,9 +92,9 @@ export function dropCommand(from: TaskStatus, to: TaskStatus): BoardCommand | nu
 	return null;
 }
 
-/** Whether a task of status can be dragged: an open one. */
-export function draggable(status: TaskStatus): boolean {
-	return !CLOSED.includes(status);
+/** Whether a task of status can be dragged: an open one that is not archived (read-only). */
+export function draggable(status: TaskStatus, archived = false): boolean {
+	return !archived && !CLOSED.includes(status);
 }
 
 /** How many parent stripe colours app.css has (--color-parent-1 to -N). */

@@ -22,6 +22,8 @@ type Query {
   projects: [String!]!
   "Up to limit (1 to 1000) stored events of the run stream of Kelos Task taskUid after position after, in stream order; empty for a stream the store does not hold."
   runEvents(taskUid: String!, after: ID, limit: Int = 500): RunEventPage!
+  "The task that mirrors Vikunja task vikunjaId (an old Vikunja link's id); null when Gordon has none."
+  taskByVikunjaId(vikunjaId: Int!): TaskSummary
 }
 
 """
@@ -126,6 +128,8 @@ type TaskSummary {
   effort: String
   local: Boolean!
   manualSteps: Boolean!
+  "A task the Vikunja import archived (closed in Vikunja, or of a project Gordon does not route): read-only, every command on it refused."
+  archived: Boolean!
   createdAt: Time!
   updatedAt: Time!
 }
@@ -142,8 +146,13 @@ type Task {
   effort: String
   local: Boolean!
   manualSteps: Boolean!
+  archived: Boolean!
   createdAt: Time!
   updatedAt: Time!
+  "The task's description (Vikunja HTML) as the Vikunja import read it; null before an import."
+  description: String
+  "The attachments the Vikunja import copied, oldest first."
+  attachments: [Attachment!]!
   relations: Relations!
   "The agent pull requests linked to the task, highest number first."
   pullRequests: [PullRequest!]!
@@ -397,4 +406,21 @@ type TaskMessage {
 type GraphEdge {
   task: ID!
   blockedBy: ID!
+}
+
+"""
+A task attachment copied from Vikunja. url is where its content is
+served (GET, the web app's session), null when the import did not store
+it: missing says why (too_large, not_found).
+"""
+type Attachment {
+  id: ID!
+  vikunjaId: Int!
+  fileName: String!
+  contentType: String!
+  size: Int64!
+  createdAt: Time!
+  author: String!
+  url: String
+  missing: String
 }

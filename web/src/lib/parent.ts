@@ -16,7 +16,7 @@ export const PARENT_QUERY = `query Parent($id: ID!) {
   }
 }
 fragment GraphTask on TaskSummary {
-  id vikunjaId project title status mode agent effort local manualSteps createdAt updatedAt
+  id vikunjaId project title status mode agent effort local manualSteps archived createdAt updatedAt
 }`;
 
 /** How often the page reads the graph again while it is visible. */

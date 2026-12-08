@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { ATTEMPT, entry, runMessage, stream, thread } from './thread.fixture';
+import { cursorOf } from './taskstream';
 import { ThreadState } from './threadstate.svelte';
 
 /** A defer the test runs by hand. */
@@ -12,12 +13,27 @@ describe('ThreadState', () => {
 	it('adds new entries only, and says when what surrounds the thread may have changed', () => {
 		const s = new ThreadState(thread({ entries: [entry(4)] }));
 		expect(s.addEntry(entry(4))).toBe(false);
-		expect(s.addEntry(entry(3))).toBe(false);
 		expect(s.addEntry(entry(5))).toBe(false);
 		expect(s.addEntry(entry(6, { kind: 'run_event' }))).toBe(true);
 		expect(s.addEntry(entry(7, { kind: 'pr_event' }))).toBe(true);
 		expect(s.addEntry(entry(8, { kind: 'subtask_event' }))).toBe(true);
 		expect(s.entries.map((e) => e.id)).toEqual(['4', '5', '6', '7', '8']);
+	});
+
+	it('appends a new entry with a lower id than the last held, and makes it the cursor', () => {
+		const s = new ThreadState(thread({ entries: [entry(4), entry(9)] }));
+		s.addEntry(entry(3));
+		expect(s.entries.map((e) => e.id)).toEqual(['4', '9', '3']);
+		expect(s.cursor()).toBe(cursorOf(3, new Map()));
+	});
+
+	it('ignores a duplicate of any held entry, the initial ones included', () => {
+		const s = new ThreadState(thread({ entries: [entry(4), entry(2)] }));
+		expect(s.addEntry(entry(4))).toBe(false);
+		expect(s.addEntry(entry(2))).toBe(false);
+		s.addEntry(entry(6));
+		expect(s.addEntry(entry(6))).toBe(false);
+		expect(s.entries.map((e) => e.id)).toEqual(['4', '2', '6']);
 	});
 
 	it('stops saying the transcript is truncated once the stream brings a later entry', () => {

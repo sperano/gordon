@@ -29,6 +29,10 @@ type Store struct {
 	Usage     map[string][]store.AttemptUsage    // by Task UID, by attempt
 	Slots     map[string]store.SlotUse           // by project
 	PRFiles   map[int64][]string                 // open PRs' files, by Vikunja id
+	// Attachments are the imported attachments, by Gordon task id;
+	// Content their content, by attachment id.
+	Attachments map[int64][]store.StoredAttachment
+	Content     map[int64][]byte
 	// Commands are the web commands stored, in order (duplicates once).
 	Commands []event.Command
 	Err      error

@@ -9,11 +9,14 @@ replaced the webhook glue and its project × model × mode TaskSpawner
 fan-out. Kelos stays the execution
 engine; Sillage keeps usage history and Lucarne run inspection.
 
-The service runs as one image in four modes: `gordon receiver` (signed
+The service runs as one image in four modes, and one command: `gordon receiver` (signed
 webhook intake that stores each verified delivery before answering),
 `gordon worker` (fresh-state reads, routing, the action outbox and
 periodic reconciliation), `gordon web` (the web app, embedded in the
-binary, and its API: the reads and the model-free commands) and `gordon migrate` (schema and role grants).
+binary, and its API: the reads and the model-free commands) and `gordon migrate` (schema and role grants);
+`gordon import-vikunja` copies Vikunja's tasks, comments and attachments
+into Gordon before Vikunja is switched off, a dry run unless `--write`,
+and `--verify` proves the copy (DEPLOYMENT.md, "Vikunja import").
 Every dispatched run gets its Kelos Task, built from the trusted dispatch
 configuration, and the outbox submits it. The outbox also performs the
 Vikunja lifecycle's writes (start notices, drag-cancel, done cleanup,

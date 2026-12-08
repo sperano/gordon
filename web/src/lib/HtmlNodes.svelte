@@ -10,7 +10,14 @@
 			href={node.href}
 			target="_blank"
 			rel="noopener noreferrer"><HtmlNodes nodes={node.children} /></a
-		>{:else if node.tag === 'br' || node.tag === 'hr'}<svelte:element
+		>{:else if node.tag === 'img'}<img src={node.src} alt={node.alt} loading="lazy" />{:else if node.tag === 'br' || node.tag === 'hr'}<svelte:element
 			this={node.tag}
 		/>{:else}<svelte:element this={node.tag}><HtmlNodes nodes={node.children} /></svelte:element>{/if}
 {/each}
+
+<style>
+	img {
+		max-width: 100%;
+		height: auto;
+	}
+</style>

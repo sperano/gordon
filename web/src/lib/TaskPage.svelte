@@ -4,6 +4,7 @@
 	// tasks around it on the side. The task query reads it once; the task's
 	// event stream keeps it current.
 	import { onMount } from 'svelte';
+	import EntryBody from './EntryBody.svelte';
 	import RunBlock from './RunBlock.svelte';
 	import TaskHeader from './TaskHeader.svelte';
 	import TaskSidebar from './TaskSidebar.svelte';
@@ -161,6 +162,11 @@
 		<section class="surface thread">
 			<TaskTabs {id} current="thread" />
 			<TaskHeader task={page.task} relations={page.side.relations} pullRequests={page.side.pullRequests} />
+			{#if page.side.description}
+				<section class="description" aria-label="Description">
+					<EntryBody entry={{ source: 'vikunja', body: page.side.description }} />
+				</section>
+			{/if}
 			{#if error}
 				<p class="error" role="alert">Could not read the task: {error}</p>
 			{/if}
@@ -195,7 +201,7 @@
 				{/each}
 			</ol>
 		</section>
-		<TaskSidebar id={page.task.id} runs={page.side.runs} subtasks={page.side.relations.subtasks} siblings={page.side.siblings} />
+		<TaskSidebar id={page.task.id} attachments={page.side.attachments} runs={page.side.runs} subtasks={page.side.relations.subtasks} siblings={page.side.siblings} />
 	</div>
 {:else if error}
 	<p class="error" role="alert">Could not read the task: {error}</p>
@@ -221,6 +227,10 @@
 		flex-direction: column;
 		gap: var(--space-4);
 		min-width: 0;
+	}
+	.description {
+		padding-top: var(--space-3);
+		border-top: 1px solid var(--color-border);
 	}
 	.entries {
 		list-style: none;

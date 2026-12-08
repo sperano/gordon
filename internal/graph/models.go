@@ -4,4 +4,5 @@ package graph
 // relations, pull requests, runs and transcript resolved on demand.
 type Task struct {
 	TaskSummary
+	Description *string
 }
