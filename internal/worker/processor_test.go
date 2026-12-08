@@ -14,6 +14,7 @@ import (
 	"github.com/sperano/gordon/internal/event"
 	"github.com/sperano/gordon/internal/kelos"
 	"github.com/sperano/gordon/internal/route"
+	"github.com/sperano/gordon/internal/run"
 	"github.com/sperano/gordon/internal/store"
 	"github.com/sperano/gordon/internal/store/storetest"
 	"github.com/sperano/gordon/internal/upstream"
@@ -25,10 +26,18 @@ const (
 	implementTaskID = 4101
 	implementBody   = `{"event_name":"task.updated","data":{"task":{"id":4101,"project_id":3,"done":false,` +
 		`"labels":[{"title":"feature"}],"assignees":[{"username":"claude-opus"}]},"doer":{"username":"eric"}}}`
-	implementRun = "vikunja-4101-hollingsworth-opus"
 	// unconfiguredProject is a Vikunja project no profile configures.
 	unconfiguredProject = 999999
 )
+
+// implementRun is the Task name of implementBody's implementation run.
+var implementRun = implementName(implementTaskID)
+
+// implementName is the Task name of an implementation run of Hollingsworth
+// task id assigned to claude-opus, as the router names it.
+func implementName(id int64) string {
+	return run.Identity{Family: run.VikunjaImplement, Project: "hollingsworth", Variant: "claude-opus", TaskID: id}.Name()
+}
 
 func eligible() event.Task {
 	return event.Task{ID: implementTaskID, ProjectID: 3, Labels: []string{"feature"},

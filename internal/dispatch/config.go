@@ -37,6 +37,10 @@ const (
 	// generation of the run: the marker that tells Gordon's own Task
 	// from another submitter's of the same name.
 	InboxAnnotation = "gordon.spe.quebec/inbox"
+	// InboxLabel carries the same generation on the agent pod, which
+	// cannot read its Task's annotations: the pod names its generation
+	// when it uploads its session file by name. A reserved key already.
+	InboxLabel = InboxAnnotation
 	// VersionAnnotation is the routing and dispatch configuration
 	// versions the Task was built from.
 	VersionAnnotation = "gordon.spe.quebec/config-version"

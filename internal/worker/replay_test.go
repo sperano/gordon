@@ -59,6 +59,11 @@ func replayFixture(t *testing.T, f replay.Fixture) {
 	for _, sub := range f.State.Subtasks {
 		e.tasks.tasks[sub.ID] = sub
 	}
+	// The reader fetches a task's parents (auto-assign, a complete
+	// chain's close) as it does its subtasks: by id.
+	for _, parent := range f.State.Parents {
+		e.tasks.tasks[parent.ID] = parent
+	}
 	if pr := f.State.PullRequest; pr != nil {
 		e.prs.prs[fmt.Sprintf("%s#%d", pr.Repository, pr.Number)] = *pr
 		if h := f.State.History; h != nil {

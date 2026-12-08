@@ -49,6 +49,77 @@ func TestPutSessionStoresTheRunsFile(t *testing.T) {
 	}
 }
 
+// runInbox is the current generation (inbox row) of followedRun's run.
+func runInbox(t *testing.T, dbURL string) int64 {
+	t.Helper()
+	var inbox int64
+	storetest.QueryRow(t, dbURL, `SELECT inbox_id FROM runs WHERE name = $1`, []any{runName}, &inbox)
+	return inbox
+}
+
+func TestPutSessionByRunNameStoresUnderTheRunsTaskUID(t *testing.T) {
+	s, dbURL := storetest.Open(t)
+	followedRun(t, s)
+	put, err := s.PutSession(ctx, store.SessionPut{VikunjaID: 5, RunName: runName, InboxID: runInbox(t, dbURL),
+		SessionID: sessionID, Body: []byte(sessionFile)})
+	if err != nil || put.TaskUID != streamUID || put.RunName != runName {
+		t.Fatalf("PutSession = %+v, %v", put, err)
+	}
+	if got, err := s.SessionOf(ctx, 5, streamUID); err != nil || string(got.Body) != sessionFile {
+		t.Fatalf("SessionOf = %+v, %v", got, err)
+	}
+}
+
+// TestPutSessionByRunNameRefusesWhatIsNoRunOfTheTask: another task's
+// run, an unknown run, a run with no Task yet and another generation of
+// the run (a replaced pod's upload) store nothing.
+func TestPutSessionByRunNameRefusesWhatIsNoRunOfTheTask(t *testing.T) {
+	s, dbURL := storetest.Open(t)
+	followedRun(t, s)
+	inbox := runInbox(t, dbURL)
+	notSubmitted := "vik-5-p-not-submitted"
+	storetest.Exec(t, dbURL, `INSERT INTO runs (name, family, project, inbox_id, identity, profile)
+		SELECT '`+notSubmitted+`', family, project, inbox_id, identity, profile FROM runs WHERE name = '`+runName+`'`)
+	for _, c := range []struct {
+		task  int64
+		name  string
+		inbox int64
+	}{{6, runName, inbox}, {5, "vik-5-p-unknown", inbox}, {5, notSubmitted, inbox}, {5, runName, inbox + 1}} {
+		_, err := s.PutSession(ctx, store.SessionPut{VikunjaID: c.task, RunName: c.name, InboxID: c.inbox,
+			SessionID: sessionID, Body: []byte(sessionFile)})
+		if !errors.Is(err, store.ErrNotTaskRun) {
+			t.Errorf("PutSession task %d run %s/%d = %v, want ErrNotTaskRun", c.task, c.name, c.inbox, err)
+		}
+	}
+	if n := count(t, dbURL, `SELECT count(*) FROM agent_sessions`); n != 0 {
+		t.Fatalf("%d sessions stored, want none", n)
+	}
+}
+
+// TestPutSessionNamesItsRunOneWay: a put naming its run both by UID and
+// by name, by neither, or by a name with no generation is refused before
+// anything is written.
+func TestPutSessionNamesItsRunOneWay(t *testing.T) {
+	s, dbURL := storetest.Open(t)
+	followedRun(t, s)
+	inbox := runInbox(t, dbURL)
+	for _, p := range []store.SessionPut{
+		{TaskUID: streamUID, RunName: runName, InboxID: inbox},
+		{TaskUID: streamUID, InboxID: inbox},
+		{},
+		{RunName: runName},
+		{InboxID: inbox},
+	} {
+		p.VikunjaID, p.SessionID, p.Body = 5, sessionID, []byte(sessionFile)
+		if _, err := s.PutSession(ctx, p); err == nil || errors.Is(err, store.ErrNotTaskRun) {
+			t.Errorf("PutSession %q/%q/%d = %v, want an addressing error", p.TaskUID, p.RunName, p.InboxID, err)
+		}
+	}
+	if n := count(t, dbURL, `SELECT count(*) FROM agent_sessions`); n != 0 {
+		t.Fatalf("%d sessions stored, want none", n)
+	}
+}
+
 func TestPutSessionReplacesTheRunsFile(t *testing.T) {
 	s, dbURL := storetest.Open(t)
 	followedRun(t, s)
