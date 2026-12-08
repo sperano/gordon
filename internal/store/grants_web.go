@@ -17,6 +17,11 @@ var webTables = []string{"tasks", "task_relations", "task_pull_requests", "trans
 // use), never the built Task or the profile.
 const webRunColumns = "name, family, project, identity, state, phase, generation, created_at, updated_at"
 
+// webInboxColumns are the inbox columns the web role reads: a stored
+// command's id (RETURNING) and, by its delivery key, how far it got
+// (CommandStatus), never its body or its headers.
+const webInboxColumns = "id, delivery_key, state, last_error"
+
 // webInsertPolicy names the web role's insert check on the inbox.
 const webInsertPolicy = "gordon_web_commands_only"
 
@@ -59,8 +64,8 @@ func sqlList(values []string) string {
 // webGrants are the statements granting name (none when "") the web
 // role's rights, after revoking every other: the reads, the edit of a
 // project's settings (receiverSettingsColumns: never its name, never a
-// new row) and the insert of a web command (its row's id for RETURNING),
-// never a stored body.
+// new row) and the insert of a web command and its row's progress
+// (webInboxColumns), never a stored body.
 func webGrants(name, revoke, usage string) []string {
 	if name == "" {
 		return nil
@@ -74,6 +79,6 @@ func webGrants(name, revoke, usage string) []string {
 		// writes, through the same code (settings.Apply).
 		"GRANT UPDATE (" + receiverSettingsColumns + ") ON project_settings TO " + role,
 		"GRANT INSERT (" + workerInboxInsert + ") ON inbox TO " + role,
-		"GRANT SELECT (id) ON inbox TO " + role,
+		"GRANT SELECT (" + webInboxColumns + ") ON inbox TO " + role,
 	}
 }

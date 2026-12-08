@@ -36,7 +36,7 @@ function setup(t: Thread = thread(), set?: RelationsApi['set']) {
 			return s;
 		},
 		defer: (render: () => void) => render(),
-		commands: { sendMessage: vi.fn(), retract: vi.fn(), command: vi.fn() },
+		commands: { sendMessage: vi.fn(), retract: vi.fn(), command: vi.fn(), outcome: vi.fn(async () => ({ state: 'waiting' as const })) },
 		relations,
 		tasks: api,
 		newKey: () => `k${++n}`,

@@ -79,10 +79,12 @@ func (s *Store) ClaimActions(ctx context.Context, owner string, limit int, ttl t
 
 const releaseLease = `lease_token = NULL, lease_owner = NULL, lease_until = NULL`
 
-// ActionDone records the write as made (or found already made).
+// ActionDone records the write as made (or found already made); a
+// create-task's command is noted NoteCreated.
 func (s *Store) ActionDone(ctx context.Context, l Lease) error {
-	return execFenced(ctx, s.pool, `UPDATE actions SET state = 'done', finished_at = now(), last_error = '', `+
-		releaseLease+` WHERE id = $1 AND lease_token = $2::uuid AND state = 'running'`, l.ID, l.Token)
+	return finishNoted(ctx, s.pool, `UPDATE actions SET state = 'done', finished_at = now(), last_error = '', `+
+		releaseLease+` WHERE id = $1 AND lease_token = $2::uuid AND state = 'running' RETURNING inbox_id, kind`,
+		NoteCreated, l.ID, l.Token)
 }
 
 // ActionCancelled records the action finished without being made: its
@@ -143,8 +145,10 @@ func (s *Store) CancelOrphans(ctx context.Context) (int64, error) {
 	}
 }
 
-// ActionFailed dead-letters the action.
+// ActionFailed dead-letters the action; a create-task's command is noted
+// NoteFailed and reason.
 func (s *Store) ActionFailed(ctx context.Context, l Lease, reason string) error {
-	return execFenced(ctx, s.pool, `UPDATE actions SET state = 'failed', finished_at = now(), last_error = $3, `+
-		releaseLease+` WHERE id = $1 AND lease_token = $2::uuid AND state = 'running'`, l.ID, l.Token, reason)
+	return finishNoted(ctx, s.pool, `UPDATE actions SET state = 'failed', finished_at = now(), last_error = $3, `+
+		releaseLease+` WHERE id = $1 AND lease_token = $2::uuid AND state = 'running' RETURNING inbox_id, kind`,
+		NoteFailed+" "+reason, l.ID, l.Token, reason)
 }

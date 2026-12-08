@@ -1,6 +1,6 @@
 import { fireEvent, render, screen, within } from '@testing-library/svelte';
 import { describe, expect, it, vi } from 'vitest';
-import type { MessageMode } from './commands';
+import { DO_HINTS, type MessageMode } from './commands';
 import type { Tracked } from './outbox.svelte';
 import ReplyBox from './ReplyBox.svelte';
 
@@ -14,15 +14,16 @@ function item(over: Partial<Tracked> = {}): Tracked {
 		duplicate: false,
 		send: async () => ({ task: '1', command: 'do', duplicate: false }),
 		outcome: { state: 'waiting' },
+		inThread: false,
 		...over
 	};
 }
 
-function setup(modes: MessageMode[] = ['ASK', 'DO'], pending: Tracked[] = []) {
+function setup(modes: MessageMode[] = ['ASK', 'DO'], pending: Tracked[] = [], doHint?: string) {
 	const onsend = vi.fn();
 	const onretry = vi.fn();
 	const ondiscard = vi.fn();
-	render(ReplyBox, { project: 'gordon', modes, pending, onsend, onretry, ondiscard });
+	render(ReplyBox, { project: 'gordon', modes, pending, onsend, onretry, ondiscard, doHint });
 	const box = () => screen.getByRole<HTMLTextAreaElement>('textbox', { name: 'Message' });
 	const radio = (name: string) => screen.getByRole<HTMLInputElement>('radio', { name });
 	return { onsend, onretry, ondiscard, box, radio };
@@ -104,6 +105,40 @@ describe('ReplyBox', () => {
 		await fireEvent.click(screen.getByRole('button', { name: 'Edit' }));
 		expect(ondiscard.mock.calls).toEqual([['k1']]);
 		expect(box().value).toBe('wrap the call');
+	});
+
+	it('lists a message its stored row says was refused or failed, to edit or dismiss', async () => {
+		const { ondiscard, box } = setup(
+			['ASK', 'DO'],
+			[
+				item({ state: 'stored', outcome: { state: 'refused', unchanged: false, reason: 'project-not-configured' } }),
+				item({ key: 'k2', text: 'second', state: 'stored', outcome: { state: 'failed', reason: 'dead-lettered' } })
+			]
+		);
+		const rows = within(screen.getByRole('list', { name: 'Messages being sent' })).getAllByRole('listitem');
+		expect(rows.map((r) => within(r).getByRole('alert').textContent)).toEqual([
+			'refused: project-not-configured',
+			'failed: dead-lettered'
+		]);
+		await fireEvent.click(within(rows[1]).getByRole('button', { name: 'Dismiss' }));
+		expect(ondiscard.mock.calls).toEqual([['k2']]);
+		expect(box().value).toBe('');
+		await fireEvent.click(within(rows[0]).getByRole('button', { name: 'Edit' }));
+		expect(ondiscard.mock.calls).toEqual([['k2'], ['k1']]);
+		expect(box().value).toBe('wrap the call');
+	});
+
+	it("says what a do does on the task: the page's hint, else a run of the agent", async () => {
+		setup(['ASK', 'DO'], [], DO_HINTS.answer);
+		await fireEvent.click(screen.getByRole('radio', { name: 'do' }));
+		expect(screen.getByText(/the task is not started, so its agent only answers this message/)).toBeTruthy();
+		expect(screen.getByRole('radio', { name: 'do' }).parentElement?.getAttribute('title')).toBe(DO_HINTS.answer);
+	});
+
+	it('says a do runs the agent when the page gives no hint', async () => {
+		setup(['ASK', 'DO']);
+		await fireEvent.click(screen.getByRole('radio', { name: 'do' }));
+		expect(screen.getByText(/the task's agent runs on this message/)).toBeTruthy();
 	});
 
 	it('keeps what is being written when a failed message is given up', async () => {

@@ -16,6 +16,7 @@ function setup(t: Thread = thread(), api: Partial<CommandsApi> = {}) {
 		sendMessage: vi.fn(async () => receipt('do')),
 		retract: vi.fn(async () => receipt('retract')),
 		command: vi.fn(async (c) => receipt(c)),
+		outcome: vi.fn(async () => ({ state: 'waiting' as const })),
 		...api
 	};
 	let n = 0;

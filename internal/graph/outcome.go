@@ -5,13 +5,16 @@ import (
 	"strings"
 
 	"github.com/sperano/gordon/internal/event"
+	"github.com/sperano/gordon/internal/store"
 	"github.com/sperano/gordon/internal/transcript"
 )
 
 // commandOutcome is what the transcript of task id says of the command a
 // mutation stored on it under key: its refusal notice (keyed by the
 // command and transcript.RefusalKeySuffix, its detail the verdict and
-// the reason), else its entry, else nothing yet.
+// the reason), else its entry, else what its stored row says (a command
+// with no entry: on a task no configured project holds, or
+// dead-lettered), else nothing yet.
 func (r *Resolver) commandOutcome(ctx context.Context, id ID, key string) (*CommandOutcome, error) {
 	if err := checkKey(key); err != nil {
 		return nil, err
@@ -26,17 +29,77 @@ func (r *Resolver) commandOutcome(ctx context.Context, id ID, key string) (*Comm
 	if err != nil {
 		return nil, err
 	}
-	out := &CommandOutcome{State: CommandStateWaiting}
+	recorded := false
 	for _, e := range entries {
-		if e.Key != refused {
-			out.State = CommandStateRecorded
-			continue
+		if e.Key == refused {
+			return refusedOutcome(e.Detail), nil
 		}
-		verdict, reason, _ := strings.Cut(e.Detail, " ")
-		if reason == "" {
-			reason = verdict
-		}
-		return &CommandOutcome{State: CommandStateRefused, Unchanged: verdict == transcript.VerdictUnchanged, Reason: &reason}, nil
+		recorded = true
 	}
-	return out, nil
+	if recorded {
+		return &CommandOutcome{State: CommandStateRecorded}, nil
+	}
+	return r.storedOutcome(ctx, command, CommandStateRecorded)
+}
+
+// createTaskOutcome is what the row of the createTask stored in project
+// under key says of it: RECORDED once its task is created (the note its
+// action leaves), WAITING before.
+func (r *Resolver) createTaskOutcome(ctx context.Context, project, key string) (*CommandOutcome, error) {
+	if err := checkKey(key); err != nil {
+		return nil, err
+	}
+	if _, ok := r.Routing.ProjectNamed(project); !ok {
+		return nil, ErrUnknownProject
+	}
+	return r.storedOutcome(ctx, event.ProjectCommandKey(project, event.WebKeyPrefix+key), CommandStateWaiting)
+}
+
+// storedOutcome is what the inbox row stored under the delivery key says
+// of its command: WAITING while it is pending (or none is stored),
+// FAILED once dead-lettered, and once done its note's outcome: a
+// verdict (REFUSED), a create-task's action's (RECORDED once created,
+// FAILED), or decided, which is done (a command decided whose entry is
+// missing) or not yet (a create-task whose task is being created).
+func (r *Resolver) storedOutcome(ctx context.Context, deliveryKey string, decided CommandState) (*CommandOutcome, error) {
+	st, ok, err := r.Store.CommandStatus(ctx, deliveryKey)
+	switch {
+	case err != nil:
+		return nil, err
+	case !ok || st.State == store.InboxPending:
+		return &CommandOutcome{State: CommandStateWaiting}, nil
+	case st.State == store.InboxFailed:
+		return failedOutcome(st.Note), nil
+	}
+	verdict, why, _ := strings.Cut(st.Note, " ")
+	switch verdict {
+	case transcript.VerdictRefused, transcript.VerdictUnchanged:
+		return refusedOutcome(st.Note), nil
+	case store.NoteFailed:
+		return failedOutcome(why), nil
+	case store.NoteCreated:
+		return &CommandOutcome{State: CommandStateRecorded}, nil
+	}
+	return &CommandOutcome{State: decided}, nil
+}
+
+// refusedOutcome reads a verdict, "refused <reason>" or "unchanged
+// <reason>" (a bare word is its own reason).
+func refusedOutcome(detail string) *CommandOutcome {
+	verdict, reason, _ := strings.Cut(detail, " ")
+	if reason == "" {
+		reason = verdict
+	}
+	return &CommandOutcome{State: CommandStateRefused, Unchanged: verdict == transcript.VerdictUnchanged, Reason: &reason}
+}
+
+// deadLettered is a failure's reason when its row says none.
+const deadLettered = "dead-lettered"
+
+// failedOutcome is a command Gordon gave up on, for reason.
+func failedOutcome(reason string) *CommandOutcome {
+	if strings.TrimSpace(reason) == "" {
+		reason = deadLettered
+	}
+	return &CommandOutcome{State: CommandStateFailed, Reason: &reason}
 }

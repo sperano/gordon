@@ -31,6 +31,9 @@ type Store interface {
 	EntryTask(ctx context.Context, id int64) (int64, error)
 	// EntriesByKey are the transcript entries recorded under keys.
 	EntriesByKey(ctx context.Context, keys []string) ([]store.TranscriptRecord, error)
+	// CommandStatus is how far the command stored under a delivery key
+	// got (its inbox row); ok is false when none is stored.
+	CommandStatus(ctx context.Context, deliveryKey string) (st store.CommandStatus, ok bool, err error)
 	// ProjectSettings are a project's defaults, which a new task takes;
 	// store.ErrNoProjectSettings for a project without a row.
 	ProjectSettings(ctx context.Context, project string) (store.ProjectSettings, error)

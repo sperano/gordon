@@ -124,6 +124,7 @@ describe('a relation change', () => {
 		duplicate: false,
 		send: vi.fn(),
 		outcome,
+		inThread: false,
 		data
 	});
 
@@ -145,6 +146,7 @@ describe('a relation change', () => {
 		expect(changeState(item('failed', waiting), add, RELATIONS)).toBe('failed');
 		expect(changeState(item('stored', waiting), add, RELATIONS)).toBe('deciding');
 		expect(changeState(item('stored', { state: 'refused', unchanged: false, reason: 'relation-cycle' }), add, RELATIONS)).toBe('refused');
+		expect(changeState(item('stored', { state: 'failed', reason: 'dead-lettered' }), add, RELATIONS)).toBe('refused');
 		expect(changeState(item('stored', recorded), add, RELATIONS)).toBe('accepted');
 		const read = { ...RELATIONS, blockedBy: [...RELATIONS.blockedBy, related('9', 'New')] };
 		expect(changeState(item('stored', recorded), add, read)).toBe('shown');

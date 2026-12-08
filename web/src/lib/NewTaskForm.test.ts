@@ -1,14 +1,17 @@
 import { act, fireEvent, render, screen, within } from '@testing-library/svelte';
-import { describe, expect, it } from 'vitest';
+import { afterEach, describe, expect, it, vi } from 'vitest';
+import { ApiError } from './api';
+import type { Outcome } from './commands';
 import NewTaskForm from './NewTaskForm.svelte';
 import { emptyDraft, MAX_RELATIONS, type Draft } from './newtask';
+import { CREATE_POLL_MS } from './newtaskoutcome';
 import { fakeApi, keys, OPTIONS } from './newtask.fixture';
 
 async function settle() {
 	await act(() => new Promise((r) => setTimeout(r, 0)));
 }
 
-function mount(initial: Draft = emptyDraft(OPTIONS, 'gordon'), notCarried: string[] = []) {
+function mount(initial: Draft = emptyDraft(OPTIONS, 'gordon'), notCarried: string[] = [], outcome?: (project: string, key: string) => Promise<Outcome>) {
 	const { api, created } = fakeApi();
 	const made: string[] = [];
 	const stored: unknown[] = [];
@@ -20,6 +23,7 @@ function mount(initial: Draft = emptyDraft(OPTIONS, 'gordon'), notCarried: strin
 		loadTasks: api.tasks,
 		loadTask: api.task,
 		newKey: keys(),
+		outcome,
 		oncreated: (p: string, s: unknown) => {
 			made.push(p);
 			stored.push(s);
@@ -226,5 +230,99 @@ describe('NewTaskForm', () => {
 		await fireEvent.click(screen.getByRole('button', { name: 'Save for later' }));
 		await settle();
 		expect(stored).toEqual([{ key: 'k1', title: 'Fix it', branch: false }]);
+	});
+});
+
+describe('NewTaskForm key and outcome', () => {
+	afterEach(() => {
+		vi.useRealTimers();
+	});
+
+	async function save() {
+		await fireEvent.click(screen.getByRole('button', { name: 'Save for later' }));
+		await settle();
+	}
+
+	it('asks before saving in another project after a failure that may have stored the task', async () => {
+		const { api } = mount();
+		api.create.mockRejectedValueOnce(new ApiError('database unavailable'));
+		await fireEvent.input(field('Title'), { target: { value: 'Fix it' } });
+		await save();
+		await choose('Project', 'wiki');
+		await save();
+		expect(api.create).toHaveBeenCalledTimes(1);
+		expect(screen.getByRole('alert').textContent).toContain(
+			'The earlier attempt may have been stored in gordon: saving in wiki could create the task twice.'
+		);
+		await fireEvent.click(screen.getByRole('button', { name: 'Cancel' }));
+		expect(api.create).toHaveBeenCalledTimes(1);
+		await save();
+		await fireEvent.click(screen.getByRole('button', { name: 'Save in wiki anyway' }));
+		await settle();
+		expect(api.create.mock.calls.map((c) => [c[0].project, c[1]])).toEqual([
+			['gordon', 'k1'],
+			['wiki', 'k2']
+		]);
+	});
+
+	it('keeps the key when the project comes back to the one it was sent for', async () => {
+		const { api } = mount();
+		api.create.mockRejectedValueOnce(new Error('Gordon is unreachable'));
+		await fireEvent.input(field('Title'), { target: { value: 'Fix it' } });
+		await save();
+		await choose('Project', 'wiki');
+		await choose('Project', 'gordon');
+		await save();
+		expect(api.create.mock.calls.map((c) => [c[0].project, c[1]])).toEqual([
+			['gordon', 'k1'],
+			['gordon', 'k1']
+		]);
+	});
+
+	it('takes a new key for another project at once after a refusal the API answered', async () => {
+		const { api } = mount();
+		api.create.mockRejectedValueOnce(new ApiError('bad command: no agent "x"', true));
+		await fireEvent.input(field('Title'), { target: { value: 'Fix it' } });
+		await save();
+		await choose('Project', 'wiki');
+		await save();
+		expect(api.create.mock.calls.map((c) => [c[0].project, c[1]])).toEqual([
+			['gordon', 'k1'],
+			['wiki', 'k2']
+		]);
+	});
+
+	it('says a stored task was refused, and gives its draft back to save again under a new key', async () => {
+		vi.useFakeTimers();
+		const outcome = vi.fn(async (): Promise<Outcome> => ({ state: 'refused', unchanged: false, reason: 'unknown-agent' }));
+		const { api } = mount(emptyDraft(OPTIONS, 'gordon'), [], outcome);
+		await fireEvent.input(field('Title'), { target: { value: 'Fix it' } });
+		await fireEvent.click(screen.getByRole('button', { name: 'Save for later' }));
+		await act(() => vi.advanceTimersByTimeAsync(0));
+		expect(screen.getByRole('status').textContent).toContain('“Fix it” is on its way to gordon');
+		await act(() => vi.advanceTimersByTimeAsync(CREATE_POLL_MS));
+		expect(outcome).toHaveBeenCalledWith('gordon', 'k1');
+		const alert = screen.getByRole('alert');
+		expect(alert.textContent).toContain('“Fix it” was not created in gordon: refused: unknown-agent.');
+		await fireEvent.click(within(alert).getByRole('button', { name: 'Edit it again' }));
+		expect(field('Title').value).toBe('Fix it');
+		await fireEvent.click(screen.getByRole('button', { name: 'Save for later' }));
+		await act(() => vi.advanceTimersByTimeAsync(0));
+		expect(api.create.mock.calls.map((c) => c[1])).toEqual(['k1', 'k2']);
+	});
+
+	it('says a stored task was created once Gordon created it', async () => {
+		vi.useFakeTimers();
+		const outcome = vi
+			.fn<(project: string, key: string) => Promise<Outcome>>()
+			.mockResolvedValueOnce({ state: 'waiting' })
+			.mockResolvedValue({ state: 'recorded' });
+		mount(emptyDraft(OPTIONS, 'gordon'), [], outcome);
+		await fireEvent.input(field('Title'), { target: { value: 'Fix it' } });
+		await fireEvent.click(screen.getByRole('button', { name: 'Ask now' }));
+		await act(() => vi.advanceTimersByTimeAsync(CREATE_POLL_MS * 2));
+		expect(screen.getByRole('status').textContent).toContain('“Fix it” was created in gordon: its first message follows.');
+		await act(() => vi.advanceTimersByTimeAsync(CREATE_POLL_MS * 2));
+		expect(outcome).toHaveBeenCalledTimes(2);
 	});
 });

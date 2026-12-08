@@ -4,10 +4,12 @@
 // until the task sync brings the relation back. Vikunja stays the source:
 // nothing here is shown as a relation before Gordon's own rows hold it.
 import { graphql, type Fetch } from './api';
-import type { Outcome, Receipt } from './commands';
+import { OUTCOME_QUERY, outcomeFrom, type ApiOutcome, type Outcome, type Receipt } from './commands';
 import { matchTasks, PICKER_ROWS, typedId, type RelationTask } from './newtask';
 import type { Tracked } from './outbox.svelte';
 import type { RelatedTask, Relations } from './thread';
+
+export { OUTCOME_QUERY, outcomeFrom };
 
 /** How a task relates to another, as setRelation names it. */
 export type EditKind = 'PARENT' | 'SUBTASK' | 'BLOCKED_BY' | 'BLOCKING' | 'RELATED';
@@ -43,33 +45,12 @@ export const SET_RELATION_MUTATION = `mutation SetRelation($id: ID!, $key: Strin
   setRelation(id: $id, key: $key, kind: $kind, other: $other, remove: $remove) { task command duplicate }
 }`;
 
-export const OUTCOME_QUERY = `query CommandOutcome($id: ID!, $key: String!) {
-  commandOutcome(id: $id, key: $key) { state unchanged reason }
-}`;
-
-interface ApiOutcome {
-	state: 'WAITING' | 'RECORDED' | 'REFUSED';
-	unchanged: boolean;
-	reason: string | null;
-}
-
 /** What the relation editors read and send (the web API through fetch). */
 export interface RelationsApi {
 	/** Queues task id's relation of kind to other (Gordon ids), or its removal. */
 	set(id: string, key: string, kind: EditKind, other: string, remove: boolean): Promise<Receipt>;
 	/** What task id's transcript says of the command sent under key, for a page without the task's stream. */
 	outcome(id: string, key: string): Promise<Outcome>;
-}
-
-export function outcomeFrom(o: ApiOutcome): Outcome {
-	switch (o.state) {
-		case 'WAITING':
-			return { state: 'waiting' };
-		case 'RECORDED':
-			return { state: 'recorded' };
-		case 'REFUSED':
-			return { state: 'refused', unchanged: o.unchanged, reason: o.reason ?? '' };
-	}
 }
 
 export function relationsApi(fetchFn: Fetch): RelationsApi {
@@ -178,6 +159,7 @@ export function changeState(item: Tracked, change: RelationChange, relations: Re
 		case 'waiting':
 			return 'deciding';
 		case 'refused':
+		case 'failed':
 			return 'refused';
 		case 'recorded':
 			return holds(relations, change.kind, change.other) !== change.remove ? 'shown' : 'accepted';
