@@ -82,3 +82,33 @@ func TestEmptyArchivedProjectNeedsTheOwner(t *testing.T) {
 	opts.EmptyArchived = []int64{emptyID}
 	verifyClean(t, im, opts)
 }
+
+// TestTaskAtWorkIsLeftLive: a closed task whose pull request is open is
+// not archived: every run lists it, the verify counts it, and once its
+// pull request is closed the next write archives it.
+func TestTaskAtWorkIsLeftLive(t *testing.T) {
+	s, _ := storetest.Open(t)
+	fake := world()
+	label := testConfig().Policy.PROpenLabel
+	if label == "" {
+		t.Fatal("no pull request label configured")
+	}
+	fake.edit(2, func(it *upstream.ImportTask) { it.Task.Labels = append(it.Task.Labels, label) })
+	im := testImporter(t, s, fake)
+	run(t, im, Options{Write: true})
+	rep := verifyClean(t, im, Options{})
+	want := []string{"task 2: not archived: pull request open (label " + label + ")"}
+	if alpha := projectOf(t, rep, "alpha"); !slices.Equal(alpha.Held, want) || rep.Held() != 1 {
+		t.Fatalf("held %v, want %v", alpha.Held, want)
+	}
+	if s.Ledger(ctx).TaskArchived(2) {
+		t.Fatal("a task with its pull request open was archived")
+	}
+	fake.edit(2, func(it *upstream.ImportTask) {
+		it.Task.Labels = slices.DeleteFunc(it.Task.Labels, func(l string) bool { return l == label })
+	})
+	run(t, im, Options{Write: true})
+	if rep := verifyClean(t, im, Options{}); rep.Held() != 0 || !s.Ledger(ctx).TaskArchived(2) {
+		t.Fatalf("held %d, archived %v once free", rep.Held(), s.Ledger(ctx).TaskArchived(2))
+	}
+}

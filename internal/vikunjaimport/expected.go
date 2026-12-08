@@ -34,6 +34,9 @@ func (r *taskRun) expected(in input, stored map[int64]int64) store.ImportedTask 
 	// a row is skipped, and one to a task of a project this run leaves
 	// out (--project) is kept, not replaced away.
 	out.Relations = rels
+	if l := cfg.Policy.PROpenLabel; l != "" && t.HasLabel(l) {
+		out.ArchiveHold = "pull request open (label " + l + ")"
+	}
 	if t.Done {
 		out.Close = store.StatusDone
 		if t.HasLabel(route.WontDoLabel) {

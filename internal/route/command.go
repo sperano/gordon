@@ -7,6 +7,7 @@ import (
 
 	"github.com/sperano/gordon/internal/action"
 	"github.com/sperano/gordon/internal/event"
+	"github.com/sperano/gordon/internal/notice"
 	"github.com/sperano/gordon/internal/profile"
 	"github.com/sperano/gordon/internal/run"
 )
@@ -162,6 +163,12 @@ func (r Router) runCommand(c event.Command, proj profile.Project, t event.Task, 
 	res := commanded{fd: r.family(run.TaskCommand, proj.Name), task: t.ID, project: t.ProjectID}
 	fd := &res.fd
 	if touchesArchived(c, t, led) {
+		if live := liveRuns(t, led); c.Name == event.CommandCancel && led.TaskArchived(t.ID) && len(live) > 0 {
+			// A run live on an archived task can still be stopped.
+			r.stopRuns(fd, t, live, notice.CancelStop)
+			fd.Outcome = Act
+			return res
+		}
 		refuse(fd, ReasonTaskArchived)
 		return res
 	}

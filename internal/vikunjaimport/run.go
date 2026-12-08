@@ -216,6 +216,8 @@ func (d *diff) addTo(p *ProjectReport) {
 		}
 	}
 	p.MissingContent = append(p.MissingContent, t.MissingContent...)
+	p.Held = append(p.Held, t.Held...)
+	p.OwnerUnarchived += t.OwnerUnarchived
 	p.Retry += t.Retry
 	p.Differences = append(p.Differences, t.Differences...)
 	p.Conflicts = append(p.Conflicts, t.Conflicts...)

@@ -1276,7 +1276,9 @@ Gordon does not route are then not listed), `--max-attachment-bytes=<n>`
 (default 64 MiB), `--empty-archived-project=<Vikunja project id>`
 (repeatable: an archived project the owner knows is empty, below),
 `--accept-missing-attachments` (a verify passes with attachments
-recorded without content, below). The
+recorded without content, below), `--accept-held` (a verify passes with
+tasks left unarchived because at work, below), `--unarchive=<Vikunja task
+id>` (below). The
 report goes to stdout, one block per project
 (Vikunja project and task ids, whether Vikunja lists it archived, any
 doubt about its task listing, counts: new, present and changed tasks,
@@ -1321,7 +1323,21 @@ logs go to stderr.
   The task sync leaves it out of the open rows it reconciles,
   and the web app shows it read-only. Vikunja deliveries are still
   recorded: a task the sync lists open again (reopened in Vikunja) is
-  unarchived.
+  unarchived. A `cancel` of an archived task with a run still live stops
+  that run (nothing else is allowed on it).
+- **Never archived while at work**: a task the import would archive is
+  left live while it has a run not finished, its row is queued, running
+  or in review, or Vikunja shows its pull request open (the
+  `policy.pr_open_label`); the check is made again inside the task's
+  write transaction. Every run lists it (`held: task <id>: not archived:
+  <why>`, total `tasks left unarchived (at work)`); a verify with any is
+  non-zero unless `--accept-held` accepts them. The next write after the
+  work ends archives it.
+- **Unarchiving**: once Vikunja is off nothing reopens a task, so the
+  owner's way back is `gordon import-vikunja --unarchive=<Vikunja task
+  id>` (repeatable; it reads nothing from Vikunja and runs nothing else):
+  the row is live again and recorded (`vikunja_imports.unarchived_at`) so
+  a later import never archives it again.
 - **Projects Gordon does not route** (`GET /projects`, archived ones
   included): counted and listed (`report`), or imported archived
   (`archive`) under the project name `archive:<Vikunja title>`. A failed

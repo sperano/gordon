@@ -37,22 +37,30 @@ func TestImportDefaultsToADryRun(t *testing.T) {
 
 func TestImportFlags(t *testing.T) {
 	args := []string{"--write", "--verify", "--unrouted=archive", "--project=a", "--project", "b", "--max-attachment-bytes=7",
-		"--empty-archived-project=30", "--empty-archived-project", "31", "--accept-missing-attachments"}
+		"--empty-archived-project=30", "--empty-archived-project", "31", "--accept-missing-attachments", "--accept-held"}
 	f, err := ParseImportFlags(args, testMaxAttachment)
 	if err != nil {
 		t.Fatal(err)
 	}
 	if !f.Write || !f.Verify || f.Unrouted != UnroutedArchive || !slices.Equal(f.Projects, []string{"a", "b"}) ||
 		f.MaxAttachmentBytes != 7 || !slices.Equal(f.EmptyArchived, []int64{30, 31}) ||
-		!f.AcceptMissingAttachments {
+		!f.AcceptMissingAttachments || !f.AcceptHeld {
 		t.Fatalf("flags %+v", f)
+	}
+}
+
+func TestImportUnarchiveFlag(t *testing.T) {
+	f, err := ParseImportFlags([]string{"--unarchive=5", "--unarchive", "6"}, testMaxAttachment)
+	if err != nil || !slices.Equal(f.Unarchive, []int64{5, 6}) {
+		t.Fatalf("flags %+v, %v", f, err)
 	}
 }
 
 func TestImportRefusesBadFlags(t *testing.T) {
 	for _, args := range [][]string{
 		{"--unrouted=drop"}, {"--max-attachment-bytes=0"}, {"--project="}, {"extra"}, {"--nope"},
-		{"--empty-archived-project=-1"}, {"--empty-archived-project=x"},
+		{"--empty-archived-project=-1"}, {"--empty-archived-project=x"}, {"--unarchive=0"},
+		{"--unarchive=5", "--write"}, {"--unarchive=5", "--verify"},
 	} {
 		if _, err := ParseImportFlags(args, testMaxAttachment); err == nil {
 			t.Errorf("%v accepted", args)

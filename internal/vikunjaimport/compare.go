@@ -62,6 +62,7 @@ func (d *diff) differ(what string) {
 
 // task compares the row.
 func (d *diff) task(st store.ImportState) {
+	archive := d.archive(st)
 	if !st.Exists {
 		d.rep.Tasks.Add = 1
 		d.differ("no task row")
@@ -80,7 +81,7 @@ func (d *diff) task(st store.ImportState) {
 	check("local", st.Row.Local != exp.Row.Local)
 	check("agent", exp.Row.Agent != "" && st.Row.Agent != exp.Row.Agent)
 	check("status", exp.Close != "" && st.Row.Status != store.StatusDone && st.Row.Status != store.StatusWontDo)
-	check("archived", st.Archived != exp.Archived)
+	check("archived", st.Archived != archive)
 	check("description", st.Description == nil || *st.Description != exp.Description)
 	check("created", !exp.CreatedAt.IsZero() && !st.CreatedAt.Equal(exp.CreatedAt))
 	check("import record", !st.Imported)
@@ -92,6 +93,28 @@ func (d *diff) task(st store.ImportState) {
 	}
 	d.rep.Tasks.Change = 1
 	d.differ(strings.Join(what, ", "))
+}
+
+// archive is whether Gordon should hold the task archived, as the write
+// decides (store.ImportedTask.Archived): one not archived yet stays live
+// while something holds it, reported, or once the owner unarchived it.
+func (d *diff) archive(st store.ImportState) bool {
+	if !d.exp.Archived || st.Archived {
+		return d.exp.Archived
+	}
+	if st.Unarchived {
+		d.rep.OwnerUnarchived++
+		return false
+	}
+	hold := d.exp.ArchiveHold
+	if hold == "" {
+		hold = st.ArchiveHold
+	}
+	if hold == "" {
+		return true
+	}
+	d.rep.Held = append(d.rep.Held, fmt.Sprintf("task %d: not archived: %s", d.exp.Row.VikunjaID, hold))
+	return false
 }
 
 // entries compares the transcript's Vikunja entries, and sums the

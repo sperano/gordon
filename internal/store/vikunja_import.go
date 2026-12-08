@@ -31,8 +31,13 @@ type ImportedTask struct {
 	// task sync closes a task done in Vikunja); "" for an open task.
 	Close TaskStatus
 	// Archived makes the task read-only (keeping when it was first
-	// archived); false unarchives it.
+	// archived); false unarchives it. A task not archived yet is not
+	// archived while something holds it (ArchiveHold, a hold Vikunja
+	// shows such as an open pull request's label, or a run, or its row
+	// at work: ImportResult.ArchiveHeld), nor once the owner unarchived
+	// it.
 	Archived    bool
+	ArchiveHold string
 	Description string
 	// CreatedAt is when Vikunja created it; zero keeps the row's.
 	CreatedAt time.Time
@@ -60,6 +65,8 @@ type ImportResult struct {
 	NewTask        bool
 	EntriesAdded   int
 	EntriesUpdated int
+	// ArchiveHeld is what kept a task to archive live, "" for none.
+	ArchiveHeld string
 }
 
 // ImportTask writes t in one transaction holding the task sync's lock:
@@ -93,6 +100,10 @@ func importTask(ctx context.Context, tx pgx.Tx, t ImportedTask) (ImportResult, e
 	res.NewTask = errors.Is(err, pgx.ErrNoRows)
 	if err != nil && !res.NewTask {
 		return res, err
+	}
+	// Before the row is closed: its status says whether it is at work.
+	if t.Archived, res.ArchiveHeld, err = archiveVerdict(ctx, tx, t, archivedAt); err != nil {
+		return res, fmt.Errorf("archive hold: %w", err)
 	}
 	if _, err := upsertTasks(ctx, tx, []TaskRow{t.Row}); err != nil {
 		return res, fmt.Errorf("upserting task: %w", err)
@@ -187,6 +198,10 @@ type ImportState struct {
 	// task object as recorded (jsonb's rendering), nil without one.
 	Imported bool
 	Snapshot json.RawMessage
+	// Unarchived is a task the owner unarchived; ArchiveHold what would
+	// keep it live were it to be archived now ("" for nothing).
+	Unarchived  bool
+	ArchiveHold string
 	// Bodies are the bodies of the task's Vikunja entries, by key.
 	Bodies map[string]string
 	// Relations are the relations touching the task, by Vikunja ids.
@@ -211,6 +226,12 @@ func (s *Store) ImportStateOf(ctx context.Context, vikunjaID int64) (ImportState
 	}
 	st.Exists, st.Row.VikunjaID, st.Row.Status, st.Row.Mode = true, vikunjaID, TaskStatus(status), TaskMode(mode)
 	st.Imported = st.Snapshot != nil
+	if st.Unarchived, err = ownerUnarchived(ctx, s.pool, vikunjaID); err != nil {
+		return st, err
+	}
+	if st.ArchiveHold, err = archiveHold(ctx, s.pool, vikunjaID); err != nil {
+		return st, err
+	}
 	if st.Bodies, err = vikunjaBodies(ctx, s.pool, vikunjaID); err != nil {
 		return st, err
 	}

@@ -154,3 +154,26 @@ func TestOneWordCommentOnAnArchivedTaskIsUnanswered(t *testing.T) {
 		t.Errorf("actions %v, want %v", got, want)
 	}
 }
+
+// TestCancelStopsALiveRunOfAnArchivedTask: a run still live on an
+// archived task (done or not) can be cancelled, writing only the stop;
+// without a live run a cancel is refused as every command.
+func TestCancelStopsALiveRunOfAnArchivedTask(t *testing.T) {
+	for _, status := range []string{route.StatusDone, route.StatusRunning} {
+		t.Run(status, func(t *testing.T) {
+			led := archived(status)
+			led.Runs = []route.RunRecord{liveRun}
+			task := inBucket("To-Do", nil, "claude-opus")
+			task.Done = status == route.StatusDone
+			_, fd := decideCmd(t, router(), event.Command{Name: event.CommandCancel}, route.State{Task: task}, led)
+			expectFamily(t, fd, run.TaskCommand, route.Act, "")
+			want := []string{"cancel-run:vikunja/task/5", "post-notice:vikunja/task/5:cancel-stop:" + liveRun.Name}
+			if got := keys(fd.Actions); !slices.Equal(got, want) {
+				t.Errorf("actions %v, want %v", got, want)
+			}
+		})
+	}
+	_, fd := decideCmd(t, router(), event.Command{Name: event.CommandCancel},
+		route.State{Task: inBucket("To-Do", nil, "claude-opus")}, archived(route.StatusDone))
+	expectFamily(t, fd, run.TaskCommand, route.Ignore, route.ReasonTaskArchived)
+}

@@ -23,14 +23,17 @@ ALTER TABLE transcript_entries ADD COLUMN historical boolean NOT NULL DEFAULT fa
 -- dates, buckets, relation kinds without a Gordon kind), so nothing is
 -- lost once Vikunja is gone. One row per task; a later import replaces
 -- the snapshot. The Gordon id of a former Vikunja id is tasks.vikunja_id's
--- (unique); this table names the tasks the import holds.
+-- (unique); this table names the tasks the import holds. unarchived_at:
+-- the owner unarchived the task (gordon import-vikunja --unarchive), so
+-- a later import never archives it again.
 CREATE TABLE vikunja_imports (
     vikunja_id         bigint      PRIMARY KEY CHECK (vikunja_id > 0),
     task_id            bigint      NOT NULL UNIQUE REFERENCES tasks (id) ON DELETE CASCADE,
     vikunja_project_id bigint      NOT NULL CHECK (vikunja_project_id > 0),
     snapshot           jsonb       NOT NULL,
     first_imported_at  timestamptz NOT NULL DEFAULT now(),
-    imported_at        timestamptz NOT NULL DEFAULT now()
+    imported_at        timestamptz NOT NULL DEFAULT now(),
+    unarchived_at      timestamptz
 );
 
 -- A task's attachments, imported from Vikunja: the metadata always, the

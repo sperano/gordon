@@ -34,7 +34,22 @@ func ImportVikunja(ctx context.Context, cfg config.Import, log *slog.Logger, out
 	}
 	defer closeLock()
 	log.Info("vikunja import", "settings", cfg.String())
+	if len(cfg.Flags.Unarchive) > 0 {
+		return unarchive(ctx, s, cfg.Flags.Unarchive, out)
+	}
 	return runImport(ctx, im, cfg.Flags, out)
+}
+
+// unarchive makes the owner's archived tasks live again, for good (a
+// later import does not archive them again), each reported.
+func unarchive(ctx context.Context, s *store.Store, ids []int64, out io.Writer) error {
+	for _, id := range ids {
+		if err := s.UnarchiveTask(ctx, id); err != nil {
+			return fmt.Errorf("unarchiving task %d: %w", id, err)
+		}
+		fmt.Fprintf(out, "task %d unarchived\n", id)
+	}
+	return nil
 }
 
 // importer wires the import: the Vikunja reader of the worker's token,
@@ -84,8 +99,19 @@ func runImport(ctx context.Context, im *vikunjaimport.Importer, f config.ImportF
 	if n := rep.Differences(); n > 0 {
 		return fmt.Errorf("%w: %d differences", ErrImportIncomplete, n)
 	}
+	return verifyWarnings(rep, f)
+}
+
+// verifyWarnings fails a verify on what it lists as warnings, unless the
+// owner accepts them: attachments without content, tasks to archive left
+// live because they are at work.
+func verifyWarnings(rep vikunjaimport.Report, f config.ImportFlags) error {
 	if n := rep.MissingContent(); n > 0 && !f.AcceptMissingAttachments {
 		return fmt.Errorf("%w: %d attachments without content (--accept-missing-attachments accepts them)",
+			ErrImportIncomplete, n)
+	}
+	if n := rep.Held(); n > 0 && !f.AcceptHeld {
+		return fmt.Errorf("%w: %d tasks left unarchived because at work (--accept-held accepts them)",
 			ErrImportIncomplete, n)
 	}
 	return nil

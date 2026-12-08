@@ -53,6 +53,12 @@ type ImportFlags struct {
 	// AcceptMissingAttachments lets a verify pass with attachments
 	// recorded without content (listed either way).
 	AcceptMissingAttachments bool
+	// AcceptHeld lets a verify pass with tasks to archive left live
+	// because they are at work (listed either way).
+	AcceptHeld bool
+	// Unarchive are the Vikunja ids of archived tasks the owner makes
+	// live again, for good; the run then does nothing else.
+	Unarchive []int64
 }
 
 // Unrouted policies (vikunjaimport.UnroutedPolicy).
@@ -64,7 +70,8 @@ const (
 // ImportUsage is the mode's usage line.
 const ImportUsage = "usage: gordon import-vikunja [--write] [--verify] [--unrouted=report|archive] " +
 	"[--project=<name>]... [--max-attachment-bytes=<n>] [--empty-archived-project=<vikunja id>]... " +
-	"[--accept-missing-attachments]"
+	"[--accept-missing-attachments] [--accept-held]\n" +
+	"       gordon import-vikunja --unarchive=<vikunja task id>..."
 
 // ParseImportFlags reads the mode's flags (the arguments after its name).
 func ParseImportFlags(args []string, defaultMaxBytes int64) (ImportFlags, error) {
@@ -81,6 +88,9 @@ func ParseImportFlags(args []string, defaultMaxBytes int64) (ImportFlags, error)
 	}
 	if f.MaxAttachmentBytes <= 0 {
 		return f, errors.New("--max-attachment-bytes must be positive")
+	}
+	if len(f.Unarchive) > 0 && (f.Write || f.Verify) {
+		return f, errors.New("--unarchive runs alone: no --write or --verify")
 	}
 	return f, nil
 }
@@ -102,6 +112,8 @@ func importFlagSet(f *ImportFlags, defaultMaxBytes int64) *flag.FlagSet {
 	})
 	fs.BoolVar(&f.AcceptMissingAttachments, "accept-missing-attachments", false,
 		"let a verify pass with attachments recorded without content")
+	fs.BoolVar(&f.AcceptHeld, "accept-held", false, "let a verify pass with tasks left unarchived because at work")
+	idList(fs, "unarchive", "an archived task to make live again, for good (repeatable; nothing else runs)", &f.Unarchive)
 	idList(fs, "empty-archived-project", "an archived Vikunja project known empty (repeatable)", &f.EmptyArchived)
 	return fs
 }
@@ -141,7 +153,8 @@ func LoadImport(env Getenv, args []string, defaultMaxBytes int64) (Import, error
 // String names the mode's settings without any secret, for the start log.
 func (c Import) String() string {
 	return fmt.Sprintf("vikunja=%s config=%s write=%v verify=%v unrouted=%s projects=%v max_attachment_bytes=%d "+
-		"empty_archived=%v accept_missing_attachments=%v timeout=%s backoff=%s..%s", c.VikunjaURL, c.Routing.Version,
-		c.Flags.Write, c.Flags.Verify, c.Flags.Unrouted, c.Flags.Projects, c.Flags.MaxAttachmentBytes,
-		c.Flags.EmptyArchived, c.Flags.AcceptMissingAttachments, c.UpstreamTimeout, c.Backoff.Base, c.Backoff.Max)
+		"empty_archived=%v accept_missing_attachments=%v accept_held=%v unarchive=%v timeout=%s backoff=%s..%s",
+		c.VikunjaURL, c.Routing.Version, c.Flags.Write, c.Flags.Verify, c.Flags.Unrouted, c.Flags.Projects,
+		c.Flags.MaxAttachmentBytes, c.Flags.EmptyArchived, c.Flags.AcceptMissingAttachments, c.Flags.AcceptHeld,
+		c.Flags.Unarchive, c.UpstreamTimeout, c.Backoff.Base, c.Backoff.Max)
 }

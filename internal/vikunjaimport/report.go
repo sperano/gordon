@@ -48,10 +48,15 @@ type ProjectReport struct {
 	// again.
 	MissingContent []string
 	Retry          int
-	Unresolved     int
-	Unmodeled      map[string]int
-	UnresolvedRefs int
-	OnlyInGordon   int
+	// Held are the tasks to archive the import leaves live because they
+	// are at work (a run, a start queued, a pull request open);
+	// OwnerUnarchived counts those the owner unarchived.
+	Held            []string
+	OwnerUnarchived int
+	Unresolved      int
+	Unmodeled       map[string]int
+	UnresolvedRefs  int
+	OnlyInGordon    int
 	// Listing are the doubts about the project's task listing (a
 	// cross-check mismatch, an archived project listing no task): a
 	// difference and a problem, since a task could be left out.
@@ -113,6 +118,16 @@ func (r Report) MissingContent() int {
 	return n
 }
 
+// Held counts the tasks to archive left live because they are at work:
+// a verify fails on them unless the owner accepts them.
+func (r Report) Held() int {
+	n := 0
+	for _, p := range r.Projects {
+		n += len(p.Held)
+	}
+	return n
+}
+
 // Problems counts what a write could not do: doubts about a task
 // listing, conflicts, failures and a project listing that failed.
 func (r Report) Problems() int {
@@ -141,6 +156,7 @@ func (r Report) Print(w io.Writer) {
 		p.print(w, r.Write)
 	}
 	fmt.Fprintf(w, "attachments without content: %d\n", r.MissingContent())
+	fmt.Fprintf(w, "tasks left unarchived (at work): %d\n", r.Held())
 	fmt.Fprintf(w, "differences: %d\n", r.Differences())
 }
 
@@ -170,6 +186,9 @@ func (p *ProjectReport) print(w io.Writer, write bool) {
 		p.RelationsRemoved, p.Unresolved, counted(p.Unmodeled))
 	fmt.Fprintf(w, "  attachments without content %s (%d to fetch again), attachment links to nothing imported %d, "+
 		"comments only in Gordon %d\n", counted(p.WithoutContent), p.Retry, p.UnresolvedRefs, p.OnlyInGordon)
+	if p.OwnerUnarchived > 0 {
+		fmt.Fprintf(w, "  unarchived by the owner %d\n", p.OwnerUnarchived)
+	}
 	if !write {
 		fmt.Fprintf(w, "  body digest %s\n", p.BodyDigest())
 	}
@@ -177,7 +196,7 @@ func (p *ProjectReport) print(w io.Writer, write bool) {
 		name  string
 		items []string
 	}{{"difference", p.Differences}, {"conflict", p.Conflicts}, {"failed", p.Failed},
-		{"warning: without content", p.MissingContent}} {
+		{"warning: without content", p.MissingContent}, {"held", p.Held}} {
 		for _, it := range l.items {
 			fmt.Fprintf(w, "  %s: %s\n", l.name, it)
 		}

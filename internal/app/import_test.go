@@ -3,6 +3,7 @@ package app
 import (
 	"bytes"
 	"context"
+	"encoding/json"
 	"errors"
 	"fmt"
 	"net/http"
@@ -14,6 +15,7 @@ import (
 
 	"github.com/sperano/gordon/internal/config"
 	"github.com/sperano/gordon/internal/profile"
+	"github.com/sperano/gordon/internal/store"
 	"github.com/sperano/gordon/internal/store/storetest"
 	"github.com/sperano/gordon/internal/worker"
 )
@@ -114,5 +116,34 @@ func TestImportVikunjaVerifyFailsOnAttachmentsWithoutContent(t *testing.T) {
 	out.Reset()
 	if err := ImportVikunja(context.Background(), cfg, discardLog(), &out); err != nil {
 		t.Fatalf("accepted: %v\n%s", err, out.String())
+	}
+}
+
+// TestImportVikunjaUnarchive: --unarchive makes an archived task live
+// and reads nothing from Vikunja; an unknown task fails.
+func TestImportVikunjaUnarchive(t *testing.T) {
+	s, dbURL := storetest.Open(t)
+	it := store.ImportedTask{Row: store.TaskRow{VikunjaID: 7, Project: "alpha", Title: "T", Mode: store.ModeDo,
+		Status: store.StatusDone}, Archived: true, ProjectID: 10, Snapshot: json.RawMessage(`{"id":7}`)}
+	if _, err := s.ImportTask(context.Background(), it); err != nil {
+		t.Fatal(err)
+	}
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		t.Errorf("Vikunja read %s", r.URL)
+	}))
+	t.Cleanup(srv.Close)
+	cfg := config.Import{Common: config.Common{DatabaseURL: dbURL}, VikunjaURL: srv.URL,
+		VikunjaTokenFile: writeFile(t, t.TempDir(), "token", importToken+"\n"), Routing: profile.Defaults(),
+		UpstreamTimeout: time.Minute, Flags: config.ImportFlags{Unarchive: []int64{7}, MaxAttachmentBytes: 1}}
+	var out bytes.Buffer
+	if err := ImportVikunja(context.Background(), cfg, discardLog(), &out); err != nil || out.String() != "task 7 unarchived\n" {
+		t.Fatalf("unarchive = %v, %q", err, out.String())
+	}
+	if s.Ledger(context.Background()).TaskArchived(7) {
+		t.Fatal("task 7 still archived")
+	}
+	cfg.Flags.Unarchive = []int64{8}
+	if err := ImportVikunja(context.Background(), cfg, discardLog(), &out); !errors.Is(err, store.ErrNoTask) {
+		t.Fatalf("unarchive of no task = %v", err)
 	}
 }
