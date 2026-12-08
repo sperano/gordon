@@ -88,6 +88,10 @@ func (s *Store) CompleteWith(ctx context.Context, l Lease, dec route.Decision, t
 		if err := admitStarts(ctx, tx, &dec); err != nil {
 			return err
 		}
+		// Before the status: a refused start run drops its running.
+		if err := refuseUnapprovedRuns(ctx, tx, &dec); err != nil {
+			return err
+		}
 		// The subtask writes go before the status: they may refuse the
 		// decision, or change its status (decideProposals).
 		if err := recordSubtasks(ctx, tx, &dec); err != nil {

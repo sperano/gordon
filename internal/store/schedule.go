@@ -103,11 +103,18 @@ func (s *Store) WaitingParents(ctx context.Context, project string, limit int) (
 // chain starts no more subtasks than its project has free slots, the
 // rest waiting for one (route.NodeWaitingSlot) in the schedule's order.
 // A start command is decided after the lock is released, so the pending
-// starts count until then.
+// starts count until then. An agent's subtask the owner has not approved
+// is never started (refuseProposalStarts).
 func admitStarts(ctx context.Context, tx pgx.Tx, dec *route.Decision) error {
 	for i := range dec.Families {
 		fd := &dec.Families[i]
 		if fd.Schedule == nil || !scheduled(fd.Family) || len(fd.Starts) == 0 {
+			continue
+		}
+		if err := refuseProposalStarts(ctx, tx, fd); err != nil {
+			return err
+		}
+		if len(fd.Starts) == 0 {
 			continue
 		}
 		if _, err := tx.Exec(ctx, schedulerLock, fd.Schedule.Project); err != nil {

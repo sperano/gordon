@@ -416,7 +416,8 @@ func TestCommandReads(t *testing.T) {
 		name event.CommandName
 		want route.Reads
 	}{
-		{event.CommandStart, route.Reads{Task: 5, OwnerRequest: true, ProjectDefaults: true}},
+		// A start reads the task's own proposal: an unapproved one is refused.
+		{event.CommandStart, route.Reads{Task: 5, OwnerRequest: true, ProjectDefaults: true, AgentSubtasks: true}},
 		{event.CommandReReview, route.Reads{Task: 5, OwnerRequest: true, TaskPullRequest: true}},
 		{event.CommandCancel, route.Reads{Task: 5, OwnerRequest: true}},
 	}

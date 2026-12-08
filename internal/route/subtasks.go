@@ -63,9 +63,19 @@ type PendingWake struct {
 // one (an agent subtask creates none: depth one), and its pending wake.
 type AgentSubtasks struct {
 	Items []AgentSubtask `json:"items,omitempty"`
-	// Nested is whether the task is itself an agent's subtask.
+	// Nested is whether the task is itself an agent's subtask, Own the
+	// state of its proposal then ("" otherwise).
 	Nested bool         `json:"nested,omitempty"`
+	Own    string       `json:"own,omitempty"`
 	Wake   *PendingWake `json:"wake,omitempty"`
+}
+
+// Unapproved reports a task that is an agent's subtask the owner has not
+// approved: proposed, or rejected. Nothing but the owner's go starts it;
+// nil (unread) is not known to be one, and the store refuses its run at
+// commit (refuseUnapprovedRuns) whatever was read.
+func (a *AgentSubtasks) Unapproved() bool {
+	return a != nil && a.Nested && a.Own != ProposalApproved
 }
 
 // Proposal reports the proposal with id.

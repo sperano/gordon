@@ -1372,7 +1372,7 @@ move), `no-live-agent`, `pr-open`,
 `auto-merge-not-configured`, `post-merge-steps-off`, `no-pending-steps`,
 `waiting-for-argocd`, `nothing-queued`, `ask-lane-off`, `fan-out-off`, `subtask-depth`, `subtask-cap`,
 `not-agent-subtask`, `nothing-to-wait-for`, `unknown-proposal`, `no-proposals`, `owner-only`, `no-wake`,
-`wake-no-run`, and the duplicates `run-active`, `run-exists`,
+`wake-no-run`, `proposal-not-approved` (a start of an agent's subtask the owner has not approved), and the duplicates `run-active`, `run-exists`,
 `auto-merge-set`, `relation-set`, `flag-set` and `proposals-decided`; a `set-relation` also `relation-cycle`. A start that dispatched is the
 decision's `dispatch`, one waiting for its blockers `act` with reason
 `blocked`; a cancel that dropped a waiting start is `act` with reason
@@ -1550,7 +1550,13 @@ created) and `subtask_wakes` (at most one pending wake per task).
   other parent's `vikunja-subtasks` family starts each approved subtask
   whose sibling blockers are done, sequentially or in parallel within
   the project's slots, through `start` commands under the scheduler
-  lock, like a chain's.
+  lock, like a chain's. Nothing but the owner's go starts a proposed or
+  rejected subtask: the owner's `start` command (web or `/gordon start`)
+  and a card moved into Doing are refused with `proposal-not-approved`
+  (approve it first), and the commit checks again whatever the decision
+  read: a chain's or the scheduler's start of one is dropped (its node
+  `proposed`, or `finished` once rejected), and a start run of one is
+  refused with no run and no `running`.
 - **Wake.** `wait_for_subtasks`, or `create_subtasks` with
   `wake_when_done`, records a wake request over the named subtasks; a
   task has one pending wake, a new request joining it. The agent then

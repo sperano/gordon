@@ -117,7 +117,7 @@ func (r Router) taskUpdated(ev event.Event, st State, led Ledger) Decision {
 	}
 	fresh := *st.Task
 	mv := r.move(fresh, led)
-	start := r.agentStart(proj, ev, fresh, led, mv)
+	start := r.agentStart(proj, ev, fresh, st.AgentSubtasks, led, mv)
 	dec := Decision{Families: []FamilyDecision{start}, Doing: &mv.mark}
 	for _, f := range []func() (FamilyDecision, bool){
 		func() (FamilyDecision, bool) { return r.blockerWait(proj, fresh, start, mv.mark) },
@@ -158,7 +158,7 @@ func (r Router) unconfiguredDone(ev event.Event, st State) Decision {
 // starts nothing. Eligible
 // from the task row's status and the fresh task, and waiting while a task
 // blocking it is open; a dispatched run is announced once submitted.
-func (r Router) agentStart(proj profile.Project, ev event.Event, fresh event.Task, led Ledger, mv move) FamilyDecision {
+func (r Router) agentStart(proj profile.Project, ev event.Event, fresh event.Task, have *AgentSubtasks, led Ledger, mv move) FamilyDecision {
 	family, mode, refused := r.startMode(proj, fresh)
 	fd := r.family(family, proj.Name)
 	if !fresh.Done && !mv.entered && !waitingStart(fresh, mv) {
@@ -169,6 +169,10 @@ func (r Router) agentStart(proj profile.Project, ev event.Event, fresh event.Tas
 		return fd
 	}
 	if !judge(&fd, r.startBlocker(ev.Vikunja.Task, mv.status), r.startBlocker(fresh, mv.status)) {
+		return fd
+	}
+	if have.Unapproved() {
+		fd.Outcome, fd.Reason = Ignore, ReasonProposalNotApproved
 		return fd
 	}
 	lm, labelMode := r.Config.LabelMode(mode)

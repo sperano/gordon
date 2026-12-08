@@ -37,6 +37,11 @@ const (
 	ReasonOwnerOnly = "owner-only"
 	// ReasonNoWake ignores a wake the store holds no fired record of.
 	ReasonNoWake = "no-wake"
+	// ReasonProposalNotApproved refuses a start (the owner's start
+	// command, a card moved into Doing, a chain's or the scheduler's
+	// step) of an agent's subtask the owner has not approved: proposed or
+	// rejected. Only the owner's go approves one.
+	ReasonProposalNotApproved = "proposal-not-approved"
 )
 
 // BatchKey is the key of a create-subtasks of the task parent under

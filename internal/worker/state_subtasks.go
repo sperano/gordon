@@ -20,6 +20,14 @@ type AgentSubtaskReader interface {
 // create-subtasks; a failure leaves them unread, which the router
 // answers with retry. Without a reader (as the steps') nothing is read:
 // a command needing them waits, and no agent subtask is scheduled.
+//
+// It runs after the task's and its chain's Vikunja reads: the create-task
+// action of an agent's subtask links the proposal (Store.LinkProposal,
+// committed) before it relates the new task to its parent in Vikunja, so
+// a child any earlier read saw as the parent's subtask is linked by the
+// time this read runs, and the chain finds it a proposal (never a task
+// to start). Read first, a link committing between the two reads would
+// leave a child the chain sees with no proposal.
 func (s StateReader) readAgentSubtasks(ctx context.Context, ev event.Event, need route.Reads, st *route.State) error {
 	if s.Subtasks == nil {
 		return nil

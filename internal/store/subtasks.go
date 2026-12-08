@@ -267,7 +267,7 @@ const proposalRequeuePrefix = "proposal/"
 
 // AgentSubtasksOf reads what the router needs of a task's agent
 // subtasks (route.State.AgentSubtasks): its proposals, whether it is
-// itself one, and its pending wake.
+// itself one (and its own proposal's state), and its pending wake.
 func (s *Store) AgentSubtasksOf(ctx context.Context, task int64) (route.AgentSubtasks, error) {
 	var out route.AgentSubtasks
 	items, err := agentSubtasks(ctx, s.pool, task)
@@ -277,10 +277,11 @@ func (s *Store) AgentSubtasksOf(ctx context.Context, task int64) (route.AgentSub
 	out.Items = items
 	var wake int64
 	var members []int64
-	err = s.pool.QueryRow(ctx, `SELECT EXISTS (SELECT 1 FROM agent_subtasks WHERE subtask = $1),
+	err = s.pool.QueryRow(ctx, `SELECT coalesce((SELECT state FROM agent_subtasks WHERE subtask = $1), ''),
 			coalesce((SELECT id FROM subtask_wakes WHERE parent = $1 AND state = 'pending'), 0),
 			coalesce((SELECT members FROM subtask_wakes WHERE parent = $1 AND state = 'pending'), '{}')`,
-		task).Scan(&out.Nested, &wake, &members)
+		task).Scan(&out.Own, &wake, &members)
+	out.Nested = out.Own != ""
 	if wake != 0 {
 		out.Wake = &route.PendingWake{ID: wake, Members: members}
 	}

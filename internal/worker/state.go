@@ -132,14 +132,16 @@ func (s StateReader) Read(ctx context.Context, ev event.Event, led route.Ledger)
 	if need.Steps && st.Task != nil {
 		errs = append(errs, s.readSteps(ctx, &st))
 	}
-	if (need.AgentSubtasks || need.Wake || need.SubtaskDefaults) && st.Task != nil && s.configured(st.Task) {
-		errs = append(errs, s.readAgentSubtasks(ctx, ev, need, &st))
-	}
 	if need.Parents && st.Task != nil {
 		errs = append(errs, s.readParents(ctx, &st))
 	}
 	if need.Chain && st.Task != nil && (route.Router{Config: s.Config}).ChainTask(*st.Task, led) {
 		errs = append(errs, s.readChain(ctx, &st))
+	}
+	// After every Vikunja read of the task and its subtasks: see
+	// readAgentSubtasks for why the order matters.
+	if (need.AgentSubtasks || need.Wake || need.SubtaskDefaults) && st.Task != nil && s.configured(st.Task) {
+		errs = append(errs, s.readAgentSubtasks(ctx, ev, need, &st))
 	}
 	if need.PushCatchUp && st.Task != nil && (route.Router{Config: s.Config}).CatchUpTask(*st.Task) {
 		errs = append(errs, s.readPushHead(ctx, &st))
