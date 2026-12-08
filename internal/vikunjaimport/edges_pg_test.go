@@ -253,3 +253,27 @@ func TestAttachmentWithoutContentIsFetchedAgain(t *testing.T) {
 		t.Fatalf("description %q not rewritten to the stored attachment", desc)
 	}
 }
+
+// TestNULIsStripped: a NUL in a title, a description, a comment and the
+// task object is stripped (Postgres refuses it), the task counted, and a
+// verify is clean.
+func TestNULIsStripped(t *testing.T) {
+	s, dbURL := storetest.Open(t)
+	fake := world()
+	fake.fields[3] = map[string]any{"hex_color": "ff\x00ff"}
+	fake.edit(3, func(it *upstream.ImportTask) {
+		it.Task.Title, it.Task.Description = "T\x00itle", "<p>d\x00</p>"
+	})
+	fake.comment(3, 301, testOwner, "<p>nul\x00</p>")
+	im := testImporter(t, s, fake)
+	if rep := run(t, im, Options{Write: true}); rep.Problems() != 0 || projectOf(t, rep, "beta").NULStripped != 1 {
+		t.Fatalf("write: %+v", projectOf(t, rep, "beta"))
+	}
+	verifyClean(t, im, Options{})
+	var title, desc, color string
+	storetest.QueryRow(t, dbURL, `SELECT t.title, t.description, i.snapshot->>'hex_color' FROM tasks t
+		JOIN vikunja_imports i USING (vikunja_id) WHERE t.vikunja_id = 3`, nil, &title, &desc, &color)
+	if title != "Title" || desc != "<p>d</p>" || color != "ffff" {
+		t.Fatalf("stored %q %q %q", title, desc, color)
+	}
+}

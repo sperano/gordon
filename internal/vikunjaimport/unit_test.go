@@ -2,6 +2,7 @@ package vikunjaimport
 
 import (
 	"context"
+	"encoding/json"
 	"errors"
 	"slices"
 	"strings"
@@ -98,6 +99,24 @@ func TestSameJSONIgnoresSpellingOnly(t *testing.T) {
 	} {
 		if got := sameJSON([]byte(c.a), []byte(c.b)); got != c.same {
 			t.Errorf("sameJSON(%s, %s) = %v, want %v", c.a, c.b, got, c.same)
+		}
+	}
+}
+
+func TestSnapshotWithoutNUL(t *testing.T) {
+	for _, c := range []struct {
+		in, want string
+		found    bool
+	}{
+		{`{"title":"a\u0000b","n":12345678901234567890}`, `{"n":12345678901234567890,"title":"ab"}`, true},
+		{`{"k\u0000":["x\u0000",1.50]}`, `{"k":["x",1.50]}`, true},
+		{`{"literal":"a\\u0000b"}`, `{"literal":"a\\u0000b"}`, false},
+		{`{"plain":"ab"}`, `{"plain":"ab"}`, false},
+		{`{"broken":"\u0000`, `{"broken":"\u0000`, false},
+	} {
+		got, found := snapshotWithoutNUL(json.RawMessage(c.in))
+		if string(got) != c.want || found != c.found {
+			t.Errorf("snapshotWithoutNUL(%s) = %s, %v; want %s, %v", c.in, got, found, c.want, c.found)
 		}
 	}
 }

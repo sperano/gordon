@@ -1392,6 +1392,12 @@ logs go to stderr.
   run leaves whole tasks and whole attachments; the next run imports the
   rest. A task moved to another project or deleted between the listing
   and its write is reported and left to the next run.
+- **NUL characters**: Postgres refuses NUL in text and jsonb, so the
+  import strips it from a task's title, description, comments, attachment
+  names and from the strings and keys of its snapshot (decoded and
+  encoded again, so an escaped backslash before `u0000`, literal text,
+  is kept); the report counts the tasks touched (`tasks with NUL
+  characters stripped`).
 - **Transcript order**: an imported entry older than every live entry
   of its task is `historical` and reads first, by time; one imported
   after a live entry of an earlier time reads after the live ones (the

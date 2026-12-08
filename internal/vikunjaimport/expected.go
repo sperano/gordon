@@ -24,8 +24,9 @@ type input struct {
 }
 
 // expected is what Gordon should hold of in's task, its bodies'
-// attachment links rewritten to the attachments stored (by Vikunja id).
-func (r *taskRun) expected(in input, stored map[int64]int64) store.ImportedTask {
+// attachment links rewritten to the attachments stored (by Vikunja id),
+// every NUL stripped (withoutNUL), and whether it held one.
+func (r *taskRun) expected(in input, stored map[int64]int64) (store.ImportedTask, bool) {
 	t, cfg := in.it.Task, r.im.Config
 	row, rels := tasksync.Derive(cfg, in.p.conf, t)
 	out := store.ImportedTask{Row: row, Archived: t.Done || !in.p.report.Routed, ProjectID: t.ProjectID,
@@ -52,7 +53,7 @@ func (r *taskRun) expected(in input, stored map[int64]int64) store.ImportedTask 
 		e.Key = transcript.CommentKey(c.ID)
 		out.Entries = append(out.Entries, store.ImportedEntry{TranscriptEntry: e, At: c.Created})
 	}
-	return out
+	return out, withoutNUL(&out)
 }
 
 // refs are the attachment ids in's bodies link.

@@ -53,10 +53,13 @@ type ProjectReport struct {
 	// OwnerUnarchived counts those the owner unarchived.
 	Held            []string
 	OwnerUnarchived int
-	Unresolved      int
-	Unmodeled       map[string]int
-	UnresolvedRefs  int
-	OnlyInGordon    int
+	// NULStripped counts the tasks whose text or snapshot held a NUL,
+	// stripped (Postgres refuses it).
+	NULStripped    int
+	Unresolved     int
+	Unmodeled      map[string]int
+	UnresolvedRefs int
+	OnlyInGordon   int
 	// Listing are the doubts about the project's task listing (a
 	// cross-check mismatch, an archived project listing no task): a
 	// difference and a problem, since a task could be left out.
@@ -192,6 +195,9 @@ func (p *ProjectReport) print(w io.Writer, write bool) {
 		p.RelationsRemoved, p.Unresolved, counted(p.Unmodeled))
 	fmt.Fprintf(w, "  attachments without content %s (%d to fetch again), attachment links to nothing imported %d, "+
 		"comments only in Gordon %d\n", counted(p.WithoutContent), p.Retry, p.UnresolvedRefs, p.OnlyInGordon)
+	if p.NULStripped > 0 {
+		fmt.Fprintf(w, "  tasks with NUL characters stripped %d\n", p.NULStripped)
+	}
 	if p.OwnerUnarchived > 0 {
 		fmt.Fprintf(w, "  unarchived by the owner %d\n", p.OwnerUnarchived)
 	}

@@ -6,6 +6,7 @@ import (
 	"fmt"
 	"io"
 	"slices"
+	"strings"
 
 	"github.com/sperano/gordon/internal/store"
 	"github.com/sperano/gordon/internal/upstream"
@@ -137,7 +138,8 @@ func (r *taskRun) writeTask(ctx context.Context, in *input, idmap map[int64]int6
 			it.Raw = in.it.Raw
 			in.it = it
 		}
-		_, err := r.im.Store.ImportTask(ctx, r.expected(*in, idmap))
+		exp, _ := r.expected(*in, idmap) // the compare reported any NUL
+		_, err := r.im.Store.ImportTask(ctx, exp)
 		return err
 	})
 }
@@ -153,8 +155,9 @@ func (r *taskRun) attachments(ctx context.Context, in input, have map[int64]stor
 		if s, ok := have[a.ID]; ok && !retryable(a, s, r.opts.MaxAttachmentBytes) {
 			continue
 		}
-		m := store.AttachmentMeta{VikunjaID: a.ID, Task: id, FileName: a.Name, ContentType: a.Mime, Size: a.Size,
-			CreatedAt: a.Created, Author: a.Author, SourcePath: upstream.AttachmentPath(id, a.ID)}
+		m := store.AttachmentMeta{VikunjaID: a.ID, Task: id, FileName: strings.ReplaceAll(a.Name, nul, ""),
+			ContentType: strings.ReplaceAll(a.Mime, nul, ""), Size: a.Size, CreatedAt: a.Created,
+			Author: strings.ReplaceAll(a.Author, nul, ""), SourcePath: upstream.AttachmentPath(id, a.ID)}
 		if a.Size > r.opts.MaxAttachmentBytes {
 			if err := r.im.Store.RecordMissingAttachment(ctx, m, store.MissingTooLarge); err != nil {
 				return stored, err
@@ -218,6 +221,7 @@ func (d *diff) addTo(p *ProjectReport) {
 	p.MissingContent = append(p.MissingContent, t.MissingContent...)
 	p.Held = append(p.Held, t.Held...)
 	p.OwnerUnarchived += t.OwnerUnarchived
+	p.NULStripped += t.NULStripped
 	p.Retry += t.Retry
 	p.Differences = append(p.Differences, t.Differences...)
 	p.Conflicts = append(p.Conflicts, t.Conflicts...)

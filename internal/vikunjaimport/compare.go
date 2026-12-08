@@ -43,7 +43,10 @@ func (r *taskRun) compare(ctx context.Context, in input) (*diff, error) {
 	if d.idmap, err = r.im.Store.StoredAttachmentIDs(ctx, d.refs); err != nil {
 		return nil, err
 	}
-	d.exp = r.expected(in, d.idmap)
+	var stripped bool
+	if d.exp, stripped = r.expected(in, d.idmap); stripped {
+		d.rep.NULStripped = 1
+	}
 	d.task(st)
 	d.entries(st)
 	r.relations(d, in, st)
