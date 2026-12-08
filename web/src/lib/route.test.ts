@@ -30,6 +30,20 @@ describe('routeOf', () => {
 	});
 
 	it.each([
+		['/vikunja/tasks/42', 42],
+		['/vikunja/tasks/7/', 7]
+	])('shows the Vikunja redirect of %s', (path, vikunjaId) => {
+		expect(routeOf(path)).toEqual({ page: 'vikunja', vikunjaId });
+	});
+
+	it.each(['/vikunja/tasks/0', '/vikunja/tasks/-1', '/vikunja/tasks/abc', '/vikunja/tasks/01', '/vikunja/tasks/', '/vikunja/tasks/1/x', '/vikunja/tasks/99999999999999999999'])(
+		'does not route %s',
+		(path) => {
+			expect(routeOf(path)).toEqual({ page: 'not-found' });
+		}
+	);
+
+	it.each([
 		['/board', null],
 		['/board/', null],
 		['/board/gordon', 'gordon'],

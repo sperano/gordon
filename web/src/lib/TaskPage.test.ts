@@ -61,6 +61,29 @@ afterEach(() => {
 });
 
 describe('TaskPage', () => {
+	it('shows the description, the attachments and, for an archived task, the read-only notice', async () => {
+		const t = thread();
+		setup({
+			thread: thread({
+				task: { ...t.task, archived: true },
+				description: '<p>Imported <img src="/api/attachments/3" alt="shot"></p>',
+				attachments: [
+					{ id: '3', vikunjaId: 8, fileName: 'shot.png', contentType: 'image/png', size: 2048, createdAt: '2026-12-01T10:00:00Z', author: 'eric', url: '/api/attachments/3', missing: null },
+					{ id: '4', vikunjaId: 9, fileName: 'big.zip', contentType: 'application/zip', size: 512, createdAt: '2026-12-01T10:00:00Z', author: 'eric', url: null, missing: 'too_large' }
+				]
+			})
+		});
+		await settle();
+		expect(screen.getByRole('note').textContent).toContain('Archived from Vikunja: read-only');
+		const description = screen.getByRole('region', { name: 'Description' });
+		expect(description.textContent).toContain('Imported');
+		expect(description.querySelector('img')?.getAttribute('src')).toBe('/api/attachments/3');
+		const files = screen.getByRole('region', { name: 'Attachments' });
+		expect(within(files).getByRole('link', { name: 'shot.png' }).getAttribute('href')).toBe('/api/attachments/3');
+		expect(within(files).queryByRole('link', { name: 'big.zip' })).toBeNull();
+		expect(files.textContent).toContain('512 B · too large');
+	});
+
 	it('shows the header: the typed fields, the pull requests, the ball and the related tasks', async () => {
 		setup({
 			thread: thread({

@@ -14,6 +14,7 @@ export function summary(over: Partial<TaskSummary> = {}): TaskSummary {
 		effort: null,
 		local: false,
 		manualSteps: false,
+		archived: false,
 		createdAt: '2026-12-01T10:00:00Z',
 		updatedAt: '2026-12-06T11:00:00Z',
 		...over

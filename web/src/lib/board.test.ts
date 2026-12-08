@@ -92,6 +92,7 @@ describe('draggable', () => {
 		);
 		expect(draggable('DONE')).toBe(false);
 		expect(draggable('WONT_DO')).toBe(false);
+		expect(draggable('BACKLOG', true)).toBe(false);
 	});
 });
 

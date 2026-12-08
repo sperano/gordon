@@ -131,6 +131,14 @@ describe('BoardPage', () => {
 		expect(card('Ship it').getAttribute('draggable')).toBe('false');
 	});
 
+	it('shows an archived task as such, and does not let it be dragged', async () => {
+		const archived = summary({ id: '9', vikunjaId: 109, title: 'Old one', status: 'BACKLOG', archived: true });
+		renderPage({ load: loader(boardPage(board([archived]))) });
+		await settle();
+		expect(card('Old one').getAttribute('draggable')).toBe('false');
+		expect(within(card('Old one')).getByText('archived')).toBeTruthy();
+	});
+
 	it('marks only the columns the dragged task can go to', async () => {
 		renderPage();
 		await settle();
