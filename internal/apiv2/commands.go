@@ -83,7 +83,8 @@ type commandBody struct {
 	Message  int64                  `json:"message"`
 	Text     string                 `json:"text"`
 	// Proposals are the proposal ids an approve-subtasks or a
-	// reject-subtasks decides (none: every proposal still waiting).
+	// reject-subtasks decides: at least one (a command naming none is
+	// refused; only the owner's one-word comment decides them all).
 	Proposals []int64 `json:"proposals"`
 }
 

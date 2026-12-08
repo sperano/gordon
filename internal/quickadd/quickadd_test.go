@@ -72,6 +72,8 @@ func TestParseTitles(t *testing.T) {
 		"tabs\tand other blanks":              "tabs and other blanks",
 		`an "" empty quote`:                   `an "" empty quote`,
 		`mid"quote @x`:                        `mid"quote`,
+		"keep \"a  \t b\" one":                `keep "a b" one`,
+		"say \"@x \t\t y\"":                   "say @x y",
 	}
 	for line, title := range cases {
 		got := quickadd.Parse(line, "gordon", catalog())

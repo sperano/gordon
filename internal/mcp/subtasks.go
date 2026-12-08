@@ -43,7 +43,7 @@ const subtasksNote = "Queued: Gordon creates the subtasks under your task shortl
 
 // waitNote tells the agent what wait_for_subtasks queued.
 const waitNote = "Queued: end your run now. Gordon starts your task's next run once every subtask you wait " +
-	"for is settled (done, won't do, rejected, cancelled, waiting on the owner, or blocked for good), with " +
+	"for is settled (done, won't do, rejected, cancelled, waiting on the owner, not created, or blocked for good), with " +
 	"what happened to each."
 
 var subtaskItemSchema = map[string]any{"type": "object", "additionalProperties": false,

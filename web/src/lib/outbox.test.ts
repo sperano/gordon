@@ -154,4 +154,20 @@ describe('Outbox stored outcomes', () => {
 		await vi.advanceTimersByTimeAsync(1000);
 		expect(read).toHaveBeenCalledTimes(4);
 	});
+
+	it('stops asking after the limit and settles the undecided keys as unknown', async () => {
+		vi.useFakeTimers();
+		const box = new Outbox(keys());
+		await box.send('rereview', 'Re-review', '', async () => receipt());
+		const read = vi.fn(async (): Promise<Outcome> => ({ state: 'waiting' }));
+		pollStored(box, ['k1'], read, 100, 350);
+		await vi.advanceTimersByTimeAsync(300);
+		expect(read).toHaveBeenCalledTimes(3);
+		expect(box.undecided(1001, [])).toEqual(['k1']);
+		await vi.advanceTimersByTimeAsync(100);
+		expect(box.tracked(1001, []).map((i) => i.outcome)).toEqual([{ state: 'unknown' }]);
+		expect(box.undecided(1001, [])).toEqual([]);
+		await vi.advanceTimersByTimeAsync(1000);
+		expect(read).toHaveBeenCalledTimes(3);
+	});
 });

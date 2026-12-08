@@ -289,18 +289,33 @@ func TestCreateTaskStampOverridesTheSyncsRow(t *testing.T) {
 
 // TestCreateTaskLeavesADoneTaskAlone: a task closed before its setup
 // finished is applied, and nothing more is written to it.
-func TestCreateTaskLeavesADoneTaskAlone(t *testing.T) {
+// TestCreateTaskRecordsADoneTaskWithoutSettingItUp: a task closed
+// between a failed attempt and its retry is still stamped and recorded
+// in its parent's thread, but gets no Vikunja write and no first
+// message; it is applied only once both are written.
+func TestCreateTaskRecordsADoneTaskWithoutSettingItUp(t *testing.T) {
 	f, ex, rows, starts := typedWorld(t)
-	spec := typedSpec()
+	branches := &fakeBranches{}
+	ex.Branches = branches
+	spec := branchSpec()
 	spec.Then = route.ThenStart
 	f.put(Task{ID: 50, ProjectID: 3, Title: spec.Title, CreatedBy: User{Username: gordon}, Done: true,
 		Description: "<p>Do it.</p>\n" + newTaskMarkLine})
 	a := specAction(t, spec)
-	if applied, err := ex.Recover(ctx, a); err != nil || !applied {
-		t.Fatalf("Recover = %v, %v, want applied", applied, err)
+	if applied, err := ex.Recover(ctx, a); err != nil || applied {
+		t.Fatalf("Recover before = %v, %v, want not applied", applied, err)
 	}
-	if err := ex.createNewTask(ctx, a); err != nil || len(f.writes) != 0 || len(rows.stamped) != 0 || len(starts.queued) != 0 {
-		t.Fatalf("createNewTask = %v, writes %v; want nothing written", err, f.writes)
+	if err := ex.createNewTask(ctx, a); err != nil || len(f.writes) != 0 || len(starts.queued) != 0 {
+		t.Fatalf("createNewTask = %v, writes %v, queued %v; want no write and no message", err, f.writes, starts.queued)
+	}
+	if len(rows.stamped) != 1 || rows.stamped[0].VikunjaID != 50 {
+		t.Fatalf("stamped %+v, want task 50", rows.stamped)
+	}
+	if len(branches.recorded) != 1 || branches.recorded[0].Ref != "task/1050" {
+		t.Fatalf("recorded %+v, want the branch to task/1050", branches.recorded)
+	}
+	if applied, err := ex.Recover(ctx, a); err != nil || !applied {
+		t.Fatalf("Recover after = %v, %v, want applied", applied, err)
 	}
 }
 

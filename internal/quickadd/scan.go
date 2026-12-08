@@ -116,13 +116,17 @@ func (s *scanner) quoted() bool {
 		s.word.WriteRune(quote)
 	}
 	s.next()
+	blank := false
 	for range inner {
 		r := s.runes[s.i]
 		if unicode.IsSpace(r) {
-			s.word.WriteRune(' ')
+			if !blank {
+				s.word.WriteRune(' ')
+			}
 		} else {
 			s.word.WriteRune(r)
 		}
+		blank = unicode.IsSpace(r)
 		s.next()
 	}
 	if keep {

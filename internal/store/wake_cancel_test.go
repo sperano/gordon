@@ -4,6 +4,7 @@ import (
 	"slices"
 	"testing"
 
+	"github.com/jackc/pgx/v5"
 	"github.com/sperano/gordon/internal/route"
 	"github.com/sperano/gordon/internal/store"
 	"github.com/sperano/gordon/internal/store/storetest"
@@ -109,5 +110,32 @@ func TestBackstopTriesTheLeastRecentlyTried(t *testing.T) {
 	}
 	if want := []int64{subtaskParent, otherParent, subtaskParent}; !slices.Equal(tried, want) {
 		t.Errorf("tried %v, want %v: each pass the least recently tried", tried, want)
+	}
+}
+
+// TestClosedParentCancelsItsWakeWithoutWakeGrants: a role that may
+// update tasks but holds no grant on subtask_wakes (an old worker pod
+// before the grants are applied) closes a parent, and its wake is still
+// cancelled.
+func TestClosedParentCancelsItsWakeWithoutWakeGrants(t *testing.T) {
+	s, dbURL := storetest.Open(t)
+	seedSchedTask(t, dbURL, subtaskParent, route.StatusRunning, 0)
+	complete(t, s, "k1", proposals("k1", subtaskParent, true, "discuss"))
+	link(t, s, dbURL, "k1", 0, route.StatusRunning)
+	old := role(t, dbURL)
+	if err := s.Grant(ctx, store.Roles{Worker: old}); err != nil {
+		t.Fatal(err)
+	}
+	storetest.Exec(t, dbURL, "REVOKE ALL ON subtask_wakes FROM "+old)
+	conn, err := pgx.Connect(ctx, storetest.WithUser(t, dbURL, old, rolePassword))
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer conn.Close(ctx)
+	if _, err := conn.Exec(ctx, `UPDATE tasks SET status = 'done' WHERE vikunja_id = $1`, subtaskParent); err != nil {
+		t.Fatalf("closing the parent without wake grants: %v", err)
+	}
+	if got := wakeStates(t, dbURL, subtaskParent); !slices.Equal(got, []string{"cancelled"}) {
+		t.Fatalf("wakes %v, want it cancelled", got)
 	}
 }

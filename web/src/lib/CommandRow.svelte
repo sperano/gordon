@@ -3,7 +3,7 @@
 	// to the task as shown. A command hard to undo asks first. Each one's
 	// result stays in the row until dismissed: sent, done, or why Gordon
 	// refused it.
-	import { notDoneText, type RowCommandSpec } from './commands';
+	import { notDoneText, UNKNOWN_OUTCOME_TEXT, type RowCommandSpec } from './commands';
 	import type { Tracked } from './outbox.svelte';
 
 	interface Props {
@@ -72,6 +72,9 @@
 							<span class="chip info" role="status">sent · waiting for Gordon to decide</span>
 						{:else if item.outcome.state === 'recorded'}
 							<span class="chip success" role="status">done</span>
+							<button type="button" onclick={() => ondismiss(item.key)}>Dismiss</button>
+						{:else if item.outcome.state === 'unknown'}
+							<span class="chip" role="status">{UNKNOWN_OUTCOME_TEXT}</span>
 							<button type="button" onclick={() => ondismiss(item.key)}>Dismiss</button>
 						{:else}
 							<span class="chip {item.outcome.state === 'refused' && item.outcome.unchanged ? '' : 'danger'}" role="alert"

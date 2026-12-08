@@ -49,6 +49,12 @@ describe('graphql', () => {
 		expect(refusedForSure(new Error('bad command: x'))).toBe(false);
 	});
 
+	it('never marks an HTTP error as refused, whatever GraphQL errors its body holds', async () => {
+		const error = await failure(graphql(answering(502, '{"errors":[{"message":"bad command: x"}],"data":null}').fetchFn, 'q'));
+		expect(error.message).toBe('bad command: x');
+		expect([error.refused, refusedForSure(error)]).toEqual([false, false]);
+	});
+
 	it("reports the API's error body on an HTTP error", async () => {
 		const { fetchFn } = answering(503, '{"error":"API not configured"}');
 		expect((await failure(graphql(fetchFn, 'q'))).message).toBe('API not configured');

@@ -86,16 +86,19 @@ func TestDecideSubtasksStoresTheOwnersCommand(t *testing.T) {
 // proposals the owner saw: only the one-word comment decides them all)
 // stores nothing.
 func TestDecideSubtasksRefusesBadProposals(t *testing.T) {
-	for _, q := range []string{
-		`mutation { approveSubtasks(id: 1, key: "go", proposals: [0]) { command } }`,
-		`mutation { approveSubtasks(id: 1, key: "go", proposals: []) { command } }`,
-		`mutation { rejectSubtasks(id: 1, key: "no", proposals: []) { command } }`,
-		`mutation { approveSubtasks(id: 1, key: "go") { command } }`,
+	for _, c := range []struct{ query, want string }{
+		{`mutation { approveSubtasks(id: 1, key: "go", proposals: [0]) { command } }`, "an id must be a positive integer"},
+		{`mutation { approveSubtasks(id: 1, key: "go", proposals: []) { command } }`,
+			"bad command: approve-subtasks names the proposals it decides"},
+		{`mutation { rejectSubtasks(id: 1, key: "no", proposals: []) { command } }`,
+			"bad command: reject-subtasks names the proposals it decides"},
+		{`mutation { approveSubtasks(id: 1, key: "go") { command } }`,
+			`Field "approveSubtasks" argument "proposals" of type "[ID!]!" is required, but it was not provided.`},
 	} {
 		s := subtaskStore()
-		a := run(t, s, q)
-		if len(a.Errors) == 0 || len(s.Commands) != 0 {
-			t.Errorf("%s: answer %+v, commands %+v; want a refusal, nothing stored", q, a, s.Commands)
+		a := run(t, s, c.query)
+		if got := a.messages(); len(got) != 1 || got[0] != c.want || len(s.Commands) != 0 {
+			t.Errorf("%s: errors %q, commands %+v; want [%q], nothing stored", c.query, got, s.Commands, c.want)
 		}
 	}
 }

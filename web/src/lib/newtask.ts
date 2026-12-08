@@ -45,6 +45,8 @@ export const MAX_RELATIONS = 16;
 export const MAX_LINE_BYTES = 2048;
 /** How long the line rests before it is parsed again. */
 export const PARSE_DELAY_MS = 150;
+/** How long typing pauses before the task picker searches. */
+export const SEARCH_DEBOUNCE_MS = 250;
 /** The most tasks the relation picker lists for a search. */
 export const PICKER_ROWS = 8;
 /** Where the project of the last task created is kept, as the next

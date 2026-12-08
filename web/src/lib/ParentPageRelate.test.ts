@@ -7,7 +7,7 @@ import { summary } from './board.fixture';
 import type { Outcome } from './commands';
 import ParentPage from './ParentPage.svelte';
 import type { TaskGraph } from './parent';
-import type { RelationsApi } from './relations';
+import { RELATION_POLL_LIMIT_MS, type RelationsApi } from './relations';
 
 const POLL_MS = 20;
 
@@ -196,5 +196,32 @@ describe('ParentPage relations', () => {
 		await settle();
 		expect(relations.set).toHaveBeenCalledWith('13', 'k1', 'BLOCKED_BY', '12', true);
 		expect(changes()!.textContent).toContain('Remove: “Grafana panel” waits for “Metrics endpoint”');
+	});
+
+	it('skips the outcome poll while the page is hidden', async () => {
+		const { relations } = setup();
+		await settle();
+		await drop('Runbook page', 'Metrics endpoint');
+		await fireEvent.click(save());
+		await settle();
+		const hidden = vi.spyOn(document, 'visibilityState', 'get').mockReturnValue('hidden');
+		await settle(POLL_MS * 4);
+		expect(relations.outcome).not.toHaveBeenCalled();
+		hidden.mockRestore();
+		await settle(POLL_MS * 3);
+		expect(relations.outcome).toHaveBeenCalledWith('14', 'k1');
+	});
+
+	it('stops asking for the outcome once the poll limit has passed', async () => {
+		const { relations } = setup();
+		await settle();
+		await drop('Runbook page', 'Metrics endpoint');
+		await fireEvent.click(save());
+		await settle();
+		const real = Date.now();
+		const clock = vi.spyOn(Date, 'now').mockReturnValue(real + RELATION_POLL_LIMIT_MS + 1);
+		await settle(POLL_MS * 4);
+		expect(relations.outcome).not.toHaveBeenCalled();
+		clock.mockRestore();
 	});
 });

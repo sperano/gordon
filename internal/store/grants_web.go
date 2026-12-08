@@ -35,11 +35,21 @@ const webRunColumns = "name, family, project, identity, state, phase, generation
 
 // webInboxColumns are the inbox columns the web role reads: a stored
 // command's id (RETURNING) and, by its delivery key, how far it got
-// (CommandStatus), never its body or its headers.
+// (CommandStatus), never its body or its headers; of its own rows only
+// (webReadCondition).
 const webInboxColumns = "id, delivery_key, state, last_error"
 
 // webInsertPolicy names the web role's insert check on the inbox.
 const webInsertPolicy = "gordon_web_commands_only"
+
+// webReadPolicy names the web role's read filter on the inbox.
+const webReadPolicy = "gordon_web_reads_own_commands"
+
+// webReadCondition is the rows of the inbox the web role reads: the
+// commands it stored (the web command header, neither a synthetic nor an
+// agent's), never a webhook's, the worker's or an agent's row.
+var webReadCondition = "source = '" + string(event.SourceCommand) + "' AND headers ? '" + event.WebCommandHeader +
+	"' AND NOT headers ? '" + SyntheticHeader + "' AND NOT headers ? '" + event.AgentCommandHeader + "'"
 
 // webInsertCondition is the web role's insert check on the inbox
 // (AcceptWebCommand), which a column grant cannot express: only a command

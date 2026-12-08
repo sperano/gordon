@@ -107,7 +107,8 @@
 		proposal = undefined;
 	}
 
-	// Asks what became of each command still to be decided.
+	// Asks what became of each command still to be decided, while the page is
+	// visible and for RELATION_POLL_LIMIT_MS at most.
 	$effect(() => {
 		if (!api || deciding === '') {
 			return;
@@ -117,7 +118,15 @@
 			return { task, key };
 		});
 		const read = api.outcome;
+		const until = Date.now() + RELATION_POLL_LIMIT_MS;
 		const timer = setInterval(() => {
+			if (Date.now() >= until) {
+				clearInterval(timer);
+				return;
+			}
+			if (document.visibilityState === 'hidden') {
+				return;
+			}
 			for (const w of waiting) {
 				read(w.task, w.key).then(
 					(o) => {

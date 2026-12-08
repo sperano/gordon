@@ -188,7 +188,9 @@ func TestGraphQLBoundsComplexity(t *testing.T) {
 	// runStreams add the rows they can read: the limit (200 by default),
 	// 400, 2800, the limit (500 by default) and 100, cost 200 (streams and
 	// usage), projectSettings 3 and apiTokens 100; a mutation counts
-	// graph.CommandCost.
+	// graph.CommandCost; newTaskOptions adds a settings row per project (1
+	// here), parseQuickAdd also the relations a line may set, agentSubtasks
+	// three rows per proposal it can hold.
 	cases := []struct {
 		name, query string
 		complexity  int
@@ -217,6 +219,11 @@ func TestGraphQLBoundsComplexity(t *testing.T) {
 		{"onboardings", "mutation " + aliased(5, `onboardProject(key: "k", project: {name: "courge"}) { project }`), 5005},
 		{"token mints", "mutation " + aliased(5, `mintApiToken(name: "laptop") { secret }`), 5005},
 		{"token revocations", "mutation " + aliased(5, `revokeApiToken(id: 1) { id }`), 5005},
+		{"new task options", aliased(1800, `newTaskOptions { project }`), 5400},
+		{"quick adds", aliased(280, `parseQuickAdd(line: "T") { ok }`), 5320},
+		{"agent subtasks", aliased(100, `task(id: 1) { agentSubtasks { proposals { id } } }`), 7600},
+		{"approved subtasks", "mutation " + aliased(5, `approveSubtasks(id: 1, key: "k", proposals: [1]) { task }`), 5005},
+		{"rejected subtasks", "mutation " + aliased(5, `rejectSubtasks(id: 1, key: "k", proposals: [1]) { task }`), 5005},
 	}
 	for _, c := range cases {
 		s := &graphtest.Store{Views: []store.TaskView{taskView(1, store.StatusRunning)}}

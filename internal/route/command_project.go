@@ -112,9 +112,9 @@ func (r Router) NewTask(proj profile.Project, d ProjectDefaults, n event.Command
 }
 
 // newTaskAgent is the task's agent and effort: the command's, else the
-// project's default agent (the configuration's without settings) and,
-// for that agent only, its default effort: another agent's effort is
-// its own.
+// project's default agent, else its auto_assign_variant, else the
+// configuration's default_variant; and, for the project's default agent
+// only, its default effort: another agent's effort is its own.
 func (r Router) newTaskAgent(proj profile.Project, d ProjectDefaults, n event.CommandNewTask) (agent, effort string) {
 	fallback := d.Agent
 	if fallback == "" {

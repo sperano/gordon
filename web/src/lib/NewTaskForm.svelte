@@ -123,9 +123,10 @@
 		const sending = step.send;
 		held = sending;
 		busy = true;
+		const sent = $state.snapshot(draft);
 		try {
-			const receipt = await create($state.snapshot(draft), sending.key, send);
-			stored(sending.key, send, receipt.duplicate);
+			const receipt = await create(sent, sending.key, send);
+			stored(sent, sending.key, send, receipt.duplicate);
 			held = undefined;
 			title.focus();
 		} catch (e) {
@@ -137,15 +138,17 @@
 		}
 	}
 
-	/** The draft was stored under key: say so, follow what becomes of it, and start a new one. */
-	function stored(key: string, send: boolean, duplicate: boolean) {
-		const snapshot = $state.snapshot(draft);
+	/** The draft snapshot was stored under key: say so, follow what becomes of it, and start a new
+	 * one, unless the draft was edited while it was sent: those edits stay. */
+	function stored(snapshot: Draft, key: string, send: boolean, duplicate: boolean) {
 		const project = snapshot.project;
 		stopWatch?.();
 		notice = { title: snapshot.title.trim(), project, send, duplicate, outcome: { state: 'waiting' }, draft: snapshot, key };
 		error = undefined;
 		oncreated?.(project, { key, title: snapshot.title.trim(), branch: isBranch(snapshot) });
-		draft = emptyDraft(options, project);
+		if (JSON.stringify($state.snapshot(draft)) === JSON.stringify(snapshot)) {
+			draft = emptyDraft(options, project);
+		}
 		const read = outcome;
 		if (read) {
 			stopWatch = watchCreate(

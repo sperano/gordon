@@ -1,12 +1,13 @@
 // The reply box's relation picker: # at the start of a word opens it, a
 // pick sends the relation at once, and without a pick the # is text.
+import { SEARCH_DEBOUNCE_MS } from './newtask';
 import { act, fireEvent, render, screen } from '@testing-library/svelte';
 import { describe, expect, it, vi } from 'vitest';
 import { TASKS } from './newtask.fixture';
 import ReplyBox from './ReplyBox.svelte';
 
 async function settle() {
-	await act(() => new Promise((r) => setTimeout(r, 0)));
+	await act(() => new Promise((r) => setTimeout(r, SEARCH_DEBOUNCE_MS)));
 }
 
 function setup(withRelate = true) {

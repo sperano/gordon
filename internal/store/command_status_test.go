@@ -125,3 +125,33 @@ func TestOtherActionsNoteNothing(t *testing.T) {
 		t.Fatalf("ActionFailed again = %v, want ErrLeaseLost", err)
 	}
 }
+
+// TestWebRoleReadsOnlyItsOwnCommands: the web role reads no other row's
+// status, not even under a web-looking key: a webhook's, a command a
+// worker queued (synthetic) or an agent's.
+func TestWebRoleReadsOnlyItsOwnCommands(t *testing.T) {
+	owner, web, _ := webStore(t)
+	others := map[string]map[string]string{
+		"command/task/101/web-synthetic": {event.WebCommandHeader: "1", store.SyntheticHeader: "start"},
+		"command/task/101/web-agent":     {event.WebCommandHeader: "1", event.AgentCommandHeader: "mcp"},
+		"command/task/101/web-unmarked":  {"X-Test": "1"},
+	}
+	for key, headers := range others {
+		d := delivery(key)
+		d.Source, d.Headers = event.SourceCommand, headers
+		if _, _, err := owner.Accept(ctx, d); err != nil {
+			t.Fatal(err)
+		}
+	}
+	accept(t, owner, "vikunja-hook")
+	for _, key := range []string{"command/task/101/web-synthetic", "command/task/101/web-agent",
+		"command/task/101/web-unmarked", "vikunja-hook"} {
+		if st, ok, err := web.CommandStatus(ctx, key); err != nil || ok {
+			t.Errorf("CommandStatus(%s) = %+v, %v, %v; want no row", key, st, ok, err)
+		}
+	}
+	storeWebCommand(t, owner, web, webCommand(event.CommandClose, "own"))
+	if st := webStatus(t, web, "command/task/101/web-own"); st != (store.CommandStatus{State: store.InboxPending}) {
+		t.Fatalf("own command: %+v, want pending", st)
+	}
+}

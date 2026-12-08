@@ -90,20 +90,20 @@ func (e *Executor) newTaskApplied(ctx context.Context, a action.Action) (bool, e
 		return false, err
 	}
 	t, err := e.W.Task(ctx, id)
-	if err != nil || t.Done {
-		return err == nil, err
+	if err != nil {
+		return false, err
 	}
 	if linked, err := e.proposalLinked(ctx, p, a.Value, id); err != nil || !linked {
 		return false, err
 	}
-	if !vikunjaSetUp(t, p.spec) {
+	if !t.Done && !vikunjaSetUp(t, p.spec) {
 		return false, nil
 	}
 	if stamped, err := e.newTaskStamped(ctx, t.ID, p.spec); err != nil || !stamped {
 		return false, err
 	}
-	if recorded, err := e.branchRecorded(ctx, a, p.spec); err != nil || !recorded {
-		return false, err
+	if recorded, err := e.branchRecorded(ctx, a, p.spec); err != nil || !recorded || t.Done {
+		return recorded, err
 	}
 	return e.firstMessageQueued(ctx, t.ID, p.spec)
 }
@@ -222,7 +222,9 @@ func (e *Executor) newTaskRefs(ctx context.Context, p newTaskPlan) (newTaskRefs,
 // its labels, its relations, its row's stamp, its branch in its parent's
 // thread and its first message.
 // Every step reads before it writes, so a retry repeats none; a task
-// done meanwhile is left alone.
+// done meanwhile (between a failed attempt and its retry) is still
+// linked to its proposal, stamped and recorded in its parent's thread,
+// but neither set up in Vikunja nor sent its first message.
 func (e *Executor) createNewTask(ctx context.Context, a action.Action) error {
 	p, err := e.newTaskPlanOf(ctx, a)
 	if err != nil || p == nil {
@@ -237,24 +239,36 @@ func (e *Executor) createNewTask(ctx context.Context, a action.Action) error {
 		return err
 	}
 	t, err := e.W.Task(ctx, id)
-	if err != nil || t.Done {
+	if err != nil {
 		return err
 	}
-	if p.spec.Proposal {
+	if p.spec.Proposal && !t.Done {
 		if closed, err := e.linkProposal(ctx, p.project, a.Value, t); err != nil || closed {
 			return err
 		}
+	} else if p.spec.Proposal {
+		if _, err := e.Proposals.LinkProposal(ctx, a.Value, t.ID, p.project); err != nil {
+			return fmt.Errorf("linking agent subtask %s: %w", a.Value, err)
+		}
 	}
-	if err := e.setUpNewTask(ctx, t, p.spec, refs); err != nil {
+	if !t.Done {
+		if err := e.setUpNewTask(ctx, t, p.spec, refs); err != nil {
+			return err
+		}
+	}
+	return e.recordNewTask(ctx, a, t, p.spec)
+}
+
+// recordNewTask stamps the created task's row and records it in its
+// parent's thread, then queues its first message unless it is done.
+func (e *Executor) recordNewTask(ctx context.Context, a action.Action, t Task, spec route.NewTaskSpec) error {
+	if err := e.stampNewTask(ctx, t.ID, spec); err != nil {
 		return err
 	}
-	if err := e.stampNewTask(ctx, t.ID, p.spec); err != nil {
+	if err := e.recordBranch(ctx, a, t.ID, spec); err != nil || t.Done {
 		return err
 	}
-	if err := e.recordBranch(ctx, a, t.ID, p.spec); err != nil {
-		return err
-	}
-	return e.queueFirstMessage(ctx, t.ID, p.spec)
+	return e.queueFirstMessage(ctx, t.ID, spec)
 }
 
 // newTaskPlanOf is the action's plan, nil for an agent's subtask the

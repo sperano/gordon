@@ -1,10 +1,13 @@
 package graph_test
 
 import (
+	"encoding/json"
 	"errors"
+	"fmt"
 	"testing"
 
 	"github.com/sperano/gordon/internal/event"
+	"github.com/sperano/gordon/internal/store"
 )
 
 const quickAddFields = `line title project agent mode effort local manualSteps ok problems
@@ -83,17 +86,46 @@ func TestParseQuickAddOfAProjectWithoutAnAgent(t *testing.T) {
 	wantData(t, a, `{"parseQuickAdd":{"agent":null,"ok":false,"problems":["no agent \"retired\""]}}`)
 }
 
+// TestParseQuickAddCapsItsRelations: the relation past
+// event.MaxNewTaskRelations is a chip error and is not read.
 func TestParseQuickAddCapsItsRelations(t *testing.T) {
 	s := settingsStore()
 	line := "T"
-	for range event.MaxNewTaskRelations + 1 {
-		line += " #1"
+	for id := int64(1); id <= event.MaxNewTaskRelations+1; id++ {
+		if id > int64(len(s.Views)) {
+			s.Views = append(s.Views, view(id, store.StatusBacklog, 0))
+		}
+		line += fmt.Sprintf(" #%d", id)
 	}
-	// The parser refuses a task related twice before the cap is reached.
-	a := run(t, s, `{ parseQuickAdd(line: "`+line+`", project: "gordon") { ok relations { task } } }`)
-	wantData(t, a, `{"parseQuickAdd":{"ok":false,"relations":[{"task":"1"}]}}`)
-	if s.Reads["TaskView"] != 1 {
-		t.Fatalf("TaskView read %d times, want once", s.Reads["TaskView"])
+	a := run(t, s, `{ parseQuickAdd(line: "`+line+`", project: "gordon") { ok relations { task } chips { kind error } } }`)
+	var data struct {
+		ParseQuickAdd struct {
+			OK        bool
+			Relations []struct{ Task string }
+			Chips     []struct {
+				Kind  string
+				Error *string
+			}
+		}
+	}
+	if err := json.Unmarshal(a.Data, &data); err != nil {
+		t.Fatal(err)
+	}
+	got := data.ParseQuickAdd
+	if got.OK || len(got.Relations) != event.MaxNewTaskRelations || len(got.Chips) != event.MaxNewTaskRelations+1 {
+		t.Fatalf("answer %s: want not ok, %d relations, %d chips", a.Data, event.MaxNewTaskRelations, event.MaxNewTaskRelations+1)
+	}
+	want := fmt.Sprintf("a new task takes at most %d relations", event.MaxNewTaskRelations)
+	for i, c := range got.Chips {
+		if i < event.MaxNewTaskRelations && c.Error != nil {
+			t.Errorf("chip %d error %q, want none", i, *c.Error)
+		}
+		if i == event.MaxNewTaskRelations && (c.Error == nil || *c.Error != want) {
+			t.Errorf("last chip error %v, want %q", c.Error, want)
+		}
+	}
+	if n := s.Reads["TaskView"]; n != event.MaxNewTaskRelations {
+		t.Fatalf("TaskView read %d times, want %d: the extra relation is not read", n, event.MaxNewTaskRelations)
 	}
 }
 

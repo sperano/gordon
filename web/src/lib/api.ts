@@ -77,7 +77,8 @@ async function read<T>(fetchFn: Fetch, query: string, variables: Record<string, 
 		answer = undefined;
 	}
 	if (answer?.errors?.length) {
-		const refused = answer.errors.every((e) => e.message !== DATABASE_UNAVAILABLE);
+		// An HTTP error never proves nothing was stored: only a 2xx answer's errors can.
+		const refused = res.ok && answer.errors.every((e) => e.message !== DATABASE_UNAVAILABLE);
 		throw new ApiError(answer.errors.map((e) => e.message).join('; '), refused);
 	}
 	if (!res.ok) {

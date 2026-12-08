@@ -3,12 +3,12 @@ import { afterEach, describe, expect, it, vi } from 'vitest';
 import { ApiError } from './api';
 import type { Outcome } from './commands';
 import NewTaskForm from './NewTaskForm.svelte';
-import { emptyDraft, MAX_RELATIONS, type Draft } from './newtask';
+import { emptyDraft, MAX_RELATIONS, SEARCH_DEBOUNCE_MS, type Draft } from './newtask';
 import { CREATE_POLL_MS } from './newtaskoutcome';
 import { fakeApi, keys, OPTIONS } from './newtask.fixture';
 
 async function settle() {
-	await act(() => new Promise((r) => setTimeout(r, 0)));
+	await act(() => new Promise((r) => setTimeout(r, SEARCH_DEBOUNCE_MS)));
 }
 
 function mount(initial: Draft = emptyDraft(OPTIONS, 'gordon'), notCarried: string[] = [], outcome?: (project: string, key: string) => Promise<Outcome>) {
@@ -324,5 +324,28 @@ describe('NewTaskForm key and outcome', () => {
 		expect(screen.getByRole('status').textContent).toContain('“Fix it” was created in gordon: its first message follows.');
 		await act(() => vi.advanceTimersByTimeAsync(CREATE_POLL_MS * 2));
 		expect(outcome).toHaveBeenCalledTimes(2);
+	});
+
+	it('keeps the draft the owner edited while it was sent, and says the task that was sent', async () => {
+		vi.useFakeTimers();
+		const outcome = vi.fn(async (): Promise<Outcome> => ({ state: 'refused', unchanged: false, reason: 'unknown-agent' }));
+		const { api } = mount(emptyDraft(OPTIONS, 'gordon'), [], outcome);
+		let release: () => void = () => {};
+		api.create.mockImplementationOnce(
+			(draft) =>
+				new Promise((resolve) => {
+					release = () => resolve({ project: draft.project, command: 'create-task', duplicate: false });
+				})
+		);
+		await fireEvent.input(field('Title'), { target: { value: 'Fix it' } });
+		await fireEvent.click(screen.getByRole('button', { name: 'Save for later' }));
+		await fireEvent.input(field('Title'), { target: { value: 'Fix it now' } });
+		release();
+		await act(() => vi.advanceTimersByTimeAsync(0));
+		expect(field('Title').value).toBe('Fix it now');
+		expect(screen.getByRole('status').textContent).toContain('“Fix it” is on its way to gordon');
+		await act(() => vi.advanceTimersByTimeAsync(CREATE_POLL_MS));
+		await fireEvent.click(within(screen.getByRole('alert')).getByRole('button', { name: 'Edit it again' }));
+		expect(field('Title').value).toBe('Fix it');
 	});
 });
