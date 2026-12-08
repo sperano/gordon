@@ -9,9 +9,10 @@ first argument. Nothing here is deployed by this repository.
 | Mode | Runs as | Database role | Secrets | Kubernetes rights |
 |---|---|---|---|---|
 | `gordon migrate` | Job or init container, before each rollout | schema owner (DDL) | owner URL | none |
+| `gordon import-vikunja` | a one-off Job (or the owner's shell), before Vikunja is switched off; see "Vikunja import" | schema owner (it writes the import's tables, which no runtime role writes) | owner URL, the worker's Vikunja read token | none |
 | `gordon receiver` | Deployment behind the webhook ingress | receiver: `INSERT` on `inbox`, `SELECT (id, delivery_key)` on `inbox`, `SELECT` on `schema_migrations` and `schema_migrations_v2`, `SELECT` and `UPDATE` of a project's defaults and `updated_by` (never `project` or `created_at`) on `project_settings`, `SELECT` of `id`, `vikunja_id` and the status fields (`project`, `title`, `status`, `mode`, `agent`, `effort`, `flag_local`, `flag_manual_steps`) on `tasks` (the `/v2/` transcript, status and commands) and `SELECT` on `transcript_entries` (the `/v2/` transcript); a `/v2/` command is an `inbox` row of source `command` | receiver URL, webhook keys, the routing file (the `/v2/` owner and settings checks) | none (no ServiceAccount token: `automountServiceAccountToken: false`) |
 | `gordon worker` | Deployment, no ingress (the agent MCP listener, when on, is reached in-cluster) | worker: `SELECT, INSERT` on `decisions`, `requests`, `runs`, `actions`, `run_completions`, `doing_entries`, `tasks`, `task_relations`, `project_settings` (the seed; never updated), `task_pull_requests` and `transcript_entries` (never updated: the transcript triggers on `runs`, `tasks` and `task_relations` insert as the worker too), `notice_posts`, `pull_request_files` (an agent pull request's state and changed files; every column but its key updated), `agent_subtasks` and `subtask_wakes` (an agent's subtasks and its wake requests: "Agent subtasks"; a proposal's `state`, `subtask`, `decided_by`, `decided_at` and `failure`, a wake's `state`, `members`, `requests`, `results`, `updated_at`, `fired_at` and `tried_at` updated (a task's status write cancels its wake through a trigger, as the worker), never their parent, key or blockers, nothing deleted), and `UPDATE` of their mutable columns only (a request's outcome and `executed`, a run's state, rerun fields, built Task and observed Task (`task_exists`, `task_uid`, `phase`, `observed_at`), an action's queue columns, a task's Doing state (`entry`, `in_doing`, `updated_at`), a task row's fields (never `id`, `vikunja_id` or `created_at`), a notice record's comment and attempt (never its `key` or `target`); nothing on `decisions` and `run_completions`; `internal/store/grants.go` lists the exact columns); on `inbox` `SELECT`, `UPDATE` of its queue columns and `body`, and `INSERT` of its own synthetic deliveries (requeues, the GitHub reconciliations, its own start commands and agent commands: `source, delivery_key, request_key, kind, scope, headers, body`, never `body_digest`; and the agent commands its MCP server accepts; a row policy refuses any row but `source` `vikunja`, `github` or `command` with the `X-Gordon-Synthetic` header, or `command` with the `X-Gordon-Agent-Command` header and without the synthetic one, whose body's command is an agent command: never the owner's `approve-subtasks` or `reject-subtasks`, nor Gordon's own `wake`); `SELECT, INSERT, DELETE` on `run_streams`, `run_attempts` and `run_events` (the run events: "Run events") with `UPDATE` of a stream's position, state, counts and lease and of an attempt's `body` only (never a stream's `task_uid`, `run_name`, `vikunja_id` or `created_at`, nor an event); `SELECT, INSERT, DELETE` on `agent_sessions` with `UPDATE` of a session's file (`session_id`, `body`, `bytes`, `sha256`, `updated_at`) only (never its `task_uid`, `vikunja_id`, `run_name` or `created_at`; "Agent session store"); `DELETE` on `task_relations` (a relation removed in Vikunja) and `post_merge_steps` (declared steps a new declaration replaces) only, no DDL; a role distinct from the receiver's (`migrate` refuses one role for both) | worker URL, Vikunja read and write tokens, the GitHub App's keys, the ntfy token, the MCP signing key | `get`, `list`, `create` and `delete` (drag-cancel, superseded reviews) on `kelos.dev` `tasks` in `kelos-agents`; once a project has an `ask_session` (see "Ask lane"), also `get` and `patch` on `kelos.dev` `sessions` and `get` and `create` on `pods/exec` there; with `GORDON_RUN_EVENTS=on` (see "Run events"), also `get` on `batch` `jobs`, `get` and `list` on `pods` and `get` on `pods/log` there; nothing else (no Secrets, no other pod access) |
-| `gordon web` | Deployment behind the owner's ingress and its forward auth (the API answers only the owner the forward auth names; see "Web API"), and, with `GORDON_API_LISTEN_ADDR`, a second route without forward auth to its token listener alone (see "API tokens") | web (only with `GORDON_DATABASE_URL_FILE`): `SELECT` on `schema_migrations` and `schema_migrations_v2`, `tasks`, `task_relations`, `task_pull_requests`, `pull_request_files`, `transcript_entries`, `project_settings` (a new task's defaults, the slots and the settings page), `agent_subtasks` and `subtask_wakes` (the parent page's proposals and wake), `run_streams`, `run_attempts` and `run_events`, and `SELECT` of `name`, `family`, `project`, `identity`, `state`, `phase`, `generation`, `created_at` and `updated_at` on `runs`; `INSERT` of `source`, `delivery_key`, `request_key`, `kind`, `scope`, `headers` and `body` on `inbox` and `SELECT` of its `id`, `delivery_key`, `state` and `last_error` (how far a command it stored got: `commandOutcome`, `createTaskOutcome`; never its body or headers) of its own command rows only (a row policy hides every webhook, synthetic and agent row from it), a row policy admitting only the web app's commands, the owner's commands and `create-task`, never an agent's (see "Web API"); `UPDATE` of a project's defaults and `updated_by` on `project_settings` (the receiver's columns: the settings page; never `project` or `created_at`, no insert or delete); `SELECT` on `api_tokens`, `INSERT` of its `owner`, `name`, `token_hash` and `expires_at` and `UPDATE` of its `last_used_at` and `revoked_at` (no delete; no other role may touch the table); nothing else (no stored body, no other write); a role distinct from the receiver's and the worker's | its database URL, when the API is on | none (`automountServiceAccountToken: false`) |
+| `gordon web` | Deployment behind the owner's ingress and its forward auth (the API answers only the owner the forward auth names; see "Web API"), and, with `GORDON_API_LISTEN_ADDR`, a second route without forward auth to its token listener alone (see "API tokens") | web (only with `GORDON_DATABASE_URL_FILE`): `SELECT` on `schema_migrations` and `schema_migrations_v2`, `tasks`, `task_relations`, `task_pull_requests`, `pull_request_files`, `transcript_entries`, `project_settings` (a new task's defaults, the slots and the settings page), `agent_subtasks` and `subtask_wakes` (the parent page's proposals and wake), `run_streams`, `run_attempts`, `run_events`, `task_attachments` and `task_attachment_chunks`, and `SELECT` of `name`, `family`, `project`, `identity`, `state`, `phase`, `generation`, `created_at` and `updated_at` on `runs`; `INSERT` of `source`, `delivery_key`, `request_key`, `kind`, `scope`, `headers` and `body` on `inbox` and `SELECT` of its `id`, `delivery_key`, `state` and `last_error` (how far a command it stored got: `commandOutcome`, `createTaskOutcome`; never its body or headers) of its own command rows only (a row policy hides every webhook, synthetic and agent row from it), a row policy admitting only the web app's commands, the owner's commands and `create-task`, never an agent's (see "Web API"); `UPDATE` of a project's defaults and `updated_by` on `project_settings` (the receiver's columns: the settings page; never `project` or `created_at`, no insert or delete); `SELECT` on `api_tokens`, `INSERT` of its `owner`, `name`, `token_hash` and `expires_at` and `UPDATE` of its `last_used_at` and `revoked_at` (no delete; no other role may touch the table); nothing else (no stored body, no other write); a role distinct from the receiver's and the worker's | its database URL, when the API is on | none (`automountServiceAccountToken: false`) |
 
 `gordon migrate` grants the receiver, worker and web roles (`GORDON_RECEIVER_ROLE`,
 `GORDON_WORKER_ROLE`, `GORDON_WEB_ROLE`) at every run, revoking first every right a role holds on Gordon's tables, so a role moved
@@ -46,6 +47,15 @@ Every mode:
 | `GORDON_LOG_LEVEL` | `info` | `debug`, `info`, `warn`, `error` |
 
 `migrate`: `GORDON_RECEIVER_ROLE`, `GORDON_WORKER_ROLE`, `GORDON_WEB_ROLE` (optional; empty grants nothing; any two equal are refused).
+
+`import-vikunja` (see "Vikunja import"): `GORDON_DATABASE_URL_FILE` the
+schema owner's URL (as `migrate`'s), `GORDON_VIKUNJA_URL` and
+`GORDON_VIKUNJA_TOKEN_FILE` (required: the worker's read token),
+`GORDON_ROUTING_CONFIG_FILE` (the worker's routing file: which projects
+are routed and how a task's row is derived), `GORDON_UPSTREAM_TIMEOUT`
+(default `2m`: one Vikunja read, an attachment's download included),
+`GORDON_RETRY_BASE` and `GORDON_RETRY_MAX` (the worker's backoff, between
+at most five tries of a read that failed for a transient reason).
 
 `web` serves the web app embedded in the image (`internal/web`):
 
@@ -1071,13 +1081,19 @@ complete, ref the Session's name), recorded when its turn ends (see "Ask
 lane"). Only
 configured projects and repositories get entries; a resend
 of a comment adds nothing. Entries keep their bodies (body retention does
-not reach them) and start with the deployment: earlier history is not
-backfilled. With a personal access token an agent posts on GitHub as the
+not reach them) and start with the deployment; the Vikunja import
+("Vikunja import") adds the history before it: each task's creation and
+comments, under the same keys, so neither path duplicates the other. With a personal access token an agent posts on GitHub as the
 owner, so its replies read as `owner_message`.
 
 `GET /v2/tasks/{id}/transcript?after=<entry id>&limit=<n>` reads a task's
-entries by its Gordon id, in recording order (id; `at` is the delivery's
-received time, so it can run backwards):
+entries by its Gordon id, in transcript order: the entries the import
+recorded older than every live entry (`historical`) first, by `at`
+(then id), then the others in recording order (id; `at` is the
+delivery's received time, so it can run backwards). The cursor `after`
+is an entry id; an id that is no entry at all stands among the live
+entries, and any entry's id (another task's too) stands where that
+entry reads:
 `{"task_id","vikunja_task_id","entries":[{"id","at","source","kind",
 "author","detail","ref","body"}],"next"}`, where an empty `author`,
 `detail`, `ref` or `body` is left out, at most `limit` (default 200, 1 to
@@ -1343,6 +1359,26 @@ server do not change.
   the project of a line without a `+project`. The web
   role's row policy (`gordon_web_commands_only`) refuses any other inbox
   row: an agent's command, a chain step, another key, header or kind.
+- **Imported tasks**: `Task.archived` and `TaskSummary.archived` (read
+  only: the worker refuses every command on it but a cancel of a live
+  run, see "Vikunja import"),
+  `Task.description` (the description the import read; `null` before
+  it), `Task.attachments` (`url` `/api/attachments/<id>` when the content
+  is stored, else `missing` `too_large` or `not_found`) and
+  `taskByVikunjaId(vikunjaId)`, the Gordon task of a former Vikunja id
+  (`null` when none): the web app's `/vikunja/tasks/<id>` resolves an
+  old Vikunja link with it.
+- **`GET /api/attachments/{id}`** (and `HEAD`): an imported attachment's
+  content, streamed from its chunks with its `Content-Length`. A PNG,
+  JPEG, GIF or WebP is served inline under its type (a body's embedded
+  image); anything else as `application/octet-stream` with
+  `Content-Disposition: attachment`, whatever Vikunja called it (no SVG
+  inline). A served attachment carries `Content-Security-Policy:
+  default-src 'none'; sandbox` and `Cache-Control: private,
+  max-age=86400, immutable` (stored content never changes). 400 a bad
+  id, 404 no stored content, 405 another method, 503 when the read fails
+  or eight API requests are in flight; these errors carry `Cache-Control:
+  no-store`.
 - **`GET /api/tasks/{id}/events`**: a `text/event-stream` of one task.
   It opens with `retry: 3000`, then `event: task` (the task's
   `TaskSummary`, as the schema names its fields), then each transcript
@@ -1446,7 +1482,7 @@ off: …`).
   type without it.
 - **A token** is `gordon_pat_` and 43 base64url characters (256 random
   bits), shown once in `mintApiToken`'s answer. `api_tokens` (v2
-  migration `0015`) stores its SHA-256 digest only, its owner (the
+  migration `0016`) stores its SHA-256 digest only, its owner (the
   forward auth's username), its name (1 to 100 bytes, unique among the
   owner's live tokens, neither revoked nor expired, so a retried mint
   whose answer was lost is refused rather than leaving an unseen token;
@@ -1539,6 +1575,207 @@ management; there are no scoped or read-only tokens. Both listeners
 share one API, so its bounds too (8 GraphQL requests and 16 event
 streams at once): native clients can take the slots the web app needs,
 and the other way round.
+
+## Vikunja import
+
+`gordon import-vikunja` copies Vikunja's tasks into Gordon before Vikunja
+is switched off, and proves the copy complete. It only sends Vikunja
+`GET`s, and runs as the schema owner (its tables are written by no
+runtime role) after `gordon migrate`.
+
+```sh
+gordon import-vikunja                       # dry run: what a write would do; writes nothing
+gordon import-vikunja --write               # import; non-zero when a task failed or conflicts
+gordon import-vikunja --verify              # compare; non-zero on any difference
+gordon import-vikunja --write --verify      # both, the verify after the write
+```
+
+Other flags: `--unrouted=report|archive` (default `report`),
+`--project=<name>` (repeatable: only these routed projects; the projects
+Gordon does not route are then not listed), `--max-attachment-bytes=<n>`
+(default 64 MiB), `--empty-archived-project=<Vikunja project id>`
+(repeatable: an archived project the owner knows is empty, below),
+`--accept-missing-attachments` (a verify passes with attachments
+recorded without content, below), `--accept-held` (a verify passes with
+tasks left unarchived because at work, below), `--unarchive=<Vikunja task
+id>` (below). The
+report goes to stdout, one block per project
+(Vikunja project and task ids, whether Vikunja lists it archived, any
+doubt about its task listing, counts: new, present and changed tasks,
+comments, attachments and relations; relations removed in Vikunja, to
+tasks left out, of kinds Gordon cannot model; attachments without
+content and why; attachment links to nothing imported; comments only in
+Gordon; a verify's SHA-256 digest of every expected body; then each
+difference, conflict and failure by task id), and never quotes a body;
+logs go to stderr.
+
+- **What**: every task of every routed project, open and done, read
+  through the project's own listing (`GET /projects/<id>/tasks`, no view:
+  no saved filter, no bucket, no done filter, by id, every page), which
+  admits an archived project. Its row and relations
+  are derived as the task sync derives them (an existing row keeps its
+  status, a new open one starts in the backlog); its description goes in
+  `tasks.description`; its creation (`task_created`) and comments
+  (`owner_message`, `notice`, `agent_reply`, `comment`, as the live path
+  classifies them) are transcript entries under the live path's keys, at
+  their Vikunja times; its attachments are copied (below); the task
+  object as the project's listing answered it (a single read adds the
+  reader's subscription, which no listing has) is kept in
+  `vikunja_imports.snapshot`
+  (labels, dates, buckets, relation kinds without a Gordon kind:
+  nothing is lost). A comment edited in Vikunja since gets its new body;
+  a task's creation entry keeps the description it was created with.
+- **Archived**: a task done in Vikunja is closed (done, or won't do with
+  the `Won't Do` label) and archived (`tasks.archived_at`): read-only.
+  The worker refuses every command on an archived task but a `cancel`
+  of a run still live on it (below) (`task-archived`: `/v2/` and web
+  commands, agent MCP commands, one-word `/gordon` comments), and a `set-relation`, added or removed, whose other task is
+  archived (Vikunja writes a relation on both tasks); a `create-task`
+  names no task, so it is decided as before unless one of its new task's
+  relations names an archived task (refused `task-archived`). A
+  chain never starts an archived subtask. One whose row is closed (done
+  or won't do) is finished, and as a blocker done; one whose row is open
+  (an open task of a project Gordon does not route, archived with
+  `--unrouted=archive`) is not: it holds the chain (no completion, no
+  nested chain marked done) and blocks the subtasks it blocks, and the
+  chain waits on the owner (reason `subtask-archived-open`, status
+  waiting on you) until it is closed or unarchived. An archived parent's
+  chain does not step.
+  The task sync leaves it out of the open rows it reconciles,
+  and the web app shows it read-only. Vikunja deliveries are still
+  recorded: a task the sync lists open again (reopened in Vikunja) is
+  unarchived. A `cancel` of an archived task with a run still live stops
+  that run (nothing else is allowed on it).
+- **Never archived while at work**: a task the import would archive is
+  left live while it has a run not finished, its row is queued, running
+  or in review, or Vikunja shows its pull request open (the
+  `policy.pr_open_label`); the check is made again inside the task's
+  write transaction. Every run lists it (`held: task <id>: not archived:
+  <why>`, total `tasks left unarchived (at work)`); a verify with any is
+  non-zero unless `--accept-held` accepts them. The next write after the
+  work ends archives it.
+- **Unarchiving**: once Vikunja is off nothing reopens a task, so the
+  owner's way back is `gordon import-vikunja --unarchive=<Vikunja task
+  id>` (repeatable; it reads nothing from Vikunja and runs nothing else):
+  the row is live again and recorded (`vikunja_imports.unarchived_at`) so
+  a later import never archives it again.
+- **Projects Gordon does not route** (`GET /projects`, archived ones
+  included): counted and listed (`report`), or imported archived
+  (`archive`) under the project name `archive:<Vikunja title>`
+  (`archive:<title> (vikunja <id>)` when two such projects share a
+  title). Vikunja's pseudo-projects (Favorites, saved filters: ids below
+  1) are no projects: skipped, each reported (`skipped ...`). A failed
+  project listing is a difference.
+- **Archived projects and the listing cross-check**: Vikunja's global
+  task listing (`GET /tasks?filter=...`) hides the tasks of archived
+  projects (v2.7.1 resolves its projects without the archived ones), so
+  the import never lists a project's tasks through it. For a project
+  Vikunja lists as not archived, the global listing (open, then done)
+  is read too and must name the same tasks as the project's own; any
+  task in one and not the other is a doubt (`listing:` in the report).
+  An archived project has no second listing: the report says
+  `ARCHIVED in Vikunja`, and one that lists no task (or a routed project
+  Vikunja's project listing did not name) is a doubt unless the owner
+  names it with `--empty-archived-project=<id>` after checking it in
+  Vikunja. Every doubt fails a write and a verify (non-zero).
+- **Attachment listing**: a task's attachments are listed page by page
+  until an empty page or one with nothing new (never a short page: the
+  server's page size may be under 50), each once. Vikunja orders those
+  pages by nothing, so a listing can miss one: the import also reads
+  Vikunja's count (the `x-pagination-total-pages` header of a listing
+  one a page) and lists again, merging, up to 3 times until the count is
+  met; without the header it lists again until two listings agree. A
+  count never met, or listings that never agree, is a doubt (`listing:`):
+  it fails a write and a verify. (Without the header, a miss every
+  listing repeats cannot be seen.)
+- **Attachments**: the metadata of each (`task_attachments`: name, type,
+  size, time, author, the Vikunja path it was read from), and its content
+  streamed into 1 MiB chunks (`task_attachment_chunks`, stored
+  uncompressed out of line) with its SHA-256, up to the cap; one larger is
+  recorded `too_large`, one Vikunja answers 404 for `not_found`, both
+  without content. A later write fetches each one without content again
+  (but a `too_large` one Vikunja still lists over the cap: rerun with a
+  larger `--max-attachment-bytes`); its row takes the content in one
+  transaction (a failed download leaves it as it was), and the links to
+  it are rewritten. Every run lists each attachment without content
+  (`warning: without content: task <id>: attachment <id>, <size> bytes:
+  <reason>`) and counts them (`attachments without content: <n>`); a
+  verify with any is non-zero unless `--accept-missing-attachments`
+  accepts them (a write is not failed by them). A Vikunja attachment URL in a description or comment
+  (absolute on the Vikunja API's host or on `policy.vikunja_web_url`'s,
+  or host-relative) is rewritten to `/api/attachments/<id>` once its
+  content is stored; the others keep Vikunja's URL and are counted.
+- **Ids**: a task keeps one Gordon id (`tasks.id`) per Vikunja id
+  (`tasks.vikunja_id`, unique); `taskByVikunjaId` and the web app's
+  `/vikunja/tasks/<id>` resolve an old link. Redirecting old Vikunja
+  links needs, in the deployment, a redirect of
+  `https://<vikunja host>/tasks/<id>` to
+  `https://<gordon host>/vikunja/tasks/<id>` (an `HTTPRoute`
+  `RequestRedirect` on the Vikunja host once Vikunja is off); Vikunja's
+  comment anchors (`#comment-<id>`) and attachment URLs are not
+  redirected.
+- **Idempotent, resumable**: every write is keyed on Vikunja ids (task,
+  comment key, attachment id) and inserts or updates nothing already
+  equal. Each task is read again and written in one transaction holding
+  the task sync's lock, under the task sync's pass lock (a pass that comes meanwhile is
+  skipped, so it never writes a Vikunja snapshot older than the
+  import's); an attachment is one transaction of its own. An interrupted
+  run leaves whole tasks and whole attachments; the next run imports the
+  rest. A task moved to another project or deleted between the listing
+  and its write is reported and left to the next run.
+- **NUL characters**: Postgres refuses NUL in text and jsonb, so the
+  import strips it from a task's title, description, comments, attachment
+  names and from the strings and keys of its snapshot (decoded and
+  encoded again, so an escaped backslash before `u0000`, literal text,
+  is kept); the report counts the tasks touched (`tasks with NUL
+  characters stripped`).
+- **Transcript order**: an imported entry older than every live entry
+  of its task is `historical` and reads first, by time; one imported
+  after a live entry of an earlier time reads after the live ones (the
+  live order is never rewritten). Its subtask relations add no
+  `subtask_event`.
+- **Final run, with Vikunja still**: only each task's own read and write
+  happen under the task sync's pass lock. The project and task listings
+  are separate requests (the project's own listing, then, for the
+  cross-check, the global open and done listings), and comments and
+  attachments are read after the listing, task by task, outside the
+  lock; so the final `--write --verify` must run with Vikunja read-only
+  or idle (no user, no agent, no webhook-driven write) from the start of
+  the write to the end of the verify. Every report prints when its
+  listing ran (`vikunja listed from <UTC> to <UTC>`): compare it with
+  when Vikunja was frozen.
+- **Verify**: the same comparison as the dry run; any difference
+  (missing or different task field, entry, relation or attachment, or a
+  stored snapshot that is not the task object listed now, compared as
+  JSON values: key order, whitespace and number spelling do not count,
+  so an edit of a field Gordon does not model, a priority, a due date,
+  an assignee, a bucket, is a change the next write stores), any
+  conflict (an entry key or attachment Gordon holds on another task) and
+  any failed read is non-zero. Known gaps are reported, not differences.
+- **Token**: the worker's read token, with `tasks.read_all` (both task
+  listings), `tasks.read_one`, `tasks_comments.read_all`,
+  `tasks_attachments.read_all` and `tasks_attachments.read_one`,
+  `projects.read_all` (every project: archived state, project objects,
+  the projects Gordon does not route), and `projects_views.read_all` and
+  `projects_views_buckets.read_all` (each imported project's views and
+  Kanban buckets; without them each project is reported failed).
+- **Projects and comments**: Gordon models no project, so the import
+  keeps, per imported project, its object as Vikunja listed it
+  (description, colour, parent, ...) and its views with each Kanban
+  view's buckets (`vikunja_project_imports`), compared as JSON on every
+  run and replaced by a write. A comment's Vikunja edit time
+  (`updated`) is kept in its entry's `source_updated_at`, compared too.
+- **Not imported**, by design (every report says so): reactions on tasks
+  and comments, time entries, task subscriptions and notifications,
+  project shares, teams, users and link shares, project webhooks and
+  backgrounds, saved filters and favorites, user accounts, settings and
+  API tokens; Vikunja task fields Gordon has no column for are only in
+  the snapshot, and relation kinds other than subtask, parent, blocked,
+  blocking and related are counted and only in the snapshot. A single
+  comment over 8 MiB, or a task with more than 10 000 comments, is
+  reported failed (the import reads every comment page to the end, and a
+  page over 8 MiB again one comment a page, so the size cap holds per
+  comment).
 
 ## Task commands
 
@@ -1743,7 +1980,7 @@ web app's `createTask`) with the task as their parent, each subtask's
 `blocked_by` siblings as Vikunja relations. Bounds: 8 per call, 24 per
 task (`route.MaxAgentSubtasksPerTask`, checked again when the batch is
 recorded), and depth one: an agent subtask creates none. Migration v2
-`0013_agent_subtasks` adds `agent_subtasks` (one row per proposal, keyed
+`0014_agent_subtasks` adds `agent_subtasks` (one row per proposal, keyed
 `t<parent>.<command key>.<position>`, linked to its Vikunja task once
 created) and `subtask_wakes` (at most one pending wake per task).
 

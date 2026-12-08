@@ -1,11 +1,12 @@
 // Package webapi is the web app's API, served by the web mode beside the
 // app on the same origin: the GraphQL API (internal/graph: the reads and
-// the model-free commands) at PathGraphQL and one
-// server-sent event stream per task at PathTaskEvents. Handler trusts the
-// forward auth in front of the mode for the caller's identity
-// (OwnerHeader) and answers only the owner; TokenHandler serves the same
-// routes to native clients on their own listener, authenticated by an
-// API token (tokenauth.go) and never by OwnerHeader.
+// the model-free commands) at PathGraphQL, one server-sent event stream
+// per task at PathTaskEvents and the imported attachments' content at
+// PathAttachment. Handler trusts the forward auth in front of the mode
+// for the caller's identity (OwnerHeader) and answers only the owner;
+// TokenHandler serves the same routes to native clients on their own
+// listener, authenticated by an API token (tokenauth.go) and never by
+// OwnerHeader.
 package webapi
 
 import (
@@ -57,9 +58,12 @@ type Store interface {
 // whose projects a task may be created in and whose agents, efforts and
 // ask lanes a new task's fields are checked against.
 type Config struct {
-	Store   Store
-	Owner   string
-	Routing profile.Config
+	Store Store
+	// Attachments serves the imported attachments' content; nil answers
+	// every one not found.
+	Attachments Attachments
+	Owner       string
+	Routing     profile.Config
 	// OnboardProject is the configured project the new-project form's
 	// onboarding task is created in; "" turns the form off.
 	OnboardProject string
@@ -126,6 +130,7 @@ func (a *API) routes() http.Handler {
 	mux := http.NewServeMux()
 	mux.HandleFunc(PathGraphQL, a.query)
 	mux.HandleFunc(PathTaskEvents, a.taskEvents)
+	mux.HandleFunc(PathAttachment, a.attachment)
 	mux.HandleFunc(Prefix, func(w http.ResponseWriter, _ *http.Request) {
 		writeError(w, http.StatusNotFound, ErrNotFound)
 	})

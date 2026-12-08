@@ -4,14 +4,22 @@
 	import { formatTime } from '../run/lib/format';
 	import StatusBadge from './StatusBadge.svelte';
 	import { graphHref } from './parent';
-	import { threadHref, type RelatedTask, type RunSummary } from './thread';
+	import { attachmentNote } from './attachments';
+	import { threadHref, type Attachment, type RelatedTask, type RunSummary } from './thread';
 
 	let {
 		id,
+		attachments,
 		runs,
 		subtasks,
 		siblings
-	}: { id: string; runs: RunSummary[]; subtasks: RelatedTask[]; siblings: RelatedTask[] } = $props();
+	}: {
+		id: string;
+		attachments: Attachment[];
+		runs: RunSummary[];
+		subtasks: RelatedTask[];
+		siblings: RelatedTask[];
+	} = $props();
 </script>
 
 {#snippet tasks(list: RelatedTask[], empty: string)}
@@ -54,6 +62,23 @@
 			<p class="graph"><a href={graphHref(id)}>Dependency graph</a></p>
 		{/if}
 	</section>
+	{#if attachments.length > 0}
+		<section class="surface" aria-label="Attachments">
+			<h3>Attachments</h3>
+			<ul>
+				{#each attachments as a (a.id)}
+					<li>
+						{#if a.url}
+							<a href={a.url}>{a.fileName}</a>
+						{:else}
+							{a.fileName}
+						{/if}
+						<span class="meta">{attachmentNote(a)}</span>
+					</li>
+				{/each}
+			</ul>
+		</section>
+	{/if}
 	<section class="surface" aria-label="Siblings">
 		<h3>Siblings</h3>
 		{@render tasks(siblings, 'No parent, or no other subtask under it.')}

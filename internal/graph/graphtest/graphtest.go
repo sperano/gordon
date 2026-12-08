@@ -39,6 +39,10 @@ type Store struct {
 	Asks map[string]store.AskActivity
 	// Subtasks are the agent subtasks of each parent, by Vikunja id.
 	Subtasks map[int64]route.AgentSubtasks
+	// Attachments are the imported attachments, by Gordon task id;
+	// Content their content, by attachment id.
+	Attachments map[int64][]store.StoredAttachment
+	Content     map[int64][]byte
 	// Commands are the web commands stored, in order (duplicates once).
 	Commands []event.Command
 	// CommandTokens are the API token ids Commands were sent with, in

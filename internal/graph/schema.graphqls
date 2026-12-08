@@ -54,6 +54,8 @@ type Query {
   creation dead-lettered) with why.
   """
   createTaskOutcome(project: String!, key: String!): CommandOutcome!
+  "The task that mirrors Vikunja task vikunjaId (an old Vikunja link's id); null when Gordon has none."
+  taskByVikunjaId(vikunjaId: Int!): TaskSummary
 }
 
 "What the worker made of a command stored on a task."
@@ -394,6 +396,8 @@ type TaskSummary {
   effort: String
   local: Boolean!
   manualSteps: Boolean!
+  "A task the Vikunja import archived (closed in Vikunja, or of a project Gordon does not route): read-only, every command on it refused."
+  archived: Boolean!
   createdAt: Time!
   updatedAt: Time!
 }
@@ -410,6 +414,7 @@ type Task {
   effort: String
   local: Boolean!
   manualSteps: Boolean!
+  archived: Boolean!
   createdAt: Time!
   updatedAt: Time!
   """
@@ -420,6 +425,10 @@ type Task {
   project has fewer than two ask Sessions.
   """
   messageModes: [MessageMode!]!
+  "The task's description (Vikunja HTML) as the Vikunja import read it; null before an import."
+  description: String
+  "The attachments the Vikunja import copied, oldest first."
+  attachments: [Attachment!]!
   relations: Relations!
   "The agent pull requests linked to the task, highest number first."
   pullRequests: [PullRequest!]!
@@ -822,4 +831,21 @@ type QuickAdd {
   problems: [String!]!
   "The line can be saved as parsed: no problem and no chip in error."
   ok: Boolean!
+}
+
+"""
+A task attachment copied from Vikunja. url is where its content is
+served (GET, the web app's session), null when the import did not store
+it: missing says why (too_large, not_found).
+"""
+type Attachment {
+  id: ID!
+  vikunjaId: Int!
+  fileName: String!
+  contentType: String!
+  size: Int64!
+  createdAt: Time!
+  author: String!
+  url: String
+  missing: String
 }

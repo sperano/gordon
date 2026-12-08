@@ -192,12 +192,22 @@ func (r Router) projectCommand(ev event.Event, st State, led Ledger) Decision {
 	}
 	fd := r.family(run.TaskCommand, proj.Name)
 	spec, reason := r.NewTask(proj, *st.Defaults, *c.NewTask)
+	if reason == "" && relatesArchived(*c.NewTask, led) {
+		reason = ReasonTaskArchived
+	}
 	if reason != "" {
 		fd.Outcome, fd.Reason = Reject, reason
 		return Decision{Families: []FamilyDecision{fd}}
 	}
 	fd.Outcome, fd.Actions = Act, []action.Action{createTask(proj.VikunjaID, c.Key, spec)}
 	return Decision{Families: []FamilyDecision{fd}}
+}
+
+// relatesArchived is whether a new task's relations name an archived
+// task: Vikunja writes a relation on both tasks, and an archived one is
+// read-only.
+func relatesArchived(n event.CommandNewTask, led Ledger) bool {
+	return slices.ContainsFunc(n.Relations, func(rel event.CommandRelation) bool { return led.TaskArchived(rel.Other) })
 }
 
 // createTask is the create-task action of the command under key in the

@@ -61,19 +61,21 @@ func TestAPITokenIsStoredAsItsDigestOnly(t *testing.T) {
 }
 
 // The v2 versions a release without the API tokens may have left a
-// database at: 0012_pull_request_files.sql (a release before the agent
-// subtasks too), 0013_agent_subtasks.sql and 0014_wake_cancel_definer.sql.
-// 0015_api_tokens.sql follows all three.
+// database at: 0012_pull_request_files.sql and 0013_vikunja_import.sql (a
+// release before the agent subtasks too), 0014_agent_subtasks.sql and
+// 0015_wake_cancel_definer.sql. 0016_api_tokens.sql follows all four.
 const (
 	pullRequestFilesV2Version  = 12
-	agentSubtasksV2Version     = 13
-	wakeCancelDefinerV2Version = 14
+	vikunjaImportV2Version     = 13
+	agentSubtasksV2Version     = 14
+	wakeCancelDefinerV2Version = 15
 )
 
 // TestAPITokensMigrateAfterPullRequestFiles: a database a release without
 // the API tokens migrated (v2 through 0012_pull_request_files, through
-// 0013_agent_subtasks or through 0014_wake_cancel_definer) applies the rest
-// of the v2 track, 0015_api_tokens included, and reaches this binary's
+// 0013_vikunja_import, through 0014_agent_subtasks or through
+// 0015_wake_cancel_definer) applies the rest of the v2 track,
+// 0016_api_tokens included, and reaches this binary's
 // versions.
 func TestAPITokensMigrateAfterPullRequestFiles(t *testing.T) {
 	cases := []struct {
@@ -82,8 +84,9 @@ func TestAPITokensMigrateAfterPullRequestFiles(t *testing.T) {
 		agentSubtasks bool // whether agent_subtasks exists at from
 	}{
 		{"from 0012_pull_request_files", pullRequestFilesV2Version, false},
-		{"from 0013_agent_subtasks", agentSubtasksV2Version, true},
-		{"from 0014_wake_cancel_definer", wakeCancelDefinerV2Version, true},
+		{"from 0013_vikunja_import", vikunjaImportV2Version, false},
+		{"from 0014_agent_subtasks", agentSubtasksV2Version, true},
+		{"from 0015_wake_cancel_definer", wakeCancelDefinerV2Version, true},
 	}
 	for _, c := range cases {
 		t.Run(c.name, func(t *testing.T) {

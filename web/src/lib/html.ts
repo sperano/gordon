@@ -1,11 +1,12 @@
 // Vikunja's comment HTML, made safe to show: parsed in an inert document
 // (DOMParser runs no script and loads nothing) and rebuilt from an
-// allowlist of elements, keeping only http(s) and mailto links. The page
-// renders the result as elements, never as markup.
+// allowlist of elements, keeping only http(s) and mailto links, and the
+// images of and links to the copied attachments (/api/attachments/<id>,
+// same origin). The page renders the result as elements, never as markup.
 
 export type HtmlNode =
 	| { type: 'text'; text: string }
-	| { type: 'element'; tag: string; href?: string; children: HtmlNode[] };
+	| { type: 'element'; tag: string; href?: string; src?: string; alt?: string; children: HtmlNode[] };
 
 /** The elements kept; any other is replaced by its children (its text stays). */
 const KEPT = new Set([
@@ -25,6 +26,9 @@ const HEADING = /^h([1-6])$/;
 export const MAX_DEPTH = 32;
 
 const SAFE_URL = /^(?:https?:|mailto:)/i;
+
+/** A copied attachment's address on the app's own origin: the only image source and the only relative link kept. */
+const ATTACHMENT_URL = /^\/api\/attachments\/\d+$/;
 
 /** The safe nodes of an HTML fragment. */
 export function sanitize(html: string): HtmlNode[] {
@@ -55,6 +59,10 @@ function element(el: Element, depth: number): HtmlNode[] {
 	const children = convert(el.childNodes, depth + 1);
 	if (tag === 'img') {
 		const alt = el.getAttribute('alt');
+		const src = el.getAttribute('src')?.trim() ?? '';
+		if (ATTACHMENT_URL.test(src)) {
+			return [{ type: 'element', tag, src, alt: alt ?? '', children: [] }];
+		}
 		return alt ? [{ type: 'text', text: `[${alt}]` }] : [];
 	}
 	if (!KEPT.has(tag)) {
@@ -66,7 +74,7 @@ function element(el: Element, depth: number): HtmlNode[] {
 	}
 	if (tag === 'a') {
 		const href = el.getAttribute('href')?.trim() ?? '';
-		return SAFE_URL.test(href) ? [{ type: 'element', tag, href, children }] : children;
+		return SAFE_URL.test(href) || ATTACHMENT_URL.test(href) ? [{ type: 'element', tag, href, children }] : children;
 	}
 	return [{ type: 'element', tag, children }];
 }

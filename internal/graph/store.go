@@ -55,4 +55,8 @@ type Store interface {
 	// ProposalStateOf is the state of the proposal task (its Vikunja id)
 	// was created for, "" when it is no agent's subtask.
 	ProposalStateOf(ctx context.Context, task int64) (string, error)
+	// VikunjaTaskID and TaskAttachments read what the Vikunja import
+	// wrote: the task of a former Vikunja id, a task's attachments.
+	VikunjaTaskID(ctx context.Context, vikunjaID int64) (int64, error)
+	TaskAttachments(ctx context.Context, id int64) ([]store.StoredAttachment, error)
 }

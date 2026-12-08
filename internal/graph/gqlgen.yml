@@ -43,3 +43,5 @@ models:
         resolver: true
       proposalState:
         resolver: true
+      attachments:
+        resolver: true

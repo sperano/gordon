@@ -116,6 +116,30 @@ describe('App', () => {
 		expect(load).not.toHaveBeenCalled();
 	});
 
+	it('replaces an old Vikunja link with the Gordon task page', async () => {
+		const bodies: { query: string; variables: Record<string, unknown> }[] = [];
+		const fetchFn: Fetch = async (_input, init) => {
+			const body = JSON.parse(init.body as string);
+			bodies.push(body);
+			const data = body.query.includes('taskByVikunjaId') ? { taskByVikunjaId: { id: '9' } } : { task: null };
+			return new Response(JSON.stringify({ data }), { status: 200 });
+		};
+		const replaceState = vi.spyOn(window.history, 'replaceState');
+		render(App, { pathname: '/vikunja/tasks/42', load: vi.fn(async () => EMPTY), now: () => 0, fetchFn });
+		await act(() => new Promise((r) => setTimeout(r, 0)));
+		expect(bodies[0].variables).toEqual({ vikunjaId: 42 });
+		expect(replaceState).toHaveBeenCalledWith(null, '', '/tasks/9');
+		expect(bodies[1].variables).toEqual({ id: '9' });
+		replaceState.mockRestore();
+	});
+
+	it('says when an old Vikunja link has no Gordon task', async () => {
+		const fetchFn: Fetch = async () => new Response(JSON.stringify({ data: { taskByVikunjaId: null } }), { status: 200 });
+		render(App, { pathname: '/vikunja/tasks/42', load: vi.fn(async () => EMPTY), now: () => 0, fetchFn });
+		await act(() => new Promise((r) => setTimeout(r, 0)));
+		expect(screen.getByText(/No Gordon task for Vikunja task 42/)).toBeTruthy();
+	});
+
 	it('says no page has an unknown address', () => {
 		render(App, { pathname: '/nowhere', load: vi.fn(async () => EMPTY), now: () => 0 });
 		expect(screen.getByRole('heading', { level: 1 }).textContent).toBe('Not found');

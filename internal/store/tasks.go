@@ -217,12 +217,12 @@ func upsertTasks(ctx context.Context, tx pgx.Tx, rows []TaskRow) (int, error) {
 	}
 	updated, err := tx.Exec(ctx, `UPDATE tasks t SET project = u.p, title = u.ti, mode = `+keptMode+`,
 			agent = coalesce(nullif(u.a, ''), t.agent), effort = coalesce(nullif(u.e, ''), t.effort),
-			flag_local = u.l, flag_manual_steps = `+manualSteps("t.status")+`, updated_at = now()
+			flag_local = u.l, flag_manual_steps = `+manualSteps("t.status")+`, archived_at = NULL, updated_at = now()
 		FROM `+taskColumns+`
 		WHERE t.vikunja_id = u.v
-			AND (t.project, t.title, t.mode, t.agent, t.effort, t.flag_local, t.flag_manual_steps)
+			AND (t.project, t.title, t.mode, t.agent, t.effort, t.flag_local, t.flag_manual_steps, t.archived_at)
 			IS DISTINCT FROM (u.p, u.ti, `+keptMode+`, coalesce(nullif(u.a, ''), t.agent),
-				coalesce(nullif(u.e, ''), t.effort), u.l, `+manualSteps("t.status")+`)`, args...)
+				coalesce(nullif(u.e, ''), t.effort), u.l, `+manualSteps("t.status")+`, NULL::timestamptz)`, args...)
 	if err != nil {
 		return 0, err
 	}
@@ -354,9 +354,12 @@ func syncedIDs(rows []TaskRow) []int64 {
 }
 
 // OpenTasks are the Vikunja ids of the task rows not done nor won't do,
-// ascending.
+// ascending, but for the archived ones: the import archives the tasks of
+// projects Gordon does not route as they are, which the sync would
+// otherwise close as moved out.
 func (s *Store) OpenTasks(ctx context.Context) ([]int64, error) {
-	rows, err := s.pool.Query(ctx, `SELECT vikunja_id FROM tasks WHERE status <> ALL($1) ORDER BY vikunja_id`, closedStatuses)
+	rows, err := s.pool.Query(ctx, `SELECT vikunja_id FROM tasks WHERE status <> ALL($1) AND archived_at IS NULL
+		ORDER BY vikunja_id`, closedStatuses)
 	if err != nil {
 		return nil, err
 	}

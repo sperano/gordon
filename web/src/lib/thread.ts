@@ -9,11 +9,13 @@ import type { RunStreamData } from '../run/lib/stored';
 /** The most entries or events one read returns: the API's bound. */
 export const PAGE_LIMIT = 1000;
 
-const SUMMARY = 'id vikunjaId project title status mode agent effort local manualSteps createdAt updatedAt';
+const SUMMARY = 'id vikunjaId project title status mode agent effort local manualSteps archived createdAt updatedAt';
 
 /** The task's fields and what changes around its thread as it goes. */
 const SIDE_FIELDS = `${SUMMARY}
     messageModes
+    description
+    attachments { id vikunjaId fileName contentType size createdAt author url missing }
     relations {
       parents { ...Related }
       subtasks { ...Related }
@@ -79,6 +81,8 @@ export interface TaskSummary {
 	effort: string | null;
 	local: boolean;
 	manualSteps: boolean;
+	/** Archived by the Vikunja import: read-only, every command on it refused. */
+	archived: boolean;
 	createdAt: string;
 	updatedAt: string;
 }
@@ -123,10 +127,26 @@ export interface Entry {
 	key?: string | null;
 }
 
+/** An attachment the import copied: url is where its content is served, null when not stored (missing says why). */
+export interface Attachment {
+	id: string;
+	vikunjaId: number;
+	fileName: string;
+	contentType: string;
+	size: number;
+	createdAt: string;
+	author: string;
+	url: string | null;
+	missing: 'too_large' | 'not_found' | null;
+}
+
 export interface Thread {
 	task: TaskSummary;
 	/** The responders a message to the task may be sent to; none in a project Gordon does not route. */
 	messageModes: MessageMode[];
+	/** The task's description (Vikunja HTML) as imported; null before an import. */
+	description: string | null;
+	attachments: Attachment[];
 	relations: Relations;
 	siblings: RelatedTask[];
 	pullRequests: PullRequest[];
@@ -150,7 +170,8 @@ export async function loadThread(fetchFn: Fetch, id: string): Promise<Thread | n
 	if (!answer.task) {
 		return null;
 	}
-	const { messageModes, relations, siblings, pullRequests, runs, runStreams, transcript, ...task } = answer.task;
+	const { description, attachments, messageModes, relations, siblings, pullRequests, runs, runStreams, transcript, ...task } =
+		answer.task;
 	const entries = [...transcript.entries];
 	let next = transcript.next;
 	while (next !== null && entries.length < MAX_ENTRIES) {
@@ -164,7 +185,19 @@ export async function loadThread(fetchFn: Fetch, id: string): Promise<Thread | n
 		entries.push(...page.task.transcript.entries);
 		next = page.task.transcript.next;
 	}
-	return { task, messageModes, relations, siblings, pullRequests, runs, runStreams, entries, truncated: next !== null };
+	return {
+		task,
+		description,
+		attachments,
+		messageModes,
+		relations,
+		siblings,
+		pullRequests,
+		runs,
+		runStreams,
+		entries,
+		truncated: next !== null
+	};
 }
 
 /** The thread less its transcript. */
@@ -178,8 +211,8 @@ export async function loadSide(fetchFn: Fetch, id: string): Promise<ThreadSide |
 	if (!answer.task) {
 		return null;
 	}
-	const { messageModes, relations, siblings, pullRequests, runs, runStreams, ...task } = answer.task;
-	return { task, messageModes, relations, siblings, pullRequests, runs, runStreams };
+	const { description, attachments, messageModes, relations, siblings, pullRequests, runs, runStreams, ...task } = answer.task;
+	return { task, description, attachments, messageModes, relations, siblings, pullRequests, runs, runStreams };
 }
 
 export interface RunEventPage {
@@ -271,4 +304,14 @@ export function placeRuns(entries: Entry[], streams: Pick<RunStreamData, 'taskUi
 /** The thread page of a task (the app's route; see route.ts). */
 export function threadHref(id: string): string {
 	return `/tasks/${encodeURIComponent(id)}`;
+}
+
+export const BY_VIKUNJA_ID_QUERY = `query TaskByVikunjaId($vikunjaId: Int!) {
+  taskByVikunjaId(vikunjaId: $vikunjaId) { id }
+}`;
+
+/** The Gordon task id of Vikunja task vikunjaId; null when Gordon has none. */
+export async function loadGordonId(fetchFn: Fetch, vikunjaId: number): Promise<string | null> {
+	const answer = await graphql<{ taskByVikunjaId: { id: string } | null }>(fetchFn, BY_VIKUNJA_ID_QUERY, { vikunjaId });
+	return answer.taskByVikunjaId?.id ?? null;
 }

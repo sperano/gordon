@@ -76,7 +76,8 @@ var chainHolds = []string{notice.ChainStopped, notice.ChainWaiting, notice.Chain
 // chainStatus is the status change of a chain parent's acting family:
 // waiting on the owner while a notice holds it and nothing starts or is
 // in flight, or while only held or cycle subtasks keep it
-// (ReasonChainStuck), back to the backlog once
+// (ReasonChainStuck) or an archived open task does (ReasonChainArchived),
+// back to the backlog once
 // paused, queued while it waits for the tasks blocking it or its
 // subtasks, in review once a top-level chain is complete (a nested one is
 // marked done instead), running while it starts or waits for a subtask.
@@ -93,7 +94,7 @@ func chainStatus(task int64, fd FamilyDecision, started bool) *StatusChange {
 	}) && len(fd.Starts) == 0 && fd.Reason != ReasonChainWaiting
 	closes := slices.ContainsFunc(fd.Actions, func(a action.Action) bool { return a.Kind == action.MarkDone })
 	switch {
-	case held || fd.Reason == ReasonChainStuck:
+	case held || fd.Reason == ReasonChainStuck || fd.Reason == ReasonChainArchived:
 		return change(task, StatusWaitingOnYou, from...)
 	case fd.Reason == ReasonChainPaused:
 		return change(task, StatusBacklog, chainActiveStatuses...)

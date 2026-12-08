@@ -20,4 +20,13 @@ describe('TaskHeader', () => {
 		expect(container.querySelector('dl')).toBeNull();
 		expect(screen.queryByRole('link')).toBeNull();
 	});
+
+	it('says an archived task is read-only, and says nothing of a live one', () => {
+		const t = thread();
+		const archived = render(TaskHeader, { task: { ...t.task, archived: true }, relations: t.relations, pullRequests: [] });
+		expect(archived.getByRole('note').textContent).toContain('Archived from Vikunja: read-only');
+		archived.unmount();
+		const live = render(TaskHeader, { task: t.task, relations: t.relations, pullRequests: [] });
+		expect(live.queryByRole('note')).toBeNull();
+	});
 });

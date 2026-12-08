@@ -72,10 +72,13 @@ export function thread(over: Partial<Thread> = {}): Thread {
 			effort: 'high',
 			local: false,
 			manualSteps: false,
+			archived: false,
 			createdAt: '2026-12-06T11:00:00Z',
 			updatedAt: '2026-12-06T12:00:00Z'
 		},
 		messageModes: ['ASK', 'DO'],
+		description: null,
+		attachments: [],
 		relations: { parents: [], subtasks: [], blockedBy: [], blocking: [], related: [] },
 		siblings: [],
 		pullRequests: [],

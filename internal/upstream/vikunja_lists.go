@@ -29,6 +29,7 @@ type vikunjaComment struct {
 	Comment   string                   `json:"comment"`
 	Author    vikunjaUser              `json:"author"`
 	Created   time.Time                `json:"created"`
+	Updated   time.Time                `json:"updated"`
 	Reactions map[string][]vikunjaUser `json:"reactions"`
 }
 

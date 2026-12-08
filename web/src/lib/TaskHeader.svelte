@@ -27,6 +27,9 @@
 		<h2>{task.title}</h2>
 		<StatusBadge status={task.status} />
 	</div>
+	{#if task.archived}
+		<p class="archived" role="note">Archived from Vikunja: read-only. No command can be sent to this task.</p>
+	{/if}
 	<p class="fields">
 		<span class="chip">{task.project}</span>
 		<span class="chip info">{modeLabel(task.mode)}</span>
@@ -53,6 +56,13 @@
 	}
 	h2 {
 		margin: 0;
+	}
+	.archived {
+		margin: var(--space-3) 0 0;
+		padding: var(--space-2) var(--space-4);
+		border-radius: var(--radius-sm);
+		color: var(--color-warning);
+		background: var(--color-warning-bg);
 	}
 	.fields {
 		display: flex;
