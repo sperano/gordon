@@ -56,7 +56,7 @@ Every mode:
 | `GORDON_DATABASE_URL_FILE` | unset | the web role's URL: turns the web API on. Without it every `/api/` request answers 503 `{"error":"API not configured"}`. The mode starts whether the database answers or not; until it does, the API answers `database unavailable` |
 | `GORDON_ROUTING_CONFIG_FILE` | — | required with `GORDON_DATABASE_URL_FILE`: its `policy.vikunja_owner` (the built-in `eric` when the file leaves it out; refused when empty) is the one user the API answers, and its `projects` are the projects `createTask` may name, with their ask sessions, and its agents and their efforts the ones a new task may take (the worker's file: the router decides each `create-task` against its own copy, so mount the same one) |
 | `GORDON_API_LISTEN_ADDR` | unset (off) | the token listener, for example `:8083`: the web API alone (`/api/graphql`, `/api/tasks/{id}/events`; no page of the app, 404), for native clients authenticated by an API token only, never by `X-authentik-*` (see "API tokens"). Needs `GORDON_DATABASE_URL_FILE`, and an address other than `GORDON_LISTEN_ADDR` and `GORDON_ADMIN_ADDR` (refused at start otherwise). Unset, there is no such listener and the settings page mints no token |
-| `GORDON_API_TRUSTED_PROXIES` | empty | comma-separated addresses or CIDRs of the gateway's proxies in front of the token listener, as `GORDON_TRUSTED_PROXIES` for the receiver: a failed authentication from one is charged to the nearest untrusted `X-Forwarded-For` address. Empty behind a gateway, every client shares the gateway's failure budget |
+| `GORDON_API_TRUSTED_PROXIES` | empty | comma-separated addresses or CIDRs of the gateway's proxies in front of the token listener, as `GORDON_TRUSTED_PROXIES` for the receiver: a failed authentication from one is charged to the nearest untrusted `X-Forwarded-For` address. Empty behind a gateway, every client shares the gateway's failure budget: the web mode then logs a warning at start (and starts: a listener reached directly needs none) |
 | `GORDON_ONBOARD_PROJECT` | unset | only with `GORDON_DATABASE_URL_FILE`: the routing-file project whose agents onboard a repository (the deployment repository's). It turns the new-project form on: the form's onboarding task is created there. Refused at start when it is not one of the routing file's projects; unset, the form says it is off and `onboardProject` is refused |
 
 It holds no token or key, and the app itself authenticates nobody: put it
@@ -1395,8 +1395,10 @@ a listener of its own (`GORDON_API_LISTEN_ADDR`). Unset, the feature
 does not exist: no listener, and minting is refused (`API tokens are
 off: …`).
 
-- **Minting is the web app's alone.** `apiTokens` (the owner's tokens,
-  newest first, at most 100, never a token; `enabled`, the
+- **Minting is the web app's alone.** `apiTokens` (the owner's tokens:
+  every live one, neither revoked nor expired, so each can always be
+  revoked, then at most 100 revoked or expired ones, each part newest
+  first; never a token; `enabled`, the
   `disabledReason`, `defaultExpiryDays` 90, `maxExpiryDays` 365 and the
   `prefix`), `mintApiToken(name, expiresInDays)` and
   `revokeApiToken(id)` carry the schema's `@forwardAuthOnly` directive
@@ -1405,7 +1407,9 @@ off: …`).
   tokens and a leaked one cannot mint its successors. Every other query
   and mutation is a token's too: a token acts as the owner on the whole
   API (reads, task commands, `createTask`, settings edits,
-  `onboardProject`). The directive is the one place that narrows it.
+  `onboardProject`). The directive is the one place that narrows it; a
+  test fails any root field whose return or argument types hold a token
+  type without it.
 - **A token** is `gordon_pat_` and 43 base64url characters (256 random
   bits), shown once in `mintApiToken`'s answer. `api_tokens` (v2
   migration `0013`) stores its SHA-256 digest only, its owner (the
@@ -1437,15 +1441,35 @@ off: …`).
   each poll (every 2 s) and closes once it is refused. The forward-auth
   listener never reads `Authorization`: a token there is 401 `no
   authenticated user`.
-- **Failures** are counted per client (the connection's address, or
-  behind `GORDON_API_TRUSTED_PROXIES` the forwarded one) in fixed
-  1-minute windows: past 10, the client's requests answer 429 `too many
-  failed authentications from this client: retry later` with
-  `Retry-After` until the window ends, a valid token's included, without
-  a lookup. At most 20 failures a minute are logged (reason, client,
-  the token's id when it was found), the rest counted in one line; a log
-  line never holds a token or an `Authorization` header, and the log
-  scrubber masks anything shaped like a token.
+- **Failures** are counted per client in fixed 1-minute windows. The
+  client is the connection's address, or behind
+  `GORDON_API_TRUSTED_PROXIES` the forwarded one; an IPv4 address as it
+  is, an IPv6 one by its /64 (one host usually holds a whole /64). Past
+  10 of its own, a client's requests answer 429 `too many failed
+  authentications from this client: retry later` with `Retry-After`
+  until the window ends, a valid token's included, without a lookup. At
+  most 1024 clients a window are counted on their own; failures from
+  any more share one overflow count, and once that is past 10 a client
+  counted only there still has its token looked up: a valid token is
+  served, a failing one answers the same 429. So other clients' failures
+  never refuse a valid token, and memory stays bounded; the price is
+  that, past 1024 failing clients in a minute, their lookups are no
+  longer bounded. Without `GORDON_API_TRUSTED_PROXIES`, every client
+  behind a proxy has the proxy's address and so one shared budget (10
+  failures a minute from any of them answer 429 to all their tokens):
+  the web mode then logs one warning at start (`token listener without
+  GORDON_API_TRUSTED_PROXIES: …`) but starts, since a listener clients
+  reach directly on the LAN needs no proxy. At most 20 failures a minute
+  are logged (reason, client, the token's id when it was found), the
+  rest counted in one line; a log line never holds a token or an
+  `Authorization` header, and the log scrubber masks anything shaped
+  like a token, wherever it starts.
+- **Attribution**: every request a token authenticates logs one Info
+  line, `API token request` with its `token_id`, method and path (never
+  the token, its digest or the query string), and a command it stores
+  (a task command or `createTask`) carries the token's id in its inbox
+  row's `X-Gordon-Web-Token` header; the web app's own commands carry
+  none.
 
 **What the deployment must add** to expose it (nothing before; the
 listener is off until `GORDON_API_LISTEN_ADDR` is set):
@@ -1471,6 +1495,12 @@ port), or let anything but the gateway's proxies reach that port: it
 trusts `X-authentik-username` from whoever reaches it. The new route
 names the token port alone. Per-client rate limits beyond Gordon's
 failure budget belong to the gateway.
+
+**Known limits**: a token is the owner on the whole API but for token
+management; there are no scoped or read-only tokens. Both listeners
+share one API, so its bounds too (8 GraphQL requests and 16 event
+streams at once): native clients can take the slots the web app needs,
+and the other way round.
 
 ## Task commands
 
