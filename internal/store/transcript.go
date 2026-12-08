@@ -70,6 +70,12 @@ type TranscriptEntry struct {
 type Transcript struct {
 	Links   []PRLink
 	Entries []TranscriptEntry
+	// Verdict is what the owner's command that did nothing is noted with
+	// on its inbox row ("refused <reason>", "unchanged <reason>"; "" for
+	// any other delivery), outside the transcript's savepoint: the web
+	// app reads it (CommandStatus) where no entry says why, a command on
+	// a task no configured project holds or a create-task.
+	Verdict string
 }
 
 // recordTranscript writes t in the decision's transaction. A link already
