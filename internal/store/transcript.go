@@ -157,6 +157,10 @@ type TranscriptRecord struct {
 	Detail string
 	Ref    string
 	Body   string
+	// Key is what deduplicates the entry ("" for one with none): a
+	// command's or a comment's request key, which tells a client which
+	// of its commands the entry records.
+	Key string
 }
 
 // ErrNoTask is a task id the store has no row for.
@@ -176,7 +180,7 @@ func (s *Store) TaskTranscript(ctx context.Context, id, after int64, limit int) 
 	if err != nil {
 		return 0, nil, err
 	}
-	rows, err := s.pool.Query(ctx, `SELECT e.id, e.at, e.source, e.kind, e.author, e.detail, e.ref, e.body
+	rows, err := s.pool.Query(ctx, `SELECT e.id, e.at, e.source, e.kind, e.author, e.detail, e.ref, e.body, coalesce(e.key, '')
 		FROM transcript_entries e
 		WHERE e.vikunja_id = $1 AND e.id > $2
 		ORDER BY e.id LIMIT $3`, vikunja, after, limit)
@@ -221,7 +225,7 @@ func (s *Store) RecentTranscript(ctx context.Context, vikunjaID int64, exclude [
 	if exclude == nil {
 		exclude = []string{}
 	}
-	rows, err := s.pool.Query(ctx, `SELECT id, at, source, kind, author, detail, ref, body
+	rows, err := s.pool.Query(ctx, `SELECT id, at, source, kind, author, detail, ref, body, coalesce(key, '')
 		FROM transcript_entries
 		WHERE vikunja_id = $1 AND (key IS NULL OR NOT key = ANY($2))
 		ORDER BY id DESC LIMIT $3`, vikunjaID, exclude, limit+1)
@@ -245,7 +249,7 @@ func (s *Store) RecentTranscript(ctx context.Context, vikunjaID int64, exclude [
 func scanTranscriptRecord(r pgx.CollectableRow) (TranscriptRecord, error) {
 	var e TranscriptRecord
 	var source, kind string
-	err := r.Scan(&e.ID, &e.At, &source, &kind, &e.Author, &e.Detail, &e.Ref, &e.Body)
+	err := r.Scan(&e.ID, &e.At, &source, &kind, &e.Author, &e.Detail, &e.Ref, &e.Body, &e.Key)
 	e.Source, e.Kind = TranscriptSource(source), TranscriptKind(kind)
 	return e, err
 }

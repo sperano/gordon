@@ -14,7 +14,6 @@ import {
 	NODE_WIDTH,
 	nodeTone,
 	PARENT_QUERY,
-	proposalMessage,
 	propose,
 	ROW_GAP,
 	scheduleLabel,
@@ -138,20 +137,6 @@ describe('propose', () => {
 		['a new edge from a free task', '4', '3', 'new']
 	])('reads %s', (_name, t, blocker, want) => {
 		expect(propose(t, blocker, edges)).toBe(want);
-	});
-});
-
-describe('proposalMessage', () => {
-	const a = { title: 'A' };
-	const b = { title: 'B' };
-
-	it.each([
-		['self', null],
-		['exists', '“A” is already blocked by “B”.'],
-		['cycle', '“A” cannot wait for “B”: “B” already waits for it.'],
-		['new', '“A” blocked by “B” is not saved: the app cannot set relations yet. Add it in Vikunja for now.']
-	] as const)('says %s', (p, want) => {
-		expect(proposalMessage(p, a, b)).toBe(want);
 	});
 });
 

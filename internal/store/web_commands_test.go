@@ -89,7 +89,9 @@ func ownerCommands() []event.Command {
 	fanOut.Text = "which way?"
 	reject := webCommand(event.CommandRejectSubtasks, "reject")
 	reject.Proposals = []int64{1, 2}
-	return []event.Command{start, webCommand(event.CommandCancel, "cancel"), webCommand(event.CommandClose, "close"),
+	do := webCommand(event.CommandDo, "do")
+	do.Text = "wrap the call"
+	return []event.Command{do, start, webCommand(event.CommandCancel, "cancel"), webCommand(event.CommandClose, "close"),
 		webCommand(event.CommandReReview, "rr"), webCommand(event.CommandMergeWhenGreen, "mwg"), rel,
 		webCommand(event.CommandRunSteps, "steps"), retract, ask, fanOut, webCreate("create"),
 		webCommand(event.CommandApproveSubtasks, "approve"), reject}

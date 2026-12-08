@@ -272,22 +272,6 @@ function waitsFor(from: string, to: string, blockers: Map<string, string[]>): bo
 	return false;
 }
 
-type Titled = Pick<TaskSummary, 'title'>;
-
-/** What the page says after a drop of task on blocker; null for none. */
-export function proposalMessage(p: Proposal, task: Titled, blocker: Titled): string | null {
-	switch (p) {
-		case 'self':
-			return null;
-		case 'exists':
-			return `“${task.title}” is already blocked by “${blocker.title}”.`;
-		case 'cycle':
-			return `“${task.title}” cannot wait for “${blocker.title}”: “${blocker.title}” already waits for it.`;
-		case 'new':
-			return `“${task.title}” blocked by “${blocker.title}” is not saved: the app cannot set relations yet. Add it in Vikunja for now.`;
-	}
-}
-
 /** The longest excerpt of a message a card shows, in characters. */
 export const EXCERPT_CHARS = 200;
 

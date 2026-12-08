@@ -51,6 +51,9 @@ type Delivery struct {
 	Headers    map[string]string
 	Body       []byte
 	ReceivedAt time.Time
+	// InboxID is the inbox row that stores the delivery; 0 for one not
+	// stored (a receiver's check, a test).
+	InboxID int64
 }
 
 // Header returns the delivery's header value, matching the name
@@ -77,7 +80,11 @@ type Event struct {
 	// check run).
 	RequestKey string
 	// Actor is the Vikunja username or GitHub login that caused it.
-	Actor   string
+	Actor string
+	// InboxID is the inbox row that stores the delivery (0 for one not
+	// stored): the id of a Gordon-owned message, a do command, which names
+	// the follow-up run that answers it.
+	InboxID int64
 	Vikunja *Vikunja
 	GitHub  *GitHub
 	// Command is a command delivery's command (SourceCommand), whose
@@ -296,6 +303,7 @@ func Parse(d Delivery) (Event, error) {
 		if err := checkCommandOrigin(d, *ev.Command); err != nil {
 			return Event{}, err
 		}
+		ev.InboxID = d.InboxID
 		return ev, nil
 	default:
 		return Event{}, fmt.Errorf("%w: source %q", ErrUnsupported, d.Source)

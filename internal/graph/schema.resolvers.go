@@ -47,8 +47,8 @@ func (r *mutationResolver) RunSteps(ctx context.Context, id ID, key string) (*Co
 }
 
 // Retract is the resolver for the retract field.
-func (r *mutationResolver) Retract(ctx context.Context, id ID, key string, comment *ID) (*CommandReceipt, error) {
-	return r.retract(ctx, id, key, comment)
+func (r *mutationResolver) Retract(ctx context.Context, id ID, key string, comment *ID, message *ID) (*CommandReceipt, error) {
+	return r.retract(ctx, id, key, comment, message)
 }
 
 // SendMessage is the resolver for the sendMessage field.
@@ -109,6 +109,11 @@ func (r *queryResolver) NewTaskOptions(ctx context.Context) ([]NewTaskProject, e
 // ParseQuickAdd is the resolver for the parseQuickAdd field.
 func (r *queryResolver) ParseQuickAdd(ctx context.Context, line string, project *string) (*QuickAdd, error) {
 	return r.parseQuickAdd(ctx, line, project)
+}
+
+// CommandOutcome is the resolver for the commandOutcome field.
+func (r *queryResolver) CommandOutcome(ctx context.Context, id ID, key string) (*CommandOutcome, error) {
+	return r.commandOutcome(ctx, id, key)
 }
 
 // Relations is the resolver for the relations field.

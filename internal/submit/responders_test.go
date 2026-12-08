@@ -41,6 +41,21 @@ func (e *env) followUp(t *testing.T, src string, task, comment int64) string {
 	return name
 }
 
+// messageFollowUp is followUp for a Gordon-owned message: the run is
+// named after the message and its identity carries no comment.
+func (e *env) messageFollowUp(t *testing.T, src string, task, message int64) string {
+	t.Helper()
+	byComment := e.followUp(t, src, task, message)
+	name := "vik-" + strconv.FormatInt(task, 10) + "-gordon-followup-msg" + strconv.FormatInt(message, 10)
+	storetest.Exec(t, e.dbURL, `UPDATE runs SET name = $1, task = jsonb_set(task, '{metadata,name}', to_jsonb($1::text)),
+		identity = identity - 'comment_id' || jsonb_build_object('message_id', $2::bigint) WHERE name = $3`,
+		name, message, byComment)
+	was, now := action.New(action.SubmitTask, action.KelosTask(route.KelosNamespace, byComment), ""),
+		action.New(action.SubmitTask, action.KelosTask(route.KelosNamespace, name), "")
+	storetest.Exec(t, e.dbURL, `UPDATE actions SET key = $1, target = $2 WHERE key = $3`, now.Key, string(now.Target), was.Key)
+	return name
+}
+
 // allHolds records every hold it is told of, with the held run.
 type allHolds struct{ got []notice.Hold }
 
@@ -191,6 +206,32 @@ func TestResponderWithoutLimitOrBranchTakesTheAdmission(t *testing.T) {
 		!slices.Equal(e.created(), []string{first}) {
 		t.Fatalf("first follow-up %s with %d admissions, created %v; want it alone created, both admitted", st,
 			runs.admissions, e.created())
+	}
+}
+
+// TestMessageFollowUpWaitsLikeAComments: the follow-up of a message sent
+// through Gordon waits behind its task's live run as a comment's does,
+// its hold offering the retract command, and starts once that run ended.
+func TestMessageFollowUpWaitsLikeAComments(t *testing.T) {
+	e := newEnv(t, dispatch.Limits{})
+	impl := e.implement(t, implementID, "claude-opus")
+	e.perform(t)
+	h := &allHolds{}
+	e.exec.Holds = h
+	fu := e.messageFollowUp(t, impl, implementID, 42)
+	e.perform(t)
+	if st, attempts, msg := e.action(t, fu); st != store.ActionPending || attempts != 0 || msg != "task answered first by "+impl {
+		t.Fatalf("message follow-up during the run: %s, %d attempts, %q; want held for the task", st, attempts, msg)
+	}
+	want := []notice.Hold{{Run: fu, Reason: notice.HoldTask, Holder: impl, Retractable: true}}
+	if !slices.Equal(h.got, want) {
+		t.Fatalf("holds %+v, want %+v", h.got, want)
+	}
+	e.kelos.SetPhase(impl, kelos.PhaseSucceeded)
+	e.due(t)
+	e.perform(t)
+	if st, _, _ := e.action(t, fu); st != store.ActionDone || !slices.Equal(e.created(), []string{impl, fu}) {
+		t.Fatalf("after the run ended: %s, created %v", st, e.created())
 	}
 }
 

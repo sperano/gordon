@@ -1,0 +1,156 @@
+package worker
+
+import (
+	"fmt"
+	"reflect"
+	"testing"
+
+	"github.com/sperano/gordon/internal/event"
+)
+
+// webDo is the web app's do of key on the implementation task.
+func webDo(key, text string) event.Command {
+	return event.Command{Key: event.WebKeyPrefix + key, Task: implementTaskID, Name: event.CommandDo, Text: text}
+}
+
+// acceptWeb stores c as the web app does; it returns the stored row's id
+// (the first one's for a key sent before) and whether the key was sent
+// before.
+func (e *env) acceptWeb(t *testing.T, c event.Command) (int64, bool) {
+	t.Helper()
+	key, dup, err := e.store.AcceptWebCommand(ctx, c)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if n := e.count(t, `SELECT count(*) FROM inbox WHERE delivery_key = $1`, key); n != 1 {
+		t.Fatalf("%d rows keyed %s, want 1", n, key)
+	}
+	return int64(e.count(t, `SELECT id::int FROM inbox WHERE delivery_key = $1`, key)), dup
+}
+
+// TestDoThroughTheProcessor: a do the web app stored becomes the
+// follow-up run named after its inbox row, the message's id, with the
+// owner's message in the transcript; the same key sent again is the same
+// message and starts nothing more.
+func TestDoThroughTheProcessor(t *testing.T) {
+	e := newEnv(t)
+	e.tasks.tasks[implementTaskID] = eligible()
+	id, dup := e.acceptWeb(t, webDo("m1", "also cover the README"))
+	if dup {
+		t.Fatal("the first do is a duplicate")
+	}
+	e.tick(t)
+	if state, _, lastErr := e.inboxRow(t, id); state != "done" {
+		t.Fatalf("message row %s (%s), want done", state, lastErr)
+	}
+	name := fmt.Sprintf("vik-%d-hollingsworth-followup-msg%d", implementTaskID, id)
+	if n := e.count(t, `SELECT count(*) FROM runs WHERE name = $1 AND inbox_id = $2 AND family = 'vikunja-followup-answer'
+		AND (identity->>'message_id')::bigint = $2 AND NOT identity ? 'comment_id'`, name, id); n != 1 {
+		t.Fatalf("%d runs named %s for message %d, want 1", n, name, id)
+	}
+	if n := e.count(t, `SELECT count(*) FROM actions WHERE inbox_id = $1 AND kind = 'react'`, id); n != 0 {
+		t.Errorf("%d reactions queued, want none: a message is no Vikunja comment", n)
+	}
+	if n := e.count(t, `SELECT count(*) FROM transcript_entries WHERE kind = 'owner_message' AND source = 'gordon'
+		AND detail = 'do' AND ref = $1 AND key = $2 AND body = 'also cover the README'`,
+		fmt.Sprintf("message/%d", id), "command/task/4101/web-m1"); n != 1 {
+		t.Fatalf("%d entries of the message, want 1; transcript %v", n, e.transcriptRows(t))
+	}
+	want := [][4]string{{"4101", "owner_message", "eric", "do"}, {"4101", "run_event", "claude-opus", "queued"}}
+	if got := e.transcriptRows(t); !reflect.DeepEqual(got, want) {
+		t.Fatalf("transcript %v, want %v", got, want)
+	}
+
+	again, dup := e.acceptWeb(t, webDo("m1", "something else"))
+	if !dup || again != id {
+		t.Fatalf("the key again: row %d duplicate %v, want row %d again", again, dup, id)
+	}
+	e.tick(t)
+	if n := e.count(t, `SELECT count(*) FROM runs`); n != 1 {
+		t.Fatalf("%d runs after the retry, want 1", n)
+	}
+	if got := e.transcriptRows(t); !reflect.DeepEqual(got, want) {
+		t.Fatalf("transcript after the retry %v, want %v", got, want)
+	}
+}
+
+// TestTwoMessagesAreTwoRuns: two dos on one task are two messages, each
+// with its own run, as two comments are.
+func TestTwoMessagesAreTwoRuns(t *testing.T) {
+	e := newEnv(t)
+	e.tasks.tasks[implementTaskID] = eligible()
+	first, _ := e.acceptWeb(t, webDo("m1", "one"))
+	second, _ := e.acceptWeb(t, webDo("m2", "two"))
+	e.tick(t)
+	e.tick(t)
+	for _, id := range []int64{first, second} {
+		if n := e.count(t, `SELECT count(*) FROM runs WHERE (identity->>'message_id')::bigint = $1`, id); n != 1 {
+			t.Errorf("%d runs for message %d, want 1", n, id)
+		}
+	}
+}
+
+// TestRefusedDoSaysWhyInTheThread: a do no agent answers is recorded with
+// a notice naming why, and writes nothing on the Vikunja task.
+func TestRefusedDoSaysWhyInTheThread(t *testing.T) {
+	e := newEnv(t)
+	done := eligible()
+	done.Done = true
+	e.tasks.tasks[implementTaskID] = done
+	id, _ := e.acceptWeb(t, webDo("m1", "one more thing"))
+	e.tick(t)
+	if state, _, lastErr := e.inboxRow(t, id); state != "done" {
+		t.Fatalf("message row %s (%s), want done", state, lastErr)
+	}
+	want := [][4]string{{"4101", "owner_message", "eric", "do"}, {"4101", "notice", "gordon", "refused task-done"}}
+	if got := e.transcriptRows(t); !reflect.DeepEqual(got, want) {
+		t.Fatalf("transcript %v, want %v", got, want)
+	}
+	if n := e.count(t, `SELECT count(*) FROM transcript_entries WHERE kind = 'notice' AND source = 'gordon'
+		AND key = 'command/task/4101/web-m1/refused' AND body = 'do was refused: task-done'`); n != 1 {
+		t.Errorf("%d refusal notices keyed by the command, want 1", n)
+	}
+	if n := e.count(t, `SELECT count(*) FROM actions`) + e.count(t, `SELECT count(*) FROM runs`); n != 0 {
+		t.Errorf("%d actions and runs, want none", n)
+	}
+}
+
+// TestUnbuildableDoSaysWhyInTheThread: a do whose Task the dispatch
+// configuration cannot build (follow-up templates written for comments
+// only) is refused in the thread, never dropped silently.
+func TestUnbuildableDoSaysWhyInTheThread(t *testing.T) {
+	e := newEnv(t)
+	e.proc.Tasks = &rejecting{}
+	e.tasks.tasks[implementTaskID] = eligible()
+	e.acceptWeb(t, webDo("m1", "one more thing"))
+	e.tick(t)
+	want := [][4]string{{"4101", "owner_message", "eric", "do"}, {"4101", "notice", "gordon", "refused task-spec-x"}}
+	if got := e.transcriptRows(t); !reflect.DeepEqual(got, want) {
+		t.Fatalf("transcript %v, want %v", got, want)
+	}
+	if n := e.count(t, `SELECT count(*) FROM runs`); n != 0 {
+		t.Errorf("%d runs, want none", n)
+	}
+}
+
+// TestRetractOfAMessageThroughTheProcessor: a retract naming a message
+// takes back that message's queued follow-up only.
+func TestRetractOfAMessageThroughTheProcessor(t *testing.T) {
+	e := newEnv(t)
+	e.tasks.tasks[implementTaskID] = eligible()
+	first, _ := e.acceptWeb(t, webDo("m1", "one"))
+	second, _ := e.acceptWeb(t, webDo("m2", "two"))
+	e.tick(t)
+	e.tick(t)
+	retract, _ := e.acceptWeb(t, event.Command{Key: event.WebKeyPrefix + "r1", Task: implementTaskID,
+		Name: event.CommandRetract, Message: second})
+	e.tick(t)
+	if state, _, lastErr := e.inboxRow(t, retract); state != "done" {
+		t.Fatalf("retract row %s (%s), want done", state, lastErr)
+	}
+	kept, taken := fmt.Sprintf("vik-%d-hollingsworth-followup-msg%d", implementTaskID, first),
+		fmt.Sprintf("vik-%d-hollingsworth-followup-msg%d", implementTaskID, second)
+	if n := e.count(t, `SELECT count(*) FROM actions WHERE inbox_id = $1 AND kind = 'retract-run' AND detail = $2`, retract, taken); n != 1 {
+		t.Fatalf("%d retractions of %s, want 1 (and none of %s)", n, taken, kept)
+	}
+}

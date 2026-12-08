@@ -76,6 +76,9 @@ type NewTaskSpec struct {
 	// its creation is never created, and blocks nothing).
 	Proposal        bool     `json:"proposal,omitempty"`
 	SiblingBlockers []string `json:"sibling_blockers,omitempty"`
+	// Branch is the parent (a Vikunja task) whose thread a task branched
+	// from a message is recorded in once created; 0 for any other task.
+	Branch int64 `json:"branch,omitempty"`
 }
 
 // NewTask resolves a create-task's task in proj against the trusted
@@ -104,6 +107,7 @@ func (r Router) NewTask(proj profile.Project, d ProjectDefaults, n event.Command
 	if n.Send {
 		spec.Then, spec.Message = newTaskThen(spec.Mode, n)
 	}
+	spec.Branch = n.BranchParent()
 	return spec, ""
 }
 

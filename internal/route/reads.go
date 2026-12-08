@@ -48,6 +48,11 @@ type Reads struct {
 	// ProjectDefaults reads, for a start command, the default agent of
 	// the fresh task's project into State.DefaultAgent.
 	ProjectDefaults bool
+	// RelationCycle reads, for a set-relation that adds a parent or a
+	// blocker (RelationEdge), whether Gordon's stored relations already
+	// lead back from the other task to the task, into
+	// State.RelationCycle.
+	RelationCycle bool
 	// NewTaskDefaults reads, for a create-task, the settings of the
 	// project the command names into State.Defaults.
 	NewTaskDefaults bool
@@ -110,13 +115,13 @@ func (r Router) Reads(ev event.Event) Reads {
 			break
 		}
 		if name, ok := WordCommand(c.Body, p.Trigger); ok {
-			return commandReads(ev.Vikunja.Task.ID, name)
+			return commandReads(ev.Vikunja.Task.ID, event.Command{Name: name})
 		}
 		if isRequest(c.Body, p.Trigger, true) || r.implicitTask(ev) {
 			return Reads{Task: ev.Vikunja.Task.ID, OwnerRequest: true}
 		}
 	case event.CommandTask:
-		return commandReads(ev.Vikunja.Task.ID, ev.Command.Name)
+		return commandReads(ev.Vikunja.Task.ID, *ev.Command)
 	case event.CommandProject:
 		_, ok := r.Config.ProjectNamed(ev.Command.Project)
 		return Reads{NewTaskDefaults: ok}

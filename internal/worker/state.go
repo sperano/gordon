@@ -67,6 +67,9 @@ type StateReader struct {
 	// start command's project default agent.
 	TaskPRs  TaskPullRequests
 	Defaults ProjectDefaults
+	// Relations reads whether a set-relation's new parent or blocker
+	// would close a cycle.
+	Relations RelationPaths
 	// Steps reads a task's post-merge steps (nil: none are read, as if
 	// the task had none); Syncs whether the ArgoCD Application its next
 	// step waits for synced the merge commit (nil: such a step's
@@ -120,8 +123,8 @@ func (s StateReader) Read(ctx context.Context, ev event.Event, led route.Ledger)
 			st.Task = &t
 		}
 	}
-	if (need.TaskPullRequest || need.ProjectDefaults) && st.Task != nil {
-		errs = append(errs, s.readCommand(ctx, need, &st))
+	if (need.TaskPullRequest || need.ProjectDefaults || need.RelationCycle) && st.Task != nil {
+		errs = append(errs, s.readCommand(ctx, need, ev, &st))
 	}
 	if need.NewTaskDefaults {
 		errs = append(errs, s.readNewTaskDefaults(ctx, ev.Command.Project, &st))

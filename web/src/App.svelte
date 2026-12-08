@@ -10,11 +10,13 @@
 	import ThemeToggle from './lib/ThemeToggle.svelte';
 	import type { Fetch } from './lib/api';
 	import { loadBoard, sendCommand } from './lib/board';
+	import { commandsApi } from './lib/commands';
 	import { loadCost } from './lib/cost';
 	import { isShortcut } from './lib/dialog';
 	import { loadInbox, type Inbox } from './lib/inbox';
 	import { newTaskApi } from './lib/newtask';
 	import { loadParent } from './lib/parent';
+	import { relationsApi } from './lib/relations';
 	import { routeOf } from './lib/route';
 	import { sendDecision } from './lib/subtasks';
 	import type { OpenSource } from './lib/taskstream';
@@ -61,6 +63,8 @@
 	/** The key that opens the quick-add line from any page. */
 	const NEW_TASK_KEY = 'n';
 	const tasks = $derived(newTaskApi(fetchFn));
+	const commands = $derived(commandsApi(fetchFn));
+	const relations = $derived(relationsApi(fetchFn));
 	let adding = $state(false);
 
 	function keydown(e: KeyboardEvent) {
@@ -111,14 +115,19 @@
 					loadSide={(id) => loadSide(fetchFn, id)}
 					loadEvents={(uid, after) => loadRunEvents(fetchFn, uid, after)}
 					{openSource}
+					{commands}
+					{relations}
+					{tasks}
+					{newKey}
 				/>
 			{:else if route.page === 'graph'}
 				<ParentPage
 					id={route.id}
 					load={(id) => loadParent(fetchFn, id)}
 					decide={(decision, id, key, proposals) => sendDecision(fetchFn, decision, id, key, proposals)}
-					{newKey}
 					{now}
+					{relations}
+					{newKey}
 				/>
 			{:else if route.page === 'history'}
 				<HistoryPage id={route.id} load={(id) => loadThread(fetchFn, id)} {now} />

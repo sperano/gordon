@@ -1,6 +1,7 @@
 <script lang="ts">
 	import { onMount, untrack } from 'svelte';
 	import { boardHref } from './board';
+	import { isBranch } from './branch';
 	import { modeLabel } from './inbox';
 	import RelationPicker from './RelationPicker.svelte';
 	import {
@@ -9,20 +10,18 @@
 		effortsOf,
 		emptyDraft,
 		failure,
-		matchTasks,
 		MAX_RELATIONS,
-		PICKER_ROWS,
 		projectOptions,
 		RELATION_KINDS,
 		RELATION_LABELS,
 		settle,
-		typedId,
 		type CreateReceipt,
 		type Draft,
 		type NewTaskProject,
 		type RelationKind,
 		type RelationTask
 	} from './newtask';
+	import { taskSearch } from './relations';
 
 	interface Props {
 		options: NewTaskProject[];
@@ -35,7 +34,8 @@
 		loadTasks: () => Promise<RelationTask[]>;
 		loadTask: (id: string) => Promise<RelationTask | null>;
 		newKey: () => string;
-		oncreated?: (project: string) => void;
+		/** The task was stored: under which key, and whether as a branch of a message. */
+		oncreated?: (project: string, stored: { key: string; title: string; branch: boolean }) => void;
 	}
 
 	let { options, initial, notCarried = [], create, loadTasks, loadTask, newKey, oncreated }: Props = $props();
@@ -48,7 +48,6 @@
 	let busy = $state(false);
 	/** The task's idempotency key, kept until it is stored. */
 	let key: string | undefined;
-	let tasks: Promise<RelationTask[]> | undefined;
 	let title: HTMLInputElement;
 
 	const project = $derived(projectOptions(options, draft.project));
@@ -70,27 +69,9 @@
 		draft = settle(draft, options);
 	}
 
-	/** The tasks a picker's text matches: the recent ones by title or id,
-	 * and the task of a typed id the recent ones lack. */
-	async function search(query: string): Promise<RelationTask[]> {
-		tasks ??= loadTasks();
-		let all: RelationTask[];
-		try {
-			all = await tasks;
-		} catch (e) {
-			tasks = undefined;
-			throw e;
-		}
-		const found = matchTasks(all, query, taken);
-		const id = typedId(query);
-		if (id !== null && !taken.includes(id) && !found.some((t) => t.id === id)) {
-			const task = await loadTask(id);
-			if (task) {
-				found.unshift(task);
-			}
-		}
-		return found.slice(0, PICKER_ROWS);
-	}
+	// svelte-ignore state_referenced_locally
+	const find = taskSearch(loadTasks, loadTask);
+	const search = (query: string) => find(query, taken);
 
 	function relate(kind: RelationKind, task: RelationTask) {
 		if (draft.relations.length < MAX_RELATIONS && !taken.includes(task.id)) {
@@ -119,10 +100,11 @@
 		try {
 			key ??= newKey();
 			const receipt = await create($state.snapshot(draft), key, send);
-			notice = { text: createdMessage(draft.title.trim(), draft.project, send, receipt.duplicate), project: draft.project };
+			const stored = { key, title: draft.title.trim(), branch: isBranch(draft) };
+			notice = { text: createdMessage(stored.title, draft.project, send, receipt.duplicate), project: draft.project };
 			error = undefined;
 			key = undefined;
-			oncreated?.(draft.project);
+			oncreated?.(draft.project, stored);
 			draft = emptyDraft(options, draft.project);
 			title.focus();
 		} catch (e) {
@@ -234,6 +216,11 @@
 			/>
 		{/each}
 	</fieldset>
+	{#if draft.branchedFrom && !isBranch(draft)}
+		<p class="muted" role="note">
+			The message's task is no longer this task's one parent: it will be created without a link from the message.
+		</p>
+	{/if}
 	<fieldset class="flags">
 		<legend>Flags</legend>
 		<label class="option"><input type="checkbox" bind:checked={draft.local} /> Local</label>

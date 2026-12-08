@@ -34,6 +34,10 @@ const (
 	// ReasonRelationSet is a set-relation whose relation is already as
 	// asked.
 	ReasonRelationSet = "relation-set"
+	// ReasonRelationCycle refuses a set-relation that would close a
+	// cycle: a task blocked by one that waits for it, or the parent of
+	// one of its own ancestors.
+	ReasonRelationCycle = "relation-cycle"
 )
 
 // DetailTrusted adds a label only as created by the trusted auto-merge
@@ -67,11 +71,13 @@ func WordCommand(body, trigger string) (event.CommandName, bool) {
 	return name, slices.Contains(event.WordCommands, name)
 }
 
-// commandReads is what a command reads besides its task.
-func commandReads(task int64, name event.CommandName) Reads {
+// commandReads is what command c on task reads besides its task.
+func commandReads(task int64, c event.Command) Reads {
+	_, cycle := RelationEdge(c)
+	name := c.Name
 	subtasks := slices.Contains(event.SubtaskCommands, name) || name == event.CommandCreateSubtask
 	return Reads{Task: task, OwnerRequest: true, TaskPullRequest: name == event.CommandReReview,
-		ProjectDefaults: name == event.CommandStart, Steps: name == event.CommandRunSteps,
+		ProjectDefaults: name == event.CommandStart, Steps: name == event.CommandRunSteps, RelationCycle: cycle,
 		AgentSubtasks: subtasks && name != event.CommandWake, Wake: name == event.CommandWake,
 		SubtaskDefaults: name == event.CommandCreateSubtasks || name == event.CommandCreateSubtask}
 }
@@ -106,6 +112,9 @@ func (r Router) command(ev event.Event, st State, led Ledger) Decision {
 	proj, ok := r.Config.Project(st.Task.ProjectID)
 	if !ok {
 		return Decision{Outcome: Ignore, Reason: ReasonProjectNotConfigured}
+	}
+	if ev.Command.Name == event.CommandDo {
+		return r.cmdDo(ev, proj, *st.Task, led)
 	}
 	res := r.runCommand(*ev.Command, proj, *st.Task, st, led)
 	res.status = r.commandStatus(*ev.Command, proj, *st.Task, res)
@@ -186,7 +195,7 @@ func (r Router) runCommand(c event.Command, proj profile.Project, t event.Task, 
 	case event.CommandMergeWhenGreen:
 		r.cmdMergeWhenGreen(fd, t)
 	case event.CommandSetRelation:
-		r.cmdSetRelation(fd, t, *c.Relation)
+		r.cmdSetRelation(fd, t, *c.Relation, st)
 	case event.CommandRunSteps:
 		res.steps = r.cmdRunSteps(fd, proj, t, st, led)
 	case event.CommandRetract:

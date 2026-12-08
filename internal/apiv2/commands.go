@@ -80,6 +80,7 @@ type commandBody struct {
 	Agent    string                 `json:"agent"`
 	Relation *event.CommandRelation `json:"relation"`
 	Comment  int64                  `json:"comment"`
+	Message  int64                  `json:"message"`
 	Text     string                 `json:"text"`
 	// Proposals are the proposal ids an approve-subtasks or a
 	// reject-subtasks decides (none: every proposal still waiting).
@@ -185,7 +186,7 @@ func (a *API) taskCommand(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	c := event.Command{Key: key, Task: row.VikunjaID, Name: body.Command, Agent: body.Agent, Relation: body.Relation,
-		Comment: body.Comment, Text: body.Text, Proposals: body.Proposals}
+		Comment: body.Comment, Message: body.Message, Text: body.Text, Proposals: body.Proposals}
 	if slices.Contains(event.AgentCommands, c.Name) || slices.Contains(event.GordonCommands, c.Name) {
 		writeJSON(w, http.StatusBadRequest, Error{Error: ErrAgentCommand})
 		return

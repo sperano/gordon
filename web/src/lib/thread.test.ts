@@ -44,6 +44,23 @@ describe('loadThread', () => {
 		expect(requests).toEqual([{ query: TASK_QUERY, variables: { id: '1' } }]);
 	});
 
+	it("asks for each entry's key and the responders the task takes", async () => {
+		expect(TASK_QUERY).toContain('messageModes');
+		expect(SIDE_QUERY).toContain('messageModes');
+		for (const q of [TASK_QUERY, TRANSCRIPT_QUERY]) {
+			expect(q).toContain('entries { id at source kind author detail ref body key }');
+		}
+		const { task, ...rest } = thread({ messageModes: ['DO'] });
+		const { entries, truncated, ...side } = rest;
+		void entries;
+		void truncated;
+		const keyed = entry(1, { key: 'command/task/1001/web-k' });
+		const got = await loadThread(api({ task: { ...task, ...side, transcript: { entries: [keyed], next: null } } }).fetchFn, '1');
+		expect(got?.messageModes).toEqual(['DO']);
+		expect(got?.entries[0].key).toBe('command/task/1001/web-k');
+		expect(got?.task).toEqual(task);
+	});
+
 	it('reads every further page after the last', async () => {
 		const { task, relations, siblings, pullRequests, runs, runStreams } = thread();
 		const first = { ...task, relations, siblings, pullRequests, runs, runStreams, transcript: page(1, 2, '2') };

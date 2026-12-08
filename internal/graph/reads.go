@@ -42,7 +42,7 @@ func (r *Resolver) task(ctx context.Context, id int64) (*Task, error) {
 	if err != nil {
 		return nil, err
 	}
-	return &Task{TaskSummary: s}, nil
+	return &Task{TaskSummary: s, MessageModes: r.messageModes(v.Row.Project)}, nil
 }
 
 // inbox reads the open tasks waiting on the owner.

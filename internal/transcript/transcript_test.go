@@ -55,7 +55,7 @@ func TestVikunjaCommentKinds(t *testing.T) {
 		"":            store.KindComment,
 	}
 	for actor, kind := range cases {
-		got := Of(config(), vikunjaComment(actor, projectID), route.State{})
+		got := Of(config(), vikunjaComment(actor, projectID), route.State{}, route.Decision{})
 		want := store.Transcript{Entries: []store.TranscriptEntry{{TaskID: taskID, Key: "vikunja/comment/9113",
 			Source: store.SourceVikunja, Kind: kind, Author: actor, Body: "<p>hello</p>",
 			Ref: "https://vikunja.example/tasks/2077#comment-9113"}}}
@@ -76,7 +76,7 @@ func TestVikunjaAgentReplyByGordon(t *testing.T) {
 	} {
 		ev := vikunjaComment(actor, projectID)
 		ev.Vikunja.Comment.Body = body
-		got := Of(config(), ev, route.State{})
+		got := Of(config(), ev, route.State{}, route.Decision{})
 		if len(got.Entries) != 1 || string(got.Entries[0].Kind) != want[0] || got.Entries[0].Author != want[1] ||
 			got.Entries[0].Body != body {
 			t.Errorf("actor %q: %+v, want kind %s by %s", actor, got.Entries, want[0], want[1])
@@ -87,14 +87,14 @@ func TestVikunjaAgentReplyByGordon(t *testing.T) {
 func TestVikunjaCommentWithoutWebBaseHasNoRef(t *testing.T) {
 	cfg := config()
 	cfg.Policy.VikunjaWebURL = ""
-	got := Of(cfg, vikunjaComment(vowner, projectID), route.State{})
+	got := Of(cfg, vikunjaComment(vowner, projectID), route.State{}, route.Decision{})
 	if len(got.Entries) != 1 || got.Entries[0].Ref != "" {
 		t.Fatalf("entries %+v, want one without a ref", got.Entries)
 	}
 }
 
 func TestVikunjaUnconfiguredProjectAddsNothing(t *testing.T) {
-	if got := Of(config(), vikunjaComment(vowner, 999), route.State{}); !reflect.DeepEqual(got, store.Transcript{}) {
+	if got := Of(config(), vikunjaComment(vowner, 999), route.State{}, route.Decision{}); !reflect.DeepEqual(got, store.Transcript{}) {
 		t.Fatalf("unconfigured project: %+v, want nothing", got)
 	}
 }
@@ -104,11 +104,11 @@ func TestVikunjaUnconfiguredProjectAddsNothing(t *testing.T) {
 // in does.
 func TestVikunjaFreshProjectDecides(t *testing.T) {
 	out := route.State{Task: &event.Task{ID: taskID, ProjectID: 999}}
-	if got := Of(config(), vikunjaComment(vowner, projectID), out); len(got.Entries) != 0 {
+	if got := Of(config(), vikunjaComment(vowner, projectID), out, route.Decision{}); len(got.Entries) != 0 {
 		t.Fatalf("task moved out: %+v, want nothing", got)
 	}
 	in := route.State{Task: &event.Task{ID: taskID, ProjectID: projectID}}
-	if got := Of(config(), vikunjaComment(vowner, 999), in); len(got.Entries) != 1 {
+	if got := Of(config(), vikunjaComment(vowner, 999), in, route.Decision{}); len(got.Entries) != 1 {
 		t.Fatalf("task moved in: %+v, want one entry", got)
 	}
 }
@@ -122,19 +122,19 @@ func taskCreated(sent event.Task) event.Event {
 func TestVikunjaTaskCreatedPrefersFreshTask(t *testing.T) {
 	sent := event.Task{ID: taskID, ProjectID: projectID, Title: "old", Description: "<p>old</p>"}
 	fresh := event.Task{ID: taskID, ProjectID: projectID, Title: "M1.3", Description: "<p>spec</p>", CreatedBy: "creator"}
-	got := Of(config(), taskCreated(sent), route.State{Task: &fresh})
+	got := Of(config(), taskCreated(sent), route.State{Task: &fresh}, route.Decision{})
 	want := store.Transcript{Entries: []store.TranscriptEntry{{TaskID: taskID, Key: "vikunja/task.created/2077",
 		Source: store.SourceVikunja, Kind: store.KindTaskCreated, Author: "creator", Detail: "M1.3",
 		Body: "<p>spec</p>", Ref: "https://vikunja.example/tasks/2077"}}}
 	if !reflect.DeepEqual(got, want) {
 		t.Fatalf("got %+v\nwant %+v", got, want)
 	}
-	got = Of(config(), taskCreated(sent), route.State{})
+	got = Of(config(), taskCreated(sent), route.State{}, route.Decision{})
 	if e := got.Entries[0]; e.Author != vowner || e.Detail != "old" || e.Body != "<p>old</p>" {
 		t.Fatalf("without a fresh read: %+v, want the delivery's task and doer", e)
 	}
 	other := event.Task{ID: 1, ProjectID: projectID, Title: "other"}
-	if e := Of(config(), taskCreated(sent), route.State{Task: &other}).Entries[0]; e.Detail != "old" {
+	if e := Of(config(), taskCreated(sent), route.State{Task: &other}, route.Decision{}).Entries[0]; e.Detail != "old" {
 		t.Fatalf("fresh read of another task: %+v, want the delivery's", e)
 	}
 }
@@ -142,7 +142,7 @@ func TestVikunjaTaskCreatedPrefersFreshTask(t *testing.T) {
 func TestVikunjaTaskUpdatedAddsNothing(t *testing.T) {
 	ev := taskCreated(event.Task{ID: taskID, ProjectID: projectID})
 	ev.Kind = event.VikunjaTaskUpdated
-	if got := Of(config(), ev, route.State{}); !reflect.DeepEqual(got, store.Transcript{}) {
+	if got := Of(config(), ev, route.State{}, route.Decision{}); !reflect.DeepEqual(got, store.Transcript{}) {
 		t.Fatalf("task.updated: %+v, want nothing", got)
 	}
 }
@@ -174,7 +174,7 @@ func TestPullRequestEvents(t *testing.T) {
 		{"closed", agentPR(), PRClosed},
 	}
 	for _, c := range cases {
-		got := Of(config(), prEventOf(c.action, c.pr), route.State{})
+		got := Of(config(), prEventOf(c.action, c.pr), route.State{}, route.Decision{})
 		want := store.Transcript{Links: link(), Entries: []store.TranscriptEntry{{TaskID: taskID, Repository: repo,
 			Number: 52, Key: "github/sperano/gordon/pull/52/" + c.action + "/sha", Source: store.SourceGitHub,
 			Kind: store.KindPREvent, Author: owner, Detail: c.detail, Ref: "https://github.com/sperano/gordon/pull/52"}}}
@@ -189,14 +189,14 @@ func TestPullRequestEvents(t *testing.T) {
 func TestPullRequestMergedFreshly(t *testing.T) {
 	fresh := agentPR()
 	fresh.Merged = true
-	got := Of(config(), prEventOf("closed", agentPR()), route.State{PullRequest: &fresh})
+	got := Of(config(), prEventOf("closed", agentPR()), route.State{PullRequest: &fresh}, route.Decision{})
 	if len(got.Entries) != 1 || got.Entries[0].Detail != PRMerged {
 		t.Fatalf("entries %+v, want merged", got.Entries)
 	}
 }
 
 func TestPullRequestOtherActionLinksOnly(t *testing.T) {
-	got := Of(config(), prEventOf("synchronize", agentPR()), route.State{})
+	got := Of(config(), prEventOf("synchronize", agentPR()), route.State{}, route.Decision{})
 	if want := (store.Transcript{Links: link()}); !reflect.DeepEqual(got, want) {
 		t.Fatalf("synchronize: %+v, want only the link", got)
 	}
@@ -211,7 +211,7 @@ func TestNonAgentPullRequestAddsNothing(t *testing.T) {
 	zero.HeadRef = "kelos/vikunja-0"
 	for name, pr := range map[string]event.PullRequest{"other branch": handmade, "other author": stranger,
 		"task 0": zero} {
-		if got := Of(config(), prEventOf("opened", pr), route.State{}); !reflect.DeepEqual(got, store.Transcript{}) {
+		if got := Of(config(), prEventOf("opened", pr), route.State{}, route.Decision{}); !reflect.DeepEqual(got, store.Transcript{}) {
 			t.Errorf("%s: %+v, want nothing", name, got)
 		}
 	}
@@ -220,7 +220,7 @@ func TestNonAgentPullRequestAddsNothing(t *testing.T) {
 func TestReconciledDeliveryIsRecorded(t *testing.T) {
 	synthetic := prEventOf("closed", agentPR())
 	synthetic.GitHub.Synthetic = true
-	got := Of(config(), synthetic, route.State{})
+	got := Of(config(), synthetic, route.State{}, route.Decision{})
 	want := store.Transcript{Links: link(), Entries: []store.TranscriptEntry{{TaskID: taskID, Repository: repo,
 		Number: 52, Key: "github/sperano/gordon/pull/52/closed/sha", Source: store.SourceGitHub,
 		Kind: store.KindPREvent, Author: owner, Detail: PRClosed, Ref: "https://github.com/sperano/gordon/pull/52"}}}
@@ -238,11 +238,11 @@ func TestGitHubSkippedDeliveries(t *testing.T) {
 		GitHub: &event.GitHub{Repository: repo, Push: &event.Push{Ref: "refs/heads/main"}}}
 	for name, ev := range map[string]event.Event{"unconfigured repository": unconfigured,
 		"plain issue": issue, "push": push} {
-		if got := Of(config(), ev, route.State{}); !reflect.DeepEqual(got, store.Transcript{}) {
+		if got := Of(config(), ev, route.State{}, route.Decision{}); !reflect.DeepEqual(got, store.Transcript{}) {
 			t.Errorf("%s: %+v, want nothing", name, got)
 		}
 	}
-	if got := Of(config(), event.Event{}, route.State{}); !reflect.DeepEqual(got, store.Transcript{}) {
+	if got := Of(config(), event.Event{}, route.State{}, route.Decision{}); !reflect.DeepEqual(got, store.Transcript{}) {
 		t.Errorf("no source: %+v, want nothing", got)
 	}
 }
@@ -263,7 +263,7 @@ func ghComment(kind event.Kind, action, actor, body string) event.Event {
 }
 
 func TestIssueCommentFindsItsTaskThroughTheLink(t *testing.T) {
-	got := Of(config(), ghComment(event.GitHubIssueComment, "created", owner, "/gordon fix"), route.State{})
+	got := Of(config(), ghComment(event.GitHubIssueComment, "created", owner, "/gordon fix"), route.State{}, route.Decision{})
 	want := store.Transcript{Entries: []store.TranscriptEntry{{Repository: repo, Number: 52,
 		Key: "github/sperano/gordon/x/1", Source: store.SourceGitHub, Kind: store.KindOwnerMessage, Author: owner,
 		Ref: "https://github.com/c/1", Body: "/gordon fix"}}}
@@ -271,7 +271,7 @@ func TestIssueCommentFindsItsTaskThroughTheLink(t *testing.T) {
 		t.Fatalf("got %+v\nwant %+v", got, want)
 	}
 	fresh := agentPR()
-	got = Of(config(), ghComment(event.GitHubIssueComment, "created", owner, "x"), route.State{PullRequest: &fresh})
+	got = Of(config(), ghComment(event.GitHubIssueComment, "created", owner, "x"), route.State{PullRequest: &fresh}, route.Decision{})
 	if !reflect.DeepEqual(got.Links, link()) || got.Entries[0].TaskID != taskID {
 		t.Fatalf("with the fresh pull request: %+v, want its link and task", got)
 	}
@@ -298,7 +298,7 @@ func TestGitHubCommentKindsAndVerdicts(t *testing.T) {
 		{"stranger review", event.GitHubReview, "submitted", "stranger", "x", store.KindComment, ""},
 	}
 	for _, c := range cases {
-		got := Of(config(), ghComment(c.kind, c.action, c.actor, c.body), route.State{})
+		got := Of(config(), ghComment(c.kind, c.action, c.actor, c.body), route.State{}, route.Decision{})
 		if len(got.Entries) != 1 {
 			t.Errorf("%s: %+v, want one entry", c.name, got)
 			continue
@@ -314,7 +314,7 @@ func TestGitHubCommentKindsAndVerdicts(t *testing.T) {
 func TestBrokenSuggestionsPatternIsUnknown(t *testing.T) {
 	cfg := config()
 	cfg.Policy.ReviewBots = []profile.Bot{{Login: bot, FindingsPattern: `blocking`, SuggestionsPattern: `(`}}
-	got := Of(cfg, ghComment(event.GitHubReview, "submitted", bot, "fine"), route.State{})
+	got := Of(cfg, ghComment(event.GitHubReview, "submitted", bot, "fine"), route.State{}, route.Decision{})
 	if got.Entries[0].Detail != VerdictUnknown {
 		t.Fatalf("detail %q, want %q", got.Entries[0].Detail, VerdictUnknown)
 	}
@@ -326,7 +326,7 @@ func TestGitHubEditsAddNothing(t *testing.T) {
 		ghComment(event.GitHubReviewComment, "deleted", owner, "x"),
 		ghComment(event.GitHubReview, "dismissed", bot, "x"),
 	} {
-		if got := Of(config(), ev, route.State{}); len(got.Entries) != 0 {
+		if got := Of(config(), ev, route.State{}, route.Decision{}); len(got.Entries) != 0 {
 			t.Errorf("%s %s: %+v, want no entry", ev.Kind, ev.Action, got.Entries)
 		}
 	}

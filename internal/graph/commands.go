@@ -38,11 +38,28 @@ var ErrBadCommand = errors.New("bad command")
 
 // messageCommands are the command each message mode sends.
 var messageCommands = map[MessageMode]event.CommandName{MessageModeAsk: event.CommandAsk,
-	MessageModeFanOut: event.CommandFanOut}
+	MessageModeFanOut: event.CommandFanOut, MessageModeDo: event.CommandDo}
 
 // ErrFanOutOff refuses a fan-out on a task whose project has fewer than
 // two ask Sessions: it would be an ask.
 var ErrFanOutOff = errors.New("fan-out needs two ask sessions: the task's project has fewer")
+
+// messageModes are the reply box's responders for a message to a task of
+// project: do in a configured project, and the ask lane first where the
+// project has one. A task of a project the configuration lacks takes
+// none: the worker decides no command on it. FAN_OUT, which the reply
+// box does not send, is not among them: sendMessage checks it itself
+// (checkFanOut).
+func (r *Resolver) messageModes(project string) []MessageMode {
+	proj, ok := r.Routing.ProjectNamed(project)
+	switch {
+	case !ok:
+		return []MessageMode{}
+	case proj.AskSession == nil:
+		return []MessageMode{MessageModeDo}
+	}
+	return []MessageMode{MessageModeAsk, MessageModeDo}
+}
 
 // relationKinds are the command relation kind of each schema kind.
 var relationKinds = map[RelationKind]event.RelationKind{RelationKindParent: event.RelationParent,
@@ -127,11 +144,15 @@ func (r *Resolver) setRelation(ctx context.Context, id ID, key string, kind Rela
 }
 
 // retract stores a retract of the task's queued messages (only the one
-// answering Vikunja comment comment, when given).
-func (r *Resolver) retract(ctx context.Context, id ID, key string, comment *ID) (*CommandReceipt, error) {
+// answering Vikunja comment comment or Gordon message message, when one
+// is given).
+func (r *Resolver) retract(ctx context.Context, id ID, key string, comment, message *ID) (*CommandReceipt, error) {
 	c := event.Command{Name: event.CommandRetract}
 	if comment != nil {
 		c.Comment = int64(*comment)
+	}
+	if message != nil {
+		c.Message = int64(*message)
 	}
 	return r.command(ctx, id, key, c)
 }

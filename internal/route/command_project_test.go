@@ -218,3 +218,19 @@ func TestCommandCreateTaskReadsItsProjectsSettings(t *testing.T) {
 		}
 	}
 }
+
+// TestCommandCreateTaskBranch: a task branched from a message carries
+// the parent whose thread records it; any other task carries none.
+func TestCommandCreateTaskBranch(t *testing.T) {
+	nt := event.CommandNewTask{Title: "T", BranchedFrom: 31, Relations: []event.CommandRelation{
+		{Kind: event.RelationBlockedBy, Other: 9}, {Kind: event.RelationParent, Other: 7}}}
+	spec := createSpec(t, router().DecideAuthenticated(createCmd(t, "sillage", nt), sillageDefaults(), replay.Ledger{}))
+	if spec.Branch != 7 {
+		t.Fatalf("spec %+v, want the branch's parent 7", spec)
+	}
+	nt.BranchedFrom = 0
+	spec = createSpec(t, router().DecideAuthenticated(createCmd(t, "sillage", nt), sillageDefaults(), replay.Ledger{}))
+	if spec.Branch != 0 {
+		t.Fatalf("spec %+v, want no branch", spec)
+	}
+}

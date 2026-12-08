@@ -1,0 +1,229 @@
+// The thread page's reply box and command row, end to end: what is sent,
+// and what the page shows as the stream brings the transcript's answer.
+import { act, fireEvent, render, screen, within } from '@testing-library/svelte';
+import { describe, expect, it, vi } from 'vitest';
+import { commandKey, type CommandsApi, type Receipt } from './commands';
+import TaskPage from './TaskPage.svelte';
+import { FakeSource } from './taskstream.fake';
+import type { Thread } from './thread';
+import { entry, thread } from './thread.fixture';
+
+const receipt = (command: string): Receipt => ({ task: '1', command, duplicate: false });
+
+function setup(t: Thread = thread(), api: Partial<CommandsApi> = {}) {
+	const sources: FakeSource[] = [];
+	const commands: CommandsApi = {
+		sendMessage: vi.fn(async () => receipt('do')),
+		retract: vi.fn(async () => receipt('retract')),
+		command: vi.fn(async (c) => receipt(c)),
+		...api
+	};
+	let n = 0;
+	const { entries, truncated, ...side } = t;
+	void entries;
+	void truncated;
+	// What the page reads around the thread, as the task stands.
+	const now = { side };
+	render(TaskPage, {
+		id: '1',
+		load: async () => t,
+		loadSide: async () => now.side,
+		loadEvents: async () => ({ events: [], next: null }),
+		openSource: (url: string) => {
+			const s = new FakeSource(url);
+			sources.push(s);
+			return s;
+		},
+		defer: (render: () => void) => render(),
+		commands,
+		newKey: () => `k${++n}`
+	});
+	const emit = (type: string, value: unknown) => act(() => sources[sources.length - 1].emit(type, value));
+	/** The task's status changes: the stream says so, and the page reads its surroundings again. */
+	const status = async (s: Thread['task']['status']) => {
+		now.side = { ...now.side, task: { ...now.side.task, status: s } };
+		await emit('task', now.side.task);
+		await settle();
+	};
+	return { commands, emit, status };
+}
+
+async function settle() {
+	await act(() => new Promise((r) => setTimeout(r, 0)));
+}
+
+async function send(text: string) {
+	await fireEvent.input(screen.getByRole('textbox', { name: 'Message' }), { target: { value: text } });
+	await fireEvent.click(screen.getByRole('button', { name: 'Send' }));
+	await settle();
+}
+
+const pending = () => screen.queryByRole('list', { name: 'Messages being sent' });
+const threadText = () => screen.getByRole('list', { name: 'Thread' }).textContent?.replace(/\s+/g, ' ') ?? '';
+
+describe('TaskPage reply box', () => {
+	it('sends an ask by default, shows it waiting, then in the thread once Gordon recorded it', async () => {
+		const { commands, emit } = setup();
+		await settle();
+		await send('why **this**?');
+		expect(commands.sendMessage).toHaveBeenCalledWith('1', 'k1', 'ASK', 'why **this**?');
+		expect(pending()?.textContent).toContain('sent · waiting for Gordon to record it');
+		await emit('entry', entry(10, { source: 'gordon', kind: 'owner_message', detail: 'ask', body: 'why **this**?', key: commandKey(1001, 'k1') }));
+		expect(pending()).toBeNull();
+		expect(threadText()).toContain('ask · answering…');
+		expect(screen.getByRole('list', { name: 'Thread' }).querySelector('strong')?.textContent).toBe('eric');
+		await emit('entry', entry(11, { source: 'gordon', kind: 'agent_reply', author: 'claude-fable', detail: 'ask', body: 'Because.', key: 'ask/ask-gordon/1001/web-k1' }));
+		expect(threadText()).toContain('ask · answered');
+		expect(threadText()).toContain('Because.');
+	});
+
+	it('sends a do, and follows its run: queued with a retract, then started', async () => {
+		const { commands, emit } = setup();
+		await settle();
+		await fireEvent.click(screen.getByRole('radio', { name: 'do' }));
+		await send('wrap the call');
+		expect(commands.sendMessage).toHaveBeenCalledWith('1', 'k1', 'DO', 'wrap the call');
+		await emit('entry', entry(10, { source: 'gordon', kind: 'owner_message', detail: 'do', ref: 'message/42', body: 'wrap the call', key: commandKey(1001, 'k1') }));
+		await emit('entry', entry(11, { source: 'gordon', kind: 'run_event', author: 'claude-opus', detail: 'queued', ref: 'vik-1001-gordon-followup-msg42', body: '' }));
+		expect(threadText()).toContain('do · queued');
+		await fireEvent.click(screen.getByRole('button', { name: 'Retract' }));
+		await settle();
+		expect(commands.retract).toHaveBeenCalledWith('1', 'k2', '42');
+		expect(screen.getByRole('list', { name: 'Commands sent' }).textContent).toContain('Retract');
+		// A second click while the first is undecided sends nothing more.
+		await fireEvent.click(screen.getByRole('button', { name: 'Retract' }));
+		await settle();
+		expect(commands.retract).toHaveBeenCalledTimes(1);
+		await emit('entry', entry(12, { source: 'gordon', kind: 'run_event', author: 'claude-opus', detail: 'stopped', ref: 'vik-1001-gordon-followup-msg42', body: '' }));
+		expect(threadText()).toContain('do · taken back or stopped');
+		expect(screen.queryByRole('button', { name: 'Retract' })).toBeNull();
+	});
+
+	it('shows why Gordon refused a message, in the thread', async () => {
+		const { emit } = setup();
+		await settle();
+		await fireEvent.click(screen.getByRole('radio', { name: 'do' }));
+		await send('go');
+		const key = commandKey(1001, 'k1');
+		await emit('entry', entry(10, { source: 'gordon', kind: 'owner_message', detail: 'do', ref: 'message/42', body: 'go', key }));
+		await emit('entry', entry(11, { source: 'gordon', kind: 'notice', author: 'gordon', detail: 'refused task-done', body: 'do was refused: task-done', key: `${key}/refused` }));
+		expect(pending()).toBeNull();
+		expect(threadText()).toContain('do · refused: task-done');
+		expect(threadText()).toContain('do was refused: task-done');
+	});
+
+	it('keeps a message Gordon did not store, and sends it again under the same key', async () => {
+		const sendMessage = vi
+			.fn<CommandsApi['sendMessage']>()
+			.mockRejectedValueOnce(new Error('database unavailable'))
+			.mockResolvedValueOnce({ task: '1', command: 'ask', duplicate: true });
+		setup(thread(), { sendMessage });
+		await settle();
+		await send('why?');
+		expect(within(pending() as HTMLElement).getByRole('alert').textContent).toBe('not sent: database unavailable');
+		await fireEvent.click(screen.getByRole('button', { name: 'Retry' }));
+		await settle();
+		expect(sendMessage.mock.calls).toEqual([
+			['1', 'k1', 'ASK', 'why?'],
+			['1', 'k1', 'ASK', 'why?']
+		]);
+		expect(pending()?.textContent).toContain('sent · waiting for Gordon to record it');
+	});
+
+	it('defaults to do, with ask off and why, in a project without an ask lane', async () => {
+		const { commands } = setup(thread({ messageModes: ['DO'] }));
+		await settle();
+		expect(screen.getByRole<HTMLInputElement>('radio', { name: 'ask' }).disabled).toBe(true);
+		expect(screen.getByText('Project gordon has no ask lane, so ask is off.')).toBeTruthy();
+		await send('go');
+		expect(commands.sendMessage).toHaveBeenCalledWith('1', 'k1', 'DO', 'go');
+	});
+
+	it('has no reply box or commands on a page that only reads', async () => {
+		render(TaskPage, {
+			id: '1',
+			load: async () => thread(),
+			loadSide: async () => null,
+			loadEvents: async () => ({ events: [], next: null }),
+			openSource: (url: string) => new FakeSource(url)
+		});
+		await settle();
+		expect(screen.queryByRole('textbox', { name: 'Message' })).toBeNull();
+		expect(screen.queryByRole('group', { name: 'No-model commands' })).toBeNull();
+	});
+});
+
+describe('TaskPage command row', () => {
+	const pr = { repository: 'sperano/gordon', number: 72, url: 'https://github.com/sperano/gordon/pull/72' };
+	const buttons = () =>
+		within(screen.getByRole('group', { name: 'No-model commands' }))
+			.getAllByRole('button')
+			.map((b) => b.textContent?.trim());
+
+	it('shows the commands of the task as it stands, and follows its status', async () => {
+		const { status } = setup(thread({ pullRequests: [pr] }));
+		await settle();
+		expect(buttons()).toEqual(['Re-review', 'Merge when green', "Close as won't do", 'Cancel']);
+		await status('REVIEW');
+		expect(buttons()).toEqual(['Re-review', 'Merge when green', "Close as won't do"]);
+		await status('WONT_DO');
+		expect(screen.queryByRole('group', { name: 'No-model commands' })).toBeNull();
+	});
+
+	it('sends a re-review at once, and shows it done once the transcript holds it', async () => {
+		const { commands, emit } = setup(thread({ pullRequests: [pr] }));
+		await settle();
+		await fireEvent.click(screen.getByRole('button', { name: 'Re-review' }));
+		await settle();
+		expect(commands.command).toHaveBeenCalledWith('rereview', '1', 'k1');
+		const results = () => screen.getByRole('list', { name: 'Commands sent' }).textContent?.replace(/\s+/g, ' ');
+		expect(results()).toContain('Re-review sent · waiting for Gordon to decide');
+		expect(screen.getByRole<HTMLButtonElement>('button', { name: 'Re-review' }).disabled).toBe(true);
+		await emit('entry', entry(10, { source: 'gordon', kind: 'command', author: '', detail: 're-review', body: '', key: commandKey(1001, 'k1') }));
+		expect(results()).toContain('Re-review done');
+		expect(screen.getByRole<HTMLButtonElement>('button', { name: 'Re-review' }).disabled).toBe(false);
+		await fireEvent.click(screen.getByRole('button', { name: 'Dismiss' }));
+		expect(screen.queryByRole('list', { name: 'Commands sent' })).toBeNull();
+	});
+
+	it('shows a refusal with its reason', async () => {
+		const { emit } = setup(thread({ pullRequests: [pr] }));
+		await settle();
+		await fireEvent.click(screen.getByRole('button', { name: 'Merge when green' }));
+		await settle();
+		const key = commandKey(1001, 'k1');
+		await emit('entry', entry(10, { source: 'gordon', kind: 'command', author: '', detail: 'merge-when-green', body: '', key }));
+		await emit('entry', entry(11, { source: 'gordon', kind: 'notice', author: 'gordon', detail: 'refused auto-merge-off', body: 'merge-when-green was refused: auto-merge-off', key: `${key}/refused` }));
+		expect(within(screen.getByRole('list', { name: 'Commands sent' })).getByRole('alert').textContent).toBe('refused: auto-merge-off');
+	});
+
+	it('asks before closing, and sends the close once confirmed', async () => {
+		const { commands } = setup();
+		await settle();
+		await fireEvent.click(screen.getByRole('button', { name: "Close as won't do" }));
+		await settle();
+		expect(commands.command).not.toHaveBeenCalled();
+		await fireEvent.click(within(screen.getByRole('group', { name: 'Confirm' })).getByRole('button', { name: "Close as won't do" }));
+		await settle();
+		expect(commands.command).toHaveBeenCalledWith('closeTask', '1', 'k1');
+	});
+
+	it('says when Gordon did not store a command, and retries it under its key', async () => {
+		const command = vi
+			.fn<CommandsApi['command']>()
+			.mockRejectedValueOnce(new Error('Gordon is unreachable'))
+			.mockResolvedValueOnce({ task: '1', command: 'cancel', duplicate: false });
+		setup(thread(), { command });
+		await settle();
+		await fireEvent.click(screen.getByRole('button', { name: 'Cancel' }));
+		await fireEvent.click(within(screen.getByRole('group', { name: 'Confirm' })).getByRole('button', { name: 'Cancel' }));
+		await settle();
+		expect(within(screen.getByRole('list', { name: 'Commands sent' })).getByRole('alert').textContent).toBe('not sent: Gordon is unreachable');
+		await fireEvent.click(screen.getByRole('button', { name: 'Retry' }));
+		await settle();
+		expect(command.mock.calls).toEqual([
+			['cancelTask', '1', 'k1'],
+			['cancelTask', '1', 'k1']
+		]);
+	});
+});

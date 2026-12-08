@@ -39,7 +39,12 @@ type Input struct {
 //     (the description for implement and discuss, the request comment
 //     for follow-ups), description, author, Context.comments, Branch,
 //     transcript (the end of the task's transcript before this event,
-//     oldest first: transcript.Prompt);
+//     oldest first: transcript.Prompt), message ("" but for the
+//     follow-up of a Gordon-owned message, a do command: then the
+//     message's id, Body its Markdown text, author the owner, and
+//     comment unset, so a template that names the comment without
+//     asking for the message first fails to build rather than render a
+//     comment that does not exist);
 //   - GitHub families: Number, Title, URL, Branch (the PR head), Event
 //     (issue_comment, pull_request_review_comment, pull_request_review,
 //     pull_request), Action, CommentURL, CommentBody and
@@ -85,7 +90,7 @@ func (b Builder) data(in Input, proj profile.Project) (Data, error) {
 		d["task"] = strconv.FormatInt(id.TaskID, 10)
 		return d, stepData(d, in)
 	case in.Event.Vikunja != nil:
-		vikunjaData(d, in)
+		vikunjaData(d, in, b.Routing.Policy.VikunjaOwner)
 		if slices.Contains(run.WakeFamilies, id.Family) {
 			return d, wakeData(d, in)
 		}
@@ -150,7 +155,9 @@ func conflictData(d Data, in Input) {
 	d["base_ref"], d["base_sha"], d["head_sha"] = pr.BaseRef, pr.BaseSHA, pr.HeadSHA
 }
 
-func vikunjaData(d Data, in Input) {
+// vikunjaData are a Vikunja family's fields; owner is the author of a
+// Gordon-owned message, which only the owner sends.
+func vikunjaData(d Data, in Input, owner string) {
 	v, id := in.Event.Vikunja, in.Run.Identity
 	// The fresh task is authoritative, an emptied description included;
 	// the delivery's copy stands in only without one.
@@ -160,10 +167,15 @@ func vikunjaData(d Data, in Input) {
 	}
 	d["task"] = strconv.FormatInt(id.TaskID, 10)
 	d["Title"], d["description"], d["Body"] = task.Title, task.Description, task.Description
-	d["comment"], d["author"] = "", ""
+	d["comment"], d["author"], d["message"] = "", "", ""
 	if v.Comment != nil {
 		d["comment"] = strconv.FormatInt(v.Comment.ID, 10)
 		d["author"], d["Body"] = in.Event.Actor, v.Comment.Body
+	}
+	if c := in.Event.Command; c != nil && c.Name == event.CommandDo {
+		delete(d, "comment")
+		d["message"] = strconv.FormatInt(id.MessageID, 10)
+		d["author"], d["Body"] = owner, c.Text
 	}
 	d["Context"] = map[string]any{"comments": in.Comments}
 	d["transcript"] = in.Transcript
