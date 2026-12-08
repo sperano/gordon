@@ -1471,9 +1471,14 @@ The write tools act on the token's own task only and each takes an
 optional `request_id` (1 to 64 of `A-Z a-z 0-9 . _ : ~ -`); a call
 without one gets a random one, except `create_subtasks`, `create_subtask`
 and `wait_for_subtasks`, whose request id is then derived (`sha-` and
-128 bits of a SHA-256) from the task's latest run's name and the
-command: a retry within a run is stored once, the same call in a later
-run is a new request. Each stores a command in the inbox as
+128 bits of a SHA-256) from the logical run's name and the command:
+the task's newest active agent, follow-up or wake run (else its newest
+one), without a limit restart's `-retry<n>` suffix. A retry within a
+run, or the same call after a limit restart, is stored once; the same
+call in a later run is a new request. The token names the task only,
+not the caller's run, so two runs of one task active at once would share
+the newest one's id; pull request runs (follow-ups, reviews) get no
+token. Each stores a command in the inbox as
 `command/task/<vikunja id>/mcp-<tool>-<request id>`, with the
 `X-Gordon-Agent-Command` header (the worker role's insert policy admits
 command rows only with it), and answers

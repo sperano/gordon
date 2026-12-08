@@ -82,6 +82,26 @@ func TestDerivedRequestIDIsPerRun(t *testing.T) {
 	}
 }
 
+// TestDerivedRequestIDSurvivesALimitRestart: a limit restart resumes the
+// same logical run as <name>-retry<n>: its repeat of the run's call is
+// the first's duplicate, while a later run of the task (a wake) is a new
+// request.
+func TestDerivedRequestIDSurvivesALimitRestart(t *testing.T) {
+	f, _, subs := withSubtasks(t)
+	first := accepted(t, f.call(ToolCreateSubtasks, batchArgs))
+	for _, retry := range []string{"vik-2080-gordon-impl-opus-retry1", "vik-2080-gordon-impl-opus-retry2"} {
+		subs.run = retry
+		if again := accepted(t, f.call(ToolCreateSubtasks, batchArgs)); !again.Duplicate ||
+			again.RequestID != first.RequestID {
+			t.Fatalf("%s: %+v, want the first's duplicate", retry, again)
+		}
+	}
+	subs.run = "vik-2080-gordon-wake-w1-retry1"
+	if later := accepted(t, f.call(ToolCreateSubtasks, batchArgs)); later.Duplicate {
+		t.Fatalf("a restarted wake run %+v, want a new request", later)
+	}
+}
+
 // TestCreateSubtasksBounds: a nested task, a batch past the per-task cap
 // or the per-call cap, and a forward blocker are refused, nothing queued.
 func TestCreateSubtasksBounds(t *testing.T) {

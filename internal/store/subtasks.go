@@ -300,12 +300,15 @@ func (s *Store) AgentSubtasksOf(ctx context.Context, task int64) (route.AgentSub
 }
 
 // LatestTaskRun is the name of the task's (a Vikunja id) most recently
-// created agent run, "" for none: what scopes an agent call's derived
-// request id to the run that made it.
+// created active run of a task family (its agent runs, follow-ups and
+// wakes), else its most recently created one, "" for none: what scopes
+// an agent call's derived request id to the run that made it (a caller
+// is active while it calls; one that ended may be older than another).
 func (s *Store) LatestTaskRun(ctx context.Context, task int64) (string, error) {
 	var name string
 	err := s.pool.QueryRow(ctx, `SELECT name FROM runs WHERE identity->>'task_id' = $1::bigint::text
-		AND family = ANY($2) ORDER BY created_at DESC, name DESC LIMIT 1`, task, taskFamilyNames()).Scan(&name)
+		AND family = ANY($2) ORDER BY state <> $3 DESC, created_at DESC, name DESC LIMIT 1`,
+		task, taskFamilyNames(), runFinished).Scan(&name)
 	if errors.Is(err, pgx.ErrNoRows) {
 		return "", nil
 	}

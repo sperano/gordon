@@ -9,6 +9,7 @@ import (
 
 	"github.com/sperano/gordon/internal/event"
 	"github.com/sperano/gordon/internal/route"
+	"github.com/sperano/gordon/internal/run"
 	"github.com/sperano/gordon/internal/store"
 )
 
@@ -129,9 +130,17 @@ func (s *Server) sendSubtasks(ctx context.Context, tool string, t scoped, w writ
 }
 
 // deriveRequestID gives a call without a request id one derived from
-// what it asks and the task's latest run: a retry within the run is
-// stored once, the same call in a later run (after a wake) is new.
-// Without a Subtasks reader every call stays a new request.
+// what it asks and the logical run that makes it: the task's current run
+// (LatestTaskRun) without a limit restart's -retry<n> suffix. A retry
+// within the run, or the same call after a limit restart (which resumes
+// the same work as <name>-retry<n>), is stored once; the same call in a
+// later run (a wake, a follow-up) is new. Without a Subtasks reader every
+// call stays a new request.
+//
+// The token names the task only (gmcp1_<task>_<mac>, the same for every
+// run so a rebuilt Task renders the same spec), not the caller's run:
+// the run is the task's newest active one, which is the caller's while
+// the task has one agent run at a time.
 func (s *Server) deriveRequestID(ctx context.Context, t scoped, w *writeArgs, c event.Command) *toolError {
 	if w.RequestID != "" || s.reads.Subtasks == nil {
 		return nil
@@ -140,7 +149,7 @@ func (s *Server) deriveRequestID(ctx context.Context, t scoped, w *writeArgs, c 
 	if err != nil {
 		return s.unavailable("task runs", err)
 	}
-	w.RequestID = derivedRequestID(latest, c)
+	w.RequestID = derivedRequestID(run.StripRetry(latest), c)
 	return nil
 }
 
@@ -201,16 +210,16 @@ func (s *Server) waitForSubtasks(ctx context.Context, task int64, raw json.RawMe
 	return s.sendWith(ctx, ToolWaitSubtasks, t, a.writeArgs, c, waitNote)
 }
 
-// derivedRequestID is the request id of a call without one in run: a
-// digest of the run's name and what the call asks (c before its key and
-// task are set).
-func derivedRequestID(run string, c event.Command) string {
+// derivedRequestID is the request id of a call without one in the
+// logical run named runName: a digest of that name and what the call
+// asks (c before its key and task are set).
+func derivedRequestID(runName string, c event.Command) string {
 	raw, err := json.Marshal(c)
 	if err != nil {
 		panic(err) // a command always marshals
 	}
 	h := sha256.New()
-	h.Write([]byte(run))
+	h.Write([]byte(runName))
 	h.Write([]byte{0})
 	h.Write(raw)
 	return derivedKeyPrefix + hex.EncodeToString(h.Sum(nil))[:derivedKeyHexLength]
