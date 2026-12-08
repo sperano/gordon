@@ -55,7 +55,7 @@
 		outbox.items.map((item): ShownChange & { change: GraphChange } => {
 			const change = item.data as GraphChange;
 			const outcome = outcomes[item.key] ?? { state: 'waiting' };
-			const tracked: Tracked = { ...item, outcome };
+			const tracked: Tracked = { ...item, outcome, inThread: false };
 			return { item: tracked, change, state: graphChangeState(item, outcome, change, graph.edges), label: graphChangeLabel(change) };
 		})
 	);

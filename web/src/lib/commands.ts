@@ -5,6 +5,7 @@
 // keyed by the command once it is recorded, and a notice keyed by it and
 // REFUSED_SUFFIX when it did nothing.
 import { graphql, type Fetch } from './api';
+import type { TaskMode } from './inbox';
 import type { Entry, PullRequest, TaskStatus } from './thread';
 
 export type MessageMode = 'ASK' | 'DO';
@@ -33,12 +34,38 @@ export interface Receipt {
 	duplicate: boolean;
 }
 
+export const OUTCOME_QUERY = `query CommandOutcome($id: ID!, $key: String!) {
+  commandOutcome(id: $id, key: $key) { state unchanged reason }
+}`;
+
+/** A commandOutcome or createTaskOutcome answer. */
+export interface ApiOutcome {
+	state: 'WAITING' | 'RECORDED' | 'REFUSED' | 'FAILED';
+	unchanged: boolean;
+	reason: string | null;
+}
+
+export function outcomeFrom(o: ApiOutcome): Outcome {
+	switch (o.state) {
+		case 'WAITING':
+			return { state: 'waiting' };
+		case 'RECORDED':
+			return { state: 'recorded' };
+		case 'REFUSED':
+			return { state: 'refused', unchanged: o.unchanged, reason: o.reason ?? '' };
+		case 'FAILED':
+			return { state: 'failed', reason: o.reason ?? '' };
+	}
+}
+
 /** The mutations the thread page sends, bound to a transport. */
 export interface CommandsApi {
 	sendMessage: (id: string, key: string, mode: MessageMode, text: string) => Promise<Receipt>;
 	/** Takes back the queued follow-up of Gordon message `message`. */
 	retract: (id: string, key: string, message: string) => Promise<Receipt>;
 	command: (command: RowCommand, id: string, key: string) => Promise<Receipt>;
+	/** What became of the command sent under key on task id: the transcript's word, else its stored row's. */
+	outcome: (id: string, key: string) => Promise<Outcome>;
 }
 
 export function commandsApi(fetchFn: Fetch): CommandsApi {
@@ -48,7 +75,9 @@ export function commandsApi(fetchFn: Fetch): CommandsApi {
 		retract: async (id, key, message) =>
 			(await graphql<{ retract: Receipt }>(fetchFn, RETRACT_MUTATION, { id, key, message })).retract,
 		command: async (command, id, key) =>
-			(await graphql<Record<RowCommand, Receipt>>(fetchFn, commandMutation(command), { id, key }))[command]
+			(await graphql<Record<RowCommand, Receipt>>(fetchFn, commandMutation(command), { id, key }))[command],
+		outcome: async (id, key) =>
+			outcomeFrom((await graphql<{ commandOutcome: ApiOutcome }>(fetchFn, OUTCOME_QUERY, { id, key })).commandOutcome)
 	};
 }
 
@@ -116,12 +145,14 @@ export function rowCommands(status: TaskStatus, pullRequests: Pick<PullRequest, 
 	});
 }
 
-/** What the transcript says of a command sent under an entry key. */
+/** What the transcript (or, without an entry, the command's stored row) says of a command sent under an entry key. */
 export type Outcome =
 	| { state: 'waiting' }
 	| { state: 'recorded' }
 	/** The worker did nothing: refused, or the task was already as asked. */
-	| { state: 'refused'; unchanged: boolean; reason: string };
+	| { state: 'refused'; unchanged: boolean; reason: string }
+	/** Gordon gave up on it after its last attempt. */
+	| { state: 'failed'; reason: string };
 
 /** Reads a refusal notice's detail: "refused <reason>" or "unchanged <reason>". */
 function refusalOf(notice: Entry): Outcome {
@@ -143,6 +174,11 @@ export function outcomeOf(entryKey: string, entries: Entry[]): Outcome {
 /** What a refusal reads as. */
 export function refusalText(o: Extract<Outcome, { state: 'refused' }>): string {
 	return o.unchanged ? `changed nothing: ${o.reason}` : `refused: ${o.reason}`;
+}
+
+/** What a decided outcome that did nothing reads as: a refusal, or a failure. */
+export function notDoneText(o: Extract<Outcome, { state: 'refused' | 'failed' }>): string {
+	return o.state === 'failed' ? `failed: ${o.reason}` : refusalText(o);
 }
 
 /** The ref of the entry of a message sent with mode DO: its id follows. */
@@ -221,4 +257,40 @@ export function sendProblem(text: string): string | undefined {
 		return `The message is over ${MAX_MESSAGE_BYTES / 1024} KiB.`;
 	}
 	return undefined;
+}
+
+/** The statuses in which a do is a follow-up of the task's work (the worker's started statuses). */
+const STARTED: TaskStatus[] = ['RUNNING', 'REVIEW', 'WAITING_ON_YOU'];
+const CLOSED: TaskStatus[] = ['DONE', 'WONT_DO'];
+
+/** What a do message does, by how the worker decides it (route's followUpMode). */
+export const DO_HINTS = {
+	work: "Do: the task's agent runs on this message, after the run answering the task.",
+	discuss: "Do: the task is a discussion, so its agent answers this message read-only and commits nothing.",
+	answer:
+		"Do: the task is not started, so its agent only answers this message and commits nothing. Start the task for its agent to work on it.",
+	maybe: "Do: the task is not started: its agent works on this message only while the task's pull request is open, else it only answers.",
+	closed: 'Do: the task is closed, so Gordon refuses a do on it.'
+} as const;
+
+/**
+ * What a do message would do on the task as the page shows it: the worker
+ * decides it as a `/gordon` comment (followUpMode), a follow-up of the
+ * task's work once it is started (or its pull request is open), a
+ * read-only discuss answer on a discuss task, an answer that commits
+ * nothing otherwise; a closed task's is refused. The page cannot see
+ * whether a listed pull request is open, so a task not started that has
+ * one may go either way.
+ */
+export function doHint(status: TaskStatus, mode: TaskMode, pullRequests: Pick<PullRequest, 'number'>[]): string {
+	if (CLOSED.includes(status)) {
+		return DO_HINTS.closed;
+	}
+	if (mode === 'DISCUSS') {
+		return DO_HINTS.discuss;
+	}
+	if (STARTED.includes(status)) {
+		return DO_HINTS.work;
+	}
+	return pullRequests.length > 0 ? DO_HINTS.maybe : DO_HINTS.answer;
 }
