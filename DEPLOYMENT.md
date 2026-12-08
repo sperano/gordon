@@ -1310,8 +1310,14 @@ logs go to stderr.
   comments), and a `set-relation`, added or removed, whose other task is
   archived (Vikunja writes a relation on both tasks); a `create-task`
   names no task and takes no relation, so it is decided as before. A
-  chain counts an archived subtask finished (never starts it) and an
-  archived blocker done, and an archived parent's chain does not step.
+  chain never starts an archived subtask. One whose row is closed (done
+  or won't do) is finished, and as a blocker done; one whose row is open
+  (an open task of a project Gordon does not route, archived with
+  `--unrouted=archive`) is not: it holds the chain (no completion, no
+  nested chain marked done) and blocks the subtasks it blocks, and the
+  chain waits on the owner (reason `subtask-archived-open`, status
+  waiting on you) until it is closed or unarchived. An archived parent's
+  chain does not step.
   The task sync leaves it out of the open rows it reconciles,
   and the web app shows it read-only. Vikunja deliveries are still
   recorded: a task the sync lists open again (reopened in Vikunja) is
