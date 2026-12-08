@@ -1,18 +1,22 @@
 <script lang="ts">
 	import { onMount } from 'svelte';
+	import ApiTokensCard from './ApiTokensCard.svelte';
 	import AskLaneCard from './AskLaneCard.svelte';
 	import SettingsForm from './SettingsForm.svelte';
 	import { failure } from './newtask';
 	import { NEW_PROJECT_HREF, settingsHref, type SettingsApi, type SettingsPage } from './settings';
+	import type { TokensApi } from './apitokens';
 
 	interface Props {
 		/** The page's project; null for the first configured one. */
 		project: string | null;
 		api: SettingsApi;
+		/** The API tokens section's, which is no project's. */
+		tokens: TokensApi;
 		now: () => number;
 	}
 
-	let { project, api, now }: Props = $props();
+	let { project, api, tokens, now }: Props = $props();
 
 	const uid = $props.id();
 	let page = $state<SettingsPage | null | undefined>();
@@ -88,6 +92,7 @@
 	{:else if !error}
 		<p class="muted">Reading the settings…</p>
 	{/if}
+	<ApiTokensCard api={tokens} {now} />
 </div>
 
 <style>

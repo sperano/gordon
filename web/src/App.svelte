@@ -21,6 +21,7 @@
 	import { loadParent } from './lib/parent';
 	import { routeOf } from './lib/route';
 	import { settingsApi, settingsHref } from './lib/settings';
+	import { tokensApi } from './lib/apitokens';
 	import type { OpenSource } from './lib/taskstream';
 	import { loadRunEvents, loadSide, loadThread } from './lib/thread';
 
@@ -73,6 +74,7 @@
 	const tasks = $derived(newTaskApi(fetchFn));
 	const commands = $derived(commandsApi(fetchFn));
 	const settings = $derived(settingsApi(fetchFn));
+	const tokens = $derived(tokensApi(fetchFn));
 	const projects = $derived(newProjectApi(fetchFn));
 	let adding = $state(false);
 
@@ -148,7 +150,7 @@
 					{now}
 				/>
 			{:else if route.page === 'settings'}
-				<SettingsPage project={route.project} api={settings} {now} />
+				<SettingsPage project={route.project} api={settings} {tokens} {now} />
 			{:else if route.page === 'new-project'}
 				<section class="surface new-task">
 					<NewProjectPage api={projects} {newKey} />
