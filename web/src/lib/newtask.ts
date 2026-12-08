@@ -128,6 +128,10 @@ export interface Draft {
 	local: boolean;
 	manualSteps: boolean;
 	relations: DraftRelation[];
+	/** The message the task is branched from (an entry of the thread of
+	 * parent, a Gordon task id); sent while parent is still the draft's one
+	 * parent (branch.ts isBranch). */
+	branchedFrom?: { entry: string; parent: string };
 }
 
 export interface CreateReceipt {
@@ -155,10 +159,14 @@ export async function loadRelationTask(fetchFn: Fetch, id: string): Promise<Rela
 	return (await graphql<{ task: RelationTask | null }>(fetchFn, TASK_QUERY, { id })).task;
 }
 
+export interface CreateVariables extends Record<string, unknown> {
+	fields: Record<string, unknown>;
+}
+
 /** The mutation's variables for draft under key: a field left at its
  * default is left out, so the worker takes the project's own when it
  * decides. send is Ask now. */
-export function createVariables(draft: Draft, key: string, send: boolean): Record<string, unknown> {
+export function createVariables(draft: Draft, key: string, send: boolean): CreateVariables {
 	const fields: Record<string, unknown> = { mode: draft.mode, local: draft.local, manualSteps: draft.manualSteps, send };
 	if (draft.agent !== '') {
 		fields.agent = draft.agent;
@@ -168,6 +176,10 @@ export function createVariables(draft: Draft, key: string, send: boolean): Recor
 	}
 	if (draft.relations.length > 0) {
 		fields.relations = draft.relations.map((r) => ({ kind: r.kind, other: r.task }));
+	}
+	const parents = draft.relations.filter((r) => r.kind === 'PARENT');
+	if (draft.branchedFrom && parents.length === 1 && parents[0].task === draft.branchedFrom.parent) {
+		fields.branchedFrom = draft.branchedFrom.entry;
 	}
 	return { project: draft.project, key, title: draft.title.trim(), description: draft.description, fields };
 }
