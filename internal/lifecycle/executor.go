@@ -80,6 +80,10 @@ type Executor struct {
 	// action fails).
 	MajorTasks []profile.MajorTask
 	PRs        PullRequests
+	// ParallelProjects are the Vikunja ids of the projects whose chains
+	// run their subtasks in parallel (profile.Project.ParallelSubtasks):
+	// a chain-started notice on a parent of one says so.
+	ParallelProjects map[int64]bool
 }
 
 // Starts queues Gordon's own start commands in the inbox
@@ -153,6 +157,8 @@ func (e *Executor) handler(k action.Kind) (handler, bool) {
 		return handler{e.projectApplied, e.project}, true
 	case action.CreateSubtask:
 		return handler{e.subtaskApplied, e.createSubtask}, true // checks again under the target lock
+	case action.CreateTask:
+		return handler{e.newTaskApplied, e.createNewTask}, true // checks again under the target lock
 	}
 	return handler{}, false
 }

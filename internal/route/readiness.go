@@ -48,6 +48,11 @@ type Readiness struct {
 	// read only with review bots configured: their suggestions count.
 	FixSuggestions bool      `json:"fix_suggestions,omitempty"`
 	ReadAt         time.Time `json:"read_at"`
+	// Parent is the lowest id of the task's parents (0 for none), which
+	// the pull request overlap notices go on; Siblings are its parents'
+	// subtasks, the task included, with their pull requests.
+	Parent   int64     `json:"parent,omitempty"`
+	Siblings []Sibling `json:"siblings,omitempty"`
 }
 
 // KelosTask is what the readiness gate reads of a Kelos Task: its name,
@@ -157,6 +162,8 @@ type gate struct {
 	// created is the pr-open notice this decision posts, which every
 	// readiness notice waits for.
 	created *action.Action
+	// found are the sibling pull requests overlapping this one.
+	found []overlap
 }
 
 func (r Router) gate(proj profile.Project, rd *Readiness, led Ledger) *gate {
@@ -192,6 +199,8 @@ func (g *gate) decide(fd *FamilyDecision) {
 		g.actions = append(g.actions, created)
 		g.created = &created
 	}
+	g.found = g.overlaps()
+	g.overlapNotices(g.found)
 	reason := g.verdictWrites()
 	fd.Actions = g.actions
 	fd.Outcome, fd.Reason = Act, reason

@@ -95,7 +95,19 @@
             "value": "chain-waiting",
             "detail": "4381"
           }
-        ]
+        ],
+        "schedule": {
+          "parent": 4380,
+          "project_id": 3,
+          "project": "hollingsworth",
+          "parallel": false,
+          "nodes": [
+            {
+              "task_id": 4381,
+              "state": "held"
+            }
+          ]
+        }
       }
     ],
     "doing": {

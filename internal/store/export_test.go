@@ -15,17 +15,32 @@ const TaskPassLockKey = taskPassLockKey
 // MigrateTo applies the v1 migrations up to version, for the tests of a
 // later migration's effect on rows of an earlier schema.
 func (s *Store) MigrateTo(ctx context.Context, version int) error {
-	ms := trackV1.embedded()
+	return s.migrateTrackTo(ctx, trackV1, version)
+}
+
+// MigrateV2To applies every v1 migration, then the v2 migrations up to
+// version, for the tests of a later v2 migration's effect on rows of an
+// earlier schema.
+func (s *Store) MigrateV2To(ctx context.Context, version int) error {
+	if err := s.migrateTrackTo(ctx, trackV1, len(trackV1.embedded())); err != nil {
+		return err
+	}
+	return s.migrateTrackTo(ctx, trackV2, version)
+}
+
+// migrateTrackTo applies tr's migrations up to version on a database
+// that holds none of them.
+func (s *Store) migrateTrackTo(ctx context.Context, tr track, version int) error {
 	conn, err := s.pool.Acquire(ctx)
 	if err != nil {
 		return err
 	}
 	defer conn.Release()
-	if _, err := conn.Exec(ctx, createVersions(trackV1)); err != nil {
+	if _, err := conn.Exec(ctx, createVersions(tr)); err != nil {
 		return err
 	}
-	for _, m := range ms[:version] {
-		if err := apply(ctx, conn.Conn(), trackV1, m); err != nil {
+	for _, m := range tr.embedded()[:version] {
+		if err := apply(ctx, conn.Conn(), tr, m); err != nil {
 			return err
 		}
 	}

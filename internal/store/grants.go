@@ -31,7 +31,7 @@ type Roles struct {
 // bookkeeping and the body (pruning).
 var workerTables = []string{"decisions", "requests", "runs", "actions", "run_completions", "doing_entries",
 	"tasks", "task_relations", "project_settings", "task_pull_requests", "transcript_entries", "post_merge_steps",
-	"notice_posts", "run_streams", "run_attempts", "run_events", "agent_sessions"}
+	"notice_posts", "run_streams", "run_attempts", "run_events", "agent_sessions", "pull_request_files"}
 
 // workerUpdates are the columns the worker may update in each of
 // workerTables; a table it never updates (decisions) has no entry. A
@@ -60,6 +60,9 @@ var workerUpdates = map[string]string{
 		"lease_token, lease_owner, lease_until, updated_at",
 	// An attempt's state is replaced by its latest; an event is fixed.
 	"run_attempts": "body",
+	// A pull request's files and state follow each fresh read; its
+	// repository and number are fixed.
+	"pull_request_files": "vikunja_id, head_sha, files, state, updated_at",
 	// A run's session file is replaced by its next upload; its run and
 	// task are fixed once stored.
 	"agent_sessions": "session_id, body, bytes, sha256, updated_at",

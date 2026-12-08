@@ -43,12 +43,20 @@ const (
 	// CommandAsk posts the owner's message to the task's project's warm
 	// Session (the ask lane); its reply joins the transcript.
 	CommandAsk CommandName = "ask"
+	// CommandFanOut posts the owner's message to every ask Session of the
+	// task's project side by side (its ask session and fan-out sessions);
+	// each reply joins the transcript under its agent.
+	CommandFanOut CommandName = "fan-out"
 )
 
 // CommandNames are every command, in documentation order.
 var CommandNames = []CommandName{CommandStart, CommandCancel, CommandClose, CommandReReview,
-	CommandMergeWhenGreen, CommandSetRelation, CommandRunSteps, CommandRetract, CommandAsk, CommandComment,
-	CommandCreateSubtask, CommandSetFlag}
+	CommandMergeWhenGreen, CommandSetRelation, CommandRunSteps, CommandRetract, CommandAsk, CommandFanOut,
+	CommandComment, CommandCreateSubtask, CommandSetFlag, CommandCreateTask}
+
+// MessageCommands are the commands that post the owner's text to ask
+// Sessions: they take a text and nothing else.
+var MessageCommands = []CommandName{CommandAsk, CommandFanOut}
 
 // AgentCommands are the commands only an agent sends, through Gordon's
 // MCP server: the /v2/ API refuses them (an agent reply sent by anyone
@@ -65,10 +73,12 @@ const AgentKeyPrefix = "mcp-"
 // command (store.Grant's row policy).
 const AgentCommandHeader = "X-Gordon-Agent-Command"
 
-// WebCommands are the commands the web app sends (the board's drag to
-// running and to done): its database role may store no other
-// (store.Grant's row policy).
-var WebCommands = []CommandName{CommandStart, CommandClose}
+// WebCommands are the commands the web app sends (its GraphQL
+// mutations): every command the owner sends through the /v2/ API, and
+// create-task. Its database role may store no other (store.Grant's row
+// policy): never an agent's.
+var WebCommands = []CommandName{CommandStart, CommandCancel, CommandClose, CommandReReview, CommandMergeWhenGreen,
+	CommandSetRelation, CommandRunSteps, CommandRetract, CommandAsk, CommandFanOut, CommandCreateTask}
 
 // WebCommandHeader marks an inbox row of a command the web app stored.
 const WebCommandHeader = "X-Gordon-Web-Command"
@@ -124,9 +134,17 @@ var agentName = regexp.MustCompile(`^[A-Za-z0-9._-]+$`)
 type Command struct {
 	// Key is the client's idempotency key: the same key on the same task
 	// is the same command.
-	Key  string      `json:"key"`
+	Key string `json:"key"`
+	// Task is the Vikunja task the command is on; 0 for a create-task,
+	// which names its Project instead.
 	Task int64       `json:"task"`
 	Name CommandName `json:"command"`
+	// Project is a create-task's project (the routing configuration's
+	// name); "" for any other command.
+	Project string `json:"project,omitempty"`
+	// NewTask is a create-task's task: its title and its description's
+	// Markdown; nil for any other command.
+	NewTask *CommandSubtask `json:"new_task,omitempty"`
 	// Agent is the agent user a start assigns when the task has none;
 	// "" takes the project's default agent.
 	Agent string `json:"agent,omitempty"`
@@ -155,17 +173,40 @@ type Command struct {
 // refuses keys with it, so an API client's command never takes one.
 const SyntheticKeyPrefix = "gordon-"
 
-// DeliveryKey names the command: the same key on the same task is one
-// command, however often it is sent.
-func (c Command) DeliveryKey() string { return fmt.Sprintf("command/task/%d/%s", c.Task, c.Key) }
+// DeliveryKey names the command: the same key on the same task (or, for
+// a create-task, in the same project) is one command, however often it
+// is sent.
+func (c Command) DeliveryKey() string {
+	if c.Name == CommandCreateTask {
+		return c.projectDeliveryKey()
+	}
+	return fmt.Sprintf("command/task/%d/%s", c.Task, c.Key)
+}
+
+// validKey reports a key of 1 to MaxCommandKeyLength of commandKey's
+// characters.
+func validKey(key string) bool {
+	return key != "" && len(key) <= MaxCommandKeyLength && commandKey.MatchString(key)
+}
+
+// errBadKey refuses a key validKey refuses.
+func errBadKey() error {
+	return fmt.Errorf("%w: idempotency key must be 1 to %d characters of A-Z a-z 0-9 . _ : ~ -",
+		ErrMalformed, MaxCommandKeyLength)
+}
 
 // Validate reports why c is not a command the router can route, nil when
 // it is one. The router still checks it against the fresh state.
 func (c Command) Validate() error {
+	if c.Name == CommandCreateTask {
+		return c.validCreateTask()
+	}
+	if err := c.validTaskCommand(); err != nil {
+		return err
+	}
 	switch {
-	case c.Key == "" || len(c.Key) > MaxCommandKeyLength || !commandKey.MatchString(c.Key):
-		return fmt.Errorf("%w: idempotency key must be 1 to %d characters of A-Z a-z 0-9 . _ : ~ -",
-			ErrMalformed, MaxCommandKeyLength)
+	case !validKey(c.Key):
+		return errBadKey()
 	case c.Task <= 0:
 		return fmt.Errorf("%w: task must be a positive Vikunja task id", ErrMalformed)
 	case !slices.Contains(CommandNames, c.Name):
@@ -182,7 +223,7 @@ func (c Command) Validate() error {
 		return fmt.Errorf("%w: only set-relation takes a relation", ErrMalformed)
 	case slices.Contains(AgentCommands, c.Name):
 		return c.validAgentCommand()
-	case c.Name == CommandAsk:
+	case slices.Contains(MessageCommands, c.Name):
 		return c.validAsk()
 	case c.Text != "" || c.Subtask != nil || c.Flag != nil:
 		return fmt.Errorf("%w: only ask, comment, create-subtask and set-flag take a text, a subtask or a flag",
@@ -223,6 +264,10 @@ func ParseCommand(body []byte) (Event, error) {
 		return Event{}, err
 	}
 	key := c.DeliveryKey()
-	return Event{Source: SourceCommand, Kind: CommandTask, Action: string(c.Name), DeliveryKey: key, RequestKey: key,
-		Vikunja: &Vikunja{Task: Task{ID: c.Task}}, Command: &c}, nil
+	ev := Event{Source: SourceCommand, Kind: c.Kind(), Action: string(c.Name), DeliveryKey: key, RequestKey: key,
+		Command: &c}
+	if ev.Kind == CommandTask {
+		ev.Vikunja = &Vikunja{Task: Task{ID: c.Task}}
+	}
+	return ev, nil
 }

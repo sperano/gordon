@@ -133,6 +133,16 @@ type Project struct {
 	// AskSession is the warm Kelos Session the project's ask-lane
 	// messages go to; nil turns the ask lane off for the project.
 	AskSession *AskSession `json:"ask_session,omitempty"`
+	// FanOutSessions are further warm Sessions, each on its own agent
+	// variant, that a fan-out asks beside AskSession; an ask never goes to
+	// them. Without one, the project refuses fan-outs.
+	FanOutSessions []AskSession `json:"fan_out_sessions,omitempty"`
+	// ParallelSubtasks schedules the subtasks of the project's chain
+	// parents from their dependency graph: every subtask its blocked-by
+	// edges let start runs at once, up to the project's concurrency slots
+	// (project_settings). Off (the default), a chain runs its subtasks
+	// one at a time in index order, as it always did.
+	ParallelSubtasks bool `json:"parallel_subtasks,omitempty"`
 }
 
 // Reviewer is one PR reviewer (vikunjaSpawners.prReview.reviewers).
@@ -338,6 +348,17 @@ func (p Project) Base() string {
 func (c Config) Project(vikunjaID int64) (Project, bool) {
 	for _, p := range c.Projects {
 		if p.VikunjaID == vikunjaID {
+			return p, true
+		}
+	}
+	return Project{}, false
+}
+
+// ProjectNamed returns the project of a name (Project.Name, the task
+// rows' and the project settings' project).
+func (c Config) ProjectNamed(name string) (Project, bool) {
+	for _, p := range c.Projects {
+		if p.Name == name {
 			return p, true
 		}
 	}

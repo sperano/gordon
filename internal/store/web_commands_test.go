@@ -15,16 +15,23 @@ func webCommand(name event.CommandName, key string) event.Command {
 	return event.Command{Key: event.WebKeyPrefix + key, Task: 101, Name: name}
 }
 
+// webCreate is the web app's create-task of key in project gordon.
+func webCreate(key string) event.Command {
+	return event.Command{Key: event.WebKeyPrefix + key, Name: event.CommandCreateTask, Project: "gordon",
+		NewTask: &event.CommandSubtask{Title: "T", Description: "d"}}
+}
+
 func TestWebCommandRefusesWhatTheWebAppNeverSends(t *testing.T) {
-	cancel := webCommand(event.CommandCancel, "k")
+	comment := webCommand(event.CommandComment, "k")
+	comment.Text = "x"
 	unprefixed := webCommand(event.CommandStart, "k")
 	unprefixed.Key = "k"
 	chain := webCommand(event.CommandStart, "k")
 	chain.Chain = 100
-	agent := webCommand(event.CommandStart, "k")
-	agent.Agent = "codex"
-	for name, c := range map[string]event.Command{"cancel": cancel, "unprefixed key": unprefixed, "chain": chain,
-		"agent": agent} {
+	unprefixedCreate := webCreate("k")
+	unprefixedCreate.Key = "k"
+	for name, c := range map[string]event.Command{"agent comment": comment, "unprefixed key": unprefixed, "chain": chain,
+		"unprefixed create-task": unprefixedCreate} {
 		if _, err := store.WebCommand(c); !errors.Is(err, store.ErrNotWebCommand) {
 			t.Errorf("WebCommand of a %s = %v, want ErrNotWebCommand", name, err)
 		}
@@ -48,6 +55,55 @@ func TestWebCommandIsARoutableCommand(t *testing.T) {
 	ev, err := event.Parse(event.Delivery{Source: d.Source, Headers: d.Headers, Body: d.Body})
 	if err != nil || !reflect.DeepEqual(*ev.Command, c) {
 		t.Fatalf("Parse = %+v, %v; want command %+v", ev.Command, err, c)
+	}
+}
+
+func TestWebCreateTaskIsAProjectCommand(t *testing.T) {
+	c := webCreate("k")
+	d, err := store.WebCommand(c)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if d.Kind != event.CommandProject || d.DeliveryKey != "command/project/gordon/web-k" || d.RequestKey != d.DeliveryKey ||
+		d.Scope != "" || !reflect.DeepEqual(d.Headers, map[string]string{event.WebCommandHeader: "create-task"}) {
+		t.Fatalf("WebCommand = %+v", d)
+	}
+	ev, err := event.Parse(event.Delivery{Source: d.Source, Headers: d.Headers, Body: d.Body})
+	if err != nil || ev.Kind != event.CommandProject || !reflect.DeepEqual(*ev.Command, c) {
+		t.Fatalf("Parse = %+v, %v; want command %+v", ev, err, c)
+	}
+}
+
+// ownerCommands are one web command of each owner command, with the
+// arguments it needs.
+func ownerCommands() []event.Command {
+	start := webCommand(event.CommandStart, "start")
+	start.Agent = "codex"
+	rel := webCommand(event.CommandSetRelation, "rel")
+	rel.Relation = &event.CommandRelation{Kind: event.RelationBlockedBy, Other: 102}
+	retract := webCommand(event.CommandRetract, "retract")
+	retract.Comment = 9001
+	ask := webCommand(event.CommandAsk, "ask")
+	ask.Text = "why?"
+	fanOut := webCommand(event.CommandFanOut, "fan-out")
+	fanOut.Text = "which way?"
+	return []event.Command{start, webCommand(event.CommandCancel, "cancel"), webCommand(event.CommandClose, "close"),
+		webCommand(event.CommandReReview, "rr"), webCommand(event.CommandMergeWhenGreen, "mwg"), rel,
+		webCommand(event.CommandRunSteps, "steps"), retract, ask, fanOut, webCreate("create")}
+}
+
+// TestWebRoleStoresEveryWebCommand: each command of event.WebCommands
+// passes the web role's insert check.
+func TestWebRoleStoresEveryWebCommand(t *testing.T) {
+	_, web, _ := webStore(t)
+	cmds := ownerCommands()
+	if len(cmds) != len(event.WebCommands) {
+		t.Fatalf("%d commands, want one per web command %v", len(cmds), event.WebCommands)
+	}
+	for _, c := range cmds {
+		if key, dup, err := web.AcceptWebCommand(ctx, c); err != nil || dup || key != c.DeliveryKey() {
+			t.Errorf("web AcceptWebCommand(%s) = %q, %v, %v; want %q stored", c.Name, key, dup, err, c.DeliveryKey())
+		}
 	}
 }
 
@@ -100,14 +156,31 @@ func forgedWebRows(t *testing.T) map[string]store.Delivery {
 		}
 		return raw
 	}
-	cancel := webCommand(event.CommandCancel, "k")
+	comment := webCommand(event.CommandComment, "k")
+	comment.Text = "x"
 	chain := webCommand(event.CommandStart, "k")
 	chain.Chain = 100
+	create, err := store.WebCommand(webCreate("k"))
+	if err != nil {
+		t.Fatal(err)
+	}
 	return map[string]store.Delivery{
 		"vikunja comment": delivery("forged-webhook"),
 		"github source":   with(func(d *store.Delivery) { d.Source = event.SourceGitHub }),
 		"unmarked start":  with(func(d *store.Delivery) { d.Headers = map[string]string{"X-Test": "1"} }),
-		"cancel":          with(func(d *store.Delivery) { d.Body = body(cancel) }),
+		"agent comment":   with(func(d *store.Delivery) { d.Body = body(comment) }),
+		"create as task":  with(func(d *store.Delivery) { d.Body = create.Body }),
+		"start as create": with(func(d *store.Delivery) { d.Kind = event.CommandProject; d.DeliveryKey = "command/project/gordon/web-k" }),
+		"unprefixed create": func() store.Delivery {
+			d := create
+			d.DeliveryKey = "command/project/gordon/k"
+			return d
+		}(),
+		"create of another kind": func() store.Delivery {
+			d := create
+			d.Kind = event.CommandTask
+			return d
+		}(),
 		"chained start":   with(func(d *store.Delivery) { d.Body = body(chain) }),
 		"unprefixed key":  with(func(d *store.Delivery) { d.DeliveryKey = "command/task/101/k" }),
 		"synthetic start": with(func(d *store.Delivery) { d.Headers[store.SyntheticHeader] = store.SyntheticStart }),
