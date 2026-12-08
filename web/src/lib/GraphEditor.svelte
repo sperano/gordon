@@ -16,7 +16,7 @@
 		type GraphKind
 	} from './graphedit';
 	import type { Outcome } from './commands';
-	import { Outbox, pollOutcomes, type Tracked } from './outbox.svelte';
+	import { Outbox, pollOutcomes, type PollBudget, type Tracked } from './outbox.svelte';
 	import type { TaskGraph } from './parent';
 	import RelationChanges, { type ShownChange } from './RelationChanges.svelte';
 	import { inFlight, RELATION_POLL_LIMIT_MS, RELATION_POLL_MS, relationSlot, undecided, type RelationsApi } from './relations';
@@ -110,6 +110,10 @@
 		proposal = undefined;
 	}
 
+	// Visible poll ticks each command has used: kept when the effect reruns
+	// because another command was decided, so none gets a fresh limit.
+	const polled: PollBudget = new Map();
+
 	// Asks what became of each command still to be decided, while the page is
 	// visible and for outcomePollLimitMs of visible time at most: past it,
 	// a command still waiting is shown as unknown.
@@ -124,13 +128,15 @@
 		const read = api.outcome;
 		return pollOutcomes(
 			waiting,
+			(w) => w.key,
 			(w) => read(w.task, w.key),
 			(w, o) => {
 				outcomes = { ...outcomes, [w.key]: o };
 				onrefresh();
 			},
 			outcomePollMs,
-			outcomePollLimitMs
+			outcomePollLimitMs,
+			polled
 		);
 	});
 

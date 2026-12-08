@@ -42,10 +42,14 @@ const GRAPH: TaskGraph = {
 };
 
 function setup() {
-	const state: { graph: TaskGraph; outcome: Outcome } = { graph: GRAPH, outcome: { state: 'waiting' } };
+	const state: { graph: TaskGraph; outcome: Outcome; byKey: Record<string, Outcome> } = {
+		graph: GRAPH,
+		outcome: { state: 'waiting' },
+		byKey: {}
+	};
 	const relations = {
 		set: vi.fn<RelationsApi['set']>(async () => ({ task: '1', command: 'set-relation', duplicate: false })),
-		outcome: vi.fn<RelationsApi['outcome']>(async () => state.outcome)
+		outcome: vi.fn<RelationsApi['outcome']>(async (_task, key) => state.byKey[key] ?? state.outcome)
 	};
 	let n = 0;
 	render(ParentPage, {
@@ -264,5 +268,24 @@ describe('ParentPage relations', () => {
 		await settle(POLL_MS + POLL_MS / 2);
 		expect(relations.outcome).toHaveBeenCalledTimes(1);
 		expect(changes()!.textContent).toContain('sent · waiting for Gordon to decide');
+	});
+
+	it('keeps a waiting change’s poll limit when another change is decided', async () => {
+		vi.useFakeTimers();
+		const { relations, state } = setup();
+		await settle();
+		await drop('Runbook page', 'Metrics endpoint');
+		await fireEvent.click(save());
+		await drop('Grafana panel', 'Add retry');
+		await fireEvent.click(save());
+		await settle(POLL_MS + POLL_MS / 2);
+		state.byKey.k1 = { state: 'recorded' };
+		await settle(LIMIT_MS - POLL_MS);
+		const asked = (key: string) => relations.outcome.mock.calls.filter((c) => c[1] === key).length;
+		expect(asked('k1')).toBe(2);
+		expect(asked('k2')).toBe(3);
+		expect(changes()!.textContent).toContain(UNKNOWN_OUTCOME_TEXT);
+		await settle(POLL_MS * 3);
+		expect(asked('k2')).toBe(3);
 	});
 });

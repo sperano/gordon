@@ -43,6 +43,8 @@ export class Outbox {
 	/** What each item's stored row was read to say, by key: used while the transcript holds nothing of it. */
 	private read: Record<string, Outcome> = $state.raw({});
 	private readonly newKey: () => string;
+	/** Visible outcome-poll ticks each key has used, kept across pollStored calls. */
+	readonly polled: PollBudget = new Map();
 
 	constructor(newKey: () => string) {
 		this.newKey = newKey;
@@ -120,54 +122,75 @@ export class Outbox {
 }
 
 /**
+ * Visible poll ticks each command key has used toward its limit. The caller
+ * keeps it across restarts of pollOutcomes (a restart when a sibling key is
+ * decided), so a key still waiting does not get a fresh limit.
+ */
+export type PollBudget = Map<string, number>;
+
+/**
  * Asks read what became of each of keys every pollMs while the page is
  * visible, and hands settle each decided answer; a key decided is no longer
  * asked, and a failed read is asked again at the next tick. Only visible
- * ticks count toward limitMs: the tick that reaches it reads each key still
- * undecided once more, then settles it with that answer, or as unknown when
- * it is still waiting or the read fails, and stops. Returns what stops it.
+ * ticks count toward limitMs, per key in spent (named by name): the tick
+ * that reaches a key's limit reads it once more, then settles it with that
+ * answer, or as unknown when it is still waiting or the read fails. Stops
+ * once every key had its last read; returns what stops it sooner.
  */
 export function pollOutcomes<K>(
 	keys: K[],
+	name: (key: K) => string,
 	read: (key: K) => Promise<Outcome>,
 	settle: (key: K, outcome: Outcome) => void,
 	pollMs: number,
-	limitMs: number
+	limitMs: number,
+	spent: PollBudget = new Map()
 ): () => void {
 	const open = new Set(keys);
+	const asking = new Set(keys);
 	const ticks = Math.max(1, Math.ceil(limitMs / pollMs));
-	let visible = 0;
+	const decide = (key: K, o: Outcome) => {
+		if (open.delete(key)) {
+			asking.delete(key);
+			settle(key, o);
+		}
+	};
 	const timer = setInterval(() => {
 		if (document.visibilityState === 'hidden') {
 			return;
 		}
-		visible++;
-		const last = visible >= ticks;
-		if (last) {
-			clearInterval(timer);
-		}
-		for (const key of open) {
+		for (const key of asking) {
+			const used = (spent.get(name(key)) ?? 0) + 1;
+			spent.set(name(key), used);
+			const last = used >= ticks;
+			if (last) {
+				asking.delete(key);
+			}
 			read(key).then(
 				(o) => {
 					if (o.state !== 'waiting' || last) {
-						open.delete(key);
-						settle(key, o.state === 'waiting' ? { state: 'unknown' } : o);
+						decide(key, o.state === 'waiting' ? { state: 'unknown' } : o);
 					}
 				},
 				() => {
 					// Asked again at the next tick, or unknown after the last.
 					if (last) {
-						open.delete(key);
-						settle(key, { state: 'unknown' });
+						decide(key, { state: 'unknown' });
 					}
 				}
 			);
+		}
+		if (asking.size === 0) {
+			clearInterval(timer);
 		}
 	}, pollMs);
 	return () => clearInterval(timer);
 }
 
-/** pollOutcomes of the box's stored items: each answer is settled in box. */
+/**
+ * pollOutcomes of the box's stored items: each answer is settled in box, and
+ * each key's visible ticks are counted in the box, across calls.
+ */
 export function pollStored(
 	box: Outbox,
 	keys: string[],
@@ -175,5 +198,5 @@ export function pollStored(
 	pollMs: number,
 	limitMs = STORED_OUTCOME_POLL_LIMIT_MS
 ): () => void {
-	return pollOutcomes(keys, read, (key, o) => box.settle(key, o), pollMs, limitMs);
+	return pollOutcomes(keys, (key) => key, read, (key, o) => box.settle(key, o), pollMs, limitMs, box.polled);
 }

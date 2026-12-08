@@ -209,4 +209,22 @@ describe('Outbox stored outcomes', () => {
 		expect(read).toHaveBeenCalledTimes(2);
 		expect(box.tracked(1001, []).map((i) => i.outcome)).toEqual([{ state: 'unknown' }]);
 	});
+
+	it('keeps each key’s visible ticks across calls, so a restart gives no fresh limit', async () => {
+		vi.useFakeTimers();
+		const box = new Outbox(keys());
+		await box.send('rereview', 'Re-review', '', async () => receipt());
+		await box.send('closeTask', 'Close', '', async () => receipt());
+		const read = vi.fn(async (): Promise<Outcome> => ({ state: 'waiting' }));
+		const stop = pollStored(box, ['k1', 'k2'], read, 100, 300);
+		await vi.advanceTimersByTimeAsync(200);
+		stop();
+		box.settle('k1', { state: 'recorded' });
+		pollStored(box, ['k2'], read, 100, 300);
+		await vi.advanceTimersByTimeAsync(100);
+		expect(read.mock.calls).toEqual([['k1'], ['k2'], ['k1'], ['k2'], ['k2']]);
+		expect(box.tracked(1001, []).map((i) => i.outcome)).toEqual([{ state: 'recorded' }, { state: 'unknown' }]);
+		await vi.advanceTimersByTimeAsync(1000);
+		expect(read).toHaveBeenCalledTimes(5);
+	});
 });

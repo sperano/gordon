@@ -3,17 +3,26 @@ package lifecycle
 import (
 	"context"
 	"errors"
+	"slices"
 	"testing"
 
 	"github.com/sperano/gordon/internal/route"
 	"github.com/sperano/gordon/internal/store"
 )
 
-// fakeProposals holds one proposal per key; LinkProposal links it, or
-// fails with linkErr when set.
+// proposalLinkCall is one LinkProposal call: the proposal's key and the
+// subtask it was asked to link.
+type proposalLinkCall struct {
+	key     string
+	subtask int64
+}
+
+// fakeProposals holds one proposal per key; LinkProposal records each
+// call, then links it, or fails with linkErr when set.
 type fakeProposals struct {
 	links   map[string]store.ProposalLink
 	linkErr error
+	calls   []proposalLinkCall
 }
 
 func (p *fakeProposals) Proposal(_ context.Context, key string) (store.ProposalLink, error) {
@@ -29,6 +38,7 @@ func (p *fakeProposals) ProposalSubtasks(context.Context, []string) (map[string]
 }
 
 func (p *fakeProposals) LinkProposal(_ context.Context, key string, subtask, _ int64) (store.ProposalLink, error) {
+	p.calls = append(p.calls, proposalLinkCall{key: key, subtask: subtask})
 	if p.linkErr != nil {
 		return store.ProposalLink{}, p.linkErr
 	}
@@ -86,7 +96,8 @@ func TestCreateTaskDoneAgentSubtaskLinkFails(t *testing.T) {
 	if len(rows.stamped) != 0 || len(f.writes) != 0 || len(starts.queued) != 0 {
 		t.Fatalf("stamped %v, writes %v, queued %v; want none", rows.stamped, f.writes, starts.queued)
 	}
-	if got := proposals.links[newTaskCmdKey].Subtask; got != 0 {
-		t.Fatalf("proposal linked to %d, want unlinked", got)
+	want := []proposalLinkCall{{key: newTaskCmdKey, subtask: 50}}
+	if !slices.Equal(proposals.calls, want) {
+		t.Fatalf("LinkProposal calls = %v, want %v", proposals.calls, want)
 	}
 }
