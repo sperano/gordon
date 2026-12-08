@@ -4,9 +4,11 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
+	"slices"
 
 	"github.com/sperano/gordon/internal/event"
 	"github.com/sperano/gordon/internal/route"
+	"github.com/sperano/gordon/internal/run"
 	"github.com/sperano/gordon/internal/store"
 	"github.com/sperano/gordon/internal/transcript"
 )
@@ -63,6 +65,19 @@ func (p Preparer) Prepare(ctx context.Context, inboxID int64, ev event.Event, st
 	}
 	if len(dec.Families) > 0 {
 		dec.Outcome = route.Overall(dec.Families)
+	}
+	unwoken(dec)
+}
+
+// unwoken leaves a task whose wake run cannot be built waiting on the
+// owner (its results notice is posted by its own family), not running
+// with no run.
+func unwoken(dec *route.Decision) {
+	for _, fd := range dec.Families {
+		if slices.Contains(run.WakeFamilies, fd.Family) && fd.Outcome == route.Reject && dec.StatusChange != nil {
+			dec.StatusChange = &route.StatusChange{TaskID: dec.StatusChange.TaskID, Status: route.StatusWaitingOnYou,
+				From: []string{route.StatusQueued, route.StatusRunning}}
+		}
 	}
 }
 
