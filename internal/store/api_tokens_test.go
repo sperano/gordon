@@ -59,6 +59,44 @@ func TestAPITokenIsStoredAsItsDigestOnly(t *testing.T) {
 	}
 }
 
+// pullRequestFilesV2Version is the last v2 migration before the API
+// tokens (0012_pull_request_files.sql); 0013_api_tokens.sql follows it.
+const pullRequestFilesV2Version = 12
+
+// TestAPITokensMigrateAfterPullRequestFiles: a database a release without
+// the API tokens migrated (v2 through 0012_pull_request_files) applies
+// the rest of the v2 track, 0013_api_tokens first, and reaches this
+// binary's versions.
+func TestAPITokensMigrateAfterPullRequestFiles(t *testing.T) {
+	dbURL := storetest.Database(t)
+	s, err := store.Open(ctx, dbURL)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer s.Close()
+	latest := store.LatestVersions()
+	if err := s.MigrateV2To(ctx, pullRequestFilesV2Version); err != nil {
+		t.Fatal(err)
+	}
+	var before [2]bool
+	storetest.QueryRow(t, dbURL, `SELECT to_regclass('pull_request_files') IS NOT NULL, to_regclass('api_tokens') IS NOT NULL`,
+		nil, &before[0], &before[1])
+	if before != [2]bool{true, false} {
+		t.Fatalf("before: pull_request_files, api_tokens exist = %v, want [true false]", before)
+	}
+	if n, err := s.Migrate(ctx); n != latest.V2-pullRequestFilesV2Version || err != nil {
+		t.Fatalf("Migrate = %d, %v; want the %d v2 migrations after 0012", n, err, latest.V2-pullRequestFilesV2Version)
+	}
+	if v, err := s.SchemaVersions(ctx); v != latest || err != nil {
+		t.Fatalf("SchemaVersions = %+v, %v; want %+v", v, err, latest)
+	}
+	var tokens bool
+	storetest.QueryRow(t, dbURL, `SELECT to_regclass('api_tokens') IS NOT NULL`, nil, &tokens)
+	if !tokens {
+		t.Fatal("api_tokens was not created")
+	}
+}
+
 func TestAPITokenAuthenticationReadsRevocationAtOnce(t *testing.T) {
 	_, web, _ := webStore(t)
 	got, tok := mint(t, web, "phone")
