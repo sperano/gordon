@@ -68,10 +68,13 @@ func TestReportPrintsCountsAndNoBodies(t *testing.T) {
 	unrouted := &ProjectReport{Name: "archive:Old", VikunjaID: 20, Closed: 3, Listed: true, Archived: true,
 		Listing: []string{"task 7: in the global listing, not in the project's"}}
 	var b strings.Builder
-	Report{Unrouted: UnroutedReport, Projects: []*ProjectReport{p, unrouted}}.Print(&b)
+	at := time.Date(2026, 12, 7, 10, 0, 0, 0, time.UTC)
+	Report{Unrouted: UnroutedReport, Projects: []*ProjectReport{p, unrouted}, ListedFrom: at,
+		ListedTo: at.Add(time.Minute)}.Print(&b)
 	out := b.String()
 	for _, want := range []string{"dry run", "tasks       new 1", "copiedto 2", "difference: task 1: no task row",
 		"body digest", "NOT IMPORTED", "differences: 2", "routed; archived state unknown",
+		"vikunja listed from 2026-12-07T10:00:00Z to 2026-12-07T10:01:00Z (UTC)",
 		"NOT IMPORTED (--unrouted=archive imports it); ARCHIVED in Vikunja",
 		"  listing: task 7: in the global listing, not in the project's"} {
 		if !strings.Contains(out, want) {

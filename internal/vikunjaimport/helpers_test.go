@@ -48,6 +48,7 @@ func testImporter(t *testing.T, s *store.Store, fake *fakeVikunja) *Importer {
 	}
 	t.Cleanup(func() { lock.Close(ctx) })
 	return &Importer{Vikunja: fake, Store: s, Lock: lock, Config: testConfig(), Rewriter: rw,
+		Now: func() time.Time { return fakeBase },
 		Retry: Retry{Attempts: DefaultAttempts, Backoff: worker.Backoff{Base: 1, Max: 1},
 			Sleep: func(context.Context, time.Duration) error { return nil }}}
 }

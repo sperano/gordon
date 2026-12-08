@@ -26,6 +26,7 @@ import (
 	"io"
 	"log/slog"
 	"slices"
+	"time"
 
 	"github.com/sperano/gordon/internal/event"
 	"github.com/sperano/gordon/internal/profile"
@@ -110,6 +111,9 @@ type Importer struct {
 	Rewriter *Rewriter
 	Retry    Retry
 	Log      *slog.Logger
+	// Now is the clock the report's listing times read (time.Now when
+	// nil).
+	Now func() time.Time
 }
 
 // project is one Vikunja project of a run and its tasks.
@@ -134,8 +138,12 @@ func (im *Importer) Run(ctx context.Context, opts Options) (Report, error) {
 	if im.Log == nil {
 		im.Log = slog.New(slog.DiscardHandler)
 	}
-	rep := Report{Write: opts.Write, Unrouted: opts.Unrouted}
+	if im.Now == nil {
+		im.Now = time.Now
+	}
+	rep := Report{Write: opts.Write, Unrouted: opts.Unrouted, ListedFrom: im.Now().UTC()}
 	projects, err := im.projects(ctx, opts, &rep)
+	rep.ListedTo = im.Now().UTC()
 	if err != nil {
 		return rep, err
 	}

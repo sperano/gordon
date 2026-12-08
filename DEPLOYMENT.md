@@ -1403,6 +1403,16 @@ logs go to stderr.
   after a live entry of an earlier time reads after the live ones (the
   live order is never rewritten). Its subtask relations add no
   `subtask_event`.
+- **Final run, with Vikunja still**: only each task's own read and write
+  happen under the task sync's pass lock. The project and task listings
+  are separate requests (the project's own listing, then, for the
+  cross-check, the global open and done listings), and comments and
+  attachments are read after the listing, task by task, outside the
+  lock; so the final `--write --verify` must run with Vikunja read-only
+  or idle (no user, no agent, no webhook-driven write) from the start of
+  the write to the end of the verify. Every report prints when its
+  listing ran (`vikunja listed from <UTC> to <UTC>`): compare it with
+  when Vikunja was frozen.
 - **Verify**: the same comparison as the dry run; any difference
   (missing or different task field, entry, relation or attachment, or a
   stored snapshot that is not the task object listed now, compared as

@@ -8,6 +8,7 @@ import (
 	"maps"
 	"slices"
 	"strings"
+	"time"
 )
 
 // Counts are one kind of item of a project's tasks: those Gordon lacks
@@ -111,6 +112,10 @@ type Report struct {
 	// Skipped are the entries of Vikunja's project listing that are no
 	// projects (pseudo-projects), by title and id.
 	Skipped []string
+	// ListedFrom and ListedTo bound the listing of Vikunja's projects and
+	// tasks (UTC): Vikunja must not change meanwhile, nor until the run
+	// ends (comments and attachments are read after, task by task).
+	ListedFrom, ListedTo time.Time
 }
 
 // Differences counts what a verify fails on: every doubt about a task
@@ -168,6 +173,8 @@ func (r Report) Print(w io.Writer) {
 		mode = "write"
 	}
 	fmt.Fprintf(w, "vikunja import: %s; unrouted projects: %s\n", mode, r.Unrouted)
+	fmt.Fprintf(w, "vikunja listed from %s to %s (UTC); Vikunja must be read-only or idle from then to the end\n",
+		r.ListedFrom.Format(time.RFC3339), r.ListedTo.Format(time.RFC3339))
 	if r.ProjectsError != "" {
 		fmt.Fprintf(w, "projects not listed (the unrouted ones are not counted): %s\n", r.ProjectsError)
 	}
