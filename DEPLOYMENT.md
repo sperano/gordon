@@ -11,7 +11,7 @@ first argument. Nothing here is deployed by this repository.
 | `gordon migrate` | Job or init container, before each rollout | schema owner (DDL) | owner URL | none |
 | `gordon receiver` | Deployment behind the webhook ingress | receiver: `INSERT` on `inbox`, `SELECT (id, delivery_key)` on `inbox`, `SELECT` on `schema_migrations` and `schema_migrations_v2`, `SELECT` and `UPDATE` of a project's defaults and `updated_by` (never `project` or `created_at`) on `project_settings`, `SELECT` of `id`, `vikunja_id` and the status fields (`project`, `title`, `status`, `mode`, `agent`, `effort`, `flag_local`, `flag_manual_steps`) on `tasks` (the `/v2/` transcript, status and commands) and `SELECT` on `transcript_entries` (the `/v2/` transcript); a `/v2/` command is an `inbox` row of source `command` | receiver URL, webhook keys, the routing file (the `/v2/` owner and settings checks) | none (no ServiceAccount token: `automountServiceAccountToken: false`) |
 | `gordon worker` | Deployment, no ingress (the agent MCP listener, when on, is reached in-cluster) | worker: `SELECT, INSERT` on `decisions`, `requests`, `runs`, `actions`, `run_completions`, `doing_entries`, `tasks`, `task_relations`, `project_settings` (the seed; never updated), `task_pull_requests` and `transcript_entries` (never updated: the transcript triggers on `runs`, `tasks` and `task_relations` insert as the worker too), `notice_posts`, and `UPDATE` of their mutable columns only (a request's outcome and `executed`, a run's state, rerun fields, built Task and observed Task (`task_exists`, `task_uid`, `phase`, `observed_at`), an action's queue columns, a task's Doing state (`entry`, `in_doing`, `updated_at`), a task row's fields (never `id`, `vikunja_id` or `created_at`), a notice record's comment and attempt (never its `key` or `target`); nothing on `decisions` and `run_completions`; `internal/store/grants.go` lists the exact columns); on `inbox` `SELECT`, `UPDATE` of its queue columns and `body`, and `INSERT` of its own synthetic deliveries (requeues, the GitHub reconciliations, its own start commands and agent commands: `source, delivery_key, request_key, kind, scope, headers, body`, never `body_digest`; and the agent commands its MCP server accepts; a row policy refuses any row but `source` `vikunja`, `github` or `command` with the `X-Gordon-Synthetic` header, or `command` with the `X-Gordon-Agent-Command` header); `SELECT, INSERT, DELETE` on `run_streams`, `run_attempts` and `run_events` (the run events: "Run events") with `UPDATE` of a stream's position, state, counts and lease and of an attempt's `body` only (never a stream's `task_uid`, `run_name`, `vikunja_id` or `created_at`, nor an event); `SELECT, INSERT, DELETE` on `agent_sessions` with `UPDATE` of a session's file (`session_id`, `body`, `bytes`, `sha256`, `updated_at`) only (never its `task_uid`, `vikunja_id`, `run_name` or `created_at`; "Agent session store"); `DELETE` on `task_relations` (a relation removed in Vikunja) and `post_merge_steps` (declared steps a new declaration replaces) only, no DDL; a role distinct from the receiver's (`migrate` refuses one role for both) | worker URL, Vikunja read and write tokens, the GitHub App's keys, the ntfy token, the MCP signing key | `get`, `list`, `create` and `delete` (drag-cancel, superseded reviews) on `kelos.dev` `tasks` in `kelos-agents`; once a project has an `ask_session` (see "Ask lane"), also `get` and `patch` on `kelos.dev` `sessions` and `get` and `create` on `pods/exec` there; with `GORDON_RUN_EVENTS=on` (see "Run events"), also `get` on `batch` `jobs`, `get` and `list` on `pods` and `get` on `pods/log` there; nothing else (no Secrets, no other pod access) |
-| `gordon web` | Deployment behind the owner's ingress and its forward auth (the API answers only the owner the forward auth names; see "Web API") | web (only with `GORDON_DATABASE_URL_FILE`): `SELECT` on `schema_migrations` and `schema_migrations_v2`, `tasks`, `task_relations`, `task_pull_requests`, `transcript_entries`, `project_settings`, `run_streams`, `run_attempts` and `run_events`, and `SELECT` of `name`, `family`, `identity`, `state`, `phase`, `generation`, `created_at` and `updated_at` on `runs`; `INSERT` of `source`, `delivery_key`, `request_key`, `kind`, `scope`, `headers` and `body` on `inbox` and `SELECT` of its `id`, a row policy admitting only the web app's commands, the owner's commands and `create-task`, never an agent's (see "Web API"); `UPDATE` of a project's defaults and `updated_by` on `project_settings` (the receiver's columns: the settings page; never `project` or `created_at`, no insert or delete); nothing else (no stored body, no other write); a role distinct from the receiver's and the worker's | its database URL, when the API is on | none (`automountServiceAccountToken: false`) |
+| `gordon web` | Deployment behind the owner's ingress and its forward auth (the API answers only the owner the forward auth names; see "Web API"), and, with `GORDON_API_LISTEN_ADDR`, a second route without forward auth to its token listener alone (see "API tokens") | web (only with `GORDON_DATABASE_URL_FILE`): `SELECT` on `schema_migrations` and `schema_migrations_v2`, `tasks`, `task_relations`, `task_pull_requests`, `transcript_entries`, `project_settings`, `run_streams`, `run_attempts` and `run_events`, and `SELECT` of `name`, `family`, `identity`, `state`, `phase`, `generation`, `created_at` and `updated_at` on `runs`; `INSERT` of `source`, `delivery_key`, `request_key`, `kind`, `scope`, `headers` and `body` on `inbox` and `SELECT` of its `id`, a row policy admitting only the web app's commands, the owner's commands and `create-task`, never an agent's (see "Web API"); `UPDATE` of a project's defaults and `updated_by` on `project_settings` (the receiver's columns: the settings page; never `project` or `created_at`, no insert or delete); `SELECT` on `api_tokens`, `INSERT` of its `owner`, `name`, `token_hash` and `expires_at` and `UPDATE` of its `last_used_at` and `revoked_at` (no delete; no other role may touch the table); nothing else (no stored body, no other write); a role distinct from the receiver's and the worker's | its database URL, when the API is on | none (`automountServiceAccountToken: false`) |
 
 `gordon migrate` grants the receiver, worker and web roles (`GORDON_RECEIVER_ROLE`,
 `GORDON_WORKER_ROLE`, `GORDON_WEB_ROLE`) at every run, revoking first every right a role holds on Gordon's tables, so a role moved
@@ -55,10 +55,13 @@ Every mode:
 | `GORDON_SHUTDOWN_GRACE` | `25s` | in-flight requests on SIGTERM (an open event stream is cut when it ends; the browser reconnects) |
 | `GORDON_DATABASE_URL_FILE` | unset | the web role's URL: turns the web API on. Without it every `/api/` request answers 503 `{"error":"API not configured"}`. The mode starts whether the database answers or not; until it does, the API answers `database unavailable` |
 | `GORDON_ROUTING_CONFIG_FILE` | — | required with `GORDON_DATABASE_URL_FILE`: its `policy.vikunja_owner` (the built-in `eric` when the file leaves it out; refused when empty) is the one user the API answers, and its `projects` are the projects `createTask` may name, with their ask sessions, and its agents and their efforts the ones a new task may take (the worker's file: the router decides each `create-task` against its own copy, so mount the same one) |
+| `GORDON_API_LISTEN_ADDR` | unset (off) | the token listener, for example `:8083`: the web API alone (`/api/graphql`, `/api/tasks/{id}/events`; no page of the app, 404), for native clients authenticated by an API token only, never by `X-authentik-*` (see "API tokens"). Needs `GORDON_DATABASE_URL_FILE`, and an address other than `GORDON_LISTEN_ADDR` and `GORDON_ADMIN_ADDR` (refused at start otherwise). Unset, there is no such listener and the settings page mints no token |
+| `GORDON_API_TRUSTED_PROXIES` | empty | comma-separated addresses or CIDRs of the gateway's proxies in front of the token listener, as `GORDON_TRUSTED_PROXIES` for the receiver: a failed authentication from one is charged to the nearest untrusted `X-Forwarded-For` address. Empty behind a gateway, every client shares the gateway's failure budget |
 | `GORDON_ONBOARD_PROJECT` | unset | only with `GORDON_DATABASE_URL_FILE`: the routing-file project whose agents onboard a repository (the deployment repository's). It turns the new-project form on: the form's onboarding task is created there. Refused at start when it is not one of the routing file's projects; unset, the form says it is off and `onboardProject` is refused |
 
 It holds no token or key, and the app itself authenticates nobody: put it
-behind the ingress's forward auth. Its readiness does not depend on the
+behind the ingress's forward auth (the token listener, when on, is the
+one exception: see "API tokens"). Its readiness does not depend on the
 database (the app loads without it; the API answers 503 meanwhile), but
 the mode does not start when the database does not answer at start. Every
 app answer carries a Content
@@ -1123,7 +1126,9 @@ server do not change.
   `policy.vikunja_owner`: 401 without one (or with several), 403 for
   anyone else. The forward auth in front of the mode sets it; keep the
   mode reachable from the gateway's proxies only (a NetworkPolicy), or
-  anyone who reaches the pod can name the owner. Refusals are
+  anyone who reaches the pod can name the owner. This listener never
+  reads `Authorization`; an API token authenticates only on the token
+  listener (see "API tokens"). Refusals are
   `{"error"}` JSON; every answer has `X-Content-Type-Options: nosniff`.
 - **`POST /api/graphql`**: GraphQL over a JSON body
   (`Content-Type: application/json`; no GET, so a cross-site form or link
@@ -1308,6 +1313,92 @@ Two pages write outside the task commands; both are the owner's only.
   cannot tell whether the repository exists, whether an AgentConfig it
   does not use exists, or what the checks are called: the script refuses
   those.
+
+### API tokens (native clients)
+
+Native clients (the macOS app, the terminal client) cannot follow the
+forward auth's browser flow, so the owner mints them API tokens on the
+settings page, and the web mode serves the same API to those tokens on
+a listener of its own (`GORDON_API_LISTEN_ADDR`). Unset, the feature
+does not exist: no listener, and minting is refused (`API tokens are
+off: …`).
+
+- **Minting is the web app's alone.** `apiTokens` (the owner's tokens,
+  newest first, at most 100, never a token; `enabled`, the
+  `disabledReason`, `defaultExpiryDays` 90, `maxExpiryDays` 365 and the
+  `prefix`), `mintApiToken(name, expiresInDays)` and
+  `revokeApiToken(id)` carry the schema's `@forwardAuthOnly` directive
+  (`internal/graph/tokens.graphqls`, `caller.go`): they answer only a
+  caller the forward auth named, so a token cannot list, mint or revoke
+  tokens and a leaked one cannot mint its successors. Every other query
+  and mutation is a token's too: a token acts as the owner on the whole
+  API (reads, task commands, `createTask`, settings edits,
+  `onboardProject`). The directive is the one place that narrows it.
+- **A token** is `gordon_pat_` and 43 base64url characters (256 random
+  bits), shown once in `mintApiToken`'s answer. `api_tokens` (v2
+  migration `0012`) stores its SHA-256 digest only, its owner (the
+  forward auth's username), its name (1 to 100 bytes, unique among the
+  owner's live tokens, so a retried mint whose answer was lost is
+  refused rather than leaving an unseen token), its expiry (1 to 365
+  days, 90 by default; never none) and its revocation, which is final (a
+  trigger refuses to clear or move it). A fast digest is enough: a slow,
+  salted hash protects low-entropy secrets a person chose, while
+  guessing a preimage of a 256-bit token's digest is as hard as
+  guessing the token. `lastUsedAt` moves at most once per 5 minutes
+  (in the same statement as the lookup), not once per request.
+- **The token listener** serves `/api/graphql` and
+  `/api/tasks/{id}/events` exactly as "Web API" describes, and nothing
+  else (404). Each request: every `X-Authentik-*` header is deleted
+  first, whatever its case (nothing in front of this listener vouches
+  for them); a request carrying `Origin`, `Sec-Fetch-Site`,
+  `Sec-Fetch-Mode` or `Sec-Fetch-Dest` (a browser's) answers 403
+  `browser requests are refused on the token listener: use the web
+  app`, and no CORS header is ever sent; then exactly one
+  `Authorization: Bearer <token>` header (the scheme in any case; never
+  a query parameter or a cookie) is looked up by its digest, on every
+  request (no cache), and compared in constant time. A missing,
+  malformed, unknown, expired or revoked token, or one of another owner
+  than `policy.vikunja_owner`, answers 401 `missing, invalid, expired or
+  revoked API token` with `WWW-Authenticate: Bearer realm="gordon"`; a
+  database failure 503 `database unavailable`. A revocation holds at the
+  next request, and an event stream a token opened checks it again at
+  each poll (every 2 s) and closes once it is refused. The forward-auth
+  listener never reads `Authorization`: a token there is 401 `no
+  authenticated user`.
+- **Failures** are counted per client (the connection's address, or
+  behind `GORDON_API_TRUSTED_PROXIES` the forwarded one) in fixed
+  1-minute windows: past 10, the client's requests answer 429 `too many
+  failed authentications from this client: retry later` with
+  `Retry-After` until the window ends, a valid token's included, without
+  a lookup. At most 20 failures a minute are logged (reason, client,
+  the token's id when it was found), the rest counted in one line; a log
+  line never holds a token or an `Authorization` header, and the log
+  scrubber masks anything shaped like a token.
+
+**What the deployment must add** to expose it (nothing before; the
+listener is off until `GORDON_API_LISTEN_ADDR` is set):
+
+1. `GORDON_API_LISTEN_ADDR` (e.g. `:8083`) on the web Deployment, a
+   container port and a Service port for it.
+2. An HTTPRoute **without** forward auth (no `common.gatewayauth`
+   SecurityPolicy) to that Service port only: its own host (e.g.
+   `gordon-api.spe.quebec`) or a path prefix on `gordon.spe.quebec` that
+   the forward-auth route does not cover. The gateway terminates TLS for
+   it, as for every host; a native client then calls
+   `https://<host>/api/graphql`.
+3. A NetworkPolicy rule admitting the gateway's Envoy proxies to that
+   port alone, and `GORDON_API_TRUSTED_PROXIES` set to their addresses
+   (not the whole pod CIDR: any pod in a trusted range chooses its
+   `X-Forwarded-For`).
+4. `gordon migrate` of this version before the web mode (the table and
+   the web role's grants).
+
+**What it must not do**: point the route without forward auth at the
+forward-auth listener (`GORDON_LISTEN_ADDR`, the Service's existing
+port), or let anything but the gateway's proxies reach that port: it
+trusts `X-authentik-username` from whoever reaches it. The new route
+names the token port alone. Per-client rate limits beyond Gordon's
+failure budget belong to the gateway.
 
 ## Task commands
 
@@ -1673,7 +1764,9 @@ One JSON object per line on stdout. Correlation keys: `inbox_id`,
 `delivery_key`, `request_key`, `source`, `kind`, `action_id`, `action_key`,
 `task` (a Kelos Task name);
 a decision's run names are in its family's `runs` field. Bodies, comments and prompts are never logged (a built Task, prompt included, lives in `runs.task` until `GORDON_BODY_RETENTION` after the run finished); credential-shaped
-values in any field are masked and long values truncated.
+values in any field are masked (Gordon's API tokens, `gordon_pat_…`,
+included) and long values truncated. No request header is logged, so
+neither `Authorization` nor a forward-auth header is.
 
 ## Answers to senders
 
