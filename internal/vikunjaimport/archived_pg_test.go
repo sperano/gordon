@@ -112,3 +112,38 @@ func TestTaskAtWorkIsLeftLive(t *testing.T) {
 		t.Fatalf("held %d, archived %v once free", rep.Held(), s.Ledger(ctx).TaskArchived(2))
 	}
 }
+
+// TestPseudoProjectsAndTitleClashes: Vikunja's pseudo-projects are
+// skipped and reported; two unrouted projects of one title are told
+// apart by their Vikunja ids.
+func TestPseudoProjectsAndTitleClashes(t *testing.T) {
+	s, dbURL := storetest.Open(t)
+	fake := world()
+	const twinID = 21
+	fake.projects = append(fake.projects, upstream.Project{ID: -1, Title: "Favorites"},
+		upstream.Project{ID: -2, Title: "My filter"}, upstream.Project{ID: twinID, Title: "Old"})
+	fake.task(6, twinID, true)
+	im := testImporter(t, s, fake)
+	opts := Options{Write: true, Unrouted: UnroutedArchive}
+	rep := run(t, im, opts)
+	if len(rep.Skipped) != 2 || !strings.Contains(rep.Skipped[0], `"Favorites" (vikunja -1): a pseudo-project`) {
+		t.Fatalf("skipped %v", rep.Skipped)
+	}
+	for _, p := range rep.Projects {
+		if p.VikunjaID <= 0 {
+			t.Fatalf("pseudo-project %+v imported", p)
+		}
+	}
+	verifyClean(t, im, Options{Unrouted: UnroutedArchive})
+	var a, b string
+	storetest.QueryRow(t, dbURL, `SELECT project FROM tasks WHERE vikunja_id = 5`, nil, &a)
+	storetest.QueryRow(t, dbURL, `SELECT project FROM tasks WHERE vikunja_id = 6`, nil, &b)
+	if a != ArchiveProjectPrefix+"Old (vikunja 20)" || b != ArchiveProjectPrefix+"Old (vikunja 21)" {
+		t.Fatalf("projects %q and %q", a, b)
+	}
+	var out strings.Builder
+	rep.Print(&out)
+	if !strings.Contains(out.String(), "skipped \"My filter\" (vikunja -2)") {
+		t.Fatalf("report:\n%s", out.String())
+	}
+}

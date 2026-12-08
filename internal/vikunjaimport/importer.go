@@ -38,7 +38,8 @@ import (
 const DefaultMaxAttachmentBytes = 64 << 20
 
 // ArchiveProjectPrefix names, in Gordon, the project of a task archived
-// from a Vikunja project Gordon does not route: archive:<its title>.
+// from a Vikunja project Gordon does not route: archive:<its title>, or
+// archive:<its title> (vikunja <its id>) when two have that title.
 const ArchiveProjectPrefix = "archive:"
 
 // UnroutedPolicy is what the import does with the projects Gordon does
@@ -173,7 +174,7 @@ func (im *Importer) projects(ctx context.Context, opts Options, rep *Report) ([]
 		out = append(out, p)
 	}
 	if len(opts.Projects) == 0 {
-		out = append(out, im.unrouted(all, opts.Unrouted)...)
+		out = append(out, im.unrouted(all, opts.Unrouted, rep)...)
 	}
 	for _, p := range out {
 		if err := im.list(ctx, p); err != nil {
@@ -185,14 +186,31 @@ func (im *Importer) projects(ctx context.Context, opts Options, rep *Report) ([]
 }
 
 // unrouted are the projects of all the configuration does not route,
-// imported under policy archive.
-func (im *Importer) unrouted(all []upstream.Project, policy UnroutedPolicy) []*project {
+// imported under policy archive, each named archive:<title> (with its
+// Vikunja id when another unrouted project has the same title). Vikunja's
+// pseudo-projects (Favorites, saved filters: ids below 1) are skipped and
+// reported.
+func (im *Importer) unrouted(all []upstream.Project, policy UnroutedPolicy, rep *Report) []*project {
 	var out []*project
+	titles := map[string]int{}
 	for _, v := range all {
+		if _, ok := im.Config.Project(v.ID); !ok && v.ID > 0 {
+			titles[v.Title]++
+		}
+	}
+	for _, v := range all {
+		if v.ID <= 0 {
+			rep.Skipped = append(rep.Skipped, fmt.Sprintf("%q (vikunja %d): a pseudo-project (favorites or a saved "+
+				"filter), no tasks of its own", v.Title, v.ID))
+			continue
+		}
 		if _, ok := im.Config.Project(v.ID); ok {
 			continue
 		}
 		name := ArchiveProjectPrefix + v.Title
+		if titles[v.Title] > 1 {
+			name = fmt.Sprintf("%s (vikunja %d)", name, v.ID)
+		}
 		out = append(out, &project{conf: profile.Project{Name: name, VikunjaID: v.ID},
 			report: &ProjectReport{Name: name, VikunjaID: v.ID, Imported: policy == UnroutedArchive,
 				Listed: true, Archived: v.Archived}})

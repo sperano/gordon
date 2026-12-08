@@ -92,6 +92,9 @@ type Report struct {
 	// ProjectsError is why Vikunja's projects could not be listed: the
 	// projects Gordon does not route are then not counted.
 	ProjectsError string
+	// Skipped are the entries of Vikunja's project listing that are no
+	// projects (pseudo-projects), by title and id.
+	Skipped []string
 }
 
 // Differences counts what a verify fails on: every doubt about a task
@@ -151,6 +154,9 @@ func (r Report) Print(w io.Writer) {
 	fmt.Fprintf(w, "vikunja import: %s; unrouted projects: %s\n", mode, r.Unrouted)
 	if r.ProjectsError != "" {
 		fmt.Fprintf(w, "projects not listed (the unrouted ones are not counted): %s\n", r.ProjectsError)
+	}
+	for _, sk := range r.Skipped {
+		fmt.Fprintf(w, "skipped %s\n", sk)
 	}
 	for _, p := range r.Projects {
 		p.print(w, r.Write)

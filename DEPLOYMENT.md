@@ -1340,7 +1340,10 @@ logs go to stderr.
   a later import never archives it again.
 - **Projects Gordon does not route** (`GET /projects`, archived ones
   included): counted and listed (`report`), or imported archived
-  (`archive`) under the project name `archive:<Vikunja title>`. A failed
+  (`archive`) under the project name `archive:<Vikunja title>`
+  (`archive:<title> (vikunja <id>)` when two such projects share a
+  title). Vikunja's pseudo-projects (Favorites, saved filters: ids below
+  1) are no projects: skipped, each reported (`skipped ...`). A failed
   project listing is a difference.
 - **Archived projects and the listing cross-check**: Vikunja's global
   task listing (`GET /tasks?filter=...`) hides the tasks of archived
