@@ -20,6 +20,58 @@ type AgentSubtasks struct {
 	Wake *PendingWake `json:"wake,omitempty"`
 }
 
+// An API token as stored: never the token itself.
+type APIToken struct {
+	ID        ID        `json:"id"`
+	Name      string    `json:"name"`
+	CreatedAt time.Time `json:"createdAt"`
+	ExpiresAt time.Time `json:"expiresAt"`
+	// When a request last used it, to within a few minutes; null when never.
+	LastUsedAt *time.Time `json:"lastUsedAt,omitempty"`
+	// Null while the token holds.
+	RevokedAt *time.Time `json:"revokedAt,omitempty"`
+}
+
+// The token settings section: the owner's tokens and the minting bounds.
+type APITokens struct {
+	// Whether the deployment serves the token listener: without it no token is minted, and none authenticates.
+	Enabled bool `json:"enabled"`
+	// Why minting is refused, while enabled is false.
+	DisabledReason    *string `json:"disabledReason,omitempty"`
+	DefaultExpiryDays int     `json:"defaultExpiryDays"`
+	MaxExpiryDays     int     `json:"maxExpiryDays"`
+	// What every token starts with: search for it to find a leaked one.
+	Prefix string `json:"prefix"`
+	// The owner's tokens: every live one (neither revoked nor expired) first, then at most 100 revoked or expired ones; each part newest first.
+	Tokens []APIToken `json:"tokens"`
+}
+
+// A project's ask lane: the warm Kelos Session the routing configuration
+// names (not editable here: the configuration is the deployment's file,
+// and the Session is deployed with Kelos), and what the project's
+// transcripts hold of it. The Session's own state (running, idle,
+// suspended) is the cluster's: the web API does not read it.
+type AskLane struct {
+	// The Session's name.
+	Session string `json:"session"`
+	// The agent the Session runs, the author of its replies.
+	Agent string `json:"agent"`
+	// How long one ask's turn may run before Gordon interrupts it.
+	TurnTimeoutSeconds int `json:"turnTimeoutSeconds"`
+	// The last ask sent on a task of the project; null when there is none.
+	LastAsk *AskTurn `json:"lastAsk,omitempty"`
+	// The last reply the Session recorded on a task of the project; null when there is none.
+	LastReply *AskTurn `json:"lastReply,omitempty"`
+}
+
+// One side of an ask-lane exchange, from its task's transcript.
+type AskTurn struct {
+	Task ID        `json:"task"`
+	At   time.Time `json:"at"`
+	// For a reply, how its turn ended when it did not complete (interrupted, failed); null for a completed reply and for an ask.
+	Status *string `json:"status,omitempty"`
+}
+
 // One attempt's (one pod's) cost.
 type AttemptCost struct {
 	ID      string     `json:"id"`
@@ -97,6 +149,12 @@ type Inbox struct {
 	Review       []TaskSummary `json:"review"`
 }
 
+// A token just minted: secret is shown this once.
+type MintedAPIToken struct {
+	Token  *APIToken `json:"token"`
+	Secret string    `json:"secret"`
+}
+
 // The model-free commands, the /v2/ API's (DEPLOYMENT.md "Task commands"):
 // each is stored for the worker, which decides it from the fresh task (a
 // start of a running task or a close of a closed one changes nothing), so
@@ -105,6 +163,42 @@ type Inbox struct {
 // on the same task (for createTask, in the same project) is one command,
 // however often it is sent. Ids are Gordon's.
 type Mutation struct {
+}
+
+// The new-project form's answers. A new repository (existing false) needs
+// visibility and license; an existing one is adopted as it is and gives
+// neither, nor a description.
+type NewProjectInput struct {
+	// The repository's name under the owner, which names the project too: 1 to 63 characters of a-z 0-9 -, starting and ending with a letter or digit.
+	Name       string  `json:"name"`
+	Existing   *bool   `json:"existing,omitempty"`
+	Visibility *string `json:"visibility,omitempty"`
+	License    *string `json:"license,omitempty"`
+	// One line.
+	Description *string `json:"description,omitempty"`
+	// The project's display name; null is the name.
+	Title *string `json:"title,omitempty"`
+	// A configured project; null for a top-level project.
+	Parent *string `json:"parent,omitempty"`
+	// The stack AgentConfigs, in the order they layer; null leaves them to the onboarding script (detected from an existing repository's files), an empty list is none.
+	AgentConfigs []string `json:"agentConfigs,omitempty"`
+	// The CI checks its pull requests must pass; null leaves them to the onboarding script (those of an existing repository's latest pull request), an empty list is none.
+	CiChecks []string `json:"ciChecks,omitempty"`
+}
+
+// What the new-project form offers.
+type NewProjectOptions struct {
+	// The project the onboarding task is created in; null while the form is off (the web mode names none).
+	Project *string `json:"project,omitempty"`
+	// The GitHub owner the repository sits under.
+	Owner string `json:"owner"`
+	// A new repository's visibilities and licenses, as the deployment's onboarding script takes them.
+	Visibilities []string `json:"visibilities"`
+	Licenses     []string `json:"licenses"`
+	// The AgentConfigs the configured projects use, sorted: suggestions, since the deployment's chart may hold others.
+	AgentConfigs []string `json:"agentConfigs"`
+	// The configured projects, a new project's possible parents: the deployment refuses one that is not a top-level project.
+	Parents []string `json:"parents"`
 }
 
 // An agent a task may be assigned to.
@@ -168,6 +262,58 @@ type PendingWake struct {
 	ID ID `json:"id"`
 	// The proposals it waits for.
 	Members []ID `json:"members"`
+}
+
+// A project's settings (the project_settings row).
+type ProjectSettings struct {
+	Project      string   `json:"project"`
+	DefaultAgent string   `json:"defaultAgent"`
+	DefaultMode  TaskMode `json:"defaultMode"`
+	// Null for the agent's own effort.
+	DefaultEffort *string  `json:"defaultEffort,omitempty"`
+	Reviewers     []string `json:"reviewers"`
+	// How many of the project's tasks may run at once; 0 is unbounded.
+	ConcurrencySlots int `json:"concurrencySlots"`
+	// When the settings were last written: what updateProjectSettings takes as ifUpdatedAt.
+	UpdatedAt time.Time `json:"updatedAt"`
+	// Who last edited them; null for settings nobody edited since the worker seeded them.
+	UpdatedBy *string `json:"updatedBy,omitempty"`
+}
+
+// A project's settings as an edit replaces them: every field, as the /v2/
+// settings route takes them.
+type ProjectSettingsInput struct {
+	// A configured agent.
+	DefaultAgent string `json:"defaultAgent"`
+	// ASK, DO or DISCUSS.
+	DefaultMode TaskMode `json:"defaultMode"`
+	// An effort the default agent takes; null for the agent's own.
+	DefaultEffort *string `json:"defaultEffort,omitempty"`
+	// Configured reviewers, each once.
+	Reviewers []string `json:"reviewers"`
+	// 0 (unbounded) to maxConcurrencySlots.
+	ConcurrencySlots int `json:"concurrencySlots"`
+}
+
+// The project settings page.
+type ProjectSettingsPage struct {
+	Project string `json:"project"`
+	// The project's repository (owner/name) and the Kelos Workspace its runs use: the configuration's, not editable here.
+	Repository string `json:"repository"`
+	Workspace  string `json:"workspace"`
+	// Every configured project, in the configuration's order: the page's project switch.
+	Projects []string `json:"projects"`
+	// Null until the worker has seeded the project's settings (at its next start).
+	Settings *ProjectSettings `json:"settings,omitempty"`
+	// Every agent, by name, with the efforts it takes.
+	Agents []NewTaskAgent `json:"agents"`
+	// The modes a default may be: ASK, DO and DISCUSS. A default of ASK in a project without an ask lane gives new tasks DO.
+	Modes []TaskMode `json:"modes"`
+	// The configured reviewers, by name.
+	Reviewers           []string `json:"reviewers"`
+	MaxConcurrencySlots int      `json:"maxConcurrencySlots"`
+	// The project's ask lane; null when the configuration gives it none.
+	AskLane *AskLane `json:"askLane,omitempty"`
 }
 
 type PullRequest struct {

@@ -26,7 +26,7 @@ func webStatus(t *testing.T, web *store.Store, key string) store.CommandStatus {
 // storeWebCommand stores c as the web app does and claims it.
 func storeWebCommand(t *testing.T, owner, web *store.Store, c event.Command) store.Item {
 	t.Helper()
-	if _, dup, err := web.AcceptWebCommand(ctx, c); err != nil || dup {
+	if _, dup, err := web.AcceptWebCommand(ctx, c, 0); err != nil || dup {
 		t.Fatalf("AcceptWebCommand = %v, %v", dup, err)
 	}
 	return claimOne(t, owner, "w")

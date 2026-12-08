@@ -8,6 +8,7 @@ import (
 	"context"
 	"slices"
 	"sync"
+	"time"
 
 	"github.com/sperano/gordon/internal/event"
 	"github.com/sperano/gordon/internal/route"
@@ -32,10 +33,21 @@ type Store struct {
 	PRFiles   map[int64][]string                 // open PRs' files, by Vikunja id
 	// Settings are the projects' settings, by project.
 	Settings map[string]store.ProjectSettings
+	// SettingsNow is the UpdatedAt an edit of a project's settings gets.
+	SettingsNow time.Time
+	// Asks are the ask lanes' activity, by "<project>/<session>".
+	Asks map[string]store.AskActivity
 	// Subtasks are the agent subtasks of each parent, by Vikunja id.
 	Subtasks map[int64]route.AgentSubtasks
 	// Commands are the web commands stored, in order (duplicates once).
 	Commands []event.Command
+	// CommandTokens are the API token ids Commands were sent with, in
+	// the same order (0: none).
+	CommandTokens []int64
+	// Tokens are the API tokens, in minting order (ids from 1).
+	Tokens []Token
+	// Now is the time the token methods write and check expiry against.
+	Now time.Time
 	// Statuses are the stored commands' rows, by delivery key.
 	Statuses map[string]store.CommandStatus
 	Err      error
@@ -216,13 +228,13 @@ func (s *Store) LastMessages(_ context.Context, ids []int64) ([]store.TaskMessag
 
 // AcceptWebCommand implements graph.Store: it refuses what
 // store.WebCommand refuses and stores a delivery key once.
-func (s *Store) AcceptWebCommand(_ context.Context, c event.Command) (string, bool, error) {
+func (s *Store) AcceptWebCommand(_ context.Context, c event.Command, tokenID int64) (string, bool, error) {
 	s.Lock()
 	defer s.Unlock()
 	if err := s.read("AcceptWebCommand"); err != nil {
 		return "", false, err
 	}
-	d, err := store.WebCommand(c)
+	d, err := store.WebCommand(c, tokenID)
 	if err != nil {
 		return "", false, err
 	}
@@ -232,6 +244,7 @@ func (s *Store) AcceptWebCommand(_ context.Context, c event.Command) (string, bo
 		}
 	}
 	s.Commands = append(s.Commands, c)
+	s.CommandTokens = append(s.CommandTokens, tokenID)
 	return d.DeliveryKey, false, nil
 }
 
@@ -384,4 +397,47 @@ func (s *Store) ProjectSettings(_ context.Context, project string) (store.Projec
 		return store.ProjectSettings{}, store.ErrNoProjectSettings
 	}
 	return p, nil
+}
+
+// UpdateProjectSettings implements graph.Store: the settings replaced,
+// their UpdatedAt set to SettingsNow.
+func (s *Store) UpdateProjectSettings(_ context.Context, p store.ProjectSettings) (store.ProjectSettings, error) {
+	s.Lock()
+	defer s.Unlock()
+	return s.updateSettings(p, nil)
+}
+
+// UpdateProjectSettingsIf implements graph.Store.
+func (s *Store) UpdateProjectSettingsIf(_ context.Context, p store.ProjectSettings, unchanged time.Time) (store.ProjectSettings, error) {
+	s.Lock()
+	defer s.Unlock()
+	return s.updateSettings(p, &unchanged)
+}
+
+func (s *Store) updateSettings(p store.ProjectSettings, unchanged *time.Time) (store.ProjectSettings, error) {
+	if err := s.read("UpdateProjectSettings"); err != nil {
+		return store.ProjectSettings{}, err
+	}
+	have, ok := s.Settings[p.Project]
+	switch {
+	case p.UpdatedBy == "":
+		return store.ProjectSettings{}, store.ErrNoEditor
+	case !ok:
+		return store.ProjectSettings{}, store.ErrNoProjectSettings
+	case unchanged != nil && !have.UpdatedAt.Equal(*unchanged):
+		return store.ProjectSettings{}, store.ErrSettingsChanged
+	}
+	p.UpdatedAt = s.SettingsNow
+	s.Settings[p.Project] = p
+	return p, nil
+}
+
+// AskActivity implements graph.Store.
+func (s *Store) AskActivity(_ context.Context, project, session string) (store.AskActivity, error) {
+	s.Lock()
+	defer s.Unlock()
+	if err := s.read("AskActivity"); err != nil {
+		return store.AskActivity{}, err
+	}
+	return s.Asks[project+"/"+session], nil
 }

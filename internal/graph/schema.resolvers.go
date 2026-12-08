@@ -7,6 +7,7 @@ package graph
 
 import (
 	"context"
+	"time"
 
 	"github.com/sperano/gordon/internal/event"
 )
@@ -61,6 +62,16 @@ func (r *mutationResolver) CreateTask(ctx context.Context, project string, key s
 	return r.createTask(ctx, project, key, title, description, fields)
 }
 
+// UpdateProjectSettings is the resolver for the updateProjectSettings field.
+func (r *mutationResolver) UpdateProjectSettings(ctx context.Context, project string, settings ProjectSettingsInput, ifUpdatedAt *time.Time) (*ProjectSettings, error) {
+	return r.updateProjectSettings(ctx, project, settings, ifUpdatedAt)
+}
+
+// OnboardProject is the resolver for the onboardProject field.
+func (r *mutationResolver) OnboardProject(ctx context.Context, key string, project NewProjectInput, start *bool) (*CreateTaskReceipt, error) {
+	return r.onboardProject(ctx, key, project, start)
+}
+
 // ApproveSubtasks is the resolver for the approveSubtasks field.
 func (r *mutationResolver) ApproveSubtasks(ctx context.Context, id ID, key string, proposals []ID) (*CommandReceipt, error) {
 	return r.decideSubtasks(ctx, id, key, true, proposals)
@@ -109,6 +120,16 @@ func (r *queryResolver) NewTaskOptions(ctx context.Context) ([]NewTaskProject, e
 // ParseQuickAdd is the resolver for the parseQuickAdd field.
 func (r *queryResolver) ParseQuickAdd(ctx context.Context, line string, project *string) (*QuickAdd, error) {
 	return r.parseQuickAdd(ctx, line, project)
+}
+
+// ProjectSettings is the resolver for the projectSettings field.
+func (r *queryResolver) ProjectSettings(ctx context.Context, project *string) (*ProjectSettingsPage, error) {
+	return r.projectSettings(ctx, project)
+}
+
+// NewProjectOptions is the resolver for the newProjectOptions field.
+func (r *queryResolver) NewProjectOptions(ctx context.Context) (*NewProjectOptions, error) {
+	return r.newProjectOptions(), nil
 }
 
 // CommandOutcome is the resolver for the commandOutcome field.

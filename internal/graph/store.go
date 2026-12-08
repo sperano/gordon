@@ -2,6 +2,7 @@ package graph
 
 import (
 	"context"
+	"time"
 
 	"github.com/sperano/gordon/internal/event"
 	"github.com/sperano/gordon/internal/route"
@@ -37,12 +38,21 @@ type Store interface {
 	// ProjectSettings are a project's defaults, which a new task takes;
 	// store.ErrNoProjectSettings for a project without a row.
 	ProjectSettings(ctx context.Context, project string) (store.ProjectSettings, error)
+	// UpdateProjectSettings replaces a project's settings, and
+	// UpdateProjectSettingsIf only those unchanged since unchanged
+	// (store.ErrSettingsChanged otherwise): the settings page's write.
+	UpdateProjectSettings(ctx context.Context, p store.ProjectSettings) (store.ProjectSettings, error)
+	UpdateProjectSettingsIf(ctx context.Context, p store.ProjectSettings, unchanged time.Time) (store.ProjectSettings, error)
+	// AskActivity is what the transcripts hold of a project's ask lane.
+	AskActivity(ctx context.Context, project, session string) (store.AskActivity, error)
+	// AcceptWebCommand is the other write: the web app's commands.
+	AcceptWebCommand(ctx context.Context, c event.Command, tokenID int64) (string, bool, error)
+	// TokenStore is the API tokens' (the token settings section).
+	TokenStore
 	// AgentSubtasksOf are the subtasks the agent of task (its Vikunja id)
 	// created, and its pending wake.
 	AgentSubtasksOf(ctx context.Context, task int64) (route.AgentSubtasks, error)
 	// ProposalStateOf is the state of the proposal task (its Vikunja id)
 	// was created for, "" when it is no agent's subtask.
 	ProposalStateOf(ctx context.Context, task int64) (string, error)
-	// AcceptWebCommand is the only write: the web app's commands.
-	AcceptWebCommand(ctx context.Context, c event.Command) (string, bool, error)
 }

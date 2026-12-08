@@ -2,7 +2,9 @@ package graph_test
 
 import (
 	"errors"
+	"fmt"
 	"reflect"
+	"slices"
 	"strings"
 	"testing"
 
@@ -33,6 +35,20 @@ func TestCloseTaskStoresAWebClose(t *testing.T) {
 	want := []event.Command{{Key: "web-drag-2", Task: 1002, Name: event.CommandClose}}
 	if !reflect.DeepEqual(s.Commands, want) {
 		t.Fatalf("commands %+v, want %+v", s.Commands, want)
+	}
+}
+
+func TestCommandRecordsTheTokenItWasSentWith(t *testing.T) {
+	s := commandStore()
+	r := &graph.Resolver{Store: s, Routing: testRouting()}
+	for _, c := range []graph.Caller{native, browser} {
+		key := fmt.Sprintf("via-%d", c.Via)
+		if a := runCaller(t, r, c, `mutation { cancelTask(id: 1, key: "`+key+`") { task } }`); len(a.Errors) > 0 {
+			t.Fatalf("errors %q", a.messages())
+		}
+	}
+	if want := []int64{native.TokenID, 0}; !slices.Equal(s.CommandTokens, want) {
+		t.Fatalf("command tokens %v, want %v (the token's id, none for the web app)", s.CommandTokens, want)
 	}
 }
 

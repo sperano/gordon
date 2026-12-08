@@ -138,3 +138,75 @@ func TestLoadWebRefusesAnEmptyDatabaseURL(t *testing.T) {
 		t.Fatalf("LoadWeb() error = %v, want the empty file named", err)
 	}
 }
+
+// TestLoadWebReadsTheOnboardProject: the new-project form's project is a
+// project of the routing file; none turns the form off, and one the file
+// lacks stops the mode.
+func TestLoadWebReadsTheOnboardProject(t *testing.T) {
+	env := func(project string) Getenv {
+		return envOf(map[string]string{"GORDON_DATABASE_URL_FILE": file(t, "db", "postgres://web@db/g"),
+			"GORDON_ROUTING_CONFIG_FILE": file(t, "routing", `{"projects": [{"name": "homelab", "vikunja_id": 7}]}`),
+			"GORDON_ONBOARD_PROJECT":     project})
+	}
+	for _, name := range []string{"", "homelab"} {
+		if c, err := LoadWeb(env(name)); err != nil || c.OnboardProject != name {
+			t.Errorf("LoadWeb with onboard project %q = %q, %v", name, c.OnboardProject, err)
+		}
+	}
+	_, err := LoadWeb(env("nowhere"))
+	want := `GORDON_ONBOARD_PROJECT: project "nowhere" is not in GORDON_ROUTING_CONFIG_FILE`
+	if err == nil || err.Error() != want {
+		t.Fatalf("LoadWeb with an unconfigured onboard project = %v, want %s", err, want)
+	}
+	// A routing file with no project holds none for the form either.
+	_, err = LoadWeb(envOf(map[string]string{"GORDON_DATABASE_URL_FILE": file(t, "db", "postgres://web@db/g"),
+		"GORDON_ROUTING_CONFIG_FILE": file(t, "routing", `{"projects": []}`), "GORDON_ONBOARD_PROJECT": "nowhere"}))
+	if err == nil || err.Error() != want {
+		t.Fatalf("LoadWeb with an empty routing file = %v, want %s", err, want)
+	}
+	// Without a database the API is off, and the form with it.
+	if c, err := LoadWeb(envOf(map[string]string{"GORDON_ONBOARD_PROJECT": "nowhere"})); err != nil || c.OnboardProject != "" {
+		t.Fatalf("LoadWeb without a database = %q, %v; want no onboard project", c.OnboardProject, err)
+	}
+}
+
+// TestLoadWebTokenListener: off by default; with the database, its own
+// address and its trusted proxies.
+func TestLoadWebTokenListener(t *testing.T) {
+	db := map[string]string{"GORDON_DATABASE_URL_FILE": file(t, "db", "postgres://web@db/g"),
+		"GORDON_ROUTING_CONFIG_FILE": file(t, "routing", `{"policy": {"vikunja_owner": "alice"}}`)}
+	c, err := LoadWeb(envOf(db))
+	if err != nil || c.APIListenAddr != "" || c.APITrustedProxies != nil {
+		t.Fatalf("LoadWeb() = %q %v, %v; want no token listener by default", c.APIListenAddr, c.APITrustedProxies, err)
+	}
+	db["GORDON_API_LISTEN_ADDR"] = ":8083"
+	db["GORDON_API_TRUSTED_PROXIES"] = "10.42.0.0/16, 10.43.0.7"
+	c, err = LoadWeb(envOf(db))
+	if err != nil || c.APIListenAddr != ":8083" || len(c.APITrustedProxies) != 2 {
+		t.Fatalf("LoadWeb() = %q %v, %v; want :8083 behind two proxies", c.APIListenAddr, c.APITrustedProxies, err)
+	}
+}
+
+func TestLoadWebRefusesABadTokenListener(t *testing.T) {
+	db := file(t, "db", "postgres://web@db/g")
+	routing := file(t, "routing", `{"policy": {"vikunja_owner": "alice"}}`)
+	for name, c := range map[string]struct {
+		env  map[string]string
+		want string
+	}{
+		"no database": {map[string]string{"GORDON_API_LISTEN_ADDR": ":8083"},
+			"GORDON_API_LISTEN_ADDR needs GORDON_DATABASE_URL_FILE: the API tokens are in the database"},
+		"the web listener's": {map[string]string{"GORDON_DATABASE_URL_FILE": db, "GORDON_ROUTING_CONFIG_FILE": routing,
+			"GORDON_API_LISTEN_ADDR": DefaultListenAddr},
+			`GORDON_API_LISTEN_ADDR ":8080" must differ from GORDON_LISTEN_ADDR and GORDON_ADMIN_ADDR`},
+		"the admin listener's": {map[string]string{"GORDON_DATABASE_URL_FILE": db, "GORDON_ROUTING_CONFIG_FILE": routing,
+			"GORDON_API_LISTEN_ADDR": DefaultAdminAddr},
+			`GORDON_API_LISTEN_ADDR ":9090" must differ from GORDON_LISTEN_ADDR and GORDON_ADMIN_ADDR`},
+		"bad proxies": {map[string]string{"GORDON_API_TRUSTED_PROXIES": "gateway"},
+			`GORDON_API_TRUSTED_PROXIES: ParseAddr("gateway"): unable to parse IP`},
+	} {
+		if _, err := LoadWeb(envOf(c.env)); err == nil || err.Error() != c.want {
+			t.Errorf("%s: LoadWeb() error = %v, want %q", name, err, c.want)
+		}
+	}
+}

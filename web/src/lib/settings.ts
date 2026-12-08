@@ -1,0 +1,222 @@
+// The project settings page's data: a configured project's settings, what
+// an edit of them may take, its ask lane as the transcripts show it, and
+// the one mutation that replaces the settings.
+import { graphql, type Fetch } from './api';
+import type { TaskMode } from './inbox';
+import type { NewTaskAgent } from './newtask';
+
+/** The settings' own fields, in both the read and the edit's answer. To
+ * add a setting: its name here, in Settings, in SettingsDraft with
+ * draftOf and inputOf, and its control in SettingsForm. */
+const SETTINGS_FIELDS = 'project defaultAgent defaultMode defaultEffort reviewers concurrencySlots updatedAt updatedBy';
+
+export const SETTINGS_QUERY = `query ProjectSettings($project: String) {
+  projectSettings(project: $project) {
+    project repository workspace projects modes reviewers maxConcurrencySlots
+    settings { ${SETTINGS_FIELDS} }
+    agents { name efforts }
+    askLane {
+      session agent turnTimeoutSeconds
+      lastAsk { task at status }
+      lastReply { task at status }
+    }
+  }
+}`;
+
+export const UPDATE_MUTATION = `mutation UpdateProjectSettings($project: String!, $settings: ProjectSettingsInput!, $ifUpdatedAt: Time) {
+  updateProjectSettings(project: $project, settings: $settings, ifUpdatedAt: $ifUpdatedAt) { ${SETTINGS_FIELDS} }
+}`;
+
+export interface Settings {
+	project: string;
+	defaultAgent: string;
+	defaultMode: TaskMode;
+	/** Null for the agent's own effort. */
+	defaultEffort: string | null;
+	reviewers: string[];
+	/** 0 is unbounded. */
+	concurrencySlots: number;
+	updatedAt: string;
+	/** Null for settings nobody edited since the worker seeded them. */
+	updatedBy: string | null;
+}
+
+export interface AskTurn {
+	task: string;
+	at: string;
+	/** How a reply's turn ended when it did not complete. */
+	status: string | null;
+}
+
+export interface AskLane {
+	session: string;
+	agent: string;
+	turnTimeoutSeconds: number;
+	lastAsk: AskTurn | null;
+	lastReply: AskTurn | null;
+}
+
+export interface SettingsPage {
+	project: string;
+	repository: string;
+	workspace: string;
+	/** Every configured project. */
+	projects: string[];
+	/** Null until the worker has seeded the project's settings. */
+	settings: Settings | null;
+	agents: NewTaskAgent[];
+	modes: TaskMode[];
+	/** The configured reviewers. */
+	reviewers: string[];
+	maxConcurrencySlots: number;
+	askLane: AskLane | null;
+}
+
+/** The settings as the form edits them: '' is the agent's own effort,
+ * and the slots are null while their field is empty. */
+export interface SettingsDraft {
+	defaultAgent: string;
+	defaultMode: TaskMode;
+	defaultEffort: string;
+	reviewers: string[];
+	concurrencySlots: number | null;
+}
+
+/** The fields an error can sit beside. */
+export type SettingsField = keyof SettingsDraft;
+
+/** Reads project's settings page (the first configured project's for
+ * null); null when no project is configured. */
+export async function loadSettings(fetchFn: Fetch, project: string | null): Promise<SettingsPage | null> {
+	return (await graphql<{ projectSettings: SettingsPage | null }>(fetchFn, SETTINGS_QUERY, { project })).projectSettings;
+}
+
+export function draftOf(settings: Settings): SettingsDraft {
+	return {
+		defaultAgent: settings.defaultAgent,
+		defaultMode: settings.defaultMode,
+		defaultEffort: settings.defaultEffort ?? '',
+		reviewers: [...settings.reviewers],
+		concurrencySlots: settings.concurrencySlots
+	};
+}
+
+/** The mutation's settings for draft: every field, since an edit
+ * replaces them all. */
+export function inputOf(draft: SettingsDraft): Record<string, unknown> {
+	return {
+		defaultAgent: draft.defaultAgent,
+		defaultMode: draft.defaultMode,
+		defaultEffort: draft.defaultEffort === '' ? null : draft.defaultEffort,
+		reviewers: draft.reviewers,
+		concurrencySlots: draft.concurrencySlots
+	};
+}
+
+/** Replaces project's settings with draft, only if they are still as
+ * they were read (readAt, their updatedAt): Gordon refuses an edit of
+ * settings changed since. */
+export async function updateSettings(fetchFn: Fetch, project: string, draft: SettingsDraft, readAt: string): Promise<Settings> {
+	const data = await graphql<{ updateProjectSettings: Settings }>(fetchFn, UPDATE_MUTATION, {
+		project,
+		settings: inputOf(draft),
+		ifUpdatedAt: readAt
+	});
+	return data.updateProjectSettings;
+}
+
+/** The efforts agent takes; [] for one that takes none, or that the
+ * configuration no longer has. */
+export function agentEfforts(page: SettingsPage, agent: string): string[] {
+	return page.agents.find((a) => a.name === agent)?.efforts ?? [];
+}
+
+/** The draft after its agent changed: an effort the agent does not take
+ * becomes the agent's own. */
+export function settle(draft: SettingsDraft, page: SettingsPage): SettingsDraft {
+	return agentEfforts(page, draft.defaultAgent).includes(draft.defaultEffort) ? draft : { ...draft, defaultEffort: '' };
+}
+
+/** Whether draft differs from the settings it was read from. */
+export function changed(draft: SettingsDraft, settings: Settings): boolean {
+	return JSON.stringify(inputOf(draft)) !== JSON.stringify(inputOf(draftOf(settings)));
+}
+
+/** What the form can tell is wrong before sending, by field. Gordon
+ * checks the edit again, against its configuration. */
+export function draftProblems(draft: SettingsDraft, page: SettingsPage): Partial<Record<SettingsField, string>> {
+	const problems: Partial<Record<SettingsField, string>> = {};
+	if (!page.agents.some((a) => a.name === draft.defaultAgent)) {
+		problems.defaultAgent = `${draft.defaultAgent || 'No agent'} is not a configured agent: pick one.`;
+	}
+	const slots = draft.concurrencySlots;
+	if (slots === null || !Number.isInteger(slots) || slots < 0 || slots > page.maxConcurrencySlots) {
+		problems.concurrencySlots = `Give a whole number from 0 (unbounded) to ${page.maxConcurrencySlots}.`;
+	}
+	const gone = draft.reviewers.filter((r) => !page.reviewers.includes(r));
+	if (gone.length > 0) {
+		problems.reviewers = `${gone.join(', ')} ${gone.length === 1 ? 'is' : 'are'} no longer configured: untick ${gone.length === 1 ? 'it' : 'them'}.`;
+	}
+	return problems;
+}
+
+/** The API names the setting it refuses by its stored name. */
+const REFUSED: [string, SettingsField][] = [
+	['default_agent', 'defaultAgent'],
+	['default_mode', 'defaultMode'],
+	['default_effort', 'defaultEffort'],
+	['reviewer', 'reviewers'],
+	['concurrency_slots', 'concurrencySlots']
+];
+
+/** What starts the API's refusal of an edit's value. */
+const REFUSAL_PREFIX = 'invalid project settings: ';
+
+/** The field a failed save's message refuses, and the message without
+ * its prefix; null for a failure that is no field's (the database, an
+ * edit of settings changed since). */
+export function refusedField(message: string): { field: SettingsField; text: string } | null {
+	if (!message.startsWith(REFUSAL_PREFIX)) {
+		return null;
+	}
+	const text = message.slice(REFUSAL_PREFIX.length);
+	const found = REFUSED.find(([name]) => text.startsWith(name));
+	return found ? { field: found[1], text } : null;
+}
+
+/** What the API answers to an edit of settings changed since they were
+ * read: the form offers to reload. */
+export function isConflict(message: string): boolean {
+	return message.startsWith('the settings were edited since you read them');
+}
+
+/** The settings page of project (the first configured one for null). */
+export function settingsHref(project: string | null): string {
+	return project === null ? '/settings' : `/settings/${encodeURIComponent(project)}`;
+}
+
+export const NEW_PROJECT_HREF = '/projects/new';
+
+const MINUTE_SECONDS = 60;
+
+/** A turn timeout in words: whole minutes when it is, seconds otherwise. */
+export function timeoutLabel(seconds: number): string {
+	if (seconds % MINUTE_SECONDS === 0) {
+		const minutes = seconds / MINUTE_SECONDS;
+		return `${minutes} ${minutes === 1 ? 'minute' : 'minutes'}`;
+	}
+	return `${seconds} seconds`;
+}
+
+/** What the settings page reads and sends (the web API through fetch). */
+export interface SettingsApi {
+	load(project: string | null): Promise<SettingsPage | null>;
+	update(project: string, draft: SettingsDraft, readAt: string): Promise<Settings>;
+}
+
+export function settingsApi(fetchFn: Fetch): SettingsApi {
+	return {
+		load: (project) => loadSettings(fetchFn, project),
+		update: (project, draft, readAt) => updateSettings(fetchFn, project, draft, readAt)
+	};
+}

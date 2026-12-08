@@ -1,11 +1,15 @@
 // Package webapi is the web app's API, served by the web mode beside the
 // app on the same origin: the GraphQL API (internal/graph: the reads and
 // the model-free commands) at PathGraphQL and one
-// server-sent event stream per task at PathTaskEvents. It trusts the forward auth in front of the mode for
-// the caller's identity (OwnerHeader) and answers only the owner.
+// server-sent event stream per task at PathTaskEvents. Handler trusts the
+// forward auth in front of the mode for the caller's identity
+// (OwnerHeader) and answers only the owner; TokenHandler serves the same
+// routes to native clients on their own listener, authenticated by an
+// API token (tokenauth.go) and never by OwnerHeader.
 package webapi
 
 import (
+	"context"
 	"encoding/json"
 	"log/slog"
 	"net/http"
@@ -13,7 +17,9 @@ import (
 	"time"
 
 	"github.com/sperano/gordon/internal/graph"
+	"github.com/sperano/gordon/internal/intake"
 	"github.com/sperano/gordon/internal/profile"
+	"github.com/sperano/gordon/internal/store"
 )
 
 // Routes of the API.
@@ -39,15 +45,34 @@ const (
 	ErrUnavailable      = "database unavailable"
 )
 
+// Store is what the API reads and writes: the resolvers' store, and the
+// token lookup of the token listener.
+type Store interface {
+	graph.Store
+	AuthenticateAPIToken(ctx context.Context, hash []byte, touchEvery time.Duration) (store.APITokenAuth, error)
+}
+
 // Config is the API's: the store it reads and the owner, the only user
 // it answers ("" answers nobody), and the trusted routing configuration,
 // whose projects a task may be created in and whose agents, efforts and
 // ask lanes a new task's fields are checked against.
 type Config struct {
-	Store   graph.Store
+	Store   Store
 	Owner   string
 	Routing profile.Config
-	Log     *slog.Logger
+	// OnboardProject is the configured project the new-project form's
+	// onboarding task is created in; "" turns the form off.
+	OnboardProject string
+	// TokensEnabled is whether the mode serves TokenHandler on a listener
+	// of its own: without it no token is minted (graph.ErrTokensOff).
+	TokensEnabled bool
+	// Proxies are the trusted proxies in front of the token listener (the
+	// gateway's): a failed authentication is charged to the client they
+	// forward, not to them.
+	Proxies intake.Proxies
+	// Now is the failure limiter's clock (time.Now when nil).
+	Now func() time.Time
+	Log *slog.Logger
 }
 
 // API serves the web app's API.
@@ -61,6 +86,10 @@ type API struct {
 	// done closes on Shutdown: every open stream ends.
 	done     chan struct{}
 	shutdown sync.Once
+	// failures bounds the token listener's failed authentications.
+	failures *failureLimiter
+	// authSlots bounds the token listener's lookups in flight.
+	authSlots chan struct{}
 }
 
 // New returns the API reading c.Store.
@@ -68,9 +97,13 @@ func New(c Config) *API {
 	if c.Log == nil {
 		c.Log = slog.New(slog.DiscardHandler)
 	}
+	if c.Now == nil {
+		c.Now = time.Now
+	}
 	return &API{cfg: c, graphql: newGraphQL(c),
 		querySlots: make(chan struct{}, maxQueries), streamSlots: make(chan struct{}, maxStreams),
-		newTicker: realTicker, done: make(chan struct{})}
+		newTicker: realTicker, done: make(chan struct{}), failures: newFailureLimiter(c.Now),
+		authSlots: make(chan struct{}, maxAuthentications)}
 }
 
 // Shutdown ends every open event stream, and each later one at its first
@@ -81,16 +114,22 @@ func (a *API) Shutdown() {
 	a.shutdown.Do(func() { close(a.done) })
 }
 
-// Handler routes the API: mount it on Prefix. Every route needs the
-// owner.
+// Handler routes the API for the forward-auth listener: mount it on
+// Prefix. Every route needs the owner in OwnerHeader; an Authorization
+// header is never read here, so a token authenticates nothing on it.
 func (a *API) Handler() http.Handler {
+	return headers(a.owner(a.routes()))
+}
+
+// routes are the API's routes, whatever authenticated the caller.
+func (a *API) routes() http.Handler {
 	mux := http.NewServeMux()
 	mux.HandleFunc(PathGraphQL, a.query)
 	mux.HandleFunc(PathTaskEvents, a.taskEvents)
 	mux.HandleFunc(Prefix, func(w http.ResponseWriter, _ *http.Request) {
 		writeError(w, http.StatusNotFound, ErrNotFound)
 	})
-	return headers(a.owner(mux))
+	return mux
 }
 
 // headers sets the answers' common headers: none is a page, so no
@@ -113,7 +152,8 @@ func Off() http.Handler {
 
 // owner answers only requests naming the owner in exactly one non-empty
 // OwnerHeader: 401 without one, 403 for anyone else, 503 while no owner
-// is configured.
+// is configured. The owner's requests carry a graph.Caller authenticated
+// ViaForwardAuth.
 func (a *API) owner(next http.Handler) http.Handler {
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		if a.cfg.Owner == "" {
@@ -127,7 +167,8 @@ func (a *API) owner(next http.Handler) http.Handler {
 		case users[0] != a.cfg.Owner:
 			writeError(w, http.StatusForbidden, ErrForbidden)
 		default:
-			next.ServeHTTP(w, r)
+			c := graph.Caller{User: users[0], Via: graph.ViaForwardAuth}
+			next.ServeHTTP(w, r.WithContext(graph.WithCaller(r.Context(), c)))
 		}
 	})
 }

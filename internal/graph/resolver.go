@@ -14,4 +14,14 @@ type Resolver struct {
 	// createTask may name, and the agents, efforts and ask lanes its
 	// typed fields are checked against.
 	Routing profile.Config
+	// Owner is the one user the API answers, whom an edit of a project's
+	// settings records as its editor.
+	Owner string
+	// OnboardProject is the configured project whose agents onboard a
+	// repository (the deployment's): where onboardProject creates its
+	// task. "" turns the new-project form off.
+	OnboardProject string
+	// TokensEnabled is whether the deployment serves the token listener:
+	// without it, mintApiToken is refused (ErrTokensOff).
+	TokensEnabled bool
 }

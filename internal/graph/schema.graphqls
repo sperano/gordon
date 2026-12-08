@@ -34,6 +34,10 @@ type Query {
   that names none. Nothing is stored.
   """
   parseQuickAdd(line: String!, project: String): QuickAdd!
+  "The project settings page of a configured project (the first one for null): its settings, what an edit of them may take and its ask lane. A project the configuration does not name is refused; null when it names none."
+  projectSettings(project: String): ProjectSettingsPage
+  "What the new-project form offers and where its onboarding task goes."
+  newProjectOptions: NewProjectOptions!
   """
   What became of the command a mutation stored on task id under key, as
   the task's transcript records it: for a page that does not follow the
@@ -117,6 +121,26 @@ type Mutation {
   """
   createTask(project: String!, key: String!, title: String!, description: String = "", fields: NewTaskFields): CreateTaskReceipt!
   """
+  Replaces a configured project's settings, as PUT /v2/projects/{name}/settings
+  does (the same check, the same write), recording the owner as their
+  editor, and answers the stored settings. Not a command: it is written
+  at once. With ifUpdatedAt, the settings' updatedAt as the editor read
+  it, an edit of settings changed since is refused and nothing is
+  written; without it the last write wins, as on /v2/.
+  """
+  updateProjectSettings(project: String!, settings: ProjectSettingsInput!, ifUpdatedAt: Time): ProjectSettings!
+  """
+  Queues the creation of the task that onboards a repository as a new
+  project, in the onboarding project (newProjectOptions.project), a
+  createTask in DO mode whose description carries the answers: its agent
+  declares the project in the deployment's repository and opens the pull
+  request the deployment applies once the owner merged it. start (the
+  default) starts that agent once the task is created; false leaves the
+  task in the backlog. Refused while the form is off, and for answers
+  the form refuses, nothing stored.
+  """
+  onboardProject(key: String!, project: NewProjectInput!, start: Boolean = true): CreateTaskReceipt!
+  """
   Queues the owner's go for the task's agent subtask proposals named in
   proposals (their SubtaskProposal ids, 1 to 64: the ones the owner saw;
   an empty list is refused). Each is decided once: a proposal already
@@ -126,6 +150,126 @@ type Mutation {
   approveSubtasks(id: ID!, key: String!, proposals: [ID!]!): CommandReceipt!
   "Queues the owner's no-go for the task's agent subtask proposals named in proposals, as approveSubtasks takes them: a rejected subtask never starts (closed as won't do once created)."
   rejectSubtasks(id: ID!, key: String!, proposals: [ID!]!): CommandReceipt!
+}
+
+"""
+A project's settings as an edit replaces them: every field, as the /v2/
+settings route takes them.
+"""
+input ProjectSettingsInput {
+  "A configured agent."
+  defaultAgent: String!
+  "ASK, DO or DISCUSS."
+  defaultMode: TaskMode!
+  "An effort the default agent takes; null for the agent's own."
+  defaultEffort: String
+  "Configured reviewers, each once."
+  reviewers: [String!]!
+  "0 (unbounded) to maxConcurrencySlots."
+  concurrencySlots: Int!
+}
+
+"A project's settings (the project_settings row)."
+type ProjectSettings {
+  project: String!
+  defaultAgent: String!
+  defaultMode: TaskMode!
+  "Null for the agent's own effort."
+  defaultEffort: String
+  reviewers: [String!]!
+  "How many of the project's tasks may run at once; 0 is unbounded."
+  concurrencySlots: Int!
+  "When the settings were last written: what updateProjectSettings takes as ifUpdatedAt."
+  updatedAt: Time!
+  "Who last edited them; null for settings nobody edited since the worker seeded them."
+  updatedBy: String
+}
+
+"The project settings page."
+type ProjectSettingsPage {
+  project: String!
+  "The project's repository (owner/name) and the Kelos Workspace its runs use: the configuration's, not editable here."
+  repository: String!
+  workspace: String!
+  "Every configured project, in the configuration's order: the page's project switch."
+  projects: [String!]!
+  "Null until the worker has seeded the project's settings (at its next start)."
+  settings: ProjectSettings
+  "Every agent, by name, with the efforts it takes."
+  agents: [NewTaskAgent!]!
+  "The modes a default may be: ASK, DO and DISCUSS. A default of ASK in a project without an ask lane gives new tasks DO."
+  modes: [TaskMode!]!
+  "The configured reviewers, by name."
+  reviewers: [String!]!
+  maxConcurrencySlots: Int!
+  "The project's ask lane; null when the configuration gives it none."
+  askLane: AskLane
+}
+
+"""
+A project's ask lane: the warm Kelos Session the routing configuration
+names (not editable here: the configuration is the deployment's file,
+and the Session is deployed with Kelos), and what the project's
+transcripts hold of it. The Session's own state (running, idle,
+suspended) is the cluster's: the web API does not read it.
+"""
+type AskLane {
+  "The Session's name."
+  session: String!
+  "The agent the Session runs, the author of its replies."
+  agent: String!
+  "How long one ask's turn may run before Gordon interrupts it."
+  turnTimeoutSeconds: Int!
+  "The last ask sent on a task of the project; null when there is none."
+  lastAsk: AskTurn
+  "The last reply the Session recorded on a task of the project; null when there is none."
+  lastReply: AskTurn
+}
+
+"One side of an ask-lane exchange, from its task's transcript."
+type AskTurn {
+  task: ID!
+  at: Time!
+  "For a reply, how its turn ended when it did not complete (interrupted, failed); null for a completed reply and for an ask."
+  status: String
+}
+
+"What the new-project form offers."
+type NewProjectOptions {
+  "The project the onboarding task is created in; null while the form is off (the web mode names none)."
+  project: String
+  "The GitHub owner the repository sits under."
+  owner: String!
+  "A new repository's visibilities and licenses, as the deployment's onboarding script takes them."
+  visibilities: [String!]!
+  licenses: [String!]!
+  "The AgentConfigs the configured projects use, sorted: suggestions, since the deployment's chart may hold others."
+  agentConfigs: [String!]!
+  "The configured projects, a new project's possible parents: the deployment refuses one that is not a top-level project."
+  parents: [String!]!
+}
+
+"""
+The new-project form's answers. A new repository (existing false) needs
+visibility and license; an existing one is adopted as it is and gives
+neither, nor a description.
+"""
+input NewProjectInput {
+  "The repository's name under the owner, which names the project too: 1 to 63 characters of a-z 0-9 -, starting and ending with a letter or digit."
+  name: String!
+  existing: Boolean = false
+  visibility: String
+  license: String
+  "One line."
+  description: String
+  "The project's display name; null is the name."
+  title: String
+  "A configured project; null for a top-level project."
+  parent: String
+  "The stack AgentConfigs, in the order they layer; null leaves them to the onboarding script (detected from an existing repository's files), an empty list is none."
+  agentConfigs: [String!]
+  "The CI checks its pull requests must pass; null leaves them to the onboarding script (those of an existing repository's latest pull request), an empty list is none."
+  ciChecks: [String!]
 }
 
 """

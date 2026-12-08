@@ -13,6 +13,21 @@ var webTables = []string{"tasks", "task_relations", "task_pull_requests", "trans
 	"run_streams", "run_attempts", "run_events", "pull_request_files", "project_settings", "agent_subtasks",
 	"subtask_wakes"}
 
+// webOwnTables are the tables only the web role uses: no other role may
+// touch them (each role's REVOKE covers them, and no other GRANT names
+// them).
+var webOwnTables = []string{"api_tokens"}
+
+// API token rights of the web role (store.MintAPIToken and the others):
+// it inserts a token's owner, name, digest and expiry (never its id or
+// creation time), reads every column (no column holds a token: only its
+// digest is stored), and updates only the revocation and the last use.
+// No DELETE: a revoked token stays listed.
+const (
+	webTokenInsert = "owner, name, token_hash, expires_at"
+	webTokenUpdate = "last_used_at, revoked_at"
+)
+
 // webRunColumns are the runs columns the web role reads: a task's runs
 // (identity holds the task id and the variant) and a project's (its slot
 // use), never the built Task or the profile.
@@ -73,9 +88,11 @@ func sqlList(values []string) string {
 }
 
 // webGrants are the statements granting name (none when "") the web
-// role's rights, after revoking every other: the reads, and the insert
-// of a web command and its row's progress (webInboxColumns), never a
-// stored body.
+// role's rights, after revoking every other: the reads, the edit of a
+// project's settings (receiverSettingsColumns: never its name, never a
+// new row), the insert of a web command and its row's progress
+// (webInboxColumns), never a stored body, and the API tokens (webTokenInsert,
+// webTokenUpdate).
 func webGrants(name, revoke, usage string) []string {
 	if name == "" {
 		return nil
@@ -85,7 +102,11 @@ func webGrants(name, revoke, usage string) []string {
 		"GRANT SELECT ON " + strings.Join(versionTables, ", ") + " TO " + role,
 		"GRANT SELECT ON " + strings.Join(webTables, ", ") + " TO " + role,
 		"GRANT SELECT (" + webRunColumns + ") ON runs TO " + role,
+		// The settings page's edit: the columns the /v2/ settings route
+		// writes, through the same code (settings.Apply).
+		"GRANT UPDATE (" + receiverSettingsColumns + ") ON project_settings TO " + role,
 		"GRANT INSERT (" + workerInboxInsert + ") ON inbox TO " + role,
 		"GRANT SELECT (" + webInboxColumns + ") ON inbox TO " + role,
+		"GRANT SELECT, INSERT (" + webTokenInsert + "), UPDATE (" + webTokenUpdate + ") ON api_tokens TO " + role,
 	}
 }

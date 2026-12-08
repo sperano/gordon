@@ -187,7 +187,7 @@ func TestGraphQLBoundsComplexity(t *testing.T) {
 	// Each field counts one; transcript, inbox, board, runEvents and
 	// runStreams add the rows they can read: the limit (200 by default),
 	// 400, 2800, the limit (500 by default) and 100, cost 200 (streams and
-	// usage); a mutation counts
+	// usage), projectSettings 3 and apiTokens 100; a mutation counts
 	// graph.CommandCost; newTaskOptions adds a settings row per project (1
 	// here), parseQuickAdd also the relations a line may set, agentSubtasks
 	// three rows per proposal it can hold.
@@ -213,6 +213,12 @@ func TestGraphQLBoundsComplexity(t *testing.T) {
 		{"retracts", "mutation " + aliased(5, `retract(id: 1, key: "k") { task }`), 5005},
 		{"messages", "mutation " + aliased(5, `sendMessage(id: 1, key: "k", mode: ASK, text: "x") { task }`), 5005},
 		{"created tasks", "mutation " + aliased(5, `createTask(project: "gordon", key: "k", title: "T") { project }`), 5005},
+		{"settings pages", aliased(626, `projectSettings { project repository workspace projects }`), 5008},
+		{"token lists", aliased(50, `apiTokens { enabled }`), 5100},
+		{"settings writes", "mutation " + aliased(5, `updateProjectSettings(project: "gordon", settings: {defaultAgent: "a", defaultMode: DO, reviewers: [], concurrencySlots: 0}) { project }`), 5005},
+		{"onboardings", "mutation " + aliased(5, `onboardProject(key: "k", project: {name: "courge"}) { project }`), 5005},
+		{"token mints", "mutation " + aliased(5, `mintApiToken(name: "laptop") { secret }`), 5005},
+		{"token revocations", "mutation " + aliased(5, `revokeApiToken(id: 1) { id }`), 5005},
 		{"new task options", aliased(1800, `newTaskOptions { project }`), 5400},
 		{"quick adds", aliased(280, `parseQuickAdd(line: "T") { ok }`), 5320},
 		{"agent subtasks", aliased(100, `task(id: 1) { agentSubtasks { proposals { id } } }`), 7600},

@@ -4,6 +4,7 @@ import (
 	"bufio"
 	"bytes"
 	"context"
+	"encoding/json"
 	"io"
 	"log/slog"
 	"net"
@@ -16,7 +17,9 @@ import (
 	"github.com/sperano/gordon/internal/config"
 	"github.com/sperano/gordon/internal/graph"
 	"github.com/sperano/gordon/internal/graph/graphtest"
+	"github.com/sperano/gordon/internal/intake"
 	"github.com/sperano/gordon/internal/store"
+	"github.com/sperano/gordon/internal/store/storetest"
 	"github.com/sperano/gordon/internal/web"
 	"github.com/sperano/gordon/internal/webapi"
 )
@@ -36,20 +39,28 @@ func runWeb(t *testing.T, files fstest.MapFS, log *slog.Logger) (map[string]stri
 }
 
 // runWebAPI is runWeb with the API reading s (off when nil).
-func runWebAPI(t *testing.T, files fstest.MapFS, s graph.Store, log *slog.Logger) (map[string]string, func() error) {
+func runWebAPI(t *testing.T, files fstest.MapFS, s webapi.Store, log *slog.Logger) (map[string]string, func() error) {
 	t.Helper()
-	ctx, cancel := context.WithCancel(context.Background())
-	a := newAddrs(2)
-	done := make(chan error, 1)
 	cfg := webConfig()
 	cfg.Owner = "eric"
+	return runWebConfig(t, cfg, files, s, log, 2)
+}
+
+// runWebConfig is runWebAPI with cfg, waiting for its listeners
+// listeners.
+func runWebConfig(t *testing.T, cfg config.Web, files fstest.MapFS, s webapi.Store, log *slog.Logger,
+	listeners int) (map[string]string, func() error) {
+	t.Helper()
+	ctx, cancel := context.WithCancel(context.Background())
+	a := newAddrs(listeners)
+	done := make(chan error, 1)
 	go func() { done <- serveWeb(ctx, cfg, files, s, log, a.on) }()
 	stop := sync.OnceValue(func() error {
 		cancel()
 		return <-done
 	})
 	t.Cleanup(func() { _ = stop() })
-	return a.wait(t, 2), stop
+	return a.wait(t, listeners), stop
 }
 
 func fetch(t *testing.T, url string) (int, string) {
@@ -232,5 +243,174 @@ func TestWebStartsWithTheDatabaseDown(t *testing.T) {
 	if want := `{"errors":[{"message":"database unavailable","path":["projects"]}],"data":null}`; status != http.StatusOK ||
 		body != want {
 		t.Fatalf("query with the database down = %d %q, want 200 %s", status, body, want)
+	}
+}
+
+// postAs sends a GraphQL query to addr with headers hdr ("Name: value").
+func postAs(t *testing.T, addr, query string, hdr ...string) (int, string) {
+	t.Helper()
+	req, err := http.NewRequest(http.MethodPost, "http://"+addr+webapi.PathGraphQL,
+		strings.NewReader(`{"query":"`+query+`"}`))
+	if err != nil {
+		t.Fatal(err)
+	}
+	req.Header.Set("Content-Type", "application/json")
+	for _, kv := range hdr {
+		k, v, _ := strings.Cut(kv, ": ")
+		req.Header.Add(k, v)
+	}
+	resp, err := http.DefaultClient.Do(req)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer resp.Body.Close()
+	body, _ := io.ReadAll(resp.Body)
+	return resp.StatusCode, strings.TrimSpace(string(body))
+}
+
+// TestWebServesTokensOnTheirOwnListener: with GORDON_API_LISTEN_ADDR the
+// API is also served on the token listener, to a token only and with no
+// page of the app; the web listener still takes no token.
+func TestWebServesTokensOnTheirOwnListener(t *testing.T) {
+	s := &graphtest.Store{}
+	cfg := webConfig()
+	cfg.Owner = "eric"
+	cfg.APIListenAddr = "127.0.0.1:0"
+	addrs, stop := runWebConfig(t, cfg, fstest.MapFS{"index.html": {Data: []byte(webIndex)}}, s,
+		slog.New(slog.DiscardHandler), 3)
+	status, body := postAs(t, addrs[ServerWeb], `mutation { mintApiToken(name: \"tui\") { secret } }`,
+		webapi.OwnerHeader+": eric")
+	var minted struct {
+		Data struct {
+			MintAPIToken struct{ Secret string } `json:"mintApiToken"`
+		}
+	}
+	if err := json.Unmarshal([]byte(body), &minted); status != http.StatusOK || err != nil || minted.Data.MintAPIToken.Secret == "" {
+		t.Fatalf("mint on the web listener = %d %q", status, body)
+	}
+	bearer := "Authorization: Bearer " + minted.Data.MintAPIToken.Secret
+	if status, body := postAs(t, addrs[ServerAPI], "{ projects }", bearer); status != http.StatusOK ||
+		body != `{"data":{"projects":[]}}` {
+		t.Errorf("token query = %d %q, want 200", status, body)
+	}
+	if status, _ := postAs(t, addrs[ServerWeb], "{ projects }", bearer); status != http.StatusUnauthorized {
+		t.Errorf("token on the web listener = %d, want 401", status)
+	}
+	if status, _ := postAs(t, addrs[ServerAPI], "{ projects }", webapi.OwnerHeader+": eric"); status != http.StatusUnauthorized {
+		t.Errorf("forward-auth header on the token listener = %d, want 401", status)
+	}
+	if status, _ := fetch(t, "http://"+addrs[ServerAPI]+"/"); status != http.StatusNotFound {
+		t.Errorf("GET / on the token listener = %d, want 404", status)
+	}
+	if err := stop(); err != nil {
+		t.Fatalf("serveWeb returned %v", err)
+	}
+}
+
+// TestWebWarnsOnceWithoutTrustedProxies: the token listener without
+// GORDON_API_TRUSTED_PROXIES starts, warning once that clients behind a
+// proxy share one failure budget; with a trusted proxy, or no token
+// listener, there is no warning.
+func TestWebWarnsOnceWithoutTrustedProxies(t *testing.T) {
+	proxies, err := intake.ParseProxies("10.42.0.0/16")
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, c := range []struct {
+		name      string
+		listen    string
+		proxies   intake.Proxies
+		listeners int
+		warnings  int
+	}{
+		{"no trusted proxy", "127.0.0.1:0", nil, 3, 1},
+		{"trusted proxies", "127.0.0.1:0", proxies, 3, 0},
+		{"no token listener", "", nil, 2, 0},
+	} {
+		t.Run(c.name, func(t *testing.T) {
+			var log bytes.Buffer
+			cfg := webConfig()
+			cfg.Owner, cfg.APIListenAddr, cfg.APITrustedProxies = "eric", c.listen, c.proxies
+			_, stop := runWebConfig(t, cfg, fstest.MapFS{"index.html": {Data: []byte(webIndex)}}, &graphtest.Store{},
+				slog.New(slog.NewTextHandler(&log, nil)), c.listeners)
+			if err := stop(); err != nil {
+				t.Fatalf("serveWeb returned %v", err)
+			}
+			if n := strings.Count(log.String(), sharedFailureBudgetWarning); n != c.warnings {
+				t.Fatalf("%d warnings in %q, want %d", n, log.String(), c.warnings)
+			}
+		})
+	}
+}
+
+// TestWebWithoutTokenListenerMintsNone: unset, there is no third listener
+// and minting is refused with its reason.
+func TestWebWithoutTokenListenerMintsNone(t *testing.T) {
+	s := &graphtest.Store{}
+	addrs, _ := runWebAPI(t, fstest.MapFS{"index.html": {Data: []byte(webIndex)}}, s, slog.New(slog.DiscardHandler))
+	if _, ok := addrs[ServerAPI]; ok {
+		t.Fatal("a token listener started")
+	}
+	status, body := postAs(t, addrs[ServerWeb], `mutation { mintApiToken(name: \"tui\") { secret } }`,
+		webapi.OwnerHeader+": eric")
+	if status != http.StatusOK || !strings.Contains(body, graph.TokensOffReason) || len(s.Tokens) != 0 {
+		t.Fatalf("mint = %d %q, want the off reason and no token", status, body)
+	}
+}
+
+// TestWebTokensAgainstPostgres runs the web mode as the restricted web
+// role with both listeners: a token minted through the forward-auth
+// listener reads on the token listener, cannot mint, and is refused
+// once revoked; the web listener never takes it.
+func TestWebTokensAgainstPostgres(t *testing.T) {
+	ownerURL := storetest.Database(t)
+	webRole := "gordon_web_" + storetest.Random(t)
+	storetest.Exec(t, ownerURL, "CREATE ROLE "+webRole+" LOGIN PASSWORD '"+rolePassword+"'")
+	t.Cleanup(func() {
+		storetest.Exec(t, ownerURL, "DROP OWNED BY "+webRole)
+		storetest.Exec(t, storetest.AdminURL(t), "DROP ROLE IF EXISTS "+webRole)
+	})
+	if err := Migrate(context.Background(), config.Migrate{Common: config.Common{DatabaseURL: ownerURL},
+		WebRole: webRole}, slog.New(slog.DiscardHandler)); err != nil {
+		t.Fatalf("migrate: %v", err)
+	}
+	cfg := webConfig()
+	cfg.Owner, cfg.APIListenAddr = "eric", "127.0.0.1:0"
+	cfg.DatabaseURL = storetest.WithUser(t, ownerURL, webRole, rolePassword)
+	ctx, cancel := context.WithCancel(context.Background())
+	defer cancel()
+	a := newAddrs(3)
+	done := make(chan error, 1)
+	go func() { done <- Web(ctx, cfg, slog.New(slog.DiscardHandler), a.on) }()
+	addrs := a.wait(t, 3)
+	owner := webapi.OwnerHeader + ": eric"
+	_, body := postAs(t, addrs[ServerWeb], `mutation { mintApiToken(name: \"tui\", expiresInDays: 7) { token { id } secret } }`, owner)
+	var minted struct {
+		Data struct {
+			MintAPIToken struct{ Secret string } `json:"mintApiToken"`
+		}
+	}
+	if err := json.Unmarshal([]byte(body), &minted); err != nil || minted.Data.MintAPIToken.Secret == "" {
+		t.Fatalf("mint = %q", body)
+	}
+	bearer := "Authorization: Bearer " + minted.Data.MintAPIToken.Secret
+	if status, body := postAs(t, addrs[ServerAPI], "{ projects }", bearer); status != http.StatusOK || body != `{"data":{"projects":[]}}` {
+		t.Fatalf("token query = %d %q", status, body)
+	}
+	if _, body := postAs(t, addrs[ServerAPI], `mutation { mintApiToken(name: \"next\") { secret } }`, bearer, owner); !strings.Contains(body, graph.ErrForwardAuthOnly.Error()) {
+		t.Fatalf("mint with the token = %q, want the refusal", body)
+	}
+	if status, _ := postAs(t, addrs[ServerWeb], "{ projects }", bearer); status != http.StatusUnauthorized {
+		t.Fatalf("token on the web listener = %d, want 401", status)
+	}
+	if _, body := postAs(t, addrs[ServerWeb], `mutation { revokeApiToken(id: 1) { revokedAt } }`, owner); !strings.Contains(body, "revokedAt\":\"") {
+		t.Fatalf("revoke = %q", body)
+	}
+	if status, _ := postAs(t, addrs[ServerAPI], "{ projects }", bearer); status != http.StatusUnauthorized {
+		t.Fatalf("revoked token = %d, want 401", status)
+	}
+	cancel()
+	if err := <-done; err != nil {
+		t.Fatalf("Web: %v", err)
 	}
 }

@@ -80,7 +80,7 @@ func TestCreateTaskThroughTheProcessor(t *testing.T) {
 	e := newEnv(t)
 	e.proc.State.Defaults = e.store
 	d, err := store.WebCommand(event.Command{Key: event.WebKeyPrefix + "n1", Name: event.CommandCreateTask,
-		Project: "hollingsworth", NewTask: &event.CommandNewTask{Title: "Fix it"}})
+		Project: "hollingsworth", NewTask: &event.CommandNewTask{Title: "Fix it"}}, 0)
 	if err != nil {
 		t.Fatal(err)
 	}

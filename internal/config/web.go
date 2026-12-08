@@ -4,6 +4,7 @@ import (
 	"log/slog"
 	"time"
 
+	"github.com/sperano/gordon/internal/intake"
 	"github.com/sperano/gordon/internal/profile"
 )
 
@@ -24,6 +25,18 @@ type Web struct {
 	// projects the API's createTask may name, and the agents, efforts and
 	// ask lanes a new task's fields are checked against.
 	Routing profile.Config
+	// OnboardProject is the routing project whose agents onboard a
+	// repository (the deployment's own): the new-project form creates
+	// its onboarding task there. "" turns the form off.
+	OnboardProject string
+	// APIListenAddr is the token listener's address (GORDON_API_LISTEN_ADDR):
+	// the API for native clients, authenticated by API tokens only. ""
+	// (the default) serves no token listener, and the API mints no token.
+	APIListenAddr string
+	// APITrustedProxies are the proxies in front of the token listener
+	// (the gateway's): failed authentications are charged to the client
+	// they forward.
+	APITrustedProxies intake.Proxies
 }
 
 // LoadWeb reads the web mode's configuration.
@@ -35,9 +48,49 @@ func LoadWeb(env Getenv) (Web, error) {
 		ShutdownGrace: r.duration("GORDON_SHUTDOWN_GRACE", DefaultShutdownGrace),
 		DatabaseURL:   r.secretFile("GORDON_DATABASE_URL_FILE")}
 	if c.DatabaseURL != "" {
+		before := len(r.errs)
 		c.Owner, c.Routing = r.webRouting()
+		c.OnboardProject = r.onboardProject(c.Routing, len(r.errs) == before)
 	}
+	c.APIListenAddr, c.APITrustedProxies = r.tokenListener(c)
 	return c, r.err()
+}
+
+// tokenListener reads the token listener's address and its trusted
+// proxies. It needs the database (the tokens are there) and an address
+// of its own: the forward-auth listener must never answer a token, nor
+// the token listener a forward-auth header.
+func (r *reader) tokenListener(c Web) (string, intake.Proxies) {
+	addr := r.str("GORDON_API_LISTEN_ADDR", "")
+	proxies, err := intake.ParseProxies(r.str("GORDON_API_TRUSTED_PROXIES", ""))
+	if err != nil {
+		r.fail("GORDON_API_TRUSTED_PROXIES: %v", err)
+	}
+	switch {
+	case addr == "":
+	case c.DatabaseURL == "":
+		r.fail("GORDON_API_LISTEN_ADDR needs GORDON_DATABASE_URL_FILE: the API tokens are in the database")
+	case addr == c.ListenAddr || addr == c.AdminAddr:
+		r.fail("GORDON_API_LISTEN_ADDR %q must differ from GORDON_LISTEN_ADDR and GORDON_ADMIN_ADDR", addr)
+	}
+	return addr, proxies
+}
+
+// onboardProject reads GORDON_ONBOARD_PROJECT, which must name a project
+// of the routing configuration: a form whose task would be created
+// nowhere is a misconfiguration, not a form turned off.
+func (r *reader) onboardProject(routing profile.Config, loaded bool) string {
+	name := r.str("GORDON_ONBOARD_PROJECT", "")
+	// A routing file that did not load has its own error; one that
+	// loaded with no project still cannot hold the form's.
+	if name == "" || !loaded {
+		return name
+	}
+	if _, ok := routing.ProjectNamed(name); !ok {
+		r.fail("GORDON_ONBOARD_PROJECT: project %q is not in GORDON_ROUTING_CONFIG_FILE", name)
+		return ""
+	}
+	return name
 }
 
 // webRouting reads the API's owner and the routing configuration,

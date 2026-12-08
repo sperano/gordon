@@ -104,6 +104,12 @@ var WebCommands = []CommandName{CommandStart, CommandCancel, CommandClose, Comma
 // WebCommandHeader marks an inbox row of a command the web app stored.
 const WebCommandHeader = "X-Gordon-Web-Command"
 
+// WebTokenHeader is, on an inbox row of a web command sent with an API
+// token (the token listener), the token's id in decimal: which token
+// acted, never the token or its digest. A command of the web app itself
+// (forward auth) has none.
+const WebTokenHeader = "X-Gordon-Web-Token"
+
 // WebKeyPrefix starts the idempotency key of every command the web app
 // stores: the client's key follows it.
 const WebKeyPrefix = "web-"
