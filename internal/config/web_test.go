@@ -154,6 +154,12 @@ func TestLoadWebReadsTheOnboardProject(t *testing.T) {
 	if err == nil || err.Error() != want {
 		t.Fatalf("LoadWeb with an unconfigured onboard project = %v, want %s", err, want)
 	}
+	// A routing file with no project holds none for the form either.
+	_, err = LoadWeb(envOf(map[string]string{"GORDON_DATABASE_URL_FILE": file(t, "db", "postgres://web@db/g"),
+		"GORDON_ROUTING_CONFIG_FILE": file(t, "routing", `{"projects": []}`), "GORDON_ONBOARD_PROJECT": "nowhere"}))
+	if err == nil || err.Error() != want {
+		t.Fatalf("LoadWeb with an empty routing file = %v, want %s", err, want)
+	}
 	// Without a database the API is off, and the form with it.
 	if c, err := LoadWeb(envOf(map[string]string{"GORDON_ONBOARD_PROJECT": "nowhere"})); err != nil || c.OnboardProject != "" {
 		t.Fatalf("LoadWeb without a database = %q, %v; want no onboard project", c.OnboardProject, err)

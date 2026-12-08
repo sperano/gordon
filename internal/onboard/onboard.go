@@ -108,7 +108,7 @@ func Validate(cfg profile.Config, a Answers) error {
 	}
 	switch {
 	case a.Title != "" && !oneLine(a.Title, MaxTitleLength):
-		return invalid("title", "must be one line of at most %d characters", MaxTitleLength)
+		return invalid("title", "must be one line of at most %d characters, not starting with -", MaxTitleLength)
 	case a.Parent == a.Name:
 		return invalid("parent", "%q is the project itself", a.Parent)
 	case a.Parent != "" && !configured(cfg, a.Parent):
@@ -151,7 +151,7 @@ func validRepository(a Answers) error {
 	case !slices.Contains(Licenses, a.License):
 		return invalid("license", "%q: a new repository takes one of %v", a.License, Licenses)
 	case a.Description != "" && !oneLine(a.Description, MaxDescriptionLength):
-		return invalid("description", "must be one line of at most %d characters", MaxDescriptionLength)
+		return invalid("description", "must be one line of at most %d characters, not starting with -", MaxDescriptionLength)
 	}
 	return nil
 }
@@ -182,7 +182,7 @@ func validChecks(checks []string) error {
 	for i, c := range checks {
 		switch {
 		case c == "" || !oneLine(c, MaxCICheckLength):
-			return invalid("ci_checks", "%q must be one line of 1 to %d characters", c, MaxCICheckLength)
+			return invalid("ci_checks", "%q must be one line of 1 to %d characters, not starting with -", c, MaxCICheckLength)
 		case slices.Contains(checks[:i], c):
 			return invalid("ci_checks", "%q is named twice", c)
 		}
@@ -190,13 +190,25 @@ func validChecks(checks []string) error {
 	return nil
 }
 
+// flagPrefix starts a command-line flag: an answer starting with it could
+// be read as one by the script the task's agent runs.
+const flagPrefix = "-"
+
 // oneLine reports whether s is valid text of at most limit characters
-// on one line: no control character, no blank at either end.
+// on one line that no command line reads as a flag: no control or
+// format character (a bidi override shows a reviewer another text than
+// the agent reads), no Unicode line or paragraph separator, no blank at
+// either end, no leading dash.
 func oneLine(s string, limit int) bool {
 	if !utf8.ValidString(s) || utf8.RuneCountInString(s) > limit || strings.TrimSpace(s) != s {
 		return false
 	}
-	return !strings.ContainsFunc(s, unicode.IsControl)
+	return !strings.HasPrefix(s, flagPrefix) && !strings.ContainsFunc(s, unprintable)
+}
+
+// unprintable reports a character oneLine refuses.
+func unprintable(r rune) bool {
+	return unicode.IsControl(r) || unicode.In(r, unicode.Cf, unicode.Zl, unicode.Zp)
 }
 
 func configured(cfg profile.Config, project string) bool {
