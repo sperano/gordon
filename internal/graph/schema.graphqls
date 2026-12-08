@@ -41,10 +41,19 @@ type Query {
   """
   What became of the command a mutation stored on task id under key, as
   the task's transcript records it: for a page that does not follow the
-  task's event stream (the parent page's relations). The task's
-  transcript entry keyed by the command says the same.
+  task's event stream (the parent page's relations), or a command the
+  transcript holds nothing of (a task no configured project holds, a
+  dead-lettered command), which its stored row then answers: REFUSED
+  with the decision's reason, FAILED, or RECORDED once decided.
   """
   commandOutcome(id: ID!, key: String!): CommandOutcome!
+  """
+  What became of the createTask stored in project under key, as its
+  stored row says: WAITING until the task is created (RECORDED), REFUSED
+  with the decision's reason, or FAILED (the command or the task's
+  creation dead-lettered) with why.
+  """
+  createTaskOutcome(project: String!, key: String!): CommandOutcome!
 }
 
 "What the worker made of a command stored on a task."
@@ -52,7 +61,7 @@ type CommandOutcome {
   state: CommandState!
   "For REFUSED: the task was already as the command asked, so it changed nothing."
   unchanged: Boolean!
-  "For REFUSED: the decision's reason (relation-cycle, relation-set, task-done, ...); null otherwise."
+  "For REFUSED: the decision's reason (relation-cycle, relation-set, task-done, ...); for FAILED: why it failed; null otherwise."
   reason: String
 }
 
@@ -63,6 +72,8 @@ enum CommandState {
   RECORDED
   "Decided, and it did nothing: reason says why."
   REFUSED
+  "Never carried out: Gordon gave up on it after its last attempt; reason says why."
+  FAILED
 }
 
 """

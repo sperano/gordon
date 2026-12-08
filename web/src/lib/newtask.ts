@@ -3,6 +3,7 @@
 // parseQuickAdd: nothing here reads a token), and the createTask mutation,
 // which takes typed fields only.
 import { graphql, type Fetch } from './api';
+import { outcomeFrom, type ApiOutcome, type Outcome } from './commands';
 import type { TaskMode } from './inbox';
 
 export const OPTIONS_QUERY = `query NewTaskOptions {
@@ -189,6 +190,16 @@ export async function createTask(fetchFn: Fetch, draft: Draft, key: string, send
 	return data.createTask;
 }
 
+export const CREATE_OUTCOME_QUERY = `query CreateTaskOutcome($project: String!, $key: String!) {
+  createTaskOutcome(project: $project, key: $key) { state unchanged reason }
+}`;
+
+/** What became of the createTask stored in project under key: recorded once the task is created. */
+export async function createOutcome(fetchFn: Fetch, project: string, key: string): Promise<Outcome> {
+	const data = await graphql<{ createTaskOutcome: ApiOutcome }>(fetchFn, CREATE_OUTCOME_QUERY, { project, key });
+	return outcomeFrom(data.createTaskOutcome);
+}
+
 /** The project's options; undefined for one the API does not list. */
 export function projectOptions(options: NewTaskProject[], project: string): NewTaskProject | undefined {
 	return options.find((o) => o.project === project);
@@ -339,6 +350,8 @@ export interface NewTaskApi {
 	options(): Promise<NewTaskProject[]>;
 	parse(line: string, project: string | null): Promise<QuickAdd>;
 	create(draft: Draft, key: string, send: boolean): Promise<CreateReceipt>;
+	/** What became of the task stored in project under key (createTaskOutcome). */
+	outcome(project: string, key: string): Promise<Outcome>;
 	tasks(): Promise<RelationTask[]>;
 	task(id: string): Promise<RelationTask | null>;
 }
@@ -348,6 +361,7 @@ export function newTaskApi(fetchFn: Fetch): NewTaskApi {
 		options: () => loadOptions(fetchFn),
 		parse: (line, project) => parseLine(fetchFn, line, project),
 		create: (draft, key, send) => createTask(fetchFn, draft, key, send),
+		outcome: (project, key) => createOutcome(fetchFn, project, key),
 		tasks: () => loadRelationTasks(fetchFn),
 		task: (id) => loadRelationTask(fetchFn, id)
 	};

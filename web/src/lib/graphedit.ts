@@ -85,6 +85,7 @@ export function graphChangeState(item: Pick<Tracked, 'state'>, outcome: Outcome,
 		case 'waiting':
 			return 'deciding';
 		case 'refused':
+		case 'failed':
 			return 'refused';
 		case 'recorded':
 			return c.kind === 'BLOCKED_BY' && drawn(edges, c) !== c.remove ? 'shown' : 'accepted';

@@ -2,6 +2,7 @@
 	// The relation changes a page sent and what became of each: on its
 	// way, refused (and why), or accepted and not read back from Vikunja
 	// yet. A relation is drawn as one only once Gordon's own rows hold it.
+	import { notDoneText } from './commands';
 	import type { Tracked } from './outbox.svelte';
 	import { changeLabel, relationRefusal, type ChangeState, type RelationChange } from './relations';
 
@@ -44,6 +45,9 @@
 					<span class="chip info" role="status">sent · waiting for Gordon to decide</span>
 				{:else if state === 'refused' && item.outcome.state === 'refused'}
 					<span class="chip {item.outcome.unchanged ? '' : 'danger'}" role="alert">{relationRefusal(item.outcome)}</span>
+					<button type="button" onclick={() => ondismiss(item.key)}>Dismiss</button>
+				{:else if state === 'refused' && item.outcome.state === 'failed'}
+					<span class="chip danger" role="alert">{notDoneText(item.outcome)}</span>
 					<button type="button" onclick={() => ondismiss(item.key)}>Dismiss</button>
 				{:else}
 					<span class="chip success" role="status"

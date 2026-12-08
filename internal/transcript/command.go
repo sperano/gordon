@@ -44,8 +44,19 @@ const RefusalKeySuffix = "/refused"
 // fan-out or a do is the owner's message (owner_message, detail "ask",
 // "fan-out" or "do", body its text; a do's ref names the message),
 // whatever its outcome. A command that did nothing adds a notice saying
-// why (refusal).
+// why (refusal), and its verdict whatever its task: the inbox row of a
+// command with no entry (a create-task, a command on a task no
+// configured project holds) says why.
 func command(cfg profile.Config, ev event.Event, st route.State, dec route.Decision) store.Transcript {
+	t := commandEntries(cfg, ev, st, dec)
+	if v, reason, ok := commandVerdict(ev, dec); ok {
+		t.Verdict = v + " " + reason
+	}
+	return t
+}
+
+// commandEntries are the entries of command.
+func commandEntries(cfg profile.Config, ev event.Event, st route.State, dec route.Decision) store.Transcript {
 	if ev.Command.Name == event.CommandCreateTask {
 		return branch(cfg, ev, dec)
 	}
@@ -75,33 +86,48 @@ func command(cfg profile.Config, ev event.Event, st route.State, dec route.Decis
 // command sent through Gordon has no Vikunja comment an unanswered notice
 // could answer, so its thread says why itself. Its detail is the verdict
 // and the decision's reason ("refused no-open-pull-request", "unchanged
-// auto-merge-set"), its body the sentence. A command that acted or
-// dispatched, and a delivery decided again (a redelivery, a request
-// already handled), add none; nor does a command the owner did not send
-// (Gordon's own, an agent's), whose sender reads no thread for it.
+// auto-merge-set"), its body the sentence.
 func refusal(cfg profile.Config, ev event.Event, task int64, dec route.Decision) (store.TranscriptEntry, bool) {
-	outcome, reason := dec.Outcome, dec.Reason
-	if len(dec.Families) > 0 {
-		outcome, reason = dec.Families[0].Outcome, dec.Families[0].Reason
+	v, reason, ok := commandVerdict(ev, dec)
+	if !ok {
+		return store.TranscriptEntry{}, false
 	}
-	verdict, did := VerdictRefused, "was refused"
-	switch key := ev.Command.Key; {
-	case strings.HasPrefix(key, event.SyntheticKeyPrefix) || strings.HasPrefix(key, event.AgentKeyPrefix):
-		return store.TranscriptEntry{}, false
-	case outcome == "" || outcome == route.Act || outcome == route.Dispatch || outcome == route.Retry:
-		return store.TranscriptEntry{}, false
-	case len(dec.Families) == 0 && outcome == route.Duplicate:
-		return store.TranscriptEntry{}, false
-	case outcome == route.Duplicate:
-		verdict, did = VerdictUnchanged, "changed nothing"
-	}
-	if reason == "" {
-		reason = string(outcome)
+	did := "was refused"
+	if v == VerdictUnchanged {
+		did = "changed nothing"
 	}
 	name := string(ev.Command.Name)
 	return store.TranscriptEntry{TaskID: task, Source: store.SourceGordon, Kind: store.KindNotice,
 		Author: cfg.Policy.VikunjaServiceUser, Key: ev.RequestKey + RefusalKeySuffix,
-		Detail: verdict + " " + reason, Body: fmt.Sprintf("%s %s: %s", name, did, reason)}, true
+		Detail: v + " " + reason, Body: fmt.Sprintf("%s %s: %s", name, did, reason)}, true
+}
+
+// commandVerdict is what the decision made of a command that did nothing:
+// VerdictRefused or VerdictUnchanged and the decision's reason (its
+// outcome without one). A command that acted or dispatched, and a
+// delivery decided again (a redelivery, a request already handled), get
+// none; nor does a command the owner did not send (Gordon's own, an
+// agent's), whose sender reads no thread for it.
+func commandVerdict(ev event.Event, dec route.Decision) (verdict, reason string, ok bool) {
+	outcome, reason := dec.Outcome, dec.Reason
+	if len(dec.Families) > 0 {
+		outcome, reason = dec.Families[0].Outcome, dec.Families[0].Reason
+	}
+	verdict = VerdictRefused
+	switch key := ev.Command.Key; {
+	case strings.HasPrefix(key, event.SyntheticKeyPrefix) || strings.HasPrefix(key, event.AgentKeyPrefix):
+		return "", "", false
+	case outcome == "" || outcome == route.Act || outcome == route.Dispatch || outcome == route.Retry:
+		return "", "", false
+	case len(dec.Families) == 0 && outcome == route.Duplicate:
+		return "", "", false
+	case outcome == route.Duplicate:
+		verdict = VerdictUnchanged
+	}
+	if reason == "" {
+		reason = string(outcome)
+	}
+	return verdict, reason, true
 }
 
 // flagValues name a set-flag's value in its entry.

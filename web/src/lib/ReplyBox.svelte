@@ -2,13 +2,15 @@
 	// The thread's reply box: a message to the task's responder. Ask (the
 	// project's read-only ask lane, an answer in seconds) is the default;
 	// do starts a follow-up run of the task's agent, as a `/gordon` comment
-	// does. A sent message stays listed here until the transcript holds it.
+	// does: on a task not started, one that only answers (doHint says so).
+	// A sent message stays listed here until the transcript holds it, or
+	// its stored row says it was refused or failed.
 	// Typing # at the start of a word opens the relation picker: a task and
 	// how it relates are picked there and sent at once as their own command,
 	// whether or not the message is sent. The text itself is never read for
 	// tokens: without a pick, the # stays plain text.
 	import { tick } from 'svelte';
-	import { defaultMode, sendProblem, type MessageMode } from './commands';
+	import { defaultMode, DO_HINTS, notDoneText, sendProblem, type MessageMode } from './commands';
 	import type { RelationTask } from './newtask';
 	import type { Tracked } from './outbox.svelte';
 	import RelationAdder from './RelationAdder.svelte';
@@ -39,15 +41,17 @@
 		ondiscard: (key: string) => void;
 		/** Without it the box has no relation picker and # is plain text. */
 		relate?: ReplyRelations;
+		/** What a do does on this task (doHint): a task not started only gets an answer. */
+		doHint?: string;
 	}
 
-	let { project, modes, pending, onsend, onretry, ondiscard, relate }: Props = $props();
+	let { project, modes, pending, onsend, onretry, ondiscard, relate, doHint = DO_HINTS.work }: Props = $props();
 
 	const MODE_LABELS: Record<MessageMode, string> = { ASK: 'ask', DO: 'do' };
-	const MODE_HINTS: Record<MessageMode, string> = {
+	const MODE_HINTS = $derived<Record<MessageMode, string>>({
 		ASK: 'Ask: the ask lane answers in seconds and changes nothing.',
-		DO: "Do: the task's agent runs on this message, after the run answering the task."
-	};
+		DO: doHint
+	});
 	const ALL_MODES: MessageMode[] = ['ASK', 'DO'];
 
 	let text = $state('');
@@ -142,8 +146,14 @@
 					<span class="text">{item.text}</span>
 					{#if item.state === 'sending'}
 						<span class="state" role="status">sending…</span>
-					{:else if item.state === 'stored'}
+					{:else if item.state === 'stored' && item.outcome.state === 'waiting'}
 						<span class="state" role="status">sent · waiting for Gordon to record it</span>
+					{:else if item.state === 'stored' && (item.outcome.state === 'refused' || item.outcome.state === 'failed')}
+						<span class="state" role="alert">{notDoneText(item.outcome)}</span>
+						<button type="button" onclick={() => discard(item)}>Edit</button>
+						<button type="button" onclick={() => ondiscard(item.key)}>Dismiss</button>
+					{:else if item.state === 'stored'}
+						<span class="state" role="status">sent · recorded</span>
 					{:else}
 						<span class="state" role="alert">not sent: {item.error}</span>
 						<button type="button" onclick={() => onretry(item.key)}>Retry</button>

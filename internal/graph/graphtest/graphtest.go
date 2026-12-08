@@ -45,7 +45,9 @@ type Store struct {
 	Tokens []Token
 	// Now is the time the token methods write and check expiry against.
 	Now time.Time
-	Err error
+	// Statuses are the stored commands' rows, by delivery key.
+	Statuses map[string]store.CommandStatus
+	Err      error
 	// Fail, by method name, fails that method's reads only.
 	Fail map[string]error
 	// Reads counts the calls of each method.

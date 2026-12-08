@@ -1,8 +1,8 @@
 <script lang="ts">
-	import { onMount } from 'svelte';
+	import { onDestroy, onMount } from 'svelte';
+	import type { Outcome } from './commands';
 	import { modeLabel } from './inbox';
 	import {
-		createdMessage,
 		draftOf,
 		emptyDraft,
 		failure,
@@ -18,6 +18,15 @@
 		type NewTaskProject,
 		type QuickAdd
 	} from './newtask';
+	import {
+		afterFailure,
+		confirmText,
+		keyFor,
+		storedNotice,
+		watchCreate,
+		type HeldKey,
+		type StoredTask
+	} from './newtaskoutcome';
 
 	interface Props {
 		options: NewTaskProject[];
@@ -30,19 +39,26 @@
 		/** Tab: the full form, with the line's draft and what it could not carry. */
 		onform: (draft: Draft, notCarried: string[]) => void;
 		oncreated?: (project: string) => void;
+		/** What became of a stored task (createTaskOutcome); without it the notice says only that it is stored. */
+		outcome?: (project: string, key: string) => Promise<Outcome>;
 		parseDelayMs?: number;
 	}
 
-	let { options, project, parse, create, newKey, onform, oncreated, parseDelayMs = PARSE_DELAY_MS }: Props = $props();
+	let { options, project, parse, create, newKey, onform, oncreated, outcome, parseDelayMs = PARSE_DELAY_MS }: Props = $props();
 
 	const uid = $props.id();
 	let line = $state('');
 	let parsed = $state<QuickAdd | undefined>();
 	let error = $state<string | undefined>();
-	let notice = $state<string | undefined>();
+	/** The task stored last, what became of it, and its line (to edit again when it was not created). */
+	let notice = $state<(StoredTask & { line: string; key: string }) | undefined>();
+	const shown = $derived(notice ? storedNotice(notice) : undefined);
+	/** A save waiting for the owner: an earlier attempt may be stored in project from. */
+	let confirming = $state<{ from: string; to: string; send: boolean } | undefined>();
 	let busy = $state(false);
-	/** The task's idempotency key, kept until it is stored. */
-	let key: string | undefined;
+	/** The task's idempotency key, kept until it is stored, bound to the project it was sent for. */
+	let held: HeldKey | undefined;
+	let stopWatch: (() => void) | undefined;
 	let timer: ReturnType<typeof setTimeout> | undefined;
 	let input: HTMLInputElement;
 
@@ -85,6 +101,7 @@
 
 	function edited() {
 		notice = undefined;
+		confirming = undefined;
 		clearTimeout(timer);
 		timer = setTimeout(() => void fresh(), parseDelayMs);
 	}
@@ -101,13 +118,15 @@
 		await fresh();
 	}
 
-	/** Enter saves the line's task for later; with send, its first message follows. */
-	async function submit(send: boolean) {
+	/** Enter saves the line's task for later; with send, its first message follows. A retry
+	 * after a failure sends the same key; in another project only once the owner confirmed. */
+	async function submit(send: boolean, confirmed = false) {
 		if (busy || line.trim() === '') {
 			return;
 		}
 		busy = true;
 		notice = undefined;
+		confirming = undefined;
 		try {
 			const p = await fresh();
 			if (!p) {
@@ -119,20 +138,61 @@
 				return;
 			}
 			const draft = draftOf(p, options);
-			key ??= newKey();
-			const receipt = await create(draft, key, send);
-			notice = createdMessage(draft.title, draft.project, send, receipt.duplicate);
-			error = undefined;
-			line = '';
-			parsed = undefined;
-			key = undefined;
-			oncreated?.(draft.project);
+			const step = keyFor(held, draft.project, newKey, confirmed);
+			if ('confirm' in step) {
+				confirming = { from: step.confirm, to: draft.project, send };
+				error = undefined;
+				return;
+			}
+			const sending = step.send;
+			held = sending;
+			try {
+				const receipt = await create(draft, sending.key, send);
+				stored(draft.title, draft.project, sending.key, send, receipt.duplicate);
+			} catch (e) {
+				held = afterFailure(sending, e);
+				throw e;
+			}
 		} catch (e) {
 			error = `Could not save the task: ${failure(e)}`;
 		} finally {
 			busy = false;
 		}
 	}
+
+	/** The line's task was stored under key: say so, follow what becomes of it, and clear the line. */
+	function stored(title: string, to: string, key: string, send: boolean, duplicate: boolean) {
+		stopWatch?.();
+		notice = { title, project: to, send, duplicate, outcome: { state: 'waiting' }, line, key };
+		error = undefined;
+		line = '';
+		parsed = undefined;
+		held = undefined;
+		oncreated?.(to);
+		const read = outcome;
+		if (read) {
+			stopWatch = watchCreate(
+				() => read(to, key),
+				(o) => {
+					if (notice?.key === key) {
+						notice = { ...notice, outcome: o };
+					}
+				}
+			);
+		}
+	}
+
+	/** The task was not created: its line comes back, saved next under a new key. */
+	function editAgain() {
+		if (notice) {
+			line = notice.line;
+			notice = undefined;
+			input.focus();
+			void fresh();
+		}
+	}
+
+	onDestroy(() => stopWatch?.());
 
 	/** Tab: the full form with what the line says. A token that names
 	 * nothing is listed there, never carried as text nor dropped unsaid. */
@@ -219,8 +279,17 @@
 	{#if error}
 		<p class="error" role="alert">{error}</p>
 	{/if}
-	{#if notice}
-		<p class="notice" role="status">{notice}</p>
+	{#if confirming}
+		<p class="error" role="alert">
+			{confirmText(confirming.from, confirming.to)}
+			<button type="button" onclick={() => confirming && submit(confirming.send, true)}>Save in {confirming.to} anyway</button>
+			<button type="button" onclick={() => (confirming = undefined)}>Cancel</button>
+		</p>
+	{/if}
+	{#if shown?.notCreated}
+		<p class="error" role="alert">{shown.text} <button type="button" onclick={editAgain}>Edit the line again</button></p>
+	{:else if shown}
+		<p class="notice" role="status">{shown.text}</p>
 	{/if}
 	<p class="hint" id={`${uid}-hint`}>
 		<kbd>Enter</kbd> saves for later, <kbd>Ctrl</kbd>+<kbd>Enter</kbd> asks now, <kbd>Tab</kbd> opens the full form.
