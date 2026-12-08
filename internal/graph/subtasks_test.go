@@ -55,13 +55,13 @@ func TestProposedChildCard(t *testing.T) {
 }
 
 // TestDecideSubtasksStoresTheOwnersCommand: approveSubtasks and
-// rejectSubtasks store the owner's web command, some proposals or all.
+// rejectSubtasks store the owner's web command on the proposals it names.
 func TestDecideSubtasksStoresTheOwnersCommand(t *testing.T) {
 	s := subtaskStore()
-	wantData(t, run(t, s, `mutation { a: approveSubtasks(id: 1, key: "go") { command duplicate }
+	wantData(t, run(t, s, `mutation { a: approveSubtasks(id: 1, key: "go", proposals: [7]) { command duplicate }
 		r: rejectSubtasks(id: 1, key: "no", proposals: [8, "9"]) { command } }`),
 		`{"a":{"command":"approve-subtasks","duplicate":false},"r":{"command":"reject-subtasks"}}`)
-	want := []event.Command{{Key: "web-go", Task: 1001, Name: event.CommandApproveSubtasks},
+	want := []event.Command{{Key: "web-go", Task: 1001, Name: event.CommandApproveSubtasks, Proposals: []int64{7}},
 		{Key: "web-no", Task: 1001, Name: event.CommandRejectSubtasks, Proposals: []int64{8, 9}}}
 	if !reflect.DeepEqual(s.Commands, want) {
 		t.Fatalf("commands %+v, want %+v", s.Commands, want)
@@ -69,11 +69,20 @@ func TestDecideSubtasksStoresTheOwnersCommand(t *testing.T) {
 }
 
 // TestDecideSubtasksRefusesBadProposals: a proposal id the command
-// refuses stores nothing.
+// refuses, an empty list or none at all (the web app names the
+// proposals the owner saw: only the one-word comment decides them all)
+// stores nothing.
 func TestDecideSubtasksRefusesBadProposals(t *testing.T) {
-	s := subtaskStore()
-	a := run(t, s, `mutation { approveSubtasks(id: 1, key: "go", proposals: [0]) { command } }`)
-	if len(a.Errors) == 0 || len(s.Commands) != 0 {
-		t.Fatalf("answer %+v, commands %+v; want a refusal, nothing stored", a, s.Commands)
+	for _, q := range []string{
+		`mutation { approveSubtasks(id: 1, key: "go", proposals: [0]) { command } }`,
+		`mutation { approveSubtasks(id: 1, key: "go", proposals: []) { command } }`,
+		`mutation { rejectSubtasks(id: 1, key: "no", proposals: []) { command } }`,
+		`mutation { approveSubtasks(id: 1, key: "go") { command } }`,
+	} {
+		s := subtaskStore()
+		a := run(t, s, q)
+		if len(a.Errors) == 0 || len(s.Commands) != 0 {
+			t.Errorf("%s: answer %+v, commands %+v; want a refusal, nothing stored", q, a, s.Commands)
+		}
 	}
 }

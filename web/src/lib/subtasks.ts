@@ -9,11 +9,11 @@ export const AGENT_SUBTASKS_FIELDS = `agentSubtasks {
     wake { id members }
   }`;
 
-export const APPROVE_MUTATION = `mutation Approve($id: ID!, $key: String!, $proposals: [ID!]) {
+export const APPROVE_MUTATION = `mutation Approve($id: ID!, $key: String!, $proposals: [ID!]!) {
   approveSubtasks(id: $id, key: $key, proposals: $proposals) { task command duplicate }
 }`;
 
-export const REJECT_MUTATION = `mutation Reject($id: ID!, $key: String!, $proposals: [ID!]) {
+export const REJECT_MUTATION = `mutation Reject($id: ID!, $key: String!, $proposals: [ID!]!) {
   rejectSubtasks(id: $id, key: $key, proposals: $proposals) { task command duplicate }
 }`;
 
@@ -53,8 +53,9 @@ export interface DecisionReceipt {
 	duplicate: boolean;
 }
 
-/** Sends the owner's decision on task id's proposals (every one still
- * proposed when proposals is empty) under the idempotency key. */
+/** Sends the owner's decision on task id's proposals, the ones the owner
+ * saw (at least one: the API refuses an empty list), under the
+ * idempotency key. */
 export async function sendDecision(
 	fetchFn: Fetch,
 	decision: Decision,
@@ -62,7 +63,10 @@ export async function sendDecision(
 	key: string,
 	proposals: string[]
 ): Promise<DecisionReceipt> {
-	const vars = { id, key, proposals: proposals.length > 0 ? proposals : null };
+	if (proposals.length === 0) {
+		throw new Error('no proposal to decide');
+	}
+	const vars = { id, key, proposals };
 	if (decision === 'approve') {
 		return (await graphql<{ approveSubtasks: DecisionReceipt }>(fetchFn, APPROVE_MUTATION, vars)).approveSubtasks;
 	}

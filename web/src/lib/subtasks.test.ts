@@ -46,7 +46,7 @@ describe('subtasks', () => {
 		expect(wakeText(settled)).toBe('The agent is woken now: every subtask it waits for is settled.');
 	});
 
-	it('sends the go for some proposals, the no-go for all', async () => {
+	it('sends the go or the no-go for the proposals named, never for none', async () => {
 		const receipt = { task: '10', command: 'approve-subtasks', duplicate: false };
 		const go = answering({ approveSubtasks: receipt });
 		expect(await sendDecision(go, 'approve', '10', 'k1', ['2'])).toEqual(receipt);
@@ -55,11 +55,14 @@ describe('subtasks', () => {
 			variables: { id: '10', key: 'k1', proposals: ['2'] }
 		});
 		const no = answering({ rejectSubtasks: { ...receipt, command: 'reject-subtasks' } });
-		await sendDecision(no, 'reject', '10', 'k2', []);
+		await sendDecision(no, 'reject', '10', 'k2', ['1', '2']);
 		expect(JSON.parse(no.mock.calls[0][1].body as string)).toEqual({
 			query: REJECT_MUTATION,
-			variables: { id: '10', key: 'k2', proposals: null }
+			variables: { id: '10', key: 'k2', proposals: ['1', '2'] }
 		});
+		const none = answering({ rejectSubtasks: receipt });
+		await expect(sendDecision(none, 'reject', '10', 'k3', [])).rejects.toThrow('no proposal to decide');
+		expect(none).not.toHaveBeenCalled();
 	});
 
 	it('says what was sent', () => {

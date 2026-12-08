@@ -253,8 +253,13 @@ describe('ParentPage', () => {
 		expect(decide).toHaveBeenCalledWith('approve', '10', 'k1', ['2']);
 		expect(screen.getByText('Go for 1 proposal sent.')).toBeTruthy();
 		expect(load).toHaveBeenCalledTimes(2);
+		// "All" is the proposals shown: a proposal made since is not decided unseen.
 		await fireEvent.click(within(panel).getByRole('button', { name: 'Reject all 2' }));
 		await settle();
-		expect(decide).toHaveBeenLastCalledWith('reject', '10', 'k1', []);
+		expect(decide).toHaveBeenLastCalledWith('reject', '10', 'k1', ['1', '2']);
+		expect(screen.getByText('No-go for 2 proposals sent.')).toBeTruthy();
+		await fireEvent.click(within(panel).getByRole('button', { name: 'Approve all 2' }));
+		await settle();
+		expect(decide).toHaveBeenLastCalledWith('approve', '10', 'k1', ['1', '2']);
 	});
 });

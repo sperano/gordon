@@ -7,7 +7,9 @@
 
 	interface Props {
 		subtasks: AgentSubtasks;
-		/** Sends the owner's decision on proposals (empty: every one waiting). */
+		/** Sends the owner's decision on proposals: ids the panel shows, never
+		 * an empty list, so a proposal made since the page read is not decided
+		 * unseen. */
 		ondecide: (decision: Decision, proposals: string[]) => void;
 		/** A decision is under way: the buttons wait. */
 		busy?: boolean;
@@ -16,6 +18,8 @@
 	let { subtasks, ondecide, busy = false }: Props = $props();
 
 	const open = $derived(waiting(subtasks));
+	/** The ids of the proposals waiting that the panel shows: what "all" decides. */
+	const shown = $derived(open.map((p) => p.id));
 	const wake = $derived(wakeText(subtasks));
 	const titles = $derived(new Map(subtasks.proposals.map((p) => [p.id, p.title])));
 </script>
@@ -50,8 +54,8 @@
 	</ul>
 	{#if open.length > 1}
 		<p class="actions all">
-			<button type="button" disabled={busy} onclick={() => ondecide('approve', [])}>Approve all {open.length}</button>
-			<button type="button" disabled={busy} onclick={() => ondecide('reject', [])}>Reject all {open.length}</button>
+			<button type="button" disabled={busy} onclick={() => ondecide('approve', shown)}>Approve all {open.length}</button>
+			<button type="button" disabled={busy} onclick={() => ondecide('reject', shown)}>Reject all {open.length}</button>
 		</p>
 	{/if}
 	<p class="hint">

@@ -2543,7 +2543,7 @@ func (ec *executionContext) field_Mutation_approveSubtasks_args(ctx context.Cont
 	args["key"] = arg1
 	arg2, err := graphql.ProcessArgField(ctx, rawArgs, "proposals",
 		func(ctx context.Context, v any) ([]ID, error) {
-			return ec.unmarshalOID2ᚕgithubᚗcomᚋsperanoᚋgordonᚋinternalᚋgraphᚐIDᚄ(ctx, v)
+			return ec.unmarshalNID2ᚕgithubᚗcomᚋsperanoᚋgordonᚋinternalᚋgraphᚐIDᚄ(ctx, v)
 		})
 	if err != nil {
 		return nil, err
@@ -2685,7 +2685,7 @@ func (ec *executionContext) field_Mutation_rejectSubtasks_args(ctx context.Conte
 	args["key"] = arg1
 	arg2, err := graphql.ProcessArgField(ctx, rawArgs, "proposals",
 		func(ctx context.Context, v any) ([]ID, error) {
-			return ec.unmarshalOID2ᚕgithubᚗcomᚋsperanoᚋgordonᚋinternalᚋgraphᚐIDᚄ(ctx, v)
+			return ec.unmarshalNID2ᚕgithubᚗcomᚋsperanoᚋgordonᚋinternalᚋgraphᚐIDᚄ(ctx, v)
 		})
 	if err != nil {
 		return nil, err
@@ -13178,41 +13178,6 @@ func (ec *executionContext) marshalOBoolean2ᚖbool(ctx context.Context, sel ast
 	_ = ctx
 	res := graphql.MarshalBoolean(*v)
 	return res
-}
-
-func (ec *executionContext) unmarshalOID2ᚕgithubᚗcomᚋsperanoᚋgordonᚋinternalᚋgraphᚐIDᚄ(ctx context.Context, v any) ([]ID, error) {
-	if v == nil {
-		return nil, nil
-	}
-	vSlice := graphql.CoerceList(v)
-	var err error
-	res := make([]ID, len(vSlice))
-	for i := range vSlice {
-		ctx := graphql.WithPathContext(ctx, graphql.NewPathWithIndex(i))
-		res[i], err = ec.unmarshalNID2githubᚗcomᚋsperanoᚋgordonᚋinternalᚋgraphᚐID(ctx, vSlice[i])
-		if err != nil {
-			return nil, err
-		}
-	}
-	return res, nil
-}
-
-func (ec *executionContext) marshalOID2ᚕgithubᚗcomᚋsperanoᚋgordonᚋinternalᚋgraphᚐIDᚄ(ctx context.Context, sel ast.SelectionSet, v []ID) graphql.Marshaler {
-	if v == nil {
-		return graphql.Null
-	}
-	ret := make(graphql.Array, len(v))
-	for i := range v {
-		ret[i] = ec.marshalNID2githubᚗcomᚋsperanoᚋgordonᚋinternalᚋgraphᚐID(ctx, sel, v[i])
-	}
-
-	for _, e := range ret {
-		if e == graphql.Null {
-			return graphql.Null
-		}
-	}
-
-	return ret
 }
 
 func (ec *executionContext) unmarshalOID2ᚖgithubᚗcomᚋsperanoᚋgordonᚋinternalᚋgraphᚐID(ctx context.Context, v any) (*ID, error) {

@@ -51,7 +51,9 @@ const (
 	// creates (the MCP server's per-call cap).
 	MaxSubtasksPerCommand = 8
 	// MaxProposalsPerCommand is the most proposals one approve or reject
-	// names (none: every proposal still waiting).
+	// names. A command body names at least one: only the owner's
+	// one-word comment, which carries no body, decides every proposal
+	// still waiting when it is processed.
 	MaxProposalsPerCommand = 64
 	// MaxWaitSubtasks is the most subtasks one wait-for-subtasks names.
 	MaxWaitSubtasks = 64
@@ -93,6 +95,9 @@ func (c Command) validSubtaskCommand() error {
 	case CommandWaitSubtasks:
 		return validIDs("subtask", c.WaitFor, MaxWaitSubtasks)
 	case CommandApproveSubtasks, CommandRejectSubtasks:
+		if len(c.Proposals) == 0 {
+			return fmt.Errorf("%w: %s names the proposals it decides", ErrMalformed, c.Name)
+		}
 		return validIDs("proposal", c.Proposals, MaxProposalsPerCommand)
 	case CommandWake:
 		if c.Wake <= 0 {

@@ -122,9 +122,11 @@ var have = &route.AgentSubtasks{Items: []route.AgentSubtask{
 // TestDecideSubtasks: only the owner decides, once: an agent's or
 // Gordon's own key is refused, an unknown proposal is refused, decided
 // ones are a duplicate; a go names its proposals and requeues the
-// parent, with the delivery's key as who decided.
+// parent, with the delivery's key as who decided. A command body names
+// its proposals (Parse refuses one that names none: the one-word
+// comment alone decides them all, TestDecideSubtasksWord).
 func TestDecideSubtasks(t *testing.T) {
-	approve := event.Command{Name: event.CommandApproveSubtasks}
+	one := []int64{1}
 	for _, c := range []struct {
 		name    string
 		c       event.Command
@@ -132,17 +134,15 @@ func TestDecideSubtasks(t *testing.T) {
 		outcome route.Outcome
 		reason  string
 	}{
-		{"all", approve, have, route.Act, ""},
-		{"named", event.Command{Name: event.CommandRejectSubtasks, Proposals: []int64{1}}, have, route.Act, ""},
-		{"agent key", event.Command{Key: event.AgentKeyPrefix + "x", Name: event.CommandApproveSubtasks}, have,
-			route.Reject, route.ReasonOwnerOnly},
-		{"Gordon's key", event.Command{Key: event.SyntheticKeyPrefix + "x", Name: event.CommandApproveSubtasks}, have,
-			route.Reject, route.ReasonOwnerOnly},
+		{"named", event.Command{Name: event.CommandRejectSubtasks, Proposals: one}, have, route.Act, ""},
+		{"agent key", event.Command{Key: event.AgentKeyPrefix + "x", Name: event.CommandApproveSubtasks, Proposals: one},
+			have, route.Reject, route.ReasonOwnerOnly},
+		{"Gordon's key", event.Command{Key: event.SyntheticKeyPrefix + "x", Name: event.CommandApproveSubtasks,
+			Proposals: one}, have, route.Reject, route.ReasonOwnerOnly},
 		{"unknown", event.Command{Name: event.CommandApproveSubtasks, Proposals: []int64{9}}, have,
 			route.Reject, route.ReasonUnknownProposal},
 		{"decided", event.Command{Name: event.CommandApproveSubtasks, Proposals: []int64{2}}, have,
 			route.Duplicate, route.ReasonProposalsDecided},
-		{"none", approve, &route.AgentSubtasks{}, route.Ignore, route.ReasonNoProposals},
 	} {
 		t.Run(c.name, func(t *testing.T) {
 			d, fd := decideCmd(t, router(), c.c, subtasksState(c.have), replay.Ledger{})
@@ -162,6 +162,27 @@ func TestDecideSubtasks(t *testing.T) {
 				t.Errorf("writes %+v, requeue %+v", d.Subtasks, d.Requeue)
 			}
 		})
+	}
+}
+
+// TestDecideSubtasksWord: the owner's one-word `/gordon approve-subtasks`
+// comment names no proposal: it decides every one still proposed when
+// it is processed (the store's commit), and with none waiting it is
+// refused with the unanswered notice.
+func TestDecideSubtasksWord(t *testing.T) {
+	word := comment(t, task(5, 136, nil, "claude-opus"), 9, "<p>/gordon approve-subtasks</p>", "eric")
+	d := router().Decide(word, subtasksState(have), replay.Ledger{})
+	fd := family(t, d)
+	expectFamily(t, fd, run.TaskCommand, route.Act, "")
+	if d.Subtasks == nil || d.Subtasks.Decide == nil || !d.Subtasks.Decide.Approve ||
+		len(d.Subtasks.Decide.Proposals) != 0 || len(d.Requeue) != 1 {
+		t.Errorf("writes %+v, requeue %+v, want a go on every proposal", d.Subtasks, d.Requeue)
+	}
+	d = router().Decide(word, subtasksState(&route.AgentSubtasks{}), replay.Ledger{})
+	fd = family(t, d)
+	expectFamily(t, fd, run.TaskCommand, route.Ignore, route.ReasonNoProposals)
+	if d.Subtasks != nil || !slices.Contains(keys(fd.Actions), "post-notice:vikunja/task/5:unanswered:9:no-proposals") {
+		t.Errorf("writes %+v, actions %v, want only the unanswered notice", d.Subtasks, keys(fd.Actions))
 	}
 }
 

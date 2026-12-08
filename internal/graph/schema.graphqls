@@ -106,15 +106,15 @@ type Mutation {
   """
   createTask(project: String!, key: String!, title: String!, description: String = "", fields: NewTaskFields): CreateTaskReceipt!
   """
-  Queues the owner's go for the task's agent subtask proposals: those of
-  proposals (their SubtaskProposal ids, at most 64), or every one still
-  proposed when null or empty. Each is decided once: a proposal already
+  Queues the owner's go for the task's agent subtask proposals named in
+  proposals (their SubtaskProposal ids, 1 to 64: the ones the owner saw;
+  an empty list is refused). Each is decided once: a proposal already
   decided is left as it is, and a command that decides none changes
   nothing. Approved, the subtasks join the scheduler's set.
   """
-  approveSubtasks(id: ID!, key: String!, proposals: [ID!]): CommandReceipt!
-  "Queues the owner's no-go for the task's agent subtask proposals, as approveSubtasks selects them: a rejected subtask never starts (closed as won't do once created)."
-  rejectSubtasks(id: ID!, key: String!, proposals: [ID!]): CommandReceipt!
+  approveSubtasks(id: ID!, key: String!, proposals: [ID!]!): CommandReceipt!
+  "Queues the owner's no-go for the task's agent subtask proposals named in proposals, as approveSubtasks takes them: a rejected subtask never starts (closed as won't do once created)."
+  rejectSubtasks(id: ID!, key: String!, proposals: [ID!]!): CommandReceipt!
 }
 
 """

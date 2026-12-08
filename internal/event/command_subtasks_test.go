@@ -41,7 +41,12 @@ func TestSubtaskCommandValidate(t *testing.T) {
 		{"wait for all", event.Command{Key: "k", Task: 5, Name: event.CommandWaitSubtasks}, ""},
 		{"wait twice", event.Command{Key: "k", Task: 5, Name: event.CommandWaitSubtasks, WaitFor: []int64{7, 7}},
 			"each once"},
-		{"approve all", event.Command{Key: "k", Task: 5, Name: event.CommandApproveSubtasks}, ""},
+		// Only the one-word comment, which has no body, decides them all.
+		{"approve all", event.Command{Key: "k", Task: 5, Name: event.CommandApproveSubtasks},
+			"approve-subtasks names the proposals it decides"},
+		{"reject none", event.Command{Key: "k", Task: 5, Name: event.CommandRejectSubtasks, Proposals: []int64{}},
+			"reject-subtasks names the proposals it decides"},
+		{"approve some", event.Command{Key: "k", Task: 5, Name: event.CommandApproveSubtasks, Proposals: []int64{3}}, ""},
 		{"reject some", event.Command{Key: "k", Task: 5, Name: event.CommandRejectSubtasks, Proposals: []int64{1, 2}}, ""},
 		{"bad proposal", event.Command{Key: "k", Task: 5, Name: event.CommandRejectSubtasks, Proposals: []int64{0}},
 			"must be positive"},
@@ -69,7 +74,7 @@ func TestSubtaskCommandValidate(t *testing.T) {
 // agent's row and on Gordon's own row, and a wake on any row but
 // Gordon's own: an agent can never approve its own proposals.
 func TestOwnerDecidesProposals(t *testing.T) {
-	approve, _ := json.Marshal(event.Command{Key: "k", Task: 5, Name: event.CommandApproveSubtasks})
+	approve, _ := json.Marshal(event.Command{Key: "k", Task: 5, Name: event.CommandApproveSubtasks, Proposals: []int64{1}})
 	wake, _ := json.Marshal(event.Command{Key: "k", Task: 5, Name: event.CommandWake, Wake: 3})
 	for _, c := range []struct {
 		name    string
