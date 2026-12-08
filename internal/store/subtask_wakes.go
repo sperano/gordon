@@ -43,7 +43,8 @@ func WakeKey(wake int64) string { return fmt.Sprintf("%swake-%d", event.Syntheti
 // (P's row, then P's wake) deadlock. The paths that lock a wake and no
 // task row (LinkProposal, a dead-lettered create-task, the backstop)
 // take nothing after it. The reconciler's backstop (FirePendingWakes)
-// tries every pending wake again.
+// tries the pending wakes again, a bounded number per pass, least
+// recently tried first.
 
 // recordWake records the decision's wake request: over the batch's
 // proposals, the subtasks it names, or every proposal of the parent no

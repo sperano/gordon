@@ -174,9 +174,11 @@ func TestNoToolDecidesProposals(t *testing.T) {
 		}
 	}
 	for _, c := range event.OwnerSubtaskCommands {
-		f, _ := withCommands(t)
-		if a := f.rpc("tools/call", `{"name":"`+strings.ReplaceAll(string(c), "-", "_")+`","arguments":{}}`); a.Error == nil {
-			t.Errorf("%s answered %+v", c, a)
+		f, cmds := withCommands(t)
+		tool := strings.ReplaceAll(string(c), "-", "_")
+		a := f.rpc("tools/call", `{"name":"`+tool+`","arguments":{}}`)
+		if a.Error == nil || a.Error.Code != codeInvalidParams || a.Error.Message != "unknown tool: "+tool || len(cmds.accepted) != 0 {
+			t.Errorf("%s: answer %+v, commands %+v; want unknown tool, none accepted", c, a, cmds.accepted)
 		}
 	}
 }

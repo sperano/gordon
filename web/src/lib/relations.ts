@@ -149,7 +149,7 @@ export function changeOf(item: Pick<Tracked, 'slot' | 'data'>): RelationChange |
  * worker, refused, accepted (Gordon queued the write to Vikunja; its own
  * rows lack the relation until the task sync reads it back), or shown.
  */
-export type ChangeState = 'sending' | 'failed' | 'deciding' | 'refused' | 'accepted' | 'shown';
+export type ChangeState = 'sending' | 'failed' | 'deciding' | 'refused' | 'unknown' | 'accepted' | 'shown';
 
 export function changeState(item: Tracked, change: RelationChange, relations: Relations): ChangeState {
 	if (item.state !== 'stored') {
@@ -161,6 +161,8 @@ export function changeState(item: Tracked, change: RelationChange, relations: Re
 		case 'refused':
 		case 'failed':
 			return 'refused';
+		case 'unknown':
+			return 'unknown';
 		case 'recorded':
 			return holds(relations, change.kind, change.other) !== change.remove ? 'shown' : 'accepted';
 	}

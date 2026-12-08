@@ -10,7 +10,7 @@
 	// whether or not the message is sent. The text itself is never read for
 	// tokens: without a pick, the # stays plain text.
 	import { tick } from 'svelte';
-	import { defaultMode, DO_HINTS, notDoneText, sendProblem, type MessageMode } from './commands';
+	import { defaultMode, DO_HINTS, notDoneText, sendProblem, UNKNOWN_OUTCOME_TEXT, type MessageMode } from './commands';
 	import type { RelationTask } from './newtask';
 	import type { Tracked } from './outbox.svelte';
 	import RelationAdder from './RelationAdder.svelte';
@@ -151,6 +151,9 @@
 					{:else if item.state === 'stored' && (item.outcome.state === 'refused' || item.outcome.state === 'failed')}
 						<span class="state" role="alert">{notDoneText(item.outcome)}</span>
 						<button type="button" onclick={() => discard(item)}>Edit</button>
+						<button type="button" onclick={() => ondiscard(item.key)}>Dismiss</button>
+					{:else if item.state === 'stored' && item.outcome.state === 'unknown'}
+						<span class="state" role="status">{UNKNOWN_OUTCOME_TEXT}</span>
 						<button type="button" onclick={() => ondiscard(item.key)}>Dismiss</button>
 					{:else if item.state === 'stored'}
 						<span class="state" role="status">sent · recorded</span>

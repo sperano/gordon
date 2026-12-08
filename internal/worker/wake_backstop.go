@@ -13,7 +13,8 @@ type WakeStore interface {
 	FirePendingWakes(ctx context.Context, limit int) (int, error)
 }
 
-// WakeBackstop tries every pending wake once per reconcile pass: the
+// WakeBackstop tries up to MaxWakesPerPass pending wakes, least recently
+// tried first, once per reconcile pass: the
 // backstop of the writes that try a task's wake as they settle one of
 // its subtasks (a settling write on a path that does not try it, or a
 // try that failed after the write committed). A wake fires once

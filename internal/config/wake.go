@@ -1,7 +1,7 @@
 package config
 
 import (
-	"strings"
+	"regexp"
 
 	"github.com/sperano/gordon/internal/run"
 )
@@ -10,9 +10,14 @@ import (
 // quote: what happened to each subtask the agent waited for.
 const WakeDataKey = ".wake"
 
+// wakeDatum matches the datum itself, not a longer one it prefixes
+// (.wake_id, .wakeup).
+var wakeDatum = regexp.MustCompile(regexp.QuoteMeta(WakeDataKey) + `($|[^\pL\pN_])`)
+
 // checkWake refuses a wake Task template (vikunja-wake,
-// vikunja-wake-discuss) whose prompt does not quote the wake's results: its run would wake the agent without telling
-// it what happened. A dispatch configuration without the template is
+// vikunja-wake-discuss) whose prompt does not quote the wake's results
+// (.wake itself: .wake_id alone does not count): its run would wake the
+// agent without telling it what happened. A dispatch configuration without the template is
 // still accepted (an older one): each wake then posts its results and
 // leaves the task waiting on the owner, its run refused for want of a
 // template (dispatch.CodeNoTemplate), and the worker logs an error at
@@ -23,7 +28,7 @@ func (r *reader) checkWake(c Worker) {
 	}
 	for _, fam := range run.WakeFamilies {
 		f, ok := c.Kelos.Dispatch.Families[fam]
-		if ok && !strings.Contains(f.Prompt, WakeDataKey) {
+		if ok && !wakeDatum.MatchString(f.Prompt) {
 			r.fail("GORDON_DISPATCH_CONFIG_FILE: the %s template's prompt must quote {{%s}}", fam, WakeDataKey)
 		}
 	}

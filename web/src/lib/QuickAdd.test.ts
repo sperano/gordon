@@ -295,4 +295,27 @@ describe('QuickAdd key and outcome', () => {
 		await fireEvent.click(within(alert).getByRole('button', { name: 'Edit the line again' }));
 		expect(line.value).toBe('Fix it');
 	});
+
+	it('keeps what was typed while the task was sent, and gives back the line that was sent', async () => {
+		const outcome = vi.fn(async (): Promise<Outcome> => ({ state: 'failed', reason: 'no Vikunja user' }));
+		const { api, line } = mount('gordon', outcome);
+		let release: () => void = () => {};
+		api.create.mockImplementationOnce(
+			(draft) =>
+				new Promise((resolve) => {
+					release = () => resolve({ project: draft.project, command: 'create-task', duplicate: false });
+				})
+		);
+		await type(line, 'Fix it');
+		await fireEvent.keyDown(line, { key: 'Enter' });
+		await settle();
+		await type(line, 'Fix it later');
+		release();
+		await settle();
+		expect(line.value).toBe('Fix it later');
+		expect(screen.getByRole('status').textContent).toContain('“Fix it” is on its way to gordon');
+		await settle(CREATE_POLL_MS);
+		await fireEvent.click(within(screen.getByRole('alert')).getByRole('button', { name: 'Edit the line again' }));
+		expect(line.value).toBe('Fix it');
+	});
 });

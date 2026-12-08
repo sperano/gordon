@@ -31,6 +31,9 @@ export type Tracked = Sent & { outcome: Outcome; inThread: boolean };
  * no configured project holds) is answered only by its stored row. */
 export const STORED_OUTCOME_POLL_MS = 5_000;
 
+/** How long it keeps asking: past it, the page says to look at the task. */
+export const STORED_OUTCOME_POLL_LIMIT_MS = 10 * 60_000;
+
 function message(e: unknown): string {
 	return e instanceof Error ? e.message : String(e);
 }
@@ -119,10 +122,25 @@ export class Outbox {
 /**
  * Asks read what became of each of keys every pollMs, while the page is
  * visible, and settles box with each decided answer; a failed read is
- * asked again at the next tick. Returns what stops it.
+ * asked again at the next tick. After limitMs it stops and settles each
+ * key still undecided as unknown. Returns what stops it.
  */
-export function pollStored(box: Outbox, keys: string[], read: (key: string) => Promise<Outcome>, pollMs: number): () => void {
+export function pollStored(
+	box: Outbox,
+	keys: string[],
+	read: (key: string) => Promise<Outcome>,
+	pollMs: number,
+	limitMs = STORED_OUTCOME_POLL_LIMIT_MS
+): () => void {
+	const until = Date.now() + limitMs;
 	const timer = setInterval(() => {
+		if (Date.now() >= until) {
+			clearInterval(timer);
+			for (const key of keys) {
+				box.settle(key, { state: 'unknown' });
+			}
+			return;
+		}
 		if (document.visibilityState === 'hidden') {
 			return;
 		}

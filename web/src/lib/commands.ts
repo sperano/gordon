@@ -152,7 +152,12 @@ export type Outcome =
 	/** The worker did nothing: refused, or the task was already as asked. */
 	| { state: 'refused'; unchanged: boolean; reason: string }
 	/** Gordon gave up on it after its last attempt. */
-	| { state: 'failed'; reason: string };
+	| { state: 'failed'; reason: string }
+	/** Gordon was asked for the row's answer until the page gave up: look at the task. */
+	| { state: 'unknown' };
+
+/** What an unknown outcome reads as. */
+export const UNKNOWN_OUTCOME_TEXT = 'sent, but Gordon has not said what became of it: look at the task';
 
 /** Reads a refusal notice's detail: "refused <reason>" or "unchanged <reason>". */
 function refusalOf(notice: Entry): Outcome {

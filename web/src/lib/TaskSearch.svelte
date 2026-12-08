@@ -2,7 +2,8 @@
 	// A task picker's search: a text field and the tasks it matches, by a
 	// part of the title or an id. Enter picks the first match. Shared by
 	// the new-task form's relations and the relation editors.
-	import { onMount } from 'svelte';
+	import { onDestroy, onMount } from 'svelte';
+	import { SEARCH_DEBOUNCE_MS } from './newtask';
 	import { failure, type RelationTask } from './newtask';
 
 	interface Props {
@@ -45,9 +46,12 @@
 		input.focus();
 	}
 
-	/** Searches what is typed; an answer to an older text is dropped. */
-	async function typed() {
+	let timer: ReturnType<typeof setTimeout> | undefined;
+
+	/** Searches the text typed once the typing pauses for SEARCH_DEBOUNCE_MS. */
+	function typed() {
 		const of = query;
+		clearTimeout(timer);
 		if (ontyped?.(of)) {
 			return;
 		}
@@ -56,6 +60,11 @@
 			error = undefined;
 			return;
 		}
+		timer = setTimeout(() => void run(of), SEARCH_DEBOUNCE_MS);
+	}
+
+	/** Searches of; an answer to an older text is dropped. */
+	async function run(of: string) {
 		try {
 			const tasks = await search(of);
 			if (of === query) {
@@ -71,6 +80,7 @@
 	}
 
 	function pick(task: RelationTask) {
+		clearTimeout(timer);
 		onpick(task);
 		query = '';
 		found = undefined;
@@ -93,9 +103,11 @@
 
 	onMount(() => {
 		if (query !== '') {
-			void typed();
+			void run(query);
 		}
 	});
+
+	onDestroy(() => clearTimeout(timer));
 </script>
 
 <input

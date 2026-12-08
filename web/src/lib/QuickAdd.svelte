@@ -127,6 +127,7 @@
 		busy = true;
 		notice = undefined;
 		confirming = undefined;
+		const sentLine = line;
 		try {
 			const p = await fresh();
 			if (!p) {
@@ -148,7 +149,7 @@
 			held = sending;
 			try {
 				const receipt = await create(draft, sending.key, send);
-				stored(draft.title, draft.project, sending.key, send, receipt.duplicate);
+				stored(sentLine, draft.title, draft.project, sending.key, send, receipt.duplicate);
 			} catch (e) {
 				held = afterFailure(sending, e);
 				throw e;
@@ -160,13 +161,16 @@
 		}
 	}
 
-	/** The line's task was stored under key: say so, follow what becomes of it, and clear the line. */
-	function stored(title: string, to: string, key: string, send: boolean, duplicate: boolean) {
+	/** The task of sentLine was stored under key: say so, follow what becomes of it, and clear the
+	 * line unless it was edited while the task was sent: that text stays. */
+	function stored(sentLine: string, title: string, to: string, key: string, send: boolean, duplicate: boolean) {
 		stopWatch?.();
-		notice = { title, project: to, send, duplicate, outcome: { state: 'waiting' }, line, key };
+		notice = { title, project: to, send, duplicate, outcome: { state: 'waiting' }, line: sentLine, key };
 		error = undefined;
-		line = '';
-		parsed = undefined;
+		if (line === sentLine) {
+			line = '';
+			parsed = undefined;
+		}
 		held = undefined;
 		oncreated?.(to);
 		const read = outcome;

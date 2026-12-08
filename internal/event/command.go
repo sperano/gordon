@@ -199,7 +199,8 @@ type Command struct {
 	// reported yet.
 	WaitFor []int64 `json:"wait_for,omitempty"`
 	// Proposals are the proposal ids an approve or a reject decides:
-	// empty decides every proposal still waiting.
+	// empty only on the owner's one-word comment, which decides every
+	// proposal still waiting (a command body naming none is refused).
 	Proposals []int64 `json:"proposals,omitempty"`
 	// Wake is the wake a wake command runs; 0 for any other command.
 	Wake int64 `json:"wake,omitempty"`

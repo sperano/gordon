@@ -1,6 +1,7 @@
 // The thread page's relation editor and branch-into-subtask, end to end:
 // what is sent, and what the page shows as the transcript and the task's
 // relations answer.
+import { SEARCH_DEBOUNCE_MS } from './newtask';
 import { act, fireEvent, render, screen, within } from '@testing-library/svelte';
 import { describe, expect, it, vi } from 'vitest';
 import { commandKey } from './commands';
@@ -51,7 +52,7 @@ function setup(t: Thread = thread(), set?: RelationsApi['set']) {
 }
 
 async function settle(ms = 0) {
-	await act(() => new Promise((r) => setTimeout(r, ms)));
+	await act(() => new Promise((r) => setTimeout(r, ms + SEARCH_DEBOUNCE_MS)));
 }
 
 const header = () => within(screen.getByRole('region', { name: 'Relations' }));

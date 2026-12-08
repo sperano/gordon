@@ -134,7 +134,7 @@ func agentCommandNames() []string {
 // for every role (a table owner, the migrator, bypasses them anyway) and
 // the restrictive insert checks, each for the roles it covers (none when
 // empty): workers for workerInsertCondition, web roles for
-// webInsertCondition.
+// webInsertCondition; and the web roles' read filter, webReadCondition.
 func inboxPolicies(workers, webs []string) []string {
 	stmts := []string{
 		"ALTER TABLE inbox ENABLE ROW LEVEL SECURITY",
@@ -142,12 +142,27 @@ func inboxPolicies(workers, webs []string) []string {
 		"CREATE POLICY " + inboxAnyRowPolicy + " ON inbox USING (true) WITH CHECK (true)",
 	}
 	stmts = append(stmts, insertPolicy(workerInsertPolicy, workerInsertCondition, workers)...)
-	return append(stmts, insertPolicy(webInsertPolicy, webInsertCondition, webs)...)
+	stmts = append(stmts, insertPolicy(webInsertPolicy, webInsertCondition, webs)...)
+	return append(stmts, readPolicy(webReadPolicy, webReadCondition, webs)...)
 }
 
 // insertPolicy (re)creates the restrictive insert policy name checking
 // condition for roles; without roles it only drops it.
 func insertPolicy(name, condition string, roles []string) []string {
+	return restrictivePolicy(name, "INSERT", "WITH CHECK", condition, roles)
+}
+
+// readPolicy (re)creates the restrictive select policy name showing
+// roles only the rows condition holds for; without roles it only drops
+// it.
+func readPolicy(name, condition string, roles []string) []string {
+	return restrictivePolicy(name, "SELECT", "USING", condition, roles)
+}
+
+// restrictivePolicy (re)creates the restrictive policy name on the
+// inbox, for command (INSERT, SELECT), whose clause (WITH CHECK, USING)
+// is condition, for roles; without roles it only drops it.
+func restrictivePolicy(name, command, clause, condition string, roles []string) []string {
 	stmts := []string{"DROP POLICY IF EXISTS " + name + " ON inbox"}
 	if len(roles) == 0 {
 		return stmts
@@ -156,8 +171,8 @@ func insertPolicy(name, condition string, roles []string) []string {
 	for i, r := range roles {
 		quoted[i] = pgx.Identifier{r}.Sanitize()
 	}
-	return append(stmts, "CREATE POLICY "+name+" ON inbox AS RESTRICTIVE FOR INSERT TO "+
-		strings.Join(quoted, ", ")+" WITH CHECK ("+condition+")")
+	return append(stmts, "CREATE POLICY "+name+" ON inbox AS RESTRICTIVE FOR "+command+" TO "+
+		strings.Join(quoted, ", ")+" "+clause+" ("+condition+")")
 }
 
 // coveredRoles are the roles an insert policy covers after a Grant:

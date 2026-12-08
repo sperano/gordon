@@ -24,7 +24,15 @@ function api() {
 		if (body.query.includes('newTaskOptions')) {
 			data = { newTaskOptions: OPTIONS };
 		} else if (body.query.includes('parseQuickAdd')) {
-			data = { parseQuickAdd: parsed(body.variables.line as string, { project: body.variables.project as string | null }) };
+			const project = OPTIONS.find((o) => o.project === body.variables.project);
+			data = {
+				parseQuickAdd: parsed(body.variables.line as string, {
+					project: project?.project ?? null,
+					agent: project?.defaultAgent,
+					mode: project?.defaultMode,
+					effort: project?.defaultEffort
+				})
+			};
 		} else if (body.query.includes('board(')) {
 			data = { board: board([], [], body.variables.project as string | null), projects: ['wiki'] };
 		} else {
@@ -96,7 +104,7 @@ describe('App task creation', () => {
 				key: 'key-1',
 				title: 'Write it',
 				description: '',
-				fields: { mode: 'ASK', local: false, manualSteps: false, send: true }
+				fields: { mode: 'DO', local: false, manualSteps: false, send: true }
 			}
 		]);
 		expect(screen.getByRole('status').textContent).toContain('“Write it” is on its way to wiki');

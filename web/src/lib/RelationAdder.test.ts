@@ -1,3 +1,4 @@
+import { SEARCH_DEBOUNCE_MS } from './newtask';
 import { act, fireEvent, render, screen } from '@testing-library/svelte';
 import { describe, expect, it, vi } from 'vitest';
 import { TASKS } from './newtask.fixture';
@@ -5,7 +6,7 @@ import RelationAdder from './RelationAdder.svelte';
 import { EDIT_KINDS } from './relations';
 
 async function settle() {
-	await act(() => new Promise((r) => setTimeout(r, 0)));
+	await act(() => new Promise((r) => setTimeout(r, SEARCH_DEBOUNCE_MS)));
 }
 
 function setup(problem: (kind: string) => string | undefined = () => undefined, initial = '') {
