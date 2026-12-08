@@ -1,5 +1,5 @@
-import { render, screen } from '@testing-library/svelte';
-import { describe, expect, it } from 'vitest';
+import { fireEvent, render, screen } from '@testing-library/svelte';
+import { describe, expect, it, vi } from 'vitest';
 import ThreadEntry from './ThreadEntry.svelte';
 import { entry } from './thread.fixture';
 
@@ -47,6 +47,44 @@ describe('ThreadEntry', () => {
 		expect(container.querySelector('details pre')?.textContent).toBe('$ just dns\nexit 1');
 	});
 
+	it("renders a message sent through Gordon as Markdown, with how far it got in place of its detail", () => {
+		const { container } = render(ThreadEntry, {
+			entry: entry(1, { source: 'gordon', kind: 'owner_message', detail: 'do', ref: 'message/42', body: 'wrap the *call*' }),
+			progress: { label: 'do → run started', tone: 'running' }
+		});
+		expect(container.querySelector('.body em')?.textContent).toBe('call');
+		const chips = [...container.querySelectorAll('header .chip')];
+		expect(chips.map((c) => c.textContent)).toEqual(['do → run started']);
+		expect(chips[0].classList.contains('running')).toBe(true);
+		expect(screen.queryByRole('button')).toBeNull();
+	});
+
+	it('offers to retract a queued message, naming it', async () => {
+		const onretract = vi.fn();
+		render(ThreadEntry, {
+			entry: entry(1, { source: 'gordon', kind: 'owner_message', detail: 'do', ref: 'message/42', body: 'go' }),
+			progress: { label: 'do · queued', tone: 'info', retract: '42' },
+			onretract
+		});
+		await fireEvent.click(screen.getByRole('button', { name: 'Retract' }));
+		expect(onretract.mock.calls).toEqual([['42']]);
+	});
+
+	it('shows no retract on a page that sends nothing', () => {
+		render(ThreadEntry, {
+			entry: entry(1, { source: 'gordon', kind: 'owner_message', detail: 'do', ref: 'message/42', body: 'go' }),
+			progress: { label: 'do · queued', tone: 'info', retract: '42' }
+		});
+		expect(screen.queryByRole('button', { name: 'Retract' })).toBeNull();
+	});
+
+	it("keeps Gordon's notice as plain text", () => {
+		const { container } = render(ThreadEntry, {
+			entry: entry(1, { source: 'gordon', kind: 'notice', author: 'gordon', detail: 'refused task-done', body: 'do was refused: *task-done*' })
+		});
+		expect(container.querySelector('.body pre')?.textContent).toBe('do was refused: *task-done*');
+	});
+
 	it('links an event whose ref is a link, and names an unknown kind as it is', () => {
 		const { container } = render(ThreadEntry, {
 			entry: entry(1, { source: 'github', kind: 'merge_train', author: 'gordon', detail: 'moved', ref: 'https://example.com/x', body: '' })
@@ -54,5 +92,38 @@ describe('ThreadEntry', () => {
 		expect(container.querySelector('.event .chip')?.textContent).toBe('merge_train');
 		expect(screen.getByRole('link', { name: 'https://example.com/x' })).toBeTruthy();
 		expect(container.querySelector('details')).toBeNull();
+	});
+
+	it('offers the branch on a message only when the page can create one, and lists its branches', async () => {
+		const onbranch = vi.fn();
+		const { container, rerender } = render(ThreadEntry, { entry: entry(1) });
+		expect(screen.queryByRole('button', { name: 'Branch into subtask' })).toBeNull();
+		await rerender({
+			entry: entry(1),
+			onbranch,
+			branches: [
+				{ state: 'created', key: 'a', title: 'Cover the cap', task: '77' },
+				{ state: 'creating', key: 'b', title: 'Second' },
+				{ state: 'refused', key: 'c', title: 'Third', why: 'refused: unknown-agent' }
+			]
+		});
+		await fireEvent.click(screen.getByRole('button', { name: 'Branch into subtask' }));
+		expect(onbranch).toHaveBeenCalledTimes(1);
+		expect(screen.getByRole('link', { name: 'Cover the cap' }).getAttribute('href')).toBe('/tasks/77');
+		expect([...container.querySelectorAll('.branches .chip')].map((c) => c.textContent)).toEqual([
+			'branched',
+			'branching · Gordon is creating the subtask',
+			'branch refused: unknown-agent'
+		]);
+	});
+
+	it('links the subtask an event names, and has no branch button on an event', () => {
+		render(ThreadEntry, {
+			entry: entry(2, { source: 'gordon', kind: 'subtask_event', author: '', detail: 'branched', ref: 'task/77', body: 'Cover the cap' }),
+			onbranch: vi.fn()
+		});
+		expect(screen.getByRole('link', { name: 'Cover the cap' }).getAttribute('href')).toBe('/tasks/77');
+		expect(screen.queryByRole('button', { name: 'Branch into subtask' })).toBeNull();
+		expect(screen.queryByText('Details')).toBeNull();
 	});
 });

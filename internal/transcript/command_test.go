@@ -26,7 +26,7 @@ func commandEvent(t *testing.T, c event.Command) event.Event {
 
 func TestCommandEntry(t *testing.T) {
 	ev := commandEvent(t, event.Command{Name: event.CommandStart, Agent: "claude-opus"})
-	got := Of(config(), ev, route.State{Task: &event.Task{ID: taskID, ProjectID: projectID}})
+	got := Of(config(), ev, route.State{Task: &event.Task{ID: taskID, ProjectID: projectID}}, route.Decision{})
 	want := store.Transcript{Entries: []store.TranscriptEntry{{TaskID: taskID, Key: "command/task/2077/k-1",
 		Source: store.SourceGordon, Kind: store.KindCommand, Detail: "start claude-opus"}}}
 	if !reflect.DeepEqual(got, want) {
@@ -38,7 +38,7 @@ func TestCommandEntry(t *testing.T) {
 func TestAskEntry(t *testing.T) {
 	ev := commandEvent(t, event.Command{Name: event.CommandAsk, Text: "why **this**?"})
 	cfg := config()
-	got := Of(cfg, ev, route.State{Task: &event.Task{ID: taskID, ProjectID: projectID}})
+	got := Of(cfg, ev, route.State{Task: &event.Task{ID: taskID, ProjectID: projectID}}, route.Decision{})
 	want := store.Transcript{Entries: []store.TranscriptEntry{{TaskID: taskID, Key: "command/task/2077/k-1",
 		Source: store.SourceGordon, Kind: store.KindOwnerMessage, Author: cfg.Policy.VikunjaOwner, Detail: "ask",
 		Body: "why **this**?"}}}
@@ -47,6 +47,85 @@ func TestAskEntry(t *testing.T) {
 	}
 	if !reflect.DeepEqual(got, want) {
 		t.Fatalf("got %+v\nwant %+v", got, want)
+	}
+}
+
+// TestDoEntry: a do is the owner's message too; its ref names the
+// message (its inbox row), which a retract takes back.
+func TestDoEntry(t *testing.T) {
+	ev := commandEvent(t, event.Command{Name: event.CommandDo, Text: "wrap the *call*"})
+	ev.InboxID = 42
+	cfg := config()
+	dispatched := route.Decision{Families: []route.FamilyDecision{{Outcome: route.Dispatch}}}
+	got := Of(cfg, ev, route.State{Task: &event.Task{ID: taskID, ProjectID: projectID}}, dispatched)
+	want := store.Transcript{Entries: []store.TranscriptEntry{{TaskID: taskID, Key: "command/task/2077/k-1",
+		Source: store.SourceGordon, Kind: store.KindOwnerMessage, Author: cfg.Policy.VikunjaOwner, Detail: DetailDo,
+		Ref: "message/42", Body: "wrap the *call*"}}}
+	if !reflect.DeepEqual(got, want) {
+		t.Fatalf("got %+v\nwant %+v", got, want)
+	}
+}
+
+// TestRefusalNotice: a command the decision did nothing for says why in
+// the thread, after its own entry: refused, or unchanged when the task
+// was already as it asked. One that acted, dispatched or is decided
+// again adds nothing.
+func TestRefusalNotice(t *testing.T) {
+	family := func(o route.Outcome, reason string) route.Decision {
+		return route.Decision{Families: []route.FamilyDecision{{Outcome: o, Reason: reason}}}
+	}
+	cases := []struct {
+		name         string
+		cmd          event.Command
+		dec          route.Decision
+		detail, body string // "" for no notice
+	}{
+		{"acted", event.Command{Name: event.CommandCancel}, family(route.Act, ""), "", ""},
+		{"acted with a reason", event.Command{Name: event.CommandStart}, family(route.Act, route.ReasonBlocked), "", ""},
+		{"dispatched", event.Command{Name: event.CommandDo, Text: "x"}, family(route.Dispatch, ""), "", ""},
+		{"state unavailable", event.Command{Name: event.CommandCancel}, route.Decision{Outcome: route.Retry, Reason: route.ReasonStateUnavailable}, "", ""},
+		{"request handled", event.Command{Name: event.CommandCancel}, route.Decision{Outcome: route.Duplicate, Reason: route.ReasonRequestHandled}, "", ""},
+		{"undecided", event.Command{Name: event.CommandCancel}, route.Decision{}, "", ""},
+		{"ignored", event.Command{Name: event.CommandReReview}, family(route.Ignore, "no-open-pull-request"),
+			"refused no-open-pull-request", "re-review was refused: no-open-pull-request"},
+		{"rejected", event.Command{Name: event.CommandDo, Text: "x"}, family(route.Reject, "task-spec-task-template-invalid"),
+			"refused task-spec-task-template-invalid", "do was refused: task-spec-task-template-invalid"},
+		{"conflict", event.Command{Name: event.CommandDo, Text: "x"}, family(route.Conflict, "multiple-agents"),
+			"refused multiple-agents", "do was refused: multiple-agents"},
+		{"already so", event.Command{Name: event.CommandMergeWhenGreen}, family(route.Duplicate, "auto-merge-set"),
+			"unchanged auto-merge-set", "merge-when-green changed nothing: auto-merge-set"},
+		{"without a reason", event.Command{Name: event.CommandClose}, family(route.Ignore, ""),
+			"refused ignore", "close was refused: ignore"},
+	}
+	for _, c := range cases {
+		t.Run(c.name, func(t *testing.T) {
+			ev := commandEvent(t, c.cmd)
+			got := Of(config(), ev, route.State{Task: &event.Task{ID: taskID, ProjectID: projectID}}, c.dec).Entries
+			if c.detail == "" {
+				if len(got) != 1 {
+					t.Fatalf("entries %+v, want the command's only", got)
+				}
+				return
+			}
+			want := store.TranscriptEntry{TaskID: taskID, Key: "command/task/2077/k-1/refused", Source: store.SourceGordon,
+				Kind: store.KindNotice, Author: "gordon", Detail: c.detail, Body: c.body}
+			if len(got) != 2 || !reflect.DeepEqual(got[1], want) {
+				t.Fatalf("entries %+v, want the command's and %+v", got, want)
+			}
+		})
+	}
+}
+
+// TestRefusalNoticeOnlyForOwnerCommands: Gordon's own commands and an
+// agent's are read by no one in the thread: a refused one adds no notice.
+func TestRefusalNoticeOnlyForOwnerCommands(t *testing.T) {
+	refused := route.Decision{Families: []route.FamilyDecision{{Outcome: route.Ignore, Reason: "task-done"}}}
+	for _, prefix := range []string{event.SyntheticKeyPrefix, event.AgentKeyPrefix} {
+		ev := commandEvent(t, event.Command{Name: event.CommandStart})
+		ev.Command.Key = prefix + "1"
+		if got := Of(config(), ev, route.State{Task: &event.Task{ID: taskID, ProjectID: projectID}}, refused); len(got.Entries) != 1 {
+			t.Errorf("%s: entries %+v, want the command's only", prefix, got.Entries)
+		}
 	}
 }
 
@@ -59,7 +138,7 @@ func TestCommandEntryNeedsAConfiguredFreshTask(t *testing.T) {
 		"unconfigured": {Task: &event.Task{ID: taskID, ProjectID: 999}},
 		"another task": {Task: &event.Task{ID: taskID + 1, ProjectID: projectID}},
 	} {
-		if got := Of(config(), ev, st); len(got.Entries) != 0 {
+		if got := Of(config(), ev, st, route.Decision{}); len(got.Entries) != 0 {
 			t.Errorf("%s: %+v, want nothing", name, got)
 		}
 	}
@@ -76,6 +155,8 @@ func TestCommandDetail(t *testing.T) {
 		"retract":                       {Name: event.CommandRetract},
 		"ask":                           {Name: event.CommandAsk, Text: "why?"},
 		"retract comment 9001":          {Name: event.CommandRetract, Comment: 9001},
+		"retract message 42":            {Name: event.CommandRetract, Message: 42},
+		"do":                            {Name: event.CommandDo, Text: "go"},
 		"set-flag manual_steps off":     {Name: event.CommandSetFlag, Flag: &event.CommandFlag{Name: event.FlagManualSteps}},
 		"comment":                       {Name: event.CommandComment, Text: "private reply"},
 		"create-subtask":                {Name: event.CommandCreateSubtask, Subtask: &event.CommandSubtask{Title: "T"}},

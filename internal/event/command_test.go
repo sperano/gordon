@@ -91,6 +91,45 @@ func TestParseCommandAsk(t *testing.T) {
 	}
 }
 
+// TestParseCommandDo: a do carries its text, and its delivery's inbox row
+// is the message's id. Like an ask it is a web command, no word command
+// (it needs its text) and no agent command.
+func TestParseCommandDo(t *testing.T) {
+	body := []byte(`{"key":"web-k","task":5,"command":"do","text":"wrap the call"}`)
+	ev, err := event.Parse(event.Delivery{Source: event.SourceCommand, Body: body, InboxID: 42})
+	if err != nil {
+		t.Fatal(err)
+	}
+	want := event.Event{Source: event.SourceCommand, Kind: event.CommandTask, Action: "do", InboxID: 42,
+		DeliveryKey: "command/task/5/web-k", RequestKey: "command/task/5/web-k",
+		Vikunja: &event.Vikunja{Task: event.Task{ID: 5}},
+		Command: &event.Command{Key: "web-k", Task: 5, Name: event.CommandDo, Text: "wrap the call"}}
+	if !reflect.DeepEqual(ev, want) {
+		t.Errorf("event %+v, want %+v", ev, want)
+	}
+	for name, list := range map[string][]event.CommandName{"WordCommands": event.WordCommands,
+		"AgentCommands": event.AgentCommands} {
+		if slices.Contains(list, event.CommandDo) {
+			t.Errorf("do in %s %v", name, list)
+		}
+	}
+	if !slices.Contains(event.WebCommands, event.CommandDo) || !slices.Contains(event.CommandNames, event.CommandDo) {
+		t.Errorf("do missing from WebCommands %v or CommandNames %v", event.WebCommands, event.CommandNames)
+	}
+}
+
+// TestParseCommandRetractMessage: a retract may name the Gordon message
+// whose follow-up it takes back.
+func TestParseCommandRetractMessage(t *testing.T) {
+	ev, err := event.ParseCommand([]byte(`{"key":"k","task":5,"command":"retract","message":12}`))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if ev.Command.Name != event.CommandRetract || ev.Command.Message != 12 || ev.Command.Comment != 0 {
+		t.Errorf("command %+v, want a retract of message 12", ev.Command)
+	}
+}
+
 func TestParseCommandRefusesMalformed(t *testing.T) {
 	for _, body := range []string{`not json`, `{"key":"k","task":5,"command":"reboot"}`} {
 		if _, err := event.ParseCommand([]byte(body)); !errors.Is(err, event.ErrMalformed) {
@@ -154,7 +193,21 @@ func TestCommandValidate(t *testing.T) {
 		{"ask with a flag", event.Command{Key: "k", Task: 5, Name: event.CommandAsk, Text: "x", Flag: &event.CommandFlag{Name: event.FlagLocal}}, "ask takes only its text"},
 		{"ask with a subtask", event.Command{Key: "k", Task: 5, Name: event.CommandAsk, Text: "x", Subtask: &event.CommandSubtask{Title: "T"}}, "ask takes only its text"},
 		{"ask with a relation", event.Command{Key: "k", Task: 5, Name: event.CommandAsk, Text: "x", Relation: rel(event.RelationRelated, 6)}, "only set-relation takes a relation"},
-		{"text off ask", event.Command{Key: "k", Task: 5, Name: event.CommandStart, Text: "x"}, "only ask, comment, create-subtask and set-flag take a text"},
+		{"text off ask", event.Command{Key: "k", Task: 5, Name: event.CommandStart, Text: "x"}, "only ask, do, comment, create-subtask and set-flag take a text"},
+		{"do", event.Command{Key: "k", Task: 5, Name: event.CommandDo, Text: "go"}, ""},
+		{"longest do", event.Command{Key: "k", Task: 5, Name: event.CommandDo, Text: strings.Repeat("a", event.MaxAskText)}, ""},
+		{"long do", event.Command{Key: "k", Task: 5, Name: event.CommandDo, Text: strings.Repeat("a", event.MaxAskText+1)}, "text is over 16384 bytes"},
+		{"do without text", event.Command{Key: "k", Task: 5, Name: event.CommandDo}, "text is required"},
+		{"blank do", event.Command{Key: "k", Task: 5, Name: event.CommandDo, Text: "\t"}, "text is required"},
+		{"do with a NUL", event.Command{Key: "k", Task: 5, Name: event.CommandDo, Text: "a\x00b"}, "text must be UTF-8 text without NUL"},
+		{"do with an agent", event.Command{Key: "k", Task: 5, Name: event.CommandDo, Text: "x", Agent: "claude-opus"}, "do takes only its text"},
+		{"do with a comment", event.Command{Key: "k", Task: 5, Name: event.CommandDo, Text: "x", Comment: 9001}, "only retract takes a comment"},
+		{"do with a message", event.Command{Key: "k", Task: 5, Name: event.CommandDo, Text: "x", Message: 12}, "only retract takes a message"},
+		{"do with a chain", event.Command{Key: "k", Task: 5, Name: event.CommandDo, Text: "x", Chain: 9}, "only start takes a chain"},
+		{"retract of a message", event.Command{Key: "k", Task: 5, Name: event.CommandRetract, Message: 12}, ""},
+		{"negative message", event.Command{Key: "k", Task: 5, Name: event.CommandRetract, Message: -1}, "message must be a positive Gordon message id"},
+		{"message off retract", event.Command{Key: "k", Task: 5, Name: event.CommandCancel, Message: 12}, "only retract takes a message"},
+		{"retract of a comment and a message", event.Command{Key: "k", Task: 5, Name: event.CommandRetract, Comment: 9001, Message: 12}, "a comment or a message, not both"},
 	}
 	for _, c := range cases {
 		t.Run(c.name, func(t *testing.T) {

@@ -125,7 +125,33 @@ func (r *Resolver) newTask(ctx context.Context, title string, description *strin
 		}
 		nt.Relations = append(nt.Relations, event.CommandRelation{Kind: relationKinds[rel.Kind], Other: other})
 	}
+	if f.BranchedFrom != nil {
+		nt.BranchedFrom = int64(*f.BranchedFrom)
+	}
 	return nt, nil
+}
+
+// errNotInThread refuses a branch from an entry its parent's thread
+// does not hold.
+var errNotInThread = fmt.Errorf("%w: branchedFrom is no entry of the parent's thread", ErrBadCommand)
+
+// checkBranch refuses a task branched from an entry that is not in the
+// thread of its parent (event.CommandNewTask.BranchParent), which the
+// worker could not check: it records the branch in that thread.
+func (r *Resolver) checkBranch(ctx context.Context, nt *event.CommandNewTask) error {
+	if nt.BranchedFrom == 0 {
+		return nil
+	}
+	task, err := r.Store.EntryTask(ctx, nt.BranchedFrom)
+	switch {
+	case errors.Is(err, store.ErrNoEntry):
+		return errNotInThread
+	case err != nil:
+		return err
+	case task != nt.BranchParent():
+		return errNotInThread
+	}
+	return nil
 }
 
 func deref(s *string) string {
@@ -156,6 +182,9 @@ func (r *Resolver) createTask(ctx context.Context, project, key, title string, d
 	c := event.Command{Key: event.WebKeyPrefix + key, Name: event.CommandCreateTask, Project: project, NewTask: nt}
 	if err := c.Validate(); err != nil {
 		return nil, badCommand(err)
+	}
+	if err := r.checkBranch(ctx, nt); err != nil {
+		return nil, err
 	}
 	d, err := r.defaults(ctx, project)
 	if err != nil {

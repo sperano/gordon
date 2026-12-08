@@ -80,6 +80,7 @@ type commandBody struct {
 	Agent    string                 `json:"agent"`
 	Relation *event.CommandRelation `json:"relation"`
 	Comment  int64                  `json:"comment"`
+	Message  int64                  `json:"message"`
 	Text     string                 `json:"text"`
 }
 
@@ -182,7 +183,7 @@ func (a *API) taskCommand(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	c := event.Command{Key: key, Task: row.VikunjaID, Name: body.Command, Agent: body.Agent, Relation: body.Relation,
-		Comment: body.Comment, Text: body.Text}
+		Comment: body.Comment, Message: body.Message, Text: body.Text}
 	if slices.Contains(event.AgentCommands, c.Name) {
 		writeJSON(w, http.StatusBadRequest, Error{Error: ErrAgentCommand})
 		return

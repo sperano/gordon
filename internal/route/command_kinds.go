@@ -217,10 +217,18 @@ func (r Router) cmdMergeWhenGreen(fd *FamilyDecision, t event.Task) {
 }
 
 // cmdSetRelation adds or removes a relation of the task in Vikunja, unless
-// the fresh task already has it as asked.
-func (r Router) cmdSetRelation(fd *FamilyDecision, t event.Task, rel event.CommandRelation) {
+// the fresh task already has it as asked. A parent or a blocker that
+// would close a cycle is refused: the fresh task already stands the
+// other way to the other task, or Gordon's stored relations lead back
+// from it (st.RelationCycle). Any two tasks may be related, whatever
+// their projects.
+func (r Router) cmdSetRelation(fd *FamilyDecision, t event.Task, rel event.CommandRelation, st State) {
 	if hasRelation(t, rel) != rel.Remove {
 		fd.Outcome, fd.Reason = Duplicate, ReasonRelationSet
+		return
+	}
+	if closesCycle(t, rel, st) {
+		refuse(fd, ReasonRelationCycle)
 		return
 	}
 	a := action.New(action.SetRelation, action.VikunjaTask(t.ID),
@@ -230,6 +238,54 @@ func (r Router) cmdSetRelation(fd *FamilyDecision, t event.Task, rel event.Comma
 		a.Detail = DetailRemove
 	}
 	fd.Outcome, fd.Actions = Act, []action.Action{a}
+}
+
+// Edge is a directed relation as Gordon stores it: From's parent, or its
+// blocker, is To.
+type Edge struct {
+	// Kind is event.RelationParent or event.RelationBlockedBy.
+	Kind     event.RelationKind
+	From, To int64
+}
+
+// RelationEdge is the edge a set-relation command adds, by Vikunja task
+// id; ok is false for any other command, a removal and a related
+// relation, which close no cycle.
+func RelationEdge(c event.Command) (e Edge, ok bool) {
+	rel := c.Relation
+	if c.Name != event.CommandSetRelation || rel == nil || rel.Remove {
+		return Edge{}, false
+	}
+	switch rel.Kind {
+	case event.RelationParent:
+		return Edge{Kind: event.RelationParent, From: c.Task, To: rel.Other}, true
+	case event.RelationSubtask:
+		return Edge{Kind: event.RelationParent, From: rel.Other, To: c.Task}, true
+	case event.RelationBlockedBy:
+		return Edge{Kind: event.RelationBlockedBy, From: c.Task, To: rel.Other}, true
+	case event.RelationBlocking:
+		return Edge{Kind: event.RelationBlockedBy, From: rel.Other, To: c.Task}, true
+	}
+	return Edge{}, false
+}
+
+// inverseKinds are the kind that stands the other way of each directed
+// kind.
+var inverseKinds = map[event.RelationKind]event.RelationKind{
+	event.RelationParent: event.RelationSubtask, event.RelationSubtask: event.RelationParent,
+	event.RelationBlockedBy: event.RelationBlocking, event.RelationBlocking: event.RelationBlockedBy}
+
+// closesCycle reports a parent or a blocker rel adds closing a cycle:
+// the fresh task already stands the other way to rel's other task (its
+// subtask asked as its parent, a task it blocks asked as its blocker),
+// or the stored relations lead back from it.
+func closesCycle(t event.Task, rel event.CommandRelation, st State) bool {
+	inverse, directed := inverseKinds[rel.Kind]
+	if !directed || rel.Remove {
+		return false
+	}
+	return hasRelation(t, event.CommandRelation{Kind: inverse, Other: rel.Other}) ||
+		st.RelationCycle != nil && *st.RelationCycle
 }
 
 // RelationValue is a set-relation action's value: Vikunja's relation

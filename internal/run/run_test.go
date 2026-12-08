@@ -14,6 +14,11 @@ func TestNames(t *testing.T) {
 		{Identity{Family: VikunjaFollowUp, Project: "vigie", Variant: "gpt-sol", TaskID: 12, CommentID: 3}, "vik-12-vigie-followup-cmt3", "kelos/vikunja-12"},
 		{Identity{Family: VikunjaFollowUpAnswer, Project: "vigie", TaskID: 12, CommentID: 3}, "vik-12-vigie-followup-cmt3", ""},
 		{Identity{Family: VikunjaFollowUpDiscuss, Project: "vigie", TaskID: 12, CommentID: 3}, "vik-12-vigie-followup-cmt3", ""},
+		// A Gordon-owned message names its follow-up where a comment would,
+		// in its own id space: message 3 is not comment 3.
+		{Identity{Family: VikunjaFollowUp, Project: "vigie", Variant: "gpt-sol", TaskID: 12, MessageID: 3}, "vik-12-vigie-followup-msg3", "kelos/vikunja-12"},
+		{Identity{Family: VikunjaFollowUpAnswer, Project: "vigie", TaskID: 12, MessageID: 3}, "vik-12-vigie-followup-msg3", ""},
+		{Identity{Family: VikunjaFollowUpDiscuss, Project: "vigie", TaskID: 12, MessageID: 3, Retry: 1}, "vik-12-vigie-followup-msg3-retry1", ""},
 		{Identity{Family: PRFollowUp, Workspace: "vigie", PR: 4, CommentKind: "l", CommentID: 99, HeadRef: "kelos/vikunja-12"}, "vik-12-vigie-followup-4-inl99", "kelos/vikunja-12"},
 		{Identity{Family: PRFollowUp, Workspace: "hollingsworth", PR: 938, CommentKind: "r", CommentID: 6099359374, HeadRef: "kelos/vikunja-1792"},
 			"vik-1792-hollingsworth-followup-938-rev6099359374", "kelos/vikunja-1792"},

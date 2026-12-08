@@ -1,13 +1,13 @@
 <script lang="ts">
 	// The thread's header: the task's typed fields, its pull requests, who
-	// has the ball, and the tasks related to it.
+	// has the ball, and the tasks related to it (RelationEditor).
 	import { modeLabel } from './inbox';
+	import RelationEditor, { type RelationEdits } from './RelationEditor.svelte';
 	import StatusBadge from './StatusBadge.svelte';
 	import {
 		ballOf,
 		threadHref,
 		type PullRequest,
-		type RelatedTask,
 		type Relations,
 		type TaskSummary
 	} from './thread';
@@ -15,20 +15,11 @@
 	let {
 		task,
 		relations,
-		pullRequests
-	}: { task: TaskSummary; relations: Relations; pullRequests: PullRequest[] } = $props();
+		pullRequests,
+		edits
+	}: { task: TaskSummary; relations: Relations; pullRequests: PullRequest[]; edits?: RelationEdits } = $props();
 
 	const ball = $derived(ballOf(task.status));
-	const groups = $derived(
-		(
-			[
-				['parent', relations.parents],
-				['blocked by', relations.blockedBy],
-				['blocking', relations.blocking],
-				['related', relations.related]
-			] as [string, RelatedTask[]][]
-		).filter(([, tasks]) => tasks.length > 0)
-	);
 </script>
 
 <header class="task-header">
@@ -50,21 +41,7 @@
 		{/each}
 		<span class="chip ball {ball.holder}">{ball.label}</span>
 	</p>
-	{#if groups.length > 0}
-		<dl class="relations">
-			{#each groups as [label, tasks] (label)}
-				<div>
-					<dt>{label}</dt>
-					{#each tasks as t (t.id)}
-						<dd>
-							<a href={threadHref(t.id)}>{t.title}</a>
-							<StatusBadge status={t.status} small />
-						</dd>
-					{/each}
-				</div>
-			{/each}
-		</dl>
-	{/if}
+	<RelationEditor task={task.id} {relations} {edits} />
 </header>
 
 <style>
@@ -97,24 +74,5 @@
 	.ball.gordon {
 		color: var(--color-info);
 		background: var(--color-info-bg);
-	}
-	.relations {
-		display: flex;
-		flex-wrap: wrap;
-		gap: var(--space-2) var(--space-6);
-		margin: var(--space-3) 0 0;
-		font-size: var(--font-size-sm);
-	}
-	.relations div {
-		display: flex;
-		flex-wrap: wrap;
-		align-items: baseline;
-		gap: var(--space-2);
-	}
-	dt {
-		color: var(--color-muted);
-	}
-	dd {
-		margin: 0;
 	}
 </style>

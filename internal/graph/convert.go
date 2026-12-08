@@ -26,7 +26,7 @@ func Summary(v store.TaskView) (TaskSummary, error) {
 // Entry is the TranscriptEntry of a recorded one.
 func Entry(e store.TranscriptRecord) TranscriptEntry {
 	return TranscriptEntry{ID: ID(e.ID), At: e.At, Source: string(e.Source), Kind: string(e.Kind),
-		Author: e.Author, Detail: e.Detail, Ref: e.Ref, Body: e.Body}
+		Author: e.Author, Detail: e.Detail, Ref: e.Ref, Body: e.Body, Key: optional(e.Key)}
 }
 
 // enumName is a stored value's enum name: waiting_on_you is

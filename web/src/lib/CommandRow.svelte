@@ -1,0 +1,131 @@
+<script lang="ts">
+	// The commands no model answers, one click each: only those that apply
+	// to the task as shown. A command hard to undo asks first. Each one's
+	// result stays in the row until dismissed: sent, done, or why Gordon
+	// refused it.
+	import { refusalText, type RowCommandSpec } from './commands';
+	import type { Tracked } from './outbox.svelte';
+
+	interface Props {
+		commands: RowCommandSpec[];
+		/** The row's commands sent, oldest first, with what the transcript says of each. */
+		sent: Tracked[];
+		/** The commands still on their way: their buttons wait. */
+		busy: ReadonlySet<string>;
+		onsend: (spec: RowCommandSpec) => void;
+		onretry: (key: string) => void;
+		ondismiss: (key: string) => void;
+	}
+
+	let { commands, sent, busy, onsend, onretry, ondismiss }: Props = $props();
+
+	let confirming = $state<RowCommandSpec | undefined>();
+
+	function click(spec: RowCommandSpec) {
+		if (spec.confirm) {
+			confirming = spec;
+		} else {
+			onsend(spec);
+		}
+	}
+
+	function confirm() {
+		const spec = confirming;
+		confirming = undefined;
+		if (spec) {
+			onsend(spec);
+		}
+	}
+</script>
+
+{#if commands.length > 0 || sent.length > 0}
+	<section class="commands" aria-label="Commands">
+		{#if commands.length > 0}
+			<div class="row" role="group" aria-label="No-model commands">
+				<span class="lead">Commands</span>
+				{#each commands as spec (spec.command)}
+					<button type="button" title={spec.hint} disabled={busy.has(spec.command)} onclick={() => click(spec)}>
+						{spec.label}
+					</button>
+				{/each}
+			</div>
+		{/if}
+		{#if confirming}
+			<div class="confirm" role="group" aria-label="Confirm">
+				<span role="alert">{confirming.confirm}</span>
+				<button type="button" class="primary" onclick={confirm}>{confirming.label}</button>
+				<button type="button" onclick={() => (confirming = undefined)}>Keep as is</button>
+			</div>
+		{/if}
+		{#if sent.length > 0}
+			<ul class="results" aria-label="Commands sent">
+				{#each sent as item (item.key)}
+					<li>
+						<strong>{item.label}</strong>
+						{#if item.state === 'sending'}
+							<span class="chip info" role="status">sending…</span>
+						{:else if item.state === 'failed'}
+							<span class="chip danger" role="alert">not sent: {item.error}</span>
+							<button type="button" onclick={() => onretry(item.key)}>Retry</button>
+							<button type="button" onclick={() => ondismiss(item.key)}>Dismiss</button>
+						{:else if item.outcome.state === 'waiting'}
+							<span class="chip info" role="status">sent · waiting for Gordon to decide</span>
+						{:else if item.outcome.state === 'recorded'}
+							<span class="chip success" role="status">done</span>
+							<button type="button" onclick={() => ondismiss(item.key)}>Dismiss</button>
+						{:else}
+							<span class="chip {item.outcome.unchanged ? '' : 'danger'}" role="alert">{refusalText(item.outcome)}</span>
+							<button type="button" onclick={() => ondismiss(item.key)}>Dismiss</button>
+						{/if}
+					</li>
+				{/each}
+			</ul>
+		{/if}
+	</section>
+{/if}
+
+<style>
+	.commands {
+		display: flex;
+		flex-direction: column;
+		gap: var(--space-2);
+	}
+	.row,
+	.confirm,
+	.results li {
+		display: flex;
+		flex-wrap: wrap;
+		align-items: center;
+		gap: var(--space-2);
+	}
+	.lead {
+		color: var(--color-muted);
+		font-size: var(--font-size-sm);
+	}
+	.row button,
+	.results button {
+		font-size: var(--font-size-sm);
+	}
+	.confirm {
+		margin: 0;
+		padding: var(--space-2) var(--space-3);
+		border-radius: var(--radius-sm);
+		color: var(--color-warning);
+		background: var(--color-warning-bg);
+	}
+	.confirm button {
+		color: var(--color-fg);
+	}
+	.confirm button.primary {
+		color: var(--color-on-accent);
+	}
+	.results {
+		list-style: none;
+		margin: 0;
+		padding: 0;
+		display: flex;
+		flex-direction: column;
+		gap: var(--space-1);
+		font-size: var(--font-size-sm);
+	}
+</style>

@@ -41,10 +41,19 @@ type BoardParent struct {
 	Parent *TaskSummary `json:"parent"`
 }
 
+// What the worker made of a command stored on a task.
+type CommandOutcome struct {
+	State CommandState `json:"state"`
+	// For REFUSED: the task was already as the command asked, so it changed nothing.
+	Unchanged bool `json:"unchanged"`
+	// For REFUSED: the decision's reason (relation-cycle, relation-set, task-done, ...); null otherwise.
+	Reason *string `json:"reason,omitempty"`
+}
+
 // A stored command: its outcome lands in the task's status and transcript.
 type CommandReceipt struct {
 	Task ID `json:"task"`
-	// The /v2/ API's name of the command: start, cancel, close, re-review, merge-when-green, set-relation, run-steps, retract or ask.
+	// The /v2/ API's name of the command: start, cancel, close, re-review, merge-when-green, set-relation, run-steps, retract, ask or do.
 	Command string `json:"command"`
 	// The key was already sent for the task: the first command sent with it is the one decided.
 	Duplicate bool `json:"duplicate"`
@@ -105,6 +114,13 @@ type NewTaskFields struct {
 	// lane; in DO or DISCUSS mode the task is started, and its run reads the
 	// description. False saves the task for later, in the backlog.
 	Send *bool `json:"send,omitempty"`
+	// Branch into subtask: the transcript entry (a message) the task is
+	// branched from. The task must then have one PARENT relation, to the task
+	// whose thread holds the entry. That thread records the command (a
+	// command entry whose ref is entry/<id>), its refusal, and the task once
+	// created (a subtask_event entry of detail branched whose ref is
+	// task/<the new task's id>, keyed by the command's key and /created).
+	BranchedFrom *ID `json:"branchedFrom,omitempty"`
 }
 
 // What a new task may take in a configured project.
@@ -332,16 +348,82 @@ type TranscriptEntry struct {
 	// task_created, owner_message, agent_reply, notice, comment, review_verdict, pr_event, run_event, subtask_event, step or command.
 	Kind   string `json:"kind"`
 	Author string `json:"author"`
+	// The kind's qualifier: a run or pull request event, a verdict, a command and its arguments, ask or do for an owner_message sent with sendMessage, and for the notice of a command that did nothing its verdict and reason (refused no-open-pull-request, unchanged auto-merge-set).
 	Detail string `json:"detail"`
-	Ref    string `json:"ref"`
-	// Vikunja's HTML for source vikunja, Markdown for github; for gordon, the declared steps or the run's command line and log for kind step, empty otherwise.
+	// Where it lives: a URL, a run's name, a subtask's Vikunja id, or message/<id> for a sendMessage DO (the id retract takes).
+	Ref string `json:"ref"`
+	// Vikunja's HTML for source vikunja, Markdown for github; for gordon, the owner's Markdown for an owner_message (a sendMessage), the sentence of a refused command's notice, the declared steps or the run's command line and log for kind step, empty otherwise.
 	Body string `json:"body"`
+	// What deduplicates the entry; null for one recorded once. A command sent
+	// with a mutation's key is command/task/<vikunjaId>/web-<key>, and the
+	// notice of a command the worker refused that key and /refused.
+	Key *string `json:"key,omitempty"`
 }
 
 type TranscriptPage struct {
 	Entries []TranscriptEntry `json:"entries"`
 	// Set on a full page: the after of the next one.
 	Next *ID `json:"next,omitempty"`
+}
+
+type CommandState string
+
+const (
+	// Stored, not decided yet (or the key names no command of the task).
+	CommandStateWaiting CommandState = "WAITING"
+	// Decided and acted on: its writes are queued.
+	CommandStateRecorded CommandState = "RECORDED"
+	// Decided, and it did nothing: reason says why.
+	CommandStateRefused CommandState = "REFUSED"
+)
+
+var AllCommandState = []CommandState{
+	CommandStateWaiting,
+	CommandStateRecorded,
+	CommandStateRefused,
+}
+
+func (e CommandState) IsValid() bool {
+	switch e {
+	case CommandStateWaiting, CommandStateRecorded, CommandStateRefused:
+		return true
+	}
+	return false
+}
+
+func (e CommandState) String() string {
+	return string(e)
+}
+
+func (e *CommandState) UnmarshalGQL(v any) error {
+	str, ok := v.(string)
+	if !ok {
+		return fmt.Errorf("enums must be strings")
+	}
+
+	*e = CommandState(str)
+	if !e.IsValid() {
+		return fmt.Errorf("%s is not a valid CommandState", str)
+	}
+	return nil
+}
+
+func (e CommandState) MarshalGQL(w io.Writer) {
+	_, _ = fmt.Fprint(w, strconv.Quote(e.String()))
+}
+
+func (e *CommandState) UnmarshalJSON(b []byte) error {
+	s, err := strconv.Unquote(string(b))
+	if err != nil {
+		return err
+	}
+	return e.UnmarshalGQL(s)
+}
+
+func (e CommandState) MarshalJSON() ([]byte, error) {
+	var buf bytes.Buffer
+	e.MarshalGQL(&buf)
+	return buf.Bytes(), nil
 }
 
 // How much of a cost is known: COMPLETE, every part; PARTIAL, a lower bound
@@ -403,20 +485,26 @@ func (e CostStatus) MarshalJSON() ([]byte, error) {
 	return buf.Bytes(), nil
 }
 
-// Who answers a sendMessage: ASK is the project's warm ask-lane Session.
+// Who answers a sendMessage.
 type MessageMode string
 
 const (
+	// The project's warm ask-lane Session: an answer in seconds, read-only.
 	MessageModeAsk MessageMode = "ASK"
+	// A follow-up run of the task's agent, as a `/gordon` comment on the task
+	// starts: it waits behind the run answering the task, and retract takes
+	// it back until it starts.
+	MessageModeDo MessageMode = "DO"
 )
 
 var AllMessageMode = []MessageMode{
 	MessageModeAsk,
+	MessageModeDo,
 }
 
 func (e MessageMode) IsValid() bool {
 	switch e {
-	case MessageModeAsk:
+	case MessageModeAsk, MessageModeDo:
 		return true
 	}
 	return false

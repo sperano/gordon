@@ -168,6 +168,10 @@ type State struct {
 	// settings, read only for a start command (Reads.ProjectDefaults);
 	// "" when unread or unset.
 	DefaultAgent string `json:"default_agent,omitempty"`
+	// RelationCycle is whether the relation a set-relation adds would
+	// close a cycle through Gordon's stored relations
+	// (Reads.RelationCycle); nil when unread.
+	RelationCycle *bool `json:"relation_cycle,omitempty"`
 	// Defaults are the settings of a create-task's project, read only
 	// for one (Reads.NewTaskDefaults): nil when unread, empty for a
 	// project without settings.
@@ -199,6 +203,9 @@ type RunRecord struct {
 	// Comment is the owner's request a follow-up answers (0 for any
 	// other run).
 	Comment int64 `json:"comment,omitempty"`
+	// Message is the Gordon-owned message a follow-up answers in place
+	// of a comment (0 for any other run).
+	Message int64 `json:"message,omitempty"`
 	// Workspace and PR locate a PR follow-up run on its pull request.
 	Workspace string `json:"workspace,omitempty"`
 	PR        int    `json:"pr,omitempty"`
