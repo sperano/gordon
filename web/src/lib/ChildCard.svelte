@@ -11,11 +11,13 @@
 		message: Entry | undefined;
 		/** The scheduler's state of the subtask, when known. */
 		state?: ScheduleState;
+		/** The subtasks whose open pull requests change the same files (overlapText), null for none. */
+		overlap?: string | null;
 		/** The time the ages are measured against (ms since the epoch). */
 		now: number;
 	}
 
-	let { task, message, state, now }: Props = $props();
+	let { task, message, state, overlap = null, now }: Props = $props();
 </script>
 
 <li class="child">
@@ -25,6 +27,9 @@
 		<StatusBadge status={task.status} small />
 		{#if state}
 			<span class="state" class:cycle={state === 'CYCLE'}>{scheduleLabel(state)}</span>
+		{/if}
+		{#if overlap}
+			<span class="state overlap">{overlap}</span>
 		{/if}
 	</span>
 	{#if message}
@@ -63,7 +68,8 @@
 		color: var(--color-muted);
 		font-size: var(--font-size-xs);
 	}
-	.state.cycle {
+	.state.cycle,
+	.state.overlap {
 		font-weight: 600;
 	}
 	.title {

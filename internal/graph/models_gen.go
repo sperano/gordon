@@ -180,6 +180,8 @@ type ScheduleNode struct {
 	State ScheduleState `json:"state"`
 	// The subtasks not finished this one waits for (blocked-by), ordered by id.
 	WaitingOn []ID `json:"waitingOn"`
+	// The subtasks whose open pull requests change some of the same files as this one's, ordered by id: Gordon's merge when green merges them in the scheduler's order.
+	OverlapsWith []ID `json:"overlapsWith"`
 }
 
 // A project's concurrency slots and how many its runs take.

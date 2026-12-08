@@ -30,10 +30,10 @@ const GRAPH: TaskGraph = {
 		parallel: true,
 		slots: { slots: 3, used: 1 },
 		nodes: [
-			{ task: '11', state: 'IN_FLIGHT', waitingOn: [] },
-			{ task: '12', state: 'FINISHED', waitingOn: [] },
-			{ task: '13', state: 'READY', waitingOn: [] },
-			{ task: '14', state: 'BLOCKED', waitingOn: ['11', '13'] }
+			{ task: '11', state: 'IN_FLIGHT', waitingOn: [], overlapsWith: ['14'] },
+			{ task: '12', state: 'FINISHED', waitingOn: [], overlapsWith: [] },
+			{ task: '13', state: 'READY', waitingOn: [], overlapsWith: [] },
+			{ task: '14', state: 'BLOCKED', waitingOn: ['11', '13'], overlapsWith: ['11'] }
 		]
 	}
 };
@@ -131,6 +131,13 @@ describe('ParentPage', () => {
 		await settle();
 		const states = [RETRY, METRICS, PANEL, RUNBOOK].map((t) => childCard(t.title).querySelector('.state')?.textContent);
 		expect(states).toEqual(['In flight', 'Finished', 'Ready', 'Blocked']);
+	});
+
+	it('marks the subtasks whose pull requests change the same files', async () => {
+		renderPage();
+		await settle();
+		const marks = [RETRY, METRICS, PANEL, RUNBOOK].map((t) => childCard(t.title).querySelector('.overlap')?.textContent);
+		expect(marks).toEqual(['Same files as #114', undefined, undefined, 'Same files as #111']);
 	});
 
 	it("shows a card per subtask with its last message's author, age and text", async () => {

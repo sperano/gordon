@@ -362,6 +362,8 @@ type ScheduleNode {
   state: ScheduleState!
   "The subtasks not finished this one waits for (blocked-by), ordered by id."
   waitingOn: [ID!]!
+  "The subtasks whose open pull requests change some of the same files as this one's, ordered by id: Gordon's merge when green merges them in the scheduler's order."
+  overlapsWith: [ID!]!
 }
 
 enum ScheduleState {

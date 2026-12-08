@@ -12,7 +12,7 @@ export const PARENT_QUERY = `query Parent($id: ID!) {
     subtasks { ...GraphTask }
     edges { task blockedBy }
     lastMessages { task entry { id at source kind author detail ref body } }
-    schedule { parallel slots { slots used } nodes { task state waitingOn } }
+    schedule { parallel slots { slots used } nodes { task state waitingOn overlapsWith } }
   }
 }
 fragment GraphTask on TaskSummary {
@@ -40,6 +40,20 @@ export interface ScheduleNode {
 	task: string;
 	state: ScheduleState;
 	waitingOn: string[];
+	/** The subtasks whose open pull requests change some of the same files. */
+	overlapsWith: string[];
+}
+
+/** A card's overlap mark: the other subtasks' Vikunja numbers, null for none. */
+export function overlapText(ids: string[], byId: Map<string, TaskSummary>): string | null {
+	if (ids.length === 0) {
+		return null;
+	}
+	const names = ids.map((id) => {
+		const t = byId.get(id);
+		return t ? `#${t.vikunjaId}` : id;
+	});
+	return `Same files as ${names.join(', ')}`;
 }
 
 /** How the chain runs its subtasks, and its project's slots (0: unbounded). */

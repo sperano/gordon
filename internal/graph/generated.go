@@ -174,9 +174,10 @@ type ComplexityRoot struct {
 	}
 
 	ScheduleNode struct {
-		State     func(childComplexity int) int
-		Task      func(childComplexity int) int
-		WaitingOn func(childComplexity int) int
+		OverlapsWith func(childComplexity int) int
+		State        func(childComplexity int) int
+		Task         func(childComplexity int) int
+		WaitingOn    func(childComplexity int) int
 	}
 
 	SlotUse struct {
@@ -900,6 +901,12 @@ func (e *executableSchema) Complexity(ctx context.Context, typeName, field strin
 
 		return e.ComplexityRoot.RunStream.UpdatedAt(childComplexity), true
 
+	case "ScheduleNode.overlapsWith":
+		if e.ComplexityRoot.ScheduleNode.OverlapsWith == nil {
+			break
+		}
+
+		return e.ComplexityRoot.ScheduleNode.OverlapsWith(childComplexity), true
 	case "ScheduleNode.state":
 		if e.ComplexityRoot.ScheduleNode.State == nil {
 			break
@@ -1632,6 +1639,8 @@ func (ec *executionContext) childFields_ScheduleNode(ctx context.Context, field 
 		return ec.fieldContext_ScheduleNode_state(ctx, field)
 	case "waitingOn":
 		return ec.fieldContext_ScheduleNode_waitingOn(ctx, field)
+	case "overlapsWith":
+		return ec.fieldContext_ScheduleNode_overlapsWith(ctx, field)
 	}
 	return nil, fmt.Errorf("no field named %q was found under type ScheduleNode", field.Name)
 }
@@ -4884,6 +4893,29 @@ func (ec *executionContext) _ScheduleNode_waitingOn(ctx context.Context, field g
 	)
 }
 func (ec *executionContext) fieldContext_ScheduleNode_waitingOn(_ context.Context, field graphql.CollectedField) (fc *graphql.FieldContext, err error) {
+	return graphql.NewScalarFieldContext("ScheduleNode", field, false, false, "ID")
+}
+
+func (ec *executionContext) _ScheduleNode_overlapsWith(ctx context.Context, field graphql.CollectedField, obj *ScheduleNode) (ret graphql.Marshaler) {
+	return graphql.ResolveField(
+		ctx,
+		ec.OperationContext,
+		field,
+		func(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
+			return ec.fieldContext_ScheduleNode_overlapsWith(ctx, field)
+		},
+		func(ctx context.Context) (any, error) {
+			return obj.OverlapsWith, nil
+		},
+		nil,
+		func(ctx context.Context, selections ast.SelectionSet, v []ID) graphql.Marshaler {
+			return ec.marshalNID2ᚕgithubᚗcomᚋsperanoᚋgordonᚋinternalᚋgraphᚐIDᚄ(ctx, selections, v)
+		},
+		true,
+		true,
+	)
+}
+func (ec *executionContext) fieldContext_ScheduleNode_overlapsWith(_ context.Context, field graphql.CollectedField) (fc *graphql.FieldContext, err error) {
 	return graphql.NewScalarFieldContext("ScheduleNode", field, false, false, "ID")
 }
 
@@ -8497,6 +8529,11 @@ func (ec *executionContext) _ScheduleNode(ctx context.Context, sel ast.Selection
 			}
 		case "waitingOn":
 			out.Values[i] = ec._ScheduleNode_waitingOn(ctx, field, obj)
+			if out.Values[i] == graphql.Null {
+				out.Invalids++
+			}
+		case "overlapsWith":
+			out.Values[i] = ec._ScheduleNode_overlapsWith(ctx, field, obj)
 			if out.Values[i] == graphql.Null {
 				out.Invalids++
 			}

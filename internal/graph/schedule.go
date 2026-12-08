@@ -36,9 +36,13 @@ func (r *Resolver) schedule(ctx context.Context, project string, subs []store.Ta
 		}
 	}
 	cycle := route.OnCycle(open)
+	overlaps, err := r.overlaps(ctx, subs)
+	if err != nil {
+		return nil, err
+	}
 	for _, t := range subs {
 		n := ScheduleNode{Task: ID(t.ID), State: nodeState(t, finished[t.ID], cycle[t.ID], len(open[t.ID]) > 0),
-			WaitingOn: []ID{}}
+			WaitingOn: []ID{}, OverlapsWith: overlaps[t.ID]}
 		waits := slices.Sorted(slices.Values(open[t.ID]))
 		for _, b := range waits {
 			n.WaitingOn = append(n.WaitingOn, ID(b))
@@ -46,6 +50,33 @@ func (r *Resolver) schedule(ctx context.Context, project string, subs []store.Ta
 		s.Nodes = append(s.Nodes, n)
 	}
 	return s, nil
+}
+
+// overlaps are, by subtask, the other subtasks whose open pull requests
+// share a changed file with its own, ordered by id; each subtask has a
+// list, empty for none.
+func (r *Resolver) overlaps(ctx context.Context, subs []store.TaskView) (map[int64][]ID, error) {
+	out := make(map[int64][]ID, len(subs))
+	vik := make([]int64, len(subs))
+	for i, t := range subs {
+		out[t.ID], vik[i] = []ID{}, t.Row.VikunjaID
+	}
+	if len(subs) < 2 {
+		return out, nil
+	}
+	files, err := r.Store.OpenPullRequestFiles(ctx, vik)
+	if err != nil {
+		return nil, err
+	}
+	for _, a := range subs { // subs are ordered by id
+		for _, b := range subs {
+			fa, fb := files[a.Row.VikunjaID], files[b.Row.VikunjaID]
+			if a.ID != b.ID && slices.ContainsFunc(fa, func(f string) bool { return slices.Contains(fb, f) }) {
+				out[a.ID] = append(out[a.ID], ID(b.ID))
+			}
+		}
+	}
+	return out, nil
 }
 
 func nodeState(t store.TaskView, finished, cycle, blocked bool) ScheduleState {

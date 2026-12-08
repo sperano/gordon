@@ -7,7 +7,15 @@
 	import DependencyGraph from './DependencyGraph.svelte';
 	import StatusBadge from './StatusBadge.svelte';
 	import { APP_TITLE } from './inbox';
-	import { childCounts, proposalMessage, propose, REFRESH_MS, scheduleText, type TaskGraph } from './parent';
+	import {
+		childCounts,
+		overlapText,
+		proposalMessage,
+		propose,
+		REFRESH_MS,
+		scheduleText,
+		type TaskGraph
+	} from './parent';
 	import { statusLabel, threadHref, type TaskSummary } from './thread';
 
 	interface Props {
@@ -29,6 +37,10 @@
 
 	const messages = $derived(new Map(graph?.lastMessages.map((m) => [m.task, m.entry]) ?? []));
 	const states = $derived(new Map(graph?.schedule.nodes.map((n) => [n.task, n.state]) ?? []));
+	const byId = $derived(new Map(graph?.subtasks.map((t) => [t.id, t]) ?? []));
+	const overlaps = $derived(
+		new Map(graph?.schedule.nodes.map((n) => [n.task, overlapText(n.overlapsWith, byId)]) ?? [])
+	);
 
 	$effect(() => {
 		document.title = graph ? `${graph.task.title} · ${APP_TITLE}` : APP_TITLE;
@@ -115,7 +127,13 @@
 				<h3 id="children-heading">Subtasks</h3>
 				<ul class="children">
 					{#each graph.subtasks as task (task.id)}
-						<ChildCard {task} message={messages.get(task.id)} state={states.get(task.id)} now={readAt} />
+						<ChildCard
+							{task}
+							message={messages.get(task.id)}
+							state={states.get(task.id)}
+							overlap={overlaps.get(task.id) ?? null}
+							now={readAt}
+						/>
 					{/each}
 				</ul>
 			</section>

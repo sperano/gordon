@@ -305,6 +305,8 @@ func (e *Executor) chainText(ctx context.Context, a action.Action, parent int64)
 		return e.doneText(ctx, parent, a.Detail == notice.ChainClosed)
 	case notice.ChainCycle:
 		return e.cycleText(ctx, a)
+	case notice.PROverlap, notice.MergeHeld:
+		return e.overlapText(ctx, a)
 	case notice.ChainStarted, notice.ChainWaiting, notice.ChainStopped:
 	default:
 		return "", worker.Permanent(fmt.Errorf("no text for notice kind %q", a.Value))

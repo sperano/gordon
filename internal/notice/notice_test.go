@@ -70,6 +70,9 @@ func TestTextsGolden(t *testing.T) {
 		"chain_started_parallel":        c.ParallelStartedText(sub, "claude-opus", false),
 		"chain_started_parallel_nested": c.ParallelStartedText(sub, "claude-opus", true),
 		"chain_cycle":                   c.CycleText([]event.Task{sub, {ID: 13, Title: "Other"}}),
+		// Sibling pull requests changing the same files.
+		"pr_overlap": c.OverlapText(event.Task{ID: 13, Index: 2, Title: "Other"}, sub),
+		"merge_held": c.HeldText("0123456789abcdef", event.Task{ID: 13, Index: 2, Title: "Other"}),
 	}
 	for key, got := range cases {
 		if w := want(t, l, key); got != w {

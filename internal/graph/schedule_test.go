@@ -68,3 +68,18 @@ func TestTaskGraphScheduleOfASequentialProject(t *testing.T) {
 	wantData(t, run(t, s, scheduleQuery),
 		`{"taskGraph":{"schedule":{"parallel":false,"slots":{"slots":0,"used":0},"nodes":[]}}}`)
 }
+
+// TestTaskGraphFlagsOverlappingPullRequests pins the overlap flag: two
+// subtasks whose open pull requests share a file name each other, one
+// changing other files names none.
+func TestTaskGraphFlagsOverlappingPullRequests(t *testing.T) {
+	s := &graphtest.Store{Views: []store.TaskView{view(1, store.StatusRunning, 0), view(2, store.StatusReview, 0),
+		view(3, store.StatusReview, 0), view(4, store.StatusReview, 0)},
+		PRFiles: map[int64][]string{1002: {"a.go", "b.go"}, 1003: {"b.go"}, 1004: {"c.go"}}}
+	for id := int64(2); id <= 4; id++ {
+		s.Relations = append(s.Relations, store.TaskRelation{Task: id, Kind: store.RelationParent, Other: 1})
+	}
+	wantData(t, run(t, s, `{ taskGraph(id: 1) { schedule { nodes { task overlapsWith } } } }`),
+		`{"taskGraph":{"schedule":{"nodes":[{"task":"2","overlapsWith":["3"]},{"task":"3","overlapsWith":["2"]},
+		{"task":"4","overlapsWith":[]}]}}}`)
+}
