@@ -721,9 +721,23 @@ routing configuration's `policy` carries the round caps
   `setFixSuggestions` mutation), both ways, at any time. A new task row
   takes its project's `fix_suggestions` setting (on by default, and on for
   a project without settings, "Project settings"); the task sync never
-  rewrites it, and no cap touches it. The `kelos:fix-suggestions` pull
-  request label, and `policy.fix_suggestions_label`, are no longer read:
-  adding or removing the label changes nothing.
+  rewrites it, and no cap touches it. The v2 migration
+  `0013_fix_suggestions` adds the flag and the project setting and
+  backfills both ON: every task row and every project that exists when it
+  runs. An open pull request whose task's flag the old label did not
+  carry (the label removed by hand, or never put on) therefore starts
+  having its suggestions fixed with its next suggestions-only review, up
+  to its own suggestions cap (`suggestions_max_rounds`); one already
+  capped under the label stays capped (its cap notice). The owner turns
+  the flag off for one task with `set-fix-suggestions`
+  (`{"command":"set-fix-suggestions","fix_suggestions":false}` on
+  `POST /v2/tasks/{id}/commands`, or the web app's
+  `setFixSuggestions(id, key, on: false)`), and for the new tasks of a
+  project with its `fix_suggestions` setting (`PUT
+  /v2/projects/{name}/settings`, "Project settings"), which changes no
+  existing task's flag. The `kelos:fix-suggestions` pull request label,
+  and `policy.fix_suggestions_label`, are no longer read: adding or
+  removing the label changes nothing.
 - **Reviews** (`pr-review`): once a review run is submitted, Gordon's older
   runs of the same pull request and reviewer are cancelled (a queued
   submission is never created) and the unfinished review Tasks of that
