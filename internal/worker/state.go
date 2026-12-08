@@ -6,6 +6,7 @@ import (
 	"log/slog"
 	"slices"
 	"sync"
+	"time"
 
 	"github.com/sperano/gordon/internal/event"
 	"github.com/sperano/gordon/internal/profile"
@@ -83,6 +84,11 @@ type StateReader struct {
 	// Log logs what a read ignores (a linked task of another project);
 	// nil discards it.
 	Log *slog.Logger
+	// Drafts takes each fresh pull request read into Gordon's draft
+	// records (nil: none kept); Now is the clock of those reads (nil:
+	// time.Now).
+	Drafts DraftRecords
+	Now    func() time.Time
 }
 
 // errNoBranches is a catch-up read with no branch reader configured.

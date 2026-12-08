@@ -28,7 +28,8 @@ var prRunFamilies = []run.Family{run.PRFollowUp, run.PRConflict}
 // task (report_failures.py), a Failed run gets the failed notice and the
 // agent-error label; the run's end leaves the task waiting on the owner
 // (submit.RunStatus), which its status label shows. A Failed PR follow-up or conflict run gets a
-// failure notice on its pull request. A Task the subscription limit
+// failure notice on its pull request; a Succeeded follow-up, the
+// mark-ready of its pull request. A Task the subscription limit
 // stopped is the limit restarts' (limit_reaper.py), never reported as
 // failed.
 type Failures struct {
@@ -44,7 +45,7 @@ func (f *Failures) Finished(ctx context.Context, r store.ObservedRun, t kelos.Ta
 		return nil
 	}
 	if slices.Contains(prRunFamilies, r.Family) {
-		return f.prFailed(ctx, r, t.Phase())
+		return f.prFinished(ctx, r, t.Phase())
 	}
 	if r.TaskID <= 0 || !slices.Contains(agentRunFamilies, r.Family) {
 		return nil
@@ -56,16 +57,30 @@ func (f *Failures) Finished(ctx context.Context, r store.ObservedRun, t kelos.Ta
 	return f.Store.QueueRunActions(ctx, r.InboxID, run.VikunjaFailure, r.Project, actions)
 }
 
-// prFailed queues a failed PR run's notice on its pull request.
-func (f *Failures) prFailed(ctx context.Context, r store.ObservedRun, phase string) error {
-	if phase != kelos.PhaseFailed || r.PR <= 0 {
+// prFinished queues a finished PR run's action on its pull request: a
+// failed run's notice, or a succeeded follow-up's mark-ready, which marks
+// the pull request ready only if Gordon drafted it and no other follow-up
+// on it is active or queued (decided when it is written). A failed or
+// cancelled follow-up leaves its draft; a repeated observation of the run
+// queues nothing more (the action's key names the run).
+func (f *Failures) prFinished(ctx context.Context, r store.ObservedRun, phase string) error {
+	if r.PR <= 0 {
 		return nil
 	}
 	i := slices.IndexFunc(f.Projects, func(p profile.Project) bool { return p.Name == r.Project })
 	if i < 0 || f.Projects[i].Repository == "" {
 		return nil
 	}
-	a := action.Notice(action.PullRequest(f.Projects[i].Repository, r.PR), notice.Failed, r.Name)
+	repo := f.Projects[i].Repository
+	var a action.Action
+	switch {
+	case phase == kelos.PhaseFailed:
+		a = action.Notice(action.PullRequest(repo, r.PR), notice.Failed, r.Name)
+	case phase == kelos.PhaseSucceeded && r.Family == run.PRFollowUp:
+		a = action.Ready(repo, r.PR, r.Name)
+	default:
+		return nil
+	}
 	return f.Store.QueueRunActions(ctx, r.InboxID, r.Family, r.Project, []action.Action{a})
 }
 

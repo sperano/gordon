@@ -710,6 +710,29 @@ routing configuration's `policy` carries the round caps
   the linked task, so the task's other pull requests (a second one, or a
   replacement) keep their own rounds. A capped request is never drafted.
   The owner's requests are never capped.
+- **Marking a follow-up's draft ready**: the conversion records the draft
+  as Gordon's (`pull_request_drafts`, written before each attempt of the
+  mutation) and drafts nothing once its run has finished. When a
+  follow-up's Task Succeeds, the run observer queues one `mark-ready` for
+  that run (its key names the run, so a redelivered or re-observed end
+  queues nothing more); it marks the pull request ready (GraphQL
+  `markPullRequestReadyForReview`, as the App with the conversion's
+  scope) only if the record is there, the pull request is still an open
+  draft and no other follow-up of it is active or queued, then clears the
+  record it read. A Failed follow-up leaves the draft and the record, and
+  its failure notice says the pull request is left a draft; a cancelled
+  one (its Task deleted) is no finish, so nothing is marked. A draft the
+  owner made has no record and is never marked ready. Every fresh read of
+  the pull request (a routed event's, the readiness gate's, the sibling
+  reads) clears the record of a merged or closed pull request without a
+  write, and of one found ready (the owner marked it ready by hand) once
+  the record is older than the read by `worker.DraftClearMargin` (2m), so
+  a read racing Gordon's own conversion leaves it. Known races: a request
+  decided while the pull request was still a draft, in the instant before
+  it was marked ready, runs on a ready pull request (it queued no
+  conversion, and its end finds no record); and an owner who marks the
+  pull request ready and back to a draft within the margin keeps Gordon's
+  record, so the next follow-up's success marks it ready.
 - **Fix suggestions**: a review bot's suggestions (its
   `suggestions_pattern`), not only its blocking findings, start a
   follow-up, and the readiness gate waits for it, only on a pull request

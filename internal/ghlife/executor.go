@@ -37,6 +37,12 @@ type Executor struct {
 	// Vikunja posts a refused merge's notice on its task (nil: a refused
 	// merge fails).
 	Vikunja worker.Executor
+	// Drafts keeps the draft records: a conversion records its draft,
+	// and a mark-ready reads it, with the follow-ups still active (nil:
+	// nothing is recorded and no pull request is marked ready).
+	Drafts Drafts
+	// Projects locate a pull request's projects (their follow-up runs).
+	Projects []profile.Project
 }
 
 // handler is one kind: applied checks whether the write is already
@@ -54,6 +60,8 @@ func (e *Executor) handler(k action.Kind) (handler, bool) {
 		return handler{retiredDraftLabel, nil}, true
 	case action.ConvertDraft:
 		return handler{e.draftApplied, e.convertDraft}, true
+	case action.MarkReady:
+		return handler{e.readyApplied, e.markReady}, true
 	case action.RemoveLabel:
 		return handler{e.unlabelApplied, e.removeLabel}, true
 	case action.SkippedChecks:
@@ -153,13 +161,18 @@ func (e *Executor) react(ctx context.Context, a action.Action, t Target) error {
 }
 
 const prStateQuery = `query($owner: String!, $name: String!, $number: Int!) { repository(owner: $owner, name: $name) { ` +
-	`pullRequest(number: $number) { id isDraft labels(first: 100) { nodes { name } } } } }`
+	`pullRequest(number: $number) { id isDraft state labels(first: 100) { nodes { name } } } } }`
 
-// prState is a pull request's draft flag and labels
-// (github_reactor.PULL_REQUEST_STATE).
+// prOpen is GraphQL's PullRequestState of an open pull request (the
+// others are CLOSED and MERGED).
+const prOpen = "OPEN"
+
+// prState is a pull request's draft flag, whether it is open, and its
+// labels (github_reactor.PULL_REQUEST_STATE).
 type prState struct {
 	ID     string
 	Draft  bool
+	Open   bool
 	Labels []string
 }
 
@@ -169,6 +182,7 @@ func (e *Executor) state(ctx context.Context, t Target, perms map[string]string)
 			PullRequest *struct {
 				ID      string `json:"id"`
 				IsDraft bool   `json:"isDraft"`
+				State   string `json:"state"`
 				Labels  struct {
 					Nodes []struct {
 						Name string `json:"name"`
@@ -185,7 +199,7 @@ func (e *Executor) state(ctx context.Context, t Target, perms map[string]string)
 		return prState{}, worker.Permanent(fmt.Errorf("pull request %s#%d not found", t.FullName(), t.N))
 	}
 	pr := out.Repository.PullRequest
-	st := prState{ID: pr.ID, Draft: pr.IsDraft}
+	st := prState{ID: pr.ID, Draft: pr.IsDraft, Open: pr.State == prOpen}
 	for _, l := range pr.Labels.Nodes {
 		st.Labels = append(st.Labels, l.Name)
 	}
@@ -199,24 +213,6 @@ func (e *Executor) state(ctx context.Context, t Target, perms map[string]string)
 // waiting for it still runs.
 func retiredDraftLabel(_ context.Context, a action.Action, t Target) (bool, error) {
 	return true, pullTarget(a, t)
-}
-
-func (e *Executor) draftApplied(ctx context.Context, a action.Action, t Target) (bool, error) {
-	if err := pullTarget(a, t); err != nil {
-		return false, err
-	}
-	st, err := e.state(ctx, t, githubapp.Draft)
-	return err == nil && st.Draft, err
-}
-
-const convertToDraft = `mutation($pull: ID!) { convertPullRequestToDraft(input: {pullRequestId: $pull}) { pullRequest { isDraft } } }`
-
-func (e *Executor) convertDraft(ctx context.Context, a action.Action, t Target) error {
-	st, err := e.state(ctx, t, githubapp.Draft)
-	if err != nil {
-		return err
-	}
-	return e.W.GraphQL(ctx, t.Repo, githubapp.Draft, convertToDraft, map[string]any{"pull": st.ID}, nil, true)
 }
 
 func (e *Executor) unlabelApplied(ctx context.Context, a action.Action, t Target) (bool, error) {

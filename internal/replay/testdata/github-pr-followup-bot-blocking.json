@@ -132,7 +132,8 @@
           {
             "key": "convert-to-draft:github/sperano/vigie/pull/42",
             "kind": "convert-to-draft",
-            "target": "github/sperano/vigie/pull/42"
+            "target": "github/sperano/vigie/pull/42",
+            "detail": "vik-4401-vigie-followup-42-rev800001"
           },
           {
             "key": "post-notice:github/sperano/vigie/pull/42:start:vik-4401-vigie-followup-42-rev800001",
