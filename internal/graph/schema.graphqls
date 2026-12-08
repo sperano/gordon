@@ -79,6 +79,8 @@ type TaskSummary {
   effort: String
   local: Boolean!
   manualSteps: Boolean!
+  "Whether review bots' suggestions, not only their blocking findings, start follow-ups on the task's pull requests."
+  fixSuggestions: Boolean!
   createdAt: Time!
   updatedAt: Time!
 }
@@ -95,6 +97,7 @@ type Task {
   effort: String
   local: Boolean!
   manualSteps: Boolean!
+  fixSuggestions: Boolean!
   createdAt: Time!
   updatedAt: Time!
   relations: Relations!

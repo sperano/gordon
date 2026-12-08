@@ -33,8 +33,8 @@ func TestGitHubTextsGolden(t *testing.T) {
 		"start_conflict":   PRStartText(PRStartInfo{Task: "pr-conflict-0123abcd-7-89abcdef-01234567", Model: "m"}),
 		"cap_many":         ReviewCapText([]string{"gordon-cole-ai[bot]", "cubic-dev-ai[bot]"}, 50, "/gordon"),
 		"cap_one":          ReviewCapText([]string{"cubic-dev-ai[bot]"}, 1, "/gordon"),
-		"suggestions_many": SuggestionsCapText(4, "kelos:fix-suggestions", "/gordon"),
-		"suggestions_one":  SuggestionsCapText(1, "kelos:fix-suggestions", "/gordon"),
+		"suggestions_many": SuggestionsCapText(4, "/gordon"),
+		"suggestions_one":  SuggestionsCapText(1, "/gordon"),
 	}
 	if len(got) != len(want) {
 		t.Fatalf("%d texts, the goldens have %d", len(got), len(want))
@@ -52,7 +52,7 @@ func TestCapNoticesRecognised(t *testing.T) {
 		cap, suggestion bool
 	}{
 		{"cap marker", ReviewCapText([]string{"b"}, 2, "/gordon"), true, false},
-		{"suggestions marker", SuggestionsCapText(2, "l", "/gordon"), false, true},
+		{"suggestions marker", SuggestionsCapText(2, "/gordon"), false, true},
 		{"cap before markers", "This pull request has reached its review-bot round limit: ...", true, false},
 		{"suggestions before markers", "THIS PULL REQUEST HAS REACHED ITS FIX-SUGGESTIONS ROUND LIMIT", false, true},
 		// A marked notice of another kind quoting the phrase is not a cap.

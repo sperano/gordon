@@ -333,7 +333,7 @@ func TestCapNotices(t *testing.T) {
 	}
 	p := e.Policy
 	want := []string{notice.ReviewCapText([]string{"cubic-dev-ai[bot]", "gordon-cole-ai[bot]"}, 50, "/gordon"),
-		notice.SuggestionsCapText(p.SuggestionsMaxRounds, p.FixSuggestionsLabel, "/gordon")}
+		notice.SuggestionsCapText(p.SuggestionsMaxRounds, "/gordon")}
 	for i, w := range want {
 		if f.comments[i].Body != w {
 			t.Errorf("notice %d:\n%s\nwant\n%s", i, f.comments[i].Body, w)

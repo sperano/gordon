@@ -63,6 +63,11 @@ type TaskRow struct {
 	Effort      string
 	Local       bool
 	ManualSteps bool
+	// FixSuggestions is the fix-suggestions flag: review bots' suggestions
+	// start follow-ups on the task's pull requests. Reads set it; the task
+	// sync never writes it (a new row takes its project's setting, and
+	// the suggestions cap turns it off: ClearFixSuggestions).
+	FixSuggestions bool
 }
 
 // TaskRelation is a relation between two tasks, by Vikunja task id.
@@ -195,12 +200,13 @@ func upsertTasks(ctx context.Context, tx pgx.Tx, rows []TaskRow) (int, error) {
 	}
 	args := []any{ids, projects, titles, statuses, modes, ags, efforts, locals, manuals}
 	inserted, err := tx.Exec(ctx, `INSERT INTO tasks
-			(vikunja_id, project, title, status, mode, agent, effort, flag_local, flag_manual_steps)
+			(vikunja_id, project, title, status, mode, agent, effort, flag_local, flag_manual_steps,
+				flag_fix_suggestions)
 		SELECT v, p, ti, s, m, coalesce(nullif(a, ''), ps.default_agent), coalesce(nullif(e, ''), ps.default_effort),
-			l, `+manualSteps("u.s")+`
+			l, `+manualSteps("u.s")+`, coalesce(ps.fix_suggestions, $10)
 		FROM `+taskColumns+` LEFT JOIN project_settings ps ON ps.project = u.p
 		ORDER BY ord
-		ON CONFLICT (vikunja_id) DO NOTHING`, args...)
+		ON CONFLICT (vikunja_id) DO NOTHING`, append(args, DefaultFixSuggestions)...)
 	if err != nil {
 		return 0, err
 	}
@@ -342,9 +348,10 @@ func (s *Store) TaskByVikunjaID(ctx context.Context, vikunjaID int64) (int64, Ta
 	r := TaskRow{VikunjaID: vikunjaID}
 	var status, mode string
 	err := s.pool.QueryRow(ctx, `SELECT id, project, title, status, mode, coalesce(agent, ''), coalesce(effort, ''),
-			flag_local, flag_manual_steps
+			flag_local, flag_manual_steps, flag_fix_suggestions
 		FROM tasks WHERE vikunja_id = $1`, vikunjaID).
-		Scan(&id, &r.Project, &r.Title, &status, &mode, &r.Agent, &r.Effort, &r.Local, &r.ManualSteps)
+		Scan(&id, &r.Project, &r.Title, &status, &mode, &r.Agent, &r.Effort, &r.Local, &r.ManualSteps,
+			&r.FixSuggestions)
 	r.Status, r.Mode = TaskStatus(status), TaskMode(mode)
 	return id, r, err
 }
@@ -355,9 +362,10 @@ func (s *Store) TaskByID(ctx context.Context, id int64) (TaskRow, error) {
 	var r TaskRow
 	var status, mode string
 	err := s.pool.QueryRow(ctx, `SELECT vikunja_id, project, title, status, mode, coalesce(agent, ''),
-			coalesce(effort, ''), flag_local, flag_manual_steps
+			coalesce(effort, ''), flag_local, flag_manual_steps, flag_fix_suggestions
 		FROM tasks WHERE id = $1`, id).
-		Scan(&r.VikunjaID, &r.Project, &r.Title, &status, &mode, &r.Agent, &r.Effort, &r.Local, &r.ManualSteps)
+		Scan(&r.VikunjaID, &r.Project, &r.Title, &status, &mode, &r.Agent, &r.Effort, &r.Local, &r.ManualSteps,
+			&r.FixSuggestions)
 	if errors.Is(err, pgx.ErrNoRows) {
 		return TaskRow{}, ErrNoTask
 	}
@@ -391,7 +399,7 @@ type RelatedTask struct {
 // it has none or there is no such task.
 func (s *Store) TaskRelationsOf(ctx context.Context, id int64) ([]RelatedTask, error) {
 	rows, err := s.pool.Query(ctx, `SELECT r.kind, t.id, t.vikunja_id, t.project, t.title, t.status, t.mode,
-			coalesce(t.agent, ''), coalesce(t.effort, ''), t.flag_local, t.flag_manual_steps
+			coalesce(t.agent, ''), coalesce(t.effort, ''), t.flag_local, t.flag_manual_steps, t.flag_fix_suggestions
 		FROM (
 			SELECT CASE kind WHEN 'parent' THEN 'parent' WHEN 'blocked_by' THEN 'blocked_by' ELSE 'related' END AS kind,
 				other_id AS id
@@ -409,7 +417,7 @@ func (s *Store) TaskRelationsOf(ctx context.Context, id int64) ([]RelatedTask, e
 		var t RelatedTask
 		var kind, status, mode string
 		err := row.Scan(&kind, &t.ID, &t.Row.VikunjaID, &t.Row.Project, &t.Row.Title, &status, &mode,
-			&t.Row.Agent, &t.Row.Effort, &t.Row.Local, &t.Row.ManualSteps)
+			&t.Row.Agent, &t.Row.Effort, &t.Row.Local, &t.Row.ManualSteps, &t.Row.FixSuggestions)
 		t.Kind, t.Row.Status, t.Row.Mode = RelatedKind(kind), TaskStatus(status), TaskMode(mode)
 		return t, err
 	})

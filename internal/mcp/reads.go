@@ -30,6 +30,10 @@ type Task struct {
 	Effort      string `json:"effort"`
 	Local       bool   `json:"local"`
 	ManualSteps bool   `json:"manual_steps"`
+	// FixSuggestions is the fix-suggestions flag: review bots'
+	// suggestions, not only their blocking findings, start follow-ups on
+	// the task's pull requests.
+	FixSuggestions bool `json:"fix_suggestions"`
 	// Own is true for the token's task.
 	Own bool `json:"own"`
 	// Description is the task's Vikunja description (HTML).
@@ -82,7 +86,8 @@ func (s *Server) getTask(ctx context.Context, own int64, raw json.RawMessage) (a
 		return nil, s.vikunjaError("task description", verr)
 	}
 	return structured(Task{TaskSummary: summary(t.ID, t.Row), Effort: t.Row.Effort, Local: t.Row.Local,
-		ManualSteps: t.Row.ManualSteps, Own: t.Row.VikunjaID == own, Description: vt.Description}), nil
+		ManualSteps: t.Row.ManualSteps, FixSuggestions: t.Row.FixSuggestions, Own: t.Row.VikunjaID == own,
+		Description: vt.Description}), nil
 }
 
 type transcriptArgs struct {

@@ -81,7 +81,7 @@ func (r Router) prComment(ev event.Event, st State, led Ledger) Decision {
 			fd.Outcome, fd.Reason = Retry, ReasonStateUnavailable
 			return Decision{Families: []FamilyDecision{fd}}
 		}
-		if r.roundCap(&fd, ev, st.History, led, proj) {
+		if r.roundCap(&fd, ev, st.History, led, proj, st.PRTask.ID) {
 			return Decision{Families: []FamilyDecision{fd}}
 		}
 	}
@@ -114,7 +114,7 @@ func (r Router) classify(ev event.Event, st State) (bool, string) {
 		if bot.Login != ev.Actor {
 			continue
 		}
-		if why := r.botRequest(bot, gh, st.PullRequest); why != ReasonNotARequest {
+		if why := r.botRequest(bot, gh, st); why != ReasonNotARequest {
 			return false, why
 		}
 	}
@@ -150,24 +150,24 @@ func prCommentOf(ev event.Event) PRComment {
 }
 
 // botRequest is "" when the bot's review carries findings it acts on.
-// Suggestions count only on a PR with the fix-suggestions label, read
-// from the fresh PR: while it is unavailable and the delivery lacks the
-// label, a suggestions review waits for it instead of being dropped.
-func (r Router) botRequest(bot profile.Bot, gh *event.GitHub, fresh *event.PullRequest) string {
-	label := r.Config.Policy.FixSuggestionsLabel
-	labels := gh.PullRequest.Labels
-	if fresh != nil {
-		labels = fresh.Labels
+// Suggestions count only on a pull request whose linked task has the
+// fix-suggestions flag on, read with the fresh pull request: while either
+// is unavailable, a suggestions review waits for them instead of being
+// dropped.
+func (r Router) botRequest(bot profile.Bot, gh *event.GitHub, st State) string {
+	optIn, known := false, false
+	if st.PullRequest != nil && st.PRTask != nil {
+		id, _ := LinkedTaskID(*st.PullRequest)
+		known = st.PRTask.ID == id
+		optIn = known && st.PRTask.suggestionsOn()
 	}
-	optIn := slices.Contains(labels, label)
-	unknown := fresh == nil && !optIn
-	found, err := botFindings(bot, gh.Body, optIn || unknown)
+	found, err := botFindings(bot, gh.Body, optIn || !known)
 	switch {
 	case err != nil:
 		return ReasonBadBotPattern
 	case !found:
 		return ReasonNotARequest
-	case !unknown:
+	case known:
 		return ""
 	}
 	if findings, _ := matches(bot.FindingsPattern, gh.Body); findings {

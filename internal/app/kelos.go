@@ -17,6 +17,7 @@ import (
 	"github.com/sperano/gordon/internal/restart"
 	"github.com/sperano/gordon/internal/store"
 	"github.com/sperano/gordon/internal/submit"
+	"github.com/sperano/gordon/internal/taskflag"
 	"github.com/sperano/gordon/internal/worker"
 )
 
@@ -39,12 +40,12 @@ func newKelos(cfg config.Worker, m *metrics.Metrics) (*kelos.Client, error) {
 		}}, nil
 }
 
-// executors are the outbox executors of this release: Kelos Task
-// submission, run cancellation and review supersede when Kelos is
-// configured, the Vikunja writer with a write token and the GitHub writer
-// with the App. A writer missing leaves its actions queued (deferred),
-// never dropped. prs is the GitHub reader the Vikunja writer reads pull
-// requests through.
+// executors are the outbox executors of this release: the task flag
+// writes to the store, Kelos Task submission, run cancellation and review
+// supersede when Kelos is configured, the Vikunja writer with a write
+// token and the GitHub writer with the App. A writer missing leaves its
+// actions queued (deferred), never dropped. prs is the GitHub reader the
+// Vikunja writer reads pull requests through.
 func executors(cfg config.Worker, s *store.Store, k *kelos.Client, app *githubapp.App, m *metrics.Metrics,
 	log *slog.Logger, autoAssignUsers map[int64]int64, prs lifecycle.PullRequests) map[action.Kind]worker.Executor {
 	out := map[action.Kind]worker.Executor{}
@@ -54,6 +55,7 @@ func executors(cfg config.Worker, s *store.Store, k *kelos.Client, app *githubap
 			Metrics: m, Log: log.With("executor", string(action.SubmitTask))}
 		out[action.AskSession] = askExecutor(cfg, s, k)
 	}
+	out[action.ClearFixSuggestions] = taskflag.SuggestionsClearer{Store: s}
 	lifecycleExecutors(out, cfg, s, k, app, autoAssignUsers, labelMissing(m, log), prs)
 	return out
 }

@@ -44,6 +44,14 @@ func withLinked(st route.State) route.State {
 	return st
 }
 
+// suggesting is st with its linked task's fix-suggestions flag on.
+func suggesting(st route.State) route.State {
+	t := *st.PRTask
+	t.FixSuggestions = true
+	st.PRTask = &t
+	return st
+}
+
 func issueComment(action, sender, text string, onPR bool) map[string]any {
 	issue := map[string]any{"number": 4}
 	if onPR {
@@ -61,7 +69,7 @@ func review(sender, text string) map[string]any {
 
 func TestPRCommentNonRequests(t *testing.T) {
 	r := router()
-	st := route.State{PullRequest: openPR()}
+	st := linkedState(openPR())
 	cases := []struct {
 		name    string
 		kind    string
@@ -113,11 +121,10 @@ func TestPRCommentGates(t *testing.T) {
 
 func TestBotSuggestionsNeedOptIn(t *testing.T) {
 	r := router()
-	st := linkedState(openPR("kelos:fix-suggestions"))
+	st := suggesting(linkedState(openPR()))
 	st.History = &route.PRHistory{}
-	d := r.Decide(ghDelivery(t, "pull_request_review", review("gordon-cole-ai[bot]", "**Review verdict: suggestions** (review/x)")),
-		st, replay.Ledger{})
-	fd := family(t, d)
+	suggestions := review("gordon-cole-ai[bot]", "**Review verdict: suggestions** (review/x)")
+	fd := family(t, r.Decide(ghDelivery(t, "pull_request_review", suggestions), st, replay.Ledger{}))
 	expectFamily(t, fd, run.PRFollowUp, route.Dispatch, "")
 	if fd.Runs[0].Name != "vik-5-vigie-followup-4-rev88" || fd.Runs[0].Profile.Variant != "claude-opus" {
 		t.Errorf("run %s variant %s", fd.Runs[0].Name, fd.Runs[0].Profile.Variant)
@@ -127,17 +134,36 @@ func TestBotSuggestionsNeedOptIn(t *testing.T) {
 	cubic := r.Decide(ghDelivery(t, "pull_request_review", review("cubic-dev-ai[bot]", "**3 issues found** across 2 files")),
 		st, replay.Ledger{})
 	expectFamily(t, family(t, cubic), run.PRFollowUp, route.Dispatch, "")
-	suggestions := review("gordon-cole-ai[bot]", "**Review verdict: suggestions** (review/x)")
+	// The task's flag off: suggestions are no request, even with the
+	// retired fix-suggestions label on the pull request.
+	off := linkedState(openPR("kelos:fix-suggestions"))
+	expect(t, r.Decide(ghDelivery(t, "pull_request_review", suggestions), off, replay.Ledger{}),
+		route.Ignore, route.ReasonNotARequest)
 	unknown := r.Decide(ghDelivery(t, "pull_request_review", suggestions), route.State{}, replay.Ledger{})
 	expect(t, unknown, route.Retry, route.ReasonStateUnavailable)
+	// Another task's flag is no answer for this pull request's.
+	other := suggesting(route.State{PullRequest: openPR(), PRTask: &route.PRTask{ID: 9}})
+	expect(t, r.Decide(ghDelivery(t, "pull_request_review", suggestions), other, replay.Ledger{}),
+		route.Retry, route.ReasonStateUnavailable)
 	labelled := review("gordon-cole-ai[bot]", "**Review verdict: suggestions** (review/x)")
 	labelled["pull_request"].(map[string]any)["labels"] = []map[string]any{{"name": "kelos:fix-suggestions"}}
 	handled := replay.Ledger{Requests: []string{"github/sperano/vigie/r/88"}}
-	// The delivery's label opts in while the fresh PR is unavailable, so
-	// the review is a request: already handled, not waiting for state.
-	expect(t, r.Decide(ghDelivery(t, "pull_request_review", labelled), route.State{}, handled), route.Duplicate, route.ReasonRequestHandled)
+	// The delivery's label opts in to nothing: unread, the review waits
+	// for the linked task.
+	expect(t, r.Decide(ghDelivery(t, "pull_request_review", labelled), route.State{}, handled), route.Retry,
+		route.ReasonStateUnavailable)
 	blocking := review("gordon-cole-ai[bot]", "**Review verdict: blocking** (review/x)")
 	expect(t, r.Decide(ghDelivery(t, "pull_request_review", blocking), route.State{}, handled), route.Duplicate, route.ReasonRequestHandled)
+}
+
+// TestHandPRSuggestionsNeverCount: a pull request with no task has no
+// flag, so its bot suggestions start nothing.
+func TestHandPRSuggestionsNeverCount(t *testing.T) {
+	r := router()
+	st := suggesting(linkedState(handPR()))
+	d := r.Decide(ghDelivery(t, "pull_request_review", review("gordon-cole-ai[bot]", "**Review verdict: suggestions**")),
+		st, replay.Ledger{})
+	expect(t, d, route.Ignore, route.ReasonNotARequest)
 }
 
 func TestBadBotPatternRejectsInsteadOfPanicking(t *testing.T) {
@@ -148,7 +174,7 @@ func TestBadBotPatternRejectsInsteadOfPanicking(t *testing.T) {
 	expect(t, d, route.Reject, route.ReasonBadBotPattern)
 	r.Config.Policy.ReviewBots = []profile.Bot{{Login: "gordon-cole-ai[bot]", FindingsPattern: "^never$", SuggestionsPattern: "("}}
 	d = r.Decide(ghDelivery(t, "pull_request_review", review("gordon-cole-ai[bot]", "**Review verdict: suggestions**")),
-		linkedState(openPR("kelos:fix-suggestions")), replay.Ledger{})
+		suggesting(linkedState(openPR())), replay.Ledger{})
 	expect(t, d, route.Reject, route.ReasonBadBotPattern)
 }
 
@@ -304,7 +330,7 @@ func TestImplicitPRRequests(t *testing.T) {
 		{"comment on a variant-labelled hand PR", implicitRouter(), "issue_comment", issueComment("created", "sperano", "rename it", true),
 			linkedState(handPR("kelos:claude-opus")), route.Ignore, route.ReasonNotARequest, ""},
 		{"comment on an unlabelled owner PR", implicitRouter(), "issue_comment", issueComment("created", "sperano", "rename it", true),
-			linkedState(handPR("kelos:fix-suggestions")), route.Ignore, route.ReasonNotARequest, ""},
+			linkedState(handPR()), route.Ignore, route.ReasonNotARequest, ""},
 		{"comment on a closed PR", implicitRouter(), "issue_comment", issueComment("created", "sperano", "rename it", true),
 			linkedState(closed), route.Ignore, route.ReasonNotARequest, ""},
 		{"comment on a stranger's PR", implicitRouter(), "issue_comment", issueComment("created", "sperano", "rename it", true),

@@ -9,7 +9,7 @@ first argument. Nothing here is deployed by this repository.
 | Mode | Runs as | Database role | Secrets | Kubernetes rights |
 |---|---|---|---|---|
 | `gordon migrate` | Job or init container, before each rollout | schema owner (DDL) | owner URL | none |
-| `gordon receiver` | Deployment behind the webhook ingress | receiver: `INSERT` on `inbox`, `SELECT (id, delivery_key)` on `inbox`, `SELECT` on `schema_migrations` and `schema_migrations_v2`, `SELECT` and `UPDATE` of a project's defaults and `updated_by` (never `project` or `created_at`) on `project_settings`, `SELECT` of `id`, `vikunja_id` and the status fields (`project`, `title`, `status`, `mode`, `agent`, `effort`, `flag_local`, `flag_manual_steps`) on `tasks` (the `/v2/` transcript, status and commands) and `SELECT` on `transcript_entries` (the `/v2/` transcript); a `/v2/` command is an `inbox` row of source `command` | receiver URL, webhook keys, the routing file (the `/v2/` owner and settings checks) | none (no ServiceAccount token: `automountServiceAccountToken: false`) |
+| `gordon receiver` | Deployment behind the webhook ingress | receiver: `INSERT` on `inbox`, `SELECT (id, delivery_key)` on `inbox`, `SELECT` on `schema_migrations` and `schema_migrations_v2`, `SELECT` and `UPDATE` of a project's defaults and `updated_by` (never `project` or `created_at`) on `project_settings`, `SELECT` of `id`, `vikunja_id` and the status fields (`project`, `title`, `status`, `mode`, `agent`, `effort`, `flag_local`, `flag_manual_steps`, `flag_fix_suggestions`) on `tasks` (the `/v2/` transcript, status and commands) and `SELECT` on `transcript_entries` (the `/v2/` transcript); a `/v2/` command is an `inbox` row of source `command` | receiver URL, webhook keys, the routing file (the `/v2/` owner and settings checks) | none (no ServiceAccount token: `automountServiceAccountToken: false`) |
 | `gordon worker` | Deployment, no ingress (the agent MCP listener, when on, is reached in-cluster) | worker: `SELECT, INSERT` on `decisions`, `requests`, `runs`, `actions`, `run_completions`, `doing_entries`, `tasks`, `task_relations`, `project_settings` (the seed; never updated), `task_pull_requests` and `transcript_entries` (never updated: the transcript triggers on `runs`, `tasks` and `task_relations` insert as the worker too), `notice_posts`, and `UPDATE` of their mutable columns only (a request's outcome and `executed`, a run's state, rerun fields, built Task and observed Task (`task_exists`, `task_uid`, `phase`, `observed_at`), an action's queue columns, a task's Doing state (`entry`, `in_doing`, `updated_at`), a task row's fields (never `id`, `vikunja_id` or `created_at`), a notice record's comment and attempt (never its `key` or `target`); nothing on `decisions` and `run_completions`; `internal/store/grants.go` lists the exact columns); on `inbox` `SELECT`, `UPDATE` of its queue columns and `body`, and `INSERT` of its own synthetic deliveries (requeues, the GitHub reconciliations, its own start commands and agent commands: `source, delivery_key, request_key, kind, scope, headers, body`, never `body_digest`; and the agent commands its MCP server accepts; a row policy refuses any row but `source` `vikunja`, `github` or `command` with the `X-Gordon-Synthetic` header, or `command` with the `X-Gordon-Agent-Command` header); `SELECT, INSERT, DELETE` on `run_streams`, `run_attempts` and `run_events` (the run events: "Run events") with `UPDATE` of a stream's position, state, counts and lease and of an attempt's `body` only (never a stream's `task_uid`, `run_name`, `vikunja_id` or `created_at`, nor an event); `SELECT, INSERT, DELETE` on `agent_sessions` with `UPDATE` of a session's file (`session_id`, `body`, `bytes`, `sha256`, `updated_at`) only (never its `task_uid`, `vikunja_id`, `run_name` or `created_at`; "Agent session store"); `DELETE` on `task_relations` (a relation removed in Vikunja) and `post_merge_steps` (declared steps a new declaration replaces) only, no DDL; a role distinct from the receiver's (`migrate` refuses one role for both) | worker URL, Vikunja read and write tokens, the GitHub App's keys, the ntfy token, the MCP signing key | `get`, `list`, `create` and `delete` (drag-cancel, superseded reviews) on `kelos.dev` `tasks` in `kelos-agents`; once a project has an `ask_session` (see "Ask lane"), also `get` and `patch` on `kelos.dev` `sessions` and `get` and `create` on `pods/exec` there; with `GORDON_RUN_EVENTS=on` (see "Run events"), also `get` on `batch` `jobs`, `get` and `list` on `pods` and `get` on `pods/log` there; nothing else (no Secrets, no other pod access) |
 | `gordon web` | Deployment behind the owner's ingress and its forward auth (the API answers only the owner the forward auth names; see "Web API") | web (only with `GORDON_DATABASE_URL_FILE`): `SELECT` on `schema_migrations` and `schema_migrations_v2`, `tasks`, `task_relations`, `task_pull_requests`, `transcript_entries`, `run_streams`, `run_attempts` and `run_events`, and `SELECT` of `name`, `family`, `identity`, `state`, `phase`, `generation`, `created_at` and `updated_at` on `runs`; `INSERT` of `source`, `delivery_key`, `request_key`, `kind`, `scope`, `headers` and `body` on `inbox` and `SELECT` of its `id`, a row policy admitting only the board's start and close commands (see "Web API"); nothing else (no stored body, no other write); a role distinct from the receiver's and the worker's | its database URL, when the API is on | none (`automountServiceAccountToken: false`) |
 
@@ -155,8 +155,8 @@ until it is replaced). A deployment may keep setting them until
 its chart drops them (`config.RemovedWorkerVars`). Likewise the routing
 configuration's `image_builds` block (see "Image builds on push") and the
 policy's `in_progress_label`, `action_needed_label`, `queued_label`,
-`cancel_reaction` and `variant_label_prefix` are accepted, ignored and
-logged once at start (`ignoring removed routing fields`,
+`cancel_reaction`, `variant_label_prefix` and `fix_suggestions_label` are
+accepted, ignored and logged once at start (`ignoring removed routing fields`,
 `config.RemovedImageBuildsField`, ...).
 
 ## Dispatch configuration
@@ -675,9 +675,24 @@ routing configuration's `policy` carries the round caps
   (bot reviews named by a start notice from a pull-request author, or by a
   run of the ledger), or, for a suggestions-only review, once
   `suggestions_max_rounds` other heads had suggestions rounds; the cap
-  notice is posted once per pull request and the suggestions cap removes
-  the fix-suggestions label. A capped request is never drafted. The owner's
-  requests are never capped.
+  notice is posted once per pull request and the suggestions cap turns off
+  the linked task's fix-suggestions flag (a `clear-fix-suggestions` action
+  on `vikunja/task/<id>`, written to the task's row, retried until the
+  task sync created the row). A capped request is never drafted. The
+  owner's requests are never capped.
+- **Fix suggestions**: a review bot's suggestions (its
+  `suggestions_pattern`), not only its blocking findings, start a
+  follow-up, and count in the readiness gate, only on a pull request
+  linked to a task whose fix-suggestions flag (`tasks.flag_fix_suggestions`)
+  is on; a pull request linked to no task never counts them. A new task row
+  takes its project's `fix_suggestions` setting (on by default, and on for
+  a project without settings); the task sync never rewrites it, and the
+  suggestions cap turns it off. Every row that existed before the v2
+  migration `0012` is on, so the open pull requests of older tasks keep
+  their suggestion fixes (one already capped under the label is capped
+  again by its next suggestions-only review). The `kelos:fix-suggestions`
+  pull request label, and `policy.fix_suggestions_label`, are no longer
+  read: adding or removing the label changes nothing.
 - **Reviews** (`pr-review`): once a review run is submitted, Gordon's older
   runs of the same pull request and reviewer are cancelled (a queued
   submission is never created) and the unfinished review Tasks of that
@@ -917,27 +932,33 @@ it later gets its own Authentik identity.
 
 Each configured project has a `project_settings` row: its default agent,
 mode (`ask`, `do` or `discuss`), effort (empty: the agent's own), reviewer
-names and concurrency slots (0: unbounded). At start the worker seeds the
+names, concurrency slots (0: unbounded) and the fix-suggestions flag its
+new tasks take ("GitHub lifecycle"). At start the worker seeds the
 row of every project of the routing configuration that has none: the
 project's `auto_assign_variant` (else `default_variant`) and that variant's
 effort, mode `do`, the common reviewers then the project's stack reviewers,
-and the agent's variant limit from the dispatch configuration's `limits`.
+the agent's variant limit from the dispatch configuration's `limits`, and
+fix suggestions on.
 It never rewrites a row, so an edit survives restarts and configuration
 changes; a project removed from the configuration keeps its row. A task
 row the task sync creates after its project's row exists takes the default
 agent and effort when Vikunja gives it none (no assignee; Vikunja has no
-effort); later passes keep a row's agent or effort when Vikunja has none.
+effort), and the fix-suggestions setting; later passes keep a row's agent
+or effort when Vikunja has none, and never touch its fix-suggestions
+flag.
 The mode, reviewers and slots are stored only: routing, the review family
 and the limits still read the configuration.
 
 `GET /v2/projects/{name}/settings` reads a project's row, `PUT` replaces it
 with a JSON object of `default_agent`, `default_mode`, `default_effort`,
-`reviewers` and `concurrency_slots` (all required, nothing else, at most
+`reviewers`, `concurrency_slots` and `fix_suggestions` (all required,
+nothing else, at most
 64 KiB), checked against the routing configuration: a configured variant,
 an effort its runner takes, configured reviewers each once, 0 to 100
 slots. Both need the owner's identity ("The /v2/ listener") and answer
 the stored row: `{"project","default_agent","default_mode",
-"default_effort","reviewers","concurrency_slots","updated_at","updated_by"}`,
+"default_effort","reviewers","concurrency_slots","fix_suggestions",
+"updated_at","updated_by"}`,
 where `updated_by` is the Authentik username of the last edit, empty for a
 row not edited since its seed. Refusals are `{"error"}`: 400 an invalid
 body or edit, 401 or 403 the identity, 404 a project without a row, 413 a
@@ -1283,7 +1304,7 @@ task id, defaulting to the token's task; all annotated read-only but
 
 | Tool | Answer (`structuredContent`, and the same JSON as text) |
 | --- | --- |
-| `get_task` | `{"id","vikunja_id","project","title","status","mode","agent","effort","local","manual_steps","own","description"}`, the description read fresh from Vikunja (HTML) |
+| `get_task` | `{"id","vikunja_id","project","title","status","mode","agent","effort","local","manual_steps","fix_suggestions","own","description"}`, the description read fresh from Vikunja (HTML) |
 | `read_transcript` | `{"task_id","entries":[{"id","at","source","kind","author","detail","ref","body"}],"next"}`: `after` (default 0) and `limit` (default 100, at most 200) page like `GET /v2/tasks/{id}/transcript` |
 | `list_relations` | `{"task_id","relations":[{"kind","task":{"id","vikunja_id","project","title","status","mode","agent"}}]}`, `kind` one of `parent`, `subtask`, `blocked_by`, `blocking`, `related`, ordered by kind then id |
 | `list_subtasks` | `{"task_id","subtasks":[{"id","vikunja_id","project","title","status","mode","agent"}]}` |

@@ -32,8 +32,9 @@ var Modes = []store.TaskMode{store.ModeAsk, store.ModeDo, store.ModeDiscuss}
 // is the project's auto-assigned variant (the configuration's default
 // variant without one) and the effort that variant's; the reviewers are
 // the common reviewers then the project's stack reviewers; the slots are
-// the agent's variant limit in limits (0, unbounded, for a limit <= 0). A
-// project named twice is seeded once, from its first entry.
+// the agent's variant limit in limits (0, unbounded, for a limit <= 0);
+// fix suggestions are on (store.DefaultFixSuggestions). A project named
+// twice is seeded once, from its first entry.
 func Seeds(cfg profile.Config, limits dispatch.Limits) []store.ProjectSettings {
 	var out []store.ProjectSettings
 	seen := map[string]bool{}
@@ -45,7 +46,7 @@ func Seeds(cfg profile.Config, limits dispatch.Limits) []store.ProjectSettings {
 		agent := cmp.Or(p.AutoAssignVariant, cfg.DefaultVariant)
 		out = append(out, store.ProjectSettings{Project: p.Name, DefaultAgent: agent, DefaultMode: DefaultMode,
 			DefaultEffort: cfg.Variants[agent].Effort, Reviewers: reviewers(cfg, p),
-			ConcurrencySlots: max(limits.For(agent), 0)})
+			ConcurrencySlots: max(limits.For(agent), 0), FixSuggestions: store.DefaultFixSuggestions})
 	}
 	return out
 }

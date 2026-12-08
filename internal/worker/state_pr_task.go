@@ -19,7 +19,8 @@ type LinkedTasks interface {
 var errNoLinkedTasks = errors.New("no linked task reader")
 
 // readPRTask reads the fresh pull request's linked task for project: the
-// task row's agent and the project's default agent, then the task's
+// task row's agent and fix-suggestions flag and the project's default
+// agent, then the task's
 // fresh Vikunja labels. A task Vikunja no longer has selects no cores; any
 // other failure leaves the linked task unread, which the router answers
 // with retry.
@@ -32,7 +33,7 @@ func (s StateReader) readPRTask(ctx context.Context, project string, st *route.S
 	if err != nil {
 		return err
 	}
-	t := route.PRTask{ID: id, Agent: lt.Agent, DefaultAgent: lt.DefaultAgent}
+	t := route.PRTask{ID: id, Agent: lt.Agent, DefaultAgent: lt.DefaultAgent, FixSuggestions: lt.FixSuggestions}
 	if id != 0 {
 		task, err := s.Tasks.Task(ctx, id)
 		switch {

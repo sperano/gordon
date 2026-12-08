@@ -167,7 +167,7 @@ func (e *Executor) render(ctx context.Context, a action.Action, t Target) (strin
 	case notice.ReviewCap:
 		return notice.ReviewCapText(e.bots(), p.MaxRoundsPerPR, p.Trigger), nil
 	case notice.SuggestionsCap:
-		return notice.SuggestionsCapText(p.SuggestionsMaxRounds, p.FixSuggestionsLabel, p.Trigger), nil
+		return notice.SuggestionsCapText(p.SuggestionsMaxRounds, p.Trigger), nil
 	case notice.Failed:
 		return e.failedText(ctx, a.Detail, t)
 	case notice.RestartGaveUp:

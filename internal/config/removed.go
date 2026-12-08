@@ -41,7 +41,8 @@ func (r *reader) removed(vars []string) []string {
 // cancel_reaction withdrew a request from the deleted Vikunja
 // reconciliation's recovery. Its variant_label_prefix named the
 // `kelos:<variant>` pull request labels: a pull request run takes its
-// linked task's agent.
+// linked task's agent. Its fix_suggestions_label named the label the
+// linked task's fix-suggestions flag replaced.
 const (
 	RemovedImageBuildsField    = "image_builds"
 	RemovedInProgressField     = "policy.in_progress_label"
@@ -49,6 +50,7 @@ const (
 	RemovedQueuedLabelField    = "policy.queued_label"
 	RemovedCancelReactionField = "policy.cancel_reaction"
 	RemovedVariantPrefixField  = "policy.variant_label_prefix"
+	RemovedFixSuggestionsField = "policy.fix_suggestions_label"
 )
 
 // removedRouting lists the removed routing fields cfg sets, in a fixed
@@ -69,6 +71,7 @@ func removedRouting(cfg *profile.Config) []string {
 		{RemovedQueuedLabelField, &p.RemovedQueuedLabel},
 		{RemovedCancelReactionField, &p.RemovedCancelReaction},
 		{RemovedVariantPrefixField, &p.RemovedVariantLabelPrefix},
+		{RemovedFixSuggestionsField, &p.RemovedFixSuggestionsLabel},
 	} {
 		if *f.value != "" {
 			*f.value = ""

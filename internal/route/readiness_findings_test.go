@@ -100,10 +100,13 @@ func TestReadinessWaitsForAPendingFollowUp(t *testing.T) {
 			rd.Tasks = []route.KelosTask{{Name: "pr-followup-vigie-4-r98", Phase: "Succeeded"}}
 		}, replay.Ledger{}, true},
 		{"an approving review", func(rd *route.Readiness) { rd.Reviews[0].Body = approve }, replay.Ledger{}, false},
-		{"suggestions without the label", func(rd *route.Readiness) { rd.Reviews[0].Body = suggestions }, replay.Ledger{}, false},
-		{"suggestions with the label", func(rd *route.Readiness) {
+		{"suggestions with the task's flag off", func(rd *route.Readiness) {
 			rd.Reviews[0].Body = suggestions
 			rd.PullRequest.Labels = []string{"kelos:fix-suggestions"}
+		}, replay.Ledger{}, false},
+		{"suggestions with the task's flag on", func(rd *route.Readiness) {
+			rd.Reviews[0].Body = suggestions
+			rd.FixSuggestions = true
 		}, replay.Ledger{}, true},
 		{"approving review, unresolved bot thread", func(rd *route.Readiness) {
 			rd.Reviews[0].Body = approve
@@ -114,7 +117,7 @@ func TestReadinessWaitsForAPendingFollowUp(t *testing.T) {
 			rd.Threads = []event.ReviewThread{{Resolved: true, Author: "gordon-cole-ai", Body: "a bug"},
 				{Author: "mallory", Body: "a bug"}}
 		}, replay.Ledger{}, false},
-		{"approving review, suggestion thread without the label", func(rd *route.Readiness) {
+		{"approving review, suggestion thread with the flag off", func(rd *route.Readiness) {
 			rd.Reviews[0].Body = approve
 			rd.Threads = []event.ReviewThread{{Author: "gordon-cole-ai", Body: "**Suggestion** rename"}}
 		}, replay.Ledger{}, false},
@@ -228,7 +231,7 @@ func TestReadinessSuggestionsCapLimitsSuggestions(t *testing.T) {
 	r := router()
 	rd := readyState()
 	rd.Reviews = []event.Review{headReview(99, suggestions, readyHead, time.Hour)}
-	rd.Comments = []event.IssueComment{{Author: gordonBot, Body: notice.SuggestionsCapText(4, "kelos:fix-suggestions", "/gordon")}}
+	rd.Comments = []event.IssueComment{{Author: gordonBot, Body: notice.SuggestionsCapText(4, "/gordon")}}
 	r.Config.Policy.MaxRoundsPerPR = 0
 	fd := decideWith(t, &r, rd)
 	want := "post-notice:" + readyTask + ":round-limit:" + headDetail(notice.LimitedExtra([]notice.Limited{{Author: gordonBot, Review: 99}}))
