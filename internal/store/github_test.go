@@ -33,7 +33,7 @@ func TestLedgerPRRuns(t *testing.T) {
 		dec.RequestKey = id.Name()
 		recorded(t, s, "k"+id.Name(), dec.RequestKey, dec)
 	}
-	const finished = "pr-followup-vigie-4-c77"
+	finished, rev88 := follow(4, "c", 77).Name(), follow(4, "r", 88).Name()
 	storetest.Exec(t, dbURL, `UPDATE runs SET state = 'finished' WHERE name = $1`, finished)
 	led := s.Ledger(ctx)
 	got := led.PRRuns("vigie", 4)
@@ -45,13 +45,15 @@ func TestLedgerPRRuns(t *testing.T) {
 			t.Errorf("record %+v; want active unless finished", r)
 		}
 	}
-	want := []string{conflict.Name(), "pr-followup-vigie-4-c77", "pr-followup-vigie-4-r88", review.Name()}
+	// PRRuns orders by name.
+	want := []string{conflict.Name(), finished, rev88, review.Name()}
+	slices.Sort(want)
 	if led.Err != nil || !slices.Equal(names, want) {
 		t.Fatalf("PRRuns = %v (%v); want PR 4's follow-ups, review and conflict run, not PR 44's nor the task's run",
 			names, led.Err)
 	}
 	if families[review.Name()] != run.PRReview || families[conflict.Name()] != run.PRConflict ||
-		families["pr-followup-vigie-4-r88"] != run.PRFollowUp {
+		families[rev88] != run.PRFollowUp {
 		t.Errorf("families %v", families)
 	}
 	if none := led.PRRuns("gordon", 4); len(none) != 0 {

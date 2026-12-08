@@ -621,7 +621,8 @@
           }
         ],
         "labels": {
-          "capability.kelos.spe.quebec/puckdb-prod-readonly": "true"
+          "capability.kelos.spe.quebec/puckdb-prod-readonly": "true",
+          "gordon.spe.quebec/inbox": "42"
         },
         "resources": {
           "limits": {

@@ -40,9 +40,12 @@ permissions, database roles, or deployment behaviour.
   Colours live only in `web/src/app.css`, as `light-dark()` tokens; a new
   pair drawn on the page gets a row in `src/lib/tokens.test.ts`.
 
-- Changes to `internal/store`, `internal/worker`, migrations, grants, or service
-  integration also require `scripts/test-postgres.sh`. It starts a disposable
-  PostgreSQL instance and accepts additional `go test` arguments.
+- Every Go change also requires `scripts/test-postgres.sh`, whatever package
+  it touches: without a database `go test ./...` skips the store, worker and
+  service tests, and a change to `internal/run`, `internal/route` or
+  `internal/dispatch` (a run name, a decision, a prompt) breaks them just as
+  well. It starts a disposable PostgreSQL instance and accepts additional
+  `go test` arguments.
 
 ## Design constraints
 
