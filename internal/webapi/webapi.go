@@ -48,7 +48,10 @@ type Config struct {
 	// ParallelProjects are the names of the projects whose chains run
 	// their subtasks in parallel.
 	ParallelProjects []string
-	Log              *slog.Logger
+	// FanOutProjects are the names of the projects with at least two ask
+	// Sessions: the only ones a fan-out may ask.
+	FanOutProjects []string
+	Log            *slog.Logger
 }
 
 // API serves the web app's API.

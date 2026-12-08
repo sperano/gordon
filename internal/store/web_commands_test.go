@@ -85,9 +85,11 @@ func ownerCommands() []event.Command {
 	retract.Comment = 9001
 	ask := webCommand(event.CommandAsk, "ask")
 	ask.Text = "why?"
+	fanOut := webCommand(event.CommandFanOut, "fan-out")
+	fanOut.Text = "which way?"
 	return []event.Command{start, webCommand(event.CommandCancel, "cancel"), webCommand(event.CommandClose, "close"),
 		webCommand(event.CommandReReview, "rr"), webCommand(event.CommandMergeWhenGreen, "mwg"), rel,
-		webCommand(event.CommandRunSteps, "steps"), retract, ask, webCreate("create")}
+		webCommand(event.CommandRunSteps, "steps"), retract, ask, fanOut, webCreate("create")}
 }
 
 // TestWebRoleStoresEveryWebCommand: each command of event.WebCommands

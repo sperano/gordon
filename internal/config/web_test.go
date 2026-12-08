@@ -63,9 +63,14 @@ func TestLoadWebWithADatabaseReadsTheOwner(t *testing.T) {
 func TestLoadWebReadsTheProjectNames(t *testing.T) {
 	c, err := LoadWeb(envOf(map[string]string{"GORDON_DATABASE_URL_FILE": file(t, "db", "postgres://web@db/g"),
 		"GORDON_ROUTING_CONFIG_FILE": file(t, "routing",
-			`{"projects": [{"name": "gordon", "vikunja_id": 7}, {"name": "wiki", "vikunja_id": 8, "parallel_subtasks": true}]}`)}))
+			`{"projects": [{"name": "gordon", "vikunja_id": 7, "ask_session": {"name": "a", "variant": "claude-opus"},
+				"fan_out_sessions": [{"name": "b", "variant": "gpt-sol"}]},
+			{"name": "wiki", "vikunja_id": 8, "parallel_subtasks": true, "ask_session": {"name": "c", "variant": "claude-opus"}}]}`)}))
 	if err != nil || !slices.Equal(c.Projects, []string{"gordon", "wiki"}) || !slices.Equal(c.ParallelProjects, []string{"wiki"}) {
 		t.Fatalf("LoadWeb() projects %q (parallel %q), %v; want gordon and wiki, wiki parallel", c.Projects, c.ParallelProjects, err)
+	}
+	if !slices.Equal(c.FanOutProjects, []string{"gordon"}) {
+		t.Errorf("LoadWeb() fan-out projects %q, want gordon alone (wiki has one Session)", c.FanOutProjects)
 	}
 	none, err := LoadWeb(envOf(map[string]string{"GORDON_ROUTING_CONFIG_FILE": "/nonexistent"}))
 	if err != nil || none.Projects != nil {

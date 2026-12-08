@@ -133,6 +133,10 @@ type Project struct {
 	// AskSession is the warm Kelos Session the project's ask-lane
 	// messages go to; nil turns the ask lane off for the project.
 	AskSession *AskSession `json:"ask_session,omitempty"`
+	// FanOutSessions are further warm Sessions, each on its own agent
+	// variant, that a fan-out asks beside AskSession; an ask never goes to
+	// them. Without one, the project refuses fan-outs.
+	FanOutSessions []AskSession `json:"fan_out_sessions,omitempty"`
 	// ParallelSubtasks schedules the subtasks of the project's chain
 	// parents from their dependency graph: every subtask its blocked-by
 	// edges let start runs at once, up to the project's concurrency slots

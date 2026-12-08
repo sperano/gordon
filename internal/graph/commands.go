@@ -38,7 +38,12 @@ var ErrUnknownProject = errors.New("no such project")
 var ErrBadCommand = errors.New("bad command")
 
 // messageCommands are the command each message mode sends.
-var messageCommands = map[MessageMode]event.CommandName{MessageModeAsk: event.CommandAsk}
+var messageCommands = map[MessageMode]event.CommandName{MessageModeAsk: event.CommandAsk,
+	MessageModeFanOut: event.CommandFanOut}
+
+// ErrFanOutOff refuses a fan-out on a task whose project has fewer than
+// two ask Sessions: it would be an ask.
+var ErrFanOutOff = errors.New("fan-out needs two ask sessions: the task's project has fewer")
 
 // relationKinds are the command relation kind of each schema kind.
 var relationKinds = map[RelationKind]event.RelationKind{RelationKindParent: event.RelationParent,
@@ -138,7 +143,28 @@ func (r *Resolver) sendMessage(ctx context.Context, id ID, key string, mode Mess
 	if !ok {
 		return nil, fmt.Errorf("%w: unknown message mode %q", ErrBadCommand, mode)
 	}
+	if name == event.CommandFanOut {
+		if err := r.checkFanOut(ctx, id); err != nil {
+			return nil, err
+		}
+	}
 	return r.command(ctx, id, key, event.Command{Name: name, Text: text})
+}
+
+// checkFanOut refuses a fan-out on a task of a project with fewer than
+// two ask Sessions, or on no task. The worker refuses it too (the
+// routing file may change between the two).
+func (r *Resolver) checkFanOut(ctx context.Context, id ID) error {
+	v, err := r.Store.TaskView(ctx, int64(id))
+	switch {
+	case errors.Is(err, store.ErrNoTask):
+		return ErrNoTask
+	case err != nil:
+		return err
+	case !slices.Contains(r.FanOutProjects, v.Row.Project):
+		return ErrFanOutOff
+	}
+	return nil
 }
 
 // createTask stores a create-task in project, which the routing

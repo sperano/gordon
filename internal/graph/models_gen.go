@@ -331,20 +331,22 @@ func (e CostStatus) MarshalJSON() ([]byte, error) {
 	return buf.Bytes(), nil
 }
 
-// Who answers a sendMessage: ASK is the project's warm ask-lane Session.
+// Who answers a sendMessage: ASK is the project's warm ask-lane Session; FAN_OUT asks every ask Session of the project side by side (its ask session and fan-out sessions, at most 4), each reply in the transcript under its agent, and is refused on a project with fewer than two.
 type MessageMode string
 
 const (
-	MessageModeAsk MessageMode = "ASK"
+	MessageModeAsk    MessageMode = "ASK"
+	MessageModeFanOut MessageMode = "FAN_OUT"
 )
 
 var AllMessageMode = []MessageMode{
 	MessageModeAsk,
+	MessageModeFanOut,
 }
 
 func (e MessageMode) IsValid() bool {
 	switch e {
-	case MessageModeAsk:
+	case MessageModeAsk, MessageModeFanOut:
 		return true
 	}
 	return false

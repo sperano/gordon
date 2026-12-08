@@ -1245,6 +1245,7 @@ action belongs to, if any, does the rest from the update it causes
 | `run-steps` | the next post-merge step's runner Task (the first, or a failed one again as its next attempt) | the post-merge steps family runs the rest (see "Post-merge steps") |
 | `retract` | the task's queued messages taken back: each follow-up still waiting for its Task (only the one answering the Vikunja comment `comment`, when given) finished under the admission lock, its submission cancelled; one whose Task was created meanwhile is left running. When the retraction leaves no run of the task answering it (none unfinished, and no finished run whose Task Kelos still runs), the row goes from `running` to `waiting_on_you`, decided after the admission lock is released, on the task's locked row; refused with `nothing-queued` when nothing is queued | — |
 | `ask` | the owner's `text` posted to the project's warm Session (see "Ask lane"); refused with `ask-lane-off` when the project has no `ask_session` | the Session's reply joins the transcript when its turn ends |
+| `fan-out` | the owner's `text` posted to every ask Session of the project side by side: its `ask_session` and each `fan_out_sessions` entry (see "Ask lane"), one `ask-session` action each; refused with `fan-out-off` when the project has fewer than two (the web app's `sendMessage(mode: FAN_OUT)` refuses it before storing it) | each Session's reply joins the transcript under its agent when its turn ends |
 | `comment` (agents only) | the agent's reply posted by `vikunja_service_user` (see "Agent MCP server") | — |
 | `create-subtask` (agents only) | a task created in the task's project, then related as its subtask | the task sync adds its row |
 | `create-task` (web app only) | a task created by `vikunja_service_user` in the named project, titled and described as asked, its description ending in its mark (`gordon:task=<Vikunja project id>/<key>`, by which a retry finds it instead of creating another); refused with `project-not-configured` for a project the routing file does not name. A command on a project, not a task: inbox kind `command/project`, delivery `command/project/<project>/<key>`, no project scope | the task sync adds its row |
@@ -1259,7 +1260,7 @@ ops, aws-apply or ansible-apply start only starts on its owner's own
 move), `no-live-agent`, `pr-open`,
 `no-open-pull-request`, `pull-request-closed`, `draft`,
 `auto-merge-not-configured`, `post-merge-steps-off`, `no-pending-steps`,
-`waiting-for-argocd`, `nothing-queued`, `ask-lane-off`, and the duplicates `run-active`, `run-exists`,
+`waiting-for-argocd`, `nothing-queued`, `ask-lane-off`, `fan-out-off`, and the duplicates `run-active`, `run-exists`,
 `auto-merge-set`, `relation-set` and `flag-set`. A start that dispatched is the
 decision's `dispatch`, one waiting for its blockers `act` with reason
 `blocked`; a cancel that dropped a waiting start is `act` with reason
@@ -1452,6 +1453,28 @@ Workspace, PVC, idle policy) is deployed with Kelos, not by Gordon: its
 it should set no `deleteAfterSeconds` (a deleted Session is not
 recreated: its asks are retried and then dead-lettered, `session <name>
 not found`).
+
+A `fan-out` asks the same text of several agents at once. It needs one
+warm Session per agent: the project's `ask_session` and further ones in
+`fan_out_sessions`, each its own Session on its own variant (at most 4
+Sessions in all, `profile.MaxFanOutSessions`; a repeated name or variant,
+or `fan_out_sessions` without `ask_session`, is refused at start):
+
+```json
+{"name": "gordon", "ask_session": {"name": "ask-gordon", "variant": "claude-opus"},
+ "fan_out_sessions": [{"name": "ask-gordon-gpt", "variant": "gpt-sol"}]}
+```
+
+Each fan-out Session is deployed with Kelos like the ask session (its
+own `kelos.dev` Session in `kelos-agents`, worker on that variant's
+agent image and credentials, Workspace, PVC, idle policy); Gordon needs
+no other permission. An `ask` still goes to `ask_session` alone, and a
+project without `fan_out_sessions` refuses fan-outs, so a configuration
+without them is unchanged. Each Session's ask is its own action (target
+`kelos-session/kelos-agents/<session>`, the same value), under its own
+Session's lock, and its reply its own transcript entry (key
+`ask/<session>/<value>`, author the Session's variant). The asks go to
+the Sessions, never to the task's agent run.
 
 The ask is an `ask-session` action on target
 `kelos-session/kelos-agents/<session>` (its own provider limit, so it

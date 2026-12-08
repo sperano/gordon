@@ -69,9 +69,10 @@ enum RelationKind {
   RELATED
 }
 
-"Who answers a sendMessage: ASK is the project's warm ask-lane Session."
+"Who answers a sendMessage: ASK is the project's warm ask-lane Session; FAN_OUT asks every ask Session of the project side by side (its ask session and fan-out sessions, at most 4), each reply in the transcript under its agent, and is refused on a project with fewer than two."
 enum MessageMode {
   ASK
+  FAN_OUT
 }
 
 "A stored command: its outcome lands in the task's status and transcript."
