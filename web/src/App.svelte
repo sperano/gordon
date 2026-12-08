@@ -16,6 +16,7 @@
 	import { newTaskApi } from './lib/newtask';
 	import { loadParent } from './lib/parent';
 	import { routeOf } from './lib/route';
+	import { sendDecision } from './lib/subtasks';
 	import type { OpenSource } from './lib/taskstream';
 	import { loadRunEvents, loadSide, loadThread } from './lib/thread';
 
@@ -112,7 +113,13 @@
 					{openSource}
 				/>
 			{:else if route.page === 'graph'}
-				<ParentPage id={route.id} load={(id) => loadParent(fetchFn, id)} {now} />
+				<ParentPage
+					id={route.id}
+					load={(id) => loadParent(fetchFn, id)}
+					decide={(decision, id, key, proposals) => sendDecision(fetchFn, decision, id, key, proposals)}
+					{newKey}
+					{now}
+				/>
 			{:else if route.page === 'history'}
 				<HistoryPage id={route.id} load={(id) => loadThread(fetchFn, id)} {now} />
 			{:else if route.page === 'cost'}

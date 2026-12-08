@@ -4,9 +4,13 @@
 // parallel.
 import { graphql, type Fetch } from './api';
 import { sanitize, type HtmlNode } from './html';
+import { AGENT_SUBTASKS_FIELDS, type AgentSubtasks } from './subtasks';
 import type { Entry, TaskStatus, TaskSummary } from './thread';
 
 export const PARENT_QUERY = `query Parent($id: ID!) {
+  task(id: $id) {
+    ${AGENT_SUBTASKS_FIELDS}
+  }
   taskGraph(id: $id) {
     task { ...GraphTask }
     subtasks { ...GraphTask }
@@ -34,7 +38,7 @@ export interface TaskMessage {
 }
 
 /** A subtask's state as the scheduler sees it from the ledger. */
-export type ScheduleState = 'FINISHED' | 'IN_FLIGHT' | 'BLOCKED' | 'CYCLE' | 'READY';
+export type ScheduleState = 'FINISHED' | 'IN_FLIGHT' | 'BLOCKED' | 'CYCLE' | 'READY' | 'PROPOSED';
 
 export interface ScheduleNode {
 	task: string;
@@ -69,6 +73,8 @@ export interface TaskGraph {
 	edges: GraphEdge[];
 	lastMessages: TaskMessage[];
 	schedule: ChainSchedule;
+	/** The subtasks the task's agent created and the wake it waits for. */
+	agentSubtasks?: AgentSubtasks;
 }
 
 const SCHEDULE_LABELS: Record<ScheduleState, string> = {
@@ -76,7 +82,8 @@ const SCHEDULE_LABELS: Record<ScheduleState, string> = {
 	IN_FLIGHT: 'In flight',
 	BLOCKED: 'Blocked',
 	CYCLE: 'On a cycle',
-	READY: 'Ready'
+	READY: 'Ready',
+	PROPOSED: 'Proposed: waits for your go'
 };
 
 export function scheduleLabel(state: ScheduleState): string {
@@ -97,7 +104,15 @@ export function scheduleText(s: ChainSchedule): string {
 
 /** Reads task id's graph; null when there is no such task. */
 export async function loadParent(fetchFn: Fetch, id: string): Promise<TaskGraph | null> {
-	return (await graphql<{ taskGraph: TaskGraph | null }>(fetchFn, PARENT_QUERY, { id })).taskGraph;
+	const data = await graphql<{ task: { agentSubtasks: AgentSubtasks } | null; taskGraph: TaskGraph | null }>(
+		fetchFn,
+		PARENT_QUERY,
+		{ id }
+	);
+	if (!data.taskGraph) {
+		return null;
+	}
+	return { ...data.taskGraph, agentSubtasks: data.task?.agentSubtasks };
 }
 
 /** The parent page of a task (the app's route; see route.ts). */

@@ -5,6 +5,7 @@
 	import { onMount } from 'svelte';
 	import ChildCard from './ChildCard.svelte';
 	import DependencyGraph from './DependencyGraph.svelte';
+	import ProposalsPanel from './ProposalsPanel.svelte';
 	import StatusBadge from './StatusBadge.svelte';
 	import { APP_TITLE } from './inbox';
 	import {
@@ -16,6 +17,7 @@
 		scheduleText,
 		type TaskGraph
 	} from './parent';
+	import { decisionMessage, type Decision, type DecisionReceipt } from './subtasks';
 	import { statusLabel, threadHref, type TaskSummary } from './thread';
 
 	interface Props {
@@ -25,9 +27,14 @@
 		/** The clock the ages are measured against, read at each refresh. */
 		now: () => number;
 		refreshMs?: number;
+		/** Sends the owner's decision on the task's proposals (sendDecision bound to fetch). */
+		decide?: (decision: Decision, id: string, key: string, proposals: string[]) => Promise<DecisionReceipt>;
+		/** A fresh idempotency key for each decision. */
+		newKey?: () => string;
 	}
 
-	let { id, load, now, refreshMs = REFRESH_MS }: Props = $props();
+	let { id, load, now, refreshMs = REFRESH_MS, decide, newKey = () => crypto.randomUUID() }: Props = $props();
+	let deciding = $state(false);
 
 	let graph = $state<TaskGraph | null | undefined>();
 	let error = $state<string | undefined>();
@@ -62,6 +69,28 @@
 			readAt = now();
 			reading = false;
 		}
+	}
+
+	/** Sends the owner's go or no-go, then reads the graph again once it
+	 * is stored: the worker decides it from the fresh proposals, each
+	 * exactly once. */
+	async function ondecide(decision: Decision, proposals: string[]) {
+		if (!decide || deciding) {
+			return;
+		}
+		deciding = true;
+		try {
+			const receipt = await decide(decision, id, newKey(), proposals);
+			notice = decisionMessage(decision, proposals.length, receipt.duplicate);
+			error = undefined;
+		} catch (e) {
+			notice = undefined;
+			error = `Could not send the decision: ${e instanceof Error ? e.message : String(e)}`;
+			return;
+		} finally {
+			deciding = false;
+		}
+		await refresh();
 	}
 
 	function onpropose(task: TaskSummary, blocker: TaskSummary) {
@@ -111,6 +140,9 @@
 		</header>
 		{#if notice}
 			<p class="notice" role="status">{notice}</p>
+		{/if}
+		{#if graph.agentSubtasks && graph.agentSubtasks.proposals.length > 0}
+			<ProposalsPanel subtasks={graph.agentSubtasks} {ondecide} busy={deciding || !decide} />
 		{/if}
 		{#if graph.subtasks.length === 0}
 			<section class="surface"><p class="hint">No subtask: nothing to draw.</p></section>
