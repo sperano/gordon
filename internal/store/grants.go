@@ -68,9 +68,9 @@ var workerUpdates = map[string]string{
 	// A proposal is decided and linked once, or failed with why; its
 	// parent, key, batch, title, mode and blockers are fixed.
 	"agent_subtasks": "state, subtask, decided_by, decided_at, failure",
-	// A wake gains members and requests while pending, then fires; its
-	// parent is fixed.
-	"subtask_wakes": "state, members, requests, results, updated_at, fired_at",
+	// A wake gains members and requests while pending (the backstop
+	// marks its tries), then fires or is cancelled; its parent is fixed.
+	"subtask_wakes": "state, members, requests, results, updated_at, fired_at, tried_at",
 	// project_settings has no entry: the worker seeds and reads them, the
 	// receiver's /v2/ API edits them. task_pull_requests and
 	// transcript_entries have none either: a link and an entry are fixed

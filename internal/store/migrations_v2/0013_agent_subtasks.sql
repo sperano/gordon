@@ -37,21 +37,40 @@ CREATE INDEX agent_subtasks_parent ON agent_subtasks (parent, id);
 -- parent) is settled, the wake fires, once: its results are recorded and
 -- Gordon's own wake command queued, whose decision starts the parent's
 -- next run. One pending wake per task: a later request joins it.
--- requests are the command keys that asked, each once. A wake fires
--- whatever its task became meanwhile: the wake command's decision starts
--- no run of a task the owner closed or put back in the backlog.
+-- requests are the command keys that asked, each once. A pending wake is
+-- cancelled (terminal, nothing queued, no run) when its task is closed
+-- or put back in the backlog (subtask_wake_cancel). tried_at is the
+-- reconciler's last try of a pending wake: its backstop tries the least
+-- recently tried first.
 CREATE TABLE subtask_wakes (
     id         bigint      GENERATED ALWAYS AS IDENTITY PRIMARY KEY,
     parent     bigint      NOT NULL CHECK (parent > 0),
-    state      text        NOT NULL CHECK (state IN ('pending', 'fired')),
+    state      text        NOT NULL CHECK (state IN ('pending', 'fired', 'cancelled')),
     members    bigint[]    NOT NULL CHECK (cardinality(members) > 0),
     requests   text[]      NOT NULL CHECK (cardinality(requests) > 0),
     results    jsonb,
     created_at timestamptz NOT NULL DEFAULT now(),
     updated_at timestamptz NOT NULL DEFAULT now(),
     fired_at   timestamptz,
+    tried_at   timestamptz,
     CHECK ((state = 'fired') = (results IS NOT NULL AND fired_at IS NOT NULL))
 );
 
 CREATE UNIQUE INDEX subtask_wakes_pending ON subtask_wakes (parent) WHERE state = 'pending';
 CREATE INDEX subtask_wakes_parent ON subtask_wakes (parent, id);
+CREATE INDEX subtask_wakes_backstop ON subtask_wakes (tried_at NULLS FIRST, id) WHERE state = 'pending';
+
+-- A task closed (done, won't do) or put back in the backlog (cancelled,
+-- paused) cancels its pending wake: the row is written first, then the
+-- wake locked, the order every path takes (internal/store/subtask_wakes.go).
+CREATE FUNCTION subtask_wake_cancel() RETURNS trigger LANGUAGE plpgsql AS $$
+BEGIN
+    UPDATE subtask_wakes SET state = 'cancelled', updated_at = now()
+    WHERE parent = NEW.vikunja_id AND state = 'pending';
+    RETURN NULL;
+END $$;
+
+CREATE TRIGGER subtask_wake_cancel AFTER UPDATE OF status ON tasks
+    FOR EACH ROW WHEN (OLD.status IS DISTINCT FROM NEW.status
+        AND NEW.status IN ('done', 'wont_do', 'backlog'))
+    EXECUTE FUNCTION subtask_wake_cancel();

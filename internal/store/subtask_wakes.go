@@ -230,12 +230,15 @@ func fireWakesOf(ctx context.Context, tx pgx.Tx, tasks []int64) error {
 	return nil
 }
 
-// FirePendingWakes tries every pending wake, at most limit, each in its
-// own transaction: the backstop of the writes that try them (a write
-// path this misses, or one that failed after its own commit). It
-// returns how many fired.
+// FirePendingWakes tries the pending wakes, at most limit, the least
+// recently tried first, each in its own transaction that records the
+// try (tried_at): the backstop of the writes that try them (a write path
+// this misses, or one that failed after its own commit). Past limit
+// pending wakes, successive passes cycle through them all: wakes that
+// stay pending cannot starve the others. It returns how many fired.
 func (s *Store) FirePendingWakes(ctx context.Context, limit int) (int, error) {
-	rows, err := s.pool.Query(ctx, `SELECT id FROM subtask_wakes WHERE state = 'pending' ORDER BY id LIMIT $1`, limit)
+	rows, err := s.pool.Query(ctx, `SELECT id FROM subtask_wakes WHERE state = 'pending'
+		ORDER BY tried_at NULLS FIRST, id LIMIT $1`, limit)
 	if err != nil {
 		return 0, err
 	}
@@ -245,18 +248,30 @@ func (s *Store) FirePendingWakes(ctx context.Context, limit int) (int, error) {
 	}
 	fired := 0
 	for _, w := range wakes {
-		err := pgx.BeginFunc(ctx, s.pool, func(tx pgx.Tx) error {
-			ok, err := fireWake(ctx, tx, w)
-			if ok {
-				fired++
-			}
-			return err
-		})
+		ok, err := s.tryWake(ctx, w)
 		if err != nil {
 			return fired, err
 		}
+		if ok {
+			fired++
+		}
 	}
 	return fired, nil
+}
+
+// tryWake is the backstop's try of one wake: fired, or still pending
+// and marked tried.
+func (s *Store) tryWake(ctx context.Context, wake int64) (bool, error) {
+	var fired bool
+	err := pgx.BeginFunc(ctx, s.pool, func(tx pgx.Tx) error {
+		var err error
+		if fired, err = fireWake(ctx, tx, wake); err != nil || fired {
+			return err
+		}
+		_, err = tx.Exec(ctx, `UPDATE subtask_wakes SET tried_at = now() WHERE id = $1 AND state = 'pending'`, wake)
+		return err
+	})
+	return fired && err == nil, err
 }
 
 // agentSubtasks reads a parent's agent subtasks, in creation order, with
