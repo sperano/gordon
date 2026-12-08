@@ -5,6 +5,7 @@ import (
 	"fmt"
 	"net/http"
 	"reflect"
+	"strconv"
 	"strings"
 	"testing"
 	"time"
@@ -26,7 +27,8 @@ func TestVikunjaAttachments(t *testing.T) {
 	if err != nil || !reflect.DeepEqual(got, want) {
 		t.Fatalf("Attachments = %+v, %v; want %+v", got, err, want)
 	}
-	if !reflect.DeepEqual(pages, []string{"1"}) || !reflect.DeepEqual(o.results, []string{"vikunja/ok"}) {
+	// The end is a page with nothing new, never a short page.
+	if !reflect.DeepEqual(pages, []string{"1", "2"}) || !reflect.DeepEqual(o.results, []string{"vikunja/ok", "vikunja/ok"}) {
 		t.Fatalf("pages %v, observed %v", pages, o.results)
 	}
 }
@@ -52,20 +54,84 @@ func TestVikunjaAttachmentsFollowsFullPages(t *testing.T) {
 	}
 }
 
-func TestVikunjaAttachmentsStopsAtThePageLimit(t *testing.T) {
+func TestVikunjaAttachmentsStopsAtTheCeiling(t *testing.T) {
 	reads := 0
 	c, _ := client(t, ProviderVikunja, func(w http.ResponseWriter, _ *http.Request) {
 		reads++
 		items := make([]string, TaskPageSize)
 		for i := range items {
-			items[i] = `{"id":1,"task_id":5}`
+			items[i] = fmt.Sprintf(`{"id":%d,"task_id":5}`, reads*TaskPageSize+i)
 		}
 		fmt.Fprint(w, "["+strings.Join(items, ",")+"]")
 	})
 	_, err := Vikunja{c}.Attachments(ctx, 5)
-	if ClassOf(err) != Invalid || reads != maxAttachmentPages ||
-		!strings.Contains(err.Error(), fmt.Sprintf("more than %d pages", maxAttachmentPages)) {
+	if ClassOf(err) != Invalid || reads != MaxAttachments/TaskPageSize+1 ||
+		!strings.Contains(err.Error(), fmt.Sprintf("more than %d", MaxAttachments)) {
 		t.Fatalf("err %v after %d reads", err, reads)
+	}
+}
+
+// attachmentServer serves task 5's attachments 1..n, pageSize a page (or
+// per_page), the order rotated by one at each read when unstable (as an
+// unordered query may), with the pagination header as Vikunja sets it.
+func attachmentServer(t *testing.T, n, pageSize int, unstable bool) (*Client, *int) {
+	t.Helper()
+	reads := 0
+	c, _ := client(t, ProviderVikunja, func(w http.ResponseWriter, r *http.Request) {
+		size := pageSize
+		if pp, err := strconv.Atoi(r.URL.Query().Get("per_page")); err == nil {
+			size = pp
+		}
+		page, err := strconv.Atoi(r.URL.Query().Get("page"))
+		if err != nil {
+			t.Errorf("page %q", r.URL.Query().Get("page"))
+		}
+		ids := make([]int, n)
+		for i := range ids {
+			ids[i] = i + 1
+			if unstable {
+				ids[i] = (i+reads)%n + 1
+			}
+		}
+		reads++
+		w.Header().Set("x-pagination-total-pages", strconv.Itoa((n+size-1)/size))
+		var items []string
+		for i := (page - 1) * size; i < page*size && i < n; i++ {
+			items = append(items, fmt.Sprintf(`{"id":%d,"task_id":5}`, ids[i]))
+		}
+		fmt.Fprint(w, "["+strings.Join(items, ",")+"]")
+	})
+	return c, &reads
+}
+
+// TestVikunjaAttachmentsWithASmallServerPage: a server page size below
+// TaskPageSize loses nothing (a short page is no end).
+func TestVikunjaAttachmentsWithASmallServerPage(t *testing.T) {
+	const n, pageSize = 45, 20
+	c, _ := attachmentServer(t, n, pageSize, false)
+	got, err := Vikunja{c}.Attachments(ctx, 5)
+	if err != nil || len(got) != n {
+		t.Fatalf("Attachments = %d, %v; want %d", len(got), err, n)
+	}
+}
+
+// TestVikunjaAttachmentCount: the count is the page count of a listing
+// one a page, whatever the order; absent without the header.
+func TestVikunjaAttachmentCount(t *testing.T) {
+	c, _ := attachmentServer(t, 45, 20, true)
+	if n, ok, err := (Vikunja{c}).AttachmentCount(ctx, 5); n != 45 || !ok || err != nil {
+		t.Fatalf("AttachmentCount = %d, %v, %v", n, ok, err)
+	}
+	bare, _ := client(t, ProviderVikunja, func(w http.ResponseWriter, _ *http.Request) { fmt.Fprint(w, `[]`) })
+	if n, ok, err := (Vikunja{bare}).AttachmentCount(ctx, 5); ok || err != nil || n != 0 {
+		t.Fatalf("without the header = %d, %v, %v", n, ok, err)
+	}
+	bad, _ := client(t, ProviderVikunja, func(w http.ResponseWriter, _ *http.Request) {
+		w.Header().Set("x-pagination-total-pages", "x")
+		fmt.Fprint(w, `[]`)
+	})
+	if _, _, err := (Vikunja{bad}).AttachmentCount(ctx, 5); ClassOf(err) != Invalid {
+		t.Fatalf("a bad header: %v", err)
 	}
 }
 

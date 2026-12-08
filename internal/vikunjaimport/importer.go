@@ -64,6 +64,7 @@ type Vikunja interface {
 	ImportTask(ctx context.Context, id int64) (upstream.ImportTask, error)
 	ImportComments(ctx context.Context, id int64) ([]event.TaskComment, error)
 	Attachments(ctx context.Context, task int64) ([]upstream.Attachment, error)
+	AttachmentCount(ctx context.Context, task int64) (int, bool, error)
 	StreamAttachment(ctx context.Context, task, id int64, read func(io.Reader, string) error) error
 }
 

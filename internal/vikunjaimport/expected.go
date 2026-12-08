@@ -21,6 +21,8 @@ type input struct {
 	it       upstream.ImportTask
 	comments []event.TaskComment
 	atts     []upstream.Attachment
+	// attDoubt is a doubt about the attachment listing, "" for none.
+	attDoubt string
 }
 
 // expected is what Gordon should hold of in's task, its bodies'

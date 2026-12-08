@@ -1357,6 +1357,16 @@ logs go to stderr.
   Vikunja's project listing did not name) is a doubt unless the owner
   names it with `--empty-archived-project=<id>` after checking it in
   Vikunja. Every doubt fails a write and a verify (non-zero).
+- **Attachment listing**: a task's attachments are listed page by page
+  until an empty page or one with nothing new (never a short page: the
+  server's page size may be under 50), each once. Vikunja orders those
+  pages by nothing, so a listing can miss one: the import also reads
+  Vikunja's count (the `x-pagination-total-pages` header of a listing
+  one a page) and lists again, merging, up to 3 times until the count is
+  met; without the header it lists again until two listings agree. A
+  count never met, or listings that never agree, is a doubt (`listing:`):
+  it fails a write and a verify. (Without the header, a miss every
+  listing repeats cannot be seen.)
 - **Attachments**: the metadata of each (`task_attachments`: name, type,
   size, time, author, the Vikunja path it was read from), and its content
   streamed into 1 MiB chunks (`task_attachment_chunks`, stored

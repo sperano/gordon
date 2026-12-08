@@ -37,6 +37,14 @@ type fakeVikunja struct {
 	onRead func(id int64)
 	// fields are task fields Gordon does not model, in the task object.
 	fields map[int64]map[string]any
+	// missing makes the next n listings of a task's attachments miss its
+	// last one, as unordered pages can; noCount drops Vikunja's count
+	// header.
+	missing map[int64]int
+	noCount bool
+	// rotating makes each listing of a task's attachments miss another
+	// one, in turn.
+	rotating map[int64]int
 	// descriptions are project descriptions, in the project objects.
 	descriptions map[int64]string
 	// single are fields only a single task's read has (Vikunja's
@@ -51,7 +59,8 @@ func newFake() *fakeVikunja {
 	return &fakeVikunja{tasks: map[int64]upstream.ImportTask{}, comments: map[int64][]event.TaskComment{},
 		atts: map[int64][]upstream.Attachment{}, content: map[int64][]byte{}, transient: map[string]int{},
 		gone: map[int64]bool{}, unlisted: map[int64]bool{},
-		fields: map[int64]map[string]any{}, descriptions: map[int64]string{}}
+		fields: map[int64]map[string]any{}, descriptions: map[int64]string{}, missing: map[int64]int{},
+		rotating: map[int64]int{}}
 }
 
 // task adds a task of project p.
@@ -244,7 +253,27 @@ func (f *fakeVikunja) ImportComments(_ context.Context, id int64) ([]event.TaskC
 func (f *fakeVikunja) Attachments(_ context.Context, task int64) ([]upstream.Attachment, error) {
 	f.mu.Lock()
 	defer f.mu.Unlock()
-	return slices.Clone(f.atts[task]), nil
+	out := slices.Clone(f.atts[task])
+	if n, ok := f.rotating[task]; ok && len(out) > 0 {
+		f.rotating[task]++
+		return slices.Delete(out, n%len(out), n%len(out)+1), nil
+	}
+	if f.missing[task] > 0 && len(out) > 0 {
+		f.missing[task]--
+		out = out[:len(out)-1]
+	}
+	return out, nil
+}
+
+// AttachmentCount is Vikunja's count of a task's attachments, unless
+// noCount.
+func (f *fakeVikunja) AttachmentCount(_ context.Context, task int64) (int, bool, error) {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	if f.noCount {
+		return 0, false, nil
+	}
+	return len(f.atts[task]), true, nil
 }
 
 func (f *fakeVikunja) StreamAttachment(_ context.Context, _, id int64, read func(io.Reader, string) error) error {

@@ -313,3 +313,44 @@ func TestProjectAndCommentEditsAreKept(t *testing.T) {
 		t.Fatal("the project's new description was not kept")
 	}
 }
+
+// TestAttachmentListingIsChecked: a listing that misses an attachment
+// (unordered pages) is listed again until it meets Vikunja's count, or,
+// without a count, until two listings agree; one that never does is a
+// doubt that fails the run.
+func TestAttachmentListingIsChecked(t *testing.T) {
+	for _, c := range []struct {
+		name     string
+		noCount  bool
+		misses   int
+		rotating bool
+		doubt    string
+	}{
+		{"count met after a relist", false, 1, false, ""},
+		{"count met by merging unstable listings", false, 0, true, ""},
+		{"no count, listings agree", true, 1, false, ""},
+		{"count never met", false, attachmentRelists + 1, false, "task 1: attachments: 1 listed, Vikunja counts 2"},
+		{"no count, listings never agree", true, 0, true, "task 1: attachments: no count, and 4 listings never agreed"},
+	} {
+		t.Run(c.name, func(t *testing.T) {
+			s, dbURL := storetest.Open(t)
+			fake := world()
+			fake.attach(1, 12, "text/plain", []byte("second"))
+			fake.noCount, fake.missing[1] = c.noCount, c.misses
+			if c.rotating {
+				fake.rotating[1] = 1
+			}
+			rep := run(t, testImporter(t, s, fake), Options{Write: true})
+			alpha := projectOf(t, rep, "alpha")
+			if c.doubt == "" {
+				if len(alpha.Listing) != 0 || count(t, dbURL, `SELECT count(*) FROM task_attachments WHERE vikunja_id = 12`) != 1 {
+					t.Fatalf("listing %v; want attachment 12 imported", alpha.Listing)
+				}
+				return
+			}
+			if !slices.Equal(alpha.Listing, []string{c.doubt}) || rep.Problems() == 0 {
+				t.Fatalf("listing %v, want %q", alpha.Listing, c.doubt)
+			}
+		})
+	}
+}

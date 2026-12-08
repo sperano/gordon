@@ -72,8 +72,7 @@ func (r *taskRun) read(ctx context.Context, p *project, it upstream.ImportTask) 
 	if err != nil {
 		return in, fmt.Errorf("comments: %w", err)
 	}
-	err = r.im.Retry.do(ctx, func() (err error) { in.atts, err = r.im.Vikunja.Attachments(ctx, id); return err })
-	if err != nil {
+	if in.atts, in.attDoubt, err = r.listAttachments(ctx, id); err != nil {
 		return in, fmt.Errorf("attachments: %w", err)
 	}
 	return in, nil
@@ -220,6 +219,7 @@ func (d *diff) addTo(p *ProjectReport) {
 	}
 	p.MissingContent = append(p.MissingContent, t.MissingContent...)
 	p.Held = append(p.Held, t.Held...)
+	p.Listing = append(p.Listing, t.Listing...)
 	p.OwnerUnarchived += t.OwnerUnarchived
 	p.NULStripped += t.NULStripped
 	p.Retry += t.Retry

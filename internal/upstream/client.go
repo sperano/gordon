@@ -175,6 +175,22 @@ func (c *Client) getCapped(ctx context.Context, path string, query url.Values, o
 	return nil
 }
 
+// getHeader is get (no validation) that also returns the response's
+// header name, "" when absent.
+func (c *Client) getHeader(ctx context.Context, path string, query url.Values, out any, name string) (string, error) {
+	var value string
+	body, status, start, err := c.fetchWith(ctx, path, query, "application/json", MaxResponseBytes,
+		func(resp *http.Response) { value = resp.Header.Get(name) })
+	if err != nil {
+		return "", err
+	}
+	if err := json.Unmarshal(body, out); err != nil {
+		return "", c.fail(path, Invalid, status, err, time.Since(start))
+	}
+	c.observe(ResultOK, time.Since(start))
+	return value, nil
+}
+
 // getRaw reads path's body as it is, capped at limit bytes (at most
 // MaxResponseBytes), with the response's Content-Type.
 func (c *Client) getRaw(ctx context.Context, path string, limit int) ([]byte, string, error) {

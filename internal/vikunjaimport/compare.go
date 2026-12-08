@@ -52,6 +52,9 @@ func (r *taskRun) compare(ctx context.Context, in input) (*diff, error) {
 	d.entries(st)
 	r.relations(d, in, st)
 	d.attachments(in, r.opts.MaxAttachmentBytes)
+	if in.attDoubt != "" {
+		d.rep.Listing = append(d.rep.Listing, in.attDoubt)
+	}
 	if err := r.conflicts(ctx, d, in); err != nil {
 		return nil, err
 	}
