@@ -249,6 +249,98 @@ func TestAPITokenNamesAreUniqueAmongLiveTokens(t *testing.T) {
 	}
 }
 
+// TestAPITokenMintWaitsForAConcurrentMintOfTheName: a mint whose name a
+// concurrent mint holds the owner's lock for, and inserts without having
+// committed yet, waits for it and is refused once it commits. Without
+// the lock its check would see no row and both would insert.
+func TestAPITokenMintWaitsForAConcurrentMintOfTheName(t *testing.T) {
+	_, web, dbURL := webStore(t)
+	holder, err := pgx.Connect(ctx, dbURL)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer holder.Close(ctx)
+	tx, err := holder.Begin(ctx)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer tx.Rollback(ctx) //nolint:errcheck // committed below
+	if _, err := tx.Exec(ctx, "SELECT pg_advisory_xact_lock(hashtextextended($1, 0))",
+		store.APITokenNameLockPrefix+tokenOwner); err != nil {
+		t.Fatal(err)
+	}
+	held, err := apitoken.New()
+	if err != nil {
+		t.Fatal(err)
+	}
+	var heldID int64
+	if err := tx.QueryRow(ctx, `INSERT INTO api_tokens (owner, name, token_hash, expires_at)
+		VALUES ($1, 'laptop', $2, now() + interval '1 day') RETURNING id`, tokenOwner, held.Hash).Scan(&heldID); err != nil {
+		t.Fatal(err)
+	}
+	tok, err := apitoken.New()
+	if err != nil {
+		t.Fatal(err)
+	}
+	minted := make(chan error, 1)
+	go func() {
+		_, err := web.MintAPIToken(ctx, tokenOwner, "laptop", tok.Hash, apitoken.DefaultLifetime)
+		minted <- err
+	}()
+	waitForLockedSession(t, dbURL, minted)
+	if err := tx.Commit(ctx); err != nil {
+		t.Fatal(err)
+	}
+	if err := <-minted; !errors.Is(err, store.ErrAPITokenNameTaken) {
+		t.Fatalf("mint behind a concurrent laptop = %v, want ErrAPITokenNameTaken", err)
+	}
+	list, err := web.APITokens(ctx, tokenOwner, 10)
+	if err != nil || len(list) != 1 || list[0].ID != heldID {
+		t.Fatalf("APITokens = %+v, %v; want the concurrent laptop alone", list, err)
+	}
+}
+
+// concurrentMints is how many mints of one name TestAPITokenConcurrentMints
+// starts at once.
+const concurrentMints = 4
+
+// TestAPITokenConcurrentMintsOfANameStoreOne: of several mints of one
+// name started at once, one stores its token and every other is refused.
+func TestAPITokenConcurrentMintsOfANameStoreOne(t *testing.T) {
+	_, web, _ := webStore(t)
+	start := make(chan struct{})
+	errs := make(chan error, concurrentMints)
+	for range concurrentMints {
+		tok, err := apitoken.New()
+		if err != nil {
+			t.Fatal(err)
+		}
+		go func() {
+			<-start
+			_, err := web.MintAPIToken(ctx, tokenOwner, "laptop", tok.Hash, apitoken.DefaultLifetime)
+			errs <- err
+		}()
+	}
+	close(start)
+	stored, taken := 0, 0
+	for range concurrentMints {
+		switch err := <-errs; {
+		case err == nil:
+			stored++
+		case errors.Is(err, store.ErrAPITokenNameTaken):
+			taken++
+		default:
+			t.Errorf("concurrent mint = %v", err)
+		}
+	}
+	if stored != 1 || taken != concurrentMints-1 {
+		t.Fatalf("%d stored, %d refused; want 1 and %d", stored, taken, concurrentMints-1)
+	}
+	if list, err := web.APITokens(ctx, tokenOwner, 10); err != nil || len(list) != 1 || list[0].Name != "laptop" {
+		t.Fatalf("APITokens = %+v, %v; want one laptop", list, err)
+	}
+}
+
 // TestAnExpiredTokenFreesItsName: an expired token that was never
 // revoked no longer holds its name, and stays listed as ended.
 func TestAnExpiredTokenFreesItsName(t *testing.T) {

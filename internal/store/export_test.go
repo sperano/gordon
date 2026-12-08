@@ -55,3 +55,7 @@ func (s *Store) AcceptAgentCommandWithin(ctx context.Context, c event.Command, l
 // AgentCommandLockPrefix exposes the agent command lock key's prefix to
 // the external tests.
 const AgentCommandLockPrefix = agentCommandLockPrefix
+
+// APITokenNameLockPrefix exposes the mint's per-owner lock key prefix to
+// the external tests.
+const APITokenNameLockPrefix = apiTokenNameLockPrefix
