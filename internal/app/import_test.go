@@ -17,6 +17,7 @@ import (
 	"github.com/sperano/gordon/internal/profile"
 	"github.com/sperano/gordon/internal/store"
 	"github.com/sperano/gordon/internal/store/storetest"
+	"github.com/sperano/gordon/internal/vikunjaimport"
 	"github.com/sperano/gordon/internal/worker"
 )
 
@@ -145,5 +146,20 @@ func TestImportVikunjaUnarchive(t *testing.T) {
 	cfg.Flags.Unarchive = []int64{8}
 	if err := ImportVikunja(context.Background(), cfg, discardLog(), &out); !errors.Is(err, store.ErrNoTask) {
 		t.Fatalf("unarchive of no task = %v", err)
+	}
+}
+
+// TestVerifyWarningsRefuseHeldTasks: a verify with tasks left live
+// because at work fails naming --accept-held, which accepts them.
+func TestVerifyWarningsRefuseHeldTasks(t *testing.T) {
+	rep := vikunjaimport.Report{Projects: []*vikunjaimport.ProjectReport{
+		{Name: "alpha", Held: []string{"task 4: an open PR"}}}}
+	err := verifyWarnings(rep, config.ImportFlags{})
+	want := "vikunja import incomplete: 1 tasks left unarchived because at work (--accept-held accepts them)"
+	if !errors.Is(err, ErrImportIncomplete) || err.Error() != want {
+		t.Fatalf("held = %v, want %s", err, want)
+	}
+	if err := verifyWarnings(rep, config.ImportFlags{AcceptHeld: true}); err != nil {
+		t.Fatalf("accepted held = %v", err)
 	}
 }

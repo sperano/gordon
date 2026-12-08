@@ -175,6 +175,9 @@ func (im *Importer) Run(ctx context.Context, opts Options) (Report, error) {
 // projects lists the run's projects (the routed ones, then those Gordon
 // does not route, by Vikunja id) and their tasks.
 func (im *Importer) projects(ctx context.Context, opts Options, rep *Report) ([]*project, error) {
+	if err := im.checkProjectNames(opts.Projects); err != nil {
+		return nil, err
+	}
 	var all []upstream.Project
 	err := im.Retry.do(ctx, func() (err error) { all, err = im.Vikunja.Projects(ctx); return err })
 	if err != nil {
@@ -201,6 +204,17 @@ func (im *Importer) projects(ctx context.Context, opts Options, rep *Report) ([]
 		im.crossCheck(ctx, p, opts)
 	}
 	return out, nil
+}
+
+// checkProjectNames refuses a --project name the configuration does not
+// route: the run would import nothing of it and verify clean.
+func (im *Importer) checkProjectNames(names []string) error {
+	for _, n := range names {
+		if !slices.ContainsFunc(im.Config.Projects, func(c profile.Project) bool { return c.Name == n }) {
+			return fmt.Errorf("--project %q: no routed project has that name", n)
+		}
+	}
+	return nil
 }
 
 // unrouted are the projects of all the configuration does not route,

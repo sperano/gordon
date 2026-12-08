@@ -89,8 +89,16 @@ func ParseImportFlags(args []string, defaultMaxBytes int64) (ImportFlags, error)
 	if f.MaxAttachmentBytes <= 0 {
 		return f, errors.New("--max-attachment-bytes must be positive")
 	}
-	if len(f.Unarchive) > 0 && (f.Write || f.Verify) {
-		return f, errors.New("--unarchive runs alone: no --write or --verify")
+	if len(f.Unarchive) > 0 {
+		var other []string
+		fs.Visit(func(fl *flag.Flag) {
+			if fl.Name != "unarchive" {
+				other = append(other, "--"+fl.Name)
+			}
+		})
+		if len(other) > 0 {
+			return f, fmt.Errorf("--unarchive runs alone: no %s", strings.Join(other, ", "))
+		}
 	}
 	return f, nil
 }

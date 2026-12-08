@@ -60,7 +60,6 @@ func TestImportRefusesBadFlags(t *testing.T) {
 	for _, args := range [][]string{
 		{"--unrouted=drop"}, {"--max-attachment-bytes=0"}, {"--project="}, {"extra"}, {"--nope"},
 		{"--empty-archived-project=-1"}, {"--empty-archived-project=x"}, {"--unarchive=0"},
-		{"--unarchive=5", "--write"}, {"--unarchive=5", "--verify"},
 	} {
 		if _, err := ParseImportFlags(args, testMaxAttachment); err == nil {
 			t.Errorf("%v accepted", args)
@@ -75,6 +74,35 @@ func TestImportRequiresTheVikunjaReader(t *testing.T) {
 	_, err := LoadImport(envOf(env), nil, testMaxAttachment)
 	if err == nil || !strings.Contains(err.Error(), "GORDON_VIKUNJA_URL") ||
 		!strings.Contains(err.Error(), "GORDON_VIKUNJA_TOKEN_FILE") {
+		t.Fatalf("err = %v", err)
+	}
+}
+
+func TestImportUnarchiveRunsAlone(t *testing.T) {
+	for _, c := range []struct {
+		args []string
+		want string
+	}{
+		{[]string{"--unarchive=5", "--write"}, "--unarchive runs alone: no --write"},
+		{[]string{"--verify", "--unarchive=5"}, "--unarchive runs alone: no --verify"},
+		{[]string{"--unarchive=5", "--project=a", "--accept-held"}, "--unarchive runs alone: no --accept-held, --project"},
+		{[]string{"--unarchive=5", "--unrouted=archive"}, "--unarchive runs alone: no --unrouted"},
+		{[]string{"--unarchive=5", "--empty-archived-project=3", "--accept-missing-attachments",
+			"--max-attachment-bytes=9"}, "--unarchive runs alone: no --accept-missing-attachments, " +
+			"--empty-archived-project, --max-attachment-bytes"},
+	} {
+		if _, err := ParseImportFlags(c.args, testMaxAttachment); err == nil || err.Error() != c.want {
+			t.Errorf("%v: %v, want %s", c.args, err, c.want)
+		}
+	}
+}
+
+func TestImportRefusesAnInvertedBackoff(t *testing.T) {
+	env := importEnv(t)
+	env["GORDON_RETRY_BASE"] = "1m"
+	env["GORDON_RETRY_MAX"] = "1s"
+	_, err := LoadImport(envOf(env), nil, testMaxAttachment)
+	if err == nil || !strings.Contains(err.Error(), "GORDON_RETRY_MAX 1s is below GORDON_RETRY_BASE 1m0s") {
 		t.Fatalf("err = %v", err)
 	}
 }

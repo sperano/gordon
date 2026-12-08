@@ -9,6 +9,9 @@ import (
 // MigrationLockKey exposes the advisory lock key to the external tests.
 const MigrationLockKey = migrationLockKey
 
+// GordonTables exposes the tables a role's grants are revoked on.
+var GordonTables = gordonTables
+
 // TaskPassLockKey exposes the task sync pass lock key to the external tests.
 const TaskPassLockKey = taskPassLockKey
 

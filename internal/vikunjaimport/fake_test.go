@@ -53,6 +53,8 @@ type fakeVikunja struct {
 	// unlisted are tasks a project's own listing leaves out (a listing
 	// that lost them, for the cross-check to find).
 	unlisted map[int64]bool
+	// projectReads counts the listings of the projects.
+	projectReads int
 }
 
 func newFake() *fakeVikunja {
@@ -144,6 +146,7 @@ func (f *fakeVikunja) fail(key string) error {
 
 // Projects lists the fake's projects, each with its object.
 func (f *fakeVikunja) Projects(context.Context) ([]upstream.Project, error) {
+	f.projectReads++
 	out := slices.Clone(f.projects)
 	for i, p := range out {
 		if p.Raw == nil {

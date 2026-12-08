@@ -1024,8 +1024,9 @@ entries by its Gordon id, in transcript order: the entries the import
 recorded older than every live entry (`historical`) first, by `at`
 (then id), then the others in recording order (id; `at` is the
 delivery's received time, so it can run backwards). The cursor `after`
-is an entry id; an id that is no entry of the task stands among the
-live entries:
+is an entry id; an id that is no entry at all stands among the live
+entries, and any entry's id (another task's too) stands where that
+entry reads:
 `{"task_id","vikunja_task_id","entries":[{"id","at","source","kind",
 "author","detail","ref","body"}],"next"}`, where an empty `author`,
 `detail`, `ref` or `body` is left out, at most `limit` (default 200, 1 to
@@ -1212,7 +1213,8 @@ server do not change.
   role's row policy (`gordon_web_commands_only`) refuses any other inbox
   row: an agent's command, a chain step, another key, header or kind.
 - **Imported tasks**: `Task.archived` and `TaskSummary.archived` (read
-  only: the worker refuses every command on it, see "Vikunja import"),
+  only: the worker refuses every command on it but a cancel of a live
+  run, see "Vikunja import"),
   `Task.description` (the description the import read; `null` before
   it), `Task.attachments` (`url` `/api/attachments/<id>` when the content
   is stored, else `missing` `too_large` or `not_found`) and
@@ -1224,11 +1226,12 @@ server do not change.
   JPEG, GIF or WebP is served inline under its type (a body's embedded
   image); anything else as `application/octet-stream` with
   `Content-Disposition: attachment`, whatever Vikunja called it (no SVG
-  inline). Every answer carries `Content-Security-Policy: default-src
-  'none'; sandbox` and `Cache-Control: private, max-age=86400, immutable`
-  (stored content never changes). 400 a bad id, 404 no stored content,
-  405 another method, 503 when the read fails or eight API requests are
-  in flight.
+  inline). A served attachment carries `Content-Security-Policy:
+  default-src 'none'; sandbox` and `Cache-Control: private,
+  max-age=86400, immutable` (stored content never changes). 400 a bad
+  id, 404 no stored content, 405 another method, 503 when the read fails
+  or eight API requests are in flight; these errors carry `Cache-Control:
+  no-store`.
 - **`GET /api/tasks/{id}/events`**: a `text/event-stream` of one task.
   It opens with `retry: 3000`, then `event: task` (the task's
   `TaskSummary`, as the schema names its fields), then each transcript
@@ -1307,9 +1310,9 @@ logs go to stderr.
   a task's creation entry keeps the description it was created with.
 - **Archived**: a task done in Vikunja is closed (done, or won't do with
   the `Won't Do` label) and archived (`tasks.archived_at`): read-only.
-  The worker refuses every command on an archived task (`task-archived`:
-  `/v2/` and web commands, agent MCP commands, one-word `/gordon`
-  comments), and a `set-relation`, added or removed, whose other task is
+  The worker refuses every command on an archived task but a `cancel`
+  of a run still live on it (below) (`task-archived`: `/v2/` and web
+  commands, agent MCP commands, one-word `/gordon` comments), and a `set-relation`, added or removed, whose other task is
   archived (Vikunja writes a relation on both tasks); a `create-task`
   names no task and takes no relation, so it is decided as before. A
   chain never starts an archived subtask. One whose row is closed (done

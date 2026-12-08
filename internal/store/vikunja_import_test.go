@@ -311,3 +311,37 @@ func TestCommandEntriesReadAfterTheImportedHistory(t *testing.T) {
 		t.Fatalf("RecentTranscript = %+v, %v; want the start", rt, err)
 	}
 }
+
+// TestImportClosingASubtaskAddsNoEventToItsParent: an imported closed
+// subtask (new, or an open row Vikunja closed) records no live "done" on
+// its parent's transcript; the sync closing one still does.
+func TestImportClosingASubtaskAddsNoEventToItsParent(t *testing.T) {
+	s, dbURL := storetest.Open(t)
+	importOrFail(t, s, imported(importParent, "<p>a</p>"))
+	closed := imported(importChild, "<p>b</p>")
+	closed.Close = store.StatusDone
+	importOrFail(t, s, closed)
+	if n := count(t, dbURL, `SELECT count(*) FROM transcript_entries WHERE kind = 'subtask_event'`); n != 0 {
+		t.Fatalf("%d subtask events after importing a closed subtask, want none", n)
+	}
+	const openChild = 203
+	open := imported(openChild, "<p>c</p>")
+	open.Relations = []store.TaskRelation{{Task: openChild, Kind: store.RelationParent, Other: importParent}}
+	importOrFail(t, s, open)
+	open.Close = store.StatusWontDo
+	importOrFail(t, s, open)
+	if n := count(t, dbURL, `SELECT count(*) FROM transcript_entries WHERE kind = 'subtask_event'`); n != 0 {
+		t.Fatalf("%d subtask events after the import closed an open subtask, want none", n)
+	}
+	const liveChild = 204
+	live := imported(liveChild, "<p>d</p>")
+	live.Relations = []store.TaskRelation{{Task: liveChild, Kind: store.RelationParent, Other: importParent}}
+	importOrFail(t, s, live)
+	if n, err := s.CloseTasks(ctx, []int64{liveChild}, store.StatusDone); err != nil || n != 1 {
+		t.Fatalf("CloseTasks = %d, %v", n, err)
+	}
+	if n := count(t, dbURL, `SELECT count(*) FROM transcript_entries WHERE kind = 'subtask_event'
+		AND vikunja_id = 201 AND detail = 'done' AND ref = '204'`); n != 1 {
+		t.Fatalf("%d subtask events after the sync closed a subtask, want 1", n)
+	}
+}

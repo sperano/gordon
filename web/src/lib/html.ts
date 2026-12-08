@@ -1,7 +1,8 @@
 // Vikunja's comment HTML, made safe to show: parsed in an inert document
 // (DOMParser runs no script and loads nothing) and rebuilt from an
-// allowlist of elements, keeping only http(s) and mailto links. The page
-// renders the result as elements, never as markup.
+// allowlist of elements, keeping only http(s) and mailto links, and the
+// images of and links to the copied attachments (/api/attachments/<id>,
+// same origin). The page renders the result as elements, never as markup.
 
 export type HtmlNode =
 	| { type: 'text'; text: string }
@@ -58,7 +59,7 @@ function element(el: Element, depth: number): HtmlNode[] {
 	const children = convert(el.childNodes, depth + 1);
 	if (tag === 'img') {
 		const alt = el.getAttribute('alt');
-		const src = el.getAttribute('src') ?? '';
+		const src = el.getAttribute('src')?.trim() ?? '';
 		if (ATTACHMENT_URL.test(src)) {
 			return [{ type: 'element', tag, src, alt: alt ?? '', children: [] }];
 		}
@@ -73,7 +74,7 @@ function element(el: Element, depth: number): HtmlNode[] {
 	}
 	if (tag === 'a') {
 		const href = el.getAttribute('href')?.trim() ?? '';
-		return SAFE_URL.test(href) || ATTACHMENT_URL.test(el.getAttribute('href') ?? '') ? [{ type: 'element', tag, href, children }] : children;
+		return SAFE_URL.test(href) || ATTACHMENT_URL.test(href) ? [{ type: 'element', tag, href, children }] : children;
 	}
 	return [{ type: 'element', tag, children }];
 }

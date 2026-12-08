@@ -35,9 +35,9 @@ const (
 	// ReasonRelationSet is a set-relation whose relation is already as
 	// asked.
 	ReasonRelationSet = "relation-set"
-	// ReasonTaskArchived refuses every command on an archived task: one
-	// the Vikunja import archived (closed, or of a project Gordon does not
-	// route), which is read-only.
+	// ReasonTaskArchived refuses every command on an archived task but a
+	// cancel of a run still live on it: one the Vikunja import archived
+	// (closed, or of a project Gordon does not route), which is read-only.
 	ReasonTaskArchived = "task-archived"
 )
 

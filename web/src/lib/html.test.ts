@@ -66,6 +66,15 @@ describe('sanitize', () => {
 		]);
 	});
 
+	it('keeps an attachment image or link whose URL has surrounding whitespace, trimmed', () => {
+		expect(sanitize('<img src=" /api/attachments/12\n" alt="shot">')).toEqual([
+			{ type: 'element', tag: 'img', src: '/api/attachments/12', alt: 'shot', children: [] }
+		]);
+		expect(sanitize('<a href=" /api/attachments/7 ">f</a>')).toEqual([
+			{ type: 'element', tag: 'a', href: '/api/attachments/7', children: [text('f')] }
+		]);
+	});
+
 	it.each([
 		'https://evil.example/a.png',
 		'javascript:alert(1)',
@@ -75,7 +84,7 @@ describe('sanitize', () => {
 		'/api/attachments/1?x=1',
 		'/api/attachments/abc',
 		'//evil/api/attachments/1',
-		'/api/attachments/1\n'
+		'/api/attachments/1\n2'
 	])('drops an image from %s (its alt stays as text) and a link to it', (src) => {
 		expect(sanitize(`<img src="${src}" alt="a">`)).toEqual([text('[a]')]);
 		expect(sanitize(`<img src="${src}">`)).toEqual([]);

@@ -40,7 +40,11 @@ func TestImportAlongsideTheTaskSync(t *testing.T) {
 		}
 	}
 	stop := make(chan struct{})
-	done := make(chan error)
+	done := make(chan error, 1)
+	// stopSync ends the loop and waits for it, on every exit path (a
+	// failed run included, before the store's cleanup).
+	stopSync := sync.OnceValue(func() error { close(stop); return <-done })
+	t.Cleanup(func() { _ = stopSync() })
 	go func() {
 		for {
 			select {
@@ -57,8 +61,7 @@ func TestImportAlongsideTheTaskSync(t *testing.T) {
 	}()
 	im := testImporter(t, s, fake)
 	run(t, im, Options{Write: true})
-	close(stop)
-	if err := <-done; err != nil {
+	if err := stopSync(); err != nil {
 		t.Fatalf("task sync: %v", err)
 	}
 	if len(overlapped) > 0 {
@@ -101,6 +104,7 @@ func TestEditsInVikunjaAreFollowed(t *testing.T) {
 	fake := world()
 	im := testImporter(t, s, fake)
 	run(t, im, Options{Write: true})
+	before := verifyClean(t, im, Options{})
 	fake.mu.Lock()
 	fake.comments[1][0].Body = "<p>first, edited</p>"
 	fake.mu.Unlock()
@@ -113,7 +117,13 @@ func TestEditsInVikunjaAreFollowed(t *testing.T) {
 		t.Fatalf("alpha %+v\nbeta %+v", alpha, beta)
 	}
 	run(t, im, Options{Write: true})
-	verifyClean(t, im, Options{})
+	after := verifyClean(t, im, Options{})
+	if projectOf(t, after, "alpha").BodyDigest() == projectOf(t, before, "alpha").BodyDigest() {
+		t.Fatal("alpha's body digest unchanged by an edited comment")
+	}
+	if projectOf(t, after, "beta").BodyDigest() != projectOf(t, before, "beta").BodyDigest() {
+		t.Fatal("beta's body digest changed with no body edited")
+	}
 	if n := count(t, dbURL, `SELECT count(*) FROM transcript_entries WHERE body = '<p>first, edited</p>'`); n != 1 {
 		t.Fatalf("%d edited comments, want 1", n)
 	}

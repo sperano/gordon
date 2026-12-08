@@ -14,8 +14,9 @@ import (
 // schema owner): one transaction per task, under the task sync's lock, so
 // a task is imported whole or not at all and the sync never interleaves.
 
-// importSetting marks the import's transactions: the subtask link trigger
-// records no event for the relations it writes (migration v2 0013).
+// importSetting marks the import's transactions: the subtask link and
+// status triggers record no event for the relations it writes and the
+// subtasks it closes (migration v2 0013).
 const importSetting = "gordon.import"
 
 // ImportedTask is what the import writes of one Vikunja task.
@@ -152,7 +153,7 @@ func importFields(ctx context.Context, tx pgx.Tx, t ImportedTask, archivedAt *ti
 
 // importEntries records entries on task's transcript under its
 // transcript lock: added, and updated (a recorded Vikunja entry whose body
-// differs).
+// or edit time differs).
 func importEntries(ctx context.Context, tx pgx.Tx, task int64, entries []ImportedEntry) (added, updated int, err error) {
 	if len(entries) == 0 {
 		return 0, 0, nil

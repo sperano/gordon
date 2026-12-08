@@ -84,7 +84,7 @@ var workerDeletes = []string{"task_relations", "post_merge_steps", "run_streams"
 // importTables are the tables only the Vikunja import writes, as the
 // schema owner (gordon import-vikunja): no runtime role writes them, and
 // only the web role reads the attachments (webTables).
-var importTables = []string{"vikunja_imports", "task_attachments", "task_attachment_chunks"}
+var importTables = []string{"vikunja_imports", "vikunja_project_imports", "task_attachments", "task_attachment_chunks"}
 
 // gordonTables are every table the schema has: a role's grants on them
 // are revoked before its mode's are applied.

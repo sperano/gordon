@@ -19,11 +19,14 @@ func TestVikunjaAttachments(t *testing.T) {
 		}
 		pages = append(pages, r.URL.Query().Get("page"))
 		fmt.Fprint(w, `[{"id":3,"task_id":5,"file":{"name":"shot.png","mime":"image/png","size":1234},
-			"created":"2026-12-01T10:00:00Z"}]`)
+			"created":"2026-12-01T10:00:00Z","created_by":{"id":1,"username":"eric"}},
+			{"id":4,"task_id":5,"file":{"name":"a.txt","mime":"text/plain","size":2},
+			"created":"2026-12-01T11:00:00Z"}]`)
 	})
 	got, err := Vikunja{c}.Attachments(ctx, 5)
 	want := []Attachment{{ID: 3, Name: "shot.png", Mime: "image/png", Size: 1234,
-		Created: time.Date(2026, 12, 1, 10, 0, 0, 0, time.UTC)}}
+		Created: time.Date(2026, 12, 1, 10, 0, 0, 0, time.UTC), Author: "eric"},
+		{ID: 4, Name: "a.txt", Mime: "text/plain", Size: 2, Created: time.Date(2026, 12, 1, 11, 0, 0, 0, time.UTC)}}
 	if err != nil || !reflect.DeepEqual(got, want) {
 		t.Fatalf("Attachments = %+v, %v; want %+v", got, err, want)
 	}

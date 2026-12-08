@@ -6,9 +6,10 @@
 
 -- archived_at: a task the import archived (closed in Vikunja, or of a
 -- project Gordon does not route). An archived task is read-only: every
--- command on it is refused (task-archived); the task sync clears it when
--- Vikunja lists the task open again. description: the task's description
--- (Vikunja HTML) as the import last read it; NULL until imported.
+-- command on it is refused (task-archived), but a cancel of a run still
+-- live on it; the task sync clears it when Vikunja lists the task open
+-- again. description: the task's description (Vikunja HTML) as the
+-- import last read it; NULL until imported.
 ALTER TABLE tasks ADD COLUMN archived_at timestamptz;
 ALTER TABLE tasks ADD COLUMN description text;
 
@@ -101,5 +102,18 @@ BEGIN
     ELSE
         PERFORM transcript_subtask_event(OLD.task_id, OLD.other_id, 'removed');
     END IF;
+    RETURN NULL;
+END $$;
+
+-- Nor does a subtask the import closes (closed in Vikunja before the
+-- import read it) add a "done" or "wont_do" event, dated now, to its
+-- parent's transcript.
+CREATE OR REPLACE FUNCTION transcript_subtask_status() RETURNS trigger LANGUAGE plpgsql AS $$
+BEGIN
+    IF current_setting('gordon.import', true) = 'on' THEN
+        RETURN NULL;
+    END IF;
+    PERFORM transcript_subtask_event(NEW.id, r.other_id, NEW.status)
+    FROM task_relations r WHERE r.task_id = NEW.id AND r.kind = 'parent';
     RETURN NULL;
 END $$;

@@ -97,6 +97,8 @@ func TestSameJSONIgnoresSpellingOnly(t *testing.T) {
 		{`{"a":1}`, `{"a":"1"}`, false},
 		{`{"a":null}`, `{}`, false},
 		{`{"a":1}`, `{"a":1} {}`, false},
+		{`{"a":1}`, `{"a":1}x`, false},
+		{`{"a":1}`, "{\"a\":1}\n", true},
 		{`{"a":1}`, `not json`, false},
 		{``, ``, false},
 	} {
@@ -121,5 +123,65 @@ func TestSnapshotWithoutNUL(t *testing.T) {
 		if string(got) != c.want || found != c.found {
 			t.Errorf("snapshotWithoutNUL(%s) = %s, %v; want %s, %v", c.in, got, found, c.want, c.found)
 		}
+	}
+}
+
+func TestUnknownProjectNameIsRefusedBeforeListing(t *testing.T) {
+	fake := newFake()
+	im := &Importer{Vikunja: fake, Config: testConfig()}
+	_, err := im.Run(ctx, Options{Projects: []string{"alpha", "alhpa"}})
+	want := `--project "alhpa": no routed project has that name`
+	if err == nil || err.Error() != want {
+		t.Fatalf("Run: %v, want %s", err, want)
+	}
+	if fake.projectReads != 0 {
+		t.Fatalf("Vikunja's projects read %d times before the refusal, want none", fake.projectReads)
+	}
+}
+
+// TestRewriterLeavesPathsOfOtherHosts: a Vikunja attachment path inside
+// another host's URL (scheme-relative, another scheme, under a prefix) is
+// left; a host-relative one in an attribute, a Markdown link or text is
+// rewritten.
+func TestRewriterLeavesPathsOfOtherHosts(t *testing.T) {
+	rw, err := NewRewriter(testAPI)
+	if err != nil {
+		t.Fatal(err)
+	}
+	stored := map[int64]int64{7: 70}
+	for _, body := range []string{
+		`<img src="//evil.example/api/v1/tasks/1/attachments/7">`,
+		`<a href="ftp://evil.example/api/v1/tasks/1/attachments/7">f</a>`,
+		`<img src="https://evil.example/mirror/api/v1/tasks/1/attachments/7">`,
+	} {
+		if refs := rw.Refs(body); len(refs) != 0 {
+			t.Errorf("Refs(%s) = %v, want none", body, refs)
+		}
+		if out := rw.Apply(body, stored); out != body {
+			t.Errorf("Apply(%s) = %s, want it unchanged", body, out)
+		}
+	}
+	for body, want := range map[string]string{
+		`<img src='/api/v1/tasks/1/attachments/7'>`: `<img src='/api/attachments/70'>`,
+		`[f](/api/v1/tasks/1/attachments/7)`:        `[f](/api/attachments/70)`,
+		`/api/v1/tasks/1/attachments/7 and more`:    `/api/attachments/70 and more`,
+	} {
+		if out := rw.Apply(body, stored); out != want {
+			t.Errorf("Apply(%s) = %s, want %s", body, out, want)
+		}
+	}
+}
+
+// TestBodyDigest: a body's line is its task, key and SHA-256; the digest
+// is the SHA-256 of the sorted lines, whatever order they came in.
+func TestBodyDigest(t *testing.T) {
+	const xSum = "2d711642b726b04401627ca9fbac32f5c8530fb1903cc4db02258717921a4881"
+	if got := digestOf(1, "description", "x"); got != "1 description "+xSum {
+		t.Fatalf("digestOf = %q", got)
+	}
+	p := &ProjectReport{digest: []string{"2 vikunja/comment/20 0b", "1 description 0a"}}
+	const want = "a5c141f66130abcfc0c76d38009613581f0aee6c325753a794180ce8c49def64"
+	if got := p.BodyDigest(); got != want {
+		t.Fatalf("BodyDigest = %s, want %s", got, want)
 	}
 }
