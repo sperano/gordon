@@ -8,6 +8,8 @@ import (
 	"testing"
 	"time"
 
+	"github.com/vektah/gqlparser/v2/ast"
+
 	"github.com/sperano/gordon/internal/apitoken"
 	"github.com/sperano/gordon/internal/graph"
 	"github.com/sperano/gordon/internal/graph/graphtest"
@@ -163,23 +165,92 @@ func TestTokenCannotManageTokens(t *testing.T) {
 // TestOnlyTokenManagementIsForwardAuthOnly pins the token's scope: the
 // fields refused to a token are exactly the token management ones, and
 // every field naming a token is among them.
+// tokenSeedTypes are the schema's stored-token types: every type that
+// holds one, directly or through another, is a token type too.
+var tokenSeedTypes = []string{"ApiToken"}
+
 func TestOnlyTokenManagementIsForwardAuthOnly(t *testing.T) {
 	schema := graph.NewExecutableSchema(graph.NewConfig(&graph.Resolver{})).Schema()
-	var marked, named []string
-	for _, typ := range []string{"Query", "Mutation"} {
-		for _, f := range schema.Types[typ].Fields {
+	tokenTypes := typesHolding(t, schema, tokenSeedTypes)
+	var marked, reaching, named []string
+	for _, typ := range []string{"Query", "Mutation", "Subscription"} {
+		def := schema.Types[typ]
+		if def == nil {
+			continue
+		}
+		for _, f := range def.Fields {
+			name := typ + "." + f.Name
 			if f.Directives.ForName("forwardAuthOnly") != nil {
-				marked = append(marked, typ+"."+f.Name)
+				marked = append(marked, name)
+			}
+			if fieldUses(f, tokenTypes) {
+				reaching = append(reaching, name)
 			}
 			if strings.Contains(strings.ToLower(f.Name), "token") {
-				named = append(named, typ+"."+f.Name)
+				named = append(named, name)
 			}
 		}
 	}
 	want := []string{"Query.apiTokens", "Mutation.mintApiToken", "Mutation.revokeApiToken"}
-	if !slices.Equal(marked, want) || !slices.Equal(named, want) {
-		t.Fatalf("@forwardAuthOnly on %v, token fields %v; want both %v", marked, named, want)
+	if !slices.Equal(marked, want) || !slices.Equal(reaching, want) || !slices.Equal(named, want) {
+		t.Fatalf("@forwardAuthOnly on %v, fields using the token types %v, token fields %v; want all %v",
+			marked, reaching, named, want)
 	}
+}
+
+// typesHolding is seeds and every type of schema whose fields (or an
+// input's, or a field's arguments) hold one of them, transitively.
+func typesHolding(t *testing.T, schema *ast.Schema, seeds []string) map[string]bool {
+	t.Helper()
+	holding := map[string]bool{}
+	for _, s := range seeds {
+		if schema.Types[s] == nil {
+			t.Fatalf("no schema type %s", s)
+		}
+		holding[s] = true
+	}
+	for grew := true; grew; {
+		grew = false
+		for name, def := range schema.Types {
+			if holding[name] || strings.HasPrefix(name, "__") {
+				continue
+			}
+			for _, f := range def.Fields {
+				if fieldUses(f, holding) {
+					holding[name], grew = true, true
+					break
+				}
+			}
+			for _, member := range def.Types {
+				if holding[member] && !holding[name] {
+					holding[name], grew = true, true
+				}
+			}
+		}
+	}
+	return holding
+}
+
+// fieldUses reports whether f's type or one of its arguments' is one of
+// types (through lists and non-null).
+func fieldUses(f *ast.FieldDefinition, types map[string]bool) bool {
+	if types[namedType(f.Type)] {
+		return true
+	}
+	for _, a := range f.Arguments {
+		if types[namedType(a.Type)] {
+			return true
+		}
+	}
+	return false
+}
+
+// namedType is t's named type, under its lists.
+func namedType(t *ast.Type) string {
+	for t.Elem != nil {
+		t = t.Elem
+	}
+	return t.NamedType
 }
 
 func TestCallerOfAContextWithoutOne(t *testing.T) {
