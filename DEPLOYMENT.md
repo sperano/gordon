@@ -1298,7 +1298,12 @@ logs go to stderr.
   the `Won't Do` label) and archived (`tasks.archived_at`): read-only.
   The worker refuses every command on an archived task (`task-archived`:
   `/v2/` and web commands, agent MCP commands, one-word `/gordon`
-  comments), the task sync leaves it out of the open rows it reconciles,
+  comments), and a `set-relation`, added or removed, whose other task is
+  archived (Vikunja writes a relation on both tasks); a `create-task`
+  names no task and takes no relation, so it is decided as before. A
+  chain counts an archived subtask finished (never starts it) and an
+  archived blocker done, and an archived parent's chain does not step.
+  The task sync leaves it out of the open rows it reconciles,
   and the web app shows it read-only. Vikunja deliveries are still
   recorded: a task the sync lists open again (reopened in Vikunja) is
   unarchived.

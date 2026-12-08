@@ -61,15 +61,16 @@ func schedule(parent event.Task, proj profile.Project, nodes []planned) *Schedul
 	return s
 }
 
-// plan classifies the subtasks, in schedule order: finished (done), in
-// flight, held (the chain started it and the owner stopped it), blocked
-// by an open task, or startable (no state yet: the step decides); the
-// step then marks the blocked ones on a cycle (deadlocks).
+// plan classifies the subtasks, in schedule order: finished (done, or
+// archived), in flight, held (the chain started it and the owner stopped
+// it), blocked by an open task, or startable (no state yet: the step
+// decides); the step then marks the blocked ones on a cycle (deadlocks).
 func (r Router) plan(subs []event.Task, st State, led Ledger) []planned {
 	stopped, noAgent := r.startedBy(st.Comments), r.Config.Policy.NoAgentLabel
 	var pending []event.Task
 	out := make([]planned, len(subs))
 	for i, t := range subs {
+		t = archivedAsDone(t, led)
 		out[i] = planned{task: t, node: ScheduleNode{TaskID: t.ID}, noAgent: noAgent != "" && t.HasLabel(noAgent)}
 		switch {
 		case t.Done:
@@ -92,6 +93,22 @@ func (r Router) plan(subs []event.Task, st State, led Ledger) []planned {
 		}
 	}
 	return out
+}
+
+// archivedAsDone is subtask t as the schedule reads it: an archived task
+// (the Vikunja import's: done in Vikunja, or of a project Gordon does not
+// route) is a done one, read-only, which the chain never starts; so is an
+// archived task blocking t, which unblocks it.
+func archivedAsDone(t event.Task, led Ledger) event.Task {
+	t.Done = t.Done || led.TaskArchived(t.ID)
+	if !slices.ContainsFunc(t.Relations.BlockedBy, func(b event.Related) bool { return !b.Done && led.TaskArchived(b.ID) }) {
+		return t
+	}
+	t.Relations.BlockedBy = slices.Clone(t.Relations.BlockedBy)
+	for i, b := range t.Relations.BlockedBy {
+		t.Relations.BlockedBy[i].Done = b.Done || led.TaskArchived(b.ID)
+	}
+	return t
 }
 
 // deadlocks marks the startable or blocked subtasks on a blocked-by cycle
