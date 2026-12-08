@@ -48,8 +48,9 @@ func LoadWeb(env Getenv) (Web, error) {
 		ShutdownGrace: r.duration("GORDON_SHUTDOWN_GRACE", DefaultShutdownGrace),
 		DatabaseURL:   r.secretFile("GORDON_DATABASE_URL_FILE")}
 	if c.DatabaseURL != "" {
+		before := len(r.errs)
 		c.Owner, c.Routing = r.webRouting()
-		c.OnboardProject = r.onboardProject(c.Routing)
+		c.OnboardProject = r.onboardProject(c.Routing, len(r.errs) == before)
 	}
 	c.APIListenAddr, c.APITrustedProxies = r.tokenListener(c)
 	return c, r.err()
@@ -78,11 +79,11 @@ func (r *reader) tokenListener(c Web) (string, intake.Proxies) {
 // onboardProject reads GORDON_ONBOARD_PROJECT, which must name a project
 // of the routing configuration: a form whose task would be created
 // nowhere is a misconfiguration, not a form turned off.
-func (r *reader) onboardProject(routing profile.Config) string {
+func (r *reader) onboardProject(routing profile.Config, loaded bool) string {
 	name := r.str("GORDON_ONBOARD_PROJECT", "")
-	// No project at all is a routing file that failed to load, which
-	// has its own error.
-	if name == "" || len(routing.Projects) == 0 {
+	// A routing file that did not load has its own error; one that
+	// loaded with no project still cannot hold the form's.
+	if name == "" || !loaded {
 		return name
 	}
 	if _, ok := routing.ProjectNamed(name); !ok {

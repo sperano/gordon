@@ -93,10 +93,28 @@ type BoardParent struct {
 	Parent *TaskSummary `json:"parent"`
 }
 
+// A chain's subtasks as the scheduler sees them from the ledger, and its project's concurrency slots.
+type ChainSchedule struct {
+	// Whether the subtasks run side by side (the project's parallel_subtasks), else one at a time.
+	Parallel bool `json:"parallel"`
+	// Each subtask's state, ordered by task id.
+	Nodes []ScheduleNode `json:"nodes"`
+	Slots *SlotUse       `json:"slots"`
+}
+
+// What the worker made of a command stored on a task.
+type CommandOutcome struct {
+	State CommandState `json:"state"`
+	// For REFUSED: the task was already as the command asked, so it changed nothing.
+	Unchanged bool `json:"unchanged"`
+	// For REFUSED: the decision's reason (relation-cycle, relation-set, task-done, ...); null otherwise.
+	Reason *string `json:"reason,omitempty"`
+}
+
 // A stored command: its outcome lands in the task's status and transcript.
 type CommandReceipt struct {
 	Task ID `json:"task"`
-	// The /v2/ API's name of the command: start, cancel, close, re-review, merge-when-green, set-relation, run-steps, retract, ask or do.
+	// The /v2/ API's name of the command: start, cancel, close, re-review, merge-when-green, set-relation, run-steps, retract, ask, fan-out or do.
 	Command string `json:"command"`
 	// The key was already sent for the task: the first command sent with it is the one decided.
 	Duplicate bool `json:"duplicate"`
@@ -199,6 +217,13 @@ type NewTaskFields struct {
 	// lane; in DO or DISCUSS mode the task is started, and its run reads the
 	// description. False saves the task for later, in the backlog.
 	Send *bool `json:"send,omitempty"`
+	// Branch into subtask: the transcript entry (a message) the task is
+	// branched from. The task must then have one PARENT relation, to the task
+	// whose thread holds the entry. That thread records the command (a
+	// command entry whose ref is entry/<id>), its refusal, and the task once
+	// created (a subtask_event entry of detail branched whose ref is
+	// task/<the new task's id>, keyed by the command's key and /created).
+	BranchedFrom *ID `json:"branchedFrom,omitempty"`
 }
 
 // What a new task may take in a configured project.
@@ -412,6 +437,23 @@ type RunStream struct {
 	UpdatedAt time.Time `json:"updatedAt"`
 }
 
+type ScheduleNode struct {
+	Task  ID            `json:"task"`
+	State ScheduleState `json:"state"`
+	// The subtasks not finished this one waits for (blocked-by), ordered by id.
+	WaitingOn []ID `json:"waitingOn"`
+	// The subtasks whose open pull requests change some of the same files as this one's, ordered by id: Gordon's merge when green merges them in the scheduler's order.
+	OverlapsWith []ID `json:"overlapsWith"`
+}
+
+// A project's concurrency slots and how many its runs take.
+type SlotUse struct {
+	// The project's concurrency slots; 0 is unbounded (a sequential chain ignores them).
+	Slots int `json:"slots"`
+	// The project's runs not finished.
+	Used int `json:"used"`
+}
+
 // A task's cost: the sum of its runs' as their runners reported it (Claude
 // Code's total_cost_usd, OpenCode's estimate), not what was billed; a runner
 // that reports no cost (Codex) leaves its run UNKNOWN.
@@ -434,6 +476,8 @@ type TaskGraph struct {
 	Edges []GraphEdge `json:"edges"`
 	// The last message (owner message, agent reply or comment) of each subtask that has one, ordered by task id.
 	LastMessages []TaskMessage `json:"lastMessages"`
+	// How the scheduler runs the subtasks, read from the ledger.
+	Schedule *ChainSchedule `json:"schedule"`
 }
 
 // A task's newest transcript entry of a message kind.
@@ -494,6 +538,66 @@ type TranscriptPage struct {
 	Entries []TranscriptEntry `json:"entries"`
 	// Set on a full page: the after of the next one.
 	Next *ID `json:"next,omitempty"`
+}
+
+type CommandState string
+
+const (
+	// Stored, not decided yet (or the key names no command of the task).
+	CommandStateWaiting CommandState = "WAITING"
+	// Decided and acted on: its writes are queued.
+	CommandStateRecorded CommandState = "RECORDED"
+	// Decided, and it did nothing: reason says why.
+	CommandStateRefused CommandState = "REFUSED"
+)
+
+var AllCommandState = []CommandState{
+	CommandStateWaiting,
+	CommandStateRecorded,
+	CommandStateRefused,
+}
+
+func (e CommandState) IsValid() bool {
+	switch e {
+	case CommandStateWaiting, CommandStateRecorded, CommandStateRefused:
+		return true
+	}
+	return false
+}
+
+func (e CommandState) String() string {
+	return string(e)
+}
+
+func (e *CommandState) UnmarshalGQL(v any) error {
+	str, ok := v.(string)
+	if !ok {
+		return fmt.Errorf("enums must be strings")
+	}
+
+	*e = CommandState(str)
+	if !e.IsValid() {
+		return fmt.Errorf("%s is not a valid CommandState", str)
+	}
+	return nil
+}
+
+func (e CommandState) MarshalGQL(w io.Writer) {
+	_, _ = fmt.Fprint(w, strconv.Quote(e.String()))
+}
+
+func (e *CommandState) UnmarshalJSON(b []byte) error {
+	s, err := strconv.Unquote(string(b))
+	if err != nil {
+		return err
+	}
+	return e.UnmarshalGQL(s)
+}
+
+func (e CommandState) MarshalJSON() ([]byte, error) {
+	var buf bytes.Buffer
+	e.MarshalGQL(&buf)
+	return buf.Bytes(), nil
 }
 
 // How much of a cost is known: COMPLETE, every part; PARTIAL, a lower bound
@@ -561,6 +665,10 @@ type MessageMode string
 const (
 	// The project's warm ask-lane Session: an answer in seconds, read-only.
 	MessageModeAsk MessageMode = "ASK"
+	// Every ask Session of the project side by side (its ask session and
+	// fan-out sessions, at most 4), each reply in the transcript under its
+	// agent; refused on a project with fewer than two.
+	MessageModeFanOut MessageMode = "FAN_OUT"
 	// A follow-up run of the task's agent, as a `/gordon` comment on the task
 	// starts: it waits behind the run answering the task, and retract takes
 	// it back until it starts.
@@ -569,12 +677,13 @@ const (
 
 var AllMessageMode = []MessageMode{
 	MessageModeAsk,
+	MessageModeFanOut,
 	MessageModeDo,
 }
 
 func (e MessageMode) IsValid() bool {
 	switch e {
-	case MessageModeAsk, MessageModeDo:
+	case MessageModeAsk, MessageModeFanOut, MessageModeDo:
 		return true
 	}
 	return false
@@ -740,6 +849,72 @@ func (e *RelationKind) UnmarshalJSON(b []byte) error {
 }
 
 func (e RelationKind) MarshalJSON() ([]byte, error) {
+	var buf bytes.Buffer
+	e.MarshalGQL(&buf)
+	return buf.Bytes(), nil
+}
+
+type ScheduleState string
+
+const (
+	// Done or won't do.
+	ScheduleStateFinished ScheduleState = "FINISHED"
+	// Started: queued, running, in review or waiting on the owner.
+	ScheduleStateInFlight ScheduleState = "IN_FLIGHT"
+	// Waits for a subtask not finished.
+	ScheduleStateBlocked ScheduleState = "BLOCKED"
+	// On a blocked-by cycle: none of its members can start until the owner breaks it.
+	ScheduleStateCycle ScheduleState = "CYCLE"
+	// Free to start: the chain starts it in its turn (one at a time) or when a slot frees (parallel).
+	ScheduleStateReady ScheduleState = "READY"
+)
+
+var AllScheduleState = []ScheduleState{
+	ScheduleStateFinished,
+	ScheduleStateInFlight,
+	ScheduleStateBlocked,
+	ScheduleStateCycle,
+	ScheduleStateReady,
+}
+
+func (e ScheduleState) IsValid() bool {
+	switch e {
+	case ScheduleStateFinished, ScheduleStateInFlight, ScheduleStateBlocked, ScheduleStateCycle, ScheduleStateReady:
+		return true
+	}
+	return false
+}
+
+func (e ScheduleState) String() string {
+	return string(e)
+}
+
+func (e *ScheduleState) UnmarshalGQL(v any) error {
+	str, ok := v.(string)
+	if !ok {
+		return fmt.Errorf("enums must be strings")
+	}
+
+	*e = ScheduleState(str)
+	if !e.IsValid() {
+		return fmt.Errorf("%s is not a valid ScheduleState", str)
+	}
+	return nil
+}
+
+func (e ScheduleState) MarshalGQL(w io.Writer) {
+	_, _ = fmt.Fprint(w, strconv.Quote(e.String()))
+}
+
+func (e *ScheduleState) UnmarshalJSON(b []byte) error {
+	s, err := strconv.Unquote(string(b))
+	if err != nil {
+		return err
+	}
+	return e.UnmarshalGQL(s)
+}
+
+func (e ScheduleState) MarshalJSON() ([]byte, error) {
 	var buf bytes.Buffer
 	e.MarshalGQL(&buf)
 	return buf.Bytes(), nil

@@ -12,6 +12,7 @@ export const PARENT_QUERY = `query Parent($id: ID!) {
     subtasks { ...GraphTask }
     edges { task blockedBy }
     lastMessages { task entry { id at source kind author detail ref body } }
+    schedule { parallel slots { slots used } nodes { task state waitingOn overlapsWith } }
   }
 }
 fragment GraphTask on TaskSummary {
@@ -32,11 +33,66 @@ export interface TaskMessage {
 	entry: Entry;
 }
 
+/** A subtask's state as the scheduler sees it from the ledger. */
+export type ScheduleState = 'FINISHED' | 'IN_FLIGHT' | 'BLOCKED' | 'CYCLE' | 'READY';
+
+export interface ScheduleNode {
+	task: string;
+	state: ScheduleState;
+	waitingOn: string[];
+	/** The subtasks whose open pull requests change some of the same files. */
+	overlapsWith: string[];
+}
+
+/** A card's overlap mark: the other subtasks' Vikunja numbers, null for none. */
+export function overlapText(ids: string[], byId: Map<string, TaskSummary>): string | null {
+	if (ids.length === 0) {
+		return null;
+	}
+	const names = ids.map((id) => {
+		const t = byId.get(id);
+		return t ? `#${t.vikunjaId}` : id;
+	});
+	return `Same files as ${names.join(', ')}`;
+}
+
+/** How the chain runs its subtasks, and its project's slots (0: unbounded). */
+export interface ChainSchedule {
+	parallel: boolean;
+	slots: { slots: number; used: number };
+	nodes: ScheduleNode[];
+}
+
 export interface TaskGraph {
 	task: TaskSummary;
 	subtasks: TaskSummary[];
 	edges: GraphEdge[];
 	lastMessages: TaskMessage[];
+	schedule: ChainSchedule;
+}
+
+const SCHEDULE_LABELS: Record<ScheduleState, string> = {
+	FINISHED: 'Finished',
+	IN_FLIGHT: 'In flight',
+	BLOCKED: 'Blocked',
+	CYCLE: 'On a cycle',
+	READY: 'Ready'
+};
+
+export function scheduleLabel(state: ScheduleState): string {
+	return SCHEDULE_LABELS[state];
+}
+
+/** The header's line on how the subtasks run: one at a time, or side by
+ * side within the project's slots. */
+export function scheduleText(s: ChainSchedule): string {
+	if (!s.parallel) {
+		return 'One subtask at a time';
+	}
+	if (s.slots.slots === 0) {
+		return `Side by side · ${s.slots.used} running, no slot limit`;
+	}
+	return `Side by side · ${s.slots.used} of ${s.slots.slots} slots in use`;
 }
 
 /** Reads task id's graph; null when there is no such task. */
@@ -199,22 +255,6 @@ function waitsFor(from: string, to: string, blockers: Map<string, string[]>): bo
 		}
 	}
 	return false;
-}
-
-type Titled = Pick<TaskSummary, 'title'>;
-
-/** What the page says after a drop of task on blocker; null for none. */
-export function proposalMessage(p: Proposal, task: Titled, blocker: Titled): string | null {
-	switch (p) {
-		case 'self':
-			return null;
-		case 'exists':
-			return `“${task.title}” is already blocked by “${blocker.title}”.`;
-		case 'cycle':
-			return `“${task.title}” cannot wait for “${blocker.title}”: “${blocker.title}” already waits for it.`;
-		case 'new':
-			return `“${task.title}” blocked by “${blocker.title}” is not saved: the app cannot set relations yet. Add it in Vikunja for now.`;
-	}
 }
 
 /** The longest excerpt of a message a card shows, in characters. */

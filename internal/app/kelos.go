@@ -67,16 +67,19 @@ func askExecutor(cfg config.Worker, s *store.Store, k *kelos.Client) *asklane.Ex
 		}}
 }
 
-// passes are the reconciler's Kelos passes: the run observer, the limit
-// restarts.
+// passes are the reconciler's Kelos passes: the run observer (which wakes
+// the chains waiting for the slot a finished run frees), the limit
+// restarts, the steps wait and the slot wake-ups' backstop.
 func passes(cfg config.Worker, s *store.Store, k *kelos.Client, syncs *argocd.Syncs, m *metrics.Metrics,
 	log *slog.Logger) []worker.Pass {
 	if k == nil {
 		return nil
 	}
-	return []worker.Pass{&submit.Observer{Store: s, Kelos: k, Finished: finishHooks(cfg, s), Metrics: m,
-		Log: log.With("pass", "observe")}, limitRestarts(cfg, s, k, m, log),
-		stepsWait(cfg, s, syncs, log)}
+	slots := &worker.SlotWake{Store: s, Config: cfg.Routing, Interval: cfg.ReconcileInterval, Now: time.Now,
+		Log: log.With("pass", "slot-wake")}
+	return []worker.Pass{&submit.Observer{Store: s, Kelos: k, Finished: finishHooks(cfg, s), Freed: slots,
+		Metrics: m, Log: log.With("pass", "observe")}, limitRestarts(cfg, s, k, m, log),
+		stepsWait(cfg, s, syncs, log), slots}
 }
 
 // stepsWait is the steps wait pass; without an ArgoCD reader (syncs

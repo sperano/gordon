@@ -117,7 +117,7 @@ func TestCommandSetRelation(t *testing.T) {
 		{"adds a blocker", event.CommandRelation{Kind: event.RelationBlockedBy, Other: 7}, related(event.Relations{}),
 			route.Act, "", action.Action{Key: "set-relation:vikunja/task/5:blocked:7", Kind: action.SetRelation,
 				Target: "vikunja/task/5", Value: "blocked:7"}},
-		{"adds a parent", event.CommandRelation{Kind: event.RelationParent, Other: 7}, related(event.Relations{Subtasks: seven}),
+		{"adds a parent", event.CommandRelation{Kind: event.RelationParent, Other: 7}, related(event.Relations{Related: seven}),
 			route.Act, "", action.Action{Key: "set-relation:vikunja/task/5:parenttask:7", Kind: action.SetRelation,
 				Target: "vikunja/task/5", Value: "parenttask:7"}},
 		{"removes a related task", event.CommandRelation{Kind: event.RelationRelated, Other: 7, Remove: true},
@@ -148,6 +148,90 @@ func TestCommandSetRelation(t *testing.T) {
 			}
 			if !slices.Equal(fd.Actions, want) {
 				t.Errorf("actions %+v, want %+v", fd.Actions, want)
+			}
+		})
+	}
+}
+
+// TestCommandSetRelationRefusesACycle: a parent or a blocker that would
+// close a cycle is refused, from the fresh task's own relations (it
+// already stands the other way) or from Gordon's stored ones; a related
+// task and a removal close none.
+func TestCommandSetRelationRefusesACycle(t *testing.T) {
+	seven := []event.Related{{ID: 7}}
+	yes, no := true, false
+	cases := []struct {
+		name    string
+		rel     event.CommandRelation
+		rels    event.Relations
+		stored  *bool
+		outcome route.Outcome
+		reason  string
+	}{
+		{"its subtask as its parent", event.CommandRelation{Kind: event.RelationParent, Other: 7},
+			event.Relations{Subtasks: seven}, &no, route.Ignore, route.ReasonRelationCycle},
+		{"its parent as its subtask", event.CommandRelation{Kind: event.RelationSubtask, Other: 7},
+			event.Relations{Parents: seven}, &no, route.Ignore, route.ReasonRelationCycle},
+		{"a task it blocks as its blocker", event.CommandRelation{Kind: event.RelationBlockedBy, Other: 7},
+			event.Relations{Blocking: seven}, &no, route.Ignore, route.ReasonRelationCycle},
+		{"its blocker as a task it blocks", event.CommandRelation{Kind: event.RelationBlocking, Other: 7},
+			event.Relations{BlockedBy: seven}, &no, route.Ignore, route.ReasonRelationCycle},
+		{"a blocker that waits for it further away", event.CommandRelation{Kind: event.RelationBlockedBy, Other: 7},
+			event.Relations{}, &yes, route.Ignore, route.ReasonRelationCycle},
+		{"a parent among its descendants", event.CommandRelation{Kind: event.RelationParent, Other: 7},
+			event.Relations{}, &yes, route.Ignore, route.ReasonRelationCycle},
+		{"no path back", event.CommandRelation{Kind: event.RelationBlockedBy, Other: 7}, event.Relations{}, &no, route.Act, ""},
+		{"paths unread", event.CommandRelation{Kind: event.RelationBlockedBy, Other: 7}, event.Relations{}, nil, route.Act, ""},
+		{"a related task it blocks", event.CommandRelation{Kind: event.RelationRelated, Other: 7},
+			event.Relations{Blocking: seven}, &yes, route.Act, ""},
+		{"a removal", event.CommandRelation{Kind: event.RelationBlockedBy, Other: 7, Remove: true},
+			event.Relations{BlockedBy: seven, Blocking: seven}, &yes, route.Act, ""},
+	}
+	for _, c := range cases {
+		t.Run(c.name, func(t *testing.T) {
+			tk, rel := inBucket("To-Do", nil), c.rel
+			tk.Relations = c.rels
+			_, fd := decideCmd(t, router(), event.Command{Name: event.CommandSetRelation, Relation: &rel},
+				route.State{Task: tk, RelationCycle: c.stored}, replay.Ledger{})
+			expectFamily(t, fd, run.TaskCommand, c.outcome, c.reason)
+			if (len(fd.Actions) == 1) != (c.outcome == route.Act) {
+				t.Errorf("actions %+v for outcome %s", fd.Actions, c.outcome)
+			}
+		})
+	}
+}
+
+// TestRelationEdge: the edge a set-relation adds, as Gordon stores it,
+// and the cycle read only such a command asks for.
+func TestRelationEdge(t *testing.T) {
+	rel := func(kind event.RelationKind, remove bool) event.Command {
+		return event.Command{Key: "k", Task: 5, Name: event.CommandSetRelation,
+			Relation: &event.CommandRelation{Kind: kind, Other: 7, Remove: remove}}
+	}
+	cases := []struct {
+		name string
+		c    event.Command
+		want route.Edge
+		ok   bool
+	}{
+		{"parent", rel(event.RelationParent, false), route.Edge{Kind: event.RelationParent, From: 5, To: 7}, true},
+		{"subtask", rel(event.RelationSubtask, false), route.Edge{Kind: event.RelationParent, From: 7, To: 5}, true},
+		{"blocked by", rel(event.RelationBlockedBy, false), route.Edge{Kind: event.RelationBlockedBy, From: 5, To: 7}, true},
+		{"blocking", rel(event.RelationBlocking, false), route.Edge{Kind: event.RelationBlockedBy, From: 7, To: 5}, true},
+		{"related", rel(event.RelationRelated, false), route.Edge{}, false},
+		{"a removal", rel(event.RelationBlockedBy, true), route.Edge{}, false},
+		{"another command", event.Command{Key: "k", Task: 5, Name: event.CommandClose}, route.Edge{}, false},
+	}
+	for _, c := range cases {
+		t.Run(c.name, func(t *testing.T) {
+			got, ok := route.RelationEdge(c.c)
+			if got != c.want || ok != c.ok {
+				t.Errorf("edge %+v, %v; want %+v, %v", got, ok, c.want, c.ok)
+			}
+			ev := event.Event{Source: event.SourceCommand, Kind: event.CommandTask, Command: &c.c,
+				Vikunja: &event.Vikunja{Task: event.Task{ID: 5}}}
+			if reads := router().Reads(ev); reads.RelationCycle != c.ok || reads.Task != 5 {
+				t.Errorf("reads %+v, want the task and the cycle read %v", reads, c.ok)
 			}
 		})
 	}

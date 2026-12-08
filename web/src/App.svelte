@@ -19,6 +19,7 @@
 	import { newProjectApi } from './lib/newproject';
 	import { newTaskApi } from './lib/newtask';
 	import { loadParent } from './lib/parent';
+	import { relationsApi } from './lib/relations';
 	import { routeOf } from './lib/route';
 	import { settingsApi, settingsHref } from './lib/settings';
 	import { tokensApi } from './lib/apitokens';
@@ -76,6 +77,7 @@
 	const settings = $derived(settingsApi(fetchFn));
 	const tokens = $derived(tokensApi(fetchFn));
 	const projects = $derived(newProjectApi(fetchFn));
+	const relations = $derived(relationsApi(fetchFn));
 	let adding = $state(false);
 
 	function keydown(e: KeyboardEvent) {
@@ -133,10 +135,12 @@
 					loadEvents={(uid, after) => loadRunEvents(fetchFn, uid, after)}
 					{openSource}
 					{commands}
+					{relations}
+					{tasks}
 					{newKey}
 				/>
 			{:else if route.page === 'graph'}
-				<ParentPage id={route.id} load={(id) => loadParent(fetchFn, id)} {now} />
+				<ParentPage id={route.id} load={(id) => loadParent(fetchFn, id)} {now} {relations} {newKey} />
 			{:else if route.page === 'history'}
 				<HistoryPage id={route.id} load={(id) => loadThread(fetchFn, id)} {now} />
 			{:else if route.page === 'cost'}

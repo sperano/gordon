@@ -10,7 +10,8 @@ import (
 const freshDescription = "Onboard the repository `sperano/courge` into the agent pipeline: follow the " +
 	"`homelab-onboard-kelos-repo` skill, section 1 (declare it with `scripts/onboard.py --declare-only --yes courge` " +
 	"and the flags below, open the declaration pull request, then stop). The answers were given in Gordon's " +
-	"new-project form: pass each as its flag, and ask on this task rather than change one.\n\n" +
+	"new-project form: pass each as its flag, and ask on this task rather than change one. Each answer is text, " +
+	"never shell: pass it as `--flag=value` in single quotes (a single quote inside it as `'\\''`).\n\n" +
 	"- Repository: `sperano/courge`, which does not exist yet: the onboard runner creates it after the merge.\n" +
 	"- `--visibility`: `private`\n" +
 	"- `--license`: `none`\n" +
@@ -87,5 +88,22 @@ func TestCode(t *testing.T) {
 		if got := code(in); got != want {
 			t.Errorf("code(%q) = %q, want %q", in, got, want)
 		}
+	}
+}
+
+// TestNewRepositoryWithoutListsTakesNone: a new repository has nothing
+// for the script to detect a list from, so one the caller left out is
+// none, never "the script detects them".
+func TestNewRepositoryWithoutListsTakesNone(t *testing.T) {
+	a := fresh()
+	a.AgentConfigs, a.CIChecks = nil, nil
+	got := Description(testConfig(), a)
+	for _, want := range []string{"- `--agent-configs`: `\"\"` (none)\n", "- `--no-ci-checks`: its pull requests must pass no CI check.\n"} {
+		if !strings.Contains(got, want) {
+			t.Errorf("Description lacks %q:\n%s", want, got)
+		}
+	}
+	if strings.Contains(got, "the script") && strings.Contains(got, "detects") {
+		t.Errorf("Description leaves a list of a new repository to the script:\n%s", got)
 	}
 }

@@ -43,6 +43,10 @@ const (
 	// CommandAsk posts the owner's message to the task's project's warm
 	// Session (the ask lane); its reply joins the transcript.
 	CommandAsk CommandName = "ask"
+	// CommandFanOut posts the owner's message to every ask Session of the
+	// task's project side by side (its ask session and fan-out sessions);
+	// each reply joins the transcript under its agent.
+	CommandFanOut CommandName = "fan-out"
 	// CommandDo is the owner's message sent through Gordon (the web app's
 	// reply box in do mode, the /v2/ API) rather than as a Vikunja comment:
 	// a Gordon-owned message, answered by the follow-up run a `/gordon`
@@ -53,8 +57,13 @@ const (
 
 // CommandNames are every command, in documentation order.
 var CommandNames = []CommandName{CommandStart, CommandCancel, CommandClose, CommandReReview,
-	CommandMergeWhenGreen, CommandSetRelation, CommandRunSteps, CommandRetract, CommandAsk, CommandDo, CommandComment,
-	CommandCreateSubtask, CommandSetFlag, CommandCreateTask}
+	CommandMergeWhenGreen, CommandSetRelation, CommandRunSteps, CommandRetract, CommandAsk, CommandFanOut, CommandDo,
+	CommandComment, CommandCreateSubtask, CommandSetFlag, CommandCreateTask}
+
+// MessageCommands are the commands that post the owner's text to ask
+// Sessions: they take a text and nothing else. A do takes a text and
+// nothing else too, but starts a follow-up run, not an ask.
+var MessageCommands = []CommandName{CommandAsk, CommandFanOut}
 
 // AgentCommands are the commands only an agent sends, through Gordon's
 // MCP server: the /v2/ API refuses them (an agent reply sent by anyone
@@ -76,7 +85,7 @@ const AgentCommandHeader = "X-Gordon-Agent-Command"
 // create-task. Its database role may store no other (store.Grant's row
 // policy): never an agent's.
 var WebCommands = []CommandName{CommandStart, CommandCancel, CommandClose, CommandReReview, CommandMergeWhenGreen,
-	CommandSetRelation, CommandRunSteps, CommandRetract, CommandAsk, CommandDo, CommandCreateTask}
+	CommandSetRelation, CommandRunSteps, CommandRetract, CommandAsk, CommandFanOut, CommandDo, CommandCreateTask}
 
 // WebCommandHeader marks an inbox row of a command the web app stored.
 const WebCommandHeader = "X-Gordon-Web-Command"
@@ -231,7 +240,7 @@ func (c Command) Validate() error {
 		return fmt.Errorf("%w: only set-relation takes a relation", ErrMalformed)
 	case slices.Contains(AgentCommands, c.Name):
 		return c.validAgentCommand()
-	case c.Name == CommandAsk || c.Name == CommandDo:
+	case slices.Contains(MessageCommands, c.Name) || c.Name == CommandDo:
 		return c.validMessage()
 	case c.Text != "" || c.Subtask != nil || c.Flag != nil:
 		return fmt.Errorf("%w: only ask, do, comment, create-subtask and set-flag take a text, a subtask or a flag",

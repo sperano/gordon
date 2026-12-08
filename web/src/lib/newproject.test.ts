@@ -141,8 +141,8 @@ describe('new project data', () => {
 		['invalid new project: name "sillage" is already onboarded (project sillage, repository sperano/sillage)', 'name'],
 		['invalid new project: visibility "": a new repository takes one of [private public]', 'visibility'],
 		['invalid new project: license "x": a new repository takes one of [gpl-3.0 mit apache-2.0 none]', 'license'],
-		['invalid new project: description must be one line of at most 350 characters', 'description'],
-		['invalid new project: title must be one line of at most 100 characters', 'title'],
+		['invalid new project: description must be one line of at most 350 characters, not starting with -', 'description'],
+		['invalid new project: title must be one line of at most 100 characters, not starting with -', 'title'],
 		['invalid new project: parent "x" is not a configured project', 'parent'],
 		['invalid new project: agent_configs "a b" is not an AgentConfig name (a-z 0-9 -)', 'agentConfigs'],
 		['invalid new project: ci_checks "t" is named twice', 'ciChecks']

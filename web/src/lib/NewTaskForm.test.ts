@@ -11,6 +11,7 @@ async function settle() {
 function mount(initial: Draft = emptyDraft(OPTIONS, 'gordon'), notCarried: string[] = []) {
 	const { api, created } = fakeApi();
 	const made: string[] = [];
+	const stored: unknown[] = [];
 	render(NewTaskForm, {
 		options: OPTIONS,
 		initial,
@@ -19,9 +20,12 @@ function mount(initial: Draft = emptyDraft(OPTIONS, 'gordon'), notCarried: strin
 		loadTasks: api.tasks,
 		loadTask: api.task,
 		newKey: keys(),
-		oncreated: (p: string) => made.push(p)
+		oncreated: (p: string, s: unknown) => {
+			made.push(p);
+			stored.push(s);
+		}
 	});
-	return { api, created, made };
+	return { api, created, made, stored };
 }
 
 function field<T extends HTMLElement = HTMLInputElement>(name: string): T {
@@ -214,5 +218,13 @@ describe('NewTaskForm', () => {
 		mount({ ...emptyDraft(OPTIONS, 'gordon'), relations });
 		expect(field('Parent').disabled).toBe(true);
 		expect(field('Related').getAttribute('placeholder')).toBe('No more relations fit');
+	});
+
+	it('says under which key and title the task was stored, and that it is no branch', async () => {
+		const { stored } = mount();
+		await fireEvent.input(field('Title'), { target: { value: ' Fix it ' } });
+		await fireEvent.click(screen.getByRole('button', { name: 'Save for later' }));
+		await settle();
+		expect(stored).toEqual([{ key: 'k1', title: 'Fix it', branch: false }]);
 	});
 });

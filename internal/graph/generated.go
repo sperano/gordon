@@ -96,6 +96,18 @@ type ComplexityRoot struct {
 		Task   func(childComplexity int) int
 	}
 
+	ChainSchedule struct {
+		Nodes    func(childComplexity int) int
+		Parallel func(childComplexity int) int
+		Slots    func(childComplexity int) int
+	}
+
+	CommandOutcome struct {
+		Reason    func(childComplexity int) int
+		State     func(childComplexity int) int
+		Unchanged func(childComplexity int) int
+	}
+
 	CommandReceipt struct {
 		Command   func(childComplexity int) int
 		Duplicate func(childComplexity int) int
@@ -196,6 +208,7 @@ type ComplexityRoot struct {
 	Query struct {
 		APITokens         func(childComplexity int) int
 		Board             func(childComplexity int, project *string) int
+		CommandOutcome    func(childComplexity int, id ID, key string) int
 		Inbox             func(childComplexity int) int
 		NewProjectOptions func(childComplexity int) int
 		NewTaskOptions    func(childComplexity int) int
@@ -293,6 +306,18 @@ type ComplexityRoot struct {
 		UpdatedAt     func(childComplexity int) int
 	}
 
+	ScheduleNode struct {
+		OverlapsWith func(childComplexity int) int
+		State        func(childComplexity int) int
+		Task         func(childComplexity int) int
+		WaitingOn    func(childComplexity int) int
+	}
+
+	SlotUse struct {
+		Slots func(childComplexity int) int
+		Used  func(childComplexity int) int
+	}
+
 	Task struct {
 		Agent        func(childComplexity int) int
 		Cost         func(childComplexity int) int
@@ -327,6 +352,7 @@ type ComplexityRoot struct {
 	TaskGraph struct {
 		Edges        func(childComplexity int) int
 		LastMessages func(childComplexity int) int
+		Schedule     func(childComplexity int) int
 		Subtasks     func(childComplexity int) int
 		Task         func(childComplexity int) int
 	}
@@ -408,6 +434,7 @@ type QueryResolver interface {
 	ParseQuickAdd(ctx context.Context, line string, project *string) (*QuickAdd, error)
 	ProjectSettings(ctx context.Context, project *string) (*ProjectSettingsPage, error)
 	NewProjectOptions(ctx context.Context) (*NewProjectOptions, error)
+	CommandOutcome(ctx context.Context, id ID, key string) (*CommandOutcome, error)
 	APITokens(ctx context.Context) (*APITokens, error)
 }
 type TaskResolver interface {
@@ -643,6 +670,44 @@ func (e *executableSchema) Complexity(ctx context.Context, typeName, field strin
 		}
 
 		return e.ComplexityRoot.BoardParent.Task(childComplexity), true
+
+	case "ChainSchedule.nodes":
+		if e.ComplexityRoot.ChainSchedule.Nodes == nil {
+			break
+		}
+
+		return e.ComplexityRoot.ChainSchedule.Nodes(childComplexity), true
+	case "ChainSchedule.parallel":
+		if e.ComplexityRoot.ChainSchedule.Parallel == nil {
+			break
+		}
+
+		return e.ComplexityRoot.ChainSchedule.Parallel(childComplexity), true
+	case "ChainSchedule.slots":
+		if e.ComplexityRoot.ChainSchedule.Slots == nil {
+			break
+		}
+
+		return e.ComplexityRoot.ChainSchedule.Slots(childComplexity), true
+
+	case "CommandOutcome.reason":
+		if e.ComplexityRoot.CommandOutcome.Reason == nil {
+			break
+		}
+
+		return e.ComplexityRoot.CommandOutcome.Reason(childComplexity), true
+	case "CommandOutcome.state":
+		if e.ComplexityRoot.CommandOutcome.State == nil {
+			break
+		}
+
+		return e.ComplexityRoot.CommandOutcome.State(childComplexity), true
+	case "CommandOutcome.unchanged":
+		if e.ComplexityRoot.CommandOutcome.Unchanged == nil {
+			break
+		}
+
+		return e.ComplexityRoot.CommandOutcome.Unchanged(childComplexity), true
 
 	case "CommandReceipt.command":
 		if e.ComplexityRoot.CommandReceipt.Command == nil {
@@ -1109,6 +1174,17 @@ func (e *executableSchema) Complexity(ctx context.Context, typeName, field strin
 		}
 
 		return e.ComplexityRoot.Query.Board(childComplexity, args["project"].(*string)), true
+	case "Query.commandOutcome":
+		if e.ComplexityRoot.Query.CommandOutcome == nil {
+			break
+		}
+
+		args, err := ec.field_Query_commandOutcome_args(ctx, rawArgs)
+		if err != nil {
+			return 0, false
+		}
+
+		return e.ComplexityRoot.Query.CommandOutcome(childComplexity, args["id"].(ID), args["key"].(string)), true
 	case "Query.inbox":
 		if e.ComplexityRoot.Query.Inbox == nil {
 			break
@@ -1553,6 +1629,44 @@ func (e *executableSchema) Complexity(ctx context.Context, typeName, field strin
 
 		return e.ComplexityRoot.RunStream.UpdatedAt(childComplexity), true
 
+	case "ScheduleNode.overlapsWith":
+		if e.ComplexityRoot.ScheduleNode.OverlapsWith == nil {
+			break
+		}
+
+		return e.ComplexityRoot.ScheduleNode.OverlapsWith(childComplexity), true
+	case "ScheduleNode.state":
+		if e.ComplexityRoot.ScheduleNode.State == nil {
+			break
+		}
+
+		return e.ComplexityRoot.ScheduleNode.State(childComplexity), true
+	case "ScheduleNode.task":
+		if e.ComplexityRoot.ScheduleNode.Task == nil {
+			break
+		}
+
+		return e.ComplexityRoot.ScheduleNode.Task(childComplexity), true
+	case "ScheduleNode.waitingOn":
+		if e.ComplexityRoot.ScheduleNode.WaitingOn == nil {
+			break
+		}
+
+		return e.ComplexityRoot.ScheduleNode.WaitingOn(childComplexity), true
+
+	case "SlotUse.slots":
+		if e.ComplexityRoot.SlotUse.Slots == nil {
+			break
+		}
+
+		return e.ComplexityRoot.SlotUse.Slots(childComplexity), true
+	case "SlotUse.used":
+		if e.ComplexityRoot.SlotUse.Used == nil {
+			break
+		}
+
+		return e.ComplexityRoot.SlotUse.Used(childComplexity), true
+
 	case "Task.agent":
 		if e.ComplexityRoot.Task.Agent == nil {
 			break
@@ -1722,6 +1836,12 @@ func (e *executableSchema) Complexity(ctx context.Context, typeName, field strin
 		}
 
 		return e.ComplexityRoot.TaskGraph.LastMessages(childComplexity), true
+	case "TaskGraph.schedule":
+		if e.ComplexityRoot.TaskGraph.Schedule == nil {
+			break
+		}
+
+		return e.ComplexityRoot.TaskGraph.Schedule(childComplexity), true
 	case "TaskGraph.subtasks":
 		if e.ComplexityRoot.TaskGraph.Subtasks == nil {
 			break
@@ -2143,6 +2263,30 @@ func (ec *executionContext) childFields_BoardParent(ctx context.Context, field g
 	return nil, fmt.Errorf("no field named %q was found under type BoardParent", field.Name)
 }
 
+func (ec *executionContext) childFields_ChainSchedule(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
+	switch field.Name {
+	case "parallel":
+		return ec.fieldContext_ChainSchedule_parallel(ctx, field)
+	case "nodes":
+		return ec.fieldContext_ChainSchedule_nodes(ctx, field)
+	case "slots":
+		return ec.fieldContext_ChainSchedule_slots(ctx, field)
+	}
+	return nil, fmt.Errorf("no field named %q was found under type ChainSchedule", field.Name)
+}
+
+func (ec *executionContext) childFields_CommandOutcome(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
+	switch field.Name {
+	case "state":
+		return ec.fieldContext_CommandOutcome_state(ctx, field)
+	case "unchanged":
+		return ec.fieldContext_CommandOutcome_unchanged(ctx, field)
+	case "reason":
+		return ec.fieldContext_CommandOutcome_reason(ctx, field)
+	}
+	return nil, fmt.Errorf("no field named %q was found under type CommandOutcome", field.Name)
+}
+
 func (ec *executionContext) childFields_CommandReceipt(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
 	switch field.Name {
 	case "task":
@@ -2475,6 +2619,30 @@ func (ec *executionContext) childFields_RunStream(ctx context.Context, field gra
 	return nil, fmt.Errorf("no field named %q was found under type RunStream", field.Name)
 }
 
+func (ec *executionContext) childFields_ScheduleNode(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
+	switch field.Name {
+	case "task":
+		return ec.fieldContext_ScheduleNode_task(ctx, field)
+	case "state":
+		return ec.fieldContext_ScheduleNode_state(ctx, field)
+	case "waitingOn":
+		return ec.fieldContext_ScheduleNode_waitingOn(ctx, field)
+	case "overlapsWith":
+		return ec.fieldContext_ScheduleNode_overlapsWith(ctx, field)
+	}
+	return nil, fmt.Errorf("no field named %q was found under type ScheduleNode", field.Name)
+}
+
+func (ec *executionContext) childFields_SlotUse(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
+	switch field.Name {
+	case "slots":
+		return ec.fieldContext_SlotUse_slots(ctx, field)
+	case "used":
+		return ec.fieldContext_SlotUse_used(ctx, field)
+	}
+	return nil, fmt.Errorf("no field named %q was found under type SlotUse", field.Name)
+}
+
 func (ec *executionContext) childFields_Task(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
 	switch field.Name {
 	case "id":
@@ -2547,6 +2715,8 @@ func (ec *executionContext) childFields_TaskGraph(ctx context.Context, field gra
 		return ec.fieldContext_TaskGraph_edges(ctx, field)
 	case "lastMessages":
 		return ec.fieldContext_TaskGraph_lastMessages(ctx, field)
+	case "schedule":
+		return ec.fieldContext_TaskGraph_schedule(ctx, field)
 	}
 	return nil, fmt.Errorf("no field named %q was found under type TaskGraph", field.Name)
 }
@@ -3186,6 +3356,28 @@ func (ec *executionContext) field_Query_board_args(ctx context.Context, rawArgs 
 		return nil, err
 	}
 	args["project"] = arg0
+	return args, nil
+}
+
+func (ec *executionContext) field_Query_commandOutcome_args(ctx context.Context, rawArgs map[string]any) (map[string]any, error) {
+	var err error
+	args := map[string]any{}
+	arg0, err := graphql.ProcessArgField(ctx, rawArgs, "id",
+		func(ctx context.Context, v any) (ID, error) {
+			return ec.unmarshalNID2githubᚗcomᚋsperanoᚋgordonᚋinternalᚋgraphᚐID(ctx, v)
+		})
+	if err != nil {
+		return nil, err
+	}
+	args["id"] = arg0
+	arg1, err := graphql.ProcessArgField(ctx, rawArgs, "key",
+		func(ctx context.Context, v any) (string, error) {
+			return ec.unmarshalNString2string(ctx, v)
+		})
+	if err != nil {
+		return nil, err
+	}
+	args["key"] = arg1
 	return args, nil
 }
 
@@ -4208,6 +4400,162 @@ func (ec *executionContext) fieldContext_BoardParent_parent(_ context.Context, f
 		},
 	}
 	return fc, nil
+}
+
+func (ec *executionContext) _ChainSchedule_parallel(ctx context.Context, field graphql.CollectedField, obj *ChainSchedule) (ret graphql.Marshaler) {
+	return graphql.ResolveField(
+		ctx,
+		ec.OperationContext,
+		field,
+		func(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
+			return ec.fieldContext_ChainSchedule_parallel(ctx, field)
+		},
+		func(ctx context.Context) (any, error) {
+			return obj.Parallel, nil
+		},
+		nil,
+		func(ctx context.Context, selections ast.SelectionSet, v bool) graphql.Marshaler {
+			return ec.marshalNBoolean2bool(ctx, selections, v)
+		},
+		true,
+		true,
+	)
+}
+func (ec *executionContext) fieldContext_ChainSchedule_parallel(_ context.Context, field graphql.CollectedField) (fc *graphql.FieldContext, err error) {
+	return graphql.NewScalarFieldContext("ChainSchedule", field, false, false, "Boolean")
+}
+
+func (ec *executionContext) _ChainSchedule_nodes(ctx context.Context, field graphql.CollectedField, obj *ChainSchedule) (ret graphql.Marshaler) {
+	return graphql.ResolveField(
+		ctx,
+		ec.OperationContext,
+		field,
+		func(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
+			return ec.fieldContext_ChainSchedule_nodes(ctx, field)
+		},
+		func(ctx context.Context) (any, error) {
+			return obj.Nodes, nil
+		},
+		nil,
+		func(ctx context.Context, selections ast.SelectionSet, v []ScheduleNode) graphql.Marshaler {
+			return ec.marshalNScheduleNode2ᚕgithubᚗcomᚋsperanoᚋgordonᚋinternalᚋgraphᚐScheduleNodeᚄ(ctx, selections, v)
+		},
+		true,
+		true,
+	)
+}
+func (ec *executionContext) fieldContext_ChainSchedule_nodes(_ context.Context, field graphql.CollectedField) (fc *graphql.FieldContext, err error) {
+	fc = &graphql.FieldContext{
+		Object:     "ChainSchedule",
+		Field:      field,
+		IsMethod:   false,
+		IsResolver: false,
+		Child: func(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
+			return ec.childFields_ScheduleNode(ctx, field)
+		},
+	}
+	return fc, nil
+}
+
+func (ec *executionContext) _ChainSchedule_slots(ctx context.Context, field graphql.CollectedField, obj *ChainSchedule) (ret graphql.Marshaler) {
+	return graphql.ResolveField(
+		ctx,
+		ec.OperationContext,
+		field,
+		func(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
+			return ec.fieldContext_ChainSchedule_slots(ctx, field)
+		},
+		func(ctx context.Context) (any, error) {
+			return obj.Slots, nil
+		},
+		nil,
+		func(ctx context.Context, selections ast.SelectionSet, v *SlotUse) graphql.Marshaler {
+			return ec.marshalNSlotUse2ᚖgithubᚗcomᚋsperanoᚋgordonᚋinternalᚋgraphᚐSlotUse(ctx, selections, v)
+		},
+		true,
+		true,
+	)
+}
+func (ec *executionContext) fieldContext_ChainSchedule_slots(_ context.Context, field graphql.CollectedField) (fc *graphql.FieldContext, err error) {
+	fc = &graphql.FieldContext{
+		Object:     "ChainSchedule",
+		Field:      field,
+		IsMethod:   false,
+		IsResolver: false,
+		Child: func(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
+			return ec.childFields_SlotUse(ctx, field)
+		},
+	}
+	return fc, nil
+}
+
+func (ec *executionContext) _CommandOutcome_state(ctx context.Context, field graphql.CollectedField, obj *CommandOutcome) (ret graphql.Marshaler) {
+	return graphql.ResolveField(
+		ctx,
+		ec.OperationContext,
+		field,
+		func(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
+			return ec.fieldContext_CommandOutcome_state(ctx, field)
+		},
+		func(ctx context.Context) (any, error) {
+			return obj.State, nil
+		},
+		nil,
+		func(ctx context.Context, selections ast.SelectionSet, v CommandState) graphql.Marshaler {
+			return ec.marshalNCommandState2githubᚗcomᚋsperanoᚋgordonᚋinternalᚋgraphᚐCommandState(ctx, selections, v)
+		},
+		true,
+		true,
+	)
+}
+func (ec *executionContext) fieldContext_CommandOutcome_state(_ context.Context, field graphql.CollectedField) (fc *graphql.FieldContext, err error) {
+	return graphql.NewScalarFieldContext("CommandOutcome", field, false, false, "CommandState")
+}
+
+func (ec *executionContext) _CommandOutcome_unchanged(ctx context.Context, field graphql.CollectedField, obj *CommandOutcome) (ret graphql.Marshaler) {
+	return graphql.ResolveField(
+		ctx,
+		ec.OperationContext,
+		field,
+		func(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
+			return ec.fieldContext_CommandOutcome_unchanged(ctx, field)
+		},
+		func(ctx context.Context) (any, error) {
+			return obj.Unchanged, nil
+		},
+		nil,
+		func(ctx context.Context, selections ast.SelectionSet, v bool) graphql.Marshaler {
+			return ec.marshalNBoolean2bool(ctx, selections, v)
+		},
+		true,
+		true,
+	)
+}
+func (ec *executionContext) fieldContext_CommandOutcome_unchanged(_ context.Context, field graphql.CollectedField) (fc *graphql.FieldContext, err error) {
+	return graphql.NewScalarFieldContext("CommandOutcome", field, false, false, "Boolean")
+}
+
+func (ec *executionContext) _CommandOutcome_reason(ctx context.Context, field graphql.CollectedField, obj *CommandOutcome) (ret graphql.Marshaler) {
+	return graphql.ResolveField(
+		ctx,
+		ec.OperationContext,
+		field,
+		func(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
+			return ec.fieldContext_CommandOutcome_reason(ctx, field)
+		},
+		func(ctx context.Context) (any, error) {
+			return obj.Reason, nil
+		},
+		nil,
+		func(ctx context.Context, selections ast.SelectionSet, v *string) graphql.Marshaler {
+			return ec.marshalOString2ᚖstring(ctx, selections, v)
+		},
+		true,
+		false,
+	)
+}
+func (ec *executionContext) fieldContext_CommandOutcome_reason(_ context.Context, field graphql.CollectedField) (fc *graphql.FieldContext, err error) {
+	return graphql.NewScalarFieldContext("CommandOutcome", field, false, false, "String")
 }
 
 func (ec *executionContext) _CommandReceipt_task(ctx context.Context, field graphql.CollectedField, obj *CommandReceipt) (ret graphql.Marshaler) {
@@ -6379,6 +6727,50 @@ func (ec *executionContext) fieldContext_Query_newProjectOptions(_ context.Conte
 	return fc, nil
 }
 
+func (ec *executionContext) _Query_commandOutcome(ctx context.Context, field graphql.CollectedField) (ret graphql.Marshaler) {
+	return graphql.ResolveField(
+		ctx,
+		ec.OperationContext,
+		field,
+		func(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
+			return ec.fieldContext_Query_commandOutcome(ctx, field)
+		},
+		func(ctx context.Context) (any, error) {
+			fc := graphql.GetFieldContext(ctx)
+			return ec.Resolvers.Query().CommandOutcome(ctx, fc.Args["id"].(ID), fc.Args["key"].(string))
+		},
+		nil,
+		func(ctx context.Context, selections ast.SelectionSet, v *CommandOutcome) graphql.Marshaler {
+			return ec.marshalNCommandOutcome2ᚖgithubᚗcomᚋsperanoᚋgordonᚋinternalᚋgraphᚐCommandOutcome(ctx, selections, v)
+		},
+		true,
+		true,
+	)
+}
+func (ec *executionContext) fieldContext_Query_commandOutcome(ctx context.Context, field graphql.CollectedField) (fc *graphql.FieldContext, err error) {
+	fc = &graphql.FieldContext{
+		Object:     "Query",
+		Field:      field,
+		IsMethod:   true,
+		IsResolver: true,
+		Child: func(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
+			return ec.childFields_CommandOutcome(ctx, field)
+		},
+	}
+	defer func() {
+		if r := recover(); r != nil {
+			err = ec.Recover(ctx, r)
+			ec.Error(ctx, err)
+		}
+	}()
+	ctx = graphql.WithFieldContext(ctx, fc)
+	if fc.Args, err = ec.field_Query_commandOutcome_args(ctx, field.ArgumentMap(ec.Variables)); err != nil {
+		ec.Error(ctx, err)
+		return fc, err
+	}
+	return fc, nil
+}
+
 func (ec *executionContext) _Query_apiTokens(ctx context.Context, field graphql.CollectedField) (ret graphql.Marshaler) {
 	return graphql.ResolveField(
 		ctx,
@@ -7947,6 +8339,144 @@ func (ec *executionContext) fieldContext_RunStream_updatedAt(_ context.Context, 
 	return graphql.NewScalarFieldContext("RunStream", field, false, false, "Time")
 }
 
+func (ec *executionContext) _ScheduleNode_task(ctx context.Context, field graphql.CollectedField, obj *ScheduleNode) (ret graphql.Marshaler) {
+	return graphql.ResolveField(
+		ctx,
+		ec.OperationContext,
+		field,
+		func(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
+			return ec.fieldContext_ScheduleNode_task(ctx, field)
+		},
+		func(ctx context.Context) (any, error) {
+			return obj.Task, nil
+		},
+		nil,
+		func(ctx context.Context, selections ast.SelectionSet, v ID) graphql.Marshaler {
+			return ec.marshalNID2githubᚗcomᚋsperanoᚋgordonᚋinternalᚋgraphᚐID(ctx, selections, v)
+		},
+		true,
+		true,
+	)
+}
+func (ec *executionContext) fieldContext_ScheduleNode_task(_ context.Context, field graphql.CollectedField) (fc *graphql.FieldContext, err error) {
+	return graphql.NewScalarFieldContext("ScheduleNode", field, false, false, "ID")
+}
+
+func (ec *executionContext) _ScheduleNode_state(ctx context.Context, field graphql.CollectedField, obj *ScheduleNode) (ret graphql.Marshaler) {
+	return graphql.ResolveField(
+		ctx,
+		ec.OperationContext,
+		field,
+		func(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
+			return ec.fieldContext_ScheduleNode_state(ctx, field)
+		},
+		func(ctx context.Context) (any, error) {
+			return obj.State, nil
+		},
+		nil,
+		func(ctx context.Context, selections ast.SelectionSet, v ScheduleState) graphql.Marshaler {
+			return ec.marshalNScheduleState2githubᚗcomᚋsperanoᚋgordonᚋinternalᚋgraphᚐScheduleState(ctx, selections, v)
+		},
+		true,
+		true,
+	)
+}
+func (ec *executionContext) fieldContext_ScheduleNode_state(_ context.Context, field graphql.CollectedField) (fc *graphql.FieldContext, err error) {
+	return graphql.NewScalarFieldContext("ScheduleNode", field, false, false, "ScheduleState")
+}
+
+func (ec *executionContext) _ScheduleNode_waitingOn(ctx context.Context, field graphql.CollectedField, obj *ScheduleNode) (ret graphql.Marshaler) {
+	return graphql.ResolveField(
+		ctx,
+		ec.OperationContext,
+		field,
+		func(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
+			return ec.fieldContext_ScheduleNode_waitingOn(ctx, field)
+		},
+		func(ctx context.Context) (any, error) {
+			return obj.WaitingOn, nil
+		},
+		nil,
+		func(ctx context.Context, selections ast.SelectionSet, v []ID) graphql.Marshaler {
+			return ec.marshalNID2ᚕgithubᚗcomᚋsperanoᚋgordonᚋinternalᚋgraphᚐIDᚄ(ctx, selections, v)
+		},
+		true,
+		true,
+	)
+}
+func (ec *executionContext) fieldContext_ScheduleNode_waitingOn(_ context.Context, field graphql.CollectedField) (fc *graphql.FieldContext, err error) {
+	return graphql.NewScalarFieldContext("ScheduleNode", field, false, false, "ID")
+}
+
+func (ec *executionContext) _ScheduleNode_overlapsWith(ctx context.Context, field graphql.CollectedField, obj *ScheduleNode) (ret graphql.Marshaler) {
+	return graphql.ResolveField(
+		ctx,
+		ec.OperationContext,
+		field,
+		func(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
+			return ec.fieldContext_ScheduleNode_overlapsWith(ctx, field)
+		},
+		func(ctx context.Context) (any, error) {
+			return obj.OverlapsWith, nil
+		},
+		nil,
+		func(ctx context.Context, selections ast.SelectionSet, v []ID) graphql.Marshaler {
+			return ec.marshalNID2ᚕgithubᚗcomᚋsperanoᚋgordonᚋinternalᚋgraphᚐIDᚄ(ctx, selections, v)
+		},
+		true,
+		true,
+	)
+}
+func (ec *executionContext) fieldContext_ScheduleNode_overlapsWith(_ context.Context, field graphql.CollectedField) (fc *graphql.FieldContext, err error) {
+	return graphql.NewScalarFieldContext("ScheduleNode", field, false, false, "ID")
+}
+
+func (ec *executionContext) _SlotUse_slots(ctx context.Context, field graphql.CollectedField, obj *SlotUse) (ret graphql.Marshaler) {
+	return graphql.ResolveField(
+		ctx,
+		ec.OperationContext,
+		field,
+		func(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
+			return ec.fieldContext_SlotUse_slots(ctx, field)
+		},
+		func(ctx context.Context) (any, error) {
+			return obj.Slots, nil
+		},
+		nil,
+		func(ctx context.Context, selections ast.SelectionSet, v int) graphql.Marshaler {
+			return ec.marshalNInt2int(ctx, selections, v)
+		},
+		true,
+		true,
+	)
+}
+func (ec *executionContext) fieldContext_SlotUse_slots(_ context.Context, field graphql.CollectedField) (fc *graphql.FieldContext, err error) {
+	return graphql.NewScalarFieldContext("SlotUse", field, false, false, "Int")
+}
+
+func (ec *executionContext) _SlotUse_used(ctx context.Context, field graphql.CollectedField, obj *SlotUse) (ret graphql.Marshaler) {
+	return graphql.ResolveField(
+		ctx,
+		ec.OperationContext,
+		field,
+		func(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
+			return ec.fieldContext_SlotUse_used(ctx, field)
+		},
+		func(ctx context.Context) (any, error) {
+			return obj.Used, nil
+		},
+		nil,
+		func(ctx context.Context, selections ast.SelectionSet, v int) graphql.Marshaler {
+			return ec.marshalNInt2int(ctx, selections, v)
+		},
+		true,
+		true,
+	)
+}
+func (ec *executionContext) fieldContext_SlotUse_used(_ context.Context, field graphql.CollectedField) (fc *graphql.FieldContext, err error) {
+	return graphql.NewScalarFieldContext("SlotUse", field, false, false, "Int")
+}
+
 func (ec *executionContext) _Task_id(ctx context.Context, field graphql.CollectedField, obj *Task) (ret graphql.Marshaler) {
 	return graphql.ResolveField(
 		ctx,
@@ -8738,6 +9268,38 @@ func (ec *executionContext) fieldContext_TaskGraph_lastMessages(_ context.Contex
 		IsResolver: false,
 		Child: func(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
 			return ec.childFields_TaskMessage(ctx, field)
+		},
+	}
+	return fc, nil
+}
+
+func (ec *executionContext) _TaskGraph_schedule(ctx context.Context, field graphql.CollectedField, obj *TaskGraph) (ret graphql.Marshaler) {
+	return graphql.ResolveField(
+		ctx,
+		ec.OperationContext,
+		field,
+		func(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
+			return ec.fieldContext_TaskGraph_schedule(ctx, field)
+		},
+		func(ctx context.Context) (any, error) {
+			return obj.Schedule, nil
+		},
+		nil,
+		func(ctx context.Context, selections ast.SelectionSet, v *ChainSchedule) graphql.Marshaler {
+			return ec.marshalNChainSchedule2ᚖgithubᚗcomᚋsperanoᚋgordonᚋinternalᚋgraphᚐChainSchedule(ctx, selections, v)
+		},
+		true,
+		true,
+	)
+}
+func (ec *executionContext) fieldContext_TaskGraph_schedule(_ context.Context, field graphql.CollectedField) (fc *graphql.FieldContext, err error) {
+	fc = &graphql.FieldContext{
+		Object:     "TaskGraph",
+		Field:      field,
+		IsMethod:   false,
+		IsResolver: false,
+		Child: func(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
+			return ec.childFields_ChainSchedule(ctx, field)
 		},
 	}
 	return fc, nil
@@ -10650,7 +11212,7 @@ func (ec *executionContext) unmarshalInputNewTaskFields(ctx context.Context, obj
 		asMap["send"] = false
 	}
 
-	fieldsInOrder := [...]string{"agent", "mode", "effort", "local", "manualSteps", "relations", "send"}
+	fieldsInOrder := [...]string{"agent", "mode", "effort", "local", "manualSteps", "relations", "send", "branchedFrom"}
 	for _, k := range fieldsInOrder {
 		v, ok := asMap[k]
 		if !ok {
@@ -10706,6 +11268,13 @@ func (ec *executionContext) unmarshalInputNewTaskFields(ctx context.Context, obj
 				return it, err
 			}
 			it.Send = data
+		case "branchedFrom":
+			ctx := graphql.WithPathContext(ctx, graphql.NewPathWithField("branchedFrom"))
+			data, err := ec.unmarshalOID2ᚖgithubᚗcomᚋsperanoᚋgordonᚋinternalᚋgraphᚐID(ctx, v)
+			if err != nil {
+				return it, err
+			}
+			it.BranchedFrom = data
 		}
 	}
 	return it, nil
@@ -11220,6 +11789,92 @@ func (ec *executionContext) _BoardParent(ctx context.Context, sel ast.SelectionS
 		case "parent":
 			out.Values[i] = ec._BoardParent_parent(ctx, field, obj)
 			if out.Values[i] == graphql.Null {
+				out.Invalids++
+			}
+		default:
+			panic("unknown field " + strconv.Quote(field.Name))
+		}
+	}
+	out.Dispatch(ctx)
+	if out.Invalids > 0 {
+		return graphql.Null
+	}
+
+	if n := len(deferred.Defers); n > 0 {
+		atomic.AddInt32(&ec.Deferred, int32(min(n, math.MaxInt32)))
+		ec.ProcessDeferredGroup(deferred)
+	}
+
+	return out
+}
+
+var chainScheduleImplementors = []string{"ChainSchedule"}
+
+func (ec *executionContext) _ChainSchedule(ctx context.Context, sel ast.SelectionSet, obj *ChainSchedule) graphql.Marshaler {
+	fields := graphql.CollectFields(ec.OperationContext, sel, chainScheduleImplementors)
+
+	out := graphql.NewFieldSet(fields)
+	deferred := graphql.NewDeferredGroup(ctx)
+	for i, field := range fields {
+		switch field.Name {
+		case "__typename":
+			out.Values[i] = graphql.MarshalString("ChainSchedule")
+		case "parallel":
+			out.Values[i] = ec._ChainSchedule_parallel(ctx, field, obj)
+			if out.Values[i] == graphql.Null {
+				out.Invalids++
+			}
+		case "nodes":
+			out.Values[i] = ec._ChainSchedule_nodes(ctx, field, obj)
+			if out.Values[i] == graphql.Null {
+				out.Invalids++
+			}
+		case "slots":
+			out.Values[i] = ec._ChainSchedule_slots(ctx, field, obj)
+			if out.Values[i] == graphql.Null {
+				out.Invalids++
+			}
+		default:
+			panic("unknown field " + strconv.Quote(field.Name))
+		}
+	}
+	out.Dispatch(ctx)
+	if out.Invalids > 0 {
+		return graphql.Null
+	}
+
+	if n := len(deferred.Defers); n > 0 {
+		atomic.AddInt32(&ec.Deferred, int32(min(n, math.MaxInt32)))
+		ec.ProcessDeferredGroup(deferred)
+	}
+
+	return out
+}
+
+var commandOutcomeImplementors = []string{"CommandOutcome"}
+
+func (ec *executionContext) _CommandOutcome(ctx context.Context, sel ast.SelectionSet, obj *CommandOutcome) graphql.Marshaler {
+	fields := graphql.CollectFields(ec.OperationContext, sel, commandOutcomeImplementors)
+
+	out := graphql.NewFieldSet(fields)
+	deferred := graphql.NewDeferredGroup(ctx)
+	for i, field := range fields {
+		switch field.Name {
+		case "__typename":
+			out.Values[i] = graphql.MarshalString("CommandOutcome")
+		case "state":
+			out.Values[i] = ec._CommandOutcome_state(ctx, field, obj)
+			if out.Values[i] == graphql.Null {
+				out.Invalids++
+			}
+		case "unchanged":
+			out.Values[i] = ec._CommandOutcome_unchanged(ctx, field, obj)
+			if out.Values[i] == graphql.Null {
+				out.Invalids++
+			}
+		case "reason":
+			out.Values[i] = ec._CommandOutcome_reason(ctx, field, obj)
+			if out.Values[i] == graphql.RequiredNull {
 				out.Invalids++
 			}
 		default:
@@ -11995,6 +12650,12 @@ func (ec *executionContext) _Query(ctx context.Context, sel ast.SelectionSet) gr
 				func(ctx context.Context) graphql.Marshaler {
 					return ec._Query_newProjectOptions(ctx, field)
 				})
+		case "commandOutcome":
+			out.ResolveRootConcurrently(innerCtx, ec.OperationContext, i,
+				true, true,
+				func(ctx context.Context) graphql.Marshaler {
+					return ec._Query_commandOutcome(ctx, field)
+				})
 		case "apiTokens":
 			out.ResolveRootConcurrently(innerCtx, ec.OperationContext, i,
 				true, true,
@@ -12579,6 +13240,92 @@ func (ec *executionContext) _RunStream(ctx context.Context, sel ast.SelectionSet
 	return out
 }
 
+var scheduleNodeImplementors = []string{"ScheduleNode"}
+
+func (ec *executionContext) _ScheduleNode(ctx context.Context, sel ast.SelectionSet, obj *ScheduleNode) graphql.Marshaler {
+	fields := graphql.CollectFields(ec.OperationContext, sel, scheduleNodeImplementors)
+
+	out := graphql.NewFieldSet(fields)
+	deferred := graphql.NewDeferredGroup(ctx)
+	for i, field := range fields {
+		switch field.Name {
+		case "__typename":
+			out.Values[i] = graphql.MarshalString("ScheduleNode")
+		case "task":
+			out.Values[i] = ec._ScheduleNode_task(ctx, field, obj)
+			if out.Values[i] == graphql.Null {
+				out.Invalids++
+			}
+		case "state":
+			out.Values[i] = ec._ScheduleNode_state(ctx, field, obj)
+			if out.Values[i] == graphql.Null {
+				out.Invalids++
+			}
+		case "waitingOn":
+			out.Values[i] = ec._ScheduleNode_waitingOn(ctx, field, obj)
+			if out.Values[i] == graphql.Null {
+				out.Invalids++
+			}
+		case "overlapsWith":
+			out.Values[i] = ec._ScheduleNode_overlapsWith(ctx, field, obj)
+			if out.Values[i] == graphql.Null {
+				out.Invalids++
+			}
+		default:
+			panic("unknown field " + strconv.Quote(field.Name))
+		}
+	}
+	out.Dispatch(ctx)
+	if out.Invalids > 0 {
+		return graphql.Null
+	}
+
+	if n := len(deferred.Defers); n > 0 {
+		atomic.AddInt32(&ec.Deferred, int32(min(n, math.MaxInt32)))
+		ec.ProcessDeferredGroup(deferred)
+	}
+
+	return out
+}
+
+var slotUseImplementors = []string{"SlotUse"}
+
+func (ec *executionContext) _SlotUse(ctx context.Context, sel ast.SelectionSet, obj *SlotUse) graphql.Marshaler {
+	fields := graphql.CollectFields(ec.OperationContext, sel, slotUseImplementors)
+
+	out := graphql.NewFieldSet(fields)
+	deferred := graphql.NewDeferredGroup(ctx)
+	for i, field := range fields {
+		switch field.Name {
+		case "__typename":
+			out.Values[i] = graphql.MarshalString("SlotUse")
+		case "slots":
+			out.Values[i] = ec._SlotUse_slots(ctx, field, obj)
+			if out.Values[i] == graphql.Null {
+				out.Invalids++
+			}
+		case "used":
+			out.Values[i] = ec._SlotUse_used(ctx, field, obj)
+			if out.Values[i] == graphql.Null {
+				out.Invalids++
+			}
+		default:
+			panic("unknown field " + strconv.Quote(field.Name))
+		}
+	}
+	out.Dispatch(ctx)
+	if out.Invalids > 0 {
+		return graphql.Null
+	}
+
+	if n := len(deferred.Defers); n > 0 {
+		atomic.AddInt32(&ec.Deferred, int32(min(n, math.MaxInt32)))
+		ec.ProcessDeferredGroup(deferred)
+	}
+
+	return out
+}
+
 var taskImplementors = []string{"Task"}
 
 func (ec *executionContext) _Task(ctx context.Context, sel ast.SelectionSet, obj *Task) graphql.Marshaler {
@@ -12795,6 +13542,11 @@ func (ec *executionContext) _TaskGraph(ctx context.Context, sel ast.SelectionSet
 			}
 		case "lastMessages":
 			out.Values[i] = ec._TaskGraph_lastMessages(ctx, field, obj)
+			if out.Values[i] == graphql.Null {
+				out.Invalids++
+			}
+		case "schedule":
+			out.Values[i] = ec._TaskGraph_schedule(ctx, field, obj)
 			if out.Values[i] == graphql.Null {
 				out.Invalids++
 			}
@@ -13585,12 +14337,38 @@ func (ec *executionContext) marshalNBoolean2bool(ctx context.Context, sel ast.Se
 	return res
 }
 
+func (ec *executionContext) marshalNChainSchedule2ᚖgithubᚗcomᚋsperanoᚋgordonᚋinternalᚋgraphᚐChainSchedule(ctx context.Context, sel ast.SelectionSet, v *ChainSchedule) graphql.Marshaler {
+	if v == nil {
+		graphql.AddInvalidNullError(ctx, "ChainSchedule!")
+		return graphql.Null
+	}
+	return ec._ChainSchedule(ctx, sel, v)
+}
+
+func (ec *executionContext) marshalNCommandOutcome2ᚖgithubᚗcomᚋsperanoᚋgordonᚋinternalᚋgraphᚐCommandOutcome(ctx context.Context, sel ast.SelectionSet, v *CommandOutcome) graphql.Marshaler {
+	if v == nil {
+		graphql.AddInvalidNullError(ctx, "CommandOutcome!")
+		return graphql.Null
+	}
+	return ec._CommandOutcome(ctx, sel, v)
+}
+
 func (ec *executionContext) marshalNCommandReceipt2ᚖgithubᚗcomᚋsperanoᚋgordonᚋinternalᚋgraphᚐCommandReceipt(ctx context.Context, sel ast.SelectionSet, v *CommandReceipt) graphql.Marshaler {
 	if v == nil {
 		graphql.AddInvalidNullError(ctx, "CommandReceipt!")
 		return graphql.Null
 	}
 	return ec._CommandReceipt(ctx, sel, v)
+}
+
+func (ec *executionContext) unmarshalNCommandState2githubᚗcomᚋsperanoᚋgordonᚋinternalᚋgraphᚐCommandState(ctx context.Context, v any) (CommandState, error) {
+	var res CommandState
+	err := res.UnmarshalGQL(v)
+	return res, graphql.ErrorOnPath(ctx, err)
+}
+
+func (ec *executionContext) marshalNCommandState2githubᚗcomᚋsperanoᚋgordonᚋinternalᚋgraphᚐCommandState(ctx context.Context, sel ast.SelectionSet, v CommandState) graphql.Marshaler {
+	return v
 }
 
 func (ec *executionContext) unmarshalNCostStatus2githubᚗcomᚋsperanoᚋgordonᚋinternalᚋgraphᚐCostStatus(ctx context.Context, v any) (CostStatus, error) {
@@ -13639,6 +14417,35 @@ func (ec *executionContext) unmarshalNID2githubᚗcomᚋsperanoᚋgordonᚋinter
 
 func (ec *executionContext) marshalNID2githubᚗcomᚋsperanoᚋgordonᚋinternalᚋgraphᚐID(ctx context.Context, sel ast.SelectionSet, v ID) graphql.Marshaler {
 	return v
+}
+
+func (ec *executionContext) unmarshalNID2ᚕgithubᚗcomᚋsperanoᚋgordonᚋinternalᚋgraphᚐIDᚄ(ctx context.Context, v any) ([]ID, error) {
+	vSlice := graphql.CoerceList(v)
+	var err error
+	res := make([]ID, len(vSlice))
+	for i := range vSlice {
+		ctx := graphql.WithPathContext(ctx, graphql.NewPathWithIndex(i))
+		res[i], err = ec.unmarshalNID2githubᚗcomᚋsperanoᚋgordonᚋinternalᚋgraphᚐID(ctx, vSlice[i])
+		if err != nil {
+			return nil, err
+		}
+	}
+	return res, nil
+}
+
+func (ec *executionContext) marshalNID2ᚕgithubᚗcomᚋsperanoᚋgordonᚋinternalᚋgraphᚐIDᚄ(ctx context.Context, sel ast.SelectionSet, v []ID) graphql.Marshaler {
+	ret := make(graphql.Array, len(v))
+	for i := range v {
+		ret[i] = ec.marshalNID2githubᚗcomᚋsperanoᚋgordonᚋinternalᚋgraphᚐID(ctx, sel, v[i])
+	}
+
+	for _, e := range ret {
+		if e == graphql.Null {
+			return graphql.Null
+		}
+	}
+
+	return ret
 }
 
 func (ec *executionContext) marshalNInbox2ᚖgithubᚗcomᚋsperanoᚋgordonᚋinternalᚋgraphᚐInbox(ctx context.Context, sel ast.SelectionSet, v *Inbox) graphql.Marshaler {
@@ -13978,6 +14785,44 @@ func (ec *executionContext) marshalNRunStream2ᚕgithubᚗcomᚋsperanoᚋgordon
 	}
 
 	return ret
+}
+
+func (ec *executionContext) marshalNScheduleNode2githubᚗcomᚋsperanoᚋgordonᚋinternalᚋgraphᚐScheduleNode(ctx context.Context, sel ast.SelectionSet, v ScheduleNode) graphql.Marshaler {
+	return ec._ScheduleNode(ctx, sel, &v)
+}
+
+func (ec *executionContext) marshalNScheduleNode2ᚕgithubᚗcomᚋsperanoᚋgordonᚋinternalᚋgraphᚐScheduleNodeᚄ(ctx context.Context, sel ast.SelectionSet, v []ScheduleNode) graphql.Marshaler {
+	ret := graphql.MarshalSliceConcurrently(ctx, len(v), 0, false, func(ctx context.Context, i int) graphql.Marshaler {
+		fc := graphql.GetFieldContext(ctx)
+		fc.Result = &v[i]
+		return ec.marshalNScheduleNode2githubᚗcomᚋsperanoᚋgordonᚋinternalᚋgraphᚐScheduleNode(ctx, sel, v[i])
+	})
+
+	for _, e := range ret {
+		if e == graphql.Null {
+			return graphql.Null
+		}
+	}
+
+	return ret
+}
+
+func (ec *executionContext) unmarshalNScheduleState2githubᚗcomᚋsperanoᚋgordonᚋinternalᚋgraphᚐScheduleState(ctx context.Context, v any) (ScheduleState, error) {
+	var res ScheduleState
+	err := res.UnmarshalGQL(v)
+	return res, graphql.ErrorOnPath(ctx, err)
+}
+
+func (ec *executionContext) marshalNScheduleState2githubᚗcomᚋsperanoᚋgordonᚋinternalᚋgraphᚐScheduleState(ctx context.Context, sel ast.SelectionSet, v ScheduleState) graphql.Marshaler {
+	return v
+}
+
+func (ec *executionContext) marshalNSlotUse2ᚖgithubᚗcomᚋsperanoᚋgordonᚋinternalᚋgraphᚐSlotUse(ctx context.Context, sel ast.SelectionSet, v *SlotUse) graphql.Marshaler {
+	if v == nil {
+		graphql.AddInvalidNullError(ctx, "SlotUse!")
+		return graphql.Null
+	}
+	return ec._SlotUse(ctx, sel, v)
 }
 
 func (ec *executionContext) unmarshalNString2string(ctx context.Context, v any) (string, error) {

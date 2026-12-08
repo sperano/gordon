@@ -37,12 +37,19 @@ var ErrUnknownProject = errors.New("no such project")
 var ErrBadCommand = errors.New("bad command")
 
 // messageCommands are the command each message mode sends.
-var messageCommands = map[MessageMode]event.CommandName{MessageModeAsk: event.CommandAsk, MessageModeDo: event.CommandDo}
+var messageCommands = map[MessageMode]event.CommandName{MessageModeAsk: event.CommandAsk,
+	MessageModeFanOut: event.CommandFanOut, MessageModeDo: event.CommandDo}
 
-// messageModes are the responders a message to a task of project may be
-// sent to: do in a configured project, and the ask lane first where the
+// ErrFanOutOff refuses a fan-out on a task whose project has fewer than
+// two ask Sessions: it would be an ask.
+var ErrFanOutOff = errors.New("fan-out needs two ask sessions: the task's project has fewer")
+
+// messageModes are the reply box's responders for a message to a task of
+// project: do in a configured project, and the ask lane first where the
 // project has one. A task of a project the configuration lacks takes
-// none: the worker decides no command on it.
+// none: the worker decides no command on it. FAN_OUT, which the reply
+// box does not send, is not among them: sendMessage checks it itself
+// (checkFanOut).
 func (r *Resolver) messageModes(project string) []MessageMode {
 	proj, ok := r.Routing.ProjectNamed(project)
 	switch {
@@ -156,5 +163,27 @@ func (r *Resolver) sendMessage(ctx context.Context, id ID, key string, mode Mess
 	if !ok {
 		return nil, fmt.Errorf("%w: unknown message mode %q", ErrBadCommand, mode)
 	}
+	if name == event.CommandFanOut {
+		if err := r.checkFanOut(ctx, id); err != nil {
+			return nil, err
+		}
+	}
 	return r.command(ctx, id, key, event.Command{Name: name, Text: text})
+}
+
+// checkFanOut refuses a fan-out on a task of a project with fewer than
+// two ask Sessions, or on no task. The worker refuses it too (the
+// routing file may change between the two).
+func (r *Resolver) checkFanOut(ctx context.Context, id ID) error {
+	v, err := r.Store.TaskView(ctx, int64(id))
+	switch {
+	case errors.Is(err, store.ErrNoTask):
+		return ErrNoTask
+	case err != nil:
+		return err
+	}
+	if p, ok := r.Routing.ProjectNamed(v.Row.Project); !ok || !p.FansOut() {
+		return ErrFanOutOff
+	}
+	return nil
 }

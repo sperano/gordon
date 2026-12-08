@@ -105,10 +105,15 @@ type FamilyDecision struct {
 	// queues each as a synthetic command in the decision's transaction,
 	// which the started task's own decision then decides.
 	Starts []Start `json:"starts,omitempty"`
+	// Schedule is a chain step's subtask graph, which the store records
+	// whatever the family's outcome, and whose starts it admits under
+	// the parent project's slot lock (dropping those no slot admits).
+	Schedule *Schedule `json:"schedule,omitempty"`
 }
 
-// Start asks for a start command of a task: a chain's next subtask,
-// which its agent (when it has none) and its parent's chain start. Its
+// Start asks for a start command of a task: a chain's next subtask (a
+// parallel chain's every startable one), which its agent (when it has
+// none) and its parent's chain start. Its
 // decision sets the subtask's row status and posts the parent's
 // chain-started notice in one transaction, so the notice never lands
 // before the row says the subtask started.
@@ -168,6 +173,10 @@ type State struct {
 	// settings, read only for a start command (Reads.ProjectDefaults);
 	// "" when unread or unset.
 	DefaultAgent string `json:"default_agent,omitempty"`
+	// RelationCycle is whether the relation a set-relation adds would
+	// close a cycle through Gordon's stored relations
+	// (Reads.RelationCycle); nil when unread.
+	RelationCycle *bool `json:"relation_cycle,omitempty"`
 	// Defaults are the settings of a create-task's project, read only
 	// for one (Reads.NewTaskDefaults): nil when unread, empty for a
 	// project without settings.

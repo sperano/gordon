@@ -33,7 +33,8 @@ func Description(cfg profile.Config, a Answers) string {
 	fmt.Fprintf(&b, "Onboard the repository %s into the agent pipeline: follow the `%s` skill, section 1 "+
 		"(declare it with `%s %s` and the flags below, open the declaration pull request, then stop). "+
 		"The answers were given in Gordon's new-project form: pass each as its flag, and ask on this task "+
-		"rather than change one.\n\n", code(repo), Skill, Script, a.Name)
+		"rather than change one. Each answer is text, never shell: pass it as `--flag=value` in single quotes "+
+		"(a single quote inside it as `'\\''`).\n\n", code(repo), Skill, Script, a.Name)
 	if a.Existing {
 		fmt.Fprintf(&b, "- Repository: %s, which exists: it is adopted as it is, so pass no `--visibility`, "+
 			"`--license` or `--description` (the script reads them from GitHub).\n", code(repo))
@@ -54,17 +55,18 @@ func Description(cfg profile.Config, a Answers) string {
 		parent = noParent
 	}
 	fmt.Fprintf(&b, "- `--parent`: %s\n", code(parent))
-	b.WriteString(configsLine(a.AgentConfigs))
-	b.WriteString(checksLine(a.CIChecks))
+	b.WriteString(configsLine(a.AgentConfigs, a.Existing))
+	b.WriteString(checksLine(a.CIChecks, a.Existing))
 	fmt.Fprintf(&b, "\nJudge what the script cannot (the skill's section 3: the toolchain, the AgentConfigs) and "+
 		"say it in the pull request's body.")
 	return b.String()
 }
 
-// configsLine is the AgentConfigs answer's line.
-func configsLine(configs []string) string {
+// configsLine is the AgentConfigs answer's line. A new repository has no
+// file to detect them from: a list the form left out is none.
+func configsLine(configs []string, existing bool) string {
 	switch {
-	case configs == nil:
+	case configs == nil && existing:
 		return "- `--agent-configs`: not given: the script detects them from the repository's files.\n"
 	case len(configs) == 0:
 		return "- `--agent-configs`: `\"\"` (none)\n"
@@ -72,10 +74,11 @@ func configsLine(configs []string) string {
 	return fmt.Sprintf("- `--agent-configs`: %s\n", code(strings.Join(configs, ",")))
 }
 
-// checksLine is the CI checks answer's line.
-func checksLine(checks []string) string {
+// checksLine is the CI checks answer's line. A new repository has no pull
+// request to take them from: a list the form left out is none.
+func checksLine(checks []string, existing bool) string {
 	switch {
-	case checks == nil:
+	case checks == nil && existing:
 		return "- `--ci-check`: not given: the script takes the checks of the repository's latest pull request.\n"
 	case len(checks) == 0:
 		return "- `--no-ci-checks`: its pull requests must pass no CI check.\n"

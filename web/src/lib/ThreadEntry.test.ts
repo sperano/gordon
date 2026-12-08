@@ -93,4 +93,37 @@ describe('ThreadEntry', () => {
 		expect(screen.getByRole('link', { name: 'https://example.com/x' })).toBeTruthy();
 		expect(container.querySelector('details')).toBeNull();
 	});
+
+	it('offers the branch on a message only when the page can create one, and lists its branches', async () => {
+		const onbranch = vi.fn();
+		const { container, rerender } = render(ThreadEntry, { entry: entry(1) });
+		expect(screen.queryByRole('button', { name: 'Branch into subtask' })).toBeNull();
+		await rerender({
+			entry: entry(1),
+			onbranch,
+			branches: [
+				{ state: 'created', key: 'a', title: 'Cover the cap', task: '77' },
+				{ state: 'creating', key: 'b', title: 'Second' },
+				{ state: 'refused', key: 'c', title: 'Third', why: 'refused: unknown-agent' }
+			]
+		});
+		await fireEvent.click(screen.getByRole('button', { name: 'Branch into subtask' }));
+		expect(onbranch).toHaveBeenCalledTimes(1);
+		expect(screen.getByRole('link', { name: 'Cover the cap' }).getAttribute('href')).toBe('/tasks/77');
+		expect([...container.querySelectorAll('.branches .chip')].map((c) => c.textContent)).toEqual([
+			'branched',
+			'branching · Gordon is creating the subtask',
+			'branch refused: unknown-agent'
+		]);
+	});
+
+	it('links the subtask an event names, and has no branch button on an event', () => {
+		render(ThreadEntry, {
+			entry: entry(2, { source: 'gordon', kind: 'subtask_event', author: '', detail: 'branched', ref: 'task/77', body: 'Cover the cap' }),
+			onbranch: vi.fn()
+		});
+		expect(screen.getByRole('link', { name: 'Cover the cap' }).getAttribute('href')).toBe('/tasks/77');
+		expect(screen.queryByRole('button', { name: 'Branch into subtask' })).toBeNull();
+		expect(screen.queryByText('Details')).toBeNull();
+	});
 });

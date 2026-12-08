@@ -79,11 +79,19 @@ type Executor struct {
 	// NewTasks writes a created task's row (nil: a create-task with
 	// typed fields fails once its task is set up).
 	NewTasks NewTaskRows
+	// Branches records a created task branched from a message in its
+	// parent's thread (nil: such a create-task fails once its task is
+	// set up).
+	Branches Branches
 	// MajorTasks are the repositories a create-major-task action may
 	// name; PRs reads the pull request its task describes (nil: the
 	// action fails).
 	MajorTasks []profile.MajorTask
 	PRs        PullRequests
+	// ParallelProjects are the Vikunja ids of the projects whose chains
+	// run their subtasks in parallel (profile.Project.ParallelSubtasks):
+	// a chain-started notice on a parent of one says so.
+	ParallelProjects map[int64]bool
 }
 
 // Starts queues Gordon's own start commands in the inbox

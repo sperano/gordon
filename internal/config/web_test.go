@@ -65,15 +65,19 @@ func TestLoadWebWithADatabaseReadsTheOwner(t *testing.T) {
 func TestLoadWebReadsTheRouting(t *testing.T) {
 	c, err := LoadWeb(envOf(map[string]string{"GORDON_DATABASE_URL_FILE": file(t, "db", "postgres://web@db/g"),
 		"GORDON_ROUTING_CONFIG_FILE": file(t, "routing",
-			`{"projects": [{"name": "gordon", "vikunja_id": 7, "ask_session": {"name": "ask-gordon", "variant": "claude-fable"}},
-				{"name": "wiki", "vikunja_id": 8}]}`)}))
+			`{"projects": [{"name": "gordon", "vikunja_id": 7, "ask_session": {"name": "ask-gordon", "variant": "claude-fable"},
+				"fan_out_sessions": [{"name": "b", "variant": "gpt-sol"}]},
+				{"name": "wiki", "vikunja_id": 8, "parallel_subtasks": true}]}`)}))
 	if err != nil {
 		t.Fatalf("LoadWeb: %v", err)
 	}
 	gordon, ok := c.Routing.ProjectNamed("gordon")
-	_, wiki := c.Routing.ProjectNamed("wiki")
-	if len(c.Routing.Projects) != 2 || !ok || !wiki || gordon.AskSession == nil || gordon.AskSession.Name != "ask-gordon" {
+	wiki, okWiki := c.Routing.ProjectNamed("wiki")
+	if len(c.Routing.Projects) != 2 || !ok || !okWiki || gordon.AskSession == nil || gordon.AskSession.Name != "ask-gordon" {
 		t.Fatalf("LoadWeb() projects %+v; want gordon, with its ask session, and wiki", c.Routing.Projects)
+	}
+	if !wiki.ParallelSubtasks || gordon.ParallelSubtasks || !gordon.FansOut() || wiki.FansOut() {
+		t.Fatalf("LoadWeb() projects %+v; want wiki parallel and gordon fanning out", c.Routing.Projects)
 	}
 	if !c.Routing.IsAgent("claude-fable") {
 		t.Fatalf("LoadWeb() variants %v, want the built-in agents", c.Routing.Variants)
@@ -153,6 +157,12 @@ func TestLoadWebReadsTheOnboardProject(t *testing.T) {
 	want := `GORDON_ONBOARD_PROJECT: project "nowhere" is not in GORDON_ROUTING_CONFIG_FILE`
 	if err == nil || err.Error() != want {
 		t.Fatalf("LoadWeb with an unconfigured onboard project = %v, want %s", err, want)
+	}
+	// A routing file with no project holds none for the form either.
+	_, err = LoadWeb(envOf(map[string]string{"GORDON_DATABASE_URL_FILE": file(t, "db", "postgres://web@db/g"),
+		"GORDON_ROUTING_CONFIG_FILE": file(t, "routing", `{"projects": []}`), "GORDON_ONBOARD_PROJECT": "nowhere"}))
+	if err == nil || err.Error() != want {
+		t.Fatalf("LoadWeb with an empty routing file = %v, want %s", err, want)
 	}
 	// Without a database the API is off, and the form with it.
 	if c, err := LoadWeb(envOf(map[string]string{"GORDON_ONBOARD_PROJECT": "nowhere"})); err != nil || c.OnboardProject != "" {

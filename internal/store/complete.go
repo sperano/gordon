@@ -83,6 +83,11 @@ func (s *Store) CompleteWith(ctx context.Context, l Lease, dec route.Decision, t
 				dec = handledElsewhere(dec)
 			}
 		}
+		// The scheduler admits a chain's starts first: its schedule is
+		// recorded with the decision as admitted.
+		if err := admitStarts(ctx, tx, &dec); err != nil {
+			return err
+		}
 		// The status goes before the transcript: the task row is locked
 		// before any transcript lock, the order the task sync takes them
 		// in, so the two never wait on each other.

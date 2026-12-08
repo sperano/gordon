@@ -10,7 +10,7 @@ import (
 // webTables are the tables the web role reads whole (the web app's API,
 // internal/store's web reads); it reads only webRunColumns of runs.
 var webTables = []string{"tasks", "task_relations", "task_pull_requests", "transcript_entries",
-	"run_streams", "run_attempts", "run_events", "project_settings"}
+	"run_streams", "run_attempts", "run_events", "pull_request_files", "project_settings"}
 
 // webOwnTables are the tables only the web role uses: no other role may
 // touch them (each role's REVOKE covers them, and no other GRANT names
@@ -28,9 +28,9 @@ const (
 )
 
 // webRunColumns are the runs columns the web role reads: a task's runs
-// (identity holds the task id and the variant), never the built Task or
-// the profile.
-const webRunColumns = "name, family, identity, state, phase, generation, created_at, updated_at"
+// (identity holds the task id and the variant) and a project's (its slot
+// use), never the built Task or the profile.
+const webRunColumns = "name, family, project, identity, state, phase, generation, created_at, updated_at"
 
 // webInsertPolicy names the web role's insert check on the inbox.
 const webInsertPolicy = "gordon_web_commands_only"

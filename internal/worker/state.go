@@ -67,12 +67,18 @@ type StateReader struct {
 	// start command's project default agent.
 	TaskPRs  TaskPullRequests
 	Defaults ProjectDefaults
+	// Relations reads whether a set-relation's new parent or blocker
+	// would close a cycle.
+	Relations RelationPaths
 	// Steps reads a task's post-merge steps (nil: none are read, as if
 	// the task had none); Syncs whether the ArgoCD Application its next
 	// step waits for synced the merge commit (nil: such a step's
 	// decision is retried).
 	Steps StepsReader
 	Syncs SyncReader
+	// PRFiles records each agent pull request read and reads a
+	// readiness task's siblings (nil: neither, no sibling holds a merge).
+	PRFiles PullRequestFiles
 }
 
 // errNoBranches is a catch-up read with no branch reader configured.
@@ -93,6 +99,7 @@ func (s StateReader) Read(ctx context.Context, ev event.Event, led route.Ledger)
 			errs = append(errs, err)
 		} else {
 			st.PullRequest = &p
+			errs = append(errs, s.recordPR(ctx, p, need.Files))
 		}
 	}
 	if need.History {
@@ -113,8 +120,8 @@ func (s StateReader) Read(ctx context.Context, ev event.Event, led route.Ledger)
 			st.Task = &t
 		}
 	}
-	if (need.TaskPullRequest || need.ProjectDefaults) && st.Task != nil {
-		errs = append(errs, s.readCommand(ctx, need, &st))
+	if (need.TaskPullRequest || need.ProjectDefaults || need.RelationCycle) && st.Task != nil {
+		errs = append(errs, s.readCommand(ctx, need, ev, &st))
 	}
 	if need.NewTaskDefaults {
 		errs = append(errs, s.readNewTaskDefaults(ctx, ev.Command.Project, &st))

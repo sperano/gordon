@@ -4,6 +4,8 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
+	"fmt"
+	"slices"
 	"testing"
 
 	"github.com/sperano/gordon/internal/event"
@@ -193,5 +195,78 @@ func TestStateReaderSkipsAHandledCommand(t *testing.T) {
 	st, err := sr.Read(context.Background(), ev, replay.Ledger{Requests: []string{ev.RequestKey}})
 	if err != nil || st.Task != nil || tasks.reads != 0 {
 		t.Fatalf("handled command: state %+v (%v), %d reads, want none", st, err, tasks.reads)
+	}
+}
+
+// fakePaths answers a relation path read, recording what was asked.
+type fakePaths struct {
+	reaches bool
+	err     error
+	asked   []string
+}
+
+func (f *fakePaths) RelationReaches(_ context.Context, kind store.RelationKind, from, to int64) (bool, error) {
+	f.asked = append(f.asked, fmt.Sprintf("%s %d->%d", kind, from, to))
+	return f.reaches, f.err
+}
+
+// relationOn is a parsed set-relation of task 5 to task 6.
+func relationOn(t *testing.T, kind event.RelationKind, remove bool) event.Event {
+	t.Helper()
+	raw, err := json.Marshal(event.Command{Key: "k", Task: 5, Name: event.CommandSetRelation,
+		Relation: &event.CommandRelation{Kind: kind, Other: 6, Remove: remove}})
+	if err != nil {
+		t.Fatal(err)
+	}
+	ev, err := event.ParseCommand(raw)
+	if err != nil {
+		t.Fatal(err)
+	}
+	return ev
+}
+
+// TestStateReaderReadsASetRelationsCycle: a set-relation adding a parent
+// or a blocker reads whether the stored relations lead back from the
+// edge's end to its start; a related task and a removal read nothing.
+func TestStateReaderReadsASetRelationsCycle(t *testing.T) {
+	cases := []struct {
+		name   string
+		kind   event.RelationKind
+		remove bool
+		asked  []string
+	}{
+		{"blocked by", event.RelationBlockedBy, false, []string{"blocked_by 6->5"}},
+		{"blocking", event.RelationBlocking, false, []string{"blocked_by 5->6"}},
+		{"parent", event.RelationParent, false, []string{"parent 6->5"}},
+		{"subtask", event.RelationSubtask, false, []string{"parent 5->6"}},
+		{"related", event.RelationRelated, false, nil},
+		{"a removal", event.RelationBlockedBy, true, nil},
+	}
+	for _, c := range cases {
+		t.Run(c.name, func(t *testing.T) {
+			paths := &fakePaths{reaches: true}
+			sr := StateReader{Config: profile.Defaults(), Tasks: commandTasks(), Relations: paths}
+			st, err := sr.Read(context.Background(), relationOn(t, c.kind, c.remove), replay.Ledger{})
+			if err != nil || st.Task == nil || !slices.Equal(paths.asked, c.asked) {
+				t.Fatalf("state %+v (%v), asked %v, want the task and %v", st, err, paths.asked, c.asked)
+			}
+			if read := st.RelationCycle != nil && *st.RelationCycle; read != (c.asked != nil) {
+				t.Errorf("cycle %v, want %v", st.RelationCycle, c.asked != nil)
+			}
+		})
+	}
+}
+
+// TestStateReaderSetRelationFailuresLeaveTheTaskUnread: a failed path
+// read must not read as no cycle.
+func TestStateReaderSetRelationFailuresLeaveTheTaskUnread(t *testing.T) {
+	for name, paths := range map[string]RelationPaths{"read": &fakePaths{err: errors.New("down")}, "no reader": nil} {
+		t.Run(name, func(t *testing.T) {
+			sr := StateReader{Config: profile.Defaults(), Tasks: commandTasks(), Relations: paths}
+			st, err := sr.Read(context.Background(), relationOn(t, event.RelationBlockedBy, false), replay.Ledger{})
+			if err == nil || st.Task != nil || st.RelationCycle != nil {
+				t.Fatalf("state %+v (%v), want nothing read and the error", st, err)
+			}
+		})
 	}
 }

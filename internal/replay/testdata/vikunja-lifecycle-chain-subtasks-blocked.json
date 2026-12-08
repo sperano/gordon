@@ -94,7 +94,22 @@
         "family": "vikunja-chain",
         "project": "hollingsworth",
         "outcome": "act",
-        "reason": "blocked"
+        "reason": "blocked",
+        "schedule": {
+          "parent": 4390,
+          "project_id": 3,
+          "project": "hollingsworth",
+          "parallel": false,
+          "nodes": [
+            {
+              "task_id": 4391,
+              "state": "blocked",
+              "waiting_on": [
+                4000
+              ]
+            }
+          ]
+        }
       }
     ],
     "doing": {

@@ -122,6 +122,11 @@ func (r *queryResolver) NewProjectOptions(ctx context.Context) (*NewProjectOptio
 	return r.newProjectOptions(), nil
 }
 
+// CommandOutcome is the resolver for the commandOutcome field.
+func (r *queryResolver) CommandOutcome(ctx context.Context, id ID, key string) (*CommandOutcome, error) {
+	return r.commandOutcome(ctx, id, key)
+}
+
 // Relations is the resolver for the relations field.
 func (r *taskResolver) Relations(ctx context.Context, obj *Task) (*Relations, error) {
 	return r.relations(ctx, int64(obj.ID))

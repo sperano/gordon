@@ -14,9 +14,10 @@ import {
 	NODE_WIDTH,
 	nodeTone,
 	PARENT_QUERY,
-	proposalMessage,
 	propose,
 	ROW_GAP,
+	scheduleLabel,
+	scheduleText,
 	type GraphEdge
 } from './parent';
 import type { TaskStatus } from './thread';
@@ -37,6 +38,25 @@ describe('loadParent', () => {
 		expect(sent).toEqual([
 			{ query: PARENT_QUERY, variables: { id: '7' } },
 			{ query: PARENT_QUERY, variables: { id: '8' } }
+		]);
+	});
+});
+
+describe('scheduleText', () => {
+	const slots = (s: number, used: number) => ({ slots: s, used });
+	it('says how the subtasks run and the slots in use', () => {
+		expect(scheduleText({ parallel: false, slots: slots(2, 1), nodes: [] })).toBe('One subtask at a time');
+		expect(scheduleText({ parallel: true, slots: slots(2, 1), nodes: [] })).toBe('Side by side · 1 of 2 slots in use');
+		expect(scheduleText({ parallel: true, slots: slots(0, 4), nodes: [] })).toBe('Side by side · 4 running, no slot limit');
+	});
+
+	it('labels every scheduler state', () => {
+		expect((['FINISHED', 'IN_FLIGHT', 'BLOCKED', 'CYCLE', 'READY'] as const).map(scheduleLabel)).toEqual([
+			'Finished',
+			'In flight',
+			'Blocked',
+			'On a cycle',
+			'Ready'
 		]);
 	});
 });
@@ -117,20 +137,6 @@ describe('propose', () => {
 		['a new edge from a free task', '4', '3', 'new']
 	])('reads %s', (_name, t, blocker, want) => {
 		expect(propose(t, blocker, edges)).toBe(want);
-	});
-});
-
-describe('proposalMessage', () => {
-	const a = { title: 'A' };
-	const b = { title: 'B' };
-
-	it.each([
-		['self', null],
-		['exists', '“A” is already blocked by “B”.'],
-		['cycle', '“A” cannot wait for “B”: “B” already waits for it.'],
-		['new', '“A” blocked by “B” is not saved: the app cannot set relations yet. Add it in Vikunja for now.']
-	] as const)('says %s', (p, want) => {
-		expect(proposalMessage(p, a, b)).toBe(want);
 	});
 });
 

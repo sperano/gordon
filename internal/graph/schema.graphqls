@@ -38,6 +38,31 @@ type Query {
   projectSettings(project: String): ProjectSettingsPage
   "What the new-project form offers and where its onboarding task goes."
   newProjectOptions: NewProjectOptions!
+  """
+  What became of the command a mutation stored on task id under key, as
+  the task's transcript records it: for a page that does not follow the
+  task's event stream (the parent page's relations). The task's
+  transcript entry keyed by the command says the same.
+  """
+  commandOutcome(id: ID!, key: String!): CommandOutcome!
+}
+
+"What the worker made of a command stored on a task."
+type CommandOutcome {
+  state: CommandState!
+  "For REFUSED: the task was already as the command asked, so it changed nothing."
+  unchanged: Boolean!
+  "For REFUSED: the decision's reason (relation-cycle, relation-set, task-done, ...); null otherwise."
+  reason: String
+}
+
+enum CommandState {
+  "Stored, not decided yet (or the key names no command of the task)."
+  WAITING
+  "Decided and acted on: its writes are queued."
+  RECORDED
+  "Decided, and it did nothing: reason says why."
+  REFUSED
 }
 
 """
@@ -249,6 +274,15 @@ input NewTaskFields {
   description. False saves the task for later, in the backlog.
   """
   send: Boolean = false
+  """
+  Branch into subtask: the transcript entry (a message) the task is
+  branched from. The task must then have one PARENT relation, to the task
+  whose thread holds the entry. That thread records the command (a
+  command entry whose ref is entry/<id>), its refusal, and the task once
+  created (a subtask_event entry of detail branched whose ref is
+  task/<the new task's id>, keyed by the command's key and /created).
+  """
+  branchedFrom: ID
 }
 
 "A relation of a new task: it relates to the task other as kind says."
@@ -275,6 +309,12 @@ enum MessageMode {
   "The project's warm ask-lane Session: an answer in seconds, read-only."
   ASK
   """
+  Every ask Session of the project side by side (its ask session and
+  fan-out sessions, at most 4), each reply in the transcript under its
+  agent; refused on a project with fewer than two.
+  """
+  FAN_OUT
+  """
   A follow-up run of the task's agent, as a `/gordon` comment on the task
   starts: it waits behind the run answering the task, and retract takes
   it back until it starts.
@@ -285,7 +325,7 @@ enum MessageMode {
 "A stored command: its outcome lands in the task's status and transcript."
 type CommandReceipt {
   task: ID!
-  "The /v2/ API's name of the command: start, cancel, close, re-review, merge-when-green, set-relation, run-steps, retract, ask or do."
+  "The /v2/ API's name of the command: start, cancel, close, re-review, merge-when-green, set-relation, run-steps, retract, ask, fan-out or do."
   command: String!
   "The key was already sent for the task: the first command sent with it is the one decided."
   duplicate: Boolean!
@@ -352,9 +392,11 @@ type Task {
   createdAt: Time!
   updatedAt: Time!
   """
-  The responders sendMessage may name for the task: DO, and ASK first when
-  the task's project has an ask lane; empty for a task of a project the
-  configuration does not name, where the worker would decide no message.
+  The responders the reply box offers for the task: DO, and ASK first
+  when the task's project has an ask lane; empty for a task of a project
+  the configuration does not name, where the worker would decide no
+  message. FAN_OUT is not listed: sendMessage refuses it on a task whose
+  project has fewer than two ask Sessions.
   """
   messageModes: [MessageMode!]!
   relations: Relations!
@@ -566,6 +608,47 @@ type TaskGraph {
   edges: [GraphEdge!]!
   "The last message (owner message, agent reply or comment) of each subtask that has one, ordered by task id."
   lastMessages: [TaskMessage!]!
+  "How the scheduler runs the subtasks, read from the ledger."
+  schedule: ChainSchedule!
+}
+
+"A chain's subtasks as the scheduler sees them from the ledger, and its project's concurrency slots."
+type ChainSchedule {
+  "Whether the subtasks run side by side (the project's parallel_subtasks), else one at a time."
+  parallel: Boolean!
+  "Each subtask's state, ordered by task id."
+  nodes: [ScheduleNode!]!
+  slots: SlotUse!
+}
+
+type ScheduleNode {
+  task: ID!
+  state: ScheduleState!
+  "The subtasks not finished this one waits for (blocked-by), ordered by id."
+  waitingOn: [ID!]!
+  "The subtasks whose open pull requests change some of the same files as this one's, ordered by id: Gordon's merge when green merges them in the scheduler's order."
+  overlapsWith: [ID!]!
+}
+
+enum ScheduleState {
+  "Done or won't do."
+  FINISHED
+  "Started: queued, running, in review or waiting on the owner."
+  IN_FLIGHT
+  "Waits for a subtask not finished."
+  BLOCKED
+  "On a blocked-by cycle: none of its members can start until the owner breaks it."
+  CYCLE
+  "Free to start: the chain starts it in its turn (one at a time) or when a slot frees (parallel)."
+  READY
+}
+
+"A project's concurrency slots and how many its runs take."
+type SlotUse {
+  "The project's concurrency slots; 0 is unbounded (a sequential chain ignores them)."
+  slots: Int!
+  "The project's runs not finished."
+  used: Int!
 }
 
 "A task's newest transcript entry of a message kind."
