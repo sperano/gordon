@@ -23,6 +23,8 @@ type Store interface {
 	TaskRunStreams(ctx context.Context, vikunjaID int64, limit int) ([]store.RunStreamView, error)
 	RunEvents(ctx context.Context, uid string, after int64, limit int) ([]store.StoredRunEvent, error)
 	TaskUsage(ctx context.Context, vikunjaID int64, limit int) (store.TaskUsageView, error)
+	RunSlotUse(ctx context.Context, project string) (store.SlotUse, error)
+	OpenPullRequestFiles(ctx context.Context, vikunjaIDs []int64) (map[int64][]string, error)
 	// AcceptWebCommand is the only write: the board's commands.
 	AcceptWebCommand(ctx context.Context, c event.Command) (string, bool, error)
 }

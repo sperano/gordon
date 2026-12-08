@@ -42,14 +42,24 @@ type Observer struct {
 	// Succeeded or Failed), in order: the run's completion record, the
 	// lifecycle's failure notices.
 	Finished []FinishHook
-	Batch    int
-	Metrics  *metrics.Metrics
-	Log      *slog.Logger
+	// Freed, when set, is told of each run this observer records
+	// finished or gone, after the record: the run's slot is free.
+	Freed   FreedHook
+	Batch   int
+	Metrics *metrics.Metrics
+	Log     *slog.Logger
 }
 
 // FinishHook handles a run whose Task t finished.
 type FinishHook interface {
 	Finished(ctx context.Context, r store.ObservedRun, t kelos.Task) error
+}
+
+// FreedHook handles a run recorded finished. It is told once per
+// observation that finishes the run; one it fails to handle is only
+// logged (the record stands), so it must have a backstop.
+type FreedHook interface {
+	Freed(ctx context.Context, r store.ObservedRun) error
 }
 
 // Once observes one batch of runs against one Task list.
@@ -130,5 +140,16 @@ func (o *Observer) record(ctx context.Context, r store.ObservedRun, t *kelos.Tas
 	}
 	o.Metrics.RunObservations.WithLabelValues(state).Inc()
 	o.Log.Debug("run observed", "task", r.Name, "state", state, "phase", phase)
+	o.freed(ctx, r, state)
 	return nil
+}
+
+// freed tells the Freed hook of a run this observation finished.
+func (o *Observer) freed(ctx context.Context, r store.ObservedRun, state string) {
+	if o.Freed == nil || r.State == store.RunFinished || state == ObservedActive {
+		return
+	}
+	if err := o.Freed.Freed(ctx, r); err != nil {
+		o.Log.Warn("freed slot not told", "task", r.Name, "error", err)
+	}
 }

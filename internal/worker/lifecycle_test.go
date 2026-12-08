@@ -3,13 +3,13 @@ package worker
 import (
 	"context"
 	"errors"
-	"strconv"
 	"sync"
 	"testing"
 	"time"
 
 	"github.com/sperano/gordon/internal/action"
 	"github.com/sperano/gordon/internal/event"
+	"github.com/sperano/gordon/internal/notice"
 	"github.com/sperano/gordon/internal/profile"
 	"github.com/sperano/gordon/internal/replay"
 	"github.com/sperano/gordon/internal/upstream"
@@ -169,7 +169,7 @@ func TestByProviderDefersAProviderWithoutWriter(t *testing.T) {
 // TestDoneBlockerStartsTheTaskItHeld: the done blocker's delivery queues
 // a requeue of the task it blocked; that synthetic delivery is decided
 // from the blocked task's fresh state and dispatches its run, executed
-// with its claim waiting for the submission.
+// with its start notice waiting for the submission.
 func TestDoneBlockerStartsTheTaskItHeld(t *testing.T) {
 	e := newEnv(t)
 	blocked := eligible()
@@ -188,11 +188,18 @@ func TestDoneBlockerStartsTheTaskItHeld(t *testing.T) {
 	if n := e.tick(t); n != 1 {
 		t.Fatalf("decided %d deliveries, want the requeue", n)
 	}
-	name := "vikunja-" + strconv.FormatInt(blocked.ID, 10) + "-hollingsworth-opus"
+	name := implementName(blocked.ID)
 	if n := e.count(t, `SELECT count(*) FROM runs WHERE name = $1`, name); n != 1 {
 		t.Fatalf("run %s not recorded", name)
 	}
-	if n := e.count(t, `SELECT count(*) FROM actions WHERE after_key = $1`, "submit-task:kelos/kelos-agents/"+name); n != 3 {
-		t.Fatalf("%d claim actions wait for the submission, want 3", n)
+	// The run's announcement is its start notice alone: the task's status
+	// is the decision's, so no label or move waits with it.
+	submit := action.New(action.SubmitTask, action.KelosTask("kelos-agents", name), "")
+	start := action.Notice(action.VikunjaTask(blocked.ID), notice.Start, name)
+	if n := e.count(t, `SELECT count(*) FROM actions WHERE after_key = $1`, submit.Key); n != 1 {
+		t.Fatalf("%d actions wait for the submission, want the start notice", n)
+	}
+	if n := e.count(t, `SELECT count(*) FROM actions WHERE after_key = $1 AND key = $2`, submit.Key, start.Key); n != 1 {
+		t.Fatal("the start notice does not wait for the submission")
 	}
 }

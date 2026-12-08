@@ -30,9 +30,13 @@ const (
 	ChainStopped = "chain-stopped"
 	ChainNoAgent = "chain-no-agent"
 	ChainDone    = "chain-done"
-	PROpen       = "pr-open"
-	Merged       = "merged"
-	BlockerWait  = "blocker-wait"
+	// ChainCycle is no legacy marker kind: a chain's subtasks on a
+	// blocked-by cycle, which none of them can start until the owner
+	// breaks it.
+	ChainCycle  = "chain-cycle"
+	PROpen      = "pr-open"
+	Merged      = "merged"
+	BlockerWait = "blocker-wait"
 	// CancelStop is no legacy marker kind: it renders a cancel command's
 	// stop notice.
 	CancelStop   = "cancel-stop"

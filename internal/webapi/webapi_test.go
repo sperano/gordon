@@ -27,7 +27,7 @@ func taskView(id int64, status store.TaskStatus) store.TaskView {
 }
 
 func newAPI(s *graphtest.Store, log *slog.Logger) *API {
-	return New(Config{Store: s, Owner: owner, Log: log})
+	return New(Config{Store: s, Owner: owner, Projects: []string{"gordon"}, Log: log})
 }
 
 // serve sends a request as user (none when "") and returns the recorder.
@@ -202,6 +202,14 @@ func TestGraphQLBoundsComplexity(t *testing.T) {
 		{"costs", aliased(25, `task(id: 1) { cost { status } }`), 5075},
 		{"start commands", "mutation " + aliased(5, `startTask(id: 1, key: "k") { task }`), 5005},
 		{"close commands", "mutation " + aliased(5, `closeTask(id: 1, key: "k") { task }`), 5005},
+		{"cancel commands", "mutation " + aliased(5, `cancelTask(id: 1, key: "k") { task }`), 5005},
+		{"re-reviews", "mutation " + aliased(5, `rereview(id: 1, key: "k") { task }`), 5005},
+		{"merges when green", "mutation " + aliased(5, `mergeWhenGreen(id: 1, key: "k") { task }`), 5005},
+		{"relations", "mutation " + aliased(5, `setRelation(id: 1, key: "k", kind: RELATED, other: 2) { task }`), 5005},
+		{"post-merge steps", "mutation " + aliased(5, `runSteps(id: 1, key: "k") { task }`), 5005},
+		{"retracts", "mutation " + aliased(5, `retract(id: 1, key: "k") { task }`), 5005},
+		{"messages", "mutation " + aliased(5, `sendMessage(id: 1, key: "k", mode: ASK, text: "x") { task }`), 5005},
+		{"created tasks", "mutation " + aliased(5, `createTask(project: "gordon", key: "k", title: "T") { project }`), 5005},
 	}
 	for _, c := range cases {
 		s := &graphtest.Store{Views: []store.TaskView{taskView(1, store.StatusRunning)}}
@@ -256,13 +264,16 @@ func TestCallerMistakesAreShown(t *testing.T) {
 	s := &graphtest.Store{Views: []store.TaskView{taskView(1, store.StatusRunning)}}
 	h := newAPI(s, nil).Handler()
 	cases := map[string]string{
-		`{ task(id: "x") { id } }`:                                graph.ErrBadID.Error(),
-		`{ task(id: 1) { transcript(limit: 0) { next } } }`:       graph.ErrBadLimit.Error(),
-		`{ task(id: 1) { transcript(limit: 1000000) { next } } }`: graph.ErrBadLimit.Error(),
-		`{ runEvents(taskUid: "a", limit: 0) { next } }`:          graph.ErrBadLimit.Error(),
-		`{ board(project: "") { project } }`:                      graph.ErrBadProject.Error(),
-		`mutation { startTask(id: 1, key: "a b") { task } }`:      "key must be 1 to 124 characters of A-Z a-z 0-9 . _ : ~ -",
-		`mutation { closeTask(id: 9, key: "k") { task } }`:        "no such task",
+		`{ task(id: "x") { id } }`:                                                      graph.ErrBadID.Error(),
+		`{ task(id: 1) { transcript(limit: 0) { next } } }`:                             graph.ErrBadLimit.Error(),
+		`{ task(id: 1) { transcript(limit: 1000000) { next } } }`:                       graph.ErrBadLimit.Error(),
+		`{ runEvents(taskUid: "a", limit: 0) { next } }`:                                graph.ErrBadLimit.Error(),
+		`{ board(project: "") { project } }`:                                            graph.ErrBadProject.Error(),
+		`mutation { startTask(id: 1, key: "a b") { task } }`:                            "key must be 1 to 124 characters of A-Z a-z 0-9 . _ : ~ -",
+		`mutation { closeTask(id: 9, key: "k") { task } }`:                              "no such task",
+		`mutation { setRelation(id: 1, key: "k", kind: RELATED, other: 9) { task } }`:   "no such other task",
+		`mutation { sendMessage(id: 1, key: "k", mode: ASK, text: "") { task } }`:       "bad command: text is required",
+		`mutation { createTask(project: "nowhere", key: "k", title: "T") { project } }`: "no such project",
 		`{ nope }`: `Cannot query field "nope" on type "Query".`,
 	}
 	for q, want := range cases {

@@ -13,15 +13,16 @@ import (
 )
 
 // ErrNotWebCommand refuses a command the web app may not store: one
-// outside event.WebCommands, or whose key lacks event.WebKeyPrefix.
+// outside event.WebCommands, a chain step, or one whose key lacks
+// event.WebKeyPrefix.
 var ErrNotWebCommand = errors.New("not a web app command")
 
 // WebCommand is the inbox delivery of the web app's command c, which the
-// worker routes like a /v2/ command; it fails on a command Validate
-// refuses or that is no web command.
+// worker routes like a /v2/ command (a create-task as a command on its
+// project); it fails on a command Validate refuses or that is no web
+// command.
 func WebCommand(c event.Command) (Delivery, error) {
-	if !slices.Contains(event.WebCommands, c.Name) || !strings.HasPrefix(c.Key, event.WebKeyPrefix) ||
-		c.Chain != 0 || c.Agent != "" {
+	if !slices.Contains(event.WebCommands, c.Name) || !strings.HasPrefix(c.Key, event.WebKeyPrefix) || c.Chain != 0 {
 		return Delivery{}, ErrNotWebCommand
 	}
 	if err := c.Validate(); err != nil {
@@ -32,7 +33,7 @@ func WebCommand(c event.Command) (Delivery, error) {
 		return Delivery{}, fmt.Errorf("web command: %w", err)
 	}
 	return Delivery{Source: event.SourceCommand, DeliveryKey: c.DeliveryKey(), RequestKey: c.DeliveryKey(),
-		Kind: event.CommandTask, Headers: map[string]string{event.WebCommandHeader: string(c.Name)}, Body: raw}, nil
+		Kind: c.Kind(), Headers: map[string]string{event.WebCommandHeader: string(c.Name)}, Body: raw}, nil
 }
 
 // AcceptWebCommand stores the web app's command c in the inbox and

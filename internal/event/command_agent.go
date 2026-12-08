@@ -80,10 +80,10 @@ func (c Command) validAgentCommand() error {
 	return nil
 }
 
-// validAsk checks an ask: its text, and no other argument.
+// validAsk checks an ask or a fan-out: its text, and no other argument.
 func (c Command) validAsk() error {
 	if c.Agent != "" || c.Subtask != nil || c.Flag != nil {
-		return fmt.Errorf("%w: ask takes only its text", ErrMalformed)
+		return fmt.Errorf("%w: %s takes only its text", ErrMalformed, c.Name)
 	}
 	return checkText("text", c.Text, MaxAskText, true)
 }

@@ -114,6 +114,9 @@ func (s StateReader) readOne(ctx context.Context, repo string, number int) (rout
 		return rd, err
 	}
 	rd.PullRequest = pr
+	if err := s.recordPR(ctx, pr, true); err != nil {
+		return rd, err
+	}
 	r := route.Router{Config: s.Config}
 	taskID, _ := run.TaskIDFromBranch(pr.HeadRef)
 	if !r.ReadinessCandidate(pr) {
@@ -125,6 +128,7 @@ func (s StateReader) readOne(ctx context.Context, repo string, number int) (rout
 			return err
 		},
 		func() (err error) { rd.Task, err = s.Tasks.Task(ctx, taskID); return err },
+		func() error { return s.readSiblings(ctx, &rd) },
 		func() (err error) { rd.TaskComments, err = s.Tasks.TaskComments(ctx, taskID); return err },
 		func() error { return s.readKelos(ctx, &rd, taskID) },
 		func() error { return s.readReviews(ctx, &rd, taskID) },

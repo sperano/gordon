@@ -71,7 +71,7 @@ func TestParseCommandRetract(t *testing.T) {
 }
 
 // TestParseCommandAsk: an ask carries its text; it is no word command
-// (it needs its text) and no agent or web command.
+// (it needs its text) and no agent command, but a web one.
 func TestParseCommandAsk(t *testing.T) {
 	ev, err := event.ParseCommand([]byte(`{"key":"k","task":5,"command":"ask","text":"why **this**?"}`))
 	if err != nil {
@@ -81,10 +81,13 @@ func TestParseCommandAsk(t *testing.T) {
 		t.Errorf("event %+v, want an ask", ev)
 	}
 	for name, list := range map[string][]event.CommandName{"WordCommands": event.WordCommands,
-		"AgentCommands": event.AgentCommands, "WebCommands": event.WebCommands} {
+		"AgentCommands": event.AgentCommands} {
 		if slices.Contains(list, event.CommandAsk) {
 			t.Errorf("ask in %s %v", name, list)
 		}
+	}
+	if !slices.Contains(event.WebCommands, event.CommandAsk) {
+		t.Errorf("ask missing from WebCommands %v: the web app's sendMessage sends it", event.WebCommands)
 	}
 }
 

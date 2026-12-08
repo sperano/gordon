@@ -80,7 +80,8 @@ type Event struct {
 	Vikunja *Vikunja
 	GitHub  *GitHub
 	// Command is a command delivery's command (SourceCommand), whose
-	// Vikunja part names only the task id.
+	// Vikunja part names only the task id (a create-task, on a project,
+	// has none).
 	Command *Command
 }
 

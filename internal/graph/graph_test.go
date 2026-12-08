@@ -49,10 +49,13 @@ func (a answer) messages() []string {
 	return out
 }
 
+// testProjects are the configured projects the resolvers run with.
+var testProjects = []string{"gordon", "wiki"}
+
 // run executes query against s.
 func run(t *testing.T, s graph.Store, query string) answer {
 	t.Helper()
-	srv := handler.New(graph.NewExecutableSchema(graph.NewConfig(&graph.Resolver{Store: s})))
+	srv := handler.New(graph.NewExecutableSchema(graph.NewConfig(&graph.Resolver{Store: s, Projects: testProjects})))
 	srv.AddTransport(transport.POST{})
 	body, _ := json.Marshal(map[string]string{"query": query})
 	req := httptest.NewRequest(http.MethodPost, "/", bytes.NewReader(body))

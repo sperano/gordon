@@ -71,3 +71,27 @@ type linkedPR struct {
 func (l linkedPR) TaskPullRequest(_ context.Context, _ int64) (string, int, bool, error) {
 	return l.repo, l.number, true, nil
 }
+
+// TestCreateTaskThroughTheProcessor: the web app's stored create-task is
+// decided without a task read into its create-task action in the named
+// project, with no transcript entry (the task has no row yet).
+func TestCreateTaskThroughTheProcessor(t *testing.T) {
+	e := newEnv(t)
+	d, err := store.WebCommand(event.Command{Key: event.WebKeyPrefix + "n1", Name: event.CommandCreateTask,
+		Project: "hollingsworth", NewTask: &event.CommandSubtask{Title: "Fix it"}})
+	if err != nil {
+		t.Fatal(err)
+	}
+	id := e.accept(t, d)
+	e.tick(t)
+	if state, _, lastErr := e.inboxRow(t, id); state != "done" {
+		t.Fatalf("command row %s (%s), want done", state, lastErr)
+	}
+	if n := e.count(t, `SELECT count(*) FROM actions WHERE inbox_id = $1 AND kind = 'create-task' AND family = 'task-command'
+		AND value = 'web-n1'`, id); n != 1 {
+		t.Errorf("%d create-task actions, want 1", n)
+	}
+	if n := e.count(t, `SELECT count(*) FROM transcript_entries`); n != 0 {
+		t.Errorf("%d transcript entries, want none", n)
+	}
+}
