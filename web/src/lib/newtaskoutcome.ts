@@ -1,0 +1,120 @@
+// What became of a task the new-task form or the quick-add line stored,
+// and the key it is stored under. The worker decides a createTask after
+// it is stored and may refuse it (a setting changed since the form's
+// check), or fail to create it: the form reads createTaskOutcome until
+// the task is created or it says why not. A key is bound to the project
+// it was first sent for, as createTask's delivery key is: the same key in
+// another project would be another task.
+import { refusedForSure } from './api';
+import { notDoneText, type Outcome } from './commands';
+import { createdMessage } from './newtask';
+
+/** How often the form asks what became of the task it stored. */
+export const CREATE_POLL_MS = 2_000;
+/** How long it keeps asking: past it, the board says the rest. */
+export const CREATE_POLL_LIMIT_MS = 2 * 60_000;
+
+/** An outcome as the form shows it: unknown once it stopped asking without one. */
+export type Watched = Outcome | { state: 'unknown' };
+
+/**
+ * Asks read every pollMs until the outcome is decided (not waiting), and
+ * gives each decided one, or unknown once limitMs passed, to onoutcome;
+ * a failed read is asked again at the next tick. Returns what stops it.
+ */
+export function watchCreate(read: () => Promise<Outcome>, onoutcome: (o: Watched) => void, pollMs = CREATE_POLL_MS, limitMs = CREATE_POLL_LIMIT_MS): () => void {
+	const until = Date.now() + limitMs;
+	let stopped = false;
+	const stop = () => {
+		stopped = true;
+		clearInterval(timer);
+	};
+	const timer = setInterval(() => {
+		if (Date.now() >= until) {
+			stop();
+			onoutcome({ state: 'unknown' });
+			return;
+		}
+		read().then(
+			(o) => {
+				if (!stopped && o.state !== 'waiting') {
+					stop();
+					onoutcome(o);
+				}
+			},
+			() => {
+				// Asked again at the next tick.
+			}
+		);
+	}, pollMs);
+	return stop;
+}
+
+/** A stored task as its notice tells it. */
+export interface StoredTask {
+	title: string;
+	project: string;
+	send: boolean;
+	duplicate: boolean;
+	outcome: Watched;
+}
+
+/** What the notice of a stored task says, and whether it says it was not created. */
+export function storedNotice(s: StoredTask): { text: string; notCreated: boolean } {
+	const then = s.send ? 'its first message follows' : 'it waits in the backlog';
+	const o = s.outcome;
+	switch (o.state) {
+		case 'waiting':
+			return { text: createdMessage(s.title, s.project, s.send, s.duplicate), notCreated: false };
+		case 'recorded':
+			return s.duplicate
+				? { text: `Gordon already had “${s.title}” from an earlier attempt, and created it in ${s.project}.`, notCreated: false }
+				: { text: `“${s.title}” was created in ${s.project}: ${then}.`, notCreated: false };
+		case 'refused':
+		case 'failed':
+			return { text: `“${s.title}” was not created in ${s.project}: ${notDoneText(o)}.`, notCreated: true };
+		case 'unknown':
+			return {
+				text: `“${s.title}” is on its way to ${s.project}, but Gordon has not said yet whether it created it: look on the board.`,
+				notCreated: false
+			};
+	}
+}
+
+/** The key a form holds for its task until it is stored: the project it was sent for, and whether
+ * an attempt failed in a way that may have stored it all the same. */
+export interface HeldKey {
+	key: string;
+	project: string;
+	uncertain: boolean;
+}
+
+/** What a save does with the held key: send under it, or first ask the owner, because an earlier
+ * attempt may be stored in another project. */
+export type KeyStep = { send: HeldKey } | { confirm: string };
+
+/**
+ * The key to save the task in project under: the held one for the same
+ * project; a new one when there is none, when the earlier attempt was
+ * refused for sure, or once the owner confirmed; else a confirmation,
+ * naming the project the earlier attempt may be stored in.
+ */
+export function keyFor(held: HeldKey | undefined, project: string, newKey: () => string, confirmed: boolean): KeyStep {
+	if (held && held.project === project) {
+		return { send: held };
+	}
+	if (held && held.uncertain && !confirmed) {
+		return { confirm: held.project };
+	}
+	return { send: { key: newKey(), project, uncertain: false } };
+}
+
+/** The held key after a failed save: uncertain once any attempt failed in a way that may have stored it. */
+export function afterFailure(held: HeldKey, e: unknown): HeldKey {
+	return { ...held, uncertain: held.uncertain || !refusedForSure(e) };
+}
+
+/** What the confirmation says before a save in another project than an uncertain earlier attempt's. */
+export function confirmText(from: string, to: string): string {
+	return `The earlier attempt may have been stored in ${from}: saving in ${to} could create the task twice. Look on ${from}'s board first.`;
+}

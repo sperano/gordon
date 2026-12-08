@@ -73,6 +73,7 @@
 		project={fallback}
 		parse={api.parse}
 		create={api.create}
+		outcome={api.outcome}
 		{newKey}
 		onform={openForm}
 		oncreated={(p) => storeProject(storage, p)}
@@ -83,6 +84,7 @@
 		initial={draft ?? emptyDraft(options, fallback)}
 		{notCarried}
 		create={api.create}
+		outcome={api.outcome}
 		loadTasks={api.tasks}
 		loadTask={api.task}
 		{newKey}

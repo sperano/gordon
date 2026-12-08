@@ -6,10 +6,24 @@ export const GRAPHQL_PATH = '/api/graphql';
 /** A failed read: the API's own message (`database unavailable`, `API not
  * configured`, a GraphQL error) or the HTTP status when it gave none. */
 export class ApiError extends Error {
-	constructor(message: string) {
+	/** The API answered and refused the request: its GraphQL errors name
+	 * no database failure, so a mutation stored nothing. False whenever
+	 * that is not certain (no answer, an HTTP error, the database). */
+	readonly refused: boolean;
+
+	constructor(message: string, refused = false) {
 		super(message);
 		this.name = 'ApiError';
+		this.refused = refused;
 	}
+}
+
+/** The API's message for a database failure, which may follow a write. */
+export const DATABASE_UNAVAILABLE = 'database unavailable';
+
+/** Whether e is a refusal the API answered: nothing was stored. */
+export function refusedForSure(e: unknown): boolean {
+	return e instanceof ApiError && e.refused;
 }
 
 /** How long a read may take, the answer's body included, before it is
@@ -63,7 +77,8 @@ async function read<T>(fetchFn: Fetch, query: string, variables: Record<string, 
 		answer = undefined;
 	}
 	if (answer?.errors?.length) {
-		throw new ApiError(answer.errors.map((e) => e.message).join('; '));
+		const refused = answer.errors.every((e) => e.message !== DATABASE_UNAVAILABLE);
+		throw new ApiError(answer.errors.map((e) => e.message).join('; '), refused);
 	}
 	if (!res.ok) {
 		throw new ApiError(answer?.error || `HTTP ${res.status}`);

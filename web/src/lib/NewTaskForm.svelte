@@ -1,11 +1,11 @@
 <script lang="ts">
-	import { onMount, untrack } from 'svelte';
+	import { onDestroy, onMount, untrack } from 'svelte';
+	import type { Outcome } from './commands';
 	import { boardHref } from './board';
 	import { isBranch } from './branch';
 	import { modeLabel } from './inbox';
 	import RelationPicker from './RelationPicker.svelte';
 	import {
-		createdMessage,
 		draftProblem,
 		effortsOf,
 		emptyDraft,
@@ -21,6 +21,15 @@
 		type RelationKind,
 		type RelationTask
 	} from './newtask';
+	import {
+		afterFailure,
+		confirmText,
+		keyFor,
+		storedNotice,
+		watchCreate,
+		type HeldKey,
+		type StoredTask
+	} from './newtaskoutcome';
 	import { taskSearch } from './relations';
 
 	interface Props {
@@ -36,18 +45,25 @@
 		newKey: () => string;
 		/** The task was stored: under which key, and whether as a branch of a message. */
 		oncreated?: (project: string, stored: { key: string; title: string; branch: boolean }) => void;
+		/** What became of a stored task (createTaskOutcome); without it the notice says only that it is stored. */
+		outcome?: (project: string, key: string) => Promise<Outcome>;
 	}
 
-	let { options, initial, notCarried = [], create, loadTasks, loadTask, newKey, oncreated }: Props = $props();
+	let { options, initial, notCarried = [], create, loadTasks, loadTask, newKey, oncreated, outcome }: Props = $props();
 
 	const uid = $props.id();
 	// The form owns its draft from here: a later initial is another form's.
 	let draft = $state<Draft>(untrack(() => ({ ...initial, relations: [...initial.relations] })));
 	let error = $state<string | undefined>();
-	let notice = $state<{ text: string; project: string } | undefined>();
+	/** The task stored last, what became of it, and its draft (to edit again when it was not created). */
+	let notice = $state<(StoredTask & { draft: Draft; key: string }) | undefined>();
+	const shown = $derived(notice ? storedNotice(notice) : undefined);
+	/** A save waiting for the owner: an earlier attempt may be stored in project from. */
+	let confirming = $state<{ from: string; send: boolean } | undefined>();
 	let busy = $state(false);
-	/** The task's idempotency key, kept until it is stored. */
-	let key: string | undefined;
+	/** The task's idempotency key, kept until it is stored, bound to the project it was sent for. */
+	let held: HeldKey | undefined;
+	let stopWatch: (() => void) | undefined;
 	let title: HTMLInputElement;
 
 	const project = $derived(projectOptions(options, draft.project));
@@ -85,35 +101,74 @@
 
 	/** Stores the task: for later, or with its first message (send). A
 	 * retry after a failure sends the same key, so the task is created
-	 * once. */
-	async function submit(send: boolean) {
+	 * once; in another project only once the owner confirmed (confirmed),
+	 * when the earlier attempt may be stored. */
+	async function submit(send: boolean, confirmed = false) {
 		if (busy) {
 			return;
 		}
+		confirming = undefined;
 		const problem = draftProblem(draft, options);
 		if (problem !== '') {
 			error = problem;
 			notice = undefined;
 			return;
 		}
+		const step = keyFor(held, draft.project, newKey, confirmed);
+		if ('confirm' in step) {
+			confirming = { from: step.confirm, send };
+			error = undefined;
+			return;
+		}
+		const sending = step.send;
+		held = sending;
 		busy = true;
 		try {
-			key ??= newKey();
-			const receipt = await create($state.snapshot(draft), key, send);
-			const stored = { key, title: draft.title.trim(), branch: isBranch(draft) };
-			notice = { text: createdMessage(stored.title, draft.project, send, receipt.duplicate), project: draft.project };
-			error = undefined;
-			key = undefined;
-			oncreated?.(draft.project, stored);
-			draft = emptyDraft(options, draft.project);
+			const receipt = await create($state.snapshot(draft), sending.key, send);
+			stored(sending.key, send, receipt.duplicate);
+			held = undefined;
 			title.focus();
 		} catch (e) {
+			held = afterFailure(sending, e);
 			notice = undefined;
 			error = `Could not save the task: ${failure(e)}`;
 		} finally {
 			busy = false;
 		}
 	}
+
+	/** The draft was stored under key: say so, follow what becomes of it, and start a new one. */
+	function stored(key: string, send: boolean, duplicate: boolean) {
+		const snapshot = $state.snapshot(draft);
+		const project = snapshot.project;
+		stopWatch?.();
+		notice = { title: snapshot.title.trim(), project, send, duplicate, outcome: { state: 'waiting' }, draft: snapshot, key };
+		error = undefined;
+		oncreated?.(project, { key, title: snapshot.title.trim(), branch: isBranch(snapshot) });
+		draft = emptyDraft(options, project);
+		const read = outcome;
+		if (read) {
+			stopWatch = watchCreate(
+				() => read(project, key),
+				(o) => {
+					if (notice?.key === key) {
+						notice = { ...notice, outcome: o };
+					}
+				}
+			);
+		}
+	}
+
+	/** The task was not created: its draft comes back, saved next under a new key. */
+	function editAgain() {
+		if (notice) {
+			draft = { ...notice.draft, relations: [...notice.draft.relations] };
+			notice = undefined;
+			title.focus();
+		}
+	}
+
+	onDestroy(() => stopWatch?.());
 
 	function keydown(e: KeyboardEvent) {
 		if (e.key === 'Enter' && (e.ctrlKey || e.metaKey)) {
@@ -229,9 +284,20 @@
 	{#if error}
 		<p class="error" role="alert">{error}</p>
 	{/if}
-	{#if notice}
+	{#if confirming}
+		<div class="error confirm" role="alert">
+			<p>{confirmText(confirming.from, draft.project)}</p>
+			<button type="button" onclick={() => confirming && submit(confirming.send, true)}>Save in {draft.project} anyway</button>
+			<button type="button" onclick={() => (confirming = undefined)}>Cancel</button>
+		</div>
+	{/if}
+	{#if notice && shown?.notCreated}
+		<p class="error" role="alert">
+			{shown.text} <button type="button" onclick={editAgain}>Edit it again</button>
+		</p>
+	{:else if notice && shown}
 		<p class="notice" role="status">
-			{notice.text} <a href={boardHref(notice.project)}>Open {notice.project}'s board</a>
+			{shown.text} <a href={boardHref(notice.project)}>Open {notice.project}'s board</a>
 		</p>
 	{/if}
 	<div class="actions">
@@ -331,6 +397,16 @@
 	.not-carried {
 		color: var(--color-danger);
 		background: var(--color-danger-bg);
+	}
+	.confirm {
+		display: flex;
+		flex-wrap: wrap;
+		align-items: center;
+		gap: var(--space-2);
+	}
+	.confirm p {
+		margin: 0;
+		flex-basis: 100%;
 	}
 	.notice {
 		color: var(--color-info);

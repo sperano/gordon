@@ -1,6 +1,9 @@
 import { act, fireEvent, render, screen, within } from '@testing-library/svelte';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { ApiError } from './api';
+import type { Outcome } from './commands';
 import type { Draft, QuickAdd as Parse } from './newtask';
+import { CREATE_POLL_MS } from './newtaskoutcome';
 import { chip, fakeApi, keys, OPTIONS, parsed } from './newtask.fixture';
 import QuickAdd from './QuickAdd.svelte';
 
@@ -33,7 +36,12 @@ function parser(line: string, project: string | null): Parse {
 			agent = m[2];
 		}
 	}
+	const named = /(?<=^|\s)\+(\S+)/.exec(line);
+	if (named) {
+		project = named[1];
+	}
 	const title = line
+		.replace(/(?<=^|\s)\+\S+/g, '')
 		.replace(/(?<=^|\s)[@*]\S+/g, '')
 		.replace(/\\([@*])/g, '$1')
 		.replace(/\s+/g, ' ')
@@ -49,7 +57,7 @@ function parser(line: string, project: string | null): Parse {
 	});
 }
 
-function mount(project: string | null = 'gordon') {
+function mount(project: string | null = 'gordon', outcome?: (project: string, key: string) => Promise<Outcome>) {
 	const { api, created } = fakeApi(parser);
 	const forms: { draft: Draft; notCarried: string[] }[] = [];
 	const made: string[] = [];
@@ -61,6 +69,7 @@ function mount(project: string | null = 'gordon') {
 		newKey: keys(),
 		onform: (draft: Draft, notCarried: string[]) => forms.push({ draft, notCarried }),
 		oncreated: (p: string) => made.push(p),
+		outcome,
 		parseDelayMs: DELAY
 	});
 	return { api, created, forms, made, line: screen.getByRole<HTMLInputElement>('textbox', { name: 'Quick add' }) };
@@ -234,5 +243,56 @@ describe('QuickAdd', () => {
 		expect(api.parse).not.toHaveBeenCalled();
 		expect(created).toEqual([]);
 		expect(screen.getByRole('alert').textContent).toBe('The line is too long.');
+	});
+});
+
+describe('QuickAdd key and outcome', () => {
+	it('asks before saving in another project after a failure that may have stored the task', async () => {
+		const { api, line } = mount();
+		api.create.mockRejectedValueOnce(new ApiError('database unavailable'));
+		await type(line, 'Fix it');
+		await fireEvent.keyDown(line, { key: 'Enter' });
+		await settle();
+		await type(line, 'Fix it +wiki');
+		await fireEvent.keyDown(line, { key: 'Enter' });
+		await settle(DELAY);
+		expect(api.create).toHaveBeenCalledTimes(1);
+		expect(screen.getByRole('alert').textContent).toContain('The earlier attempt may have been stored in gordon: saving in wiki');
+		await fireEvent.click(screen.getByRole('button', { name: 'Save in wiki anyway' }));
+		await settle();
+		expect(api.create.mock.calls.map((c) => [c[0].project, c[1]])).toEqual([
+			['gordon', 'k1'],
+			['wiki', 'k2']
+		]);
+	});
+
+	it('takes a new key for another project at once after a refusal the API answered', async () => {
+		const { api, line } = mount();
+		api.create.mockRejectedValueOnce(new ApiError('bad command: x', true));
+		await type(line, 'Fix it');
+		await fireEvent.keyDown(line, { key: 'Enter' });
+		await settle();
+		await type(line, 'Fix it +wiki');
+		await fireEvent.keyDown(line, { key: 'Enter' });
+		await settle(DELAY);
+		expect(api.create.mock.calls.map((c) => [c[0].project, c[1]])).toEqual([
+			['gordon', 'k1'],
+			['wiki', 'k2']
+		]);
+	});
+
+	it('says a stored task failed, and gives its line back', async () => {
+		const outcome = vi.fn(async (): Promise<Outcome> => ({ state: 'failed', reason: 'no Vikunja user' }));
+		const { line } = mount('gordon', outcome);
+		await type(line, 'Fix it');
+		await fireEvent.keyDown(line, { key: 'Enter' });
+		await settle();
+		expect(line.value).toBe('');
+		await settle(CREATE_POLL_MS);
+		expect(outcome).toHaveBeenCalledWith('gordon', 'k1');
+		const alert = screen.getByRole('alert');
+		expect(alert.textContent).toContain('“Fix it” was not created in gordon: failed: no Vikunja user.');
+		await fireEvent.click(within(alert).getByRole('button', { name: 'Edit the line again' }));
+		expect(line.value).toBe('Fix it');
 	});
 });

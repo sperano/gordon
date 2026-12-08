@@ -1,6 +1,7 @@
 // Task creation for the tests: two projects' options, a parsed line and
 // an API whose calls are recorded.
 import { vi } from 'vitest';
+import type { Outcome } from './commands';
 import type { Chip, CreateReceipt, Draft, NewTaskApi, NewTaskProject, QuickAdd, RelationTask } from './newtask';
 
 const AGENTS = [
@@ -61,6 +62,7 @@ export function fakeApi(parser: (line: string, project: string | null) => QuickA
 			created.push({ draft, key, send });
 			return { project: draft.project, command: 'create-task', duplicate: false };
 		}),
+		outcome: vi.fn(async (_project: string, _key: string): Promise<Outcome> => ({ state: 'waiting' })),
 		tasks: vi.fn(async () => TASKS),
 		task: vi.fn(async (id: string): Promise<RelationTask | null> =>
 			id === '99' ? { id: '99', project: 'gordon', title: 'An old one', status: 'DONE' } : null
