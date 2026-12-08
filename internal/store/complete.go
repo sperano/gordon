@@ -88,6 +88,11 @@ func (s *Store) CompleteWith(ctx context.Context, l Lease, dec route.Decision, t
 		if err := admitStarts(ctx, tx, &dec); err != nil {
 			return err
 		}
+		// The subtask writes go before the status: they may refuse the
+		// decision, or change its status (decideProposals).
+		if err := recordSubtasks(ctx, tx, &dec); err != nil {
+			return err
+		}
 		// The status goes before the transcript: the task row is locked
 		// before any transcript lock, the order the task sync takes them
 		// in, so the two never wait on each other.
@@ -130,6 +135,10 @@ func (s *Store) CompleteWith(ctx context.Context, l Lease, dec route.Decision, t
 			return err
 		}
 		if err := recordDoing(ctx, tx, dec.Doing); err != nil {
+			return err
+		}
+		// A run recorded may settle an agent's subtask (one that ran).
+		if err := fireWakesOf(ctx, tx, runTasks(dec)); err != nil {
 			return err
 		}
 		if claims { // this row holds the request: record its final outcome
@@ -203,7 +212,7 @@ func handledElsewhere(dec route.Decision) route.Decision {
 		families[i] = fd
 	}
 	dec.Families, dec.Outcome, dec.Reason = families, route.Duplicate, route.ReasonRequestHandled
-	dec.StatusChange = nil
+	dec.StatusChange, dec.Subtasks = nil, nil
 	return dec
 }
 

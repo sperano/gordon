@@ -31,7 +31,8 @@ type Roles struct {
 // bookkeeping and the body (pruning).
 var workerTables = []string{"decisions", "requests", "runs", "actions", "run_completions", "doing_entries",
 	"tasks", "task_relations", "project_settings", "task_pull_requests", "transcript_entries", "post_merge_steps",
-	"notice_posts", "run_streams", "run_attempts", "run_events", "agent_sessions", "pull_request_files"}
+	"notice_posts", "run_streams", "run_attempts", "run_events", "agent_sessions", "pull_request_files",
+	"agent_subtasks", "subtask_wakes"}
 
 // workerUpdates are the columns the worker may update in each of
 // workerTables; a table it never updates (decisions) has no entry. A
@@ -64,6 +65,12 @@ var workerUpdates = map[string]string{
 	// A run's session file is replaced by its next upload; its run and
 	// task are fixed once stored.
 	"agent_sessions": "session_id, body, bytes, sha256, updated_at",
+	// A proposal is decided and linked once; its parent, key, batch,
+	// title, mode and blockers are fixed.
+	"agent_subtasks": "state, subtask, decided_by, decided_at",
+	// A wake gains members and requests while pending, then fires; its
+	// parent is fixed.
+	"subtask_wakes": "state, members, requests, results, updated_at, fired_at",
 	// project_settings has no entry: the worker seeds and reads them, the
 	// receiver's /v2/ API edits them. task_pull_requests and
 	// transcript_entries have none either: a link and an entry are fixed
@@ -97,12 +104,31 @@ const workerInboxInsert = "source, delivery_key, request_key, kind, scope, heade
 // reconciliations and Gordon's own start commands) and the agent
 // commands its MCP server accepts, which a column grant cannot express.
 const (
-	inboxAnyRowPolicy     = "gordon_any_row"
-	workerInsertPolicy    = "gordon_worker_synthetic_only"
-	workerInsertCondition = "(source IN ('" + string(event.SourceVikunja) + "', '" + string(event.SourceGitHub) +
-		"', '" + string(event.SourceCommand) + "') AND headers ? '" + SyntheticHeader + "') OR (source = '" +
-		string(event.SourceCommand) + "' AND headers ? '" + event.AgentCommandHeader + "')"
+	inboxAnyRowPolicy  = "gordon_any_row"
+	workerInsertPolicy = "gordon_worker_synthetic_only"
 )
+
+// workerInsertCondition is the worker's insert check: a synthetic row
+// that is no agent's, or an agent's command row that is not synthetic
+// and carries one of event.AgentCommands.
+var (
+	workerInsertCondition = "(source IN ('" + string(event.SourceVikunja) + "', '" + string(event.SourceGitHub) +
+		"', '" + string(event.SourceCommand) + "') AND headers ? '" + SyntheticHeader + "' AND NOT headers ? '" +
+		event.AgentCommandHeader + "') OR (source = '" + string(event.SourceCommand) + "' AND headers ? '" +
+		event.AgentCommandHeader + "' AND NOT headers ? '" + SyntheticHeader + "' AND " + webBody +
+		" ->> 'command' IN (" + sqlList(agentCommandNames()) + "))"
+)
+
+// agentCommandNames are event.AgentCommands as text: the only commands
+// an agent's row may carry, so no agent row is ever the owner's go on
+// its own proposals (event.OwnerSubtaskCommands).
+func agentCommandNames() []string {
+	out := make([]string, len(event.AgentCommands))
+	for i, c := range event.AgentCommands {
+		out[i] = string(c)
+	}
+	return out
+}
 
 // inboxPolicies (re)creates the inbox's row policies: the permissive one
 // for every role (a table owner, the migrator, bypasses them anyway) and
