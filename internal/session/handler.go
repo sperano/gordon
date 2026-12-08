@@ -14,6 +14,7 @@ import (
 	"sync"
 	"time"
 
+	"github.com/sperano/gordon/internal/run"
 	"github.com/sperano/gordon/internal/store"
 )
 
@@ -21,11 +22,11 @@ import (
 const Prefix = "/v2/sessions/"
 
 // Routes, under Prefix: a run's file by its Kelos Task UID, an upload by
-// the run's name (a pod knows its Task's name, never its UID), and the
-// task's latest.
+// the run's name and generation (a pod reads both from its labels, never
+// its Task's UID), and the task's latest.
 const (
 	pathRun    = Prefix + "{uid}"
-	pathNamed  = Prefix + "run/{name}"
+	pathNamed  = Prefix + "run/{name}/{inbox}"
 	pathLatest = Prefix + "latest"
 )
 
@@ -42,8 +43,6 @@ const (
 	maxRequestsPerTask = 1
 	// maxUIDLength bounds a Task UID (Kubernetes UIDs are 36 characters).
 	maxUIDLength = 64
-	// maxNameLength bounds a Task name (a Kubernetes object name).
-	maxNameLength = 253
 	// TransferTimeout bounds one request, its body and its answer: the
 	// listener's own timeouts are sized for small MCP messages.
 	TransferTimeout = 2 * time.Minute
@@ -70,6 +69,7 @@ const (
 	errBody     = "could not read the session file"
 	errUID      = "uid must be a Kelos Task UID"
 	errName     = "name must be a Kelos Task name"
+	errInbox    = "inbox must be the run's generation, its gordon.spe.quebec/inbox pod label"
 	errNotRun   = "not a run of this task"
 	errNone     = "no session"
 	errInternal = "internal error"
@@ -97,7 +97,8 @@ var (
 // uidPattern is the shape agent_sessions accepts for a Task UID.
 var uidPattern = regexp.MustCompile(`^[0-9a-f-]+$`)
 
-// namePattern is the shape of a Kelos Task name (a DNS subdomain).
+// namePattern is the shape of a Kelos Task name (a DNS subdomain, at
+// most run.MaxNameLength long to fit its kelos.dev/task label).
 var namePattern = regexp.MustCompile(`^[a-z0-9]([a-z0-9.-]*[a-z0-9])?$`)
 
 // Store is what the handler reads and writes (internal/store).
@@ -233,7 +234,7 @@ func validUID(uid string) bool {
 
 // validName reports whether name has a Kelos Task name's shape.
 func validName(name string) bool {
-	return len(name) <= maxNameLength && namePattern.MatchString(name)
+	return len(name) <= run.MaxNameLength && namePattern.MatchString(name)
 }
 
 // put stores the body as the session file of run {uid} of the token's
@@ -248,14 +249,20 @@ func (h *Handler) put(w http.ResponseWriter, r *http.Request, task int64) string
 }
 
 // putNamed stores the body as the session file of the token's task's
-// run named {name}, under that run's current Task UID.
+// run named {name}, under that run's current Task UID, while that Task
+// is generation {inbox}: a pod of a replaced generation is refused.
 func (h *Handler) putNamed(w http.ResponseWriter, r *http.Request, task int64) string {
 	name := r.PathValue("name")
 	if !validName(name) {
 		http.Error(w, errName, http.StatusBadRequest)
 		return ResultInvalid
 	}
-	return h.upload(w, r, store.SessionPut{VikunjaID: task, RunName: name})
+	inbox, err := strconv.ParseInt(r.PathValue("inbox"), 10, 64)
+	if err != nil || inbox <= 0 {
+		http.Error(w, errInbox, http.StatusBadRequest)
+		return ResultInvalid
+	}
+	return h.upload(w, r, store.SessionPut{VikunjaID: task, RunName: name, InboxID: inbox})
 }
 
 // upload reads the request's body into p and stores it under the
@@ -282,7 +289,8 @@ func (h *Handler) upload(w http.ResponseWriter, r *http.Request, p store.Session
 		return ResultNotFound
 	}
 	if err != nil {
-		h.log.Error("store session", "task", p.VikunjaID, "uid", p.TaskUID, "run", p.RunName, "error", err)
+		h.log.Error("store session", "task", p.VikunjaID, "uid", p.TaskUID, "run", p.RunName, "inbox", p.InboxID,
+			"error", err)
 		http.Error(w, errInternal, http.StatusInternalServerError)
 		return ResultUnavailable
 	}
