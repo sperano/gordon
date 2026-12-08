@@ -169,7 +169,7 @@ type Mutation struct {
 // visibility and license; an existing one is adopted as it is and gives
 // neither, nor a description.
 type NewProjectInput struct {
-	// The repository's name under the owner, which names the project too: 1 to 63 characters of a-z 0-9 -.
+	// The repository's name under the owner, which names the project too: 1 to 63 characters of a-z 0-9 -, starting and ending with a letter or digit.
 	Name       string  `json:"name"`
 	Existing   *bool   `json:"existing,omitempty"`
 	Visibility *string `json:"visibility,omitempty"`

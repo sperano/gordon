@@ -33,12 +33,12 @@ func (s *Store) MintAPIToken(_ context.Context, owner, name string, hash []byte,
 	if err := s.read("MintAPIToken"); err != nil {
 		return store.APIToken{}, err
 	}
+	now := s.tokenNow()
 	for _, t := range s.Tokens {
-		if t.Owner == owner && t.Name == name && t.RevokedAt == nil {
+		if t.Owner == owner && t.Name == name && t.RevokedAt == nil && t.ExpiresAt.After(now) {
 			return store.APIToken{}, store.ErrAPITokenNameTaken
 		}
 	}
-	now := s.tokenNow()
 	t := Token{APIToken: store.APIToken{ID: int64(len(s.Tokens) + 1), Owner: owner, Name: name, CreatedAt: now,
 		ExpiresAt: now.Add(lifetime)}, Hash: slices.Clone(hash)}
 	s.Tokens = append(s.Tokens, t)

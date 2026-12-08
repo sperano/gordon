@@ -2,7 +2,8 @@
 // native clients (the macOS app, the TUI), minted and revoked here only.
 // Gordon refuses these calls to a token, so a leaked token cannot mint its
 // successors.
-import { graphql, type Fetch } from './api';
+import { graphql, refusedForSure, type Fetch } from './api';
+import { failure } from './newtask';
 
 const TOKEN_FIELDS = 'id name createdAt expiresAt lastUsedAt revokedAt';
 
@@ -79,6 +80,21 @@ export function daysProblem(days: number | null, max: number): string | null {
 		return `Give a whole number of days from 1 to ${max}.`;
 	}
 	return null;
+}
+
+/**
+ * What the form says of a failed mint of name: Gordon's refusal as it is,
+ * or, when the mint may have been stored all the same (no answer, a
+ * timeout, the database), that the list is read again and a token of
+ * that name found there must be revoked before minting again: its
+ * secret cannot be shown, and its name refuses a new mint.
+ */
+export function mintFailure(e: unknown, name: string): string {
+	const message = `Could not mint the token: ${failure(e)}`;
+	if (refusedForSure(e)) {
+		return message;
+	}
+	return `${message}. It may have been minted all the same: if “${name}” shows in the list, revoke it and mint again, since its token cannot be shown.`;
 }
 
 /** A time as its UTC date, YYYY-MM-DD. */

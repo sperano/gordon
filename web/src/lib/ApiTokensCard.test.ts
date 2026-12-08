@@ -3,7 +3,7 @@ import { describe, expect, it, vi } from 'vitest';
 import { ApiError } from './api';
 import ApiTokensCard from './ApiTokensCard.svelte';
 import type { ApiTokens } from './apitokens';
-import { fakeTokensApi, SECRET, tokens } from './apitokens.fixture';
+import { fakeTokensApi, SECRET, token, tokens } from './apitokens.fixture';
 
 const NOW = Date.parse('2026-12-07T13:00:00Z');
 
@@ -74,6 +74,22 @@ describe('ApiTokensCard', () => {
 		expect(screen.getByRole('status').textContent).toBe('copied');
 	});
 
+	it('says to copy by hand when the clipboard refuses', async () => {
+		const writeText = vi.fn(async () => {
+			throw new Error('denied');
+		});
+		Object.defineProperty(navigator, 'clipboard', { value: { writeText }, configurable: true });
+		await mount();
+		await fireEvent.input(screen.getByLabelText('Name'), { target: { value: 'tui' } });
+		await fireEvent.click(button('Mint token'));
+		await settle();
+		await fireEvent.click(button('Copy'));
+		await settle();
+		expect(writeText).toHaveBeenCalledWith(SECRET);
+		expect(screen.getByRole('alert').textContent).toBe('Could not copy: select the token and copy it by hand.');
+		expect(screen.queryByRole('status')).toBeNull();
+	});
+
 	it('refuses a bad name and expiry beside their fields without sending', async () => {
 		const { api } = await mount();
 		await fireEvent.input(screen.getByLabelText('Expires after (days)'), { target: { value: '400' } });
@@ -93,7 +109,7 @@ describe('ApiTokensCard', () => {
 
 	it('shows Gordon\'s refusal of a mint', async () => {
 		const { api } = await mount();
-		vi.mocked(api.mint).mockRejectedValueOnce(new ApiError('a live token already has this name: revoke it, or pick another name'));
+		vi.mocked(api.mint).mockRejectedValueOnce(new ApiError('a live token already has this name: revoke it, or pick another name', true));
 		await fireEvent.input(screen.getByLabelText('Name'), { target: { value: 'laptop' } });
 		await fireEvent.click(button('Mint token'));
 		await settle();
@@ -101,6 +117,58 @@ describe('ApiTokensCard', () => {
 			'Could not mint the token: a live token already has this name: revoke it, or pick another name'
 		);
 		expect(screen.queryByLabelText(/Token for/)).toBeNull();
+		expect(api.load).toHaveBeenCalledTimes(1);
+	});
+
+	it('reads the list again after a mint that may have been stored, and says what to do', async () => {
+		const { api } = await mount();
+		vi.mocked(api.mint).mockRejectedValueOnce(new ApiError('Gordon did not answer in time'));
+		await fireEvent.input(screen.getByLabelText('Name'), { target: { value: ' tui ' } });
+		await fireEvent.click(button('Mint token'));
+		await settle();
+		expect(screen.getByRole('alert').textContent).toBe(
+			'Could not mint the token: Gordon did not answer in time. It may have been minted all the same: if “tui” shows in the list, revoke it and mint again, since its token cannot be shown.'
+		);
+		expect(api.load).toHaveBeenCalledTimes(2);
+		expect(screen.getByLabelText<HTMLInputElement>('Name').value).toBe(' tui ');
+	});
+
+	it('keeps the name and expiry read-only while a mint is sent', async () => {
+		const { api } = await mount();
+		let answer!: () => void;
+		vi.mocked(api.mint).mockImplementationOnce(
+			(name) => new Promise((resolve) => (answer = () => resolve({ secret: SECRET, token: token({ id: '3', name }) })))
+		);
+		await fireEvent.input(screen.getByLabelText('Name'), { target: { value: 'tui' } });
+		await fireEvent.click(button('Mint token'));
+		expect(screen.getByLabelText<HTMLInputElement>('Name').disabled).toBe(true);
+		expect(screen.getByLabelText<HTMLInputElement>('Expires after (days)').disabled).toBe(true);
+		answer();
+		await settle();
+		expect(screen.getByLabelText<HTMLInputElement>('Name').disabled).toBe(false);
+		expect(screen.getByLabelText<HTMLInputElement>('Expires after (days)').disabled).toBe(false);
+		expect(screen.getByLabelText<HTMLInputElement>('Token for tui').value).toBe(SECRET);
+	});
+
+	it('mints no other token while the one just minted is still shown', async () => {
+		const { api } = await mount();
+		await fireEvent.input(screen.getByLabelText('Name'), { target: { value: 'tui' } });
+		await fireEvent.click(button('Mint token'));
+		await settle();
+		await fireEvent.input(screen.getByLabelText('Name'), { target: { value: 'phone' } });
+		expect(button('Mint token').disabled).toBe(true);
+		expect(screen.getByText('Copy the token above and dismiss it before minting another.')).toBeTruthy();
+		await fireEvent.submit(screen.getByRole('form', { name: 'Mint a token' }));
+		await settle();
+		expect(api.mint).toHaveBeenCalledTimes(1);
+		expect(screen.getByLabelText<HTMLInputElement>('Token for tui').value).toBe(SECRET);
+		await fireEvent.click(button('I have copied it'));
+		expect(button('Mint token').disabled).toBe(false);
+		expect(screen.queryByText('Copy the token above and dismiss it before minting another.')).toBeNull();
+		vi.mocked(api.mint).mockResolvedValueOnce({ secret: SECRET, token: token({ id: '4', name: 'phone' }) });
+		await fireEvent.click(button('Mint token'));
+		await settle();
+		expect(api.mint).toHaveBeenLastCalledWith('phone', 90);
 	});
 
 	it('asks before revoking, and keeps the token when told to', async () => {
@@ -116,6 +184,19 @@ describe('ApiTokensCard', () => {
 		expect(rows()[0]).toBe('laptop revoked Created 2d ago · last used 1h ago · revoked 30m ago');
 		expect(screen.queryByRole('button', { name: 'Revoke laptop' })).toBeNull();
 		expect(screen.queryByRole('group', { name: 'Confirm' })).toBeNull();
+	});
+
+	it('shows a failed revocation and keeps the token active', async () => {
+		const { api } = await mount();
+		vi.mocked(api.revoke).mockRejectedValueOnce(new ApiError('database unavailable'));
+		await fireEvent.click(button('Revoke laptop'));
+		await fireEvent.click(button('Revoke'));
+		await settle();
+		expect(api.revoke).toHaveBeenCalledWith('1');
+		expect(within(screen.getByRole('region', { name: 'API tokens' })).getAllByRole('alert').map((a) => a.textContent!.trim())).toContain(
+			'Could not revoke laptop: database unavailable'
+		);
+		expect(rows()[0]).toContain('laptop active');
 	});
 
 	it('mints nothing while the deployment serves no token listener', async () => {

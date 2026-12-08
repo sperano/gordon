@@ -70,31 +70,51 @@ func (a *API) TokenHandler() http.Handler {
 			writeError(w, http.StatusServiceUnavailable, ErrNotConfigured)
 			return
 		}
-		source := failureSource(a.cfg.Proxies.Peer(r))
-		wait, v := a.failures.check(source)
-		if v == verdictBlocked {
-			tooMany(w, wait)
+		c, check, ok := a.authorize(w, r)
+		if !ok {
 			return
 		}
-		c, check, reason, err := a.authenticate(r.Context(), r.Header)
-		switch {
-		case err != nil:
-			a.cfg.Log.Warn("API token lookup failed", "error", err)
-			writeError(w, http.StatusServiceUnavailable, ErrUnavailable)
-		case reason != "" && v == verdictShared:
-			a.failed(source, reason, c.TokenID)
-			tooMany(w, wait)
-		case reason != "":
-			a.failed(source, reason, c.TokenID)
-			w.Header().Set("WWW-Authenticate", `Bearer realm="gordon"`)
-			writeError(w, http.StatusUnauthorized, ErrBadToken)
-		default:
-			// Which token acted: its id, never the token or its digest.
-			a.cfg.Log.Info("API token request", "token_id", c.TokenID, "method", r.Method, "path", r.URL.Path)
-			ctx := withTokenCheck(graph.WithCaller(r.Context(), c), check)
-			routes.ServeHTTP(w, r.WithContext(ctx))
-		}
+		// Which token acted: its id, never the token or its digest.
+		a.cfg.Log.Info("API token request", "token_id", c.TokenID, "method", r.Method, "path", r.URL.Path)
+		ctx := withTokenCheck(graph.WithCaller(r.Context(), c), check)
+		routes.ServeHTTP(w, r.WithContext(ctx))
 	}))
+}
+
+// authorize checks r's source against its failure budget and looks its
+// token up, holding one of maxAuthentications slots (refused busy when
+// none is free): it answers the refusal itself and reports ok false, or
+// returns the caller and its check. The budget is read and a failure
+// counted within the slot, so concurrent requests of one source run
+// fewer than maxAuthentications lookups past its budget in a window.
+func (a *API) authorize(w http.ResponseWriter, r *http.Request) (graph.Caller, tokenCheck, bool) {
+	if !acquire(a.authSlots) {
+		writeError(w, http.StatusServiceUnavailable, ErrBusy)
+		return graph.Caller{}, nil, false
+	}
+	defer func() { <-a.authSlots }()
+	source := failureSource(a.cfg.Proxies.Peer(r))
+	wait, v := a.failures.check(source)
+	if v == verdictBlocked {
+		tooMany(w, wait)
+		return graph.Caller{}, nil, false
+	}
+	c, check, reason, err := a.authenticate(r.Context(), r.Header)
+	switch {
+	case err != nil:
+		a.cfg.Log.Warn("API token lookup failed", "error", err)
+		writeError(w, http.StatusServiceUnavailable, ErrUnavailable)
+	case reason != "" && v == verdictShared:
+		a.failed(source, reason, c.TokenID)
+		tooMany(w, wait)
+	case reason != "":
+		a.failed(source, reason, c.TokenID)
+		w.Header().Set("WWW-Authenticate", `Bearer realm="gordon"`)
+		writeError(w, http.StatusUnauthorized, ErrBadToken)
+	default:
+		return c, check, true
+	}
+	return graph.Caller{}, nil, false
 }
 
 // dropAuthentik deletes every forward-auth header: on the token listener

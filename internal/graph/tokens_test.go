@@ -126,7 +126,8 @@ func TestMintRefusals(t *testing.T) {
 		"name of a live": {`name: "taken"`, graph.ErrTokenNameTaken.Error()},
 	} {
 		t.Run(name, func(t *testing.T) {
-			s := &graphtest.Store{Tokens: []graphtest.Token{{APIToken: store.APIToken{ID: 1, Owner: "eric", Name: "taken"}}}}
+			live := store.APIToken{ID: 1, Owner: "eric", Name: "taken", ExpiresAt: time.Date(2100, 1, 1, 0, 0, 0, 0, time.UTC)}
+			s := &graphtest.Store{Tokens: []graphtest.Token{{APIToken: live}}}
 			_, a := mintAs(t, tokenResolver(s, true), browser, c.args)
 			if !slices.Equal(a.messages(), []string{c.want}) || len(s.Tokens) != 1 {
 				t.Fatalf("errors %q, tokens %d; want %q and nothing stored", a.messages(), len(s.Tokens), c.want)
@@ -194,13 +195,13 @@ func TestTokenCannotManageTokens(t *testing.T) {
 		`{"cancelTask":{"command":"cancel"}}`)
 }
 
-// TestOnlyTokenManagementIsForwardAuthOnly pins the token's scope: the
-// fields refused to a token are exactly the token management ones, and
-// every field naming a token is among them.
 // tokenSeedTypes are the schema's stored-token types: every type that
 // holds one, directly or through another, is a token type too.
 var tokenSeedTypes = []string{"ApiToken"}
 
+// TestOnlyTokenManagementIsForwardAuthOnly pins the token's scope: the
+// fields refused to a token are exactly the token management ones, and
+// every field naming a token is among them.
 func TestOnlyTokenManagementIsForwardAuthOnly(t *testing.T) {
 	schema := graph.NewExecutableSchema(graph.NewConfig(&graph.Resolver{})).Schema()
 	tokenTypes := typesHolding(t, schema, tokenSeedTypes)

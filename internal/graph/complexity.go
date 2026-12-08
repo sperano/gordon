@@ -28,8 +28,9 @@ const CostRows = 2 * MaxTaskRunStreams
 const QuickAddRows = event.MaxNewTaskRelations
 
 // CommandCost is a mutation's weight: each stores a command the worker
-// acts on, so the complexity bound lets a request hold only a few
-// (aliases), not thousands.
+// acts on or writes a row (a project's settings, an API token), so the
+// complexity bound lets a request hold only a few (aliases), not
+// thousands.
 const CommandCost = 1000
 
 // NewConfig is the executable schema's configuration for r: its
@@ -60,7 +61,8 @@ func NewConfig(r *Resolver) Config {
 }
 
 // weighMutations gives every mutation of c CommandCost on top of its
-// selection: each stores a command, or writes a project's settings.
+// selection: each stores a command, or writes a project's settings or an
+// API token.
 func weighMutations(c *Config) {
 	m := &c.Complexity.Mutation
 	task := func(child int, _ ID, _ string) int { return child + CommandCost }

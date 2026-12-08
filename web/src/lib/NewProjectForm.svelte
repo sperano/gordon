@@ -1,5 +1,5 @@
 <script lang="ts">
-	import { onMount } from 'svelte';
+	import { onMount, tick } from 'svelte';
 	import { boardHref } from './board';
 	import { failure, type CreateReceipt } from './newtask';
 	import {
@@ -64,7 +64,10 @@
 		if (Object.keys(errors).length > 0) {
 			return;
 		}
+		// The fields are disabled while busy, so the draft reset on success
+		// is the one sent: no edit lands during the request.
 		busy = true;
+		let stored = false;
 		try {
 			key ??= newKey();
 			const sent = `${options.owner}/${draft.name.trim()}`;
@@ -72,7 +75,7 @@
 			notice = onboardedMessage(sent, receipt.project, start, receipt.duplicate);
 			key = undefined;
 			draft = emptyDraft();
-			name.focus();
+			stored = true;
 		} catch (e) {
 			const message = failure(e);
 			const refused = refusedField(message);
@@ -83,6 +86,11 @@
 			}
 		} finally {
 			busy = false;
+		}
+		if (stored) {
+			// Enabled again only once the update is applied.
+			await tick();
+			name.focus();
 		}
 	}
 
@@ -107,7 +115,7 @@
 	<div class="row">
 		<div class="field grow">
 			<label for={`${uid}-name`}>Repository name</label>
-			<input
+			<input disabled={busy}
 				bind:this={name}
 				id={`${uid}-name`}
 				type="text"
@@ -131,7 +139,7 @@
 		<fieldset class="field options">
 			<legend>Repository</legend>
 			<label class="option">
-				<input
+				<input disabled={busy}
 					type="radio"
 					name={`${uid}-existing`}
 					checked={!draft.existing}
@@ -140,7 +148,7 @@
 				New: create it
 			</label>
 			<label class="option">
-				<input
+				<input disabled={busy}
 					type="radio"
 					name={`${uid}-existing`}
 					checked={draft.existing}
@@ -161,7 +169,7 @@
 				<legend>Visibility</legend>
 				{#each options.visibilities as v (v)}
 					<label class="option">
-						<input type="radio" name={`${uid}-visibility`} value={v} bind:group={draft.visibility} />
+						<input disabled={busy} type="radio" name={`${uid}-visibility`} value={v} bind:group={draft.visibility} />
 						{v}
 					</label>
 				{/each}
@@ -169,7 +177,7 @@
 			</fieldset>
 			<div class="field">
 				<label for={`${uid}-license`}>License</label>
-				<select
+				<select disabled={busy}
 					id={`${uid}-license`}
 					bind:value={draft.license}
 					aria-invalid={errors.license ? 'true' : undefined}
@@ -185,7 +193,7 @@
 		</div>
 		<div class="field">
 			<label for={`${uid}-description`}>Description</label>
-			<input
+			<input disabled={busy}
 				id={`${uid}-description`}
 				type="text"
 				autocomplete="off"
@@ -203,7 +211,7 @@
 	<div class="row">
 		<div class="field grow">
 			<label for={`${uid}-title`}>Project title</label>
-			<input
+			<input disabled={busy}
 				id={`${uid}-title`}
 				type="text"
 				autocomplete="off"
@@ -220,7 +228,7 @@
 		</div>
 		<div class="field">
 			<label for={`${uid}-parent`}>Parent project</label>
-			<select
+			<select disabled={busy}
 				id={`${uid}-parent`}
 				bind:value={draft.parent}
 				aria-invalid={errors.parent ? 'true' : undefined}
@@ -241,7 +249,7 @@
 		<legend>AgentConfigs</legend>
 		{#if draft.existing}
 			<label class="option">
-				<input type="checkbox" bind:checked={draft.detectConfigs} />
+				<input disabled={busy} type="checkbox" bind:checked={draft.detectConfigs} />
 				Detect them from the repository's files
 			</label>
 		{/if}
@@ -249,13 +257,13 @@
 			<div class="choices">
 				{#each options.agentConfigs as c (c)}
 					<label class="option">
-						<input type="checkbox" checked={draft.agentConfigs.includes(c)} onchange={() => (draft = toggleConfig(draft, c))} />
+						<input disabled={busy} type="checkbox" checked={draft.agentConfigs.includes(c)} onchange={() => (draft = toggleConfig(draft, c))} />
 						{c}
 					</label>
 				{/each}
 			</div>
 			<label class="sub" for={`${uid}-other-configs`}>Others, not checked here</label>
-			<input
+			<input disabled={busy}
 				id={`${uid}-other-configs`}
 				type="text"
 				autocomplete="off"
@@ -277,13 +285,13 @@
 		<legend>CI checks a pull request must pass</legend>
 		{#if draft.existing}
 			<label class="option">
-				<input type="checkbox" bind:checked={draft.detectChecks} />
+				<input disabled={busy} type="checkbox" bind:checked={draft.detectChecks} />
 				Take the checks of the repository's latest pull request
 			</label>
 		{/if}
 		{#if !(draft.existing && draft.detectChecks)}
 			<label class="sub" for={`${uid}-checks`}>Check names, one a line</label>
-			<textarea
+			<textarea disabled={busy}
 				id={`${uid}-checks`}
 				rows="3"
 				spellcheck="false"

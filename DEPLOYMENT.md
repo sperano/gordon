@@ -1448,8 +1448,9 @@ off: …`).
   bits), shown once in `mintApiToken`'s answer. `api_tokens` (v2
   migration `0014`) stores its SHA-256 digest only, its owner (the
   forward auth's username), its name (1 to 100 bytes, unique among the
-  owner's live tokens, so a retried mint whose answer was lost is
-  refused rather than leaving an unseen token), its expiry (1 to 365
+  owner's live tokens, neither revoked nor expired, so a retried mint
+  whose answer was lost is refused rather than leaving an unseen token;
+  the web app then reads the list again and says to revoke it), its expiry (1 to 365
   days, 90 by default; never none) and its revocation, which is final (a
   trigger refuses to clear or move it). A fast digest is enough: a slow,
   salted hash protects low-entropy secrets a person chose, while
@@ -1488,7 +1489,10 @@ off: …`).
   served, a failing one answers the same 429. So other clients' failures
   never refuse a valid token, and memory stays bounded; the price is
   that, past 1024 failing clients in a minute, their lookups are no
-  longer bounded. Without `GORDON_API_TRUSTED_PROXIES`, every client
+  longer bounded. At most 8 lookups run at once, every client together
+  (a request past them answers 503 `busy`): a client's count is read
+  and a failure counted within that slot, so concurrent bad tokens
+  cannot all pass the count before any failure is recorded. Without `GORDON_API_TRUSTED_PROXIES`, every client
   behind a proxy has the proxy's address and so one shared budget (10
   failures a minute from any of them answer 429 to all their tokens):
   the web mode then logs one warning at start (`token listener without
@@ -1592,7 +1596,7 @@ decision's `dispatch`, one waiting for its blockers `act` with reason
 `A-Z a-z 0-9 . _ -`; `comment` only with `retract`, a positive Vikunja
 comment id; `message` only with `retract`, a positive Gordon message id
 (the `message/<id>` ref of a `do`'s transcript entry), never with
-`comment`; `text` only and always with `ask` and `do`, `fan-out` and `do`, Markdown of at most
+`comment`; `text` only and always with `ask`, `fan-out` and `do`, Markdown of at most
 16 KiB, UTF-8 without NUL and not blank; `proposals` only and always with `approve-subtasks` and `reject-subtasks`, 1 to 64 positive proposal ids; `relation` only and always with `set-relation`, its
 `other_task` a Vikunja task id, not a Gordon one; the agent commands are
 refused, 400 naming the MCP server, as is Gordon's own `wake`, and `create-task`, which names a

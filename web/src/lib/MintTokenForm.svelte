@@ -2,8 +2,8 @@
 	// Mints an API token and shows it once: Gordon stores only its digest,
 	// so once dismissed it cannot be shown again.
 	import { untrack } from 'svelte';
-	import { failure } from './newtask';
-	import { daysProblem, nameProblem, type MintedToken } from './apitokens';
+	import { refusedForSure } from './api';
+	import { daysProblem, mintFailure, nameProblem, type MintedToken } from './apitokens';
 
 	interface Props {
 		defaultDays: number;
@@ -11,9 +11,12 @@
 		mint: (name: string, days: number) => Promise<MintedToken>;
 		/** Called with each token minted, for the list. */
 		onminted: (minted: MintedToken) => void;
+		/** Called when a mint failed in a way that may have stored it: the
+		 * list is read again, so the token shows if it was. */
+		onuncertain: () => void;
 	}
 
-	let { defaultDays, maxDays, mint, onminted }: Props = $props();
+	let { defaultDays, maxDays, mint, onminted, onuncertain }: Props = $props();
 
 	const uid = $props.id();
 	let name = $state('');
@@ -25,8 +28,11 @@
 	let shown = $state<MintedToken | undefined>();
 	let copied = $state(false);
 
+	/** Mints unless one is in flight or a minted token is still shown:
+	 * minting again would hide that token for good. The fields are
+	 * disabled while busy, so the reset on success clears what was sent. */
 	async function submit() {
-		if (busy) {
+		if (busy || shown) {
 			return;
 		}
 		error = undefined;
@@ -45,7 +51,10 @@
 			days = defaultDays;
 			onminted(minted);
 		} catch (e) {
-			error = `Could not mint the token: ${failure(e)}`;
+			error = mintFailure(e, name.trim());
+			if (!refusedForSure(e)) {
+				onuncertain();
+			}
 		} finally {
 			busy = false;
 		}
@@ -102,6 +111,7 @@
 			type="text"
 			autocomplete="off"
 			placeholder="laptop, phone, tui"
+			disabled={busy}
 			bind:value={name}
 			aria-invalid={errors.name ? 'true' : undefined}
 			aria-describedby={errors.name ? `${uid}-name-error` : undefined}
@@ -119,6 +129,7 @@
 			min="1"
 			max={maxDays}
 			step="1"
+			disabled={busy}
 			bind:value={days}
 			aria-invalid={errors.days ? 'true' : undefined}
 			aria-describedby={errors.days ? `${uid}-days-error` : `${uid}-days-hint`}
@@ -129,7 +140,10 @@
 			<p class="muted" id={`${uid}-days-hint`}>At most {maxDays}.</p>
 		{/if}
 	</div>
-	<button type="submit" class="primary" disabled={busy}>Mint token</button>
+	<button type="submit" class="primary" disabled={busy || shown !== undefined}>Mint token</button>
+	{#if shown}
+		<p class="muted held">Copy the token above and dismiss it before minting another.</p>
+	{/if}
 </form>
 {#if error}
 	<p class="error" role="alert">{error}</p>
@@ -170,6 +184,9 @@
 		border: 1px solid var(--color-border);
 		border-radius: var(--radius-sm);
 		background: var(--color-surface-sunken);
+	}
+	.held {
+		flex-basis: 100%;
 	}
 	.secret {
 		font-family: var(--font-mono);

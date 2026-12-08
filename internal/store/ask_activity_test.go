@@ -52,4 +52,15 @@ func TestAskActivity(t *testing.T) {
 	if !reflect.DeepEqual(got, want) {
 		t.Fatalf("AskActivity = %+v / %+v, want %+v / %+v", got.LastAsk, got.LastReply, want.LastAsk, want.LastReply)
 	}
+
+	// A completed reply newer than the interrupted one is the last.
+	askEntry(t, dbURL, 101, 11, gordon, store.KindAgentReply, "ask", "ask-gordon")
+	got, err = web.AskActivity(ctx, "gordon", "ask-gordon")
+	if err != nil || got.LastReply == nil {
+		t.Fatalf("AskActivity after a completed reply = %+v, %v", got, err)
+	}
+	got.LastReply.At = got.LastReply.At.UTC()
+	if want := (store.AskTurn{Task: gordonID(t, owner, 101), At: at(11), Detail: "ask"}); *got.LastReply != want {
+		t.Fatalf("LastReply = %+v, want %+v", *got.LastReply, want)
+	}
 }

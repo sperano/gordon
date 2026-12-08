@@ -246,6 +246,20 @@ func TestAPITokenNamesAreUniqueAmongLiveTokens(t *testing.T) {
 	}
 }
 
+// TestAnExpiredTokenFreesItsName: an expired token that was never
+// revoked no longer holds its name, and stays listed as ended.
+func TestAnExpiredTokenFreesItsName(t *testing.T) {
+	_, web, dbURL := webStore(t)
+	old, _ := mint(t, web, "laptop")
+	storetest.Exec(t, dbURL, "UPDATE api_tokens SET created_at = now() - interval '2 days', "+
+		"expires_at = now() - interval '1 second' WHERE id = $1", old.ID)
+	again, _ := mint(t, web, "laptop")
+	list, err := web.APITokens(ctx, tokenOwner, 10)
+	if err != nil || len(list) != 2 || list[0].ID != again.ID || list[1].ID != old.ID || list[1].RevokedAt != nil {
+		t.Fatalf("APITokens = %+v, %v; want the new laptop then the expired, unrevoked one", list, err)
+	}
+}
+
 func TestAPITokensListEveryLiveTokenBeforeTheEndedOnes(t *testing.T) {
 	_, web, dbURL := webStore(t)
 	oldLive, _ := mint(t, web, "old desk")

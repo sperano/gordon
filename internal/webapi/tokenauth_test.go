@@ -306,3 +306,40 @@ func TestForwardAuthStreamIsNotChecked(t *testing.T) {
 		t.Fatal("a forward-auth stream looked a token up")
 	}
 }
+
+// TestTokenLookupsAreBoundedInFlight: with every authentication slot
+// held, a request is refused busy before its token is looked up, so a
+// burst of bad tokens cannot all pass the failure budget at once.
+func TestTokenLookupsAreBoundedInFlight(t *testing.T) {
+	s := &graphtest.Store{}
+	a, secret, _ := tokenAPI(t, s, nil)
+	for range maxAuthentications {
+		a.authSlots <- struct{}{}
+	}
+	wantRefusal(t, call(a.TokenHandler(), http.MethodPost, PathGraphQL, query("{ projects }"), bearerOf(secret)),
+		http.StatusServiceUnavailable, ErrBusy)
+	if n := s.Reads["AuthenticateAPIToken"]; n != 0 {
+		t.Fatalf("lookups while busy = %d, want 0", n)
+	}
+}
+
+// TestTokenRequestsReleaseTheirSlot: a failed, a blocked and an accepted
+// authentication each give their slot back.
+func TestTokenRequestsReleaseTheirSlot(t *testing.T) {
+	s := &graphtest.Store{}
+	a, secret, _ := tokenAPI(t, s, nil)
+	h := a.TokenHandler()
+	for range MaxAuthFailures + maxAuthentications {
+		call(h, http.MethodPost, PathGraphQL, query("{ projects }"))
+	}
+	wantRefusal(t, call(h, http.MethodPost, PathGraphQL, query("{ projects }")),
+		http.StatusTooManyRequests, ErrTooMany)
+	for range maxAuthentications {
+		if rec := callAt("192.0.2.20:4000", h, bearerOf(secret)); rec.Code != http.StatusOK {
+			t.Fatalf("status = %d, want 200: %s", rec.Code, rec.Body)
+		}
+	}
+	if n := len(a.authSlots); n != 0 {
+		t.Fatalf("slots held after the requests = %d, want 0", n)
+	}
+}

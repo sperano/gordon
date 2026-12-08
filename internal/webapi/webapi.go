@@ -88,6 +88,8 @@ type API struct {
 	shutdown sync.Once
 	// failures bounds the token listener's failed authentications.
 	failures *failureLimiter
+	// authSlots bounds the token listener's lookups in flight.
+	authSlots chan struct{}
 }
 
 // New returns the API reading c.Store.
@@ -100,7 +102,8 @@ func New(c Config) *API {
 	}
 	return &API{cfg: c, graphql: newGraphQL(c),
 		querySlots: make(chan struct{}, maxQueries), streamSlots: make(chan struct{}, maxStreams),
-		newTicker: realTicker, done: make(chan struct{}), failures: newFailureLimiter(c.Now)}
+		newTicker: realTicker, done: make(chan struct{}), failures: newFailureLimiter(c.Now),
+		authSlots: make(chan struct{}, maxAuthentications)}
 }
 
 // Shutdown ends every open event stream, and each later one at its first

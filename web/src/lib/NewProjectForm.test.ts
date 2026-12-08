@@ -97,6 +97,25 @@ describe('NewProjectForm', () => {
 		expect(document.activeElement).toBe(field('Repository name'));
 	});
 
+	it('keeps every field read-only while the onboarding is sent', async () => {
+		const { api } = await mount();
+		await fillNew();
+		let answer!: () => void;
+		vi.mocked(api.onboard).mockImplementationOnce(
+			() => new Promise((resolve) => (answer = () => resolve({ project: 'hollingsworth', command: 'create-task', duplicate: false })))
+		);
+		await fireEvent.click(button('Start onboarding'));
+		const form = screen.getByRole('form', { name: 'New project' });
+		const controls = [...form.querySelectorAll<HTMLInputElement>('input, select, textarea')];
+		expect(controls.length).toBeGreaterThan(0);
+		expect(controls.filter((c) => !c.disabled).map((c) => c.id || c.name)).toEqual([]);
+		answer();
+		await settle();
+		expect(controls.filter((c) => c.isConnected && c.disabled).map((c) => c.id || c.name)).toEqual([]);
+		expect(field('Repository name').value).toBe('');
+		expect(document.activeElement).toBe(field('Repository name'));
+	});
+
 	it('saves the onboarding for later without starting it', async () => {
 		const { sent } = await mount();
 		await fillNew();

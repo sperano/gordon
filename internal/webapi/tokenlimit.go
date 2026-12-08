@@ -31,6 +31,11 @@ const (
 	// by: one host usually holds a whole /64, so counting its addresses
 	// one by one would give it 2^64 budgets.
 	ipv6SourceBits = 64
+	// maxAuthentications bounds the token lookups in flight, every
+	// source together: a source's budget is read before its lookup, so
+	// without it a burst of concurrent bad tokens would all pass the
+	// read before any failure is counted.
+	maxAuthentications = 8
 )
 
 // verdict is what a source's failures in the current window allow.

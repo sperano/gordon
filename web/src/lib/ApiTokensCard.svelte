@@ -80,6 +80,7 @@
 				maxDays={section.maxExpiryDays}
 				mint={api.mint}
 				onminted={(m) => section && (section.tokens = [m.token, ...section.tokens])}
+				onuncertain={() => void read()}
 			/>
 		{:else}
 			<p class="off" role="note">{section.disabledReason}</p>

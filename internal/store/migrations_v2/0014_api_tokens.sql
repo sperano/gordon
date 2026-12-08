@@ -6,8 +6,11 @@
 -- itself is shown once and never written anywhere. A token belongs to the
 -- owner who minted it (owner, the forward auth's username), always
 -- expires, and once revoked stays revoked (the trigger below). Live
--- tokens' names are unique per owner, so a retried mint whose answer was
--- lost is refused rather than leaving a second, unseen token.
+-- tokens' names (neither revoked nor expired) are unique per owner, so a
+-- retried mint whose answer was lost is refused rather than leaving a
+-- second, unseen token. A partial index cannot read now(), so the mint
+-- checks it under an advisory lock (store.MintAPIToken); the index below
+-- serves that check.
 -- last_used_at moves at most once per the web mode's resolution, not on
 -- every request.
 CREATE TABLE api_tokens (
@@ -22,7 +25,7 @@ CREATE TABLE api_tokens (
     CHECK (expires_at > created_at)
 );
 
-CREATE UNIQUE INDEX api_tokens_live_name ON api_tokens (owner, name) WHERE revoked_at IS NULL;
+CREATE INDEX api_tokens_unrevoked_name ON api_tokens (owner, name) WHERE revoked_at IS NULL;
 CREATE INDEX api_tokens_owner ON api_tokens (owner, created_at DESC, id DESC);
 
 -- A revocation is final: no update may clear or move revoked_at once set.

@@ -7,7 +7,6 @@ import (
 	"time"
 
 	"github.com/jackc/pgx/v5"
-	"github.com/jackc/pgx/v5/pgconn"
 )
 
 // APIToken is a stored API token (api_tokens): never the token itself,
@@ -39,8 +38,9 @@ var ErrNoAPIToken = errors.New("no such API token")
 // owner already has.
 var ErrAPITokenNameTaken = errors.New("a live API token already has this name")
 
-// uniqueViolation is the SQLSTATE of a refused duplicate key.
-const uniqueViolation = "23505"
+// apiTokenNameLockPrefix prefixes the per-owner advisory lock key that
+// serializes a mint's name check and its insert.
+const apiTokenNameLockPrefix = "gordon-api-token-names:"
 
 // apiTokenColumns are the columns scanAPIToken reads, in its order.
 const apiTokenColumns = "id, owner, name, created_at, expires_at, last_used_at, revoked_at"
@@ -53,14 +53,34 @@ func scanAPIToken(row pgx.Row) (APIToken, error) {
 
 // MintAPIToken stores a new token of owner named name by its digest,
 // expiring lifetime after the database's now; ErrAPITokenNameTaken when
-// a live token of owner has the name.
+// a live token of owner (neither revoked nor expired) has the name. An
+// expired token's name is free again. The check and the insert hold
+// owner's advisory lock, so concurrent mints of one name cannot both
+// pass the check.
 func (s *Store) MintAPIToken(ctx context.Context, owner, name string, hash []byte, lifetime time.Duration) (APIToken, error) {
-	t, err := scanAPIToken(s.pool.QueryRow(ctx, `INSERT INTO api_tokens (owner, name, token_hash, expires_at)
-		VALUES ($1, $2, $3, now() + make_interval(secs => $4)) RETURNING `+apiTokenColumns,
-		owner, name, hash, lifetime.Seconds()))
-	var pgErr *pgconn.PgError
-	if errors.As(err, &pgErr) && pgErr.Code == uniqueViolation && pgErr.ConstraintName == "api_tokens_live_name" {
-		return APIToken{}, ErrAPITokenNameTaken
+	var t APIToken
+	err := pgx.BeginTxFunc(ctx, s.pool, pgx.TxOptions{}, func(tx pgx.Tx) error {
+		if _, err := tx.Exec(ctx, "SELECT pg_advisory_xact_lock(hashtextextended($1, 0))",
+			apiTokenNameLockPrefix+owner); err != nil {
+			return fmt.Errorf("API token name lock: %w", err)
+		}
+		var taken bool
+		if err := tx.QueryRow(ctx, `SELECT EXISTS (SELECT 1 FROM api_tokens
+				WHERE owner = $1 AND name = $2 AND revoked_at IS NULL AND expires_at > now())`,
+			owner, name).Scan(&taken); err != nil {
+			return err
+		}
+		if taken {
+			return ErrAPITokenNameTaken
+		}
+		var err error
+		t, err = scanAPIToken(tx.QueryRow(ctx, `INSERT INTO api_tokens (owner, name, token_hash, expires_at)
+			VALUES ($1, $2, $3, now() + make_interval(secs => $4)) RETURNING `+apiTokenColumns,
+			owner, name, hash, lifetime.Seconds()))
+		return err
+	})
+	if errors.Is(err, ErrAPITokenNameTaken) {
+		return APIToken{}, err
 	}
 	if err != nil {
 		return APIToken{}, fmt.Errorf("minting API token: %w", err)
