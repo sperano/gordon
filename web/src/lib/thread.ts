@@ -2,6 +2,7 @@
 // relations, pull requests, runs, siblings, stored run streams and its
 // whole transcript) and the stored events of a finished run, page by page.
 import { graphql, type Fetch } from './api';
+import type { MessageMode } from './commands';
 import type { TaskMode } from './inbox';
 import type { RunStreamData } from '../run/lib/stored';
 
@@ -13,6 +14,7 @@ const SUMMARY =
 
 /** The task's fields and what changes around its thread as it goes. */
 const SIDE_FIELDS = `${SUMMARY}
+    messageModes
     description
     attachments { id vikunjaId fileName contentType size createdAt author url missing }
     relations {
@@ -33,7 +35,7 @@ export const TASK_QUERY = `query Task($id: ID!) {
   task(id: $id) {
     ${SIDE_FIELDS}
     transcript(limit: ${PAGE_LIMIT}) {
-      entries { id at source kind author detail ref body }
+      entries { id at source kind author detail ref body key }
       next
     }
   }
@@ -43,7 +45,7 @@ ${RELATED_FRAGMENT}`;
 export const TRANSCRIPT_QUERY = `query Transcript($id: ID!, $after: ID) {
   task(id: $id) {
     transcript(after: $after, limit: ${PAGE_LIMIT}) {
-      entries { id at source kind author detail ref body }
+      entries { id at source kind author detail ref body key }
       next
     }
   }
@@ -124,6 +126,8 @@ export interface Entry {
 	detail: string;
 	ref: string;
 	body: string;
+	/** What deduplicates the entry: the key of the command it records (commands.ts commandKey). */
+	key?: string | null;
 }
 
 /** An attachment the import copied: url is where its content is served, null when not stored (missing says why). */
@@ -141,6 +145,8 @@ export interface Attachment {
 
 export interface Thread {
 	task: TaskSummary;
+	/** The responders a message to the task may be sent to; none in a project Gordon does not route. */
+	messageModes: MessageMode[];
 	/** The task's description (Vikunja HTML) as imported; null before an import. */
 	description: string | null;
 	attachments: Attachment[];
@@ -167,7 +173,8 @@ export async function loadThread(fetchFn: Fetch, id: string): Promise<Thread | n
 	if (!answer.task) {
 		return null;
 	}
-	const { description, attachments, relations, siblings, pullRequests, runs, runStreams, transcript, ...task } = answer.task;
+	const { description, attachments, messageModes, relations, siblings, pullRequests, runs, runStreams, transcript, ...task } =
+		answer.task;
 	const entries = [...transcript.entries];
 	let next = transcript.next;
 	while (next !== null && entries.length < MAX_ENTRIES) {
@@ -181,7 +188,19 @@ export async function loadThread(fetchFn: Fetch, id: string): Promise<Thread | n
 		entries.push(...page.task.transcript.entries);
 		next = page.task.transcript.next;
 	}
-	return { task, description, attachments, relations, siblings, pullRequests, runs, runStreams, entries, truncated: next !== null };
+	return {
+		task,
+		description,
+		attachments,
+		messageModes,
+		relations,
+		siblings,
+		pullRequests,
+		runs,
+		runStreams,
+		entries,
+		truncated: next !== null
+	};
 }
 
 /** The thread less its transcript. */
@@ -195,8 +214,8 @@ export async function loadSide(fetchFn: Fetch, id: string): Promise<ThreadSide |
 	if (!answer.task) {
 		return null;
 	}
-	const { description, attachments, relations, siblings, pullRequests, runs, runStreams, ...task } = answer.task;
-	return { task, description, attachments, relations, siblings, pullRequests, runs, runStreams };
+	const { description, attachments, messageModes, relations, siblings, pullRequests, runs, runStreams, ...task } = answer.task;
+	return { task, description, attachments, messageModes, relations, siblings, pullRequests, runs, runStreams };
 }
 
 export interface RunEventPage {

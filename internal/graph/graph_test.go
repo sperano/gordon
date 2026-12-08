@@ -16,6 +16,7 @@ import (
 
 	"github.com/sperano/gordon/internal/graph"
 	"github.com/sperano/gordon/internal/graph/graphtest"
+	"github.com/sperano/gordon/internal/profile"
 	"github.com/sperano/gordon/internal/store"
 )
 
@@ -49,16 +50,39 @@ func (a answer) messages() []string {
 	return out
 }
 
-// testProjects are the configured projects the resolvers run with.
-var testProjects = []string{"gordon", "wiki"}
+// testRouting is the routing configuration the resolvers run with: the
+// default agents, and two projects, gordon (auto-assigned to claude-opus,
+// with an ask lane) and wiki (neither).
+func testRouting() profile.Config {
+	c := profile.Defaults()
+	c.Projects = []profile.Project{
+		{Name: "gordon", VikunjaID: 147, AutoAssignVariant: "claude-opus",
+			AskSession: &profile.AskSession{Name: "ask-gordon", Variant: "claude-fable"}},
+		{Name: "wiki", VikunjaID: 9},
+	}
+	return c
+}
 
 // run executes query against s.
 func run(t *testing.T, s graph.Store, query string) answer {
 	t.Helper()
-	srv := handler.New(graph.NewExecutableSchema(graph.NewConfig(&graph.Resolver{Store: s, Projects: testProjects})))
+	return runResolver(t, &graph.Resolver{Store: s, Routing: testRouting()}, query)
+}
+
+// runResolver executes query with r.
+func runResolver(t *testing.T, r *graph.Resolver, query string) answer {
+	t.Helper()
+	return runCaller(t, r, graph.Caller{}, query)
+}
+
+// runCaller executes query against r's store as c.
+func runCaller(t *testing.T, r *graph.Resolver, c graph.Caller, query string) answer {
+	t.Helper()
+	srv := handler.New(graph.NewExecutableSchema(graph.NewConfig(r)))
 	srv.AddTransport(transport.POST{})
 	body, _ := json.Marshal(map[string]string{"query": query})
 	req := httptest.NewRequest(http.MethodPost, "/", bytes.NewReader(body))
+	req = req.WithContext(graph.WithCaller(req.Context(), c))
 	req.Header.Set("Content-Type", "application/json")
 	rec := httptest.NewRecorder()
 	srv.ServeHTTP(rec, req)
@@ -228,7 +252,8 @@ func transcriptStore() *graphtest.Store {
 	return &graphtest.Store{Views: []store.TaskView{view(1, store.StatusRunning, 0)},
 		Entries: map[int64][]store.TranscriptRecord{1: {
 			{ID: 10, At: at, Source: store.TranscriptSource("vikunja"), Kind: store.TranscriptKind("owner_message"),
-				Author: "eric", Ref: "https://vikunja.example/tasks/1001#comment-1", Body: "<p>go</p>"},
+				Author: "eric", Ref: "https://vikunja.example/tasks/1001#comment-1", Body: "<p>go</p>",
+				Key: "vikunja/comment/1"},
 			{ID: 12, At: at.Add(time.Minute), Source: store.TranscriptSource("gordon"),
 				Kind: store.TranscriptKind("run_event"), Author: "claude-opus", Detail: "started", Ref: "vik-1001"},
 			{ID: 15, At: at.Add(2 * time.Minute), Source: store.TranscriptSource("github"),
@@ -246,6 +271,9 @@ func TestTranscriptPageAndNext(t *testing.T) {
 		"detail":"started","ref":"vik-1001","body":""}],"next":"12"}}}`)
 	wantData(t, run(t, s, `{ task(id: 1) { transcript(after: "12", limit: 2) { entries { id } next } } }`),
 		`{"task":{"transcript":{"entries":[{"id":"15"}],"next":null}}}`)
+	// An entry's key says which command it records; one recorded once has none.
+	wantData(t, run(t, s, `{ task(id: 1) { transcript(limit: 2) { entries { id key } } } }`),
+		`{"task":{"transcript":{"entries":[{"id":"10","key":"vikunja/comment/1"},{"id":"12","key":null}]}}}`)
 }
 
 func TestTranscriptDefaultLimit(t *testing.T) {

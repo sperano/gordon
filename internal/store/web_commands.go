@@ -6,6 +6,7 @@ import (
 	"errors"
 	"fmt"
 	"slices"
+	"strconv"
 	"strings"
 
 	"github.com/jackc/pgx/v5"
@@ -20,8 +21,9 @@ var ErrNotWebCommand = errors.New("not a web app command")
 // WebCommand is the inbox delivery of the web app's command c, which the
 // worker routes like a /v2/ command (a create-task as a command on its
 // project); it fails on a command Validate refuses or that is no web
-// command.
-func WebCommand(c event.Command) (Delivery, error) {
+// command. tokenID is the API token it was sent with, recorded in
+// event.WebTokenHeader; 0 for a forward-authenticated caller's.
+func WebCommand(c event.Command, tokenID int64) (Delivery, error) {
 	if !slices.Contains(event.WebCommands, c.Name) || !strings.HasPrefix(c.Key, event.WebKeyPrefix) || c.Chain != 0 {
 		return Delivery{}, ErrNotWebCommand
 	}
@@ -32,15 +34,20 @@ func WebCommand(c event.Command) (Delivery, error) {
 	if err != nil {
 		return Delivery{}, fmt.Errorf("web command: %w", err)
 	}
+	headers := map[string]string{event.WebCommandHeader: string(c.Name)}
+	if tokenID != 0 {
+		headers[event.WebTokenHeader] = strconv.FormatInt(tokenID, 10)
+	}
 	return Delivery{Source: event.SourceCommand, DeliveryKey: c.DeliveryKey(), RequestKey: c.DeliveryKey(),
-		Kind: c.Kind(), Headers: map[string]string{event.WebCommandHeader: string(c.Name)}, Body: raw}, nil
+		Kind: c.Kind(), Headers: headers, Body: raw}, nil
 }
 
-// AcceptWebCommand stores the web app's command c in the inbox and
-// returns its delivery key; dup is a key already stored for the task (the
-// first command sent with it is the one decided).
-func (s *Store) AcceptWebCommand(ctx context.Context, c event.Command) (key string, dup bool, err error) {
-	d, err := WebCommand(c)
+// AcceptWebCommand stores the web app's command c, sent with the API
+// token tokenID (0: none, see WebCommand), in the inbox and returns its
+// delivery key; dup is a key already stored for the task (the first
+// command sent with it is the one decided).
+func (s *Store) AcceptWebCommand(ctx context.Context, c event.Command, tokenID int64) (key string, dup bool, err error) {
+	d, err := WebCommand(c, tokenID)
 	if err != nil {
 		return "", false, err
 	}

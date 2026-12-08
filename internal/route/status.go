@@ -92,6 +92,10 @@ type StatusChange struct {
 	// Seed creates the row of a task the task sync has not seen yet, in
 	// Status; nil changes an existing row only.
 	Seed *TaskSeed `json:"seed,omitempty"`
+	// UnlessWaking leaves a task waiting for its subtasks as it is: one
+	// with a pending wake and no proposal waiting for the owner's go
+	// stays running (the end of the run that asked for the wake).
+	UnlessWaking bool `json:"unless_waking,omitempty"`
 }
 
 // TaskSeed is what a new task row needs besides its status; the task

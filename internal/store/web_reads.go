@@ -242,7 +242,8 @@ func (s *Store) LastMessages(ctx context.Context, ids []int64) ([]TaskMessage, e
 	for i, k := range MessageKinds {
 		kinds[i] = string(k)
 	}
-	rows, err := s.pool.Query(ctx, `SELECT t.id, e.id, e.at, e.source, e.kind, e.author, e.detail, e.ref, e.body
+	rows, err := s.pool.Query(ctx, `SELECT t.id, e.id, e.at, e.source, e.kind, e.author, e.detail, e.ref, e.body,
+			coalesce(e.key, '')
 		FROM tasks t CROSS JOIN LATERAL (
 			SELECT * FROM transcript_entries e
 			WHERE e.vikunja_id = t.vikunja_id AND e.kind = ANY($2)
@@ -257,7 +258,7 @@ func (s *Store) LastMessages(ctx context.Context, ids []int64) ([]TaskMessage, e
 		var m TaskMessage
 		var source, kind string
 		err := r.Scan(&m.Task, &m.Entry.ID, &m.Entry.At, &source, &kind, &m.Entry.Author, &m.Entry.Detail,
-			&m.Entry.Ref, &m.Entry.Body)
+			&m.Entry.Ref, &m.Entry.Body, &m.Entry.Key)
 		m.Entry.Source, m.Entry.Kind = TranscriptSource(source), TranscriptKind(kind)
 		return m, err
 	})

@@ -226,3 +226,60 @@ func TestGrantProjectSettings(t *testing.T) {
 		conn.Close(ctx)
 	}
 }
+
+// TestUpdateProjectSettingsIf: an edit of the row as it was read is
+// written; one of a row edited since, or of no row, is refused and
+// writes nothing.
+func TestUpdateProjectSettingsIf(t *testing.T) {
+	s, _ := storetest.Open(t)
+	if _, err := s.UpdateProjectSettingsIf(ctx, gordonEdit(), time.Now()); !errors.Is(err, store.ErrNoProjectSettings) {
+		t.Fatalf("conditional update before the seed = %v, want no settings", err)
+	}
+	if _, err := s.SeedProjectSettings(ctx, []store.ProjectSettings{gordonSettings()}); err != nil {
+		t.Fatal(err)
+	}
+	read, _ := s.ProjectSettings(ctx, "gordon")
+	edit := gordonEdit()
+	edit.DefaultMode = store.ModeDiscuss
+	first, err := s.UpdateProjectSettingsIf(ctx, edit, read.UpdatedAt)
+	if err != nil || first.DefaultMode != store.ModeDiscuss || first.UpdatedBy != settingsEditor ||
+		!first.UpdatedAt.After(read.UpdatedAt) {
+		t.Fatalf("conditional update of the row as read = %+v, %v", first, err)
+	}
+	stale := gordonEdit()
+	stale.DefaultAgent = "claude-opus"
+	if _, err := s.UpdateProjectSettingsIf(ctx, stale, read.UpdatedAt); !errors.Is(err, store.ErrSettingsChanged) {
+		t.Fatalf("conditional update of a row edited since = %v, want ErrSettingsChanged", err)
+	}
+	if got, _ := s.ProjectSettings(ctx, "gordon"); !reflect.DeepEqual(got, first) {
+		t.Fatalf("a refused edit changed the row: %+v, want %+v", got, first)
+	}
+	anonymous := gordonSettings()
+	if _, err := s.UpdateProjectSettingsIf(ctx, anonymous, first.UpdatedAt); !errors.Is(err, store.ErrNoEditor) {
+		t.Fatalf("conditional update without an editor = %v, want ErrNoEditor", err)
+	}
+}
+
+// TestWebRoleEditsProjectSettings: the web role writes a project's
+// defaults and their editor (the settings page), both ways, and creates
+// no row.
+func TestWebRoleEditsProjectSettings(t *testing.T) {
+	owner, web, _, _ := webRole(t)
+	if _, err := owner.SeedProjectSettings(ctx, []store.ProjectSettings{gordonSettings()}); err != nil {
+		t.Fatal(err)
+	}
+	edit := gordonEdit()
+	edit.ConcurrencySlots = 5
+	got, err := web.UpdateProjectSettings(ctx, edit)
+	if err != nil || got.ConcurrencySlots != 5 || got.UpdatedBy != settingsEditor {
+		t.Fatalf("web UpdateProjectSettings = %+v, %v", got, err)
+	}
+	edit.ConcurrencySlots = 7
+	if got, err = web.UpdateProjectSettingsIf(ctx, edit, got.UpdatedAt); err != nil || got.ConcurrencySlots != 7 {
+		t.Fatalf("web UpdateProjectSettingsIf = %+v, %v", got, err)
+	}
+	if _, err := web.SeedProjectSettings(ctx, []store.ProjectSettings{{Project: "vigie", DefaultAgent: "a",
+		DefaultMode: store.ModeDo}}); !denied(err) {
+		t.Fatalf("web SeedProjectSettings = %v, want permission denied", err)
+	}
+}

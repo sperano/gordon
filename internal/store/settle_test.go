@@ -159,14 +159,15 @@ func TestSettleSeesADecisionsRun(t *testing.T) {
 }
 
 // waitForLockedSession waits until a session of the database waits on a
-// row lock; done reports the waiter returning first, which fails.
+// lock (a row's or an advisory one); done reports the waiter returning
+// first, which fails.
 func waitForLockedSession(t *testing.T, dbURL string, done <-chan error) {
 	t.Helper()
 	deadline := time.Now().Add(lockWaitGuard)
 	for time.Now().Before(deadline) {
 		select {
 		case err := <-done:
-			t.Fatalf("returned (%v) without waiting for the task's row", err)
+			t.Fatalf("returned (%v) without waiting for the lock", err)
 		default:
 		}
 		if count(t, dbURL, `SELECT count(*) FROM pg_stat_activity
@@ -175,5 +176,5 @@ func waitForLockedSession(t *testing.T, dbURL string, done <-chan error) {
 		}
 		time.Sleep(admissionPoll)
 	}
-	t.Fatal("no session waits on the task's row")
+	t.Fatal("no session waits on a lock")
 }

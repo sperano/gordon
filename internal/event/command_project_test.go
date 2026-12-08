@@ -10,8 +10,8 @@ import (
 	"github.com/sperano/gordon/internal/event"
 )
 
-func newTask(title, description string) *event.CommandSubtask {
-	return &event.CommandSubtask{Title: title, Description: description}
+func newTask(title, description string) *event.CommandNewTask {
+	return &event.CommandNewTask{Title: title, Description: description}
 }
 
 func TestParseCommandCreateTask(t *testing.T) {
@@ -47,8 +47,14 @@ func TestWebCommandsAreTheOwnersAndCreateTask(t *testing.T) {
 			t.Errorf("WebCommands %v hold the agent command %s", event.WebCommands, c)
 		}
 	}
+	for _, c := range event.GordonCommands {
+		if slices.Contains(event.WebCommands, c) || slices.Contains(event.AgentCommands, c) {
+			t.Errorf("Gordon's own command %s is the web app's or an agent's", c)
+		}
+	}
 	for _, c := range event.CommandNames {
-		if !slices.Contains(event.AgentCommands, c) && !slices.Contains(event.WebCommands, c) {
+		if !slices.Contains(event.AgentCommands, c) && !slices.Contains(event.WebCommands, c) &&
+			!slices.Contains(event.GordonCommands, c) {
 			t.Errorf("WebCommands %v lack the owner's command %s", event.WebCommands, c)
 		}
 	}
@@ -79,6 +85,51 @@ func TestCreateTaskValidate(t *testing.T) {
 		{"long description", create(func(c *event.Command) {
 			c.NewTask.Description = strings.Repeat("d", event.MaxSubtaskDescText+1)
 		}), "description is over"},
+		{"every typed field", create(func(c *event.Command) {
+			*c.NewTask = event.CommandNewTask{Title: "T", Agent: "claude-fable", Mode: event.NewTaskDiscuss, Effort: "high",
+				Local: true, ManualSteps: true, Send: true, Relations: []event.CommandRelation{
+					{Kind: event.RelationParent, Other: 7}, {Kind: event.RelationBlockedBy, Other: 9}}}
+		}), ""},
+		{"bad new agent", create(func(c *event.Command) { c.NewTask.Agent = "claude opus" }), "agent must be 1 to 64"},
+		{"long new agent", create(func(c *event.Command) { c.NewTask.Agent = strings.Repeat("a", event.MaxAgentLength+1) }),
+			"agent must be 1 to 64"},
+		{"label mode", create(func(c *event.Command) { c.NewTask.Mode = "ops" }), `mode "ops": a new task takes one of [ask do discuss]`},
+		{"bad effort", create(func(c *event.Command) { c.NewTask.Effort = "Very High" }), "effort must be 1 to 32"},
+		{"long effort", create(func(c *event.Command) { c.NewTask.Effort = strings.Repeat("e", event.MaxEffortLength+1) }),
+			"effort must be 1 to 32"},
+		{"too many relations", create(func(c *event.Command) {
+			for i := range event.MaxNewTaskRelations + 1 {
+				c.NewTask.Relations = append(c.NewTask.Relations, event.CommandRelation{Kind: event.RelationRelated, Other: int64(i + 1)})
+			}
+		}), "at most 16 relations"},
+		{"unknown relation kind", create(func(c *event.Command) {
+			c.NewTask.Relations = []event.CommandRelation{{Kind: "cousin", Other: 7}}
+		}), `unknown relation kind "cousin"`},
+		{"relation to no task", create(func(c *event.Command) {
+			c.NewTask.Relations = []event.CommandRelation{{Kind: event.RelationRelated}}
+		}), "other_task must be a positive"},
+		{"relation removed", create(func(c *event.Command) {
+			c.NewTask.Relations = []event.CommandRelation{{Kind: event.RelationRelated, Other: 7, Remove: true}}
+		}), "no relation to remove"},
+		{"task related twice", create(func(c *event.Command) {
+			c.NewTask.Relations = []event.CommandRelation{{Kind: event.RelationRelated, Other: 7}, {Kind: event.RelationParent, Other: 7}}
+		}), "task 7 is related twice"},
+		{"branched from a message", create(func(c *event.Command) {
+			c.NewTask.BranchedFrom = 31
+			c.NewTask.Relations = []event.CommandRelation{{Kind: event.RelationRelated, Other: 9}, {Kind: event.RelationParent, Other: 7}}
+		}), ""},
+		{"branch without a parent", create(func(c *event.Command) {
+			c.NewTask.BranchedFrom = 31
+			c.NewTask.Relations = []event.CommandRelation{{Kind: event.RelationSubtask, Other: 7}}
+		}), "a task branched from a message has one parent"},
+		{"branch with two parents", create(func(c *event.Command) {
+			c.NewTask.BranchedFrom = 31
+			c.NewTask.Relations = []event.CommandRelation{{Kind: event.RelationParent, Other: 7}, {Kind: event.RelationParent, Other: 8}}
+		}), "a task branched from a message has one parent"},
+		{"branch from no entry", create(func(c *event.Command) {
+			c.NewTask.BranchedFrom = -1
+			c.NewTask.Relations = []event.CommandRelation{{Kind: event.RelationParent, Other: 7}}
+		}), "branched_from must be a positive transcript entry id"},
 		{"with an agent", create(func(c *event.Command) { c.Agent = "codex" }), "takes only its project and its new task"},
 		{"with a text", create(func(c *event.Command) { c.Text = "x" }), "takes only its project and its new task"},
 		{"with a chain", create(func(c *event.Command) { c.Chain = 9 }), "takes only its project and its new task"},
@@ -97,5 +148,32 @@ func TestCreateTaskValidate(t *testing.T) {
 				t.Errorf("Validate() = %v, want ErrMalformed naming %q", err, c.want)
 			}
 		})
+	}
+}
+
+// TestBranchParent: a task branched from a message names its parent,
+// the task whose thread holds the message; any other task names none.
+func TestBranchParent(t *testing.T) {
+	rels := []event.CommandRelation{{Kind: event.RelationBlockedBy, Other: 9}, {Kind: event.RelationParent, Other: 7}}
+	cases := map[string]struct {
+		nt   event.CommandNewTask
+		want int64
+	}{
+		"a branch":             {event.CommandNewTask{BranchedFrom: 31, Relations: rels}, 7},
+		"a subtask, no branch": {event.CommandNewTask{Relations: rels}, 0},
+		"no parent":            {event.CommandNewTask{BranchedFrom: 31, Relations: rels[:1]}, 0},
+	}
+	for name, c := range cases {
+		if got := c.nt.BranchParent(); got != c.want {
+			t.Errorf("%s: parent %d, want %d", name, got, c.want)
+		}
+	}
+}
+
+// TestProjectCommandKey: a create-task's key as its delivery spells it.
+func TestProjectCommandKey(t *testing.T) {
+	c := event.Command{Key: "web-k", Name: event.CommandCreateTask, Project: "gordon", NewTask: newTask("T", "")}
+	if got := event.ProjectCommandKey("gordon", "web-k"); got != "command/project/gordon/web-k" || got != c.DeliveryKey() {
+		t.Fatalf("key %q, want the delivery key %q", got, c.DeliveryKey())
 	}
 }

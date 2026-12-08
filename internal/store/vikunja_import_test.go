@@ -221,7 +221,7 @@ const (
 
 // TestVikunjaImportMigrationFollowsPullRequestFiles: the import's
 // migration is v2 0013, after 0012_pull_request_files; a database at 0012
-// applies it and the later ones, keeps its rows (a task not archived, an entry not
+// applies it and the rest of the v2 track, keeps its rows (a task not archived, an entry not
 // historical, a pull request's files), and the import then runs on it.
 func TestVikunjaImportMigrationFollowsPullRequestFiles(t *testing.T) {
 	names := store.MigrationNamesV2()

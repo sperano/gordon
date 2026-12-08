@@ -32,7 +32,7 @@ type Roles struct {
 var workerTables = []string{"decisions", "requests", "runs", "actions", "run_completions", "doing_entries",
 	"tasks", "task_relations", "project_settings", "task_pull_requests", "transcript_entries", "post_merge_steps",
 	"notice_posts", "run_streams", "run_attempts", "run_events", "agent_sessions", "pull_request_files",
-	"pull_request_drafts"}
+	"pull_request_drafts", "agent_subtasks", "subtask_wakes"}
 
 // workerUpdates are the columns the worker may update in each of
 // workerTables; a table it never updates (decisions) has no entry. A
@@ -72,6 +72,12 @@ var workerUpdates = map[string]string{
 	// A draft record's time is renewed by each conversion attempt; its
 	// pull request is fixed.
 	"pull_request_drafts": "drafted_at",
+	// A proposal is decided and linked once, or failed with why; its
+	// parent, key, batch, title, mode and blockers are fixed.
+	"agent_subtasks": "state, subtask, decided_by, decided_at, failure",
+	// A wake gains members and requests while pending (the backstop
+	// marks its tries), then fires or is cancelled; its parent is fixed.
+	"subtask_wakes": "state, members, requests, results, updated_at, fired_at, tried_at",
 	// project_settings has no entry: the worker seeds and reads them, the
 	// receiver's /v2/ API edits them. task_pull_requests and
 	// transcript_entries have none either: a link and an entry are fixed
@@ -96,7 +102,8 @@ var importTables = []string{"vikunja_imports", "vikunja_project_imports", "task_
 
 // gordonTables are every table the schema has: a role's grants on them
 // are revoked before its mode's are applied.
-var gordonTables = append(append(append(slices.Clone(versionTables), "inbox"), workerTables...), importTables...)
+var gordonTables = append(append(append(append(slices.Clone(versionTables), "inbox"), workerTables...), webOwnTables...),
+	importTables...)
 
 // versionTables are the migration tracks' version tables: every role
 // reads them (readiness, the /v2/ health endpoint).
@@ -112,18 +119,37 @@ const workerInboxInsert = "source, delivery_key, request_key, kind, scope, heade
 // reconciliations and Gordon's own start commands) and the agent
 // commands its MCP server accepts, which a column grant cannot express.
 const (
-	inboxAnyRowPolicy     = "gordon_any_row"
-	workerInsertPolicy    = "gordon_worker_synthetic_only"
-	workerInsertCondition = "(source IN ('" + string(event.SourceVikunja) + "', '" + string(event.SourceGitHub) +
-		"', '" + string(event.SourceCommand) + "') AND headers ? '" + SyntheticHeader + "') OR (source = '" +
-		string(event.SourceCommand) + "' AND headers ? '" + event.AgentCommandHeader + "')"
+	inboxAnyRowPolicy  = "gordon_any_row"
+	workerInsertPolicy = "gordon_worker_synthetic_only"
 )
+
+// workerInsertCondition is the worker's insert check: a synthetic row
+// that is no agent's, or an agent's command row that is not synthetic
+// and carries one of event.AgentCommands.
+var (
+	workerInsertCondition = "(source IN ('" + string(event.SourceVikunja) + "', '" + string(event.SourceGitHub) +
+		"', '" + string(event.SourceCommand) + "') AND headers ? '" + SyntheticHeader + "' AND NOT headers ? '" +
+		event.AgentCommandHeader + "') OR (source = '" + string(event.SourceCommand) + "' AND headers ? '" +
+		event.AgentCommandHeader + "' AND NOT headers ? '" + SyntheticHeader + "' AND " + webBody +
+		" ->> 'command' IN (" + sqlList(agentCommandNames()) + "))"
+)
+
+// agentCommandNames are event.AgentCommands as text: the only commands
+// an agent's row may carry, so no agent row is ever the owner's go on
+// its own proposals (event.OwnerSubtaskCommands).
+func agentCommandNames() []string {
+	out := make([]string, len(event.AgentCommands))
+	for i, c := range event.AgentCommands {
+		out[i] = string(c)
+	}
+	return out
+}
 
 // inboxPolicies (re)creates the inbox's row policies: the permissive one
 // for every role (a table owner, the migrator, bypasses them anyway) and
 // the restrictive insert checks, each for the roles it covers (none when
 // empty): workers for workerInsertCondition, web roles for
-// webInsertCondition.
+// webInsertCondition; and the web roles' read filter, webReadCondition.
 func inboxPolicies(workers, webs []string) []string {
 	stmts := []string{
 		"ALTER TABLE inbox ENABLE ROW LEVEL SECURITY",
@@ -131,12 +157,27 @@ func inboxPolicies(workers, webs []string) []string {
 		"CREATE POLICY " + inboxAnyRowPolicy + " ON inbox USING (true) WITH CHECK (true)",
 	}
 	stmts = append(stmts, insertPolicy(workerInsertPolicy, workerInsertCondition, workers)...)
-	return append(stmts, insertPolicy(webInsertPolicy, webInsertCondition, webs)...)
+	stmts = append(stmts, insertPolicy(webInsertPolicy, webInsertCondition, webs)...)
+	return append(stmts, readPolicy(webReadPolicy, webReadCondition, webs)...)
 }
 
 // insertPolicy (re)creates the restrictive insert policy name checking
 // condition for roles; without roles it only drops it.
 func insertPolicy(name, condition string, roles []string) []string {
+	return restrictivePolicy(name, "INSERT", "WITH CHECK", condition, roles)
+}
+
+// readPolicy (re)creates the restrictive select policy name showing
+// roles only the rows condition holds for; without roles it only drops
+// it.
+func readPolicy(name, condition string, roles []string) []string {
+	return restrictivePolicy(name, "SELECT", "USING", condition, roles)
+}
+
+// restrictivePolicy (re)creates the restrictive policy name on the
+// inbox, for command (INSERT, SELECT), whose clause (WITH CHECK, USING)
+// is condition, for roles; without roles it only drops it.
+func restrictivePolicy(name, command, clause, condition string, roles []string) []string {
 	stmts := []string{"DROP POLICY IF EXISTS " + name + " ON inbox"}
 	if len(roles) == 0 {
 		return stmts
@@ -145,8 +186,8 @@ func insertPolicy(name, condition string, roles []string) []string {
 	for i, r := range roles {
 		quoted[i] = pgx.Identifier{r}.Sanitize()
 	}
-	return append(stmts, "CREATE POLICY "+name+" ON inbox AS RESTRICTIVE FOR INSERT TO "+
-		strings.Join(quoted, ", ")+" WITH CHECK ("+condition+")")
+	return append(stmts, "CREATE POLICY "+name+" ON inbox AS RESTRICTIVE FOR "+command+" TO "+
+		strings.Join(quoted, ", ")+" "+clause+" ("+condition+")")
 }
 
 // coveredRoles are the roles an insert policy covers after a Grant:
@@ -212,8 +253,9 @@ const receiverColumns = "source, delivery_key, request_key, kind, scope, headers
 // ids and its transcript (/v2/), nothing else:
 // it cannot read a stored body, a decision or the outbox. The web role
 // reads the tasks, their relations, pull requests, transcripts, runs and
-// run streams (webTables, webRunColumns) and stores only the web app's
-// commands (webGrants). GRANT is
+// run streams (webTables, webRunColumns), edits a project's settings as
+// the receiver does (receiverSettingsColumns) and stores only the web
+// app's commands (webGrants). GRANT is
 // idempotent, so every migrate run re-applies it; a new table or a new
 // receiver column is granted only once it is added to workerTables or
 // receiverColumns. Each role first loses every right on the schema's

@@ -1,0 +1,361 @@
+<script lang="ts">
+	import { untrack } from 'svelte';
+	import { age, modeLabel } from './inbox';
+	import {
+		agentEfforts,
+		changed,
+		draftOf,
+		draftProblems,
+		isConflict,
+		refusedField,
+		settle,
+		type Settings,
+		type SettingsDraft,
+		type SettingsField,
+		type SettingsPage
+	} from './settings';
+	import { failure } from './newtask';
+
+	interface Props {
+		/** The page the settings were read with: the choices an edit takes. */
+		page: SettingsPage;
+		/** The settings as read: what the form edits. */
+		settings: Settings;
+		/** Replaces the settings, if they are still as read at readAt. */
+		save: (draft: SettingsDraft, readAt: string) => Promise<Settings>;
+		/** Reads the page again (after an edit made elsewhere). */
+		onreload: () => void;
+		now: () => number;
+	}
+
+	let { page, settings, save, onreload, now }: Props = $props();
+
+	const uid = $props.id();
+	// The form owns what it shows from here: saved settings replace them.
+	let current = $state<Settings>(untrack(() => settings));
+	let draft = $state<SettingsDraft>(untrack(() => draftOf(settings)));
+	let errors = $state<Partial<Record<SettingsField, string>>>({});
+	let error = $state<string | undefined>();
+	let conflict = $state(false);
+	let notice = $state<string | undefined>();
+	let busy = $state(false);
+
+	const efforts = $derived(agentEfforts(page, draft.defaultAgent));
+	const dirty = $derived(changed(draft, current));
+	/** The agents on offer: the configured ones, and the stored one when
+	 * the configuration no longer has it, so the form shows what is set. */
+	const agents = $derived(
+		page.agents.some((a) => a.name === draft.defaultAgent)
+			? page.agents.map((a) => a.name)
+			: [draft.defaultAgent, ...page.agents.map((a) => a.name)]
+	);
+	const reviewers = $derived([...page.reviewers, ...draft.reviewers.filter((r) => !page.reviewers.includes(r))]);
+	const askOff = $derived(page.askLane === null);
+
+	function agentChanged() {
+		draft = settle(draft, page);
+	}
+
+	function reset() {
+		draft = draftOf(current);
+		errors = {};
+		error = undefined;
+		conflict = false;
+		notice = undefined;
+	}
+
+	async function submit() {
+		if (busy) {
+			return;
+		}
+		notice = undefined;
+		error = undefined;
+		conflict = false;
+		errors = draftProblems(draft, page);
+		if (Object.keys(errors).length > 0) {
+			return;
+		}
+		// The fields are disabled while busy, so the draft reset on success
+		// is the one sent: no edit lands during the request.
+		busy = true;
+		try {
+			current = await save($state.snapshot(draft), current.updatedAt);
+			draft = draftOf(current);
+			notice = `Saved: new tasks of ${page.project} take these defaults from now on.`;
+		} catch (e) {
+			const message = failure(e);
+			const refused = refusedField(message);
+			if (refused) {
+				errors = { [refused.field]: refused.text };
+			} else {
+				conflict = isConflict(message);
+				error = `Could not save the settings: ${message}`;
+			}
+		} finally {
+			busy = false;
+		}
+	}
+
+	/** The id of a field's error, for aria-describedby. */
+	function errorId(field: SettingsField): string {
+		return `${uid}-${field}-error`;
+	}
+</script>
+
+<form
+	class="settings"
+	aria-label={`${page.project} settings`}
+	novalidate
+	onsubmit={(e) => {
+		e.preventDefault();
+		void submit();
+	}}
+>
+	<div class="row">
+		<div class="field">
+			<label for={`${uid}-agent`}>Agent</label>
+			<select
+				id={`${uid}-agent`}
+				bind:value={draft.defaultAgent}
+				onchange={agentChanged}
+				disabled={busy}
+				aria-invalid={errors.defaultAgent ? 'true' : undefined}
+				aria-describedby={errors.defaultAgent ? errorId('defaultAgent') : undefined}
+			>
+				{#each agents as a (a)}
+					<option value={a}>{a}</option>
+				{/each}
+			</select>
+			{#if errors.defaultAgent}
+				<p class="field-error" id={errorId('defaultAgent')} role="alert">{errors.defaultAgent}</p>
+			{/if}
+		</div>
+		<div class="field">
+			<label for={`${uid}-mode`}>Mode</label>
+			<select
+				id={`${uid}-mode`}
+				bind:value={draft.defaultMode}
+				disabled={busy}
+				aria-invalid={errors.defaultMode ? 'true' : undefined}
+				aria-describedby={errors.defaultMode ? errorId('defaultMode') : askOff ? `${uid}-mode-hint` : undefined}
+			>
+				{#each page.modes as m (m)}
+					<option value={m}>{modeLabel(m)}</option>
+				{/each}
+			</select>
+			{#if errors.defaultMode}
+				<p class="field-error" id={errorId('defaultMode')} role="alert">{errors.defaultMode}</p>
+			{:else if askOff}
+				<p class="muted" id={`${uid}-mode-hint`}>No ask lane here: with ask, a new task takes do.</p>
+			{/if}
+		</div>
+		<div class="field slots">
+			<label for={`${uid}-slots`}>Parallel slots</label>
+			<input
+				id={`${uid}-slots`}
+				type="number"
+				inputmode="numeric"
+				min="0"
+				max={page.maxConcurrencySlots}
+				step="1"
+				bind:value={draft.concurrencySlots}
+				disabled={busy}
+				aria-invalid={errors.concurrencySlots ? 'true' : undefined}
+				aria-describedby={errors.concurrencySlots ? errorId('concurrencySlots') : `${uid}-slots-hint`}
+			/>
+			{#if errors.concurrencySlots}
+				<p class="field-error" id={errorId('concurrencySlots')} role="alert">{errors.concurrencySlots}</p>
+			{:else}
+				<p class="muted" id={`${uid}-slots-hint`}>
+					0 is unbounded. Caps the subtasks a parent runs side by side, where the project's subtasks run in parallel; other limits still follow the dispatch configuration.
+				</p>
+			{/if}
+		</div>
+	</div>
+	<fieldset
+		class="field efforts"
+		disabled={busy}
+		aria-describedby={errors.defaultEffort ? errorId('defaultEffort') : undefined}
+	>
+		<legend>Effort</legend>
+		{#if efforts.length === 0}
+			<p class="muted">{draft.defaultAgent} takes no effort setting.</p>
+		{:else}
+			<label class="option">
+				<input type="radio" name={`${uid}-effort`} value="" bind:group={draft.defaultEffort} />
+				The agent's own
+			</label>
+			{#each efforts as e (e)}
+				<label class="option">
+					<input type="radio" name={`${uid}-effort`} value={e} bind:group={draft.defaultEffort} />
+					{e}
+				</label>
+			{/each}
+		{/if}
+		{#if errors.defaultEffort}
+			<p class="field-error" id={errorId('defaultEffort')} role="alert">{errors.defaultEffort}</p>
+		{/if}
+	</fieldset>
+	<fieldset class="field reviewers" disabled={busy} aria-describedby={errors.reviewers ? errorId('reviewers') : `${uid}-reviewers-hint`}>
+		<legend>Reviewers on every pull request</legend>
+		{#each reviewers as r (r)}
+			<label class="option">
+				<input type="checkbox" value={r} bind:group={draft.reviewers} />
+				{r}
+			</label>
+		{:else}
+			<p class="muted">No reviewer is configured.</p>
+		{/each}
+		{#if errors.reviewers}
+			<p class="field-error" id={errorId('reviewers')} role="alert">{errors.reviewers}</p>
+		{:else}
+			<p class="muted" id={`${uid}-reviewers-hint`}>
+				Stored only for now: reviews still follow the routing configuration.
+			</p>
+		{/if}
+	</fieldset>
+	<div class="field">
+		<label class="option">
+			<input type="checkbox" bind:checked={draft.fixSuggestions} disabled={busy} aria-describedby={`${uid}-fix-hint`} />
+			Fix review suggestions
+		</label>
+		<p class="muted" id={`${uid}-fix-hint`}>
+			A new task's flag: review bots' suggestions, not only their blocking findings, start follow-ups on its pull
+			requests. An existing task keeps its own.
+		</p>
+	</div>
+	{#if error}
+		<div class="error" role="alert">
+			<p>{error}</p>
+			{#if conflict}
+				<button type="button" onclick={onreload}>Reload the settings</button>
+			{/if}
+		</div>
+	{/if}
+	{#if notice}
+		<p class="notice" role="status">{notice}</p>
+	{/if}
+	<div class="actions">
+		<p class="muted">
+			{#if current.updatedBy}
+				Last edited by {current.updatedBy},
+				<time datetime={current.updatedAt} title={current.updatedAt}>{age(current.updatedAt, now())}</time>.
+			{:else}
+				Never edited: these are the defaults the worker seeded
+				<time datetime={current.updatedAt} title={current.updatedAt}>{age(current.updatedAt, now())}</time>.
+			{/if}
+			Saving replaces every setting at once; if they were edited elsewhere since this page read them, the save is
+			refused and nothing is written.
+		</p>
+		<button type="button" disabled={busy || !dirty} onclick={reset}>Reset</button>
+		<button type="submit" class="primary" disabled={busy || !dirty}>Save</button>
+	</div>
+</form>
+
+<style>
+	.settings {
+		display: flex;
+		flex-direction: column;
+		gap: var(--space-4);
+	}
+	.row {
+		display: flex;
+		flex-wrap: wrap;
+		gap: var(--space-4);
+	}
+	.field {
+		display: flex;
+		flex-direction: column;
+		gap: var(--space-1);
+		min-width: 0;
+	}
+	.slots {
+		flex: 1;
+		min-width: min(100%, 12rem);
+	}
+	.slots input {
+		width: 6rem;
+	}
+	.field > label,
+	legend {
+		padding: 0;
+		font-size: var(--font-size-sm);
+		font-weight: 600;
+	}
+	fieldset {
+		margin: 0;
+		padding: 0;
+		border: none;
+	}
+	.efforts,
+	.reviewers {
+		flex-direction: row;
+		flex-wrap: wrap;
+		align-items: center;
+		gap: var(--space-1) var(--space-3);
+	}
+	.efforts legend,
+	.reviewers legend {
+		float: left;
+		width: 100%;
+		margin-bottom: var(--space-1);
+	}
+	.efforts .muted,
+	.reviewers .muted,
+	.efforts .field-error,
+	.reviewers .field-error {
+		width: 100%;
+	}
+	.field > label.option,
+	.option {
+		display: inline-flex;
+		align-items: center;
+		gap: var(--space-1);
+		font-weight: 400;
+	}
+	[aria-invalid='true'] {
+		border-color: var(--color-danger);
+	}
+	.muted,
+	.field-error,
+	.notice,
+	.error p {
+		margin: 0;
+	}
+	.muted {
+		color: var(--color-muted);
+		font-size: var(--font-size-sm);
+	}
+	.field-error {
+		color: var(--color-danger);
+		font-size: var(--font-size-sm);
+	}
+	.error,
+	.notice {
+		padding: var(--space-2) var(--space-4);
+		border-radius: var(--radius-sm);
+	}
+	.error {
+		display: flex;
+		flex-wrap: wrap;
+		align-items: center;
+		gap: var(--space-2) var(--space-4);
+		color: var(--color-danger);
+		background: var(--color-danger-bg);
+	}
+	.notice {
+		color: var(--color-info);
+		background: var(--color-info-bg);
+	}
+	.actions {
+		display: flex;
+		flex-wrap: wrap;
+		align-items: center;
+		justify-content: flex-end;
+		gap: var(--space-2);
+	}
+	.actions .muted {
+		flex: 1;
+		min-width: 14rem;
+	}
+</style>

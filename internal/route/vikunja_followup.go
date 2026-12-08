@@ -53,7 +53,7 @@ func (r Router) taskComment(ev event.Event, st State, led Ledger) Decision {
 		unanswered(&fd, b.outcome, b.reason, st.Task.ID, c.ID, react)
 		return Decision{Families: []FamilyDecision{fd}}
 	}
-	r.followUp(&fd, led, proj, *st.Task, c.ID, mode)
+	r.followUp(&fd, led, proj, *st.Task, request{comment: c.ID}, mode)
 	return Decision{Families: []FamilyDecision{fd}, StatusChange: r.followUpStatus(proj, *st.Task, fd)}
 }
 
@@ -80,22 +80,32 @@ func (r Router) implicitTaskComment(ev event.Event, st State, led Ledger) Decisi
 	}
 	family, mode := r.followUpMode(*st.Task, led)
 	fd := r.family(family, proj.Name)
-	r.followUp(&fd, led, proj, *st.Task, c.ID, mode)
+	r.followUp(&fd, led, proj, *st.Task, request{comment: c.ID}, mode)
 	return Decision{Families: []FamilyDecision{fd}, StatusChange: r.followUpStatus(proj, *st.Task, fd)}
 }
 
-// followUp submits the follow-up run of the owner's comment on task t,
-// with its 👀 (and 💬 for a discuss answer) and start notice.
-func (r Router) followUp(fd *FamilyDecision, led Ledger, proj profile.Project, t event.Task, comment int64, mode profile.Mode) {
+// request is the owner's message a follow-up answers: a Vikunja comment,
+// or a Gordon-owned message (a do command's inbox row), never both.
+type request struct {
+	comment, message int64
+}
+
+// followUp submits the follow-up run of the owner's request on task t,
+// with its start notice and, for a comment, its 👀 (and 💬 for a discuss
+// answer): a Gordon-owned message has no comment to react to.
+func (r Router) followUp(fd *FamilyDecision, led Ledger, proj profile.Project, t event.Task, req request, mode profile.Mode) {
 	variant, _ := r.assignment(t)
-	id := run.Identity{Family: fd.Family, Project: proj.Name, Variant: variant, TaskID: t.ID, CommentID: comment}
+	id := run.Identity{Family: fd.Family, Project: proj.Name, Variant: variant, TaskID: t.ID,
+		CommentID: req.comment, MessageID: req.message}
 	rn, submit, ok := r.submit(fd, led, id, profile.Request{Project: proj.Name, Variant: variant, Mode: mode})
 	if !ok {
 		return
 	}
-	fd.Actions = append(fd.Actions, action.New(action.React, action.VikunjaComment(comment), reactionEyes))
-	if fd.Family == run.VikunjaFollowUpDiscuss {
-		fd.Actions = append(fd.Actions, action.New(action.React, action.VikunjaComment(comment), reactionTalk))
+	if req.comment != 0 {
+		fd.Actions = append(fd.Actions, action.New(action.React, action.VikunjaComment(req.comment), reactionEyes))
+		if fd.Family == run.VikunjaFollowUpDiscuss {
+			fd.Actions = append(fd.Actions, action.New(action.React, action.VikunjaComment(req.comment), reactionTalk))
+		}
 	}
 	r.announce(fd, t, rn, submit)
 }

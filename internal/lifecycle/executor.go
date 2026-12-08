@@ -72,9 +72,17 @@ type Executor struct {
 	// Gordon's user cannot see.
 	PushTasks    []profile.PushTask
 	LabelMissing LabelMissing
-	// Starts queues a push task's start command (nil: a
-	// create-push-task action fails once its task is set up).
+	// Starts queues a push task's start command and a created task's
+	// first message (nil: a create-push-task action, or a create-task
+	// sent at once, fails once its task is set up).
 	Starts Starts
+	// NewTasks writes a created task's row (nil: a create-task with
+	// typed fields fails once its task is set up).
+	NewTasks NewTaskRows
+	// Branches records a created task branched from a message in its
+	// parent's thread (nil: such a create-task fails once its task is
+	// set up).
+	Branches Branches
 	// MajorTasks are the repositories a create-major-task action may
 	// name; PRs reads the pull request its task describes (nil: the
 	// action fails).
@@ -84,6 +92,9 @@ type Executor struct {
 	// run their subtasks in parallel (profile.Project.ParallelSubtasks):
 	// a chain-started notice on a parent of one says so.
 	ParallelProjects map[int64]bool
+	// Proposals reads and links the agent subtasks a create-task creates
+	// (nil: such a create-task fails).
+	Proposals Proposals
 }
 
 // Starts queues Gordon's own start commands in the inbox

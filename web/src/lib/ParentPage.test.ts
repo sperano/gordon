@@ -152,32 +152,15 @@ describe('ParentPage', () => {
 		expect(childCard('Grafana panel').querySelector('.message')?.textContent).toBe('No message yet.');
 	});
 
-	it('says what a drop of a node on another would do, without writing', async () => {
-		const { load } = renderPage();
-		await settle();
-		const drop = async (from: string, to: string) => {
-			await fireEvent.dragStart(graphNode(from));
-			await fireEvent.dragOver(graphNode(to));
-			await fireEvent.drop(graphNode(to));
-		};
-		await drop('Runbook page', 'Metrics endpoint');
-		expect(screen.getByRole('status').textContent).toBe(
-			'“Runbook page” blocked by “Metrics endpoint” is not saved: the app cannot set relations yet. Add it in Vikunja for now.'
-		);
-		await drop('Grafana panel', 'Metrics endpoint');
-		expect(screen.getByRole('status').textContent).toBe('“Grafana panel” is already blocked by “Metrics endpoint”.');
-		await drop('Add retry', 'Runbook page');
-		expect(screen.getByRole('status').textContent).toBe('“Add retry” cannot wait for “Runbook page”: “Runbook page” already waits for it.');
-		await drop('Add retry', 'Add retry');
-		expect(screen.getByRole('status').textContent).toBe('“Add retry” cannot wait for “Runbook page”: “Runbook page” already waits for it.');
-		expect(load).toHaveBeenCalledTimes(1);
-	});
-
-	it('ignores a drop that no node drag started', async () => {
+	it('only reads the graph without the relations API: no drag, no Relate button, no write', async () => {
 		renderPage();
 		await settle();
-		await fireEvent.drop(graphNode('Add retry'));
-		expect(screen.queryByRole('status')).toBeNull();
+		expect(graphNode('Runbook page').getAttribute('draggable')).toBe('false');
+		expect(screen.queryByRole('button', { name: /^Relate/ })).toBeNull();
+		await fireEvent.dragStart(graphNode('Runbook page'));
+		await fireEvent.drop(graphNode('Metrics endpoint'));
+		expect(screen.queryByRole('form', { name: 'Relate two subtasks' })).toBeNull();
+		expect(screen.queryByRole('list', { name: 'Blocked-by relations' })).toBeNull();
 	});
 
 	it('counts a single subtask in the singular', async () => {
@@ -233,5 +216,50 @@ describe('ParentPage', () => {
 		await settle();
 		unmount();
 		expect(document.title).toBe('gordon');
+	});
+
+	it('lists the agent subtasks with the go or no-go, then reads the graph again', async () => {
+		const withProposals: TaskGraph = {
+			...GRAPH,
+			schedule: {
+				...GRAPH.schedule,
+				nodes: GRAPH.schedule.nodes.map((n) => (n.task === '13' ? { ...n, state: 'PROPOSED' as const } : n))
+			},
+			agentSubtasks: {
+				proposals: [
+					{ id: '1', title: 'Grafana panel', mode: 'DO', state: 'PROPOSED', task: '13', blockedBy: [], outcome: null },
+					{ id: '2', title: 'Alert rule', mode: 'DO', state: 'PROPOSED', task: null, blockedBy: ['1'], outcome: null },
+					{ id: '3', title: 'Ask ops', mode: 'DISCUSS', state: 'APPROVED', task: '11', blockedBy: [], outcome: 'done' }
+				],
+				wake: { id: '7', members: ['1', '3'] }
+			}
+		};
+		const load = loader(withProposals);
+		const decide = vi.fn(async (_d: string, id: string) => ({ task: id, command: 'approve-subtasks', duplicate: false }));
+		render(ParentPage, { id: '10', load, now: () => NOW, refreshMs: REFRESH, decide, newKey: () => 'k1' });
+		await settle();
+		const panel = screen.getByRole('region', { name: 'Agent subtasks' });
+		expect(within(panel).getByRole('status').textContent).toBe(
+			'The agent waits for “Grafana panel”: its next run starts once they are settled.'
+		);
+		expect(within(panel).getAllByRole('listitem').map((li) => li.querySelector('.meta')?.textContent)).toEqual([
+			'do · Waits for your go',
+			'do · Waits for your go',
+			'discuss · done'
+		]);
+		expect(childCard('Grafana panel').querySelector('.state')?.textContent).toBe('Proposed: waits for your go');
+		await fireEvent.click(within(panel).getAllByRole('button', { name: 'Approve' })[1]);
+		await settle();
+		expect(decide).toHaveBeenCalledWith('approve', '10', 'k1', ['2']);
+		expect(screen.getByText('Go for 1 proposal sent.')).toBeTruthy();
+		expect(load).toHaveBeenCalledTimes(2);
+		// "All" is the proposals shown: a proposal made since is not decided unseen.
+		await fireEvent.click(within(panel).getByRole('button', { name: 'Reject all 2' }));
+		await settle();
+		expect(decide).toHaveBeenLastCalledWith('reject', '10', 'k1', ['1', '2']);
+		expect(screen.getByText('No-go for 2 proposals sent.')).toBeTruthy();
+		await fireEvent.click(within(panel).getByRole('button', { name: 'Approve all 2' }));
+		await settle();
+		expect(decide).toHaveBeenLastCalledWith('approve', '10', 'k1', ['1', '2']);
 	});
 });

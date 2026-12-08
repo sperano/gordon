@@ -10,6 +10,9 @@ export type Route =
 	| { page: 'cost'; id: string }
 	| { page: 'vikunja'; vikunjaId: number }
 	| { page: 'board'; project: string | null }
+	| { page: 'new' }
+	| { page: 'settings'; project: string | null }
+	| { page: 'new-project' }
 	| { page: 'not-found' };
 
 const TASK_PATH = /^\/tasks\/(\d+)\/?$/;
@@ -23,13 +26,21 @@ const COST_PATH = /^\/tasks\/(\d+)\/cost\/?$/;
 const VIKUNJA_PATH = /^\/vikunja\/tasks\/([1-9]\d*)\/?$/;
 /** /board is every project's board, /board/{project} one project's. */
 const BOARD_PATH = /^\/board(?:\/([^/]+))?\/?$/;
+/** /settings is the first configured project's settings, /settings/{project} one project's. */
+const SETTINGS_PATH = /^\/settings(?:\/([^/]+))?\/?$/;
 
 /** The page pathname shows: the inbox at / and /inbox, a task at
  * /tasks/{id}, its parent page at /tasks/{id}/graph, its history at
- * /tasks/{id}/history, its cost at /tasks/{id}/cost, an old Vikunja link at /vikunja/tasks/{id}, a board at /board and /board/{project}. */
+ * /tasks/{id}/history, its cost at /tasks/{id}/cost, an old Vikunja link
+ * at /vikunja/tasks/{id}, a board at /board and /board/{project}, the
+ * new-task form at /new, a project's settings at /settings and
+ * /settings/{project}, the new-project form at /projects/new. */
 export function routeOf(pathname: string): Route {
 	if (pathname === '/' || pathname === '/inbox' || pathname === '/inbox/') {
 		return { page: 'inbox' };
+	}
+	if (pathname === '/new' || pathname === '/new/') {
+		return { page: 'new' };
 	}
 	const task = TASK_PATH.exec(pathname);
 	if (task) {
@@ -56,6 +67,16 @@ export function routeOf(pathname: string): Route {
 		const project = board[1] === undefined ? null : decodeSegment(board[1]);
 		if (project !== '') {
 			return { page: 'board', project };
+		}
+	}
+	if (pathname === '/projects/new' || pathname === '/projects/new/') {
+		return { page: 'new-project' };
+	}
+	const settings = SETTINGS_PATH.exec(pathname);
+	if (settings) {
+		const project = settings[1] === undefined ? null : decodeSegment(settings[1]);
+		if (project !== '') {
+			return { page: 'settings', project };
 		}
 	}
 	return { page: 'not-found' };

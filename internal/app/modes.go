@@ -160,7 +160,7 @@ func Worker(ctx context.Context, cfg config.Worker, log *slog.Logger, onListen O
 		admin.Drain()
 		return nil
 	})
-	reads := mcp.Reads{Store: s, Vikunja: vikunja, Steps: s, Commands: s,
+	reads := mcp.Reads{Store: s, Vikunja: vikunja, Steps: s, Commands: s, Subtasks: s,
 		StepRules: mcp.StepRules{Allowlist: cfg.Routing.PostMergeSteps, ArgoCD: syncs != nil}}
 	if err := startMCP(g, log, cfg, reads, s, keys, m, onListen); err != nil {
 		g.cancel()
@@ -191,6 +191,7 @@ func Worker(ctx context.Context, cfg config.Worker, log *slog.Logger, onListen O
 		return err
 	}
 	warnRemoved(log, cfg)
+	warnNoWake(log, cfg)
 	log.Info("worker started", "config", cfg.String())
 	return g.Wait()
 }
@@ -247,7 +248,8 @@ func processor(cfg config.Worker, s *store.Store, m *metrics.Metrics, log *slog.
 	p := &worker.Processor{
 		Store: s, Router: route.Router{Config: cfg.Routing},
 		State: worker.StateReader{Config: cfg.Routing, Tasks: vikunja, PRs: github, History: github,
-			Branches: github, Reviews: github, TaskPRs: s, Defaults: s, Linked: s, Steps: s, PRFiles: s, Log: log, Drafts: s},
+			Branches: github, Reviews: github, TaskPRs: s, Defaults: s, Linked: s, Relations: s, Steps: s,
+			PRFiles: s, Log: log, Drafts: s, Subtasks: s},
 		Owner: cfg.ID, Concurrency: cfg.Concurrency, LeaseTTL: cfg.LeaseTTL,
 		MaxAttempts: cfg.MaxAttempts, Backoff: cfg.Backoff, Projects: projects,
 		DeferDelay: cfg.DeferDelay, Metrics: m, Log: log,
@@ -311,5 +313,15 @@ func warnRemoved(log *slog.Logger, cfg config.Worker) {
 	warnRemovedSettings(log, cfg.Deprecated)
 	if len(cfg.RemovedRouting) > 0 {
 		log.Warn("ignoring removed routing fields", "fields", cfg.RemovedRouting)
+	}
+}
+
+// warnNoWake logs a dispatch configuration without the wake templates:
+// an agent waiting for its subtasks is then not woken (each wake posts
+// its results and leaves the task waiting on the owner).
+func warnNoWake(log *slog.Logger, cfg config.Worker) {
+	if missing := cfg.MissingWakeTemplates(); len(missing) > 0 {
+		log.Error("dispatch config lacks wake templates: an agent waiting for its subtasks is not woken, "+
+			"its task waits on the owner", "families", missing)
 	}
 }

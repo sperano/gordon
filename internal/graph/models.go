@@ -5,4 +5,7 @@ package graph
 type Task struct {
 	TaskSummary
 	Description *string
+	// MessageModes are the responders a message to the task may be sent
+	// to (messageModes).
+	MessageModes []MessageMode
 }

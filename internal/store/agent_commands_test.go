@@ -74,6 +74,32 @@ func TestWorkerAcceptsAgentCommands(t *testing.T) {
 		VALUES ('command', 'command/task/5/k', 'command/task/5/k', 'command/task', '', '{}', $1)`, body); !denied(err) {
 		t.Fatalf("worker insert of an owner's command = %v, want permission denied", err)
 	}
+	assertNoAgentGo(t, conn, ws)
+}
+
+// assertNoAgentGo: the worker role (whose connection serves the agents'
+// MCP tools) can store no go or no-go on proposals and no wake, even
+// with the agent command header: the insert policy admits an agent row
+// only for an agent command, and AcceptAgentCommand refuses the others.
+func assertNoAgentGo(t *testing.T, conn *pgx.Conn, ws *store.Store) {
+	t.Helper()
+	for _, name := range []event.CommandName{event.CommandApproveSubtasks, event.CommandRejectSubtasks,
+		event.CommandWake} {
+		c := event.Command{Key: "mcp-forged-" + string(name), Task: 5, Name: name}
+		if name == event.CommandWake {
+			c.Wake = 1
+		}
+		body, _ := json.Marshal(c)
+		key := "command/task/5/" + c.Key
+		if _, err := conn.Exec(ctx, `INSERT INTO inbox (source, delivery_key, request_key, kind, scope, headers, body)
+			VALUES ('command', $1, $1, 'command/task', '', jsonb_build_object($2::text, 'mcp'), $3)`,
+			key, event.AgentCommandHeader, body); !denied(err) {
+			t.Errorf("worker insert of an agent's %s = %v, want permission denied", name, err)
+		}
+		if _, _, err := ws.AcceptAgentCommand(ctx, c); err == nil {
+			t.Errorf("AcceptAgentCommand(%s) stored it", name)
+		}
+	}
 }
 
 // agentLimit is the per-task limit TestAgentCommandLimit sets.

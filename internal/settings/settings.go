@@ -7,6 +7,7 @@ package settings
 
 import (
 	"cmp"
+	"context"
 	"errors"
 	"fmt"
 	"slices"
@@ -95,6 +96,22 @@ func Validate(cfg profile.Config, s store.ProjectSettings) error {
 			MaxConcurrencySlots)
 	}
 	return nil
+}
+
+// Update writes a checked edit and returns the stored row:
+// store.Store.UpdateProjectSettings, or its conditional form.
+type Update func(ctx context.Context, p store.ProjectSettings) (store.ProjectSettings, error)
+
+// Apply is an edit of a project's settings, the one path of the /v2/
+// settings route and of the web app's mutation: p, which names its
+// project and its editor (UpdatedBy), replaces the project's row through
+// update once Validate takes it against cfg. A refusal wraps ErrInvalid
+// and writes nothing.
+func Apply(ctx context.Context, cfg profile.Config, p store.ProjectSettings, update Update) (store.ProjectSettings, error) {
+	if err := Validate(cfg, p); err != nil {
+		return store.ProjectSettings{}, err
+	}
+	return update(ctx, p)
 }
 
 // validReviewers refuses a reviewer name that is not configured (common

@@ -72,6 +72,9 @@ type StateReader struct {
 	// Linked reads a pull request's linked task row and its project's
 	// default agent, for the runs on a pull request (Reads.LinkedTask).
 	Linked LinkedTasks
+	// Relations reads whether a set-relation's new parent or blocker
+	// would close a cycle.
+	Relations RelationPaths
 	// Steps reads a task's post-merge steps (nil: none are read, as if
 	// the task had none); Syncs whether the ArgoCD Application its next
 	// step waits for synced the merge commit (nil: such a step's
@@ -89,6 +92,9 @@ type StateReader struct {
 	// time.Now).
 	Drafts DraftRecords
 	Now    func() time.Time
+	// Subtasks reads a task's agent-created subtasks and fired wakes
+	// (nil: a decision that needs them is retried).
+	Subtasks AgentSubtaskReader
 }
 
 // errNoBranches is a catch-up read with no branch reader configured.
@@ -133,8 +139,11 @@ func (s StateReader) Read(ctx context.Context, ev event.Event, led route.Ledger)
 			st.Task = &t
 		}
 	}
-	if (need.TaskPullRequest || need.ProjectDefaults) && st.Task != nil {
-		errs = append(errs, s.readCommand(ctx, need, &st))
+	if (need.TaskPullRequest || need.ProjectDefaults || need.RelationCycle) && st.Task != nil {
+		errs = append(errs, s.readCommand(ctx, need, ev, &st))
+	}
+	if need.NewTaskDefaults {
+		errs = append(errs, s.readNewTaskDefaults(ctx, ev.Command.Project, &st))
 	}
 	if need.Steps && st.Task != nil {
 		errs = append(errs, s.readSteps(ctx, &st))
@@ -144,6 +153,11 @@ func (s StateReader) Read(ctx context.Context, ev event.Event, led route.Ledger)
 	}
 	if need.Chain && st.Task != nil && (route.Router{Config: s.Config}).ChainTask(*st.Task, led) {
 		errs = append(errs, s.readChain(ctx, &st))
+	}
+	// After every Vikunja read of the task and its subtasks: see
+	// readAgentSubtasks for why the order matters.
+	if (need.AgentSubtasks || need.Wake || need.SubtaskDefaults) && st.Task != nil && s.configured(st.Task) {
+		errs = append(errs, s.readAgentSubtasks(ctx, ev, need, &st))
 	}
 	if need.PushCatchUp && st.Task != nil && (route.Router{Config: s.Config}).CatchUpTask(*st.Task) {
 		errs = append(errs, s.readPushHead(ctx, &st))

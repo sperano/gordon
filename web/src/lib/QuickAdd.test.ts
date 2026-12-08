@@ -1,0 +1,321 @@
+import { act, fireEvent, render, screen, within } from '@testing-library/svelte';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { ApiError } from './api';
+import type { Outcome } from './commands';
+import type { Draft, QuickAdd as Parse } from './newtask';
+import { CREATE_POLL_MS } from './newtaskoutcome';
+import { chip, fakeApi, keys, OPTIONS, parsed } from './newtask.fixture';
+import QuickAdd from './QuickAdd.svelte';
+
+const DELAY = 100;
+
+beforeEach(() => {
+	vi.useFakeTimers();
+});
+
+afterEach(() => {
+	vi.useRealTimers();
+});
+
+async function settle(ms = 0) {
+	await act(() => vi.advanceTimersByTimeAsync(ms));
+}
+
+/** Parses as the Go parser would the few lines these tests type: an
+ * @agent or *mode token becomes a chip, an unknown one a flagged chip,
+ * and a backslash makes it text. */
+function parser(line: string, project: string | null): Parse {
+	const chips = [];
+	let agent: string | null = 'gpt-sol';
+	for (const m of line.matchAll(/(?<=^|\s)([@*])(\S+)/g)) {
+		const known = m[1] === '@' ? ['claude-opus', 'gpt-sol'].includes(m[2]) : m[2] === 'do';
+		const kind = m[1] === '@' ? ('AGENT' as const) : ('MODE' as const);
+		const error = known ? null : m[1] === '@' ? `no agent "${m[2]}"` : `no mode or flag "${m[2]}"`;
+		chips.push(chip({ kind, start: m.index, end: m.index + m[0].length, text: m[0], value: known ? m[2] : null, error }));
+		if (known && m[1] === '@') {
+			agent = m[2];
+		}
+	}
+	const named = /(?<=^|\s)\+(\S+)/.exec(line);
+	if (named) {
+		project = named[1];
+	}
+	const title = line
+		.replace(/(?<=^|\s)\+\S+/g, '')
+		.replace(/(?<=^|\s)[@*]\S+/g, '')
+		.replace(/\\([@*])/g, '$1')
+		.replace(/\s+/g, ' ')
+		.trim();
+	const problems = [...(project === null ? ['name a project: +project'] : []), ...(title === '' ? ['the title is empty'] : [])];
+	return parsed(line, {
+		title,
+		project,
+		agent,
+		chips,
+		problems,
+		ok: problems.length === 0 && chips.every((c) => c.error === null)
+	});
+}
+
+function mount(project: string | null = 'gordon', outcome?: (project: string, key: string) => Promise<Outcome>) {
+	const { api, created } = fakeApi(parser);
+	const forms: { draft: Draft; notCarried: string[] }[] = [];
+	const made: string[] = [];
+	render(QuickAdd, {
+		options: OPTIONS,
+		project,
+		parse: api.parse,
+		create: api.create,
+		newKey: keys(),
+		onform: (draft: Draft, notCarried: string[]) => forms.push({ draft, notCarried }),
+		oncreated: (p: string) => made.push(p),
+		outcome,
+		parseDelayMs: DELAY
+	});
+	return { api, created, forms, made, line: screen.getByRole<HTMLInputElement>('textbox', { name: 'Quick add' }) };
+}
+
+async function type(line: HTMLInputElement, text: string) {
+	await fireEvent.input(line, { target: { value: text } });
+}
+
+function chips() {
+	return within(screen.getByRole('list', { name: 'Recognized in the line' })).getAllByRole('listitem');
+}
+
+describe('QuickAdd', () => {
+	it('takes the focus and parses the line once it rests', async () => {
+		const { api, line } = mount();
+		expect(document.activeElement).toBe(line);
+		await type(line, 'Fix @gpt');
+		await type(line, 'Fix @gpt-sol');
+		expect(api.parse).not.toHaveBeenCalled();
+		await settle(DELAY);
+		expect(api.parse.mock.calls).toEqual([['Fix @gpt-sol', 'gordon']]);
+		expect(chips().map((c) => c.textContent?.replace(/\s+/g, ' ').trim())).toEqual(['@gpt-sol ×']);
+		expect(screen.getByText('Fix').className).toContain('title');
+		expect(screen.getByText('gordon · gpt-sol · ask · high')).toBeTruthy();
+		expect(line.getAttribute('aria-invalid')).toBeNull();
+	});
+
+	it('flags a token that names nothing, on its chip', async () => {
+		const { line } = mount();
+		await type(line, 'Fix *dooo @nobody');
+		await settle(DELAY);
+		const [mode, agent] = chips();
+		expect(mode.className).toContain('danger');
+		expect(mode.textContent).toContain('no mode or flag "dooo"');
+		expect(agent.textContent).toContain('no agent "nobody"');
+		expect(line.getAttribute('aria-invalid')).toBe('true');
+	});
+
+	it('removes a chip by putting its text back in the title', async () => {
+		const { line } = mount();
+		await type(line, 'Fix @gpt-sol now');
+		await settle(DELAY);
+		await fireEvent.click(screen.getByRole('button', { name: 'Remove @gpt-sol: keep it as text' }));
+		await settle();
+		expect(line.value).toBe('Fix \\@gpt-sol now');
+		expect(screen.queryByRole('list', { name: 'Recognized in the line' })).toBeNull();
+		expect(screen.getByText('Fix @gpt-sol now').className).toContain('title');
+		expect(document.activeElement).toBe(line);
+	});
+
+	it('saves the line for later on Enter, with what its tokens set', async () => {
+		const { created, made, line } = mount();
+		await type(line, 'Fix it @claude-opus *do');
+		await fireEvent.keyDown(line, { key: 'Enter' });
+		await settle();
+		expect(created).toHaveLength(1);
+		expect(created[0]).toMatchObject({ key: 'k1', send: false });
+		expect(created[0].draft).toMatchObject({ project: 'gordon', title: 'Fix it', agent: 'claude-opus', effort: '' });
+		expect(made).toEqual(['gordon']);
+		expect(line.value).toBe('');
+		expect(screen.getByRole('status').textContent).toContain('“Fix it” is on its way to gordon: it waits in the backlog');
+	});
+
+	it.each([{ ctrlKey: true }, { metaKey: true }])('asks now on Enter with %o', async (modifier) => {
+		const { created, line } = mount();
+		await type(line, 'Why is it slow');
+		await fireEvent.keyDown(line, { key: 'Enter', ...modifier });
+		await settle();
+		expect(created.map((c) => c.send)).toEqual([true]);
+		expect(screen.getByRole('status').textContent).toContain('its first message follows');
+	});
+
+	it('saves nothing while a token is flagged or the line has a problem', async () => {
+		const { created, line } = mount(null);
+		await type(line, 'Fix @nobody');
+		await fireEvent.keyDown(line, { key: 'Enter' });
+		await settle();
+		expect(created).toEqual([]);
+		expect(screen.getByRole('alert').textContent).toBe('Not saved. name a project: +project; @nobody: no agent "nobody"');
+		expect(line.value).toBe('Fix @nobody');
+	});
+
+	it('keeps the line and its key when the save fails, and uses a new key for the next task', async () => {
+		const { api, created, line } = mount();
+		api.create.mockRejectedValueOnce(new Error('database unavailable'));
+		await type(line, 'Fix it');
+		await fireEvent.keyDown(line, { key: 'Enter' });
+		await settle();
+		expect(screen.getByRole('alert').textContent).toBe('Could not save the task: database unavailable');
+		expect(line.value).toBe('Fix it');
+		await fireEvent.keyDown(line, { key: 'Enter' });
+		await settle();
+		expect(api.create.mock.calls.map((c) => c[1])).toEqual(['k1', 'k1']);
+		await type(line, 'Another');
+		await fireEvent.keyDown(line, { key: 'Enter' });
+		await settle();
+		expect(created.map((c) => c.key)).toEqual(['k1', 'k2']);
+	});
+
+	it('says so when the task was already stored by an earlier attempt', async () => {
+		const { api, line } = mount();
+		api.create.mockResolvedValueOnce({ project: 'gordon', command: 'create-task', duplicate: true });
+		await type(line, 'Fix it');
+		await fireEvent.keyDown(line, { key: 'Enter' });
+		await settle();
+		expect(screen.getByRole('status').textContent).toContain('Gordon already had “Fix it”');
+	});
+
+	it('opens the full form on Tab with the line\'s draft, and says what it could not carry', async () => {
+		const { forms, created, line } = mount();
+		await type(line, 'Fix it @claude-opus *dooo');
+		const tab = new KeyboardEvent('keydown', { key: 'Tab', bubbles: true, cancelable: true });
+		line.dispatchEvent(tab);
+		await settle();
+		expect(tab.defaultPrevented).toBe(true);
+		expect(forms).toHaveLength(1);
+		expect(forms[0].draft).toMatchObject({ project: 'gordon', title: 'Fix it', agent: 'claude-opus' });
+		expect(forms[0].notCarried).toEqual(['*dooo: no mode or flag "dooo"']);
+		expect(created).toEqual([]);
+	});
+
+	it('leaves Shift+Tab to the browser, so the chips stay reachable', async () => {
+		const { forms, line } = mount();
+		const back = new KeyboardEvent('keydown', { key: 'Tab', shiftKey: true, bubbles: true, cancelable: true });
+		line.dispatchEvent(back);
+		await settle();
+		expect(back.defaultPrevented).toBe(false);
+		expect(forms).toEqual([]);
+	});
+
+	it('opens an empty form on Tab from an empty line, without a parse', async () => {
+		const { api, forms, line } = mount('wiki');
+		await fireEvent.keyDown(line, { key: 'Tab' });
+		await settle();
+		expect(forms[0].draft).toMatchObject({ project: 'wiki', title: '', mode: 'DO' });
+		expect(api.parse).not.toHaveBeenCalled();
+	});
+
+	it('says so on Tab when the line cannot be read, instead of dropping it', async () => {
+		const { api, forms, line } = mount();
+		api.parse.mockRejectedValue(new Error('database unavailable'));
+		await type(line, 'Fix @gpt-sol');
+		await fireEvent.keyDown(line, { key: 'Tab' });
+		await settle();
+		expect(forms[0].draft.title).toBe('Fix @gpt-sol');
+		expect(forms[0].notCarried).toEqual(['The line could not be read: its tokens are in the title as text.']);
+	});
+
+	it('drops the answer to an older line', async () => {
+		const { api, line } = mount();
+		let release: (p: Parse) => void = () => {};
+		api.parse.mockImplementationOnce(() => new Promise<Parse>((r) => (release = r)));
+		await type(line, 'Old @gpt-sol');
+		await settle(DELAY);
+		await type(line, 'New');
+		release(parser('Old @gpt-sol', 'gordon'));
+		await settle();
+		expect(screen.queryByRole('list', { name: 'Recognized in the line' })).toBeNull();
+		await settle(DELAY);
+		expect(screen.getByText('New').className).toContain('title');
+	});
+
+	it('refuses a line over the API\'s bound without sending it', async () => {
+		const { api, created, line } = mount();
+		await type(line, 'x'.repeat(2049));
+		await settle(DELAY);
+		expect(screen.getByText(/The line is over 2048 bytes/)).toBeTruthy();
+		await fireEvent.keyDown(line, { key: 'Enter' });
+		await settle();
+		expect(api.parse).not.toHaveBeenCalled();
+		expect(created).toEqual([]);
+		expect(screen.getByRole('alert').textContent).toBe('The line is too long.');
+	});
+});
+
+describe('QuickAdd key and outcome', () => {
+	it('asks before saving in another project after a failure that may have stored the task', async () => {
+		const { api, line } = mount();
+		api.create.mockRejectedValueOnce(new ApiError('database unavailable'));
+		await type(line, 'Fix it');
+		await fireEvent.keyDown(line, { key: 'Enter' });
+		await settle();
+		await type(line, 'Fix it +wiki');
+		await fireEvent.keyDown(line, { key: 'Enter' });
+		await settle(DELAY);
+		expect(api.create).toHaveBeenCalledTimes(1);
+		expect(screen.getByRole('alert').textContent).toContain('The earlier attempt may have been stored in gordon: saving in wiki');
+		await fireEvent.click(screen.getByRole('button', { name: 'Save in wiki anyway' }));
+		await settle();
+		expect(api.create.mock.calls.map((c) => [c[0].project, c[1]])).toEqual([
+			['gordon', 'k1'],
+			['wiki', 'k2']
+		]);
+	});
+
+	it('takes a new key for another project at once after a refusal the API answered', async () => {
+		const { api, line } = mount();
+		api.create.mockRejectedValueOnce(new ApiError('bad command: x', true));
+		await type(line, 'Fix it');
+		await fireEvent.keyDown(line, { key: 'Enter' });
+		await settle();
+		await type(line, 'Fix it +wiki');
+		await fireEvent.keyDown(line, { key: 'Enter' });
+		await settle(DELAY);
+		expect(api.create.mock.calls.map((c) => [c[0].project, c[1]])).toEqual([
+			['gordon', 'k1'],
+			['wiki', 'k2']
+		]);
+	});
+
+	it('says a stored task failed, and gives its line back', async () => {
+		const outcome = vi.fn(async (): Promise<Outcome> => ({ state: 'failed', reason: 'no Vikunja user' }));
+		const { line } = mount('gordon', outcome);
+		await type(line, 'Fix it');
+		await fireEvent.keyDown(line, { key: 'Enter' });
+		await settle();
+		expect(line.value).toBe('');
+		await settle(CREATE_POLL_MS);
+		expect(outcome).toHaveBeenCalledWith('gordon', 'k1');
+		const alert = screen.getByRole('alert');
+		expect(alert.textContent).toContain('“Fix it” was not created in gordon: failed: no Vikunja user.');
+		await fireEvent.click(within(alert).getByRole('button', { name: 'Edit the line again' }));
+		expect(line.value).toBe('Fix it');
+	});
+
+	it('keeps what was typed while the task was sent, and gives back the line that was sent', async () => {
+		const outcome = vi.fn(async (): Promise<Outcome> => ({ state: 'failed', reason: 'no Vikunja user' }));
+		const { api, line } = mount('gordon', outcome);
+		let release: () => void = () => {};
+		api.create.mockImplementationOnce(
+			(draft) =>
+				new Promise((resolve) => {
+					release = () => resolve({ project: draft.project, command: 'create-task', duplicate: false });
+				})
+		);
+		await type(line, 'Fix it');
+		await fireEvent.keyDown(line, { key: 'Enter' });
+		await settle();
+		await type(line, 'Fix it later');
+		release();
+		await settle();
+		expect(line.value).toBe('Fix it later');
+		expect(screen.getByRole('status').textContent).toContain('“Fix it” is on its way to gordon');
+		await settle(CREATE_POLL_MS);
+		await fireEvent.click(within(screen.getByRole('alert')).getByRole('button', { name: 'Edit the line again' }));
+		expect(line.value).toBe('Fix it');
+	});
+});

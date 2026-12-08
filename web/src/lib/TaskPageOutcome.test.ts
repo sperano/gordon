@@ -1,0 +1,106 @@
+// The thread page's commands and messages the transcript holds nothing
+// of: their stored row says what became of them (a dead letter, a task no
+// configured project holds), so the page stops saying "waiting". And what
+// a do says it does, by the task's status.
+import { act, fireEvent, render, screen, within } from '@testing-library/svelte';
+import { describe, expect, it, vi } from 'vitest';
+import { commandKey, DO_HINTS, type CommandsApi, type Outcome, type Receipt } from './commands';
+import TaskPage from './TaskPage.svelte';
+import { FakeSource } from './taskstream.fake';
+import type { Thread } from './thread';
+import { entry, thread } from './thread.fixture';
+
+const POLL_MS = 5;
+
+const receipt = (command: string): Receipt => ({ task: '1', command, duplicate: false });
+
+function setup(t: Thread, outcomes: Record<string, Outcome>) {
+	const sources: FakeSource[] = [];
+	const commands: CommandsApi = {
+		sendMessage: vi.fn(async () => receipt('do')),
+		retract: vi.fn(async () => receipt('retract')),
+		command: vi.fn(async (c) => receipt(c)),
+		outcome: vi.fn(async (_id: string, key: string) => outcomes[key] ?? { state: 'waiting' })
+	};
+	let n = 0;
+	const { entries, truncated, ...side } = t;
+	void entries;
+	void truncated;
+	render(TaskPage, {
+		id: '1',
+		load: async () => t,
+		loadSide: async () => side,
+		loadEvents: async () => ({ events: [], next: null }),
+		openSource: (url: string) => {
+			const s = new FakeSource(url);
+			sources.push(s);
+			return s;
+		},
+		defer: (render: () => void) => render(),
+		commands,
+		newKey: () => `k${++n}`,
+		outcomePollMs: POLL_MS
+	});
+	const emit = (type: string, value: unknown) => act(() => sources[sources.length - 1].emit(type, value));
+	return { commands, emit };
+}
+
+async function wait(ms = 0) {
+	await act(() => new Promise((r) => setTimeout(r, ms)));
+}
+
+describe('TaskPage stored outcomes', () => {
+	it('shows a command Gordon gave up on as failed, with why, once its row says so', async () => {
+		const { commands } = setup(thread({ task: { ...thread().task, status: 'REVIEW' } }), {
+			k1: { state: 'failed', reason: 'state-unavailable: down' }
+		});
+		await wait();
+		await fireEvent.click(screen.getByRole('button', { name: 'Merge when green' }));
+		await wait();
+		const sent = () => screen.getByRole('list', { name: 'Commands sent' });
+		expect(sent().textContent).toContain('sent · waiting for Gordon to decide');
+		await wait(POLL_MS * 4);
+		expect(commands.outcome).toHaveBeenCalledWith('1', 'k1');
+		expect(within(sent()).getByRole('alert').textContent).toBe('failed: state-unavailable: down');
+		expect(screen.getByRole<HTMLButtonElement>('button', { name: 'Merge when green' }).disabled).toBe(false);
+	});
+
+	it('keeps a message its row says was refused in the box, and stops asking', async () => {
+		const { commands } = setup(thread(), { k1: { state: 'refused', unchanged: false, reason: 'project-not-configured' } });
+		await wait();
+		await fireEvent.input(screen.getByRole('textbox', { name: 'Message' }), { target: { value: 'go' } });
+		await fireEvent.click(screen.getByRole('button', { name: 'Send' }));
+		await wait(POLL_MS * 4);
+		const pending = screen.getByRole('list', { name: 'Messages being sent' });
+		expect(within(pending).getByRole('alert').textContent).toBe('refused: project-not-configured');
+		const asked = vi.mocked(commands.outcome).mock.calls.length;
+		await wait(POLL_MS * 4);
+		expect(vi.mocked(commands.outcome).mock.calls.length).toBe(asked);
+	});
+
+	it('takes the transcript over the row: a recorded message leaves the box for the thread', async () => {
+		const { commands, emit } = setup(thread(), {});
+		await wait();
+		await fireEvent.input(screen.getByRole('textbox', { name: 'Message' }), { target: { value: 'why?' } });
+		await fireEvent.click(screen.getByRole('button', { name: 'Send' }));
+		await wait();
+		await emit('entry', entry(10, { source: 'gordon', kind: 'owner_message', detail: 'ask', body: 'why?', key: commandKey(1001, 'k1') }));
+		await wait(POLL_MS * 4);
+		expect(screen.queryByRole('list', { name: 'Messages being sent' })).toBeNull();
+		expect(commands.outcome).not.toHaveBeenCalled();
+	});
+
+	it('says a do on a task not started only answers', async () => {
+		setup(thread({ task: { ...thread().task, status: 'BACKLOG' } }), {});
+		await wait();
+		await fireEvent.click(screen.getByRole('radio', { name: 'do' }));
+		expect(screen.getByText(/the task is not started, so its agent only answers this message/)).toBeTruthy();
+	});
+
+	it('says a do on a running task runs the agent', async () => {
+		setup(thread(), {});
+		await wait();
+		await fireEvent.click(screen.getByRole('radio', { name: 'do' }));
+		expect(screen.getByRole('radio', { name: 'do' }).parentElement?.getAttribute('title')).toBe(DO_HINTS.work);
+	});
+});

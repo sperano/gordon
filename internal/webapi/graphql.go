@@ -15,6 +15,8 @@ import (
 	"github.com/vektah/gqlparser/v2/gqlerror"
 
 	"github.com/sperano/gordon/internal/graph"
+	"github.com/sperano/gordon/internal/onboard"
+	"github.com/sperano/gordon/internal/settings"
 )
 
 const (
@@ -37,8 +39,8 @@ const (
 // cross-origin JSON POST needs a CORS preflight, which nothing answers),
 // with introspection for the client's tooling and the complexity bound.
 func newGraphQL(c Config) http.Handler {
-	r := &graph.Resolver{Store: c.Store, Projects: c.Projects, ParallelProjects: c.ParallelProjects,
-		FanOutProjects: c.FanOutProjects}
+	r := &graph.Resolver{Store: c.Store, Routing: c.Routing, Owner: c.Owner, OnboardProject: c.OnboardProject,
+		TokensEnabled: c.TokensEnabled}
 	srv := handler.New(graph.NewExecutableSchema(graph.NewConfig(r)))
 	srv.AddTransport(transport.POST{})
 	srv.Use(extension.Introspection{})
@@ -49,9 +51,16 @@ func newGraphQL(c Config) http.Handler {
 
 // callerErrors are the caller's own mistakes: a bad id, limit, project
 // or command key, a command on no task (or relating to none), a
-// createTask in no configured project, arguments the command refuses.
+// createTask in no configured project, arguments the command refuses,
+// settings the configuration refuses, an edit of settings not seeded yet
+// or changed since they were read, a new project's refused answers, an
+// onboardProject while the form is off, and the token fields' refusals
+// (a token calling them, minting while tokens are off, a bad name or
+// expiry, a name taken, an unknown token).
 var callerErrors = []error{graph.ErrBadID, graph.ErrBadLimit, graph.ErrBadProject, graph.ErrBadKey, graph.ErrNoTask,
-	graph.ErrNoOtherTask, graph.ErrUnknownProject, graph.ErrBadCommand}
+	graph.ErrNoOtherTask, graph.ErrUnknownProject, graph.ErrBadCommand, settings.ErrInvalid, graph.ErrNoSettings,
+	graph.ErrSettingsChanged, onboard.ErrInvalid, graph.ErrOnboardingOff, graph.ErrForwardAuthOnly, graph.ErrTokensOff,
+	graph.ErrBadTokenName, graph.ErrBadTokenExpiry, graph.ErrTokenNameTaken, graph.ErrNoToken}
 
 // presenter shows the caller's own mistakes (callerErrors, a query the
 // schema refuses) as they are, and any other failure (the database) as

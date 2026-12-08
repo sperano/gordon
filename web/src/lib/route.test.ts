@@ -29,6 +29,14 @@ describe('routeOf', () => {
 		expect(routeOf(path)).toEqual({ page, id });
 	});
 
+	it.each(['/new', '/new/'])('shows the new-task form at %s', (path) => {
+		expect(routeOf(path)).toEqual({ page: 'new' });
+	});
+
+	it('has no page under /new', () => {
+		expect(routeOf('/new/task')).toEqual({ page: 'not-found' });
+	});
+
 	it.each([
 		['/vikunja/tasks/42', 42],
 		['/vikunja/tasks/7/', 7]
@@ -52,6 +60,27 @@ describe('routeOf', () => {
 	])('shows the board of %s', (path, project) => {
 		expect(routeOf(path)).toEqual({ page: 'board', project });
 	});
+
+	it.each([
+		['/settings', null],
+		['/settings/', null],
+		['/settings/gordon', 'gordon'],
+		['/settings/gordon/', 'gordon'],
+		['/settings/a%20b', 'a b']
+	])('shows the settings of %s', (path, project) => {
+		expect(routeOf(path)).toEqual({ page: 'settings', project });
+	});
+
+	it.each(['/projects/new', '/projects/new/'])('shows the new-project form at %s', (path) => {
+		expect(routeOf(path)).toEqual({ page: 'new-project' });
+	});
+
+	it.each(['/settings/a/b', '/settings/%E0', '/setting', '/projects', '/projects/new/x', '/projects/gordon'])(
+		'has no settings page at %s',
+		(path) => {
+			expect(routeOf(path)).toEqual({ page: 'not-found' });
+		}
+	);
 
 	it.each(['/tasks/', '/tasks/abc', '/tasks/1/x', '/tasks/abc/graph', '/tasks/1/graph/x', '/tasks/abc/history', '/tasks/1/history/x', '/tasks/abc/cost', '/tasks/1/costs', '/board/a/b', '/board/%E0', '/boards', '/inboxes'])('has no page at %s', (path) => {
 		expect(routeOf(path)).toEqual({ page: 'not-found' });

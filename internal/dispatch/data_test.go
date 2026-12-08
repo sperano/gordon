@@ -60,6 +60,20 @@ func TestMCPTokenIsUnsetForRunsOfNoTask(t *testing.T) {
 	}
 }
 
+// TestMCPTokenIsUnsetForPRFollowUps: a pull request follow-up on an
+// agent's branch (kelos/vikunja-1624) is no run of the task (its
+// identity carries no task id), so it gets no MCP token: it cannot call
+// the agent tools, nor take a task run's derived request id.
+func TestMCPTokenIsUnsetForPRFollowUps(t *testing.T) {
+	var minted []int64
+	b := dispatch.Builder{Routing: profile.Defaults(), Config: tokenConfig(t, run.PRFollowUp),
+		MCPTokens: minter{&minted}}
+	fd := decided(t, b, prComment(), run.PRFollowUp)
+	if fd.Outcome != route.Reject || fd.Reason != dispatch.ReasonPrefix+dispatch.CodeTemplate || len(minted) != 0 {
+		t.Fatalf("%s %s, minted %v", fd.Outcome, fd.Reason, minted)
+	}
+}
+
 // TestMCPTokenChangesNoGolden: a minter adds a variable, not a byte of a
 // Task whose templates do not name it.
 func TestMCPTokenChangesNoGolden(t *testing.T) {

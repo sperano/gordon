@@ -74,8 +74,8 @@ var writeTools = []tool{
 		"you. Markdown (GitHub flavour); raw HTML is dropped. The owner and the transcript read it as your reply.",
 		map[string]any{"text": map[string]any{"type": "string", "maxLength": event.MaxCommentText,
 			"description": "Markdown."}}, "text"),
-	writeTool(ToolCreateSubtask, "Create subtask", "Create a subtask of your task in its project. It appears "+
-		"in list_subtasks once created and synced (within minutes).", map[string]any{
+	writeTool(ToolCreateSubtask, "Create subtask", "Propose one do subtask of your task in its project: "+
+		"create_subtasks with one subtask, which waits for the owner's go. Prefer create_subtasks.", map[string]any{
 		"title": map[string]any{"type": "string", "maxLength": event.MaxSubtaskTitle},
 		"description": map[string]any{"type": "string", "maxLength": event.MaxSubtaskDescText,
 			"description": "Markdown (GitHub flavour); raw HTML is dropped."},
@@ -137,6 +137,12 @@ func (s *Server) withCommands(r runner) runner {
 // event.AgentKeyPrefix, the tool and the call's request id (a fresh one
 // when it has none).
 func (s *Server) send(ctx context.Context, tool string, t scoped, w writeArgs, c event.Command) (any, *toolError) {
+	return s.sendWith(ctx, tool, t, w, c, acceptedNote)
+}
+
+// sendWith is send, its answer noting note.
+func (s *Server) sendWith(ctx context.Context, tool string, t scoped, w writeArgs, c event.Command,
+	note string) (any, *toolError) {
 	id := w.RequestID
 	if id == "" {
 		id = s.newRequestID()
@@ -153,7 +159,7 @@ func (s *Server) send(ctx context.Context, tool string, t scoped, w writeArgs, c
 	if err != nil {
 		return nil, s.unavailable("inbox", err)
 	}
-	return structured(Accepted{TaskID: t.ID, RequestID: id, Duplicate: dup, Note: acceptedNote}), nil
+	return structured(Accepted{TaskID: t.ID, RequestID: id, Duplicate: dup, Note: note}), nil
 }
 
 // own decodes a write call's arguments into args (a pointer) and
@@ -186,16 +192,6 @@ type subtaskArgs struct {
 	writeArgs
 	Title       string `json:"title"`
 	Description string `json:"description"`
-}
-
-func (s *Server) createSubtask(ctx context.Context, task int64, raw json.RawMessage) (any, *toolError) {
-	var a subtaskArgs
-	t, err := s.own(ctx, task, raw, &a)
-	if err != nil {
-		return nil, err
-	}
-	return s.send(ctx, ToolCreateSubtask, t, a.writeArgs, event.Command{Name: event.CommandCreateSubtask,
-		Subtask: &event.CommandSubtask{Title: a.Title, Description: a.Description}})
 }
 
 type flagArgs struct {

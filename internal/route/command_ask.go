@@ -69,9 +69,6 @@ func askAction(proj profile.Project, c event.Command, t event.Task, s profile.As
 // than two ask Sessions (an ask_session and a fan_out_sessions entry).
 const ReasonFanOutOff = "fan-out-off"
 
-// minFanOut is the fewest Sessions a fan-out asks: fewer is an ask.
-const minFanOut = 2
-
 // cmdFanOut posts the owner's message to every ask Session of the
 // project side by side: one ask-session action per Session, the ask
 // session's first, refused on a done task or a project with fewer than
@@ -83,7 +80,7 @@ func (r Router) cmdFanOut(fd *FamilyDecision, proj profile.Project, c event.Comm
 	case t.Done:
 		refuse(fd, ReasonTaskDone)
 		return
-	case len(sessions) < minFanOut:
+	case !proj.FansOut():
 		refuse(fd, ReasonFanOutOff)
 		return
 	}

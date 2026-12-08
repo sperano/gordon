@@ -5,6 +5,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"slices"
 	"time"
 
 	"github.com/jackc/pgx/v5"
@@ -19,6 +20,9 @@ const agentCommandHeaderValue = "mcp"
 // worker routes like any command: it fails on a command Validate
 // refuses.
 func AgentCommand(c event.Command) (Delivery, error) {
+	if !slices.Contains(event.AgentCommands, c.Name) {
+		return Delivery{}, fmt.Errorf("%w: %s is no agent command", event.ErrMalformed, c.Name)
+	}
 	if err := c.Validate(); err != nil {
 		return Delivery{}, err
 	}

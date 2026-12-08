@@ -50,12 +50,14 @@ const (
 	actionClosed    = "closed"
 )
 
-// Of is what the delivery ev, decided with the fresh state st, adds to
-// its task's transcript under the trusted configuration cfg.
-func Of(cfg profile.Config, ev event.Event, st route.State) store.Transcript {
+// Of is what the delivery ev, decided as dec with the fresh state st,
+// adds to its task's transcript under the trusted configuration cfg.
+// Only a command's entries read the decision: a command that did nothing
+// says so (refusal).
+func Of(cfg profile.Config, ev event.Event, st route.State, dec route.Decision) store.Transcript {
 	switch {
 	case ev.Command != nil:
-		return command(cfg, ev, st)
+		return command(cfg, ev, st, dec)
 	case ev.Vikunja != nil:
 		return vikunja(cfg, ev, st)
 	case ev.GitHub != nil:

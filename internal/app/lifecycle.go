@@ -88,7 +88,8 @@ func vikunjaExecutor(cfg config.Worker, s *store.Store, k *kelos.Client, autoAss
 		Runs: s, Lock: s, Notices: s, Tasks: s, Namespace: route.KelosNamespace,
 		MaxRestarts: cfg.Restart.Max, Ntfy: ntfy(cfg),
 		Links: links(cfg, s), VerboseStart: cfg.Lifecycle.VerboseStart,
-		PushTasks: cfg.Routing.PushTasks, LabelMissing: missing, Starts: s,
+		PushTasks: cfg.Routing.PushTasks, LabelMissing: missing, Starts: s, NewTasks: s, Branches: s,
+		Proposals:  s,
 		MajorTasks: cfg.Routing.MajorTasks, PRs: prs, ParallelProjects: cfg.Routing.ParallelProjects(),
 	}
 	if k != nil {

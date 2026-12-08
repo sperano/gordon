@@ -18,7 +18,7 @@ func webCommand(name event.CommandName, key string) event.Command {
 // webCreate is the web app's create-task of key in project gordon.
 func webCreate(key string) event.Command {
 	return event.Command{Key: event.WebKeyPrefix + key, Name: event.CommandCreateTask, Project: "gordon",
-		NewTask: &event.CommandSubtask{Title: "T", Description: "d"}}
+		NewTask: &event.CommandNewTask{Title: "T", Description: "d"}}
 }
 
 func TestWebCommandRefusesWhatTheWebAppNeverSends(t *testing.T) {
@@ -32,19 +32,19 @@ func TestWebCommandRefusesWhatTheWebAppNeverSends(t *testing.T) {
 	unprefixedCreate.Key = "k"
 	for name, c := range map[string]event.Command{"agent comment": comment, "unprefixed key": unprefixed, "chain": chain,
 		"unprefixed create-task": unprefixedCreate} {
-		if _, err := store.WebCommand(c); !errors.Is(err, store.ErrNotWebCommand) {
+		if _, err := store.WebCommand(c, 0); !errors.Is(err, store.ErrNotWebCommand) {
 			t.Errorf("WebCommand of a %s = %v, want ErrNotWebCommand", name, err)
 		}
 	}
 	bad := webCommand(event.CommandStart, "a b")
-	if _, err := store.WebCommand(bad); !errors.Is(err, event.ErrMalformed) {
+	if _, err := store.WebCommand(bad, 0); !errors.Is(err, event.ErrMalformed) {
 		t.Errorf("WebCommand with a bad key = %v, want ErrMalformed", err)
 	}
 }
 
 func TestWebCommandIsARoutableCommand(t *testing.T) {
 	c := webCommand(event.CommandClose, "k")
-	d, err := store.WebCommand(c)
+	d, err := store.WebCommand(c, 0)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -58,9 +58,25 @@ func TestWebCommandIsARoutableCommand(t *testing.T) {
 	}
 }
 
+func TestWebCommandRecordsItsToken(t *testing.T) {
+	c := webCommand(event.CommandCancel, "k")
+	d, err := store.WebCommand(c, 7)
+	if err != nil {
+		t.Fatal(err)
+	}
+	want := map[string]string{event.WebCommandHeader: "cancel", event.WebTokenHeader: "7"}
+	if !reflect.DeepEqual(d.Headers, want) {
+		t.Fatalf("headers %v, want %v", d.Headers, want)
+	}
+	ev, err := event.Parse(event.Delivery{Source: d.Source, Headers: d.Headers, Body: d.Body})
+	if err != nil || !reflect.DeepEqual(*ev.Command, c) {
+		t.Fatalf("Parse = %+v, %v; want command %+v", ev.Command, err, c)
+	}
+}
+
 func TestWebCreateTaskIsAProjectCommand(t *testing.T) {
 	c := webCreate("k")
-	d, err := store.WebCommand(c)
+	d, err := store.WebCommand(c, 0)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -89,9 +105,16 @@ func ownerCommands() []event.Command {
 	fanOut.Text = "which way?"
 	fix := webCommand(event.CommandSetFixSuggestions, "fix")
 	fix.FixSuggestions = new(false)
-	return []event.Command{start, webCommand(event.CommandCancel, "cancel"), webCommand(event.CommandClose, "close"),
+	reject := webCommand(event.CommandRejectSubtasks, "reject")
+	reject.Proposals = []int64{1, 2}
+	approve := webCommand(event.CommandApproveSubtasks, "approve")
+	approve.Proposals = []int64{3}
+	do := webCommand(event.CommandDo, "do")
+	do.Text = "wrap the call"
+	return []event.Command{do, start, webCommand(event.CommandCancel, "cancel"), webCommand(event.CommandClose, "close"),
 		webCommand(event.CommandReReview, "rr"), webCommand(event.CommandMergeWhenGreen, "mwg"), rel,
-		webCommand(event.CommandRunSteps, "steps"), retract, ask, fanOut, fix, webCreate("create")}
+		webCommand(event.CommandRunSteps, "steps"), retract, ask, fanOut, fix, webCreate("create"),
+		approve, reject}
 }
 
 // TestWebRoleStoresEveryWebCommand: each command of event.WebCommands
@@ -103,7 +126,7 @@ func TestWebRoleStoresEveryWebCommand(t *testing.T) {
 		t.Fatalf("%d commands, want one per web command %v", len(cmds), event.WebCommands)
 	}
 	for _, c := range cmds {
-		if key, dup, err := web.AcceptWebCommand(ctx, c); err != nil || dup || key != c.DeliveryKey() {
+		if key, dup, err := web.AcceptWebCommand(ctx, c, 0); err != nil || dup || key != c.DeliveryKey() {
 			t.Errorf("web AcceptWebCommand(%s) = %q, %v, %v; want %q stored", c.Name, key, dup, err, c.DeliveryKey())
 		}
 	}
@@ -112,12 +135,12 @@ func TestWebRoleStoresEveryWebCommand(t *testing.T) {
 func TestWebRoleStoresStartsAndCloses(t *testing.T) {
 	owner, web, _ := webStore(t)
 	for _, c := range []event.Command{webCommand(event.CommandStart, "s"), webCommand(event.CommandClose, "c")} {
-		if key, dup, err := web.AcceptWebCommand(ctx, c); err != nil || dup || key != c.DeliveryKey() {
+		if key, dup, err := web.AcceptWebCommand(ctx, c, 0); err != nil || dup || key != c.DeliveryKey() {
 			t.Fatalf("web AcceptWebCommand(%s) = %q, %v, %v; want %q stored", c.Name, key, dup, err, c.DeliveryKey())
 		}
 	}
 	again := webCommand(event.CommandClose, "s")
-	if key, dup, err := web.AcceptWebCommand(ctx, again); err != nil || !dup || key != again.DeliveryKey() {
+	if key, dup, err := web.AcceptWebCommand(ctx, again, 0); err != nil || !dup || key != again.DeliveryKey() {
 		t.Fatalf("web AcceptWebCommand of a sent key = %q, %v, %v; want a duplicate", key, dup, err)
 	}
 	items, err := owner.Claim(ctx, "w", 10, testTTL)
@@ -138,10 +161,49 @@ func TestWebRoleStoresStartsAndCloses(t *testing.T) {
 	}
 }
 
+func TestWebRoleStoresATokenCommandWithItsToken(t *testing.T) {
+	owner, web, _ := webStore(t)
+	c := webCommand(event.CommandCancel, "native")
+	if _, dup, err := web.AcceptWebCommand(ctx, c, 7); err != nil || dup {
+		t.Fatalf("web AcceptWebCommand with token 7 = %v, %v; want stored", dup, err)
+	}
+	items, err := owner.Claim(ctx, "w", 10, testTTL)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(items) != 1 || items[0].Headers[event.WebTokenHeader] != "7" {
+		t.Fatalf("inbox rows %+v, want the command with its token's id", items)
+	}
+}
+
+// TestWebRoleStoresATokensSubtaskDecision: the owner's go on an agent's
+// proposals sent with a token passes the web role's insert policy, keeps
+// its token's id and parses as the owner's (neither an agent's nor
+// Gordon's own row).
+func TestWebRoleStoresATokensSubtaskDecision(t *testing.T) {
+	owner, web, _ := webStore(t)
+	c := webCommand(event.CommandApproveSubtasks, "native-go")
+	c.Proposals = []int64{3}
+	if _, dup, err := web.AcceptWebCommand(ctx, c, 7); err != nil || dup {
+		t.Fatalf("web AcceptWebCommand(approve-subtasks) with token 7 = %v, %v; want stored", dup, err)
+	}
+	items, err := owner.Claim(ctx, "w", 10, testTTL)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(items) != 1 || items[0].Headers[event.WebTokenHeader] != "7" {
+		t.Fatalf("inbox rows %+v, want the approve with its token's id", items)
+	}
+	ev, err := event.Parse(event.Delivery{Source: event.SourceCommand, Headers: items[0].Headers, Body: items[0].Body})
+	if err != nil || !reflect.DeepEqual(*ev.Command, c) {
+		t.Fatalf("Parse = %+v, %v; want command %+v", ev.Command, err, c)
+	}
+}
+
 // forgedWebRows are inbox rows the web role's insert policy refuses.
 func forgedWebRows(t *testing.T) map[string]store.Delivery {
 	t.Helper()
-	start, err := store.WebCommand(webCommand(event.CommandStart, "k"))
+	start, err := store.WebCommand(webCommand(event.CommandStart, "k"), 0)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -162,7 +224,7 @@ func forgedWebRows(t *testing.T) map[string]store.Delivery {
 	comment.Text = "x"
 	chain := webCommand(event.CommandStart, "k")
 	chain.Chain = 100
-	create, err := store.WebCommand(webCreate("k"))
+	create, err := store.WebCommand(webCreate("k"), 0)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -242,7 +304,7 @@ func TestGrantWorkerRoleReusedAsWebStoresCommands(t *testing.T) {
 		t.Fatal(err)
 	}
 	defer ws.Close()
-	if _, dup, err := ws.AcceptWebCommand(ctx, webCommand(event.CommandStart, "k")); err != nil || dup {
+	if _, dup, err := ws.AcceptWebCommand(ctx, webCommand(event.CommandStart, "k"), 0); err != nil || dup {
 		t.Fatalf("former worker's AcceptWebCommand = %v, %v; want a new row", dup, err)
 	}
 	assertWebRestricted(t, dbURL, reused)

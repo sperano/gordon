@@ -1,6 +1,7 @@
 package settings
 
 import (
+	"context"
 	"errors"
 	"reflect"
 	"testing"
@@ -116,5 +117,32 @@ func TestValidateRefuses(t *testing.T) {
 		if !errors.Is(err, ErrInvalid) || err.Error() != tc.want {
 			t.Errorf("%s: Validate = %v, want %s", name, err, tc.want)
 		}
+	}
+}
+
+// TestApplyWritesOnlyAValidEdit: an edit is written once Validate takes
+// it, as the update returns it; a refused one never reaches the update.
+func TestApplyWritesOnlyAValidEdit(t *testing.T) {
+	var wrote []store.ProjectSettings
+	update := func(_ context.Context, p store.ProjectSettings) (store.ProjectSettings, error) {
+		wrote = append(wrote, p)
+		p.UpdatedBy = "stored"
+		return p, nil
+	}
+	got, err := Apply(context.Background(), testConfig(), valid(), update)
+	if err != nil || got.UpdatedBy != "stored" || len(wrote) != 1 || !reflect.DeepEqual(wrote[0], valid()) {
+		t.Fatalf("Apply = %+v, %v after writing %+v", got, err, wrote)
+	}
+	bad := valid()
+	bad.DefaultAgent = "gpt"
+	if _, err := Apply(context.Background(), testConfig(), bad, update); !errors.Is(err, ErrInvalid) || len(wrote) != 1 {
+		t.Fatalf("Apply of an unknown agent = %v after %d writes, want ErrInvalid and no write", err, len(wrote))
+	}
+	failed := errors.New("down")
+	_, err = Apply(context.Background(), testConfig(), valid(), func(context.Context, store.ProjectSettings) (store.ProjectSettings, error) {
+		return store.ProjectSettings{}, failed
+	})
+	if !errors.Is(err, failed) {
+		t.Fatalf("Apply with a failed write = %v, want the write's error", err)
 	}
 }

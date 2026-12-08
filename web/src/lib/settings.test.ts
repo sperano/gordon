@@ -1,0 +1,141 @@
+import { describe, expect, it } from 'vitest';
+import type { Fetch } from './api';
+import {
+	agentEfforts,
+	changed,
+	draftOf,
+	draftProblems,
+	inputOf,
+	isConflict,
+	loadSettings,
+	refusedField,
+	settingsHref,
+	settle,
+	timeoutLabel,
+	updateSettings
+} from './settings';
+import { page, READ_AT, settings } from './settings.fixture';
+
+function answering(data: unknown) {
+	const bodies: { query: string; variables: Record<string, unknown> }[] = [];
+	const fetchFn: Fetch = async (_input, init) => {
+		bodies.push(JSON.parse(init.body as string));
+		return new Response(JSON.stringify({ data }), { status: 200 });
+	};
+	return { bodies, fetchFn };
+}
+
+describe('settings data', () => {
+	it('reads a project\'s page, and the first project\'s for none', async () => {
+		const { bodies, fetchFn } = answering({ projectSettings: page() });
+		expect((await loadSettings(fetchFn, 'gordon'))?.project).toBe('gordon');
+		await loadSettings(fetchFn, null);
+		expect(bodies.map((b) => b.variables)).toEqual([{ project: 'gordon' }, { project: null }]);
+		expect(bodies[0].query).toContain('askLane');
+	});
+
+	it('answers null when no project is configured', async () => {
+		expect(await loadSettings(answering({ projectSettings: null }).fetchFn, null)).toBeNull();
+	});
+
+	it('sends every setting and the time they were read at', async () => {
+		const { bodies, fetchFn } = answering({ updateProjectSettings: settings({ defaultAgent: 'deepseek' }) });
+		const draft = { ...draftOf(settings()), defaultAgent: 'deepseek', defaultEffort: '', concurrencySlots: 7, fixSuggestions: false };
+		expect((await updateSettings(fetchFn, 'gordon', draft, READ_AT)).defaultAgent).toBe('deepseek');
+		expect(bodies[0].variables).toEqual({
+			project: 'gordon',
+			settings: { defaultAgent: 'deepseek', defaultMode: 'DO', defaultEffort: null, reviewers: ['pr-challenger'], concurrencySlots: 7, fixSuggestions: false },
+			ifUpdatedAt: READ_AT
+		});
+	});
+
+	it('drafts the settings and sends them back unchanged', () => {
+		const draft = draftOf(settings());
+		expect(draft).toEqual({ defaultAgent: 'gpt-sol', defaultMode: 'DO', defaultEffort: 'high', reviewers: ['pr-challenger'], concurrencySlots: 2, fixSuggestions: true });
+		expect(changed(draft, settings())).toBe(false);
+		expect(draftOf(settings({ defaultEffort: null })).defaultEffort).toBe('');
+		expect(inputOf(draftOf(settings({ defaultEffort: null }))).defaultEffort).toBeNull();
+	});
+
+	it.each([
+		['the agent', { defaultAgent: 'claude-opus' }],
+		['the mode', { defaultMode: 'ASK' as const }],
+		['the effort', { defaultEffort: '' }],
+		['the reviewers', { reviewers: [] }],
+		['the slots', { concurrencySlots: 3 }],
+		['the fix-suggestions flag', { fixSuggestions: false }]
+	])('sees a change of %s', (_what, over) => {
+		expect(changed({ ...draftOf(settings()), ...over }, settings())).toBe(true);
+	});
+
+	it('gives an agent its efforts, and none to an unknown one', () => {
+		expect(agentEfforts(page(), 'gpt-sol')).toEqual(['low', 'medium', 'high', 'xhigh']);
+		expect(agentEfforts(page(), 'deepseek')).toEqual([]);
+		expect(agentEfforts(page(), 'retired')).toEqual([]);
+	});
+
+	it('drops an effort the new agent does not take', () => {
+		const draft = draftOf(settings({ defaultEffort: 'xhigh' }));
+		expect(settle({ ...draft, defaultAgent: 'claude-opus' }, page()).defaultEffort).toBe('xhigh');
+		expect(settle({ ...draft, defaultAgent: 'deepseek' }, page()).defaultEffort).toBe('');
+	});
+
+	it('finds nothing wrong with the settings as read', () => {
+		expect(draftProblems(draftOf(settings()), page())).toEqual({});
+	});
+
+	it.each([[-1], [101], [2.5], [null], [Number.NaN]])('refuses %j slots', (slots) => {
+		const problems = draftProblems({ ...draftOf(settings()), concurrencySlots: slots }, page());
+		expect(problems).toEqual({ concurrencySlots: 'Give a whole number from 0 (unbounded) to 100.' });
+	});
+
+	it('takes 0 and the most slots', () => {
+		for (const slots of [0, 100]) {
+			expect(draftProblems({ ...draftOf(settings()), concurrencySlots: slots }, page())).toEqual({});
+		}
+	});
+
+	it('names an agent and reviewers the configuration no longer has', () => {
+		const draft = draftOf(settings({ defaultAgent: 'retired', reviewers: ['gone', 'pr-challenger', 'old'] }));
+		expect(draftProblems(draft, page())).toEqual({
+			defaultAgent: 'retired is not a configured agent: pick one.',
+			reviewers: 'gone, old are no longer configured: untick them.'
+		});
+		expect(draftProblems(draftOf(settings({ reviewers: ['gone'] })), page()).reviewers).toBe('gone is no longer configured: untick it.');
+	});
+
+	it.each([
+		['invalid project settings: default_agent "x" is not a configured agent', 'defaultAgent', 'default_agent "x" is not a configured agent'],
+		['invalid project settings: default_mode "ops": want one of [ask do discuss]', 'defaultMode', 'default_mode "ops": want one of [ask do discuss]'],
+		['invalid project settings: default_effort "max": agent gpt-sol takes ["low"]', 'defaultEffort', 'default_effort "max": agent gpt-sol takes ["low"]'],
+		['invalid project settings: reviewer "x" is named twice', 'reviewers', 'reviewer "x" is named twice'],
+		['invalid project settings: concurrency_slots 101: want 0 (unbounded) to 100', 'concurrencySlots', 'concurrency_slots 101: want 0 (unbounded) to 100']
+	])('puts %j beside its field', (message, field, text) => {
+		expect(refusedField(message)).toEqual({ field, text });
+	});
+
+	it.each(['database unavailable', 'invalid project settings: something new', 'the settings were edited since you read them: reload, then edit again'])(
+		'gives %j no field',
+		(message) => {
+			expect(refusedField(message)).toBeNull();
+		}
+	);
+
+	it('knows an edit of settings changed since', () => {
+		expect(isConflict('the settings were edited since you read them: reload, then edit again')).toBe(true);
+		expect(isConflict('database unavailable')).toBe(false);
+	});
+
+	it('links a project\'s settings', () => {
+		expect(settingsHref(null)).toBe('/settings');
+		expect(settingsHref('a b')).toBe('/settings/a%20b');
+	});
+
+	it.each([
+		[1800, '30 minutes'],
+		[60, '1 minute'],
+		[90, '90 seconds']
+	])('says a timeout of %i seconds as %s', (seconds, label) => {
+		expect(timeoutLabel(seconds)).toBe(label);
+	});
+});

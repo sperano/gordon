@@ -121,7 +121,7 @@ func (p *Processor) Process(ctx context.Context, it store.Item) {
 		}
 		var t store.Transcript
 		if parseErr == nil {
-			t = transcript.Of(p.Router.Config, ev, st)
+			t = transcript.Of(p.Router.Config, ev, st, dec)
 		}
 		if p.complete(ctx, log, it, source, dec, t) && parseErr == nil {
 			p.pushed(ev)

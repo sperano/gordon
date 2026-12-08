@@ -50,7 +50,7 @@ func TestCommentEntries(t *testing.T) {
 func TestTaskCreatedMatchesTheDeliveryEntry(t *testing.T) {
 	cfg := config()
 	sent := event.Task{ID: taskID, ProjectID: projectID, Title: "T", Description: "<p>d</p>", CreatedBy: vowner}
-	want := Of(cfg, taskCreated(sent), route.State{}).Entries[0]
+	want := Of(cfg, taskCreated(sent), route.State{}, route.Decision{}).Entries[0]
 	want.Key = ""
 	if got := TaskCreated(cfg, sent, "someone"); got != want {
 		t.Fatalf("TaskCreated = %+v, want %+v", got, want)

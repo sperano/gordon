@@ -89,8 +89,11 @@ func applyStatus(ctx context.Context, tx pgx.Tx, c *route.StatusChange) (bool, e
 			FROM (SELECT $2::text AS project) p LEFT JOIN project_settings ps ON ps.project = p.project
 			ON CONFLICT (vikunja_id) DO NOTHING`, c.TaskID, s.Project, s.Title, c.Status, string(ModeOf(s.Mode)),
 			DefaultFixSuggestions)
-		if err != nil || tag.RowsAffected() > 0 {
-			return err == nil, err
+		if err != nil {
+			return false, err
+		}
+		if tag.RowsAffected() > 0 {
+			return true, fireWakesOf(ctx, tx, []int64{c.TaskID})
 		}
 	}
 	// The row is locked even when its status stays, so a retraction
@@ -99,6 +102,12 @@ func applyStatus(ctx context.Context, tx pgx.Tx, c *route.StatusChange) (bool, e
 	if err := lockTaskRow(ctx, tx, c.TaskID); err != nil {
 		return false, err
 	}
+	if c.UnlessWaking {
+		var waking bool
+		if err := tx.QueryRow(ctx, waitingForSubtasks, c.TaskID).Scan(&waking); err != nil || waking {
+			return false, err
+		}
+	}
 	from := c.From
 	if from == nil {
 		from = []string{}
@@ -106,7 +115,12 @@ func applyStatus(ctx context.Context, tx pgx.Tx, c *route.StatusChange) (bool, e
 	tag, err := tx.Exec(ctx, `UPDATE tasks SET status = $2, updated_at = now()
 		WHERE vikunja_id = $1 AND status <> $2 AND (cardinality($3::text[]) = 0 OR status = ANY($3))`,
 		c.TaskID, c.Status, from)
-	return err == nil && tag.RowsAffected() > 0, err
+	if err != nil || tag.RowsAffected() == 0 {
+		return false, err
+	}
+	// The new status may settle an agent's subtask: its parent's wake is
+	// tried after the row is written (subtask_wakes.go).
+	return true, fireWakesOf(ctx, tx, []int64{c.TaskID})
 }
 
 // ChangeRunStatus writes a status change a run's end makes (no decision

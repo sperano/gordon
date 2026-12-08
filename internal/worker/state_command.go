@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 
+	"github.com/sperano/gordon/internal/event"
 	"github.com/sperano/gordon/internal/route"
 	"github.com/sperano/gordon/internal/store"
 )
@@ -19,18 +20,26 @@ type ProjectDefaults interface {
 	ProjectSettings(ctx context.Context, project string) (store.ProjectSettings, error)
 }
 
-// errNoTaskPRs and errNoDefaults are a command's read with no reader
-// configured.
+// RelationPaths reads whether Gordon's stored relations of a kind lead
+// from one Vikunja task to another (store.Store.RelationReaches).
+type RelationPaths interface {
+	RelationReaches(ctx context.Context, kind store.RelationKind, from, to int64) (bool, error)
+}
+
+// errNoTaskPRs, errNoDefaults and errNoRelations are a command's read
+// with no reader configured.
 var (
-	errNoTaskPRs  = errors.New("no task pull-request reader")
-	errNoDefaults = errors.New("no project settings reader")
+	errNoTaskPRs   = errors.New("no task pull-request reader")
+	errNoDefaults  = errors.New("no project settings reader")
+	errNoRelations = errors.New("no task relations reader")
 )
 
 // readCommand reads what a command needs besides its task: a
-// re-review's pull request, a start's project default agent. Any
-// failure leaves the task unread, which the router answers with retry:
-// a missing pull request or default must mean none, never a failed read.
-func (s StateReader) readCommand(ctx context.Context, need route.Reads, st *route.State) error {
+// re-review's pull request, a start's project default agent, whether a
+// set-relation closes a cycle. Any failure leaves the task unread, which
+// the router answers with retry: a missing pull request, default or
+// cycle must mean none, never a failed read.
+func (s StateReader) readCommand(ctx context.Context, need route.Reads, ev event.Event, st *route.State) error {
 	var err error
 	if need.TaskPullRequest {
 		err = s.readTaskPullRequest(ctx, st)
@@ -38,10 +47,32 @@ func (s StateReader) readCommand(ctx context.Context, need route.Reads, st *rout
 	if err == nil && need.ProjectDefaults {
 		err = s.readDefaultAgent(ctx, st)
 	}
+	if err == nil && need.RelationCycle {
+		err = s.readRelationCycle(ctx, ev, st)
+	}
 	if err != nil {
 		st.Task, st.PullRequest = nil, nil
 	}
 	return err
+}
+
+// readRelationCycle reads whether the edge a set-relation adds closes a
+// cycle: Gordon's stored relations of its kind already lead from its
+// end back to its start.
+func (s StateReader) readRelationCycle(ctx context.Context, ev event.Event, st *route.State) error {
+	edge, ok := route.RelationEdge(*ev.Command)
+	if !ok {
+		return nil
+	}
+	if s.Relations == nil {
+		return errNoRelations
+	}
+	cycle, err := s.Relations.RelationReaches(ctx, store.RelationKind(edge.Kind), edge.To, edge.From)
+	if err != nil {
+		return err
+	}
+	st.RelationCycle = &cycle
+	return nil
 }
 
 // readTaskPullRequest reads the task's linked pull request, fresh; none
@@ -80,5 +111,24 @@ func (s StateReader) readDefaultAgent(ctx context.Context, st *route.State) erro
 		return err
 	}
 	st.DefaultAgent = p.DefaultAgent
+	return nil
+}
+
+// readNewTaskDefaults reads the settings of the project a create-task
+// names; a project without settings has empty defaults. A failed read
+// leaves them unread, which the router answers with retry.
+func (s StateReader) readNewTaskDefaults(ctx context.Context, project string, st *route.State) error {
+	if s.Defaults == nil {
+		return errNoDefaults
+	}
+	p, err := s.Defaults.ProjectSettings(ctx, project)
+	switch {
+	case errors.Is(err, store.ErrNoProjectSettings):
+		st.Defaults = &route.ProjectDefaults{}
+		return nil
+	case err != nil:
+		return err
+	}
+	st.Defaults = &route.ProjectDefaults{Agent: p.DefaultAgent, Mode: string(p.DefaultMode), Effort: p.DefaultEffort}
 	return nil
 }

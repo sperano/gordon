@@ -41,6 +41,10 @@ type Reads struct {
 	// Commands stores the write tools' commands (nil: they answer
 	// unavailable).
 	Commands Commands
+	// Subtasks reads the agent's subtasks (nil: the subtask tools leave
+	// the checks to the worker, and a call without request_id is always
+	// new).
+	Subtasks AgentSubtaskReader
 }
 
 // scoped is a task a call may read: its Gordon id and row.

@@ -68,7 +68,7 @@ type Item struct {
 
 // Delivery rebuilds the event delivery the router decides.
 func (it Item) Delivery() event.Delivery {
-	return event.Delivery{Source: it.Source, Headers: it.Headers, Body: it.Body, ReceivedAt: it.ReceivedAt}
+	return event.Delivery{Source: it.Source, Headers: it.Headers, Body: it.Body, ReceivedAt: it.ReceivedAt, InboxID: it.ID}
 }
 
 // Claim leases up to limit due pending rows to owner for ttl, oldest due

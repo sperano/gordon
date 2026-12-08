@@ -9,11 +9,11 @@ import (
 	"github.com/sperano/gordon/internal/worker"
 )
 
-// newTaskKey is the command key of the create-task actions here.
-const newTaskKey = "web-new-1"
+// newTaskCmdKey is the command key of the create-task actions here.
+const newTaskCmdKey = "web-new-1"
 
 // newTaskMarkLine is the last line of the created task's description.
-const newTaskMarkLine = "<p><code>gordon:task=3/" + newTaskKey + "</code></p>"
+const newTaskMarkLine = "<p><code>gordon:task=3/" + newTaskCmdKey + "</code></p>"
 
 // newTaskAction is a create-task in project 3 titled title.
 func newTaskAction(t *testing.T, title string) action.Action {
@@ -22,7 +22,7 @@ func newTaskAction(t *testing.T, title string) action.Action {
 	if err != nil {
 		t.Fatal(err)
 	}
-	a := action.New(action.CreateTask, action.VikunjaProject(3), newTaskKey)
+	a := action.New(action.CreateTask, action.VikunjaProject(3), newTaskCmdKey)
 	a.Detail = string(raw)
 	return a
 }
@@ -76,9 +76,9 @@ func TestCreateTaskRecoversALostCreate(t *testing.T) {
 func TestCreateTaskFindsOnlyGordonsMarkedTask(t *testing.T) {
 	f := pushFake(t)
 	f.put(Task{ID: 20, ProjectID: 3, Title: "Fix", Description: newTaskMarkLine, CreatedBy: User{Username: "mallory"}})
-	f.put(Task{ID: 21, ProjectID: 3, Title: "Fix", Description: "<p><code>gordon:subtask=3/" + newTaskKey + "</code></p>",
+	f.put(Task{ID: 21, ProjectID: 3, Title: "Fix", Description: "<p><code>gordon:subtask=3/" + newTaskCmdKey + "</code></p>",
 		CreatedBy: User{Username: gordon}})
-	f.put(Task{ID: 22, ProjectID: 3, Title: "Fix", Description: "<p><code>gordon:task=3/" + newTaskKey + "0</code></p>",
+	f.put(Task{ID: 22, ProjectID: 3, Title: "Fix", Description: "<p><code>gordon:task=3/" + newTaskCmdKey + "0</code></p>",
 		CreatedBy: User{Username: gordon}})
 	ex := executor(f, nil)
 	if err := ex.Execute(ctx, newTaskAction(t, "Fix")); err != nil {

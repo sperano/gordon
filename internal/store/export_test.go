@@ -22,8 +22,7 @@ func (s *Store) MigrateTo(ctx context.Context, version int) error {
 }
 
 // MigrateV2To applies every v1 migration, then the v2 migrations up to
-// version, for the tests of a later v2 migration's effect on rows of an
-// earlier schema.
+// version: a database an earlier release migrated.
 func (s *Store) MigrateV2To(ctx context.Context, version int) error {
 	if err := s.migrateTrackTo(ctx, trackV1, len(trackV1.embedded())); err != nil {
 		return err
@@ -31,9 +30,9 @@ func (s *Store) MigrateV2To(ctx context.Context, version int) error {
 	return s.migrateTrackTo(ctx, trackV2, version)
 }
 
-// migrateTrackTo applies tr's migrations up to version on a database
-// that holds none of them.
+// migrateTrackTo applies tr's migrations up to version.
 func (s *Store) migrateTrackTo(ctx context.Context, tr track, version int) error {
+	ms := tr.embedded()
 	conn, err := s.pool.Acquire(ctx)
 	if err != nil {
 		return err
@@ -42,7 +41,7 @@ func (s *Store) migrateTrackTo(ctx context.Context, tr track, version int) error
 	if _, err := conn.Exec(ctx, createVersions(tr)); err != nil {
 		return err
 	}
-	for _, m := range tr.embedded()[:version] {
+	for _, m := range ms[:version] {
 		if err := apply(ctx, conn.Conn(), tr, m); err != nil {
 			return err
 		}
@@ -68,3 +67,7 @@ func (s *Store) AcceptAgentCommandWithin(ctx context.Context, c event.Command, l
 // AgentCommandLockPrefix exposes the agent command lock key's prefix to
 // the external tests.
 const AgentCommandLockPrefix = agentCommandLockPrefix
+
+// APITokenNameLockPrefix exposes the mint's per-owner lock key prefix to
+// the external tests.
+const APITokenNameLockPrefix = apiTokenNameLockPrefix

@@ -11,19 +11,46 @@ import (
 // internal/store's web reads, the imported attachments' list and
 // content); it reads only webRunColumns of runs.
 var webTables = []string{"tasks", "task_relations", "task_pull_requests", "transcript_entries",
-	"run_streams", "run_attempts", "run_events", "pull_request_files", "task_attachments", "task_attachment_chunks"}
+	"run_streams", "run_attempts", "run_events", "pull_request_files", "task_attachments", "task_attachment_chunks",
+	"project_settings", "agent_subtasks", "subtask_wakes"}
+
+// webOwnTables are the tables only the web role uses: no other role may
+// touch them (each role's REVOKE covers them, and no other GRANT names
+// them).
+var webOwnTables = []string{"api_tokens"}
+
+// API token rights of the web role (store.MintAPIToken and the others):
+// it inserts a token's owner, name, digest and expiry (never its id or
+// creation time), reads every column (no column holds a token: only its
+// digest is stored), and updates only the revocation and the last use.
+// No DELETE: a revoked token stays listed.
+const (
+	webTokenInsert = "owner, name, token_hash, expires_at"
+	webTokenUpdate = "last_used_at, revoked_at"
+)
 
 // webRunColumns are the runs columns the web role reads: a task's runs
 // (identity holds the task id and the variant) and a project's (its slot
 // use), never the built Task or the profile.
 const webRunColumns = "name, family, project, identity, state, phase, generation, created_at, updated_at"
 
-// webSettingsColumns are the project_settings columns the web role
-// reads: a project's concurrency slots (RunSlotUse).
-const webSettingsColumns = "project, concurrency_slots"
+// webInboxColumns are the inbox columns the web role reads: a stored
+// command's id (RETURNING) and, by its delivery key, how far it got
+// (CommandStatus), never its body or its headers; of its own rows only
+// (webReadCondition).
+const webInboxColumns = "id, delivery_key, state, last_error"
 
 // webInsertPolicy names the web role's insert check on the inbox.
 const webInsertPolicy = "gordon_web_commands_only"
+
+// webReadPolicy names the web role's read filter on the inbox.
+const webReadPolicy = "gordon_web_reads_own_commands"
+
+// webReadCondition is the rows of the inbox the web role reads: the
+// commands it stored (the web command header, neither a synthetic nor an
+// agent's), never a webhook's, the worker's or an agent's row.
+var webReadCondition = "source = '" + string(event.SourceCommand) + "' AND headers ? '" + event.WebCommandHeader +
+	"' AND NOT headers ? '" + SyntheticHeader + "' AND NOT headers ? '" + event.AgentCommandHeader + "'"
 
 // webInsertCondition is the web role's insert check on the inbox
 // (AcceptWebCommand), which a column grant cannot express: only a command
@@ -62,8 +89,11 @@ func sqlList(values []string) string {
 }
 
 // webGrants are the statements granting name (none when "") the web
-// role's rights, after revoking every other: the reads, and the insert
-// of a web command (its row's id for RETURNING), never a stored body.
+// role's rights, after revoking every other: the reads, the edit of a
+// project's settings (receiverSettingsColumns: never its name, never a
+// new row), the insert of a web command and its row's progress
+// (webInboxColumns), never a stored body, and the API tokens (webTokenInsert,
+// webTokenUpdate).
 func webGrants(name, revoke, usage string) []string {
 	if name == "" {
 		return nil
@@ -73,8 +103,11 @@ func webGrants(name, revoke, usage string) []string {
 		"GRANT SELECT ON " + strings.Join(versionTables, ", ") + " TO " + role,
 		"GRANT SELECT ON " + strings.Join(webTables, ", ") + " TO " + role,
 		"GRANT SELECT (" + webRunColumns + ") ON runs TO " + role,
-		"GRANT SELECT (" + webSettingsColumns + ") ON project_settings TO " + role,
+		// The settings page's edit: the columns the /v2/ settings route
+		// writes, through the same code (settings.Apply).
+		"GRANT UPDATE (" + receiverSettingsColumns + ") ON project_settings TO " + role,
 		"GRANT INSERT (" + workerInboxInsert + ") ON inbox TO " + role,
-		"GRANT SELECT (id) ON inbox TO " + role,
+		"GRANT SELECT (" + webInboxColumns + ") ON inbox TO " + role,
+		"GRANT SELECT, INSERT (" + webTokenInsert + "), UPDATE (" + webTokenUpdate + ") ON api_tokens TO " + role,
 	}
 }

@@ -17,6 +17,8 @@
 //   - discuss: vik-<task>-<project>-discuss-<short variant>
 //   - Vikunja `/gordon` follow-up (any of the four modes):
 //     vik-<task>-<project>-followup-cmt<id>
+//   - follow-up of a Gordon-owned message (a do command):
+//     vik-<task>-<project>-followup-msg<id>
 //   - PR follow-up: vik-<task>-<workspace>-followup-<pr>-<code><id>, else
 //     notask-<workspace>-followup-<pr>-<code><id>
 //   - review: vik-<task>-<workspace>-<reviewer>-<pr>-<sha8>, else
@@ -109,7 +111,22 @@ const (
 	// writes announce the steps waiting for the go, a failure and the
 	// end. No legacy implementation.
 	PostMergeSteps Family = "post-merge-steps"
+	// VikunjaSubtasks schedules the subtasks an agent created for its
+	// task (route's agent subtask scheduler): the approved ones started
+	// by start commands under the chain scheduler's rules. Model-free.
+	VikunjaSubtasks Family = "vikunja-subtasks"
+	// VikunjaWake is a task's next run once the subtasks its agent waits
+	// for are settled: a follow-up of the task's work on its branch whose
+	// request is what happened to each subtask, named
+	// vik-<task>-<project>-wake-w<wake id>. VikunjaWakeDiscuss is a
+	// discuss task's, answering read-only without the branch, under the
+	// same name.
+	VikunjaWake        Family = "vikunja-wake"
+	VikunjaWakeDiscuss Family = "vikunja-wake-discuss"
 )
+
+// WakeFamilies are the wake runs' families.
+var WakeFamilies = []Family{VikunjaWake, VikunjaWakeDiscuss}
 
 // Families lists every family the router decides, in a stable order.
 var Families = []Family{
@@ -118,6 +135,7 @@ var Families = []Family{
 	VikunjaDragCancel, VikunjaDoneCleanup, VikunjaChain, VikunjaFailure, VikunjaAutoAssign,
 	PRConflict, LimitRestart, PRReadiness, VikunjaQueued, VikunjaDoingUnassigned,
 	VikunjaBlockerWait, PushTask, PushTaskCatchUp, TaskCommand, VikunjaProjection, PostMergeSteps,
+	VikunjaSubtasks, VikunjaWake, VikunjaWakeDiscuss,
 }
 
 // AgentFamilies are the families whose runs work on a Vikunja task as its
@@ -125,8 +143,9 @@ var Families = []Family{
 var AgentFamilies = []Family{VikunjaImplement, VikunjaDiscuss}
 
 // TaskFamilies are the families whose runs come from a Vikunja task: its
-// agent runs and its follow-ups.
-var TaskFamilies = append(slices.Clone(AgentFamilies), VikunjaFollowUp, VikunjaFollowUpAnswer, VikunjaFollowUpDiscuss)
+// agent runs, its follow-ups and its wakes.
+var TaskFamilies = append(slices.Clone(AgentFamilies), VikunjaFollowUp, VikunjaFollowUpAnswer, VikunjaFollowUpDiscuss,
+	VikunjaWake, VikunjaWakeDiscuss)
 
 // BranchPrefix is the legacy agent branch prefix (vikunjaSpawners.branchPrefix).
 const BranchPrefix = "kelos/vikunja-"
@@ -147,6 +166,10 @@ type Identity struct {
 	Reviewer  string `json:"reviewer,omitempty"`
 	TaskID    int64  `json:"task_id,omitempty"`
 	CommentID int64  `json:"comment_id,omitempty"`
+	// MessageID is the Gordon-owned message a Vikunja follow-up answers
+	// in place of a comment (a do command's inbox row id): such a run has
+	// no CommentID.
+	MessageID int64 `json:"message_id,omitempty"`
 	// CommentKind is the follow-up letter: c, l or r (event.CommentKind*).
 	CommentKind string `json:"comment_kind,omitempty"`
 	PR          int    `json:"pr,omitempty"`
@@ -175,6 +198,8 @@ type Identity struct {
 	// merge commit it runs on.
 	Step    int `json:"step,omitempty"`
 	Attempt int `json:"attempt,omitempty"`
+	// Wake is a wake run's wake (its subtasks settled), from 1.
+	Wake int64 `json:"wake,omitempty"`
 }
 
 // agentNamePrefix starts the name of a run tied to a Vikunja task by its
@@ -210,7 +235,11 @@ const (
 	followUpNameKind     = "followup"
 	conflictNameKind     = "conflict"
 	stepNameKind         = "step"
+	wakeNameKind         = "wake"
 )
+
+// wakeDetailPrefix starts a wake run's name detail, before its wake id.
+const wakeDetailPrefix = "w"
 
 // commonReviewerName and commonReviewerCode shorten the common reviewer's
 // name in a rendered Task name, to save space; Identity.Reviewer and
@@ -268,6 +297,9 @@ func (i Identity) baseName(suffix string) string {
 	case VikunjaFollowUp, VikunjaFollowUpAnswer, VikunjaFollowUpDiscuss:
 		// One name across the three modes, so a task whose labels change
 		// between deliveries still deduplicates.
+		if i.MessageID != 0 {
+			return i.taskName(followUpNameKind, fmt.Sprintf("%s%d", MessageKindCode, i.MessageID))
+		}
 		return i.taskName(followUpNameKind, fmt.Sprintf("%s%d", FollowUpKindCode(vikunjaFollowUpKind), i.CommentID))
 	case PRFollowUp:
 		return i.followUpName(suffix)
@@ -277,6 +309,9 @@ func (i Identity) baseName(suffix string) string {
 		return i.conflictName(suffix)
 	case PostMergeSteps:
 		return i.stepName()
+	case VikunjaWake, VikunjaWakeDiscuss:
+		// One name across the two modes, as for follow-ups.
+		return i.taskName(wakeNameKind, fmt.Sprintf("%s%d", wakeDetailPrefix, i.Wake))
 	default:
 		return ""
 	}
@@ -347,6 +382,8 @@ func (i Identity) Branch() string {
 	switch i.Family {
 	case VikunjaImplement, VikunjaDiscuss, VikunjaFollowUp:
 		return BranchPrefix + strconv.FormatInt(i.TaskID, 10)
+	case VikunjaWake:
+		return BranchPrefix + strconv.FormatInt(i.TaskID, 10)
 	case PRFollowUp, PRConflict:
 		return i.HeadRef
 	default:
@@ -367,6 +404,12 @@ func (i Identity) reviewName(suffix string) string {
 // follow-up's name carries to FollowUpKindCode: a Vikunja `/gordon`
 // comment is the same kind of request as a GitHub conversation comment.
 const vikunjaFollowUpKind = "c"
+
+// MessageKindCode is the code a follow-up's name carries before the id of
+// the Gordon-owned message it answers, where a comment's follow-up
+// carries cmt: the two ids come from different sequences, and never
+// share a name.
+const MessageKindCode = "msg"
 
 // followUpKindCodes are the three-letter codes a PR follow-up's name
 // gives its request kind (event.CommentKind*'s letters).
