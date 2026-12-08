@@ -7,7 +7,10 @@
 -- create-task action linked the task it created. blocked_by are the ids
 -- of the same parent's earlier subtasks it waits for. A proposal leaves
 -- proposed once, to approved or rejected (decided_by is the owner
--- command's delivery key).
+-- command's delivery key); an approved one not created yet may still be
+-- rejected. One whose create-task action was dead-lettered (or
+-- cancelled behind one that was) is failed, never created: failure says
+-- why.
 CREATE TABLE agent_subtasks (
     id         bigint      GENERATED ALWAYS AS IDENTITY PRIMARY KEY,
     parent     bigint      NOT NULL CHECK (parent > 0),
@@ -16,13 +19,16 @@ CREATE TABLE agent_subtasks (
     position   integer     NOT NULL CHECK (position >= 0),
     title      text        NOT NULL,
     mode       text        NOT NULL CHECK (mode IN ('do', 'discuss')),
-    state      text        NOT NULL CHECK (state IN ('proposed', 'approved', 'rejected')),
+    state      text        NOT NULL CHECK (state IN ('proposed', 'approved', 'rejected', 'failed')),
     subtask    bigint      UNIQUE CHECK (subtask > 0 AND subtask <> parent),
     blocked_by bigint[]    NOT NULL DEFAULT '{}',
     decided_by text        NOT NULL DEFAULT '',
+    failure    text        NOT NULL DEFAULT '',
     created_at timestamptz NOT NULL DEFAULT now(),
     decided_at timestamptz,
-    UNIQUE (batch, position)
+    UNIQUE (batch, position),
+    CHECK ((state = 'failed') = (failure <> '')),
+    CHECK (state <> 'failed' OR subtask IS NULL)
 );
 
 CREATE INDEX agent_subtasks_parent ON agent_subtasks (parent, id);

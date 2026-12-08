@@ -196,8 +196,9 @@ func cmdWaitSubtasks(fd *FamilyDecision, c event.Command, t event.Task, st State
 // named, or every one still waiting. Only the owner decides: a command
 // under an agent's or Gordon's own key is refused (the MCP server sends
 // none, and Parse refuses one on an agent's or a synthetic row). The
-// store makes each transition once, from proposed; a rejected subtask
-// already created is closed as won't do.
+// store makes each transition once, from proposed; a no-go naming an
+// approved subtask not created yet rejects it too (Rejectable). A
+// rejected subtask already created is closed as won't do.
 func cmdDecideSubtasks(fd *FamilyDecision, c event.Command, t event.Task, st State) *SubtaskWrites {
 	if strings.HasPrefix(c.Key, event.AgentKeyPrefix) || strings.HasPrefix(c.Key, event.SyntheticKeyPrefix) {
 		fd.Outcome, fd.Reason = Reject, ReasonOwnerOnly
@@ -214,12 +215,18 @@ func cmdDecideSubtasks(fd *FamilyDecision, c event.Command, t event.Task, st Sta
 			return nil
 		}
 	}
-	waiting := have.Waiting()
+	reject := c.Name == event.CommandRejectSubtasks
+	decidable := func(s AgentSubtask) bool {
+		if len(ids) == 0 {
+			return s.State == ProposalProposed
+		}
+		return slices.Contains(ids, s.ID) && (s.State == ProposalProposed || reject && s.Rejectable())
+	}
 	switch {
-	case len(ids) == 0 && len(waiting) == 0:
+	case len(ids) == 0 && len(have.Waiting()) == 0:
 		refuse(fd, ReasonNoProposals)
 		return nil
-	case !slices.ContainsFunc(waiting, func(s AgentSubtask) bool { return len(ids) == 0 || slices.Contains(ids, s.ID) }):
+	case !slices.ContainsFunc(have.Items, decidable):
 		fd.Outcome, fd.Reason = Duplicate, ReasonProposalsDecided
 		return nil
 	}

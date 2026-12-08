@@ -334,12 +334,14 @@ type SubtaskProposal struct {
 	// DO or DISCUSS.
 	Mode  TaskMode      `json:"mode"`
 	State ProposalState `json:"state"`
-	// The created task; null until the worker created it (or for a proposal rejected before).
+	// The created task; null until the worker created it (or for a proposal rejected before, or one that failed).
 	Task *ID `json:"task,omitempty"`
 	// The proposals of the same task it waits for.
 	BlockedBy []ID `json:"blockedBy"`
-	// What happened to it once settled (done, wont_do, rejected, cancelled, waiting_on_you, blocked); null while not.
+	// What happened to it once settled (done, wont_do, rejected, cancelled, waiting_on_you, blocked, not_created); null while not.
 	Outcome *string `json:"outcome,omitempty"`
+	// Why a FAILED one could not be created; null otherwise.
+	Failure *string `json:"failure,omitempty"`
 }
 
 // A task's cost: the sum of its runs' as their runners reported it (Claude
@@ -617,19 +619,23 @@ type ProposalState string
 const (
 	// Waits for the owner's go.
 	ProposalStateProposed ProposalState = "PROPOSED"
+	// Approved: rejectSubtasks still rejects it until its task is created.
 	ProposalStateApproved ProposalState = "APPROVED"
 	ProposalStateRejected ProposalState = "REJECTED"
+	// Could not be created: its create-task action was dead-lettered (or cancelled behind one that was).
+	ProposalStateFailed ProposalState = "FAILED"
 )
 
 var AllProposalState = []ProposalState{
 	ProposalStateProposed,
 	ProposalStateApproved,
 	ProposalStateRejected,
+	ProposalStateFailed,
 }
 
 func (e ProposalState) IsValid() bool {
 	switch e {
-	case ProposalStateProposed, ProposalStateApproved, ProposalStateRejected:
+	case ProposalStateProposed, ProposalStateApproved, ProposalStateRejected, ProposalStateFailed:
 		return true
 	}
 	return false

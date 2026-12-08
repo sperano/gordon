@@ -304,19 +304,24 @@ type SubtaskProposal {
   "DO or DISCUSS."
   mode: TaskMode!
   state: ProposalState!
-  "The created task; null until the worker created it (or for a proposal rejected before)."
+  "The created task; null until the worker created it (or for a proposal rejected before, or one that failed)."
   task: ID
   "The proposals of the same task it waits for."
   blockedBy: [ID!]!
-  "What happened to it once settled (done, wont_do, rejected, cancelled, waiting_on_you, blocked); null while not."
+  "What happened to it once settled (done, wont_do, rejected, cancelled, waiting_on_you, blocked, not_created); null while not."
   outcome: String
+  "Why a FAILED one could not be created; null otherwise."
+  failure: String
 }
 
 enum ProposalState {
   "Waits for the owner's go."
   PROPOSED
+  "Approved: rejectSubtasks still rejects it until its task is created."
   APPROVED
   REJECTED
+  "Could not be created: its create-task action was dead-lettered (or cancelled behind one that was)."
+  FAILED
 }
 
 """

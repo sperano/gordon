@@ -41,10 +41,13 @@ func TestSettleSubtasks(t *testing.T) {
 		sub(13, approved, "", false),                    // not created yet
 		sub(14, approved, route.StatusBacklog, true, 4), // started anyway: settles by its own status
 		sub(15, route.ProposalProposed, "", false, 4),   // the owner decides first
+		sub(16, route.ProposalFailed, "", false),        // its create-task dead-lettered
+		sub(17, approved, "", false, 16),                // behind one never created: blocked
 	}
 	want := map[int64]route.SubtaskOutcome{1: route.OutcomeDone, 2: route.OutcomeWontDo, 3: route.OutcomeRejected,
 		4: route.OutcomeCancelled, 5: route.OutcomeWaiting, 6: route.OutcomeBlocked, 7: route.OutcomeBlocked,
-		8: "", 9: "", 10: "", 11: "", 12: "", 13: "", 14: route.OutcomeCancelled, 15: ""}
+		8: "", 9: "", 10: "", 11: "", 12: "", 13: "", 14: route.OutcomeCancelled, 15: "",
+		16: route.OutcomeNotCreated, 17: route.OutcomeBlocked}
 	if got := route.SettleSubtasks(items); !maps.Equal(got, want) {
 		t.Errorf("outcomes %v, want %v", got, want)
 	}
@@ -148,6 +151,12 @@ func TestWakeText(t *testing.T) {
 	want := "- A (do, task 40): done: done\n" +
 		"- B (do, never created): rejected: rejected by the owner: never started\n"
 	if got != want {
+		t.Errorf("text %q, want %q", got, want)
+	}
+	failed := route.FiredWake{Results: []route.WakeResult{{Title: "C", Mode: "discuss",
+		Outcome: route.OutcomeNotCreated, Reason: "vikunja answered 500"}}}
+	want = "- C (discuss, never created): not_created: could not be created: vikunja answered 500\n"
+	if got := route.WakeText(failed); got != want {
 		t.Errorf("text %q, want %q", got, want)
 	}
 }

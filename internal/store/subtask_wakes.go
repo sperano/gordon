@@ -181,7 +181,7 @@ func wakeResults(items []route.AgentSubtask, members []int64) ([]route.WakeResul
 		}
 		a := items[i]
 		out = append(out, route.WakeResult{Proposal: a.ID, Title: a.Title, Mode: a.Mode, Outcome: settled[id],
-			TaskID: a.TaskID, Subtask: a.Subtask, Status: a.Status})
+			TaskID: a.TaskID, Subtask: a.Subtask, Status: a.Status, Reason: a.Failure})
 	}
 	return out, true
 }
@@ -256,7 +256,8 @@ func agentSubtasks(ctx context.Context, q querier, parent int64) ([]route.AgentS
 			coalesce(a.subtask, 0), coalesce(t.id, 0), coalesce(t.status, ''), a.blocked_by,
 			EXISTS (SELECT 1 FROM runs r WHERE a.subtask IS NOT NULL AND r.identity->>'task_id' = a.subtask::text
 				AND r.family = ANY($2)),
-			EXISTS (SELECT 1 FROM subtask_wakes f WHERE f.parent = a.parent AND f.state = 'fired' AND a.id = ANY(f.members))
+			EXISTS (SELECT 1 FROM subtask_wakes f WHERE f.parent = a.parent AND f.state = 'fired' AND a.id = ANY(f.members)),
+			a.failure
 		FROM agent_subtasks a LEFT JOIN tasks t ON t.vikunja_id = a.subtask
 		WHERE a.parent = $1 ORDER BY a.id`, parent, taskFamilyNames())
 	if err != nil {
@@ -265,7 +266,7 @@ func agentSubtasks(ctx context.Context, q querier, parent int64) ([]route.AgentS
 	return pgx.CollectRows(rows, func(r pgx.CollectableRow) (route.AgentSubtask, error) {
 		var a route.AgentSubtask
 		err := r.Scan(&a.ID, &a.Key, &a.Position, &a.Title, &a.Mode, &a.State, &a.Subtask, &a.TaskID, &a.Status,
-			&a.BlockedBy, &a.Ran, &a.Reported)
+			&a.BlockedBy, &a.Ran, &a.Reported, &a.Failure)
 		return a, err
 	})
 }

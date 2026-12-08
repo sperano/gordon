@@ -97,18 +97,19 @@ func (r Router) wakeNotice(proj profile.Project, t event.Task, w FiredWake) *Fam
 
 // outcomeLines say what each outcome means to the agent woken.
 var outcomeLines = map[SubtaskOutcome]string{
-	OutcomeDone:      "done",
-	OutcomeWontDo:    "closed as won't do",
-	OutcomeRejected:  "rejected by the owner: never started",
-	OutcomeCancelled: "cancelled by the owner after it started",
-	OutcomeWaiting:   "its run ended without finishing it (an answer, a question or a failure): it waits on the owner",
-	OutcomeBlocked:   "never started: a subtask it waits for did not finish",
+	OutcomeDone:       "done",
+	OutcomeWontDo:     "closed as won't do",
+	OutcomeRejected:   "rejected by the owner: never started",
+	OutcomeCancelled:  "cancelled by the owner after it started",
+	OutcomeWaiting:    "its run ended without finishing it (an answer, a question or a failure): it waits on the owner",
+	OutcomeBlocked:    "never started: a subtask it waits for did not finish",
+	OutcomeNotCreated: "could not be created",
 }
 
 // WakeText is the Markdown a wake run's prompt quotes (the dispatch
 // template's `wake`): one line per subtask the agent waited for, with
 // its Gordon task id (none for a proposal never created), title, mode
-// and what happened to it.
+// and what happened to it (with why, for one that could not be created).
 func WakeText(w FiredWake) string {
 	var b strings.Builder
 	for _, res := range w.Results {
@@ -116,7 +117,11 @@ func WakeText(w FiredWake) string {
 		if res.TaskID > 0 {
 			id = fmt.Sprintf("task %d", res.TaskID)
 		}
-		fmt.Fprintf(&b, "- %s (%s, %s): %s: %s\n", res.Title, res.Mode, id, res.Outcome, outcomeLines[res.Outcome])
+		line := outcomeLines[res.Outcome]
+		if res.Reason != "" {
+			line += ": " + res.Reason
+		}
+		fmt.Fprintf(&b, "- %s (%s, %s): %s: %s\n", res.Title, res.Mode, id, res.Outcome, line)
 	}
 	return b.String()
 }

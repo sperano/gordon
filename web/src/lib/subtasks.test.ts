@@ -4,6 +4,7 @@ import {
 	decisionMessage,
 	proposalStatus,
 	REJECT_MUTATION,
+	rejectable,
 	sendDecision,
 	waiting,
 	wakeText,
@@ -37,6 +38,19 @@ describe('subtasks', () => {
 	it('says a proposal’s state, else what happened to it', () => {
 		expect(SUBTASKS.proposals.map(proposalStatus)).toEqual(['done', 'Waits for your go', 'rejected']);
 		expect(proposalStatus(proposal('5', { state: 'APPROVED', outcome: 'waiting_on_you' }))).toBe('waiting on you');
+	});
+
+	it('says why a subtask could not be created', () => {
+		const failed = proposal('6', { state: 'FAILED', outcome: 'not_created', failure: 'vikunja answered 500' });
+		expect(proposalStatus(failed)).toBe('not created: vikunja answered 500');
+		expect(proposalStatus({ ...failed, outcome: null })).toBe('Could not be created: vikunja answered 500');
+	});
+
+	it('lets the owner reject an approved subtask not created yet', () => {
+		expect(rejectable(proposal('7', { state: 'APPROVED' }))).toBe(true);
+		expect(rejectable(proposal('8', { state: 'APPROVED', task: '28' }))).toBe(false);
+		expect(rejectable(proposal('9'))).toBe(false);
+		expect(rejectable(proposal('10', { state: 'FAILED' }))).toBe(false);
 	});
 
 	it('says what the agent waits for', () => {

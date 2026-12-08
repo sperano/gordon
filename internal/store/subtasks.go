@@ -101,10 +101,13 @@ func insertProposals(ctx context.Context, tx pgx.Tx, w *route.SubtaskWrites) (bo
 
 // decideProposals makes the owner's go or no-go, each proposal once:
 // only a proposal still proposed moves (a concurrent or repeated command
-// moves none, and is a duplicate). A rejected subtask already created is
+// moves none, and is a duplicate), and a no-go naming an approved one
+// not linked to a task yet (route.AgentSubtask.Rejectable). A rejected
+// subtask already created is
 // closed as won't do (its actions queued with the decision's); one not
 // created yet is never created, or closed by the action that created
-// it. The parent's pending wake is tried (rejected proposals settle),
+// it (the link's row lock orders the two). The parent's pending wake is
+// tried (rejected proposals settle),
 // and a parent waiting on the owner with a pending wake and no proposal
 // left runs again (the decision's status change, written and projected
 // after this): it waits for its subtasks, as a chain under way does.
@@ -114,9 +117,11 @@ func decideProposals(ctx context.Context, tx pgx.Tx, dec *route.Decision) error 
 	if w.Decide.Approve {
 		state = route.ProposalApproved
 	}
+	ids := nonNilIDs(w.Decide.Proposals)
 	rows, err := tx.Query(ctx, `UPDATE agent_subtasks SET state = $3, decided_by = $4, decided_at = now()
-		WHERE parent = $1 AND state = 'proposed' AND (cardinality($2::bigint[]) = 0 OR id = ANY($2))
-		RETURNING coalesce(subtask, 0)`, w.Parent, nonNilIDs(w.Decide.Proposals), state, w.Decide.By)
+		WHERE parent = $1 AND (cardinality($2::bigint[]) = 0 OR id = ANY($2)) AND (state = 'proposed'
+			OR $3 = 'rejected' AND state = 'approved' AND subtask IS NULL AND cardinality($2::bigint[]) > 0)
+		RETURNING coalesce(subtask, 0)`, w.Parent, ids, state, w.Decide.By)
 	if err != nil {
 		return err
 	}

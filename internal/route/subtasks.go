@@ -13,10 +13,13 @@ import (
 // starts the task's next run once the subtasks it names are settled.
 
 // Proposal states (agent_subtasks.state).
+// ProposalFailed is a subtask that could not be created: its create-task
+// action was dead-lettered, or cancelled behind one that was.
 const (
 	ProposalProposed = "proposed"
 	ProposalApproved = "approved"
 	ProposalRejected = "rejected"
+	ProposalFailed   = "failed"
 )
 
 // MaxAgentSubtasksPerTask bounds the subtasks the agents of one task may
@@ -49,6 +52,15 @@ type AgentSubtask struct {
 	BlockedBy []int64 `json:"blocked_by,omitempty"`
 	// Reported is whether a fired wake reported it already.
 	Reported bool `json:"reported,omitempty"`
+	// Failure is why a failed one could not be created.
+	Failure string `json:"failure,omitempty"`
+}
+
+// Rejectable reports a proposal the owner's no-go may still decide:
+// proposed, or approved and not created yet (the create-task action then
+// creates nothing, or closes what it created as won't do).
+func (s AgentSubtask) Rejectable() bool {
+	return s.State == ProposalProposed || s.State == ProposalApproved && s.Subtask == 0
 }
 
 // PendingWake is a task's wake request not fired yet: the proposals it
@@ -112,19 +124,21 @@ func (a AgentSubtasks) Waiting() []AgentSubtask {
 // cancelled (put back in the backlog after a run); waiting on the owner
 // after a run (an answer, a question, or a run that failed for good); or
 // blocked for good, never started because a subtask it waits for
-// settled in any other way than done, won't do or rejected. "" is not
-// settled: proposed, approved but not started, queued, running or in
+// settled in any other way than done, won't do or rejected; or not
+// created (its create-task action dead-lettered: ProposalFailed). "" is
+// not settled: proposed, approved but not started, queued, running or in
 // review.
 type SubtaskOutcome string
 
 // The settled outcomes.
 const (
-	OutcomeDone      SubtaskOutcome = "done"
-	OutcomeWontDo    SubtaskOutcome = "wont_do"
-	OutcomeRejected  SubtaskOutcome = "rejected"
-	OutcomeCancelled SubtaskOutcome = "cancelled"
-	OutcomeWaiting   SubtaskOutcome = "waiting_on_you"
-	OutcomeBlocked   SubtaskOutcome = "blocked"
+	OutcomeDone       SubtaskOutcome = "done"
+	OutcomeWontDo     SubtaskOutcome = "wont_do"
+	OutcomeRejected   SubtaskOutcome = "rejected"
+	OutcomeCancelled  SubtaskOutcome = "cancelled"
+	OutcomeWaiting    SubtaskOutcome = "waiting_on_you"
+	OutcomeBlocked    SubtaskOutcome = "blocked"
+	OutcomeNotCreated SubtaskOutcome = "not_created"
 )
 
 // releases reports an outcome that unblocks the subtasks waiting for it:
@@ -165,6 +179,8 @@ func ownOutcome(s AgentSubtask) SubtaskOutcome {
 	switch {
 	case s.State == ProposalRejected:
 		return OutcomeRejected
+	case s.State == ProposalFailed:
+		return OutcomeNotCreated
 	case s.Subtask == 0:
 		return ""
 	case s.Status == StatusDone:
@@ -190,6 +206,8 @@ type WakeResult struct {
 	TaskID  int64  `json:"task_id,omitempty"`
 	Subtask int64  `json:"subtask,omitempty"`
 	Status  string `json:"status,omitempty"`
+	// Reason is why a subtask not created could not be.
+	Reason string `json:"reason,omitempty"`
 }
 
 // FiredWake is a fired wake as the store holds it: the task's next run

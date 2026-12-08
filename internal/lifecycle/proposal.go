@@ -25,7 +25,9 @@ var errNoProposals = errors.New("no proposal store")
 
 // proposalSkipped reports an agent's subtask not to create: rejected by
 // the owner before anything was created (one linked already goes on, to
-// be closed by linkProposal).
+// be closed by linkProposal), or failed (its action dead-lettered: an
+// operator's replay of the action creates nothing its wake already
+// reported as not created).
 func (e *Executor) proposalSkipped(ctx context.Context, key string) (bool, error) {
 	if e.Proposals == nil {
 		return false, worker.Permanent(errNoProposals)
@@ -37,7 +39,7 @@ func (e *Executor) proposalSkipped(ctx context.Context, key string) (bool, error
 	case err != nil:
 		return false, err
 	}
-	return p.State == route.ProposalRejected && p.Subtask == 0, nil
+	return (p.State == route.ProposalRejected || p.State == route.ProposalFailed) && p.Subtask == 0, nil
 }
 
 // siblingRelations are the blocked-by relations of an agent's subtask

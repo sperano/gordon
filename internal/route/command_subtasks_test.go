@@ -119,6 +119,12 @@ var have = &route.AgentSubtasks{Items: []route.AgentSubtask{
 		Reported: true},
 }}
 
+// uncreated is have with proposal 3 approved and not created yet, and
+// proposal 4 failed (its create-task dead-lettered).
+var uncreated = &route.AgentSubtasks{Items: append(slices.Clone(have.Items),
+	route.AgentSubtask{ID: 3, Title: "C", Mode: "discuss", State: route.ProposalApproved},
+	route.AgentSubtask{ID: 4, Title: "D", Mode: "do", State: route.ProposalFailed, Failure: "boom"})}
+
 // TestDecideSubtasks: only the owner decides, once: an agent's or
 // Gordon's own key is refused, an unknown proposal is refused, decided
 // ones are a duplicate; a go names its proposals and requeues the
@@ -143,6 +149,14 @@ func TestDecideSubtasks(t *testing.T) {
 			route.Reject, route.ReasonUnknownProposal},
 		{"decided", event.Command{Name: event.CommandApproveSubtasks, Proposals: []int64{2}}, have,
 			route.Duplicate, route.ReasonProposalsDecided},
+		{"no-go on an approved one created", event.Command{Name: event.CommandRejectSubtasks, Proposals: []int64{2}},
+			have, route.Duplicate, route.ReasonProposalsDecided},
+		{"no-go on an approved one not created", event.Command{Name: event.CommandRejectSubtasks, Proposals: []int64{3}},
+			uncreated, route.Act, ""},
+		{"go on an approved one not created", event.Command{Name: event.CommandApproveSubtasks, Proposals: []int64{3}},
+			uncreated, route.Duplicate, route.ReasonProposalsDecided},
+		{"no-go on a failed one", event.Command{Name: event.CommandRejectSubtasks, Proposals: []int64{4}},
+			uncreated, route.Duplicate, route.ReasonProposalsDecided},
 	} {
 		t.Run(c.name, func(t *testing.T) {
 			d, fd := decideCmd(t, router(), c.c, subtasksState(c.have), replay.Ledger{})

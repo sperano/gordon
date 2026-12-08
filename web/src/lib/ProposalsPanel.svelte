@@ -3,7 +3,7 @@
 	// its state or outcome, Approve and Reject on each one still waiting
 	// for the owner's go and on them all, and the wake the agent waits for.
 	import { threadHref } from './thread';
-	import { proposalStatus, waiting, wakeText, type AgentSubtasks, type Decision } from './subtasks';
+	import { proposalStatus, rejectable, waiting, wakeText, type AgentSubtasks, type Decision } from './subtasks';
 
 	interface Props {
 		subtasks: AgentSubtasks;
@@ -46,6 +46,10 @@
 				{#if p.state === 'PROPOSED'}
 					<span class="actions">
 						<button type="button" disabled={busy} onclick={() => ondecide('approve', [p.id])}>Approve</button>
+						<button type="button" disabled={busy} onclick={() => ondecide('reject', [p.id])}>Reject</button>
+					</span>
+				{:else if rejectable(p)}
+					<span class="actions">
 						<button type="button" disabled={busy} onclick={() => ondecide('reject', [p.id])}>Reject</button>
 					</span>
 				{/if}

@@ -45,6 +45,19 @@ func TestAgentSubtasksOnTheParent(t *testing.T) {
 		"wake":{"id":"4","members":["7","8"]}},"proposalState":null}}`)
 }
 
+// TestFailedSubtaskOnTheParent: a subtask that could not be created
+// shows FAILED, its outcome not_created and why.
+func TestFailedSubtaskOnTheParent(t *testing.T) {
+	s := subtaskStore()
+	have := s.Subtasks[1001]
+	have.Items = []route.AgentSubtask{{ID: 9, Title: "Later", Mode: "do", State: route.ProposalFailed,
+		Failure: "vikunja answered 500"}}
+	s.Subtasks[1001] = have
+	wantData(t, run(t, s, `{ task(id: 1) { agentSubtasks { proposals { id state task outcome failure } } } }`),
+		`{"task":{"agentSubtasks":{"proposals":[
+		{"id":"9","state":"FAILED","task":null,"outcome":"not_created","failure":"vikunja answered 500"}]}}}`)
+}
+
 // TestProposedChildCard: a child shows its proposal's state, on its own
 // page and as its node on the parent's graph.
 func TestProposedChildCard(t *testing.T) {

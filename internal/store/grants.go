@@ -65,9 +65,9 @@ var workerUpdates = map[string]string{
 	// A run's session file is replaced by its next upload; its run and
 	// task are fixed once stored.
 	"agent_sessions": "session_id, body, bytes, sha256, updated_at",
-	// A proposal is decided and linked once; its parent, key, batch,
-	// title, mode and blockers are fixed.
-	"agent_subtasks": "state, subtask, decided_by, decided_at",
+	// A proposal is decided and linked once, or failed with why; its
+	// parent, key, batch, title, mode and blockers are fixed.
+	"agent_subtasks": "state, subtask, decided_by, decided_at, failure",
 	// A wake gains members and requests while pending, then fires; its
 	// parent is fixed.
 	"subtask_wakes": "state, members, requests, results, updated_at, fired_at",

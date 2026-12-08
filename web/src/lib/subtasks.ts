@@ -5,7 +5,7 @@ import { graphql, type Fetch } from './api';
 import type { TaskMode } from './inbox';
 
 export const AGENT_SUBTASKS_FIELDS = `agentSubtasks {
-    proposals { id title mode state task blockedBy outcome }
+    proposals { id title mode state task blockedBy outcome failure }
     wake { id members }
   }`;
 
@@ -17,8 +17,9 @@ export const REJECT_MUTATION = `mutation Reject($id: ID!, $key: String!, $propos
   rejectSubtasks(id: $id, key: $key, proposals: $proposals) { task command duplicate }
 }`;
 
-/** A proposal's state: PROPOSED waits for the owner's go. */
-export type ProposalState = 'PROPOSED' | 'APPROVED' | 'REJECTED';
+/** A proposal's state: PROPOSED waits for the owner's go; FAILED could
+ * not be created. */
+export type ProposalState = 'PROPOSED' | 'APPROVED' | 'REJECTED' | 'FAILED';
 
 export interface SubtaskProposal {
 	id: string;
@@ -31,6 +32,8 @@ export interface SubtaskProposal {
 	blockedBy: string[];
 	/** What happened to it once settled, null while not. */
 	outcome: string | null;
+	/** Why a FAILED one could not be created. */
+	failure?: string | null;
 }
 
 export interface PendingWake {
@@ -78,18 +81,24 @@ export function waiting(a: AgentSubtasks | null | undefined): SubtaskProposal[] 
 	return a?.proposals.filter((p) => p.state === 'PROPOSED') ?? [];
 }
 
+/** An approved proposal whose task is not created yet: the owner's no-go
+ * still stops it. */
+export function rejectable(p: SubtaskProposal): boolean {
+	return p.state === 'APPROVED' && p.task === null;
+}
+
 const STATE_LABELS: Record<ProposalState, string> = {
 	PROPOSED: 'Waits for your go',
 	APPROVED: 'Approved',
-	REJECTED: 'Rejected'
+	REJECTED: 'Rejected',
+	FAILED: 'Could not be created'
 };
 
-/** A proposal's line: its state, else what happened to it. */
+/** A proposal's line: what happened to it, else its state; why, for
+ * one that could not be created. */
 export function proposalStatus(p: SubtaskProposal): string {
-	if (p.outcome) {
-		return p.outcome.replaceAll('_', ' ');
-	}
-	return STATE_LABELS[p.state];
+	const line = p.outcome ? p.outcome.replaceAll('_', ' ') : STATE_LABELS[p.state];
+	return p.failure ? `${line}: ${p.failure}` : line;
 }
 
 /** The pending wake's line: what the agent waits for; null for none. */
