@@ -28,6 +28,9 @@ type ProjectReport struct {
 	// Routed is a project of the routing configuration; Imported, one
 	// whose tasks this run imports (routed, or archived on request).
 	Routed, Imported bool
+	// Listed is a project Vikunja's project listing named; Archived, one
+	// it named archived.
+	Listed, Archived bool
 	Open, Closed     int
 
 	Tasks, Comments, Attachments, Relations Counts
@@ -44,6 +47,10 @@ type ProjectReport struct {
 	Unmodeled      map[string]int
 	UnresolvedRefs int
 	OnlyInGordon   int
+	// Listing are the doubts about the project's task listing (a
+	// cross-check mismatch, an archived project listing no task): a
+	// difference and a problem, since a task could be left out.
+	Listing []string
 	// Differences are what a verify fails on, by task; Conflicts what a
 	// write cannot settle; Failed the tasks the run could not read or
 	// write (a later run tries them again).
@@ -77,28 +84,29 @@ type Report struct {
 	ProjectsError string
 }
 
-// Differences counts what a verify fails on: every difference, conflict
-// and failure, and a project listing that failed.
+// Differences counts what a verify fails on: every doubt about a task
+// listing, difference, conflict and failure, and a project listing that
+// failed.
 func (r Report) Differences() int {
 	n := 0
 	if r.ProjectsError != "" {
 		n++
 	}
 	for _, p := range r.Projects {
-		n += len(p.Differences) + len(p.Conflicts) + len(p.Failed)
+		n += len(p.Listing) + len(p.Differences) + len(p.Conflicts) + len(p.Failed)
 	}
 	return n
 }
 
-// Problems counts what a write could not do: conflicts, failures and a
-// project listing that failed.
+// Problems counts what a write could not do: doubts about a task
+// listing, conflicts, failures and a project listing that failed.
 func (r Report) Problems() int {
 	n := 0
 	if r.ProjectsError != "" {
 		n++
 	}
 	for _, p := range r.Projects {
-		n += len(p.Conflicts) + len(p.Failed)
+		n += len(p.Listing) + len(p.Conflicts) + len(p.Failed)
 	}
 	return n
 }
@@ -128,8 +136,11 @@ func (p *ProjectReport) print(w io.Writer, write bool) {
 	case !p.Routed:
 		kind = "not routed, NOT IMPORTED (--unrouted=archive imports it)"
 	}
-	fmt.Fprintf(w, "project %q (vikunja %d, %s): %d tasks (%d open, %d closed)\n",
-		p.Name, p.VikunjaID, kind, p.Open+p.Closed, p.Open, p.Closed)
+	fmt.Fprintf(w, "project %q (vikunja %d, %s; %s): %d tasks (%d open, %d closed)\n",
+		p.Name, p.VikunjaID, kind, p.archiveState(), p.Open+p.Closed, p.Open, p.Closed)
+	for _, it := range p.Listing {
+		fmt.Fprintf(w, "  listing: %s\n", it)
+	}
 	if !p.Imported {
 		return
 	}
@@ -154,6 +165,17 @@ func (p *ProjectReport) print(w io.Writer, write bool) {
 			fmt.Fprintf(w, "  %s: %s\n", l.name, it)
 		}
 	}
+}
+
+// archiveState is the project's archived state in Vikunja.
+func (p *ProjectReport) archiveState() string {
+	switch {
+	case !p.Listed:
+		return "archived state unknown"
+	case p.Archived:
+		return "ARCHIVED in Vikunja"
+	}
+	return "not archived"
 }
 
 // counted is "none" or "k1 n1, k2 n2" in key order.

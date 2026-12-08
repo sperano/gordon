@@ -5,6 +5,7 @@ import (
 	"encoding/json"
 	"fmt"
 	"io"
+	"maps"
 	"net/url"
 	"strconv"
 	"time"
@@ -73,23 +74,45 @@ func importTask(raw json.RawMessage) (ImportTask, error) {
 	return out, nil
 }
 
-// ImportTasks lists every task matching a Vikunja filter, page by page
-// until an empty or all-seen page (as Tasks), with their buckets.
+// ImportTasks lists every task matching a Vikunja filter through the
+// global listing (GET /tasks), page by page until an empty or all-seen
+// page, with their buckets. Vikunja (v2.7.1, getRelevantProjectsFromCollection)
+// lists there only the tasks of projects that are not archived: the
+// import reads a project's tasks with ProjectTasks, and this listing
+// only to cross-check it.
 func (v Vikunja) ImportTasks(ctx context.Context, filter string) ([]ImportTask, error) {
+	return v.importTaskPages(ctx, "/tasks", url.Values{"filter": {filter}})
+}
+
+// ProjectTasks lists every task of a project, open and done, archived
+// project or not (GET /projects/{id}/tasks without a view: no view's
+// saved filter, no Kanban bucket, no done filter), by id, page by page
+// until an empty or all-seen page, with their buckets.
+func (v Vikunja) ProjectTasks(ctx context.Context, project int64) ([]ImportTask, error) {
+	if project <= 0 {
+		return nil, &Error{Provider: ProviderVikunja, Class: Invalid, Err: fmt.Errorf("project id %d", project)}
+	}
+	return v.importTaskPages(ctx, fmt.Sprintf("/projects/%d/tasks", project),
+		url.Values{"sort_by": {"id"}, "order_by": {"asc"}})
+}
+
+// importTaskPages reads a task listing at path, base its query, page by
+// page until an empty or all-seen page.
+func (v Vikunja) importTaskPages(ctx context.Context, path string, base url.Values) ([]ImportTask, error) {
 	var out []ImportTask
 	seen := map[int64]bool{}
 	for page := 1; page <= maxImportTaskPages+1; page++ {
-		q := url.Values{"filter": {filter}, "expand": {"buckets"},
-			"per_page": {strconv.Itoa(TaskPageSize)}, "page": {strconv.Itoa(page)}}
+		q := url.Values{"expand": {"buckets"}, "per_page": {strconv.Itoa(TaskPageSize)}, "page": {strconv.Itoa(page)}}
+		maps.Copy(q, base)
 		var items []json.RawMessage
-		if err := v.Client.get(ctx, "/tasks", q, &items, nil); err != nil {
+		if err := v.Client.get(ctx, path, q, &items, nil); err != nil {
 			return nil, err
 		}
 		fresh := 0
 		for _, raw := range items {
 			t, err := importTask(raw)
 			if err != nil {
-				return nil, &Error{Provider: ProviderVikunja, Class: Invalid, Path: "/tasks", Err: err}
+				return nil, &Error{Provider: ProviderVikunja, Class: Invalid, Path: path, Err: err}
 			}
 			if !seen[t.Task.ID] {
 				seen[t.Task.ID], fresh = true, fresh+1
@@ -100,7 +123,7 @@ func (v Vikunja) ImportTasks(ctx context.Context, filter string) ([]ImportTask, 
 			return out, nil
 		}
 	}
-	return nil, &Error{Provider: ProviderVikunja, Class: Invalid,
+	return nil, &Error{Provider: ProviderVikunja, Class: Invalid, Path: path,
 		Err: fmt.Errorf("more than %d task pages", maxImportTaskPages)}
 }
 

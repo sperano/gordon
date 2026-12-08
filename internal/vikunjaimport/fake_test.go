@@ -35,12 +35,15 @@ type fakeVikunja struct {
 	gone map[int64]bool
 	// onRead runs before each single-task read (the import's fresh read).
 	onRead func(id int64)
+	// unlisted are tasks a project's own listing leaves out (a listing
+	// that lost them, for the cross-check to find).
+	unlisted map[int64]bool
 }
 
 func newFake() *fakeVikunja {
 	return &fakeVikunja{tasks: map[int64]upstream.ImportTask{}, comments: map[int64][]event.TaskComment{},
 		atts: map[int64][]upstream.Attachment{}, content: map[int64][]byte{}, transient: map[string]int{},
-		gone: map[int64]bool{}}
+		gone: map[int64]bool{}, unlisted: map[int64]bool{}}
 }
 
 // task adds a task of project p.
@@ -124,6 +127,8 @@ func (f *fakeVikunja) Projects(context.Context) ([]upstream.Project, error) {
 	return slices.Clone(f.projects), f.fail("projects")
 }
 
+// ImportTasks is the global listing as Vikunja v2.7.1 answers it: the
+// tasks of the projects not archived only (getRelevantProjectsFromCollection).
 func (f *fakeVikunja) ImportTasks(_ context.Context, filter string) ([]upstream.ImportTask, error) {
 	if err := f.fail("list"); err != nil {
 		return nil, err
@@ -135,6 +140,9 @@ func (f *fakeVikunja) ImportTasks(_ context.Context, filter string) ([]upstream.
 	}
 	f.mu.Lock()
 	defer f.mu.Unlock()
+	if f.archived(project) {
+		return nil, nil
+	}
 	var out []upstream.ImportTask
 	for _, id := range slices.Sorted(maps.Keys(f.tasks)) {
 		if t := f.tasks[id]; t.Task.ProjectID == project && t.Task.Done == done {
@@ -142,6 +150,28 @@ func (f *fakeVikunja) ImportTasks(_ context.Context, filter string) ([]upstream.
 		}
 	}
 	return out, nil
+}
+
+// ProjectTasks is a project's own listing: every task, open and done,
+// archived project or not, but those unlisted.
+func (f *fakeVikunja) ProjectTasks(_ context.Context, project int64) ([]upstream.ImportTask, error) {
+	if err := f.fail("list"); err != nil {
+		return nil, err
+	}
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	var out []upstream.ImportTask
+	for _, id := range slices.Sorted(maps.Keys(f.tasks)) {
+		if t := f.tasks[id]; t.Task.ProjectID == project && !f.unlisted[id] {
+			out = append(out, t)
+		}
+	}
+	return out, nil
+}
+
+// archived reports a project the fake lists archived.
+func (f *fakeVikunja) archived(project int64) bool {
+	return slices.ContainsFunc(f.projects, func(p upstream.Project) bool { return p.ID == project && p.Archived })
 }
 
 func (f *fakeVikunja) ImportTask(_ context.Context, id int64) (upstream.ImportTask, error) {

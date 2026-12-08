@@ -1,0 +1,84 @@
+package vikunjaimport
+
+import (
+	"slices"
+	"strings"
+	"testing"
+
+	"github.com/sperano/gordon/internal/store/storetest"
+	"github.com/sperano/gordon/internal/upstream"
+)
+
+// archive marks the fake's projects ids archived, as Vikunja lists them.
+func (f *fakeVikunja) archive(ids ...int64) {
+	for i := range f.projects {
+		if slices.Contains(ids, f.projects[i].ID) {
+			f.projects[i].Archived = true
+		}
+	}
+}
+
+// TestArchivedProjectsTasksAreImported: the tasks of an archived project,
+// routed or not, are listed and imported (Vikunja's global listing hides
+// them), and the report says the project is archived.
+func TestArchivedProjectsTasksAreImported(t *testing.T) {
+	s, dbURL := storetest.Open(t)
+	fake := world()
+	fake.archive(alphaID, oldID)
+	im := testImporter(t, s, fake)
+	opts := Options{Write: true, Unrouted: UnroutedArchive}
+	written := run(t, im, opts)
+	if n := written.Problems(); n != 0 {
+		t.Fatalf("write problems %d: %+v", n, projectOf(t, written, "alpha"))
+	}
+	rep := verifyClean(t, im, opts)
+	alpha, old := projectOf(t, rep, "alpha"), projectOf(t, rep, ArchiveProjectPrefix+"Old")
+	if alpha.Open != 1 || alpha.Closed != 1 || !alpha.Archived || old.Open != 1 || !old.Archived {
+		t.Fatalf("alpha %+v\nold %+v", alpha, old)
+	}
+	if n := count(t, dbURL, `SELECT count(*) FROM tasks WHERE vikunja_id IN (1, 2, 5)`); n != 3 {
+		t.Fatalf("%d of the archived projects' 3 tasks imported", n)
+	}
+	var b strings.Builder
+	rep.Print(&b)
+	if !strings.Contains(b.String(), `project "alpha" (vikunja 10, routed; ARCHIVED in Vikunja): 2 tasks`) {
+		t.Fatalf("report does not say alpha is archived:\n%s", b.String())
+	}
+}
+
+// TestListingCrossCheck: a task the project's listing misses but the
+// global one lists is a difference and a problem, by task.
+func TestListingCrossCheck(t *testing.T) {
+	s, _ := storetest.Open(t)
+	fake := world()
+	fake.unlisted[3] = true
+	rep := run(t, testImporter(t, s, fake), Options{Write: true})
+	beta := projectOf(t, rep, "beta")
+	want := []string{"task 3: in the global listing, not in the project's"}
+	if !slices.Equal(beta.Listing, want) || rep.Problems() == 0 || rep.Differences() == 0 {
+		t.Fatalf("beta listing %v, %d problems; want %v", beta.Listing, rep.Problems(), want)
+	}
+	if alpha := projectOf(t, rep, "alpha"); len(alpha.Listing) != 0 {
+		t.Fatalf("alpha listing %v", alpha.Listing)
+	}
+}
+
+// TestEmptyArchivedProjectNeedsTheOwner: an archived project listing no
+// task fails the verify until the owner names it empty.
+func TestEmptyArchivedProjectNeedsTheOwner(t *testing.T) {
+	s, _ := storetest.Open(t)
+	fake := world()
+	const emptyID = 30
+	fake.projects = append(fake.projects, upstream.Project{ID: emptyID, Title: "Empty", Archived: true})
+	im := testImporter(t, s, fake)
+	opts := Options{Write: true, Unrouted: UnroutedArchive}
+	run(t, im, opts)
+	rep := run(t, im, Options{Unrouted: UnroutedArchive})
+	empty := projectOf(t, rep, ArchiveProjectPrefix+"Empty")
+	if len(empty.Listing) != 1 || !strings.Contains(empty.Listing[0], "--empty-archived-project=30") ||
+		rep.Differences() != 1 {
+		t.Fatalf("empty archived project: listing %v, %d differences", empty.Listing, rep.Differences())
+	}
+	opts.EmptyArchived = []int64{emptyID}
+	verifyClean(t, im, opts)
+}

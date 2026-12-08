@@ -60,7 +60,7 @@ func importer(ctx context.Context, cfg config.Import, s *store.Store, log *slog.
 // verify that found a difference, is ErrImportIncomplete.
 func runImport(ctx context.Context, im *vikunjaimport.Importer, f config.ImportFlags, out io.Writer) error {
 	opts := vikunjaimport.Options{Write: f.Write, Unrouted: vikunjaimport.UnroutedPolicy(f.Unrouted),
-		Projects: f.Projects, MaxAttachmentBytes: f.MaxAttachmentBytes}
+		Projects: f.Projects, MaxAttachmentBytes: f.MaxAttachmentBytes, EmptyArchived: f.EmptyArchived}
 	if f.Write || !f.Verify {
 		rep, err := im.Run(ctx, opts)
 		rep.Print(out)

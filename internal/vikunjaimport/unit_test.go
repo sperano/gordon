@@ -64,12 +64,15 @@ func TestReportPrintsCountsAndNoBodies(t *testing.T) {
 	p := &ProjectReport{Name: "alpha", VikunjaID: 10, Routed: true, Imported: true, Open: 1,
 		Tasks: Counts{Add: 1}, Unmodeled: map[string]int{"copiedto": 2}, Differences: []string{"task 1: no task row"},
 		digest: []string{digestOf(1, "description", "<p>secret body</p>")}}
-	unrouted := &ProjectReport{Name: "archive:Old", VikunjaID: 20, Closed: 3}
+	unrouted := &ProjectReport{Name: "archive:Old", VikunjaID: 20, Closed: 3, Listed: true, Archived: true,
+		Listing: []string{"task 7: in the global listing, not in the project's"}}
 	var b strings.Builder
 	Report{Unrouted: UnroutedReport, Projects: []*ProjectReport{p, unrouted}}.Print(&b)
 	out := b.String()
 	for _, want := range []string{"dry run", "tasks       new 1", "copiedto 2", "difference: task 1: no task row",
-		"body digest", "NOT IMPORTED", "differences: 1"} {
+		"body digest", "NOT IMPORTED", "differences: 2", "routed; archived state unknown",
+		"NOT IMPORTED (--unrouted=archive imports it); ARCHIVED in Vikunja",
+		"  listing: task 7: in the global listing, not in the project's"} {
 		if !strings.Contains(out, want) {
 			t.Errorf("report lacks %q:\n%s", want, out)
 		}

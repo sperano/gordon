@@ -5,6 +5,7 @@ import (
 	"flag"
 	"fmt"
 	"io"
+	"strconv"
 	"strings"
 	"time"
 
@@ -45,6 +46,10 @@ type ImportFlags struct {
 	Projects []string
 	// MaxAttachmentBytes caps one attachment's stored content.
 	MaxAttachmentBytes int64
+	// EmptyArchived are the Vikunja ids of archived projects the owner
+	// says are empty (an archived project listing no task is otherwise
+	// a difference).
+	EmptyArchived []int64
 }
 
 // Unrouted policies (vikunjaimport.UnroutedPolicy).
@@ -55,24 +60,12 @@ const (
 
 // ImportUsage is the mode's usage line.
 const ImportUsage = "usage: gordon import-vikunja [--write] [--verify] [--unrouted=report|archive] " +
-	"[--project=<name>]... [--max-attachment-bytes=<n>]"
+	"[--project=<name>]... [--max-attachment-bytes=<n>] [--empty-archived-project=<vikunja id>]..."
 
 // ParseImportFlags reads the mode's flags (the arguments after its name).
 func ParseImportFlags(args []string, defaultMaxBytes int64) (ImportFlags, error) {
 	f := ImportFlags{}
-	fs := flag.NewFlagSet("import-vikunja", flag.ContinueOnError)
-	fs.SetOutput(io.Discard)
-	fs.BoolVar(&f.Write, "write", false, "import (without it: a dry run that writes nothing)")
-	fs.BoolVar(&f.Verify, "verify", false, "compare Vikunja and Gordon and fail on any difference")
-	fs.StringVar(&f.Unrouted, "unrouted", UnroutedReport, "report or archive the projects Gordon does not route")
-	fs.Int64Var(&f.MaxAttachmentBytes, "max-attachment-bytes", defaultMaxBytes, "cap of one stored attachment")
-	fs.Func("project", "a routed project to import (repeatable; default every one)", func(v string) error {
-		if strings.TrimSpace(v) == "" {
-			return errors.New("empty project")
-		}
-		f.Projects = append(f.Projects, v)
-		return nil
-	})
+	fs := importFlagSet(&f, defaultMaxBytes)
 	if err := fs.Parse(args); err != nil {
 		return f, fmt.Errorf("%w\n%s", err, ImportUsage)
 	}
@@ -86,6 +79,37 @@ func ParseImportFlags(args []string, defaultMaxBytes int64) (ImportFlags, error)
 		return f, errors.New("--max-attachment-bytes must be positive")
 	}
 	return f, nil
+}
+
+// importFlagSet declares the mode's flags into f.
+func importFlagSet(f *ImportFlags, defaultMaxBytes int64) *flag.FlagSet {
+	fs := flag.NewFlagSet("import-vikunja", flag.ContinueOnError)
+	fs.SetOutput(io.Discard)
+	fs.BoolVar(&f.Write, "write", false, "import (without it: a dry run that writes nothing)")
+	fs.BoolVar(&f.Verify, "verify", false, "compare Vikunja and Gordon and fail on any difference")
+	fs.StringVar(&f.Unrouted, "unrouted", UnroutedReport, "report or archive the projects Gordon does not route")
+	fs.Int64Var(&f.MaxAttachmentBytes, "max-attachment-bytes", defaultMaxBytes, "cap of one stored attachment")
+	fs.Func("project", "a routed project to import (repeatable; default every one)", func(v string) error {
+		if strings.TrimSpace(v) == "" {
+			return errors.New("empty project")
+		}
+		f.Projects = append(f.Projects, v)
+		return nil
+	})
+	idList(fs, "empty-archived-project", "an archived Vikunja project known empty (repeatable)", &f.EmptyArchived)
+	return fs
+}
+
+// idList declares a repeatable flag of positive ids, appended to out.
+func idList(fs *flag.FlagSet, name, usage string, out *[]int64) {
+	fs.Func(name, usage, func(v string) error {
+		id, err := strconv.ParseInt(v, 10, 64)
+		if err != nil || id <= 0 {
+			return fmt.Errorf("--%s=%q: want a positive id", name, v)
+		}
+		*out = append(*out, id)
+		return nil
+	})
 }
 
 // LoadImport reads the import's configuration and flags.
@@ -111,6 +135,7 @@ func LoadImport(env Getenv, args []string, defaultMaxBytes int64) (Import, error
 // String names the mode's settings without any secret, for the start log.
 func (c Import) String() string {
 	return fmt.Sprintf("vikunja=%s config=%s write=%v verify=%v unrouted=%s projects=%v max_attachment_bytes=%d "+
-		"timeout=%s backoff=%s..%s", c.VikunjaURL, c.Routing.Version, c.Flags.Write, c.Flags.Verify, c.Flags.Unrouted,
-		c.Flags.Projects, c.Flags.MaxAttachmentBytes, c.UpstreamTimeout, c.Backoff.Base, c.Backoff.Max)
+		"empty_archived=%v timeout=%s backoff=%s..%s", c.VikunjaURL, c.Routing.Version, c.Flags.Write, c.Flags.Verify,
+		c.Flags.Unrouted, c.Flags.Projects, c.Flags.MaxAttachmentBytes, c.Flags.EmptyArchived, c.UpstreamTimeout,
+		c.Backoff.Base, c.Backoff.Max)
 }

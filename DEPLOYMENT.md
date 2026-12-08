@@ -1273,8 +1273,11 @@ gordon import-vikunja --write --verify      # both, the verify after the write
 Other flags: `--unrouted=report|archive` (default `report`),
 `--project=<name>` (repeatable: only these routed projects; the projects
 Gordon does not route are then not listed), `--max-attachment-bytes=<n>`
-(default 64 MiB). The report goes to stdout, one block per project
-(Vikunja project and task ids, counts: new, present and changed tasks,
+(default 64 MiB), `--empty-archived-project=<Vikunja project id>`
+(repeatable: an archived project the owner knows is empty, below). The
+report goes to stdout, one block per project
+(Vikunja project and task ids, whether Vikunja lists it archived, any
+doubt about its task listing, counts: new, present and changed tasks,
 comments, attachments and relations; relations removed in Vikunja, to
 tasks left out, of kinds Gordon cannot model; attachments without
 content and why; attachment links to nothing imported; comments only in
@@ -1282,8 +1285,10 @@ Gordon; a verify's SHA-256 digest of every expected body; then each
 difference, conflict and failure by task id), and never quotes a body;
 logs go to stderr.
 
-- **What**: every task of every routed project, open and done (`done =
-  false` and `done = true` listings per project). Its row and relations
+- **What**: every task of every routed project, open and done, read
+  through the project's own listing (`GET /projects/<id>/tasks`, no view:
+  no saved filter, no bucket, no done filter, by id, every page), which
+  admits an archived project. Its row and relations
   are derived as the task sync derives them (an existing row keeps its
   status, a new open one starts in the backlog); its description goes in
   `tasks.description`; its creation (`task_created`) and comments
@@ -1309,8 +1314,20 @@ logs go to stderr.
   unarchived.
 - **Projects Gordon does not route** (`GET /projects`, archived ones
   included): counted and listed (`report`), or imported archived
-  (`archive`) under the project name `archive:<Vikunja title>`. Never
-  dropped silently: a failed project listing is a difference.
+  (`archive`) under the project name `archive:<Vikunja title>`. A failed
+  project listing is a difference.
+- **Archived projects and the listing cross-check**: Vikunja's global
+  task listing (`GET /tasks?filter=...`) hides the tasks of archived
+  projects (v2.7.1 resolves its projects without the archived ones), so
+  the import never lists a project's tasks through it. For a project
+  Vikunja lists as not archived, the global listing (open, then done)
+  is read too and must name the same tasks as the project's own; any
+  task in one and not the other is a doubt (`listing:` in the report).
+  An archived project has no second listing: the report says
+  `ARCHIVED in Vikunja`, and one that lists no task (or a routed project
+  Vikunja's project listing did not name) is a doubt unless the owner
+  names it with `--empty-archived-project=<id>` after checking it in
+  Vikunja. Every doubt fails a write and a verify (non-zero).
 - **Attachments**: the metadata of each (`task_attachments`: name, type,
   size, time, author, the Vikunja path it was read from), and its content
   streamed into 1 MiB chunks (`task_attachment_chunks`, stored
@@ -1347,7 +1364,8 @@ logs go to stderr.
   (missing or different task field, entry, relation or attachment), any
   conflict (an entry key or attachment Gordon holds on another task) and
   any failed read is non-zero. Known gaps are reported, not differences.
-- **Token**: the worker's read token, with `tasks.read_all`,
+- **Token**: the worker's read token, with `tasks.read_all` (both task
+  listings),
   `tasks.read_one`, `tasks_comments.read_all`,
   `tasks_attachments.read_all` and `tasks_attachments.read_one`, and
   `projects.read_all` for the projects Gordon does not route.

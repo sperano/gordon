@@ -51,6 +51,40 @@ func TestVikunjaImportTasks(t *testing.T) {
 	}
 }
 
+// TestVikunjaProjectTasks: a project's tasks are read through its own
+// listing (which admits an archived project), without a view, a filter
+// or a bucket, by id, every page until an empty one.
+func TestVikunjaProjectTasks(t *testing.T) {
+	var reads []string
+	c, _ := client(t, ProviderVikunja, func(w http.ResponseWriter, r *http.Request) {
+		q := r.URL.Query()
+		reads = append(reads, r.URL.Path+"/"+q.Get("page"))
+		if q.Has("filter") || q.Get("sort_by") != "id" || q.Get("order_by") != "asc" || q.Get("expand") != "buckets" ||
+			q.Get("per_page") != "50" {
+			t.Errorf("query %s", r.URL.RawQuery)
+		}
+		switch q.Get("page") {
+		case "1":
+			fmt.Fprint(w, "["+importTaskJSON+"]")
+		case "2":
+			fmt.Fprint(w, "["+strings.Replace(importTaskJSON, `"id":5`, `"id":6`, 1)+"]")
+		default:
+			fmt.Fprint(w, "[]")
+		}
+	})
+	got, err := Vikunja{c}.ProjectTasks(ctx, 136)
+	if err != nil || len(got) != 2 || got[0].Task.ID != 5 || got[1].Task.ID != 6 {
+		t.Fatalf("ProjectTasks = %+v, %v", got, err)
+	}
+	want := []string{"/projects/136/tasks/1", "/projects/136/tasks/2", "/projects/136/tasks/3"}
+	if !reflect.DeepEqual(reads, want) {
+		t.Errorf("reads %v, want %v", reads, want)
+	}
+	if _, err := (Vikunja{c}).ProjectTasks(ctx, -1); ClassOf(err) != Invalid {
+		t.Fatalf("a pseudo-project: %v", err)
+	}
+}
+
 func TestVikunjaImportTaskOpenHasNoDoneTime(t *testing.T) {
 	c, _ := client(t, ProviderVikunja, func(w http.ResponseWriter, r *http.Request) {
 		if !strings.HasPrefix(r.URL.Path, "/tasks/") || r.URL.Query().Get("expand") != "buckets" {

@@ -55,6 +55,7 @@ const (
 // Vikunja is what the import reads (upstream.Vikunja).
 type Vikunja interface {
 	Projects(ctx context.Context) ([]upstream.Project, error)
+	ProjectTasks(ctx context.Context, project int64) ([]upstream.ImportTask, error)
 	ImportTasks(ctx context.Context, filter string) ([]upstream.ImportTask, error)
 	ImportTask(ctx context.Context, id int64) (upstream.ImportTask, error)
 	ImportComments(ctx context.Context, id int64) ([]event.TaskComment, error)
@@ -89,6 +90,10 @@ type Options struct {
 	// empty is every project.
 	Projects           []string
 	MaxAttachmentBytes int64
+	// EmptyArchived are the Vikunja ids of the archived projects the
+	// owner says are empty: without it, an archived project listing no
+	// task is a difference (its listing cannot be cross-checked).
+	EmptyArchived []int64
 }
 
 // Importer imports Vikunja's tasks into Gordon.
@@ -151,26 +156,30 @@ func (im *Importer) Run(ctx context.Context, opts Options) (Report, error) {
 // projects lists the run's projects (the routed ones, then those Gordon
 // does not route, by Vikunja id) and their tasks.
 func (im *Importer) projects(ctx context.Context, opts Options, rep *Report) ([]*project, error) {
+	var all []upstream.Project
+	err := im.Retry.do(ctx, func() (err error) { all, err = im.Vikunja.Projects(ctx); return err })
+	if err != nil {
+		rep.ProjectsError = err.Error()
+	}
 	var out []*project
 	for _, c := range im.Config.Projects {
 		if len(opts.Projects) > 0 && !slices.Contains(opts.Projects, c.Name) {
 			continue
 		}
-		out = append(out, &project{conf: c,
-			report: &ProjectReport{Name: c.Name, VikunjaID: c.VikunjaID, Routed: true, Imported: true}})
+		p := &project{conf: c, report: &ProjectReport{Name: c.Name, VikunjaID: c.VikunjaID, Routed: true, Imported: true}}
+		if i := slices.IndexFunc(all, func(v upstream.Project) bool { return v.ID == c.VikunjaID }); i >= 0 {
+			p.report.Listed, p.report.Archived = true, all[i].Archived
+		}
+		out = append(out, p)
 	}
 	if len(opts.Projects) == 0 {
-		var all []upstream.Project
-		err := im.Retry.do(ctx, func() (err error) { all, err = im.Vikunja.Projects(ctx); return err })
-		if err != nil {
-			rep.ProjectsError = err.Error()
-		}
 		out = append(out, im.unrouted(all, opts.Unrouted)...)
 	}
 	for _, p := range out {
 		if err := im.list(ctx, p); err != nil {
 			return out, fmt.Errorf("listing the tasks of project %s: %w", p.report.Name, err)
 		}
+		im.crossCheck(ctx, p, opts)
 	}
 	return out, nil
 }
@@ -185,32 +194,31 @@ func (im *Importer) unrouted(all []upstream.Project, policy UnroutedPolicy) []*p
 		}
 		name := ArchiveProjectPrefix + v.Title
 		out = append(out, &project{conf: profile.Project{Name: name, VikunjaID: v.ID},
-			report: &ProjectReport{Name: name, VikunjaID: v.ID, Imported: policy == UnroutedArchive}})
+			report: &ProjectReport{Name: name, VikunjaID: v.ID, Imported: policy == UnroutedArchive,
+				Listed: true, Archived: v.Archived}})
 	}
 	return out
 }
 
-// list reads p's open and closed tasks.
+// list reads p's tasks, open and done, through the project's own listing
+// (which, unlike the global one, admits an archived project).
 func (im *Importer) list(ctx context.Context, p *project) error {
-	for _, done := range []bool{false, true} {
-		filter := fmt.Sprintf("done = %t && project = %d", done, p.conf.VikunjaID)
-		var tasks []upstream.ImportTask
-		err := im.Retry.do(ctx, func() (err error) { tasks, err = im.Vikunja.ImportTasks(ctx, filter); return err })
-		if err != nil {
-			return err
+	var tasks []upstream.ImportTask
+	err := im.Retry.do(ctx, func() (err error) { tasks, err = im.Vikunja.ProjectTasks(ctx, p.conf.VikunjaID); return err })
+	if err != nil {
+		return err
+	}
+	for _, t := range tasks {
+		// A listing Vikunja did not restrict must not import another
+		// project's task under this one.
+		if t.Task.ProjectID != p.conf.VikunjaID {
+			continue
 		}
-		for _, t := range tasks {
-			// A filter Vikunja did not apply must not import another
-			// project's task under this one.
-			if t.Task.ProjectID != p.conf.VikunjaID || t.Task.Done != done {
-				continue
-			}
-			p.tasks = append(p.tasks, t)
-			if done {
-				p.report.Closed++
-			} else {
-				p.report.Open++
-			}
+		p.tasks = append(p.tasks, t)
+		if t.Task.Done {
+			p.report.Closed++
+		} else {
+			p.report.Open++
 		}
 	}
 	return nil

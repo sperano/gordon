@@ -35,7 +35,8 @@ func importVikunja(t *testing.T, second *atomic.Bool) *httptest.Server {
 		switch {
 		case r.URL.Path == "/projects" && first:
 			fmt.Fprint(w, `[{"id":10,"title":"Alpha"}]`)
-		case r.URL.Path == "/tasks" && first && strings.Contains(r.URL.Query().Get("filter"), "done = false"):
+		case first && (r.URL.Path == "/projects/10/tasks" ||
+			r.URL.Path == "/tasks" && strings.Contains(r.URL.Query().Get("filter"), "done = false")):
 			if second.Load() {
 				fmt.Fprint(w, "["+task(1)+","+task(2)+"]")
 				return
