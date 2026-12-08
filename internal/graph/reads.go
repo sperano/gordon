@@ -42,7 +42,7 @@ func (r *Resolver) task(ctx context.Context, id int64) (*Task, error) {
 	if err != nil {
 		return nil, err
 	}
-	return &Task{TaskSummary: s, Description: v.Description}, nil
+	return &Task{TaskSummary: s, Description: v.Description, MessageModes: r.messageModes(v.Row.Project)}, nil
 }
 
 // taskByVikunjaID reads the task mirroring Vikunja task vikunjaID; nil
@@ -190,8 +190,28 @@ func (r *Resolver) taskGraph(ctx context.Context, id int64) (*TaskGraph, error) 
 	if err != nil {
 		return nil, err
 	}
-	g.Schedule, err = r.schedule(ctx, t.Project, subs, edges)
-	return g, err
+	if g.Schedule, err = r.schedule(ctx, t.Project, subs, edges); err != nil {
+		return nil, err
+	}
+	return g, r.markProposed(ctx, t, g.Schedule)
+}
+
+// markProposed shows PROPOSED each subtask of t whose agent proposal
+// waits for the owner's go: the scheduler never starts it before.
+func (r *Resolver) markProposed(ctx context.Context, t *Task, s *ChainSchedule) error {
+	if len(s.Nodes) == 0 {
+		return nil
+	}
+	proposed, err := r.proposedTasks(ctx, int64(t.VikunjaID))
+	if err != nil {
+		return err
+	}
+	for i := range s.Nodes {
+		if proposed[int64(s.Nodes[i].Task)] && s.Nodes[i].State != ScheduleStateFinished {
+			s.Nodes[i].State = ScheduleStateProposed
+		}
+	}
+	return nil
 }
 
 // subtaskEdges reads the last messages of the subtasks ids into g, and

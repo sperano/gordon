@@ -1,0 +1,230 @@
+import { afterEach, describe, expect, it, vi } from 'vitest';
+import { commandKey, type Outcome, type Receipt } from './commands';
+import { Outbox, pollStored } from './outbox.svelte';
+import { entry } from './thread.fixture';
+
+const receipt = (duplicate = false): Receipt => ({ task: '1', command: 'do', duplicate });
+
+function keys() {
+	let n = 0;
+	return () => `k${++n}`;
+}
+
+describe('Outbox', () => {
+	it('lists an item as sending, then stored once Gordon holds it', async () => {
+		const box = new Outbox(keys());
+		let done: (r: Receipt) => void = () => {};
+		const send = vi.fn(() => new Promise<Receipt>((r) => (done = r)));
+		const sending = box.send('message', 'do', 'go', send);
+		expect(box.items.map((i) => [i.key, i.slot, i.state, i.text])).toEqual([['k1', 'message', 'sending', 'go']]);
+		expect(send).toHaveBeenCalledWith('k1');
+		done(receipt());
+		await sending;
+		expect(box.items[0].state).toBe('stored');
+	});
+
+	it('keeps a failed item with its error, and retries it under the same key', async () => {
+		const box = new Outbox(keys());
+		const send = vi.fn<(key: string) => Promise<Receipt>>().mockRejectedValueOnce(new Error('Gordon is unreachable'));
+		await box.send('message', 'do', 'go', send);
+		expect(box.items[0]).toMatchObject({ state: 'failed', error: 'Gordon is unreachable' });
+		send.mockResolvedValueOnce(receipt(true));
+		await box.retry('k1');
+		expect(send.mock.calls).toEqual([['k1'], ['k1']]);
+		expect(box.items[0]).toMatchObject({ state: 'stored', duplicate: true, error: undefined });
+	});
+
+	it('retries only a failed item', async () => {
+		const box = new Outbox(keys());
+		const send = vi.fn(async () => receipt());
+		await box.send('closeTask', 'Close', '', send);
+		await box.retry('k1');
+		await box.retry('nope');
+		expect(send).toHaveBeenCalledTimes(1);
+	});
+
+	it('gives each send its own key and forgets a dismissed item', async () => {
+		const box = new Outbox(keys());
+		await box.send('message', 'ask', 'a', async () => receipt());
+		await box.send('message', 'ask', 'b', async () => receipt());
+		expect(box.items.map((i) => i.key)).toEqual(['k1', 'k2']);
+		box.dismiss('k1');
+		expect(box.items.map((i) => i.key)).toEqual(['k2']);
+	});
+
+	it('tracks each item against the transcript, and a slot stays busy until it is decided', async () => {
+		const box = new Outbox(keys());
+		await box.send('rereview', 'Re-review', '', async () => receipt());
+		expect(box.tracked(1001, []).map((i) => i.outcome)).toEqual([{ state: 'waiting' }]);
+		expect(box.busy('rereview', 1001, [])).toBe(true);
+		expect(box.busy('closeTask', 1001, [])).toBe(false);
+		const recorded = [entry(1, { source: 'gordon', kind: 'command', key: commandKey(1001, 'k1') })];
+		expect(box.tracked(1001, recorded).map((i) => i.outcome)).toEqual([{ state: 'recorded' }]);
+		expect(box.busy('rereview', 1001, recorded)).toBe(false);
+	});
+
+	it('is not busy for a failed item', async () => {
+		const box = new Outbox(keys());
+		await box.send('rereview', 'Re-review', '', async () => {
+			throw new Error('x');
+		});
+		expect(box.busy('rereview', 1001, [])).toBe(false);
+	});
+
+	it('keeps what a command is about with its item, through a retry', async () => {
+		const box = new Outbox(keys());
+		const change = { kind: 'RELATED', other: '7' };
+		let fail = true;
+		await box.send('relation:RELATED:7', 'Add related #7', '', async () => {
+			if (fail) {
+				throw new Error('x');
+			}
+			return receipt();
+		}, change);
+		fail = false;
+		await box.retry('k1');
+		expect(box.items.map((i) => [i.state, i.data])).toEqual([['stored', change]]);
+	});
+});
+
+describe('Outbox stored outcomes', () => {
+	afterEach(() => {
+		vi.useRealTimers();
+	});
+
+	it('takes what the stored row says while the transcript holds nothing, and the transcript over it', async () => {
+		const box = new Outbox(keys());
+		await box.send('rereview', 'Re-review', '', async () => receipt());
+		expect(box.undecided(1001, [])).toEqual(['k1']);
+		box.settle('k1', { state: 'waiting' });
+		box.settle('nope', { state: 'recorded' });
+		expect(box.tracked(1001, []).map((i) => [i.outcome, i.inThread])).toEqual([[{ state: 'waiting' }, false]]);
+		box.settle('k1', { state: 'failed', reason: 'dead-lettered' });
+		expect(box.tracked(1001, []).map((i) => [i.outcome, i.inThread])).toEqual([[{ state: 'failed', reason: 'dead-lettered' }, false]]);
+		expect(box.undecided(1001, [])).toEqual([]);
+		expect(box.busy('rereview', 1001, [])).toBe(false);
+		const recorded = [entry(1, { source: 'gordon', kind: 'command', key: commandKey(1001, 'k1') })];
+		expect(box.tracked(1001, recorded).map((i) => [i.outcome, i.inThread])).toEqual([[{ state: 'recorded' }, true]]);
+	});
+
+	it('forgets a dismissed item\'s outcome', async () => {
+		const box = new Outbox(() => 'k1');
+		await box.send('rereview', 'Re-review', '', async () => receipt());
+		box.settle('k1', { state: 'failed', reason: 'x' });
+		box.dismiss('k1');
+		expect(box.items).toEqual([]);
+		await box.send('rereview', 'Re-review', '', async () => receipt());
+		expect(box.undecided(1001, [])).toEqual(['k1']);
+	});
+
+	it('lists only stored items as undecided, not one sending or not sent', async () => {
+		const box = new Outbox(keys());
+		void box.send('message', 'do', 'a', () => new Promise<Receipt>(() => {}));
+		await box.send('message', 'do', 'b', async () => {
+			throw new Error('x');
+		});
+		expect(box.undecided(1001, [])).toEqual([]);
+	});
+
+	it('polls each key while the page is visible, settling each decided answer and asking it no more', async () => {
+		vi.useFakeTimers();
+		const box = new Outbox(keys());
+		await box.send('rereview', 'Re-review', '', async () => receipt());
+		await box.send('closeTask', 'Close', '', async () => receipt());
+		const answers: Record<string, Outcome> = { k1: { state: 'waiting' }, k2: { state: 'refused', unchanged: false, reason: 'task-done' } };
+		const read = vi.fn(async (key: string) => {
+			if (key === 'k1' && read.mock.calls.length > 2) {
+				throw new Error('down');
+			}
+			return answers[key];
+		});
+		const stop = pollStored(box, ['k1', 'k2'], read, 100);
+		await vi.advanceTimersByTimeAsync(99);
+		expect(read).not.toHaveBeenCalled();
+		await vi.advanceTimersByTimeAsync(1);
+		expect(read.mock.calls).toEqual([['k1'], ['k2']]);
+		expect(box.tracked(1001, []).map((i) => i.outcome.state)).toEqual(['waiting', 'refused']);
+		await vi.advanceTimersByTimeAsync(100);
+		expect(read.mock.calls).toEqual([['k1'], ['k2'], ['k1']]);
+		const hidden = vi.spyOn(document, 'visibilityState', 'get').mockReturnValue('hidden');
+		await vi.advanceTimersByTimeAsync(100);
+		expect(read).toHaveBeenCalledTimes(3);
+		hidden.mockRestore();
+		stop();
+		await vi.advanceTimersByTimeAsync(1000);
+		expect(read).toHaveBeenCalledTimes(3);
+	});
+
+	it('reads once more at the limit, then settles each key still waiting as unknown and stops', async () => {
+		vi.useFakeTimers();
+		const box = new Outbox(keys());
+		await box.send('rereview', 'Re-review', '', async () => receipt());
+		await box.send('closeTask', 'Close', '', async () => receipt());
+		await box.send('reopen', 'Reopen', '', async () => receipt());
+		const answers: Record<string, Outcome> = { k1: { state: 'waiting' }, k2: { state: 'waiting' }, k3: { state: 'waiting' } };
+		const read = vi.fn(async (key: string): Promise<Outcome> => {
+			if (key === 'k3' && read.mock.calls.length > 6) {
+				throw new Error('down');
+			}
+			return answers[key];
+		});
+		pollStored(box, ['k1', 'k2', 'k3'], read, 100, 350);
+		await vi.advanceTimersByTimeAsync(300);
+		expect(read).toHaveBeenCalledTimes(9);
+		expect(box.undecided(1001, [])).toEqual(['k1', 'k2', 'k3']);
+		answers.k2 = { state: 'recorded' };
+		await vi.advanceTimersByTimeAsync(100);
+		expect(read).toHaveBeenCalledTimes(12);
+		expect(box.tracked(1001, []).map((i) => i.outcome)).toEqual([{ state: 'unknown' }, { state: 'recorded' }, { state: 'unknown' }]);
+		expect(box.undecided(1001, [])).toEqual([]);
+		await vi.advanceTimersByTimeAsync(1000);
+		expect(read).toHaveBeenCalledTimes(12);
+	});
+
+	it('stops asking a key once it is decided and settles it no more', async () => {
+		vi.useFakeTimers();
+		const box = new Outbox(keys());
+		await box.send('rereview', 'Re-review', '', async () => receipt());
+		const read = vi.fn(async (): Promise<Outcome> => ({ state: 'refused', unchanged: true, reason: 'nothing-to-do' }));
+		pollStored(box, ['k1'], read, 100, 350);
+		await vi.advanceTimersByTimeAsync(1000);
+		expect(read).toHaveBeenCalledTimes(1);
+		expect(box.tracked(1001, []).map((i) => i.outcome)).toEqual([{ state: 'refused', unchanged: true, reason: 'nothing-to-do' }]);
+	});
+
+	it('counts only visible ticks toward the limit', async () => {
+		vi.useFakeTimers();
+		const box = new Outbox(keys());
+		await box.send('rereview', 'Re-review', '', async () => receipt());
+		const read = vi.fn(async (): Promise<Outcome> => ({ state: 'waiting' }));
+		pollStored(box, ['k1'], read, 100, 200);
+		const hidden = vi.spyOn(document, 'visibilityState', 'get').mockReturnValue('hidden');
+		await vi.advanceTimersByTimeAsync(10_000);
+		hidden.mockRestore();
+		expect(read).not.toHaveBeenCalled();
+		await vi.advanceTimersByTimeAsync(100);
+		expect(read).toHaveBeenCalledTimes(1);
+		expect(box.undecided(1001, [])).toEqual(['k1']);
+		await vi.advanceTimersByTimeAsync(100);
+		expect(read).toHaveBeenCalledTimes(2);
+		expect(box.tracked(1001, []).map((i) => i.outcome)).toEqual([{ state: 'unknown' }]);
+	});
+
+	it('keeps each key’s visible ticks across calls, so a restart gives no fresh limit', async () => {
+		vi.useFakeTimers();
+		const box = new Outbox(keys());
+		await box.send('rereview', 'Re-review', '', async () => receipt());
+		await box.send('closeTask', 'Close', '', async () => receipt());
+		const read = vi.fn(async (): Promise<Outcome> => ({ state: 'waiting' }));
+		const stop = pollStored(box, ['k1', 'k2'], read, 100, 300);
+		await vi.advanceTimersByTimeAsync(200);
+		stop();
+		box.settle('k1', { state: 'recorded' });
+		pollStored(box, ['k2'], read, 100, 300);
+		await vi.advanceTimersByTimeAsync(100);
+		expect(read.mock.calls).toEqual([['k1'], ['k2'], ['k1'], ['k2'], ['k2']]);
+		expect(box.tracked(1001, []).map((i) => i.outcome)).toEqual([{ state: 'recorded' }, { state: 'unknown' }]);
+		await vi.advanceTimersByTimeAsync(1000);
+		expect(read).toHaveBeenCalledTimes(5);
+	});
+});

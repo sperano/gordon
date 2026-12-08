@@ -1,7 +1,6 @@
 package route_test
 
 import (
-	"encoding/json"
 	"slices"
 	"testing"
 
@@ -47,29 +46,6 @@ func TestCommandCommentOnceByRequest(t *testing.T) {
 	d, _ := decideCmd(t, router(), c, route.State{Task: inBucket("Doing", nil)}, led)
 	if d.Outcome != route.Duplicate || d.Reason != route.ReasonRequestHandled {
 		t.Errorf("decision %s/%s, want a handled request's duplicate", d.Outcome, d.Reason)
-	}
-}
-
-func TestCommandCreateSubtask(t *testing.T) {
-	c := event.Command{Name: event.CommandCreateSubtask,
-		Subtask: &event.CommandSubtask{Title: "Split <it>", Description: "Do *this* <script>x</script>"}}
-	_, fd := decideCmd(t, router(), c, route.State{Task: inBucket("Doing", nil)}, replay.Ledger{})
-	expectFamily(t, fd, run.TaskCommand, route.Act, "")
-	if len(fd.Actions) != 1 {
-		t.Fatalf("actions %+v, want one", fd.Actions)
-	}
-	a := fd.Actions[0]
-	if a.Key != "create-subtask:vikunja/task/5:k1" || a.Kind != action.CreateSubtask || a.Target != "vikunja/task/5" ||
-		a.Value != cmdKey {
-		t.Errorf("action %+v", a)
-	}
-	var spec route.SubtaskSpec
-	if err := json.Unmarshal([]byte(a.Detail), &spec); err != nil {
-		t.Fatal(err)
-	}
-	want := route.SubtaskSpec{Title: "Split <it>", Description: "<p>Do <em>this</em> <!-- raw HTML omitted -->x<!-- raw HTML omitted --></p>"}
-	if spec != want {
-		t.Errorf("spec %+v, want %+v", spec, want)
 	}
 }
 

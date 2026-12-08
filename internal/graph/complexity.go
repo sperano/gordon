@@ -1,5 +1,11 @@
 package graph
 
+import (
+	"time"
+
+	"github.com/sperano/gordon/internal/event"
+)
+
 // Complexity weights of the fields that read rows: each costs one, as
 // any field, plus its selection and the most rows it can read, so a complexity bound
 // bounds the rows a query reads, aliases included, not only its fields.
@@ -16,13 +22,20 @@ var BoardRows = 2 * BoardColumnLimit * len(AllTaskStatus)
 // and a usage row for each (most runs have one attempt).
 const CostRows = 2 * MaxTaskRunStreams
 
+// QuickAddRows is the most rows parseQuickAdd reads besides a settings
+// row per project (as newTaskOptions): a task for each relation the line
+// may set.
+const QuickAddRows = event.MaxNewTaskRelations
+
 // CommandCost is a mutation's weight: each stores a command the worker
-// acts on, so the complexity bound lets a request hold only a few
-// (aliases), not thousands.
+// acts on or writes a row (a project's settings, an API token), so the
+// complexity bound lets a request hold only a few (aliases), not
+// thousands.
 const CommandCost = 1000
 
 // NewConfig is the executable schema's configuration for r: its
-// resolvers and the complexity weights above. Serve the schema with it,
+// resolvers, the @forwardAuthOnly directive (caller.go) and the
+// complexity weights above. Serve the schema with it,
 // so a complexity limit counts rows.
 func NewConfig(r *Resolver) Config {
 	c := Config{Resolvers: r}
@@ -31,24 +44,42 @@ func NewConfig(r *Resolver) Config {
 	c.Complexity.Task.Transcript = func(child int, _ *ID, limit *int) int { return 1 + child + TranscriptRows(limit) }
 	c.Complexity.Task.RunStreams = func(child int) int { return 1 + child + MaxTaskRunStreams }
 	c.Complexity.Task.Cost = func(child int) int { return 1 + child + CostRows }
+	c.Complexity.Task.AgentSubtasks = func(child int) int { return 1 + child + AgentSubtaskRows }
 	c.Complexity.Query.RunEvents = func(child int, _ string, _ *ID, limit *int) int {
 		return 1 + child + RunEventRows(limit)
 	}
+	projects := len(r.Routing.Projects)
+	c.Complexity.Query.NewTaskOptions = func(child int) int { return 1 + child + projects }
+	c.Complexity.Query.ParseQuickAdd = func(child int, _ string, _ *string) int {
+		return 1 + child + projects + QuickAddRows
+	}
+	c.Complexity.Query.ProjectSettings = func(child int, _ *string) int { return 1 + child + SettingsRows }
+	c.Complexity.Query.APITokens = func(child int) int { return 1 + child + MaxListedEndedTokens }
+	c.Directives.ForwardAuthOnly = forwardAuthOnly
 	weighMutations(&c)
 	return c
 }
 
 // weighMutations gives every mutation of c CommandCost on top of its
-// selection: each stores a command.
+// selection: each stores a command, or writes a project's settings or an
+// API token.
 func weighMutations(c *Config) {
 	m := &c.Complexity.Mutation
 	task := func(child int, _ ID, _ string) int { return child + CommandCost }
 	m.StartTask = func(child int, _ ID, _ string, _ *string) int { return child + CommandCost }
 	m.CancelTask, m.CloseTask, m.Rereview, m.MergeWhenGreen, m.RunSteps = task, task, task, task, task
 	m.SetRelation = func(child int, _ ID, _ string, _ RelationKind, _ ID, _ *bool) int { return child + CommandCost }
-	m.Retract = func(child int, _ ID, _ string, _ *ID) int { return child + CommandCost }
+	m.Retract = func(child int, _ ID, _ string, _, _ *ID) int { return child + CommandCost }
 	m.SendMessage = func(child int, _ ID, _ string, _ MessageMode, _ string) int { return child + CommandCost }
-	m.CreateTask = func(child int, _, _, _ string, _ *string) int { return child + CommandCost }
+	m.CreateTask = func(child int, _, _, _ string, _ *string, _ *NewTaskFields) int { return child + CommandCost }
+	m.UpdateProjectSettings = func(child int, _ string, _ ProjectSettingsInput, _ *time.Time) int {
+		return child + CommandCost
+	}
+	m.OnboardProject = func(child int, _ string, _ NewProjectInput, _ *bool) int { return child + CommandCost }
+	m.MintAPIToken = func(child int, _ string, _ *int) int { return child + CommandCost }
+	m.RevokeAPIToken = func(child int, _ ID) int { return child + CommandCost }
+	decide := func(child int, _ ID, _ string, _ []ID) int { return child + CommandCost }
+	m.ApproveSubtasks, m.RejectSubtasks = decide, decide
 }
 
 // TranscriptRows is the most rows a transcript page of limit reads: the

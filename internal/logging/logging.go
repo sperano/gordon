@@ -64,6 +64,10 @@ func sensitive(key string) bool {
 // (an error quoting a URL or a header).
 var secretPatterns = []*regexp.Regexp{
 	regexp.MustCompile(`\b(gh[pousr]_[A-Za-z0-9]{20,}|github_pat_[A-Za-z0-9_]{20,})`),
+	// Gordon's own API tokens (internal/apitoken.Prefix), wherever they
+	// start: a word character before one (a URL-encoded "=" as in
+	// %3D, an underscore) must not hide it.
+	regexp.MustCompile(`gordon_pat_[A-Za-z0-9_-]{8,}`),
 	regexp.MustCompile(`sha256=[0-9a-fA-F]{16,}`),
 	regexp.MustCompile(`-----BEGIN [A-Z ]*PRIVATE KEY-----[\s\S]*?(-----END [A-Z ]*PRIVATE KEY-----|$)`),
 	// A credential parameter, prefixed or not (access_token, client_secret).

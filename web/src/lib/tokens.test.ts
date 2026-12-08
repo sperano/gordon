@@ -96,6 +96,8 @@ const PAIRS: [string, string, number][] = [
 	...['bg', 'surface', 'surface-sunken', 'hover'].map((bg): [string, string, number] => ['muted', bg, TEXT]),
 	['link', 'bg', TEXT],
 	['link', 'surface', TEXT],
+	// A task link in the settings page's ask lane card.
+	['link', 'surface-sunken', TEXT],
 	// A user message of a run's conversation.
 	['fg', 'info-bg', TEXT],
 	['muted', 'info-bg', TEXT],
@@ -104,6 +106,8 @@ const PAIRS: [string, string, number][] = [
 	['accent', 'surface', GRAPHIC],
 	// The board column that takes the dragged task.
 	['accent', 'surface-sunken', GRAPHIC],
+	// Why a relation is not sent, in the relation pickers' panel.
+	['danger', 'surface-sunken', TEXT],
 	['control-border', 'surface', GRAPHIC],
 	['focus', 'bg', GRAPHIC],
 	['focus', 'surface', GRAPHIC],

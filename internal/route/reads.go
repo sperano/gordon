@@ -48,11 +48,29 @@ type Reads struct {
 	// ProjectDefaults reads, for a start command, the default agent of
 	// the fresh task's project into State.DefaultAgent.
 	ProjectDefaults bool
+	// RelationCycle reads, for a set-relation that adds a parent or a
+	// blocker (RelationEdge), whether Gordon's stored relations already
+	// lead back from the other task to the task, into
+	// State.RelationCycle.
+	RelationCycle bool
+	// NewTaskDefaults reads, for a create-task, the settings of the
+	// project the command names into State.Defaults.
+	NewTaskDefaults bool
 	// Steps reads the task's post-merge steps into State.Steps (a
 	// configured task's update, a merge-close, a run-steps command), and
 	// then, when the next step waits for an ArgoCD Application
 	// (Steps.NeedsSync), whether it synced the merge commit.
 	Steps bool
+	// AgentSubtasks reads, once the task is read, its agent-created
+	// subtasks and pending wake from the store (State.AgentSubtasks),
+	// and, for a configured task's update that has approved subtasks to
+	// schedule, its subtasks and comments as for a chain.
+	AgentSubtasks bool
+	// SubtaskDefaults reads, for a create-subtasks, the settings of the
+	// fresh task's project into State.Defaults.
+	SubtaskDefaults bool
+	// Wake reads the fired wake a wake command names into State.Wake.
+	Wake bool
 }
 
 // ChainTask reports a fresh chain parent whose chain steps through its
@@ -86,7 +104,7 @@ func (r Router) Reads(ev event.Event) Reads {
 	case event.VikunjaTaskUpdated:
 		if _, ok := r.Config.Project(ev.Vikunja.Task.ProjectID); ok {
 			return Reads{Task: ev.Vikunja.Task.ID, Chain: true,
-				PushCatchUp: r.Config.PushTaskProject(ev.Vikunja.Task.ProjectID), Steps: true}
+				PushCatchUp: r.Config.PushTaskProject(ev.Vikunja.Task.ProjectID), Steps: true, AgentSubtasks: true}
 		}
 		if ev.Vikunja.Task.Done { // a blocker anywhere: its relations requeue
 			return Reads{Task: ev.Vikunja.Task.ID}
@@ -97,13 +115,16 @@ func (r Router) Reads(ev event.Event) Reads {
 			break
 		}
 		if name, ok := WordCommand(c.Body, p.Trigger); ok {
-			return commandReads(ev.Vikunja.Task.ID, name)
+			return commandReads(ev.Vikunja.Task.ID, event.Command{Name: name})
 		}
 		if isRequest(c.Body, p.Trigger, true) || r.implicitTask(ev) {
 			return Reads{Task: ev.Vikunja.Task.ID, OwnerRequest: true}
 		}
 	case event.CommandTask:
-		return commandReads(ev.Vikunja.Task.ID, ev.Command.Name)
+		return commandReads(ev.Vikunja.Task.ID, *ev.Command)
+	case event.CommandProject:
+		_, ok := r.Config.ProjectNamed(ev.Command.Project)
+		return Reads{NewTaskDefaults: ok}
 	case event.GitHubIssueComment, event.GitHubReview, event.GitHubReviewComment:
 		return r.commentReads(ev)
 	case event.GitHubCheckRun:

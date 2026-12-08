@@ -3,15 +3,27 @@
 	import CostPage from './lib/CostPage.svelte';
 	import HistoryPage from './lib/HistoryPage.svelte';
 	import InboxPage from './lib/InboxPage.svelte';
+	import NewTaskDialog from './lib/NewTaskDialog.svelte';
+	import NewProjectPage from './lib/NewProjectPage.svelte';
+	import NewTaskPanel from './lib/NewTaskPanel.svelte';
 	import ParentPage from './lib/ParentPage.svelte';
+	import SettingsPage from './lib/SettingsPage.svelte';
 	import TaskPage from './lib/TaskPage.svelte';
 	import ThemeToggle from './lib/ThemeToggle.svelte';
 	import type { Fetch } from './lib/api';
 	import { loadBoard, sendCommand } from './lib/board';
+	import { commandsApi } from './lib/commands';
 	import { loadCost } from './lib/cost';
+	import { isShortcut } from './lib/dialog';
 	import { loadInbox, type Inbox } from './lib/inbox';
+	import { newProjectApi } from './lib/newproject';
+	import { newTaskApi } from './lib/newtask';
 	import { loadParent } from './lib/parent';
+	import { relationsApi } from './lib/relations';
 	import { routeOf } from './lib/route';
+	import { settingsApi, settingsHref } from './lib/settings';
+	import { tokensApi } from './lib/apitokens';
+	import { sendDecision } from './lib/subtasks';
 	import VikunjaRedirect from './lib/VikunjaRedirect.svelte';
 	import type { OpenSource } from './lib/taskstream';
 	import { loadGordonId, loadRunEvents, loadSide, loadThread } from './lib/thread';
@@ -26,7 +38,7 @@
 		fetchFn?: Fetch;
 		/** Opens a task's event stream (an EventSource by default). */
 		openSource?: OpenSource;
-		/** A fresh idempotency key for each board drop. */
+		/** A fresh idempotency key for each board drop and each new task. */
 		newKey?: () => string;
 	}
 
@@ -55,12 +67,39 @@
 		cost: 'Cost',
 		vikunja: 'Task',
 		board: 'Board',
+		new: 'New task',
+		settings: 'Settings',
+		'new-project': 'New project',
 		'not-found': 'Not found'
 	} as const;
 	const heading = $derived(
-		route.page === 'board' ? `${route.project ?? 'All projects'} / Board` : headings[route.page]
+		route.page === 'board'
+			? `${route.project ?? 'All projects'} / Board`
+			: route.page === 'settings' && route.project !== null
+				? `${route.project} / Settings`
+				: headings[route.page]
 	);
+
+	/** The key that opens the quick-add line from any page. */
+	const NEW_TASK_KEY = 'n';
+	const tasks = $derived(newTaskApi(fetchFn));
+	const commands = $derived(commandsApi(fetchFn));
+	const settings = $derived(settingsApi(fetchFn));
+	const tokens = $derived(tokensApi(fetchFn));
+	const projects = $derived(newProjectApi(fetchFn));
+	const relations = $derived(relationsApi(fetchFn));
+	let adding = $state(false);
+
+	function keydown(e: KeyboardEvent) {
+		if (!adding && route.page !== 'new' && isShortcut(e, NEW_TASK_KEY)) {
+			e.preventDefault();
+			adding = true;
+		}
+	}
 </script>
+
+<svelte:window onkeydown={keydown} />
+
 
 <div class="shell">
 	<nav class="nav" aria-label="Gordon">
@@ -74,6 +113,17 @@
 			</li>
 			<li>
 				<a href="/board" aria-current={route.page === 'board' ? 'page' : undefined}>Board</a>
+			</li>
+			<li>
+				<a
+					href={settingsHref(null)}
+					aria-current={route.page === 'settings' || route.page === 'new-project' ? 'page' : undefined}>Settings</a
+				>
+			</li>
+			<li class="new">
+				<button type="button" class="primary" aria-keyshortcuts={NEW_TASK_KEY} onclick={() => (adding = true)}>
+					New task <kbd aria-hidden="true">{NEW_TASK_KEY}</kbd>
+				</button>
 			</li>
 		</ul>
 		<div class="nav-foot">
@@ -94,9 +144,20 @@
 					loadSide={(id) => loadSide(fetchFn, id)}
 					loadEvents={(uid, after) => loadRunEvents(fetchFn, uid, after)}
 					{openSource}
+					{commands}
+					{relations}
+					{tasks}
+					{newKey}
 				/>
 			{:else if route.page === 'graph'}
-				<ParentPage id={route.id} load={(id) => loadParent(fetchFn, id)} {now} />
+				<ParentPage
+					id={route.id}
+					load={(id) => loadParent(fetchFn, id)}
+					decide={(decision, id, key, proposals) => sendDecision(fetchFn, decision, id, key, proposals)}
+					{now}
+					{relations}
+					{newKey}
+				/>
 			{:else if route.page === 'history'}
 				<HistoryPage id={route.id} load={(id) => loadThread(fetchFn, id)} {now} />
 			{:else if route.page === 'cost'}
@@ -115,6 +176,16 @@
 					{newKey}
 					{now}
 				/>
+			{:else if route.page === 'settings'}
+				<SettingsPage project={route.project} api={settings} {tokens} {now} />
+			{:else if route.page === 'new-project'}
+				<section class="surface new-task">
+					<NewProjectPage api={projects} {newKey} />
+				</section>
+			{:else if route.page === 'new'}
+				<section class="surface new-task">
+					<NewTaskPanel api={tasks} start="form" {newKey} />
+				</section>
 			{:else}
 				<section class="surface">
 					<h2>Nothing here</h2>
@@ -124,6 +195,14 @@
 		</main>
 	</div>
 </div>
+{#if adding}
+	<NewTaskDialog
+		api={tasks}
+		project={route.page === 'board' ? route.project : null}
+		{newKey}
+		onclose={() => (adding = false)}
+	/>
+{/if}
 
 <style>
 	.shell {
@@ -162,8 +241,22 @@
 	.links a[aria-current='page'] {
 		background: var(--color-nav-current);
 	}
-	.links a:focus-visible {
+	.links a:focus-visible,
+	.new button:focus-visible {
 		outline-color: var(--color-nav-focus);
+	}
+	.new {
+		margin-top: var(--space-4);
+	}
+	.new button {
+		width: 100%;
+	}
+	.new kbd {
+		margin-left: var(--space-1);
+		font-weight: 400;
+	}
+	.new-task {
+		max-width: var(--page-narrow);
 	}
 	.name {
 		font-size: var(--font-size-xl);

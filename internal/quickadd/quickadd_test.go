@@ -1,0 +1,201 @@
+package quickadd_test
+
+import (
+	"reflect"
+	"strings"
+	"testing"
+
+	"github.com/sperano/gordon/internal/quickadd"
+)
+
+func catalog() quickadd.Catalog {
+	return quickadd.Catalog{
+		Projects: []quickadd.Project{
+			{Name: "gordon", Agent: "claude-fable", AskLane: true},
+			{Name: "courge", Agent: "codex"},
+		},
+		Agents: map[string][]string{"claude-fable": {"low", "medium", "high", "max"}, "codex": {"low", "high"},
+			"opencode": nil},
+	}
+}
+
+func chip(kind quickadd.Kind, start, end int, text, value string) quickadd.Chip {
+	return quickadd.Chip{Kind: kind, Start: start, End: end, Text: text, Value: value}
+}
+
+func bad(kind quickadd.Kind, start, end int, text, msg string) quickadd.Chip {
+	return quickadd.Chip{Kind: kind, Start: start, End: end, Text: text, Error: msg}
+}
+
+func TestParseSetsEveryField(t *testing.T) {
+	t.Parallel()
+	line := "Add retry +courge @codex *discuss *local *manual !high #12 #parent:7 #blocked-by:9 to the worker"
+	got := quickadd.Parse(line, "gordon", catalog())
+	want := quickadd.Result{
+		Title: "Add retry to the worker", Project: "courge", Agent: "codex", Mode: "discuss", Effort: "high",
+		Local: true, ManualSteps: true,
+		Relations: []quickadd.Relation{{Kind: "related", Task: 12, Chip: 6}, {Kind: "parent", Task: 7, Chip: 7},
+			{Kind: "blocked", Task: 9, Chip: 8}},
+		Chips: []quickadd.Chip{
+			chip(quickadd.KindProject, 10, 17, "+courge", "courge"),
+			chip(quickadd.KindAgent, 18, 24, "@codex", "codex"),
+			chip(quickadd.KindMode, 25, 33, "*discuss", "discuss"),
+			chip(quickadd.KindFlag, 34, 40, "*local", "local"),
+			chip(quickadd.KindFlag, 41, 48, "*manual", "manual-steps"),
+			chip(quickadd.KindEffort, 49, 54, "!high", "high"),
+			chip(quickadd.KindRelation, 55, 58, "#12", "related:12"),
+			chip(quickadd.KindRelation, 59, 68, "#parent:7", "parent:7"),
+			chip(quickadd.KindRelation, 69, 82, "#blocked-by:9", "blocked:9"),
+		},
+	}
+	if !reflect.DeepEqual(got, want) {
+		t.Fatalf("Parse(%q)\n got %+v\nwant %+v", line, got, want)
+	}
+	if !got.OK() {
+		t.Fatal("OK() = false for a line without error")
+	}
+}
+
+func TestParseTitles(t *testing.T) {
+	t.Parallel()
+	cases := map[string]string{
+		"  plain   title  ":                   "plain title",
+		`mail \@bob about \*args and \#1`:     "mail @bob about *args and #1",
+		`\+1 for \!important`:                 "+1 for !important",
+		`say "@home" and "*do" twice`:         "say @home and *do twice",
+		`keep "these quotes" as typed`:        `keep "these quotes" as typed`,
+		`nothing in "a quote @codex *do" is`:  `nothing in "a quote @codex *do" is`,
+		`an open "@quote stays text`:          `an open "@quote stays text`,
+		"a * b, C++, me@example.com, wow! #":  "a * b, C++, me@example.com, wow! #",
+		"sigils alone @ * ! + # and ** !! @@": "sigils alone @ * ! + # and ** !! @@",
+		`a \ backslash and \\@x and \n`:       `a \ backslash and \\@x and \n`,
+		"tabs\tand other blanks":              "tabs and other blanks",
+		`an "" empty quote`:                   `an "" empty quote`,
+		`mid"quote @x`:                        `mid"quote`,
+		"keep \"a  \t b\" one":                `keep "a b" one`,
+		"say \"@x \t\t y\"":                   "say @x y",
+	}
+	for line, title := range cases {
+		got := quickadd.Parse(line, "gordon", catalog())
+		if got.Title != title {
+			t.Errorf("Parse(%q).Title = %q, want %q", line, got.Title, title)
+		}
+		if line != `mid"quote @x` && len(got.Chips) != 0 {
+			t.Errorf("Parse(%q) has chips %+v, want none", line, got.Chips)
+		}
+	}
+}
+
+func TestParseFlagsUnknownValues(t *testing.T) {
+	t.Parallel()
+	cases := map[string]quickadd.Chip{
+		"t *dooo":           bad(quickadd.KindMode, 2, 7, "*dooo", `no mode or flag "dooo"`),
+		"t @nobody":         bad(quickadd.KindAgent, 2, 9, "@nobody", `no agent "nobody"`),
+		"t +nowhere":        bad(quickadd.KindProject, 2, 10, "+nowhere", `no project "nowhere"`),
+		"t !extreme":        bad(quickadd.KindEffort, 2, 10, "!extreme", "agent claude-fable takes low, medium, high, max"),
+		"t @codex !max":     bad(quickadd.KindEffort, 9, 13, "!max", "agent codex takes low, high"),
+		"t !max +courge":    bad(quickadd.KindEffort, 2, 6, "!max", "agent codex takes low, high"),
+		"t @opencode !lo":   bad(quickadd.KindEffort, 12, 15, "!lo", "agent opencode takes no effort"),
+		"t *ops":            bad(quickadd.KindMode, 2, 6, "*ops", "a task runs in mode ops only when its owner created it in Vikunja"),
+		"t *ask +courge":    bad(quickadd.KindMode, 2, 6, "*ask", "project courge has no ask lane"),
+		"t #ingest":         bad(quickadd.KindRelation, 2, 9, "#ingest", "pick a task: #<id>, #parent:<id>, #blocked:<id> or #related:<id>"),
+		"t #child:4":        bad(quickadd.KindRelation, 2, 10, "#child:4", "pick a task: #<id>, #parent:<id>, #blocked:<id> or #related:<id>"),
+		"t #0":              bad(quickadd.KindRelation, 2, 4, "#0", "pick a task: #<id>, #parent:<id>, #blocked:<id> or #related:<id>"),
+		"t *do *discuss":    bad(quickadd.KindMode, 6, 14, "*discuss", "the mode is already do"),
+		"t @codex @codex":   bad(quickadd.KindAgent, 9, 15, "@codex", "the agent is already codex"),
+		"t !low !high":      bad(quickadd.KindEffort, 7, 12, "!high", "the effort is already low"),
+		"t #4 #parent:4":    bad(quickadd.KindRelation, 5, 14, "#parent:4", "task #4 is already related"),
+		"t +gordon +courge": bad(quickadd.KindProject, 10, 17, "+courge", "the project is already gordon"),
+	}
+	for line, want := range cases {
+		got := quickadd.Parse(line, "gordon", catalog())
+		if got.OK() {
+			t.Errorf("Parse(%q).OK() = true, want a flagged chip", line)
+		}
+		if got.Title != "t" {
+			t.Errorf("Parse(%q).Title = %q: a flagged token is never title text", line, got.Title)
+		}
+		var flagged []quickadd.Chip
+		for _, c := range got.Chips {
+			if c.Error != "" {
+				flagged = append(flagged, c)
+			}
+		}
+		if !reflect.DeepEqual(flagged, []quickadd.Chip{want}) {
+			t.Errorf("Parse(%q) flagged %+v, want %+v", line, flagged, want)
+		}
+	}
+}
+
+func TestParseFlaggedTokenSetsNothing(t *testing.T) {
+	t.Parallel()
+	got := quickadd.Parse("t !extreme *ask +courge #x", "", catalog())
+	if got.Effort != "" || got.Mode != "" || len(got.Relations) != 0 {
+		t.Fatalf("flagged tokens set fields: %+v", got)
+	}
+}
+
+func TestParseIsCaseInsensitive(t *testing.T) {
+	t.Parallel()
+	got := quickadd.Parse("t +GORDON @Claude-Fable *ASK !High #Parent:3", "", catalog())
+	if !got.OK() || got.Project != "gordon" || got.Agent != "claude-fable" || got.Mode != "ask" || got.Effort != "high" ||
+		!reflect.DeepEqual(got.Relations, []quickadd.Relation{{Kind: "parent", Task: 3, Chip: 4}}) {
+		t.Fatalf("Parse = %+v", got)
+	}
+}
+
+func TestParseProblems(t *testing.T) {
+	t.Parallel()
+	cases := []struct {
+		line, project string
+		want          []string
+	}{
+		{"a title", "", []string{"name a project: +project"}},
+		{"a title", "retired", []string{"name a project: +project"}},
+		{"a title +nowhere", "", nil}, // the chip says it
+		{"@codex *do", "gordon", []string{"the title is empty"}},
+		{"", "", []string{"name a project: +project", "the title is empty"}},
+		{strings.Repeat("é", 126), "gordon", []string{"the title is over 250 bytes"}},
+		{strings.Repeat("x", quickadd.MaxLineBytes+1), "gordon",
+			[]string{"the line must be valid text of at most 2048 bytes"}},
+		{"bad \xff text", "gordon", []string{"the line must be valid text of at most 2048 bytes"}},
+	}
+	for _, c := range cases {
+		got := quickadd.Parse(c.line, c.project, catalog())
+		if !reflect.DeepEqual(got.Problems, c.want) {
+			t.Errorf("Parse(%.20q, %q).Problems = %q, want %q", c.line, c.project, got.Problems, c.want)
+		}
+		if got.OK() {
+			t.Errorf("Parse(%.20q, %q).OK() = true", c.line, c.project)
+		}
+	}
+}
+
+func TestParseCountsUTF16Units(t *testing.T) {
+	t.Parallel()
+	// "é" is one unit, "😀" two: the chip's bounds index a JavaScript string.
+	got := quickadd.Parse("é😀 @codex 😀", "gordon", catalog())
+	want := []quickadd.Chip{chip(quickadd.KindAgent, 4, 10, "@codex", "codex")}
+	if !reflect.DeepEqual(got.Chips, want) || got.Title != "é😀 😀" {
+		t.Fatalf("Parse = %+v, want chips %+v", got, want)
+	}
+}
+
+func TestParseEffortWithoutAnAgentTakesAnyAgents(t *testing.T) {
+	t.Parallel()
+	got := quickadd.Parse("t !max", "", catalog())
+	if got.Effort != "max" || got.Chips[0].Error != "" {
+		t.Fatalf("Parse = %+v, want effort max unflagged", got)
+	}
+	got = quickadd.Parse("t !never", "", catalog())
+	if got.Chips[0].Error != `no effort "never"` {
+		t.Fatalf("Parse = %+v", got)
+	}
+}
+
+func TestRelationValue(t *testing.T) {
+	t.Parallel()
+	if got := quickadd.RelationValue(quickadd.RelationBlockedBy, 42); got != "blocked:42" {
+		t.Fatalf("RelationValue = %q", got)
+	}
+}

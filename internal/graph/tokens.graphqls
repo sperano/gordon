@@ -1,0 +1,58 @@
+# API tokens (nextgen Gordon M6.3): what native clients authenticate with
+# on the web mode's token listener (GORDON_API_LISTEN_ADDR). A token acts as
+# the owner on this whole API but for the fields marked @forwardAuthOnly:
+# managing tokens is the forward-authenticated browser's alone, so a leaked
+# token cannot mint its successors or revoke the owner's others.
+
+"Refused to a caller authenticated by an API token: only the forward-auth listener (the web app) may call it."
+directive @forwardAuthOnly on FIELD_DEFINITION
+
+extend type Query {
+  "The owner's API tokens (every live one, then the newest ended ones) and whether minting is on."
+  apiTokens: ApiTokens! @forwardAuthOnly
+}
+
+extend type Mutation {
+  """
+  Mints an API token named name (a device or client label, 1 to 100
+  bytes, unique among the owner's live tokens) that expires after
+  expiresInDays (null: defaultExpiryDays; 1 to maxExpiryDays). The answer
+  is the only time the token is shown: Gordon keeps only its digest.
+  Refused while the deployment serves no token listener.
+  """
+  mintApiToken(name: String!, expiresInDays: Int): MintedApiToken! @forwardAuthOnly
+  "Revokes an API token at once: its next request is refused, and an event stream it opened ends within a poll. Revoking a revoked token changes nothing."
+  revokeApiToken(id: ID!): ApiToken! @forwardAuthOnly
+}
+
+"The token settings section: the owner's tokens and the minting bounds."
+type ApiTokens {
+  "Whether the deployment serves the token listener: without it no token is minted, and none authenticates."
+  enabled: Boolean!
+  "Why minting is refused, while enabled is false."
+  disabledReason: String
+  defaultExpiryDays: Int!
+  maxExpiryDays: Int!
+  "What every token starts with: search for it to find a leaked one."
+  prefix: String!
+  "The owner's tokens: every live one (neither revoked nor expired) first, then at most 100 revoked or expired ones; each part newest first."
+  tokens: [ApiToken!]!
+}
+
+"An API token as stored: never the token itself."
+type ApiToken {
+  id: ID!
+  name: String!
+  createdAt: Time!
+  expiresAt: Time!
+  "When a request last used it, to within a few minutes; null when never."
+  lastUsedAt: Time
+  "Null while the token holds."
+  revokedAt: Time
+}
+
+"A token just minted: secret is shown this once."
+type MintedApiToken {
+  token: ApiToken!
+  secret: String!
+}

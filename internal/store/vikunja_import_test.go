@@ -221,13 +221,13 @@ const (
 
 // TestVikunjaImportMigrationFollowsPullRequestFiles: the import's
 // migration is v2 0013, after 0012_pull_request_files; a database at 0012
-// applies it alone, keeps its rows (a task not archived, an entry not
+// applies it and the rest of the v2 track, keeps its rows (a task not archived, an entry not
 // historical, a pull request's files), and the import then runs on it.
 func TestVikunjaImportMigrationFollowsPullRequestFiles(t *testing.T) {
 	names := store.MigrationNamesV2()
-	if len(names) != vikunjaImportVersion || names[pullRequestFilesVersion-1] != "0012_pull_request_files.sql" ||
+	if len(names) < vikunjaImportVersion || names[pullRequestFilesVersion-1] != "0012_pull_request_files.sql" ||
 		names[vikunjaImportVersion-1] != "0013_vikunja_import.sql" {
-		t.Fatalf("v2 migrations %v, want 0012_pull_request_files then 0013_vikunja_import last", names)
+		t.Fatalf("v2 migrations %v, want 0012_pull_request_files then 0013_vikunja_import", names)
 	}
 	dbURL := storetest.Database(t)
 	s, err := store.Open(ctx, dbURL)
@@ -245,8 +245,8 @@ func TestVikunjaImportMigrationFollowsPullRequestFiles(t *testing.T) {
 	storetest.Exec(t, dbURL, `INSERT INTO pull_request_files (repository, number, vikunja_id, files)
 		VALUES ('sperano/gordon', 7, $1, '{a.go}')`, int64(importParent))
 	latest := store.LatestVersions()
-	if n, err := s.Migrate(ctx); n != 1 || err != nil {
-		t.Fatalf("Migrate = %d, %v; want 0013 alone", n, err)
+	if n, err := s.Migrate(ctx); n != latest.V2-pullRequestFilesVersion || err != nil {
+		t.Fatalf("Migrate = %d, %v; want the %d v2 migrations after 0012", n, err, latest.V2-pullRequestFilesVersion)
 	}
 	if v, err := s.SchemaVersions(ctx); v != latest || err != nil {
 		t.Fatalf("SchemaVersions = %+v, %v; want %+v", v, err, latest)

@@ -75,16 +75,21 @@ func slotUse(ctx context.Context, q querier, project string) (SlotUse, error) {
 	return u, err
 }
 
-// WaitingParents are the chain parents of a project that may wait for a
-// slot, at most limit, by Vikunja id: under way (running or queued) with
-// a subtask not started yet (backlog). Requeuing one that waits for
-// nothing decides nothing new.
+// WaitingParents are the parents of a project that may wait for a slot,
+// at most limit, by Vikunja id: a chain parent under way (running or
+// queued) with a subtask not started yet (backlog), or an open parent
+// with an approved agent subtask in the backlog. Requeuing one that
+// waits for nothing decides nothing new.
 func (s *Store) WaitingParents(ctx context.Context, project string, limit int) ([]int64, error) {
-	rows, err := s.pool.Query(ctx, `SELECT DISTINCT p.vikunja_id FROM tasks p
+	rows, err := s.pool.Query(ctx, `SELECT vikunja_id FROM (SELECT p.vikunja_id FROM tasks p
 		JOIN task_relations r ON r.other_id = p.id AND r.kind = 'parent'
 		JOIN tasks c ON c.id = r.task_id
 		WHERE p.project = $1 AND p.status IN ('running', 'queued') AND c.status = 'backlog'
-		ORDER BY p.vikunja_id LIMIT $2`, project, limit)
+		UNION SELECT a.parent FROM agent_subtasks a
+		JOIN tasks p ON p.vikunja_id = a.parent JOIN tasks c ON c.vikunja_id = a.subtask
+		WHERE p.project = $1 AND p.status NOT IN ('done', 'wont_do') AND a.state = 'approved'
+			AND c.status = 'backlog') w
+		ORDER BY vikunja_id LIMIT $2`, project, limit)
 	if err != nil {
 		return nil, err
 	}
@@ -98,11 +103,18 @@ func (s *Store) WaitingParents(ctx context.Context, project string, limit int) (
 // chain starts no more subtasks than its project has free slots, the
 // rest waiting for one (route.NodeWaitingSlot) in the schedule's order.
 // A start command is decided after the lock is released, so the pending
-// starts count until then.
+// starts count until then. An agent's subtask the owner has not approved
+// is never started (refuseProposalStarts).
 func admitStarts(ctx context.Context, tx pgx.Tx, dec *route.Decision) error {
 	for i := range dec.Families {
 		fd := &dec.Families[i]
-		if fd.Schedule == nil || fd.Family != run.VikunjaChain || len(fd.Starts) == 0 {
+		if fd.Schedule == nil || !scheduled(fd.Family) || len(fd.Starts) == 0 {
+			continue
+		}
+		if err := refuseProposalStarts(ctx, tx, fd); err != nil {
+			return err
+		}
+		if len(fd.Starts) == 0 {
 			continue
 		}
 		if _, err := tx.Exec(ctx, schedulerLock, fd.Schedule.Project); err != nil {
@@ -111,6 +123,17 @@ func admitStarts(ctx context.Context, tx pgx.Tx, dec *route.Decision) error {
 		busy, err := busyTasks(ctx, tx, startIDs(fd))
 		if err != nil {
 			return err
+		}
+		if !fd.Schedule.Parallel && fd.Family == run.VikunjaSubtasks {
+			// One agent subtask at a time: none starts while another is
+			// starting or running.
+			if busy, err = busyTasks(ctx, tx, nodeIDs(fd.Schedule)); err != nil {
+				return err
+			}
+			if len(busy) > 0 {
+				waitTurn(fd)
+				continue
+			}
 		}
 		free := unbounded
 		if fd.Schedule.Parallel {
@@ -123,6 +146,31 @@ func admitStarts(ctx context.Context, tx pgx.Tx, dec *route.Decision) error {
 		admit(fd, busy, free)
 	}
 	return nil
+}
+
+// scheduled reports a family whose starts the scheduler admits: a
+// chain's, and an agent's subtasks'.
+func scheduled(f run.Family) bool { return f == run.VikunjaChain || f == run.VikunjaSubtasks }
+
+// nodeIDs are the schedule's subtasks.
+func nodeIDs(s *route.Schedule) []int64 {
+	out := make([]int64, len(s.Nodes))
+	for i, n := range s.Nodes {
+		out[i] = n.TaskID
+	}
+	return out
+}
+
+// waitTurn holds every start of a sequential schedule whose other
+// subtask is under way.
+func waitTurn(fd *route.FamilyDecision) {
+	for _, s := range fd.Starts {
+		setNode(fd.Schedule, s.TaskID, route.NodeWaitingTurn)
+	}
+	fd.Starts = nil
+	if fd.Reason == "" {
+		fd.Reason = route.ReasonChainWaiting
+	}
 }
 
 // unbounded is a free slot count without a limit.

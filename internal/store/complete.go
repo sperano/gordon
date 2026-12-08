@@ -70,7 +70,7 @@ type Completed struct {
 func (s *Store) CompleteWith(ctx context.Context, l Lease, dec route.Decision, t Transcript) (Completed, error) {
 	var transcriptErr error
 	err := pgx.BeginFunc(ctx, s.pool, func(tx pgx.Tx) error {
-		kind, requestKey, err := finishItem(ctx, tx, l)
+		kind, requestKey, err := finishItem(ctx, tx, l, t.Verdict)
 		if err != nil {
 			return err
 		}
@@ -86,6 +86,15 @@ func (s *Store) CompleteWith(ctx context.Context, l Lease, dec route.Decision, t
 		// The scheduler admits a chain's starts first: its schedule is
 		// recorded with the decision as admitted.
 		if err := admitStarts(ctx, tx, &dec); err != nil {
+			return err
+		}
+		// Before the status: a refused start run drops its running.
+		if err := refuseUnapprovedRuns(ctx, tx, &dec); err != nil {
+			return err
+		}
+		// The subtask writes go before the status: they may refuse the
+		// decision, or change its status (decideProposals).
+		if err := recordSubtasks(ctx, tx, &dec); err != nil {
 			return err
 		}
 		// The status goes before the transcript: the task row is locked
@@ -132,6 +141,10 @@ func (s *Store) CompleteWith(ctx context.Context, l Lease, dec route.Decision, t
 		if err := recordDoing(ctx, tx, dec.Doing); err != nil {
 			return err
 		}
+		// A run recorded may settle an agent's subtask (one that ran).
+		if err := fireWakesOf(ctx, tx, runTasks(dec)); err != nil {
+			return err
+		}
 		if claims { // this row holds the request: record its final outcome
 			if _, err := tx.Exec(ctx, `UPDATE requests SET outcome = $2, executed = $3 WHERE request_key = $1`,
 				requestKey, string(dec.Outcome), executed); err != nil {
@@ -148,13 +161,14 @@ func (s *Store) CompleteWith(ctx context.Context, l Lease, dec route.Decision, t
 	return Completed{Decision: dec, TranscriptErr: transcriptErr}, err
 }
 
-// finishItem marks the leased row done; ErrLeaseLost when the lease is
-// no longer this worker's.
-func finishItem(ctx context.Context, tx pgx.Tx, l Lease) (kind, requestKey string, err error) {
-	err = tx.QueryRow(ctx, `UPDATE inbox SET state = 'done', finished_at = now(), last_error = '',
+// finishItem marks the leased row done, its last error the command's
+// verdict (Transcript.Verdict, "" for none); ErrLeaseLost when the lease
+// is no longer this worker's.
+func finishItem(ctx context.Context, tx pgx.Tx, l Lease, verdict string) (kind, requestKey string, err error) {
+	err = tx.QueryRow(ctx, `UPDATE inbox SET state = 'done', finished_at = now(), last_error = $3,
 			lease_token = NULL, lease_owner = NULL, lease_until = NULL
 		WHERE id = $1 AND lease_token = $2::uuid AND state = 'pending'
-		RETURNING kind, request_key`, l.ID, l.Token).Scan(&kind, &requestKey)
+		RETURNING kind, request_key`, l.ID, l.Token, verdict).Scan(&kind, &requestKey)
 	if errors.Is(err, pgx.ErrNoRows) {
 		return "", "", ErrLeaseLost
 	}
@@ -203,7 +217,7 @@ func handledElsewhere(dec route.Decision) route.Decision {
 		families[i] = fd
 	}
 	dec.Families, dec.Outcome, dec.Reason = families, route.Duplicate, route.ReasonRequestHandled
-	dec.StatusChange = nil
+	dec.StatusChange, dec.Subtasks = nil, nil
 	return dec
 }
 

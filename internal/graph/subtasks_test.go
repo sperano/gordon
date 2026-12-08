@@ -1,0 +1,104 @@
+package graph_test
+
+import (
+	"reflect"
+	"testing"
+
+	"github.com/sperano/gordon/internal/event"
+	"github.com/sperano/gordon/internal/graph/graphtest"
+	"github.com/sperano/gordon/internal/route"
+	"github.com/sperano/gordon/internal/store"
+)
+
+// subtaskStore holds task 1 (Vikunja 1001) whose agent created a done
+// discuss subtask (task 2), a do subtask waiting for the owner's go
+// (task 3, behind the first) and a do proposal not created yet, and
+// waits for the first two.
+func subtaskStore() *graphtest.Store {
+	s := &graphtest.Store{Views: []store.TaskView{view(1, store.StatusRunning, 0), view(2, store.StatusDone, 0),
+		view(3, store.StatusBacklog, 0)}}
+	for id := int64(2); id <= 3; id++ {
+		s.Relations = append(s.Relations, store.TaskRelation{Task: id, Kind: store.RelationParent, Other: 1})
+	}
+	s.Subtasks = map[int64]route.AgentSubtasks{1001: {
+		Items: []route.AgentSubtask{
+			{ID: 7, Title: "Ask", Mode: "discuss", State: route.ProposalApproved, Subtask: 1002, TaskID: 2,
+				Status: route.StatusDone, Ran: true},
+			{ID: 8, Title: "Do", Mode: "do", State: route.ProposalProposed, Subtask: 1003, TaskID: 3,
+				Status: route.StatusBacklog, BlockedBy: []int64{7}},
+			{ID: 9, Title: "Later", Mode: "do", State: route.ProposalProposed},
+		},
+		Wake: &route.PendingWake{ID: 4, Members: []int64{7, 8}},
+	}}
+	return s
+}
+
+// TestAgentSubtasksOnTheParent: the parent's page reads its agent's
+// subtasks, their state and outcome, and the pending wake.
+func TestAgentSubtasksOnTheParent(t *testing.T) {
+	wantData(t, run(t, subtaskStore(), `{ task(id: 1) { agentSubtasks {
+		proposals { id title mode state task blockedBy outcome } wake { id members } } proposalState } }`),
+		`{"task":{"agentSubtasks":{"proposals":[
+		{"id":"7","title":"Ask","mode":"DISCUSS","state":"APPROVED","task":"2","blockedBy":[],"outcome":"done"},
+		{"id":"8","title":"Do","mode":"DO","state":"PROPOSED","task":"3","blockedBy":["7"],"outcome":null},
+		{"id":"9","title":"Later","mode":"DO","state":"PROPOSED","task":null,"blockedBy":[],"outcome":null}],
+		"wake":{"id":"4","members":["7","8"]}},"proposalState":null}}`)
+}
+
+// TestFailedSubtaskOnTheParent: a subtask that could not be created
+// shows FAILED, its outcome not_created and why.
+func TestFailedSubtaskOnTheParent(t *testing.T) {
+	s := subtaskStore()
+	have := s.Subtasks[1001]
+	have.Items = []route.AgentSubtask{{ID: 9, Title: "Later", Mode: "do", State: route.ProposalFailed,
+		Failure: "vikunja answered 500"}}
+	s.Subtasks[1001] = have
+	wantData(t, run(t, s, `{ task(id: 1) { agentSubtasks { proposals { id state task outcome failure } } } }`),
+		`{"task":{"agentSubtasks":{"proposals":[
+		{"id":"9","state":"FAILED","task":null,"outcome":"not_created","failure":"vikunja answered 500"}]}}}`)
+}
+
+// TestProposedChildCard: a child shows its proposal's state, on its own
+// page and as its node on the parent's graph.
+func TestProposedChildCard(t *testing.T) {
+	s := subtaskStore()
+	wantData(t, run(t, s, `{ task(id: 3) { proposalState } }`), `{"task":{"proposalState":"PROPOSED"}}`)
+	wantData(t, run(t, s, `{ taskGraph(id: 1) { schedule { nodes { task state } } } }`),
+		`{"taskGraph":{"schedule":{"nodes":[{"task":"2","state":"FINISHED"},{"task":"3","state":"PROPOSED"}]}}}`)
+}
+
+// TestDecideSubtasksStoresTheOwnersCommand: approveSubtasks and
+// rejectSubtasks store the owner's web command on the proposals it names.
+func TestDecideSubtasksStoresTheOwnersCommand(t *testing.T) {
+	s := subtaskStore()
+	wantData(t, run(t, s, `mutation { a: approveSubtasks(id: 1, key: "go", proposals: [7]) { command duplicate }
+		r: rejectSubtasks(id: 1, key: "no", proposals: [8, "9"]) { command } }`),
+		`{"a":{"command":"approve-subtasks","duplicate":false},"r":{"command":"reject-subtasks"}}`)
+	want := []event.Command{{Key: "web-go", Task: 1001, Name: event.CommandApproveSubtasks, Proposals: []int64{7}},
+		{Key: "web-no", Task: 1001, Name: event.CommandRejectSubtasks, Proposals: []int64{8, 9}}}
+	if !reflect.DeepEqual(s.Commands, want) {
+		t.Fatalf("commands %+v, want %+v", s.Commands, want)
+	}
+}
+
+// TestDecideSubtasksRefusesBadProposals: a proposal id the command
+// refuses, an empty list or none at all (the web app names the
+// proposals the owner saw: only the one-word comment decides them all)
+// stores nothing.
+func TestDecideSubtasksRefusesBadProposals(t *testing.T) {
+	for _, c := range []struct{ query, want string }{
+		{`mutation { approveSubtasks(id: 1, key: "go", proposals: [0]) { command } }`, "an id must be a positive integer"},
+		{`mutation { approveSubtasks(id: 1, key: "go", proposals: []) { command } }`,
+			"bad command: approve-subtasks names the proposals it decides"},
+		{`mutation { rejectSubtasks(id: 1, key: "no", proposals: []) { command } }`,
+			"bad command: reject-subtasks names the proposals it decides"},
+		{`mutation { approveSubtasks(id: 1, key: "go") { command } }`,
+			`Field "approveSubtasks" argument "proposals" of type "[ID!]!" is required, but it was not provided.`},
+	} {
+		s := subtaskStore()
+		a := run(t, s, c.query)
+		if got := a.messages(); len(got) != 1 || got[0] != c.want || len(s.Commands) != 0 {
+			t.Errorf("%s: errors %q, commands %+v; want [%q], nothing stored", c.query, got, s.Commands, c.want)
+		}
+	}
+}

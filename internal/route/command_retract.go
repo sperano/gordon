@@ -16,8 +16,22 @@ const ReasonNothingQueued = "nothing-queued"
 // starts: the ones a retract takes back.
 var followUpFamilies = []run.Family{run.VikunjaFollowUp, run.VikunjaFollowUpAnswer, run.VikunjaFollowUpDiscuss}
 
+// retracts reports whether retract c takes back the queued follow-up rec:
+// the one answering the Vikunja comment or the Gordon message it names,
+// every one when it names neither.
+func retracts(c event.Command, rec RunRecord) bool {
+	switch {
+	case c.Comment != 0:
+		return rec.Comment == c.Comment
+	case c.Message != 0:
+		return rec.Message == c.Message
+	}
+	return true
+}
+
 // cmdRetract is a retract: the task's queued follow-ups (those of
-// c.Comment only, when it names one) taken back before they start. The
+// c.Comment or c.Message only, when it names one) taken back before they
+// start. The
 // ledger's view may be stale, so the retraction re-checks each run under
 // the admission lock and leaves one that started meanwhile; the
 // retraction, not the router, moves the task's status once it is left
@@ -25,7 +39,7 @@ var followUpFamilies = []run.Family{run.VikunjaFollowUp, run.VikunjaFollowUpAnsw
 func (r Router) cmdRetract(fd *FamilyDecision, t event.Task, c event.Command, led Ledger) {
 	var queued []string
 	for _, rec := range led.TaskRuns(t.ID, followUpFamilies) {
-		if rec.Active && !rec.Exists && (c.Comment == 0 || rec.Comment == c.Comment) {
+		if rec.Active && !rec.Exists && retracts(c, rec) {
 			queued = append(queued, rec.Name)
 		}
 	}

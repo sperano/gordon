@@ -1,0 +1,123 @@
+// An agent's subtasks on its parent's page: the proposals waiting for the
+// owner's go, what happened to each subtask, the wake the agent waits for,
+// and the go or no-go the owner sends (approveSubtasks, rejectSubtasks).
+import { graphql, type Fetch } from './api';
+import type { TaskMode } from './inbox';
+
+export const AGENT_SUBTASKS_FIELDS = `agentSubtasks {
+    proposals { id title mode state task blockedBy outcome failure }
+    wake { id members }
+  }`;
+
+export const APPROVE_MUTATION = `mutation Approve($id: ID!, $key: String!, $proposals: [ID!]!) {
+  approveSubtasks(id: $id, key: $key, proposals: $proposals) { task command duplicate }
+}`;
+
+export const REJECT_MUTATION = `mutation Reject($id: ID!, $key: String!, $proposals: [ID!]!) {
+  rejectSubtasks(id: $id, key: $key, proposals: $proposals) { task command duplicate }
+}`;
+
+/** A proposal's state: PROPOSED waits for the owner's go; FAILED could
+ * not be created. */
+export type ProposalState = 'PROPOSED' | 'APPROVED' | 'REJECTED' | 'FAILED';
+
+export interface SubtaskProposal {
+	id: string;
+	title: string;
+	mode: TaskMode;
+	state: ProposalState;
+	/** The created task, null until the worker created it. */
+	task: string | null;
+	/** The proposals of the same parent it waits for. */
+	blockedBy: string[];
+	/** What happened to it once settled, null while not. */
+	outcome: string | null;
+	/** Why a FAILED one could not be created. */
+	failure?: string | null;
+}
+
+export interface PendingWake {
+	id: string;
+	/** The proposals it waits for. */
+	members: string[];
+}
+
+export interface AgentSubtasks {
+	proposals: SubtaskProposal[];
+	wake: PendingWake | null;
+}
+
+/** The owner's go (approve) or no-go. */
+export type Decision = 'approve' | 'reject';
+
+export interface DecisionReceipt {
+	task: string;
+	command: string;
+	duplicate: boolean;
+}
+
+/** Sends the owner's decision on task id's proposals, the ones the owner
+ * saw (at least one: the API refuses an empty list), under the
+ * idempotency key. */
+export async function sendDecision(
+	fetchFn: Fetch,
+	decision: Decision,
+	id: string,
+	key: string,
+	proposals: string[]
+): Promise<DecisionReceipt> {
+	if (proposals.length === 0) {
+		throw new Error('no proposal to decide');
+	}
+	const vars = { id, key, proposals };
+	if (decision === 'approve') {
+		return (await graphql<{ approveSubtasks: DecisionReceipt }>(fetchFn, APPROVE_MUTATION, vars)).approveSubtasks;
+	}
+	return (await graphql<{ rejectSubtasks: DecisionReceipt }>(fetchFn, REJECT_MUTATION, vars)).rejectSubtasks;
+}
+
+/** The proposals still waiting for the owner's go. */
+export function waiting(a: AgentSubtasks | null | undefined): SubtaskProposal[] {
+	return a?.proposals.filter((p) => p.state === 'PROPOSED') ?? [];
+}
+
+/** An approved proposal whose task is not created yet: the owner's no-go
+ * still stops it. */
+export function rejectable(p: SubtaskProposal): boolean {
+	return p.state === 'APPROVED' && p.task === null;
+}
+
+const STATE_LABELS: Record<ProposalState, string> = {
+	PROPOSED: 'Waits for your go',
+	APPROVED: 'Approved',
+	REJECTED: 'Rejected',
+	FAILED: 'Could not be created'
+};
+
+/** A proposal's line: what happened to it, else its state; why, for
+ * one that could not be created. */
+export function proposalStatus(p: SubtaskProposal): string {
+	const line = p.outcome ? p.outcome.replaceAll('_', ' ') : STATE_LABELS[p.state];
+	return p.failure ? `${line}: ${p.failure}` : line;
+}
+
+/** The pending wake's line: what the agent waits for; null for none. */
+export function wakeText(a: AgentSubtasks | null | undefined): string | null {
+	if (!a?.wake) {
+		return null;
+	}
+	const titles = new Map(a.proposals.map((p) => [p.id, p.title]));
+	const open = a.wake.members.filter((m) => !a.proposals.find((p) => p.id === m)?.outcome);
+	const names = open.map((m) => `“${titles.get(m) ?? m}”`);
+	if (names.length === 0) {
+		return 'The agent is woken now: every subtask it waits for is settled.';
+	}
+	return `The agent waits for ${names.join(', ')}: its next run starts once they are settled.`;
+}
+
+/** What the page says once a decision is stored. */
+export function decisionMessage(decision: Decision, count: number, duplicate: boolean): string {
+	const what = count === 0 ? 'every proposal' : count === 1 ? '1 proposal' : `${count} proposals`;
+	const verb = decision === 'approve' ? 'Go' : 'No-go';
+	return duplicate ? `${verb} for ${what} was already sent.` : `${verb} for ${what} sent.`;
+}

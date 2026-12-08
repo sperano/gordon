@@ -73,6 +73,10 @@ type Decision struct {
 	// of its pull request; the store writes it in the decision's
 	// transaction.
 	BindSteps *StepBinding `json:"bind_steps,omitempty"`
+	// Subtasks are an agent-created subtask command's writes (its
+	// proposals, its wake, the owner's go or no-go); the store writes
+	// them in the decision's transaction.
+	Subtasks *SubtaskWrites `json:"subtasks,omitempty"`
 }
 
 // DoingMark is a task's Doing state: Entry counts its card's entries into
@@ -173,12 +177,28 @@ type State struct {
 	// settings, read only for a start command (Reads.ProjectDefaults);
 	// "" when unread or unset.
 	DefaultAgent string `json:"default_agent,omitempty"`
+	// RelationCycle is whether the relation a set-relation adds would
+	// close a cycle through Gordon's stored relations
+	// (Reads.RelationCycle); nil when unread.
+	RelationCycle *bool `json:"relation_cycle,omitempty"`
+	// Defaults are the settings of a create-task's project, read only
+	// for one (Reads.NewTaskDefaults): nil when unread, empty for a
+	// project without settings.
+	Defaults *ProjectDefaults `json:"defaults,omitempty"`
 	// Steps are the task's post-merge steps, read for a configured
 	// task's update, a merge-close and a run-steps command; nil unread.
 	Steps *Steps `json:"steps,omitempty"`
 	// Synced is whether the ArgoCD Application the next step waits for
 	// (Steps.NeedsSync) has synced its merge commit; nil when unread.
 	Synced *bool `json:"synced,omitempty"`
+	// AgentSubtasks are the task's agent-created subtasks, its pending
+	// wake and whether it is itself one, read from the store for a
+	// configured task's update and the subtask commands
+	// (Reads.AgentSubtasks); nil unread.
+	AgentSubtasks *AgentSubtasks `json:"agent_subtasks,omitempty"`
+	// Wake is the fired wake a wake command runs (Reads.Wake); nil
+	// unread or when the store holds no such fired wake of the task.
+	Wake *FiredWake `json:"wake,omitempty"`
 }
 
 // PRHistory is what the review-round caps count rounds from.
@@ -200,6 +220,9 @@ type RunRecord struct {
 	// Comment is the owner's request a follow-up answers (0 for any
 	// other run).
 	Comment int64 `json:"comment,omitempty"`
+	// Message is the Gordon-owned message a follow-up answers in place
+	// of a comment (0 for any other run).
+	Message int64 `json:"message,omitempty"`
 	// Workspace and PR locate a PR follow-up run on its pull request.
 	Workspace string `json:"workspace,omitempty"`
 	PR        int    `json:"pr,omitempty"`

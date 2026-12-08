@@ -10,6 +10,68 @@ import (
 	"time"
 )
 
+// The subtasks an agent created on its task: a DISCUSS subtask is approved
+// as it is created, a DO subtask is PROPOSED until the owner's
+// approveSubtasks or rejectSubtasks.
+type AgentSubtasks struct {
+	// Every subtask, in creation order.
+	Proposals []SubtaskProposal `json:"proposals"`
+	// The wake the agent waits for; null when none is pending.
+	Wake *PendingWake `json:"wake,omitempty"`
+}
+
+// An API token as stored: never the token itself.
+type APIToken struct {
+	ID        ID        `json:"id"`
+	Name      string    `json:"name"`
+	CreatedAt time.Time `json:"createdAt"`
+	ExpiresAt time.Time `json:"expiresAt"`
+	// When a request last used it, to within a few minutes; null when never.
+	LastUsedAt *time.Time `json:"lastUsedAt,omitempty"`
+	// Null while the token holds.
+	RevokedAt *time.Time `json:"revokedAt,omitempty"`
+}
+
+// The token settings section: the owner's tokens and the minting bounds.
+type APITokens struct {
+	// Whether the deployment serves the token listener: without it no token is minted, and none authenticates.
+	Enabled bool `json:"enabled"`
+	// Why minting is refused, while enabled is false.
+	DisabledReason    *string `json:"disabledReason,omitempty"`
+	DefaultExpiryDays int     `json:"defaultExpiryDays"`
+	MaxExpiryDays     int     `json:"maxExpiryDays"`
+	// What every token starts with: search for it to find a leaked one.
+	Prefix string `json:"prefix"`
+	// The owner's tokens: every live one (neither revoked nor expired) first, then at most 100 revoked or expired ones; each part newest first.
+	Tokens []APIToken `json:"tokens"`
+}
+
+// A project's ask lane: the warm Kelos Session the routing configuration
+// names (not editable here: the configuration is the deployment's file,
+// and the Session is deployed with Kelos), and what the project's
+// transcripts hold of it. The Session's own state (running, idle,
+// suspended) is the cluster's: the web API does not read it.
+type AskLane struct {
+	// The Session's name.
+	Session string `json:"session"`
+	// The agent the Session runs, the author of its replies.
+	Agent string `json:"agent"`
+	// How long one ask's turn may run before Gordon interrupts it.
+	TurnTimeoutSeconds int `json:"turnTimeoutSeconds"`
+	// The last ask sent on a task of the project; null when there is none.
+	LastAsk *AskTurn `json:"lastAsk,omitempty"`
+	// The last reply the Session recorded on a task of the project; null when there is none.
+	LastReply *AskTurn `json:"lastReply,omitempty"`
+}
+
+// One side of an ask-lane exchange, from its task's transcript.
+type AskTurn struct {
+	Task ID        `json:"task"`
+	At   time.Time `json:"at"`
+	// For a reply, how its turn ended when it did not complete (interrupted, failed); null for a completed reply and for an ask.
+	Status *string `json:"status,omitempty"`
+}
+
 // A task attachment copied from Vikunja. url is where its content is
 // served (GET, the web app's session), null when the import did not store
 // it: missing says why (too_large, not_found).
@@ -65,16 +127,25 @@ type ChainSchedule struct {
 	Slots *SlotUse       `json:"slots"`
 }
 
+// What the worker made of a command stored on a task.
+type CommandOutcome struct {
+	State CommandState `json:"state"`
+	// For REFUSED: the task was already as the command asked, so it changed nothing.
+	Unchanged bool `json:"unchanged"`
+	// For REFUSED: the decision's reason (relation-cycle, relation-set, task-done, ...); for FAILED: why it failed; null otherwise.
+	Reason *string `json:"reason,omitempty"`
+}
+
 // A stored command: its outcome lands in the task's status and transcript.
 type CommandReceipt struct {
 	Task ID `json:"task"`
-	// The /v2/ API's name of the command: start, cancel, close, re-review, merge-when-green, set-relation, run-steps, retract or ask.
+	// The /v2/ API's name of the command: start, cancel, close, re-review, merge-when-green, set-relation, run-steps, retract, ask, fan-out, do, approve-subtasks or reject-subtasks.
 	Command string `json:"command"`
 	// The key was already sent for the task: the first command sent with it is the one decided.
 	Duplicate bool `json:"duplicate"`
 }
 
-// A stored createTask: the task appears in the project once created and read by the task sync.
+// A stored createTask: the task appears in the project once the worker created it.
 type CreateTaskReceipt struct {
 	Project string `json:"project"`
 	// create-task.
@@ -93,6 +164,12 @@ type Inbox struct {
 	Review       []TaskSummary `json:"review"`
 }
 
+// A token just minted: secret is shown this once.
+type MintedAPIToken struct {
+	Token  *APIToken `json:"token"`
+	Secret string    `json:"secret"`
+}
+
 // The model-free commands, the /v2/ API's (DEPLOYMENT.md "Task commands"):
 // each is stored for the worker, which decides it from the fresh task (a
 // start of a running task or a close of a closed one changes nothing), so
@@ -103,6 +180,157 @@ type Inbox struct {
 type Mutation struct {
 }
 
+// The new-project form's answers. A new repository (existing false) needs
+// visibility and license; an existing one is adopted as it is and gives
+// neither, nor a description.
+type NewProjectInput struct {
+	// The repository's name under the owner, which names the project too: 1 to 63 characters of a-z 0-9 -, starting and ending with a letter or digit.
+	Name       string  `json:"name"`
+	Existing   *bool   `json:"existing,omitempty"`
+	Visibility *string `json:"visibility,omitempty"`
+	License    *string `json:"license,omitempty"`
+	// One line.
+	Description *string `json:"description,omitempty"`
+	// The project's display name; null is the name.
+	Title *string `json:"title,omitempty"`
+	// A configured project; null for a top-level project.
+	Parent *string `json:"parent,omitempty"`
+	// The stack AgentConfigs, in the order they layer; null leaves them to the onboarding script (detected from an existing repository's files), an empty list is none.
+	AgentConfigs []string `json:"agentConfigs,omitempty"`
+	// The CI checks its pull requests must pass; null leaves them to the onboarding script (those of an existing repository's latest pull request), an empty list is none.
+	CiChecks []string `json:"ciChecks,omitempty"`
+}
+
+// What the new-project form offers.
+type NewProjectOptions struct {
+	// The project the onboarding task is created in; null while the form is off (the web mode names none).
+	Project *string `json:"project,omitempty"`
+	// The GitHub owner the repository sits under.
+	Owner string `json:"owner"`
+	// A new repository's visibilities and licenses, as the deployment's onboarding script takes them.
+	Visibilities []string `json:"visibilities"`
+	Licenses     []string `json:"licenses"`
+	// The AgentConfigs the configured projects use, sorted: suggestions, since the deployment's chart may hold others.
+	AgentConfigs []string `json:"agentConfigs"`
+	// The configured projects, a new project's possible parents: the deployment refuses one that is not a top-level project.
+	Parents []string `json:"parents"`
+}
+
+// An agent a task may be assigned to.
+type NewTaskAgent struct {
+	Name string `json:"name"`
+	// The efforts the agent takes; empty when it takes none.
+	Efforts []string `json:"efforts"`
+}
+
+// A new task's typed fields. A null agent, mode or effort takes the
+// project's default (newTaskOptions); what the configuration refuses (an
+// unknown agent, an effort the agent does not take, ask in a project
+// without an ask lane) is refused, nothing stored.
+type NewTaskFields struct {
+	// The agent variant the task is assigned to.
+	Agent *string `json:"agent,omitempty"`
+	// ASK, DO or DISCUSS: the other modes run only on a task their owner created in Vikunja.
+	Mode        *TaskMode `json:"mode,omitempty"`
+	Effort      *string   `json:"effort,omitempty"`
+	Local       *bool     `json:"local,omitempty"`
+	ManualSteps *bool     `json:"manualSteps,omitempty"`
+	// Up to 16 relations of the new task to existing ones, each task once.
+	Relations []NewTaskRelation `json:"relations,omitempty"`
+	// Ask now: once the task is created, send it its first message. In ASK
+	// mode the description (the title without one) goes to the project's ask
+	// lane; in DO or DISCUSS mode the task is started, and its run reads the
+	// description. False saves the task for later, in the backlog.
+	Send *bool `json:"send,omitempty"`
+	// Branch into subtask: the transcript entry (a message) the task is
+	// branched from. The task must then have one PARENT relation, to the task
+	// whose thread holds the entry. That thread records the command (a
+	// command entry whose ref is entry/<id>), its refusal, and the task once
+	// created (a subtask_event entry of detail branched whose ref is
+	// task/<the new task's id>, keyed by the command's key and /created).
+	BranchedFrom *ID `json:"branchedFrom,omitempty"`
+}
+
+// What a new task may take in a configured project.
+type NewTaskProject struct {
+	Project string `json:"project"`
+	// The agent a task takes when it names none; null when the project has none.
+	DefaultAgent *string  `json:"defaultAgent,omitempty"`
+	DefaultMode  TaskMode `json:"defaultMode"`
+	// The effort a task of the default agent takes when it names none; null for the agent's own.
+	DefaultEffort *string `json:"defaultEffort,omitempty"`
+	// The modes a new task may take: DO and DISCUSS, and ASK when the project has an ask lane.
+	Modes []TaskMode `json:"modes"`
+	// Every agent, by name.
+	Agents []NewTaskAgent `json:"agents"`
+}
+
+// A relation of a new task: it relates to the task other as kind says.
+type NewTaskRelation struct {
+	Kind  RelationKind `json:"kind"`
+	Other ID           `json:"other"`
+}
+
+// A recorded "wake me when these are done": the agent's next run starts,
+// with what happened to each, once every member is settled.
+type PendingWake struct {
+	ID ID `json:"id"`
+	// The proposals it waits for.
+	Members []ID `json:"members"`
+}
+
+// A project's settings (the project_settings row).
+type ProjectSettings struct {
+	Project      string   `json:"project"`
+	DefaultAgent string   `json:"defaultAgent"`
+	DefaultMode  TaskMode `json:"defaultMode"`
+	// Null for the agent's own effort.
+	DefaultEffort *string  `json:"defaultEffort,omitempty"`
+	Reviewers     []string `json:"reviewers"`
+	// How many of the project's tasks may run at once; 0 is unbounded.
+	ConcurrencySlots int `json:"concurrencySlots"`
+	// When the settings were last written: what updateProjectSettings takes as ifUpdatedAt.
+	UpdatedAt time.Time `json:"updatedAt"`
+	// Who last edited them; null for settings nobody edited since the worker seeded them.
+	UpdatedBy *string `json:"updatedBy,omitempty"`
+}
+
+// A project's settings as an edit replaces them: every field, as the /v2/
+// settings route takes them.
+type ProjectSettingsInput struct {
+	// A configured agent.
+	DefaultAgent string `json:"defaultAgent"`
+	// ASK, DO or DISCUSS.
+	DefaultMode TaskMode `json:"defaultMode"`
+	// An effort the default agent takes; null for the agent's own.
+	DefaultEffort *string `json:"defaultEffort,omitempty"`
+	// Configured reviewers, each once.
+	Reviewers []string `json:"reviewers"`
+	// 0 (unbounded) to maxConcurrencySlots.
+	ConcurrencySlots int `json:"concurrencySlots"`
+}
+
+// The project settings page.
+type ProjectSettingsPage struct {
+	Project string `json:"project"`
+	// The project's repository (owner/name) and the Kelos Workspace its runs use: the configuration's, not editable here.
+	Repository string `json:"repository"`
+	Workspace  string `json:"workspace"`
+	// Every configured project, in the configuration's order: the page's project switch.
+	Projects []string `json:"projects"`
+	// Null until the worker has seeded the project's settings (at its next start).
+	Settings *ProjectSettings `json:"settings,omitempty"`
+	// Every agent, by name, with the efforts it takes.
+	Agents []NewTaskAgent `json:"agents"`
+	// The modes a default may be: ASK, DO and DISCUSS. A default of ASK in a project without an ask lane gives new tasks DO.
+	Modes []TaskMode `json:"modes"`
+	// The configured reviewers, by name.
+	Reviewers           []string `json:"reviewers"`
+	MaxConcurrencySlots int      `json:"maxConcurrencySlots"`
+	// The project's ask lane; null when the configuration gives it none.
+	AskLane *AskLane `json:"askLane,omitempty"`
+}
+
 type PullRequest struct {
 	Repository string `json:"repository"`
 	Number     int    `json:"number"`
@@ -110,6 +338,58 @@ type PullRequest struct {
 }
 
 type Query struct {
+}
+
+// A quick-add line as createTask would take it: title, the fields its
+// tokens set and, for agent, mode and effort, the project's defaults where
+// it sets none.
+type QuickAdd struct {
+	// The line parsed, as sent.
+	Line string `json:"line"`
+	// The line without its tokens, blanks collapsed.
+	Title string `json:"title"`
+	// The line's project, else the one given; null when neither is a configured project.
+	Project *string `json:"project,omitempty"`
+	// Null without a project, or when the project has no default agent.
+	Agent *string `json:"agent,omitempty"`
+	// Null without a project.
+	Mode *TaskMode `json:"mode,omitempty"`
+	// Null for the agent's own effort.
+	Effort      *string            `json:"effort,omitempty"`
+	Local       bool               `json:"local"`
+	ManualSteps bool               `json:"manualSteps"`
+	Relations   []QuickAddRelation `json:"relations"`
+	// The line's tokens, in order.
+	Chips []QuickAddChip `json:"chips"`
+	// Why the line cannot be saved besides its chips' errors (no project, no title).
+	Problems []string `json:"problems"`
+	// The line can be saved as parsed: no problem and no chip in error.
+	Ok bool `json:"ok"`
+}
+
+// A token of a quick-add line: the field it sets, or why it sets none.
+type QuickAddChip struct {
+	Kind QuickAddChipKind `json:"kind"`
+	// Where the token starts in the line, in UTF-16 code units (a JavaScript string's index).
+	Start int `json:"start"`
+	// Where it ends, exclusive.
+	End int `json:"end"`
+	// The token as written, sigil included.
+	Text string `json:"text"`
+	// What it sets, in its canonical spelling: a project or agent name, a mode (ask, do, discuss), a flag (local, manual-steps), an effort, or <kind>:<id> for a relation (parent, blocked, related); null when error is set.
+	Value *string `json:"value,omitempty"`
+	// What to show beside the value: a related task's title; null otherwise.
+	Detail *string `json:"detail,omitempty"`
+	// Why the token sets nothing (an unknown value, a field set twice): the line cannot be saved until it is fixed or escaped. Null for a recognized token.
+	Error *string `json:"error,omitempty"`
+}
+
+// A relation a quick-add line sets.
+type QuickAddRelation struct {
+	// PARENT, BLOCKED_BY or RELATED.
+	Kind  RelationKind `json:"kind"`
+	Task  ID           `json:"task"`
+	Title string       `json:"title"`
 }
 
 // The tasks related to a task, each list ordered by id.
@@ -207,6 +487,24 @@ type SlotUse struct {
 	Used int `json:"used"`
 }
 
+// An agent's subtask, created or still to be.
+type SubtaskProposal struct {
+	// Its proposal id, what approveSubtasks and rejectSubtasks take.
+	ID    ID     `json:"id"`
+	Title string `json:"title"`
+	// DO or DISCUSS.
+	Mode  TaskMode      `json:"mode"`
+	State ProposalState `json:"state"`
+	// The created task; null until the worker created it (or for a proposal rejected before, or one that failed).
+	Task *ID `json:"task,omitempty"`
+	// The proposals of the same task it waits for.
+	BlockedBy []ID `json:"blockedBy"`
+	// What happened to it once settled (done, wont_do, rejected, cancelled, waiting_on_you, blocked, not_created); null while not.
+	Outcome *string `json:"outcome,omitempty"`
+	// Why a FAILED one could not be created; null otherwise.
+	Failure *string `json:"failure,omitempty"`
+}
+
 // A task's cost: the sum of its runs' as their runners reported it (Claude
 // Code's total_cost_usd, OpenCode's estimate), not what was billed; a runner
 // that reports no cost (Codex) leaves its run UNKNOWN.
@@ -277,16 +575,85 @@ type TranscriptEntry struct {
 	// task_created, owner_message, agent_reply, notice, comment, review_verdict, pr_event, run_event, subtask_event, step or command.
 	Kind   string `json:"kind"`
 	Author string `json:"author"`
+	// The kind's qualifier: a run or pull request event, a verdict, a command and its arguments, ask or do for an owner_message sent with sendMessage, and for the notice of a command that did nothing its verdict and reason (refused no-open-pull-request, unchanged auto-merge-set).
 	Detail string `json:"detail"`
-	Ref    string `json:"ref"`
-	// Vikunja's HTML for source vikunja, Markdown for github; for gordon, the declared steps or the run's command line and log for kind step, empty otherwise.
+	// Where it lives: a URL, a run's name, a subtask's Vikunja id, or message/<id> for a sendMessage DO (the id retract takes).
+	Ref string `json:"ref"`
+	// Vikunja's HTML for source vikunja, Markdown for github; for gordon, the owner's Markdown for an owner_message (a sendMessage), the sentence of a refused command's notice, the declared steps or the run's command line and log for kind step, empty otherwise.
 	Body string `json:"body"`
+	// What deduplicates the entry; null for one recorded once. A command sent
+	// with a mutation's key is command/task/<vikunjaId>/web-<key>, and the
+	// notice of a command the worker refused that key and /refused.
+	Key *string `json:"key,omitempty"`
 }
 
 type TranscriptPage struct {
 	Entries []TranscriptEntry `json:"entries"`
 	// Set on a full page: the after of the next one.
 	Next *ID `json:"next,omitempty"`
+}
+
+type CommandState string
+
+const (
+	// Stored, not decided yet (or the key names no command of the task).
+	CommandStateWaiting CommandState = "WAITING"
+	// Decided and acted on: its writes are queued.
+	CommandStateRecorded CommandState = "RECORDED"
+	// Decided, and it did nothing: reason says why.
+	CommandStateRefused CommandState = "REFUSED"
+	// Never carried out: Gordon gave up on it after its last attempt; reason says why.
+	CommandStateFailed CommandState = "FAILED"
+)
+
+var AllCommandState = []CommandState{
+	CommandStateWaiting,
+	CommandStateRecorded,
+	CommandStateRefused,
+	CommandStateFailed,
+}
+
+func (e CommandState) IsValid() bool {
+	switch e {
+	case CommandStateWaiting, CommandStateRecorded, CommandStateRefused, CommandStateFailed:
+		return true
+	}
+	return false
+}
+
+func (e CommandState) String() string {
+	return string(e)
+}
+
+func (e *CommandState) UnmarshalGQL(v any) error {
+	str, ok := v.(string)
+	if !ok {
+		return fmt.Errorf("enums must be strings")
+	}
+
+	*e = CommandState(str)
+	if !e.IsValid() {
+		return fmt.Errorf("%s is not a valid CommandState", str)
+	}
+	return nil
+}
+
+func (e CommandState) MarshalGQL(w io.Writer) {
+	_, _ = fmt.Fprint(w, strconv.Quote(e.String()))
+}
+
+func (e *CommandState) UnmarshalJSON(b []byte) error {
+	s, err := strconv.Unquote(string(b))
+	if err != nil {
+		return err
+	}
+	return e.UnmarshalGQL(s)
+}
+
+func (e CommandState) MarshalJSON() ([]byte, error) {
+	var buf bytes.Buffer
+	e.MarshalGQL(&buf)
+	return buf.Bytes(), nil
 }
 
 // How much of a cost is known: COMPLETE, every part; PARTIAL, a lower bound
@@ -348,22 +715,31 @@ func (e CostStatus) MarshalJSON() ([]byte, error) {
 	return buf.Bytes(), nil
 }
 
-// Who answers a sendMessage: ASK is the project's warm ask-lane Session; FAN_OUT asks every ask Session of the project side by side (its ask session and fan-out sessions, at most 4), each reply in the transcript under its agent, and is refused on a project with fewer than two.
+// Who answers a sendMessage.
 type MessageMode string
 
 const (
-	MessageModeAsk    MessageMode = "ASK"
+	// The project's warm ask-lane Session: an answer in seconds, read-only.
+	MessageModeAsk MessageMode = "ASK"
+	// Every ask Session of the project side by side (its ask session and
+	// fan-out sessions, at most 4), each reply in the transcript under its
+	// agent; refused on a project with fewer than two.
 	MessageModeFanOut MessageMode = "FAN_OUT"
+	// A follow-up run of the task's agent, as a `/gordon` comment on the task
+	// starts: it waits behind the run answering the task, and retract takes
+	// it back until it starts.
+	MessageModeDo MessageMode = "DO"
 )
 
 var AllMessageMode = []MessageMode{
 	MessageModeAsk,
 	MessageModeFanOut,
+	MessageModeDo,
 }
 
 func (e MessageMode) IsValid() bool {
 	switch e {
-	case MessageModeAsk, MessageModeFanOut:
+	case MessageModeAsk, MessageModeFanOut, MessageModeDo:
 		return true
 	}
 	return false
@@ -399,6 +775,132 @@ func (e *MessageMode) UnmarshalJSON(b []byte) error {
 }
 
 func (e MessageMode) MarshalJSON() ([]byte, error) {
+	var buf bytes.Buffer
+	e.MarshalGQL(&buf)
+	return buf.Bytes(), nil
+}
+
+type ProposalState string
+
+const (
+	// Waits for the owner's go.
+	ProposalStateProposed ProposalState = "PROPOSED"
+	// Approved: rejectSubtasks still rejects it until its task is created.
+	ProposalStateApproved ProposalState = "APPROVED"
+	ProposalStateRejected ProposalState = "REJECTED"
+	// Could not be created: its create-task action was dead-lettered (or cancelled behind one that was).
+	ProposalStateFailed ProposalState = "FAILED"
+)
+
+var AllProposalState = []ProposalState{
+	ProposalStateProposed,
+	ProposalStateApproved,
+	ProposalStateRejected,
+	ProposalStateFailed,
+}
+
+func (e ProposalState) IsValid() bool {
+	switch e {
+	case ProposalStateProposed, ProposalStateApproved, ProposalStateRejected, ProposalStateFailed:
+		return true
+	}
+	return false
+}
+
+func (e ProposalState) String() string {
+	return string(e)
+}
+
+func (e *ProposalState) UnmarshalGQL(v any) error {
+	str, ok := v.(string)
+	if !ok {
+		return fmt.Errorf("enums must be strings")
+	}
+
+	*e = ProposalState(str)
+	if !e.IsValid() {
+		return fmt.Errorf("%s is not a valid ProposalState", str)
+	}
+	return nil
+}
+
+func (e ProposalState) MarshalGQL(w io.Writer) {
+	_, _ = fmt.Fprint(w, strconv.Quote(e.String()))
+}
+
+func (e *ProposalState) UnmarshalJSON(b []byte) error {
+	s, err := strconv.Unquote(string(b))
+	if err != nil {
+		return err
+	}
+	return e.UnmarshalGQL(s)
+}
+
+func (e ProposalState) MarshalJSON() ([]byte, error) {
+	var buf bytes.Buffer
+	e.MarshalGQL(&buf)
+	return buf.Bytes(), nil
+}
+
+// The field a quick-add chip sets.
+type QuickAddChipKind string
+
+const (
+	QuickAddChipKindProject  QuickAddChipKind = "PROJECT"
+	QuickAddChipKindAgent    QuickAddChipKind = "AGENT"
+	QuickAddChipKindMode     QuickAddChipKind = "MODE"
+	QuickAddChipKindFlag     QuickAddChipKind = "FLAG"
+	QuickAddChipKindEffort   QuickAddChipKind = "EFFORT"
+	QuickAddChipKindRelation QuickAddChipKind = "RELATION"
+)
+
+var AllQuickAddChipKind = []QuickAddChipKind{
+	QuickAddChipKindProject,
+	QuickAddChipKindAgent,
+	QuickAddChipKindMode,
+	QuickAddChipKindFlag,
+	QuickAddChipKindEffort,
+	QuickAddChipKindRelation,
+}
+
+func (e QuickAddChipKind) IsValid() bool {
+	switch e {
+	case QuickAddChipKindProject, QuickAddChipKindAgent, QuickAddChipKindMode, QuickAddChipKindFlag, QuickAddChipKindEffort, QuickAddChipKindRelation:
+		return true
+	}
+	return false
+}
+
+func (e QuickAddChipKind) String() string {
+	return string(e)
+}
+
+func (e *QuickAddChipKind) UnmarshalGQL(v any) error {
+	str, ok := v.(string)
+	if !ok {
+		return fmt.Errorf("enums must be strings")
+	}
+
+	*e = QuickAddChipKind(str)
+	if !e.IsValid() {
+		return fmt.Errorf("%s is not a valid QuickAddChipKind", str)
+	}
+	return nil
+}
+
+func (e QuickAddChipKind) MarshalGQL(w io.Writer) {
+	_, _ = fmt.Fprint(w, strconv.Quote(e.String()))
+}
+
+func (e *QuickAddChipKind) UnmarshalJSON(b []byte) error {
+	s, err := strconv.Unquote(string(b))
+	if err != nil {
+		return err
+	}
+	return e.UnmarshalGQL(s)
+}
+
+func (e QuickAddChipKind) MarshalJSON() ([]byte, error) {
 	var buf bytes.Buffer
 	e.MarshalGQL(&buf)
 	return buf.Bytes(), nil
@@ -483,6 +985,8 @@ const (
 	ScheduleStateCycle ScheduleState = "CYCLE"
 	// Free to start: the chain starts it in its turn (one at a time) or when a slot frees (parallel).
 	ScheduleStateReady ScheduleState = "READY"
+	// An agent's subtask waiting for the owner's go (approveSubtasks): never started before it.
+	ScheduleStateProposed ScheduleState = "PROPOSED"
 )
 
 var AllScheduleState = []ScheduleState{
@@ -491,11 +995,12 @@ var AllScheduleState = []ScheduleState{
 	ScheduleStateBlocked,
 	ScheduleStateCycle,
 	ScheduleStateReady,
+	ScheduleStateProposed,
 }
 
 func (e ScheduleState) IsValid() bool {
 	switch e {
-	case ScheduleStateFinished, ScheduleStateInFlight, ScheduleStateBlocked, ScheduleStateCycle, ScheduleStateReady:
+	case ScheduleStateFinished, ScheduleStateInFlight, ScheduleStateBlocked, ScheduleStateCycle, ScheduleStateReady, ScheduleStateProposed:
 		return true
 	}
 	return false

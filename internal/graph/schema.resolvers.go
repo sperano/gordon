@@ -7,6 +7,7 @@ package graph
 
 import (
 	"context"
+	"time"
 
 	"github.com/sperano/gordon/internal/event"
 )
@@ -47,8 +48,8 @@ func (r *mutationResolver) RunSteps(ctx context.Context, id ID, key string) (*Co
 }
 
 // Retract is the resolver for the retract field.
-func (r *mutationResolver) Retract(ctx context.Context, id ID, key string, comment *ID) (*CommandReceipt, error) {
-	return r.retract(ctx, id, key, comment)
+func (r *mutationResolver) Retract(ctx context.Context, id ID, key string, comment *ID, message *ID) (*CommandReceipt, error) {
+	return r.retract(ctx, id, key, comment, message)
 }
 
 // SendMessage is the resolver for the sendMessage field.
@@ -57,8 +58,28 @@ func (r *mutationResolver) SendMessage(ctx context.Context, id ID, key string, m
 }
 
 // CreateTask is the resolver for the createTask field.
-func (r *mutationResolver) CreateTask(ctx context.Context, project string, key string, title string, description *string) (*CreateTaskReceipt, error) {
-	return r.createTask(ctx, project, key, title, description)
+func (r *mutationResolver) CreateTask(ctx context.Context, project string, key string, title string, description *string, fields *NewTaskFields) (*CreateTaskReceipt, error) {
+	return r.createTask(ctx, project, key, title, description, fields)
+}
+
+// UpdateProjectSettings is the resolver for the updateProjectSettings field.
+func (r *mutationResolver) UpdateProjectSettings(ctx context.Context, project string, settings ProjectSettingsInput, ifUpdatedAt *time.Time) (*ProjectSettings, error) {
+	return r.updateProjectSettings(ctx, project, settings, ifUpdatedAt)
+}
+
+// OnboardProject is the resolver for the onboardProject field.
+func (r *mutationResolver) OnboardProject(ctx context.Context, key string, project NewProjectInput, start *bool) (*CreateTaskReceipt, error) {
+	return r.onboardProject(ctx, key, project, start)
+}
+
+// ApproveSubtasks is the resolver for the approveSubtasks field.
+func (r *mutationResolver) ApproveSubtasks(ctx context.Context, id ID, key string, proposals []ID) (*CommandReceipt, error) {
+	return r.decideSubtasks(ctx, id, key, true, proposals)
+}
+
+// RejectSubtasks is the resolver for the rejectSubtasks field.
+func (r *mutationResolver) RejectSubtasks(ctx context.Context, id ID, key string, proposals []ID) (*CommandReceipt, error) {
+	return r.decideSubtasks(ctx, id, key, false, proposals)
 }
 
 // Task is the resolver for the task field.
@@ -89,6 +110,36 @@ func (r *queryResolver) Projects(ctx context.Context) ([]string, error) {
 // RunEvents is the resolver for the runEvents field.
 func (r *queryResolver) RunEvents(ctx context.Context, taskUID string, after *ID, limit *int) (*RunEventPage, error) {
 	return r.runEvents(ctx, taskUID, after, limit)
+}
+
+// NewTaskOptions is the resolver for the newTaskOptions field.
+func (r *queryResolver) NewTaskOptions(ctx context.Context) ([]NewTaskProject, error) {
+	return r.newTaskOptions(ctx)
+}
+
+// ParseQuickAdd is the resolver for the parseQuickAdd field.
+func (r *queryResolver) ParseQuickAdd(ctx context.Context, line string, project *string) (*QuickAdd, error) {
+	return r.parseQuickAdd(ctx, line, project)
+}
+
+// ProjectSettings is the resolver for the projectSettings field.
+func (r *queryResolver) ProjectSettings(ctx context.Context, project *string) (*ProjectSettingsPage, error) {
+	return r.projectSettings(ctx, project)
+}
+
+// NewProjectOptions is the resolver for the newProjectOptions field.
+func (r *queryResolver) NewProjectOptions(ctx context.Context) (*NewProjectOptions, error) {
+	return r.newProjectOptions(), nil
+}
+
+// CommandOutcome is the resolver for the commandOutcome field.
+func (r *queryResolver) CommandOutcome(ctx context.Context, id ID, key string) (*CommandOutcome, error) {
+	return r.commandOutcome(ctx, id, key)
+}
+
+// CreateTaskOutcome is the resolver for the createTaskOutcome field.
+func (r *queryResolver) CreateTaskOutcome(ctx context.Context, project string, key string) (*CommandOutcome, error) {
+	return r.createTaskOutcome(ctx, project, key)
 }
 
 // TaskByVikunjaID is the resolver for the taskByVikunjaId field.
@@ -134,6 +185,16 @@ func (r *taskResolver) RunStreams(ctx context.Context, obj *Task) ([]RunStream, 
 // Cost is the resolver for the cost field.
 func (r *taskResolver) Cost(ctx context.Context, obj *Task) (*TaskCost, error) {
 	return r.cost(ctx, obj.VikunjaID)
+}
+
+// AgentSubtasks is the resolver for the agentSubtasks field.
+func (r *taskResolver) AgentSubtasks(ctx context.Context, obj *Task) (*AgentSubtasks, error) {
+	return r.agentSubtasks(ctx, obj)
+}
+
+// ProposalState is the resolver for the proposalState field.
+func (r *taskResolver) ProposalState(ctx context.Context, obj *Task) (*ProposalState, error) {
+	return r.ownProposalState(ctx, obj)
 }
 
 // Mutation returns MutationResolver implementation.

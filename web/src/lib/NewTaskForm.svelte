@@ -1,0 +1,429 @@
+<script lang="ts">
+	import { onDestroy, onMount, untrack } from 'svelte';
+	import type { Outcome } from './commands';
+	import { boardHref } from './board';
+	import { isBranch } from './branch';
+	import { modeLabel } from './inbox';
+	import RelationPicker from './RelationPicker.svelte';
+	import {
+		draftProblem,
+		effortsOf,
+		emptyDraft,
+		failure,
+		MAX_RELATIONS,
+		projectOptions,
+		RELATION_KINDS,
+		RELATION_LABELS,
+		settle,
+		type CreateReceipt,
+		type Draft,
+		type NewTaskProject,
+		type RelationKind,
+		type RelationTask
+	} from './newtask';
+	import {
+		afterFailure,
+		confirmText,
+		keyFor,
+		storedNotice,
+		watchCreate,
+		type HeldKey,
+		type StoredTask
+	} from './newtaskoutcome';
+	import { taskSearch } from './relations';
+
+	interface Props {
+		options: NewTaskProject[];
+		/** What the form opens with (a quick-add line's draft, or an empty one). */
+		initial: Draft;
+		/** What the quick-add line said that the form could not take. */
+		notCarried?: string[];
+		create: (draft: Draft, key: string, send: boolean) => Promise<CreateReceipt>;
+		/** Every project's recent tasks, read once for the relation pickers. */
+		loadTasks: () => Promise<RelationTask[]>;
+		loadTask: (id: string) => Promise<RelationTask | null>;
+		newKey: () => string;
+		/** The task was stored: under which key, and whether as a branch of a message. */
+		oncreated?: (project: string, stored: { key: string; title: string; branch: boolean }) => void;
+		/** What became of a stored task (createTaskOutcome); without it the notice says only that it is stored. */
+		outcome?: (project: string, key: string) => Promise<Outcome>;
+	}
+
+	let { options, initial, notCarried = [], create, loadTasks, loadTask, newKey, oncreated, outcome }: Props = $props();
+
+	const uid = $props.id();
+	// The form owns its draft from here: a later initial is another form's.
+	let draft = $state<Draft>(untrack(() => ({ ...initial, relations: [...initial.relations] })));
+	let error = $state<string | undefined>();
+	/** The task stored last, what became of it, and its draft (to edit again when it was not created). */
+	let notice = $state<(StoredTask & { draft: Draft; key: string }) | undefined>();
+	const shown = $derived(notice ? storedNotice(notice) : undefined);
+	/** A save waiting for the owner: an earlier attempt may be stored in project from. */
+	let confirming = $state<{ from: string; send: boolean } | undefined>();
+	let busy = $state(false);
+	/** The task's idempotency key, kept until it is stored, bound to the project it was sent for. */
+	let held: HeldKey | undefined;
+	let stopWatch: (() => void) | undefined;
+	let title: HTMLInputElement;
+
+	const project = $derived(projectOptions(options, draft.project));
+	const efforts = $derived(effortsOf(project, draft.agent));
+	const agentName = $derived(draft.agent === '' ? (project?.defaultAgent ?? 'the default agent') : draft.agent);
+	const defaultEffort = $derived(
+		draft.agent === '' || draft.agent === project?.defaultAgent ? (project?.defaultEffort ?? null) : null
+	);
+	const taken = $derived(draft.relations.map((r) => r.task));
+	const sendHint = $derived(
+		draft.mode === 'ASK'
+			? `Ask now sends the description (the title without one) to ${draft.project}'s ask session.`
+			: draft.mode === 'DISCUSS'
+				? `Ask now starts ${agentName} to discuss the task; it opens no pull request.`
+				: `Ask now starts ${agentName} on the task.`
+	);
+
+	function changed() {
+		draft = settle(draft, options);
+	}
+
+	// svelte-ignore state_referenced_locally
+	const find = taskSearch(loadTasks, loadTask);
+	const search = (query: string) => find(query, taken);
+
+	function relate(kind: RelationKind, task: RelationTask) {
+		if (draft.relations.length < MAX_RELATIONS && !taken.includes(task.id)) {
+			draft.relations = [...draft.relations, { kind, task: task.id, title: task.title }];
+		}
+	}
+
+	function unrelate(task: string) {
+		draft.relations = draft.relations.filter((r) => r.task !== task);
+	}
+
+	/** Stores the task: for later, or with its first message (send). A
+	 * retry after a failure sends the same key, so the task is created
+	 * once; in another project only once the owner confirmed (confirmed),
+	 * when the earlier attempt may be stored. */
+	async function submit(send: boolean, confirmed = false) {
+		if (busy) {
+			return;
+		}
+		confirming = undefined;
+		const problem = draftProblem(draft, options);
+		if (problem !== '') {
+			error = problem;
+			notice = undefined;
+			return;
+		}
+		const step = keyFor(held, draft.project, newKey, confirmed);
+		if ('confirm' in step) {
+			confirming = { from: step.confirm, send };
+			error = undefined;
+			return;
+		}
+		const sending = step.send;
+		held = sending;
+		busy = true;
+		const sent = $state.snapshot(draft);
+		try {
+			const receipt = await create(sent, sending.key, send);
+			stored(sent, sending.key, send, receipt.duplicate);
+			held = undefined;
+			title.focus();
+		} catch (e) {
+			held = afterFailure(sending, e);
+			notice = undefined;
+			error = `Could not save the task: ${failure(e)}`;
+		} finally {
+			busy = false;
+		}
+	}
+
+	/** The draft snapshot was stored under key: say so, follow what becomes of it, and start a new
+	 * one, unless the draft was edited while it was sent: those edits stay. */
+	function stored(snapshot: Draft, key: string, send: boolean, duplicate: boolean) {
+		const project = snapshot.project;
+		stopWatch?.();
+		notice = { title: snapshot.title.trim(), project, send, duplicate, outcome: { state: 'waiting' }, draft: snapshot, key };
+		error = undefined;
+		oncreated?.(project, { key, title: snapshot.title.trim(), branch: isBranch(snapshot) });
+		if (JSON.stringify($state.snapshot(draft)) === JSON.stringify(snapshot)) {
+			draft = emptyDraft(options, project);
+		}
+		const read = outcome;
+		if (read) {
+			stopWatch = watchCreate(
+				() => read(project, key),
+				(o) => {
+					if (notice?.key === key) {
+						notice = { ...notice, outcome: o };
+					}
+				}
+			);
+		}
+	}
+
+	/** The task was not created: its draft comes back, saved next under a new key. */
+	function editAgain() {
+		if (notice) {
+			draft = { ...notice.draft, relations: [...notice.draft.relations] };
+			notice = undefined;
+			title.focus();
+		}
+	}
+
+	onDestroy(() => stopWatch?.());
+
+	function keydown(e: KeyboardEvent) {
+		if (e.key === 'Enter' && (e.ctrlKey || e.metaKey)) {
+			e.preventDefault();
+			void submit(true);
+		}
+	}
+
+	onMount(() => title.focus());
+</script>
+
+<!-- svelte-ignore a11y_no_noninteractive_element_interactions -->
+<form
+	class="new-task"
+	aria-label="New task"
+	onkeydown={keydown}
+	onsubmit={(e) => {
+		e.preventDefault();
+		void submit(false);
+	}}
+>
+	{#if notCarried.length > 0}
+		<div class="not-carried" role="alert">
+			<p>The line had tokens that name nothing; they are not in this form:</p>
+			<ul>
+				{#each notCarried as item (item)}
+					<li>{item}</li>
+				{/each}
+			</ul>
+		</div>
+	{/if}
+	<div class="row">
+		<div class="field project">
+			<label for={`${uid}-project`}>Project</label>
+			<select id={`${uid}-project`} bind:value={draft.project} onchange={changed}>
+				{#each options as o (o.project)}
+					<option value={o.project}>{o.project}</option>
+				{/each}
+			</select>
+		</div>
+		<div class="field grow">
+			<label for={`${uid}-title`}>Title</label>
+			<input bind:this={title} id={`${uid}-title`} type="text" autocomplete="off" aria-required="true" bind:value={draft.title} />
+		</div>
+	</div>
+	<div class="row">
+		<div class="field">
+			<label for={`${uid}-agent`}>Agent</label>
+			<select id={`${uid}-agent`} bind:value={draft.agent} onchange={changed}>
+				<option value="">Default ({project?.defaultAgent ?? 'none configured'})</option>
+				{#each project?.agents ?? [] as a (a.name)}
+					<option value={a.name}>{a.name}</option>
+				{/each}
+			</select>
+		</div>
+		<div class="field">
+			<label for={`${uid}-mode`}>Mode</label>
+			<select id={`${uid}-mode`} bind:value={draft.mode}>
+				{#each project?.modes ?? [] as m (m)}
+					<option value={m}>{modeLabel(m)}</option>
+				{/each}
+			</select>
+		</div>
+		<fieldset class="field efforts">
+			<legend>Effort</legend>
+			{#if efforts.length === 0}
+				<p class="muted">{agentName} takes no effort setting.</p>
+			{:else}
+				<label class="option">
+					<input type="radio" name={`${uid}-effort`} value="" bind:group={draft.effort} />
+					Default{defaultEffort ? ` (${defaultEffort})` : ''}
+				</label>
+				{#each efforts as e (e)}
+					<label class="option">
+						<input type="radio" name={`${uid}-effort`} value={e} bind:group={draft.effort} />
+						{e}
+					</label>
+				{/each}
+			{/if}
+		</fieldset>
+	</div>
+	<div class="field">
+		<label for={`${uid}-description`}>Description</label>
+		<textarea id={`${uid}-description`} rows="8" bind:value={draft.description} aria-describedby={`${uid}-description-hint`}
+		></textarea>
+		<p class="muted" id={`${uid}-description-hint`}>
+			Markdown, saved as written: no token is read here. Screenshots cannot be attached yet.
+		</p>
+	</div>
+	<fieldset class="relations">
+		<legend>Relations</legend>
+		{#each RELATION_KINDS as kind (kind)}
+			<RelationPicker
+				label={RELATION_LABELS[kind]}
+				chosen={draft.relations.filter((r) => r.kind === kind)}
+				full={draft.relations.length >= MAX_RELATIONS}
+				{search}
+				onadd={(task) => relate(kind, task)}
+				onremove={unrelate}
+			/>
+		{/each}
+	</fieldset>
+	{#if draft.branchedFrom && !isBranch(draft)}
+		<p class="muted" role="note">
+			The message's task is no longer this task's one parent: it will be created without a link from the message.
+		</p>
+	{/if}
+	<fieldset class="flags">
+		<legend>Flags</legend>
+		<label class="option"><input type="checkbox" bind:checked={draft.local} /> Local</label>
+		<label class="option"><input type="checkbox" bind:checked={draft.manualSteps} /> Manual steps after merge</label>
+	</fieldset>
+	{#if error}
+		<p class="error" role="alert">{error}</p>
+	{/if}
+	{#if confirming}
+		<div class="error confirm" role="alert">
+			<p>{confirmText(confirming.from, draft.project)}</p>
+			<button type="button" onclick={() => confirming && submit(confirming.send, true)}>Save in {draft.project} anyway</button>
+			<button type="button" onclick={() => (confirming = undefined)}>Cancel</button>
+		</div>
+	{/if}
+	{#if notice && shown?.notCreated}
+		<p class="error" role="alert">
+			{shown.text} <button type="button" onclick={editAgain}>Edit it again</button>
+		</p>
+	{:else if notice && shown}
+		<p class="notice" role="status">
+			{shown.text} <a href={boardHref(notice.project)}>Open {notice.project}'s board</a>
+		</p>
+	{/if}
+	<div class="actions">
+		<p class="muted">{sendHint} <kbd>Ctrl</kbd>+<kbd>Enter</kbd> asks now.</p>
+		<button type="submit" disabled={busy}>Save for later</button>
+		<button type="button" class="primary" disabled={busy} onclick={() => submit(true)}>Ask now</button>
+	</div>
+</form>
+
+<style>
+	.new-task {
+		display: flex;
+		flex-direction: column;
+		gap: var(--space-4);
+	}
+	.row {
+		display: flex;
+		flex-wrap: wrap;
+		gap: var(--space-4);
+	}
+	.field {
+		display: flex;
+		flex-direction: column;
+		gap: var(--space-1);
+		min-width: 0;
+	}
+	.grow {
+		flex: 1;
+		min-width: 14rem;
+	}
+	.field > label,
+	legend {
+		padding: 0;
+		font-size: var(--font-size-sm);
+		font-weight: 600;
+	}
+	fieldset {
+		margin: 0;
+		padding: 0;
+		border: none;
+	}
+	.efforts {
+		flex-direction: row;
+		flex-wrap: wrap;
+		align-items: center;
+		gap: var(--space-1) var(--space-3);
+	}
+	.efforts legend {
+		float: left;
+		width: 100%;
+		margin-bottom: var(--space-1);
+	}
+	.relations {
+		display: flex;
+		flex-direction: column;
+		gap: var(--space-2);
+	}
+	.flags {
+		display: flex;
+		flex-wrap: wrap;
+		gap: var(--space-1) var(--space-4);
+	}
+	.flags legend {
+		float: left;
+		width: 100%;
+	}
+	.field > label.option,
+	.option {
+		display: inline-flex;
+		align-items: center;
+		gap: var(--space-1);
+		font-weight: 400;
+	}
+	textarea {
+		resize: vertical;
+		font-family: var(--font-mono);
+		font-size: var(--font-size-sm);
+	}
+	.muted,
+	.error,
+	.notice,
+	.not-carried p,
+	.not-carried ul {
+		margin: 0;
+	}
+	.muted {
+		color: var(--color-muted);
+		font-size: var(--font-size-sm);
+	}
+	.error,
+	.notice,
+	.not-carried {
+		padding: var(--space-2) var(--space-4);
+		border-radius: var(--radius-sm);
+	}
+	.error,
+	.not-carried {
+		color: var(--color-danger);
+		background: var(--color-danger-bg);
+	}
+	.confirm {
+		display: flex;
+		flex-wrap: wrap;
+		align-items: center;
+		gap: var(--space-2);
+	}
+	.confirm p {
+		margin: 0;
+		flex-basis: 100%;
+	}
+	.notice {
+		color: var(--color-info);
+		background: var(--color-info-bg);
+	}
+	.actions {
+		display: flex;
+		flex-wrap: wrap;
+		align-items: center;
+		justify-content: flex-end;
+		gap: var(--space-2);
+	}
+	.actions .muted {
+		flex: 1;
+		min-width: 14rem;
+	}
+</style>

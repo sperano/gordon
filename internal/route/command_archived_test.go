@@ -23,8 +23,14 @@ func withArguments(name event.CommandName) event.Command {
 	switch name {
 	case event.CommandSetRelation:
 		c.Relation = &event.CommandRelation{Kind: event.RelationRelated, Other: 7}
-	case event.CommandAsk, event.CommandFanOut, event.CommandComment:
+	case event.CommandAsk, event.CommandFanOut, event.CommandComment, event.CommandDo:
 		c.Text = "why?"
+	case event.CommandCreateSubtasks:
+		c.Subtasks = &event.CommandSubtasks{Items: []event.CommandNewSubtask{{Title: "sub", Mode: event.SubtaskDo}}}
+	case event.CommandApproveSubtasks, event.CommandRejectSubtasks:
+		c.Proposals = []int64{1}
+	case event.CommandWake:
+		c.Wake = 1
 	case event.CommandCreateSubtask:
 		c.Subtask = &event.CommandSubtask{Title: "sub"}
 	case event.CommandSetFlag:
@@ -65,8 +71,17 @@ func TestCommandsRefuseAnArchivedTask(t *testing.T) {
 	}
 	for _, c := range commands {
 		t.Run(string(c.Name), func(t *testing.T) {
-			d, fd := decideCmd(t, router(), c, route.State{Task: inBucket("To-Do", nil, "claude-opus")},
-				archived(route.StatusDone))
+			st := route.State{Task: inBucket("To-Do", nil, "claude-opus")}
+			d, fd := decideCmd(t, router(), c, st, archived(route.StatusDone))
+			if c.Name == event.CommandWake {
+				// Gordon's own: only a synthetic command carries it.
+				c.Key = "gordon-wake-1"
+				d = router().DecideAuthenticated(gordonCmd(t, c), st, archived(route.StatusDone))
+				fd = route.FamilyDecision{}
+				if len(d.Families) == 1 {
+					fd = d.Families[0]
+				}
+			}
 			expectFamily(t, fd, run.TaskCommand, route.Ignore, route.ReasonTaskArchived)
 			if len(fd.Actions) != 0 || d.StatusChange != nil || len(d.Requeue) != 0 || len(d.Reviews) != 0 {
 				t.Errorf("decision %+v writes on an archived task", d)
@@ -117,18 +132,57 @@ func TestSetRelationToALiveTaskIsUnchanged(t *testing.T) {
 	expectFamily(t, fd, run.TaskCommand, route.Act, "")
 }
 
-// TestCreateTaskIgnoresTheArchive: a create-task names a project, not a
-// task, and takes no relation, so it attaches nothing to an archived
-// task; it is decided as on a ledger without one.
-func TestCreateTaskIgnoresTheArchive(t *testing.T) {
-	d := router().DecideAuthenticated(createCmd(t, "sillage"), route.State{}, replay.Ledger{Archived: []int64{5, 7}})
+// TestCreateTaskIgnoresTheArchiveButItsRelations: a create-task names a
+// project, not a task, so an archived task elsewhere does not refuse it;
+// a relation of the new task to an archived task does (Vikunja writes a
+// relation on both tasks), and the command's own Relation never validates.
+func TestCreateTaskIgnoresTheArchiveButItsRelations(t *testing.T) {
+	led := replay.Ledger{Archived: []int64{5, 7}}
+	d := router().DecideAuthenticated(createCmd(t, "sillage", plainTask()), sillageDefaults(), led)
 	if d.Outcome != route.Act || len(d.Families) != 1 || d.Families[0].Reason != "" {
 		t.Fatalf("decision %+v, want the create-task acted", d)
 	}
+	for _, other := range []int64{5, 11} {
+		nt := plainTask()
+		nt.Relations = []event.CommandRelation{{Kind: event.RelationRelated, Other: 9}, {Kind: event.RelationParent, Other: other}}
+		d = router().DecideAuthenticated(createCmd(t, "sillage", nt), sillageDefaults(), led)
+		want, reason := route.Act, ""
+		if other == 5 {
+			want, reason = route.Reject, route.ReasonTaskArchived
+		}
+		if len(d.Families) != 1 || d.Families[0].Outcome != want || d.Families[0].Reason != reason {
+			t.Fatalf("parent %d: decision %+v, want %v %q", other, d, want, reason)
+		}
+		if want == route.Reject && len(d.Families[0].Actions) != 0 {
+			t.Fatalf("parent %d: actions %+v, want none", other, d.Families[0].Actions)
+		}
+	}
 	c := event.Command{Key: "web-k1", Name: event.CommandCreateTask, Project: "sillage",
-		NewTask: &event.CommandSubtask{Title: "T"}, Relation: &event.CommandRelation{Kind: event.RelationParent, Other: 5}}
+		NewTask: &event.CommandNewTask{Title: "T"}, Relation: &event.CommandRelation{Kind: event.RelationParent, Other: 5}}
 	if err := c.Validate(); err == nil {
 		t.Fatal("a create-task with a relation validates")
+	}
+}
+
+// TestCreateTaskRefusesAnArchivedTaskOfEveryRelationKind: whatever the
+// kind, a relation to an archived task refuses the create-task, while
+// the same kind to a live task is acted.
+func TestCreateTaskRefusesAnArchivedTaskOfEveryRelationKind(t *testing.T) {
+	const archivedTask, liveTask = 5, 11
+	led := replay.Ledger{Archived: []int64{archivedTask}}
+	for _, kind := range event.RelationKinds {
+		for _, other := range []int64{archivedTask, liveTask} {
+			nt := plainTask()
+			nt.Relations = []event.CommandRelation{{Kind: kind, Other: other}}
+			d := router().DecideAuthenticated(createCmd(t, "sillage", nt), sillageDefaults(), led)
+			want, reason := route.Act, ""
+			if other == archivedTask {
+				want, reason = route.Reject, route.ReasonTaskArchived
+			}
+			if len(d.Families) != 1 || d.Families[0].Outcome != want || d.Families[0].Reason != reason {
+				t.Errorf("%s to %d: decision %+v, want %v %q", kind, other, d, want, reason)
+			}
+		}
 	}
 }
 

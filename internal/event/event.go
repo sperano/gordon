@@ -11,6 +11,7 @@ package event
 
 import (
 	"fmt"
+	"slices"
 	"strings"
 	"time"
 )
@@ -50,6 +51,9 @@ type Delivery struct {
 	Headers    map[string]string
 	Body       []byte
 	ReceivedAt time.Time
+	// InboxID is the inbox row that stores the delivery; 0 for one not
+	// stored (a receiver's check, a test).
+	InboxID int64
 }
 
 // Header returns the delivery's header value, matching the name
@@ -76,7 +80,11 @@ type Event struct {
 	// check run).
 	RequestKey string
 	// Actor is the Vikunja username or GitHub login that caused it.
-	Actor   string
+	Actor string
+	// InboxID is the inbox row that stores the delivery (0 for one not
+	// stored): the id of a Gordon-owned message, a do command, which names
+	// the follow-up run that answers it.
+	InboxID int64
 	Vikunja *Vikunja
 	GitHub  *GitHub
 	// Command is a command delivery's command (SourceCommand), whose
@@ -289,11 +297,32 @@ func Parse(d Delivery) (Event, error) {
 		return ParseVikunja(d.Body)
 	case SourceCommand:
 		ev, err := ParseCommand(d.Body)
-		if err == nil && ev.Command.Chain != 0 && d.Header(SyntheticHeader) == "" {
-			return Event{}, fmt.Errorf("%w: only Gordon's own commands take a chain", ErrMalformed)
+		if err != nil {
+			return Event{}, err
 		}
-		return ev, err
+		if err := checkCommandOrigin(d, *ev.Command); err != nil {
+			return Event{}, err
+		}
+		ev.InboxID = d.InboxID
+		return ev, nil
 	default:
 		return Event{}, fmt.Errorf("%w: source %q", ErrUnsupported, d.Source)
 	}
+}
+
+// checkCommandOrigin refuses a command its row's origin may not send:
+// a chain or a wake on any row but Gordon's own (SyntheticHeader), and
+// the owner's go or no-go on an agent's proposals from an agent's
+// (AgentCommandHeader) or Gordon's own row.
+func checkCommandOrigin(d Delivery, c Command) error {
+	synthetic, agent := d.Header(SyntheticHeader) != "", d.Header(AgentCommandHeader) != ""
+	switch {
+	case c.Chain != 0 && !synthetic:
+		return fmt.Errorf("%w: only Gordon's own commands take a chain", ErrMalformed)
+	case c.Name == CommandWake && !synthetic:
+		return fmt.Errorf("%w: only Gordon sends a wake", ErrMalformed)
+	case slices.Contains(OwnerSubtaskCommands, c.Name) && (synthetic || agent):
+		return fmt.Errorf("%w: only the owner decides an agent's proposals", ErrMalformed)
+	}
+	return nil
 }

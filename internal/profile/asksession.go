@@ -59,6 +59,13 @@ func (p Project) FanOut() []AskSession {
 	return append([]AskSession{*p.AskSession}, p.FanOutSessions...)
 }
 
+// MinFanOutSessions is the fewest Sessions a fan-out asks: fewer is an
+// ask.
+const MinFanOutSessions = 2
+
+// FansOut says whether the project has enough Sessions for a fan-out.
+func (p Project) FansOut() bool { return len(p.FanOut()) >= MinFanOutSessions }
+
 // ValidateAskSessions refuses a project's ask session or fan-out
 // session whose name is no Kubernetes object name, whose variant is not
 // an agent or whose turn timeout is negative or past

@@ -9,6 +9,8 @@ import (
 
 	"github.com/sperano/gordon/internal/event"
 	"github.com/sperano/gordon/internal/graph"
+	"github.com/sperano/gordon/internal/graph/graphtest"
+	"github.com/sperano/gordon/internal/store"
 )
 
 // TestEachMutationStoresItsCommand: every mutation stores the /v2/
@@ -35,8 +37,12 @@ func TestEachMutationStoresItsCommand(t *testing.T) {
 		{"retract all", `retract(id: 1, key: "k")`, "retract", event.Command{Name: event.CommandRetract}},
 		{"retract one", `retract(id: 1, key: "k", comment: 9001)`, "retract",
 			event.Command{Name: event.CommandRetract, Comment: 9001}},
+		{"retract a message", `retract(id: 1, key: "k", message: 12)`, "retract",
+			event.Command{Name: event.CommandRetract, Message: 12}},
 		{"ask", `sendMessage(id: 1, key: "k", mode: ASK, text: "why **this**?")`, "sendMessage",
 			event.Command{Name: event.CommandAsk, Text: "why **this**?"}},
+		{"do", `sendMessage(id: 1, key: "k", mode: DO, text: "wrap the call, *then* go")`, "sendMessage",
+			event.Command{Name: event.CommandDo, Text: "wrap the call, *then* go"}},
 	}
 	for _, c := range cases {
 		t.Run(c.name, func(t *testing.T) {
@@ -78,6 +84,11 @@ func TestMutationArgumentsTheCommandRefuses(t *testing.T) {
 		"relation to itself": {`setRelation(id: 1, key: "k", kind: RELATED, other: 1)`,
 			"bad command: a task cannot relate to itself"},
 		"blank message": {`sendMessage(id: 1, key: "k", mode: ASK, text: " ")`, "bad command: text is required"},
+		"blank do":      {`sendMessage(id: 1, key: "k", mode: DO, text: " ")`, "bad command: text is required"},
+		"long do": {`sendMessage(id: 1, key: "k", mode: DO, text: "` + strings.Repeat("a", event.MaxAskText+1) + `")`,
+			"bad command: text is over 16384 bytes"},
+		"retract of a comment and a message": {`retract(id: 1, key: "k", comment: 9001, message: 12)`,
+			"bad command: retract takes a comment or a message, not both"},
 		"long message": {`sendMessage(id: 1, key: "k", mode: ASK, text: "` + strings.Repeat("a", event.MaxAskText+1) + `")`,
 			"bad command: text is over 16384 bytes"},
 		"bad agent": {`startTask(id: 1, key: "k", agent: "claude opus")`,
@@ -96,9 +107,36 @@ func TestMutationArgumentsTheCommandRefuses(t *testing.T) {
 
 func TestUnknownMessageModeIsRefusedByTheSchema(t *testing.T) {
 	s := commandStore()
-	a := run(t, s, `mutation { sendMessage(id: 1, key: "k", mode: DO, text: "x") { task } }`)
-	if len(a.Errors) != 1 || !strings.Contains(a.Errors[0].Message, "DO") || len(s.Commands) != 0 {
-		t.Fatalf("answer %+v, commands %+v; want the schema's refusal of DO", a, s.Commands)
+	a := run(t, s, `mutation { sendMessage(id: 1, key: "k", mode: DISCUSS, text: "x") { task } }`)
+	if len(a.Errors) != 1 || !strings.Contains(a.Errors[0].Message, "DISCUSS") || len(s.Commands) != 0 {
+		t.Fatalf("answer %+v, commands %+v; want the schema's refusal of DISCUSS", a, s.Commands)
+	}
+}
+
+// TestSendMessageKeyRepeatedIsOneMessage: a do sent again under its key
+// (a retry after a lost answer) is the same message, whatever it says
+// the second time.
+func TestSendMessageKeyRepeatedIsOneMessage(t *testing.T) {
+	s := commandStore()
+	wantData(t, run(t, s, `mutation { sendMessage(id: 1, key: "m1", mode: DO, text: "first") { duplicate } }`),
+		`{"sendMessage":{"duplicate":false}}`)
+	wantData(t, run(t, s, `mutation { sendMessage(id: 1, key: "m1", mode: DO, text: "second") { duplicate } }`),
+		`{"sendMessage":{"duplicate":true}}`)
+	want := []event.Command{{Key: "web-m1", Task: 1001, Name: event.CommandDo, Text: "first"}}
+	if !reflect.DeepEqual(s.Commands, want) {
+		t.Fatalf("commands %+v, want %+v", s.Commands, want)
+	}
+}
+
+// TestMessageModes: a task takes a do in any configured project, an ask
+// only where the project has an ask lane, and nothing in a project the
+// configuration does not name.
+func TestMessageModes(t *testing.T) {
+	for project, want := range map[string]string{"gordon": `["ASK","DO"]`, "wiki": `["DO"]`, "gone": `[]`} {
+		v := view(1, store.StatusBacklog, 0)
+		v.Row.Project = project
+		s := &graphtest.Store{Views: []store.TaskView{v}}
+		wantData(t, run(t, s, `{ task(id: 1) { messageModes } }`), `{"task":{"messageModes":`+want+`}}`)
 	}
 }
 
@@ -107,7 +145,7 @@ func TestCreateTaskStoresAProjectCommand(t *testing.T) {
 	wantData(t, run(t, s, `mutation { createTask(project: "wiki", key: "n1", title: "Fix it", description: "*now*") {
 		project command duplicate } }`), `{"createTask":{"project":"wiki","command":"create-task","duplicate":false}}`)
 	want := event.Command{Key: "web-n1", Name: event.CommandCreateTask, Project: "wiki",
-		NewTask: &event.CommandSubtask{Title: "Fix it", Description: "*now*"}}
+		NewTask: &event.CommandNewTask{Title: "Fix it", Description: "*now*"}}
 	if !reflect.DeepEqual(s.Commands, []event.Command{want}) {
 		t.Fatalf("commands %+v, want %+v", s.Commands, want)
 	}
@@ -124,7 +162,7 @@ func TestCreateTaskStoresAProjectCommand(t *testing.T) {
 func TestCreateTaskWithoutADescription(t *testing.T) {
 	s := commandStore()
 	run(t, s, `mutation { createTask(project: "gordon", key: "n", title: "T") { duplicate } }`)
-	if len(s.Commands) != 1 || *s.Commands[0].NewTask != (event.CommandSubtask{Title: "T"}) {
+	if len(s.Commands) != 1 || !reflect.DeepEqual(*s.Commands[0].NewTask, event.CommandNewTask{Title: "T"}) {
 		t.Fatalf("commands %+v, want a task titled T without a description", s.Commands)
 	}
 }
@@ -153,8 +191,8 @@ func TestCreateTaskRefusals(t *testing.T) {
 func TestMessageModeWithoutACommandIsRefused(t *testing.T) {
 	s := commandStore()
 	r := &graph.Resolver{Store: s}
-	_, err := r.Mutation().SendMessage(context.Background(), 1, "k", graph.MessageMode("DO"), "x")
+	_, err := r.Mutation().SendMessage(context.Background(), 1, "k", graph.MessageMode("DISCUSS"), "x")
 	if !errors.Is(err, graph.ErrBadCommand) || len(s.Commands) != 0 {
-		t.Fatalf("SendMessage(DO) = %v with commands %+v, want ErrBadCommand and none", err, s.Commands)
+		t.Fatalf("SendMessage(DISCUSS) = %v with commands %+v, want ErrBadCommand and none", err, s.Commands)
 	}
 }

@@ -155,6 +155,36 @@ func TestCommandAskIsStored(t *testing.T) {
 	}
 }
 
+// TestCommandDoIsStored: a do, the owner's message to the task's agent,
+// is stored with its text like an ask.
+func TestCommandDoIsStored(t *testing.T) {
+	f := &fakeTasks{}
+	if rec := postCommand(tasksAPI(t, f), commandsPath, "k-5", `{"command":"do","text":"wrap the call"}`); rec.Code != http.StatusAccepted {
+		t.Fatalf("status %d %s, want 202", rec.Code, rec.Body)
+	}
+	var stored event.Command
+	if err := json.Unmarshal(f.accepted[0].Body, &stored); err != nil {
+		t.Fatal(err)
+	}
+	if want := (event.Command{Key: "k-5", Task: testVikunjaID, Name: event.CommandDo, Text: "wrap the call"}); !reflect.DeepEqual(stored, want) {
+		t.Errorf("stored %+v, want %+v", stored, want)
+	}
+}
+
+func TestCommandRetractMessageIsStored(t *testing.T) {
+	f := &fakeTasks{}
+	if rec := postCommand(tasksAPI(t, f), commandsPath, "k-6", `{"command":"retract","message":12}`); rec.Code != http.StatusAccepted {
+		t.Fatalf("status %d %s, want 202", rec.Code, rec.Body)
+	}
+	var stored event.Command
+	if err := json.Unmarshal(f.accepted[0].Body, &stored); err != nil {
+		t.Fatal(err)
+	}
+	if want := (event.Command{Key: "k-6", Task: testVikunjaID, Name: event.CommandRetract, Message: 12}); !reflect.DeepEqual(stored, want) {
+		t.Errorf("stored %+v, want %+v", stored, want)
+	}
+}
+
 func TestCommandKeyRepeatedIsADuplicate(t *testing.T) {
 	f := &fakeTasks{}
 	api := tasksAPI(t, f)
@@ -180,8 +210,13 @@ func TestCommandRefusals(t *testing.T) {
 		{"comment off retract", commandsPath, "k", `{"command":"cancel","comment":9001}`, http.StatusBadRequest,
 			"only retract takes a comment"},
 		{"ask without text", commandsPath, "k", `{"command":"ask"}`, http.StatusBadRequest, "text is required"},
+		{"do without text", commandsPath, "k", `{"command":"do"}`, http.StatusBadRequest, "text is required"},
+		{"message off retract", commandsPath, "k", `{"command":"cancel","message":12}`, http.StatusBadRequest,
+			"only retract takes a message"},
+		{"retract of a comment and a message", commandsPath, "k", `{"command":"retract","comment":9001,"message":12}`,
+			http.StatusBadRequest, "retract takes a comment or a message, not both"},
 		{"text off ask", commandsPath, "k", `{"command":"close","text":"x"}`, http.StatusBadRequest,
-			"only ask, comment, create-subtask and set-flag take a text, a subtask or a flag"},
+			"only ask, do, comment, create-subtask and set-flag take a text, a subtask or a flag"},
 		{"agent comment with text", commandsPath, "k", `{"command":"comment","text":"x"}`, http.StatusBadRequest, ErrAgentCommand},
 		{"agent comment", commandsPath, "k", `{"command":"comment"}`, http.StatusBadRequest, ErrAgentCommand},
 		{"agent subtask", commandsPath, "k", `{"command":"create-subtask"}`, http.StatusBadRequest, ErrAgentCommand},

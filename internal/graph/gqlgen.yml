@@ -1,5 +1,6 @@
 schema:
   - schema.graphqls
+  - tokens.graphqls
 exec:
   filename: generated.go
   package: graph
@@ -37,6 +38,10 @@ models:
       runStreams:
         resolver: true
       cost:
+        resolver: true
+      agentSubtasks:
+        resolver: true
+      proposalState:
         resolver: true
       attachments:
         resolver: true

@@ -112,6 +112,10 @@ func (s *Store) SyncTasks(ctx context.Context, rows []TaskRow, rels []TaskRelati
 		if err := replaceRelations(ctx, tx, rows, rels); err != nil {
 			return fmt.Errorf("replacing task relations: %w", err)
 		}
+		// A row inserted closed settles an agent's subtask.
+		if err := fireWakesOf(ctx, tx, syncedIDs(rows)); err != nil {
+			return fmt.Errorf("firing wakes: %w", err)
+		}
 		return nil
 	})
 	return changed, err
@@ -173,13 +177,20 @@ func manualSteps(status string) string {
 	return `(u.label_ms OR (` + status + ` NOT IN ('done', 'wont_do') AND post_merge_steps_pending(u.v)))`
 }
 
+// keptMode is the mode an existing row t takes from the unnested u:
+// Vikunja's, but for an ask row Vikunja reads as do. Vikunja has no
+// label for ask (a create-task stamps it, StampNewTask), so a plain task
+// there keeps its row's ask, as it keeps its effort.
+const keptMode = `(CASE WHEN t.mode = 'ask' AND u.m = 'do' THEN t.mode ELSE u.m END)`
+
 // upsertTasks inserts the rows of new tasks, an empty status the backlog
 // and an empty agent or effort inheriting their project's settings (NULL
 // when it has none), the manual-steps flag also set by pending post-merge
 // steps, then updates the existing ones but for their status, which
 // Gordon's decisions own (route.StatusChange): there an empty agent or
-// effort keeps the row's, since Vikunja cannot say "the default". It
-// returns how many rows it inserted or changed.
+// effort keeps the row's, since Vikunja cannot say "the default", and an
+// ask row stays one while Vikunja says do (keptMode). It returns how
+// many rows it inserted or changed.
 func upsertTasks(ctx context.Context, tx pgx.Tx, rows []TaskRow) (int, error) {
 	var (
 		ids                                    []int64
@@ -204,13 +215,13 @@ func upsertTasks(ctx context.Context, tx pgx.Tx, rows []TaskRow) (int, error) {
 	if err != nil {
 		return 0, err
 	}
-	updated, err := tx.Exec(ctx, `UPDATE tasks t SET project = u.p, title = u.ti, mode = u.m,
+	updated, err := tx.Exec(ctx, `UPDATE tasks t SET project = u.p, title = u.ti, mode = `+keptMode+`,
 			agent = coalesce(nullif(u.a, ''), t.agent), effort = coalesce(nullif(u.e, ''), t.effort),
 			flag_local = u.l, flag_manual_steps = `+manualSteps("t.status")+`, archived_at = NULL, updated_at = now()
 		FROM `+taskColumns+`
 		WHERE t.vikunja_id = u.v
 			AND (t.project, t.title, t.mode, t.agent, t.effort, t.flag_local, t.flag_manual_steps, t.archived_at)
-			IS DISTINCT FROM (u.p, u.ti, u.m, coalesce(nullif(u.a, ''), t.agent),
+			IS DISTINCT FROM (u.p, u.ti, `+keptMode+`, coalesce(nullif(u.a, ''), t.agent),
 				coalesce(nullif(u.e, ''), t.effort), u.l, `+manualSteps("t.status")+`, NULL::timestamptz)`, args...)
 	if err != nil {
 		return 0, err
@@ -320,9 +331,26 @@ func (s *Store) CloseTasks(ctx context.Context, vikunjaIDs []int64, status TaskS
 	if len(vikunjaIDs) == 0 {
 		return 0, nil
 	}
-	tag, err := s.pool.Exec(ctx, `UPDATE tasks SET status = $2, updated_at = now()
-		WHERE vikunja_id = ANY($1) AND status <> ALL($3)`, vikunjaIDs, string(status), closedStatuses)
-	return int(tag.RowsAffected()), err
+	var n int
+	err := pgx.BeginFunc(ctx, s.pool, func(tx pgx.Tx) error {
+		tag, err := tx.Exec(ctx, `UPDATE tasks SET status = $2, updated_at = now()
+			WHERE vikunja_id = ANY($1) AND status <> ALL($3)`, vikunjaIDs, string(status), closedStatuses)
+		if err != nil {
+			return err
+		}
+		n = int(tag.RowsAffected())
+		return fireWakesOf(ctx, tx, vikunjaIDs)
+	})
+	return n, err
+}
+
+// syncedIDs are the rows' Vikunja ids.
+func syncedIDs(rows []TaskRow) []int64 {
+	out := make([]int64, len(rows))
+	for i, r := range rows {
+		out[i] = r.VikunjaID
+	}
+	return out
 }
 
 // OpenTasks are the Vikunja ids of the task rows not done nor won't do,

@@ -18,7 +18,9 @@ import (
 // runParallel executes query against s with project gordon parallel.
 func runParallel(t *testing.T, s graph.Store, query string) answer {
 	t.Helper()
-	r := &graph.Resolver{Store: s, Projects: testProjects, ParallelProjects: []string{"gordon"}}
+	routing := testRouting()
+	routing.Projects[0].ParallelSubtasks = true // gordon
+	r := &graph.Resolver{Store: s, Routing: routing}
 	srv := handler.New(graph.NewExecutableSchema(graph.NewConfig(r)))
 	srv.AddTransport(transport.POST{})
 	body, _ := json.Marshal(map[string]string{"query": query})

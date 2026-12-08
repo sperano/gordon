@@ -1,0 +1,143 @@
+import { afterEach, describe, expect, it, vi } from 'vitest';
+import { ApiError } from './api';
+import type { Outcome } from './commands';
+import {
+	afterFailure,
+	confirmText,
+	CREATE_POLL_LIMIT_MS,
+	CREATE_POLL_MS,
+	keyFor,
+	storedNotice,
+	watchCreate,
+	type StoredTask,
+	type Watched
+} from './newtaskoutcome';
+
+function keys() {
+	let n = 0;
+	return () => `k${++n}`;
+}
+
+describe('keyFor', () => {
+	it('takes a new key for a first save, and keeps it for the same project', () => {
+		const next = keys();
+		const first = keyFor(undefined, 'gordon', next, false);
+		expect(first).toEqual({ send: { key: 'k1', project: 'gordon', uncertain: false } });
+		const held = { key: 'k1', project: 'gordon', uncertain: true };
+		expect(keyFor(held, 'gordon', next, false)).toEqual({ send: held });
+	});
+
+	it('asks before another project when the earlier attempt may be stored, and takes a new key once confirmed', () => {
+		const next = keys();
+		const held = { key: 'k9', project: 'gordon', uncertain: true };
+		expect(keyFor(held, 'wiki', next, false)).toEqual({ confirm: 'gordon' });
+		expect(keyFor(held, 'wiki', next, true)).toEqual({ send: { key: 'k1', project: 'wiki', uncertain: false } });
+	});
+
+	it('takes a new key for another project at once when the earlier attempt was refused for sure', () => {
+		const held = { key: 'k9', project: 'gordon', uncertain: false };
+		expect(keyFor(held, 'wiki', keys(), false)).toEqual({ send: { key: 'k1', project: 'wiki', uncertain: false } });
+	});
+});
+
+describe('afterFailure', () => {
+	const held = { key: 'k1', project: 'gordon', uncertain: false };
+
+	it('stays certain only after a refusal the API answered', () => {
+		expect(afterFailure(held, new ApiError('bad command: x', true)).uncertain).toBe(false);
+		expect(afterFailure(held, new ApiError('database unavailable')).uncertain).toBe(true);
+		expect(afterFailure(held, new Error('Gordon is unreachable')).uncertain).toBe(true);
+	});
+
+	it('stays uncertain once an attempt was', () => {
+		expect(afterFailure({ ...held, uncertain: true }, new ApiError('bad command: x', true)).uncertain).toBe(true);
+	});
+
+	it('names both projects in the confirmation', () => {
+		expect(confirmText('gordon', 'wiki')).toBe(
+			"The earlier attempt may have been stored in gordon: saving in wiki could create the task twice. Look on gordon's board first."
+		);
+	});
+});
+
+describe('storedNotice', () => {
+	const task = (outcome: Watched, over: Partial<StoredTask> = {}): StoredTask => ({
+		title: 'Fix it',
+		project: 'gordon',
+		send: false,
+		duplicate: false,
+		outcome,
+		...over
+	});
+
+	it('says the task is on its way, then created', () => {
+		expect(storedNotice(task({ state: 'waiting' }))).toEqual({
+			text: '“Fix it” is on its way to gordon: it waits in the backlog. It shows on the board once Gordon has created it.',
+			notCreated: false
+		});
+		expect(storedNotice(task({ state: 'recorded' }, { send: true }))).toEqual({
+			text: '“Fix it” was created in gordon: its first message follows.',
+			notCreated: false
+		});
+		expect(storedNotice(task({ state: 'recorded' }, { duplicate: true })).text).toBe(
+			'Gordon already had “Fix it” from an earlier attempt, and created it in gordon.'
+		);
+		expect(storedNotice(task({ state: 'waiting' }, { duplicate: true })).text).toContain('anything changed since was not sent');
+	});
+
+	it('says why a task was not created', () => {
+		expect(storedNotice(task({ state: 'refused', unchanged: false, reason: 'unknown-agent' }))).toEqual({
+			text: '“Fix it” was not created in gordon: refused: unknown-agent.',
+			notCreated: true
+		});
+		expect(storedNotice(task({ state: 'failed', reason: 'no Vikunja user' }))).toEqual({
+			text: '“Fix it” was not created in gordon: failed: no Vikunja user.',
+			notCreated: true
+		});
+	});
+
+	it('says when Gordon did not answer in time', () => {
+		expect(storedNotice(task({ state: 'unknown' })).text).toBe(
+			'“Fix it” is on its way to gordon, but Gordon has not said yet whether it created it: look on the board.'
+		);
+	});
+});
+
+describe('watchCreate', () => {
+	afterEach(() => {
+		vi.useRealTimers();
+	});
+
+	it('asks until the outcome is decided, a failed read asked again, then stops', async () => {
+		vi.useFakeTimers();
+		const answers: (Outcome | Error)[] = [{ state: 'waiting' }, new Error('down'), { state: 'refused', unchanged: false, reason: 'x' }];
+		const read = vi.fn(async () => {
+			const a = answers.shift() ?? { state: 'recorded' };
+			if (a instanceof Error) {
+				throw a;
+			}
+			return a;
+		});
+		const seen: Watched[] = [];
+		watchCreate(read, (o) => seen.push(o));
+		await vi.advanceTimersByTimeAsync(CREATE_POLL_MS * 3);
+		expect(seen).toEqual([{ state: 'refused', unchanged: false, reason: 'x' }]);
+		await vi.advanceTimersByTimeAsync(CREATE_POLL_MS * 3);
+		expect(read).toHaveBeenCalledTimes(3);
+	});
+
+	it('gives up as unknown past its limit, and asks nothing once stopped', async () => {
+		vi.useFakeTimers();
+		const read = vi.fn(async (): Promise<Outcome> => ({ state: 'waiting' }));
+		const seen: Watched[] = [];
+		watchCreate(read, (o) => seen.push(o));
+		await vi.advanceTimersByTimeAsync(CREATE_POLL_LIMIT_MS + CREATE_POLL_MS);
+		expect(seen).toEqual([{ state: 'unknown' }]);
+		const other = vi.fn(async (): Promise<Outcome> => ({ state: 'recorded' }));
+		const stop = watchCreate(other, (o) => seen.push(o));
+		stop();
+		await vi.advanceTimersByTimeAsync(CREATE_POLL_MS * 2);
+		expect(other).not.toHaveBeenCalled();
+		expect(seen).toHaveLength(1);
+	});
+});
