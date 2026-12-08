@@ -50,6 +50,9 @@
         }
       ],
       "podOverrides": {
+        "labels": {
+          "gordon.spe.quebec/inbox": "42"
+        },
         "resources": {
           "limits": {
             "memory": "8Gi"
