@@ -18,6 +18,7 @@ import (
 	"github.com/sperano/gordon/internal/graph"
 	"github.com/sperano/gordon/internal/graph/graphtest"
 	"github.com/sperano/gordon/internal/store"
+	"github.com/sperano/gordon/internal/store/storetest"
 	"github.com/sperano/gordon/internal/web"
 	"github.com/sperano/gordon/internal/webapi"
 )
@@ -317,5 +318,62 @@ func TestWebWithoutTokenListenerMintsNone(t *testing.T) {
 		webapi.OwnerHeader+": eric")
 	if status != http.StatusOK || !strings.Contains(body, graph.TokensOffReason) || len(s.Tokens) != 0 {
 		t.Fatalf("mint = %d %q, want the off reason and no token", status, body)
+	}
+}
+
+// TestWebTokensAgainstPostgres runs the web mode as the restricted web
+// role with both listeners: a token minted through the forward-auth
+// listener reads on the token listener, cannot mint, and is refused
+// once revoked; the web listener never takes it.
+func TestWebTokensAgainstPostgres(t *testing.T) {
+	ownerURL := storetest.Database(t)
+	webRole := "gordon_web_" + storetest.Random(t)
+	storetest.Exec(t, ownerURL, "CREATE ROLE "+webRole+" LOGIN PASSWORD '"+rolePassword+"'")
+	t.Cleanup(func() {
+		storetest.Exec(t, ownerURL, "DROP OWNED BY "+webRole)
+		storetest.Exec(t, storetest.AdminURL(t), "DROP ROLE IF EXISTS "+webRole)
+	})
+	if err := Migrate(context.Background(), config.Migrate{Common: config.Common{DatabaseURL: ownerURL},
+		WebRole: webRole}, slog.New(slog.DiscardHandler)); err != nil {
+		t.Fatalf("migrate: %v", err)
+	}
+	cfg := webConfig()
+	cfg.Owner, cfg.APIListenAddr = "eric", "127.0.0.1:0"
+	cfg.DatabaseURL = storetest.WithUser(t, ownerURL, webRole, rolePassword)
+	ctx, cancel := context.WithCancel(context.Background())
+	defer cancel()
+	a := newAddrs(3)
+	done := make(chan error, 1)
+	go func() { done <- Web(ctx, cfg, slog.New(slog.DiscardHandler), a.on) }()
+	addrs := a.wait(t, 3)
+	owner := webapi.OwnerHeader + ": eric"
+	_, body := postAs(t, addrs[ServerWeb], `mutation { mintApiToken(name: \"tui\", expiresInDays: 7) { token { id } secret } }`, owner)
+	var minted struct {
+		Data struct {
+			MintAPIToken struct{ Secret string } `json:"mintApiToken"`
+		}
+	}
+	if err := json.Unmarshal([]byte(body), &minted); err != nil || minted.Data.MintAPIToken.Secret == "" {
+		t.Fatalf("mint = %q", body)
+	}
+	bearer := "Authorization: Bearer " + minted.Data.MintAPIToken.Secret
+	if status, body := postAs(t, addrs[ServerAPI], "{ projects }", bearer); status != http.StatusOK || body != `{"data":{"projects":[]}}` {
+		t.Fatalf("token query = %d %q", status, body)
+	}
+	if _, body := postAs(t, addrs[ServerAPI], `mutation { mintApiToken(name: \"next\") { secret } }`, bearer, owner); !strings.Contains(body, graph.ErrForwardAuthOnly.Error()) {
+		t.Fatalf("mint with the token = %q, want the refusal", body)
+	}
+	if status, _ := postAs(t, addrs[ServerWeb], "{ projects }", bearer); status != http.StatusUnauthorized {
+		t.Fatalf("token on the web listener = %d, want 401", status)
+	}
+	if _, body := postAs(t, addrs[ServerWeb], `mutation { revokeApiToken(id: 1) { revokedAt } }`, owner); !strings.Contains(body, "revokedAt\":\"") {
+		t.Fatalf("revoke = %q", body)
+	}
+	if status, _ := postAs(t, addrs[ServerAPI], "{ projects }", bearer); status != http.StatusUnauthorized {
+		t.Fatalf("revoked token = %d, want 401", status)
+	}
+	cancel()
+	if err := <-done; err != nil {
+		t.Fatalf("Web: %v", err)
 	}
 }
