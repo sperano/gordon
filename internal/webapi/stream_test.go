@@ -45,6 +45,17 @@ type driven struct {
 // lastID (none when "").
 func open(t *testing.T, a *API, target, lastID string) *driven {
 	t.Helper()
+	h := http.Header{}
+	h.Set(OwnerHeader, owner)
+	if lastID != "" {
+		h.Set("Last-Event-ID", lastID)
+	}
+	return openOn(t, a, a.Handler(), target, h)
+}
+
+// openOn starts a GET of target with headers hdr on handler h of a.
+func openOn(t *testing.T, a *API, h http.Handler, target string, hdr http.Header) *driven {
+	t.Helper()
 	ft := &fakeTicker{ticks: make(chan time.Time), ready: make(chan struct{})}
 	a.newTicker = func(d time.Duration) ticker {
 		if d != PollInterval {
@@ -54,12 +65,8 @@ func open(t *testing.T, a *API, target, lastID string) *driven {
 	}
 	ctx, cancel := context.WithCancel(context.Background())
 	req := httptest.NewRequest(http.MethodGet, target, nil).WithContext(ctx)
-	req.Header.Set(OwnerHeader, owner)
-	if lastID != "" {
-		req.Header.Set("Last-Event-ID", lastID)
-	}
+	req.Header = hdr
 	d := &driven{t: t, ticker: ft, rec: httptest.NewRecorder(), cancel: cancel, done: make(chan struct{})}
-	h := a.Handler()
 	go func() {
 		defer close(d.done)
 		h.ServeHTTP(d.rec, req)

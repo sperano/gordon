@@ -72,10 +72,17 @@ func run(t *testing.T, s graph.Store, query string) answer {
 // runResolver executes query with r.
 func runResolver(t *testing.T, r *graph.Resolver, query string) answer {
 	t.Helper()
+	return runCaller(t, r, graph.Caller{}, query)
+}
+
+// runCaller executes query against r's store as c.
+func runCaller(t *testing.T, r *graph.Resolver, c graph.Caller, query string) answer {
+	t.Helper()
 	srv := handler.New(graph.NewExecutableSchema(graph.NewConfig(r)))
 	srv.AddTransport(transport.POST{})
 	body, _ := json.Marshal(map[string]string{"query": query})
 	req := httptest.NewRequest(http.MethodPost, "/", bytes.NewReader(body))
+	req = req.WithContext(graph.WithCaller(req.Context(), c))
 	req.Header.Set("Content-Type", "application/json")
 	rec := httptest.NewRecorder()
 	srv.ServeHTTP(rec, req)

@@ -5,6 +5,7 @@ import { describe, expect, it, vi } from 'vitest';
 import App from './App.svelte';
 import type { Fetch } from './lib/api';
 import { OPTIONS } from './lib/newproject.fixture';
+import { tokens } from './lib/apitokens.fixture';
 import { page, settings } from './lib/settings.fixture';
 
 const EMPTY = { waitingOnYou: [], review: [] };
@@ -15,11 +16,16 @@ interface Body {
 }
 
 /** A web API answering the settings and new-project queries, recording
- * each body. */
+ * each body, and the API tokens section's, recording those apart. */
 function api() {
 	const bodies: Body[] = [];
+	const tokenBodies: Body[] = [];
 	const fetchFn: Fetch = async (_input, init) => {
 		const body = JSON.parse(init.body as string) as Body;
+		if (body.query.includes('apiTokens')) {
+			tokenBodies.push(body);
+			return new Response(JSON.stringify({ data: { apiTokens: tokens() } }), { status: 200 });
+		}
 		bodies.push(body);
 		let data: unknown;
 		if (body.query.includes('updateProjectSettings')) {
@@ -33,7 +39,7 @@ function api() {
 		}
 		return new Response(JSON.stringify({ data }), { status: 200 });
 	};
-	return { bodies, fetchFn };
+	return { bodies, tokenBodies, fetchFn };
 }
 
 async function settle() {
@@ -68,6 +74,14 @@ describe('App settings', () => {
 		expect(bodies.map((b) => b.variables)).toEqual([{ project }]);
 		expect(screen.getByRole('form', { name: `${project ?? 'gordon'} settings` })).toBeTruthy();
 		expect(load).not.toHaveBeenCalled();
+	});
+
+	it('shows the API tokens on the settings page', async () => {
+		const { tokenBodies, fetchFn } = api();
+		mount('/settings', fetchFn);
+		await settle();
+		expect(tokenBodies).toHaveLength(1);
+		expect(screen.getByRole('region', { name: 'API tokens' }).textContent).toContain('laptop');
 	});
 
 	it('saves an edit through the mutation, against the time the settings were read', async () => {

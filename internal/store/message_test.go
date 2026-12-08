@@ -51,12 +51,12 @@ func TestWebDoIsOneMessagePerKey(t *testing.T) {
 	owner, web, dbURL := webStore(t)
 	do := webCommand(event.CommandDo, "m1")
 	do.Text = "wrap the call"
-	if _, dup, err := web.AcceptWebCommand(ctx, do); err != nil || dup {
+	if _, dup, err := web.AcceptWebCommand(ctx, do, 0); err != nil || dup {
 		t.Fatalf("first do: duplicate %v, %v", dup, err)
 	}
 	again := do
 	again.Text = "something else"
-	if _, dup, err := web.AcceptWebCommand(ctx, again); err != nil || !dup {
+	if _, dup, err := web.AcceptWebCommand(ctx, again, 0); err != nil || !dup {
 		t.Fatalf("the key again: duplicate %v, %v; want a duplicate", dup, err)
 	}
 	if n := count(t, dbURL, `SELECT count(*) FROM inbox WHERE delivery_key = $1`, do.DeliveryKey()); n != 1 {
@@ -79,7 +79,7 @@ func TestWebRoleRetractsAMessage(t *testing.T) {
 	_, web, _ := webStore(t)
 	c := webCommand(event.CommandRetract, "r1")
 	c.Message = 42
-	if key, dup, err := web.AcceptWebCommand(ctx, c); err != nil || dup || key != c.DeliveryKey() {
+	if key, dup, err := web.AcceptWebCommand(ctx, c, 0); err != nil || dup || key != c.DeliveryKey() {
 		t.Fatalf("AcceptWebCommand = %q, %v, %v", key, dup, err)
 	}
 }

@@ -21,4 +21,7 @@ type Resolver struct {
 	// repository (the deployment's): where onboardProject creates its
 	// task. "" turns the new-project form off.
 	OnboardProject string
+	// TokensEnabled is whether the deployment serves the token listener:
+	// without it, mintApiToken is refused (ErrTokensOff).
+	TokensEnabled bool
 }

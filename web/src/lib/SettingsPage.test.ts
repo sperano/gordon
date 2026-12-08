@@ -4,6 +4,7 @@ import { ApiError } from './api';
 import SettingsPage from './SettingsPage.svelte';
 import type { SettingsPage as Page } from './settings';
 import { askLane, fakeApi, page, READ_AT, SAVED_AT, settings } from './settings.fixture';
+import { fakeTokensApi } from './apitokens.fixture';
 
 const NOW = Date.parse('2026-12-07T13:00:00Z');
 
@@ -13,7 +14,7 @@ async function settle() {
 
 async function mount(first: Page | null = page(), project: string | null = 'gordon') {
 	const fake = fakeApi(first);
-	render(SettingsPage, { project, api: fake.api, now: () => NOW });
+	render(SettingsPage, { project, api: fake.api, tokens: fakeTokensApi().api, now: () => NOW });
 	await settle();
 	return fake;
 }
@@ -71,7 +72,7 @@ describe('SettingsPage', () => {
 
 	it('says settings never edited were seeded', async () => {
 		await mount(page({ settings: settings({ updatedBy: null }) }));
-		expect(screen.getByRole('form').textContent).toContain('Never edited: these are the defaults the worker seeded');
+		expect(screen.getByRole('form', { name: 'gordon settings' }).textContent).toContain('Never edited: these are the defaults the worker seeded');
 	});
 
 	it('keeps Save and Reset off until something changes, and Reset puts it back', async () => {
@@ -118,7 +119,7 @@ describe('SettingsPage', () => {
 			}
 		]);
 		expect(screen.getByRole('status').textContent).toContain('Saved: new tasks of gordon take these defaults');
-		expect(screen.getByRole('form').querySelector('time')!.getAttribute('datetime')).toBe(SAVED_AT);
+		expect(screen.getByRole('form', { name: 'gordon settings' }).querySelector('time')!.getAttribute('datetime')).toBe(SAVED_AT);
 		expect(button('Save').disabled).toBe(true);
 		// The next save is against the settings as just saved.
 		await choose('Mode', 'DO');
@@ -228,20 +229,23 @@ describe('SettingsPage', () => {
 	it('says so for a project the worker has not seeded, with no form', async () => {
 		await mount(page({ settings: null }));
 		expect(screen.getByText(/gordon has no settings yet/)).toBeTruthy();
-		expect(screen.queryByRole('form')).toBeNull();
+		expect(screen.queryByRole('form', { name: 'gordon settings' })).toBeNull();
 		expect(screen.getByRole('region', { name: 'Warm pod (ask lane)' })).toBeTruthy();
+		expect(screen.getByRole('region', { name: 'API tokens' })).toBeTruthy();
 	});
 
 	it('says so when no project is configured', async () => {
 		const { api } = await mount(null, null);
 		expect(api.load).toHaveBeenCalledWith(null);
 		expect(screen.getByText('No project is configured: there are no settings to show.')).toBeTruthy();
+		// The tokens are no project's: their section stays.
+		expect(screen.getByRole('form', { name: 'Mint a token' })).toBeTruthy();
 	});
 
 	it('shows a failed read and reads again on demand', async () => {
 		const fake = fakeApi();
 		vi.mocked(fake.api.load).mockRejectedValueOnce(new ApiError('no such project'));
-		render(SettingsPage, { project: 'nowhere', api: fake.api, now: () => NOW });
+		render(SettingsPage, { project: 'nowhere', api: fake.api, tokens: fakeTokensApi().api, now: () => NOW });
 		await settle();
 		expect(screen.getByRole('alert').textContent).toContain('Could not read the settings: no such project');
 		await fireEvent.click(button('Try again'));

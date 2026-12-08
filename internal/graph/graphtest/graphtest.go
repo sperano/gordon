@@ -38,6 +38,13 @@ type Store struct {
 	Asks map[string]store.AskActivity
 	// Commands are the web commands stored, in order (duplicates once).
 	Commands []event.Command
+	// CommandTokens are the API token ids Commands were sent with, in
+	// the same order (0: none).
+	CommandTokens []int64
+	// Tokens are the API tokens, in minting order (ids from 1).
+	Tokens []Token
+	// Now is the time the token methods write and check expiry against.
+	Now time.Time
 	// Statuses are the stored commands' rows, by delivery key.
 	Statuses map[string]store.CommandStatus
 	Err      error
@@ -218,13 +225,13 @@ func (s *Store) LastMessages(_ context.Context, ids []int64) ([]store.TaskMessag
 
 // AcceptWebCommand implements graph.Store: it refuses what
 // store.WebCommand refuses and stores a delivery key once.
-func (s *Store) AcceptWebCommand(_ context.Context, c event.Command) (string, bool, error) {
+func (s *Store) AcceptWebCommand(_ context.Context, c event.Command, tokenID int64) (string, bool, error) {
 	s.Lock()
 	defer s.Unlock()
 	if err := s.read("AcceptWebCommand"); err != nil {
 		return "", false, err
 	}
-	d, err := store.WebCommand(c)
+	d, err := store.WebCommand(c, tokenID)
 	if err != nil {
 		return "", false, err
 	}
@@ -234,6 +241,7 @@ func (s *Store) AcceptWebCommand(_ context.Context, c event.Command) (string, bo
 		}
 	}
 	s.Commands = append(s.Commands, c)
+	s.CommandTokens = append(s.CommandTokens, tokenID)
 	return d.DeliveryKey, false, nil
 }
 

@@ -8,7 +8,7 @@ import (
 	"time"
 
 	"github.com/sperano/gordon/internal/config"
-	"github.com/sperano/gordon/internal/graph"
+	"github.com/sperano/gordon/internal/intake"
 	"github.com/sperano/gordon/internal/metrics"
 	"github.com/sperano/gordon/internal/store"
 	"github.com/sperano/gordon/internal/web"
@@ -17,6 +17,10 @@ import (
 
 // ServerWeb names the web mode's public listener.
 const ServerWeb = "web"
+
+// ServerAPI names the web mode's token listener: the API alone, for
+// native clients with an API token.
+const ServerAPI = "api"
 
 // Timeouts of the web listener: it serves small static files and short
 // queries; an event stream extends its write deadline at each event.
@@ -44,10 +48,11 @@ func Web(ctx context.Context, cfg config.Web, log *slog.Logger, onListen OnListe
 
 // serveWeb serves files as the web app and, when s is not nil, the API
 // reading s: both on the public listener, probes and metrics on the
-// admin one; its shutdown ends the API's event streams. It holds no
+// admin one, and with cfg.APIListenAddr the API alone on the token
+// listener; its shutdown ends the API's event streams. It holds no
 // token or Kubernetes right; readiness needs the app's entry page (not the database: the app still loads without it,
 // and the API answers 503 meanwhile).
-func serveWeb(ctx context.Context, cfg config.Web, files fs.FS, s graph.Store, log *slog.Logger, onListen OnListen) error {
+func serveWeb(ctx context.Context, cfg config.Web, files fs.FS, s webapi.Store, log *slog.Logger, onListen OnListen) error {
 	h, err := web.New(files)
 	if err != nil {
 		return err
@@ -56,18 +61,19 @@ func serveWeb(ctx context.Context, cfg config.Web, files fs.FS, s graph.Store, l
 		log.Warn("web app not built: every page answers 503")
 	}
 	admin := &Admin{Check: h.Built, Metrics: metrics.New()}
-	public := &http.Server{ReadHeaderTimeout: readHeaderTimeout, ReadTimeout: webReadTimeout,
-		WriteTimeout: webWriteTimeout, IdleTimeout: idleTimeout, MaxHeaderBytes: maxHeaderBytes}
-	public.Handler = webMux(h, webAPI(public, s, webapi.Config{Owner: cfg.Owner, Routing: cfg.Routing,
-		OnboardProject: cfg.OnboardProject, Log: log}))
-	g := newGroup(ctx)
-	if err := start(g, log, ServerAdmin, cfg.AdminAddr, adminServer(admin.Handler()), cfg.ShutdownGrace, onListen); err != nil {
-		g.cancel()
-		return err
+	public, tokens := webServer(), webServer()
+	tokensOn := s != nil && cfg.APIListenAddr != ""
+	api := webAPI(s, webapi.Config{Owner: cfg.Owner, Routing: cfg.Routing, OnboardProject: cfg.OnboardProject,
+		TokensEnabled: tokensOn, Proxies: cfg.APITrustedProxies, Log: log}, public, tokens)
+	public.Handler = webMux(h, api.Handler())
+	tokens.Handler = tokenMux(api.TokenHandler())
+	listeners := []listener{{ServerAdmin, cfg.AdminAddr, adminServer(admin.Handler())}, {ServerWeb, cfg.ListenAddr, public}}
+	if tokensOn {
+		listeners = append(listeners, listener{ServerAPI, cfg.APIListenAddr, tokens})
+		warnSharedFailureBudget(log, cfg.APITrustedProxies)
 	}
-	if err := start(g, log, ServerWeb, cfg.ListenAddr, public, cfg.ShutdownGrace, onListen); err != nil {
-		g.cancel()
-		g.Wait() //nolint:errcheck // reporting the listener error
+	g := newGroup(ctx)
+	if err := startAll(g, log, listeners, cfg.ShutdownGrace, onListen); err != nil {
 		return err
 	}
 	g.Go(func(ctx context.Context) error {
@@ -79,16 +85,80 @@ func serveWeb(ctx context.Context, cfg config.Web, files fs.FS, s graph.Store, l
 	return g.Wait()
 }
 
-// webAPI is the API of c reading s (webapi.Off when s is nil), its
-// streams ended by srv's shutdown.
-func webAPI(srv *http.Server, s graph.Store, c webapi.Config) http.Handler {
+// sharedFailureBudgetWarning is logged at start when the token listener
+// trusts no proxy: valid for a listener clients reach directly, but
+// behind a gateway every client then has the gateway's address.
+const sharedFailureBudgetWarning = "token listener without GORDON_API_TRUSTED_PROXIES: every client behind a proxy " +
+	"shares the proxy's failed-authentication budget (its failures can make the others answer 429)"
+
+// warnSharedFailureBudget logs sharedFailureBudgetWarning when proxies
+// is empty. It does not refuse to start: a listener on the LAN, reached
+// directly, needs no trusted proxy.
+func warnSharedFailureBudget(log *slog.Logger, proxies intake.Proxies) {
+	if len(proxies) == 0 {
+		log.Warn(sharedFailureBudgetWarning)
+	}
+}
+
+// listener is a server to start on its address.
+type listener struct {
+	name, addr string
+	srv        *http.Server
+}
+
+// startAll starts each listener in g, in order; on a failure it stops
+// the ones started and returns the error.
+func startAll(g *group, log *slog.Logger, listeners []listener, grace time.Duration, onListen OnListen) error {
+	for _, l := range listeners {
+		if err := start(g, log, l.name, l.addr, l.srv, grace, onListen); err != nil {
+			g.cancel()
+			g.Wait() //nolint:errcheck // reporting the listener error
+			return err
+		}
+	}
+	return nil
+}
+
+// webServer is a web mode listener's server, its handler to set.
+func webServer() *http.Server {
+	return &http.Server{ReadHeaderTimeout: readHeaderTimeout, ReadTimeout: webReadTimeout,
+		WriteTimeout: webWriteTimeout, IdleTimeout: idleTimeout, MaxHeaderBytes: maxHeaderBytes}
+}
+
+// apiHandlers are the API's handlers for each listener.
+type apiHandlers interface {
+	Handler() http.Handler
+	TokenHandler() http.Handler
+}
+
+// offAPI is the API of the mode without a database: every request 503.
+type offAPI struct{}
+
+func (offAPI) Handler() http.Handler      { return webapi.Off() }
+func (offAPI) TokenHandler() http.Handler { return webapi.Off() }
+
+// webAPI is the API of c reading s (offAPI when s is nil): one API for
+// both listeners, so its bounds are shared, its streams ended by either
+// server's shutdown.
+func webAPI(s webapi.Store, c webapi.Config, servers ...*http.Server) apiHandlers {
 	if s == nil {
-		return webapi.Off()
+		return offAPI{}
 	}
 	c.Store = s
 	a := webapi.New(c)
-	srv.RegisterOnShutdown(a.Shutdown)
-	return a.Handler()
+	for _, srv := range servers {
+		srv.RegisterOnShutdown(a.Shutdown)
+	}
+	return a
+}
+
+// tokenMux routes webapi.Prefix to api and nothing else: the token
+// listener serves no page of the app.
+func tokenMux(api http.Handler) http.Handler {
+	mux := http.NewServeMux()
+	mux.Handle(webapi.Prefix, api)
+	mux.HandleFunc("/", http.NotFound)
+	return mux
 }
 
 // webMux routes webapi.Prefix to api and the rest to app.

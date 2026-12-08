@@ -18,7 +18,7 @@ func webDo(key, text string) event.Command {
 // before.
 func (e *env) acceptWeb(t *testing.T, c event.Command) (int64, bool) {
 	t.Helper()
-	key, dup, err := e.store.AcceptWebCommand(ctx, c)
+	key, dup, err := e.store.AcceptWebCommand(ctx, c, 0)
 	if err != nil {
 		t.Fatal(err)
 	}

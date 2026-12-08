@@ -33,7 +33,8 @@ const QuickAddRows = event.MaxNewTaskRelations
 const CommandCost = 1000
 
 // NewConfig is the executable schema's configuration for r: its
-// resolvers and the complexity weights above. Serve the schema with it,
+// resolvers, the @forwardAuthOnly directive (caller.go) and the
+// complexity weights above. Serve the schema with it,
 // so a complexity limit counts rows.
 func NewConfig(r *Resolver) Config {
 	c := Config{Resolvers: r}
@@ -51,6 +52,8 @@ func NewConfig(r *Resolver) Config {
 		return 1 + child + projects + QuickAddRows
 	}
 	c.Complexity.Query.ProjectSettings = func(child int, _ *string) int { return 1 + child + SettingsRows }
+	c.Complexity.Query.APITokens = func(child int) int { return 1 + child + MaxListedEndedTokens }
+	c.Directives.ForwardAuthOnly = forwardAuthOnly
 	weighMutations(&c)
 	return c
 }
@@ -70,6 +73,8 @@ func weighMutations(c *Config) {
 		return child + CommandCost
 	}
 	m.OnboardProject = func(child int, _ string, _ NewProjectInput, _ *bool) int { return child + CommandCost }
+	m.MintAPIToken = func(child int, _ string, _ *int) int { return child + CommandCost }
+	m.RevokeAPIToken = func(child int, _ ID) int { return child + CommandCost }
 }
 
 // TranscriptRows is the most rows a transcript page of limit reads: the
