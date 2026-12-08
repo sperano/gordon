@@ -2,7 +2,6 @@ package app
 
 import (
 	"bufio"
-	"bytes"
 	"context"
 	"io"
 	"log/slog"
@@ -130,7 +129,8 @@ func TestWebWithoutADatabaseHasNoAPI(t *testing.T) {
 }
 
 func TestWebWithoutABuildIsNotReady(t *testing.T) {
-	var logs bytes.Buffer
+	// The servers' goroutines log while the test reads: a locked buffer.
+	var logs syncBuffer
 	addrs, _ := runWeb(t, fstest.MapFS{".gitkeep": {}}, untimedLog(&logs))
 	if status, body := fetch(t, "http://"+addrs[ServerAdmin]+PathReadyz); status != http.StatusServiceUnavailable ||
 		body != "web app not built" {

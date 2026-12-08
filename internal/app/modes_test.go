@@ -2,6 +2,7 @@ package app
 
 import (
 	"bytes"
+	"io"
 	"log/slog"
 	"path/filepath"
 	"strings"
@@ -67,7 +68,7 @@ func TestActionProvidersBoundEveryProvider(t *testing.T) {
 }
 
 // untimedLog logs JSON without the time, so a test can compare lines.
-func untimedLog(w *bytes.Buffer) *slog.Logger {
+func untimedLog(w io.Writer) *slog.Logger {
 	return slog.New(slog.NewJSONHandler(w, &slog.HandlerOptions{ReplaceAttr: func(_ []string, a slog.Attr) slog.Attr {
 		if a.Key == slog.TimeKey {
 			return slog.Attr{}
