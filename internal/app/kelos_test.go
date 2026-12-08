@@ -19,9 +19,11 @@ import (
 	"github.com/sperano/gordon/internal/profile"
 	"github.com/sperano/gordon/internal/restart"
 	"github.com/sperano/gordon/internal/route"
+	"github.com/sperano/gordon/internal/run"
 	"github.com/sperano/gordon/internal/store"
 	"github.com/sperano/gordon/internal/store/storetest"
 	"github.com/sperano/gordon/internal/submit"
+	"github.com/sperano/gordon/internal/transcript"
 	"github.com/sperano/gordon/internal/worker"
 )
 
@@ -47,19 +49,27 @@ func TestServiceSubmitsToKelos(t *testing.T) {
 	srv := kelostest.New(route.KelosNamespace)
 	defer srv.Close()
 	token := writeFile(t, t.TempDir(), "token", kelosToken+"\n")
+	// The fixture's prompts quote the transcript only; the comments read
+	// stays on, as configurations that still quote the comments have it,
+	// so the worker's comment reader wiring is exercised too.
+	d := dispatchFixture(t)
+	d.Comments = true
 	svc := startService(t, func(c *config.Worker) {
-		c.Kelos = &config.Kelos{Dispatch: dispatchFixture(t), APIURL: srv.URL, TokenFile: token,
-			BusyDelay: time.Second}
+		c.Kelos = &config.Kelos{Dispatch: d, APIURL: srv.URL, TokenFile: token, BusyDelay: time.Second}
 	})
 	if code := svc.post(t, taskBody); code != http.StatusAccepted {
 		t.Fatalf("receiver answered %d, want 202", code)
 	}
-	const name = "vikunja-4101-hollingsworth-opus"
+	// taskBody's implementation run, as the router names it.
+	name := run.Identity{Family: run.VikunjaImplement, Project: "hollingsworth", Variant: "claude-opus", TaskID: 4101}.Name()
 	eventually(t, "the Task", func() bool { _, ok := srv.Task(name); return ok })
 	task, _ := srv.Task(name)
+	// The prompt quotes the fresh task and its transcript, read from the
+	// store (a failed read would say transcript.NoteUnavailable).
 	if task.Metadata.Labels[dispatch.ProfileLabel] != "image-build-submitter" ||
 		task.Spec.Worker.PodOverrides.ServiceAccountName != "image-build-submitter" ||
-		!strings.Contains(task.Spec.Prompt, `<p>earlier</p>`) || !strings.Contains(task.Spec.Prompt, "in project Hollingsworth: Ship it") {
+		!strings.Contains(task.Spec.Prompt, "in project Hollingsworth: Ship it\n\n<p>now</p>") ||
+		!strings.Contains(task.Spec.Prompt, "<transcript>\n"+transcript.NoteNotStarted) {
 		t.Fatalf("submitted Task %+v\n%s", task.Metadata, task.Spec.Prompt)
 	}
 	// The submitted Task's labels, annotations and spec are the decided

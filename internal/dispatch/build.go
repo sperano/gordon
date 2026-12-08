@@ -102,6 +102,7 @@ func (b Builder) Build(in Input) (kelos.Task, error) {
 	if err != nil {
 		return kelos.Task{}, err
 	}
+	pod = withInboxLabel(pod, in.InboxID)
 	meta, err := b.metadata(in, fam, prof, d)
 	if err != nil {
 		return kelos.Task{}, err
@@ -215,6 +216,18 @@ func (b Builder) pod(fam Family, proj profile.Project, prof profile.Resolved, v 
 		return nil, nil
 	}
 	return out, nil
+}
+
+// withInboxLabel labels the pod with the run's generation (InboxLabel).
+func withInboxLabel(pod *kelos.PodOverrides, inboxID int64) *kelos.PodOverrides {
+	if pod == nil {
+		pod = &kelos.PodOverrides{}
+	}
+	if pod.Labels == nil {
+		pod.Labels = map[string]string{}
+	}
+	pod.Labels[InboxLabel] = strconv.FormatInt(inboxID, 10)
+	return pod
 }
 
 // addPiece adds a pod piece, its last init containers aside, to out.
