@@ -155,8 +155,8 @@ until it is replaced). A deployment may keep setting them until
 its chart drops them (`config.RemovedWorkerVars`). Likewise the routing
 configuration's `image_builds` block (see "Image builds on push") and the
 policy's `in_progress_label`, `action_needed_label`, `queued_label`,
-`cancel_reaction`, `variant_label_prefix` and `fix_suggestions_label` are
-accepted, ignored and logged once at start (`ignoring removed routing fields`,
+`cancel_reaction`, `variant_label_prefix`, `fix_suggestions_label` and
+`draft_label` (whose empty value no longer turns follow-up drafting off) are accepted, ignored and logged once at start (`ignoring removed routing fields`,
 `config.RemovedImageBuildsField`, ...).
 
 ## Dispatch configuration
@@ -695,10 +695,17 @@ routing configuration's `policy` carries the round caps
 `values-hollingsworth.yaml`'s `50` and `4` by default).
 
 - **PR follow-ups** (`pr-followup`): an owner request gets 👀 (GraphQL
-  `addReaction`), any request the draft label then, once labelled, the
-  draft conversion (a draft is left alone, label included; a repository
-  without the label gets neither), and once the run is submitted the start
-  notice on the pull request. A review bot's request is stopped before it
+  `addReaction`), any request the conversion of its pull request to a
+  draft (a draft is left alone), and once the run is submitted the start
+  notice on the pull request. No draft label is added: the
+  `kelos:follow-up` label and `policy.draft_label` are no longer used, and
+  an add-label on a pull request queued by an earlier release is done
+  without a write, its draft conversion still made. `policy.draft_label`
+  is still accepted: decoded into a removed field, logged once at start
+  (`ignoring removed routing fields`) and otherwise ignored. Drafting is
+  now unconditional: an empty `draft_label` used to turn it off for every
+  project, and there is no per-project switch, so every follow-up that is
+  not capped drafts its pull request. A review bot's request is stopped before it
   is submitted once the pull request took `max_rounds_per_pr` bot rounds
   (bot reviews named by a start notice from a pull-request author, or by a
   run of the ledger), or, for a suggestions-only review, once
@@ -708,6 +715,47 @@ routing configuration's `policy` carries the round caps
   the linked task, so the task's other pull requests (a second one, or a
   replacement) keep their own rounds. A capped request is never drafted.
   The owner's requests are never capped.
+- **Marking a follow-up's draft ready**: the conversion records the draft
+  as Gordon's (`pull_request_drafts`, written before each attempt of the
+  mutation) and drafts nothing once its run has finished. When a
+  follow-up's Task Succeeds, the run observer queues one `mark-ready` for
+  that run (its key names the run, so a redelivered or re-observed end
+  queues nothing more); it marks the pull request ready (GraphQL
+  `markPullRequestReadyForReview`, as the App with the conversion's
+  scope) only if the record is there, the pull request is still an open
+  draft and no other follow-up of it is active or queued, then clears the
+  record it read. A Failed follow-up leaves the draft and the record, and
+  its failure notice says the pull request is left a draft; a cancelled
+  one (its Task deleted, or deleted before the observer saw it finish) is
+  no finish, so nothing is marked. A draft the
+  owner made has no record and is never marked ready. Every fresh read of
+  the pull request (a routed event's, the readiness gate's, the sibling
+  reads) clears the record of a merged or closed pull request without a
+  write, and of one found ready (the owner marked it ready by hand) once
+  the record is older than the read by `worker.DraftClearMargin` (2m), so
+  a read racing Gordon's own conversion leaves it. Known races: a request
+  decided while the pull request was still a draft, in the instant before
+  it was marked ready, runs on a ready pull request (it queued no
+  conversion, and its end finds no record); and an owner who marks the
+  pull request ready and back to a draft within the margin keeps Gordon's
+  record, so the next follow-up's success marks it ready.
+  A draft pull request that still carries the retired `kelos:follow-up`
+  label (the previous release drafted it and added the label) is taken as
+  Gordon's draft on its next fresh read: it gets a record, so its next
+  successful follow-up marks it ready. Gordon never adds nor removes the
+  label; once no open pull request carries it, the owner may delete the
+  label from the repositories.
+  The agent no longer marks the pull request ready: the pr-followup
+  instructions' last step (`followup_ready.py`, run when the prompt has a
+  `Draft label` line) and that prompt line are no longer needed, and
+  neither is the prompt's `Fix suggestions label` line. An older agent
+  image that still runs the step does not fight Gordon: the script leaves
+  a pull request without the label as it is (every draft Gordon makes
+  now); on a draft still labelled by the previous release it marks it
+  ready and removes the label, after which Gordon's `mark-ready` finds it
+  ready and clears the record without a write, or, for a request posted
+  meanwhile, labels and drafts it again, a labelled draft Gordon records
+  as its own.
 - **Fix suggestions**: a review bot's suggestions (its
   `suggestions_pattern`), not only its blocking findings, start a
   follow-up, and the readiness gate waits for it, only on a pull request

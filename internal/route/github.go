@@ -86,10 +86,10 @@ func (r Router) prComment(ev event.Event, st State, led Ledger) Decision {
 		}
 	}
 	if rn, submit, ok := r.submit(&fd, led, id, profile.Request{Project: proj.Name, Variant: variant, Mode: profile.ModeFollowUp}); ok {
-		r.followUpWrites(&fd, owner, gh, pr, true)
+		r.followUpWrites(&fd, owner, gh, pr, rn.Name)
 		fd.Actions = append(fd.Actions, action.Notice(action.PullRequest(gh.Repository, pr.Number), notice.Start, rn.Name).WaitFor(submit))
 	} else if fd.Outcome == Duplicate {
-		r.recoverWrites(&fd, owner, gh, pr)
+		r.recoverWrites(&fd, owner, gh, pr, id.Name())
 	}
 	return Decision{Families: []FamilyDecision{fd}}
 }
@@ -230,29 +230,41 @@ func (r Router) prGate(fd *FamilyDecision, sent, pr event.PullRequest) bool {
 // finished run has already marked the PR ready, and drafting it again
 // would leave it a draft nobody undoes. Any replayed write makes the
 // outcome Act, keeping the duplicate reason.
-func (r Router) recoverWrites(fd *FamilyDecision, owner bool, gh *event.GitHub, pr event.PullRequest) {
-	r.followUpWrites(fd, owner, gh, pr, fd.Reason == ReasonRunActive)
+func (r Router) recoverWrites(fd *FamilyDecision, owner bool, gh *event.GitHub, pr event.PullRequest, name string) {
+	if fd.Reason != ReasonRunActive {
+		name = ""
+	}
+	r.followUpWrites(fd, owner, gh, pr, name)
 	if len(fd.Actions) > 0 {
 		fd.Outcome = Act
 	}
 }
 
+// RetiredFollowUpLabel is the label the previous release put on a pull
+// request it drafted for a follow-up. Gordon no longer adds nor removes
+// it; a draft still carrying it is taken as Gordon's draft.
+const RetiredFollowUpLabel = "kelos:follow-up"
+
 // followUpWrites adds the reactor's writes: 👀 on an owner request, and
-// the draft label and, once labelled, the draft conversion when draft is
-// set (github_reactor.GitHub.draft). The 👀 is
-// GraphQL addReaction on the comment's or review's node id, its Detail
-// (REST has no reactions on a submitted review), as github_reactor.py
-// does; a delivery without a node id gets none, as in legacy.
-func (r Router) followUpWrites(fd *FamilyDecision, owner bool, gh *event.GitHub, pr event.PullRequest, draft bool) {
+// the conversion of the pull request to a draft for the run draftFor
+// ("" drafts nothing) when it is not one already
+// (github_reactor.GitHub.draft, without its label). The conversion
+// names its run (Detail): it records its draft as Gordon's for that run's
+// end to mark ready, and drafts nothing once the run has finished.
+// The 👀 is GraphQL addReaction on the comment's or review's node id, its
+// Detail (REST has no reactions on a submitted review), as
+// github_reactor.py does; a delivery without a node id gets none, as in
+// legacy.
+func (r Router) followUpWrites(fd *FamilyDecision, owner bool, gh *event.GitHub, pr event.PullRequest, draftFor string) {
 	if owner && gh.CommentNodeID != "" {
 		target := action.GitHubComment(gh.Repository, string(gh.CommentKind), gh.CommentID)
 		react := action.New(action.React, target, reactionEyes)
 		react.Detail = gh.CommentNodeID
 		fd.Actions = append(fd.Actions, react)
 	}
-	if label := r.Config.Policy.DraftLabel; draft && label != "" && !pr.Draft {
-		target := action.PullRequest(gh.Repository, pr.Number)
-		labelled := action.New(action.AddLabel, target, label)
-		fd.Actions = append(fd.Actions, labelled, action.New(action.ConvertDraft, target, "").WaitFor(labelled))
+	if draftFor != "" && !pr.Draft {
+		convert := action.New(action.ConvertDraft, action.PullRequest(gh.Repository, pr.Number), "")
+		convert.Detail = draftFor
+		fd.Actions = append(fd.Actions, convert)
 	}
 }

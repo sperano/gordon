@@ -228,7 +228,7 @@ func TestPRFollowUpExistingRunReplaysWrites(t *testing.T) {
 	owner := ghDelivery(t, "issue_comment", issueComment("created", "sperano", "/gordon\nplease", true))
 	bot := ghDelivery(t, "pull_request_review", review("cubic-dev-ai[bot]", "**3 issues found**"))
 	react := "react:github/sperano/vigie/c/77:eyes"
-	drafts := []string{"add-label:github/sperano/vigie/pull/4:kelos:follow-up", "convert-to-draft:github/sperano/vigie/pull/4"}
+	drafts := []string{"convert-to-draft:github/sperano/vigie/pull/4"}
 	active := replay.Ledger{Runs: []route.RunRecord{{Name: name, Active: true}}}
 	finished := replay.Ledger{Runs: []route.RunRecord{{Name: name, Exists: true}}}
 	botActive := replay.Ledger{Runs: []route.RunRecord{{Name: "vik-5-vigie-followup-4-rev88", Active: true}}}
@@ -272,7 +272,7 @@ func TestOwnerReactionTargetsNodeID(t *testing.T) {
 	delete(noNode["comment"].(map[string]any), "node_id")
 	fd = family(t, r.Decide(ghDelivery(t, "issue_comment", noNode), st, replay.Ledger{}))
 	want := []string{"submit-task:kelos/kelos-agents/vik-5-vigie-followup-4-cmt77",
-		"add-label:github/sperano/vigie/pull/4:kelos:follow-up", "convert-to-draft:github/sperano/vigie/pull/4",
+		"convert-to-draft:github/sperano/vigie/pull/4",
 		"post-notice:github/sperano/vigie/pull/4:start:vik-5-vigie-followup-4-cmt77"}
 	if got := keys(fd.Actions); !slices.Equal(got, want) {
 		t.Errorf("no node id actions %v, want %v", got, want)

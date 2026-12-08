@@ -207,6 +207,23 @@ func TestQueueRunActionsOnce(t *testing.T) {
 	}
 }
 
+// TestMarkReadyQueuedOncePerRun: a follow-up's end observed twice (a
+// redelivery, a hook retried) queues one mark-ready; another run's end
+// on the same pull request queues its own.
+func TestMarkReadyQueuedOncePerRun(t *testing.T) {
+	s, dbURL := storetest.Open(t)
+	id := recorded(t, s, "k1", "vikunja/comment/1", submitOnly())
+	for _, name := range []string{"followup-a", "followup-a", "followup-b"} {
+		a := []action.Action{action.Ready("sperano/vigie", 4, name)}
+		if err := s.QueueRunActions(ctx, id, run.PRFollowUp, "vigie", a); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if got := count(t, dbURL, `SELECT count(*) FROM actions WHERE kind = 'mark-ready'`); got != 2 {
+		t.Fatalf("%d mark-ready actions queued, want one per run", got)
+	}
+}
+
 // TestTargetLockSerialises: two holders of one target never overlap.
 func TestTargetLockSerialises(t *testing.T) {
 	s, _ := storetest.Open(t)

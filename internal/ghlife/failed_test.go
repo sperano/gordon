@@ -31,10 +31,14 @@ func TestFailedNotices(t *testing.T) {
 		name    string
 		run     string
 		private bool
+		drafted bool
 		want    notice.PRFailedInfo
 	}{
-		{"public follow-up", runName, false, notice.PRFailedInfo{Task: runName, Trigger: "/gordon", Namespace: "kelos-agents"}},
-		{"private conflict", conflictRun, true, notice.PRFailedInfo{Task: conflictRun, Message: "backoff limit of " + conflictRun,
+		{"public follow-up", runName, false, false, notice.PRFailedInfo{Task: runName, Trigger: "/gordon", Namespace: "kelos-agents"}},
+		// Gordon drafted the pull request: the notice says it stays one.
+		{"follow-up leaving Gordon's draft", runName, false, true, notice.PRFailedInfo{Task: runName, Trigger: "/gordon",
+			Namespace: "kelos-agents", Drafted: true}},
+		{"private conflict", conflictRun, true, true, notice.PRFailedInfo{Task: conflictRun, Message: "backoff limit of " + conflictRun,
 			Trigger: "/gordon", Conflict: true, Namespace: "kelos-agents",
 			TaskURL: "https://gordon.example/tasks/43"}},
 	}
@@ -42,7 +46,11 @@ func TestFailedNotices(t *testing.T) {
 		t.Run(c.name, func(t *testing.T) {
 			f := newFake(t)
 			f.private = c.private
-			e, _ := executor(f, failedRuns())
+			d := newDrafts()
+			if c.drafted {
+				d.at[4] = d.clock
+			}
+			e := draftExecutor(f, d, failedRuns())
 			e.Messages = message
 			a := action.Notice(pr4, notice.Failed, c.run)
 			for range 2 {

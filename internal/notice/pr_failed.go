@@ -18,7 +18,15 @@ type PRFailedInfo struct {
 	// TaskURL is the task's page in Gordon's web app, set only on a
 	// private repository.
 	TaskURL string
+	// Drafted is a follow-up's pull request Gordon drafted and leaves a
+	// draft (its draft record): the next follow-up that succeeds marks it
+	// ready.
+	Drafted bool
 }
+
+// leftDraft tells the owner a failed follow-up left its pull request a
+// draft (PRFailedInfo.Drafted).
+const leftDraft = "THE PULL REQUEST IS LEFT A DRAFT: THE NEXT FOLLOW-UP THAT SUCCEEDS MARKS IT READY, OR YOU DO."
 
 // PRFailedText is a failed PR follow-up's or conflict run's notice on its
 // pull request, in Markdown. Legacy reported neither (report_failures.py
@@ -31,6 +39,9 @@ func PRFailedText(f PRFailedInfo) string {
 		fmt.Fprintf(&b, "\n\nTHE LAST WORD: %s", mdCode(msg))
 	}
 	fmt.Fprintf(&b, "\n\n%s. TO RETRY: %s.", agentVerdict, prRetry(f))
+	if f.Drafted && !f.Conflict {
+		b.WriteString(" " + leftDraft)
+	}
 	if f.TaskURL != "" {
 		fmt.Fprintf(&b, "\n\n%s [%s](%s). %s", taskOn, taskPlace, f.TaskURL, signIn)
 	}
@@ -43,8 +54,7 @@ func prRetry(f PRFailedInfo) string {
 		return fmt.Sprintf("DELETE THE FAILED TASK (%s, OR WAIT FOR ITS TTL); THE NEXT CONFLICT SCAN STARTS A NEW ONE "+
 			"WHILE THE CONFLICT LASTS", mdCode(fmt.Sprintf("kubectl -n %s delete task %s", f.Namespace, f.Task)))
 	}
-	return fmt.Sprintf("COMMENT AGAIN WITH A REQUEST STARTING WITH %s: A NEW COMMENT STARTS A NEW FOLLOW-UP. "+
-		"IF THIS FOLLOW-UP DRAFTED THE PULL REQUEST, IT STAYS A DRAFT UNTIL THE NEXT ONE MARKS IT READY, OR YOU DO",
+	return fmt.Sprintf("COMMENT AGAIN WITH A REQUEST STARTING WITH %s: A NEW COMMENT STARTS A NEW FOLLOW-UP",
 		mdCode(f.Trigger))
 }
 

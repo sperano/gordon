@@ -255,13 +255,13 @@ func TestCappedRequestIsNotDraftedOrAnnounced(t *testing.T) {
 	fd = family(t, r.Decide(botReview(t, cubic, "**1 issue found**", "now"),
 		withLinked(route.State{PullRequest: openPR(), History: rounds(0)}), replay.Ledger{}))
 	want := []string{"submit-task:kelos/kelos-agents/vik-5-vigie-followup-4-rev88",
-		"add-label:github/sperano/vigie/pull/4:kelos:follow-up", "convert-to-draft:github/sperano/vigie/pull/4",
+		"convert-to-draft:github/sperano/vigie/pull/4",
 		"post-notice:github/sperano/vigie/pull/4:start:vik-5-vigie-followup-4-rev88"}
 	if got := keys(fd.Actions); !slices.Equal(got, want) {
 		t.Errorf("actions %v, want %v", got, want)
 	}
-	if fd.Actions[2].After != fd.Actions[1].Key || fd.Actions[3].After != fd.Actions[0].Key {
-		t.Errorf("draft waits for %q, notice for %q", fd.Actions[2].After, fd.Actions[3].After)
+	if fd.Actions[1].After != "" || fd.Actions[2].After != fd.Actions[0].Key {
+		t.Errorf("draft waits for %q, notice for %q", fd.Actions[1].After, fd.Actions[2].After)
 	}
 }
 

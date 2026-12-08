@@ -24,11 +24,10 @@ import (
 )
 
 const (
-	owner   = "sperano"
-	repoNm  = "vigie"
-	appBot  = "gordon-cole-ai[bot]"
-	prNode  = "PR_4"
-	labelID = "LA_follow"
+	owner  = "sperano"
+	repoNm = "vigie"
+	appBot = "gordon-cole-ai[bot]"
+	prNode = "PR_4"
 )
 
 // fakeGitHub is an in-memory GitHub API: the GraphQL operations and REST
@@ -37,11 +36,12 @@ const (
 // answer 500: a write whose outcome the caller cannot know.
 type fakeGitHub struct {
 	*httptest.Server
-	mu        sync.Mutex
-	draft     bool
-	labels    []string
-	repoLabel bool
-	reacted   map[string]bool // node -> EYES by the App
+	mu    sync.Mutex
+	draft bool
+	// prState is GraphQL's state of pull request 4: OPEN when empty.
+	prStateName string
+	labels      []string
+	reacted     map[string]bool // node -> EYES by the App
 	// othersEyes: node -> EYES by someone else, a group the App's
 	// viewerHasReacted is false in until it reacts too.
 	othersEyes map[string]bool
@@ -55,7 +55,7 @@ type fakeGitHub struct {
 }
 
 func newFake(t *testing.T) *fakeGitHub {
-	f := &fakeGitHub{repoLabel: true, reacted: map[string]bool{}, othersEyes: map[string]bool{}, checks: map[string][]map[string]any{},
+	f := &fakeGitHub{reacted: map[string]bool{}, othersEyes: map[string]bool{}, checks: map[string][]map[string]any{},
 		failNext: map[string]bool{}, nextID: 500}
 	f.Server = httptest.NewServer(http.HandlerFunc(f.serve))
 	t.Cleanup(f.Close)
@@ -130,14 +130,18 @@ func (f *fakeGitHub) graphql(w http.ResponseWriter, r *http.Request) {
 		}
 	case q == prStateQuery:
 		f.prState(w, req.Variables)
-	case q == addLabels:
-		f.labels = append(f.labels, "kelos:follow-up")
-		f.writes = append(f.writes, "label "+req.Variables["label"].(string))
-		reply(w, map[string]any{"data": map[string]any{}})
 	case q == convertToDraft:
 		f.draft = true
 		f.writes = append(f.writes, "draft "+req.Variables["pull"].(string))
-		reply(w, map[string]any{"data": map[string]any{}})
+		if !f.fail(w, "draft") {
+			reply(w, map[string]any{"data": map[string]any{}})
+		}
+	case q == markReady:
+		f.draft = false
+		f.writes = append(f.writes, "ready "+req.Variables["pull"].(string))
+		if !f.fail(w, "ready") {
+			reply(w, map[string]any{"data": map[string]any{}})
+		}
 	default:
 		reply(w, map[string]any{"errors": []map[string]string{{"message": "unknown query"}}})
 	}
@@ -152,13 +156,13 @@ func (f *fakeGitHub) prState(w http.ResponseWriter, vars map[string]any) {
 	for _, l := range f.labels {
 		nodes = append(nodes, map[string]string{"name": l})
 	}
-	var label any
-	if f.repoLabel && vars["label"] != "" {
-		label = map[string]string{"id": labelID}
+	state := f.prStateName
+	if state == "" {
+		state = prOpen
 	}
 	reply(w, map[string]any{"data": map[string]any{"repository": map[string]any{
-		"pullRequest": map[string]any{"id": prNode, "isDraft": f.draft, "labels": map[string]any{"nodes": nodes}},
-		"label":       label}}})
+		"pullRequest": map[string]any{"id": prNode, "isDraft": f.draft, "state": state,
+			"labels": map[string]any{"nodes": nodes}}}}})
 }
 
 var (

@@ -10,14 +10,19 @@ import "fmt"
 type Kind string
 
 const (
-	SubmitTask    Kind = "submit-task"
-	React         Kind = "react"
-	AddLabel      Kind = "add-label"
-	RemoveLabel   Kind = "remove-label"
-	MoveBucket    Kind = "move-bucket"
-	MarkDone      Kind = "mark-done"
-	PostNotice    Kind = "post-notice"
-	ConvertDraft  Kind = "convert-to-draft"
+	SubmitTask   Kind = "submit-task"
+	React        Kind = "react"
+	AddLabel     Kind = "add-label"
+	RemoveLabel  Kind = "remove-label"
+	MoveBucket   Kind = "move-bucket"
+	MarkDone     Kind = "mark-done"
+	PostNotice   Kind = "post-notice"
+	ConvertDraft Kind = "convert-to-draft"
+	// MarkReady marks the target pull request ready for review once a
+	// follow-up run on it succeeded, when Gordon drafted it (its draft
+	// record) and no other follow-up on it is active or queued; Detail is
+	// the run, which the key carries too: once per run.
+	MarkReady     Kind = "mark-ready"
 	SkippedChecks Kind = "post-skipped-checks"
 	// Assign assigns a Vikunja task to the user Value unless an agent
 	// user already has it.
@@ -194,5 +199,15 @@ func MajorTask(project int64, repository string, number int, key string) Action 
 	a := New(CreateMajorTask, VikunjaProject(project), repository)
 	a.Detail = fmt.Sprintf("%d:%s", number, key)
 	a.Key += ":" + a.Detail
+	return a
+}
+
+// Ready is the mark-ready action of the pull request's follow-up run: its
+// key carries the run, so each run's end is its own intent and a repeated
+// observation of it queues nothing more.
+func Ready(repo string, number int, runName string) Action {
+	a := New(MarkReady, PullRequest(repo, number), "")
+	a.Detail = runName
+	a.Key += ":" + runName
 	return a
 }
