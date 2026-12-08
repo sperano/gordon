@@ -50,7 +50,8 @@ type SettingsConfig struct {
 
 // ProjectSettings is the body of a settings answer. An empty
 // DefaultEffort is the agent's own default; ConcurrencySlots 0 is
-// unbounded; an empty UpdatedBy is a row never edited since its seed.
+// unbounded; FixSuggestions is the fix-suggestions flag a new task takes;
+// an empty UpdatedBy is a row never edited since its seed.
 type ProjectSettings struct {
 	Project          string    `json:"project"`
 	DefaultAgent     string    `json:"default_agent"`
@@ -58,6 +59,7 @@ type ProjectSettings struct {
 	DefaultEffort    string    `json:"default_effort"`
 	Reviewers        []string  `json:"reviewers"`
 	ConcurrencySlots int       `json:"concurrency_slots"`
+	FixSuggestions   bool      `json:"fix_suggestions"`
 	UpdatedAt        time.Time `json:"updated_at"`
 	UpdatedBy        string    `json:"updated_by"`
 }
@@ -69,6 +71,7 @@ type settingsEdit struct {
 	DefaultEffort    *string   `json:"default_effort"`
 	Reviewers        *[]string `json:"reviewers"`
 	ConcurrencySlots *int      `json:"concurrency_slots"`
+	FixSuggestions   *bool     `json:"fix_suggestions"`
 }
 
 // projectSettings serves PathProjectSettings.
@@ -110,7 +113,8 @@ func (a *API) putSettings(ctx context.Context, w http.ResponseWriter, r *http.Re
 	}
 	p := store.ProjectSettings{Project: name, DefaultAgent: *edit.DefaultAgent,
 		DefaultMode: store.TaskMode(*edit.DefaultMode), DefaultEffort: *edit.DefaultEffort,
-		Reviewers: *edit.Reviewers, ConcurrencySlots: *edit.ConcurrencySlots, UpdatedBy: Caller(r.Context())}
+		Reviewers: *edit.Reviewers, ConcurrencySlots: *edit.ConcurrencySlots, FixSuggestions: *edit.FixSuggestions,
+		UpdatedBy: Caller(r.Context())}
 	got, err := settings.Apply(ctx, a.settings.Routing, p, a.settings.Store.UpdateProjectSettings)
 	if errors.Is(err, settings.ErrInvalid) {
 		writeJSON(w, http.StatusBadRequest, Error{Error: err.Error()})
@@ -168,6 +172,8 @@ func (e settingsEdit) missing() string {
 		return "reviewers"
 	case e.ConcurrencySlots == nil:
 		return "concurrency_slots"
+	case e.FixSuggestions == nil:
+		return "fix_suggestions"
 	}
 	return ""
 }
@@ -187,6 +193,7 @@ func writeSettings(w http.ResponseWriter, p store.ProjectSettings, err error) {
 		}
 		writeJSON(w, http.StatusOK, ProjectSettings{Project: p.Project, DefaultAgent: p.DefaultAgent,
 			DefaultMode: string(p.DefaultMode), DefaultEffort: p.DefaultEffort, Reviewers: reviewers,
-			ConcurrencySlots: p.ConcurrencySlots, UpdatedAt: p.UpdatedAt, UpdatedBy: p.UpdatedBy})
+			ConcurrencySlots: p.ConcurrencySlots, FixSuggestions: p.FixSuggestions, UpdatedAt: p.UpdatedAt,
+			UpdatedBy: p.UpdatedBy})
 	}
 }

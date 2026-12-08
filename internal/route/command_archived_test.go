@@ -35,6 +35,9 @@ func withArguments(name event.CommandName) event.Command {
 		c.Subtask = &event.CommandSubtask{Title: "sub"}
 	case event.CommandSetFlag:
 		c.Flag = &event.CommandFlag{Name: event.FlagLocal, Set: true}
+	case event.CommandSetFixSuggestions:
+		off := false
+		c.FixSuggestions = &off
 	}
 	return c
 }

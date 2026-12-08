@@ -1,5 +1,5 @@
 {
-  "description": "A blocking review-bot verdict starts a follow-up with the PR's kelos:claude-sonnet variant; a bot request gets no reaction.",
+  "description": "A blocking review-bot verdict starts a follow-up with its linked task's agent (claude-sonnet); a bot request gets no reaction.",
   "delivery": {
     "source": "github",
     "headers": {
@@ -61,6 +61,10 @@
         "kelos:claude-sonnet"
       ],
       "files": []
+    },
+    "pr_task": {
+      "id": 4401,
+      "agent": "claude-sonnet"
     },
     "history": {
       "reviews": [
@@ -126,16 +130,10 @@
             "target": "kelos/kelos-agents/vik-4401-vigie-followup-42-rev800001"
           },
           {
-            "key": "add-label:github/sperano/vigie/pull/42:kelos:follow-up",
-            "kind": "add-label",
-            "target": "github/sperano/vigie/pull/42",
-            "value": "kelos:follow-up"
-          },
-          {
             "key": "convert-to-draft:github/sperano/vigie/pull/42",
             "kind": "convert-to-draft",
             "target": "github/sperano/vigie/pull/42",
-            "after": "add-label:github/sperano/vigie/pull/42:kelos:follow-up"
+            "detail": "vik-4401-vigie-followup-42-rev800001"
           },
           {
             "key": "post-notice:github/sperano/vigie/pull/42:start:vik-4401-vigie-followup-42-rev800001",

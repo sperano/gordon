@@ -209,6 +209,26 @@ func TestStatusChangeSeedsANewRow(t *testing.T) {
 	}
 }
 
+// TestStatusChangeSeedsUnsettledProjectRow: a seeded change for a task of
+// a project with no settings row creates the row with fix suggestions on
+// (store.DefaultFixSuggestions) and no default agent or effort.
+func TestStatusChangeSeedsUnsettledProjectRow(t *testing.T) {
+	s, _ := storetest.Open(t)
+	accept(t, s, "k1")
+	seeded := ignored()
+	seeded.StatusChange = &route.StatusChange{TaskID: 5, Status: route.StatusRunning,
+		Seed: &route.TaskSeed{Project: "unsettled", Title: "New", Mode: profile.ModeDiscuss}}
+	if _, err := s.Complete(ctx, claimOne(t, s, "w").Lease, seeded); err != nil {
+		t.Fatal(err)
+	}
+	_, row, err := s.TaskByVikunjaID(ctx, 5)
+	want := store.TaskRow{VikunjaID: 5, Project: "unsettled", Title: "New", Status: store.StatusRunning,
+		Mode: store.ModeDiscuss, FixSuggestions: true}
+	if err != nil || row != want {
+		t.Fatalf("row %+v, %v; want %+v", row, err, want)
+	}
+}
+
 // TestSeededChangeOnAnExistingRow: a seeded change of a task that has a
 // row changes its status alone, from the statuses it names, and never
 // rewrites the row's project, title, mode, agent or effort with the

@@ -11,8 +11,9 @@ import (
 
 // ProjectSettings are a project's defaults (the project_settings row): a
 // new task inherits DefaultAgent and DefaultEffort when Vikunja gives it
-// none. An empty DefaultEffort is NULL, the agent's own default; a
-// ConcurrencySlots of 0 is unbounded.
+// none, and FixSuggestions as its fix-suggestions flag. An empty
+// DefaultEffort is NULL, the agent's own default; a ConcurrencySlots of 0
+// is unbounded.
 type ProjectSettings struct {
 	Project          string
 	DefaultAgent     string
@@ -20,6 +21,7 @@ type ProjectSettings struct {
 	DefaultEffort    string
 	Reviewers        []string
 	ConcurrencySlots int
+	FixSuggestions   bool
 	// UpdatedAt is set by the store; writes ignore it.
 	UpdatedAt time.Time
 	// UpdatedBy is who made the last edit (the /v2/ caller), empty for a
@@ -46,7 +48,7 @@ type rowQuerier interface {
 // projectSettingsColumns are the columns readProjectSettings scans, in
 // its order.
 const projectSettingsColumns = `project, default_agent, default_mode, coalesce(default_effort, ''), reviewers,
-	concurrency_slots, updated_at, coalesce(updated_by, '')`
+	concurrency_slots, fix_suggestions, updated_at, coalesce(updated_by, '')`
 
 // SeedProjectSettings inserts each project's settings unless the project
 // already has a row (an edited row is never overwritten) and returns how
@@ -56,10 +58,11 @@ func (s *Store) SeedProjectSettings(ctx context.Context, seeds []ProjectSettings
 	err := pgx.BeginFunc(ctx, s.pool, func(tx pgx.Tx) error {
 		for _, p := range seeds {
 			tag, err := tx.Exec(ctx, `INSERT INTO project_settings
-					(project, default_agent, default_mode, default_effort, reviewers, concurrency_slots)
-				VALUES ($1, $2, $3, nullif($4, ''), $5, $6) ON CONFLICT (project) DO NOTHING`,
+					(project, default_agent, default_mode, default_effort, reviewers, concurrency_slots,
+						fix_suggestions)
+				VALUES ($1, $2, $3, nullif($4, ''), $5, $6, $7) ON CONFLICT (project) DO NOTHING`,
 				p.Project, p.DefaultAgent, string(p.DefaultMode), p.DefaultEffort, nonNil(p.Reviewers),
-				p.ConcurrencySlots)
+				p.ConcurrencySlots, p.FixSuggestions)
 			if err != nil {
 				return fmt.Errorf("seeding project %s: %w", p.Project, err)
 			}
@@ -121,17 +124,17 @@ func updateProjectSettings(ctx context.Context, q rowQuerier, p ProjectSettings)
 	}
 	return readProjectSettings(q.QueryRow(ctx, `UPDATE project_settings SET default_agent = $2,
 			default_mode = $3, default_effort = nullif($4, ''), reviewers = $5, concurrency_slots = $6,
-			updated_at = now(), updated_by = $7
+			fix_suggestions = $7, updated_at = now(), updated_by = $8
 		WHERE project = $1 RETURNING `+projectSettingsColumns,
 		p.Project, p.DefaultAgent, string(p.DefaultMode), p.DefaultEffort, nonNil(p.Reviewers), p.ConcurrencySlots,
-		p.UpdatedBy))
+		p.FixSuggestions, p.UpdatedBy))
 }
 
 func readProjectSettings(row pgx.Row) (ProjectSettings, error) {
 	var p ProjectSettings
 	var mode string
 	err := row.Scan(&p.Project, &p.DefaultAgent, &mode, &p.DefaultEffort, &p.Reviewers, &p.ConcurrencySlots,
-		&p.UpdatedAt, &p.UpdatedBy)
+		&p.FixSuggestions, &p.UpdatedAt, &p.UpdatedBy)
 	if errors.Is(err, pgx.ErrNoRows) {
 		return ProjectSettings{}, ErrNoProjectSettings
 	}

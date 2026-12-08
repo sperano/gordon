@@ -115,6 +115,8 @@ type Mutation {
   as an owner_message entry whose key ends in the mutation's key.
   """
   sendMessage(id: ID!, key: String!, mode: MessageMode!, text: String!): CommandReceipt!
+  "Queues the owner's fix-suggestions flag of the task: on, review bots' suggestions, not only their blocking findings, start follow-ups on its pull requests (each pull request up to its suggestions cap)."
+  setFixSuggestions(id: ID!, key: String!, on: Boolean!): CommandReceipt!
   """
   Queues the creation of a task titled title (at most 250 bytes) in a
   configured project, described by description (Markdown, at most 16 KiB,
@@ -169,6 +171,8 @@ input ProjectSettingsInput {
   reviewers: [String!]!
   "0 (unbounded) to maxConcurrencySlots."
   concurrencySlots: Int!
+  "A new task's fix-suggestions flag: on, review bots' suggestions, not only their blocking findings, start follow-ups on its pull requests."
+  fixSuggestions: Boolean!
 }
 
 "A project's settings (the project_settings row)."
@@ -181,6 +185,8 @@ type ProjectSettings {
   reviewers: [String!]!
   "How many of the project's tasks may run at once; 0 is unbounded."
   concurrencySlots: Int!
+  "A new task's fix-suggestions flag."
+  fixSuggestions: Boolean!
   "When the settings were last written: what updateProjectSettings takes as ifUpdatedAt."
   updatedAt: Time!
   "Who last edited them; null for settings nobody edited since the worker seeded them."
@@ -348,7 +354,7 @@ enum MessageMode {
 "A stored command: its outcome lands in the task's status and transcript."
 type CommandReceipt {
   task: ID!
-  "The /v2/ API's name of the command: start, cancel, close, re-review, merge-when-green, set-relation, run-steps, retract, ask, fan-out, do, approve-subtasks or reject-subtasks."
+  "The /v2/ API's name of the command: start, cancel, close, re-review, merge-when-green, set-relation, run-steps, retract, ask, fan-out, do, approve-subtasks, reject-subtasks or set-fix-suggestions."
   command: String!
   "The key was already sent for the task: the first command sent with it is the one decided."
   duplicate: Boolean!
@@ -396,6 +402,8 @@ type TaskSummary {
   effort: String
   local: Boolean!
   manualSteps: Boolean!
+  "Whether review bots' suggestions, not only their blocking findings, start follow-ups on the task's pull requests."
+  fixSuggestions: Boolean!
   "A task the Vikunja import archived (closed in Vikunja, or of a project Gordon does not route): read-only, every command on it refused."
   archived: Boolean!
   createdAt: Time!
@@ -414,6 +422,7 @@ type Task {
   effort: String
   local: Boolean!
   manualSteps: Boolean!
+  fixSuggestions: Boolean!
   archived: Boolean!
   createdAt: Time!
   updatedAt: Time!

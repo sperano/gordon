@@ -106,6 +106,7 @@ func TestPRRunFailures(t *testing.T) {
 	unknown := followUp
 	unknown.Project = "elsewhere"
 	failed := kelos.Task{Status: &kelos.Status{Phase: kelos.PhaseFailed}}
+	succeeded := kelos.Task{Status: &kelos.Status{Phase: kelos.PhaseSucceeded}}
 	limitStop := kelos.Task{Status: &kelos.Status{Phase: kelos.PhaseFailed, Results: map[string]string{kelos.ResultLimitType: "weekly"}}}
 	cases := []struct {
 		name string
@@ -120,7 +121,13 @@ func TestPRRunFailures(t *testing.T) {
 		// The limit restarts report a PR run's limit stop, not this.
 		{"limit-stopped follow-up", followUp, limitStop, nil},
 		{"limit-stopped conflict", conflict, limitStop, nil},
-		{"succeeded follow-up", followUp, kelos.Task{Status: &kelos.Status{Phase: kelos.PhaseSucceeded}}, nil},
+		// A succeeded follow-up marks its pull request ready, once per run;
+		// a succeeded conflict run has nothing to mark.
+		{"succeeded follow-up", followUp, succeeded,
+			[]string{"mark-ready:github/sperano/gordon/pull/7:pr-followup-gordon-7-c5|pr-followup-gordon-7-c5"}},
+		{"succeeded conflict", conflict, succeeded, nil},
+		{"running follow-up", followUp, kelos.Task{Status: &kelos.Status{Phase: "Running"}}, nil},
+		{"succeeded follow-up without a pull request", noPR, succeeded, nil},
 		{"no pull request", noPR, failed, nil},
 		{"project not configured", unknown, failed, nil},
 	}

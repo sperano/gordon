@@ -222,7 +222,7 @@ func TestStateReaderReadsWhatTheRouterUses(t *testing.T) {
 			if led == nil {
 				led = replay.Ledger{}
 			}
-			st, err := StateReader{Config: cfg, Tasks: tasks, PRs: prs, History: prs}.Read(context.Background(), tc.ev, led)
+			st, err := StateReader{Config: cfg, Tasks: tasks, PRs: prs, History: prs, Linked: &fakeLinked{}}.Read(context.Background(), tc.ev, led)
 			if err != nil {
 				t.Fatal(err)
 			}
@@ -270,7 +270,7 @@ func TestStateReaderHistoryFailures(t *testing.T) {
 		GitHub: &event.GitHub{Repository: repo, OnPullRequest: true, Body: "**1 issue found**", PullRequest: event.PullRequest{Number: 3}}}
 	down := errors.New("github down")
 	for name, h := range map[string]HistoryReader{"no reader": nil, "failing reader": failingHistory{down}} {
-		st, err := StateReader{Config: cfg, Tasks: &recordingTasks{}, PRs: &recordingPRs{}, History: h}.Read(context.Background(), ev, replay.Ledger{})
+		st, err := StateReader{Config: cfg, Tasks: &recordingTasks{}, PRs: &recordingPRs{}, History: h, Linked: &fakeLinked{}}.Read(context.Background(), ev, replay.Ledger{})
 		if st.History != nil || st.PullRequest == nil {
 			t.Errorf("%s: state %+v, want the PR without its history", name, st)
 		}
@@ -286,7 +286,7 @@ func TestStateReaderHistoryFailures(t *testing.T) {
 	gh := *ev.GitHub
 	gh.Body = "thanks"
 	ignored.GitHub = &gh
-	st, err := StateReader{Config: cfg, Tasks: &recordingTasks{}, PRs: &recordingPRs{}, History: failingHistory{down}}.Read(
+	st, err := StateReader{Config: cfg, Tasks: &recordingTasks{}, PRs: &recordingPRs{}, History: failingHistory{down}, Linked: &fakeLinked{}}.Read(
 		context.Background(), ignored, replay.Ledger{})
 	if err != nil || st.History != nil || st.PullRequest == nil {
 		t.Errorf("a bot review that is no request: %+v, %v; want the PR read, no history, no error", st, err)

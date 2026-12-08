@@ -166,6 +166,7 @@ type ComplexityRoot struct {
 		RevokeAPIToken        func(childComplexity int, id ID) int
 		RunSteps              func(childComplexity int, id ID, key string) int
 		SendMessage           func(childComplexity int, id ID, key string, mode MessageMode, text string) int
+		SetFixSuggestions     func(childComplexity int, id ID, key string, on bool) int
 		SetRelation           func(childComplexity int, id ID, key string, kind RelationKind, other ID, remove *bool) int
 		StartTask             func(childComplexity int, id ID, key string, agent *string) int
 		UpdateProjectSettings func(childComplexity int, project string, settings ProjectSettingsInput, ifUpdatedAt *time.Time) int
@@ -204,6 +205,7 @@ type ComplexityRoot struct {
 		DefaultAgent     func(childComplexity int) int
 		DefaultEffort    func(childComplexity int) int
 		DefaultMode      func(childComplexity int) int
+		FixSuggestions   func(childComplexity int) int
 		Project          func(childComplexity int) int
 		Reviewers        func(childComplexity int) int
 		UpdatedAt        func(childComplexity int) int
@@ -356,31 +358,32 @@ type ComplexityRoot struct {
 	}
 
 	Task struct {
-		Agent         func(childComplexity int) int
-		AgentSubtasks func(childComplexity int) int
-		Archived      func(childComplexity int) int
-		Attachments   func(childComplexity int) int
-		Cost          func(childComplexity int) int
-		CreatedAt     func(childComplexity int) int
-		Description   func(childComplexity int) int
-		Effort        func(childComplexity int) int
-		ID            func(childComplexity int) int
-		Local         func(childComplexity int) int
-		ManualSteps   func(childComplexity int) int
-		MessageModes  func(childComplexity int) int
-		Mode          func(childComplexity int) int
-		Project       func(childComplexity int) int
-		ProposalState func(childComplexity int) int
-		PullRequests  func(childComplexity int) int
-		Relations     func(childComplexity int) int
-		RunStreams    func(childComplexity int) int
-		Runs          func(childComplexity int) int
-		Siblings      func(childComplexity int) int
-		Status        func(childComplexity int) int
-		Title         func(childComplexity int) int
-		Transcript    func(childComplexity int, after *ID, limit *int) int
-		UpdatedAt     func(childComplexity int) int
-		VikunjaID     func(childComplexity int) int
+		Agent          func(childComplexity int) int
+		AgentSubtasks  func(childComplexity int) int
+		Archived       func(childComplexity int) int
+		Attachments    func(childComplexity int) int
+		Cost           func(childComplexity int) int
+		CreatedAt      func(childComplexity int) int
+		Description    func(childComplexity int) int
+		Effort         func(childComplexity int) int
+		FixSuggestions func(childComplexity int) int
+		ID             func(childComplexity int) int
+		Local          func(childComplexity int) int
+		ManualSteps    func(childComplexity int) int
+		MessageModes   func(childComplexity int) int
+		Mode           func(childComplexity int) int
+		Project        func(childComplexity int) int
+		ProposalState  func(childComplexity int) int
+		PullRequests   func(childComplexity int) int
+		Relations      func(childComplexity int) int
+		RunStreams     func(childComplexity int) int
+		Runs           func(childComplexity int) int
+		Siblings       func(childComplexity int) int
+		Status         func(childComplexity int) int
+		Title          func(childComplexity int) int
+		Transcript     func(childComplexity int, after *ID, limit *int) int
+		UpdatedAt      func(childComplexity int) int
+		VikunjaID      func(childComplexity int) int
 	}
 
 	TaskCost struct {
@@ -405,19 +408,20 @@ type ComplexityRoot struct {
 	}
 
 	TaskSummary struct {
-		Agent       func(childComplexity int) int
-		Archived    func(childComplexity int) int
-		CreatedAt   func(childComplexity int) int
-		Effort      func(childComplexity int) int
-		ID          func(childComplexity int) int
-		Local       func(childComplexity int) int
-		ManualSteps func(childComplexity int) int
-		Mode        func(childComplexity int) int
-		Project     func(childComplexity int) int
-		Status      func(childComplexity int) int
-		Title       func(childComplexity int) int
-		UpdatedAt   func(childComplexity int) int
-		VikunjaID   func(childComplexity int) int
+		Agent          func(childComplexity int) int
+		Archived       func(childComplexity int) int
+		CreatedAt      func(childComplexity int) int
+		Effort         func(childComplexity int) int
+		FixSuggestions func(childComplexity int) int
+		ID             func(childComplexity int) int
+		Local          func(childComplexity int) int
+		ManualSteps    func(childComplexity int) int
+		Mode           func(childComplexity int) int
+		Project        func(childComplexity int) int
+		Status         func(childComplexity int) int
+		Title          func(childComplexity int) int
+		UpdatedAt      func(childComplexity int) int
+		VikunjaID      func(childComplexity int) int
 	}
 
 	Tokens struct {
@@ -460,6 +464,7 @@ type MutationResolver interface {
 	RunSteps(ctx context.Context, id ID, key string) (*CommandReceipt, error)
 	Retract(ctx context.Context, id ID, key string, comment *ID, message *ID) (*CommandReceipt, error)
 	SendMessage(ctx context.Context, id ID, key string, mode MessageMode, text string) (*CommandReceipt, error)
+	SetFixSuggestions(ctx context.Context, id ID, key string, on bool) (*CommandReceipt, error)
 	CreateTask(ctx context.Context, project string, key string, title string, description *string, fields *NewTaskFields) (*CreateTaskReceipt, error)
 	UpdateProjectSettings(ctx context.Context, project string, settings ProjectSettingsInput, ifUpdatedAt *time.Time) (*ProjectSettings, error)
 	OnboardProject(ctx context.Context, key string, project NewProjectInput, start *bool) (*CreateTaskReceipt, error)
@@ -1047,6 +1052,17 @@ func (e *executableSchema) Complexity(ctx context.Context, typeName, field strin
 		}
 
 		return e.ComplexityRoot.Mutation.SendMessage(childComplexity, args["id"].(ID), args["key"].(string), args["mode"].(MessageMode), args["text"].(string)), true
+	case "Mutation.setFixSuggestions":
+		if e.ComplexityRoot.Mutation.SetFixSuggestions == nil {
+			break
+		}
+
+		args, err := ec.field_Mutation_setFixSuggestions_args(ctx, rawArgs)
+		if err != nil {
+			return 0, false
+		}
+
+		return e.ComplexityRoot.Mutation.SetFixSuggestions(childComplexity, args["id"].(ID), args["key"].(string), args["on"].(bool)), true
 	case "Mutation.setRelation":
 		if e.ComplexityRoot.Mutation.SetRelation == nil {
 			break
@@ -1205,6 +1221,12 @@ func (e *executableSchema) Complexity(ctx context.Context, typeName, field strin
 		}
 
 		return e.ComplexityRoot.ProjectSettings.DefaultMode(childComplexity), true
+	case "ProjectSettings.fixSuggestions":
+		if e.ComplexityRoot.ProjectSettings.FixSuggestions == nil {
+			break
+		}
+
+		return e.ComplexityRoot.ProjectSettings.FixSuggestions(childComplexity), true
 	case "ProjectSettings.project":
 		if e.ComplexityRoot.ProjectSettings.Project == nil {
 			break
@@ -1939,6 +1961,12 @@ func (e *executableSchema) Complexity(ctx context.Context, typeName, field strin
 		}
 
 		return e.ComplexityRoot.Task.Effort(childComplexity), true
+	case "Task.fixSuggestions":
+		if e.ComplexityRoot.Task.FixSuggestions == nil {
+			break
+		}
+
+		return e.ComplexityRoot.Task.FixSuggestions(childComplexity), true
 	case "Task.id":
 		if e.ComplexityRoot.Task.ID == nil {
 			break
@@ -2146,6 +2174,12 @@ func (e *executableSchema) Complexity(ctx context.Context, typeName, field strin
 		}
 
 		return e.ComplexityRoot.TaskSummary.Effort(childComplexity), true
+	case "TaskSummary.fixSuggestions":
+		if e.ComplexityRoot.TaskSummary.FixSuggestions == nil {
+			break
+		}
+
+		return e.ComplexityRoot.TaskSummary.FixSuggestions(childComplexity), true
 	case "TaskSummary.id":
 		if e.ComplexityRoot.TaskSummary.ID == nil {
 			break
@@ -2705,6 +2739,8 @@ func (ec *executionContext) childFields_ProjectSettings(ctx context.Context, fie
 		return ec.fieldContext_ProjectSettings_reviewers(ctx, field)
 	case "concurrencySlots":
 		return ec.fieldContext_ProjectSettings_concurrencySlots(ctx, field)
+	case "fixSuggestions":
+		return ec.fieldContext_ProjectSettings_fixSuggestions(ctx, field)
 	case "updatedAt":
 		return ec.fieldContext_ProjectSettings_updatedAt(ctx, field)
 	case "updatedBy":
@@ -2991,6 +3027,8 @@ func (ec *executionContext) childFields_Task(ctx context.Context, field graphql.
 		return ec.fieldContext_Task_local(ctx, field)
 	case "manualSteps":
 		return ec.fieldContext_Task_manualSteps(ctx, field)
+	case "fixSuggestions":
+		return ec.fieldContext_Task_fixSuggestions(ctx, field)
 	case "archived":
 		return ec.fieldContext_Task_archived(ctx, field)
 	case "createdAt":
@@ -3089,6 +3127,8 @@ func (ec *executionContext) childFields_TaskSummary(ctx context.Context, field g
 		return ec.fieldContext_TaskSummary_local(ctx, field)
 	case "manualSteps":
 		return ec.fieldContext_TaskSummary_manualSteps(ctx, field)
+	case "fixSuggestions":
+		return ec.fieldContext_TaskSummary_fixSuggestions(ctx, field)
 	case "archived":
 		return ec.fieldContext_TaskSummary_archived(ctx, field)
 	case "createdAt":
@@ -3620,6 +3660,36 @@ func (ec *executionContext) field_Mutation_sendMessage_args(ctx context.Context,
 		return nil, err
 	}
 	args["text"] = arg3
+	return args, nil
+}
+
+func (ec *executionContext) field_Mutation_setFixSuggestions_args(ctx context.Context, rawArgs map[string]any) (map[string]any, error) {
+	var err error
+	args := map[string]any{}
+	arg0, err := graphql.ProcessArgField(ctx, rawArgs, "id",
+		func(ctx context.Context, v any) (ID, error) {
+			return ec.unmarshalNID2githubᚗcomᚋsperanoᚋgordonᚋinternalᚋgraphᚐID(ctx, v)
+		})
+	if err != nil {
+		return nil, err
+	}
+	args["id"] = arg0
+	arg1, err := graphql.ProcessArgField(ctx, rawArgs, "key",
+		func(ctx context.Context, v any) (string, error) {
+			return ec.unmarshalNString2string(ctx, v)
+		})
+	if err != nil {
+		return nil, err
+	}
+	args["key"] = arg1
+	arg2, err := graphql.ProcessArgField(ctx, rawArgs, "on",
+		func(ctx context.Context, v any) (bool, error) {
+			return ec.unmarshalNBoolean2bool(ctx, v)
+		})
+	if err != nil {
+		return nil, err
+	}
+	args["on"] = arg2
 	return args, nil
 }
 
@@ -5962,6 +6032,50 @@ func (ec *executionContext) fieldContext_Mutation_sendMessage(ctx context.Contex
 	return fc, nil
 }
 
+func (ec *executionContext) _Mutation_setFixSuggestions(ctx context.Context, field graphql.CollectedField) (ret graphql.Marshaler) {
+	return graphql.ResolveField(
+		ctx,
+		ec.OperationContext,
+		field,
+		func(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
+			return ec.fieldContext_Mutation_setFixSuggestions(ctx, field)
+		},
+		func(ctx context.Context) (any, error) {
+			fc := graphql.GetFieldContext(ctx)
+			return ec.Resolvers.Mutation().SetFixSuggestions(ctx, fc.Args["id"].(ID), fc.Args["key"].(string), fc.Args["on"].(bool))
+		},
+		nil,
+		func(ctx context.Context, selections ast.SelectionSet, v *CommandReceipt) graphql.Marshaler {
+			return ec.marshalNCommandReceipt2ᚖgithubᚗcomᚋsperanoᚋgordonᚋinternalᚋgraphᚐCommandReceipt(ctx, selections, v)
+		},
+		true,
+		true,
+	)
+}
+func (ec *executionContext) fieldContext_Mutation_setFixSuggestions(ctx context.Context, field graphql.CollectedField) (fc *graphql.FieldContext, err error) {
+	fc = &graphql.FieldContext{
+		Object:     "Mutation",
+		Field:      field,
+		IsMethod:   true,
+		IsResolver: true,
+		Child: func(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
+			return ec.childFields_CommandReceipt(ctx, field)
+		},
+	}
+	defer func() {
+		if r := recover(); r != nil {
+			err = ec.Recover(ctx, r)
+			ec.Error(ctx, err)
+		}
+	}()
+	ctx = graphql.WithFieldContext(ctx, fc)
+	if fc.Args, err = ec.field_Mutation_setFixSuggestions_args(ctx, field.ArgumentMap(ec.Variables)); err != nil {
+		ec.Error(ctx, err)
+		return fc, err
+	}
+	return fc, nil
+}
+
 func (ec *executionContext) _Mutation_createTask(ctx context.Context, field graphql.CollectedField) (ret graphql.Marshaler) {
 	return graphql.ResolveField(
 		ctx,
@@ -6809,6 +6923,29 @@ func (ec *executionContext) _ProjectSettings_concurrencySlots(ctx context.Contex
 }
 func (ec *executionContext) fieldContext_ProjectSettings_concurrencySlots(_ context.Context, field graphql.CollectedField) (fc *graphql.FieldContext, err error) {
 	return graphql.NewScalarFieldContext("ProjectSettings", field, false, false, "Int")
+}
+
+func (ec *executionContext) _ProjectSettings_fixSuggestions(ctx context.Context, field graphql.CollectedField, obj *ProjectSettings) (ret graphql.Marshaler) {
+	return graphql.ResolveField(
+		ctx,
+		ec.OperationContext,
+		field,
+		func(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
+			return ec.fieldContext_ProjectSettings_fixSuggestions(ctx, field)
+		},
+		func(ctx context.Context) (any, error) {
+			return obj.FixSuggestions, nil
+		},
+		nil,
+		func(ctx context.Context, selections ast.SelectionSet, v bool) graphql.Marshaler {
+			return ec.marshalNBoolean2bool(ctx, selections, v)
+		},
+		true,
+		true,
+	)
+}
+func (ec *executionContext) fieldContext_ProjectSettings_fixSuggestions(_ context.Context, field graphql.CollectedField) (fc *graphql.FieldContext, err error) {
+	return graphql.NewScalarFieldContext("ProjectSettings", field, false, false, "Boolean")
 }
 
 func (ec *executionContext) _ProjectSettings_updatedAt(ctx context.Context, field graphql.CollectedField, obj *ProjectSettings) (ret graphql.Marshaler) {
@@ -9818,6 +9955,29 @@ func (ec *executionContext) fieldContext_Task_manualSteps(_ context.Context, fie
 	return graphql.NewScalarFieldContext("Task", field, false, false, "Boolean")
 }
 
+func (ec *executionContext) _Task_fixSuggestions(ctx context.Context, field graphql.CollectedField, obj *Task) (ret graphql.Marshaler) {
+	return graphql.ResolveField(
+		ctx,
+		ec.OperationContext,
+		field,
+		func(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
+			return ec.fieldContext_Task_fixSuggestions(ctx, field)
+		},
+		func(ctx context.Context) (any, error) {
+			return obj.FixSuggestions, nil
+		},
+		nil,
+		func(ctx context.Context, selections ast.SelectionSet, v bool) graphql.Marshaler {
+			return ec.marshalNBoolean2bool(ctx, selections, v)
+		},
+		true,
+		true,
+	)
+}
+func (ec *executionContext) fieldContext_Task_fixSuggestions(_ context.Context, field graphql.CollectedField) (fc *graphql.FieldContext, err error) {
+	return graphql.NewScalarFieldContext("Task", field, false, false, "Boolean")
+}
+
 func (ec *executionContext) _Task_archived(ctx context.Context, field graphql.CollectedField, obj *Task) (ret graphql.Marshaler) {
 	return graphql.ResolveField(
 		ctx,
@@ -10831,6 +10991,29 @@ func (ec *executionContext) _TaskSummary_manualSteps(ctx context.Context, field 
 	)
 }
 func (ec *executionContext) fieldContext_TaskSummary_manualSteps(_ context.Context, field graphql.CollectedField) (fc *graphql.FieldContext, err error) {
+	return graphql.NewScalarFieldContext("TaskSummary", field, false, false, "Boolean")
+}
+
+func (ec *executionContext) _TaskSummary_fixSuggestions(ctx context.Context, field graphql.CollectedField, obj *TaskSummary) (ret graphql.Marshaler) {
+	return graphql.ResolveField(
+		ctx,
+		ec.OperationContext,
+		field,
+		func(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
+			return ec.fieldContext_TaskSummary_fixSuggestions(ctx, field)
+		},
+		func(ctx context.Context) (any, error) {
+			return obj.FixSuggestions, nil
+		},
+		nil,
+		func(ctx context.Context, selections ast.SelectionSet, v bool) graphql.Marshaler {
+			return ec.marshalNBoolean2bool(ctx, selections, v)
+		},
+		true,
+		true,
+	)
+}
+func (ec *executionContext) fieldContext_TaskSummary_fixSuggestions(_ context.Context, field graphql.CollectedField) (fc *graphql.FieldContext, err error) {
 	return graphql.NewScalarFieldContext("TaskSummary", field, false, false, "Boolean")
 }
 
@@ -12619,7 +12802,7 @@ func (ec *executionContext) unmarshalInputProjectSettingsInput(ctx context.Conte
 		asMap[k] = v
 	}
 
-	fieldsInOrder := [...]string{"defaultAgent", "defaultMode", "defaultEffort", "reviewers", "concurrencySlots"}
+	fieldsInOrder := [...]string{"defaultAgent", "defaultMode", "defaultEffort", "reviewers", "concurrencySlots", "fixSuggestions"}
 	for _, k := range fieldsInOrder {
 		v, ok := asMap[k]
 		if !ok {
@@ -12661,6 +12844,13 @@ func (ec *executionContext) unmarshalInputProjectSettingsInput(ctx context.Conte
 				return it, err
 			}
 			it.ConcurrencySlots = data
+		case "fixSuggestions":
+			ctx := graphql.WithPathContext(ctx, graphql.NewPathWithField("fixSuggestions"))
+			data, err := ec.unmarshalNBoolean2bool(ctx, v)
+			if err != nil {
+				return it, err
+			}
+			it.FixSuggestions = data
 		}
 	}
 	return it, nil
@@ -13554,6 +13744,13 @@ func (ec *executionContext) _Mutation(ctx context.Context, sel ast.SelectionSet)
 			if out.Values[i] == graphql.Null {
 				out.Invalids++
 			}
+		case "setFixSuggestions":
+			out.Values[i] = ec.OperationContext.RootResolverMiddleware(innerCtx, func(ctx context.Context) (res graphql.Marshaler) {
+				return ec._Mutation_setFixSuggestions(ctx, field)
+			})
+			if out.Values[i] == graphql.Null {
+				out.Invalids++
+			}
 		case "createTask":
 			out.Values[i] = ec.OperationContext.RootResolverMiddleware(innerCtx, func(ctx context.Context) (res graphql.Marshaler) {
 				return ec._Mutation_createTask(ctx, field)
@@ -13850,6 +14047,11 @@ func (ec *executionContext) _ProjectSettings(ctx context.Context, sel ast.Select
 			}
 		case "concurrencySlots":
 			out.Values[i] = ec._ProjectSettings_concurrencySlots(ctx, field, obj)
+			if out.Values[i] == graphql.Null {
+				out.Invalids++
+			}
+		case "fixSuggestions":
+			out.Values[i] = ec._ProjectSettings_fixSuggestions(ctx, field, obj)
 			if out.Values[i] == graphql.Null {
 				out.Invalids++
 			}
@@ -14897,6 +15099,11 @@ func (ec *executionContext) _Task(ctx context.Context, sel ast.SelectionSet, obj
 			if out.Values[i] == graphql.Null {
 				atomic.AddUint32(&out.Invalids, 1)
 			}
+		case "fixSuggestions":
+			out.Values[i] = ec._Task_fixSuggestions(ctx, field, obj)
+			if out.Values[i] == graphql.Null {
+				atomic.AddUint32(&out.Invalids, 1)
+			}
 		case "archived":
 			out.Values[i] = ec._Task_archived(ctx, field, obj)
 			if out.Values[i] == graphql.Null {
@@ -15201,6 +15408,11 @@ func (ec *executionContext) _TaskSummary(ctx context.Context, sel ast.SelectionS
 			}
 		case "manualSteps":
 			out.Values[i] = ec._TaskSummary_manualSteps(ctx, field, obj)
+			if out.Values[i] == graphql.Null {
+				out.Invalids++
+			}
+		case "fixSuggestions":
+			out.Values[i] = ec._TaskSummary_fixSuggestions(ctx, field, obj)
 			if out.Values[i] == graphql.Null {
 				out.Invalids++
 			}

@@ -131,7 +131,7 @@ func (s StateReader) readOne(ctx context.Context, repo string, number int) (rout
 		func() error { return s.readSiblings(ctx, &rd) },
 		func() (err error) { rd.TaskComments, err = s.Tasks.TaskComments(ctx, taskID); return err },
 		func() error { return s.readKelos(ctx, &rd, taskID) },
-		func() error { return s.readReviews(ctx, &rd) },
+		func() error { return s.readReviews(ctx, &rd, taskID) },
 		func() error { return s.readCommitted(ctx, r, &rd) },
 		func() (err error) {
 			if s.Config.Policy.Readiness.Notify {
@@ -181,13 +181,17 @@ func (s StateReader) readKelos(ctx context.Context, rd *route.Readiness, taskID 
 }
 
 // readReviews reads the reviews, conversation and review threads the
-// review-bot side of the gate counts, only with review bots configured.
-func (s StateReader) readReviews(ctx context.Context, rd *route.Readiness) error {
+// review-bot side of the gate counts, and the task's fix-suggestions
+// flag, only with review bots configured.
+func (s StateReader) readReviews(ctx context.Context, rd *route.Readiness, taskID int64) error {
 	if len(s.Config.Policy.ReviewBots) == 0 {
 		return nil
 	}
 	if s.History == nil {
 		return errNoHistory
+	}
+	if err := s.readFixSuggestions(ctx, rd, taskID); err != nil {
+		return err
 	}
 	pr := rd.PullRequest
 	reviews, comments, err := s.History.History(ctx, pr.Repository, pr.Number)
@@ -222,4 +226,14 @@ func contains(items []string, want string) bool {
 		}
 	}
 	return false
+}
+
+// readFixSuggestions reads the fix-suggestions flag of the pull request's
+// task, under the repository's pull-request project: off for a task of
+// a project of another repository (linkedTask).
+func (s StateReader) readFixSuggestions(ctx context.Context, rd *route.Readiness, taskID int64) error {
+	proj, _ := s.Config.PRProject(rd.PullRequest.Repository)
+	lt, _, err := s.linkedTask(ctx, rd.PullRequest, taskID, proj.Name)
+	rd.FixSuggestions = lt.FixSuggestions
+	return err
 }

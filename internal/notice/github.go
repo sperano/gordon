@@ -85,20 +85,21 @@ func ReviewCapText(bots []string, maxRounds int, trigger string) string {
 		capPhrase, strings.Join(names, ", "), maxRounds, plural, capConfig, trigger, trigger)
 }
 
-// SuggestionsCapText is cap_review_rounds.suggestions_cap_comment.
-func SuggestionsCapText(maxRounds int, label, trigger string) string {
+// SuggestionsCapText is cap_review_rounds.suggestions_cap_comment: the
+// cap stops suggestion fixes on this pull request only and leaves the
+// task's fix-suggestions flag as the owner set it.
+func SuggestionsCapText(maxRounds int, trigger string) string {
 	plural := "ES"
 	if maxRounds == 1 {
 		plural = ""
 	}
 	return fmt.Sprintf("THIS PULL REQUEST %s: SUGGESTIONS-ONLY REVIEWS "+
-		"OF %d PUSH%s HAVE STARTED KELOS FOLLOW-UP AGENTS, THE CONFIGURED MAXIMUM (`%s`). THE `%s` "+
-		"LABEL IS REMOVED: LATER SUGGESTIONS STAY IN THE REVIEWS FOR YOU, AND "+
-		"ONLY BLOCKING FINDINGS START AN AGENT. ADDING THE LABEL BACK DOES NOT "+
-		"LIFT THE LIMIT. TO HAVE SUGGESTIONS FIXED, COMMENT ON THE PULL "+
+		"OF %d PUSH%s HAVE STARTED KELOS FOLLOW-UP AGENTS, THE CONFIGURED MAXIMUM (`%s`). FIX "+
+		"SUGGESTIONS STOP HERE: LATER SUGGESTIONS ON THIS PULL REQUEST STAY IN THE REVIEWS FOR YOU, AND "+
+		"ONLY BLOCKING FINDINGS START AN AGENT. TO HAVE SUGGESTIONS FIXED, COMMENT ON THE PULL "+
 		"REQUEST WITH A REQUEST STARTING WITH `%s`, FOR EXAMPLE "+
 		"`%s fix the latest review's suggestions`.",
-		suggestionsCapPhrase, maxRounds, plural, suggestionsCapConfig, label, trigger, trigger)
+		suggestionsCapPhrase, maxRounds, plural, suggestionsCapConfig, trigger, trigger)
 }
 
 // PRStartInfo is what a pull request's start notice shows.

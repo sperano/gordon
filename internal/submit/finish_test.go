@@ -99,6 +99,26 @@ func TestObserverTellsTheHookOfEachFinish(t *testing.T) {
 	}
 }
 
+// TestObserverTellsNoHookOfAGoneTask: a run whose Task was deleted while
+// it ran (the owner cancelled it, or it died with its pod and Kelos
+// cleaned up) finished neither Succeeded nor Failed: no hook hears of it,
+// so a follow-up's draft is not marked ready.
+func TestObserverTellsNoHookOfAGoneTask(t *testing.T) {
+	srv := kelostest.New(route.KelosNamespace)
+	t.Cleanup(srv.Close)
+	api := &kelos.Client{BaseURL: srv.URL, Namespace: route.KelosNamespace, HTTP: srv.Client()}
+	st := &observed{runs: []store.ObservedRun{{Name: "gone", State: "active", Exists: true, Phase: kelos.PhaseRunning}}}
+	h := &hook{}
+	o := &Observer{Store: st, Kelos: api, Finished: []FinishHook{h}, Metrics: metrics.New(),
+		Log: logging.New(&bytes.Buffer{}, slog.LevelDebug)}
+	if err := o.Once(context.Background()); err != nil {
+		t.Fatal(err)
+	}
+	if len(h.calls) != 0 || len(st.recorded) != 1 {
+		t.Fatalf("hook told %v, recorded %v; want no hook and the run recorded", h.calls, st.recorded)
+	}
+}
+
 // TestObserverTellsEveryHookInOrder: each hook hears of each finish, in
 // their order; a failing first hook keeps the later ones from hearing of
 // it, and the finish from being recorded, until a later pass.

@@ -23,12 +23,41 @@ func TestCoreLabelsOverrideOnlyFreshCPURequest(t *testing.T) {
 	vikunjaRun, _ := prepared(t, cfg, vikunja, run.VikunjaImplement)
 	assertResources(t, vikunjaRun.Task.Spec.Worker.PodOverrides.Resources, "8", "4Gi", "8Gi")
 
+	// A run on a pull request takes its linked task's cores; the pull
+	// request's own labels select none.
 	github := prComment()
 	pr := *github.state.PullRequest
-	pr.Labels = append(pr.Labels, "kelos:cores:6")
-	github.state.PullRequest = &pr
+	pr.Labels = append(pr.Labels, "cores:2")
+	github.state.PullRequest, github.state.PRTask = &pr, linkedTask("kelos:cores:6")
 	githubRun, _ := prepared(t, cfg, github, run.PRFollowUp)
 	assertResources(t, githubRun.Task.Spec.Worker.PodOverrides.Resources, "6", "4Gi", "8Gi")
+}
+
+// TestPRLabelsSelectNoCores: a pull request's own core label selects
+// nothing, its linked task none either (one without the label, or a
+// branch linked to no task): the run keeps its composed resources. An
+// unread linked task (nil) never reaches dispatch: the router retries.
+func TestPRLabelsSelectNoCores(t *testing.T) {
+	plain := fixture(t)
+	cfg := fixture(t)
+	cfg.CoreLabels = map[string]int{"cores:2": 2}
+	for name, task := range map[string]*route.PRTask{"task without the label": linkedTask("bug"),
+		"branch linked to no task": {DefaultAgent: "claude-opus"}} {
+		t.Run(name, func(t *testing.T) {
+			s := prComment()
+			pr := *s.state.PullRequest
+			pr.Labels = append(pr.Labels, "cores:2")
+			if task.ID == 0 {
+				pr.HeadRef = "fix-typo" // linked to no task, so the router waits for none
+			}
+			s.state.PullRequest, s.state.PRTask = &pr, task
+			want, _ := prepared(t, plain, s, run.PRFollowUp)
+			got, _ := prepared(t, cfg, s, run.PRFollowUp)
+			if g, w := string(got.Task.Spec.Worker.PodOverrides.Resources), string(want.Task.Spec.Worker.PodOverrides.Resources); g != w {
+				t.Fatalf("resources %s, want unchanged %s", g, w)
+			}
+		})
+	}
 }
 
 func TestCoreLabelsLeaveDefaultsAndEquivalentLabelsAlone(t *testing.T) {

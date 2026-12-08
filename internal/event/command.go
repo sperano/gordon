@@ -47,6 +47,10 @@ const (
 	// task's project side by side (its ask session and fan-out sessions);
 	// each reply joins the transcript under its agent.
 	CommandFanOut CommandName = "fan-out"
+	// CommandSetFixSuggestions sets the task's fix-suggestions flag, the
+	// owner's preference: whether review bots' suggestions start
+	// follow-ups on its pull requests. Only the owner sends it.
+	CommandSetFixSuggestions CommandName = "set-fix-suggestions"
 	// CommandDo is the owner's message sent through Gordon (the web app's
 	// reply box in do mode, the /v2/ API) rather than as a Vikunja comment:
 	// a Gordon-owned message, answered by the follow-up run a `/gordon`
@@ -58,8 +62,8 @@ const (
 // CommandNames are every command, in documentation order.
 var CommandNames = []CommandName{CommandStart, CommandCancel, CommandClose, CommandReReview,
 	CommandMergeWhenGreen, CommandSetRelation, CommandRunSteps, CommandRetract, CommandAsk, CommandFanOut, CommandDo,
-	CommandComment, CommandCreateSubtask, CommandSetFlag, CommandCreateTask, CommandCreateSubtasks,
-	CommandWaitSubtasks, CommandApproveSubtasks, CommandRejectSubtasks, CommandWake}
+	CommandSetFixSuggestions, CommandComment, CommandCreateSubtask, CommandSetFlag, CommandCreateTask,
+	CommandCreateSubtasks, CommandWaitSubtasks, CommandApproveSubtasks, CommandRejectSubtasks, CommandWake}
 
 // SubtaskCommands are the agent-created subtask commands: each takes
 // only its own argument (validSubtaskCommand).
@@ -98,8 +102,8 @@ const AgentCommandHeader = "X-Gordon-Agent-Command"
 // create-task. Its database role may store no other (store.Grant's row
 // policy): never an agent's.
 var WebCommands = []CommandName{CommandStart, CommandCancel, CommandClose, CommandReReview, CommandMergeWhenGreen,
-	CommandSetRelation, CommandRunSteps, CommandRetract, CommandAsk, CommandFanOut, CommandDo, CommandCreateTask,
-	CommandApproveSubtasks, CommandRejectSubtasks}
+	CommandSetRelation, CommandRunSteps, CommandRetract, CommandAsk, CommandFanOut, CommandDo,
+	CommandSetFixSuggestions, CommandCreateTask, CommandApproveSubtasks, CommandRejectSubtasks}
 
 // WebCommandHeader marks an inbox row of a command the web app stored.
 const WebCommandHeader = "X-Gordon-Web-Command"
@@ -184,6 +188,9 @@ type Command struct {
 	Subtask *CommandSubtask `json:"subtask,omitempty"`
 	// Flag is a set-flag's flag; nil for any other command.
 	Flag *CommandFlag `json:"flag,omitempty"`
+	// FixSuggestions is the value a set-fix-suggestions gives the task's
+	// fix-suggestions flag; nil for any other command.
+	FixSuggestions *bool `json:"fix_suggestions,omitempty"`
 	// Comment is the Vikunja comment whose queued follow-up a retract
 	// takes back; 0 takes back every queued one, and any other command
 	// has none.
@@ -270,6 +277,10 @@ func (c Command) Validate() error {
 		return fmt.Errorf("%w: message must be a positive Gordon message id", ErrMalformed)
 	case c.Message != 0 && c.Comment != 0:
 		return fmt.Errorf("%w: retract takes a comment or a message, not both", ErrMalformed)
+	case c.Name == CommandSetFixSuggestions:
+		return c.validFixSuggestions()
+	case c.FixSuggestions != nil:
+		return fmt.Errorf("%w: only set-fix-suggestions takes fix_suggestions", ErrMalformed)
 	case slices.Contains(SubtaskCommands, c.Name):
 		return c.validSubtaskCommand()
 	case c.Name == CommandSetRelation:

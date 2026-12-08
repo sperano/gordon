@@ -97,7 +97,8 @@ type Runner struct {
 }
 
 // Variant is one assignable agent (vikunjaSpawners.variants): its name
-// is the Vikunja agent user and the `kelos:<name>` PR label.
+// is the Vikunja agent user, the agent a task row or a project's default
+// names. No pull request label selects it.
 type Variant struct {
 	Runner string `json:"runner"`
 	Model  string `json:"model"`
@@ -201,21 +202,18 @@ type Policy struct {
 	// ImplicitRequests makes an owner comment without the trigger a
 	// request on a task assigned to an agent or on an agent pull request
 	// (route.Router.ImplicitVikunjaRequest, ImplicitGitHubRequest).
-	ImplicitRequests    bool     `json:"implicit_requests,omitempty"`
-	ReviewSkipAuthors   []string `json:"review_skip_authors"`
-	DiscussLabel        string   `json:"discuss_label"`
-	NoAgentLabel        string   `json:"no_agent_label"`
-	ChainLabel          string   `json:"chain_label"`
-	PROpenLabel         string   `json:"pr_open_label"`
-	MergeCloseLabels    []string `json:"merge_close_labels"`
-	CloseLabels         []string `json:"close_labels"`
-	DoingBucket         string   `json:"doing_bucket"`
-	ReviewBucket        string   `json:"review_bucket"`
-	VariantLabelPrefix  string   `json:"variant_label_prefix"`
-	DraftLabel          string   `json:"draft_label"`
-	FixSuggestionsLabel string   `json:"fix_suggestions_label"`
-	NoReviewLabel       string   `json:"no_review_label"`
-	ReviewBots          []Bot    `json:"review_bots"`
+	ImplicitRequests  bool     `json:"implicit_requests,omitempty"`
+	ReviewSkipAuthors []string `json:"review_skip_authors"`
+	DiscussLabel      string   `json:"discuss_label"`
+	NoAgentLabel      string   `json:"no_agent_label"`
+	ChainLabel        string   `json:"chain_label"`
+	PROpenLabel       string   `json:"pr_open_label"`
+	MergeCloseLabels  []string `json:"merge_close_labels"`
+	CloseLabels       []string `json:"close_labels"`
+	DoingBucket       string   `json:"doing_bucket"`
+	ReviewBucket      string   `json:"review_bucket"`
+	NoReviewLabel     string   `json:"no_review_label"`
+	ReviewBots        []Bot    `json:"review_bots"`
 	// The ops mode (clusterOperator): a task of an OpsProjects project
 	// carrying OpsLabel, created by OpsOwner and started by OpsOwner,
 	// gets an ops run instead of its implementation run. An empty
@@ -257,6 +255,21 @@ type Policy struct {
 	RemovedInProgressLabel   string `json:"in_progress_label,omitempty"`
 	RemovedActionNeededLabel string `json:"action_needed_label,omitempty"`
 	RemovedQueuedLabel       string `json:"queued_label,omitempty"`
+	// RemovedVariantLabelPrefix prefixed the `kelos:<variant>` pull
+	// request labels that picked a run's variant and made a pull request
+	// an agent's: its linked task's agent does both now. Decoded, so a
+	// routing file that still sets it loads, and never read.
+	RemovedVariantLabelPrefix string `json:"variant_label_prefix,omitempty"`
+	// RemovedFixSuggestionsLabel named the pull request label that had
+	// review bots' suggestions start follow-ups, and that the suggestions
+	// cap removed: the linked task's fix-suggestions flag does both now.
+	// Decoded, so a routing file that still sets it loads, and never read.
+	RemovedFixSuggestionsLabel string `json:"fix_suggestions_label,omitempty"`
+	// RemovedDraftLabel named the pull request label a follow-up added
+	// before converting its pull request to a draft: the follow-up converts
+	// it directly now. Decoded, so a routing file that still sets it loads,
+	// and never read.
+	RemovedDraftLabel string `json:"draft_label,omitempty"`
 	// PRReadiness is pr_open's PR_READINESS_ENABLED: the pr-open notice
 	// promises a ready-to-merge notice.
 	PRReadiness bool `json:"pr_readiness,omitempty"`
@@ -379,6 +392,18 @@ func (c Config) WorkspaceProject(repository, workspace string) (Project, bool) {
 		}
 	}
 	return Project{}, false
+}
+
+// ServesRepository reports whether the project named project opens its
+// pull requests in repository: the projects sharing a repository share
+// its pull requests.
+func (c Config) ServesRepository(project, repository string) bool {
+	for _, p := range c.Projects {
+		if p.Name == project && p.Repository == repository {
+			return true
+		}
+	}
+	return false
 }
 
 // IsAgent reports whether a Vikunja username is an agent variant.

@@ -9,7 +9,8 @@ import type { RunStreamData } from '../run/lib/stored';
 /** The most entries or events one read returns: the API's bound. */
 export const PAGE_LIMIT = 1000;
 
-const SUMMARY = 'id vikunjaId project title status mode agent effort local manualSteps archived createdAt updatedAt';
+const SUMMARY =
+	'id vikunjaId project title status mode agent effort local manualSteps fixSuggestions archived createdAt updatedAt';
 
 /** The task's fields and what changes around its thread as it goes. */
 const SIDE_FIELDS = `${SUMMARY}
@@ -81,6 +82,8 @@ export interface TaskSummary {
 	effort: string | null;
 	local: boolean;
 	manualSteps: boolean;
+	/** Whether review bots' suggestions start follow-ups on the task's pull requests: read by the task page only. */
+	fixSuggestions?: boolean;
 	/** Archived by the Vikunja import: read-only, every command on it refused. */
 	archived: boolean;
 	createdAt: string;

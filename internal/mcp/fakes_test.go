@@ -128,7 +128,7 @@ type fixture struct {
 
 var (
 	ownRow = store.TaskRow{VikunjaID: ownTask, Project: "gordon", Title: "M1.6", Status: store.StatusRunning,
-		Mode: store.ModeDo, Agent: "claude-opus", Effort: "high", Local: true}
+		Mode: store.ModeDo, Agent: "claude-opus", Effort: "high", Local: true, FixSuggestions: true}
 	parentRow  = store.TaskRow{VikunjaID: 2074, Project: "gordon", Title: "M1", Status: store.StatusBacklog, Mode: store.ModeDo}
 	subtaskRow = store.TaskRow{VikunjaID: 2108, Project: "gordon", Title: "M4.7", Status: store.StatusQueued,
 		Mode: store.ModeDiscuss, Agent: "codex"}

@@ -91,7 +91,7 @@ func TestUpdateProjectSettings(t *testing.T) {
 	storetest.Exec(t, dbURL, `UPDATE project_settings SET updated_at = now() - interval '1 hour'`)
 	before, _ := s.ProjectSettings(ctx, "gordon")
 	edit := store.ProjectSettings{Project: "gordon", DefaultAgent: "claude-opus", DefaultMode: store.ModeDiscuss,
-		ConcurrencySlots: 0, UpdatedAt: time.Unix(1, 0), UpdatedBy: settingsEditor}
+		ConcurrencySlots: 0, FixSuggestions: true, UpdatedAt: time.Unix(1, 0), UpdatedBy: settingsEditor}
 	got, err := s.UpdateProjectSettings(ctx, edit)
 	want := edit
 	want.Reviewers, want.UpdatedAt = []string{}, time.Time{}

@@ -40,18 +40,18 @@ describe('settings data', () => {
 
 	it('sends every setting and the time they were read at', async () => {
 		const { bodies, fetchFn } = answering({ updateProjectSettings: settings({ defaultAgent: 'deepseek' }) });
-		const draft = { ...draftOf(settings()), defaultAgent: 'deepseek', defaultEffort: '', concurrencySlots: 7 };
+		const draft = { ...draftOf(settings()), defaultAgent: 'deepseek', defaultEffort: '', concurrencySlots: 7, fixSuggestions: false };
 		expect((await updateSettings(fetchFn, 'gordon', draft, READ_AT)).defaultAgent).toBe('deepseek');
 		expect(bodies[0].variables).toEqual({
 			project: 'gordon',
-			settings: { defaultAgent: 'deepseek', defaultMode: 'DO', defaultEffort: null, reviewers: ['pr-challenger'], concurrencySlots: 7 },
+			settings: { defaultAgent: 'deepseek', defaultMode: 'DO', defaultEffort: null, reviewers: ['pr-challenger'], concurrencySlots: 7, fixSuggestions: false },
 			ifUpdatedAt: READ_AT
 		});
 	});
 
 	it('drafts the settings and sends them back unchanged', () => {
 		const draft = draftOf(settings());
-		expect(draft).toEqual({ defaultAgent: 'gpt-sol', defaultMode: 'DO', defaultEffort: 'high', reviewers: ['pr-challenger'], concurrencySlots: 2 });
+		expect(draft).toEqual({ defaultAgent: 'gpt-sol', defaultMode: 'DO', defaultEffort: 'high', reviewers: ['pr-challenger'], concurrencySlots: 2, fixSuggestions: true });
 		expect(changed(draft, settings())).toBe(false);
 		expect(draftOf(settings({ defaultEffort: null })).defaultEffort).toBe('');
 		expect(inputOf(draftOf(settings({ defaultEffort: null }))).defaultEffort).toBeNull();
@@ -62,7 +62,8 @@ describe('settings data', () => {
 		['the mode', { defaultMode: 'ASK' as const }],
 		['the effort', { defaultEffort: '' }],
 		['the reviewers', { reviewers: [] }],
-		['the slots', { concurrencySlots: 3 }]
+		['the slots', { concurrencySlots: 3 }],
+		['the fix-suggestions flag', { fixSuggestions: false }]
 	])('sees a change of %s', (_what, over) => {
 		expect(changed({ ...draftOf(settings()), ...over }, settings())).toBe(true);
 	});

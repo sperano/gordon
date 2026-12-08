@@ -39,13 +39,21 @@ func (r *reader) removed(vars []string) []string {
 // labels of Gordon's state the status label replaced. A routing file
 // rendered before Hollingsworth dropped them still loads. The policy's
 // cancel_reaction withdrew a request from the deleted Vikunja
-// reconciliation's recovery.
+// reconciliation's recovery. Its variant_label_prefix named the
+// `kelos:<variant>` pull request labels: a pull request run takes its
+// linked task's agent. Its fix_suggestions_label named the label the
+// linked task's fix-suggestions flag replaced, and its draft_label the
+// label a follow-up added before drafting its pull request, which it now
+// drafts directly.
 const (
 	RemovedImageBuildsField    = "image_builds"
 	RemovedInProgressField     = "policy.in_progress_label"
 	RemovedActionNeededField   = "policy.action_needed_label"
 	RemovedQueuedLabelField    = "policy.queued_label"
 	RemovedCancelReactionField = "policy.cancel_reaction"
+	RemovedVariantPrefixField  = "policy.variant_label_prefix"
+	RemovedFixSuggestionsField = "policy.fix_suggestions_label"
+	RemovedDraftLabelField     = "policy.draft_label"
 )
 
 // removedRouting lists the removed routing fields cfg sets, in a fixed
@@ -65,6 +73,9 @@ func removedRouting(cfg *profile.Config) []string {
 		{RemovedActionNeededField, &p.RemovedActionNeededLabel},
 		{RemovedQueuedLabelField, &p.RemovedQueuedLabel},
 		{RemovedCancelReactionField, &p.RemovedCancelReaction},
+		{RemovedVariantPrefixField, &p.RemovedVariantLabelPrefix},
+		{RemovedFixSuggestionsField, &p.RemovedFixSuggestionsLabel},
+		{RemovedDraftLabelField, &p.RemovedDraftLabel},
 	} {
 		if *f.value != "" {
 			*f.value = ""

@@ -42,7 +42,7 @@ type reviewState struct {
 	byID     map[int64]event.Review
 	history  *PRHistory
 	capped   bool // the suggestions cap notice is on the PR
-	suggests bool // suggestions count: capped or the fix-suggestions label
+	suggests bool // suggestions count: the task's fix-suggestions flag
 }
 
 func (g *gate) newFindings() *reviewState {
@@ -58,15 +58,18 @@ func (g *gate) newFindings() *reviewState {
 	f.capped = slices.ContainsFunc(rd.Comments, func(c event.IssueComment) bool {
 		return slices.Contains(authors, c.Author) && notice.SuggestionsCapPosted(c.Body)
 	})
-	f.suggests = f.capped || g.r.suggestionsOn(f.pr)
+	f.suggests = rd.FixSuggestions
 	return f
 }
 
-// suggestionsOn is poll_review_bot.suggestions_enabled.
-func (r Router) suggestionsOn(pr event.PullRequest) bool {
-	l := r.Config.Policy.FixSuggestionsLabel
-	return l != "" && pr.HasLabel(l)
-}
+// suggestionsOn is poll_review_bot.suggestions_enabled: suggestions still
+// start follow-ups on this pull request, its linked task's
+// fix-suggestions flag being on and the pull request not capped. The cap
+// is the pull request's own; the flag, the owner's preference, stays as
+// the owner set it, so a capped pull request's suggestions still count
+// as left by the limit (roundLimited) while the task's other pull
+// requests keep theirs.
+func (f *reviewState) suggestionsOn() bool { return f.suggests && !f.capped }
 
 // latestReview is poll_review_bot.latest_review: the author's newest
 // submitted review with a body.
@@ -136,7 +139,7 @@ func (f *reviewState) hasFindings(rv event.Review, bp botPattern) bool {
 	if bp.findings != nil && bp.findings.MatchString(rv.Body) {
 		return true
 	}
-	return bp.suggestions != nil && f.g.r.suggestionsOn(f.pr) && bp.suggestions.MatchString(rv.Body)
+	return bp.suggestions != nil && f.suggestionsOn() && bp.suggestions.MatchString(rv.Body)
 }
 
 // threads is poll_review_bot.unresolved_bot_threads: the unresolved
@@ -164,7 +167,7 @@ func (f *reviewState) pending() bool {
 			continue
 		}
 		bp := f.bots[bot.Login]
-		if f.hasFindings(rv, bp) || f.threads(bot, bp, f.g.r.suggestionsOn(f.pr)) > 0 {
+		if f.hasFindings(rv, bp) || f.threads(bot, bp, f.suggestionsOn()) > 0 {
 			return true
 		}
 	}

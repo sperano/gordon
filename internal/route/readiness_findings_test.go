@@ -100,10 +100,13 @@ func TestReadinessWaitsForAPendingFollowUp(t *testing.T) {
 			rd.Tasks = []route.KelosTask{{Name: "pr-followup-vigie-4-r98", Phase: "Succeeded"}}
 		}, replay.Ledger{}, true},
 		{"an approving review", func(rd *route.Readiness) { rd.Reviews[0].Body = approve }, replay.Ledger{}, false},
-		{"suggestions without the label", func(rd *route.Readiness) { rd.Reviews[0].Body = suggestions }, replay.Ledger{}, false},
-		{"suggestions with the label", func(rd *route.Readiness) {
+		{"suggestions with the task's flag off", func(rd *route.Readiness) {
 			rd.Reviews[0].Body = suggestions
 			rd.PullRequest.Labels = []string{"kelos:fix-suggestions"}
+		}, replay.Ledger{}, false},
+		{"suggestions with the task's flag on", func(rd *route.Readiness) {
+			rd.Reviews[0].Body = suggestions
+			rd.FixSuggestions = true
 		}, replay.Ledger{}, true},
 		{"approving review, unresolved bot thread", func(rd *route.Readiness) {
 			rd.Reviews[0].Body = approve
@@ -114,7 +117,7 @@ func TestReadinessWaitsForAPendingFollowUp(t *testing.T) {
 			rd.Threads = []event.ReviewThread{{Resolved: true, Author: "gordon-cole-ai", Body: "a bug"},
 				{Author: "mallory", Body: "a bug"}}
 		}, replay.Ledger{}, false},
-		{"approving review, suggestion thread without the label", func(rd *route.Readiness) {
+		{"approving review, suggestion thread with the flag off", func(rd *route.Readiness) {
 			rd.Reviews[0].Body = approve
 			rd.Threads = []event.ReviewThread{{Author: "gordon-cole-ai", Body: "**Suggestion** rename"}}
 		}, replay.Ledger{}, false},
@@ -228,7 +231,8 @@ func TestReadinessSuggestionsCapLimitsSuggestions(t *testing.T) {
 	r := router()
 	rd := readyState()
 	rd.Reviews = []event.Review{headReview(99, suggestions, readyHead, time.Hour)}
-	rd.Comments = []event.IssueComment{{Author: gordonBot, Body: notice.SuggestionsCapText(4, "kelos:fix-suggestions", "/gordon")}}
+	rd.Comments = []event.IssueComment{{Author: gordonBot, Body: notice.SuggestionsCapText(4, "/gordon")}}
+	rd.FixSuggestions = true
 	r.Config.Policy.MaxRoundsPerPR = 0
 	fd := decideWith(t, &r, rd)
 	want := "post-notice:" + readyTask + ":round-limit:" + headDetail(notice.LimitedExtra([]notice.Limited{{Author: gordonBot, Review: 99}}))
@@ -236,7 +240,42 @@ func TestReadinessSuggestionsCapLimitsSuggestions(t *testing.T) {
 		t.Errorf("suggestions cap: %q %v", fd.Reason, keys(fd.Actions))
 	}
 	rd.Comments[0].Author = "mallory"
-	if fd := decideWith(t, &r, rd); fd.Reason != route.ReasonReady {
+	if fd := decideWith(t, &r, rd); fd.Reason != route.ReasonFollowUpPending {
 		t.Errorf("a cap notice by someone else counted: %q", fd.Reason)
+	}
+}
+
+// TestReadinessSuggestionsCapIsPerPullRequest: the suggestions cap is the
+// pull request's own and never the task's. Two pull requests of one task
+// whose flag is on: the capped one waits for no suggestions follow-up and
+// reports its suggestions as left by the limit, the other still waits
+// for its follow-up. The owner turning the flag off makes both ready;
+// turning it on again restores both.
+func TestReadinessSuggestionsCapIsPerPullRequest(t *testing.T) {
+	r := router()
+	r.Config.Policy.MaxRoundsPerPR = 0
+	pr := func(capped, flag bool) route.Readiness {
+		rd := readyState()
+		rd.Reviews = []event.Review{headReview(99, suggestions, readyHead, time.Hour)}
+		if capped {
+			rd.Comments = []event.IssueComment{{Author: gordonBot, Body: notice.SuggestionsCapText(4, "/gordon")}}
+		}
+		rd.FixSuggestions = flag
+		return rd
+	}
+	cases := []struct {
+		name         string
+		capped, flag bool
+		reason       string
+	}{
+		{"capped pull request, flag on", true, true, route.ReasonRoundLimit},
+		{"other pull request, flag on", false, true, route.ReasonFollowUpPending},
+		{"capped pull request, flag turned off", true, false, route.ReasonReady},
+		{"other pull request, flag turned off", false, false, route.ReasonReady},
+	}
+	for _, c := range cases {
+		if fd := decideWith(t, &r, pr(c.capped, c.flag)); fd.Reason != c.reason {
+			t.Errorf("%s: %s/%q, want %q", c.name, fd.Outcome, fd.Reason, c.reason)
+		}
 	}
 }

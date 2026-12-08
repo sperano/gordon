@@ -8,7 +8,7 @@ import type { NewTaskAgent } from './newtask';
 /** The settings' own fields, in both the read and the edit's answer. To
  * add a setting: its name here, in Settings, in SettingsDraft with
  * draftOf and inputOf, and its control in SettingsForm. */
-const SETTINGS_FIELDS = 'project defaultAgent defaultMode defaultEffort reviewers concurrencySlots updatedAt updatedBy';
+const SETTINGS_FIELDS = 'project defaultAgent defaultMode defaultEffort reviewers concurrencySlots fixSuggestions updatedAt updatedBy';
 
 export const SETTINGS_QUERY = `query ProjectSettings($project: String) {
   projectSettings(project: $project) {
@@ -36,6 +36,8 @@ export interface Settings {
 	reviewers: string[];
 	/** 0 is unbounded. */
 	concurrencySlots: number;
+	/** A new task's fix-suggestions flag. */
+	fixSuggestions: boolean;
 	updatedAt: string;
 	/** Null for settings nobody edited since the worker seeded them. */
 	updatedBy: string | null;
@@ -80,6 +82,7 @@ export interface SettingsDraft {
 	defaultEffort: string;
 	reviewers: string[];
 	concurrencySlots: number | null;
+	fixSuggestions: boolean;
 }
 
 /** The fields an error can sit beside. */
@@ -97,7 +100,8 @@ export function draftOf(settings: Settings): SettingsDraft {
 		defaultMode: settings.defaultMode,
 		defaultEffort: settings.defaultEffort ?? '',
 		reviewers: [...settings.reviewers],
-		concurrencySlots: settings.concurrencySlots
+		concurrencySlots: settings.concurrencySlots,
+		fixSuggestions: settings.fixSuggestions
 	};
 }
 
@@ -109,7 +113,8 @@ export function inputOf(draft: SettingsDraft): Record<string, unknown> {
 		defaultMode: draft.defaultMode,
 		defaultEffort: draft.defaultEffort === '' ? null : draft.defaultEffort,
 		reviewers: draft.reviewers,
-		concurrencySlots: draft.concurrencySlots
+		concurrencySlots: draft.concurrencySlots,
+		fixSuggestions: draft.fixSuggestions
 	};
 }
 

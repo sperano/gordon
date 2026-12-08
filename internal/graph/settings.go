@@ -119,7 +119,7 @@ func settingsOf(p store.ProjectSettings) (*ProjectSettings, error) {
 	}
 	return &ProjectSettings{Project: p.Project, DefaultAgent: p.DefaultAgent, DefaultMode: mode,
 		DefaultEffort: optional(p.DefaultEffort), Reviewers: reviewers, ConcurrencySlots: p.ConcurrencySlots,
-		UpdatedAt: p.UpdatedAt, UpdatedBy: optional(p.UpdatedBy)}, nil
+		FixSuggestions: p.FixSuggestions, UpdatedAt: p.UpdatedAt, UpdatedBy: optional(p.UpdatedBy)}, nil
 }
 
 // askLane is proj's ask lane with its last exchange; nil without one.
@@ -158,7 +158,7 @@ func (r *Resolver) updateProjectSettings(ctx context.Context, project string, in
 	}
 	p := store.ProjectSettings{Project: project, DefaultAgent: in.DefaultAgent, DefaultMode: store.TaskMode(modeName(in.DefaultMode)),
 		DefaultEffort: deref(in.DefaultEffort), Reviewers: in.Reviewers, ConcurrencySlots: in.ConcurrencySlots,
-		UpdatedBy: r.Owner}
+		FixSuggestions: in.FixSuggestions, UpdatedBy: r.Owner}
 	update := r.Store.UpdateProjectSettings
 	if ifUpdatedAt != nil {
 		update = func(ctx context.Context, p store.ProjectSettings) (store.ProjectSettings, error) {

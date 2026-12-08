@@ -103,6 +103,7 @@ describe('SettingsPage', () => {
 		await fireEvent.click(screen.getByRole('radio', { name: 'max' }));
 		await fireEvent.input(field('Parallel slots'), { target: { value: '5' } });
 		await fireEvent.click(screen.getByRole('checkbox', { name: 'idiomatic-go' }));
+		await fireEvent.click(screen.getByRole('checkbox', { name: 'Fix review suggestions' }));
 		await fireEvent.click(button('Save'));
 		await settle();
 		expect(saves).toEqual([
@@ -113,7 +114,8 @@ describe('SettingsPage', () => {
 					defaultMode: 'ASK',
 					defaultEffort: 'max',
 					reviewers: ['pr-challenger', 'idiomatic-go'],
-					concurrencySlots: 5
+					concurrencySlots: 5,
+					fixSuggestions: false
 				},
 				readAt: READ_AT
 			}

@@ -3,8 +3,10 @@ package worker
 import (
 	"context"
 	"errors"
+	"log/slog"
 	"slices"
 	"sync"
+	"time"
 
 	"github.com/sperano/gordon/internal/event"
 	"github.com/sperano/gordon/internal/profile"
@@ -67,6 +69,9 @@ type StateReader struct {
 	// start command's project default agent.
 	TaskPRs  TaskPullRequests
 	Defaults ProjectDefaults
+	// Linked reads a pull request's linked task row and its project's
+	// default agent, for the runs on a pull request (Reads.LinkedTask).
+	Linked LinkedTasks
 	// Relations reads whether a set-relation's new parent or blocker
 	// would close a cycle.
 	Relations RelationPaths
@@ -79,6 +84,14 @@ type StateReader struct {
 	// PRFiles records each agent pull request read and reads a
 	// readiness task's siblings (nil: neither, no sibling holds a merge).
 	PRFiles PullRequestFiles
+	// Log logs what a read ignores (a linked task of another project);
+	// nil discards it.
+	Log *slog.Logger
+	// Drafts takes each fresh pull request read into Gordon's draft
+	// records (nil: none kept); Now is the clock of those reads (nil:
+	// time.Now).
+	Drafts DraftRecords
+	Now    func() time.Time
 	// Subtasks reads a task's agent-created subtasks and fired wakes
 	// (nil: a decision that needs them is retried).
 	Subtasks AgentSubtaskReader
@@ -104,6 +117,9 @@ func (s StateReader) Read(ctx context.Context, ev event.Event, led route.Ledger)
 			st.PullRequest = &p
 			errs = append(errs, s.recordPR(ctx, p, need.Files))
 		}
+	}
+	if need.LinkedTask != "" && st.PullRequest != nil {
+		errs = append(errs, s.readPRTask(ctx, need.LinkedTask, &st))
 	}
 	if need.History {
 		errs = append(errs, s.readHistory(ctx, ev, &st))

@@ -167,7 +167,7 @@ func (e *Executor) render(ctx context.Context, a action.Action, t Target) (strin
 	case notice.ReviewCap:
 		return notice.ReviewCapText(e.bots(), p.MaxRoundsPerPR, p.Trigger), nil
 	case notice.SuggestionsCap:
-		return notice.SuggestionsCapText(p.SuggestionsMaxRounds, p.FixSuggestionsLabel, p.Trigger), nil
+		return notice.SuggestionsCapText(p.SuggestionsMaxRounds, p.Trigger), nil
 	case notice.Failed:
 		return e.failedText(ctx, a.Detail, t)
 	case notice.RestartGaveUp:
@@ -234,7 +234,9 @@ func (e *Executor) visibility(ctx context.Context, t Target) (repoVisibility, er
 
 // failedText is a failed PR run's notice: its Task's status message and
 // the task page link on a private repository only, as for the start
-// notice: the message is the agent's or the cluster's text.
+// notice: the message is the agent's or the cluster's text. A follow-up's
+// says its pull request is left a draft while Gordon's draft record is
+// there.
 func (e *Executor) failedText(ctx context.Context, name string, t Target) (string, error) {
 	r, err := e.Runs.RunInfo(ctx, name)
 	if err != nil {
@@ -242,6 +244,11 @@ func (e *Executor) failedText(ctx context.Context, name string, t Target) (strin
 	}
 	f := notice.PRFailedInfo{Task: name, Trigger: e.Policy.Trigger, Conflict: r.Family == run.PRConflict,
 		Namespace: e.Namespace}
+	if !f.Conflict {
+		if _, f.Drafted, err = e.draftRecord(ctx, t); err != nil {
+			return "", err
+		}
+	}
 	task := runTask(r)
 	if e.Messages == nil && !e.Links.MayLink(task) {
 		return notice.PRFailedText(f), nil

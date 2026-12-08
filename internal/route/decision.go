@@ -147,6 +147,10 @@ type Run struct {
 type State struct {
 	Task        *event.Task        `json:"task,omitempty"`
 	PullRequest *event.PullRequest `json:"pull_request,omitempty"`
+	// PRTask is the fresh pull request's linked task, read after it for
+	// the families that run an agent on the pull request
+	// (Reads.LinkedTask); nil when unread.
+	PRTask *PRTask `json:"pr_task,omitempty"`
 	// Subtasks and Comments are a chain task's fresh subtasks (in its
 	// relation order) and comments, read only for a task carrying the
 	// chain label (Reads.Chain).

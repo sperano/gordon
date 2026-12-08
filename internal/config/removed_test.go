@@ -100,23 +100,28 @@ func TestWorkerIgnoresRemovedImageBuilds(t *testing.T) {
 }
 
 // TestWorkerIgnoresRemovedPolicyLabels: a routing file still setting the
-// in-progress, owner-inbox and queued labels or the cancel reaction loads,
+// in-progress, owner-inbox and queued labels, the cancel reaction or the
+// variant label prefix loads,
 // with each cleared and named as a removed routing field (in a fixed
 // order); an empty one names nothing.
 func TestWorkerIgnoresRemovedPolicyLabels(t *testing.T) {
 	env := workerEnv(t)
 	env["GORDON_ROUTING_CONFIG_FILE"] = file(t, "routing.json", `{"policy":{"pr_readiness":true,`+
-		`"queued_label":"queued","cancel_reaction":"👎","in_progress_label":"in progress","action_needed_label":"action-needed"}}`)
+		`"queued_label":"queued","cancel_reaction":"👎","in_progress_label":"in progress","action_needed_label":"action-needed",`+
+		`"variant_label_prefix":"kelos:","fix_suggestions_label":"kelos:fix-suggestions",`+
+		`"draft_label":"kelos:follow-up"}}`)
 	c, err := LoadWorker(envOf(env))
 	if err != nil {
 		t.Fatalf("LoadWorker = %v, want the removed policy fields ignored", err)
 	}
-	want := []string{RemovedInProgressField, RemovedActionNeededField, RemovedQueuedLabelField, RemovedCancelReactionField}
+	want := []string{RemovedInProgressField, RemovedActionNeededField, RemovedQueuedLabelField, RemovedCancelReactionField,
+		RemovedVariantPrefixField, RemovedFixSuggestionsField, RemovedDraftLabelField}
 	if !slices.Equal(c.RemovedRouting, want) {
 		t.Fatalf("removed routing %v, want %v", c.RemovedRouting, want)
 	}
 	p := c.Routing.Policy
-	if p.RemovedInProgressLabel != "" || p.RemovedActionNeededLabel != "" || p.RemovedQueuedLabel != "" || p.RemovedCancelReaction != "" {
+	if p.RemovedInProgressLabel != "" || p.RemovedActionNeededLabel != "" || p.RemovedQueuedLabel != "" || p.RemovedCancelReaction != "" ||
+		p.RemovedVariantLabelPrefix != "" || p.RemovedFixSuggestionsLabel != "" || p.RemovedDraftLabel != "" {
 		t.Fatalf("removed policy fields kept: %+v", p)
 	}
 	env["GORDON_ROUTING_CONFIG_FILE"] = file(t, "routing2.json", `{"policy":{"pr_readiness":true,"queued_label":""}}`)

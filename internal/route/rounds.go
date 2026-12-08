@@ -52,12 +52,8 @@ func (r Router) capsOn() bool {
 	return p.MaxRoundsPerPR > 0 || r.suggestionsLimit() > 0
 }
 
-// suggestionsLimit is cap_review_rounds.suggestions_max_from: no
-// suggestions cap without the fix-suggestions label.
+// suggestionsLimit is cap_review_rounds.suggestions_max_from.
 func (r Router) suggestionsLimit() int {
-	if r.Config.Policy.FixSuggestionsLabel == "" {
-		return 0
-	}
 	return r.Config.Policy.SuggestionsMaxRounds
 }
 
@@ -65,10 +61,12 @@ func (r Router) suggestionsLimit() int {
 // its rounds (cap_review_rounds.check): a round is a bot review whose
 // follow-up ran, named by a start notice from a pull-request author or by
 // a run in the ledger (submitted, not announced yet). It reports whether
-// the request is capped, the family then carrying the cap's writes: the
-// notice once per pull request, and at the suggestions cap the removal
-// of the fix-suggestions label. Nothing is drafted for a capped request,
-// so there is no draft to release.
+// the request is capped, the family then carrying the cap's write: the
+// notice, once per pull request. The suggestions cap is the pull
+// request's own: it never touches the linked task's fix-suggestions flag,
+// the owner's preference, so the task's other pull requests keep theirs.
+// Nothing is drafted for a capped request, so there is no draft to
+// release.
 func (r Router) roundCap(fd *FamilyDecision, ev event.Event, h *PRHistory, led Ledger, proj profile.Project) bool {
 	p, gh := r.Config.Policy, ev.GitHub
 	bots := r.botPatterns()
@@ -105,8 +103,7 @@ func (r Router) roundCap(fd *FamilyDecision, ev event.Event, h *PRHistory, led L
 		return false
 	}
 	fd.Outcome, fd.Reason = Act, ReasonSuggestionsCap
-	fd.Actions = append(fd.Actions, action.New(action.RemoveLabel, target, p.FixSuggestionsLabel),
-		action.Notice(target, NoticeSuggestionsCap, ""))
+	fd.Actions = append(fd.Actions, action.Notice(target, NoticeSuggestionsCap, ""))
 	return true
 }
 

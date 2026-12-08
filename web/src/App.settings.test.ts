@@ -94,7 +94,7 @@ describe('App settings', () => {
 		expect(bodies[1].query).toContain('updateProjectSettings');
 		expect(bodies[1].variables).toEqual({
 			project: 'gordon',
-			settings: { defaultAgent: 'gpt-sol', defaultMode: 'DISCUSS', defaultEffort: 'high', reviewers: ['pr-challenger'], concurrencySlots: 2 },
+			settings: { defaultAgent: 'gpt-sol', defaultMode: 'DISCUSS', defaultEffort: 'high', reviewers: ['pr-challenger'], concurrencySlots: 2, fixSuggestions: true },
 			ifUpdatedAt: '2026-12-07T10:00:00.123456Z'
 		});
 		expect(screen.getByRole('status').textContent).toContain('Saved');

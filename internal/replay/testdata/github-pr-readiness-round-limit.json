@@ -1,5 +1,5 @@
 {
-  "description": "A completed check run on a head whose last bot review only has suggestions, after the suggestions cap took the label off: no agent will address them, so ROUND LIMIT REACHED once, the ready label off, then round-limit-reached on (no action-needed).",
+  "description": "A completed check run on a head whose last bot review only has suggestions, after the pull request's suggestions cap (the task's fix-suggestions flag, the owner's, still on): no agent will address them, so ROUND LIMIT REACHED once, the ready label off, then round-limit-reached on (no action-needed).",
   "delivery": {
     "source": "github",
     "headers": {
@@ -53,6 +53,7 @@
           "mergeable_state": "clean",
           "created_at": "2026-11-22T10:00:00Z"
         },
+        "fix_suggestions": true,
         "check_runs": [
           {
             "id": 11,

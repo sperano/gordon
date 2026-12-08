@@ -240,22 +240,17 @@ func bodyless(c PRComment) bool {
 	return c.Kind == event.CommentKindReview && strings.TrimSpace(c.Body) == ""
 }
 
-// AgentPR is a pull request an agent works on, open and by an allowed
-// author with one variant: it carries a `kelos:<variant>` label or comes
-// from a task branch. One the owner opened by hand, an image-build pin or
-// an onboarding pull request is not.
+// AgentPR is a pull request an agent works on: open, by an allowed
+// author, and linked to a task (its kelos/vikunja-<task> head branch).
+// One the owner opened by hand on another branch, an image-build pin or
+// an onboarding pull request is not, whatever its labels.
 func (r Router) AgentPR(pr event.PullRequest) bool {
 	var fd FamilyDecision
-	if _, ok := r.prGate(&fd, pr, pr); !ok {
+	if !r.prGate(&fd, pr, pr) {
 		return false
 	}
-	if _, ok := run.TaskIDFromBranch(pr.HeadRef); ok {
-		return true
-	}
-	return slices.ContainsFunc(pr.Labels, func(l string) bool {
-		name, ok := strings.CutPrefix(l, r.Config.Policy.VariantLabelPrefix)
-		return ok && r.Config.IsAgent(name)
-	})
+	_, ok := LinkedTaskID(pr)
+	return ok
 }
 
 // agents returns the task's assignees that are agent variants.

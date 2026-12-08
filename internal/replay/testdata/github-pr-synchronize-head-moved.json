@@ -56,6 +56,10 @@
       "files": [
         "internal/run/run.go"
       ]
+    },
+    "pr_task": {
+      "id": 4401,
+      "agent": "claude-opus"
     }
   },
   "ledger": {},

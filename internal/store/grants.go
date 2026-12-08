@@ -32,7 +32,7 @@ type Roles struct {
 var workerTables = []string{"decisions", "requests", "runs", "actions", "run_completions", "doing_entries",
 	"tasks", "task_relations", "project_settings", "task_pull_requests", "transcript_entries", "post_merge_steps",
 	"notice_posts", "run_streams", "run_attempts", "run_events", "agent_sessions", "pull_request_files",
-	"agent_subtasks", "subtask_wakes"}
+	"pull_request_drafts", "agent_subtasks", "subtask_wakes"}
 
 // workerUpdates are the columns the worker may update in each of
 // workerTables; a table it never updates (decisions) has no entry. A
@@ -45,10 +45,12 @@ var workerUpdates = map[string]string{
 	"actions": "state, attempts, next_attempt_at, lease_token, lease_owner, lease_until, last_error, finished_at",
 	// A task's Doing state changes with every decision of it.
 	"doing_entries": "entry, in_doing, updated_at",
-	// The task sync rewrites a task row's fields, never its ids; it
-	// clears the archive mark of a task Vikunja lists open again, never
-	// sets it (only the import does, as the schema owner).
-	"tasks": "project, title, status, mode, agent, effort, flag_local, flag_manual_steps, archived_at, updated_at",
+	// The task sync rewrites a task row's fields, never its ids; the
+	// owner's set-fix-suggestions command sets its fix-suggestions flag.
+	// The sync clears the archive mark of a task Vikunja lists open
+	// again, never sets it (only the import does, as the schema owner).
+	"tasks": "project, title, status, mode, agent, effort, flag_local, flag_manual_steps, flag_fix_suggestions, " +
+		"archived_at, updated_at",
 	// A merge binds a task's declared steps; their recipe, arguments and
 	// position are fixed once declared.
 	"post_merge_steps": "merge_sha, repository, pr_number, bound_at",
@@ -67,6 +69,9 @@ var workerUpdates = map[string]string{
 	// A run's session file is replaced by its next upload; its run and
 	// task are fixed once stored.
 	"agent_sessions": "session_id, body, bytes, sha256, updated_at",
+	// A draft record's time is renewed by each conversion attempt; its
+	// pull request is fixed.
+	"pull_request_drafts": "drafted_at",
 	// A proposal is decided and linked once, or failed with why; its
 	// parent, key, batch, title, mode and blockers are fixed.
 	"agent_subtasks": "state, subtask, decided_by, decided_at, failure",
@@ -84,9 +89,11 @@ var workerUpdates = map[string]string{
 // from: a task relation removed upstream goes, and so do the declared
 // post-merge steps a new declaration replaces, the run events past a
 // stream's caps, the streams and the agent sessions past their
-// retention; the rest is history.
+// retention, and a draft record once the pull request is merged or
+// closed, or ready with the record older than the read's safety margin
+// (or cleared by its mark-ready); the rest is history.
 var workerDeletes = []string{"task_relations", "post_merge_steps", "run_streams", "run_attempts", "run_events",
-	"agent_sessions"}
+	"agent_sessions", "pull_request_drafts"}
 
 // importTables are the tables only the Vikunja import writes, as the
 // schema owner (gordon import-vikunja): no runtime role writes them, and
@@ -227,12 +234,13 @@ var ErrSameRole = errors.New("receiver, worker and web roles must differ")
 // /v2/ API may update: a project's defaults and who edited them, never
 // its name.
 const receiverSettingsColumns = "default_agent, default_mode, default_effort, reviewers, concurrency_slots, " +
-	"updated_at, updated_by"
+	"fix_suggestions, updated_at, updated_by"
 
 // receiverTaskColumns are the tasks columns the receiver's /v2/ API reads:
 // the ids a transcript or a command resolves, and the fields a status
 // read answers.
-const receiverTaskColumns = "id, vikunja_id, project, title, status, mode, agent, effort, flag_local, flag_manual_steps"
+const receiverTaskColumns = "id, vikunja_id, project, title, status, mode, agent, effort, flag_local, " +
+	"flag_manual_steps, flag_fix_suggestions"
 
 // receiverColumns are the inbox columns the receiver writes: the verified
 // delivery, never its queue bookkeeping (state, attempts, lease).

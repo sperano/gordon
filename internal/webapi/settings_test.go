@@ -18,7 +18,7 @@ func settingsStore() *graphtest.Store {
 }
 
 const editSettings = `mutation { updateProjectSettings(project: "gordon", settings: {defaultAgent: "gpt-sol",
-	defaultMode: DISCUSS, reviewers: [], concurrencySlots: 4}) { defaultAgent updatedBy } }`
+	defaultMode: DISCUSS, reviewers: [], concurrencySlots: 4, fixSuggestions: true}) { defaultAgent updatedBy } }`
 
 // TestSettingsEditRecordsTheOwner: the API's owner, the one caller it
 // answers, is the editor an edit of a project's settings records.
@@ -48,7 +48,7 @@ func TestSettingsAndOnboardingMistakesAreShown(t *testing.T) {
 	}{
 		{on, strings.Replace(editSettings, `"gpt-sol"`, `"nobody"`, 1),
 			`invalid project settings: default_agent "nobody" is not a configured agent`},
-		{on, strings.Replace(editSettings, `concurrencySlots: 4}`, `concurrencySlots: 4}, ifUpdatedAt: "2020-01-01T00:00:00Z"`, 1),
+		{on, strings.Replace(editSettings, `concurrencySlots: 4, fixSuggestions: true}`, `concurrencySlots: 4, fixSuggestions: true}, ifUpdatedAt: "2020-01-01T00:00:00Z"`, 1),
 			"the settings were edited since you read them: reload, then edit again"},
 		{on, `mutation { onboardProject(key: "k", project: {name: "Bad", existing: true}) { project } }`,
 			"invalid new project: name must be 1 to 63 characters"},

@@ -166,6 +166,12 @@ func freshPR() event.PullRequest {
 		Files: []string{"README.md"}}
 }
 
+// linkedTask is the sample PR's linked task as the worker reads it: its
+// row's agent, and its Vikunja labels.
+func linkedTask(labels ...string) *route.PRTask {
+	return &route.PRTask{ID: 1624, Agent: "claude-opus", Labels: labels}
+}
+
 func github(kind string, payload map[string]any) event.Delivery {
 	return githubIn(freshPR().Repository, kind, payload)
 }
@@ -182,7 +188,7 @@ func prComment() sample {
 	return sample{github("issue_comment", map[string]any{"action": "created", "sender": map[string]string{"login": "sperano"},
 		"issue": map[string]any{"number": prNumber, "pull_request": map[string]any{}},
 		"comment": map[string]any{"id": 555, "node_id": "IC_555", "body": "/gordon rebase please",
-			"html_url": "https://github.com/sperano/gordon/pull/7#issuecomment-555"}}), route.State{PullRequest: &pr}}
+			"html_url": "https://github.com/sperano/gordon/pull/7#issuecomment-555"}}), route.State{PullRequest: &pr, PRTask: linkedTask()}}
 }
 
 func prOpened() sample { return prOpenedIn(freshPR().Repository) }
@@ -195,7 +201,7 @@ func prOpenedIn(repo string) sample {
 		"pull_request": map[string]any{"number": prNumber, "title": pr.Title, "html_url": pr.URL, "state": "open",
 			"user": map[string]string{"login": pr.Author},
 			"head": map[string]any{"ref": pr.HeadRef, "sha": headSHA, "repo": map[string]string{"full_name": pr.HeadRepo}},
-			"base": map[string]any{"ref": "main"}}}), route.State{PullRequest: &pr}}
+			"base": map[string]any{"ref": "main"}}}), route.State{PullRequest: &pr, PRTask: linkedTask()}}
 }
 
 // conflicted is the conflict reconciliation's delivery of a confirmed
@@ -217,7 +223,7 @@ func conflictedTitled(title string) sample {
 			"base":   map[string]any{"ref": "main", "sha": baseSHA},
 			"labels": []map[string]string{{"name": "kelos:claude-opus"}}}})
 	d.Headers[event.SyntheticHeader] = "reconcile"
-	return sample{d, route.State{PullRequest: &pr}}
+	return sample{d, route.State{PullRequest: &pr, PRTask: linkedTask()}}
 }
 
 // prepared routes and prepares a sample, returning its one run.

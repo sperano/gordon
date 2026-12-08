@@ -61,7 +61,8 @@ func routing() profile.Config {
 
 func seeded() store.ProjectSettings {
 	return store.ProjectSettings{Project: "gordon", DefaultAgent: "claude-opus", DefaultMode: store.ModeDo,
-		DefaultEffort: "medium", Reviewers: []string{"pr-challenger"}, ConcurrencySlots: 2, UpdatedAt: testUpdated}
+		DefaultEffort: "medium", Reviewers: []string{"pr-challenger"}, ConcurrencySlots: 2, FixSuggestions: true,
+		UpdatedAt: testUpdated}
 }
 
 func settingsAPI(t *testing.T, f *fakeSettings) *API {
@@ -83,9 +84,10 @@ func send(h http.Handler, method, path, user, body string) *httptest.ResponseRec
 const (
 	settingsPath = "/v2/projects/gordon/settings"
 	seededBody   = `{"project":"gordon","default_agent":"claude-opus","default_mode":"do","default_effort":"medium",` +
-		`"reviewers":["pr-challenger"],"concurrency_slots":2,"updated_at":"2026-12-06T10:00:00Z","updated_by":""}` + "\n"
+		`"reviewers":["pr-challenger"],"concurrency_slots":2,"fix_suggestions":true,"updated_at":"2026-12-06T10:00:00Z",` +
+		`"updated_by":""}` + "\n"
 	editBody = `{"default_agent":"claude-fable","default_mode":"discuss","default_effort":"",` +
-		`"reviewers":["pr-challenger","idiomatic-go"],"concurrency_slots":0}`
+		`"reviewers":["pr-challenger","idiomatic-go"],"concurrency_slots":0,"fix_suggestions":false}`
 )
 
 func check(t *testing.T, rec *httptest.ResponseRecorder, status int, body string) {
@@ -127,11 +129,21 @@ func TestSettingsPut(t *testing.T) {
 	rec := send(h, http.MethodPut, settingsPath, testOwner, editBody)
 	check(t, rec, http.StatusOK, `{"project":"gordon","default_agent":"claude-fable","default_mode":"discuss",`+
 		`"default_effort":"","reviewers":["pr-challenger","idiomatic-go"],"concurrency_slots":0,`+
-		`"updated_at":"2026-12-06T10:00:00Z","updated_by":"eric"}`+"\n")
+		`"fix_suggestions":false,"updated_at":"2026-12-06T10:00:00Z","updated_by":"eric"}`+"\n")
 	want := []store.ProjectSettings{{Project: "gordon", DefaultAgent: "claude-fable", DefaultMode: store.ModeDiscuss,
 		Reviewers: []string{"pr-challenger", "idiomatic-go"}, UpdatedBy: testOwner}}
 	if !reflect.DeepEqual(f.updated, want) {
 		t.Fatalf("stored %+v, want %+v", f.updated, want)
+	}
+	// The flag turned off goes back on.
+	on := strings.Replace(editBody, `"fix_suggestions":false`, `"fix_suggestions":true`, 1)
+	check(t, send(h, http.MethodPut, settingsPath, testOwner, on), http.StatusOK,
+		`{"project":"gordon","default_agent":"claude-fable","default_mode":"discuss",`+
+			`"default_effort":"","reviewers":["pr-challenger","idiomatic-go"],"concurrency_slots":0,`+
+			`"fix_suggestions":true,"updated_at":"2026-12-06T10:00:00Z","updated_by":"eric"}`+"\n")
+	want[0].FixSuggestions = true
+	if got := f.updated[len(f.updated)-1]; !reflect.DeepEqual(got, want[0]) {
+		t.Fatalf("stored %+v, want %+v", got, want[0])
 	}
 	check(t, send(h, http.MethodPut, "/v2/projects/other/settings", testOwner, editBody), http.StatusNotFound,
 		`{"error":"project has no settings"}`+"\n")
@@ -147,6 +159,8 @@ func TestSettingsPutRefusals(t *testing.T) {
 			`invalid project settings: default_agent \"gpt\" is not a configured agent`},
 		"missing field": {`{"default_agent":"claude-opus","default_mode":"do","default_effort":"","reviewers":[]}`,
 			http.StatusBadRequest, "invalid body: concurrency_slots is required"},
+		"missing flag": {strings.Replace(editBody, `,"fix_suggestions":false`, "", 1),
+			http.StatusBadRequest, "invalid body: fix_suggestions is required"},
 		"null field": {strings.Replace(editBody, `"reviewers":["pr-challenger","idiomatic-go"]`, `"reviewers":null`, 1),
 			http.StatusBadRequest, "invalid body: reviewers is required"},
 		"unknown field": {strings.Replace(editBody, "{", `{"project":"x",`, 1), http.StatusBadRequest,
@@ -173,16 +187,17 @@ func TestSettingsPutRefusals(t *testing.T) {
 }
 
 func TestSettingsMissingFieldsInOrder(t *testing.T) {
-	fields := []string{"default_agent", "default_mode", "default_effort", "reviewers", "concurrency_slots"}
+	fields := []string{"default_agent", "default_mode", "default_effort", "reviewers", "concurrency_slots",
+		"fix_suggestions"}
 	full := settingsEdit{DefaultAgent: new(string), DefaultMode: new(string), DefaultEffort: new(string),
-		Reviewers: new([]string), ConcurrencySlots: new(int)}
+		Reviewers: new([]string), ConcurrencySlots: new(int), FixSuggestions: new(bool)}
 	if got := full.missing(); got != "" {
 		t.Fatalf("complete edit missing %q", got)
 	}
 	clears := []func(*settingsEdit){
 		func(e *settingsEdit) { e.DefaultAgent = nil }, func(e *settingsEdit) { e.DefaultMode = nil },
 		func(e *settingsEdit) { e.DefaultEffort = nil }, func(e *settingsEdit) { e.Reviewers = nil },
-		func(e *settingsEdit) { e.ConcurrencySlots = nil },
+		func(e *settingsEdit) { e.ConcurrencySlots = nil }, func(e *settingsEdit) { e.FixSuggestions = nil },
 	}
 	for i, clear := range clears {
 		e := full

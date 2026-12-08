@@ -40,6 +40,10 @@
       "base_ref": "main",
       "labels": [],
       "files": []
+    },
+    "pr_task": {
+      "id": 4401,
+      "agent": "claude-opus"
     }
   },
   "ledger": {},

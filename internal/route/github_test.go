@@ -30,6 +30,28 @@ func openPR(labels ...string) *event.PullRequest {
 		HeadRef: "kelos/vikunja-5", HeadSHA: "abc12345", HeadRepo: repo, Labels: labels}
 }
 
+// linkedState is the fresh pr with its linked task read: a row naming no
+// agent, in a project without settings.
+func linkedState(pr *event.PullRequest) route.State {
+	return withLinked(route.State{PullRequest: pr})
+}
+
+// withLinked is st with its pull request's linked task read: a row naming
+// no agent, in a project without settings.
+func withLinked(st route.State) route.State {
+	id, _ := route.LinkedTaskID(*st.PullRequest)
+	st.PRTask = &route.PRTask{ID: id}
+	return st
+}
+
+// suggesting is st with its linked task's fix-suggestions flag on.
+func suggesting(st route.State) route.State {
+	t := *st.PRTask
+	t.FixSuggestions = true
+	st.PRTask = &t
+	return st
+}
+
 func issueComment(action, sender, text string, onPR bool) map[string]any {
 	issue := map[string]any{"number": 4}
 	if onPR {
@@ -47,7 +69,7 @@ func review(sender, text string) map[string]any {
 
 func TestPRCommentNonRequests(t *testing.T) {
 	r := router()
-	st := route.State{PullRequest: openPR()}
+	st := linkedState(openPR())
 	cases := []struct {
 		name    string
 		kind    string
@@ -81,15 +103,15 @@ func TestPRCommentGates(t *testing.T) {
 		return ghDelivery(t, "issue_comment", issueComment("created", "sperano", "/gordon\nplease", true))
 	}
 	expect(t, r.Decide(body(), route.State{}, replay.Ledger{}), route.Retry, route.ReasonStateUnavailable)
-	expect(t, r.Decide(body(), route.State{PullRequest: openPR()}, replay.Ledger{Requests: []string{"github/sperano/vigie/c/77"}}),
+	expect(t, r.Decide(body(), linkedState(openPR()), replay.Ledger{Requests: []string{"github/sperano/vigie/c/77"}}),
 		route.Duplicate, route.ReasonRequestHandled)
 	stranger := openPR()
 	stranger.Author = "mallory"
-	expectFamily(t, family(t, r.Decide(body(), route.State{PullRequest: stranger}, replay.Ledger{})), run.PRFollowUp,
+	expectFamily(t, family(t, r.Decide(body(), linkedState(stranger), replay.Ledger{})), run.PRFollowUp,
 		route.Reject, route.ReasonAuthorNotAllowed)
 	draft := openPR()
 	draft.Draft = true
-	fd := family(t, r.Decide(body(), route.State{PullRequest: draft}, replay.Ledger{}))
+	fd := family(t, r.Decide(body(), linkedState(draft), replay.Ledger{}))
 	want := []string{"submit-task:kelos/kelos-agents/vik-5-vigie-followup-4-cmt77", "react:github/sperano/vigie/c/77:eyes",
 		"post-notice:github/sperano/vigie/pull/4:start:vik-5-vigie-followup-4-cmt77"}
 	if got := keys(fd.Actions); !slices.Equal(got, want) {
@@ -99,38 +121,60 @@ func TestPRCommentGates(t *testing.T) {
 
 func TestBotSuggestionsNeedOptIn(t *testing.T) {
 	r := router()
-	d := r.Decide(ghDelivery(t, "pull_request_review", review("gordon-cole-ai[bot]", "**Review verdict: suggestions** (review/x)")),
-		route.State{PullRequest: openPR("kelos:fix-suggestions"), History: &route.PRHistory{}}, replay.Ledger{})
-	fd := family(t, d)
+	st := suggesting(linkedState(openPR()))
+	st.History = &route.PRHistory{}
+	suggestions := review("gordon-cole-ai[bot]", "**Review verdict: suggestions** (review/x)")
+	fd := family(t, r.Decide(ghDelivery(t, "pull_request_review", suggestions), st, replay.Ledger{}))
 	expectFamily(t, fd, run.PRFollowUp, route.Dispatch, "")
 	if fd.Runs[0].Name != "vik-5-vigie-followup-4-rev88" || fd.Runs[0].Profile.Variant != "claude-opus" {
 		t.Errorf("run %s variant %s", fd.Runs[0].Name, fd.Runs[0].Profile.Variant)
 	}
+	st = linkedState(openPR())
+	st.History = &route.PRHistory{}
 	cubic := r.Decide(ghDelivery(t, "pull_request_review", review("cubic-dev-ai[bot]", "**3 issues found** across 2 files")),
-		route.State{PullRequest: openPR(), History: &route.PRHistory{}}, replay.Ledger{})
+		st, replay.Ledger{})
 	expectFamily(t, family(t, cubic), run.PRFollowUp, route.Dispatch, "")
-	suggestions := review("gordon-cole-ai[bot]", "**Review verdict: suggestions** (review/x)")
+	// The task's flag off: suggestions are no request, even with the
+	// retired fix-suggestions label on the pull request.
+	off := linkedState(openPR("kelos:fix-suggestions"))
+	expect(t, r.Decide(ghDelivery(t, "pull_request_review", suggestions), off, replay.Ledger{}),
+		route.Ignore, route.ReasonNotARequest)
 	unknown := r.Decide(ghDelivery(t, "pull_request_review", suggestions), route.State{}, replay.Ledger{})
 	expect(t, unknown, route.Retry, route.ReasonStateUnavailable)
+	// Another task's flag is no answer for this pull request's.
+	other := suggesting(route.State{PullRequest: openPR(), PRTask: &route.PRTask{ID: 9}})
+	expect(t, r.Decide(ghDelivery(t, "pull_request_review", suggestions), other, replay.Ledger{}),
+		route.Retry, route.ReasonStateUnavailable)
 	labelled := review("gordon-cole-ai[bot]", "**Review verdict: suggestions** (review/x)")
 	labelled["pull_request"].(map[string]any)["labels"] = []map[string]any{{"name": "kelos:fix-suggestions"}}
 	handled := replay.Ledger{Requests: []string{"github/sperano/vigie/r/88"}}
-	// The delivery's label opts in while the fresh PR is unavailable, so
-	// the review is a request: already handled, not waiting for state.
-	expect(t, r.Decide(ghDelivery(t, "pull_request_review", labelled), route.State{}, handled), route.Duplicate, route.ReasonRequestHandled)
+	// The delivery's label opts in to nothing: unread, the review waits
+	// for the linked task.
+	expect(t, r.Decide(ghDelivery(t, "pull_request_review", labelled), route.State{}, handled), route.Retry,
+		route.ReasonStateUnavailable)
 	blocking := review("gordon-cole-ai[bot]", "**Review verdict: blocking** (review/x)")
 	expect(t, r.Decide(ghDelivery(t, "pull_request_review", blocking), route.State{}, handled), route.Duplicate, route.ReasonRequestHandled)
+}
+
+// TestHandPRSuggestionsNeverCount: a pull request with no task has no
+// flag, so its bot suggestions start nothing.
+func TestHandPRSuggestionsNeverCount(t *testing.T) {
+	r := router()
+	st := suggesting(linkedState(handPR()))
+	d := r.Decide(ghDelivery(t, "pull_request_review", review("gordon-cole-ai[bot]", "**Review verdict: suggestions**")),
+		st, replay.Ledger{})
+	expect(t, d, route.Ignore, route.ReasonNotARequest)
 }
 
 func TestBadBotPatternRejectsInsteadOfPanicking(t *testing.T) {
 	r := router()
 	r.Config.Policy.ReviewBots = []profile.Bot{{Login: "gordon-cole-ai[bot]", FindingsPattern: "("}}
 	d := r.Decide(ghDelivery(t, "pull_request_review", review("gordon-cole-ai[bot]", "**Review verdict: blocking**")),
-		route.State{PullRequest: openPR()}, replay.Ledger{})
+		linkedState(openPR()), replay.Ledger{})
 	expect(t, d, route.Reject, route.ReasonBadBotPattern)
 	r.Config.Policy.ReviewBots = []profile.Bot{{Login: "gordon-cole-ai[bot]", FindingsPattern: "^never$", SuggestionsPattern: "("}}
 	d = r.Decide(ghDelivery(t, "pull_request_review", review("gordon-cole-ai[bot]", "**Review verdict: suggestions**")),
-		route.State{PullRequest: openPR("kelos:fix-suggestions")}, replay.Ledger{})
+		suggesting(linkedState(openPR())), replay.Ledger{})
 	expect(t, d, route.Reject, route.ReasonBadBotPattern)
 }
 
@@ -142,7 +186,7 @@ func TestTaskNameTooLongIsRejected(t *testing.T) {
 	pr := openPR()
 	pr.HeadRef = "feature"
 	d := r.Decide(ghDelivery(t, "issue_comment", issueComment("created", "sperano", "/gordon go", true)),
-		route.State{PullRequest: pr}, replay.Ledger{})
+		linkedState(pr), replay.Ledger{})
 	fd := family(t, d)
 	expectFamily(t, fd, run.PRFollowUp, route.Reject, route.ReasonNameTooLong)
 	if len(fd.Runs) != 0 || len(fd.Actions) != 0 {
@@ -157,7 +201,7 @@ func TestTaskLedNameShortensTheWorkspace(t *testing.T) {
 	r := router()
 	ws := longWorkspace(r)
 	d := r.Decide(ghDelivery(t, "issue_comment", issueComment("created", "sperano", "/gordon go", true)),
-		route.State{PullRequest: openPR()}, replay.Ledger{})
+		linkedState(openPR()), replay.Ledger{})
 	fd := family(t, d)
 	expectFamily(t, fd, run.PRFollowUp, route.Dispatch, "")
 	const want = "vik-5-eb61332f-followup-4-cmt77"
@@ -184,7 +228,7 @@ func TestPRFollowUpExistingRunReplaysWrites(t *testing.T) {
 	owner := ghDelivery(t, "issue_comment", issueComment("created", "sperano", "/gordon\nplease", true))
 	bot := ghDelivery(t, "pull_request_review", review("cubic-dev-ai[bot]", "**3 issues found**"))
 	react := "react:github/sperano/vigie/c/77:eyes"
-	drafts := []string{"add-label:github/sperano/vigie/pull/4:kelos:follow-up", "convert-to-draft:github/sperano/vigie/pull/4"}
+	drafts := []string{"convert-to-draft:github/sperano/vigie/pull/4"}
 	active := replay.Ledger{Runs: []route.RunRecord{{Name: name, Active: true}}}
 	finished := replay.Ledger{Runs: []route.RunRecord{{Name: name, Exists: true}}}
 	botActive := replay.Ledger{Runs: []route.RunRecord{{Name: "vik-5-vigie-followup-4-rev88", Active: true}}}
@@ -204,7 +248,7 @@ func TestPRFollowUpExistingRunReplaysWrites(t *testing.T) {
 	}
 	for _, c := range cases {
 		t.Run(c.name, func(t *testing.T) {
-			fd := family(t, r.Decide(c.d, route.State{PullRequest: openPR()}, c.led))
+			fd := family(t, r.Decide(c.d, linkedState(openPR()), c.led))
 			expectFamily(t, fd, run.PRFollowUp, c.outcome, c.reason)
 			if len(fd.Runs) != 0 {
 				t.Errorf("runs %+v, want none", fd.Runs)
@@ -218,7 +262,7 @@ func TestPRFollowUpExistingRunReplaysWrites(t *testing.T) {
 
 func TestOwnerReactionTargetsNodeID(t *testing.T) {
 	r := router()
-	st := route.State{PullRequest: openPR()}
+	st := linkedState(openPR())
 	fd := family(t, r.Decide(ghDelivery(t, "pull_request_review", review("sperano", "/gordon fix it")), st, replay.Ledger{}))
 	if i := slices.IndexFunc(fd.Actions, func(a action.Action) bool { return a.Kind == action.React }); i < 0 ||
 		fd.Actions[i].Key != "react:github/sperano/vigie/r/88:eyes" || fd.Actions[i].Detail != "PRR_88" {
@@ -228,7 +272,7 @@ func TestOwnerReactionTargetsNodeID(t *testing.T) {
 	delete(noNode["comment"].(map[string]any), "node_id")
 	fd = family(t, r.Decide(ghDelivery(t, "issue_comment", noNode), st, replay.Ledger{}))
 	want := []string{"submit-task:kelos/kelos-agents/vik-5-vigie-followup-4-cmt77",
-		"add-label:github/sperano/vigie/pull/4:kelos:follow-up", "convert-to-draft:github/sperano/vigie/pull/4",
+		"convert-to-draft:github/sperano/vigie/pull/4",
 		"post-notice:github/sperano/vigie/pull/4:start:vik-5-vigie-followup-4-cmt77"}
 	if got := keys(fd.Actions); !slices.Equal(got, want) {
 		t.Errorf("no node id actions %v, want %v", got, want)
@@ -254,6 +298,14 @@ func handPR(labels ...string) *event.PullRequest {
 
 func boolPtr(b bool) *bool { return &b }
 
+// inlineState is the fresh agent PR, its linked task read, and whether
+// the review has inline comments.
+func inlineState(inline bool) route.State {
+	st := linkedState(openPR())
+	st.ReviewInline = boolPtr(inline)
+	return st
+}
+
 // TestImplicitPRRequests: with implicit requests on, an owner comment or
 // review without the trigger on an agent pull request is a request; one
 // that fails a condition is ignored without a 👀.
@@ -274,35 +326,35 @@ func TestImplicitPRRequests(t *testing.T) {
 		run     string // the dispatched run's name, "" for none
 	}{
 		{"comment on a task branch PR", implicitRouter(), "issue_comment", issueComment("created", "sperano", "rename it", true),
-			route.State{PullRequest: openPR()}, route.Dispatch, "", onTask + "cmt77"},
-		{"comment on a labelled PR", implicitRouter(), "issue_comment", issueComment("created", "sperano", "rename it", true),
-			route.State{PullRequest: handPR("kelos:claude-opus")}, route.Dispatch, "", onHand + "cmt77"},
+			linkedState(openPR()), route.Dispatch, "", onTask + "cmt77"},
+		{"comment on a variant-labelled hand PR", implicitRouter(), "issue_comment", issueComment("created", "sperano", "rename it", true),
+			linkedState(handPR("kelos:claude-opus")), route.Ignore, route.ReasonNotARequest, ""},
 		{"comment on an unlabelled owner PR", implicitRouter(), "issue_comment", issueComment("created", "sperano", "rename it", true),
-			route.State{PullRequest: handPR("kelos:fix-suggestions")}, route.Ignore, route.ReasonNotARequest, ""},
+			linkedState(handPR()), route.Ignore, route.ReasonNotARequest, ""},
 		{"comment on a closed PR", implicitRouter(), "issue_comment", issueComment("created", "sperano", "rename it", true),
-			route.State{PullRequest: closed}, route.Ignore, route.ReasonNotARequest, ""},
+			linkedState(closed), route.Ignore, route.ReasonNotARequest, ""},
 		{"comment on a stranger's PR", implicitRouter(), "issue_comment", issueComment("created", "sperano", "rename it", true),
-			route.State{PullRequest: stranger}, route.Ignore, route.ReasonNotARequest, ""},
+			linkedState(stranger), route.Ignore, route.ReasonNotARequest, ""},
 		{"comment by another user", implicitRouter(), "issue_comment", issueComment("created", "mallory", "rename it", true),
-			route.State{PullRequest: openPR()}, route.Ignore, route.ReasonNotARequest, ""},
+			linkedState(openPR()), route.Ignore, route.ReasonNotARequest, ""},
 		{"flag off", router(), "issue_comment", issueComment("created", "sperano", "rename it", true),
-			route.State{PullRequest: openPR()}, route.Ignore, route.ReasonNotARequest, ""},
+			linkedState(openPR()), route.Ignore, route.ReasonNotARequest, ""},
 		{"state unavailable", implicitRouter(), "issue_comment", issueComment("created", "sperano", "rename it", true),
 			route.State{}, route.Retry, route.ReasonStateUnavailable, ""},
 		{"review with a body", implicitRouter(), "pull_request_review", review("sperano", "a few nits"),
-			route.State{PullRequest: openPR()}, route.Dispatch, "", onTask + "rev88"},
+			linkedState(openPR()), route.Dispatch, "", onTask + "rev88"},
 		{"bodyless review with inline comments", implicitRouter(), "pull_request_review", review("sperano", ""),
-			route.State{PullRequest: openPR(), ReviewInline: boolPtr(true)}, route.Dispatch, "", onTask + "rev88"},
+			inlineState(true), route.Dispatch, "", onTask + "rev88"},
 		{"bodyless approval", implicitRouter(), "pull_request_review", review("sperano", ""),
-			route.State{PullRequest: openPR(), ReviewInline: boolPtr(false)}, route.Ignore, route.ReasonNotARequest, ""},
+			inlineState(false), route.Ignore, route.ReasonNotARequest, ""},
 		{"bodyless review, inline comments unread", implicitRouter(), "pull_request_review", review("sperano", " \n"),
-			route.State{PullRequest: openPR()}, route.Retry, route.ReasonStateUnavailable, ""},
+			linkedState(openPR()), route.Retry, route.ReasonStateUnavailable, ""},
 		{"inline comment of a review", implicitRouter(), "pull_request_review_comment", inlineComment("sperano", "here", 88),
-			route.State{PullRequest: openPR()}, route.Ignore, route.ReasonNotARequest, ""},
+			linkedState(openPR()), route.Ignore, route.ReasonNotARequest, ""},
 		{"inline comment without a review", implicitRouter(), "pull_request_review_comment", inlineComment("sperano", "here", 0),
-			route.State{PullRequest: openPR()}, route.Dispatch, "", onTask + "inl66"},
+			linkedState(openPR()), route.Dispatch, "", onTask + "inl66"},
 		{"explicit inline comment of a review", implicitRouter(), "pull_request_review_comment",
-			inlineComment("sperano", "/gordon here", 88), route.State{PullRequest: openPR()}, route.Dispatch, "", onTask + "inl66"},
+			inlineComment("sperano", "/gordon here", 88), linkedState(openPR()), route.Dispatch, "", onTask + "inl66"},
 	}
 	for _, c := range cases {
 		t.Run(c.name, func(t *testing.T) {
@@ -347,11 +399,11 @@ func TestImplicitPRRequestReads(t *testing.T) {
 		want route.Reads
 	}{
 		{"comment", implicitRouter(), "issue_comment", issueComment("created", "sperano", "rename it", true),
-			route.Reads{PullRequest: true, OwnerRequest: true}},
+			route.Reads{PullRequest: true, OwnerRequest: true, LinkedTask: "vigie"}},
 		{"review with a body", implicitRouter(), "pull_request_review", review("sperano", "nits"),
-			route.Reads{PullRequest: true, OwnerRequest: true}},
+			route.Reads{PullRequest: true, OwnerRequest: true, LinkedTask: "vigie"}},
 		{"bodyless review", implicitRouter(), "pull_request_review", review("sperano", ""),
-			route.Reads{PullRequest: true, OwnerRequest: true, ReviewInline: true}},
+			route.Reads{PullRequest: true, OwnerRequest: true, ReviewInline: true, LinkedTask: "vigie"}},
 		{"inline comment of a review", implicitRouter(), "pull_request_review_comment", inlineComment("sperano", "here", 88),
 			route.Reads{}},
 		{"flag off", router(), "issue_comment", issueComment("created", "sperano", "rename it", true), route.Reads{}},

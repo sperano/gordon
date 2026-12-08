@@ -79,14 +79,16 @@ func projectStatus(ctx context.Context, tx pgx.Tx, inboxID int64, dec route.Deci
 
 // applyStatus sets the task row's status to c's when the row's is one of
 // c.From (any when empty), or creates the row in that status from c.Seed
-// when the task has none (its agent and effort its project's defaults);
-// it reports whether the row's status changed.
+// when the task has none (its agent, effort and fix-suggestions flag its
+// project's defaults); it reports whether the row's status changed.
 func applyStatus(ctx context.Context, tx pgx.Tx, c *route.StatusChange) (bool, error) {
 	if s := c.Seed; s != nil {
-		tag, err := tx.Exec(ctx, `INSERT INTO tasks (vikunja_id, project, title, status, mode, agent, effort)
-			SELECT $1, $2, $3, $4, $5, ps.default_agent, ps.default_effort
+		tag, err := tx.Exec(ctx, `INSERT INTO tasks
+				(vikunja_id, project, title, status, mode, agent, effort, flag_fix_suggestions)
+			SELECT $1, $2, $3, $4, $5, ps.default_agent, ps.default_effort, coalesce(ps.fix_suggestions, $6)
 			FROM (SELECT $2::text AS project) p LEFT JOIN project_settings ps ON ps.project = p.project
-			ON CONFLICT (vikunja_id) DO NOTHING`, c.TaskID, s.Project, s.Title, c.Status, string(ModeOf(s.Mode)))
+			ON CONFLICT (vikunja_id) DO NOTHING`, c.TaskID, s.Project, s.Title, c.Status, string(ModeOf(s.Mode)),
+			DefaultFixSuggestions)
 		if err != nil {
 			return false, err
 		}

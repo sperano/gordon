@@ -214,6 +214,16 @@
 			</p>
 		{/if}
 	</fieldset>
+	<div class="field">
+		<label class="option">
+			<input type="checkbox" bind:checked={draft.fixSuggestions} disabled={busy} aria-describedby={`${uid}-fix-hint`} />
+			Fix review suggestions
+		</label>
+		<p class="muted" id={`${uid}-fix-hint`}>
+			A new task's flag: review bots' suggestions, not only their blocking findings, start follow-ups on its pull
+			requests. An existing task keeps its own.
+		</p>
+	</div>
 	{#if error}
 		<div class="error" role="alert">
 			<p>{error}</p>

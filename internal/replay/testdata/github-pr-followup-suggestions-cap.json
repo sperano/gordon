@@ -1,5 +1,5 @@
 {
-  "description": "A suggestions-only Kelos review on a fix-suggestions PR whose suggestions started agents on 4 other heads is capped: the label is removed and the suggestions-cap notice posted, no run.",
+  "description": "A suggestions-only Kelos review on a PR whose linked task has fix suggestions on, whose suggestions started agents on 4 other heads, is capped: the suggestions-cap notice is posted, no run, and the task's flag is left as it is. The retired fix-suggestions label left on the PR plays no part.",
   "delivery": {
     "source": "github",
     "headers": {
@@ -65,6 +65,11 @@
         "kelos:fix-suggestions"
       ],
       "files": []
+    },
+    "pr_task": {
+      "id": 4401,
+      "agent": "claude-sonnet",
+      "fix_suggestions": true
     },
     "history": {
       "reviews": [
@@ -135,12 +140,6 @@
         "outcome": "act",
         "reason": "suggestions-round-cap",
         "actions": [
-          {
-            "key": "remove-label:github/sperano/vigie/pull/42:kelos:fix-suggestions",
-            "kind": "remove-label",
-            "target": "github/sperano/vigie/pull/42",
-            "value": "kelos:fix-suggestions"
-          },
           {
             "key": "post-notice:github/sperano/vigie/pull/42:suggestions-cap",
             "kind": "post-notice",

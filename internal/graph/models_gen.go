@@ -139,7 +139,7 @@ type CommandOutcome struct {
 // A stored command: its outcome lands in the task's status and transcript.
 type CommandReceipt struct {
 	Task ID `json:"task"`
-	// The /v2/ API's name of the command: start, cancel, close, re-review, merge-when-green, set-relation, run-steps, retract, ask, fan-out, do, approve-subtasks or reject-subtasks.
+	// The /v2/ API's name of the command: start, cancel, close, re-review, merge-when-green, set-relation, run-steps, retract, ask, fan-out, do, approve-subtasks, reject-subtasks or set-fix-suggestions.
 	Command string `json:"command"`
 	// The key was already sent for the task: the first command sent with it is the one decided.
 	Duplicate bool `json:"duplicate"`
@@ -289,6 +289,8 @@ type ProjectSettings struct {
 	Reviewers     []string `json:"reviewers"`
 	// How many of the project's tasks may run at once; 0 is unbounded.
 	ConcurrencySlots int `json:"concurrencySlots"`
+	// A new task's fix-suggestions flag.
+	FixSuggestions bool `json:"fixSuggestions"`
 	// When the settings were last written: what updateProjectSettings takes as ifUpdatedAt.
 	UpdatedAt time.Time `json:"updatedAt"`
 	// Who last edited them; null for settings nobody edited since the worker seeded them.
@@ -308,6 +310,8 @@ type ProjectSettingsInput struct {
 	Reviewers []string `json:"reviewers"`
 	// 0 (unbounded) to maxConcurrencySlots.
 	ConcurrencySlots int `json:"concurrencySlots"`
+	// A new task's fix-suggestions flag: on, review bots' suggestions, not only their blocking findings, start follow-ups on its pull requests.
+	FixSuggestions bool `json:"fixSuggestions"`
 }
 
 // The project settings page.
@@ -551,6 +555,8 @@ type TaskSummary struct {
 	Effort      *string `json:"effort,omitempty"`
 	Local       bool    `json:"local"`
 	ManualSteps bool    `json:"manualSteps"`
+	// Whether review bots' suggestions, not only their blocking findings, start follow-ups on the task's pull requests.
+	FixSuggestions bool `json:"fixSuggestions"`
 	// A task the Vikunja import archived (closed in Vikunja, or of a project Gordon does not route): read-only, every command on it refused.
 	Archived  bool      `json:"archived"`
 	CreatedAt time.Time `json:"createdAt"`

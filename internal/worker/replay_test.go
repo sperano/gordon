@@ -71,6 +71,7 @@ func replayFixture(t *testing.T, f replay.Fixture) {
 		}
 	}
 	serveReadiness(e, f.State.Readiness)
+	serveLinkedTask(e, f.State.PRTask)
 	e.branches.head = f.State.PushHead
 	seedLedger(t, e, f.Ledger, fixtureProject(r, f))
 	if !deliver(t, e, f, r.Keys) {
@@ -156,6 +157,37 @@ func seededProjection(dec route.Decision, l replay.Ledger, project string) *rout
 		Actions: []action.Action{action.New(action.ProjectStatus, action.VikunjaTask(task), status)}}
 }
 
+// serveLinkedTask puts the fixture's linked task behind the readers: its
+// row's agent and fix-suggestions flag and its project's default agent,
+// and its Vikunja labels unless the fixture's fresh task is that task.
+func serveLinkedTask(e *env, lt *route.PRTask) {
+	if lt == nil {
+		return
+	}
+	linked(e)[lt.ID] = *lt
+	if _, ok := e.tasks.tasks[lt.ID]; lt.ID != 0 && !ok {
+		e.tasks.tasks[lt.ID] = event.Task{ID: lt.ID, Labels: lt.Labels}
+	}
+}
+
+// linked is the env's fixture linked tasks, set up on first use.
+func linked(e *env) fixtureLinked {
+	f, ok := e.proc.State.Linked.(fixtureLinked)
+	if !ok {
+		f = fixtureLinked{}
+		e.proc.State.Linked = f
+	}
+	return f
+}
+
+// fixtureLinked serves a fixture's linked tasks, by Vikunja task id.
+type fixtureLinked map[int64]route.PRTask
+
+func (f fixtureLinked) LinkedTask(_ context.Context, id int64, _ string) (store.LinkedTask, error) {
+	t := f[id]
+	return store.LinkedTask{Agent: t.Agent, DefaultAgent: t.DefaultAgent, FixSuggestions: t.FixSuggestions}, nil
+}
+
 // serveReadiness puts the fixture's readiness state behind the readers.
 func serveReadiness(e *env, rds []route.Readiness) {
 	if len(rds) == 0 {
@@ -169,6 +201,7 @@ func serveReadiness(e *env, rds []route.Readiness) {
 		e.prs.history[key] = route.PRHistory{Reviews: rd.Reviews, Comments: rd.Comments}
 		e.tasks.tasks[rd.Task.ID] = rd.Task
 		e.tasks.comments[rd.Task.ID] = rd.TaskComments
+		linked(e)[rd.Task.ID] = route.PRTask{ID: rd.Task.ID, FixSuggestions: rd.FixSuggestions}
 		fr.byHead[pr.Repository+"@"+pr.HeadSHA] = rd
 		fr.open = append(fr.open, upstream.ListedPR{PullRequest: pr})
 		fr.now = rd.ReadAt

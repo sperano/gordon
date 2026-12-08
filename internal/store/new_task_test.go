@@ -16,7 +16,7 @@ func newTaskRow(id int64) store.TaskRow {
 
 // TestStampNewTaskInsertsTheRow: the stamp of a task the sync has not
 // read yet is its row, in the backlog, its empty effort NULL whatever
-// the project's default.
+// the project's default, its fix-suggestions flag the project's (off).
 func TestStampNewTaskInsertsTheRow(t *testing.T) {
 	s, dbURL := storetest.Open(t)
 	if _, err := s.SeedProjectSettings(ctx, []store.ProjectSettings{{Project: "gordon", DefaultAgent: "claude-fable",
@@ -36,6 +36,18 @@ func TestStampNewTaskInsertsTheRow(t *testing.T) {
 	}
 	if _, effort := agentEffortNull(t, dbURL, 1); !effort {
 		t.Fatal("effort is set, want NULL: the agent's own, not the project's default")
+	}
+}
+
+// TestStampNewTaskFixSuggestionsWithoutSettings: a task of a project
+// without settings is stamped with fix suggestions on.
+func TestStampNewTaskFixSuggestionsWithoutSettings(t *testing.T) {
+	s, _ := storetest.Open(t)
+	if err := s.StampNewTask(ctx, newTaskRow(1)); err != nil {
+		t.Fatal(err)
+	}
+	if _, got, err := s.TaskByVikunjaID(ctx, 1); err != nil || !got.FixSuggestions {
+		t.Fatalf("task = %+v, %v; want fix suggestions on", got, err)
 	}
 }
 

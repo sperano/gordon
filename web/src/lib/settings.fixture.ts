@@ -20,6 +20,7 @@ export function settings(over: Partial<Settings> = {}): Settings {
 		defaultEffort: 'high',
 		reviewers: ['pr-challenger'],
 		concurrencySlots: 2,
+		fixSuggestions: true,
 		updatedAt: READ_AT,
 		updatedBy: 'eric',
 		...over
@@ -68,6 +69,7 @@ export function fakeApi(first: SettingsPage | null = page()) {
 				defaultEffort: draft.defaultEffort === '' ? null : draft.defaultEffort,
 				reviewers: draft.reviewers,
 				concurrencySlots: draft.concurrencySlots ?? 0,
+				fixSuggestions: draft.fixSuggestions,
 				updatedAt: SAVED_AT,
 				updatedBy: 'eric'
 			});

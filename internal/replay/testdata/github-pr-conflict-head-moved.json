@@ -68,6 +68,10 @@
       "state": "open",
       "title": "Add the inspector",
       "url": "https://github.com/sperano/lucarne/pull/7"
+    },
+    "pr_task": {
+      "id": 4401,
+      "agent": "claude-opus"
     }
   },
   "ledger": {},

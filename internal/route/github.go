@@ -4,7 +4,6 @@ import (
 	"errors"
 	"regexp"
 	"slices"
-	"strings"
 
 	"github.com/sperano/gordon/internal/action"
 	"github.com/sperano/gordon/internal/event"
@@ -19,7 +18,6 @@ const (
 	ReasonNotAPullRequest         = "not-a-pull-request"
 	ReasonAuthorNotAllowed        = "pull-request-author-not-allowed"
 	ReasonPullRequestClosed       = "pull-request-closed"
-	ReasonMultipleVariantLabels   = "multiple-variant-labels"
 	ReasonActionNotRouted         = "action-not-routed"
 	// ReasonBadBotPattern refuses a review bot's review whose configured
 	// pattern does not compile, instead of panicking on the delivery.
@@ -71,7 +69,7 @@ func (r Router) prComment(ev event.Event, st State, led Ledger) Decision {
 	}
 	fd := r.family(run.PRFollowUp, proj.Name)
 	pr := *st.PullRequest
-	variant, ok := r.prGate(&fd, gh.PullRequest, pr)
+	variant, ok := r.prRunVariant(&fd, gh.PullRequest, st)
 	if !ok {
 		return Decision{Families: []FamilyDecision{fd}}
 	}
@@ -88,10 +86,10 @@ func (r Router) prComment(ev event.Event, st State, led Ledger) Decision {
 		}
 	}
 	if rn, submit, ok := r.submit(&fd, led, id, profile.Request{Project: proj.Name, Variant: variant, Mode: profile.ModeFollowUp}); ok {
-		r.followUpWrites(&fd, owner, gh, pr, true)
+		r.followUpWrites(&fd, owner, gh, pr, rn.Name)
 		fd.Actions = append(fd.Actions, action.Notice(action.PullRequest(gh.Repository, pr.Number), notice.Start, rn.Name).WaitFor(submit))
 	} else if fd.Outcome == Duplicate {
-		r.recoverWrites(&fd, owner, gh, pr)
+		r.recoverWrites(&fd, owner, gh, pr, id.Name())
 	}
 	return Decision{Families: []FamilyDecision{fd}}
 }
@@ -116,7 +114,7 @@ func (r Router) classify(ev event.Event, st State) (bool, string) {
 		if bot.Login != ev.Actor {
 			continue
 		}
-		if why := r.botRequest(bot, gh, st.PullRequest); why != ReasonNotARequest {
+		if why := r.botRequest(bot, gh, st); why != ReasonNotARequest {
 			return false, why
 		}
 	}
@@ -152,24 +150,24 @@ func prCommentOf(ev event.Event) PRComment {
 }
 
 // botRequest is "" when the bot's review carries findings it acts on.
-// Suggestions count only on a PR with the fix-suggestions label, read
-// from the fresh PR: while it is unavailable and the delivery lacks the
-// label, a suggestions review waits for it instead of being dropped.
-func (r Router) botRequest(bot profile.Bot, gh *event.GitHub, fresh *event.PullRequest) string {
-	label := r.Config.Policy.FixSuggestionsLabel
-	labels := gh.PullRequest.Labels
-	if fresh != nil {
-		labels = fresh.Labels
+// Suggestions count only on a pull request whose linked task has the
+// fix-suggestions flag on, read with the fresh pull request: while either
+// is unavailable, a suggestions review waits for them instead of being
+// dropped.
+func (r Router) botRequest(bot profile.Bot, gh *event.GitHub, st State) string {
+	optIn, known := false, false
+	if st.PullRequest != nil && st.PRTask != nil {
+		id, _ := LinkedTaskID(*st.PullRequest)
+		known = st.PRTask.ID == id
+		optIn = known && st.PRTask.suggestionsOn()
 	}
-	optIn := slices.Contains(labels, label)
-	unknown := fresh == nil && !optIn
-	found, err := botFindings(bot, gh.Body, optIn || unknown)
+	found, err := botFindings(bot, gh.Body, optIn || !known)
 	switch {
 	case err != nil:
 		return ReasonBadBotPattern
 	case !found:
 		return ReasonNotARequest
-	case !unknown:
+	case known:
 		return ""
 	}
 	if findings, _ := matches(bot.FindingsPattern, gh.Body); findings {
@@ -194,46 +192,35 @@ func matches(pattern, text string) (bool, error) {
 	return re.MatchString(text), nil
 }
 
-// prGate checks the fresh pull request and picks its variant.
-func (r Router) prGate(fd *FamilyDecision, sent, pr event.PullRequest) (string, bool) {
+// prRunVariant checks the fresh pull request (prGate) and picks the
+// variant of a run on it from its linked task (PRVariant).
+func (r Router) prRunVariant(fd *FamilyDecision, sent event.PullRequest, st State) (string, bool) {
+	pr := *st.PullRequest
+	if !r.prGate(fd, sent, pr) {
+		return "", false
+	}
+	t, ok := prTask(fd, pr, st)
+	if !ok {
+		return "", false
+	}
+	return r.PRVariant(t), true
+}
+
+// prGate checks the fresh pull request: an allowed author's, still open.
+func (r Router) prGate(fd *FamilyDecision, sent, pr event.PullRequest) bool {
 	p := r.Config.Policy
 	switch {
 	case !slices.Contains(p.PullRequestAuthors, pr.Author):
 		fd.Outcome, fd.Reason = Reject, ReasonAuthorNotAllowed
-		return "", false
+		return false
 	case pr.State != event.PullRequestOpen:
 		fd.Outcome, fd.Reason = Ignore, ReasonPullRequestClosed
 		if sent.State == "" || sent.State == event.PullRequestOpen {
 			fd.Outcome = Stale
 		}
-		return "", false
+		return false
 	}
-	variant, ok := r.prVariant(pr)
-	if !ok {
-		fd.Outcome, fd.Reason = Conflict, ReasonMultipleVariantLabels
-	}
-	return variant, ok
-}
-
-// prVariant is the PR's one non-default `kelos:<variant>` label, else the
-// default variant. Two such labels are a conflict: legacy started
-// whichever spawner won the Task-name race.
-func (r Router) prVariant(pr event.PullRequest) (string, bool) {
-	var found []string
-	for _, l := range pr.Labels {
-		name, ok := strings.CutPrefix(l, r.Config.Policy.VariantLabelPrefix)
-		if ok && name != r.Config.DefaultVariant && r.Config.IsAgent(name) {
-			found = append(found, name)
-		}
-	}
-	switch len(found) {
-	case 0:
-		return r.Config.DefaultVariant, true
-	case 1:
-		return found[0], true
-	default:
-		return "", false
-	}
+	return true
 }
 
 // recoverWrites replays the follow-up writes of a request whose run
@@ -243,29 +230,41 @@ func (r Router) prVariant(pr event.PullRequest) (string, bool) {
 // finished run has already marked the PR ready, and drafting it again
 // would leave it a draft nobody undoes. Any replayed write makes the
 // outcome Act, keeping the duplicate reason.
-func (r Router) recoverWrites(fd *FamilyDecision, owner bool, gh *event.GitHub, pr event.PullRequest) {
-	r.followUpWrites(fd, owner, gh, pr, fd.Reason == ReasonRunActive)
+func (r Router) recoverWrites(fd *FamilyDecision, owner bool, gh *event.GitHub, pr event.PullRequest, name string) {
+	if fd.Reason != ReasonRunActive {
+		name = ""
+	}
+	r.followUpWrites(fd, owner, gh, pr, name)
 	if len(fd.Actions) > 0 {
 		fd.Outcome = Act
 	}
 }
 
+// RetiredFollowUpLabel is the label the previous release put on a pull
+// request it drafted for a follow-up. Gordon no longer adds nor removes
+// it; a draft still carrying it is taken as Gordon's draft.
+const RetiredFollowUpLabel = "kelos:follow-up"
+
 // followUpWrites adds the reactor's writes: 👀 on an owner request, and
-// the draft label and, once labelled, the draft conversion when draft is
-// set (github_reactor.GitHub.draft). The 👀 is
-// GraphQL addReaction on the comment's or review's node id, its Detail
-// (REST has no reactions on a submitted review), as github_reactor.py
-// does; a delivery without a node id gets none, as in legacy.
-func (r Router) followUpWrites(fd *FamilyDecision, owner bool, gh *event.GitHub, pr event.PullRequest, draft bool) {
+// the conversion of the pull request to a draft for the run draftFor
+// ("" drafts nothing) when it is not one already
+// (github_reactor.GitHub.draft, without its label). The conversion
+// names its run (Detail): it records its draft as Gordon's for that run's
+// end to mark ready, and drafts nothing once the run has finished.
+// The 👀 is GraphQL addReaction on the comment's or review's node id, its
+// Detail (REST has no reactions on a submitted review), as
+// github_reactor.py does; a delivery without a node id gets none, as in
+// legacy.
+func (r Router) followUpWrites(fd *FamilyDecision, owner bool, gh *event.GitHub, pr event.PullRequest, draftFor string) {
 	if owner && gh.CommentNodeID != "" {
 		target := action.GitHubComment(gh.Repository, string(gh.CommentKind), gh.CommentID)
 		react := action.New(action.React, target, reactionEyes)
 		react.Detail = gh.CommentNodeID
 		fd.Actions = append(fd.Actions, react)
 	}
-	if label := r.Config.Policy.DraftLabel; draft && label != "" && !pr.Draft {
-		target := action.PullRequest(gh.Repository, pr.Number)
-		labelled := action.New(action.AddLabel, target, label)
-		fd.Actions = append(fd.Actions, labelled, action.New(action.ConvertDraft, target, "").WaitFor(labelled))
+	if draftFor != "" && !pr.Draft {
+		convert := action.New(action.ConvertDraft, action.PullRequest(gh.Repository, pr.Number), "")
+		convert.Detail = draftFor
+		fd.Actions = append(fd.Actions, convert)
 	}
 }

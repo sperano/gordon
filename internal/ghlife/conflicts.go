@@ -34,11 +34,14 @@ type ConflictLister interface {
 	PullRequest(ctx context.Context, repo string, number int, withFiles bool) (event.PullRequest, error)
 }
 
-// ConflictStore queues the conflicts found and tells the runs of their
-// episodes that are taken (still running, or their Task still present).
+// ConflictStore queues the conflicts found, tells the runs of their
+// episodes that are taken (still running, or their Task still present)
+// and reads what picks a conflict's variant: the pull request's linked
+// task row and its project's default agent.
 type ConflictStore interface {
 	Enqueue(ctx context.Context, ds []store.Delivery) (int, error)
 	RunsTaken(ctx context.Context, names []string) (map[string]bool, error)
+	LinkedTask(ctx context.Context, vikunjaID int64, project string) (store.LinkedTask, error)
 }
 
 // ConflictReconciler is reconcile_conflicts.py, a pass: for each
@@ -71,6 +74,9 @@ type ConflictReconciler struct {
 
 // workspaceScope is one Workspace's conflict scan.
 type workspaceScope struct {
+	// project is the Workspace's first project: whose default agent a
+	// conflict takes when its task's row names none.
+	project               string
 	repo, workspace, base string
 	// others are the refs of the repository's other Workspaces: never a
 	// stack head here (reconcile_conflicts.Config.other_base_refs).
@@ -112,7 +118,7 @@ func (c *ConflictReconciler) scopes() []workspaceScope {
 			continue
 		}
 		seen[key] = true
-		out = append(out, workspaceScope{repo: p.Repository, workspace: p.Workspace, base: p.Base()})
+		out = append(out, workspaceScope{project: p.Name, repo: p.Repository, workspace: p.Workspace, base: p.Base()})
 	}
 	for i := range out {
 		for _, p := range c.Config.Projects {
@@ -194,7 +200,7 @@ func (c *ConflictReconciler) scope(ctx context.Context, s workspaceScope, prs []
 		if !c.eligible(fresh, s, bases) || !fresh.Conflicting() {
 			continue
 		}
-		cf, err := c.conflict(s, fresh)
+		cf, err := c.conflict(ctx, s, fresh)
 		if err != nil {
 			errs = append(errs, err)
 			continue
@@ -231,20 +237,33 @@ func (c *ConflictReconciler) agentPR(pr event.PullRequest, s workspaceScope) boo
 	return slices.Contains(c.Config.Policy.PullRequestAuthors, pr.Author) && pr.HeadRepo == s.repo
 }
 
-// eligible is reconcile_conflicts.candidate_route with a variant: an open,
-// non-draft agent PR on one of the bases, with a `kelos:` label and at
-// most one non-default variant label.
+// eligible is reconcile_conflicts.candidate_route: an open, non-draft
+// agent PR on one of the bases, linked to a task (the router's
+// ConflictVariant: one linked to none is no agent's to fix).
 func (c *ConflictReconciler) eligible(pr event.PullRequest, s workspaceScope, bases []string) bool {
 	if pr.State != event.PullRequestOpen || pr.Draft || !slices.Contains(bases, pr.BaseRef) || !c.agentPR(pr, s) {
 		return false
 	}
-	_, ok := c.variant(pr)
+	_, ok := route.LinkedTaskID(pr)
 	return ok
 }
 
-// variant is the run's variant, as the router picks it.
-func (c *ConflictReconciler) variant(pr event.PullRequest) (string, bool) {
-	return route.Router{Config: c.Config}.ConflictVariant(pr)
+// variant is the run's variant, as the router picks it from the pull
+// request's linked task. A row of a project another repository serves
+// names no agent here, as the worker's linked-task read ignores it: the
+// conflict takes the project's default agent.
+func (c *ConflictReconciler) variant(ctx context.Context, s workspaceScope, pr event.PullRequest) (string, error) {
+	id, _ := route.LinkedTaskID(pr)
+	lt, err := c.Store.LinkedTask(ctx, id, s.project)
+	if err != nil {
+		return "", fmt.Errorf("pull request %d: linked task: %w", pr.Number, err)
+	}
+	if lt.Project != "" && !c.Config.ServesRepository(lt.Project, pr.Repository) {
+		lt.Agent = ""
+	}
+	variant, _ := route.Router{Config: c.Config}.ConflictVariant(pr,
+		route.PRTask{ID: id, Agent: lt.Agent, DefaultAgent: lt.DefaultAgent})
+	return variant, nil
 }
 
 func (c *ConflictReconciler) now() time.Time {
@@ -257,8 +276,11 @@ func (c *ConflictReconciler) now() time.Time {
 // conflict is the confirmed conflict's synthetic delivery and its run:
 // the delivery's key names the episode and the requeue window, so one
 // window queues it once.
-func (c *ConflictReconciler) conflict(s workspaceScope, pr event.PullRequest) (conflict, error) {
-	variant, _ := c.variant(pr)
+func (c *ConflictReconciler) conflict(ctx context.Context, s workspaceScope, pr event.PullRequest) (conflict, error) {
+	variant, err := c.variant(ctx, s, pr)
+	if err != nil {
+		return conflict{}, err
+	}
 	episode := route.Episode(s.repo, s.workspace, variant, pr.Number, pr.BaseSHA, pr.HeadSHA)
 	p := pullOf(upstream.ListedPR{PullRequest: pr})
 	p.Base.SHA = pr.BaseSHA

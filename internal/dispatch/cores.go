@@ -36,6 +36,10 @@ func (b Builder) selectedCores(in Input) (int, bool, error) {
 	return selected, selected != 0, nil
 }
 
+// sourceLabels are the labels selecting a run's cores: its fresh task's
+// for a Vikunja run, and for a run on a pull request its linked task's
+// (route.PRTask), never the pull request's own labels; none for a pull
+// request linked to no task.
 func sourceLabels(in Input) []string {
 	switch {
 	case in.Event.Vikunja != nil:
@@ -43,11 +47,8 @@ func sourceLabels(in Input) []string {
 			return in.State.Task.Labels
 		}
 		return in.Event.Vikunja.Task.Labels
-	case in.Event.GitHub != nil:
-		if in.State.PullRequest != nil {
-			return in.State.PullRequest.Labels
-		}
-		return in.Event.GitHub.PullRequest.Labels
+	case in.Event.GitHub != nil && in.State.PRTask != nil:
+		return in.State.PRTask.Labels
 	default:
 		return nil
 	}

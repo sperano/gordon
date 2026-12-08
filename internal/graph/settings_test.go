@@ -24,7 +24,7 @@ func editStore() *graphtest.Store {
 	s := commandStore()
 	s.Settings = map[string]store.ProjectSettings{"gordon": {Project: "gordon", DefaultAgent: "gpt-sol",
 		DefaultMode: store.ModeAsk, DefaultEffort: "high", Reviewers: []string{"pr-challenger"}, ConcurrencySlots: 2,
-		UpdatedAt: settingsRead, UpdatedBy: "eric"}}
+		FixSuggestions: true, UpdatedAt: settingsRead, UpdatedBy: "eric"}}
 	s.SettingsNow = settingsWritten
 	return s
 }
@@ -35,7 +35,7 @@ func asOwner(t *testing.T, s graph.Store, query string) answer {
 	return runResolver(t, &graph.Resolver{Store: s, Routing: testRouting(), Owner: "eric"}, query)
 }
 
-const settingsFields = `project defaultAgent defaultMode defaultEffort reviewers concurrencySlots updatedAt updatedBy`
+const settingsFields = `project defaultAgent defaultMode defaultEffort reviewers concurrencySlots fixSuggestions updatedAt updatedBy`
 
 // TestProjectSettingsPage: a configured project's settings, what an
 // edit may take, and its ask lane with what the transcripts hold of it.
@@ -52,7 +52,7 @@ func TestProjectSettingsPage(t *testing.T) {
 		"reviewers":["pr-challenger","idiomatic-go","idiomatic-rust","idiomatic-swift","idiomatic-typescript"],
 		"maxConcurrencySlots":100,
 		"settings":{"project":"gordon","defaultAgent":"gpt-sol","defaultMode":"ASK","defaultEffort":"high",
-			"reviewers":["pr-challenger"],"concurrencySlots":2,"updatedAt":"2026-12-07T10:00:00.123456Z","updatedBy":"eric"},
+			"reviewers":["pr-challenger"],"concurrencySlots":2,"fixSuggestions":true,"updatedAt":"2026-12-07T10:00:00.123456Z","updatedBy":"eric"},
 		"askLane":{"session":"ask-gordon","agent":"claude-fable","turnTimeoutSeconds":1800,
 			"lastAsk":{"task":"2","at":"2026-12-07T10:00:00.123456Z","status":null},
 			"lastReply":{"task":"1","at":"2026-12-07T09:00:00.123456Z","status":"interrupted"}}}}`)
@@ -103,18 +103,18 @@ func TestProjectSettingsPageRefusals(t *testing.T) {
 }
 
 const editGordon = `mutation { updateProjectSettings(project: "gordon", settings: {defaultAgent: "claude-fable",
-	defaultMode: DISCUSS, defaultEffort: "max", reviewers: ["idiomatic-go", "pr-challenger"], concurrencySlots: 3}`
+	defaultMode: DISCUSS, defaultEffort: "max", reviewers: ["idiomatic-go", "pr-challenger"], concurrencySlots: 3, fixSuggestions: false}`
 
 // TestUpdateProjectSettingsReplacesThem: the edit replaces every field,
 // records the owner and answers the stored row.
 func TestUpdateProjectSettingsReplacesThem(t *testing.T) {
 	s := editStore()
 	s.Settings["gordon"] = store.ProjectSettings{Project: "gordon", DefaultAgent: "gpt-sol", DefaultMode: store.ModeAsk,
-		UpdatedAt: settingsRead, UpdatedBy: "someone"}
+		FixSuggestions: true, UpdatedAt: settingsRead, UpdatedBy: "someone"}
 	wantData(t, asOwner(t, s, editGordon+`) { `+settingsFields+` } }`),
 		`{"updateProjectSettings":{"project":"gordon","defaultAgent":"claude-fable","defaultMode":"DISCUSS",
 			"defaultEffort":"max","reviewers":["idiomatic-go","pr-challenger"],"concurrencySlots":3,
-			"updatedAt":"2026-12-07T11:00:00Z","updatedBy":"eric"}}`)
+			"fixSuggestions":false,"updatedAt":"2026-12-07T11:00:00Z","updatedBy":"eric"}}`)
 	want := store.ProjectSettings{Project: "gordon", DefaultAgent: "claude-fable", DefaultMode: store.ModeDiscuss,
 		DefaultEffort: "max", Reviewers: []string{"idiomatic-go", "pr-challenger"}, ConcurrencySlots: 3,
 		UpdatedAt: settingsWritten, UpdatedBy: "eric"}
@@ -124,14 +124,17 @@ func TestUpdateProjectSettingsReplacesThem(t *testing.T) {
 }
 
 // TestUpdateProjectSettingsNullEffortIsTheAgentsOwn: a null effort and
-// no reviewer store the empty ones.
+// no reviewer store the empty ones; fix suggestions off are turned on.
 func TestUpdateProjectSettingsNullEffortIsTheAgentsOwn(t *testing.T) {
 	s := editStore()
+	s.Settings["gordon"] = store.ProjectSettings{Project: "gordon", DefaultAgent: "gpt-sol", DefaultMode: store.ModeAsk,
+		UpdatedAt: settingsRead, UpdatedBy: "eric"}
 	wantData(t, asOwner(t, s, `mutation { updateProjectSettings(project: "gordon", settings: {defaultAgent: "deepseek",
-		defaultMode: DO, defaultEffort: null, reviewers: [], concurrencySlots: 0}) { defaultEffort reviewers concurrencySlots } }`),
-		`{"updateProjectSettings":{"defaultEffort":null,"reviewers":[],"concurrencySlots":0}}`)
-	if got := s.Settings["gordon"]; got.DefaultEffort != "" || len(got.Reviewers) != 0 || got.DefaultMode != store.ModeDo {
-		t.Fatalf("stored %+v, want no effort, no reviewer and do", got)
+		defaultMode: DO, defaultEffort: null, reviewers: [], concurrencySlots: 0, fixSuggestions: true}) { defaultEffort reviewers concurrencySlots fixSuggestions } }`),
+		`{"updateProjectSettings":{"defaultEffort":null,"reviewers":[],"concurrencySlots":0,"fixSuggestions":true}}`)
+	if got := s.Settings["gordon"]; got.DefaultEffort != "" || len(got.Reviewers) != 0 || got.DefaultMode != store.ModeDo ||
+		!got.FixSuggestions {
+		t.Fatalf("stored %+v, want no effort, no reviewer, do and fix suggestions on", got)
 	}
 }
 
@@ -143,7 +146,7 @@ func TestUpdateProjectSettingsIfUnchanged(t *testing.T) {
 		`{"updateProjectSettings":{"defaultAgent":"claude-fable","updatedAt":"2026-12-07T11:00:00Z"}}`)
 	before := s.Settings["gordon"]
 	wantError(t, asOwner(t, s, `mutation { updateProjectSettings(project: "gordon", settings: {defaultAgent: "gpt-sol",
-		defaultMode: DO, reviewers: [], concurrencySlots: 0}, ifUpdatedAt: "2026-12-07T10:00:00.123456Z") { project } }`),
+		defaultMode: DO, reviewers: [], concurrencySlots: 0, fixSuggestions: true}, ifUpdatedAt: "2026-12-07T10:00:00.123456Z") { project } }`),
 		"the settings were edited since you read them: reload, then edit again", `null`)
 	if !reflect.DeepEqual(s.Settings["gordon"], before) {
 		t.Fatalf("a refused edit changed the settings: %+v", s.Settings["gordon"])
@@ -155,19 +158,19 @@ func TestUpdateProjectSettingsRefusals(t *testing.T) {
 		return `mutation { updateProjectSettings(project: "` + project + `", settings: ` + settings + `) { project } }`
 	}
 	cases := map[string]struct{ query, want string }{
-		"unknown project": {edit("nowhere", `{defaultAgent: "gpt-sol", defaultMode: DO, reviewers: [], concurrencySlots: 0}`),
+		"unknown project": {edit("nowhere", `{defaultAgent: "gpt-sol", defaultMode: DO, reviewers: [], concurrencySlots: 0, fixSuggestions: true}`),
 			"no such project"},
-		"not seeded": {edit("wiki", `{defaultAgent: "gpt-sol", defaultMode: DO, reviewers: [], concurrencySlots: 0}`),
+		"not seeded": {edit("wiki", `{defaultAgent: "gpt-sol", defaultMode: DO, reviewers: [], concurrencySlots: 0, fixSuggestions: true}`),
 			"project has no settings yet: the worker seeds them when it starts"},
-		"unknown agent": {edit("gordon", `{defaultAgent: "nobody", defaultMode: DO, reviewers: [], concurrencySlots: 0}`),
+		"unknown agent": {edit("gordon", `{defaultAgent: "nobody", defaultMode: DO, reviewers: [], concurrencySlots: 0, fixSuggestions: true}`),
 			`invalid project settings: default_agent "nobody" is not a configured agent`},
-		"label mode": {edit("gordon", `{defaultAgent: "gpt-sol", defaultMode: AWS_APPLY, reviewers: [], concurrencySlots: 0}`),
+		"label mode": {edit("gordon", `{defaultAgent: "gpt-sol", defaultMode: AWS_APPLY, reviewers: [], concurrencySlots: 0, fixSuggestions: true}`),
 			`invalid project settings: default_mode "aws-apply": want one of [ask do discuss]`},
-		"effort not taken": {edit("gordon", `{defaultAgent: "gpt-sol", defaultMode: DO, defaultEffort: "max", reviewers: [], concurrencySlots: 0}`),
+		"effort not taken": {edit("gordon", `{defaultAgent: "gpt-sol", defaultMode: DO, defaultEffort: "max", reviewers: [], concurrencySlots: 0, fixSuggestions: true}`),
 			`invalid project settings: default_effort "max": agent gpt-sol takes ["low" "medium" "high" "xhigh"]`},
-		"unknown reviewer": {edit("gordon", `{defaultAgent: "gpt-sol", defaultMode: DO, reviewers: ["nobody"], concurrencySlots: 0}`),
+		"unknown reviewer": {edit("gordon", `{defaultAgent: "gpt-sol", defaultMode: DO, reviewers: ["nobody"], concurrencySlots: 0, fixSuggestions: true}`),
 			`invalid project settings: reviewer "nobody" is not a configured reviewer`},
-		"too many slots": {edit("gordon", `{defaultAgent: "gpt-sol", defaultMode: DO, reviewers: [], concurrencySlots: 101}`),
+		"too many slots": {edit("gordon", `{defaultAgent: "gpt-sol", defaultMode: DO, reviewers: [], concurrencySlots: 101, fixSuggestions: true}`),
 			"invalid project settings: concurrency_slots 101: want 0 (unbounded) to 100"},
 	}
 	for name, c := range cases {
@@ -187,8 +190,9 @@ func TestUpdateProjectSettingsRefusals(t *testing.T) {
 func TestUpdateProjectSettingsNeedsEveryField(t *testing.T) {
 	s := editStore()
 	a := asOwner(t, s, `mutation { updateProjectSettings(project: "gordon", settings: {defaultAgent: "gpt-sol",
-		defaultMode: DO, reviewers: []}) { project } }`)
-	if len(a.Errors) != 1 || s.Reads["UpdateProjectSettings"] != 0 {
+		defaultMode: DO, reviewers: [], concurrencySlots: 0}) { project } }`)
+	const want = `Field "ProjectSettingsInput.fixSuggestions" of required type "Boolean!" was not provided.`
+	if len(a.Errors) != 1 || a.Errors[0].Message != want || s.Reads["UpdateProjectSettings"] != 0 {
 		t.Fatalf("answer %+v after %d writes, want the schema's refusal and no write", a, s.Reads["UpdateProjectSettings"])
 	}
 }

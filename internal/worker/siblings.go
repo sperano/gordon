@@ -15,8 +15,12 @@ type PullRequestFiles interface {
 	Siblings(ctx context.Context, ids []int64) ([]route.Sibling, error)
 }
 
-// recordPR records a pull request just read (none without a recorder).
+// recordPR records a pull request just read (none without a recorder)
+// and applies it to its draft record (observeDraft).
 func (s StateReader) recordPR(ctx context.Context, pr event.PullRequest, withFiles bool) error {
+	if err := s.observeDraft(ctx, pr); err != nil {
+		return err
+	}
 	if s.PRFiles == nil {
 		return nil
 	}

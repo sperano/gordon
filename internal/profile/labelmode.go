@@ -206,8 +206,8 @@ func (p Policy) labelNamed(label string) (string, bool) {
 		{"no_agent_label", p.NoAgentLabel}, {"chain_label", p.ChainLabel}, {"pr_open_label", p.PROpenLabel},
 		{"agent_error_label", p.AgentErrorLabel},
 		{"auto_merge_label", p.AutoMergeLabel}, {"ready_to_merge_label", p.ReadyToMergeLabel},
-		{"round_limit_label", p.RoundLimitLabel}, {"draft_label", p.DraftLabel},
-		{"fix_suggestions_label", p.FixSuggestionsLabel}, {"no_review_label", p.NoReviewLabel},
+		{"round_limit_label", p.RoundLimitLabel},
+		{"no_review_label", p.NoReviewLabel},
 	} {
 		if l.value == label {
 			return l.name, true

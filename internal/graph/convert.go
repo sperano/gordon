@@ -20,8 +20,8 @@ func Summary(v store.TaskView) (TaskSummary, error) {
 	}
 	return TaskSummary{ID: ID(v.ID), VikunjaID: int(v.Row.VikunjaID), Project: v.Row.Project, Title: v.Row.Title,
 		Status: status, Mode: mode, Agent: optional(v.Row.Agent), Effort: optional(v.Row.Effort),
-		Local: v.Row.Local, ManualSteps: v.Row.ManualSteps, Archived: v.Archived, CreatedAt: v.CreatedAt,
-		UpdatedAt: v.UpdatedAt}, nil
+		Local: v.Row.Local, ManualSteps: v.Row.ManualSteps, FixSuggestions: v.Row.FixSuggestions,
+		Archived: v.Archived, CreatedAt: v.CreatedAt, UpdatedAt: v.UpdatedAt}, nil
 }
 
 // Entry is the TranscriptEntry of a recorded one.

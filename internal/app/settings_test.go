@@ -38,7 +38,7 @@ func TestSeedProjectSettingsUsesTheDispatchLimits(t *testing.T) {
 		t.Fatal(err)
 	}
 	want := []store.ProjectSettings{{Project: "gordon", DefaultAgent: "claude-opus", DefaultMode: store.ModeDo,
-		Reviewers: []string{}, ConcurrencySlots: 5}}
+		Reviewers: []string{}, ConcurrencySlots: 5, FixSuggestions: true}}
 	if !reflect.DeepEqual(f.seeds, want) {
 		t.Fatalf("seeds %+v, want %+v", f.seeds, want)
 	}

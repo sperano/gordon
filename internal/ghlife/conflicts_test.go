@@ -64,6 +64,19 @@ type conflictInbox struct {
 	taken    map[string]bool
 	asked    []string
 	takenErr error
+	// agents are the task rows' agents, projects their projects,
+	// defaults the projects' default agents; linked records each linked
+	// task read (task@project).
+	agents    map[int64]string
+	projects  map[int64]string
+	defaults  map[string]string
+	linked    []string
+	linkedErr error
+}
+
+func (s *conflictInbox) LinkedTask(_ context.Context, id int64, project string) (store.LinkedTask, error) {
+	s.linked = append(s.linked, fmt.Sprintf("%d@%s", id, project))
+	return store.LinkedTask{Project: s.projects[id], Agent: s.agents[id], DefaultAgent: s.defaults[project]}, s.linkedErr
 }
 
 func (s *conflictInbox) Enqueue(_ context.Context, ds []store.Delivery) (int, error) {
@@ -127,10 +140,11 @@ func conflictReconciler(g *conflictGitHub, s *conflictInbox, projects ...string)
 }
 
 func TestConflictQueuedOnce(t *testing.T) {
-	pr := conflictPR(vigie, 4, "kelos/vikunja-5", "main", "kelos:gpt-sol")
+	// The PR's label names another variant: its linked task's agent wins.
+	pr := conflictPR(vigie, 4, "kelos/vikunja-5", "main", "kelos:deepseek")
 	g := &conflictGitHub{open: map[string][]upstream.ListedPR{vigie: openListing(pr)},
 		fresh: map[string]event.PullRequest{prKey(vigie, 4): dirty(pr)}}
-	s := &conflictInbox{}
+	s := &conflictInbox{agents: map[int64]string{5: "gpt-sol"}, defaults: map[string]string{"vigie": "claude-sonnet"}}
 	c := conflictReconciler(g, s, "vigie")
 	if err := c.Once(context.Background()); err != nil {
 		t.Fatal(err)
@@ -139,6 +153,9 @@ func TestConflictQueuedOnce(t *testing.T) {
 		t.Fatalf("queued %+v", s.queued)
 	}
 	episode := route.Episode(vigie, "vigie", "gpt-sol", 4, baseA, headA)
+	if want := []string{"5@vigie"}; !slices.Equal(s.linked, want) {
+		t.Errorf("linked task reads %v, want %v", s.linked, want)
+	}
 	if want := []string{"vik-5-vigie-conflict-4-aaaaaaaa-bbbbbbbb"}; !slices.Equal(s.asked, want) {
 		t.Errorf("asked about runs %v, want %v", s.asked, want)
 	}
@@ -159,10 +176,43 @@ func TestConflictQueuedOnce(t *testing.T) {
 		t.Errorf("queued counted %v", n)
 	}
 	// The episode's run is taken: nothing is queued.
-	s = &conflictInbox{taken: map[string]bool{"vik-5-vigie-conflict-4-aaaaaaaa-bbbbbbbb": true}}
+	s = &conflictInbox{agents: map[int64]string{5: "gpt-sol"},
+		taken: map[string]bool{"vik-5-vigie-conflict-4-aaaaaaaa-bbbbbbbb": true}}
 	c = conflictReconciler(g, s, "vigie")
 	if err := c.Once(context.Background()); err != nil || len(s.queued) != 0 {
 		t.Errorf("taken run: %v, queued %+v", err, s.queued)
+	}
+}
+
+func TestConflictVariantOfLinkedTask(t *testing.T) {
+	cases := map[string]struct {
+		agent, project, want string
+	}{
+		// The row of a project of this repository names the agent.
+		"own project": {agent: "gpt-sol", project: "vigie", want: "gpt-sol"},
+		// A row naming no agent takes the project's default agent.
+		"no agent": {project: "vigie", want: "claude-sonnet"},
+		// A row of another repository's project is ignored, as the
+		// worker's linked-task read ignores it.
+		"foreign project": {agent: "gpt-sol", project: "cocovm", want: "claude-sonnet"},
+	}
+	for name, tc := range cases {
+		t.Run(name, func(t *testing.T) {
+			pr := conflictPR(vigie, 4, "kelos/vikunja-5", "main")
+			g := &conflictGitHub{open: map[string][]upstream.ListedPR{vigie: openListing(pr)},
+				fresh: map[string]event.PullRequest{prKey(vigie, 4): dirty(pr)}}
+			s := &conflictInbox{agents: map[int64]string{5: tc.agent}, projects: map[int64]string{5: tc.project},
+				defaults: map[string]string{"vigie": "claude-sonnet"}}
+			c := conflictReconciler(g, s, "vigie")
+			if err := c.Once(context.Background()); err != nil {
+				t.Fatal(err)
+			}
+			episode := route.Episode(vigie, "vigie", tc.want, 4, baseA, headA)
+			want := "github/delivery/gordon-conflict/sperano/vigie/vigie/" + episode + "/10"
+			if len(s.queued) != 1 || s.queued[0].DeliveryKey != want {
+				t.Errorf("queued %+v, want one delivery keyed %q (variant %s)", s.queued, want, tc.want)
+			}
+		})
 	}
 }
 
@@ -177,11 +227,16 @@ func TestConflictCandidates(t *testing.T) {
 	stranger.Author = "mallory"
 	fork := conflictPR(vigie, 7, "kelos/vikunja-7", "main", "kelos:follow-up")
 	fork.HeadRepo = "fork/vigie"
+	// Labels no longer matter: a task's PR without a `kelos:` label, or
+	// with two variant labels, is a candidate; a PR linked to no task,
+	// whatever its labels, is not.
 	unlabelled := conflictPR(vigie, 8, "kelos/vikunja-8", "main", "bug")
 	twoVariants := conflictPR(vigie, 9, "kelos/vikunja-9", "main", "kelos:gpt-sol", "kelos:deepseek")
+	byHand := conflictPR(vigie, 11, "fix-typo", "main", "kelos:gpt-sol")
 	// A stranger's PR is no stack base: a PR on it is not scanned.
 	onStranger := conflictPR(vigie, 10, "kelos/vikunja-10", "kelos/vikunja-6", "kelos:follow-up")
-	all := []event.PullRequest{onMain, stacked, stackedTwice, elsewhere, drafted, stranger, fork, unlabelled, twoVariants, onStranger}
+	all := []event.PullRequest{onMain, stacked, stackedTwice, elsewhere, drafted, stranger, fork, unlabelled, twoVariants,
+		onStranger, byHand}
 	fresh := map[string]event.PullRequest{}
 	for _, pr := range all {
 		fresh[prKey(vigie, pr.Number)] = dirty(pr)
@@ -191,10 +246,10 @@ func TestConflictCandidates(t *testing.T) {
 	if err := conflictReconciler(g, s, "vigie").Once(context.Background()); err != nil {
 		t.Fatal(err)
 	}
-	if want := []string{prKey(vigie, 1), prKey(vigie, 2), prKey(vigie, 3)}; !slices.Equal(g.reads, want) {
-		t.Errorf("read %v, want the PRs on main and stacked on it, only", g.reads)
+	if want := []string{prKey(vigie, 1), prKey(vigie, 2), prKey(vigie, 3), prKey(vigie, 8), prKey(vigie, 9)}; !slices.Equal(g.reads, want) {
+		t.Errorf("read %v, want the task PRs on main and stacked on it, only", g.reads)
 	}
-	if len(s.queued) != 3 {
+	if len(s.queued) != 5 {
 		t.Errorf("queued %d", len(s.queued))
 	}
 }
@@ -246,9 +301,10 @@ func TestConflictScopes(t *testing.T) {
 	if err := conflictReconciler(g, s, "cocovm", "cocovm-3d").Once(context.Background()); err != nil {
 		t.Fatal(err)
 	}
-	// cocovm scans main's PRs (the feature branch's own PR included, never
-	// as a stack head); cocovm-3d scans the PR on feature/3d.
-	if want := []string{prKey(cocovm, 1), prKey(cocovm, 2), prKey(cocovm, 3)}; !slices.Equal(g.reads, want) {
+	// cocovm scans main's task PRs (the feature branch's own PR, linked
+	// to no task, is neither scanned nor a stack head); cocovm-3d scans
+	// the PR on feature/3d.
+	if want := []string{prKey(cocovm, 1), prKey(cocovm, 3)}; !slices.Equal(g.reads, want) {
 		t.Errorf("read %v, want %v (vigie is not configured)", g.reads, want)
 	}
 	var workspaces []string
@@ -260,7 +316,7 @@ func TestConflictScopes(t *testing.T) {
 		workspaces = append(workspaces, fmt.Sprintf("%d@%s", ev.GitHub.PullRequest.Number, ev.GitHub.ConflictWorkspace))
 	}
 	slices.Sort(workspaces)
-	if want := []string{"1@cocovm", "2@cocovm", "3@cocovm-3d"}; !slices.Equal(workspaces, want) {
+	if want := []string{"1@cocovm", "3@cocovm-3d"}; !slices.Equal(workspaces, want) {
 		t.Errorf("queued %v, want %v", workspaces, want)
 	}
 }
@@ -279,6 +335,13 @@ func TestConflictPassErrors(t *testing.T) {
 	err = conflictReconciler(g, s, "vigie").Once(context.Background())
 	if err == nil || !strings.Contains(err.Error(), "conflict runs: store down") || len(s.queued) != 0 {
 		t.Errorf("runs failure: %v, queued %d", err, len(s.queued))
+	}
+	// A linked task that cannot be read queues nothing for its PR: its
+	// episode names the variant.
+	s = &conflictInbox{linkedErr: errors.New("rows down")}
+	err = conflictReconciler(g, s, "vigie").Once(context.Background())
+	if err == nil || !strings.Contains(err.Error(), "pull request 4: linked task: rows down") || len(s.queued) != 0 {
+		t.Errorf("linked task failure: %v, queued %d", err, len(s.queued))
 	}
 	// Nothing in conflict reads no runs and queues nothing.
 	s = &conflictInbox{takenErr: errors.New("must not be asked")}

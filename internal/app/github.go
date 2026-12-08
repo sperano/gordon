@@ -18,7 +18,7 @@ import (
 )
 
 // githubKinds are the action kinds the GitHub writer performs.
-var githubKinds = []action.Kind{action.React, action.AddLabel, action.RemoveLabel, action.ConvertDraft,
+var githubKinds = []action.Kind{action.React, action.AddLabel, action.RemoveLabel, action.ConvertDraft, action.MarkReady,
 	action.SkippedChecks, action.PostNotice, action.MergePullRequest}
 
 // newGitHubApp loads the GitHub App the writes act as, nil without
@@ -37,7 +37,7 @@ func githubExecutor(cfg config.Worker, s *store.Store, k *kelos.Client, app *git
 	ex := &ghlife.Executor{
 		W:      &ghlife.Writer{App: app, BaseURL: cfg.GitHubAPIURL, HTTP: &http.Client{Timeout: cfg.UpstreamTimeout}},
 		Policy: cfg.Routing.Policy, Runs: s, Lock: s, Notices: s, MaxRestarts: cfg.Restart.Max,
-		Links: links(cfg, s), Namespace: route.KelosNamespace,
+		Links: links(cfg, s), Namespace: route.KelosNamespace, Drafts: s, Projects: cfg.Routing.Projects,
 	}
 	if k != nil {
 		ex.Messages, ex.Limits = taskMessages(k), taskLimits(k)

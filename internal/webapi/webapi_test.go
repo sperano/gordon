@@ -215,7 +215,7 @@ func TestGraphQLBoundsComplexity(t *testing.T) {
 		{"created tasks", "mutation " + aliased(5, `createTask(project: "gordon", key: "k", title: "T") { project }`), 5005},
 		{"settings pages", aliased(626, `projectSettings { project repository workspace projects }`), 5008},
 		{"token lists", aliased(50, `apiTokens { enabled }`), 5100},
-		{"settings writes", "mutation " + aliased(5, `updateProjectSettings(project: "gordon", settings: {defaultAgent: "a", defaultMode: DO, reviewers: [], concurrencySlots: 0}) { project }`), 5005},
+		{"settings writes", "mutation " + aliased(5, `updateProjectSettings(project: "gordon", settings: {defaultAgent: "a", defaultMode: DO, reviewers: [], concurrencySlots: 0, fixSuggestions: true}) { project }`), 5005},
 		{"onboardings", "mutation " + aliased(5, `onboardProject(key: "k", project: {name: "courge"}) { project }`), 5005},
 		{"token mints", "mutation " + aliased(5, `mintApiToken(name: "laptop") { secret }`), 5005},
 		{"token revocations", "mutation " + aliased(5, `revokeApiToken(id: 1) { id }`), 5005},

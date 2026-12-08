@@ -48,6 +48,13 @@ type Reads struct {
 	// ProjectDefaults reads, for a start command, the default agent of
 	// the fresh task's project into State.DefaultAgent.
 	ProjectDefaults bool
+	// LinkedTask reads, once the pull request is read, its linked task
+	// into State.PRTask: the task's row agent and fresh labels, with the
+	// default agent of this project, the pull request's ("" reads
+	// nothing). The families that run an agent on a pull request take
+	// their variant and cores from it instead of the pull request's
+	// labels.
+	LinkedTask string
 	// RelationCycle reads, for a set-relation that adds a parent or a
 	// blocker (RelationEdge), whether Gordon's stored relations already
 	// lead back from the other task to the task, into
@@ -131,18 +138,22 @@ func (r Router) Reads(ev event.Event) Reads {
 		_, ok := r.Config.PRProject(ev.GitHub.Repository)
 		return Reads{Readiness: ok && ev.Action == event.ActionCompleted}
 	case event.GitHubPullRequest:
-		if _, ok := r.Config.PRProject(ev.GitHub.Repository); !ok {
+		proj, ok := r.Config.PRProject(ev.GitHub.Repository)
+		if !ok {
 			return Reads{}
 		}
 		switch ev.Action {
 		case event.ActionConflict:
-			return Reads{PullRequest: ev.GitHub.Synthetic}
+			return r.conflictReads(ev)
 		case event.ActionReadiness:
 			return Reads{Readiness: ev.GitHub.Synthetic}
 		}
 		reviews, links := slices.Contains(reviewActions, ev.Action), r.linksTask(ev)
 		_, major := r.majorEvent(ev)
 		out := Reads{PullRequest: reviews || links || major, Files: reviews}
+		if reviews {
+			out.LinkedTask = proj.Name
+		}
 		if id, ok := run.TaskIDFromBranch(ev.GitHub.PullRequest.HeadRef); ok && links {
 			out.Task, out.Steps = id, ev.Action == closedAction
 		}
@@ -151,19 +162,31 @@ func (r Router) Reads(ev event.Event) Reads {
 	return Reads{}
 }
 
+// conflictReads are a synthetic conflict delivery's: the pull request and
+// its linked task, for a configured Workspace only.
+func (r Router) conflictReads(ev event.Event) Reads {
+	gh := ev.GitHub
+	proj, ok := r.Config.WorkspaceProject(gh.Repository, gh.ConflictWorkspace)
+	if !ok || !gh.Synthetic {
+		return Reads{}
+	}
+	return Reads{PullRequest: true, LinkedTask: proj.Name}
+}
+
 func (r Router) commentReads(ev event.Event) Reads {
 	p, gh := r.Config.Policy, ev.GitHub
-	if _, ok := r.Config.PRProject(gh.Repository); !ok || requestActions[ev.Kind] != ev.Action || !gh.OnPullRequest {
+	proj, ok := r.Config.PRProject(gh.Repository)
+	if !ok || requestActions[ev.Kind] != ev.Action || !gh.OnPullRequest {
 		return Reads{}
 	}
 	if isRequest(gh.Body, p.Trigger, false) {
 		if ev.Actor != p.GitHubOwner {
 			return Reads{}
 		}
-		return Reads{PullRequest: true, OwnerRequest: true}
+		return Reads{PullRequest: true, OwnerRequest: true, LinkedTask: proj.Name}
 	}
 	if c := prCommentOf(ev); r.implicitCandidate(c) {
-		return Reads{PullRequest: true, OwnerRequest: true, ReviewInline: bodyless(c)}
+		return Reads{PullRequest: true, OwnerRequest: true, ReviewInline: bodyless(c), LinkedTask: proj.Name}
 	}
 	if ev.Kind != event.GitHubReview {
 		return Reads{}
@@ -175,7 +198,7 @@ func (r Router) commentReads(ev event.Event) Reads {
 	// Only a review that can be a request is capped: an ignored one
 	// reads no history, whose failure would retry it.
 	found, err := botFindings(p.ReviewBots[i], gh.Body, true)
-	return Reads{PullRequest: true, History: r.capsOn() && found && err == nil}
+	return Reads{PullRequest: true, History: r.capsOn() && found && err == nil, LinkedTask: proj.Name}
 }
 
 // implicitTask is an owner comment without the trigger on a configured

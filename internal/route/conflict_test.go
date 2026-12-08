@@ -38,6 +38,12 @@ func conflictedPR(labels ...string) *event.PullRequest {
 	return pr
 }
 
+// conflictState is the fresh conflicted pr, linked to task 5 whose row
+// names agent.
+func conflictState(pr *event.PullRequest, agent string) route.State {
+	return route.State{PullRequest: pr, PRTask: &route.PRTask{ID: 5, Agent: agent}}
+}
+
 func TestEpisodeIsTheLegacyID(t *testing.T) {
 	// reconcile_conflicts.conflict_payload's id for these inputs.
 	got := route.Episode("sperano/gordon", "gordon", "claude-opus", 7, "89abcdef0123456789abcdef", "0123456789abcdef")
@@ -51,7 +57,9 @@ func TestEpisodeIsTheLegacyID(t *testing.T) {
 
 func TestConflictDispatch(t *testing.T) {
 	r := router()
-	dec := r.DecideAuthenticated(conflictEvent(t, "vigie", false), route.State{PullRequest: conflictedPR("kelos:gpt-sol")}, replay.Ledger{})
+	// The PR's labels name another variant: the linked task's agent wins.
+	dec := r.DecideAuthenticated(conflictEvent(t, "vigie", false), conflictState(conflictedPR("kelos:deepseek"), "gpt-sol"),
+		replay.Ledger{})
 	fd := family(t, dec)
 	expectFamily(t, fd, run.PRConflict, route.Dispatch, "")
 	name := "vik-5-vigie-conflict-4-89abcdef-abc12345"
@@ -74,15 +82,15 @@ func TestConflictDispatch(t *testing.T) {
 
 func TestConflictGates(t *testing.T) {
 	r := router()
-	byStranger, fork, closed, drafted, moved, rebased := conflictedPR("kelos:gpt-sol"), conflictedPR("kelos:gpt-sol"),
-		conflictedPR("kelos:gpt-sol"), conflictedPR("kelos:gpt-sol"), conflictedPR("kelos:gpt-sol"), conflictedPR("kelos:gpt-sol")
+	byStranger, fork, closed, drafted, moved, rebased := conflictedPR(), conflictedPR(),
+		conflictedPR(), conflictedPR(), conflictedPR(), conflictedPR()
 	byStranger.Author, fork.HeadRepo, closed.State, drafted.Draft = "mallory", "fork/vigie", "closed", true
 	moved.HeadSHA, rebased.BaseSHA = "fedcba98", "0000000000"
-	unknown, clean, behind := conflictedPR("kelos:gpt-sol"), conflictedPR("kelos:gpt-sol"), conflictedPR("kelos:gpt-sol")
+	unknown, clean, behind := conflictedPR(), conflictedPR(), conflictedPR()
 	yes := true
 	unknown.Mergeable, clean.Mergeable, clean.MergeableState, behind.MergeableState = nil, &yes, "clean", "behind"
-	retargeted := conflictedPR("kelos:gpt-sol")
-	retargeted.BaseRef = "feature"
+	retargeted, byHand := conflictedPR(), conflictedPR("kelos:gpt-sol")
+	retargeted.BaseRef, byHand.HeadRef = "feature", "fix-typo"
 	cases := []struct {
 		name    string
 		d       event.Delivery
@@ -90,19 +98,22 @@ func TestConflictGates(t *testing.T) {
 		outcome route.Outcome
 		reason  string
 	}{
-		{"stranger", conflictEvent(t, "vigie", false), route.State{PullRequest: byStranger}, route.Reject, route.ReasonAuthorNotAllowed},
-		{"fork", conflictEvent(t, "vigie", false), route.State{PullRequest: fork}, route.Ignore, route.ReasonForeignHead},
-		{"closed since", conflictEvent(t, "vigie", false), route.State{PullRequest: closed}, route.Stale, route.ReasonPullRequestClosed},
-		{"drafted since", conflictEvent(t, "vigie", false), route.State{PullRequest: drafted}, route.Stale, route.ReasonDraft},
-		{"head moved", conflictEvent(t, "vigie", false), route.State{PullRequest: moved}, route.Stale, route.ReasonEpisodeMoved},
-		{"base moved", conflictEvent(t, "vigie", false), route.State{PullRequest: rebased}, route.Stale, route.ReasonEpisodeMoved},
-		{"base ref changed", conflictEvent(t, "vigie", false), route.State{PullRequest: retargeted}, route.Stale, route.ReasonEpisodeMoved},
-		{"mergeability unknown", conflictEvent(t, "vigie", false), route.State{PullRequest: unknown}, route.Retry, route.ReasonMergeabilityUnknown},
-		{"mergeable", conflictEvent(t, "vigie", false), route.State{PullRequest: clean}, route.Stale, route.ReasonNoConflict},
-		{"not dirty", conflictEvent(t, "vigie", false), route.State{PullRequest: behind}, route.Stale, route.ReasonNoConflict},
-		{"no kelos label", conflictEvent(t, "vigie", false), route.State{PullRequest: conflictedPR("bug")}, route.Ignore, route.ReasonNoVariantLabel},
-		{"two variants", conflictEvent(t, "vigie", false), route.State{PullRequest: conflictedPR("kelos:gpt-sol", "kelos:deepseek")},
-			route.Conflict, route.ReasonMultipleVariantLabels},
+		{"stranger", conflictEvent(t, "vigie", false), conflictState(byStranger, "gpt-sol"), route.Reject, route.ReasonAuthorNotAllowed},
+		{"fork", conflictEvent(t, "vigie", false), conflictState(fork, "gpt-sol"), route.Ignore, route.ReasonForeignHead},
+		{"closed since", conflictEvent(t, "vigie", false), conflictState(closed, "gpt-sol"), route.Stale, route.ReasonPullRequestClosed},
+		{"drafted since", conflictEvent(t, "vigie", false), conflictState(drafted, "gpt-sol"), route.Stale, route.ReasonDraft},
+		{"head moved", conflictEvent(t, "vigie", false), conflictState(moved, "gpt-sol"), route.Stale, route.ReasonEpisodeMoved},
+		{"base moved", conflictEvent(t, "vigie", false), conflictState(rebased, "gpt-sol"), route.Stale, route.ReasonEpisodeMoved},
+		{"base ref changed", conflictEvent(t, "vigie", false), conflictState(retargeted, "gpt-sol"), route.Stale, route.ReasonEpisodeMoved},
+		{"mergeability unknown", conflictEvent(t, "vigie", false), conflictState(unknown, "gpt-sol"), route.Retry, route.ReasonMergeabilityUnknown},
+		{"mergeable", conflictEvent(t, "vigie", false), conflictState(clean, "gpt-sol"), route.Stale, route.ReasonNoConflict},
+		{"not dirty", conflictEvent(t, "vigie", false), conflictState(behind, "gpt-sol"), route.Stale, route.ReasonNoConflict},
+		{"no linked task", conflictEvent(t, "vigie", false), route.State{PullRequest: byHand, PRTask: &route.PRTask{}},
+			route.Ignore, route.ReasonNoLinkedTask},
+		{"linked task unread", conflictEvent(t, "vigie", false), route.State{PullRequest: conflictedPR()},
+			route.Retry, route.ReasonStateUnavailable},
+		{"another task read", conflictEvent(t, "vigie", false), route.State{PullRequest: conflictedPR(), PRTask: &route.PRTask{ID: 6}},
+			route.Retry, route.ReasonStateUnavailable},
 	}
 	for _, c := range cases {
 		t.Run(c.name, func(t *testing.T) {
@@ -118,24 +129,28 @@ func TestConflictGates(t *testing.T) {
 func TestConflictRefusedBeforeTheState(t *testing.T) {
 	r := router()
 	// A webhook never carries the action: GitHub sends none such.
-	expect(t, r.DecideAuthenticated(conflictEvent(t, "vigie", true), route.State{PullRequest: conflictedPR("kelos:gpt-sol")},
+	expect(t, r.DecideAuthenticated(conflictEvent(t, "vigie", true), conflictState(conflictedPR(), "gpt-sol"),
 		replay.Ledger{}), route.Ignore, route.ReasonActionNotRouted)
-	expect(t, r.DecideAuthenticated(conflictEvent(t, "elsewhere", false), route.State{PullRequest: conflictedPR("kelos:gpt-sol")},
+	expect(t, r.DecideAuthenticated(conflictEvent(t, "elsewhere", false), conflictState(conflictedPR(), "gpt-sol"),
 		replay.Ledger{}), route.Ignore, route.ReasonWorkspaceNotConfigured)
 	expect(t, r.DecideAuthenticated(conflictEvent(t, "vigie", false), route.State{}, replay.Ledger{}),
 		route.Retry, route.ReasonStateUnavailable)
-	if got := r.Reads(mustParse(t, conflictEvent(t, "vigie", false))); !got.PullRequest || got.Files || got.Task != 0 {
-		t.Errorf("synthetic conflict reads %+v, want the PR alone", got)
+	if got := r.Reads(mustParse(t, conflictEvent(t, "vigie", false))); !got.PullRequest || got.Files || got.Task != 0 ||
+		got.LinkedTask != "vigie" {
+		t.Errorf("synthetic conflict reads %+v, want the PR and its linked task", got)
 	}
-	if got := r.Reads(mustParse(t, conflictEvent(t, "vigie", true))); got.PullRequest {
+	if got := r.Reads(mustParse(t, conflictEvent(t, "vigie", true))); got.PullRequest || got.LinkedTask != "" {
 		t.Errorf("webhook conflict reads %+v, want nothing", got)
+	}
+	if got := r.Reads(mustParse(t, conflictEvent(t, "elsewhere", false))); got.PullRequest || got.LinkedTask != "" {
+		t.Errorf("unconfigured Workspace reads %+v, want nothing", got)
 	}
 }
 
 func TestConflictRunDeduplicates(t *testing.T) {
 	r := router()
 	name := "vik-5-vigie-conflict-4-89abcdef-abc12345"
-	st := route.State{PullRequest: conflictedPR("kelos:follow-up")}
+	st := conflictState(conflictedPR("kelos:follow-up"), "")
 	led := replay.Ledger{Runs: []route.RunRecord{{Name: name, Exists: true}}}
 	expectFamily(t, family(t, r.DecideAuthenticated(conflictEvent(t, "vigie", false), st, led)), run.PRConflict,
 		route.Duplicate, route.ReasonRunExists)
@@ -147,21 +162,26 @@ func TestConflictRunDeduplicates(t *testing.T) {
 
 func TestConflictVariant(t *testing.T) {
 	r := router()
+	linked := event.PullRequest{HeadRef: "kelos/vikunja-5", Labels: []string{"kelos:deepseek"}}
+	byHand := event.PullRequest{HeadRef: "fix-typo", Labels: []string{"kelos:gpt-sol"}}
 	cases := []struct {
-		labels []string
-		want   string
-		ok     bool
+		name string
+		pr   event.PullRequest
+		task route.PRTask
+		want string
+		ok   bool
 	}{
-		{[]string{"kelos:follow-up"}, "claude-opus", true},
-		{[]string{"kelos:claude-opus", "kelos:gpt-sol"}, "gpt-sol", true},
-		{[]string{"kelos:gpt-sol", "kelos:deepseek"}, "", false},
-		{[]string{"bug"}, "", false},
-		{nil, "", false},
+		{"task agent", linked, route.PRTask{ID: 5, Agent: "gpt-sol", DefaultAgent: "claude-sonnet"}, "gpt-sol", true},
+		{"project default", linked, route.PRTask{ID: 5, DefaultAgent: "claude-sonnet"}, "claude-sonnet", true},
+		{"unknown agent", linked, route.PRTask{ID: 5, Agent: "retired", DefaultAgent: "claude-sonnet"}, "claude-sonnet", true},
+		{"default variant", linked, route.PRTask{ID: 5}, "claude-opus", true},
+		{"no linked task", byHand, route.PRTask{DefaultAgent: "gpt-sol"}, "", false},
+		{"task zero", event.PullRequest{HeadRef: "kelos/vikunja-0"}, route.PRTask{}, "", false},
 	}
 	for _, c := range cases {
-		got, ok := r.ConflictVariant(event.PullRequest{Labels: c.labels})
+		got, ok := r.ConflictVariant(c.pr, c.task)
 		if got != c.want || ok != c.ok {
-			t.Errorf("%v: %q, %v; want %q, %v", c.labels, got, ok, c.want, c.ok)
+			t.Errorf("%s: %q, %v; want %q, %v", c.name, got, ok, c.want, c.ok)
 		}
 	}
 }
