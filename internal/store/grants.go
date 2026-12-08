@@ -81,8 +81,9 @@ var workerUpdates = map[string]string{
 // from: a task relation removed upstream goes, and so do the declared
 // post-merge steps a new declaration replaces, the run events past a
 // stream's caps, the streams and the agent sessions past their
-// retention, and a draft record once the pull request is ready, merged
-// or closed; the rest is history.
+// retention, and a draft record once the pull request is merged or
+// closed, or ready with the record older than the read's safety margin
+// (or cleared by its mark-ready); the rest is history.
 var workerDeletes = []string{"task_relations", "post_merge_steps", "run_streams", "run_attempts", "run_events",
 	"agent_sessions", "pull_request_drafts"}
 

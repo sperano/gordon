@@ -7,6 +7,7 @@ import (
 
 	"github.com/sperano/gordon/internal/action"
 	"github.com/sperano/gordon/internal/store"
+	"github.com/sperano/gordon/internal/worker"
 )
 
 // fakeFlags is a store of fix-suggestions flags by Vikunja task id; a
@@ -97,11 +98,12 @@ func TestSetRefusesOtherActions(t *testing.T) {
 		action.New(action.SetFixSuggestions, action.VikunjaTask(7), ""),
 		action.New(action.SetFixSuggestions, action.VikunjaTask(7), "maybe"),
 	} {
-		if err := c.Execute(context.Background(), a); err == nil {
-			t.Errorf("Execute(%s) wrote", a.Key)
+		// Permanent: the outbox never retries a malformed action.
+		if err := c.Execute(context.Background(), a); !worker.IsPermanent(err) {
+			t.Errorf("Execute(%s) = %v, want a permanent error", a.Key, err)
 		}
-		if _, err := c.Recover(context.Background(), a); err == nil {
-			t.Errorf("Recover(%s) read", a.Key)
+		if _, err := c.Recover(context.Background(), a); !worker.IsPermanent(err) {
+			t.Errorf("Recover(%s) = %v, want a permanent error", a.Key, err)
 		}
 	}
 	if f.writes != 0 {

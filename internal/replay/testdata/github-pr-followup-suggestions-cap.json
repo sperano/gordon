@@ -1,5 +1,5 @@
 {
-  "description": "A suggestions-only Kelos review on a PR whose linked task has fix suggestions on, whose suggestions started agents on 4 other heads, is capped: the task's fix-suggestions flag is turned off and the suggestions-cap notice posted, no run. The retired fix-suggestions label left on the PR plays no part.",
+  "description": "A suggestions-only Kelos review on a PR whose linked task has fix suggestions on, whose suggestions started agents on 4 other heads, is capped: the suggestions-cap notice is posted, no run, and the task's flag is left as it is. The retired fix-suggestions label left on the PR plays no part.",
   "delivery": {
     "source": "github",
     "headers": {

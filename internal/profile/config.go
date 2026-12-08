@@ -97,7 +97,8 @@ type Runner struct {
 }
 
 // Variant is one assignable agent (vikunjaSpawners.variants): its name
-// is the Vikunja agent user and the `kelos:<name>` PR label.
+// is the Vikunja agent user, the agent a task row or a project's default
+// names. No pull request label selects it.
 type Variant struct {
 	Runner string `json:"runner"`
 	Model  string `json:"model"`
@@ -391,6 +392,18 @@ func (c Config) WorkspaceProject(repository, workspace string) (Project, bool) {
 		}
 	}
 	return Project{}, false
+}
+
+// ServesRepository reports whether the project named project opens its
+// pull requests in repository: the projects sharing a repository share
+// its pull requests.
+func (c Config) ServesRepository(project, repository string) bool {
+	for _, p := range c.Projects {
+		if p.Name == project && p.Repository == repository {
+			return true
+		}
+	}
+	return false
 }
 
 // IsAgent reports whether a Vikunja username is an agent variant.

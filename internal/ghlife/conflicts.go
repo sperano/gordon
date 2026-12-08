@@ -249,12 +249,17 @@ func (c *ConflictReconciler) eligible(pr event.PullRequest, s workspaceScope, ba
 }
 
 // variant is the run's variant, as the router picks it from the pull
-// request's linked task.
+// request's linked task. A row of a project another repository serves
+// names no agent here, as the worker's linked-task read ignores it: the
+// conflict takes the project's default agent.
 func (c *ConflictReconciler) variant(ctx context.Context, s workspaceScope, pr event.PullRequest) (string, error) {
 	id, _ := route.LinkedTaskID(pr)
 	lt, err := c.Store.LinkedTask(ctx, id, s.project)
 	if err != nil {
 		return "", fmt.Errorf("pull request %d: linked task: %w", pr.Number, err)
+	}
+	if lt.Project != "" && !c.Config.ServesRepository(lt.Project, pr.Repository) {
+		lt.Agent = ""
 	}
 	variant, _ := route.Router{Config: c.Config}.ConflictVariant(pr,
 		route.PRTask{ID: id, Agent: lt.Agent, DefaultAgent: lt.DefaultAgent})

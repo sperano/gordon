@@ -1,5 +1,5 @@
 {
-  "description": "A suggestions-only review-bot verdict on a PR still carrying the retired fix-suggestions label, whose linked task has fix suggestions off (its suggestions cap was reached): no request.",
+  "description": "A suggestions-only review-bot verdict on a PR still carrying the retired fix-suggestions label, whose linked task has its fix-suggestions flag off: no request.",
   "delivery": {
     "source": "github",
     "headers": {

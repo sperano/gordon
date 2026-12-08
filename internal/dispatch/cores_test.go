@@ -34,20 +34,21 @@ func TestCoreLabelsOverrideOnlyFreshCPURequest(t *testing.T) {
 }
 
 // TestPRLabelsSelectNoCores: a pull request's own core label selects
-// nothing, its linked task none either (no task, or one without the
-// label): the run keeps its composed resources.
+// nothing, its linked task none either (one without the label, or a
+// branch linked to no task): the run keeps its composed resources. An
+// unread linked task (nil) never reaches dispatch: the router retries.
 func TestPRLabelsSelectNoCores(t *testing.T) {
 	plain := fixture(t)
 	cfg := fixture(t)
 	cfg.CoreLabels = map[string]int{"cores:2": 2}
 	for name, task := range map[string]*route.PRTask{"task without the label": linkedTask("bug"),
-		"no task": {DefaultAgent: "claude-opus"}} {
+		"branch linked to no task": {DefaultAgent: "claude-opus"}} {
 		t.Run(name, func(t *testing.T) {
 			s := prComment()
 			pr := *s.state.PullRequest
 			pr.Labels = append(pr.Labels, "cores:2")
 			if task.ID == 0 {
-				pr.HeadRef = "fix-typo"
+				pr.HeadRef = "fix-typo" // linked to no task, so the router waits for none
 			}
 			s.state.PullRequest, s.state.PRTask = &pr, task
 			want, _ := prepared(t, plain, s, run.PRFollowUp)

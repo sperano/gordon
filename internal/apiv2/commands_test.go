@@ -22,7 +22,8 @@ type fakeTasks struct {
 }
 
 var testRow = store.TaskRow{VikunjaID: testVikunjaID, Project: "gordon", Title: "M1.4", Status: store.StatusRunning,
-	Mode: store.ModeDo, Agent: "claude-opus", Effort: "high", Local: true, ManualSteps: true}
+	Mode: store.ModeDo, Agent: "claude-opus", Effort: "high", Local: true, ManualSteps: true,
+	FixSuggestions: true}
 
 func (f *fakeTasks) TaskByID(_ context.Context, id int64) (store.TaskRow, error) {
 	switch {
@@ -69,7 +70,7 @@ func TestTaskStatus(t *testing.T) {
 	rec := send(tasksAPI(t, &fakeTasks{}).Handler(), http.MethodGet, "/v2/tasks/7", testOwner, "")
 	check(t, rec, http.StatusOK, `{"task_id":7,"vikunja_task_id":2077,"project":"gordon","title":"M1.4",`+
 		`"status":"running","mode":"do","agent":"claude-opus","effort":"high","local":true,"manual_steps":true,`+
-		`"fix_suggestions":false}`+"\n")
+		`"fix_suggestions":true}`+"\n")
 }
 
 func TestTaskStatusStoreAnswers(t *testing.T) {

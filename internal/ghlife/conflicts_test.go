@@ -64,9 +64,11 @@ type conflictInbox struct {
 	taken    map[string]bool
 	asked    []string
 	takenErr error
-	// agents are the task rows' agents, defaults the projects' default
-	// agents; linked records each linked task read (task@project).
+	// agents are the task rows' agents, projects their projects,
+	// defaults the projects' default agents; linked records each linked
+	// task read (task@project).
 	agents    map[int64]string
+	projects  map[int64]string
 	defaults  map[string]string
 	linked    []string
 	linkedErr error
@@ -74,7 +76,7 @@ type conflictInbox struct {
 
 func (s *conflictInbox) LinkedTask(_ context.Context, id int64, project string) (store.LinkedTask, error) {
 	s.linked = append(s.linked, fmt.Sprintf("%d@%s", id, project))
-	return store.LinkedTask{Agent: s.agents[id], DefaultAgent: s.defaults[project]}, s.linkedErr
+	return store.LinkedTask{Project: s.projects[id], Agent: s.agents[id], DefaultAgent: s.defaults[project]}, s.linkedErr
 }
 
 func (s *conflictInbox) Enqueue(_ context.Context, ds []store.Delivery) (int, error) {
@@ -179,6 +181,38 @@ func TestConflictQueuedOnce(t *testing.T) {
 	c = conflictReconciler(g, s, "vigie")
 	if err := c.Once(context.Background()); err != nil || len(s.queued) != 0 {
 		t.Errorf("taken run: %v, queued %+v", err, s.queued)
+	}
+}
+
+func TestConflictVariantOfLinkedTask(t *testing.T) {
+	cases := map[string]struct {
+		agent, project, want string
+	}{
+		// The row of a project of this repository names the agent.
+		"own project": {agent: "gpt-sol", project: "vigie", want: "gpt-sol"},
+		// A row naming no agent takes the project's default agent.
+		"no agent": {project: "vigie", want: "claude-sonnet"},
+		// A row of another repository's project is ignored, as the
+		// worker's linked-task read ignores it.
+		"foreign project": {agent: "gpt-sol", project: "cocovm", want: "claude-sonnet"},
+	}
+	for name, tc := range cases {
+		t.Run(name, func(t *testing.T) {
+			pr := conflictPR(vigie, 4, "kelos/vikunja-5", "main")
+			g := &conflictGitHub{open: map[string][]upstream.ListedPR{vigie: openListing(pr)},
+				fresh: map[string]event.PullRequest{prKey(vigie, 4): dirty(pr)}}
+			s := &conflictInbox{agents: map[int64]string{5: tc.agent}, projects: map[int64]string{5: tc.project},
+				defaults: map[string]string{"vigie": "claude-sonnet"}}
+			c := conflictReconciler(g, s, "vigie")
+			if err := c.Once(context.Background()); err != nil {
+				t.Fatal(err)
+			}
+			episode := route.Episode(vigie, "vigie", tc.want, 4, baseA, headA)
+			want := "github/delivery/gordon-conflict/sperano/vigie/vigie/" + episode + "/10"
+			if len(s.queued) != 1 || s.queued[0].DeliveryKey != want {
+				t.Errorf("queued %+v, want one delivery keyed %q (variant %s)", s.queued, want, tc.want)
+			}
+		})
 	}
 }
 

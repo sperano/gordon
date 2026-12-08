@@ -86,7 +86,8 @@ func ReviewCapText(bots []string, maxRounds int, trigger string) string {
 }
 
 // SuggestionsCapText is cap_review_rounds.suggestions_cap_comment: the
-// cap turned the task's fix-suggestions flag off.
+// cap stops suggestion fixes on this pull request only and leaves the
+// task's fix-suggestions flag as the owner set it.
 func SuggestionsCapText(maxRounds int, trigger string) string {
 	plural := "ES"
 	if maxRounds == 1 {
@@ -94,7 +95,7 @@ func SuggestionsCapText(maxRounds int, trigger string) string {
 	}
 	return fmt.Sprintf("THIS PULL REQUEST %s: SUGGESTIONS-ONLY REVIEWS "+
 		"OF %d PUSH%s HAVE STARTED KELOS FOLLOW-UP AGENTS, THE CONFIGURED MAXIMUM (`%s`). FIX "+
-		"SUGGESTIONS ARE TURNED OFF FOR ITS TASK: LATER SUGGESTIONS STAY IN THE REVIEWS FOR YOU, AND "+
+		"SUGGESTIONS STOP HERE: LATER SUGGESTIONS ON THIS PULL REQUEST STAY IN THE REVIEWS FOR YOU, AND "+
 		"ONLY BLOCKING FINDINGS START AN AGENT. TO HAVE SUGGESTIONS FIXED, COMMENT ON THE PULL "+
 		"REQUEST WITH A REQUEST STARTING WITH `%s`, FOR EXAMPLE "+
 		"`%s fix the latest review's suggestions`.",

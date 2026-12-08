@@ -135,6 +135,16 @@ func TestSettingsPut(t *testing.T) {
 	if !reflect.DeepEqual(f.updated, want) {
 		t.Fatalf("stored %+v, want %+v", f.updated, want)
 	}
+	// The flag turned off goes back on.
+	on := strings.Replace(editBody, `"fix_suggestions":false`, `"fix_suggestions":true`, 1)
+	check(t, send(h, http.MethodPut, settingsPath, testOwner, on), http.StatusOK,
+		`{"project":"gordon","default_agent":"claude-fable","default_mode":"discuss",`+
+			`"default_effort":"","reviewers":["pr-challenger","idiomatic-go"],"concurrency_slots":0,`+
+			`"fix_suggestions":true,"updated_at":"2026-12-06T10:00:00Z","updated_by":"eric"}`+"\n")
+	want[0].FixSuggestions = true
+	if got := f.updated[len(f.updated)-1]; !reflect.DeepEqual(got, want[0]) {
+		t.Fatalf("stored %+v, want %+v", got, want[0])
+	}
 	check(t, send(h, http.MethodPut, "/v2/projects/other/settings", testOwner, editBody), http.StatusNotFound,
 		`{"error":"project has no settings"}`+"\n")
 }

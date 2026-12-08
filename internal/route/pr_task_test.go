@@ -101,7 +101,5 @@ func TestReviewRunsWaitForTheLinkedTask(t *testing.T) {
 	fd := family(t, r.Decide(prEvent(t, o), route.State{PullRequest: openPR()}, replay.Ledger{}))
 	expectFamily(t, fd, run.PRReview, route.Retry, route.ReasonStateUnavailable)
 	skipped := family(t, r.Decide(prEvent(t, o), route.State{PullRequest: openPR("kelos:no-review")}, replay.Ledger{}))
-	if skipped.Outcome == route.Retry {
-		t.Errorf("skipped review %s/%s, want no wait for the linked task", skipped.Outcome, skipped.Reason)
-	}
+	expectFamily(t, skipped, run.PRReview, route.Ignore, route.ReasonNoReviewLabel)
 }

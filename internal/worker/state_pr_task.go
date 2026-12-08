@@ -4,10 +4,8 @@ import (
 	"context"
 	"errors"
 	"log/slog"
-	"slices"
 
 	"github.com/sperano/gordon/internal/event"
-	"github.com/sperano/gordon/internal/profile"
 	"github.com/sperano/gordon/internal/route"
 	"github.com/sperano/gordon/internal/store"
 	"github.com/sperano/gordon/internal/upstream"
@@ -62,7 +60,7 @@ func (s StateReader) linkedTask(ctx context.Context, pr event.PullRequest, id in
 		return store.LinkedTask{}, false, errNoLinkedTasks
 	}
 	lt, err = s.Linked.LinkedTask(ctx, id, project)
-	if err != nil || lt.Project == "" || s.servesRepository(lt.Project, pr.Repository) {
+	if err != nil || lt.Project == "" || s.Config.ServesRepository(lt.Project, pr.Repository) {
 		return lt, false, err
 	}
 	s.logger().Warn("linked task belongs to a project of another repository: ignored", "repository", pr.Repository,
@@ -76,13 +74,4 @@ func (s StateReader) logger() *slog.Logger {
 		return slog.New(slog.DiscardHandler)
 	}
 	return s.Log
-}
-
-// servesRepository reports whether the routing project named project
-// opens its pull requests in repository: the projects sharing a
-// repository share its pull requests.
-func (s StateReader) servesRepository(project, repository string) bool {
-	return slices.ContainsFunc(s.Config.Projects, func(p profile.Project) bool {
-		return p.Name == project && p.Repository == repository
-	})
 }
