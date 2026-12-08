@@ -50,6 +50,92 @@ func TestCommandOutcomeRefusals(t *testing.T) {
 	}
 }
 
+// TestCommandOutcomeFromItsRow: a command the transcript holds nothing
+// of (on a task no configured project holds, dead-lettered) is answered
+// by its stored row.
+func TestCommandOutcomeFromItsRow(t *testing.T) {
+	const key = "command/task/1001/web-k"
+	cases := map[string]struct {
+		status *store.CommandStatus
+		want   string
+	}{
+		"not stored":    {nil, `{"state":"WAITING","unchanged":false,"reason":null}`},
+		"pending":       {&store.CommandStatus{State: store.InboxPending}, `{"state":"WAITING","unchanged":false,"reason":null}`},
+		"decided":       {&store.CommandStatus{State: store.InboxDone}, `{"state":"RECORDED","unchanged":false,"reason":null}`},
+		"refused":       {&store.CommandStatus{State: store.InboxDone, Note: "refused project-not-configured"}, `{"state":"REFUSED","unchanged":false,"reason":"project-not-configured"}`},
+		"unchanged":     {&store.CommandStatus{State: store.InboxDone, Note: "unchanged task-done"}, `{"state":"REFUSED","unchanged":true,"reason":"task-done"}`},
+		"dead-lettered": {&store.CommandStatus{State: store.InboxFailed, Note: "state-unavailable: down"}, `{"state":"FAILED","unchanged":false,"reason":"state-unavailable: down"}`},
+		"no reason":     {&store.CommandStatus{State: store.InboxFailed}, `{"state":"FAILED","unchanged":false,"reason":"dead-lettered"}`},
+	}
+	for name, c := range cases {
+		t.Run(name, func(t *testing.T) {
+			s := commandStore()
+			if c.status != nil {
+				s.Statuses = map[string]store.CommandStatus{key: *c.status}
+			}
+			wantData(t, run(t, s, `{ commandOutcome(id: 1, key: "k") { state unchanged reason } }`), `{"commandOutcome":`+c.want+`}`)
+		})
+	}
+}
+
+// TestCommandOutcomePrefersTheTranscript: an entry answers before the
+// row is read.
+func TestCommandOutcomePrefersTheTranscript(t *testing.T) {
+	const key = "command/task/1001/web-k"
+	s := commandStore()
+	s.Entries = map[int64][]store.TranscriptRecord{1: {{ID: 1, Kind: store.KindCommand, Key: key}}}
+	s.Statuses = map[string]store.CommandStatus{key: {State: store.InboxDone, Note: "refused x"}}
+	wantData(t, run(t, s, `{ commandOutcome(id: 1, key: "k") { state } }`), `{"commandOutcome":{"state":"RECORDED"}}`)
+	if s.Reads["CommandStatus"] != 0 {
+		t.Errorf("row read %d times, want none", s.Reads["CommandStatus"])
+	}
+	s.Entries = nil
+	s.Fail = map[string]error{"CommandStatus": errors.New("down")}
+	if a := run(t, s, `{ commandOutcome(id: 1, key: "k") { state } }`); len(a.Errors) != 1 {
+		t.Fatalf("errors %q, want the row read's failure", a.messages())
+	}
+}
+
+// TestCreateTaskOutcome: a createTask waits until its task is created,
+// or says why it was not.
+func TestCreateTaskOutcome(t *testing.T) {
+	const key = "command/project/gordon/web-k"
+	cases := map[string]struct {
+		status *store.CommandStatus
+		want   string
+	}{
+		"not stored":    {nil, `{"state":"WAITING","unchanged":false,"reason":null}`},
+		"pending":       {&store.CommandStatus{State: store.InboxPending}, `{"state":"WAITING","unchanged":false,"reason":null}`},
+		"being created": {&store.CommandStatus{State: store.InboxDone}, `{"state":"WAITING","unchanged":false,"reason":null}`},
+		"created":       {&store.CommandStatus{State: store.InboxDone, Note: store.NoteCreated}, `{"state":"RECORDED","unchanged":false,"reason":null}`},
+		"refused":       {&store.CommandStatus{State: store.InboxDone, Note: "refused unknown-agent"}, `{"state":"REFUSED","unchanged":false,"reason":"unknown-agent"}`},
+		"not created":   {&store.CommandStatus{State: store.InboxDone, Note: "failed no Vikunja user"}, `{"state":"FAILED","unchanged":false,"reason":"no Vikunja user"}`},
+		"failed bare":   {&store.CommandStatus{State: store.InboxDone, Note: store.NoteFailed}, `{"state":"FAILED","unchanged":false,"reason":"dead-lettered"}`},
+		"dead-lettered": {&store.CommandStatus{State: store.InboxFailed, Note: "store-unavailable: x"}, `{"state":"FAILED","unchanged":false,"reason":"store-unavailable: x"}`},
+	}
+	for name, c := range cases {
+		t.Run(name, func(t *testing.T) {
+			s := settingsStore()
+			if c.status != nil {
+				s.Statuses = map[string]store.CommandStatus{key: *c.status}
+			}
+			wantData(t, run(t, s, `{ createTaskOutcome(project: "gordon", key: "k") { state unchanged reason } }`),
+				`{"createTaskOutcome":`+c.want+`}`)
+		})
+	}
+}
+
+func TestCreateTaskOutcomeRefusals(t *testing.T) {
+	wantError(t, run(t, settingsStore(), `{ createTaskOutcome(project: "nowhere", key: "k") { state } }`), "no such project", `null`)
+	wantError(t, run(t, settingsStore(), `{ createTaskOutcome(project: "gordon", key: "a b") { state } }`),
+		"key must be 1 to 124 characters of A-Z a-z 0-9 . _ : ~ -", `null`)
+	s := settingsStore()
+	s.Fail = map[string]error{"CommandStatus": errors.New("down")}
+	if a := run(t, s, `{ createTaskOutcome(project: "gordon", key: "k") { state } }`); len(a.Errors) != 1 {
+		t.Fatalf("errors %q, want the read's failure", a.messages())
+	}
+}
+
 // branchStore is settingsStore with entry 31 in task 1's thread and
 // entry 32 in task 2's.
 func branchStore() *graphtest.Store {

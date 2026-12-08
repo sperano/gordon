@@ -55,7 +55,7 @@ type CommandOutcome struct {
 	State CommandState `json:"state"`
 	// For REFUSED: the task was already as the command asked, so it changed nothing.
 	Unchanged bool `json:"unchanged"`
-	// For REFUSED: the decision's reason (relation-cycle, relation-set, task-done, ...); null otherwise.
+	// For REFUSED: the decision's reason (relation-cycle, relation-set, task-done, ...); for FAILED: why it failed; null otherwise.
 	Reason *string `json:"reason,omitempty"`
 }
 
@@ -403,17 +403,20 @@ const (
 	CommandStateRecorded CommandState = "RECORDED"
 	// Decided, and it did nothing: reason says why.
 	CommandStateRefused CommandState = "REFUSED"
+	// Never carried out: Gordon gave up on it after its last attempt; reason says why.
+	CommandStateFailed CommandState = "FAILED"
 )
 
 var AllCommandState = []CommandState{
 	CommandStateWaiting,
 	CommandStateRecorded,
 	CommandStateRefused,
+	CommandStateFailed,
 }
 
 func (e CommandState) IsValid() bool {
 	switch e {
-	case CommandStateWaiting, CommandStateRecorded, CommandStateRefused:
+	case CommandStateWaiting, CommandStateRecorded, CommandStateRefused, CommandStateFailed:
 		return true
 	}
 	return false
