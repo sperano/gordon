@@ -4,6 +4,7 @@ import (
 	"fmt"
 	"regexp"
 	"slices"
+	"strconv"
 	"strings"
 
 	"github.com/sperano/gordon/internal/event"
@@ -16,12 +17,19 @@ const (
 	chainStoppedMark = "THE CHAIN STOPS HERE"
 	chainNoAgentMark = "THIS CHAIN HAS NO AGENT"
 	chainDoneMark    = "CHAIN COMPLETE"
+	// chainCycleMark is Gordon's own (subtask_chain.py had no cycle
+	// notice: its chain waited on a cycle forever).
+	chainCycleMark = "THE CHAIN IS STUCK IN A CYCLE"
 )
+
+// chainParallelSentence ends a parallel chain's started notice in place
+// of the one-at-a-time sentence.
+const chainParallelSentence = "SUBTASKS NO BLOCKED-BY RELATION HOLDS BACK RUN SIDE BY SIDE, AS MANY AS THE PROJECT'S SLOTS ALLOW."
 
 // chainPhrases maps each chain notice kind to its opening phrase.
 var chainPhrases = map[string]string{
 	ChainStarted: chainStartedMark, ChainWaiting: chainWaitingMark, ChainStopped: chainStoppedMark,
-	ChainNoAgent: chainNoAgentMark, ChainDone: chainDoneMark,
+	ChainNoAgent: chainNoAgentMark, ChainDone: chainDoneMark, ChainCycle: chainCycleMark,
 }
 
 // IsChain reports whether text is the chain notice of kind: by its legacy
@@ -61,6 +69,30 @@ func (c Chain) StartedText(t event.Task, agent string, nested bool) string {
 	}
 	return fmt.Sprintf("<p>%s: %s. %s ONE CASE AT A TIME. THE NEXT ONE STARTS WHEN THIS ONE IS DONE.</p>",
 		chainStartedMark, c.TaskLink(t), who)
+}
+
+// ParallelStartedText is the started notice of a parallel chain's
+// subtask: its opener is StartedText's, so ChainStartedFor finds it, and
+// it says the subtasks run side by side instead of one at a time.
+func (c Chain) ParallelStartedText(t event.Task, agent string, nested bool) string {
+	who := fmt.Sprintf("AGENT %s TAKES IT FROM %s.", code(agent), code(c.StartBucket))
+	if nested {
+		who = fmt.Sprintf("IT HAS SUBTASKS OF ITS OWN, SO IT RUNS AS A CHAIN TOO: AGENT %s TAKES THEM FROM %s.",
+			code(agent), code(c.StartBucket))
+	}
+	return fmt.Sprintf("<p>%s: %s. %s %s</p>", chainStartedMark, c.TaskLink(t), who, chainParallelSentence)
+}
+
+// CycleText is the notice of a chain's subtasks blocking each other in a
+// cycle: none of them can start until the owner removes one of their
+// blocked-by relations.
+func (c Chain) CycleText(members []event.Task) string {
+	links := make([]string, len(members))
+	for i, t := range members {
+		links[i] = c.TaskLink(t)
+	}
+	return fmt.Sprintf("<p>%s: %s. EACH OF THEM WAITS FOR ANOTHER, SO NONE CAN START. REMOVE ONE OF THEIR "+
+		"BLOCKED-BY RELATIONS AND THE CHAIN MOVES ON.</p>", chainCycleMark, strings.Join(links, ", "))
 }
 
 // WaitingText is subtask_chain.waiting_comment.
@@ -192,4 +224,28 @@ func codes(items []string) string {
 		out[i] = code(s)
 	}
 	return strings.Join(out, ", ")
+}
+
+// CycleDetail is a chain-cycle notice's detail: its members' ids, sorted,
+// joined by "-", so one cycle is noticed once whichever decision sees it.
+func CycleDetail(members []int64) string {
+	sorted := slices.Sorted(slices.Values(members))
+	parts := make([]string, len(sorted))
+	for i, id := range sorted {
+		parts[i] = strconv.FormatInt(id, 10)
+	}
+	return strings.Join(parts, "-")
+}
+
+// ParseCycleDetail is the members a chain-cycle notice's detail names.
+func ParseCycleDetail(detail string) ([]int64, error) {
+	var out []int64
+	for _, p := range strings.Split(detail, "-") {
+		id, err := strconv.ParseInt(p, 10, 64)
+		if err != nil || id <= 0 {
+			return nil, fmt.Errorf("chain-cycle detail %q: not positive task ids", detail)
+		}
+		out = append(out, id)
+	}
+	return out, nil
 }

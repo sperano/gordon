@@ -58,7 +58,8 @@ func serveWeb(ctx context.Context, cfg config.Web, files fs.FS, s graph.Store, l
 	admin := &Admin{Check: h.Built, Metrics: metrics.New()}
 	public := &http.Server{ReadHeaderTimeout: readHeaderTimeout, ReadTimeout: webReadTimeout,
 		WriteTimeout: webWriteTimeout, IdleTimeout: idleTimeout, MaxHeaderBytes: maxHeaderBytes}
-	public.Handler = webMux(h, webAPI(public, s, webapi.Config{Owner: cfg.Owner, Projects: cfg.Projects, Log: log}))
+	public.Handler = webMux(h, webAPI(public, s, webapi.Config{Owner: cfg.Owner, Projects: cfg.Projects,
+		ParallelProjects: cfg.ParallelProjects, FanOutProjects: cfg.FanOutProjects, Log: log}))
 	g := newGroup(ctx)
 	if err := start(g, log, ServerAdmin, cfg.AdminAddr, adminServer(admin.Handler()), cfg.ShutdownGrace, onListen); err != nil {
 		g.cancel()

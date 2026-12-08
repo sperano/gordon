@@ -45,7 +45,13 @@ type Config struct {
 	Store    graph.Store
 	Owner    string
 	Projects []string
-	Log      *slog.Logger
+	// ParallelProjects are the names of the projects whose chains run
+	// their subtasks in parallel.
+	ParallelProjects []string
+	// FanOutProjects are the names of the projects with at least two ask
+	// Sessions: the only ones a fan-out may ask.
+	FanOutProjects []string
+	Log            *slog.Logger
 }
 
 // API serves the web app's API.

@@ -10,8 +10,8 @@ first argument. Nothing here is deployed by this repository.
 |---|---|---|---|---|
 | `gordon migrate` | Job or init container, before each rollout | schema owner (DDL) | owner URL | none |
 | `gordon receiver` | Deployment behind the webhook ingress | receiver: `INSERT` on `inbox`, `SELECT (id, delivery_key)` on `inbox`, `SELECT` on `schema_migrations` and `schema_migrations_v2`, `SELECT` and `UPDATE` of a project's defaults and `updated_by` (never `project` or `created_at`) on `project_settings`, `SELECT` of `id`, `vikunja_id` and the status fields (`project`, `title`, `status`, `mode`, `agent`, `effort`, `flag_local`, `flag_manual_steps`) on `tasks` (the `/v2/` transcript, status and commands) and `SELECT` on `transcript_entries` (the `/v2/` transcript); a `/v2/` command is an `inbox` row of source `command` | receiver URL, webhook keys, the routing file (the `/v2/` owner and settings checks) | none (no ServiceAccount token: `automountServiceAccountToken: false`) |
-| `gordon worker` | Deployment, no ingress (the agent MCP listener, when on, is reached in-cluster) | worker: `SELECT, INSERT` on `decisions`, `requests`, `runs`, `actions`, `run_completions`, `doing_entries`, `tasks`, `task_relations`, `project_settings` (the seed; never updated), `task_pull_requests` and `transcript_entries` (never updated: the transcript triggers on `runs`, `tasks` and `task_relations` insert as the worker too), `notice_posts`, and `UPDATE` of their mutable columns only (a request's outcome and `executed`, a run's state, rerun fields, built Task and observed Task (`task_exists`, `task_uid`, `phase`, `observed_at`), an action's queue columns, a task's Doing state (`entry`, `in_doing`, `updated_at`), a task row's fields (never `id`, `vikunja_id` or `created_at`), a notice record's comment and attempt (never its `key` or `target`); nothing on `decisions` and `run_completions`; `internal/store/grants.go` lists the exact columns); on `inbox` `SELECT`, `UPDATE` of its queue columns and `body`, and `INSERT` of its own synthetic deliveries (requeues, the GitHub reconciliations, its own start commands and agent commands: `source, delivery_key, request_key, kind, scope, headers, body`, never `body_digest`; and the agent commands its MCP server accepts; a row policy refuses any row but `source` `vikunja`, `github` or `command` with the `X-Gordon-Synthetic` header, or `command` with the `X-Gordon-Agent-Command` header); `SELECT, INSERT, DELETE` on `run_streams`, `run_attempts` and `run_events` (the run events: "Run events") with `UPDATE` of a stream's position, state, counts and lease and of an attempt's `body` only (never a stream's `task_uid`, `run_name`, `vikunja_id` or `created_at`, nor an event); `SELECT, INSERT, DELETE` on `agent_sessions` with `UPDATE` of a session's file (`session_id`, `body`, `bytes`, `sha256`, `updated_at`) only (never its `task_uid`, `vikunja_id`, `run_name` or `created_at`; "Agent session store"); `DELETE` on `task_relations` (a relation removed in Vikunja) and `post_merge_steps` (declared steps a new declaration replaces) only, no DDL; a role distinct from the receiver's (`migrate` refuses one role for both) | worker URL, Vikunja read and write tokens, the GitHub App's keys, the ntfy token, the MCP signing key | `get`, `list`, `create` and `delete` (drag-cancel, superseded reviews) on `kelos.dev` `tasks` in `kelos-agents`; once a project has an `ask_session` (see "Ask lane"), also `get` and `patch` on `kelos.dev` `sessions` and `get` and `create` on `pods/exec` there; with `GORDON_RUN_EVENTS=on` (see "Run events"), also `get` on `batch` `jobs`, `get` and `list` on `pods` and `get` on `pods/log` there; nothing else (no Secrets, no other pod access) |
-| `gordon web` | Deployment behind the owner's ingress and its forward auth (the API answers only the owner the forward auth names; see "Web API") | web (only with `GORDON_DATABASE_URL_FILE`): `SELECT` on `schema_migrations` and `schema_migrations_v2`, `tasks`, `task_relations`, `task_pull_requests`, `transcript_entries`, `run_streams`, `run_attempts` and `run_events`, and `SELECT` of `name`, `family`, `identity`, `state`, `phase`, `generation`, `created_at` and `updated_at` on `runs`; `INSERT` of `source`, `delivery_key`, `request_key`, `kind`, `scope`, `headers` and `body` on `inbox` and `SELECT` of its `id`, a row policy admitting only the web app's commands, the owner's commands and `create-task`, never an agent's (see "Web API"); nothing else (no stored body, no other write); a role distinct from the receiver's and the worker's | its database URL, when the API is on | none (`automountServiceAccountToken: false`) |
+| `gordon worker` | Deployment, no ingress (the agent MCP listener, when on, is reached in-cluster) | worker: `SELECT, INSERT` on `decisions`, `requests`, `runs`, `actions`, `run_completions`, `doing_entries`, `tasks`, `task_relations`, `project_settings` (the seed; never updated), `task_pull_requests` and `transcript_entries` (never updated: the transcript triggers on `runs`, `tasks` and `task_relations` insert as the worker too), `notice_posts`, `pull_request_files` (an agent pull request's state and changed files; every column but its key updated), and `UPDATE` of their mutable columns only (a request's outcome and `executed`, a run's state, rerun fields, built Task and observed Task (`task_exists`, `task_uid`, `phase`, `observed_at`), an action's queue columns, a task's Doing state (`entry`, `in_doing`, `updated_at`), a task row's fields (never `id`, `vikunja_id` or `created_at`), a notice record's comment and attempt (never its `key` or `target`); nothing on `decisions` and `run_completions`; `internal/store/grants.go` lists the exact columns); on `inbox` `SELECT`, `UPDATE` of its queue columns and `body`, and `INSERT` of its own synthetic deliveries (requeues, the GitHub reconciliations, its own start commands and agent commands: `source, delivery_key, request_key, kind, scope, headers, body`, never `body_digest`; and the agent commands its MCP server accepts; a row policy refuses any row but `source` `vikunja`, `github` or `command` with the `X-Gordon-Synthetic` header, or `command` with the `X-Gordon-Agent-Command` header); `SELECT, INSERT, DELETE` on `run_streams`, `run_attempts` and `run_events` (the run events: "Run events") with `UPDATE` of a stream's position, state, counts and lease and of an attempt's `body` only (never a stream's `task_uid`, `run_name`, `vikunja_id` or `created_at`, nor an event); `SELECT, INSERT, DELETE` on `agent_sessions` with `UPDATE` of a session's file (`session_id`, `body`, `bytes`, `sha256`, `updated_at`) only (never its `task_uid`, `vikunja_id`, `run_name` or `created_at`; "Agent session store"); `DELETE` on `task_relations` (a relation removed in Vikunja) and `post_merge_steps` (declared steps a new declaration replaces) only, no DDL; a role distinct from the receiver's (`migrate` refuses one role for both) | worker URL, Vikunja read and write tokens, the GitHub App's keys, the ntfy token, the MCP signing key | `get`, `list`, `create` and `delete` (drag-cancel, superseded reviews) on `kelos.dev` `tasks` in `kelos-agents`; once a project has an `ask_session` (see "Ask lane"), also `get` and `patch` on `kelos.dev` `sessions` and `get` and `create` on `pods/exec` there; with `GORDON_RUN_EVENTS=on` (see "Run events"), also `get` on `batch` `jobs`, `get` and `list` on `pods` and `get` on `pods/log` there; nothing else (no Secrets, no other pod access) |
+| `gordon web` | Deployment behind the owner's ingress and its forward auth (the API answers only the owner the forward auth names; see "Web API") | web (only with `GORDON_DATABASE_URL_FILE`): `SELECT` on `schema_migrations` and `schema_migrations_v2`, `tasks`, `task_relations`, `task_pull_requests`, `pull_request_files`, `transcript_entries`, `run_streams`, `run_attempts` and `run_events`, and `SELECT` of `name`, `family`, `identity`, `state`, `phase`, `generation`, `created_at` and `updated_at` on `runs`; `INSERT` of `source`, `delivery_key`, `request_key`, `kind`, `scope`, `headers` and `body` on `inbox` and `SELECT` of its `id`, a row policy admitting only the web app's commands, the owner's commands and `create-task`, never an agent's (see "Web API"); nothing else (no stored body, no other write); a role distinct from the receiver's and the worker's | its database URL, when the API is on | none (`automountServiceAccountToken: false`) |
 
 `gordon migrate` grants the receiver, worker and web roles (`GORDON_RECEIVER_ROLE`,
 `GORDON_WORKER_ROLE`, `GORDON_WEB_ROLE`) at every run, revoking first every right a role holds on Gordon's tables, so a role moved
@@ -581,6 +581,34 @@ at start (`ignoring removed routing fields`).
   top-level chain's row goes to `review` for the owner to close. Changes
   of a subtask requeue its parents (at most two levels: a relation cycle
   cannot loop).
+  The chain is a scheduler over the subtasks' blocked-by graph: each
+  decision plans every subtask as a node (finished: done in Vikunja, a
+  discuss subtask too; in flight; held: stopped by the owner or
+  `no-agent`; blocked, with the open tasks it waits on, inside the graph
+  or not; on a cycle; or startable) and records the plan as the family's
+  `schedule`, in subtask index then id order. A project's
+  `parallel_subtasks` (routing configuration, default `false`) chooses
+  the mode: `false` keeps the rules above, one subtask at a time; `true`
+  starts every startable subtask at once (a blocked-by edge is the only
+  thing that orders them), posts one stopped notice per held subtask, and
+  its started notices say the subtasks run side by side. A blocked-by
+  cycle among the open subtasks (or a subtask both blocking and blocked by
+  one outside task) that no subtask in flight will break gets one
+  `chain-cycle` notice naming its members, and the parent goes
+  `waiting_on_you` once nothing else can start. When the decision is
+  recorded, under a per-project advisory lock, a subtask whose start
+  command is still pending or whose run is not finished is in flight and
+  not started again, whichever decision asks; and a parallel chain starts
+  no more subtasks than the project's `concurrency_slots` leave free
+  (Project settings: its runs not finished plus the chain start commands
+  not decided yet; 0 is unbounded), the rest recorded `waiting_slot`.
+  When the observer records a run of a parallel project finished (or its
+  Task gone), it requeues that project's parents under way that have a
+  subtask in the backlog, keyed by the run's generation; the reconciler's
+  slot-wake pass does the same once per `GORDON_RECONCILE_INTERVAL` for
+  every parallel project with a free slot, the backstop for a lost
+  wake-up, a vanished Task or slots raised. A sequential chain ignores
+  the slots, as before.
 - **Failures** (`vikunja-failure`): a Gordon run whose Task Failed gets the
   failed notice (the Task's status message; the worker reads no pod log)
   and `agent-error`. Any run's end leaves its task `waiting_on_you`
@@ -800,6 +828,22 @@ repository, a repository without an entry is refused; `cubic_repos`,
   the task once per head, quoting GitHub's answer, and the next scan
   tries again; a rate limit or 5xx is retried; an ambiguous merge is
   recovered by reading the PR.
+- **Sibling pull requests** (migration `0012_pull_request_files`): each
+  agent pull request Gordon reads is recorded with its state and, from a
+  read with files (opened, synchronize, ready for review, readiness), its
+  changed files. When two open pull requests of subtasks of the same
+  parent change a common file, the parent gets one SIBLING PULL REQUESTS
+  OVERLAP notice per pair, and the later one's merge when green waits
+  (MERGE WHEN GREEN WAITS on its task, once per head) until the earlier
+  one is merged or closed, or its task is done, won't do or back in the
+  backlog. Earlier is the scheduler's order: blocked-by among the
+  siblings, then position, then id; a cycle is cut in position order, so
+  the first one never waits. Only Gordon's merge waits: labels, the ready
+  notice and a merge by hand are unchanged. A merged or closed pull
+  request queues a readiness decision of its siblings' open ones, and a
+  readiness read re-reads an overlapping sibling still recorded open, so
+  a missed event never holds a merge for good. The web app marks the
+  subtasks whose pull requests overlap (`ScheduleNode.overlapsWith`).
 
 ### What the GitHub families need
 
@@ -909,8 +953,10 @@ changes; a project removed from the configuration keeps its row. A task
 row the task sync creates after its project's row exists takes the default
 agent and effort when Vikunja gives it none (no assignee; Vikunja has no
 effort); later passes keep a row's agent or effort when Vikunja has none.
-The mode, reviewers and slots are stored only: routing, the review family
-and the limits still read the configuration.
+The mode and reviewers are stored only: routing, the review family and
+the limits still read the configuration. The slots cap the parallel
+chains of the project (`parallel_subtasks`, Chains above) and nothing
+else: a sequential chain and every other run go by the variant limits.
 
 `GET /v2/projects/{name}/settings` reads a project's row, `PUT` replaces it
 with a JSON object of `default_agent`, `default_mode`, `default_effort`,
@@ -1112,8 +1158,12 @@ server do not change.
   and `parents`: each of those tasks' parent, the lowest id when it has
   several),
   `taskGraph(id)` (a task, its subtasks, the blocked-by edges between
-  them, and `lastMessages`: each subtask's newest owner message, agent
-  reply or comment) and `projects`. Ids are Gordon's, as strings; `vikunjaId` is the
+  them, `lastMessages`: each subtask's newest owner message, agent
+  reply or comment, and `schedule`: from the ledger, whether the
+  project's chains run side by side, its `slots` (concurrency slots and
+  its runs not finished) and each subtask's state, finished, in flight,
+  blocked by a sibling, on a cycle or ready, with the siblings it waits
+  on) and `projects`. Ids are Gordon's, as strings; `vikunjaId` is the
   Vikunja id. An unknown task is `null`. A database failure answers the
   error `database unavailable` (logged with its cause, which the answer
   never carries); a bad id or limit, an empty `board` project (`null`
@@ -1195,6 +1245,7 @@ action belongs to, if any, does the rest from the update it causes
 | `run-steps` | the next post-merge step's runner Task (the first, or a failed one again as its next attempt) | the post-merge steps family runs the rest (see "Post-merge steps") |
 | `retract` | the task's queued messages taken back: each follow-up still waiting for its Task (only the one answering the Vikunja comment `comment`, when given) finished under the admission lock, its submission cancelled; one whose Task was created meanwhile is left running. When the retraction leaves no run of the task answering it (none unfinished, and no finished run whose Task Kelos still runs), the row goes from `running` to `waiting_on_you`, decided after the admission lock is released, on the task's locked row; refused with `nothing-queued` when nothing is queued | — |
 | `ask` | the owner's `text` posted to the project's warm Session (see "Ask lane"); refused with `ask-lane-off` when the project has no `ask_session` | the Session's reply joins the transcript when its turn ends |
+| `fan-out` | the owner's `text` posted to every ask Session of the project side by side: its `ask_session` and each `fan_out_sessions` entry (see "Ask lane"), one `ask-session` action each; refused with `fan-out-off` when the project has fewer than two (the web app's `sendMessage(mode: FAN_OUT)` refuses it before storing it) | each Session's reply joins the transcript under its agent when its turn ends |
 | `comment` (agents only) | the agent's reply posted by `vikunja_service_user` (see "Agent MCP server") | — |
 | `create-subtask` (agents only) | a task created in the task's project, then related as its subtask | the task sync adds its row |
 | `create-task` (web app only) | a task created by `vikunja_service_user` in the named project, titled and described as asked, its description ending in its mark (`gordon:task=<Vikunja project id>/<key>`, by which a retry finds it instead of creating another); refused with `project-not-configured` for a project the routing file does not name. A command on a project, not a task: inbox kind `command/project`, delivery `command/project/<project>/<key>`, no project scope | the task sync adds its row |
@@ -1209,7 +1260,7 @@ ops, aws-apply or ansible-apply start only starts on its owner's own
 move), `no-live-agent`, `pr-open`,
 `no-open-pull-request`, `pull-request-closed`, `draft`,
 `auto-merge-not-configured`, `post-merge-steps-off`, `no-pending-steps`,
-`waiting-for-argocd`, `nothing-queued`, `ask-lane-off`, and the duplicates `run-active`, `run-exists`,
+`waiting-for-argocd`, `nothing-queued`, `ask-lane-off`, `fan-out-off`, and the duplicates `run-active`, `run-exists`,
 `auto-merge-set`, `relation-set` and `flag-set`. A start that dispatched is the
 decision's `dispatch`, one waiting for its blockers `act` with reason
 `blocked`; a cancel that dropped a waiting start is `act` with reason
@@ -1402,6 +1453,28 @@ Workspace, PVC, idle policy) is deployed with Kelos, not by Gordon: its
 it should set no `deleteAfterSeconds` (a deleted Session is not
 recreated: its asks are retried and then dead-lettered, `session <name>
 not found`).
+
+A `fan-out` asks the same text of several agents at once. It needs one
+warm Session per agent: the project's `ask_session` and further ones in
+`fan_out_sessions`, each its own Session on its own variant (at most 4
+Sessions in all, `profile.MaxFanOutSessions`; a repeated name or variant,
+or `fan_out_sessions` without `ask_session`, is refused at start):
+
+```json
+{"name": "gordon", "ask_session": {"name": "ask-gordon", "variant": "claude-opus"},
+ "fan_out_sessions": [{"name": "ask-gordon-gpt", "variant": "gpt-sol"}]}
+```
+
+Each fan-out Session is deployed with Kelos like the ask session (its
+own `kelos.dev` Session in `kelos-agents`, worker on that variant's
+agent image and credentials, Workspace, PVC, idle policy); Gordon needs
+no other permission. An `ask` still goes to `ask_session` alone, and a
+project without `fan_out_sessions` refuses fan-outs, so a configuration
+without them is unchanged. Each Session's ask is its own action (target
+`kelos-session/kelos-agents/<session>`, the same value), under its own
+Session's lock, and its reply its own transcript entry (key
+`ask/<session>/<value>`, author the Session's variant). The asks go to
+the Sessions, never to the task's agent run.
 
 The ask is an `ask-session` action on target
 `kelos-session/kelos-agents/<session>` (its own provider limit, so it

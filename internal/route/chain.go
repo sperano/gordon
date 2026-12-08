@@ -1,7 +1,6 @@
 package route
 
 import (
-	"cmp"
 	"slices"
 
 	"github.com/sperano/gordon/internal/action"
@@ -11,8 +10,10 @@ import (
 	"github.com/sperano/gordon/internal/run"
 )
 
-// chain runs the subtasks of a task carrying the chain label one at a
-// time, in index order (subtask_chain.advance), from the parent's row
+// chain schedules the subtasks of a task carrying the chain label
+// (chainStep): one at a time in index order (subtask_chain.advance), or,
+// in a project with parallel subtasks, every subtask its blocked-by edges
+// let start, as the project's slots allow; from the parent's row
 // status, its fresh state, its fresh subtasks and its comments. A chain
 // steps while its row says it is under way (chainActiveStatuses): a start
 // command or its card entering Doing (a drag is a start) starts it, a
@@ -52,7 +53,7 @@ func (r Router) chain(proj profile.Project, st State, led Ledger, mv move) (Fami
 			fd.Actions = append(fd.Actions, action.Notice(action.VikunjaTask(parent.ID), notice.ChainNoAgent, ""))
 			return fd, true
 		}
-		r.chainStep(&fd, parent, agent, st, led, started)
+		r.chainStep(&fd, proj, parent, agent, st, led, started)
 	}
 	return fd, true
 }
@@ -78,43 +79,6 @@ func (r Router) pause(fd *FamilyDecision, status string) {
 // (chainStatus): stepping through its subtasks, held for the owner, or
 // waiting for the tasks blocking it.
 var chainActiveStatuses = []string{StatusQueued, StatusRunning, StatusWaitingOnYou}
-
-// chainStep waits, starts the next subtask, or finishes (run_chain). A
-// chain just started acts even when it only waits (its row goes running,
-// or queued while every open subtask is blocked), so its next decisions
-// step it; one with no subtasks is not started.
-func (r Router) chainStep(fd *FamilyDecision, parent event.Task, agent string, st State, led Ledger, started bool) {
-	subs := slices.SortedFunc(slices.Values(st.Subtasks), func(a, b event.Task) int {
-		return cmp.Or(cmp.Compare(a.Index, b.Index), cmp.Compare(a.ID, b.ID))
-	})
-	pending := slices.DeleteFunc(slices.Clone(subs), func(t event.Task) bool { return t.Done })
-	fd.Outcome = Act
-	switch {
-	case len(subs) == 0:
-		fd.Reason = ReasonChainNoTasks
-	case len(pending) == 0:
-		fd.Reason = ReasonChainComplete
-		r.complete(fd, parent, st)
-	case slices.ContainsFunc(pending, func(t event.Task) bool { return r.inFlight(t, led) }):
-		fd.Reason = ReasonChainWaiting
-	default:
-		if i := slices.IndexFunc(pending, r.startedBy(st.Comments)); i >= 0 {
-			// Before the blocker filter: a stopped subtask holds the chain
-			// even while blocked, so the next one does not start past it.
-			fd.Actions = append(fd.Actions, action.Notice(action.VikunjaTask(parent.ID), notice.ChainStopped, itoa(pending[i].ID)))
-			break
-		}
-		ready := slices.DeleteFunc(pending, func(t event.Task) bool { return len(t.OpenBlockers()) > 0 })
-		if len(ready) == 0 {
-			fd.Reason = ReasonBlocked
-			break
-		}
-		r.next(fd, parent, ready[0], agent)
-	}
-	if len(fd.Actions) == 0 && len(fd.Starts) == 0 && (!started || fd.Reason == ReasonChainNoTasks) {
-		fd.Outcome = Ignore
-	}
-}
 
 // complete finishes a chain whose subtasks are all done. A nested chain
 // (a parent of its own carries the chain label) closes itself after its
@@ -167,12 +131,13 @@ func (r Router) startedBy(comments []event.TaskComment) func(event.Task) bool {
 // no-agent subtask. The subtask's own decision of that command sets it up
 // (the chain label when it has subtasks of its own, its agent, the
 // parent's auto-merge label), starts it and posts the chain-started
-// notice: cmdStart, then startRun or startChain.
-func (r Router) next(fd *FamilyDecision, parent, sub event.Task, agent string) {
+// notice: cmdStart, then startRun or startChain. It reports the start.
+func (r Router) next(fd *FamilyDecision, parent, sub event.Task, agent string) bool {
 	p := r.Config.Policy
 	if p.NoAgentLabel != "" && sub.HasLabel(p.NoAgentLabel) {
 		fd.Actions = append(fd.Actions, action.Notice(action.VikunjaTask(parent.ID), notice.ChainWaiting, itoa(sub.ID)))
-		return
+		return false
 	}
 	fd.Starts = append(fd.Starts, Start{TaskID: sub.ID, Agent: agent, Chain: parent.ID})
+	return true
 }

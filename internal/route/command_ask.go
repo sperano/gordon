@@ -47,6 +47,13 @@ func (r Router) cmdAsk(fd *FamilyDecision, proj profile.Project, c event.Command
 		refuse(fd, ReasonAskOff)
 		return
 	}
+	fd.Outcome, fd.Actions = Act, []action.Action{askAction(proj, c, t, *s)}
+}
+
+// askAction is the ask-session action posting the command's text to the
+// Session s: its target the Session, its value the task and the
+// command's key, so each Session's ask is a write of its own.
+func askAction(proj profile.Project, c event.Command, t event.Task, s profile.AskSession) action.Action {
 	spec := AskSpec{Task: t.ID, Project: proj.Name, Title: t.Title, Text: c.Text, Variant: s.Variant,
 		TurnTimeoutSeconds: int(s.TurnTimeout().Seconds())}
 	detail, err := json.Marshal(spec)
@@ -55,5 +62,33 @@ func (r Router) cmdAsk(fd *FamilyDecision, proj profile.Project, c event.Command
 	}
 	a := action.New(action.AskSession, action.KelosSession(KelosNamespace, s.Name), AskValue(t.ID, c.Key))
 	a.Detail = string(detail)
-	fd.Outcome, fd.Actions = Act, []action.Action{a}
+	return a
+}
+
+// ReasonFanOutOff refuses a fan-out on a task whose project has fewer
+// than two ask Sessions (an ask_session and a fan_out_sessions entry).
+const ReasonFanOutOff = "fan-out-off"
+
+// minFanOut is the fewest Sessions a fan-out asks: fewer is an ask.
+const minFanOut = 2
+
+// cmdFanOut posts the owner's message to every ask Session of the
+// project side by side: one ask-session action per Session, the ask
+// session's first, refused on a done task or a project with fewer than
+// two Sessions. The asks go to the Sessions, never to the task's own
+// agent run, so the task keeps its one responder.
+func (r Router) cmdFanOut(fd *FamilyDecision, proj profile.Project, c event.Command, t event.Task) {
+	sessions := proj.FanOut()
+	switch {
+	case t.Done:
+		refuse(fd, ReasonTaskDone)
+		return
+	case len(sessions) < minFanOut:
+		refuse(fd, ReasonFanOutOff)
+		return
+	}
+	fd.Outcome = Act
+	for _, s := range sessions {
+		fd.Actions = append(fd.Actions, askAction(proj, c, t, s))
+	}
 }

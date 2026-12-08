@@ -66,6 +66,13 @@ func TestTextsGolden(t *testing.T) {
 		"chain_done":           c.DoneText([]string{"https://github.com/o/r/pull/1", "https://github.com/o/r/pull/2?a=1&b=2"}, false),
 		"chain_done_none":      c.DoneText(nil, false),
 		"chain_done_closed":    c.DoneText([]string{"https://github.com/o/r/pull/1"}, true),
+		// Gordon's own: the parallel chain's started notice and the cycle.
+		"chain_started_parallel":        c.ParallelStartedText(sub, "claude-opus", false),
+		"chain_started_parallel_nested": c.ParallelStartedText(sub, "claude-opus", true),
+		"chain_cycle":                   c.CycleText([]event.Task{sub, {ID: 13, Title: "Other"}}),
+		// Sibling pull requests changing the same files.
+		"pr_overlap": c.OverlapText(event.Task{ID: 13, Index: 2, Title: "Other"}, sub),
+		"merge_held": c.HeldText("0123456789abcdef", event.Task{ID: 13, Index: 2, Title: "Other"}),
 	}
 	for key, got := range cases {
 		if w := want(t, l, key); got != w {
