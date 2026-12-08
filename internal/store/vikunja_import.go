@@ -15,7 +15,7 @@ import (
 // a task is imported whole or not at all and the sync never interleaves.
 
 // importSetting marks the import's transactions: the subtask link trigger
-// records no event for the relations it writes (migration v2 0012).
+// records no event for the relations it writes (migration v2 0013).
 const importSetting = "gordon.import"
 
 // ImportedTask is what the import writes of one Vikunja task.

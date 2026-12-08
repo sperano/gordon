@@ -1,6 +1,6 @@
 // Package webapi is the web app's API, served by the web mode beside the
 // app on the same origin: the GraphQL API (internal/graph: the reads and
-// the board's start and close commands) at PathGraphQL, one
+// the model-free commands) at PathGraphQL, one
 // server-sent event stream per task at PathTaskEvents and the imported
 // attachments' content at PathAttachment. It trusts the forward auth in front of the mode for
 // the caller's identity (OwnerHeader) and answers only the owner.
@@ -40,14 +40,22 @@ const (
 )
 
 // Config is the API's: the store it reads and the owner, the only user
-// it answers ("" answers nobody).
+// it answers ("" answers nobody), and the routing configuration's
+// project names, the projects a task may be created in.
 type Config struct {
 	Store graph.Store
 	// Attachments serves the imported attachments' content; nil answers
 	// every one not found.
 	Attachments Attachments
 	Owner       string
-	Log         *slog.Logger
+	Projects    []string
+	// ParallelProjects are the names of the projects whose chains run
+	// their subtasks in parallel.
+	ParallelProjects []string
+	// FanOutProjects are the names of the projects with at least two ask
+	// Sessions: the only ones a fan-out may ask.
+	FanOutProjects []string
+	Log            *slog.Logger
 }
 
 // API serves the web app's API.
@@ -68,7 +76,7 @@ func New(c Config) *API {
 	if c.Log == nil {
 		c.Log = slog.New(slog.DiscardHandler)
 	}
-	return &API{cfg: c, graphql: newGraphQL(c.Store, c.Log),
+	return &API{cfg: c, graphql: newGraphQL(c),
 		querySlots: make(chan struct{}, maxQueries), streamSlots: make(chan struct{}, maxStreams),
 		newTicker: realTicker, done: make(chan struct{})}
 }

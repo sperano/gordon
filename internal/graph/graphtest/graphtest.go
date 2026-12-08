@@ -27,6 +27,8 @@ type Store struct {
 	Streams   map[int64][]store.RunStreamView    // by Vikunja id, oldest first
 	Events    map[string][]store.StoredRunEvent  // by Task UID, in stream order
 	Usage     map[string][]store.AttemptUsage    // by Task UID, by attempt
+	Slots     map[string]store.SlotUse           // by project
+	PRFiles   map[int64][]string                 // open PRs' files, by Vikunja id
 	// Attachments are the imported attachments, by Gordon task id;
 	// Content their content, by attachment id.
 	Attachments map[int64][]store.StoredAttachment
@@ -313,6 +315,30 @@ func (s *Store) TaskRunStreams(_ context.Context, vikunjaID int64, limit int) ([
 
 // TaskUsage implements graph.Store: the limit last of Streams, the Usage
 // of those, and the count of all.
+func (s *Store) OpenPullRequestFiles(_ context.Context, ids []int64) (map[int64][]string, error) {
+	s.Lock()
+	defer s.Unlock()
+	if err := s.read("OpenPullRequestFiles"); err != nil {
+		return nil, err
+	}
+	out := map[int64][]string{}
+	for _, id := range ids {
+		if f, ok := s.PRFiles[id]; ok {
+			out[id] = f
+		}
+	}
+	return out, nil
+}
+
+func (s *Store) RunSlotUse(_ context.Context, project string) (store.SlotUse, error) {
+	s.Lock()
+	defer s.Unlock()
+	if err := s.read("RunSlotUse"); err != nil {
+		return store.SlotUse{}, err
+	}
+	return s.Slots[project], nil
+}
+
 func (s *Store) TaskUsage(_ context.Context, vikunjaID int64, limit int) (store.TaskUsageView, error) {
 	s.Lock()
 	defer s.Unlock()

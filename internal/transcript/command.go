@@ -1,6 +1,7 @@
 package transcript
 
 import (
+	"slices"
 	"strconv"
 	"strings"
 
@@ -12,9 +13,9 @@ import (
 
 // command is a /v2/ API command's entry (or Gordon's own start command's), on a task of a configured
 // project only (the fresh task's: the command names no project). A
-// one-word `/gordon` comment is its comment's entry instead. An ask is
-// the owner's message (owner_message, detail "ask", body its text),
-// whatever its outcome.
+// one-word `/gordon` comment is its comment's entry instead. An ask or
+// a fan-out is the owner's message (owner_message, detail "ask" or
+// "fan-out", body its text), whatever its outcome.
 func command(cfg profile.Config, ev event.Event, st route.State) store.Transcript {
 	if st.Task == nil || st.Task.ID != ev.Command.Task {
 		return store.Transcript{}
@@ -24,7 +25,7 @@ func command(cfg profile.Config, ev event.Event, st route.State) store.Transcrip
 	}
 	e := store.TranscriptEntry{TaskID: st.Task.ID, Source: store.SourceGordon, Kind: store.KindCommand,
 		Key: ev.RequestKey, Detail: CommandDetail(*ev.Command)}
-	if ev.Command.Name == event.CommandAsk {
+	if slices.Contains(event.MessageCommands, ev.Command.Name) {
 		// The owner's message, as the prompt and the thread read it.
 		e.Kind, e.Author, e.Body = store.KindOwnerMessage, cfg.Policy.VikunjaOwner, ev.Command.Text
 	}

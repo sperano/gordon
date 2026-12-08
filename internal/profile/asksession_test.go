@@ -65,3 +65,59 @@ func TestAskTurnTimeout(t *testing.T) {
 		t.Errorf("largest %s, want 9223372036s, not wrapped", got)
 	}
 }
+
+// fanOutConfig is askConfig's valid session with further fan-out
+// sessions.
+func fanOutConfig(extra ...AskSession) Config {
+	c := askConfig(validAsk())
+	c.Projects[0].FanOutSessions = extra
+	return c
+}
+
+// TestFanOutSessions pins the fan-out list: the ask session first, the
+// further ones in order, none without an ask session; and a valid list,
+// up to MaxFanOutSessions, passes.
+func TestFanOutSessions(t *testing.T) {
+	extra := []AskSession{{Name: "ask-gpt", Variant: "gpt-sol"}, {Name: "ask-deepseek", Variant: "deepseek"},
+		{Name: "ask-qwen", Variant: "qwen-coder"}}
+	c := fanOutConfig(extra...)
+	if err := c.ValidateAskSessions(); err != nil {
+		t.Fatal(err)
+	}
+	got := c.Projects[0].FanOut()
+	if len(got) != MaxFanOutSessions || got[0].Name != "ask-hollingsworth" || got[1].Name != "ask-gpt" ||
+		got[3].Name != "ask-qwen" {
+		t.Errorf("FanOut = %+v", got)
+	}
+	if got := askConfig(validAsk()).Projects[0].FanOut(); len(got) != 1 {
+		t.Errorf("FanOut without fan-out sessions = %+v, want the ask session alone", got)
+	}
+	if got := askConfig(nil).Projects[0].FanOut(); got != nil {
+		t.Errorf("FanOut without an ask session = %+v, want none", got)
+	}
+}
+
+func TestFanOutSessionsRefusals(t *testing.T) {
+	gpt := AskSession{Name: "ask-gpt", Variant: "gpt-sol"}
+	orphan := askConfig(nil)
+	orphan.Projects[0].FanOutSessions = []AskSession{gpt}
+	cases := map[string]struct {
+		c    Config
+		want string
+	}{
+		"without ask_session": {orphan, "fan_out_sessions without ask_session"},
+		"too many": {fanOutConfig(gpt, AskSession{Name: "b", Variant: "deepseek"}, AskSession{Name: "c", Variant: "qwen-coder"},
+			AskSession{Name: "d", Variant: "gpt-astra"}), "5 ask sessions, at most 4"},
+		"same session":   {fanOutConfig(AskSession{Name: "ask-hollingsworth", Variant: "gpt-sol"}), "fan_out_sessions[0] repeats"},
+		"same variant":   {fanOutConfig(gpt, AskSession{Name: "ask-gpt2", Variant: "gpt-sol"}), "fan_out_sessions[1] repeats"},
+		"bad name":       {fanOutConfig(AskSession{Name: "A", Variant: "gpt-sol"}), `fan_out_sessions[0] name "A" is not`},
+		"unknown agent":  {fanOutConfig(AskSession{Name: "x", Variant: "nobody"}), `fan_out_sessions[0] variant "nobody"`},
+		"negative limit": {fanOutConfig(AskSession{Name: "x", Variant: "gpt-sol", TurnTimeoutSeconds: -1}), "is negative"},
+	}
+	for name, c := range cases {
+		err := c.c.ValidateAskSessions()
+		if err == nil || !strings.Contains(err.Error(), c.want) || !strings.HasPrefix(err.Error(), "project hollingsworth: ") {
+			t.Errorf("%s: %v, want project hollingsworth: ... %q", name, err, c.want)
+		}
+	}
+}

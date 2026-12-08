@@ -28,15 +28,27 @@ func NewConfig(r *Resolver) Config {
 	c := Config{Resolvers: r}
 	c.Complexity.Query.Inbox = func(child int) int { return 1 + child + InboxRows }
 	c.Complexity.Query.Board = func(child int, _ *string) int { return 1 + child + BoardRows }
-	c.Complexity.Mutation.StartTask = func(child int, _ ID, _ string) int { return child + CommandCost }
-	c.Complexity.Mutation.CloseTask = func(child int, _ ID, _ string) int { return child + CommandCost }
 	c.Complexity.Task.Transcript = func(child int, _ *ID, limit *int) int { return 1 + child + TranscriptRows(limit) }
 	c.Complexity.Task.RunStreams = func(child int) int { return 1 + child + MaxTaskRunStreams }
 	c.Complexity.Task.Cost = func(child int) int { return 1 + child + CostRows }
 	c.Complexity.Query.RunEvents = func(child int, _ string, _ *ID, limit *int) int {
 		return 1 + child + RunEventRows(limit)
 	}
+	weighMutations(&c)
 	return c
+}
+
+// weighMutations gives every mutation of c CommandCost on top of its
+// selection: each stores a command.
+func weighMutations(c *Config) {
+	m := &c.Complexity.Mutation
+	task := func(child int, _ ID, _ string) int { return child + CommandCost }
+	m.StartTask = func(child int, _ ID, _ string, _ *string) int { return child + CommandCost }
+	m.CancelTask, m.CloseTask, m.Rereview, m.MergeWhenGreen, m.RunSteps = task, task, task, task, task
+	m.SetRelation = func(child int, _ ID, _ string, _ RelationKind, _ ID, _ *bool) int { return child + CommandCost }
+	m.Retract = func(child int, _ ID, _ string, _ *ID) int { return child + CommandCost }
+	m.SendMessage = func(child int, _ ID, _ string, _ MessageMode, _ string) int { return child + CommandCost }
+	m.CreateTask = func(child int, _, _, _ string, _ *string) int { return child + CommandCost }
 }
 
 // TranscriptRows is the most rows a transcript page of limit reads: the

@@ -30,16 +30,17 @@ func importEntry(key, body string, at time.Duration) store.ImportedEntry {
 // imported is task id as the import writes it: created at importBase, a
 // creation entry and one comment, a parent relation from the child.
 func imported(id int64, comment string) store.ImportedTask {
-	created := importEntry("vikunja/task.created/"+itoa(id), "<p>desc</p>", 0)
+	created := importEntry("vikunja/task.created/"+decimal(id), "<p>desc</p>", 0)
 	created.KeepBody, created.Kind = true, store.KindTaskCreated
 	return store.ImportedTask{Row: taskRow(id, store.StatusBacklog), ProjectID: importProject,
 		Description: "<p>desc</p>", CreatedAt: importBase, Snapshot: json.RawMessage(`{"id":1}`),
 		Relations: []store.TaskRelation{{Task: importChild, Kind: store.RelationParent, Other: importParent}},
 		Entries: []store.ImportedEntry{created,
-			importEntry("vikunja/comment/"+itoa(id*10), comment, time.Hour)}}
+			importEntry("vikunja/comment/"+decimal(id*10), comment, time.Hour)}}
 }
 
-func itoa(n int64) string { return strconv.FormatInt(n, 10) }
+// decimal is n in base 10.
+func decimal(n int64) string { return strconv.FormatInt(n, 10) }
 
 func importOrFail(t *testing.T, s *store.Store, it store.ImportedTask) store.ImportResult {
 	t.Helper()

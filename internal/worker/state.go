@@ -73,6 +73,9 @@ type StateReader struct {
 	// decision is retried).
 	Steps StepsReader
 	Syncs SyncReader
+	// PRFiles records each agent pull request read and reads a
+	// readiness task's siblings (nil: neither, no sibling holds a merge).
+	PRFiles PullRequestFiles
 }
 
 // errNoBranches is a catch-up read with no branch reader configured.
@@ -93,6 +96,7 @@ func (s StateReader) Read(ctx context.Context, ev event.Event, led route.Ledger)
 			errs = append(errs, err)
 		} else {
 			st.PullRequest = &p
+			errs = append(errs, s.recordPR(ctx, p, need.Files))
 		}
 	}
 	if need.History {
