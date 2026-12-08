@@ -91,9 +91,16 @@ real app, as the image's does.
 
 The store, worker and service tests need Postgres: they skip without
 `GORDON_TEST_DATABASE_URL` (an admin URL that may create databases and
-roles). `scripts/test-postgres.sh` starts a throwaway server from
-`initdb`/`pg_ctl` on `PATH` (or `PG_BIN`), UTF-8 like the shared Postgres,
-and runs the checks against it. `internal/dispatch/testdata` holds a
+roles). Each test gets a database of its own, copied from a migrated
+template database (`gordon_template_<digest>`, named after the embedded
+migrations, so it is reused across processes and runs and rebuilt when a
+migration changes; `internal/store/storetest/template.go`); the
+migration tests start from an empty one. `scripts/test-postgres.sh`
+starts a throwaway server from `initdb`/`pg_ctl` on `PATH` (or `PG_BIN`),
+UTF-8 like the shared Postgres, without fsync and in `/dev/shm` when it
+has room, and runs the checks against it with a 30-minute `go test
+-timeout` (a `-timeout` argument overrides it).
+`internal/dispatch/testdata` holds a
 dispatch configuration and, in `tasks/`, the golden Task of each
 permission mode: the tests require Gordon's Task to equal it.
 
