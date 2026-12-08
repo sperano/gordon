@@ -156,7 +156,7 @@ its chart drops them (`config.RemovedWorkerVars`). Likewise the routing
 configuration's `image_builds` block (see "Image builds on push") and the
 policy's `in_progress_label`, `action_needed_label`, `queued_label`,
 `cancel_reaction`, `variant_label_prefix`, `fix_suggestions_label` and
-`draft_label` are accepted, ignored and logged once at start (`ignoring removed routing fields`,
+`draft_label` (whose empty value no longer turns follow-up drafting off) are accepted, ignored and logged once at start (`ignoring removed routing fields`,
 `config.RemovedImageBuildsField`, ...).
 
 ## Dispatch configuration
@@ -700,7 +700,12 @@ routing configuration's `policy` carries the round caps
   notice on the pull request. No draft label is added: the
   `kelos:follow-up` label and `policy.draft_label` are no longer used, and
   an add-label on a pull request queued by an earlier release is done
-  without a write, its draft conversion still made. A review bot's request is stopped before it
+  without a write, its draft conversion still made. `policy.draft_label`
+  is still accepted: decoded into a removed field, logged once at start
+  (`ignoring removed routing fields`) and otherwise ignored. Drafting is
+  now unconditional: an empty `draft_label` used to turn it off for every
+  project, and there is no per-project switch, so every follow-up that is
+  not capped drafts its pull request. A review bot's request is stopped before it
   is submitted once the pull request took `max_rounds_per_pr` bot rounds
   (bot reviews named by a start notice from a pull-request author, or by a
   run of the ledger), or, for a suggestions-only review, once
@@ -721,7 +726,8 @@ routing configuration's `policy` carries the round caps
   draft and no other follow-up of it is active or queued, then clears the
   record it read. A Failed follow-up leaves the draft and the record, and
   its failure notice says the pull request is left a draft; a cancelled
-  one (its Task deleted) is no finish, so nothing is marked. A draft the
+  one (its Task deleted, or deleted before the observer saw it finish) is
+  no finish, so nothing is marked. A draft the
   owner made has no record and is never marked ready. Every fresh read of
   the pull request (a routed event's, the readiness gate's, the sibling
   reads) clears the record of a merged or closed pull request without a
@@ -739,6 +745,17 @@ routing configuration's `policy` carries the round caps
   successful follow-up marks it ready. Gordon never adds nor removes the
   label; once no open pull request carries it, the owner may delete the
   label from the repositories.
+  The agent no longer marks the pull request ready: the pr-followup
+  instructions' last step (`followup_ready.py`, run when the prompt has a
+  `Draft label` line) and that prompt line are no longer needed, and
+  neither is the prompt's `Fix suggestions label` line. An older agent
+  image that still runs the step does not fight Gordon: the script leaves
+  a pull request without the label as it is (every draft Gordon makes
+  now); on a draft still labelled by the previous release it marks it
+  ready and removes the label, after which Gordon's `mark-ready` finds it
+  ready and clears the record without a write, or, for a request posted
+  meanwhile, labels and drafts it again, a labelled draft Gordon records
+  as its own.
 - **Fix suggestions**: a review bot's suggestions (its
   `suggestions_pattern`), not only its blocking findings, start a
   follow-up, and the readiness gate waits for it, only on a pull request
