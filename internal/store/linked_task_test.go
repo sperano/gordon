@@ -32,10 +32,11 @@ func TestLinkedTaskReadsTheRowAndTheProjectDefault(t *testing.T) {
 		project string
 		want    store.LinkedTask
 	}{
-		{"task and settings", 10, "gordon", store.LinkedTask{Agent: "gpt-sol", DefaultAgent: "claude-fable"}},
+		{"task and settings", 10, "gordon", store.LinkedTask{Project: "gordon", Agent: "gpt-sol", DefaultAgent: "claude-fable"}},
 		{"no task", 0, "gordon", store.LinkedTask{DefaultAgent: "claude-fable"}},
 		{"no row yet", 99, "gordon", store.LinkedTask{DefaultAgent: "claude-fable"}},
-		{"row naming no agent, no settings", 11, "vigie", store.LinkedTask{FixSuggestions: true}},
+		{"row naming no agent, no settings", 11, "vigie", store.LinkedTask{Project: "vigie", FixSuggestions: true}},
+		{"another project's row", 10, "vigie", store.LinkedTask{Project: "gordon", Agent: "gpt-sol"}},
 		{"no row, no settings", 99, "vigie", store.LinkedTask{FixSuggestions: true}},
 	}
 	for _, c := range cases {

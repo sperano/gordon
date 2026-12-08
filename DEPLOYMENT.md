@@ -757,7 +757,14 @@ routing configuration's `policy` carries the round caps
   that is no configured variant falls through); a follow-up on a pull
   request linked to no task (opened by hand on another branch) takes the
   project's default agent. The task's labels select the cores of
-  follow-up, review and conflict runs (`core_labels`). The
+  follow-up, review and conflict runs (`core_labels`). A branch naming a
+  task whose row belongs to a project of another repository (none of the
+  routing projects of the pull request's repository) takes nothing from
+  it: neither its row's agent and fix-suggestions flag nor its labels
+  (the worker logs `linked task belongs to a project of another
+  repository: ignored`), so the run is the project's default agent's, with
+  no cores selected and suggestions not counted, as on a pull request
+  linked to no task. The
   `kelos:<variant>` labels agents put on their pull requests, and
   `policy.variant_label_prefix`, are no longer read: two of them are no
   longer a conflict.

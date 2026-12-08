@@ -229,13 +229,11 @@ func contains(items []string, want string) bool {
 }
 
 // readFixSuggestions reads the fix-suggestions flag of the pull request's
-// task, under the repository's pull-request project.
+// task, under the repository's pull-request project: off for a task of
+// a project of another repository (linkedTask).
 func (s StateReader) readFixSuggestions(ctx context.Context, rd *route.Readiness, taskID int64) error {
-	if s.Linked == nil {
-		return errNoLinkedTasks
-	}
 	proj, _ := s.Config.PRProject(rd.PullRequest.Repository)
-	lt, err := s.Linked.LinkedTask(ctx, taskID, proj.Name)
+	lt, _, err := s.linkedTask(ctx, rd.PullRequest, taskID, proj.Name)
 	rd.FixSuggestions = lt.FixSuggestions
 	return err
 }

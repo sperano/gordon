@@ -20,6 +20,10 @@ var ErrNoTaskRow = errors.New("task has no row yet")
 // pull request is linked to and from its project, instead of the pull
 // request's labels.
 type LinkedTask struct {
+	// Project is the task row's project: "" when there is no task or no
+	// row yet. A row of a project the pull request's repository does not
+	// serve is no link the caller may take anything from.
+	Project string
 	// Agent is the task row's agent: "" when there is no task, no row
 	// yet, or a row naming none.
 	Agent string
@@ -38,11 +42,12 @@ type LinkedTask struct {
 func (s *Store) LinkedTask(ctx context.Context, vikunjaID int64, project string) (LinkedTask, error) {
 	var t LinkedTask
 	err := s.pool.QueryRow(ctx, `SELECT
+			coalesce((SELECT project FROM tasks WHERE vikunja_id = $1), ''),
 			coalesce((SELECT agent FROM tasks WHERE vikunja_id = $1), ''),
 			coalesce((SELECT default_agent FROM project_settings WHERE project = $2), ''),
 			coalesce((SELECT flag_fix_suggestions FROM tasks WHERE vikunja_id = $1),
 				(SELECT fix_suggestions FROM project_settings WHERE project = $2), $3)`,
-		vikunjaID, project, DefaultFixSuggestions).Scan(&t.Agent, &t.DefaultAgent, &t.FixSuggestions)
+		vikunjaID, project, DefaultFixSuggestions).Scan(&t.Project, &t.Agent, &t.DefaultAgent, &t.FixSuggestions)
 	return t, err
 }
 
