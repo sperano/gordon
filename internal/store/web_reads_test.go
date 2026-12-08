@@ -331,6 +331,7 @@ func TestWebRoleWritesNothingElse(t *testing.T) {
 		"decisions":        `SELECT 1 FROM decisions LIMIT 1`,
 		"actions":          `SELECT 1 FROM actions LIMIT 1`,
 		"settings write":   `UPDATE project_settings SET default_agent = 'x'`,
+		"settings update":  `UPDATE project_settings SET concurrency_slots = 9`,
 		"transcript write": `INSERT INTO transcript_entries (vikunja_id, source, kind) VALUES (101, 'gordon', 'notice')`,
 		"relation delete":  `DELETE FROM task_relations`,
 	}

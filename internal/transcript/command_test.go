@@ -34,19 +34,22 @@ func TestCommandEntry(t *testing.T) {
 	}
 }
 
-// TestAskEntry: an ask is the owner's message, its text the body.
+// TestAskEntry: an ask or a fan-out is the owner's message, its text the
+// body, once (each Session's reply is its own entry).
 func TestAskEntry(t *testing.T) {
-	ev := commandEvent(t, event.Command{Name: event.CommandAsk, Text: "why **this**?"})
-	cfg := config()
-	got := Of(cfg, ev, route.State{Task: &event.Task{ID: taskID, ProjectID: projectID}}, route.Decision{})
-	want := store.Transcript{Entries: []store.TranscriptEntry{{TaskID: taskID, Key: "command/task/2077/k-1",
-		Source: store.SourceGordon, Kind: store.KindOwnerMessage, Author: cfg.Policy.VikunjaOwner, Detail: "ask",
-		Body: "why **this**?"}}}
-	if want.Entries[0].Author == "" {
-		t.Fatal("the test configuration has no owner")
-	}
-	if !reflect.DeepEqual(got, want) {
-		t.Fatalf("got %+v\nwant %+v", got, want)
+	for _, name := range event.MessageCommands {
+		ev := commandEvent(t, event.Command{Name: name, Text: "why **this**?"})
+		cfg := config()
+		got := Of(cfg, ev, route.State{Task: &event.Task{ID: taskID, ProjectID: projectID}}, route.Decision{})
+		want := store.Transcript{Entries: []store.TranscriptEntry{{TaskID: taskID, Key: "command/task/2077/k-1",
+			Source: store.SourceGordon, Kind: store.KindOwnerMessage, Author: cfg.Policy.VikunjaOwner,
+			Detail: string(name), Body: "why **this**?"}}}
+		if want.Entries[0].Author == "" {
+			t.Fatal("the test configuration has no owner")
+		}
+		if !reflect.DeepEqual(got, want) {
+			t.Fatalf("%s: got %+v\nwant %+v", name, got, want)
+		}
 	}
 }
 
@@ -96,6 +99,8 @@ func TestRefusalNotice(t *testing.T) {
 			"unchanged auto-merge-set", "merge-when-green changed nothing: auto-merge-set"},
 		{"without a reason", event.Command{Name: event.CommandClose}, family(route.Ignore, ""),
 			"refused ignore", "close was refused: ignore"},
+		{"fan-out off", event.Command{Name: event.CommandFanOut, Text: "x"}, family(route.Ignore, route.ReasonFanOutOff),
+			"refused fan-out-off", "fan-out was refused: fan-out-off"},
 	}
 	for _, c := range cases {
 		t.Run(c.name, func(t *testing.T) {

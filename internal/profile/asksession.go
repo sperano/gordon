@@ -45,26 +45,70 @@ func (a AskSession) TurnTimeout() time.Duration {
 	return time.Duration(a.TurnTimeoutSeconds) * time.Second
 }
 
-// ValidateAskSessions refuses a project's ask session whose name is no
-// Kubernetes object name, whose variant is not an agent or whose turn
-// timeout is negative or past MaxAskTurnTimeoutSeconds.
+// MaxFanOutSessions is the most Sessions one fan-out asks side by side:
+// the project's ask session and at most this many less one
+// fan_out_sessions.
+const MaxFanOutSessions = 4
+
+// FanOut are the Sessions a fan-out asks, the ask session first, then
+// fan_out_sessions in order; none without an ask session.
+func (p Project) FanOut() []AskSession {
+	if p.AskSession == nil {
+		return nil
+	}
+	return append([]AskSession{*p.AskSession}, p.FanOutSessions...)
+}
+
+// MinFanOutSessions is the fewest Sessions a fan-out asks: fewer is an
+// ask.
+const MinFanOutSessions = 2
+
+// FansOut says whether the project has enough Sessions for a fan-out.
+func (p Project) FansOut() bool { return len(p.FanOut()) >= MinFanOutSessions }
+
+// ValidateAskSessions refuses a project's ask session or fan-out
+// session whose name is no Kubernetes object name, whose variant is not
+// an agent or whose turn timeout is negative or past
+// MaxAskTurnTimeoutSeconds; and fan_out_sessions without ask_session,
+// past MaxFanOutSessions, or repeating a Session or a variant (each
+// answer is told apart by its agent).
 func (c Config) ValidateAskSessions() error {
 	for _, p := range c.Projects {
-		a := p.AskSession
-		if a == nil {
-			continue
+		if p.AskSession == nil && len(p.FanOutSessions) > 0 {
+			return fmt.Errorf("project %s: fan_out_sessions without ask_session", p.Name)
 		}
-		switch {
-		case len(a.Name) > maxSessionName || !sessionName.MatchString(a.Name):
-			return fmt.Errorf("project %s: ask_session name %q is not a Kubernetes object name", p.Name, a.Name)
-		case !c.IsAgent(a.Variant):
-			return fmt.Errorf("project %s: ask_session variant %q is not in variants", p.Name, a.Variant)
-		case a.TurnTimeoutSeconds < 0:
-			return fmt.Errorf("project %s: ask_session turn_timeout_seconds %d is negative", p.Name, a.TurnTimeoutSeconds)
-		case a.TurnTimeoutSeconds > MaxAskTurnTimeoutSeconds:
-			return fmt.Errorf("project %s: ask_session turn_timeout_seconds %d is over %d", p.Name, a.TurnTimeoutSeconds,
-				MaxAskTurnTimeoutSeconds)
+		all := p.FanOut()
+		if len(all) > MaxFanOutSessions {
+			return fmt.Errorf("project %s: %d ask sessions, at most %d", p.Name, len(all), MaxFanOutSessions)
 		}
+		names, variants := map[string]bool{}, map[string]bool{}
+		for i, a := range all {
+			field := "ask_session"
+			if i > 0 {
+				field = fmt.Sprintf("fan_out_sessions[%d]", i-1)
+			}
+			if err := c.validAskSession(a); err != nil {
+				return fmt.Errorf("project %s: %s %w", p.Name, field, err)
+			}
+			if names[a.Name] || variants[a.Variant] {
+				return fmt.Errorf("project %s: %s repeats a session name or variant", p.Name, field)
+			}
+			names[a.Name], variants[a.Variant] = true, true
+		}
+	}
+	return nil
+}
+
+func (c Config) validAskSession(a AskSession) error {
+	switch {
+	case len(a.Name) > maxSessionName || !sessionName.MatchString(a.Name):
+		return fmt.Errorf("name %q is not a Kubernetes object name", a.Name)
+	case !c.IsAgent(a.Variant):
+		return fmt.Errorf("variant %q is not in variants", a.Variant)
+	case a.TurnTimeoutSeconds < 0:
+		return fmt.Errorf("turn_timeout_seconds %d is negative", a.TurnTimeoutSeconds)
+	case a.TurnTimeoutSeconds > MaxAskTurnTimeoutSeconds:
+		return fmt.Errorf("turn_timeout_seconds %d is over %d", a.TurnTimeoutSeconds, MaxAskTurnTimeoutSeconds)
 	}
 	return nil
 }

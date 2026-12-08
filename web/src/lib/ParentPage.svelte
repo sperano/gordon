@@ -7,7 +7,7 @@
 	import GraphEditor from './GraphEditor.svelte';
 	import StatusBadge from './StatusBadge.svelte';
 	import { APP_TITLE } from './inbox';
-	import { childCounts, REFRESH_MS, type TaskGraph } from './parent';
+	import { childCounts, overlapText, REFRESH_MS, scheduleText, type TaskGraph } from './parent';
 	import type { RelationsApi } from './relations';
 	import { statusLabel, threadHref } from './thread';
 
@@ -35,6 +35,11 @@
 	let reading = false;
 
 	const messages = $derived(new Map(graph?.lastMessages.map((m) => [m.task, m.entry]) ?? []));
+	const states = $derived(new Map(graph?.schedule.nodes.map((n) => [n.task, n.state]) ?? []));
+	const byId = $derived(new Map(graph?.subtasks.map((t) => [t.id, t]) ?? []));
+	const overlaps = $derived(
+		new Map(graph?.schedule.nodes.map((n) => [n.task, overlapText(n.overlapsWith, byId)]) ?? [])
+	);
 
 	$effect(() => {
 		document.title = graph ? `${graph.task.title} · ${APP_TITLE}` : APP_TITLE;
@@ -93,6 +98,9 @@
 				{#each childCounts(graph.subtasks) as c (c.status)}
 					<span>{c.count} {statusLabel(c.status)}</span>
 				{/each}
+				{#if graph.subtasks.length > 0}
+					<span class="schedule">{scheduleText(graph.schedule)}</span>
+				{/if}
 				<a href={threadHref(graph.task.id)}>Open the thread</a>
 			</p>
 		</header>
@@ -107,7 +115,13 @@
 				<h3 id="children-heading">Subtasks</h3>
 				<ul class="children">
 					{#each graph.subtasks as task (task.id)}
-						<ChildCard {task} message={messages.get(task.id)} now={readAt} />
+						<ChildCard
+							{task}
+							message={messages.get(task.id)}
+							state={states.get(task.id)}
+							overlap={overlaps.get(task.id) ?? null}
+							now={readAt}
+						/>
 					{/each}
 				</ul>
 			</section>
