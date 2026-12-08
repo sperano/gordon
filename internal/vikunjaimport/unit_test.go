@@ -1,0 +1,80 @@
+package vikunjaimport
+
+import (
+	"context"
+	"errors"
+	"slices"
+	"strings"
+	"testing"
+	"time"
+
+	"github.com/sperano/gordon/internal/upstream"
+	"github.com/sperano/gordon/internal/worker"
+)
+
+func TestRewriterFindsAndRewritesAttachmentLinks(t *testing.T) {
+	rw, err := NewRewriter(testAPI, "https://tasks.example")
+	if err != nil {
+		t.Fatal(err)
+	}
+	body := `<img src="https://vikunja.example/api/v1/tasks/1/attachments/7">` +
+		`<a href="/api/v1/tasks/2/attachments/8">f</a>` +
+		`<img src="https://tasks.example/api/v1/tasks/1/attachments/9">` +
+		`<img src="https://evil.example/api/v1/tasks/1/attachments/10">` +
+		`<img src="https://vikunja.example/api/v1/tasks/1/attachments/7">`
+	if got := rw.Refs(body); !slices.Equal(got, []int64{7, 8, 9}) {
+		t.Fatalf("refs %v, want 7 8 9 (another host's link is no attachment of this Vikunja)", got)
+	}
+	out := rw.Apply(body, map[int64]int64{7: 70, 9: 90})
+	want := `<img src="/api/attachments/70">` + `<a href="/api/v1/tasks/2/attachments/8">f</a>` +
+		`<img src="/api/attachments/90">` + `<img src="https://evil.example/api/v1/tasks/1/attachments/10">` +
+		`<img src="/api/attachments/70">`
+	if out != want {
+		t.Fatalf("rewritten\n%s\nwant\n%s", out, want)
+	}
+}
+
+func TestRetryRetriesOnlyTransientReads(t *testing.T) {
+	var waits []time.Duration
+	r := Retry{Attempts: 3, Backoff: worker.Backoff{Base: time.Second, Max: time.Minute},
+		Sleep: func(_ context.Context, d time.Duration) error { waits = append(waits, d); return nil }}
+	calls := 0
+	err := r.do(ctx, func() error { calls++; return errUnavailable })
+	if !errors.Is(err, errUnavailable) || calls != 3 || len(waits) != 2 {
+		t.Fatalf("unavailable: %v after %d calls, %d waits", err, calls, len(waits))
+	}
+	calls = 0
+	notFound := &upstream.Error{Class: upstream.NotFound}
+	if err := r.do(ctx, func() error { calls++; return notFound }); err != notFound || calls != 1 {
+		t.Fatalf("not found: %v after %d calls, want one", err, calls)
+	}
+	calls = 0
+	storeErr := errors.New("store")
+	if err := r.do(ctx, func() error { calls++; return storeErr }); err != storeErr || calls != 1 {
+		t.Fatalf("a store error: %v after %d calls, want one", err, calls)
+	}
+	c, cancel := context.WithCancel(ctx)
+	cancel()
+	if err := (Retry{Attempts: 2}).do(c, func() error { return errUnavailable }); !errors.Is(err, context.Canceled) {
+		t.Fatalf("cancelled wait: %v", err)
+	}
+}
+
+func TestReportPrintsCountsAndNoBodies(t *testing.T) {
+	p := &ProjectReport{Name: "alpha", VikunjaID: 10, Routed: true, Imported: true, Open: 1,
+		Tasks: Counts{Add: 1}, Unmodeled: map[string]int{"copiedto": 2}, Differences: []string{"task 1: no task row"},
+		digest: []string{digestOf(1, "description", "<p>secret body</p>")}}
+	unrouted := &ProjectReport{Name: "archive:Old", VikunjaID: 20, Closed: 3}
+	var b strings.Builder
+	Report{Unrouted: UnroutedReport, Projects: []*ProjectReport{p, unrouted}}.Print(&b)
+	out := b.String()
+	for _, want := range []string{"dry run", "tasks       new 1", "copiedto 2", "difference: task 1: no task row",
+		"body digest", "NOT IMPORTED", "differences: 1"} {
+		if !strings.Contains(out, want) {
+			t.Errorf("report lacks %q:\n%s", want, out)
+		}
+	}
+	if strings.Contains(out, "secret") {
+		t.Fatalf("report quotes a body:\n%s", out)
+	}
+}

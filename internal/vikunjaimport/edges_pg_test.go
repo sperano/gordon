@@ -1,0 +1,196 @@
+package vikunjaimport
+
+import (
+	"context"
+	"log/slog"
+	"strings"
+	"sync"
+	"testing"
+
+	"github.com/sperano/gordon/internal/metrics"
+	"github.com/sperano/gordon/internal/store"
+	"github.com/sperano/gordon/internal/store/storetest"
+	"github.com/sperano/gordon/internal/tasksync"
+	"github.com/sperano/gordon/internal/upstream"
+)
+
+// syncer is the worker's task sync over the same fake.
+func syncer(s *store.Store, fake *fakeVikunja) *tasksync.Syncer {
+	return &tasksync.Syncer{Vikunja: fake, Store: s, Config: testConfig(), Metrics: metrics.New(),
+		Log: slog.New(slog.DiscardHandler)}
+}
+
+// TestImportAlongsideTheTaskSync: the task sync running throughout the
+// import never runs a pass while the import reads and writes a task,
+// and after both the verify is clean and a sync pass changes nothing.
+func TestImportAlongsideTheTaskSync(t *testing.T) {
+	s, _ := storetest.Open(t)
+	fake := world()
+	sy := syncer(s, fake)
+	var mu sync.Mutex
+	var overlapped []int64
+	fake.onRead = func(id int64) {
+		ran, err := s.WithTaskSyncPass(ctx, func(context.Context) error { return nil })
+		if err != nil || ran {
+			mu.Lock()
+			overlapped = append(overlapped, id)
+			mu.Unlock()
+		}
+	}
+	stop := make(chan struct{})
+	done := make(chan error)
+	go func() {
+		for {
+			select {
+			case <-stop:
+				done <- nil
+				return
+			default:
+			}
+			if err := sy.Once(ctx); err != nil {
+				done <- err
+				return
+			}
+		}
+	}()
+	im := testImporter(t, s, fake)
+	run(t, im, Options{Write: true})
+	close(stop)
+	if err := <-done; err != nil {
+		t.Fatalf("task sync: %v", err)
+	}
+	if len(overlapped) > 0 {
+		t.Fatalf("a sync pass ran during the import's read of tasks %v", overlapped)
+	}
+	fake.onRead = nil
+	if err := sy.Once(ctx); err != nil {
+		t.Fatal(err)
+	}
+	verifyClean(t, im, Options{})
+}
+
+// TestTransientFailuresAreRetried: a read that fails a few times is
+// retried; one that keeps failing fails its task only, and the next run
+// imports it.
+func TestTransientFailuresAreRetried(t *testing.T) {
+	s, _ := storetest.Open(t)
+	fake := world()
+	fake.transient["comments/1"] = DefaultAttempts - 1
+	fake.transient["attachment/11"] = 1
+	fake.transient["comments/3"] = DefaultAttempts
+	im := testImporter(t, s, fake)
+	rep := run(t, im, Options{Write: true})
+	if a := projectOf(t, rep, "alpha"); len(a.Failed) != 0 {
+		t.Fatalf("alpha failed %v", a.Failed)
+	}
+	beta := projectOf(t, rep, "beta")
+	if len(beta.Failed) != 1 || !strings.Contains(beta.Failed[0], "task 3") || rep.Problems() != 1 {
+		t.Fatalf("beta failed %v, want task 3", beta.Failed)
+	}
+	run(t, im, Options{Write: true})
+	verifyClean(t, im, Options{})
+}
+
+// TestEditsInVikunjaAreFollowed: a comment edited, a relation removed
+// and a task closed since the last write are differences a verify
+// reports and the next write settles.
+func TestEditsInVikunjaAreFollowed(t *testing.T) {
+	s, dbURL := storetest.Open(t)
+	fake := world()
+	im := testImporter(t, s, fake)
+	run(t, im, Options{Write: true})
+	fake.mu.Lock()
+	fake.comments[1][0].Body = "<p>first, edited</p>"
+	fake.mu.Unlock()
+	fake.edit(3, func(it *upstream.ImportTask) { it.Task.Done = true })
+	fake.edit(2, func(it *upstream.ImportTask) { it.Task.Relations.Parents = nil; it.Relations = nil })
+	fake.edit(1, func(it *upstream.ImportTask) { it.Task.Relations.Subtasks = nil; delete(it.Relations, "subtask") })
+	rep := run(t, im, Options{})
+	alpha, beta := projectOf(t, rep, "alpha"), projectOf(t, rep, "beta")
+	if alpha.Comments.Change != 1 || alpha.RelationsRemoved != 1 || beta.Tasks.Change != 1 {
+		t.Fatalf("alpha %+v\nbeta %+v", alpha, beta)
+	}
+	run(t, im, Options{Write: true})
+	verifyClean(t, im, Options{})
+	if n := count(t, dbURL, `SELECT count(*) FROM transcript_entries WHERE body = '<p>first, edited</p>'`); n != 1 {
+		t.Fatalf("%d edited comments, want 1", n)
+	}
+	if !s.Ledger(ctx).TaskArchived(3) {
+		t.Fatal("a task closed since is not archived")
+	}
+}
+
+// TestAttachmentsWithoutContent: one over the cap and one gone are
+// recorded without content; the body linking the large one keeps
+// Vikunja's link; the verify reports them and passes.
+func TestAttachmentsWithoutContent(t *testing.T) {
+	s, dbURL := storetest.Open(t)
+	fake := world()
+	fake.gone[21] = true
+	im := testImporter(t, s, fake)
+	opts := Options{Write: true, MaxAttachmentBytes: int64(len(png)) - 1}
+	run(t, im, opts)
+	rep := verifyClean(t, im, opts)
+	if a := projectOf(t, rep, "alpha"); a.WithoutContent[store.MissingTooLarge] != 1 ||
+		a.WithoutContent[store.MissingGone] != 1 {
+		t.Fatalf("without content %v", a.WithoutContent)
+	}
+	var desc string
+	storetest.QueryRow(t, dbURL, `SELECT description FROM tasks WHERE vikunja_id = 1`, nil, &desc)
+	if !strings.Contains(desc, attachmentURL(1, 11)) {
+		t.Fatalf("description %q lost the link of an attachment not stored", desc)
+	}
+}
+
+// TestTaskMovedSinceListed: a task moved to another project between the
+// listing and its write is not written under its former project.
+func TestTaskMovedSinceListed(t *testing.T) {
+	s, dbURL := storetest.Open(t)
+	fake := world()
+	fake.onRead = func(id int64) {
+		if id == 3 {
+			fake.edit(3, func(it *upstream.ImportTask) { it.Task.ProjectID = alphaID })
+		}
+	}
+	rep := run(t, testImporter(t, s, fake), Options{Write: true})
+	beta := projectOf(t, rep, "beta")
+	if len(beta.Failed) != 1 || !strings.Contains(beta.Failed[0], errMoved.Error()) {
+		t.Fatalf("beta failed %v", beta.Failed)
+	}
+	if n := count(t, dbURL, `SELECT count(*) FROM tasks WHERE vikunja_id = 3`); n != 0 {
+		t.Fatal("the moved task was written")
+	}
+}
+
+// TestForeignEntryIsAConflict: a comment key Gordon holds on another
+// task is reported, not overwritten, and fails the write.
+func TestForeignEntryIsAConflict(t *testing.T) {
+	s, dbURL := storetest.Open(t)
+	if _, err := s.SyncTasks(ctx, []store.TaskRow{{VikunjaID: 3, Project: "beta", Title: "T", Mode: store.ModeDo}}, nil); err != nil {
+		t.Fatal(err)
+	}
+	storetest.Exec(t, dbURL, `INSERT INTO transcript_entries (vikunja_id, at, source, kind, body, key)
+		VALUES (3, now(), 'vikunja', 'comment', 'x', 'vikunja/comment/101')`)
+	rep := run(t, testImporter(t, s, world()), Options{Write: true})
+	alpha := projectOf(t, rep, "alpha")
+	if len(alpha.Conflicts) != 1 || rep.Problems() == 0 {
+		t.Fatalf("conflicts %v", alpha.Conflicts)
+	}
+	var body string
+	storetest.QueryRow(t, dbURL, `SELECT body FROM transcript_entries WHERE key = 'vikunja/comment/101'`, nil, &body)
+	if body != "x" {
+		t.Fatalf("foreign entry rewritten to %q", body)
+	}
+}
+
+// TestProjectsListFailureIsADifference: without the projects listing the
+// unrouted projects are not counted, which a verify fails on.
+func TestProjectsListFailureIsADifference(t *testing.T) {
+	s, _ := storetest.Open(t)
+	fake := world()
+	fake.transient["projects"] = DefaultAttempts
+	rep := run(t, testImporter(t, s, fake), Options{})
+	if rep.ProjectsError == "" || rep.Differences() == 0 {
+		t.Fatalf("projects error %q, %d differences; want it reported and counted", rep.ProjectsError, rep.Differences())
+	}
+}

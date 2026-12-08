@@ -1,7 +1,9 @@
 // Command gordon is Gordon's one binary. Its first argument picks the
 // mode: receiver (the public webhook intake), worker (decisions, actions
 // and reconciliation), web (the embedded web app) or migrate (schema and
-// role grants, as the schema owner). Configuration is environment variables; see DEPLOYMENT.md.
+// role grants, as the schema owner) or import-vikunja (Vikunja's tasks
+// copied into Gordon, as the schema owner: a dry run unless --write).
+// Configuration is environment variables; see DEPLOYMENT.md.
 package main
 
 import (
@@ -16,6 +18,7 @@ import (
 	"github.com/sperano/gordon/internal/app"
 	"github.com/sperano/gordon/internal/config"
 	"github.com/sperano/gordon/internal/logging"
+	"github.com/sperano/gordon/internal/vikunjaimport"
 )
 
 // Exit codes.
@@ -25,7 +28,10 @@ const (
 	exitUsage  = 2
 )
 
-const usage = "usage: gordon receiver|worker|web|migrate"
+// modeImport is the one mode that takes flags.
+const modeImport = "import-vikunja"
+
+const usage = "usage: gordon receiver|worker|web|migrate|import-vikunja [flags]"
 
 func main() {
 	ctx, stop := signal.NotifyContext(context.Background(), syscall.SIGTERM, syscall.SIGINT)
@@ -35,7 +41,7 @@ func main() {
 }
 
 func run(ctx context.Context, args []string, env config.Getenv, stdout, stderr io.Writer) int {
-	if len(args) != 1 {
+	if len(args) == 0 || (len(args) > 1 && args[0] != modeImport) {
 		fmt.Fprintln(stderr, usage)
 		return exitUsage
 	}
@@ -56,6 +62,12 @@ func run(ctx context.Context, args []string, env config.Getenv, stdout, stderr i
 		var cfg config.Web
 		if cfg, err = config.LoadWeb(env); err == nil {
 			err = app.Web(ctx, cfg, logger(stdout, cfg.LogLevel, args[0]), nil)
+		}
+	case modeImport:
+		var cfg config.Import
+		if cfg, err = config.LoadImport(env, args[1:], vikunjaimport.DefaultMaxAttachmentBytes); err == nil {
+			// The report goes to stdout; the logs to stderr.
+			err = app.ImportVikunja(ctx, cfg, logger(stderr, cfg.LogLevel, args[0]), stdout)
 		}
 	case "migrate":
 		var cfg config.Migrate

@@ -8,7 +8,7 @@ import (
 )
 
 func TestUsage(t *testing.T) {
-	if want := "usage: gordon receiver|worker|web|migrate"; usage != want {
+	if want := "usage: gordon receiver|worker|web|migrate|import-vikunja [flags]"; usage != want {
 		t.Errorf("usage = %q, want %q", usage, want)
 	}
 	for _, args := range [][]string{nil, {"serve"}, {"worker", "extra"}} {
@@ -23,12 +23,23 @@ func TestUsage(t *testing.T) {
 }
 
 func TestConfigErrorExitsWithItsReason(t *testing.T) {
-	for _, mode := range []string{"receiver", "worker", "migrate"} {
+	for _, mode := range []string{"receiver", "worker", "migrate", "import-vikunja"} {
 		var out bytes.Buffer
 		code := run(context.Background(), []string{mode}, func(string) string { return "" }, &out, &out)
 		if code != exitFailed || !strings.Contains(out.String(), "GORDON_DATABASE_URL_FILE is required") ||
 			!strings.Contains(out.String(), `"mode":"`+mode+`"`) {
 			t.Errorf("%s with no configuration: exit %d, log %s", mode, code, out.String())
+		}
+	}
+}
+
+func TestImportVikunjaRefusesABadFlag(t *testing.T) {
+	for _, args := range [][]string{{"--unrouted=drop"}, {"--write", "extra"}, {"--nope"}} {
+		var out bytes.Buffer
+		code := run(context.Background(), append([]string{"import-vikunja"}, args...), func(string) string { return "" }, &out, &out)
+		if code != exitFailed || !strings.Contains(out.String(), `"mode":"import-vikunja"`) ||
+			strings.Contains(out.String(), "GORDON_DATABASE_URL_FILE") {
+			t.Errorf("import-vikunja %v: exit %d, log %s", args, code, out.String())
 		}
 	}
 }
