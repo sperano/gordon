@@ -17,6 +17,7 @@ import (
 	"github.com/sperano/gordon/internal/config"
 	"github.com/sperano/gordon/internal/graph"
 	"github.com/sperano/gordon/internal/graph/graphtest"
+	"github.com/sperano/gordon/internal/intake"
 	"github.com/sperano/gordon/internal/store"
 	"github.com/sperano/gordon/internal/store/storetest"
 	"github.com/sperano/gordon/internal/web"
@@ -303,6 +304,42 @@ func TestWebServesTokensOnTheirOwnListener(t *testing.T) {
 	}
 	if err := stop(); err != nil {
 		t.Fatalf("serveWeb returned %v", err)
+	}
+}
+
+// TestWebWarnsOnceWithoutTrustedProxies: the token listener without
+// GORDON_API_TRUSTED_PROXIES starts, warning once that clients behind a
+// proxy share one failure budget; with a trusted proxy, or no token
+// listener, there is no warning.
+func TestWebWarnsOnceWithoutTrustedProxies(t *testing.T) {
+	proxies, err := intake.ParseProxies("10.42.0.0/16")
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, c := range []struct {
+		name      string
+		listen    string
+		proxies   intake.Proxies
+		listeners int
+		warnings  int
+	}{
+		{"no trusted proxy", "127.0.0.1:0", nil, 3, 1},
+		{"trusted proxies", "127.0.0.1:0", proxies, 3, 0},
+		{"no token listener", "", nil, 2, 0},
+	} {
+		t.Run(c.name, func(t *testing.T) {
+			var log bytes.Buffer
+			cfg := webConfig()
+			cfg.Owner, cfg.APIListenAddr, cfg.APITrustedProxies = "eric", c.listen, c.proxies
+			_, stop := runWebConfig(t, cfg, fstest.MapFS{"index.html": {Data: []byte(webIndex)}}, &graphtest.Store{},
+				slog.New(slog.NewTextHandler(&log, nil)), c.listeners)
+			if err := stop(); err != nil {
+				t.Fatalf("serveWeb returned %v", err)
+			}
+			if n := strings.Count(log.String(), sharedFailureBudgetWarning); n != c.warnings {
+				t.Fatalf("%d warnings in %q, want %d", n, log.String(), c.warnings)
+			}
+		})
 	}
 }
 

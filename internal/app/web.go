@@ -8,6 +8,7 @@ import (
 	"time"
 
 	"github.com/sperano/gordon/internal/config"
+	"github.com/sperano/gordon/internal/intake"
 	"github.com/sperano/gordon/internal/metrics"
 	"github.com/sperano/gordon/internal/store"
 	"github.com/sperano/gordon/internal/web"
@@ -69,6 +70,7 @@ func serveWeb(ctx context.Context, cfg config.Web, files fs.FS, s webapi.Store, 
 	listeners := []listener{{ServerAdmin, cfg.AdminAddr, adminServer(admin.Handler())}, {ServerWeb, cfg.ListenAddr, public}}
 	if tokensOn {
 		listeners = append(listeners, listener{ServerAPI, cfg.APIListenAddr, tokens})
+		warnSharedFailureBudget(log, cfg.APITrustedProxies)
 	}
 	g := newGroup(ctx)
 	if err := startAll(g, log, listeners, cfg.ShutdownGrace, onListen); err != nil {
@@ -81,6 +83,21 @@ func serveWeb(ctx context.Context, cfg config.Web, files fs.FS, s webapi.Store, 
 	})
 	log.Info("web started")
 	return g.Wait()
+}
+
+// sharedFailureBudgetWarning is logged at start when the token listener
+// trusts no proxy: valid for a listener clients reach directly, but
+// behind a gateway every client then has the gateway's address.
+const sharedFailureBudgetWarning = "token listener without GORDON_API_TRUSTED_PROXIES: every client behind a proxy " +
+	"shares the proxy's failed-authentication budget (its failures can make the others answer 429)"
+
+// warnSharedFailureBudget logs sharedFailureBudgetWarning when proxies
+// is empty. It does not refuse to start: a listener on the LAN, reached
+// directly, needs no trusted proxy.
+func warnSharedFailureBudget(log *slog.Logger, proxies intake.Proxies) {
+	if len(proxies) == 0 {
+		log.Warn(sharedFailureBudgetWarning)
+	}
 }
 
 // listener is a server to start on its address.
