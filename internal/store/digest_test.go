@@ -1,6 +1,9 @@
 package store
 
-import "testing"
+import (
+	"encoding/hex"
+	"testing"
+)
 
 func TestDigestMigrationsChangesWithEveryField(t *testing.T) {
 	trs := []track{trackV1, trackV2}
@@ -16,6 +19,8 @@ func TestDigestMigrationsChangesWithEveryField(t *testing.T) {
 		{"moved to the other track", trs, [][]migration{{}, {base[0][0], base[1][0]}}},
 		{"tracks swapped", []track{trackV2, trackV1}, base},
 		{"sql split across files", trs, [][]migration{{{1, "0001_a.sql", "SELECT 1SELECT 2"}}, {{1, "0001_b.sql", ""}}}},
+		// Same concatenation as base[0][0]'s name and SQL, split elsewhere.
+		{"bytes moved from name to sql", trs, [][]migration{{{1, "0001_a.sq", "lSELECT 1"}}, base[1]}},
 	}
 	want := digestMigrations(trs, base)
 	if again := digestMigrations(trs, base); again != want {
@@ -30,10 +35,11 @@ func TestDigestMigrationsChangesWithEveryField(t *testing.T) {
 	}
 }
 
-func TestMigrationsDigestIsHexSHA256(t *testing.T) {
-	const sha256HexLen = 64
+func TestMigrationsDigestIsStable32ByteHex(t *testing.T) {
+	const digestBytes = 32
 	d := MigrationsDigest()
-	if len(d) != sha256HexLen || d != MigrationsDigest() {
-		t.Fatalf("MigrationsDigest = %q, want a stable %d-character hex digest", d, sha256HexLen)
+	raw, err := hex.DecodeString(d)
+	if err != nil || len(raw) != digestBytes || d != MigrationsDigest() {
+		t.Fatalf("MigrationsDigest = %q, want a stable hex encoding of %d bytes", d, digestBytes)
 	}
 }

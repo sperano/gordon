@@ -87,8 +87,8 @@ func sharedTemplate(ctx context.Context, admin string) (template, error) {
 	return tmpl, err
 }
 
-// ensureTemplate returns the template name, building it first unless it
-// exists.
+// ensureTemplate returns the template called name, building it first
+// unless it exists.
 func ensureTemplate(ctx context.Context, admin, name string) (template, error) {
 	conn, err := pgx.Connect(ctx, admin)
 	if err != nil {

@@ -3,7 +3,9 @@ package storetest
 import (
 	"context"
 	"errors"
+	"regexp"
 	"strconv"
+	"strings"
 	"sync"
 	"testing"
 
@@ -93,10 +95,41 @@ func TestTemplateIsReused(t *testing.T) {
 	}
 }
 
-func TestTemplateIsNamedByTheMigrations(t *testing.T) {
-	if got, want := templateName(), templatePrefix+store.MigrationsDigest()[:digestChars]; got != want {
-		t.Fatalf("templateName = %q, want %q", got, want)
+func TestTemplateNameIsADigestPrefix(t *testing.T) {
+	name := templateName()
+	digest, ok := strings.CutPrefix(name, "gordon_template_")
+	if !ok || !hexPrefix.MatchString(digest) || !strings.HasPrefix(store.MigrationsDigest(), digest) {
+		t.Fatalf("templateName = %q, want gordon_template_ and the first 16 hex digits of %s",
+			name, store.MigrationsDigest())
 	}
+}
+
+// hexPrefix is the 16 hex digits of the digest a template name ends in.
+var hexPrefix = regexp.MustCompile(`^[0-9a-f]{16}$`)
+
+// TestOpenCopiesTheTemplate: a test's database is a copy of the
+// template named by this build's migrations, already fully migrated.
+func TestOpenCopiesTheTemplate(t *testing.T) {
+	admin := AdminURL(t)
+	dbURL, fromTemplate := migratedDatabase(t, admin)
+	if !fromTemplate {
+		t.Fatal("migratedDatabase did not use the template")
+	}
+	tmpl, err := sharedTemplate(context.Background(), admin)
+	if err != nil || tmpl.name != templateName() {
+		t.Fatalf("sharedTemplate = %+v, %v; want %q", tmpl, err, templateName())
+	}
+	s, err := store.Open(context.Background(), dbURL)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer s.Close()
+	if applied, err := s.Migrate(context.Background()); err != nil || applied != 0 {
+		t.Fatalf("Migrate on the copy applied %d, %v; want 0", applied, err)
+	}
+}
+
+func TestOtherMigrationsGetAnotherTemplate(t *testing.T) {
 	admin := AdminURL(t)
 	// A template of other migrations (another name) is left alone and
 	// a new one is built.
