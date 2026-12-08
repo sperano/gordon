@@ -174,6 +174,30 @@ func TestWebRoleStoresATokenCommandWithItsToken(t *testing.T) {
 	}
 }
 
+// TestWebRoleStoresATokensSubtaskDecision: the owner's go on an agent's
+// proposals sent with a token passes the web role's insert policy, keeps
+// its token's id and parses as the owner's (neither an agent's nor
+// Gordon's own row).
+func TestWebRoleStoresATokensSubtaskDecision(t *testing.T) {
+	owner, web, _ := webStore(t)
+	c := webCommand(event.CommandApproveSubtasks, "native-go")
+	c.Proposals = []int64{3}
+	if _, dup, err := web.AcceptWebCommand(ctx, c, 7); err != nil || dup {
+		t.Fatalf("web AcceptWebCommand(approve-subtasks) with token 7 = %v, %v; want stored", dup, err)
+	}
+	items, err := owner.Claim(ctx, "w", 10, testTTL)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(items) != 1 || items[0].Headers[event.WebTokenHeader] != "7" {
+		t.Fatalf("inbox rows %+v, want the approve with its token's id", items)
+	}
+	ev, err := event.Parse(event.Delivery{Source: event.SourceCommand, Headers: items[0].Headers, Body: items[0].Body})
+	if err != nil || !reflect.DeepEqual(*ev.Command, c) {
+		t.Fatalf("Parse = %+v, %v; want command %+v", ev.Command, err, c)
+	}
+}
+
 // forgedWebRows are inbox rows the web role's insert policy refuses.
 func forgedWebRows(t *testing.T) map[string]store.Delivery {
 	t.Helper()

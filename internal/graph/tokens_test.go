@@ -12,6 +12,7 @@ import (
 	"github.com/vektah/gqlparser/v2/ast"
 
 	"github.com/sperano/gordon/internal/apitoken"
+	"github.com/sperano/gordon/internal/event"
 	"github.com/sperano/gordon/internal/graph"
 	"github.com/sperano/gordon/internal/graph/graphtest"
 	"github.com/sperano/gordon/internal/store"
@@ -226,6 +227,34 @@ func TestOnlyTokenManagementIsForwardAuthOnly(t *testing.T) {
 	if !slices.Equal(marked, want) || !slices.Equal(reaching, want) || !slices.Equal(named, want) {
 		t.Fatalf("@forwardAuthOnly on %v, fields using the token types %v, token fields %v; want all %v",
 			marked, reaching, named, want)
+	}
+}
+
+// TestTokenMayDecideAgentSubtasks: the owner's go or no-go on an agent's
+// proposals is no token management: a native client may send it, and the
+// command it stores carries the token's id, as every other command does.
+func TestTokenMayDecideAgentSubtasks(t *testing.T) {
+	schema := graph.NewExecutableSchema(graph.NewConfig(&graph.Resolver{})).Schema()
+	for _, f := range []string{"approveSubtasks", "rejectSubtasks"} {
+		def := schema.Types["Mutation"].Fields.ForName(f)
+		if def == nil || def.Directives.ForName("forwardAuthOnly") != nil {
+			t.Fatalf("Mutation.%s = %+v: want it in the schema without @forwardAuthOnly", f, def)
+		}
+	}
+	s := subtaskStore()
+	r := tokenResolver(s, true)
+	a := runCaller(t, r, native, `mutation { a: approveSubtasks(id: 1, key: "go", proposals: [8]) { command }
+		r: rejectSubtasks(id: 1, key: "no", proposals: [9]) { command } }`)
+	wantData(t, a, `{"a":{"command":"approve-subtasks"},"r":{"command":"reject-subtasks"}}`)
+	names := make([]event.CommandName, len(s.Commands))
+	for i, c := range s.Commands {
+		names[i] = c.Name
+	}
+	if want := []event.CommandName{event.CommandApproveSubtasks, event.CommandRejectSubtasks}; !slices.Equal(names, want) {
+		t.Fatalf("stored %v, want %v", names, want)
+	}
+	if want := []int64{native.TokenID, native.TokenID}; !slices.Equal(s.CommandTokens, want) {
+		t.Fatalf("command tokens %v, want the token's id on both %v", s.CommandTokens, want)
 	}
 }
 

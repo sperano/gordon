@@ -60,15 +60,40 @@ func TestAPITokenIsStoredAsItsDigestOnly(t *testing.T) {
 	}
 }
 
-// pullRequestFilesV2Version is the last v2 migration before the API
-// tokens (0012_pull_request_files.sql); 0013_api_tokens.sql follows it.
-const pullRequestFilesV2Version = 12
+// The v2 versions a release without the API tokens may have left a
+// database at: 0012_pull_request_files.sql (a release before the agent
+// subtasks too) and 0013_agent_subtasks.sql. 0014_api_tokens.sql follows
+// both.
+const (
+	pullRequestFilesV2Version = 12
+	agentSubtasksV2Version    = 13
+)
 
 // TestAPITokensMigrateAfterPullRequestFiles: a database a release without
-// the API tokens migrated (v2 through 0012_pull_request_files) applies
-// the rest of the v2 track, 0013_api_tokens first, and reaches this
-// binary's versions.
+// the API tokens migrated (v2 through 0012_pull_request_files, or through
+// 0013_agent_subtasks) applies the rest of the v2 track, 0014_api_tokens
+// included, and reaches this binary's versions.
 func TestAPITokensMigrateAfterPullRequestFiles(t *testing.T) {
+	cases := []struct {
+		name          string
+		from          int
+		agentSubtasks bool // whether agent_subtasks exists at from
+	}{
+		{"from 0012_pull_request_files", pullRequestFilesV2Version, false},
+		{"from 0013_agent_subtasks", agentSubtasksV2Version, true},
+	}
+	for _, c := range cases {
+		t.Run(c.name, func(t *testing.T) {
+			migrateFrom(t, c.from, c.agentSubtasks)
+		})
+	}
+}
+
+// migrateFrom migrates a new database's v2 track to from, checks which of
+// pull_request_files, agent_subtasks and api_tokens exist, then migrates
+// the rest and checks it reached this binary's versions with all three.
+func migrateFrom(t *testing.T, from int, agentSubtasks bool) {
+	t.Helper()
 	dbURL := storetest.Database(t)
 	s, err := store.Open(ctx, dbURL)
 	if err != nil {
@@ -76,25 +101,26 @@ func TestAPITokensMigrateAfterPullRequestFiles(t *testing.T) {
 	}
 	defer s.Close()
 	latest := store.LatestVersions()
-	if err := s.MigrateV2To(ctx, pullRequestFilesV2Version); err != nil {
+	if err := s.MigrateV2To(ctx, from); err != nil {
 		t.Fatal(err)
 	}
-	var before [2]bool
-	storetest.QueryRow(t, dbURL, `SELECT to_regclass('pull_request_files') IS NOT NULL, to_regclass('api_tokens') IS NOT NULL`,
-		nil, &before[0], &before[1])
-	if before != [2]bool{true, false} {
-		t.Fatalf("before: pull_request_files, api_tokens exist = %v, want [true false]", before)
+	const exist = `SELECT to_regclass('pull_request_files') IS NOT NULL,
+		to_regclass('agent_subtasks') IS NOT NULL, to_regclass('api_tokens') IS NOT NULL`
+	var before [3]bool
+	storetest.QueryRow(t, dbURL, exist, nil, &before[0], &before[1], &before[2])
+	if want := [3]bool{true, agentSubtasks, false}; before != want {
+		t.Fatalf("before: pull_request_files, agent_subtasks, api_tokens exist = %v, want %v", before, want)
 	}
-	if n, err := s.Migrate(ctx); n != latest.V2-pullRequestFilesV2Version || err != nil {
-		t.Fatalf("Migrate = %d, %v; want the %d v2 migrations after 0012", n, err, latest.V2-pullRequestFilesV2Version)
+	if n, err := s.Migrate(ctx); n != latest.V2-from || err != nil {
+		t.Fatalf("Migrate = %d, %v; want the %d v2 migrations after %04d", n, err, latest.V2-from, from)
 	}
 	if v, err := s.SchemaVersions(ctx); v != latest || err != nil {
 		t.Fatalf("SchemaVersions = %+v, %v; want %+v", v, err, latest)
 	}
-	var tokens bool
-	storetest.QueryRow(t, dbURL, `SELECT to_regclass('api_tokens') IS NOT NULL`, nil, &tokens)
-	if !tokens {
-		t.Fatal("api_tokens was not created")
+	var after [3]bool
+	storetest.QueryRow(t, dbURL, exist, nil, &after[0], &after[1], &after[2])
+	if after != [3]bool{true, true, true} {
+		t.Fatalf("after: pull_request_files, agent_subtasks, api_tokens exist = %v, want all", after)
 	}
 }
 
