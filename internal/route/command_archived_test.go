@@ -16,17 +16,52 @@ func archived(status string) replay.Ledger {
 	return replay.Ledger{Tasks: []replay.TaskStatus{{TaskID: 5, Status: status}}, Archived: []int64{5}}
 }
 
-// TestCommandsRefuseAnArchivedTask: every command, the agents' included,
-// is refused on an archived task, which changes no status and writes
-// nothing, whatever the command would have done on a live one.
+// withArguments is command name with the arguments it needs, none for
+// those that take none.
+func withArguments(name event.CommandName) event.Command {
+	c := event.Command{Name: name}
+	switch name {
+	case event.CommandSetRelation:
+		c.Relation = &event.CommandRelation{Kind: event.RelationRelated, Other: 7}
+	case event.CommandAsk, event.CommandFanOut, event.CommandComment:
+		c.Text = "why?"
+	case event.CommandCreateSubtask:
+		c.Subtask = &event.CommandSubtask{Title: "sub"}
+	case event.CommandSetFlag:
+		c.Flag = &event.CommandFlag{Name: event.FlagLocal, Set: true}
+	}
+	return c
+}
+
+// taskCommands are every command on a task (event.CommandNames but those
+// on a project), each with its arguments; it fails on one Validate
+// refuses, so a new command gets its arguments in withArguments.
+func taskCommands(t *testing.T) []event.Command {
+	t.Helper()
+	var out []event.Command
+	for _, name := range event.CommandNames {
+		c := withArguments(name)
+		if c.Kind() != event.CommandTask {
+			continue
+		}
+		probe := c
+		probe.Key, probe.Task = "k", 5
+		if err := probe.Validate(); err != nil {
+			t.Fatalf("command %s: %v; give it its arguments in withArguments", name, err)
+		}
+		out = append(out, c)
+	}
+	return out
+}
+
+// TestCommandsRefuseAnArchivedTask: every command on a task, the owner's,
+// the web app's and the agents' alike, is refused on an archived task,
+// which changes no status and writes nothing, whatever the command would
+// have done on a live one.
 func TestCommandsRefuseAnArchivedTask(t *testing.T) {
-	commands := []event.Command{
-		{Name: event.CommandStart}, {Name: event.CommandCancel}, {Name: event.CommandClose},
-		{Name: event.CommandReReview}, {Name: event.CommandMergeWhenGreen},
-		{Name: event.CommandSetRelation, Relation: &event.CommandRelation{Kind: event.RelationRelated, Other: 7}},
-		{Name: event.CommandRunSteps}, {Name: event.CommandRetract}, {Name: event.CommandAsk, Text: "why?"},
-		{Name: event.CommandComment, Text: "done"}, {Name: event.CommandCreateSubtask, Subtask: &event.CommandSubtask{Title: "sub"}},
-		{Name: event.CommandSetFlag, Flag: &event.CommandFlag{Name: event.FlagLocal, Set: true}},
+	commands := taskCommands(t)
+	if len(commands) != len(event.CommandNames)-1 {
+		t.Fatalf("%d task commands of %d, want every one but create-task", len(commands), len(event.CommandNames))
 	}
 	for _, c := range commands {
 		t.Run(string(c.Name), func(t *testing.T) {
@@ -37,6 +72,63 @@ func TestCommandsRefuseAnArchivedTask(t *testing.T) {
 				t.Errorf("decision %+v writes on an archived task", d)
 			}
 		})
+	}
+}
+
+// relatedEverywhere is task 5 related to task other by every kind.
+func relatedEverywhere(other int64) *event.Task {
+	t := inBucket("To-Do", nil, "claude-opus")
+	r := []event.Related{{ID: other}}
+	t.Relations.Parents, t.Relations.Subtasks, t.Relations.Related = r, r, r
+	t.Relations.BlockedBy, t.Relations.Blocking = r, r
+	return t
+}
+
+// TestSetRelationRefusesAnArchivedOtherTask: a live task can neither
+// relate to an archived one nor drop a relation to it (Vikunja writes a
+// relation on both tasks, and the archived one is read-only), so no new
+// work hangs under an archived task.
+func TestSetRelationRefusesAnArchivedOtherTask(t *testing.T) {
+	led := replay.Ledger{Tasks: []replay.TaskStatus{{TaskID: 5, Status: route.StatusBacklog}}, Archived: []int64{7}}
+	for _, kind := range event.RelationKinds {
+		for _, remove := range []bool{false, true} {
+			task := inBucket("To-Do", nil, "claude-opus")
+			if remove {
+				task = relatedEverywhere(7)
+			}
+			c := event.Command{Name: event.CommandSetRelation,
+				Relation: &event.CommandRelation{Kind: kind, Other: 7, Remove: remove}}
+			d, fd := decideCmd(t, router(), c, route.State{Task: task}, led)
+			expectFamily(t, fd, run.TaskCommand, route.Ignore, route.ReasonTaskArchived)
+			if len(fd.Actions) != 0 || d.StatusChange != nil {
+				t.Errorf("%s remove=%v: decision %+v writes a relation to an archived task", kind, remove, d)
+			}
+		}
+	}
+}
+
+// TestSetRelationToALiveTaskIsUnchanged: the same relation to a task
+// that is not archived is written, so the refusal is the archive's.
+func TestSetRelationToALiveTaskIsUnchanged(t *testing.T) {
+	c := event.Command{Name: event.CommandSetRelation,
+		Relation: &event.CommandRelation{Kind: event.RelationParent, Other: 7}}
+	_, fd := decideCmd(t, router(), c, route.State{Task: inBucket("To-Do", nil, "claude-opus")},
+		replay.Ledger{Tasks: []replay.TaskStatus{{TaskID: 5, Status: route.StatusBacklog}}, Archived: []int64{8}})
+	expectFamily(t, fd, run.TaskCommand, route.Act, "")
+}
+
+// TestCreateTaskIgnoresTheArchive: a create-task names a project, not a
+// task, and takes no relation, so it attaches nothing to an archived
+// task; it is decided as on a ledger without one.
+func TestCreateTaskIgnoresTheArchive(t *testing.T) {
+	d := router().DecideAuthenticated(createCmd(t, "sillage"), route.State{}, replay.Ledger{Archived: []int64{5, 7}})
+	if d.Outcome != route.Act || len(d.Families) != 1 || d.Families[0].Reason != "" {
+		t.Fatalf("decision %+v, want the create-task acted", d)
+	}
+	c := event.Command{Key: "web-k1", Name: event.CommandCreateTask, Project: "sillage",
+		NewTask: &event.CommandSubtask{Title: "T"}, Relation: &event.CommandRelation{Kind: event.RelationParent, Other: 5}}
+	if err := c.Validate(); err == nil {
+		t.Fatal("a create-task with a relation validates")
 	}
 }
 
