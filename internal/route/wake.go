@@ -14,7 +14,8 @@ import (
 
 // ReasonWakeNoRun is a wake whose task takes no run: done, back in the
 // backlog (the owner cancelled it), held by the no-agent label, or
-// without one agent. Its results are still posted.
+// without one agent. Its results are still posted, and the task, left
+// queued or running, waits on the owner (unwokenStatus).
 const ReasonWakeNoRun = "wake-no-run"
 
 // wakeIdleStatuses are the statuses a wake run starts from: idle, or
@@ -50,18 +51,34 @@ func (r Router) cmdWake(res *commanded, proj profile.Project, t event.Task, st S
 	status := led.TaskStatus(t.ID)
 	if b := r.followUpBlocker(t, t); b != nil || !slices.Contains(wakeIdleStatuses, status) && status != StatusReview {
 		fd.Outcome, fd.Reason = Ignore, ReasonWakeNoRun
+		res.status = unwokenStatus(t, led)
 		return
 	}
 	variant, _ := r.assignment(t)
 	id := run.Identity{Family: family, Project: proj.Name, Variant: variant, TaskID: t.ID, Wake: st.Wake.ID}
 	rn, submit, ok := r.submit(fd, led, id, profile.Request{Project: proj.Name, Variant: variant, Mode: mode})
 	if !ok {
+		res.status = unwokenStatus(t, led)
 		return
 	}
 	r.announce(fd, t, rn, submit)
 	if slices.Contains(wakeIdleStatuses, status) {
 		res.status = change(t.ID, StatusRunning, wakeIdleStatuses...)
 	}
+}
+
+// unwokenStatus is the status change of a wake that starts no run: the
+// task waits on the owner (from queued, or running as the end of the run
+// that asked for the wake left it), not running with nothing started.
+// None while a run of the task is active (a redelivered wake whose run
+// is under way): that run's end sets the status.
+func unwokenStatus(t event.Task, led Ledger) *StatusChange {
+	for _, rec := range led.TaskRuns(t.ID, run.TaskFamilies) {
+		if rec.Active {
+			return nil
+		}
+	}
+	return change(t.ID, StatusWaitingOnYou, StatusQueued, StatusRunning)
 }
 
 // wakeNotice is the family posting the wake's results on t, once.

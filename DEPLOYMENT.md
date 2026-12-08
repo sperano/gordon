@@ -1568,7 +1568,10 @@ created) and `subtask_wakes` (at most one pending wake per task).
   `vik-<task>-<project>-wake-w<id>`. It is the only path that starts the
   parent: the scheduler starts children only. A wake on a task done,
   in the backlog or under a follow-up only posts the results
-  (`wake-no-run`).
+  (`wake-no-run`). A wake that starts no run on a task left queued or
+  running (the owner added `no-agent` or removed its agent before the
+  wake fired, its run exists and ended, or the run is refused) also
+  sets the task `waiting_on_you`, unless a run of the task is active.
 - **Exactly once.** Every write that settles a member (a task row's
   status, a run recorded, a task closed or synced, a proposal decided or
   linked) then tries the parent's wake in its own transaction, which
