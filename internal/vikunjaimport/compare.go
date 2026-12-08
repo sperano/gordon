@@ -80,6 +80,8 @@ func (d *diff) task(st store.ImportState) {
 	check("description", st.Description == nil || *st.Description != exp.Description)
 	check("created", !exp.CreatedAt.IsZero() && !st.CreatedAt.Equal(exp.CreatedAt))
 	check("import record", !st.Imported)
+	// The fields Gordon does not model live only in the snapshot.
+	check("snapshot", st.Imported && !sameJSON(st.Snapshot, exp.Snapshot))
 	if len(what) == 0 {
 		d.rep.Tasks.Present = 1
 		return

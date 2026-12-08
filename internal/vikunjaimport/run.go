@@ -130,6 +130,11 @@ func (r *taskRun) writeTask(ctx context.Context, in *input, idmap map[int64]int6
 			if it.Task.ProjectID != in.it.Task.ProjectID {
 				return errMoved
 			}
+			// The snapshot stays the listing's object, the one the run
+			// compared: a single read adds the reader's own state
+			// (Vikunja's subscription), which no listing has, so a
+			// verify would find every such task changed.
+			it.Raw = in.it.Raw
 			in.it = it
 		}
 		_, err := r.im.Store.ImportTask(ctx, r.expected(*in, idmap))

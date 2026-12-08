@@ -183,8 +183,10 @@ type ImportState struct {
 	Archived    bool
 	Description *string
 	CreatedAt   time.Time
-	// Imported reports the import's record of the task.
+	// Imported reports the import's record of the task; Snapshot is its
+	// task object as recorded (jsonb's rendering), nil without one.
 	Imported bool
+	Snapshot json.RawMessage
 	// Bodies are the bodies of the task's Vikunja entries, by key.
 	Bodies map[string]string
 	// Relations are the relations touching the task, by Vikunja ids.
@@ -197,10 +199,10 @@ func (s *Store) ImportStateOf(ctx context.Context, vikunjaID int64) (ImportState
 	var status, mode string
 	err := s.pool.QueryRow(ctx, `SELECT t.id, t.project, t.title, t.status, t.mode, coalesce(t.agent, ''),
 			coalesce(t.effort, ''), t.flag_local, t.flag_manual_steps, t.archived_at IS NOT NULL, t.description,
-			t.created_at, EXISTS (SELECT 1 FROM vikunja_imports i WHERE i.vikunja_id = t.vikunja_id)
-		FROM tasks t WHERE t.vikunja_id = $1`, vikunjaID).
+			t.created_at, i.snapshot
+		FROM tasks t LEFT JOIN vikunja_imports i ON i.vikunja_id = t.vikunja_id WHERE t.vikunja_id = $1`, vikunjaID).
 		Scan(&st.ID, &st.Row.Project, &st.Row.Title, &status, &mode, &st.Row.Agent, &st.Row.Effort, &st.Row.Local,
-			&st.Row.ManualSteps, &st.Archived, &st.Description, &st.CreatedAt, &st.Imported)
+			&st.Row.ManualSteps, &st.Archived, &st.Description, &st.CreatedAt, &st.Snapshot)
 	if errors.Is(err, pgx.ErrNoRows) {
 		return st, nil
 	}
@@ -208,6 +210,7 @@ func (s *Store) ImportStateOf(ctx context.Context, vikunjaID int64) (ImportState
 		return st, err
 	}
 	st.Exists, st.Row.VikunjaID, st.Row.Status, st.Row.Mode = true, vikunjaID, TaskStatus(status), TaskMode(mode)
+	st.Imported = st.Snapshot != nil
 	if st.Bodies, err = vikunjaBodies(ctx, s.pool, vikunjaID); err != nil {
 		return st, err
 	}

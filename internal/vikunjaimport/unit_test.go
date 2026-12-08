@@ -81,3 +81,23 @@ func TestReportPrintsCountsAndNoBodies(t *testing.T) {
 		t.Fatalf("report quotes a body:\n%s", out)
 	}
 }
+
+func TestSameJSONIgnoresSpellingOnly(t *testing.T) {
+	for _, c := range []struct {
+		a, b string
+		same bool
+	}{
+		{`{"a":1,"b":[1,2]}`, "{ \"b\": [1, 2],\n \"a\": 1.0 }", true},
+		{`{"id":9007199254740993}`, `{"id":9007199254740992}`, false},
+		{`{"n":1e2}`, `{"n":100}`, true},
+		{`{"a":1}`, `{"a":"1"}`, false},
+		{`{"a":null}`, `{}`, false},
+		{`{"a":1}`, `{"a":1} {}`, false},
+		{`{"a":1}`, `not json`, false},
+		{``, ``, false},
+	} {
+		if got := sameJSON([]byte(c.a), []byte(c.b)); got != c.same {
+			t.Errorf("sameJSON(%s, %s) = %v, want %v", c.a, c.b, got, c.same)
+		}
+	}
+}

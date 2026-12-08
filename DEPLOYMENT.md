@@ -1295,7 +1295,9 @@ logs go to stderr.
   (`owner_message`, `notice`, `agent_reply`, `comment`, as the live path
   classifies them) are transcript entries under the live path's keys, at
   their Vikunja times; its attachments are copied (below); the task
-  object as Vikunja answered it is kept in `vikunja_imports.snapshot`
+  object as the project's listing answered it (a single read adds the
+  reader's subscription, which no listing has) is kept in
+  `vikunja_imports.snapshot`
   (labels, dates, buckets, relation kinds without a Gordon kind:
   nothing is lost). A comment edited in Vikunja since gets its new body;
   a task's creation entry keeps the description it was created with.
@@ -1361,7 +1363,11 @@ logs go to stderr.
   live order is never rewritten). Its subtask relations add no
   `subtask_event`.
 - **Verify**: the same comparison as the dry run; any difference
-  (missing or different task field, entry, relation or attachment), any
+  (missing or different task field, entry, relation or attachment, or a
+  stored snapshot that is not the task object listed now, compared as
+  JSON values: key order, whitespace and number spelling do not count,
+  so an edit of a field Gordon does not model, a priority, a due date,
+  an assignee, a bucket, is a change the next write stores), any
   conflict (an entry key or attachment Gordon holds on another task) and
   any failed read is non-zero. Known gaps are reported, not differences.
 - **Token**: the worker's read token, with `tasks.read_all` (both task

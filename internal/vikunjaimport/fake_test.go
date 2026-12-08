@@ -35,6 +35,11 @@ type fakeVikunja struct {
 	gone map[int64]bool
 	// onRead runs before each single-task read (the import's fresh read).
 	onRead func(id int64)
+	// fields are task fields Gordon does not model, in the task object.
+	fields map[int64]map[string]any
+	// single are fields only a single task's read has (Vikunja's
+	// subscription of the reader), none of the listings.
+	single map[string]any
 	// unlisted are tasks a project's own listing leaves out (a listing
 	// that lost them, for the cross-check to find).
 	unlisted map[int64]bool
@@ -43,7 +48,8 @@ type fakeVikunja struct {
 func newFake() *fakeVikunja {
 	return &fakeVikunja{tasks: map[int64]upstream.ImportTask{}, comments: map[int64][]event.TaskComment{},
 		atts: map[int64][]upstream.Attachment{}, content: map[int64][]byte{}, transient: map[string]int{},
-		gone: map[int64]bool{}, unlisted: map[int64]bool{}}
+		gone: map[int64]bool{}, unlisted: map[int64]bool{},
+		fields: map[int64]map[string]any{}}
 }
 
 // task adds a task of project p.
@@ -55,7 +61,9 @@ func (f *fakeVikunja) task(id, p int64, done bool, labels ...string) *fakeVikunj
 }
 
 func (f *fakeVikunja) put(it upstream.ImportTask) {
-	raw, err := json.Marshal(map[string]any{"id": it.Task.ID, "title": it.Task.Title, "related_tasks": it.Relations})
+	obj := map[string]any{"id": it.Task.ID, "title": it.Task.Title, "related_tasks": it.Relations}
+	maps.Copy(obj, f.fields[it.Task.ID])
+	raw, err := json.Marshal(obj)
 	if err != nil {
 		panic(err)
 	}
@@ -187,6 +195,16 @@ func (f *fakeVikunja) ImportTask(_ context.Context, id int64) (upstream.ImportTa
 	if !ok {
 		return t, &upstream.Error{Provider: upstream.ProviderVikunja, Class: upstream.NotFound, Status: 404,
 			Err: errors.New("not found")}
+	}
+	if len(f.single) > 0 {
+		var obj map[string]any
+		if err := json.Unmarshal(t.Raw, &obj); err != nil {
+			return t, err
+		}
+		maps.Copy(obj, f.single)
+		raw, err := json.Marshal(obj)
+		t.Raw = raw
+		return t, err
 	}
 	return t, nil
 }

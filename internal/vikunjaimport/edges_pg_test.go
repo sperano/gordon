@@ -3,6 +3,7 @@ package vikunjaimport
 import (
 	"context"
 	"log/slog"
+	"slices"
 	"strings"
 	"sync"
 	"testing"
@@ -192,5 +193,29 @@ func TestProjectsListFailureIsADifference(t *testing.T) {
 	rep := run(t, testImporter(t, s, fake), Options{})
 	if rep.ProjectsError == "" || rep.Differences() == 0 {
 		t.Fatalf("projects error %q, %d differences; want it reported and counted", rep.ProjectsError, rep.Differences())
+	}
+}
+
+// TestUnmodeledEditRefreshesTheSnapshot: a field Gordon does not model
+// (only in the snapshot) changed in Vikunja is a difference the verify
+// reports and the next write stores; what only a single read has is no
+// difference.
+func TestUnmodeledEditRefreshesTheSnapshot(t *testing.T) {
+	s, dbURL := storetest.Open(t)
+	fake := world()
+	fake.single = map[string]any{"subscription": map[string]any{"id": 1}}
+	im := testImporter(t, s, fake)
+	run(t, im, Options{Write: true})
+	fake.fields[1] = map[string]any{"priority": 4, "due_date": "2026-12-24T00:00:00Z"}
+	fake.edit(1, func(*upstream.ImportTask) {})
+	rep := run(t, im, Options{})
+	alpha := projectOf(t, rep, "alpha")
+	if alpha.Tasks.Change != 1 || !slices.Contains(alpha.Differences, "task 1: snapshot") {
+		t.Fatalf("alpha %+v", alpha)
+	}
+	run(t, im, Options{Write: true})
+	verifyClean(t, im, Options{})
+	if n := count(t, dbURL, `SELECT count(*) FROM vikunja_imports WHERE vikunja_id = 1 AND snapshot->>'priority' = '4'`); n != 1 {
+		t.Fatal("the snapshot was not refreshed")
 	}
 }
