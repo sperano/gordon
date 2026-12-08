@@ -133,6 +133,22 @@ func TestArchLabelAddsTermToAffinityWithoutRequiredTerms(t *testing.T) {
 		"requiredDuringSchedulingIgnoredDuringExecution":{"nodeSelectorTerms":[{"matchExpressions":[`+archExpr+`]}]}}}`)
 }
 
+func TestArchLabelTreatsNullAffinityLevelsAsAbsent(t *testing.T) {
+	want := `{"nodeAffinity":{"requiredDuringSchedulingIgnoredDuringExecution":{"nodeSelectorTerms":[{"matchExpressions":[` + archExpr + `]}]}}}`
+	for name, affinity := range map[string]string{
+		"affinity":     `null`,
+		"nodeAffinity": `{"nodeAffinity":null}`,
+		"required":     `{"nodeAffinity":{"requiredDuringSchedulingIgnoredDuringExecution":null}}`,
+	} {
+		t.Run(name, func(t *testing.T) {
+			cfg, routing := archFixture(t, nil)
+			setVariantAffinity(&cfg, affinity)
+			rn := archRun(t, cfg, routing, "amd64")
+			assertJSONEqual(t, rn.Task.Spec.Worker.PodOverrides.Affinity, want)
+		})
+	}
+}
+
 func TestArchLabelRefusesMalformedAffinity(t *testing.T) {
 	for name, affinity := range map[string]string{
 		"nodeAffinity":     `{"nodeAffinity":[]}`,

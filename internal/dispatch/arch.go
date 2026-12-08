@@ -32,8 +32,12 @@ func (c Config) validateArchLabels() error {
 		if trimmed != label {
 			return fmt.Errorf("dispatch config: arch label %q has leading or trailing whitespace", label)
 		}
-		if strings.TrimSpace(c.ArchLabels[label]) == "" {
+		arch := c.ArchLabels[label]
+		if strings.TrimSpace(arch) == "" {
 			return fmt.Errorf("dispatch config: arch label %q has an empty architecture", label)
+		}
+		if strings.TrimSpace(arch) != arch {
+			return fmt.Errorf("dispatch config: arch label %q has architecture %q with leading or trailing whitespace", label, arch)
 		}
 	}
 	return nil
@@ -145,14 +149,17 @@ func termsWithArch(raw json.RawMessage, arch string) ([]map[string]json.RawMessa
 	return terms, nil
 }
 
-// objectOf decodes raw as an object: an absent value is an empty one.
+// objectOf decodes raw as an object: an absent value or a JSON null, which
+// Kubernetes reads as absent, is an empty one.
 func objectOf(raw json.RawMessage, name string) (map[string]json.RawMessage, error) {
-	object := map[string]json.RawMessage{}
-	if len(raw) == 0 {
-		return object, nil
+	var object map[string]json.RawMessage
+	if len(raw) > 0 {
+		if err := json.Unmarshal(raw, &object); err != nil {
+			return nil, refuse(CodePod, "%s: want an object", name)
+		}
 	}
-	if err := json.Unmarshal(raw, &object); err != nil || object == nil {
-		return nil, refuse(CodePod, "%s: want an object", name)
+	if object == nil {
+		object = map[string]json.RawMessage{}
 	}
 	return object, nil
 }

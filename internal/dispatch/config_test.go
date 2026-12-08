@@ -39,6 +39,8 @@ func TestValidateRefusals(t *testing.T) {
 			`arch label " amd64 " has leading or trailing whitespace`},
 		"empty arch": {func(c *dispatch.Config) { c.ArchLabels = map[string]string{"amd64": " "} },
 			`arch label "amd64" has an empty architecture`},
+		"padded arch": {func(c *dispatch.Config) { c.ArchLabels = map[string]string{"amd64": "amd64 "} },
+			`arch label "amd64" has architecture "amd64 " with leading or trailing whitespace`},
 		"family without Task": {func(c *dispatch.Config) { c.Families[run.PROpen] = dispatch.Family{Prompt: "x"} },
 			"family \"pr-open\" submits no Task"},
 		"unknown family": {func(c *dispatch.Config) { c.Families["wiki-followup"] = dispatch.Family{Prompt: "x"} }, `family "wiki-followup"`},
