@@ -84,6 +84,8 @@ func (a *API) TokenHandler() http.Handler {
 			w.Header().Set("WWW-Authenticate", `Bearer realm="gordon"`)
 			writeError(w, http.StatusUnauthorized, ErrBadToken)
 		default:
+			// Which token acted: its id, never the token or its digest.
+			a.cfg.Log.Info("API token request", "token_id", c.TokenID, "method", r.Method, "path", r.URL.Path)
 			ctx := withTokenCheck(graph.WithCaller(r.Context(), c), check)
 			routes.ServeHTTP(w, r.WithContext(ctx))
 		}

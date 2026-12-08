@@ -112,12 +112,13 @@ func (r *Resolver) command(ctx context.Context, id ID, key string, c event.Comma
 	return &CommandReceipt{Task: id, Command: string(c.Name), Duplicate: dup}, nil
 }
 
-// accept stores c once Validate takes it; dup is its key already stored.
+// accept stores c once Validate takes it, with the API token the caller
+// sent it with (none for the web app's); dup is its key already stored.
 func (r *Resolver) accept(ctx context.Context, c event.Command) (bool, error) {
 	if err := c.Validate(); err != nil {
 		return false, badCommand(err)
 	}
-	_, dup, err := r.Store.AcceptWebCommand(ctx, c)
+	_, dup, err := r.Store.AcceptWebCommand(ctx, c, CallerOf(ctx).TokenID)
 	return dup, err
 }
 

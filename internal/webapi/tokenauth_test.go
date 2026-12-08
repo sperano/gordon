@@ -3,6 +3,7 @@ package webapi
 import (
 	"bytes"
 	"encoding/json"
+	"fmt"
 	"log/slog"
 	"net/http"
 	"net/http/httptest"
@@ -94,6 +95,26 @@ func TestTokenListenerServesTheAPIToAToken(t *testing.T) {
 	}
 	if s.Tokens[0].LastUsedAt == nil {
 		t.Error("the token's last use was not recorded")
+	}
+}
+
+func TestTokenRequestLogsItsTokenIDOnly(t *testing.T) {
+	s := &graphtest.Store{}
+	var log bytes.Buffer
+	a, secret, _ := tokenAPI(t, s, &log)
+	rec := call(a.TokenHandler(), http.MethodPost, PathGraphQL+"?q="+secret, query("{ projects }"), bearerOf(secret))
+	if rec.Code != http.StatusOK {
+		t.Fatalf("token query = %d %q", rec.Code, rec.Body.String())
+	}
+	got := log.String()
+	want := `level=INFO msg="API token request" token_id=1 method=POST path=` + PathGraphQL
+	if strings.Count(got, "API token request") != 1 || !strings.Contains(got, want) {
+		t.Fatalf("log %q, want one line %q", got, want)
+	}
+	for _, leak := range []string{secret, fmt.Sprintf("%x", apitoken.Hash(secret)), "Bearer"} {
+		if strings.Contains(got, leak) {
+			t.Fatalf("the log holds %q", leak)
+		}
 	}
 }
 
