@@ -1,6 +1,8 @@
 package webapi
 
 import (
+	"net/http"
+	"net/netip"
 	"strconv"
 	"sync"
 	"time"
@@ -18,26 +20,62 @@ const (
 	// a valid token's included, without a lookup.
 	MaxAuthFailures = 10
 	// maxFailureSources bounds the sources counted in a window; failures
-	// from any more sources share one count.
+	// from any more sources share one count, the overflow, which never
+	// refuses a valid token (verdictShared).
 	maxFailureSources = 1024
 	// maxFailureLogs bounds the failures logged in a window, every
 	// source together; the rest are counted and summed up once the
 	// window ends.
 	maxFailureLogs = 20
+	// ipv6SourceBits is the prefix an IPv6 client's failures are counted
+	// by: one host usually holds a whole /64, so counting its addresses
+	// one by one would give it 2^64 budgets.
+	ipv6SourceBits = 64
 )
 
-// overflowSource is the shared count of the sources past
-// maxFailureSources.
-const overflowSource = "(other sources)"
+// verdict is what a source's failures in the current window allow.
+type verdict int
+
+const (
+	// verdictOpen: the token is looked up.
+	verdictOpen verdict = iota
+	// verdictShared: the source is not counted on its own and the
+	// overflow is spent. Other sources' failures never refuse a valid
+	// token, so its token is still looked up; a failure is refused as
+	// a blocked source's is.
+	verdictShared
+	// verdictBlocked: the source spent its own failures; refused before
+	// the lookup.
+	verdictBlocked
+)
+
+// failureSource is the key peer's failures are counted under: an IPv4
+// address as it is, an IPv6 one by its /64 (ipv6SourceBits); anything
+// else (not an address) as it is.
+func failureSource(peer string) string {
+	addr, err := netip.ParseAddr(peer)
+	if err != nil {
+		return peer
+	}
+	addr = addr.WithZone("").Unmap()
+	if addr.Is4() {
+		return addr.String()
+	}
+	return netip.PrefixFrom(addr, ipv6SourceBits).Masked().String()
+}
 
 // failureLimiter counts failed authentications per source in fixed
-// windows. Its clock is injected, so tests need none.
+// windows: at most maxFailureSources sources on their own, the rest in
+// one overflow count. Its clock is injected, so tests need none.
 type failureLimiter struct {
 	mu  sync.Mutex
 	now func() time.Time
 	// start is the current window's.
-	start      time.Time
-	counts     map[string]int
+	start  time.Time
+	counts map[string]int
+	// overflow counts the failures of the sources counts had no room
+	// for.
+	overflow   int
 	logged     int
 	suppressed int
 	// unreported are the failures ended windows did not log, until a
@@ -57,28 +95,30 @@ func (l *failureLimiter) roll() {
 		return
 	}
 	l.unreported += l.suppressed
-	l.start, l.counts, l.logged, l.suppressed = now, map[string]int{}, 0, 0
+	l.start, l.counts, l.overflow, l.logged, l.suppressed = now, map[string]int{}, 0, 0, 0
 }
 
-// key is source's count in the current window: overflowSource once the
-// window counts maxFailureSources others. Call it locked.
-func (l *failureLimiter) key(source string) string {
-	if _, ok := l.counts[source]; ok || len(l.counts) < maxFailureSources {
-		return source
-	}
-	return overflowSource
+// counted reports whether source's failures are counted on their own:
+// it has a count, or there is room for one. Call it locked.
+func (l *failureLimiter) counted(source string) bool {
+	_, ok := l.counts[source]
+	return ok || len(l.counts) < maxFailureSources
 }
 
-// blocked reports whether source used up its failures in the current
-// window, and how long until the window ends.
-func (l *failureLimiter) blocked(source string) (time.Duration, bool) {
+// check is what source's failures allow in the current window, and,
+// unless verdictOpen, how long until the window ends.
+func (l *failureLimiter) check(source string) (time.Duration, verdict) {
 	l.mu.Lock()
 	defer l.mu.Unlock()
 	l.roll()
-	if l.counts[l.key(source)] < MaxAuthFailures {
-		return 0, false
+	wait := AuthFailureWindow - l.now().Sub(l.start)
+	switch {
+	case l.counted(source) && l.counts[source] >= MaxAuthFailures:
+		return wait, verdictBlocked
+	case !l.counted(source) && l.overflow >= MaxAuthFailures:
+		return wait, verdictShared
 	}
-	return AuthFailureWindow - l.now().Sub(l.start), true
+	return 0, verdictOpen
 }
 
 // fail counts a failure of source: log is whether to log it (the
@@ -89,7 +129,11 @@ func (l *failureLimiter) fail(source string) (log bool, suppressed int) {
 	defer l.mu.Unlock()
 	l.roll()
 	suppressed, l.unreported = l.unreported, 0
-	l.counts[l.key(source)]++
+	if l.counted(source) {
+		l.counts[source]++
+	} else {
+		l.overflow++
+	}
 	if l.logged >= maxFailureLogs {
 		l.suppressed++
 		return false, suppressed
@@ -115,6 +159,13 @@ func (a *API) failed(source, reason string, tokenID int64) {
 		attrs = append(attrs, "token_id", tokenID)
 	}
 	a.cfg.Log.Warn("API token authentication failed", attrs...)
+}
+
+// tooMany refuses a source over its failure budget: 429, retry after
+// wait.
+func tooMany(w http.ResponseWriter, wait time.Duration) {
+	w.Header().Set("Retry-After", retryAfter(wait))
+	writeError(w, http.StatusTooManyRequests, ErrTooMany)
 }
 
 // retryAfter is wait as a Retry-After value: whole seconds, at least one.

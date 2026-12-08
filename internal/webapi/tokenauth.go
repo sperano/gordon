@@ -52,10 +52,12 @@ const (
 // Handler, for native clients, authenticated by an API token in
 // Authorization: Bearer only. It never trusts the forward auth's
 // headers (it deletes every X-Authentik-* header first), refuses browser
-// requests, and refuses a client whose authentications kept failing
-// (failureLimiter) before reading its token. A token is read from the
-// database on every request, so a revocation holds at once; an event
-// stream it opened checks it again at every poll.
+// requests, and refuses a client whose own authentications kept failing
+// (failureLimiter) before reading its token; a client refused only
+// because other clients' failures spent the shared overflow count still
+// has its token looked up, and is refused only if that fails. A token is
+// read from the database on every request, so a revocation holds at
+// once; an event stream it opened checks it again at every poll.
 func (a *API) TokenHandler() http.Handler {
 	routes := a.routes()
 	return headers(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
@@ -68,10 +70,10 @@ func (a *API) TokenHandler() http.Handler {
 			writeError(w, http.StatusServiceUnavailable, ErrNotConfigured)
 			return
 		}
-		source := a.cfg.Proxies.Peer(r)
-		if wait, blocked := a.failures.blocked(source); blocked {
-			w.Header().Set("Retry-After", retryAfter(wait))
-			writeError(w, http.StatusTooManyRequests, ErrTooMany)
+		source := failureSource(a.cfg.Proxies.Peer(r))
+		wait, v := a.failures.check(source)
+		if v == verdictBlocked {
+			tooMany(w, wait)
 			return
 		}
 		c, check, reason, err := a.authenticate(r.Context(), r.Header)
@@ -79,6 +81,9 @@ func (a *API) TokenHandler() http.Handler {
 		case err != nil:
 			a.cfg.Log.Warn("API token lookup failed", "error", err)
 			writeError(w, http.StatusServiceUnavailable, ErrUnavailable)
+		case reason != "" && v == verdictShared:
+			a.failed(source, reason, c.TokenID)
+			tooMany(w, wait)
 		case reason != "":
 			a.failed(source, reason, c.TokenID)
 			w.Header().Set("WWW-Authenticate", `Bearer realm="gordon"`)

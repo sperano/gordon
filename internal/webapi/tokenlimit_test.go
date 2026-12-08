@@ -100,23 +100,99 @@ func TestFailureLogsAreBoundedAndHoldNoToken(t *testing.T) {
 	}
 }
 
-func TestFailureSourcesAreBounded(t *testing.T) {
-	c := &clock{t: stamp}
-	l := newFailureLimiter(c.now)
+// fillFailureSources counts one failure for each of maxFailureSources
+// sources ("0", "1", …), so the limiter has room for no other, then
+// spends the overflow from sources it has no room for.
+func fillFailureSources(l *failureLimiter) {
 	for i := range maxFailureSources {
 		l.fail(fmt.Sprint(i))
 	}
+	for i := range MaxAuthFailures {
+		l.fail(fmt.Sprint("overflow ", i))
+	}
+}
+
+func TestFailureSourcesAreBounded(t *testing.T) {
+	c := &clock{t: stamp}
+	l := newFailureLimiter(c.now)
+	fillFailureSources(l)
+	if len(l.counts) != maxFailureSources || l.overflow != MaxAuthFailures {
+		t.Fatalf("%d sources counted, overflow %d; want %d and %d", len(l.counts), l.overflow,
+			maxFailureSources, MaxAuthFailures)
+	}
+	if _, v := l.check("yet another"); v != verdictShared {
+		t.Fatalf("a new source past the bound = %v, want verdictShared (looked up, refused only on a failure)", v)
+	}
+	if _, v := l.check("0"); v != verdictOpen {
+		t.Fatalf("a counted source = %v, want verdictOpen: the overflow does not block it", v)
+	}
 	for range MaxAuthFailures {
-		l.fail("one more")
+		l.fail("0")
 	}
-	if len(l.counts) != maxFailureSources+1 {
-		t.Fatalf("%d sources counted, want %d and the overflow", len(l.counts), maxFailureSources)
+	if _, v := l.check("0"); v != verdictBlocked {
+		t.Fatalf("a counted source past its own budget = %v, want verdictBlocked", v)
 	}
-	if _, blocked := l.blocked("yet another"); !blocked {
-		t.Fatal("a new source past the bound is not charged to the overflow")
+	c.t = c.t.Add(AuthFailureWindow)
+	if _, v := l.check("yet another"); v != verdictOpen || len(l.counts) != 0 || l.overflow != 0 {
+		t.Fatalf("next window = %v, %d sources, overflow %d; want all open again", v, len(l.counts), l.overflow)
 	}
-	if _, blocked := l.blocked("0"); blocked {
-		t.Fatal("a counted source is blocked by the overflow")
+}
+
+// TestOthersFailuresNeverRefuseAValidToken: with every source slot and
+// the shared overflow spent by other clients, a new client's valid token
+// is still served; an invalid one from it is refused (429).
+func TestOthersFailuresNeverRefuseAValidToken(t *testing.T) {
+	s := &graphtest.Store{}
+	a, secret, _ := tokenAPI(t, s, nil)
+	fillFailureSources(a.failures)
+	h := a.TokenHandler()
+	const newcomer = "203.0.113.50:1"
+	reads := s.Reads["AuthenticateAPIToken"]
+	if rec := callAt(newcomer, h, bearerOf(secret)); rec.Code != http.StatusOK {
+		t.Fatalf("a valid token while the limiter is full = %d %q, want 200", rec.Code, rec.Body.String())
+	}
+	if s.Reads["AuthenticateAPIToken"] != reads+1 {
+		t.Fatal("the newcomer's token was not looked up")
+	}
+	unknown := bearerOf(secret[:len(secret)-2] + "zz")
+	rec := callAt(newcomer, h, unknown)
+	wantRefusal(t, rec, http.StatusTooManyRequests, ErrTooMany)
+	if rec.Header().Get("Retry-After") == "" {
+		t.Error("no Retry-After on the refusal")
+	}
+	if len(a.failures.counts) != maxFailureSources {
+		t.Fatalf("%d sources counted, want the bound %d", len(a.failures.counts), maxFailureSources)
+	}
+}
+
+func TestIPv6FailuresAreCountedByTheirSlash64(t *testing.T) {
+	s := &graphtest.Store{}
+	a, secret, _ := tokenAPI(t, s, nil)
+	h := a.TokenHandler()
+	for i := range MaxAuthFailures {
+		callAt(fmt.Sprintf("[2001:db8:0:7::%x]:1", i+1), h, badBearer)
+	}
+	if rec := callAt("[2001:db8:0:7:ffff::1]:1", h, bearerOf(secret)); rec.Code != http.StatusTooManyRequests {
+		t.Fatalf("another address of the same /64 = %d, want 429", rec.Code)
+	}
+	if rec := callAt("[2001:db8:0:8::1]:1", h, bearerOf(secret)); rec.Code != http.StatusOK {
+		t.Fatalf("another /64 = %d, want 200", rec.Code)
+	}
+}
+
+func TestFailureSourceKeys(t *testing.T) {
+	for peer, want := range map[string]string{
+		"192.0.2.1":            "192.0.2.1",
+		"::ffff:192.0.2.1":     "192.0.2.1",
+		"2001:db8:1:2:3:4:5:6": "2001:db8:1:2::/64",
+		"2001:db8:1:2::9":      "2001:db8:1:2::/64",
+		"fe80::1%eth0":         "fe80::/64",
+		"not an address":       "not an address",
+		"":                     "",
+	} {
+		if got := failureSource(peer); got != want {
+			t.Errorf("failureSource(%q) = %q, want %q", peer, got, want)
+		}
 	}
 }
 
