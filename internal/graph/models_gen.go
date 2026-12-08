@@ -10,6 +10,32 @@ import (
 	"time"
 )
 
+// An API token as stored: never the token itself.
+type APIToken struct {
+	ID        ID        `json:"id"`
+	Name      string    `json:"name"`
+	CreatedAt time.Time `json:"createdAt"`
+	ExpiresAt time.Time `json:"expiresAt"`
+	// When a request last used it, to within a few minutes; null when never.
+	LastUsedAt *time.Time `json:"lastUsedAt,omitempty"`
+	// Null while the token holds.
+	RevokedAt *time.Time `json:"revokedAt,omitempty"`
+}
+
+// The token settings section: the owner's tokens and the minting bounds.
+type APITokens struct {
+	// Whether the deployment serves the token listener: without it no token is minted, and none authenticates.
+	Enabled bool `json:"enabled"`
+	// Why minting is refused, while enabled is false.
+	DisabledReason    *string `json:"disabledReason,omitempty"`
+	DefaultExpiryDays int     `json:"defaultExpiryDays"`
+	MaxExpiryDays     int     `json:"maxExpiryDays"`
+	// What every token starts with: search for it to find a leaked one.
+	Prefix string `json:"prefix"`
+	// The owner's tokens, newest first, at most 100.
+	Tokens []APIToken `json:"tokens"`
+}
+
 // A project's ask lane: the warm Kelos Session the routing configuration
 // names (not editable here: the configuration is the deployment's file,
 // and the Session is deployed with Kelos), and what the project's
@@ -93,6 +119,12 @@ type GraphEdge struct {
 type Inbox struct {
 	WaitingOnYou []TaskSummary `json:"waitingOnYou"`
 	Review       []TaskSummary `json:"review"`
+}
+
+// A token just minted: secret is shown this once.
+type MintedAPIToken struct {
+	Token  *APIToken `json:"token"`
+	Secret string    `json:"secret"`
 }
 
 // The model-free commands, the /v2/ API's (DEPLOYMENT.md "Task commands"):

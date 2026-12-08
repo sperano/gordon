@@ -36,4 +36,6 @@ type Store interface {
 	AskActivity(ctx context.Context, project, session string) (store.AskActivity, error)
 	// AcceptWebCommand is the other write: the web app's commands.
 	AcceptWebCommand(ctx context.Context, c event.Command) (string, bool, error)
+	// TokenStore is the API tokens' (the token settings section).
+	TokenStore
 }

@@ -36,7 +36,11 @@ type Store struct {
 	Asks map[string]store.AskActivity
 	// Commands are the web commands stored, in order (duplicates once).
 	Commands []event.Command
-	Err      error
+	// Tokens are the API tokens, in minting order (ids from 1).
+	Tokens []Token
+	// Now is the time the token methods write and check expiry against.
+	Now time.Time
+	Err error
 	// Fail, by method name, fails that method's reads only.
 	Fail map[string]error
 	// Reads counts the calls of each method.
