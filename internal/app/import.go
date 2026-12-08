@@ -84,5 +84,9 @@ func runImport(ctx context.Context, im *vikunjaimport.Importer, f config.ImportF
 	if n := rep.Differences(); n > 0 {
 		return fmt.Errorf("%w: %d differences", ErrImportIncomplete, n)
 	}
+	if n := rep.MissingContent(); n > 0 && !f.AcceptMissingAttachments {
+		return fmt.Errorf("%w: %d attachments without content (--accept-missing-attachments accepts them)",
+			ErrImportIncomplete, n)
+	}
 	return nil
 }

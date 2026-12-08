@@ -37,13 +37,14 @@ func TestImportDefaultsToADryRun(t *testing.T) {
 
 func TestImportFlags(t *testing.T) {
 	args := []string{"--write", "--verify", "--unrouted=archive", "--project=a", "--project", "b", "--max-attachment-bytes=7",
-		"--empty-archived-project=30", "--empty-archived-project", "31"}
+		"--empty-archived-project=30", "--empty-archived-project", "31", "--accept-missing-attachments"}
 	f, err := ParseImportFlags(args, testMaxAttachment)
 	if err != nil {
 		t.Fatal(err)
 	}
 	if !f.Write || !f.Verify || f.Unrouted != UnroutedArchive || !slices.Equal(f.Projects, []string{"a", "b"}) ||
-		f.MaxAttachmentBytes != 7 || !slices.Equal(f.EmptyArchived, []int64{30, 31}) {
+		f.MaxAttachmentBytes != 7 || !slices.Equal(f.EmptyArchived, []int64{30, 31}) ||
+		!f.AcceptMissingAttachments {
 		t.Fatalf("flags %+v", f)
 	}
 }

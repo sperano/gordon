@@ -42,6 +42,9 @@ func importVikunja(t *testing.T, second *atomic.Bool) *httptest.Server {
 				return
 			}
 			fmt.Fprint(w, "["+task(1)+"]")
+		case r.URL.Path == "/tasks/1/attachments" && first:
+			fmt.Fprint(w, `[{"id":3,"task_id":1,"file":{"name":"f.bin","mime":"application/octet-stream","size":100},`+
+				`"created":"2025-01-02T03:04:05Z"}]`)
 		case r.URL.Path == "/tasks/1", r.URL.Path == "/tasks/2":
 			fmt.Fprint(w, task(int(r.URL.Path[len(r.URL.Path)-1]-'0')))
 		default:
@@ -82,5 +85,34 @@ func TestImportVikunjaWritesThenVerifies(t *testing.T) {
 	}
 	if !strings.Contains(out.String(), "task 2: no task row") || strings.Contains(out.String(), importToken) {
 		t.Fatalf("report:\n%s", out.String())
+	}
+}
+
+// TestImportVikunjaVerifyFailsOnAttachmentsWithoutContent: a verify with
+// an attachment recorded without content is non-zero and lists it,
+// unless the owner accepts them.
+func TestImportVikunjaVerifyFailsOnAttachmentsWithoutContent(t *testing.T) {
+	_, dbURL := storetest.Open(t)
+	var second atomic.Bool
+	srv := importVikunja(t, &second)
+	routing := profile.Defaults()
+	proj := routing.Projects[0]
+	proj.Name, proj.VikunjaID = "alpha", 10
+	routing.Projects = []profile.Project{proj}
+	const smallCap = 10
+	cfg := config.Import{Common: config.Common{DatabaseURL: dbURL}, VikunjaURL: srv.URL,
+		VikunjaTokenFile: writeFile(t, t.TempDir(), "token", importToken+"\n"), Routing: routing,
+		UpstreamTimeout: time.Minute, Backoff: worker.Backoff{Base: time.Millisecond, Max: time.Millisecond},
+		Flags: config.ImportFlags{Write: true, Verify: true, Unrouted: config.UnroutedReport, MaxAttachmentBytes: smallCap}}
+	var out bytes.Buffer
+	err := ImportVikunja(context.Background(), cfg, discardLog(), &out)
+	if !errors.Is(err, ErrImportIncomplete) || !strings.Contains(err.Error(), "--accept-missing-attachments") ||
+		!strings.Contains(out.String(), "warning: without content: task 1: attachment 3, 100 bytes: too_large") {
+		t.Fatalf("verify with an attachment too large = %v\n%s", err, out.String())
+	}
+	cfg.Flags.AcceptMissingAttachments = true
+	out.Reset()
+	if err := ImportVikunja(context.Background(), cfg, discardLog(), &out); err != nil {
+		t.Fatalf("accepted: %v\n%s", err, out.String())
 	}
 }

@@ -167,3 +167,47 @@ func TestImportGrants(t *testing.T) {
 		t.Errorf("web DELETE task_attachments = %v, want permission denied", err)
 	}
 }
+
+// TestAttachmentWithoutContentIsReplaced: a row recorded without content
+// takes the content once it fits, in one transaction: a failed download
+// leaves it as it was, a stored one is never replaced, and its reason
+// follows a later record.
+func TestAttachmentWithoutContentIsReplaced(t *testing.T) {
+	s, dbURL := storetest.Open(t)
+	importOrFail(t, s, imported(importParent, "<p>a</p>"))
+	big, err := s.ImportAttachment(ctx, attachmentMeta(1), strings.NewReader("too large"), 3)
+	if err != nil || big.Missing != store.MissingTooLarge {
+		t.Fatalf("too large = %+v, %v", big, err)
+	}
+	if _, err := s.ImportAttachment(ctx, attachmentMeta(1), failingReader{strings.NewReader("abc")}, 100); err == nil {
+		t.Fatal("a failed download was stored")
+	}
+	if of, err := s.AttachmentsOf(ctx, importParent); err != nil || of[1].Missing != store.MissingTooLarge || of[1].ID != big.ID {
+		t.Fatalf("after a failed retry: %+v, %v", of[1], err)
+	}
+	got, err := s.ImportAttachment(ctx, attachmentMeta(1), strings.NewReader("too large"), 100)
+	if err != nil || got.ID != big.ID || got.Missing != "" || got.Bytes != int64(len("too large")) {
+		t.Fatalf("retry with a larger cap = %+v, %v", got, err)
+	}
+	if _, data := content(t, s, got.ID); string(data) != "too large" {
+		t.Fatalf("content %q", data)
+	}
+	if err := s.RecordMissingAttachment(ctx, attachmentMeta(1), store.MissingGone); err != nil {
+		t.Fatal(err)
+	}
+	if of, _ := s.AttachmentsOf(ctx, importParent); of[1].Missing != "" {
+		t.Fatalf("a stored attachment was marked %q", of[1].Missing)
+	}
+	if err := s.RecordMissingAttachment(ctx, attachmentMeta(2), store.MissingTooLarge); err != nil {
+		t.Fatal(err)
+	}
+	if err := s.RecordMissingAttachment(ctx, attachmentMeta(2), store.MissingGone); err != nil {
+		t.Fatal(err)
+	}
+	if of, _ := s.AttachmentsOf(ctx, importParent); of[2].Missing != store.MissingGone {
+		t.Fatalf("reason %q, want the latest", of[2].Missing)
+	}
+	if n := count(t, dbURL, `SELECT count(*) FROM task_attachments`); n != 2 {
+		t.Fatalf("%d rows, want 2", n)
+	}
+}

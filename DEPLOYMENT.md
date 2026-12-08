@@ -1274,7 +1274,9 @@ Other flags: `--unrouted=report|archive` (default `report`),
 `--project=<name>` (repeatable: only these routed projects; the projects
 Gordon does not route are then not listed), `--max-attachment-bytes=<n>`
 (default 64 MiB), `--empty-archived-project=<Vikunja project id>`
-(repeatable: an archived project the owner knows is empty, below). The
+(repeatable: an archived project the owner knows is empty, below),
+`--accept-missing-attachments` (a verify passes with attachments
+recorded without content, below). The
 report goes to stdout, one block per project
 (Vikunja project and task ids, whether Vikunja lists it archived, any
 doubt about its task listing, counts: new, present and changed tasks,
@@ -1335,7 +1337,15 @@ logs go to stderr.
   streamed into 1 MiB chunks (`task_attachment_chunks`, stored
   uncompressed out of line) with its SHA-256, up to the cap; one larger is
   recorded `too_large`, one Vikunja answers 404 for `not_found`, both
-  without content. A Vikunja attachment URL in a description or comment
+  without content. A later write fetches each one without content again
+  (but a `too_large` one Vikunja still lists over the cap: rerun with a
+  larger `--max-attachment-bytes`); its row takes the content in one
+  transaction (a failed download leaves it as it was), and the links to
+  it are rewritten. Every run lists each attachment without content
+  (`warning: without content: task <id>: attachment <id>, <size> bytes:
+  <reason>`) and counts them (`attachments without content: <n>`); a
+  verify with any is non-zero unless `--accept-missing-attachments`
+  accepts them (a write is not failed by them). A Vikunja attachment URL in a description or comment
   (absolute on the Vikunja API's host or on `policy.vikunja_web_url`'s,
   or host-relative) is rewritten to `/api/attachments/<id>` once its
   content is stored; the others keep Vikunja's URL and are counted.

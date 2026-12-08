@@ -50,6 +50,9 @@ type ImportFlags struct {
 	// says are empty (an archived project listing no task is otherwise
 	// a difference).
 	EmptyArchived []int64
+	// AcceptMissingAttachments lets a verify pass with attachments
+	// recorded without content (listed either way).
+	AcceptMissingAttachments bool
 }
 
 // Unrouted policies (vikunjaimport.UnroutedPolicy).
@@ -60,7 +63,8 @@ const (
 
 // ImportUsage is the mode's usage line.
 const ImportUsage = "usage: gordon import-vikunja [--write] [--verify] [--unrouted=report|archive] " +
-	"[--project=<name>]... [--max-attachment-bytes=<n>] [--empty-archived-project=<vikunja id>]..."
+	"[--project=<name>]... [--max-attachment-bytes=<n>] [--empty-archived-project=<vikunja id>]... " +
+	"[--accept-missing-attachments]"
 
 // ParseImportFlags reads the mode's flags (the arguments after its name).
 func ParseImportFlags(args []string, defaultMaxBytes int64) (ImportFlags, error) {
@@ -96,6 +100,8 @@ func importFlagSet(f *ImportFlags, defaultMaxBytes int64) *flag.FlagSet {
 		f.Projects = append(f.Projects, v)
 		return nil
 	})
+	fs.BoolVar(&f.AcceptMissingAttachments, "accept-missing-attachments", false,
+		"let a verify pass with attachments recorded without content")
 	idList(fs, "empty-archived-project", "an archived Vikunja project known empty (repeatable)", &f.EmptyArchived)
 	return fs
 }
@@ -135,7 +141,7 @@ func LoadImport(env Getenv, args []string, defaultMaxBytes int64) (Import, error
 // String names the mode's settings without any secret, for the start log.
 func (c Import) String() string {
 	return fmt.Sprintf("vikunja=%s config=%s write=%v verify=%v unrouted=%s projects=%v max_attachment_bytes=%d "+
-		"empty_archived=%v timeout=%s backoff=%s..%s", c.VikunjaURL, c.Routing.Version, c.Flags.Write, c.Flags.Verify,
-		c.Flags.Unrouted, c.Flags.Projects, c.Flags.MaxAttachmentBytes, c.Flags.EmptyArchived, c.UpstreamTimeout,
-		c.Backoff.Base, c.Backoff.Max)
+		"empty_archived=%v accept_missing_attachments=%v timeout=%s backoff=%s..%s", c.VikunjaURL, c.Routing.Version,
+		c.Flags.Write, c.Flags.Verify, c.Flags.Unrouted, c.Flags.Projects, c.Flags.MaxAttachmentBytes,
+		c.Flags.EmptyArchived, c.Flags.AcceptMissingAttachments, c.UpstreamTimeout, c.Backoff.Base, c.Backoff.Max)
 }

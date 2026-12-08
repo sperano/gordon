@@ -52,7 +52,7 @@ func (r *taskRun) one(ctx context.Context, p *project, it upstream.ImportTask, c
 		fail(err)
 		return
 	}
-	if r.opts.Write && d.changes {
+	if r.opts.Write && (d.changes || d.retry) {
 		if err := r.write(ctx, in, d); err != nil {
 			fail(err)
 			return
@@ -142,14 +142,15 @@ func (r *taskRun) writeTask(ctx context.Context, in *input, idmap map[int64]int6
 	})
 }
 
-// attachments imports in's attachments Gordon lacks, and returns the
-// Vikunja ids of those whose content it stored. One over the cap, or
-// gone upstream, is recorded without content.
+// attachments imports in's attachments Gordon lacks or holds without
+// content (but one still over the cap), and returns the Vikunja ids of
+// those whose content it stored. One over the cap, or gone upstream, is
+// recorded without content.
 func (r *taskRun) attachments(ctx context.Context, in input, have map[int64]store.StoredAttachment) ([]int64, error) {
 	var stored []int64
 	id := in.it.Task.ID
 	for _, a := range in.atts {
-		if _, ok := have[a.ID]; ok {
+		if s, ok := have[a.ID]; ok && !retryable(a, s, r.opts.MaxAttachmentBytes) {
 			continue
 		}
 		m := store.AttachmentMeta{VikunjaID: a.ID, Task: id, FileName: a.Name, ContentType: a.Mime, Size: a.Size,
@@ -214,6 +215,8 @@ func (d *diff) addTo(p *ProjectReport) {
 			bump(&p.WithoutContent, k)
 		}
 	}
+	p.MissingContent = append(p.MissingContent, t.MissingContent...)
+	p.Retry += t.Retry
 	p.Differences = append(p.Differences, t.Differences...)
 	p.Conflicts = append(p.Conflicts, t.Conflicts...)
 	p.digest = append(p.digest, t.digest...)

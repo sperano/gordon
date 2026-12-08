@@ -63,14 +63,18 @@ var ErrAttachmentTask = errors.New("attachment's task has no row")
 
 // ImportAttachment stores m's metadata and the content read from body,
 // up to maxBytes: more is not stored (MissingTooLarge, its chunks rolled
-// back). An attachment already stored (its Vikunja id) is left as it is.
-// A failure to read body fails the whole write: nothing is kept, and a
-// later import reads it again.
+// back). An attachment whose content is stored (its Vikunja id) is left
+// as it is; one recorded without content takes the new metadata and
+// content in the same transaction. A failure to read body fails the
+// whole write: nothing changes, and a later import reads it again.
 func (s *Store) ImportAttachment(ctx context.Context, m AttachmentMeta, body io.Reader, maxBytes int64) (StoredAttachment, error) {
 	var out StoredAttachment
 	err := pgx.BeginFunc(ctx, s.pool, func(tx pgx.Tx) error {
-		id, inserted, err := insertAttachment(ctx, tx, m, missingImporting)
-		if err != nil || !inserted {
+		id, claimed, err := claimAttachment(ctx, tx, m, missingImporting)
+		if err != nil || !claimed {
+			return err
+		}
+		if _, err := tx.Exec(ctx, `DELETE FROM task_attachment_chunks WHERE attachment_id = $1`, id); err != nil {
 			return err
 		}
 		n, sum, missing, err := writeChunks(ctx, tx, id, body, maxBytes)
@@ -95,25 +99,36 @@ func (s *Store) ImportAttachment(ctx context.Context, m AttachmentMeta, body io.
 }
 
 // RecordMissingAttachment stores m's metadata without content, missing
-// saying why; an attachment already stored is left as it is.
+// saying why; an attachment whose content is stored is left as it is,
+// one recorded without content takes the new reason.
 func (s *Store) RecordMissingAttachment(ctx context.Context, m AttachmentMeta, missing string) error {
 	if missing == "" || missing == missingImporting {
 		return fmt.Errorf("attachment %d: %q is no reason", m.VikunjaID, missing)
 	}
 	return pgx.BeginFunc(ctx, s.pool, func(tx pgx.Tx) error {
-		_, _, err := insertAttachment(ctx, tx, m, missing)
+		_, _, err := claimAttachment(ctx, tx, m, missing)
 		return err
 	})
 }
 
-// insertAttachment inserts m's row with missing, and returns its id and
-// true; false when the Vikunja id is already stored.
-func insertAttachment(ctx context.Context, tx pgx.Tx, m AttachmentMeta, missing string) (int64, bool, error) {
+// claimAttachment inserts m's row with missing, or sets an existing row
+// of m's task recorded without content to m and missing (locking it),
+// and returns its id and true; false when its content is stored (or it
+// is another task's: the import reports that conflict).
+func claimAttachment(ctx context.Context, tx pgx.Tx, m AttachmentMeta, missing string) (int64, bool, error) {
 	var id int64
 	err := tx.QueryRow(ctx, `INSERT INTO task_attachments
 			(vikunja_id, task_id, file_name, content_type, size, created_at, author, source_path, missing)
 		SELECT $1, t.id, $3, $4, $5, $6, $7, $8, $9 FROM tasks t WHERE t.vikunja_id = $2
 		ON CONFLICT (vikunja_id) DO NOTHING RETURNING id`,
+		m.VikunjaID, m.Task, m.FileName, m.ContentType, m.Size, m.CreatedAt, m.Author, m.SourcePath, missing).Scan(&id)
+	if !errors.Is(err, pgx.ErrNoRows) {
+		return id, err == nil, err
+	}
+	err = tx.QueryRow(ctx, `UPDATE task_attachments a SET file_name = $3, content_type = $4, size = $5,
+			created_at = $6, author = $7, source_path = $8, missing = $9, imported_at = now()
+		FROM tasks t WHERE a.vikunja_id = $1 AND a.bytes IS NULL AND t.id = a.task_id AND t.vikunja_id = $2
+		RETURNING a.id`,
 		m.VikunjaID, m.Task, m.FileName, m.ContentType, m.Size, m.CreatedAt, m.Author, m.SourcePath, missing).Scan(&id)
 	if !errors.Is(err, pgx.ErrNoRows) {
 		return id, err == nil, err

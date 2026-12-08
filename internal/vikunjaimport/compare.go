@@ -9,6 +9,7 @@ import (
 	"strings"
 
 	"github.com/sperano/gordon/internal/store"
+	"github.com/sperano/gordon/internal/upstream"
 )
 
 // commentKeyPrefix starts a Vikunja comment's transcript key.
@@ -22,6 +23,9 @@ type diff struct {
 	refs    []int64
 	rep     ProjectReport // the task's counts, added to its project's
 	changes bool
+	// retry is an attachment stored without content that a write
+	// fetches again (gone upstream, or now within the cap).
+	retry bool
 }
 
 // compare reads what Gordon holds of in's task and compares it with
@@ -43,7 +47,7 @@ func (r *taskRun) compare(ctx context.Context, in input) (*diff, error) {
 	d.task(st)
 	d.entries(st)
 	r.relations(d, in, st)
-	d.attachments(in)
+	d.attachments(in, r.opts.MaxAttachmentBytes)
 	if err := r.conflicts(ctx, d, in); err != nil {
 		return nil, err
 	}
@@ -170,9 +174,10 @@ func (r *taskRun) relations(d *diff, in input, st store.ImportState) {
 	}
 }
 
-// attachments compares the attachments, and counts the body links to
-// none Gordon holds or will.
-func (d *diff) attachments(in input) {
+// attachments compares the attachments, lists those without content
+// (and which a write fetches again, under cap), and counts the body links
+// to none Gordon holds or will.
+func (d *diff) attachments(in input, maxBytes int64) {
 	listed := map[int64]bool{}
 	for _, a := range in.atts {
 		listed[a.ID] = true
@@ -183,6 +188,12 @@ func (d *diff) attachments(in input) {
 		case s.Missing != "":
 			d.rep.Attachments.Present++
 			bump(&d.rep.WithoutContent, s.Missing)
+			d.rep.MissingContent = append(d.rep.MissingContent,
+				fmt.Sprintf("task %d: attachment %d, %d bytes: %s", in.it.Task.ID, a.ID, a.Size, s.Missing))
+			if retryable(a, s, maxBytes) {
+				d.retry = true
+				d.rep.Retry++
+			}
 		default:
 			d.rep.Attachments.Present++
 		}
@@ -195,6 +206,12 @@ func (d *diff) attachments(in input) {
 			d.rep.UnresolvedRefs++
 		}
 	}
+}
+
+// retryable reports an attachment stored without content that a write
+// fetches again: any but one Vikunja still lists over the cap.
+func retryable(a upstream.Attachment, s store.StoredAttachment, maxBytes int64) bool {
+	return s.Missing != "" && (s.Missing != store.MissingTooLarge || a.Size <= maxBytes)
 }
 
 // conflicts are the task's entries and attachments Gordon holds under

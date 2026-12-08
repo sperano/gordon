@@ -219,3 +219,37 @@ func TestUnmodeledEditRefreshesTheSnapshot(t *testing.T) {
 		t.Fatal("the snapshot was not refreshed")
 	}
 }
+
+// TestAttachmentWithoutContentIsFetchedAgain: an attachment recorded
+// without content is fetched again by a later write (a larger cap, back
+// upstream), its row replaced and the links to it rewritten; until then
+// every run lists it.
+func TestAttachmentWithoutContentIsFetchedAgain(t *testing.T) {
+	s, dbURL := storetest.Open(t)
+	fake := world()
+	fake.gone[21] = true
+	im := testImporter(t, s, fake)
+	small := Options{Write: true, MaxAttachmentBytes: int64(len(png)) - 1}
+	run(t, im, small)
+	rep := run(t, im, Options{MaxAttachmentBytes: small.MaxAttachmentBytes})
+	alpha := projectOf(t, rep, "alpha")
+	want := []string{"task 1: attachment 11, 15 bytes: too_large", "task 2: attachment 21, 4 bytes: not_found"}
+	if !slices.Equal(alpha.MissingContent, want) || alpha.Retry != 1 || rep.MissingContent() != 2 {
+		t.Fatalf("without content %v, retry %d; want %v and the gone one only retried", alpha.MissingContent,
+			alpha.Retry, want)
+	}
+	fake.gone[21] = false
+	run(t, im, Options{Write: true})
+	rep = verifyClean(t, im, Options{})
+	if a := projectOf(t, rep, "alpha"); len(a.MissingContent) != 0 || a.WithoutContent != nil || rep.MissingContent() != 0 {
+		t.Fatalf("after the retry: %v %v", a.MissingContent, a.WithoutContent)
+	}
+	if n := count(t, dbURL, `SELECT count(*) FROM task_attachments WHERE bytes IS NOT NULL`); n != 2 {
+		t.Fatalf("%d attachments with content, want 2", n)
+	}
+	var desc string
+	storetest.QueryRow(t, dbURL, `SELECT description FROM tasks WHERE vikunja_id = 1`, nil, &desc)
+	if !strings.Contains(desc, AttachmentRoute) || strings.Contains(desc, testAPI) {
+		t.Fatalf("description %q not rewritten to the stored attachment", desc)
+	}
+}

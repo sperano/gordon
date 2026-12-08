@@ -43,6 +43,11 @@ type ProjectReport struct {
 	// bodies to no imported attachment, comments Gordon has that Vikunja
 	// no longer has.
 	WithoutContent map[string]int
+	// MissingContent names each attachment without content (task,
+	// attachment, size, reason); Retry counts those a write fetches
+	// again.
+	MissingContent []string
+	Retry          int
 	Unresolved     int
 	Unmodeled      map[string]int
 	UnresolvedRefs int
@@ -98,6 +103,16 @@ func (r Report) Differences() int {
 	return n
 }
 
+// MissingContent counts the attachments recorded without content: a
+// verify lists them, and fails on them unless the owner accepts them.
+func (r Report) MissingContent() int {
+	n := 0
+	for _, p := range r.Projects {
+		n += len(p.MissingContent)
+	}
+	return n
+}
+
 // Problems counts what a write could not do: doubts about a task
 // listing, conflicts, failures and a project listing that failed.
 func (r Report) Problems() int {
@@ -125,6 +140,7 @@ func (r Report) Print(w io.Writer) {
 	for _, p := range r.Projects {
 		p.print(w, r.Write)
 	}
+	fmt.Fprintf(w, "attachments without content: %d\n", r.MissingContent())
 	fmt.Fprintf(w, "differences: %d\n", r.Differences())
 }
 
@@ -152,15 +168,16 @@ func (p *ProjectReport) print(w io.Writer, write bool) {
 	}
 	fmt.Fprintf(w, "  relations removed %d, to tasks left out %d, kinds not modelled %s\n",
 		p.RelationsRemoved, p.Unresolved, counted(p.Unmodeled))
-	fmt.Fprintf(w, "  attachments without content %s, attachment links to nothing imported %d, comments only in Gordon %d\n",
-		counted(p.WithoutContent), p.UnresolvedRefs, p.OnlyInGordon)
+	fmt.Fprintf(w, "  attachments without content %s (%d to fetch again), attachment links to nothing imported %d, "+
+		"comments only in Gordon %d\n", counted(p.WithoutContent), p.Retry, p.UnresolvedRefs, p.OnlyInGordon)
 	if !write {
 		fmt.Fprintf(w, "  body digest %s\n", p.BodyDigest())
 	}
 	for _, l := range []struct {
 		name  string
 		items []string
-	}{{"difference", p.Differences}, {"conflict", p.Conflicts}, {"failed", p.Failed}} {
+	}{{"difference", p.Differences}, {"conflict", p.Conflicts}, {"failed", p.Failed},
+		{"warning: without content", p.MissingContent}} {
 		for _, it := range l.items {
 			fmt.Fprintf(w, "  %s: %s\n", l.name, it)
 		}
