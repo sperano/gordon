@@ -47,12 +47,16 @@ const (
 	// task's project side by side (its ask session and fan-out sessions);
 	// each reply joins the transcript under its agent.
 	CommandFanOut CommandName = "fan-out"
+	// CommandSetFixSuggestions sets the task's fix-suggestions flag, the
+	// owner's preference: whether review bots' suggestions start
+	// follow-ups on its pull requests. Only the owner sends it.
+	CommandSetFixSuggestions CommandName = "set-fix-suggestions"
 )
 
 // CommandNames are every command, in documentation order.
 var CommandNames = []CommandName{CommandStart, CommandCancel, CommandClose, CommandReReview,
 	CommandMergeWhenGreen, CommandSetRelation, CommandRunSteps, CommandRetract, CommandAsk, CommandFanOut,
-	CommandComment, CommandCreateSubtask, CommandSetFlag, CommandCreateTask}
+	CommandSetFixSuggestions, CommandComment, CommandCreateSubtask, CommandSetFlag, CommandCreateTask}
 
 // MessageCommands are the commands that post the owner's text to ask
 // Sessions: they take a text and nothing else.
@@ -78,7 +82,8 @@ const AgentCommandHeader = "X-Gordon-Agent-Command"
 // create-task. Its database role may store no other (store.Grant's row
 // policy): never an agent's.
 var WebCommands = []CommandName{CommandStart, CommandCancel, CommandClose, CommandReReview, CommandMergeWhenGreen,
-	CommandSetRelation, CommandRunSteps, CommandRetract, CommandAsk, CommandFanOut, CommandCreateTask}
+	CommandSetRelation, CommandRunSteps, CommandRetract, CommandAsk, CommandFanOut, CommandSetFixSuggestions,
+	CommandCreateTask}
 
 // WebCommandHeader marks an inbox row of a command the web app stored.
 const WebCommandHeader = "X-Gordon-Web-Command"
@@ -157,6 +162,9 @@ type Command struct {
 	Subtask *CommandSubtask `json:"subtask,omitempty"`
 	// Flag is a set-flag's flag; nil for any other command.
 	Flag *CommandFlag `json:"flag,omitempty"`
+	// FixSuggestions is the value a set-fix-suggestions gives the task's
+	// fix-suggestions flag; nil for any other command.
+	FixSuggestions *bool `json:"fix_suggestions,omitempty"`
 	// Comment is the Vikunja comment whose queued follow-up a retract
 	// takes back; 0 takes back every queued one, and any other command
 	// has none.
@@ -217,6 +225,10 @@ func (c Command) Validate() error {
 		return fmt.Errorf("%w: only retract takes a comment", ErrMalformed)
 	case c.Comment < 0:
 		return fmt.Errorf("%w: comment must be a positive Vikunja comment id", ErrMalformed)
+	case c.Name == CommandSetFixSuggestions:
+		return c.validFixSuggestions()
+	case c.FixSuggestions != nil:
+		return fmt.Errorf("%w: only set-fix-suggestions takes fix_suggestions", ErrMalformed)
 	case c.Name == CommandSetRelation:
 		return c.validRelation()
 	case c.Relation != nil:

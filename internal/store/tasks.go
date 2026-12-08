@@ -66,7 +66,7 @@ type TaskRow struct {
 	// FixSuggestions is the fix-suggestions flag: review bots' suggestions
 	// start follow-ups on the task's pull requests. Reads set it; the task
 	// sync never writes it (a new row takes its project's setting, and
-	// the suggestions cap turns it off: ClearFixSuggestions).
+	// the owner's set-fix-suggestions command sets it: SetFixSuggestions).
 	FixSuggestions bool
 }
 

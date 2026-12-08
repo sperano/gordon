@@ -76,6 +76,8 @@ func TestCommandDetail(t *testing.T) {
 		"set-relation blocked_by 12":    {Name: event.CommandSetRelation, Relation: &event.CommandRelation{Kind: event.RelationBlockedBy, Other: 12}},
 		"set-relation remove related 3": {Name: event.CommandSetRelation, Relation: &event.CommandRelation{Kind: event.RelationRelated, Other: 3, Remove: true}},
 		"set-flag local on":             {Name: event.CommandSetFlag, Flag: &event.CommandFlag{Name: event.FlagLocal, Set: true}},
+		"set-fix-suggestions off":       {Name: event.CommandSetFixSuggestions, FixSuggestions: new(false)},
+		"set-fix-suggestions on":        {Name: event.CommandSetFixSuggestions, FixSuggestions: new(true)},
 		"retract":                       {Name: event.CommandRetract},
 		"ask":                           {Name: event.CommandAsk, Text: "why?"},
 		"retract comment 9001":          {Name: event.CommandRetract, Comment: 9001},

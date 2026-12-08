@@ -82,10 +82,17 @@ const (
 	// (the ask's "<task>/<command key>"); Detail is the ask
 	// (route.AskSpec, JSON).
 	AskSession Kind = "ask-session"
-	// ClearFixSuggestions turns off the fix-suggestions flag of the
-	// target task's row in Gordon's store (the suggestions cap): its
-	// review bots' suggestions no longer start follow-ups.
-	ClearFixSuggestions Kind = "clear-fix-suggestions"
+	// SetFixSuggestions sets the fix-suggestions flag of the target
+	// task's row in Gordon's store to Value (FlagOn or FlagOff), the
+	// owner's set-fix-suggestions command, once per command (its key
+	// ends the action's).
+	SetFixSuggestions Kind = "set-fix-suggestions"
+)
+
+// The values of a SetFixSuggestions action.
+const (
+	FlagOn  = "on"
+	FlagOff = "off"
 )
 
 // Target is the object an action writes to.

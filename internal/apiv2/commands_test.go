@@ -68,7 +68,8 @@ func postCommand(api *API, path, key, body string) *httptest.ResponseRecorder {
 func TestTaskStatus(t *testing.T) {
 	rec := send(tasksAPI(t, &fakeTasks{}).Handler(), http.MethodGet, "/v2/tasks/7", testOwner, "")
 	check(t, rec, http.StatusOK, `{"task_id":7,"vikunja_task_id":2077,"project":"gordon","title":"M1.4",`+
-		`"status":"running","mode":"do","agent":"claude-opus","effort":"high","local":true,"manual_steps":true}`+"\n")
+		`"status":"running","mode":"do","agent":"claude-opus","effort":"high","local":true,"manual_steps":true,`+
+		`"fix_suggestions":false}`+"\n")
 }
 
 func TestTaskStatusStoreAnswers(t *testing.T) {

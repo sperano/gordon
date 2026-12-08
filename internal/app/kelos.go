@@ -55,7 +55,7 @@ func executors(cfg config.Worker, s *store.Store, k *kelos.Client, app *githubap
 			Metrics: m, Log: log.With("executor", string(action.SubmitTask))}
 		out[action.AskSession] = askExecutor(cfg, s, k)
 	}
-	out[action.ClearFixSuggestions] = taskflag.SuggestionsClearer{Store: s}
+	out[action.SetFixSuggestions] = taskflag.SuggestionsSetter{Store: s}
 	lifecycleExecutors(out, cfg, s, k, app, autoAssignUsers, labelMissing(m, log), prs)
 	return out
 }

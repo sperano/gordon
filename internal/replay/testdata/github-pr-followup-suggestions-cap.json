@@ -141,11 +141,6 @@
         "reason": "suggestions-round-cap",
         "actions": [
           {
-            "key": "clear-fix-suggestions:vikunja/task/4401",
-            "kind": "clear-fix-suggestions",
-            "target": "vikunja/task/4401"
-          },
-          {
             "key": "post-notice:github/sperano/vigie/pull/42:suggestions-cap",
             "kind": "post-notice",
             "target": "github/sperano/vigie/pull/42",

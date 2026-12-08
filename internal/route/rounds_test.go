@@ -157,7 +157,6 @@ func TestSuggestionsCapCountsReviewedHeads(t *testing.T) {
 	r.Config.Policy.SuggestionsMaxRounds = 2
 	pr := openPR()
 	d := botReview(t, kelosBot, suggestion, "now")
-	cleared := "clear-fix-suggestions:vikunja/task/5"
 	cases := []struct {
 		name    string
 		h       *route.PRHistory
@@ -174,7 +173,7 @@ func TestSuggestionsCapCountsReviewedHeads(t *testing.T) {
 			fd := family(t, r.Decide(d, suggesting(withLinked(route.State{PullRequest: pr, History: c.h})), replay.Ledger{}))
 			expectFamily(t, fd, run.PRFollowUp, c.outcome, c.reason)
 			if c.outcome == route.Act {
-				want := []string{cleared, "post-notice:github/sperano/vigie/pull/4:suggestions-cap"}
+				want := []string{"post-notice:github/sperano/vigie/pull/4:suggestions-cap"}
 				if got := keys(fd.Actions); !slices.Equal(got, want) {
 					t.Errorf("actions %v, want %v", got, want)
 				}
@@ -185,6 +184,61 @@ func TestSuggestionsCapCountsReviewedHeads(t *testing.T) {
 	fd := family(t, r.Decide(botReview(t, kelosBot, blocking, "now"), suggesting(withLinked(route.State{PullRequest: pr,
 		History: suggestionRounds("a", "b")})), replay.Ledger{}))
 	expectFamily(t, fd, run.PRFollowUp, route.Dispatch, "")
+}
+
+// TestSuggestionsCapIsPerPullRequest: two pull requests of task 5, its
+// fix-suggestions flag on. Capping pull request 4 writes nothing to the
+// task, so pull request 6 still gets its suggestions fixed; with the
+// owner's flag off neither counts suggestions, and on again both do.
+func TestSuggestionsCapIsPerPullRequest(t *testing.T) {
+	r := router()
+	r.Config.Policy.SuggestionsMaxRounds = 2
+	other := openPR()
+	other.Number = 6
+	otherReview := review(kelosBot, suggestion)
+	otherReview["pull_request"].(map[string]any)["number"] = 6
+	otherReview["review"].(map[string]any)["commit_id"] = "now"
+	cases := []struct {
+		name    string
+		d       event.Delivery
+		pr      *event.PullRequest
+		h       *route.PRHistory
+		flag    bool
+		outcome route.Outcome
+		reason  string
+	}{
+		{"capped pull request", botReview(t, kelosBot, suggestion, "now"), openPR(), suggestionRounds("a", "b"), true,
+			route.Act, route.ReasonSuggestionsCap},
+		{"the task's other pull request", ghDelivery(t, "pull_request_review", otherReview), other,
+			suggestionRounds("c"), true, route.Dispatch, ""},
+		{"the other pull request, flag turned off", ghDelivery(t, "pull_request_review", otherReview), other,
+			suggestionRounds("c"), false, route.Ignore, route.ReasonNotARequest},
+		{"the capped pull request, flag turned off", botReview(t, kelosBot, suggestion, "now"), openPR(),
+			suggestionRounds("a", "b"), false, route.Ignore, route.ReasonNotARequest},
+	}
+	for _, c := range cases {
+		t.Run(c.name, func(t *testing.T) {
+			st := withLinked(route.State{PullRequest: c.pr, History: c.h})
+			if c.flag {
+				st = suggesting(st)
+			}
+			dec := r.Decide(c.d, st, replay.Ledger{})
+			if c.outcome == route.Ignore {
+				if dec.Outcome != c.outcome || dec.Reason != c.reason || len(dec.Families) != 0 {
+					t.Errorf("decision %s/%s %d families, want %s/%s", dec.Outcome, dec.Reason, len(dec.Families),
+						c.outcome, c.reason)
+				}
+				return
+			}
+			fd := family(t, dec)
+			expectFamily(t, fd, run.PRFollowUp, c.outcome, c.reason)
+			for _, a := range fd.Actions {
+				if a.Target == "vikunja/task/5" {
+					t.Errorf("the cap wrote %s to the task", a.Key)
+				}
+			}
+		})
+	}
 }
 
 func TestCappedRequestIsNotDraftedOrAnnounced(t *testing.T) {

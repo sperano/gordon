@@ -46,38 +46,37 @@ func TestLinkedTaskReadsTheRowAndTheProjectDefault(t *testing.T) {
 	}
 }
 
-// TestClearFixSuggestions: the suggestions cap turns a row's flag off,
-// once or again; the task sync leaves it off; a task without a row is
-// refused (ErrNoTaskRow), and its flag reads as not cleared.
-func TestClearFixSuggestions(t *testing.T) {
+// TestSetFixSuggestions: the owner's command turns a row's flag off and
+// on, once or again; the task sync leaves it as set; a task without a row
+// is refused (ErrNoTaskRow), for the write and the read.
+func TestSetFixSuggestions(t *testing.T) {
 	s, _ := storetest.Open(t)
 	row := store.TaskRow{VikunjaID: 12, Project: "vigie", Title: "c", Status: store.StatusReview, Mode: store.ModeDo}
 	if _, err := s.SyncTasks(ctx, []store.TaskRow{row}, nil); err != nil {
 		t.Fatal(err)
 	}
-	if cleared, err := s.FixSuggestionsCleared(ctx, 12); err != nil || cleared {
-		t.Fatalf("new row cleared = %v, %v; want on", cleared, err)
+	if on, err := s.FixSuggestions(ctx, 12); err != nil || !on {
+		t.Fatalf("new row's flag = %v, %v; want on", on, err)
 	}
-	for range 2 {
-		if err := s.ClearFixSuggestions(ctx, 12); err != nil {
+	for _, want := range []bool{false, false, true, false} {
+		if err := s.SetFixSuggestions(ctx, 12, want); err != nil {
 			t.Fatal(err)
 		}
+		row.Title += "!"
+		if _, err := s.SyncTasks(ctx, []store.TaskRow{row}, nil); err != nil {
+			t.Fatal(err)
+		}
+		if on, err := s.FixSuggestions(ctx, 12); err != nil || on != want {
+			t.Fatalf("flag = %v, %v after setting it and a sync; want %v", on, err, want)
+		}
+		if lt, err := s.LinkedTask(ctx, 12, "vigie"); err != nil || lt.FixSuggestions != want {
+			t.Fatalf("linked task %+v, %v; want the flag %v", lt, err, want)
+		}
 	}
-	row.Title = "c, renamed"
-	if _, err := s.SyncTasks(ctx, []store.TaskRow{row}, nil); err != nil {
-		t.Fatal(err)
+	if err := s.SetFixSuggestions(ctx, 98, true); !errors.Is(err, store.ErrNoTaskRow) {
+		t.Errorf("set without a row = %v, want ErrNoTaskRow", err)
 	}
-	if cleared, err := s.FixSuggestionsCleared(ctx, 12); err != nil || !cleared {
-		t.Fatalf("cleared = %v, %v after the cap and a sync; want off", cleared, err)
-	}
-	_, got, err := s.TaskByVikunjaID(ctx, 12)
-	if err != nil || got.FixSuggestions {
-		t.Fatalf("row %+v, %v; want the flag off", got, err)
-	}
-	if err := s.ClearFixSuggestions(ctx, 98); !errors.Is(err, store.ErrNoTaskRow) {
-		t.Errorf("clear without a row = %v, want ErrNoTaskRow", err)
-	}
-	if _, err := s.FixSuggestionsCleared(ctx, 98); !errors.Is(err, store.ErrNoTaskRow) {
+	if _, err := s.FixSuggestions(ctx, 98); !errors.Is(err, store.ErrNoTaskRow) {
 		t.Errorf("read without a row = %v, want ErrNoTaskRow", err)
 	}
 }

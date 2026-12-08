@@ -80,6 +80,18 @@ func (c Command) validAgentCommand() error {
 	return nil
 }
 
+// validFixSuggestions checks a set-fix-suggestions: its value, and no
+// other argument.
+func (c Command) validFixSuggestions() error {
+	switch {
+	case c.FixSuggestions == nil:
+		return fmt.Errorf("%w: set-fix-suggestions needs fix_suggestions", ErrMalformed)
+	case c.Agent != "" || c.Text != "" || c.Subtask != nil || c.Flag != nil || c.Relation != nil:
+		return fmt.Errorf("%w: set-fix-suggestions takes only fix_suggestions", ErrMalformed)
+	}
+	return nil
+}
+
 // validAsk checks an ask or a fan-out: its text, and no other argument.
 func (c Command) validAsk() error {
 	if c.Agent != "" || c.Subtask != nil || c.Flag != nil {
