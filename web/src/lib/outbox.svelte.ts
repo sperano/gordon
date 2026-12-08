@@ -19,6 +19,8 @@ export interface Sent {
 	/** Whether Gordon already held the key: the first command sent under it stands. */
 	duplicate: boolean;
 	send: (key: string) => Promise<Receipt>;
+	/** What the command is about, for the view that lists it (a relation's change). */
+	data?: unknown;
 }
 
 /** An item with what the transcript says of it. */
@@ -37,8 +39,8 @@ export class Outbox {
 	}
 
 	/** Sends under a fresh key; the returned promise settles with the request, never rejects. */
-	send(slot: string, label: string, text: string, send: (key: string) => Promise<Receipt>): Promise<void> {
-		const item: Sent = { key: this.newKey(), slot, label, text, state: 'sending', duplicate: false, send };
+	send(slot: string, label: string, text: string, send: (key: string) => Promise<Receipt>, data?: unknown): Promise<void> {
+		const item: Sent = { key: this.newKey(), slot, label, text, state: 'sending', duplicate: false, send, data };
 		this.items = [...this.items, item];
 		return this.run(item);
 	}

@@ -3,8 +3,14 @@
 	// output where it started (the live one streaming), the runs and the
 	// tasks around it on the side, and under the thread the reply box and
 	// the one-click commands. The task query reads it once; the task's event
-	// stream keeps it current, and brings what became of what was sent.
+	// stream keeps it current, and brings what became of what was sent. The
+	// header and the reply box set the task's relations, and any message
+	// can be branched into a subtask; a relation is drawn once Gordon read
+	// it back from Vikunja, so the page reads its surroundings again while
+	// one it sent is not shown yet.
 	import { onMount } from 'svelte';
+	import BranchDialog from './BranchDialog.svelte';
+	import { branchesOf, branchKey, type SentBranch } from './branch';
 	import CommandRow from './CommandRow.svelte';
 	import ReplyBox from './ReplyBox.svelte';
 	import RunBlock from './RunBlock.svelte';
@@ -22,9 +28,26 @@
 		type RowCommandSpec
 	} from './commands';
 	import { APP_TITLE } from './inbox';
+	import type { NewTaskApi, RelationTask } from './newtask';
+	import type { ShownChange } from './RelationChanges.svelte';
+	import {
+		changeLabel,
+		changeOf,
+		changeState,
+		undecided,
+		RELATION_POLL_LIMIT_MS,
+		RELATION_POLL_MS,
+		RELATION_SLOT,
+		relationProblem,
+		relationSlot,
+		taskSearch,
+		type EditKind,
+		type RelationChange,
+		type RelationsApi
+	} from './relations';
 	import { Outbox } from './outbox.svelte';
 	import { openTaskStream, type OpenSource, type StreamStatus } from './taskstream';
-	import { placeRuns, type RunEventPage, type Thread, type ThreadSide } from './thread';
+	import { placeRuns, type Entry, type RunEventPage, type Thread, type ThreadSide } from './thread';
 	import { ThreadState, type Defer } from './threadstate.svelte';
 
 	interface Props {
@@ -43,9 +66,27 @@
 		commands?: CommandsApi;
 		/** A fresh idempotency key for each message and command. */
 		newKey?: () => string;
+		/** Sets the task's relations; without it they are only read. */
+		relations?: RelationsApi;
+		/** Finds the tasks to relate and creates the subtasks branched from a message. */
+		tasks?: NewTaskApi;
+		/** How often the page reads its surroundings again while a relation it sent is not shown. */
+		relationPollMs?: number;
 	}
 
-	let { id, load, loadSide, loadEvents, openSource, defer, commands, newKey = () => crypto.randomUUID() }: Props = $props();
+	let {
+		id,
+		load,
+		loadSide,
+		loadEvents,
+		openSource,
+		defer,
+		commands,
+		newKey = () => crypto.randomUUID(),
+		relations,
+		tasks,
+		relationPollMs = RELATION_POLL_MS
+	}: Props = $props();
 
 	/** The outbox slot of the reply box's messages; a command's is its name. */
 	const MESSAGE_SLOT = 'message';
@@ -71,7 +112,29 @@
 	const tracked = $derived(page ? outbox.tracked(page.task.vikunjaId, page.entries) : []);
 	// A message leaves the box's list once the transcript holds it: the thread shows it from there.
 	const pendingMessages = $derived(tracked.filter((i) => i.slot === MESSAGE_SLOT && i.outcome.state === 'waiting'));
-	const sentCommands = $derived(tracked.filter((i) => i.slot !== MESSAGE_SLOT));
+	const sentCommands = $derived(tracked.filter((i) => i.slot !== MESSAGE_SLOT && !i.slot.startsWith(RELATION_SLOT)));
+	/** The relation changes sent, each with how far it got; one the page shows is done. */
+	const relationChanges = $derived.by(() => {
+		const shown = page?.side.relations;
+		const out: ShownChange[] = [];
+		for (const item of tracked) {
+			const change = changeOf(item);
+			if (shown && change) {
+				out.push({ item, change, state: changeState(item, change, shown) });
+			}
+		}
+		return out;
+	});
+	const awaited = $derived(relationChanges.some((c) => c.state === 'accepted'));
+	// svelte-ignore state_referenced_locally
+	const find = tasks ? taskSearch(tasks.tasks, tasks.task) : undefined;
+	/** The tasks a picker's text names, this one left out. */
+	const search = find ? (query: string) => find(query, [id]) : undefined;
+
+	let branching = $state<Entry | undefined>();
+	/** The branches sent from this page, until the thread holds their command. */
+	let sentBranches = $state<SentBranch[]>([]);
+	const branches = $derived(branchesOf(page?.entries ?? [], sentBranches));
 	const busy = $derived(
 		new Set(
 			sentCommands
@@ -105,6 +168,50 @@
 			void outbox.send(RETRACT_SLOT + messageId, 'Retract', '', (key) => api.retract(id, key, messageId));
 		}
 	}
+
+	function setRelation(api: RelationsApi, change: RelationChange) {
+		const slot = relationSlot(change.kind, change.other);
+		const same = relationChanges.filter((c) => c.item.slot === slot);
+		if (same.some((c) => undecided(c.state))) {
+			return;
+		}
+		// The relation's earlier changes are decided: this one takes their place.
+		for (const c of same) {
+			outbox.dismiss(c.item.key);
+		}
+		void outbox.send(slot, changeLabel(change), '', (key) => api.set(id, key, change.kind, change.other, change.remove), change);
+	}
+
+	function relationIssue(kind: EditKind, task: RelationTask): string | undefined {
+		return page ? relationProblem(id, page.side.relations, kind, task.id) : undefined;
+	}
+
+	// A change the page now shows is done: its line goes.
+	$effect(() => {
+		for (const c of relationChanges) {
+			if (c.state === 'shown') {
+				outbox.dismiss(c.item.key);
+			}
+		}
+	});
+
+	// An accepted relation shows once the task sync read it back: read the
+	// surroundings again until it does, for RELATION_POLL_LIMIT_MS at most.
+	$effect(() => {
+		const s = page;
+		if (!awaited || !s) {
+			return;
+		}
+		const until = Date.now() + RELATION_POLL_LIMIT_MS;
+		const timer = setInterval(() => {
+			if (Date.now() > until) {
+				clearInterval(timer);
+			} else if (document.visibilityState !== 'hidden') {
+				void refreshSide(s);
+			}
+		}, relationPollMs);
+		return () => clearInterval(timer);
+	});
 
 	function message(e: unknown): string {
 		return e instanceof Error ? e.message : String(e);
@@ -222,7 +329,20 @@
 	<div class="page">
 		<section class="surface thread">
 			<TaskTabs {id} current="thread" />
-			<TaskHeader task={page.task} relations={page.side.relations} pullRequests={page.side.pullRequests} />
+			<TaskHeader
+				task={page.task}
+				relations={page.side.relations}
+				pullRequests={page.side.pullRequests}
+				edits={relations && search
+					? {
+							changes: relationChanges.filter((c) => c.state !== 'shown'),
+							search,
+							onset: (change) => relations && setRelation(relations, change),
+							onretry: (key) => void outbox.retry(key),
+							ondismiss: (key) => outbox.dismiss(key)
+						}
+					: undefined}
+			/>
 			{#if error}
 				<p class="error" role="alert">Could not read the task: {error}</p>
 			{/if}
@@ -245,6 +365,8 @@
 								entry={item.entry}
 								progress={progress.get(item.entry.id)}
 								onretract={commands ? (m) => commands && retract(commands, m) : undefined}
+								branches={branches.get(item.entry.id)}
+								onbranch={tasks ? () => (branching = item.entry) : undefined}
 							/>
 						{:else}
 							{@const view = page.runs.get(item.uid)}
@@ -269,6 +391,14 @@
 					onsend={(mode, text) => sendMessage(api, mode, text)}
 					onretry={(key) => void outbox.retry(key)}
 					ondiscard={(key) => outbox.dismiss(key)}
+					relate={relations && search
+						? {
+								search,
+								problem: relationIssue,
+								onrelate: (kind, t) =>
+									relations && setRelation(relations, { kind, other: t.id, title: t.title, remove: false })
+							}
+						: undefined}
 				/>
 				<CommandRow
 					commands={applicable}
@@ -280,6 +410,21 @@
 				/>
 			{/if}
 		</section>
+		{#if tasks && branching}
+			{@const from = branching}
+			<BranchDialog
+				api={tasks}
+				task={page.task}
+				entry={from}
+				{newKey}
+				onbranched={(stored) => {
+					if (stored.branch) {
+						sentBranches = [...sentBranches, { entry: from.id, key: branchKey(stored.project, stored.key), title: stored.title }];
+					}
+				}}
+				onclose={() => (branching = undefined)}
+			/>
+		{/if}
 		<TaskSidebar id={page.task.id} runs={page.side.runs} subtasks={page.side.relations.subtasks} siblings={page.side.siblings} />
 	</div>
 {:else if error}

@@ -44,6 +44,9 @@ const RefusalKeySuffix = "/refused"
 // its text; a do's ref names the message), whatever its outcome. A
 // command that did nothing adds a notice saying why (refusal).
 func command(cfg profile.Config, ev event.Event, st route.State, dec route.Decision) store.Transcript {
+	if ev.Command.Name == event.CommandCreateTask {
+		return branch(cfg, ev, dec)
+	}
 	if st.Task == nil || st.Task.ID != ev.Command.Task {
 		return store.Transcript{}
 	}

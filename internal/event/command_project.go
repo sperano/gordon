@@ -61,6 +61,26 @@ type CommandNewTask struct {
 	// mode the description (the title without one) to the ask lane, in
 	// do or discuss mode a start, whose run reads the description.
 	Send bool `json:"send,omitempty"`
+	// BranchedFrom is the transcript entry (Gordon's id) of the message
+	// the task is branched from, in the thread of its one parent; 0 for a
+	// task branched from none. The parent's thread then says so, and
+	// links the task once it is created.
+	BranchedFrom int64 `json:"branched_from,omitempty"`
+}
+
+// BranchParent is the parent of a task branched from a message (the
+// task whose thread holds BranchedFrom): its one parent relation's task,
+// 0 for a task that is no branch.
+func (n CommandNewTask) BranchParent() int64 {
+	if n.BranchedFrom == 0 {
+		return 0
+	}
+	for _, r := range n.Relations {
+		if r.Kind == RelationParent {
+			return r.Other
+		}
+	}
+	return 0
 }
 
 // projectName is what a create-task's project may hold: A-Z a-z 0-9 . _ -,
@@ -80,7 +100,13 @@ func (c Command) Kind() Kind {
 // projectDeliveryKey names a create-task: the same key in the same
 // project is one command, however often it is sent.
 func (c Command) projectDeliveryKey() string {
-	return fmt.Sprintf("command/project/%s/%s", c.Project, c.Key)
+	return ProjectCommandKey(c.Project, c.Key)
+}
+
+// ProjectCommandKey is the delivery and request key of the create-task
+// stored under key in project.
+func ProjectCommandKey(project, key string) string {
+	return fmt.Sprintf("command/project/%s/%s", project, key)
 }
 
 // validCreateTask checks a create-task: its key, project and new task,
@@ -133,6 +159,24 @@ func (n CommandNewTask) validFields() error {
 		case slices.ContainsFunc(n.Relations[:i], func(o CommandRelation) bool { return o.Other == r.Other }):
 			return fmt.Errorf("%w: task %d is related twice", ErrMalformed, r.Other)
 		}
+	}
+	return n.validBranch()
+}
+
+// validBranch checks a task branched from a message: the entry's id, and
+// the one parent whose thread holds it.
+func (n CommandNewTask) validBranch() error {
+	parents := 0
+	for _, r := range n.Relations {
+		if r.Kind == RelationParent {
+			parents++
+		}
+	}
+	switch {
+	case n.BranchedFrom < 0:
+		return fmt.Errorf("%w: branched_from must be a positive transcript entry id", ErrMalformed)
+	case n.BranchedFrom != 0 && parents != 1:
+		return fmt.Errorf("%w: a task branched from a message has one parent, the message's task", ErrMalformed)
 	}
 	return nil
 }

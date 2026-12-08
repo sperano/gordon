@@ -70,4 +70,19 @@ describe('Outbox', () => {
 		});
 		expect(box.busy('rereview', 1001, [])).toBe(false);
 	});
+
+	it('keeps what a command is about with its item, through a retry', async () => {
+		const box = new Outbox(keys());
+		const change = { kind: 'RELATED', other: '7' };
+		let fail = true;
+		await box.send('relation:RELATED:7', 'Add related #7', '', async () => {
+			if (fail) {
+				throw new Error('x');
+			}
+			return receipt();
+		}, change);
+		fail = false;
+		await box.retry('k1');
+		expect(box.items.map((i) => [i.state, i.data])).toEqual([['stored', change]]);
+	});
 });

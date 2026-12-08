@@ -168,6 +168,10 @@ type State struct {
 	// settings, read only for a start command (Reads.ProjectDefaults);
 	// "" when unread or unset.
 	DefaultAgent string `json:"default_agent,omitempty"`
+	// RelationCycle is whether the relation a set-relation adds would
+	// close a cycle through Gordon's stored relations
+	// (Reads.RelationCycle); nil when unread.
+	RelationCycle *bool `json:"relation_cycle,omitempty"`
 	// Defaults are the settings of a create-task's project, read only
 	// for one (Reads.NewTaskDefaults): nil when unread, empty for a
 	// project without settings.

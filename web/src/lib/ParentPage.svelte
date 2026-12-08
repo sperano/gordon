@@ -4,11 +4,12 @@
 	// while the tab is visible, like the board.
 	import { onMount } from 'svelte';
 	import ChildCard from './ChildCard.svelte';
-	import DependencyGraph from './DependencyGraph.svelte';
+	import GraphEditor from './GraphEditor.svelte';
 	import StatusBadge from './StatusBadge.svelte';
 	import { APP_TITLE } from './inbox';
-	import { childCounts, proposalMessage, propose, REFRESH_MS, type TaskGraph } from './parent';
-	import { statusLabel, threadHref, type TaskSummary } from './thread';
+	import { childCounts, REFRESH_MS, type TaskGraph } from './parent';
+	import type { RelationsApi } from './relations';
+	import { statusLabel, threadHref } from './thread';
 
 	interface Props {
 		id: string;
@@ -17,13 +18,19 @@
 		/** The clock the ages are measured against, read at each refresh. */
 		now: () => number;
 		refreshMs?: number;
+		/** Sets the subtasks' relations; without it the graph is only read. */
+		relations?: RelationsApi;
+		/** A fresh idempotency key for each relation change. */
+		newKey?: () => string;
+		/** How often a sent relation's outcome, and then its edge, is read. */
+		outcomePollMs?: number;
+		relationPollMs?: number;
 	}
 
-	let { id, load, now, refreshMs = REFRESH_MS }: Props = $props();
+	let { id, load, now, refreshMs = REFRESH_MS, relations, newKey, outcomePollMs, relationPollMs }: Props = $props();
 
 	let graph = $state<TaskGraph | null | undefined>();
 	let error = $state<string | undefined>();
-	let notice = $state<string | undefined>();
 	let readAt = $state(0);
 	let reading = false;
 
@@ -49,10 +56,6 @@
 			readAt = now();
 			reading = false;
 		}
-	}
-
-	function onpropose(task: TaskSummary, blocker: TaskSummary) {
-		notice = proposalMessage(propose(task.id, blocker.id, graph?.edges ?? []), task, blocker) ?? undefined;
 	}
 
 	onMount(() => {
@@ -93,19 +96,12 @@
 				<a href={threadHref(graph.task.id)}>Open the thread</a>
 			</p>
 		</header>
-		{#if notice}
-			<p class="notice" role="status">{notice}</p>
-		{/if}
 		{#if graph.subtasks.length === 0}
 			<section class="surface"><p class="hint">No subtask: nothing to draw.</p></section>
 		{:else}
 			<section class="surface" aria-labelledby="graph-heading">
 				<h3 id="graph-heading">Dependency graph</h3>
-				<DependencyGraph subtasks={graph.subtasks} edges={graph.edges} {onpropose} />
-				<p class="hint">
-					An arrow goes from a blocker to the task it holds back; a subtask without one starts by
-					itself. Drag a node onto another to ask whether it could wait for that one; nothing is saved yet.
-				</p>
+				<GraphEditor {graph} api={relations} {newKey} onrefresh={refresh} {outcomePollMs} {relationPollMs} />
 			</section>
 			<section class="surface" aria-labelledby="children-heading">
 				<h3 id="children-heading">Subtasks</h3>
@@ -160,19 +156,11 @@
 		flex-direction: column;
 		gap: var(--space-2);
 	}
-	.error,
-	.notice {
+	.error {
 		margin: 0 0 var(--space-3);
 		padding: var(--space-2) var(--space-4);
 		border-radius: var(--radius-sm);
-	}
-	.error {
 		color: var(--color-danger);
 		background: var(--color-danger-bg);
-	}
-	.notice {
-		margin: 0;
-		color: var(--color-info);
-		background: var(--color-info-bg);
 	}
 </style>

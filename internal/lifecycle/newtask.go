@@ -73,8 +73,8 @@ func newTaskOf(a action.Action) (newTaskPlan, error) {
 
 // newTaskApplied: Gordon's user created the task, marked, in the
 // project, and it is done, started, or set up as decided: its labels,
-// its agent, its relations, its row's stamp and its first message
-// queued.
+// its agent, its relations, its row's stamp, its branch recorded in its
+// parent's thread and its first message queued.
 func (e *Executor) newTaskApplied(ctx context.Context, a action.Action) (bool, error) {
 	p, err := newTaskOf(a)
 	if err != nil {
@@ -92,6 +92,9 @@ func (e *Executor) newTaskApplied(ctx context.Context, a action.Action) (bool, e
 		return false, nil
 	}
 	if stamped, err := e.newTaskStamped(ctx, t.ID, p.spec); err != nil || !stamped {
+		return false, err
+	}
+	if recorded, err := e.branchRecorded(ctx, a, p.spec); err != nil || !recorded {
 		return false, err
 	}
 	return e.firstMessageQueued(ctx, t.ID, p.spec)
@@ -208,7 +211,8 @@ func (e *Executor) newTaskRefs(ctx context.Context, p newTaskPlan) (newTaskRefs,
 
 // createNewTask finds or creates the task under the project's lock (two
 // attempts never create two), assigned to its agent, then sets it up:
-// its labels, its relations, its row's stamp and its first message.
+// its labels, its relations, its row's stamp, its branch in its parent's
+// thread and its first message.
 // Every step reads before it writes, so a retry repeats none; a task
 // done meanwhile is left alone.
 func (e *Executor) createNewTask(ctx context.Context, a action.Action) error {
@@ -232,6 +236,9 @@ func (e *Executor) createNewTask(ctx context.Context, a action.Action) error {
 		return err
 	}
 	if err := e.stampNewTask(ctx, t.ID, p.spec); err != nil {
+		return err
+	}
+	if err := e.recordBranch(ctx, a, t.ID, p.spec); err != nil {
 		return err
 	}
 	return e.queueFirstMessage(ctx, t.ID, p.spec)

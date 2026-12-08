@@ -127,32 +127,15 @@ describe('ParentPage', () => {
 		expect(childCard('Grafana panel').querySelector('.message')?.textContent).toBe('No message yet.');
 	});
 
-	it('says what a drop of a node on another would do, without writing', async () => {
-		const { load } = renderPage();
-		await settle();
-		const drop = async (from: string, to: string) => {
-			await fireEvent.dragStart(graphNode(from));
-			await fireEvent.dragOver(graphNode(to));
-			await fireEvent.drop(graphNode(to));
-		};
-		await drop('Runbook page', 'Metrics endpoint');
-		expect(screen.getByRole('status').textContent).toBe(
-			'“Runbook page” blocked by “Metrics endpoint” is not saved: the app cannot set relations yet. Add it in Vikunja for now.'
-		);
-		await drop('Grafana panel', 'Metrics endpoint');
-		expect(screen.getByRole('status').textContent).toBe('“Grafana panel” is already blocked by “Metrics endpoint”.');
-		await drop('Add retry', 'Runbook page');
-		expect(screen.getByRole('status').textContent).toBe('“Add retry” cannot wait for “Runbook page”: “Runbook page” already waits for it.');
-		await drop('Add retry', 'Add retry');
-		expect(screen.getByRole('status').textContent).toBe('“Add retry” cannot wait for “Runbook page”: “Runbook page” already waits for it.');
-		expect(load).toHaveBeenCalledTimes(1);
-	});
-
-	it('ignores a drop that no node drag started', async () => {
+	it('only reads the graph without the relations API: no drag, no Relate button, no write', async () => {
 		renderPage();
 		await settle();
-		await fireEvent.drop(graphNode('Add retry'));
-		expect(screen.queryByRole('status')).toBeNull();
+		expect(graphNode('Runbook page').getAttribute('draggable')).toBe('false');
+		expect(screen.queryByRole('button', { name: /^Relate/ })).toBeNull();
+		await fireEvent.dragStart(graphNode('Runbook page'));
+		await fireEvent.drop(graphNode('Metrics endpoint'));
+		expect(screen.queryByRole('form', { name: 'Relate two subtasks' })).toBeNull();
+		expect(screen.queryByRole('list', { name: 'Blocked-by relations' })).toBeNull();
 	});
 
 	it('counts a single subtask in the singular', async () => {
