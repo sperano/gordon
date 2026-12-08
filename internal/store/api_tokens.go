@@ -68,10 +68,18 @@ func (s *Store) MintAPIToken(ctx context.Context, owner, name string, hash []byt
 	return t, nil
 }
 
-// APITokens are owner's tokens, the newest first, at most limit.
-func (s *Store) APITokens(ctx context.Context, owner string, limit int) ([]APIToken, error) {
-	rows, err := s.pool.Query(ctx, `SELECT `+apiTokenColumns+` FROM api_tokens WHERE owner = $1
-		ORDER BY created_at DESC, id DESC LIMIT $2`, owner, limit)
+// APITokens are owner's tokens: every live one (neither revoked nor
+// expired by the database's clock) first, then at most endedLimit of the
+// others; each part the newest first. A live token is never left out, so
+// the owner can always revoke it, however many ended tokens are newer.
+func (s *Store) APITokens(ctx context.Context, owner string, endedLimit int) ([]APIToken, error) {
+	rows, err := s.pool.Query(ctx, `SELECT `+apiTokenColumns+` FROM (
+			SELECT `+apiTokenColumns+`, live, row_number() OVER (PARTITION BY live ORDER BY created_at DESC, id DESC) AS n
+			FROM (SELECT `+apiTokenColumns+`, revoked_at IS NULL AND expires_at > now() AS live
+				FROM api_tokens WHERE owner = $1) o
+		) t
+		WHERE live OR n <= $2
+		ORDER BY live DESC, created_at DESC, id DESC`, owner, endedLimit)
 	if err != nil {
 		return nil, err
 	}

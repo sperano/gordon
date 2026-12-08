@@ -3,6 +3,7 @@ package graph_test
 import (
 	"bytes"
 	"encoding/json"
+	"fmt"
 	"slices"
 	"strings"
 	"testing"
@@ -79,6 +80,36 @@ func TestMintShowsTheTokenOnceAndStoresItsDigest(t *testing.T) {
 		"prefix":"gordon_pat_","tokens":[{"id":"2","name":"phone"},{"id":"1","name":"laptop"}]}}`)
 	if strings.Contains(string(list.Data), got.Secret) {
 		t.Fatal("the list shows a token")
+	}
+}
+
+func TestListKeepsALiveTokenPastTheEndedCap(t *testing.T) {
+	s := &graphtest.Store{}
+	r := tokenResolver(s, true)
+	if _, a := mintAs(t, r, browser, `name: "old desk"`); len(a.Errors) > 0 {
+		t.Fatalf("errors %q", a.messages())
+	}
+	for i := range graph.MaxListedEndedTokens + 1 {
+		m, a := mintAs(t, r, browser, fmt.Sprintf(`name: "ended %d"`, i))
+		if len(a.Errors) > 0 {
+			t.Fatalf("errors %q", a.messages())
+		}
+		if a := runCaller(t, r, browser, `mutation { revokeApiToken(id: "`+m.MintAPIToken.Token.ID+`") { id } }`); len(a.Errors) > 0 {
+			t.Fatalf("errors %q", a.messages())
+		}
+	}
+	var got struct {
+		APITokens struct {
+			Tokens []struct{ Name string } `json:"tokens"`
+		} `json:"apiTokens"`
+	}
+	a := runCaller(t, r, browser, `{ apiTokens { tokens { name } } }`)
+	if err := json.Unmarshal(a.Data, &got); err != nil {
+		t.Fatal(err)
+	}
+	list := got.APITokens.Tokens
+	if len(list) != 1+graph.MaxListedEndedTokens || list[0].Name != "old desk" || list[1].Name != fmt.Sprintf("ended %d", graph.MaxListedEndedTokens) {
+		t.Fatalf("%d tokens, first %+v; want the live one, then the %d newest ended", len(list), list[:min(2, len(list))], graph.MaxListedEndedTokens)
 	}
 }
 

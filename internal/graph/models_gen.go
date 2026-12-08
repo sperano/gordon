@@ -32,7 +32,7 @@ type APITokens struct {
 	MaxExpiryDays     int     `json:"maxExpiryDays"`
 	// What every token starts with: search for it to find a leaked one.
 	Prefix string `json:"prefix"`
-	// The owner's tokens, newest first, at most 100.
+	// The owner's tokens: every live one (neither revoked nor expired) first, then at most 100 revoked or expired ones; each part newest first.
 	Tokens []APIToken `json:"tokens"`
 }
 

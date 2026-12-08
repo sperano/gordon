@@ -52,7 +52,7 @@ func NewConfig(r *Resolver) Config {
 		return 1 + child + projects + QuickAddRows
 	}
 	c.Complexity.Query.ProjectSettings = func(child int, _ *string) int { return 1 + child + SettingsRows }
-	c.Complexity.Query.APITokens = func(child int) int { return 1 + child + MaxListedTokens }
+	c.Complexity.Query.APITokens = func(child int) int { return 1 + child + MaxListedEndedTokens }
 	c.Directives.ForwardAuthOnly = forwardAuthOnly
 	weighMutations(&c)
 	return c

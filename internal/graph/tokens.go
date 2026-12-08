@@ -13,8 +13,10 @@ import (
 	"github.com/sperano/gordon/internal/store"
 )
 
-// MaxListedTokens is the most tokens apiTokens lists.
-const MaxListedTokens = 100
+// MaxListedEndedTokens is the most revoked or expired tokens apiTokens
+// lists, after every live one (store.APITokens): a live token is never
+// left out, so it can always be revoked.
+const MaxListedEndedTokens = 100
 
 // Expiry bounds in days, as the schema takes them.
 const (
@@ -40,13 +42,13 @@ var (
 // rights on api_tokens.
 type TokenStore interface {
 	MintAPIToken(ctx context.Context, owner, name string, hash []byte, lifetime time.Duration) (store.APIToken, error)
-	APITokens(ctx context.Context, owner string, limit int) ([]store.APIToken, error)
+	APITokens(ctx context.Context, owner string, endedLimit int) ([]store.APIToken, error)
 	RevokeAPIToken(ctx context.Context, owner string, id int64) (store.APIToken, error)
 }
 
 // apiTokens is the owner's token section.
 func (r *Resolver) apiTokens(ctx context.Context) (*APITokens, error) {
-	list, err := r.Store.APITokens(ctx, r.Owner, MaxListedTokens)
+	list, err := r.Store.APITokens(ctx, r.Owner, MaxListedEndedTokens)
 	if err != nil {
 		return nil, err
 	}

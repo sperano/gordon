@@ -45,20 +45,27 @@ func (s *Store) MintAPIToken(_ context.Context, owner, name string, hash []byte,
 	return t.APIToken, nil
 }
 
-// APITokens implements graph.Store: owner's tokens, newest first.
-func (s *Store) APITokens(_ context.Context, owner string, limit int) ([]store.APIToken, error) {
+// APITokens implements graph.Store as store.APITokens does: every live
+// token of owner, then at most endedLimit others, each part newest first.
+func (s *Store) APITokens(_ context.Context, owner string, endedLimit int) ([]store.APIToken, error) {
 	s.Lock()
 	defer s.Unlock()
 	if err := s.read("APITokens"); err != nil {
 		return nil, err
 	}
-	var out []store.APIToken
-	for i := len(s.Tokens) - 1; i >= 0 && len(out) < limit; i-- {
-		if s.Tokens[i].Owner == owner {
-			out = append(out, s.Tokens[i].APIToken)
+	now := s.tokenNow()
+	var live, ended []store.APIToken
+	for i := len(s.Tokens) - 1; i >= 0; i-- {
+		t := s.Tokens[i].APIToken
+		switch {
+		case t.Owner != owner:
+		case t.RevokedAt == nil && t.ExpiresAt.After(now):
+			live = append(live, t)
+		case len(ended) < endedLimit:
+			ended = append(ended, t)
 		}
 	}
-	return out, nil
+	return append(live, ended...), nil
 }
 
 // RevokeAPIToken implements graph.Store as store.RevokeAPIToken does.

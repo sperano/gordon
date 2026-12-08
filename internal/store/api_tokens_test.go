@@ -3,6 +3,7 @@ package store_test
 import (
 	"bytes"
 	"errors"
+	"slices"
 	"strings"
 	"testing"
 	"time"
@@ -214,8 +215,41 @@ func TestAPITokenNamesAreUniqueAmongLiveTokens(t *testing.T) {
 	if err != nil || len(list) != 2 || list[0].ID != second.ID || list[1].ID != first.ID {
 		t.Fatalf("APITokens = %+v, %v; want the new laptop then the revoked one", list, err)
 	}
-	if list, err := web.APITokens(ctx, tokenOwner, 1); err != nil || len(list) != 1 {
-		t.Fatalf("APITokens limit 1 = %d, %v", len(list), err)
+	if list, err := web.APITokens(ctx, tokenOwner, 0); err != nil || len(list) != 1 || list[0].ID != second.ID {
+		t.Fatalf("APITokens with no ended token = %+v, %v; want the live laptop alone", list, err)
+	}
+}
+
+func TestAPITokensListEveryLiveTokenBeforeTheEndedOnes(t *testing.T) {
+	_, web, dbURL := webStore(t)
+	oldLive, _ := mint(t, web, "old desk")
+	var revoked []int64
+	for _, name := range []string{"r1", "r2", "r3"} {
+		got, _ := mint(t, web, name)
+		if _, err := web.RevokeAPIToken(ctx, tokenOwner, got.ID); err != nil {
+			t.Fatal(err)
+		}
+		revoked = append(revoked, got.ID)
+	}
+	// The expired token is the oldest ended one: the cap leaves it out,
+	// which it would not if it were counted live.
+	expired, _ := mint(t, web, "expired")
+	storetest.Exec(t, dbURL, "UPDATE api_tokens SET created_at = now() - interval '2 days', "+
+		"expires_at = now() - interval '1 second' WHERE id = $1", expired.ID)
+	newLive, _ := mint(t, web, "new desk")
+	storetest.Exec(t, dbURL, "UPDATE api_tokens SET created_at = now() - interval '3 days' WHERE id = $1", oldLive.ID)
+	endedLimit := len(revoked)
+	list, err := web.APITokens(ctx, tokenOwner, endedLimit)
+	if err != nil {
+		t.Fatal(err)
+	}
+	want := []int64{newLive.ID, oldLive.ID, revoked[2], revoked[1], revoked[0]}
+	var got []int64
+	for _, tok := range list {
+		got = append(got, tok.ID)
+	}
+	if !slices.Equal(got, want) {
+		t.Fatalf("APITokens(%d) = %v, want both live tokens, then the %d newest ended %v", endedLimit, got, endedLimit, want)
 	}
 }
 
