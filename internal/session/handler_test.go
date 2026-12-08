@@ -8,11 +8,13 @@ import (
 	"log/slog"
 	"net/http"
 	"net/http/httptest"
+	"strconv"
 	"strings"
 	"testing"
 	"time"
 
 	"github.com/sperano/gordon/internal/mcp"
+	"github.com/sperano/gordon/internal/run"
 	"github.com/sperano/gordon/internal/store"
 )
 
@@ -21,6 +23,8 @@ const (
 	otherUID = "0b1c2d3e-0000-4000-8000-000000000002"
 	runUID   = "0b1c2d3e-0000-4000-8000-000000000001"
 	runOf5   = "vik-5-gordon-impl-opus"
+	// inboxOf5 is runOf5's current generation, its pod's inbox label.
+	inboxOf5 = "42"
 	file     = "{\"a\":1}\n"
 	// fileSHA is sha256sum of file, computed outside Go.
 	fileSHA = "e346432021b04179518d9614f3560ccd71354a4ee101ddcb893d6959a9d6301c"
@@ -47,6 +51,9 @@ func newFakeStore() *fakeStore {
 func (f *fakeStore) PutSession(_ context.Context, p store.SessionPut) (store.Session, error) {
 	if f.err != nil {
 		return store.Session{}, f.err
+	}
+	if p.TaskUID == "" && p.RunName == runOf5 && strconv.FormatInt(p.InboxID, 10) == inboxOf5 {
+		p.TaskUID = runUID
 	}
 	if r, ok := f.runs[p.TaskUID]; !ok || r.task != p.VikunjaID {
 		return store.Session{}, store.ErrNotTaskRun
@@ -151,6 +158,52 @@ func TestPutRefusesAnotherTasksRun(t *testing.T) {
 		errNotRun+"\n", "put/not_found")
 	if len(f.st.sessions) != 0 {
 		t.Fatalf("stored %v", f.st.sessions)
+	}
+}
+
+// named is the by-name upload path of run name, generation inbox.
+func named(name, inbox string) string {
+	return Prefix + "run/" + name + "/" + inbox
+}
+
+func TestPutByNameStoresUnderTheRunsTaskUID(t *testing.T) {
+	f := newFixture(t)
+	rec := f.do(http.MethodPut, named(runOf5, inboxOf5), strings.NewReader(file), task)
+	if rec.Code != http.StatusOK {
+		t.Fatalf("answer %d %q", rec.Code, rec.Body.String())
+	}
+	got, ok := f.st.sessions[task][runUID]
+	if !ok || string(got.Body) != file || got.SessionID != ID(task) {
+		t.Fatalf("stored %+v, %v", got, ok)
+	}
+}
+
+// TestPutByNameRefusesARunOfAnotherTaskOrNone: another task's run, an
+// unknown run and a replaced generation of the run are all not found.
+func TestPutByNameRefusesARunOfAnotherTaskOrNone(t *testing.T) {
+	for _, c := range []struct {
+		path string
+		task int64
+	}{{named(runOf5, inboxOf5), task + 1}, {named("unknown-run", inboxOf5), task}, {named(runOf5, "41"), task}} {
+		f := newFixture(t)
+		f.want(t, f.do(http.MethodPut, c.path, strings.NewReader(file), c.task),
+			http.StatusNotFound, errNotRun+"\n", OpPut+"/"+ResultNotFound)
+	}
+}
+
+func TestPutByNameRefusesBadNames(t *testing.T) {
+	for _, name := range []string{"Upper", "-lead", "trail-", "a_b", strings.Repeat("a", run.MaxNameLength+1)} {
+		f := newFixture(t)
+		f.want(t, f.do(http.MethodPut, named(name, inboxOf5), strings.NewReader(file), task),
+			http.StatusBadRequest, errName+"\n", OpPut+"/"+ResultInvalid)
+	}
+}
+
+func TestPutByNameRefusesBadGenerations(t *testing.T) {
+	for _, inbox := range []string{"0", "-1", "x", "1.5", "99999999999999999999"} {
+		f := newFixture(t)
+		f.want(t, f.do(http.MethodPut, named(runOf5, inbox), strings.NewReader(file), task),
+			http.StatusBadRequest, errInbox+"\n", OpPut+"/"+ResultInvalid)
 	}
 }
 

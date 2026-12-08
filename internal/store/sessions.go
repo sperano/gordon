@@ -17,14 +17,29 @@ var ErrNoSession = errors.New("no such session")
 // the task: no run has that UID, or its run belongs to another task.
 var ErrNotTaskRun = errors.New("not a run of this task")
 
-// SessionPut is a session file a run uploads: its Vikunja task, its
-// Kelos Task's UID, the session id Gordon chose for the task and the
-// file's bytes.
+// errRunAddress refuses a SessionPut that does not name its run one way.
+var errRunAddress = errors.New("store: a session put names its run by TaskUID, or by RunName and InboxID")
+
+// SessionPut is a session file a run uploads: its Vikunja task, the run
+// (its Kelos Task's UID, or instead its run name and generation, the
+// inbox row of its Task: all a pod reads of its Task), the session id
+// Gordon chose for the task and the file's bytes.
 type SessionPut struct {
 	VikunjaID int64
 	TaskUID   string
+	RunName   string
+	InboxID   int64
 	SessionID string
 	Body      []byte
+}
+
+// addressed reports whether p names its run exactly one way.
+func (p SessionPut) addressed() bool {
+	byName := p.RunName != "" || p.InboxID != 0
+	if p.TaskUID != "" {
+		return !byName
+	}
+	return p.RunName != "" && p.InboxID > 0
 }
 
 // Session is a stored session file and what names it. Body is nil when
@@ -41,25 +56,31 @@ type Session struct {
 	UpdatedAt time.Time
 }
 
-// PutSession stores the session file of run p.TaskUID of task
-// p.VikunjaID, replacing the one stored for that run before. The UID
-// must be the current Task of a run of the task (runs.task_uid):
-// ErrNotTaskRun otherwise, and nothing is written.
+// PutSession stores the session file of a run of task p.VikunjaID,
+// replacing the one stored for that run before. The run is the one
+// whose current Task has UID p.TaskUID (runs.task_uid) or, with no UID,
+// the one named p.RunName whose current generation is p.InboxID
+// (runs.inbox_id), stored under its current Task's UID. ErrNotTaskRun
+// when the task has no such run, the named run has no Task yet or has
+// moved on to another generation, and nothing is written.
 func (s *Store) PutSession(ctx context.Context, p SessionPut) (Session, error) {
+	if !p.addressed() {
+		return Session{}, errRunAddress
+	}
 	sum := sha256.Sum256(p.Body)
-	out := Session{TaskUID: p.TaskUID, VikunjaID: p.VikunjaID, SessionID: p.SessionID,
-		Bytes: int64(len(p.Body)), SHA256: sum[:]}
+	out := Session{VikunjaID: p.VikunjaID, SessionID: p.SessionID, Bytes: int64(len(p.Body)), SHA256: sum[:]}
 	err := s.pool.QueryRow(ctx, `INSERT INTO agent_sessions
 			(task_uid, vikunja_id, run_name, session_id, body, bytes, sha256)
-		SELECT $1, $2, r.name, $3, $4, $5, $6 FROM runs r
-		WHERE r.task_uid = $1 AND r.identity->>'task_id' = $2::bigint::text
+		SELECT r.task_uid, $2, r.name, $3, $4, $5, $6 FROM runs r
+		WHERE r.task_uid <> '' AND r.identity->>'task_id' = $2::bigint::text
+			AND CASE WHEN $1 <> '' THEN r.task_uid = $1 ELSE r.name = $7 AND r.inbox_id = $8 END
 		ORDER BY r.name LIMIT 1
 		ON CONFLICT (task_uid) DO UPDATE SET session_id = EXCLUDED.session_id,
 			body = EXCLUDED.body, bytes = EXCLUDED.bytes, sha256 = EXCLUDED.sha256, updated_at = now()
 		WHERE agent_sessions.vikunja_id = EXCLUDED.vikunja_id
-		RETURNING run_name, created_at, updated_at`,
-		p.TaskUID, p.VikunjaID, p.SessionID, p.Body, out.Bytes, out.SHA256).
-		Scan(&out.RunName, &out.CreatedAt, &out.UpdatedAt)
+		RETURNING task_uid, run_name, created_at, updated_at`,
+		p.TaskUID, p.VikunjaID, p.SessionID, p.Body, out.Bytes, out.SHA256, p.RunName, p.InboxID).
+		Scan(&out.TaskUID, &out.RunName, &out.CreatedAt, &out.UpdatedAt)
 	if errors.Is(err, pgx.ErrNoRows) {
 		return Session{}, ErrNotTaskRun
 	}
