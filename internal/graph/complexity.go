@@ -43,6 +43,7 @@ func NewConfig(r *Resolver) Config {
 	c.Complexity.Task.Transcript = func(child int, _ *ID, limit *int) int { return 1 + child + TranscriptRows(limit) }
 	c.Complexity.Task.RunStreams = func(child int) int { return 1 + child + MaxTaskRunStreams }
 	c.Complexity.Task.Cost = func(child int) int { return 1 + child + CostRows }
+	c.Complexity.Task.AgentSubtasks = func(child int) int { return 1 + child + AgentSubtaskRows }
 	c.Complexity.Query.RunEvents = func(child int, _ string, _ *ID, limit *int) int {
 		return 1 + child + RunEventRows(limit)
 	}
@@ -75,6 +76,8 @@ func weighMutations(c *Config) {
 	m.OnboardProject = func(child int, _ string, _ NewProjectInput, _ *bool) int { return child + CommandCost }
 	m.MintAPIToken = func(child int, _ string, _ *int) int { return child + CommandCost }
 	m.RevokeAPIToken = func(child int, _ ID) int { return child + CommandCost }
+	decide := func(child int, _ ID, _ string, _ []ID) int { return child + CommandCost }
+	m.ApproveSubtasks, m.RejectSubtasks = decide, decide
 }
 
 // TranscriptRows is the most rows a transcript page of limit reads: the

@@ -3,10 +3,8 @@ package store
 import (
 	"context"
 	"errors"
-	"strconv"
 
 	"github.com/jackc/pgx/v5"
-	"github.com/sperano/gordon/internal/action"
 )
 
 // Inbox row states, as CommandStatus reports them.
@@ -21,7 +19,10 @@ const (
 // became of the command. The decision writes the verdict of a command
 // that did nothing (Transcript.Verdict: "refused <reason>", "unchanged
 // <reason>"); a create-task's action then writes NoteCreated, or
-// NoteFailed, a space and why, once it is dead-lettered.
+// NoteFailed, a space and why, once it is dead-lettered (finishAction).
+// A batch of agent subtasks shares its command's row: each create notes
+// it in turn, and a failure (the later creates cancelled behind it)
+// leaves the row noted failed with the first failure's reason.
 const (
 	NoteCreated = "created"
 	NoteFailed  = "failed"
@@ -45,24 +46,4 @@ func (s *Store) CommandStatus(ctx context.Context, deliveryKey string) (st Comma
 		return CommandStatus{}, false, nil
 	}
 	return st, err == nil, err
-}
-
-// finishNoted runs finish, an UPDATE of the leased action that returns
-// its inbox_id and kind, and, for a create-task, writes note on its
-// command's inbox row in the same statement; ErrLeaseLost when the
-// action was not updated.
-func finishNoted(ctx context.Context, q querier, finish, note string, args ...any) error {
-	n := len(args) + 1
-	var updated int
-	err := q.QueryRow(ctx, `WITH a AS (`+finish+`),
-		noted AS (UPDATE inbox i SET last_error = $`+strconv.Itoa(n)+` FROM a
-			WHERE i.id = a.inbox_id AND a.kind = '`+string(action.CreateTask)+`')
-		SELECT count(*) FROM a`, append(args, note)...).Scan(&updated)
-	if err != nil {
-		return err
-	}
-	if updated == 0 {
-		return ErrLeaseLost
-	}
-	return nil
 }

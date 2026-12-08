@@ -23,6 +23,7 @@
 	import { routeOf } from './lib/route';
 	import { settingsApi, settingsHref } from './lib/settings';
 	import { tokensApi } from './lib/apitokens';
+	import { sendDecision } from './lib/subtasks';
 	import type { OpenSource } from './lib/taskstream';
 	import { loadRunEvents, loadSide, loadThread } from './lib/thread';
 
@@ -140,7 +141,14 @@
 					{newKey}
 				/>
 			{:else if route.page === 'graph'}
-				<ParentPage id={route.id} load={(id) => loadParent(fetchFn, id)} {now} {relations} {newKey} />
+				<ParentPage
+					id={route.id}
+					load={(id) => loadParent(fetchFn, id)}
+					decide={(decision, id, key, proposals) => sendDecision(fetchFn, decision, id, key, proposals)}
+					{now}
+					{relations}
+					{newKey}
+				/>
 			{:else if route.page === 'history'}
 				<HistoryPage id={route.id} load={(id) => loadThread(fetchFn, id)} {now} />
 			{:else if route.page === 'cost'}

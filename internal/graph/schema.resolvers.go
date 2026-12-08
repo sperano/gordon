@@ -72,6 +72,16 @@ func (r *mutationResolver) OnboardProject(ctx context.Context, key string, proje
 	return r.onboardProject(ctx, key, project, start)
 }
 
+// ApproveSubtasks is the resolver for the approveSubtasks field.
+func (r *mutationResolver) ApproveSubtasks(ctx context.Context, id ID, key string, proposals []ID) (*CommandReceipt, error) {
+	return r.decideSubtasks(ctx, id, key, true, proposals)
+}
+
+// RejectSubtasks is the resolver for the rejectSubtasks field.
+func (r *mutationResolver) RejectSubtasks(ctx context.Context, id ID, key string, proposals []ID) (*CommandReceipt, error) {
+	return r.decideSubtasks(ctx, id, key, false, proposals)
+}
+
 // Task is the resolver for the task field.
 func (r *queryResolver) Task(ctx context.Context, id ID) (*Task, error) {
 	return r.task(ctx, int64(id))
@@ -165,6 +175,16 @@ func (r *taskResolver) RunStreams(ctx context.Context, obj *Task) ([]RunStream, 
 // Cost is the resolver for the cost field.
 func (r *taskResolver) Cost(ctx context.Context, obj *Task) (*TaskCost, error) {
 	return r.cost(ctx, obj.VikunjaID)
+}
+
+// AgentSubtasks is the resolver for the agentSubtasks field.
+func (r *taskResolver) AgentSubtasks(ctx context.Context, obj *Task) (*AgentSubtasks, error) {
+	return r.agentSubtasks(ctx, obj)
+}
+
+// ProposalState is the resolver for the proposalState field.
+func (r *taskResolver) ProposalState(ctx context.Context, obj *Task) (*ProposalState, error) {
+	return r.ownProposalState(ctx, obj)
 }
 
 // Mutation returns MutationResolver implementation.

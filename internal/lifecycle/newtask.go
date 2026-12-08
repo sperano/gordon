@@ -80,6 +80,11 @@ func (e *Executor) newTaskApplied(ctx context.Context, a action.Action) (bool, e
 	if err != nil {
 		return false, err
 	}
+	if p.spec.Proposal {
+		if skip, err := e.proposalSkipped(ctx, a.Value); err != nil || skip {
+			return skip, err
+		}
+	}
 	id, err := e.findSubtask(ctx, p.project, p.sub)
 	if err != nil || id == 0 {
 		return false, err
@@ -87,6 +92,9 @@ func (e *Executor) newTaskApplied(ctx context.Context, a action.Action) (bool, e
 	t, err := e.W.Task(ctx, id)
 	if err != nil || t.Done {
 		return err == nil, err
+	}
+	if linked, err := e.proposalLinked(ctx, p, a.Value, id); err != nil || !linked {
+		return false, err
 	}
 	if !vikunjaSetUp(t, p.spec) {
 		return false, nil
@@ -216,21 +224,26 @@ func (e *Executor) newTaskRefs(ctx context.Context, p newTaskPlan) (newTaskRefs,
 // Every step reads before it writes, so a retry repeats none; a task
 // done meanwhile is left alone.
 func (e *Executor) createNewTask(ctx context.Context, a action.Action) error {
-	p, err := newTaskOf(a)
+	p, err := e.newTaskPlanOf(ctx, a)
+	if err != nil || p == nil {
+		return err
+	}
+	refs, err := e.newTaskRefs(ctx, *p)
 	if err != nil {
 		return err
 	}
-	refs, err := e.newTaskRefs(ctx, p)
-	if err != nil {
-		return err
-	}
-	id, err := e.ensureNewTask(ctx, a, p, refs.user)
+	id, err := e.ensureNewTask(ctx, a, *p, refs.user)
 	if err != nil {
 		return err
 	}
 	t, err := e.W.Task(ctx, id)
 	if err != nil || t.Done {
 		return err
+	}
+	if p.spec.Proposal {
+		if closed, err := e.linkProposal(ctx, p.project, a.Value, t); err != nil || closed {
+			return err
+		}
 	}
 	if err := e.setUpNewTask(ctx, t, p.spec, refs); err != nil {
 		return err
@@ -242,6 +255,32 @@ func (e *Executor) createNewTask(ctx context.Context, a action.Action) error {
 		return err
 	}
 	return e.queueFirstMessage(ctx, t.ID, p.spec)
+}
+
+// newTaskPlanOf is the action's plan, nil for an agent's subtask the
+// owner rejected before it was created (nothing to do); an agent's
+// subtask's plan relates it to the siblings it waits for.
+func (e *Executor) newTaskPlanOf(ctx context.Context, a action.Action) (*newTaskPlan, error) {
+	p, err := newTaskOf(a)
+	if err != nil || !p.spec.Proposal {
+		return &p, err
+	}
+	if skip, err := e.proposalSkipped(ctx, a.Value); err != nil || skip {
+		return nil, err
+	}
+	rels, err := e.siblingRelations(ctx, p.spec)
+	p.spec.Relations = append(p.spec.Relations, rels...)
+	return &p, err
+}
+
+// proposalLinked reports an agent's subtask linked to the task id
+// found, or a task that is no agent's subtask.
+func (e *Executor) proposalLinked(ctx context.Context, p newTaskPlan, key string, id int64) (bool, error) {
+	if !p.spec.Proposal {
+		return true, nil
+	}
+	link, err := e.Proposals.Proposal(ctx, key)
+	return err == nil && link.Subtask == id, err
 }
 
 // ensureNewTask finds or creates the plan's task, assigned to user (0:

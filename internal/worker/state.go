@@ -79,6 +79,9 @@ type StateReader struct {
 	// PRFiles records each agent pull request read and reads a
 	// readiness task's siblings (nil: neither, no sibling holds a merge).
 	PRFiles PullRequestFiles
+	// Subtasks reads a task's agent-created subtasks and fired wakes
+	// (nil: a decision that needs them is retried).
+	Subtasks AgentSubtaskReader
 }
 
 // errNoBranches is a catch-up read with no branch reader configured.
@@ -134,6 +137,11 @@ func (s StateReader) Read(ctx context.Context, ev event.Event, led route.Ledger)
 	}
 	if need.Chain && st.Task != nil && (route.Router{Config: s.Config}).ChainTask(*st.Task, led) {
 		errs = append(errs, s.readChain(ctx, &st))
+	}
+	// After every Vikunja read of the task and its subtasks: see
+	// readAgentSubtasks for why the order matters.
+	if (need.AgentSubtasks || need.Wake || need.SubtaskDefaults) && st.Task != nil && s.configured(st.Task) {
+		errs = append(errs, s.readAgentSubtasks(ctx, ev, need, &st))
 	}
 	if need.PushCatchUp && st.Task != nil && (route.Router{Config: s.Config}).CatchUpTask(*st.Task) {
 		errs = append(errs, s.readPushHead(ctx, &st))

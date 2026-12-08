@@ -1,0 +1,87 @@
+import { describe, expect, it, vi } from 'vitest';
+import {
+	APPROVE_MUTATION,
+	decisionMessage,
+	proposalStatus,
+	REJECT_MUTATION,
+	rejectable,
+	sendDecision,
+	waiting,
+	wakeText,
+	type AgentSubtasks,
+	type SubtaskProposal
+} from './subtasks';
+
+function proposal(id: string, over: Partial<SubtaskProposal> = {}): SubtaskProposal {
+	return { id, title: `P${id}`, mode: 'DO', state: 'PROPOSED', task: null, blockedBy: [], outcome: null, ...over };
+}
+
+const SUBTASKS: AgentSubtasks = {
+	proposals: [
+		proposal('1', { mode: 'DISCUSS', state: 'APPROVED', task: '21', outcome: 'done' }),
+		proposal('2', { task: '22', blockedBy: ['1'] }),
+		proposal('3', { state: 'REJECTED', outcome: 'rejected' })
+	],
+	wake: { id: '4', members: ['1', '2'] }
+};
+
+function answering(data: unknown) {
+	return vi.fn(async (_input: string, _init: RequestInit) => new Response(JSON.stringify({ data })));
+}
+
+describe('subtasks', () => {
+	it('lists the proposals still waiting for the go', () => {
+		expect(waiting(SUBTASKS).map((p) => p.id)).toEqual(['2']);
+		expect(waiting(undefined)).toEqual([]);
+	});
+
+	it('says a proposal’s state, else what happened to it', () => {
+		expect(SUBTASKS.proposals.map(proposalStatus)).toEqual(['done', 'Waits for your go', 'rejected']);
+		expect(proposalStatus(proposal('5', { state: 'APPROVED', outcome: 'waiting_on_you' }))).toBe('waiting on you');
+	});
+
+	it('says why a subtask could not be created', () => {
+		const failed = proposal('6', { state: 'FAILED', outcome: 'not_created', failure: 'vikunja answered 500' });
+		expect(proposalStatus(failed)).toBe('not created: vikunja answered 500');
+		expect(proposalStatus({ ...failed, outcome: null })).toBe('Could not be created: vikunja answered 500');
+	});
+
+	it('lets the owner reject an approved subtask not created yet', () => {
+		expect(rejectable(proposal('7', { state: 'APPROVED' }))).toBe(true);
+		expect(rejectable(proposal('8', { state: 'APPROVED', task: '28' }))).toBe(false);
+		expect(rejectable(proposal('9'))).toBe(false);
+		expect(rejectable(proposal('10', { state: 'FAILED' }))).toBe(false);
+	});
+
+	it('says what the agent waits for', () => {
+		expect(wakeText(SUBTASKS)).toBe('The agent waits for “P2”: its next run starts once they are settled.');
+		expect(wakeText({ ...SUBTASKS, wake: null })).toBeNull();
+		const settled = { ...SUBTASKS, wake: { id: '4', members: ['1', '3'] } };
+		expect(wakeText(settled)).toBe('The agent is woken now: every subtask it waits for is settled.');
+	});
+
+	it('sends the go or the no-go for the proposals named, never for none', async () => {
+		const receipt = { task: '10', command: 'approve-subtasks', duplicate: false };
+		const go = answering({ approveSubtasks: receipt });
+		expect(await sendDecision(go, 'approve', '10', 'k1', ['2'])).toEqual(receipt);
+		expect(JSON.parse(go.mock.calls[0][1].body as string)).toEqual({
+			query: APPROVE_MUTATION,
+			variables: { id: '10', key: 'k1', proposals: ['2'] }
+		});
+		const no = answering({ rejectSubtasks: { ...receipt, command: 'reject-subtasks' } });
+		await sendDecision(no, 'reject', '10', 'k2', ['1', '2']);
+		expect(JSON.parse(no.mock.calls[0][1].body as string)).toEqual({
+			query: REJECT_MUTATION,
+			variables: { id: '10', key: 'k2', proposals: ['1', '2'] }
+		});
+		const none = answering({ rejectSubtasks: receipt });
+		await expect(sendDecision(none, 'reject', '10', 'k3', [])).rejects.toThrow('no proposal to decide');
+		expect(none).not.toHaveBeenCalled();
+	});
+
+	it('says what was sent', () => {
+		expect(decisionMessage('approve', 1, false)).toBe('Go for 1 proposal sent.');
+		expect(decisionMessage('reject', 0, true)).toBe('No-go for every proposal was already sent.');
+		expect(decisionMessage('approve', 3, false)).toBe('Go for 3 proposals sent.');
+	});
+});

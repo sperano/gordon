@@ -112,6 +112,10 @@ func (s *Store) SyncTasks(ctx context.Context, rows []TaskRow, rels []TaskRelati
 		if err := replaceRelations(ctx, tx, rows, rels); err != nil {
 			return fmt.Errorf("replacing task relations: %w", err)
 		}
+		// A row inserted closed settles an agent's subtask.
+		if err := fireWakesOf(ctx, tx, syncedIDs(rows)); err != nil {
+			return fmt.Errorf("firing wakes: %w", err)
+		}
 		return nil
 	})
 	return changed, err
@@ -327,9 +331,26 @@ func (s *Store) CloseTasks(ctx context.Context, vikunjaIDs []int64, status TaskS
 	if len(vikunjaIDs) == 0 {
 		return 0, nil
 	}
-	tag, err := s.pool.Exec(ctx, `UPDATE tasks SET status = $2, updated_at = now()
-		WHERE vikunja_id = ANY($1) AND status <> ALL($3)`, vikunjaIDs, string(status), closedStatuses)
-	return int(tag.RowsAffected()), err
+	var n int
+	err := pgx.BeginFunc(ctx, s.pool, func(tx pgx.Tx) error {
+		tag, err := tx.Exec(ctx, `UPDATE tasks SET status = $2, updated_at = now()
+			WHERE vikunja_id = ANY($1) AND status <> ALL($3)`, vikunjaIDs, string(status), closedStatuses)
+		if err != nil {
+			return err
+		}
+		n = int(tag.RowsAffected())
+		return fireWakesOf(ctx, tx, vikunjaIDs)
+	})
+	return n, err
+}
+
+// syncedIDs are the rows' Vikunja ids.
+func syncedIDs(rows []TaskRow) []int64 {
+	out := make([]int64, len(rows))
+	for i, r := range rows {
+		out[i] = r.VikunjaID
+	}
+	return out
 }
 
 // OpenTasks are the Vikunja ids of the task rows not done nor won't do,

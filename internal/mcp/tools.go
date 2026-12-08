@@ -5,6 +5,7 @@ import (
 	"context"
 	"encoding/json"
 	"fmt"
+	"slices"
 	"strings"
 
 	"github.com/sperano/gordon/internal/metrics"
@@ -23,7 +24,7 @@ const (
 // Tools are the tool names, the fixed set of the tool label.
 var Tools = []string{ToolGetTask, ToolReadTranscript, ToolListRelations, ToolListSubtasks,
 	ToolListAttachments, ToolGetAttachment, ToolSetPostMergeSteps, ToolListPostMergeSteps,
-	ToolPostComment, ToolCreateSubtask, ToolSetRelation, ToolSetFlag}
+	ToolPostComment, ToolCreateSubtask, ToolSetRelation, ToolSetFlag, ToolCreateSubtasks, ToolWaitSubtasks}
 
 // Tool call results, the fixed set of the result label.
 const (
@@ -100,7 +101,7 @@ var toolList = append([]tool{
 		"an image, text, or a base64 blob.", MaxAttachmentBytes), map[string]any{
 		"attachment_id": map[string]any{"type": "integer", "minimum": 1, "description": "From list_attachments."},
 	}, "attachment_id"),
-}, append(stepTools, writeTools...)...)
+}, slices.Concat(stepTools, writeTools, subtaskTools)...)
 
 // toolError is a failed call, answered as a tool result with isError so
 // the agent reads why.
@@ -166,10 +167,12 @@ func (s *Server) runners() map[string]runner {
 		ToolSetPostMergeSteps:  s.withSteps(s.setPostMergeSteps),
 		ToolListPostMergeSteps: s.withSteps(s.listPostMergeSteps),
 		// The write tools, with no inbox, answer unavailable.
-		ToolPostComment:   s.withCommands(s.postComment),
-		ToolCreateSubtask: s.withCommands(s.createSubtask),
-		ToolSetRelation:   s.withCommands(s.setRelation),
-		ToolSetFlag:       s.withCommands(s.setFlag),
+		ToolPostComment:    s.withCommands(s.postComment),
+		ToolCreateSubtask:  s.withCommands(s.createSubtask),
+		ToolSetRelation:    s.withCommands(s.setRelation),
+		ToolSetFlag:        s.withCommands(s.setFlag),
+		ToolCreateSubtasks: s.withCommands(s.createSubtasks),
+		ToolWaitSubtasks:   s.withCommands(s.waitForSubtasks),
 	}
 }
 

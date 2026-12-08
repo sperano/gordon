@@ -182,7 +182,7 @@ func TestToolsListNamesEveryTool(t *testing.T) {
 	for _, tl := range got.Tools {
 		names = append(names, tl.Name)
 		steps := tl.Name == ToolSetPostMergeSteps
-		queued := slices.ContainsFunc(writeTools, func(w tool) bool { return w.Name == tl.Name })
+		queued := slices.ContainsFunc(slices.Concat(writeTools, subtaskTools), func(w tool) bool { return w.Name == tl.Name })
 		write := steps || queued
 		if tl.Annotations["readOnlyHint"] != !write || (steps && tl.Annotations["idempotentHint"] != true) ||
 			(queued && tl.Annotations["idempotentHint"] != false) ||
@@ -192,7 +192,8 @@ func TestToolsListNamesEveryTool(t *testing.T) {
 		}
 	}
 	want := []string{"get_task", "read_transcript", "list_relations", "list_subtasks", "list_attachments", "get_attachment",
-		"set_post_merge_steps", "list_post_merge_steps", "post_comment", "create_subtask", "set_relation", "set_flag"}
+		"set_post_merge_steps", "list_post_merge_steps", "post_comment", "create_subtask", "set_relation", "set_flag",
+		"create_subtasks", "wait_for_subtasks"}
 	if !reflect.DeepEqual(names, want) {
 		t.Fatalf("tools %v, want %v", names, want)
 	}
@@ -202,11 +203,15 @@ func TestToolsListNamesEveryTool(t *testing.T) {
 	if req := got.Tools[6].InputSchema["required"]; !reflect.DeepEqual(req, []any{"steps"}) {
 		t.Fatalf("set_post_merge_steps required %v", req)
 	}
-	required := map[int][]any{8: {"text"}, 9: {"title"}, 10: {"kind", "other_task_id"}, 11: {"flag", "value"}}
+	required := map[int][]any{8: {"text"}, 9: {"title"}, 10: {"kind", "other_task_id"}, 11: {"flag", "value"},
+		12: {"subtasks"}}
 	for i, want := range required {
 		if req := got.Tools[i].InputSchema["required"]; !reflect.DeepEqual(req, want) {
 			t.Errorf("%s required %v, want %v", got.Tools[i].Name, req, want)
 		}
+	}
+	if req, ok := got.Tools[13].InputSchema["required"]; ok {
+		t.Errorf("wait_for_subtasks required %v, want none", req)
 	}
 }
 

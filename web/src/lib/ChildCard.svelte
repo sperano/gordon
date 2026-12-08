@@ -26,7 +26,7 @@
 		<a class="title" href={threadHref(task.id)}>{task.title}</a>
 		<StatusBadge status={task.status} small />
 		{#if state}
-			<span class="state" class:cycle={state === 'CYCLE'}>{scheduleLabel(state)}</span>
+			<span class="state" class:cycle={state === 'CYCLE'} class:proposed={state === 'PROPOSED'}>{scheduleLabel(state)}</span>
 		{/if}
 		{#if overlap}
 			<span class="state overlap">{overlap}</span>
@@ -69,6 +69,7 @@
 		font-size: var(--font-size-xs);
 	}
 	.state.cycle,
+	.state.proposed,
 	.state.overlap {
 		font-weight: 600;
 	}

@@ -103,11 +103,16 @@ func ownerCommands() []event.Command {
 	ask.Text = "why?"
 	fanOut := webCommand(event.CommandFanOut, "fan-out")
 	fanOut.Text = "which way?"
+	reject := webCommand(event.CommandRejectSubtasks, "reject")
+	reject.Proposals = []int64{1, 2}
+	approve := webCommand(event.CommandApproveSubtasks, "approve")
+	approve.Proposals = []int64{3}
 	do := webCommand(event.CommandDo, "do")
 	do.Text = "wrap the call"
 	return []event.Command{do, start, webCommand(event.CommandCancel, "cancel"), webCommand(event.CommandClose, "close"),
 		webCommand(event.CommandReReview, "rr"), webCommand(event.CommandMergeWhenGreen, "mwg"), rel,
-		webCommand(event.CommandRunSteps, "steps"), retract, ask, fanOut, webCreate("create")}
+		webCommand(event.CommandRunSteps, "steps"), retract, ask, fanOut, webCreate("create"),
+		approve, reject}
 }
 
 // TestWebRoleStoresEveryWebCommand: each command of event.WebCommands

@@ -25,6 +25,9 @@ const (
 	// CodeUnknownStep is a post-merge step run whose step the task's
 	// bound steps do not have.
 	CodeUnknownStep = "unknown-step"
+	// CodeUnknownWake is a wake run whose fired wake the state does not
+	// hold.
+	CodeUnknownWake = "unknown-wake"
 )
 
 // ReasonPrefix starts the family reason of a run whose Task cannot be built.

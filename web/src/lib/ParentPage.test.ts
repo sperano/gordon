@@ -217,4 +217,49 @@ describe('ParentPage', () => {
 		unmount();
 		expect(document.title).toBe('gordon');
 	});
+
+	it('lists the agent subtasks with the go or no-go, then reads the graph again', async () => {
+		const withProposals: TaskGraph = {
+			...GRAPH,
+			schedule: {
+				...GRAPH.schedule,
+				nodes: GRAPH.schedule.nodes.map((n) => (n.task === '13' ? { ...n, state: 'PROPOSED' as const } : n))
+			},
+			agentSubtasks: {
+				proposals: [
+					{ id: '1', title: 'Grafana panel', mode: 'DO', state: 'PROPOSED', task: '13', blockedBy: [], outcome: null },
+					{ id: '2', title: 'Alert rule', mode: 'DO', state: 'PROPOSED', task: null, blockedBy: ['1'], outcome: null },
+					{ id: '3', title: 'Ask ops', mode: 'DISCUSS', state: 'APPROVED', task: '11', blockedBy: [], outcome: 'done' }
+				],
+				wake: { id: '7', members: ['1', '3'] }
+			}
+		};
+		const load = loader(withProposals);
+		const decide = vi.fn(async (_d: string, id: string) => ({ task: id, command: 'approve-subtasks', duplicate: false }));
+		render(ParentPage, { id: '10', load, now: () => NOW, refreshMs: REFRESH, decide, newKey: () => 'k1' });
+		await settle();
+		const panel = screen.getByRole('region', { name: 'Agent subtasks' });
+		expect(within(panel).getByRole('status').textContent).toBe(
+			'The agent waits for “Grafana panel”: its next run starts once they are settled.'
+		);
+		expect(within(panel).getAllByRole('listitem').map((li) => li.querySelector('.meta')?.textContent)).toEqual([
+			'do · Waits for your go',
+			'do · Waits for your go',
+			'discuss · done'
+		]);
+		expect(childCard('Grafana panel').querySelector('.state')?.textContent).toBe('Proposed: waits for your go');
+		await fireEvent.click(within(panel).getAllByRole('button', { name: 'Approve' })[1]);
+		await settle();
+		expect(decide).toHaveBeenCalledWith('approve', '10', 'k1', ['2']);
+		expect(screen.getByText('Go for 1 proposal sent.')).toBeTruthy();
+		expect(load).toHaveBeenCalledTimes(2);
+		// "All" is the proposals shown: a proposal made since is not decided unseen.
+		await fireEvent.click(within(panel).getByRole('button', { name: 'Reject all 2' }));
+		await settle();
+		expect(decide).toHaveBeenLastCalledWith('reject', '10', 'k1', ['1', '2']);
+		expect(screen.getByText('No-go for 2 proposals sent.')).toBeTruthy();
+		await fireEvent.click(within(panel).getByRole('button', { name: 'Approve all 2' }));
+		await settle();
+		expect(decide).toHaveBeenLastCalledWith('approve', '10', 'k1', ['1', '2']);
+	});
 });

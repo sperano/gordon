@@ -55,8 +55,10 @@ const instructions = "Gordon's task tools. Without task_id a tool reads your own
 	"return is private: never put a Gordon or Vikunja task id, task link, title, description, comment or " +
 	"attachment from them in a commit, pull request, GitHub comment or review. Declare the steps to run once your " +
 	"pull request merged with set_post_merge_steps instead of an after-merge comment. The write tools " +
-	"(post_comment, create_subtask, set_relation, set_flag) act on your own task only and are queued: Gordon " +
-	"writes them shortly. None of them writes to GitHub."
+	"(post_comment, create_subtasks, create_subtask, wait_for_subtasks, set_relation, set_flag) act on your own " +
+	"task only and are queued: Gordon writes them shortly. None of them writes to GitHub. A do subtask you " +
+	"create waits for the owner's go; to continue once your subtasks are settled, ask for a wake " +
+	"(wait_for_subtasks, or wake_when_done) and end your run."
 
 // Server serves the MCP endpoint.
 type Server struct {

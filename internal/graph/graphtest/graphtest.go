@@ -11,6 +11,7 @@ import (
 	"time"
 
 	"github.com/sperano/gordon/internal/event"
+	"github.com/sperano/gordon/internal/route"
 	"github.com/sperano/gordon/internal/store"
 )
 
@@ -36,6 +37,8 @@ type Store struct {
 	SettingsNow time.Time
 	// Asks are the ask lanes' activity, by "<project>/<session>".
 	Asks map[string]store.AskActivity
+	// Subtasks are the agent subtasks of each parent, by Vikunja id.
+	Subtasks map[int64]route.AgentSubtasks
 	// Commands are the web commands stored, in order (duplicates once).
 	Commands []event.Command
 	// CommandTokens are the API token ids Commands were sent with, in
