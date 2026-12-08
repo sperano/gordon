@@ -136,6 +136,59 @@ func TestVikunjaImportComments(t *testing.T) {
 	}
 }
 
+// commentJSON is comment id as Vikunja lists it, its body body.
+func commentJSON(id int, body string) string {
+	return fmt.Sprintf(`{"id":%d,"comment":%q,"author":{"username":"eric"},"created":"2026-01-02T03:04:05Z"}`, id, body)
+}
+
+// TestVikunjaImportCommentsPastTheCaps: no page cap, and a page over the
+// response cap is read again a comment a page from its first comment on.
+func TestVikunjaImportCommentsPastTheCaps(t *testing.T) {
+	const pages = 30 // past the live path's 20-page cap
+	var reads []string
+	c, _ := client(t, ProviderVikunja, func(w http.ResponseWriter, r *http.Request) {
+		q := r.URL.Query()
+		page, perPage := q.Get("page"), q.Get("per_page")
+		reads = append(reads, page+"/"+perPage)
+		n := 0
+		fmt.Sscan(page, &n)
+		switch {
+		case perPage == "" && n <= pages:
+			fmt.Fprint(w, "["+commentJSON(n, "c")+"]")
+		case perPage == "" && n == pages+1: // two comments over the response cap
+			big := strings.Repeat("x", MaxResponseBytes/2+1)
+			fmt.Fprint(w, "["+commentJSON(n, big)+","+commentJSON(n+1, big)+"]")
+		case perPage == "1" && n <= pages+2:
+			fmt.Fprint(w, "["+commentJSON(n, "big")+"]")
+		default:
+			fmt.Fprint(w, "[]")
+		}
+	})
+	got, err := Vikunja{c}.ImportComments(ctx, 5)
+	if err != nil || len(got) != pages+2 || got[pages].ID != pages+1 || got[pages+1].ID != pages+2 {
+		t.Fatalf("ImportComments = %d comments, %v", len(got), err)
+	}
+	if tail := reads[len(reads)-4:]; !reflect.DeepEqual(tail, []string{"31/", "31/1", "32/1", "33/1"}) {
+		t.Fatalf("last reads %v", tail)
+	}
+}
+
+// TestVikunjaImportCommentsCeiling: a listing that never ends is Invalid.
+func TestVikunjaImportCommentsCeiling(t *testing.T) {
+	c, _ := client(t, ProviderVikunja, func(w http.ResponseWriter, r *http.Request) {
+		n := 0
+		fmt.Sscan(r.URL.Query().Get("page"), &n)
+		items := make([]string, TaskPageSize)
+		for i := range items {
+			items[i] = commentJSON(n*TaskPageSize+i, "c")
+		}
+		fmt.Fprint(w, "["+strings.Join(items, ",")+"]")
+	})
+	if _, err := (Vikunja{c}).ImportComments(ctx, 5); ClassOf(err) != Invalid {
+		t.Fatalf("endless comments: %v", err)
+	}
+}
+
 func TestVikunjaStreamAttachment(t *testing.T) {
 	c, o := client(t, ProviderVikunja, func(w http.ResponseWriter, r *http.Request) {
 		if r.URL.Path != "/tasks/5/attachments/3" {

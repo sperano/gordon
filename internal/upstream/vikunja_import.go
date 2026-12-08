@@ -3,6 +3,7 @@ package upstream
 import (
 	"context"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"io"
 	"maps"
@@ -24,8 +25,9 @@ const maxImportTaskPages = 400
 // maxProjectPages bounds the project listing: 2500 projects.
 const maxProjectPages = 50
 
-// ImportCommentsMaxBytes caps the comments of one task the import reads.
-const ImportCommentsMaxBytes = MaxResponseBytes
+// MaxImportComments bounds the comments of one task the import reads,
+// far past any real task's: more is Invalid (a listing that never ends).
+const MaxImportComments = 10000
 
 // ImportTask is a task as the import reads it.
 type ImportTask struct {
@@ -148,22 +150,56 @@ func (v Vikunja) ImportTask(ctx context.Context, id int64) (ImportTask, error) {
 	return out, err
 }
 
-// ImportComments reads every comment of a task, oldest first, up to
-// ImportCommentsMaxBytes.
+// ImportComments reads every comment of a task, oldest first (GET
+// /tasks/{id}/comments), page after page until an empty or all-seen
+// page, each comment once, up to MaxImportComments. A page is capped at
+// MaxResponseBytes: one over it is read again a comment a page, from
+// there to the end, so the cap holds per comment, not per task.
 func (v Vikunja) ImportComments(ctx context.Context, id int64) ([]event.TaskComment, error) {
-	raw, err := v.Comments(ctx, id, ImportCommentsMaxBytes)
-	if err != nil {
-		return nil, err
+	if id <= 0 {
+		return nil, &Error{Provider: ProviderVikunja, Class: Invalid, Err: fmt.Errorf("task id %d", id)}
+	}
+	var out []event.TaskComment
+	seen := map[int64]bool{}
+	read, perPage, page := 0, 0, 1
+	for {
+		items, err := v.importCommentPage(ctx, id, page, perPage)
+		if errors.Is(err, ErrTooLarge) && perPage != 1 {
+			// From the first comment of this page on, one a page.
+			perPage, page = 1, read+1
+			continue
+		}
+		if err != nil {
+			return nil, err
+		}
+		fresh := 0
+		for _, c := range items {
+			if !seen[c.ID] {
+				seen[c.ID], fresh = true, fresh+1
+				out = append(out, c.toComment())
+			}
+		}
+		if fresh == 0 {
+			return out, nil
+		}
+		if len(out) > MaxImportComments {
+			return nil, &Error{Provider: ProviderVikunja, Class: Invalid,
+				Err: fmt.Errorf("comments of task %d: more than %d", id, MaxImportComments)}
+		}
+		read, page = read+len(items), page+1
+	}
+}
+
+// importCommentPage reads one page of a task's comments, perPage a page
+// (0: Vikunja's default).
+func (v Vikunja) importCommentPage(ctx context.Context, id int64, page, perPage int) ([]vikunjaComment, error) {
+	q := url.Values{"page": {strconv.Itoa(page)}}
+	if perPage > 0 {
+		q.Set("per_page", strconv.Itoa(perPage))
 	}
 	var items []vikunjaComment
-	if err := json.Unmarshal(raw, &items); err != nil {
-		return nil, &Error{Provider: ProviderVikunja, Class: Invalid, Err: err}
-	}
-	out := make([]event.TaskComment, len(items))
-	for i, c := range items {
-		out[i] = c.toComment()
-	}
-	return out, nil
+	err := v.Client.get(ctx, fmt.Sprintf("/tasks/%d/comments", id), q, &items, nil)
+	return items, err
 }
 
 // Project is a Vikunja project.

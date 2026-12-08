@@ -1412,8 +1412,10 @@ logs go to stderr.
   `projects.read_all` for the projects Gordon does not route.
 - **Not imported**: comment reactions; Vikunja fields Gordon has no
   column for (only in the snapshot); relation kinds other than subtask,
-  parent, blocked, blocking and related (counted); a task whose comments
-  exceed one response's size cap (reported failed).
+  parent, blocked, blocking and related (counted); a single comment over
+  8 MiB, or a task with more than 10 000 comments (reported failed: the
+  import reads every comment page to the end, and a page over 8 MiB again
+  one comment a page, so the size cap holds per comment).
 
 ## Task commands
 
