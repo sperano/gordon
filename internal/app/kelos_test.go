@@ -128,8 +128,9 @@ func TestHoldWiring(t *testing.T) {
 }
 
 // TestPasses: the observer (its completion record first, then the
-// failure notices, then the step logs), the limit restarts and the
-// steps wait.
+// failure notices, then the step logs; the slot wake-ups when a run
+// finishes), the limit restarts, the steps wait and the slot wake-ups'
+// backstop.
 func TestPasses(t *testing.T) {
 	cfg := config.Worker{Routing: profile.Defaults(), Kelos: &config.Kelos{}, Restart: config.Restart{Max: 4, Grace: time.Minute,
 		Fallback: time.Hour}, ReconcileInterval: 2 * time.Minute}
@@ -139,12 +140,16 @@ func TestPasses(t *testing.T) {
 	}
 	syncs := &argocd.Syncs{}
 	got := passes(cfg, nil, k, syncs, nil, discardLog())
-	if len(got) != 3 {
+	if len(got) != 4 {
 		t.Fatalf("passes %v", got)
 	}
 	obs, ok := got[0].(*submit.Observer)
 	if !ok || len(obs.Finished) != 4 {
 		t.Fatalf("observer %+v", got[0])
+	}
+	if w, ok := got[3].(*worker.SlotWake); !ok || obs.Freed != w || w.Interval != 2*time.Minute || w.Now == nil ||
+		len(w.Config.Projects) == 0 {
+		t.Errorf("slot wake %+v (observer's %v), want the backstop pass and the observer's hook", got[3], obs.Freed)
 	}
 	if _, ok := obs.Finished[0].(*submit.Completions); !ok {
 		t.Errorf("first hook %T, want the completion record", obs.Finished[0])

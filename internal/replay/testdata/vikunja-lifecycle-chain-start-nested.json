@@ -102,7 +102,19 @@
             "agent": "claude-opus",
             "chain": 4310
           }
-        ]
+        ],
+        "schedule": {
+          "parent": 4310,
+          "project_id": 3,
+          "project": "hollingsworth",
+          "parallel": false,
+          "nodes": [
+            {
+              "task_id": 4311,
+              "state": "starting"
+            }
+          ]
+        }
       }
     ],
     "doing": {

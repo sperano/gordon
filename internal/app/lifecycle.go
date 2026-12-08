@@ -24,7 +24,8 @@ import (
 // vikunjaKinds are the action kinds the Vikunja writer performs.
 var vikunjaKinds = []action.Kind{action.React, action.AddLabel, action.RemoveLabel, action.MoveBucket,
 	action.MarkDone, action.PostNotice, action.Assign, action.AssignIfUnassigned, action.SyncLabel, action.Notify,
-	action.CreatePushTask, action.CreateMajorTask, action.SetRelation, action.ProjectStatus, action.CreateSubtask}
+	action.CreatePushTask, action.CreateMajorTask, action.SetRelation, action.ProjectStatus, action.CreateSubtask,
+	action.CreateTask}
 
 // agentUsers are the routing configuration's agent variants, sorted.
 func agentUsers(cfg config.Worker) []string {
@@ -88,7 +89,7 @@ func vikunjaExecutor(cfg config.Worker, s *store.Store, k *kelos.Client, autoAss
 		MaxRestarts: cfg.Restart.Max, Ntfy: ntfy(cfg),
 		Links: links(cfg, s), VerboseStart: cfg.Lifecycle.VerboseStart,
 		PushTasks: cfg.Routing.PushTasks, LabelMissing: missing, Starts: s,
-		MajorTasks: cfg.Routing.MajorTasks, PRs: prs,
+		MajorTasks: cfg.Routing.MajorTasks, PRs: prs, ParallelProjects: cfg.Routing.ParallelProjects(),
 	}
 	if k != nil {
 		ex.Messages, ex.Limits = taskMessages(k), taskLimits(k)

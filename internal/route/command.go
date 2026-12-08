@@ -179,6 +179,8 @@ func (r Router) runCommand(c event.Command, proj profile.Project, t event.Task, 
 		r.cmdRetract(fd, t, c, led)
 	case event.CommandAsk:
 		r.cmdAsk(fd, proj, c, t)
+	case event.CommandFanOut:
+		r.cmdFanOut(fd, proj, c, t)
 	}
 	return res
 }

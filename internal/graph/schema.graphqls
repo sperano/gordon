@@ -1,6 +1,7 @@
-# Gordon's client API (nextgen Gordon M3.3): one query per screen of the
-# web app, and the board's two commands. Live data comes from the per-task
-# event stream (GET /api/tasks/{id}/events), not from this schema.
+# Gordon's client API (nextgen Gordon M3.3, M4.1): one query per screen of
+# the web app, and a mutation per model-free command. Live data comes from
+# the per-task event stream (GET /api/tasks/{id}/events), not from this
+# schema.
 
 "An RFC 3339 time."
 scalar Time
@@ -24,25 +25,71 @@ type Query {
 }
 
 """
-The board's drags, the /v2/ API's start and close commands: each is stored
-for the worker, which decides it from the fresh task (a start of a running
-task or a close of a closed one changes nothing). key is the client's
+The model-free commands, the /v2/ API's (DEPLOYMENT.md "Task commands"):
+each is stored for the worker, which decides it from the fresh task (a
+start of a running task or a close of a closed one changes nothing), so
+an answer says only that the command is stored. key is the client's
 idempotency key, 1 to 124 characters of A-Z a-z 0-9 . _ : ~ -: the same key
-on the same task is one command, however often it is sent.
+on the same task (for createTask, in the same project) is one command,
+however often it is sent. Ids are Gordon's.
 """
 type Mutation {
-  "Queues a start of the task (the board's drag to running)."
-  startTask(id: ID!, key: String!): CommandReceipt!
-  "Queues a close of the task (the board's drag to done)."
+  "Queues a start of the task (the board's drag to running): agent is assigned when the task has none (null: the project's default agent)."
+  startTask(id: ID!, key: String!, agent: String): CommandReceipt!
+  "Queues a cancel of the task's live runs, or of its queued start."
+  cancelTask(id: ID!, key: String!): CommandReceipt!
+  "Queues a close of the task as won't do (the board's drag to done)."
   closeTask(id: ID!, key: String!): CommandReceipt!
+  "Queues a review of the task's latest agent pull request at its head."
+  rereview(id: ID!, key: String!): CommandReceipt!
+  "Queues the merge of the task's pull request once it is ready."
+  mergeWhenGreen(id: ID!, key: String!): CommandReceipt!
+  "Queues a relation of the task to task other (added, or removed when remove is true)."
+  setRelation(id: ID!, key: String!, kind: RelationKind!, other: ID!, remove: Boolean = false): CommandReceipt!
+  "Queues the owner's go for the task's next post-merge step."
+  runSteps(id: ID!, key: String!): CommandReceipt!
+  "Queues the take-back of the task's queued messages: only the one answering Vikunja comment comment, when given."
+  retract(id: ID!, key: String!, comment: ID): CommandReceipt!
+  "Queues the owner's message text (Markdown, at most 16 KiB) to the task's responder of mode."
+  sendMessage(id: ID!, key: String!, mode: MessageMode!, text: String!): CommandReceipt!
+  "Queues the creation of a task titled title (at most 250 bytes) in a configured project, described by description (Markdown, at most 16 KiB); it appears once the task sync reads it."
+  createTask(project: String!, key: String!, title: String!, description: String = ""): CreateTaskReceipt!
+}
+
+"How a task relates to the other task of setRelation."
+enum RelationKind {
+  "The other task is the task's parent."
+  PARENT
+  "The other task is the task's subtask."
+  SUBTASK
+  "The task is blocked by the other task."
+  BLOCKED_BY
+  "The task blocks the other task."
+  BLOCKING
+  RELATED
+}
+
+"Who answers a sendMessage: ASK is the project's warm ask-lane Session; FAN_OUT asks every ask Session of the project side by side (its ask session and fan-out sessions, at most 4), each reply in the transcript under its agent, and is refused on a project with fewer than two."
+enum MessageMode {
+  ASK
+  FAN_OUT
 }
 
 "A stored command: its outcome lands in the task's status and transcript."
 type CommandReceipt {
   task: ID!
-  "start or close."
+  "The /v2/ API's name of the command: start, cancel, close, re-review, merge-when-green, set-relation, run-steps, retract or ask."
   command: String!
   "The key was already sent for the task: the first command sent with it is the one decided."
+  duplicate: Boolean!
+}
+
+"A stored createTask: the task appears in the project once created and read by the task sync."
+type CreateTaskReceipt {
+  project: String!
+  "create-task."
+  command: String!
+  "The key was already sent for the project: the first createTask sent with it is the one decided."
   duplicate: Boolean!
 }
 
@@ -298,6 +345,47 @@ type TaskGraph {
   edges: [GraphEdge!]!
   "The last message (owner message, agent reply or comment) of each subtask that has one, ordered by task id."
   lastMessages: [TaskMessage!]!
+  "How the scheduler runs the subtasks, read from the ledger."
+  schedule: ChainSchedule!
+}
+
+"A chain's subtasks as the scheduler sees them from the ledger, and its project's concurrency slots."
+type ChainSchedule {
+  "Whether the subtasks run side by side (the project's parallel_subtasks), else one at a time."
+  parallel: Boolean!
+  "Each subtask's state, ordered by task id."
+  nodes: [ScheduleNode!]!
+  slots: SlotUse!
+}
+
+type ScheduleNode {
+  task: ID!
+  state: ScheduleState!
+  "The subtasks not finished this one waits for (blocked-by), ordered by id."
+  waitingOn: [ID!]!
+  "The subtasks whose open pull requests change some of the same files as this one's, ordered by id: Gordon's merge when green merges them in the scheduler's order."
+  overlapsWith: [ID!]!
+}
+
+enum ScheduleState {
+  "Done or won't do."
+  FINISHED
+  "Started: queued, running, in review or waiting on the owner."
+  IN_FLIGHT
+  "Waits for a subtask not finished."
+  BLOCKED
+  "On a blocked-by cycle: none of its members can start until the owner breaks it."
+  CYCLE
+  "Free to start: the chain starts it in its turn (one at a time) or when a slot frees (parallel)."
+  READY
+}
+
+"A project's concurrency slots and how many its runs take."
+type SlotUse {
+  "The project's concurrency slots; 0 is unbounded (a sequential chain ignores them)."
+  slots: Int!
+  "The project's runs not finished."
+  used: Int!
 }
 
 "A task's newest transcript entry of a message kind."

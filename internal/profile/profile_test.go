@@ -262,3 +262,19 @@ func TestWorkspaceProjectAndBase(t *testing.T) {
 		}
 	}
 }
+
+func TestProjectNamed(t *testing.T) {
+	c := Defaults()
+	want, ok := c.Project(c.Projects[0].VikunjaID)
+	if !ok {
+		t.Fatal("no first project")
+	}
+	if p, ok := c.ProjectNamed(want.Name); !ok || p.VikunjaID != want.VikunjaID {
+		t.Errorf("ProjectNamed(%q) = %+v, %v; want %+v", want.Name, p, ok, want)
+	}
+	for _, miss := range []string{"", "no-such-project"} {
+		if p, ok := c.ProjectNamed(miss); ok {
+			t.Errorf("ProjectNamed(%q) = %+v, want none", miss, p)
+		}
+	}
+}
