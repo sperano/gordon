@@ -164,6 +164,28 @@ func TestCreateTaskIgnoresTheArchiveButItsRelations(t *testing.T) {
 	}
 }
 
+// TestCreateTaskRefusesAnArchivedTaskOfEveryRelationKind: whatever the
+// kind, a relation to an archived task refuses the create-task, while
+// the same kind to a live task is acted.
+func TestCreateTaskRefusesAnArchivedTaskOfEveryRelationKind(t *testing.T) {
+	const archivedTask, liveTask = 5, 11
+	led := replay.Ledger{Archived: []int64{archivedTask}}
+	for _, kind := range event.RelationKinds {
+		for _, other := range []int64{archivedTask, liveTask} {
+			nt := plainTask()
+			nt.Relations = []event.CommandRelation{{Kind: kind, Other: other}}
+			d := router().DecideAuthenticated(createCmd(t, "sillage", nt), sillageDefaults(), led)
+			want, reason := route.Act, ""
+			if other == archivedTask {
+				want, reason = route.Reject, route.ReasonTaskArchived
+			}
+			if len(d.Families) != 1 || d.Families[0].Outcome != want || d.Families[0].Reason != reason {
+				t.Errorf("%s to %d: decision %+v, want %v %q", kind, other, d, want, reason)
+			}
+		}
+	}
+}
+
 // TestArchiveDoesNotReachALiveTask: the same start on the task unarchived
 // (a row in the same status) dispatches, so the refusal is the archive's.
 func TestArchiveDoesNotReachALiveTask(t *testing.T) {

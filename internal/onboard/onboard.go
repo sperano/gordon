@@ -199,12 +199,20 @@ const flagPrefix = "-"
 // format character (a bidi override shows a reviewer another text than
 // the agent reads; the zero-width joiners, which emoji sequences and
 // some scripts need, excepted), no Unicode line or paragraph separator,
-// no blank at either end, no leading dash.
+// no blank at either end, no leading dash, and at least one visible
+// character.
 func oneLine(s string, limit int) bool {
 	if !utf8.ValidString(s) || utf8.RuneCountInString(s) > limit || strings.TrimSpace(s) != s {
 		return false
 	}
-	return !strings.HasPrefix(s, flagPrefix) && !strings.ContainsFunc(s, unprintable)
+	return !strings.HasPrefix(s, flagPrefix) && !strings.ContainsFunc(s, unprintable) && strings.ContainsFunc(s, visible)
+}
+
+// visible reports a character a reader sees: not a blank, a control
+// character or a format character (the joiners included, which show as
+// nothing alone).
+func visible(r rune) bool {
+	return !unicode.IsSpace(r) && !unicode.IsControl(r) && !unicode.In(r, unicode.Cf)
 }
 
 // Zero-width joiners: format characters that only join their neighbours

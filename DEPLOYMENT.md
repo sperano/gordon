@@ -1418,8 +1418,9 @@ Two pages write outside the task commands; both are the owner's only.
   none is; an unknown project is refused.
   **`updateProjectSettings(project, settings, ifUpdatedAt)`** replaces the
   row's five settings (see "Project settings" for the checks and for
-  `ifUpdatedAt`) and answers the stored row. It is the web role's one
-  `UPDATE`; run `gordon migrate` of this version first, or it is refused
+  `ifUpdatedAt`) and answers the stored row. It is the web role's
+  `UPDATE` of `project_settings` (it also updates `api_tokens`' `last_used_at`
+  and `revoked_at`); run `gordon migrate` of this version first, or it is refused
   `permission denied`. A refused edit names its field
   (`invalid project settings: default_effort …`).
 - **`askLane`** is what Gordon knows of the project's warm pod: the

@@ -357,6 +357,10 @@ func (s *deadlineStore) AuthenticateAPIToken(ctx context.Context, hash []byte, t
 	return s.Store.AuthenticateAPIToken(ctx, hash, touchEvery)
 }
 
+// wantAuthTimeout is the bound a token lookup must have, written out
+// here so a changed authTimeout fails the test instead of moving it.
+const wantAuthTimeout = 5 * time.Second
+
 // TestTokenLookupIsBounded: the lookup holding a slot runs under
 // authTimeout, not the request's own (here an hour later) deadline, so a
 // stalled database gives the slot back.
@@ -373,14 +377,23 @@ func TestTokenLookupIsBounded(t *testing.T) {
 	req.Header.Set("Content-Type", "application/json")
 	req.Header.Set("Authorization", "Bearer "+secret)
 	rec := httptest.NewRecorder()
+	before := time.Now()
 	a.TokenHandler().ServeHTTP(rec, req)
+	after := time.Now()
 	if rec.Code != http.StatusOK {
 		t.Fatalf("status = %d, want 200: %s", rec.Code, rec.Body)
 	}
 	if len(s.deadlines) == 0 {
 		t.Fatal("no token lookup")
 	}
-	if dl := s.deadlines[0]; dl.IsZero() || !dl.Before(parent) {
-		t.Fatalf("lookup deadline = %v, want authTimeout's, before the request's %v", dl, parent)
+	// The deadline is the lookup's own start plus authTimeout: between
+	// the bounds the request's start and end give.
+	dl := s.deadlines[0]
+	if dl.IsZero() {
+		t.Fatal("lookup has no deadline")
+	}
+	if dl.Before(before.Add(wantAuthTimeout)) || dl.After(after.Add(wantAuthTimeout)) {
+		t.Fatalf("lookup deadline = %v, want within [%v, %v] (wantAuthTimeout after the lookup started)",
+			dl, before.Add(wantAuthTimeout), after.Add(wantAuthTimeout))
 	}
 }
