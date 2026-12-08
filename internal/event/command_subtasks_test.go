@@ -1,0 +1,105 @@
+package event_test
+
+import (
+	"encoding/json"
+	"errors"
+	"strings"
+	"testing"
+
+	"github.com/sperano/gordon/internal/event"
+)
+
+func TestSubtaskCommandValidate(t *testing.T) {
+	item := func(mode string, blockedBy ...int) event.CommandNewSubtask {
+		return event.CommandNewSubtask{Title: "T", Mode: mode, BlockedBy: blockedBy}
+	}
+	batch := func(items ...event.CommandNewSubtask) event.Command {
+		return event.Command{Key: "k", Task: 5, Name: event.CommandCreateSubtasks,
+			Subtasks: &event.CommandSubtasks{Items: items}}
+	}
+	many := make([]event.CommandNewSubtask, event.MaxSubtasksPerCommand+1)
+	for i := range many {
+		many[i] = item(event.SubtaskDo)
+	}
+	cases := []struct {
+		name string
+		c    event.Command
+		want string // "" for valid
+	}{
+		{"batch", batch(item(event.SubtaskDiscuss), item(event.SubtaskDo, 0)), ""},
+		{"no subtasks", event.Command{Key: "k", Task: 5, Name: event.CommandCreateSubtasks}, "needs its subtasks"},
+		{"empty", batch(), "takes 1 to 8 subtasks"},
+		{"too many", batch(many...), "takes 1 to 8 subtasks"},
+		{"ask mode", batch(item(event.NewTaskAsk)), `mode "ask"`},
+		{"blocked by itself", batch(item(event.SubtaskDo, 0)), "waits only for an earlier one"},
+		{"blocked by a later one", batch(item(event.SubtaskDo, 1), item(event.SubtaskDo)), "waits only for an earlier one"},
+		{"blocked twice", batch(item(event.SubtaskDo), item(event.SubtaskDo, 0, 0)), "named twice"},
+		{"untitled", batch(event.CommandNewSubtask{Mode: event.SubtaskDo}), "title is required"},
+		{"with a text", func() event.Command { c := batch(item(event.SubtaskDo)); c.Text = "x"; return c }(),
+			"takes only its own argument"},
+		{"wait", event.Command{Key: "k", Task: 5, Name: event.CommandWaitSubtasks, WaitFor: []int64{7}}, ""},
+		{"wait for all", event.Command{Key: "k", Task: 5, Name: event.CommandWaitSubtasks}, ""},
+		{"wait twice", event.Command{Key: "k", Task: 5, Name: event.CommandWaitSubtasks, WaitFor: []int64{7, 7}},
+			"each once"},
+		{"approve all", event.Command{Key: "k", Task: 5, Name: event.CommandApproveSubtasks}, ""},
+		{"reject some", event.Command{Key: "k", Task: 5, Name: event.CommandRejectSubtasks, Proposals: []int64{1, 2}}, ""},
+		{"bad proposal", event.Command{Key: "k", Task: 5, Name: event.CommandRejectSubtasks, Proposals: []int64{0}},
+			"must be positive"},
+		{"proposals on a start", event.Command{Key: "k", Task: 5, Name: event.CommandStart, Proposals: []int64{1}},
+			"only the subtask commands"},
+		{"wake", event.Command{Key: "k", Task: 5, Name: event.CommandWake, Wake: 3}, ""},
+		{"wake without one", event.Command{Key: "k", Task: 5, Name: event.CommandWake}, "positive wake id"},
+		{"wake with proposals", event.Command{Key: "k", Task: 5, Name: event.CommandWake, Wake: 3, Proposals: []int64{1}},
+			"takes only its own argument"},
+	}
+	for _, c := range cases {
+		t.Run(c.name, func(t *testing.T) {
+			err := c.c.Validate()
+			switch {
+			case c.want == "" && err != nil:
+				t.Fatalf("refused: %v", err)
+			case c.want != "" && (err == nil || !errors.Is(err, event.ErrMalformed) || !strings.Contains(err.Error(), c.want)):
+				t.Fatalf("error %v, want %q", err, c.want)
+			}
+		})
+	}
+}
+
+// TestOwnerDecidesProposals: Parse refuses the owner's go or no-go on an
+// agent's row and on Gordon's own row, and a wake on any row but
+// Gordon's own: an agent can never approve its own proposals.
+func TestOwnerDecidesProposals(t *testing.T) {
+	approve, _ := json.Marshal(event.Command{Key: "k", Task: 5, Name: event.CommandApproveSubtasks})
+	wake, _ := json.Marshal(event.Command{Key: "k", Task: 5, Name: event.CommandWake, Wake: 3})
+	for _, c := range []struct {
+		name    string
+		body    []byte
+		headers map[string]string
+		ok      bool
+	}{
+		{"owner's approve", approve, nil, true},
+		{"web app's approve", approve, map[string]string{event.WebCommandHeader: "web"}, true},
+		{"agent's approve", approve, map[string]string{event.AgentCommandHeader: "mcp"}, false},
+		{"Gordon's approve", approve, map[string]string{event.SyntheticHeader: "start"}, false},
+		{"Gordon's wake", wake, map[string]string{event.SyntheticHeader: "wake"}, true},
+		{"owner's wake", wake, nil, false},
+		{"agent's wake", wake, map[string]string{event.AgentCommandHeader: "mcp"}, false},
+	} {
+		t.Run(c.name, func(t *testing.T) {
+			_, err := event.Parse(event.Delivery{Source: event.SourceCommand, Body: c.body, Headers: c.headers})
+			if (err == nil) != c.ok || err != nil && !errors.Is(err, event.ErrMalformed) {
+				t.Errorf("error %v, want ok %v", err, c.ok)
+			}
+		})
+	}
+}
+
+func TestOwnerSubtaskCommandsAreNoAgents(t *testing.T) {
+	for _, c := range event.OwnerSubtaskCommands {
+		for _, a := range event.AgentCommands {
+			if a == c {
+				t.Errorf("%s is an agent command", c)
+			}
+		}
+	}
+}

@@ -47,8 +47,14 @@ func TestWebCommandsAreTheOwnersAndCreateTask(t *testing.T) {
 			t.Errorf("WebCommands %v hold the agent command %s", event.WebCommands, c)
 		}
 	}
+	for _, c := range event.GordonCommands {
+		if slices.Contains(event.WebCommands, c) || slices.Contains(event.AgentCommands, c) {
+			t.Errorf("Gordon's own command %s is the web app's or an agent's", c)
+		}
+	}
 	for _, c := range event.CommandNames {
-		if !slices.Contains(event.AgentCommands, c) && !slices.Contains(event.WebCommands, c) {
+		if !slices.Contains(event.AgentCommands, c) && !slices.Contains(event.WebCommands, c) &&
+			!slices.Contains(event.GordonCommands, c) {
 			t.Errorf("WebCommands %v lack the owner's command %s", event.WebCommands, c)
 		}
 	}

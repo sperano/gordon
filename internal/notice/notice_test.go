@@ -73,6 +73,12 @@ func TestTextsGolden(t *testing.T) {
 		// Sibling pull requests changing the same files.
 		"pr_overlap": c.OverlapText(event.Task{ID: 13, Index: 2, Title: "Other"}, sub),
 		"merge_held": c.HeldText("0123456789abcdef", event.Task{ID: 13, Index: 2, Title: "Other"}),
+		// An agent's subtasks: its proposals, and the results of a wake.
+		"subtasks_proposed": ProposedText("claude-opus", "/gordon", []Proposed{{Title: "Fix <it>", Mode: "do"},
+			{Title: "Test", Mode: "do"}}),
+		"subtasks_proposed_one": ProposedText("claude-opus", "/gordon", []Proposed{{Title: "Fix", Mode: "do"}}),
+		"subtasks_settled": SettledText("claude-opus", []Settled{{TaskID: 40, Title: "A & B", Mode: "do",
+			Outcome: "done"}, {Title: "C", Mode: "do", Outcome: "rejected"}}),
 	}
 	for key, got := range cases {
 		if w := want(t, l, key); got != w {

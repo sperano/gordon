@@ -41,7 +41,7 @@ const (
 	ErrNoIdempotencyKey   = "the " + IdempotencyKeyHeader + " header is required"
 	// ErrAgentCommand refuses a command only an agent sends, through
 	// Gordon's MCP server: its reply would be posted as the agent's.
-	ErrAgentCommand = "that command is an agent's: agents send it through Gordon's MCP server"
+	ErrAgentCommand = "that command is an agent's or Gordon's own: agents send theirs through Gordon's MCP server"
 	// ErrAgentKey refuses an idempotency key starting with
 	// event.AgentKeyPrefix, which agents' commands use.
 	ErrAgentKey = "idempotency keys starting with " + event.AgentKeyPrefix + " are reserved for agents' commands"
@@ -81,6 +81,9 @@ type commandBody struct {
 	Relation *event.CommandRelation `json:"relation"`
 	Comment  int64                  `json:"comment"`
 	Text     string                 `json:"text"`
+	// Proposals are the proposal ids an approve-subtasks or a
+	// reject-subtasks decides (none: every proposal still waiting).
+	Proposals []int64 `json:"proposals"`
 }
 
 // CommandAccepted is the body of an accepted command: the worker decides
@@ -182,8 +185,8 @@ func (a *API) taskCommand(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	c := event.Command{Key: key, Task: row.VikunjaID, Name: body.Command, Agent: body.Agent, Relation: body.Relation,
-		Comment: body.Comment, Text: body.Text}
-	if slices.Contains(event.AgentCommands, c.Name) {
+		Comment: body.Comment, Text: body.Text, Proposals: body.Proposals}
+	if slices.Contains(event.AgentCommands, c.Name) || slices.Contains(event.GordonCommands, c.Name) {
 		writeJSON(w, http.StatusBadRequest, Error{Error: ErrAgentCommand})
 		return
 	}

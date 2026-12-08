@@ -52,7 +52,19 @@ const (
 // CommandNames are every command, in documentation order.
 var CommandNames = []CommandName{CommandStart, CommandCancel, CommandClose, CommandReReview,
 	CommandMergeWhenGreen, CommandSetRelation, CommandRunSteps, CommandRetract, CommandAsk, CommandFanOut,
-	CommandComment, CommandCreateSubtask, CommandSetFlag, CommandCreateTask}
+	CommandComment, CommandCreateSubtask, CommandSetFlag, CommandCreateTask, CommandCreateSubtasks,
+	CommandWaitSubtasks, CommandApproveSubtasks, CommandRejectSubtasks, CommandWake}
+
+// SubtaskCommands are the agent-created subtask commands: each takes
+// only its own argument (validSubtaskCommand).
+var SubtaskCommands = []CommandName{CommandCreateSubtasks, CommandWaitSubtasks, CommandApproveSubtasks,
+	CommandRejectSubtasks, CommandWake}
+
+// OwnerSubtaskCommands are the owner's go and no-go on an agent's
+// proposals: never an agent's (an agent must not approve its own
+// proposals) nor Gordon's own. Parse refuses them on an agent's or a
+// synthetic row and the router on an agent's or Gordon's key.
+var OwnerSubtaskCommands = []CommandName{CommandApproveSubtasks, CommandRejectSubtasks}
 
 // MessageCommands are the commands that post the owner's text to ask
 // Sessions: they take a text and nothing else.
@@ -61,7 +73,8 @@ var MessageCommands = []CommandName{CommandAsk, CommandFanOut}
 // AgentCommands are the commands only an agent sends, through Gordon's
 // MCP server: the /v2/ API refuses them (an agent reply sent by anyone
 // else would be posted as the agent's).
-var AgentCommands = []CommandName{CommandComment, CommandCreateSubtask, CommandSetFlag}
+var AgentCommands = []CommandName{CommandComment, CommandCreateSubtask, CommandSetFlag, CommandCreateSubtasks,
+	CommandWaitSubtasks}
 
 // AgentKeyPrefix starts the idempotency key of every command an agent's
 // write tool sends; the /v2/ API refuses keys with it, so an API client's
@@ -78,7 +91,8 @@ const AgentCommandHeader = "X-Gordon-Agent-Command"
 // create-task. Its database role may store no other (store.Grant's row
 // policy): never an agent's.
 var WebCommands = []CommandName{CommandStart, CommandCancel, CommandClose, CommandReReview, CommandMergeWhenGreen,
-	CommandSetRelation, CommandRunSteps, CommandRetract, CommandAsk, CommandFanOut, CommandCreateTask}
+	CommandSetRelation, CommandRunSteps, CommandRetract, CommandAsk, CommandFanOut, CommandCreateTask,
+	CommandApproveSubtasks, CommandRejectSubtasks}
 
 // WebCommandHeader marks an inbox row of a command the web app stored.
 const WebCommandHeader = "X-Gordon-Web-Command"
@@ -90,7 +104,7 @@ const WebKeyPrefix = "web-"
 // WordCommands are the commands a one-word `/gordon <command>` comment
 // sends: those that take no argument.
 var WordCommands = []CommandName{CommandStart, CommandCancel, CommandClose, CommandReReview, CommandMergeWhenGreen,
-	CommandRunSteps, CommandRetract}
+	CommandRunSteps, CommandRetract, CommandApproveSubtasks, CommandRejectSubtasks}
 
 // RelationKind is how a set-relation command relates its task to the
 // other task.
@@ -166,6 +180,18 @@ type Command struct {
 	// other command. Only a synthetic command (Gordon's own,
 	// SyntheticHeader) carries it: Parse refuses it on any other.
 	Chain int64 `json:"chain,omitempty"`
+	// Subtasks are a create-subtasks' subtasks; nil for any other
+	// command.
+	Subtasks *CommandSubtasks `json:"subtasks,omitempty"`
+	// WaitFor are the Vikunja ids of the subtasks a wait-for-subtasks
+	// waits for: empty waits for every agent subtask of the task no wake
+	// reported yet.
+	WaitFor []int64 `json:"wait_for,omitempty"`
+	// Proposals are the proposal ids an approve or a reject decides:
+	// empty decides every proposal still waiting.
+	Proposals []int64 `json:"proposals,omitempty"`
+	// Wake is the wake a wake command runs; 0 for any other command.
+	Wake int64 `json:"wake,omitempty"`
 }
 
 // SyntheticKeyPrefix starts the idempotency key of every start command
@@ -204,6 +230,9 @@ func (c Command) Validate() error {
 	if err := c.validTaskCommand(); err != nil {
 		return err
 	}
+	if c.subtaskArgsSet() && !slices.Contains(SubtaskCommands, c.Name) {
+		return fmt.Errorf("%w: only the subtask commands take subtasks, proposals or a wake", ErrMalformed)
+	}
 	switch {
 	case !validKey(c.Key):
 		return errBadKey()
@@ -217,6 +246,8 @@ func (c Command) Validate() error {
 		return fmt.Errorf("%w: only retract takes a comment", ErrMalformed)
 	case c.Comment < 0:
 		return fmt.Errorf("%w: comment must be a positive Vikunja comment id", ErrMalformed)
+	case slices.Contains(SubtaskCommands, c.Name):
+		return c.validSubtaskCommand()
 	case c.Name == CommandSetRelation:
 		return c.validRelation()
 	case c.Relation != nil:
