@@ -176,7 +176,9 @@ func (v Vikunja) ImportComments(ctx context.Context, id int64) ([]event.TaskComm
 		for _, c := range items {
 			if !seen[c.ID] {
 				seen[c.ID], fresh = true, fresh+1
-				out = append(out, c.toComment())
+				tc := c.toComment()
+				tc.Updated = c.Updated
+				out = append(out, tc)
 			}
 		}
 		if fresh == 0 {
@@ -207,23 +209,31 @@ type Project struct {
 	ID       int64  `json:"id"`
 	Title    string `json:"title"`
 	Archived bool   `json:"is_archived"`
+	// Raw is the project object as Vikunja listed it.
+	Raw json.RawMessage `json:"-"`
 }
 
 // Projects lists every project the token's user sees, archived ones
 // included (GET /projects?is_archived=true, page by page until an empty
-// or all-seen page).
+// or all-seen page), pseudo-projects too (Favorites, saved filters:
+// ids below 1).
 func (v Vikunja) Projects(ctx context.Context) ([]Project, error) {
 	var out []Project
 	seen := map[int64]bool{}
 	for page := 1; page <= maxProjectPages+1; page++ {
 		q := url.Values{"is_archived": {"true"}, "per_page": {strconv.Itoa(TaskPageSize)}, "page": {strconv.Itoa(page)}}
-		var items []Project
+		var items []json.RawMessage
 		if err := v.Client.get(ctx, "/projects", q, &items, nil); err != nil {
 			return nil, err
 		}
 		fresh := 0
-		for _, p := range items {
+		for _, raw := range items {
+			var p Project
+			if err := json.Unmarshal(raw, &p); err != nil {
+				return nil, &Error{Provider: ProviderVikunja, Class: Invalid, Path: "/projects", Err: err}
+			}
 			if !seen[p.ID] {
+				p.Raw = raw
 				seen[p.ID], fresh = true, fresh+1
 				out = append(out, p)
 			}
@@ -234,6 +244,43 @@ func (v Vikunja) Projects(ctx context.Context) ([]Project, error) {
 	}
 	return nil, &Error{Provider: ProviderVikunja, Class: Invalid,
 		Err: fmt.Errorf("more than %d project pages", maxProjectPages)}
+}
+
+// viewKanban is a Kanban view's view_kind.
+const viewKanban = "kanban"
+
+// ProjectViews reads a project's views (GET /projects/{id}/views) and
+// each Kanban view's buckets (GET /projects/{id}/views/{view}/buckets),
+// neither paginated, as one JSON object: {"views": [...], "buckets":
+// {"<view id>": [...]}}, each part as Vikunja answered it.
+func (v Vikunja) ProjectViews(ctx context.Context, project int64) (json.RawMessage, error) {
+	if project <= 0 {
+		return nil, &Error{Provider: ProviderVikunja, Class: Invalid, Err: fmt.Errorf("project id %d", project)}
+	}
+	var views json.RawMessage
+	if err := v.Client.get(ctx, fmt.Sprintf("/projects/%d/views", project), nil, &views, nil); err != nil {
+		return nil, err
+	}
+	var kinds []struct {
+		ID   int64  `json:"id"`
+		Kind string `json:"view_kind"`
+	}
+	if err := json.Unmarshal(views, &kinds); err != nil {
+		return nil, &Error{Provider: ProviderVikunja, Class: Invalid, Err: err}
+	}
+	buckets := map[string]json.RawMessage{}
+	for _, k := range kinds {
+		if k.Kind != viewKanban {
+			continue
+		}
+		var raw json.RawMessage
+		path := fmt.Sprintf("/projects/%d/views/%d/buckets", project, k.ID)
+		if err := v.Client.get(ctx, path, nil, &raw, nil); err != nil {
+			return nil, err
+		}
+		buckets[strconv.FormatInt(k.ID, 10)] = raw
+	}
+	return json.Marshal(map[string]any{"views": views, "buckets": buckets})
 }
 
 // AttachmentPath is the API path of a task's attachment.

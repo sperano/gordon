@@ -21,6 +21,7 @@ package vikunjaimport
 
 import (
 	"context"
+	"encoding/json"
 	"fmt"
 	"io"
 	"log/slog"
@@ -58,6 +59,7 @@ type Vikunja interface {
 	Projects(ctx context.Context) ([]upstream.Project, error)
 	ProjectTasks(ctx context.Context, project int64) ([]upstream.ImportTask, error)
 	ImportTasks(ctx context.Context, filter string) ([]upstream.ImportTask, error)
+	ProjectViews(ctx context.Context, project int64) (json.RawMessage, error)
 	ImportTask(ctx context.Context, id int64) (upstream.ImportTask, error)
 	ImportComments(ctx context.Context, id int64) ([]event.TaskComment, error)
 	Attachments(ctx context.Context, task int64) ([]upstream.Attachment, error)
@@ -74,6 +76,8 @@ type Store interface {
 	ImportTask(ctx context.Context, t store.ImportedTask) (store.ImportResult, error)
 	ImportAttachment(ctx context.Context, m store.AttachmentMeta, body io.Reader, maxBytes int64) (store.StoredAttachment, error)
 	RecordMissingAttachment(ctx context.Context, m store.AttachmentMeta, missing string) error
+	ProjectImportOf(ctx context.Context, id int64) (store.ProjectSnapshot, bool, error)
+	ImportProject(ctx context.Context, id int64, p store.ProjectSnapshot) error
 }
 
 // Locker holds the task sync's pass lock around a task's fresh read and
@@ -113,6 +117,8 @@ type project struct {
 	report *ProjectReport
 	conf   profile.Project
 	tasks  []upstream.ImportTask
+	// raw is the project object as Vikunja listed it, nil when unlisted.
+	raw json.RawMessage
 }
 
 // Run imports (opts.Write) or compares, and reports by project. Its error
@@ -151,6 +157,9 @@ func (im *Importer) Run(ctx context.Context, opts Options) (Report, error) {
 		}
 	}
 	run.again(ctx)
+	for _, p := range projects {
+		im.projectSnapshot(ctx, p, opts.Write, rep.ProjectsError == "")
+	}
 	return rep, ctx.Err()
 }
 
@@ -169,7 +178,7 @@ func (im *Importer) projects(ctx context.Context, opts Options, rep *Report) ([]
 		}
 		p := &project{conf: c, report: &ProjectReport{Name: c.Name, VikunjaID: c.VikunjaID, Routed: true, Imported: true}}
 		if i := slices.IndexFunc(all, func(v upstream.Project) bool { return v.ID == c.VikunjaID }); i >= 0 {
-			p.report.Listed, p.report.Archived = true, all[i].Archived
+			p.report.Listed, p.report.Archived, p.raw = true, all[i].Archived, all[i].Raw
 		}
 		out = append(out, p)
 	}
@@ -211,7 +220,7 @@ func (im *Importer) unrouted(all []upstream.Project, policy UnroutedPolicy, rep 
 		if titles[v.Title] > 1 {
 			name = fmt.Sprintf("%s (vikunja %d)", name, v.ID)
 		}
-		out = append(out, &project{conf: profile.Project{Name: name, VikunjaID: v.ID},
+		out = append(out, &project{conf: profile.Project{Name: name, VikunjaID: v.ID}, raw: v.Raw,
 			report: &ProjectReport{Name: name, VikunjaID: v.ID, Imported: policy == UnroutedArchive,
 				Listed: true, Archived: v.Archived}})
 	}

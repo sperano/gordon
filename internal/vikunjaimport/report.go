@@ -87,6 +87,19 @@ func (p *ProjectReport) BodyDigest() string {
 	return hex.EncodeToString(sum[:])
 }
 
+// NotImported is what the import deliberately leaves out of Vikunja,
+// printed with every report.
+var NotImported = []string{
+	"reactions on tasks and comments",
+	"time entries",
+	"task subscriptions and notifications",
+	"project shares, teams, users and link shares",
+	"project webhooks and backgrounds",
+	"saved filters (pseudo-projects) and favorites",
+	"user accounts, settings and API tokens",
+	"relation kinds other than subtask, parent, blocked, blocking and related (kept in the task snapshot only)",
+}
+
 // Report is a whole run's.
 type Report struct {
 	Write    bool
@@ -164,6 +177,7 @@ func (r Report) Print(w io.Writer) {
 	for _, p := range r.Projects {
 		p.print(w, r.Write)
 	}
+	fmt.Fprintf(w, "not imported, by design: %s\n", strings.Join(NotImported, "; "))
 	fmt.Fprintf(w, "attachments without content: %d\n", r.MissingContent())
 	fmt.Fprintf(w, "tasks left unarchived (at work): %d\n", r.Held())
 	fmt.Fprintf(w, "differences: %d\n", r.Differences())

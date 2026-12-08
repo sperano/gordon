@@ -7,6 +7,7 @@ import (
 	"strings"
 	"sync"
 	"testing"
+	"time"
 
 	"github.com/sperano/gordon/internal/metrics"
 	"github.com/sperano/gordon/internal/store"
@@ -275,5 +276,40 @@ func TestNULIsStripped(t *testing.T) {
 		JOIN vikunja_imports i USING (vikunja_id) WHERE t.vikunja_id = 3`, nil, &title, &desc, &color)
 	if title != "Title" || desc != "<p>d</p>" || color != "ffff" {
 		t.Fatalf("stored %q %q %q", title, desc, color)
+	}
+}
+
+// TestProjectAndCommentEditsAreKept: an imported project's object and
+// views are kept, an edit of its description is a difference the next
+// write keeps, and a comment's edit time is kept and followed.
+func TestProjectAndCommentEditsAreKept(t *testing.T) {
+	s, dbURL := storetest.Open(t)
+	fake := world()
+	edited := fakeBase.Add(48 * time.Hour)
+	fake.comments[1][0].Updated = edited
+	im := testImporter(t, s, fake)
+	run(t, im, Options{Write: true})
+	verifyClean(t, im, Options{})
+	if n := count(t, dbURL, `SELECT count(*) FROM vikunja_project_imports WHERE views->'buckets' ? '10'`); n != 1 {
+		t.Fatalf("%d alpha project snapshots with its buckets", n)
+	}
+	if n := count(t, dbURL, `SELECT count(*) FROM transcript_entries WHERE key = 'vikunja/comment/101'
+		AND source_updated_at = $1`, edited); n != 1 {
+		t.Fatal("the comment's edit time was not kept")
+	}
+	fake.descriptions[alphaID] = "<p>new</p>"
+	fake.mu.Lock()
+	fake.comments[1][0].Updated = edited.Add(time.Hour)
+	fake.mu.Unlock()
+	alpha := projectOf(t, run(t, im, Options{}), "alpha")
+	if alpha.Comments.Change != 1 || !slices.ContainsFunc(alpha.Differences, func(d string) bool {
+		return strings.HasPrefix(d, "project: ")
+	}) {
+		t.Fatalf("alpha %+v", alpha)
+	}
+	run(t, im, Options{Write: true})
+	verifyClean(t, im, Options{})
+	if n := count(t, dbURL, `SELECT count(*) FROM vikunja_project_imports WHERE snapshot->>'description' = '<p>new</p>'`); n != 1 {
+		t.Fatal("the project's new description was not kept")
 	}
 }

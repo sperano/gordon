@@ -51,7 +51,7 @@ func (r *taskRun) expected(in input, stored map[int64]int64) (store.ImportedTask
 	for _, c := range in.comments {
 		e := transcript.Comment(cfg, t.ID, c.ID, c.Author, r.im.Rewriter.Apply(c.Body, stored))
 		e.Key = transcript.CommentKey(c.ID)
-		out.Entries = append(out.Entries, store.ImportedEntry{TranscriptEntry: e, At: c.Created})
+		out.Entries = append(out.Entries, store.ImportedEntry{TranscriptEntry: e, At: c.Created, Updated: c.Updated})
 	}
 	return out, withoutNUL(&out)
 }

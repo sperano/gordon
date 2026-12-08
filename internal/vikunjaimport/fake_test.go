@@ -37,6 +37,8 @@ type fakeVikunja struct {
 	onRead func(id int64)
 	// fields are task fields Gordon does not model, in the task object.
 	fields map[int64]map[string]any
+	// descriptions are project descriptions, in the project objects.
+	descriptions map[int64]string
 	// single are fields only a single task's read has (Vikunja's
 	// subscription of the reader), none of the listings.
 	single map[string]any
@@ -49,7 +51,7 @@ func newFake() *fakeVikunja {
 	return &fakeVikunja{tasks: map[int64]upstream.ImportTask{}, comments: map[int64][]event.TaskComment{},
 		atts: map[int64][]upstream.Attachment{}, content: map[int64][]byte{}, transient: map[string]int{},
 		gone: map[int64]bool{}, unlisted: map[int64]bool{},
-		fields: map[int64]map[string]any{}}
+		fields: map[int64]map[string]any{}, descriptions: map[int64]string{}}
 }
 
 // task adds a task of project p.
@@ -131,8 +133,29 @@ func (f *fakeVikunja) fail(key string) error {
 	return nil
 }
 
+// Projects lists the fake's projects, each with its object.
 func (f *fakeVikunja) Projects(context.Context) ([]upstream.Project, error) {
-	return slices.Clone(f.projects), f.fail("projects")
+	out := slices.Clone(f.projects)
+	for i, p := range out {
+		if p.Raw == nil {
+			raw, err := json.Marshal(map[string]any{"id": p.ID, "title": p.Title, "is_archived": p.Archived,
+				"description": f.descriptions[p.ID]})
+			if err != nil {
+				return nil, err
+			}
+			out[i].Raw = raw
+		}
+	}
+	return out, f.fail("projects")
+}
+
+// ProjectViews is a project's views: one Kanban view and its buckets.
+func (f *fakeVikunja) ProjectViews(_ context.Context, project int64) (json.RawMessage, error) {
+	if err := f.fail("views"); err != nil {
+		return nil, err
+	}
+	return json.RawMessage(fmt.Sprintf(`{"views":[{"id":%d,"view_kind":"kanban"}],"buckets":{"%d":[{"title":"Doing"}]}}`,
+		project, project)), nil
 }
 
 // ImportTasks is the global listing as Vikunja v2.7.1 answers it: the

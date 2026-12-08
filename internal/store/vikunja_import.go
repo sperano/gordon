@@ -57,6 +57,9 @@ type ImportedEntry struct {
 	TranscriptEntry
 	At       time.Time
 	KeepBody bool
+	// Updated is when Vikunja last saw the comment changed (zero: not
+	// known), kept as source_updated_at.
+	Updated time.Time
 }
 
 // ImportResult is what ImportTask changed.
@@ -159,12 +162,13 @@ func importEntries(ctx context.Context, tx pgx.Tx, task int64, entries []Importe
 	}
 	for _, ie := range entries {
 		e := withoutNUL(ie.TranscriptEntry)
+		updatedAt := optionalTime(ie.Updated)
 		tag, err := tx.Exec(ctx, `INSERT INTO transcript_entries
-				(vikunja_id, at, source, kind, author, detail, ref, body, key, historical)
+				(vikunja_id, at, source, kind, author, detail, ref, body, key, historical, source_updated_at)
 			SELECT $1, $2, $3, $4, $5, $6, $7, $8, $9, NOT EXISTS (SELECT 1 FROM transcript_entries l
-				WHERE l.vikunja_id = $1 AND NOT l.historical AND l.at <= $2)
+				WHERE l.vikunja_id = $1 AND NOT l.historical AND l.at <= $2), $10
 			ON CONFLICT (key) DO NOTHING`,
-			task, ie.At, string(e.Source), string(e.Kind), e.Author, e.Detail, e.Ref, e.Body, e.Key)
+			task, ie.At, string(e.Source), string(e.Kind), e.Author, e.Detail, e.Ref, e.Body, e.Key, updatedAt)
 		if err != nil {
 			return added, updated, fmt.Errorf("entry %s: %w", e.Key, err)
 		}
@@ -175,8 +179,10 @@ func importEntries(ctx context.Context, tx pgx.Tx, task int64, entries []Importe
 		if ie.KeepBody {
 			continue
 		}
-		tag, err = tx.Exec(ctx, `UPDATE transcript_entries SET body = $3
-			WHERE key = $1 AND vikunja_id = $2 AND source = $4 AND body <> $3`, e.Key, task, e.Body, string(SourceVikunja))
+		tag, err = tx.Exec(ctx, `UPDATE transcript_entries SET body = $3, source_updated_at = $5
+			WHERE key = $1 AND vikunja_id = $2 AND source = $4
+				AND (body <> $3 OR source_updated_at IS DISTINCT FROM $5)`,
+			e.Key, task, e.Body, string(SourceVikunja), updatedAt)
 		if err != nil {
 			return added, updated, fmt.Errorf("entry %s: %w", e.Key, err)
 		}
@@ -202,15 +208,17 @@ type ImportState struct {
 	// keep it live were it to be archived now ("" for nothing).
 	Unarchived  bool
 	ArchiveHold string
-	// Bodies are the bodies of the task's Vikunja entries, by key.
-	Bodies map[string]string
+	// Bodies are the bodies of the task's Vikunja entries, by key;
+	// Updated their source_updated_at (absent when NULL).
+	Bodies  map[string]string
+	Updated map[string]time.Time
 	// Relations are the relations touching the task, by Vikunja ids.
 	Relations []TaskRelation
 }
 
 // ImportStateOf reads what Gordon holds of Vikunja task vikunjaID.
 func (s *Store) ImportStateOf(ctx context.Context, vikunjaID int64) (ImportState, error) {
-	st := ImportState{Bodies: map[string]string{}}
+	st := ImportState{Bodies: map[string]string{}, Updated: map[string]time.Time{}}
 	var status, mode string
 	err := s.pool.QueryRow(ctx, `SELECT t.id, t.project, t.title, t.status, t.mode, coalesce(t.agent, ''),
 			coalesce(t.effort, ''), t.flag_local, t.flag_manual_steps, t.archived_at IS NOT NULL, t.description,
@@ -232,26 +240,38 @@ func (s *Store) ImportStateOf(ctx context.Context, vikunjaID int64) (ImportState
 	if st.ArchiveHold, err = archiveHold(ctx, s.pool, vikunjaID); err != nil {
 		return st, err
 	}
-	if st.Bodies, err = vikunjaBodies(ctx, s.pool, vikunjaID); err != nil {
+	if st.Bodies, st.Updated, err = vikunjaBodies(ctx, s.pool, vikunjaID); err != nil {
 		return st, err
 	}
 	st.Relations, err = relationsByVikunjaID(ctx, s.pool, st.ID)
 	return st, err
 }
 
-func vikunjaBodies(ctx context.Context, q querier, task int64) (map[string]string, error) {
-	rows, err := q.Query(ctx, `SELECT key, body FROM transcript_entries
+func vikunjaBodies(ctx context.Context, q querier, task int64) (map[string]string, map[string]time.Time, error) {
+	rows, err := q.Query(ctx, `SELECT key, body, source_updated_at FROM transcript_entries
 		WHERE vikunja_id = $1 AND source = $2 AND key IS NOT NULL`, task, string(SourceVikunja))
 	if err != nil {
-		return nil, err
+		return nil, nil, err
 	}
-	out := map[string]string{}
+	bodies, updated := map[string]string{}, map[string]time.Time{}
 	var key, body string
-	_, err = pgx.ForEachRow(rows, []any{&key, &body}, func() error {
-		out[key] = body
+	var at *time.Time
+	_, err = pgx.ForEachRow(rows, []any{&key, &body, &at}, func() error {
+		bodies[key] = body
+		if at != nil {
+			updated[key] = *at
+		}
 		return nil
 	})
-	return out, err
+	return bodies, updated, err
+}
+
+// optionalTime is t, NULL when zero.
+func optionalTime(t time.Time) *time.Time {
+	if t.IsZero() {
+		return nil
+	}
+	return &t
 }
 
 func relationsByVikunjaID(ctx context.Context, q querier, id int64) ([]TaskRelation, error) {

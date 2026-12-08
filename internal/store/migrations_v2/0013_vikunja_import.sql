@@ -18,6 +18,10 @@ ALTER TABLE tasks ADD COLUMN description text;
 -- an old comment imported today does not read as the newest message.
 ALTER TABLE transcript_entries ADD COLUMN historical boolean NOT NULL DEFAULT false;
 
+-- source_updated_at: when Vikunja last saw an imported comment changed
+-- (its "updated"); NULL for every other entry.
+ALTER TABLE transcript_entries ADD COLUMN source_updated_at timestamptz;
+
 -- What the import read of each task: Vikunja's task object as it was
 -- listed (every field, those Gordon models nothing of included: labels,
 -- dates, buckets, relation kinds without a Gordon kind), so nothing is
@@ -34,6 +38,18 @@ CREATE TABLE vikunja_imports (
     first_imported_at  timestamptz NOT NULL DEFAULT now(),
     imported_at        timestamptz NOT NULL DEFAULT now(),
     unarchived_at      timestamptz
+);
+
+-- What the import read of each Vikunja project it imported: the project
+-- object as Vikunja listed it (title, description, colour, parent, ...)
+-- and its views with each Kanban view's buckets, so nothing of the
+-- project is lost once Vikunja is gone. A later import replaces them.
+CREATE TABLE vikunja_project_imports (
+    vikunja_project_id bigint      PRIMARY KEY CHECK (vikunja_project_id > 0),
+    snapshot           jsonb       NOT NULL,
+    views              jsonb       NOT NULL,
+    first_imported_at  timestamptz NOT NULL DEFAULT now(),
+    imported_at        timestamptz NOT NULL DEFAULT now()
 );
 
 -- A task's attachments, imported from Vikunja: the metadata always, the

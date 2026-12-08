@@ -1412,16 +1412,29 @@ logs go to stderr.
   conflict (an entry key or attachment Gordon holds on another task) and
   any failed read is non-zero. Known gaps are reported, not differences.
 - **Token**: the worker's read token, with `tasks.read_all` (both task
-  listings),
-  `tasks.read_one`, `tasks_comments.read_all`,
-  `tasks_attachments.read_all` and `tasks_attachments.read_one`, and
-  `projects.read_all` for the projects Gordon does not route.
-- **Not imported**: comment reactions; Vikunja fields Gordon has no
-  column for (only in the snapshot); relation kinds other than subtask,
-  parent, blocked, blocking and related (counted); a single comment over
-  8 MiB, or a task with more than 10 000 comments (reported failed: the
-  import reads every comment page to the end, and a page over 8 MiB again
-  one comment a page, so the size cap holds per comment).
+  listings), `tasks.read_one`, `tasks_comments.read_all`,
+  `tasks_attachments.read_all` and `tasks_attachments.read_one`,
+  `projects.read_all` (every project: archived state, project objects,
+  the projects Gordon does not route), and `projects_views.read_all` and
+  `projects_views_buckets.read_all` (each imported project's views and
+  Kanban buckets; without them each project is reported failed).
+- **Projects and comments**: Gordon models no project, so the import
+  keeps, per imported project, its object as Vikunja listed it
+  (description, colour, parent, ...) and its views with each Kanban
+  view's buckets (`vikunja_project_imports`), compared as JSON on every
+  run and replaced by a write. A comment's Vikunja edit time
+  (`updated`) is kept in its entry's `source_updated_at`, compared too.
+- **Not imported**, by design (every report says so): reactions on tasks
+  and comments, time entries, task subscriptions and notifications,
+  project shares, teams, users and link shares, project webhooks and
+  backgrounds, saved filters and favorites, user accounts, settings and
+  API tokens; Vikunja task fields Gordon has no column for are only in
+  the snapshot, and relation kinds other than subtask, parent, blocked,
+  blocking and related are counted and only in the snapshot. A single
+  comment over 8 MiB, or a task with more than 10 000 comments, is
+  reported failed (the import reads every comment page to the end, and a
+  page over 8 MiB again one comment a page, so the size cap holds per
+  comment).
 
 ## Task commands
 

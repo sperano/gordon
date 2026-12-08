@@ -116,22 +116,58 @@ func TestVikunjaProjects(t *testing.T) {
 		fmt.Fprint(w, `[]`)
 	})
 	got, err := Vikunja{c}.Projects(ctx)
+	if len(got) == 2 && string(got[1].Raw) != `{"id":9,"title":"Old","is_archived":true}` {
+		t.Errorf("raw %s", got[1].Raw)
+	}
+	for i := range got {
+		got[i].Raw = nil
+	}
 	want := []Project{{ID: 1, Title: "Inbox"}, {ID: 9, Title: "Old", Archived: true}}
 	if err != nil || !reflect.DeepEqual(got, want) {
 		t.Fatalf("Projects = %+v, %v; want %+v", got, err, want)
 	}
 }
 
+// TestVikunjaProjectViews: a project's views and its Kanban views'
+// buckets, as Vikunja answered them.
+func TestVikunjaProjectViews(t *testing.T) {
+	var reads []string
+	c, _ := client(t, ProviderVikunja, func(w http.ResponseWriter, r *http.Request) {
+		reads = append(reads, r.URL.Path)
+		switch r.URL.Path {
+		case "/projects/3/views":
+			fmt.Fprint(w, `[{"id":1,"view_kind":"list"},{"id":2,"view_kind":"kanban"}]`)
+		case "/projects/3/views/2/buckets":
+			fmt.Fprint(w, `[{"id":7,"title":"Doing"}]`)
+		default:
+			http.NotFound(w, r)
+		}
+	})
+	got, err := Vikunja{c}.ProjectViews(ctx, 3)
+	want := `{"buckets":{"2":[{"id":7,"title":"Doing"}]},"views":[{"id":1,"view_kind":"list"},{"id":2,"view_kind":"kanban"}]}`
+	if err != nil || string(got) != want {
+		t.Fatalf("ProjectViews = %s, %v", got, err)
+	}
+	if !reflect.DeepEqual(reads, []string{"/projects/3/views", "/projects/3/views/2/buckets"}) {
+		t.Errorf("reads %v", reads)
+	}
+	if _, err := (Vikunja{c}).ProjectViews(ctx, -1); ClassOf(err) != Invalid {
+		t.Fatalf("a pseudo-project: %v", err)
+	}
+}
+
 func TestVikunjaImportComments(t *testing.T) {
 	c, _ := client(t, ProviderVikunja, func(w http.ResponseWriter, r *http.Request) {
 		if r.URL.Query().Get("page") == "1" {
-			fmt.Fprint(w, `[{"id":9,"comment":"<p>hi</p>","author":{"username":"eric"},"created":"2026-01-02T03:04:05Z"}]`)
+			fmt.Fprint(w, `[{"id":9,"comment":"<p>hi</p>","author":{"username":"eric"},"created":"2026-01-02T03:04:05Z",`+
+				`"updated":"2026-01-03T03:04:05Z"}]`)
 			return
 		}
 		fmt.Fprint(w, `[]`)
 	})
 	got, err := Vikunja{c}.ImportComments(ctx, 5)
-	if err != nil || len(got) != 1 || got[0].ID != 9 || got[0].Author != "eric" || got[0].Body != "<p>hi</p>" {
+	if err != nil || len(got) != 1 || got[0].ID != 9 || got[0].Author != "eric" || got[0].Body != "<p>hi</p>" ||
+		!got[0].Updated.Equal(time.Date(2026, 1, 3, 3, 4, 5, 0, time.UTC)) {
 		t.Fatalf("ImportComments = %+v, %v", got, err)
 	}
 }

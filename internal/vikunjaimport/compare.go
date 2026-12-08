@@ -7,6 +7,7 @@ import (
 	"fmt"
 	"slices"
 	"strings"
+	"time"
 
 	"github.com/sperano/gordon/internal/store"
 	"github.com/sperano/gordon/internal/upstream"
@@ -134,7 +135,7 @@ func (d *diff) entries(st store.ImportState) {
 			added++
 		case e.KeepBody:
 			d.rep.Comments.Present++
-		case body != e.Body:
+		case body != e.Body || !sameInstant(st.Updated[e.Key], e.Updated):
 			changed++
 		default:
 			d.rep.Comments.Present++
@@ -145,7 +146,7 @@ func (d *diff) entries(st store.ImportState) {
 	}
 	d.rep.Comments.Add, d.rep.Comments.Change = added, changed
 	if added+changed > 0 {
-		d.differ(fmt.Sprintf("transcript: %d missing, %d with another body", added, changed))
+		d.differ(fmt.Sprintf("transcript: %d missing, %d with another body or edit time", added, changed))
 	}
 	for key := range st.Bodies {
 		if strings.HasPrefix(key, commentKeyPrefix) && !want[key] {
@@ -264,6 +265,12 @@ func (r *taskRun) conflicts(ctx context.Context, d *diff, in input) error {
 		d.rep.Conflicts = append(d.rep.Conflicts, fmt.Sprintf("task %d: attachment %d is stored under another task", id, a))
 	}
 	return err
+}
+
+// sameInstant compares two times as Postgres keeps them (microseconds),
+// zero for none.
+func sameInstant(a, b time.Time) bool {
+	return a.Truncate(time.Microsecond).Equal(b.Truncate(time.Microsecond))
 }
 
 // digestOf is one body's line of a project's body digest.
