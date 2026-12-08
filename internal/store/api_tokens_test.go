@@ -1,0 +1,237 @@
+package store_test
+
+import (
+	"bytes"
+	"errors"
+	"strings"
+	"testing"
+	"time"
+
+	"github.com/jackc/pgx/v5"
+	"github.com/sperano/gordon/internal/apitoken"
+	"github.com/sperano/gordon/internal/store"
+	"github.com/sperano/gordon/internal/store/storetest"
+)
+
+const tokenOwner = "eric"
+
+// mint mints a token of tokenOwner named name as s, returning it and its
+// secret.
+func mint(t *testing.T, s *store.Store, name string) (store.APIToken, apitoken.Token) {
+	t.Helper()
+	tok, err := apitoken.New()
+	if err != nil {
+		t.Fatal(err)
+	}
+	got, err := s.MintAPIToken(ctx, tokenOwner, name, tok.Hash, apitoken.DefaultLifetime)
+	if err != nil {
+		t.Fatalf("MintAPIToken(%q) = %v", name, err)
+	}
+	return got, tok
+}
+
+func TestAPITokenIsStoredAsItsDigestOnly(t *testing.T) {
+	_, web, dbURL := webStore(t)
+	got, tok := mint(t, web, "laptop")
+	if got.Owner != tokenOwner || got.Name != "laptop" || got.LastUsedAt != nil || got.RevokedAt != nil {
+		t.Fatalf("minted %+v", got)
+	}
+	if life := got.ExpiresAt.Sub(got.CreatedAt); life != apitoken.DefaultLifetime {
+		t.Fatalf("lifetime %v, want %v", life, apitoken.DefaultLifetime)
+	}
+	var row string
+	var hash []byte
+	storetest.QueryRow(t, dbURL, "SELECT row_to_json(t)::text, token_hash FROM api_tokens t WHERE id = $1",
+		[]any{got.ID}, &row, &hash)
+	secretBody := tok.Secret[len(apitoken.Prefix):]
+	if strings.Contains(row, secretBody) || strings.Contains(row, apitoken.Prefix) {
+		t.Fatalf("the stored row holds the token: %s", row)
+	}
+	if !bytes.Equal(hash, apitoken.Hash(tok.Secret)) {
+		t.Fatal("the stored digest is not the token's SHA-256")
+	}
+	var cols []string
+	storetest.QueryRow(t, dbURL, `SELECT array_agg(column_name::text ORDER BY ordinal_position)
+		FROM information_schema.columns WHERE table_name = 'api_tokens' AND table_schema = current_schema()`, nil, &cols)
+	want := "id owner name token_hash created_at expires_at last_used_at revoked_at"
+	if strings.Join(cols, " ") != want {
+		t.Fatalf("api_tokens columns %v, want %s: a new column must not hold a token", cols, want)
+	}
+}
+
+func TestAPITokenAuthenticationReadsRevocationAtOnce(t *testing.T) {
+	_, web, _ := webStore(t)
+	got, tok := mint(t, web, "phone")
+	a, err := web.AuthenticateAPIToken(ctx, tok.Hash, time.Hour)
+	if err != nil || a.ID != got.ID || a.Owner != tokenOwner || a.Revoked || a.Expired || !bytes.Equal(a.Hash, tok.Hash) {
+		t.Fatalf("AuthenticateAPIToken = %+v, %v; want the live token", a, err)
+	}
+	revoked, err := web.RevokeAPIToken(ctx, tokenOwner, got.ID)
+	if err != nil || revoked.RevokedAt == nil {
+		t.Fatalf("RevokeAPIToken = %+v, %v", revoked, err)
+	}
+	if a, err := web.AuthenticateAPIToken(ctx, tok.Hash, time.Hour); err != nil || !a.Revoked {
+		t.Fatalf("after revocation AuthenticateAPIToken = %+v, %v; want revoked", a, err)
+	}
+	again, err := web.RevokeAPIToken(ctx, tokenOwner, got.ID)
+	if err != nil || again.RevokedAt == nil || !again.RevokedAt.Equal(*revoked.RevokedAt) {
+		t.Fatalf("second revocation = %+v, %v; want the first one's time", again, err)
+	}
+	if _, err := web.AuthenticateAPIToken(ctx, apitoken.Hash("unknown"), time.Hour); !errors.Is(err, store.ErrNoAPIToken) {
+		t.Fatalf("unknown digest = %v, want ErrNoAPIToken", err)
+	}
+	if _, err := web.RevokeAPIToken(ctx, "mallory", got.ID); !errors.Is(err, store.ErrNoAPIToken) {
+		t.Fatalf("another owner's revocation = %v, want ErrNoAPIToken", err)
+	}
+	if _, err := web.RevokeAPIToken(ctx, tokenOwner, got.ID+1000); !errors.Is(err, store.ErrNoAPIToken) {
+		t.Fatalf("unknown id's revocation = %v, want ErrNoAPIToken", err)
+	}
+}
+
+func TestAPITokenRevocationIsFinal(t *testing.T) {
+	_, web, dbURL := webStore(t)
+	got, _ := mint(t, web, "tui")
+	if _, err := web.RevokeAPIToken(ctx, tokenOwner, got.ID); err != nil {
+		t.Fatal(err)
+	}
+	admin, err := pgx.Connect(ctx, dbURL)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer admin.Close(ctx)
+	for _, q := range []string{"UPDATE api_tokens SET revoked_at = NULL WHERE id = $1",
+		"UPDATE api_tokens SET revoked_at = now() + interval '1 day' WHERE id = $1"} {
+		if _, err := admin.Exec(ctx, q, got.ID); err == nil || !strings.Contains(err.Error(), "is revoked") {
+			t.Errorf("%s = %v, want the revocation kept", q, err)
+		}
+	}
+}
+
+func TestAPITokenExpiresByTheDatabaseClock(t *testing.T) {
+	_, web, dbURL := webStore(t)
+	got, tok := mint(t, web, "old")
+	storetest.Exec(t, dbURL, "UPDATE api_tokens SET created_at = now() - interval '2 days', "+
+		"expires_at = now() - interval '1 second' WHERE id = $1", got.ID)
+	a, err := web.AuthenticateAPIToken(ctx, tok.Hash, 0)
+	if err != nil || !a.Expired || a.Revoked {
+		t.Fatalf("AuthenticateAPIToken = %+v, %v; want expired", a, err)
+	}
+	list, err := web.APITokens(ctx, tokenOwner, 10)
+	if err != nil || len(list) != 1 || list[0].LastUsedAt != nil {
+		t.Fatalf("APITokens = %+v, %v; an expired token's use is not recorded", list, err)
+	}
+}
+
+func TestAPITokenLastUseMovesAtMostOncePerInterval(t *testing.T) {
+	_, web, _ := webStore(t)
+	got, tok := mint(t, web, "desk")
+	used := func() time.Time {
+		t.Helper()
+		list, err := web.APITokens(ctx, tokenOwner, 10)
+		if err != nil || len(list) != 1 || list[0].ID != got.ID || list[0].LastUsedAt == nil {
+			t.Fatalf("APITokens = %+v, %v; want the token, used", list, err)
+		}
+		return *list[0].LastUsedAt
+	}
+	for range 2 {
+		if _, err := web.AuthenticateAPIToken(ctx, tok.Hash, time.Hour); err != nil {
+			t.Fatal(err)
+		}
+	}
+	first := used()
+	for range 3 {
+		if _, err := web.AuthenticateAPIToken(ctx, tok.Hash, time.Hour); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if !used().Equal(first) {
+		t.Fatal("last use moved within the interval")
+	}
+	if _, err := web.AuthenticateAPIToken(ctx, tok.Hash, 0); err != nil {
+		t.Fatal(err)
+	}
+	if !used().After(first) {
+		t.Fatal("last use did not move once the interval passed")
+	}
+}
+
+func TestAPITokenNamesAreUniqueAmongLiveTokens(t *testing.T) {
+	_, web, _ := webStore(t)
+	first, _ := mint(t, web, "laptop")
+	tok, err := apitoken.New()
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := web.MintAPIToken(ctx, tokenOwner, "laptop", tok.Hash, apitoken.DefaultLifetime); !errors.Is(err, store.ErrAPITokenNameTaken) {
+		t.Fatalf("second live laptop = %v, want ErrAPITokenNameTaken", err)
+	}
+	if _, err := web.MintAPIToken(ctx, "someone", "laptop", tok.Hash, apitoken.DefaultLifetime); err != nil {
+		t.Fatalf("another owner's laptop = %v", err)
+	}
+	if _, err := web.RevokeAPIToken(ctx, tokenOwner, first.ID); err != nil {
+		t.Fatal(err)
+	}
+	second, _ := mint(t, web, "laptop")
+	list, err := web.APITokens(ctx, tokenOwner, 10)
+	if err != nil || len(list) != 2 || list[0].ID != second.ID || list[1].ID != first.ID {
+		t.Fatalf("APITokens = %+v, %v; want the new laptop then the revoked one", list, err)
+	}
+	if list, err := web.APITokens(ctx, tokenOwner, 1); err != nil || len(list) != 1 {
+		t.Fatalf("APITokens limit 1 = %d, %v", len(list), err)
+	}
+}
+
+func TestGrantWebTokenRightsAreExact(t *testing.T) {
+	_, web, dbURL, name := webRole(t)
+	got, _ := mint(t, web, "grants")
+	conn := roleConn(t, dbURL, name)
+	for _, q := range []string{
+		"DELETE FROM api_tokens",
+		"UPDATE api_tokens SET token_hash = token_hash",
+		"UPDATE api_tokens SET owner = 'mallory'",
+		"UPDATE api_tokens SET name = 'x'",
+		"UPDATE api_tokens SET expires_at = expires_at + interval '1 year'",
+		"UPDATE api_tokens SET created_at = now()",
+		"INSERT INTO api_tokens (owner, name, token_hash, expires_at, created_at) " +
+			"VALUES ('eric', 'y', decode(repeat('ab', 32), 'hex'), now() + interval '1 day', now())",
+		"TRUNCATE api_tokens",
+	} {
+		if _, err := conn.Exec(ctx, q); !denied(err) {
+			t.Errorf("web %s = %v, want permission denied", q, err)
+		}
+	}
+	if _, err := conn.Exec(ctx, "UPDATE api_tokens SET last_used_at = now() WHERE id = $1", got.ID); err != nil {
+		t.Errorf("web last use update = %v", err)
+	}
+}
+
+func TestGrantNoOtherRoleReadsAPITokens(t *testing.T) {
+	owner, dbURL := storetest.Open(t)
+	receiver, worker := role(t, dbURL), role(t, dbURL)
+	if err := owner.Grant(ctx, store.Roles{Receiver: receiver, Worker: worker}); err != nil {
+		t.Fatal(err)
+	}
+	for _, r := range []string{receiver, worker} {
+		conn := roleConn(t, dbURL, r)
+		for _, q := range []string{"SELECT token_hash FROM api_tokens", "SELECT id FROM api_tokens",
+			"UPDATE api_tokens SET revoked_at = now()", "DELETE FROM api_tokens"} {
+			if _, err := conn.Exec(ctx, q); !denied(err) {
+				t.Errorf("%s: %s = %v, want permission denied", r, q, err)
+			}
+		}
+	}
+}
+
+func TestGrantWebRoleReusedLosesItsTokenRights(t *testing.T) {
+	owner, dbURL := storetest.Open(t)
+	reused := role(t, dbURL)
+	if err := owner.Grant(ctx, store.Roles{Web: reused}); err != nil {
+		t.Fatal(err)
+	}
+	if err := owner.Grant(ctx, store.Roles{Worker: reused}); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := roleConn(t, dbURL, reused).Exec(ctx, "SELECT token_hash FROM api_tokens"); !denied(err) {
+		t.Fatalf("former web role reads api_tokens: %v", err)
+	}
+}

@@ -41,6 +41,7 @@ func TestScrubMasksTokensInValuesAndErrors(t *testing.T) {
 		"get: Bearer abcdefghij123 refused":                                           "get: " + Redacted + " refused",
 		"token ghp_" + strings.Repeat("a", 36) + " invalid":                           "token " + Redacted + " invalid",
 		"pat github_pat_" + strings.Repeat("B_", 15) + " x":                           "pat " + Redacted + " x",
+		"leaked gordon_pat_" + strings.Repeat("a-_9", 11) + " here":                   "leaked " + Redacted + " here",
 		"sig sha256=" + strings.Repeat("ab", 32):                                      "sig " + Redacted,
 		"dial postgres://gordon:hunter2@db:5432/gordon failed":                        "dial postgres://gordon:" + Redacted + "@db:5432/gordon failed",
 		"url ?password=x&a=1":                                                         "url ?" + Redacted + "&a=1",
