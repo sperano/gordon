@@ -34,6 +34,10 @@ const (
 	// ReasonRelationSet is a set-relation whose relation is already as
 	// asked.
 	ReasonRelationSet = "relation-set"
+	// ReasonRelationCycle refuses a set-relation that would close a
+	// cycle: a task blocked by one that waits for it, or the parent of
+	// one of its own ancestors.
+	ReasonRelationCycle = "relation-cycle"
 )
 
 // DetailTrusted adds a label only as created by the trusted auto-merge
@@ -67,10 +71,11 @@ func WordCommand(body, trigger string) (event.CommandName, bool) {
 	return name, slices.Contains(event.WordCommands, name)
 }
 
-// commandReads is what a command reads besides its task.
-func commandReads(task int64, name event.CommandName) Reads {
-	return Reads{Task: task, OwnerRequest: true, TaskPullRequest: name == event.CommandReReview,
-		ProjectDefaults: name == event.CommandStart, Steps: name == event.CommandRunSteps}
+// commandReads is what command c on task reads besides its task.
+func commandReads(task int64, c event.Command) Reads {
+	_, cycle := RelationEdge(c)
+	return Reads{Task: task, OwnerRequest: true, TaskPullRequest: c.Name == event.CommandReReview,
+		ProjectDefaults: c.Name == event.CommandStart, Steps: c.Name == event.CommandRunSteps, RelationCycle: cycle}
 }
 
 // commanded is a routed command: its family and what it asks the store
@@ -175,7 +180,7 @@ func (r Router) runCommand(c event.Command, proj profile.Project, t event.Task, 
 	case event.CommandMergeWhenGreen:
 		r.cmdMergeWhenGreen(fd, t)
 	case event.CommandSetRelation:
-		r.cmdSetRelation(fd, t, *c.Relation)
+		r.cmdSetRelation(fd, t, *c.Relation, st)
 	case event.CommandRunSteps:
 		res.steps = r.cmdRunSteps(fd, proj, t, st, led)
 	case event.CommandRetract:

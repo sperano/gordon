@@ -106,6 +106,8 @@ const PAIRS: [string, string, number][] = [
 	['accent', 'surface', GRAPHIC],
 	// The board column that takes the dragged task.
 	['accent', 'surface-sunken', GRAPHIC],
+	// Why a relation is not sent, in the relation pickers' panel.
+	['danger', 'surface-sunken', TEXT],
 	['control-border', 'surface', GRAPHIC],
 	['focus', 'bg', GRAPHIC],
 	['focus', 'surface', GRAPHIC],

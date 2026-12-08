@@ -4,8 +4,9 @@
 	// a pull request, a subtask, a command, a step) as one line.
 	import { formatTime } from '../run/lib/format';
 	import EntryBody from './EntryBody.svelte';
+	import { MESSAGE_KINDS, refTask, type Branch } from './branch';
 	import type { Progress } from './commands';
-	import type { Entry } from './thread';
+	import { threadHref, type Entry } from './thread';
 
 	interface Props {
 		entry: Entry;
@@ -13,12 +14,14 @@
 		progress?: Progress;
 		/** Takes back the queued follow-up of Gordon message id; absent, or while one is being taken back, no button. */
 		onretract?: (message: string) => void;
+		/** The subtasks branched from this message (branch.ts branchesOf). */
+		branches?: Branch[];
+		/** Opens the form that branches this message into a subtask; absent, no button. */
+		onbranch?: () => void;
 	}
 
-	let { entry, progress, onretract }: Props = $props();
+	let { entry, progress, onretract, branches = [], onbranch }: Props = $props();
 
-	/** The kinds shown as messages; any other is an event line. */
-	const MESSAGES = new Set(['owner_message', 'agent_reply', 'comment', 'review_verdict', 'notice', 'task_created']);
 	const KIND_LABELS: Record<string, string> = {
 		task_created: 'created the task',
 		owner_message: '',
@@ -33,10 +36,12 @@
 		command: 'command'
 	};
 
-	const message = $derived(MESSAGES.has(entry.kind));
+	const message = $derived(MESSAGE_KINDS.has(entry.kind));
 	const label = $derived(KIND_LABELS[entry.kind] ?? entry.kind);
 	const who = $derived(entry.author || entry.source);
 	const link = $derived(/^https:\/\//.test(entry.ref) ? entry.ref : undefined);
+	/** The task an event names (a subtask branched from a message). */
+	const task = $derived(refTask(entry.ref));
 </script>
 
 {#if message}
@@ -55,8 +60,33 @@
 					{/if}
 				{:else if entry.detail}<span class="chip info">{entry.detail}</span>{/if}
 				{#if link}<a href={link} target="_blank" rel="noopener noreferrer">source</a>{/if}
+				{#if onbranch}
+					<button type="button" class="branch" title="Create a subtask of this task from this message" onclick={onbranch}
+						>Branch into subtask</button
+					>
+				{/if}
 			</header>
 			<EntryBody {entry} />
+			{#if branches.length > 0}
+				<ul class="branches" aria-label="Subtasks branched from this message">
+					{#each branches as b (b.key)}
+						<li>
+							{#if b.state === 'created'}
+								<span class="chip success">branched</span>
+								<a href={threadHref(b.task)}>{b.title || `task ${b.task}`}</a>
+							{:else if b.state === 'refused'}
+								<span class="chip danger" role="alert">branch {b.why}</span>
+								<span>{b.title}</span>
+							{:else}
+								<span class="chip info" role="status"
+									>{b.state === 'deciding' ? 'branching · waiting for Gordon to decide' : 'branching · Gordon is creating the subtask'}</span
+								>
+								<span>{b.title}</span>
+							{/if}
+						</li>
+					{/each}
+				</ul>
+			{/if}
 		</div>
 	</article>
 {:else}
@@ -66,11 +96,13 @@
 			<span class="chip">{label}</span>
 			{#if entry.author}<strong>{entry.author}</strong>{/if}
 			{entry.detail}
-			{#if link}<a href={link} target="_blank" rel="noopener noreferrer">{entry.ref}</a>{:else if entry.ref}<code
+			{#if link}<a href={link} target="_blank" rel="noopener noreferrer">{entry.ref}</a>{:else if task}<a href={threadHref(task)}
+					>{entry.body || `task ${task}`}</a
+				>{:else if entry.ref}<code
 					>{entry.ref}</code
 				>{/if}
 		</span>
-		{#if entry.body !== ''}
+		{#if entry.body !== '' && !task}
 			<details>
 				<summary>Details</summary>
 				<EntryBody {entry} />
@@ -131,8 +163,30 @@
 	.event details {
 		flex-basis: 100%;
 	}
-	.retract {
+	.retract,
+	.branch {
 		font-size: var(--font-size-sm);
 		padding: 0 var(--space-2);
+	}
+	.branch {
+		margin-left: auto;
+		border-color: transparent;
+		background: none;
+		color: var(--color-muted);
+	}
+	.branches {
+		list-style: none;
+		margin: var(--space-2) 0 0;
+		padding: 0;
+		display: flex;
+		flex-direction: column;
+		gap: var(--space-1);
+		font-size: var(--font-size-sm);
+	}
+	.branches li {
+		display: flex;
+		flex-wrap: wrap;
+		align-items: baseline;
+		gap: var(--space-2);
 	}
 </style>

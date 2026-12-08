@@ -983,7 +983,15 @@ author the variant) and the subtask events on each parent (`subtask_event`:
 title). A `/v2/` command adds a `command` entry (source `gordon`, detail the
 command and its arguments, `start claude-opus`, `set-relation blocked_by
 12`, `set-flag local on`, `retract comment 9001`; an agent command's text and subtask title stay
-out); a one-word `/gordon` comment is its comment's entry. An `ask` is
+out); a one-word `/gordon` comment is its comment's entry. A
+`create-task` has no task yet and adds nothing, unless it is branched
+from a message: its parent's thread then gets the `command` entry (key
+`command/project/<project>/web-<key>`, detail `create-task`, ref
+`entry/<the message's entry id>`, body the title), its refusal notice
+like any command's, and, once the task exists, a `subtask_event`
+(detail `branched`, ref `task/<Gordon id>`, body the title, key the
+command's and `/created`), by which the thread links the message to
+its subtask. An `ask` is
 an `owner_message` instead (source `gordon`, author `vikunja_owner`,
 detail `ask`, body its Markdown text), whatever its outcome, and so is a
 `do` (detail `do`, ref `message/<id>`, the id a `retract` takes). A
@@ -1156,7 +1164,12 @@ server do not change.
   several),
   `taskGraph(id)` (a task, its subtasks, the blocked-by edges between
   them, and `lastMessages`: each subtask's newest owner message, agent
-  reply or comment) and `projects`. Ids are Gordon's, as strings; `vikunjaId` is the
+  reply or comment), `commandOutcome(id, key)` (what task `id`'s
+  transcript says of the command a mutation stored under `key`:
+  `WAITING` before the worker decided it, `RECORDED`, or `REFUSED` with
+  the decision's `reason` and `unchanged` for a task already as asked;
+  the graph page, which follows no event stream, asks it after each
+  relation it sends) and `projects`. Ids are Gordon's, as strings; `vikunjaId` is the
   Vikunja id. An unknown task is `null`. A database failure answers the
   error `database unavailable` (logged with its cause, which the answer
   never carries); a bad id or limit, an empty `board` project (`null`
@@ -1174,7 +1187,9 @@ server do not change.
   `close` (the drag to done), `rereview` `re-review`, `mergeWhenGreen`
   `merge-when-green`, `setRelation(id, key, kind, other, remove)`
   `set-relation` (`kind` `PARENT`, `SUBTASK`, `BLOCKED_BY`, `BLOCKING`
-  or `RELATED`; `other` a Gordon id, stored as its Vikunja id),
+  or `RELATED`; `other` a Gordon id, stored as its Vikunja id, in any
+  project; the task itself is refused here, a relation that would close
+  a cycle by the worker, `relation-cycle`),
   `runSteps` `run-steps`, `retract(id, key, comment, message)` `retract`
   (`comment` a Vikunja comment id, or `message` a Gordon message id,
   never both) and `sendMessage(id, key, mode, text)`: `ask` for `mode:
@@ -1204,7 +1219,11 @@ server do not change.
   (`ASK`, only in a project with an `ask_session`, `DO` or `DISCUSS`;
   never a label mode, which starts only on a task its owner created),
   `effort` (one the agent takes), `local`, `manualSteps`, `relations`
-  (at most 16 `{kind, other}`, `other` a Gordon id, no task twice) and
+  (at most 16 `{kind, other}`, `other` a Gordon id, no task twice),
+  `branchedFrom` (the id of the transcript entry the task is branched
+  from, *branch into subtask*: the task then has exactly one `PARENT`
+  relation, and the entry is one of that parent's thread, or the
+  mutation is refused) and
   `send` (*Ask now*: the first message follows the creation; without
   it the task waits in the backlog). A field left out takes the
   project's default when the worker decides the command, not when it is
@@ -1328,14 +1347,14 @@ decided as the follow-up families decide a `/gordon` comment:
 | `close` | the live runs cancelled, the `Won't Do` label, the task marked done | the done cleanup |
 | `re-review` | a synthetic `pull_request` `synchronize` of the task's latest linked agent pull request at its fresh head | the review family (a head already reviewed stays a duplicate there) |
 | `merge-when-green` | the `auto_merge_label` as its `auto_merge_label_creator` made it | the readiness family merges a ready head |
-| `set-relation` | the Vikunja relation (`parent`, `subtask`, `blocked_by`, `blocking`, `related`) added, or removed with `"remove": true` | the task sync and the requeues |
+| `set-relation` | the Vikunja relation (`parent`, `subtask`, `blocked_by`, `blocking`, `related`) added, or removed with `"remove": true`, between any two tasks, whatever their projects. A parent, subtask, blocker or blocked task that would close a cycle is refused with `relation-cycle`: the fresh task already stands the other way to the other task, or Gordon's stored relations of that kind (`task_relations`, as the last task sync left them) lead back from it. A cycle made in Vikunja itself, or between two syncs, is not seen | the task sync and the requeues: the relation is in Gordon's rows, and so in the web app, only once the sync read it back (`GORDON_VIKUNJA_RECONCILE_INTERVAL`) |
 | `run-steps` | the next post-merge step's runner Task (the first, or a failed one again as its next attempt) | the post-merge steps family runs the rest (see "Post-merge steps") |
 | `retract` | the task's queued messages taken back: each follow-up still waiting for its Task (only the one answering the Vikunja comment `comment` or the Gordon message `message`, when one is given) finished under the admission lock, its submission cancelled; one whose Task was created meanwhile is left running. When the retraction leaves no run of the task answering it (none unfinished, and no finished run whose Task Kelos still runs), the row goes from `running` to `waiting_on_you`, decided after the admission lock is released, on the task's locked row; refused with `nothing-queued` when nothing is queued | — |
 | `ask` | the owner's `text` posted to the project's warm Session (see "Ask lane"); refused with `ask-lane-off` when the project has no `ask_session` | the Session's reply joins the transcript when its turn ends |
 | `do` | the owner's `text` (Markdown) as a message to the task's agent, owned by Gordon: the command's inbox row is the message and that row's id its id. Decided as a `/gordon` comment on the task is (same blockers: `task-done`, `no-agent-label`, the assignment's; same mode: a discuss answer, a follow-up on the branch once the task started or its pull request is open, else an answer; same status change to `running`), into the same family's run, named `vik-<task>-<project>-followup-msg<id>` and carrying `message_id` where a comment's carries `comment_id`. It waits behind the run answering the task, counts against the limits and is retracted like a comment's follow-up. No reaction (there is no comment) and, when refused, no unanswered notice on the Vikunja task: the refusal is the decision's reason and a notice in the thread. Nothing is posted to Vikunja for the message itself; the start notice and the agent's reply are | the follow-up run; its start notice on the Vikunja task |
 | `comment` (agents only) | the agent's reply posted by `vikunja_service_user` (see "Agent MCP server") | — |
 | `create-subtask` (agents only) | a task created in the task's project, then related as its subtask | the task sync adds its row |
-| `create-task` (web app only) | a task created by `vikunja_service_user` in the named project, titled and described as asked, its description ending in its mark (`gordon:task=<Vikunja project id>/<key>`, by which a retry finds it instead of creating another), with its typed fields (`new_task`: `agent`, `mode` `ask`, `do` or `discuss`, `effort`, `local`, `manual_steps`, `relations`, `send`), each left out taking the project's settings read at the decision (the agent: `default_agent`, else the project's `auto_assign_variant`, else `default_variant`; the effort: `default_effort`, for the default agent only; the mode: `default_mode`, do for ask without an `ask_session`). What Vikunja can carry is written there, where the task sync reads it back: the agent as the task's assignee at its creation, discuss as the `discuss_label`, the flags as their labels, the relations (`parent`, `blocked_by`, `related`, ...) as Vikunja relations, each label, the agent's user and each related task looked up before anything is created. What it cannot (the effort, and the mode ask) the action writes on Gordon's task row itself, and the task sync keeps: an effort as ever, and a row in mode ask while Vikunja reads as do (a `discuss` label added later still makes it discuss). Refused with `project-not-configured` for a project the routing file does not name, `no-default-agent`, `unknown-agent`, `unknown-effort` or `ask-lane-off`; it waits (`retry`) while the settings cannot be read. A command on a project, not a task: inbox kind `command/project`, delivery `command/project/<project>/<key>`, no project scope. Attachments are not taken: Gordon stores no file and its Vikunja token uploads none | the task sync keeps its row; with `send`, Gordon's own command on the new task (delivery `command/task/<vikunja id>/gordon-new-task`, header `X-Gordon-Synthetic: new-task`), queued once the task is set up: a `start` (do and discuss: the run reads the description) or, in mode ask, an `ask` of the description (the title without one) |
+| `create-task` (web app only) | a task created by `vikunja_service_user` in the named project, titled and described as asked, its description ending in its mark (`gordon:task=<Vikunja project id>/<key>`, by which a retry finds it instead of creating another), with its typed fields (`new_task`: `agent`, `mode` `ask`, `do` or `discuss`, `effort`, `local`, `manual_steps`, `relations`, `send`), each left out taking the project's settings read at the decision (the agent: `default_agent`, else the project's `auto_assign_variant`, else `default_variant`; the effort: `default_effort`, for the default agent only; the mode: `default_mode`, do for ask without an `ask_session`). What Vikunja can carry is written there, where the task sync reads it back: the agent as the task's assignee at its creation, discuss as the `discuss_label`, the flags as their labels, the relations (`parent`, `blocked_by`, `related`, ...) as Vikunja relations, each label, the agent's user and each related task looked up before anything is created. What it cannot (the effort, and the mode ask) the action writes on Gordon's task row itself, and the task sync keeps: an effort as ever, and a row in mode ask while Vikunja reads as do (a `discuss` label added later still makes it discuss). Refused with `project-not-configured` for a project the routing file does not name, `no-default-agent`, `unknown-agent`, `unknown-effort` or `ask-lane-off`; it waits (`retry`) while the settings cannot be read. A command on a project, not a task: inbox kind `command/project`, delivery `command/project/<project>/<key>`, no project scope. A task branched from a message (`new_task.branched_from`, the transcript entry's id, with exactly one `parent` relation, the message's task) is recorded in that parent's thread: the command at the decision, and once the action created the task and wrote its row, the task itself (see "Task transcript"); the action is not applied before that entry is written. Attachments are not taken: Gordon stores no file and its Vikunja token uploads none | the task sync keeps its row; with `send`, Gordon's own command on the new task (delivery `command/task/<vikunja id>/gordon-new-task`, header `X-Gordon-Synthetic: new-task`), queued once the task is set up: a `start` (do and discuss: the run reads the description) or, in mode ask, an `ask` of the description (the title without one) |
 | `set-flag` (agents only) | the flag's label (`local`, or `manual steps after merge` for `manual_steps`) added or removed | the task sync updates the row's flag |
 
 The worker refuses from the task row and the fresh task, and the refusal
@@ -1348,7 +1367,7 @@ move), `no-live-agent`, `pr-open`,
 `no-open-pull-request`, `pull-request-closed`, `draft`,
 `auto-merge-not-configured`, `post-merge-steps-off`, `no-pending-steps`,
 `waiting-for-argocd`, `nothing-queued`, `ask-lane-off`, and the duplicates `run-active`, `run-exists`,
-`auto-merge-set`, `relation-set` and `flag-set`. A start that dispatched is the
+`auto-merge-set`, `relation-set` and `flag-set`; a `set-relation` also `relation-cycle`. A start that dispatched is the
 decision's `dispatch`, one waiting for its blockers `act` with reason
 `blocked`; a cancel that dropped a waiting start is `act` with reason
 `blocked`.
