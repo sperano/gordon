@@ -23,6 +23,9 @@ export class ThreadState {
 	/** Each stored run's view, by Task UID, in the order the streams were created. */
 	runs: ReadonlyMap<string, StoredRunView> = $state.raw(new Map());
 	private readonly held = new Map<string, StoredRun>();
+	/** The ids of the entries held: the transcript is not in id order (imported entries read first, by time). */
+	private readonly heldIds: Set<string>;
+	/** The id of the last entry received: the stream's cursor. */
 	private lastEntry = 0;
 	private pending = false;
 	private readonly defer: Defer;
@@ -33,6 +36,7 @@ export class ThreadState {
 		this.truncated = truncated;
 		this.setSide(side);
 		this.entries = entries;
+		this.heldIds = new Set(entries.map((e) => e.id));
 		this.lastEntry = Number(entries.at(-1)?.id ?? 0);
 	}
 
@@ -56,11 +60,11 @@ export class ThreadState {
 
 	/** Adds a new entry; one already held is ignored. True when what surrounds the thread may have changed. */
 	addEntry(entry: Entry): boolean {
-		const id = Number(entry.id);
-		if (!(id > this.lastEntry)) {
+		if (this.heldIds.has(entry.id)) {
 			return false;
 		}
-		this.lastEntry = id;
+		this.heldIds.add(entry.id);
+		this.lastEntry = Number(entry.id);
 		this.entries = [...this.entries, entry];
 		this.truncated = false;
 		return SIDE_KINDS.has(entry.kind);

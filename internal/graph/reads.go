@@ -42,7 +42,37 @@ func (r *Resolver) task(ctx context.Context, id int64) (*Task, error) {
 	if err != nil {
 		return nil, err
 	}
-	return &Task{TaskSummary: s}, nil
+	return &Task{TaskSummary: s, Description: v.Description}, nil
+}
+
+// taskByVikunjaID reads the task mirroring Vikunja task vikunjaID; nil
+// when Gordon has none.
+func (r *Resolver) taskByVikunjaID(ctx context.Context, vikunjaID int64) (*TaskSummary, error) {
+	id, err := r.Store.VikunjaTaskID(ctx, vikunjaID)
+	if errors.Is(err, store.ErrNoTask) {
+		return nil, nil
+	}
+	if err != nil {
+		return nil, err
+	}
+	t, err := r.task(ctx, id)
+	if t == nil || err != nil {
+		return nil, err
+	}
+	return &t.TaskSummary, nil
+}
+
+// attachments reads Gordon task id's imported attachments.
+func (r *Resolver) attachments(ctx context.Context, id int64) ([]Attachment, error) {
+	list, err := r.Store.TaskAttachments(ctx, id)
+	if err != nil {
+		return nil, err
+	}
+	out := make([]Attachment, len(list))
+	for i, a := range list {
+		out[i] = AttachmentOf(a)
+	}
+	return out, nil
 }
 
 // inbox reads the open tasks waiting on the owner.

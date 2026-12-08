@@ -25,6 +25,10 @@ type Store interface {
 	TaskUsage(ctx context.Context, vikunjaID int64, limit int) (store.TaskUsageView, error)
 	RunSlotUse(ctx context.Context, project string) (store.SlotUse, error)
 	OpenPullRequestFiles(ctx context.Context, vikunjaIDs []int64) (map[int64][]string, error)
+	// VikunjaTaskID and TaskAttachments read what the Vikunja import
+	// wrote: the task of a former Vikunja id, a task's attachments.
+	VikunjaTaskID(ctx context.Context, vikunjaID int64) (int64, error)
+	TaskAttachments(ctx context.Context, id int64) ([]store.StoredAttachment, error)
 	// AcceptWebCommand is the only write: the board's commands.
 	AcceptWebCommand(ctx context.Context, c event.Command) (string, bool, error)
 }

@@ -18,7 +18,7 @@
 
 	let { task, parent, now, sending, ondragstart, ondragend }: Props = $props();
 
-	const canDrag = $derived(draggable(task.status) && !sending);
+	const canDrag = $derived(draggable(task.status, task.archived) && !sending);
 
 	function start(e: DragEvent) {
 		e.dataTransfer?.setData('text/plain', task.id);
@@ -33,6 +33,7 @@
 	class="card"
 	class:has-parent={parent !== undefined}
 	class:sending
+	class:archived={task.archived}
 	data-parent-tone={parent ? parentTone(parent.id) : undefined}
 	draggable={canDrag ? 'true' : 'false'}
 	ondragstart={canDrag ? start : undefined}
@@ -50,6 +51,7 @@
 	<span class="meta">
 		<span>{modeLabel(task.mode)}</span>
 		{#if task.agent}<span>{task.agent}</span>{/if}
+		{#if task.archived}<span class="chip" title="Archived from Vikunja: read-only">archived</span>{/if}
 		{#if task.local}<span class="chip warning">local</span>{/if}
 		{#if task.manualSteps}<span class="chip attention">manual steps</span>{/if}
 		<time datetime={task.updatedAt} title={task.updatedAt}>{age(task.updatedAt, now)}</time>
@@ -69,6 +71,10 @@
 	}
 	.card[draggable='true'] {
 		cursor: grab;
+	}
+	.archived {
+		opacity: 0.7;
+		border-style: dashed;
 	}
 	.has-parent {
 		padding-left: calc(var(--space-3) + var(--space-1));

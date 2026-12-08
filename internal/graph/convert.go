@@ -21,7 +21,7 @@ func Summary(v store.TaskView) (TaskSummary, error) {
 	return TaskSummary{ID: ID(v.ID), VikunjaID: int(v.Row.VikunjaID), Project: v.Row.Project, Title: v.Row.Title,
 		Status: status, Mode: mode, Agent: optional(v.Row.Agent), Effort: optional(v.Row.Effort),
 		Local: v.Row.Local, ManualSteps: v.Row.ManualSteps, FixSuggestions: v.Row.FixSuggestions,
-		CreatedAt: v.CreatedAt, UpdatedAt: v.UpdatedAt}, nil
+		Archived: v.Archived, CreatedAt: v.CreatedAt, UpdatedAt: v.UpdatedAt}, nil
 }
 
 // Entry is the TranscriptEntry of a recorded one.
@@ -47,4 +47,20 @@ func optional(s string) *string {
 		return nil
 	}
 	return &s
+}
+
+// AttachmentURL is where the web API serves attachment id's content
+// (webapi.PathAttachment).
+func AttachmentURL(id int64) string { return fmt.Sprintf("/api/attachments/%d", id) }
+
+// AttachmentOf is the Attachment of an imported one: its url when its
+// content is stored, else why not.
+func AttachmentOf(a store.StoredAttachment) Attachment {
+	out := Attachment{ID: ID(a.ID), VikunjaID: int(a.VikunjaID), FileName: a.FileName, ContentType: a.ContentType,
+		Size: a.Size, CreatedAt: a.CreatedAt, Author: a.Author, Missing: optional(a.Missing)}
+	if a.Missing == "" {
+		u := AttachmentURL(a.ID)
+		out.URL = &u
+	}
+	return out
 }

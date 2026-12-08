@@ -7,6 +7,7 @@ import (
 
 	"github.com/sperano/gordon/internal/action"
 	"github.com/sperano/gordon/internal/event"
+	"github.com/sperano/gordon/internal/notice"
 	"github.com/sperano/gordon/internal/profile"
 	"github.com/sperano/gordon/internal/run"
 )
@@ -34,6 +35,10 @@ const (
 	// ReasonRelationSet is a set-relation whose relation is already as
 	// asked.
 	ReasonRelationSet = "relation-set"
+	// ReasonTaskArchived refuses every command on an archived task but a
+	// cancel of a run still live on it: one the Vikunja import archived
+	// (closed, or of a project Gordon does not route), which is read-only.
+	ReasonTaskArchived = "task-archived"
 )
 
 // DetailTrusted adds a label only as created by the trusted auto-merge
@@ -157,6 +162,16 @@ func (r Router) commandDecision(ev event.Event, res commanded) Decision {
 func (r Router) runCommand(c event.Command, proj profile.Project, t event.Task, st State, led Ledger) commanded {
 	res := commanded{fd: r.family(run.TaskCommand, proj.Name), task: t.ID, project: t.ProjectID}
 	fd := &res.fd
+	if touchesArchived(c, t, led) {
+		if live := liveRuns(t, led); c.Name == event.CommandCancel && led.TaskArchived(t.ID) && len(live) > 0 {
+			// A run live on an archived task can still be stopped.
+			r.stopRuns(fd, t, live, notice.CancelStop)
+			fd.Outcome = Act
+			return res
+		}
+		refuse(fd, ReasonTaskArchived)
+		return res
+	}
 	if r.runAgentCommand(fd, c, t) {
 		return res
 	}
@@ -185,6 +200,19 @@ func (r Router) runCommand(c event.Command, proj profile.Project, t event.Task, 
 		cmdSetFixSuggestions(fd, c, t)
 	}
 	return res
+}
+
+// touchesArchived reports a command c that would change an archived
+// task: any command on t archived, and a set-relation, added or removed,
+// whose other task is archived (Vikunja writes a relation on both tasks,
+// so a live task cannot hang new work under, or detach it from, a
+// read-only one). A create-task names no task and takes no relation: its
+// task gets one only by a later set-relation, refused here the same way.
+func touchesArchived(c event.Command, t event.Task, led Ledger) bool {
+	if led.TaskArchived(t.ID) {
+		return true
+	}
+	return c.Name == event.CommandSetRelation && c.Relation != nil && led.TaskArchived(c.Relation.Other)
 }
 
 // liveRuns are the task's active implementation and discuss runs.

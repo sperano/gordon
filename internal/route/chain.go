@@ -33,6 +33,9 @@ func (r Router) chain(proj profile.Project, st State, led Ledger, mv move) (Fami
 	switch {
 	case parent.Done:
 		fd.Outcome, fd.Reason = Ignore, ReasonTaskDone
+	case led.TaskArchived(parent.ID):
+		// Read-only, as done: its chain starts nothing.
+		fd.Outcome, fd.Reason = Ignore, ReasonTaskArchived
 	case mv.left:
 		r.pause(&fd, mv.status)
 	case !started && !slices.Contains(chainActiveStatuses, mv.status):

@@ -45,6 +45,9 @@ type TaskComment struct {
 	Author  string    `json:"author"`
 	Body    string    `json:"body"`
 	Created time.Time `json:"created,omitzero"`
+	// Updated is when Vikunja last saw it changed: only the import reads
+	// it (zero elsewhere).
+	Updated time.Time `json:"updated,omitzero"`
 	// Reactions maps a reaction value to the usernames who left it.
 	Reactions map[string][]string `json:"reactions,omitempty"`
 }

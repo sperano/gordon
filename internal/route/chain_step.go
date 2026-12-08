@@ -14,12 +14,21 @@ import (
 // by a blocked-by cycle: it waits on the owner.
 const ReasonChainStuck = "subtasks-held"
 
+// ReasonChainArchived is a chain kept by an archived task whose row is
+// open (the Vikunja import archives the open tasks of a project Gordon
+// does not route): a subtask Gordon can never start, or a task blocking
+// one. It waits on the owner, who closes or unarchives it.
+const ReasonChainArchived = "subtask-archived-open"
+
 // planned is one subtask of a chain step: its node and whether it carries
 // the no-agent label.
 type planned struct {
 	task    event.Task
 	node    ScheduleNode
 	noAgent bool
+	// archived is a subtask archived with its row open (held: Gordon
+	// can never start it); waitsOnArchived, one blocked by such a task.
+	archived, waitsOnArchived bool
 }
 
 // chainStep waits, starts subtasks, or finishes (run_chain). A chain
@@ -46,7 +55,10 @@ func (r Router) chainStep(fd *FamilyDecision, proj profile.Project, parent event
 		}
 		fd.Schedule = schedule(parent, proj, nodes)
 	}
-	if len(fd.Actions) == 0 && len(fd.Starts) == 0 && (!started || fd.Reason == ReasonChainNoTasks) {
+	// One kept by an archived open task acts, writing nothing, so its
+	// row shows it waits on the owner: nothing else will wake it.
+	if len(fd.Actions) == 0 && len(fd.Starts) == 0 && (!started || fd.Reason == ReasonChainNoTasks) &&
+		fd.Reason != ReasonChainArchived {
 		fd.Outcome = Ignore
 	}
 }
@@ -61,25 +73,27 @@ func schedule(parent event.Task, proj profile.Project, nodes []planned) *Schedul
 	return s
 }
 
-// plan classifies the subtasks, in schedule order: finished (done), in
-// flight, held (the chain started it and the owner stopped it), blocked
-// by an open task, or startable (no state yet: the step decides); the
-// step then marks the blocked ones on a cycle (deadlocks).
+// plan classifies the subtasks, in schedule order: finished (done, or
+// archived with its row closed), in flight, held (archived with its row
+// open, or the chain started it and the owner stopped it), blocked by an
+// open task (an archived one with its row open included), or startable
+// (no state yet: the step decides); the step then marks the blocked ones
+// on a cycle (deadlocks).
 func (r Router) plan(subs []event.Task, st State, led Ledger) []planned {
 	stopped, noAgent := r.startedBy(st.Comments), r.Config.Policy.NoAgentLabel
-	var pending []event.Task
 	out := make([]planned, len(subs))
 	for i, t := range subs {
+		t = closedArchivedAsDone(t, led)
 		out[i] = planned{task: t, node: ScheduleNode{TaskID: t.ID}, noAgent: noAgent != "" && t.HasLabel(noAgent)}
 		switch {
 		case t.Done:
 			out[i].node.State = NodeFinished
 		case r.inFlight(t, led):
 			out[i].node.State = NodeInFlight
+		case led.TaskArchived(t.ID):
+			out[i].node.State, out[i].archived = NodeHeld, true
 		case stopped(t):
 			out[i].node.State = NodeHeld
-		default:
-			pending = append(pending, t)
 		}
 	}
 	for i := range out {
@@ -89,9 +103,44 @@ func (r Router) plan(subs []event.Task, st State, led Ledger) []planned {
 		}
 		if p.node.WaitingOn = openIDs(p.task); len(p.node.WaitingOn) > 0 {
 			p.node.State = NodeBlocked
+			p.waitsOnArchived = slices.ContainsFunc(p.node.WaitingOn, led.TaskArchived)
 		}
 	}
 	return out
+}
+
+// closedArchivedAsDone is subtask t as the schedule reads it: an archived
+// task whose row is closed (done or won't do: the Vikunja import's tasks
+// done in Vikunja) is a done one, read-only, which the chain never
+// starts; so is such a task blocking t, which unblocks it. An archived
+// task whose row is open stays open: it holds or blocks.
+func closedArchivedAsDone(t event.Task, led Ledger) event.Task {
+	t.Done = t.Done || archivedClosed(t.ID, led)
+	if !slices.ContainsFunc(t.Relations.BlockedBy, func(b event.Related) bool { return !b.Done && archivedClosed(b.ID, led) }) {
+		return t
+	}
+	t.Relations.BlockedBy = slices.Clone(t.Relations.BlockedBy)
+	for i, b := range t.Relations.BlockedBy {
+		t.Relations.BlockedBy[i].Done = b.Done || archivedClosed(b.ID, led)
+	}
+	return t
+}
+
+// archivedClosed reports a task archived with its row closed.
+func archivedClosed(id int64, led Ledger) bool {
+	if !led.TaskArchived(id) {
+		return false
+	}
+	status := led.TaskStatus(id)
+	return status == StatusDone || status == StatusWontDo
+}
+
+// archivedHold reports a chain kept by an archived open task: a held
+// archived subtask, or a subtask blocked by one.
+func archivedHold(nodes []planned) bool {
+	return slices.ContainsFunc(nodes, func(p planned) bool {
+		return p.archived || p.node.State == NodeBlocked && p.waitsOnArchived
+	})
 }
 
 // deadlocks marks the startable or blocked subtasks on a blocked-by cycle
@@ -136,6 +185,10 @@ func (r Router) stepSequential(fd *FamilyDecision, parent event.Task, agent stri
 		// Before the blocked ones: a stopped subtask holds the chain even
 		// while blocked, so the next one does not start past it.
 		i := slices.IndexFunc(nodes, nodeIs(NodeHeld))
+		if nodes[i].archived {
+			fd.Reason = ReasonChainArchived
+			break
+		}
 		fd.Actions = append(fd.Actions, action.Notice(action.VikunjaTask(parent.ID), notice.ChainStopped, itoa(nodes[i].task.ID)))
 	default:
 		first = slices.IndexFunc(nodes, nodeIs(""))
@@ -145,6 +198,8 @@ func (r Router) stepSequential(fd *FamilyDecision, parent event.Task, agent stri
 		nodes[first].node.State = NodeStarting
 	case first >= 0:
 		nodes[first].node.State = NodeHeld
+	case fd.Reason == "" && archivedHold(nodes):
+		fd.Reason = ReasonChainArchived
 	case fd.Reason == "" && len(fd.Actions) == 0:
 		fd.Reason = ReasonBlocked
 	case fd.Reason == "" && !slices.ContainsFunc(nodes, nodeIs(NodeHeld)):
@@ -170,7 +225,9 @@ func (r Router) stepParallel(fd *FamilyDecision, parent event.Task, agent string
 		p := &nodes[i]
 		switch p.node.State {
 		case NodeHeld:
-			fd.Actions = append(fd.Actions, action.Notice(action.VikunjaTask(parent.ID), notice.ChainStopped, itoa(p.task.ID)))
+			if !p.archived {
+				fd.Actions = append(fd.Actions, action.Notice(action.VikunjaTask(parent.ID), notice.ChainStopped, itoa(p.task.ID)))
+			}
 		case "":
 			p.node.State = NodeStarting
 			if !r.next(fd, parent, p.task, agent) {
@@ -182,8 +239,11 @@ func (r Router) stepParallel(fd *FamilyDecision, parent event.Task, agent string
 	case len(fd.Starts) > 0:
 	case slices.ContainsFunc(nodes, nodeIs(NodeInFlight)):
 		fd.Reason = ReasonChainWaiting
-	case slices.ContainsFunc(nodes, nodeIs(NodeHeld)) || slices.ContainsFunc(nodes, nodeIs(NodeCycle)):
+	case slices.ContainsFunc(nodes, func(p planned) bool { return p.node.State == NodeHeld && !p.archived }) ||
+		slices.ContainsFunc(nodes, nodeIs(NodeCycle)):
 		fd.Reason = ReasonChainStuck
+	case archivedHold(nodes):
+		fd.Reason = ReasonChainArchived
 	default:
 		fd.Reason = ReasonBlocked
 	}

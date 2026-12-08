@@ -73,27 +73,56 @@ func vikunja(cfg profile.Config, ev event.Event, st route.State) store.Transcrip
 	if _, ok := cfg.Project(t.ProjectID); !ok {
 		return store.Transcript{}
 	}
-	e := store.TranscriptEntry{TaskID: t.ID, Source: store.SourceVikunja, Author: ev.Actor}
+	var e store.TranscriptEntry
 	switch ev.Kind {
 	case event.VikunjaTaskCreated:
-		e.Key, e.Kind, e.Detail, e.Body = ev.DeliveryKey, store.KindTaskCreated, t.Title, t.Description
-		if t.CreatedBy != "" {
-			e.Author = t.CreatedBy
-		}
-		e.Ref = taskURL(cfg, t.ID, "")
+		e = TaskCreated(cfg, t, ev.Actor)
+		e.Key = ev.DeliveryKey
 	case event.VikunjaTaskCommentCreated:
 		c := ev.Vikunja.Comment
-		e.Key, e.Kind, e.Body = ev.RequestKey, vikunjaKind(cfg, ev.Actor), c.Body
-		if agent, ok := notice.AgentReplyBy(ev.Actor, cfg.Policy.VikunjaServiceUser, c.Body); ok {
-			// Gordon's user posted it for the agent (the MCP server).
-			e.Kind, e.Author = store.KindAgentReply, agent
-		}
-		e.Ref = taskURL(cfg, t.ID, fmt.Sprintf("#comment-%d", c.ID))
+		e = Comment(cfg, t.ID, c.ID, ev.Actor, c.Body)
+		e.Key = ev.RequestKey
 	default:
 		return store.Transcript{}
 	}
 	return store.Transcript{Entries: []store.TranscriptEntry{e}}
 }
+
+// TaskCreated is the task_created entry of Vikunja task t (its key aside):
+// by its creator (actor when Vikunja names none), detail its title, body
+// its description. The Vikunja import records the same entry for a task
+// created before the transcript, under the key a task.created delivery
+// would have (TaskCreatedKey).
+func TaskCreated(cfg profile.Config, t event.Task, actor string) store.TranscriptEntry {
+	e := store.TranscriptEntry{TaskID: t.ID, Source: store.SourceVikunja, Kind: store.KindTaskCreated,
+		Author: actor, Detail: t.Title, Body: t.Description, Ref: taskURL(cfg, t.ID, "")}
+	if t.CreatedBy != "" {
+		e.Author = t.CreatedBy
+	}
+	return e
+}
+
+// Comment is the entry of Vikunja comment id on task by author (its key
+// aside): its kind by author, an agent reply Gordon's user posted for an
+// agent read as that agent's. The import records the same entry under
+// the key the comment's delivery would have (CommentKey).
+func Comment(cfg profile.Config, task, id int64, author, body string) store.TranscriptEntry {
+	e := store.TranscriptEntry{TaskID: task, Source: store.SourceVikunja, Kind: vikunjaKind(cfg, author),
+		Author: author, Body: body, Ref: taskURL(cfg, task, fmt.Sprintf("#comment-%d", id))}
+	if agent, ok := notice.AgentReplyBy(author, cfg.Policy.VikunjaServiceUser, body); ok {
+		// Gordon's user posted it for the agent (the MCP server).
+		e.Kind, e.Author = store.KindAgentReply, agent
+	}
+	return e
+}
+
+// TaskCreatedKey is the transcript key of a Vikunja task's creation: its
+// task.created delivery's key.
+func TaskCreatedKey(task int64) string { return fmt.Sprintf("vikunja/task.created/%d", task) }
+
+// CommentKey is the transcript key of a Vikunja comment: its delivery's
+// request key.
+func CommentKey(id int64) string { return fmt.Sprintf("vikunja/comment/%d", id) }
 
 // vikunjaKind classifies a Vikunja comment by its author.
 func vikunjaKind(cfg profile.Config, author string) store.TranscriptKind {

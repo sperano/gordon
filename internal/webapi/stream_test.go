@@ -110,7 +110,7 @@ func (d *driven) ended() string {
 }
 
 const taskData = `{"id":"1","vikunjaId":2001,"project":"gordon","title":"T","status":"%s","mode":"DO",` +
-	`"local":false,"manualSteps":false,"fixSuggestions":false,"createdAt":"2026-12-06T12:00:00Z",` +
+	`"local":false,"manualSteps":false,"fixSuggestions":false,"archived":false,"createdAt":"2026-12-06T12:00:00Z",` +
 	`"updatedAt":"2026-12-06T12:00:00Z"}`
 
 func taskEvent(status string) string {

@@ -9,6 +9,9 @@ import (
 // MigrationLockKey exposes the advisory lock key to the external tests.
 const MigrationLockKey = migrationLockKey
 
+// GordonTables exposes the tables a role's grants are revoked on.
+var GordonTables = gordonTables
+
 // TaskPassLockKey exposes the task sync pass lock key to the external tests.
 const TaskPassLockKey = taskPassLockKey
 
@@ -45,6 +48,15 @@ func (s *Store) migrateTrackTo(ctx context.Context, tr track, version int) error
 		}
 	}
 	return nil
+}
+
+// MigrationNamesV2 are the file names of the v2 migrations, in order.
+func MigrationNamesV2() []string {
+	var out []string
+	for _, m := range trackV2.embedded() {
+		out = append(out, m.name)
+	}
+	return out
 }
 
 // AcceptAgentCommandWithin is AcceptAgentCommand with limit in place of

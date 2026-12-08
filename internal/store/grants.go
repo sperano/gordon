@@ -47,8 +47,10 @@ var workerUpdates = map[string]string{
 	"doing_entries": "entry, in_doing, updated_at",
 	// The task sync rewrites a task row's fields, never its ids; the
 	// owner's set-fix-suggestions command sets its fix-suggestions flag.
+	// The sync clears the archive mark of a task Vikunja lists open
+	// again, never sets it (only the import does, as the schema owner).
 	"tasks": "project, title, status, mode, agent, effort, flag_local, flag_manual_steps, flag_fix_suggestions, " +
-		"updated_at",
+		"archived_at, updated_at",
 	// A merge binds a task's declared steps; their recipe, arguments and
 	// position are fixed once declared.
 	"post_merge_steps": "merge_sha, repository, pr_number, bound_at",
@@ -87,9 +89,14 @@ var workerUpdates = map[string]string{
 var workerDeletes = []string{"task_relations", "post_merge_steps", "run_streams", "run_attempts", "run_events",
 	"agent_sessions", "pull_request_drafts"}
 
+// importTables are the tables only the Vikunja import writes, as the
+// schema owner (gordon import-vikunja): no runtime role writes them, and
+// only the web role reads the attachments (webTables).
+var importTables = []string{"vikunja_imports", "vikunja_project_imports", "task_attachments", "task_attachment_chunks"}
+
 // gordonTables are every table the schema has: a role's grants on them
 // are revoked before its mode's are applied.
-var gordonTables = append(append(slices.Clone(versionTables), "inbox"), workerTables...)
+var gordonTables = append(append(append(slices.Clone(versionTables), "inbox"), workerTables...), importTables...)
 
 // versionTables are the migration tracks' version tables: every role
 // reads them (readiness, the /v2/ health endpoint).
