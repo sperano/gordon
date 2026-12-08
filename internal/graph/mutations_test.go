@@ -37,6 +37,10 @@ func TestEachMutationStoresItsCommand(t *testing.T) {
 			event.Command{Name: event.CommandRetract, Comment: 9001}},
 		{"ask", `sendMessage(id: 1, key: "k", mode: ASK, text: "why **this**?")`, "sendMessage",
 			event.Command{Name: event.CommandAsk, Text: "why **this**?"}},
+		{"fix suggestions off", `setFixSuggestions(id: 1, key: "k", on: false)`, "setFixSuggestions",
+			event.Command{Name: event.CommandSetFixSuggestions, FixSuggestions: new(false)}},
+		{"fix suggestions on", `setFixSuggestions(id: 1, key: "k", on: true)`, "setFixSuggestions",
+			event.Command{Name: event.CommandSetFixSuggestions, FixSuggestions: new(true)}},
 	}
 	for _, c := range cases {
 		t.Run(c.name, func(t *testing.T) {

@@ -18,6 +18,7 @@ import (
 // fakeLinked serves task rows' agents and projects' default agents, and
 // records each read (task@project).
 type fakeLinked struct {
+	projects    map[int64]string
 	agents      map[int64]string
 	defaults    map[string]string
 	suggestions map[int64]bool
@@ -27,7 +28,8 @@ type fakeLinked struct {
 
 func (f *fakeLinked) LinkedTask(_ context.Context, id int64, project string) (store.LinkedTask, error) {
 	f.reads = append(f.reads, fmt.Sprintf("%d@%s", id, project))
-	return store.LinkedTask{Agent: f.agents[id], DefaultAgent: f.defaults[project], FixSuggestions: f.suggestions[id]}, f.err
+	return store.LinkedTask{Project: f.projects[id], Agent: f.agents[id], DefaultAgent: f.defaults[project],
+		FixSuggestions: f.suggestions[id]}, f.err
 }
 
 // taskFive serves Vikunja task 5, labelled cores:4.

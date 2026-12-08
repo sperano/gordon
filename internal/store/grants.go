@@ -45,7 +45,7 @@ var workerUpdates = map[string]string{
 	// A task's Doing state changes with every decision of it.
 	"doing_entries": "entry, in_doing, updated_at",
 	// The task sync rewrites a task row's fields, never its ids; the
-	// suggestions cap turns its fix-suggestions flag off.
+	// owner's set-fix-suggestions command sets its fix-suggestions flag.
 	"tasks": "project, title, status, mode, agent, effort, flag_local, flag_manual_steps, flag_fix_suggestions, " +
 		"updated_at",
 	// A merge binds a task's declared steps; their recipe, arguments and

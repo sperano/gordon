@@ -20,6 +20,10 @@ var ErrNoTaskRow = errors.New("task has no row yet")
 // pull request is linked to and from its project, instead of the pull
 // request's labels.
 type LinkedTask struct {
+	// Project is the task row's project: "" when there is no task or no
+	// row yet. A row of a project the pull request's repository does not
+	// serve is no link the caller may take anything from.
+	Project string
 	// Agent is the task row's agent: "" when there is no task, no row
 	// yet, or a row naming none.
 	Agent string
@@ -38,24 +42,26 @@ type LinkedTask struct {
 func (s *Store) LinkedTask(ctx context.Context, vikunjaID int64, project string) (LinkedTask, error) {
 	var t LinkedTask
 	err := s.pool.QueryRow(ctx, `SELECT
+			coalesce((SELECT project FROM tasks WHERE vikunja_id = $1), ''),
 			coalesce((SELECT agent FROM tasks WHERE vikunja_id = $1), ''),
 			coalesce((SELECT default_agent FROM project_settings WHERE project = $2), ''),
 			coalesce((SELECT flag_fix_suggestions FROM tasks WHERE vikunja_id = $1),
 				(SELECT fix_suggestions FROM project_settings WHERE project = $2), $3)`,
-		vikunjaID, project, DefaultFixSuggestions).Scan(&t.Agent, &t.DefaultAgent, &t.FixSuggestions)
+		vikunjaID, project, DefaultFixSuggestions).Scan(&t.Project, &t.Agent, &t.DefaultAgent, &t.FixSuggestions)
 	return t, err
 }
 
-// ClearFixSuggestions turns the fix-suggestions flag of the Vikunja task
-// vikunjaID's row off; a flag already off is left as it is. ErrNoTaskRow
-// when the task has no row yet.
-func (s *Store) ClearFixSuggestions(ctx context.Context, vikunjaID int64) error {
+// SetFixSuggestions sets the fix-suggestions flag of the Vikunja task
+// vikunjaID's row to on (the owner's set-fix-suggestions command); a
+// flag already so is left as it is. ErrNoTaskRow when the task has no
+// row.
+func (s *Store) SetFixSuggestions(ctx context.Context, vikunjaID int64, on bool) error {
 	var exists bool
-	err := s.pool.QueryRow(ctx, `WITH cleared AS (
-			UPDATE tasks SET flag_fix_suggestions = false, updated_at = now()
-			WHERE vikunja_id = $1 AND flag_fix_suggestions
+	err := s.pool.QueryRow(ctx, `WITH set AS (
+			UPDATE tasks SET flag_fix_suggestions = $2, updated_at = now()
+			WHERE vikunja_id = $1 AND flag_fix_suggestions <> $2
 		)
-		SELECT EXISTS (SELECT 1 FROM tasks WHERE vikunja_id = $1)`, vikunjaID).Scan(&exists)
+		SELECT EXISTS (SELECT 1 FROM tasks WHERE vikunja_id = $1)`, vikunjaID, on).Scan(&exists)
 	switch {
 	case err != nil:
 		return err
@@ -65,15 +71,14 @@ func (s *Store) ClearFixSuggestions(ctx context.Context, vikunjaID int64) error 
 	return nil
 }
 
-// FixSuggestionsCleared reports whether the fix-suggestions flag of the
-// Vikunja task vikunjaID's row is off; ErrNoTaskRow when it has no row
-// yet.
-func (s *Store) FixSuggestionsCleared(ctx context.Context, vikunjaID int64) (bool, error) {
+// FixSuggestions reads the fix-suggestions flag of the Vikunja task
+// vikunjaID's row; ErrNoTaskRow when it has no row.
+func (s *Store) FixSuggestions(ctx context.Context, vikunjaID int64) (bool, error) {
 	var on bool
 	err := s.pool.QueryRow(ctx, `SELECT flag_fix_suggestions FROM tasks WHERE vikunja_id = $1`,
 		vikunjaID).Scan(&on)
 	if errors.Is(err, pgx.ErrNoRows) {
 		return false, ErrNoTaskRow
 	}
-	return !on, err
+	return on, err
 }

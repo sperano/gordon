@@ -81,6 +81,8 @@ type commandBody struct {
 	Relation *event.CommandRelation `json:"relation"`
 	Comment  int64                  `json:"comment"`
 	Text     string                 `json:"text"`
+	// FixSuggestions is a set-fix-suggestions' value.
+	FixSuggestions *bool `json:"fix_suggestions"`
 }
 
 // CommandAccepted is the body of an accepted command: the worker decides
@@ -109,6 +111,9 @@ type TaskStatus struct {
 	Effort        string `json:"effort"`
 	Local         bool   `json:"local"`
 	ManualSteps   bool   `json:"manual_steps"`
+	// FixSuggestions is the task's fix-suggestions flag, which
+	// set-fix-suggestions sets.
+	FixSuggestions bool `json:"fix_suggestions"`
 }
 
 // taskRequest runs the checks every task route shares: the method, the
@@ -153,7 +158,7 @@ func (a *API) taskStatus(w http.ResponseWriter, r *http.Request) {
 	}
 	writeJSON(w, http.StatusOK, TaskStatus{TaskID: id, VikunjaTaskID: row.VikunjaID, Project: row.Project,
 		Title: row.Title, Status: string(row.Status), Mode: string(row.Mode), Agent: row.Agent, Effort: row.Effort,
-		Local: row.Local, ManualSteps: row.ManualSteps})
+		Local: row.Local, ManualSteps: row.ManualSteps, FixSuggestions: row.FixSuggestions})
 }
 
 // taskCommand serves POST PathTaskCommands: the command is checked,
@@ -182,7 +187,7 @@ func (a *API) taskCommand(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	c := event.Command{Key: key, Task: row.VikunjaID, Name: body.Command, Agent: body.Agent, Relation: body.Relation,
-		Comment: body.Comment, Text: body.Text}
+		Comment: body.Comment, Text: body.Text, FixSuggestions: body.FixSuggestions}
 	if slices.Contains(event.AgentCommands, c.Name) {
 		writeJSON(w, http.StatusBadRequest, Error{Error: ErrAgentCommand})
 		return

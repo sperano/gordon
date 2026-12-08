@@ -42,7 +42,7 @@ type reviewState struct {
 	byID     map[int64]event.Review
 	history  *PRHistory
 	capped   bool // the suggestions cap notice is on the PR
-	suggests bool // suggestions count: capped or the task's fix-suggestions flag
+	suggests bool // suggestions count: the task's fix-suggestions flag
 }
 
 func (g *gate) newFindings() *reviewState {
@@ -58,13 +58,18 @@ func (g *gate) newFindings() *reviewState {
 	f.capped = slices.ContainsFunc(rd.Comments, func(c event.IssueComment) bool {
 		return slices.Contains(authors, c.Author) && notice.SuggestionsCapPosted(c.Body)
 	})
-	f.suggests = f.capped || f.suggestionsOn()
+	f.suggests = rd.FixSuggestions
 	return f
 }
 
-// suggestionsOn is poll_review_bot.suggestions_enabled: the linked task's
-// fix-suggestions flag.
-func (f *reviewState) suggestionsOn() bool { return f.g.rd.FixSuggestions }
+// suggestionsOn is poll_review_bot.suggestions_enabled: suggestions still
+// start follow-ups on this pull request, its linked task's
+// fix-suggestions flag being on and the pull request not capped. The cap
+// is the pull request's own; the flag, the owner's preference, stays as
+// the owner set it, so a capped pull request's suggestions still count
+// as left by the limit (roundLimited) while the task's other pull
+// requests keep theirs.
+func (f *reviewState) suggestionsOn() bool { return f.suggests && !f.capped }
 
 // latestReview is poll_review_bot.latest_review: the author's newest
 // submitted review with a body.

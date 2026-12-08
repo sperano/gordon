@@ -705,24 +705,41 @@ routing configuration's `policy` carries the round caps
   (bot reviews named by a start notice from a pull-request author, or by a
   run of the ledger), or, for a suggestions-only review, once
   `suggestions_max_rounds` other heads had suggestions rounds; the cap
-  notice is posted once per pull request and the suggestions cap turns off
-  the linked task's fix-suggestions flag (a `clear-fix-suggestions` action
-  on `vikunja/task/<id>`, written to the task's row, retried until the
-  task sync created the row). A capped request is never drafted. The
-  owner's requests are never capped.
+  notice is posted once per pull request. Both caps are the pull
+  request's own, derived from its history: reaching one writes nothing to
+  the linked task, so the task's other pull requests (a second one, or a
+  replacement) keep their own rounds. A capped request is never drafted.
+  The owner's requests are never capped.
 - **Fix suggestions**: a review bot's suggestions (its
   `suggestions_pattern`), not only its blocking findings, start a
-  follow-up, and count in the readiness gate, only on a pull request
+  follow-up, and the readiness gate waits for it, only on a pull request
   linked to a task whose fix-suggestions flag (`tasks.flag_fix_suggestions`)
-  is on; a pull request linked to no task never counts them. A new task row
+  is on and that has not reached its suggestions cap (its cap notice); a
+  pull request linked to no task never counts them. On a capped pull
+  request the suggestions left unaddressed are its round limit
+  ("Readiness") while the flag is on, and nothing once the owner turns it
+  off. The flag is the owner's preference and only the owner changes it:
+  the `set-fix-suggestions` command ("Task commands"; the web app's
+  `setFixSuggestions` mutation), both ways, at any time. A new task row
   takes its project's `fix_suggestions` setting (on by default, and on for
-  a project without settings); the task sync never rewrites it, and the
-  suggestions cap turns it off. Every row that existed before the v2
-  migration `0013` is on, so the open pull requests of older tasks keep
-  their suggestion fixes (one already capped under the label is capped
-  again by its next suggestions-only review). The `kelos:fix-suggestions`
-  pull request label, and `policy.fix_suggestions_label`, are no longer
-  read: adding or removing the label changes nothing.
+  a project without settings, "Project settings"); the task sync never
+  rewrites it, and no cap touches it. The v2 migration
+  `0013_fix_suggestions` adds the flag and the project setting and
+  backfills both ON: every task row and every project that exists when it
+  runs. An open pull request whose task's flag the old label did not
+  carry (the label removed by hand, or never put on) therefore starts
+  having its suggestions fixed with its next suggestions-only review, up
+  to its own suggestions cap (`suggestions_max_rounds`); one already
+  capped under the label stays capped (its cap notice). The owner turns
+  the flag off for one task with `set-fix-suggestions`
+  (`{"command":"set-fix-suggestions","fix_suggestions":false}` on
+  `POST /v2/tasks/{id}/commands`, or the web app's
+  `setFixSuggestions(id, key, on: false)`), and for the new tasks of a
+  project with its `fix_suggestions` setting (`PUT
+  /v2/projects/{name}/settings`, "Project settings"), which changes no
+  existing task's flag. The `kelos:fix-suggestions` pull request label,
+  and `policy.fix_suggestions_label`, are no longer read: adding or
+  removing the label changes nothing.
 - **Reviews** (`pr-review`): once a review run is submitted, Gordon's older
   runs of the same pull request and reviewer are cancelled (a queued
   submission is never created) and the unfinished review Tasks of that
@@ -756,7 +773,14 @@ routing configuration's `policy` carries the round caps
   that is no configured variant falls through); a follow-up on a pull
   request linked to no task (opened by hand on another branch) takes the
   project's default agent. The task's labels select the cores of
-  follow-up, review and conflict runs (`core_labels`). The
+  follow-up, review and conflict runs (`core_labels`). A branch naming a
+  task whose row belongs to a project of another repository (none of the
+  routing projects of the pull request's repository) takes nothing from
+  it: neither its row's agent and fix-suggestions flag nor its labels
+  (the worker logs `linked task belongs to a project of another
+  repository: ignored`), so the run is the project's default agent's, with
+  no cores selected and suggestions not counted, as on a pull request
+  linked to no task. The
   `kelos:<variant>` labels agents put on their pull requests, and
   `policy.variant_label_prefix`, are no longer read: two of them are no
   longer a conflict.
@@ -833,7 +857,8 @@ repository, a repository without an entry is refused; `cubic_repos`,
   files) passed, with no active Task of its task or reviewing, following
   up or fixing a conflict of the PR (Gordon's queued runs included) and no
   bot review waiting for its follow-up, is ready. Findings a round limit
-  left unaddressed (`max_rounds_per_pr`, the suggestions cap notice), a
+  left unaddressed (`max_rounds_per_pr`, the suggestions cap notice while
+  the task's fix-suggestions flag is on), a
   failed reviewer check among them, are the ROUND LIMIT REACHED verdict
   instead: never notified nor merged. A legacy pr-open Task of the PR, or
   a legacy readiness waiter of the head, still active defers the
@@ -1226,7 +1251,8 @@ server do not change.
   `runSteps` `run-steps`, `retract(id, key, comment)` `retract`
   (`comment` a Vikunja comment id) and `sendMessage(id, key, mode,
   text)` `ask` for `mode: ASK`, the only mode (a do message has no
-  command yet: a follow-up run answers an owner's Vikunja comment). The
+  command yet: a follow-up run answers an owner's Vikunja comment), and
+  `setFixSuggestions(id, key, on)` `set-fix-suggestions`. The
   answer (`{task, command, duplicate}`) says only that it is stored, and
   `duplicate` is a key already sent for the task. `createTask(project,
   key, title, description)` stores a `create-task` on the project
@@ -1270,7 +1296,7 @@ The model-free commands. A start, a cancel and a close decide their
 runs from the task row's status and the ledger, as the Kanban drag does
 (a card moved into Doing is a start, back to the backlog a cancel,
 marked done a close); the others are the writes of a Gordon action (an
-existing one, or `create-subtask`'s, `create-task`'s or `ask`'s own), so the family that
+existing one, or `create-subtask`'s, `create-task`'s, `ask`'s or `set-fix-suggestions`'s own), so the family that
 action belongs to, if any, does the rest from the update it causes
 (`ask`'s `ask-session` belongs to none: it records its reply itself, see
 "Ask lane"):
@@ -1291,6 +1317,7 @@ action belongs to, if any, does the rest from the update it causes
 | `create-subtask` (agents only) | a task created in the task's project, then related as its subtask | the task sync adds its row |
 | `create-task` (web app only) | a task created by `vikunja_service_user` in the named project, titled and described as asked, its description ending in its mark (`gordon:task=<Vikunja project id>/<key>`, by which a retry finds it instead of creating another); refused with `project-not-configured` for a project the routing file does not name. A command on a project, not a task: inbox kind `command/project`, delivery `command/project/<project>/<key>`, no project scope | the task sync adds its row |
 | `set-flag` (agents only) | the flag's label (`local`, or `manual steps after merge` for `manual_steps`) added or removed | the task sync updates the row's flag |
+| `set-fix-suggestions` | the task row's fix-suggestions flag set to `fix_suggestions` (`true` or `false`) in Gordon's store: a `set-fix-suggestions` action on `vikunja/task/<id>`, value `on` or `off`, its key ending in the command's (each command its own write; the last one decided wins). A task without a row has no flag: the action is done without a write | the task's pull requests count review bots' suggestions, or stop, from their next review or readiness pass |
 
 The worker refuses from the task row and the fresh task, and the refusal
 is the decision's reason: `task-done`, `in-progress` (a row `running`,
@@ -1308,11 +1335,12 @@ decision's `dispatch`, one waiting for its blockers `act` with reason
 `blocked`.
 
 `POST /v2/tasks/{id}/commands` (the Gordon task id) takes
-`{"command","agent","relation":{"kind","other_task","remove"},"comment","text"}` (at most
+`{"command","agent","relation":{"kind","other_task","remove"},"comment","text","fix_suggestions"}` (at most
 128 KiB, nothing else; `agent` only with `start`, 1 to 64 of
 `A-Z a-z 0-9 . _ -`; `comment` only with `retract`, a positive Vikunja
 comment id; `text` only and always with `ask`, Markdown of at most
-16 KiB, UTF-8 without NUL and not blank; `relation` only and always with `set-relation`, its
+16 KiB, UTF-8 without NUL and not blank; `fix_suggestions` (a boolean)
+only and always with `set-fix-suggestions`; `relation` only and always with `set-relation`, its
 `other_task` a Vikunja task id, not a Gordon one; the agent commands are
 refused, 400 naming the MCP server, and `create-task`, which names a
 project, 400) and an `Idempotency-Key` header (1 to 128 of
@@ -1328,7 +1356,7 @@ already sent for the task answers `"duplicate": true` without `command`:
 the first command sent with it is the one decided, and the repeated body
 is not checked against it. `GET /v2/tasks/{id}` is the status read:
 `{"task_id","vikunja_task_id","project","title","status","mode","agent",
-"effort","local","manual_steps"}`. Both need the owner's identity ("The
+"effort","local","manual_steps","fix_suggestions"}`. Both need the owner's identity ("The
 /v2/ listener"); refusals are `{"error"}`: 400 a bad id, key or body, 401
 or 403 the identity, 404 an unknown task, 405 another method (with
 `Allow`), 413 a larger body, 503 when the routes are off, the database

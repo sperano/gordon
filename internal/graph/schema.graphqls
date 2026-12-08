@@ -52,6 +52,8 @@ type Mutation {
   retract(id: ID!, key: String!, comment: ID): CommandReceipt!
   "Queues the owner's message text (Markdown, at most 16 KiB) to the task's responder of mode."
   sendMessage(id: ID!, key: String!, mode: MessageMode!, text: String!): CommandReceipt!
+  "Queues the owner's fix-suggestions flag of the task: on, review bots' suggestions, not only their blocking findings, start follow-ups on its pull requests (each pull request up to its suggestions cap)."
+  setFixSuggestions(id: ID!, key: String!, on: Boolean!): CommandReceipt!
   "Queues the creation of a task titled title (at most 250 bytes) in a configured project, described by description (Markdown, at most 16 KiB); it appears once the task sync reads it."
   createTask(project: String!, key: String!, title: String!, description: String = ""): CreateTaskReceipt!
 }
@@ -78,7 +80,7 @@ enum MessageMode {
 "A stored command: its outcome lands in the task's status and transcript."
 type CommandReceipt {
   task: ID!
-  "The /v2/ API's name of the command: start, cancel, close, re-review, merge-when-green, set-relation, run-steps, retract or ask."
+  "The /v2/ API's name of the command: start, cancel, close, re-review, merge-when-green, set-relation, run-steps, retract, ask, fan-out or set-fix-suggestions."
   command: String!
   "The key was already sent for the task: the first command sent with it is the one decided."
   duplicate: Boolean!

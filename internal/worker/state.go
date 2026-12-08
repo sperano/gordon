@@ -3,6 +3,7 @@ package worker
 import (
 	"context"
 	"errors"
+	"log/slog"
 	"slices"
 	"sync"
 
@@ -79,6 +80,9 @@ type StateReader struct {
 	// PRFiles records each agent pull request read and reads a
 	// readiness task's siblings (nil: neither, no sibling holds a merge).
 	PRFiles PullRequestFiles
+	// Log logs what a read ignores (a linked task of another project);
+	// nil discards it.
+	Log *slog.Logger
 }
 
 // errNoBranches is a catch-up read with no branch reader configured.

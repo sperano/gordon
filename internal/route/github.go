@@ -81,7 +81,7 @@ func (r Router) prComment(ev event.Event, st State, led Ledger) Decision {
 			fd.Outcome, fd.Reason = Retry, ReasonStateUnavailable
 			return Decision{Families: []FamilyDecision{fd}}
 		}
-		if r.roundCap(&fd, ev, st.History, led, proj, st.PRTask.ID) {
+		if r.roundCap(&fd, ev, st.History, led, proj) {
 			return Decision{Families: []FamilyDecision{fd}}
 		}
 	}
