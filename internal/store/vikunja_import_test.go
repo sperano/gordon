@@ -162,6 +162,13 @@ func TestImportArchivesAClosedTask(t *testing.T) {
 	if !again.Equal(first) || status != string(store.StatusWontDo) {
 		t.Fatalf("archived at %v then %v, status %s", first, again, status)
 	}
+	id, err := s.VikunjaTaskID(ctx, importParent)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if v, err := s.TaskView(ctx, id); err != nil || !v.Archived || v.Description == nil || *v.Description != "<p>desc</p>" {
+		t.Fatalf("TaskView = %+v, %v; want archived with its description", v, err)
+	}
 	if !s.Ledger(ctx).TaskArchived(importParent) || s.Ledger(ctx).TaskArchived(importChild) {
 		t.Fatal("ledger: want only the archived task archived")
 	}

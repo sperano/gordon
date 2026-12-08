@@ -1,7 +1,8 @@
 // Package webapi is the web app's API, served by the web mode beside the
 // app on the same origin: the GraphQL API (internal/graph: the reads and
-// the board's start and close commands) at PathGraphQL and one
-// server-sent event stream per task at PathTaskEvents. It trusts the forward auth in front of the mode for
+// the board's start and close commands) at PathGraphQL, one
+// server-sent event stream per task at PathTaskEvents and the imported
+// attachments' content at PathAttachment. It trusts the forward auth in front of the mode for
 // the caller's identity (OwnerHeader) and answers only the owner.
 package webapi
 
@@ -42,8 +43,11 @@ const (
 // it answers ("" answers nobody).
 type Config struct {
 	Store graph.Store
-	Owner string
-	Log   *slog.Logger
+	// Attachments serves the imported attachments' content; nil answers
+	// every one not found.
+	Attachments Attachments
+	Owner       string
+	Log         *slog.Logger
 }
 
 // API serves the web app's API.
@@ -83,6 +87,7 @@ func (a *API) Handler() http.Handler {
 	mux := http.NewServeMux()
 	mux.HandleFunc(PathGraphQL, a.query)
 	mux.HandleFunc(PathTaskEvents, a.taskEvents)
+	mux.HandleFunc(PathAttachment, a.attachment)
 	mux.HandleFunc(Prefix, func(w http.ResponseWriter, _ *http.Request) {
 		writeError(w, http.StatusNotFound, ErrNotFound)
 	})

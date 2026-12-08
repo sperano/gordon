@@ -10,6 +10,21 @@ import (
 	"time"
 )
 
+// A task attachment copied from Vikunja. url is where its content is
+// served (GET, the web app's session), null when the import did not store
+// it: missing says why (too_large, not_found).
+type Attachment struct {
+	ID          ID        `json:"id"`
+	VikunjaID   int       `json:"vikunjaId"`
+	FileName    string    `json:"fileName"`
+	ContentType string    `json:"contentType"`
+	Size        int64     `json:"size"`
+	CreatedAt   time.Time `json:"createdAt"`
+	Author      string    `json:"author"`
+	URL         *string   `json:"url,omitempty"`
+	Missing     *string   `json:"missing,omitempty"`
+}
+
 // One attempt's (one pod's) cost.
 type AttemptCost struct {
 	ID      string     `json:"id"`
@@ -196,11 +211,13 @@ type TaskSummary struct {
 	// The agent variant; null inherits the project's default.
 	Agent *string `json:"agent,omitempty"`
 	// The effort override; null inherits the project's and the agent's.
-	Effort      *string   `json:"effort,omitempty"`
-	Local       bool      `json:"local"`
-	ManualSteps bool      `json:"manualSteps"`
-	CreatedAt   time.Time `json:"createdAt"`
-	UpdatedAt   time.Time `json:"updatedAt"`
+	Effort      *string `json:"effort,omitempty"`
+	Local       bool    `json:"local"`
+	ManualSteps bool    `json:"manualSteps"`
+	// A task the Vikunja import archived (closed in Vikunja, or of a project Gordon does not route): read-only, every command on it refused.
+	Archived  bool      `json:"archived"`
+	CreatedAt time.Time `json:"createdAt"`
+	UpdatedAt time.Time `json:"updatedAt"`
 }
 
 // Token counters as the runners reported them, each summed on its own (runners count cached input and reasoning differently).

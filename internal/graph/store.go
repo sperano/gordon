@@ -23,6 +23,10 @@ type Store interface {
 	TaskRunStreams(ctx context.Context, vikunjaID int64, limit int) ([]store.RunStreamView, error)
 	RunEvents(ctx context.Context, uid string, after int64, limit int) ([]store.StoredRunEvent, error)
 	TaskUsage(ctx context.Context, vikunjaID int64, limit int) (store.TaskUsageView, error)
+	// VikunjaTaskID and TaskAttachments read what the Vikunja import
+	// wrote: the task of a former Vikunja id, a task's attachments.
+	VikunjaTaskID(ctx context.Context, vikunjaID int64) (int64, error)
+	TaskAttachments(ctx context.Context, id int64) ([]store.StoredAttachment, error)
 	// AcceptWebCommand is the only write: the board's commands.
 	AcceptWebCommand(ctx context.Context, c event.Command) (string, bool, error)
 }

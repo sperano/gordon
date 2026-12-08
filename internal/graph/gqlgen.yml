@@ -38,3 +38,5 @@ models:
         resolver: true
       cost:
         resolver: true
+      attachments:
+        resolver: true

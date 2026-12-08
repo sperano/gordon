@@ -20,6 +20,11 @@ type TaskView struct {
 	Row       TaskRow
 	CreatedAt time.Time
 	UpdatedAt time.Time
+	// Archived is a task the Vikunja import archived: read-only.
+	Archived bool
+	// Description is the task's description as the Vikunja import read
+	// it (TaskView only; nil before an import).
+	Description *string
 }
 
 // RelatedView is a task related to another, and how (RelatedKind).
@@ -65,22 +70,26 @@ type ParentView struct {
 // taskViewColumns are a TaskView's columns of tasks t, in scanTaskView's
 // order.
 const taskViewColumns = `t.id, t.vikunja_id, t.project, t.title, t.status, t.mode, coalesce(t.agent, ''),
-	coalesce(t.effort, ''), t.flag_local, t.flag_manual_steps, t.created_at, t.updated_at`
+	coalesce(t.effort, ''), t.flag_local, t.flag_manual_steps, t.created_at, t.updated_at, t.archived_at IS NOT NULL`
 
 // scanTaskView scans taskViewColumns after the leading destinations.
 func scanTaskView(row pgx.Row, leading ...any) (TaskView, error) {
 	var v TaskView
 	var status, mode string
 	dest := append(leading, &v.ID, &v.Row.VikunjaID, &v.Row.Project, &v.Row.Title, &status, &mode,
-		&v.Row.Agent, &v.Row.Effort, &v.Row.Local, &v.Row.ManualSteps, &v.CreatedAt, &v.UpdatedAt)
+		&v.Row.Agent, &v.Row.Effort, &v.Row.Local, &v.Row.ManualSteps, &v.CreatedAt, &v.UpdatedAt, &v.Archived)
 	err := row.Scan(dest...)
 	v.Row.Status, v.Row.Mode = TaskStatus(status), TaskMode(mode)
 	return v, err
 }
 
-// TaskView reads Gordon task id; ErrNoTask when there is none.
+// TaskView reads Gordon task id, its description included; ErrNoTask
+// when there is none.
 func (s *Store) TaskView(ctx context.Context, id int64) (TaskView, error) {
-	v, err := scanTaskView(s.pool.QueryRow(ctx, `SELECT `+taskViewColumns+` FROM tasks t WHERE t.id = $1`, id))
+	var desc *string
+	v, err := scanTaskView(s.pool.QueryRow(ctx, `SELECT t.description, `+taskViewColumns+` FROM tasks t WHERE t.id = $1`, id),
+		&desc)
+	v.Description = desc
 	if errors.Is(err, pgx.ErrNoRows) {
 		return TaskView{}, ErrNoTask
 	}

@@ -27,6 +27,10 @@ type Store struct {
 	Streams   map[int64][]store.RunStreamView    // by Vikunja id, oldest first
 	Events    map[string][]store.StoredRunEvent  // by Task UID, in stream order
 	Usage     map[string][]store.AttemptUsage    // by Task UID, by attempt
+	// Attachments are the imported attachments, by Gordon task id;
+	// Content their content, by attachment id.
+	Attachments map[int64][]store.StoredAttachment
+	Content     map[int64][]byte
 	// Commands are the web commands stored, in order (duplicates once).
 	Commands []event.Command
 	Err      error

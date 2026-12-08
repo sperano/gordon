@@ -51,6 +51,16 @@ func (r *queryResolver) RunEvents(ctx context.Context, taskUID string, after *ID
 	return r.runEvents(ctx, taskUID, after, limit)
 }
 
+// TaskByVikunjaID is the resolver for the taskByVikunjaId field.
+func (r *queryResolver) TaskByVikunjaID(ctx context.Context, vikunjaID int) (*TaskSummary, error) {
+	return r.taskByVikunjaID(ctx, int64(vikunjaID))
+}
+
+// Attachments is the resolver for the attachments field.
+func (r *taskResolver) Attachments(ctx context.Context, obj *Task) ([]Attachment, error) {
+	return r.attachments(ctx, int64(obj.ID))
+}
+
 // Relations is the resolver for the relations field.
 func (r *taskResolver) Relations(ctx context.Context, obj *Task) (*Relations, error) {
 	return r.relations(ctx, int64(obj.ID))
