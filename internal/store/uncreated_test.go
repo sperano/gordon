@@ -1,6 +1,7 @@
 package store_test
 
 import (
+	"errors"
 	"slices"
 	"testing"
 
@@ -167,5 +168,67 @@ func TestOwnerRejectsAnApprovedSubtaskNotCreated(t *testing.T) {
 	p, err := s.Proposal(ctx, have.Items[0].Key)
 	if err != nil || p.State != route.ProposalRejected {
 		t.Errorf("proposal %+v (%v), want rejected", p, err)
+	}
+}
+
+// batchCommandStatus is the status of the command row holding the
+// batch's create-task actions.
+func batchCommandStatus(t *testing.T, s *store.Store, dbURL string) store.CommandStatus {
+	t.Helper()
+	var key string
+	storetest.QueryRow(t, dbURL, `SELECT DISTINCT i.delivery_key FROM inbox i JOIN actions a ON a.inbox_id = i.id
+		WHERE a.kind = $1`, []any{string(action.CreateTask)}, &key)
+	st, ok, err := s.CommandStatus(ctx, key)
+	if err != nil || !ok {
+		t.Fatalf("CommandStatus(%s) = %+v, %v, %v", key, st, ok, err)
+	}
+	return st
+}
+
+// TestDeadLetteredCreateNotesItsCommandAndFailsItsSubtask: one
+// dead-letter of an agent subtask's create-task both fails the proposal
+// and notes the batch's command row failed with the reason (after the
+// first create noted it created); the orphan cancelled behind it keeps
+// that first reason on the shared row. A stale lease writes neither.
+func TestDeadLetteredCreateNotesItsCommandAndFailsItsSubtask(t *testing.T) {
+	s, dbURL := storetest.Open(t)
+	complete(t, s, "k1", chainedCreates("k1", 3, false))
+	first := claimCreate(t, s)
+	link(t, s, dbURL, "k1", 0, route.StatusDone)
+	if err := s.ActionDone(ctx, first.Lease); err != nil {
+		t.Fatal(err)
+	}
+	if st := batchCommandStatus(t, s, dbURL); st.Note != store.NoteCreated {
+		t.Fatalf("after the first create: %+v, want noted created", st)
+	}
+	second := claimCreate(t, s)
+	stale := second.Lease
+	stale.Token = first.Lease.Token
+	if err := s.ActionFailed(ctx, stale, "stale"); !errors.Is(err, store.ErrLeaseLost) {
+		t.Fatalf("stale ActionFailed = %v, want ErrLeaseLost", err)
+	}
+	if st := batchCommandStatus(t, s, dbURL); st.Note != store.NoteCreated {
+		t.Fatalf("after a stale lease: %+v, want unchanged", st)
+	}
+	if err := s.ActionFailed(ctx, second.Lease, "vikunja answered 500"); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := s.CancelOrphans(ctx); err != nil {
+		t.Fatal(err)
+	}
+	want := store.NoteFailed + " vikunja answered 500"
+	if st := batchCommandStatus(t, s, dbURL); st.Note != want {
+		t.Errorf("command row %+v, want noted %q", st, want)
+	}
+	have, err := s.AgentSubtasksOf(ctx, subtaskParent)
+	if err != nil {
+		t.Fatal(err)
+	}
+	var states []string
+	for _, a := range have.Items {
+		states = append(states, a.State)
+	}
+	if !slices.Equal(states, []string{route.ProposalApproved, route.ProposalFailed, route.ProposalFailed}) {
+		t.Errorf("proposal states %v, want approved, failed, failed", states)
 	}
 }

@@ -36,6 +36,8 @@ type Store struct {
 	Subtasks map[int64]route.AgentSubtasks
 	// Commands are the web commands stored, in order (duplicates once).
 	Commands []event.Command
+	// Statuses are the stored commands' rows, by delivery key.
+	Statuses map[string]store.CommandStatus
 	Err      error
 	// Fail, by method name, fails that method's reads only.
 	Fail map[string]error

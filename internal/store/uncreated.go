@@ -3,6 +3,7 @@ package store
 import (
 	"context"
 	"errors"
+	"strconv"
 
 	"github.com/jackc/pgx/v5"
 	"github.com/sperano/gordon/internal/action"
@@ -16,28 +17,57 @@ const maxFailureLength = 300
 // failureUnknown is the reason recorded when the action left none.
 const failureUnknown = "its create-task action failed"
 
-// unmade is an action ended without its write: its kind and value.
+// unmade is an ended action: its command's inbox row, kind and value.
 type unmade struct {
-	Kind  string
-	Value string
+	InboxID int64
+	Kind    string
+	Value   string
 }
 
-// finishUnmade runs update, a fenced update ending a leased action
-// without its write (RETURNING kind, value; ErrLeaseLost when it ends
-// none), and fails the agent subtask a create-task was to create, in one
-// transaction: the dead-letter and the settled subtask commit together.
-func (s *Store) finishUnmade(ctx context.Context, reason, update string, args ...any) error {
+// actionEnd is what an action's end writes besides the action: note, a
+// create-task's command row's outcome note ("" for none), and failure,
+// why the agent subtask a create-task was to create could not be ("" to
+// leave it).
+type actionEnd struct {
+	note    string
+	failure string
+}
+
+// finishAction runs finish, the fenced UPDATE of a leased action
+// (RETURNING inbox_id, kind, value), and in the same transaction what its
+// end means: for a create-task, end.note on its command's inbox row (the
+// same statement) and the agent subtask it was to create failed with
+// end.failure (failUncreated). When finish updates nothing (a stale
+// lease) it returns ErrLeaseLost and writes nothing else.
+func (s *Store) finishAction(ctx context.Context, end actionEnd, finish string, args ...any) error {
+	n := strconv.Itoa(len(args) + 1)
 	return pgx.BeginFunc(ctx, s.pool, func(tx pgx.Tx) error {
 		var u unmade
-		err := tx.QueryRow(ctx, update, args...).Scan(&u.Kind, &u.Value)
+		err := tx.QueryRow(ctx, `WITH a AS (`+finish+`),
+			noted AS (UPDATE inbox i SET last_error = $`+n+`::text FROM a
+				WHERE i.id = a.inbox_id AND a.kind = '`+string(action.CreateTask)+`' AND $`+n+`::text <> '')
+			SELECT inbox_id, kind, value FROM a`, append(args, end.note)...).Scan(&u.InboxID, &u.Kind, &u.Value)
 		switch {
 		case errors.Is(err, pgx.ErrNoRows):
 			return ErrLeaseLost
-		case err != nil:
+		case err != nil || end.failure == "":
 			return err
 		}
-		return failUncreated(ctx, tx, u.Kind, u.Value, reason)
+		return failUncreated(ctx, tx, u.Kind, u.Value, end.failure)
 	})
+}
+
+// orphanNote is the note a create-task cancelled behind a dead-lettered
+// one leaves on its command's row, unless the row is noted failed
+// already: a batch's creates share their command's row, whose note then
+// keeps the first failure's reason.
+func orphanNote(ctx context.Context, tx pgx.Tx, u unmade) error {
+	if action.Kind(u.Kind) != action.CreateTask {
+		return nil
+	}
+	_, err := tx.Exec(ctx, `UPDATE inbox SET last_error = $2 WHERE id = $1 AND last_error NOT LIKE $3`,
+		u.InboxID, NoteFailed+" "+orphanFailure, NoteFailed+" %")
+	return err
 }
 
 // failUncreated settles as failed the agent subtask whose create-task

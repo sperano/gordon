@@ -14,6 +14,7 @@ function item(over: Partial<Tracked> = {}): Tracked {
 		duplicate: false,
 		send: async () => ({ task: '1', command: 're-review', duplicate: false }),
 		outcome: { state: 'waiting' },
+		inThread: false,
 		...over
 	};
 }
@@ -111,6 +112,15 @@ describe('CommandRow', () => {
 		await fireEvent.click(within(rows[1]).getByRole('button', { name: 'Dismiss' }));
 		expect(onretry.mock.calls).toEqual([['a']]);
 		expect(ondismiss.mock.calls).toEqual([['b']]);
+	});
+
+	it('shows a command Gordon gave up on, with why, and dismisses it', async () => {
+		const { ondismiss } = setup(REVIEW, [item({ outcome: { state: 'failed', reason: 'state-unavailable: down' } })]);
+		const row = within(screen.getByRole('list', { name: 'Commands sent' })).getByRole('listitem');
+		expect(within(row).getByRole('alert').textContent).toBe('failed: state-unavailable: down');
+		expect(row.querySelector('.chip')?.classList.contains('danger')).toBe(true);
+		await fireEvent.click(within(row).getByRole('button', { name: 'Dismiss' }));
+		expect(ondismiss.mock.calls).toEqual([['k1']]);
 	});
 
 	it('keeps the results of a task no command applies to any more', () => {

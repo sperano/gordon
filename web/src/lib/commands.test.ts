@@ -5,7 +5,12 @@ import {
 	commandMutation,
 	commandsApi,
 	defaultMode,
+	DO_HINTS,
+	doHint,
 	MAX_MESSAGE_BYTES,
+	notDoneText,
+	OUTCOME_QUERY,
+	outcomeFrom,
 	outcomeOf,
 	progressOf,
 	refusalText,
@@ -168,5 +173,54 @@ describe('the reply box', () => {
 		expect(sendProblem('go')).toBeUndefined();
 		expect(sendProblem('a'.repeat(MAX_MESSAGE_BYTES))).toBeUndefined();
 		expect(sendProblem('é'.repeat(MAX_MESSAGE_BYTES / 2 + 1))).toBe('The message is over 16 KiB.');
+	});
+});
+
+describe('a command\'s stored outcome', () => {
+	it('reads every state of the API, FAILED with its reason', () => {
+		expect(outcomeFrom({ state: 'WAITING', unchanged: false, reason: null })).toEqual({ state: 'waiting' });
+		expect(outcomeFrom({ state: 'RECORDED', unchanged: false, reason: null })).toEqual({ state: 'recorded' });
+		expect(outcomeFrom({ state: 'REFUSED', unchanged: true, reason: 'task-done' })).toEqual({
+			state: 'refused',
+			unchanged: true,
+			reason: 'task-done'
+		});
+		expect(outcomeFrom({ state: 'FAILED', unchanged: false, reason: 'dead-lettered' })).toEqual({ state: 'failed', reason: 'dead-lettered' });
+		expect(outcomeFrom({ state: 'FAILED', unchanged: false, reason: null })).toEqual({ state: 'failed', reason: '' });
+	});
+
+	it('says what a command that did nothing reads as', () => {
+		expect(notDoneText({ state: 'failed', reason: 'store-unavailable: x' })).toBe('failed: store-unavailable: x');
+		expect(notDoneText({ state: 'refused', unchanged: false, reason: 'task-done' })).toBe('refused: task-done');
+		expect(notDoneText({ state: 'refused', unchanged: true, reason: 'auto-merge-set' })).toBe('changed nothing: auto-merge-set');
+	});
+
+	it('asks commandOutcome for the task and key', async () => {
+		const bodies: unknown[] = [];
+		const api = commandsApi(answering({ commandOutcome: { state: 'FAILED', unchanged: false, reason: 'dead-lettered' } }, bodies));
+		expect(await api.outcome('1', 'k1')).toEqual({ state: 'failed', reason: 'dead-lettered' });
+		expect(bodies).toEqual([{ query: OUTCOME_QUERY, variables: { id: '1', key: 'k1' } }]);
+	});
+});
+
+describe('doHint', () => {
+	it('says a do is a follow-up of the work only on a started task', () => {
+		for (const status of ['RUNNING', 'REVIEW', 'WAITING_ON_YOU'] as TaskStatus[]) {
+			expect(doHint(status, 'DO', [])).toBe(DO_HINTS.work);
+		}
+	});
+
+	it('says a task not started only gets an answer, or may, with a pull request listed', () => {
+		for (const status of ['BACKLOG', 'QUEUED'] as TaskStatus[]) {
+			expect(doHint(status, 'DO', [])).toBe(DO_HINTS.answer);
+			expect(doHint(status, 'ASK', [{ number: 4 }])).toBe(DO_HINTS.maybe);
+		}
+	});
+
+	it('says a discuss task answers read-only, and a closed task refuses', () => {
+		expect(doHint('RUNNING', 'DISCUSS', [])).toBe(DO_HINTS.discuss);
+		expect(doHint('BACKLOG', 'DISCUSS', [])).toBe(DO_HINTS.discuss);
+		expect(doHint('DONE', 'DO', [])).toBe(DO_HINTS.closed);
+		expect(doHint('WONT_DO', 'DISCUSS', [])).toBe(DO_HINTS.closed);
 	});
 });

@@ -79,10 +79,12 @@ func (s *Store) ClaimActions(ctx context.Context, owner string, limit int, ttl t
 
 const releaseLease = `lease_token = NULL, lease_owner = NULL, lease_until = NULL`
 
-// ActionDone records the write as made (or found already made).
+// ActionDone records the write as made (or found already made); a
+// create-task's command is noted NoteCreated.
 func (s *Store) ActionDone(ctx context.Context, l Lease) error {
-	return execFenced(ctx, s.pool, `UPDATE actions SET state = 'done', finished_at = now(), last_error = '', `+
-		releaseLease+` WHERE id = $1 AND lease_token = $2::uuid AND state = 'running'`, l.ID, l.Token)
+	return s.finishAction(ctx, actionEnd{note: NoteCreated}, `UPDATE actions SET state = 'done', finished_at = now(),
+		last_error = '', `+releaseLease+` WHERE id = $1 AND lease_token = $2::uuid AND state = 'running'
+		RETURNING inbox_id, kind, value`, l.ID, l.Token)
 }
 
 // ActionCancelled records the action finished without being made: its
@@ -91,9 +93,10 @@ func (s *Store) ActionDone(ctx context.Context, l Lease) error {
 // (CancelRuns), so the action's dependents are cancelled too. An agent
 // subtask it was to create is failed (failUncreated).
 func (s *Store) ActionCancelled(ctx context.Context, l Lease, reason string) error {
-	return s.finishUnmade(ctx, reason, `UPDATE actions SET state = 'done', finished_at = now(),
+	return s.finishAction(ctx, actionEnd{failure: reason}, `UPDATE actions SET state = 'done', finished_at = now(),
 		last_error = '`+cancelledPrefix+`' || $3, `+releaseLease+`
-		WHERE id = $1 AND lease_token = $2::uuid AND state = 'running' RETURNING kind, value`, l.ID, l.Token, reason)
+		WHERE id = $1 AND lease_token = $2::uuid AND state = 'running' RETURNING inbox_id, kind, value`,
+		l.ID, l.Token, reason)
 }
 
 // ActionRetry queues the action again after delay. ambiguous records
@@ -155,7 +158,7 @@ func (s *Store) cancelOrphanLevel(ctx context.Context) (int64, error) {
 			WHERE a.state = 'pending' AND a.after_key <> '' AND EXISTS (SELECT 1 FROM actions d
 				WHERE d.inbox_id = a.inbox_id AND d.key = a.after_key
 				  AND (d.state = 'failed' OR (d.state = 'done' AND d.last_error LIKE '`+cancelledPrefix+`%')))
-			RETURNING a.kind, a.value`)
+			RETURNING a.inbox_id, a.kind, a.value`)
 		if err != nil {
 			return err
 		}
@@ -165,6 +168,9 @@ func (s *Store) cancelOrphanLevel(ctx context.Context) (int64, error) {
 		}
 		n = int64(len(cancelled))
 		for _, u := range cancelled {
+			if err := orphanNote(ctx, tx, u); err != nil {
+				return err
+			}
 			if err := failUncreated(ctx, tx, u.Kind, u.Value, orphanFailure); err != nil {
 				return err
 			}
@@ -174,10 +180,12 @@ func (s *Store) cancelOrphanLevel(ctx context.Context) (int64, error) {
 	return n, err
 }
 
-// ActionFailed dead-letters the action; an agent subtask it was to
-// create is failed with reason (failUncreated).
+// ActionFailed dead-letters the action; a create-task's command is noted
+// NoteFailed and reason, and the agent subtask it was to create is failed
+// with reason (failUncreated), in the same transaction.
 func (s *Store) ActionFailed(ctx context.Context, l Lease, reason string) error {
-	return s.finishUnmade(ctx, reason, `UPDATE actions SET state = 'failed', finished_at = now(), last_error = $3, `+
-		releaseLease+` WHERE id = $1 AND lease_token = $2::uuid AND state = 'running' RETURNING kind, value`,
+	return s.finishAction(ctx, actionEnd{note: NoteFailed + " " + reason, failure: reason},
+		`UPDATE actions SET state = 'failed', finished_at = now(), last_error = $3, `+releaseLease+
+			` WHERE id = $1 AND lease_token = $2::uuid AND state = 'running' RETURNING inbox_id, kind, value`,
 		l.ID, l.Token, reason)
 }

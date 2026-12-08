@@ -142,15 +142,16 @@ type ComplexityRoot struct {
 	}
 
 	Query struct {
-		Board          func(childComplexity int, project *string) int
-		CommandOutcome func(childComplexity int, id ID, key string) int
-		Inbox          func(childComplexity int) int
-		NewTaskOptions func(childComplexity int) int
-		ParseQuickAdd  func(childComplexity int, line string, project *string) int
-		Projects       func(childComplexity int) int
-		RunEvents      func(childComplexity int, taskUID string, after *ID, limit *int) int
-		Task           func(childComplexity int, id ID) int
-		TaskGraph      func(childComplexity int, id ID) int
+		Board             func(childComplexity int, project *string) int
+		CommandOutcome    func(childComplexity int, id ID, key string) int
+		CreateTaskOutcome func(childComplexity int, project string, key string) int
+		Inbox             func(childComplexity int) int
+		NewTaskOptions    func(childComplexity int) int
+		ParseQuickAdd     func(childComplexity int, line string, project *string) int
+		Projects          func(childComplexity int) int
+		RunEvents         func(childComplexity int, taskUID string, after *ID, limit *int) int
+		Task              func(childComplexity int, id ID) int
+		TaskGraph         func(childComplexity int, id ID) int
 	}
 
 	QuickAdd struct {
@@ -377,6 +378,7 @@ type QueryResolver interface {
 	NewTaskOptions(ctx context.Context) ([]NewTaskProject, error)
 	ParseQuickAdd(ctx context.Context, line string, project *string) (*QuickAdd, error)
 	CommandOutcome(ctx context.Context, id ID, key string) (*CommandOutcome, error)
+	CreateTaskOutcome(ctx context.Context, project string, key string) (*CommandOutcome, error)
 }
 type TaskResolver interface {
 	Relations(ctx context.Context, obj *Task) (*Relations, error)
@@ -842,6 +844,17 @@ func (e *executableSchema) Complexity(ctx context.Context, typeName, field strin
 		}
 
 		return e.ComplexityRoot.Query.CommandOutcome(childComplexity, args["id"].(ID), args["key"].(string)), true
+	case "Query.createTaskOutcome":
+		if e.ComplexityRoot.Query.CreateTaskOutcome == nil {
+			break
+		}
+
+		args, err := ec.field_Query_createTaskOutcome_args(ctx, rawArgs)
+		if err != nil {
+			return 0, false
+		}
+
+		return e.ComplexityRoot.Query.CreateTaskOutcome(childComplexity, args["project"].(string), args["key"].(string)), true
 	case "Query.inbox":
 		if e.ComplexityRoot.Query.Inbox == nil {
 			break
@@ -2938,6 +2951,28 @@ func (ec *executionContext) field_Query_commandOutcome_args(ctx context.Context,
 		return nil, err
 	}
 	args["id"] = arg0
+	arg1, err := graphql.ProcessArgField(ctx, rawArgs, "key",
+		func(ctx context.Context, v any) (string, error) {
+			return ec.unmarshalNString2string(ctx, v)
+		})
+	if err != nil {
+		return nil, err
+	}
+	args["key"] = arg1
+	return args, nil
+}
+
+func (ec *executionContext) field_Query_createTaskOutcome_args(ctx context.Context, rawArgs map[string]any) (map[string]any, error) {
+	var err error
+	args := map[string]any{}
+	arg0, err := graphql.ProcessArgField(ctx, rawArgs, "project",
+		func(ctx context.Context, v any) (string, error) {
+			return ec.unmarshalNString2string(ctx, v)
+		})
+	if err != nil {
+		return nil, err
+	}
+	args["project"] = arg0
 	arg1, err := graphql.ProcessArgField(ctx, rawArgs, "key",
 		func(ctx context.Context, v any) (string, error) {
 			return ec.unmarshalNString2string(ctx, v)
@@ -5118,6 +5153,50 @@ func (ec *executionContext) fieldContext_Query_commandOutcome(ctx context.Contex
 	}()
 	ctx = graphql.WithFieldContext(ctx, fc)
 	if fc.Args, err = ec.field_Query_commandOutcome_args(ctx, field.ArgumentMap(ec.Variables)); err != nil {
+		ec.Error(ctx, err)
+		return fc, err
+	}
+	return fc, nil
+}
+
+func (ec *executionContext) _Query_createTaskOutcome(ctx context.Context, field graphql.CollectedField) (ret graphql.Marshaler) {
+	return graphql.ResolveField(
+		ctx,
+		ec.OperationContext,
+		field,
+		func(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
+			return ec.fieldContext_Query_createTaskOutcome(ctx, field)
+		},
+		func(ctx context.Context) (any, error) {
+			fc := graphql.GetFieldContext(ctx)
+			return ec.Resolvers.Query().CreateTaskOutcome(ctx, fc.Args["project"].(string), fc.Args["key"].(string))
+		},
+		nil,
+		func(ctx context.Context, selections ast.SelectionSet, v *CommandOutcome) graphql.Marshaler {
+			return ec.marshalNCommandOutcome2ᚖgithubᚗcomᚋsperanoᚋgordonᚋinternalᚋgraphᚐCommandOutcome(ctx, selections, v)
+		},
+		true,
+		true,
+	)
+}
+func (ec *executionContext) fieldContext_Query_createTaskOutcome(ctx context.Context, field graphql.CollectedField) (fc *graphql.FieldContext, err error) {
+	fc = &graphql.FieldContext{
+		Object:     "Query",
+		Field:      field,
+		IsMethod:   true,
+		IsResolver: true,
+		Child: func(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
+			return ec.childFields_CommandOutcome(ctx, field)
+		},
+	}
+	defer func() {
+		if r := recover(); r != nil {
+			err = ec.Recover(ctx, r)
+			ec.Error(ctx, err)
+		}
+	}()
+	ctx = graphql.WithFieldContext(ctx, fc)
+	if fc.Args, err = ec.field_Query_createTaskOutcome_args(ctx, field.ArgumentMap(ec.Variables)); err != nil {
 		ec.Error(ctx, err)
 		return fc, err
 	}
@@ -10626,6 +10705,12 @@ func (ec *executionContext) _Query(ctx context.Context, sel ast.SelectionSet) gr
 				true, true,
 				func(ctx context.Context) graphql.Marshaler {
 					return ec._Query_commandOutcome(ctx, field)
+				})
+		case "createTaskOutcome":
+			out.ResolveRootConcurrently(innerCtx, ec.OperationContext, i,
+				true, true,
+				func(ctx context.Context) graphql.Marshaler {
+					return ec._Query_createTaskOutcome(ctx, field)
 				})
 		case "__type":
 			out.Values[i] = ec.OperationContext.RootResolverMiddleware(innerCtx, func(ctx context.Context) (res graphql.Marshaler) {

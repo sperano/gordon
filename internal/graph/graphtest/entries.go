@@ -42,3 +42,14 @@ func (s *Store) EntriesByKey(_ context.Context, keys []string) ([]store.Transcri
 	slices.SortFunc(out, func(a, b store.TranscriptRecord) int { return cmp.Compare(a.ID, b.ID) })
 	return out, nil
 }
+
+// CommandStatus implements graph.Store.
+func (s *Store) CommandStatus(_ context.Context, deliveryKey string) (store.CommandStatus, bool, error) {
+	s.Lock()
+	defer s.Unlock()
+	if err := s.read("CommandStatus"); err != nil {
+		return store.CommandStatus{}, false, err
+	}
+	st, ok := s.Statuses[deliveryKey]
+	return st, ok, nil
+}

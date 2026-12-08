@@ -116,6 +116,11 @@ func (r *queryResolver) CommandOutcome(ctx context.Context, id ID, key string) (
 	return r.commandOutcome(ctx, id, key)
 }
 
+// CreateTaskOutcome is the resolver for the createTaskOutcome field.
+func (r *queryResolver) CreateTaskOutcome(ctx context.Context, project string, key string) (*CommandOutcome, error) {
+	return r.createTaskOutcome(ctx, project, key)
+}
+
 // Relations is the resolver for the relations field.
 func (r *taskResolver) Relations(ctx context.Context, obj *Task) (*Relations, error) {
 	return r.relations(ctx, int64(obj.ID))

@@ -56,6 +56,7 @@ describe('a graph change', () => {
 		expect(graphChangeState({ state: 'failed' }, { state: 'waiting' }, add, EDGES)).toBe('failed');
 		expect(graphChangeState({ state: 'stored' }, { state: 'waiting' }, add, EDGES)).toBe('deciding');
 		expect(graphChangeState({ state: 'stored' }, { state: 'refused', unchanged: false, reason: 'relation-cycle' }, add, EDGES)).toBe('refused');
+		expect(graphChangeState({ state: 'stored' }, { state: 'failed', reason: 'dead-lettered' }, add, EDGES)).toBe('refused');
 		expect(graphChangeState({ state: 'stored' }, recorded, add, EDGES)).toBe('accepted');
 		expect(graphChangeState({ state: 'stored' }, recorded, add, drawn)).toBe('shown');
 		expect(graphChangeState({ state: 'stored' }, recorded, { ...add, remove: true }, drawn)).toBe('accepted');

@@ -23,8 +23,13 @@ export interface Sent {
 	data?: unknown;
 }
 
-/** An item with what the transcript says of it. */
-export type Tracked = Sent & { outcome: Outcome };
+/** An item with what the transcript says of it (inThread), else what its stored row was read to say. */
+export type Tracked = Sent & { outcome: Outcome; inThread: boolean };
+
+/** How often the thread page asks what became of a command the transcript holds nothing of yet:
+ * the stream brings an entry sooner, but a command with no entry (dead-lettered, or on a task
+ * no configured project holds) is answered only by its stored row. */
+export const STORED_OUTCOME_POLL_MS = 5_000;
 
 function message(e: unknown): string {
 	return e instanceof Error ? e.message : String(e);
@@ -32,6 +37,8 @@ function message(e: unknown): string {
 
 export class Outbox {
 	items: Sent[] = $state.raw([]);
+	/** What each item's stored row was read to say, by key: used while the transcript holds nothing of it. */
+	private read: Record<string, Outcome> = $state.raw({});
 	private readonly newKey: () => string;
 
 	constructor(newKey: () => string) {
@@ -59,6 +66,24 @@ export class Outbox {
 	/** Forgets an item: a failed one given up, or a result read. */
 	dismiss(key: string): void {
 		this.items = this.items.filter((i) => i.key !== key);
+		if (key in this.read) {
+			const { [key]: _, ...rest } = this.read;
+			this.read = rest;
+		}
+	}
+
+	/** Records what the item's stored row says (commandOutcome): it stands until the transcript says otherwise. */
+	settle(key: string, outcome: Outcome): void {
+		if (outcome.state !== 'waiting' && this.items.some((i) => i.key === key)) {
+			this.read = { ...this.read, [key]: outcome };
+		}
+	}
+
+	/** The keys of the stored items neither the transcript nor their row has decided. */
+	undecided(vikunjaId: number, entries: Entry[]): string[] {
+		return this.tracked(vikunjaId, entries)
+			.filter((i) => i.state === 'stored' && i.outcome.state === 'waiting')
+			.map((i) => i.key);
 	}
 
 	/** Whether the slot has an item still on its way or waiting for the worker. */
@@ -68,9 +93,13 @@ export class Outbox {
 		);
 	}
 
-	/** Each item with its outcome in the transcript. */
+	/** Each item with its outcome in the transcript, else the one its stored row was read to say. */
 	tracked(vikunjaId: number, entries: Entry[]): Tracked[] {
-		return this.items.map((i) => ({ ...i, outcome: outcomeOf(commandKey(vikunjaId, i.key), entries) }));
+		return this.items.map((i) => {
+			const outcome = outcomeOf(commandKey(vikunjaId, i.key), entries);
+			const inThread = outcome.state !== 'waiting';
+			return { ...i, outcome: inThread ? outcome : (this.read[i.key] ?? outcome), inThread };
+		});
 	}
 
 	private async run(item: Sent): Promise<void> {
@@ -85,4 +114,26 @@ export class Outbox {
 	private replace(item: Sent): void {
 		this.items = this.items.map((i) => (i.key === item.key ? item : i));
 	}
+}
+
+/**
+ * Asks read what became of each of keys every pollMs, while the page is
+ * visible, and settles box with each decided answer; a failed read is
+ * asked again at the next tick. Returns what stops it.
+ */
+export function pollStored(box: Outbox, keys: string[], read: (key: string) => Promise<Outcome>, pollMs: number): () => void {
+	const timer = setInterval(() => {
+		if (document.visibilityState === 'hidden') {
+			return;
+		}
+		for (const key of keys) {
+			read(key).then(
+				(o) => box.settle(key, o),
+				() => {
+					// Asked again at the next tick.
+				}
+			);
+		}
+	}, pollMs);
+	return () => clearInterval(timer);
 }

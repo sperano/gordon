@@ -1,7 +1,9 @@
 import { describe, expect, it } from 'vitest';
 import type { Fetch } from './api';
 import {
+	CREATE_OUTCOME_QUERY,
 	createdMessage,
+	createOutcome,
 	createTask,
 	createVariables,
 	draftOf,
@@ -89,6 +91,12 @@ describe('the API calls', () => {
 		expect(await createTask(fetchFn, DRAFT, 'k', false)).toEqual({ project: 'gordon', command: 'create-task', duplicate: true });
 		expect(bodies[0].query).toContain('createTask(project: $project, key: $key, title: $title');
 		expect(bodies[0].variables).toEqual(createVariables(DRAFT, 'k', false));
+	});
+
+	it('asks what became of a stored task, by project and key', async () => {
+		const { fetchFn, bodies } = answering({ createTaskOutcome: { state: 'REFUSED', unchanged: false, reason: 'unknown-agent' } });
+		expect(await createOutcome(fetchFn, 'gordon', 'k')).toEqual({ state: 'refused', unchanged: false, reason: 'unknown-agent' });
+		expect(bodies[0]).toEqual({ query: CREATE_OUTCOME_QUERY, variables: { project: 'gordon', key: 'k' } });
 	});
 
 	it('asks the API to parse a line, with the page\'s project', async () => {

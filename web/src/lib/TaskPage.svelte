@@ -19,6 +19,7 @@
 	import TaskTabs from './TaskTabs.svelte';
 	import ThreadEntry from './ThreadEntry.svelte';
 	import {
+		doHint,
 		progressOf,
 		rowCommands,
 		sentThroughGordon,
@@ -45,7 +46,7 @@
 		type RelationChange,
 		type RelationsApi
 	} from './relations';
-	import { Outbox } from './outbox.svelte';
+	import { Outbox, pollStored, STORED_OUTCOME_POLL_MS } from './outbox.svelte';
 	import { openTaskStream, type OpenSource, type StreamStatus } from './taskstream';
 	import { placeRuns, type Entry, type RunEventPage, type Thread, type ThreadSide } from './thread';
 	import { ThreadState, type Defer } from './threadstate.svelte';
@@ -72,6 +73,8 @@
 		tasks?: NewTaskApi;
 		/** How often the page reads its surroundings again while a relation it sent is not shown. */
 		relationPollMs?: number;
+		/** How often it asks what became of a command the transcript holds nothing of yet. */
+		outcomePollMs?: number;
 	}
 
 	let {
@@ -85,7 +88,8 @@
 		newKey = () => crypto.randomUUID(),
 		relations,
 		tasks,
-		relationPollMs = RELATION_POLL_MS
+		relationPollMs = RELATION_POLL_MS,
+		outcomePollMs = STORED_OUTCOME_POLL_MS
 	}: Props = $props();
 
 	/** The outbox slot of the reply box's messages; a command's is its name. */
@@ -111,7 +115,10 @@
 
 	const tracked = $derived(page ? outbox.tracked(page.task.vikunjaId, page.entries) : []);
 	// A message leaves the box's list once the transcript holds it: the thread shows it from there.
-	const pendingMessages = $derived(tracked.filter((i) => i.slot === MESSAGE_SLOT && i.outcome.state === 'waiting'));
+	const pendingMessages = $derived(tracked.filter((i) => i.slot === MESSAGE_SLOT && !i.inThread));
+	/** The stored commands nothing has decided yet, as a string: the poll restarts only when they change. */
+	const undecidedKeys = $derived(page ? outbox.undecided(page.task.vikunjaId, page.entries).join('\n') : '');
+	const doHintText = $derived(page ? doHint(page.task.status, page.task.mode, page.side.pullRequests) : undefined);
 	const sentCommands = $derived(tracked.filter((i) => i.slot !== MESSAGE_SLOT && !i.slot.startsWith(RELATION_SLOT)));
 	/** The relation changes sent, each with how far it got; one the page shows is done. */
 	const relationChanges = $derived.by(() => {
@@ -185,6 +192,17 @@
 	function relationIssue(kind: EditKind, task: RelationTask): string | undefined {
 		return page ? relationProblem(id, page.side.relations, kind, task.id) : undefined;
 	}
+
+	// Asks what became of each stored command the transcript holds nothing
+	// of yet: one with no entry (dead-lettered, or on a task no configured
+	// project holds) is answered only by its stored row.
+	$effect(() => {
+		const api = commands;
+		if (!api || undecidedKeys === '') {
+			return;
+		}
+		return pollStored(outbox, undecidedKeys.split('\n'), (key) => api.outcome(id, key), outcomePollMs);
+	});
 
 	// A change the page now shows is done: its line goes.
 	$effect(() => {
@@ -388,6 +406,7 @@
 					project={page.task.project}
 					modes={page.side.messageModes}
 					pending={pendingMessages}
+					doHint={doHintText}
 					onsend={(mode, text) => sendMessage(api, mode, text)}
 					onretry={(key) => void outbox.retry(key)}
 					ondiscard={(key) => outbox.dismiss(key)}

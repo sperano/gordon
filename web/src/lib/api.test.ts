@@ -1,5 +1,5 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
-import { ApiError, graphql, GRAPHQL_PATH, READ_TIMEOUT_MS, TIMEOUT_MESSAGE, type Fetch } from './api';
+import { ApiError, graphql, GRAPHQL_PATH, READ_TIMEOUT_MS, refusedForSure, TIMEOUT_MESSAGE, type Fetch } from './api';
 
 function answering(status: number, body: string): { fetchFn: Fetch; calls: [string, RequestInit][] } {
 	const calls: [string, RequestInit][] = [];
@@ -36,6 +36,17 @@ describe('graphql', () => {
 	it('joins the GraphQL errors', async () => {
 		const { fetchFn } = answering(200, '{"errors":[{"message":"database unavailable"},{"message":"bad id"}],"data":null}');
 		expect((await failure(graphql(fetchFn, 'q'))).message).toBe('database unavailable; bad id');
+	});
+
+	it('marks a GraphQL refusal as certain, and a database failure or no answer as not', async () => {
+		const refused = await failure(graphql(answering(200, '{"errors":[{"message":"bad command: x"}],"data":null}').fetchFn, 'q'));
+		expect([refused.refused, refusedForSure(refused)]).toEqual([true, true]);
+		const database = await failure(
+			graphql(answering(200, '{"errors":[{"message":"bad id"},{"message":"database unavailable"}],"data":null}').fetchFn, 'q')
+		);
+		expect(refusedForSure(database)).toBe(false);
+		expect(refusedForSure(await failure(graphql(answering(503, '{"error":"API not configured"}').fetchFn, 'q')))).toBe(false);
+		expect(refusedForSure(new Error('bad command: x'))).toBe(false);
 	});
 
 	it("reports the API's error body on an HTTP error", async () => {
