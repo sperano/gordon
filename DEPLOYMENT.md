@@ -11,7 +11,7 @@ first argument. Nothing here is deployed by this repository.
 | `gordon migrate` | Job or init container, before each rollout | schema owner (DDL) | owner URL | none |
 | `gordon receiver` | Deployment behind the webhook ingress | receiver: `INSERT` on `inbox`, `SELECT (id, delivery_key)` on `inbox`, `SELECT` on `schema_migrations` and `schema_migrations_v2`, `SELECT` and `UPDATE` of a project's defaults and `updated_by` (never `project` or `created_at`) on `project_settings`, `SELECT` of `id`, `vikunja_id` and the status fields (`project`, `title`, `status`, `mode`, `agent`, `effort`, `flag_local`, `flag_manual_steps`) on `tasks` (the `/v2/` transcript, status and commands) and `SELECT` on `transcript_entries` (the `/v2/` transcript); a `/v2/` command is an `inbox` row of source `command` | receiver URL, webhook keys, the routing file (the `/v2/` owner and settings checks) | none (no ServiceAccount token: `automountServiceAccountToken: false`) |
 | `gordon worker` | Deployment, no ingress (the agent MCP listener, when on, is reached in-cluster) | worker: `SELECT, INSERT` on `decisions`, `requests`, `runs`, `actions`, `run_completions`, `doing_entries`, `tasks`, `task_relations`, `project_settings` (the seed; never updated), `task_pull_requests` and `transcript_entries` (never updated: the transcript triggers on `runs`, `tasks` and `task_relations` insert as the worker too), `notice_posts`, `pull_request_files` (an agent pull request's state and changed files; every column but its key updated), and `UPDATE` of their mutable columns only (a request's outcome and `executed`, a run's state, rerun fields, built Task and observed Task (`task_exists`, `task_uid`, `phase`, `observed_at`), an action's queue columns, a task's Doing state (`entry`, `in_doing`, `updated_at`), a task row's fields (never `id`, `vikunja_id` or `created_at`), a notice record's comment and attempt (never its `key` or `target`); nothing on `decisions` and `run_completions`; `internal/store/grants.go` lists the exact columns); on `inbox` `SELECT`, `UPDATE` of its queue columns and `body`, and `INSERT` of its own synthetic deliveries (requeues, the GitHub reconciliations, its own start commands and agent commands: `source, delivery_key, request_key, kind, scope, headers, body`, never `body_digest`; and the agent commands its MCP server accepts; a row policy refuses any row but `source` `vikunja`, `github` or `command` with the `X-Gordon-Synthetic` header, or `command` with the `X-Gordon-Agent-Command` header); `SELECT, INSERT, DELETE` on `run_streams`, `run_attempts` and `run_events` (the run events: "Run events") with `UPDATE` of a stream's position, state, counts and lease and of an attempt's `body` only (never a stream's `task_uid`, `run_name`, `vikunja_id` or `created_at`, nor an event); `SELECT, INSERT, DELETE` on `agent_sessions` with `UPDATE` of a session's file (`session_id`, `body`, `bytes`, `sha256`, `updated_at`) only (never its `task_uid`, `vikunja_id`, `run_name` or `created_at`; "Agent session store"); `DELETE` on `task_relations` (a relation removed in Vikunja) and `post_merge_steps` (declared steps a new declaration replaces) only, no DDL; a role distinct from the receiver's (`migrate` refuses one role for both) | worker URL, Vikunja read and write tokens, the GitHub App's keys, the ntfy token, the MCP signing key | `get`, `list`, `create` and `delete` (drag-cancel, superseded reviews) on `kelos.dev` `tasks` in `kelos-agents`; once a project has an `ask_session` (see "Ask lane"), also `get` and `patch` on `kelos.dev` `sessions` and `get` and `create` on `pods/exec` there; with `GORDON_RUN_EVENTS=on` (see "Run events"), also `get` on `batch` `jobs`, `get` and `list` on `pods` and `get` on `pods/log` there; nothing else (no Secrets, no other pod access) |
-| `gordon web` | Deployment behind the owner's ingress and its forward auth (the API answers only the owner the forward auth names; see "Web API") | web (only with `GORDON_DATABASE_URL_FILE`): `SELECT` on `schema_migrations` and `schema_migrations_v2`, `tasks`, `task_relations`, `task_pull_requests`, `pull_request_files`, `transcript_entries`, `project_settings` (a new task's defaults and the slots; never written), `run_streams`, `run_attempts` and `run_events`, and `SELECT` of `name`, `family`, `project`, `identity`, `state`, `phase`, `generation`, `created_at` and `updated_at` on `runs`; `INSERT` of `source`, `delivery_key`, `request_key`, `kind`, `scope`, `headers` and `body` on `inbox` and `SELECT` of its `id`, a row policy admitting only the web app's commands, the owner's commands and `create-task`, never an agent's (see "Web API"); nothing else (no stored body, no other write); a role distinct from the receiver's and the worker's | its database URL, when the API is on | none (`automountServiceAccountToken: false`) |
+| `gordon web` | Deployment behind the owner's ingress and its forward auth (the API answers only the owner the forward auth names; see "Web API") | web (only with `GORDON_DATABASE_URL_FILE`): `SELECT` on `schema_migrations` and `schema_migrations_v2`, `tasks`, `task_relations`, `task_pull_requests`, `pull_request_files`, `transcript_entries`, `project_settings` (a new task's defaults and the slots; never written), `run_streams`, `run_attempts` and `run_events`, and `SELECT` of `name`, `family`, `project`, `identity`, `state`, `phase`, `generation`, `created_at` and `updated_at` on `runs`; `INSERT` of `source`, `delivery_key`, `request_key`, `kind`, `scope`, `headers` and `body` on `inbox` and `SELECT` of its `id`, `delivery_key`, `state` and `last_error` (how far a command it stored got: `commandOutcome`, `createTaskOutcome`; never its body or headers), a row policy admitting only the web app's commands, the owner's commands and `create-task`, never an agent's (see "Web API"); nothing else (no stored body, no other write); a role distinct from the receiver's and the worker's | its database URL, when the API is on | none (`automountServiceAccountToken: false`) |
 
 `gordon migrate` grants the receiver, worker and web roles (`GORDON_RECEIVER_ROLE`,
 `GORDON_WORKER_ROLE`, `GORDON_WEB_ROLE`) at every run, revoking first every right a role holds on Gordon's tables, so a role moved
@@ -216,6 +216,17 @@ check and the create it admits hold a Postgres advisory lock. A held branch (an 
 Workspace and `spec.branch`) keeps the submission in the outbox instead of
 a `Waiting` Task in Kelos. The database must be UTF-8 (built Tasks are
 `jsonb` with non-ASCII text).
+
+> **Deployment order.** Deploy this version first, then add the
+> `{{if .message}}` guards below to the three follow-up families' templates
+> in the dispatch configuration, right after it is rolled out, not before.
+> Until the guards are in, this version builds every comment's follow-up
+> but refuses every `do` (`task-spec-task-template-invalid`: an unguarded
+> `.comment` is unset for a message). Before this version, a guarded
+> template is no better: the previous version provides no `.message`, and
+> a missing variable refuses the run when its template is executed (the
+> configuration still loads: startup only parses templates), so every
+> follow-up, comments' included, would be refused `task-spec-task-template-invalid`.
 
 A follow-up answers either a Vikunja comment or a message sent through
 Gordon (a `do` command, see "Task commands"), and its template data says
@@ -1208,8 +1219,24 @@ server do not change.
   transcript says of the command a mutation stored under `key`:
   `WAITING` before the worker decided it, `RECORDED`, or `REFUSED` with
   the decision's `reason` and `unchanged` for a task already as asked;
-  the graph page, which follows no event stream, asks it after each
-  relation it sends) and `projects`. Ids are Gordon's, as strings; `vikunjaId` is the
+  for a command the transcript holds nothing of (on a task no configured
+  project holds, or dead-lettered), its inbox row answers: `REFUSED`
+  with the verdict the decision noted on it, `FAILED` with the
+  dead-letter's reason, `RECORDED` once decided; the graph page, which
+  follows no event stream, asks it after each relation it sends, and the
+  thread page for each command the stream has not answered),
+  `createTaskOutcome(project, key)` (what the `createTask` stored in
+  `project` under `key` became, from its inbox row: `WAITING` until its
+  task is created, then `RECORDED`, or `REFUSED` with the decision's
+  reason, or `FAILED` when the command or its `create-task` action was
+  dead-lettered; the new-task form and the quick-add line ask it until
+  the task is created or said not to be) and `projects`. The worker notes
+  a command's outcome on its inbox row's `last_error` once done: the
+  verdict of an owner command that did nothing (`refused <reason>`,
+  `unchanged <reason>`), and a `create-task` action's `created` or
+  `failed <why>`; `gordon migrate` of this version must have run for the
+  web role to read it (until then both reads answer `database
+  unavailable`, which the pages ask again). Ids are Gordon's, as strings; `vikunjaId` is the
   Vikunja id. An unknown task is `null`. A database failure answers the
   error `database unavailable` (logged with its cause, which the answer
   never carries); a bad id or limit, an empty `board` project (`null`
