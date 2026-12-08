@@ -565,6 +565,12 @@ func TestGrantWorkerSyncsTasks(t *testing.T) {
 	if n := count(t, dbURL, `SELECT count(*) FROM tasks WHERE (vikunja_id, status) IN ((7, 'running'), (2, 'waiting_on_you'))`); n != 2 {
 		t.Fatalf("%d rows changed by the worker's status writes, want 2", n)
 	}
+	if err := ws.SetFixSuggestions(ctx, 2, false); err != nil {
+		t.Fatalf("worker SetFixSuggestions: %v", err)
+	}
+	if n := count(t, dbURL, `SELECT count(*) FROM tasks WHERE vikunja_id = 2 AND NOT flag_fix_suggestions`); n != 1 {
+		t.Fatalf("%d rows with the flag cleared by the worker, want 1", n)
+	}
 	conn, err := pgx.Connect(ctx, storetest.WithUser(t, dbURL, worker, rolePassword))
 	if err != nil {
 		t.Fatal(err)
