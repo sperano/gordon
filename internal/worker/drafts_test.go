@@ -9,6 +9,7 @@ import (
 	"github.com/sperano/gordon/internal/event"
 	"github.com/sperano/gordon/internal/profile"
 	"github.com/sperano/gordon/internal/replay"
+	"github.com/sperano/gordon/internal/route"
 	"github.com/sperano/gordon/internal/store"
 )
 
@@ -24,11 +25,13 @@ func (f *fakeDraftRecords) ObserveDraft(_ context.Context, o store.DraftObservat
 }
 
 // TestPullRequestReadObservesItsDraft: each fresh pull request read
-// reaches the draft records: open or not, draft or not, and a clear
-// cut-off the margin before the read.
+// reaches the draft records: open or not, draft or not, the retired
+// follow-up label on a draft only, and a clear cut-off the margin before
+// the read.
 func TestPullRequestReadObservesItsDraft(t *testing.T) {
 	cfg := profile.Defaults()
 	now := time.Date(2026, 12, 7, 12, 0, 0, 0, time.UTC)
+	labelled := []string{route.RetiredFollowUpLabel}
 	cases := []struct {
 		name string
 		pr   event.PullRequest
@@ -37,8 +40,12 @@ func TestPullRequestReadObservesItsDraft(t *testing.T) {
 		{"ready", event.PullRequest{State: event.PullRequestOpen}, store.DraftObservation{Open: true}},
 		{"owner's draft", event.PullRequest{State: event.PullRequestOpen, Draft: true},
 			store.DraftObservation{Open: true, Draft: true}},
-		{"merged", event.PullRequest{State: "closed", Merged: true, Draft: true},
-			store.DraftObservation{Draft: true}},
+		{"retired label on a draft", event.PullRequest{State: event.PullRequestOpen, Draft: true, Labels: labelled},
+			store.DraftObservation{Open: true, Draft: true, Retired: true}},
+		{"retired label on a ready pull request", event.PullRequest{State: event.PullRequestOpen, Labels: labelled},
+			store.DraftObservation{Open: true}},
+		{"merged", event.PullRequest{State: "closed", Merged: true, Draft: true, Labels: labelled},
+			store.DraftObservation{Draft: true, Retired: true}},
 		{"closed", event.PullRequest{State: "closed"}, store.DraftObservation{}},
 	}
 	for _, c := range cases {

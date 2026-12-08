@@ -18,6 +18,9 @@ type DraftObservation struct {
 	// Open is a pull request neither merged nor closed; Draft is GitHub's
 	// draft flag.
 	Open, Draft bool
+	// Retired is a draft still carrying the retired follow-up label: the
+	// previous release drafted it.
+	Retired bool
 	// ClearBefore is the newest record a ready pull request clears: the
 	// read's start, less a margin, so a read racing a conversion leaves
 	// that conversion's record.
@@ -55,7 +58,8 @@ func (s *Store) ClearDrafted(ctx context.Context, repository string, number int,
 
 // ObserveDraft applies a fresh read to the pull request's draft record:
 // merged or closed, the record goes; ready, a record older than
-// o.ClearBefore goes (the owner marked it ready by hand).
+// o.ClearBefore goes (the owner marked it ready by hand); a draft still
+// carrying the retired follow-up label gets one if it has none.
 func (s *Store) ObserveDraft(ctx context.Context, o DraftObservation) error {
 	var err error
 	switch {
@@ -65,6 +69,9 @@ func (s *Store) ObserveDraft(ctx context.Context, o DraftObservation) error {
 	case !o.Draft:
 		_, err = s.pool.Exec(ctx, `DELETE FROM pull_request_drafts
 			WHERE repository = $1 AND number = $2 AND drafted_at < $3`, o.Repository, o.Number, o.ClearBefore)
+	case o.Retired:
+		_, err = s.pool.Exec(ctx, `INSERT INTO pull_request_drafts (repository, number) VALUES ($1, $2)
+			ON CONFLICT (repository, number) DO NOTHING`, o.Repository, o.Number)
 	}
 	return err
 }

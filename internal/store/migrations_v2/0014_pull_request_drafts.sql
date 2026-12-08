@@ -9,8 +9,10 @@
 -- still recorded. A fresh read of the pull request deletes the row once
 -- it finds it merged or closed, or ready (the owner marked it ready by
 -- hand) when the row is older than the read by a safety margin (a read
--- racing the conversion leaves it). Marking ready deletes the row it read
--- (by drafted_at), never a newer conversion's.
+-- racing the conversion leaves it); it adds one for a draft still
+-- carrying the retired kelos:follow-up label, which the previous release
+-- drafted. Marking ready deletes the row it read (by drafted_at), never a
+-- newer conversion's.
 CREATE TABLE pull_request_drafts (
     repository text        NOT NULL CHECK (repository <> ''),
     number     integer     NOT NULL CHECK (number > 0),

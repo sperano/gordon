@@ -58,8 +58,8 @@ func TestDraftRecordRenewAndClear(t *testing.T) {
 }
 
 // TestObserveDraft: a fresh read clears the record of a merged or closed
-// pull request, and of a ready one only past the margin; the owner's own
-// draft gets none.
+// pull request, of a ready one only past the margin, and records a draft
+// still carrying the retired label; the owner's own draft gets none.
 func TestObserveDraft(t *testing.T) {
 	s, _ := storetest.Open(t)
 	future, past := time.Now().Add(time.Hour), time.Now().Add(-time.Hour)
@@ -74,6 +74,8 @@ func TestObserveDraft(t *testing.T) {
 		{"ready, read racing the conversion", true, store.DraftObservation{Open: true, ClearBefore: past}, true},
 		{"Gordon's draft", true, store.DraftObservation{Open: true, Draft: true, ClearBefore: future}, true},
 		{"the owner's draft", false, store.DraftObservation{Open: true, Draft: true, ClearBefore: future}, false},
+		{"retired label", false, store.DraftObservation{Open: true, Draft: true, Retired: true, ClearBefore: future}, true},
+		{"retired label, recorded", true, store.DraftObservation{Open: true, Draft: true, Retired: true}, true},
 	}
 	for i, c := range cases {
 		t.Run(c.name, func(t *testing.T) {
@@ -151,7 +153,8 @@ func TestDraftGrants(t *testing.T) {
 	if err != nil || !ok {
 		t.Fatalf("worker Drafted = %v %v", ok, err)
 	}
-	if err := ws.ObserveDraft(ctx, store.DraftObservation{Repository: draftRepo, Number: 5}); err != nil {
+	if err := ws.ObserveDraft(ctx, store.DraftObservation{Repository: draftRepo, Number: 5, Open: true, Draft: true,
+		Retired: true}); err != nil {
 		t.Fatalf("worker ObserveDraft: %v", err)
 	}
 	if err := ws.ClearDrafted(ctx, draftRepo, 4, at); err != nil {

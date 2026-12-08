@@ -733,6 +733,12 @@ routing configuration's `policy` carries the round caps
   conversion, and its end finds no record); and an owner who marks the
   pull request ready and back to a draft within the margin keeps Gordon's
   record, so the next follow-up's success marks it ready.
+  A draft pull request that still carries the retired `kelos:follow-up`
+  label (the previous release drafted it and added the label) is taken as
+  Gordon's draft on its next fresh read: it gets a record, so its next
+  successful follow-up marks it ready. Gordon never adds nor removes the
+  label; once no open pull request carries it, the owner may delete the
+  label from the repositories.
 - **Fix suggestions**: a review bot's suggestions (its
   `suggestions_pattern`), not only its blocking findings, start a
   follow-up, and the readiness gate waits for it, only on a pull request
