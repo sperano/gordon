@@ -39,19 +39,36 @@ func StartKey(source string) string {
 	return event.SyntheticKeyPrefix + hex.EncodeToString(sum[:startKeyDigestBytes])
 }
 
+// SyntheticNewTask is the first message Gordon queues for a task it
+// created (a create-task sent at once): its start or its ask.
+const SyntheticNewTask = "new-task"
+
 // StartCommand is the synthetic delivery of Gordon's own start command
 // c, which the worker routes like any command; it fails on a command
 // Validate refuses.
 func StartCommand(c event.Command) (Delivery, error) {
+	return syntheticCommand(c, SyntheticStart)
+}
+
+// NewTaskCommand is the synthetic delivery of the first message c (a
+// start or an ask) of a task Gordon created, which the worker routes
+// like any command; it fails on a command Validate refuses.
+func NewTaskCommand(c event.Command) (Delivery, error) {
+	return syntheticCommand(c, SyntheticNewTask)
+}
+
+// syntheticCommand is the delivery of Gordon's own command c on a task,
+// marked synthetic of kind.
+func syntheticCommand(c event.Command, kind string) (Delivery, error) {
 	if err := c.Validate(); err != nil {
 		return Delivery{}, err
 	}
 	raw, err := json.Marshal(c)
 	if err != nil {
-		return Delivery{}, fmt.Errorf("start command: %w", err)
+		return Delivery{}, fmt.Errorf("%s command: %w", kind, err)
 	}
 	return Delivery{Source: event.SourceCommand, DeliveryKey: c.DeliveryKey(), RequestKey: c.DeliveryKey(),
-		Kind: event.CommandTask, Headers: map[string]string{SyntheticHeader: SyntheticStart}, Body: raw}, nil
+		Kind: event.CommandTask, Headers: map[string]string{SyntheticHeader: kind}, Body: raw}, nil
 }
 
 type synthTask struct {

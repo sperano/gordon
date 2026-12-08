@@ -29,6 +29,8 @@ type Store struct {
 	Usage     map[string][]store.AttemptUsage    // by Task UID, by attempt
 	Slots     map[string]store.SlotUse           // by project
 	PRFiles   map[int64][]string                 // open PRs' files, by Vikunja id
+	// Settings are the projects' settings, by project.
+	Settings map[string]store.ProjectSettings
 	// Commands are the web commands stored, in order (duplicates once).
 	Commands []event.Command
 	Err      error
@@ -363,4 +365,18 @@ func (s *Store) RunEvents(_ context.Context, uid string, after int64, limit int)
 		}
 	}
 	return out, nil
+}
+
+// ProjectSettings implements graph.Store.
+func (s *Store) ProjectSettings(_ context.Context, project string) (store.ProjectSettings, error) {
+	s.Lock()
+	defer s.Unlock()
+	if err := s.read("ProjectSettings"); err != nil {
+		return store.ProjectSettings{}, err
+	}
+	p, ok := s.Settings[project]
+	if !ok {
+		return store.ProjectSettings{}, store.ErrNoProjectSettings
+	}
+	return p, nil
 }

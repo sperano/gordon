@@ -1,0 +1,76 @@
+// Task creation for the tests: two projects' options, a parsed line and
+// an API whose calls are recorded.
+import { vi } from 'vitest';
+import type { Chip, CreateReceipt, Draft, NewTaskApi, NewTaskProject, QuickAdd, RelationTask } from './newtask';
+
+const AGENTS = [
+	{ name: 'claude-opus', efforts: ['low', 'medium', 'high', 'xhigh', 'max'] },
+	{ name: 'deepseek', efforts: [] },
+	{ name: 'gpt-sol', efforts: ['low', 'medium', 'high', 'xhigh'] }
+];
+
+/** gordon: gpt-sol at high, ask by default; wiki: claude-opus, no ask lane. */
+export const OPTIONS: NewTaskProject[] = [
+	{
+		project: 'gordon',
+		defaultAgent: 'gpt-sol',
+		defaultMode: 'ASK',
+		defaultEffort: 'high',
+		modes: ['ASK', 'DO', 'DISCUSS'],
+		agents: AGENTS
+	},
+	{ project: 'wiki', defaultAgent: 'claude-opus', defaultMode: 'DO', defaultEffort: null, modes: ['DO', 'DISCUSS'], agents: AGENTS }
+];
+
+export function chip(over: Partial<Chip> = {}): Chip {
+	return { kind: 'AGENT', start: 0, end: 0, text: '@gpt-sol', value: 'gpt-sol', detail: null, error: null, ...over };
+}
+
+/** A parse of line in gordon at its defaults, overridable. */
+export function parsed(line: string, over: Partial<QuickAdd> = {}): QuickAdd {
+	return {
+		line,
+		title: line,
+		project: 'gordon',
+		agent: 'gpt-sol',
+		mode: 'ASK',
+		effort: 'high',
+		local: false,
+		manualSteps: false,
+		relations: [],
+		chips: [],
+		problems: [],
+		ok: true,
+		...over
+	};
+}
+
+export const TASKS: RelationTask[] = [
+	{ id: '12', project: 'gordon', title: 'Add retry', status: 'RUNNING' },
+	{ id: '13', project: 'gordon', title: 'Retry the upload', status: 'BACKLOG' },
+	{ id: '20', project: 'wiki', title: 'Write the page', status: 'DONE' }
+];
+
+/** An API answering parse through parser and recording what it stores. */
+export function fakeApi(parser: (line: string, project: string | null) => QuickAdd = (line) => parsed(line)) {
+	const created: { draft: Draft; key: string; send: boolean }[] = [];
+	const api = {
+		options: vi.fn(async () => OPTIONS),
+		parse: vi.fn(async (line: string, project: string | null) => parser(line, project)),
+		create: vi.fn(async (draft: Draft, key: string, send: boolean): Promise<CreateReceipt> => {
+			created.push({ draft, key, send });
+			return { project: draft.project, command: 'create-task', duplicate: false };
+		}),
+		tasks: vi.fn(async () => TASKS),
+		task: vi.fn(async (id: string): Promise<RelationTask | null> =>
+			id === '99' ? { id: '99', project: 'gordon', title: 'An old one', status: 'DONE' } : null
+		)
+	} satisfies NewTaskApi;
+	return { api, created };
+}
+
+/** Keys k1, k2, ... in turn. */
+export function keys(): () => string {
+	let n = 0;
+	return () => `k${++n}`;
+}

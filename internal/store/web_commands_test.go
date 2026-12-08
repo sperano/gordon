@@ -18,7 +18,7 @@ func webCommand(name event.CommandName, key string) event.Command {
 // webCreate is the web app's create-task of key in project gordon.
 func webCreate(key string) event.Command {
 	return event.Command{Key: event.WebKeyPrefix + key, Name: event.CommandCreateTask, Project: "gordon",
-		NewTask: &event.CommandSubtask{Title: "T", Description: "d"}}
+		NewTask: &event.CommandNewTask{Title: "T", Description: "d"}}
 }
 
 func TestWebCommandRefusesWhatTheWebAppNeverSends(t *testing.T) {

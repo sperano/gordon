@@ -3,13 +3,17 @@
 	import CostPage from './lib/CostPage.svelte';
 	import HistoryPage from './lib/HistoryPage.svelte';
 	import InboxPage from './lib/InboxPage.svelte';
+	import NewTaskDialog from './lib/NewTaskDialog.svelte';
+	import NewTaskPanel from './lib/NewTaskPanel.svelte';
 	import ParentPage from './lib/ParentPage.svelte';
 	import TaskPage from './lib/TaskPage.svelte';
 	import ThemeToggle from './lib/ThemeToggle.svelte';
 	import type { Fetch } from './lib/api';
 	import { loadBoard, sendCommand } from './lib/board';
 	import { loadCost } from './lib/cost';
+	import { isShortcut } from './lib/dialog';
 	import { loadInbox, type Inbox } from './lib/inbox';
+	import { newTaskApi } from './lib/newtask';
 	import { loadParent } from './lib/parent';
 	import { routeOf } from './lib/route';
 	import type { OpenSource } from './lib/taskstream';
@@ -25,7 +29,7 @@
 		fetchFn?: Fetch;
 		/** Opens a task's event stream (an EventSource by default). */
 		openSource?: OpenSource;
-		/** A fresh idempotency key for each board drop. */
+		/** A fresh idempotency key for each board drop and each new task. */
 		newKey?: () => string;
 	}
 
@@ -46,12 +50,28 @@
 		history: 'History',
 		cost: 'Cost',
 		board: 'Board',
+		new: 'New task',
 		'not-found': 'Not found'
 	} as const;
 	const heading = $derived(
 		route.page === 'board' ? `${route.project ?? 'All projects'} / Board` : headings[route.page]
 	);
+
+	/** The key that opens the quick-add line from any page. */
+	const NEW_TASK_KEY = 'n';
+	const tasks = $derived(newTaskApi(fetchFn));
+	let adding = $state(false);
+
+	function keydown(e: KeyboardEvent) {
+		if (!adding && route.page !== 'new' && isShortcut(e, NEW_TASK_KEY)) {
+			e.preventDefault();
+			adding = true;
+		}
+	}
 </script>
+
+<svelte:window onkeydown={keydown} />
+
 
 <div class="shell">
 	<nav class="nav" aria-label="Gordon">
@@ -65,6 +85,11 @@
 			</li>
 			<li>
 				<a href="/board" aria-current={route.page === 'board' ? 'page' : undefined}>Board</a>
+			</li>
+			<li class="new">
+				<button type="button" class="primary" aria-keyshortcuts={NEW_TASK_KEY} onclick={() => (adding = true)}>
+					New task <kbd aria-hidden="true">{NEW_TASK_KEY}</kbd>
+				</button>
 			</li>
 		</ul>
 		<div class="nav-foot">
@@ -100,6 +125,10 @@
 					{newKey}
 					{now}
 				/>
+			{:else if route.page === 'new'}
+				<section class="surface new-task">
+					<NewTaskPanel api={tasks} start="form" {newKey} />
+				</section>
 			{:else}
 				<section class="surface">
 					<h2>Nothing here</h2>
@@ -109,6 +138,14 @@
 		</main>
 	</div>
 </div>
+{#if adding}
+	<NewTaskDialog
+		api={tasks}
+		project={route.page === 'board' ? route.project : null}
+		{newKey}
+		onclose={() => (adding = false)}
+	/>
+{/if}
 
 <style>
 	.shell {
@@ -147,8 +184,22 @@
 	.links a[aria-current='page'] {
 		background: var(--color-nav-current);
 	}
-	.links a:focus-visible {
+	.links a:focus-visible,
+	.new button:focus-visible {
 		outline-color: var(--color-nav-focus);
+	}
+	.new {
+		margin-top: var(--space-4);
+	}
+	.new button {
+		width: 100%;
+	}
+	.new kbd {
+		margin-left: var(--space-1);
+		font-weight: 400;
+	}
+	.new-task {
+		max-width: var(--page-narrow);
 	}
 	.name {
 		font-size: var(--font-size-xl);

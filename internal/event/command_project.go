@@ -3,6 +3,7 @@ package event
 import (
 	"fmt"
 	"regexp"
+	"slices"
 )
 
 // CommandProject is the kind of a command on a project rather than on
@@ -15,6 +16,52 @@ const CommandCreateTask CommandName = "create-task"
 
 // MaxProjectNameLength bounds a create-task's project name.
 const MaxProjectNameLength = 64
+
+// The modes a create-task may give its task. The label modes (ops,
+// aws-apply, ansible-apply) are missing on purpose: such a run starts
+// only on a task its owner created in Vikunja, never on one Gordon's
+// user created.
+const (
+	NewTaskAsk     = "ask"
+	NewTaskDo      = "do"
+	NewTaskDiscuss = "discuss"
+)
+
+// NewTaskModes are the modes a create-task may give its task.
+var NewTaskModes = []string{NewTaskAsk, NewTaskDo, NewTaskDiscuss}
+
+// MaxEffortLength bounds a create-task's effort; MaxNewTaskRelations the
+// relations it sets.
+const (
+	MaxEffortLength     = 32
+	MaxNewTaskRelations = 16
+)
+
+// effortName is what a create-task's effort may hold. The router still
+// checks the task's agent takes it.
+var effortName = regexp.MustCompile(`^[a-z0-9-]+$`)
+
+// CommandNewTask is a create-task's task: its title, its description's
+// Markdown and its typed fields. An empty Agent, Mode or Effort takes
+// the project's default.
+type CommandNewTask struct {
+	Title       string `json:"title"`
+	Description string `json:"description,omitempty"`
+	// Agent is the agent variant the task is assigned to.
+	Agent string `json:"agent,omitempty"`
+	// Mode is one of NewTaskModes.
+	Mode   string `json:"mode,omitempty"`
+	Effort string `json:"effort,omitempty"`
+	// Local and ManualSteps are the task's flags.
+	Local       bool `json:"local,omitempty"`
+	ManualSteps bool `json:"manual_steps,omitempty"`
+	// Relations relate the new task to existing ones (never Remove).
+	Relations []CommandRelation `json:"relations,omitempty"`
+	// Send sends the task its first message once it is created: in ask
+	// mode the description (the title without one) to the ask lane, in
+	// do or discuss mode a start, whose run reads the description.
+	Send bool `json:"send,omitempty"`
+}
 
 // projectName is what a create-task's project may hold: A-Z a-z 0-9 . _ -,
 // no space or slash, so it reads unambiguously in the delivery key. The
@@ -56,7 +103,38 @@ func (c Command) validCreateTask() error {
 	if err := checkText("title", c.NewTask.Title, MaxSubtaskTitle, true); err != nil {
 		return err
 	}
-	return checkText("description", c.NewTask.Description, MaxSubtaskDescText, false)
+	if err := checkText("description", c.NewTask.Description, MaxSubtaskDescText, false); err != nil {
+		return err
+	}
+	return c.NewTask.validFields()
+}
+
+// validFields checks a new task's typed fields' shape; the router checks
+// them against the configuration.
+func (n CommandNewTask) validFields() error {
+	switch {
+	case n.Agent != "" && (len(n.Agent) > MaxAgentLength || !agentName.MatchString(n.Agent)):
+		return fmt.Errorf("%w: agent must be 1 to %d characters of A-Z a-z 0-9 . _ -", ErrMalformed, MaxAgentLength)
+	case n.Mode != "" && !slices.Contains(NewTaskModes, n.Mode):
+		return fmt.Errorf("%w: mode %q: a new task takes one of %v", ErrMalformed, n.Mode, NewTaskModes)
+	case n.Effort != "" && (len(n.Effort) > MaxEffortLength || !effortName.MatchString(n.Effort)):
+		return fmt.Errorf("%w: effort must be 1 to %d characters of a-z 0-9 -", ErrMalformed, MaxEffortLength)
+	case len(n.Relations) > MaxNewTaskRelations:
+		return fmt.Errorf("%w: a new task takes at most %d relations", ErrMalformed, MaxNewTaskRelations)
+	}
+	for i, r := range n.Relations {
+		switch {
+		case r.Kind.VikunjaKind() == "":
+			return fmt.Errorf("%w: unknown relation kind %q", ErrMalformed, r.Kind)
+		case r.Other <= 0:
+			return fmt.Errorf("%w: other_task must be a positive Vikunja task id", ErrMalformed)
+		case r.Remove:
+			return fmt.Errorf("%w: a new task has no relation to remove", ErrMalformed)
+		case slices.ContainsFunc(n.Relations[:i], func(o CommandRelation) bool { return o.Other == r.Other }):
+			return fmt.Errorf("%w: task %d is related twice", ErrMalformed, r.Other)
+		}
+	}
+	return nil
 }
 
 // validTaskCommand refuses a task command carrying a create-task's

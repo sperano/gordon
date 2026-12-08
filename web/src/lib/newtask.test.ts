@@ -1,0 +1,233 @@
+import { describe, expect, it } from 'vitest';
+import type { Fetch } from './api';
+import {
+	createdMessage,
+	createTask,
+	createVariables,
+	draftOf,
+	draftProblem,
+	effortsOf,
+	emptyDraft,
+	flagged,
+	lineBytes,
+	lineProblems,
+	loadRelationTasks,
+	matchTasks,
+	parseLine,
+	PICKER_ROWS,
+	PROJECT_STORAGE_KEY,
+	readProject,
+	settle,
+	storeProject,
+	typedId,
+	withoutChip,
+	type Draft
+} from './newtask';
+import { chip, OPTIONS, parsed, TASKS } from './newtask.fixture';
+
+/** A fetch answering data and recording the request bodies. */
+function answering(data: unknown) {
+	const bodies: { query: string; variables: Record<string, unknown> }[] = [];
+	const fetchFn: Fetch = async (_input, init) => {
+		bodies.push(JSON.parse(init.body as string));
+		return new Response(JSON.stringify({ data }), { status: 200 });
+	};
+	return { fetchFn, bodies };
+}
+
+const DRAFT: Draft = {
+	project: 'gordon',
+	title: '  Fix it ',
+	description: '*now* @x',
+	agent: '',
+	mode: 'DO',
+	effort: '',
+	local: false,
+	manualSteps: true,
+	relations: []
+};
+
+describe('createVariables', () => {
+	it('leaves a default agent and effort out, so the worker takes the project\'s', () => {
+		expect(createVariables(DRAFT, 'k', false)).toEqual({
+			project: 'gordon',
+			key: 'k',
+			title: 'Fix it',
+			description: '*now* @x',
+			fields: { mode: 'DO', local: false, manualSteps: true, send: false }
+		});
+	});
+
+	it('sends what the draft sets as typed fields', () => {
+		const draft: Draft = {
+			...DRAFT,
+			agent: 'claude-opus',
+			effort: 'max',
+			relations: [
+				{ kind: 'PARENT', task: '12', title: 'Add retry' },
+				{ kind: 'BLOCKED_BY', task: '13', title: 'Retry the upload' }
+			]
+		};
+		expect(createVariables(draft, 'k', true).fields).toEqual({
+			mode: 'DO',
+			local: false,
+			manualSteps: true,
+			send: true,
+			agent: 'claude-opus',
+			effort: 'max',
+			relations: [
+				{ kind: 'PARENT', other: '12' },
+				{ kind: 'BLOCKED_BY', other: '13' }
+			]
+		});
+	});
+});
+
+describe('the API calls', () => {
+	it('creates a task through the mutation', async () => {
+		const { fetchFn, bodies } = answering({ createTask: { project: 'gordon', command: 'create-task', duplicate: true } });
+		expect(await createTask(fetchFn, DRAFT, 'k', false)).toEqual({ project: 'gordon', command: 'create-task', duplicate: true });
+		expect(bodies[0].query).toContain('createTask(project: $project, key: $key, title: $title');
+		expect(bodies[0].variables).toEqual(createVariables(DRAFT, 'k', false));
+	});
+
+	it('asks the API to parse a line, with the page\'s project', async () => {
+		const { fetchFn, bodies } = answering({ parseQuickAdd: parsed('T @x') });
+		expect((await parseLine(fetchFn, 'T @x', 'wiki')).line).toBe('T @x');
+		expect(bodies[0].variables).toEqual({ line: 'T @x', project: 'wiki' });
+	});
+
+	it('reads the tasks a relation may name from every board column', async () => {
+		const { fetchFn } = answering({ board: { columns: [{ tasks: [TASKS[0]] }, { tasks: [] }, { tasks: [TASKS[2]] }] } });
+		expect(await loadRelationTasks(fetchFn)).toEqual([TASKS[0], TASKS[2]]);
+	});
+});
+
+describe('drafts', () => {
+	it('starts empty at the project\'s defaults, in the first project without one', () => {
+		expect(emptyDraft(OPTIONS, 'wiki')).toMatchObject({ project: 'wiki', mode: 'DO', agent: '', effort: '' });
+		expect(emptyDraft(OPTIONS, null)).toMatchObject({ project: 'gordon', mode: 'ASK' });
+		expect(emptyDraft(OPTIONS, 'gone')).toMatchObject({ project: 'gordon' });
+		expect(emptyDraft([], null)).toMatchObject({ project: '', mode: 'DO' });
+	});
+
+	it('takes from a parsed line what its tokens set, and leaves the defaults default', () => {
+		const p = parsed('Fix @claude-opus *local #parent:12', {
+			title: 'Fix',
+			agent: 'claude-opus',
+			mode: 'ASK',
+			effort: null,
+			local: true,
+			relations: [{ kind: 'PARENT', task: '12', title: 'Add retry' }],
+			chips: [chip({ text: '@claude-opus', value: 'claude-opus' }), chip({ kind: 'FLAG', text: '*local', value: 'local' })]
+		});
+		expect(draftOf(p, OPTIONS)).toEqual({
+			project: 'gordon',
+			title: 'Fix',
+			description: '',
+			agent: 'claude-opus',
+			mode: 'ASK',
+			effort: '',
+			local: true,
+			manualSteps: false,
+			relations: [{ kind: 'PARENT', task: '12', title: 'Add retry' }]
+		});
+		// The parse's agent and effort are the project's defaults: not pinned.
+		expect(draftOf(parsed('Fix'), OPTIONS)).toMatchObject({ agent: '', effort: '', mode: 'ASK' });
+	});
+
+	it('never takes a flagged token\'s value', () => {
+		const p = parsed('Fix @nobody', { title: 'Fix', ok: false, chips: [chip({ text: '@nobody', value: null, error: 'no agent "nobody"' })] });
+		expect(draftOf(p, OPTIONS).agent).toBe('');
+		expect(flagged(p)).toEqual(['@nobody: no agent "nobody"']);
+		expect(lineProblems({ ...p, problems: ['the title is empty'] })).toEqual(['the title is empty', '@nobody: no agent "nobody"']);
+	});
+
+	it('settles a mode the project lacks and an effort the agent lacks', () => {
+		const draft: Draft = { ...DRAFT, mode: 'ASK', agent: 'gpt-sol', effort: 'xhigh' };
+		expect(settle({ ...draft, project: 'wiki' }, OPTIONS)).toMatchObject({ mode: 'DO', effort: 'xhigh' });
+		expect(settle({ ...draft, agent: 'deepseek' }, OPTIONS)).toMatchObject({ mode: 'ASK', effort: '' });
+		// The default agent of wiki is claude-opus, which takes max.
+		expect(settle({ ...draft, project: 'wiki', agent: '', effort: 'max' }, OPTIONS).effort).toBe('max');
+		expect(settle({ ...draft, project: 'gone' }, OPTIONS)).toEqual({ ...draft, project: 'gone' });
+	});
+
+	it('lists the efforts of the agent, the default one for none', () => {
+		expect(effortsOf(OPTIONS[0], '')).toEqual(['low', 'medium', 'high', 'xhigh']);
+		expect(effortsOf(OPTIONS[0], 'deepseek')).toEqual([]);
+		expect(effortsOf(undefined, 'gpt-sol')).toEqual([]);
+	});
+
+	it('says why a draft cannot be sent', () => {
+		expect(draftProblem(DRAFT, OPTIONS)).toBe('');
+		expect(draftProblem({ ...DRAFT, title: '  ' }, OPTIONS)).toBe('Give the task a title.');
+		expect(draftProblem({ ...DRAFT, project: 'gone' }, OPTIONS)).toBe('Pick a project.');
+		const orphan = [{ ...OPTIONS[0], defaultAgent: null }];
+		expect(draftProblem(DRAFT, orphan)).toBe('gordon has no default agent: pick one.');
+		expect(draftProblem({ ...DRAFT, agent: 'gpt-sol' }, orphan)).toBe('');
+	});
+});
+
+describe('the line', () => {
+	it('makes a chip\'s token plain text by its span', () => {
+		const line = 'Fix 🙂 @codex now';
+		const start = line.indexOf('@codex');
+		expect(withoutChip(line, chip({ start, end: start + 6, text: '@codex' }))).toBe('Fix 🙂 \\@codex now');
+	});
+
+	it('counts bytes as the API does', () => {
+		expect(lineBytes('é🙂a')).toBe(7);
+	});
+});
+
+describe('the relation picker', () => {
+	it('matches a part of the title or the id, the id first, but the taken', () => {
+		expect(matchTasks(TASKS, 'RETRY', []).map((t) => t.id)).toEqual(['12', '13']);
+		expect(matchTasks(TASKS, 'retry', ['12']).map((t) => t.id)).toEqual(['13']);
+		expect(matchTasks(TASKS, '#20', []).map((t) => t.id)).toEqual(['20']);
+		expect(matchTasks([{ ...TASKS[0], title: 'Task 13' }, TASKS[1]], '13', []).map((t) => t.id)).toEqual(['13', '12']);
+		expect(matchTasks(TASKS, '  ', [])).toEqual([]);
+	});
+
+	it('lists at most PICKER_ROWS tasks', () => {
+		const many = Array.from({ length: PICKER_ROWS + 3 }, (_, i) => ({ ...TASKS[0], id: String(i + 1) }));
+		expect(matchTasks(many, 'retry', [])).toHaveLength(PICKER_ROWS);
+	});
+
+	it('reads a typed id', () => {
+		expect(typedId(' #99 ')).toBe('99');
+		expect(typedId('99')).toBe('99');
+		expect(typedId('0')).toBeNull();
+		expect(typedId('9a')).toBeNull();
+	});
+});
+
+describe('createdMessage', () => {
+	it('says where the task goes and what follows', () => {
+		expect(createdMessage('T', 'gordon', false, false)).toContain('it waits in the backlog');
+		expect(createdMessage('T', 'gordon', true, false)).toContain('its first message follows');
+		expect(createdMessage('T', 'gordon', true, true)).toContain('anything changed since was not sent');
+	});
+});
+
+describe('the last project', () => {
+	it('is stored and read back, and null when storage fails', () => {
+		const held = new Map<string, string>();
+		const storage = { getItem: (k: string) => held.get(k) ?? null, setItem: (k: string, v: string) => void held.set(k, v) };
+		expect(readProject(storage)).toBeNull();
+		storeProject(storage, 'wiki');
+		expect(held.get(PROJECT_STORAGE_KEY)).toBe('wiki');
+		expect(readProject(storage)).toBe('wiki');
+		const broken = {
+			getItem: () => {
+				throw new Error('denied');
+			},
+			setItem: () => {
+				throw new Error('denied');
+			}
+		};
+		expect(readProject(broken)).toBeNull();
+		expect(() => storeProject(broken, 'wiki')).not.toThrow();
+		expect(readProject(undefined)).toBeNull();
+	});
+});

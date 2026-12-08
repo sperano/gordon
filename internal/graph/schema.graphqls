@@ -22,6 +22,18 @@ type Query {
   projects: [String!]!
   "Up to limit (1 to 1000) stored events of the run stream of Kelos Task taskUid after position after, in stream order; empty for a stream the store does not hold."
   runEvents(taskUid: String!, after: ID, limit: Int = 500): RunEventPage!
+  "What a new task may take in each configured project, in the configuration's order: the new-task form's choices and their defaults."
+  newTaskOptions: [NewTaskProject!]!
+  """
+  The quick-add line parsed (at most 2048 bytes): a word starting with a
+  sigil sets a field of the task createTask would create, the rest is its
+  title. +project, @agent, *mode or *flag (ask, do, discuss; local,
+  manual-steps), !effort, and # for a related task by id (#12 related,
+  #parent:12, #blocked:12, #related:12). A backslash before a sigil, or
+  double quotes, keep a word as text. project is the project of a line
+  that names none. Nothing is stored.
+  """
+  parseQuickAdd(line: String!, project: String): QuickAdd!
 }
 
 """
@@ -52,8 +64,44 @@ type Mutation {
   retract(id: ID!, key: String!, comment: ID): CommandReceipt!
   "Queues the owner's message text (Markdown, at most 16 KiB) to the task's responder of mode."
   sendMessage(id: ID!, key: String!, mode: MessageMode!, text: String!): CommandReceipt!
-  "Queues the creation of a task titled title (at most 250 bytes) in a configured project, described by description (Markdown, at most 16 KiB); it appears once the task sync reads it."
-  createTask(project: String!, key: String!, title: String!, description: String = ""): CreateTaskReceipt!
+  """
+  Queues the creation of a task titled title (at most 250 bytes) in a
+  configured project, described by description (Markdown, at most 16 KiB,
+  never parsed for quick-add tokens), with its typed fields; it appears
+  in the project's backlog once created.
+  """
+  createTask(project: String!, key: String!, title: String!, description: String = "", fields: NewTaskFields): CreateTaskReceipt!
+}
+
+"""
+A new task's typed fields. A null agent, mode or effort takes the
+project's default (newTaskOptions); what the configuration refuses (an
+unknown agent, an effort the agent does not take, ask in a project
+without an ask lane) is refused, nothing stored.
+"""
+input NewTaskFields {
+  "The agent variant the task is assigned to."
+  agent: String
+  "ASK, DO or DISCUSS: the other modes run only on a task their owner created in Vikunja."
+  mode: TaskMode
+  effort: String
+  local: Boolean = false
+  manualSteps: Boolean = false
+  "Up to 16 relations of the new task to existing ones, each task once."
+  relations: [NewTaskRelation!] = []
+  """
+  Ask now: once the task is created, send it its first message. In ASK
+  mode the description (the title without one) goes to the project's ask
+  lane; in DO or DISCUSS mode the task is started, and its run reads the
+  description. False saves the task for later, in the backlog.
+  """
+  send: Boolean = false
+}
+
+"A relation of a new task: it relates to the task other as kind says."
+input NewTaskRelation {
+  kind: RelationKind!
+  other: ID!
 }
 
 "How a task relates to the other task of setRelation."
@@ -84,7 +132,7 @@ type CommandReceipt {
   duplicate: Boolean!
 }
 
-"A stored createTask: the task appears in the project once created and read by the task sync."
+"A stored createTask: the task appears in the project once the worker created it."
 type CreateTaskReceipt {
   project: String!
   "create-task."
@@ -397,4 +445,89 @@ type TaskMessage {
 type GraphEdge {
   task: ID!
   blockedBy: ID!
+}
+
+"What a new task may take in a configured project."
+type NewTaskProject {
+  project: String!
+  "The agent a task takes when it names none; null when the project has none."
+  defaultAgent: String
+  defaultMode: TaskMode!
+  "The effort a task of the default agent takes when it names none; null for the agent's own."
+  defaultEffort: String
+  "The modes a new task may take: DO and DISCUSS, and ASK when the project has an ask lane."
+  modes: [TaskMode!]!
+  "Every agent, by name."
+  agents: [NewTaskAgent!]!
+}
+
+"An agent a task may be assigned to."
+type NewTaskAgent {
+  name: String!
+  "The efforts the agent takes; empty when it takes none."
+  efforts: [String!]!
+}
+
+"The field a quick-add chip sets."
+enum QuickAddChipKind {
+  PROJECT
+  AGENT
+  MODE
+  FLAG
+  EFFORT
+  RELATION
+}
+
+"A token of a quick-add line: the field it sets, or why it sets none."
+type QuickAddChip {
+  kind: QuickAddChipKind!
+  "Where the token starts in the line, in UTF-16 code units (a JavaScript string's index)."
+  start: Int!
+  "Where it ends, exclusive."
+  end: Int!
+  "The token as written, sigil included."
+  text: String!
+  "What it sets, in its canonical spelling: a project or agent name, a mode (ask, do, discuss), a flag (local, manual-steps), an effort, or <kind>:<id> for a relation (parent, blocked, related); null when error is set."
+  value: String
+  "What to show beside the value: a related task's title; null otherwise."
+  detail: String
+  "Why the token sets nothing (an unknown value, a field set twice): the line cannot be saved until it is fixed or escaped. Null for a recognized token."
+  error: String
+}
+
+"A relation a quick-add line sets."
+type QuickAddRelation {
+  "PARENT, BLOCKED_BY or RELATED."
+  kind: RelationKind!
+  task: ID!
+  title: String!
+}
+
+"""
+A quick-add line as createTask would take it: title, the fields its
+tokens set and, for agent, mode and effort, the project's defaults where
+it sets none.
+"""
+type QuickAdd {
+  "The line parsed, as sent."
+  line: String!
+  "The line without its tokens, blanks collapsed."
+  title: String!
+  "The line's project, else the one given; null when neither is a configured project."
+  project: String
+  "Null without a project, or when the project has no default agent."
+  agent: String
+  "Null without a project."
+  mode: TaskMode
+  "Null for the agent's own effort."
+  effort: String
+  local: Boolean!
+  manualSteps: Boolean!
+  relations: [QuickAddRelation!]!
+  "The line's tokens, in order."
+  chips: [QuickAddChip!]!
+  "Why the line cannot be saved besides its chips' errors (no project, no title)."
+  problems: [String!]!
+  "The line can be saved as parsed: no problem and no chip in error."
+  ok: Boolean!
 }

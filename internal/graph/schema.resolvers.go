@@ -57,8 +57,8 @@ func (r *mutationResolver) SendMessage(ctx context.Context, id ID, key string, m
 }
 
 // CreateTask is the resolver for the createTask field.
-func (r *mutationResolver) CreateTask(ctx context.Context, project string, key string, title string, description *string) (*CreateTaskReceipt, error) {
-	return r.createTask(ctx, project, key, title, description)
+func (r *mutationResolver) CreateTask(ctx context.Context, project string, key string, title string, description *string, fields *NewTaskFields) (*CreateTaskReceipt, error) {
+	return r.createTask(ctx, project, key, title, description, fields)
 }
 
 // Task is the resolver for the task field.
@@ -89,6 +89,16 @@ func (r *queryResolver) Projects(ctx context.Context) ([]string, error) {
 // RunEvents is the resolver for the runEvents field.
 func (r *queryResolver) RunEvents(ctx context.Context, taskUID string, after *ID, limit *int) (*RunEventPage, error) {
 	return r.runEvents(ctx, taskUID, after, limit)
+}
+
+// NewTaskOptions is the resolver for the newTaskOptions field.
+func (r *queryResolver) NewTaskOptions(ctx context.Context) ([]NewTaskProject, error) {
+	return r.newTaskOptions(ctx)
+}
+
+// ParseQuickAdd is the resolver for the parseQuickAdd field.
+func (r *queryResolver) ParseQuickAdd(ctx context.Context, line string, project *string) (*QuickAdd, error) {
+	return r.parseQuickAdd(ctx, line, project)
 }
 
 // Relations is the resolver for the relations field.

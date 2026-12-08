@@ -5,7 +5,6 @@ import (
 	"errors"
 	"fmt"
 	"regexp"
-	"slices"
 	"strings"
 
 	"github.com/sperano/gordon/internal/event"
@@ -161,29 +160,9 @@ func (r *Resolver) checkFanOut(ctx context.Context, id ID) error {
 		return ErrNoTask
 	case err != nil:
 		return err
-	case !slices.Contains(r.FanOutProjects, v.Row.Project):
+	}
+	if p, ok := r.Routing.ProjectNamed(v.Row.Project); !ok || !p.FansOut() {
 		return ErrFanOutOff
 	}
 	return nil
-}
-
-// createTask stores a create-task in project, which the routing
-// configuration must name (Resolver.Projects).
-func (r *Resolver) createTask(ctx context.Context, project, key, title string, description *string) (*CreateTaskReceipt, error) {
-	if err := checkKey(key); err != nil {
-		return nil, err
-	}
-	if !slices.Contains(r.Projects, project) {
-		return nil, ErrUnknownProject
-	}
-	nt := &event.CommandSubtask{Title: title}
-	if description != nil {
-		nt.Description = *description
-	}
-	c := event.Command{Key: event.WebKeyPrefix + key, Name: event.CommandCreateTask, Project: project, NewTask: nt}
-	dup, err := r.accept(ctx, c)
-	if err != nil {
-		return nil, err
-	}
-	return &CreateTaskReceipt{Project: project, Command: string(c.Name), Duplicate: dup}, nil
 }

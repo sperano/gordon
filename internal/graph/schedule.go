@@ -23,7 +23,8 @@ func (r *Resolver) schedule(ctx context.Context, project string, subs []store.Ta
 	if err != nil {
 		return nil, err
 	}
-	s := &ChainSchedule{Parallel: slices.Contains(r.ParallelProjects, project), Nodes: []ScheduleNode{},
+	proj, _ := r.Routing.ProjectNamed(project)
+	s := &ChainSchedule{Parallel: proj.ParallelSubtasks, Nodes: []ScheduleNode{},
 		Slots: &SlotUse{Slots: use.Slots, Used: use.Used}}
 	finished := map[int64]bool{}
 	for _, t := range subs {

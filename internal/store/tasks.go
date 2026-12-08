@@ -173,13 +173,20 @@ func manualSteps(status string) string {
 	return `(u.label_ms OR (` + status + ` NOT IN ('done', 'wont_do') AND post_merge_steps_pending(u.v)))`
 }
 
+// keptMode is the mode an existing row t takes from the unnested u:
+// Vikunja's, but for an ask row Vikunja reads as do. Vikunja has no
+// label for ask (a create-task stamps it, StampNewTask), so a plain task
+// there keeps its row's ask, as it keeps its effort.
+const keptMode = `(CASE WHEN t.mode = 'ask' AND u.m = 'do' THEN t.mode ELSE u.m END)`
+
 // upsertTasks inserts the rows of new tasks, an empty status the backlog
 // and an empty agent or effort inheriting their project's settings (NULL
 // when it has none), the manual-steps flag also set by pending post-merge
 // steps, then updates the existing ones but for their status, which
 // Gordon's decisions own (route.StatusChange): there an empty agent or
-// effort keeps the row's, since Vikunja cannot say "the default". It
-// returns how many rows it inserted or changed.
+// effort keeps the row's, since Vikunja cannot say "the default", and an
+// ask row stays one while Vikunja says do (keptMode). It returns how
+// many rows it inserted or changed.
 func upsertTasks(ctx context.Context, tx pgx.Tx, rows []TaskRow) (int, error) {
 	var (
 		ids                                    []int64
@@ -204,13 +211,13 @@ func upsertTasks(ctx context.Context, tx pgx.Tx, rows []TaskRow) (int, error) {
 	if err != nil {
 		return 0, err
 	}
-	updated, err := tx.Exec(ctx, `UPDATE tasks t SET project = u.p, title = u.ti, mode = u.m,
+	updated, err := tx.Exec(ctx, `UPDATE tasks t SET project = u.p, title = u.ti, mode = `+keptMode+`,
 			agent = coalesce(nullif(u.a, ''), t.agent), effort = coalesce(nullif(u.e, ''), t.effort),
 			flag_local = u.l, flag_manual_steps = `+manualSteps("t.status")+`, updated_at = now()
 		FROM `+taskColumns+`
 		WHERE t.vikunja_id = u.v
 			AND (t.project, t.title, t.mode, t.agent, t.effort, t.flag_local, t.flag_manual_steps)
-			IS DISTINCT FROM (u.p, u.ti, u.m, coalesce(nullif(u.a, ''), t.agent),
+			IS DISTINCT FROM (u.p, u.ti, `+keptMode+`, coalesce(nullif(u.a, ''), t.agent),
 				coalesce(nullif(u.e, ''), t.effort), u.l, `+manualSteps("t.status")+`)`, args...)
 	if err != nil {
 		return 0, err

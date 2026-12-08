@@ -120,6 +120,9 @@ func (s StateReader) Read(ctx context.Context, ev event.Event, led route.Ledger)
 	if (need.TaskPullRequest || need.ProjectDefaults) && st.Task != nil {
 		errs = append(errs, s.readCommand(ctx, need, &st))
 	}
+	if need.NewTaskDefaults {
+		errs = append(errs, s.readNewTaskDefaults(ctx, ev.Command.Project, &st))
+	}
 	if need.Steps && st.Task != nil {
 		errs = append(errs, s.readSteps(ctx, &st))
 	}

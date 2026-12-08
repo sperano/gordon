@@ -59,7 +59,7 @@ type CommandReceipt struct {
 	Duplicate bool `json:"duplicate"`
 }
 
-// A stored createTask: the task appears in the project once created and read by the task sync.
+// A stored createTask: the task appears in the project once the worker created it.
 type CreateTaskReceipt struct {
 	Project string `json:"project"`
 	// create-task.
@@ -88,6 +88,54 @@ type Inbox struct {
 type Mutation struct {
 }
 
+// An agent a task may be assigned to.
+type NewTaskAgent struct {
+	Name string `json:"name"`
+	// The efforts the agent takes; empty when it takes none.
+	Efforts []string `json:"efforts"`
+}
+
+// A new task's typed fields. A null agent, mode or effort takes the
+// project's default (newTaskOptions); what the configuration refuses (an
+// unknown agent, an effort the agent does not take, ask in a project
+// without an ask lane) is refused, nothing stored.
+type NewTaskFields struct {
+	// The agent variant the task is assigned to.
+	Agent *string `json:"agent,omitempty"`
+	// ASK, DO or DISCUSS: the other modes run only on a task their owner created in Vikunja.
+	Mode        *TaskMode `json:"mode,omitempty"`
+	Effort      *string   `json:"effort,omitempty"`
+	Local       *bool     `json:"local,omitempty"`
+	ManualSteps *bool     `json:"manualSteps,omitempty"`
+	// Up to 16 relations of the new task to existing ones, each task once.
+	Relations []NewTaskRelation `json:"relations,omitempty"`
+	// Ask now: once the task is created, send it its first message. In ASK
+	// mode the description (the title without one) goes to the project's ask
+	// lane; in DO or DISCUSS mode the task is started, and its run reads the
+	// description. False saves the task for later, in the backlog.
+	Send *bool `json:"send,omitempty"`
+}
+
+// What a new task may take in a configured project.
+type NewTaskProject struct {
+	Project string `json:"project"`
+	// The agent a task takes when it names none; null when the project has none.
+	DefaultAgent *string  `json:"defaultAgent,omitempty"`
+	DefaultMode  TaskMode `json:"defaultMode"`
+	// The effort a task of the default agent takes when it names none; null for the agent's own.
+	DefaultEffort *string `json:"defaultEffort,omitempty"`
+	// The modes a new task may take: DO and DISCUSS, and ASK when the project has an ask lane.
+	Modes []TaskMode `json:"modes"`
+	// Every agent, by name.
+	Agents []NewTaskAgent `json:"agents"`
+}
+
+// A relation of a new task: it relates to the task other as kind says.
+type NewTaskRelation struct {
+	Kind  RelationKind `json:"kind"`
+	Other ID           `json:"other"`
+}
+
 type PullRequest struct {
 	Repository string `json:"repository"`
 	Number     int    `json:"number"`
@@ -95,6 +143,58 @@ type PullRequest struct {
 }
 
 type Query struct {
+}
+
+// A quick-add line as createTask would take it: title, the fields its
+// tokens set and, for agent, mode and effort, the project's defaults where
+// it sets none.
+type QuickAdd struct {
+	// The line parsed, as sent.
+	Line string `json:"line"`
+	// The line without its tokens, blanks collapsed.
+	Title string `json:"title"`
+	// The line's project, else the one given; null when neither is a configured project.
+	Project *string `json:"project,omitempty"`
+	// Null without a project, or when the project has no default agent.
+	Agent *string `json:"agent,omitempty"`
+	// Null without a project.
+	Mode *TaskMode `json:"mode,omitempty"`
+	// Null for the agent's own effort.
+	Effort      *string            `json:"effort,omitempty"`
+	Local       bool               `json:"local"`
+	ManualSteps bool               `json:"manualSteps"`
+	Relations   []QuickAddRelation `json:"relations"`
+	// The line's tokens, in order.
+	Chips []QuickAddChip `json:"chips"`
+	// Why the line cannot be saved besides its chips' errors (no project, no title).
+	Problems []string `json:"problems"`
+	// The line can be saved as parsed: no problem and no chip in error.
+	Ok bool `json:"ok"`
+}
+
+// A token of a quick-add line: the field it sets, or why it sets none.
+type QuickAddChip struct {
+	Kind QuickAddChipKind `json:"kind"`
+	// Where the token starts in the line, in UTF-16 code units (a JavaScript string's index).
+	Start int `json:"start"`
+	// Where it ends, exclusive.
+	End int `json:"end"`
+	// The token as written, sigil included.
+	Text string `json:"text"`
+	// What it sets, in its canonical spelling: a project or agent name, a mode (ask, do, discuss), a flag (local, manual-steps), an effort, or <kind>:<id> for a relation (parent, blocked, related); null when error is set.
+	Value *string `json:"value,omitempty"`
+	// What to show beside the value: a related task's title; null otherwise.
+	Detail *string `json:"detail,omitempty"`
+	// Why the token sets nothing (an unknown value, a field set twice): the line cannot be saved until it is fixed or escaped. Null for a recognized token.
+	Error *string `json:"error,omitempty"`
+}
+
+// A relation a quick-add line sets.
+type QuickAddRelation struct {
+	// PARENT, BLOCKED_BY or RELATED.
+	Kind  RelationKind `json:"kind"`
+	Task  ID           `json:"task"`
+	Title string       `json:"title"`
 }
 
 // The tasks related to a task, each list ordered by id.
@@ -382,6 +482,70 @@ func (e *MessageMode) UnmarshalJSON(b []byte) error {
 }
 
 func (e MessageMode) MarshalJSON() ([]byte, error) {
+	var buf bytes.Buffer
+	e.MarshalGQL(&buf)
+	return buf.Bytes(), nil
+}
+
+// The field a quick-add chip sets.
+type QuickAddChipKind string
+
+const (
+	QuickAddChipKindProject  QuickAddChipKind = "PROJECT"
+	QuickAddChipKindAgent    QuickAddChipKind = "AGENT"
+	QuickAddChipKindMode     QuickAddChipKind = "MODE"
+	QuickAddChipKindFlag     QuickAddChipKind = "FLAG"
+	QuickAddChipKindEffort   QuickAddChipKind = "EFFORT"
+	QuickAddChipKindRelation QuickAddChipKind = "RELATION"
+)
+
+var AllQuickAddChipKind = []QuickAddChipKind{
+	QuickAddChipKindProject,
+	QuickAddChipKindAgent,
+	QuickAddChipKindMode,
+	QuickAddChipKindFlag,
+	QuickAddChipKindEffort,
+	QuickAddChipKindRelation,
+}
+
+func (e QuickAddChipKind) IsValid() bool {
+	switch e {
+	case QuickAddChipKindProject, QuickAddChipKindAgent, QuickAddChipKindMode, QuickAddChipKindFlag, QuickAddChipKindEffort, QuickAddChipKindRelation:
+		return true
+	}
+	return false
+}
+
+func (e QuickAddChipKind) String() string {
+	return string(e)
+}
+
+func (e *QuickAddChipKind) UnmarshalGQL(v any) error {
+	str, ok := v.(string)
+	if !ok {
+		return fmt.Errorf("enums must be strings")
+	}
+
+	*e = QuickAddChipKind(str)
+	if !e.IsValid() {
+		return fmt.Errorf("%s is not a valid QuickAddChipKind", str)
+	}
+	return nil
+}
+
+func (e QuickAddChipKind) MarshalGQL(w io.Writer) {
+	_, _ = fmt.Fprint(w, strconv.Quote(e.String()))
+}
+
+func (e *QuickAddChipKind) UnmarshalJSON(b []byte) error {
+	s, err := strconv.Unquote(string(b))
+	if err != nil {
+		return err
+	}
+	return e.UnmarshalGQL(s)
+}
+
+func (e QuickAddChipKind) MarshalJSON() ([]byte, error) {
 	var buf bytes.Buffer
 	e.MarshalGQL(&buf)
 	return buf.Bytes(), nil

@@ -330,7 +330,7 @@ func TestWebRoleWritesNothingElse(t *testing.T) {
 		"run task":         `SELECT task FROM runs LIMIT 1`,
 		"decisions":        `SELECT 1 FROM decisions LIMIT 1`,
 		"actions":          `SELECT 1 FROM actions LIMIT 1`,
-		"project settings": `SELECT default_agent, reviewers FROM project_settings LIMIT 1`,
+		"settings write":   `UPDATE project_settings SET default_agent = 'x'`,
 		"settings update":  `UPDATE project_settings SET concurrency_slots = 9`,
 		"transcript write": `INSERT INTO transcript_entries (vikunja_id, source, kind) VALUES (101, 'gordon', 'notice')`,
 		"relation delete":  `DELETE FROM task_relations`,
@@ -374,5 +374,23 @@ func TestGrantReusedWorkerRoleAsWebKeepsNoWrite(t *testing.T) {
 	if _, err := conn.Exec(ctx, `INSERT INTO tasks (vikunja_id, project, title, status, mode)
 		VALUES (900, 'gordon', 'T', 'backlog', 'do')`); !denied(err) {
 		t.Fatalf("former worker's task insert = %v, want permission denied", err)
+	}
+}
+
+// TestWebRoleReadsProjectSettings: the web role reads a project's
+// defaults, which a new task takes (the new-task form, the quick-add
+// line).
+func TestWebRoleReadsProjectSettings(t *testing.T) {
+	owner, web, _, _ := webRole(t)
+	if _, err := owner.SeedProjectSettings(ctx, []store.ProjectSettings{{Project: "gordon", DefaultAgent: "claude-fable",
+		DefaultMode: store.ModeDiscuss, DefaultEffort: "low"}}); err != nil {
+		t.Fatal(err)
+	}
+	got, err := web.ProjectSettings(ctx, "gordon")
+	if err != nil || got.DefaultAgent != "claude-fable" || got.DefaultMode != store.ModeDiscuss || got.DefaultEffort != "low" {
+		t.Fatalf("web ProjectSettings = %+v, %v", got, err)
+	}
+	if _, err := web.ProjectSettings(ctx, "nowhere"); err != store.ErrNoProjectSettings {
+		t.Fatalf("web ProjectSettings of no project = %v, want ErrNoProjectSettings", err)
 	}
 }

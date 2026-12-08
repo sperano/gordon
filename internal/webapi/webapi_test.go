@@ -14,6 +14,7 @@ import (
 
 	"github.com/sperano/gordon/internal/graph"
 	"github.com/sperano/gordon/internal/graph/graphtest"
+	"github.com/sperano/gordon/internal/profile"
 	"github.com/sperano/gordon/internal/store"
 )
 
@@ -27,7 +28,7 @@ func taskView(id int64, status store.TaskStatus) store.TaskView {
 }
 
 func newAPI(s *graphtest.Store, log *slog.Logger) *API {
-	return New(Config{Store: s, Owner: owner, Projects: []string{"gordon"}, Log: log})
+	return New(Config{Store: s, Owner: owner, Routing: testRouting(), Log: log})
 }
 
 // serve sends a request as user (none when "") and returns the recorder.
@@ -289,4 +290,12 @@ func noTime(_ []string, a slog.Attr) slog.Attr {
 		return slog.Attr{}
 	}
 	return a
+}
+
+// testRouting is the default routing configuration with one project,
+// gordon.
+func testRouting() profile.Config {
+	c := profile.Defaults()
+	c.Projects = []profile.Project{{Name: "gordon", VikunjaID: 147}}
+	return c
 }

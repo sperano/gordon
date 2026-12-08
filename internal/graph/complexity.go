@@ -1,5 +1,7 @@
 package graph
 
+import "github.com/sperano/gordon/internal/event"
+
 // Complexity weights of the fields that read rows: each costs one, as
 // any field, plus its selection and the most rows it can read, so a complexity bound
 // bounds the rows a query reads, aliases included, not only its fields.
@@ -15,6 +17,11 @@ var BoardRows = 2 * BoardColumnLimit * len(AllTaskStatus)
 // CostRows is the most rows a task's cost reads, as weighed: its streams
 // and a usage row for each (most runs have one attempt).
 const CostRows = 2 * MaxTaskRunStreams
+
+// QuickAddRows is the most rows parseQuickAdd reads besides a settings
+// row per project (as newTaskOptions): a task for each relation the line
+// may set.
+const QuickAddRows = event.MaxNewTaskRelations
 
 // CommandCost is a mutation's weight: each stores a command the worker
 // acts on, so the complexity bound lets a request hold only a few
@@ -34,6 +41,11 @@ func NewConfig(r *Resolver) Config {
 	c.Complexity.Query.RunEvents = func(child int, _ string, _ *ID, limit *int) int {
 		return 1 + child + RunEventRows(limit)
 	}
+	projects := len(r.Routing.Projects)
+	c.Complexity.Query.NewTaskOptions = func(child int) int { return 1 + child + projects }
+	c.Complexity.Query.ParseQuickAdd = func(child int, _ string, _ *string) int {
+		return 1 + child + projects + QuickAddRows
+	}
 	weighMutations(&c)
 	return c
 }
@@ -48,7 +60,7 @@ func weighMutations(c *Config) {
 	m.SetRelation = func(child int, _ ID, _ string, _ RelationKind, _ ID, _ *bool) int { return child + CommandCost }
 	m.Retract = func(child int, _ ID, _ string, _ *ID) int { return child + CommandCost }
 	m.SendMessage = func(child int, _ ID, _ string, _ MessageMode, _ string) int { return child + CommandCost }
-	m.CreateTask = func(child int, _, _, _ string, _ *string) int { return child + CommandCost }
+	m.CreateTask = func(child int, _, _, _ string, _ *string, _ *NewTaskFields) int { return child + CommandCost }
 }
 
 // TranscriptRows is the most rows a transcript page of limit reads: the

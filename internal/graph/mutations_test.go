@@ -107,7 +107,7 @@ func TestCreateTaskStoresAProjectCommand(t *testing.T) {
 	wantData(t, run(t, s, `mutation { createTask(project: "wiki", key: "n1", title: "Fix it", description: "*now*") {
 		project command duplicate } }`), `{"createTask":{"project":"wiki","command":"create-task","duplicate":false}}`)
 	want := event.Command{Key: "web-n1", Name: event.CommandCreateTask, Project: "wiki",
-		NewTask: &event.CommandSubtask{Title: "Fix it", Description: "*now*"}}
+		NewTask: &event.CommandNewTask{Title: "Fix it", Description: "*now*"}}
 	if !reflect.DeepEqual(s.Commands, []event.Command{want}) {
 		t.Fatalf("commands %+v, want %+v", s.Commands, want)
 	}
@@ -124,7 +124,7 @@ func TestCreateTaskStoresAProjectCommand(t *testing.T) {
 func TestCreateTaskWithoutADescription(t *testing.T) {
 	s := commandStore()
 	run(t, s, `mutation { createTask(project: "gordon", key: "n", title: "T") { duplicate } }`)
-	if len(s.Commands) != 1 || *s.Commands[0].NewTask != (event.CommandSubtask{Title: "T"}) {
+	if len(s.Commands) != 1 || !reflect.DeepEqual(*s.Commands[0].NewTask, event.CommandNewTask{Title: "T"}) {
 		t.Fatalf("commands %+v, want a task titled T without a description", s.Commands)
 	}
 }

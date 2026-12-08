@@ -9,6 +9,7 @@ export type Route =
 	| { page: 'history'; id: string }
 	| { page: 'cost'; id: string }
 	| { page: 'board'; project: string | null }
+	| { page: 'new' }
 	| { page: 'not-found' };
 
 const TASK_PATH = /^\/tasks\/(\d+)\/?$/;
@@ -23,10 +24,14 @@ const BOARD_PATH = /^\/board(?:\/([^/]+))?\/?$/;
 
 /** The page pathname shows: the inbox at / and /inbox, a task at
  * /tasks/{id}, its parent page at /tasks/{id}/graph, its history at
- * /tasks/{id}/history, its cost at /tasks/{id}/cost, a board at /board and /board/{project}. */
+ * /tasks/{id}/history, its cost at /tasks/{id}/cost, a board at /board
+ * and /board/{project}, the new-task form at /new. */
 export function routeOf(pathname: string): Route {
 	if (pathname === '/' || pathname === '/inbox' || pathname === '/inbox/') {
 		return { page: 'inbox' };
+	}
+	if (pathname === '/new' || pathname === '/new/') {
+		return { page: 'new' };
 	}
 	const task = TASK_PATH.exec(pathname);
 	if (task) {

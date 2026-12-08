@@ -25,6 +25,9 @@ type Store interface {
 	TaskUsage(ctx context.Context, vikunjaID int64, limit int) (store.TaskUsageView, error)
 	RunSlotUse(ctx context.Context, project string) (store.SlotUse, error)
 	OpenPullRequestFiles(ctx context.Context, vikunjaIDs []int64) (map[int64][]string, error)
-	// AcceptWebCommand is the only write: the board's commands.
+	// ProjectSettings are a project's defaults, which a new task takes;
+	// store.ErrNoProjectSettings for a project without a row.
+	ProjectSettings(ctx context.Context, project string) (store.ProjectSettings, error)
+	// AcceptWebCommand is the only write: the web app's commands.
 	AcceptWebCommand(ctx context.Context, c event.Command) (string, bool, error)
 }

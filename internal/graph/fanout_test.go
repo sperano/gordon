@@ -8,6 +8,7 @@ import (
 
 	"github.com/sperano/gordon/internal/event"
 	"github.com/sperano/gordon/internal/graph"
+	"github.com/sperano/gordon/internal/profile"
 )
 
 // TestSendMessageFanOut pins the fan-out mutation: on a task of a
@@ -16,7 +17,7 @@ import (
 // it is refused and stores nothing.
 func TestSendMessageFanOut(t *testing.T) {
 	s := commandStore()
-	r := &graph.Resolver{Store: s, FanOutProjects: []string{"gordon"}}
+	r := &graph.Resolver{Store: s, Routing: fanOutRouting(true)}
 	got, err := r.Mutation().SendMessage(context.Background(), 1, "k", graph.MessageModeFanOut, "which way?")
 	if err != nil || got.Command != string(event.CommandFanOut) {
 		t.Fatalf("SendMessage(FAN_OUT) = %+v, %v", got, err)
@@ -26,18 +27,28 @@ func TestSendMessageFanOut(t *testing.T) {
 		t.Fatalf("commands %+v, want %+v", s.Commands, want)
 	}
 	for name, c := range map[string]struct {
-		fanOut []string
+		fanOut bool
 		id     graph.ID
 		want   error
 	}{
-		"one session": {nil, 1, graph.ErrFanOutOff},
-		"no task":     {[]string{"gordon"}, 99, graph.ErrNoTask},
+		"one session": {false, 1, graph.ErrFanOutOff},
+		"no task":     {true, 99, graph.ErrNoTask},
 	} {
 		s := commandStore()
-		r := &graph.Resolver{Store: s, FanOutProjects: c.fanOut}
+		r := &graph.Resolver{Store: s, Routing: fanOutRouting(c.fanOut)}
 		_, err := r.Mutation().SendMessage(context.Background(), c.id, "k", graph.MessageModeFanOut, "x")
 		if !errors.Is(err, c.want) || len(s.Commands) != 0 {
 			t.Errorf("%s: %v, stored %+v; want %v and nothing", name, err, s.Commands, c.want)
 		}
 	}
+}
+
+// fanOutRouting is testRouting with gordon given a second Session when
+// fanOut.
+func fanOutRouting(fanOut bool) profile.Config {
+	c := testRouting()
+	if fanOut {
+		c.Projects[0].FanOutSessions = []profile.AskSession{{Name: "ask-gordon-2", Variant: "claude-opus"}}
+	}
+	return c
 }

@@ -10,16 +10,12 @@ import (
 // webTables are the tables the web role reads whole (the web app's API,
 // internal/store's web reads); it reads only webRunColumns of runs.
 var webTables = []string{"tasks", "task_relations", "task_pull_requests", "transcript_entries",
-	"run_streams", "run_attempts", "run_events", "pull_request_files"}
+	"run_streams", "run_attempts", "run_events", "pull_request_files", "project_settings"}
 
 // webRunColumns are the runs columns the web role reads: a task's runs
 // (identity holds the task id and the variant) and a project's (its slot
 // use), never the built Task or the profile.
 const webRunColumns = "name, family, project, identity, state, phase, generation, created_at, updated_at"
-
-// webSettingsColumns are the project_settings columns the web role
-// reads: a project's concurrency slots (RunSlotUse).
-const webSettingsColumns = "project, concurrency_slots"
 
 // webInsertPolicy names the web role's insert check on the inbox.
 const webInsertPolicy = "gordon_web_commands_only"
@@ -72,7 +68,6 @@ func webGrants(name, revoke, usage string) []string {
 		"GRANT SELECT ON " + strings.Join(versionTables, ", ") + " TO " + role,
 		"GRANT SELECT ON " + strings.Join(webTables, ", ") + " TO " + role,
 		"GRANT SELECT (" + webRunColumns + ") ON runs TO " + role,
-		"GRANT SELECT (" + webSettingsColumns + ") ON project_settings TO " + role,
 		"GRANT INSERT (" + workerInboxInsert + ") ON inbox TO " + role,
 		"GRANT SELECT (id) ON inbox TO " + role,
 	}

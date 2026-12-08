@@ -82,3 +82,22 @@ func (s StateReader) readDefaultAgent(ctx context.Context, st *route.State) erro
 	st.DefaultAgent = p.DefaultAgent
 	return nil
 }
+
+// readNewTaskDefaults reads the settings of the project a create-task
+// names; a project without settings has empty defaults. A failed read
+// leaves them unread, which the router answers with retry.
+func (s StateReader) readNewTaskDefaults(ctx context.Context, project string, st *route.State) error {
+	if s.Defaults == nil {
+		return errNoDefaults
+	}
+	p, err := s.Defaults.ProjectSettings(ctx, project)
+	switch {
+	case errors.Is(err, store.ErrNoProjectSettings):
+		st.Defaults = &route.ProjectDefaults{}
+		return nil
+	case err != nil:
+		return err
+	}
+	st.Defaults = &route.ProjectDefaults{Agent: p.DefaultAgent, Mode: string(p.DefaultMode), Effort: p.DefaultEffort}
+	return nil
+}

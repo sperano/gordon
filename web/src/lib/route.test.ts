@@ -29,6 +29,14 @@ describe('routeOf', () => {
 		expect(routeOf(path)).toEqual({ page, id });
 	});
 
+	it.each(['/new', '/new/'])('shows the new-task form at %s', (path) => {
+		expect(routeOf(path)).toEqual({ page: 'new' });
+	});
+
+	it('has no page under /new', () => {
+		expect(routeOf('/new/task')).toEqual({ page: 'not-found' });
+	});
+
 	it.each([
 		['/board', null],
 		['/board/', null],

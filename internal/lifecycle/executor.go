@@ -72,9 +72,13 @@ type Executor struct {
 	// Gordon's user cannot see.
 	PushTasks    []profile.PushTask
 	LabelMissing LabelMissing
-	// Starts queues a push task's start command (nil: a
-	// create-push-task action fails once its task is set up).
+	// Starts queues a push task's start command and a created task's
+	// first message (nil: a create-push-task action, or a create-task
+	// sent at once, fails once its task is set up).
 	Starts Starts
+	// NewTasks writes a created task's row (nil: a create-task with
+	// typed fields fails once its task is set up).
+	NewTasks NewTaskRows
 	// MajorTasks are the repositories a create-major-task action may
 	// name; PRs reads the pull request its task describes (nil: the
 	// action fails).
