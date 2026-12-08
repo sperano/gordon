@@ -34,6 +34,12 @@ func recordSubtasks(ctx context.Context, tx pgx.Tx, dec *route.Decision) error {
 	if _, err := tx.Exec(ctx, subtasksLock, w.Parent); err != nil {
 		return err
 	}
+	// The parent's row before its wake (decideProposals and recordWake
+	// lock it; changeStatus then writes the row): the lock order every
+	// path takes (subtask_wakes.go).
+	if err := lockTaskRow(ctx, tx, w.Parent); err != nil {
+		return err
+	}
 	if len(w.Proposals) > 0 {
 		ok, err := insertProposals(ctx, tx, w)
 		if err != nil || !ok {

@@ -31,9 +31,19 @@ func WakeKey(wake int64) string { return fmt.Sprintf("%swake-%d", event.Syntheti
 // time: the record locks the members' rows (FOR SHARE) before it reads
 // them, so a concurrent settling write either commits first (the record
 // sees it) or waits for the record to commit (and then finds the wake
-// pending). No path locks a wake and then a task row, so the two orders
-// never deadlock. The reconciler's backstop (FirePendingWakes) tries
-// every pending wake again.
+// pending).
+//
+// Lock order: task rows, then the wake. A task-row write (applyStatus,
+// SyncTasks, CloseTasks, a run's status) locks its rows and then tries
+// the wakes of their parents; a decision with subtask writes
+// (recordSubtasks) locks the parent's row before it locks the parent's
+// wake (recordWake, decideProposals), so its later changeStatus of that
+// row takes no new lock. Without that first lock, a decision recording
+// a wake on P (wake, then P's row) and a sync of P and its subtask S
+// (P's row, then P's wake) deadlock. The paths that lock a wake and no
+// task row (LinkProposal, a dead-lettered create-task, the backstop)
+// take nothing after it. The reconciler's backstop (FirePendingWakes)
+// tries every pending wake again.
 
 // recordWake records the decision's wake request: over the batch's
 // proposals, the subtasks it names, or every proposal of the parent no
