@@ -71,7 +71,9 @@ func (r Router) plan(subs []event.Task, st State, led Ledger) []planned {
 	out := make([]planned, len(subs))
 	for i, t := range subs {
 		out[i] = planned{task: t, node: ScheduleNode{TaskID: t.ID}, noAgent: noAgent != "" && t.HasLabel(noAgent)}
-		switch {
+		switch proposal := proposalNode(st.AgentSubtasks, t.ID); {
+		case proposal != "":
+			out[i].node.State = proposal
 		case t.Done:
 			out[i].node.State = NodeFinished
 		case r.inFlight(t, led):
@@ -138,7 +140,11 @@ func (r Router) stepSequential(fd *FamilyDecision, parent event.Task, agent stri
 		i := slices.IndexFunc(nodes, nodeIs(NodeHeld))
 		fd.Actions = append(fd.Actions, action.Notice(action.VikunjaTask(parent.ID), notice.ChainStopped, itoa(nodes[i].task.ID)))
 	default:
-		first = slices.IndexFunc(nodes, nodeIs(""))
+		first = slices.IndexFunc(nodes, func(p planned) bool { return p.node.State == "" || p.node.State == NodeProposed })
+	}
+	if first >= 0 && nodes[first].node.State == NodeProposed {
+		// A sequential chain waits at a proposal for the owner's go.
+		first, fd.Reason = -1, ReasonChainStuck
 	}
 	switch {
 	case first >= 0 && r.next(fd, parent, nodes[first].task, agent):
@@ -182,7 +188,8 @@ func (r Router) stepParallel(fd *FamilyDecision, parent event.Task, agent string
 	case len(fd.Starts) > 0:
 	case slices.ContainsFunc(nodes, nodeIs(NodeInFlight)):
 		fd.Reason = ReasonChainWaiting
-	case slices.ContainsFunc(nodes, nodeIs(NodeHeld)) || slices.ContainsFunc(nodes, nodeIs(NodeCycle)):
+	case slices.ContainsFunc(nodes, nodeIs(NodeHeld)) || slices.ContainsFunc(nodes, nodeIs(NodeCycle)) ||
+		slices.ContainsFunc(nodes, nodeIs(NodeProposed)):
 		fd.Reason = ReasonChainStuck
 	default:
 		fd.Reason = ReasonBlocked

@@ -26,16 +26,20 @@ const DetailRemove = "remove"
 // its blockers queues the task, which their getting done starts
 // (agentStart). A chain starts as startChain says. A chain step (c.Chain,
 // a start its parent's chain queued) only fills a task with no agent with
-// c.Agent, and starts as startRun and startChain say. It reports a
+// c.Agent, and starts as startRun and startChain say. An agent's subtask
+// the owner has not approved is refused (ReasonProposalNotApproved),
+// whoever starts it: only the owner's go approves it. It reports a
 // requeue of the task.
-func (r Router) cmdStart(fd *FamilyDecision, proj profile.Project, t event.Task, c event.Command, fallback string, led Ledger) bool {
-	p, agent := r.Config.Policy, c.Agent
+func (r Router) cmdStart(fd *FamilyDecision, proj profile.Project, t event.Task, c event.Command, st State, led Ledger) bool {
+	p, agent, fallback := r.Config.Policy, c.Agent, st.DefaultAgent
 	if c.Chain != 0 {
 		agent, fallback = "", c.Agent
 	}
 	switch _, _, refused := r.startMode(proj, t); {
 	case t.Done:
 		refuse(fd, ReasonTaskDone)
+	case st.AgentSubtasks.Unapproved():
+		refuse(fd, ReasonProposalNotApproved)
 	case slices.Contains(startedStatuses, led.TaskStatus(t.ID)):
 		refuse(fd, ReasonInProgress)
 	case p.NoAgentLabel != "" && t.HasLabel(p.NoAgentLabel):

@@ -1,0 +1,120 @@
+<script lang="ts">
+	// The subtasks an agent created on its task: a row per proposal with
+	// its state or outcome, Approve and Reject on each one still waiting
+	// for the owner's go and on them all, and the wake the agent waits for.
+	import { threadHref } from './thread';
+	import { proposalStatus, rejectable, waiting, wakeText, type AgentSubtasks, type Decision } from './subtasks';
+
+	interface Props {
+		subtasks: AgentSubtasks;
+		/** Sends the owner's decision on proposals: ids the panel shows, never
+		 * an empty list, so a proposal made since the page read is not decided
+		 * unseen. */
+		ondecide: (decision: Decision, proposals: string[]) => void;
+		/** A decision is under way: the buttons wait. */
+		busy?: boolean;
+	}
+
+	let { subtasks, ondecide, busy = false }: Props = $props();
+
+	const open = $derived(waiting(subtasks));
+	/** The ids of the proposals waiting that the panel shows: what "all" decides. */
+	const shown = $derived(open.map((p) => p.id));
+	const wake = $derived(wakeText(subtasks));
+	const titles = $derived(new Map(subtasks.proposals.map((p) => [p.id, p.title])));
+</script>
+
+<section class="surface" aria-labelledby="proposals-heading">
+	<h3 id="proposals-heading">Agent subtasks</h3>
+	{#if wake}
+		<p class="wake" role="status">{wake}</p>
+	{/if}
+	<ul class="proposals">
+		{#each subtasks.proposals as p (p.id)}
+			<li class="proposal" data-state={p.state}>
+				<span class="title">
+					{#if p.task}
+						<a href={threadHref(p.task)}>{p.title}</a>
+					{:else}
+						{p.title}
+					{/if}
+				</span>
+				<span class="meta">{p.mode.toLowerCase()} · {proposalStatus(p)}</span>
+				{#if p.blockedBy.length > 0}
+					<span class="meta">after {p.blockedBy.map((b) => `“${titles.get(b) ?? b}”`).join(', ')}</span>
+				{/if}
+				{#if p.state === 'PROPOSED'}
+					<span class="actions">
+						<button type="button" disabled={busy} onclick={() => ondecide('approve', [p.id])}>Approve</button>
+						<button type="button" disabled={busy} onclick={() => ondecide('reject', [p.id])}>Reject</button>
+					</span>
+				{:else if rejectable(p)}
+					<span class="actions">
+						<button type="button" disabled={busy} onclick={() => ondecide('reject', [p.id])}>Reject</button>
+					</span>
+				{/if}
+			</li>
+		{/each}
+	</ul>
+	{#if open.length > 1}
+		<p class="actions all">
+			<button type="button" disabled={busy} onclick={() => ondecide('approve', shown)}>Approve all {open.length}</button>
+			<button type="button" disabled={busy} onclick={() => ondecide('reject', shown)}>Reject all {open.length}</button>
+		</p>
+	{/if}
+	<p class="hint">
+		A do subtask the agent creates waits for your go; approved, the scheduler starts it in its turn. A rejected one
+		never starts.
+	</p>
+</section>
+
+<style>
+	.surface {
+		padding: var(--space-4);
+	}
+	h3 {
+		margin: 0 0 var(--space-2);
+	}
+	.proposals {
+		list-style: none;
+		margin: 0;
+		padding: 0;
+		display: flex;
+		flex-direction: column;
+		gap: var(--space-2);
+	}
+	.proposal {
+		display: flex;
+		flex-wrap: wrap;
+		align-items: baseline;
+		gap: var(--space-2);
+		padding: var(--space-2) var(--space-3);
+		background: var(--color-bg);
+		border: 1px solid var(--color-border);
+		border-radius: var(--radius-sm);
+	}
+	.title {
+		font-weight: 600;
+		overflow-wrap: anywhere;
+	}
+	.meta,
+	.hint {
+		color: var(--color-muted);
+		font-size: var(--font-size-xs);
+	}
+	.actions {
+		display: flex;
+		gap: var(--space-2);
+		margin-left: auto;
+	}
+	.actions.all {
+		margin: var(--space-2) 0 0;
+	}
+	.wake {
+		margin: 0 0 var(--space-2);
+		color: var(--color-info);
+	}
+	.hint {
+		margin: var(--space-2) 0 0;
+	}
+</style>

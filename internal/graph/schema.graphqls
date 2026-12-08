@@ -116,6 +116,16 @@ type Mutation {
   in the project's backlog once created.
   """
   createTask(project: String!, key: String!, title: String!, description: String = "", fields: NewTaskFields): CreateTaskReceipt!
+  """
+  Queues the owner's go for the task's agent subtask proposals named in
+  proposals (their SubtaskProposal ids, 1 to 64: the ones the owner saw;
+  an empty list is refused). Each is decided once: a proposal already
+  decided is left as it is, and a command that decides none changes
+  nothing. Approved, the subtasks join the scheduler's set.
+  """
+  approveSubtasks(id: ID!, key: String!, proposals: [ID!]!): CommandReceipt!
+  "Queues the owner's no-go for the task's agent subtask proposals named in proposals, as approveSubtasks takes them: a rejected subtask never starts (closed as won't do once created)."
+  rejectSubtasks(id: ID!, key: String!, proposals: [ID!]!): CommandReceipt!
 }
 
 """
@@ -192,7 +202,7 @@ enum MessageMode {
 "A stored command: its outcome lands in the task's status and transcript."
 type CommandReceipt {
   task: ID!
-  "The /v2/ API's name of the command: start, cancel, close, re-review, merge-when-green, set-relation, run-steps, retract, ask, fan-out or do."
+  "The /v2/ API's name of the command: start, cancel, close, re-review, merge-when-green, set-relation, run-steps, retract, ask, fan-out, do, approve-subtasks or reject-subtasks."
   command: String!
   "The key was already sent for the task: the first command sent with it is the one decided."
   duplicate: Boolean!
@@ -279,6 +289,60 @@ type Task {
   runStreams: [RunStream!]!
   "What the task's runs cost, from the usage their runners reported in the stored streams (the 100 most recently created)."
   cost: TaskCost!
+  "The subtasks the task's agent created (proposals included), and the wake it waits for."
+  agentSubtasks: AgentSubtasks!
+  "When the task is an agent's subtask, its proposal's state; null otherwise."
+  proposalState: ProposalState
+}
+
+"""
+The subtasks an agent created on its task: a DISCUSS subtask is approved
+as it is created, a DO subtask is PROPOSED until the owner's
+approveSubtasks or rejectSubtasks.
+"""
+type AgentSubtasks {
+  "Every subtask, in creation order."
+  proposals: [SubtaskProposal!]!
+  "The wake the agent waits for; null when none is pending."
+  wake: PendingWake
+}
+
+"An agent's subtask, created or still to be."
+type SubtaskProposal {
+  "Its proposal id, what approveSubtasks and rejectSubtasks take."
+  id: ID!
+  title: String!
+  "DO or DISCUSS."
+  mode: TaskMode!
+  state: ProposalState!
+  "The created task; null until the worker created it (or for a proposal rejected before, or one that failed)."
+  task: ID
+  "The proposals of the same task it waits for."
+  blockedBy: [ID!]!
+  "What happened to it once settled (done, wont_do, rejected, cancelled, waiting_on_you, blocked, not_created); null while not."
+  outcome: String
+  "Why a FAILED one could not be created; null otherwise."
+  failure: String
+}
+
+enum ProposalState {
+  "Waits for the owner's go."
+  PROPOSED
+  "Approved: rejectSubtasks still rejects it until its task is created."
+  APPROVED
+  REJECTED
+  "Could not be created: its create-task action was dead-lettered (or cancelled behind one that was)."
+  FAILED
+}
+
+"""
+A recorded "wake me when these are done": the agent's next run starts,
+with what happened to each, once every member is settled.
+"""
+type PendingWake {
+  id: ID!
+  "The proposals it waits for."
+  members: [ID!]!
 }
 
 """
@@ -508,6 +572,8 @@ enum ScheduleState {
   CYCLE
   "Free to start: the chain starts it in its turn (one at a time) or when a slot frees (parallel)."
   READY
+  "An agent's subtask waiting for the owner's go (approveSubtasks): never started before it."
+  PROPOSED
 }
 
 "A project's concurrency slots and how many its runs take."

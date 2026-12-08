@@ -2,6 +2,7 @@ package dispatch
 
 import (
 	"encoding/json"
+	"slices"
 	"strconv"
 	"strings"
 
@@ -60,6 +61,8 @@ type Input struct {
 //     session id Gordon chose for the task's conversation (session.ID),
 //     the same for every run of the task, so a run resumes the session
 //     the previous one stored (internal/session);
+//   - vikunja-wake and vikunja-wake-discuss, the fired wake's fields (route.State.Wake): wake
+//     (route.WakeText, also the Body) and wake_id;
 //   - post-merge-steps, the step's fields from the task's bound steps
 //     (route.State.Steps), never from the payload: recipe, args (a list)
 //     and args_json (the list as a JSON array), step and steps (its
@@ -88,6 +91,9 @@ func (b Builder) data(in Input, proj profile.Project) (Data, error) {
 		return d, stepData(d, in)
 	case in.Event.Vikunja != nil:
 		vikunjaData(d, in, b.Routing.Policy.VikunjaOwner)
+		if slices.Contains(run.WakeFamilies, id.Family) {
+			return d, wakeData(d, in)
+		}
 	case in.Event.GitHub != nil:
 		githubData(d, in)
 		if id.Family == run.PRConflict {
@@ -120,6 +126,20 @@ func stepData(d Data, in Input) error {
 	d["recipe"], d["args"], d["args_json"] = s.Recipe, args, string(raw)
 	d["step"], d["steps"], d["attempt"] = strconv.Itoa(s.Position), strconv.Itoa(len(m.Steps)), strconv.Itoa(id.Attempt)
 	d["merge_sha"], d["pr"] = m.SHA, strconv.Itoa(m.PR)
+	return nil
+}
+
+// wakeData are a wake run's fields: wake, the Markdown list of what
+// happened to each subtask the agent waited for (route.WakeText), which
+// is also the run's Body, and wake_id; a run whose fired wake the state
+// does not hold is refused, never rendered without it.
+func wakeData(d Data, in Input) error {
+	w := in.State.Wake
+	if w == nil || w.ID == 0 || w.ID != in.Run.Identity.Wake {
+		return refuse(CodeUnknownWake, "wake %d of task %d", in.Run.Identity.Wake, in.Run.Identity.TaskID)
+	}
+	text := route.WakeText(*w)
+	d["wake"], d["wake_id"], d["Body"] = text, strconv.FormatInt(w.ID, 10), text
 	return nil
 }
 
@@ -197,7 +217,8 @@ func githubData(d Data, in Input) {
 // vikunjaFamily reports a family whose Task quotes a Vikunja task.
 func vikunjaFamily(f run.Family) bool {
 	switch f {
-	case run.VikunjaImplement, run.VikunjaDiscuss, run.VikunjaFollowUp, run.VikunjaFollowUpAnswer, run.VikunjaFollowUpDiscuss:
+	case run.VikunjaImplement, run.VikunjaDiscuss, run.VikunjaFollowUp, run.VikunjaFollowUpAnswer, run.VikunjaFollowUpDiscuss,
+		run.VikunjaWake, run.VikunjaWakeDiscuss:
 		return true
 	}
 	return false

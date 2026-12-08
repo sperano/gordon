@@ -211,6 +211,7 @@ func LoadWorker(env Getenv) (Worker, error) {
 	c.RunEvents = r.runEvents()
 	r.checkWriter(c)
 	r.checkSteps(c)
+	r.checkWake(c)
 	r.checkGitHubWriter(c)
 	r.checkReadiness(c)
 	r.checkRunEvents(c)

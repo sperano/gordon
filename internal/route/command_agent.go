@@ -1,8 +1,6 @@
 package route
 
 import (
-	"encoding/json"
-
 	"github.com/sperano/gordon/internal/action"
 	"github.com/sperano/gordon/internal/event"
 	"github.com/sperano/gordon/internal/notice"
@@ -28,14 +26,13 @@ type SubtaskSpec struct {
 	Description string `json:"description"`
 }
 
-// runAgentCommand decides a comment, create-subtask or set-flag of the
-// agent of the fresh task t; it reports false for any other command.
+// runAgentCommand decides a comment or set-flag of the agent of the
+// fresh task t; it reports false for any other command (a
+// create-subtask is a one-subtask create-subtasks: runSubtaskCommand).
 func (r Router) runAgentCommand(fd *FamilyDecision, c event.Command, t event.Task) bool {
 	switch c.Name {
 	case event.CommandComment:
 		r.cmdComment(fd, c, t)
-	case event.CommandCreateSubtask:
-		cmdCreateSubtask(fd, c, t)
 	case event.CommandSetFlag:
 		cmdSetFlag(fd, *c.Flag, t)
 	default:
@@ -55,20 +52,6 @@ func (r Router) cmdComment(fd *FamilyDecision, c event.Command, t event.Task) {
 	a := action.New(action.PostNotice, action.VikunjaTask(t.ID), notice.AgentReply)
 	a.Key += ":" + c.Key
 	a.Detail = notice.AgentReplyText(agent, c.Text)
-	fd.Outcome, fd.Actions = Act, []action.Action{a}
-}
-
-// cmdCreateSubtask creates a subtask of the task: a create-subtask
-// action whose value is the command's key (the subtask's mark) and whose
-// detail is its title and rendered description.
-func cmdCreateSubtask(fd *FamilyDecision, c event.Command, t event.Task) {
-	spec := SubtaskSpec{Title: c.Subtask.Title, Description: notice.Markdown(c.Subtask.Description)}
-	detail, err := json.Marshal(spec)
-	if err != nil {
-		panic(err) // a plain struct always marshals
-	}
-	a := action.New(action.CreateSubtask, action.VikunjaTask(t.ID), c.Key)
-	a.Detail = string(detail)
 	fd.Outcome, fd.Actions = Act, []action.Action{a}
 }
 

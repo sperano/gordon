@@ -140,7 +140,7 @@ func TestPasses(t *testing.T) {
 	}
 	syncs := &argocd.Syncs{}
 	got := passes(cfg, nil, k, syncs, nil, discardLog())
-	if len(got) != 4 {
+	if len(got) != 5 {
 		t.Fatalf("passes %v", got)
 	}
 	obs, ok := got[0].(*submit.Observer)

@@ -5,10 +5,12 @@
 	import { onMount } from 'svelte';
 	import ChildCard from './ChildCard.svelte';
 	import GraphEditor from './GraphEditor.svelte';
+	import ProposalsPanel from './ProposalsPanel.svelte';
 	import StatusBadge from './StatusBadge.svelte';
 	import { APP_TITLE } from './inbox';
 	import { childCounts, overlapText, REFRESH_MS, scheduleText, type TaskGraph } from './parent';
 	import type { RelationsApi } from './relations';
+	import { decisionMessage, type Decision, type DecisionReceipt } from './subtasks';
 	import { statusLabel, threadHref } from './thread';
 
 	interface Props {
@@ -20,17 +22,31 @@
 		refreshMs?: number;
 		/** Sets the subtasks' relations; without it the graph is only read. */
 		relations?: RelationsApi;
-		/** A fresh idempotency key for each relation change. */
+		/** A fresh idempotency key for each relation change and each decision. */
 		newKey?: () => string;
+		/** Sends the owner's decision on the task's proposals (sendDecision bound to fetch). */
+		decide?: (decision: Decision, id: string, key: string, proposals: string[]) => Promise<DecisionReceipt>;
 		/** How often a sent relation's outcome, and then its edge, is read. */
 		outcomePollMs?: number;
 		relationPollMs?: number;
 	}
 
-	let { id, load, now, refreshMs = REFRESH_MS, relations, newKey, outcomePollMs, relationPollMs }: Props = $props();
+	let {
+		id,
+		load,
+		now,
+		refreshMs = REFRESH_MS,
+		relations,
+		newKey = () => crypto.randomUUID(),
+		outcomePollMs,
+		relationPollMs,
+		decide
+	}: Props = $props();
+	let deciding = $state(false);
 
 	let graph = $state<TaskGraph | null | undefined>();
 	let error = $state<string | undefined>();
+	let notice = $state<string | undefined>();
 	let readAt = $state(0);
 	let reading = false;
 
@@ -61,6 +77,28 @@
 			readAt = now();
 			reading = false;
 		}
+	}
+
+	/** Sends the owner's go or no-go, then reads the graph again once it
+	 * is stored: the worker decides it from the fresh proposals, each
+	 * exactly once. */
+	async function ondecide(decision: Decision, proposals: string[]) {
+		if (!decide || deciding) {
+			return;
+		}
+		deciding = true;
+		try {
+			const receipt = await decide(decision, id, newKey(), proposals);
+			notice = decisionMessage(decision, proposals.length, receipt.duplicate);
+			error = undefined;
+		} catch (e) {
+			notice = undefined;
+			error = `Could not send the decision: ${e instanceof Error ? e.message : String(e)}`;
+			return;
+		} finally {
+			deciding = false;
+		}
+		await refresh();
 	}
 
 	onMount(() => {
@@ -104,6 +142,12 @@
 				<a href={threadHref(graph.task.id)}>Open the thread</a>
 			</p>
 		</header>
+		{#if notice}
+			<p class="notice" role="status">{notice}</p>
+		{/if}
+		{#if graph.agentSubtasks && graph.agentSubtasks.proposals.length > 0}
+			<ProposalsPanel subtasks={graph.agentSubtasks} {ondecide} busy={deciding || !decide} />
+		{/if}
 		{#if graph.subtasks.length === 0}
 			<section class="surface"><p class="hint">No subtask: nothing to draw.</p></section>
 		{:else}
@@ -176,5 +220,12 @@
 		border-radius: var(--radius-sm);
 		color: var(--color-danger);
 		background: var(--color-danger-bg);
+	}
+	.notice {
+		margin: 0;
+		padding: var(--space-2) var(--space-4);
+		border-radius: var(--radius-sm);
+		color: var(--color-info);
+		background: var(--color-info-bg);
 	}
 </style>

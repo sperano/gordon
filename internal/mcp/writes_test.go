@@ -73,8 +73,6 @@ func TestWriteToolsQueueCommandsOnTheOwnTask(t *testing.T) {
 	}{
 		{ToolPostComment, `{"text":"Done **here**."}`,
 			event.Command{Key: "mcp-post_comment-r1", Name: event.CommandComment, Text: "Done **here**."}},
-		{ToolCreateSubtask, `{"title":"Split","description":"Do *it*"}`, event.Command{Key: "mcp-create_subtask-r1",
-			Name: event.CommandCreateSubtask, Subtask: &event.CommandSubtask{Title: "Split", Description: "Do *it*"}}},
 		{ToolSetFlag, `{"flag":"local","value":true}`, event.Command{Key: "mcp-set_flag-r1", Name: event.CommandSetFlag,
 			Flag: &event.CommandFlag{Name: event.FlagLocal, Set: yes}}},
 		{ToolSetFlag, `{"flag":"manual_steps","value":false}`, event.Command{Key: "mcp-set_flag-r1", Name: event.CommandSetFlag,

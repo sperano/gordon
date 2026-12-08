@@ -134,6 +134,32 @@ func TestRefusalNoticeOnlyForOwnerCommands(t *testing.T) {
 	}
 }
 
+// TestRefusalNoticeOfProposalDecisions: the owner's go or no-go on an
+// agent's proposals is an owner command, so one that did nothing says
+// why in the thread; Gordon's own wake, refused, adds no notice.
+func TestRefusalNoticeOfProposalDecisions(t *testing.T) {
+	st := route.State{Task: &event.Task{ID: taskID, ProjectID: projectID}}
+	family := func(o route.Outcome, reason string) route.Decision {
+		return route.Decision{Families: []route.FamilyDecision{{Outcome: o, Reason: reason}}}
+	}
+	approve := commandEvent(t, event.Command{Name: event.CommandApproveSubtasks, Proposals: []int64{1}})
+	got := Of(config(), approve, st, family(route.Duplicate, route.ReasonProposalsDecided)).Entries
+	if len(got) != 2 || got[1].Detail != "unchanged proposals-decided" ||
+		got[1].Body != "approve-subtasks changed nothing: proposals-decided" {
+		t.Errorf("approve entries %+v, want the command's and its unchanged notice", got)
+	}
+	reject := commandEvent(t, event.Command{Name: event.CommandRejectSubtasks, Proposals: []int64{9}})
+	got = Of(config(), reject, st, family(route.Reject, route.ReasonUnknownProposal)).Entries
+	if len(got) != 2 || got[1].Detail != "refused unknown-proposal" {
+		t.Errorf("reject entries %+v, want the command's and its refusal", got)
+	}
+	wake := commandEvent(t, event.Command{Name: event.CommandWake, Wake: 3})
+	wake.Command.Key = event.SyntheticKeyPrefix + "wake-3"
+	if got := Of(config(), wake, st, family(route.Reject, route.ReasonNoWake)).Entries; len(got) != 1 {
+		t.Errorf("wake entries %+v, want the command's only", got)
+	}
+}
+
 // TestCommandEntryNeedsAConfiguredFreshTask: the command names no
 // project, so an unread task or one of another project adds nothing.
 func TestCommandEntryNeedsAConfiguredFreshTask(t *testing.T) {

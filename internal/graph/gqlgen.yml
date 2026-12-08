@@ -38,3 +38,7 @@ models:
         resolver: true
       cost:
         resolver: true
+      agentSubtasks:
+        resolver: true
+      proposalState:
+        resolver: true

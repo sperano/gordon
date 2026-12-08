@@ -10,6 +10,7 @@ import (
 	"sync"
 
 	"github.com/sperano/gordon/internal/event"
+	"github.com/sperano/gordon/internal/route"
 	"github.com/sperano/gordon/internal/store"
 )
 
@@ -31,6 +32,8 @@ type Store struct {
 	PRFiles   map[int64][]string                 // open PRs' files, by Vikunja id
 	// Settings are the projects' settings, by project.
 	Settings map[string]store.ProjectSettings
+	// Subtasks are the agent subtasks of each parent, by Vikunja id.
+	Subtasks map[int64]route.AgentSubtasks
 	// Commands are the web commands stored, in order (duplicates once).
 	Commands []event.Command
 	// Statuses are the stored commands' rows, by delivery key.

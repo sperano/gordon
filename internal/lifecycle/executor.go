@@ -92,6 +92,9 @@ type Executor struct {
 	// run their subtasks in parallel (profile.Project.ParallelSubtasks):
 	// a chain-started notice on a parent of one says so.
 	ParallelProjects map[int64]bool
+	// Proposals reads and links the agent subtasks a create-task creates
+	// (nil: such a create-task fails).
+	Proposals Proposals
 }
 
 // Starts queues Gordon's own start commands in the inbox
