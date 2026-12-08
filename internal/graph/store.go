@@ -4,6 +4,7 @@ import (
 	"context"
 
 	"github.com/sperano/gordon/internal/event"
+	"github.com/sperano/gordon/internal/route"
 	"github.com/sperano/gordon/internal/store"
 )
 
@@ -28,6 +29,12 @@ type Store interface {
 	// ProjectSettings are a project's defaults, which a new task takes;
 	// store.ErrNoProjectSettings for a project without a row.
 	ProjectSettings(ctx context.Context, project string) (store.ProjectSettings, error)
+	// AgentSubtasksOf are the subtasks the agent of task (its Vikunja id)
+	// created, and its pending wake.
+	AgentSubtasksOf(ctx context.Context, task int64) (route.AgentSubtasks, error)
+	// ProposalStateOf is the state of the proposal task (its Vikunja id)
+	// was created for, "" when it is no agent's subtask.
+	ProposalStateOf(ctx context.Context, task int64) (string, error)
 	// AcceptWebCommand is the only write: the web app's commands.
 	AcceptWebCommand(ctx context.Context, c event.Command) (string, bool, error)
 }

@@ -10,6 +10,16 @@ import (
 	"time"
 )
 
+// The subtasks an agent created on its task: a DISCUSS subtask is approved
+// as it is created, a DO subtask is PROPOSED until the owner's
+// approveSubtasks or rejectSubtasks.
+type AgentSubtasks struct {
+	// Every subtask, in creation order.
+	Proposals []SubtaskProposal `json:"proposals"`
+	// The wake the agent waits for; null when none is pending.
+	Wake *PendingWake `json:"wake,omitempty"`
+}
+
 // One attempt's (one pod's) cost.
 type AttemptCost struct {
 	ID      string     `json:"id"`
@@ -53,7 +63,7 @@ type ChainSchedule struct {
 // A stored command: its outcome lands in the task's status and transcript.
 type CommandReceipt struct {
 	Task ID `json:"task"`
-	// The /v2/ API's name of the command: start, cancel, close, re-review, merge-when-green, set-relation, run-steps, retract or ask.
+	// The /v2/ API's name of the command: start, cancel, close, re-review, merge-when-green, set-relation, run-steps, retract, ask, fan-out, approve-subtasks or reject-subtasks.
 	Command string `json:"command"`
 	// The key was already sent for the task: the first command sent with it is the one decided.
 	Duplicate bool `json:"duplicate"`
@@ -134,6 +144,14 @@ type NewTaskProject struct {
 type NewTaskRelation struct {
 	Kind  RelationKind `json:"kind"`
 	Other ID           `json:"other"`
+}
+
+// A recorded "wake me when these are done": the agent's next run starts,
+// with what happened to each, once every member is settled.
+type PendingWake struct {
+	ID ID `json:"id"`
+	// The proposals it waits for.
+	Members []ID `json:"members"`
 }
 
 type PullRequest struct {
@@ -290,6 +308,22 @@ type SlotUse struct {
 	Slots int `json:"slots"`
 	// The project's runs not finished.
 	Used int `json:"used"`
+}
+
+// An agent's subtask, created or still to be.
+type SubtaskProposal struct {
+	// Its proposal id, what approveSubtasks and rejectSubtasks take.
+	ID    ID     `json:"id"`
+	Title string `json:"title"`
+	// DO or DISCUSS.
+	Mode  TaskMode      `json:"mode"`
+	State ProposalState `json:"state"`
+	// The created task; null until the worker created it (or for a proposal rejected before).
+	Task *ID `json:"task,omitempty"`
+	// The proposals of the same task it waits for.
+	BlockedBy []ID `json:"blockedBy"`
+	// What happened to it once settled (done, wont_do, rejected, cancelled, waiting_on_you, blocked); null while not.
+	Outcome *string `json:"outcome,omitempty"`
 }
 
 // A task's cost: the sum of its runs' as their runners reported it (Claude
@@ -487,6 +521,64 @@ func (e MessageMode) MarshalJSON() ([]byte, error) {
 	return buf.Bytes(), nil
 }
 
+type ProposalState string
+
+const (
+	// Waits for the owner's go.
+	ProposalStateProposed ProposalState = "PROPOSED"
+	ProposalStateApproved ProposalState = "APPROVED"
+	ProposalStateRejected ProposalState = "REJECTED"
+)
+
+var AllProposalState = []ProposalState{
+	ProposalStateProposed,
+	ProposalStateApproved,
+	ProposalStateRejected,
+}
+
+func (e ProposalState) IsValid() bool {
+	switch e {
+	case ProposalStateProposed, ProposalStateApproved, ProposalStateRejected:
+		return true
+	}
+	return false
+}
+
+func (e ProposalState) String() string {
+	return string(e)
+}
+
+func (e *ProposalState) UnmarshalGQL(v any) error {
+	str, ok := v.(string)
+	if !ok {
+		return fmt.Errorf("enums must be strings")
+	}
+
+	*e = ProposalState(str)
+	if !e.IsValid() {
+		return fmt.Errorf("%s is not a valid ProposalState", str)
+	}
+	return nil
+}
+
+func (e ProposalState) MarshalGQL(w io.Writer) {
+	_, _ = fmt.Fprint(w, strconv.Quote(e.String()))
+}
+
+func (e *ProposalState) UnmarshalJSON(b []byte) error {
+	s, err := strconv.Unquote(string(b))
+	if err != nil {
+		return err
+	}
+	return e.UnmarshalGQL(s)
+}
+
+func (e ProposalState) MarshalJSON() ([]byte, error) {
+	var buf bytes.Buffer
+	e.MarshalGQL(&buf)
+	return buf.Bytes(), nil
+}
+
 // The field a quick-add chip sets.
 type QuickAddChipKind string
 
@@ -630,6 +722,8 @@ const (
 	ScheduleStateCycle ScheduleState = "CYCLE"
 	// Free to start: the chain starts it in its turn (one at a time) or when a slot frees (parallel).
 	ScheduleStateReady ScheduleState = "READY"
+	// An agent's subtask waiting for the owner's go (approveSubtasks): never started before it.
+	ScheduleStateProposed ScheduleState = "PROPOSED"
 )
 
 var AllScheduleState = []ScheduleState{
@@ -638,11 +732,12 @@ var AllScheduleState = []ScheduleState{
 	ScheduleStateBlocked,
 	ScheduleStateCycle,
 	ScheduleStateReady,
+	ScheduleStateProposed,
 }
 
 func (e ScheduleState) IsValid() bool {
 	switch e {
-	case ScheduleStateFinished, ScheduleStateInFlight, ScheduleStateBlocked, ScheduleStateCycle, ScheduleStateReady:
+	case ScheduleStateFinished, ScheduleStateInFlight, ScheduleStateBlocked, ScheduleStateCycle, ScheduleStateReady, ScheduleStateProposed:
 		return true
 	}
 	return false

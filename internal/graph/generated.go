@@ -37,6 +37,11 @@ type DirectiveRoot struct {
 }
 
 type ComplexityRoot struct {
+	AgentSubtasks struct {
+		Proposals func(childComplexity int) int
+		Wake      func(childComplexity int) int
+	}
+
 	AttemptCost struct {
 		CostUsd func(childComplexity int) int
 		ID      func(childComplexity int) int
@@ -91,16 +96,18 @@ type ComplexityRoot struct {
 	}
 
 	Mutation struct {
-		CancelTask     func(childComplexity int, id ID, key string) int
-		CloseTask      func(childComplexity int, id ID, key string) int
-		CreateTask     func(childComplexity int, project string, key string, title string, description *string, fields *NewTaskFields) int
-		MergeWhenGreen func(childComplexity int, id ID, key string) int
-		Rereview       func(childComplexity int, id ID, key string) int
-		Retract        func(childComplexity int, id ID, key string, comment *ID) int
-		RunSteps       func(childComplexity int, id ID, key string) int
-		SendMessage    func(childComplexity int, id ID, key string, mode MessageMode, text string) int
-		SetRelation    func(childComplexity int, id ID, key string, kind RelationKind, other ID, remove *bool) int
-		StartTask      func(childComplexity int, id ID, key string, agent *string) int
+		ApproveSubtasks func(childComplexity int, id ID, key string, proposals []ID) int
+		CancelTask      func(childComplexity int, id ID, key string) int
+		CloseTask       func(childComplexity int, id ID, key string) int
+		CreateTask      func(childComplexity int, project string, key string, title string, description *string, fields *NewTaskFields) int
+		MergeWhenGreen  func(childComplexity int, id ID, key string) int
+		RejectSubtasks  func(childComplexity int, id ID, key string, proposals []ID) int
+		Rereview        func(childComplexity int, id ID, key string) int
+		Retract         func(childComplexity int, id ID, key string, comment *ID) int
+		RunSteps        func(childComplexity int, id ID, key string) int
+		SendMessage     func(childComplexity int, id ID, key string, mode MessageMode, text string) int
+		SetRelation     func(childComplexity int, id ID, key string, kind RelationKind, other ID, remove *bool) int
+		StartTask       func(childComplexity int, id ID, key string, agent *string) int
 	}
 
 	NewTaskAgent struct {
@@ -115,6 +122,11 @@ type ComplexityRoot struct {
 		DefaultMode   func(childComplexity int) int
 		Modes         func(childComplexity int) int
 		Project       func(childComplexity int) int
+	}
+
+	PendingWake struct {
+		ID      func(childComplexity int) int
+		Members func(childComplexity int) int
 	}
 
 	PullRequest struct {
@@ -232,26 +244,38 @@ type ComplexityRoot struct {
 		Used  func(childComplexity int) int
 	}
 
+	SubtaskProposal struct {
+		BlockedBy func(childComplexity int) int
+		ID        func(childComplexity int) int
+		Mode      func(childComplexity int) int
+		Outcome   func(childComplexity int) int
+		State     func(childComplexity int) int
+		Task      func(childComplexity int) int
+		Title     func(childComplexity int) int
+	}
+
 	Task struct {
-		Agent        func(childComplexity int) int
-		Cost         func(childComplexity int) int
-		CreatedAt    func(childComplexity int) int
-		Effort       func(childComplexity int) int
-		ID           func(childComplexity int) int
-		Local        func(childComplexity int) int
-		ManualSteps  func(childComplexity int) int
-		Mode         func(childComplexity int) int
-		Project      func(childComplexity int) int
-		PullRequests func(childComplexity int) int
-		Relations    func(childComplexity int) int
-		RunStreams   func(childComplexity int) int
-		Runs         func(childComplexity int) int
-		Siblings     func(childComplexity int) int
-		Status       func(childComplexity int) int
-		Title        func(childComplexity int) int
-		Transcript   func(childComplexity int, after *ID, limit *int) int
-		UpdatedAt    func(childComplexity int) int
-		VikunjaID    func(childComplexity int) int
+		Agent         func(childComplexity int) int
+		AgentSubtasks func(childComplexity int) int
+		Cost          func(childComplexity int) int
+		CreatedAt     func(childComplexity int) int
+		Effort        func(childComplexity int) int
+		ID            func(childComplexity int) int
+		Local         func(childComplexity int) int
+		ManualSteps   func(childComplexity int) int
+		Mode          func(childComplexity int) int
+		Project       func(childComplexity int) int
+		ProposalState func(childComplexity int) int
+		PullRequests  func(childComplexity int) int
+		Relations     func(childComplexity int) int
+		RunStreams    func(childComplexity int) int
+		Runs          func(childComplexity int) int
+		Siblings      func(childComplexity int) int
+		Status        func(childComplexity int) int
+		Title         func(childComplexity int) int
+		Transcript    func(childComplexity int, after *ID, limit *int) int
+		UpdatedAt     func(childComplexity int) int
+		VikunjaID     func(childComplexity int) int
 	}
 
 	TaskCost struct {
@@ -330,6 +354,8 @@ type MutationResolver interface {
 	Retract(ctx context.Context, id ID, key string, comment *ID) (*CommandReceipt, error)
 	SendMessage(ctx context.Context, id ID, key string, mode MessageMode, text string) (*CommandReceipt, error)
 	CreateTask(ctx context.Context, project string, key string, title string, description *string, fields *NewTaskFields) (*CreateTaskReceipt, error)
+	ApproveSubtasks(ctx context.Context, id ID, key string, proposals []ID) (*CommandReceipt, error)
+	RejectSubtasks(ctx context.Context, id ID, key string, proposals []ID) (*CommandReceipt, error)
 }
 type QueryResolver interface {
 	Task(ctx context.Context, id ID) (*Task, error)
@@ -349,6 +375,8 @@ type TaskResolver interface {
 	Siblings(ctx context.Context, obj *Task) ([]TaskSummary, error)
 	RunStreams(ctx context.Context, obj *Task) ([]RunStream, error)
 	Cost(ctx context.Context, obj *Task) (*TaskCost, error)
+	AgentSubtasks(ctx context.Context, obj *Task) (*AgentSubtasks, error)
+	ProposalState(ctx context.Context, obj *Task) (*ProposalState, error)
 }
 
 // endregion ************************** generated!.gotpl **************************
@@ -368,6 +396,19 @@ func (e *executableSchema) Complexity(ctx context.Context, typeName, field strin
 	ec := newExecutionContext(nil, e, nil)
 	_ = ec
 	switch typeName + "." + field {
+
+	case "AgentSubtasks.proposals":
+		if e.ComplexityRoot.AgentSubtasks.Proposals == nil {
+			break
+		}
+
+		return e.ComplexityRoot.AgentSubtasks.Proposals(childComplexity), true
+	case "AgentSubtasks.wake":
+		if e.ComplexityRoot.AgentSubtasks.Wake == nil {
+			break
+		}
+
+		return e.ComplexityRoot.AgentSubtasks.Wake(childComplexity), true
 
 	case "AttemptCost.costUSD":
 		if e.ComplexityRoot.AttemptCost.CostUsd == nil {
@@ -534,6 +575,17 @@ func (e *executableSchema) Complexity(ctx context.Context, typeName, field strin
 
 		return e.ComplexityRoot.Inbox.WaitingOnYou(childComplexity), true
 
+	case "Mutation.approveSubtasks":
+		if e.ComplexityRoot.Mutation.ApproveSubtasks == nil {
+			break
+		}
+
+		args, err := ec.field_Mutation_approveSubtasks_args(ctx, rawArgs)
+		if err != nil {
+			return 0, false
+		}
+
+		return e.ComplexityRoot.Mutation.ApproveSubtasks(childComplexity, args["id"].(ID), args["key"].(string), args["proposals"].([]ID)), true
 	case "Mutation.cancelTask":
 		if e.ComplexityRoot.Mutation.CancelTask == nil {
 			break
@@ -578,6 +630,17 @@ func (e *executableSchema) Complexity(ctx context.Context, typeName, field strin
 		}
 
 		return e.ComplexityRoot.Mutation.MergeWhenGreen(childComplexity, args["id"].(ID), args["key"].(string)), true
+	case "Mutation.rejectSubtasks":
+		if e.ComplexityRoot.Mutation.RejectSubtasks == nil {
+			break
+		}
+
+		args, err := ec.field_Mutation_rejectSubtasks_args(ctx, rawArgs)
+		if err != nil {
+			return 0, false
+		}
+
+		return e.ComplexityRoot.Mutation.RejectSubtasks(childComplexity, args["id"].(ID), args["key"].(string), args["proposals"].([]ID)), true
 	case "Mutation.rereview":
 		if e.ComplexityRoot.Mutation.Rereview == nil {
 			break
@@ -694,6 +757,19 @@ func (e *executableSchema) Complexity(ctx context.Context, typeName, field strin
 		}
 
 		return e.ComplexityRoot.NewTaskProject.Project(childComplexity), true
+
+	case "PendingWake.id":
+		if e.ComplexityRoot.PendingWake.ID == nil {
+			break
+		}
+
+		return e.ComplexityRoot.PendingWake.ID(childComplexity), true
+	case "PendingWake.members":
+		if e.ComplexityRoot.PendingWake.Members == nil {
+			break
+		}
+
+		return e.ComplexityRoot.PendingWake.Members(childComplexity), true
 
 	case "PullRequest.number":
 		if e.ComplexityRoot.PullRequest.Number == nil {
@@ -1190,12 +1266,61 @@ func (e *executableSchema) Complexity(ctx context.Context, typeName, field strin
 
 		return e.ComplexityRoot.SlotUse.Used(childComplexity), true
 
+	case "SubtaskProposal.blockedBy":
+		if e.ComplexityRoot.SubtaskProposal.BlockedBy == nil {
+			break
+		}
+
+		return e.ComplexityRoot.SubtaskProposal.BlockedBy(childComplexity), true
+	case "SubtaskProposal.id":
+		if e.ComplexityRoot.SubtaskProposal.ID == nil {
+			break
+		}
+
+		return e.ComplexityRoot.SubtaskProposal.ID(childComplexity), true
+	case "SubtaskProposal.mode":
+		if e.ComplexityRoot.SubtaskProposal.Mode == nil {
+			break
+		}
+
+		return e.ComplexityRoot.SubtaskProposal.Mode(childComplexity), true
+	case "SubtaskProposal.outcome":
+		if e.ComplexityRoot.SubtaskProposal.Outcome == nil {
+			break
+		}
+
+		return e.ComplexityRoot.SubtaskProposal.Outcome(childComplexity), true
+	case "SubtaskProposal.state":
+		if e.ComplexityRoot.SubtaskProposal.State == nil {
+			break
+		}
+
+		return e.ComplexityRoot.SubtaskProposal.State(childComplexity), true
+	case "SubtaskProposal.task":
+		if e.ComplexityRoot.SubtaskProposal.Task == nil {
+			break
+		}
+
+		return e.ComplexityRoot.SubtaskProposal.Task(childComplexity), true
+	case "SubtaskProposal.title":
+		if e.ComplexityRoot.SubtaskProposal.Title == nil {
+			break
+		}
+
+		return e.ComplexityRoot.SubtaskProposal.Title(childComplexity), true
+
 	case "Task.agent":
 		if e.ComplexityRoot.Task.Agent == nil {
 			break
 		}
 
 		return e.ComplexityRoot.Task.Agent(childComplexity), true
+	case "Task.agentSubtasks":
+		if e.ComplexityRoot.Task.AgentSubtasks == nil {
+			break
+		}
+
+		return e.ComplexityRoot.Task.AgentSubtasks(childComplexity), true
 	case "Task.cost":
 		if e.ComplexityRoot.Task.Cost == nil {
 			break
@@ -1244,6 +1369,12 @@ func (e *executableSchema) Complexity(ctx context.Context, typeName, field strin
 		}
 
 		return e.ComplexityRoot.Task.Project(childComplexity), true
+	case "Task.proposalState":
+		if e.ComplexityRoot.Task.ProposalState == nil {
+			break
+		}
+
+		return e.ComplexityRoot.Task.ProposalState(childComplexity), true
 	case "Task.pullRequests":
 		if e.ComplexityRoot.Task.PullRequests == nil {
 			break
@@ -1657,6 +1788,16 @@ var parsedSchema = gqlparser.MustLoadSchema(sources...)
 // Each function is generated once per unique object type, deduplicating the
 // switch statements that were previously inlined in every fieldContext_* function.
 
+func (ec *executionContext) childFields_AgentSubtasks(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
+	switch field.Name {
+	case "proposals":
+		return ec.fieldContext_AgentSubtasks_proposals(ctx, field)
+	case "wake":
+		return ec.fieldContext_AgentSubtasks_wake(ctx, field)
+	}
+	return nil, fmt.Errorf("no field named %q was found under type AgentSubtasks", field.Name)
+}
+
 func (ec *executionContext) childFields_AttemptCost(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
 	switch field.Name {
 	case "id":
@@ -1789,6 +1930,16 @@ func (ec *executionContext) childFields_NewTaskProject(ctx context.Context, fiel
 		return ec.fieldContext_NewTaskProject_agents(ctx, field)
 	}
 	return nil, fmt.Errorf("no field named %q was found under type NewTaskProject", field.Name)
+}
+
+func (ec *executionContext) childFields_PendingWake(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
+	switch field.Name {
+	case "id":
+		return ec.fieldContext_PendingWake_id(ctx, field)
+	case "members":
+		return ec.fieldContext_PendingWake_members(ctx, field)
+	}
+	return nil, fmt.Errorf("no field named %q was found under type PendingWake", field.Name)
 }
 
 func (ec *executionContext) childFields_PullRequest(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
@@ -1999,6 +2150,26 @@ func (ec *executionContext) childFields_SlotUse(ctx context.Context, field graph
 	return nil, fmt.Errorf("no field named %q was found under type SlotUse", field.Name)
 }
 
+func (ec *executionContext) childFields_SubtaskProposal(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
+	switch field.Name {
+	case "id":
+		return ec.fieldContext_SubtaskProposal_id(ctx, field)
+	case "title":
+		return ec.fieldContext_SubtaskProposal_title(ctx, field)
+	case "mode":
+		return ec.fieldContext_SubtaskProposal_mode(ctx, field)
+	case "state":
+		return ec.fieldContext_SubtaskProposal_state(ctx, field)
+	case "task":
+		return ec.fieldContext_SubtaskProposal_task(ctx, field)
+	case "blockedBy":
+		return ec.fieldContext_SubtaskProposal_blockedBy(ctx, field)
+	case "outcome":
+		return ec.fieldContext_SubtaskProposal_outcome(ctx, field)
+	}
+	return nil, fmt.Errorf("no field named %q was found under type SubtaskProposal", field.Name)
+}
+
 func (ec *executionContext) childFields_Task(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
 	switch field.Name {
 	case "id":
@@ -2039,6 +2210,10 @@ func (ec *executionContext) childFields_Task(ctx context.Context, field graphql.
 		return ec.fieldContext_Task_runStreams(ctx, field)
 	case "cost":
 		return ec.fieldContext_Task_cost(ctx, field)
+	case "agentSubtasks":
+		return ec.fieldContext_Task_agentSubtasks(ctx, field)
+	case "proposalState":
+		return ec.fieldContext_Task_proposalState(ctx, field)
 	}
 	return nil, fmt.Errorf("no field named %q was found under type Task", field.Name)
 }
@@ -2279,6 +2454,36 @@ func (ec *executionContext) childFields___Type(ctx context.Context, field graphq
 
 // region    ***************************** args.gotpl *****************************
 
+func (ec *executionContext) field_Mutation_approveSubtasks_args(ctx context.Context, rawArgs map[string]any) (map[string]any, error) {
+	var err error
+	args := map[string]any{}
+	arg0, err := graphql.ProcessArgField(ctx, rawArgs, "id",
+		func(ctx context.Context, v any) (ID, error) {
+			return ec.unmarshalNID2githubᚗcomᚋsperanoᚋgordonᚋinternalᚋgraphᚐID(ctx, v)
+		})
+	if err != nil {
+		return nil, err
+	}
+	args["id"] = arg0
+	arg1, err := graphql.ProcessArgField(ctx, rawArgs, "key",
+		func(ctx context.Context, v any) (string, error) {
+			return ec.unmarshalNString2string(ctx, v)
+		})
+	if err != nil {
+		return nil, err
+	}
+	args["key"] = arg1
+	arg2, err := graphql.ProcessArgField(ctx, rawArgs, "proposals",
+		func(ctx context.Context, v any) ([]ID, error) {
+			return ec.unmarshalOID2ᚕgithubᚗcomᚋsperanoᚋgordonᚋinternalᚋgraphᚐIDᚄ(ctx, v)
+		})
+	if err != nil {
+		return nil, err
+	}
+	args["proposals"] = arg2
+	return args, nil
+}
+
 func (ec *executionContext) field_Mutation_cancelTask_args(ctx context.Context, rawArgs map[string]any) (map[string]any, error) {
 	var err error
 	args := map[string]any{}
@@ -2388,6 +2593,36 @@ func (ec *executionContext) field_Mutation_mergeWhenGreen_args(ctx context.Conte
 		return nil, err
 	}
 	args["key"] = arg1
+	return args, nil
+}
+
+func (ec *executionContext) field_Mutation_rejectSubtasks_args(ctx context.Context, rawArgs map[string]any) (map[string]any, error) {
+	var err error
+	args := map[string]any{}
+	arg0, err := graphql.ProcessArgField(ctx, rawArgs, "id",
+		func(ctx context.Context, v any) (ID, error) {
+			return ec.unmarshalNID2githubᚗcomᚋsperanoᚋgordonᚋinternalᚋgraphᚐID(ctx, v)
+		})
+	if err != nil {
+		return nil, err
+	}
+	args["id"] = arg0
+	arg1, err := graphql.ProcessArgField(ctx, rawArgs, "key",
+		func(ctx context.Context, v any) (string, error) {
+			return ec.unmarshalNString2string(ctx, v)
+		})
+	if err != nil {
+		return nil, err
+	}
+	args["key"] = arg1
+	arg2, err := graphql.ProcessArgField(ctx, rawArgs, "proposals",
+		func(ctx context.Context, v any) ([]ID, error) {
+			return ec.unmarshalOID2ᚕgithubᚗcomᚋsperanoᚋgordonᚋinternalᚋgraphᚐIDᚄ(ctx, v)
+		})
+	if err != nil {
+		return nil, err
+	}
+	args["proposals"] = arg2
 	return args, nil
 }
 
@@ -2782,6 +3017,70 @@ func (ec *executionContext) field___Type_inputFields_args(ctx context.Context, r
 // endregion ***************************** args.gotpl *****************************
 
 // region    **************************** field.gotpl *****************************
+
+func (ec *executionContext) _AgentSubtasks_proposals(ctx context.Context, field graphql.CollectedField, obj *AgentSubtasks) (ret graphql.Marshaler) {
+	return graphql.ResolveField(
+		ctx,
+		ec.OperationContext,
+		field,
+		func(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
+			return ec.fieldContext_AgentSubtasks_proposals(ctx, field)
+		},
+		func(ctx context.Context) (any, error) {
+			return obj.Proposals, nil
+		},
+		nil,
+		func(ctx context.Context, selections ast.SelectionSet, v []SubtaskProposal) graphql.Marshaler {
+			return ec.marshalNSubtaskProposal2ᚕgithubᚗcomᚋsperanoᚋgordonᚋinternalᚋgraphᚐSubtaskProposalᚄ(ctx, selections, v)
+		},
+		true,
+		true,
+	)
+}
+func (ec *executionContext) fieldContext_AgentSubtasks_proposals(_ context.Context, field graphql.CollectedField) (fc *graphql.FieldContext, err error) {
+	fc = &graphql.FieldContext{
+		Object:     "AgentSubtasks",
+		Field:      field,
+		IsMethod:   false,
+		IsResolver: false,
+		Child: func(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
+			return ec.childFields_SubtaskProposal(ctx, field)
+		},
+	}
+	return fc, nil
+}
+
+func (ec *executionContext) _AgentSubtasks_wake(ctx context.Context, field graphql.CollectedField, obj *AgentSubtasks) (ret graphql.Marshaler) {
+	return graphql.ResolveField(
+		ctx,
+		ec.OperationContext,
+		field,
+		func(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
+			return ec.fieldContext_AgentSubtasks_wake(ctx, field)
+		},
+		func(ctx context.Context) (any, error) {
+			return obj.Wake, nil
+		},
+		nil,
+		func(ctx context.Context, selections ast.SelectionSet, v *PendingWake) graphql.Marshaler {
+			return ec.marshalOPendingWake2ᚖgithubᚗcomᚋsperanoᚋgordonᚋinternalᚋgraphᚐPendingWake(ctx, selections, v)
+		},
+		true,
+		false,
+	)
+}
+func (ec *executionContext) fieldContext_AgentSubtasks_wake(_ context.Context, field graphql.CollectedField) (fc *graphql.FieldContext, err error) {
+	fc = &graphql.FieldContext{
+		Object:     "AgentSubtasks",
+		Field:      field,
+		IsMethod:   false,
+		IsResolver: false,
+		Child: func(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
+			return ec.childFields_PendingWake(ctx, field)
+		},
+	}
+	return fc, nil
+}
 
 func (ec *executionContext) _AttemptCost_id(ctx context.Context, field graphql.CollectedField, obj *AttemptCost) (ret graphql.Marshaler) {
 	return graphql.ResolveField(
@@ -3902,6 +4201,94 @@ func (ec *executionContext) fieldContext_Mutation_createTask(ctx context.Context
 	return fc, nil
 }
 
+func (ec *executionContext) _Mutation_approveSubtasks(ctx context.Context, field graphql.CollectedField) (ret graphql.Marshaler) {
+	return graphql.ResolveField(
+		ctx,
+		ec.OperationContext,
+		field,
+		func(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
+			return ec.fieldContext_Mutation_approveSubtasks(ctx, field)
+		},
+		func(ctx context.Context) (any, error) {
+			fc := graphql.GetFieldContext(ctx)
+			return ec.Resolvers.Mutation().ApproveSubtasks(ctx, fc.Args["id"].(ID), fc.Args["key"].(string), fc.Args["proposals"].([]ID))
+		},
+		nil,
+		func(ctx context.Context, selections ast.SelectionSet, v *CommandReceipt) graphql.Marshaler {
+			return ec.marshalNCommandReceipt2ᚖgithubᚗcomᚋsperanoᚋgordonᚋinternalᚋgraphᚐCommandReceipt(ctx, selections, v)
+		},
+		true,
+		true,
+	)
+}
+func (ec *executionContext) fieldContext_Mutation_approveSubtasks(ctx context.Context, field graphql.CollectedField) (fc *graphql.FieldContext, err error) {
+	fc = &graphql.FieldContext{
+		Object:     "Mutation",
+		Field:      field,
+		IsMethod:   true,
+		IsResolver: true,
+		Child: func(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
+			return ec.childFields_CommandReceipt(ctx, field)
+		},
+	}
+	defer func() {
+		if r := recover(); r != nil {
+			err = ec.Recover(ctx, r)
+			ec.Error(ctx, err)
+		}
+	}()
+	ctx = graphql.WithFieldContext(ctx, fc)
+	if fc.Args, err = ec.field_Mutation_approveSubtasks_args(ctx, field.ArgumentMap(ec.Variables)); err != nil {
+		ec.Error(ctx, err)
+		return fc, err
+	}
+	return fc, nil
+}
+
+func (ec *executionContext) _Mutation_rejectSubtasks(ctx context.Context, field graphql.CollectedField) (ret graphql.Marshaler) {
+	return graphql.ResolveField(
+		ctx,
+		ec.OperationContext,
+		field,
+		func(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
+			return ec.fieldContext_Mutation_rejectSubtasks(ctx, field)
+		},
+		func(ctx context.Context) (any, error) {
+			fc := graphql.GetFieldContext(ctx)
+			return ec.Resolvers.Mutation().RejectSubtasks(ctx, fc.Args["id"].(ID), fc.Args["key"].(string), fc.Args["proposals"].([]ID))
+		},
+		nil,
+		func(ctx context.Context, selections ast.SelectionSet, v *CommandReceipt) graphql.Marshaler {
+			return ec.marshalNCommandReceipt2ᚖgithubᚗcomᚋsperanoᚋgordonᚋinternalᚋgraphᚐCommandReceipt(ctx, selections, v)
+		},
+		true,
+		true,
+	)
+}
+func (ec *executionContext) fieldContext_Mutation_rejectSubtasks(ctx context.Context, field graphql.CollectedField) (fc *graphql.FieldContext, err error) {
+	fc = &graphql.FieldContext{
+		Object:     "Mutation",
+		Field:      field,
+		IsMethod:   true,
+		IsResolver: true,
+		Child: func(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
+			return ec.childFields_CommandReceipt(ctx, field)
+		},
+	}
+	defer func() {
+		if r := recover(); r != nil {
+			err = ec.Recover(ctx, r)
+			ec.Error(ctx, err)
+		}
+	}()
+	ctx = graphql.WithFieldContext(ctx, fc)
+	if fc.Args, err = ec.field_Mutation_rejectSubtasks_args(ctx, field.ArgumentMap(ec.Variables)); err != nil {
+		ec.Error(ctx, err)
+		return fc, err
+	}
+	return fc, nil
+}
+
 func (ec *executionContext) _NewTaskAgent_name(ctx context.Context, field graphql.CollectedField, obj *NewTaskAgent) (ret graphql.Marshaler) {
 	return graphql.ResolveField(
 		ctx,
@@ -4093,6 +4480,52 @@ func (ec *executionContext) fieldContext_NewTaskProject_agents(_ context.Context
 		},
 	}
 	return fc, nil
+}
+
+func (ec *executionContext) _PendingWake_id(ctx context.Context, field graphql.CollectedField, obj *PendingWake) (ret graphql.Marshaler) {
+	return graphql.ResolveField(
+		ctx,
+		ec.OperationContext,
+		field,
+		func(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
+			return ec.fieldContext_PendingWake_id(ctx, field)
+		},
+		func(ctx context.Context) (any, error) {
+			return obj.ID, nil
+		},
+		nil,
+		func(ctx context.Context, selections ast.SelectionSet, v ID) graphql.Marshaler {
+			return ec.marshalNID2githubᚗcomᚋsperanoᚋgordonᚋinternalᚋgraphᚐID(ctx, selections, v)
+		},
+		true,
+		true,
+	)
+}
+func (ec *executionContext) fieldContext_PendingWake_id(_ context.Context, field graphql.CollectedField) (fc *graphql.FieldContext, err error) {
+	return graphql.NewScalarFieldContext("PendingWake", field, false, false, "ID")
+}
+
+func (ec *executionContext) _PendingWake_members(ctx context.Context, field graphql.CollectedField, obj *PendingWake) (ret graphql.Marshaler) {
+	return graphql.ResolveField(
+		ctx,
+		ec.OperationContext,
+		field,
+		func(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
+			return ec.fieldContext_PendingWake_members(ctx, field)
+		},
+		func(ctx context.Context) (any, error) {
+			return obj.Members, nil
+		},
+		nil,
+		func(ctx context.Context, selections ast.SelectionSet, v []ID) graphql.Marshaler {
+			return ec.marshalNID2ᚕgithubᚗcomᚋsperanoᚋgordonᚋinternalᚋgraphᚐIDᚄ(ctx, selections, v)
+		},
+		true,
+		true,
+	)
+}
+func (ec *executionContext) fieldContext_PendingWake_members(_ context.Context, field graphql.CollectedField) (fc *graphql.FieldContext, err error) {
+	return graphql.NewScalarFieldContext("PendingWake", field, false, false, "ID")
 }
 
 func (ec *executionContext) _PullRequest_repository(ctx context.Context, field graphql.CollectedField, obj *PullRequest) (ret graphql.Marshaler) {
@@ -6132,6 +6565,167 @@ func (ec *executionContext) fieldContext_SlotUse_used(_ context.Context, field g
 	return graphql.NewScalarFieldContext("SlotUse", field, false, false, "Int")
 }
 
+func (ec *executionContext) _SubtaskProposal_id(ctx context.Context, field graphql.CollectedField, obj *SubtaskProposal) (ret graphql.Marshaler) {
+	return graphql.ResolveField(
+		ctx,
+		ec.OperationContext,
+		field,
+		func(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
+			return ec.fieldContext_SubtaskProposal_id(ctx, field)
+		},
+		func(ctx context.Context) (any, error) {
+			return obj.ID, nil
+		},
+		nil,
+		func(ctx context.Context, selections ast.SelectionSet, v ID) graphql.Marshaler {
+			return ec.marshalNID2githubᚗcomᚋsperanoᚋgordonᚋinternalᚋgraphᚐID(ctx, selections, v)
+		},
+		true,
+		true,
+	)
+}
+func (ec *executionContext) fieldContext_SubtaskProposal_id(_ context.Context, field graphql.CollectedField) (fc *graphql.FieldContext, err error) {
+	return graphql.NewScalarFieldContext("SubtaskProposal", field, false, false, "ID")
+}
+
+func (ec *executionContext) _SubtaskProposal_title(ctx context.Context, field graphql.CollectedField, obj *SubtaskProposal) (ret graphql.Marshaler) {
+	return graphql.ResolveField(
+		ctx,
+		ec.OperationContext,
+		field,
+		func(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
+			return ec.fieldContext_SubtaskProposal_title(ctx, field)
+		},
+		func(ctx context.Context) (any, error) {
+			return obj.Title, nil
+		},
+		nil,
+		func(ctx context.Context, selections ast.SelectionSet, v string) graphql.Marshaler {
+			return ec.marshalNString2string(ctx, selections, v)
+		},
+		true,
+		true,
+	)
+}
+func (ec *executionContext) fieldContext_SubtaskProposal_title(_ context.Context, field graphql.CollectedField) (fc *graphql.FieldContext, err error) {
+	return graphql.NewScalarFieldContext("SubtaskProposal", field, false, false, "String")
+}
+
+func (ec *executionContext) _SubtaskProposal_mode(ctx context.Context, field graphql.CollectedField, obj *SubtaskProposal) (ret graphql.Marshaler) {
+	return graphql.ResolveField(
+		ctx,
+		ec.OperationContext,
+		field,
+		func(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
+			return ec.fieldContext_SubtaskProposal_mode(ctx, field)
+		},
+		func(ctx context.Context) (any, error) {
+			return obj.Mode, nil
+		},
+		nil,
+		func(ctx context.Context, selections ast.SelectionSet, v TaskMode) graphql.Marshaler {
+			return ec.marshalNTaskMode2githubᚗcomᚋsperanoᚋgordonᚋinternalᚋgraphᚐTaskMode(ctx, selections, v)
+		},
+		true,
+		true,
+	)
+}
+func (ec *executionContext) fieldContext_SubtaskProposal_mode(_ context.Context, field graphql.CollectedField) (fc *graphql.FieldContext, err error) {
+	return graphql.NewScalarFieldContext("SubtaskProposal", field, false, false, "TaskMode")
+}
+
+func (ec *executionContext) _SubtaskProposal_state(ctx context.Context, field graphql.CollectedField, obj *SubtaskProposal) (ret graphql.Marshaler) {
+	return graphql.ResolveField(
+		ctx,
+		ec.OperationContext,
+		field,
+		func(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
+			return ec.fieldContext_SubtaskProposal_state(ctx, field)
+		},
+		func(ctx context.Context) (any, error) {
+			return obj.State, nil
+		},
+		nil,
+		func(ctx context.Context, selections ast.SelectionSet, v ProposalState) graphql.Marshaler {
+			return ec.marshalNProposalState2githubᚗcomᚋsperanoᚋgordonᚋinternalᚋgraphᚐProposalState(ctx, selections, v)
+		},
+		true,
+		true,
+	)
+}
+func (ec *executionContext) fieldContext_SubtaskProposal_state(_ context.Context, field graphql.CollectedField) (fc *graphql.FieldContext, err error) {
+	return graphql.NewScalarFieldContext("SubtaskProposal", field, false, false, "ProposalState")
+}
+
+func (ec *executionContext) _SubtaskProposal_task(ctx context.Context, field graphql.CollectedField, obj *SubtaskProposal) (ret graphql.Marshaler) {
+	return graphql.ResolveField(
+		ctx,
+		ec.OperationContext,
+		field,
+		func(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
+			return ec.fieldContext_SubtaskProposal_task(ctx, field)
+		},
+		func(ctx context.Context) (any, error) {
+			return obj.Task, nil
+		},
+		nil,
+		func(ctx context.Context, selections ast.SelectionSet, v *ID) graphql.Marshaler {
+			return ec.marshalOID2ᚖgithubᚗcomᚋsperanoᚋgordonᚋinternalᚋgraphᚐID(ctx, selections, v)
+		},
+		true,
+		false,
+	)
+}
+func (ec *executionContext) fieldContext_SubtaskProposal_task(_ context.Context, field graphql.CollectedField) (fc *graphql.FieldContext, err error) {
+	return graphql.NewScalarFieldContext("SubtaskProposal", field, false, false, "ID")
+}
+
+func (ec *executionContext) _SubtaskProposal_blockedBy(ctx context.Context, field graphql.CollectedField, obj *SubtaskProposal) (ret graphql.Marshaler) {
+	return graphql.ResolveField(
+		ctx,
+		ec.OperationContext,
+		field,
+		func(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
+			return ec.fieldContext_SubtaskProposal_blockedBy(ctx, field)
+		},
+		func(ctx context.Context) (any, error) {
+			return obj.BlockedBy, nil
+		},
+		nil,
+		func(ctx context.Context, selections ast.SelectionSet, v []ID) graphql.Marshaler {
+			return ec.marshalNID2ᚕgithubᚗcomᚋsperanoᚋgordonᚋinternalᚋgraphᚐIDᚄ(ctx, selections, v)
+		},
+		true,
+		true,
+	)
+}
+func (ec *executionContext) fieldContext_SubtaskProposal_blockedBy(_ context.Context, field graphql.CollectedField) (fc *graphql.FieldContext, err error) {
+	return graphql.NewScalarFieldContext("SubtaskProposal", field, false, false, "ID")
+}
+
+func (ec *executionContext) _SubtaskProposal_outcome(ctx context.Context, field graphql.CollectedField, obj *SubtaskProposal) (ret graphql.Marshaler) {
+	return graphql.ResolveField(
+		ctx,
+		ec.OperationContext,
+		field,
+		func(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
+			return ec.fieldContext_SubtaskProposal_outcome(ctx, field)
+		},
+		func(ctx context.Context) (any, error) {
+			return obj.Outcome, nil
+		},
+		nil,
+		func(ctx context.Context, selections ast.SelectionSet, v *string) graphql.Marshaler {
+			return ec.marshalOString2ᚖstring(ctx, selections, v)
+		},
+		true,
+		false,
+	)
+}
+func (ec *executionContext) fieldContext_SubtaskProposal_outcome(_ context.Context, field graphql.CollectedField) (fc *graphql.FieldContext, err error) {
+	return graphql.NewScalarFieldContext("SubtaskProposal", field, false, false, "String")
+}
+
 func (ec *executionContext) _Task_id(ctx context.Context, field graphql.CollectedField, obj *Task) (ret graphql.Marshaler) {
 	return graphql.ResolveField(
 		ctx,
@@ -6642,6 +7236,61 @@ func (ec *executionContext) fieldContext_Task_cost(_ context.Context, field grap
 		},
 	}
 	return fc, nil
+}
+
+func (ec *executionContext) _Task_agentSubtasks(ctx context.Context, field graphql.CollectedField, obj *Task) (ret graphql.Marshaler) {
+	return graphql.ResolveField(
+		ctx,
+		ec.OperationContext,
+		field,
+		func(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
+			return ec.fieldContext_Task_agentSubtasks(ctx, field)
+		},
+		func(ctx context.Context) (any, error) {
+			return ec.Resolvers.Task().AgentSubtasks(ctx, obj)
+		},
+		nil,
+		func(ctx context.Context, selections ast.SelectionSet, v *AgentSubtasks) graphql.Marshaler {
+			return ec.marshalNAgentSubtasks2ᚖgithubᚗcomᚋsperanoᚋgordonᚋinternalᚋgraphᚐAgentSubtasks(ctx, selections, v)
+		},
+		true,
+		true,
+	)
+}
+func (ec *executionContext) fieldContext_Task_agentSubtasks(_ context.Context, field graphql.CollectedField) (fc *graphql.FieldContext, err error) {
+	fc = &graphql.FieldContext{
+		Object:     "Task",
+		Field:      field,
+		IsMethod:   true,
+		IsResolver: true,
+		Child: func(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
+			return ec.childFields_AgentSubtasks(ctx, field)
+		},
+	}
+	return fc, nil
+}
+
+func (ec *executionContext) _Task_proposalState(ctx context.Context, field graphql.CollectedField, obj *Task) (ret graphql.Marshaler) {
+	return graphql.ResolveField(
+		ctx,
+		ec.OperationContext,
+		field,
+		func(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
+			return ec.fieldContext_Task_proposalState(ctx, field)
+		},
+		func(ctx context.Context) (any, error) {
+			return ec.Resolvers.Task().ProposalState(ctx, obj)
+		},
+		nil,
+		func(ctx context.Context, selections ast.SelectionSet, v *ProposalState) graphql.Marshaler {
+			return ec.marshalOProposalState2ᚖgithubᚗcomᚋsperanoᚋgordonᚋinternalᚋgraphᚐProposalState(ctx, selections, v)
+		},
+		true,
+		false,
+	)
+}
+func (ec *executionContext) fieldContext_Task_proposalState(_ context.Context, field graphql.CollectedField) (fc *graphql.FieldContext, err error) {
+	return graphql.NewScalarFieldContext("Task", field, true, true, "ProposalState")
 }
 
 func (ec *executionContext) _TaskCost_status(ctx context.Context, field graphql.CollectedField, obj *TaskCost) (ret graphql.Marshaler) {
@@ -8849,6 +9498,44 @@ func UnmarshalNewTaskRelation(ctx context.Context, raw any) (NewTaskRelation, er
 
 // region    **************************** object.gotpl ****************************
 
+var agentSubtasksImplementors = []string{"AgentSubtasks"}
+
+func (ec *executionContext) _AgentSubtasks(ctx context.Context, sel ast.SelectionSet, obj *AgentSubtasks) graphql.Marshaler {
+	fields := graphql.CollectFields(ec.OperationContext, sel, agentSubtasksImplementors)
+
+	out := graphql.NewFieldSet(fields)
+	deferred := graphql.NewDeferredGroup(ctx)
+	for i, field := range fields {
+		switch field.Name {
+		case "__typename":
+			out.Values[i] = graphql.MarshalString("AgentSubtasks")
+		case "proposals":
+			out.Values[i] = ec._AgentSubtasks_proposals(ctx, field, obj)
+			if out.Values[i] == graphql.Null {
+				out.Invalids++
+			}
+		case "wake":
+			out.Values[i] = ec._AgentSubtasks_wake(ctx, field, obj)
+			if out.Values[i] == graphql.RequiredNull {
+				out.Invalids++
+			}
+		default:
+			panic("unknown field " + strconv.Quote(field.Name))
+		}
+	}
+	out.Dispatch(ctx)
+	if out.Invalids > 0 {
+		return graphql.Null
+	}
+
+	if n := len(deferred.Defers); n > 0 {
+		atomic.AddInt32(&ec.Deferred, int32(min(n, math.MaxInt32)))
+		ec.ProcessDeferredGroup(deferred)
+	}
+
+	return out
+}
+
 var attemptCostImplementors = []string{"AttemptCost"}
 
 func (ec *executionContext) _AttemptCost(ctx context.Context, sel ast.SelectionSet, obj *AttemptCost) graphql.Marshaler {
@@ -9320,6 +10007,20 @@ func (ec *executionContext) _Mutation(ctx context.Context, sel ast.SelectionSet)
 			if out.Values[i] == graphql.Null {
 				out.Invalids++
 			}
+		case "approveSubtasks":
+			out.Values[i] = ec.OperationContext.RootResolverMiddleware(innerCtx, func(ctx context.Context) (res graphql.Marshaler) {
+				return ec._Mutation_approveSubtasks(ctx, field)
+			})
+			if out.Values[i] == graphql.Null {
+				out.Invalids++
+			}
+		case "rejectSubtasks":
+			out.Values[i] = ec.OperationContext.RootResolverMiddleware(innerCtx, func(ctx context.Context) (res graphql.Marshaler) {
+				return ec._Mutation_rejectSubtasks(ctx, field)
+			})
+			if out.Values[i] == graphql.Null {
+				out.Invalids++
+			}
 		default:
 			panic("unknown field " + strconv.Quote(field.Name))
 		}
@@ -9413,6 +10114,44 @@ func (ec *executionContext) _NewTaskProject(ctx context.Context, sel ast.Selecti
 			}
 		case "agents":
 			out.Values[i] = ec._NewTaskProject_agents(ctx, field, obj)
+			if out.Values[i] == graphql.Null {
+				out.Invalids++
+			}
+		default:
+			panic("unknown field " + strconv.Quote(field.Name))
+		}
+	}
+	out.Dispatch(ctx)
+	if out.Invalids > 0 {
+		return graphql.Null
+	}
+
+	if n := len(deferred.Defers); n > 0 {
+		atomic.AddInt32(&ec.Deferred, int32(min(n, math.MaxInt32)))
+		ec.ProcessDeferredGroup(deferred)
+	}
+
+	return out
+}
+
+var pendingWakeImplementors = []string{"PendingWake"}
+
+func (ec *executionContext) _PendingWake(ctx context.Context, sel ast.SelectionSet, obj *PendingWake) graphql.Marshaler {
+	fields := graphql.CollectFields(ec.OperationContext, sel, pendingWakeImplementors)
+
+	out := graphql.NewFieldSet(fields)
+	deferred := graphql.NewDeferredGroup(ctx)
+	for i, field := range fields {
+		switch field.Name {
+		case "__typename":
+			out.Values[i] = graphql.MarshalString("PendingWake")
+		case "id":
+			out.Values[i] = ec._PendingWake_id(ctx, field, obj)
+			if out.Values[i] == graphql.Null {
+				out.Invalids++
+			}
+		case "members":
+			out.Values[i] = ec._PendingWake_members(ctx, field, obj)
 			if out.Values[i] == graphql.Null {
 				out.Invalids++
 			}
@@ -10207,6 +10946,69 @@ func (ec *executionContext) _SlotUse(ctx context.Context, sel ast.SelectionSet, 
 	return out
 }
 
+var subtaskProposalImplementors = []string{"SubtaskProposal"}
+
+func (ec *executionContext) _SubtaskProposal(ctx context.Context, sel ast.SelectionSet, obj *SubtaskProposal) graphql.Marshaler {
+	fields := graphql.CollectFields(ec.OperationContext, sel, subtaskProposalImplementors)
+
+	out := graphql.NewFieldSet(fields)
+	deferred := graphql.NewDeferredGroup(ctx)
+	for i, field := range fields {
+		switch field.Name {
+		case "__typename":
+			out.Values[i] = graphql.MarshalString("SubtaskProposal")
+		case "id":
+			out.Values[i] = ec._SubtaskProposal_id(ctx, field, obj)
+			if out.Values[i] == graphql.Null {
+				out.Invalids++
+			}
+		case "title":
+			out.Values[i] = ec._SubtaskProposal_title(ctx, field, obj)
+			if out.Values[i] == graphql.Null {
+				out.Invalids++
+			}
+		case "mode":
+			out.Values[i] = ec._SubtaskProposal_mode(ctx, field, obj)
+			if out.Values[i] == graphql.Null {
+				out.Invalids++
+			}
+		case "state":
+			out.Values[i] = ec._SubtaskProposal_state(ctx, field, obj)
+			if out.Values[i] == graphql.Null {
+				out.Invalids++
+			}
+		case "task":
+			out.Values[i] = ec._SubtaskProposal_task(ctx, field, obj)
+			if out.Values[i] == graphql.RequiredNull {
+				out.Invalids++
+			}
+		case "blockedBy":
+			out.Values[i] = ec._SubtaskProposal_blockedBy(ctx, field, obj)
+			if out.Values[i] == graphql.Null {
+				out.Invalids++
+			}
+		case "outcome":
+			out.Values[i] = ec._SubtaskProposal_outcome(ctx, field, obj)
+			if out.Values[i] == graphql.RequiredNull {
+				out.Invalids++
+			}
+		default:
+			panic("unknown field " + strconv.Quote(field.Name))
+		}
+	}
+	out.Dispatch(ctx)
+	if out.Invalids > 0 {
+		return graphql.Null
+	}
+
+	if n := len(deferred.Defers); n > 0 {
+		atomic.AddInt32(&ec.Deferred, int32(min(n, math.MaxInt32)))
+		ec.ProcessDeferredGroup(deferred)
+	}
+
+	return out
+}
+
 var taskImplementors = []string{"Task"}
 
 func (ec *executionContext) _Task(ctx context.Context, sel ast.SelectionSet, obj *Task) graphql.Marshaler {
@@ -10319,6 +11121,18 @@ func (ec *executionContext) _Task(ctx context.Context, sel ast.SelectionSet, obj
 				true, true,
 				func(ctx context.Context) graphql.Marshaler {
 					return ec._Task_cost(ctx, field, obj)
+				})
+		case "agentSubtasks":
+			out.ResolveConcurrently(ec.OperationContext, &deferred, i,
+				true, true,
+				func(ctx context.Context) graphql.Marshaler {
+					return ec._Task_agentSubtasks(ctx, field, obj)
+				})
+		case "proposalState":
+			out.ResolveConcurrently(ec.OperationContext, &deferred, i,
+				true, false,
+				func(ctx context.Context) graphql.Marshaler {
+					return ec._Task_proposalState(ctx, field, obj)
 				})
 		default:
 			panic("unknown field " + strconv.Quote(field.Name))
@@ -11090,6 +11904,14 @@ func (ec *executionContext) ___Type(ctx context.Context, sel ast.SelectionSet, o
 
 // region    ***************************** type.gotpl *****************************
 
+func (ec *executionContext) marshalNAgentSubtasks2ᚖgithubᚗcomᚋsperanoᚋgordonᚋinternalᚋgraphᚐAgentSubtasks(ctx context.Context, sel ast.SelectionSet, v *AgentSubtasks) graphql.Marshaler {
+	if v == nil {
+		graphql.AddInvalidNullError(ctx, "AgentSubtasks!")
+		return graphql.Null
+	}
+	return ec._AgentSubtasks(ctx, sel, v)
+}
+
 func (ec *executionContext) marshalNAttemptCost2githubᚗcomᚋsperanoᚋgordonᚋinternalᚋgraphᚐAttemptCost(ctx context.Context, sel ast.SelectionSet, v AttemptCost) graphql.Marshaler {
 	return ec._AttemptCost(ctx, sel, &v)
 }
@@ -11356,6 +12178,16 @@ func (ec *executionContext) unmarshalNNewTaskRelation2githubᚗcomᚋsperanoᚋg
 	return res, graphql.ErrorOnPath(ctx, err)
 }
 
+func (ec *executionContext) unmarshalNProposalState2githubᚗcomᚋsperanoᚋgordonᚋinternalᚋgraphᚐProposalState(ctx context.Context, v any) (ProposalState, error) {
+	var res ProposalState
+	err := res.UnmarshalGQL(v)
+	return res, graphql.ErrorOnPath(ctx, err)
+}
+
+func (ec *executionContext) marshalNProposalState2githubᚗcomᚋsperanoᚋgordonᚋinternalᚋgraphᚐProposalState(ctx context.Context, sel ast.SelectionSet, v ProposalState) graphql.Marshaler {
+	return v
+}
+
 func (ec *executionContext) marshalNPullRequest2githubᚗcomᚋsperanoᚋgordonᚋinternalᚋgraphᚐPullRequest(ctx context.Context, sel ast.SelectionSet, v PullRequest) graphql.Marshaler {
 	return ec._PullRequest(ctx, sel, &v)
 }
@@ -11611,6 +12443,26 @@ func (ec *executionContext) marshalNString2ᚕstringᚄ(ctx context.Context, sel
 	for i := range v {
 		ret[i] = ec.marshalNString2string(ctx, sel, v[i])
 	}
+
+	for _, e := range ret {
+		if e == graphql.Null {
+			return graphql.Null
+		}
+	}
+
+	return ret
+}
+
+func (ec *executionContext) marshalNSubtaskProposal2githubᚗcomᚋsperanoᚋgordonᚋinternalᚋgraphᚐSubtaskProposal(ctx context.Context, sel ast.SelectionSet, v SubtaskProposal) graphql.Marshaler {
+	return ec._SubtaskProposal(ctx, sel, &v)
+}
+
+func (ec *executionContext) marshalNSubtaskProposal2ᚕgithubᚗcomᚋsperanoᚋgordonᚋinternalᚋgraphᚐSubtaskProposalᚄ(ctx context.Context, sel ast.SelectionSet, v []SubtaskProposal) graphql.Marshaler {
+	ret := graphql.MarshalSliceConcurrently(ctx, len(v), 0, false, func(ctx context.Context, i int) graphql.Marshaler {
+		fc := graphql.GetFieldContext(ctx)
+		fc.Result = &v[i]
+		return ec.marshalNSubtaskProposal2githubᚗcomᚋsperanoᚋgordonᚋinternalᚋgraphᚐSubtaskProposal(ctx, sel, v[i])
+	})
 
 	for _, e := range ret {
 		if e == graphql.Null {
@@ -11957,6 +12809,41 @@ func (ec *executionContext) marshalOBoolean2ᚖbool(ctx context.Context, sel ast
 	return res
 }
 
+func (ec *executionContext) unmarshalOID2ᚕgithubᚗcomᚋsperanoᚋgordonᚋinternalᚋgraphᚐIDᚄ(ctx context.Context, v any) ([]ID, error) {
+	if v == nil {
+		return nil, nil
+	}
+	vSlice := graphql.CoerceList(v)
+	var err error
+	res := make([]ID, len(vSlice))
+	for i := range vSlice {
+		ctx := graphql.WithPathContext(ctx, graphql.NewPathWithIndex(i))
+		res[i], err = ec.unmarshalNID2githubᚗcomᚋsperanoᚋgordonᚋinternalᚋgraphᚐID(ctx, vSlice[i])
+		if err != nil {
+			return nil, err
+		}
+	}
+	return res, nil
+}
+
+func (ec *executionContext) marshalOID2ᚕgithubᚗcomᚋsperanoᚋgordonᚋinternalᚋgraphᚐIDᚄ(ctx context.Context, sel ast.SelectionSet, v []ID) graphql.Marshaler {
+	if v == nil {
+		return graphql.Null
+	}
+	ret := make(graphql.Array, len(v))
+	for i := range v {
+		ret[i] = ec.marshalNID2githubᚗcomᚋsperanoᚋgordonᚋinternalᚋgraphᚐID(ctx, sel, v[i])
+	}
+
+	for _, e := range ret {
+		if e == graphql.Null {
+			return graphql.Null
+		}
+	}
+
+	return ret
+}
+
 func (ec *executionContext) unmarshalOID2ᚖgithubᚗcomᚋsperanoᚋgordonᚋinternalᚋgraphᚐID(ctx context.Context, v any) (*ID, error) {
 	if v == nil {
 		return nil, nil
@@ -12014,6 +12901,29 @@ func (ec *executionContext) unmarshalONewTaskRelation2ᚕgithubᚗcomᚋsperano�
 		}
 	}
 	return res, nil
+}
+
+func (ec *executionContext) marshalOPendingWake2ᚖgithubᚗcomᚋsperanoᚋgordonᚋinternalᚋgraphᚐPendingWake(ctx context.Context, sel ast.SelectionSet, v *PendingWake) graphql.Marshaler {
+	if v == nil {
+		return graphql.Null
+	}
+	return ec._PendingWake(ctx, sel, v)
+}
+
+func (ec *executionContext) unmarshalOProposalState2ᚖgithubᚗcomᚋsperanoᚋgordonᚋinternalᚋgraphᚐProposalState(ctx context.Context, v any) (*ProposalState, error) {
+	if v == nil {
+		return nil, nil
+	}
+	var res = new(ProposalState)
+	err := res.UnmarshalGQL(v)
+	return res, graphql.ErrorOnPath(ctx, err)
+}
+
+func (ec *executionContext) marshalOProposalState2ᚖgithubᚗcomᚋsperanoᚋgordonᚋinternalᚋgraphᚐProposalState(ctx context.Context, sel ast.SelectionSet, v *ProposalState) graphql.Marshaler {
+	if v == nil {
+		return graphql.Null
+	}
+	return v
 }
 
 func (ec *executionContext) unmarshalOString2ᚖstring(ctx context.Context, v any) (*string, error) {
