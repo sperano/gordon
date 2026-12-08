@@ -121,6 +121,12 @@ type Config struct {
 	// cores requested by the agent container. Labels outside this map do
 	// nothing; two labels selecting different values refuse the Task.
 	CoreLabels map[string]int `json:"core_labels,omitempty"`
+	// ArchLabels maps trusted Vikunja or GitHub label names to a
+	// kubernetes.io/arch value: every run of a task so labelled is pinned
+	// to nodes of that architecture and uses its runner's arch_images
+	// entry for it, when declared. Labels outside this map do nothing; two
+	// labels selecting different architectures refuse the Task.
+	ArchLabels map[string]string `json:"arch_labels,omitempty"`
 	// CommonSecrets are the Secrets every profile may reference (runner
 	// credentials, Vikunja and Authentik identities, ...): the admission
 	// policy's commonSecrets.

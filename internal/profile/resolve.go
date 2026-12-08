@@ -2,6 +2,7 @@ package profile
 
 import (
 	"fmt"
+	"maps"
 	"slices"
 )
 
@@ -50,20 +51,23 @@ type Request struct {
 
 // Resolved is the execution profile a run records.
 type Resolved struct {
-	ConfigVersion    string       `json:"config_version"`
-	Variant          string       `json:"variant"`
-	Agent            string       `json:"agent"`
-	Model            string       `json:"model"`
-	Effort           string       `json:"effort,omitempty"`
-	Image            string       `json:"image"`
-	CredentialType   string       `json:"credential_type"`
-	CredentialSecret string       `json:"credential_secret,omitempty"`
-	Mode             Mode         `json:"mode"`
-	Profile          string       `json:"profile"`
-	ServiceAccount   string       `json:"service_account"`
-	Workspace        string       `json:"workspace"`
-	ReadOnly         bool         `json:"read_only"`
-	Capabilities     []Capability `json:"capabilities"`
+	ConfigVersion string `json:"config_version"`
+	Variant       string `json:"variant"`
+	Agent         string `json:"agent"`
+	Model         string `json:"model"`
+	Effort        string `json:"effort,omitempty"`
+	Image         string `json:"image"`
+	// ArchImages are the runner's per-architecture images, for the
+	// dispatch builder's architecture label.
+	ArchImages       map[string]string `json:"arch_images,omitempty"`
+	CredentialType   string            `json:"credential_type"`
+	CredentialSecret string            `json:"credential_secret,omitempty"`
+	Mode             Mode              `json:"mode"`
+	Profile          string            `json:"profile"`
+	ServiceAccount   string            `json:"service_account"`
+	Workspace        string            `json:"workspace"`
+	ReadOnly         bool              `json:"read_only"`
+	Capabilities     []Capability      `json:"capabilities"`
 }
 
 var modes = []Mode{ModeImplement, ModeDiscuss, ModeFollowUp, ModeAnswer, ModeReview, ModeOps, ModeAWSApply, ModeAnsibleApply}
@@ -117,7 +121,7 @@ func (c Config) agent(r Request) (Resolved, error) {
 	}
 	return Resolved{
 		Variant: r.Variant, Agent: run.Type, Model: v.Model, Effort: effort,
-		Image: run.Image, CredentialType: run.CredentialType, CredentialSecret: run.CredentialSecret,
+		Image: run.Image, ArchImages: maps.Clone(run.ArchImages), CredentialType: run.CredentialType, CredentialSecret: run.CredentialSecret,
 	}, nil
 }
 

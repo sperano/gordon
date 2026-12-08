@@ -36,6 +36,9 @@ func (c Config) Validate() error {
 		return fmt.Errorf("dispatch config: transcript_max_bytes %d is below the minimum %d",
 			c.TranscriptMaxBytes, transcript.MinMaxBytes)
 	}
+	if err := c.validateArchLabels(); err != nil {
+		return err
+	}
 	for _, label := range slices.Sorted(maps.Keys(c.CoreLabels)) {
 		trimmed := strings.TrimSpace(label)
 		if trimmed == "" {

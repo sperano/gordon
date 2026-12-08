@@ -33,6 +33,12 @@ func TestValidateRefusals(t *testing.T) {
 			`core label "cores:0" has 0 cores, want a positive number`},
 		"negative cores": {func(c *dispatch.Config) { c.CoreLabels = map[string]int{"cores:-2": -2} },
 			`core label "cores:-2" has -2 cores, want a positive number`},
+		"empty arch label": {func(c *dispatch.Config) { c.ArchLabels = map[string]string{" ": "amd64"} },
+			"arch_labels contains an empty label"},
+		"padded arch label": {func(c *dispatch.Config) { c.ArchLabels = map[string]string{" amd64 ": "amd64"} },
+			`arch label " amd64 " has leading or trailing whitespace`},
+		"empty arch": {func(c *dispatch.Config) { c.ArchLabels = map[string]string{"amd64": " "} },
+			`arch label "amd64" has an empty architecture`},
 		"family without Task": {func(c *dispatch.Config) { c.Families[run.PROpen] = dispatch.Family{Prompt: "x"} },
 			"family \"pr-open\" submits no Task"},
 		"unknown family": {func(c *dispatch.Config) { c.Families["wiki-followup"] = dispatch.Family{Prompt: "x"} }, `family "wiki-followup"`},
@@ -178,5 +184,15 @@ func TestValidateReportsTheFirstInvalidEntryByName(t *testing.T) {
 		if err := c.Validate(); err == nil || err.Error() != "dispatch config: workspace alpha: pod labels are granted by profiles only" {
 			t.Fatalf("Validate = %v, want workspace alpha's error", err)
 		}
+	}
+}
+
+func TestConfigDecodesArchLabels(t *testing.T) {
+	var cfg dispatch.Config
+	if err := json.Unmarshal([]byte(`{"arch_labels":{"amd64":"amd64"}}`), &cfg); err != nil {
+		t.Fatal(err)
+	}
+	if got := cfg.ArchLabels; len(got) != 1 || got["amd64"] != "amd64" {
+		t.Fatalf("arch_labels = %v, want amd64=amd64", got)
 	}
 }
