@@ -5,7 +5,9 @@ import (
 	"testing"
 
 	"github.com/sperano/gordon/internal/action"
+	"github.com/sperano/gordon/internal/event"
 	"github.com/sperano/gordon/internal/notice"
+	"github.com/sperano/gordon/internal/worker"
 )
 
 func TestChainNotices(t *testing.T) {
@@ -128,5 +130,66 @@ func TestUnmarkedChainNoAgentIsNotPostedTwice(t *testing.T) {
 	}
 	if cs := f.comments[40]; len(cs) != 1 {
 		t.Fatalf("%d comments on the parent, want the earlier notice only", len(cs))
+	}
+}
+
+// TestParallelChainStartedNotice pins the started notice of a subtask of
+// a parent in a parallel project: side by side, not one at a time, with
+// the opener the chain's in-flight check finds; a parent elsewhere keeps
+// the sequential text.
+func TestParallelChainStartedNotice(t *testing.T) {
+	for _, c := range []struct {
+		name     string
+		parallel map[int64]bool
+		want     string
+	}{
+		{"parallel project", map[int64]bool{3: true}, "SIDE BY SIDE"},
+		{"other project", map[int64]bool{9: true}, "ONE CASE AT A TIME"},
+		{"none", nil, "ONE CASE AT A TIME"},
+	} {
+		t.Run(c.name, func(t *testing.T) {
+			f := newFake(t)
+			f.board()
+			f.put(Task{ID: 40, ProjectID: 3, Title: "Parent"})
+			f.put(Task{ID: 41, ProjectID: 3, Index: 1, Title: "First", Assignees: []User{{Username: "claude-opus"}}})
+			ex := executor(f, nil)
+			ex.ParallelProjects = c.parallel
+			if err := ex.Execute(ctx, action.Notice(action.VikunjaTask(40), notice.ChainStarted, "41")); err != nil {
+				t.Fatal(err)
+			}
+			cs := f.comments[40]
+			if len(cs) != 1 || !strings.Contains(cs[0].Comment, c.want) ||
+				!notice.ChainStartedFor([]event.TaskComment{{Author: gordon, Body: cs[0].Comment}}, gordon, "https://vikunja.example", 41) {
+				t.Fatalf("comments %+v, want one started notice saying %q", cs, c.want)
+			}
+		})
+	}
+}
+
+// TestChainCycleNotice pins the cycle notice: its members linked in id
+// order, posted once per cycle, and a detail naming no task refused for
+// good.
+func TestChainCycleNotice(t *testing.T) {
+	f := newFake(t)
+	f.board()
+	f.put(Task{ID: 40, ProjectID: 3, Title: "Parent"})
+	f.put(Task{ID: 41, ProjectID: 3, Index: 1, Title: "First"})
+	f.put(Task{ID: 42, ProjectID: 3, Index: 2, Title: "Second"})
+	ex := executor(f, nil)
+	a := action.Notice(action.VikunjaTask(40), notice.ChainCycle, notice.CycleDetail([]int64{42, 41}))
+	for range 2 {
+		if err := ex.Execute(ctx, a); err != nil {
+			t.Fatal(err)
+		}
+	}
+	want := `<p>THE CHAIN IS STUCK IN A CYCLE: <a href="https://vikunja.example/tasks/41">#1 First</a>, ` +
+		`<a href="https://vikunja.example/tasks/42">#2 Second</a>. EACH OF THEM WAITS FOR ANOTHER, SO NONE CAN START. ` +
+		`REMOVE ONE OF THEIR BLOCKED-BY RELATIONS AND THE CHAIN MOVES ON.</p>`
+	if cs := f.comments[40]; len(cs) != 1 || cs[0].Comment != want {
+		t.Fatalf("comments %+v, want one %s", cs, want)
+	}
+	bad := action.Notice(action.VikunjaTask(40), notice.ChainCycle, "x")
+	if err := ex.Execute(ctx, bad); err == nil || !worker.IsPermanent(err) {
+		t.Errorf("bad detail: %v, want a permanent error", err)
 	}
 }

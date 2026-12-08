@@ -88,6 +88,10 @@ type Executor struct {
 	// action fails).
 	MajorTasks []profile.MajorTask
 	PRs        PullRequests
+	// ParallelProjects are the Vikunja ids of the projects whose chains
+	// run their subtasks in parallel (profile.Project.ParallelSubtasks):
+	// a chain-started notice on a parent of one says so.
+	ParallelProjects map[int64]bool
 }
 
 // Starts queues Gordon's own start commands in the inbox

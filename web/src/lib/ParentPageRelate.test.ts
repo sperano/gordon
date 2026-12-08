@@ -26,7 +26,17 @@ const GRAPH: TaskGraph = {
 		{ task: '14', blockedBy: '11' },
 		{ task: '14', blockedBy: '13' }
 	],
-	lastMessages: []
+	lastMessages: [],
+	schedule: {
+		parallel: false,
+		slots: { slots: 0, used: 1 },
+		nodes: [
+			{ task: '11', state: 'IN_FLIGHT', waitingOn: [], overlapsWith: [] },
+			{ task: '12', state: 'FINISHED', waitingOn: [], overlapsWith: [] },
+			{ task: '13', state: 'READY', waitingOn: [], overlapsWith: [] },
+			{ task: '14', state: 'BLOCKED', waitingOn: ['11', '13'], overlapsWith: [] }
+		]
+	}
 };
 
 function setup() {

@@ -105,7 +105,23 @@
         "family": "vikunja-chain",
         "project": "hollingsworth",
         "outcome": "act",
-        "reason": "subtask-in-flight"
+        "reason": "subtask-in-flight",
+        "schedule": {
+          "parent": 4320,
+          "project_id": 3,
+          "project": "hollingsworth",
+          "parallel": false,
+          "nodes": [
+            {
+              "task_id": 4321,
+              "state": "in_flight"
+            },
+            {
+              "task_id": 4322,
+              "state": "waiting_turn"
+            }
+          ]
+        }
       }
     ],
     "doing": {

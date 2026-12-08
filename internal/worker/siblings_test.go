@@ -1,0 +1,117 @@
+package worker
+
+import (
+	"context"
+	"slices"
+	"testing"
+
+	"github.com/sperano/gordon/internal/event"
+	"github.com/sperano/gordon/internal/profile"
+	"github.com/sperano/gordon/internal/replay"
+	"github.com/sperano/gordon/internal/route"
+)
+
+// fakePRFiles records what is recorded and answers siblings from the
+// ledger it holds (status by task).
+type fakePRFiles struct {
+	recorded []string
+	status   map[int64]string
+	prs      map[int64][]route.SiblingPR
+	asked    []int64
+}
+
+func (f *fakePRFiles) RecordPullRequest(_ context.Context, pr event.PullRequest, withFiles bool) error {
+	mark := "state"
+	if withFiles {
+		mark = "files"
+	}
+	f.recorded = append(f.recorded, pr.HeadRef+" "+mark)
+	return nil
+}
+
+func (f *fakePRFiles) Siblings(_ context.Context, ids []int64) ([]route.Sibling, error) {
+	f.asked = ids
+	out := make([]route.Sibling, len(ids))
+	for i, id := range ids {
+		out[i] = route.Sibling{Task: id, Status: f.status[id], PRs: f.prs[id]}
+	}
+	return out, nil
+}
+
+// TestReadinessReadsTheSiblings pins the readiness read: the pull
+// request is recorded with its files, the parents are read fresh (their
+// subtasks' index and done), the lowest parent is the notice target, and
+// the ledger answers each sibling once, the task included.
+func TestReadinessReadsTheSiblings(t *testing.T) {
+	f := &readinessFakes{}
+	r := readinessReader(f, profile.Defaults(), candidatePR(4, rdHead))
+	files := &fakePRFiles{status: map[int64]string{60: route.StatusReview}}
+	r.PRFiles = files
+	tasks := r.Tasks.(*fakeTasks)
+	self := tasks.tasks[54]
+	self.Relations.Parents = []event.Related{{ID: 9}, {ID: 7}}
+	tasks.tasks[54] = self
+	tasks.tasks[9] = event.Task{ID: 9, Relations: event.Relations{Subtasks: []event.Related{{ID: 60, Index: 1}, {ID: 54, Index: 2}}}}
+	tasks.tasks[7] = event.Task{ID: 7, Relations: event.Relations{Subtasks: []event.Related{{ID: 60, Index: 1}, {ID: 61, Index: 3, Done: true}}}}
+	st, err := r.Read(context.Background(), readinessEvent(4), replay.Ledger{})
+	if err != nil || len(st.Readiness) != 1 {
+		t.Fatalf("state %+v, %v", st, err)
+	}
+	rd := st.Readiness[0]
+	if !slices.Equal(files.recorded, []string{"kelos/vikunja-54 files"}) {
+		t.Errorf("recorded %v, want the PR with its files", files.recorded)
+	}
+	if rd.Parent != 7 || !slices.Equal(files.asked, []int64{60, 54, 61}) {
+		t.Fatalf("parent %d, asked %v", rd.Parent, files.asked)
+	}
+	want := []route.Sibling{{Task: 60, Index: 1, Status: route.StatusReview}, {Task: 54, Index: 2}, {Task: 61, Index: 3, Done: true}}
+	if !slices.EqualFunc(rd.Siblings, want, func(a, b route.Sibling) bool {
+		return a.Task == b.Task && a.Index == b.Index && a.Done == b.Done && a.Status == b.Status
+	}) {
+		t.Errorf("siblings %+v, want %+v", rd.Siblings, want)
+	}
+}
+
+// TestReadinessWithoutParentReadsNoSibling: a task without a parent
+// costs no extra read.
+func TestReadinessWithoutParentReadsNoSibling(t *testing.T) {
+	r := readinessReader(&readinessFakes{}, profile.Defaults(), candidatePR(4, rdHead))
+	files := &fakePRFiles{}
+	r.PRFiles = files
+	st, err := r.Read(context.Background(), readinessEvent(4), replay.Ledger{})
+	if err != nil || st.Readiness[0].Siblings != nil || files.asked != nil || st.Readiness[0].Parent != 0 {
+		t.Fatalf("readiness %+v, asked %v, %v", st.Readiness, files.asked, err)
+	}
+}
+
+// TestReadinessReadsAnOverlappingSiblingAgain pins no deadlock on a
+// missed event: a sibling's pull request recorded open that changes the
+// same files is read again from GitHub, recorded, and the gate sees it
+// merged; one changing other files is not read.
+func TestReadinessReadsAnOverlappingSiblingAgain(t *testing.T) {
+	pr := candidatePR(4, rdHead)
+	pr.Files = []string{"main.go"}
+	merged := candidatePR(6, "f00d")
+	merged.Merged, merged.State = true, "closed"
+	r := readinessReader(&readinessFakes{}, profile.Defaults(), pr, merged)
+	files := &fakePRFiles{prs: map[int64][]route.SiblingPR{56: {
+		{Repository: rdRepo, Number: 6, State: route.PRStateOpen, Files: []string{"main.go"}},
+		{Repository: rdRepo, Number: 7, State: route.PRStateOpen, Files: []string{"other.go"}}}}}
+	r.PRFiles = files
+	tasks := r.Tasks.(*fakeTasks)
+	self := tasks.tasks[54]
+	self.Relations.Parents = []event.Related{{ID: 9}}
+	tasks.tasks[54] = self
+	tasks.tasks[9] = event.Task{ID: 9, Relations: event.Relations{Subtasks: []event.Related{{ID: 56, Index: 1}, {ID: 54, Index: 2}}}}
+	st, err := r.Read(context.Background(), readinessEvent(4), replay.Ledger{})
+	if err != nil {
+		t.Fatal(err)
+	}
+	sib := st.Readiness[0].Siblings[0]
+	if sib.Task != 56 || sib.PRs[0].State != route.PRStateMerged || sib.PRs[1].State != route.PRStateOpen {
+		t.Errorf("sibling %+v, want PR 6 read merged, PR 7 untouched", sib)
+	}
+	if !slices.Equal(files.recorded, []string{"kelos/vikunja-54 files", "kelos/vikunja-56 state"}) {
+		t.Errorf("recorded %v", files.recorded)
+	}
+}

@@ -2,6 +2,7 @@ package transcript
 
 import (
 	"fmt"
+	"slices"
 	"strconv"
 	"strings"
 
@@ -39,10 +40,11 @@ const RefusalKeySuffix = "/refused"
 
 // command is a /v2/ API command's entry (or Gordon's own start command's), on a task of a configured
 // project only (the fresh task's: the command names no project). A
-// one-word `/gordon` comment is its comment's entry instead. An ask or a
-// do is the owner's message (owner_message, detail "ask" or "do", body
-// its text; a do's ref names the message), whatever its outcome. A
-// command that did nothing adds a notice saying why (refusal).
+// one-word `/gordon` comment is its comment's entry instead. An ask, a
+// fan-out or a do is the owner's message (owner_message, detail "ask",
+// "fan-out" or "do", body its text; a do's ref names the message),
+// whatever its outcome. A command that did nothing adds a notice saying
+// why (refusal).
 func command(cfg profile.Config, ev event.Event, st route.State, dec route.Decision) store.Transcript {
 	if ev.Command.Name == event.CommandCreateTask {
 		return branch(cfg, ev, dec)
@@ -55,8 +57,7 @@ func command(cfg profile.Config, ev event.Event, st route.State, dec route.Decis
 	}
 	e := store.TranscriptEntry{TaskID: st.Task.ID, Source: store.SourceGordon, Kind: store.KindCommand,
 		Key: ev.RequestKey, Detail: CommandDetail(*ev.Command)}
-	switch ev.Command.Name {
-	case event.CommandAsk, event.CommandDo:
+	if slices.Contains(event.MessageCommands, ev.Command.Name) || ev.Command.Name == event.CommandDo {
 		// The owner's message, as the prompt and the thread read it.
 		e.Kind, e.Author, e.Body = store.KindOwnerMessage, cfg.Policy.VikunjaOwner, ev.Command.Text
 		if ev.Command.Name == event.CommandDo && ev.InboxID > 0 {

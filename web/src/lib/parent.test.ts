@@ -16,6 +16,8 @@ import {
 	PARENT_QUERY,
 	propose,
 	ROW_GAP,
+	scheduleLabel,
+	scheduleText,
 	type GraphEdge
 } from './parent';
 import type { TaskStatus } from './thread';
@@ -36,6 +38,25 @@ describe('loadParent', () => {
 		expect(sent).toEqual([
 			{ query: PARENT_QUERY, variables: { id: '7' } },
 			{ query: PARENT_QUERY, variables: { id: '8' } }
+		]);
+	});
+});
+
+describe('scheduleText', () => {
+	const slots = (s: number, used: number) => ({ slots: s, used });
+	it('says how the subtasks run and the slots in use', () => {
+		expect(scheduleText({ parallel: false, slots: slots(2, 1), nodes: [] })).toBe('One subtask at a time');
+		expect(scheduleText({ parallel: true, slots: slots(2, 1), nodes: [] })).toBe('Side by side · 1 of 2 slots in use');
+		expect(scheduleText({ parallel: true, slots: slots(0, 4), nodes: [] })).toBe('Side by side · 4 running, no slot limit');
+	});
+
+	it('labels every scheduler state', () => {
+		expect((['FINISHED', 'IN_FLIGHT', 'BLOCKED', 'CYCLE', 'READY'] as const).map(scheduleLabel)).toEqual([
+			'Finished',
+			'In flight',
+			'Blocked',
+			'On a cycle',
+			'Ready'
 		]);
 	});
 });
