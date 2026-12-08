@@ -162,7 +162,7 @@
 				<p class="field-error" id={errorId('concurrencySlots')} role="alert">{errors.concurrencySlots}</p>
 			{:else}
 				<p class="muted" id={`${uid}-slots-hint`}>
-					0 is unbounded. Stored only for now: the limits still follow the dispatch configuration.
+					0 is unbounded. Caps the subtasks a parent runs side by side, where the project's subtasks run in parallel; other limits still follow the dispatch configuration.
 				</p>
 			{/if}
 		</div>
