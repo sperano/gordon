@@ -4,6 +4,7 @@ import (
 	"log/slog"
 	"time"
 
+	"github.com/sperano/gordon/internal/intake"
 	"github.com/sperano/gordon/internal/profile"
 )
 
@@ -28,6 +29,14 @@ type Web struct {
 	// repository (the deployment's own): the new-project form creates
 	// its onboarding task there. "" turns the form off.
 	OnboardProject string
+	// APIListenAddr is the token listener's address (GORDON_API_LISTEN_ADDR):
+	// the API for native clients, authenticated by API tokens only. ""
+	// (the default) serves no token listener, and the API mints no token.
+	APIListenAddr string
+	// APITrustedProxies are the proxies in front of the token listener
+	// (the gateway's): failed authentications are charged to the client
+	// they forward.
+	APITrustedProxies intake.Proxies
 }
 
 // LoadWeb reads the web mode's configuration.
@@ -42,7 +51,28 @@ func LoadWeb(env Getenv) (Web, error) {
 		c.Owner, c.Routing = r.webRouting()
 		c.OnboardProject = r.onboardProject(c.Routing)
 	}
+	c.APIListenAddr, c.APITrustedProxies = r.tokenListener(c)
 	return c, r.err()
+}
+
+// tokenListener reads the token listener's address and its trusted
+// proxies. It needs the database (the tokens are there) and an address
+// of its own: the forward-auth listener must never answer a token, nor
+// the token listener a forward-auth header.
+func (r *reader) tokenListener(c Web) (string, intake.Proxies) {
+	addr := r.str("GORDON_API_LISTEN_ADDR", "")
+	proxies, err := intake.ParseProxies(r.str("GORDON_API_TRUSTED_PROXIES", ""))
+	if err != nil {
+		r.fail("GORDON_API_TRUSTED_PROXIES: %v", err)
+	}
+	switch {
+	case addr == "":
+	case c.DatabaseURL == "":
+		r.fail("GORDON_API_LISTEN_ADDR needs GORDON_DATABASE_URL_FILE: the API tokens are in the database")
+	case addr == c.ListenAddr || addr == c.AdminAddr:
+		r.fail("GORDON_API_LISTEN_ADDR %q must differ from GORDON_LISTEN_ADDR and GORDON_ADMIN_ADDR", addr)
+	}
+	return addr, proxies
 }
 
 // onboardProject reads GORDON_ONBOARD_PROJECT, which must name a project

@@ -192,8 +192,13 @@ func (s *stream) run(ctx context.Context, task graph.TaskSummary) {
 }
 
 // poll sends the task if it changed and the entries recorded since the
-// last; sent reports whether it wrote anything.
+// last; sent reports whether it wrote anything. A stream opened with an
+// API token first checks that the token still holds (errTokenEnded once
+// it is revoked or expired).
 func (s *stream) poll(ctx context.Context) (sent bool, err error) {
+	if err := s.authorized(ctx); err != nil {
+		return false, err
+	}
 	task, err := s.readTask(ctx)
 	if err != nil {
 		return false, err
@@ -224,6 +229,13 @@ func (s *stream) sendTask(task graph.TaskSummary) (sent bool, err error) {
 	}
 	s.task = b
 	return true, nil
+}
+
+// authorized checks the stream's token again, within streamReadTimeout.
+func (s *stream) authorized(ctx context.Context) error {
+	ctx, cancel := context.WithTimeout(ctx, streamReadTimeout)
+	defer cancel()
+	return stillAuthorized(ctx)
 }
 
 // readTask reads the stream's task as the schema's summary.
@@ -268,14 +280,19 @@ func (s *stream) readEntries(ctx context.Context) ([]store.TranscriptRecord, err
 }
 
 // end closes the stream after err: a task gone gets event gone (the
-// client should stop reconnecting); a read failure is logged, and the
-// client reconnects.
+// client should stop reconnecting); a token that no longer holds ends
+// it silently (the reconnection is refused); a read failure is logged,
+// and the client reconnects.
 func (s *stream) end(err error) {
 	if errors.Is(err, store.ErrNoTask) {
 		s.send(EventGone, "", errorBody{Error: ErrNoTask}) //nolint:errcheck // closing anyway
 		return
 	}
 	if errors.Is(err, errWrite) {
+		return
+	}
+	if errors.Is(err, errTokenEnded) {
+		s.api.cfg.Log.Info("event stream ended: its API token no longer holds", "task", s.id)
 		return
 	}
 	s.api.cfg.Log.Warn("event stream read failed", "error", err)

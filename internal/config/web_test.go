@@ -159,3 +159,44 @@ func TestLoadWebReadsTheOnboardProject(t *testing.T) {
 		t.Fatalf("LoadWeb without a database = %q, %v; want no onboard project", c.OnboardProject, err)
 	}
 }
+
+// TestLoadWebTokenListener: off by default; with the database, its own
+// address and its trusted proxies.
+func TestLoadWebTokenListener(t *testing.T) {
+	db := map[string]string{"GORDON_DATABASE_URL_FILE": file(t, "db", "postgres://web@db/g"),
+		"GORDON_ROUTING_CONFIG_FILE": file(t, "routing", `{"policy": {"vikunja_owner": "alice"}}`)}
+	c, err := LoadWeb(envOf(db))
+	if err != nil || c.APIListenAddr != "" || c.APITrustedProxies != nil {
+		t.Fatalf("LoadWeb() = %q %v, %v; want no token listener by default", c.APIListenAddr, c.APITrustedProxies, err)
+	}
+	db["GORDON_API_LISTEN_ADDR"] = ":8083"
+	db["GORDON_API_TRUSTED_PROXIES"] = "10.42.0.0/16, 10.43.0.7"
+	c, err = LoadWeb(envOf(db))
+	if err != nil || c.APIListenAddr != ":8083" || len(c.APITrustedProxies) != 2 {
+		t.Fatalf("LoadWeb() = %q %v, %v; want :8083 behind two proxies", c.APIListenAddr, c.APITrustedProxies, err)
+	}
+}
+
+func TestLoadWebRefusesABadTokenListener(t *testing.T) {
+	db := file(t, "db", "postgres://web@db/g")
+	routing := file(t, "routing", `{"policy": {"vikunja_owner": "alice"}}`)
+	for name, c := range map[string]struct {
+		env  map[string]string
+		want string
+	}{
+		"no database": {map[string]string{"GORDON_API_LISTEN_ADDR": ":8083"},
+			"GORDON_API_LISTEN_ADDR needs GORDON_DATABASE_URL_FILE: the API tokens are in the database"},
+		"the web listener's": {map[string]string{"GORDON_DATABASE_URL_FILE": db, "GORDON_ROUTING_CONFIG_FILE": routing,
+			"GORDON_API_LISTEN_ADDR": DefaultListenAddr},
+			`GORDON_API_LISTEN_ADDR ":8080" must differ from GORDON_LISTEN_ADDR and GORDON_ADMIN_ADDR`},
+		"the admin listener's": {map[string]string{"GORDON_DATABASE_URL_FILE": db, "GORDON_ROUTING_CONFIG_FILE": routing,
+			"GORDON_API_LISTEN_ADDR": DefaultAdminAddr},
+			`GORDON_API_LISTEN_ADDR ":9090" must differ from GORDON_LISTEN_ADDR and GORDON_ADMIN_ADDR`},
+		"bad proxies": {map[string]string{"GORDON_API_TRUSTED_PROXIES": "gateway"},
+			`GORDON_API_TRUSTED_PROXIES: ParseAddr("gateway"): unable to parse IP`},
+	} {
+		if _, err := LoadWeb(envOf(c.env)); err == nil || err.Error() != c.want {
+			t.Errorf("%s: LoadWeb() error = %v, want %q", name, err, c.want)
+		}
+	}
+}
