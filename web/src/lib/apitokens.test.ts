@@ -61,6 +61,13 @@ describe('API tokens data', () => {
 		expect(daysProblem(days, 365)).toBe(want);
 	});
 
+	it.each([
+		[31, 'Give a whole number of days from 1 to 30.'],
+		[30, null]
+	])('checks %j days against a maximum of 30', (days, want) => {
+		expect(daysProblem(days, 30)).toBe(want);
+	});
+
 	it('shows a time as its UTC date', () => {
 		expect(dateOf('2027-03-05T23:30:00-05:00')).toBe('2027-03-06');
 	});

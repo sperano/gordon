@@ -42,6 +42,12 @@ describe('ApiTokensCard', () => {
 		expect(screen.getByRole('region', { name: 'API tokens' }).textContent).toContain('cannot list, mint or revoke tokens');
 	});
 
+	it('names the prefix the API gives', async () => {
+		await mount(tokens({ prefix: 'gordon_x_' }));
+		const codes = [...screen.getByRole('region', { name: 'API tokens' }).querySelectorAll('p code')].map((c) => c.textContent);
+		expect(codes).toEqual(['Authorization: Bearer', 'gordon_x_']);
+	});
+
 	it('mints a token and shows it once, then only its row', async () => {
 		const { api } = await mount();
 		await fireEvent.input(screen.getByLabelText('Name'), { target: { value: ' tui ' } });
@@ -105,6 +111,23 @@ describe('ApiTokensCard', () => {
 		expect(document.getElementById(days.getAttribute('aria-describedby')!)!.textContent).toBe(
 			'Give a whole number of days from 1 to 365.'
 		);
+	});
+
+	it('bounds the expiry by the maximum the API gives', async () => {
+		const { api } = await mount(tokens({ maxExpiryDays: 30, defaultExpiryDays: 7 }));
+		await fireEvent.input(screen.getByLabelText('Name'), { target: { value: 'tui' } });
+		await fireEvent.input(screen.getByLabelText('Expires after (days)'), { target: { value: '31' } });
+		await fireEvent.click(button('Mint token'));
+		await settle();
+		expect(api.mint).not.toHaveBeenCalled();
+		const days = screen.getByLabelText('Expires after (days)');
+		expect(document.getElementById(days.getAttribute('aria-describedby')!)!.textContent).toBe(
+			'Give a whole number of days from 1 to 30.'
+		);
+		await fireEvent.input(days, { target: { value: '30' } });
+		await fireEvent.click(button('Mint token'));
+		await settle();
+		expect(api.mint).toHaveBeenCalledWith('tui', 30);
 	});
 
 	it('shows Gordon\'s refusal of a mint', async () => {
@@ -184,6 +207,62 @@ describe('ApiTokensCard', () => {
 		expect(rows()[0]).toBe('laptop revoked Created 2d ago · last used 1h ago · revoked 30m ago');
 		expect(screen.queryByRole('button', { name: 'Revoke laptop' })).toBeNull();
 		expect(screen.queryByRole('group', { name: 'Confirm' })).toBeNull();
+	});
+
+	it('keeps the choice to revoke while the revocation is sent', async () => {
+		const { api } = await mount();
+		let answer!: () => void;
+		vi.mocked(api.revoke).mockImplementationOnce(
+			(id) => new Promise((resolve) => (answer = () => resolve(token({ id, revokedAt: '2026-12-07T12:30:00Z' }))))
+		);
+		await fireEvent.click(button('Revoke laptop'));
+		await fireEvent.click(button('Revoke'));
+		expect(button('Keep it').disabled).toBe(true);
+		expect(button('Revoke').disabled).toBe(true);
+		answer();
+		await settle();
+		expect(rows()[0]).toContain('laptop revoked');
+		expect(screen.queryByRole('group', { name: 'Confirm' })).toBeNull();
+	});
+
+	it('drops a read issued before a revocation, and reads again', async () => {
+		const { api } = await mount();
+		// An uncertain mint reads the list again; that read answers late.
+		let stale!: () => void;
+		vi.mocked(api.load).mockImplementationOnce(() => new Promise((resolve) => (stale = () => resolve(tokens()))));
+		vi.mocked(api.mint).mockRejectedValueOnce(new ApiError('Gordon did not answer in time'));
+		await fireEvent.input(screen.getByLabelText('Name'), { target: { value: 'tui' } });
+		await fireEvent.click(button('Mint token'));
+		await settle();
+		expect(api.load).toHaveBeenCalledTimes(2);
+		const revoked = token({ revokedAt: '2026-12-07T12:30:00Z' });
+		vi.mocked(api.load).mockResolvedValueOnce(tokens({ tokens: [revoked] }));
+		await fireEvent.click(button('Revoke laptop'));
+		await fireEvent.click(button('Revoke'));
+		await settle();
+		expect(api.load).toHaveBeenCalledTimes(3);
+		stale();
+		await settle();
+		expect(rows()).toEqual(['laptop revoked Created 2d ago · last used 1h ago · revoked 30m ago']);
+	});
+
+	it('drops a read issued before a mint, and reads again', async () => {
+		const { api } = await mount();
+		let stale!: () => void;
+		vi.mocked(api.load).mockImplementationOnce(() => new Promise((resolve) => (stale = () => resolve(tokens()))));
+		vi.mocked(api.mint).mockRejectedValueOnce(new ApiError('Gordon did not answer in time'));
+		await fireEvent.input(screen.getByLabelText('Name'), { target: { value: 'tui' } });
+		await fireEvent.click(button('Mint token'));
+		await settle();
+		const minted = token({ id: '3', name: 'tui', lastUsedAt: null });
+		vi.mocked(api.load).mockResolvedValueOnce(tokens({ tokens: [minted, ...tokens().tokens] }));
+		await fireEvent.click(button('Mint token'));
+		await settle();
+		expect(api.mint).toHaveBeenCalledTimes(2);
+		expect(api.load).toHaveBeenCalledTimes(3);
+		stale();
+		await settle();
+		expect(rows().map((r) => r.split(' Created')[0])).toEqual(['tui active', 'laptop active', 'old phone expired']);
 	});
 
 	it('shows a failed revocation and keeps the token active', async () => {

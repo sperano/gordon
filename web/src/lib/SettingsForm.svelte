@@ -75,6 +75,8 @@
 		if (Object.keys(errors).length > 0) {
 			return;
 		}
+		// The fields are disabled while busy, so the draft reset on success
+		// is the one sent: no edit lands during the request.
 		busy = true;
 		try {
 			current = await save($state.snapshot(draft), current.updatedAt);
@@ -116,6 +118,7 @@
 				id={`${uid}-agent`}
 				bind:value={draft.defaultAgent}
 				onchange={agentChanged}
+				disabled={busy}
 				aria-invalid={errors.defaultAgent ? 'true' : undefined}
 				aria-describedby={errors.defaultAgent ? errorId('defaultAgent') : undefined}
 			>
@@ -132,6 +135,7 @@
 			<select
 				id={`${uid}-mode`}
 				bind:value={draft.defaultMode}
+				disabled={busy}
 				aria-invalid={errors.defaultMode ? 'true' : undefined}
 				aria-describedby={errors.defaultMode ? errorId('defaultMode') : askOff ? `${uid}-mode-hint` : undefined}
 			>
@@ -155,6 +159,7 @@
 				max={page.maxConcurrencySlots}
 				step="1"
 				bind:value={draft.concurrencySlots}
+				disabled={busy}
 				aria-invalid={errors.concurrencySlots ? 'true' : undefined}
 				aria-describedby={errors.concurrencySlots ? errorId('concurrencySlots') : `${uid}-slots-hint`}
 			/>
@@ -169,6 +174,7 @@
 	</div>
 	<fieldset
 		class="field efforts"
+		disabled={busy}
 		aria-describedby={errors.defaultEffort ? errorId('defaultEffort') : undefined}
 	>
 		<legend>Effort</legend>
@@ -190,7 +196,7 @@
 			<p class="field-error" id={errorId('defaultEffort')} role="alert">{errors.defaultEffort}</p>
 		{/if}
 	</fieldset>
-	<fieldset class="field reviewers" aria-describedby={errors.reviewers ? errorId('reviewers') : `${uid}-reviewers-hint`}>
+	<fieldset class="field reviewers" disabled={busy} aria-describedby={errors.reviewers ? errorId('reviewers') : `${uid}-reviewers-hint`}>
 		<legend>Reviewers on every pull request</legend>
 		{#each reviewers as r (r)}
 			<label class="option">

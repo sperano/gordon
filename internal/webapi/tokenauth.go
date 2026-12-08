@@ -84,7 +84,8 @@ func (a *API) TokenHandler() http.Handler {
 // authorize checks r's source against its failure budget and looks its
 // token up, holding one of maxAuthentications slots (refused busy when
 // none is free): it answers the refusal itself and reports ok false, or
-// returns the caller and its check. The budget is read and a failure
+// returns the caller and its check. The lookup is bounded by authTimeout.
+// The budget is read and a failure
 // counted within the slot, so concurrent requests of one source run
 // fewer than maxAuthentications lookups past its budget in a window.
 func (a *API) authorize(w http.ResponseWriter, r *http.Request) (graph.Caller, tokenCheck, bool) {
@@ -99,7 +100,9 @@ func (a *API) authorize(w http.ResponseWriter, r *http.Request) (graph.Caller, t
 		tooMany(w, wait)
 		return graph.Caller{}, nil, false
 	}
-	c, check, reason, err := a.authenticate(r.Context(), r.Header)
+	ctx, cancel := context.WithTimeout(r.Context(), authTimeout)
+	defer cancel()
+	c, check, reason, err := a.authenticate(ctx, r.Header)
 	switch {
 	case err != nil:
 		a.cfg.Log.Warn("API token lookup failed", "error", err)

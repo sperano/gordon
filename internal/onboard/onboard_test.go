@@ -30,18 +30,23 @@ func fresh() Answers {
 
 func TestValidateTakes(t *testing.T) {
 	cases := map[string]func(*Answers){
-		"a new repository":       func(*Answers) {},
-		"no description":         func(a *Answers) { a.Description = "" },
-		"no title":               func(a *Answers) { a.Title = "" },
-		"a parent":               func(a *Answers) { a.Parent = "hollingsworth" },
-		"lists left to script":   func(a *Answers) { a.AgentConfigs, a.CIChecks = nil, nil },
-		"no config, no check":    func(a *Answers) { a.AgentConfigs, a.CIChecks = []string{}, []string{} },
-		"an unlisted config":     func(a *Answers) { a.AgentConfigs = []string{"haskell"} },
-		"every license":          func(a *Answers) { a.License = "gpl-3.0" },
-		"public":                 func(a *Answers) { a.Visibility = VisibilityPublic },
-		"the longest name":       func(a *Answers) { a.Name = strings.Repeat("a", MaxNameLength) },
-		"an existing repository": func(a *Answers) { *a = Answers{Name: "courge", Existing: true} },
-		"backticks in a line":    func(a *Answers) { a.Description = "the `best` one" },
+		"a new repository":        func(*Answers) {},
+		"no description":          func(a *Answers) { a.Description = "" },
+		"no title":                func(a *Answers) { a.Title = "" },
+		"a parent":                func(a *Answers) { a.Parent = "hollingsworth" },
+		"lists left to script":    func(a *Answers) { a.AgentConfigs, a.CIChecks = nil, nil },
+		"no config, no check":     func(a *Answers) { a.AgentConfigs, a.CIChecks = []string{}, []string{} },
+		"an unlisted config":      func(a *Answers) { a.AgentConfigs = []string{"haskell"} },
+		"every license":           func(a *Answers) { a.License = "gpl-3.0" },
+		"public":                  func(a *Answers) { a.Visibility = VisibilityPublic },
+		"the longest name":        func(a *Answers) { a.Name = strings.Repeat("a", MaxNameLength) },
+		"an existing repository":  func(a *Answers) { *a = Answers{Name: "courge", Existing: true} },
+		"backticks in a line":     func(a *Answers) { a.Description = "the `best` one" },
+		"the longest description": func(a *Answers) { a.Description = strings.Repeat("é", MaxDescriptionLength) },
+		"the longest title":       func(a *Answers) { a.Title = strings.Repeat("é", MaxTitleLength) },
+		"the longest check":       func(a *Answers) { a.CIChecks = []string{strings.Repeat("é", MaxCICheckLength)} },
+		"an emoji sequence":       func(a *Answers) { a.Title = "Courge \U0001F468\u200d\U0001F373" },
+		"a non-joiner":            func(a *Answers) { a.Description = "\u0645\u06cc\u200c\u062e\u0648\u0627\u0645" },
 	}
 	for name, edit := range cases {
 		a := fresh()

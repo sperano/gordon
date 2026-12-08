@@ -116,6 +116,20 @@ describe('NewProjectForm', () => {
 		expect(document.activeElement).toBe(field('Repository name'));
 	});
 
+	it('sends the next onboarding under a fresh key', async () => {
+		const { api, sent } = await mount();
+		await fillNew();
+		await fireEvent.click(button('Start onboarding'));
+		await settle();
+		await type('Repository name', 'potiron');
+		await fireEvent.click(screen.getByRole('radio', { name: 'public' }));
+		await fireEvent.change(field<HTMLSelectElement>('License'), { target: { value: 'none' } });
+		await fireEvent.click(button('Start onboarding'));
+		await settle();
+		expect(vi.mocked(api.onboard).mock.calls.map((c) => c[1])).toEqual(['k1', 'k2']);
+		expect(sent.map((s) => s.draft.name)).toEqual(['courge', 'potiron']);
+	});
+
 	it('saves the onboarding for later without starting it', async () => {
 		const { sent } = await mount();
 		await fillNew();

@@ -121,6 +121,11 @@ describe('new project data', () => {
 		expect(draftProblems(draft({ description: 'é'.repeat(351) }), OPTIONS).description).toBe('Keep the description to 350 characters.');
 		expect(draftProblems(draft({ description: 'é'.repeat(350) }), OPTIONS)).toEqual({});
 		expect(draftProblems(draft({ title: 'x'.repeat(101) }), OPTIONS).title).toBe('Keep the title to 100 characters.');
+		// Counted in code points: an emoji is one character, two UTF-16 units.
+		expect(draftProblems(draft({ description: '😀'.repeat(350) }), OPTIONS)).toEqual({});
+		expect(draftProblems(draft({ description: '😀'.repeat(351) }), OPTIONS).description).toBe('Keep the description to 350 characters.');
+		expect(draftProblems(draft({ title: '😀'.repeat(100) }), OPTIONS)).toEqual({});
+		expect(draftProblems(draft({ title: '😀'.repeat(101) }), OPTIONS).title).toBe('Keep the title to 100 characters.');
 		expect(draftProblems(draft({ parent: 'courge' }), OPTIONS).parent).toBe('A project is not its own parent.');
 		expect(draftProblems(draft({ otherConfigs: 'Go_Service ok bad!' }), OPTIONS).agentConfigs).toBe(
 			'Go_Service, bad! are not AgentConfig names (a-z, 0-9 and -).'

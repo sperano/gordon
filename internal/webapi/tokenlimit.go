@@ -36,6 +36,10 @@ const (
 	// without it a burst of concurrent bad tokens would all pass the
 	// read before any failure is counted.
 	maxAuthentications = 8
+	// authTimeout bounds one request's token lookup, so a stalled
+	// database cannot keep an authentication slot until the client gives
+	// up.
+	authTimeout = 5 * time.Second
 )
 
 // verdict is what a source's failures in the current window allow.

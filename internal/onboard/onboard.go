@@ -197,8 +197,9 @@ const flagPrefix = "-"
 // oneLine reports whether s is valid text of at most limit characters
 // on one line that no command line reads as a flag: no control or
 // format character (a bidi override shows a reviewer another text than
-// the agent reads), no Unicode line or paragraph separator, no blank at
-// either end, no leading dash.
+// the agent reads; the zero-width joiners, which emoji sequences and
+// some scripts need, excepted), no Unicode line or paragraph separator,
+// no blank at either end, no leading dash.
 func oneLine(s string, limit int) bool {
 	if !utf8.ValidString(s) || utf8.RuneCountInString(s) > limit || strings.TrimSpace(s) != s {
 		return false
@@ -206,8 +207,18 @@ func oneLine(s string, limit int) bool {
 	return !strings.HasPrefix(s, flagPrefix) && !strings.ContainsFunc(s, unprintable)
 }
 
+// Zero-width joiners: format characters that only join their neighbours
+// (an emoji sequence, a Persian or Indic word), which oneLine takes.
+const (
+	zeroWidthNonJoiner = '\u200c'
+	zeroWidthJoiner    = '\u200d'
+)
+
 // unprintable reports a character oneLine refuses.
 func unprintable(r rune) bool {
+	if r == zeroWidthJoiner || r == zeroWidthNonJoiner {
+		return false
+	}
 	return unicode.IsControl(r) || unicode.In(r, unicode.Cf, unicode.Zl, unicode.Zp)
 }
 

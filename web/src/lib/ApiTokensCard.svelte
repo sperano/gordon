@@ -23,18 +23,48 @@
 
 	const STATE_CHIP = { active: 'success', expired: 'warning', revoked: 'danger' } as const;
 
+	// The newest read issued: an older one's answer is dropped, since a
+	// later read or a mint or revocation applied since supersedes it.
+	let latest = 0;
+	let reading = 0;
+
 	async function read() {
+		const mine = ++latest;
+		reading++;
 		error = undefined;
 		try {
-			section = await api.load();
+			const got = await api.load();
+			if (mine === latest) {
+				section = got;
+			}
 		} catch (e) {
-			error = `Could not read the tokens: ${failure(e)}`;
+			if (mine === latest) {
+				error = `Could not read the tokens: ${failure(e)}`;
+			}
+		} finally {
+			reading--;
+		}
+	}
+
+	/** A mint or revocation was applied to the list: a read in flight was
+	 * issued before it, so its answer is dropped and the list read again. */
+	function changed() {
+		if (reading > 0) {
+			void read();
 		}
 	}
 
 	function replace(token: ApiToken) {
 		if (section) {
 			section.tokens = section.tokens.map((t) => (t.id === token.id ? token : t));
+			changed();
+		}
+	}
+
+	function minted(token: ApiToken) {
+		if (section) {
+			section.tokens = [token, ...section.tokens];
+			changed();
 		}
 	}
 
@@ -79,7 +109,7 @@
 				defaultDays={section.defaultExpiryDays}
 				maxDays={section.maxExpiryDays}
 				mint={api.mint}
-				onminted={(m) => section && (section.tokens = [m.token, ...section.tokens])}
+				onminted={(m) => minted(m.token)}
 				onuncertain={() => void read()}
 			/>
 		{:else}
@@ -89,7 +119,7 @@
 			<div class="confirm" role="group" aria-label="Confirm">
 				<span role="alert">Revoke {confirming.name}? Its next request is refused, and its open streams end.</span>
 				<button type="button" class="primary" disabled={revoking} onclick={revoke}>Revoke</button>
-				<button type="button" onclick={() => (confirming = undefined)}>Keep it</button>
+				<button type="button" disabled={revoking} onclick={() => (confirming = undefined)}>Keep it</button>
 			</div>
 		{/if}
 		{#if section.tokens.length > 0}

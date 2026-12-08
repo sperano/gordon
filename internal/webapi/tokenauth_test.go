@@ -2,6 +2,7 @@ package webapi
 
 import (
 	"bytes"
+	"context"
 	"encoding/json"
 	"fmt"
 	"log/slog"
@@ -341,5 +342,45 @@ func TestTokenRequestsReleaseTheirSlot(t *testing.T) {
 	}
 	if n := len(a.authSlots); n != 0 {
 		t.Fatalf("slots held after the requests = %d, want 0", n)
+	}
+}
+
+// deadlineStore records the deadline of each token lookup's context.
+type deadlineStore struct {
+	*graphtest.Store
+	deadlines []time.Time
+}
+
+func (s *deadlineStore) AuthenticateAPIToken(ctx context.Context, hash []byte, touchEvery time.Duration) (store.APITokenAuth, error) {
+	dl, _ := ctx.Deadline() // zero without one
+	s.deadlines = append(s.deadlines, dl)
+	return s.Store.AuthenticateAPIToken(ctx, hash, touchEvery)
+}
+
+// TestTokenLookupIsBounded: the lookup holding a slot runs under
+// authTimeout, not the request's own (here an hour later) deadline, so a
+// stalled database gives the slot back.
+func TestTokenLookupIsBounded(t *testing.T) {
+	inner := &graphtest.Store{}
+	a, secret, _ := tokenAPI(t, inner, nil)
+	s := &deadlineStore{Store: inner}
+	a.cfg.Store = s
+	parent := time.Now().Add(authTimeout + time.Hour)
+	ctx, cancel := context.WithDeadline(t.Context(), parent)
+	defer cancel()
+	req := httptest.NewRequestWithContext(ctx, http.MethodPost, PathGraphQL, strings.NewReader(query("{ projects }")))
+	req.RemoteAddr = testClient
+	req.Header.Set("Content-Type", "application/json")
+	req.Header.Set("Authorization", "Bearer "+secret)
+	rec := httptest.NewRecorder()
+	a.TokenHandler().ServeHTTP(rec, req)
+	if rec.Code != http.StatusOK {
+		t.Fatalf("status = %d, want 200: %s", rec.Code, rec.Body)
+	}
+	if len(s.deadlines) == 0 {
+		t.Fatal("no token lookup")
+	}
+	if dl := s.deadlines[0]; dl.IsZero() || !dl.Before(parent) {
+		t.Fatalf("lookup deadline = %v, want authTimeout's, before the request's %v", dl, parent)
 	}
 }
