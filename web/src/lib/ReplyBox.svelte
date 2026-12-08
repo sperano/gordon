@@ -3,8 +3,29 @@
 	// project's read-only ask lane, an answer in seconds) is the default;
 	// do starts a follow-up run of the task's agent, as a `/gordon` comment
 	// does. A sent message stays listed here until the transcript holds it.
+	// Typing # at the start of a word opens the relation picker: a task and
+	// how it relates are picked there and sent at once as their own command,
+	// whether or not the message is sent. The text itself is never read for
+	// tokens: without a pick, the # stays plain text.
+	import { tick } from 'svelte';
 	import { defaultMode, sendProblem, type MessageMode } from './commands';
+	import type { RelationTask } from './newtask';
 	import type { Tracked } from './outbox.svelte';
+	import RelationAdder from './RelationAdder.svelte';
+	import { EDIT_KINDS, KIND_LABELS, type EditKind } from './relations';
+
+	/** What the reply box's relation picker needs. */
+	export interface ReplyRelations {
+		search: (query: string) => Promise<RelationTask[]>;
+		/** Why the page does not send this relation; undefined when it does. */
+		problem: (kind: EditKind, task: RelationTask) => string | undefined;
+		/** Sends the relation at once. */
+		onrelate: (kind: EditKind, task: RelationTask) => void;
+	}
+
+	/** The key that opens the relation picker at the start of a word. */
+	const RELATE_KEY = '#';
+
 
 	interface Props {
 		project: string;
@@ -16,9 +37,11 @@
 		onretry: (key: string) => void;
 		/** Gives up a failed message; its text comes back for editing. */
 		ondiscard: (key: string) => void;
+		/** Without it the box has no relation picker and # is plain text. */
+		relate?: ReplyRelations;
 	}
 
-	let { project, modes, pending, onsend, onretry, ondiscard }: Props = $props();
+	let { project, modes, pending, onsend, onretry, ondiscard, relate }: Props = $props();
 
 	const MODE_LABELS: Record<MessageMode, string> = { ASK: 'ask', DO: 'do' };
 	const MODE_HINTS: Record<MessageMode, string> = {
@@ -45,11 +68,61 @@
 		text = '';
 	}
 
+	/** The open picker: where the caret was, and whether a typed # opened it. */
+	let picking = $state<{ at: number; typed: boolean } | undefined>();
+	let related = $state<string | undefined>();
+	let area = $state<HTMLTextAreaElement | undefined>();
+
+	/** Whether the caret starts a word: a # typed there may name a task. */
+	function atWordStart(el: HTMLTextAreaElement): boolean {
+		const at = el.selectionStart;
+		return el.selectionEnd === at && (at === 0 || /\s/.test(el.value[at - 1]));
+	}
+
 	function keydown(e: KeyboardEvent) {
 		if (e.key === 'Enter' && (e.ctrlKey || e.metaKey)) {
 			e.preventDefault();
 			submit();
+		} else if (relate && !picking && e.key === RELATE_KEY && !e.ctrlKey && !e.metaKey && !e.altKey && !e.isComposing && area && atWordStart(area)) {
+			e.preventDefault();
+			picking = { at: area.selectionStart, typed: true };
+			related = undefined;
 		}
+	}
+
+	/** Closes the picker and gives the caret back, after insert put in the text where it was. */
+	async function closePicker(insert: string) {
+		const at = Math.min(picking?.at ?? text.length, text.length);
+		picking = undefined;
+		text = text.slice(0, at) + insert + text.slice(at);
+		await tick();
+		area?.focus();
+		area?.setSelectionRange(at + insert.length, at + insert.length);
+	}
+
+	/** The picker closed without a pick: a typed # stays in the text, with what followed it. */
+	function cancelPicker(query: string) {
+		void closePicker(picking?.typed ? RELATE_KEY + query : '');
+	}
+
+	/** A space or a second # right after the # is Markdown, not a task: back to the text. */
+	function typedInPicker(query: string): boolean {
+		if (picking?.typed && /^[\s#]/.test(query)) {
+			void closePicker(RELATE_KEY + query);
+			return true;
+		}
+		return false;
+	}
+
+	function pickRelation(kind: EditKind, task: RelationTask) {
+		relate?.onrelate(kind, task);
+		related = `Sent: ${KIND_LABELS[kind]} #${task.id} ${task.title}. It is listed with the task's relations above; this message is not changed.`;
+		void closePicker('');
+	}
+
+	function openPicker() {
+		picking = { at: area?.selectionStart ?? text.length, typed: false };
+		related = undefined;
 	}
 
 	function discard(item: Tracked) {
@@ -104,16 +177,37 @@
 				aria-label="Message"
 				rows="3"
 				placeholder="Reply… (Ctrl+Enter sends)"
+				bind:this={area}
 				bind:value={text}
+				aria-describedby={relate ? 'reply-relate-hint' : undefined}
 				onkeydown={keydown}
 				oninput={() => (problem = undefined)}
 			></textarea>
+			{#if relate && picking}
+				<RelationAdder
+					kinds={EDIT_KINDS}
+					search={relate.search}
+					problem={relate.problem}
+					onadd={pickRelation}
+					oncancel={cancelPicker}
+					ontyped={typedInPicker}
+				/>
+			{/if}
+			{#if related}
+				<p class="muted" role="status">{related}</p>
+			{/if}
 			<div class="foot">
 				<p class="muted">
 					{mode ? MODE_HINTS[mode] : ''}
 					{#if askOff}<span class="ask-off">Project {project} has no ask lane, so ask is off.</span>{/if}
 					<kbd>Ctrl</kbd>+<kbd>Enter</kbd> sends.
+					{#if relate}
+						<span id="reply-relate-hint"><kbd>#</kbd> at the start of a word relates a task, at once.</span>
+					{/if}
 				</p>
+				{#if relate}
+					<button type="button" disabled={!!picking} onclick={openPicker}>Relate a task</button>
+				{/if}
 				<button type="submit" class="primary" aria-keyshortcuts="Control+Enter Meta+Enter">Send</button>
 			</div>
 			{#if problem}
@@ -193,7 +287,10 @@
 		display: flex;
 		align-items: flex-start;
 		justify-content: space-between;
-		gap: var(--space-4);
+		gap: var(--space-2);
+	}
+	.foot .muted {
+		flex: 1;
 	}
 	.muted,
 	.off {
