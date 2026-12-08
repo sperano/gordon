@@ -76,6 +76,9 @@ type StateReader struct {
 	// PRFiles records each agent pull request read and reads a
 	// readiness task's siblings (nil: neither, no sibling holds a merge).
 	PRFiles PullRequestFiles
+	// Subtasks reads a task's agent-created subtasks and fired wakes
+	// (nil: a decision that needs them is retried).
+	Subtasks AgentSubtaskReader
 }
 
 // errNoBranches is a catch-up read with no branch reader configured.
@@ -125,6 +128,9 @@ func (s StateReader) Read(ctx context.Context, ev event.Event, led route.Ledger)
 	}
 	if need.Steps && st.Task != nil {
 		errs = append(errs, s.readSteps(ctx, &st))
+	}
+	if (need.AgentSubtasks || need.Wake || need.SubtaskDefaults) && st.Task != nil && s.configured(st.Task) {
+		errs = append(errs, s.readAgentSubtasks(ctx, ev, need, &st))
 	}
 	if need.Parents && st.Task != nil {
 		errs = append(errs, s.readParents(ctx, &st))

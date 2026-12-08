@@ -101,7 +101,8 @@ func (e *Executor) render(ctx context.Context, a action.Action, task int64) (str
 		return e.pullRequestText(a)
 	case notice.MergeSteps:
 		return e.mergeStepsText(ctx, a, task)
-	case notice.StepsWaiting, notice.StepsFailed, notice.StepsDone, notice.AgentReply:
+	case notice.StepsWaiting, notice.StepsFailed, notice.StepsDone, notice.AgentReply, notice.SubtasksProposed,
+		notice.SubtasksSettled:
 		// The decision rendered it: from the steps it saw, or from the
 		// agent's reply.
 		return a.Detail, nil
@@ -153,7 +154,8 @@ func (e *Executor) blockedText(ctx context.Context, task int64) (string, error) 
 // relationBlocked is Vikunja's relation kind of the tasks blocking one.
 const relationBlocked = "blocked"
 
-var followUps = []run.Family{run.VikunjaFollowUp, run.VikunjaFollowUpAnswer, run.VikunjaFollowUpDiscuss}
+var followUps = []run.Family{run.VikunjaFollowUp, run.VikunjaFollowUpAnswer, run.VikunjaFollowUpDiscuss,
+	run.VikunjaWake, run.VikunjaWakeDiscuss}
 
 func (e *Executor) startText(ctx context.Context, name string, task int64) (string, error) {
 	r, err := e.Runs.RunInfo(ctx, name)
@@ -166,7 +168,8 @@ func (e *Executor) startText(ctx context.Context, name string, task int64) (stri
 	}
 	s := notice.StartInfo{Task: name, Model: r.Model, Effort: r.Effort,
 		FollowUp: slices.Contains(followUps, r.Family),
-		Discuss:  r.Family == run.VikunjaDiscuss || r.Family == run.VikunjaFollowUpDiscuss, TaskURL: page}
+		Discuss:  r.Family == run.VikunjaDiscuss || r.Family == run.VikunjaFollowUpDiscuss || r.Family == run.VikunjaWakeDiscuss,
+		TaskURL:  page}
 	if !e.VerboseStart {
 		return notice.StartLinkText(s), nil
 	}
