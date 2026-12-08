@@ -67,6 +67,15 @@ type NewTaskSpec struct {
 	// message is Message (Markdown).
 	Then    string `json:"then,omitempty"`
 	Message string `json:"message,omitempty"`
+	// Proposal marks an agent's subtask, recorded under the action's
+	// value (agent_subtasks.key): the executor creates it only while it
+	// is not rejected, links it before relating it to its parent, closes
+	// it as won't do when the owner rejected it meanwhile, and makes it
+	// wait for SiblingBlockers, the keys of the earlier subtasks of its
+	// batch it is blocked by, each once linked (one rejected before
+	// its creation is never created, and blocks nothing).
+	Proposal        bool     `json:"proposal,omitempty"`
+	SiblingBlockers []string `json:"sibling_blockers,omitempty"`
 }
 
 // NewTask resolves a create-task's task in proj against the trusted

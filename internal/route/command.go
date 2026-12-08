@@ -69,8 +69,11 @@ func WordCommand(body, trigger string) (event.CommandName, bool) {
 
 // commandReads is what a command reads besides its task.
 func commandReads(task int64, name event.CommandName) Reads {
+	subtasks := slices.Contains(event.SubtaskCommands, name) || name == event.CommandCreateSubtask
 	return Reads{Task: task, OwnerRequest: true, TaskPullRequest: name == event.CommandReReview,
-		ProjectDefaults: name == event.CommandStart, Steps: name == event.CommandRunSteps}
+		ProjectDefaults: name == event.CommandStart, Steps: name == event.CommandRunSteps,
+		AgentSubtasks: subtasks && name != event.CommandWake, Wake: name == event.CommandWake,
+		SubtaskDefaults: name == event.CommandCreateSubtasks || name == event.CommandCreateSubtask}
 }
 
 // commanded is a routed command: its family and what it asks the store
@@ -85,6 +88,11 @@ type commanded struct {
 	steps *FamilyDecision
 	// status is the task's status change.
 	status *StatusChange
+	// subtasks are an agent-created subtask command's writes.
+	subtasks *SubtaskWrites
+	// notice is a wake's family posting what happened to each subtask,
+	// whatever its run's family becomes.
+	notice *FamilyDecision
 }
 
 // command routes a /v2/ API command from the fresh task.
@@ -140,9 +148,15 @@ func (r Router) commandComment(ev event.Event, st State, led Ledger, name event.
 // commandDecision is the decision of a routed command: its family, the
 // task's requeue and the pull request's re-review it asks for.
 func (r Router) commandDecision(ev event.Event, res commanded) Decision {
-	dec := Decision{Families: []FamilyDecision{res.fd}, StatusChange: res.status}
+	dec := Decision{Families: []FamilyDecision{res.fd}, StatusChange: res.status, Subtasks: res.subtasks}
 	if res.steps != nil {
 		dec.Families = append(dec.Families, *res.steps)
+	}
+	if res.notice != nil {
+		dec.Families = append(dec.Families, *res.notice)
+	}
+	if res.subtasks != nil && res.subtasks.Decide != nil {
+		res.subtasks.Decide.By = ev.DeliveryKey
 	}
 	if res.requeue {
 		dec.Requeue = []Requeue{{TaskID: res.task, ProjectID: res.project, Depth: 1}}
@@ -157,7 +171,7 @@ func (r Router) commandDecision(ev event.Event, res commanded) Decision {
 func (r Router) runCommand(c event.Command, proj profile.Project, t event.Task, st State, led Ledger) commanded {
 	res := commanded{fd: r.family(run.TaskCommand, proj.Name), task: t.ID, project: t.ProjectID}
 	fd := &res.fd
-	if r.runAgentCommand(fd, c, t) {
+	if r.runAgentCommand(fd, c, t) || r.runSubtaskCommand(&res, c, proj, t, st, led) {
 		return res
 	}
 	switch c.Name {

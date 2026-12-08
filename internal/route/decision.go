@@ -73,6 +73,10 @@ type Decision struct {
 	// of its pull request; the store writes it in the decision's
 	// transaction.
 	BindSteps *StepBinding `json:"bind_steps,omitempty"`
+	// Subtasks are an agent-created subtask command's writes (its
+	// proposals, its wake, the owner's go or no-go); the store writes
+	// them in the decision's transaction.
+	Subtasks *SubtaskWrites `json:"subtasks,omitempty"`
 }
 
 // DoingMark is a task's Doing state: Entry counts its card's entries into
@@ -183,6 +187,14 @@ type State struct {
 	// Synced is whether the ArgoCD Application the next step waits for
 	// (Steps.NeedsSync) has synced its merge commit; nil when unread.
 	Synced *bool `json:"synced,omitempty"`
+	// AgentSubtasks are the task's agent-created subtasks, its pending
+	// wake and whether it is itself one, read from the store for a
+	// configured task's update and the subtask commands
+	// (Reads.AgentSubtasks); nil unread.
+	AgentSubtasks *AgentSubtasks `json:"agent_subtasks,omitempty"`
+	// Wake is the fired wake a wake command runs (Reads.Wake); nil
+	// unread or when the store holds no such fired wake of the task.
+	Wake *FiredWake `json:"wake,omitempty"`
 }
 
 // PRHistory is what the review-round caps count rounds from.
