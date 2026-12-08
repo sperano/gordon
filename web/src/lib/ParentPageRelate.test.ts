@@ -2,14 +2,16 @@
 // relation, confirmed before it is sent, then followed until its edge is
 // read back.
 import { act, fireEvent, render, screen, within } from '@testing-library/svelte';
-import { describe, expect, it, vi } from 'vitest';
+import { afterEach, describe, expect, it, vi } from 'vitest';
 import { summary } from './board.fixture';
-import type { Outcome } from './commands';
+import { UNKNOWN_OUTCOME_TEXT, type Outcome } from './commands';
 import ParentPage from './ParentPage.svelte';
 import type { TaskGraph } from './parent';
-import { RELATION_POLL_LIMIT_MS, type RelationsApi } from './relations';
+import type { RelationsApi } from './relations';
 
 const POLL_MS = 20;
+/** The outcome poll's limit in the tests: three visible ticks. */
+const LIMIT_MS = POLL_MS * 3;
 
 const PARENT = summary({ id: '10', vikunjaId: 110, title: 'Ingest reliability', status: 'RUNNING' });
 const RETRY = summary({ id: '11', vikunjaId: 111, title: 'Add retry', status: 'RUNNING' });
@@ -54,14 +56,20 @@ function setup() {
 		relations,
 		newKey: () => `k${++n}`,
 		outcomePollMs: POLL_MS,
+		outcomePollLimitMs: LIMIT_MS,
 		relationPollMs: POLL_MS
 	});
 	return { relations, state };
 }
 
+/** Lets ms pass: on the fake clock when a test turned it on. */
 async function settle(ms = 0) {
-	await act(() => new Promise((r) => setTimeout(r, ms)));
+	await act(() => (vi.isFakeTimers() ? vi.advanceTimersByTimeAsync(ms) : new Promise((r) => setTimeout(r, ms))));
 }
+
+afterEach(() => {
+	vi.useRealTimers();
+});
 
 function node(title: string) {
 	return within(screen.getByRole('list', { name: 'Dependency graph' })).getByRole('link', { name: title }).closest('li')!;
@@ -212,16 +220,49 @@ describe('ParentPage relations', () => {
 		expect(relations.outcome).toHaveBeenCalledWith('14', 'k1');
 	});
 
-	it('stops asking for the outcome once the poll limit has passed', async () => {
+	it('shows a change still waiting at the poll limit as unknown, and stops asking', async () => {
+		vi.useFakeTimers();
+		const { relations } = setup();
+		await settle();
+		await drop('Runbook page', 'Metrics endpoint');
+		await fireEvent.click(save());
+		await settle(LIMIT_MS + POLL_MS / 2);
+		expect(relations.outcome).toHaveBeenCalledTimes(3);
+		const row = within(changes()!);
+		expect(row.getByRole('status').textContent).toBe(UNKNOWN_OUTCOME_TEXT);
+		expect(row.queryByText(/accepted/)).toBeNull();
+		await settle(POLL_MS * 3);
+		expect(relations.outcome).toHaveBeenCalledTimes(3);
+		await fireEvent.click(row.getByRole('button', { name: 'Dismiss' }));
+		expect(changes()).toBeNull();
+	});
+
+	it('settles the answer the last read gives at the limit, not unknown', async () => {
+		vi.useFakeTimers();
+		const { relations, state } = setup();
+		await settle();
+		await drop('Runbook page', 'Metrics endpoint');
+		await fireEvent.click(save());
+		await settle(POLL_MS * 2 + POLL_MS / 2);
+		expect(relations.outcome).toHaveBeenCalledTimes(2);
+		state.outcome = { state: 'recorded' };
+		await settle(POLL_MS);
+		expect(changes()!.textContent).toContain('accepted · shows once Gordon reads the task back from Vikunja');
+		expect(changes()!.textContent).not.toContain(UNKNOWN_OUTCOME_TEXT);
+	});
+
+	it('counts only visible time toward the poll limit', async () => {
+		vi.useFakeTimers();
 		const { relations } = setup();
 		await settle();
 		await drop('Runbook page', 'Metrics endpoint');
 		await fireEvent.click(save());
 		await settle();
-		const real = Date.now();
-		const clock = vi.spyOn(Date, 'now').mockReturnValue(real + RELATION_POLL_LIMIT_MS + 1);
-		await settle(POLL_MS * 4);
-		expect(relations.outcome).not.toHaveBeenCalled();
-		clock.mockRestore();
+		const hidden = vi.spyOn(document, 'visibilityState', 'get').mockReturnValue('hidden');
+		await settle(LIMIT_MS * 3);
+		hidden.mockRestore();
+		await settle(POLL_MS + POLL_MS / 2);
+		expect(relations.outcome).toHaveBeenCalledTimes(1);
+		expect(changes()!.textContent).toContain('sent · waiting for Gordon to decide');
 	});
 });

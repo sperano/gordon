@@ -2,15 +2,18 @@ package lifecycle
 
 import (
 	"context"
+	"errors"
 	"testing"
 
 	"github.com/sperano/gordon/internal/route"
 	"github.com/sperano/gordon/internal/store"
 )
 
-// fakeProposals holds one proposal per key; LinkProposal links it.
+// fakeProposals holds one proposal per key; LinkProposal links it, or
+// fails with linkErr when set.
 type fakeProposals struct {
-	links map[string]store.ProposalLink
+	links   map[string]store.ProposalLink
+	linkErr error
 }
 
 func (p *fakeProposals) Proposal(_ context.Context, key string) (store.ProposalLink, error) {
@@ -26,6 +29,9 @@ func (p *fakeProposals) ProposalSubtasks(context.Context, []string) (map[string]
 }
 
 func (p *fakeProposals) LinkProposal(_ context.Context, key string, subtask, _ int64) (store.ProposalLink, error) {
+	if p.linkErr != nil {
+		return store.ProposalLink{}, p.linkErr
+	}
 	l := p.links[key]
 	l.Subtask = subtask
 	p.links[key] = l
@@ -56,5 +62,31 @@ func TestCreateTaskLinksADoneAgentSubtask(t *testing.T) {
 	}
 	if applied, err := ex.Recover(ctx, a); err != nil || !applied {
 		t.Fatalf("Recover after = %v, %v, want applied", applied, err)
+	}
+}
+
+// TestCreateTaskDoneAgentSubtaskLinkFails: a failed link of a closed
+// agent subtask is returned, naming the subtask's key and wrapping the
+// cause, and nothing is stamped, written or queued.
+func TestCreateTaskDoneAgentSubtaskLinkFails(t *testing.T) {
+	f, ex, rows, starts := typedWorld(t)
+	spec := typedSpec()
+	spec.Proposal = true
+	down := errors.New("store down")
+	proposals := &fakeProposals{links: map[string]store.ProposalLink{
+		newTaskCmdKey: {Parent: 40, State: route.ProposalApproved}}, linkErr: down}
+	ex.Proposals = proposals
+	f.put(Task{ID: 50, ProjectID: 3, Title: spec.Title, CreatedBy: User{Username: gordon}, Done: true,
+		Description: "<p>Do it.</p>\n" + newTaskMarkLine})
+	a := specAction(t, spec)
+	err := ex.createNewTask(ctx, a)
+	if !errors.Is(err, down) || err.Error() != "linking agent subtask "+a.Value+": store down" {
+		t.Fatalf("createNewTask = %v, want the wrapped link failure", err)
+	}
+	if len(rows.stamped) != 0 || len(f.writes) != 0 || len(starts.queued) != 0 {
+		t.Fatalf("stamped %v, writes %v, queued %v; want none", rows.stamped, f.writes, starts.queued)
+	}
+	if got := proposals.links[newTaskCmdKey].Subtask; got != 0 {
+		t.Fatalf("proposal linked to %d, want unlinked", got)
 	}
 }

@@ -1,7 +1,7 @@
 import { fireEvent, render, screen, within } from '@testing-library/svelte';
 import { describe, expect, it, vi } from 'vitest';
 import CommandRow from './CommandRow.svelte';
-import { rowCommands, type RowCommandSpec } from './commands';
+import { rowCommands, UNKNOWN_OUTCOME_TEXT, type RowCommandSpec } from './commands';
 import type { Tracked } from './outbox.svelte';
 
 function item(over: Partial<Tracked> = {}): Tracked {
@@ -119,6 +119,16 @@ describe('CommandRow', () => {
 		const row = within(screen.getByRole('list', { name: 'Commands sent' })).getByRole('listitem');
 		expect(within(row).getByRole('alert').textContent).toBe('failed: state-unavailable: down');
 		expect(row.querySelector('.chip')?.classList.contains('danger')).toBe(true);
+		await fireEvent.click(within(row).getByRole('button', { name: 'Dismiss' }));
+		expect(ondismiss.mock.calls).toEqual([['k1']]);
+	});
+
+	it('shows a command Gordon gave no answer for as unknown, not as a failure, and dismisses it', async () => {
+		const { ondismiss } = setup(REVIEW, [item({ outcome: { state: 'unknown' } })]);
+		const row = within(screen.getByRole('list', { name: 'Commands sent' })).getByRole('listitem');
+		expect(within(row).getByRole('status').textContent).toBe(UNKNOWN_OUTCOME_TEXT);
+		expect(within(row).queryByRole('alert')).toBeNull();
+		expect(row.querySelector('.chip')?.classList.contains('danger')).toBe(false);
 		await fireEvent.click(within(row).getByRole('button', { name: 'Dismiss' }));
 		expect(ondismiss.mock.calls).toEqual([['k1']]);
 	});

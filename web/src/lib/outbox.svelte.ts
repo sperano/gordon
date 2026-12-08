@@ -31,7 +31,7 @@ export type Tracked = Sent & { outcome: Outcome; inThread: boolean };
  * no configured project holds) is answered only by its stored row. */
 export const STORED_OUTCOME_POLL_MS = 5_000;
 
-/** How long it keeps asking: past it, the page says to look at the task. */
+/** How long it keeps asking, in visible time: past it, the page says to look at the task. */
 export const STORED_OUTCOME_POLL_LIMIT_MS = 10 * 60_000;
 
 function message(e: unknown): string {
@@ -120,11 +120,54 @@ export class Outbox {
 }
 
 /**
- * Asks read what became of each of keys every pollMs, while the page is
- * visible, and settles box with each decided answer; a failed read is
- * asked again at the next tick. After limitMs it stops and settles each
- * key still undecided as unknown. Returns what stops it.
+ * Asks read what became of each of keys every pollMs while the page is
+ * visible, and hands settle each decided answer; a key decided is no longer
+ * asked, and a failed read is asked again at the next tick. Only visible
+ * ticks count toward limitMs: the tick that reaches it reads each key still
+ * undecided once more, then settles it with that answer, or as unknown when
+ * it is still waiting or the read fails, and stops. Returns what stops it.
  */
+export function pollOutcomes<K>(
+	keys: K[],
+	read: (key: K) => Promise<Outcome>,
+	settle: (key: K, outcome: Outcome) => void,
+	pollMs: number,
+	limitMs: number
+): () => void {
+	const open = new Set(keys);
+	const ticks = Math.max(1, Math.ceil(limitMs / pollMs));
+	let visible = 0;
+	const timer = setInterval(() => {
+		if (document.visibilityState === 'hidden') {
+			return;
+		}
+		visible++;
+		const last = visible >= ticks;
+		if (last) {
+			clearInterval(timer);
+		}
+		for (const key of open) {
+			read(key).then(
+				(o) => {
+					if (o.state !== 'waiting' || last) {
+						open.delete(key);
+						settle(key, o.state === 'waiting' ? { state: 'unknown' } : o);
+					}
+				},
+				() => {
+					// Asked again at the next tick, or unknown after the last.
+					if (last) {
+						open.delete(key);
+						settle(key, { state: 'unknown' });
+					}
+				}
+			);
+		}
+	}, pollMs);
+	return () => clearInterval(timer);
+}
+
+/** pollOutcomes of the box's stored items: each answer is settled in box. */
 export function pollStored(
 	box: Outbox,
 	keys: string[],
@@ -132,26 +175,5 @@ export function pollStored(
 	pollMs: number,
 	limitMs = STORED_OUTCOME_POLL_LIMIT_MS
 ): () => void {
-	const until = Date.now() + limitMs;
-	const timer = setInterval(() => {
-		if (Date.now() >= until) {
-			clearInterval(timer);
-			for (const key of keys) {
-				box.settle(key, { state: 'unknown' });
-			}
-			return;
-		}
-		if (document.visibilityState === 'hidden') {
-			return;
-		}
-		for (const key of keys) {
-			read(key).then(
-				(o) => box.settle(key, o),
-				() => {
-					// Asked again at the next tick.
-				}
-			);
-		}
-	}, pollMs);
-	return () => clearInterval(timer);
+	return pollOutcomes(keys, read, (key, o) => box.settle(key, o), pollMs, limitMs);
 }

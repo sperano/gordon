@@ -28,6 +28,8 @@
 		decide?: (decision: Decision, id: string, key: string, proposals: string[]) => Promise<DecisionReceipt>;
 		/** How often a sent relation's outcome, and then its edge, is read. */
 		outcomePollMs?: number;
+		/** How long, in visible time, a sent relation's outcome is read before it is shown as unknown. */
+		outcomePollLimitMs?: number;
 		relationPollMs?: number;
 	}
 
@@ -39,6 +41,7 @@
 		relations,
 		newKey = () => crypto.randomUUID(),
 		outcomePollMs,
+		outcomePollLimitMs,
 		relationPollMs,
 		decide
 	}: Props = $props();
@@ -153,7 +156,7 @@
 		{:else}
 			<section class="surface" aria-labelledby="graph-heading">
 				<h3 id="graph-heading">Dependency graph</h3>
-				<GraphEditor {graph} api={relations} {newKey} onrefresh={refresh} {outcomePollMs} {relationPollMs} />
+				<GraphEditor {graph} api={relations} {newKey} onrefresh={refresh} {outcomePollMs} {outcomePollLimitMs} {relationPollMs} />
 			</section>
 			<section class="surface" aria-labelledby="children-heading">
 				<h3 id="children-heading">Subtasks</h3>

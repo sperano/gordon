@@ -1,6 +1,6 @@
 import { fireEvent, render, screen, within } from '@testing-library/svelte';
 import { describe, expect, it, vi } from 'vitest';
-import { DO_HINTS, type MessageMode } from './commands';
+import { DO_HINTS, UNKNOWN_OUTCOME_TEXT, type MessageMode } from './commands';
 import type { Tracked } from './outbox.svelte';
 import ReplyBox from './ReplyBox.svelte';
 
@@ -126,6 +126,17 @@ describe('ReplyBox', () => {
 		await fireEvent.click(within(rows[0]).getByRole('button', { name: 'Edit' }));
 		expect(ondiscard.mock.calls).toEqual([['k2'], ['k1']]);
 		expect(box().value).toBe('wrap the call');
+	});
+
+	it('lists a message Gordon gave no answer for as unknown, to dismiss but not edit', async () => {
+		const { ondiscard, box } = setup(['ASK', 'DO'], [item({ state: 'stored', outcome: { state: 'unknown' } })]);
+		const row = within(screen.getByRole('list', { name: 'Messages being sent' })).getByRole('listitem');
+		expect(within(row).getByRole('status').textContent).toBe(UNKNOWN_OUTCOME_TEXT);
+		expect(within(row).queryByRole('alert')).toBeNull();
+		expect(within(row).queryByRole('button', { name: 'Edit' })).toBeNull();
+		await fireEvent.click(within(row).getByRole('button', { name: 'Dismiss' }));
+		expect(ondiscard.mock.calls).toEqual([['k1']]);
+		expect(box().value).toBe('');
 	});
 
 	it("says what a do does on the task: the page's hint, else a run of the agent", async () => {

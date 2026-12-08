@@ -16,7 +16,7 @@
 		type GraphKind
 	} from './graphedit';
 	import type { Outcome } from './commands';
-	import { Outbox, type Tracked } from './outbox.svelte';
+	import { Outbox, pollOutcomes, type Tracked } from './outbox.svelte';
 	import type { TaskGraph } from './parent';
 	import RelationChanges, { type ShownChange } from './RelationChanges.svelte';
 	import { inFlight, RELATION_POLL_LIMIT_MS, RELATION_POLL_MS, relationSlot, undecided, type RelationsApi } from './relations';
@@ -30,6 +30,8 @@
 		/** Reads the graph again (a change may have arrived). */
 		onrefresh: () => void;
 		outcomePollMs?: number;
+		/** How long, in visible time, a command's outcome is read before it is shown as unknown. */
+		outcomePollLimitMs?: number;
 		relationPollMs?: number;
 	}
 
@@ -39,6 +41,7 @@
 		newKey = () => crypto.randomUUID(),
 		onrefresh,
 		outcomePollMs = OUTCOME_POLL_MS,
+		outcomePollLimitMs = RELATION_POLL_LIMIT_MS,
 		relationPollMs = RELATION_POLL_MS
 	}: Props = $props();
 
@@ -108,7 +111,8 @@
 	}
 
 	// Asks what became of each command still to be decided, while the page is
-	// visible and for RELATION_POLL_LIMIT_MS at most.
+	// visible and for outcomePollLimitMs of visible time at most: past it,
+	// a command still waiting is shown as unknown.
 	$effect(() => {
 		if (!api || deciding === '') {
 			return;
@@ -118,30 +122,16 @@
 			return { task, key };
 		});
 		const read = api.outcome;
-		const until = Date.now() + RELATION_POLL_LIMIT_MS;
-		const timer = setInterval(() => {
-			if (Date.now() >= until) {
-				clearInterval(timer);
-				return;
-			}
-			if (document.visibilityState === 'hidden') {
-				return;
-			}
-			for (const w of waiting) {
-				read(w.task, w.key).then(
-					(o) => {
-						if (o.state !== 'waiting') {
-							outcomes = { ...outcomes, [w.key]: o };
-							onrefresh();
-						}
-					},
-					() => {
-						// Asked again at the next tick.
-					}
-				);
-			}
-		}, outcomePollMs);
-		return () => clearInterval(timer);
+		return pollOutcomes(
+			waiting,
+			(w) => read(w.task, w.key),
+			(w, o) => {
+				outcomes = { ...outcomes, [w.key]: o };
+				onrefresh();
+			},
+			outcomePollMs,
+			outcomePollLimitMs
+		);
 	});
 
 	// An accepted edge is drawn once the task sync read it back: read the

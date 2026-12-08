@@ -126,7 +126,7 @@ describe('Outbox stored outcomes', () => {
 		expect(box.undecided(1001, [])).toEqual([]);
 	});
 
-	it('polls each key while the page is visible, settling each decided answer', async () => {
+	it('polls each key while the page is visible, settling each decided answer and asking it no more', async () => {
 		vi.useFakeTimers();
 		const box = new Outbox(keys());
 		await box.send('rereview', 'Re-review', '', async () => receipt());
@@ -145,29 +145,68 @@ describe('Outbox stored outcomes', () => {
 		expect(read.mock.calls).toEqual([['k1'], ['k2']]);
 		expect(box.tracked(1001, []).map((i) => i.outcome.state)).toEqual(['waiting', 'refused']);
 		await vi.advanceTimersByTimeAsync(100);
-		expect(read).toHaveBeenCalledTimes(4);
+		expect(read.mock.calls).toEqual([['k1'], ['k2'], ['k1']]);
 		const hidden = vi.spyOn(document, 'visibilityState', 'get').mockReturnValue('hidden');
 		await vi.advanceTimersByTimeAsync(100);
-		expect(read).toHaveBeenCalledTimes(4);
+		expect(read).toHaveBeenCalledTimes(3);
 		hidden.mockRestore();
 		stop();
 		await vi.advanceTimersByTimeAsync(1000);
-		expect(read).toHaveBeenCalledTimes(4);
+		expect(read).toHaveBeenCalledTimes(3);
 	});
 
-	it('stops asking after the limit and settles the undecided keys as unknown', async () => {
+	it('reads once more at the limit, then settles each key still waiting as unknown and stops', async () => {
+		vi.useFakeTimers();
+		const box = new Outbox(keys());
+		await box.send('rereview', 'Re-review', '', async () => receipt());
+		await box.send('closeTask', 'Close', '', async () => receipt());
+		await box.send('reopen', 'Reopen', '', async () => receipt());
+		const answers: Record<string, Outcome> = { k1: { state: 'waiting' }, k2: { state: 'waiting' }, k3: { state: 'waiting' } };
+		const read = vi.fn(async (key: string): Promise<Outcome> => {
+			if (key === 'k3' && read.mock.calls.length > 6) {
+				throw new Error('down');
+			}
+			return answers[key];
+		});
+		pollStored(box, ['k1', 'k2', 'k3'], read, 100, 350);
+		await vi.advanceTimersByTimeAsync(300);
+		expect(read).toHaveBeenCalledTimes(9);
+		expect(box.undecided(1001, [])).toEqual(['k1', 'k2', 'k3']);
+		answers.k2 = { state: 'recorded' };
+		await vi.advanceTimersByTimeAsync(100);
+		expect(read).toHaveBeenCalledTimes(12);
+		expect(box.tracked(1001, []).map((i) => i.outcome)).toEqual([{ state: 'unknown' }, { state: 'recorded' }, { state: 'unknown' }]);
+		expect(box.undecided(1001, [])).toEqual([]);
+		await vi.advanceTimersByTimeAsync(1000);
+		expect(read).toHaveBeenCalledTimes(12);
+	});
+
+	it('stops asking a key once it is decided and settles it no more', async () => {
+		vi.useFakeTimers();
+		const box = new Outbox(keys());
+		await box.send('rereview', 'Re-review', '', async () => receipt());
+		const read = vi.fn(async (): Promise<Outcome> => ({ state: 'refused', unchanged: true, reason: 'nothing-to-do' }));
+		pollStored(box, ['k1'], read, 100, 350);
+		await vi.advanceTimersByTimeAsync(1000);
+		expect(read).toHaveBeenCalledTimes(1);
+		expect(box.tracked(1001, []).map((i) => i.outcome)).toEqual([{ state: 'refused', unchanged: true, reason: 'nothing-to-do' }]);
+	});
+
+	it('counts only visible ticks toward the limit', async () => {
 		vi.useFakeTimers();
 		const box = new Outbox(keys());
 		await box.send('rereview', 'Re-review', '', async () => receipt());
 		const read = vi.fn(async (): Promise<Outcome> => ({ state: 'waiting' }));
-		pollStored(box, ['k1'], read, 100, 350);
-		await vi.advanceTimersByTimeAsync(300);
-		expect(read).toHaveBeenCalledTimes(3);
+		pollStored(box, ['k1'], read, 100, 200);
+		const hidden = vi.spyOn(document, 'visibilityState', 'get').mockReturnValue('hidden');
+		await vi.advanceTimersByTimeAsync(10_000);
+		hidden.mockRestore();
+		expect(read).not.toHaveBeenCalled();
+		await vi.advanceTimersByTimeAsync(100);
+		expect(read).toHaveBeenCalledTimes(1);
 		expect(box.undecided(1001, [])).toEqual(['k1']);
 		await vi.advanceTimersByTimeAsync(100);
+		expect(read).toHaveBeenCalledTimes(2);
 		expect(box.tracked(1001, []).map((i) => i.outcome)).toEqual([{ state: 'unknown' }]);
-		expect(box.undecided(1001, [])).toEqual([]);
-		await vi.advanceTimersByTimeAsync(1000);
-		expect(read).toHaveBeenCalledTimes(3);
 	});
 });
