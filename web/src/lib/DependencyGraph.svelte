@@ -1,8 +1,9 @@
 <script lang="ts">
 	// The subtasks as a blocked-by graph: a column per depth, an arrow from
 	// each blocker to the task it holds back. Dropping a node on another
-	// proposes "the dragged task is blocked by the other"; the page says
-	// what that would do (the write is not here yet).
+	// proposes a relation of the dragged task to the other, which the page
+	// confirms before it saves; each node's Relate button proposes the same
+	// from the keyboard. An edge sent and not read back yet is dashed.
 	import StatusBadge from './StatusBadge.svelte';
 	import { blockersOf, layout, nodeTone, NODE_HEIGHT, NODE_WIDTH, type GraphEdge } from './parent';
 	import { threadHref, type TaskSummary } from './thread';
@@ -10,15 +11,30 @@
 	interface Props {
 		subtasks: TaskSummary[];
 		edges: GraphEdge[];
-		/** task was dropped on blocker. */
-		onpropose: (task: TaskSummary, blocker: TaskSummary) => void;
+		/** The blocked-by edges sent and not read back from Vikunja yet. */
+		pending?: GraphEdge[];
+		/** task was dropped on other; without it nothing is dragged. */
+		onpropose?: (task: TaskSummary, other: TaskSummary) => void;
+		/** Opens the relation form on task; without it the nodes have no button. */
+		onrelate?: (task: TaskSummary) => void;
 	}
 
-	let { subtasks, edges, onpropose }: Props = $props();
+	let { subtasks, edges, pending = [], onpropose, onrelate }: Props = $props();
 
 	const placed = $derived(layout(subtasks, edges));
 	const byId = $derived(new Map(subtasks.map((t) => [t.id, t])));
 	const blockers = $derived(blockersOf(edges));
+	const at = $derived(new Map(placed.nodes.map((n) => [n.task.id, n])));
+	/** The pending edges between two nodes drawn, placed like the others. */
+	const dashed = $derived(
+		pending.flatMap((e) => {
+			const from = at.get(e.blockedBy);
+			const to = at.get(e.task);
+			return from && to
+				? [{ ...e, x1: from.x + NODE_WIDTH, y1: from.y + NODE_HEIGHT / 2, x2: to.x, y2: to.y + NODE_HEIGHT / 2 }]
+				: [];
+		})
+	);
 	let dragging = $state<TaskSummary | undefined>();
 	let over = $state<string | undefined>();
 
@@ -57,7 +73,7 @@
 			return;
 		}
 		e.preventDefault();
-		onpropose(task, target);
+		onpropose?.(task, target);
 	}
 
 	/** An edge as a curve from its blocker's right side to its task's left. */
@@ -78,6 +94,9 @@
 			{#each placed.edges as e (`${e.task}<${e.blockedBy}`)}
 				<path class="edge" d={path(e)} marker-end="url(#graph-arrow)" data-edge="{e.task}<{e.blockedBy}" />
 			{/each}
+			{#each dashed as e (`${e.task}<${e.blockedBy}`)}
+				<path class="edge pending" d={path(e)} marker-end="url(#graph-arrow)" data-pending="{e.task}<{e.blockedBy}" />
+			{/each}
 		</svg>
 		<ul aria-label="Dependency graph">
 			{#each placed.nodes as n (n.task.id)}
@@ -90,7 +109,8 @@
 					style:top="{n.y}px"
 					style:width="{NODE_WIDTH}px"
 					style:height="{NODE_HEIGHT}px"
-					draggable="true"
+					draggable={onpropose ? 'true' : 'false'}
+					class:fixed={!onpropose}
 					ondragstart={(e) => start(e, n.task)}
 					ondragend={() => (dragging = over = undefined)}
 					ondragover={(e) => dragover(e, n.task)}
@@ -100,6 +120,14 @@
 					<span class="top">
 						<span class="id">#{n.task.vikunjaId}</span>
 						<StatusBadge status={n.task.status} small />
+						{#if onrelate}
+							<button
+								type="button"
+								class="relate"
+								aria-label={`Relate #${n.task.vikunjaId} ${n.task.title} to another subtask`}
+								onclick={() => onrelate(n.task)}>Relate</button
+							>
+						{/if}
 					</span>
 					<a class="title" href={threadHref(n.task.id)} draggable="false">{n.task.title}</a>
 					<span class="meta">{blockedBy(n.task)}</span>
@@ -127,6 +155,9 @@
 		stroke: var(--color-muted);
 		stroke-width: 1.5;
 	}
+	.edge.pending {
+		stroke-dasharray: 6 4;
+	}
 	.head {
 		fill: var(--color-muted);
 	}
@@ -148,6 +179,14 @@
 		overflow: hidden;
 		cursor: grab;
 	}
+	.node.fixed {
+		cursor: default;
+	}
+	.relate {
+		margin-left: auto;
+		padding: 0 var(--space-2);
+		font-size: var(--font-size-xs);
+	}
 	.node.running {
 		border-color: var(--color-success);
 	}
@@ -159,7 +198,7 @@
 	}
 	.top {
 		display: flex;
-		justify-content: space-between;
+		gap: var(--space-2);
 		align-items: baseline;
 	}
 	.id,
