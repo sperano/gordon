@@ -48,6 +48,9 @@ describe('ThreadEntry', () => {
 			})
 		});
 		expect(container.querySelector('.event .what')?.textContent?.replace(/\s+/g, ' ').trim()).toBe('step failed just dns');
+		const time = container.querySelector('.event time');
+		expect(time?.textContent).toBe('2h ago');
+		expect(time?.getAttribute('title')).toBe('Dec 6, 2026, 12:00 UTC');
 		expect(container.querySelector('details summary')?.textContent).toBe('Details');
 		expect(container.querySelector('details pre')?.textContent).toBe('$ just dns\nexit 1');
 	});
