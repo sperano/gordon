@@ -1,0 +1,153 @@
+<script lang="ts">
+	// One (image, environment) queue: its running build, the pending ones
+	// and the recent finished ones, and the outcome of a cancel sent from it.
+	import { SvelteSet } from 'svelte/reactivity';
+	import BuildRow from './BuildRow.svelte';
+	import { cancelText, cancelTone, type Build, type BuildQueue, type CancelResult } from './builds';
+	import { finishedLabel, queueActive, type CancelControls } from './buildsview';
+	import { age } from './inbox';
+
+	interface Props {
+		queue: BuildQueue;
+		/** The time the ages are measured against (ms since the epoch). */
+		now: number;
+		/** False while the snapshot is not live: nothing can be cancelled from it. */
+		live: boolean;
+		cancel: (id: string) => Promise<CancelResult>;
+	}
+
+	let { queue, now, live, cancel }: Props = $props();
+
+	/** The builds a cancel was sent for and not answered yet. */
+	const cancelling = new SvelteSet<string>();
+	/** The build whose cancel waits for Confirm or Keep. */
+	let confirming = $state<string>();
+	/** The last cancel's answer, until the next one or its dismissal. */
+	let notice = $state<{ text: string; tone: 'success' | 'warning' | 'danger' }>();
+
+	const idle = $derived(!queueActive(queue));
+	const last = $derived(queue.finished[0]);
+
+	async function confirm(id: string): Promise<void> {
+		confirming = undefined;
+		cancelling.add(id);
+		try {
+			const result = await cancel(id);
+			notice = { text: cancelText(id, result), tone: cancelTone(result) };
+		} catch (e) {
+			notice = { text: `Could not cancel build ${id}: ${e instanceof Error ? e.message : String(e)}`, tone: 'danger' };
+		} finally {
+			cancelling.delete(id);
+		}
+	}
+
+	function controls(build: Build): CancelControls | undefined {
+		if (!live) {
+			return undefined;
+		}
+		return {
+			confirming: confirming === build.id,
+			cancelling: cancelling.has(build.id),
+			onask: () => (confirming = build.id),
+			onconfirm: () => void confirm(build.id),
+			onkeep: () => (confirming = undefined)
+		};
+	}
+</script>
+
+<section class="surface queue" aria-label="{queue.image} {queue.environment}">
+	<h2><span class="image">{queue.image}</span> <span class="env">{queue.environment}</span></h2>
+	{#if notice}
+		<p class="notice {notice.tone}" role="status">
+			{notice.text}
+			<button type="button" onclick={() => (notice = undefined)}>Dismiss</button>
+		</p>
+	{/if}
+	{#if idle}
+		<p class="note">
+			Idle{#if last}{' · '}last {finishedLabel(last)}{#if last.finishedAt}{' '}{age(last.finishedAt, now)}{/if}{/if}
+		</p>
+	{/if}
+	{#if queue.running}
+		<h3>Running</h3>
+		<ul aria-label="Running">
+			<BuildRow build={queue.running} {now} cancel={controls(queue.running)} />
+		</ul>
+	{/if}
+	{#if queue.pending.length > 0}
+		<h3>Pending</h3>
+		<ul aria-label="Pending">
+			{#each queue.pending as build (build.id)}
+				<BuildRow {build} {now} cancel={controls(build)} />
+			{/each}
+		</ul>
+	{/if}
+	{#if queue.finished.length > 0}
+		<details>
+			<summary>Recent ({queue.finished.length})</summary>
+			<ul aria-label="Recent">
+				{#each queue.finished as build (build.id)}
+					<BuildRow {build} {now} />
+				{/each}
+			</ul>
+		</details>
+	{/if}
+</section>
+
+<style>
+	.queue {
+		padding: var(--space-3) var(--space-4);
+	}
+	h2 {
+		margin: 0 0 var(--space-2);
+		font-size: var(--font-size-md);
+	}
+	.env {
+		color: var(--color-muted);
+		font-weight: 400;
+	}
+	h3 {
+		margin: var(--space-2) 0 0;
+		color: var(--color-muted);
+		font-size: var(--font-size-xs);
+		text-transform: uppercase;
+		letter-spacing: 0.04em;
+	}
+	ul {
+		margin: 0;
+		padding: 0;
+		list-style: none;
+	}
+	summary {
+		margin-top: var(--space-2);
+		color: var(--color-muted);
+		font-size: var(--font-size-sm);
+		cursor: pointer;
+	}
+	.note {
+		margin: 0;
+		color: var(--color-muted);
+	}
+	.notice {
+		display: flex;
+		flex-wrap: wrap;
+		align-items: center;
+		justify-content: space-between;
+		gap: var(--space-2);
+		margin: 0 0 var(--space-2);
+		padding: var(--space-1) var(--space-2);
+		border-radius: var(--radius-sm);
+	}
+	.notice.success {
+		color: var(--color-success);
+		background: var(--color-success-bg);
+	}
+	.notice.warning {
+		color: var(--color-warning);
+		background: var(--color-warning-bg);
+	}
+	.notice.danger {
+		color: var(--color-danger);
+		background: var(--color-danger-bg);
+	}
+</style>

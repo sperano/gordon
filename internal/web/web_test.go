@@ -80,7 +80,7 @@ func TestServesBuildFiles(t *testing.T) {
 
 func TestClientRoutesGetTheEntryPage(t *testing.T) {
 	h := handler(t, build())
-	for _, target := range []string{"/inbox", "/tasks/2041", "/projects/courge/board/", "/assets-not"} {
+	for _, target := range []string{"/inbox", "/tasks/2041", "/builds", "/projects/courge/board/", "/assets-not"} {
 		w := get(h, http.MethodGet, target, nil)
 		if w.Code != http.StatusOK || w.Body.String() != indexHTML {
 			t.Errorf("GET %s = %d %q, want the entry page", target, w.Code, w.Body.String())

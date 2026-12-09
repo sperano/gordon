@@ -1,6 +1,7 @@
 <script lang="ts">
 	import AccountLimitsBar from './lib/AccountLimitsBar.svelte';
 	import BoardPage from './lib/BoardPage.svelte';
+	import BuildsPage from './lib/BuildsPage.svelte';
 	import CostPage from './lib/CostPage.svelte';
 	import HistoryPage from './lib/HistoryPage.svelte';
 	import InboxPage from './lib/InboxPage.svelte';
@@ -13,6 +14,8 @@
 	import ThemeToggle from './lib/ThemeToggle.svelte';
 	import type { Fetch } from './lib/api';
 	import { loadBoard, sendCommand } from './lib/board';
+	import { cancelBuild, loadBuildsStatus as readBuildsStatus, type BuildsStatus } from './lib/builds';
+	import { openBuildsStream, type OpenBuildsStream } from './lib/buildsstream';
 	import { commandsApi } from './lib/commands';
 	import { loadCost } from './lib/cost';
 	import { isShortcut } from './lib/dialog';
@@ -44,6 +47,10 @@
 		openSource?: OpenSource;
 		/** A fresh idempotency key for each board drop and each new task. */
 		newKey?: () => string;
+		/** Reads whether the builds are on (OFF hides their link). */
+		loadBuildsStatus?: () => Promise<BuildsStatus>;
+		/** Opens the builds subscription (through fetchFn by default). */
+		subscribeBuilds?: OpenBuildsStream;
 	}
 
 	let {
@@ -53,8 +60,20 @@
 		now = Date.now,
 		fetchFn = (input, init) => fetch(input, init),
 		openSource,
-		newKey
+		newKey,
+		loadBuildsStatus = () => readBuildsStatus((input, init) => fetch(input, init)),
+		subscribeBuilds
 	}: Props = $props();
+
+	/** Whether the builds page has its link: hidden until the API says the builds are on. */
+	let buildsOn = $state(false);
+	$effect(() => {
+		loadBuildsStatus().then(
+			(status) => (buildsOn = status !== 'OFF'),
+			() => (buildsOn = false)
+		);
+	});
+	const builds = $derived(subscribeBuilds ?? ((handlers) => openBuildsStream(fetchFn, handlers)));
 
 	/** The path an old Vikunja link was replaced with; none until then. */
 	let replaced = $state<string | undefined>();
@@ -75,6 +94,7 @@
 		new: 'New task',
 		settings: 'Settings',
 		'new-project': 'New project',
+		builds: 'Builds',
 		'not-found': 'Not found'
 	} as const;
 	const heading = $derived(
@@ -121,6 +141,11 @@
 			<li>
 				<a href="/board" aria-current={route.page === 'board' ? 'page' : undefined}>Board</a>
 			</li>
+			{#if buildsOn}
+				<li>
+					<a href="/builds" aria-current={route.page === 'builds' ? 'page' : undefined}>Builds</a>
+				</li>
+			{/if}
 			<li>
 				<a
 					href={settingsHref(null)}
@@ -186,6 +211,8 @@
 					{newKey}
 					{now}
 				/>
+			{:else if route.page === 'builds'}
+				<BuildsPage subscribe={builds} cancel={(id) => cancelBuild(fetchFn, id)} {now} />
 			{:else if route.page === 'settings'}
 				<SettingsPage project={route.project} api={settings} {tokens} {now} />
 			{:else if route.page === 'new-project'}
