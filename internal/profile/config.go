@@ -94,6 +94,10 @@ type Runner struct {
 	CredentialType   string   `json:"credential_type"`
 	CredentialSecret string   `json:"credential_secret,omitempty"`
 	Efforts          []string `json:"efforts"`
+	// ArchImages maps a kubernetes.io/arch value to the image a run
+	// pinned to that architecture (dispatch arch_labels) uses instead of
+	// Image.
+	ArchImages map[string]string `json:"arch_images,omitempty"`
 }
 
 // Variant is one assignable agent (vikunjaSpawners.variants): its name

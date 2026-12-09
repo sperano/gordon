@@ -22,6 +22,8 @@ const (
 	CodePod               = "pod-invalid"
 	CodeSecretNotGranted  = "secret-not-granted"
 	CodeCoreLabelConflict = "core-label-conflict"
+	// CodeArchLabelConflict: labels select different architectures.
+	CodeArchLabelConflict = "arch-label-conflict"
 	// CodeUnknownStep is a post-merge step run whose step the task's
 	// bound steps do not have.
 	CodeUnknownStep = "unknown-step"
@@ -102,6 +104,10 @@ func (b Builder) Build(in Input) (kelos.Task, error) {
 	if err != nil {
 		return kelos.Task{}, err
 	}
+	image, pod, err := b.applyArchLabel(in, prof, pod)
+	if err != nil {
+		return kelos.Task{}, err
+	}
 	pod = withInboxLabel(pod, in.InboxID)
 	meta, err := b.metadata(in, fam, prof, d)
 	if err != nil {
@@ -111,7 +117,7 @@ func (b Builder) Build(in Input) (kelos.Task, error) {
 		Prompt: prompt, Branch: in.Run.Branch, TTLSecondsAfterFinished: fam.TTLSecondsAfterFinished,
 		PodFailurePolicy: fam.PodFailurePolicy,
 		Worker: &kelos.Worker{
-			Type: prof.Agent, Image: prof.Image, Model: prof.Model, Effort: prof.Effort,
+			Type: prof.Agent, Image: image, Model: prof.Model, Effort: prof.Effort,
 			Credentials:     credentials(prof),
 			WorkspaceRef:    &kelos.Ref{Name: prof.Workspace},
 			AgentConfigRefs: configs, PodOverrides: pod,
