@@ -4,6 +4,7 @@
 	// a pull request, a subtask, a command, a step) as one line.
 	import { formatTime } from '../run/lib/format';
 	import { age } from './inbox';
+	import { avatarURL } from './avatar';
 	import EntryBody from './EntryBody.svelte';
 	import { MESSAGE_KINDS, refTask, type Branch } from './branch';
 	import type { Progress } from './commands';
@@ -42,6 +43,8 @@
 	const message = $derived(MESSAGE_KINDS.has(entry.kind));
 	const label = $derived(KIND_LABELS[entry.kind] ?? entry.kind);
 	const who = $derived(entryAuthor(entry));
+	const avatar = $derived(avatarURL(who));
+	let failedAvatar = $state<string | null>(null);
 	const link = $derived(/^https:\/\//.test(entry.ref) ? entry.ref : undefined);
 	/** The task an event names (a subtask branched from a message). */
 	const task = $derived(refTask(entry.ref));
@@ -49,7 +52,10 @@
 
 {#if message}
 	<article class="message {entry.kind}">
-		<span class="avatar" aria-hidden="true">{who.slice(0, 1).toUpperCase()}</span>
+		<span class="avatar" aria-hidden="true">{#if avatar && failedAvatar !== avatar}
+				<img src={avatar} alt="" onerror={() => (failedAvatar = avatar)} />
+			{:else}{who.slice(0, 1).toUpperCase()}{/if}</span
+		>
 		<div class="content">
 			<header>
 				<strong>{who}</strong>
@@ -121,6 +127,7 @@
 		gap: var(--space-3);
 	}
 	.avatar {
+		position: relative;
 		display: grid;
 		place-items: center;
 		width: 2rem;
@@ -129,6 +136,12 @@
 		background: var(--color-info-bg);
 		color: var(--color-info);
 		font-weight: 700;
+		overflow: hidden;
+	}
+	.avatar img {
+		width: 100%;
+		height: 100%;
+		object-fit: cover;
 	}
 	.agent_reply .avatar,
 	.review_verdict .avatar {

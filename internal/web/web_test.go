@@ -153,7 +153,7 @@ func TestSecurityHeadersOnEveryAnswer(t *testing.T) {
 		}
 	}
 	if got := securityHeaders["Content-Security-Policy"]; got != "default-src 'self'; script-src 'self'; "+
-		"style-src 'self'; img-src 'self' data:; connect-src 'self'; object-src 'none'; base-uri 'none'; "+
+		"style-src 'self'; img-src 'self' data: https://assets.spe.quebec; connect-src 'self'; object-src 'none'; base-uri 'none'; "+
 		"form-action 'self'; frame-ancestors 'none'" {
 		t.Errorf("Content-Security-Policy = %q", got)
 	}
