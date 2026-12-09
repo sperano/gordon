@@ -77,6 +77,41 @@ describe('openTaskStream', () => {
 		]);
 	});
 
+	it('hides a planned reconnect but reports a retry that also fails', () => {
+		const { calls, source } = opened();
+		source.onopen?.(new Event('open'));
+		source.emit('reconnect', {});
+		source.onerror?.(new Event('error'));
+		source.onerror?.(new Event('error'));
+		expect(calls).toEqual([
+			['status', 'connecting'],
+			['status', 'open'],
+			['status', 'reconnecting']
+		]);
+	});
+
+	it('reports a planned reconnect that the browser cannot retry as closed', () => {
+		const { calls, source } = opened();
+		source.emit('reconnect', {});
+		source.readyState = CLOSED;
+		source.onerror?.(new Event('error'));
+		expect(calls.slice(1)).toEqual([['status', 'closed']]);
+	});
+
+	it('reports a later interruption after a planned reconnect succeeds', () => {
+		const { calls, source } = opened();
+		source.onopen?.(new Event('open'));
+		source.emit('reconnect', {});
+		source.onopen?.(new Event('open'));
+		source.onerror?.(new Event('error'));
+		expect(calls).toEqual([
+			['status', 'connecting'],
+			['status', 'open'],
+			['status', 'open'],
+			['status', 'reconnecting']
+		]);
+	});
+
 	it('closes on gone and reports it', () => {
 		const { calls, source } = opened();
 		source.emit('gone', '{"error":"no such task"}');

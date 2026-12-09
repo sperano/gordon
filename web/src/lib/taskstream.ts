@@ -12,6 +12,7 @@ export const STREAM_EVENTS = {
 	entry: 'entry',
 	run: 'run',
 	runEvent: 'run-event',
+	reconnect: 'reconnect',
 	gone: 'gone'
 } as const;
 
@@ -76,15 +77,25 @@ export function openTaskStream(
 ): () => void {
 	const source = open(streamURL(id, cursor));
 	let closed = false;
+	let plannedReconnect = false;
 	const close = () => {
 		closed = true;
 		source.close();
 	};
 	handlers.status('connecting');
-	source.onopen = () => handlers.status('open');
+	source.onopen = () => {
+		plannedReconnect = false;
+		handlers.status('open');
+	};
 	source.onerror = () => {
 		if (!closed) {
-			handlers.status(source.readyState === CLOSED ? 'closed' : 'reconnecting');
+			if (source.readyState === CLOSED) {
+				handlers.status('closed');
+			} else if (plannedReconnect) {
+				plannedReconnect = false;
+			} else {
+				handlers.status('reconnecting');
+			}
 		}
 	};
 	const listen = <T>(name: string, handle: (data: T) => void) => {
@@ -104,6 +115,7 @@ export function openTaskStream(
 	listen<Entry>(STREAM_EVENTS.entry, handlers.entry);
 	listen<RunStreamData>(STREAM_EVENTS.run, handlers.run);
 	listen<RunEventMessage>(STREAM_EVENTS.runEvent, handlers.runEvent);
+	listen<unknown>(STREAM_EVENTS.reconnect, () => (plannedReconnect = true));
 	listen<unknown>(STREAM_EVENTS.gone, () => {
 		close();
 		handlers.gone();

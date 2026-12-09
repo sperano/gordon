@@ -1546,9 +1546,11 @@ server do not change.
   it reads the task again (`event: task` when any field changed), the
   entries recorded since and the followed runs; an idle stream gets a
   `: keepalive` comment every 14 s. A run's start and end also arrive as
-  its `run_event` entries. It closes after 30 minutes, or when a read
-  fails (logged), and the browser's EventSource reconnects from its last
-  cursor; a task that disappears gets `event: gone`
+  its `run_event` entries. After 30 minutes it sends `event: reconnect`
+  (`{}`) without an `id:` and closes; the browser's EventSource reconnects
+  from its last cursor, and the task page suppresses the first retry status
+  for this planned rotation. A read failure is logged and closes the stream;
+  a task that disappears gets `event: gone`
   (`{"error":"no such task"}`) before the close. Refusals: 400 a bad id
   or `after`/`Last-Event-ID` (anything the stream would not have sent),
   404 an unknown task, 405 a method other than `GET`, 503 when the first
