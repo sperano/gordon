@@ -28,6 +28,9 @@ type Resolver struct {
 	// TokensEnabled is whether the deployment serves the token listener:
 	// without it, mintApiToken is refused (ErrTokensOff).
 	TokensEnabled bool
+	// Usage reads an account's usage from its provider; nil answers
+	// every account's usage null.
+	Usage UsageReader
 	// Now is the clock accountLimits assesses the limits against;
 	// nil is time.Now.
 	Now func() time.Time

@@ -5,6 +5,8 @@ import (
 	"reflect"
 	"testing"
 	"time"
+
+	"github.com/sperano/gordon/internal/usage"
 )
 
 func TestLoadWebDefaults(t *testing.T) {
@@ -208,5 +210,38 @@ func TestLoadWebRefusesABadTokenListener(t *testing.T) {
 		if _, err := LoadWeb(envOf(c.env)); err == nil || err.Error() != c.want {
 			t.Errorf("%s: LoadWeb() error = %v, want %q", name, err, c.want)
 		}
+	}
+}
+
+func TestLoadWebReadsTheAccountUsage(t *testing.T) {
+	env := map[string]string{"GORDON_DATABASE_URL_FILE": file(t, "db", "postgres://web@db/g"),
+		"GORDON_ROUTING_CONFIG_FILE": file(t, "routing", `{}`), "GORDON_ACCOUNT_USAGE_DIR": "/var/run/accounts"}
+	c, err := LoadWeb(envOf(env))
+	if err != nil || c.UsageDir != "/var/run/accounts" || c.UsageEvery != usage.DefaultEvery {
+		t.Fatalf("LoadWeb() usage %q every %s, %v; want /var/run/accounts every %s", c.UsageDir, c.UsageEvery, err, usage.DefaultEvery)
+	}
+	env["GORDON_ACCOUNT_USAGE_EVERY"] = "90s"
+	if c, err = LoadWeb(envOf(env)); err != nil || c.UsageEvery != 90*time.Second {
+		t.Fatalf("LoadWeb() every %s, %v; want 1m30s", c.UsageEvery, err)
+	}
+	env["GORDON_ACCOUNT_USAGE_EVERY"] = "0s"
+	want := `GORDON_ACCOUNT_USAGE_EVERY="0s": want a positive duration such as 30s`
+	if _, err = LoadWeb(envOf(env)); err == nil || err.Error() != want {
+		t.Fatalf("LoadWeb() error = %v, want %q", err, want)
+	}
+}
+
+func TestLoadWebIgnoresTheUsageEveryWithoutADirectory(t *testing.T) {
+	c, err := LoadWeb(envOf(map[string]string{"GORDON_ACCOUNT_USAGE_EVERY": "soon"}))
+	if err != nil || c.UsageDir != "" || c.UsageEvery != 0 {
+		t.Fatalf("LoadWeb() usage %q every %s, %v; want off", c.UsageDir, c.UsageEvery, err)
+	}
+}
+
+func TestLoadWebRefusesTheAccountUsageWithoutADatabase(t *testing.T) {
+	_, err := LoadWeb(envOf(map[string]string{"GORDON_ACCOUNT_USAGE_DIR": "/var/run/accounts"}))
+	want := "GORDON_ACCOUNT_USAGE_DIR needs GORDON_DATABASE_URL_FILE: the accounts are the API's"
+	if err == nil || err.Error() != want {
+		t.Fatalf("LoadWeb() error = %v, want %q", err, want)
 	}
 }

@@ -1,7 +1,7 @@
 <script lang="ts">
 	import { onMount } from 'svelte';
 	import { REFRESH_MS } from './inbox';
-	import { accountSummary, type AccountLimit } from './limits';
+	import { accountSummary, accountTone, usageTitle, type AccountLimit } from './limits';
 
 	interface Props {
 		/** Reads the accounts' limits (loadLimits bound to fetch). */
@@ -14,8 +14,6 @@
 	let accounts = $state<AccountLimit[] | undefined>();
 	let failed = $state(false);
 	let loading = false;
-
-	const TONES = { UNKNOWN: '', CLEAR: 'success', LIMITED: 'danger', INACTIVE: 'warning' } as const;
 
 	/** Reads the limits unless a read is under way; a failed read keeps
 	 * the last answer and marks it stale. */
@@ -47,7 +45,7 @@
 
 <ul class="limits" aria-label="Account limits">
 	{#each accounts ?? [] as a (a.credential)}
-		<li class="chip {TONES[a.state]}">{accountSummary(a)}</li>
+		<li class="chip {accountTone(a)}" title={usageTitle(a)}>{accountSummary(a)}</li>
 	{/each}
 	{#if failed}
 		<li class="chip warning">limits not read</li>
