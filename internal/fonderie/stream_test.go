@@ -1,6 +1,7 @@
 package fonderie
 
 import (
+	"bufio"
 	"context"
 	"errors"
 	"fmt"
@@ -337,5 +338,23 @@ func TestReadEventsCapsAnEventsData(t *testing.T) {
 	}
 	if wantLines := strings.Count(input, "\n"); lines != wantLines {
 		t.Errorf("stopped after %d lines, want %d: at the last one", lines, wantLines)
+	}
+}
+
+func TestReadEventsCapsOneLine(t *testing.T) {
+	t.Parallel()
+	const limit = 16
+	input := "data: aaaaaaaaaaa\n" // 17 bytes before its newline
+	out := make(chan Snapshot)
+	lines := 0
+	delivered, err := readEvents(t.Context(), strings.NewReader(input), limit, func() { lines++ }, out)
+	if delivered || !errors.Is(err, bufio.ErrTooLong) {
+		t.Fatalf("readEvents = %v, %v; want nothing delivered and bufio.ErrTooLong", delivered, err)
+	}
+	if want := "fonderie: reading the event stream: " + bufio.ErrTooLong.Error(); err.Error() != want {
+		t.Errorf("error = %q, want %q", err, want)
+	}
+	if lines != 0 {
+		t.Errorf("heard %d lines, want 0", lines)
 	}
 }
