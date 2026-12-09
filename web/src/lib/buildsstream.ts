@@ -66,11 +66,14 @@ async function refusal(res: Response): Promise<string> {
 
 /** Hands one `next` event's builds to the page; throws Ended for an error answer. */
 function deliver(data: string, handlers: BuildsStreamHandlers): Builds {
-	let answer: Answer;
+	let answer: Answer | null;
 	try {
-		answer = JSON.parse(data) as Answer;
+		answer = JSON.parse(data) as Answer | null;
 	} catch {
 		throw new Ended({ kind: 'failed', error: 'the stream sent an unreadable answer' });
+	}
+	if (answer === null || typeof answer !== 'object') {
+		throw new Ended({ kind: 'failed', error: 'the answer has no data' });
 	}
 	if (answer.errors?.length) {
 		throw new Ended({ kind: 'failed', error: answer.errors.map((e) => e.message).join('; ') });

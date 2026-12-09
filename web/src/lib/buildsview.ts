@@ -24,7 +24,7 @@ const SPAN_UNITS: readonly { suffix: string; ms: number }[] = [
 	{ suffix: 'm', ms: MINUTE }
 ];
 
-/** A span in its largest whole unit (`45s`, `12m`, `3h`, `2d`), as the app's ages write it. */
+/** A span in its largest whole unit (`45s`, `12m`, `3h`, `2d`); unlike `age()`, it writes seconds. */
 export function formatSpan(ms: number): string {
 	const span = Math.max(ms, 0);
 	for (const unit of SPAN_UNITS) {

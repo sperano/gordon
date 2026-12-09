@@ -1,7 +1,7 @@
 <script lang="ts">
 	// One (image, environment) queue: its running build, the pending ones
-	// and the recent finished ones, and the outcome of a cancel sent from it.
-	import { SvelteSet } from 'svelte/reactivity';
+	// and the recent finished ones, and the outcome of each cancel sent from it.
+	import { SvelteMap, SvelteSet } from 'svelte/reactivity';
 	import BuildRow from './BuildRow.svelte';
 	import { cancelText, cancelTone, type Build, type BuildQueue, type CancelResult } from './builds';
 	import { finishedLabel, queueActive, type CancelControls } from './buildsview';
@@ -22,8 +22,11 @@
 	const cancelling = new SvelteSet<string>();
 	/** The build whose cancel waits for Confirm or Keep. */
 	let confirming = $state<string>();
-	/** The last cancel's answer, until the next one or its dismissal. */
-	let notice = $state<{ text: string; tone: 'success' | 'warning' | 'danger' }>();
+	/**
+	 * Each build's last cancel answer, until its next cancel or its dismissal:
+	 * one per build, so cancels answered together never hide each other.
+	 */
+	const notices = new SvelteMap<string, { text: string; tone: 'success' | 'warning' | 'danger' }>();
 
 	const idle = $derived(!queueActive(queue));
 	const last = $derived(queue.finished[0]);
@@ -33,9 +36,9 @@
 		cancelling.add(id);
 		try {
 			const result = await cancel(id);
-			notice = { text: cancelText(id, result), tone: cancelTone(result) };
+			notices.set(id, { text: cancelText(id, result), tone: cancelTone(result) });
 		} catch (e) {
-			notice = { text: `Could not cancel build ${id}: ${e instanceof Error ? e.message : String(e)}`, tone: 'danger' };
+			notices.set(id, { text: `Could not cancel build ${id}: ${e instanceof Error ? e.message : String(e)}`, tone: 'danger' });
 		} finally {
 			cancelling.delete(id);
 		}
@@ -57,12 +60,12 @@
 
 <section class="surface queue" aria-label="{queue.image} {queue.environment}">
 	<h2><span class="image">{queue.image}</span> <span class="env">{queue.environment}</span></h2>
-	{#if notice}
+	{#each notices as [id, notice] (id)}
 		<p class="notice {notice.tone}" role="status">
 			{notice.text}
-			<button type="button" onclick={() => (notice = undefined)}>Dismiss</button>
+			<button type="button" onclick={() => notices.delete(id)}>Dismiss</button>
 		</p>
-	{/if}
+	{/each}
 	{#if idle}
 		<p class="note">
 			Idle{#if last}{' · '}last {finishedLabel(last)}{#if last.finishedAt}{' '}{age(last.finishedAt, now)}{/if}{/if}

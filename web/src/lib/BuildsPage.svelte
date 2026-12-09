@@ -74,8 +74,9 @@
 	{:else}
 		{#if builds?.status === 'DOWN'}
 			<p class="banner" role="alert">
-				<strong>fonderie down</strong>
-				{#if builds.downSince}since <time datetime={builds.downSince}>{formatTime(builds.downSince)}</time>{/if}.
+				<strong>fonderie down</strong>{#if builds.downSince}{' '}since <time datetime={builds.downSince}
+						>{formatTime(builds.downSince)}</time
+					>{/if}.
 				{#if snapshot}What follows is its last snapshot, no longer live.{:else}Gordon has no snapshot of it yet.{/if}
 			</p>
 		{/if}

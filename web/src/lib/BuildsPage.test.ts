@@ -190,6 +190,16 @@ describe('BuildsPage', () => {
 		expect(screen.queryByText("Waiting for fonderie's first snapshot…")).toBeNull();
 	});
 
+	it('shows the down banner without a time when fonderie gives none', async () => {
+		await show(builds({ status: 'DOWN', downSince: null, snapshot: snapshot({ queues: [BUSY] }) }));
+		const banner = screen.getByRole('alert');
+		expect(banner.textContent?.replace(/\s+/g, ' ').trim()).toBe(
+			'fonderie down. What follows is its last snapshot, no longer live.'
+		);
+		expect(banner.querySelector('time')).toBeNull();
+		expect(screen.getByText('stale').className).toBe('chip warning');
+	});
+
 	it("marks the snapshot stale while Gordon's own stream is lost", async () => {
 		const { connect } = await show(builds({ snapshot: snapshot({ queues: [BUSY] }) }));
 		await connect({ state: 'retrying', error: 'Gordon is unreachable', retryInMs: 2000 });
@@ -267,6 +277,26 @@ describe('BuildsPage cancel', () => {
 		await act(() => answer(cancelResult()));
 		expect(screen.queryByText('Cancelling…')).toBeNull();
 		expect(screen.getByText('Build run-1 cancelled.')).toBeTruthy();
+	});
+
+	it("keeps each build's outcome when cancels in one queue are answered together", async () => {
+		const answers = new Map<string, (r: CancelResult) => void>();
+		const cancel = vi.fn((id: string) => new Promise<CancelResult>((r) => answers.set(id, r)));
+		await show(PAGE, cancel);
+		for (const id of ['run-1', 'pend-1']) {
+			await fireEvent.click(screen.getByRole('button', { name: `Cancel build ${id}` }));
+			await fireEvent.click(screen.getByRole('button', { name: 'Confirm' }));
+		}
+		expect(cancel.mock.calls).toEqual([['run-1'], ['pend-1']]);
+		await act(() => answers.get('pend-1')!(cancelResult({ outcome: 'NOT_FOUND', message: 'no build pend-1' })));
+		await act(() => answers.get('run-1')!(cancelResult()));
+		const notices = within(card('puckdb hollingsworth'))
+			.getAllByRole('status')
+			.map((n) => n.firstChild?.textContent?.trim());
+		expect(notices).toEqual(['Build pend-1 not found.', 'Build run-1 cancelled.']);
+		await fireEvent.click(within(screen.getByText('Build run-1 cancelled.')).getByRole('button', { name: 'Dismiss' }));
+		expect(screen.queryByText('Build run-1 cancelled.')).toBeNull();
+		expect(screen.getByText('Build pend-1 not found.')).toBeTruthy();
 	});
 
 	it.each([

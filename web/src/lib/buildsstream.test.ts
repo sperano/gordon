@@ -99,7 +99,7 @@ describe('openBuildsStream', () => {
 		expect(connections).toEqual([{ state: 'connecting' }, { state: 'open' }]);
 	});
 
-	it('reconnects at once after a stream that answered ends', async () => {
+	it('reconnects after the minimum wait once a stream that answered ends', async () => {
 		const { fetchFn, streams } = server();
 		const { timer, fire } = manualTimer();
 		const { connections } = open(fetchFn, timer);
@@ -176,7 +176,9 @@ describe('openBuildsStream', () => {
 
 	it.each([
 		['not json', 'the stream sent an unreadable answer'],
-		['{"data":null}', 'the answer has no data']
+		['{"data":null}', 'the answer has no data'],
+		['null', 'the answer has no data'],
+		['42', 'the answer has no data']
 	])('drops the connection on the answer %s', async (data, error) => {
 		const { fetchFn, streams } = server();
 		const { timer } = manualTimer();
