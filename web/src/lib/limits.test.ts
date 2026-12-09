@@ -3,14 +3,18 @@ import type { Fetch } from './api';
 import {
 	accountLabel,
 	accountSummary,
+	accountTone,
+	ACCOUNT_LIMIT_FIELDS,
 	LIMITS_QUERY,
 	loadLimits,
 	needingYou,
 	remedy,
 	resetLabel,
+	usageSummary,
+	usageTitle,
 	windowLabel
 } from './limits';
-import { account, limitWindow } from './limits.fixture';
+import { account, accountUsage, limitWindow } from './limits.fixture';
 
 describe('loadLimits', () => {
 	it('sends the limits query and returns its accounts', async () => {
@@ -23,8 +27,9 @@ describe('loadLimits', () => {
 		expect(await loadLimits(fetchFn)).toEqual(accounts);
 		expect(sent).toEqual({ query: LIMITS_QUERY, variables: {} });
 		expect(LIMITS_QUERY).toMatch(
-			/\baccountLimits\s*\{\s*credential runner state lastSuccessAt\s*windows \{ type stoppedAt resetsAt resetKnown active \}\s*\}/
+			/\baccountLimits\s*\{\s*credential runner state lastSuccessAt\s*windows \{ type stoppedAt resetsAt resetKnown active \}\s*usage \{ state plan readAt error windows \{ type usedPercent resetsAt \} \}\s*\}/
 		);
+		expect(ACCOUNT_LIMIT_FIELDS).not.toMatch(/usage/);
 	});
 });
 
@@ -77,6 +82,75 @@ describe('accountSummary', () => {
 		expect(accountSummary(account({ state: 'UNKNOWN', windows: [], lastSuccessAt: null }))).toBe(
 			'Claude: no recent run'
 		);
+	});
+});
+
+describe('accountSummary with a usage reading', () => {
+	it("shows a clear or unknown account's windows used and their resets", () => {
+		expect(accountSummary(account({ state: 'CLEAR', windows: [], usage: accountUsage() }))).toBe(
+			'Claude: 5 h 12% (resets Wed 14:00 UTC), weekly 40% (resets Thu 09:00 UTC)'
+		);
+		const usage = accountUsage({ plan: 'plus', windows: [{ type: 'weekly', usedPercent: 80.5, resetsAt: null }] });
+		expect(accountSummary(account({ runner: 'codex', state: 'UNKNOWN', windows: [], usage }))).toBe(
+			'ChatGPT plus: weekly 81%'
+		);
+	});
+
+	it("adds the usage after a limited account's windows", () => {
+		const usage = accountUsage({ state: 'LIMITED', windows: [{ type: 'weekly', usedPercent: 100, resetsAt: null }] });
+		expect(accountSummary(account({ usage }))).toBe('Claude: limited (weekly until Thu 09:00 UTC); weekly 100%');
+	});
+
+	it('says a usage not read, and keeps the state of a clear one with no window', () => {
+		const failed = accountUsage({ state: 'ERROR', windows: [], error: 'claude: HTTP Unauthorized' });
+		expect(accountSummary(account({ state: 'CLEAR', windows: [], usage: failed }))).toBe('Claude: usage not read');
+		expect(accountSummary(account({ state: 'INACTIVE', usage: failed }))).toBe(
+			'Claude: limited, not in use (weekly until Thu 09:00 UTC); usage not read'
+		);
+		expect(accountSummary(account({ state: 'CLEAR', windows: [], usage: null }))).toBe('Claude: no limit hit');
+	});
+});
+
+describe('usageSummary', () => {
+	it.each([
+		['OK', 'under its limits'],
+		['WARNING', 'near a limit'],
+		['LIMITED', 'at a limit'],
+		['ERROR', 'usage not read']
+	] as const)('says %s with no window as %s', (state, want) => {
+		expect(usageSummary(accountUsage({ state, windows: [] }))).toBe(want);
+	});
+
+	it('names a window of another length limit', () => {
+		expect(usageSummary(accountUsage({ windows: [{ type: '', usedPercent: 3, resetsAt: null }] }))).toBe('limit 3%');
+	});
+});
+
+describe('accountTone', () => {
+	it.each([
+		['UNKNOWN', null, ''],
+		['CLEAR', null, 'success'],
+		['INACTIVE', null, 'warning'],
+		['LIMITED', null, 'danger'],
+		['UNKNOWN', 'OK', 'success'],
+		['CLEAR', 'WARNING', 'warning'],
+		['CLEAR', 'ERROR', 'warning'],
+		['CLEAR', 'LIMITED', 'danger'],
+		['INACTIVE', 'OK', 'warning'],
+		['LIMITED', 'OK', 'danger']
+	] as const)('tones a %s account with usage %s %s', (state, usageState, want) => {
+		const usage = usageState ? accountUsage({ state: usageState }) : null;
+		expect(accountTone(account({ state, usage }))).toBe(want);
+	});
+});
+
+describe('usageTitle', () => {
+	it('gives the error of a usage not read, else when it was read', () => {
+		expect(usageTitle(account())).toBeUndefined();
+		expect(usageTitle(account({ usage: accountUsage({ state: 'ERROR', error: 'codex: HTTP Unauthorized' }) }))).toBe(
+			'codex: HTTP Unauthorized'
+		);
+		expect(usageTitle(account({ usage: accountUsage() }))).toBe('usage read Wed 12:03 UTC');
 	});
 });
 

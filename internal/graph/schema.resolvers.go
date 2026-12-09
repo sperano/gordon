@@ -12,6 +12,11 @@ import (
 	"github.com/sperano/gordon/internal/event"
 )
 
+// Usage is the resolver for the usage field.
+func (r *accountLimitResolver) Usage(ctx context.Context, obj *AccountLimit) (*AccountUsage, error) {
+	return r.accountUsage(ctx, obj), nil
+}
+
 // StartTask is the resolver for the startTask field.
 func (r *mutationResolver) StartTask(ctx context.Context, id ID, key string, agent *string) (*CommandReceipt, error) {
 	return r.startTask(ctx, id, key, agent)
@@ -207,6 +212,9 @@ func (r *taskResolver) ProposalState(ctx context.Context, obj *Task) (*ProposalS
 	return r.ownProposalState(ctx, obj)
 }
 
+// AccountLimit returns AccountLimitResolver implementation.
+func (r *Resolver) AccountLimit() AccountLimitResolver { return &accountLimitResolver{r} }
+
 // Mutation returns MutationResolver implementation.
 func (r *Resolver) Mutation() MutationResolver { return &mutationResolver{r} }
 
@@ -217,7 +225,8 @@ func (r *Resolver) Query() QueryResolver { return &queryResolver{r} }
 func (r *Resolver) Task() TaskResolver { return &taskResolver{r} }
 
 type (
-	mutationResolver struct{ *Resolver }
-	queryResolver    struct{ *Resolver }
-	taskResolver     struct{ *Resolver }
+	accountLimitResolver struct{ *Resolver }
+	mutationResolver     struct{ *Resolver }
+	queryResolver        struct{ *Resolver }
+	taskResolver         struct{ *Resolver }
 )

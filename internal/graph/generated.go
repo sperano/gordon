@@ -29,6 +29,7 @@ func NewExecutableSchema(cfg Config) graphql.ExecutableSchema {
 type Config = graphql.Config[ResolverRoot, DirectiveRoot, ComplexityRoot]
 
 type ResolverRoot interface {
+	AccountLimit() AccountLimitResolver
 	Mutation() MutationResolver
 	Query() QueryResolver
 	Task() TaskResolver
@@ -44,7 +45,16 @@ type ComplexityRoot struct {
 		LastSuccessAt func(childComplexity int) int
 		Runner        func(childComplexity int) int
 		State         func(childComplexity int) int
+		Usage         func(childComplexity int) int
 		Windows       func(childComplexity int) int
+	}
+
+	AccountUsage struct {
+		Error   func(childComplexity int) int
+		Plan    func(childComplexity int) int
+		ReadAt  func(childComplexity int) int
+		State   func(childComplexity int) int
+		Windows func(childComplexity int) int
 	}
 
 	AgentSubtasks struct {
@@ -466,12 +476,21 @@ type ComplexityRoot struct {
 		Entries func(childComplexity int) int
 		Next    func(childComplexity int) int
 	}
+
+	UsageWindow struct {
+		ResetsAt    func(childComplexity int) int
+		Type        func(childComplexity int) int
+		UsedPercent func(childComplexity int) int
+	}
 }
 
 // endregion ***************************** api!.gotpl *****************************
 
 // region    ************************** generated!.gotpl **************************
 
+type AccountLimitResolver interface {
+	Usage(ctx context.Context, obj *AccountLimit) (*AccountUsage, error)
+}
 type MutationResolver interface {
 	StartTask(ctx context.Context, id ID, key string, agent *string) (*CommandReceipt, error)
 	CancelTask(ctx context.Context, id ID, key string) (*CommandReceipt, error)
@@ -563,12 +582,49 @@ func (e *executableSchema) Complexity(ctx context.Context, typeName, field strin
 		}
 
 		return e.ComplexityRoot.AccountLimit.State(childComplexity), true
+	case "AccountLimit.usage":
+		if e.ComplexityRoot.AccountLimit.Usage == nil {
+			break
+		}
+
+		return e.ComplexityRoot.AccountLimit.Usage(childComplexity), true
 	case "AccountLimit.windows":
 		if e.ComplexityRoot.AccountLimit.Windows == nil {
 			break
 		}
 
 		return e.ComplexityRoot.AccountLimit.Windows(childComplexity), true
+
+	case "AccountUsage.error":
+		if e.ComplexityRoot.AccountUsage.Error == nil {
+			break
+		}
+
+		return e.ComplexityRoot.AccountUsage.Error(childComplexity), true
+	case "AccountUsage.plan":
+		if e.ComplexityRoot.AccountUsage.Plan == nil {
+			break
+		}
+
+		return e.ComplexityRoot.AccountUsage.Plan(childComplexity), true
+	case "AccountUsage.readAt":
+		if e.ComplexityRoot.AccountUsage.ReadAt == nil {
+			break
+		}
+
+		return e.ComplexityRoot.AccountUsage.ReadAt(childComplexity), true
+	case "AccountUsage.state":
+		if e.ComplexityRoot.AccountUsage.State == nil {
+			break
+		}
+
+		return e.ComplexityRoot.AccountUsage.State(childComplexity), true
+	case "AccountUsage.windows":
+		if e.ComplexityRoot.AccountUsage.Windows == nil {
+			break
+		}
+
+		return e.ComplexityRoot.AccountUsage.Windows(childComplexity), true
 
 	case "AgentSubtasks.proposals":
 		if e.ComplexityRoot.AgentSubtasks.Proposals == nil {
@@ -2427,6 +2483,25 @@ func (e *executableSchema) Complexity(ctx context.Context, typeName, field strin
 
 		return e.ComplexityRoot.TranscriptPage.Next(childComplexity), true
 
+	case "UsageWindow.resetsAt":
+		if e.ComplexityRoot.UsageWindow.ResetsAt == nil {
+			break
+		}
+
+		return e.ComplexityRoot.UsageWindow.ResetsAt(childComplexity), true
+	case "UsageWindow.type":
+		if e.ComplexityRoot.UsageWindow.Type == nil {
+			break
+		}
+
+		return e.ComplexityRoot.UsageWindow.Type(childComplexity), true
+	case "UsageWindow.usedPercent":
+		if e.ComplexityRoot.UsageWindow.UsedPercent == nil {
+			break
+		}
+
+		return e.ComplexityRoot.UsageWindow.UsedPercent(childComplexity), true
+
 	}
 	return 0, false
 }
@@ -2548,8 +2623,26 @@ func (ec *executionContext) childFields_AccountLimit(ctx context.Context, field 
 		return ec.fieldContext_AccountLimit_windows(ctx, field)
 	case "lastSuccessAt":
 		return ec.fieldContext_AccountLimit_lastSuccessAt(ctx, field)
+	case "usage":
+		return ec.fieldContext_AccountLimit_usage(ctx, field)
 	}
 	return nil, fmt.Errorf("no field named %q was found under type AccountLimit", field.Name)
+}
+
+func (ec *executionContext) childFields_AccountUsage(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
+	switch field.Name {
+	case "state":
+		return ec.fieldContext_AccountUsage_state(ctx, field)
+	case "plan":
+		return ec.fieldContext_AccountUsage_plan(ctx, field)
+	case "windows":
+		return ec.fieldContext_AccountUsage_windows(ctx, field)
+	case "readAt":
+		return ec.fieldContext_AccountUsage_readAt(ctx, field)
+	case "error":
+		return ec.fieldContext_AccountUsage_error(ctx, field)
+	}
+	return nil, fmt.Errorf("no field named %q was found under type AccountUsage", field.Name)
 }
 
 func (ec *executionContext) childFields_AgentSubtasks(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
@@ -3314,6 +3407,18 @@ func (ec *executionContext) childFields_TranscriptPage(ctx context.Context, fiel
 		return ec.fieldContext_TranscriptPage_next(ctx, field)
 	}
 	return nil, fmt.Errorf("no field named %q was found under type TranscriptPage", field.Name)
+}
+
+func (ec *executionContext) childFields_UsageWindow(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
+	switch field.Name {
+	case "type":
+		return ec.fieldContext_UsageWindow_type(ctx, field)
+	case "usedPercent":
+		return ec.fieldContext_UsageWindow_usedPercent(ctx, field)
+	case "resetsAt":
+		return ec.fieldContext_UsageWindow_resetsAt(ctx, field)
+	}
+	return nil, fmt.Errorf("no field named %q was found under type UsageWindow", field.Name)
 }
 
 func (ec *executionContext) childFields___Directive(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
@@ -4324,6 +4429,162 @@ func (ec *executionContext) _AccountLimit_lastSuccessAt(ctx context.Context, fie
 }
 func (ec *executionContext) fieldContext_AccountLimit_lastSuccessAt(_ context.Context, field graphql.CollectedField) (fc *graphql.FieldContext, err error) {
 	return graphql.NewScalarFieldContext("AccountLimit", field, false, false, "Time")
+}
+
+func (ec *executionContext) _AccountLimit_usage(ctx context.Context, field graphql.CollectedField, obj *AccountLimit) (ret graphql.Marshaler) {
+	return graphql.ResolveField(
+		ctx,
+		ec.OperationContext,
+		field,
+		func(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
+			return ec.fieldContext_AccountLimit_usage(ctx, field)
+		},
+		func(ctx context.Context) (any, error) {
+			return ec.Resolvers.AccountLimit().Usage(ctx, obj)
+		},
+		nil,
+		func(ctx context.Context, selections ast.SelectionSet, v *AccountUsage) graphql.Marshaler {
+			return ec.marshalOAccountUsage2ᚖgithubᚗcomᚋsperanoᚋgordonᚋinternalᚋgraphᚐAccountUsage(ctx, selections, v)
+		},
+		true,
+		false,
+	)
+}
+func (ec *executionContext) fieldContext_AccountLimit_usage(_ context.Context, field graphql.CollectedField) (fc *graphql.FieldContext, err error) {
+	fc = &graphql.FieldContext{
+		Object:     "AccountLimit",
+		Field:      field,
+		IsMethod:   true,
+		IsResolver: true,
+		Child: func(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
+			return ec.childFields_AccountUsage(ctx, field)
+		},
+	}
+	return fc, nil
+}
+
+func (ec *executionContext) _AccountUsage_state(ctx context.Context, field graphql.CollectedField, obj *AccountUsage) (ret graphql.Marshaler) {
+	return graphql.ResolveField(
+		ctx,
+		ec.OperationContext,
+		field,
+		func(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
+			return ec.fieldContext_AccountUsage_state(ctx, field)
+		},
+		func(ctx context.Context) (any, error) {
+			return obj.State, nil
+		},
+		nil,
+		func(ctx context.Context, selections ast.SelectionSet, v UsageState) graphql.Marshaler {
+			return ec.marshalNUsageState2githubᚗcomᚋsperanoᚋgordonᚋinternalᚋgraphᚐUsageState(ctx, selections, v)
+		},
+		true,
+		true,
+	)
+}
+func (ec *executionContext) fieldContext_AccountUsage_state(_ context.Context, field graphql.CollectedField) (fc *graphql.FieldContext, err error) {
+	return graphql.NewScalarFieldContext("AccountUsage", field, false, false, "UsageState")
+}
+
+func (ec *executionContext) _AccountUsage_plan(ctx context.Context, field graphql.CollectedField, obj *AccountUsage) (ret graphql.Marshaler) {
+	return graphql.ResolveField(
+		ctx,
+		ec.OperationContext,
+		field,
+		func(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
+			return ec.fieldContext_AccountUsage_plan(ctx, field)
+		},
+		func(ctx context.Context) (any, error) {
+			return obj.Plan, nil
+		},
+		nil,
+		func(ctx context.Context, selections ast.SelectionSet, v string) graphql.Marshaler {
+			return ec.marshalNString2string(ctx, selections, v)
+		},
+		true,
+		true,
+	)
+}
+func (ec *executionContext) fieldContext_AccountUsage_plan(_ context.Context, field graphql.CollectedField) (fc *graphql.FieldContext, err error) {
+	return graphql.NewScalarFieldContext("AccountUsage", field, false, false, "String")
+}
+
+func (ec *executionContext) _AccountUsage_windows(ctx context.Context, field graphql.CollectedField, obj *AccountUsage) (ret graphql.Marshaler) {
+	return graphql.ResolveField(
+		ctx,
+		ec.OperationContext,
+		field,
+		func(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
+			return ec.fieldContext_AccountUsage_windows(ctx, field)
+		},
+		func(ctx context.Context) (any, error) {
+			return obj.Windows, nil
+		},
+		nil,
+		func(ctx context.Context, selections ast.SelectionSet, v []UsageWindow) graphql.Marshaler {
+			return ec.marshalNUsageWindow2ᚕgithubᚗcomᚋsperanoᚋgordonᚋinternalᚋgraphᚐUsageWindowᚄ(ctx, selections, v)
+		},
+		true,
+		true,
+	)
+}
+func (ec *executionContext) fieldContext_AccountUsage_windows(_ context.Context, field graphql.CollectedField) (fc *graphql.FieldContext, err error) {
+	fc = &graphql.FieldContext{
+		Object:     "AccountUsage",
+		Field:      field,
+		IsMethod:   false,
+		IsResolver: false,
+		Child: func(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
+			return ec.childFields_UsageWindow(ctx, field)
+		},
+	}
+	return fc, nil
+}
+
+func (ec *executionContext) _AccountUsage_readAt(ctx context.Context, field graphql.CollectedField, obj *AccountUsage) (ret graphql.Marshaler) {
+	return graphql.ResolveField(
+		ctx,
+		ec.OperationContext,
+		field,
+		func(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
+			return ec.fieldContext_AccountUsage_readAt(ctx, field)
+		},
+		func(ctx context.Context) (any, error) {
+			return obj.ReadAt, nil
+		},
+		nil,
+		func(ctx context.Context, selections ast.SelectionSet, v time.Time) graphql.Marshaler {
+			return ec.marshalNTime2timeᚐTime(ctx, selections, v)
+		},
+		true,
+		true,
+	)
+}
+func (ec *executionContext) fieldContext_AccountUsage_readAt(_ context.Context, field graphql.CollectedField) (fc *graphql.FieldContext, err error) {
+	return graphql.NewScalarFieldContext("AccountUsage", field, false, false, "Time")
+}
+
+func (ec *executionContext) _AccountUsage_error(ctx context.Context, field graphql.CollectedField, obj *AccountUsage) (ret graphql.Marshaler) {
+	return graphql.ResolveField(
+		ctx,
+		ec.OperationContext,
+		field,
+		func(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
+			return ec.fieldContext_AccountUsage_error(ctx, field)
+		},
+		func(ctx context.Context) (any, error) {
+			return obj.Error, nil
+		},
+		nil,
+		func(ctx context.Context, selections ast.SelectionSet, v string) graphql.Marshaler {
+			return ec.marshalNString2string(ctx, selections, v)
+		},
+		true,
+		true,
+	)
+}
+func (ec *executionContext) fieldContext_AccountUsage_error(_ context.Context, field graphql.CollectedField) (fc *graphql.FieldContext, err error) {
+	return graphql.NewScalarFieldContext("AccountUsage", field, false, false, "String")
 }
 
 func (ec *executionContext) _AgentSubtasks_proposals(ctx context.Context, field graphql.CollectedField, obj *AgentSubtasks) (ret graphql.Marshaler) {
@@ -11884,6 +12145,75 @@ func (ec *executionContext) fieldContext_TranscriptPage_next(_ context.Context, 
 	return graphql.NewScalarFieldContext("TranscriptPage", field, false, false, "ID")
 }
 
+func (ec *executionContext) _UsageWindow_type(ctx context.Context, field graphql.CollectedField, obj *UsageWindow) (ret graphql.Marshaler) {
+	return graphql.ResolveField(
+		ctx,
+		ec.OperationContext,
+		field,
+		func(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
+			return ec.fieldContext_UsageWindow_type(ctx, field)
+		},
+		func(ctx context.Context) (any, error) {
+			return obj.Type, nil
+		},
+		nil,
+		func(ctx context.Context, selections ast.SelectionSet, v string) graphql.Marshaler {
+			return ec.marshalNString2string(ctx, selections, v)
+		},
+		true,
+		true,
+	)
+}
+func (ec *executionContext) fieldContext_UsageWindow_type(_ context.Context, field graphql.CollectedField) (fc *graphql.FieldContext, err error) {
+	return graphql.NewScalarFieldContext("UsageWindow", field, false, false, "String")
+}
+
+func (ec *executionContext) _UsageWindow_usedPercent(ctx context.Context, field graphql.CollectedField, obj *UsageWindow) (ret graphql.Marshaler) {
+	return graphql.ResolveField(
+		ctx,
+		ec.OperationContext,
+		field,
+		func(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
+			return ec.fieldContext_UsageWindow_usedPercent(ctx, field)
+		},
+		func(ctx context.Context) (any, error) {
+			return obj.UsedPercent, nil
+		},
+		nil,
+		func(ctx context.Context, selections ast.SelectionSet, v float64) graphql.Marshaler {
+			return ec.marshalNFloat2float64(ctx, selections, v)
+		},
+		true,
+		true,
+	)
+}
+func (ec *executionContext) fieldContext_UsageWindow_usedPercent(_ context.Context, field graphql.CollectedField) (fc *graphql.FieldContext, err error) {
+	return graphql.NewScalarFieldContext("UsageWindow", field, false, false, "Float")
+}
+
+func (ec *executionContext) _UsageWindow_resetsAt(ctx context.Context, field graphql.CollectedField, obj *UsageWindow) (ret graphql.Marshaler) {
+	return graphql.ResolveField(
+		ctx,
+		ec.OperationContext,
+		field,
+		func(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
+			return ec.fieldContext_UsageWindow_resetsAt(ctx, field)
+		},
+		func(ctx context.Context) (any, error) {
+			return obj.ResetsAt, nil
+		},
+		nil,
+		func(ctx context.Context, selections ast.SelectionSet, v *time.Time) graphql.Marshaler {
+			return ec.marshalOTime2ᚖtimeᚐTime(ctx, selections, v)
+		},
+		true,
+		false,
+	)
+}
+func (ec *executionContext) fieldContext_UsageWindow_resetsAt(_ context.Context, field graphql.CollectedField) (fc *graphql.FieldContext, err error) {
+	return graphql.NewScalarFieldContext("UsageWindow", field, false, false, "Time")
+}
+
 func (ec *executionContext) ___Directive_name(ctx context.Context, field graphql.CollectedField, obj *introspection.Directive) (ret graphql.Marshaler) {
 	return graphql.ResolveField(
 		ctx,
@@ -13311,26 +13641,85 @@ func (ec *executionContext) _AccountLimit(ctx context.Context, sel ast.Selection
 		case "credential":
 			out.Values[i] = ec._AccountLimit_credential(ctx, field, obj)
 			if out.Values[i] == graphql.Null {
-				out.Invalids++
+				atomic.AddUint32(&out.Invalids, 1)
 			}
 		case "runner":
 			out.Values[i] = ec._AccountLimit_runner(ctx, field, obj)
 			if out.Values[i] == graphql.Null {
-				out.Invalids++
+				atomic.AddUint32(&out.Invalids, 1)
 			}
 		case "state":
 			out.Values[i] = ec._AccountLimit_state(ctx, field, obj)
 			if out.Values[i] == graphql.Null {
-				out.Invalids++
+				atomic.AddUint32(&out.Invalids, 1)
 			}
 		case "windows":
 			out.Values[i] = ec._AccountLimit_windows(ctx, field, obj)
 			if out.Values[i] == graphql.Null {
-				out.Invalids++
+				atomic.AddUint32(&out.Invalids, 1)
 			}
 		case "lastSuccessAt":
 			out.Values[i] = ec._AccountLimit_lastSuccessAt(ctx, field, obj)
 			if out.Values[i] == graphql.RequiredNull {
+				atomic.AddUint32(&out.Invalids, 1)
+			}
+		case "usage":
+			out.ResolveConcurrently(ec.OperationContext, &deferred, i,
+				true, false,
+				func(ctx context.Context) graphql.Marshaler {
+					return ec._AccountLimit_usage(ctx, field, obj)
+				})
+		default:
+			panic("unknown field " + strconv.Quote(field.Name))
+		}
+	}
+	out.Dispatch(ctx)
+	if out.Invalids > 0 {
+		return graphql.Null
+	}
+
+	if n := len(deferred.Defers); n > 0 {
+		atomic.AddInt32(&ec.Deferred, int32(min(n, math.MaxInt32)))
+		ec.ProcessDeferredGroup(deferred)
+	}
+
+	return out
+}
+
+var accountUsageImplementors = []string{"AccountUsage"}
+
+func (ec *executionContext) _AccountUsage(ctx context.Context, sel ast.SelectionSet, obj *AccountUsage) graphql.Marshaler {
+	fields := graphql.CollectFields(ec.OperationContext, sel, accountUsageImplementors)
+
+	out := graphql.NewFieldSet(fields)
+	deferred := graphql.NewDeferredGroup(ctx)
+	for i, field := range fields {
+		switch field.Name {
+		case "__typename":
+			out.Values[i] = graphql.MarshalString("AccountUsage")
+		case "state":
+			out.Values[i] = ec._AccountUsage_state(ctx, field, obj)
+			if out.Values[i] == graphql.Null {
+				out.Invalids++
+			}
+		case "plan":
+			out.Values[i] = ec._AccountUsage_plan(ctx, field, obj)
+			if out.Values[i] == graphql.Null {
+				out.Invalids++
+			}
+		case "windows":
+			out.Values[i] = ec._AccountUsage_windows(ctx, field, obj)
+			if out.Values[i] == graphql.Null {
+				out.Invalids++
+			}
+		case "readAt":
+			out.Values[i] = ec._AccountUsage_readAt(ctx, field, obj)
+			if out.Values[i] == graphql.Null {
+				out.Invalids++
+			}
+		case "error":
+			out.Values[i] = ec._AccountUsage_error(ctx, field, obj)
+			if out.Values[i] == graphql.Null {
 				out.Invalids++
 			}
 		default:
@@ -16150,6 +16539,49 @@ func (ec *executionContext) _TranscriptPage(ctx context.Context, sel ast.Selecti
 	return out
 }
 
+var usageWindowImplementors = []string{"UsageWindow"}
+
+func (ec *executionContext) _UsageWindow(ctx context.Context, sel ast.SelectionSet, obj *UsageWindow) graphql.Marshaler {
+	fields := graphql.CollectFields(ec.OperationContext, sel, usageWindowImplementors)
+
+	out := graphql.NewFieldSet(fields)
+	deferred := graphql.NewDeferredGroup(ctx)
+	for i, field := range fields {
+		switch field.Name {
+		case "__typename":
+			out.Values[i] = graphql.MarshalString("UsageWindow")
+		case "type":
+			out.Values[i] = ec._UsageWindow_type(ctx, field, obj)
+			if out.Values[i] == graphql.Null {
+				out.Invalids++
+			}
+		case "usedPercent":
+			out.Values[i] = ec._UsageWindow_usedPercent(ctx, field, obj)
+			if out.Values[i] == graphql.Null {
+				out.Invalids++
+			}
+		case "resetsAt":
+			out.Values[i] = ec._UsageWindow_resetsAt(ctx, field, obj)
+			if out.Values[i] == graphql.RequiredNull {
+				out.Invalids++
+			}
+		default:
+			panic("unknown field " + strconv.Quote(field.Name))
+		}
+	}
+	out.Dispatch(ctx)
+	if out.Invalids > 0 {
+		return graphql.Null
+	}
+
+	if n := len(deferred.Defers); n > 0 {
+		atomic.AddInt32(&ec.Deferred, int32(min(n, math.MaxInt32)))
+		ec.ProcessDeferredGroup(deferred)
+	}
+
+	return out
+}
+
 var __DirectiveImplementors = []string{"__Directive"}
 
 func (ec *executionContext) ___Directive(ctx context.Context, sel ast.SelectionSet, obj *introspection.Directive) graphql.Marshaler {
@@ -16738,6 +17170,20 @@ func (ec *executionContext) marshalNCreateTaskReceipt2ᚖgithubᚗcomᚋsperano�
 		return graphql.Null
 	}
 	return ec._CreateTaskReceipt(ctx, sel, v)
+}
+
+func (ec *executionContext) unmarshalNFloat2float64(ctx context.Context, v any) (float64, error) {
+	res, err := graphql.UnmarshalFloatContext(ctx, v)
+	return res, graphql.ErrorOnPath(ctx, err)
+}
+
+func (ec *executionContext) marshalNFloat2float64(ctx context.Context, sel ast.SelectionSet, v float64) graphql.Marshaler {
+	_ = sel
+	res := graphql.MarshalFloatContext(v)
+	if res == graphql.Null {
+		graphql.AddInvalidNullFromMarshaler(ctx, "Float!")
+	}
+	return graphql.WrapContextMarshaler(ctx, res)
 }
 
 func (ec *executionContext) marshalNGraphEdge2githubᚗcomᚋsperanoᚋgordonᚋinternalᚋgraphᚐGraphEdge(ctx context.Context, sel ast.SelectionSet, v GraphEdge) graphql.Marshaler {
@@ -17433,6 +17879,36 @@ func (ec *executionContext) marshalNTranscriptPage2ᚖgithubᚗcomᚋsperanoᚋg
 	return ec._TranscriptPage(ctx, sel, v)
 }
 
+func (ec *executionContext) unmarshalNUsageState2githubᚗcomᚋsperanoᚋgordonᚋinternalᚋgraphᚐUsageState(ctx context.Context, v any) (UsageState, error) {
+	var res UsageState
+	err := res.UnmarshalGQL(v)
+	return res, graphql.ErrorOnPath(ctx, err)
+}
+
+func (ec *executionContext) marshalNUsageState2githubᚗcomᚋsperanoᚋgordonᚋinternalᚋgraphᚐUsageState(ctx context.Context, sel ast.SelectionSet, v UsageState) graphql.Marshaler {
+	return v
+}
+
+func (ec *executionContext) marshalNUsageWindow2githubᚗcomᚋsperanoᚋgordonᚋinternalᚋgraphᚐUsageWindow(ctx context.Context, sel ast.SelectionSet, v UsageWindow) graphql.Marshaler {
+	return ec._UsageWindow(ctx, sel, &v)
+}
+
+func (ec *executionContext) marshalNUsageWindow2ᚕgithubᚗcomᚋsperanoᚋgordonᚋinternalᚋgraphᚐUsageWindowᚄ(ctx context.Context, sel ast.SelectionSet, v []UsageWindow) graphql.Marshaler {
+	ret := graphql.MarshalSliceConcurrently(ctx, len(v), 0, false, func(ctx context.Context, i int) graphql.Marshaler {
+		fc := graphql.GetFieldContext(ctx)
+		fc.Result = &v[i]
+		return ec.marshalNUsageWindow2githubᚗcomᚋsperanoᚋgordonᚋinternalᚋgraphᚐUsageWindow(ctx, sel, v[i])
+	})
+
+	for _, e := range ret {
+		if e == graphql.Null {
+			return graphql.Null
+		}
+	}
+
+	return ret
+}
+
 func (ec *executionContext) marshalN__Directive2githubᚗcomᚋ99designsᚋgqlgenᚋgraphqlᚋintrospectionᚐDirective(ctx context.Context, sel ast.SelectionSet, v introspection.Directive) graphql.Marshaler {
 	return ec.___Directive(ctx, sel, &v)
 }
@@ -17573,6 +18049,13 @@ func (ec *executionContext) marshalN__TypeKind2string(ctx context.Context, sel a
 		graphql.AddInvalidNullFromMarshaler(ctx, "__TypeKind!")
 	}
 	return res
+}
+
+func (ec *executionContext) marshalOAccountUsage2ᚖgithubᚗcomᚋsperanoᚋgordonᚋinternalᚋgraphᚐAccountUsage(ctx context.Context, sel ast.SelectionSet, v *AccountUsage) graphql.Marshaler {
+	if v == nil {
+		return graphql.Null
+	}
+	return ec._AccountUsage(ctx, sel, v)
 }
 
 func (ec *executionContext) marshalOAskLane2ᚖgithubᚗcomᚋsperanoᚋgordonᚋinternalᚋgraphᚐAskLane(ctx context.Context, sel ast.SelectionSet, v *AskLane) graphql.Marshaler {

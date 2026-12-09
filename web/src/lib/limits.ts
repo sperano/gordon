@@ -1,14 +1,18 @@
 // The agents' subscription accounts and their limits (the web API's
-// accountLimits query): what Gordon learned from its runs' results, not
-// from the providers, so a limit shows once a run stopped on it, with no
-// percentage used.
+// accountLimits query): what Gordon learned from its runs' results (a
+// limit shows once a run stopped on it) and, for an account whose token
+// the deployment gives Gordon, the share of each window used as its
+// provider reports it.
 import { graphql, type Fetch } from './api';
 
 export const ACCOUNT_LIMIT_FIELDS = `credential runner state lastSuccessAt
     windows { type stoppedAt resetsAt resetKnown active }`;
 
+/** The header's query: the limits and the usage (the inbox's leaves the
+ * usage out, so only the header asks the providers). */
 export const LIMITS_QUERY = `query AccountLimits {
-  accountLimits { ${ACCOUNT_LIMIT_FIELDS} }
+  accountLimits { ${ACCOUNT_LIMIT_FIELDS}
+    usage { state plan readAt error windows { type usedPercent resetsAt } } }
 }`;
 
 export type AccountLimitState = 'UNKNOWN' | 'CLEAR' | 'LIMITED' | 'INACTIVE';
@@ -24,6 +28,27 @@ export interface LimitWindow {
 	active: boolean;
 }
 
+export type UsageState = 'OK' | 'WARNING' | 'LIMITED' | 'ERROR';
+
+export interface UsageWindow {
+	/** five_hour, weekly; '' for another length. */
+	type: string;
+	/** The share used, 0 to 100. */
+	usedPercent: number;
+	resetsAt: string | null;
+}
+
+/** What the account's provider says of its windows. */
+export interface AccountUsage {
+	state: UsageState;
+	/** The plan the provider named (ChatGPT: plus, pro); '' for none. */
+	plan: string;
+	windows: UsageWindow[];
+	readAt: string;
+	/** For ERROR: why it was not read; '' otherwise. */
+	error: string;
+}
+
 export interface AccountLimit {
 	/** The credential Secret: claude-oauth, codex-oauth. */
 	credential: string;
@@ -32,6 +57,9 @@ export interface AccountLimit {
 	state: AccountLimitState;
 	windows: LimitWindow[];
 	lastSuccessAt: string | null;
+	/** Null when Gordon has no token for the account; undefined when the
+	 * query did not ask (the inbox's). */
+	usage?: AccountUsage | null;
 }
 
 /** Reads the accounts' limits. */
@@ -63,14 +91,78 @@ export const STATE_LABELS: Record<AccountLimitState, string> = {
 
 /** An account in the header: `Claude: limited (weekly until Thu 09:00
  * UTC)`; the windows only for a limited or inactive account: a limited
- * one's active windows (as the inbox card), an inactive one's all. */
+ * one's active windows (as the inbox card), an inactive one's all. With
+ * its usage read, a clear or unknown account shows it instead (`Claude:
+ * 5 h 12% (resets Wed 14:00 UTC), weekly 40% (...)`), a limited or
+ * inactive one after its windows. */
 export function accountSummary(a: AccountLimit): string {
-	const text = `${accountLabel(a)}: ${STATE_LABELS[a.state]}`;
+	const label = a.usage?.plan ? `${accountLabel(a)} ${a.usage.plan}` : accountLabel(a);
+	const usage = a.usage ? usageSummary(a.usage) : '';
 	if (a.state !== 'LIMITED' && a.state !== 'INACTIVE') {
-		return text;
+		return `${label}: ${usage || STATE_LABELS[a.state]}`;
 	}
 	const windows = a.state === 'LIMITED' ? a.windows.filter((w) => w.active) : a.windows;
-	return `${text} (${windows.map((w) => `${windowLabel(w.type)} until ${resetLabel(w)}`).join(', ')})`;
+	const text = `${label}: ${STATE_LABELS[a.state]} (${windows.map((w) => `${windowLabel(w.type)} until ${resetLabel(w)}`).join(', ')})`;
+	return usage ? `${text}; ${usage}` : text;
+}
+
+/** A usage reading as the header writes it: each window's share used
+ * and reset, `usage not read` for ERROR, the state for no window. */
+export function usageSummary(u: AccountUsage): string {
+	if (u.state === 'ERROR') {
+		return 'usage not read';
+	}
+	if (u.windows.length === 0) {
+		return USAGE_LABELS[u.state];
+	}
+	return u.windows
+		.map((w) => {
+			const used = `${windowLabel(w.type)} ${Math.round(w.usedPercent)}%`;
+			return w.resetsAt ? `${used} (resets ${resetLabel({ resetsAt: w.resetsAt, resetKnown: true })})` : used;
+		})
+		.join(', ');
+}
+
+/** What the header says of a usage reading with no window. */
+const USAGE_LABELS: Record<UsageState, string> = {
+	OK: 'under its limits',
+	WARNING: 'near a limit',
+	LIMITED: 'at a limit',
+	ERROR: 'usage not read'
+};
+
+export type Tone = '' | 'success' | 'warning' | 'danger';
+
+const TONE_RANK: Tone[] = ['', 'success', 'warning', 'danger'];
+const STATE_TONES: Record<AccountLimitState, Tone> = {
+	UNKNOWN: '',
+	CLEAR: 'success',
+	LIMITED: 'danger',
+	INACTIVE: 'warning'
+};
+const USAGE_TONES: Record<UsageState, Tone> = {
+	OK: 'success',
+	WARNING: 'warning',
+	LIMITED: 'danger',
+	ERROR: 'warning'
+};
+
+/** An account's chip tone: the graver of its runs' state's and its
+ * usage's. */
+export function accountTone(a: AccountLimit): Tone {
+	const tones = [STATE_TONES[a.state], a.usage ? USAGE_TONES[a.usage.state] : ''];
+	return tones.reduce((worst, t) => (TONE_RANK.indexOf(t) > TONE_RANK.indexOf(worst) ? t : worst), '');
+}
+
+/** The chip's tooltip: why the usage was not read, else when it was. */
+export function usageTitle(a: AccountLimit): string | undefined {
+	if (!a.usage) {
+		return undefined;
+	}
+	if (a.usage.state === 'ERROR') {
+		return a.usage.error;
+	}
+	return `usage read ${resetLabel({ resetsAt: a.usage.readAt, resetKnown: true })}`;
 }
 
 /** The accounts that need the owner: the ones in use and limited. */
