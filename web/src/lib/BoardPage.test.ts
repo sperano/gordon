@@ -6,6 +6,9 @@ import { board, boardPage, summary } from './board.fixture';
 
 const NOW = Date.parse('2026-12-06T12:00:00Z');
 const REFRESH = 1000;
+/** Follow reads: FOLLOW_READS of them end long before the next periodic read. */
+const FOLLOW = 100;
+const FOLLOW_READS = 3;
 
 const BACKLOG = summary({ id: '1', vikunjaId: 101, title: 'Plan it', status: 'BACKLOG' });
 const RUNNING = summary({ id: '2', vikunjaId: 102, title: 'Build it', status: 'RUNNING', agent: 'codex' });
@@ -13,6 +16,12 @@ const DONE = summary({ id: '3', vikunjaId: 103, title: 'Ship it', status: 'DONE'
 const REVIEW = summary({ id: '4', vikunjaId: 104, title: 'Check it', status: 'REVIEW', local: true });
 const EPIC = { id: '13', vikunjaId: 113, title: 'Epic' };
 const FULL = boardPage(board([BACKLOG, RUNNING, DONE, REVIEW], [{ task: '2', parent: EPIC }]));
+/** FULL once the start of BACKLOG was applied. */
+const STARTED = boardPage(board([{ ...BACKLOG, status: 'RUNNING' }, RUNNING, DONE, REVIEW], [{ task: '2', parent: EPIC }]));
+/** FULL with one more task, created since. */
+const ADDED = boardPage(
+	board([BACKLOG, RUNNING, DONE, REVIEW, summary({ id: '5', vikunjaId: 105, title: 'New one' })], [{ task: '2', parent: EPIC }])
+);
 
 /** A load answering each of answers in turn, then the last one again. */
 function loader(...answers: (Page | Error)[]) {
@@ -63,19 +72,28 @@ async function dragTo(title: string, to: string) {
 	await settle();
 }
 
-function renderPage(over: Partial<{ load: ReturnType<typeof loader>; send: ReturnType<typeof sender> }> = {}) {
+function renderPage(
+	over: Partial<{ load: ReturnType<typeof loader>; send: ReturnType<typeof sender>; project: string | null }> = {}
+) {
 	const load = over.load ?? loader(FULL);
 	const send = over.send ?? sender();
 	let n = 0;
-	render(BoardPage, {
-		project: 'gordon',
+	const { component, unmount } = render(BoardPage, {
+		project: over.project === undefined ? 'gordon' : over.project,
 		load,
 		send,
 		newKey: () => `key-${++n}`,
 		now: () => NOW,
-		refreshMs: REFRESH
+		refreshMs: REFRESH,
+		followMs: FOLLOW,
+		followReads: FOLLOW_READS
 	});
-	return { load, send };
+	return { load, send, page: component, unmount };
+}
+
+/** Lets n follow reads happen. */
+async function followReads(n: number) {
+	await act(() => vi.advanceTimersByTimeAsync(n * FOLLOW));
 }
 
 describe('BoardPage', () => {
@@ -155,6 +173,90 @@ describe('BoardPage', () => {
 		await dragTo('Plan it', 'running');
 		expect(send.mock.calls).toEqual([['start', '1', 'key-1']]);
 		expect(screen.getByRole('status').textContent).toBe('Start of “Plan it” sent.');
+		expect(load).toHaveBeenCalledTimes(2);
+	});
+
+	it('reads the board until a dropped task leaves its column, then stops', async () => {
+		const { load } = renderPage({ load: loader(FULL, FULL, FULL, STARTED) });
+		await settle();
+		await dragTo('Plan it', 'running');
+		expect(load).toHaveBeenCalledTimes(2);
+		expect(within(column('backlog')).queryByText('Plan it')).toBeTruthy();
+		await followReads(2);
+		expect(load).toHaveBeenCalledTimes(4);
+		expect(within(column('running')).getByText('Plan it')).toBeTruthy();
+		await followReads(FOLLOW_READS);
+		expect(load).toHaveBeenCalledTimes(4);
+	});
+
+	it('reads no more when the read right after a drop shows the move', async () => {
+		const { load } = renderPage({ load: loader(FULL, STARTED) });
+		await settle();
+		await dragTo('Plan it', 'running');
+		await followReads(FOLLOW_READS);
+		expect(load).toHaveBeenCalledTimes(2);
+	});
+
+	it('leaves a move that never shows to the periodic read after its follow reads', async () => {
+		const { load } = renderPage();
+		await settle();
+		await dragTo('Plan it', 'running');
+		await followReads(FOLLOW_READS + 2);
+		expect(load).toHaveBeenCalledTimes(2 + FOLLOW_READS);
+	});
+
+	it('stops following once the page is gone', async () => {
+		const { load, unmount } = renderPage();
+		await settle();
+		await dragTo('Plan it', 'running');
+		unmount();
+		await followReads(FOLLOW_READS);
+		expect(load).toHaveBeenCalledTimes(2);
+	});
+
+	it("reads the board until a task created in its project is on it, then stops", async () => {
+		const { load, page } = renderPage({ load: loader(FULL, FULL, ADDED) });
+		await settle();
+		page.created('gordon');
+		await settle();
+		expect(load).toHaveBeenCalledTimes(2);
+		expect(screen.queryByText('New one')).toBeNull();
+		await followReads(1);
+		expect(load).toHaveBeenCalledTimes(3);
+		expect(within(column('backlog')).getByText('New one')).toBeTruthy();
+		await followReads(FOLLOW_READS);
+		expect(load).toHaveBeenCalledTimes(3);
+	});
+
+	it('reads nothing for a task created in another project', async () => {
+		const { load, page } = renderPage();
+		await settle();
+		page.created('vigie');
+		await followReads(FOLLOW_READS);
+		expect(load).toHaveBeenCalledTimes(1);
+	});
+
+	it("follows a task created in any project on every project's board", async () => {
+		const { load, page } = renderPage({ project: null, load: loader(FULL, ADDED) });
+		await settle();
+		page.created('vigie');
+		await settle();
+		expect(load.mock.calls).toEqual([[null], [null]]);
+		await followReads(FOLLOW_READS);
+		expect(load).toHaveBeenCalledTimes(2);
+	});
+
+	it('reads once for a task created before the first answer, and no more', async () => {
+		let answer!: (p: Page) => void;
+		const load = vi.fn((_project: string | null) => new Promise<Page>((resolve) => (answer = resolve)));
+		const { page } = renderPage({ load });
+		page.created('gordon');
+		load.mockImplementation(async () => FULL);
+		await act(() => answer(FULL));
+		await settle();
+		expect(load).toHaveBeenCalledTimes(2);
+		expect(card('Plan it')).toBeTruthy();
+		await followReads(FOLLOW_READS);
 		expect(load).toHaveBeenCalledTimes(2);
 	});
 

@@ -3,6 +3,7 @@ import type { Fetch } from './api';
 import {
 	BOARD_QUERY,
 	boardHref,
+	boardShows,
 	CLOSE_MUTATION,
 	commandMessage,
 	draggable,
@@ -11,7 +12,9 @@ import {
 	parentsByTask,
 	parentTone,
 	sendCommand,
-	START_MUTATION
+	START_MUTATION,
+	statusOf,
+	taskCount
 } from './board';
 import { board, summary } from './board.fixture';
 import type { TaskStatus } from './thread';
@@ -128,5 +131,31 @@ describe('commandMessage', () => {
 		expect(commandMessage('start', t, false)).toBe('Start of “Fix it” sent.');
 		expect(commandMessage('close', t, false)).toBe('Close of “Fix it” sent.');
 		expect(commandMessage('start', t, true)).toBe('Start of “Fix it” was already sent.');
+	});
+});
+
+describe('taskCount', () => {
+	it("sums the columns' totals, not only the tasks they hold", () => {
+		const b = board([summary({ id: '1' }), summary({ id: '2', status: 'DONE' })]);
+		b.columns[0].total = 250;
+		expect(taskCount(b)).toBe(251);
+		expect(taskCount(board([]))).toBe(0);
+	});
+});
+
+describe('statusOf', () => {
+	it("gives the status of the column holding the task, undefined when none does", () => {
+		const b = board([summary({ id: '1', status: 'BACKLOG' }), summary({ id: '2', status: 'RUNNING' })]);
+		expect(statusOf(b, '2')).toBe('RUNNING');
+		expect(statusOf(b, '1')).toBe('BACKLOG');
+		expect(statusOf(b, '3')).toBeUndefined();
+	});
+});
+
+describe('boardShows', () => {
+	it("shows a project's tasks on its own board and on every project's, not on another's", () => {
+		expect(boardShows('gordon', 'gordon')).toBe(true);
+		expect(boardShows(null, 'gordon')).toBe(true);
+		expect(boardShows('vigie', 'gordon')).toBe(false);
 	});
 });

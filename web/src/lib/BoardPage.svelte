@@ -1,12 +1,18 @@
 <script lang="ts">
-	import { onMount } from 'svelte';
+	import { onDestroy, onMount } from 'svelte';
 	import BoardColumn from './BoardColumn.svelte';
 	import {
 		boardHref,
+		boardShows,
 		commandMessage,
 		dropCommand,
+		FOLLOW_MS,
+		FOLLOW_READS,
 		parentsByTask,
 		REFRESH_MS,
+		statusOf,
+		taskCount,
+		type Board,
 		type BoardColumn as Column,
 		type BoardCommand,
 		type BoardPage,
@@ -26,9 +32,22 @@
 		/** The clock the ages are measured against, read at each refresh. */
 		now: () => number;
 		refreshMs?: number;
+		/** How often it reads while a change it made has not shown yet. */
+		followMs?: number;
+		/** How many such reads it makes before leaving the change to refreshMs. */
+		followReads?: number;
 	}
 
-	let { project, load, send, newKey = () => crypto.randomUUID(), now, refreshMs = REFRESH_MS }: Props = $props();
+	let {
+		project,
+		load,
+		send,
+		newKey = () => crypto.randomUUID(),
+		now,
+		refreshMs = REFRESH_MS,
+		followMs = FOLLOW_MS,
+		followReads = FOLLOW_READS
+	}: Props = $props();
 
 	let page = $state<BoardPage | undefined>();
 	let error = $state<string | undefined>();
@@ -38,6 +57,15 @@
 	let sending = $state<string | undefined>();
 	let reading: Promise<void> | undefined;
 	let readAgain = false;
+
+	/** A change the page made that the board has not shown yet: shown
+	 * once settled holds, given up after left more reads. */
+	interface Follow {
+		settled: (b: Board) => boolean;
+		left: number;
+	}
+	let follows: Follow[] = [];
+	let followTimer: ReturnType<typeof setInterval> | undefined;
 
 	const parents = $derived(page ? parentsByTask(page.board) : new Map());
 
@@ -69,10 +97,47 @@
 		reading = undefined;
 	}
 
+	/** Reads the board now and, until it shows the change settled
+	 * describes, every followMs for at most followReads reads. */
+	async function follow(settled: (b: Board) => boolean) {
+		await refresh(true);
+		if (page && settled(page.board)) {
+			return;
+		}
+		follows.push({ settled, left: followReads });
+		followTimer ??= setInterval(followTick, followMs);
+	}
+
+	async function followTick() {
+		await refresh(true);
+		const board = page?.board;
+		follows = follows.filter((f) => --f.left > 0 && !(board && f.settled(board)));
+		if (follows.length === 0) {
+			stopFollowing();
+		}
+	}
+
+	function stopFollowing() {
+		clearInterval(followTimer);
+		followTimer = undefined;
+		follows = [];
+	}
+
+	/** A task was stored for creation in taskProject: when this board
+	 * shows that project, it reads until one more task is on it. */
+	export function created(taskProject: string) {
+		if (!boardShows(project, taskProject)) {
+			return;
+		}
+		const before = page ? taskCount(page.board) : undefined;
+		void follow((b) => before === undefined || taskCount(b) > before);
+	}
+
 	/** Sends the command a drop of task on column means, then, once it is
-	 * stored, reads the board again: the worker decides the command from
-	 * the fresh task, so the card moves once the board shows its new
-	 * status. A refused command leaves the board as it was. */
+	 * stored, reads the board until the task leaves its column: the
+	 * worker decides the command from the fresh task, so the card moves
+	 * once the board shows its new status. A refused command leaves the
+	 * board as it was. */
 	async function drop(task: TaskSummary, column: Column) {
 		dragging = undefined;
 		const command = dropCommand(task.status, column.status);
@@ -91,12 +156,15 @@
 		} finally {
 			sending = undefined;
 		}
-		await refresh(true);
+		const from = task.status;
+		await follow((b) => statusOf(b, task.id) !== from);
 	}
 
 	function message(e: unknown): string {
 		return e instanceof Error ? e.message : String(e);
 	}
+
+	onDestroy(stopFollowing);
 
 	onMount(() => {
 		refresh();
