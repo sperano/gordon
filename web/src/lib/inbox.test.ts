@@ -2,18 +2,21 @@ import { describe, expect, it } from 'vitest';
 import type { Fetch } from './api';
 import { age, inboxTitle, INBOX_QUERY, loadInbox, modeLabel, taskHref, type Inbox, type InboxTask } from './inbox';
 import { task } from './inbox.fixture';
+import { account } from './limits.fixture';
 
 const NOW = Date.parse('2026-12-06T12:00:00Z');
 
 describe('loadInbox', () => {
-	it('sends the inbox query and returns its inbox', async () => {
-		const inbox: Inbox = { waitingOnYou: [task()], review: [] };
+	it('sends the inbox query and returns its inbox with the accounts', async () => {
+		const inbox = { waitingOnYou: [task()], review: [] };
+		const accounts = [account()];
 		let sent: unknown;
 		const fetchFn: Fetch = async (_input, init) => {
 			sent = JSON.parse(init.body as string);
-			return new Response(JSON.stringify({ data: { inbox } }), { status: 200 });
+			return new Response(JSON.stringify({ data: { inbox, accountLimits: accounts } }), { status: 200 });
 		};
-		expect(await loadInbox(fetchFn)).toEqual(inbox);
+		const want: Inbox = { ...inbox, accounts };
+		expect(await loadInbox(fetchFn)).toEqual(want);
 		expect(sent).toEqual({ query: INBOX_QUERY, variables: {} });
 	});
 });
@@ -40,6 +43,12 @@ describe('INBOX_QUERY', () => {
 		expect(INBOX_QUERY).toMatch(/\binbox\s*\{/);
 		expect(INBOX_QUERY).toMatch(/\bwaitingOnYou\s*\{\s*\.\.\.InboxTask\s*\}/);
 		expect(INBOX_QUERY).toMatch(/\breview\s*\{\s*\.\.\.InboxTask\s*\}/);
+	});
+
+	it('selects the accounts with every field the inbox reads', () => {
+		expect(INBOX_QUERY).toMatch(
+			/\baccountLimits\s*\{\s*credential runner state lastSuccessAt\s*windows \{ type stoppedAt resetsAt resetKnown active \}\s*\}/
+		);
 	});
 
 	it('selects every field a row reads, and only those', () => {
@@ -86,12 +95,20 @@ describe('taskHref', () => {
 describe('inboxTitle', () => {
 	it('is the app name before the inbox is read or when it is empty', () => {
 		expect(inboxTitle(undefined)).toBe('gordon');
-		expect(inboxTitle({ waitingOnYou: [], review: [] })).toBe('gordon');
+		expect(inboxTitle({ waitingOnYou: [], review: [], accounts: [] })).toBe('gordon');
 	});
 
 	it('counts both lists', () => {
-		expect(inboxTitle({ waitingOnYou: [task({ id: '1' }), task({ id: '2' })], review: [task({ id: '3' })] })).toBe(
-			'(3) gordon'
-		);
+		const inbox = { waitingOnYou: [task({ id: '1' }), task({ id: '2' })], review: [task({ id: '3' })], accounts: [] };
+		expect(inboxTitle(inbox)).toBe('(3) gordon');
+	});
+
+	it('counts a limited account in use, not an inactive or unknown one', () => {
+		const accounts = [
+			account(),
+			account({ credential: 'codex-oauth', runner: 'codex', state: 'INACTIVE' }),
+			account({ credential: 'other', state: 'UNKNOWN', windows: [] })
+		];
+		expect(inboxTitle({ waitingOnYou: [task()], review: [], accounts })).toBe('(2) gordon');
 	});
 });

@@ -1,6 +1,7 @@
 <script lang="ts">
 	import { onMount } from 'svelte';
 	import InboxSection from './InboxSection.svelte';
+	import LimitedAccounts from './LimitedAccounts.svelte';
 	import { inboxTitle, REFRESH_MS, type Inbox } from './inbox';
 
 	interface Props {
@@ -67,6 +68,7 @@
 		<p class="error" role="alert">Could not read the inbox: {error}</p>
 	{/if}
 	{#if inbox}
+		<LimitedAccounts accounts={inbox.accounts} />
 		<InboxSection
 			heading="Waiting on you"
 			tone="waiting-on-you"

@@ -1,4 +1,5 @@
 <script lang="ts">
+	import AccountLimitsBar from './lib/AccountLimitsBar.svelte';
 	import BoardPage from './lib/BoardPage.svelte';
 	import CostPage from './lib/CostPage.svelte';
 	import HistoryPage from './lib/HistoryPage.svelte';
@@ -16,6 +17,7 @@
 	import { loadCost } from './lib/cost';
 	import { isShortcut } from './lib/dialog';
 	import { loadInbox, type Inbox } from './lib/inbox';
+	import { loadLimits as readLimits, type AccountLimit } from './lib/limits';
 	import { newProjectApi } from './lib/newproject';
 	import { newTaskApi } from './lib/newtask';
 	import { loadParent } from './lib/parent';
@@ -33,6 +35,8 @@
 		pathname?: string;
 		/** Reads the inbox (the web API through fetch). */
 		load?: () => Promise<Inbox>;
+		/** Reads the accounts' limits the header shows (the web API through fetch). */
+		loadLimits?: () => Promise<AccountLimit[]>;
 		now?: () => number;
 		/** The web API's transport, for the thread page. */
 		fetchFn?: Fetch;
@@ -45,6 +49,7 @@
 	let {
 		pathname = window.location.pathname,
 		load = () => loadInbox((input, init) => fetch(input, init)),
+		loadLimits = () => readLimits((input, init) => fetch(input, init)),
 		now = Date.now,
 		fetchFn = (input, init) => fetch(input, init),
 		openSource,
@@ -135,6 +140,7 @@
 	<div class="page">
 		<header class="top">
 			<h1>{heading}</h1>
+			<AccountLimitsBar load={loadLimits} />
 		</header>
 		<main class="main">
 			{#if route.page === 'inbox'}
@@ -277,6 +283,11 @@
 		min-width: 0;
 	}
 	.top {
+		display: flex;
+		flex-wrap: wrap;
+		align-items: center;
+		justify-content: space-between;
+		gap: var(--space-2) var(--space-4);
 		background: var(--color-surface);
 		border-bottom: 1px solid var(--color-border);
 		padding: var(--space-3) var(--space-6);

@@ -2,12 +2,14 @@
 // (the web API's inbox query) instead of Vigie's polling of Vikunja and
 // GitHub.
 import { graphql, type Fetch } from './api';
+import { ACCOUNT_LIMIT_FIELDS, needingYou, type AccountLimit } from './limits';
 
 export const INBOX_QUERY = `query Inbox {
   inbox {
     waitingOnYou { ...InboxTask }
     review { ...InboxTask }
   }
+  accountLimits { ${ACCOUNT_LIMIT_FIELDS} }
 }
 fragment InboxTask on TaskSummary {
   id vikunjaId project title status mode agent effort local manualSteps updatedAt
@@ -36,11 +38,17 @@ export interface InboxTask {
 export interface Inbox {
 	waitingOnYou: InboxTask[];
 	review: InboxTask[];
+	/** The agents' subscription accounts: a limited one in use needs the owner. */
+	accounts: AccountLimit[];
 }
 
-/** Reads the inbox. */
+/** Reads the inbox and the accounts' limits. */
 export async function loadInbox(fetchFn: Fetch): Promise<Inbox> {
-	return (await graphql<{ inbox: Inbox }>(fetchFn, INBOX_QUERY)).inbox;
+	const data = await graphql<{ inbox: Omit<Inbox, 'accounts'>; accountLimits: AccountLimit[] }>(
+		fetchFn,
+		INBOX_QUERY
+	);
+	return { ...data.inbox, accounts: data.accountLimits };
 }
 
 /** The thread page of a task (the app's route; see route.ts). */
@@ -79,9 +87,10 @@ export function age(at: string, now: number): string {
 
 export const APP_TITLE = 'gordon';
 
-/** The tab's title: the count of tasks needing the owner in front, as
- * Vigie's tab showed it, so a background tab tells at a glance. */
+/** The tab's title: the count of tasks and limited accounts in use
+ * needing the owner in front, as Vigie's tab showed it, so a background
+ * tab tells at a glance. */
 export function inboxTitle(inbox: Inbox | undefined): string {
-	const count = inbox ? inbox.waitingOnYou.length + inbox.review.length : 0;
+	const count = inbox ? inbox.waitingOnYou.length + inbox.review.length + needingYou(inbox.accounts).length : 0;
 	return count > 0 ? `(${count}) ${APP_TITLE}` : APP_TITLE;
 }

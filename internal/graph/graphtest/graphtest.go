@@ -57,6 +57,10 @@ type Store struct {
 	Err      error
 	// Fail, by method name, fails that method's reads only.
 	Fail map[string]error
+	// Activity is the accounts' activity AccountActivitySince answers,
+	// whatever its since; ActivitySince records the last since asked.
+	Activity      []store.AccountActivity
+	ActivitySince time.Time
 	// Reads counts the calls of each method.
 	Reads map[string]int
 }
@@ -357,6 +361,17 @@ func (s *Store) RunSlotUse(_ context.Context, project string) (store.SlotUse, er
 		return store.SlotUse{}, err
 	}
 	return s.Slots[project], nil
+}
+
+// AccountActivitySince implements graph.Store.
+func (s *Store) AccountActivitySince(_ context.Context, since time.Time) ([]store.AccountActivity, error) {
+	s.Lock()
+	defer s.Unlock()
+	if err := s.read("AccountActivitySince"); err != nil {
+		return nil, err
+	}
+	s.ActivitySince = since
+	return s.Activity, nil
 }
 
 func (s *Store) TaskUsage(_ context.Context, vikunjaID int64, limit int) (store.TaskUsageView, error) {
