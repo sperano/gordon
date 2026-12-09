@@ -11,5 +11,7 @@ describe('avatarURL', () => {
 
 	it('does not construct an asset path for an unknown author', () => {
 		expect(avatarURL('somebody/else')).toBeNull();
+		expect(avatarURL('constructor')).toBeNull();
+		expect(avatarURL('__proto__')).toBeNull();
 	});
 });

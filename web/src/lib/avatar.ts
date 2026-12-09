@@ -18,6 +18,7 @@ const AVATARS: Readonly<Record<string, string>> = {
 
 /** A known Vikunja account's published avatar, or null for an initial. */
 export function avatarURL(account: string): string | null {
-	const asset = AVATARS[account.toLowerCase()];
-	return asset ? `${AVATAR_ORIGIN}/avatars/${asset}` : null;
+	const key = account.toLowerCase();
+	if (!Object.hasOwn(AVATARS, key)) return null;
+	return `${AVATAR_ORIGIN}/avatars/${AVATARS[key]}`;
 }

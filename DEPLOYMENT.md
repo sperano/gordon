@@ -73,10 +73,11 @@ It holds no token or key, and the app itself authenticates nobody: put it
 behind the ingress's forward auth (the token listener, when on, is the
 one exception: see "API tokens"). Its readiness does not depend on the
 database (the app loads without it; the API answers 503 meanwhile), but
-the mode does not start when the database does not answer at start. Every
-app answer carries a Content
-Security Policy allowing only the app's own origin (`default-src 'self'`,
-`frame-ancestors 'none'`), `X-Content-Type-Options: nosniff` and
+the mode does not start when the database does not answer at start. Every app
+answer carries a Content Security Policy allowing the app's own origin by
+default, with `img-src` additionally allowing data URLs and
+`https://assets.spe.quebec` (`default-src 'self'`, `frame-ancestors 'none'`),
+`X-Content-Type-Options: nosniff` and
 `Referrer-Policy: same-origin`.
 
 `receiver`:
