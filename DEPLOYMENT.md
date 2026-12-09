@@ -11,7 +11,7 @@ first argument. Nothing here is deployed by this repository.
 | `gordon migrate` | Job or init container, before each rollout | schema owner (DDL) | owner URL | none |
 | `gordon import-vikunja` | a one-off Job (or the owner's shell), before Vikunja is switched off; see "Vikunja import" | schema owner (it writes the import's tables, which no runtime role writes) | owner URL, the worker's Vikunja read token | none |
 | `gordon receiver` | Deployment behind the webhook ingress | receiver: `INSERT` on `inbox`, `SELECT (id, delivery_key)` on `inbox`, `SELECT` on `schema_migrations` and `schema_migrations_v2`, `SELECT` and `UPDATE` of a project's defaults and `updated_by` (never `project` or `created_at`) on `project_settings`, `SELECT` of `id`, `vikunja_id` and the status fields (`project`, `title`, `status`, `mode`, `agent`, `effort`, `flag_local`, `flag_manual_steps`, `flag_fix_suggestions`) on `tasks` (the `/v2/` transcript, status and commands) and `SELECT` on `transcript_entries` (the `/v2/` transcript); a `/v2/` command is an `inbox` row of source `command` | receiver URL, webhook keys, the routing file (the `/v2/` owner and settings checks) | none (no ServiceAccount token: `automountServiceAccountToken: false`) |
-| `gordon worker` | Deployment, no ingress (the agent MCP listener, when on, is reached in-cluster) | worker: `SELECT, INSERT` on `decisions`, `requests`, `runs`, `actions`, `run_completions`, `doing_entries`, `tasks`, `task_relations`, `project_settings` (the seed; never updated), `task_pull_requests` and `transcript_entries` (never updated: the transcript triggers on `runs`, `tasks` and `task_relations` insert as the worker too), `notice_posts`, `pull_request_files` (an agent pull request's state and changed files; every column but its key updated), `pull_request_drafts` (Gordon's record of a pull request it converted to a draft: `UPDATE` of `drafted_at` only, and `DELETE`), `agent_subtasks` and `subtask_wakes` (an agent's subtasks and its wake requests: "Agent subtasks"; a proposal's `state`, `subtask`, `decided_by`, `decided_at` and `failure`, a wake's `state`, `members`, `requests`, `results`, `updated_at`, `fired_at` and `tried_at` updated (a task's status write cancels its wake through a trigger, as the worker), never their parent, key or blockers, nothing deleted), and `UPDATE` of their mutable columns only (a request's outcome and `executed`, a run's state, rerun fields, built Task and observed Task (`task_exists`, `task_uid`, `phase`, `observed_at`), an action's queue columns, a task's Doing state (`entry`, `in_doing`, `updated_at`), a task row's fields (never `id`, `vikunja_id` or `created_at`), a notice record's comment and attempt (never its `key` or `target`); nothing on `decisions` and `run_completions`; `internal/store/grants.go` lists the exact columns); on `inbox` `SELECT`, `UPDATE` of its queue columns and `body`, and `INSERT` of its own synthetic deliveries (requeues, the GitHub reconciliations, its own start commands and agent commands: `source, delivery_key, request_key, kind, scope, headers, body`, never `body_digest`; and the agent commands its MCP server accepts; a row policy refuses any row but `source` `vikunja`, `github` or `command` with the `X-Gordon-Synthetic` header, or `command` with the `X-Gordon-Agent-Command` header and without the synthetic one, whose body's command is an agent command: never the owner's `approve-subtasks` or `reject-subtasks`, nor Gordon's own `wake`); `SELECT, INSERT, DELETE` on `run_streams`, `run_attempts` and `run_events` (the run events: "Run events") with `UPDATE` of a stream's position, state, counts and lease and of an attempt's `body` only (never a stream's `task_uid`, `run_name`, `vikunja_id` or `created_at`, nor an event); `SELECT, INSERT, DELETE` on `agent_sessions` with `UPDATE` of a session's file (`session_id`, `body`, `bytes`, `sha256`, `updated_at`) only (never its `task_uid`, `vikunja_id`, `run_name` or `created_at`; "Agent session store"); `DELETE` on `task_relations` (a relation removed in Vikunja) and `post_merge_steps` (declared steps a new declaration replaces), besides the `run_streams`, `run_attempts`, `run_events`, `agent_sessions` and `pull_request_drafts` deletes above, and on no other table; no DDL; a role distinct from the receiver's (`migrate` refuses one role for both) | worker URL, Vikunja read and write tokens, the GitHub App's keys, the ntfy token, the MCP signing key | `get`, `list`, `create` and `delete` (drag-cancel, superseded reviews) on `kelos.dev` `tasks` in `kelos-agents`; once a project has an `ask_session` (see "Ask lane"), also `get` and `patch` on `kelos.dev` `sessions` and `get` and `create` on `pods/exec` there; with `GORDON_RUN_EVENTS=on` (see "Run events"), also `get` on `batch` `jobs`, `get` and `list` on `pods` and `get` on `pods/log` there; nothing else (no Secrets, no other pod access) |
+| `gordon worker` | Deployment, no ingress (the agent MCP listener, when on, is reached in-cluster) | worker: `SELECT, INSERT` on `decisions`, `requests`, `runs`, `actions`, `run_completions`, `doing_entries`, `tasks`, `task_relations`, `project_settings` (the seed; never updated), `task_pull_requests` and `transcript_entries` (never updated: the transcript triggers on `runs`, `tasks` and `task_relations` insert as the worker too), `notice_posts`, `pull_request_files` (an agent pull request's state and changed files; every column but its key updated), `pull_request_drafts` (Gordon's record of a pull request it converted to a draft: `UPDATE` of `drafted_at` only, and `DELETE`), `agent_subtasks` and `subtask_wakes` (an agent's subtasks and its wake requests: "Agent subtasks"; a proposal's `state`, `subtask`, `decided_by`, `decided_at` and `failure`, a wake's `state`, `members`, `requests`, `results`, `updated_at`, `fired_at` and `tried_at` updated (a task's status write cancels its wake through a trigger, as the worker), never their parent, key or blockers, nothing deleted), and `UPDATE` of their mutable columns only (a request's outcome and `executed`, a run's state, rerun fields, built Task and observed Task (`task_exists`, `task_uid`, `phase`, `observed_at`), an action's queue columns, a task's Doing state (`entry`, `in_doing`, `updated_at`), a task row's fields (never `id`, `vikunja_id` or `created_at`), a notice record's comment and attempt (never its `key` or `target`); nothing on `decisions` and `run_completions`; `internal/store/grants.go` lists the exact columns); on `inbox` `SELECT`, `UPDATE` of its queue columns and `body`, and `INSERT` of its own synthetic deliveries (requeues, the GitHub reconciliations, its own start commands and agent commands: `source, delivery_key, request_key, kind, scope, headers, body`, never `body_digest`; and the agent commands its MCP server accepts; a row policy refuses any row but `source` `vikunja`, `github` or `command` with the `X-Gordon-Synthetic` header, or `command` with the `X-Gordon-Agent-Command` header and without the synthetic one, whose body's command is an agent command: never the owner's `approve-subtasks` or `reject-subtasks`, nor Gordon's own `wake`); `SELECT, INSERT, DELETE` on `run_streams`, `run_attempts` and `run_events` (the run events: "Run events") with `UPDATE` of a stream's position, state, counts and lease and of an attempt's `body` only (never a stream's `task_uid`, `run_name`, `vikunja_id` or `created_at`, nor an event); `SELECT, INSERT, DELETE` on `agent_sessions` with `UPDATE` of a session's file (`session_id`, `body`, `bytes`, `sha256`, `updated_at`) only (never its `task_uid`, `vikunja_id`, `run_name` or `created_at`; "Agent session store"); `SELECT, INSERT` on `run_deliveries` (the messages delivered into a live run, never updated or deleted; "Messages into a live run"); `DELETE` on `task_relations` (a relation removed in Vikunja) and `post_merge_steps` (declared steps a new declaration replaces), besides the `run_streams`, `run_attempts`, `run_events`, `agent_sessions` and `pull_request_drafts` deletes above, and on no other table; no DDL; a role distinct from the receiver's (`migrate` refuses one role for both) | worker URL, Vikunja read and write tokens, the GitHub App's keys, the ntfy token, the MCP signing key | `get`, `list`, `create` and `delete` (drag-cancel, superseded reviews) on `kelos.dev` `tasks` in `kelos-agents`; once a project has an `ask_session` (see "Ask lane"), also `get` and `patch` on `kelos.dev` `sessions` and `get` and `create` on `pods/exec` there; with `GORDON_RUN_EVENTS=on` (see "Run events"), also `get` on `batch` `jobs`, `get` and `list` on `pods` and `get` on `pods/log` there; nothing else (no Secrets, no other pod access) |
 | `gordon web` | Deployment behind the owner's ingress and its forward auth (the API answers only the owner the forward auth names; see "Web API"), and, with `GORDON_API_LISTEN_ADDR`, a second route without forward auth to its token listener alone (see "API tokens") | web (only with `GORDON_DATABASE_URL_FILE`): `SELECT` on `schema_migrations` and `schema_migrations_v2`, `tasks`, `task_relations`, `task_pull_requests`, `pull_request_files`, `transcript_entries`, `project_settings` (a new task's defaults, the slots and the settings page), `agent_subtasks` and `subtask_wakes` (the parent page's proposals and wake), `run_streams`, `run_attempts`, `run_events`, `task_attachments` and `task_attachment_chunks`, and `SELECT` of `name`, `family`, `project`, `identity`, `state`, `phase`, `generation`, `created_at` and `updated_at` on `runs`, and of `credential`, `phase`, `completed_at` and `results` on `run_completions` (the accounts' limits: `accountLimits`; never which run or task a completion was); `INSERT` of `source`, `delivery_key`, `request_key`, `kind`, `scope`, `headers` and `body` on `inbox` and `SELECT` of its `id`, `delivery_key`, `state` and `last_error` (how far a command it stored got: `commandOutcome`, `createTaskOutcome`; never its body or headers) of its own command rows only (a row policy hides every webhook, synthetic and agent row from it), a row policy admitting only the web app's commands, the owner's commands and `create-task`, never an agent's (see "Web API"); `UPDATE` of a project's defaults and `updated_by` on `project_settings` (the receiver's columns: the settings page; never `project` or `created_at`, no insert or delete); `SELECT` on `api_tokens`, `INSERT` of its `owner`, `name`, `token_hash` and `expires_at` and `UPDATE` of its `last_used_at` and `revoked_at` (no delete; no other role may touch the table); nothing else (no stored body, no other write); a role distinct from the receiver's and the worker's | its database URL, when the API is on | none (`automountServiceAccountToken: false`) |
 
 `gordon migrate` grants the receiver, worker and web roles (`GORDON_RECEIVER_ROLE`,
@@ -148,7 +148,7 @@ settings`, `config.RemovedReceiverVars`).
 | `GORDON_READINESS_RECONCILE_INTERVAL` | required, > 0 | pace of the readiness backstop: every open readiness candidate (an allowed author's non-draft PR from a `kelos/vikunja-<id>` branch of the repository) of each configured repository is queued as a synthetic `pull_request` (action `gordon-readiness`), once per head and interval. It replaced the legacy cron scan and the event waiter's polling: `1m` keeps their latency |
 | `GORDON_NTFY_URL`, `GORDON_NTFY_TOPIC`, `GORDON_NTFY_TOKEN_FILE` | empty | the private ntfy publisher of a ready head (`prReadiness.notify`): an HTTPS base URL (refused otherwise), the topic and its bearer token; required while `policy.readiness.notify` is on |
 | `GORDON_MCP_KEY_FILE` | empty (no tokens) | the agent MCP server's signing key (at least 32 bytes; see "Agent MCP server"): each run of a task gets its task's token as the `mcp_token` template variable. Read once at start: a rotated key applies on the next rollout and revokes every token minted before |
-| `GORDON_MCP_LISTEN_ADDR` | empty (off) | the agent listener: the MCP server (`POST /v2/mcp`) and the session store (`/v2/sessions/`), for example `:8082`; needs `GORDON_MCP_KEY_FILE` |
+| `GORDON_MCP_LISTEN_ADDR` | empty (off) | the agent listener: the MCP server (`POST /v2/mcp`), the session store (`/v2/sessions/`) and, with a dispatch configuration, the live runs' messages (`/v2/runs/`), for example `:8082`; needs `GORDON_MCP_KEY_FILE` |
 | `GORDON_SESSION_RETENTION` | `720h` | how long a stored agent session file is kept after its last upload ("Agent session store"); positive |
 
 Removed settings: `GORDON_SHADOW`, `GORDON_SHADOW_WINDOW`,
@@ -547,7 +547,9 @@ at start (`ignoring removed routing fields`).
   submission pending, running or ambiguous; a dead-lettered one holds
   nothing). A second message on a task, a follow-up during a `do` run
   included, is thus queued and starts as the next turn once the run
-  before it ends, in the order the messages came; until then the owner
+  before it ends, in the order the messages came, unless the run
+  answering the task takes it while it runs ("Messages into a live
+  run"); until then the owner
   takes a queued follow-up back with `retract` ("Task commands"). Its prompt is rendered
   when it is decided, so the turn before it reaches it through the
   resumed session, not through the prompt's transcript. Commands never
@@ -1068,6 +1070,7 @@ behaviour.
   `gordon_mcp_tool_calls_total{tool,result}` (a tool name or `other`; `ok`, `invalid`, `refused`, `not_found`, `unavailable`),
   `gordon_run_stream_follows_total{result}` (`ended`, `error`, `lease_lost`, `stopped`), `gordon_run_streams_pruned_total`,
   `gordon_agent_session_requests_total{op,result}` (`put`, `get`, `latest`; `ok`, `invalid`, `refused`, `not_found`, `unavailable`), `gordon_agent_sessions_pruned_total`,
+  `gordon_agent_message_requests_total{result}` (`ok`, `invalid`, `refused`, `not_found`, `unavailable`),
   plus the Go and process collectors. `gordon_action_attempts_total`'s
   `kind` includes `assign`, `sync-label`, `cancel-run`, `retract-run`, `supersede-reviews`, `notify`, `merge-pull-request`, `create-push-task` and `create-major-task`.
 
@@ -2261,6 +2264,67 @@ file in memory), or with one already in flight for the token's task; 500 a datab
 two minutes, body and answer included. Nothing logs a file's content.
 The reconciliation deletes a session `GORDON_SESSION_RETENTION` after
 its last upload.
+
+## Messages into a live run
+
+A follow-up queued behind the run answering its task ("One responder per
+task") can be delivered into that run while it runs, instead of starting
+as the next turn once it ends. Gordon does not push it: the run's pod
+asks, on the agent listener, with its task token, and Gordon hands it the
+messages it can take. Without a dispatch configuration (no Kelos) the
+route is not served.
+
+`POST /v2/runs/{name}/{inbox}/messages?after=<id>`: `name` and `inbox`
+are the asking run's Kelos Task name and generation, as its pod reads
+them from its `kelos.dev/task` and `gordon.spe.quebec/inbox` labels
+(`GORDON_RUN_NAME` and `GORDON_RUN_INBOX`); `after` (default 0) is the
+last delivery id the run already read. Gordon first delivers into the
+run, then answers every message delivered into that generation after
+`after`, oldest first, at most 32:
+`{"messages":[{"id","run","source","ref","body","delivered_at"}]}`
+(`run` the follow-up run that no longer starts; `body` the owner's
+message as the transcript holds it, Vikunja's HTML for `source`
+`vikunja`, Markdown for `gordon` and `github`; `ref` its URL, or "" for a
+Gordon message). Asking again with the same `after` answers the same
+messages, so a pod that lost an answer loses no message; it should
+remember the highest id it handed to its agent.
+
+What is delivered: the task's follow-ups queued behind the asking run, in
+the order they would have run, while each is an owner's message (a
+Vikunja comment's or a `do`'s follow-up, its owner's message in the
+transcript) whose run would have run like the asking one: the same
+variant, agent, model, effort, image, credential, execution profile,
+ServiceAccount, Workspace, permissions and capabilities (only the mode
+and the configuration version may differ). The first queued run that is
+not one (a wake, a held implementation run, a follow-up in another mode's
+profile, read-only or not, or for another agent) stops the delivery, so
+no message is answered before one queued earlier; a run whose submission
+dead-lettered is passed over, as it holds nothing back. Each delivery is
+decided under the admission lock, from a fresh read, only while Kelos
+still runs the asking run's Task (unfinished) and has no Task of the
+follow-up's run; the follow-up's run is then finished and its
+submission cancelled (it never starts, as a retracted one), the message
+recorded as delivered into the asking run (`run_deliveries`), and the
+task's transcript gets a `run_event` entry, detail `delivered`, ref the
+follow-up's run, body the asking run's name (after the run's `stopped`
+event). A run asking with nothing to take takes no lock.
+
+Only a run answering a task asks (implementation, discuss, follow-ups,
+wakes): its Task must be created (`active`) and the generation its
+current one. Refusals are plain text: 400 a `name` that is not a Task
+name of at most 63 characters, an `inbox` that is not a positive integer,
+an `after` that is not a non-negative integer; 401 without a valid token
+(`WWW-Authenticate: Bearer`); 403 with an `Origin` header; 404 when the
+token's task has no such live run; 405 another method; 503 with eight
+message requests in flight, or one already in flight for the token's
+task; 500 a database or Kelos failure. A request may take up to 20
+seconds, the admission lock's wait included.
+
+The agent side is the runner image's: something in the pod (for Claude
+Code, a hook between tool calls) asks and hands the messages to the
+agent. A message delivered to a run that then ends without reading it is
+not queued again: the owner sees it delivered in the thread and sends it
+again.
 
 ## Ask lane
 

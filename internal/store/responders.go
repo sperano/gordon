@@ -6,7 +6,6 @@ import (
 
 	"github.com/jackc/pgx/v5"
 	"github.com/sperano/gordon/internal/route"
-	"github.com/sperano/gordon/internal/run"
 )
 
 // Responder is a run that answers a Vikunja task (run.TaskFamilies): one
@@ -66,10 +65,6 @@ func lockTaskRow(ctx context.Context, tx pgx.Tx, task int64) error {
 }
 
 func taskResponders(ctx context.Context, q querier, task int64, except string) ([]Responder, error) {
-	families := make([]string, len(run.TaskFamilies))
-	for i, f := range run.TaskFamilies {
-		families[i] = string(f)
-	}
 	rows, err := q.Query(ctx, `SELECT r.name, r.inbox_id, r.state = '`+runFinished+`',
 			r.state = '`+runSubmitting+`' AND EXISTS (
 				SELECT 1 FROM actions a WHERE a.inbox_id = r.inbox_id AND a.key = $4 || r.name
@@ -77,7 +72,7 @@ func taskResponders(ctx context.Context, q querier, task int64, except string) (
 		FROM runs r
 		WHERE r.identity->>'task_id' = $1 AND r.family = ANY($2) AND r.name <> $3
 			AND (r.state <> '`+runFinished+`' OR r.task_exists)
-		ORDER BY r.inbox_id, r.name`, strconv.FormatInt(task, 10), families, except, submitKeyPrefix())
+		ORDER BY r.inbox_id, r.name`, strconv.FormatInt(task, 10), taskFamilies(), except, submitKeyPrefix())
 	if err != nil {
 		return nil, err
 	}

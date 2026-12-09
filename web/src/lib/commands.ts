@@ -214,7 +214,9 @@ const RUN_PROGRESS: Record<string, Pick<Progress, 'label' | 'tone'>> = {
 	started: { label: 'do → run started', tone: 'running' },
 	succeeded: { label: 'do · run finished', tone: 'success' },
 	failed: { label: 'do · run failed', tone: 'danger' },
-	stopped: { label: 'do · taken back or stopped', tone: 'neutral' }
+	stopped: { label: 'do · taken back or stopped', tone: 'neutral' },
+	// Taken by the run answering the task while it ran (its queued run stopped first).
+	delivered: { label: 'do → delivered to the running agent', tone: 'running' }
 };
 
 /**
