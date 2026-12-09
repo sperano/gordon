@@ -262,7 +262,10 @@ func TestConcurrentReadsOfAStaleAccountShareOneProbe(t *testing.T) {
 	go func() { reads <- p.Read(context.Background(), "claude-oauth", RunnerClaude) }()
 	<-f.entered
 	go func() { reads <- p.Read(context.Background(), "claude-oauth", RunnerClaude) }()
-	for p.waiters("claude-oauth") != 2 {
+	for spins := 0; p.waiters("claude-oauth") != 2; spins++ {
+		if spins == maxJoinSpins {
+			t.Fatalf("second Read did not join the probe under way: %d waiters, want 2", p.waiters("claude-oauth"))
+		}
 		runtime.Gosched()
 	}
 	close(f.release)
@@ -275,6 +278,10 @@ func TestConcurrentReadsOfAStaleAccountShareOneProbe(t *testing.T) {
 		t.Fatalf("%d requests, want 1", n)
 	}
 }
+
+// maxJoinSpins bounds the yields a test spends waiting for a read to join
+// a probe, so a read that never joins fails the test instead of hanging it.
+const maxJoinSpins = 1_000_000
 
 // waiters is the number of reads on credential's probe under way, 0 for
 // none.
