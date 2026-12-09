@@ -16,8 +16,8 @@ const reviewKeyOf = "github/sperano/gordon/r/77"
 // inline comment posted in it (recorded before the verdict, as GitHub may
 // deliver it), read with the check the verdict line names; an inline
 // comment whose review is unrecorded, or recorded as no verdict, a review
-// naming no check and a plain comment read with none. Every read the web
-// app and the prompts use carries it.
+// naming no check and a plain comment read with none, through
+// TaskTranscript, RecentTranscript and EntriesByKey.
 func TestTranscriptReadsNameTheReviewer(t *testing.T) {
 	s, _ := storetest.Open(t)
 	if _, err := s.SyncTasks(ctx, []store.TaskRow{taskRow(transcriptTask, store.StatusReview)}, nil); err != nil {
