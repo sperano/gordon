@@ -1,0 +1,56 @@
+import { act, render, screen, within } from '@testing-library/svelte';
+import { describe, expect, it, vi } from 'vitest';
+import SidebarProjects from './SidebarProjects.svelte';
+
+async function settle() {
+	await act(() => new Promise((r) => setTimeout(r, 0)));
+}
+
+function section() {
+	return screen.getByRole('region', { name: 'Projects' });
+}
+
+describe('SidebarProjects', () => {
+	it("links every project to its board and marks the current one's", async () => {
+		const load = vi.fn(async () => ['gordon', 'a b', 'wiki']);
+		render(SidebarProjects, { load, current: 'a b' });
+		await settle();
+		const links = within(section()).getAllByRole('link');
+		expect(links.map((a) => [a.textContent, a.getAttribute('href'), a.getAttribute('aria-current')])).toEqual([
+			['gordon', '/board/gordon', null],
+			['a b', '/board/a%20b', 'page'],
+			['wiki', '/board/wiki', null]
+		]);
+		expect(load).toHaveBeenCalledTimes(1);
+	});
+
+	it('marks no project current off a project board', async () => {
+		render(SidebarProjects, { load: async () => ['gordon'], current: null });
+		await settle();
+		expect(within(section()).getByRole('link', { name: 'gordon' }).getAttribute('aria-current')).toBeNull();
+	});
+
+	it('says when no project has tasks', async () => {
+		render(SidebarProjects, { load: async () => [], current: null });
+		await settle();
+		expect(within(section()).queryAllByRole('link')).toEqual([]);
+		expect(section().textContent).toContain('No project has tasks yet.');
+	});
+
+	it('says when the projects could not be read', async () => {
+		render(SidebarProjects, {
+			load: async () => {
+				throw new Error('database unavailable');
+			},
+			current: null
+		});
+		await settle();
+		expect(within(section()).queryAllByRole('link')).toEqual([]);
+		expect(section().textContent).toContain('Projects not read.');
+	});
+
+	it('shows only its heading while the read is under way', () => {
+		render(SidebarProjects, { load: () => new Promise<string[]>(() => {}), current: null });
+		expect(section().textContent?.trim()).toBe('Projects');
+	});
+});

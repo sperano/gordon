@@ -10,6 +10,7 @@ import { page, settings } from './lib/settings.fixture';
 
 const EMPTY = { waitingOnYou: [], review: [], accounts: [] };
 const loadLimits = async () => [];
+const loadProjects = async () => [];
 
 interface Body {
 	query: string;
@@ -51,6 +52,7 @@ function mount(pathname: string, fetchFn: Fetch) {
 	const load = vi.fn(async () => EMPTY);
 	render(App, {
 		loadLimits,
+		loadProjects,
 		pathname,
 		load,
 		now: () => Date.parse('2026-12-07T13:00:00Z'),
