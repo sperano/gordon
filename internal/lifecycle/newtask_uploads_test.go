@@ -5,6 +5,7 @@ import (
 	"errors"
 	"fmt"
 	"reflect"
+	"strconv"
 	"strings"
 	"testing"
 
@@ -18,8 +19,8 @@ import (
 type fakeUploadStore struct {
 	uploads map[int64]string
 	copied  []store.UploadAttachment
-	// failCopy fails every copy.
-	failCopy error
+	// failCopy fails every copy, failRead every read.
+	failCopy, failRead error
 }
 
 func newUploadStore() *fakeUploadStore {
@@ -27,6 +28,9 @@ func newUploadStore() *fakeUploadStore {
 }
 
 func (s *fakeUploadStore) UploadContent(_ context.Context, id int64) (store.Upload, []byte, error) {
+	if s.failRead != nil {
+		return store.Upload{}, nil, s.failRead
+	}
 	name, ok := s.uploads[id]
 	if !ok {
 		return store.Upload{}, nil, fmt.Errorf("upload %d: %w", id, store.ErrNoUpload)
@@ -157,27 +161,35 @@ func TestCreateTaskRecoversALostAttachment(t *testing.T) {
 
 // TestCreateTaskUploadFailures: an upload Vikunja refuses, one gone from
 // the store and a missing store are permanent and queue nothing, but
-// leave the created task stamped; a copy that fails is retried.
+// leave the created task stamped and recorded in its parent's thread; a
+// copy that fails is retried with the row stamped and the branch not
+// recorded yet; a read that fails is retried with neither.
 func TestCreateTaskUploadFailures(t *testing.T) {
 	cases := map[string]struct {
 		edit      func(*fakeVikunja, *Executor, *fakeUploadStore)
 		permanent bool
 		want      string
+		// stamped and branched: the row is stamped, the branch recorded.
+		stamped, branched bool
 	}{
 		"refused by Vikunja": {func(f *fakeVikunja, _ *Executor, _ *fakeUploadStore) { f.attachError = "file too large" },
-			true, "vikunja attached 0 files of 9-image.png to task 1001: file too large"},
+			true, "vikunja attached 0 files of 9-image.png to task 1001: file too large", true, true},
 		"refused without a reason": {func(f *fakeVikunja, _ *Executor, _ *fakeUploadStore) { f.attachNothing = true },
-			true, "vikunja attached 0 files of 9-image.png to task 1001: no reason given"},
+			true, "vikunja attached 0 files of 9-image.png to task 1001: no reason given", true, true},
 		"upload gone": {func(_ *fakeVikunja, _ *Executor, u *fakeUploadStore) { delete(u.uploads, 9) },
-			true, "upload 9: no such upload"},
+			true, "upload 9: no such upload", true, true},
 		"no upload store": {func(_ *fakeVikunja, ex *Executor, _ *fakeUploadStore) { ex.Uploads = nil },
-			true, errNoUploads.Error()},
+			true, errNoUploads.Error(), true, true},
 		"copy fails": {func(_ *fakeVikunja, _ *Executor, u *fakeUploadStore) { u.failCopy = errors.New("db down") },
-			false, "storing upload 9: db down"},
+			false, "storing upload 9: db down", true, false},
+		"read fails": {func(_ *fakeVikunja, _ *Executor, u *fakeUploadStore) { u.failRead = errors.New("db down") },
+			false, "reading upload 9: db down", false, false},
 	}
 	for name, c := range cases {
 		t.Run(name, func(t *testing.T) {
 			f, ex, uploads, starts, spec := uploadWorld(t)
+			branches := &fakeBranches{}
+			ex.Branches, spec.Branch = branches, 40
 			c.edit(f, ex, uploads)
 			err := ex.Execute(ctx, specAction(t, spec))
 			if err == nil || worker.IsPermanent(err) != c.permanent || !strings.HasSuffix(err.Error(), c.want) {
@@ -186,11 +198,39 @@ func TestCreateTaskUploadFailures(t *testing.T) {
 			if len(starts.queued) != 0 {
 				t.Fatalf("queued %+v, want nothing", starts.queued)
 			}
-			stamped := ex.NewTasks.(*newTaskRows).stamped
-			if len(stamped) != 1 || stamped[0].VikunjaID != createdTask(t, f).ID {
-				t.Fatalf("stamped %+v, want the created task once", stamped)
-			}
+			task := createdTask(t, f)
+			assertStamped(t, ex.NewTasks.(*newTaskRows).stamped, task.ID, c.stamped)
+			assertBranched(t, branches.recorded, task.ID, c.branched)
 		})
+	}
+}
+
+// assertStamped checks that stamped is the row of task id once when
+// want, and empty otherwise.
+func assertStamped(t *testing.T, stamped []store.TaskRow, id int64, want bool) {
+	t.Helper()
+	if !want {
+		if len(stamped) != 0 {
+			t.Fatalf("stamped %+v, want nothing", stamped)
+		}
+		return
+	}
+	if len(stamped) != 1 || stamped[0].VikunjaID != id {
+		t.Fatalf("stamped %+v, want task %d once", stamped, id)
+	}
+}
+
+// assertBranched checks that recorded is the branch of task id in the
+// thread of its parent, task 40, when want, and empty otherwise.
+func assertBranched(t *testing.T, recorded []store.TranscriptEntry, id int64, want bool) {
+	t.Helper()
+	var wantRecorded []store.TranscriptEntry
+	if want {
+		wantRecorded = []store.TranscriptEntry{{TaskID: 40, Key: branchCmdKey + "/created", Source: store.SourceGordon,
+			Kind: store.KindSubtaskEvent, Detail: "branched", Ref: "task/" + strconv.FormatInt(id+1000, 10), Body: "Fix the parser"}}
+	}
+	if !reflect.DeepEqual(recorded, wantRecorded) {
+		t.Fatalf("recorded %+v, want %+v", recorded, wantRecorded)
 	}
 }
 
