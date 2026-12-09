@@ -10,9 +10,11 @@
 		newKey?: () => string;
 		storage?: Pick<Storage, 'getItem' | 'setItem'> | undefined;
 		onclose: () => void;
+		/** A task was stored for creation in project. */
+		oncreated?: (project: string) => void;
 	}
 
-	let { api, project = null, newKey, storage, onclose }: Props = $props();
+	let { api, project = null, newKey, storage, onclose, oncreated }: Props = $props();
 
 	const uid = $props.id();
 	let view = $state<'line' | 'form'>('line');
@@ -53,7 +55,7 @@
 		<h2 id={`${uid}-title`}>New task</h2>
 		<button type="button" class="close" aria-label="Close" onclick={onclose}>×</button>
 	</header>
-	<NewTaskPanel {api} start="line" {project} {newKey} {storage} onview={(v) => (view = v)} />
+	<NewTaskPanel {api} start="line" {project} {newKey} {storage} onview={(v) => (view = v)} {oncreated} />
 </div>
 
 <style>

@@ -89,6 +89,8 @@
 	const projects = $derived(newProjectApi(fetchFn));
 	const relations = $derived(relationsApi(fetchFn));
 	let adding = $state(false);
+	/** The board on screen, told of each task stored so it reads until the task shows. */
+	let boardPage = $state<{ created: (project: string) => void } | undefined>();
 
 	function keydown(e: KeyboardEvent) {
 		if (!adding && route.page !== 'new' && isShortcut(e, NEW_TASK_KEY)) {
@@ -170,6 +172,7 @@
 				/>
 			{:else if route.page === 'board'}
 				<BoardPage
+					bind:this={boardPage}
 					project={route.project}
 					load={(project) => loadBoard(fetchFn, project)}
 					send={(command, id, key) => sendCommand(fetchFn, command, id, key)}
@@ -201,6 +204,7 @@
 		project={route.page === 'board' ? route.project : null}
 		{newKey}
 		onclose={() => (adding = false)}
+		oncreated={(p) => boardPage?.created(p)}
 	/>
 {/if}
 

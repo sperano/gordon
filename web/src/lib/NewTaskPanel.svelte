@@ -24,9 +24,11 @@
 		storage?: Pick<Storage, 'getItem' | 'setItem'> | undefined;
 		/** The view changed (the line gave way to the form). */
 		onview?: (view: 'line' | 'form') => void;
+		/** A task was stored for creation in project. */
+		oncreated?: (project: string) => void;
 	}
 
-	let { api, start, project = null, newKey = () => crypto.randomUUID(), storage = localStore(), onview }: Props = $props();
+	let { api, start, project = null, newKey = () => crypto.randomUUID(), storage = localStore(), onview, oncreated }: Props = $props();
 
 	let options = $state<NewTaskProject[] | undefined>();
 	let error = $state<string | undefined>();
@@ -57,6 +59,11 @@
 		onview?.('form');
 	}
 
+	function stored(to: string) {
+		storeProject(storage, to);
+		oncreated?.(to);
+	}
+
 	onMount(() => void read());
 </script>
 
@@ -76,7 +83,7 @@
 		outcome={api.outcome}
 		{newKey}
 		onform={openForm}
-		oncreated={(p) => storeProject(storage, p)}
+		oncreated={stored}
 	/>
 {:else}
 	<NewTaskForm
@@ -88,7 +95,7 @@
 		loadTasks={api.tasks}
 		loadTask={api.task}
 		{newKey}
-		oncreated={(p) => storeProject(storage, p)}
+		oncreated={stored}
 	/>
 {/if}
 
