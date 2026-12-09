@@ -242,13 +242,12 @@ func (s *Store) LastMessages(ctx context.Context, ids []int64) ([]TaskMessage, e
 	for i, k := range MessageKinds {
 		kinds[i] = string(k)
 	}
-	rows, err := s.pool.Query(ctx, `SELECT t.id, e.id, e.at, e.source, e.kind, e.author, e.detail, e.ref, e.body,
-			coalesce(e.key, '')
+	rows, err := s.pool.Query(ctx, `SELECT t.id, `+transcriptColumns+`
 		FROM tasks t CROSS JOIN LATERAL (
 			SELECT * FROM transcript_entries e
 			WHERE e.vikunja_id = t.vikunja_id AND e.kind = ANY($2)
 			ORDER BY `+transcriptOrderDesc("e.")+` LIMIT 1
-		) e
+		) e `+reviewJoin+`
 		WHERE t.id = ANY($1)
 		ORDER BY t.id`, ids, kinds)
 	if err != nil {
@@ -256,10 +255,11 @@ func (s *Store) LastMessages(ctx context.Context, ids []int64) ([]TaskMessage, e
 	}
 	return pgx.CollectRows(rows, func(r pgx.CollectableRow) (TaskMessage, error) {
 		var m TaskMessage
-		var source, kind string
+		var source, kind, review string
 		err := r.Scan(&m.Task, &m.Entry.ID, &m.Entry.At, &source, &kind, &m.Entry.Author, &m.Entry.Detail,
-			&m.Entry.Ref, &m.Entry.Body, &m.Entry.Key)
+			&m.Entry.Ref, &m.Entry.Body, &m.Entry.Key, &review)
 		m.Entry.Source, m.Entry.Kind = TranscriptSource(source), TranscriptKind(kind)
+		m.Entry.Reviewer = Reviewer(review)
 		return m, err
 	})
 }

@@ -5,7 +5,7 @@
 	import StatusBadge from './StatusBadge.svelte';
 	import { age } from './inbox';
 	import { excerpt, scheduleLabel, type ScheduleState } from './parent';
-	import { threadHref, type Entry, type TaskSummary } from './thread';
+	import { entryAuthor, threadHref, type Entry, type TaskSummary } from './thread';
 
 	interface Props {
 		task: TaskSummary;
@@ -36,7 +36,7 @@
 	{#if message}
 		<p class="message">
 			<span class="who">
-				{message.author || message.source} ·
+				{entryAuthor(message)} ·
 				<time datetime={message.at} title={formatTime(message.at)}>{age(message.at, now)}</time>
 			</span>
 			<span class="text">{excerpt(message)}</span>

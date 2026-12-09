@@ -24,8 +24,8 @@ func (s *Store) EntryTask(ctx context.Context, id int64) (int64, error) {
 // EntriesByKey reads the transcript entries recorded under keys, in
 // recording order: what became of the commands the keys name.
 func (s *Store) EntriesByKey(ctx context.Context, keys []string) ([]TranscriptRecord, error) {
-	rows, err := s.pool.Query(ctx, `SELECT id, at, source, kind, author, detail, ref, body, coalesce(key, '')
-		FROM transcript_entries WHERE key = ANY($1) ORDER BY id`, keys)
+	rows, err := s.pool.Query(ctx, `SELECT `+transcriptColumns+`
+		FROM transcript_entries e `+reviewJoin+` WHERE e.key = ANY($1) ORDER BY e.id`, keys)
 	if err != nil {
 		return nil, err
 	}

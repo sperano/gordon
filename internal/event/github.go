@@ -231,8 +231,15 @@ func request(ev *Event, raw githubBody) error {
 	if gh.CommentID <= 0 || gh.PullRequest.Number <= 0 {
 		return fmt.Errorf("%w: %s without a comment, review or issue id", ErrMalformed, ev.Kind)
 	}
-	ev.RequestKey = fmt.Sprintf("github/%s/%c/%d", gh.Repository, gh.CommentKind, gh.CommentID)
+	ev.RequestKey = CommentRequestKey(gh.Repository, gh.CommentKind, gh.CommentID)
 	return nil
+}
+
+// CommentRequestKey is the request key of a comment or review of kind
+// (CommentKindIssue, CommentKindInline, CommentKindReview) id on a pull
+// request or issue of repository.
+func CommentRequestKey(repository string, kind byte, id int64) string {
+	return fmt.Sprintf("github/%s/%c/%d", repository, kind, id)
 }
 
 // commitSHA is a full commit id: SHA-1 or SHA-256, lowercase hex.

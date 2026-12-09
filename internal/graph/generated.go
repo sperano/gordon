@@ -433,15 +433,16 @@ type ComplexityRoot struct {
 	}
 
 	TranscriptEntry struct {
-		At     func(childComplexity int) int
-		Author func(childComplexity int) int
-		Body   func(childComplexity int) int
-		Detail func(childComplexity int) int
-		ID     func(childComplexity int) int
-		Key    func(childComplexity int) int
-		Kind   func(childComplexity int) int
-		Ref    func(childComplexity int) int
-		Source func(childComplexity int) int
+		At       func(childComplexity int) int
+		Author   func(childComplexity int) int
+		Body     func(childComplexity int) int
+		Detail   func(childComplexity int) int
+		ID       func(childComplexity int) int
+		Key      func(childComplexity int) int
+		Kind     func(childComplexity int) int
+		Ref      func(childComplexity int) int
+		Reviewer func(childComplexity int) int
+		Source   func(childComplexity int) int
 	}
 
 	TranscriptPage struct {
@@ -2314,6 +2315,12 @@ func (e *executableSchema) Complexity(ctx context.Context, typeName, field strin
 		}
 
 		return e.ComplexityRoot.TranscriptEntry.Ref(childComplexity), true
+	case "TranscriptEntry.reviewer":
+		if e.ComplexityRoot.TranscriptEntry.Reviewer == nil {
+			break
+		}
+
+		return e.ComplexityRoot.TranscriptEntry.Reviewer(childComplexity), true
 	case "TranscriptEntry.source":
 		if e.ComplexityRoot.TranscriptEntry.Source == nil {
 			break
@@ -3167,6 +3174,8 @@ func (ec *executionContext) childFields_TranscriptEntry(ctx context.Context, fie
 		return ec.fieldContext_TranscriptEntry_kind(ctx, field)
 	case "author":
 		return ec.fieldContext_TranscriptEntry_author(ctx, field)
+	case "reviewer":
+		return ec.fieldContext_TranscriptEntry_reviewer(ctx, field)
 	case "detail":
 		return ec.fieldContext_TranscriptEntry_detail(ctx, field)
 	case "ref":
@@ -11316,6 +11325,29 @@ func (ec *executionContext) fieldContext_TranscriptEntry_author(_ context.Contex
 	return graphql.NewScalarFieldContext("TranscriptEntry", field, false, false, "String")
 }
 
+func (ec *executionContext) _TranscriptEntry_reviewer(ctx context.Context, field graphql.CollectedField, obj *TranscriptEntry) (ret graphql.Marshaler) {
+	return graphql.ResolveField(
+		ctx,
+		ec.OperationContext,
+		field,
+		func(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
+			return ec.fieldContext_TranscriptEntry_reviewer(ctx, field)
+		},
+		func(ctx context.Context) (any, error) {
+			return obj.Reviewer, nil
+		},
+		nil,
+		func(ctx context.Context, selections ast.SelectionSet, v *string) graphql.Marshaler {
+			return ec.marshalOString2ᚖstring(ctx, selections, v)
+		},
+		true,
+		false,
+	)
+}
+func (ec *executionContext) fieldContext_TranscriptEntry_reviewer(_ context.Context, field graphql.CollectedField) (fc *graphql.FieldContext, err error) {
+	return graphql.NewScalarFieldContext("TranscriptEntry", field, false, false, "String")
+}
+
 func (ec *executionContext) _TranscriptEntry_detail(ctx context.Context, field graphql.CollectedField, obj *TranscriptEntry) (ret graphql.Marshaler) {
 	return graphql.ResolveField(
 		ctx,
@@ -15535,6 +15567,11 @@ func (ec *executionContext) _TranscriptEntry(ctx context.Context, sel ast.Select
 		case "author":
 			out.Values[i] = ec._TranscriptEntry_author(ctx, field, obj)
 			if out.Values[i] == graphql.Null {
+				out.Invalids++
+			}
+		case "reviewer":
+			out.Values[i] = ec._TranscriptEntry_reviewer(ctx, field, obj)
+			if out.Values[i] == graphql.RequiredNull {
 				out.Invalids++
 			}
 		case "detail":

@@ -7,7 +7,7 @@
 	import EntryBody from './EntryBody.svelte';
 	import { MESSAGE_KINDS, refTask, type Branch } from './branch';
 	import type { Progress } from './commands';
-	import { threadHref, type Entry } from './thread';
+	import { entryAuthor, threadHref, type Entry } from './thread';
 
 	interface Props {
 		entry: Entry;
@@ -41,7 +41,7 @@
 
 	const message = $derived(MESSAGE_KINDS.has(entry.kind));
 	const label = $derived(KIND_LABELS[entry.kind] ?? entry.kind);
-	const who = $derived(entry.author || entry.source);
+	const who = $derived(entryAuthor(entry));
 	const link = $derived(/^https:\/\//.test(entry.ref) ? entry.ref : undefined);
 	/** The task an event names (a subtask branched from a message). */
 	const task = $derived(refTask(entry.ref));
