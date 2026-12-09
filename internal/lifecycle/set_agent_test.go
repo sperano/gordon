@@ -124,12 +124,21 @@ func TestSetAgentWithoutRow(t *testing.T) {
 	}
 }
 
-// TestSetAgentFailsPermanently: without the task rows, or for an agent
-// that is no user of the task's project, the action fails for good and
-// the task keeps its agent.
+// TestSetAgentFailsPermanently: on a target that is no task, without
+// the task rows, or for an agent that is no user of the task's project,
+// the action fails for good and the task keeps its agent.
 func TestSetAgentFailsPermanently(t *testing.T) {
 	f := setAgentFake(t)
 	ex := executor(f, nil)
+	project := action.New(action.SetAgent, action.VikunjaProject(3), "gpt-sol")
+	if applied, err := ex.Recover(ctx, project); !worker.IsPermanent(err) || applied {
+		t.Errorf("Recover on a project = %v, %v; want permanent, not applied", applied, err)
+	}
+	ex.TaskAgents = taskAgents{5: "claude-opus"}
+	if err := ex.Execute(ctx, project); !worker.IsPermanent(err) || len(f.writes) != 0 {
+		t.Errorf("Execute on a project: %v, writes %v; want permanent, none", err, f.writes)
+	}
+	ex.TaskAgents = nil
 	a := action.New(action.SetAgent, action.VikunjaTask(5), "gpt-sol")
 	if err := ex.Execute(ctx, a); !worker.IsPermanent(err) || len(f.writes) != 0 {
 		t.Errorf("no task rows: %v, writes %v; want permanent, none", err, f.writes)

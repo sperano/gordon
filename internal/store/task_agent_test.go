@@ -17,10 +17,17 @@ const setAgentTarget = "vikunja/task/12"
 // state, with last error lastError, and returns its key.
 func seedSetAgent(t *testing.T, dbURL, cmd, state, lastError string) string {
 	t.Helper()
+	return seedAction(t, dbURL, action.SetAgent, setAgentTarget, cmd, state, lastError)
+}
+
+// seedAction queues an action of kind on target keyed by cmd in state,
+// with last error lastError, and returns its key.
+func seedAction(t *testing.T, dbURL string, kind action.Kind, target, cmd, state, lastError string) string {
+	t.Helper()
 	var inbox int64
 	storetest.QueryRow(t, dbURL, `INSERT INTO inbox (source, delivery_key, kind, scope, headers, body)
 		VALUES ('vikunja', $1, 'task.comment.created', 'vikunja/project/3', '{}', '{}') RETURNING id`, []any{"seed/" + cmd}, &inbox)
-	a := action.New(action.SetAgent, action.Target(setAgentTarget), "gpt-sol")
+	a := action.New(kind, action.Target(target), "gpt-sol")
 	a.Key += ":" + cmd
 	storetest.Exec(t, dbURL, `INSERT INTO actions (inbox_id, key, kind, target, family, state, last_error)
 		VALUES ($1, $2, $3, $4, 'web-command', $5, $6)`, inbox, a.Key, string(a.Kind), string(a.Target), state, lastError)
@@ -131,6 +138,29 @@ func TestWithSetAgentSuperseded(t *testing.T) {
 			}
 			if superseded, _ := setAgent(t, s, "set-agent:"+setAgentTarget+":gpt-sol:unknown", 12, "x"); superseded {
 				t.Error("an action missing from the outbox is superseded, want not")
+			}
+		})
+	}
+}
+
+// TestWithSetAgentNotSupersededByOthers: a later pending set-agent of
+// another task, or a later pending action of another kind on this task,
+// does not supersede it.
+func TestWithSetAgentNotSupersededByOthers(t *testing.T) {
+	for _, tc := range []struct {
+		name   string
+		kind   action.Kind
+		target string
+	}{
+		{"other task", action.SetAgent, "vikunja/task/13"},
+		{"other kind", action.SetFixSuggestions, setAgentTarget},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			s, dbURL := storetest.Open(t)
+			key := seedSetAgent(t, dbURL, "c1", store.ActionRunning, "")
+			seedAction(t, dbURL, tc.kind, tc.target, "c2", store.ActionPending, "")
+			if superseded, swapped := setAgent(t, s, key, 12, "gpt-sol"); superseded || !swapped {
+				t.Errorf("superseded %v, swapped %v; want swapped", superseded, swapped)
 			}
 		})
 	}
