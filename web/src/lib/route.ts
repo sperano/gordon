@@ -13,6 +13,7 @@ export type Route =
 	| { page: 'new' }
 	| { page: 'settings'; project: string | null }
 	| { page: 'new-project' }
+	| { page: 'builds' }
 	| { page: 'not-found' };
 
 const TASK_PATH = /^\/tasks\/(\d+)\/?$/;
@@ -34,13 +35,17 @@ const SETTINGS_PATH = /^\/settings(?:\/([^/]+))?\/?$/;
  * /tasks/{id}/history, its cost at /tasks/{id}/cost, an old Vikunja link
  * at /vikunja/tasks/{id}, a board at /board and /board/{project}, the
  * new-task form at /new, a project's settings at /settings and
- * /settings/{project}, the new-project form at /projects/new. */
+ * /settings/{project}, the new-project form at /projects/new, fonderie's
+ * image builds at /builds. */
 export function routeOf(pathname: string): Route {
 	if (pathname === '/' || pathname === '/inbox' || pathname === '/inbox/') {
 		return { page: 'inbox' };
 	}
 	if (pathname === '/new' || pathname === '/new/') {
 		return { page: 'new' };
+	}
+	if (pathname === '/builds' || pathname === '/builds/') {
+		return { page: 'builds' };
 	}
 	const task = TASK_PATH.exec(pathname);
 	if (task) {

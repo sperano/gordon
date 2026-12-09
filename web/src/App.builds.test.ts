@@ -1,0 +1,73 @@
+import { act, fireEvent, render, screen } from '@testing-library/svelte';
+import { describe, expect, it, vi } from 'vitest';
+import App from './App.svelte';
+import type { Fetch } from './lib/api';
+import { CANCEL_BUILD_MUTATION, type BuildsStatus } from './lib/builds';
+import { build, builds, cancelResult, queue, snapshot } from './lib/builds.fixture';
+import type { BuildsStreamHandlers } from './lib/buildsstream';
+
+const EMPTY = { waitingOnYou: [], review: [], accounts: [] };
+const loadLimits = async () => [];
+const load = async () => EMPTY;
+const settle = () => act(() => new Promise((r) => setTimeout(r, 0)));
+
+describe('App builds', () => {
+	it.each<[BuildsStatus, boolean]>([
+		['OFF', false],
+		['CONNECTING', true],
+		['UP', true],
+		['DOWN', true]
+	])('with the builds %s shows their link: %s', async (status, shown) => {
+		render(App, { loadLimits, load, pathname: '/', now: () => 0, loadBuildsStatus: async () => status });
+		await settle();
+		const link = screen.queryByRole('link', { name: 'Builds' });
+		expect(link?.getAttribute('href')).toBe(shown ? '/builds' : undefined);
+	});
+
+	it('hides the link when the status cannot be read', async () => {
+		const loadBuildsStatus = vi.fn(async (): Promise<BuildsStatus> => {
+			throw new Error('database unavailable');
+		});
+		render(App, { loadLimits, load, pathname: '/', now: () => 0, loadBuildsStatus });
+		await settle();
+		expect(loadBuildsStatus).toHaveBeenCalledTimes(1);
+		expect(screen.queryByRole('link', { name: 'Builds' })).toBeNull();
+	});
+
+	it.each(['/builds', '/builds/'])('shows the builds page at %s and cancels through the web API', async (pathname) => {
+		let handlers: BuildsStreamHandlers | undefined;
+		const subscribeBuilds = vi.fn((h: BuildsStreamHandlers) => {
+			handlers = h;
+			return () => {};
+		});
+		const bodies: { query: string; variables: Record<string, unknown> }[] = [];
+		const fetchFn: Fetch = async (_input, init) => {
+			bodies.push(JSON.parse(init.body as string));
+			return new Response(JSON.stringify({ data: { cancelBuild: cancelResult() } }), { status: 200 });
+		};
+		const inbox = vi.fn(load);
+		render(App, {
+			loadLimits,
+			load: inbox,
+			pathname,
+			now: () => Date.parse('2026-12-09T12:00:00Z'),
+			fetchFn,
+			subscribeBuilds,
+			loadBuildsStatus: async () => 'UP'
+		});
+		await settle();
+		expect(screen.getByRole('heading', { level: 1 }).textContent).toBe('Builds');
+		expect(screen.getByRole('link', { name: 'Builds' }).getAttribute('aria-current')).toBe('page');
+		expect(subscribeBuilds).toHaveBeenCalledTimes(1);
+		expect(inbox).not.toHaveBeenCalled();
+		await act(() => {
+			handlers!.onconnection({ state: 'open' });
+			handlers!.onbuilds(builds({ snapshot: snapshot({ queues: [queue({ running: build({ id: 'b-9' }) })] }) }));
+		});
+		await fireEvent.click(screen.getByRole('button', { name: 'Cancel build b-9' }));
+		await fireEvent.click(screen.getByRole('button', { name: 'Confirm' }));
+		await settle();
+		expect(bodies).toEqual([{ query: CANCEL_BUILD_MUTATION, variables: { id: 'b-9' } }]);
+		expect(screen.getByText('Build b-9 cancelled.')).toBeTruthy();
+	});
+});

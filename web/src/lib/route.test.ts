@@ -71,6 +71,10 @@ describe('routeOf', () => {
 		expect(routeOf(path)).toEqual({ page: 'settings', project });
 	});
 
+	it.each(['/builds', '/builds/'])('shows the builds at %s', (path) => {
+		expect(routeOf(path)).toEqual({ page: 'builds' });
+	});
+
 	it.each(['/projects/new', '/projects/new/'])('shows the new-project form at %s', (path) => {
 		expect(routeOf(path)).toEqual({ page: 'new-project' });
 	});
@@ -82,7 +86,7 @@ describe('routeOf', () => {
 		}
 	);
 
-	it.each(['/tasks/', '/tasks/abc', '/tasks/1/x', '/tasks/abc/graph', '/tasks/1/graph/x', '/tasks/abc/history', '/tasks/1/history/x', '/tasks/abc/cost', '/tasks/1/costs', '/board/a/b', '/board/%E0', '/boards', '/inboxes'])('has no page at %s', (path) => {
+	it.each(['/tasks/', '/tasks/abc', '/tasks/1/x', '/tasks/abc/graph', '/tasks/1/graph/x', '/tasks/abc/history', '/tasks/1/history/x', '/tasks/abc/cost', '/tasks/1/costs', '/board/a/b', '/board/%E0', '/boards', '/inboxes', '/builds/x', '/build'])('has no page at %s', (path) => {
 		expect(routeOf(path)).toEqual({ page: 'not-found' });
 	});
 });
