@@ -78,6 +78,9 @@ type Config struct {
 	// gateway's): a failed authentication is charged to the client they
 	// forward, not to them.
 	Proxies intake.Proxies
+	// Usage reads the accounts' usage from their providers; nil answers
+	// it null.
+	Usage graph.UsageReader
 	// Now is the failure limiter's clock (time.Now when nil).
 	Now func() time.Time
 	Log *slog.Logger

@@ -20,6 +20,23 @@ type AccountLimit struct {
 	Windows []LimitWindow `json:"windows"`
 	// The latest run on the account that succeeded in the last eight days; null for none.
 	LastSuccessAt *time.Time `json:"lastSuccessAt,omitempty"`
+	// What the account's provider says of its limit windows, read at most
+	// every few minutes with the account's token; null when the deployment
+	// gives Gordon no token for the account (or its runner has no probe).
+	Usage *AccountUsage `json:"usage,omitempty"`
+}
+
+// An account's limit windows as its provider reported them.
+type AccountUsage struct {
+	State UsageState `json:"state"`
+	// The subscription plan the provider named (ChatGPT: plus, pro); empty when it named none.
+	Plan string `json:"plan"`
+	// The limit windows, the shortest first; empty for ERROR.
+	Windows []UsageWindow `json:"windows"`
+	// When the provider was asked.
+	ReadAt time.Time `json:"readAt"`
+	// For ERROR: why the token could not be read or the provider not asked; empty otherwise.
+	Error string `json:"error"`
 }
 
 // The subtasks an agent created on its task: a DISCUSS subtask is approved
@@ -713,6 +730,15 @@ type TranscriptPage struct {
 	Entries []TranscriptEntry `json:"entries"`
 	// Set on a full page: the after of the next one.
 	Next *ID `json:"next,omitempty"`
+}
+
+type UsageWindow struct {
+	// five_hour, weekly; empty for a window of another length.
+	Type string `json:"type"`
+	// The share of the window used, from 0 to 100.
+	UsedPercent float64 `json:"usedPercent"`
+	// When the window resets; null when the provider did not say.
+	ResetsAt *time.Time `json:"resetsAt,omitempty"`
 }
 
 type AccountLimitState string
@@ -1475,6 +1501,69 @@ func (e *TaskStatus) UnmarshalJSON(b []byte) error {
 }
 
 func (e TaskStatus) MarshalJSON() ([]byte, error) {
+	var buf bytes.Buffer
+	e.MarshalGQL(&buf)
+	return buf.Bytes(), nil
+}
+
+type UsageState string
+
+const (
+	// Every window below 80% used.
+	UsageStateOk UsageState = "OK"
+	// The provider warns, or a window is at 80% used or more.
+	UsageStateWarning UsageState = "WARNING"
+	// The provider refuses the account's requests: a window is used up.
+	UsageStateLimited UsageState = "LIMITED"
+	// The token could not be read or the provider not asked.
+	UsageStateError UsageState = "ERROR"
+)
+
+var AllUsageState = []UsageState{
+	UsageStateOk,
+	UsageStateWarning,
+	UsageStateLimited,
+	UsageStateError,
+}
+
+func (e UsageState) IsValid() bool {
+	switch e {
+	case UsageStateOk, UsageStateWarning, UsageStateLimited, UsageStateError:
+		return true
+	}
+	return false
+}
+
+func (e UsageState) String() string {
+	return string(e)
+}
+
+func (e *UsageState) UnmarshalGQL(v any) error {
+	str, ok := v.(string)
+	if !ok {
+		return fmt.Errorf("enums must be strings")
+	}
+
+	*e = UsageState(str)
+	if !e.IsValid() {
+		return fmt.Errorf("%s is not a valid UsageState", str)
+	}
+	return nil
+}
+
+func (e UsageState) MarshalGQL(w io.Writer) {
+	_, _ = fmt.Fprint(w, strconv.Quote(e.String()))
+}
+
+func (e *UsageState) UnmarshalJSON(b []byte) error {
+	s, err := strconv.Unquote(string(b))
+	if err != nil {
+		return err
+	}
+	return e.UnmarshalGQL(s)
+}
+
+func (e UsageState) MarshalJSON() ([]byte, error) {
 	var buf bytes.Buffer
 	e.MarshalGQL(&buf)
 	return buf.Bytes(), nil

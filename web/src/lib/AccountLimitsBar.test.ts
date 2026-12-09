@@ -2,7 +2,7 @@ import { act, render, screen, within } from '@testing-library/svelte';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import AccountLimitsBar from './AccountLimitsBar.svelte';
 import type { AccountLimit } from './limits';
-import { account } from './limits.fixture';
+import { account, accountUsage } from './limits.fixture';
 
 const REFRESH = 1000;
 
@@ -48,6 +48,30 @@ describe('AccountLimitsBar', () => {
 			['ChatGPT: limited, not in use (weekly until Thu 09:00 UTC)', 'chip warning'],
 			['spare: no limit hit', 'chip success'],
 			['none: no recent run', 'chip']
+		]);
+	});
+
+	it('shows a usage reading, toned by the graver state, its error as the title', async () => {
+		const accounts = [
+			account({ state: 'CLEAR', windows: [], usage: accountUsage({ state: 'WARNING' }) }),
+			account({
+				credential: 'codex-oauth',
+				runner: 'codex',
+				state: 'CLEAR',
+				windows: [],
+				usage: accountUsage({ state: 'ERROR', windows: [], error: 'codex: HTTP Unauthorized' })
+			})
+		];
+		render(AccountLimitsBar, { load: loader(accounts), refreshMs: REFRESH });
+		await act(() => vi.advanceTimersByTimeAsync(0));
+		expect(chips()).toEqual([
+			['Claude: 5 h 12% (resets Wed 14:00 UTC), weekly 40% (resets Thu 09:00 UTC)', 'chip warning'],
+			['ChatGPT: usage not read', 'chip warning']
+		]);
+		const items = within(screen.getByRole('list', { name: 'Account limits' })).getAllByRole('listitem');
+		expect(items.map((li) => li.getAttribute('title'))).toEqual([
+			'usage read Wed 12:03 UTC',
+			'codex: HTTP Unauthorized'
 		]);
 	});
 

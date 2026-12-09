@@ -18,9 +18,9 @@ type Query {
   """
   The agents' subscription accounts (each oauth credential Secret a
   configured runner uses), ordered by credential, with what the runs'
-  results tell of their limits over the last eight days. Gordon asks no
-  provider: it knows a limit only once a run stopped on it, and no
-  percentage used.
+  results tell of their limits over the last eight days (a limit shows
+  once a run stopped on it) and, when the deployment gives Gordon an
+  account's token, what its provider says of the share used.
   """
   accountLimits: [AccountLimit!]!
   "The board page: the tasks of one project (every project's when project is null; an empty project is refused), in one column per status."
@@ -704,6 +704,45 @@ type AccountLimit {
   windows: [LimitWindow!]!
   "The latest run on the account that succeeded in the last eight days; null for none."
   lastSuccessAt: Time
+  """
+  What the account's provider says of its limit windows, read at most
+  every few minutes with the account's token; null when the deployment
+  gives Gordon no token for the account (or its runner has no probe).
+  """
+  usage: AccountUsage
+}
+
+"An account's limit windows as its provider reported them."
+type AccountUsage {
+  state: UsageState!
+  "The subscription plan the provider named (ChatGPT: plus, pro); empty when it named none."
+  plan: String!
+  "The limit windows, the shortest first; empty for ERROR."
+  windows: [UsageWindow!]!
+  "When the provider was asked."
+  readAt: Time!
+  "For ERROR: why the token could not be read or the provider not asked; empty otherwise."
+  error: String!
+}
+
+enum UsageState {
+  "Every window below 80% used."
+  OK
+  "The provider warns, or a window is at 80% used or more."
+  WARNING
+  "The provider refuses the account's requests: a window is used up."
+  LIMITED
+  "The token could not be read or the provider not asked."
+  ERROR
+}
+
+type UsageWindow {
+  "five_hour, weekly; empty for a window of another length."
+  type: String!
+  "The share of the window used, from 0 to 100."
+  usedPercent: Float!
+  "When the window resets; null when the provider did not say."
+  resetsAt: Time
 }
 
 type LimitWindow {

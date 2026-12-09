@@ -46,3 +46,7 @@ models:
         resolver: true
       attachments:
         resolver: true
+  AccountLimit:
+    fields:
+      usage:
+        resolver: true

@@ -13,6 +13,7 @@ import (
 	"github.com/sperano/gordon/internal/intake"
 	"github.com/sperano/gordon/internal/metrics"
 	"github.com/sperano/gordon/internal/store"
+	"github.com/sperano/gordon/internal/usage"
 	"github.com/sperano/gordon/internal/web"
 	"github.com/sperano/gordon/internal/webapi"
 )
@@ -53,10 +54,12 @@ func Web(ctx context.Context, cfg config.Web, log *slog.Logger, onListen OnListe
 // admin one, and with cfg.APIListenAddr the API alone on the token
 // listener; its shutdown ends the API's event streams. With
 // cfg.FonderieURL and the API it follows fonderie's build queues
-// (buildsRelay) until ctx ends. It holds no Kubernetes right and no token
-// but fonderie's; readiness needs the app's entry page (not the
-// database: the app still loads without it, and the API answers 503
-// meanwhile; nor fonderie: the builds say it is down).
+// (buildsRelay) until ctx ends. It holds no Kubernetes right, and no
+// token but fonderie's and the subscription accounts' it reads from
+// cfg.UsageDir to ask their providers for their usage; readiness needs
+// the app's entry page (not the database: the app still loads without
+// it, and the API answers 503 meanwhile; nor fonderie: the builds say
+// it is down).
 func serveWeb(ctx context.Context, cfg config.Web, files fs.FS, s webapi.Store, log *slog.Logger, onListen OnListen) error {
 	h, err := web.New(files)
 	if err != nil {
@@ -69,8 +72,9 @@ func serveWeb(ctx context.Context, cfg config.Web, files fs.FS, s webapi.Store, 
 	public, tokens := webServer(), webServer()
 	tokensOn := s != nil && cfg.APIListenAddr != ""
 	relay := buildsRelay(cfg, s, log)
-	api := webAPI(s, webapi.Config{Owner: cfg.Owner, Routing: cfg.Routing, OnboardProject: cfg.OnboardProject,
-		TokensEnabled: tokensOn, Proxies: cfg.APITrustedProxies, Fonderie: fonderieOf(relay), Log: log}, public, tokens)
+	ac := apiConfig(cfg, tokensOn, log)
+	ac.Fonderie = fonderieOf(relay)
+	api := webAPI(s, ac, public, tokens)
 	public.Handler = webMux(h, api.Handler())
 	tokens.Handler = tokenMux(api.TokenHandler())
 	listeners := []listener{{ServerAdmin, cfg.AdminAddr, adminServer(admin.Handler())}, {ServerWeb, cfg.ListenAddr, public}}
@@ -126,6 +130,22 @@ func warnSharedFailureBudget(log *slog.Logger, proxies intake.Proxies) {
 	if len(proxies) == 0 {
 		log.Warn(sharedFailureBudgetWarning)
 	}
+}
+
+// apiConfig is the API's configuration from cfg, the token listener on
+// when tokensOn.
+func apiConfig(cfg config.Web, tokensOn bool, log *slog.Logger) webapi.Config {
+	return webapi.Config{Owner: cfg.Owner, Routing: cfg.Routing, OnboardProject: cfg.OnboardProject,
+		TokensEnabled: tokensOn, Proxies: cfg.APITrustedProxies, Usage: usageReader(cfg), Log: log}
+}
+
+// usageReader is the accounts' usage probe of cfg, nil (null usage)
+// without its token directory.
+func usageReader(cfg config.Web) graph.UsageReader {
+	if cfg.UsageDir == "" {
+		return nil
+	}
+	return &usage.Prober{Dir: cfg.UsageDir, Every: cfg.UsageEvery, HTTP: &http.Client{Timeout: usage.Timeout}}
 }
 
 // listener is a server to start on its address.

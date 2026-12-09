@@ -6,6 +6,7 @@ import (
 
 	"github.com/sperano/gordon/internal/intake"
 	"github.com/sperano/gordon/internal/profile"
+	"github.com/sperano/gordon/internal/usage"
 )
 
 // Web is the web mode's configuration. It serves the embedded app and,
@@ -43,6 +44,13 @@ type Web struct {
 	// FonderieTokenFile holds fonderie's API bearer token
 	// (GORDON_FONDERIE_TOKEN_FILE), read at start and on every call.
 	FonderieTokenFile string
+	// UsageDir is where the deployment mounts the subscription accounts'
+	// tokens (GORDON_ACCOUNT_USAGE_DIR, usage.Prober's Dir): the header
+	// then shows each account's usage. "" (the default) asks no provider.
+	UsageDir string
+	// UsageEvery is how long a usage reading is reused
+	// (GORDON_ACCOUNT_USAGE_EVERY), set with UsageDir only.
+	UsageEvery time.Duration
 }
 
 // LoadWeb reads the web mode's configuration.
@@ -60,6 +68,7 @@ func LoadWeb(env Getenv) (Web, error) {
 	}
 	c.APIListenAddr, c.APITrustedProxies = r.tokenListener(c)
 	c.FonderieURL, c.FonderieTokenFile = r.fonderie(c)
+	c.UsageDir, c.UsageEvery = r.accountUsage(c)
 	return c, r.err()
 }
 
@@ -77,6 +86,19 @@ func (r *reader) fonderie(c Web) (string, string) {
 		r.fail("GORDON_FONDERIE_URL needs GORDON_DATABASE_URL_FILE: the builds are served by the web API")
 	}
 	return u, r.requiredSecretFile("GORDON_FONDERIE_TOKEN_FILE")
+}
+
+// accountUsage reads the usage probe's token directory and reuse period.
+// It needs the database: the accounts are the routing's, read with it.
+func (r *reader) accountUsage(c Web) (string, time.Duration) {
+	dir := r.str("GORDON_ACCOUNT_USAGE_DIR", "")
+	if dir == "" {
+		return "", 0
+	}
+	if c.DatabaseURL == "" {
+		r.fail("GORDON_ACCOUNT_USAGE_DIR needs GORDON_DATABASE_URL_FILE: the accounts are the API's")
+	}
+	return dir, r.duration("GORDON_ACCOUNT_USAGE_EVERY", usage.DefaultEvery)
 }
 
 // tokenListener reads the token listener's address and its trusted

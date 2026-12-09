@@ -31,6 +31,9 @@ type Resolver struct {
 	// Fonderie relays fonderie's build queues (builds, cancelBuild); nil
 	// while the deployment configures none (status OFF).
 	Fonderie Fonderie
+	// Usage reads an account's usage from its provider; nil answers
+	// every account's usage null.
+	Usage UsageReader
 	// Now is the clock accountLimits assesses the limits against;
 	// nil is time.Now.
 	Now func() time.Time
