@@ -52,6 +52,9 @@ type TaskQuery struct {
 	Project  string
 	Statuses []TaskStatus
 	Limit    int
+	// HideArchived leaves out the tasks of the archived projects
+	// (project_marks).
+	HideArchived bool
 }
 
 // BlockedByEdge is a blocked-by relation by Gordon ids: Task is blocked
@@ -110,8 +113,9 @@ func (s *Store) Tasks(ctx context.Context, q TaskQuery) ([]TaskView, map[TaskSta
 			SELECT t.*, count(*) OVER (PARTITION BY t.status) AS total,
 				row_number() OVER (PARTITION BY t.status ORDER BY t.updated_at DESC, t.id DESC) AS rank
 			FROM tasks t WHERE t.status = ANY($1) AND ($2 = '' OR t.project = $2)
+				AND NOT ($4 AND EXISTS (SELECT 1 FROM project_marks m WHERE m.project = t.project AND m.archived))
 		) t WHERE t.rank <= $3
-		ORDER BY t.status, t.updated_at DESC, t.id DESC`, statuses, q.Project, q.Limit)
+		ORDER BY t.status, t.updated_at DESC, t.id DESC`, statuses, q.Project, q.Limit, q.HideArchived)
 	if err != nil {
 		return nil, nil, err
 	}

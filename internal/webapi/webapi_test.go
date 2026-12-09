@@ -223,6 +223,8 @@ func TestGraphQLBoundsComplexity(t *testing.T) {
 		{"quick adds", aliased(280, `parseQuickAdd(line: "T") { ok }`), 5320},
 		{"agent subtasks", aliased(100, `task(id: 1) { agentSubtasks { proposals { id } } }`), 7600},
 		{"approved subtasks", "mutation " + aliased(5, `approveSubtasks(id: 1, key: "k", proposals: [1]) { task }`), 5005},
+		{"project favorites", "mutation " + aliased(5, `setProjectFavorite(project: "gordon", favorite: true) { name }`), 5005},
+		{"project archives", "mutation " + aliased(5, `setProjectArchived(project: "gordon", archived: true) { name }`), 5005},
 		{"rejected subtasks", "mutation " + aliased(5, `rejectSubtasks(id: 1, key: "k", proposals: [1]) { task }`), 5005},
 	}
 	for _, c := range cases {

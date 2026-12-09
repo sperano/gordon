@@ -82,6 +82,7 @@ function renderPage(
 		project: over.project === undefined ? 'gordon' : over.project,
 		load,
 		send,
+		mark: vi.fn(),
 		newKey: () => `key-${++n}`,
 		now: () => NOW,
 		refreshMs: REFRESH,

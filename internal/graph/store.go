@@ -52,6 +52,8 @@ type Store interface {
 	AcceptWebCommand(ctx context.Context, c event.Command, tokenID int64) (string, bool, error)
 	// TokenStore is the API tokens' (the token settings section).
 	TokenStore
+	// ProjectMarkStore is the project marks' (favorite, archived).
+	ProjectMarkStore
 	// AgentSubtasksOf are the subtasks the agent of task (its Vikunja id)
 	// created, and its pending wake.
 	AgentSubtasksOf(ctx context.Context, task int64) (route.AgentSubtasks, error)

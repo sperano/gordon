@@ -303,6 +303,13 @@ type PendingWake struct {
 	Members []ID `json:"members"`
 }
 
+// A project that has tasks, with the owner's marks on it.
+type ProjectEntry struct {
+	Name     string `json:"name"`
+	Favorite bool   `json:"favorite"`
+	Archived bool   `json:"archived"`
+}
+
 // A project's settings (the project_settings row).
 type ProjectSettings struct {
 	Project      string   `json:"project"`

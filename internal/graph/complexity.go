@@ -32,7 +32,7 @@ const CostRows = 2 * MaxTaskRunStreams
 const QuickAddRows = event.MaxNewTaskRelations
 
 // CommandCost is a mutation's weight: each stores a command the worker
-// acts on or writes a row (a project's settings, an API token), so the
+// acts on or writes a row (a project's settings or marks, an API token), so the
 // complexity bound lets a request hold only a few (aliases), not
 // thousands.
 const CommandCost = 1000
@@ -85,6 +85,8 @@ func weighMutations(c *Config) {
 	m.RevokeAPIToken = func(child int, _ ID) int { return child + CommandCost }
 	decide := func(child int, _ ID, _ string, _ []ID) int { return child + CommandCost }
 	m.ApproveSubtasks, m.RejectSubtasks = decide, decide
+	mark := func(child int, _ string, _ bool) int { return child + CommandCost }
+	m.SetProjectFavorite, m.SetProjectArchived = mark, mark
 }
 
 // TranscriptRows is the most rows a transcript page of limit reads: the

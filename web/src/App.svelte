@@ -12,7 +12,7 @@
 	import TaskPage from './lib/TaskPage.svelte';
 	import ThemeToggle from './lib/ThemeToggle.svelte';
 	import type { Fetch } from './lib/api';
-	import { loadBoard, sendCommand } from './lib/board';
+	import { loadBoard, markProject, sendCommand } from './lib/board';
 	import { commandsApi } from './lib/commands';
 	import { loadCost } from './lib/cost';
 	import { isShortcut } from './lib/dialog';
@@ -183,6 +183,7 @@
 					project={route.project}
 					load={(project) => loadBoard(fetchFn, project)}
 					send={(command, id, key) => sendCommand(fetchFn, command, id, key)}
+					mark={(m, project, on) => markProject(fetchFn, m, project, on)}
 					{newKey}
 					{now}
 				/>

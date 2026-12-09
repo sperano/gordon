@@ -22,7 +22,7 @@ type Query {
   percentage used.
   """
   accountLimits: [AccountLimit!]!
-  "The board page: the tasks of one project (every project's when project is null; an empty project is refused), in one column per status."
+  "The board page: the tasks of one project (every project's but the archived ones' when project is null; an empty project is refused), in one column per status."
   board(project: String): Board!
   "The parent page: a task, its subtasks with their last message and the blocked-by edges between them; null when there is no such task."
   taskGraph(id: ID!): TaskGraph
