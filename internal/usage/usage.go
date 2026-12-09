@@ -97,8 +97,10 @@ type Report struct {
 
 // Prober reads the accounts' usage, reusing a reading younger than Every
 // of the same token. Its zero URLs are the providers'. Safe for
-// concurrent use: concurrent reads of a stale account share one probe,
-// and an account's probe never holds up another account's read.
+// concurrent use: concurrent reads of a stale account's token share one
+// probe, a changed token is probed at once (beside the old token's probe
+// still under way, whose reading is dropped), and an account's probe
+// never holds up another account's read.
 type Prober struct {
 	Dir   string
 	Every time.Duration
@@ -120,10 +122,12 @@ type cached struct {
 }
 
 // call is a probe under way: report is set once done is closed.
+// waiters counts the reads that started or joined it, under p.mu.
 type call struct {
-	token  [sha256.Size]byte
-	done   chan struct{}
-	report Report
+	token   [sha256.Size]byte
+	done    chan struct{}
+	report  Report
+	waiters int
 }
 
 // errNoLimits is a provider answer that carries no limit window.
@@ -148,12 +152,12 @@ func (p *Prober) Read(ctx context.Context, credential, runner string) *Report {
 		return &Report{State: Failed, ReadAt: now, Err: err}
 	}
 	sum := sha256.Sum256([]byte(token))
-	r, c := p.lookup(credential, sum, now)
+	r, c, started := p.join(credential, sum, now)
 	if r != nil {
 		return r
 	}
-	if c == nil {
-		c = p.start(credential, runner, token, sum, now)
+	if started {
+		go p.run(c, credential, runner, token, now)
 	}
 	select {
 	case <-c.done:
@@ -168,46 +172,44 @@ func (p *Prober) Read(ctx context.Context, credential, runner string) *Report {
 	return &out
 }
 
-// lookup is credential's fresh cached reading of sum, else the probe of
-// sum under way, else neither.
-func (p *Prober) lookup(credential string, sum [sha256.Size]byte, now time.Time) (*Report, *call) {
+// join is credential's fresh cached reading of sum, else the probe of
+// sum under way, joined, else a new probe of sum registered (started
+// true) for the caller to run: all under one lock, so concurrent reads
+// of sum never start two probes. A probe of the credential's other
+// token already under way is left to finish uncached.
+func (p *Prober) join(credential string, sum [sha256.Size]byte, now time.Time) (*Report, *call, bool) {
 	p.mu.Lock()
 	defer p.mu.Unlock()
 	if c, ok := p.cache[credential]; ok && c.token == sum && now.Sub(c.report.ReadAt) < p.Every {
 		r := c.report
-		return &r, nil
+		return &r, nil, false
 	}
 	if c, ok := p.inflight[credential]; ok && c.token == sum {
-		return nil, c
+		c.waiters++
+		return nil, c, false
 	}
-	return nil, nil
-}
-
-// start probes credential's token in its own goroutine, which caches
-// the reading and ends the call; a probe of the same credential's other
-// token already under way is left to finish uncached.
-func (p *Prober) start(credential, runner, token string, sum [sha256.Size]byte, now time.Time) *call {
-	c := &call{token: sum, done: make(chan struct{})}
-	p.mu.Lock()
+	c := &call{token: sum, done: make(chan struct{}), waiters: 1}
 	if p.inflight == nil {
 		p.inflight = map[string]*call{}
 	}
 	p.inflight[credential] = c
-	p.mu.Unlock()
-	go func() {
-		c.report = p.probe(context.Background(), runner, token, now)
-		p.mu.Lock()
-		if p.inflight[credential] == c {
-			delete(p.inflight, credential)
-			if p.cache == nil {
-				p.cache = map[string]cached{}
-			}
-			p.cache[credential] = cached{token: sum, report: c.report}
+	return nil, c, true
+}
+
+// run probes c's token, caches the reading unless another token's probe
+// replaced c meanwhile, and ends c.
+func (p *Prober) run(c *call, credential, runner, token string, now time.Time) {
+	c.report = p.probe(context.Background(), runner, token, now)
+	p.mu.Lock()
+	if p.inflight[credential] == c {
+		delete(p.inflight, credential)
+		if p.cache == nil {
+			p.cache = map[string]cached{}
 		}
-		p.mu.Unlock()
-		close(c.done)
-	}()
-	return c
+		p.cache[credential] = cached{token: c.token, report: c.report}
+	}
+	p.mu.Unlock()
+	close(c.done)
 }
 
 // probe asks runner's provider about token.

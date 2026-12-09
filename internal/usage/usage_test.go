@@ -2,13 +2,13 @@ package usage
 
 import (
 	"context"
-	"crypto/sha256"
 	"errors"
 	"io"
 	"net/http"
 	"os"
 	"path/filepath"
 	"reflect"
+	"runtime"
 	"strings"
 	"sync"
 	"testing"
@@ -261,10 +261,10 @@ func TestConcurrentReadsOfAStaleAccountShareOneProbe(t *testing.T) {
 	reads := make(chan *Report)
 	go func() { reads <- p.Read(context.Background(), "claude-oauth", RunnerClaude) }()
 	<-f.entered
-	if _, c := p.lookup("claude-oauth", sha256.Sum256([]byte("tok")), now); c == nil {
-		t.Fatal("no probe under way while the provider holds the request")
-	}
 	go func() { reads <- p.Read(context.Background(), "claude-oauth", RunnerClaude) }()
+	for p.waiters("claude-oauth") != 2 {
+		runtime.Gosched()
+	}
 	close(f.release)
 	for range 2 {
 		if r := <-reads; r.State != OK {
@@ -274,6 +274,17 @@ func TestConcurrentReadsOfAStaleAccountShareOneProbe(t *testing.T) {
 	if n := f.count(); n != 1 {
 		t.Fatalf("%d requests, want 1", n)
 	}
+}
+
+// waiters is the number of reads on credential's probe under way, 0 for
+// none.
+func (p *Prober) waiters(credential string) int {
+	p.mu.Lock()
+	defer p.mu.Unlock()
+	if c, ok := p.inflight[credential]; ok {
+		return c.waiters
+	}
+	return 0
 }
 
 func TestATokenChangedDuringAProbeKeepsTheNewReading(t *testing.T) {

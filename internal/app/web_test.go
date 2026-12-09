@@ -9,6 +9,8 @@ import (
 	"log/slog"
 	"net"
 	"net/http"
+	"net/netip"
+	"reflect"
 	"strings"
 	"sync"
 	"testing"
@@ -19,6 +21,7 @@ import (
 	"github.com/sperano/gordon/internal/graph"
 	"github.com/sperano/gordon/internal/graph/graphtest"
 	"github.com/sperano/gordon/internal/intake"
+	"github.com/sperano/gordon/internal/profile"
 	"github.com/sperano/gordon/internal/store"
 	"github.com/sperano/gordon/internal/store/storetest"
 	"github.com/sperano/gordon/internal/usage"
@@ -430,10 +433,17 @@ func TestUsageReaderFollowsTheUsageDirectory(t *testing.T) {
 }
 
 func TestAPIConfigCarriesTheUsageReader(t *testing.T) {
-	c := apiConfig(config.Web{Owner: "eric", UsageDir: "/var/run/accounts", UsageEvery: time.Minute}, true, nil)
+	routing := profile.Config{Version: "v7"}
+	proxies := intake.Proxies{netip.MustParsePrefix("10.0.0.0/8")}
+	log := slog.New(slog.DiscardHandler)
+	c := apiConfig(config.Web{Owner: "eric", Routing: routing, OnboardProject: "onboard",
+		APITrustedProxies: proxies, UsageDir: "/var/run/accounts", UsageEvery: time.Minute}, true, log)
 	p, ok := c.Usage.(*usage.Prober)
-	if !ok || p.Dir != "/var/run/accounts" || c.Owner != "eric" || !c.TokensEnabled {
-		t.Fatalf("apiConfig = %#v, want eric's API with tokens and a Prober of /var/run/accounts", c)
+	if !ok || p.Dir != "/var/run/accounts" || c.Owner != "eric" || !c.TokensEnabled || c.Log != log {
+		t.Fatalf("apiConfig = %#v, want eric's API with tokens, the log and a Prober of /var/run/accounts", c)
+	}
+	if !reflect.DeepEqual(c.Routing, routing) || c.OnboardProject != "onboard" || !reflect.DeepEqual(c.Proxies, proxies) {
+		t.Fatalf("apiConfig = %#v, want routing %v, project onboard and proxies %v", c, routing.Version, proxies)
 	}
 	if c := apiConfig(config.Web{}, false, nil); c.Usage != nil || c.TokensEnabled {
 		t.Fatalf("apiConfig without a usage directory = %#v, want no reader and no tokens", c)
