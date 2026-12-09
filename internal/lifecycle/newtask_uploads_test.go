@@ -163,7 +163,9 @@ func TestCreateTaskRecoversALostAttachment(t *testing.T) {
 // the store and a missing store are permanent and queue nothing, but
 // leave the created task stamped and recorded in its parent's thread; a
 // copy that fails is retried with the row stamped and the branch not
-// recorded yet; a read that fails is retried with neither.
+// recorded yet; a read that fails is retried with neither. Once a failed
+// copy or read succeeds, the retry attaches each upload once, records the
+// branch and queues the first message.
 func TestCreateTaskUploadFailures(t *testing.T) {
 	cases := map[string]struct {
 		edit      func(*fakeVikunja, *Executor, *fakeUploadStore)
@@ -201,8 +203,39 @@ func TestCreateTaskUploadFailures(t *testing.T) {
 			task := createdTask(t, f)
 			assertStamped(t, ex.NewTasks.(*newTaskRows).stamped, task.ID, c.stamped)
 			assertBranched(t, branches.recorded, task.ID, c.branched)
+			if !c.permanent {
+				assertRetrySucceeds(t, f, ex, uploads, starts, branches, spec)
+			}
 		})
 	}
+}
+
+// assertRetrySucceeds clears the injected store failures and runs the
+// action again: each upload is attached and copied once, the row stamped
+// and the branch recorded once, and the first message queued once.
+func assertRetrySucceeds(t *testing.T, f *fakeVikunja, ex *Executor, uploads *fakeUploadStore,
+	starts *fakeStarts, branches *fakeBranches, spec route.NewTaskSpec) {
+	t.Helper()
+	uploads.failCopy, uploads.failRead = nil, nil
+	if err := ex.Execute(ctx, specAction(t, spec)); err != nil {
+		t.Fatalf("retried Execute = %v", err)
+	}
+	task := createdTask(t, f)
+	if got := attachmentNames(task); !reflect.DeepEqual(got, []string{"9-image.png", "7-shot.png"}) {
+		t.Fatalf("attachments %q, want 9-image.png then 7-shot.png once each", got)
+	}
+	var copied []int64
+	for _, c := range uploads.copied {
+		copied = append(copied, c.Upload)
+	}
+	if !reflect.DeepEqual(copied, []int64{9, 7}) {
+		t.Fatalf("copied uploads %v, want 9 then 7 once each", copied)
+	}
+	if len(starts.queued) != 1 {
+		t.Fatalf("queued %+v, want the first message once", starts.queued)
+	}
+	assertStamped(t, ex.NewTasks.(*newTaskRows).stamped, task.ID, true)
+	assertBranched(t, branches.recorded, task.ID, true)
 }
 
 // assertStamped checks that stamped is the row of task id once when
