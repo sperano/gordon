@@ -115,13 +115,16 @@
 	}
 
 	/** A hidden tab skips the read but still counts the tick, so a
-	 * follow ends within followReads ticks; showing the tab reads it. */
+	 * follow ends within followReads ticks; showing the tab reads it.
+	 * Only the follows there when the tick began count it: one added
+	 * while its read was under way keeps all its reads. */
 	async function followTick() {
+		const ticked = new Set(follows);
 		if (document.visibilityState !== 'hidden') {
 			await refresh(true);
 		}
 		const board = page?.board;
-		follows = follows.filter((f) => --f.left > 0 && !(board && f.settled(board)));
+		follows = follows.filter((f) => !ticked.has(f) || (--f.left > 0 && !(board && f.settled(board))));
 		if (follows.length === 0) {
 			stopFollowing();
 		}

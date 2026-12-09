@@ -269,6 +269,23 @@ describe('BoardPage', () => {
 		expect(load).toHaveBeenCalledTimes(3);
 	});
 
+	it('keeps every follow read of a follow added while a tick reads', async () => {
+		let answer!: (p: Page) => void;
+		const load = vi.fn(async (_project: string | null) => FULL);
+		const { page } = renderPage({ load });
+		await settle();
+		await dragTo('Plan it', 'running');
+		load.mockImplementationOnce(() => new Promise<Page>((resolve) => (answer = resolve)));
+		load.mockImplementation(async () => STARTED);
+		page.created('gordon');
+		await followReads(1);
+		expect(load).toHaveBeenCalledTimes(3);
+		await act(() => answer(STARTED));
+		expect(load).toHaveBeenCalledTimes(4);
+		await followReads(FOLLOW_READS + 2);
+		expect(load).toHaveBeenCalledTimes(4 + FOLLOW_READS);
+	});
+
 	it("reads the board until a task created in its project is on it, then stops", async () => {
 		const { load, page } = renderPage({ load: loader(FULL, FULL, ADDED) });
 		await settle();
