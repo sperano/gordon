@@ -5,6 +5,7 @@
 import { graphql, type Fetch } from './api';
 import { outcomeFrom, type ApiOutcome, type Outcome } from './commands';
 import type { TaskMode } from './inbox';
+import { uploadFile, type UploadReceipt } from './uploads';
 
 export const OPTIONS_QUERY = `query NewTaskOptions {
   newTaskOptions {
@@ -131,6 +132,8 @@ export interface Draft {
 	local: boolean;
 	manualSteps: boolean;
 	relations: DraftRelation[];
+	/** The files attached, each stored already (uploads.ts). */
+	attachments: UploadReceipt[];
 	/** The message the task is branched from (an entry of the thread of
 	 * parent, a Gordon task id); sent while parent is still the draft's one
 	 * parent (branch.ts isBranch). */
@@ -180,6 +183,9 @@ export function createVariables(draft: Draft, key: string, send: boolean): Creat
 	if (draft.relations.length > 0) {
 		fields.relations = draft.relations.map((r) => ({ kind: r.kind, other: r.task }));
 	}
+	if (draft.attachments.length > 0) {
+		fields.attachments = draft.attachments.map((a) => a.id);
+	}
 	const parents = draft.relations.filter((r) => r.kind === 'PARENT');
 	if (draft.branchedFrom && parents.length === 1 && parents[0].task === draft.branchedFrom.parent) {
 		fields.branchedFrom = draft.branchedFrom.entry;
@@ -225,7 +231,8 @@ export function emptyDraft(options: NewTaskProject[], project: string | null): D
 		effort: '',
 		local: false,
 		manualSteps: false,
-		relations: []
+		relations: [],
+		attachments: []
 	};
 }
 
@@ -352,6 +359,8 @@ export interface NewTaskApi {
 	options(): Promise<NewTaskProject[]>;
 	parse(line: string, project: string | null): Promise<QuickAdd>;
 	create(draft: Draft, key: string, send: boolean): Promise<CreateReceipt>;
+	/** Stores a file to attach to a new task. */
+	upload(file: File): Promise<UploadReceipt>;
 	/** What became of the task stored in project under key (createTaskOutcome). */
 	outcome(project: string, key: string): Promise<Outcome>;
 	tasks(): Promise<RelationTask[]>;
@@ -363,6 +372,7 @@ export function newTaskApi(fetchFn: Fetch): NewTaskApi {
 		options: () => loadOptions(fetchFn),
 		parse: (line, project) => parseLine(fetchFn, line, project),
 		create: (draft, key, send) => createTask(fetchFn, draft, key, send),
+		upload: (file) => uploadFile(fetchFn, file),
 		outcome: (project, key) => createOutcome(fetchFn, project, key),
 		tasks: () => loadRelationTasks(fetchFn),
 		task: (id) => loadRelationTask(fetchFn, id)

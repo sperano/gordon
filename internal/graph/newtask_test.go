@@ -3,6 +3,7 @@ package graph_test
 import (
 	"encoding/json"
 	"errors"
+	"fmt"
 	"reflect"
 	"testing"
 
@@ -97,6 +98,24 @@ func TestCreateTaskStoresItsTypedFields(t *testing.T) {
 	}
 }
 
+// TestCreateTaskAttachesUploads: the uploads are stored by id, in
+// order; a store failure while they are checked stores nothing.
+func TestCreateTaskAttachesUploads(t *testing.T) {
+	s := settingsStore()
+	s.Uploads = []int64{4, 12}
+	wantData(t, run(t, s, `mutation { createTask(project: "gordon", key: "n", title: "T", fields: {attachments: [12, "4"]}) { duplicate } }`),
+		`{"createTask":{"duplicate":false}}`)
+	if len(s.Commands) != 1 || !reflect.DeepEqual(s.Commands[0].NewTask.Attachments, []int64{12, 4}) {
+		t.Fatalf("commands %+v, want uploads 12 and 4", s.Commands)
+	}
+	s = settingsStore()
+	s.Uploads = []int64{4}
+	s.Fail = map[string]error{"MissingUploads": errors.New("down")}
+	if a := run(t, s, `mutation { createTask(project: "gordon", key: "n", title: "T", fields: {attachments: [4]}) { duplicate } }`); len(a.Errors) != 1 || len(s.Commands) != 0 {
+		t.Fatalf("answer %+v, commands %+v; want the failure and nothing stored", a, s.Commands)
+	}
+}
+
 // TestCreateTaskLeavesDefaultsToTheWorker: empty fields are stored
 // empty, not as the defaults read now.
 func TestCreateTaskLeavesDefaultsToTheWorker(t *testing.T) {
@@ -112,7 +131,15 @@ func TestCreateTaskFieldRefusals(t *testing.T) {
 	for range event.MaxNewTaskRelations + 1 {
 		relations += `{kind: RELATED, other: 1} `
 	}
+	attachments := ""
+	for i := range event.MaxNewTaskAttachments + 1 {
+		attachments += fmt.Sprintf("%d ", 30+i)
+	}
 	cases := map[string]struct{ fields, project, want string }{
+		"no upload":          {`{attachments: [30, 99]}`, "gordon", "bad command: no upload 99"},
+		"upload twice":       {`{attachments: [30, "30"]}`, "gordon", "bad command: upload 30 is attached twice"},
+		"too many uploads":   {`{attachments: [` + attachments + `]}`, "gordon", "bad command: a new task takes at most 10 attachments"},
+		"upload of id zero":  {`{attachments: [0]}`, "gordon", "an id must be a positive integer"},
 		"unknown agent":      {`{agent: "nobody"}`, "gordon", `bad command: no agent "nobody"`},
 		"bad agent":          {`{agent: "a b"}`, "gordon", "bad command: agent must be 1 to 64 characters of A-Z a-z 0-9 . _ -"},
 		"effort not taken":   {`{agent: "gpt-sol", effort: "max"}`, "gordon", `bad command: agent gpt-sol does not take effort "max"`},
@@ -127,6 +154,7 @@ func TestCreateTaskFieldRefusals(t *testing.T) {
 	for name, c := range cases {
 		t.Run(name, func(t *testing.T) {
 			s := settingsStore()
+			s.Uploads = []int64{30, 31, 32, 33, 34, 35, 36, 37, 38, 39, 40}
 			wantError(t, run(t, s, `mutation { createTask(project: "`+c.project+`", key: "k", title: "T", fields: `+c.fields+`) { project } }`),
 				c.want, `null`)
 			if len(s.Commands) != 0 {

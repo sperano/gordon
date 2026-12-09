@@ -1,8 +1,8 @@
 // Package webapi is the web app's API, served by the web mode beside the
 // app on the same origin: the GraphQL API (internal/graph: the reads and
 // the model-free commands) at PathGraphQL, one server-sent event stream
-// per task at PathTaskEvents and the imported attachments' content at
-// PathAttachment. Handler trusts the forward auth in front of the mode
+// per task at PathTaskEvents, the imported attachments' content at
+// PathAttachment and the new-task form's uploads at PathUploads. Handler trusts the forward auth in front of the mode
 // for the caller's identity (OwnerHeader) and answers only the owner;
 // TokenHandler serves the same routes to native clients on their own
 // listener, authenticated by an API token (tokenauth.go) and never by
@@ -62,8 +62,11 @@ type Config struct {
 	// Attachments serves the imported attachments' content; nil answers
 	// every one not found.
 	Attachments Attachments
-	Owner       string
-	Routing     profile.Config
+	// Uploads stores the files attached to a new task; nil answers
+	// PathUploads not found.
+	Uploads Uploads
+	Owner   string
+	Routing profile.Config
 	// OnboardProject is the configured project the new-project form's
 	// onboarding task is created in; "" turns the form off.
 	OnboardProject string
@@ -95,6 +98,8 @@ type API struct {
 	graphqlStream http.Handler
 	querySlots    chan struct{}
 	streamSlots   chan struct{}
+	// uploadSlots bounds the uploads stored at once.
+	uploadSlots chan struct{}
 	// newTicker paces the event streams (time.NewTicker but in tests).
 	newTicker func(time.Duration) ticker
 	// done closes on Shutdown: every open stream ends.
@@ -117,7 +122,8 @@ func New(c Config) *API {
 	query, stream := newGraphQL(c)
 	return &API{cfg: c, graphql: query, graphqlStream: stream,
 		querySlots: make(chan struct{}, maxQueries), streamSlots: make(chan struct{}, maxStreams),
-		newTicker: realTicker, done: make(chan struct{}), failures: newFailureLimiter(c.Now),
+		uploadSlots: make(chan struct{}, maxUploadsInFlight),
+		newTicker:   realTicker, done: make(chan struct{}), failures: newFailureLimiter(c.Now),
 		authSlots: make(chan struct{}, maxAuthentications)}
 }
 
@@ -142,6 +148,7 @@ func (a *API) routes() http.Handler {
 	mux.HandleFunc(PathGraphQL, a.query)
 	mux.HandleFunc(PathTaskEvents, a.taskEvents)
 	mux.HandleFunc(PathAttachment, a.attachment)
+	mux.HandleFunc(PathUploads, a.upload)
 	mux.HandleFunc(Prefix, func(w http.ResponseWriter, _ *http.Request) {
 		writeError(w, http.StatusNotFound, ErrNotFound)
 	})
