@@ -111,14 +111,24 @@ func (e *Executor) assign(ctx context.Context, a action.Action) error {
 	if err != nil {
 		return err
 	}
-	user, ok, err := e.W.ProjectUser(ctx, t.ProjectID, a.Value)
-	switch {
-	case err != nil:
+	user, err := e.projectUser(ctx, t, a.Value)
+	if err != nil {
 		return err
-	case !ok:
-		return worker.Permanent(fmt.Errorf("no Vikunja user %q with access to task %d's project", a.Value, id))
 	}
 	return e.W.Assign(ctx, id, user)
+}
+
+// projectUser is the id of the Vikunja user username with access to t's
+// project; a permanent failure when there is none.
+func (e *Executor) projectUser(ctx context.Context, t Task, username string) (int64, error) {
+	user, ok, err := e.W.ProjectUser(ctx, t.ProjectID, username)
+	switch {
+	case err != nil:
+		return 0, err
+	case !ok:
+		return 0, worker.Permanent(fmt.Errorf("no Vikunja user %q with access to task %d's project", username, t.ID))
+	}
+	return user, nil
 }
 
 func (e *Executor) assignIfUnassignedApplied(ctx context.Context, a action.Action) (bool, error) {

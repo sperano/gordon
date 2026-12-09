@@ -9,6 +9,7 @@ import { OPTIONS, parsed } from './lib/newtask.fixture';
 
 const EMPTY = { waitingOnYou: [], review: [], accounts: [] };
 const loadLimits = async () => [];
+const loadProjects = async () => [];
 
 interface Body {
 	query: string;
@@ -50,7 +51,7 @@ async function settle() {
 
 function mount(pathname: string, fetchFn: Fetch) {
 	const load = vi.fn(async () => EMPTY);
-	return render(App, { loadLimits, pathname, load, now: () => 0, fetchFn, newKey: () => 'key-1' });
+	return render(App, { loadLimits, loadProjects, pathname, load, now: () => 0, fetchFn, newKey: () => 'key-1' });
 }
 
 describe('App task creation', () => {

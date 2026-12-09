@@ -222,6 +222,8 @@ func (r Router) runCommand(c event.Command, proj profile.Project, t event.Task, 
 		r.cmdFanOut(fd, proj, c, t)
 	case event.CommandSetFixSuggestions:
 		cmdSetFixSuggestions(fd, c, t)
+	case event.CommandSetAgent:
+		r.cmdSetAgent(fd, c, t, led)
 	}
 	return res
 }

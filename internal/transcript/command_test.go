@@ -185,6 +185,7 @@ func TestCommandDetail(t *testing.T) {
 		"set-flag local on":             {Name: event.CommandSetFlag, Flag: &event.CommandFlag{Name: event.FlagLocal, Set: true}},
 		"set-fix-suggestions off":       {Name: event.CommandSetFixSuggestions, FixSuggestions: new(false)},
 		"set-fix-suggestions on":        {Name: event.CommandSetFixSuggestions, FixSuggestions: new(true)},
+		"set-agent claude-sonnet":       {Name: event.CommandSetAgent, Agent: "claude-sonnet"},
 		"retract":                       {Name: event.CommandRetract},
 		"ask":                           {Name: event.CommandAsk, Text: "why?"},
 		"retract comment 9001":          {Name: event.CommandRetract, Comment: 9001},

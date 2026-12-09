@@ -15,6 +15,7 @@ const SUMMARY =
 /** The task's fields and what changes around its thread as it goes. */
 const SIDE_FIELDS = `${SUMMARY}
     messageModes
+    agents
     description
     attachments { id vikunjaId fileName contentType size createdAt author url missing }
     relations {
@@ -154,6 +155,8 @@ export interface Thread {
 	task: TaskSummary;
 	/** The responders a message to the task may be sent to; none in a project Gordon does not route. */
 	messageModes: MessageMode[];
+	/** The agents the task may be set to; none in a project Gordon does not route. */
+	agents: string[];
 	/** The task's description (Vikunja HTML) as imported; null before an import. */
 	description: string | null;
 	attachments: Attachment[];
@@ -180,7 +183,7 @@ export async function loadThread(fetchFn: Fetch, id: string): Promise<Thread | n
 	if (!answer.task) {
 		return null;
 	}
-	const { description, attachments, messageModes, relations, siblings, pullRequests, runs, runStreams, transcript, ...task } =
+	const { description, attachments, messageModes, agents, relations, siblings, pullRequests, runs, runStreams, transcript, ...task } =
 		answer.task;
 	const entries = [...transcript.entries];
 	let next = transcript.next;
@@ -200,6 +203,7 @@ export async function loadThread(fetchFn: Fetch, id: string): Promise<Thread | n
 		description,
 		attachments,
 		messageModes,
+		agents,
 		relations,
 		siblings,
 		pullRequests,
@@ -221,8 +225,9 @@ export async function loadSide(fetchFn: Fetch, id: string): Promise<ThreadSide |
 	if (!answer.task) {
 		return null;
 	}
-	const { description, attachments, messageModes, relations, siblings, pullRequests, runs, runStreams, ...task } = answer.task;
-	return { task, description, attachments, messageModes, relations, siblings, pullRequests, runs, runStreams };
+	const { description, attachments, messageModes, agents, relations, siblings, pullRequests, runs, runStreams, ...task } =
+		answer.task;
+	return { task, description, attachments, messageModes, agents, relations, siblings, pullRequests, runs, runStreams };
 }
 
 export interface RunEventPage {

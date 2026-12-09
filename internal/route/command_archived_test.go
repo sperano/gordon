@@ -38,6 +38,8 @@ func withArguments(name event.CommandName) event.Command {
 	case event.CommandSetFixSuggestions:
 		off := false
 		c.FixSuggestions = &off
+	case event.CommandSetAgent:
+		c.Agent = "claude-sonnet"
 	}
 	return c
 }

@@ -10,6 +10,7 @@
 	import NewTaskPanel from './lib/NewTaskPanel.svelte';
 	import ParentPage from './lib/ParentPage.svelte';
 	import SettingsPage from './lib/SettingsPage.svelte';
+	import SidebarProjects from './lib/SidebarProjects.svelte';
 	import TaskPage from './lib/TaskPage.svelte';
 	import ThemeToggle from './lib/ThemeToggle.svelte';
 	import type { Fetch } from './lib/api';
@@ -27,6 +28,7 @@
 	import { relationsApi } from './lib/relations';
 	import { routeOf } from './lib/route';
 	import { settingsApi, settingsHref } from './lib/settings';
+	import { boardProject, loadProjects as readProjects } from './lib/sidebar';
 	import { tokensApi } from './lib/apitokens';
 	import { sendDecision } from './lib/subtasks';
 	import VikunjaRedirect from './lib/VikunjaRedirect.svelte';
@@ -40,6 +42,8 @@
 		load?: () => Promise<Inbox>;
 		/** Reads the accounts' limits the header shows (the web API through fetch). */
 		loadLimits?: () => Promise<AccountLimit[]>;
+		/** Reads the projects the navigation lists (the web API through fetch). */
+		loadProjects?: () => Promise<string[]>;
 		now?: () => number;
 		/** The web API's transport, for the thread page. */
 		fetchFn?: Fetch;
@@ -57,6 +61,7 @@
 		pathname = window.location.pathname,
 		load = () => loadInbox((input, init) => fetch(input, init)),
 		loadLimits = () => readLimits((input, init) => fetch(input, init)),
+		loadProjects = () => readProjects((input, init) => fetch(input, init)),
 		now = Date.now,
 		fetchFn = (input, init) => fetch(input, init),
 		openSource,
@@ -158,6 +163,7 @@
 				</button>
 			</li>
 		</ul>
+		<SidebarProjects load={loadProjects} current={boardProject(route)} />
 		<div class="nav-foot">
 			<ThemeToggle />
 		</div>
@@ -251,17 +257,19 @@
 	.nav {
 		display: flex;
 		flex-direction: column;
-		justify-content: space-between;
 		background: var(--color-nav-bg);
 		color: var(--color-nav-fg);
 		padding: var(--space-6) var(--space-4);
+	}
+	.nav-foot {
+		margin-top: auto;
+		padding-top: var(--space-6);
 	}
 	.brand {
 		display: flex;
 		flex-direction: column;
 	}
 	.links {
-		flex: 1;
 		list-style: none;
 		margin: var(--space-6) 0 0;
 		padding: 0;
