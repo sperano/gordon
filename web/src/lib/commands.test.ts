@@ -199,6 +199,10 @@ describe('progressOf', () => {
 			tone: 'neutral'
 		});
 		expect(progressOf(message, [message, queued, runEvent(6, 'failed', run)])?.tone).toBe('danger');
+		expect(progressOf(message, [message, queued, runEvent(7, 'stopped', run), runEvent(8, 'delivered', run)])).toEqual({
+			label: 'do → delivered to the running agent',
+			tone: 'running'
+		});
 	});
 
 	it("reads a retry of the message's run, and no other message's", () => {

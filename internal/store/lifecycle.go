@@ -44,11 +44,7 @@ func (s *Store) CancelRuns(ctx context.Context, names []string) ([]string, error
 			return err
 		}
 		for _, g := range gens {
-			submit := action.New(action.SubmitTask, action.KelosTask(route.KelosNamespace, g.name), "").Key
-			if _, err := tx.Exec(ctx, `UPDATE actions SET state = 'done', finished_at = now(),
-					last_error = '`+cancelledPrefix+RunStopped+`'
-				WHERE inbox_id = $1 AND (key = $2 OR after_key = $2) AND state IN ('pending', 'ambiguous')`,
-				g.inboxID, submit); err != nil {
+			if err := cancelSubmission(ctx, tx, g.name, g.inboxID); err != nil {
 				return err
 			}
 			stopped = append(stopped, g.name)
@@ -56,6 +52,17 @@ func (s *Store) CancelRuns(ctx context.Context, names []string) ([]string, error
 		return nil
 	})
 	return stopped, err
+}
+
+// cancelSubmission cancels the submission of run name's generation
+// inboxID that has not run yet, and the actions queued after it.
+func cancelSubmission(ctx context.Context, tx pgx.Tx, name string, inboxID int64) error {
+	submit := action.New(action.SubmitTask, action.KelosTask(route.KelosNamespace, name), "").Key
+	_, err := tx.Exec(ctx, `UPDATE actions SET state = 'done', finished_at = now(),
+			last_error = '`+cancelledPrefix+RunStopped+`'
+		WHERE inbox_id = $1 AND (key = $2 OR after_key = $2) AND state IN ('pending', 'ambiguous')`,
+		inboxID, submit)
+	return err
 }
 
 // RunInfo is what a run's notices name.

@@ -6,9 +6,12 @@ import (
 
 	"github.com/sperano/gordon/internal/apiv2"
 	"github.com/sperano/gordon/internal/config"
+	"github.com/sperano/gordon/internal/inject"
+	"github.com/sperano/gordon/internal/kelos"
 	"github.com/sperano/gordon/internal/mcp"
 	"github.com/sperano/gordon/internal/metrics"
 	"github.com/sperano/gordon/internal/session"
+	"github.com/sperano/gordon/internal/store"
 )
 
 // ServerMCP names the agent MCP server's listener.
@@ -24,23 +27,24 @@ func mcpKeyring(cfg config.Worker) (*mcp.Keyring, error) {
 }
 
 // startMCP serves the agent listener when it is configured: the agent
-// MCP server and the session store, both authenticated by the task
-// token. It runs in the worker, which holds what the tools read: the
+// MCP server, the session store and, with messages (nil without Kelos),
+// the live run's message route, all authenticated by the task token. It runs in the worker, which holds what the tools read: the
 // task rows and transcript (the worker role reads them) and the Vikunja
 // reader for descriptions and attachments.
 func startMCP(g *group, log *slog.Logger, cfg config.Worker, reads mcp.Reads, sessions session.Store,
-	keys *mcp.Keyring, m *metrics.Metrics, onListen OnListen) error {
+	messages inject.Source, keys *mcp.Keyring, m *metrics.Metrics, onListen OnListen) error {
 	if cfg.MCP.ListenAddr == "" || keys == nil {
 		return nil
 	}
-	h := agentHandler(log, reads, sessions, keys, m)
+	h := agentHandler(log, reads, sessions, messages, keys, m)
 	return start(g, log, ServerMCP, cfg.MCP.ListenAddr, mcpServer(h), cfg.ShutdownGrace, onListen)
 }
 
 // agentHandler routes the agent listener: mcp.Path to the MCP server,
-// session.Prefix to the session store, every other path 404.
-func agentHandler(log *slog.Logger, reads mcp.Reads, sessions session.Store, keys *mcp.Keyring,
-	m *metrics.Metrics) http.Handler {
+// session.Prefix to the session store, inject.Path to messages unless
+// it is nil, every other path 404.
+func agentHandler(log *slog.Logger, reads mcp.Reads, sessions session.Store, messages inject.Source,
+	keys *mcp.Keyring, m *metrics.Metrics) http.Handler {
 	observe := func(tool, result string) {
 		m.MCPCalls.WithLabelValues(metrics.Bound(tool, mcp.Tools), metrics.Bound(result, mcp.Results)).Inc()
 	}
@@ -50,6 +54,12 @@ func agentHandler(log *slog.Logger, reads mcp.Reads, sessions session.Store, key
 		m.SessionRequests.WithLabelValues(metrics.Bound(op, session.Ops), metrics.Bound(result, session.Results)).Inc()
 	}
 	session.New(keys, sessions, observeSession, log).Register(mux)
+	if messages != nil {
+		observeMessages := func(result string) {
+			m.MessageRequests.WithLabelValues(metrics.Bound(result, inject.Results)).Inc()
+		}
+		inject.New(keys, messages, observeMessages, log).Register(mux)
+	}
 	return mux
 }
 
@@ -59,4 +69,13 @@ func agentHandler(log *slog.Logger, reads mcp.Reads, sessions session.Store, key
 func mcpServer(h http.Handler) *http.Server {
 	return &http.Server{Handler: h, ReadHeaderTimeout: readHeaderTimeout, MaxHeaderBytes: maxHeaderBytes,
 		ReadTimeout: adminReadTimeout, WriteTimeout: mcp.CallTimeout + writeSlack, IdleTimeout: idleTimeout}
+}
+
+// messageSource is the live runs' message deliverer, nil without Kelos:
+// a delivery checks the Tasks under the admission lock.
+func messageSource(s *store.Store, k *kelos.Client) inject.Source {
+	if k == nil {
+		return nil
+	}
+	return &inject.Deliverer{Store: s, Kelos: k}
 }
