@@ -26,9 +26,9 @@ describe('App', () => {
 		expect(screen.getByRole('region', { name: 'Waiting on you' })).toBeTruthy();
 	});
 
-	it("shows the accounts' limits in the header of every page", async () => {
+	it.each(['/', '/nowhere'])("shows the accounts' limits in the header of %s", async (pathname) => {
 		const limits = vi.fn(async () => [account()]);
-		render(App, { loadLimits: limits, pathname: '/nowhere', load: vi.fn(async () => EMPTY), now: () => 0 });
+		render(App, { loadLimits: limits, pathname, load: vi.fn(async () => EMPTY), now: () => 0 });
 		await act(() => new Promise((r) => setTimeout(r, 0)));
 		const bar = screen.getByRole('list', { name: 'Account limits' });
 		expect(bar.closest('header')).not.toBeNull();

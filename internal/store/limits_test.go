@@ -56,24 +56,33 @@ func TestAccountActivitySince(t *testing.T) {
 	completion(t, dbURL, id, "a5", "claude-oauth", kelos.PhaseFailed, h(5), `{"cost-usd": "2"}`)
 	completion(t, dbURL, id, "a6", "claude-oauth", kelos.PhaseSucceeded, h(1), `{}`)
 	completion(t, dbURL, id, "a7", "claude-oauth", kelos.PhaseSucceeded, h(2), `{}`)
-	// Before since, with no credential, or no completion time: none.
+	// Before since, with no credential, or a success reporting a limit: no stop.
 	completion(t, dbURL, id, "b1", "codex-oauth", kelos.PhaseFailed, h(-1), weekly)
 	completion(t, dbURL, id, "b2", "", kelos.PhaseFailed, h(1), weekly)
-	storetest.Exec(t, dbURL, `INSERT INTO run_completions (name, inbox_id, family, phase, results, credential)
-		VALUES ('b3', $1, 'pr-review', 'Failed', $2::jsonb, 'codex-oauth')`, id, weekly)
+	completion(t, dbURL, id, "b3", "claude-oauth", kelos.PhaseSucceeded, h(7),
+		`{"limit-type": "weekly", "limit-resets-at": "1765700000"}`)
+	// No completion time: counted at its recording, unless that is before since.
+	noTime := func(name string, recorded time.Time) {
+		storetest.Exec(t, dbURL, `INSERT INTO run_completions (name, inbox_id, family, phase, results, credential, recorded_at)
+			VALUES ($1, $2, 'pr-review', 'Failed', $3::jsonb, 'codex-oauth', $4)`, name, id, weekly, recorded)
+	}
+	noTime("c2", h(5))
+	noTime("b4", h(-2))
 	completion(t, dbURL, id, "c1", "codex-oauth", kelos.PhaseSucceeded, h(6), `{}`)
 	got, err := s.AccountActivitySince(ctx, limitBase)
 	if err != nil {
 		t.Fatal(err)
 	}
-	success, codexSuccess := h(2), h(6)
+	success, codexSuccess := h(7), h(6)
 	want := []store.AccountActivity{
 		{Credential: "claude-oauth", LastSuccess: &success, Stops: []store.LimitStop{
 			{ResetsAt: "1765600000", At: h(4)},
 			{Type: "weekly", ResetsAt: "1765500000", At: h(3)},
 			{Type: "five_hour", At: h(2)},
 		}},
-		{Credential: "codex-oauth", LastSuccess: &codexSuccess},
+		{Credential: "codex-oauth", LastSuccess: &codexSuccess, Stops: []store.LimitStop{
+			{Type: "weekly", ResetsAt: "1765400000", At: h(5)},
+		}},
 	}
 	if !reflect.DeepEqual(normalize(got), want) {
 		t.Errorf("AccountActivitySince = %+v, want %+v", got, want)

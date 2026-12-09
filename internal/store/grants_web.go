@@ -36,8 +36,9 @@ const webRunColumns = "name, family, project, identity, state, phase, generation
 
 // webCompletionColumns are the run_completions columns the web role
 // reads: each account's limit stops and successes (AccountActivitySince),
-// never which run or task a completion was.
-const webCompletionColumns = "credential, phase, completed_at, results"
+// (recorded_at standing in for a missing completion time), never which
+// run or task a completion was.
+const webCompletionColumns = "credential, phase, completed_at, recorded_at, results"
 
 // webInboxColumns are the inbox columns the web role reads: a stored
 // command's id (RETURNING) and, by its delivery key, how far it got

@@ -67,6 +67,11 @@ describe('accountSummary', () => {
 		);
 	});
 
+	it("leaves out a limited account's windows a success followed", () => {
+		const windows = [limitWindow({ type: 'five_hour', active: false }), limitWindow()];
+		expect(accountSummary(account({ windows }))).toBe('Claude: limited (weekly until Thu 09:00 UTC)');
+	});
+
 	it('says a clear or unknown account without windows', () => {
 		expect(accountSummary(account({ state: 'CLEAR', windows: [] }))).toBe('Claude: no limit hit');
 		expect(accountSummary(account({ state: 'UNKNOWN', windows: [], lastSuccessAt: null }))).toBe(

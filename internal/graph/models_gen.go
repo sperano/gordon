@@ -626,9 +626,9 @@ type TranscriptPage struct {
 type AccountLimitState string
 
 const (
-	// No run on the account completed in the last eight days.
+	// No run on the account succeeded or stopped at a limit in the last eight days (other failures do not count).
 	AccountLimitStateUnknown AccountLimitState = "UNKNOWN"
-	// Runs completed; no limit stop is still in force.
+	// A run on the account succeeded or stopped at a limit in the last eight days; no limit stop is still in force.
 	AccountLimitStateClear AccountLimitState = "CLEAR"
 	// A limit stop still in force with no run succeeding on the account since: the account in use is limited, the owner is needed.
 	AccountLimitStateLimited AccountLimitState = "LIMITED"

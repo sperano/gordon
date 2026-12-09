@@ -73,4 +73,11 @@ describe('AccountLimitsBar', () => {
 		await act(() => vi.advanceTimersByTimeAsync(3 * REFRESH));
 		expect(load).toHaveBeenCalledTimes(1);
 	});
+
+	it('starts no read while one is under way', async () => {
+		const load = vi.fn(() => new Promise<AccountLimit[]>(() => {}));
+		render(AccountLimitsBar, { load, refreshMs: REFRESH });
+		await act(() => vi.advanceTimersByTimeAsync(3 * REFRESH));
+		expect(load).toHaveBeenCalledTimes(1);
+	});
 });

@@ -111,6 +111,21 @@ func TestStopWithoutResetHoldsAnHour(t *testing.T) {
 	}
 }
 
+// TestZeroOrNegativeResetHoldsAnHour: a reset at or before the epoch is
+// no reset time, not one long passed.
+func TestZeroOrNegativeResetHoldsAnHour(t *testing.T) {
+	recent := now.Add(-30 * time.Minute)
+	for _, reset := range []string{"0", "-5"} {
+		act := store.AccountActivity{Credential: "claude-oauth", Stops: []store.LimitStop{{Type: "weekly", ResetsAt: reset, At: recent}}}
+		got := limits.Assess([]limits.Account{claude}, []store.AccountActivity{act}, now)
+		want := []limits.Status{{Account: claude, State: limits.Limited,
+			Windows: []limits.Window{{Type: "weekly", StoppedAt: recent, ResetsAt: recent.Add(time.Hour), Active: true}}}}
+		if !reflect.DeepEqual(got, want) {
+			t.Errorf("reset %q: Assess = %+v, want %+v", reset, got, want)
+		}
+	}
+}
+
 func TestActiveStopAmongInactiveOnesIsLimited(t *testing.T) {
 	success := now.Add(-2 * time.Hour)
 	act := store.AccountActivity{Credential: "claude-oauth", LastSuccess: &success, Stops: []store.LimitStop{

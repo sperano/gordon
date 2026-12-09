@@ -41,9 +41,11 @@ type State string
 
 // The states, as the web API's AccountLimitState names them.
 const (
-	// Unknown: no run on the account completed within Lookback.
+	// Unknown: no run on the account succeeded or stopped at a limit
+	// within Lookback (other failures do not count).
 	Unknown State = "UNKNOWN"
-	// Clear: runs completed, no limit stop is still in force.
+	// Clear: a run succeeded or stopped at a limit within Lookback, no
+	// limit stop is still in force.
 	Clear State = "CLEAR"
 	// Limited: a stop still in force, no run succeeded on the account
 	// since: the account in use is limited, the owner is needed.

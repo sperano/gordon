@@ -18,7 +18,8 @@ type LimitStop struct {
 	// ResetsAt is the limit-resets-at output as stored (epoch seconds),
 	// "" without one.
 	ResetsAt string
-	// At is the Task's completion.
+	// At is the Task's completion, else when Gordon recorded it (a Task
+	// with no completion time, which the limit restart still restarts).
 	At time.Time
 }
 
@@ -35,17 +36,21 @@ type AccountActivity struct {
 // completed since since, ordered by credential: only accounts a
 // completion names (a runner without a credential has none). A limit stop
 // is a failed completion carrying a limit output; a stop known only from
-// the agent's answer is not one (the answer is not stored).
+// the agent's answer is not one (the answer is not stored). A completion
+// with no completion time counts at its recorded_at.
 func (s *Store) AccountActivitySince(ctx context.Context, since time.Time) ([]AccountActivity, error) {
 	rows, err := s.pool.Query(ctx, `
-		SELECT credential, completed_at, false, coalesce(results ->> $2::text, ''), coalesce(results ->> $3::text, '') FROM (
-			SELECT DISTINCT ON (credential, coalesce(results ->> $2::text, '')) credential, completed_at, results
-			FROM run_completions
-			WHERE credential <> '' AND completed_at >= $1 AND phase = $4 AND (results ? $2::text OR results ? $3::text)
-			ORDER BY credential, coalesce(results ->> $2::text, ''), completed_at DESC) stops
+		WITH done AS (
+			SELECT credential, phase, results, coalesce(completed_at, recorded_at) AS at
+			FROM run_completions WHERE credential <> '')
+		SELECT credential, at, false, coalesce(results ->> $2::text, ''), coalesce(results ->> $3::text, '') FROM (
+			SELECT DISTINCT ON (credential, coalesce(results ->> $2::text, '')) credential, at, results
+			FROM done
+			WHERE at >= $1 AND phase = $4 AND (results ? $2::text OR results ? $3::text)
+			ORDER BY credential, coalesce(results ->> $2::text, ''), at DESC) stops
 		UNION ALL
-		SELECT credential, max(completed_at), true, '', '' FROM run_completions
-		WHERE credential <> '' AND completed_at >= $1 AND phase = $5
+		SELECT credential, max(at), true, '', '' FROM done
+		WHERE at >= $1 AND phase = $5
 		GROUP BY credential`,
 		since, kelos.ResultLimitType, kelos.ResultLimitResetsAt, kelos.PhaseFailed, kelos.PhaseSucceeded)
 	if err != nil {

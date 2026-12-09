@@ -62,13 +62,15 @@ export const STATE_LABELS: Record<AccountLimitState, string> = {
 };
 
 /** An account in the header: `Claude: limited (weekly until Thu 09:00
- * UTC)`; the windows only for a limited account. */
+ * UTC)`; the windows only for a limited or inactive account: a limited
+ * one's active windows (as the inbox card), an inactive one's all. */
 export function accountSummary(a: AccountLimit): string {
 	const text = `${accountLabel(a)}: ${STATE_LABELS[a.state]}`;
 	if (a.state !== 'LIMITED' && a.state !== 'INACTIVE') {
 		return text;
 	}
-	return `${text} (${a.windows.map((w) => `${windowLabel(w.type)} until ${resetLabel(w)}`).join(', ')})`;
+	const windows = a.state === 'LIMITED' ? a.windows.filter((w) => w.active) : a.windows;
+	return `${text} (${windows.map((w) => `${windowLabel(w.type)} until ${resetLabel(w)}`).join(', ')})`;
 }
 
 /** The accounts that need the owner: the ones in use and limited. */
