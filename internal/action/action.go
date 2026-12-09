@@ -93,6 +93,11 @@ const (
 	// owner's set-fix-suggestions command, once per command (its key
 	// ends the action's).
 	SetFixSuggestions Kind = "set-fix-suggestions"
+	// SetAgent makes the agent user Value the target task's one agent:
+	// every other agent assignee unassigned, Value assigned, then the
+	// task's row's agent set to Value. The owner's set-agent command,
+	// once per command (its key ends the action's).
+	SetAgent Kind = "set-agent"
 )
 
 // The values of a SetFixSuggestions action.

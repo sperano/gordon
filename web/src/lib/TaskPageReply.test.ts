@@ -16,6 +16,7 @@ function setup(t: Thread = thread(), api: Partial<CommandsApi> = {}) {
 		sendMessage: vi.fn(async () => receipt('do')),
 		retract: vi.fn(async () => receipt('retract')),
 		command: vi.fn(async (c) => receipt(c)),
+		setAgent: vi.fn(async () => receipt('set-agent')),
 		outcome: vi.fn(async () => ({ state: 'waiting' as const })),
 		...api
 	};
@@ -218,6 +219,23 @@ describe('TaskPage command row', () => {
 		expect(commands.command).toHaveBeenCalledWith('startTask', '1', 'k1');
 		await status('WONT_DO');
 		expect(screen.queryByRole('combobox', { name: 'Move to' })).toBeNull();
+	});
+
+	it('changes the agent from the select, and offers none while it runs', async () => {
+		const { commands, emit, status } = setup(thread({ task: { ...thread().task, status: 'WAITING_ON_YOU' } }));
+		await settle();
+		const select = screen.getByRole('combobox', { name: 'Change agent' });
+		expect(within(select).getAllByRole('option').map((o) => o.textContent)).toEqual(['Change agent…', 'claude-sonnet', 'gpt-sol']);
+		await fireEvent.change(select, { target: { value: 'gpt-sol' } });
+		await settle();
+		expect(commands.setAgent).toHaveBeenCalledWith('1', 'k1', 'gpt-sol');
+		const sent = within(screen.getByRole('list', { name: 'Commands sent' }));
+		expect(sent.getByText('Agent: gpt-sol')).toBeTruthy();
+		expect((screen.getByRole('combobox', { name: 'Change agent' }) as HTMLSelectElement).disabled).toBe(true);
+		await emit('entry', entry(9, { source: 'gordon', kind: 'command', detail: 'set-agent gpt-sol', key: commandKey(1001, 'k1') }));
+		expect(sent.getByRole('status').textContent).toBe('done');
+		await status('RUNNING');
+		expect(screen.queryByRole('combobox', { name: 'Change agent' })).toBeNull();
 	});
 
 	it('offers no move on an archived task', async () => {

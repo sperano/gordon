@@ -51,6 +51,10 @@ const (
 	// owner's preference: whether review bots' suggestions start
 	// follow-ups on its pull requests. Only the owner sends it.
 	CommandSetFixSuggestions CommandName = "set-fix-suggestions"
+	// CommandSetAgent makes its agent the task's one agent, the variant
+	// (model) its next runs take: its Vikunja agent assignee and its row's
+	// agent. Only the owner sends it.
+	CommandSetAgent CommandName = "set-agent"
 	// CommandDo is the owner's message sent through Gordon (the web app's
 	// reply box in do mode, the /v2/ API) rather than as a Vikunja comment:
 	// a Gordon-owned message, answered by the follow-up run a `/gordon`
@@ -62,8 +66,8 @@ const (
 // CommandNames are every command, in documentation order.
 var CommandNames = []CommandName{CommandStart, CommandCancel, CommandClose, CommandReReview,
 	CommandMergeWhenGreen, CommandSetRelation, CommandRunSteps, CommandRetract, CommandAsk, CommandFanOut, CommandDo,
-	CommandSetFixSuggestions, CommandComment, CommandCreateSubtask, CommandSetFlag, CommandCreateTask,
-	CommandCreateSubtasks, CommandWaitSubtasks, CommandApproveSubtasks, CommandRejectSubtasks, CommandWake}
+	CommandSetFixSuggestions, CommandSetAgent, CommandComment, CommandCreateSubtask, CommandSetFlag,
+	CommandCreateTask, CommandCreateSubtasks, CommandWaitSubtasks, CommandApproveSubtasks, CommandRejectSubtasks, CommandWake}
 
 // SubtaskCommands are the agent-created subtask commands: each takes
 // only its own argument (validSubtaskCommand).
@@ -103,7 +107,7 @@ const AgentCommandHeader = "X-Gordon-Agent-Command"
 // policy): never an agent's.
 var WebCommands = []CommandName{CommandStart, CommandCancel, CommandClose, CommandReReview, CommandMergeWhenGreen,
 	CommandSetRelation, CommandRunSteps, CommandRetract, CommandAsk, CommandFanOut, CommandDo,
-	CommandSetFixSuggestions, CommandCreateTask, CommandApproveSubtasks, CommandRejectSubtasks}
+	CommandSetFixSuggestions, CommandSetAgent, CommandCreateTask, CommandApproveSubtasks, CommandRejectSubtasks}
 
 // WebCommandHeader marks an inbox row of a command the web app stored.
 const WebCommandHeader = "X-Gordon-Web-Command"
@@ -176,8 +180,9 @@ type Command struct {
 	// NewTask is a create-task's task: its title, its description's
 	// Markdown and its typed fields; nil for any other command.
 	NewTask *CommandNewTask `json:"new_task,omitempty"`
-	// Agent is the agent user a start assigns when the task has none;
-	// "" takes the project's default agent.
+	// Agent is the agent user a start assigns when the task has none
+	// ("" takes the project's default agent), or the one a set-agent
+	// makes the task's.
 	Agent string `json:"agent,omitempty"`
 	// Relation is a set-relation's relation; nil for any other command.
 	Relation *CommandRelation `json:"relation,omitempty"`
@@ -294,8 +299,10 @@ func (c Command) Validate() error {
 	case c.Text != "" || c.Subtask != nil || c.Flag != nil:
 		return fmt.Errorf("%w: only ask, do, comment, create-subtask and set-flag take a text, a subtask or a flag",
 			ErrMalformed)
-	case c.Agent != "" && c.Name != CommandStart:
-		return fmt.Errorf("%w: only start takes an agent", ErrMalformed)
+	case c.Name == CommandSetAgent && c.Agent == "":
+		return fmt.Errorf("%w: set-agent needs an agent", ErrMalformed)
+	case c.Agent != "" && c.Name != CommandStart && c.Name != CommandSetAgent:
+		return fmt.Errorf("%w: only start and set-agent take an agent", ErrMalformed)
 	case c.Agent != "" && (len(c.Agent) > MaxAgentLength || !agentName.MatchString(c.Agent)):
 		return fmt.Errorf("%w: agent must be 1 to %d characters of A-Z a-z 0-9 . _ -", ErrMalformed, MaxAgentLength)
 	}
@@ -307,7 +314,7 @@ func (c Command) validRelation() error {
 	case r == nil:
 		return fmt.Errorf("%w: set-relation needs a relation", ErrMalformed)
 	case c.Agent != "":
-		return fmt.Errorf("%w: only start takes an agent", ErrMalformed)
+		return fmt.Errorf("%w: only start and set-agent take an agent", ErrMalformed)
 	case c.Text != "" || c.Subtask != nil || c.Flag != nil:
 		return fmt.Errorf("%w: set-relation takes only its relation", ErrMalformed)
 	case r.Kind.VikunjaKind() == "":

@@ -3,6 +3,7 @@ import type { Fetch } from './api';
 import {
 	commandKey,
 	commandMutation,
+	agentTargets,
 	commandsApi,
 	defaultMode,
 	DO_HINTS,
@@ -21,6 +22,7 @@ import {
 	rowCommands,
 	SEND_MUTATION,
 	sendProblem,
+	SET_AGENT_MUTATION,
 	type RowCommand
 } from './commands';
 import type { TaskStatus } from './thread';
@@ -57,6 +59,13 @@ describe('commandsApi', () => {
 		expect(bodies).toEqual([{ query: RETRACT_MUTATION, variables: { id: '1', key: 'k2', message: '42' } }]);
 	});
 
+	it('sets the agent named', async () => {
+		const bodies: unknown[] = [];
+		const receipt = { task: '1', command: 'set-agent', duplicate: false };
+		expect(await commandsApi(answering({ setAgent: receipt }, bodies)).setAgent('1', 'k4', 'gpt-sol')).toEqual(receipt);
+		expect(bodies).toEqual([{ query: SET_AGENT_MUTATION, variables: { id: '1', key: 'k4', agent: 'gpt-sol' } }]);
+	});
+
 	it.each<RowCommand>(['rereview', 'mergeWhenGreen', 'closeTask', 'cancelTask', 'startTask'])('sends %s as its mutation', async (command) => {
 		const bodies: unknown[] = [];
 		const receipt = { task: '1', command, duplicate: true };
@@ -90,6 +99,26 @@ describe('rowCommands', () => {
 
 	it('confirms only what is hard to undo', () => {
 		expect(ROW_COMMANDS.filter((c) => c.confirm).map((c) => c.command)).toEqual(['closeTask', 'cancelTask']);
+	});
+});
+
+describe('agentTargets', () => {
+	const agents = ['claude-opus', 'claude-sonnet', 'gpt-sol'];
+
+	it.each<TaskStatus>(['BACKLOG', 'QUEUED', 'WAITING_ON_YOU', 'REVIEW'])('offers a %s task every agent but its own', (status) => {
+		expect(agentTargets(status, false, agents, 'claude-opus')).toEqual(['claude-sonnet', 'gpt-sol']);
+	});
+
+	it('offers every agent to a task with none', () => {
+		expect(agentTargets('BACKLOG', false, agents, null)).toEqual(agents);
+	});
+
+	it.each<TaskStatus>(['RUNNING', 'DONE', 'WONT_DO'])('offers none to a %s task', (status) => {
+		expect(agentTargets(status, false, agents, 'claude-opus')).toEqual([]);
+	});
+
+	it('offers none to an archived task', () => {
+		expect(agentTargets('BACKLOG', true, agents, 'claude-opus')).toEqual([]);
 	});
 });
 

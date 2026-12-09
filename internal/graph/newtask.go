@@ -71,6 +71,20 @@ func (r *Resolver) agents() []NewTaskAgent {
 	return out
 }
 
+// taskAgents are the agents a task of project may be set to: every
+// configured agent, by name, none in a project the configuration does
+// not name (the worker decides no command on its tasks).
+func (r *Resolver) taskAgents(project string) []string {
+	if _, ok := r.Routing.ProjectNamed(project); !ok {
+		return []string{}
+	}
+	out := make([]string, 0, len(r.Routing.Variants))
+	for _, a := range r.agents() {
+		out = append(out, a.Name)
+	}
+	return out
+}
+
 // newTaskOptions are what a new task may take in each configured
 // project: its defaults as the router resolves a task naming none.
 func (r *Resolver) newTaskOptions(ctx context.Context) ([]NewTaskProject, error) {

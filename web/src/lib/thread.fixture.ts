@@ -78,6 +78,7 @@ export function thread(over: Partial<Thread> = {}): Thread {
 			updatedAt: '2026-12-06T12:00:00Z'
 		},
 		messageModes: ['ASK', 'DO'],
+		agents: ['claude-opus', 'claude-sonnet', 'gpt-sol'],
 		description: null,
 		attachments: [],
 		relations: { parents: [], subtasks: [], blockedBy: [], blocking: [], related: [] },

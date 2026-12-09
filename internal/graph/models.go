@@ -8,4 +8,6 @@ type Task struct {
 	// MessageModes are the responders a message to the task may be sent
 	// to (messageModes).
 	MessageModes []MessageMode
+	// Agents are the agents setAgent takes (taskAgents).
+	Agents []string
 }

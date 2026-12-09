@@ -45,6 +45,8 @@ func TestEachMutationStoresItsCommand(t *testing.T) {
 			event.Command{Name: event.CommandSetFixSuggestions, FixSuggestions: new(false)}},
 		{"fix suggestions on", `setFixSuggestions(id: 1, key: "k", on: true)`, "setFixSuggestions",
 			event.Command{Name: event.CommandSetFixSuggestions, FixSuggestions: new(true)}},
+		{"set agent", `setAgent(id: 1, key: "k", agent: "claude-sonnet")`, "setAgent",
+			event.Command{Name: event.CommandSetAgent, Agent: "claude-sonnet"}},
 		{"do", `sendMessage(id: 1, key: "k", mode: DO, text: "wrap the call, *then* go")`, "sendMessage",
 			event.Command{Name: event.CommandDo, Text: "wrap the call, *then* go"}},
 	}
@@ -198,5 +200,18 @@ func TestMessageModeWithoutACommandIsRefused(t *testing.T) {
 	_, err := r.Mutation().SendMessage(context.Background(), 1, "k", graph.MessageMode("DISCUSS"), "x")
 	if !errors.Is(err, graph.ErrBadCommand) || len(s.Commands) != 0 {
 		t.Fatalf("SendMessage(DISCUSS) = %v with commands %+v, want ErrBadCommand and none", err, s.Commands)
+	}
+}
+
+// TestTaskAgents: a task of a configured project may be set to any
+// configured agent, sorted; one of a project the configuration does not
+// name to none.
+func TestTaskAgents(t *testing.T) {
+	all := `["claude-fable","claude-haiku","claude-opus","claude-sonnet","deepseek","gpt-astra","gpt-sol","qwen-coder"]`
+	for project, want := range map[string]string{"gordon": all, "gone": `[]`} {
+		v := view(1, store.StatusBacklog, 0)
+		v.Row.Project = project
+		s := &graphtest.Store{Views: []store.TaskView{v}}
+		wantData(t, run(t, s, `{ task(id: 1) { agents } }`), `{"task":{"agents":`+want+`}}`)
 	}
 }
