@@ -1,7 +1,7 @@
 import { fireEvent, render, screen, within } from '@testing-library/svelte';
 import { describe, expect, it, vi } from 'vitest';
 import CommandRow from './CommandRow.svelte';
-import { rowCommands, UNKNOWN_OUTCOME_TEXT, type RowCommandSpec } from './commands';
+import { moveTargets, rowCommands, UNKNOWN_OUTCOME_TEXT, type MoveSpec, type RowCommandSpec } from './commands';
 import type { Tracked } from './outbox.svelte';
 
 function item(over: Partial<Tracked> = {}): Tracked {
@@ -19,11 +19,11 @@ function item(over: Partial<Tracked> = {}): Tracked {
 	};
 }
 
-function setup(commands: RowCommandSpec[], sent: Tracked[] = [], busy: string[] = []) {
+function setup(commands: RowCommandSpec[], sent: Tracked[] = [], busy: string[] = [], moves: MoveSpec[] = []) {
 	const onsend = vi.fn();
 	const onretry = vi.fn();
 	const ondismiss = vi.fn();
-	render(CommandRow, { commands, sent, busy: new Set(busy), onsend, onretry, ondismiss });
+	render(CommandRow, { commands, moves, sent, busy: new Set(busy), onsend, onretry, ondismiss });
 	return { onsend, onretry, ondismiss };
 }
 
@@ -137,5 +137,45 @@ describe('CommandRow', () => {
 		setup([], [item({ label: "Close as won't do", outcome: { state: 'recorded' } })]);
 		expect(screen.queryByRole('group', { name: 'No-model commands' })).toBeNull();
 		expect(screen.getByRole('list', { name: 'Commands sent' })).toBeTruthy();
+	});
+
+	describe('move select', () => {
+		const BACKLOG = moveTargets('BACKLOG', false);
+		const select = () => screen.getByRole<HTMLSelectElement>('combobox', { name: 'Move to' });
+
+		it('offers the columns the task can be moved to, after its prompt', () => {
+			setup([], [], [], BACKLOG);
+			expect(Array.from(select().options).map((o) => [o.value, o.textContent?.trim()])).toEqual([
+				['', 'Move to…'],
+				['RUNNING', 'Running: start'],
+				['DONE', "Done: close as won't do"]
+			]);
+			expect(select().value).toBe('');
+		});
+
+		it('shows no select with no move', () => {
+			setup(REVIEW);
+			expect(screen.queryByRole('combobox', { name: 'Move to' })).toBeNull();
+		});
+
+		it.each([
+			['RUNNING', 'startTask', "Start this task's agent?", 'Running: start'],
+			['DONE', 'closeTask', "Close this task as won't do? Its runs are cancelled.", "Done: close as won't do"]
+		])('asks before a move to %s, sends its command once confirmed, and shows its prompt again', async (to, command, question, label) => {
+			const { onsend } = setup([], [], [], BACKLOG);
+			await fireEvent.change(select(), { target: { value: to } });
+			expect(onsend).not.toHaveBeenCalled();
+			expect(select().value).toBe('');
+			const confirm = screen.getByRole('group', { name: 'Confirm' });
+			expect(within(confirm).getByRole('alert').textContent).toBe(question);
+			await fireEvent.click(within(confirm).getByRole('button', { name: label }));
+			expect(onsend.mock.calls.map(([spec]) => spec.command)).toEqual([command]);
+		});
+
+		it('holds the move of a command still on its way', () => {
+			setup([], [], ['startTask'], BACKLOG);
+			const options = Array.from(select().options);
+			expect(options.map((o) => o.disabled)).toEqual([true, true, false]);
+		});
 	});
 });
