@@ -34,6 +34,11 @@ const (
 // use), never the built Task or the profile.
 const webRunColumns = "name, family, project, identity, state, phase, generation, created_at, updated_at"
 
+// webCompletionColumns are the run_completions columns the web role
+// reads: each account's limit stops and successes (AccountActivitySince),
+// never which run or task a completion was.
+const webCompletionColumns = "credential, phase, completed_at, results"
+
 // webInboxColumns are the inbox columns the web role reads: a stored
 // command's id (RETURNING) and, by its delivery key, how far it got
 // (CommandStatus), never its body or its headers; of its own rows only
@@ -103,6 +108,7 @@ func webGrants(name, revoke, usage string) []string {
 		"GRANT SELECT ON " + strings.Join(versionTables, ", ") + " TO " + role,
 		"GRANT SELECT ON " + strings.Join(webTables, ", ") + " TO " + role,
 		"GRANT SELECT (" + webRunColumns + ") ON runs TO " + role,
+		"GRANT SELECT (" + webCompletionColumns + ") ON run_completions TO " + role,
 		// The settings page's edit: the columns the /v2/ settings route
 		// writes, through the same code (settings.Apply).
 		"GRANT UPDATE (" + receiverSettingsColumns + ") ON project_settings TO " + role,

@@ -8,7 +8,8 @@ import { OPTIONS } from './lib/newproject.fixture';
 import { tokens } from './lib/apitokens.fixture';
 import { page, settings } from './lib/settings.fixture';
 
-const EMPTY = { waitingOnYou: [], review: [] };
+const EMPTY = { waitingOnYou: [], review: [], accounts: [] };
+const loadLimits = async () => [];
 
 interface Body {
 	query: string;
@@ -48,7 +49,14 @@ async function settle() {
 
 function mount(pathname: string, fetchFn: Fetch) {
 	const load = vi.fn(async () => EMPTY);
-	render(App, { pathname, load, now: () => Date.parse('2026-12-07T13:00:00Z'), fetchFn, newKey: () => 'key-1' });
+	render(App, {
+		loadLimits,
+		pathname,
+		load,
+		now: () => Date.parse('2026-12-07T13:00:00Z'),
+		fetchFn,
+		newKey: () => 'key-1'
+	});
 	return load;
 }
 

@@ -1,17 +1,19 @@
-import { act, fireEvent, render, screen } from '@testing-library/svelte';
+import { act, fireEvent, render, screen, within } from '@testing-library/svelte';
 import { describe, expect, it, vi } from 'vitest';
 import App from './App.svelte';
 import type { Fetch } from './lib/api';
 import { board, summary } from './lib/board.fixture';
+import { account } from './lib/limits.fixture';
 import { FakeSource } from './lib/taskstream.fake';
 import { entry, thread } from './lib/thread.fixture';
 
-const EMPTY = { waitingOnYou: [], review: [] };
+const EMPTY = { waitingOnYou: [], review: [], accounts: [] };
+const loadLimits = async () => [];
 
 describe('App', () => {
 	it('renders the shell with the theme switch and the inbox at /', async () => {
 		const load = vi.fn(async () => EMPTY);
-		render(App, { pathname: '/', load, now: () => 0 });
+		render(App, { loadLimits, pathname: '/', load, now: () => 0 });
 		await act(() => Promise.resolve());
 		const nav = screen.getByRole('navigation', { name: 'Gordon' });
 		expect(nav.textContent).toContain('one app, one ledger');
@@ -22,6 +24,18 @@ describe('App', () => {
 		expect(screen.getByRole('heading', { level: 1 }).textContent).toBe('Inbox');
 		expect(load).toHaveBeenCalledTimes(1);
 		expect(screen.getByRole('region', { name: 'Waiting on you' })).toBeTruthy();
+	});
+
+	it("shows the accounts' limits in the header of every page", async () => {
+		const limits = vi.fn(async () => [account()]);
+		render(App, { loadLimits: limits, pathname: '/nowhere', load: vi.fn(async () => EMPTY), now: () => 0 });
+		await act(() => new Promise((r) => setTimeout(r, 0)));
+		const bar = screen.getByRole('list', { name: 'Account limits' });
+		expect(bar.closest('header')).not.toBeNull();
+		expect(within(bar).getAllByRole('listitem').map((li) => li.textContent)).toEqual([
+			'Claude: limited (weekly until Thu 09:00 UTC)'
+		]);
+		expect(limits).toHaveBeenCalledTimes(1);
 	});
 
 	it("shows a task's thread through the web API and its stream, without reading the inbox", async () => {
@@ -37,6 +51,7 @@ describe('App', () => {
 		};
 		const sources: FakeSource[] = [];
 		render(App, {
+			loadLimits,
 			pathname: '/tasks/132',
 			load,
 			now: () => 0,
@@ -70,7 +85,7 @@ describe('App', () => {
 				: { board: board([summary({ title: 'Plan it' })], [], project), projects: ['vigie'] };
 			return new Response(JSON.stringify({ data }), { status: 200 });
 		};
-		render(App, { pathname, load, now: () => 0, fetchFn, newKey: () => 'k' });
+		render(App, { loadLimits, pathname, load, now: () => 0, fetchFn, newKey: () => 'k' });
 		await act(() => new Promise((r) => setTimeout(r, 0)));
 		expect(screen.getByRole('heading', { level: 1 }).textContent).toBe(heading);
 		expect(screen.getByRole('link', { name: 'Board' }).getAttribute('aria-current')).toBe('page');
@@ -90,7 +105,7 @@ describe('App', () => {
 			const data = { taskGraph: { task: summary({ id: '5', title: 'Epic' }), subtasks: [], edges: [], lastMessages: [] } };
 			return new Response(JSON.stringify({ data }), { status: 200 });
 		};
-		render(App, { pathname: '/tasks/5/graph', load, now: () => 0, fetchFn });
+		render(App, { loadLimits, pathname: '/tasks/5/graph', load, now: () => 0, fetchFn });
 		await act(() => new Promise((r) => setTimeout(r, 0)));
 		expect(screen.getByRole('heading', { level: 1 }).textContent).toBe('Subtasks');
 		expect(screen.getByRole('heading', { level: 2 }).textContent).toBe('#101 Epic');
@@ -108,7 +123,7 @@ describe('App', () => {
 			bodies.push(JSON.parse(init.body as string));
 			return new Response(JSON.stringify({ data: { task: null } }), { status: 200 });
 		};
-		render(App, { pathname, load, now: () => 0, fetchFn });
+		render(App, { loadLimits, pathname, load, now: () => 0, fetchFn });
 		await act(() => new Promise((r) => setTimeout(r, 0)));
 		expect(screen.getByRole('heading', { level: 1 }).textContent).toBe(heading);
 		expect(screen.getByText('No task has this id.')).toBeTruthy();
@@ -125,7 +140,7 @@ describe('App', () => {
 			return new Response(JSON.stringify({ data }), { status: 200 });
 		};
 		const replaceState = vi.spyOn(window.history, 'replaceState');
-		render(App, { pathname: '/vikunja/tasks/42', load: vi.fn(async () => EMPTY), now: () => 0, fetchFn });
+		render(App, { loadLimits, pathname: '/vikunja/tasks/42', load: vi.fn(async () => EMPTY), now: () => 0, fetchFn });
 		await act(() => new Promise((r) => setTimeout(r, 0)));
 		expect(bodies[0].variables).toEqual({ vikunjaId: 42 });
 		expect(replaceState).toHaveBeenCalledWith(null, '', '/tasks/9');
@@ -135,13 +150,13 @@ describe('App', () => {
 
 	it('says when an old Vikunja link has no Gordon task', async () => {
 		const fetchFn: Fetch = async () => new Response(JSON.stringify({ data: { taskByVikunjaId: null } }), { status: 200 });
-		render(App, { pathname: '/vikunja/tasks/42', load: vi.fn(async () => EMPTY), now: () => 0, fetchFn });
+		render(App, { loadLimits, pathname: '/vikunja/tasks/42', load: vi.fn(async () => EMPTY), now: () => 0, fetchFn });
 		await act(() => new Promise((r) => setTimeout(r, 0)));
 		expect(screen.getByText(/No Gordon task for Vikunja task 42/)).toBeTruthy();
 	});
 
 	it('says no page has an unknown address', () => {
-		render(App, { pathname: '/nowhere', load: vi.fn(async () => EMPTY), now: () => 0 });
+		render(App, { loadLimits, pathname: '/nowhere', load: vi.fn(async () => EMPTY), now: () => 0 });
 		expect(screen.getByRole('heading', { level: 1 }).textContent).toBe('Not found');
 		expect(screen.getByRole('main').textContent).toContain('No page has this address.');
 	});

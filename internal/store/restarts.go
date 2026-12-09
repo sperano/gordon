@@ -97,15 +97,19 @@ type Completion struct {
 	Results map[string]string
 }
 
-// RecordCompletion records a finished run generation once.
+// RecordCompletion records a finished run generation once, with the
+// credential Secret its run's profile names (empty for none, or when the run
+// is gone): the account a limit stop hit (AccountActivitySince).
 func (s *Store) RecordCompletion(ctx context.Context, c Completion) error {
 	results := c.Results
 	if results == nil {
 		results = map[string]string{}
 	}
 	_, err := s.pool.Exec(ctx, `INSERT INTO run_completions
-			(name, inbox_id, family, project, task_uid, phase, completed_at, results)
-		VALUES ($1, $2, $3, $4, $5, $6, $7, $8) ON CONFLICT (name, inbox_id) DO NOTHING`,
+			(name, inbox_id, family, project, task_uid, phase, completed_at, results, credential)
+		VALUES ($1, $2, $3, $4, $5, $6, $7, $8,
+			coalesce((SELECT profile ->> 'credential_secret' FROM runs WHERE name = $1), ''))
+		ON CONFLICT (name, inbox_id) DO NOTHING`,
 		c.Name, c.InboxID, string(c.Family), c.Project, c.TaskUID, c.Phase, c.Completed, results)
 	return err
 }

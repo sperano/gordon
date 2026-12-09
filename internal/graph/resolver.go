@@ -1,6 +1,10 @@
 package graph
 
-import "github.com/sperano/gordon/internal/profile"
+import (
+	"time"
+
+	"github.com/sperano/gordon/internal/profile"
+)
 
 //go:generate go tool gqlgen generate
 
@@ -24,4 +28,15 @@ type Resolver struct {
 	// TokensEnabled is whether the deployment serves the token listener:
 	// without it, mintApiToken is refused (ErrTokensOff).
 	TokensEnabled bool
+	// Now is the clock accountLimits assesses the limits against;
+	// nil is time.Now.
+	Now func() time.Time
+}
+
+// now is r.Now's time, else the wall clock's.
+func (r *Resolver) now() time.Time {
+	if r.Now != nil {
+		return r.Now()
+	}
+	return time.Now()
 }

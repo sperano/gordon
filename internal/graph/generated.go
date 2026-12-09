@@ -39,6 +39,14 @@ type DirectiveRoot struct {
 }
 
 type ComplexityRoot struct {
+	AccountLimit struct {
+		Credential    func(childComplexity int) int
+		LastSuccessAt func(childComplexity int) int
+		Runner        func(childComplexity int) int
+		State         func(childComplexity int) int
+		Windows       func(childComplexity int) int
+	}
+
 	AgentSubtasks struct {
 		Proposals func(childComplexity int) int
 		Wake      func(childComplexity int) int
@@ -147,6 +155,14 @@ type ComplexityRoot struct {
 		WaitingOnYou func(childComplexity int) int
 	}
 
+	LimitWindow struct {
+		Active     func(childComplexity int) int
+		ResetKnown func(childComplexity int) int
+		ResetsAt   func(childComplexity int) int
+		StoppedAt  func(childComplexity int) int
+		Type       func(childComplexity int) int
+	}
+
 	MintedApiToken struct {
 		Secret func(childComplexity int) int
 		Token  func(childComplexity int) int
@@ -233,6 +249,7 @@ type ComplexityRoot struct {
 
 	Query struct {
 		APITokens         func(childComplexity int) int
+		AccountLimits     func(childComplexity int) int
 		Board             func(childComplexity int, project *string) int
 		CommandOutcome    func(childComplexity int, id ID, key string) int
 		CreateTaskOutcome func(childComplexity int, project string, key string) int
@@ -476,6 +493,7 @@ type MutationResolver interface {
 type QueryResolver interface {
 	Task(ctx context.Context, id ID) (*Task, error)
 	Inbox(ctx context.Context) (*Inbox, error)
+	AccountLimits(ctx context.Context) ([]AccountLimit, error)
 	Board(ctx context.Context, project *string) (*Board, error)
 	TaskGraph(ctx context.Context, id ID) (*TaskGraph, error)
 	Projects(ctx context.Context) ([]string, error)
@@ -519,6 +537,37 @@ func (e *executableSchema) Complexity(ctx context.Context, typeName, field strin
 	ec := newExecutionContext(nil, e, nil)
 	_ = ec
 	switch typeName + "." + field {
+
+	case "AccountLimit.credential":
+		if e.ComplexityRoot.AccountLimit.Credential == nil {
+			break
+		}
+
+		return e.ComplexityRoot.AccountLimit.Credential(childComplexity), true
+	case "AccountLimit.lastSuccessAt":
+		if e.ComplexityRoot.AccountLimit.LastSuccessAt == nil {
+			break
+		}
+
+		return e.ComplexityRoot.AccountLimit.LastSuccessAt(childComplexity), true
+	case "AccountLimit.runner":
+		if e.ComplexityRoot.AccountLimit.Runner == nil {
+			break
+		}
+
+		return e.ComplexityRoot.AccountLimit.Runner(childComplexity), true
+	case "AccountLimit.state":
+		if e.ComplexityRoot.AccountLimit.State == nil {
+			break
+		}
+
+		return e.ComplexityRoot.AccountLimit.State(childComplexity), true
+	case "AccountLimit.windows":
+		if e.ComplexityRoot.AccountLimit.Windows == nil {
+			break
+		}
+
+		return e.ComplexityRoot.AccountLimit.Windows(childComplexity), true
 
 	case "AgentSubtasks.proposals":
 		if e.ComplexityRoot.AgentSubtasks.Proposals == nil {
@@ -895,6 +944,37 @@ func (e *executableSchema) Complexity(ctx context.Context, typeName, field strin
 		}
 
 		return e.ComplexityRoot.Inbox.WaitingOnYou(childComplexity), true
+
+	case "LimitWindow.active":
+		if e.ComplexityRoot.LimitWindow.Active == nil {
+			break
+		}
+
+		return e.ComplexityRoot.LimitWindow.Active(childComplexity), true
+	case "LimitWindow.resetKnown":
+		if e.ComplexityRoot.LimitWindow.ResetKnown == nil {
+			break
+		}
+
+		return e.ComplexityRoot.LimitWindow.ResetKnown(childComplexity), true
+	case "LimitWindow.resetsAt":
+		if e.ComplexityRoot.LimitWindow.ResetsAt == nil {
+			break
+		}
+
+		return e.ComplexityRoot.LimitWindow.ResetsAt(childComplexity), true
+	case "LimitWindow.stoppedAt":
+		if e.ComplexityRoot.LimitWindow.StoppedAt == nil {
+			break
+		}
+
+		return e.ComplexityRoot.LimitWindow.StoppedAt(childComplexity), true
+	case "LimitWindow.type":
+		if e.ComplexityRoot.LimitWindow.Type == nil {
+			break
+		}
+
+		return e.ComplexityRoot.LimitWindow.Type(childComplexity), true
 
 	case "MintedApiToken.secret":
 		if e.ComplexityRoot.MintedApiToken.Secret == nil {
@@ -1338,6 +1418,12 @@ func (e *executableSchema) Complexity(ctx context.Context, typeName, field strin
 		}
 
 		return e.ComplexityRoot.Query.APITokens(childComplexity), true
+	case "Query.accountLimits":
+		if e.ComplexityRoot.Query.AccountLimits == nil {
+			break
+		}
+
+		return e.ComplexityRoot.Query.AccountLimits(childComplexity), true
 	case "Query.board":
 		if e.ComplexityRoot.Query.Board == nil {
 			break
@@ -2443,6 +2529,22 @@ var parsedSchema = gqlparser.MustLoadSchema(sources...)
 // Each function is generated once per unique object type, deduplicating the
 // switch statements that were previously inlined in every fieldContext_* function.
 
+func (ec *executionContext) childFields_AccountLimit(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
+	switch field.Name {
+	case "credential":
+		return ec.fieldContext_AccountLimit_credential(ctx, field)
+	case "runner":
+		return ec.fieldContext_AccountLimit_runner(ctx, field)
+	case "state":
+		return ec.fieldContext_AccountLimit_state(ctx, field)
+	case "windows":
+		return ec.fieldContext_AccountLimit_windows(ctx, field)
+	case "lastSuccessAt":
+		return ec.fieldContext_AccountLimit_lastSuccessAt(ctx, field)
+	}
+	return nil, fmt.Errorf("no field named %q was found under type AccountLimit", field.Name)
+}
+
 func (ec *executionContext) childFields_AgentSubtasks(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
 	switch field.Name {
 	case "proposals":
@@ -2657,6 +2759,22 @@ func (ec *executionContext) childFields_Inbox(ctx context.Context, field graphql
 		return ec.fieldContext_Inbox_review(ctx, field)
 	}
 	return nil, fmt.Errorf("no field named %q was found under type Inbox", field.Name)
+}
+
+func (ec *executionContext) childFields_LimitWindow(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
+	switch field.Name {
+	case "type":
+		return ec.fieldContext_LimitWindow_type(ctx, field)
+	case "stoppedAt":
+		return ec.fieldContext_LimitWindow_stoppedAt(ctx, field)
+	case "resetsAt":
+		return ec.fieldContext_LimitWindow_resetsAt(ctx, field)
+	case "resetKnown":
+		return ec.fieldContext_LimitWindow_resetKnown(ctx, field)
+	case "active":
+		return ec.fieldContext_LimitWindow_active(ctx, field)
+	}
+	return nil, fmt.Errorf("no field named %q was found under type LimitWindow", field.Name)
 }
 
 func (ec *executionContext) childFields_MintedApiToken(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
@@ -4074,6 +4192,130 @@ func (ec *executionContext) field___Type_inputFields_args(ctx context.Context, r
 // endregion ***************************** args.gotpl *****************************
 
 // region    **************************** field.gotpl *****************************
+
+func (ec *executionContext) _AccountLimit_credential(ctx context.Context, field graphql.CollectedField, obj *AccountLimit) (ret graphql.Marshaler) {
+	return graphql.ResolveField(
+		ctx,
+		ec.OperationContext,
+		field,
+		func(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
+			return ec.fieldContext_AccountLimit_credential(ctx, field)
+		},
+		func(ctx context.Context) (any, error) {
+			return obj.Credential, nil
+		},
+		nil,
+		func(ctx context.Context, selections ast.SelectionSet, v string) graphql.Marshaler {
+			return ec.marshalNString2string(ctx, selections, v)
+		},
+		true,
+		true,
+	)
+}
+func (ec *executionContext) fieldContext_AccountLimit_credential(_ context.Context, field graphql.CollectedField) (fc *graphql.FieldContext, err error) {
+	return graphql.NewScalarFieldContext("AccountLimit", field, false, false, "String")
+}
+
+func (ec *executionContext) _AccountLimit_runner(ctx context.Context, field graphql.CollectedField, obj *AccountLimit) (ret graphql.Marshaler) {
+	return graphql.ResolveField(
+		ctx,
+		ec.OperationContext,
+		field,
+		func(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
+			return ec.fieldContext_AccountLimit_runner(ctx, field)
+		},
+		func(ctx context.Context) (any, error) {
+			return obj.Runner, nil
+		},
+		nil,
+		func(ctx context.Context, selections ast.SelectionSet, v string) graphql.Marshaler {
+			return ec.marshalNString2string(ctx, selections, v)
+		},
+		true,
+		true,
+	)
+}
+func (ec *executionContext) fieldContext_AccountLimit_runner(_ context.Context, field graphql.CollectedField) (fc *graphql.FieldContext, err error) {
+	return graphql.NewScalarFieldContext("AccountLimit", field, false, false, "String")
+}
+
+func (ec *executionContext) _AccountLimit_state(ctx context.Context, field graphql.CollectedField, obj *AccountLimit) (ret graphql.Marshaler) {
+	return graphql.ResolveField(
+		ctx,
+		ec.OperationContext,
+		field,
+		func(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
+			return ec.fieldContext_AccountLimit_state(ctx, field)
+		},
+		func(ctx context.Context) (any, error) {
+			return obj.State, nil
+		},
+		nil,
+		func(ctx context.Context, selections ast.SelectionSet, v AccountLimitState) graphql.Marshaler {
+			return ec.marshalNAccountLimitState2githubᚗcomᚋsperanoᚋgordonᚋinternalᚋgraphᚐAccountLimitState(ctx, selections, v)
+		},
+		true,
+		true,
+	)
+}
+func (ec *executionContext) fieldContext_AccountLimit_state(_ context.Context, field graphql.CollectedField) (fc *graphql.FieldContext, err error) {
+	return graphql.NewScalarFieldContext("AccountLimit", field, false, false, "AccountLimitState")
+}
+
+func (ec *executionContext) _AccountLimit_windows(ctx context.Context, field graphql.CollectedField, obj *AccountLimit) (ret graphql.Marshaler) {
+	return graphql.ResolveField(
+		ctx,
+		ec.OperationContext,
+		field,
+		func(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
+			return ec.fieldContext_AccountLimit_windows(ctx, field)
+		},
+		func(ctx context.Context) (any, error) {
+			return obj.Windows, nil
+		},
+		nil,
+		func(ctx context.Context, selections ast.SelectionSet, v []LimitWindow) graphql.Marshaler {
+			return ec.marshalNLimitWindow2ᚕgithubᚗcomᚋsperanoᚋgordonᚋinternalᚋgraphᚐLimitWindowᚄ(ctx, selections, v)
+		},
+		true,
+		true,
+	)
+}
+func (ec *executionContext) fieldContext_AccountLimit_windows(_ context.Context, field graphql.CollectedField) (fc *graphql.FieldContext, err error) {
+	fc = &graphql.FieldContext{
+		Object:     "AccountLimit",
+		Field:      field,
+		IsMethod:   false,
+		IsResolver: false,
+		Child: func(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
+			return ec.childFields_LimitWindow(ctx, field)
+		},
+	}
+	return fc, nil
+}
+
+func (ec *executionContext) _AccountLimit_lastSuccessAt(ctx context.Context, field graphql.CollectedField, obj *AccountLimit) (ret graphql.Marshaler) {
+	return graphql.ResolveField(
+		ctx,
+		ec.OperationContext,
+		field,
+		func(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
+			return ec.fieldContext_AccountLimit_lastSuccessAt(ctx, field)
+		},
+		func(ctx context.Context) (any, error) {
+			return obj.LastSuccessAt, nil
+		},
+		nil,
+		func(ctx context.Context, selections ast.SelectionSet, v *time.Time) graphql.Marshaler {
+			return ec.marshalOTime2ᚖtimeᚐTime(ctx, selections, v)
+		},
+		true,
+		false,
+	)
+}
+func (ec *executionContext) fieldContext_AccountLimit_lastSuccessAt(_ context.Context, field graphql.CollectedField) (fc *graphql.FieldContext, err error) {
+	return graphql.NewScalarFieldContext("AccountLimit", field, false, false, "Time")
+}
 
 func (ec *executionContext) _AgentSubtasks_proposals(ctx context.Context, field graphql.CollectedField, obj *AgentSubtasks) (ret graphql.Marshaler) {
 	return graphql.ResolveField(
@@ -5579,6 +5821,121 @@ func (ec *executionContext) fieldContext_Inbox_review(_ context.Context, field g
 		},
 	}
 	return fc, nil
+}
+
+func (ec *executionContext) _LimitWindow_type(ctx context.Context, field graphql.CollectedField, obj *LimitWindow) (ret graphql.Marshaler) {
+	return graphql.ResolveField(
+		ctx,
+		ec.OperationContext,
+		field,
+		func(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
+			return ec.fieldContext_LimitWindow_type(ctx, field)
+		},
+		func(ctx context.Context) (any, error) {
+			return obj.Type, nil
+		},
+		nil,
+		func(ctx context.Context, selections ast.SelectionSet, v string) graphql.Marshaler {
+			return ec.marshalNString2string(ctx, selections, v)
+		},
+		true,
+		true,
+	)
+}
+func (ec *executionContext) fieldContext_LimitWindow_type(_ context.Context, field graphql.CollectedField) (fc *graphql.FieldContext, err error) {
+	return graphql.NewScalarFieldContext("LimitWindow", field, false, false, "String")
+}
+
+func (ec *executionContext) _LimitWindow_stoppedAt(ctx context.Context, field graphql.CollectedField, obj *LimitWindow) (ret graphql.Marshaler) {
+	return graphql.ResolveField(
+		ctx,
+		ec.OperationContext,
+		field,
+		func(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
+			return ec.fieldContext_LimitWindow_stoppedAt(ctx, field)
+		},
+		func(ctx context.Context) (any, error) {
+			return obj.StoppedAt, nil
+		},
+		nil,
+		func(ctx context.Context, selections ast.SelectionSet, v time.Time) graphql.Marshaler {
+			return ec.marshalNTime2timeᚐTime(ctx, selections, v)
+		},
+		true,
+		true,
+	)
+}
+func (ec *executionContext) fieldContext_LimitWindow_stoppedAt(_ context.Context, field graphql.CollectedField) (fc *graphql.FieldContext, err error) {
+	return graphql.NewScalarFieldContext("LimitWindow", field, false, false, "Time")
+}
+
+func (ec *executionContext) _LimitWindow_resetsAt(ctx context.Context, field graphql.CollectedField, obj *LimitWindow) (ret graphql.Marshaler) {
+	return graphql.ResolveField(
+		ctx,
+		ec.OperationContext,
+		field,
+		func(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
+			return ec.fieldContext_LimitWindow_resetsAt(ctx, field)
+		},
+		func(ctx context.Context) (any, error) {
+			return obj.ResetsAt, nil
+		},
+		nil,
+		func(ctx context.Context, selections ast.SelectionSet, v time.Time) graphql.Marshaler {
+			return ec.marshalNTime2timeᚐTime(ctx, selections, v)
+		},
+		true,
+		true,
+	)
+}
+func (ec *executionContext) fieldContext_LimitWindow_resetsAt(_ context.Context, field graphql.CollectedField) (fc *graphql.FieldContext, err error) {
+	return graphql.NewScalarFieldContext("LimitWindow", field, false, false, "Time")
+}
+
+func (ec *executionContext) _LimitWindow_resetKnown(ctx context.Context, field graphql.CollectedField, obj *LimitWindow) (ret graphql.Marshaler) {
+	return graphql.ResolveField(
+		ctx,
+		ec.OperationContext,
+		field,
+		func(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
+			return ec.fieldContext_LimitWindow_resetKnown(ctx, field)
+		},
+		func(ctx context.Context) (any, error) {
+			return obj.ResetKnown, nil
+		},
+		nil,
+		func(ctx context.Context, selections ast.SelectionSet, v bool) graphql.Marshaler {
+			return ec.marshalNBoolean2bool(ctx, selections, v)
+		},
+		true,
+		true,
+	)
+}
+func (ec *executionContext) fieldContext_LimitWindow_resetKnown(_ context.Context, field graphql.CollectedField) (fc *graphql.FieldContext, err error) {
+	return graphql.NewScalarFieldContext("LimitWindow", field, false, false, "Boolean")
+}
+
+func (ec *executionContext) _LimitWindow_active(ctx context.Context, field graphql.CollectedField, obj *LimitWindow) (ret graphql.Marshaler) {
+	return graphql.ResolveField(
+		ctx,
+		ec.OperationContext,
+		field,
+		func(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
+			return ec.fieldContext_LimitWindow_active(ctx, field)
+		},
+		func(ctx context.Context) (any, error) {
+			return obj.Active, nil
+		},
+		nil,
+		func(ctx context.Context, selections ast.SelectionSet, v bool) graphql.Marshaler {
+			return ec.marshalNBoolean2bool(ctx, selections, v)
+		},
+		true,
+		true,
+	)
+}
+func (ec *executionContext) fieldContext_LimitWindow_active(_ context.Context, field graphql.CollectedField) (fc *graphql.FieldContext, err error) {
+	return graphql.NewScalarFieldContext("LimitWindow", field, false, false, "Boolean")
 }
 
 func (ec *executionContext) _MintedApiToken_token(ctx context.Context, field graphql.CollectedField, obj *MintedAPIToken) (ret graphql.Marshaler) {
@@ -7391,6 +7748,38 @@ func (ec *executionContext) fieldContext_Query_inbox(_ context.Context, field gr
 		IsResolver: true,
 		Child: func(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
 			return ec.childFields_Inbox(ctx, field)
+		},
+	}
+	return fc, nil
+}
+
+func (ec *executionContext) _Query_accountLimits(ctx context.Context, field graphql.CollectedField) (ret graphql.Marshaler) {
+	return graphql.ResolveField(
+		ctx,
+		ec.OperationContext,
+		field,
+		func(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
+			return ec.fieldContext_Query_accountLimits(ctx, field)
+		},
+		func(ctx context.Context) (any, error) {
+			return ec.Resolvers.Query().AccountLimits(ctx)
+		},
+		nil,
+		func(ctx context.Context, selections ast.SelectionSet, v []AccountLimit) graphql.Marshaler {
+			return ec.marshalNAccountLimit2ᚕgithubᚗcomᚋsperanoᚋgordonᚋinternalᚋgraphᚐAccountLimitᚄ(ctx, selections, v)
+		},
+		true,
+		true,
+	)
+}
+func (ec *executionContext) fieldContext_Query_accountLimits(_ context.Context, field graphql.CollectedField) (fc *graphql.FieldContext, err error) {
+	fc = &graphql.FieldContext{
+		Object:     "Query",
+		Field:      field,
+		IsMethod:   true,
+		IsResolver: true,
+		Child: func(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
+			return ec.childFields_AccountLimit(ctx, field)
 		},
 	}
 	return fc, nil
@@ -12876,6 +13265,59 @@ func UnmarshalProjectSettingsInput(ctx context.Context, raw any) (ProjectSetting
 
 // region    **************************** object.gotpl ****************************
 
+var accountLimitImplementors = []string{"AccountLimit"}
+
+func (ec *executionContext) _AccountLimit(ctx context.Context, sel ast.SelectionSet, obj *AccountLimit) graphql.Marshaler {
+	fields := graphql.CollectFields(ec.OperationContext, sel, accountLimitImplementors)
+
+	out := graphql.NewFieldSet(fields)
+	deferred := graphql.NewDeferredGroup(ctx)
+	for i, field := range fields {
+		switch field.Name {
+		case "__typename":
+			out.Values[i] = graphql.MarshalString("AccountLimit")
+		case "credential":
+			out.Values[i] = ec._AccountLimit_credential(ctx, field, obj)
+			if out.Values[i] == graphql.Null {
+				out.Invalids++
+			}
+		case "runner":
+			out.Values[i] = ec._AccountLimit_runner(ctx, field, obj)
+			if out.Values[i] == graphql.Null {
+				out.Invalids++
+			}
+		case "state":
+			out.Values[i] = ec._AccountLimit_state(ctx, field, obj)
+			if out.Values[i] == graphql.Null {
+				out.Invalids++
+			}
+		case "windows":
+			out.Values[i] = ec._AccountLimit_windows(ctx, field, obj)
+			if out.Values[i] == graphql.Null {
+				out.Invalids++
+			}
+		case "lastSuccessAt":
+			out.Values[i] = ec._AccountLimit_lastSuccessAt(ctx, field, obj)
+			if out.Values[i] == graphql.RequiredNull {
+				out.Invalids++
+			}
+		default:
+			panic("unknown field " + strconv.Quote(field.Name))
+		}
+	}
+	out.Dispatch(ctx)
+	if out.Invalids > 0 {
+		return graphql.Null
+	}
+
+	if n := len(deferred.Defers); n > 0 {
+		atomic.AddInt32(&ec.Deferred, int32(min(n, math.MaxInt32)))
+		ec.ProcessDeferredGroup(deferred)
+	}
+
+	return out
+}
+
 var agentSubtasksImplementors = []string{"AgentSubtasks"}
 
 func (ec *executionContext) _AgentSubtasks(ctx context.Context, sel ast.SelectionSet, obj *AgentSubtasks) graphql.Marshaler {
@@ -13624,6 +14066,59 @@ func (ec *executionContext) _Inbox(ctx context.Context, sel ast.SelectionSet, ob
 	return out
 }
 
+var limitWindowImplementors = []string{"LimitWindow"}
+
+func (ec *executionContext) _LimitWindow(ctx context.Context, sel ast.SelectionSet, obj *LimitWindow) graphql.Marshaler {
+	fields := graphql.CollectFields(ec.OperationContext, sel, limitWindowImplementors)
+
+	out := graphql.NewFieldSet(fields)
+	deferred := graphql.NewDeferredGroup(ctx)
+	for i, field := range fields {
+		switch field.Name {
+		case "__typename":
+			out.Values[i] = graphql.MarshalString("LimitWindow")
+		case "type":
+			out.Values[i] = ec._LimitWindow_type(ctx, field, obj)
+			if out.Values[i] == graphql.Null {
+				out.Invalids++
+			}
+		case "stoppedAt":
+			out.Values[i] = ec._LimitWindow_stoppedAt(ctx, field, obj)
+			if out.Values[i] == graphql.Null {
+				out.Invalids++
+			}
+		case "resetsAt":
+			out.Values[i] = ec._LimitWindow_resetsAt(ctx, field, obj)
+			if out.Values[i] == graphql.Null {
+				out.Invalids++
+			}
+		case "resetKnown":
+			out.Values[i] = ec._LimitWindow_resetKnown(ctx, field, obj)
+			if out.Values[i] == graphql.Null {
+				out.Invalids++
+			}
+		case "active":
+			out.Values[i] = ec._LimitWindow_active(ctx, field, obj)
+			if out.Values[i] == graphql.Null {
+				out.Invalids++
+			}
+		default:
+			panic("unknown field " + strconv.Quote(field.Name))
+		}
+	}
+	out.Dispatch(ctx)
+	if out.Invalids > 0 {
+		return graphql.Null
+	}
+
+	if n := len(deferred.Defers); n > 0 {
+		atomic.AddInt32(&ec.Deferred, int32(min(n, math.MaxInt32)))
+		ec.ProcessDeferredGroup(deferred)
+	}
+
+	return out
+}
+
 var mintedApiTokenImplementors = []string{"MintedApiToken"}
 
 func (ec *executionContext) _MintedApiToken(ctx context.Context, sel ast.SelectionSet, obj *MintedAPIToken) graphql.Marshaler {
@@ -14233,6 +14728,12 @@ func (ec *executionContext) _Query(ctx context.Context, sel ast.SelectionSet) gr
 				true, true,
 				func(ctx context.Context) graphql.Marshaler {
 					return ec._Query_inbox(ctx, field)
+				})
+		case "accountLimits":
+			out.ResolveRootConcurrently(innerCtx, ec.OperationContext, i,
+				true, true,
+				func(ctx context.Context) graphql.Marshaler {
+					return ec._Query_accountLimits(ctx, field)
 				})
 		case "board":
 			out.ResolveRootConcurrently(innerCtx, ec.OperationContext, i,
@@ -15974,6 +16475,36 @@ func (ec *executionContext) ___Type(ctx context.Context, sel ast.SelectionSet, o
 
 // region    ***************************** type.gotpl *****************************
 
+func (ec *executionContext) marshalNAccountLimit2githubᚗcomᚋsperanoᚋgordonᚋinternalᚋgraphᚐAccountLimit(ctx context.Context, sel ast.SelectionSet, v AccountLimit) graphql.Marshaler {
+	return ec._AccountLimit(ctx, sel, &v)
+}
+
+func (ec *executionContext) marshalNAccountLimit2ᚕgithubᚗcomᚋsperanoᚋgordonᚋinternalᚋgraphᚐAccountLimitᚄ(ctx context.Context, sel ast.SelectionSet, v []AccountLimit) graphql.Marshaler {
+	ret := graphql.MarshalSliceConcurrently(ctx, len(v), 0, false, func(ctx context.Context, i int) graphql.Marshaler {
+		fc := graphql.GetFieldContext(ctx)
+		fc.Result = &v[i]
+		return ec.marshalNAccountLimit2githubᚗcomᚋsperanoᚋgordonᚋinternalᚋgraphᚐAccountLimit(ctx, sel, v[i])
+	})
+
+	for _, e := range ret {
+		if e == graphql.Null {
+			return graphql.Null
+		}
+	}
+
+	return ret
+}
+
+func (ec *executionContext) unmarshalNAccountLimitState2githubᚗcomᚋsperanoᚋgordonᚋinternalᚋgraphᚐAccountLimitState(ctx context.Context, v any) (AccountLimitState, error) {
+	var res AccountLimitState
+	err := res.UnmarshalGQL(v)
+	return res, graphql.ErrorOnPath(ctx, err)
+}
+
+func (ec *executionContext) marshalNAccountLimitState2githubᚗcomᚋsperanoᚋgordonᚋinternalᚋgraphᚐAccountLimitState(ctx context.Context, sel ast.SelectionSet, v AccountLimitState) graphql.Marshaler {
+	return v
+}
+
 func (ec *executionContext) marshalNAgentSubtasks2ᚖgithubᚗcomᚋsperanoᚋgordonᚋinternalᚋgraphᚐAgentSubtasks(ctx context.Context, sel ast.SelectionSet, v *AgentSubtasks) graphql.Marshaler {
 	if v == nil {
 		graphql.AddInvalidNullError(ctx, "AgentSubtasks!")
@@ -16265,6 +16796,26 @@ func (ec *executionContext) marshalNInt642int64(ctx context.Context, sel ast.Sel
 		graphql.AddInvalidNullFromMarshaler(ctx, "Int64!")
 	}
 	return res
+}
+
+func (ec *executionContext) marshalNLimitWindow2githubᚗcomᚋsperanoᚋgordonᚋinternalᚋgraphᚐLimitWindow(ctx context.Context, sel ast.SelectionSet, v LimitWindow) graphql.Marshaler {
+	return ec._LimitWindow(ctx, sel, &v)
+}
+
+func (ec *executionContext) marshalNLimitWindow2ᚕgithubᚗcomᚋsperanoᚋgordonᚋinternalᚋgraphᚐLimitWindowᚄ(ctx context.Context, sel ast.SelectionSet, v []LimitWindow) graphql.Marshaler {
+	ret := graphql.MarshalSliceConcurrently(ctx, len(v), 0, false, func(ctx context.Context, i int) graphql.Marshaler {
+		fc := graphql.GetFieldContext(ctx)
+		fc.Result = &v[i]
+		return ec.marshalNLimitWindow2githubᚗcomᚋsperanoᚋgordonᚋinternalᚋgraphᚐLimitWindow(ctx, sel, v[i])
+	})
+
+	for _, e := range ret {
+		if e == graphql.Null {
+			return graphql.Null
+		}
+	}
+
+	return ret
 }
 
 func (ec *executionContext) unmarshalNMessageMode2githubᚗcomᚋsperanoᚋgordonᚋinternalᚋgraphᚐMessageMode(ctx context.Context, v any) (MessageMode, error) {
