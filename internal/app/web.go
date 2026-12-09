@@ -8,9 +8,11 @@ import (
 	"time"
 
 	"github.com/sperano/gordon/internal/config"
+	"github.com/sperano/gordon/internal/graph"
 	"github.com/sperano/gordon/internal/intake"
 	"github.com/sperano/gordon/internal/metrics"
 	"github.com/sperano/gordon/internal/store"
+	"github.com/sperano/gordon/internal/usage"
 	"github.com/sperano/gordon/internal/web"
 	"github.com/sperano/gordon/internal/webapi"
 )
@@ -50,7 +52,8 @@ func Web(ctx context.Context, cfg config.Web, log *slog.Logger, onListen OnListe
 // reading s: both on the public listener, probes and metrics on the
 // admin one, and with cfg.APIListenAddr the API alone on the token
 // listener; its shutdown ends the API's event streams. It holds no
-// token or Kubernetes right; readiness needs the app's entry page (not the database: the app still loads without it,
+// Kubernetes right, and no token but the subscription accounts' it reads
+// from cfg.UsageDir to ask their providers for their usage; readiness needs the app's entry page (not the database: the app still loads without it,
 // and the API answers 503 meanwhile).
 func serveWeb(ctx context.Context, cfg config.Web, files fs.FS, s webapi.Store, log *slog.Logger, onListen OnListen) error {
 	h, err := web.New(files)
@@ -64,7 +67,7 @@ func serveWeb(ctx context.Context, cfg config.Web, files fs.FS, s webapi.Store, 
 	public, tokens := webServer(), webServer()
 	tokensOn := s != nil && cfg.APIListenAddr != ""
 	api := webAPI(s, webapi.Config{Owner: cfg.Owner, Routing: cfg.Routing, OnboardProject: cfg.OnboardProject,
-		TokensEnabled: tokensOn, Proxies: cfg.APITrustedProxies, Log: log}, public, tokens)
+		TokensEnabled: tokensOn, Proxies: cfg.APITrustedProxies, Usage: usageReader(cfg), Log: log}, public, tokens)
 	public.Handler = webMux(h, api.Handler())
 	tokens.Handler = tokenMux(api.TokenHandler())
 	listeners := []listener{{ServerAdmin, cfg.AdminAddr, adminServer(admin.Handler())}, {ServerWeb, cfg.ListenAddr, public}}
@@ -98,6 +101,15 @@ func warnSharedFailureBudget(log *slog.Logger, proxies intake.Proxies) {
 	if len(proxies) == 0 {
 		log.Warn(sharedFailureBudgetWarning)
 	}
+}
+
+// usageReader is the accounts' usage probe of cfg, nil (null usage)
+// without its token directory.
+func usageReader(cfg config.Web) graph.UsageReader {
+	if cfg.UsageDir == "" {
+		return nil
+	}
+	return &usage.Prober{Dir: cfg.UsageDir, Every: cfg.UsageEvery, HTTP: &http.Client{Timeout: usage.Timeout}}
 }
 
 // listener is a server to start on its address.

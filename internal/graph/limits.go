@@ -4,7 +4,14 @@ import (
 	"context"
 
 	"github.com/sperano/gordon/internal/limits"
+	"github.com/sperano/gordon/internal/usage"
 )
+
+// UsageReader reads an account's usage from its provider
+// (usage.Prober): nil when it has no token for the account.
+type UsageReader interface {
+	Read(ctx context.Context, credential, runner string) *usage.Report
+}
 
 // accountLimits reads the configured accounts' limit stops and successes
 // since limits.Lookback and assesses them at r's clock.
@@ -31,4 +38,33 @@ func AccountLimitOf(s limits.Status) AccountLimit {
 	}
 	return AccountLimit{Credential: s.Credential, Runner: s.Runner, State: AccountLimitState(s.State),
 		Windows: windows, LastSuccessAt: s.LastSuccess}
+}
+
+// accountUsage is a's usage as the provider reported it, nil without a
+// reader or a reading.
+func (r *Resolver) accountUsage(ctx context.Context, a *AccountLimit) *AccountUsage {
+	if r.Usage == nil {
+		return nil
+	}
+	rep := r.Usage.Read(ctx, a.Credential, a.Runner)
+	if rep == nil {
+		return nil
+	}
+	return AccountUsageOf(*rep)
+}
+
+// AccountUsageOf is a usage reading as the API answers it.
+func AccountUsageOf(rep usage.Report) *AccountUsage {
+	out := &AccountUsage{State: UsageState(rep.State), Plan: rep.Plan, ReadAt: rep.ReadAt,
+		Windows: make([]UsageWindow, len(rep.Windows))}
+	if rep.Err != nil {
+		out.Error = rep.Err.Error()
+	}
+	for i, w := range rep.Windows {
+		out.Windows[i] = UsageWindow{Type: w.Type, UsedPercent: w.UsedPercent}
+		if !w.ResetsAt.IsZero() {
+			out.Windows[i].ResetsAt = &w.ResetsAt
+		}
+	}
+	return out
 }

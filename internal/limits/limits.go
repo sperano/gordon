@@ -1,8 +1,9 @@
 // Package limits tells, from the runs' results only, what Gordon knows of
 // the agents' subscription accounts: which account a run stopped at its
-// limit on, which window (five_hour, weekly) and until when. Gordon holds
-// no subscription token and asks no provider, so it learns of a limit only
-// once a run failed on it, and knows no percentage used.
+// limit on, which window (five_hour, weekly) and until when. It reads no
+// subscription token and asks no provider, so it learns of a limit only
+// once a run failed on it; the share used is internal/usage's, which asks
+// the providers when the deployment gives it the tokens.
 //
 // An account is a credential Secret (claude-oauth, codex-oauth). Every
 // Claude run reads the active copy, claude-oauth, whichever subscription
