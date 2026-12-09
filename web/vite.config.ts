@@ -19,6 +19,8 @@ export default defineConfig({
 	resolve: process.env.VITEST ? { conditions: ['browser'] } : undefined,
 	test: {
 		environment: 'jsdom',
+		// Times show in the reader's time zone: the tests read them in UTC.
+		env: { TZ: 'UTC' },
 		// Unmounts each test's components after it; stands in for the observers jsdom lacks.
 		setupFiles: ['@testing-library/svelte/vitest', 'src/test-setup.ts'],
 		include: ['src/**/*.test.ts', 'scripts/**/*.test.ts']

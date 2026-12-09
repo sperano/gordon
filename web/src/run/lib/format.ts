@@ -45,9 +45,21 @@ function trim(n: number): string {
   return Number.isInteger(n) ? String(n) : n.toFixed(DECIMALS);
 }
 
-/** An RFC 3339 UTC time as written, made readable: "2026-10-25 09:00:02 UTC". */
+const clock = new Intl.DateTimeFormat('en-US', {
+  year: 'numeric',
+  month: 'short',
+  day: 'numeric',
+  hour: '2-digit',
+  minute: '2-digit',
+  hourCycle: 'h23',
+  timeZoneName: 'short',
+});
+
+/** An RFC 3339 time in the reader's time zone, to the minute:
+ * "Oct 25, 2026, 09:00 UTC". A time that does not parse is shown as given. */
 export function formatTime(time: string): string {
-  return time.replace('T', ' ').replace(/Z$/, ' UTC');
+  const at = Date.parse(time);
+  return Number.isNaN(at) ? time : clock.format(at);
 }
 
 /** The UTF-8 length of text, which the contract's byte limits count. */

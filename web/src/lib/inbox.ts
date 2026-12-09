@@ -58,6 +58,9 @@ const MINUTE = 60 * SECOND;
 const HOUR = 60 * MINUTE;
 const DAY = 24 * HOUR;
 
+/** How often a page that is not re-read on a timer reads its clock again, for its ages. */
+export const CLOCK_MS = MINUTE;
+
 /** How long ago at was, from now, in its largest whole unit (`just now`,
  * `5m ago`, `3h ago`, `2d ago`); a time in the future (clock skew) is `just now`. */
 export function age(at: string, now: number): string {

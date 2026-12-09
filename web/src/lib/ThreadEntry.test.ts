@@ -3,9 +3,12 @@ import { describe, expect, it, vi } from 'vitest';
 import ThreadEntry from './ThreadEntry.svelte';
 import { entry } from './thread.fixture';
 
+/** Two hours and a half after the fixture's entries. */
+const NOW = Date.parse('2026-12-06T14:30:00Z');
+
 describe('ThreadEntry', () => {
 	it('shows a message with its author, kind, detail and source link', () => {
-		const { container } = render(ThreadEntry, {
+		const { container } = render(ThreadEntry, { now: NOW,
 			entry: entry(1, {
 				source: 'github',
 				kind: 'review_verdict',
@@ -17,7 +20,9 @@ describe('ThreadEntry', () => {
 		});
 		expect(container.querySelector('.avatar')?.textContent).toBe('P');
 		expect([...container.querySelectorAll('header .chip')].map((c) => c.textContent)).toEqual(['review', 'blocking']);
-		expect(container.querySelector('time')?.textContent).toBe('2026-12-06 12:00:00 UTC');
+		const time = container.querySelector('time');
+		expect(time?.textContent).toBe('2h ago');
+		expect(time?.getAttribute('title')).toBe('Dec 6, 2026, 12:00 UTC');
 		expect(screen.getByRole('link', { name: 'source' }).getAttribute('href')).toBe(
 			'https://github.com/sperano/gordon/pull/72#pullrequestreview-1'
 		);
@@ -25,14 +30,14 @@ describe('ThreadEntry', () => {
 	});
 
 	it("names the source when a message has no author, and the owner's message has no kind chip", () => {
-		const { container } = render(ThreadEntry, { entry: entry(1, { author: '', ref: 'vik-1' }) });
+		const { container } = render(ThreadEntry, { now: NOW, entry: entry(1, { author: '', ref: 'vik-1' }) });
 		expect(container.querySelector('header strong')?.textContent).toBe('vikunja');
 		expect(container.querySelectorAll('header .chip')).toHaveLength(0);
 		expect(screen.queryByRole('link')).toBeNull();
 	});
 
 	it("shows an event as a line, Gordon's body as text behind Details", () => {
-		const { container } = render(ThreadEntry, {
+		const { container } = render(ThreadEntry, { now: NOW,
 			entry: entry(1, {
 				source: 'gordon',
 				kind: 'step',
@@ -43,12 +48,15 @@ describe('ThreadEntry', () => {
 			})
 		});
 		expect(container.querySelector('.event .what')?.textContent?.replace(/\s+/g, ' ').trim()).toBe('step failed just dns');
+		const time = container.querySelector('.event time');
+		expect(time?.textContent).toBe('2h ago');
+		expect(time?.getAttribute('title')).toBe('Dec 6, 2026, 12:00 UTC');
 		expect(container.querySelector('details summary')?.textContent).toBe('Details');
 		expect(container.querySelector('details pre')?.textContent).toBe('$ just dns\nexit 1');
 	});
 
 	it("renders a message sent through Gordon as Markdown, with how far it got in place of its detail", () => {
-		const { container } = render(ThreadEntry, {
+		const { container } = render(ThreadEntry, { now: NOW,
 			entry: entry(1, { source: 'gordon', kind: 'owner_message', detail: 'do', ref: 'message/42', body: 'wrap the *call*' }),
 			progress: { label: 'do → run started', tone: 'running' }
 		});
@@ -61,7 +69,7 @@ describe('ThreadEntry', () => {
 
 	it('offers to retract a queued message, naming it', async () => {
 		const onretract = vi.fn();
-		render(ThreadEntry, {
+		render(ThreadEntry, { now: NOW,
 			entry: entry(1, { source: 'gordon', kind: 'owner_message', detail: 'do', ref: 'message/42', body: 'go' }),
 			progress: { label: 'do · queued', tone: 'info', retract: '42' },
 			onretract
@@ -71,7 +79,7 @@ describe('ThreadEntry', () => {
 	});
 
 	it('shows no retract on a page that sends nothing', () => {
-		render(ThreadEntry, {
+		render(ThreadEntry, { now: NOW,
 			entry: entry(1, { source: 'gordon', kind: 'owner_message', detail: 'do', ref: 'message/42', body: 'go' }),
 			progress: { label: 'do · queued', tone: 'info', retract: '42' }
 		});
@@ -79,14 +87,14 @@ describe('ThreadEntry', () => {
 	});
 
 	it("keeps Gordon's notice as plain text", () => {
-		const { container } = render(ThreadEntry, {
+		const { container } = render(ThreadEntry, { now: NOW,
 			entry: entry(1, { source: 'gordon', kind: 'notice', author: 'gordon', detail: 'refused task-done', body: 'do was refused: *task-done*' })
 		});
 		expect(container.querySelector('.body pre')?.textContent).toBe('do was refused: *task-done*');
 	});
 
 	it('links an event whose ref is a link, and names an unknown kind as it is', () => {
-		const { container } = render(ThreadEntry, {
+		const { container } = render(ThreadEntry, { now: NOW,
 			entry: entry(1, { source: 'github', kind: 'merge_train', author: 'gordon', detail: 'moved', ref: 'https://example.com/x', body: '' })
 		});
 		expect(container.querySelector('.event .chip')?.textContent).toBe('merge_train');
@@ -96,7 +104,7 @@ describe('ThreadEntry', () => {
 
 	it('offers the branch on a message only when the page can create one, and lists its branches', async () => {
 		const onbranch = vi.fn();
-		const { container, rerender } = render(ThreadEntry, { entry: entry(1) });
+		const { container, rerender } = render(ThreadEntry, { now: NOW, entry: entry(1) });
 		expect(screen.queryByRole('button', { name: 'Branch into subtask' })).toBeNull();
 		await rerender({
 			entry: entry(1),
@@ -118,7 +126,7 @@ describe('ThreadEntry', () => {
 	});
 
 	it('links the subtask an event names, and has no branch button on an event', () => {
-		render(ThreadEntry, {
+		render(ThreadEntry, { now: NOW,
 			entry: entry(2, { source: 'gordon', kind: 'subtask_event', author: '', detail: 'branched', ref: 'task/77', body: 'Cover the cap' }),
 			onbranch: vi.fn()
 		});

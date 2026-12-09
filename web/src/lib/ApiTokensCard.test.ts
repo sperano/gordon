@@ -38,6 +38,12 @@ describe('ApiTokensCard', () => {
 			'laptop active Created 2d ago · last used 1h ago · expires 2027-03-05 Revoke',
 			'old phone expired Created 2d ago · last used never · expired 2026-12-01 Revoke'
 		]);
+		const first = within(screen.getByRole('list', { name: 'Tokens' })).getAllByRole('listitem')[0];
+		expect([...first.querySelectorAll('time')].map((t) => t.getAttribute('title'))).toEqual([
+			'Dec 5, 2026, 13:00 UTC',
+			'Dec 7, 2026, 12:00 UTC',
+			'Mar 5, 2027, 13:00 UTC'
+		]);
 		expect(document.body.textContent).not.toContain(SECRET);
 		expect(screen.getByRole('region', { name: 'API tokens' }).textContent).toContain('cannot list, mint or revoke tokens');
 	});
@@ -205,6 +211,7 @@ describe('ApiTokensCard', () => {
 		await settle();
 		expect(api.revoke).toHaveBeenCalledWith('1');
 		expect(rows()[0]).toBe('laptop revoked Created 2d ago · last used 1h ago · revoked 30m ago');
+		expect(screen.getByRole('list', { name: 'Tokens' }).querySelectorAll('time')[2].getAttribute('title')).toBe('Dec 7, 2026, 12:30 UTC');
 		expect(screen.queryByRole('button', { name: 'Revoke laptop' })).toBeNull();
 		expect(screen.queryByRole('group', { name: 'Confirm' })).toBeNull();
 	});
