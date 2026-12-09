@@ -15,6 +15,7 @@ import (
 	"context"
 	"crypto/sha256"
 	"errors"
+	"fmt"
 	"io/fs"
 	"net/http"
 	"os"
@@ -96,8 +97,8 @@ type Report struct {
 
 // Prober reads the accounts' usage, reusing a reading younger than Every
 // of the same token. Its zero URLs are the providers'. Safe for
-// concurrent use: one probe runs at a time, so concurrent reads of a
-// stale account make one request.
+// concurrent use: concurrent reads of a stale account share one probe,
+// and an account's probe never holds up another account's read.
 type Prober struct {
 	Dir   string
 	Every time.Duration
@@ -107,8 +108,9 @@ type Prober struct {
 	// ClaudeURL and CodexURL replace the providers' endpoints in tests.
 	ClaudeURL, CodexURL string
 
-	mu    sync.Mutex
-	cache map[string]cached // by credential
+	mu       sync.Mutex
+	cache    map[string]cached // by credential
+	inflight map[string]*call  // by credential
 }
 
 // cached is a reading and the hash of the token it was made with.
@@ -117,13 +119,21 @@ type cached struct {
 	report Report
 }
 
+// call is a probe under way: report is set once done is closed.
+type call struct {
+	token  [sha256.Size]byte
+	done   chan struct{}
+	report Report
+}
+
 // errNoLimits is a provider answer that carries no limit window.
 var errNoLimits = errors.New("the answer has no rate limits")
 
 // Read is credential's reading, nil when its runner has no probe or its
 // token file does not exist. It never fails: a failure is a Failed
-// report. ctx's cancellation does not cut a probe short (it is shared by
-// the reads waiting on it), Timeout does.
+// report. When ctx ends before the probe answers, Read answers a Failed
+// report of ctx's error; the probe goes on (it is shared by the reads
+// waiting on it), bounded by Timeout, and its reading is kept.
 func (p *Prober) Read(ctx context.Context, credential, runner string) *Report {
 	key := tokenKey(runner)
 	if key == "" {
@@ -137,18 +147,67 @@ func (p *Prober) Read(ctx context.Context, credential, runner string) *Report {
 	if err != nil {
 		return &Report{State: Failed, ReadAt: now, Err: err}
 	}
+	sum := sha256.Sum256([]byte(token))
+	r, c := p.lookup(credential, sum, now)
+	if r != nil {
+		return r
+	}
+	if c == nil {
+		c = p.start(credential, runner, token, sum, now)
+	}
+	select {
+	case <-c.done:
+	case <-ctx.Done():
+		select {
+		case <-c.done:
+		default:
+			return &Report{State: Failed, ReadAt: now, Err: ctx.Err()}
+		}
+	}
+	out := c.report
+	return &out
+}
+
+// lookup is credential's fresh cached reading of sum, else the probe of
+// sum under way, else neither.
+func (p *Prober) lookup(credential string, sum [sha256.Size]byte, now time.Time) (*Report, *call) {
 	p.mu.Lock()
 	defer p.mu.Unlock()
-	sum := sha256.Sum256([]byte(token))
 	if c, ok := p.cache[credential]; ok && c.token == sum && now.Sub(c.report.ReadAt) < p.Every {
-		return &c.report
+		r := c.report
+		return &r, nil
 	}
-	r := p.probe(context.WithoutCancel(ctx), runner, token, now)
-	if p.cache == nil {
-		p.cache = map[string]cached{}
+	if c, ok := p.inflight[credential]; ok && c.token == sum {
+		return nil, c
 	}
-	p.cache[credential] = cached{token: sum, report: r}
-	return &r
+	return nil, nil
+}
+
+// start probes credential's token in its own goroutine, which caches
+// the reading and ends the call; a probe of the same credential's other
+// token already under way is left to finish uncached.
+func (p *Prober) start(credential, runner, token string, sum [sha256.Size]byte, now time.Time) *call {
+	c := &call{token: sum, done: make(chan struct{})}
+	p.mu.Lock()
+	if p.inflight == nil {
+		p.inflight = map[string]*call{}
+	}
+	p.inflight[credential] = c
+	p.mu.Unlock()
+	go func() {
+		c.report = p.probe(context.Background(), runner, token, now)
+		p.mu.Lock()
+		if p.inflight[credential] == c {
+			delete(p.inflight, credential)
+			if p.cache == nil {
+				p.cache = map[string]cached{}
+			}
+			p.cache[credential] = cached{token: sum, report: c.report}
+		}
+		p.mu.Unlock()
+		close(c.done)
+	}()
+	return c
 }
 
 // probe asks runner's provider about token.
@@ -175,6 +234,11 @@ func (p *Prober) token(credential, key string) (string, error) {
 		return "", fs.ErrNotExist
 	}
 	b, err := os.ReadFile(filepath.Join(p.Dir, credential, key))
+	var pathErr *fs.PathError
+	if errors.As(err, &pathErr) && !errors.Is(err, fs.ErrNotExist) {
+		// Not the path: it would show the API's callers the mount.
+		return "", fmt.Errorf("%s/%s: %w", credential, key, pathErr.Err)
+	}
 	if err != nil {
 		return "", err
 	}

@@ -66,8 +66,7 @@ func serveWeb(ctx context.Context, cfg config.Web, files fs.FS, s webapi.Store, 
 	admin := &Admin{Check: h.Built, Metrics: metrics.New()}
 	public, tokens := webServer(), webServer()
 	tokensOn := s != nil && cfg.APIListenAddr != ""
-	api := webAPI(s, webapi.Config{Owner: cfg.Owner, Routing: cfg.Routing, OnboardProject: cfg.OnboardProject,
-		TokensEnabled: tokensOn, Proxies: cfg.APITrustedProxies, Usage: usageReader(cfg), Log: log}, public, tokens)
+	api := webAPI(s, apiConfig(cfg, tokensOn, log), public, tokens)
 	public.Handler = webMux(h, api.Handler())
 	tokens.Handler = tokenMux(api.TokenHandler())
 	listeners := []listener{{ServerAdmin, cfg.AdminAddr, adminServer(admin.Handler())}, {ServerWeb, cfg.ListenAddr, public}}
@@ -101,6 +100,13 @@ func warnSharedFailureBudget(log *slog.Logger, proxies intake.Proxies) {
 	if len(proxies) == 0 {
 		log.Warn(sharedFailureBudgetWarning)
 	}
+}
+
+// apiConfig is the API's configuration from cfg, the token listener on
+// when tokensOn.
+func apiConfig(cfg config.Web, tokensOn bool, log *slog.Logger) webapi.Config {
+	return webapi.Config{Owner: cfg.Owner, Routing: cfg.Routing, OnboardProject: cfg.OnboardProject,
+		TokensEnabled: tokensOn, Proxies: cfg.APITrustedProxies, Usage: usageReader(cfg), Log: log}
 }
 
 // usageReader is the accounts' usage probe of cfg, nil (null usage)

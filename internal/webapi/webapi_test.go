@@ -2,6 +2,7 @@ package webapi
 
 import (
 	"bytes"
+	"context"
 	"encoding/json"
 	"errors"
 	"fmt"
@@ -16,6 +17,7 @@ import (
 	"github.com/sperano/gordon/internal/graph/graphtest"
 	"github.com/sperano/gordon/internal/profile"
 	"github.com/sperano/gordon/internal/store"
+	"github.com/sperano/gordon/internal/usage"
 )
 
 const owner = "eric"
@@ -311,4 +313,23 @@ func testRouting() profile.Config {
 	c := profile.Defaults()
 	c.Projects = []profile.Project{{Name: "gordon", VikunjaID: 147}}
 	return c
+}
+
+// usageReader answers report for every account.
+type usageReader struct{ report usage.Report }
+
+func (u usageReader) Read(context.Context, string, string) *usage.Report {
+	r := u.report
+	return &r
+}
+
+func TestGraphQLAnswersTheConfiguredUsage(t *testing.T) {
+	u := usageReader{usage.Report{State: usage.Limited, ReadAt: stamp}}
+	h := New(Config{Store: &graphtest.Store{}, Owner: owner, Routing: testRouting(), Usage: u}).Handler()
+	rec := serve(h, http.MethodPost, PathGraphQL, owner, query("{ accountLimits { credential usage { state } } }"))
+	want := `{"data":{"accountLimits":[{"credential":"claude-oauth","usage":{"state":"LIMITED"}},` +
+		`{"credential":"codex-oauth","usage":{"state":"LIMITED"}}]}}`
+	if rec.Code != http.StatusOK || strings.TrimSpace(rec.Body.String()) != want {
+		t.Fatalf("answer %d %s, want 200 %s", rec.Code, rec.Body.String(), want)
+	}
 }

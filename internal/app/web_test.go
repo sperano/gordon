@@ -428,3 +428,14 @@ func TestUsageReaderFollowsTheUsageDirectory(t *testing.T) {
 		t.Fatalf("usageReader = %#v, want a Prober of /var/run/accounts every 1m with a %s timeout", r, usage.Timeout)
 	}
 }
+
+func TestAPIConfigCarriesTheUsageReader(t *testing.T) {
+	c := apiConfig(config.Web{Owner: "eric", UsageDir: "/var/run/accounts", UsageEvery: time.Minute}, true, nil)
+	p, ok := c.Usage.(*usage.Prober)
+	if !ok || p.Dir != "/var/run/accounts" || c.Owner != "eric" || !c.TokensEnabled {
+		t.Fatalf("apiConfig = %#v, want eric's API with tokens and a Prober of /var/run/accounts", c)
+	}
+	if c := apiConfig(config.Web{}, false, nil); c.Usage != nil || c.TokensEnabled {
+		t.Fatalf("apiConfig without a usage directory = %#v, want no reader and no tokens", c)
+	}
+}

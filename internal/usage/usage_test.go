@@ -2,6 +2,7 @@ package usage
 
 import (
 	"context"
+	"crypto/sha256"
 	"errors"
 	"io"
 	"net/http"
@@ -28,9 +29,23 @@ type fakeProvider struct {
 	bodies   []string
 	// ctxErrs are the requests' context errors as they were sent.
 	ctxErrs []error
+	// A request with the Authorization held sends on entered, then waits
+	// for release before it answers.
+	held             string
+	entered, release chan struct{}
+}
+
+// hold makes the requests of token wait for release.
+func (f *fakeProvider) hold(token string) {
+	f.held = "Bearer " + token
+	f.entered, f.release = make(chan struct{}), make(chan struct{})
 }
 
 func (f *fakeProvider) RoundTrip(req *http.Request) (*http.Response, error) {
+	if f.held != "" && req.Header.Get("Authorization") == f.held {
+		f.entered <- struct{}{}
+		<-f.release
+	}
 	f.mu.Lock()
 	defer f.mu.Unlock()
 	body := ""
@@ -181,23 +196,102 @@ func TestReadOfAnUnreadableTokenFails(t *testing.T) {
 	if err := os.Mkdir(filepath.Join(p.Dir, "codex-oauth", CodexAuthKey), 0o700); err != nil {
 		t.Fatal(err)
 	}
-	if got := p.Read(context.Background(), "codex-oauth", RunnerCodex); got.State != Failed {
-		t.Fatalf("Read of a directory = %+v, want ERROR", got)
+	got = p.Read(context.Background(), "codex-oauth", RunnerCodex)
+	want = "codex-oauth/" + CodexAuthKey + ": is a directory"
+	if got.State != Failed || got.Err.Error() != want || strings.Contains(got.Err.Error(), p.Dir) {
+		t.Fatalf("Read of a directory = %+v, want ERROR %q, without the mount path", got, want)
 	}
 }
 
-func TestReadProbesDespiteACanceledRequest(t *testing.T) {
+func TestReadAnswersAnEndedRequestAndKeepsTheProbe(t *testing.T) {
 	now := testNow
 	f := claudeOK()
+	f.hold("tok")
 	p := newProber(t, f, &now)
 	writeToken(t, p.Dir, "claude-oauth", ClaudeTokenKey, "tok")
 	ctx, cancel := context.WithCancel(context.Background())
+	got := make(chan *Report)
+	go func() { got <- p.Read(ctx, "claude-oauth", RunnerClaude) }()
+	<-f.entered
 	cancel()
-	if got := p.Read(ctx, "claude-oauth", RunnerClaude); got.State != OK {
-		t.Fatalf("Read = %+v, want OK", got)
+	want := &Report{State: Failed, ReadAt: testNow, Err: context.Canceled}
+	if r := <-got; !reflect.DeepEqual(r, want) {
+		t.Fatalf("Read of an ended request = %+v, want %+v", r, want)
+	}
+	close(f.release)
+	if r := p.Read(context.Background(), "claude-oauth", RunnerClaude); r.State != OK || !r.ReadAt.Equal(testNow) {
+		t.Fatalf("next Read = %+v, want the ended request's probe, OK at %s", r, testNow)
+	}
+	if n := f.count(); n != 1 {
+		t.Fatalf("%d requests, want 1", n)
 	}
 	if err := f.ctxErrs[0]; err != nil {
 		t.Fatalf("the probe was sent with an ended context: %v", err)
+	}
+}
+
+func TestReadOfAnAccountDoesNotWaitForAnotherAccountsProbe(t *testing.T) {
+	now := testNow
+	f := claudeOK()
+	f.hold("slow")
+	p := newProber(t, f, &now)
+	writeToken(t, p.Dir, "claude-slow", ClaudeTokenKey, "slow")
+	writeToken(t, p.Dir, "claude-oauth", ClaudeTokenKey, "fast")
+	slow := make(chan *Report)
+	go func() { slow <- p.Read(context.Background(), "claude-slow", RunnerClaude) }()
+	<-f.entered
+	if r := p.Read(context.Background(), "claude-oauth", RunnerClaude); r.State != OK {
+		t.Fatalf("Read during another account's probe = %+v, want OK", r)
+	}
+	close(f.release)
+	if r := <-slow; r.State != OK {
+		t.Fatalf("held account's Read = %+v, want OK", r)
+	}
+	if n := f.count(); n != 2 {
+		t.Fatalf("%d requests, want 2 (one per account)", n)
+	}
+}
+
+func TestConcurrentReadsOfAStaleAccountShareOneProbe(t *testing.T) {
+	now := testNow
+	f := claudeOK()
+	f.hold("tok")
+	p := newProber(t, f, &now)
+	writeToken(t, p.Dir, "claude-oauth", ClaudeTokenKey, "tok")
+	reads := make(chan *Report)
+	go func() { reads <- p.Read(context.Background(), "claude-oauth", RunnerClaude) }()
+	<-f.entered
+	if _, c := p.lookup("claude-oauth", sha256.Sum256([]byte("tok")), now); c == nil {
+		t.Fatal("no probe under way while the provider holds the request")
+	}
+	go func() { reads <- p.Read(context.Background(), "claude-oauth", RunnerClaude) }()
+	close(f.release)
+	for range 2 {
+		if r := <-reads; r.State != OK {
+			t.Fatalf("Read = %+v, want OK", r)
+		}
+	}
+	if n := f.count(); n != 1 {
+		t.Fatalf("%d requests, want 1", n)
+	}
+}
+
+func TestATokenChangedDuringAProbeKeepsTheNewReading(t *testing.T) {
+	now := testNow
+	f := claudeOK()
+	f.hold("old")
+	p := newProber(t, f, &now)
+	writeToken(t, p.Dir, "claude-oauth", ClaudeTokenKey, "old")
+	old := make(chan *Report)
+	go func() { old <- p.Read(context.Background(), "claude-oauth", RunnerClaude) }()
+	<-f.entered
+	writeToken(t, p.Dir, "claude-oauth", ClaudeTokenKey, "new")
+	p.Read(context.Background(), "claude-oauth", RunnerClaude)
+	close(f.release)
+	<-old
+	p.Read(context.Background(), "claude-oauth", RunnerClaude)
+	if n := f.count(); n != 2 {
+		t.Fatalf("%d requests, want 2 (the old token's reading must not replace the new one's)", n)
 	}
 }
 
