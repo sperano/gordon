@@ -138,3 +138,62 @@ func TestSetAgentFailsPermanently(t *testing.T) {
 		t.Errorf("assignees %v, want [eric claude-opus] kept", got)
 	}
 }
+
+// TestSetAgentAlreadyAssigned: a task assigned to both the action's
+// agent and another one loses the other only; nothing is assigned.
+func TestSetAgentAlreadyAssigned(t *testing.T) {
+	f := setAgentFake(t)
+	f.put(Task{ID: 5, ProjectID: 3, Assignees: []User{{ID: 7, Username: "claude-opus"}, {ID: 9, Username: "gpt-sol"}}})
+	ex := executor(f, nil)
+	rows := taskAgents{5: "claude-opus"}
+	ex.TaskAgents = rows
+	if err := ex.Execute(ctx, action.New(action.SetAgent, action.VikunjaTask(5), "gpt-sol")); err != nil {
+		t.Fatal(err)
+	}
+	if want := []string{"DELETE /tasks/5/assignees/7"}; !slices.Equal(f.writes, want) {
+		t.Errorf("writes %v, want %v", f.writes, want)
+	}
+	if got := usernames(f.get(5)); !slices.Equal(got, []string{"gpt-sol"}) {
+		t.Errorf("assignees %v, want [gpt-sol]", got)
+	}
+	if rows[5] != "gpt-sol" {
+		t.Errorf("row agent %q, want gpt-sol", rows[5])
+	}
+}
+
+// swapOnLock assigns gpt-sol to task 5 (another set-agent winning the
+// race) before running fn, and records the target it locked.
+type swapOnLock struct {
+	f      *fakeVikunja
+	target *string
+}
+
+func (l swapOnLock) WithTargetLock(ctx context.Context, target string, fn func(context.Context) error) error {
+	*l.target = target
+	l.f.put(Task{ID: 5, ProjectID: 3, Assignees: []User{{ID: 8, Username: "eric"}, {ID: 9, Username: "gpt-sol"}}})
+	return fn(ctx)
+}
+
+// TestSetAgentReadsUnderTheLock: set-agent holds the task's lock and
+// reads the assignees inside it, so the agent another set-agent
+// assigned meanwhile is unassigned and the task keeps one agent.
+func TestSetAgentReadsUnderTheLock(t *testing.T) {
+	f := setAgentFake(t)
+	f.put(Task{ID: 5, ProjectID: 3, Assignees: []User{{ID: 8, Username: "eric"}}})
+	ex := executor(f, nil)
+	var target string
+	ex.Lock = swapOnLock{f, &target}
+	ex.TaskAgents = taskAgents{5: ""}
+	if err := ex.Execute(ctx, action.New(action.SetAgent, action.VikunjaTask(5), "claude-opus")); err != nil {
+		t.Fatal(err)
+	}
+	if target != "vikunja/task/5" {
+		t.Errorf("locked %q, want vikunja/task/5", target)
+	}
+	if want := []string{"DELETE /tasks/5/assignees/9", "PUT /tasks/5/assignees"}; !slices.Equal(f.writes, want) {
+		t.Errorf("writes %v, want %v", f.writes, want)
+	}
+	if got := usernames(f.get(5)); !slices.Equal(got, []string{"eric", "claude-opus"}) {
+		t.Errorf("assignees %v, want [eric claude-opus]", got)
+	}
+}

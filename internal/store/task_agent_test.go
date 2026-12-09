@@ -23,6 +23,9 @@ func TestSetTaskAgent(t *testing.T) {
 		if err := s.SetTaskAgent(ctx, 12, "gpt-sol"); err != nil {
 			t.Fatal(err)
 		}
+		if agent, err := s.TaskAgent(ctx, 12); err != nil || agent != "gpt-sol" {
+			t.Fatalf("agent = %q, %v after the write; want gpt-sol", agent, err)
+		}
 		row.Agent, row.Title = sync, row.Title+"!"
 		if _, err := s.SyncTasks(ctx, []store.TaskRow{row}, nil); err != nil {
 			t.Fatal(err)

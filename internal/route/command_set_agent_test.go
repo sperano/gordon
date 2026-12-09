@@ -18,7 +18,8 @@ func setAgent(agent string) event.Command {
 
 // TestCommandSetAgent: the owner's command makes the agent the task's
 // one agent through one set-agent action per command, whether the task
-// has another agent, none, or two; it changes no status.
+// has another agent, none, two, or already that one (an earlier
+// set-agent may still be queued); it changes no status.
 func TestCommandSetAgent(t *testing.T) {
 	for _, c := range []struct {
 		name      string
@@ -27,6 +28,7 @@ func TestCommandSetAgent(t *testing.T) {
 		{"another agent", []string{"claude-opus"}},
 		{"no agent", []string{"eric"}},
 		{"two agents", []string{"claude-opus", "claude-sonnet"}},
+		{"the same agent", []string{"eric", "claude-sonnet"}},
 	} {
 		t.Run(c.name, func(t *testing.T) {
 			d, fd := decideCmd(t, router(), setAgent("claude-sonnet"),
@@ -45,8 +47,8 @@ func TestCommandSetAgent(t *testing.T) {
 }
 
 // TestCommandSetAgentRefusals: a set-agent writes nothing on a done
-// task, a no-agent one, one whose agent run is live, or when the agent
-// is the task's one agent already; an unknown agent is rejected.
+// task, a no-agent one, or one whose agent run is live; an unknown
+// agent is rejected.
 func TestCommandSetAgentRefusals(t *testing.T) {
 	live := replay.Ledger{Runs: []route.RunRecord{liveRun}}
 	for _, c := range []struct {
@@ -65,8 +67,6 @@ func TestCommandSetAgentRefusals(t *testing.T) {
 			route.ReasonNoAgentLabel},
 		{"live run", "claude-sonnet", inBucket("Doing", nil, "claude-opus"), live, route.Ignore,
 			route.ReasonRunActive},
-		{"same agent", "claude-opus", inBucket("To-Do", nil, "eric", "claude-opus"), replay.Ledger{},
-			route.Duplicate, route.ReasonAgentSet},
 	} {
 		t.Run(c.name, func(t *testing.T) {
 			d, fd := decideCmd(t, router(), setAgent(c.agent), route.State{Task: c.task}, c.led)

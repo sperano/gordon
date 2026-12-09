@@ -56,12 +56,23 @@ func (e *Executor) agentAssignees(t Task) []string {
 	return out
 }
 
-// setAgent unassigns the task's other agent users and assigns the
+// setAgent runs swapAgent holding the task's lock, so two set-agent
+// actions of one task never both read the same assignees and leave two
+// agents assigned.
+func (e *Executor) setAgent(ctx context.Context, a action.Action) error {
+	ctx, cancel := context.WithTimeout(ctx, noticeLockTimeout)
+	defer cancel()
+	return e.Lock.WithTargetLock(ctx, string(a.Target), func(ctx context.Context) error {
+		return e.swapAgent(ctx, a)
+	})
+}
+
+// swapAgent unassigns the task's other agent users and assigns the
 // action's agent unless it has it, then writes the row's agent: once
 // Vikunja says so, so the task sync, which reads the agent from the
 // assignees, never takes it back. An agent that is no user of the
 // task's project fails before anything is unassigned.
-func (e *Executor) setAgent(ctx context.Context, a action.Action) error {
+func (e *Executor) swapAgent(ctx context.Context, a action.Action) error {
 	id, _ := taskTarget(a)
 	t, err := e.W.Task(ctx, id)
 	if err != nil {
