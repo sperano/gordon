@@ -1,6 +1,7 @@
 schema:
   - schema.graphqls
   - tokens.graphqls
+  - builds.graphqls
 exec:
   filename: generated.go
   package: graph

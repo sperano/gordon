@@ -12,7 +12,7 @@ first argument. Nothing here is deployed by this repository.
 | `gordon import-vikunja` | a one-off Job (or the owner's shell), before Vikunja is switched off; see "Vikunja import" | schema owner (it writes the import's tables, which no runtime role writes) | owner URL, the worker's Vikunja read token | none |
 | `gordon receiver` | Deployment behind the webhook ingress | receiver: `INSERT` on `inbox`, `SELECT (id, delivery_key)` on `inbox`, `SELECT` on `schema_migrations` and `schema_migrations_v2`, `SELECT` and `UPDATE` of a project's defaults and `updated_by` (never `project` or `created_at`) on `project_settings`, `SELECT` of `id`, `vikunja_id` and the status fields (`project`, `title`, `status`, `mode`, `agent`, `effort`, `flag_local`, `flag_manual_steps`, `flag_fix_suggestions`) on `tasks` (the `/v2/` transcript, status and commands) and `SELECT` on `transcript_entries` (the `/v2/` transcript); a `/v2/` command is an `inbox` row of source `command` | receiver URL, webhook keys, the routing file (the `/v2/` owner and settings checks) | none (no ServiceAccount token: `automountServiceAccountToken: false`) |
 | `gordon worker` | Deployment, no ingress (the agent MCP listener, when on, is reached in-cluster) | worker: `SELECT, INSERT` on `decisions`, `requests`, `runs`, `actions`, `run_completions`, `doing_entries`, `tasks`, `task_relations`, `project_settings` (the seed; never updated), `task_pull_requests` and `transcript_entries` (never updated: the transcript triggers on `runs`, `tasks` and `task_relations` insert as the worker too), `notice_posts`, `pull_request_files` (an agent pull request's state and changed files; every column but its key updated), `pull_request_drafts` (Gordon's record of a pull request it converted to a draft: `UPDATE` of `drafted_at` only, and `DELETE`), `agent_subtasks` and `subtask_wakes` (an agent's subtasks and its wake requests: "Agent subtasks"; a proposal's `state`, `subtask`, `decided_by`, `decided_at` and `failure`, a wake's `state`, `members`, `requests`, `results`, `updated_at`, `fired_at` and `tried_at` updated (a task's status write cancels its wake through a trigger, as the worker), never their parent, key or blockers, nothing deleted), and `UPDATE` of their mutable columns only (a request's outcome and `executed`, a run's state, rerun fields, built Task and observed Task (`task_exists`, `task_uid`, `phase`, `observed_at`), an action's queue columns, a task's Doing state (`entry`, `in_doing`, `updated_at`), a task row's fields (never `id`, `vikunja_id` or `created_at`), a notice record's comment and attempt (never its `key` or `target`); nothing on `decisions` and `run_completions`; `internal/store/grants.go` lists the exact columns); on `inbox` `SELECT`, `UPDATE` of its queue columns and `body`, and `INSERT` of its own synthetic deliveries (requeues, the GitHub reconciliations, its own start commands and agent commands: `source, delivery_key, request_key, kind, scope, headers, body`, never `body_digest`; and the agent commands its MCP server accepts; a row policy refuses any row but `source` `vikunja`, `github` or `command` with the `X-Gordon-Synthetic` header, or `command` with the `X-Gordon-Agent-Command` header and without the synthetic one, whose body's command is an agent command: never the owner's `approve-subtasks` or `reject-subtasks`, nor Gordon's own `wake`); `SELECT, INSERT, DELETE` on `run_streams`, `run_attempts` and `run_events` (the run events: "Run events") with `UPDATE` of a stream's position, state, counts and lease and of an attempt's `body` only (never a stream's `task_uid`, `run_name`, `vikunja_id` or `created_at`, nor an event); `SELECT, INSERT, DELETE` on `agent_sessions` with `UPDATE` of a session's file (`session_id`, `body`, `bytes`, `sha256`, `updated_at`) only (never its `task_uid`, `vikunja_id`, `run_name` or `created_at`; "Agent session store"); `DELETE` on `task_relations` (a relation removed in Vikunja) and `post_merge_steps` (declared steps a new declaration replaces), besides the `run_streams`, `run_attempts`, `run_events`, `agent_sessions` and `pull_request_drafts` deletes above, and on no other table; no DDL; a role distinct from the receiver's (`migrate` refuses one role for both) | worker URL, Vikunja read and write tokens, the GitHub App's keys, the ntfy token, the MCP signing key | `get`, `list`, `create` and `delete` (drag-cancel, superseded reviews) on `kelos.dev` `tasks` in `kelos-agents`; once a project has an `ask_session` (see "Ask lane"), also `get` and `patch` on `kelos.dev` `sessions` and `get` and `create` on `pods/exec` there; with `GORDON_RUN_EVENTS=on` (see "Run events"), also `get` on `batch` `jobs`, `get` and `list` on `pods` and `get` on `pods/log` there; nothing else (no Secrets, no other pod access) |
-| `gordon web` | Deployment behind the owner's ingress and its forward auth (the API answers only the owner the forward auth names; see "Web API"), and, with `GORDON_API_LISTEN_ADDR`, a second route without forward auth to its token listener alone (see "API tokens") | web (only with `GORDON_DATABASE_URL_FILE`): `SELECT` on `schema_migrations` and `schema_migrations_v2`, `tasks`, `task_relations`, `task_pull_requests`, `pull_request_files`, `transcript_entries`, `project_settings` (a new task's defaults, the slots and the settings page), `agent_subtasks` and `subtask_wakes` (the parent page's proposals and wake), `run_streams`, `run_attempts`, `run_events`, `task_attachments` and `task_attachment_chunks`, and `SELECT` of `name`, `family`, `project`, `identity`, `state`, `phase`, `generation`, `created_at` and `updated_at` on `runs`; `INSERT` of `source`, `delivery_key`, `request_key`, `kind`, `scope`, `headers` and `body` on `inbox` and `SELECT` of its `id`, `delivery_key`, `state` and `last_error` (how far a command it stored got: `commandOutcome`, `createTaskOutcome`; never its body or headers) of its own command rows only (a row policy hides every webhook, synthetic and agent row from it), a row policy admitting only the web app's commands, the owner's commands and `create-task`, never an agent's (see "Web API"); `UPDATE` of a project's defaults and `updated_by` on `project_settings` (the receiver's columns: the settings page; never `project` or `created_at`, no insert or delete); `SELECT` on `api_tokens`, `INSERT` of its `owner`, `name`, `token_hash` and `expires_at` and `UPDATE` of its `last_used_at` and `revoked_at` (no delete; no other role may touch the table); nothing else (no stored body, no other write); a role distinct from the receiver's and the worker's | its database URL, when the API is on | none (`automountServiceAccountToken: false`) |
+| `gordon web` | Deployment behind the owner's ingress and its forward auth (the API answers only the owner the forward auth names; see "Web API"), and, with `GORDON_API_LISTEN_ADDR`, a second route without forward auth to its token listener alone (see "API tokens") | web (only with `GORDON_DATABASE_URL_FILE`): `SELECT` on `schema_migrations` and `schema_migrations_v2`, `tasks`, `task_relations`, `task_pull_requests`, `pull_request_files`, `transcript_entries`, `project_settings` (a new task's defaults, the slots and the settings page), `agent_subtasks` and `subtask_wakes` (the parent page's proposals and wake), `run_streams`, `run_attempts`, `run_events`, `task_attachments` and `task_attachment_chunks`, and `SELECT` of `name`, `family`, `project`, `identity`, `state`, `phase`, `generation`, `created_at` and `updated_at` on `runs`; `INSERT` of `source`, `delivery_key`, `request_key`, `kind`, `scope`, `headers` and `body` on `inbox` and `SELECT` of its `id`, `delivery_key`, `state` and `last_error` (how far a command it stored got: `commandOutcome`, `createTaskOutcome`; never its body or headers) of its own command rows only (a row policy hides every webhook, synthetic and agent row from it), a row policy admitting only the web app's commands, the owner's commands and `create-task`, never an agent's (see "Web API"); `UPDATE` of a project's defaults and `updated_by` on `project_settings` (the receiver's columns: the settings page; never `project` or `created_at`, no insert or delete); `SELECT` on `api_tokens`, `INSERT` of its `owner`, `name`, `token_hash` and `expires_at` and `UPDATE` of its `last_used_at` and `revoked_at` (no delete; no other role may touch the table); nothing else (no stored body, no other write); a role distinct from the receiver's and the worker's | its database URL, when the API is on; fonderie's API token, when the builds are on (`GORDON_FONDERIE_TOKEN_FILE`, see "Builds") | none (`automountServiceAccountToken: false`) |
 
 `gordon migrate` grants the receiver, worker and web roles (`GORDON_RECEIVER_ROLE`,
 `GORDON_WORKER_ROLE`, `GORDON_WEB_ROLE`) at every run, revoking first every right a role holds on Gordon's tables, so a role moved
@@ -64,6 +64,8 @@ at most five tries of a read that failed for a transient reason).
 | `GORDON_LISTEN_ADDR` | `:8080` | `GET`/`HEAD` of the app: its files, and the entry page for every client-side route; any other method 405. `/api/`: the web API (see "Web API") |
 | `GORDON_SHUTDOWN_GRACE` | `25s` | in-flight requests on SIGTERM (an open event stream is cut when it ends; the browser reconnects) |
 | `GORDON_DATABASE_URL_FILE` | unset | the web role's URL: turns the web API on. Without it every `/api/` request answers 503 `{"error":"API not configured"}`. The mode starts whether the database answers or not; until it does, the API answers `database unavailable` |
+| `GORDON_FONDERIE_URL` | unset (off) | fonderie's base URL, for example `http://fonderie.fonderie.svc:8080` (no `/api/v1`): the web API relays its image-build queues and cancels (see "Builds"). Needs `GORDON_DATABASE_URL_FILE` and `GORDON_FONDERIE_TOKEN_FILE` (refused at start otherwise). Unset, `builds` answers status `OFF` and the page hides its link |
+| `GORDON_FONDERIE_TOKEN_FILE` | unset | fonderie's API bearer token (the content of fonderie's `FONDERIE_API_TOKEN_FILE`, the one vigie held): read at start (unreadable or empty refuses the start) and again on every call and stream connection, so a rotated Secret applies without a restart. Only with `GORDON_FONDERIE_URL` (refused at start alone) |
 | `GORDON_ROUTING_CONFIG_FILE` | — | required with `GORDON_DATABASE_URL_FILE`: its `policy.vikunja_owner` (the built-in `eric` when the file leaves it out; refused when empty) is the one user the API answers, and its `projects` are the projects `createTask` may name, with their ask sessions, and its agents and their efforts the ones a new task may take (the worker's file: the router decides each `create-task` against its own copy, so mount the same one) |
 | `GORDON_API_LISTEN_ADDR` | unset (off) | the token listener, for example `:8083`: the web API alone (`/api/graphql`, `/api/tasks/{id}/events`; no page of the app, 404), for native clients authenticated by an API token only, never by `X-authentik-*` (see "API tokens"). Needs `GORDON_DATABASE_URL_FILE`, and an address other than `GORDON_LISTEN_ADDR` and `GORDON_ADMIN_ADDR` (refused at start otherwise). Unset, there is no such listener and the settings page mints no token |
 | `GORDON_API_TRUSTED_PROXIES` | empty | comma-separated addresses or CIDRs of the gateway's proxies in front of the token listener, as `GORDON_TRUSTED_PROXIES` for the receiver: a failed authentication from one is charged to the nearest untrusted `X-Forwarded-For` address. Empty behind a gateway, every client shares the gateway's failure budget: the web mode then logs a warning at start (and starts: a listener reached directly needs none) |
@@ -1519,6 +1521,67 @@ server do not change.
   404 an unknown task, 405 a method other than `GET`, 503 when the first
   read fails or 16 streams are already open. The mode's shutdown ends
   open streams (the browser reconnects to another pod).
+- **GraphQL streams**: `POST /api/graphql` with `Accept:
+  text/event-stream` (gqlgen's SSE transport; a browser's `EventSource`
+  cannot POST, so the page reads it with `fetch`) runs the operation as
+  a stream: `:` first, then each answer as `event: next` with the
+  GraphQL response as data, a `: ping` comment after 14 s without one,
+  and `event: complete` at its end. The only subscription is `builds`
+  (see "Builds"). A stream holds one of the 16 stream slots (503 `busy`
+  when none is free), not a query slot, and has no 10 s bound: it ends
+  when the client goes, after 30 minutes, at the mode's shutdown, or,
+  opened with an API token, within 2 s of the token's revocation or
+  expiry. Same size and complexity bounds as a query.
+
+### Builds
+
+The web mode relays fonderie's image-build queues (Vigie's Builds view;
+fonderie's API is in sperano/fonderie `DEPLOYMENT.md`), when
+`GORDON_FONDERIE_URL` is set. The web mode, not the worker, holds the
+client: it is what streams to the page, and the worker has no listener
+the page reads. It calls fonderie with `Authorization: Bearer` and
+`GORDON_FONDERIE_TOKEN_FILE`'s content.
+
+- **The relay** follows `GET /api/v1/events` for the mode's lifetime and
+  keeps the latest snapshot. A connection that fails, ends, or stays
+  silent 45 s (fonderie sends a keepalive every 15 s; the wait for the
+  answer's headers counts) is dropped and reconnected after 1 s, doubling
+  to 30 s, back to 1 s after a connection that delivered a snapshot. The
+  relay is `DOWN` from the first failed or ended connection until the
+  next snapshot (`downSince` the first failure), keeping the last
+  snapshot. Before the stream's first snapshot or failure, a `builds`
+  query reads `GET /api/v1/queues` once instead. Failures are logged
+  (`fonderie unavailable`, with fonderie's URL), never shown.
+- **`builds`** (query): `status` (`OFF` without `GORDON_FONDERIE_URL`,
+  `CONNECTING`, `UP` or `DOWN`), `downSince` and `snapshot`: fonderie's
+  snapshot typed (`generatedAt`, `builders`: null when fonderie's probes
+  are off, `queues` with `running`, `pending` and `finished` builds;
+  each build's fields as fonderie names them, `result` as JSON text,
+  `state`, `kind` and `source` as fonderie's strings). fonderie's build
+  `links` are not relayed.
+- **`builds`** (subscription, see "GraphQL streams"): the state at once,
+  then again at each change: a snapshot, and fonderie going down while
+  the page's stream is open (`status: DOWN`, the last snapshot kept), so
+  the page never keeps saying "connected" on a dead relay. A slow
+  stream gets the latest state, not a backlog. With `OFF`, one answer
+  and `complete`.
+- **`cancelBuild(id)`** (forward auth only: refused to an API token,
+  like the token fields) sends `DELETE /api/v1/builds/{id}` with
+  `X-Fonderie-Actor` the owner, and answers fonderie's documented
+  answers as `outcome`: `CANCELLED` (200, `build`), `INVALID` (400,
+  `problems`), `NOT_FOUND` (404, `message`), `NOT_CANCELLABLE` (409,
+  `message` and the build's `state`). Any other answer (a wrong token's
+  401, a 5xx, an undocumented status, an unreadable body) or no answer
+  is the error `fonderie unavailable`, its cause logged, no URL or token
+  path in it. Refused `fonderie is not configured` while off, `a build id
+  must be 1 to 100 bytes` for an empty or longer id; weighs 1000 like the
+  other mutations. Not an outbox action: the owner's cancel is relayed
+  synchronously, as Vigie's was, and fonderie's cancel is idempotent (a
+  repeat answers `NOT_CANCELLABLE`).
+- **Network**: the web pod needs egress to fonderie's Service, and
+  fonderie's default-deny ingress policy must admit the web pod (it
+  admitted vigie's). The token is fonderie's bearer secret
+  (`tofu/fonderie`), mirrored into Gordon's namespace.
 
 ### Project settings and new projects
 

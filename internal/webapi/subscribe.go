@@ -1,0 +1,100 @@
+package webapi
+
+import (
+	"context"
+	"errors"
+	"net/http"
+	"strings"
+	"time"
+)
+
+// contentEventStream is what a client accepts to get a GraphQL stream.
+const contentEventStream = "text/event-stream"
+
+// wantsStream reports whether r asks for server-sent events (gqlgen's
+// transport.SSE takes such a request).
+func wantsStream(r *http.Request) bool {
+	return strings.Contains(r.Header.Get("Accept"), contentEventStream)
+}
+
+// subscribe serves a GraphQL operation over server-sent events (the
+// builds subscription), holding one of the maxStreams stream slots
+// rather than a query's, without the query timeout: it lasts until the
+// client goes, StreamLifetime passes, the API shuts down, or an API
+// token that opened it no longer holds (checked every PollInterval),
+// and then ends with gqlgen's `event: complete`.
+func (a *API) subscribe(w http.ResponseWriter, r *http.Request) {
+	if !acquire(a.streamSlots) {
+		writeError(w, http.StatusServiceUnavailable, ErrBusy)
+		return
+	}
+	defer func() { <-a.streamSlots }()
+	ctx, cancel := context.WithCancel(r.Context())
+	guarded := make(chan struct{})
+	go func() {
+		defer close(guarded)
+		a.guardStream(ctx, cancel)
+	}()
+	defer func() {
+		cancel()
+		<-guarded
+	}()
+	r = r.WithContext(ctx)
+	r.Body = http.MaxBytesReader(w, r.Body, MaxQueryBytes)
+	w.Header().Set("X-Accel-Buffering", "no")
+	a.graphqlStream.ServeHTTP(deadlineWriter{ResponseWriter: w, rc: http.NewResponseController(w)}, r)
+}
+
+// guardStream cancels a stream once StreamLifetime passed, the API shut
+// down or its token no longer holds; it returns when ctx ends.
+func (a *API) guardStream(ctx context.Context, cancel context.CancelFunc) {
+	defer cancel()
+	t := a.newTicker(PollInterval)
+	defer t.Stop()
+	for ticks := 0; ticks < lifetimeTicks; ticks++ {
+		select {
+		case <-ctx.Done():
+			return
+		case <-a.done:
+			return
+		case <-t.C():
+		}
+		if err := a.stillHolds(ctx); err != nil {
+			return
+		}
+	}
+}
+
+// stillHolds checks the stream's token again, within streamReadTimeout;
+// a failure is logged.
+func (a *API) stillHolds(ctx context.Context) error {
+	ctx, cancel := context.WithTimeout(ctx, streamReadTimeout)
+	defer cancel()
+	err := stillAuthorized(ctx)
+	switch {
+	case err == nil, ctx.Err() != nil:
+	case errors.Is(err, errTokenEnded):
+		a.cfg.Log.Info("GraphQL stream ended: its API token no longer holds")
+	default:
+		a.cfg.Log.Warn("GraphQL stream token check failed", "error", err)
+	}
+	return err
+}
+
+// deadlineWriter extends the write deadline before each write, within
+// streamWriteTimeout: the server's write timeout would otherwise end a
+// long stream, and a client that stopped reading ends it.
+type deadlineWriter struct {
+	http.ResponseWriter
+	rc *http.ResponseController
+}
+
+func (d deadlineWriter) Write(b []byte) (int, error) {
+	d.rc.SetWriteDeadline(time.Now().Add(streamWriteTimeout)) //nolint:errcheck // not every writer supports it
+	return d.ResponseWriter.Write(b)
+}
+
+// Flush flushes the stream (gqlgen's transport needs an http.Flusher).
+func (d deadlineWriter) Flush() { d.rc.Flush() } //nolint:errcheck // a failed flush shows at the next write
+
+func (d deadlineWriter) Unwrap() http.ResponseWriter { return d.ResponseWriter }

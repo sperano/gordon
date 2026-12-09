@@ -1,7 +1,8 @@
 # Gordon's client API (nextgen Gordon M3.3, M4.1): one query per screen of
-# the web app, and a mutation per model-free command. Live data comes from
-# the per-task event stream (GET /api/tasks/{id}/events), not from this
-# schema.
+# the web app, and a mutation per model-free command. A task's live data
+# comes from the per-task event stream (GET /api/tasks/{id}/events), not
+# from this schema; the one subscription, fonderie's builds, is in
+# builds.graphqls.
 
 "An RFC 3339 time."
 scalar Time
