@@ -156,8 +156,8 @@ func TestCreateTaskRecoversALostAttachment(t *testing.T) {
 }
 
 // TestCreateTaskUploadFailures: an upload Vikunja refuses, one gone from
-// the store and a missing store are permanent and queue nothing; a copy
-// that fails is retried.
+// the store and a missing store are permanent and queue nothing, but
+// leave the created task stamped; a copy that fails is retried.
 func TestCreateTaskUploadFailures(t *testing.T) {
 	cases := map[string]struct {
 		edit      func(*fakeVikunja, *Executor, *fakeUploadStore)
@@ -165,7 +165,9 @@ func TestCreateTaskUploadFailures(t *testing.T) {
 		want      string
 	}{
 		"refused by Vikunja": {func(f *fakeVikunja, _ *Executor, _ *fakeUploadStore) { f.attachError = "file too large" },
-			true, "file too large"},
+			true, "vikunja attached 0 files of 9-image.png to task 1001: file too large"},
+		"refused without a reason": {func(f *fakeVikunja, _ *Executor, _ *fakeUploadStore) { f.attachNothing = true },
+			true, "vikunja attached 0 files of 9-image.png to task 1001: no reason given"},
 		"upload gone": {func(_ *fakeVikunja, _ *Executor, u *fakeUploadStore) { delete(u.uploads, 9) },
 			true, "upload 9: no such upload"},
 		"no upload store": {func(_ *fakeVikunja, ex *Executor, _ *fakeUploadStore) { ex.Uploads = nil },
@@ -178,11 +180,15 @@ func TestCreateTaskUploadFailures(t *testing.T) {
 			f, ex, uploads, starts, spec := uploadWorld(t)
 			c.edit(f, ex, uploads)
 			err := ex.Execute(ctx, specAction(t, spec))
-			if err == nil || worker.IsPermanent(err) != c.permanent || !strings.Contains(err.Error(), c.want) {
-				t.Fatalf("Execute = %v, want permanent %v naming %q", err, c.permanent, c.want)
+			if err == nil || worker.IsPermanent(err) != c.permanent || !strings.HasSuffix(err.Error(), c.want) {
+				t.Fatalf("Execute = %v, want permanent %v ending %q", err, c.permanent, c.want)
 			}
 			if len(starts.queued) != 0 {
 				t.Fatalf("queued %+v, want nothing", starts.queued)
+			}
+			stamped := ex.NewTasks.(*newTaskRows).stamped
+			if len(stamped) != 1 || stamped[0].VikunjaID != createdTask(t, f).ID {
+				t.Fatalf("stamped %+v, want the created task once", stamped)
 			}
 		})
 	}
@@ -202,5 +208,20 @@ func TestCreateTaskWithoutUploadsNeedsNoStore(t *testing.T) {
 	}
 	if applied, err := ex.Recover(ctx, a); err != nil || !applied {
 		t.Fatalf("Recover = %v, %v, want applied", applied, err)
+	}
+}
+
+// TestCreateTaskAttachesAnOddFileName: a file name with a double quote,
+// a backslash and a format character reaches Vikunja as it was given.
+func TestCreateTaskAttachesAnOddFileName(t *testing.T) {
+	f, ex, uploads, _, spec := uploadWorld(t)
+	const odd = "a\"b\\c​.png"
+	uploads.uploads[9] = odd
+	spec.Attachments = []int64{9}
+	if err := ex.Execute(ctx, specAction(t, spec)); err != nil {
+		t.Fatal(err)
+	}
+	if got := attachmentNames(createdTask(t, f)); !reflect.DeepEqual(got, []string{"9-" + odd}) {
+		t.Fatalf("attachments %q, want %q", got, "9-"+odd)
 	}
 }

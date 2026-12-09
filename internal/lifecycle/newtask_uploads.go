@@ -7,6 +7,7 @@ import (
 	"strconv"
 	"strings"
 
+	"github.com/sperano/gordon/internal/action"
 	"github.com/sperano/gordon/internal/route"
 	"github.com/sperano/gordon/internal/store"
 	"github.com/sperano/gordon/internal/worker"
@@ -76,6 +77,24 @@ func (e *Executor) attachUploads(ctx context.Context, t Task, spec route.NewTask
 		t.Attachments = append(t.Attachments, a)
 	}
 	return t, nil
+}
+
+// recordUnattached returns attachErr, the failure to attach an upload
+// to t; a permanent one (Vikunja refuses the file, the upload is gone)
+// first stamps t's row and records it in its parent's thread, so the
+// task created stays known to Gordon. Its first message is not queued:
+// its run would miss the attachment.
+func (e *Executor) recordUnattached(ctx context.Context, a action.Action, t Task, spec route.NewTaskSpec, attachErr error) error {
+	if !worker.IsPermanent(attachErr) {
+		return attachErr
+	}
+	if err := e.stampNewTask(ctx, t.ID, spec); err != nil {
+		return err
+	}
+	if err := e.recordBranch(ctx, a, t.ID, spec); err != nil {
+		return err
+	}
+	return attachErr
 }
 
 // uploadsStored reports every upload of spec attached to t stored among

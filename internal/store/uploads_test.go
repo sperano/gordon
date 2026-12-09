@@ -2,6 +2,7 @@ package store_test
 
 import (
 	"bytes"
+	"crypto/sha256"
 	"errors"
 	"slices"
 	"strings"
@@ -25,21 +26,35 @@ func attachment(id, att int64) store.UploadAttachment {
 		CreatedAt: uploadAt, Author: "gordon"}
 }
 
-// TestStoreUploadRoundTrips: content over a chunk is stored in order and
-// read back whole with its metadata.
+// shortChunkTail is the bytes past whole chunks in an upload whose last
+// chunk is short.
+const shortChunkTail = 5
+
+// TestStoreUploadRoundTrips: content over a chunk, whole chunks or a
+// short last one, is stored in order and read back whole with its
+// metadata.
 func TestStoreUploadRoundTrips(t *testing.T) {
 	s, dbURL := storetest.Open(t)
-	data := bytes.Repeat([]byte("0123456789"), store.AttachmentChunkBytes/5)
-	u, err := s.StoreUpload(ctx, "shot.png", "image/png", data)
-	if err != nil || u.ID <= 0 || u.FileName != "shot.png" || u.ContentType != "image/png" || u.Bytes != int64(len(data)) {
-		t.Fatalf("StoreUpload = %+v, %v", u, err)
-	}
-	if n := count(t, dbURL, `SELECT count(*) FROM upload_chunks WHERE upload_id = $1`, u.ID); n != 2 {
-		t.Fatalf("%d chunks, want 2", n)
-	}
-	got, content, err := s.UploadContent(ctx, u.ID)
-	if err != nil || got != u || !bytes.Equal(content, data) {
-		t.Fatalf("UploadContent = %+v, %d bytes, %v; want %+v, %d bytes", got, len(content), err, u, len(data))
+	whole := bytes.Repeat([]byte("0123456789"), store.AttachmentChunkBytes/5)
+	short := append(slices.Clone(whole), bytes.Repeat([]byte("x"), shortChunkTail)...)
+	for name, c := range map[string]struct {
+		data   []byte
+		chunks int
+	}{"whole chunks": {whole, 2}, "short last chunk": {short, 3}} {
+		t.Run(name, func(t *testing.T) {
+			u, err := s.StoreUpload(ctx, "shot.png", "image/png", c.data)
+			if err != nil || u.ID <= 0 || u.FileName != "shot.png" || u.ContentType != "image/png" ||
+				u.Bytes != int64(len(c.data)) {
+				t.Fatalf("StoreUpload = %+v, %v", u, err)
+			}
+			if n := count(t, dbURL, `SELECT count(*) FROM upload_chunks WHERE upload_id = $1`, u.ID); n != c.chunks {
+				t.Fatalf("%d chunks, want %d", n, c.chunks)
+			}
+			got, content, err := s.UploadContent(ctx, u.ID)
+			if err != nil || got != u || !bytes.Equal(content, c.data) {
+				t.Fatalf("UploadContent = %+v, %d bytes, %v; want %+v, %d bytes", got, len(content), err, u, len(c.data))
+			}
+		})
 	}
 }
 
@@ -125,9 +140,14 @@ func TestAttachUploadCopiesOnce(t *testing.T) {
 		t.Fatalf("content %q", data)
 	}
 	var path string
-	storetest.QueryRow(t, dbURL, `SELECT source_path FROM task_attachments WHERE id = $1`, []any{a.ID}, &path)
+	var sum []byte
+	storetest.QueryRow(t, dbURL, `SELECT source_path, sha256 FROM task_attachments WHERE id = $1`, []any{a.ID},
+		&path, &sum)
 	if path != "/tasks/640/attachments/77" {
 		t.Fatalf("source_path %q", path)
+	}
+	if want := sha256.Sum256([]byte("png bytes")); !bytes.Equal(sum, want[:]) {
+		t.Fatalf("sha256 %x, want %x", sum, want)
 	}
 }
 

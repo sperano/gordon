@@ -75,6 +75,20 @@ describe('NewTaskForm attachments', () => {
 		expect(created[0].draft.attachments.map((a) => a.id)).toEqual(['41', '42']);
 	});
 
+	it('accepts a file dragged over the form, and leaves other drags alone', async () => {
+		mount();
+		const form = screen.getByRole('form', { name: 'New task' });
+		expect(await fireEvent.dragOver(form, { dataTransfer: { types: ['Files'] } })).toBe(false);
+		expect(await fireEvent.dragOver(form, { dataTransfer: { types: ['text/plain'] } })).toBe(true);
+	});
+
+	it('lists the same refusal twice', async () => {
+		const { api } = mount();
+		await pick(new File([], 'image.png'), new File([], 'image.png'));
+		expect(api.upload).not.toHaveBeenCalled();
+		expect(screen.getAllByRole('alert').map((a) => a.textContent)).toEqual(['image.png is empty', 'image.png is empty']);
+	});
+
 	it('leaves a text paste alone', async () => {
 		const { api } = mount();
 		const pasted = await fireEvent.paste(screen.getByLabelText('Description'), { clipboardData: { files: [] } });

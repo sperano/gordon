@@ -260,7 +260,7 @@ func (e *Executor) createNewTask(ctx context.Context, a action.Action) error {
 			return err
 		}
 		if t, err = e.attachUploads(ctx, t, p.spec); err != nil {
-			return err
+			return e.recordUnattached(ctx, a, t, p.spec, err)
 		}
 	}
 	return e.recordNewTask(ctx, a, t, p.spec)

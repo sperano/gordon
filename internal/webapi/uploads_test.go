@@ -91,13 +91,13 @@ func TestUploadContentType(t *testing.T) {
 func TestUploadRefusals(t *testing.T) {
 	u := &fakeUploads{}
 	h := uploadAPI(u)
-	for name, header := range map[string]string{"none": "", "empty": "%20", "dot dot": "a%2F..",
+	for name, header := range map[string]string{"none": "", "empty": "%20", "dot": "a%2F.", "dot dot": "a%2F..",
 		"control": "a%0Ab.png", "bad escape": "a%zz", "invalid UTF-8": "%FF.png",
 		"too long": strings.Repeat("a", store.MaxUploadNameBytes+1)} {
-		rec := postUpload(h, http.MethodPost, "image/png", header, []byte("x"))
-		if rec.Code != http.StatusBadRequest || !strings.Contains(rec.Body.String(), "X-Gordon-File-Name") {
-			t.Errorf("%s name: %d %q", name, rec.Code, rec.Body.String())
-		}
+		t.Run(name, func(t *testing.T) {
+			wantRefusal(t, postUpload(h, http.MethodPost, "image/png", header, []byte("x")), http.StatusBadRequest,
+				ErrBadFileName)
+		})
 	}
 	wantRefusal(t, postUpload(h, http.MethodPost, "image/png", "a.png", nil), http.StatusBadRequest, ErrEmptyUpload)
 	wantRefusal(t, postUpload(h, http.MethodPost, "image/png", "a.png", make([]byte, store.MaxUploadBytes+1)),
@@ -134,6 +134,21 @@ func TestUploadStoreFailures(t *testing.T) {
 	u.err = fmt.Errorf("%w: content must be 1 to 2 bytes", store.ErrBadUpload)
 	wantRefusal(t, postUpload(uploadAPI(u), http.MethodPost, "image/png", "a.png", []byte("x")),
 		http.StatusBadRequest, u.err.Error())
+}
+
+// TestUploadReleasesItsSlot: uploads posted one after another, more than
+// the uploads in flight, are all stored.
+func TestUploadReleasesItsSlot(t *testing.T) {
+	u := &fakeUploads{}
+	h := uploadAPI(u)
+	for i := range maxUploadsInFlight + 1 {
+		if rec := postUpload(h, http.MethodPost, "image/png", "a.png", []byte("x")); rec.Code != http.StatusCreated {
+			t.Fatalf("upload %d: %d %q", i, rec.Code, rec.Body.String())
+		}
+	}
+	if len(u.stored) != maxUploadsInFlight+1 {
+		t.Fatalf("stored %d, want %d", len(u.stored), maxUploadsInFlight+1)
+	}
 }
 
 // TestUploadsAreBounded: an upload past the uploads in flight is refused

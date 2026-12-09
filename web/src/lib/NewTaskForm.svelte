@@ -365,7 +365,7 @@
 					}}
 				/>
 			</label>
-			{#each uploadErrors as problem (problem)}
+			{#each uploadErrors as problem, i (i)}
 				<p class="error" role="alert">{problem}</p>
 			{/each}
 		</fieldset>

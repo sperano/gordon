@@ -33,6 +33,14 @@ type AttachmentFile struct {
 // from.
 const attachmentField = "files"
 
+// errNoAttachmentReason is the reason of an upload answer making no
+// attachment and giving no error.
+var errNoAttachmentReason = errors.New("no reason given")
+
+// quoteEscaper escapes a multipart header's quoted value as
+// mime/multipart does: only a backslash and a double quote.
+var quoteEscaper = strings.NewReplacer(`\`, `\\`, `"`, `\"`)
+
 // attachmentAnswer is Vikunja's answer to an upload: the attachments it
 // made, and why it made none of a file.
 type attachmentAnswer struct {
@@ -50,7 +58,8 @@ func (w *Writer) AddAttachment(ctx context.Context, task int64, name, contentTyp
 	var body bytes.Buffer
 	mw := multipart.NewWriter(&body)
 	h := textproto.MIMEHeader{}
-	h.Set("Content-Disposition", fmt.Sprintf(`form-data; name=%q; filename=%q`, attachmentField, name))
+	h.Set("Content-Disposition", fmt.Sprintf(`form-data; name="%s"; filename="%s"`,
+		quoteEscaper.Replace(attachmentField), quoteEscaper.Replace(name)))
 	h.Set("Content-Type", contentType)
 	part, err := mw.CreatePart(h)
 	if err == nil {
@@ -72,8 +81,12 @@ func (w *Writer) AddAttachment(ctx context.Context, task int64, name, contentTyp
 		for _, e := range answer.Errors {
 			reasons = append(reasons, e.Message)
 		}
+		reason := errNoAttachmentReason
+		if len(reasons) > 0 {
+			reason = errors.New(strings.Join(reasons, "; "))
+		}
 		return TaskAttachment{}, worker.Permanent(fmt.Errorf("vikunja attached %d files of %s to task %d: %w",
-			len(answer.Success), name, task, errors.New(strings.Join(reasons, "; "))))
+			len(answer.Success), name, task, reason))
 	}
 	return answer.Success[0], nil
 }

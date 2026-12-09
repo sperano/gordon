@@ -38,7 +38,8 @@ const (
 	// maxUploadsInFlight bounds the uploads stored at once: each holds
 	// its whole content in memory (store.MaxUploadBytes).
 	maxUploadsInFlight = 2
-	// uploadTimeout bounds one upload, its body's read included.
+	// uploadTimeout bounds one upload's store write; the server's read
+	// timeout bounds its body's read.
 	uploadTimeout = 60 * time.Second
 )
 
@@ -81,8 +82,6 @@ func (a *API) upload(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	defer func() { <-a.uploadSlots }()
-	ctx, cancel := context.WithTimeout(r.Context(), uploadTimeout)
-	defer cancel()
 	content, err := io.ReadAll(http.MaxBytesReader(w, r.Body, store.MaxUploadBytes))
 	var tooLarge *http.MaxBytesError
 	switch {
@@ -95,6 +94,8 @@ func (a *API) upload(w http.ResponseWriter, r *http.Request) {
 		writeError(w, http.StatusBadRequest, ErrEmptyUpload)
 		return
 	}
+	ctx, cancel := context.WithTimeout(r.Context(), uploadTimeout)
+	defer cancel()
 	u, err := a.cfg.Uploads.StoreUpload(ctx, name, uploadType(r.Header.Get("Content-Type")), content)
 	if errors.Is(err, store.ErrBadUpload) {
 		writeError(w, http.StatusBadRequest, err.Error())

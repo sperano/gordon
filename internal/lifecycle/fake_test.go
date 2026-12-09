@@ -66,9 +66,11 @@ type fakeVikunja struct {
 	// createBodies are the raw bodies of the task creates, in order.
 	createBodies []string
 	// files are the attached files, by attachment id; attachError makes
-	// an upload attach nothing, answering this reason.
-	files       map[int64]fakeFile
-	attachError string
+	// an upload attach nothing, answering this reason; attachNothing
+	// makes it attach nothing and answer no reason.
+	files         map[int64]fakeFile
+	attachError   string
+	attachNothing bool
 }
 
 func newFake(t *testing.T) *fakeVikunja {

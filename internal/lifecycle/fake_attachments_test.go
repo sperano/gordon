@@ -13,7 +13,8 @@ type fakeFile struct {
 
 // attach is Vikunja's attachment upload: each file of the multipart
 // field files becomes an attachment by Gordon, created at fakeNow;
-// attachError attaches none and answers it as the file's error.
+// attachError attaches none and answers it as the file's error;
+// attachNothing attaches none and answers no error.
 func (f *fakeVikunja) attach(w http.ResponseWriter, r *http.Request, ids []int64) {
 	t := f.task(w, ids[0])
 	if t == nil {
@@ -25,6 +26,9 @@ func (f *fakeVikunja) attach(w http.ResponseWriter, r *http.Request, ids []int64
 	}
 	answer := attachmentAnswer{}
 	for _, fh := range r.MultipartForm.File[attachmentField] {
+		if f.attachNothing {
+			continue
+		}
 		if f.attachError != "" {
 			answer.Errors = append(answer.Errors, struct {
 				Message string `json:"message"`
