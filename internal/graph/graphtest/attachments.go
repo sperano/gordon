@@ -69,3 +69,19 @@ func (s *Store) AttachmentContent(_ context.Context, id int64, start func(store.
 
 // testChunk is the fake's chunk size: small, so a test sees several.
 const testChunk = 4
+
+// MissingUploads implements graph.Store: the ids not in Uploads.
+func (s *Store) MissingUploads(_ context.Context, ids []int64) ([]int64, error) {
+	s.Lock()
+	defer s.Unlock()
+	if err := s.read("MissingUploads"); err != nil {
+		return nil, err
+	}
+	var out []int64
+	for _, id := range ids {
+		if !slices.Contains(s.Uploads, id) {
+			out = append(out, id)
+		}
+	}
+	return out, nil
+}

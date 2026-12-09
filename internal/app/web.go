@@ -193,8 +193,10 @@ func webAPI(s webapi.Store, c webapi.Config, servers ...*http.Server) apiHandler
 		return offAPI{}
 	}
 	c.Store = s
-	// *store.Store serves the attachments too; a test's store may not.
+	// *store.Store serves the attachments and stores the uploads too; a
+	// test's store may not.
 	c.Attachments, _ = s.(webapi.Attachments)
+	c.Uploads, _ = s.(webapi.Uploads)
 	a := webapi.New(c)
 	for _, srv := range servers {
 		srv.RegisterOnShutdown(a.Shutdown)

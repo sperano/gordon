@@ -46,7 +46,8 @@ const DRAFT: Draft = {
 	effort: '',
 	local: false,
 	manualSteps: true,
-	relations: []
+	relations: [],
+	attachments: []
 };
 
 describe('createVariables', () => {
@@ -68,6 +69,10 @@ describe('createVariables', () => {
 			relations: [
 				{ kind: 'PARENT', task: '12', title: 'Add retry' },
 				{ kind: 'BLOCKED_BY', task: '13', title: 'Retry the upload' }
+			],
+			attachments: [
+				{ id: '41', fileName: 'a.png', size: 3 },
+				{ id: '42', fileName: 'b.png', size: 4 }
 			]
 		};
 		expect(createVariables(draft, 'k', true).fields).toEqual({
@@ -80,7 +85,8 @@ describe('createVariables', () => {
 			relations: [
 				{ kind: 'PARENT', other: '12' },
 				{ kind: 'BLOCKED_BY', other: '13' }
-			]
+			],
+			attachments: ['41', '42']
 		});
 	});
 });
@@ -138,7 +144,8 @@ describe('drafts', () => {
 			effort: '',
 			local: true,
 			manualSteps: false,
-			relations: [{ kind: 'PARENT', task: '12', title: 'Add retry' }]
+			relations: [{ kind: 'PARENT', task: '12', title: 'Add retry' }],
+			attachments: []
 		});
 		// The parse's agent and effort are the project's defaults: not pinned.
 		expect(draftOf(parsed('Fix'), OPTIONS)).toMatchObject({ agent: '', effort: '', mode: 'ASK' });
