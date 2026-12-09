@@ -20,9 +20,14 @@ interface Setup {
 	thread?: Thread | null | Error;
 	side?: ThreadSide | null;
 	pages?: RunEventPage[];
+	now?: () => number;
+	clockMs?: number;
 }
 
-function setup({ thread: t = thread(), side, pages = [] }: Setup = {}) {
+/** How often the clock is read in the test of the ages. */
+const CLOCK_TEST_MS = 1000;
+
+function setup({ thread: t = thread(), side, pages = [], now, clockMs }: Setup = {}) {
 	const sources: FakeSource[] = [];
 	const load = vi.fn(async () => {
 		if (t instanceof Error) {
@@ -42,7 +47,9 @@ function setup({ thread: t = thread(), side, pages = [] }: Setup = {}) {
 			sources.push(s);
 			return s;
 		},
-		defer: (render: () => void) => render()
+		defer: (render: () => void) => render(),
+		...(now ? { now } : {}),
+		...(clockMs ? { clockMs } : {})
 	});
 	return { sources, load, loadSide, loadEvents, last: () => sources[sources.length - 1] };
 }
@@ -57,6 +64,7 @@ async function settle() {
 }
 
 afterEach(() => {
+	vi.useRealTimers();
 	document.title = '';
 });
 
@@ -239,6 +247,20 @@ describe('TaskPage', () => {
 		]);
 		const siblings = within(side).getByRole('region', { name: 'Siblings' });
 		expect(within(siblings).getByRole('listitem').textContent).toMatch(/Sibling\s*waiting on you/);
+	});
+
+	it("shows each entry's and run's age, read again from the clock every clockMs", async () => {
+		vi.useFakeTimers({ toFake: ['setInterval', 'clearInterval'] });
+		const run = { name: 'vik-1001-impl', family: 'vikunja-impl', agent: 'claude-opus', state: 'active', phase: null, generation: 1, createdAt: '2026-12-06T11:00:00Z', updatedAt: '2026-12-06T11:00:00Z' };
+		const clock = [Date.parse('2026-12-06T12:05:00Z'), Date.parse('2026-12-06T15:00:00Z')];
+		setup({ thread: thread({ entries: [entry(1)], runs: [run] }), now: () => clock.shift()!, clockMs: CLOCK_TEST_MS });
+		await settle();
+		const entryTime = () => screen.getByRole('list', { name: 'Thread' }).querySelector('time')!;
+		const runTime = () => screen.getByRole('complementary').querySelector('time')!;
+		expect([entryTime().textContent, runTime().textContent]).toEqual(['5m ago', '1h ago']);
+		expect([entryTime().getAttribute('title'), runTime().getAttribute('title')]).toEqual(['Dec 6, 2026, 12:00 UTC', 'Dec 6, 2026, 11:00 UTC']);
+		await act(() => vi.advanceTimersByTime(CLOCK_TEST_MS));
+		expect([entryTime().textContent, runTime().textContent]).toEqual(['3h ago', '4h ago']);
 	});
 
 	it('links no dependency graph from a task without subtasks', async () => {

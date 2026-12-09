@@ -1,4 +1,5 @@
 <script lang="ts">
+	import { formatTime } from '../run/lib/format';
 	import { age, taskHref } from './inbox';
 	import { timeoutLabel, type AskLane, type AskTurn } from './settings';
 
@@ -16,7 +17,7 @@
 
 {#snippet turn(t: AskTurn | null, none: string)}
 	{#if t}
-		<time datetime={t.at} title={t.at}>{age(t.at, now())}</time>
+		<time datetime={t.at} title={formatTime(t.at)}>{age(t.at, now())}</time>
 		on <a href={taskHref({ id: t.task })}>task {t.task}</a>{#if t.status}, {t.status}{/if}
 	{:else}
 		{none}

@@ -95,6 +95,7 @@ describe('BoardPage', () => {
 		]);
 		const running = within(column('running')).getByRole('listitem');
 		expect(running.textContent?.replace(/\s+/g, ' ').trim()).toBe('#102 Build it subtask of Epic do codex 1h ago');
+		expect(running.querySelector('time')?.getAttribute('title')).toBe('Dec 6, 2026, 11:00 UTC');
 		expect(within(running).getByRole('link').getAttribute('href')).toBe('/tasks/2');
 		const projects = within(screen.getByRole('navigation', { name: 'Projects' })).getAllByRole('link');
 		expect(projects.map((a) => [a.textContent, a.getAttribute('href'), a.getAttribute('aria-current')])).toEqual([

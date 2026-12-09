@@ -55,6 +55,7 @@ describe('SettingsPage', () => {
 		const time = form.querySelector('time')!;
 		expect(time.getAttribute('datetime')).toBe(READ_AT);
 		expect(time.textContent).toBe('2h ago');
+		expect(time.getAttribute('title')).toBe('Dec 7, 2026, 10:00 UTC');
 		expect(form.textContent!.replace(/\s+/g, ' ')).toContain('the save is refused and nothing is written');
 		expect(screen.getByText(/sperano\/gordon/)).toBeTruthy();
 	});
@@ -209,6 +210,7 @@ describe('SettingsPage', () => {
 			['Last reply', '5h ago on task 11, interrupted']
 		]);
 		expect(within(lane).getByRole('link', { name: 'task 12' }).getAttribute('href')).toBe('/tasks/12');
+		expect([...lane.querySelectorAll('time')].map((t) => t.getAttribute('title'))).toEqual(['Dec 7, 2026, 09:00 UTC', 'Dec 7, 2026, 08:00 UTC']);
 		expect(lane.textContent).toContain('Whether the pod is running, idle or suspended is not shown');
 		expect(within(lane).queryAllByRole('button')).toEqual([]);
 		expect(lane.querySelectorAll('input, select, textarea')).toHaveLength(0);

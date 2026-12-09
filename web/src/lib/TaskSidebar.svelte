@@ -2,6 +2,7 @@
 	// Beside the thread: the task's runs, its subtasks and its siblings
 	// (the other subtasks of its parents).
 	import { formatTime } from '../run/lib/format';
+	import { age } from './inbox';
 	import StatusBadge from './StatusBadge.svelte';
 	import { graphHref } from './parent';
 	import { attachmentNote } from './attachments';
@@ -11,12 +12,15 @@
 		id,
 		attachments,
 		runs,
+		now,
 		subtasks,
 		siblings
 	}: {
 		id: string;
 		attachments: Attachment[];
 		runs: RunSummary[];
+		/** The time the runs' ages are counted to. */
+		now: number;
 		subtasks: RelatedTask[];
 		siblings: RelatedTask[];
 	} = $props();
@@ -49,7 +53,7 @@
 							{run.agent ?? run.family} · {run.state}{run.phase ? ` (${run.phase})` : ''}
 							{#if run.generation > 1}· generation {run.generation}{/if}
 						</span>
-						<time class="meta" datetime={run.createdAt}>{formatTime(run.createdAt)}</time>
+						<time class="meta" datetime={run.createdAt} title={formatTime(run.createdAt)}>{age(run.createdAt, now)}</time>
 					</li>
 				{/each}
 			</ul>

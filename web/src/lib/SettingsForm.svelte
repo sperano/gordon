@@ -1,5 +1,6 @@
 <script lang="ts">
 	import { untrack } from 'svelte';
+	import { formatTime } from '../run/lib/format';
 	import { age, modeLabel } from './inbox';
 	import {
 		agentEfforts,
@@ -239,10 +240,10 @@
 		<p class="muted">
 			{#if current.updatedBy}
 				Last edited by {current.updatedBy},
-				<time datetime={current.updatedAt} title={current.updatedAt}>{age(current.updatedAt, now())}</time>.
+				<time datetime={current.updatedAt} title={formatTime(current.updatedAt)}>{age(current.updatedAt, now())}</time>.
 			{:else}
 				Never edited: these are the defaults the worker seeded
-				<time datetime={current.updatedAt} title={current.updatedAt}>{age(current.updatedAt, now())}</time>.
+				<time datetime={current.updatedAt} title={formatTime(current.updatedAt)}>{age(current.updatedAt, now())}</time>.
 			{/if}
 			Saving replaces every setting at once; if they were edited elsewhere since this page read them, the save is
 			refused and nothing is written.

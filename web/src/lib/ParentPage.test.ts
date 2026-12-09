@@ -146,6 +146,7 @@ describe('ParentPage', () => {
 		expect(childCard('Add retry').querySelector('.message')?.textContent?.replace(/\s+/g, ' ').trim()).toBe(
 			'claude-opus · 12m ago adding retries'
 		);
+		expect(childCard('Add retry').querySelector('time')?.getAttribute('title')).toBe('Dec 6, 2026, 11:48 UTC');
 		expect(childCard('Metrics endpoint').querySelector('.message')?.textContent?.replace(/\s+/g, ' ').trim()).toBe(
 			'octo · 3h ago merged'
 		);

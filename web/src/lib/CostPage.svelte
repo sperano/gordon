@@ -7,7 +7,7 @@
 	import StatusBadge from './StatusBadge.svelte';
 	import TaskTabs from './TaskTabs.svelte';
 	import { formatCost, noteText, type CostPageData, type Tokens } from './cost';
-	import { APP_TITLE } from './inbox';
+	import { age, APP_TITLE } from './inbox';
 	import { REFRESH_MS } from './parent';
 	import { poll } from './poll';
 
@@ -15,13 +15,16 @@
 		id: string;
 		/** Reads the cost (loadCost bound to fetch); null for no such task. */
 		load: (id: string) => Promise<CostPageData | null>;
+		/** The clock the runs' ages are read from, at each read. */
+		now: () => number;
 		refreshMs?: number;
 	}
 
-	let { id, load, refreshMs = REFRESH_MS }: Props = $props();
+	let { id, load, now, refreshMs = REFRESH_MS }: Props = $props();
 
 	let page = $state<CostPageData | null | undefined>();
 	let error = $state<string | undefined>();
+	let readAt = $state(0);
 	let reading = false;
 
 	const TOKEN_COLUMNS: [keyof Tokens, string][] = [
@@ -43,6 +46,7 @@
 		reading = true;
 		try {
 			page = await load(id);
+			readAt = now();
 			error = undefined;
 		} catch (e) {
 			error = `Could not read the cost: ${e instanceof Error ? e.message : String(e)}`;
@@ -100,7 +104,7 @@
 								<th scope="row">
 									<span>{run.runName}</span>
 									{#if run.runner}<span class="muted">({run.runner})</span>{/if}
-									<span class="muted block">{formatTime(run.createdAt)}</span>
+									<time class="muted block" datetime={run.createdAt} title={formatTime(run.createdAt)}>{age(run.createdAt, readAt)}</time>
 									{#if run.notes.length > 0}
 										<ul class="notes">
 											{#each run.notes as note (note)}<li>{noteText(note)}</li>{/each}

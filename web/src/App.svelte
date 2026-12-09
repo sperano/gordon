@@ -148,6 +148,7 @@
 					{relations}
 					{tasks}
 					{newKey}
+					{now}
 				/>
 			{:else if route.page === 'graph'}
 				<ParentPage
@@ -161,7 +162,7 @@
 			{:else if route.page === 'history'}
 				<HistoryPage id={route.id} load={(id) => loadThread(fetchFn, id)} {now} />
 			{:else if route.page === 'cost'}
-				<CostPage id={route.id} load={(id) => loadCost(fetchFn, id)} />
+				<CostPage id={route.id} load={(id) => loadCost(fetchFn, id)} {now} />
 			{:else if route.page === 'vikunja'}
 				<VikunjaRedirect
 					vikunjaId={route.vikunjaId}
