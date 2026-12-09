@@ -66,6 +66,9 @@
 	}
 	let follows: Follow[] = [];
 	let followTimer: ReturnType<typeof setInterval> | undefined;
+	/** Set once the page is unmounted: a follow resuming after that
+	 * starts no timer. */
+	let gone = false;
 
 	const parents = $derived(page ? parentsByTask(page.board) : new Map());
 
@@ -100,16 +103,23 @@
 	/** Reads the board now and, until it shows the change settled
 	 * describes, every followMs for at most followReads reads. */
 	async function follow(settled: (b: Board) => boolean) {
+		if (gone) {
+			return;
+		}
 		await refresh(true);
-		if (page && settled(page.board)) {
+		if (gone || (page && settled(page.board))) {
 			return;
 		}
 		follows.push({ settled, left: followReads });
 		followTimer ??= setInterval(followTick, followMs);
 	}
 
+	/** A hidden tab skips the read but still counts the tick, so a
+	 * follow ends within followReads ticks; showing the tab reads it. */
 	async function followTick() {
-		await refresh(true);
+		if (document.visibilityState !== 'hidden') {
+			await refresh(true);
+		}
 		const board = page?.board;
 		follows = follows.filter((f) => --f.left > 0 && !(board && f.settled(board)));
 		if (follows.length === 0) {
@@ -164,7 +174,10 @@
 		return e instanceof Error ? e.message : String(e);
 	}
 
-	onDestroy(stopFollowing);
+	onDestroy(() => {
+		gone = true;
+		stopFollowing();
+	});
 
 	onMount(() => {
 		refresh();

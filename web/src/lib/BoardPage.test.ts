@@ -214,6 +214,61 @@ describe('BoardPage', () => {
 		expect(load).toHaveBeenCalledTimes(2);
 	});
 
+	it('starts no follow when the page is gone during its first read', async () => {
+		let answer!: (p: Page) => void;
+		const load = vi.fn(async (_project: string | null) => FULL);
+		const { unmount } = renderPage({ load });
+		await settle();
+		load.mockImplementationOnce(() => new Promise<Page>((resolve) => (answer = resolve)));
+		await dragTo('Plan it', 'running');
+		expect(load).toHaveBeenCalledTimes(2);
+		unmount();
+		await act(() => answer(FULL));
+		await followReads(FOLLOW_READS);
+		expect(load).toHaveBeenCalledTimes(2);
+	});
+
+	it('reads nothing for a drop whose command is stored after the page is gone', async () => {
+		let stored!: (r: CommandReceipt) => void;
+		const send = vi.fn(
+			(_command: BoardCommand, _id: string, _key: string) => new Promise<CommandReceipt>((resolve) => (stored = resolve))
+		);
+		const { load, unmount } = renderPage({ send });
+		await settle();
+		await dragTo('Plan it', 'running');
+		unmount();
+		await act(() => stored({ task: '1', command: 'start', duplicate: false }));
+		await followReads(FOLLOW_READS);
+		expect(load).toHaveBeenCalledTimes(1);
+	});
+
+	it('skips follow reads while the tab is hidden, and gives up after its follow reads', async () => {
+		const { load } = renderPage();
+		await settle();
+		await dragTo('Plan it', 'running');
+		Object.defineProperty(document, 'visibilityState', { configurable: true, get: () => 'hidden' });
+		await followReads(FOLLOW_READS);
+		expect(load).toHaveBeenCalledTimes(2);
+		Object.defineProperty(document, 'visibilityState', { configurable: true, get: () => 'visible' });
+		await followReads(FOLLOW_READS);
+		expect(load).toHaveBeenCalledTimes(2);
+	});
+
+	it('resumes follow reads when a hidden tab is shown before they run out', async () => {
+		const { load } = renderPage({ load: loader(FULL, FULL, STARTED) });
+		await settle();
+		await dragTo('Plan it', 'running');
+		Object.defineProperty(document, 'visibilityState', { configurable: true, get: () => 'hidden' });
+		await followReads(1);
+		expect(load).toHaveBeenCalledTimes(2);
+		Object.defineProperty(document, 'visibilityState', { configurable: true, get: () => 'visible' });
+		await followReads(1);
+		expect(load).toHaveBeenCalledTimes(3);
+		expect(within(column('running')).getByText('Plan it')).toBeTruthy();
+		await followReads(FOLLOW_READS);
+		expect(load).toHaveBeenCalledTimes(3);
+	});
+
 	it("reads the board until a task created in its project is on it, then stops", async () => {
 		const { load, page } = renderPage({ load: loader(FULL, FULL, ADDED) });
 		await settle();
