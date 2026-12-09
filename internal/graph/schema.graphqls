@@ -127,6 +127,14 @@ type Mutation {
   "Queues the owner's fix-suggestions flag of the task: on, review bots' suggestions, not only their blocking findings, start follow-ups on its pull requests (each pull request up to its suggestions cap)."
   setFixSuggestions(id: ID!, key: String!, on: Boolean!): CommandReceipt!
   """
+  Queues the change of the task's agent, the variant (model) its next
+  runs take: agent becomes its one agent assignee and its row's agent.
+  Refused on a done task, one no agent may take, and while an agent run
+  of the task is live; an agent that is none of the configured ones is
+  rejected.
+  """
+  setAgent(id: ID!, key: String!, agent: String!): CommandReceipt!
+  """
   Queues the creation of a task titled title (at most 250 bytes) in a
   configured project, described by description (Markdown, at most 16 KiB,
   never parsed for quick-add tokens), with its typed fields; it appears
@@ -363,7 +371,7 @@ enum MessageMode {
 "A stored command: its outcome lands in the task's status and transcript."
 type CommandReceipt {
   task: ID!
-  "The /v2/ API's name of the command: start, cancel, close, re-review, merge-when-green, set-relation, run-steps, retract, ask, fan-out, do, approve-subtasks, reject-subtasks or set-fix-suggestions."
+  "The /v2/ API's name of the command: start, cancel, close, re-review, merge-when-green, set-relation, run-steps, retract, ask, fan-out, do, approve-subtasks, reject-subtasks, set-fix-suggestions or set-agent."
   command: String!
   "The key was already sent for the task: the first command sent with it is the one decided."
   duplicate: Boolean!
@@ -443,6 +451,8 @@ type Task {
   project has fewer than two ask Sessions.
   """
   messageModes: [MessageMode!]!
+  "The agents setAgent takes: every configured agent, sorted; empty for a task of a project the configuration does not name."
+  agents: [String!]!
   "The task's description (Vikunja HTML) as the Vikunja import read it; null before an import."
   description: String
   "The attachments the Vikunja import copied, oldest first."

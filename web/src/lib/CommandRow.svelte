@@ -3,14 +3,17 @@
 	// to the task as shown. A command hard to undo asks first. Each one's
 	// result stays in the row until dismissed: sent, done, or why Gordon
 	// refused it. The move select sends what the board's drag to its column
-	// would: a start, or a close.
-	import { notDoneText, UNKNOWN_OUTCOME_TEXT, type MoveSpec, type RowCommandSpec } from './commands';
+	// would: a start, or a close. The agent select changes the agent (the
+	// model) the task's next runs take.
+	import { AGENT_SLOT, notDoneText, UNKNOWN_OUTCOME_TEXT, type MoveSpec, type RowCommandSpec } from './commands';
 	import type { Tracked } from './outbox.svelte';
 
 	interface Props {
 		commands: RowCommandSpec[];
 		/** The board columns the task can be moved to. */
 		moves?: MoveSpec[];
+		/** The agents the task can be set to. */
+		agents?: string[];
 		/** The row's commands sent, oldest first, with what the transcript says of each. */
 		sent: Tracked[];
 		/** The commands still on their way: their buttons wait. */
@@ -18,9 +21,11 @@
 		onsend: (spec: RowCommandSpec) => void;
 		onretry: (key: string) => void;
 		ondismiss: (key: string) => void;
+		/** Sets the task's agent. */
+		onagent?: (agent: string) => void;
 	}
 
-	let { commands, moves = [], sent, busy, onsend, onretry, ondismiss }: Props = $props();
+	let { commands, moves = [], agents = [], sent, busy, onsend, onretry, ondismiss, onagent }: Props = $props();
 
 	let confirming = $state<RowCommandSpec | undefined>();
 
@@ -41,6 +46,15 @@
 		}
 	}
 
+	function setAgent(e: Event & { currentTarget: HTMLSelectElement }) {
+		const agent = e.currentTarget.value;
+		// Like the move select, it always shows its prompt: the header shows the task's agent.
+		e.currentTarget.value = '';
+		if (agent) {
+			onagent?.(agent);
+		}
+	}
+
 	function confirm() {
 		const spec = confirming;
 		confirming = undefined;
@@ -50,9 +64,9 @@
 	}
 </script>
 
-{#if commands.length > 0 || moves.length > 0 || sent.length > 0}
+{#if commands.length > 0 || moves.length > 0 || agents.length > 0 || sent.length > 0}
 	<section class="commands" aria-label="Commands">
-		{#if commands.length > 0 || moves.length > 0}
+		{#if commands.length > 0 || moves.length > 0 || agents.length > 0}
 			<div class="row" role="group" aria-label="No-model commands">
 				<span class="lead">Commands</span>
 				{#if moves.length > 0}
@@ -60,6 +74,20 @@
 						<option value="" disabled>Move to…</option>
 						{#each moves as m (m.to)}
 							<option value={m.to} title={m.hint} disabled={busy.has(m.command)}>{m.label}</option>
+						{/each}
+					</select>
+				{/if}
+				{#if agents.length > 0}
+					<select
+						aria-label="Change agent"
+						title="Change the agent (the model) the task's next runs take"
+						value=""
+						disabled={busy.has(AGENT_SLOT)}
+						onchange={setAgent}
+					>
+						<option value="" disabled>Change agent…</option>
+						{#each agents as a (a)}
+							<option value={a}>{a}</option>
 						{/each}
 					</select>
 				{/if}

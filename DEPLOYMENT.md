@@ -1423,7 +1423,10 @@ server do not change.
   DO`; `approveSubtasks(id, key, proposals)` `approve-subtasks` and
   `rejectSubtasks(id, key, proposals)` `reject-subtasks` (`proposals`
   proposal ids, null for every one still proposed);
-  `setFixSuggestions(id, key, on)` `set-fix-suggestions`. `Task.messageModes` lists the modes the reply box offers a task:
+  `setFixSuggestions(id, key, on)` `set-fix-suggestions`;
+  `setAgent(id, key, agent)` `set-agent`, which `Task.agents` (every
+  configured agent, sorted; none in a project the routing file lacks)
+  offers. `Task.messageModes` lists the modes the reply box offers a task:
   `DO` in a configured project, `ASK` first where the project has an
   `ask_session`, none in a project the routing file lacks (the web app's
   reply box defaults to ask, turns ask off with the reason where the
@@ -1968,7 +1971,7 @@ The model-free commands. A start, a cancel and a close decide their
 runs from the task row's status and the ledger, as the Kanban drag does
 (a card moved into Doing is a start, back to the backlog a cancel,
 marked done a close); the others are the writes of a Gordon action (an
-existing one, or `create-subtask`'s, `create-task`'s, `ask`'s or `set-fix-suggestions`'s own), so the family that
+existing one, or `create-subtask`'s, `create-task`'s, `ask`'s, `set-fix-suggestions`'s or `set-agent`'s own), so the family that
 action belongs to, if any, does the rest from the update it causes
 (`ask`'s `ask-session` belongs to none: it records its reply itself, see
 "Ask lane"). A `do` is no write at all but the owner's message: it is
@@ -1995,6 +1998,7 @@ decided as the follow-up families decide a `/gordon` comment:
 | `approve-subtasks`, `reject-subtasks` (owner only) | the owner's go or no-go for the task's proposals named in `proposals` (1 to 64 proposal ids: the web app sends the ones its page shows, "all" included; an empty list is refused); only the owner's one-word `/gordon approve-subtasks` or `/gordon reject-subtasks` comment names none, and it decides every proposal still proposed when the worker processes it, one an agent proposed after the comment was written included; each decided exactly once; a rejected subtask already created closed as won't do | approved ones join the scheduler's set; a pending wake the decision settles fires |
 | `set-flag` (agents only) | the flag's label (`local`, or `manual steps after merge` for `manual_steps`) added or removed | the task sync updates the row's flag |
 | `set-fix-suggestions` | the task row's fix-suggestions flag set to `fix_suggestions` (`true` or `false`) in Gordon's store: a `set-fix-suggestions` action on `vikunja/task/<id>`, value `on` or `off`, its key ending in the command's (each command its own write; the last one decided wins). A task without a row has no flag: the action is done without a write | the task's pull requests count review bots' suggestions, or stop, from their next review or readiness pass |
+| `set-agent` | `agent` (a configured agent variant) made the task's one agent: a `set-agent` action on `vikunja/task/<id>`, value the agent, its key ending in the command's, that unassigns the task's other agent users in Vikunja, assigns the agent unless it has it (a user of the task's project, looked up before anything is unassigned), then writes the task row's `agent`. Rejected with `unknown-agent`; refused with `task-done`, `no-agent-label`, `run-active` while an implementation or discuss run of the task is live (it keeps the agent it started with), and the duplicate `agent-set` when the agent is already the task's one agent. The row's effort is left as it is | the task's next start, follow-up, conflict run and wake take the agent (its model) |
 
 The worker refuses from the task row and the fresh task, and the refusal
 is the decision's reason: `task-done`, `in-progress` (a row `running`,
@@ -2008,14 +2012,14 @@ move), `no-live-agent`, `pr-open`,
 `waiting-for-argocd`, `nothing-queued`, `ask-lane-off`, `fan-out-off`, `subtask-depth`, `subtask-cap`,
 `not-agent-subtask`, `nothing-to-wait-for`, `unknown-proposal`, `no-proposals`, `owner-only`, `no-wake`,
 `wake-no-run`, `proposal-not-approved` (a start of an agent's subtask the owner has not approved), and the duplicates `run-active`, `run-exists`,
-`auto-merge-set`, `relation-set`, `flag-set` and `proposals-decided`; a `set-relation` also `relation-cycle`. A start that dispatched is the
+`auto-merge-set`, `relation-set`, `flag-set`, `agent-set` and `proposals-decided`; a `set-relation` also `relation-cycle`. A start that dispatched is the
 decision's `dispatch`, one waiting for its blockers `act` with reason
 `blocked`; a cancel that dropped a waiting start is `act` with reason
 `blocked`.
 
 `POST /v2/tasks/{id}/commands` (the Gordon task id) takes
 `{"command","agent","relation":{"kind","other_task","remove"},"comment","message","text","proposals","fix_suggestions"}` (at most
-128 KiB, nothing else; `agent` only with `start`, 1 to 64 of
+128 KiB, nothing else; `agent` only with `start` and always with `set-agent`, 1 to 64 of
 `A-Z a-z 0-9 . _ -`; `comment` only with `retract`, a positive Vikunja
 comment id; `message` only with `retract`, a positive Gordon message id
 (the `message/<id>` ref of a `do`'s transcript entry), never with

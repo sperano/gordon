@@ -95,6 +95,9 @@ type Executor struct {
 	// Proposals reads and links the agent subtasks a create-task creates
 	// (nil: such a create-task fails).
 	Proposals Proposals
+	// TaskAgents writes the agent of a set-agent's task row (nil: a
+	// set-agent fails).
+	TaskAgents TaskAgents
 }
 
 // Starts queues Gordon's own start commands in the inbox
@@ -170,6 +173,8 @@ func (e *Executor) handler(k action.Kind) (handler, bool) {
 		return handler{e.subtaskApplied, e.createSubtask}, true // checks again under the target lock
 	case action.CreateTask:
 		return handler{e.newTaskApplied, e.createNewTask}, true // checks again under the target lock
+	case action.SetAgent:
+		return handler{e.setAgentApplied, e.setAgent}, true
 	}
 	return handler{}, false
 }

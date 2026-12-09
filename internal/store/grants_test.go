@@ -571,6 +571,12 @@ func TestGrantWorkerSyncsTasks(t *testing.T) {
 	if n := count(t, dbURL, `SELECT count(*) FROM tasks WHERE vikunja_id = 2 AND NOT flag_fix_suggestions`); n != 1 {
 		t.Fatalf("%d rows with the flag cleared by the worker, want 1", n)
 	}
+	if err := ws.SetTaskAgent(ctx, 2, "gpt-sol"); err != nil {
+		t.Fatalf("worker SetTaskAgent: %v", err)
+	}
+	if agent, err := ws.TaskAgent(ctx, 2); err != nil || agent != "gpt-sol" {
+		t.Fatalf("worker TaskAgent = %q, %v; want gpt-sol", agent, err)
+	}
 	conn, err := pgx.Connect(ctx, storetest.WithUser(t, dbURL, worker, rolePassword))
 	if err != nil {
 		t.Fatal(err)
