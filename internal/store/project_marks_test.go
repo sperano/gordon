@@ -37,15 +37,15 @@ func TestProjectMarksListFavoritesFirstAndArchivedLast(t *testing.T) {
 	web, _ := markStore(t)
 	mark(t, web, "gordon", store.MarkFavorite, true)
 	mark(t, web, "delta", store.MarkFavorite, true)
-	mark(t, web, "beta", store.MarkArchived, true)
-	mark(t, web, "alpha", store.MarkFavorite, true)
 	mark(t, web, "alpha", store.MarkArchived, true)
+	mark(t, web, "beta", store.MarkFavorite, true)
+	mark(t, web, "beta", store.MarkArchived, true)
 	got, err := web.ProjectMarks(ctx)
 	if err != nil {
 		t.Fatal(err)
 	}
 	want := []store.ProjectMark{{Project: "delta", Favorite: true}, {Project: "gordon", Favorite: true},
-		{Project: "gamma"}, {Project: "alpha", Favorite: true, Archived: true}, {Project: "beta", Archived: true}}
+		{Project: "gamma"}, {Project: "alpha", Archived: true}, {Project: "beta", Favorite: true, Archived: true}}
 	if !reflect.DeepEqual(got, want) {
 		t.Fatalf("ProjectMarks = %+v, want %+v", got, want)
 	}

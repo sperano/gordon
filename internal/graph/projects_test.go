@@ -62,7 +62,7 @@ func TestMarkingAProjectWithoutTasksIsRefused(t *testing.T) {
 		`setProjectArchived(project: "courge", archived: true)`} {
 		s := markStore()
 		wantError(t, runResolver(t, ownerResolver(s), `mutation { `+m+` { name } }`),
-			graph.ErrUnknownProject.Error(), `null`)
+			"no such project", `null`)
 		if len(s.Marks) != 0 {
 			t.Errorf("%s stored %v", m, s.Marks)
 		}

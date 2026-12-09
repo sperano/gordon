@@ -8,9 +8,9 @@ extend type Query {
 }
 
 extend type Mutation {
-  "Marks a project that has tasks as a favorite (favorite true) or not; marking it as it is changes nothing."
+  "Marks a project that has tasks as a favorite (favorite true) or not; marking it as it is changes only when and by whom it was last marked."
   setProjectFavorite(project: String!, favorite: Boolean!): ProjectEntry!
-  "Archives a project that has tasks (archived true) or brings it back; archiving it as it is changes nothing. Its tasks are left as they are."
+  "Archives a project that has tasks (archived true) or brings it back; archiving it as it is changes only when and by whom it was last marked. Its tasks are left as they are."
   setProjectArchived(project: String!, archived: Boolean!): ProjectEntry!
 }
 

@@ -65,7 +65,7 @@ func (s *Store) ProjectMarks(ctx context.Context) ([]ProjectMark, error) {
 // MarkProject sets the mark kind of project to on, recording by as who
 // set it, and returns the project's marks: ErrNoProject when no task has
 // the project, ErrNoMarker without by. Setting a mark to what it is
-// changes nothing but who set it last.
+// changes nothing but its updated_at and who set it last.
 func (s *Store) MarkProject(ctx context.Context, project string, kind MarkKind, on bool, by string) (ProjectMark, error) {
 	q, ok := markUpserts[kind]
 	if !ok {

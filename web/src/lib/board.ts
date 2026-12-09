@@ -1,5 +1,5 @@
-// The board page's data: one project's tasks (every project's without
-// one) in a column per Gordon status, each task's parent for its colour
+// The board page's data: one project's tasks (every project's but the
+// archived ones' without one) in a column per Gordon status, each task's parent for its colour
 // stripe, and the two commands a drag sends.
 import { graphql, type Fetch } from './api';
 import type { TaskStatus, TaskSummary } from './thread';
@@ -176,9 +176,14 @@ export function statusOf(b: Board, id: string): TaskStatus | undefined {
 	return b.columns.find((c) => c.tasks.some((t) => t.id === id))?.status;
 }
 
-/** Whether a task created in project shows on the board of boardProject (every project's for null). */
-export function boardShows(boardProject: string | null, project: string): boolean {
-	return boardProject === null || boardProject === project;
+/** Whether a task created in project shows on the board of boardProject:
+ * its own project's, or every project's (null) unless projects lists it
+ * archived. */
+export function boardShows(boardProject: string | null, project: string, projects: readonly ProjectEntry[]): boolean {
+	if (boardProject === null) {
+		return !projects.some((p) => p.name === project && p.archived);
+	}
+	return boardProject === project;
 }
 
 /** What the page says when setting mark of project to on failed. */

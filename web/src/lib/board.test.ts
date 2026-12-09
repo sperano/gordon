@@ -197,9 +197,20 @@ describe('statusOf', () => {
 });
 
 describe('boardShows', () => {
+	const projects = [projectEntry('gordon'), projectEntry('vigie', { archived: true })];
+
 	it("shows a project's tasks on its own board and on every project's, not on another's", () => {
-		expect(boardShows('gordon', 'gordon')).toBe(true);
-		expect(boardShows(null, 'gordon')).toBe(true);
-		expect(boardShows('vigie', 'gordon')).toBe(false);
+		expect(boardShows('gordon', 'gordon', projects)).toBe(true);
+		expect(boardShows(null, 'gordon', projects)).toBe(true);
+		expect(boardShows('vigie', 'gordon', projects)).toBe(false);
+	});
+
+	it("leaves an archived project's tasks off every project's board, not off its own", () => {
+		expect(boardShows(null, 'vigie', projects)).toBe(false);
+		expect(boardShows('vigie', 'vigie', projects)).toBe(true);
+	});
+
+	it('shows a project the list does not know yet on every project\'s board', () => {
+		expect(boardShows(null, 'wiki', projects)).toBe(true);
 	});
 });

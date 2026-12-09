@@ -146,7 +146,7 @@
 	/** A task was stored for creation in taskProject: when this board
 	 * shows that project, it reads until one more task is on it. */
 	export function created(taskProject: string) {
-		if (!boardShows(project, taskProject)) {
+		if (!boardShows(project, taskProject, page?.projects ?? [])) {
 			return;
 		}
 		const before = page ? taskCount(page.board) : undefined;
@@ -195,6 +195,9 @@
 			return;
 		} finally {
 			marking = false;
+		}
+		if (gone) {
+			return;
 		}
 		await refresh(true);
 	}

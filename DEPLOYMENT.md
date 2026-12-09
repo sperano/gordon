@@ -1392,7 +1392,7 @@ server do not change.
   Vikunja id. An unknown task is `null`. A database failure answers the
   error `database unavailable` (logged with its cause, which the answer
   never carries); a bad id or limit, an empty `board` project (`null`
-  is every project), a bad command key, a command on no task (or a
+  is every project but the archived ones), a bad command key, a command on no task (or a
   relation to none: `no such other task`), a `createTask` in no
   configured project (`no such project`), arguments the `/v2/` API
   refuses too (`bad command: <its reason>`), and a query the schema
