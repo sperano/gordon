@@ -2,12 +2,15 @@
 	// The commands no model answers, one click each: only those that apply
 	// to the task as shown. A command hard to undo asks first. Each one's
 	// result stays in the row until dismissed: sent, done, or why Gordon
-	// refused it.
-	import { notDoneText, UNKNOWN_OUTCOME_TEXT, type RowCommandSpec } from './commands';
+	// refused it. The move select sends what the board's drag to its column
+	// would: a start, or a close.
+	import { notDoneText, UNKNOWN_OUTCOME_TEXT, type MoveSpec, type RowCommandSpec } from './commands';
 	import type { Tracked } from './outbox.svelte';
 
 	interface Props {
 		commands: RowCommandSpec[];
+		/** The board columns the task can be moved to. */
+		moves?: MoveSpec[];
 		/** The row's commands sent, oldest first, with what the transcript says of each. */
 		sent: Tracked[];
 		/** The commands still on their way: their buttons wait. */
@@ -17,7 +20,7 @@
 		ondismiss: (key: string) => void;
 	}
 
-	let { commands, sent, busy, onsend, onretry, ondismiss }: Props = $props();
+	let { commands, moves = [], sent, busy, onsend, onretry, ondismiss }: Props = $props();
 
 	let confirming = $state<RowCommandSpec | undefined>();
 
@@ -26,6 +29,15 @@
 			confirming = spec;
 		} else {
 			onsend(spec);
+		}
+	}
+
+	function move(e: Event & { currentTarget: HTMLSelectElement }) {
+		const spec = moves.find((m) => m.to === e.currentTarget.value);
+		// The select always shows its prompt: a move is a command, not a field.
+		e.currentTarget.value = '';
+		if (spec) {
+			click(spec);
 		}
 	}
 
@@ -38,11 +50,19 @@
 	}
 </script>
 
-{#if commands.length > 0 || sent.length > 0}
+{#if commands.length > 0 || moves.length > 0 || sent.length > 0}
 	<section class="commands" aria-label="Commands">
-		{#if commands.length > 0}
+		{#if commands.length > 0 || moves.length > 0}
 			<div class="row" role="group" aria-label="No-model commands">
 				<span class="lead">Commands</span>
+				{#if moves.length > 0}
+					<select aria-label="Move to" title="Move the task to another board column" value="" onchange={move}>
+						<option value="" disabled>Move to…</option>
+						{#each moves as m (m.to)}
+							<option value={m.to} title={m.hint} disabled={busy.has(m.command)}>{m.label}</option>
+						{/each}
+					</select>
+				{/if}
 				{#each commands as spec (spec.command)}
 					<button type="button" title={spec.hint} disabled={busy.has(spec.command)} onclick={() => click(spec)}>
 						{spec.label}
@@ -108,6 +128,7 @@
 		font-size: var(--font-size-sm);
 	}
 	.row button,
+	.row select,
 	.results button {
 		font-size: var(--font-size-sm);
 	}
