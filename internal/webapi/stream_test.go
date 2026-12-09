@@ -274,8 +274,9 @@ func TestStreamEndsAfterItsLifetime(t *testing.T) {
 		}
 	}
 	out := d.ended()
-	if !strings.HasPrefix(out, retry+taskEvent("RUNNING")) || strings.Contains(out, "event: gone") {
-		t.Fatalf("stream %q, want the task and keepalives only", out)
+	if !strings.HasPrefix(out, retry+taskEvent("RUNNING")) ||
+		!strings.HasSuffix(out, "event: reconnect\ndata: {}\n\n") || strings.Contains(out, "event: gone") {
+		t.Fatalf("stream %q, want the task, keepalives, and planned reconnect", out)
 	}
 }
 

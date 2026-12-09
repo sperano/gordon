@@ -36,11 +36,12 @@ const (
 
 // Stream events, the event field of each.
 const (
-	EventTask     = "task"
-	EventEntry    = "entry"
-	EventRun      = "run"
-	EventRunEvent = "run-event"
-	EventGone     = "gone"
+	EventTask      = "task"
+	EventEntry     = "entry"
+	EventRun       = "run"
+	EventRunEvent  = "run-event"
+	EventReconnect = "reconnect"
+	EventGone      = "gone"
 )
 
 // Stream refusals.
@@ -189,6 +190,7 @@ func (s *stream) run(ctx context.Context, task graph.TaskSummary) {
 			idle = 0
 		}
 	}
+	s.send(EventReconnect, "", struct{}{}) //nolint:errcheck // closing anyway
 }
 
 // poll sends the task if it changed and the entries recorded since the
