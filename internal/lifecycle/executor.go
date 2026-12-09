@@ -98,6 +98,10 @@ type Executor struct {
 	// TaskAgents writes the agent of a set-agent's task row (nil: a
 	// set-agent fails).
 	TaskAgents TaskAgents
+	// Uploads reads the files a create-task attaches and copies them into
+	// the task's attachments (nil: a create-task with attachments fails
+	// once its task is set up).
+	Uploads Uploads
 }
 
 // Starts queues Gordon's own start commands in the inbox

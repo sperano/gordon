@@ -79,6 +79,9 @@ type NewTaskSpec struct {
 	// Branch is the parent (a Vikunja task) whose thread a task branched
 	// from a message is recorded in once created; 0 for any other task.
 	Branch int64 `json:"branch,omitempty"`
+	// Attachments are the uploads (their ids) the executor attaches to the
+	// task once it is created, before its first message.
+	Attachments []int64 `json:"attachments,omitempty"`
 }
 
 // NewTask resolves a create-task's task in proj against the trusted
@@ -108,6 +111,7 @@ func (r Router) NewTask(proj profile.Project, d ProjectDefaults, n event.Command
 		spec.Then, spec.Message = newTaskThen(spec.Mode, n)
 	}
 	spec.Branch = n.BranchParent()
+	spec.Attachments = n.Attachments
 	return spec, ""
 }
 

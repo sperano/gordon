@@ -31,10 +31,11 @@ const (
 var NewTaskModes = []string{NewTaskAsk, NewTaskDo, NewTaskDiscuss}
 
 // MaxEffortLength bounds a create-task's effort; MaxNewTaskRelations the
-// relations it sets.
+// relations it sets; MaxNewTaskAttachments the uploads it attaches.
 const (
-	MaxEffortLength     = 32
-	MaxNewTaskRelations = 16
+	MaxEffortLength       = 32
+	MaxNewTaskRelations   = 16
+	MaxNewTaskAttachments = 10
 )
 
 // effortName is what a create-task's effort may hold. The router still
@@ -66,6 +67,9 @@ type CommandNewTask struct {
 	// task branched from none. The parent's thread then says so, and
 	// links the task once it is created.
 	BranchedFrom int64 `json:"branched_from,omitempty"`
+	// Attachments are the uploads (their ids) attached to the task once it
+	// is created, before its first message.
+	Attachments []int64 `json:"attachments,omitempty"`
 }
 
 // BranchParent is the parent of a task branched from a message (the
@@ -148,6 +152,9 @@ func (n CommandNewTask) validFields() error {
 	case len(n.Relations) > MaxNewTaskRelations:
 		return fmt.Errorf("%w: a new task takes at most %d relations", ErrMalformed, MaxNewTaskRelations)
 	}
+	if err := n.validAttachments(); err != nil {
+		return err
+	}
 	for i, r := range n.Relations {
 		switch {
 		case r.Kind.VikunjaKind() == "":
@@ -161,6 +168,23 @@ func (n CommandNewTask) validFields() error {
 		}
 	}
 	return n.validBranch()
+}
+
+// validAttachments checks a new task's uploads: at most
+// MaxNewTaskAttachments, each a positive id, each once.
+func (n CommandNewTask) validAttachments() error {
+	if len(n.Attachments) > MaxNewTaskAttachments {
+		return fmt.Errorf("%w: a new task takes at most %d attachments", ErrMalformed, MaxNewTaskAttachments)
+	}
+	for i, id := range n.Attachments {
+		switch {
+		case id <= 0:
+			return fmt.Errorf("%w: an attachment must be a positive upload id", ErrMalformed)
+		case slices.Contains(n.Attachments[:i], id):
+			return fmt.Errorf("%w: upload %d is attached twice", ErrMalformed, id)
+		}
+	}
+	return nil
 }
 
 // validBranch checks a task branched from a message: the entry's id, and

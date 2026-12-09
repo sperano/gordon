@@ -15251,8 +15251,11 @@ func (ec *executionContext) unmarshalInputNewTaskFields(ctx context.Context, obj
 	if _, present := asMap["send"]; !present {
 		asMap["send"] = false
 	}
+	if _, present := asMap["attachments"]; !present {
+		asMap["attachments"] = []any{}
+	}
 
-	fieldsInOrder := [...]string{"agent", "mode", "effort", "local", "manualSteps", "relations", "send", "branchedFrom"}
+	fieldsInOrder := [...]string{"agent", "mode", "effort", "local", "manualSteps", "relations", "send", "branchedFrom", "attachments"}
 	for _, k := range fieldsInOrder {
 		v, ok := asMap[k]
 		if !ok {
@@ -15315,6 +15318,13 @@ func (ec *executionContext) unmarshalInputNewTaskFields(ctx context.Context, obj
 				return it, err
 			}
 			it.BranchedFrom = data
+		case "attachments":
+			ctx := graphql.WithPathContext(ctx, graphql.NewPathWithField("attachments"))
+			data, err := ec.unmarshalOID2ᚕgithubᚗcomᚋsperanoᚋgordonᚋinternalᚋgraphᚐIDᚄ(ctx, v)
+			if err != nil {
+				return it, err
+			}
+			it.Attachments = data
 		}
 	}
 	return it, nil
@@ -20477,6 +20487,41 @@ func (ec *executionContext) marshalOBuilder2ᚕgithubᚗcomᚋsperanoᚋgordon�
 		fc.Result = &v[i]
 		return ec.marshalNBuilder2githubᚗcomᚋsperanoᚋgordonᚋinternalᚋgraphᚐBuilder(ctx, sel, v[i])
 	})
+
+	for _, e := range ret {
+		if e == graphql.Null {
+			return graphql.Null
+		}
+	}
+
+	return ret
+}
+
+func (ec *executionContext) unmarshalOID2ᚕgithubᚗcomᚋsperanoᚋgordonᚋinternalᚋgraphᚐIDᚄ(ctx context.Context, v any) ([]ID, error) {
+	if v == nil {
+		return nil, nil
+	}
+	vSlice := graphql.CoerceList(v)
+	var err error
+	res := make([]ID, len(vSlice))
+	for i := range vSlice {
+		ctx := graphql.WithPathContext(ctx, graphql.NewPathWithIndex(i))
+		res[i], err = ec.unmarshalNID2githubᚗcomᚋsperanoᚋgordonᚋinternalᚋgraphᚐID(ctx, vSlice[i])
+		if err != nil {
+			return nil, err
+		}
+	}
+	return res, nil
+}
+
+func (ec *executionContext) marshalOID2ᚕgithubᚗcomᚋsperanoᚋgordonᚋinternalᚋgraphᚐIDᚄ(ctx context.Context, sel ast.SelectionSet, v []ID) graphql.Marshaler {
+	if v == nil {
+		return graphql.Null
+	}
+	ret := make(graphql.Array, len(v))
+	for i := range v {
+		ret[i] = ec.marshalNID2githubᚗcomᚋsperanoᚋgordonᚋinternalᚋgraphᚐID(ctx, sel, v[i])
+	}
 
 	for _, e := range ret {
 		if e == graphql.Null {

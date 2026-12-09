@@ -374,6 +374,9 @@ type NewTaskFields struct {
 	// created (a subtask_event entry of detail branched whose ref is
 	// task/<the new task's id>, keyed by the command's key and /created).
 	BranchedFrom *ID `json:"branchedFrom,omitempty"`
+	// Up to 10 files attached to the task once it is created, before its
+	// first message: the ids POST /api/uploads answered, each once.
+	Attachments []ID `json:"attachments,omitempty"`
 }
 
 // What a new task may take in a configured project.

@@ -329,6 +329,11 @@ input NewTaskFields {
   task/<the new task's id>, keyed by the command's key and /created).
   """
   branchedFrom: ID
+  """
+  Up to 10 files attached to the task once it is created, before its
+  first message: the ids POST /api/uploads answered, each once.
+  """
+  attachments: [ID!] = []
 }
 
 "A relation of a new task: it relates to the task other as kind says."

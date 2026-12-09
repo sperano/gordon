@@ -79,10 +79,6 @@ func (e *ErrStatus) Error() string {
 // transport after it was sent, or that Vikunja answered with a 5xx, may
 // have applied: Ambiguous. A 4xx other than 408 and 429 is Permanent.
 func (w *Writer) do(ctx context.Context, method, path string, query url.Values, body, out any) error {
-	u := w.BaseURL + path
-	if len(query) > 0 {
-		u += "?" + query.Encode()
-	}
 	var rd io.Reader
 	if body != nil {
 		b, err := json.Marshal(body)
@@ -90,6 +86,16 @@ func (w *Writer) do(ctx context.Context, method, path string, query url.Values, 
 			return worker.Permanent(err)
 		}
 		rd = bytes.NewReader(b)
+	}
+	return w.send(ctx, method, path, query, rd, "application/json", out)
+}
+
+// send is do with a body already encoded as contentType.
+func (w *Writer) send(ctx context.Context, method, path string, query url.Values, rd io.Reader, contentType string,
+	out any) error {
+	u := w.BaseURL + path
+	if len(query) > 0 {
+		u += "?" + query.Encode()
 	}
 	req, err := http.NewRequestWithContext(ctx, method, u, rd)
 	if err != nil {
@@ -100,7 +106,7 @@ func (w *Writer) do(ctx context.Context, method, path string, query url.Values, 
 		return err
 	}
 	req.Header.Set("Accept", "application/json")
-	req.Header.Set("Content-Type", "application/json")
+	req.Header.Set("Content-Type", contentType)
 	req.Header.Set("Authorization", auth)
 	write := method != http.MethodGet
 	resp, err := w.HTTP.Do(req)
@@ -184,6 +190,8 @@ type Task struct {
 	Buckets     []Bucket `json:"buckets"`
 	// RelatedTasks holds the related tasks by Vikunja relation kind.
 	RelatedTasks map[string][]Related `json:"related_tasks"`
+	// Attachments are the files attached to the task.
+	Attachments []TaskAttachment `json:"attachments"`
 }
 
 // Related is a related task as Vikunja embeds it in related_tasks.
