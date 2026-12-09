@@ -34,10 +34,10 @@ const (
 	cacheRevalidate = "no-cache"
 )
 
-// securityHeaders go on every answer. The policy allows only Gordon's own
-// scripts, styles and requests: the build has no inline script or style.
+// securityHeaders go on every answer. Scripts, styles and requests stay on
+// Gordon; images may also use the public account-avatar origin used by Vikunja.
 var securityHeaders = map[string]string{
-	"Content-Security-Policy": "default-src 'self'; script-src 'self'; style-src 'self'; img-src 'self' data:; " +
+	"Content-Security-Policy": "default-src 'self'; script-src 'self'; style-src 'self'; img-src 'self' data: https://assets.spe.quebec; " +
 		"connect-src 'self'; object-src 'none'; base-uri 'none'; form-action 'self'; frame-ancestors 'none'",
 	"X-Content-Type-Options": "nosniff",
 	"Referrer-Policy":        "same-origin",

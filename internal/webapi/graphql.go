@@ -40,7 +40,7 @@ const (
 // with introspection for the client's tooling and the complexity bound.
 func newGraphQL(c Config) http.Handler {
 	r := &graph.Resolver{Store: c.Store, Routing: c.Routing, Owner: c.Owner, OnboardProject: c.OnboardProject,
-		TokensEnabled: c.TokensEnabled}
+		TokensEnabled: c.TokensEnabled, Usage: c.Usage}
 	srv := handler.New(graph.NewExecutableSchema(graph.NewConfig(r)))
 	srv.AddTransport(transport.POST{})
 	srv.Use(extension.Introspection{})
