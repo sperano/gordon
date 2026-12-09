@@ -62,18 +62,20 @@ func TestAccountActivitySince(t *testing.T) {
 	completion(t, dbURL, id, "b3", "claude-oauth", kelos.PhaseSucceeded, h(7),
 		`{"limit-type": "weekly", "limit-resets-at": "1765700000"}`)
 	// No completion time: counted at its recording, unless that is before since.
-	noTime := func(name string, recorded time.Time) {
+	noTime := func(name, credential, phase string, recorded time.Time) {
 		storetest.Exec(t, dbURL, `INSERT INTO run_completions (name, inbox_id, family, phase, results, credential, recorded_at)
-			VALUES ($1, $2, 'pr-review', 'Failed', $3::jsonb, 'codex-oauth', $4)`, name, id, weekly, recorded)
+			VALUES ($1, $2, 'pr-review', $3, $4::jsonb, $5, $6)`, name, id, phase, weekly, credential, recorded)
 	}
-	noTime("c2", h(5))
-	noTime("b4", h(-2))
+	noTime("c2", "codex-oauth", kelos.PhaseFailed, h(5))
+	noTime("b4", "codex-oauth", kelos.PhaseFailed, h(-2))
+	noTime("c3", "codex-oauth", kelos.PhaseSucceeded, h(9))
+	noTime("b5", "gemini-oauth", kelos.PhaseSucceeded, h(-2))
 	completion(t, dbURL, id, "c1", "codex-oauth", kelos.PhaseSucceeded, h(6), `{}`)
 	got, err := s.AccountActivitySince(ctx, limitBase)
 	if err != nil {
 		t.Fatal(err)
 	}
-	success, codexSuccess := h(7), h(6)
+	success, codexSuccess := h(7), h(9)
 	want := []store.AccountActivity{
 		{Credential: "claude-oauth", LastSuccess: &success, Stops: []store.LimitStop{
 			{ResetsAt: "1765600000", At: h(4)},
