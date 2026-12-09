@@ -98,6 +98,20 @@ describe('openTaskStream', () => {
 		expect(calls.slice(1)).toEqual([['status', 'closed']]);
 	});
 
+	it('reports a later interruption after a planned reconnect succeeds', () => {
+		const { calls, source } = opened();
+		source.onopen?.(new Event('open'));
+		source.emit('reconnect', {});
+		source.onopen?.(new Event('open'));
+		source.onerror?.(new Event('error'));
+		expect(calls).toEqual([
+			['status', 'connecting'],
+			['status', 'open'],
+			['status', 'open'],
+			['status', 'reconnecting']
+		]);
+	});
+
 	it('closes on gone and reports it', () => {
 		const { calls, source } = opened();
 		source.emit('gone', '{"error":"no such task"}');

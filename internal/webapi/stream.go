@@ -75,8 +75,9 @@ var (
 // output (event run for a stream's header, again whenever it changes;
 // event run-event for each event), resumed from the cursor of
 // Last-Event-ID or ?after (each entry and run event's id), until the
-// client goes, StreamLifetime passes, the database fails, the task
-// disappears (event gone), or the API shuts down.
+// client goes, StreamLifetime passes (after event reconnect without an
+// id), the database fails, the task disappears (event gone), or the API
+// shuts down.
 func (a *API) taskEvents(w http.ResponseWriter, r *http.Request) {
 	if r.Method != http.MethodGet {
 		w.Header().Set("Allow", http.MethodGet)
