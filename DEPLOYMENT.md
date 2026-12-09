@@ -2275,9 +2275,10 @@ messages it can take. Without a dispatch configuration (no Kelos) the
 route is not served.
 
 `POST /v2/runs/{name}/{inbox}/messages?after=<id>`: `name` and `inbox`
-are the asking run's Kelos Task name and generation, as its pod reads
-them from its `kelos.dev/task` and `gordon.spe.quebec/inbox` labels
-(`GORDON_RUN_NAME` and `GORDON_RUN_INBOX`); `after` (default 0) is the
+are the asking run's Kelos Task name and generation, its pod's
+`kelos.dev/task` and `gordon.spe.quebec/inbox` labels (the rendered Task
+exposes the first as `KELOS_TASK_NAME`; the hook reads the second from
+the pod's labels, such as a downward API volume its image mounts); `after` (default 0) is the
 last delivery id the run already read. Gordon first delivers into the
 run, then answers every message delivered into that generation after
 `after`, oldest first, at most 32:

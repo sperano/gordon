@@ -313,11 +313,13 @@ func TestSameExecution(t *testing.T) {
 			p.Capabilities, p.ArchImages = []profile.Capability{}, map[string]string{}
 		}, bare, true},
 		{"another variant", func(p *profile.Resolved) { p.Variant = "codex" }, doProfile, false},
+		{"another agent", func(p *profile.Resolved) { p.Agent = "other" }, doProfile, false},
 		{"another model", func(p *profile.Resolved) { p.Model = "other" }, doProfile, false},
 		{"another effort", func(p *profile.Resolved) { p.Effort = "high" }, doProfile, false},
 		{"another image", func(p *profile.Resolved) { p.Image = "other" }, doProfile, false},
 		{"another architecture image", func(p *profile.Resolved) { p.ArchImages = map[string]string{"amd64": "x"} }, arch, false},
 		{"another credential", func(p *profile.Resolved) { p.CredentialSecret = "other" }, doProfile, false},
+		{"another credential type", func(p *profile.Resolved) { p.CredentialType = "other" }, doProfile, false},
 		{"another profile", func(p *profile.Resolved) { p.Profile = "kelos-ops" }, doProfile, false},
 		{"another ServiceAccount", func(p *profile.Resolved) { p.ServiceAccount = "ops" }, doProfile, false},
 		{"another Workspace", func(p *profile.Resolved) { p.Workspace = "other" }, doProfile, false},

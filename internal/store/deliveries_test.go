@@ -21,38 +21,54 @@ type inboundRun struct {
 	// message is the owner's message its request carries ("" for none:
 	// no comment, no transcript entry).
 	message string
-	task    int64
+	// gordonMessage keys the run's identity by a Gordon message's id
+	// instead of a comment's, with or without a transcript entry.
+	gordonMessage bool
+	task          int64
 }
 
 // seedInbound records r on a new inbox row with the profile prof, its
 // request keyed req/<name>, and, with a message, a comment follow-up's
-// identity and the owner's transcript entry keyed by that request. It
-// returns the inbox row's id.
+// identity and the owner's transcript entry keyed by that request (a
+// Gordon message's identity instead with gordonMessage). It returns the
+// inbox row's id.
 func seedInbound(t *testing.T, dbURL string, r inboundRun, prof profile.Resolved) int64 {
 	t.Helper()
 	if r.task == 0 {
 		r.task = deliveryTask
 	}
-	var inbox int64
-	storetest.QueryRow(t, dbURL, `INSERT INTO inbox (source, delivery_key, kind, scope, headers, body)
-		VALUES ('vikunja', $1, 'task.comment.created', 'vikunja/project/3', '{}', '{}') RETURNING id`,
-		[]any{"seed/" + r.name}, &inbox)
-	comment := int64(0)
-	if r.message != "" {
+	inbox := seedInboxRow(t, dbURL, "seed/"+r.name)
+	comment, message := int64(0), int64(0)
+	switch {
+	case r.gordonMessage:
+		message = inbox
+	case r.message != "":
 		comment = inbox
+	}
+	if r.message != "" {
 		storetest.Exec(t, dbURL, `INSERT INTO transcript_entries (vikunja_id, source, kind, author, ref, body, key)
 			VALUES ($1, 'vikunja', 'owner_message', 'owner', $2, $3, $4)`,
 			r.task, "https://v/tasks/7#comment-"+r.name, r.message, "req/"+r.name)
 	}
 	storetest.Exec(t, dbURL, `INSERT INTO runs (name, family, request_key, inbox_id, identity, profile, state)
 		VALUES ($1, $2, $3, $4, jsonb_build_object('task_id', $5::bigint, 'variant', 'claude-opus',
-			'comment_id', $6::bigint), $7, $8)`,
-		r.name, r.family, "req/"+r.name, inbox, r.task, comment, prof, r.state)
+			'comment_id', $6::bigint, 'message_id', $9::bigint), $7, $8)`,
+		r.name, r.family, "req/"+r.name, inbox, r.task, comment, prof, r.state, message)
 	if r.submit != "" {
 		a := action.New(action.SubmitTask, action.KelosTask(route.KelosNamespace, r.name), "")
 		storetest.Exec(t, dbURL, `INSERT INTO actions (inbox_id, key, kind, target, family, state)
 			VALUES ($1, $2, $3, $4, $5, $6)`, inbox, a.Key, string(a.Kind), string(a.Target), r.family, r.submit)
 	}
+	return inbox
+}
+
+// seedInboxRow records an inbox row keyed key and returns its id.
+func seedInboxRow(t *testing.T, dbURL, key string) int64 {
+	t.Helper()
+	var inbox int64
+	storetest.QueryRow(t, dbURL, `INSERT INTO inbox (source, delivery_key, kind, scope, headers, body)
+		VALUES ('vikunja', $1, 'task.comment.created', 'vikunja/project/3', '{}', '{}') RETURNING id`,
+		[]any{key}, &inbox)
 	return inbox
 }
 
@@ -69,6 +85,10 @@ func TestTaskInboundReadsTheLiveRunAndTheRunsWaiting(t *testing.T) {
 		submit: store.ActionPending, message: "<p>also fix the docs</p>"}, followUp)
 	wake := seedInbound(t, dbURL, inboundRun{name: "wake", family: "vikunja-wake", state: "submitting",
 		submit: store.ActionPending}, followUp)
+	unread := seedInbound(t, dbURL, inboundRun{name: "unread", family: "vikunja-followup", state: "submitting",
+		submit: store.ActionPending, gordonMessage: true}, followUp)
+	asked := seedInbound(t, dbURL, inboundRun{name: "asked", family: "vikunja-followup", state: "submitting",
+		submit: store.ActionPending, gordonMessage: true, message: "and the tests"}, followUp)
 	seedInbound(t, dbURL, inboundRun{name: "done", family: "vikunja-followup", state: "finished",
 		message: "old"}, followUp)
 	seedInbound(t, dbURL, inboundRun{name: "other", family: "vikunja-followup", state: "submitting",
@@ -89,6 +109,11 @@ func TestTaskInboundReadsTheLiveRunAndTheRunsWaiting(t *testing.T) {
 			Ref: "https://v/tasks/7#comment-fu", Body: "<p>also fix the docs</p>"},
 		{Name: "wake", InboxID: wake, Family: "vikunja-wake", Variant: "claude-opus", Profile: followUp,
 			State: store.RunSubmitting, Queued: true},
+		{Name: "unread", InboxID: unread, Family: "vikunja-followup", Variant: "claude-opus", Profile: followUp,
+			State: store.RunSubmitting, Queued: true, FollowUp: true},
+		{Name: "asked", InboxID: asked, Family: "vikunja-followup", Variant: "claude-opus", Profile: followUp,
+			State: store.RunSubmitting, Queued: true, FollowUp: true, Found: true, Source: store.SourceVikunja,
+			Ref: "https://v/tasks/7#comment-asked", Body: "and the tests"},
 	}
 	if !reflect.DeepEqual(waiting, want) {
 		t.Fatalf("waiting = %+v\nwant %+v", waiting, want)
@@ -97,7 +122,10 @@ func TestTaskInboundReadsTheLiveRunAndTheRunsWaiting(t *testing.T) {
 
 func TestTaskInboundRefusesARunThatIsNotLive(t *testing.T) {
 	s, dbURL := storetest.Open(t)
-	active := seedInbound(t, dbURL, inboundRun{name: "impl", family: "vikunja-implement", state: "active"}, doProfile)
+	older := seedInbound(t, dbURL, inboundRun{name: "impl", family: "vikunja-implement", state: "active"}, doProfile)
+	// impl runs again: its current generation is a later inbox row.
+	active := seedInboxRow(t, dbURL, "seed/impl-again")
+	storetest.Exec(t, dbURL, `UPDATE runs SET inbox_id = $1 WHERE name = 'impl'`, active)
 	queued := seedInbound(t, dbURL, inboundRun{name: "fu", family: "vikunja-followup", state: "submitting"}, doProfile)
 	done := seedInbound(t, dbURL, inboundRun{name: "done", family: "vikunja-followup", state: "finished"}, doProfile)
 	review := seedInbound(t, dbURL, inboundRun{name: "review", family: "pr-review", state: "active"}, doProfile)
@@ -108,9 +136,9 @@ func TestTaskInboundRefusesARunThatIsNotLive(t *testing.T) {
 		inbox int64
 	}{
 		{"another task's run", deliveryTask + 1, "impl", active},
-		{"an older generation", deliveryTask, "impl", active + 100},
+		{"an older generation", deliveryTask, "impl", older},
 		{"an unknown run", deliveryTask, "nobody", active},
-		{"a run without its Task", deliveryTask, "fu", queued},
+		{"a run still submitting", deliveryTask, "fu", queued},
 		{"a finished run", deliveryTask, "done", done},
 		{"a run answering no task", deliveryTask, "review", review},
 	} {
@@ -137,9 +165,20 @@ func TestDeliverMessagesFinishesTheQueuedRunsAndRecordsThem(t *testing.T) {
 	if err := s.DeliverMessages(ctx, live, waiting); err != nil {
 		t.Fatal(err)
 	}
-	// Delivering again (a pod asking twice) records nothing more.
+	// Delivering again (a pod asking twice) records nothing more, even
+	// past the state guard.
 	if err := s.DeliverMessages(ctx, live, waiting); err != nil {
 		t.Fatal(err)
+	}
+	storetest.Exec(t, dbURL, `UPDATE runs SET state = 'submitting' WHERE name IN ('fu1', 'fu2')`)
+	if err := s.DeliverMessages(ctx, live, waiting); err != nil {
+		t.Fatal(err)
+	}
+	var deliveries, entries int
+	storetest.QueryRow(t, dbURL, `SELECT count(*) FROM run_deliveries`, nil, &deliveries)
+	storetest.QueryRow(t, dbURL, `SELECT count(*) FROM transcript_entries WHERE detail = 'delivered'`, nil, &entries)
+	if deliveries != 2 || entries != 2 {
+		t.Fatalf("%d deliveries and %d delivered entries, want two of each", deliveries, entries)
 	}
 	for _, r := range []struct {
 		name  string
