@@ -20,6 +20,8 @@
 	import TaskTabs from './TaskTabs.svelte';
 	import ThreadEntry from './ThreadEntry.svelte';
 	import {
+		AGENT_SLOT,
+		agentTargets,
 		doHint,
 		progressOf,
 		moveTargets,
@@ -161,6 +163,9 @@
 	);
 	const applicable = $derived(page ? rowCommands(page.task.status, page.side.pullRequests) : []);
 	const moves = $derived(page ? moveTargets(page.task.status, page.task.archived) : []);
+	const agentChoices = $derived(
+		page ? agentTargets(page.task.status, page.task.archived, page.side.agents, page.task.agent) : []
+	);
 	const progress = $derived.by(() => {
 		const entries = page?.entries ?? [];
 		const out = new Map<string, Progress>();
@@ -179,6 +184,10 @@
 
 	function sendCommand(api: CommandsApi, spec: RowCommandSpec) {
 		void outbox.send(spec.command, spec.label, '', (key) => api.command(spec.command, id, key));
+	}
+
+	function setAgent(api: CommandsApi, agent: string) {
+		void outbox.send(AGENT_SLOT, `Agent: ${agent}`, '', (key) => api.setAgent(id, key, agent));
 	}
 
 	function retract(api: CommandsApi, messageId: string) {
@@ -444,9 +453,11 @@
 				<CommandRow
 					commands={applicable}
 					{moves}
+					agents={agentChoices}
 					sent={sentCommands}
 					{busy}
 					onsend={(spec) => sendCommand(api, spec)}
+					onagent={(agent) => setAgent(api, agent)}
 					onretry={(key) => void outbox.retry(key)}
 					ondismiss={(key) => outbox.dismiss(key)}
 				/>

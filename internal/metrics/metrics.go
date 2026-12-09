@@ -95,6 +95,9 @@ type Metrics struct {
 	// SessionsPruned the sessions deleted past their retention.
 	SessionRequests *prometheus.CounterVec
 	SessionsPruned  prometheus.Counter
+	// MessageRequests counts the live runs' message requests by result
+	// (inject.Results).
+	MessageRequests *prometheus.CounterVec
 }
 
 // New registers Gordon's metrics, with the Go and process collectors, on
@@ -150,7 +153,7 @@ func New() *Metrics {
 		m.GitHubReconciles, m.GitHubReconcileQueued, m.LimitRestarts, m.ConflictReconciles, m.ConflictReconcileQueued,
 		m.ReadinessReconciles, m.ReadinessReconcileQueued, m.UnstartedTasks,
 		m.PushTaskLabelMissing, m.TaskSyncs, m.TaskSyncChanged, m.MCPCalls, m.RunStreamFollows, m.RunStreamsPruned,
-		m.SessionRequests, m.SessionsPruned)
+		m.SessionRequests, m.SessionsPruned, m.MessageRequests)
 	return m
 }
 
@@ -185,6 +188,7 @@ func (m *Metrics) lifecycle() {
 		"op", "result")
 	m.SessionsPruned = prometheus.NewCounter(prometheus.CounterOpts{Namespace: namespace,
 		Name: "agent_sessions_pruned_total", Help: "Stored agent sessions deleted after their retention."})
+	m.MessageRequests = counter("agent_message_requests_total", "Live runs' message requests by result.", "result")
 }
 
 func counter(name, help string, labels ...string) *prometheus.CounterVec {

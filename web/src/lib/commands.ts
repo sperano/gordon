@@ -19,6 +19,10 @@ export const RETRACT_MUTATION = `mutation Retract($id: ID!, $key: String!, $mess
   retract(id: $id, key: $key, message: $message) { task command duplicate }
 }`;
 
+export const SET_AGENT_MUTATION = `mutation SetAgent($id: ID!, $key: String!, $agent: String!) {
+  setAgent(id: $id, key: $key, agent: $agent) { task command duplicate }
+}`;
+
 /** The one-click commands, by the mutation that sends each. */
 export type RowCommand = 'rereview' | 'mergeWhenGreen' | 'closeTask' | 'cancelTask' | 'startTask';
 
@@ -65,6 +69,8 @@ export interface CommandsApi {
 	/** Takes back the queued follow-up of Gordon message `message`. */
 	retract: (id: string, key: string, message: string) => Promise<Receipt>;
 	command: (command: RowCommand, id: string, key: string) => Promise<Receipt>;
+	/** Makes agent the task's agent, the model its next runs take. */
+	setAgent: (id: string, key: string, agent: string) => Promise<Receipt>;
 	/** What became of the command sent under key on task id: the transcript's word, else its stored row's. */
 	outcome: (id: string, key: string) => Promise<Outcome>;
 }
@@ -77,6 +83,8 @@ export function commandsApi(fetchFn: Fetch): CommandsApi {
 			(await graphql<{ retract: Receipt }>(fetchFn, RETRACT_MUTATION, { id, key, message })).retract,
 		command: async (command, id, key) =>
 			(await graphql<Record<RowCommand, Receipt>>(fetchFn, commandMutation(command), { id, key }))[command],
+		setAgent: async (id, key, agent) =>
+			(await graphql<{ setAgent: Receipt }>(fetchFn, SET_AGENT_MUTATION, { id, key, agent })).setAgent,
 		outcome: async (id, key) =>
 			outcomeFrom((await graphql<{ commandOutcome: ApiOutcome }>(fetchFn, OUTCOME_QUERY, { id, key })).commandOutcome)
 	};
@@ -175,6 +183,22 @@ export function moveTargets(status: TaskStatus, archived: boolean): MoveSpec[] {
 	return archived ? [] : MOVES.filter((m) => dropCommand(status, m.to) !== null);
 }
 
+/** The outbox slot of an agent change. */
+export const AGENT_SLOT = 'setAgent';
+
+/** The statuses in which the task's agent may change: open, and no run of it live (the worker refuses one then). */
+const AGENT_CHANGEABLE: TaskStatus[] = ['BACKLOG', 'QUEUED', 'WAITING_ON_YOU', 'REVIEW'];
+
+/**
+ * The agents the task page's agent select offers: every agent the task
+ * may be set to but its own, none for an archived task, a closed one or
+ * one whose agent is running. The worker decides from the fresh task and
+ * may still refuse; the row then says why.
+ */
+export function agentTargets(status: TaskStatus, archived: boolean, agents: string[], current: string | null): string[] {
+	return archived || !AGENT_CHANGEABLE.includes(status) ? [] : agents.filter((a) => a !== current);
+}
+
 /** What the transcript (or, without an entry, the command's stored row) says of a command sent under an entry key. */
 export type Outcome =
 	| { state: 'waiting' }
@@ -244,7 +268,9 @@ const RUN_PROGRESS: Record<string, Pick<Progress, 'label' | 'tone'>> = {
 	started: { label: 'do → run started', tone: 'running' },
 	succeeded: { label: 'do · run finished', tone: 'success' },
 	failed: { label: 'do · run failed', tone: 'danger' },
-	stopped: { label: 'do · taken back or stopped', tone: 'neutral' }
+	stopped: { label: 'do · taken back or stopped', tone: 'neutral' },
+	// Taken by the run answering the task while it ran (its queued run stopped first).
+	delivered: { label: 'do → delivered to the running agent', tone: 'running' }
 };
 
 /**

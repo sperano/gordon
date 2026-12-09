@@ -6,12 +6,15 @@ import (
 	"log/slog"
 	"net"
 	"net/http"
+	"net/http/httptest"
 	"strings"
 	"testing"
 
 	"github.com/prometheus/client_golang/prometheus/testutil"
 	"github.com/sperano/gordon/internal/config"
 	"github.com/sperano/gordon/internal/dispatch"
+	"github.com/sperano/gordon/internal/inject"
+	"github.com/sperano/gordon/internal/kelos"
 	"github.com/sperano/gordon/internal/mcp"
 	"github.com/sperano/gordon/internal/metrics"
 	"github.com/sperano/gordon/internal/session"
@@ -70,7 +73,7 @@ func TestStartMCPServesAndCountsCalls(t *testing.T) {
 	g := newGroup(context.Background())
 	var addr net.Addr
 	cfg := config.Worker{MCP: config.MCP{ListenAddr: "127.0.0.1:0", Key: mcpKey}, ShutdownGrace: testGrace}
-	err = startMCP(g, slog.New(slog.DiscardHandler), cfg, mcp.Reads{}, sessionStub{}, k, m, func(name string, a net.Addr) {
+	err = startMCP(g, slog.New(slog.DiscardHandler), cfg, mcp.Reads{}, sessionStub{}, nil, k, m, func(name string, a net.Addr) {
 		if name == ServerMCP {
 			addr = a
 		}
@@ -153,7 +156,7 @@ func TestStartMCPWithoutListenerServesNothing(t *testing.T) {
 	}
 	g := newGroup(context.Background())
 	listened := false
-	err = startMCP(g, slog.New(slog.DiscardHandler), config.Worker{MCP: config.MCP{Key: mcpKey}}, mcp.Reads{}, sessionStub{}, k,
+	err = startMCP(g, slog.New(slog.DiscardHandler), config.Worker{MCP: config.MCP{Key: mcpKey}}, mcp.Reads{}, sessionStub{}, nil, k,
 		metrics.New(), func(string, net.Addr) { listened = true })
 	g.cancel()
 	if err != nil || listened || g.Wait() != nil {
@@ -174,8 +177,56 @@ func TestStartMCPReportsABusyAddress(t *testing.T) {
 	g := newGroup(context.Background())
 	defer g.cancel()
 	cfg := config.Worker{MCP: config.MCP{ListenAddr: ln.Addr().String(), Key: mcpKey}}
-	err = startMCP(g, slog.New(slog.DiscardHandler), cfg, mcp.Reads{}, sessionStub{}, k, metrics.New(), nil)
+	err = startMCP(g, slog.New(slog.DiscardHandler), cfg, mcp.Reads{}, sessionStub{}, nil, k, metrics.New(), nil)
 	if err == nil || !strings.HasPrefix(err.Error(), "mcp listener: ") {
 		t.Fatalf("err %v", err)
+	}
+}
+
+// messagesStub answers one delivery to every live run.
+type messagesStub struct{}
+
+func (messagesStub) Messages(context.Context, int64, string, int64, int64) ([]store.InjectedMessage, error) {
+	return []store.InjectedMessage{{ID: 1, QueuedRun: "fu", Source: store.SourceGordon, Body: "hi"}}, nil
+}
+
+// postMessages asks h for run vik-5's messages with task 5's token.
+func postMessages(t *testing.T, h http.Handler, k *mcp.Keyring) *httptest.ResponseRecorder {
+	t.Helper()
+	req := httptest.NewRequest(http.MethodPost, "/v2/runs/vik-5/42/messages", nil)
+	req.Header.Set("Authorization", "Bearer "+k.Mint(5))
+	w := httptest.NewRecorder()
+	h.ServeHTTP(w, req)
+	return w
+}
+
+func TestAgentHandlerServesMessagesWithASource(t *testing.T) {
+	k, err := mcp.NewKeyring(mcpKey)
+	if err != nil {
+		t.Fatal(err)
+	}
+	m := metrics.New()
+	w := postMessages(t, agentHandler(slog.New(slog.DiscardHandler), mcp.Reads{}, sessionStub{}, messagesStub{}, k, m), k)
+	want := `{"messages":[{"id":1,"run":"fu","source":"gordon","ref":"","body":"hi","delivered_at":"0001-01-01T00:00:00Z"}]}` + "\n"
+	if w.Code != http.StatusOK || w.Body.String() != want {
+		t.Fatalf("%d %q", w.Code, w.Body.String())
+	}
+	if got := testutil.ToFloat64(m.MessageRequests.WithLabelValues(inject.ResultOK)); got != 1 {
+		t.Fatalf("agent_message_requests_total{ok} = %v", got)
+	}
+	w = postMessages(t, agentHandler(slog.New(slog.DiscardHandler), mcp.Reads{}, sessionStub{}, nil, k, m), k)
+	if w.Code != http.StatusNotFound {
+		t.Fatalf("without a source: %d, want 404", w.Code)
+	}
+}
+
+func TestMessageSourceNeedsKelos(t *testing.T) {
+	if got := messageSource(nil, nil); got != nil {
+		t.Fatalf("messageSource without Kelos = %#v, want nil", got)
+	}
+	s, k := &store.Store{}, &kelos.Client{}
+	d, ok := messageSource(s, k).(*inject.Deliverer)
+	if !ok || d.Store != s || d.Kelos != k {
+		t.Fatalf("messageSource = %#v, want a Deliverer over the store and Kelos", d)
 	}
 }

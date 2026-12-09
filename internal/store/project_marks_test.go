@@ -158,33 +158,33 @@ func TestGrantNoOtherRoleTouchesProjectMarks(t *testing.T) {
 	}
 }
 
-// uploadsV2Version is 0020_uploads.sql, the last v2 migration before
-// 0021_project_marks.sql.
-const uploadsV2Version = 20
+// runDeliveriesV2Version is 0021_run_deliveries.sql, the last v2 migration before
+// 0022_project_marks.sql.
+const runDeliveriesV2Version = 21
 
-// TestProjectMarksMigrateAfterUploads: a database a release without
-// the marks migrated applies 0021_project_marks.sql and reaches this
+// TestProjectMarksMigrateAfterRunDeliveries: a database a release without
+// the marks migrated applies 0022_project_marks.sql and reaches this
 // binary's versions, with no task's project marked.
-func TestProjectMarksMigrateAfterUploads(t *testing.T) {
+func TestProjectMarksMigrateAfterRunDeliveries(t *testing.T) {
 	dbURL := storetest.Database(t)
 	s, err := store.Open(ctx, dbURL)
 	if err != nil {
 		t.Fatal(err)
 	}
 	defer s.Close()
-	if err := s.MigrateV2To(ctx, uploadsV2Version); err != nil {
+	if err := s.MigrateV2To(ctx, runDeliveriesV2Version); err != nil {
 		t.Fatal(err)
 	}
 	const exists = "SELECT to_regclass('project_marks') IS NOT NULL"
 	var before, after bool
 	storetest.QueryRow(t, dbURL, exists, nil, &before)
 	if before {
-		t.Fatal("project_marks exists before 0021")
+		t.Fatal("project_marks exists before 0022")
 	}
 	latest := store.LatestVersions()
-	if n, err := s.Migrate(ctx); n != latest.V2-uploadsV2Version || err != nil {
-		t.Fatalf("Migrate = %d, %v; want the %d v2 migrations after %04d", n, err, latest.V2-uploadsV2Version,
-			uploadsV2Version)
+	if n, err := s.Migrate(ctx); n != latest.V2-runDeliveriesV2Version || err != nil {
+		t.Fatalf("Migrate = %d, %v; want the %d v2 migrations after %04d", n, err, latest.V2-runDeliveriesV2Version,
+			runDeliveriesV2Version)
 	}
 	storetest.QueryRow(t, dbURL, exists, nil, &after)
 	if !after {

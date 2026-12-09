@@ -31,6 +31,29 @@ const REVIEW = rowCommands('REVIEW', [{ number: 72 }]);
 const RUNNING = rowCommands('RUNNING', []);
 
 describe('CommandRow', () => {
+	it('sets the agent picked, then shows its prompt again', async () => {
+		const onagent = vi.fn();
+		render(CommandRow, {
+			commands: [],
+			agents: ['claude-sonnet', 'gpt-sol'],
+			sent: [],
+			busy: new Set<string>(),
+			onsend: vi.fn(),
+			onretry: vi.fn(),
+			ondismiss: vi.fn(),
+			onagent
+		});
+		const select = screen.getByRole('combobox', { name: 'Change agent' }) as HTMLSelectElement;
+		await fireEvent.change(select, { target: { value: 'claude-sonnet' } });
+		expect(onagent).toHaveBeenCalledWith('claude-sonnet');
+		expect(select.value).toBe('');
+	});
+
+	it('offers no agent select without agents', () => {
+		setup(REVIEW);
+		expect(screen.queryByRole('combobox', { name: 'Change agent' })).toBeNull();
+	});
+
 	it('shows only the commands that apply', () => {
 		setup(REVIEW);
 		const row = screen.getByRole('group', { name: 'No-model commands' });

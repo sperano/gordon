@@ -233,7 +233,7 @@ func TestCommandRefusals(t *testing.T) {
 			"idempotency keys starting with web- are reserved for the web app's commands"},
 		{"chain field", commandsPath, "k", `{"command":"start","chain":9}`, http.StatusBadRequest,
 			`invalid body: json: unknown field \"chain\"`},
-		{"agent off start", commandsPath, "k", `{"command":"close","agent":"claude-opus"}`, http.StatusBadRequest, "only start takes an agent"},
+		{"agent off start", commandsPath, "k", `{"command":"close","agent":"claude-opus"}`, http.StatusBadRequest, "only start and set-agent take an agent"},
 		{"bad agent", commandsPath, "k", `{"command":"start","agent":"claude opus"}`, http.StatusBadRequest,
 			"agent must be 1 to 64 characters of A-Z a-z 0-9 . _ -"},
 		{"unknown field", commandsPath, "k", `{"command":"start","force":true}`, http.StatusBadRequest,

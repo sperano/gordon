@@ -32,7 +32,7 @@ type Roles struct {
 var workerTables = []string{"decisions", "requests", "runs", "actions", "run_completions", "doing_entries",
 	"tasks", "task_relations", "project_settings", "task_pull_requests", "transcript_entries", "post_merge_steps",
 	"notice_posts", "run_streams", "run_attempts", "run_events", "agent_sessions", "pull_request_files",
-	"pull_request_drafts", "agent_subtasks", "subtask_wakes"}
+	"pull_request_drafts", "agent_subtasks", "subtask_wakes", "run_deliveries"}
 
 // workerUpdates are the columns the worker may update in each of
 // workerTables; a table it never updates (decisions) has no entry. A
@@ -82,7 +82,8 @@ var workerUpdates = map[string]string{
 	// receiver's /v2/ API edits them. task_pull_requests and
 	// transcript_entries have none either: a link and an entry are fixed
 	// once inserted (the worker's own transcript triggers insert too);
-	// neither has run_events.
+	// neither has run_events. run_deliveries has none: a delivery is
+	// fixed once recorded.
 }
 
 // workerDeletes are the tables of workerTables the worker may delete
