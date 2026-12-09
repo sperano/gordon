@@ -3,7 +3,6 @@ package lifecycle
 import (
 	"context"
 	"errors"
-	"fmt"
 	"slices"
 
 	"github.com/sperano/gordon/internal/action"
@@ -12,12 +11,15 @@ import (
 )
 
 // TaskAgents reads and writes a task row's agent (store.Store's
-// TaskAgent and SetTaskAgent): store.ErrNoTaskRow for a task without a
-// row, whose agent the task sync derives from its assignees once it has
-// one.
+// TaskAgent and WithSetAgent): TaskAgent says store.ErrNoTaskRow for a
+// task without a row, whose agent the task sync derives from its
+// assignees once it has one. WithSetAgent runs swap under the task's
+// lock unless a later set-agent supersedes the one keyed key, and then
+// writes the row's agent on the lock's transaction.
 type TaskAgents interface {
 	TaskAgent(ctx context.Context, vikunjaID int64) (string, error)
-	SetTaskAgent(ctx context.Context, vikunjaID int64, agent string) error
+	WithSetAgent(ctx context.Context, target, key string, vikunjaID int64, agent string,
+		swap func(context.Context) error) (superseded bool, err error)
 }
 
 // errNoTaskAgents is a set-agent action on an executor without the task
@@ -58,22 +60,28 @@ func (e *Executor) agentAssignees(t Task) []string {
 
 // setAgent runs swapAgent holding the task's lock, so two set-agent
 // actions of one task never both read the same assignees and leave two
-// agents assigned.
+// agents assigned, then has the row's agent written: once Vikunja says
+// so, so the task sync, which reads the agent from the assignees, never
+// takes it back. An action a later set-agent of the task supersedes
+// changes nothing, so the owner's last command wins whichever action
+// takes the lock first.
 func (e *Executor) setAgent(ctx context.Context, a action.Action) error {
+	id, err := taskTarget(a)
+	if err != nil {
+		return err
+	}
 	ctx, cancel := context.WithTimeout(ctx, noticeLockTimeout)
 	defer cancel()
-	return e.Lock.WithTargetLock(ctx, string(a.Target), func(ctx context.Context) error {
-		return e.swapAgent(ctx, a)
+	_, err = e.TaskAgents.WithSetAgent(ctx, string(a.Target), a.Key, id, a.Value, func(ctx context.Context) error {
+		return e.swapAgent(ctx, a, id)
 	})
+	return err
 }
 
-// swapAgent unassigns the task's other agent users and assigns the
-// action's agent unless it has it, then writes the row's agent: once
-// Vikunja says so, so the task sync, which reads the agent from the
-// assignees, never takes it back. An agent that is no user of the
+// swapAgent unassigns task id's other agent users and assigns the
+// action's agent unless it has it. An agent that is no user of the
 // task's project fails before anything is unassigned.
-func (e *Executor) swapAgent(ctx context.Context, a action.Action) error {
-	id, _ := taskTarget(a)
+func (e *Executor) swapAgent(ctx context.Context, a action.Action, id int64) error {
 	t, err := e.W.Task(ctx, id)
 	if err != nil {
 		return err
@@ -92,13 +100,7 @@ func (e *Executor) swapAgent(ctx context.Context, a action.Action) error {
 		}
 	}
 	if user != 0 {
-		if err := e.W.Assign(ctx, id, user); err != nil {
-			return err
-		}
-	}
-	err = e.TaskAgents.SetTaskAgent(ctx, id, a.Value)
-	if err != nil && !errors.Is(err, store.ErrNoTaskRow) {
-		return fmt.Errorf("set agent of task %d: %w", id, err)
+		return e.W.Assign(ctx, id, user)
 	}
 	return nil
 }

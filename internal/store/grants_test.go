@@ -1,6 +1,7 @@
 package store_test
 
 import (
+	"context"
 	"encoding/json"
 	"errors"
 	"slices"
@@ -571,8 +572,9 @@ func TestGrantWorkerSyncsTasks(t *testing.T) {
 	if n := count(t, dbURL, `SELECT count(*) FROM tasks WHERE vikunja_id = 2 AND NOT flag_fix_suggestions`); n != 1 {
 		t.Fatalf("%d rows with the flag cleared by the worker, want 1", n)
 	}
-	if err := ws.SetTaskAgent(ctx, 2, "gpt-sol"); err != nil {
-		t.Fatalf("worker SetTaskAgent: %v", err)
+	if _, err := ws.WithSetAgent(ctx, "vikunja/task/2", "set-agent:vikunja/task/2:gpt-sol:k", 2, "gpt-sol",
+		func(context.Context) error { return nil }); err != nil {
+		t.Fatalf("worker WithSetAgent: %v", err)
 	}
 	if agent, err := ws.TaskAgent(ctx, 2); err != nil || agent != "gpt-sol" {
 		t.Fatalf("worker TaskAgent = %q, %v; want gpt-sol", agent, err)

@@ -22,12 +22,17 @@ func (a taskAgents) TaskAgent(_ context.Context, id int64) (string, error) {
 	return agent, nil
 }
 
-func (a taskAgents) SetTaskAgent(_ context.Context, id int64, agent string) error {
-	if _, ok := a[id]; !ok {
-		return store.ErrNoTaskRow
+// WithSetAgent runs swap and then writes the row, as the store does
+// under the lock; a task without a row is only swapped.
+func (a taskAgents) WithSetAgent(ctx context.Context, _, _ string, id int64, agent string,
+	swap func(context.Context) error) (bool, error) {
+	if err := swap(ctx); err != nil {
+		return false, err
 	}
-	a[id] = agent
-	return nil
+	if _, ok := a[id]; ok {
+		a[id] = agent
+	}
+	return false, nil
 }
 
 // setAgentFake is the board with gpt-sol a project user too, and task 5
@@ -161,39 +166,71 @@ func TestSetAgentAlreadyAssigned(t *testing.T) {
 	}
 }
 
-// swapOnLock assigns gpt-sol to task 5 (another set-agent winning the
-// race) before running fn, and records the target it locked.
-type swapOnLock struct {
-	f      *fakeVikunja
-	target *string
+// lockedAgents are taskAgents behind a lock that records the target
+// and key it was taken for, and either reports the action superseded or
+// assigns gpt-sol to task 5 (another set-agent winning the race) before
+// running swap.
+type lockedAgents struct {
+	taskAgents
+	f           *fakeVikunja
+	superseded  bool
+	target, key string
 }
 
-func (l swapOnLock) WithTargetLock(ctx context.Context, target string, fn func(context.Context) error) error {
-	*l.target = target
+func (l *lockedAgents) WithSetAgent(ctx context.Context, target, key string, id int64, agent string,
+	swap func(context.Context) error) (bool, error) {
+	l.target, l.key = target, key
+	if l.superseded {
+		return true, nil
+	}
 	l.f.put(Task{ID: 5, ProjectID: 3, Assignees: []User{{ID: 8, Username: "eric"}, {ID: 9, Username: "gpt-sol"}}})
-	return fn(ctx)
+	return l.taskAgents.WithSetAgent(ctx, target, key, id, agent, swap)
 }
 
-// TestSetAgentReadsUnderTheLock: set-agent holds the task's lock and
-// reads the assignees inside it, so the agent another set-agent
-// assigned meanwhile is unassigned and the task keeps one agent.
+// TestSetAgentReadsUnderTheLock: set-agent holds the task's lock, keyed
+// by its target and its own action key, and reads the assignees inside
+// it, so the agent another set-agent assigned meanwhile is unassigned
+// and the task keeps one agent.
 func TestSetAgentReadsUnderTheLock(t *testing.T) {
 	f := setAgentFake(t)
 	f.put(Task{ID: 5, ProjectID: 3, Assignees: []User{{ID: 8, Username: "eric"}}})
 	ex := executor(f, nil)
-	var target string
-	ex.Lock = swapOnLock{f, &target}
-	ex.TaskAgents = taskAgents{5: ""}
-	if err := ex.Execute(ctx, action.New(action.SetAgent, action.VikunjaTask(5), "claude-opus")); err != nil {
+	rows := &lockedAgents{taskAgents: taskAgents{5: ""}, f: f}
+	ex.TaskAgents = rows
+	a := action.New(action.SetAgent, action.VikunjaTask(5), "claude-opus")
+	a.Key += ":cmd-1"
+	if err := ex.Execute(ctx, a); err != nil {
 		t.Fatal(err)
 	}
-	if target != "vikunja/task/5" {
-		t.Errorf("locked %q, want vikunja/task/5", target)
+	if rows.target != "vikunja/task/5" || rows.key != "set-agent:vikunja/task/5:claude-opus:cmd-1" {
+		t.Errorf("locked %q for %q, want vikunja/task/5 for the action's key", rows.target, rows.key)
 	}
 	if want := []string{"DELETE /tasks/5/assignees/9", "PUT /tasks/5/assignees"}; !slices.Equal(f.writes, want) {
 		t.Errorf("writes %v, want %v", f.writes, want)
 	}
 	if got := usernames(f.get(5)); !slices.Equal(got, []string{"eric", "claude-opus"}) {
 		t.Errorf("assignees %v, want [eric claude-opus]", got)
+	}
+	if rows.taskAgents[5] != "claude-opus" {
+		t.Errorf("row agent %q, want claude-opus", rows.taskAgents[5])
+	}
+}
+
+// TestSetAgentSuperseded: a set-agent a later one of the task
+// supersedes succeeds without touching Vikunja or the row, so the
+// earlier command never overwrites the later one.
+func TestSetAgentSuperseded(t *testing.T) {
+	f := setAgentFake(t)
+	ex := executor(f, nil)
+	rows := &lockedAgents{taskAgents: taskAgents{5: "claude-opus"}, f: f, superseded: true}
+	ex.TaskAgents = rows
+	if err := ex.Execute(ctx, action.New(action.SetAgent, action.VikunjaTask(5), "gpt-sol")); err != nil {
+		t.Fatalf("Execute = %v, want nil", err)
+	}
+	if len(f.writes) != 0 || rows.taskAgents[5] != "claude-opus" {
+		t.Errorf("writes %v, row %q; want none, claude-opus kept", f.writes, rows.taskAgents[5])
+	}
+	if got := usernames(f.get(5)); !slices.Equal(got, []string{"eric", "claude-opus"}) {
+		t.Errorf("assignees %v, want [eric claude-opus] kept", got)
 	}
 }
