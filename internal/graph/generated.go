@@ -32,6 +32,7 @@ type ResolverRoot interface {
 	AccountLimit() AccountLimitResolver
 	Mutation() MutationResolver
 	Query() QueryResolver
+	Subscription() SubscriptionResolver
 	Task() TaskResolver
 }
 
@@ -131,6 +132,68 @@ type ComplexityRoot struct {
 		Task   func(childComplexity int) int
 	}
 
+	Build struct {
+		Attempt     func(childComplexity int) int
+		Branch      func(childComplexity int) int
+		CancelledBy func(childComplexity int) int
+		CreatedAt   func(childComplexity int) int
+		Environment func(childComplexity int) int
+		FinishedAt  func(childComplexity int) int
+		FirstSeenAt func(childComplexity int) int
+		ID          func(childComplexity int) int
+		Image       func(childComplexity int) int
+		Kind        func(childComplexity int) int
+		MergedIds   func(childComplexity int) int
+		NotBefore   func(childComplexity int) int
+		Reason      func(childComplexity int) int
+		Ref         func(childComplexity int) int
+		RequestedBy func(childComplexity int) int
+		Result      func(childComplexity int) int
+		Sha         func(childComplexity int) int
+		Source      func(childComplexity int) int
+		StartedAt   func(childComplexity int) int
+		State       func(childComplexity int) int
+		TaskName    func(childComplexity int) int
+	}
+
+	BuildQueue struct {
+		Environment func(childComplexity int) int
+		Finished    func(childComplexity int) int
+		Image       func(childComplexity int) int
+		Pending     func(childComplexity int) int
+		Running     func(childComplexity int) int
+	}
+
+	BuildSnapshot struct {
+		Builders    func(childComplexity int) int
+		GeneratedAt func(childComplexity int) int
+		Queues      func(childComplexity int) int
+	}
+
+	Builder struct {
+		Address   func(childComplexity int) int
+		CheckedAt func(childComplexity int) int
+		Error     func(childComplexity int) int
+		Platform  func(childComplexity int) int
+		Since     func(childComplexity int) int
+		State     func(childComplexity int) int
+		Workers   func(childComplexity int) int
+	}
+
+	Builds struct {
+		DownSince func(childComplexity int) int
+		Snapshot  func(childComplexity int) int
+		Status    func(childComplexity int) int
+	}
+
+	CancelBuildResult struct {
+		Build    func(childComplexity int) int
+		Message  func(childComplexity int) int
+		Outcome  func(childComplexity int) int
+		Problems func(childComplexity int) int
+		State    func(childComplexity int) int
+	}
+
 	ChainSchedule struct {
 		Nodes    func(childComplexity int) int
 		Parallel func(childComplexity int) int
@@ -180,6 +243,7 @@ type ComplexityRoot struct {
 
 	Mutation struct {
 		ApproveSubtasks       func(childComplexity int, id ID, key string, proposals []ID) int
+		CancelBuild           func(childComplexity int, id string) int
 		CancelTask            func(childComplexity int, id ID, key string) int
 		CloseTask             func(childComplexity int, id ID, key string) int
 		CreateTask            func(childComplexity int, project string, key string, title string, description *string, fields *NewTaskFields) int
@@ -261,6 +325,7 @@ type ComplexityRoot struct {
 		APITokens         func(childComplexity int) int
 		AccountLimits     func(childComplexity int) int
 		Board             func(childComplexity int, project *string) int
+		Builds            func(childComplexity int) int
 		CommandOutcome    func(childComplexity int, id ID, key string) int
 		CreateTaskOutcome func(childComplexity int, project string, key string) int
 		Inbox             func(childComplexity int) int
@@ -371,6 +436,10 @@ type ComplexityRoot struct {
 	SlotUse struct {
 		Slots func(childComplexity int) int
 		Used  func(childComplexity int) int
+	}
+
+	Subscription struct {
+		Builds func(childComplexity int) int
 	}
 
 	SubtaskProposal struct {
@@ -509,6 +578,7 @@ type MutationResolver interface {
 	RejectSubtasks(ctx context.Context, id ID, key string, proposals []ID) (*CommandReceipt, error)
 	MintAPIToken(ctx context.Context, name string, expiresInDays *int) (*MintedAPIToken, error)
 	RevokeAPIToken(ctx context.Context, id ID) (*APIToken, error)
+	CancelBuild(ctx context.Context, id string) (*CancelBuildResult, error)
 }
 type QueryResolver interface {
 	Task(ctx context.Context, id ID) (*Task, error)
@@ -526,6 +596,10 @@ type QueryResolver interface {
 	CreateTaskOutcome(ctx context.Context, project string, key string) (*CommandOutcome, error)
 	TaskByVikunjaID(ctx context.Context, vikunjaID int) (*TaskSummary, error)
 	APITokens(ctx context.Context) (*APITokens, error)
+	Builds(ctx context.Context) (*Builds, error)
+}
+type SubscriptionResolver interface {
+	Builds(ctx context.Context) (<-chan *Builds, error)
 }
 type TaskResolver interface {
 	Attachments(ctx context.Context, obj *Task) ([]Attachment, error)
@@ -900,6 +974,276 @@ func (e *executableSchema) Complexity(ctx context.Context, typeName, field strin
 
 		return e.ComplexityRoot.BoardParent.Task(childComplexity), true
 
+	case "Build.attempt":
+		if e.ComplexityRoot.Build.Attempt == nil {
+			break
+		}
+
+		return e.ComplexityRoot.Build.Attempt(childComplexity), true
+	case "Build.branch":
+		if e.ComplexityRoot.Build.Branch == nil {
+			break
+		}
+
+		return e.ComplexityRoot.Build.Branch(childComplexity), true
+	case "Build.cancelledBy":
+		if e.ComplexityRoot.Build.CancelledBy == nil {
+			break
+		}
+
+		return e.ComplexityRoot.Build.CancelledBy(childComplexity), true
+	case "Build.createdAt":
+		if e.ComplexityRoot.Build.CreatedAt == nil {
+			break
+		}
+
+		return e.ComplexityRoot.Build.CreatedAt(childComplexity), true
+	case "Build.environment":
+		if e.ComplexityRoot.Build.Environment == nil {
+			break
+		}
+
+		return e.ComplexityRoot.Build.Environment(childComplexity), true
+	case "Build.finishedAt":
+		if e.ComplexityRoot.Build.FinishedAt == nil {
+			break
+		}
+
+		return e.ComplexityRoot.Build.FinishedAt(childComplexity), true
+	case "Build.firstSeenAt":
+		if e.ComplexityRoot.Build.FirstSeenAt == nil {
+			break
+		}
+
+		return e.ComplexityRoot.Build.FirstSeenAt(childComplexity), true
+	case "Build.id":
+		if e.ComplexityRoot.Build.ID == nil {
+			break
+		}
+
+		return e.ComplexityRoot.Build.ID(childComplexity), true
+	case "Build.image":
+		if e.ComplexityRoot.Build.Image == nil {
+			break
+		}
+
+		return e.ComplexityRoot.Build.Image(childComplexity), true
+	case "Build.kind":
+		if e.ComplexityRoot.Build.Kind == nil {
+			break
+		}
+
+		return e.ComplexityRoot.Build.Kind(childComplexity), true
+	case "Build.mergedIds":
+		if e.ComplexityRoot.Build.MergedIds == nil {
+			break
+		}
+
+		return e.ComplexityRoot.Build.MergedIds(childComplexity), true
+	case "Build.notBefore":
+		if e.ComplexityRoot.Build.NotBefore == nil {
+			break
+		}
+
+		return e.ComplexityRoot.Build.NotBefore(childComplexity), true
+	case "Build.reason":
+		if e.ComplexityRoot.Build.Reason == nil {
+			break
+		}
+
+		return e.ComplexityRoot.Build.Reason(childComplexity), true
+	case "Build.ref":
+		if e.ComplexityRoot.Build.Ref == nil {
+			break
+		}
+
+		return e.ComplexityRoot.Build.Ref(childComplexity), true
+	case "Build.requestedBy":
+		if e.ComplexityRoot.Build.RequestedBy == nil {
+			break
+		}
+
+		return e.ComplexityRoot.Build.RequestedBy(childComplexity), true
+	case "Build.result":
+		if e.ComplexityRoot.Build.Result == nil {
+			break
+		}
+
+		return e.ComplexityRoot.Build.Result(childComplexity), true
+	case "Build.sha":
+		if e.ComplexityRoot.Build.Sha == nil {
+			break
+		}
+
+		return e.ComplexityRoot.Build.Sha(childComplexity), true
+	case "Build.source":
+		if e.ComplexityRoot.Build.Source == nil {
+			break
+		}
+
+		return e.ComplexityRoot.Build.Source(childComplexity), true
+	case "Build.startedAt":
+		if e.ComplexityRoot.Build.StartedAt == nil {
+			break
+		}
+
+		return e.ComplexityRoot.Build.StartedAt(childComplexity), true
+	case "Build.state":
+		if e.ComplexityRoot.Build.State == nil {
+			break
+		}
+
+		return e.ComplexityRoot.Build.State(childComplexity), true
+	case "Build.taskName":
+		if e.ComplexityRoot.Build.TaskName == nil {
+			break
+		}
+
+		return e.ComplexityRoot.Build.TaskName(childComplexity), true
+
+	case "BuildQueue.environment":
+		if e.ComplexityRoot.BuildQueue.Environment == nil {
+			break
+		}
+
+		return e.ComplexityRoot.BuildQueue.Environment(childComplexity), true
+	case "BuildQueue.finished":
+		if e.ComplexityRoot.BuildQueue.Finished == nil {
+			break
+		}
+
+		return e.ComplexityRoot.BuildQueue.Finished(childComplexity), true
+	case "BuildQueue.image":
+		if e.ComplexityRoot.BuildQueue.Image == nil {
+			break
+		}
+
+		return e.ComplexityRoot.BuildQueue.Image(childComplexity), true
+	case "BuildQueue.pending":
+		if e.ComplexityRoot.BuildQueue.Pending == nil {
+			break
+		}
+
+		return e.ComplexityRoot.BuildQueue.Pending(childComplexity), true
+	case "BuildQueue.running":
+		if e.ComplexityRoot.BuildQueue.Running == nil {
+			break
+		}
+
+		return e.ComplexityRoot.BuildQueue.Running(childComplexity), true
+
+	case "BuildSnapshot.builders":
+		if e.ComplexityRoot.BuildSnapshot.Builders == nil {
+			break
+		}
+
+		return e.ComplexityRoot.BuildSnapshot.Builders(childComplexity), true
+	case "BuildSnapshot.generatedAt":
+		if e.ComplexityRoot.BuildSnapshot.GeneratedAt == nil {
+			break
+		}
+
+		return e.ComplexityRoot.BuildSnapshot.GeneratedAt(childComplexity), true
+	case "BuildSnapshot.queues":
+		if e.ComplexityRoot.BuildSnapshot.Queues == nil {
+			break
+		}
+
+		return e.ComplexityRoot.BuildSnapshot.Queues(childComplexity), true
+
+	case "Builder.address":
+		if e.ComplexityRoot.Builder.Address == nil {
+			break
+		}
+
+		return e.ComplexityRoot.Builder.Address(childComplexity), true
+	case "Builder.checkedAt":
+		if e.ComplexityRoot.Builder.CheckedAt == nil {
+			break
+		}
+
+		return e.ComplexityRoot.Builder.CheckedAt(childComplexity), true
+	case "Builder.error":
+		if e.ComplexityRoot.Builder.Error == nil {
+			break
+		}
+
+		return e.ComplexityRoot.Builder.Error(childComplexity), true
+	case "Builder.platform":
+		if e.ComplexityRoot.Builder.Platform == nil {
+			break
+		}
+
+		return e.ComplexityRoot.Builder.Platform(childComplexity), true
+	case "Builder.since":
+		if e.ComplexityRoot.Builder.Since == nil {
+			break
+		}
+
+		return e.ComplexityRoot.Builder.Since(childComplexity), true
+	case "Builder.state":
+		if e.ComplexityRoot.Builder.State == nil {
+			break
+		}
+
+		return e.ComplexityRoot.Builder.State(childComplexity), true
+	case "Builder.workers":
+		if e.ComplexityRoot.Builder.Workers == nil {
+			break
+		}
+
+		return e.ComplexityRoot.Builder.Workers(childComplexity), true
+
+	case "Builds.downSince":
+		if e.ComplexityRoot.Builds.DownSince == nil {
+			break
+		}
+
+		return e.ComplexityRoot.Builds.DownSince(childComplexity), true
+	case "Builds.snapshot":
+		if e.ComplexityRoot.Builds.Snapshot == nil {
+			break
+		}
+
+		return e.ComplexityRoot.Builds.Snapshot(childComplexity), true
+	case "Builds.status":
+		if e.ComplexityRoot.Builds.Status == nil {
+			break
+		}
+
+		return e.ComplexityRoot.Builds.Status(childComplexity), true
+
+	case "CancelBuildResult.build":
+		if e.ComplexityRoot.CancelBuildResult.Build == nil {
+			break
+		}
+
+		return e.ComplexityRoot.CancelBuildResult.Build(childComplexity), true
+	case "CancelBuildResult.message":
+		if e.ComplexityRoot.CancelBuildResult.Message == nil {
+			break
+		}
+
+		return e.ComplexityRoot.CancelBuildResult.Message(childComplexity), true
+	case "CancelBuildResult.outcome":
+		if e.ComplexityRoot.CancelBuildResult.Outcome == nil {
+			break
+		}
+
+		return e.ComplexityRoot.CancelBuildResult.Outcome(childComplexity), true
+	case "CancelBuildResult.problems":
+		if e.ComplexityRoot.CancelBuildResult.Problems == nil {
+			break
+		}
+
+		return e.ComplexityRoot.CancelBuildResult.Problems(childComplexity), true
+	case "CancelBuildResult.state":
+		if e.ComplexityRoot.CancelBuildResult.State == nil {
+			break
+		}
+
+		return e.ComplexityRoot.CancelBuildResult.State(childComplexity), true
+
 	case "ChainSchedule.nodes":
 		if e.ComplexityRoot.ChainSchedule.Nodes == nil {
 			break
@@ -1057,6 +1401,17 @@ func (e *executableSchema) Complexity(ctx context.Context, typeName, field strin
 		}
 
 		return e.ComplexityRoot.Mutation.ApproveSubtasks(childComplexity, args["id"].(ID), args["key"].(string), args["proposals"].([]ID)), true
+	case "Mutation.cancelBuild":
+		if e.ComplexityRoot.Mutation.CancelBuild == nil {
+			break
+		}
+
+		args, err := ec.field_Mutation_cancelBuild_args(ctx, rawArgs)
+		if err != nil {
+			return 0, false
+		}
+
+		return e.ComplexityRoot.Mutation.CancelBuild(childComplexity, args["id"].(string)), true
 	case "Mutation.cancelTask":
 		if e.ComplexityRoot.Mutation.CancelTask == nil {
 			break
@@ -1492,6 +1847,12 @@ func (e *executableSchema) Complexity(ctx context.Context, typeName, field strin
 		}
 
 		return e.ComplexityRoot.Query.Board(childComplexity, args["project"].(*string)), true
+	case "Query.builds":
+		if e.ComplexityRoot.Query.Builds == nil {
+			break
+		}
+
+		return e.ComplexityRoot.Query.Builds(childComplexity), true
 	case "Query.commandOutcome":
 		if e.ComplexityRoot.Query.CommandOutcome == nil {
 			break
@@ -2006,6 +2367,13 @@ func (e *executableSchema) Complexity(ctx context.Context, typeName, field strin
 		}
 
 		return e.ComplexityRoot.SlotUse.Used(childComplexity), true
+
+	case "Subscription.builds":
+		if e.ComplexityRoot.Subscription.Builds == nil {
+			break
+		}
+
+		return e.ComplexityRoot.Subscription.Builds(childComplexity), true
 
 	case "SubtaskProposal.blockedBy":
 		if e.ComplexityRoot.SubtaskProposal.BlockedBy == nil {
@@ -2565,6 +2933,23 @@ func (e *executableSchema) Exec(ctx context.Context) graphql.ResponseHandler {
 				Data: buf.Bytes(),
 			}
 		}
+	case ast.Subscription:
+		next := ec._Subscription(ctx, opCtx.Operation.SelectionSet)
+
+		var buf bytes.Buffer
+		return func(ctx context.Context) *graphql.Response {
+			buf.Reset()
+			data := next(ctx)
+
+			if data == nil {
+				return nil
+			}
+			data.MarshalGQL(&buf)
+
+			return &graphql.Response{
+				Data: buf.Bytes(),
+			}
+		}
 
 	default:
 		return graphql.OneShot(graphql.ErrorResponse(ctx, "unsupported GraphQL operation"))
@@ -2590,7 +2975,7 @@ func newExecutionContext(
 	}
 }
 
-//go:embed "schema.graphqls" "tokens.graphqls"
+//go:embed "schema.graphqls" "tokens.graphqls" "builds.graphqls"
 var sourcesFS embed.FS
 
 func sourceData(filename string) string {
@@ -2604,6 +2989,7 @@ func sourceData(filename string) string {
 var sources = []*ast.Source{
 	{Name: "schema.graphqls", Input: sourceData("schema.graphqls"), BuiltIn: false},
 	{Name: "tokens.graphqls", Input: sourceData("tokens.graphqls"), BuiltIn: false},
+	{Name: "builds.graphqls", Input: sourceData("builds.graphqls"), BuiltIn: false},
 }
 var parsedSchema = gqlparser.MustLoadSchema(sources...)
 
@@ -2791,6 +3177,130 @@ func (ec *executionContext) childFields_BoardParent(ctx context.Context, field g
 		return ec.fieldContext_BoardParent_parent(ctx, field)
 	}
 	return nil, fmt.Errorf("no field named %q was found under type BoardParent", field.Name)
+}
+
+func (ec *executionContext) childFields_Build(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
+	switch field.Name {
+	case "id":
+		return ec.fieldContext_Build_id(ctx, field)
+	case "image":
+		return ec.fieldContext_Build_image(ctx, field)
+	case "environment":
+		return ec.fieldContext_Build_environment(ctx, field)
+	case "kind":
+		return ec.fieldContext_Build_kind(ctx, field)
+	case "ref":
+		return ec.fieldContext_Build_ref(ctx, field)
+	case "branch":
+		return ec.fieldContext_Build_branch(ctx, field)
+	case "sha":
+		return ec.fieldContext_Build_sha(ctx, field)
+	case "state":
+		return ec.fieldContext_Build_state(ctx, field)
+	case "reason":
+		return ec.fieldContext_Build_reason(ctx, field)
+	case "requestedBy":
+		return ec.fieldContext_Build_requestedBy(ctx, field)
+	case "source":
+		return ec.fieldContext_Build_source(ctx, field)
+	case "attempt":
+		return ec.fieldContext_Build_attempt(ctx, field)
+	case "taskName":
+		return ec.fieldContext_Build_taskName(ctx, field)
+	case "createdAt":
+		return ec.fieldContext_Build_createdAt(ctx, field)
+	case "notBefore":
+		return ec.fieldContext_Build_notBefore(ctx, field)
+	case "firstSeenAt":
+		return ec.fieldContext_Build_firstSeenAt(ctx, field)
+	case "startedAt":
+		return ec.fieldContext_Build_startedAt(ctx, field)
+	case "finishedAt":
+		return ec.fieldContext_Build_finishedAt(ctx, field)
+	case "cancelledBy":
+		return ec.fieldContext_Build_cancelledBy(ctx, field)
+	case "mergedIds":
+		return ec.fieldContext_Build_mergedIds(ctx, field)
+	case "result":
+		return ec.fieldContext_Build_result(ctx, field)
+	}
+	return nil, fmt.Errorf("no field named %q was found under type Build", field.Name)
+}
+
+func (ec *executionContext) childFields_BuildQueue(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
+	switch field.Name {
+	case "image":
+		return ec.fieldContext_BuildQueue_image(ctx, field)
+	case "environment":
+		return ec.fieldContext_BuildQueue_environment(ctx, field)
+	case "running":
+		return ec.fieldContext_BuildQueue_running(ctx, field)
+	case "pending":
+		return ec.fieldContext_BuildQueue_pending(ctx, field)
+	case "finished":
+		return ec.fieldContext_BuildQueue_finished(ctx, field)
+	}
+	return nil, fmt.Errorf("no field named %q was found under type BuildQueue", field.Name)
+}
+
+func (ec *executionContext) childFields_BuildSnapshot(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
+	switch field.Name {
+	case "generatedAt":
+		return ec.fieldContext_BuildSnapshot_generatedAt(ctx, field)
+	case "builders":
+		return ec.fieldContext_BuildSnapshot_builders(ctx, field)
+	case "queues":
+		return ec.fieldContext_BuildSnapshot_queues(ctx, field)
+	}
+	return nil, fmt.Errorf("no field named %q was found under type BuildSnapshot", field.Name)
+}
+
+func (ec *executionContext) childFields_Builder(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
+	switch field.Name {
+	case "platform":
+		return ec.fieldContext_Builder_platform(ctx, field)
+	case "address":
+		return ec.fieldContext_Builder_address(ctx, field)
+	case "state":
+		return ec.fieldContext_Builder_state(ctx, field)
+	case "workers":
+		return ec.fieldContext_Builder_workers(ctx, field)
+	case "checkedAt":
+		return ec.fieldContext_Builder_checkedAt(ctx, field)
+	case "since":
+		return ec.fieldContext_Builder_since(ctx, field)
+	case "error":
+		return ec.fieldContext_Builder_error(ctx, field)
+	}
+	return nil, fmt.Errorf("no field named %q was found under type Builder", field.Name)
+}
+
+func (ec *executionContext) childFields_Builds(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
+	switch field.Name {
+	case "status":
+		return ec.fieldContext_Builds_status(ctx, field)
+	case "downSince":
+		return ec.fieldContext_Builds_downSince(ctx, field)
+	case "snapshot":
+		return ec.fieldContext_Builds_snapshot(ctx, field)
+	}
+	return nil, fmt.Errorf("no field named %q was found under type Builds", field.Name)
+}
+
+func (ec *executionContext) childFields_CancelBuildResult(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
+	switch field.Name {
+	case "outcome":
+		return ec.fieldContext_CancelBuildResult_outcome(ctx, field)
+	case "build":
+		return ec.fieldContext_CancelBuildResult_build(ctx, field)
+	case "message":
+		return ec.fieldContext_CancelBuildResult_message(ctx, field)
+	case "problems":
+		return ec.fieldContext_CancelBuildResult_problems(ctx, field)
+	case "state":
+		return ec.fieldContext_CancelBuildResult_state(ctx, field)
+	}
+	return nil, fmt.Errorf("no field named %q was found under type CancelBuildResult", field.Name)
 }
 
 func (ec *executionContext) childFields_ChainSchedule(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
@@ -3564,6 +4074,20 @@ func (ec *executionContext) field_Mutation_approveSubtasks_args(ctx context.Cont
 		return nil, err
 	}
 	args["proposals"] = arg2
+	return args, nil
+}
+
+func (ec *executionContext) field_Mutation_cancelBuild_args(ctx context.Context, rawArgs map[string]any) (map[string]any, error) {
+	var err error
+	args := map[string]any{}
+	arg0, err := graphql.ProcessArgField(ctx, rawArgs, "id",
+		func(ctx context.Context, v any) (string, error) {
+			return ec.unmarshalNString2string(ctx, v)
+		})
+	if err != nil {
+		return nil, err
+	}
+	args["id"] = arg0
 	return args, nil
 }
 
@@ -5689,6 +6213,1081 @@ func (ec *executionContext) fieldContext_BoardParent_parent(_ context.Context, f
 	return fc, nil
 }
 
+func (ec *executionContext) _Build_id(ctx context.Context, field graphql.CollectedField, obj *Build) (ret graphql.Marshaler) {
+	return graphql.ResolveField(
+		ctx,
+		ec.OperationContext,
+		field,
+		func(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
+			return ec.fieldContext_Build_id(ctx, field)
+		},
+		func(ctx context.Context) (any, error) {
+			return obj.ID, nil
+		},
+		nil,
+		func(ctx context.Context, selections ast.SelectionSet, v string) graphql.Marshaler {
+			return ec.marshalNString2string(ctx, selections, v)
+		},
+		true,
+		true,
+	)
+}
+func (ec *executionContext) fieldContext_Build_id(_ context.Context, field graphql.CollectedField) (fc *graphql.FieldContext, err error) {
+	return graphql.NewScalarFieldContext("Build", field, false, false, "String")
+}
+
+func (ec *executionContext) _Build_image(ctx context.Context, field graphql.CollectedField, obj *Build) (ret graphql.Marshaler) {
+	return graphql.ResolveField(
+		ctx,
+		ec.OperationContext,
+		field,
+		func(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
+			return ec.fieldContext_Build_image(ctx, field)
+		},
+		func(ctx context.Context) (any, error) {
+			return obj.Image, nil
+		},
+		nil,
+		func(ctx context.Context, selections ast.SelectionSet, v string) graphql.Marshaler {
+			return ec.marshalNString2string(ctx, selections, v)
+		},
+		true,
+		true,
+	)
+}
+func (ec *executionContext) fieldContext_Build_image(_ context.Context, field graphql.CollectedField) (fc *graphql.FieldContext, err error) {
+	return graphql.NewScalarFieldContext("Build", field, false, false, "String")
+}
+
+func (ec *executionContext) _Build_environment(ctx context.Context, field graphql.CollectedField, obj *Build) (ret graphql.Marshaler) {
+	return graphql.ResolveField(
+		ctx,
+		ec.OperationContext,
+		field,
+		func(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
+			return ec.fieldContext_Build_environment(ctx, field)
+		},
+		func(ctx context.Context) (any, error) {
+			return obj.Environment, nil
+		},
+		nil,
+		func(ctx context.Context, selections ast.SelectionSet, v string) graphql.Marshaler {
+			return ec.marshalNString2string(ctx, selections, v)
+		},
+		true,
+		true,
+	)
+}
+func (ec *executionContext) fieldContext_Build_environment(_ context.Context, field graphql.CollectedField) (fc *graphql.FieldContext, err error) {
+	return graphql.NewScalarFieldContext("Build", field, false, false, "String")
+}
+
+func (ec *executionContext) _Build_kind(ctx context.Context, field graphql.CollectedField, obj *Build) (ret graphql.Marshaler) {
+	return graphql.ResolveField(
+		ctx,
+		ec.OperationContext,
+		field,
+		func(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
+			return ec.fieldContext_Build_kind(ctx, field)
+		},
+		func(ctx context.Context) (any, error) {
+			return obj.Kind, nil
+		},
+		nil,
+		func(ctx context.Context, selections ast.SelectionSet, v string) graphql.Marshaler {
+			return ec.marshalNString2string(ctx, selections, v)
+		},
+		true,
+		true,
+	)
+}
+func (ec *executionContext) fieldContext_Build_kind(_ context.Context, field graphql.CollectedField) (fc *graphql.FieldContext, err error) {
+	return graphql.NewScalarFieldContext("Build", field, false, false, "String")
+}
+
+func (ec *executionContext) _Build_ref(ctx context.Context, field graphql.CollectedField, obj *Build) (ret graphql.Marshaler) {
+	return graphql.ResolveField(
+		ctx,
+		ec.OperationContext,
+		field,
+		func(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
+			return ec.fieldContext_Build_ref(ctx, field)
+		},
+		func(ctx context.Context) (any, error) {
+			return obj.Ref, nil
+		},
+		nil,
+		func(ctx context.Context, selections ast.SelectionSet, v string) graphql.Marshaler {
+			return ec.marshalNString2string(ctx, selections, v)
+		},
+		true,
+		true,
+	)
+}
+func (ec *executionContext) fieldContext_Build_ref(_ context.Context, field graphql.CollectedField) (fc *graphql.FieldContext, err error) {
+	return graphql.NewScalarFieldContext("Build", field, false, false, "String")
+}
+
+func (ec *executionContext) _Build_branch(ctx context.Context, field graphql.CollectedField, obj *Build) (ret graphql.Marshaler) {
+	return graphql.ResolveField(
+		ctx,
+		ec.OperationContext,
+		field,
+		func(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
+			return ec.fieldContext_Build_branch(ctx, field)
+		},
+		func(ctx context.Context) (any, error) {
+			return obj.Branch, nil
+		},
+		nil,
+		func(ctx context.Context, selections ast.SelectionSet, v *string) graphql.Marshaler {
+			return ec.marshalOString2ᚖstring(ctx, selections, v)
+		},
+		true,
+		false,
+	)
+}
+func (ec *executionContext) fieldContext_Build_branch(_ context.Context, field graphql.CollectedField) (fc *graphql.FieldContext, err error) {
+	return graphql.NewScalarFieldContext("Build", field, false, false, "String")
+}
+
+func (ec *executionContext) _Build_sha(ctx context.Context, field graphql.CollectedField, obj *Build) (ret graphql.Marshaler) {
+	return graphql.ResolveField(
+		ctx,
+		ec.OperationContext,
+		field,
+		func(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
+			return ec.fieldContext_Build_sha(ctx, field)
+		},
+		func(ctx context.Context) (any, error) {
+			return obj.Sha, nil
+		},
+		nil,
+		func(ctx context.Context, selections ast.SelectionSet, v *string) graphql.Marshaler {
+			return ec.marshalOString2ᚖstring(ctx, selections, v)
+		},
+		true,
+		false,
+	)
+}
+func (ec *executionContext) fieldContext_Build_sha(_ context.Context, field graphql.CollectedField) (fc *graphql.FieldContext, err error) {
+	return graphql.NewScalarFieldContext("Build", field, false, false, "String")
+}
+
+func (ec *executionContext) _Build_state(ctx context.Context, field graphql.CollectedField, obj *Build) (ret graphql.Marshaler) {
+	return graphql.ResolveField(
+		ctx,
+		ec.OperationContext,
+		field,
+		func(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
+			return ec.fieldContext_Build_state(ctx, field)
+		},
+		func(ctx context.Context) (any, error) {
+			return obj.State, nil
+		},
+		nil,
+		func(ctx context.Context, selections ast.SelectionSet, v string) graphql.Marshaler {
+			return ec.marshalNString2string(ctx, selections, v)
+		},
+		true,
+		true,
+	)
+}
+func (ec *executionContext) fieldContext_Build_state(_ context.Context, field graphql.CollectedField) (fc *graphql.FieldContext, err error) {
+	return graphql.NewScalarFieldContext("Build", field, false, false, "String")
+}
+
+func (ec *executionContext) _Build_reason(ctx context.Context, field graphql.CollectedField, obj *Build) (ret graphql.Marshaler) {
+	return graphql.ResolveField(
+		ctx,
+		ec.OperationContext,
+		field,
+		func(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
+			return ec.fieldContext_Build_reason(ctx, field)
+		},
+		func(ctx context.Context) (any, error) {
+			return obj.Reason, nil
+		},
+		nil,
+		func(ctx context.Context, selections ast.SelectionSet, v *string) graphql.Marshaler {
+			return ec.marshalOString2ᚖstring(ctx, selections, v)
+		},
+		true,
+		false,
+	)
+}
+func (ec *executionContext) fieldContext_Build_reason(_ context.Context, field graphql.CollectedField) (fc *graphql.FieldContext, err error) {
+	return graphql.NewScalarFieldContext("Build", field, false, false, "String")
+}
+
+func (ec *executionContext) _Build_requestedBy(ctx context.Context, field graphql.CollectedField, obj *Build) (ret graphql.Marshaler) {
+	return graphql.ResolveField(
+		ctx,
+		ec.OperationContext,
+		field,
+		func(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
+			return ec.fieldContext_Build_requestedBy(ctx, field)
+		},
+		func(ctx context.Context) (any, error) {
+			return obj.RequestedBy, nil
+		},
+		nil,
+		func(ctx context.Context, selections ast.SelectionSet, v string) graphql.Marshaler {
+			return ec.marshalNString2string(ctx, selections, v)
+		},
+		true,
+		true,
+	)
+}
+func (ec *executionContext) fieldContext_Build_requestedBy(_ context.Context, field graphql.CollectedField) (fc *graphql.FieldContext, err error) {
+	return graphql.NewScalarFieldContext("Build", field, false, false, "String")
+}
+
+func (ec *executionContext) _Build_source(ctx context.Context, field graphql.CollectedField, obj *Build) (ret graphql.Marshaler) {
+	return graphql.ResolveField(
+		ctx,
+		ec.OperationContext,
+		field,
+		func(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
+			return ec.fieldContext_Build_source(ctx, field)
+		},
+		func(ctx context.Context) (any, error) {
+			return obj.Source, nil
+		},
+		nil,
+		func(ctx context.Context, selections ast.SelectionSet, v string) graphql.Marshaler {
+			return ec.marshalNString2string(ctx, selections, v)
+		},
+		true,
+		true,
+	)
+}
+func (ec *executionContext) fieldContext_Build_source(_ context.Context, field graphql.CollectedField) (fc *graphql.FieldContext, err error) {
+	return graphql.NewScalarFieldContext("Build", field, false, false, "String")
+}
+
+func (ec *executionContext) _Build_attempt(ctx context.Context, field graphql.CollectedField, obj *Build) (ret graphql.Marshaler) {
+	return graphql.ResolveField(
+		ctx,
+		ec.OperationContext,
+		field,
+		func(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
+			return ec.fieldContext_Build_attempt(ctx, field)
+		},
+		func(ctx context.Context) (any, error) {
+			return obj.Attempt, nil
+		},
+		nil,
+		func(ctx context.Context, selections ast.SelectionSet, v int) graphql.Marshaler {
+			return ec.marshalNInt2int(ctx, selections, v)
+		},
+		true,
+		true,
+	)
+}
+func (ec *executionContext) fieldContext_Build_attempt(_ context.Context, field graphql.CollectedField) (fc *graphql.FieldContext, err error) {
+	return graphql.NewScalarFieldContext("Build", field, false, false, "Int")
+}
+
+func (ec *executionContext) _Build_taskName(ctx context.Context, field graphql.CollectedField, obj *Build) (ret graphql.Marshaler) {
+	return graphql.ResolveField(
+		ctx,
+		ec.OperationContext,
+		field,
+		func(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
+			return ec.fieldContext_Build_taskName(ctx, field)
+		},
+		func(ctx context.Context) (any, error) {
+			return obj.TaskName, nil
+		},
+		nil,
+		func(ctx context.Context, selections ast.SelectionSet, v *string) graphql.Marshaler {
+			return ec.marshalOString2ᚖstring(ctx, selections, v)
+		},
+		true,
+		false,
+	)
+}
+func (ec *executionContext) fieldContext_Build_taskName(_ context.Context, field graphql.CollectedField) (fc *graphql.FieldContext, err error) {
+	return graphql.NewScalarFieldContext("Build", field, false, false, "String")
+}
+
+func (ec *executionContext) _Build_createdAt(ctx context.Context, field graphql.CollectedField, obj *Build) (ret graphql.Marshaler) {
+	return graphql.ResolveField(
+		ctx,
+		ec.OperationContext,
+		field,
+		func(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
+			return ec.fieldContext_Build_createdAt(ctx, field)
+		},
+		func(ctx context.Context) (any, error) {
+			return obj.CreatedAt, nil
+		},
+		nil,
+		func(ctx context.Context, selections ast.SelectionSet, v time.Time) graphql.Marshaler {
+			return ec.marshalNTime2timeᚐTime(ctx, selections, v)
+		},
+		true,
+		true,
+	)
+}
+func (ec *executionContext) fieldContext_Build_createdAt(_ context.Context, field graphql.CollectedField) (fc *graphql.FieldContext, err error) {
+	return graphql.NewScalarFieldContext("Build", field, false, false, "Time")
+}
+
+func (ec *executionContext) _Build_notBefore(ctx context.Context, field graphql.CollectedField, obj *Build) (ret graphql.Marshaler) {
+	return graphql.ResolveField(
+		ctx,
+		ec.OperationContext,
+		field,
+		func(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
+			return ec.fieldContext_Build_notBefore(ctx, field)
+		},
+		func(ctx context.Context) (any, error) {
+			return obj.NotBefore, nil
+		},
+		nil,
+		func(ctx context.Context, selections ast.SelectionSet, v *time.Time) graphql.Marshaler {
+			return ec.marshalOTime2ᚖtimeᚐTime(ctx, selections, v)
+		},
+		true,
+		false,
+	)
+}
+func (ec *executionContext) fieldContext_Build_notBefore(_ context.Context, field graphql.CollectedField) (fc *graphql.FieldContext, err error) {
+	return graphql.NewScalarFieldContext("Build", field, false, false, "Time")
+}
+
+func (ec *executionContext) _Build_firstSeenAt(ctx context.Context, field graphql.CollectedField, obj *Build) (ret graphql.Marshaler) {
+	return graphql.ResolveField(
+		ctx,
+		ec.OperationContext,
+		field,
+		func(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
+			return ec.fieldContext_Build_firstSeenAt(ctx, field)
+		},
+		func(ctx context.Context) (any, error) {
+			return obj.FirstSeenAt, nil
+		},
+		nil,
+		func(ctx context.Context, selections ast.SelectionSet, v *time.Time) graphql.Marshaler {
+			return ec.marshalOTime2ᚖtimeᚐTime(ctx, selections, v)
+		},
+		true,
+		false,
+	)
+}
+func (ec *executionContext) fieldContext_Build_firstSeenAt(_ context.Context, field graphql.CollectedField) (fc *graphql.FieldContext, err error) {
+	return graphql.NewScalarFieldContext("Build", field, false, false, "Time")
+}
+
+func (ec *executionContext) _Build_startedAt(ctx context.Context, field graphql.CollectedField, obj *Build) (ret graphql.Marshaler) {
+	return graphql.ResolveField(
+		ctx,
+		ec.OperationContext,
+		field,
+		func(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
+			return ec.fieldContext_Build_startedAt(ctx, field)
+		},
+		func(ctx context.Context) (any, error) {
+			return obj.StartedAt, nil
+		},
+		nil,
+		func(ctx context.Context, selections ast.SelectionSet, v *time.Time) graphql.Marshaler {
+			return ec.marshalOTime2ᚖtimeᚐTime(ctx, selections, v)
+		},
+		true,
+		false,
+	)
+}
+func (ec *executionContext) fieldContext_Build_startedAt(_ context.Context, field graphql.CollectedField) (fc *graphql.FieldContext, err error) {
+	return graphql.NewScalarFieldContext("Build", field, false, false, "Time")
+}
+
+func (ec *executionContext) _Build_finishedAt(ctx context.Context, field graphql.CollectedField, obj *Build) (ret graphql.Marshaler) {
+	return graphql.ResolveField(
+		ctx,
+		ec.OperationContext,
+		field,
+		func(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
+			return ec.fieldContext_Build_finishedAt(ctx, field)
+		},
+		func(ctx context.Context) (any, error) {
+			return obj.FinishedAt, nil
+		},
+		nil,
+		func(ctx context.Context, selections ast.SelectionSet, v *time.Time) graphql.Marshaler {
+			return ec.marshalOTime2ᚖtimeᚐTime(ctx, selections, v)
+		},
+		true,
+		false,
+	)
+}
+func (ec *executionContext) fieldContext_Build_finishedAt(_ context.Context, field graphql.CollectedField) (fc *graphql.FieldContext, err error) {
+	return graphql.NewScalarFieldContext("Build", field, false, false, "Time")
+}
+
+func (ec *executionContext) _Build_cancelledBy(ctx context.Context, field graphql.CollectedField, obj *Build) (ret graphql.Marshaler) {
+	return graphql.ResolveField(
+		ctx,
+		ec.OperationContext,
+		field,
+		func(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
+			return ec.fieldContext_Build_cancelledBy(ctx, field)
+		},
+		func(ctx context.Context) (any, error) {
+			return obj.CancelledBy, nil
+		},
+		nil,
+		func(ctx context.Context, selections ast.SelectionSet, v *string) graphql.Marshaler {
+			return ec.marshalOString2ᚖstring(ctx, selections, v)
+		},
+		true,
+		false,
+	)
+}
+func (ec *executionContext) fieldContext_Build_cancelledBy(_ context.Context, field graphql.CollectedField) (fc *graphql.FieldContext, err error) {
+	return graphql.NewScalarFieldContext("Build", field, false, false, "String")
+}
+
+func (ec *executionContext) _Build_mergedIds(ctx context.Context, field graphql.CollectedField, obj *Build) (ret graphql.Marshaler) {
+	return graphql.ResolveField(
+		ctx,
+		ec.OperationContext,
+		field,
+		func(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
+			return ec.fieldContext_Build_mergedIds(ctx, field)
+		},
+		func(ctx context.Context) (any, error) {
+			return obj.MergedIds, nil
+		},
+		nil,
+		func(ctx context.Context, selections ast.SelectionSet, v []string) graphql.Marshaler {
+			return ec.marshalNString2ᚕstringᚄ(ctx, selections, v)
+		},
+		true,
+		true,
+	)
+}
+func (ec *executionContext) fieldContext_Build_mergedIds(_ context.Context, field graphql.CollectedField) (fc *graphql.FieldContext, err error) {
+	return graphql.NewScalarFieldContext("Build", field, false, false, "String")
+}
+
+func (ec *executionContext) _Build_result(ctx context.Context, field graphql.CollectedField, obj *Build) (ret graphql.Marshaler) {
+	return graphql.ResolveField(
+		ctx,
+		ec.OperationContext,
+		field,
+		func(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
+			return ec.fieldContext_Build_result(ctx, field)
+		},
+		func(ctx context.Context) (any, error) {
+			return obj.Result, nil
+		},
+		nil,
+		func(ctx context.Context, selections ast.SelectionSet, v *string) graphql.Marshaler {
+			return ec.marshalOString2ᚖstring(ctx, selections, v)
+		},
+		true,
+		false,
+	)
+}
+func (ec *executionContext) fieldContext_Build_result(_ context.Context, field graphql.CollectedField) (fc *graphql.FieldContext, err error) {
+	return graphql.NewScalarFieldContext("Build", field, false, false, "String")
+}
+
+func (ec *executionContext) _BuildQueue_image(ctx context.Context, field graphql.CollectedField, obj *BuildQueue) (ret graphql.Marshaler) {
+	return graphql.ResolveField(
+		ctx,
+		ec.OperationContext,
+		field,
+		func(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
+			return ec.fieldContext_BuildQueue_image(ctx, field)
+		},
+		func(ctx context.Context) (any, error) {
+			return obj.Image, nil
+		},
+		nil,
+		func(ctx context.Context, selections ast.SelectionSet, v string) graphql.Marshaler {
+			return ec.marshalNString2string(ctx, selections, v)
+		},
+		true,
+		true,
+	)
+}
+func (ec *executionContext) fieldContext_BuildQueue_image(_ context.Context, field graphql.CollectedField) (fc *graphql.FieldContext, err error) {
+	return graphql.NewScalarFieldContext("BuildQueue", field, false, false, "String")
+}
+
+func (ec *executionContext) _BuildQueue_environment(ctx context.Context, field graphql.CollectedField, obj *BuildQueue) (ret graphql.Marshaler) {
+	return graphql.ResolveField(
+		ctx,
+		ec.OperationContext,
+		field,
+		func(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
+			return ec.fieldContext_BuildQueue_environment(ctx, field)
+		},
+		func(ctx context.Context) (any, error) {
+			return obj.Environment, nil
+		},
+		nil,
+		func(ctx context.Context, selections ast.SelectionSet, v string) graphql.Marshaler {
+			return ec.marshalNString2string(ctx, selections, v)
+		},
+		true,
+		true,
+	)
+}
+func (ec *executionContext) fieldContext_BuildQueue_environment(_ context.Context, field graphql.CollectedField) (fc *graphql.FieldContext, err error) {
+	return graphql.NewScalarFieldContext("BuildQueue", field, false, false, "String")
+}
+
+func (ec *executionContext) _BuildQueue_running(ctx context.Context, field graphql.CollectedField, obj *BuildQueue) (ret graphql.Marshaler) {
+	return graphql.ResolveField(
+		ctx,
+		ec.OperationContext,
+		field,
+		func(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
+			return ec.fieldContext_BuildQueue_running(ctx, field)
+		},
+		func(ctx context.Context) (any, error) {
+			return obj.Running, nil
+		},
+		nil,
+		func(ctx context.Context, selections ast.SelectionSet, v *Build) graphql.Marshaler {
+			return ec.marshalOBuild2ᚖgithubᚗcomᚋsperanoᚋgordonᚋinternalᚋgraphᚐBuild(ctx, selections, v)
+		},
+		true,
+		false,
+	)
+}
+func (ec *executionContext) fieldContext_BuildQueue_running(_ context.Context, field graphql.CollectedField) (fc *graphql.FieldContext, err error) {
+	fc = &graphql.FieldContext{
+		Object:     "BuildQueue",
+		Field:      field,
+		IsMethod:   false,
+		IsResolver: false,
+		Child: func(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
+			return ec.childFields_Build(ctx, field)
+		},
+	}
+	return fc, nil
+}
+
+func (ec *executionContext) _BuildQueue_pending(ctx context.Context, field graphql.CollectedField, obj *BuildQueue) (ret graphql.Marshaler) {
+	return graphql.ResolveField(
+		ctx,
+		ec.OperationContext,
+		field,
+		func(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
+			return ec.fieldContext_BuildQueue_pending(ctx, field)
+		},
+		func(ctx context.Context) (any, error) {
+			return obj.Pending, nil
+		},
+		nil,
+		func(ctx context.Context, selections ast.SelectionSet, v []Build) graphql.Marshaler {
+			return ec.marshalNBuild2ᚕgithubᚗcomᚋsperanoᚋgordonᚋinternalᚋgraphᚐBuildᚄ(ctx, selections, v)
+		},
+		true,
+		true,
+	)
+}
+func (ec *executionContext) fieldContext_BuildQueue_pending(_ context.Context, field graphql.CollectedField) (fc *graphql.FieldContext, err error) {
+	fc = &graphql.FieldContext{
+		Object:     "BuildQueue",
+		Field:      field,
+		IsMethod:   false,
+		IsResolver: false,
+		Child: func(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
+			return ec.childFields_Build(ctx, field)
+		},
+	}
+	return fc, nil
+}
+
+func (ec *executionContext) _BuildQueue_finished(ctx context.Context, field graphql.CollectedField, obj *BuildQueue) (ret graphql.Marshaler) {
+	return graphql.ResolveField(
+		ctx,
+		ec.OperationContext,
+		field,
+		func(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
+			return ec.fieldContext_BuildQueue_finished(ctx, field)
+		},
+		func(ctx context.Context) (any, error) {
+			return obj.Finished, nil
+		},
+		nil,
+		func(ctx context.Context, selections ast.SelectionSet, v []Build) graphql.Marshaler {
+			return ec.marshalNBuild2ᚕgithubᚗcomᚋsperanoᚋgordonᚋinternalᚋgraphᚐBuildᚄ(ctx, selections, v)
+		},
+		true,
+		true,
+	)
+}
+func (ec *executionContext) fieldContext_BuildQueue_finished(_ context.Context, field graphql.CollectedField) (fc *graphql.FieldContext, err error) {
+	fc = &graphql.FieldContext{
+		Object:     "BuildQueue",
+		Field:      field,
+		IsMethod:   false,
+		IsResolver: false,
+		Child: func(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
+			return ec.childFields_Build(ctx, field)
+		},
+	}
+	return fc, nil
+}
+
+func (ec *executionContext) _BuildSnapshot_generatedAt(ctx context.Context, field graphql.CollectedField, obj *BuildSnapshot) (ret graphql.Marshaler) {
+	return graphql.ResolveField(
+		ctx,
+		ec.OperationContext,
+		field,
+		func(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
+			return ec.fieldContext_BuildSnapshot_generatedAt(ctx, field)
+		},
+		func(ctx context.Context) (any, error) {
+			return obj.GeneratedAt, nil
+		},
+		nil,
+		func(ctx context.Context, selections ast.SelectionSet, v time.Time) graphql.Marshaler {
+			return ec.marshalNTime2timeᚐTime(ctx, selections, v)
+		},
+		true,
+		true,
+	)
+}
+func (ec *executionContext) fieldContext_BuildSnapshot_generatedAt(_ context.Context, field graphql.CollectedField) (fc *graphql.FieldContext, err error) {
+	return graphql.NewScalarFieldContext("BuildSnapshot", field, false, false, "Time")
+}
+
+func (ec *executionContext) _BuildSnapshot_builders(ctx context.Context, field graphql.CollectedField, obj *BuildSnapshot) (ret graphql.Marshaler) {
+	return graphql.ResolveField(
+		ctx,
+		ec.OperationContext,
+		field,
+		func(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
+			return ec.fieldContext_BuildSnapshot_builders(ctx, field)
+		},
+		func(ctx context.Context) (any, error) {
+			return obj.Builders, nil
+		},
+		nil,
+		func(ctx context.Context, selections ast.SelectionSet, v []Builder) graphql.Marshaler {
+			return ec.marshalOBuilder2ᚕgithubᚗcomᚋsperanoᚋgordonᚋinternalᚋgraphᚐBuilderᚄ(ctx, selections, v)
+		},
+		true,
+		false,
+	)
+}
+func (ec *executionContext) fieldContext_BuildSnapshot_builders(_ context.Context, field graphql.CollectedField) (fc *graphql.FieldContext, err error) {
+	fc = &graphql.FieldContext{
+		Object:     "BuildSnapshot",
+		Field:      field,
+		IsMethod:   false,
+		IsResolver: false,
+		Child: func(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
+			return ec.childFields_Builder(ctx, field)
+		},
+	}
+	return fc, nil
+}
+
+func (ec *executionContext) _BuildSnapshot_queues(ctx context.Context, field graphql.CollectedField, obj *BuildSnapshot) (ret graphql.Marshaler) {
+	return graphql.ResolveField(
+		ctx,
+		ec.OperationContext,
+		field,
+		func(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
+			return ec.fieldContext_BuildSnapshot_queues(ctx, field)
+		},
+		func(ctx context.Context) (any, error) {
+			return obj.Queues, nil
+		},
+		nil,
+		func(ctx context.Context, selections ast.SelectionSet, v []BuildQueue) graphql.Marshaler {
+			return ec.marshalNBuildQueue2ᚕgithubᚗcomᚋsperanoᚋgordonᚋinternalᚋgraphᚐBuildQueueᚄ(ctx, selections, v)
+		},
+		true,
+		true,
+	)
+}
+func (ec *executionContext) fieldContext_BuildSnapshot_queues(_ context.Context, field graphql.CollectedField) (fc *graphql.FieldContext, err error) {
+	fc = &graphql.FieldContext{
+		Object:     "BuildSnapshot",
+		Field:      field,
+		IsMethod:   false,
+		IsResolver: false,
+		Child: func(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
+			return ec.childFields_BuildQueue(ctx, field)
+		},
+	}
+	return fc, nil
+}
+
+func (ec *executionContext) _Builder_platform(ctx context.Context, field graphql.CollectedField, obj *Builder) (ret graphql.Marshaler) {
+	return graphql.ResolveField(
+		ctx,
+		ec.OperationContext,
+		field,
+		func(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
+			return ec.fieldContext_Builder_platform(ctx, field)
+		},
+		func(ctx context.Context) (any, error) {
+			return obj.Platform, nil
+		},
+		nil,
+		func(ctx context.Context, selections ast.SelectionSet, v string) graphql.Marshaler {
+			return ec.marshalNString2string(ctx, selections, v)
+		},
+		true,
+		true,
+	)
+}
+func (ec *executionContext) fieldContext_Builder_platform(_ context.Context, field graphql.CollectedField) (fc *graphql.FieldContext, err error) {
+	return graphql.NewScalarFieldContext("Builder", field, false, false, "String")
+}
+
+func (ec *executionContext) _Builder_address(ctx context.Context, field graphql.CollectedField, obj *Builder) (ret graphql.Marshaler) {
+	return graphql.ResolveField(
+		ctx,
+		ec.OperationContext,
+		field,
+		func(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
+			return ec.fieldContext_Builder_address(ctx, field)
+		},
+		func(ctx context.Context) (any, error) {
+			return obj.Address, nil
+		},
+		nil,
+		func(ctx context.Context, selections ast.SelectionSet, v string) graphql.Marshaler {
+			return ec.marshalNString2string(ctx, selections, v)
+		},
+		true,
+		true,
+	)
+}
+func (ec *executionContext) fieldContext_Builder_address(_ context.Context, field graphql.CollectedField) (fc *graphql.FieldContext, err error) {
+	return graphql.NewScalarFieldContext("Builder", field, false, false, "String")
+}
+
+func (ec *executionContext) _Builder_state(ctx context.Context, field graphql.CollectedField, obj *Builder) (ret graphql.Marshaler) {
+	return graphql.ResolveField(
+		ctx,
+		ec.OperationContext,
+		field,
+		func(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
+			return ec.fieldContext_Builder_state(ctx, field)
+		},
+		func(ctx context.Context) (any, error) {
+			return obj.State, nil
+		},
+		nil,
+		func(ctx context.Context, selections ast.SelectionSet, v string) graphql.Marshaler {
+			return ec.marshalNString2string(ctx, selections, v)
+		},
+		true,
+		true,
+	)
+}
+func (ec *executionContext) fieldContext_Builder_state(_ context.Context, field graphql.CollectedField) (fc *graphql.FieldContext, err error) {
+	return graphql.NewScalarFieldContext("Builder", field, false, false, "String")
+}
+
+func (ec *executionContext) _Builder_workers(ctx context.Context, field graphql.CollectedField, obj *Builder) (ret graphql.Marshaler) {
+	return graphql.ResolveField(
+		ctx,
+		ec.OperationContext,
+		field,
+		func(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
+			return ec.fieldContext_Builder_workers(ctx, field)
+		},
+		func(ctx context.Context) (any, error) {
+			return obj.Workers, nil
+		},
+		nil,
+		func(ctx context.Context, selections ast.SelectionSet, v int) graphql.Marshaler {
+			return ec.marshalNInt2int(ctx, selections, v)
+		},
+		true,
+		true,
+	)
+}
+func (ec *executionContext) fieldContext_Builder_workers(_ context.Context, field graphql.CollectedField) (fc *graphql.FieldContext, err error) {
+	return graphql.NewScalarFieldContext("Builder", field, false, false, "Int")
+}
+
+func (ec *executionContext) _Builder_checkedAt(ctx context.Context, field graphql.CollectedField, obj *Builder) (ret graphql.Marshaler) {
+	return graphql.ResolveField(
+		ctx,
+		ec.OperationContext,
+		field,
+		func(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
+			return ec.fieldContext_Builder_checkedAt(ctx, field)
+		},
+		func(ctx context.Context) (any, error) {
+			return obj.CheckedAt, nil
+		},
+		nil,
+		func(ctx context.Context, selections ast.SelectionSet, v time.Time) graphql.Marshaler {
+			return ec.marshalNTime2timeᚐTime(ctx, selections, v)
+		},
+		true,
+		true,
+	)
+}
+func (ec *executionContext) fieldContext_Builder_checkedAt(_ context.Context, field graphql.CollectedField) (fc *graphql.FieldContext, err error) {
+	return graphql.NewScalarFieldContext("Builder", field, false, false, "Time")
+}
+
+func (ec *executionContext) _Builder_since(ctx context.Context, field graphql.CollectedField, obj *Builder) (ret graphql.Marshaler) {
+	return graphql.ResolveField(
+		ctx,
+		ec.OperationContext,
+		field,
+		func(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
+			return ec.fieldContext_Builder_since(ctx, field)
+		},
+		func(ctx context.Context) (any, error) {
+			return obj.Since, nil
+		},
+		nil,
+		func(ctx context.Context, selections ast.SelectionSet, v time.Time) graphql.Marshaler {
+			return ec.marshalNTime2timeᚐTime(ctx, selections, v)
+		},
+		true,
+		true,
+	)
+}
+func (ec *executionContext) fieldContext_Builder_since(_ context.Context, field graphql.CollectedField) (fc *graphql.FieldContext, err error) {
+	return graphql.NewScalarFieldContext("Builder", field, false, false, "Time")
+}
+
+func (ec *executionContext) _Builder_error(ctx context.Context, field graphql.CollectedField, obj *Builder) (ret graphql.Marshaler) {
+	return graphql.ResolveField(
+		ctx,
+		ec.OperationContext,
+		field,
+		func(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
+			return ec.fieldContext_Builder_error(ctx, field)
+		},
+		func(ctx context.Context) (any, error) {
+			return obj.Error, nil
+		},
+		nil,
+		func(ctx context.Context, selections ast.SelectionSet, v *string) graphql.Marshaler {
+			return ec.marshalOString2ᚖstring(ctx, selections, v)
+		},
+		true,
+		false,
+	)
+}
+func (ec *executionContext) fieldContext_Builder_error(_ context.Context, field graphql.CollectedField) (fc *graphql.FieldContext, err error) {
+	return graphql.NewScalarFieldContext("Builder", field, false, false, "String")
+}
+
+func (ec *executionContext) _Builds_status(ctx context.Context, field graphql.CollectedField, obj *Builds) (ret graphql.Marshaler) {
+	return graphql.ResolveField(
+		ctx,
+		ec.OperationContext,
+		field,
+		func(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
+			return ec.fieldContext_Builds_status(ctx, field)
+		},
+		func(ctx context.Context) (any, error) {
+			return obj.Status, nil
+		},
+		nil,
+		func(ctx context.Context, selections ast.SelectionSet, v BuildsStatus) graphql.Marshaler {
+			return ec.marshalNBuildsStatus2githubᚗcomᚋsperanoᚋgordonᚋinternalᚋgraphᚐBuildsStatus(ctx, selections, v)
+		},
+		true,
+		true,
+	)
+}
+func (ec *executionContext) fieldContext_Builds_status(_ context.Context, field graphql.CollectedField) (fc *graphql.FieldContext, err error) {
+	return graphql.NewScalarFieldContext("Builds", field, false, false, "BuildsStatus")
+}
+
+func (ec *executionContext) _Builds_downSince(ctx context.Context, field graphql.CollectedField, obj *Builds) (ret graphql.Marshaler) {
+	return graphql.ResolveField(
+		ctx,
+		ec.OperationContext,
+		field,
+		func(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
+			return ec.fieldContext_Builds_downSince(ctx, field)
+		},
+		func(ctx context.Context) (any, error) {
+			return obj.DownSince, nil
+		},
+		nil,
+		func(ctx context.Context, selections ast.SelectionSet, v *time.Time) graphql.Marshaler {
+			return ec.marshalOTime2ᚖtimeᚐTime(ctx, selections, v)
+		},
+		true,
+		false,
+	)
+}
+func (ec *executionContext) fieldContext_Builds_downSince(_ context.Context, field graphql.CollectedField) (fc *graphql.FieldContext, err error) {
+	return graphql.NewScalarFieldContext("Builds", field, false, false, "Time")
+}
+
+func (ec *executionContext) _Builds_snapshot(ctx context.Context, field graphql.CollectedField, obj *Builds) (ret graphql.Marshaler) {
+	return graphql.ResolveField(
+		ctx,
+		ec.OperationContext,
+		field,
+		func(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
+			return ec.fieldContext_Builds_snapshot(ctx, field)
+		},
+		func(ctx context.Context) (any, error) {
+			return obj.Snapshot, nil
+		},
+		nil,
+		func(ctx context.Context, selections ast.SelectionSet, v *BuildSnapshot) graphql.Marshaler {
+			return ec.marshalOBuildSnapshot2ᚖgithubᚗcomᚋsperanoᚋgordonᚋinternalᚋgraphᚐBuildSnapshot(ctx, selections, v)
+		},
+		true,
+		false,
+	)
+}
+func (ec *executionContext) fieldContext_Builds_snapshot(_ context.Context, field graphql.CollectedField) (fc *graphql.FieldContext, err error) {
+	fc = &graphql.FieldContext{
+		Object:     "Builds",
+		Field:      field,
+		IsMethod:   false,
+		IsResolver: false,
+		Child: func(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
+			return ec.childFields_BuildSnapshot(ctx, field)
+		},
+	}
+	return fc, nil
+}
+
+func (ec *executionContext) _CancelBuildResult_outcome(ctx context.Context, field graphql.CollectedField, obj *CancelBuildResult) (ret graphql.Marshaler) {
+	return graphql.ResolveField(
+		ctx,
+		ec.OperationContext,
+		field,
+		func(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
+			return ec.fieldContext_CancelBuildResult_outcome(ctx, field)
+		},
+		func(ctx context.Context) (any, error) {
+			return obj.Outcome, nil
+		},
+		nil,
+		func(ctx context.Context, selections ast.SelectionSet, v CancelBuildOutcome) graphql.Marshaler {
+			return ec.marshalNCancelBuildOutcome2githubᚗcomᚋsperanoᚋgordonᚋinternalᚋgraphᚐCancelBuildOutcome(ctx, selections, v)
+		},
+		true,
+		true,
+	)
+}
+func (ec *executionContext) fieldContext_CancelBuildResult_outcome(_ context.Context, field graphql.CollectedField) (fc *graphql.FieldContext, err error) {
+	return graphql.NewScalarFieldContext("CancelBuildResult", field, false, false, "CancelBuildOutcome")
+}
+
+func (ec *executionContext) _CancelBuildResult_build(ctx context.Context, field graphql.CollectedField, obj *CancelBuildResult) (ret graphql.Marshaler) {
+	return graphql.ResolveField(
+		ctx,
+		ec.OperationContext,
+		field,
+		func(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
+			return ec.fieldContext_CancelBuildResult_build(ctx, field)
+		},
+		func(ctx context.Context) (any, error) {
+			return obj.Build, nil
+		},
+		nil,
+		func(ctx context.Context, selections ast.SelectionSet, v *Build) graphql.Marshaler {
+			return ec.marshalOBuild2ᚖgithubᚗcomᚋsperanoᚋgordonᚋinternalᚋgraphᚐBuild(ctx, selections, v)
+		},
+		true,
+		false,
+	)
+}
+func (ec *executionContext) fieldContext_CancelBuildResult_build(_ context.Context, field graphql.CollectedField) (fc *graphql.FieldContext, err error) {
+	fc = &graphql.FieldContext{
+		Object:     "CancelBuildResult",
+		Field:      field,
+		IsMethod:   false,
+		IsResolver: false,
+		Child: func(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
+			return ec.childFields_Build(ctx, field)
+		},
+	}
+	return fc, nil
+}
+
+func (ec *executionContext) _CancelBuildResult_message(ctx context.Context, field graphql.CollectedField, obj *CancelBuildResult) (ret graphql.Marshaler) {
+	return graphql.ResolveField(
+		ctx,
+		ec.OperationContext,
+		field,
+		func(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
+			return ec.fieldContext_CancelBuildResult_message(ctx, field)
+		},
+		func(ctx context.Context) (any, error) {
+			return obj.Message, nil
+		},
+		nil,
+		func(ctx context.Context, selections ast.SelectionSet, v *string) graphql.Marshaler {
+			return ec.marshalOString2ᚖstring(ctx, selections, v)
+		},
+		true,
+		false,
+	)
+}
+func (ec *executionContext) fieldContext_CancelBuildResult_message(_ context.Context, field graphql.CollectedField) (fc *graphql.FieldContext, err error) {
+	return graphql.NewScalarFieldContext("CancelBuildResult", field, false, false, "String")
+}
+
+func (ec *executionContext) _CancelBuildResult_problems(ctx context.Context, field graphql.CollectedField, obj *CancelBuildResult) (ret graphql.Marshaler) {
+	return graphql.ResolveField(
+		ctx,
+		ec.OperationContext,
+		field,
+		func(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
+			return ec.fieldContext_CancelBuildResult_problems(ctx, field)
+		},
+		func(ctx context.Context) (any, error) {
+			return obj.Problems, nil
+		},
+		nil,
+		func(ctx context.Context, selections ast.SelectionSet, v []string) graphql.Marshaler {
+			return ec.marshalNString2ᚕstringᚄ(ctx, selections, v)
+		},
+		true,
+		true,
+	)
+}
+func (ec *executionContext) fieldContext_CancelBuildResult_problems(_ context.Context, field graphql.CollectedField) (fc *graphql.FieldContext, err error) {
+	return graphql.NewScalarFieldContext("CancelBuildResult", field, false, false, "String")
+}
+
+func (ec *executionContext) _CancelBuildResult_state(ctx context.Context, field graphql.CollectedField, obj *CancelBuildResult) (ret graphql.Marshaler) {
+	return graphql.ResolveField(
+		ctx,
+		ec.OperationContext,
+		field,
+		func(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
+			return ec.fieldContext_CancelBuildResult_state(ctx, field)
+		},
+		func(ctx context.Context) (any, error) {
+			return obj.State, nil
+		},
+		nil,
+		func(ctx context.Context, selections ast.SelectionSet, v *string) graphql.Marshaler {
+			return ec.marshalOString2ᚖstring(ctx, selections, v)
+		},
+		true,
+		false,
+	)
+}
+func (ec *executionContext) fieldContext_CancelBuildResult_state(_ context.Context, field graphql.CollectedField) (fc *graphql.FieldContext, err error) {
+	return graphql.NewScalarFieldContext("CancelBuildResult", field, false, false, "String")
+}
+
 func (ec *executionContext) _ChainSchedule_parallel(ctx context.Context, field graphql.CollectedField, obj *ChainSchedule) (ret graphql.Marshaler) {
 	return graphql.ResolveField(
 		ctx,
@@ -7031,6 +8630,63 @@ func (ec *executionContext) fieldContext_Mutation_revokeApiToken(ctx context.Con
 	}()
 	ctx = graphql.WithFieldContext(ctx, fc)
 	if fc.Args, err = ec.field_Mutation_revokeApiToken_args(ctx, field.ArgumentMap(ec.Variables)); err != nil {
+		ec.Error(ctx, err)
+		return fc, err
+	}
+	return fc, nil
+}
+
+func (ec *executionContext) _Mutation_cancelBuild(ctx context.Context, field graphql.CollectedField) (ret graphql.Marshaler) {
+	return graphql.ResolveField(
+		ctx,
+		ec.OperationContext,
+		field,
+		func(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
+			return ec.fieldContext_Mutation_cancelBuild(ctx, field)
+		},
+		func(ctx context.Context) (any, error) {
+			fc := graphql.GetFieldContext(ctx)
+			return ec.Resolvers.Mutation().CancelBuild(ctx, fc.Args["id"].(string))
+		},
+		func(ctx context.Context, next graphql.Resolver) graphql.Resolver {
+			directive0 := next
+
+			directive1 := func(ctx context.Context) (any, error) {
+				if ec.Directives.ForwardAuthOnly == nil {
+					var zeroVal *CancelBuildResult
+					return zeroVal, errors.New("directive forwardAuthOnly is not implemented")
+				}
+				return ec.Directives.ForwardAuthOnly(ctx, nil, directive0)
+			}
+
+			next = directive1
+			return next
+		},
+		func(ctx context.Context, selections ast.SelectionSet, v *CancelBuildResult) graphql.Marshaler {
+			return ec.marshalNCancelBuildResult2ᚖgithubᚗcomᚋsperanoᚋgordonᚋinternalᚋgraphᚐCancelBuildResult(ctx, selections, v)
+		},
+		true,
+		true,
+	)
+}
+func (ec *executionContext) fieldContext_Mutation_cancelBuild(ctx context.Context, field graphql.CollectedField) (fc *graphql.FieldContext, err error) {
+	fc = &graphql.FieldContext{
+		Object:     "Mutation",
+		Field:      field,
+		IsMethod:   true,
+		IsResolver: true,
+		Child: func(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
+			return ec.childFields_CancelBuildResult(ctx, field)
+		},
+	}
+	defer func() {
+		if r := recover(); r != nil {
+			err = ec.Recover(ctx, r)
+			ec.Error(ctx, err)
+		}
+	}()
+	ctx = graphql.WithFieldContext(ctx, fc)
+	if fc.Args, err = ec.field_Mutation_cancelBuild_args(ctx, field.ArgumentMap(ec.Variables)); err != nil {
 		ec.Error(ctx, err)
 		return fc, err
 	}
@@ -8534,6 +10190,38 @@ func (ec *executionContext) fieldContext_Query_apiTokens(_ context.Context, fiel
 		IsResolver: true,
 		Child: func(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
 			return ec.childFields_ApiTokens(ctx, field)
+		},
+	}
+	return fc, nil
+}
+
+func (ec *executionContext) _Query_builds(ctx context.Context, field graphql.CollectedField) (ret graphql.Marshaler) {
+	return graphql.ResolveField(
+		ctx,
+		ec.OperationContext,
+		field,
+		func(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
+			return ec.fieldContext_Query_builds(ctx, field)
+		},
+		func(ctx context.Context) (any, error) {
+			return ec.Resolvers.Query().Builds(ctx)
+		},
+		nil,
+		func(ctx context.Context, selections ast.SelectionSet, v *Builds) graphql.Marshaler {
+			return ec.marshalNBuilds2ᚖgithubᚗcomᚋsperanoᚋgordonᚋinternalᚋgraphᚐBuilds(ctx, selections, v)
+		},
+		true,
+		true,
+	)
+}
+func (ec *executionContext) fieldContext_Query_builds(_ context.Context, field graphql.CollectedField) (fc *graphql.FieldContext, err error) {
+	fc = &graphql.FieldContext{
+		Object:     "Query",
+		Field:      field,
+		IsMethod:   true,
+		IsResolver: true,
+		Child: func(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
+			return ec.childFields_Builds(ctx, field)
 		},
 	}
 	return fc, nil
@@ -10198,6 +11886,38 @@ func (ec *executionContext) _SlotUse_used(ctx context.Context, field graphql.Col
 }
 func (ec *executionContext) fieldContext_SlotUse_used(_ context.Context, field graphql.CollectedField) (fc *graphql.FieldContext, err error) {
 	return graphql.NewScalarFieldContext("SlotUse", field, false, false, "Int")
+}
+
+func (ec *executionContext) _Subscription_builds(ctx context.Context, field graphql.CollectedField) (ret func(ctx context.Context) graphql.Marshaler) {
+	return graphql.ResolveFieldStream(
+		ctx,
+		ec.OperationContext,
+		field,
+		func(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
+			return ec.fieldContext_Subscription_builds(ctx, field)
+		},
+		func(ctx context.Context) (any, error) {
+			return ec.Resolvers.Subscription().Builds(ctx)
+		},
+		nil,
+		func(ctx context.Context, selections ast.SelectionSet, v *Builds) graphql.Marshaler {
+			return ec.marshalNBuilds2ᚖgithubᚗcomᚋsperanoᚋgordonᚋinternalᚋgraphᚐBuilds(ctx, selections, v)
+		},
+		true,
+		true,
+	)
+}
+func (ec *executionContext) fieldContext_Subscription_builds(_ context.Context, field graphql.CollectedField) (fc *graphql.FieldContext, err error) {
+	fc = &graphql.FieldContext{
+		Object:     "Subscription",
+		Field:      field,
+		IsMethod:   true,
+		IsResolver: true,
+		Child: func(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
+			return ec.childFields_Builds(ctx, field)
+		},
+	}
+	return fc, nil
 }
 
 func (ec *executionContext) _SubtaskProposal_id(ctx context.Context, field graphql.CollectedField, obj *SubtaskProposal) (ret graphql.Marshaler) {
@@ -14239,6 +15959,394 @@ func (ec *executionContext) _BoardParent(ctx context.Context, sel ast.SelectionS
 	return out
 }
 
+var buildImplementors = []string{"Build"}
+
+func (ec *executionContext) _Build(ctx context.Context, sel ast.SelectionSet, obj *Build) graphql.Marshaler {
+	fields := graphql.CollectFields(ec.OperationContext, sel, buildImplementors)
+
+	out := graphql.NewFieldSet(fields)
+	deferred := graphql.NewDeferredGroup(ctx)
+	for i, field := range fields {
+		switch field.Name {
+		case "__typename":
+			out.Values[i] = graphql.MarshalString("Build")
+		case "id":
+			out.Values[i] = ec._Build_id(ctx, field, obj)
+			if out.Values[i] == graphql.Null {
+				out.Invalids++
+			}
+		case "image":
+			out.Values[i] = ec._Build_image(ctx, field, obj)
+			if out.Values[i] == graphql.Null {
+				out.Invalids++
+			}
+		case "environment":
+			out.Values[i] = ec._Build_environment(ctx, field, obj)
+			if out.Values[i] == graphql.Null {
+				out.Invalids++
+			}
+		case "kind":
+			out.Values[i] = ec._Build_kind(ctx, field, obj)
+			if out.Values[i] == graphql.Null {
+				out.Invalids++
+			}
+		case "ref":
+			out.Values[i] = ec._Build_ref(ctx, field, obj)
+			if out.Values[i] == graphql.Null {
+				out.Invalids++
+			}
+		case "branch":
+			out.Values[i] = ec._Build_branch(ctx, field, obj)
+			if out.Values[i] == graphql.RequiredNull {
+				out.Invalids++
+			}
+		case "sha":
+			out.Values[i] = ec._Build_sha(ctx, field, obj)
+			if out.Values[i] == graphql.RequiredNull {
+				out.Invalids++
+			}
+		case "state":
+			out.Values[i] = ec._Build_state(ctx, field, obj)
+			if out.Values[i] == graphql.Null {
+				out.Invalids++
+			}
+		case "reason":
+			out.Values[i] = ec._Build_reason(ctx, field, obj)
+			if out.Values[i] == graphql.RequiredNull {
+				out.Invalids++
+			}
+		case "requestedBy":
+			out.Values[i] = ec._Build_requestedBy(ctx, field, obj)
+			if out.Values[i] == graphql.Null {
+				out.Invalids++
+			}
+		case "source":
+			out.Values[i] = ec._Build_source(ctx, field, obj)
+			if out.Values[i] == graphql.Null {
+				out.Invalids++
+			}
+		case "attempt":
+			out.Values[i] = ec._Build_attempt(ctx, field, obj)
+			if out.Values[i] == graphql.Null {
+				out.Invalids++
+			}
+		case "taskName":
+			out.Values[i] = ec._Build_taskName(ctx, field, obj)
+			if out.Values[i] == graphql.RequiredNull {
+				out.Invalids++
+			}
+		case "createdAt":
+			out.Values[i] = ec._Build_createdAt(ctx, field, obj)
+			if out.Values[i] == graphql.Null {
+				out.Invalids++
+			}
+		case "notBefore":
+			out.Values[i] = ec._Build_notBefore(ctx, field, obj)
+			if out.Values[i] == graphql.RequiredNull {
+				out.Invalids++
+			}
+		case "firstSeenAt":
+			out.Values[i] = ec._Build_firstSeenAt(ctx, field, obj)
+			if out.Values[i] == graphql.RequiredNull {
+				out.Invalids++
+			}
+		case "startedAt":
+			out.Values[i] = ec._Build_startedAt(ctx, field, obj)
+			if out.Values[i] == graphql.RequiredNull {
+				out.Invalids++
+			}
+		case "finishedAt":
+			out.Values[i] = ec._Build_finishedAt(ctx, field, obj)
+			if out.Values[i] == graphql.RequiredNull {
+				out.Invalids++
+			}
+		case "cancelledBy":
+			out.Values[i] = ec._Build_cancelledBy(ctx, field, obj)
+			if out.Values[i] == graphql.RequiredNull {
+				out.Invalids++
+			}
+		case "mergedIds":
+			out.Values[i] = ec._Build_mergedIds(ctx, field, obj)
+			if out.Values[i] == graphql.Null {
+				out.Invalids++
+			}
+		case "result":
+			out.Values[i] = ec._Build_result(ctx, field, obj)
+			if out.Values[i] == graphql.RequiredNull {
+				out.Invalids++
+			}
+		default:
+			panic("unknown field " + strconv.Quote(field.Name))
+		}
+	}
+	out.Dispatch(ctx)
+	if out.Invalids > 0 {
+		return graphql.Null
+	}
+
+	if n := len(deferred.Defers); n > 0 {
+		atomic.AddInt32(&ec.Deferred, int32(min(n, math.MaxInt32)))
+		ec.ProcessDeferredGroup(deferred)
+	}
+
+	return out
+}
+
+var buildQueueImplementors = []string{"BuildQueue"}
+
+func (ec *executionContext) _BuildQueue(ctx context.Context, sel ast.SelectionSet, obj *BuildQueue) graphql.Marshaler {
+	fields := graphql.CollectFields(ec.OperationContext, sel, buildQueueImplementors)
+
+	out := graphql.NewFieldSet(fields)
+	deferred := graphql.NewDeferredGroup(ctx)
+	for i, field := range fields {
+		switch field.Name {
+		case "__typename":
+			out.Values[i] = graphql.MarshalString("BuildQueue")
+		case "image":
+			out.Values[i] = ec._BuildQueue_image(ctx, field, obj)
+			if out.Values[i] == graphql.Null {
+				out.Invalids++
+			}
+		case "environment":
+			out.Values[i] = ec._BuildQueue_environment(ctx, field, obj)
+			if out.Values[i] == graphql.Null {
+				out.Invalids++
+			}
+		case "running":
+			out.Values[i] = ec._BuildQueue_running(ctx, field, obj)
+			if out.Values[i] == graphql.RequiredNull {
+				out.Invalids++
+			}
+		case "pending":
+			out.Values[i] = ec._BuildQueue_pending(ctx, field, obj)
+			if out.Values[i] == graphql.Null {
+				out.Invalids++
+			}
+		case "finished":
+			out.Values[i] = ec._BuildQueue_finished(ctx, field, obj)
+			if out.Values[i] == graphql.Null {
+				out.Invalids++
+			}
+		default:
+			panic("unknown field " + strconv.Quote(field.Name))
+		}
+	}
+	out.Dispatch(ctx)
+	if out.Invalids > 0 {
+		return graphql.Null
+	}
+
+	if n := len(deferred.Defers); n > 0 {
+		atomic.AddInt32(&ec.Deferred, int32(min(n, math.MaxInt32)))
+		ec.ProcessDeferredGroup(deferred)
+	}
+
+	return out
+}
+
+var buildSnapshotImplementors = []string{"BuildSnapshot"}
+
+func (ec *executionContext) _BuildSnapshot(ctx context.Context, sel ast.SelectionSet, obj *BuildSnapshot) graphql.Marshaler {
+	fields := graphql.CollectFields(ec.OperationContext, sel, buildSnapshotImplementors)
+
+	out := graphql.NewFieldSet(fields)
+	deferred := graphql.NewDeferredGroup(ctx)
+	for i, field := range fields {
+		switch field.Name {
+		case "__typename":
+			out.Values[i] = graphql.MarshalString("BuildSnapshot")
+		case "generatedAt":
+			out.Values[i] = ec._BuildSnapshot_generatedAt(ctx, field, obj)
+			if out.Values[i] == graphql.Null {
+				out.Invalids++
+			}
+		case "builders":
+			out.Values[i] = ec._BuildSnapshot_builders(ctx, field, obj)
+			if out.Values[i] == graphql.RequiredNull {
+				out.Invalids++
+			}
+		case "queues":
+			out.Values[i] = ec._BuildSnapshot_queues(ctx, field, obj)
+			if out.Values[i] == graphql.Null {
+				out.Invalids++
+			}
+		default:
+			panic("unknown field " + strconv.Quote(field.Name))
+		}
+	}
+	out.Dispatch(ctx)
+	if out.Invalids > 0 {
+		return graphql.Null
+	}
+
+	if n := len(deferred.Defers); n > 0 {
+		atomic.AddInt32(&ec.Deferred, int32(min(n, math.MaxInt32)))
+		ec.ProcessDeferredGroup(deferred)
+	}
+
+	return out
+}
+
+var builderImplementors = []string{"Builder"}
+
+func (ec *executionContext) _Builder(ctx context.Context, sel ast.SelectionSet, obj *Builder) graphql.Marshaler {
+	fields := graphql.CollectFields(ec.OperationContext, sel, builderImplementors)
+
+	out := graphql.NewFieldSet(fields)
+	deferred := graphql.NewDeferredGroup(ctx)
+	for i, field := range fields {
+		switch field.Name {
+		case "__typename":
+			out.Values[i] = graphql.MarshalString("Builder")
+		case "platform":
+			out.Values[i] = ec._Builder_platform(ctx, field, obj)
+			if out.Values[i] == graphql.Null {
+				out.Invalids++
+			}
+		case "address":
+			out.Values[i] = ec._Builder_address(ctx, field, obj)
+			if out.Values[i] == graphql.Null {
+				out.Invalids++
+			}
+		case "state":
+			out.Values[i] = ec._Builder_state(ctx, field, obj)
+			if out.Values[i] == graphql.Null {
+				out.Invalids++
+			}
+		case "workers":
+			out.Values[i] = ec._Builder_workers(ctx, field, obj)
+			if out.Values[i] == graphql.Null {
+				out.Invalids++
+			}
+		case "checkedAt":
+			out.Values[i] = ec._Builder_checkedAt(ctx, field, obj)
+			if out.Values[i] == graphql.Null {
+				out.Invalids++
+			}
+		case "since":
+			out.Values[i] = ec._Builder_since(ctx, field, obj)
+			if out.Values[i] == graphql.Null {
+				out.Invalids++
+			}
+		case "error":
+			out.Values[i] = ec._Builder_error(ctx, field, obj)
+			if out.Values[i] == graphql.RequiredNull {
+				out.Invalids++
+			}
+		default:
+			panic("unknown field " + strconv.Quote(field.Name))
+		}
+	}
+	out.Dispatch(ctx)
+	if out.Invalids > 0 {
+		return graphql.Null
+	}
+
+	if n := len(deferred.Defers); n > 0 {
+		atomic.AddInt32(&ec.Deferred, int32(min(n, math.MaxInt32)))
+		ec.ProcessDeferredGroup(deferred)
+	}
+
+	return out
+}
+
+var buildsImplementors = []string{"Builds"}
+
+func (ec *executionContext) _Builds(ctx context.Context, sel ast.SelectionSet, obj *Builds) graphql.Marshaler {
+	fields := graphql.CollectFields(ec.OperationContext, sel, buildsImplementors)
+
+	out := graphql.NewFieldSet(fields)
+	deferred := graphql.NewDeferredGroup(ctx)
+	for i, field := range fields {
+		switch field.Name {
+		case "__typename":
+			out.Values[i] = graphql.MarshalString("Builds")
+		case "status":
+			out.Values[i] = ec._Builds_status(ctx, field, obj)
+			if out.Values[i] == graphql.Null {
+				out.Invalids++
+			}
+		case "downSince":
+			out.Values[i] = ec._Builds_downSince(ctx, field, obj)
+			if out.Values[i] == graphql.RequiredNull {
+				out.Invalids++
+			}
+		case "snapshot":
+			out.Values[i] = ec._Builds_snapshot(ctx, field, obj)
+			if out.Values[i] == graphql.RequiredNull {
+				out.Invalids++
+			}
+		default:
+			panic("unknown field " + strconv.Quote(field.Name))
+		}
+	}
+	out.Dispatch(ctx)
+	if out.Invalids > 0 {
+		return graphql.Null
+	}
+
+	if n := len(deferred.Defers); n > 0 {
+		atomic.AddInt32(&ec.Deferred, int32(min(n, math.MaxInt32)))
+		ec.ProcessDeferredGroup(deferred)
+	}
+
+	return out
+}
+
+var cancelBuildResultImplementors = []string{"CancelBuildResult"}
+
+func (ec *executionContext) _CancelBuildResult(ctx context.Context, sel ast.SelectionSet, obj *CancelBuildResult) graphql.Marshaler {
+	fields := graphql.CollectFields(ec.OperationContext, sel, cancelBuildResultImplementors)
+
+	out := graphql.NewFieldSet(fields)
+	deferred := graphql.NewDeferredGroup(ctx)
+	for i, field := range fields {
+		switch field.Name {
+		case "__typename":
+			out.Values[i] = graphql.MarshalString("CancelBuildResult")
+		case "outcome":
+			out.Values[i] = ec._CancelBuildResult_outcome(ctx, field, obj)
+			if out.Values[i] == graphql.Null {
+				out.Invalids++
+			}
+		case "build":
+			out.Values[i] = ec._CancelBuildResult_build(ctx, field, obj)
+			if out.Values[i] == graphql.RequiredNull {
+				out.Invalids++
+			}
+		case "message":
+			out.Values[i] = ec._CancelBuildResult_message(ctx, field, obj)
+			if out.Values[i] == graphql.RequiredNull {
+				out.Invalids++
+			}
+		case "problems":
+			out.Values[i] = ec._CancelBuildResult_problems(ctx, field, obj)
+			if out.Values[i] == graphql.Null {
+				out.Invalids++
+			}
+		case "state":
+			out.Values[i] = ec._CancelBuildResult_state(ctx, field, obj)
+			if out.Values[i] == graphql.RequiredNull {
+				out.Invalids++
+			}
+		default:
+			panic("unknown field " + strconv.Quote(field.Name))
+		}
+	}
+	out.Dispatch(ctx)
+	if out.Invalids > 0 {
+		return graphql.Null
+	}
+
+	if n := len(deferred.Defers); n > 0 {
+		atomic.AddInt32(&ec.Deferred, int32(min(n, math.MaxInt32)))
+		ec.ProcessDeferredGroup(deferred)
+	}
+
+	return out
+}
+
 var chainScheduleImplementors = []string{"ChainSchedule"}
 
 func (ec *executionContext) _ChainSchedule(ctx context.Context, sel ast.SelectionSet, obj *ChainSchedule) graphql.Marshaler {
@@ -14712,6 +16820,13 @@ func (ec *executionContext) _Mutation(ctx context.Context, sel ast.SelectionSet)
 		case "revokeApiToken":
 			out.Values[i] = ec.OperationContext.RootResolverMiddleware(innerCtx, func(ctx context.Context) (res graphql.Marshaler) {
 				return ec._Mutation_revokeApiToken(ctx, field)
+			})
+			if out.Values[i] == graphql.Null {
+				out.Invalids++
+			}
+		case "cancelBuild":
+			out.Values[i] = ec.OperationContext.RootResolverMiddleware(innerCtx, func(ctx context.Context) (res graphql.Marshaler) {
+				return ec._Mutation_cancelBuild(ctx, field)
 			})
 			if out.Values[i] == graphql.Null {
 				out.Invalids++
@@ -15227,6 +17342,12 @@ func (ec *executionContext) _Query(ctx context.Context, sel ast.SelectionSet) gr
 				true, true,
 				func(ctx context.Context) graphql.Marshaler {
 					return ec._Query_apiTokens(ctx, field)
+				})
+		case "builds":
+			out.ResolveRootConcurrently(innerCtx, ec.OperationContext, i,
+				true, true,
+				func(ctx context.Context) graphql.Marshaler {
+					return ec._Query_builds(ctx, field)
 				})
 		case "__type":
 			out.Values[i] = ec.OperationContext.RootResolverMiddleware(innerCtx, func(ctx context.Context) (res graphql.Marshaler) {
@@ -15890,6 +18011,26 @@ func (ec *executionContext) _SlotUse(ctx context.Context, sel ast.SelectionSet, 
 	}
 
 	return out
+}
+
+var subscriptionImplementors = []string{"Subscription"}
+
+func (ec *executionContext) _Subscription(ctx context.Context, sel ast.SelectionSet) func(ctx context.Context) graphql.Marshaler {
+	fields := graphql.CollectFields(ec.OperationContext, sel, subscriptionImplementors)
+	ctx = graphql.WithFieldContext(ctx, &graphql.FieldContext{
+		Object: "Subscription",
+	})
+	if len(fields) != 1 {
+		graphql.AddErrorf(ctx, "must subscribe to exactly one stream")
+		return nil
+	}
+
+	switch fields[0].Name {
+	case "builds":
+		return ec._Subscription_builds(ctx, fields[0])
+	default:
+		panic("unknown field " + strconv.Quote(fields[0].Name))
+	}
 }
 
 var subtaskProposalImplementors = []string{"SubtaskProposal"}
@@ -17120,6 +19261,86 @@ func (ec *executionContext) marshalNBoolean2bool(ctx context.Context, sel ast.Se
 	return res
 }
 
+func (ec *executionContext) marshalNBuild2githubᚗcomᚋsperanoᚋgordonᚋinternalᚋgraphᚐBuild(ctx context.Context, sel ast.SelectionSet, v Build) graphql.Marshaler {
+	return ec._Build(ctx, sel, &v)
+}
+
+func (ec *executionContext) marshalNBuild2ᚕgithubᚗcomᚋsperanoᚋgordonᚋinternalᚋgraphᚐBuildᚄ(ctx context.Context, sel ast.SelectionSet, v []Build) graphql.Marshaler {
+	ret := graphql.MarshalSliceConcurrently(ctx, len(v), 0, false, func(ctx context.Context, i int) graphql.Marshaler {
+		fc := graphql.GetFieldContext(ctx)
+		fc.Result = &v[i]
+		return ec.marshalNBuild2githubᚗcomᚋsperanoᚋgordonᚋinternalᚋgraphᚐBuild(ctx, sel, v[i])
+	})
+
+	for _, e := range ret {
+		if e == graphql.Null {
+			return graphql.Null
+		}
+	}
+
+	return ret
+}
+
+func (ec *executionContext) marshalNBuildQueue2githubᚗcomᚋsperanoᚋgordonᚋinternalᚋgraphᚐBuildQueue(ctx context.Context, sel ast.SelectionSet, v BuildQueue) graphql.Marshaler {
+	return ec._BuildQueue(ctx, sel, &v)
+}
+
+func (ec *executionContext) marshalNBuildQueue2ᚕgithubᚗcomᚋsperanoᚋgordonᚋinternalᚋgraphᚐBuildQueueᚄ(ctx context.Context, sel ast.SelectionSet, v []BuildQueue) graphql.Marshaler {
+	ret := graphql.MarshalSliceConcurrently(ctx, len(v), 0, false, func(ctx context.Context, i int) graphql.Marshaler {
+		fc := graphql.GetFieldContext(ctx)
+		fc.Result = &v[i]
+		return ec.marshalNBuildQueue2githubᚗcomᚋsperanoᚋgordonᚋinternalᚋgraphᚐBuildQueue(ctx, sel, v[i])
+	})
+
+	for _, e := range ret {
+		if e == graphql.Null {
+			return graphql.Null
+		}
+	}
+
+	return ret
+}
+
+func (ec *executionContext) marshalNBuilder2githubᚗcomᚋsperanoᚋgordonᚋinternalᚋgraphᚐBuilder(ctx context.Context, sel ast.SelectionSet, v Builder) graphql.Marshaler {
+	return ec._Builder(ctx, sel, &v)
+}
+
+func (ec *executionContext) marshalNBuilds2ᚖgithubᚗcomᚋsperanoᚋgordonᚋinternalᚋgraphᚐBuilds(ctx context.Context, sel ast.SelectionSet, v *Builds) graphql.Marshaler {
+	if v == nil {
+		graphql.AddInvalidNullError(ctx, "Builds!")
+		return graphql.Null
+	}
+	return ec._Builds(ctx, sel, v)
+}
+
+func (ec *executionContext) unmarshalNBuildsStatus2githubᚗcomᚋsperanoᚋgordonᚋinternalᚋgraphᚐBuildsStatus(ctx context.Context, v any) (BuildsStatus, error) {
+	var res BuildsStatus
+	err := res.UnmarshalGQL(v)
+	return res, graphql.ErrorOnPath(ctx, err)
+}
+
+func (ec *executionContext) marshalNBuildsStatus2githubᚗcomᚋsperanoᚋgordonᚋinternalᚋgraphᚐBuildsStatus(ctx context.Context, sel ast.SelectionSet, v BuildsStatus) graphql.Marshaler {
+	return v
+}
+
+func (ec *executionContext) unmarshalNCancelBuildOutcome2githubᚗcomᚋsperanoᚋgordonᚋinternalᚋgraphᚐCancelBuildOutcome(ctx context.Context, v any) (CancelBuildOutcome, error) {
+	var res CancelBuildOutcome
+	err := res.UnmarshalGQL(v)
+	return res, graphql.ErrorOnPath(ctx, err)
+}
+
+func (ec *executionContext) marshalNCancelBuildOutcome2githubᚗcomᚋsperanoᚋgordonᚋinternalᚋgraphᚐCancelBuildOutcome(ctx context.Context, sel ast.SelectionSet, v CancelBuildOutcome) graphql.Marshaler {
+	return v
+}
+
+func (ec *executionContext) marshalNCancelBuildResult2ᚖgithubᚗcomᚋsperanoᚋgordonᚋinternalᚋgraphᚐCancelBuildResult(ctx context.Context, sel ast.SelectionSet, v *CancelBuildResult) graphql.Marshaler {
+	if v == nil {
+		graphql.AddInvalidNullError(ctx, "CancelBuildResult!")
+		return graphql.Null
+	}
+	return ec._CancelBuildResult(ctx, sel, v)
+}
+
 func (ec *executionContext) marshalNChainSchedule2ᚖgithubᚗcomᚋsperanoᚋgordonᚋinternalᚋgraphᚐChainSchedule(ctx context.Context, sel ast.SelectionSet, v *ChainSchedule) graphql.Marshaler {
 	if v == nil {
 		graphql.AddInvalidNullError(ctx, "ChainSchedule!")
@@ -18100,6 +20321,39 @@ func (ec *executionContext) marshalOBoolean2ᚖbool(ctx context.Context, sel ast
 	_ = ctx
 	res := graphql.MarshalBoolean(*v)
 	return res
+}
+
+func (ec *executionContext) marshalOBuild2ᚖgithubᚗcomᚋsperanoᚋgordonᚋinternalᚋgraphᚐBuild(ctx context.Context, sel ast.SelectionSet, v *Build) graphql.Marshaler {
+	if v == nil {
+		return graphql.Null
+	}
+	return ec._Build(ctx, sel, v)
+}
+
+func (ec *executionContext) marshalOBuildSnapshot2ᚖgithubᚗcomᚋsperanoᚋgordonᚋinternalᚋgraphᚐBuildSnapshot(ctx context.Context, sel ast.SelectionSet, v *BuildSnapshot) graphql.Marshaler {
+	if v == nil {
+		return graphql.Null
+	}
+	return ec._BuildSnapshot(ctx, sel, v)
+}
+
+func (ec *executionContext) marshalOBuilder2ᚕgithubᚗcomᚋsperanoᚋgordonᚋinternalᚋgraphᚐBuilderᚄ(ctx context.Context, sel ast.SelectionSet, v []Builder) graphql.Marshaler {
+	if v == nil {
+		return graphql.Null
+	}
+	ret := graphql.MarshalSliceConcurrently(ctx, len(v), 0, false, func(ctx context.Context, i int) graphql.Marshaler {
+		fc := graphql.GetFieldContext(ctx)
+		fc.Result = &v[i]
+		return ec.marshalNBuilder2githubᚗcomᚋsperanoᚋgordonᚋinternalᚋgraphᚐBuilder(ctx, sel, v[i])
+	})
+
+	for _, e := range ret {
+		if e == graphql.Null {
+			return graphql.Null
+		}
+	}
+
+	return ret
 }
 
 func (ec *executionContext) unmarshalOID2ᚖgithubᚗcomᚋsperanoᚋgordonᚋinternalᚋgraphᚐID(ctx context.Context, v any) (*ID, error) {

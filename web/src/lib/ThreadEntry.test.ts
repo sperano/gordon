@@ -19,6 +19,7 @@ describe('ThreadEntry', () => {
 			})
 		});
 		expect(container.querySelector('.avatar')?.textContent).toBe('P');
+		expect(container.querySelector('.avatar img')).toBeNull();
 		expect([...container.querySelectorAll('header .chip')].map((c) => c.textContent)).toEqual(['review', 'blocking']);
 		const time = container.querySelector('time');
 		expect(time?.textContent).toBe('2h ago');
@@ -27,6 +28,17 @@ describe('ThreadEntry', () => {
 			'https://github.com/sperano/gordon/pull/72#pullrequestreview-1'
 		);
 		expect(container.querySelector('.body em')?.textContent).toBe('finding');
+	});
+
+	it("shows Vikunja's avatar and falls back to the account initial if it cannot load", async () => {
+		const { container } = render(ThreadEntry, { now: NOW, entry: entry(1, { author: 'claude-opus' }) });
+		const image = container.querySelector<HTMLImageElement>('.avatar img');
+		expect(image?.src).toBe('https://assets.spe.quebec/avatars/claude-opus.png?v=e28970021518');
+		expect(container.querySelector('.avatar')?.textContent?.trim()).toBe('');
+
+		await fireEvent.error(image!);
+		expect(container.querySelector('.avatar img')).toBeNull();
+		expect(container.querySelector('.avatar')?.textContent?.trim()).toBe('C');
 	});
 
 	it("names a Gordon review's check rather than the bot that posted it", () => {

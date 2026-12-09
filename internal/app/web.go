@@ -8,6 +8,7 @@ import (
 	"time"
 
 	"github.com/sperano/gordon/internal/config"
+	"github.com/sperano/gordon/internal/fonderie"
 	"github.com/sperano/gordon/internal/graph"
 	"github.com/sperano/gordon/internal/intake"
 	"github.com/sperano/gordon/internal/metrics"
@@ -51,10 +52,14 @@ func Web(ctx context.Context, cfg config.Web, log *slog.Logger, onListen OnListe
 // serveWeb serves files as the web app and, when s is not nil, the API
 // reading s: both on the public listener, probes and metrics on the
 // admin one, and with cfg.APIListenAddr the API alone on the token
-// listener; its shutdown ends the API's event streams. It holds no
-// Kubernetes right, and no token but the subscription accounts' it reads
-// from cfg.UsageDir to ask their providers for their usage; readiness needs the app's entry page (not the database: the app still loads without it,
-// and the API answers 503 meanwhile).
+// listener; its shutdown ends the API's event streams. With
+// cfg.FonderieURL and the API it follows fonderie's build queues
+// (buildsRelay) until ctx ends. It holds no Kubernetes right, and no
+// token but fonderie's and the subscription accounts' it reads from
+// cfg.UsageDir to ask their providers for their usage; readiness needs
+// the app's entry page (not the database: the app still loads without
+// it, and the API answers 503 meanwhile; nor fonderie: the builds say
+// it is down).
 func serveWeb(ctx context.Context, cfg config.Web, files fs.FS, s webapi.Store, log *slog.Logger, onListen OnListen) error {
 	h, err := web.New(files)
 	if err != nil {
@@ -66,7 +71,10 @@ func serveWeb(ctx context.Context, cfg config.Web, files fs.FS, s webapi.Store, 
 	admin := &Admin{Check: h.Built, Metrics: metrics.New()}
 	public, tokens := webServer(), webServer()
 	tokensOn := s != nil && cfg.APIListenAddr != ""
-	api := webAPI(s, apiConfig(cfg, tokensOn, log), public, tokens)
+	relay := buildsRelay(cfg, s, log)
+	ac := apiConfig(cfg, tokensOn, log)
+	ac.Fonderie = fonderieOf(relay)
+	api := webAPI(s, ac, public, tokens)
 	public.Handler = webMux(h, api.Handler())
 	tokens.Handler = tokenMux(api.TokenHandler())
 	listeners := []listener{{ServerAdmin, cfg.AdminAddr, adminServer(admin.Handler())}, {ServerWeb, cfg.ListenAddr, public}}
@@ -83,8 +91,30 @@ func serveWeb(ctx context.Context, cfg config.Web, files fs.FS, s webapi.Store, 
 		admin.Drain()
 		return nil
 	})
+	if relay != nil {
+		g.Go(relay.Run)
+	}
 	log.Info("web started")
 	return g.Wait()
+}
+
+// buildsRelay is the relay of fonderie's build queues the API serves:
+// nil without fonderie's URL or without the API. Its token file is read
+// on every call, so a rotated token applies without a restart.
+func buildsRelay(cfg config.Web, s webapi.Store, log *slog.Logger) *fonderie.Relay {
+	if cfg.FonderieURL == "" || s == nil {
+		return nil
+	}
+	c := &fonderie.Client{BaseURL: cfg.FonderieURL, Token: fonderie.TokenFile(cfg.FonderieTokenFile)}
+	return fonderie.NewRelay(c, nil, log)
+}
+
+// fonderieOf is relay as the API takes it: a nil interface without one.
+func fonderieOf(relay *fonderie.Relay) graph.Fonderie {
+	if relay == nil {
+		return nil
+	}
+	return relay
 }
 
 // sharedFailureBudgetWarning is logged at start when the token listener

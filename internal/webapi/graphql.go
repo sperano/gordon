@@ -14,6 +14,7 @@ import (
 	"github.com/99designs/gqlgen/graphql/handler/transport"
 	"github.com/vektah/gqlparser/v2/gqlerror"
 
+	"github.com/sperano/gordon/internal/fonderie"
 	"github.com/sperano/gordon/internal/graph"
 	"github.com/sperano/gordon/internal/onboard"
 	"github.com/sperano/gordon/internal/settings"
@@ -37,16 +38,23 @@ const (
 // newGraphQL serves the schema over POST with a JSON body only (no GET,
 // so a cross-site form or link cannot run a query or a mutation: a
 // cross-origin JSON POST needs a CORS preflight, which nothing answers),
-// with introspection for the client's tooling and the complexity bound.
-func newGraphQL(c Config) http.Handler {
+// with introspection for the client's tooling and the complexity bound:
+// query answers one JSON body (transport.POST), stream answers server-sent
+// events (transport.SSE: a subscription, or any operation sent with
+// Accept: text/event-stream), with a comment every KeepaliveInterval.
+func newGraphQL(c Config) (query, stream http.Handler) {
 	r := &graph.Resolver{Store: c.Store, Routing: c.Routing, Owner: c.Owner, OnboardProject: c.OnboardProject,
-		TokensEnabled: c.TokensEnabled, Usage: c.Usage}
-	srv := handler.New(graph.NewExecutableSchema(graph.NewConfig(r)))
-	srv.AddTransport(transport.POST{})
-	srv.Use(extension.Introspection{})
-	srv.Use(extension.FixedComplexityLimit(MaxComplexity))
-	srv.SetErrorPresenter(presenter(c.Log))
-	return srv
+		TokensEnabled: c.TokensEnabled, Fonderie: c.Fonderie, Usage: c.Usage}
+	schema := graph.NewExecutableSchema(graph.NewConfig(r))
+	serve := func(t graphql.Transport) http.Handler {
+		srv := handler.New(schema)
+		srv.AddTransport(t)
+		srv.Use(extension.Introspection{})
+		srv.Use(extension.FixedComplexityLimit(MaxComplexity))
+		srv.SetErrorPresenter(presenter(c.Log))
+		return srv
+	}
+	return serve(transport.POST{}), serve(transport.SSE{KeepAlivePingInterval: KeepaliveInterval})
 }
 
 // callerErrors are the caller's own mistakes: a bad id, limit, project
@@ -54,21 +62,29 @@ func newGraphQL(c Config) http.Handler {
 // createTask in no configured project, arguments the command refuses,
 // settings the configuration refuses, an edit of settings not seeded yet
 // or changed since they were read, a new project's refused answers, an
-// onboardProject while the form is off, and the token fields' refusals
+// onboardProject while the form is off, the token fields' refusals
 // (a token calling them, minting while tokens are off, a bad name or
-// expiry, a name taken, an unknown token).
+// expiry, a name taken, an unknown token), and a cancelBuild while
+// fonderie is off or of a bad build id.
 var callerErrors = []error{graph.ErrBadID, graph.ErrBadLimit, graph.ErrBadProject, graph.ErrBadKey, graph.ErrNoTask,
 	graph.ErrNoOtherTask, graph.ErrUnknownProject, graph.ErrBadCommand, settings.ErrInvalid, graph.ErrNoSettings,
 	graph.ErrSettingsChanged, onboard.ErrInvalid, graph.ErrOnboardingOff, graph.ErrForwardAuthOnly, graph.ErrTokensOff,
-	graph.ErrBadTokenName, graph.ErrBadTokenExpiry, graph.ErrTokenNameTaken, graph.ErrNoToken}
+	graph.ErrBadTokenName, graph.ErrBadTokenExpiry, graph.ErrTokenNameTaken, graph.ErrNoToken, graph.ErrBuildsOff,
+	graph.ErrBadBuildID}
 
 // presenter shows the caller's own mistakes (callerErrors, a query the
-// schema refuses) as they are, and any other failure (the database) as
-// ErrUnavailable, logged: its message can carry SQL.
+// schema refuses) as they are, fonderie's failures as
+// fonderie.ErrUnavailable alone, logged (their cause names its URL or
+// token file), and any other failure (the database) as ErrUnavailable,
+// logged: its message can carry SQL.
 func presenter(log *slog.Logger) graphql.ErrorPresenterFunc {
 	return func(ctx context.Context, err error) *gqlerror.Error {
 		if slices.ContainsFunc(callerErrors, func(e error) bool { return errors.Is(err, e) }) {
 			return graphql.DefaultErrorPresenter(ctx, err)
+		}
+		if errors.Is(err, fonderie.ErrUnavailable) {
+			log.Warn("fonderie call failed", "error", err)
+			return graphql.DefaultErrorPresenter(ctx, errors.New(fonderie.ErrUnavailable.Error()))
 		}
 		var gqlErr *gqlerror.Error
 		if errors.As(err, &gqlErr) && gqlErr.Unwrap() == nil {
@@ -79,7 +95,8 @@ func presenter(log *slog.Logger) graphql.ErrorPresenterFunc {
 	}
 }
 
-// query serves PathGraphQL: POST only, at most maxQueries at once.
+// query serves PathGraphQL: POST only, at most maxQueries at once; a
+// request accepting text/event-stream is a stream (subscribe).
 func (a *API) query(w http.ResponseWriter, r *http.Request) {
 	if r.Method != http.MethodPost {
 		w.Header().Set("Allow", http.MethodPost)
@@ -88,6 +105,10 @@ func (a *API) query(w http.ResponseWriter, r *http.Request) {
 	}
 	if r.ContentLength > MaxQueryBytes {
 		writeError(w, http.StatusRequestEntityTooLarge, ErrTooLarge)
+		return
+	}
+	if wantsStream(r) {
+		a.subscribe(w, r)
 		return
 	}
 	if !acquire(a.querySlots) {

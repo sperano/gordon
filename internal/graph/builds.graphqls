@@ -1,0 +1,139 @@
+# fonderie's image-build queues, relayed by the web mode (Vigie's Builds
+# view): the latest snapshot of fonderie's event stream, a subscription
+# carrying each change, and the cancel of a build. Off unless the
+# deployment sets GORDON_FONDERIE_URL.
+
+extend type Query {
+  "fonderie's queues and builders as the relay last heard them; status OFF when the deployment configures no fonderie (the page hides its link)."
+  builds: Builds!
+}
+
+"""
+Live data over server-sent events: POST /api/graphql with
+Accept: text/event-stream (an `event: next` per answer, `event: complete`
+when the stream ends).
+"""
+type Subscription {
+  """
+  The builds now, then again at each change: a new snapshot, and fonderie
+  going down (status DOWN, the last snapshot kept), so an open page stops
+  showing it as live. With status OFF, one answer and the end.
+  """
+  builds: Builds!
+}
+
+extend type Mutation {
+  """
+  Cancels fonderie build id (a queued, waiting or running one) as the
+  owner. fonderie's answers are typed outcomes; a wrong token, a 5xx or an
+  unreachable fonderie is the error "fonderie unavailable". Refused while
+  fonderie is off.
+  """
+  cancelBuild(id: String!): CancelBuildResult! @forwardAuthOnly
+}
+
+enum BuildsStatus {
+  "The deployment configures no fonderie."
+  OFF
+  "The web mode has heard nothing yet (it just started)."
+  CONNECTING
+  "The snapshot is live."
+  UP
+  "fonderie's stream failed or ended and has not answered since: the snapshot, if any, is the last one heard."
+  DOWN
+}
+
+type Builds {
+  status: BuildsStatus!
+  "When fonderie went down, for DOWN."
+  downSince: Time
+  "The latest snapshot; null while OFF and before the first."
+  snapshot: BuildSnapshot
+}
+
+"fonderie's snapshot: one queue per catalogued (image, environment) and per other one still holding builds, sorted by image then environment."
+type BuildSnapshot {
+  generatedAt: Time!
+  "The BuildKit builders' latest probes, by platform; null when fonderie's probes are off, empty until their first round ends."
+  builders: [Builder!]
+  queues: [BuildQueue!]!
+}
+
+type BuildQueue {
+  image: String!
+  environment: String!
+  running: Build
+  "In start order."
+  pending: [Build!]!
+  "The last 10, newest first."
+  finished: [Build!]!
+}
+
+"A build request. state, kind and source are fonderie's strings as sent."
+type Build {
+  id: String!
+  image: String!
+  environment: String!
+  "manual or branch-head."
+  kind: String!
+  ref: String!
+  branch: String
+  sha: String
+  "queued, waiting, running, succeeded, failed, superseded, deferred or cancelled."
+  state: String!
+  reason: String
+  requestedBy: String!
+  "api, push or reconcile."
+  source: String!
+  attempt: Int!
+  taskName: String
+  createdAt: Time!
+  notBefore: Time
+  firstSeenAt: Time
+  startedAt: Time
+  finishedAt: Time
+  cancelledBy: String
+  "The ids of the branch-head builds this one absorbed."
+  mergedIds: [String!]!
+  "The runner's result, as JSON text."
+  result: String
+}
+
+type Builder {
+  platform: String!
+  address: String!
+  "healthy, unreachable or refused."
+  state: String!
+  "0 unless healthy."
+  workers: Int!
+  "When the latest probe started."
+  checkedAt: Time!
+  "When the current state began."
+  since: Time!
+  "The probe's error, null when healthy."
+  error: String
+}
+
+"fonderie's answer to a cancel."
+type CancelBuildResult {
+  outcome: CancelBuildOutcome!
+  "The build as cancelled, for CANCELLED."
+  build: Build
+  "fonderie's error, for NOT_FOUND and NOT_CANCELLABLE (and INVALID without problems)."
+  message: String
+  "What fonderie refused, for INVALID."
+  problems: [String!]!
+  "The finished build's state, for NOT_CANCELLABLE."
+  state: String
+}
+
+enum CancelBuildOutcome {
+  "200: cancelled."
+  CANCELLED
+  "400: fonderie refused the request (problems says why)."
+  INVALID
+  "404: no build has that id."
+  NOT_FOUND
+  "409: the build has finished."
+  NOT_CANCELLABLE
+}

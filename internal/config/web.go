@@ -38,6 +38,12 @@ type Web struct {
 	// (the gateway's): failed authentications are charged to the client
 	// they forward.
 	APITrustedProxies intake.Proxies
+	// FonderieURL is fonderie's base URL (GORDON_FONDERIE_URL): the API
+	// relays its build queues. "" (the default) turns the builds off.
+	FonderieURL string
+	// FonderieTokenFile holds fonderie's API bearer token
+	// (GORDON_FONDERIE_TOKEN_FILE), read at start and on every call.
+	FonderieTokenFile string
 	// UsageDir is where the deployment mounts the subscription accounts'
 	// tokens (GORDON_ACCOUNT_USAGE_DIR, usage.Prober's Dir): the header
 	// then shows each account's usage. "" (the default) asks no provider.
@@ -61,8 +67,25 @@ func LoadWeb(env Getenv) (Web, error) {
 		c.OnboardProject = r.onboardProject(c.Routing, len(r.errs) == before)
 	}
 	c.APIListenAddr, c.APITrustedProxies = r.tokenListener(c)
+	c.FonderieURL, c.FonderieTokenFile = r.fonderie(c)
 	c.UsageDir, c.UsageEvery = r.accountUsage(c)
 	return c, r.err()
+}
+
+// fonderie reads fonderie's URL and token file: both or neither, and
+// only with the database (the builds are served by the API).
+func (r *reader) fonderie(c Web) (string, string) {
+	if r.str("GORDON_FONDERIE_URL", "") == "" {
+		if r.str("GORDON_FONDERIE_TOKEN_FILE", "") != "" {
+			r.fail("GORDON_FONDERIE_TOKEN_FILE needs GORDON_FONDERIE_URL")
+		}
+		return "", ""
+	}
+	u := r.optionalURL("GORDON_FONDERIE_URL")
+	if c.DatabaseURL == "" {
+		r.fail("GORDON_FONDERIE_URL needs GORDON_DATABASE_URL_FILE: the builds are served by the web API")
+	}
+	return u, r.requiredSecretFile("GORDON_FONDERIE_TOKEN_FILE")
 }
 
 // accountUsage reads the usage probe's token directory and reuse period.
