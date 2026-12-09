@@ -83,6 +83,7 @@ func weighMutations(c *Config) {
 	m.OnboardProject = func(child int, _ string, _ NewProjectInput, _ *bool) int { return child + CommandCost }
 	m.MintAPIToken = func(child int, _ string, _ *int) int { return child + CommandCost }
 	m.RevokeAPIToken = func(child int, _ ID) int { return child + CommandCost }
+	m.CancelBuild = func(child int, _ string) int { return child + CommandCost }
 	decide := func(child int, _ ID, _ string, _ []ID) int { return child + CommandCost }
 	m.ApproveSubtasks, m.RejectSubtasks = decide, decide
 	mark := func(child int, _ string, _ bool) int { return child + CommandCost }

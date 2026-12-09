@@ -70,6 +70,10 @@ type Config struct {
 	// TokensEnabled is whether the mode serves TokenHandler on a listener
 	// of its own: without it no token is minted (graph.ErrTokensOff).
 	TokensEnabled bool
+	// Fonderie relays fonderie's build queues (the builds query and
+	// subscription, cancelBuild); nil while the deployment configures
+	// none.
+	Fonderie graph.Fonderie
 	// Proxies are the trusted proxies in front of the token listener (the
 	// gateway's): a failed authentication is charged to the client they
 	// forward, not to them.
@@ -84,10 +88,13 @@ type Config struct {
 
 // API serves the web app's API.
 type API struct {
-	cfg         Config
-	graphql     http.Handler
-	querySlots  chan struct{}
-	streamSlots chan struct{}
+	cfg     Config
+	graphql http.Handler
+	// graphqlStream serves the GraphQL operations streamed as server-sent
+	// events (subscribe).
+	graphqlStream http.Handler
+	querySlots    chan struct{}
+	streamSlots   chan struct{}
 	// newTicker paces the event streams (time.NewTicker but in tests).
 	newTicker func(time.Duration) ticker
 	// done closes on Shutdown: every open stream ends.
@@ -107,7 +114,8 @@ func New(c Config) *API {
 	if c.Now == nil {
 		c.Now = time.Now
 	}
-	return &API{cfg: c, graphql: newGraphQL(c),
+	query, stream := newGraphQL(c)
+	return &API{cfg: c, graphql: query, graphqlStream: stream,
 		querySlots: make(chan struct{}, maxQueries), streamSlots: make(chan struct{}, maxStreams),
 		newTicker: realTicker, done: make(chan struct{}), failures: newFailureLimiter(c.Now),
 		authSlots: make(chan struct{}, maxAuthentications)}
