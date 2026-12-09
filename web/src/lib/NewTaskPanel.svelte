@@ -91,6 +91,7 @@
 		initial={draft ?? emptyDraft(options, fallback)}
 		{notCarried}
 		create={api.create}
+		upload={api.upload}
 		outcome={api.outcome}
 		loadTasks={api.tasks}
 		loadTask={api.task}

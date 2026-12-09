@@ -3,6 +3,7 @@
 import { vi } from 'vitest';
 import type { Outcome } from './commands';
 import type { Chip, CreateReceipt, Draft, NewTaskApi, NewTaskProject, QuickAdd, RelationTask } from './newtask';
+import type { UploadReceipt } from './uploads';
 
 const AGENTS = [
 	{ name: 'claude-opus', efforts: ['low', 'medium', 'high', 'xhigh', 'max'] },
@@ -55,6 +56,7 @@ export const TASKS: RelationTask[] = [
 /** An API answering parse through parser and recording what it stores. */
 export function fakeApi(parser: (line: string, project: string | null) => QuickAdd = (line) => parsed(line)) {
 	const created: { draft: Draft; key: string; send: boolean }[] = [];
+	let uploaded = 0;
 	const api = {
 		options: vi.fn(async () => OPTIONS),
 		parse: vi.fn(async (line: string, project: string | null) => parser(line, project)),
@@ -63,6 +65,8 @@ export function fakeApi(parser: (line: string, project: string | null) => QuickA
 			return { project: draft.project, command: 'create-task', duplicate: false };
 		}),
 		outcome: vi.fn(async (_project: string, _key: string): Promise<Outcome> => ({ state: 'waiting' })),
+		/** Stores uploads 41, 42, ... in turn. */
+		upload: vi.fn(async (file: File): Promise<UploadReceipt> => ({ id: `${41 + uploaded++}`, fileName: file.name, size: file.size })),
 		tasks: vi.fn(async () => TASKS),
 		task: vi.fn(async (id: string): Promise<RelationTask | null> =>
 			id === '99' ? { id: '99', project: 'gordon', title: 'An old one', status: 'DONE' } : null

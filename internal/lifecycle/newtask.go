@@ -73,7 +73,8 @@ func newTaskOf(a action.Action) (newTaskPlan, error) {
 
 // newTaskApplied: Gordon's user created the task, marked, in the
 // project, and it is done, started, or set up as decided: its labels,
-// its agent, its relations, its row's stamp, its branch recorded in its
+// its agent, its relations, its attachments (in Vikunja and Gordon's
+// store), its row's stamp, its branch recorded in its
 // parent's thread and its first message queued.
 func (e *Executor) newTaskApplied(ctx context.Context, a action.Action) (bool, error) {
 	p, err := newTaskOf(a)
@@ -96,10 +97,13 @@ func (e *Executor) newTaskApplied(ctx context.Context, a action.Action) (bool, e
 	if linked, err := e.proposalLinked(ctx, p, a.Value, id); err != nil || !linked {
 		return false, err
 	}
-	if !t.Done && !vikunjaSetUp(t, p.spec) {
+	if !t.Done && (!vikunjaSetUp(t, p.spec) || !uploadsAttached(t, p.spec)) {
 		return false, nil
 	}
 	if stamped, err := e.newTaskStamped(ctx, t.ID, p.spec); err != nil || !stamped {
+		return false, err
+	}
+	if stored, err := e.uploadsStored(ctx, t, p.spec); err != nil || !stored {
 		return false, err
 	}
 	if recorded, err := e.branchRecorded(ctx, a, p.spec); err != nil || !recorded || t.Done {
@@ -219,7 +223,7 @@ func (e *Executor) newTaskRefs(ctx context.Context, p newTaskPlan) (newTaskRefs,
 
 // createNewTask finds or creates the task under the project's lock (two
 // attempts never create two), assigned to its agent, then sets it up:
-// its labels, its relations, its row's stamp, its branch in its parent's
+// its labels, its relations, its attachments, its row's stamp, its branch in its parent's
 // thread and its first message.
 // Every step reads before it writes, so a retry repeats none; a task
 // done meanwhile (between a failed attempt and its retry) is still
@@ -255,14 +259,22 @@ func (e *Executor) createNewTask(ctx context.Context, a action.Action) error {
 		if err := e.setUpNewTask(ctx, t, p.spec, refs); err != nil {
 			return err
 		}
+		if t, err = e.attachUploads(ctx, t, p.spec); err != nil {
+			return err
+		}
 	}
 	return e.recordNewTask(ctx, a, t, p.spec)
 }
 
-// recordNewTask stamps the created task's row and records it in its
-// parent's thread, then queues its first message unless it is done.
+// recordNewTask stamps the created task's row, copies its attachments
+// into Gordon's store and records it in its parent's thread, then queues
+// its first message unless it is done: the run it starts finds the
+// attachments.
 func (e *Executor) recordNewTask(ctx context.Context, a action.Action, t Task, spec route.NewTaskSpec) error {
 	if err := e.stampNewTask(ctx, t.ID, spec); err != nil {
+		return err
+	}
+	if err := e.storeUploads(ctx, t, spec); err != nil {
 		return err
 	}
 	if err := e.recordBranch(ctx, a, t.ID, spec); err != nil || t.Done {

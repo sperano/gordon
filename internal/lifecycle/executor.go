@@ -95,6 +95,10 @@ type Executor struct {
 	// Proposals reads and links the agent subtasks a create-task creates
 	// (nil: such a create-task fails).
 	Proposals Proposals
+	// Uploads reads the files a create-task attaches and copies them into
+	// the task's attachments (nil: a create-task with attachments fails
+	// once its task is set up).
+	Uploads Uploads
 }
 
 // Starts queues Gordon's own start commands in the inbox

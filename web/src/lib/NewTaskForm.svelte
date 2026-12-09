@@ -31,6 +31,8 @@
 		type StoredTask
 	} from './newtaskoutcome';
 	import { taskSearch } from './relations';
+	import { formatBytes } from '../run/lib/format';
+	import { uploadProblem, type UploadReceipt } from './uploads';
 
 	interface Props {
 		options: NewTaskProject[];
@@ -39,6 +41,8 @@
 		/** What the quick-add line said that the form could not take. */
 		notCarried?: string[];
 		create: (draft: Draft, key: string, send: boolean) => Promise<CreateReceipt>;
+		/** Stores a file to attach; without it the form takes no attachment. */
+		upload?: (file: File) => Promise<UploadReceipt>;
 		/** Every project's recent tasks, read once for the relation pickers. */
 		loadTasks: () => Promise<RelationTask[]>;
 		loadTask: (id: string) => Promise<RelationTask | null>;
@@ -49,11 +53,17 @@
 		outcome?: (project: string, key: string) => Promise<Outcome>;
 	}
 
-	let { options, initial, notCarried = [], create, loadTasks, loadTask, newKey, oncreated, outcome }: Props = $props();
+	let { options, initial, notCarried = [], create, upload, loadTasks, loadTask, newKey, oncreated, outcome }: Props = $props();
 
 	const uid = $props.id();
 	// The form owns its draft from here: a later initial is another form's.
-	let draft = $state<Draft>(untrack(() => ({ ...initial, relations: [...initial.relations] })));
+	let draft = $state<Draft>(
+		untrack(() => ({ ...initial, relations: [...initial.relations], attachments: [...initial.attachments] }))
+	);
+	/** The files being uploaded, and why the last ones added could not be. */
+	let uploading = $state<{ id: number; name: string }[]>([]);
+	let uploadErrors = $state<string[]>([]);
+	let nextUpload = 0;
 	let error = $state<string | undefined>();
 	/** The task stored last, what became of it, and its draft (to edit again when it was not created). */
 	let notice = $state<(StoredTask & { draft: Draft; key: string }) | undefined>();
@@ -99,6 +109,61 @@
 		draft.relations = draft.relations.filter((r) => r.task !== task);
 	}
 
+	/** Uploads each file the task can still take; each stored one joins the draft. */
+	function attach(files: Iterable<File>) {
+		const store = upload;
+		if (!store) {
+			return;
+		}
+		uploadErrors = [];
+		for (const file of files) {
+			const problem = uploadProblem(file, draft.attachments.length + uploading.length);
+			if (problem !== '') {
+				uploadErrors = [...uploadErrors, problem];
+				continue;
+			}
+			const id = nextUpload++;
+			uploading = [...uploading, { id, name: file.name }];
+			store(file)
+				.then((receipt) => {
+					draft.attachments = [...draft.attachments, receipt];
+				})
+				.catch((e) => {
+					uploadErrors = [...uploadErrors, `Could not attach ${file.name}: ${failure(e)}`];
+				})
+				.finally(() => {
+					uploading = uploading.filter((u) => u.id !== id);
+				});
+		}
+	}
+
+	function detach(id: string) {
+		draft.attachments = draft.attachments.filter((a) => a.id !== id);
+	}
+
+	/** A pasted file (a screenshot) is attached, not pasted as text. */
+	function paste(e: ClipboardEvent) {
+		const files = [...(e.clipboardData?.files ?? [])];
+		if (upload && files.length > 0) {
+			e.preventDefault();
+			attach(files);
+		}
+	}
+
+	function dragover(e: DragEvent) {
+		if (upload && e.dataTransfer?.types.includes('Files')) {
+			e.preventDefault();
+		}
+	}
+
+	function drop(e: DragEvent) {
+		const files = [...(e.dataTransfer?.files ?? [])];
+		if (upload && files.length > 0) {
+			e.preventDefault();
+			attach(files);
+		}
+	}
+
 	/** Stores the task: for later, or with its first message (send). A
 	 * retry after a failure sends the same key, so the task is created
 	 * once; in another project only once the owner confirmed (confirmed),
@@ -108,6 +173,11 @@
 			return;
 		}
 		confirming = undefined;
+		if (uploading.length > 0) {
+			error = 'Wait for the attachments to finish uploading.';
+			notice = undefined;
+			return;
+		}
 		const problem = draftProblem(draft, options);
 		if (problem !== '') {
 			error = problem;
@@ -165,7 +235,7 @@
 	/** The task was not created: its draft comes back, saved next under a new key. */
 	function editAgain() {
 		if (notice) {
-			draft = { ...notice.draft, relations: [...notice.draft.relations] };
+			draft = { ...notice.draft, relations: [...notice.draft.relations], attachments: [...notice.draft.attachments] };
 			notice = undefined;
 			title.focus();
 		}
@@ -188,6 +258,8 @@
 	class="new-task"
 	aria-label="New task"
 	onkeydown={keydown}
+	ondragover={dragover}
+	ondrop={drop}
 	onsubmit={(e) => {
 		e.preventDefault();
 		void submit(false);
@@ -255,12 +327,49 @@
 	</div>
 	<div class="field">
 		<label for={`${uid}-description`}>Description</label>
-		<textarea id={`${uid}-description`} rows="8" bind:value={draft.description} aria-describedby={`${uid}-description-hint`}
+		<textarea
+			id={`${uid}-description`}
+			rows="8"
+			bind:value={draft.description}
+			aria-describedby={`${uid}-description-hint`}
+			onpaste={paste}
 		></textarea>
 		<p class="muted" id={`${uid}-description-hint`}>
-			Markdown, saved as written: no token is read here. Screenshots cannot be attached yet.
+			Markdown, saved as written: no token is read here.{upload ? ' Paste or drop screenshots to attach them.' : ''}
 		</p>
 	</div>
+	{#if upload}
+		<fieldset class="attachments">
+			<legend>Attachments</legend>
+			{#if draft.attachments.length > 0 || uploading.length > 0}
+				<ul>
+					{#each draft.attachments as a (a.id)}
+						<li>
+							{a.fileName} <span class="muted">{formatBytes(a.size)}</span>
+							<button type="button" aria-label={`Remove ${a.fileName}`} onclick={() => detach(a.id)}>×</button>
+						</li>
+					{/each}
+					{#each uploading as u (u.id)}
+						<li>{u.name} <span class="muted">uploading…</span></li>
+					{/each}
+				</ul>
+			{/if}
+			<label class="option">
+				Attach files
+				<input
+					type="file"
+					multiple
+					onchange={(e) => {
+						attach([...(e.currentTarget.files ?? [])]);
+						e.currentTarget.value = '';
+					}}
+				/>
+			</label>
+			{#each uploadErrors as problem (problem)}
+				<p class="error" role="alert">{problem}</p>
+			{/each}
+		</fieldset>
+	{/if}
 	<fieldset class="relations">
 		<legend>Relations</legend>
 		{#each RELATION_KINDS as kind (kind)}
@@ -305,8 +414,8 @@
 	{/if}
 	<div class="actions">
 		<p class="muted">{sendHint} <kbd>Ctrl</kbd>+<kbd>Enter</kbd> asks now.</p>
-		<button type="submit" disabled={busy}>Save for later</button>
-		<button type="button" class="primary" disabled={busy} onclick={() => submit(true)}>Ask now</button>
+		<button type="submit" disabled={busy || uploading.length > 0}>Save for later</button>
+		<button type="button" class="primary" disabled={busy || uploading.length > 0} onclick={() => submit(true)}>Ask now</button>
 	</div>
 </form>
 
@@ -357,6 +466,15 @@
 		display: flex;
 		flex-direction: column;
 		gap: var(--space-2);
+	}
+	.attachments {
+		display: flex;
+		flex-direction: column;
+		gap: var(--space-1);
+	}
+	.attachments ul {
+		margin: 0;
+		padding-left: var(--space-4);
 	}
 	.flags {
 		display: flex;

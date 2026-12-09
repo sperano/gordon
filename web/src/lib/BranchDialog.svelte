@@ -78,6 +78,7 @@
 			{options}
 			initial={branchDraft(options, task, entry)}
 			create={api.create}
+			upload={api.upload}
 			loadTasks={api.tasks}
 			loadTask={api.task}
 			{newKey}
