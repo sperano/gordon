@@ -1,8 +1,9 @@
 # API tokens (nextgen Gordon M6.3): what native clients authenticate with
 # on the web mode's token listener (GORDON_API_LISTEN_ADDR). A token acts as
-# the owner on this whole API but for the fields marked @forwardAuthOnly:
-# managing tokens is the forward-authenticated browser's alone, so a leaked
-# token cannot mint its successors or revoke the owner's others.
+# the owner on this whole API but for the fields marked @forwardAuthOnly,
+# the forward-authenticated browser's alone: managing tokens, so a leaked
+# token cannot mint its successors or revoke the owner's others, and
+# cancelling a build (builds.graphqls).
 
 "Refused to a caller authenticated by an API token: only the forward-auth listener (the web app) may call it."
 directive @forwardAuthOnly on FIELD_DEFINITION

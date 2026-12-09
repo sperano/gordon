@@ -28,6 +28,9 @@ type Resolver struct {
 	// TokensEnabled is whether the deployment serves the token listener:
 	// without it, mintApiToken is refused (ErrTokensOff).
 	TokensEnabled bool
+	// Fonderie relays fonderie's build queues (builds, cancelBuild); nil
+	// while the deployment configures none (status OFF).
+	Fonderie Fonderie
 	// Usage reads an account's usage from its provider; nil answers
 	// every account's usage null.
 	Usage UsageReader
