@@ -118,6 +118,13 @@ func TestBuildsSaysDownKeepingTheLastSnapshot(t *testing.T) {
 		"snapshot":{"generatedAt":"2026-12-09T09:00:00Z","builders":null,"queues":[]}}}`)
 }
 
+func TestBuildsKeepsAnEmptyBuildersList(t *testing.T) {
+	snap := &fonderie.Snapshot{GeneratedAt: snapAt, Builders: []fonderie.Builder{}, Queues: []fonderie.Queue{}}
+	f := &fakeFonderie{state: fonderie.State{Status: fonderie.Up, Snapshot: snap}}
+	a := runCaller(t, buildsResolver(f), browser, `{ builds { snapshot { builders { platform } } } }`)
+	wantData(t, a, `{"builds":{"snapshot":{"builders":[]}}}`)
+}
+
 func TestBuildsConnecting(t *testing.T) {
 	f := &fakeFonderie{state: fonderie.State{Status: fonderie.Connecting}}
 	a := runCaller(t, buildsResolver(f), browser, `{ builds { status downSince snapshot { generatedAt } } }`)
@@ -229,6 +236,16 @@ func TestCancelBuildRefusals(t *testing.T) {
 				t.Errorf("fonderie called: %q", tc.f.cancels)
 			}
 		})
+	}
+}
+
+func TestCancelBuildTakesAnIDOfTheMaximumLength(t *testing.T) {
+	id := strings.Repeat("a", graph.MaxBuildIDBytes)
+	f := &fakeFonderie{cancel: fonderie.CancelResult{Outcome: fonderie.NotFound, Message: "build not found"}}
+	a := runCaller(t, buildsResolver(f), browser, `mutation { cancelBuild(id: "`+id+`") { outcome } }`)
+	wantData(t, a, `{"cancelBuild":{"outcome":"NOT_FOUND"}}`)
+	if len(f.cancels) != 1 || f.cancels[0] != id+" as eric" {
+		t.Errorf("cancels %q, want the %d-byte id as eric", f.cancels, graph.MaxBuildIDBytes)
 	}
 }
 

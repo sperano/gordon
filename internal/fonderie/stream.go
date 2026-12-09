@@ -29,6 +29,7 @@ const (
 var (
 	errStreamEnded = errors.New("fonderie: the event stream ended")
 	errStreamIdle  = errors.New("fonderie: the event stream went silent")
+	errEventLarge  = errors.New("fonderie: an event's data is over the size cap")
 )
 
 // Stream delivers every snapshot fonderie's event stream sends, reconnecting
@@ -121,7 +122,7 @@ func (c *Client) exchange(ctx context.Context, req *http.Request, heard func(), 
 		return false, newError(resp.StatusCode, body)
 	}
 	heard()
-	return readEvents(ctx, resp.Body, heard, out)
+	return readEvents(ctx, resp.Body, maxBody, heard, out)
 }
 
 func (c *Client) idleTimeout() time.Duration {
@@ -159,19 +160,29 @@ func (it *idleTimer) stop()       { it.t.Stop() }
 func (it *idleTimer) fired() bool { return it.expired.Load() }
 
 // readEvents parses server-sent events from r and sends each snapshot event
-// on out, calling heard after every line. It returns whether it sent one,
-// and why it stopped.
-func readEvents(ctx context.Context, r io.Reader, heard func(), out chan<- Snapshot) (bool, error) {
+// on out, calling heard after every line. One line, and the data lines of
+// one event together, are capped at limit bytes: past it the stream ends
+// with an error, so a fonderie that never ends an event cannot grow it
+// without bound. It returns whether it sent one, and why it stopped.
+func readEvents(ctx context.Context, r io.Reader, limit int, heard func(), out chan<- Snapshot) (bool, error) {
 	sc := bufio.NewScanner(r)
-	sc.Buffer(nil, maxBody)
+	sc.Buffer(nil, limit)
 	var event string
 	var data [][]byte
+	size := 0
 	delivered := false
 	for sc.Scan() {
 		heard()
 		line := sc.Bytes()
 		if len(line) > 0 {
+			n := len(data)
 			event, data = parseField(line, event, data)
+			if len(data) > n {
+				size += len(data[n]) + min(n, 1) // the newline joining it
+			}
+			if size > limit {
+				return delivered, errEventLarge
+			}
 			continue
 		}
 		if event == snapshotEvent && len(data) > 0 {
@@ -186,7 +197,7 @@ func readEvents(ctx context.Context, r io.Reader, heard func(), out chan<- Snaps
 				return delivered, ctx.Err()
 			}
 		}
-		event, data = "", nil
+		event, data, size = "", nil, 0
 	}
 	if err := sc.Err(); err != nil {
 		return delivered, fmt.Errorf("fonderie: reading the event stream: %w", err)

@@ -306,7 +306,7 @@ func TestReadEvents(t *testing.T) {
 		snapshotFrame(snapB)
 	out := make(chan Snapshot, 2)
 	lines := 0
-	delivered, err := readEvents(t.Context(), strings.NewReader(input), func() { lines++ }, out)
+	delivered, err := readEvents(t.Context(), strings.NewReader(input), maxBody, func() { lines++ }, out)
 	close(out)
 	if !delivered || !errors.Is(err, errStreamEnded) {
 		t.Errorf("readEvents = %v, %v; want delivered and errStreamEnded", delivered, err)
@@ -320,5 +320,22 @@ func TestReadEvents(t *testing.T) {
 	}
 	if wantLines := strings.Count(input, "\n"); lines != wantLines {
 		t.Errorf("heard %d lines, want %d", lines, wantLines)
+	}
+}
+
+func TestReadEventsCapsAnEventsData(t *testing.T) {
+	t.Parallel()
+	const limit = 16
+	atLimit := "data: aaaaaaa\ndata: bbbbbbbb\n\n" // 7 + newline + 8 bytes
+	input := atLimit + atLimit +                   // the count restarts at each event
+		"data: aaaaaaa\ndata: bbbbbbbbb\n" // 17 bytes, no line over the limit
+	out := make(chan Snapshot)
+	lines := 0
+	delivered, err := readEvents(t.Context(), strings.NewReader(input), limit, func() { lines++ }, out)
+	if delivered || !errors.Is(err, errEventLarge) {
+		t.Errorf("readEvents = %v, %v; want nothing delivered and errEventLarge", delivered, err)
+	}
+	if wantLines := strings.Count(input, "\n"); lines != wantLines {
+		t.Errorf("stopped after %d lines, want %d: at the last one", lines, wantLines)
 	}
 }

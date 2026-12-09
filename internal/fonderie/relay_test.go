@@ -122,9 +122,17 @@ func TestRelayWatchGetsTheLatestNotABacklog(t *testing.T) {
 	r.record(Snapshot{GeneratedAt: timeA, Queues: []Queue{}})
 	r.fail(errDial)
 	r.record(Snapshot{GeneratedAt: timeB, Queues: []Queue{}})
+	// The watcher may have woken at the first change and hold one state
+	// already read (Up at timeA or Down); the one after is the latest.
 	st := next(t, states)
 	if st.Status != Up || !st.Snapshot.GeneratedAt.Equal(timeB) {
-		t.Errorf("state %+v, want the latest: Up at %s", st, timeB)
+		if st.Status == Connecting {
+			t.Fatalf("state %+v, want one read after a change", st)
+		}
+		st = next(t, states)
+	}
+	if st.Status != Up || !st.Snapshot.GeneratedAt.Equal(timeB) {
+		t.Errorf("state %+v, want the latest by the second: Up at %s", st, timeB)
 	}
 }
 

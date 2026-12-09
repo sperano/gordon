@@ -14,10 +14,12 @@ type Status int
 const (
 	// Connecting: no snapshot and no failure yet (the mode just started).
 	Connecting Status = iota
-	// Up: the latest snapshot came from a connection still open.
+	// Up: the latest snapshot came from the stream's open connection, or
+	// from State's one-shot queues read while still Connecting.
 	Up
-	// Down: the stream's last connection failed or ended and none has
-	// delivered a snapshot since. The snapshot held, if any, is stale.
+	// Down: the stream's last connection failed or ended, or State's
+	// queues read failed, and no snapshot has come since. The snapshot
+	// held, if any, is stale.
 	Down
 )
 

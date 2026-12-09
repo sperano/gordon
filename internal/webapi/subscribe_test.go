@@ -265,3 +265,45 @@ func TestCancelBuildBadIDIsTheCallersMistake(t *testing.T) {
 		t.Fatalf("answer %q, log %q; want the refusal shown, nothing logged", got, log.String())
 	}
 }
+
+func TestStillHoldsLogsEachFailure(t *testing.T) {
+	errStore := errors.New("store down")
+	ended, end := context.WithCancel(t.Context())
+	end()
+	tests := []struct {
+		name    string
+		parent  context.Context
+		timeout time.Duration
+		check   tokenCheck
+		wantErr error
+		wantLog string
+	}{
+		{"holds", t.Context(), streamReadTimeout,
+			func(context.Context) (string, error) { return "", nil }, nil, ""},
+		{"revoked", t.Context(), streamReadTimeout,
+			func(context.Context) (string, error) { return "revoked", nil }, errTokenEnded,
+			`level=INFO msg="GraphQL stream ended: its API token no longer holds"`},
+		{"store failure", t.Context(), streamReadTimeout,
+			func(context.Context) (string, error) { return "", errStore }, errStore,
+			`level=WARN msg="GraphQL stream token check failed" error="store down"`},
+		{"check timed out", t.Context(), 0,
+			func(ctx context.Context) (string, error) { return "", ctx.Err() }, context.DeadlineExceeded,
+			`level=WARN msg="GraphQL stream token check failed" error="context deadline exceeded"`},
+		{"stream ended", ended, streamReadTimeout,
+			func(ctx context.Context) (string, error) { return "", ctx.Err() }, context.Canceled, ""},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			var log bytes.Buffer
+			a := fonderieAPI(nil, &log)
+			err := a.stillHolds(withTokenCheck(tt.parent, tt.check), tt.timeout)
+			if !errors.Is(err, tt.wantErr) || (tt.wantErr == nil && err != nil) {
+				t.Errorf("stillHolds = %v, want %v", err, tt.wantErr)
+			}
+			got := log.String()
+			if tt.wantLog == "" && got != "" || !strings.Contains(got, tt.wantLog) || strings.Count(got, "\n") > 1 {
+				t.Errorf("log %q, want one line with %q", got, tt.wantLog)
+			}
+		})
+	}
+}

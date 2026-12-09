@@ -59,20 +59,21 @@ func (a *API) guardStream(ctx context.Context, cancel context.CancelFunc) {
 			return
 		case <-t.C():
 		}
-		if err := a.stillHolds(ctx); err != nil {
+		if err := a.stillHolds(ctx, streamReadTimeout); err != nil {
 			return
 		}
 	}
 }
 
-// stillHolds checks the stream's token again, within streamReadTimeout;
-// a failure is logged.
-func (a *API) stillHolds(ctx context.Context) error {
-	ctx, cancel := context.WithTimeout(ctx, streamReadTimeout)
+// stillHolds checks the stream's token again, within timeout; a failure is
+// logged, a check timing out included, but not one cut short by the
+// stream ending (client gone or shutdown).
+func (a *API) stillHolds(parent context.Context, timeout time.Duration) error {
+	ctx, cancel := context.WithTimeout(parent, timeout)
 	defer cancel()
 	err := stillAuthorized(ctx)
 	switch {
-	case err == nil, ctx.Err() != nil:
+	case err == nil, parent.Err() != nil:
 	case errors.Is(err, errTokenEnded):
 		a.cfg.Log.Info("GraphQL stream ended: its API token no longer holds")
 	default:
