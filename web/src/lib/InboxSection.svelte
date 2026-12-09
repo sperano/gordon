@@ -1,4 +1,5 @@
 <script lang="ts">
+	import { formatTime } from '../run/lib/format';
 	import { age, modeLabel, taskHref, type InboxTask } from './inbox';
 
 	interface Props {
@@ -34,7 +35,7 @@
 						{#if task.effort}<span class="chip">effort {task.effort}</span>{/if}
 						{#if task.local}<span class="chip warning">local</span>{/if}
 						{#if task.manualSteps}<span class="chip attention">manual steps</span>{/if}
-						<time datetime={task.updatedAt} title={task.updatedAt}>{age(task.updatedAt, now)}</time>
+						<time datetime={task.updatedAt} title={formatTime(task.updatedAt)}>{age(task.updatedAt, now)}</time>
 					</span>
 				</li>
 			{/each}

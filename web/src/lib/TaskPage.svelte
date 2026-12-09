@@ -29,7 +29,7 @@
 		type Progress,
 		type RowCommandSpec
 	} from './commands';
-	import { APP_TITLE } from './inbox';
+	import { APP_TITLE, CLOCK_MS } from './inbox';
 	import type { NewTaskApi, RelationTask } from './newtask';
 	import type { ShownChange } from './RelationChanges.svelte';
 	import {
@@ -76,6 +76,10 @@
 		relationPollMs?: number;
 		/** How often it asks what became of a command the transcript holds nothing of yet. */
 		outcomePollMs?: number;
+		/** The clock the entries' ages are read from. */
+		now?: () => number;
+		/** How often the ages are read again. */
+		clockMs?: number;
 	}
 
 	let {
@@ -90,7 +94,9 @@
 		relations,
 		tasks,
 		relationPollMs = RELATION_POLL_MS,
-		outcomePollMs = STORED_OUTCOME_POLL_MS
+		outcomePollMs = STORED_OUTCOME_POLL_MS,
+		now = Date.now,
+		clockMs = CLOCK_MS
 	}: Props = $props();
 
 	/** The outbox slot of the reply box's messages; a command's is its name. */
@@ -101,6 +107,8 @@
 	const outbox = new Outbox(newKey);
 
 	let page = $state<ThreadState | undefined>();
+	// svelte-ignore state_referenced_locally
+	let clock = $state(now());
 	let missing = $state(false);
 	let error = $state<string | undefined>();
 	let streamStatus = $state<StreamStatus>('connecting');
@@ -334,6 +342,11 @@
 		};
 	});
 
+	onMount(() => {
+		const tick = setInterval(() => (clock = now()), clockMs);
+		return () => clearInterval(tick);
+	});
+
 	$effect(() => {
 		document.title = page ? `${page.task.title} · ${APP_TITLE}` : APP_TITLE;
 	});
@@ -387,6 +400,7 @@
 						{#if item.kind === 'entry'}
 							<ThreadEntry
 								entry={item.entry}
+								now={clock}
 								progress={progress.get(item.entry.id)}
 								onretract={commands ? (m) => commands && retract(commands, m) : undefined}
 								branches={branches.get(item.entry.id)}
@@ -450,7 +464,7 @@
 				onclose={() => (branching = undefined)}
 			/>
 		{/if}
-		<TaskSidebar id={page.task.id} attachments={page.side.attachments} runs={page.side.runs} subtasks={page.side.relations.subtasks} siblings={page.side.siblings} />
+		<TaskSidebar id={page.task.id} attachments={page.side.attachments} runs={page.side.runs} now={clock} subtasks={page.side.relations.subtasks} siblings={page.side.siblings} />
 	</div>
 {:else if error}
 	<p class="error" role="alert">Could not read the task: {error}</p>

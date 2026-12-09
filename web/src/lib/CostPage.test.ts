@@ -81,21 +81,25 @@ function notes(table: HTMLElement): string[][] {
 	return [...table.querySelectorAll('tbody tr')].map((r) => [...r.querySelectorAll('.notes li')].map((li) => li.textContent ?? ''));
 }
 
+/** Three hours after the fixture's runs were created. */
+const NOW = Date.parse('2026-12-06T15:00:00Z');
+const DAY_MS = 24 * 60 * 60 * 1000;
+
 afterEach(() => {
 	vi.useRealTimers();
 	document.title = '';
 });
 
 it('shows the total, each run with its notes, the attempts of a run with several, and the tabs', async () => {
-	render(CostPage, { id: '1', load: loader(data()) });
+	render(CostPage, { now: () => NOW, id: '1', load: loader(data()) });
 	await settle();
 	expect(screen.getByRole('link', { name: 'Cost' }).getAttribute('aria-current')).toBe('page');
 	expect(screen.getByText(/for 2 runs/).textContent?.replace(/\s+/g, ' ')).toBe('at least $0.41 for 2 runs');
 	const table = screen.getByRole('table');
 	expect([...table.querySelectorAll('tr')].map((r) => cells(r as HTMLElement))).toEqual([
 		['Run', 'Cost', 'Input', 'Output', 'Cache read', 'Cache write', 'Reasoning'],
-		['vik-1001-impl (claude-code) 2026-12-06 12:00:00 UTC', '$0.42', '18', '202', '0', '0', '0'],
-		['vik-1001-fu (codex) 2026-12-06 12:00:00 UTC', 'unknown', '4,096', '0', '0', '0', '0'],
+		['vik-1001-impl (claude-code) 3h ago', '$0.42', '18', '202', '0', '0', '0'],
+		['vik-1001-fu (codex) 3h ago', 'unknown', '4,096', '0', '0', '0', '0'],
 		['attempt b1', 'unknown', '4,096', '0', '0', '0', '0'],
 		['attempt b2', 'unknown', '0', '0', '0', '0', '0'],
 		['Total', 'at least $0.41', '4,114', '202', '0', '0', '0']
@@ -109,20 +113,20 @@ it.each([
 	[3, '3 older runs are left out: the total is a lower bound.'],
 	[1, '1 older run is left out: the total is a lower bound.']
 ])('says when %i older runs are left out', async (omittedRuns, text) => {
-	render(CostPage, { id: '1', load: loader(data({ omittedRuns })) });
+	render(CostPage, { now: () => NOW, id: '1', load: loader(data({ omittedRuns })) });
 	await settle();
 	expect(screen.getByRole('note').textContent?.trim()).toBe(text);
 });
 
 it('counts a single run in the singular', async () => {
-	render(CostPage, { id: '1', load: loader(data({ runs: [run({})], status: 'COMPLETE' })) });
+	render(CostPage, { now: () => NOW, id: '1', load: loader(data({ runs: [run({})], status: 'COMPLETE' })) });
 	await settle();
 	expect(screen.getByText(/for 1 run/).textContent?.replace(/\s+/g, ' ')).toBe('$0.42 for 1 run');
 	expect(screen.getAllByRole('row')).toHaveLength(3);
 });
 
 it('says when no run is stored, and when there is no task', async () => {
-	render(CostPage, { id: '1', load: loader(data({ runs: [], status: 'UNKNOWN', costUSD: null })) });
+	render(CostPage, { now: () => NOW, id: '1', load: loader(data({ runs: [], status: 'UNKNOWN', costUSD: null })) });
 	await settle();
 	expect(screen.getByText('No run output is stored for this task.')).toBeTruthy();
 	expect(screen.getByText(/for 0 runs/).textContent?.replace(/\s+/g, ' ')).toBe('unknown for 0 runs');
@@ -130,7 +134,7 @@ it('says when no run is stored, and when there is no task', async () => {
 });
 
 it('says no task has the id', async () => {
-	render(CostPage, { id: '9', load: loader(null) });
+	render(CostPage, { now: () => NOW, id: '9', load: loader(null) });
 	await settle();
 	expect(screen.getByText('No task has this id.')).toBeTruthy();
 });
@@ -138,7 +142,7 @@ it('says no task has the id', async () => {
 it('reads again every interval and keeps the last answer under an error', async () => {
 	vi.useFakeTimers();
 	const load = loader(data(), new Error('database unavailable'));
-	render(CostPage, { id: '1', load, refreshMs: 1000 });
+	render(CostPage, { now: () => NOW, id: '1', load, refreshMs: 1000 });
 	await vi.advanceTimersByTimeAsync(0);
 	await vi.advanceTimersByTimeAsync(1000);
 	expect(load).toHaveBeenCalledTimes(2);
@@ -147,15 +151,28 @@ it('reads again every interval and keeps the last answer under an error', async 
 });
 
 it('leaves the runner out of a run that names none', async () => {
-	render(CostPage, { id: '1', load: loader(data({ runs: [run({ runner: null })], status: 'COMPLETE' })) });
+	render(CostPage, { now: () => NOW, id: '1', load: loader(data({ runs: [run({ runner: null })], status: 'COMPLETE' })) });
 	await settle();
-	expect(cells(screen.getAllByRole('row')[1])[0]).toBe('vik-1001-impl 2026-12-06 12:00:00 UTC');
+	expect(cells(screen.getAllByRole('row')[1])[0]).toBe('vik-1001-impl 3h ago');
 });
 
 it('shows only the error when the first read fails', async () => {
-	render(CostPage, { id: '1', load: loader(new Error('database unavailable')) });
+	render(CostPage, { now: () => NOW, id: '1', load: loader(new Error('database unavailable')) });
 	await settle();
 	expect(screen.getByRole('alert').textContent).toBe('Could not read the cost: database unavailable');
 	expect(screen.queryByText('Reading the cost…')).toBeNull();
 	expect(screen.queryByRole('table')).toBeNull();
+});
+
+it("counts each run's age to the clock of the latest read, and shows its exact time on hover", async () => {
+	vi.useFakeTimers();
+	const clock = [NOW, NOW + DAY_MS];
+	const one = () => data({ runs: [run({})], status: 'COMPLETE' });
+	render(CostPage, { now: () => clock.shift()!, id: '1', load: loader(one(), one()), refreshMs: 1000 });
+	await vi.advanceTimersByTimeAsync(0);
+	const time = () => screen.getByRole('table').querySelector('tbody time')!;
+	expect(time().textContent).toBe('3h ago');
+	expect(time().getAttribute('title')).toBe('Dec 6, 2026, 12:00 UTC');
+	await vi.advanceTimersByTimeAsync(1000);
+	expect(time().textContent).toBe('1d ago');
 });

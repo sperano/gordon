@@ -10,7 +10,12 @@ describe('formats', () => {
     expect(formatBytes(512)).toBe('512 B');
     expect(formatBytes(8192)).toBe('8 KiB');
     expect(formatBytes(1536 * 1024)).toBe('1.5 MiB');
-    expect(formatTime('2026-10-25T09:00:02Z')).toBe('2026-10-25 09:00:02 UTC');
+  });
+
+  it('shows a time to the minute in the reader\'s time zone (UTC under test), and an unparsable one as given', () => {
+    expect(formatTime('2026-12-08T08:03:28.529889Z')).toBe('Dec 8, 2026, 08:03 UTC');
+    expect(formatTime('2026-12-08T20:03:00-05:00')).toBe('Dec 9, 2026, 01:03 UTC');
+    expect(formatTime('later')).toBe('later');
   });
 
   it('rounds before choosing the unit', () => {

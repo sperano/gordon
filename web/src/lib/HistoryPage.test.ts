@@ -60,10 +60,10 @@ it('draws the timeline and lists every event and run by time, with the tabs', as
 	]);
 	expect(screen.getByRole('heading', { level: 2 }).textContent).toContain('Add retry');
 	expect(rows()).toEqual([
-		'2026-12-06 12:00:00 UTC People eric wrote',
-		'2026-12-06 12:01:00 UTC (first stored) Agents run vik-1001-impl · phase unknown · ended, end time not recorded',
-		'2026-12-06 12:02:00 UTC Agents run vik-1001-impl (claude-code) · succeeded · 5 min 30 s',
-		'2026-12-06 12:08:00 UTC GitHub octo pull request opened sperano/gordon#7'
+		'Dec 6, 2026, 12:00 UTC People eric wrote',
+		'Dec 6, 2026, 12:01 UTC (first stored) Agents run vik-1001-impl · phase unknown · ended, end time not recorded',
+		'Dec 6, 2026, 12:02 UTC Agents run vik-1001-impl (claude-code) · succeeded · 5 min 30 s',
+		'Dec 6, 2026, 12:08 UTC GitHub octo pull request opened sperano/gordon#7'
 	]);
 	const svg = screen.getByRole('img', { name: "Timeline of the task's history" });
 	expect(svg.querySelectorAll('circle.dot')).toHaveLength(2);
@@ -78,9 +78,9 @@ it('reaches now with a running run', async () => {
 	const running = JSON.stringify({ key: { cluster: 'c', namespace: 'n', taskUID: 'aa' }, taskName: 'x', phase: 'running', started: '2026-12-06T12:00:00Z' });
 	render(HistoryPage, { id: '1', load: loader(thread({ entries: [], runStreams: [stream('aa', { run: running })] })), now: () => NOW });
 	await settle();
-	expect(rows()).toEqual(['2026-12-06 12:00:00 UTC Agents run vik-1001-impl (claude-code) · running · still running']);
+	expect(rows()).toEqual(['Dec 6, 2026, 12:00 UTC Agents run vik-1001-impl (claude-code) · running · still running']);
 	const svg = screen.getByRole('img');
-	expect([...svg.querySelectorAll('text.axis')].map((t) => t.textContent)).toEqual(['2026-12-06 12:00:00 UTC', '2026-12-06 13:00:00 UTC']);
+	expect([...svg.querySelectorAll('text.axis')].map((t) => t.textContent)).toEqual(['Dec 6, 2026, 12:00 UTC', 'Dec 6, 2026, 13:00 UTC']);
 	expect(svg.querySelector('rect.bar.running')).not.toBeNull();
 });
 
@@ -133,7 +133,7 @@ it('draws a failed run in the failure tone, and dashes a run whose start is not 
 		'bar failure',
 		'bar success dashed'
 	]);
-	expect(rows()[1]).toBe('2026-12-06 12:10:00 UTC (created) Agents run vik-1001-impl (claude-code) · succeeded · start not recorded');
+	expect(rows()[1]).toBe('Dec 6, 2026, 12:10 UTC (created) Agents run vik-1001-impl (claude-code) · succeeded · start not recorded');
 });
 
 it("dashes a running run whose start is only the stream's first store", async () => {
@@ -143,5 +143,5 @@ it("dashes a running run whose start is only the stream's first store", async ()
 	expect([...svg.querySelectorAll('rect.bar')].map((r) => r.getAttribute('class')?.replace(/\s*svelte-\S+/g, ''))).toEqual([
 		'bar running dashed'
 	]);
-	expect(rows()).toEqual(['2026-12-06 12:01:00 UTC (first stored) Agents run vik-1001-impl (claude-code) · running · still running']);
+	expect(rows()).toEqual(['Dec 6, 2026, 12:01 UTC (first stored) Agents run vik-1001-impl (claude-code) · running · still running']);
 });

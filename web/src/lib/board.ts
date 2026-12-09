@@ -27,6 +27,12 @@ export const CLOSE_MUTATION = `mutation Close($id: ID!, $key: String!) {
 /** How often the page reads the board again while it is visible. */
 export const REFRESH_MS = 30_000;
 
+/** How often the page reads the board while a change it made (a drop,
+ * a new task) has not shown yet: the worker applies it after it is stored. */
+export const FOLLOW_MS = 2_000;
+/** How many such reads before the page leaves the change to its periodic read. */
+export const FOLLOW_READS = 30;
+
 export interface BoardColumn {
 	status: TaskStatus;
 	/** Every task of the status; tasks holds the most recent of them. */
@@ -120,4 +126,19 @@ export function boardHref(project: string | null): string {
 export function commandMessage(command: BoardCommand, task: Pick<TaskSummary, 'title'>, duplicate: boolean): string {
 	const verb = command === 'start' ? 'Start' : 'Close';
 	return duplicate ? `${verb} of “${task.title}” was already sent.` : `${verb} of “${task.title}” sent.`;
+}
+
+/** Every task of the board: the sum of its columns' totals. */
+export function taskCount(b: Board): number {
+	return b.columns.reduce((n, c) => n + c.total, 0);
+}
+
+/** The status of task id on the board; undefined when no column holds it. */
+export function statusOf(b: Board, id: string): TaskStatus | undefined {
+	return b.columns.find((c) => c.tasks.some((t) => t.id === id))?.status;
+}
+
+/** Whether a task created in project shows on the board of boardProject (every project's for null). */
+export function boardShows(boardProject: string | null, project: string): boolean {
+	return boardProject === null || boardProject === project;
 }

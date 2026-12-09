@@ -62,6 +62,7 @@ describe('InboxPage', () => {
 		]);
 		expect(rows[0].querySelector('time')?.textContent).toBe('1h ago');
 		expect(rows[0].querySelector('time')?.getAttribute('datetime')).toBe('2026-12-06T11:00:00Z');
+		expect(rows[0].querySelector('time')?.getAttribute('title')).toBe('Dec 6, 2026, 11:00 UTC');
 		expect(rows[1].querySelector('time')?.textContent).toBe('2d ago');
 
 		const review = screen.getByRole('region', { name: 'In review' });

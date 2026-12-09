@@ -85,7 +85,7 @@ describe('App task creation', () => {
 		expect(screen.queryByRole('dialog')).toBeNull();
 	});
 
-	it('saves a line through the API: a parse, then typed fields only', async () => {
+	it('saves a line through the API: a parse, typed fields only, then the board read again', async () => {
 		const { bodies, fetchFn } = api();
 		mount('/board/wiki', fetchFn);
 		await settle();
@@ -105,7 +105,9 @@ describe('App task creation', () => {
 				title: 'Write it',
 				description: '',
 				fields: { mode: 'DO', local: false, manualSteps: false, send: true }
-			}
+			},
+			// The board reads again until the new task is on it.
+			{ project: 'wiki' }
 		]);
 		expect(screen.getByRole('status').textContent).toContain('“Write it” is on its way to wiki');
 	});

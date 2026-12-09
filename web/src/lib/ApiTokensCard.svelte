@@ -3,6 +3,7 @@
 	// here only (Gordon refuses these calls to a token). A revocation holds
 	// at once, so it asks first.
 	import { onMount } from 'svelte';
+	import { formatTime } from '../run/lib/format';
 	import { age } from './inbox';
 	import MintTokenForm from './MintTokenForm.svelte';
 	import { failure } from './newtask';
@@ -132,18 +133,18 @@
 							<span class="chip {STATE_CHIP[state]}">{state}</span>
 						</div>
 						<p class="muted">
-							Created <time datetime={t.createdAt} title={t.createdAt}>{age(t.createdAt, now())}</time>
+							Created <time datetime={t.createdAt} title={formatTime(t.createdAt)}>{age(t.createdAt, now())}</time>
 							· last used
 							{#if t.lastUsedAt}
-								<time datetime={t.lastUsedAt} title={t.lastUsedAt}>{age(t.lastUsedAt, now())}</time>
+								<time datetime={t.lastUsedAt} title={formatTime(t.lastUsedAt)}>{age(t.lastUsedAt, now())}</time>
 							{:else}
 								never
 							{/if}
 							{#if state === 'revoked' && t.revokedAt}
-								· revoked <time datetime={t.revokedAt} title={t.revokedAt}>{age(t.revokedAt, now())}</time>
+								· revoked <time datetime={t.revokedAt} title={formatTime(t.revokedAt)}>{age(t.revokedAt, now())}</time>
 							{:else}
 								· {state === 'expired' ? 'expired' : 'expires'}
-								<time datetime={t.expiresAt} title={t.expiresAt}>{dateOf(t.expiresAt)}</time>
+								<time datetime={t.expiresAt} title={formatTime(t.expiresAt)}>{dateOf(t.expiresAt)}</time>
 							{/if}
 						</p>
 						{#if state !== 'revoked'}
