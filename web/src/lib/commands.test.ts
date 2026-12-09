@@ -8,6 +8,8 @@ import {
 	DO_HINTS,
 	doHint,
 	MAX_MESSAGE_BYTES,
+	MOVES,
+	moveTargets,
 	notDoneText,
 	OUTCOME_QUERY,
 	outcomeFrom,
@@ -55,7 +57,7 @@ describe('commandsApi', () => {
 		expect(bodies).toEqual([{ query: RETRACT_MUTATION, variables: { id: '1', key: 'k2', message: '42' } }]);
 	});
 
-	it.each<RowCommand>(['rereview', 'mergeWhenGreen', 'closeTask', 'cancelTask'])('sends %s as its mutation', async (command) => {
+	it.each<RowCommand>(['rereview', 'mergeWhenGreen', 'closeTask', 'cancelTask', 'startTask'])('sends %s as its mutation', async (command) => {
 		const bodies: unknown[] = [];
 		const receipt = { task: '1', command, duplicate: true };
 		expect(await commandsApi(answering({ [command]: receipt }, bodies)).command(command, '1', 'k3')).toEqual(receipt);
@@ -88,6 +90,34 @@ describe('rowCommands', () => {
 
 	it('confirms only what is hard to undo', () => {
 		expect(ROW_COMMANDS.filter((c) => c.confirm).map((c) => c.command)).toEqual(['closeTask', 'cancelTask']);
+	});
+});
+
+describe('moveTargets', () => {
+	const targets = (status: TaskStatus, archived = false) => moveTargets(status, archived).map((m) => [m.to, m.command]);
+
+	it.each<TaskStatus>(['BACKLOG', 'QUEUED', 'WAITING_ON_YOU', 'REVIEW'])('moves a %s task to running or done', (status) => {
+		expect(targets(status)).toEqual([
+			['RUNNING', 'startTask'],
+			['DONE', 'closeTask']
+		]);
+	});
+
+	it('does not move a running task to running', () => {
+		expect(targets('RUNNING')).toEqual([['DONE', 'closeTask']]);
+	});
+
+	it('moves neither a closed task nor an archived one', () => {
+		expect(targets('DONE')).toEqual([]);
+		expect(targets('WONT_DO')).toEqual([]);
+		expect(targets('BACKLOG', true)).toEqual([]);
+	});
+
+	it("asks before each move, the close as the row's close does", () => {
+		expect(MOVES.map((m) => [m.label, m.confirm])).toEqual([
+			['Running: start', "Start this task's agent?"],
+			["Done: close as won't do", "Close this task as won't do? Its runs are cancelled."]
+		]);
 	});
 });
 

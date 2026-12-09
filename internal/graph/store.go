@@ -33,6 +33,9 @@ type Store interface {
 	// EntryTask is the Vikunja task whose transcript holds an entry;
 	// store.ErrNoEntry when there is none.
 	EntryTask(ctx context.Context, id int64) (int64, error)
+	// MissingUploads are the ids among ids with no stored upload (a new
+	// task's attachments), in ids' order.
+	MissingUploads(ctx context.Context, ids []int64) ([]int64, error)
 	// EntriesByKey are the transcript entries recorded under keys.
 	EntriesByKey(ctx context.Context, keys []string) ([]store.TranscriptRecord, error)
 	// CommandStatus is how far the command stored under a delivery key

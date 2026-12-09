@@ -3,6 +3,8 @@ package route_test
 import (
 	"encoding/json"
 	"reflect"
+	"slices"
+	"strings"
 	"testing"
 
 	"github.com/sperano/gordon/internal/action"
@@ -232,5 +234,23 @@ func TestCommandCreateTaskBranch(t *testing.T) {
 	spec = createSpec(t, router().DecideAuthenticated(createCmd(t, "sillage", nt), sillageDefaults(), replay.Ledger{}))
 	if spec.Branch != 0 {
 		t.Fatalf("spec %+v, want no branch", spec)
+	}
+}
+
+// TestCommandCreateTaskAttachments: the command's uploads are the
+// spec's, in order; a task without any carries none, and its action's
+// detail does not name them.
+func TestCommandCreateTaskAttachments(t *testing.T) {
+	nt := event.CommandNewTask{Title: "T", Attachments: []int64{12, 4}}
+	d := router().DecideAuthenticated(createCmd(t, "sillage", nt), sillageDefaults(), replay.Ledger{})
+	if spec := createSpec(t, d); !slices.Equal(spec.Attachments, []int64{12, 4}) {
+		t.Fatalf("spec %+v, want uploads 12 and 4", spec)
+	}
+	if !strings.Contains(d.Families[0].Actions[0].Detail, `"attachments":[12,4]`) {
+		t.Fatalf("detail %s does not name the uploads", d.Families[0].Actions[0].Detail)
+	}
+	d = router().DecideAuthenticated(createCmd(t, "sillage", plainTask()), sillageDefaults(), replay.Ledger{})
+	if spec := createSpec(t, d); spec.Attachments != nil || strings.Contains(d.Families[0].Actions[0].Detail, "attachments") {
+		t.Fatalf("spec %+v, detail %s; want no attachments", spec, d.Families[0].Actions[0].Detail)
 	}
 }

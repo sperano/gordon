@@ -209,6 +209,23 @@ describe('TaskPage command row', () => {
 		expect(commands.command).toHaveBeenCalledWith('closeTask', '1', 'k1');
 	});
 
+	it("moves the task from the select: a start once confirmed, none on a task that cannot move", async () => {
+		const { commands, status } = setup(thread({ task: { ...thread().task, status: 'BACKLOG' } }));
+		await settle();
+		await fireEvent.change(screen.getByRole('combobox', { name: 'Move to' }), { target: { value: 'RUNNING' } });
+		await fireEvent.click(within(screen.getByRole('group', { name: 'Confirm' })).getByRole('button', { name: 'Running: start' }));
+		await settle();
+		expect(commands.command).toHaveBeenCalledWith('startTask', '1', 'k1');
+		await status('WONT_DO');
+		expect(screen.queryByRole('combobox', { name: 'Move to' })).toBeNull();
+	});
+
+	it('offers no move on an archived task', async () => {
+		setup(thread({ task: { ...thread().task, status: 'BACKLOG', archived: true } }));
+		await settle();
+		expect(screen.queryByRole('combobox', { name: 'Move to' })).toBeNull();
+	});
+
 	it('says when Gordon did not store a command, and retries it under its key', async () => {
 		const command = vi
 			.fn<CommandsApi['command']>()

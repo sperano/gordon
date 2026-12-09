@@ -5,6 +5,7 @@
 // keyed by the command once it is recorded, and a notice keyed by it and
 // REFUSED_SUFFIX when it did nothing.
 import { graphql, type Fetch } from './api';
+import { dropCommand } from './board';
 import type { TaskMode } from './inbox';
 import type { Entry, PullRequest, TaskStatus } from './thread';
 
@@ -19,7 +20,7 @@ export const RETRACT_MUTATION = `mutation Retract($id: ID!, $key: String!, $mess
 }`;
 
 /** The one-click commands, by the mutation that sends each. */
-export type RowCommand = 'rereview' | 'mergeWhenGreen' | 'closeTask' | 'cancelTask';
+export type RowCommand = 'rereview' | 'mergeWhenGreen' | 'closeTask' | 'cancelTask' | 'startTask';
 
 export function commandMutation(command: RowCommand): string {
 	return `mutation Command($id: ID!, $key: String!) {
@@ -143,6 +144,35 @@ export function rowCommands(status: TaskStatus, pullRequests: Pick<PullRequest, 
 				return status === 'RUNNING' || status === 'QUEUED';
 		}
 	});
+}
+
+/** A move to another board column: the command the board's drag there sends. */
+export interface MoveSpec extends RowCommandSpec {
+	/** The column the move goes to. */
+	to: TaskStatus;
+}
+
+const CLOSE_SPEC = ROW_COMMANDS.find((c) => c.command === 'closeTask')!;
+
+/** Every move the task page offers, in the board's column order. */
+export const MOVES: MoveSpec[] = [
+	{
+		to: 'RUNNING',
+		command: 'startTask',
+		label: 'Running: start',
+		confirm: "Start this task's agent?",
+		hint: "Start the task's agent (the board's drag to running)"
+	},
+	{ ...CLOSE_SPEC, to: 'DONE', label: "Done: close as won't do" }
+];
+
+/**
+ * The columns the task page's move select offers: those the board takes
+ * a drag of the task to (dropCommand), none for an archived task, which
+ * is read-only.
+ */
+export function moveTargets(status: TaskStatus, archived: boolean): MoveSpec[] {
+	return archived ? [] : MOVES.filter((m) => dropCommand(status, m.to) !== null);
 }
 
 /** What the transcript (or, without an entry, the command's stored row) says of a command sent under an entry key. */
