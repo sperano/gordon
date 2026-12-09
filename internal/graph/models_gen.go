@@ -581,6 +581,8 @@ type TranscriptEntry struct {
 	// task_created, owner_message, agent_reply, notice, comment, review_verdict, pr_event, run_event, subtask_event, step or command.
 	Kind   string `json:"kind"`
 	Author string `json:"author"`
+	// The check of the Gordon review the entry is (a review_verdict) or was posted in (an inline review comment), as its verdict line names it: review/pr-challenger. Null for any other entry, another bot's review, and an inline comment recorded before Gordon kept its review.
+	Reviewer *string `json:"reviewer,omitempty"`
 	// The kind's qualifier: a run or pull request event, a verdict, a command and its arguments, ask or do for an owner_message sent with sendMessage, and for the notice of a command that did nothing its verdict and reason (refused no-open-pull-request, unchanged auto-merge-set).
 	Detail string `json:"detail"`
 	// Where it lives: a URL, a run's name, a subtask's Vikunja id, or message/<id> for a sendMessage DO (the id retract takes).

@@ -35,7 +35,7 @@ export const TASK_QUERY = `query Task($id: ID!) {
   task(id: $id) {
     ${SIDE_FIELDS}
     transcript(limit: ${PAGE_LIMIT}) {
-      entries { id at source kind author detail ref body key }
+      entries { id at source kind author reviewer detail ref body key }
       next
     }
   }
@@ -45,7 +45,7 @@ ${RELATED_FRAGMENT}`;
 export const TRANSCRIPT_QUERY = `query Transcript($id: ID!, $after: ID) {
   task(id: $id) {
     transcript(after: $after, limit: ${PAGE_LIMIT}) {
-      entries { id at source kind author detail ref body key }
+      entries { id at source kind author reviewer detail ref body key }
       next
     }
   }
@@ -123,11 +123,18 @@ export interface Entry {
 	source: string;
 	kind: string;
 	author: string;
+	/** The check of the Gordon review the entry is or was posted in (review/pr-challenger); null for any other. */
+	reviewer?: string | null;
 	detail: string;
 	ref: string;
 	body: string;
 	/** What deduplicates the entry: the key of the command it records (commands.ts commandKey). */
 	key?: string | null;
+}
+
+/** Who an entry is by, as the page names them: a Gordon review's check rather than the bot that posted it, else its author, else its source. */
+export function entryAuthor(entry: Pick<Entry, 'author' | 'reviewer' | 'source'>): string {
+	return entry.reviewer || entry.author || entry.source;
 }
 
 /** An attachment the import copied: url is where its content is served, null when not stored (missing says why). */

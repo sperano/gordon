@@ -276,6 +276,18 @@ func TestTranscriptPageAndNext(t *testing.T) {
 		`{"task":{"transcript":{"entries":[{"id":"10","key":"vikunja/comment/1"},{"id":"12","key":null}]}}}`)
 }
 
+// TestTranscriptEntryReviewer: an entry of a Gordon review names its
+// check; any other entry has none.
+func TestTranscriptEntryReviewer(t *testing.T) {
+	s := transcriptStore()
+	s.Entries[1] = append(s.Entries[1], store.TranscriptRecord{ID: 16, At: created, Source: store.SourceGitHub,
+		Kind: store.KindAgentReply, Author: "gordon-cole-ai[bot]", Body: "**Suggestion**", Reviewer: "review/pr-challenger"})
+	wantData(t, run(t, s, `{ task(id: 1) { transcript { entries { id author reviewer } } } }`),
+		`{"task":{"transcript":{"entries":[{"id":"10","author":"eric","reviewer":null},
+		{"id":"12","author":"claude-opus","reviewer":null},{"id":"15","author":"","reviewer":null},
+		{"id":"16","author":"gordon-cole-ai[bot]","reviewer":"review/pr-challenger"}]}}}`)
+}
+
 func TestTranscriptDefaultLimit(t *testing.T) {
 	s := &graphtest.Store{Views: []store.TaskView{view(1, store.StatusRunning, 0)},
 		Entries: map[int64][]store.TranscriptRecord{}}

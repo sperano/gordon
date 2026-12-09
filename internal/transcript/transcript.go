@@ -179,11 +179,21 @@ func github(cfg profile.Config, ev event.Event, st route.State) store.Transcript
 		e.Ref = pr.URL
 	case comment(ev):
 		e.Kind, e.Detail, e.Body, e.Ref = githubKind(cfg, ev), verdict(cfg, ev), gh.Body, gh.CommentURL
+		e.ReviewKey = reviewKey(gh)
 	default:
 		return out
 	}
 	out.Entries = []store.TranscriptEntry{e}
 	return out
+}
+
+// reviewKey is the request key of the review an inline comment was
+// posted in, "" for any other comment.
+func reviewKey(gh *event.GitHub) string {
+	if gh.CommentKind != event.CommentKindInline || gh.ReviewID <= 0 {
+		return ""
+	}
+	return event.CommentRequestKey(gh.Repository, event.CommentKindReview, gh.ReviewID)
 }
 
 // agentTask is the task of an agent pull request: an allowed author's on

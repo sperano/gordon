@@ -24,6 +24,21 @@ describe('ThreadEntry', () => {
 		expect(container.querySelector('.body em')?.textContent).toBe('finding');
 	});
 
+	it("names a Gordon review's check rather than the bot that posted it", () => {
+		for (const kind of ['review_verdict', 'agent_reply']) {
+			const { container, unmount } = render(ThreadEntry, {
+				entry: entry(1, { source: 'github', kind, author: 'gordon-cole-ai[bot]', reviewer: 'review/pr-challenger', body: 'x' })
+			});
+			expect(container.querySelector('header strong')?.textContent).toBe('review/pr-challenger');
+			expect(container.querySelector('.avatar')?.textContent).toBe('R');
+			unmount();
+		}
+		const { container } = render(ThreadEntry, {
+			entry: entry(1, { source: 'github', kind: 'review_verdict', author: 'cubic-dev-ai[bot]', reviewer: null, body: 'x' })
+		});
+		expect(container.querySelector('header strong')?.textContent).toBe('cubic-dev-ai[bot]');
+	});
+
 	it("names the source when a message has no author, and the owner's message has no kind chip", () => {
 		const { container } = render(ThreadEntry, { entry: entry(1, { author: '', ref: 'vik-1' }) });
 		expect(container.querySelector('header strong')?.textContent).toBe('vikunja');

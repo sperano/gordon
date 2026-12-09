@@ -7,7 +7,7 @@
 import { outcomeOf, refusalText, REFUSED_SUFFIX } from './commands';
 import { sanitize, type HtmlNode } from './html';
 import { createVariables, emptyDraft, type Draft, type NewTaskProject } from './newtask';
-import type { Entry, TaskSummary } from './thread';
+import { entryAuthor, type Entry, type TaskSummary } from './thread';
 
 /** The ref of a branch's command: the entry it was branched from follows. */
 export const ENTRY_REF = 'entry/';
@@ -60,7 +60,7 @@ function titleOf(text: string): string {
 export function branchDraft(options: NewTaskProject[], task: TaskSummary, entry: Entry): Draft {
 	const text = messageText(entry);
 	const quote = text.split('\n').map((l) => (l === '' ? '>' : `> ${l}`)).join('\n');
-	const who = entry.author || entry.source;
+	const who = entryAuthor(entry);
 	return {
 		...emptyDraft(options, task.project),
 		title: titleOf(text),

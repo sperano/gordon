@@ -3,6 +3,7 @@ package store
 import (
 	"context"
 	"errors"
+	"regexp"
 	"slices"
 	"strings"
 	"time"
@@ -63,6 +64,9 @@ type TranscriptEntry struct {
 	Detail string
 	Ref    string
 	Body   string
+	// ReviewKey is an inline review comment's review's request key
+	// (event.CommentRequestKey), "" for any other entry.
+	ReviewKey string
 }
 
 // Transcript is what one delivery adds: its pull request links (recorded
@@ -137,17 +141,18 @@ func recordEntry(ctx context.Context, tx pgx.Tx, inboxID int64, e TranscriptEntr
 	if _, err := tx.Exec(ctx, `SELECT transcript_lock($1)`, task); err != nil {
 		return err
 	}
-	_, err := tx.Exec(ctx, `INSERT INTO transcript_entries (vikunja_id, at, source, kind, author, detail, ref, body, key)
-		SELECT $2, i.received_at, $3, $4, $5, $6, $7, $8, $9 FROM inbox i WHERE i.id = $1
+	_, err := tx.Exec(ctx, `INSERT INTO transcript_entries (vikunja_id, at, source, kind, author, detail, ref, body, key,
+			review_key)
+		SELECT $2, i.received_at, $3, $4, $5, $6, $7, $8, $9, NULLIF($10, '') FROM inbox i WHERE i.id = $1
 		ON CONFLICT (key) DO NOTHING`,
-		inboxID, task, string(e.Source), string(e.Kind), e.Author, e.Detail, e.Ref, e.Body, e.Key)
+		inboxID, task, string(e.Source), string(e.Kind), e.Author, e.Detail, e.Ref, e.Body, e.Key, e.ReviewKey)
 	return err
 }
 
 // withoutNUL drops the NUL characters PostgreSQL text refuses (a JSON
 // \u0000 in a comment decodes to one), so they cannot fail the decision.
 func withoutNUL(e TranscriptEntry) TranscriptEntry {
-	for _, f := range []*string{&e.Author, &e.Detail, &e.Ref, &e.Body} {
+	for _, f := range []*string{&e.Author, &e.Detail, &e.Ref, &e.Body, &e.ReviewKey} {
 		*f = strings.ReplaceAll(*f, "\x00", "")
 	}
 	return e
@@ -167,7 +172,36 @@ type TranscriptRecord struct {
 	// command's or a comment's request key, which tells a client which
 	// of its commands the entry records.
 	Key string
+	// Reviewer is the check of the review the entry is or was posted in
+	// (review/pr-challenger), as the review's verdict line names it; ""
+	// when it names none (another bot's review, an inline comment
+	// recorded before its review key was).
+	Reviewer string
 }
+
+// verdictReviewer finds the check a Gordon review's verdict line names:
+// "**Review verdict: approve** (review/pr-challenger)".
+var verdictReviewer = regexp.MustCompile(`(?m)^\*\*Review verdict: [a-z]+\*\* \((review/[A-Za-z0-9._-]+)\)`)
+
+// Reviewer is the check the verdict line of review body names, "" when
+// it has none.
+func Reviewer(body string) string {
+	if m := verdictReviewer.FindStringSubmatch(body); m != nil {
+		return m[1]
+	}
+	return ""
+}
+
+// transcriptColumns are a record's columns (scanTranscriptRecord) over
+// an entry e joined to its review r (reviewJoin): the review's body last,
+// the entry's own for a review verdict.
+const transcriptColumns = `e.id, e.at, e.source, e.kind, e.author, e.detail, e.ref, e.body, coalesce(e.key, ''),
+	CASE WHEN e.kind = '` + string(KindReviewVerdict) + `' THEN e.body ELSE coalesce(r.body, '') END`
+
+// reviewJoin joins an entry e to the verdict of the review it was posted
+// in, when it records one.
+const reviewJoin = `LEFT JOIN transcript_entries r ON r.key = e.review_key AND r.kind = '` +
+	string(KindReviewVerdict) + `'`
 
 // ErrNoTask is a task id the store has no row for.
 var ErrNoTask = errors.New("no such task")
@@ -214,8 +248,8 @@ func (s *Store) TaskTranscript(ctx context.Context, id, after int64, limit int) 
 				coalesce((SELECT `+historicalAt("")+` FROM transcript_entries WHERE id = $2),
 					'-infinity') AS at
 		)
-		SELECT e.id, e.at, e.source, e.kind, e.author, e.detail, e.ref, e.body, coalesce(e.key, '')
-		FROM transcript_entries e, c
+		SELECT `+transcriptColumns+`
+		FROM c, transcript_entries e `+reviewJoin+`
 		WHERE e.vikunja_id = $1 AND (`+transcriptOrder("e.")+`) > (c.live, c.at, $2)
 		ORDER BY `+transcriptOrder("e.")+` LIMIT $3`, vikunja, after, limit)
 	if err != nil {
@@ -259,8 +293,8 @@ func (s *Store) RecentTranscript(ctx context.Context, vikunjaID int64, exclude [
 	if exclude == nil {
 		exclude = []string{}
 	}
-	rows, err := s.pool.Query(ctx, `SELECT e.id, e.at, e.source, e.kind, e.author, e.detail, e.ref, e.body, coalesce(e.key, '')
-		FROM transcript_entries e
+	rows, err := s.pool.Query(ctx, `SELECT `+transcriptColumns+`
+		FROM transcript_entries e `+reviewJoin+`
 		WHERE e.vikunja_id = $1 AND (e.key IS NULL OR NOT e.key = ANY($2))
 		ORDER BY `+transcriptOrderDesc("e.")+` LIMIT $3`, vikunjaID, exclude, limit+1)
 	if err != nil {
@@ -282,8 +316,8 @@ func (s *Store) RecentTranscript(ctx context.Context, vikunjaID int64, exclude [
 
 func scanTranscriptRecord(r pgx.CollectableRow) (TranscriptRecord, error) {
 	var e TranscriptRecord
-	var source, kind string
-	err := r.Scan(&e.ID, &e.At, &source, &kind, &e.Author, &e.Detail, &e.Ref, &e.Body, &e.Key)
-	e.Source, e.Kind = TranscriptSource(source), TranscriptKind(kind)
+	var source, kind, review string
+	err := r.Scan(&e.ID, &e.At, &source, &kind, &e.Author, &e.Detail, &e.Ref, &e.Body, &e.Key, &review)
+	e.Source, e.Kind, e.Reviewer = TranscriptSource(source), TranscriptKind(kind), Reviewer(review)
 	return e, err
 }
