@@ -15,7 +15,7 @@ export const PARENT_QUERY = `query Parent($id: ID!) {
     task { ...GraphTask }
     subtasks { ...GraphTask }
     edges { task blockedBy }
-    lastMessages { task entry { id at source kind author detail ref body } }
+    lastMessages { task entry { id at source kind author reviewer detail ref body } }
     schedule { parallel slots { slots used } nodes { task state waitingOn overlapsWith } }
   }
 }

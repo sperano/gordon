@@ -16,9 +16,10 @@ function storage(initial: Record<string, string> = {}) {
 async function open(project: string | null = null, store = storage()) {
 	const { api, created } = fakeApi((line, p) => parsed(line, { project: p }));
 	const onclose = vi.fn();
-	render(NewTaskDialog, { api, project, newKey: keys(), storage: store, onclose });
+	const oncreated = vi.fn();
+	render(NewTaskDialog, { api, project, newKey: keys(), storage: store, onclose, oncreated });
 	await settle();
-	return { api, created, onclose, store };
+	return { api, created, onclose, oncreated, store };
 }
 
 function line() {
@@ -76,6 +77,25 @@ describe('NewTaskDialog', () => {
 		expect(board.api.parse.mock.calls).toEqual([['T', 'wiki']]);
 		expect(board.created[0].draft.project).toBe('wiki');
 		expect(board.store.held.get(PROJECT_STORAGE_KEY)).toBe('wiki');
+	});
+
+	it("tells of a task the line stored, with its project", async () => {
+		const { oncreated } = await open('wiki');
+		await fireEvent.input(line(), { target: { value: 'T' } });
+		await fireEvent.keyDown(line(), { key: 'Enter' });
+		await settle();
+		expect(oncreated.mock.calls).toEqual([['wiki']]);
+	});
+
+	it('tells of a task the full form stored, with its project', async () => {
+		const { oncreated } = await open('gordon');
+		await fireEvent.input(line(), { target: { value: 'Fix it' } });
+		await fireEvent.keyDown(line(), { key: 'Tab' });
+		await settle();
+		expect(oncreated).not.toHaveBeenCalled();
+		await fireEvent.click(screen.getByRole('button', { name: 'Save for later' }));
+		await settle();
+		expect(oncreated.mock.calls).toEqual([['gordon']]);
 	});
 
 	it('falls back on the last project used, when it is still configured', async () => {

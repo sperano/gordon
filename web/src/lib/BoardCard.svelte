@@ -1,6 +1,7 @@
 <script lang="ts">
 	// One task of the board: its parent's colour stripe, its Vikunja id,
 	// its title (a link to its thread) and its typed fields.
+	import { formatTime } from '../run/lib/format';
 	import { draggable, parentTone, type BoardParentTask } from './board';
 	import { age, modeLabel, taskHref } from './inbox';
 	import type { TaskSummary } from './thread';
@@ -54,7 +55,7 @@
 		{#if task.archived}<span class="chip" title="Archived from Vikunja: read-only">archived</span>{/if}
 		{#if task.local}<span class="chip warning">local</span>{/if}
 		{#if task.manualSteps}<span class="chip attention">manual steps</span>{/if}
-		<time datetime={task.updatedAt} title={task.updatedAt}>{age(task.updatedAt, now)}</time>
+		<time datetime={task.updatedAt} title={formatTime(task.updatedAt)}>{age(task.updatedAt, now)}</time>
 	</span>
 </li>
 

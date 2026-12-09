@@ -97,6 +97,11 @@ func (r *queryResolver) Inbox(ctx context.Context) (*Inbox, error) {
 	return r.inbox(ctx)
 }
 
+// AccountLimits is the resolver for the accountLimits field.
+func (r *queryResolver) AccountLimits(ctx context.Context) ([]AccountLimit, error) {
+	return r.accountLimits(ctx)
+}
+
 // Board is the resolver for the board field.
 func (r *queryResolver) Board(ctx context.Context, project *string) (*Board, error) {
 	return r.board(ctx, project)

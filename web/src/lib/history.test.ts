@@ -35,7 +35,8 @@ describe('eventLabel', () => {
 		[{ kind: 'comment', author: 'bob', ref: 'c2' }, 'bob commented'],
 		[{ kind: 'run_event', author: '', source: 'gordon', detail: 'started', ref: 'vik-1-impl' }, 'gordon run started vik-1-impl'],
 		[{ kind: 'pr_event', author: 'octo', detail: 'opened', ref: 'sperano/gordon#7' }, 'octo pull request opened sperano/gordon#7'],
-		[{ kind: 'mystery', author: 'x' }, 'x mystery']
+		[{ kind: 'mystery', author: 'x' }, 'x mystery'],
+		[{ kind: 'review_verdict', author: 'gordon-cole-ai[bot]', reviewer: 'review/pr-challenger', detail: 'approve' }, 'review/pr-challenger review approve']
 	])('writes %o as %s', (over, label) => {
 		expect(eventLabel(entry(1, over))).toBe(label);
 	});

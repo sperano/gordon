@@ -40,6 +40,10 @@ describe('loadParent', () => {
 			{ query: PARENT_QUERY, variables: { id: '8' } }
 		]);
 	});
+
+	it("asks each last message's reviewer, which its card names", () => {
+		expect(PARENT_QUERY).toContain('lastMessages { task entry { id at source kind author reviewer detail ref body } }');
+	});
 });
 
 describe('scheduleText', () => {

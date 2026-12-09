@@ -19,7 +19,15 @@ describe('TaskHeader', () => {
 		]);
 		expect(container.querySelector('.title .status')?.textContent).toBe('waiting on you');
 		expect(container.querySelector('dl')).toBeNull();
-		expect(screen.queryByRole('link')).toBeNull();
+		expect(screen.getAllByRole('link').map((l) => l.textContent)).toEqual(['gordon']);
+	});
+
+	it('links the project chip to that project\'s board', () => {
+		const t = thread();
+		render(TaskHeader, { task: { ...t.task, project: 'my proj' }, relations: t.relations, pullRequests: [] });
+		const link = screen.getByRole('link', { name: 'my proj' });
+		expect(link.getAttribute('href')).toBe('/board/my%20proj');
+		expect(link.getAttribute('title')).toBe('Back to the my proj board');
 	});
 
 	it('says an archived task is read-only, and says nothing of a live one', () => {

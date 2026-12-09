@@ -1,6 +1,8 @@
 <script lang="ts">
 	// The thread's header: the task's typed fields, its pull requests, who
-	// has the ball, and the tasks related to it (RelationEditor).
+	// has the ball, and the tasks related to it (RelationEditor). The
+	// project chip leads back to that project's board.
+	import { boardHref } from './board';
 	import { modeLabel } from './inbox';
 	import RelationEditor, { type RelationEdits } from './RelationEditor.svelte';
 	import StatusBadge from './StatusBadge.svelte';
@@ -31,7 +33,7 @@
 		<p class="archived" role="note">Archived from Vikunja: read-only. No command can be sent to this task.</p>
 	{/if}
 	<p class="fields">
-		<span class="chip">{task.project}</span>
+		<a class="chip project" href={boardHref(task.project)} title="Back to the {task.project} board">{task.project}</a>
 		<span class="chip info">{modeLabel(task.mode)}</span>
 		<span class="chip">{task.agent ?? 'default agent'}</span>
 		{#if task.effort}<span class="chip">effort {task.effort}</span>{/if}

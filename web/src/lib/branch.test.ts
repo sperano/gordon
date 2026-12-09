@@ -46,6 +46,11 @@ describe('branchDraft', () => {
 		expect(draft.description).toContain('by github in');
 	});
 
+	it("names a Gordon review's check, not the bot that posted it", () => {
+		const finding = entry(33, { source: 'github', author: 'gordon-cole-ai[bot]', reviewer: 'review/idiomatic-go', kind: 'agent_reply', body: 'nit' });
+		expect(branchDraft(OPTIONS, TASK, finding).description).toContain('by review/idiomatic-go in');
+	});
+
 	it('is sent as a branch only while the task is its one parent', () => {
 		const draft = branchDraft(OPTIONS, TASK, from);
 		expect(isBranch(draft)).toBe(true);

@@ -331,3 +331,28 @@ func TestGitHubEditsAddNothing(t *testing.T) {
 		}
 	}
 }
+
+// TestInlineCommentRecordsItsReview: an inline review comment records the
+// request key of the review it was posted in, so a read names that
+// review's reviewer; a review, an issue comment and an inline comment
+// without a review record none.
+func TestInlineCommentRecordsItsReview(t *testing.T) {
+	inline := ghComment(event.GitHubReviewComment, "created", bot, "**Suggestion** main.go:20")
+	inline.GitHub.ReviewID = 77
+	orphan := ghComment(event.GitHubReviewComment, "created", bot, "nit")
+	review := ghComment(event.GitHubReview, "submitted", bot, "**Review verdict: approve** (review/pr-challenger)")
+	review.GitHub.ReviewID = 77
+	issue := ghComment(event.GitHubIssueComment, "created", bot, "x")
+	for name, c := range map[string]struct {
+		ev   event.Event
+		want string
+	}{
+		"inline": {inline, "github/sperano/gordon/r/77"}, "inline without review": {orphan, ""},
+		"review": {review, ""}, "issue comment": {issue, ""},
+	} {
+		got := Of(config(), c.ev, route.State{}, route.Decision{})
+		if len(got.Entries) != 1 || got.Entries[0].ReviewKey != c.want {
+			t.Errorf("%s: %+v, want one entry with review key %q", name, got.Entries, c.want)
+		}
+	}
+}

@@ -4,7 +4,7 @@
 // duration only when both ends are known, an unknown end stays unknown,
 // and a quiet stretch is never filled in.
 import { decodeHeader, type RunStreamData } from '../run/lib/stored';
-import type { Entry } from './thread';
+import { entryAuthor, type Entry } from './thread';
 
 /** Who acted: the owner and other people, agents, GitHub, Gordon. */
 export type Lane = 'people' | 'agents' | 'github' | 'gordon';
@@ -87,7 +87,7 @@ export function laneOf(entry: Entry): Lane {
 
 /** An entry as one line: who, what, and its detail and ref. */
 export function eventLabel(entry: Entry): string {
-	const who = entry.author || entry.source;
+	const who = entryAuthor(entry);
 	const words = [who, KIND_WORDS[entry.kind] ?? entry.kind];
 	if (entry.detail) {
 		words.push(entry.detail);

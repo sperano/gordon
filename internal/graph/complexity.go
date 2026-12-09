@@ -14,6 +14,10 @@ const (
 	InboxRows = 2 * InboxLimit
 )
 
+// AccountLimitRows weighs accountLimits: a row per account and limit
+// type, and one per account's success; a handful in practice.
+const AccountLimitRows = 20
+
 // BoardRows is the most rows board reads: one column per status, and
 // a parent for each of its tasks.
 var BoardRows = 2 * BoardColumnLimit * len(AllTaskStatus)
@@ -40,6 +44,7 @@ const CommandCost = 1000
 func NewConfig(r *Resolver) Config {
 	c := Config{Resolvers: r}
 	c.Complexity.Query.Inbox = func(child int) int { return 1 + child + InboxRows }
+	c.Complexity.Query.AccountLimits = func(child int) int { return 1 + child + AccountLimitRows }
 	c.Complexity.Query.Board = func(child int, _ *string) int { return 1 + child + BoardRows }
 	c.Complexity.Task.Transcript = func(child int, _ *ID, limit *int) int { return 1 + child + TranscriptRows(limit) }
 	c.Complexity.Task.RunStreams = func(child int) int { return 1 + child + MaxTaskRunStreams }

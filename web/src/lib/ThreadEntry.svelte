@@ -3,13 +3,16 @@
 	// review, a notice) as a row with its author and body; an event (a run,
 	// a pull request, a subtask, a command, a step) as one line.
 	import { formatTime } from '../run/lib/format';
+	import { age } from './inbox';
 	import EntryBody from './EntryBody.svelte';
 	import { MESSAGE_KINDS, refTask, type Branch } from './branch';
 	import type { Progress } from './commands';
-	import { threadHref, type Entry } from './thread';
+	import { entryAuthor, threadHref, type Entry } from './thread';
 
 	interface Props {
 		entry: Entry;
+		/** The time the entry's age is counted to. */
+		now: number;
 		/** How far a message sent through Gordon got (commands.ts progressOf). */
 		progress?: Progress;
 		/** Takes back the queued follow-up of Gordon message id; absent, or while one is being taken back, no button. */
@@ -20,7 +23,7 @@
 		onbranch?: () => void;
 	}
 
-	let { entry, progress, onretract, branches = [], onbranch }: Props = $props();
+	let { entry, now, progress, onretract, branches = [], onbranch }: Props = $props();
 
 	const KIND_LABELS: Record<string, string> = {
 		task_created: 'created the task',
@@ -38,7 +41,7 @@
 
 	const message = $derived(MESSAGE_KINDS.has(entry.kind));
 	const label = $derived(KIND_LABELS[entry.kind] ?? entry.kind);
-	const who = $derived(entry.author || entry.source);
+	const who = $derived(entryAuthor(entry));
 	const link = $derived(/^https:\/\//.test(entry.ref) ? entry.ref : undefined);
 	/** The task an event names (a subtask branched from a message). */
 	const task = $derived(refTask(entry.ref));
@@ -50,7 +53,7 @@
 		<div class="content">
 			<header>
 				<strong>{who}</strong>
-				<time datetime={entry.at}>{formatTime(entry.at)}</time>
+				<time datetime={entry.at} title={formatTime(entry.at)}>{age(entry.at, now)}</time>
 				{#if label}<span class="chip">{label}</span>{/if}
 				{#if progress}
 					<span class="chip {progress.tone}" role="status">{progress.label}</span>
@@ -91,7 +94,7 @@
 	</article>
 {:else}
 	<div class="event {entry.kind}">
-		<time datetime={entry.at}>{formatTime(entry.at)}</time>
+		<time datetime={entry.at} title={formatTime(entry.at)}>{age(entry.at, now)}</time>
 		<span class="what">
 			<span class="chip">{label}</span>
 			{#if entry.author}<strong>{entry.author}</strong>{/if}

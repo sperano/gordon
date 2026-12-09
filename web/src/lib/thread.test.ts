@@ -48,7 +48,7 @@ describe('loadThread', () => {
 		expect(TASK_QUERY).toContain('messageModes');
 		expect(SIDE_QUERY).toContain('messageModes');
 		for (const q of [TASK_QUERY, TRANSCRIPT_QUERY]) {
-			expect(q).toContain('entries { id at source kind author detail ref body key }');
+			expect(q).toContain('entries { id at source kind author reviewer detail ref body key }');
 		}
 		const { task, ...rest } = thread({ messageModes: ['DO'] });
 		const { entries, truncated, ...side } = rest;

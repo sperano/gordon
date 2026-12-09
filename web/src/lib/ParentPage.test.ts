@@ -24,7 +24,11 @@ const GRAPH: TaskGraph = {
 	],
 	lastMessages: [
 		{ task: '11', entry: entry(5, { author: 'claude-opus', kind: 'agent_reply', at: '2026-12-06T11:48:00Z', body: '<p>adding <b>retries</b></p>' }) },
-		{ task: '12', entry: entry(6, { source: 'github', author: 'octo', kind: 'comment', at: '2026-12-06T09:00:00Z', body: 'merged' }) }
+		{ task: '12', entry: entry(6, { source: 'github', author: 'octo', kind: 'comment', at: '2026-12-06T09:00:00Z', body: 'merged' }) },
+		{
+			task: '14',
+			entry: entry(7, { source: 'github', author: 'gordon-cole-ai[bot]', reviewer: 'review/pr-challenger', kind: 'agent_reply', at: '2026-12-06T09:00:00Z', body: 'nit' })
+		}
 	],
 	schedule: {
 		parallel: true,
@@ -140,16 +144,20 @@ describe('ParentPage', () => {
 		expect(marks).toEqual(['Same files as #114', undefined, undefined, 'Same files as #111']);
 	});
 
-	it("shows a card per subtask with its last message's author, age and text", async () => {
+	it("shows a card per subtask with its last message's author (a review's check), age and text", async () => {
 		renderPage();
 		await settle();
 		expect(childCard('Add retry').querySelector('.message')?.textContent?.replace(/\s+/g, ' ').trim()).toBe(
 			'claude-opus · 12m ago adding retries'
 		);
+		expect(childCard('Add retry').querySelector('time')?.getAttribute('title')).toBe('Dec 6, 2026, 11:48 UTC');
 		expect(childCard('Metrics endpoint').querySelector('.message')?.textContent?.replace(/\s+/g, ' ').trim()).toBe(
 			'octo · 3h ago merged'
 		);
 		expect(childCard('Grafana panel').querySelector('.message')?.textContent).toBe('No message yet.');
+		expect(childCard('Runbook page').querySelector('.message')?.textContent?.replace(/\s+/g, ' ').trim()).toBe(
+			'review/pr-challenger · 3h ago nit'
+		);
 	});
 
 	it('only reads the graph without the relations API: no drag, no Relate button, no write', async () => {

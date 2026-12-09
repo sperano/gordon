@@ -26,6 +26,9 @@ type Store interface {
 	RunEvents(ctx context.Context, uid string, after int64, limit int) ([]store.StoredRunEvent, error)
 	TaskUsage(ctx context.Context, vikunjaID int64, limit int) (store.TaskUsageView, error)
 	RunSlotUse(ctx context.Context, project string) (store.SlotUse, error)
+	// AccountActivitySince is each account's limit stops and latest
+	// success among the runs completed since a time.
+	AccountActivitySince(ctx context.Context, since time.Time) ([]store.AccountActivity, error)
 	OpenPullRequestFiles(ctx context.Context, vikunjaIDs []int64) (map[int64][]string, error)
 	// EntryTask is the Vikunja task whose transcript holds an entry;
 	// store.ErrNoEntry when there is none.

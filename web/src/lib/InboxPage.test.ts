@@ -3,6 +3,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import InboxPage from './InboxPage.svelte';
 import { inboxTitle, type Inbox as InboxData } from './inbox';
 import { task } from './inbox.fixture';
+import { account, limitWindow } from './limits.fixture';
 
 const NOW = Date.parse('2026-12-06T12:00:00Z');
 const REFRESH = 1000;
@@ -12,7 +13,8 @@ const FULL: InboxData = {
 		task({ id: '7', title: 'Answer me', project: 'hollingsworth', mode: 'DISCUSS', agent: 'codex', local: true }),
 		task({ id: '8', title: 'Second', updatedAt: '2026-12-04T12:00:00Z' })
 	],
-	review: [task({ id: '9', title: 'Merge me', status: 'REVIEW', effort: 'high', manualSteps: true })]
+	review: [task({ id: '9', title: 'Merge me', status: 'REVIEW', effort: 'high', manualSteps: true })],
+	accounts: []
 };
 
 /** A load answering each of answers in turn, then the last one again. */
@@ -62,6 +64,7 @@ describe('InboxPage', () => {
 		]);
 		expect(rows[0].querySelector('time')?.textContent).toBe('1h ago');
 		expect(rows[0].querySelector('time')?.getAttribute('datetime')).toBe('2026-12-06T11:00:00Z');
+		expect(rows[0].querySelector('time')?.getAttribute('title')).toBe('Dec 6, 2026, 11:00 UTC');
 		expect(rows[1].querySelector('time')?.textContent).toBe('2d ago');
 
 		const review = screen.getByRole('region', { name: 'In review' });
@@ -76,8 +79,49 @@ describe('InboxPage', () => {
 		expect(document.title).toBe('(3) gordon');
 	});
 
+	it('lists a limited account in use with its windows still active and what to do', async () => {
+		const accounts = [
+			account({
+				windows: [
+					limitWindow({ type: 'five_hour', resetsAt: '2026-12-08T20:30:00Z', resetKnown: false }),
+					limitWindow({ active: false })
+				]
+			}),
+			account({ credential: 'codex-oauth', runner: 'codex' }),
+			account({ credential: 'spare', runner: 'claude-code', state: 'INACTIVE', windows: [limitWindow({ active: false })] }),
+			account({ credential: 'none', state: 'UNKNOWN', windows: [] })
+		];
+		render(InboxPage, { load: loader({ ...FULL, accounts }), now: () => NOW, refreshMs: REFRESH });
+		await settle();
+
+		const limited = screen.getByRole('region', { name: 'Limited accounts' });
+		expect(within(limited).getByRole('heading', { level: 2 }).textContent).toMatch(/Limited accounts\s*2/);
+		const rows = within(limited).getAllByRole('listitem');
+		expect(rows.map((r) => r.querySelector('.name')?.textContent)).toEqual(['Claude', 'ChatGPT']);
+		expect([...rows[0].querySelectorAll('.chip')].map((c) => c.textContent)).toEqual([
+			'5 h until about Tue 20:30 UTC'
+		]);
+		expect(rows[0].querySelector('.remedy')?.textContent).toBe(
+			'Switch the Claude subscription (just kelos-claude-use primary|secondary) or wait for the reset.'
+		);
+		expect([...rows[1].querySelectorAll('.chip')].map((c) => c.textContent)).toEqual(['weekly until Thu 09:00 UTC']);
+		expect(rows[1].querySelector('.remedy')?.textContent).toBe('Wait for the reset.');
+		expect(document.title).toBe('(5) gordon');
+	});
+
+	it('shows no account section when no account in use is limited', async () => {
+		const accounts = [
+			account({ state: 'INACTIVE', windows: [limitWindow({ active: false })] }),
+			account({ credential: 'codex-oauth', runner: 'codex', state: 'UNKNOWN', windows: [] })
+		];
+		render(InboxPage, { load: loader({ ...FULL, accounts }), now: () => NOW, refreshMs: REFRESH });
+		await settle();
+		expect(screen.queryByRole('region', { name: 'Limited accounts' })).toBeNull();
+		expect(document.title).toBe('(3) gordon');
+	});
+
 	it('says when nothing needs the owner', async () => {
-		render(InboxPage, { load: loader({ waitingOnYou: [], review: [] }), now: () => NOW, refreshMs: REFRESH });
+		render(InboxPage, { load: loader({ waitingOnYou: [], review: [], accounts: [] }), now: () => NOW, refreshMs: REFRESH });
 		expect(screen.getByText('Reading the inbox…')).toBeTruthy();
 		await settle();
 		expect(screen.getByText('Nothing is waiting on you.')).toBeTruthy();
@@ -95,7 +139,7 @@ describe('InboxPage', () => {
 	});
 
 	it('reads again on each interval, keeps the last answer under an error and clears the error once read', async () => {
-		const updated: InboxData = { waitingOnYou: [], review: FULL.review };
+		const updated: InboxData = { waitingOnYou: [], review: FULL.review, accounts: [] };
 		const load = loader(FULL, new Error('Gordon is unreachable'), updated);
 		render(InboxPage, { load, now: () => NOW, refreshMs: REFRESH });
 		await settle();

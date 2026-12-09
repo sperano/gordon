@@ -10,6 +10,18 @@ import (
 	"time"
 )
 
+type AccountLimit struct {
+	// The credential Secret: claude-oauth (the active Claude subscription's copy), codex-oauth.
+	Credential string `json:"credential"`
+	// The runner type using it: claude-code, codex.
+	Runner string            `json:"runner"`
+	State  AccountLimitState `json:"state"`
+	// The limit stops still in force, the most recent first: the latest of each limit type.
+	Windows []LimitWindow `json:"windows"`
+	// The latest run on the account that succeeded in the last eight days; null for none.
+	LastSuccessAt *time.Time `json:"lastSuccessAt,omitempty"`
+}
+
 // The subtasks an agent created on its task: a DISCUSS subtask is approved
 // as it is created, a DO subtask is PROPOSED until the owner's
 // approveSubtasks or rejectSubtasks.
@@ -246,6 +258,18 @@ type GraphEdge struct {
 type Inbox struct {
 	WaitingOnYou []TaskSummary `json:"waitingOnYou"`
 	Review       []TaskSummary `json:"review"`
+}
+
+type LimitWindow struct {
+	// The agent image's limit-type (five_hour, weekly); empty when it reported none.
+	Type string `json:"type"`
+	// When the run stopped at the limit.
+	StoppedAt time.Time `json:"stoppedAt"`
+	// When the limit resets: the reported time, else an hour after the stop (resetKnown false).
+	ResetsAt   time.Time `json:"resetsAt"`
+	ResetKnown bool      `json:"resetKnown"`
+	// No run on the account succeeded since the stop.
+	Active bool `json:"active"`
 }
 
 // A token just minted: secret is shown this once.
@@ -671,6 +695,8 @@ type TranscriptEntry struct {
 	// task_created, owner_message, agent_reply, notice, comment, review_verdict, pr_event, run_event, subtask_event, step or command.
 	Kind   string `json:"kind"`
 	Author string `json:"author"`
+	// The check of the Gordon review the entry is (a review_verdict) or was posted in (an inline review comment), as its verdict line names it: review/pr-challenger. Null for any other entry, another bot's review, and an inline comment recorded before Gordon kept its review.
+	Reviewer *string `json:"reviewer,omitempty"`
 	// The kind's qualifier: a run or pull request event, a verdict, a command and its arguments, ask or do for an owner_message sent with sendMessage, and for the notice of a command that did nothing its verdict and reason (refused no-open-pull-request, unchanged auto-merge-set).
 	Detail string `json:"detail"`
 	// Where it lives: a URL, a run's name, a subtask's Vikunja id, or message/<id> for a sendMessage DO (the id retract takes).
@@ -687,6 +713,69 @@ type TranscriptPage struct {
 	Entries []TranscriptEntry `json:"entries"`
 	// Set on a full page: the after of the next one.
 	Next *ID `json:"next,omitempty"`
+}
+
+type AccountLimitState string
+
+const (
+	// No run on the account succeeded or stopped at a limit in the last eight days (other failures do not count).
+	AccountLimitStateUnknown AccountLimitState = "UNKNOWN"
+	// A run on the account succeeded or stopped at a limit in the last eight days; no limit stop is still in force.
+	AccountLimitStateClear AccountLimitState = "CLEAR"
+	// A limit stop still in force with no run succeeding on the account since: the account in use is limited, the owner is needed.
+	AccountLimitStateLimited AccountLimitState = "LIMITED"
+	// Limit stops still in force, each followed by a run succeeding on the account: not the account in use now (switched, or the limit lifted); informational.
+	AccountLimitStateInactive AccountLimitState = "INACTIVE"
+)
+
+var AllAccountLimitState = []AccountLimitState{
+	AccountLimitStateUnknown,
+	AccountLimitStateClear,
+	AccountLimitStateLimited,
+	AccountLimitStateInactive,
+}
+
+func (e AccountLimitState) IsValid() bool {
+	switch e {
+	case AccountLimitStateUnknown, AccountLimitStateClear, AccountLimitStateLimited, AccountLimitStateInactive:
+		return true
+	}
+	return false
+}
+
+func (e AccountLimitState) String() string {
+	return string(e)
+}
+
+func (e *AccountLimitState) UnmarshalGQL(v any) error {
+	str, ok := v.(string)
+	if !ok {
+		return fmt.Errorf("enums must be strings")
+	}
+
+	*e = AccountLimitState(str)
+	if !e.IsValid() {
+		return fmt.Errorf("%s is not a valid AccountLimitState", str)
+	}
+	return nil
+}
+
+func (e AccountLimitState) MarshalGQL(w io.Writer) {
+	_, _ = fmt.Fprint(w, strconv.Quote(e.String()))
+}
+
+func (e *AccountLimitState) UnmarshalJSON(b []byte) error {
+	s, err := strconv.Unquote(string(b))
+	if err != nil {
+		return err
+	}
+	return e.UnmarshalGQL(s)
+}
+
+func (e AccountLimitState) MarshalJSON() ([]byte, error) {
+	var buf bytes.Buffer
+	e.MarshalGQL(&buf)
+	return buf.Bytes(), nil
 }
 
 type BuildsStatus string
