@@ -48,7 +48,7 @@ async function choose(name: string, value: string) {
 }
 
 describe('NewTaskForm', () => {
-	it('opens at the project\'s defaults, the title focused, and offers no attachment', () => {
+	it('opens at the project\'s defaults, the title focused, and offers no attachment without an upload', () => {
 		mount();
 		expect(document.activeElement).toBe(field('Title'));
 		expect(field<HTMLSelectElement>('Project').value).toBe('gordon');
@@ -57,7 +57,7 @@ describe('NewTaskForm', () => {
 		expect([...field<HTMLSelectElement>('Mode').options].map((o) => o.textContent)).toEqual(['ask', 'do', 'discuss']);
 		expect(efforts()).toEqual(['Default (high)', 'low', 'medium', 'high', 'xhigh']);
 		expect(document.querySelector('input[type="file"]')).toBeNull();
-		expect(screen.getByText(/Screenshots cannot be attached yet/)).toBeTruthy();
+		expect(screen.getByText('Markdown, saved as written: no token is read here.')).toBeTruthy();
 	});
 
 	it('follows the project and the agent: modes, efforts and the default\'s name', async () => {
@@ -97,7 +97,8 @@ describe('NewTaskForm', () => {
 					effort: '',
 					local: true,
 					manualSteps: false,
-					relations: []
+					relations: [],
+					attachments: []
 				}
 			}
 		]);

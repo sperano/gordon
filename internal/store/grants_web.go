@@ -125,5 +125,7 @@ func webGrants(name, revoke, usage string) []string {
 		"GRANT SELECT (" + webInboxColumns + ") ON inbox TO " + role,
 		"GRANT SELECT, INSERT (" + webTokenInsert + "), UPDATE (" + webTokenUpdate + ") ON api_tokens TO " + role,
 		"GRANT SELECT, INSERT (" + webMarkInsert + "), UPDATE (" + webMarkUpdate + ") ON project_marks TO " + role,
+		// The new-task form's attachments (store.StoreUpload).
+		"GRANT SELECT, INSERT ON " + strings.Join(uploadTables, ", ") + " TO " + role,
 	}
 }

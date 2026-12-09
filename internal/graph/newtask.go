@@ -128,7 +128,26 @@ func (r *Resolver) newTask(ctx context.Context, title string, description *strin
 	if f.BranchedFrom != nil {
 		nt.BranchedFrom = int64(*f.BranchedFrom)
 	}
+	if len(f.Attachments) > event.MaxNewTaskAttachments {
+		return nil, fmt.Errorf("%w: a new task takes at most %d attachments", ErrBadCommand, event.MaxNewTaskAttachments)
+	}
+	for _, id := range f.Attachments {
+		nt.Attachments = append(nt.Attachments, int64(id))
+	}
 	return nt, nil
+}
+
+// checkUploads refuses a new task attached to an upload that is not
+// stored, which the worker could not attach.
+func (r *Resolver) checkUploads(ctx context.Context, nt *event.CommandNewTask) error {
+	if len(nt.Attachments) == 0 {
+		return nil
+	}
+	missing, err := r.Store.MissingUploads(ctx, nt.Attachments)
+	if err != nil || len(missing) == 0 {
+		return err
+	}
+	return fmt.Errorf("%w: no upload %d", ErrBadCommand, missing[0])
 }
 
 // errNotInThread refuses a branch from an entry its parent's thread
@@ -184,6 +203,9 @@ func (r *Resolver) createTask(ctx context.Context, project, key, title string, d
 		return nil, badCommand(err)
 	}
 	if err := r.checkBranch(ctx, nt); err != nil {
+		return nil, err
+	}
+	if err := r.checkUploads(ctx, nt); err != nil {
 		return nil, err
 	}
 	d, err := r.defaults(ctx, project)

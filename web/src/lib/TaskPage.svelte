@@ -22,6 +22,7 @@
 	import {
 		doHint,
 		progressOf,
+		moveTargets,
 		rowCommands,
 		sentThroughGordon,
 		type CommandsApi,
@@ -159,6 +160,7 @@
 		)
 	);
 	const applicable = $derived(page ? rowCommands(page.task.status, page.side.pullRequests) : []);
+	const moves = $derived(page ? moveTargets(page.task.status, page.task.archived) : []);
 	const progress = $derived.by(() => {
 		const entries = page?.entries ?? [];
 		const out = new Map<string, Progress>();
@@ -441,6 +443,7 @@
 				/>
 				<CommandRow
 					commands={applicable}
+					{moves}
 					sent={sentCommands}
 					{busy}
 					onsend={(spec) => sendCommand(api, spec)}

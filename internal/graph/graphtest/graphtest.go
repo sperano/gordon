@@ -43,6 +43,8 @@ type Store struct {
 	// Content their content, by attachment id.
 	Attachments map[int64][]store.StoredAttachment
 	Content     map[int64][]byte
+	// Uploads are the ids of the stored uploads.
+	Uploads []int64
 	// Commands are the web commands stored, in order (duplicates once).
 	Commands []event.Command
 	// CommandTokens are the API token ids Commands were sent with, in

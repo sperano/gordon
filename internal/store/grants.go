@@ -95,15 +95,25 @@ var workerUpdates = map[string]string{
 var workerDeletes = []string{"task_relations", "post_merge_steps", "run_streams", "run_attempts", "run_events",
 	"agent_sessions", "pull_request_drafts"}
 
-// importTables are the tables only the Vikunja import writes, as the
-// schema owner (gordon import-vikunja): no runtime role writes them, and
-// only the web role reads the attachments (webTables).
+// importTables are the tables the Vikunja import writes, as the schema
+// owner (gordon import-vikunja); of the runtime roles, the web role reads
+// the attachments (webTables) and the worker inserts the uploads it
+// attached to a task (workerAttachmentTables).
 var importTables = []string{"vikunja_imports", "vikunja_project_imports", "task_attachments", "task_attachment_chunks"}
+
+// uploadTables hold the files the owner attaches to a new task in the
+// web app: the web role stores and reads them, the worker reads them.
+// No role updates or deletes them.
+var uploadTables = []string{"uploads", "upload_chunks"}
+
+// workerAttachmentTables are the attachments the worker reads and
+// inserts into: an upload it attached to a task (store.AttachUpload).
+var workerAttachmentTables = []string{"task_attachments", "task_attachment_chunks"}
 
 // gordonTables are every table the schema has: a role's grants on them
 // are revoked before its mode's are applied.
-var gordonTables = append(append(append(append(slices.Clone(versionTables), "inbox"), workerTables...), webOwnTables...),
-	importTables...)
+var gordonTables = append(append(append(append(append(slices.Clone(versionTables), "inbox"), workerTables...),
+	webOwnTables...), importTables...), uploadTables...)
 
 // versionTables are the migration tracks' version tables: every role
 // reads them (readiness, the /v2/ health endpoint).
@@ -336,7 +346,9 @@ func workerGrants(name, revoke, usage string) []string {
 	stmts := []string{revoke + role, usage + role,
 		"GRANT SELECT ON " + strings.Join(versionTables, ", ") + " TO " + role,
 		"GRANT SELECT, UPDATE (" + workerInboxColumns + ") ON inbox TO " + role,
-		"GRANT INSERT (" + workerInboxInsert + ") ON inbox TO " + role}
+		"GRANT INSERT (" + workerInboxInsert + ") ON inbox TO " + role,
+		"GRANT SELECT ON " + strings.Join(uploadTables, ", ") + " TO " + role,
+		"GRANT SELECT, INSERT ON " + strings.Join(workerAttachmentTables, ", ") + " TO " + role}
 	for _, t := range workerTables {
 		stmts = append(stmts, fmt.Sprintf("GRANT SELECT, INSERT ON %s TO %s", t, role))
 		if cols, ok := workerUpdates[t]; ok {
