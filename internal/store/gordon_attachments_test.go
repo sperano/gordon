@@ -10,12 +10,12 @@ import (
 	"github.com/sperano/gordon/internal/store/storetest"
 )
 
-// ntfySendsV2Version is v2 0024_ntfy_sends, the last migration before
-// 0025_gordon_attachments.
-const ntfySendsV2Version = 24
+// taskSnoozeV2Version is v2 0025_task_snooze, the last migration before
+// 0026_gordon_attachments.
+const taskSnoozeV2Version = 25
 
-// TestGordonAttachmentsMigrateOverVikunjaOnes: a database at 0024 holding
-// an imported attachment applies 0025 and reads it back as it was; then
+// TestGordonAttachmentsMigrateOverVikunjaOnes: a database at 0025 holding
+// an imported attachment applies 0026 and reads it back as it was; then
 // a row is refused without either a Vikunja attachment or an upload, and
 // with a source path but no Vikunja attachment.
 func TestGordonAttachmentsMigrateOverVikunjaOnes(t *testing.T) {
@@ -25,7 +25,7 @@ func TestGordonAttachmentsMigrateOverVikunjaOnes(t *testing.T) {
 		t.Fatal(err)
 	}
 	defer s.Close()
-	if err := s.MigrateV2To(ctx, ntfySendsV2Version); err != nil {
+	if err := s.MigrateV2To(ctx, taskSnoozeV2Version); err != nil {
 		t.Fatal(err)
 	}
 	task := uploadTaskRow(t, s, uploadTask)
@@ -33,9 +33,9 @@ func TestGordonAttachmentsMigrateOverVikunjaOnes(t *testing.T) {
 		(vikunja_id, task_id, file_name, size, created_at, source_path, missing)
 		VALUES (77, $1, 'old.png', 3, now(), '/tasks/640/attachments/77', 'not_found')`, task)
 	latest := store.LatestVersions()
-	if n, err := s.Migrate(ctx); n != latest.V2-ntfySendsV2Version || err != nil {
-		t.Fatalf("Migrate = %d, %v; want the %d v2 migrations after %04d", n, err, latest.V2-ntfySendsV2Version,
-			ntfySendsV2Version)
+	if n, err := s.Migrate(ctx); n != latest.V2-taskSnoozeV2Version || err != nil {
+		t.Fatalf("Migrate = %d, %v; want the %d v2 migrations after %04d", n, err, latest.V2-taskSnoozeV2Version,
+			taskSnoozeV2Version)
 	}
 	list, err := s.TaskAttachments(ctx, task)
 	if err != nil || len(list) != 1 || list[0].VikunjaID != 77 || list[0].Missing != store.MissingGone {

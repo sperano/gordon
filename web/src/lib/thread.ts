@@ -10,7 +10,8 @@ import type { RunStreamData } from '../run/lib/stored';
 export const PAGE_LIMIT = 1000;
 
 const SUMMARY =
-	'id vikunjaId project title status mode agent effort local manualSteps fixSuggestions archived createdAt updatedAt';
+	'id vikunjaId project title status mode agent effort local manualSteps fixSuggestions archived createdAt updatedAt ' +
+	'snoozedUntil snoozedUntilUnblocked openBlockers';
 
 /** An attachment's fields, as the task query and attachUploads read them. */
 export const ATTACHMENT_FIELDS = 'id vikunjaId fileName contentType size createdAt author url missing';
@@ -93,6 +94,12 @@ export interface TaskSummary {
 	archived: boolean;
 	createdAt: string;
 	updatedAt: string;
+	/** When the owner's timed snooze ends; null without one or once over. Read by the task page only. */
+	snoozedUntil?: string | null;
+	/** Whether the task is snoozed until no open task blocks it. Read by the task page only. */
+	snoozedUntilUnblocked?: boolean;
+	/** How many open tasks block it. Read by the task page only. */
+	openBlockers?: number;
 }
 
 export type RelatedTask = Pick<TaskSummary, 'id' | 'vikunjaId' | 'project' | 'title' | 'status'>;
