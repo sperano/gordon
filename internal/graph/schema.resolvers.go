@@ -179,12 +179,12 @@ func (r *taskResolver) Relations(ctx context.Context, obj *Task) (*Relations, er
 
 // PullRequests is the resolver for the pullRequests field.
 func (r *taskResolver) PullRequests(ctx context.Context, obj *Task) ([]PullRequest, error) {
-	return r.pullRequests(ctx, obj.VikunjaID)
+	return r.pullRequests(ctx, vikunjaOf(obj.VikunjaID))
 }
 
 // Runs is the resolver for the runs field.
 func (r *taskResolver) Runs(ctx context.Context, obj *Task) ([]Run, error) {
-	return r.runs(ctx, obj.VikunjaID)
+	return r.runs(ctx, vikunjaOf(obj.VikunjaID))
 }
 
 // Transcript is the resolver for the transcript field.
@@ -199,12 +199,12 @@ func (r *taskResolver) Siblings(ctx context.Context, obj *Task) ([]TaskSummary, 
 
 // RunStreams is the resolver for the runStreams field.
 func (r *taskResolver) RunStreams(ctx context.Context, obj *Task) ([]RunStream, error) {
-	return r.runStreams(ctx, obj.VikunjaID)
+	return r.runStreams(ctx, vikunjaOf(obj.VikunjaID))
 }
 
 // Cost is the resolver for the cost field.
 func (r *taskResolver) Cost(ctx context.Context, obj *Task) (*TaskCost, error) {
-	return r.cost(ctx, obj.VikunjaID)
+	return r.cost(ctx, vikunjaOf(obj.VikunjaID))
 }
 
 // AgentSubtasks is the resolver for the agentSubtasks field.

@@ -28,6 +28,11 @@ var ErrNoTask = errors.New("no such task")
 // ErrNoOtherTask refuses a setRelation to a task that does not exist.
 var ErrNoOtherTask = errors.New("no such other task")
 
+// ErrNoVikunjaTask refuses a command on, or a relation to, a task
+// without a Vikunja task: the router still reads every task it decides
+// from Vikunja.
+var ErrNoVikunjaTask = errors.New("the task has no Vikunja task: commands on it are not supported yet")
+
 // ErrUnknownProject refuses a createTask in a project the routing
 // configuration does not name.
 var ErrUnknownProject = errors.New("no such project")
@@ -81,14 +86,16 @@ func badCommand(err error) error {
 }
 
 // vikunjaID is the Vikunja id of the task id; missing when there is no
-// such task.
+// such task, ErrNoVikunjaTask when it has no Vikunja task.
 func (r *Resolver) vikunjaID(ctx context.Context, id ID, missing error) (int64, error) {
 	v, err := r.Store.TaskView(ctx, int64(id))
-	if errors.Is(err, store.ErrNoTask) {
+	switch {
+	case errors.Is(err, store.ErrNoTask):
 		return 0, missing
-	}
-	if err != nil {
+	case err != nil:
 		return 0, err
+	case v.Row.VikunjaID == store.NoVikunjaID:
+		return 0, ErrNoVikunjaTask
 	}
 	return v.Row.VikunjaID, nil
 }

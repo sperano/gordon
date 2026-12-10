@@ -1,4 +1,5 @@
 <script lang="ts">
+	import { taskNumber } from './tasknumber';
 	// The dependency graph with its writes. A drop of a node on another, or
 	// a node's Relate button, opens the relation form: the page says what
 	// would be saved (or why it cannot be) and saves only on confirmation.
@@ -205,10 +206,10 @@
 			<ul aria-label="Blocked-by relations">
 				{#each drawnEdges as { task, other } (`${task.id}<${other.id}`)}
 					<li>
-						<span>#{task.vikunjaId} {task.title} waits for #{other.vikunjaId} {other.title}</span>
+						<span>{taskNumber(task)} {task.title} waits for {taskNumber(other)} {other.title}</span>
 						<button
 							type="button"
-							aria-label={`Remove: #${task.vikunjaId} waits for #${other.vikunjaId}`}
+							aria-label={`Remove: ${taskNumber(task)} waits for ${taskNumber(other)}`}
 							onclick={() =>
 								send({ kind: 'BLOCKED_BY', task: task.id, taskTitle: task.title, other: other.id, title: other.title, remove: true })}
 							>Remove</button

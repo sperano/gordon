@@ -245,7 +245,7 @@ func historicalAt(prefix string) string {
 // is not sent to that reader: the import runs once, before the switch.
 func (s *Store) TaskTranscript(ctx context.Context, id, after int64, limit int) (int64, []TranscriptRecord, error) {
 	var vikunja int64
-	err := s.pool.QueryRow(ctx, `SELECT vikunja_id FROM tasks WHERE id = $1`, id).Scan(&vikunja)
+	err := s.pool.QueryRow(ctx, `SELECT coalesce(vikunja_id, 0) FROM tasks WHERE id = $1`, id).Scan(&vikunja)
 	if errors.Is(err, pgx.ErrNoRows) {
 		return 0, nil, ErrNoTask
 	}

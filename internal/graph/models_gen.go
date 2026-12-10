@@ -684,8 +684,9 @@ type TaskMessage struct {
 
 // A task's typed fields, without anything read from another table.
 type TaskSummary struct {
-	ID        ID         `json:"id"`
-	VikunjaID int        `json:"vikunjaId"`
+	ID ID `json:"id"`
+	// The Vikunja task the task mirrors (an imported or synced one); null for a task only Gordon holds.
+	VikunjaID *int       `json:"vikunjaId,omitempty"`
 	Project   string     `json:"project"`
 	Title     string     `json:"title"`
 	Status    TaskStatus `json:"status"`

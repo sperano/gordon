@@ -85,23 +85,25 @@ export class Outbox {
 	}
 
 	/** The keys of the stored items neither the transcript nor their row has decided. */
-	undecided(vikunjaId: number, entries: Entry[]): string[] {
+	undecided(vikunjaId: number | null, entries: Entry[]): string[] {
 		return this.tracked(vikunjaId, entries)
 			.filter((i) => i.state === 'stored' && i.outcome.state === 'waiting')
 			.map((i) => i.key);
 	}
 
 	/** Whether the slot has an item still on its way or waiting for the worker. */
-	busy(slot: string, vikunjaId: number, entries: Entry[]): boolean {
+	busy(slot: string, vikunjaId: number | null, entries: Entry[]): boolean {
 		return this.tracked(vikunjaId, entries).some(
 			(i) => i.slot === slot && (i.state === 'sending' || (i.state === 'stored' && i.outcome.state === 'waiting'))
 		);
 	}
 
 	/** Each item with its outcome in the transcript, else the one its stored row was read to say. */
-	tracked(vikunjaId: number, entries: Entry[]): Tracked[] {
+	tracked(vikunjaId: number | null, entries: Entry[]): Tracked[] {
 		return this.items.map((i) => {
-			const outcome = outcomeOf(commandKey(vikunjaId, i.key), entries);
+			// A task without a Vikunja task takes no command: nothing in its transcript decides one.
+			const outcome: Outcome =
+				vikunjaId === null ? { state: 'waiting' } : outcomeOf(commandKey(vikunjaId, i.key), entries);
 			const inThread = outcome.state !== 'waiting';
 			return { ...i, outcome: inThread ? outcome : (this.read[i.key] ?? outcome), inThread };
 		});

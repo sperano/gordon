@@ -1,6 +1,8 @@
 <script lang="ts">
-	// One task of the board: its parent's colour stripe, its Vikunja id,
-	// its title (a link to its thread) and its typed fields.
+	import { taskNumber } from './tasknumber';
+	// One task of the board: its parent's colour stripe, its number
+	// (taskNumber: the Vikunja id, else the Gordon id), its title (a link
+	// to its thread) and its typed fields.
 	import { formatTime } from '../run/lib/format';
 	import { draggable, parentTone, type BoardParentTask } from './board';
 	import { age, modeLabel, taskHref } from './inbox';
@@ -42,9 +44,9 @@
 	aria-busy={sending ? 'true' : undefined}
 >
 	{#if parent}
-		<span class="stripe parent-{parentTone(parent.id)}" title="Subtask of #{parent.vikunjaId} {parent.title}"></span>
+		<span class="stripe parent-{parentTone(parent.id)}" title="Subtask of {taskNumber(parent)} {parent.title}"></span>
 	{/if}
-	<span class="id">#{task.vikunjaId}</span>
+	<span class="id">{taskNumber(task)}</span>
 	<a class="title" href={taskHref(task)} draggable="false">{task.title}</a>
 	{#if parent}
 		<span class="parent">subtask of {parent.title}</span>

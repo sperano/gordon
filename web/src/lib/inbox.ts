@@ -23,7 +23,7 @@ export type TaskMode = 'ASK' | 'DO' | 'DISCUSS' | 'OPS' | 'AWS_APPLY' | 'ANSIBLE
 
 export interface InboxTask {
 	id: string;
-	vikunjaId: number;
+	vikunjaId: number | null;
 	project: string;
 	title: string;
 	status: string;

@@ -60,7 +60,7 @@ export interface TaskCost {
 
 export interface CostPageData {
 	id: string;
-	vikunjaId: number;
+	vikunjaId: number | null;
 	title: string;
 	status: TaskStatus;
 	cost: TaskCost;

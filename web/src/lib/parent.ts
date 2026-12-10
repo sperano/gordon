@@ -6,6 +6,7 @@ import { graphql, type Fetch } from './api';
 import { sanitize, type HtmlNode } from './html';
 import { AGENT_SUBTASKS_FIELDS, type AgentSubtasks } from './subtasks';
 import type { Entry, TaskStatus, TaskSummary } from './thread';
+import { taskNumber } from './tasknumber';
 
 export const PARENT_QUERY = `query Parent($id: ID!) {
   task(id: $id) {
@@ -48,14 +49,14 @@ export interface ScheduleNode {
 	overlapsWith: string[];
 }
 
-/** A card's overlap mark: the other subtasks' Vikunja numbers, null for none. */
+/** A card's overlap mark: the other subtasks' numbers (taskNumber), null for none. */
 export function overlapText(ids: string[], byId: Map<string, TaskSummary>): string | null {
 	if (ids.length === 0) {
 		return null;
 	}
 	const names = ids.map((id) => {
 		const t = byId.get(id);
-		return t ? `#${t.vikunjaId}` : id;
+		return t ? taskNumber(t) : id;
 	});
 	return `Same files as ${names.join(', ')}`;
 }

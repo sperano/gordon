@@ -72,7 +72,7 @@ type ParentView struct {
 
 // taskViewColumns are a TaskView's columns of tasks t, in scanTaskView's
 // order.
-const taskViewColumns = `t.id, t.vikunja_id, t.project, t.title, t.status, t.mode, coalesce(t.agent, ''),
+const taskViewColumns = `t.id, coalesce(t.vikunja_id, 0), t.project, t.title, t.status, t.mode, coalesce(t.agent, ''),
 	coalesce(t.effort, ''), t.flag_local, t.flag_manual_steps, t.flag_fix_suggestions, t.created_at, t.updated_at,
 	t.archived_at IS NOT NULL`
 

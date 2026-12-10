@@ -85,6 +85,7 @@ func (s *Store) WaitingParents(ctx context.Context, project string, limit int) (
 		JOIN task_relations r ON r.other_id = p.id AND r.kind = 'parent'
 		JOIN tasks c ON c.id = r.task_id
 		WHERE p.project = $1 AND p.status IN ('running', 'queued') AND c.status = 'backlog'
+			AND p.vikunja_id IS NOT NULL
 		UNION SELECT a.parent FROM agent_subtasks a
 		JOIN tasks p ON p.vikunja_id = a.parent JOIN tasks c ON c.vikunja_id = a.subtask
 		WHERE p.project = $1 AND p.status NOT IN ('done', 'wont_do') AND a.state = 'approved'

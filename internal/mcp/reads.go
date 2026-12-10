@@ -43,7 +43,7 @@ type Task struct {
 // TaskSummary is a task as relation and subtask lists show it.
 type TaskSummary struct {
 	ID        int64  `json:"id"`
-	VikunjaID int64  `json:"vikunja_id"`
+	VikunjaID int64  `json:"vikunja_id,omitempty"`
 	Project   string `json:"project"`
 	Title     string `json:"title"`
 	Status    string `json:"status"`
@@ -81,13 +81,18 @@ func (s *Server) getTask(ctx context.Context, own int64, raw json.RawMessage) (a
 	if err != nil {
 		return nil, err
 	}
-	vt, verr := s.reads.Vikunja.Task(ctx, t.Row.VikunjaID)
-	if verr != nil {
-		return nil, s.vikunjaError("task description", verr)
+	var description string
+	if t.Row.VikunjaID != store.NoVikunjaID {
+		vt, verr := s.reads.Vikunja.Task(ctx, t.Row.VikunjaID)
+		if verr != nil {
+			return nil, s.vikunjaError("task description", verr)
+		}
+		description = vt.Description
 	}
+	// own is never NoVikunjaID: target found the caller's row by it.
 	return structured(Task{TaskSummary: summary(t.ID, t.Row), Effort: t.Row.Effort, Local: t.Row.Local,
 		ManualSteps: t.Row.ManualSteps, FixSuggestions: t.Row.FixSuggestions, Own: t.Row.VikunjaID == own,
-		Description: vt.Description}), nil
+		Description: description}), nil
 }
 
 type transcriptArgs struct {

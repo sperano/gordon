@@ -14,7 +14,8 @@ import (
 	"github.com/sperano/gordon/internal/store"
 )
 
-// fakeTasks holds task 7 (Vikunja 2077) and an inbox that refuses a
+// fakeTasks holds task 7 (Vikunja 2077), task 9 (gordonOnlyID, no
+// Vikunja task) and an inbox that refuses a
 // delivery key it already stored, as the store does.
 type fakeTasks struct {
 	readErr, acceptErr error
@@ -29,11 +30,19 @@ func (f *fakeTasks) TaskByID(_ context.Context, id int64) (store.TaskRow, error)
 	switch {
 	case f.readErr != nil:
 		return store.TaskRow{}, f.readErr
+	case id == gordonOnlyID:
+		return gordonOnlyRow, nil
 	case id != 7:
 		return store.TaskRow{}, store.ErrNoTask
 	}
 	return testRow, nil
 }
+
+// gordonOnlyID is the fake's task without a Vikunja task.
+const gordonOnlyID = 9
+
+var gordonOnlyRow = store.TaskRow{Project: "gordon", Title: "Gordon only", Status: store.StatusBacklog,
+	Mode: store.ModeDo}
 
 func (f *fakeTasks) Accept(_ context.Context, d store.Delivery) (int64, bool, error) {
 	if f.acceptErr != nil {
@@ -71,6 +80,27 @@ func TestTaskStatus(t *testing.T) {
 	check(t, rec, http.StatusOK, `{"task_id":7,"vikunja_task_id":2077,"project":"gordon","title":"M1.4",`+
 		`"status":"running","mode":"do","agent":"claude-opus","effort":"high","local":true,"manual_steps":true,`+
 		`"fix_suggestions":true}`+"\n")
+}
+
+// TestTaskStatusWithoutVikunja: a task without a Vikunja task is read
+// without vikunja_task_id.
+func TestTaskStatusWithoutVikunja(t *testing.T) {
+	rec := send(tasksAPI(t, &fakeTasks{}).Handler(), http.MethodGet, "/v2/tasks/9", testOwner, "")
+	check(t, rec, http.StatusOK, `{"task_id":9,"project":"gordon","title":"Gordon only",`+
+		`"status":"backlog","mode":"do","agent":"","effort":"","local":false,"manual_steps":false,`+
+		`"fix_suggestions":false}`+"\n")
+}
+
+// TestCommandWithoutVikunjaIsRefused: a command on a task without a
+// Vikunja task is refused 409 and nothing is stored: the router could
+// not read the task it names.
+func TestCommandWithoutVikunjaIsRefused(t *testing.T) {
+	f := &fakeTasks{}
+	rec := postCommand(tasksAPI(t, f), "/v2/tasks/9/commands", "k-1", `{"command":"start"}`)
+	check(t, rec, http.StatusConflict, `{"error":"`+ErrNoVikunjaTask+`"}`+"\n")
+	if len(f.accepted) != 0 {
+		t.Fatalf("stored %+v, want nothing", f.accepted)
+	}
 }
 
 func TestTaskStatusStoreAnswers(t *testing.T) {

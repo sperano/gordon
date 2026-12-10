@@ -1238,7 +1238,9 @@ entry reads:
 "author","detail","ref","body"}],"next"}`, where an empty `author`,
 `detail`, `ref` or `body` is left out, at most `limit` (default 200, 1 to
 1000) entries after the entry id `after`; `next`, set on a full page, is
-the next page's `after`. Every writer holds the task's transcript lock (an
+the next page's `after`; `vikunja_task_id` is left out for a task without
+a Vikunja task (whose transcript is empty until transcripts are keyed by
+Gordon's id). Every writer holds the task's transcript lock (an
 advisory lock) from its insert to its commit, so a task's ids follow the
 commit order and a cursor never skips an entry committed late. Bodies are Vikunja's HTML
 for `vikunja`, Markdown for `github`, without NUL characters (PostgreSQL
@@ -1414,7 +1416,10 @@ server do not change.
   `failed <why>`; `gordon migrate` of this version must have run for the
   web role to read it (until then both reads answer `database
   unavailable`, which the pages ask again). Ids are Gordon's, as strings; `vikunjaId` is the
-  Vikunja id. An unknown task is `null`. A database failure answers the
+  Vikunja id, `null` for a task without a Vikunja task (`tasks.vikunja_id`
+  is nullable; the pages number such a task `#<Gordon id>`, and a command
+  on it, or a relation to it, is refused `the task has no Vikunja task:
+  commands on it are not supported yet`). An unknown task is `null`. A database failure answers the
   error `database unavailable` (logged with its cause, which the answer
   never carries); a bad id or limit, an empty `board` project (`null`
   is every project but the archived ones), a bad command key, a command on no task (or a
@@ -2092,9 +2097,11 @@ the first command sent with it is the one decided, and the repeated body
 is not checked against it (a `do` sent again under its key is the same
 message: the same inbox row, the same id, the same run). `GET /v2/tasks/{id}` is the status read:
 `{"task_id","vikunja_task_id","project","title","status","mode","agent",
-"effort","local","manual_steps","fix_suggestions"}`. Both need the owner's identity ("The
+"effort","local","manual_steps","fix_suggestions"}`, without `vikunja_task_id`
+for a task without a Vikunja task; a command on such a task is refused
+409 (the router still reads every task it decides from Vikunja). Both need the owner's identity ("The
 /v2/ listener"); refusals are `{"error"}`: 400 a bad id, key or body, 401
-or 403 the identity, 404 an unknown task, 405 another method (with
+or 403 the identity, 404 an unknown task, 409 a task without a Vikunja task, 405 another method (with
 `Allow`), 413 a larger body, 503 when the routes are off, the database
 fails or four requests are already in flight.
 
@@ -2142,11 +2149,11 @@ task id, defaulting to the token's task; all annotated read-only but
 
 | Tool | Answer (`structuredContent`, and the same JSON as text) |
 | --- | --- |
-| `get_task` | `{"id","vikunja_id","project","title","status","mode","agent","effort","local","manual_steps","fix_suggestions","own","description"}`, the description read fresh from Vikunja (HTML) |
+| `get_task` | `{"id","vikunja_id","project","title","status","mode","agent","effort","local","manual_steps","fix_suggestions","own","description"}`, the description read fresh from Vikunja (HTML); a task without a Vikunja task has no `vikunja_id` and an empty description |
 | `read_transcript` | `{"task_id","entries":[{"id","at","source","kind","author","detail","ref","body"}],"next"}`: `after` (default 0) and `limit` (default 100, at most 200) page like `GET /v2/tasks/{id}/transcript`; the owner's notes (`owner_message`, detail `note`) are left out, so a page may hold fewer than `limit` entries and still name `next` |
-| `list_relations` | `{"task_id","relations":[{"kind","task":{"id","vikunja_id","project","title","status","mode","agent"}}]}`, `kind` one of `parent`, `subtask`, `blocked_by`, `blocking`, `related`, ordered by kind then id |
+| `list_relations` | `{"task_id","relations":[{"kind","task":{"id","vikunja_id","project","title","status","mode","agent"}}]}` (no `vikunja_id` for a task without a Vikunja task), `kind` one of `parent`, `subtask`, `blocked_by`, `blocking`, `related`, ordered by kind then id |
 | `list_subtasks` | `{"task_id","subtasks":[{"id","vikunja_id","project","title","status","mode","agent"}]}` |
-| `list_attachments` | `{"task_id","attachments":[{"id","name","mime","size","created"}]}`, from Vikunja |
+| `list_attachments` | `{"task_id","attachments":[{"id","name","mime","size","created"}]}`, from Vikunja (none for a task without a Vikunja task) |
 | `get_attachment` | `attachment_id` (required, one listed on the task): its metadata as text, then its content: an `image`, `text` (a `text/*`, JSON, XML or YAML type that is UTF-8) or an embedded `resource` blob (`gordon://tasks/<id>/attachments/<attachment id>`); over 4 MiB is refused |
 | `set_post_merge_steps` | `steps` (required; no `task_id`: the token's own task only) `[{"recipe","args","after_argocd_app"}]`, at most 20, replacing the steps declared before (`[]` clears them), checked against `post_merge_steps` (see "Post-merge steps"): the steps tools' answer |
 | `list_post_merge_steps` | `{"task_id","declared":[{"recipe","args","after_argocd_app"}],"merge":{"commit","pull_request","steps":[{"recipe","args","after_argocd_app","position","run":{"name","attempt","finished","phase"}}]}}`, `merge` the latest merge the steps were bound to, if any |
@@ -2154,7 +2161,7 @@ task id, defaulting to the token's task; all annotated read-only but
 | `create_subtasks` | `subtasks` (required, 1 to 8 of `{"title","description","mode","agent","effort","blocked_by"}`: `mode` `do` or `discuss`, `blocked_by` positions of earlier subtasks of the call), `wake_when_done`: a `create-subtasks` command; refused at once on a task that is itself an agent's subtask, or past 24 agent subtasks on the task (the worker checks both again as it records them) |
 | `create_subtask` | `title` (required, at most 250 bytes), `description` (Markdown, at most 16 KiB): `create_subtasks` with one `do` subtask |
 | `wait_for_subtasks` | `task_ids` (at most 64 Gordon ids of the task's agent subtasks; none: every one not yet reported): a `wait-for-subtasks` command |
-| `set_relation` | `kind` (`parent`, `subtask`, `blocked_by`, `blocking`, `related`: how the token's task stands to the other), `other_task_id` (a Gordon task id in the token's task's project or already related to it; any other is refused like an out-of-scope read), `remove`: a `set-relation` command |
+| `set_relation` | `kind` (`parent`, `subtask`, `blocked_by`, `blocking`, `related`: how the token's task stands to the other), `other_task_id` (a Gordon task id in the token's task's project or already related to it; any other is refused like an out-of-scope read, and one without a Vikunja task is refused), `remove`: a `set-relation` command |
 | `set_flag` | `flag` (`local` or `manual_steps`), `value` (required boolean): a `set-flag` command |
 
 The write tools act on the token's own task only and each takes an

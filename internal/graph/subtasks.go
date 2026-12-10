@@ -15,7 +15,7 @@ const AgentSubtaskRows = 3 * route.MaxAgentSubtasksPerTask
 // agentSubtasks are the subtasks task's agent created, with their
 // outcome once settled, and its pending wake.
 func (r *Resolver) agentSubtasks(ctx context.Context, task *Task) (*AgentSubtasks, error) {
-	have, err := r.Store.AgentSubtasksOf(ctx, int64(task.VikunjaID))
+	have, err := r.Store.AgentSubtasksOf(ctx, vikunjaOf(task.VikunjaID))
 	if err != nil {
 		return nil, err
 	}
@@ -62,7 +62,7 @@ func proposalState(stored string) (ProposalState, error) {
 // ownProposalState is the state of task's own proposal when it is an
 // agent's subtask, nil otherwise.
 func (r *Resolver) ownProposalState(ctx context.Context, task *Task) (*ProposalState, error) {
-	stored, err := r.Store.ProposalStateOf(ctx, int64(task.VikunjaID))
+	stored, err := r.Store.ProposalStateOf(ctx, vikunjaOf(task.VikunjaID))
 	if err != nil || stored == "" {
 		return nil, err
 	}

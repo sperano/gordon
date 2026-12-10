@@ -48,6 +48,9 @@ const (
 	// ErrSyntheticKey refuses an idempotency key starting with
 	// event.SyntheticKeyPrefix, which Gordon's own start commands use.
 	ErrSyntheticKey = "idempotency keys starting with " + event.SyntheticKeyPrefix + " are reserved for Gordon's own commands"
+	// ErrNoVikunjaTask refuses a command on a task without a Vikunja
+	// task: the router still reads every task it decides from Vikunja.
+	ErrNoVikunjaTask = "the task has no Vikunja task: commands on it are not supported yet"
 	// ErrWebKey refuses an idempotency key starting with
 	// event.WebKeyPrefix, which the web app's commands use: one sent here
 	// would share their delivery keys.
@@ -107,7 +110,7 @@ type CommandAccepted struct {
 // TaskStatus is the body of a status read: the task's typed row.
 type TaskStatus struct {
 	TaskID        int64  `json:"task_id"`
-	VikunjaTaskID int64  `json:"vikunja_task_id"`
+	VikunjaTaskID int64  `json:"vikunja_task_id,omitempty"`
 	Project       string `json:"project"`
 	Title         string `json:"title"`
 	Status        string `json:"status"`
@@ -189,6 +192,10 @@ func (a *API) taskCommand(w http.ResponseWriter, r *http.Request) {
 	defer cancel()
 	row, err := a.tasks.Store.TaskByID(ctx, id)
 	if writeTaskError(w, err) {
+		return
+	}
+	if row.VikunjaID == store.NoVikunjaID {
+		writeJSON(w, http.StatusConflict, Error{Error: ErrNoVikunjaTask})
 		return
 	}
 	c := event.Command{Key: key, Task: row.VikunjaID, Name: body.Command, Agent: body.Agent, Relation: body.Relation,

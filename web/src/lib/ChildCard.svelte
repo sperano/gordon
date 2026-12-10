@@ -1,4 +1,5 @@
 <script lang="ts">
+	import { taskNumber } from './tasknumber';
 	// One subtask under its parent: its id, title (a link to its thread),
 	// status, its scheduler state, and its last message, cut to an excerpt.
 	import { formatTime } from '../run/lib/format';
@@ -23,7 +24,7 @@
 
 <li class="child">
 	<span class="top">
-		<span class="id">#{task.vikunjaId}</span>
+		<span class="id">{taskNumber(task)}</span>
 		<a class="title" href={threadHref(task.id)}>{task.title}</a>
 		<StatusBadge status={task.status} small />
 		{#if state}

@@ -1,4 +1,5 @@
 <script lang="ts">
+	import { taskNumber } from './tasknumber';
 	// A task's history tab: its transcript and stored runs on one time
 	// axis, then the same as a chronological list (the accessible
 	// reading). Read every REFRESH_MS while the tab is visible; a failed
@@ -82,7 +83,7 @@
 	{#if thread && history}
 		<section class="surface" aria-labelledby="history-heading">
 			<h2 id="history-heading">
-				<span class="id">#{thread.task.vikunjaId}</span> {thread.task.title} <StatusBadge status={thread.task.status} />
+				<span class="id">{taskNumber(thread.task)}</span> {thread.task.title} <StatusBadge status={thread.task.status} />
 			</h2>
 			{#if thread.truncated}
 				<p class="notice" role="note">The transcript is longer than this page reads: its oldest entries are shown.</p>
