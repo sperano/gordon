@@ -254,3 +254,19 @@ func TestCommandCreateTaskAttachments(t *testing.T) {
 		t.Fatalf("spec %+v, detail %s; want no attachments", spec, d.Families[0].Actions[0].Detail)
 	}
 }
+
+// TestCommandCreateTaskOrigin: an agent's triage task carries the
+// cluster-triage label, after its mode's and flags'.
+func TestCommandCreateTaskOrigin(t *testing.T) {
+	nt := event.CommandNewTask{Title: "T", Origin: event.OriginClusterTriage, Local: true,
+		Relations: []event.CommandRelation{{Kind: event.RelationRelated, Other: 11}}}
+	del := createCmd(t, "sillage", nt)
+	del.Headers = map[string]string{event.AgentCommandHeader: "mcp"}
+	spec := createSpec(t, router().DecideAuthenticated(del, sillageDefaults(), replay.Ledger{}))
+	want := route.NewTaskSpec{Title: "T", Description: "", Project: "sillage", Agent: "claude-fable", Mode: "discuss",
+		Effort: "high", Labels: []string{"discuss", route.LocalLabel, route.ClusterTriageLabel},
+		Relations: []route.NewTaskRelation{{Kind: "related", Other: 11}}}
+	if !reflect.DeepEqual(spec, want) {
+		t.Fatalf("spec %+v, want %+v", spec, want)
+	}
+}
