@@ -1,6 +1,7 @@
 package lifecycle
 
 import (
+	"context"
 	"errors"
 	"strings"
 	"testing"
@@ -112,6 +113,39 @@ func TestNoticeRecordedWithoutAKeyIsNoPost(t *testing.T) {
 	}
 }
 
+// recordOnLock records the notice under the action's marker on task 5
+// (another worker winning the race) before running fn.
+type recordOnLock struct {
+	f   *fakeVikunja
+	key string
+}
+
+func (l recordOnLock) WithTargetLock(ctx context.Context, target string, fn func(context.Context) error) error {
+	if target != string(action.VikunjaTask(5)) {
+		return context.Canceled
+	}
+	l.f.thread.comment(5, 7, gordon, notice.ActionMarker(l.key))
+	return fn(ctx)
+}
+
+// TestNoticeChecksAgainUnderTheLock: a notice of the same intent another
+// worker recorded between the first check and the target's lock is the
+// dedupe.
+func TestNoticeChecksAgainUnderTheLock(t *testing.T) {
+	f := newFake(t)
+	f.board()
+	f.put(Task{ID: 5, ProjectID: 3})
+	ex := executor(f, nil)
+	a := action.Notice(action.VikunjaTask(5), notice.Stop, "run-a")
+	ex.Lock = recordOnLock{f, a.Key}
+	if err := ex.Execute(ctx, a); err != nil {
+		t.Fatal(err)
+	}
+	if got := f.thread.recorded(5); len(got) != 0 {
+		t.Fatalf("recorded %+v, want only the other worker's notice", got)
+	}
+}
+
 // TestNoticeErrors: a thread that cannot be read, a post record that
 // cannot be read, or a record the store refuses records nothing and
 // returns the error.
@@ -122,6 +156,7 @@ func TestNoticeErrors(t *testing.T) {
 		set  func(*Executor, *fakeVikunja)
 	}{
 		{"thread read", func(_ *Executor, f *fakeVikunja) { f.thread.readErr = boom }},
+		{"thread messages read", func(_ *Executor, f *fakeVikunja) { f.thread.commentsErr = boom }},
 		{"post record read", func(ex *Executor, _ *fakeVikunja) { noticeLog(ex).ReadErr = boom }},
 		{"record", func(_ *Executor, f *fakeVikunja) { f.thread.writeErr = boom }},
 	} {

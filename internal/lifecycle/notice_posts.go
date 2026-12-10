@@ -101,8 +101,9 @@ func (e *Executor) posted(ctx context.Context, a action.Action, all []event.Task
 }
 
 // postNotice renders the notice and records it on the task's thread,
-// keyed by the action: a second record of the key (a concurrent decision
-// of the same notice, a retry after a lost answer) adds nothing.
+// keyed by the action, holding the target's lock so two actions of the
+// same intent never both record one: a second record of the key (a
+// retry after a lost answer) adds nothing.
 func (e *Executor) postNotice(ctx context.Context, a action.Action) error {
 	id, _ := taskTarget(a)
 	if a.Value == notice.Queued {
@@ -113,12 +114,21 @@ func (e *Executor) postNotice(ctx context.Context, a action.Action) error {
 	if a.Value == notice.AgentReply {
 		return e.recordAgentReply(ctx, a, id)
 	}
-	text, err := e.render(ctx, a, id)
-	if err != nil || text == "" { // "": no after-merge steps to repost
-		return err
-	}
-	return e.Thread.RecordKeyedEntry(ctx, store.TranscriptEntry{TaskID: id, Key: a.Key, Source: store.SourceGordon,
-		Kind: store.KindNotice, Author: e.Policy.VikunjaServiceUser, Detail: a.Value, Body: text})
+	ctx, cancel := context.WithTimeout(ctx, noticeLockTimeout)
+	defer cancel()
+	return e.Lock.WithTargetLock(ctx, string(a.Target), func(ctx context.Context) error {
+		// Checked again under the lock: another action of the same
+		// intent (another key) may have recorded its notice since.
+		if ok, err := e.noticeApplied(ctx, a); err != nil || ok {
+			return err
+		}
+		text, err := e.render(ctx, a, id)
+		if err != nil || text == "" { // "": no after-merge steps to repost
+			return err
+		}
+		return e.Thread.RecordKeyedEntry(ctx, store.TranscriptEntry{TaskID: id, Key: a.Key, Source: store.SourceGordon,
+			Kind: store.KindNotice, Author: e.Policy.VikunjaServiceUser, Detail: a.Value, Body: text})
+	})
 }
 
 // recordAgentReply records an agent's reply (post_comment) as its own,

@@ -17,8 +17,9 @@ import (
 )
 
 // reactionEmoji maps the router's reaction names to the emoji Vikunja
-// stores (webhook_enricher.FOLLOWUP_REACTION, the reconciler's ⏳, a
-// discuss follow-up's 💬).
+// stores (webhook_enricher.FOLLOWUP_REACTION, a discuss follow-up's 💬).
+// The router no longer queues the ⏳ of a held request; its name stays
+// for the reactions queued before.
 var reactionEmoji = map[string]string{"eyes": "👀", "hourglass": "⏳", "speech_balloon": "💬"}
 
 // Runs reads the runs a notice names.

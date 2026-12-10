@@ -162,8 +162,12 @@ describe('excerpt', () => {
 		);
 	});
 
+	it('runs inline elements on with their neighbours, keeping blocks apart', () => {
+		expect(excerpt({ source: 'vikunja', body: '<p>re<b>run</b>s <code>x</code>,</p><p>then</p>' })).toBe('reruns x, then');
+	});
+
 	it("reduces a Gordon notice's HTML to its text", () => {
-		expect(excerpt({ source: 'gordon', kind: 'notice', body: '<p>MERGED <a href="https://x">#1</a>.</p>' })).toBe('MERGED #1 .');
+		expect(excerpt({ source: 'gordon', kind: 'notice', body: '<p>MERGED <a href="https://x">#1</a>.</p>' })).toBe('MERGED #1.');
 	});
 
 	it("keeps GitHub's Markdown as written, on one line", () => {

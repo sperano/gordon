@@ -285,9 +285,19 @@ export function excerpt(entry: Pick<Entry, 'source' | 'body'> & Partial<Pick<Ent
 	return chars.length > EXCERPT_CHARS ? `${chars.slice(0, EXCERPT_CHARS - 1).join('').trimEnd()}…` : text;
 }
 
-/** The text of nodes, elements apart by a space (paragraphs, items). */
+/** The inline elements, whose text runs on with their neighbours'. */
+const INLINE = new Set(['a', 'strong', 'b', 'em', 'i', 'u', 's', 'del', 'code']);
+
+/** The text of nodes, block elements apart by a space (paragraphs,
+ * items), inline ones as written. */
 function textOf(nodes: HtmlNode[]): string {
-	return nodes.map((n) => (n.type === 'text' ? n.text : ` ${textOf(n.children)} `)).join('');
+	return nodes
+		.map((n) => {
+			if (n.type === 'text') return n.text;
+			const inner = textOf(n.children);
+			return INLINE.has(n.tag) ? inner : ` ${inner} `;
+		})
+		.join('');
 }
 
 /** The header's counts: subtasks, then each status present, in status order. */

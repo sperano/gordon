@@ -90,8 +90,8 @@ func TestMergeStepsNone(t *testing.T) {
 	}
 }
 
-// TestMergeStepsFailures: a failed thread read posts nothing and is
-// retried; a malformed PR reference is permanent.
+// TestMergeStepsFailures: a failed thread read, or a failed read of its
+// messages alone, posts nothing and is retried; a malformed PR reference is permanent.
 func TestMergeStepsFailures(t *testing.T) {
 	f := newFake(t)
 	f.put(Task{ID: 5, ProjectID: 3})
@@ -103,6 +103,12 @@ func TestMergeStepsFailures(t *testing.T) {
 		t.Fatalf("failed read: %v, %d comments, want a retried error and no post", err, len(f.posts(5)))
 	}
 	f.thread.readErr = nil
+	f.thread.commentsErr = errors.New("messages unreadable")
+	if err := ex.Execute(ctx, mergeStepsAction("sperano/vigie#4")); !errors.Is(err, f.thread.commentsErr) ||
+		worker.IsPermanent(err) || len(f.thread.recorded(5)) != 0 {
+		t.Fatalf("failed messages read: %v, %+v, want a retried error and no record", err, f.thread.recorded(5))
+	}
+	f.thread.commentsErr = nil
 	if err := ex.Execute(ctx, mergeStepsAction("vigie")); !worker.IsPermanent(err) || len(f.posts(5)) != 1 {
 		t.Fatalf("malformed PR reference: %v, %d comments, want permanent", err, len(f.posts(5)))
 	}

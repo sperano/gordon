@@ -1,6 +1,7 @@
 package lifecycle
 
 import (
+	"cmp"
 	"context"
 	"errors"
 	"fmt"
@@ -23,8 +24,9 @@ type fakeThread struct {
 	policy  profile.Policy
 	entries []threadEntry
 	nextID  int64
-	// readErr fails every read; writeErr every record.
-	readErr, writeErr error
+	// readErr fails every read; commentsErr the messages' reads only;
+	// writeErr every record.
+	readErr, commentsErr, writeErr error
 	// reads counts the thread reads.
 	reads int
 }
@@ -62,7 +64,7 @@ func (f *fakeThread) add(task int64, e store.TranscriptEntry, at time.Time) int6
 func (f *fakeThread) TaskComments(_ context.Context, task int64) ([]event.TaskComment, error) {
 	f.mu.Lock()
 	f.reads++
-	err := f.readErr
+	err := cmp.Or(f.readErr, f.commentsErr)
 	var rs []store.TranscriptRecord
 	for _, e := range f.entries {
 		if e.task == task && slices.Contains(store.ThreadKinds, e.rec.Kind) {

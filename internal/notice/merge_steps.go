@@ -110,10 +110,18 @@ func stripComments(body string) string {
 }
 
 // MergeStepsText reposts the steps message for the merged PR url,
-// linking the original at commentURL. The original's HTML comments are
-// dropped: posted by Gordon's user, a marker in them would be trusted.
+// linking the original at commentURL (unlinked when ""). The original's
+// HTML comments are dropped: posted by Gordon's user, a marker in them
+// would be trusted.
 func MergeStepsText(url, commentURL string, c event.TaskComment) string {
+	steps := theseSteps
+	if commentURL != "" {
+		steps = fmt.Sprintf(`<a href="%s">%s</a>`, escape(commentURL), theseSteps)
+	}
 	body := stripComments(c.Body)
-	return fmt.Sprintf(`<p>MERGED <a href="%s">%s</a>. <a href="%s">THESE STEPS</a> ARE YOURS TO RUN NOW:</p>`,
-		escape(url), escape(prLabel(url)), escape(commentURL)) + body + MergeStepsMarker(c)
+	return fmt.Sprintf(`<p>MERGED <a href="%s">%s</a>. %s ARE YOURS TO RUN NOW:</p>`,
+		escape(url), escape(prLabel(url)), steps) + body + MergeStepsMarker(c)
 }
+
+// theseSteps is the repost's words for the steps it carries.
+const theseSteps = "THESE STEPS"

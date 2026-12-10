@@ -1,10 +1,11 @@
 // Package lifecycle performs the Vikunja lifecycle's writes (Gordon 06):
-// the outbox executors of labels, buckets, assignments, reactions and
-// notices on Vikunja tasks. Every write is preceded by a read of the
+// the outbox executors of labels, buckets, assignments and reactions on
+// Vikunja tasks, and of the notices and agent replies recorded on the
+// task's thread in Gordon. Every write is preceded by a read of the
 // state it changes, so a repeated or recovered action that already
-// applied writes nothing twice; a notice is found again by its recorded
-// comment, or its exact text after a lost answer, among the comments by
-// Gordon's own Vikunja user.
+// applied writes nothing twice; a notice is found again by its key on
+// the thread, or, posted on Vikunja before notices were recorded, by its
+// post record or marker among the comments by Gordon's own Vikunja user.
 package lifecycle
 
 import (

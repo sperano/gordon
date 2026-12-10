@@ -96,6 +96,18 @@ func TestMergeStepsText(t *testing.T) {
 	}
 }
 
+// TestMergeStepsTextWithoutLink: steps with no page to link are named
+// unlinked, never with an empty href.
+func TestMergeStepsTextWithoutLink(t *testing.T) {
+	c := event.TaskComment{ID: 12, Body: `<p>run</p>`}
+	got := MergeStepsText("https://github.com/sperano/vigie/pull/4", "", c)
+	want := `<p>MERGED <a href="https://github.com/sperano/vigie/pull/4">sperano/vigie#4</a>. ` +
+		`THESE STEPS ARE YOURS TO RUN NOW:</p><p>run</p><!-- gordon:merge-steps comment=12 -->`
+	if got != want {
+		t.Errorf("MergeStepsText:\n got %s\nwant %s", got, want)
+	}
+}
+
 // TestStripComments: comments are dropped, overlapping, nested and
 // unterminated ones included, and the text around them is kept.
 func TestStripComments(t *testing.T) {
