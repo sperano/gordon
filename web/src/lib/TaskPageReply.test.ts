@@ -1,8 +1,8 @@
 // The thread page's reply box and command row, end to end: what is sent,
 // and what the page shows as the stream brings the transcript's answer.
-import { act, fireEvent, render, screen, within } from '@testing-library/svelte';
+import { act, cleanup, fireEvent, render, screen, within } from '@testing-library/svelte';
 import { describe, expect, it, vi } from 'vitest';
-import { commandKey, type CommandsApi, type Receipt } from './commands';
+import { commandKey, DO_HINTS, type CommandsApi, type Receipt } from './commands';
 import TaskPage from './TaskPage.svelte';
 import { FakeSource } from './taskstream.fake';
 import type { Thread } from './thread';
@@ -180,9 +180,9 @@ describe('TaskPage command row', () => {
 	it('shows the commands of the task as it stands, and follows its status', async () => {
 		const { status } = setup(thread({ pullRequests: [pr] }));
 		await settle();
-		expect(buttons()).toEqual(['Re-review', 'Merge when green', "Close as won't do", 'Cancel']);
+		expect(buttons()).toEqual(['Re-review', 'Merge when green', 'Close as done', "Close as won't do", 'Cancel']);
 		await status('REVIEW');
-		expect(buttons()).toEqual(['Re-review', 'Merge when green', "Close as won't do"]);
+		expect(buttons()).toEqual(['Start', 'Re-review', 'Merge when green', 'Close as done', "Close as won't do"]);
 		await status('WONT_DO');
 		expect(screen.queryByRole('group', { name: 'No-model commands' })).toBeNull();
 	});
@@ -225,15 +225,26 @@ describe('TaskPage command row', () => {
 		expect(commands.command).toHaveBeenCalledWith('closeTask', '1', 'k1');
 	});
 
-	it("moves the task from the select: a start once confirmed, none on a task that cannot move", async () => {
+	it('asks before closing as done, and sends the complete once confirmed', async () => {
+		const { commands } = setup();
+		await settle();
+		await fireEvent.click(screen.getByRole('button', { name: 'Close as done' }));
+		await settle();
+		expect(commands.command).not.toHaveBeenCalled();
+		await fireEvent.click(within(screen.getByRole('group', { name: 'Confirm' })).getByRole('button', { name: 'Close as done' }));
+		await settle();
+		expect(commands.command).toHaveBeenCalledWith('completeTask', '1', 'k1');
+	});
+
+	it('starts the task from its Start button once confirmed, and offers none once it runs', async () => {
 		const { commands, status } = setup(thread({ task: { ...thread().task, status: 'BACKLOG' } }));
 		await settle();
-		await fireEvent.change(screen.getByRole('combobox', { name: 'Move to' }), { target: { value: 'RUNNING' } });
-		await fireEvent.click(within(screen.getByRole('group', { name: 'Confirm' })).getByRole('button', { name: 'Running: start' }));
+		await fireEvent.click(screen.getByRole('button', { name: 'Start' }));
+		await fireEvent.click(within(screen.getByRole('group', { name: 'Confirm' })).getByRole('button', { name: 'Start' }));
 		await settle();
 		expect(commands.command).toHaveBeenCalledWith('startTask', '1', 'k1');
-		await status('WONT_DO');
-		expect(screen.queryByRole('combobox', { name: 'Move to' })).toBeNull();
+		await status('RUNNING');
+		expect(screen.queryByRole('button', { name: 'Start' })).toBeNull();
 	});
 
 	it('changes the agent from the select, and offers none while it runs', async () => {
@@ -253,10 +264,22 @@ describe('TaskPage command row', () => {
 		expect(screen.queryByRole('combobox', { name: 'Change agent' })).toBeNull();
 	});
 
-	it('offers no move on an archived task', async () => {
+	it('offers no start on an archived task', async () => {
 		setup(thread({ task: { ...thread().task, status: 'BACKLOG', archived: true } }));
 		await settle();
-		expect(screen.queryByRole('combobox', { name: 'Move to' })).toBeNull();
+		expect(screen.queryByRole('button', { name: 'Start' })).toBeNull();
+	});
+
+	it('gives a backlog task the refused do hint when archived and the answer-only hint when not', async () => {
+		const doTitle = () => screen.getByRole('radio', { name: 'do' }).parentElement?.getAttribute('title');
+		const backlog = { ...thread().task, status: 'BACKLOG' as const };
+		setup(thread({ task: { ...backlog, archived: true }, pullRequests: [] }));
+		await settle();
+		expect(doTitle()).toBe(DO_HINTS.archived);
+		cleanup();
+		setup(thread({ task: { ...backlog, archived: false }, pullRequests: [] }));
+		await settle();
+		expect(doTitle()).toBe(DO_HINTS.answer);
 	});
 
 	it('says when Gordon did not store a command, and retries it under its key', async () => {

@@ -32,6 +32,11 @@ func (r *mutationResolver) CloseTask(ctx context.Context, id ID, key string) (*C
 	return r.command(ctx, id, key, event.Command{Name: event.CommandClose})
 }
 
+// CompleteTask is the resolver for the completeTask field.
+func (r *mutationResolver) CompleteTask(ctx context.Context, id ID, key string) (*CommandReceipt, error) {
+	return r.command(ctx, id, key, event.Command{Name: event.CommandComplete})
+}
+
 // Rereview is the resolver for the rereview field.
 func (r *mutationResolver) Rereview(ctx context.Context, id ID, key string) (*CommandReceipt, error) {
 	return r.command(ctx, id, key, event.Command{Name: event.CommandReReview})
