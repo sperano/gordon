@@ -259,7 +259,7 @@ describe('TaskPage command row', () => {
 		expect(screen.queryByRole('button', { name: 'Start' })).toBeNull();
 	});
 
-	it('says a do is refused on an archived task not started, and only answered on the same task live', async () => {
+	it('gives a backlog task the refused do hint when archived and the answer-only hint when not', async () => {
 		const doTitle = () => screen.getByRole('radio', { name: 'do' }).parentElement?.getAttribute('title');
 		const backlog = { ...thread().task, status: 'BACKLOG' as const };
 		setup(thread({ task: { ...backlog, archived: true }, pullRequests: [] }));
