@@ -129,8 +129,8 @@ func TestHoldWiring(t *testing.T) {
 
 // TestPasses: the observer (its completion record first, then the
 // failure notices, then the step logs; the slot wake-ups when a run
-// finishes), the limit restarts, the steps wait and the slot wake-ups'
-// backstop.
+// finishes), the limit restarts, the steps wait, the slot wake-ups'
+// backstop, the subtask wakes' backstop and the stale drafts' sweep.
 func TestPasses(t *testing.T) {
 	cfg := config.Worker{Routing: profile.Defaults(), Kelos: &config.Kelos{}, Restart: config.Restart{Max: 4, Grace: time.Minute,
 		Fallback: time.Hour}, ReconcileInterval: 2 * time.Minute}
@@ -140,8 +140,11 @@ func TestPasses(t *testing.T) {
 	}
 	syncs := &argocd.Syncs{}
 	got := passes(cfg, nil, k, syncs, nil, discardLog())
-	if len(got) != 5 {
+	if len(got) != 6 {
 		t.Fatalf("passes %v", got)
+	}
+	if d, ok := got[5].(*lifecycle.DraftSweep); !ok || d.Store == nil || len(d.Projects) == 0 || d.Log == nil {
+		t.Errorf("draft sweep %+v, want the store, the projects and a logger", got[5])
 	}
 	obs, ok := got[0].(*submit.Observer)
 	if !ok || len(obs.Finished) != 4 {

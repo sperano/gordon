@@ -71,8 +71,8 @@ func askExecutor(cfg config.Worker, s *store.Store, k *kelos.Client) *asklane.Ex
 
 // passes are the reconciler's Kelos passes: the run observer (which wakes
 // the chains waiting for the slot a finished run frees), the limit
-// restarts, the steps wait, the slot wake-ups' backstop and the subtask
-// wakes' backstop.
+// restarts, the steps wait, the slot wake-ups' backstop, the subtask
+// wakes' backstop and the stale drafts' mark-ready.
 func passes(cfg config.Worker, s *store.Store, k *kelos.Client, syncs *argocd.Syncs, m *metrics.Metrics,
 	log *slog.Logger) []worker.Pass {
 	if k == nil {
@@ -82,7 +82,8 @@ func passes(cfg config.Worker, s *store.Store, k *kelos.Client, syncs *argocd.Sy
 		Log: log.With("pass", "slot-wake")}
 	return []worker.Pass{&submit.Observer{Store: s, Kelos: k, Finished: finishHooks(cfg, s), Freed: slots,
 		Metrics: m, Log: log.With("pass", "observe")}, limitRestarts(cfg, s, k, m, log),
-		stepsWait(cfg, s, syncs, log), slots, &worker.WakeBackstop{Store: s, Log: log.With("pass", "wake-backstop")}}
+		stepsWait(cfg, s, syncs, log), slots, &worker.WakeBackstop{Store: s, Log: log.With("pass", "wake-backstop")},
+		&lifecycle.DraftSweep{Store: s, Projects: cfg.Routing.Projects, Log: log.With("pass", "draft-sweep")}}
 }
 
 // stepsWait is the steps wait pass; without an ArgoCD reader (syncs
