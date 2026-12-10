@@ -101,8 +101,9 @@ var workerDeletes = []string{"task_relations", "post_merge_steps", "run_streams"
 
 // importTables are the tables the Vikunja import writes, as the schema
 // owner (gordon import-vikunja); of the runtime roles, the web role reads
-// the attachments (webTables), and the worker and the web role insert the
-// uploads they copy into a task's attachments (workerAttachmentTables).
+// the attachments (webTables), the worker inserts the uploads it copies
+// into a task's attachments (workerAttachmentTables), and the web role
+// too, on an upload copy's columns only (webAttachmentInsert).
 var importTables = []string{"vikunja_imports", "vikunja_project_imports", "task_attachments", "task_attachment_chunks"}
 
 // uploadTables hold the files the owner attaches to a new task in the
@@ -111,8 +112,8 @@ var importTables = []string{"vikunja_imports", "vikunja_project_imports", "task_
 var uploadTables = []string{"uploads", "upload_chunks"}
 
 // workerAttachmentTables are the attachments the worker reads and
-// inserts into, and the web role too: an upload copied into a task's
-// attachments (store.CopyUploads).
+// inserts into: an upload copied into a task's attachments
+// (store.CopyUploads).
 var workerAttachmentTables = []string{"task_attachments", "task_attachment_chunks"}
 
 // gordonTables are every table the schema has: a role's grants on them

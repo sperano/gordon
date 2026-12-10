@@ -20,7 +20,7 @@
 		/** Attaches files; without it the attachments are only listed. */
 		api?: AttachApi;
 		archived?: boolean;
-		/** Called once files were attached, to read the task's attachments again. */
+		/** Called once files were sent to attach, whatever the answer, to read the task's attachments again. */
 		onattached?: () => void;
 	} = $props();
 
@@ -46,6 +46,7 @@
 			}
 		}
 		uploading = accepted.map((f) => f.name);
+		let sent = false;
 		try {
 			const results = await Promise.allSettled(accepted.map((f) => store.upload(f)));
 			const ids: string[] = [];
@@ -57,13 +58,18 @@
 				}
 			});
 			if (ids.length > 0) {
+				sent = true;
 				await store.attach(task, ids);
-				onattached?.();
 			}
 		} catch (e) {
 			errors = [...errors, `Could not attach the files: ${failure(e)}`];
 		} finally {
 			uploading = [];
+			// A failed answer may follow a committed attach (a lost
+			// response): read the attachments again all the same.
+			if (sent) {
+				onattached?.();
+			}
 		}
 	}
 </script>

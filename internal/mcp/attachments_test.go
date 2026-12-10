@@ -160,7 +160,8 @@ func TestGetAttachmentOverTheLimit(t *testing.T) {
 	if msg := f.callError(ToolGetAttachment, `{"attachment_id":3}`); msg != "attachment 3 is over the 4194304 byte limit" {
 		t.Fatalf("%q", msg)
 	}
-	// Exactly the cap is served.
+	// Exactly the cap, row and content, is served.
+	f.store.attachments[7][0].Bytes = MaxAttachmentBytes
 	f.store.contents[3] = make([]byte, MaxAttachmentBytes)
 	if r := f.call(ToolGetAttachment, `{"attachment_id":3}`); r.IsError {
 		t.Fatalf("%+v", r)

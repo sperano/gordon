@@ -152,6 +152,13 @@ func TestCopyUploadsCopiesOnce(t *testing.T) {
 	if copied, err := s.UploadsCopied(ctx, task, []int64{shot.ID, notes.ID}); err != nil || !copied {
 		t.Fatalf("UploadsCopied = %v, %v; want true", copied, err)
 	}
+	later, err := s.StoreUpload(ctx, "later.png", "image/png", "eric", []byte("later"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if copied, err := s.UploadsCopied(ctx, task, []int64{shot.ID, later.ID}); err != nil || copied {
+		t.Fatalf("UploadsCopied with one of two copied = %v, %v; want false", copied, err)
+	}
 	if of, err := s.AttachmentsOf(ctx, uploadTask); err != nil || len(of) != 0 {
 		t.Fatalf("AttachmentsOf = %+v, %v; want no Vikunja attachment", of, err)
 	}
@@ -192,6 +199,39 @@ func TestCopyUploadsRefusals(t *testing.T) {
 	}
 	if copied, err := s.UploadsCopied(ctx, task, []int64{u.ID}); err != nil || copied {
 		t.Fatalf("UploadsCopied = %v, %v; want false", copied, err)
+	}
+}
+
+// TestCopyUploadsUnarchivedRefusesAnArchivedTask: an archived task takes
+// no upload from CopyUploadsUnarchived, and does from CopyUploads (the
+// worker's copy for a task it created); an unarchived one takes it.
+func TestCopyUploadsUnarchivedRefusesAnArchivedTask(t *testing.T) {
+	s, dbURL := storetest.Open(t)
+	u, err := s.StoreUpload(ctx, "shot.png", "image/png", "", []byte("png"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	task := uploadTaskRow(t, s, uploadTask)
+	storetest.Exec(t, dbURL, `UPDATE tasks SET archived_at = now() WHERE id = $1`, task)
+	if got, err := s.CopyUploadsUnarchived(ctx, task, []int64{u.ID}); !errors.Is(err, store.ErrUploadArchived) {
+		t.Fatalf("CopyUploadsUnarchived = %+v, %v; want %v", got, err, store.ErrUploadArchived)
+	}
+	if n := count(t, dbURL, `SELECT count(*) FROM task_attachments`); n != 0 {
+		t.Fatalf("%d attachments, want none", n)
+	}
+	if got, err := s.CopyUploads(ctx, task, []int64{u.ID}); err != nil || len(got) != 1 {
+		t.Fatalf("CopyUploads = %+v, %v; want the copy", got, err)
+	}
+	second, err := s.StoreUpload(ctx, "second.png", "image/png", "", []byte("second"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	storetest.Exec(t, dbURL, `UPDATE tasks SET archived_at = NULL WHERE id = $1`, task)
+	if got, err := s.CopyUploadsUnarchived(ctx, task, []int64{second.ID}); err != nil || len(got) != 1 {
+		t.Fatalf("CopyUploadsUnarchived = %+v, %v; want the copy", got, err)
+	}
+	if _, err := s.CopyUploadsUnarchived(ctx, task+100, []int64{second.ID}); !errors.Is(err, store.ErrUploadTask) {
+		t.Fatalf("CopyUploadsUnarchived without a row = %v, want %v", err, store.ErrUploadTask)
 	}
 }
 
@@ -242,11 +282,13 @@ func TestUploadGrants(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if got, err := webStore.CopyUploads(ctx, task, []int64{second.ID}); err != nil || len(got) != 1 {
-		t.Fatalf("web CopyUploads = %+v, %v", got, err)
+	if got, err := webStore.CopyUploadsUnarchived(ctx, task, []int64{second.ID}); err != nil || len(got) != 1 {
+		t.Fatalf("web CopyUploadsUnarchived = %+v, %v", got, err)
 	}
 	deniedAs(t, dbURL, web, `UPDATE uploads SET file_name = 'x'`, `DELETE FROM upload_chunks`, `DELETE FROM uploads`,
-		`UPDATE task_attachments SET author = 'x'`, `DELETE FROM task_attachment_chunks`)
+		`UPDATE task_attachments SET author = 'x'`, `DELETE FROM task_attachment_chunks`,
+		`INSERT INTO task_attachments (vikunja_id, task_id, file_name, content_type, size, created_at, source_path, bytes, sha256)
+			VALUES (5, 1, 'a', '', 1, now(), 'p', 1, sha256('a'))`)
 	deniedAs(t, dbURL, worker, `INSERT INTO uploads (file_name, bytes, sha256) VALUES ('a', 1, sha256('a'))`,
 		`DELETE FROM uploads`, `DELETE FROM task_attachments`, `UPDATE task_attachments SET author = 'x'`)
 }

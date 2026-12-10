@@ -103,21 +103,22 @@ describe('AttachmentsCard', () => {
 		expect(onattached).toHaveBeenCalledTimes(1);
 	});
 
-	it('says why the attach was refused, and reads nothing again', async () => {
+	it('says why the attach was refused, and reads the attachments again', async () => {
 		const api = fakeApi();
 		api.attach.mockRejectedValueOnce(new ApiError('the task is archived: it takes no change'));
 		const { onattached } = mount({ api });
 		await pick(png('a.png'));
 		expect(alerts()).toEqual(['Could not attach the files: the task is archived: it takes no change']);
-		expect(onattached).not.toHaveBeenCalled();
+		expect(onattached).toHaveBeenCalledTimes(1);
 	});
 
 	it('attaches nothing when no file uploaded', async () => {
 		const api = fakeApi();
 		api.upload.mockRejectedValue(new ApiError('Gordon is unreachable'));
-		mount({ api });
+		const { onattached } = mount({ api });
 		await pick(png('a.png'));
 		expect(alerts()).toEqual(['Could not attach a.png: Gordon is unreachable']);
 		expect(api.attach).not.toHaveBeenCalled();
+		expect(onattached).not.toHaveBeenCalled();
 	});
 });

@@ -144,35 +144,38 @@ func TestCreateTaskNotAppliedBeforeItsUploadsAreCopied(t *testing.T) {
 // copied into another task and a missing store are permanent and queue
 // nothing, but leave the created task stamped and recorded in its
 // parent's thread; a copy that fails, or a task without a row to copy
-// into, is retried with the branch not recorded yet. Once it succeeds,
-// the retry copies each upload once, records the branch and queues the
-// first message.
+// into, is retried with the branch not recorded yet. Once the cause is
+// gone, the retry copies each upload once, records the branch and queues
+// the first message.
 func TestCreateTaskUploadFailures(t *testing.T) {
 	cases := map[string]struct {
 		edit      func(*Executor, *fakeUploadStore, *route.NewTaskSpec)
 		permanent bool
-		want      string
+		// retried: the action is run again with the cause gone.
+		retried bool
+		want    string
 		// stamped and branched: the row is stamped, the branch recorded.
 		stamped, branched bool
 	}{
 		"upload gone": {func(_ *Executor, u *fakeUploadStore, _ *route.NewTaskSpec) { delete(u.uploads, 9) },
-			true, "upload 9: no such upload", true, true},
+			true, false, "upload 9: no such upload", true, true},
 		"upload another task's": {func(_ *Executor, u *fakeUploadStore, _ *route.NewTaskSpec) { u.copied[7] = 5 },
-			true, "upload 7: upload attached to another task 5", true, true},
+			true, false, "upload 7: upload attached to another task 5", true, true},
 		"no upload store": {func(ex *Executor, _ *fakeUploadStore, _ *route.NewTaskSpec) { ex.Uploads = nil },
-			true, errNoUploads.Error(), true, true},
+			true, false, errNoUploads.Error(), true, true},
 		"copy fails": {func(_ *Executor, u *fakeUploadStore, _ *route.NewTaskSpec) { u.failCopy = errors.New("db down") },
-			false, "storing the uploads: db down", true, false},
+			false, true, "storing the uploads: db down", true, false},
 		"no row yet": {func(_ *Executor, _ *fakeUploadStore, spec *route.NewTaskSpec) { spec.Project = "" },
-			false, "task 1001 has no row yet: upload's task has no row", false, false},
+			false, true, "task 1001 has no row yet: upload's task has no row", false, false},
 	}
 	for name, c := range cases {
 		t.Run(name, func(t *testing.T) {
 			f, ex, uploads, starts, spec := uploadWorld(t)
 			branches := &fakeBranches{}
 			ex.Branches, spec.Branch = branches, 40
-			c.edit(ex, uploads, &spec)
-			err := ex.Execute(ctx, specAction(t, spec))
+			sent := spec
+			c.edit(ex, uploads, &sent)
+			err := ex.Execute(ctx, specAction(t, sent))
 			if err == nil || worker.IsPermanent(err) != c.permanent || !strings.HasSuffix(err.Error(), c.want) {
 				t.Fatalf("Execute = %v, want permanent %v ending %q", err, c.permanent, c.want)
 			}
@@ -182,7 +185,7 @@ func TestCreateTaskUploadFailures(t *testing.T) {
 			task := createdTask(t, f)
 			assertStamped(t, ex.NewTasks.(*newTaskRows).stamped, task.ID, c.stamped)
 			assertBranched(t, branches.recorded, task.ID, c.branched)
-			if name == "copy fails" {
+			if c.retried {
 				assertRetrySucceeds(t, f, ex, uploads, starts, branches, spec)
 			}
 		})
@@ -254,5 +257,38 @@ func TestCreateTaskWithoutUploadsNeedsNoStore(t *testing.T) {
 	}
 	if applied, err := ex.Recover(ctx, a); err != nil || !applied {
 		t.Fatalf("Recover = %v, %v, want applied", applied, err)
+	}
+}
+
+// TestCreateTaskCopiesTheUploadsOfADoneTask: a task created done is not
+// applied until its uploads are copied, even though it gets no first
+// message; once they are, it is, and nothing is queued.
+func TestCreateTaskCopiesTheUploadsOfADoneTask(t *testing.T) {
+	f, ex, uploads, starts, _ := uploadWorld(t)
+	ex.Branches = &fakeBranches{}
+	spec := branchSpec()
+	spec.Then, spec.Attachments = route.ThenStart, []int64{9}
+	f.put(Task{ID: 50, ProjectID: 3, Title: spec.Title, CreatedBy: User{Username: gordon}, Done: true,
+		Description: "<p>Do it.</p>\n" + newTaskMarkLine})
+	a := specAction(t, spec)
+	uploads.failCopy = errors.New("db down")
+	if err := ex.createNewTask(ctx, a); err == nil || !strings.HasSuffix(err.Error(), "storing the uploads: db down") {
+		t.Fatalf("createNewTask with the copy failing = %v, want the copy's error", err)
+	}
+	if applied, err := ex.Recover(ctx, a); err != nil || applied {
+		t.Fatalf("Recover with the upload not copied = %v, %v, want not applied", applied, err)
+	}
+	uploads.failCopy = nil
+	if err := ex.createNewTask(ctx, a); err != nil {
+		t.Fatalf("createNewTask = %v", err)
+	}
+	if want := map[int64]int64{9: gordonID(50)}; !reflect.DeepEqual(uploads.copied, want) {
+		t.Fatalf("copied %v, want %v", uploads.copied, want)
+	}
+	if len(starts.queued) != 0 {
+		t.Fatalf("queued %+v, want no first message", starts.queued)
+	}
+	if applied, err := ex.Recover(ctx, a); err != nil || !applied {
+		t.Fatalf("Recover after = %v, %v, want applied", applied, err)
 	}
 }

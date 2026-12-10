@@ -88,25 +88,30 @@ func (s *Store) MissingUploads(_ context.Context, ids []int64) ([]int64, error) 
 	return out, nil
 }
 
-// UploadAttachmentID is the attachment id CopyUploads gives upload id's
+// UploadAttachmentID is the attachment id CopyUploadsUnarchived gives upload id's
 // copy, and UploadAt its creation time.
 func UploadAttachmentID(id int64) int64 { return 900 + id }
 
-// UploadAt is when CopyUploads copies an upload.
+// UploadAt is when CopyUploadsUnarchived copies an upload.
 var UploadAt = time.Date(2026, 12, 10, 9, 0, 0, 0, time.UTC)
 
-// CopyUploads implements graph.Store as store.CopyUploads does: each of
-// uploads joins Attachments[task] as upload-<id>.png once, all or none;
-// an unknown task, an unknown upload or one copied into another task is
+// CopyUploadsUnarchived implements graph.Store as
+// store.CopyUploadsUnarchived does: each of uploads joins
+// Attachments[task] as upload-<id>.png once, all or none; an unknown or
+// archived task, an unknown upload or one copied into another task is
 // refused.
-func (s *Store) CopyUploads(_ context.Context, task int64, uploads []int64) ([]store.StoredAttachment, error) {
+func (s *Store) CopyUploadsUnarchived(_ context.Context, task int64, uploads []int64) ([]store.StoredAttachment, error) {
 	s.Lock()
 	defer s.Unlock()
-	if err := s.read("CopyUploads"); err != nil {
+	if err := s.read("CopyUploadsUnarchived"); err != nil {
 		return nil, err
 	}
-	if _, ok := s.view(task); !ok {
+	v, ok := s.view(task)
+	switch {
+	case !ok:
 		return nil, fmt.Errorf("task %d: %w", task, store.ErrUploadTask)
+	case v.Archived:
+		return nil, fmt.Errorf("task %d: %w", task, store.ErrUploadArchived)
 	}
 	for _, id := range uploads {
 		if other, ok := s.Copied[id]; !slices.Contains(s.Uploads, id) {

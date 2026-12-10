@@ -48,6 +48,9 @@ var (
 	// ErrUploadElsewhere is an upload copied into another task's
 	// attachments already: an upload is one task's.
 	ErrUploadElsewhere = errors.New("upload attached to another task")
+	// ErrUploadArchived is an upload copied into the attachments of an
+	// archived task by CopyUploadsUnarchived.
+	ErrUploadArchived = errors.New("upload's task is archived")
 )
 
 // StoreUpload stores content under name and contentType, by author, in
@@ -129,14 +132,30 @@ func (s *Store) UploadContent(ctx context.Context, id int64) (Upload, []byte, er
 // copied into another task is refused (ErrUploadElsewhere), as is an
 // unknown one (ErrNoUpload): nothing is copied then.
 func (s *Store) CopyUploads(ctx context.Context, task int64, uploads []int64) ([]StoredAttachment, error) {
+	return s.copyUploads(ctx, task, uploads, false)
+}
+
+// CopyUploadsUnarchived is CopyUploads that also refuses a task that is
+// archived (ErrUploadArchived), checked under a lock on the task's row,
+// so an archive waits for the copy and the copy for the archive.
+func (s *Store) CopyUploadsUnarchived(ctx context.Context, task int64, uploads []int64) ([]StoredAttachment, error) {
+	return s.copyUploads(ctx, task, uploads, true)
+}
+
+// copyUploads is CopyUploads, refusing an archived task when
+// refuseArchived.
+func (s *Store) copyUploads(ctx context.Context, task int64, uploads []int64, refuseArchived bool) ([]StoredAttachment, error) {
 	out := make([]StoredAttachment, 0, len(uploads))
 	err := pgx.BeginFunc(ctx, s.pool, func(tx pgx.Tx) error {
-		var exists bool
-		if err := tx.QueryRow(ctx, `SELECT EXISTS (SELECT 1 FROM tasks WHERE id = $1)`, task).Scan(&exists); err != nil {
-			return err
-		}
-		if !exists {
+		var archived bool
+		err := tx.QueryRow(ctx, `SELECT archived_at IS NOT NULL FROM tasks WHERE id = $1 FOR SHARE`, task).Scan(&archived)
+		switch {
+		case errors.Is(err, pgx.ErrNoRows):
 			return fmt.Errorf("task %d: %w", task, ErrUploadTask)
+		case err != nil:
+			return err
+		case archived && refuseArchived:
+			return fmt.Errorf("task %d: %w", task, ErrUploadArchived)
 		}
 		for _, id := range uploads {
 			a, err := copyUpload(ctx, tx, task, id)

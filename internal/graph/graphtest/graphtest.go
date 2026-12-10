@@ -44,7 +44,7 @@ type Store struct {
 	Attachments map[int64][]store.StoredAttachment
 	Content     map[int64][]byte
 	// Uploads are the ids of the stored uploads; Copied the Gordon task
-	// each upload CopyUploads copied was copied into.
+	// each upload CopyUploadsUnarchived copied was copied into.
 	Uploads []int64
 	Copied  map[int64]int64
 	// Commands are the web commands stored, in order (duplicates once).

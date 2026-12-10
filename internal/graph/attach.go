@@ -13,10 +13,11 @@ import (
 // UploadStore copies uploads into an existing task's attachments (the
 // web role's rights on task_attachments).
 type UploadStore interface {
-	// CopyUploads copies uploads into Gordon task task's attachments, in
-	// order, all or none: store.ErrNoUpload, store.ErrUploadElsewhere and
-	// store.ErrUploadTask refuse them.
-	CopyUploads(ctx context.Context, task int64, uploads []int64) ([]store.StoredAttachment, error)
+	// CopyUploadsUnarchived copies uploads into Gordon task task's
+	// attachments, in order, all or none: store.ErrNoUpload,
+	// store.ErrUploadElsewhere, store.ErrUploadTask and
+	// store.ErrUploadArchived refuse them.
+	CopyUploadsUnarchived(ctx context.Context, task int64, uploads []int64) ([]store.StoredAttachment, error)
 }
 
 // Refusals of attachUploads.
@@ -44,16 +45,7 @@ func (r *Resolver) attachUploads(ctx context.Context, id ID, uploads []ID) ([]At
 			return nil, ErrBadUploads
 		}
 	}
-	v, err := r.Store.TaskView(ctx, int64(id))
-	switch {
-	case errors.Is(err, store.ErrNoTask):
-		return nil, ErrNoTask
-	case err != nil:
-		return nil, err
-	case v.Archived:
-		return nil, ErrTaskArchived
-	}
-	list, err := r.Store.CopyUploads(ctx, int64(id), ids)
+	list, err := r.Store.CopyUploadsUnarchived(ctx, int64(id), ids)
 	switch {
 	case errors.Is(err, store.ErrNoUpload):
 		return nil, ErrNoUpload
@@ -61,6 +53,8 @@ func (r *Resolver) attachUploads(ctx context.Context, id ID, uploads []ID) ([]At
 		return nil, ErrUploadElsewhere
 	case errors.Is(err, store.ErrUploadTask):
 		return nil, ErrNoTask
+	case errors.Is(err, store.ErrUploadArchived):
+		return nil, ErrTaskArchived
 	case err != nil:
 		return nil, err
 	}
