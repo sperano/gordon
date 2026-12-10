@@ -35,15 +35,12 @@ type AskSpec struct {
 func AskValue(task int64, key string) string { return strconv.FormatInt(task, 10) + "/" + key }
 
 // cmdAsk posts the owner's message to the project's ask session: an
-// ask-session action on the Session, refused on a done task or a
-// project without an ask session.
+// ask-session action on the Session, refused on a project without an ask
+// session. A closed task (done or won't do) is asked too: the Session
+// answers read-only and the task's status is left alone.
 func (r Router) cmdAsk(fd *FamilyDecision, proj profile.Project, c event.Command, t event.Task) {
 	s := proj.AskSession
-	switch {
-	case t.Done:
-		refuse(fd, ReasonTaskDone)
-		return
-	case s == nil:
+	if s == nil {
 		refuse(fd, ReasonAskOff)
 		return
 	}
@@ -71,16 +68,12 @@ const ReasonFanOutOff = "fan-out-off"
 
 // cmdFanOut posts the owner's message to every ask Session of the
 // project side by side: one ask-session action per Session, the ask
-// session's first, refused on a done task or a project with fewer than
-// two Sessions. The asks go to the Sessions, never to the task's own
-// agent run, so the task keeps its one responder.
+// session's first, refused on a project with fewer than two Sessions; a
+// closed task is asked as cmdAsk asks it. The asks go to the Sessions,
+// never to the task's own agent run, so the task keeps its one responder.
 func (r Router) cmdFanOut(fd *FamilyDecision, proj profile.Project, c event.Command, t event.Task) {
 	sessions := proj.FanOut()
-	switch {
-	case t.Done:
-		refuse(fd, ReasonTaskDone)
-		return
-	case !proj.FansOut():
+	if !proj.FansOut() {
 		refuse(fd, ReasonFanOutOff)
 		return
 	}

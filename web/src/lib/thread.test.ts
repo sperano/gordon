@@ -54,6 +54,7 @@ describe('loadThread', () => {
 	it("asks for each entry's key and the responders the task takes", async () => {
 		for (const q of [TASK_QUERY, SIDE_QUERY]) {
 			expect(q).toContain('messageModes');
+			expect(q).toContain('snoozedUntil snoozedUntilUnblocked openBlockers');
 			expect(q).toContain('ownProposal { id state parent { id title } }');
 			expect(q).toContain('proposals { id title mode state task blockedBy outcome failure }');
 		}

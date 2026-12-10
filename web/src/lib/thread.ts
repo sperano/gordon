@@ -11,7 +11,8 @@ import { AGENT_SUBTASKS_FIELDS, OWN_PROPOSAL_FIELDS, type AgentSubtasks, type Ow
 export const PAGE_LIMIT = 1000;
 
 const SUMMARY =
-	'id vikunjaId project title status mode agent effort local manualSteps fixSuggestions archived createdAt updatedAt';
+	'id vikunjaId project title status mode agent effort local manualSteps fixSuggestions archived createdAt updatedAt ' +
+	'snoozedUntil snoozedUntilUnblocked openBlockers';
 
 /** The task's fields and what changes around its thread as it goes. */
 const SIDE_FIELDS = `${SUMMARY}
@@ -93,6 +94,12 @@ export interface TaskSummary {
 	archived: boolean;
 	createdAt: string;
 	updatedAt: string;
+	/** When the owner's timed snooze ends; null without one or once over. Read by the task page only. */
+	snoozedUntil?: string | null;
+	/** Whether the task is snoozed until no open task blocks it. Read by the task page only. */
+	snoozedUntilUnblocked?: boolean;
+	/** How many open tasks block it. Read by the task page only. */
+	openBlockers?: number;
 }
 
 export type RelatedTask = Pick<TaskSummary, 'id' | 'vikunjaId' | 'project' | 'title' | 'status'>;

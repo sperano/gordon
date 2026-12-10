@@ -3,6 +3,7 @@ schema:
   - tokens.graphqls
   - projects.graphqls
   - builds.graphqls
+  - snooze.graphqls
 exec:
   filename: generated.go
   package: graph
