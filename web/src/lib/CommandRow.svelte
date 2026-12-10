@@ -37,7 +37,7 @@
 
 	function setAgent(e: Event & { currentTarget: HTMLSelectElement }) {
 		const agent = e.currentTarget.value;
-		// Like the move select, it always shows its prompt: the header shows the task's agent.
+		// The select always shows its prompt: the header shows the task's agent.
 		e.currentTarget.value = '';
 		if (agent) {
 			onagent?.(agent);

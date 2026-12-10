@@ -320,6 +320,8 @@ export const DO_HINTS = {
 	discuss: "Do: the task is a discussion, so its agent answers this message read-only and commits nothing.",
 	answer:
 		"Do: the task is not started, so its agent only answers this message and commits nothing. Start it (Commands, below) for its agent to work on it.",
+	answerArchived:
+		'Do: the task is not started, so its agent only answers this message and commits nothing. An archived task cannot be started.',
 	maybe: "Do: the task is not started: its agent works on this message only while the task's pull request is open, else it only answers.",
 	closed: 'Do: the task is closed, so Gordon refuses a do on it.'
 } as const;
@@ -331,9 +333,15 @@ export const DO_HINTS = {
  * read-only discuss answer on a discuss task, an answer that commits
  * nothing otherwise; a closed task's is refused. The page cannot see
  * whether a listed pull request is open, so a task not started that has
- * one may go either way.
+ * one may go either way. An archived task shows no Start command, so its
+ * answer hint does not point to one.
  */
-export function doHint(status: TaskStatus, mode: TaskMode, pullRequests: Pick<PullRequest, 'number'>[]): string {
+export function doHint(
+	status: TaskStatus,
+	mode: TaskMode,
+	pullRequests: Pick<PullRequest, 'number'>[],
+	archived = false
+): string {
 	if (CLOSED.includes(status)) {
 		return DO_HINTS.closed;
 	}
@@ -343,5 +351,8 @@ export function doHint(status: TaskStatus, mode: TaskMode, pullRequests: Pick<Pu
 	if (STARTED.includes(status)) {
 		return DO_HINTS.work;
 	}
-	return pullRequests.length > 0 ? DO_HINTS.maybe : DO_HINTS.answer;
+	if (pullRequests.length > 0) {
+		return DO_HINTS.maybe;
+	}
+	return archived ? DO_HINTS.answerArchived : DO_HINTS.answer;
 }
