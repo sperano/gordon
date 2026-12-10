@@ -2,7 +2,8 @@
 	// The thread's reply box: a message to the task's responder. Ask (the
 	// project's read-only ask lane, an answer in seconds) is the default;
 	// do starts a follow-up run of the task's agent, as a `/gordon` comment
-	// does: on a task not started, one that only answers (doHint says so).
+	// does: on a task not started, one that only answers (doHint says so);
+	// note only records the text in the thread, and no model reads it.
 	// A sent message stays listed here until the transcript holds it, or
 	// its stored row says it was refused or failed.
 	// Typing # at the start of a word opens the relation picker: a task and
@@ -10,7 +11,7 @@
 	// whether or not the message is sent. The text itself is never read for
 	// tokens: without a pick, the # stays plain text.
 	import { tick } from 'svelte';
-	import { defaultMode, DO_HINTS, notDoneText, sendProblem, UNKNOWN_OUTCOME_TEXT, type MessageMode } from './commands';
+	import { defaultMode, DO_HINTS, MODE_LABELS, NOTE_HINT, notDoneText, sendProblem, UNKNOWN_OUTCOME_TEXT, type MessageMode } from './commands';
 	import type { RelationTask } from './newtask';
 	import type { Tracked } from './outbox.svelte';
 	import RelationAdder from './RelationAdder.svelte';
@@ -47,12 +48,12 @@
 
 	let { project, modes, pending, onsend, onretry, ondiscard, relate, doHint = DO_HINTS.work }: Props = $props();
 
-	const MODE_LABELS: Record<MessageMode, string> = { ASK: 'ask', DO: 'do' };
 	const MODE_HINTS = $derived<Record<MessageMode, string>>({
 		ASK: 'Ask: the ask lane answers in seconds and changes nothing.',
-		DO: doHint
+		DO: doHint,
+		NOTE: NOTE_HINT
 	});
-	const ALL_MODES: MessageMode[] = ['ASK', 'DO'];
+	const ALL_MODES: MessageMode[] = ['ASK', 'DO', 'NOTE'];
 
 	let text = $state('');
 	let chosen = $state<MessageMode | undefined>();

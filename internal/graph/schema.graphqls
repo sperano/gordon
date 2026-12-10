@@ -23,11 +23,11 @@ type Query {
   account's token, what its provider says of the share used.
   """
   accountLimits: [AccountLimit!]!
-  "The board page: the tasks of one project (every project's when project is null; an empty project is refused), in one column per status."
+  "The board page: the tasks of one project (every project's but the archived ones' when project is null; an empty project is refused), in one column per status."
   board(project: String): Board!
   "The parent page: a task, its subtasks with their last message and the blocked-by edges between them; null when there is no such task."
   taskGraph(id: ID!): TaskGraph
-  "The projects that have tasks, for the pages' project filter."
+  "The projects that have tasks, by name; projectList adds the owner's marks."
   projects: [String!]!
   "Up to limit (1 to 1000) stored events of the run stream of Kelos Task taskUid after position after, in stream order; empty for a stream the store does not hold."
   runEvents(taskUid: String!, after: ID, limit: Int = 500): RunEventPage!
@@ -371,12 +371,18 @@ enum MessageMode {
   it back until it starts.
   """
   DO
+  """
+  No responder: the owner's note, for the record. It joins the
+  transcript as the owner's message and nothing else happens; no model
+  reads it (run prompts and agents' read_transcript leave it out).
+  """
+  NOTE
 }
 
 "A stored command: its outcome lands in the task's status and transcript."
 type CommandReceipt {
   task: ID!
-  "The /v2/ API's name of the command: start, cancel, close, re-review, merge-when-green, set-relation, run-steps, retract, ask, fan-out, do, approve-subtasks, reject-subtasks, set-fix-suggestions or set-agent."
+  "The /v2/ API's name of the command: start, cancel, close, re-review, merge-when-green, set-relation, run-steps, retract, ask, fan-out, do, note, approve-subtasks, reject-subtasks, set-fix-suggestions or set-agent."
   command: String!
   "The key was already sent for the task: the first command sent with it is the one decided."
   duplicate: Boolean!
@@ -449,8 +455,8 @@ type Task {
   createdAt: Time!
   updatedAt: Time!
   """
-  The responders the reply box offers for the task: DO, and ASK first
-  when the task's project has an ask lane; empty for a task of a project
+  The responders the reply box offers for the task: DO then NOTE, and
+  ASK first when the task's project has an ask lane; empty for a task of a project
   the configuration does not name, where the worker would decide no
   message. FAN_OUT is not listed: sendMessage refuses it on a task whose
   project has fewer than two ask Sessions.
@@ -679,7 +685,7 @@ type TranscriptEntry {
   author: String!
   "The check of the Gordon review the entry is (a review_verdict) or was posted in (an inline review comment), as its verdict line names it: review/pr-challenger. Null for any other entry, another bot's review, and an inline comment recorded before Gordon kept its review."
   reviewer: String
-  "The kind's qualifier: a run or pull request event, a verdict, a command and its arguments, ask or do for an owner_message sent with sendMessage, and for the notice of a command that did nothing its verdict and reason (refused no-open-pull-request, unchanged auto-merge-set)."
+  "The kind's qualifier: a run or pull request event, a verdict, a command and its arguments, ask, fan-out, do or note for an owner_message sent with sendMessage, and for the notice of a command that did nothing its verdict and reason (refused no-open-pull-request, unchanged auto-merge-set)."
   detail: String!
   "Where it lives: a URL, a run's name, a subtask's Vikunja id, or message/<id> for a sendMessage DO (the id retract takes)."
   ref: String!

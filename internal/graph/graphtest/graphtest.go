@@ -63,6 +63,10 @@ type Store struct {
 	// whatever its since; ActivitySince records the last since asked.
 	Activity      []store.AccountActivity
 	ActivitySince time.Time
+	// Marks are the projects' marks, by project (none without an entry);
+	// Markers records who set each mark, in order.
+	Marks   map[string]store.ProjectMark
+	Markers []string
 	// Reads counts the calls of each method.
 	Reads map[string]int
 }
@@ -110,7 +114,8 @@ func (s *Store) Tasks(_ context.Context, q store.TaskQuery) ([]store.TaskView, m
 	}
 	var all []store.TaskView
 	for _, v := range s.Views {
-		if slices.Contains(q.Statuses, v.Row.Status) && (q.Project == "" || v.Row.Project == q.Project) {
+		if slices.Contains(q.Statuses, v.Row.Status) && (q.Project == "" || v.Row.Project == q.Project) &&
+			!(q.HideArchived && s.Marks[v.Row.Project].Archived) {
 			all = append(all, v)
 		}
 	}

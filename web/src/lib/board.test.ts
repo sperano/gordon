@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import type { Fetch } from './api';
 import {
+	ARCHIVE_MUTATION,
 	BOARD_QUERY,
 	boardHref,
 	boardShows,
@@ -8,7 +9,11 @@ import {
 	commandMessage,
 	draggable,
 	dropCommand,
+	FAVORITE_MUTATION,
 	loadBoard,
+	markFailure,
+	markLabel,
+	markProject,
 	parentsByTask,
 	parentTone,
 	sendCommand,
@@ -16,7 +21,7 @@ import {
 	statusOf,
 	taskCount
 } from './board';
-import { board, summary } from './board.fixture';
+import { board, projectEntry, summary } from './board.fixture';
 import type { TaskStatus } from './thread';
 
 /** A fetch answering data, recording each request's body. */
@@ -31,17 +36,56 @@ describe('loadBoard', () => {
 	it("sends the board query with the project and returns the board and the projects", async () => {
 		const b = board([summary()]);
 		const bodies: unknown[] = [];
-		expect(await loadBoard(answering({ board: b, projects: ['gordon'] }, bodies), 'gordon')).toEqual({
+		const projectList = [projectEntry('gordon', { favorite: true }), projectEntry('vigie', { archived: true })];
+		expect(await loadBoard(answering({ board: b, projectList }, bodies), 'gordon')).toEqual({
 			board: b,
-			projects: ['gordon']
+			projects: projectList
 		});
 		expect(bodies).toEqual([{ query: BOARD_QUERY, variables: { project: 'gordon' } }]);
 	});
 
 	it('sends a null project for every project', async () => {
 		const bodies: unknown[] = [];
-		await loadBoard(answering({ board: board([], [], null), projects: [] }, bodies), null);
+		await loadBoard(answering({ board: board([], [], null), projectList: [] }, bodies), null);
 		expect(bodies).toEqual([{ query: BOARD_QUERY, variables: { project: null } }]);
+	});
+});
+
+describe('markProject', () => {
+	it.each([true, false])('sends a favorite mark (%s) as setProjectFavorite', async (on) => {
+		const bodies: unknown[] = [];
+		const answer = projectEntry('vigie', { favorite: on });
+		expect(await markProject(answering({ setProjectFavorite: answer }, bodies), 'favorite', 'vigie', on)).toEqual(answer);
+		expect(bodies).toEqual([{ query: FAVORITE_MUTATION, variables: { project: 'vigie', on } }]);
+	});
+
+	it.each([true, false])('sends an archive mark (%s) as setProjectArchived', async (on) => {
+		const bodies: unknown[] = [];
+		const answer = projectEntry('vigie', { archived: on });
+		expect(await markProject(answering({ setProjectArchived: answer }, bodies), 'archived', 'vigie', on)).toEqual(answer);
+		expect(bodies).toEqual([{ query: ARCHIVE_MUTATION, variables: { project: 'vigie', on } }]);
+	});
+});
+
+describe('markLabel', () => {
+	it.each([
+		['favorite', projectEntry('a'), 'Add to favorites'],
+		['favorite', projectEntry('a', { favorite: true }), 'Remove from favorites'],
+		['archived', projectEntry('a'), 'Archive project'],
+		['archived', projectEntry('a', { archived: true }), 'Unarchive project']
+	] as const)('labels %s of %o as %s', (mark, e, want) => {
+		expect(markLabel(mark, e)).toBe(want);
+	});
+});
+
+describe('markFailure', () => {
+	it.each([
+		['favorite', true, 'Could not add vigie to the favorites: down'],
+		['favorite', false, 'Could not remove vigie from the favorites: down'],
+		['archived', true, 'Could not archive vigie: down'],
+		['archived', false, 'Could not unarchive vigie: down']
+	] as const)('says %s %s failed', (mark, on, want) => {
+		expect(markFailure(mark, 'vigie', on, 'down')).toBe(want);
 	});
 });
 
@@ -153,9 +197,20 @@ describe('statusOf', () => {
 });
 
 describe('boardShows', () => {
+	const projects = [projectEntry('gordon'), projectEntry('vigie', { archived: true })];
+
 	it("shows a project's tasks on its own board and on every project's, not on another's", () => {
-		expect(boardShows('gordon', 'gordon')).toBe(true);
-		expect(boardShows(null, 'gordon')).toBe(true);
-		expect(boardShows('vigie', 'gordon')).toBe(false);
+		expect(boardShows('gordon', 'gordon', projects)).toBe(true);
+		expect(boardShows(null, 'gordon', projects)).toBe(true);
+		expect(boardShows('vigie', 'gordon', projects)).toBe(false);
+	});
+
+	it("leaves an archived project's tasks off every project's board, not off its own", () => {
+		expect(boardShows(null, 'vigie', projects)).toBe(false);
+		expect(boardShows('vigie', 'vigie', projects)).toBe(true);
+	});
+
+	it('shows a project the list does not know yet on every project\'s board', () => {
+		expect(boardShows(null, 'wiki', projects)).toBe(true);
 	});
 });

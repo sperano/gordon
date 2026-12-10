@@ -7,6 +7,7 @@ import (
 	"time"
 
 	"github.com/jackc/pgx/v5"
+	"github.com/sperano/gordon/internal/kelos"
 	"github.com/sperano/gordon/internal/run"
 )
 
@@ -86,4 +87,58 @@ func (s *Store) ActiveFollowUps(ctx context.Context, projects []string, number i
 			AND identity->>'pr' = $5)`,
 		string(run.PRFollowUp), runFinished, projects, except, strconv.Itoa(number)).Scan(&active)
 	return active, err
+}
+
+// RepositoryProject is a routing project of a repository: its follow-up
+// runs are the repository's pull requests'.
+type RepositoryProject struct {
+	Repository, Project string
+}
+
+// StaleDraft is a pull request Gordon drafted (its record, DraftedAt)
+// whose follow-ups have all finished, the latest (Run, of generation
+// InboxID, in Project) other than Failed: nothing is left to mark it
+// ready.
+type StaleDraft struct {
+	Repository string
+	Number     int
+	DraftedAt  time.Time
+	Run        string
+	InboxID    int64
+	Project    string
+}
+
+// StaleDrafts lists the draft records of the repositories of projects
+// whose latest follow-up run finished more than grace ago, its last phase
+// not Failed (a failed follow-up leaves its draft, and its notice says
+// so), while no follow-up of the pull request is unfinished, and whose
+// record is older than grace too (a conversion settled). A run whose Task
+// was deleted before the observer saw it finish, or that was cancelled,
+// retracted or delivered into a live run, finishes without the observer's
+// mark-ready: these are what is left. Ordered by repository and number.
+func (s *Store) StaleDrafts(ctx context.Context, projects []RepositoryProject, grace time.Duration) ([]StaleDraft, error) {
+	repos, names := make([]string, len(projects)), make([]string, len(projects))
+	for i, p := range projects {
+		repos[i], names[i] = p.Repository, p.Project
+	}
+	rows, err := s.pool.Query(ctx, `WITH p AS (SELECT * FROM unnest($1::text[], $2::text[]) AS p(repository, project)),
+		latest AS (SELECT DISTINCT ON (d.repository, d.number) d.repository, d.number, d.drafted_at,
+				r.name, r.inbox_id, r.project, r.state, r.phase, r.updated_at
+			FROM pull_request_drafts d
+			JOIN p ON p.repository = d.repository
+			JOIN runs r ON r.project = p.project AND r.family = $3 AND r.identity->>'pr' = d.number::text
+			ORDER BY d.repository, d.number, (r.state <> $4) DESC, r.updated_at DESC, r.name DESC)
+		SELECT repository, number, drafted_at, name, inbox_id, project FROM latest
+		WHERE state = $4 AND phase <> $5
+			AND updated_at < now() - make_interval(secs => $6) AND drafted_at < now() - make_interval(secs => $6)
+		ORDER BY repository, number`,
+		repos, names, string(run.PRFollowUp), runFinished, kelos.PhaseFailed, grace.Seconds())
+	if err != nil {
+		return nil, err
+	}
+	return pgx.CollectRows(rows, func(r pgx.CollectableRow) (StaleDraft, error) {
+		var d StaleDraft
+		err := r.Scan(&d.Repository, &d.Number, &d.DraftedAt, &d.Run, &d.InboxID, &d.Project)
+		return d, err
+	})
 }

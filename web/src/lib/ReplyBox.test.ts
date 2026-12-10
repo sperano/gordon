@@ -1,6 +1,6 @@
 import { fireEvent, render, screen, within } from '@testing-library/svelte';
 import { describe, expect, it, vi } from 'vitest';
-import { DO_HINTS, UNKNOWN_OUTCOME_TEXT, type MessageMode } from './commands';
+import { DO_HINTS, NOTE_HINT, UNKNOWN_OUTCOME_TEXT, type MessageMode } from './commands';
 import type { Tracked } from './outbox.svelte';
 import ReplyBox from './ReplyBox.svelte';
 
@@ -46,6 +46,22 @@ describe('ReplyBox', () => {
 		await fireEvent.input(box(), { target: { value: 'wrap the call' } });
 		await fireEvent.click(screen.getByRole('button', { name: 'Send' }));
 		expect(onsend.mock.calls).toEqual([['DO', 'wrap the call']]);
+	});
+
+	it('sends as a note once note is chosen, and says no model reads it', async () => {
+		const { onsend, box, radio } = setup(['ASK', 'DO', 'NOTE']);
+		expect(radio('note').checked).toBe(false);
+		await fireEvent.click(radio('note'));
+		expect(screen.getByText(NOTE_HINT, { exact: false })).toBeTruthy();
+		await fireEvent.input(box(), { target: { value: 'tried X, it failed' } });
+		await fireEvent.click(screen.getByRole('button', { name: 'Send' }));
+		expect(onsend.mock.calls).toEqual([['NOTE', 'tried X, it failed']]);
+	});
+
+	it('turns note off where the task does not take one', () => {
+		const { radio } = setup(['ASK', 'DO']);
+		expect(radio('note').disabled).toBe(true);
+		expect(radio('ask').checked).toBe(true);
 	});
 
 	it('sends on Ctrl+Enter and Cmd+Enter, and a plain Enter is a new line', async () => {

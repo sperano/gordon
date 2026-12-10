@@ -111,6 +111,8 @@ const PAIRS: [string, string, number][] = [
 	['control-border', 'surface', GRAPHIC],
 	['focus', 'bg', GRAPHIC],
 	['focus', 'surface', GRAPHIC],
+	// The run inspector's selected event row.
+	['focus', 'info-bg', GRAPHIC],
 	['nav-fg', 'nav-bg', TEXT],
 	['nav-fg', 'nav-hover', TEXT],
 	['nav-fg', 'nav-current', TEXT],

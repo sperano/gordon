@@ -252,7 +252,7 @@ type CommandOutcome struct {
 // A stored command: its outcome lands in the task's status and transcript.
 type CommandReceipt struct {
 	Task ID `json:"task"`
-	// The /v2/ API's name of the command: start, cancel, close, re-review, merge-when-green, set-relation, run-steps, retract, ask, fan-out, do, approve-subtasks, reject-subtasks, set-fix-suggestions or set-agent.
+	// The /v2/ API's name of the command: start, cancel, close, re-review, merge-when-green, set-relation, run-steps, retract, ask, fan-out, do, note, approve-subtasks, reject-subtasks, set-fix-suggestions or set-agent.
 	Command string `json:"command"`
 	// The key was already sent for the task: the first command sent with it is the one decided.
 	Duplicate bool `json:"duplicate"`
@@ -405,6 +405,13 @@ type PendingWake struct {
 	ID ID `json:"id"`
 	// The proposals it waits for.
 	Members []ID `json:"members"`
+}
+
+// A project that has tasks, with the owner's marks on it.
+type ProjectEntry struct {
+	Name     string `json:"name"`
+	Favorite bool   `json:"favorite"`
+	Archived bool   `json:"archived"`
 }
 
 // A project's settings (the project_settings row).
@@ -717,7 +724,7 @@ type TranscriptEntry struct {
 	Author string `json:"author"`
 	// The check of the Gordon review the entry is (a review_verdict) or was posted in (an inline review comment), as its verdict line names it: review/pr-challenger. Null for any other entry, another bot's review, and an inline comment recorded before Gordon kept its review.
 	Reviewer *string `json:"reviewer,omitempty"`
-	// The kind's qualifier: a run or pull request event, a verdict, a command and its arguments, ask or do for an owner_message sent with sendMessage, and for the notice of a command that did nothing its verdict and reason (refused no-open-pull-request, unchanged auto-merge-set).
+	// The kind's qualifier: a run or pull request event, a verdict, a command and its arguments, ask, fan-out, do or note for an owner_message sent with sendMessage, and for the notice of a command that did nothing its verdict and reason (refused no-open-pull-request, unchanged auto-merge-set).
 	Detail string `json:"detail"`
 	// Where it lives: a URL, a run's name, a subtask's Vikunja id, or message/<id> for a sendMessage DO (the id retract takes).
 	Ref string `json:"ref"`
@@ -1069,17 +1076,22 @@ const (
 	// starts: it waits behind the run answering the task, and retract takes
 	// it back until it starts.
 	MessageModeDo MessageMode = "DO"
+	// No responder: the owner's note, for the record. It joins the
+	// transcript as the owner's message and nothing else happens; no model
+	// reads it (run prompts and agents' read_transcript leave it out).
+	MessageModeNote MessageMode = "NOTE"
 )
 
 var AllMessageMode = []MessageMode{
 	MessageModeAsk,
 	MessageModeFanOut,
 	MessageModeDo,
+	MessageModeNote,
 }
 
 func (e MessageMode) IsValid() bool {
 	switch e {
-	case MessageModeAsk, MessageModeFanOut, MessageModeDo:
+	case MessageModeAsk, MessageModeFanOut, MessageModeDo, MessageModeNote:
 		return true
 	}
 	return false

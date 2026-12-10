@@ -74,6 +74,23 @@ func TestReadTranscriptFullPageNamesTheNext(t *testing.T) {
 	}
 }
 
+// TestReadTranscriptLeavesNotesOut: the owner's note is no agent's to
+// read, and a page whose last entry is one still names the next page
+// after it.
+func TestReadTranscriptLeavesNotesOut(t *testing.T) {
+	f := newFixture(t)
+	f.store.transcript = transcriptEntries(3)
+	f.store.transcript[1].Source, f.store.transcript[1].Detail = store.SourceGordon, store.DetailNote
+	r := f.call(ToolReadTranscript, `{"limit":2}`)
+	var got Transcript
+	if err := json.Unmarshal(r.StructuredContent, &got); err != nil {
+		t.Fatal(err)
+	}
+	if len(got.Entries) != 1 || got.Entries[0].ID != 1 || got.Next != 2 {
+		t.Fatalf("%+v, want entry 1 alone and next 2", got)
+	}
+}
+
 func TestListRelations(t *testing.T) {
 	r := newFixture(t).call(ToolListRelations, `{}`)
 	want := `{"task_id":7,"relations":[` +

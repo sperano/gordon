@@ -2,7 +2,7 @@ import { act, fireEvent, render, screen, within } from '@testing-library/svelte'
 import { describe, expect, it, vi } from 'vitest';
 import App from './App.svelte';
 import type { Fetch } from './lib/api';
-import { board, summary } from './lib/board.fixture';
+import { board, projectEntry, summary } from './lib/board.fixture';
 import { account } from './lib/limits.fixture';
 import { FakeSource } from './lib/taskstream.fake';
 import { entry, thread } from './lib/thread.fixture';
@@ -84,7 +84,7 @@ describe('App', () => {
 			bodies.push(body);
 			const data = body.query.startsWith('mutation')
 				? { startTask: { task: '1', command: 'start', duplicate: false } }
-				: { board: board([summary({ title: 'Plan it' })], [], project), projects: ['vigie'] };
+				: { board: board([summary({ title: 'Plan it' })], [], project), projectList: [projectEntry('vigie')] };
 			return new Response(JSON.stringify({ data }), { status: 200 });
 		};
 		render(App, { loadLimits, loadProjects, pathname, load, now: () => 0, fetchFn, newKey: () => 'k' });

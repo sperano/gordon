@@ -17,7 +17,7 @@ var webTables = []string{"tasks", "task_relations", "task_pull_requests", "trans
 // webOwnTables are the tables only the web role uses: no other role may
 // touch them (each role's REVOKE covers them, and no other GRANT names
 // them).
-var webOwnTables = []string{"api_tokens"}
+var webOwnTables = []string{"api_tokens", "project_marks"}
 
 // API token rights of the web role (store.MintAPIToken and the others):
 // it inserts a token's owner, name, digest and expiry (never its id or
@@ -27,6 +27,14 @@ var webOwnTables = []string{"api_tokens"}
 const (
 	webTokenInsert = "owner, name, token_hash, expires_at"
 	webTokenUpdate = "last_used_at, revoked_at"
+)
+
+// Project mark rights of the web role (store.MarkProject): it inserts a
+// project's first mark and updates the marks and who set them, never
+// the project; no DELETE.
+const (
+	webMarkInsert = "project, favorite, archived, updated_by"
+	webMarkUpdate = "favorite, archived, updated_at, updated_by"
 )
 
 // webRunColumns are the runs columns the web role reads: a task's runs
@@ -116,6 +124,7 @@ func webGrants(name, revoke, usage string) []string {
 		"GRANT INSERT (" + workerInboxInsert + ") ON inbox TO " + role,
 		"GRANT SELECT (" + webInboxColumns + ") ON inbox TO " + role,
 		"GRANT SELECT, INSERT (" + webTokenInsert + "), UPDATE (" + webTokenUpdate + ") ON api_tokens TO " + role,
+		"GRANT SELECT, INSERT (" + webMarkInsert + "), UPDATE (" + webMarkUpdate + ") ON project_marks TO " + role,
 		// The new-task form's attachments (store.StoreUpload).
 		"GRANT SELECT, INSERT ON " + strings.Join(uploadTables, ", ") + " TO " + role,
 	}
