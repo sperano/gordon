@@ -36,24 +36,26 @@ function page(from: number, count: number, next: string | null) {
 describe('task field list', () => {
 	// Every TaskSummary field, named on the first line of the task's
 	// selection in both queries the page reads, so a dropped or misspelt
-	// one (origin's chip) fails here rather than rendering blank.
-	const SUMMARY_FIELDS = [
-		'id',
-		'vikunjaId',
-		'project',
-		'title',
-		'status',
-		'mode',
-		'agent',
-		'effort',
-		'local',
-		'manualSteps',
-		'fixSuggestions',
-		'origin',
-		'archived',
-		'createdAt',
-		'updatedAt'
-	] as const satisfies readonly (keyof TaskSummary)[];
+	// one (origin's chip) fails here rather than rendering blank. Keyed by
+	// TaskSummary, so a field added to the type and left out of this list
+	// fails svelte-check.
+	const SUMMARY_FIELDS: Record<keyof TaskSummary, true> = {
+		id: true,
+		vikunjaId: true,
+		project: true,
+		title: true,
+		status: true,
+		mode: true,
+		agent: true,
+		effort: true,
+		local: true,
+		manualSteps: true,
+		fixSuggestions: true,
+		origin: true,
+		archived: true,
+		createdAt: true,
+		updatedAt: true
+	};
 
 	it.each([
 		['TASK_QUERY', TASK_QUERY],
@@ -62,7 +64,7 @@ describe('task field list', () => {
 		const line = /task\(id: \$id\) \{\n\s*([^\n]*)\n/.exec(query);
 		expect(line).not.toBeNull();
 		const fields = line![1].trim().split(/\s+/).sort();
-		expect(fields).toEqual([...SUMMARY_FIELDS].sort());
+		expect(fields).toEqual(Object.keys(SUMMARY_FIELDS).sort());
 	});
 });
 
