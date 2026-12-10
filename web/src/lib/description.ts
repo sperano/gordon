@@ -46,10 +46,10 @@ const DROPPED = new Set(['script', 'style', 'template', 'iframe', 'object', 'emb
 const HEADING = /^h([1-6])$/;
 
 /** The characters of text that inline Markdown would read as syntax. */
-const INLINE_SYNTAX = /[\\`*_[\]<~]/g;
+const INLINE_SYNTAX = /[\\`*_[\]<~&]/g;
 
-/** The line starts that block Markdown would read as a heading, quote, list item or rule; the marker ($2) is escaped. */
-const BLOCK_MARKER = /^(\s*)(#{1,6}(?=\s|$)|>|[-+](?=\s|$|[-+]))/gm;
+/** The line starts that block Markdown would read as a heading, a setext underline, quote, list item or rule; the marker ($2) is escaped. */
+const BLOCK_MARKER = /^(\s*)(#{1,6}(?=\s|$)|=(?==*[ \t]*$)|>|[-+](?=\s|$|[-+]))/gm;
 const ORDERED_MARKER = /^(\s*\d{1,9})([.)])(?=\s|$)/gm;
 
 /** An ol's start attribute, as the Markdown renderer bounds it. */

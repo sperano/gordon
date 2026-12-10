@@ -23,6 +23,12 @@ describe('htmlToMarkdown', () => {
 		['a line break', '<p>a<br>b</p>', 'a\nb'],
 		['an ordered list from its start', '<ol start="5"><li>fifth</li><li>sixth</li></ol>', '5. fifth\n6. sixth'],
 		['an ordered list with a bad start from 1', '<ol start="x"><li>first</li></ol>', '1. first'],
+		['an ordered list with a negative start from 1', '<ol start="-3"><li>first</li></ol>', '1. first'],
+		['an ordered list with a ten-digit start from 1', '<ol start="1234567890"><li>first</li></ol>', '1. first'],
+		['an ordered list with a nine-digit start keeps it', '<ol start="123456789"><li>n</li></ol>', '123456789. n'],
+		['image alt syntax is escaped', '<p><img src="/a" alt="a_b*"></p>', '![a\\_b\\*](/a)'],
+		['an ampersand is escaped', '<p>&amp;amp; and a &amp; b</p>', '\\&amp; and a \\& b'],
+		['a line of equals signs is escaped', '<p>Title<br>===</p><p>a == b</p>', 'Title\n\\===\n\na == b'],
 		['a code block keeps its blank lines', '<pre>a\n\n\n\nb</pre>', '```\na\n\n\n\nb\n```'],
 		['line breaks make one blank line at most', '<p>a<br><br><br><br>b</p>', 'a\n\nb'],
 		['inline syntax in text is escaped', '<p>Use *args*, _x_, `y`, [z], ~~w~~, &lt;b&gt; and a\\b</p>',
@@ -38,9 +44,11 @@ describe('htmlToMarkdown', () => {
 
 describe('htmlToMarkdown and the renderer', () => {
 	it('renders converted text as the HTML showed it', () => {
-		const md = htmlToMarkdown('<p>Use *args* and 2 * 3</p><p># not a heading</p><ol start="5"><li>five</li></ol>');
+		const md = htmlToMarkdown(
+			'<p>Use *args* and 2 * 3 &amp;amp;</p><p># not a heading</p><ol start="5"><li>five</li></ol>'
+		);
 		expect(parseMarkdown(md)).toEqual([
-			{ type: 'paragraph', children: [{ type: 'text', text: 'Use *args* and 2 * 3' }] },
+			{ type: 'paragraph', children: [{ type: 'text', text: 'Use *args* and 2 * 3 &amp;' }] },
 			{ type: 'paragraph', children: [{ type: 'text', text: '# not a heading' }] },
 			{ type: 'list', ordered: true, start: 5, items: [[{ type: 'paragraph', children: [{ type: 'text', text: 'five' }] }]] }
 		]);
