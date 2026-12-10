@@ -64,15 +64,15 @@ func twoIDs(detail string) (int64, int64, error) {
 // OverlapText is the parent's notice that the open pull requests of
 // earlier and later change the same files.
 func (c Chain) OverlapText(earlier, later event.Task) string {
-	return fmt.Sprintf("<p>SIBLING PULL REQUESTS OVERLAP: %s AND %s CHANGE THE SAME FILES. MERGE WHEN GREEN MERGES "+
-		"%s FIRST AND HOLDS %s UNTIL IT IS MERGED OR CLOSED. A MERGE BY HAND IS NEVER HELD.</p>",
+	return fmt.Sprintf("SIBLING PULL REQUESTS OVERLAP: %s AND %s CHANGE THE SAME FILES. MERGE WHEN GREEN MERGES "+
+		"%s FIRST AND HOLDS %s UNTIL IT IS MERGED OR CLOSED. A MERGE BY HAND IS NEVER HELD.",
 		c.TaskLink(earlier), c.TaskLink(later), c.TaskLink(earlier), c.TaskLink(later))
 }
 
 // HeldText is a task's notice that Gordon's merge when green of head
 // waits for earlier's overlapping pull request.
 func (c Chain) HeldText(head string, earlier event.Task) string {
-	return fmt.Sprintf("<p>MERGE WHEN GREEN WAITS: %s IS READY, BUT %s COMES FIRST AND ITS OPEN PULL REQUEST "+
+	return fmt.Sprintf("MERGE WHEN GREEN WAITS: %s IS READY, BUT %s COMES FIRST AND ITS OPEN PULL REQUEST "+
 		"CHANGES THE SAME FILES. I MERGE THIS ONE ONCE THAT ONE IS MERGED OR CLOSED. MERGE IT BY HAND TO GO "+
-		"FIRST.</p>", code(ShortSHA(head)), c.TaskLink(earlier))
+		"FIRST.", code(ShortSHA(head)), c.TaskLink(earlier))
 }

@@ -57,7 +57,7 @@ func (c Chain) TaskLink(t event.Task) string {
 		n = t.ID
 	}
 	label := strings.TrimSpace(fmt.Sprintf("#%d %s", n, t.Title))
-	return `<a href="` + TaskHref(c.Web, t.ID) + `">` + escape(label) + "</a>"
+	return mdLink(label, taskURL(c.Web, t.ID))
 }
 
 // StartedText is subtask_chain.started_comment.
@@ -67,7 +67,7 @@ func (c Chain) StartedText(t event.Task, agent string, nested bool) string {
 		who = fmt.Sprintf("IT HAS SUBTASKS OF ITS OWN, SO IT RUNS AS A CHAIN TOO: AGENT %s TAKES THEM ONE BY ONE FROM %s.",
 			code(agent), code(c.StartBucket))
 	}
-	return fmt.Sprintf("<p>%s: %s. %s ONE CASE AT A TIME. THE NEXT ONE STARTS WHEN THIS ONE IS DONE.</p>",
+	return fmt.Sprintf("%s: %s. %s ONE CASE AT A TIME. THE NEXT ONE STARTS WHEN THIS ONE IS DONE.",
 		chainStartedMark, c.TaskLink(t), who)
 }
 
@@ -80,7 +80,7 @@ func (c Chain) ParallelStartedText(t event.Task, agent string, nested bool) stri
 		who = fmt.Sprintf("IT HAS SUBTASKS OF ITS OWN, SO IT RUNS AS A CHAIN TOO: AGENT %s TAKES THEM FROM %s.",
 			code(agent), code(c.StartBucket))
 	}
-	return fmt.Sprintf("<p>%s: %s. %s %s</p>", chainStartedMark, c.TaskLink(t), who, chainParallelSentence)
+	return fmt.Sprintf("%s: %s. %s %s", chainStartedMark, c.TaskLink(t), who, chainParallelSentence)
 }
 
 // CycleText is the notice of a chain's subtasks blocking each other in a
@@ -91,32 +91,28 @@ func (c Chain) CycleText(members []event.Task) string {
 	for i, t := range members {
 		links[i] = c.TaskLink(t)
 	}
-	return fmt.Sprintf("<p>%s: %s. EACH OF THEM WAITS FOR ANOTHER, SO NONE CAN START. REMOVE ONE OF THEIR "+
-		"BLOCKED-BY RELATIONS AND THE CHAIN MOVES ON.</p>", chainCycleMark, strings.Join(links, ", "))
+	return fmt.Sprintf("%s: %s. EACH OF THEM WAITS FOR ANOTHER, SO NONE CAN START. REMOVE ONE OF THEIR "+
+		"BLOCKED-BY RELATIONS AND THE CHAIN MOVES ON.", chainCycleMark, strings.Join(links, ", "))
 }
 
 // WaitingText is subtask_chain.waiting_comment.
 func (c Chain) WaitingText(t event.Task) string {
-	return fmt.Sprintf("<p>%s: %s. IT CARRIES %s, SO NO AGENT TOUCHES IT. DO IT, MARK IT DONE, AND THE CHAIN "+
-		"MOVES ON. I'LL KEEP THE COFFEE WARM.</p>", chainWaitingMark, c.TaskLink(t), code(c.NoAgentLabel))
+	return fmt.Sprintf("%s: %s. IT CARRIES %s, SO NO AGENT TOUCHES IT. DO IT, MARK IT DONE, AND THE CHAIN "+
+		"MOVES ON. I'LL KEEP THE COFFEE WARM.", chainWaitingMark, c.TaskLink(t), code(c.NoAgentLabel))
 }
 
 // StoppedText is subtask_chain.stopped_comment.
 func (c Chain) StoppedText(t event.Task) string {
 	b := code(c.StartBucket)
-	return fmt.Sprintf("<p>%s: %s. YOU PULLED IT OFF %s, SO I WON'T PUSH IT BACK. DRAG IT TO %s TO RETRY, OR "+
-		"MARK IT DONE TO SKIP IT, AND THE CHAIN MOVES ON.</p>", chainStoppedMark, c.TaskLink(t), b, b)
+	return fmt.Sprintf("%s: %s. YOU PULLED IT OFF %s, SO I WON'T PUSH IT BACK. DRAG IT TO %s TO RETRY, OR "+
+		"MARK IT DONE TO SKIP IT, AND THE CHAIN MOVES ON.", chainStoppedMark, c.TaskLink(t), b, b)
 }
 
 // NoAgentText is subtask_chain.no_agent_comment.
 func (c Chain) NoAgentText() string {
-	users := make([]string, len(c.AgentUsers))
-	for i, u := range c.AgentUsers {
-		users[i] = code(u)
-	}
-	return fmt.Sprintf("<p>%s. ASSIGN THIS TASK TO EXACTLY ONE OF %s: ITS SUBTASKS GET THAT AGENT, UNLESS ONE HAS "+
-		"ITS OWN. THE FIRST ONE STARTS ON THE NEXT EDIT OF THIS TASK OR THE NEXT RECONCILE.</p>",
-		chainNoAgentMark, strings.Join(users, ", "))
+	return fmt.Sprintf("%s. ASSIGN THIS TASK TO EXACTLY ONE OF %s: ITS SUBTASKS GET THAT AGENT, UNLESS ONE HAS "+
+		"ITS OWN. THE FIRST ONE STARTS ON THE NEXT EDIT OF THIS TASK OR THE NEXT RECONCILE.",
+		chainNoAgentMark, codes(c.AgentUsers))
 }
 
 // ChainClosed is the chain-done detail of a nested chain, which Gordon
@@ -136,12 +132,12 @@ func DoneClosed(text string) bool {
 // DoneText is subtask_chain.done_comment; closed is a nested chain's,
 // whose card Gordon closes so the chain above moves on.
 func (c Chain) DoneText(prs []string, closed bool) string {
-	var items strings.Builder
-	for _, pr := range prs {
-		fmt.Fprintf(&items, `<li><a href="%s">%s</a></li>`, escape(pr), escape(pr))
-	}
-	if len(prs) == 0 {
-		items.WriteString("<li>NONE ON RECORD.</li>")
+	items := []string{"- NONE ON RECORD."}
+	if len(prs) > 0 {
+		items = make([]string, len(prs))
+		for i, pr := range prs {
+			items[i] = "- " + mdLink(pr, pr)
+		}
 	}
 	next := " LOOK IT OVER AND CLOSE IT YOURSELF."
 	switch {
@@ -150,8 +146,8 @@ func (c Chain) DoneText(prs []string, closed bool) string {
 	case c.ReviewBucket != "":
 		next = fmt.Sprintf(" THE CARD GOES TO %s.", code(c.ReviewBucket)) + next
 	}
-	return fmt.Sprintf("<p>%s. EVERY SUBTASK IS DONE.%s</p><p>MERGED:</p><ul>%s</ul>",
-		chainDoneMark, next, items.String())
+	return paragraphs(fmt.Sprintf("%s. EVERY SUBTASK IS DONE.%s", chainDoneMark, next), "MERGED:",
+		strings.Join(items, "\n"))
 }
 
 var (
@@ -216,14 +212,6 @@ func UnansweredReason(reason, noAgentLabel string, agents, assigned []string) st
 		return fmt.Sprintf("IT IS ASSIGNED TO SEVERAL AGENT USERS (%s): UNASSIGN ALL BUT ONE", codes(assigned))
 	}
 	return code(reason)
-}
-
-func codes(items []string) string {
-	out := make([]string, len(items))
-	for i, s := range items {
-		out[i] = code(s)
-	}
-	return strings.Join(out, ", ")
 }
 
 // CycleDetail is a chain-cycle notice's detail: its members' ids, sorted,

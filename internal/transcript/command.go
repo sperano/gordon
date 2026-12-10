@@ -7,6 +7,7 @@ import (
 	"strings"
 
 	"github.com/sperano/gordon/internal/event"
+	"github.com/sperano/gordon/internal/notice"
 	"github.com/sperano/gordon/internal/profile"
 	"github.com/sperano/gordon/internal/route"
 	"github.com/sperano/gordon/internal/store"
@@ -87,7 +88,7 @@ func commandEntries(cfg profile.Config, ev event.Event, st route.State, dec rout
 // command sent through Gordon has no Vikunja comment an unanswered notice
 // could answer, so its thread says why itself. Its detail is the verdict
 // and the decision's reason ("refused no-open-pull-request", "unchanged
-// auto-merge-set"), its body the sentence.
+// auto-merge-set"), its body the sentence, as literal Markdown.
 func refusal(cfg profile.Config, ev event.Event, task int64, dec route.Decision) (store.TranscriptEntry, bool) {
 	v, reason, ok := commandVerdict(ev, dec)
 	if !ok {
@@ -100,7 +101,7 @@ func refusal(cfg profile.Config, ev event.Event, task int64, dec route.Decision)
 	name := string(ev.Command.Name)
 	return store.TranscriptEntry{TaskID: task, Source: store.SourceGordon, Kind: store.KindNotice,
 		Author: cfg.Policy.VikunjaServiceUser, Key: ev.RequestKey + RefusalKeySuffix,
-		Detail: v + " " + reason, Body: fmt.Sprintf("%s %s: %s", name, did, reason)}, true
+		Detail: v + " " + reason, Body: notice.PlainText(fmt.Sprintf("%s %s: %s", name, did, reason))}, true
 }
 
 // commandVerdict is what the decision made of a command that did nothing:

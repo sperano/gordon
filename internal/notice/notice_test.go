@@ -123,28 +123,29 @@ func TestTrustOnlyGordon(t *testing.T) {
 }
 
 // TestChainStartedWithoutMarker: a chain-started notice posted without the
-// legacy marker is found by its opening phrase, by Gordon's user only.
+// legacy marker is found by its opening phrase in its HTML, by Gordon's
+// user only.
 func TestChainStartedWithoutMarker(t *testing.T) {
 	c := Chain{Web: "https://vikunja.example", StartBucket: "Doing"}
-	body := c.StartedText(event.Task{ID: 12, Index: 3, Title: "x"}, "claude-opus", false)
+	body := HTML(c.StartedText(event.Task{ID: 12, Index: 3, Title: "x"}, "claude-opus", false))
 	if !ChainStartedFor([]event.TaskComment{{ID: 1, Author: "gordon", Body: body}}, "gordon", c.Web, 12) {
 		t.Errorf("Gordon's unmarked chain-started notice was not found: %s", body)
 	}
 	if ChainStartedFor([]event.TaskComment{{ID: 1, Author: "eric", Body: body}}, "gordon", c.Web, 12) {
 		t.Error("an unmarked chain-started notice by the owner counted")
 	}
-	stopped := c.StoppedText(event.Task{ID: 12, Title: "next up in the chain"})
+	stopped := HTML(c.StoppedText(event.Task{ID: 12, Title: "next up in the chain"}))
 	if ChainStartedFor([]event.TaskComment{{ID: 1, Author: "gordon", Body: stopped}}, "gordon", c.Web, 12) {
 		t.Errorf("a chain-stopped notice whose title quotes the phrase counted as started: %s", stopped)
 	}
 }
 
-// TestIsChain: a chain notice is told by its legacy marker when it carries
-// any, else by its opening phrase at its start.
+// TestIsChain: a chain notice's HTML is told by its legacy marker when it
+// carries any, else by its opening phrase at its start.
 func TestIsChain(t *testing.T) {
-	done := Chain{}.DoneText(nil, false)
+	done := HTML(Chain{}.DoneText(nil, false))
 	sub := event.Task{ID: 41, Title: "First"}
-	waiting, stopped, noAgent := Chain{}.WaitingText(sub), Chain{}.StoppedText(sub), Chain{}.NoAgentText()
+	waiting, stopped, noAgent := HTML(Chain{}.WaitingText(sub)), HTML(Chain{}.StoppedText(sub)), HTML(Chain{}.NoAgentText())
 	cases := []struct {
 		name, text, kind string
 		want             bool
@@ -184,8 +185,8 @@ func TestMergedPRs(t *testing.T) {
 	merged := `<p>MERGED: <a href="https://github.com/o/r/pull/3">#3</a></p>` + "<!-- kelos:merged -->"
 	old := `<p>Merged: <a href="https://github.com/o/r/pull/4">#4</a></p>`
 	nested := `<ul><li><a href="https://github.com/o/r/pull/5?x=1&amp;y=2">p</a></li></ul>` + "<!-- kelos:chain-done -->"
-	unmarked := MergedText("https://github.com/o/r/pull/6")
-	unmarkedDone := Chain{}.DoneText([]string{"https://github.com/o/r/pull/7"}, true)
+	unmarked := HTML(MergedText("https://github.com/o/r/pull/6"))
+	unmarkedDone := HTML(Chain{}.DoneText([]string{"https://github.com/o/r/pull/7"}, true))
 	got := MergedPRs([][]event.TaskComment{
 		{{Author: "gordon", Body: merged}, {Author: "eric", Body: `MERGED: <a href="https://evil/pull/9">`}},
 		{{Author: "gordon", Body: old}, {Author: "gordon", Body: merged}},
@@ -203,10 +204,9 @@ func TestFailedText(t *testing.T) {
 	got := FailedText(FailedInfo{Task: "vikunja-g-claude-opus-5", Message: "Job   has\nreached the backoff limit",
 		ErrorLabel: "agent-error", Namespace: "kelos-agents"})
 	for _, part := range []string{
-		"<p>KELOS TASK <code>vikunja-g-claude-opus-5</code> FAILED. LABELLED <code>agent-error</code> UNTIL THE NEXT ATTEMPT STARTS.</p>",
-		"<p>THE LAST WORD: <code>Job has reached the backoff limit</code></p>",
-		"<code>kubectl -n kelos-agents delete task vikunja-g-claude-opus-5</code>",
-		"(<code>kubectl -n kelos-agents delete task vikunja-g-claude-opus-5</code>, OR WAIT FOR ITS TTL), THEN EDIT THIS TASK. MOVING THE CARD STARTS NOTHING WHILE THE FAILED TASK IS THERE.",
+		"KELOS TASK `vikunja-g-claude-opus-5` FAILED. LABELLED `agent-error` UNTIL THE NEXT ATTEMPT STARTS.\n\n",
+		"\n\nTHE LAST WORD: `Job has reached the backoff limit`\n\n",
+		"(`kubectl -n kelos-agents delete task vikunja-g-claude-opus-5`, OR WAIT FOR ITS TTL), THEN EDIT THIS TASK. MOVING THE CARD STARTS NOTHING WHILE THE FAILED TASK IS THERE.",
 	} {
 		if !strings.Contains(got, part) {
 			t.Errorf("failed notice lacks %q:\n%s", part, got)
@@ -215,13 +215,13 @@ func TestFailedText(t *testing.T) {
 	if strings.Contains(got, "<!--") {
 		t.Errorf("failed notice carries a marker:\n%s", got)
 	}
-	if strings.Contains(got, "GORDON</a>") {
+	if strings.Contains(got, "[GORDON]") {
 		t.Errorf("failed notice without a page links one:\n%s", got)
 	}
 	linked := FailedText(FailedInfo{Task: "vikunja-g-claude-opus-5", Namespace: "kelos-agents",
 		TaskURL: "https://gordon.example/tasks/41?a=1&b=2"})
-	const page = `<p>THE TASK IS ON <a href="https://gordon.example/tasks/41?a=1&amp;b=2">GORDON</a>. ` +
-		`SIGN IN AND YOU LAND RIGHT ON IT.</p><p>` + setbackCloser + `</p>`
+	const page = "\n\nTHE TASK IS ON [GORDON](https://gordon.example/tasks/41?a=1&b=2). " +
+		"SIGN IN AND YOU LAND RIGHT ON IT.\n\n" + setbackCloser
 	if !strings.HasSuffix(linked, page) {
 		t.Errorf("failed notice with a page:\n got %s\nwant the suffix %s", linked, page)
 	}
@@ -235,7 +235,7 @@ func TestFailedText(t *testing.T) {
 }
 
 // TestStartLinkText: the terse start notice is the Task's name, a link to
-// the task's page when there is one (escaped), and no marker, a discuss one's too.
+// the task's page when there is one, and no marker, a discuss one's too.
 func TestStartLinkText(t *testing.T) {
 	const name = "vik-1626-gordon-impl-opus"
 	cases := map[string]struct {
@@ -243,9 +243,9 @@ func TestStartLinkText(t *testing.T) {
 		want string
 	}{
 		"linked": {StartInfo{Task: name, Model: "m", Effort: "high", TaskURL: "https://gordon.example/tasks/41?a=1&b=2"},
-			`<p><a href="https://gordon.example/tasks/41?a=1&amp;b=2">` + name + `</a></p>`},
-		"no page":           {StartInfo{Task: name}, `<p><code>` + name + `</code></p>`},
-		"discuss follow-up": {StartInfo{Task: "vik-1626-c9", FollowUp: true, Discuss: true}, `<p><code>vik-1626-c9</code></p>`},
+			"[" + name + "](https://gordon.example/tasks/41?a=1&b=2)"},
+		"no page":           {StartInfo{Task: name}, "`" + name + "`"},
+		"discuss follow-up": {StartInfo{Task: "vik-1626-c9", FollowUp: true, Discuss: true}, "`vik-1626-c9`"},
 	}
 	for label, c := range cases {
 		if got := StartLinkText(c.s); got != c.want {

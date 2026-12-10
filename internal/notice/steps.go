@@ -38,9 +38,9 @@ type StepsMerge struct {
 func (m StepsMerge) prLink() string {
 	url, err := PRURL(m.PR)
 	if err != nil {
-		return escape(m.PR)
+		return mdText(m.PR)
 	}
-	return fmt.Sprintf(`<a href="%s">%s</a>`, escape(url), escape(m.PR))
+	return mdLink(m.PR, url)
 }
 
 // commit is the merge commit, shortened.
@@ -58,32 +58,32 @@ func stepItem(s StepLine) string {
 	if s.AfterApp != "" {
 		item += " (after ArgoCD synced " + code(s.AfterApp) + ")"
 	}
-	return "<li>" + item + "</li>"
+	return item
 }
 
 // StepsWaitingText is the notice that the pull request merged and its
 // post-merge steps wait for the owner's go, the command that gives it
 // (trigger and word).
 func StepsWaitingText(m StepsMerge, steps []StepLine, goCommand string) string {
-	var items strings.Builder
-	for _, s := range steps {
-		items.WriteString(stepItem(s))
+	items := make([]string, len(steps))
+	for i, s := range steps {
+		items[i] = fmt.Sprintf("%d. %s", i+1, stepItem(s))
 	}
-	return fmt.Sprintf("<p>%s IS MERGED. ITS POST-MERGE STEPS WAIT FOR YOUR GO, ON %s:</p><ol>%s</ol>"+
-		"<p>SEND %s AND I'LL RUN THEM IN ORDER, STOPPING AT THE FIRST FAILURE.</p>",
-		m.prLink(), m.commit(), items.String(), code(goCommand))
+	return paragraphs(fmt.Sprintf("%s IS MERGED. ITS POST-MERGE STEPS WAIT FOR YOUR GO, ON %s:", m.prLink(), m.commit()),
+		strings.Join(items, "\n"),
+		fmt.Sprintf("SEND %s AND I'LL RUN THEM IN ORDER, STOPPING AT THE FIRST FAILURE.", code(goCommand)))
 }
 
 // StepsFailedText is the notice that step n of total failed: the steps
 // after it do not run, and its log is on the task's transcript.
 func StepsFailedText(m StepsMerge, n, total int, s StepLine, goCommand string) string {
-	return fmt.Sprintf("<p>POST-MERGE STEP %d OF %d FAILED: %s ON %s OF %s. THE STEPS AFTER IT DO NOT RUN, "+
+	return fmt.Sprintf("POST-MERGE STEP %d OF %d FAILED: %s ON %s OF %s. THE STEPS AFTER IT DO NOT RUN, "+
 		"AND I DO NOT RETRY IT: ITS LOG IS ON THE TASK'S TRANSCRIPT. ONCE YOU HAVE LOOKED, SEND %s TO RUN "+
-		"IT AGAIN.</p>", n, total, code(s.Command()), m.commit(), m.prLink(), code(goCommand))
+		"IT AGAIN.", n, total, code(s.Command()), m.commit(), m.prLink(), code(goCommand))
 }
 
 // StepsDoneText is the notice that every post-merge step succeeded.
 func StepsDoneText(m StepsMerge, total int) string {
-	return fmt.Sprintf("<p>POST-MERGE STEPS OF %s DONE: %d OF %d SUCCEEDED ON %s. CASE CLOSED.</p>", m.prLink(),
+	return fmt.Sprintf("POST-MERGE STEPS OF %s DONE: %d OF %d SUCCEEDED ON %s. CASE CLOSED.", m.prLink(),
 		total, total, m.commit())
 }

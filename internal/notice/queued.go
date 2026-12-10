@@ -132,8 +132,8 @@ func QueuedText(trigger string, h Hold) string {
 	default:
 		why = fmt.Sprintf("%s ALREADY RUNS %d OF ITS %d", code(h.Variant), h.Running, h.Limit)
 	}
-	return fmt.Sprintf("<p>HOLD YOUR HORSES. KELOS TASK %s WAITS IN LINE: %s. IT STARTS BY ITSELF "+
-		"ONCE THAT CLEARS.%s</p>", code(h.Run), why, after)
+	return fmt.Sprintf("HOLD YOUR HORSES. KELOS TASK %s WAITS IN LINE: %s. IT STARTS BY ITSELF "+
+		"ONCE THAT CLEARS.%s", code(h.Run), why, after)
 }
 
 // RetractWord is the word command that takes back the task's queued
