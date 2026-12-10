@@ -1,5 +1,5 @@
-// The board page's data: one project's tasks (every project's without
-// one) in a column per Gordon status, each task's parent for its colour
+// The board page's data: one project's tasks (every project's but the
+// archived ones' without one) in a column per Gordon status, each task's parent for its colour
 // stripe, and the two commands a drag sends.
 import { graphql, type Fetch } from './api';
 import type { TaskStatus, TaskSummary } from './thread';
@@ -10,7 +10,7 @@ export const BOARD_QUERY = `query Board($project: String) {
     columns { status total tasks { ...BoardTask } }
     parents { task parent { id vikunjaId title } }
   }
-  projects
+  projectList { name favorite archived }
 }
 fragment BoardTask on TaskSummary {
   id vikunjaId project title status mode agent effort local manualSteps archived createdAt updatedAt
@@ -48,16 +48,54 @@ export interface Board {
 	parents: { task: string; parent: BoardParentTask }[];
 }
 
-export interface BoardPage {
-	board: Board;
-	/** Every project with tasks, for the project picker. */
-	projects: string[];
+/** A project with tasks and the owner's marks on it. */
+export interface ProjectEntry {
+	name: string;
+	favorite: boolean;
+	archived: boolean;
 }
 
-/** Reads project's board (every project's for null) and the projects. */
+export interface BoardPage {
+	board: Board;
+	/** Every project with tasks, for the project picker: the favorites
+	 * first, then the others, the archived ones last. */
+	projects: ProjectEntry[];
+}
+
+/** Reads project's board (every project's but the archived ones' for
+ * null) and the projects. */
 export async function loadBoard(fetchFn: Fetch, project: string | null): Promise<BoardPage> {
-	const data = await graphql<{ board: Board; projects: string[] }>(fetchFn, BOARD_QUERY, { project });
-	return { board: data.board, projects: data.projects };
+	const data = await graphql<{ board: Board; projectList: ProjectEntry[] }>(fetchFn, BOARD_QUERY, { project });
+	return { board: data.board, projects: data.projectList };
+}
+
+export const FAVORITE_MUTATION = `mutation Favorite($project: String!, $on: Boolean!) {
+  setProjectFavorite(project: $project, favorite: $on) { name favorite archived }
+}`;
+
+export const ARCHIVE_MUTATION = `mutation Archive($project: String!, $on: Boolean!) {
+  setProjectArchived(project: $project, archived: $on) { name favorite archived }
+}`;
+
+/** A mark the owner sets on a project. */
+export type ProjectMark = 'favorite' | 'archived';
+
+/** Sets mark of project to on; answers the project's marks. */
+export async function markProject(fetchFn: Fetch, mark: ProjectMark, project: string, on: boolean): Promise<ProjectEntry> {
+	if (mark === 'favorite') {
+		return (await graphql<{ setProjectFavorite: ProjectEntry }>(fetchFn, FAVORITE_MUTATION, { project, on }))
+			.setProjectFavorite;
+	}
+	return (await graphql<{ setProjectArchived: ProjectEntry }>(fetchFn, ARCHIVE_MUTATION, { project, on }))
+		.setProjectArchived;
+}
+
+/** What the button setting mark of entry to its opposite says. */
+export function markLabel(mark: ProjectMark, entry: ProjectEntry): string {
+	if (mark === 'favorite') {
+		return entry.favorite ? 'Remove from favorites' : 'Add to favorites';
+	}
+	return entry.archived ? 'Unarchive project' : 'Archive project';
 }
 
 /** A command a drag sends. */
@@ -138,7 +176,20 @@ export function statusOf(b: Board, id: string): TaskStatus | undefined {
 	return b.columns.find((c) => c.tasks.some((t) => t.id === id))?.status;
 }
 
-/** Whether a task created in project shows on the board of boardProject (every project's for null). */
-export function boardShows(boardProject: string | null, project: string): boolean {
-	return boardProject === null || boardProject === project;
+/** Whether a task created in project shows on the board of boardProject:
+ * its own project's, or every project's (null) unless projects lists it
+ * archived. */
+export function boardShows(boardProject: string | null, project: string, projects: readonly ProjectEntry[]): boolean {
+	if (boardProject === null) {
+		return !projects.some((p) => p.name === project && p.archived);
+	}
+	return boardProject === project;
+}
+
+/** What the page says when setting mark of project to on failed. */
+export function markFailure(mark: ProjectMark, project: string, on: boolean, why: string): string {
+	if (mark === 'favorite') {
+		return on ? `Could not add ${project} to the favorites: ${why}` : `Could not remove ${project} from the favorites: ${why}`;
+	}
+	return on ? `Could not archive ${project}: ${why}` : `Could not unarchive ${project}: ${why}`;
 }

@@ -23,11 +23,11 @@ type Query {
   account's token, what its provider says of the share used.
   """
   accountLimits: [AccountLimit!]!
-  "The board page: the tasks of one project (every project's when project is null; an empty project is refused), in one column per status."
+  "The board page: the tasks of one project (every project's but the archived ones' when project is null; an empty project is refused), in one column per status."
   board(project: String): Board!
   "The parent page: a task, its subtasks with their last message and the blocked-by edges between them; null when there is no such task."
   taskGraph(id: ID!): TaskGraph
-  "The projects that have tasks, for the pages' project filter."
+  "The projects that have tasks, by name; projectList adds the owner's marks."
   projects: [String!]!
   "Up to limit (1 to 1000) stored events of the run stream of Kelos Task taskUid after position after, in stream order; empty for a stream the store does not hold."
   runEvents(taskUid: String!, after: ID, limit: Int = 500): RunEventPage!

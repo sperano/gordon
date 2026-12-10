@@ -106,13 +106,18 @@ export class BoardReader {
 	}
 
 	/** A task was stored for creation in taskProject: when the board of
-	 * boardProject shows that project, it reads until one more task is on it. */
+	 * boardProject shows that project (not archived, on every project's), it reads until one more task is on it. */
 	created(boardProject: string | null, taskProject: string) {
-		if (!boardShows(boardProject, taskProject)) {
+		if (!boardShows(boardProject, taskProject, this.page?.projects ?? [])) {
 			return;
 		}
 		const before = this.page ? taskCount(this.page.board) : undefined;
 		void this.follow((b) => before === undefined || taskCount(b) > before);
+	}
+
+	/** Whether stop was called: the page is gone. */
+	get stopped(): boolean {
+		return this.gone;
 	}
 
 	/** Ends the follows; the page is gone. */

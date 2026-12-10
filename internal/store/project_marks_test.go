@@ -1,0 +1,193 @@
+package store_test
+
+import (
+	"errors"
+	"reflect"
+	"slices"
+	"testing"
+
+	"github.com/sperano/gordon/internal/store"
+	"github.com/sperano/gordon/internal/store/storetest"
+)
+
+// marker is who sets the marks in these tests.
+const marker = "eric"
+
+// markStore is webStore with tasks in the projects alpha, beta, gamma,
+// delta and gordon.
+func markStore(t *testing.T) (web *store.Store, dbURL string) {
+	t.Helper()
+	_, web, dbURL = webStore(t)
+	for id, p := range map[int64]string{101: "gamma", 102: "alpha", 103: "delta", 104: "beta"} {
+		setTask(t, dbURL, id, store.StatusBacklog, p, 0)
+	}
+	return web, dbURL
+}
+
+func mark(t *testing.T, s *store.Store, project string, kind store.MarkKind, on bool) store.ProjectMark {
+	t.Helper()
+	m, err := s.MarkProject(ctx, project, kind, on, marker)
+	if err != nil {
+		t.Fatalf("MarkProject(%s, %s, %v) = %v", project, kind, on, err)
+	}
+	return m
+}
+
+func TestProjectMarksListFavoritesFirstAndArchivedLast(t *testing.T) {
+	web, _ := markStore(t)
+	mark(t, web, "gordon", store.MarkFavorite, true)
+	mark(t, web, "delta", store.MarkFavorite, true)
+	mark(t, web, "alpha", store.MarkArchived, true)
+	mark(t, web, "beta", store.MarkFavorite, true)
+	mark(t, web, "beta", store.MarkArchived, true)
+	got, err := web.ProjectMarks(ctx)
+	if err != nil {
+		t.Fatal(err)
+	}
+	want := []store.ProjectMark{{Project: "delta", Favorite: true}, {Project: "gordon", Favorite: true},
+		{Project: "gamma"}, {Project: "alpha", Archived: true}, {Project: "beta", Favorite: true, Archived: true}}
+	if !reflect.DeepEqual(got, want) {
+		t.Fatalf("ProjectMarks = %+v, want %+v", got, want)
+	}
+}
+
+func TestMarkProjectSetsOneMarkAndRecordsWho(t *testing.T) {
+	web, dbURL := markStore(t)
+	if m := mark(t, web, "gamma", store.MarkFavorite, true); m != (store.ProjectMark{Project: "gamma", Favorite: true}) {
+		t.Fatalf("first mark = %+v", m)
+	}
+	if m := mark(t, web, "gamma", store.MarkArchived, true); m != (store.ProjectMark{Project: "gamma", Favorite: true,
+		Archived: true}) {
+		t.Fatalf("archive = %+v, want the favorite kept", m)
+	}
+	if _, err := web.MarkProject(ctx, "gamma", store.MarkFavorite, false, "other"); err != nil {
+		t.Fatal(err)
+	}
+	var by string
+	var favorite, archived bool
+	storetest.QueryRow(t, dbURL, "SELECT favorite, archived, updated_by FROM project_marks WHERE project = 'gamma'",
+		nil, &favorite, &archived, &by)
+	if favorite || !archived || by != "other" {
+		t.Fatalf("row = favorite %v archived %v by %q, want unfavorited, archived, by other", favorite, archived, by)
+	}
+}
+
+func TestMarkProjectRefusals(t *testing.T) {
+	web, dbURL := markStore(t)
+	if _, err := web.MarkProject(ctx, "courge", store.MarkFavorite, true, marker); !errors.Is(err, store.ErrNoProject) {
+		t.Errorf("project without tasks = %v, want ErrNoProject", err)
+	}
+	if _, err := web.MarkProject(ctx, "gamma", store.MarkArchived, true, ""); !errors.Is(err, store.ErrNoMarker) {
+		t.Errorf("no marker = %v, want ErrNoMarker", err)
+	}
+	if _, err := web.MarkProject(ctx, "gamma", "pinned", true, marker); err == nil ||
+		err.Error() != `unknown project mark "pinned"` {
+		t.Errorf("unknown mark = %v", err)
+	}
+	var n int
+	storetest.QueryRow(t, dbURL, "SELECT count(*) FROM project_marks", nil, &n)
+	if n != 0 {
+		t.Fatalf("%d rows stored, want none", n)
+	}
+}
+
+func TestTasksHideArchivedLeavesArchivedProjectsOut(t *testing.T) {
+	web, _ := markStore(t)
+	mark(t, web, "alpha", store.MarkArchived, true)
+	mark(t, web, "beta", store.MarkFavorite, true)
+	mark(t, web, "gamma", store.MarkArchived, true)
+	mark(t, web, "gamma", store.MarkArchived, false)
+	q := store.TaskQuery{Statuses: []store.TaskStatus{store.StatusBacklog}, Limit: 10, HideArchived: true}
+	ids := func(q store.TaskQuery) ([]int64, int) {
+		t.Helper()
+		views, totals, err := web.Tasks(ctx, q)
+		if err != nil {
+			t.Fatal(err)
+		}
+		var out []int64
+		for _, v := range views {
+			out = append(out, v.Row.VikunjaID)
+		}
+		slices.Sort(out)
+		return out, totals[store.StatusBacklog]
+	}
+	if got, total := ids(q); !slices.Equal(got, []int64{101, 103, 104, 105, 106}) || total != 5 {
+		t.Errorf("hidden = %v (total %d), want every task but alpha's 102", got, total)
+	}
+	q.Project, q.HideArchived = "alpha", false
+	if got, _ := ids(q); !slices.Equal(got, []int64{102}) {
+		t.Errorf("alpha's own = %v, want 102", got)
+	}
+	q.Project = ""
+	if got, total := ids(q); len(got) != 6 || total != 6 {
+		t.Errorf("not hidden = %v (total %d), want all six", got, total)
+	}
+}
+
+func TestGrantWebMarkRightsAreExact(t *testing.T) {
+	_, web, dbURL, name := webRole(t)
+	mark(t, web, "gordon", store.MarkFavorite, true)
+	conn := roleConn(t, dbURL, name)
+	for _, q := range []string{
+		"DELETE FROM project_marks",
+		"UPDATE project_marks SET project = 'other'",
+		"TRUNCATE project_marks",
+		"INSERT INTO project_marks (project, updated_by, updated_at) VALUES ('x', 'eric', now())",
+	} {
+		if _, err := conn.Exec(ctx, q); !denied(err) {
+			t.Errorf("web %s = %v, want permission denied", q, err)
+		}
+	}
+}
+
+func TestGrantNoOtherRoleTouchesProjectMarks(t *testing.T) {
+	owner, dbURL := storetest.Open(t)
+	receiver, worker := role(t, dbURL), role(t, dbURL)
+	if err := owner.Grant(ctx, store.Roles{Receiver: receiver, Worker: worker}); err != nil {
+		t.Fatal(err)
+	}
+	for _, r := range []string{receiver, worker} {
+		conn := roleConn(t, dbURL, r)
+		for _, q := range []string{"SELECT project FROM project_marks",
+			"INSERT INTO project_marks (project, updated_by) VALUES ('x', 'eric')",
+			"UPDATE project_marks SET archived = true"} {
+			if _, err := conn.Exec(ctx, q); !denied(err) {
+				t.Errorf("%s: %s = %v, want permission denied", r, q, err)
+			}
+		}
+	}
+}
+
+// runDeliveriesV2Version is 0021_run_deliveries.sql, the last v2 migration before
+// 0022_project_marks.sql.
+const runDeliveriesV2Version = 21
+
+// TestProjectMarksMigrateAfterRunDeliveries: a database a release without
+// the marks migrated applies 0022_project_marks.sql and reaches this
+// binary's versions, with no task's project marked.
+func TestProjectMarksMigrateAfterRunDeliveries(t *testing.T) {
+	dbURL := storetest.Database(t)
+	s, err := store.Open(ctx, dbURL)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer s.Close()
+	if err := s.MigrateV2To(ctx, runDeliveriesV2Version); err != nil {
+		t.Fatal(err)
+	}
+	const exists = "SELECT to_regclass('project_marks') IS NOT NULL"
+	var before, after bool
+	storetest.QueryRow(t, dbURL, exists, nil, &before)
+	if before {
+		t.Fatal("project_marks exists before 0022")
+	}
+	latest := store.LatestVersions()
+	if n, err := s.Migrate(ctx); n != latest.V2-runDeliveriesV2Version || err != nil {
+		t.Fatalf("Migrate = %d, %v; want the %d v2 migrations after %04d", n, err, latest.V2-runDeliveriesV2Version,
+			runDeliveriesV2Version)
+	}
+	storetest.QueryRow(t, dbURL, exists, nil, &after)
+	if !after {
+		t.Fatal("project_marks missing after the migration")
+	}
+}

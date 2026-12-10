@@ -1,12 +1,13 @@
 <script lang="ts">
 	import { onDestroy, onMount } from 'svelte';
 	import BoardColumn from './BoardColumn.svelte';
+	import ProjectNav from './ProjectNav.svelte';
 	import ViewSwitch from './ViewSwitch.svelte';
 	import {
-		boardHref,
 		commandMessage,
 		dropCommand,
 		FOLLOW_MS,
+		markFailure,
 		FOLLOW_READS,
 		parentsByTask,
 		REFRESH_MS,
@@ -14,7 +15,9 @@
 		type BoardColumn as Column,
 		type BoardCommand,
 		type BoardPage,
-		type CommandReceipt
+		type CommandReceipt,
+		type ProjectEntry,
+		type ProjectMark
 	} from './board';
 	import { BoardReader, errorMessage } from './boardreader.svelte';
 	import { poll } from './poll';
@@ -27,6 +30,8 @@
 		load: (project: string | null) => Promise<BoardPage>;
 		/** Sends a drag's command (sendCommand bound to fetch). */
 		send: (command: BoardCommand, id: string, key: string) => Promise<CommandReceipt>;
+		/** Sets a mark of a project (markProject bound to fetch). */
+		mark: (mark: ProjectMark, project: string, on: boolean) => Promise<ProjectEntry>;
 		/** A fresh idempotency key for each drop. */
 		newKey?: () => string;
 		/** The clock the ages are measured against, read at each refresh. */
@@ -42,6 +47,7 @@
 		project,
 		load,
 		send,
+		mark,
 		newKey = () => crypto.randomUUID(),
 		now,
 		refreshMs = REFRESH_MS,
@@ -55,6 +61,7 @@
 	let notice = $state<string | undefined>();
 	let dragging = $state<TaskSummary | undefined>();
 	let sending = $state<string | undefined>();
+	let marking = $state(false);
 
 	const parents = $derived(reader.page ? parentsByTask(reader.page.board) : new Map());
 
@@ -91,6 +98,28 @@
 		await reader.follow((b) => statusOf(b, task.id) !== from);
 	}
 
+	/** Sets mark of p to on, then reads the board again: the project
+	 * list moves, and an archive changes the every-project board. */
+	async function setMark(m: ProjectMark, p: string, on: boolean) {
+		if (marking) {
+			return;
+		}
+		marking = true;
+		try {
+			await mark(m, p, on);
+			reader.error = undefined;
+		} catch (e) {
+			reader.error = markFailure(m, p, on, errorMessage(e));
+			return;
+		} finally {
+			marking = false;
+		}
+		if (reader.stopped) {
+			return;
+		}
+		await reader.refresh(true);
+	}
+
 	onDestroy(() => reader.stop());
 
 	// A hidden tab skips its reads and catches up when shown again.
@@ -98,12 +127,7 @@
 </script>
 
 <div class="board-page">
-	<nav class="projects" aria-label="Projects">
-		<a href={boardHref(null)} aria-current={project === null ? 'page' : undefined}>All projects</a>
-		{#each reader.page?.projects ?? [] as p (p)}
-			<a href={boardHref(p)} aria-current={project === p ? 'page' : undefined}>{p}</a>
-		{/each}
-	</nav>
+	<ProjectNav projects={reader.page?.projects ?? []} current={project} busy={marking} onmark={setMark} />
 	<ViewSwitch {project} current="board" />
 	<p class="hint">Drag a task to running to start it, to done to close it; nothing else moves a task.</p>
 	{#if reader.error}
@@ -137,15 +161,6 @@
 		display: flex;
 		flex-direction: column;
 		gap: var(--space-3);
-	}
-	.projects {
-		display: flex;
-		flex-wrap: wrap;
-		gap: var(--space-1) var(--space-3);
-	}
-	.projects a[aria-current='page'] {
-		font-weight: 700;
-		text-decoration: none;
 	}
 	.hint,
 	.loading {

@@ -103,8 +103,8 @@
 <div class="list-page">
 	<nav class="projects" aria-label="Projects">
 		<a href={listHref(null)} aria-current={project === null ? 'page' : undefined}>All projects</a>
-		{#each reader.page?.projects ?? [] as p (p)}
-			<a href={listHref(p)} aria-current={project === p ? 'page' : undefined}>{p}</a>
+		{#each reader.page?.projects ?? [] as p (p.name)}
+			<a href={listHref(p.name)} aria-current={project === p.name ? 'page' : undefined}>{p.name}</a>
 		{/each}
 	</nav>
 	<ViewSwitch {project} current="list" />

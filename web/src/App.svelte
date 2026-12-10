@@ -15,7 +15,7 @@
 	import TaskPage from './lib/TaskPage.svelte';
 	import ThemeToggle from './lib/ThemeToggle.svelte';
 	import type { Fetch } from './lib/api';
-	import { loadBoard, sendCommand } from './lib/board';
+	import { loadBoard, markProject, sendCommand } from './lib/board';
 	import { cancelBuild, loadBuildsStatus as readBuildsStatus, type BuildsStatus } from './lib/builds';
 	import { openBuildsStream, type OpenBuildsStream } from './lib/buildsstream';
 	import { commandsApi } from './lib/commands';
@@ -218,6 +218,7 @@
 					project={route.project}
 					load={(project) => loadBoard(fetchFn, project)}
 					send={(command, id, key) => sendCommand(fetchFn, command, id, key)}
+					mark={(m, project, on) => markProject(fetchFn, m, project, on)}
 					{newKey}
 					{now}
 				/>
