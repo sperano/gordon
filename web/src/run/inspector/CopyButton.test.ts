@@ -25,23 +25,29 @@ describe('CopyButton', () => {
     expect(await screen.findByText('Copied')).toBeTruthy();
   });
 
-  it('says each copy for the whole outcome time, even when it repeats the last', async () => {
-    vi.useFakeTimers();
-    try {
-      clipboard(() => Promise.resolve());
-      render(CopyButton, { label: 'Copy', text: () => 'x' });
-      const button = screen.getByRole('button', { name: 'Copy' });
-      await fireEvent.click(button);
-      await vi.advanceTimersByTimeAsync(OUTCOME_MS - 1);
-      await fireEvent.click(button);
-      await vi.advanceTimersByTimeAsync(OUTCOME_MS - 1);
-      expect(screen.getByText('Copied')).toBeTruthy();
-      await vi.advanceTimersByTimeAsync(1);
-      expect(screen.queryByText('Copied')).toBeNull();
-    } finally {
-      vi.useRealTimers();
-    }
-  });
+  it.each([
+    ['a copy', 'Copied', () => Promise.resolve()],
+    ['a refusal', 'The browser refused to copy', () => Promise.reject(new DOMException('denied'))],
+  ])(
+    'says %s for the whole outcome time, even when it repeats the last',
+    async (_, said, writeText) => {
+      vi.useFakeTimers();
+      try {
+        clipboard(writeText);
+        render(CopyButton, { label: 'Copy', text: () => 'x' });
+        const button = screen.getByRole('button', { name: 'Copy' });
+        await fireEvent.click(button);
+        await vi.advanceTimersByTimeAsync(OUTCOME_MS - 1);
+        await fireEvent.click(button);
+        await vi.advanceTimersByTimeAsync(OUTCOME_MS - 1);
+        expect(screen.getByText(said)).toBeTruthy();
+        await vi.advanceTimersByTimeAsync(1);
+        expect(screen.queryByText(said)).toBeNull();
+      } finally {
+        vi.useRealTimers();
+      }
+    },
+  );
 
   it('says when the browser refuses', async () => {
     clipboard(() => Promise.reject(new DOMException('denied')));
