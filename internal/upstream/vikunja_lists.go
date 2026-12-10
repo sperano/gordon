@@ -46,12 +46,24 @@ func (c vikunjaComment) toComment() event.TaskComment {
 // page until an empty or all-seen page, so a server capping pages below
 // TaskPageSize truncates nothing), with their buckets.
 func (v Vikunja) Tasks(ctx context.Context, filter string) ([]event.Task, error) {
-	expand := []string{"buckets"}
+	return v.listTasks(ctx, url.Values{"filter": {filter}})
+}
+
+// SearchTasks lists every task matching a Vikunja filter whose title or
+// description holds search (Vikunja's s), paged like Tasks.
+func (v Vikunja) SearchTasks(ctx context.Context, search, filter string) ([]event.Task, error) {
+	return v.listTasks(ctx, url.Values{"filter": {filter}, "s": {search}})
+}
+
+// listTasks lists GET /tasks with base's query, page by page.
+func (v Vikunja) listTasks(ctx context.Context, base url.Values) ([]event.Task, error) {
 	var out []event.Task
 	seen := map[int64]bool{}
 	for page := 1; page <= maxTaskPages+1; page++ {
-		q := url.Values{"filter": {filter}, "expand": expand,
-			"per_page": {strconv.Itoa(TaskPageSize)}, "page": {strconv.Itoa(page)}}
+		q := url.Values{"expand": {"buckets"}, "per_page": {strconv.Itoa(TaskPageSize)}, "page": {strconv.Itoa(page)}}
+		for k, vs := range base {
+			q[k] = vs
+		}
 		var items []vikunjaTask
 		if err := v.Client.get(ctx, "/tasks", q, &items, nil); err != nil {
 			return nil, err

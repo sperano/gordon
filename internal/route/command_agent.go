@@ -13,6 +13,13 @@ const (
 	ManualStepsLabel = "manual steps after merge"
 )
 
+// ClusterTriageLabel is the label of a task of origin
+// event.OriginClusterTriage, which the task sync reads back as its origin.
+const ClusterTriageLabel = "cluster-triage"
+
+// originLabels are the label of each create-task origin.
+var originLabels = map[string]string{event.OriginClusterTriage: ClusterTriageLabel}
+
 // flagLabels are the label of each flag.
 var flagLabels = map[event.FlagName]string{event.FlagLocal: LocalLabel, event.FlagManualSteps: ManualStepsLabel}
 

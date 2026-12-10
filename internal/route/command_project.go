@@ -60,7 +60,8 @@ type NewTaskSpec struct {
 	Mode   string `json:"mode,omitempty"`
 	Effort string `json:"effort,omitempty"`
 	// Labels are the Vikunja labels the task carries: the discuss label
-	// of a discuss task and its flags', which the task sync reads back.
+	// of a discuss task, its flags' and its origin's, which the task sync
+	// reads back.
 	Labels    []string          `json:"labels,omitempty"`
 	Relations []NewTaskRelation `json:"relations,omitempty"`
 	// Then is what follows the creation: "", ThenStart or ThenAsk, whose
@@ -150,7 +151,7 @@ func newTaskMode(proj profile.Project, d ProjectDefaults, n event.CommandNewTask
 	return d.Mode
 }
 
-// newTaskLabels are the labels of a task of mode with n's flags.
+// newTaskLabels are the labels of a task of mode with n's flags and origin.
 func (r Router) newTaskLabels(mode string, n event.CommandNewTask) []string {
 	var labels []string
 	if mode == event.NewTaskDiscuss {
@@ -161,6 +162,9 @@ func (r Router) newTaskLabels(mode string, n event.CommandNewTask) []string {
 	}
 	if n.ManualSteps {
 		labels = append(labels, ManualStepsLabel)
+	}
+	if l, ok := originLabels[n.Origin]; ok {
+		labels = append(labels, l)
 	}
 	return labels
 }
