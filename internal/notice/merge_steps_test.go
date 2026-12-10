@@ -164,3 +164,35 @@ func TestStripComments(t *testing.T) {
 		}
 	}
 }
+
+// TestMergeStepsTextKeepsStepsAfterEscapedOpen: an escaped "<!--" a
+// Vikunja comment never closes drops only itself from the quote, not
+// the steps after it.
+func TestMergeStepsTextKeepsStepsAfterEscapedOpen(t *testing.T) {
+	c := event.TaskComment{ID: 12, Body: `<p>Run the &lt;!-- tag</p><p>then X</p>`}
+	got := MergeStepsText("https://github.com/sperano/vigie/pull/4", "", c)
+	want := "MERGED [sperano/vigie\\#4](https://github.com/sperano/vigie/pull/4). " +
+		"THESE STEPS ARE YOURS TO RUN NOW:\n\n```\nRun the  tag\nthen X\n```\n\n<!-- gordon:merge-steps comment=12 -->"
+	if got != want {
+		t.Errorf("MergeStepsText:\n got %q\nwant %q", got, want)
+	}
+}
+
+// TestStripTextComments: complete comments are dropped, an open never
+// closed drops only itself, and no "<!--" survives, even one formed by
+// dropping an open.
+func TestStripTextComments(t *testing.T) {
+	for _, tc := range []struct{ name, in, want string }{
+		{"plain", "a<!-- x -->b", "ab"},
+		{"unclosed", "a<!-- x\nb", "a x\nb"},
+		{"unclosed after closed", "a<!-- x -->b<!-- c", "ab c"},
+		{"two unclosed", "a<!--b<!--c", "abc"},
+		{"open formed by a drop", "a<!<!----b", "ab"},
+		{"inner open closed", "a<!<!---- m -->b", "a<!b"},
+		{"stray close", "a-->b", "a-->b"},
+	} {
+		if got := stripTextComments(tc.in); got != tc.want {
+			t.Errorf("%s: stripTextComments(%q) = %q, want %q", tc.name, tc.in, got, tc.want)
+		}
+	}
+}

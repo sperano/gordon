@@ -5,6 +5,7 @@ import (
 	"fmt"
 	"html"
 	"regexp"
+	"slices"
 	"strings"
 
 	"github.com/sperano/gordon/internal/event"
@@ -90,8 +91,37 @@ func MergeStepsReposted(trusted []event.TaskComment, c event.TaskComment) bool {
 // text kept so far is scanned as it grows, so a comment that only forms
 // once an inner one is gone ("<!<!-- x -->-- m -->") is dropped too: a
 // close drops the text from the latest open still pending, and an open
-// left pending at the end drops the rest. No "<!--" survives.
+// left pending at the end drops the rest, as HTML hides it. No "<!--"
+// survives.
 func stripComments(body string) string {
+	out, opens := dropClosedComments(body)
+	if len(opens) > 0 {
+		out = out[:opens[0]]
+	}
+	return string(out)
+}
+
+// stripTextComments drops every complete comment from text that is not
+// HTML, but only the "<!--" of an open left pending, keeping the text
+// after it: nothing hides that text, so it is part of the steps. Until
+// no "<!--" survives, as dropping an open can form another.
+func stripTextComments(text string) string {
+	for {
+		out, opens := dropClosedComments(text)
+		for _, o := range slices.Backward(opens) {
+			out = slices.Delete(out, o, o+len(commentOpen))
+		}
+		if string(out) == text {
+			return text
+		}
+		text = string(out)
+	}
+}
+
+// dropClosedComments is body with every closed comment dropped, as
+// stripComments scans it, and where each open still pending at the end
+// starts in it, in order.
+func dropClosedComments(body string) ([]byte, []int) {
 	out := make([]byte, 0, len(body))
 	var opens []int // where each pending comment starts in out
 	for i := 0; i < len(body); i++ {
@@ -105,10 +135,7 @@ func stripComments(body string) string {
 			opens = opens[:len(opens)-1]
 		}
 	}
-	if len(opens) > 0 {
-		out = out[:opens[0]]
-	}
-	return string(out)
+	return out, opens
 }
 
 // MergeStepsText reposts the steps message for the merged PR url,
@@ -132,8 +159,9 @@ func repostedSteps(c event.TaskComment) string {
 		return strings.TrimSpace(stripComments(c.Markdown))
 	}
 	// textLines unescapes entities, so an escaped marker in a Vikunja
-	// comment forms a comment there: strip again before quoting it.
-	return fenced(stripComments(textLines(stripComments(c.Body))))
+	// comment forms a comment there: strip again before quoting it,
+	// keeping the text after an escaped open never closed.
+	return fenced(stripTextComments(textLines(stripComments(c.Body))))
 }
 
 // textLines is an HTML body's text: a line per block, blank lines
