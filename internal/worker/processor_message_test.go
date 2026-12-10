@@ -94,20 +94,20 @@ func TestTwoMessagesAreTwoRuns(t *testing.T) {
 // a notice naming why, and writes nothing on the Vikunja task.
 func TestRefusedDoSaysWhyInTheThread(t *testing.T) {
 	e := newEnv(t)
-	done := eligible()
-	done.Done = true
-	e.tasks.tasks[implementTaskID] = done
+	unassigned := eligible()
+	unassigned.Assignees = nil
+	e.tasks.tasks[implementTaskID] = unassigned
 	id, _ := e.acceptWeb(t, webDo("m1", "one more thing"))
 	e.tick(t)
 	if state, _, lastErr := e.inboxRow(t, id); state != "done" {
 		t.Fatalf("message row %s (%s), want done", state, lastErr)
 	}
-	want := [][4]string{{"4101", "owner_message", "eric", "do"}, {"4101", "notice", "gordon", "refused task-done"}}
+	want := [][4]string{{"4101", "owner_message", "eric", "do"}, {"4101", "notice", "gordon", "refused no-agent-assignee"}}
 	if got := e.transcriptRows(t); !reflect.DeepEqual(got, want) {
 		t.Fatalf("transcript %v, want %v", got, want)
 	}
 	if n := e.count(t, `SELECT count(*) FROM transcript_entries WHERE kind = 'notice' AND source = 'gordon'
-		AND key = 'command/task/4101/web-m1/refused' AND body = 'do was refused: task-done'`); n != 1 {
+		AND key = 'command/task/4101/web-m1/refused' AND body = 'do was refused: no-agent-assignee'`); n != 1 {
 		t.Errorf("%d refusal notices keyed by the command, want 1", n)
 	}
 	if n := e.count(t, `SELECT count(*) FROM actions`) + e.count(t, `SELECT count(*) FROM runs`); n != 0 {

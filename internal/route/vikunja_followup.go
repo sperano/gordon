@@ -11,9 +11,10 @@ import (
 
 // taskComment routes a Vikunja `/gordon` comment, or an implicit one
 // (implicitTaskComment): an owner follow-up on a task
-// (commentspawners.yaml). The mode follows the discuss label and the
-// task row (followUpMode): discuss answers read-only, a started task
-// works on its branch, anything else answers without a branch.
+// (commentspawners.yaml). The mode follows the task's done state, the
+// discuss label and the task row (followUpMode): a closed task (done or
+// won't do) and anything not started answer without a branch, discuss
+// answers read-only, a started task works on its branch.
 func (r Router) taskComment(ev event.Event, st State, led Ledger) Decision {
 	p, c := r.Config.Policy, ev.Vikunja.Comment
 	// A word command may start with blanks a follow-up may not
@@ -49,7 +50,7 @@ func (r Router) taskComment(ev event.Event, st State, led Ledger) Decision {
 		unanswered(&fd, o, ReasonProjectNotConfigured, ev.Vikunja.Task.ID, c.ID, react)
 		return Decision{Families: []FamilyDecision{fd}}
 	}
-	if b := r.followUpBlocker(ev.Vikunja.Task, *st.Task); b != nil {
+	if b := r.requestBlocker(ev.Vikunja.Task, *st.Task); b != nil {
 		unanswered(&fd, b.outcome, b.reason, st.Task.ID, c.ID, react)
 		return Decision{Families: []FamilyDecision{fd}}
 	}
@@ -110,13 +111,16 @@ func (r Router) followUp(fd *FamilyDecision, led Ledger, proj profile.Project, t
 	r.announce(fd, t, rn, submit)
 }
 
-// followUpMode is the follow-up a comment on t asks for: a discuss
-// answer on a discuss task, a follow-up of the task's work once its
+// followUpMode is the follow-up a comment on t asks for: an answer on a
+// closed task (done or won't do: its branch merged or abandoned), a
+// discuss answer on a discuss task, a follow-up of the task's work once its
 // start happened (its row running, in review or waiting on the owner) or
 // its pull request is open, else an answer.
 func (r Router) followUpMode(t event.Task, led Ledger) (run.Family, profile.Mode) {
 	p := r.Config.Policy
 	switch {
+	case t.Done:
+		return run.VikunjaFollowUpAnswer, profile.ModeAnswer
 	case t.HasLabel(p.DiscussLabel):
 		return run.VikunjaFollowUpDiscuss, profile.ModeDiscuss
 	case slices.Contains(startedStatuses, led.TaskStatus(t.ID)) || t.HasLabel(p.PROpenLabel):
@@ -131,18 +135,39 @@ type followUpBlock struct {
 	reason  string
 }
 
-// followUpBlocker is why no agent answers, in unanswered_notice.reasons()
-// order; a task done since the comment was sent is stale.
+// followUpBlocker is why no agent answers an implicit request (an owner
+// comment without the trigger) or a wake, in unanswered_notice.reasons()
+// order: a closed task (done or won't do) gets none, and a task done
+// since the comment was sent is stale.
 func (r Router) followUpBlocker(sent, fresh event.Task) *followUpBlock {
 	switch {
 	case fresh.Done && !sent.Done:
 		return &followUpBlock{Stale, ReasonTaskDone}
 	case fresh.Done:
 		return &followUpBlock{Ignore, ReasonTaskDone}
-	case fresh.HasLabel(r.Config.Policy.NoAgentLabel):
+	}
+	return r.agentBlocker(fresh)
+}
+
+// requestBlocker is why no agent answers an explicit request (a `/gordon`
+// comment, a do message). Unlike followUpBlocker, a task closed (done or
+// won't do) when the request was sent is answered (followUpMode answers
+// it read-only, followUpStatus leaves it closed); one closed since is
+// still stale.
+func (r Router) requestBlocker(sent, fresh event.Task) *followUpBlock {
+	if fresh.Done && !sent.Done {
+		return &followUpBlock{Stale, ReasonTaskDone}
+	}
+	return r.agentBlocker(fresh)
+}
+
+// agentBlocker is why no agent answers on task t whatever its done
+// state: the no-agent label, or not exactly one agent assignee.
+func (r Router) agentBlocker(t event.Task) *followUpBlock {
+	if t.HasLabel(r.Config.Policy.NoAgentLabel) {
 		return &followUpBlock{Ignore, ReasonNoAgentLabel}
 	}
-	if _, b := r.assignment(fresh); b != nil {
+	if _, b := r.assignment(t); b != nil {
 		if b.conflict {
 			return &followUpBlock{Conflict, b.reason}
 		}
