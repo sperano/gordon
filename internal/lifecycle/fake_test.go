@@ -32,16 +32,10 @@ type fakeVikunja struct {
 	views     map[int64][]View
 	buckets   map[int64][]Bucket // by view
 	users     map[int64][]User   // by project
-	comments  map[int64][]Comment
 	reactions map[int64]map[string][]User
-	// taskReactions are the reactions on tasks (the ntfy bookkeeping).
-	taskReactions map[int64]map[string][]User
-	nextID        int64
-	writes        []string
-	failNext      map[string]bool
-	// refuseReactions answers that many task reactions of a value 503,
-	// unapplied.
-	refuseReactions map[string]int
+	nextID    int64
+	writes    []string
+	failNext  map[string]bool
 	// refuseLabelAdds answers the i-th label add 503, unapplied, when
 	// its i-th value is true.
 	refuseLabelAdds []bool
@@ -71,13 +65,16 @@ type fakeVikunja struct {
 	files         map[int64]fakeFile
 	attachError   string
 	attachNothing bool
+	// thread is the tasks' threads in Gordon, sends its ntfy sends: the
+	// executor writes neither on Vikunja.
+	thread *fakeThread
+	sends  *fakeSends
 }
 
 func newFake(t *testing.T) *fakeVikunja {
 	f := &fakeVikunja{tasks: map[int64]*Task{}, views: map[int64][]View{}, buckets: map[int64][]Bucket{},
-		users: map[int64][]User{}, comments: map[int64][]Comment{}, reactions: map[int64]map[string][]User{},
-		taskReactions: map[int64]map[string][]User{}, nextID: 1000, failNext: map[string]bool{}, refuse: map[string]bool{},
-		refuseReactions: map[string]int{}, files: map[int64]fakeFile{}}
+		users: map[int64][]User{}, reactions: map[int64]map[string][]User{}, nextID: 1000, failNext: map[string]bool{},
+		refuse: map[string]bool{}, files: map[int64]fakeFile{}, thread: newThread(testPolicy()), sends: newSends()}
 	f.Server = httptest.NewServer(http.HandlerFunc(f.serve))
 	t.Cleanup(f.Close)
 	return f
@@ -102,9 +99,6 @@ type fakeRoute struct {
 var routes = []fakeRoute{
 	{"GET", regexp.MustCompile(`^/tasks/(\d+)$`), (*fakeVikunja).getTask},
 	{"POST", regexp.MustCompile(`^/tasks/(\d+)$`), (*fakeVikunja).updateTask},
-	{"GET", regexp.MustCompile(`^/tasks/(\d+)/comments$`), (*fakeVikunja).listComments},
-	{"PUT", regexp.MustCompile(`^/tasks/(\d+)/comments$`), (*fakeVikunja).addComment},
-	{"POST", regexp.MustCompile(`^/tasks/(\d+)/comments/(\d+)$`), (*fakeVikunja).editComment},
 	{"PUT", regexp.MustCompile(`^/tasks/(\d+)/labels$`), (*fakeVikunja).addLabel},
 	{"DELETE", regexp.MustCompile(`^/tasks/(\d+)/labels/(\d+)$`), (*fakeVikunja).removeLabel},
 	{"PUT", regexp.MustCompile(`^/tasks/(\d+)/assignees$`), (*fakeVikunja).assign},
@@ -116,8 +110,6 @@ var routes = []fakeRoute{
 	{"GET", regexp.MustCompile(`^/projects/(\d+)/projectusers$`), (*fakeVikunja).projectUsers},
 	{"GET", regexp.MustCompile(`^/comments/(\d+)/reactions$`), (*fakeVikunja).listReactions},
 	{"PUT", regexp.MustCompile(`^/comments/(\d+)/reactions$`), (*fakeVikunja).react},
-	{"GET", regexp.MustCompile(`^/tasks/(\d+)/reactions$`), (*fakeVikunja).listTaskReactions},
-	{"PUT", regexp.MustCompile(`^/tasks/(\d+)/reactions$`), (*fakeVikunja).reactTask},
 	{"PUT", regexp.MustCompile(`^/tasks/(\d+)/relations$`), (*fakeVikunja).addRelation},
 	{"DELETE", regexp.MustCompile(`^/tasks/(\d+)/relations/[a-z]+/(\d+)$`), (*fakeVikunja).removeRelation},
 	{"PUT", regexp.MustCompile(`^/tasks/(\d+)/attachments$`), (*fakeVikunja).attach},
@@ -189,37 +181,11 @@ func (f *fakeVikunja) updateTask(w http.ResponseWriter, r *http.Request, ids []i
 }
 
 // paged is the page of all a Vikunja listing returns for r's page
-// parameter, commentsPageSize items each.
+// parameter, pageSize items each.
 func paged[T any](r *http.Request, all []T) []T {
 	page, _ := strconv.Atoi(r.URL.Query().Get("page"))
-	from := min(max(page-1, 0)*commentsPageSize, len(all))
-	return all[from:min(from+commentsPageSize, len(all))]
-}
-
-func (f *fakeVikunja) listComments(w http.ResponseWriter, r *http.Request, ids []int64) {
-	reply(w, paged(r, f.comments[ids[0]]))
-}
-
-func (f *fakeVikunja) addComment(w http.ResponseWriter, r *http.Request, ids []int64) {
-	var body struct{ Comment string }
-	json.NewDecoder(r.Body).Decode(&body) //nolint:errcheck // test server
-	f.nextID++
-	c := Comment{ID: f.nextID, Comment: body.Comment, Author: User{ID: 80, Username: gordon}, Created: fakeNow}
-	f.comments[ids[0]] = append(f.comments[ids[0]], c)
-	reply(w, c)
-}
-
-func (f *fakeVikunja) editComment(w http.ResponseWriter, r *http.Request, ids []int64) {
-	var body struct{ Comment string }
-	json.NewDecoder(r.Body).Decode(&body) //nolint:errcheck // test server
-	for i, c := range f.comments[ids[0]] {
-		if c.ID == ids[1] {
-			f.comments[ids[0]][i].Comment = body.Comment
-			reply(w, f.comments[ids[0]][i])
-			return
-		}
-	}
-	http.Error(w, "no comment", http.StatusNotFound)
+	from := min(max(page-1, 0)*pageSize, len(all))
+	return all[from:min(from+pageSize, len(all))]
 }
 
 func (f *fakeVikunja) addLabel(w http.ResponseWriter, r *http.Request, ids []int64) {
@@ -340,25 +306,6 @@ func (f *fakeVikunja) react(w http.ResponseWriter, r *http.Request, ids []int64)
 	reply(w, map[string]string{})
 }
 
-func (f *fakeVikunja) listTaskReactions(w http.ResponseWriter, _ *http.Request, ids []int64) {
-	reply(w, f.taskReactions[ids[0]])
-}
-
-func (f *fakeVikunja) reactTask(w http.ResponseWriter, r *http.Request, ids []int64) {
-	var body struct{ Value string }
-	json.NewDecoder(r.Body).Decode(&body) //nolint:errcheck // test server
-	if f.refuseReactions[body.Value] > 0 {
-		f.refuseReactions[body.Value]--
-		http.Error(w, "unavailable", http.StatusServiceUnavailable)
-		return
-	}
-	if f.taskReactions[ids[0]] == nil {
-		f.taskReactions[ids[0]] = map[string][]User{}
-	}
-	f.taskReactions[ids[0]][body.Value] = []User{{ID: 80, Username: gordon}}
-	reply(w, map[string]string{})
-}
-
 // board gives project 3 two manual Kanban views (To-Do/Doing/Review in
 // each) and a list view, and the labels Gordon sees.
 func (f *fakeVikunja) board() {
@@ -418,10 +365,15 @@ func (noLock) WithTargetLock(ctx context.Context, _ string, fn func(context.Cont
 	return fn(ctx)
 }
 
-func executor(f *fakeVikunja, rs runs) *Executor {
+// testPolicy is the executors' policy in these tests.
+func testPolicy() profile.Policy {
 	p := profile.Defaults().Policy
 	p.VikunjaWebURL = "https://vikunja.example"
-	return &Executor{W: f.writer(), Policy: p, Agents: []string{"claude-opus", "gpt-sol"},
+	return p
+}
+
+func executor(f *fakeVikunja, rs runs) *Executor {
+	return &Executor{W: f.writer(), Policy: testPolicy(), Agents: []string{"claude-opus", "gpt-sol"},
 		AutoAssignUsers: map[int64]int64{3: 7}, Runs: rs, Lock: noLock{}, Notices: lifecycletest.New(fakeNow),
-		Namespace: "kelos-agents"}
+		Thread: f.thread, Sends: f.sends, Namespace: "kelos-agents"}
 }

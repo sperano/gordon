@@ -9,7 +9,8 @@ import (
 // Lifecycle is the worker's Vikunja lifecycle configuration (Gordon 06).
 type Lifecycle struct {
 	// WriteTokenFile is the file of the Vikunja token the lifecycle's
-	// writes use (labels, buckets, assignments, reactions, notices), ""
+	// writes use (labels, buckets, assignments, reactions, a new task's
+	// attachments; notices are recorded on the task's thread), ""
 	// for none: Vikunja actions then stay queued, deferred, as before
 	// this stage. Re-read on every write, so a rotated Secret applies
 	// without a restart.

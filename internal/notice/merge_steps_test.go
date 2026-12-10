@@ -56,9 +56,26 @@ func TestLatestMergeSteps(t *testing.T) {
 }
 
 func TestMergeStepsReposted(t *testing.T) {
-	trusted := []event.TaskComment{{ID: 9, Author: "gordon", Body: "<p>x</p>" + MergeStepsMarker(12)}}
-	if !MergeStepsReposted(trusted, 12) || MergeStepsReposted(trusted, 1) || MergeStepsReposted(trusted, 120) {
+	comment := func(id int64) event.TaskComment { return event.TaskComment{ID: id} }
+	entry := func(id int64) event.TaskComment { return event.TaskComment{Entry: id} }
+	trusted := []event.TaskComment{{ID: 9, Author: "gordon", Body: "<p>x</p>" + MergeStepsMarker(comment(12))},
+		{Entry: 30, Author: "gordon", Body: "<p>y</p>" + MergeStepsMarker(entry(7))}}
+	if !MergeStepsReposted(trusted, comment(12)) || MergeStepsReposted(trusted, comment(1)) ||
+		MergeStepsReposted(trusted, comment(120)) {
 		t.Error("MergeStepsReposted must match only the reposted comment's marker")
+	}
+	if !MergeStepsReposted(trusted, entry(7)) || MergeStepsReposted(trusted, entry(12)) ||
+		MergeStepsReposted(trusted, comment(7)) {
+		t.Error("MergeStepsReposted must match an entry's marker only for that entry")
+	}
+}
+
+func TestMergeStepsMarker(t *testing.T) {
+	if got, want := MergeStepsMarker(event.TaskComment{ID: 12, Entry: 3}), "<!-- gordon:merge-steps comment=12 -->"; got != want {
+		t.Errorf("a Vikunja comment's marker %q, want %q", got, want)
+	}
+	if got, want := MergeStepsMarker(event.TaskComment{Entry: 3}), "<!-- gordon:merge-steps entry=3 -->"; got != want {
+		t.Errorf("a recorded message's marker %q, want %q", got, want)
 	}
 }
 
@@ -74,6 +91,18 @@ func TestMergeStepsText(t *testing.T) {
 		`<a href="https://vikunja.example/tasks/5#comment-12">THESE STEPS</a> ARE YOURS TO RUN NOW:</p>` +
 		`<p>Once the PR is merged, run:</p><pre><code>just dns</code></pre>` +
 		`<!-- gordon:merge-steps comment=12 -->`
+	if got != want {
+		t.Errorf("MergeStepsText:\n got %s\nwant %s", got, want)
+	}
+}
+
+// TestMergeStepsTextWithoutLink: steps with no page to link are named
+// unlinked, never with an empty href.
+func TestMergeStepsTextWithoutLink(t *testing.T) {
+	c := event.TaskComment{ID: 12, Body: `<p>run</p>`}
+	got := MergeStepsText("https://github.com/sperano/vigie/pull/4", "", c)
+	want := `<p>MERGED <a href="https://github.com/sperano/vigie/pull/4">sperano/vigie#4</a>. ` +
+		`THESE STEPS ARE YOURS TO RUN NOW:</p><p>run</p><!-- gordon:merge-steps comment=12 -->`
 	if got != want {
 		t.Errorf("MergeStepsText:\n got %s\nwant %s", got, want)
 	}

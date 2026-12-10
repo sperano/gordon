@@ -57,8 +57,8 @@ func (f *readinessFakes) Tasks(_ context.Context, selector string) ([]route.Kelo
 	return f.kelos[selector], f.read("kelos " + selector)
 }
 
-func (f *readinessFakes) TaskReactions(_ context.Context, id int64) ([]string, error) {
-	return []string{"🔔"}, f.read(fmt.Sprintf("reactions %d", id))
+func (f *readinessFakes) NtfyDelivered(_ context.Context, id int64, sha string) (bool, error) {
+	return true, f.read(fmt.Sprintf("ntfy %d@%s", id, sha))
 }
 
 // LinkedTask serves every task with fix suggestions on.
@@ -83,8 +83,8 @@ func readinessReader(f *readinessFakes, cfg profile.Config, prs ...event.PullReq
 		id := int64(50 + pr.Number)
 		tasks.tasks[id] = event.Task{ID: id}
 	}
-	return StateReader{Config: cfg, Tasks: tasks, PRs: gh, History: gh,
-		Linked: f, Readiness: Readiness{GitHub: f, Kelos: f, Reactions: f, Open: f, Now: func() time.Time { return rdNow }}}
+	return StateReader{Config: cfg, Tasks: tasks, Thread: tasks, PRs: gh, History: gh,
+		Linked: f, Readiness: Readiness{GitHub: f, Kelos: f, Ntfy: f, Open: f, Now: func() time.Time { return rdNow }}}
 }
 
 func readinessEvent(n int) event.Event {
@@ -105,7 +105,7 @@ func TestStateReaderReadsOnePullRequestsReadiness(t *testing.T) {
 	// the commit's date is read for the CHECKS MISSING notice.
 	want := []string{"checks " + rdRepo + "@" + rdHead, "kelos vikunja.spe.quebec/workspace in (vigie)",
 		"kelos vikunja.spe.quebec/task=54", "linked 54@vigie", "threads " + rdRepo + "#4", "commit " + rdRepo + "@" + rdHead,
-		"reactions 54"}
+		"ntfy 54@" + rdHead}
 	if !slices.Equal(f.reads, want) {
 		t.Errorf("reads %v, want %v", f.reads, want)
 	}
@@ -114,7 +114,7 @@ func TestStateReaderReadsOnePullRequestsReadiness(t *testing.T) {
 		names = append(names, k.Name)
 	}
 	if !slices.Equal(names, []string{"a", "b", "c"}) || rd.Task.ID != 54 || !rd.ReadAt.Equal(rdNow) ||
-		!slices.Equal(rd.Reactions, []string{"🔔"}) || len(rd.Threads) != 1 || rd.PullRequest.Number != 4 ||
+		!rd.NtfyDelivered || len(rd.Threads) != 1 || rd.PullRequest.Number != 4 ||
 		!rd.FixSuggestions {
 		t.Errorf("readiness %+v", rd)
 	}
@@ -130,7 +130,7 @@ func TestStateReaderReadsOnlyWhatTheGateNeeds(t *testing.T) {
 		t.Fatal(err)
 	}
 	for _, skipped := range []string{"linked 54@vigie", "threads " + rdRepo + "#4", "commit " + rdRepo + "@" + rdHead,
-		"reactions 54"} {
+		"ntfy 54@" + rdHead} {
 		if slices.Contains(f.reads, skipped) {
 			t.Errorf("read %q: no bots, no ntfy, a young PR", skipped)
 		}
@@ -172,7 +172,7 @@ func TestStateReaderReadsTheCheckRunsCandidates(t *testing.T) {
 
 func TestStateReaderReadinessFailures(t *testing.T) {
 	for _, fail := range []string{"checks " + rdRepo + "@" + rdHead, "kelos vikunja.spe.quebec/task=54",
-		"threads " + rdRepo + "#4", "commit " + rdRepo + "@" + rdHead, "reactions 54"} {
+		"threads " + rdRepo + "#4", "commit " + rdRepo + "@" + rdHead, "ntfy 54@" + rdHead} {
 		f := &readinessFakes{failOn: fail}
 		st, err := readinessReader(f, profile.Defaults(), candidatePR(4, rdHead)).Read(context.Background(), readinessEvent(4), replay.Ledger{})
 		if err == nil || st.ReadinessRead || st.Readiness != nil {

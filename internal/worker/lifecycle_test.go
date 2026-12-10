@@ -32,7 +32,7 @@ func TestStateReaderReadsAChainsSubtasks(t *testing.T) {
 	done.ID, done.Done = 6, true
 	tasks := &fakeTasks{tasks: map[int64]event.Task{1: parent, 2: {ID: 2}, 3: {ID: 3}, 4: {ID: 4, ProjectID: 3},
 		5: paused, 6: done}, comments: map[int64][]event.TaskComment{1: {{ID: 9, Author: "gordon"}}}}
-	sr := StateReader{Config: profile.Defaults(), Tasks: tasks}
+	sr := StateReader{Config: profile.Defaults(), Tasks: tasks, Thread: tasks}
 	st, err := sr.Read(context.Background(), chainUpdate(1), replay.Ledger{})
 	if err != nil || st.Task == nil || len(st.Subtasks) != 2 || st.Subtasks[1].ID != 3 || len(st.Comments) != 1 {
 		t.Fatalf("chain state %+v (%v)", st, err)
@@ -61,7 +61,7 @@ func TestStateReaderReadsCreatedTaskParents(t *testing.T) {
 		1: {ID: 1, ProjectID: project.VikunjaID, Relations: event.Relations{Parents: []event.Related{{ID: 2}}}},
 		2: parent,
 	}}
-	sr := StateReader{Config: cfg, Tasks: tasks}
+	sr := StateReader{Config: cfg, Tasks: tasks, Thread: tasks}
 	st, err := sr.Read(context.Background(), created, replay.Ledger{})
 	if err != nil || !st.ParentsRead || len(st.Parents) != 1 || st.Parents[0].ID != parent.ID ||
 		!st.Parents[0].HasLabel(cfg.Policy.ChainLabel) {

@@ -51,9 +51,9 @@ const (
 	// Kelos Tasks created before the run's deleted.
 	SupersedeReviews Kind = "supersede-reviews"
 	// Notify sends a ready pull-request head to ntfy, once, with its
-	// delivery bookkept in reactions on the target Vikunja task
-	// (pr_ready_notify.py); Value is the head SHA, Detail the head
-	// (notice.Head).
+	// delivery bookkept in Gordon's ntfy_sends table, by the target
+	// Vikunja task and the head (pr_ready_notify.py); Value is the head
+	// SHA, Detail the head (notice.Head).
 	Notify Kind = "notify"
 	// MergePullRequest merges the target pull request at the head SHA
 	// Value (auto_merge.py); Detail is the Vikunja task a refusal is

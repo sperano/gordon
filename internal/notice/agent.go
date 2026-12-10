@@ -2,6 +2,8 @@ package notice
 
 import (
 	"bytes"
+	"encoding/json"
+	"fmt"
 	"regexp"
 	"strings"
 
@@ -9,10 +11,43 @@ import (
 	"github.com/yuin/goldmark/extension"
 )
 
-// AgentReply is the post-notice kind of an agent's comment, which
-// Gordon's user posts for it (the MCP server's post_comment): its text is
-// rendered by the decision (the action's detail).
+// AgentReply is the post-notice kind of an agent's comment (the MCP
+// server's post_comment), which Gordon records on the task's thread as
+// the agent's reply: the action's detail is the reply
+// (AgentReplyDetail).
 const AgentReply = "agent-reply"
+
+// AgentReplyDetail is an agent-reply action's detail: the agent (an
+// agent user, else UnnamedAgent) and its Markdown, as written.
+type AgentReplyDetail struct {
+	Agent string `json:"agent"`
+	Text  string `json:"text"`
+}
+
+// NewAgentReply is agent's reply text, its agent UnnamedAgent unless
+// agent is a name an agent user may have.
+func NewAgentReply(agent, text string) AgentReplyDetail {
+	if !agentNamePattern.MatchString(agent) {
+		agent = UnnamedAgent
+	}
+	return AgentReplyDetail{Agent: agent, Text: text}
+}
+
+// String is the detail, JSON.
+func (d AgentReplyDetail) String() string {
+	b, _ := json.Marshal(d) // two strings always marshal
+	return string(b)
+}
+
+// ParseAgentReply reads an agent-reply action's detail; an agent name
+// no agent user may have is UnnamedAgent.
+func ParseAgentReply(detail string) (AgentReplyDetail, error) {
+	var d AgentReplyDetail
+	if err := json.Unmarshal([]byte(detail), &d); err != nil {
+		return AgentReplyDetail{}, fmt.Errorf("agent reply detail: %w", err)
+	}
+	return NewAgentReply(d.Agent, d.Text), nil
+}
 
 // agentMarker starts every agent reply, then its agent and agentEnd.
 const (
@@ -45,9 +80,11 @@ func Markdown(md string) string {
 	return strings.TrimSuffix(b.String(), "\n")
 }
 
-// AgentReplyText is the comment Gordon's user posts for agent (an agent
-// user, else UnnamedAgent) with its Markdown text: the marker naming the
-// agent, a line naming it for the reader, then the text rendered.
+// AgentReplyText is the comment Gordon's user posted on Vikunja for agent
+// (an agent user, else UnnamedAgent) with its Markdown text, before
+// Gordon recorded the replies itself: the marker naming the agent, a line
+// naming it for the reader, then the text rendered. AgentReplyBy still
+// reads those comments.
 func AgentReplyText(agent, md string) string {
 	if !agentNamePattern.MatchString(agent) {
 		agent = UnnamedAgent
