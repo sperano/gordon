@@ -289,7 +289,8 @@ from the head branch. The Kelos Task labels (`vikunja.spe.quebec/task`,
 
 Every template has `.task_branch`: the task's agent branch, whether or
 not the run clones it (an answer, a discuss follow-up or wake), `""` for
-a run on a pull request (whose `.Branch` is its head). A prompt that
+a run on a pull request (a follow-up's or conflict run's `.Branch` is
+the pull request's head; a review run's is `""`). A prompt that
 names the task's branch quotes it rather than spell
 `kelos/vikunja-{{.task}}`. Agent-pod scripts that read the Vikunja id
 from `KELOS_TASK_NAME` (`fetch_attachments.py`, `wait_for_blockers.py`)

@@ -14,6 +14,8 @@ func TestParseBranch(t *testing.T) {
 		{"kelos/task-", TaskRef{}, false},
 		{"kelos/vikunja-0", TaskRef{}, false},
 		{"kelos/task-0", TaskRef{}, false},
+		{"kelos/task-007", TaskRef{}, false},
+		{"kelos/vikunja-007", VikunjaRef(7), true},
 		{"kelos/vikunja-12a", TaskRef{}, false},
 		{"kelos/task-12a", TaskRef{}, false},
 		{"kelos/wiki-5", TaskRef{}, false},

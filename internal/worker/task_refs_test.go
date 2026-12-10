@@ -101,3 +101,26 @@ func TestStateReaderReadsAGordonBranchsLinkedTask(t *testing.T) {
 		t.Errorf("failed resolution: %+v, %v", st.PRTask, err)
 	}
 }
+
+// TestStateReaderReadsAGordonBranchsTask: a reopened agent pull request
+// on a kelos/task-<id> branch names its task by the branch alone, so Read
+// reads the Vikunja task its Gordon id resolves to.
+func TestStateReaderReadsAGordonBranchsTask(t *testing.T) {
+	cfg := profile.Defaults()
+	pr := event.PullRequest{Number: 3, Author: cfg.Policy.GitHubOwner, State: event.PullRequestOpen,
+		HeadRef: run.GordonRef(900).Branch()}
+	ev := event.Event{Kind: event.GitHubPullRequest, Action: "reopened", Actor: cfg.Policy.GitHubOwner,
+		GitHub: &event.GitHub{Repository: cfg.Projects[0].Repository, PullRequest: pr}}
+	if need := (route.Router{Config: cfg}).Reads(ev); need.Task != 0 || need.Branch != run.GordonRef(900) {
+		t.Fatalf("reads %+v, want the branch's ref alone", need)
+	}
+	refs := gordonFive()
+	st, err := StateReader{Config: cfg, PRs: fixedPRs{pr: pr}, Tasks: taskFive(), Refs: refs}.Read(
+		context.Background(), ev, replay.Ledger{})
+	if err != nil || st.Task == nil || st.Task.ID != 5 || st.Task.GordonID != 900 {
+		t.Fatalf("task %+v (%v)", st.Task, err)
+	}
+	if !slices.Equal(refs.asked, []run.TaskRef{run.GordonRef(900)}) {
+		t.Errorf("resolved %v, want the branch's ref", refs.asked)
+	}
+}

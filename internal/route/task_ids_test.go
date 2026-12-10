@@ -159,9 +159,7 @@ func TestReadinessOnAGordonBranch(t *testing.T) {
 	rd := readyState()
 	rd.PullRequest.HeadRef = run.GordonRef(gordonTask).Branch()
 	rd.Task.GordonID = gordonTask
-	if fd := decideReady(t, rd, replay.Ledger{}); fd.Outcome == route.Retry || fd.Outcome == route.Ignore {
-		t.Fatalf("matched task: %s %s", fd.Outcome, fd.Reason)
-	}
+	expectFamily(t, decideReady(t, rd, replay.Ledger{}), run.PRReadiness, route.Act, route.ReasonReady)
 	rd.Task.GordonID = gordonTask + 1
 	fd := decideReady(t, rd, replay.Ledger{})
 	expectFamily(t, fd, run.PRReadiness, route.Retry, route.ReasonStateUnavailable)

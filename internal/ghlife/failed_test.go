@@ -120,6 +120,34 @@ func TestFailedNoticeWaitsForTheTaskRow(t *testing.T) {
 	}
 }
 
+// TestFailedNoticeLinksAGordonKeyedTask: a failed run on a
+// kelos/task-<id> branch, or whose identity keys its task by its Gordon
+// id, links that Gordon id's task page with no task-row read (a failing
+// one would hold the notice).
+func TestFailedNoticeLinksAGordonKeyedTask(t *testing.T) {
+	want := notice.PRFailedText(notice.PRFailedInfo{Task: conflictRun, Trigger: "/gordon", Conflict: true,
+		Namespace: "kelos-agents", TaskURL: "https://gordon.example/tasks/900"})
+	for name, set := range map[string]func(*run.Identity){
+		"branch":   func(id *run.Identity) { id.TaskID, id.HeadRef = 0, "kelos/task-900" },
+		"identity": func(id *run.Identity) { id.TaskID, id.GordonTaskID, id.HeadRef = 7, 900, "feature/x" },
+	} {
+		t.Run(name, func(t *testing.T) {
+			f := newFake(t)
+			f.private = true
+			rs := failedRuns()
+			r := rs[conflictRun]
+			set(&r.Identity)
+			rs[conflictRun] = r
+			e, _ := executor(f, rs)
+			e.Links.Tasks = taskIDs{err: errors.New("db down")}
+			if err := e.Execute(ctx, action.Notice(pr4, notice.Failed, conflictRun)); err != nil ||
+				len(f.comments) != 1 || f.comments[0].Body != want {
+				t.Fatalf("%v, comments %+v; want one %q", err, f.comments, want)
+			}
+		})
+	}
+}
+
 // TestGaveUpNotice: a PR run's gave-up notice names the limit that
 // stopped it and the configured restarts (the default unless set), and
 // waits for a failed limit read.

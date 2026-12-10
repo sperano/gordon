@@ -60,14 +60,16 @@ func (r TaskRef) Matches(vikunjaID, gordonID int64) bool {
 }
 
 var (
-	taskBranch   = regexp.MustCompile(`^` + regexp.QuoteMeta(BranchPrefix) + `([0-9]+)$`)
+	taskBranch   = regexp.MustCompile(`^` + regexp.QuoteMeta(BranchPrefix) + `([1-9][0-9]*)$`)
 	legacyBranch = regexp.MustCompile(`^` + regexp.QuoteMeta(LegacyBranchPrefix) + `([0-9]+)$`)
 )
 
-// ParseBranch returns the task of an agent branch, kelos/task-<digits>
-// (its Gordon id) or kelos/vikunja-<digits> (its Vikunja id,
-// merge_close.task_id_from_branch); false for any other branch or a
-// zero id.
+// ParseBranch returns the task of an agent branch, kelos/task-<id> (its
+// Gordon id, only in the canonical form TaskRef.Branch writes, so no
+// zero-padded name aliases another task's branch) or
+// kelos/vikunja-<digits> (its Vikunja id, read as
+// merge_close.task_id_from_branch always has); false for any other branch
+// or a zero id.
 func ParseBranch(branch string) (TaskRef, bool) {
 	for _, b := range []struct {
 		re     *regexp.Regexp
