@@ -89,9 +89,10 @@ func (s *Server) getTask(ctx context.Context, own int64, raw json.RawMessage) (a
 		}
 		description = vt.Description
 	}
+	// own is never NoVikunjaID: target found the caller's row by it.
 	return structured(Task{TaskSummary: summary(t.ID, t.Row), Effort: t.Row.Effort, Local: t.Row.Local,
-		ManualSteps: t.Row.ManualSteps, FixSuggestions: t.Row.FixSuggestions,
-		Own: t.Row.VikunjaID != store.NoVikunjaID && t.Row.VikunjaID == own, Description: description}), nil
+		ManualSteps: t.Row.ManualSteps, FixSuggestions: t.Row.FixSuggestions, Own: t.Row.VikunjaID == own,
+		Description: description}), nil
 }
 
 type transcriptArgs struct {

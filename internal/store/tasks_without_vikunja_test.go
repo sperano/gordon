@@ -63,8 +63,9 @@ func TestMigrateTasksWithoutVikunjaAfterProjectMarks(t *testing.T) {
 	}
 }
 
-// TestGordonOnlyTaskReads: every read by Gordon id shows a task without a
-// Vikunja task with Vikunja id 0, and the reads keyed by Vikunja ids
+// TestGordonOnlyTaskReads: TaskView, TaskRelationsOf and TaskTranscript
+// show a task without a Vikunja task with Vikunja id 0, and the reads
+// keyed by Vikunja ids
 // (the task sync's open tasks, the scheduler's waiting parents) leave it
 // out instead of failing on its NULL.
 func TestGordonOnlyTaskReads(t *testing.T) {

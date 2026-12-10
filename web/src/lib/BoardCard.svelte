@@ -1,7 +1,8 @@
 <script lang="ts">
 	import { taskNumber } from './tasknumber';
-	// One task of the board: its parent's colour stripe, its Vikunja id,
-	// its title (a link to its thread) and its typed fields.
+	// One task of the board: its parent's colour stripe, its number
+	// (taskNumber: the Vikunja id, else the Gordon id), its title (a link
+	// to its thread) and its typed fields.
 	import { formatTime } from '../run/lib/format';
 	import { draggable, parentTone, type BoardParentTask } from './board';
 	import { age, modeLabel, taskHref } from './inbox';

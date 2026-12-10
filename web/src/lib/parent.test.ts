@@ -13,6 +13,7 @@ import {
 	NODE_HEIGHT,
 	NODE_WIDTH,
 	nodeTone,
+	overlapText,
 	PARENT_QUERY,
 	propose,
 	ROW_GAP,
@@ -62,6 +63,16 @@ describe('scheduleText', () => {
 			'On a cycle',
 			'Ready'
 		]);
+	});
+});
+
+describe('overlapText', () => {
+	it('numbers a subtask without a Vikunja task by its Gordon id', () => {
+		const byId = new Map([
+			['208900', summary({ id: '208900', vikunjaId: null })],
+			['2', summary({ id: '2', vikunjaId: 102 })]
+		]);
+		expect(overlapText(['208900', '2'], byId)).toBe('Same files as #208900, #102');
 	});
 });
 

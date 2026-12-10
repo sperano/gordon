@@ -20,13 +20,13 @@ func withoutVikunjaStore() *graphtest.Store {
 
 // TestTaskWithoutVikunjaAnswersNull: a task without a Vikunja task reads
 // with a null vikunjaId, as a task and as a summary, and its runs, pull
-// requests, run streams and agent subtasks read empty.
+// requests, run streams, cost and agent subtasks read empty.
 func TestTaskWithoutVikunjaAnswersNull(t *testing.T) {
 	s := withoutVikunjaStore()
 	wantData(t, run(t, s, `{ task(id: 3) { id vikunjaId title runs { name } pullRequests { number }
-		runStreams { runName } agentSubtasks { proposals { id } } } }`),
+		runStreams { runName } cost { status costUSD runs { taskUid } } agentSubtasks { proposals { id } } } }`),
 		`{"task":{"id":"3","vikunjaId":null,"title":"Task C","runs":[],"pullRequests":[],"runStreams":[],
-		"agentSubtasks":{"proposals":[]}}}`)
+		"cost":{"status":"UNKNOWN","costUSD":null,"runs":[]},"agentSubtasks":{"proposals":[]}}}`)
 	s.Views[1].Row.Status = store.StatusReview
 	wantData(t, run(t, s, `{ inbox { review { id vikunjaId } } }`),
 		`{"inbox":{"review":[{"id":"3","vikunjaId":null}]}}`)
@@ -53,4 +53,15 @@ func TestCommandWithoutVikunjaIsRefused(t *testing.T) {
 			t.Errorf("%s: stored %+v, want nothing", name, s.Commands)
 		}
 	}
+}
+
+// TestParseQuickAddRefusesARelationWithoutVikunja: a relation to a task
+// without a Vikunja task is the chip's error, as createTask refuses it.
+func TestParseQuickAddRefusesARelationWithoutVikunja(t *testing.T) {
+	s := settingsStore()
+	s.Views = []store.TaskView{view(1, store.StatusBacklog, 0), gordonOnlyView()}
+	wantData(t, run(t, s, `{ parseQuickAdd(line: "T #3", project: "gordon") { ok relations { task }
+		chips { kind value detail error } } }`),
+		`{"parseQuickAdd":{"ok":false,"relations":[],"chips":[{"kind":"RELATION","value":null,"detail":null,
+		"error":"the task has no Vikunja task: commands on it are not supported yet"}]}}`)
 }

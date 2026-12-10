@@ -97,6 +97,10 @@ func (r *Resolver) quickAddRelations(ctx context.Context, res quickadd.Result, o
 			continue
 		case err != nil:
 			return err
+		case v.Row.VikunjaID == store.NoVikunjaID:
+			// createTask refuses it: the chip says so before the save.
+			chip.Value, chip.Error = nil, optional(ErrNoVikunjaTask.Error())
+			continue
 		}
 		chip.Detail = optional(v.Row.Title)
 		out.Relations = append(out.Relations, QuickAddRelation{Kind: quickAddRelations[rel.Kind], Task: ID(rel.Task),
