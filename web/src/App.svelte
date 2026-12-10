@@ -5,6 +5,7 @@
 	import CostPage from './lib/CostPage.svelte';
 	import HistoryPage from './lib/HistoryPage.svelte';
 	import InboxPage from './lib/InboxPage.svelte';
+	import ListPage from './lib/ListPage.svelte';
 	import NewTaskDialog from './lib/NewTaskDialog.svelte';
 	import NewProjectPage from './lib/NewProjectPage.svelte';
 	import NewTaskPanel from './lib/NewTaskPanel.svelte';
@@ -96,6 +97,7 @@
 		cost: 'Cost',
 		vikunja: 'Task',
 		board: 'Board',
+		list: 'List',
 		new: 'New task',
 		settings: 'Settings',
 		'new-project': 'New project',
@@ -103,8 +105,8 @@
 		'not-found': 'Not found'
 	} as const;
 	const heading = $derived(
-		route.page === 'board'
-			? `${route.project ?? 'All projects'} / Board`
+		route.page === 'board' || route.page === 'list'
+			? `${route.project ?? 'All projects'} / ${headings[route.page]}`
 			: route.page === 'settings' && route.project !== null
 				? `${route.project} / Settings`
 				: headings[route.page]
@@ -119,7 +121,7 @@
 	const projects = $derived(newProjectApi(fetchFn));
 	const relations = $derived(relationsApi(fetchFn));
 	let adding = $state(false);
-	/** The board on screen, told of each task stored so it reads until the task shows. */
+	/** The board or list on screen, told of each task stored so it reads until the task shows. */
 	let boardPage = $state<{ created: (project: string) => void } | undefined>();
 
 	function keydown(e: KeyboardEvent) {
@@ -144,7 +146,9 @@
 				<a href="/" aria-current={route.page === 'inbox' ? 'page' : undefined}>Inbox</a>
 			</li>
 			<li>
-				<a href="/board" aria-current={route.page === 'board' ? 'page' : undefined}>Board</a>
+				<a href="/board" aria-current={route.page === 'board' || route.page === 'list' ? 'page' : undefined}
+					>Board</a
+				>
 			</li>
 			{#if buildsOn}
 				<li>
@@ -218,6 +222,8 @@
 					{newKey}
 					{now}
 				/>
+			{:else if route.page === 'list'}
+				<ListPage bind:this={boardPage} project={route.project} load={(project) => loadBoard(fetchFn, project)} {now} />
 			{:else if route.page === 'builds'}
 				<BuildsPage subscribe={builds} cancel={(id) => cancelBuild(fetchFn, id)} {now} />
 			{:else if route.page === 'settings'}
@@ -242,7 +248,7 @@
 {#if adding}
 	<NewTaskDialog
 		api={tasks}
-		project={route.page === 'board' ? route.project : null}
+		project={boardProject(route)}
 		{newKey}
 		onclose={() => (adding = false)}
 		oncreated={(p) => boardPage?.created(p)}

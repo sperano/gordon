@@ -1,0 +1,268 @@
+import { describe, expect, it } from 'vitest';
+import { board, summary } from './board.fixture';
+import {
+	DEFAULT_PREFS,
+	LIST_STORAGE_KEY,
+	listHref,
+	loadPrefs,
+	nextSort,
+	parsePrefs,
+	rowShows,
+	rowsOf,
+	savePrefs,
+	sortRows,
+	toggleColumn,
+	unlisted,
+	type ListRow,
+	type SortColumn
+} from './tasklist';
+
+const EPIC = { id: '13', vikunjaId: 113, title: 'Epic' };
+const OTHER = { id: '14', vikunjaId: 114, title: 'apex' };
+
+function row(over: Parameters<typeof summary>[0] = {}, parent?: ListRow['parent']): ListRow {
+	return { task: summary(over), parent };
+}
+
+/** A fake Storage holding items; with throws, getItem and setItem throw. */
+function storage(items: Record<string, string> = {}, throws = false): Storage {
+	const fail = () => {
+		throw new Error('storage disabled');
+	};
+	return {
+		getItem: (k: string) => (throws ? fail() : (items[k] ?? null)),
+		setItem: (k: string, v: string) => (throws ? fail() : void (items[k] = v)),
+		removeItem: (k: string) => void delete items[k],
+		clear: () => undefined,
+		key: () => null,
+		length: 0
+	} as Storage;
+}
+
+describe('rowsOf', () => {
+	it('lists every task of the columns, in column order, each with its parent', () => {
+		const b = board(
+			[
+				summary({ id: '1', status: 'DONE' }),
+				summary({ id: '2', status: 'BACKLOG' }),
+				summary({ id: '3', status: 'RUNNING' })
+			],
+			[{ task: '3', parent: EPIC }]
+		);
+		expect(rowsOf(b).map((r) => [r.task.id, r.parent?.id])).toEqual([
+			['2', undefined],
+			['3', '13'],
+			['1', undefined]
+		]);
+	});
+});
+
+describe('rowShows', () => {
+	it.each([
+		['DONE', false],
+		['WONT_DO', false],
+		['REVIEW', true]
+	] as const)('shows a %s task without closed tasks: %s', (status, shown) => {
+		expect(rowShows(row({ status }), '', false)).toBe(shown);
+		expect(rowShows(row({ status }), '', true)).toBe(true);
+	});
+
+	it.each([
+		['', true],
+		['  ', true],
+		['ADD', true],
+		[' retry ', true],
+		['#101', true],
+		['#10', true],
+		['101', true],
+		['#102', false],
+		['nothing', false]
+	])('matches filter %j on the title or #id', (filter, shown) => {
+		expect(rowShows(row({ vikunjaId: 101, title: 'Add retry' }), filter, false)).toBe(shown);
+	});
+});
+
+describe('sortRows', () => {
+	const a = row(
+		{
+			id: '1',
+			vikunjaId: 3,
+			title: 'beta',
+			project: 'vigie',
+			status: 'REVIEW',
+			mode: 'ASK',
+			agent: 'codex',
+			effort: 'high',
+			createdAt: '2026-12-03T00:00:00Z',
+			updatedAt: '2026-12-01T00:00:00Z'
+		},
+		EPIC
+	);
+	const b = row({
+		id: '2',
+		vikunjaId: 1,
+		title: 'Alpha',
+		project: 'Gordon',
+		status: 'RUNNING',
+		mode: 'DO',
+		agent: null,
+		effort: null,
+		createdAt: '2026-12-01T00:00:00Z',
+		updatedAt: '2026-12-02T00:00:00Z'
+	});
+	const c = row(
+		{
+			id: '3',
+			vikunjaId: 2,
+			title: 'gamma',
+			project: 'wiki',
+			status: 'BACKLOG',
+			mode: 'AWS_APPLY',
+			agent: 'claude',
+			effort: 'low',
+			createdAt: '2026-12-02T00:00:00Z',
+			updatedAt: '2026-12-03T00:00:00Z'
+		},
+		OTHER
+	);
+
+	it.each([
+		['id', [1, 2, 3]],
+		['title', [1, 3, 2]],
+		['project', [1, 3, 2]],
+		['status', [2, 1, 3]],
+		['mode', [3, 2, 1]],
+		['agent', [1, 2, 3]],
+		['effort', [1, 3, 2]],
+		['parent', [1, 2, 3]],
+		['created', [1, 2, 3]],
+		['updated', [3, 1, 2]]
+	] as [SortColumn, number[]][])('sorts by %s ascending, and the reverse descending', (column, ids) => {
+		expect(sortRows([a, b, c], { column, direction: 'asc' }).map((r) => r.task.vikunjaId)).toEqual(ids);
+		expect(sortRows([a, b, c], { column, direction: 'desc' }).map((r) => r.task.vikunjaId)).toEqual([...ids].reverse());
+	});
+
+	it('breaks ties by Vikunja id, lowest first, in both directions', () => {
+		const rows = [row({ vikunjaId: 9, agent: 'x' }), row({ vikunjaId: 4, agent: 'x' })];
+		expect(sortRows(rows, { column: 'agent', direction: 'asc' }).map((r) => r.task.vikunjaId)).toEqual([4, 9]);
+		expect(sortRows(rows, { column: 'agent', direction: 'desc' }).map((r) => r.task.vikunjaId)).toEqual([4, 9]);
+	});
+
+	it('leaves its input in order', () => {
+		const rows = [a, b];
+		sortRows(rows, { column: 'id', direction: 'asc' });
+		expect(rows).toEqual([a, b]);
+	});
+});
+
+describe('nextSort', () => {
+	it('turns the sorted column around', () => {
+		expect(nextSort({ column: 'title', direction: 'asc' }, 'title')).toEqual({ column: 'title', direction: 'desc' });
+		expect(nextSort({ column: 'title', direction: 'desc' }, 'title')).toEqual({ column: 'title', direction: 'asc' });
+	});
+
+	it.each([
+		['title', 'asc'],
+		['id', 'asc'],
+		['status', 'asc'],
+		['created', 'desc'],
+		['updated', 'desc']
+	] as [SortColumn, string][])('starts %s %s', (column, direction) => {
+		expect(nextSort({ column: 'agent', direction: 'desc' }, column)).toEqual({ column, direction });
+	});
+});
+
+describe('unlisted', () => {
+	it("counts the tasks the board did not read, closed columns' only with closed tasks", () => {
+		const b = board([summary({ status: 'BACKLOG' }), summary({ status: 'DONE' })]);
+		b.columns[0].total = 5;
+		b.columns[5].total = 8;
+		expect(unlisted(b, false)).toBe(4);
+		expect(unlisted(b, true)).toBe(11);
+	});
+
+	it('is 0 when every task was read', () => {
+		expect(unlisted(board([summary()]), true)).toBe(0);
+	});
+});
+
+describe('toggleColumn', () => {
+	it('shows a column in its table place and hides one', () => {
+		expect(toggleColumn(['title', 'updated'], 'id', true)).toEqual(['id', 'title', 'updated']);
+		expect(toggleColumn(['id', 'title', 'updated'], 'updated', false)).toEqual(['id', 'title']);
+	});
+
+	it('never hides the title', () => {
+		expect(toggleColumn(['id', 'title'], 'title', false)).toEqual(['id', 'title']);
+	});
+});
+
+describe('parsePrefs', () => {
+	it('defaults to the open tasks, most recently changed first, in every column but effort and created', () => {
+		expect(parsePrefs(null)).toEqual({
+			columns: ['id', 'title', 'project', 'status', 'mode', 'agent', 'parent', 'flags', 'updated'],
+			sort: { column: 'updated', direction: 'desc' },
+			showClosed: false
+		});
+	});
+
+	it.each([null, '', 'not json', '42', 'null', '[]'])('takes the defaults from %j', (stored) => {
+		expect(parsePrefs(stored)).toEqual(DEFAULT_PREFS);
+	});
+
+	it('reads stored prefs, ordering the columns and keeping the title', () => {
+		const stored = JSON.stringify({
+			columns: ['updated', 'id', 'nope'],
+			sort: { column: 'agent', direction: 'asc' },
+			showClosed: true
+		});
+		expect(parsePrefs(stored)).toEqual({
+			columns: ['id', 'title', 'updated'],
+			sort: { column: 'agent', direction: 'asc' },
+			showClosed: true
+		});
+	});
+
+	it.each([
+		{ column: 'flags', direction: 'asc' },
+		{ column: 'nope', direction: 'asc' },
+		{ column: 'title', direction: 'up' },
+		'title'
+	])('takes the default sort for %j', (sort) => {
+		expect(parsePrefs(JSON.stringify({ sort })).sort).toEqual(DEFAULT_PREFS.sort);
+	});
+
+	it('takes each malformed part from the defaults', () => {
+		expect(parsePrefs(JSON.stringify({ columns: 'id', showClosed: 'yes' }))).toEqual(DEFAULT_PREFS);
+	});
+});
+
+describe('loadPrefs and savePrefs', () => {
+	const PREFS = { columns: ['title' as const], sort: { column: 'id' as const, direction: 'asc' as const }, showClosed: true };
+
+	it('keeps prefs under the list key and reads them back', () => {
+		const items: Record<string, string> = {};
+		savePrefs(storage(items), PREFS);
+		expect(JSON.parse(items[LIST_STORAGE_KEY])).toEqual(PREFS);
+		expect(loadPrefs(storage(items))).toEqual(PREFS);
+	});
+
+	it('uses the defaults without a store or where it throws, and saves nothing there', () => {
+		expect(loadPrefs(undefined)).toEqual(DEFAULT_PREFS);
+		expect(loadPrefs(storage({}, true))).toEqual(DEFAULT_PREFS);
+		const items: Record<string, string> = {};
+		expect(() => savePrefs(storage(items, true), PREFS)).not.toThrow();
+		expect(items).toEqual({});
+		expect(() => savePrefs(undefined, PREFS)).not.toThrow();
+	});
+});
+
+describe('listHref', () => {
+	it.each([
+		[null, '/list'],
+		['gordon', '/list/gordon'],
+		['a b/c', '/list/a%20b%2Fc']
+	])('is the list page of %s', (project, href) => {
+		expect(listHref(project)).toBe(href);
+	});
+});

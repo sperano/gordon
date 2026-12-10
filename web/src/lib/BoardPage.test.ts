@@ -124,6 +124,16 @@ describe('BoardPage', () => {
 		]);
 	});
 
+	it('links the list view of its project', async () => {
+		renderPage();
+		await settle();
+		const views = within(screen.getByRole('navigation', { name: 'Views' })).getAllByRole('link');
+		expect(views.map((a) => [a.textContent, a.getAttribute('href'), a.getAttribute('aria-current')])).toEqual([
+			['Board', '/board/gordon', 'page'],
+			['List', '/list/gordon', null]
+		]);
+	});
+
 	it("stripes a subtask in its parent's tone and leaves other cards plain", async () => {
 		renderPage();
 		await settle();

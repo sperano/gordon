@@ -366,8 +366,13 @@ visibility and the agent's access) stops the worker at start.
 without `policy.trigger` a request, as if it started with it:
 
 - on Vikunja, a `vikunja_owner` comment on a configured project's task
-  with one agent assignee, not done and without `no-agent` (the mode
-  follows the labels, as for `/gordon`);
+  with one agent assignee, not done (nor won't do) and without
+  `no-agent` (the mode follows the labels, as for `/gordon`). On a closed
+  task only a `/gordon` comment or a `do` message is a request: it gets a
+  read-only answer without the task's branch and leaves the task's status
+  done or won't do; a `/gordon` comment sent before the task closed is
+  stale (`task-done`), while a `do` message, decided on the task as it is
+  when the command is processed, is answered;
 - on GitHub, a `github_owner` conversation comment or review on an open
   pull request by a pull-request author that is an agent pull request:
   one linked to a task, from a `kelos/vikunja-<task>` branch (a
@@ -2033,7 +2038,7 @@ decided as the follow-up families decide a `/gordon` comment:
 | `retract` | the task's queued messages taken back: each follow-up still waiting for its Task (only the one answering the Vikunja comment `comment` or the Gordon message `message`, when one is given) finished under the admission lock, its submission cancelled; one whose Task was created meanwhile is left running. When the retraction leaves no run of the task answering it (none unfinished, and no finished run whose Task Kelos still runs), the row goes from `running` to `waiting_on_you`, decided after the admission lock is released, on the task's locked row; refused with `nothing-queued` when nothing is queued | — |
 | `ask` | the owner's `text` posted to the project's warm Session (see "Ask lane"); refused with `ask-lane-off` when the project has no `ask_session` | the Session's reply joins the transcript when its turn ends |
 | `fan-out` | the owner's `text` posted to every ask Session of the project side by side: its `ask_session` and each `fan_out_sessions` entry (see "Ask lane"), one `ask-session` action each; refused with `fan-out-off` when the project has fewer than two (the web app's `sendMessage(mode: FAN_OUT)` refuses it before storing it) | each Session's reply joins the transcript under its agent when its turn ends |
-| `do` | the owner's `text` (Markdown) as a message to the task's agent, owned by Gordon: the command's inbox row is the message and that row's id its id. Decided as a `/gordon` comment on the task is (same blockers: `task-done`, `no-agent-label`, the assignment's; same mode: a discuss answer, a follow-up on the branch once the task started or its pull request is open, else an answer; same status change to `running`), into the same family's run, named `vik-<task>-<project>-followup-msg<id>` and carrying `message_id` where a comment's carries `comment_id`. It waits behind the run answering the task, counts against the limits and is retracted like a comment's follow-up. No reaction (there is no comment) and, when refused, no unanswered notice on the Vikunja task: the refusal is the decision's reason and a notice in the thread. Nothing is posted to Vikunja for the message itself; the start notice and the agent's reply are | the follow-up run; its start notice on the Vikunja task |
+| `do` | the owner's `text` (Markdown) as a message to the task's agent, owned by Gordon: the command's inbox row is the message and that row's id its id. Decided as a `/gordon` comment on the task is (same blockers: `no-agent-label`, the assignment's; same mode: an answer on a task closed (done or won't do), a discuss answer, a follow-up on the branch once the task started or its pull request is open, else an answer; same status change to `running`, none on a closed task), into the same family's run, named `vik-<task>-<project>-followup-msg<id>` and carrying `message_id` where a comment's carries `comment_id`. It waits behind the run answering the task, counts against the limits and is retracted like a comment's follow-up. No reaction (there is no comment) and, when refused, no unanswered notice on the Vikunja task: the refusal is the decision's reason and a notice in the thread. Nothing is posted to Vikunja for the message itself; the start notice and the agent's reply are | the follow-up run; its start notice on the Vikunja task |
 | `note` | nothing but the owner's `text` (Markdown) recorded in the task's transcript as an `owner_message`, detail `note`: no run, no ask, no status change, nothing posted to Vikunja. It is for the record: no model reads it, as run prompts' transcript and the MCP server's `read_transcript` leave notes out. Refused only on an archived task | — |
 | `comment` (agents only) | the agent's reply posted by `vikunja_service_user` (see "Agent MCP server") | — |
 | `create-subtask` (agents only) | a task created in the task's project, then related as its subtask | the task sync adds its row |

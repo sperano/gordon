@@ -10,8 +10,8 @@ export async function loadProjects(fetchFn: Fetch): Promise<string[]> {
 	return (await graphql<{ projects: string[] }>(fetchFn, PROJECTS_QUERY)).projects;
 }
 
-/** The project whose board route shows; null on every other page,
- * the every-project board included. */
+/** The project whose board or list route shows; null on every other
+ * page, the every-project board and list included. */
 export function boardProject(route: Route): string | null {
-	return route.page === 'board' ? route.project : null;
+	return route.page === 'board' || route.page === 'list' ? route.project : null;
 }
