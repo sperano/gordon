@@ -103,6 +103,8 @@ type Mutation {
   cancelTask(id: ID!, key: String!): CommandReceipt!
   "Queues a close of the task as won't do (the board's drag to done)."
   closeTask(id: ID!, key: String!): CommandReceipt!
+  "Queues a close of the task as done (as a merged pull request or a finished chain closes it): its live runs cancelled, the task marked done."
+  completeTask(id: ID!, key: String!): CommandReceipt!
   "Queues a review of the task's latest agent pull request at its head."
   rereview(id: ID!, key: String!): CommandReceipt!
   "Queues the merge of the task's pull request once it is ready."
@@ -702,7 +704,7 @@ type TranscriptEntry {
   detail: String!
   "Where it lives: a URL, a run's name, a subtask's Vikunja id, or message/<id> for a sendMessage DO (the id retract takes)."
   ref: String!
-  "Vikunja's HTML for source vikunja, Markdown for github; for gordon, the owner's Markdown for an owner_message (a sendMessage), the sentence of a refused command's notice, the declared steps or the run's command line and log for kind step, empty otherwise."
+  "Vikunja's HTML for source vikunja, Markdown for github; for gordon, the owner's Markdown for an owner_message (a sendMessage), the agent's Markdown for an agent_reply, a notice's HTML (the sentence of a refused command's), the declared steps or the run's command line and log for kind step, empty otherwise."
   body: String!
   """
   What deduplicates the entry; null for one recorded once. A command sent

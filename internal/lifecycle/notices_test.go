@@ -38,14 +38,14 @@ func TestPullRequestNotices(t *testing.T) {
 				t.Fatalf("%s: %v", c.kind, err)
 			}
 		}
-		if cs := f.comments[5]; len(cs) != 1 || cs[0].Comment != c.want {
+		if cs := f.posts(5); len(cs) != 1 || cs[0].Comment != c.want {
 			t.Fatalf("%s comments %+v, want one %q", c.kind, cs, c.want)
 		}
 		legacy := newFake(t)
 		legacy.put(Task{ID: 5, ProjectID: 3})
-		legacy.comments[5] = []Comment{{ID: 1, Comment: c.want, Author: User{Username: gordon}}}
-		if err := executor(legacy, nil).Execute(ctx, a); err != nil || len(legacy.comments[5]) != 1 {
-			t.Fatalf("%s after the legacy notice: %v, %d comments", c.kind, err, len(legacy.comments[5]))
+		legacy.seed(5, Comment{ID: 1, Comment: c.want, Author: User{Username: gordon}})
+		if err := executor(legacy, nil).Execute(ctx, a); err != nil || len(legacy.posts(5)) != 1 {
+			t.Fatalf("%s after the legacy notice: %v, %d comments", c.kind, err, len(legacy.posts(5)))
 		}
 	}
 	bad := action.Notice(action.VikunjaTask(5), notice.Merged, "vigie")
@@ -66,13 +66,13 @@ func TestFailedNoticeWaitsForTheMessage(t *testing.T) {
 	readErr := errors.New("kelos down")
 	ex.Messages = func(context.Context, string) (string, error) { return "", readErr }
 	a := action.Notice(action.VikunjaTask(5), notice.Failed, runName)
-	if err := ex.Execute(ctx, a); !errors.Is(err, readErr) || len(f.comments[5]) != 0 {
-		t.Fatalf("failed read: %v, %d comments", err, len(f.comments[5]))
+	if err := ex.Execute(ctx, a); !errors.Is(err, readErr) || len(f.posts(5)) != 0 {
+		t.Fatalf("failed read: %v, %d comments", err, len(f.posts(5)))
 	}
 	ex.Messages = func(_ context.Context, name string) (string, error) { return "backoff limit of " + name, nil }
-	if err := ex.Execute(ctx, a); err != nil || len(f.comments[5]) != 1 ||
-		!strings.Contains(f.comments[5][0].Comment, "backoff limit of "+runName) {
-		t.Fatalf("failed notice: %v, %+v", err, f.comments[5])
+	if err := ex.Execute(ctx, a); err != nil || len(f.posts(5)) != 1 ||
+		!strings.Contains(f.posts(5)[0].Comment, "backoff limit of "+runName) {
+		t.Fatalf("failed notice: %v, %+v", err, f.posts(5))
 	}
 }
 
@@ -90,14 +90,14 @@ func TestFailedNoticeLinksTheTaskPage(t *testing.T) {
 	readErr := errors.New("db down")
 	ex.Links = Links{Web: "https://gordon.example", Tasks: &fakeRows{err: readErr}}
 	a := action.Notice(action.VikunjaTask(5), notice.Failed, runName)
-	if err := ex.Execute(ctx, a); !errors.Is(err, readErr) || len(f.comments[5]) != 0 {
-		t.Fatalf("failed read: %v, %d comments", err, len(f.comments[5]))
+	if err := ex.Execute(ctx, a); !errors.Is(err, readErr) || len(f.posts(5)) != 0 {
+		t.Fatalf("failed read: %v, %d comments", err, len(f.posts(5)))
 	}
 	ex.Links = pageLinks()
 	want := notice.FailedText(notice.FailedInfo{Task: runName, ErrorLabel: ex.Policy.AgentErrorLabel,
 		Namespace: "kelos-agents", TaskURL: "https://gordon.example/tasks/1005"})
-	if err := ex.Execute(ctx, a); err != nil || len(f.comments[5]) != 1 || f.comments[5][0].Comment != want {
-		t.Fatalf("failed notice: %v, %+v; want %q", err, f.comments[5], want)
+	if err := ex.Execute(ctx, a); err != nil || len(f.posts(5)) != 1 || f.posts(5)[0].Comment != want {
+		t.Fatalf("failed notice: %v, %+v; want %q", err, f.posts(5), want)
 	}
 }
 
@@ -135,16 +135,16 @@ func TestRestartNotices(t *testing.T) {
 				t.Fatalf("%s: %v", c.a.Value, err)
 			}
 		}
-		if cs := f.comments[5]; len(cs) != 1 || cs[0].Comment != c.want {
+		if cs := f.posts(5); len(cs) != 1 || cs[0].Comment != c.want {
 			t.Fatalf("%s comments %+v, want one %q", c.a.Value, cs, c.want)
 		}
 		legacy := newFake(t)
 		legacy.put(Task{ID: 5, ProjectID: 3})
-		legacy.comments[5] = []Comment{{ID: 1, Comment: c.want + c.marker, Author: User{Username: gordon}}}
+		legacy.seed(5, Comment{ID: 1, Comment: c.want + c.marker, Author: User{Username: gordon}})
 		lex := executor(legacy, rs)
 		lex.Limits = limits
-		if err := lex.Execute(ctx, c.a); err != nil || len(legacy.comments[5]) != 1 {
-			t.Fatalf("%s after the legacy notice: %v, %d comments", c.a.Value, err, len(legacy.comments[5]))
+		if err := lex.Execute(ctx, c.a); err != nil || len(legacy.posts(5)) != 1 {
+			t.Fatalf("%s after the legacy notice: %v, %d comments", c.a.Value, err, len(legacy.posts(5)))
 		}
 	}
 	if !slices.Contains(asked, "vik-5-gordon-impl-opus-retry1") || !slices.Contains(asked, "vik-5-gordon-impl-opus-retry3") {
@@ -166,14 +166,14 @@ func TestRestartNoticeFailures(t *testing.T) {
 	readErr := errors.New("kelos down")
 	ex.Limits = func(context.Context, string) (string, error) { return "", readErr }
 	gave := action.Notice(action.VikunjaTask(5), notice.RestartGaveUp, "vik-5-gordon-impl-opus-retry3")
-	if err := ex.Execute(ctx, gave); !errors.Is(err, readErr) || len(f.comments[5]) != 0 {
-		t.Fatalf("failed limit read: %v, %d comments", err, len(f.comments[5]))
+	if err := ex.Execute(ctx, gave); !errors.Is(err, readErr) || len(f.posts(5)) != 0 {
+		t.Fatalf("failed limit read: %v, %d comments", err, len(f.posts(5)))
 	}
 	// Without a reader the notice names no limit, and the default maximum.
 	ex.Limits = nil
-	if err := ex.Execute(ctx, gave); err != nil || len(f.comments[5]) != 1 ||
-		!strings.HasPrefix(f.comments[5][0].Comment, notice.GaveUpText("vik-5-gordon-impl-opus-retry3", "", 3)) {
-		t.Fatalf("gave-up without a limit reader: %v, %+v", err, f.comments[5])
+	if err := ex.Execute(ctx, gave); err != nil || len(f.posts(5)) != 1 ||
+		!strings.HasPrefix(f.posts(5)[0].Comment, notice.GaveUpText("vik-5-gordon-impl-opus-retry3", "", 3)) {
+		t.Fatalf("gave-up without a limit reader: %v, %+v", err, f.posts(5))
 	}
 }
 
@@ -188,8 +188,8 @@ func TestRestartNoticeWaitsForTheTaskRow(t *testing.T) {
 	readErr := errors.New("db down")
 	ex.Links = Links{Web: "https://gordon.example", Tasks: &fakeRows{err: readErr}}
 	a := action.Notice(action.VikunjaTask(5), notice.Restart, restarted)
-	if err := ex.Execute(ctx, a); !errors.Is(err, readErr) || len(f.comments[5]) != 0 {
-		t.Fatalf("failed task read: %v, %d comments", err, len(f.comments[5]))
+	if err := ex.Execute(ctx, a); !errors.Is(err, readErr) || len(f.posts(5)) != 0 {
+		t.Fatalf("failed task read: %v, %d comments", err, len(f.posts(5)))
 	}
 }
 
@@ -207,14 +207,14 @@ func TestDoingUnassignedNotice(t *testing.T) {
 			t.Fatal(err)
 		}
 	}
-	if cs := f.comments[5]; len(cs) != 1 || cs[0].Comment != want {
+	if cs := f.posts(5); len(cs) != 1 || cs[0].Comment != want {
 		t.Fatalf("comments %+v, want one %q", cs, want)
 	}
 	second := action.Notice(action.VikunjaTask(5), notice.DoingUnassigned, "2")
 	if err := ex.Execute(ctx, second); err != nil {
 		t.Fatal(err)
 	}
-	if cs := f.comments[5]; len(cs) != 2 || cs[1].Comment != want {
+	if cs := f.posts(5); len(cs) != 2 || cs[1].Comment != want {
 		t.Fatalf("comments after a second entry %+v", cs)
 	}
 }
@@ -242,14 +242,14 @@ func TestStartNoticeStyles(t *testing.T) {
 			readErr := errors.New("db down")
 			ex.Links = Links{Web: "https://gordon.example", Tasks: &fakeRows{err: readErr}}
 			a := action.Notice(action.VikunjaTask(5), notice.Start, runName)
-			if err := ex.Execute(ctx, a); !errors.Is(err, readErr) || len(f.comments[5]) != 0 {
-				t.Fatalf("failed task read: %v, %d comments", err, len(f.comments[5]))
+			if err := ex.Execute(ctx, a); !errors.Is(err, readErr) || len(f.posts(5)) != 0 {
+				t.Fatalf("failed task read: %v, %d comments", err, len(f.posts(5)))
 			}
 			ex.Links = pageLinks()
 			if err := ex.Execute(ctx, a); err != nil {
 				t.Fatal(err)
 			}
-			if cs := f.comments[5]; len(cs) != 1 || cs[0].Comment != c.want {
+			if cs := f.posts(5); len(cs) != 1 || cs[0].Comment != c.want {
 				t.Fatalf("comments %+v, want one %q", cs, c.want)
 			}
 		})

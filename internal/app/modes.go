@@ -19,6 +19,7 @@ import (
 	"github.com/sperano/gordon/internal/metrics"
 	"github.com/sperano/gordon/internal/route"
 	"github.com/sperano/gordon/internal/store"
+	"github.com/sperano/gordon/internal/transcript"
 	"github.com/sperano/gordon/internal/upstream"
 	"github.com/sperano/gordon/internal/worker"
 )
@@ -141,7 +142,7 @@ func Worker(ctx context.Context, cfg config.Worker, log *slog.Logger, onListen O
 		return err
 	}
 	proc := processor(cfg, s, m, log, projects, vikunja, github, keys)
-	proc.State.Readiness = readinessReaders(cfg, k, app, vikunja, github)
+	proc.State.Readiness = readinessReaders(cfg, k, app, s, github)
 	syncs, err := argoCDSyncs(cfg, github)
 	if err != nil {
 		return err
@@ -248,6 +249,7 @@ func processor(cfg config.Worker, s *store.Store, m *metrics.Metrics, log *slog.
 	p := &worker.Processor{
 		Store: s, Router: route.Router{Config: cfg.Routing},
 		State: worker.StateReader{Config: cfg.Routing, Tasks: vikunja, PRs: github, History: github,
+			Thread:   transcript.Thread{Store: s, Service: cfg.Routing.Policy.VikunjaServiceUser},
 			Branches: github, Reviews: github, TaskPRs: s, Defaults: s, Linked: s, Relations: s, Steps: s,
 			PRFiles: s, Log: log, Drafts: s, Subtasks: s},
 		Owner: cfg.ID, Concurrency: cfg.Concurrency, LeaseTTL: cfg.LeaseTTL,

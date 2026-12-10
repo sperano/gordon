@@ -116,10 +116,7 @@
             "body": "\u003cp\u003eREADY TO MERGE: \u003ca href=\"https://github.com/sperano/lucarne/pull/7\"\u003esperano/lucarne#7\u003c/a\u003e. HEAD \u003ccode\u003e01234567\u003c/code\u003e. CHECKS AND AUTOMATED REVIEW FOLLOW-UPS ARE FINISHED.\u003c/p\u003e\u003c!-- kelos:ready --\u003e"
           }
         ],
-        "reactions": [
-          "⏳01234567-1",
-          "🔔01234567"
-        ],
+        "ntfy_delivered": true,
         "read_at": "2026-11-22T12:00:00Z"
       }
     ],

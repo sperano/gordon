@@ -30,10 +30,10 @@ func fromTask(family run.Family, task int64) bool {
 	return task > 0 && slices.Contains(run.TaskFamilies, family)
 }
 
-// Held queues the hold's notice (and a follow-up's ⏳), keyed by the run,
-// the hold and its place among the run's hold notices: a later deferral
-// for the reason of the newest notice queues nothing, a changed reason
-// (back to an earlier one included) a new notice.
+// Held queues the hold's notice, keyed by the run, the hold and its place
+// among the run's hold notices: a later deferral for the reason of the
+// newest notice queues nothing, a changed reason (back to an earlier one
+// included) a new notice.
 func (h *Holds) Held(ctx context.Context, r store.SubmitRun, hold notice.Hold) error {
 	if !fromTask(r.Family, r.TaskID) {
 		return nil
@@ -42,7 +42,7 @@ func (h *Holds) Held(ctx context.Context, r store.SubmitRun, hold notice.Hold) e
 	if err != nil {
 		return err
 	}
-	actions := route.HoldActions(r.TaskID, r.CommentID, hold, seq)
+	actions := route.HoldActions(r.TaskID, hold, seq)
 	return h.Store.QueueRunActions(ctx, r.InboxID, run.VikunjaQueued, r.Project, actions)
 }
 

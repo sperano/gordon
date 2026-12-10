@@ -14,7 +14,7 @@ import (
 func TestSearchesPageThrough(t *testing.T) {
 	f := newFake(t)
 	f.board()
-	for i := range commentsPageSize + 1 {
+	for i := range pageSize + 1 {
 		f.labels = append(f.labels, Label{ID: int64(100 + i), Title: fmt.Sprintf("x-in progress-%d", i)})
 		f.users[3] = append(f.users[3], User{ID: int64(100 + i), Username: fmt.Sprintf("x-eric-%d", i)})
 	}
@@ -39,7 +39,7 @@ func TestSearchesPageThrough(t *testing.T) {
 // parameter serves the same full page again; the search stops there
 // instead of reading maxSearchPages pages.
 func TestSearchEndsWhenThePageRepeats(t *testing.T) {
-	page := make([]Label, commentsPageSize)
+	page := make([]Label, pageSize)
 	for i := range page {
 		page[i] = Label{ID: int64(i + 1), Title: fmt.Sprintf("x-%d", i)}
 	}
@@ -76,10 +76,10 @@ func visitAll(w *Writer, done bool, stop int64) ([]int64, error) {
 // page, newest first, only the asked state, and stops where visit says.
 func TestProjectTasksPagesNewestFirst(t *testing.T) {
 	f := newFake(t)
-	projectTasks(f, 100, commentsPageSize+10, false)
+	projectTasks(f, 100, pageSize+10, false)
 	projectTasks(f, 500, 3, true)
 	ids, err := visitAll(f.writer(), false, 0)
-	if err != nil || len(ids) != commentsPageSize+10 || ids[0] != 159 || ids[len(ids)-1] != 100 {
+	if err != nil || len(ids) != pageSize+10 || ids[0] != 159 || ids[len(ids)-1] != 100 {
 		t.Fatalf("undone: %v, %v, want 159 down to 100", ids, err)
 	}
 	for i := 1; i < len(ids); i++ {
@@ -99,12 +99,12 @@ func TestProjectTasksPagesNewestFirst(t *testing.T) {
 // pages is ErrTaskPages; one whose page repeats stops without error.
 func TestProjectTasksPageCap(t *testing.T) {
 	f := newFake(t)
-	projectTasks(f, 1, maxSearchPages*commentsPageSize, true)
-	if ids, err := visitAll(f.writer(), true, 0); !errors.Is(err, ErrTaskPages) || len(ids) != maxSearchPages*commentsPageSize {
+	projectTasks(f, 1, maxSearchPages*pageSize, true)
+	if ids, err := visitAll(f.writer(), true, 0); !errors.Is(err, ErrTaskPages) || len(ids) != maxSearchPages*pageSize {
 		t.Fatalf("%d visited, %v, want all then ErrTaskPages", len(ids), err)
 	}
 	f.repeatTaskPages = true
-	if ids, err := visitAll(f.writer(), true, 0); err != nil || len(ids) != commentsPageSize {
+	if ids, err := visitAll(f.writer(), true, 0); err != nil || len(ids) != pageSize {
 		t.Fatalf("repeated page: %d visited, %v, want one page", len(ids), err)
 	}
 }

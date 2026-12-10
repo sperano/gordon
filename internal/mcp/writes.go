@@ -70,8 +70,9 @@ const acceptedNote = "Queued: Gordon writes it to the task shortly, from the tas
 
 // writeTools are the write tools, after the steps tools.
 var writeTools = []tool{
-	writeTool(ToolPostComment, "Post comment", "Post a reply on your task, as Gordon's user under a line naming "+
-		"you. Markdown (GitHub flavour); raw HTML is dropped. The owner and the transcript read it as your reply.",
+	writeTool(ToolPostComment, "Post comment", "Post a reply on your task's thread in Gordon, as yours (it is "+
+		"not a Vikunja comment). Markdown (GitHub flavour); raw HTML is dropped. The owner and the transcript "+
+		"read it as your reply.",
 		map[string]any{"text": map[string]any{"type": "string", "maxLength": event.MaxCommentText,
 			"description": "Markdown."}}, "text"),
 	writeTool(ToolCreateSubtask, "Create subtask", "Propose one do subtask of your task in its project: "+

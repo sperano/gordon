@@ -738,7 +738,7 @@ type TranscriptEntry struct {
 	Detail string `json:"detail"`
 	// Where it lives: a URL, a run's name, a subtask's Vikunja id, or message/<id> for a sendMessage DO (the id retract takes).
 	Ref string `json:"ref"`
-	// Vikunja's HTML for source vikunja, Markdown for github; for gordon, the owner's Markdown for an owner_message (a sendMessage), the sentence of a refused command's notice, the declared steps or the run's command line and log for kind step, empty otherwise.
+	// Vikunja's HTML for source vikunja, Markdown for github; for gordon, the owner's Markdown for an owner_message (a sendMessage), the agent's Markdown for an agent_reply, a notice's HTML (the sentence of a refused command's), the declared steps or the run's command line and log for kind step, empty otherwise.
 	Body string `json:"body"`
 	// What deduplicates the entry; null for one recorded once. A command sent
 	// with a mutation's key is command/task/<vikunjaId>/web-<key>, and the

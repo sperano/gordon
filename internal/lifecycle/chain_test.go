@@ -18,10 +18,10 @@ func TestChainNotices(t *testing.T) {
 	f.put(parent)
 	f.put(Task{ID: 41, ProjectID: 3, Index: 1, Title: "First", Done: true, Assignees: []User{{Username: "eric"}, {Username: "claude-opus"}}})
 	f.put(Task{ID: 42, ProjectID: 3, Index: 2, Title: "Second", Done: true, Labels: []Label{{ID: 4, Title: "chain"}}})
-	f.comments[41] = []Comment{{ID: 1, Author: User{Username: gordon},
-		Comment: `<p>MERGED: <a href="https://github.com/o/r/pull/1">#1</a></p>` + "<!-- kelos:merged -->"}}
-	f.comments[42] = []Comment{{ID: 2, Author: User{Username: gordon},
-		Comment: `<ul><li><a href="https://github.com/o/r/pull/2">x</a></li></ul>` + "<!-- kelos:chain-done -->"}}
+	f.seed(41, Comment{ID: 1, Author: User{Username: gordon},
+		Comment: `<p>MERGED: <a href="https://github.com/o/r/pull/1">#1</a></p>` + "<!-- kelos:merged -->"})
+	f.seed(42, Comment{ID: 2, Author: User{Username: gordon},
+		Comment: `<ul><li><a href="https://github.com/o/r/pull/2">x</a></li></ul>` + "<!-- kelos:chain-done -->"})
 	ex := executor(f, nil)
 	if err := ex.Execute(ctx, action.Notice(action.VikunjaTask(40), notice.ChainStarted, "41")); err != nil {
 		t.Fatal(err)
@@ -29,7 +29,7 @@ func TestChainNotices(t *testing.T) {
 	if err := ex.Execute(ctx, action.Notice(action.VikunjaTask(40), notice.ChainDone, "")); err != nil {
 		t.Fatal(err)
 	}
-	cs := f.comments[40]
+	cs := f.posts(40)
 	if len(cs) != 2 {
 		t.Fatalf("%d comments on the parent", len(cs))
 	}
@@ -47,11 +47,11 @@ func TestChainNotices(t *testing.T) {
 	// The legacy chain posted the same notice: notify_once by kind and link.
 	again := action.Notice(action.VikunjaTask(40), notice.ChainStarted, "41")
 	again.Key += ":other-decision"
-	if err := ex.Execute(ctx, again); err != nil || len(f.comments[40]) != 2 {
-		t.Fatalf("second chain-started for 41: %v, %d comments", err, len(f.comments[40]))
+	if err := ex.Execute(ctx, again); err != nil || len(f.posts(40)) != 2 {
+		t.Fatalf("second chain-started for 41: %v, %d comments", err, len(f.posts(40)))
 	}
-	if err := ex.Execute(ctx, action.Notice(action.VikunjaTask(40), notice.ChainStarted, "42")); err != nil || len(f.comments[40]) != 3 {
-		t.Fatalf("chain-started for 42: %v, %d comments", err, len(f.comments[40]))
+	if err := ex.Execute(ctx, action.Notice(action.VikunjaTask(40), notice.ChainStarted, "42")); err != nil || len(f.posts(40)) != 3 {
+		t.Fatalf("chain-started for 42: %v, %d comments", err, len(f.posts(40)))
 	}
 }
 
@@ -65,12 +65,12 @@ func TestClosedChainDoneNotice(t *testing.T) {
 	parent.RelatedTasks = map[string][]Related{"subtask": {{ID: 41}}}
 	f.put(parent)
 	f.put(Task{ID: 41, ProjectID: 3, Index: 1, Title: "First", Done: true})
-	f.comments[41] = []Comment{{ID: 1, Author: User{Username: gordon},
-		Comment: `<p>MERGED: <a href="https://github.com/o/r/pull/1">#1</a></p>` + "<!-- kelos:merged -->"}}
+	f.seed(41, Comment{ID: 1, Author: User{Username: gordon},
+		Comment: `<p>MERGED: <a href="https://github.com/o/r/pull/1">#1</a></p>` + "<!-- kelos:merged -->"})
 	if err := executor(f, nil).Execute(ctx, action.Notice(action.VikunjaTask(40), notice.ChainDone, notice.ChainClosed)); err != nil {
 		t.Fatal(err)
 	}
-	cs := f.comments[40]
+	cs := f.posts(40)
 	if len(cs) != 1 {
 		t.Fatalf("%d comments on the parent", len(cs))
 	}
@@ -102,11 +102,11 @@ func TestChainDoneVariantsAreDistinct(t *testing.T) {
 			f := newFake(t)
 			f.board()
 			f.put(Task{ID: 40, ProjectID: 3, Title: "Parent"})
-			f.comments[40] = []Comment{{ID: 1, Author: User{Username: gordon}, Comment: c.earlier}}
+			f.seed(40, Comment{ID: 1, Author: User{Username: gordon}, Comment: c.earlier})
 			if err := executor(f, nil).Execute(ctx, action.Notice(action.VikunjaTask(40), notice.ChainDone, c.detail)); err != nil {
 				t.Fatal(err)
 			}
-			cs := f.comments[40]
+			cs := f.posts(40)
 			if posted := len(cs) == 2; posted != c.wantPosted {
 				t.Fatalf("%d comments on the parent, want posted=%v", len(cs), c.wantPosted)
 			}
@@ -124,11 +124,11 @@ func TestUnmarkedChainNoAgentIsNotPostedTwice(t *testing.T) {
 	f := newFake(t)
 	f.board()
 	f.put(Task{ID: 40, ProjectID: 3, Title: "Parent"})
-	f.comments[40] = []Comment{{ID: 1, Author: User{Username: gordon}, Comment: notice.Chain{}.NoAgentText()}}
+	f.seed(40, Comment{ID: 1, Author: User{Username: gordon}, Comment: notice.Chain{}.NoAgentText()})
 	if err := executor(f, nil).Execute(ctx, action.Notice(action.VikunjaTask(40), notice.ChainNoAgent, "")); err != nil {
 		t.Fatal(err)
 	}
-	if cs := f.comments[40]; len(cs) != 1 {
+	if cs := f.posts(40); len(cs) != 1 {
 		t.Fatalf("%d comments on the parent, want the earlier notice only", len(cs))
 	}
 }
@@ -157,7 +157,7 @@ func TestParallelChainStartedNotice(t *testing.T) {
 			if err := ex.Execute(ctx, action.Notice(action.VikunjaTask(40), notice.ChainStarted, "41")); err != nil {
 				t.Fatal(err)
 			}
-			cs := f.comments[40]
+			cs := f.posts(40)
 			if len(cs) != 1 || !strings.Contains(cs[0].Comment, c.want) ||
 				!notice.ChainStartedFor([]event.TaskComment{{Author: gordon, Body: cs[0].Comment}}, gordon, "https://vikunja.example", 41) {
 				t.Fatalf("comments %+v, want one started notice saying %q", cs, c.want)
@@ -185,7 +185,7 @@ func TestChainCycleNotice(t *testing.T) {
 	want := `<p>THE CHAIN IS STUCK IN A CYCLE: <a href="https://vikunja.example/tasks/41">#1 First</a>, ` +
 		`<a href="https://vikunja.example/tasks/42">#2 Second</a>. EACH OF THEM WAITS FOR ANOTHER, SO NONE CAN START. ` +
 		`REMOVE ONE OF THEIR BLOCKED-BY RELATIONS AND THE CHAIN MOVES ON.</p>`
-	if cs := f.comments[40]; len(cs) != 1 || cs[0].Comment != want {
+	if cs := f.posts(40); len(cs) != 1 || cs[0].Comment != want {
 		t.Fatalf("comments %+v, want one %s", cs, want)
 	}
 	bad := action.Notice(action.VikunjaTask(40), notice.ChainCycle, "x")

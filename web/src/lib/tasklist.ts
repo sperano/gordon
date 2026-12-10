@@ -3,7 +3,7 @@
 // choice of columns, sort and closed tasks kept in localStorage.
 import { parentsByTask, type Board, type BoardParentTask } from './board';
 import { modeLabel } from './inbox';
-import { taskNumber, type Numbered } from './tasknumber';
+import { taskNumber } from './tasknumber';
 import type { TaskStatus, TaskSummary } from './thread';
 
 /** The table's columns, in the order they are drawn. */
@@ -95,17 +95,12 @@ export function rowShows(row: ListRow, filter: string, showClosed: boolean): boo
 	return row.task.title.toLowerCase().includes(needle) || taskNumber(row.task).includes(needle);
 }
 
-/** The number a row shows (taskNumber), as a number: what the id column sorts by. */
-function numberOf(t: Numbered): number {
-	return t.vikunjaId ?? Number(t.id);
-}
-
 /** A row's value in column, for comparing: numbers for ids, statuses and times, text otherwise ('' sorts first). */
 function sortValue(row: ListRow, column: SortColumn): number | string {
 	const t = row.task;
 	switch (column) {
 		case 'id':
-			return numberOf(t);
+			return shownNumber(t);
 		case 'status':
 			return STATUS_ORDER.indexOf(t.status);
 		case 'created':
@@ -134,12 +129,17 @@ function compare(a: number | string, b: number | string): number {
 	return String(a).localeCompare(String(b));
 }
 
+/** A task's number as taskNumber shows it: its Vikunja id, else its Gordon id. */
+function shownNumber(t: TaskSummary): number {
+	return t.vikunjaId ?? Number(t.id);
+}
+
 /** rows sorted by sort; ties keep the shown number's order, lowest first, whatever the direction. */
 export function sortRows(rows: ListRow[], sort: ListSort): ListRow[] {
 	const sign = sort.direction === 'asc' ? 1 : -1;
 	return [...rows].sort(
 		(a, b) =>
-			sign * compare(sortValue(a, sort.column), sortValue(b, sort.column)) || numberOf(a.task) - numberOf(b.task)
+			sign * compare(sortValue(a, sort.column), sortValue(b, sort.column)) || shownNumber(a.task) - shownNumber(b.task)
 	);
 }
 
