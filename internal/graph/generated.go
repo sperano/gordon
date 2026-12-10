@@ -258,6 +258,8 @@ type ComplexityRoot struct {
 		SendMessage           func(childComplexity int, id ID, key string, mode MessageMode, text string) int
 		SetAgent              func(childComplexity int, id ID, key string, agent string) int
 		SetFixSuggestions     func(childComplexity int, id ID, key string, on bool) int
+		SetProjectArchived    func(childComplexity int, project string, archived bool) int
+		SetProjectFavorite    func(childComplexity int, project string, favorite bool) int
 		SetRelation           func(childComplexity int, id ID, key string, kind RelationKind, other ID, remove *bool) int
 		StartTask             func(childComplexity int, id ID, key string, agent *string) int
 		UpdateProjectSettings func(childComplexity int, project string, settings ProjectSettingsInput, ifUpdatedAt *time.Time) int
@@ -289,6 +291,12 @@ type ComplexityRoot struct {
 	PendingWake struct {
 		ID      func(childComplexity int) int
 		Members func(childComplexity int) int
+	}
+
+	ProjectEntry struct {
+		Archived func(childComplexity int) int
+		Favorite func(childComplexity int) int
+		Name     func(childComplexity int) int
 	}
 
 	ProjectSettings struct {
@@ -333,6 +341,7 @@ type ComplexityRoot struct {
 		NewProjectOptions func(childComplexity int) int
 		NewTaskOptions    func(childComplexity int) int
 		ParseQuickAdd     func(childComplexity int, line string, project *string) int
+		ProjectList       func(childComplexity int) int
 		ProjectSettings   func(childComplexity int, project *string) int
 		Projects          func(childComplexity int) int
 		RunEvents         func(childComplexity int, taskUID string, after *ID, limit *int) int
@@ -581,6 +590,8 @@ type MutationResolver interface {
 	RejectSubtasks(ctx context.Context, id ID, key string, proposals []ID) (*CommandReceipt, error)
 	MintAPIToken(ctx context.Context, name string, expiresInDays *int) (*MintedAPIToken, error)
 	RevokeAPIToken(ctx context.Context, id ID) (*APIToken, error)
+	SetProjectFavorite(ctx context.Context, project string, favorite bool) (*ProjectEntry, error)
+	SetProjectArchived(ctx context.Context, project string, archived bool) (*ProjectEntry, error)
 	CancelBuild(ctx context.Context, id string) (*CancelBuildResult, error)
 }
 type QueryResolver interface {
@@ -599,6 +610,7 @@ type QueryResolver interface {
 	CreateTaskOutcome(ctx context.Context, project string, key string) (*CommandOutcome, error)
 	TaskByVikunjaID(ctx context.Context, vikunjaID int) (*TaskSummary, error)
 	APITokens(ctx context.Context) (*APITokens, error)
+	ProjectList(ctx context.Context) ([]ProjectEntry, error)
 	Builds(ctx context.Context) (*Builds, error)
 }
 type SubscriptionResolver interface {
@@ -1569,6 +1581,28 @@ func (e *executableSchema) Complexity(ctx context.Context, typeName, field strin
 		}
 
 		return e.ComplexityRoot.Mutation.SetFixSuggestions(childComplexity, args["id"].(ID), args["key"].(string), args["on"].(bool)), true
+	case "Mutation.setProjectArchived":
+		if e.ComplexityRoot.Mutation.SetProjectArchived == nil {
+			break
+		}
+
+		args, err := ec.field_Mutation_setProjectArchived_args(ctx, rawArgs)
+		if err != nil {
+			return 0, false
+		}
+
+		return e.ComplexityRoot.Mutation.SetProjectArchived(childComplexity, args["project"].(string), args["archived"].(bool)), true
+	case "Mutation.setProjectFavorite":
+		if e.ComplexityRoot.Mutation.SetProjectFavorite == nil {
+			break
+		}
+
+		args, err := ec.field_Mutation_setProjectFavorite_args(ctx, rawArgs)
+		if err != nil {
+			return 0, false
+		}
+
+		return e.ComplexityRoot.Mutation.SetProjectFavorite(childComplexity, args["project"].(string), args["favorite"].(bool)), true
 	case "Mutation.setRelation":
 		if e.ComplexityRoot.Mutation.SetRelation == nil {
 			break
@@ -1702,6 +1736,25 @@ func (e *executableSchema) Complexity(ctx context.Context, typeName, field strin
 		}
 
 		return e.ComplexityRoot.PendingWake.Members(childComplexity), true
+
+	case "ProjectEntry.archived":
+		if e.ComplexityRoot.ProjectEntry.Archived == nil {
+			break
+		}
+
+		return e.ComplexityRoot.ProjectEntry.Archived(childComplexity), true
+	case "ProjectEntry.favorite":
+		if e.ComplexityRoot.ProjectEntry.Favorite == nil {
+			break
+		}
+
+		return e.ComplexityRoot.ProjectEntry.Favorite(childComplexity), true
+	case "ProjectEntry.name":
+		if e.ComplexityRoot.ProjectEntry.Name == nil {
+			break
+		}
+
+		return e.ComplexityRoot.ProjectEntry.Name(childComplexity), true
 
 	case "ProjectSettings.concurrencySlots":
 		if e.ComplexityRoot.ProjectSettings.ConcurrencySlots == nil {
@@ -1919,6 +1972,12 @@ func (e *executableSchema) Complexity(ctx context.Context, typeName, field strin
 		}
 
 		return e.ComplexityRoot.Query.ParseQuickAdd(childComplexity, args["line"].(string), args["project"].(*string)), true
+	case "Query.projectList":
+		if e.ComplexityRoot.Query.ProjectList == nil {
+			break
+		}
+
+		return e.ComplexityRoot.Query.ProjectList(childComplexity), true
 	case "Query.projectSettings":
 		if e.ComplexityRoot.Query.ProjectSettings == nil {
 			break
@@ -2995,7 +3054,7 @@ func newExecutionContext(
 	}
 }
 
-//go:embed "schema.graphqls" "tokens.graphqls" "builds.graphqls"
+//go:embed "schema.graphqls" "tokens.graphqls" "projects.graphqls" "builds.graphqls"
 var sourcesFS embed.FS
 
 func sourceData(filename string) string {
@@ -3009,6 +3068,7 @@ func sourceData(filename string) string {
 var sources = []*ast.Source{
 	{Name: "schema.graphqls", Input: sourceData("schema.graphqls"), BuiltIn: false},
 	{Name: "tokens.graphqls", Input: sourceData("tokens.graphqls"), BuiltIn: false},
+	{Name: "projects.graphqls", Input: sourceData("projects.graphqls"), BuiltIn: false},
 	{Name: "builds.graphqls", Input: sourceData("builds.graphqls"), BuiltIn: false},
 }
 var parsedSchema = gqlparser.MustLoadSchema(sources...)
@@ -3471,6 +3531,18 @@ func (ec *executionContext) childFields_PendingWake(ctx context.Context, field g
 		return ec.fieldContext_PendingWake_members(ctx, field)
 	}
 	return nil, fmt.Errorf("no field named %q was found under type PendingWake", field.Name)
+}
+
+func (ec *executionContext) childFields_ProjectEntry(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
+	switch field.Name {
+	case "name":
+		return ec.fieldContext_ProjectEntry_name(ctx, field)
+	case "favorite":
+		return ec.fieldContext_ProjectEntry_favorite(ctx, field)
+	case "archived":
+		return ec.fieldContext_ProjectEntry_archived(ctx, field)
+	}
+	return nil, fmt.Errorf("no field named %q was found under type ProjectEntry", field.Name)
 }
 
 func (ec *executionContext) childFields_ProjectSettings(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
@@ -4498,6 +4570,50 @@ func (ec *executionContext) field_Mutation_setFixSuggestions_args(ctx context.Co
 		return nil, err
 	}
 	args["on"] = arg2
+	return args, nil
+}
+
+func (ec *executionContext) field_Mutation_setProjectArchived_args(ctx context.Context, rawArgs map[string]any) (map[string]any, error) {
+	var err error
+	args := map[string]any{}
+	arg0, err := graphql.ProcessArgField(ctx, rawArgs, "project",
+		func(ctx context.Context, v any) (string, error) {
+			return ec.unmarshalNString2string(ctx, v)
+		})
+	if err != nil {
+		return nil, err
+	}
+	args["project"] = arg0
+	arg1, err := graphql.ProcessArgField(ctx, rawArgs, "archived",
+		func(ctx context.Context, v any) (bool, error) {
+			return ec.unmarshalNBoolean2bool(ctx, v)
+		})
+	if err != nil {
+		return nil, err
+	}
+	args["archived"] = arg1
+	return args, nil
+}
+
+func (ec *executionContext) field_Mutation_setProjectFavorite_args(ctx context.Context, rawArgs map[string]any) (map[string]any, error) {
+	var err error
+	args := map[string]any{}
+	arg0, err := graphql.ProcessArgField(ctx, rawArgs, "project",
+		func(ctx context.Context, v any) (string, error) {
+			return ec.unmarshalNString2string(ctx, v)
+		})
+	if err != nil {
+		return nil, err
+	}
+	args["project"] = arg0
+	arg1, err := graphql.ProcessArgField(ctx, rawArgs, "favorite",
+		func(ctx context.Context, v any) (bool, error) {
+			return ec.unmarshalNBoolean2bool(ctx, v)
+		})
+	if err != nil {
+		return nil, err
+	}
+	args["favorite"] = arg1
 	return args, nil
 }
 
@@ -8732,6 +8848,94 @@ func (ec *executionContext) fieldContext_Mutation_revokeApiToken(ctx context.Con
 	return fc, nil
 }
 
+func (ec *executionContext) _Mutation_setProjectFavorite(ctx context.Context, field graphql.CollectedField) (ret graphql.Marshaler) {
+	return graphql.ResolveField(
+		ctx,
+		ec.OperationContext,
+		field,
+		func(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
+			return ec.fieldContext_Mutation_setProjectFavorite(ctx, field)
+		},
+		func(ctx context.Context) (any, error) {
+			fc := graphql.GetFieldContext(ctx)
+			return ec.Resolvers.Mutation().SetProjectFavorite(ctx, fc.Args["project"].(string), fc.Args["favorite"].(bool))
+		},
+		nil,
+		func(ctx context.Context, selections ast.SelectionSet, v *ProjectEntry) graphql.Marshaler {
+			return ec.marshalNProjectEntry2ᚖgithubᚗcomᚋsperanoᚋgordonᚋinternalᚋgraphᚐProjectEntry(ctx, selections, v)
+		},
+		true,
+		true,
+	)
+}
+func (ec *executionContext) fieldContext_Mutation_setProjectFavorite(ctx context.Context, field graphql.CollectedField) (fc *graphql.FieldContext, err error) {
+	fc = &graphql.FieldContext{
+		Object:     "Mutation",
+		Field:      field,
+		IsMethod:   true,
+		IsResolver: true,
+		Child: func(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
+			return ec.childFields_ProjectEntry(ctx, field)
+		},
+	}
+	defer func() {
+		if r := recover(); r != nil {
+			err = ec.Recover(ctx, r)
+			ec.Error(ctx, err)
+		}
+	}()
+	ctx = graphql.WithFieldContext(ctx, fc)
+	if fc.Args, err = ec.field_Mutation_setProjectFavorite_args(ctx, field.ArgumentMap(ec.Variables)); err != nil {
+		ec.Error(ctx, err)
+		return fc, err
+	}
+	return fc, nil
+}
+
+func (ec *executionContext) _Mutation_setProjectArchived(ctx context.Context, field graphql.CollectedField) (ret graphql.Marshaler) {
+	return graphql.ResolveField(
+		ctx,
+		ec.OperationContext,
+		field,
+		func(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
+			return ec.fieldContext_Mutation_setProjectArchived(ctx, field)
+		},
+		func(ctx context.Context) (any, error) {
+			fc := graphql.GetFieldContext(ctx)
+			return ec.Resolvers.Mutation().SetProjectArchived(ctx, fc.Args["project"].(string), fc.Args["archived"].(bool))
+		},
+		nil,
+		func(ctx context.Context, selections ast.SelectionSet, v *ProjectEntry) graphql.Marshaler {
+			return ec.marshalNProjectEntry2ᚖgithubᚗcomᚋsperanoᚋgordonᚋinternalᚋgraphᚐProjectEntry(ctx, selections, v)
+		},
+		true,
+		true,
+	)
+}
+func (ec *executionContext) fieldContext_Mutation_setProjectArchived(ctx context.Context, field graphql.CollectedField) (fc *graphql.FieldContext, err error) {
+	fc = &graphql.FieldContext{
+		Object:     "Mutation",
+		Field:      field,
+		IsMethod:   true,
+		IsResolver: true,
+		Child: func(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
+			return ec.childFields_ProjectEntry(ctx, field)
+		},
+	}
+	defer func() {
+		if r := recover(); r != nil {
+			err = ec.Recover(ctx, r)
+			ec.Error(ctx, err)
+		}
+	}()
+	ctx = graphql.WithFieldContext(ctx, fc)
+	if fc.Args, err = ec.field_Mutation_setProjectArchived_args(ctx, field.ArgumentMap(ec.Variables)); err != nil {
+		ec.Error(ctx, err)
+		return fc, err
+	}
+	return fc, nil
+}
+
 func (ec *executionContext) _Mutation_cancelBuild(ctx context.Context, field graphql.CollectedField) (ret graphql.Marshaler) {
 	return graphql.ResolveField(
 		ctx,
@@ -9164,6 +9368,75 @@ func (ec *executionContext) _PendingWake_members(ctx context.Context, field grap
 }
 func (ec *executionContext) fieldContext_PendingWake_members(_ context.Context, field graphql.CollectedField) (fc *graphql.FieldContext, err error) {
 	return graphql.NewScalarFieldContext("PendingWake", field, false, false, "ID")
+}
+
+func (ec *executionContext) _ProjectEntry_name(ctx context.Context, field graphql.CollectedField, obj *ProjectEntry) (ret graphql.Marshaler) {
+	return graphql.ResolveField(
+		ctx,
+		ec.OperationContext,
+		field,
+		func(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
+			return ec.fieldContext_ProjectEntry_name(ctx, field)
+		},
+		func(ctx context.Context) (any, error) {
+			return obj.Name, nil
+		},
+		nil,
+		func(ctx context.Context, selections ast.SelectionSet, v string) graphql.Marshaler {
+			return ec.marshalNString2string(ctx, selections, v)
+		},
+		true,
+		true,
+	)
+}
+func (ec *executionContext) fieldContext_ProjectEntry_name(_ context.Context, field graphql.CollectedField) (fc *graphql.FieldContext, err error) {
+	return graphql.NewScalarFieldContext("ProjectEntry", field, false, false, "String")
+}
+
+func (ec *executionContext) _ProjectEntry_favorite(ctx context.Context, field graphql.CollectedField, obj *ProjectEntry) (ret graphql.Marshaler) {
+	return graphql.ResolveField(
+		ctx,
+		ec.OperationContext,
+		field,
+		func(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
+			return ec.fieldContext_ProjectEntry_favorite(ctx, field)
+		},
+		func(ctx context.Context) (any, error) {
+			return obj.Favorite, nil
+		},
+		nil,
+		func(ctx context.Context, selections ast.SelectionSet, v bool) graphql.Marshaler {
+			return ec.marshalNBoolean2bool(ctx, selections, v)
+		},
+		true,
+		true,
+	)
+}
+func (ec *executionContext) fieldContext_ProjectEntry_favorite(_ context.Context, field graphql.CollectedField) (fc *graphql.FieldContext, err error) {
+	return graphql.NewScalarFieldContext("ProjectEntry", field, false, false, "Boolean")
+}
+
+func (ec *executionContext) _ProjectEntry_archived(ctx context.Context, field graphql.CollectedField, obj *ProjectEntry) (ret graphql.Marshaler) {
+	return graphql.ResolveField(
+		ctx,
+		ec.OperationContext,
+		field,
+		func(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
+			return ec.fieldContext_ProjectEntry_archived(ctx, field)
+		},
+		func(ctx context.Context) (any, error) {
+			return obj.Archived, nil
+		},
+		nil,
+		func(ctx context.Context, selections ast.SelectionSet, v bool) graphql.Marshaler {
+			return ec.marshalNBoolean2bool(ctx, selections, v)
+		},
+		true,
+		true,
+	)
+}
+func (ec *executionContext) fieldContext_ProjectEntry_archived(_ context.Context, field graphql.CollectedField) (fc *graphql.FieldContext, err error) {
+	return graphql.NewScalarFieldContext("ProjectEntry", field, false, false, "Boolean")
 }
 
 func (ec *executionContext) _ProjectSettings_project(ctx context.Context, field graphql.CollectedField, obj *ProjectSettings) (ret graphql.Marshaler) {
@@ -10286,6 +10559,38 @@ func (ec *executionContext) fieldContext_Query_apiTokens(_ context.Context, fiel
 		IsResolver: true,
 		Child: func(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
 			return ec.childFields_ApiTokens(ctx, field)
+		},
+	}
+	return fc, nil
+}
+
+func (ec *executionContext) _Query_projectList(ctx context.Context, field graphql.CollectedField) (ret graphql.Marshaler) {
+	return graphql.ResolveField(
+		ctx,
+		ec.OperationContext,
+		field,
+		func(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
+			return ec.fieldContext_Query_projectList(ctx, field)
+		},
+		func(ctx context.Context) (any, error) {
+			return ec.Resolvers.Query().ProjectList(ctx)
+		},
+		nil,
+		func(ctx context.Context, selections ast.SelectionSet, v []ProjectEntry) graphql.Marshaler {
+			return ec.marshalNProjectEntry2ᚕgithubᚗcomᚋsperanoᚋgordonᚋinternalᚋgraphᚐProjectEntryᚄ(ctx, selections, v)
+		},
+		true,
+		true,
+	)
+}
+func (ec *executionContext) fieldContext_Query_projectList(_ context.Context, field graphql.CollectedField) (fc *graphql.FieldContext, err error) {
+	fc = &graphql.FieldContext{
+		Object:     "Query",
+		Field:      field,
+		IsMethod:   true,
+		IsResolver: true,
+		Child: func(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
+			return ec.childFields_ProjectEntry(ctx, field)
 		},
 	}
 	return fc, nil
@@ -16960,6 +17265,20 @@ func (ec *executionContext) _Mutation(ctx context.Context, sel ast.SelectionSet)
 			if out.Values[i] == graphql.Null {
 				out.Invalids++
 			}
+		case "setProjectFavorite":
+			out.Values[i] = ec.OperationContext.RootResolverMiddleware(innerCtx, func(ctx context.Context) (res graphql.Marshaler) {
+				return ec._Mutation_setProjectFavorite(ctx, field)
+			})
+			if out.Values[i] == graphql.Null {
+				out.Invalids++
+			}
+		case "setProjectArchived":
+			out.Values[i] = ec.OperationContext.RootResolverMiddleware(innerCtx, func(ctx context.Context) (res graphql.Marshaler) {
+				return ec._Mutation_setProjectArchived(ctx, field)
+			})
+			if out.Values[i] == graphql.Null {
+				out.Invalids++
+			}
 		case "cancelBuild":
 			out.Values[i] = ec.OperationContext.RootResolverMiddleware(innerCtx, func(ctx context.Context) (res graphql.Marshaler) {
 				return ec._Mutation_cancelBuild(ctx, field)
@@ -17156,6 +17475,49 @@ func (ec *executionContext) _PendingWake(ctx context.Context, sel ast.SelectionS
 			}
 		case "members":
 			out.Values[i] = ec._PendingWake_members(ctx, field, obj)
+			if out.Values[i] == graphql.Null {
+				out.Invalids++
+			}
+		default:
+			panic("unknown field " + strconv.Quote(field.Name))
+		}
+	}
+	out.Dispatch(ctx)
+	if out.Invalids > 0 {
+		return graphql.Null
+	}
+
+	if n := len(deferred.Defers); n > 0 {
+		atomic.AddInt32(&ec.Deferred, int32(min(n, math.MaxInt32)))
+		ec.ProcessDeferredGroup(deferred)
+	}
+
+	return out
+}
+
+var projectEntryImplementors = []string{"ProjectEntry"}
+
+func (ec *executionContext) _ProjectEntry(ctx context.Context, sel ast.SelectionSet, obj *ProjectEntry) graphql.Marshaler {
+	fields := graphql.CollectFields(ec.OperationContext, sel, projectEntryImplementors)
+
+	out := graphql.NewFieldSet(fields)
+	deferred := graphql.NewDeferredGroup(ctx)
+	for i, field := range fields {
+		switch field.Name {
+		case "__typename":
+			out.Values[i] = graphql.MarshalString("ProjectEntry")
+		case "name":
+			out.Values[i] = ec._ProjectEntry_name(ctx, field, obj)
+			if out.Values[i] == graphql.Null {
+				out.Invalids++
+			}
+		case "favorite":
+			out.Values[i] = ec._ProjectEntry_favorite(ctx, field, obj)
+			if out.Values[i] == graphql.Null {
+				out.Invalids++
+			}
+		case "archived":
+			out.Values[i] = ec._ProjectEntry_archived(ctx, field, obj)
 			if out.Values[i] == graphql.Null {
 				out.Invalids++
 			}
@@ -17478,6 +17840,12 @@ func (ec *executionContext) _Query(ctx context.Context, sel ast.SelectionSet) gr
 				true, true,
 				func(ctx context.Context) graphql.Marshaler {
 					return ec._Query_apiTokens(ctx, field)
+				})
+		case "projectList":
+			out.ResolveRootConcurrently(innerCtx, ec.OperationContext, i,
+				true, true,
+				func(ctx context.Context) graphql.Marshaler {
+					return ec._Query_projectList(ctx, field)
 				})
 		case "builds":
 			out.ResolveRootConcurrently(innerCtx, ec.OperationContext, i,
@@ -19767,6 +20135,34 @@ func (ec *executionContext) marshalNNewTaskProject2ᚕgithubᚗcomᚋsperanoᚋg
 func (ec *executionContext) unmarshalNNewTaskRelation2githubᚗcomᚋsperanoᚋgordonᚋinternalᚋgraphᚐNewTaskRelation(ctx context.Context, v any) (NewTaskRelation, error) {
 	res, err := ec.unmarshalInputNewTaskRelation(ctx, v)
 	return res, graphql.ErrorOnPath(ctx, err)
+}
+
+func (ec *executionContext) marshalNProjectEntry2githubᚗcomᚋsperanoᚋgordonᚋinternalᚋgraphᚐProjectEntry(ctx context.Context, sel ast.SelectionSet, v ProjectEntry) graphql.Marshaler {
+	return ec._ProjectEntry(ctx, sel, &v)
+}
+
+func (ec *executionContext) marshalNProjectEntry2ᚕgithubᚗcomᚋsperanoᚋgordonᚋinternalᚋgraphᚐProjectEntryᚄ(ctx context.Context, sel ast.SelectionSet, v []ProjectEntry) graphql.Marshaler {
+	ret := graphql.MarshalSliceConcurrently(ctx, len(v), 0, false, func(ctx context.Context, i int) graphql.Marshaler {
+		fc := graphql.GetFieldContext(ctx)
+		fc.Result = &v[i]
+		return ec.marshalNProjectEntry2githubᚗcomᚋsperanoᚋgordonᚋinternalᚋgraphᚐProjectEntry(ctx, sel, v[i])
+	})
+
+	for _, e := range ret {
+		if e == graphql.Null {
+			return graphql.Null
+		}
+	}
+
+	return ret
+}
+
+func (ec *executionContext) marshalNProjectEntry2ᚖgithubᚗcomᚋsperanoᚋgordonᚋinternalᚋgraphᚐProjectEntry(ctx context.Context, sel ast.SelectionSet, v *ProjectEntry) graphql.Marshaler {
+	if v == nil {
+		graphql.AddInvalidNullError(ctx, "ProjectEntry!")
+		return graphql.Null
+	}
+	return ec._ProjectEntry(ctx, sel, v)
 }
 
 func (ec *executionContext) marshalNProjectSettings2ᚖgithubᚗcomᚋsperanoᚋgordonᚋinternalᚋgraphᚐProjectSettings(ctx context.Context, sel ast.SelectionSet, v *ProjectSettings) graphql.Marshaler {
