@@ -9,9 +9,9 @@ import (
 	"github.com/sperano/gordon/internal/store/storetest"
 )
 
-// runDeliveriesV2Version is v2 0021_run_deliveries, the last migration
+// projectMarksV2Version is v2 0022_project_marks, the last migration
 // before tasks may have no Vikunja task.
-const runDeliveriesV2Version = 21
+const projectMarksV2Version = 22
 
 // gordonOnly inserts a task without a Vikunja task and returns its
 // Gordon id.
@@ -33,24 +33,24 @@ func vikunjaTask(t *testing.T, dbURL string, vikunja int64, title, status string
 	return id
 }
 
-// TestMigrateTasksWithoutVikunjaAfterRunDeliveries: a database migrated
-// through 0021 applies 0022 on top, keeping its rows' Vikunja ids, and
+// TestMigrateTasksWithoutVikunjaAfterProjectMarks: a database migrated
+// through 0022 applies 0023 on top, keeping its rows' Vikunja ids, and
 // then takes a task without one; a second such task does not conflict
 // with the first on the unique Vikunja id.
-func TestMigrateTasksWithoutVikunjaAfterRunDeliveries(t *testing.T) {
+func TestMigrateTasksWithoutVikunjaAfterProjectMarks(t *testing.T) {
 	dbURL := storetest.Database(t)
 	s, err := store.Open(ctx, dbURL)
 	if err != nil {
 		t.Fatal(err)
 	}
 	defer s.Close()
-	if err := s.MigrateV2To(ctx, runDeliveriesV2Version); err != nil {
+	if err := s.MigrateV2To(ctx, projectMarksV2Version); err != nil {
 		t.Fatal(err)
 	}
 	before := vikunjaTask(t, dbURL, 42, "Imported", "backlog")
 	latest := store.LatestVersions()
-	if n, err := s.Migrate(ctx); n != latest.V2-runDeliveriesV2Version || err != nil {
-		t.Fatalf("Migrate = %d, %v; want the %d v2 migrations after 0021", n, err, latest.V2-runDeliveriesV2Version)
+	if n, err := s.Migrate(ctx); n != latest.V2-projectMarksV2Version || err != nil {
+		t.Fatalf("Migrate = %d, %v; want the %d v2 migrations after 0022", n, err, latest.V2-projectMarksV2Version)
 	}
 	if row, err := s.TaskByID(ctx, before); err != nil || row.VikunjaID != 42 {
 		t.Fatalf("TaskByID(imported) = %+v, %v; want Vikunja id 42", row, err)

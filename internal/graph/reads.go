@@ -98,11 +98,12 @@ func (r *Resolver) inbox(ctx context.Context) (*Inbox, error) {
 	return in, nil
 }
 
-// board reads project's tasks (every project's when nil), one column per
+// board reads project's tasks (every project's but the archived ones'
+// when nil), one column per
 // status in AllTaskStatus order. An empty project is refused: the store
 // reads "" as every project, which would answer a mislabelled board.
 func (r *Resolver) board(ctx context.Context, project *string) (*Board, error) {
-	q := store.TaskQuery{Limit: BoardColumnLimit}
+	q := store.TaskQuery{Limit: BoardColumnLimit, HideArchived: project == nil}
 	if project != nil {
 		if *project == "" {
 			return nil, ErrBadProject

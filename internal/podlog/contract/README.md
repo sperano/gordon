@@ -218,6 +218,10 @@ result `media` hold at most 64 entries each, and `truncated` at most 8 names.
 
 ## Deep links
 
+These are Lucarne's run links. Gordon's web app has none of them: a run
+opens on its task's page, and its Inspector is a switch there, not a `view`
+parameter.
+
 The home page, `/[?q={query}]`, searches the runs of the run list (below);
 `q` is its search query, kept in the address as it is typed.
 
@@ -282,8 +286,9 @@ snapshot of a run the server was not following waits, a few seconds at most,
 for the logs of its terminated attempts to be read, so a finished run opens
 whole.
 
-A **source line** is what the inspector shows next to an event's
-normalized content: the line of the attempt's log the event came from, as
+A **source line** is what Lucarne's inspector shows next to an event's
+normalized content (Gordon stores only normalized events, so its Inspector
+has none): the line of the attempt's log the event came from, as
 the runner wrote it (`text`, without the timestamp prefix, cut to
 `maxSourceBytes` at a UTF-8 boundary; `bytes`, the whole line's length), with
 the `attempt`, `origin` and `line` the event ID names. Every event a line

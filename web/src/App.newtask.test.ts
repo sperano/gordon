@@ -4,7 +4,7 @@ import { act, fireEvent, render, screen } from '@testing-library/svelte';
 import { describe, expect, it, vi } from 'vitest';
 import App from './App.svelte';
 import type { Fetch } from './lib/api';
-import { board } from './lib/board.fixture';
+import { board, projectEntry } from './lib/board.fixture';
 import { OPTIONS, parsed } from './lib/newtask.fixture';
 
 const EMPTY = { waitingOnYou: [], review: [], accounts: [] };
@@ -36,7 +36,7 @@ function api() {
 				})
 			};
 		} else if (body.query.includes('board(')) {
-			data = { board: board([], [], body.variables.project as string | null), projects: ['wiki'] };
+			data = { board: board([], [], body.variables.project as string | null), projectList: [projectEntry('wiki')] };
 		} else {
 			data = { createTask: { project: body.variables.project, command: 'create-task', duplicate: false } };
 		}

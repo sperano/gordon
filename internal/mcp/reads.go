@@ -149,10 +149,13 @@ func (s *Server) readTranscript(ctx context.Context, own int64, raw json.RawMess
 	if rerr != nil {
 		return nil, s.unavailable("transcript", rerr)
 	}
-	out := Transcript{TaskID: t.ID, Entries: make([]TranscriptEntry, len(records))}
-	for i, e := range records {
-		out.Entries[i] = TranscriptEntry{ID: e.ID, At: e.At, Source: string(e.Source), Kind: string(e.Kind),
-			Author: e.Author, Detail: e.Detail, Ref: e.Ref, Body: e.Body}
+	out := Transcript{TaskID: t.ID, Entries: make([]TranscriptEntry, 0, len(records))}
+	for _, e := range records {
+		if e.Note() {
+			continue // the owner's note is for the record: no model reads it
+		}
+		out.Entries = append(out.Entries, TranscriptEntry{ID: e.ID, At: e.At, Source: string(e.Source),
+			Kind: string(e.Kind), Author: e.Author, Detail: e.Detail, Ref: e.Ref, Body: e.Body})
 	}
 	if len(records) == limit {
 		out.Next = records[len(records)-1].ID

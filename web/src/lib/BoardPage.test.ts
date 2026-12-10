@@ -2,7 +2,7 @@ import { act, fireEvent, render, screen, within } from '@testing-library/svelte'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import BoardPage from './BoardPage.svelte';
 import type { BoardCommand, BoardPage as Page, CommandReceipt } from './board';
-import { board, boardPage, summary } from './board.fixture';
+import { board, boardPage, projectEntry, summary } from './board.fixture';
 
 const NOW = Date.parse('2026-12-06T12:00:00Z');
 const REFRESH = 1000;
@@ -82,6 +82,7 @@ function renderPage(
 		project: over.project === undefined ? 'gordon' : over.project,
 		load,
 		send,
+		mark: vi.fn(),
 		newKey: () => `key-${++n}`,
 		now: () => NOW,
 		refreshMs: REFRESH,
@@ -327,6 +328,15 @@ describe('BoardPage', () => {
 		expect(load.mock.calls).toEqual([[null], [null]]);
 		await followReads(FOLLOW_READS);
 		expect(load).toHaveBeenCalledTimes(2);
+	});
+
+	it("reads nothing for a task created in an archived project on every project's board", async () => {
+		const archived = boardPage(board([BACKLOG]), [projectEntry('gordon'), projectEntry('vigie', { archived: true })]);
+		const { load, page } = renderPage({ project: null, load: loader(archived) });
+		await settle();
+		page.created('vigie');
+		await followReads(FOLLOW_READS);
+		expect(load).toHaveBeenCalledTimes(1);
 	});
 
 	it('reads once for a task created before the first answer, and no more', async () => {

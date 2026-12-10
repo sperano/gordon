@@ -1,5 +1,5 @@
 // A board for the tests: a task per column of interest, overridable.
-import type { Board, BoardColumn, BoardPage } from './board';
+import type { Board, BoardColumn, BoardPage, ProjectEntry } from './board';
 import type { TaskStatus, TaskSummary } from './thread';
 
 export function summary(over: Partial<TaskSummary> = {}): TaskSummary {
@@ -32,6 +32,11 @@ export function board(tasks: TaskSummary[], parents: Board['parents'] = [], proj
 	return { project, columns, parents };
 }
 
-export function boardPage(b: Board, projects = ['gordon', 'vigie']): BoardPage {
+/** An unmarked project entry, or with the marks given. */
+export function projectEntry(name: string, marks: Partial<Omit<ProjectEntry, 'name'>> = {}): ProjectEntry {
+	return { name, favorite: false, archived: false, ...marks };
+}
+
+export function boardPage(b: Board, projects: ProjectEntry[] = [projectEntry('gordon'), projectEntry('vigie')]): BoardPage {
 	return { board: b, projects };
 }

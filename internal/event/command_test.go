@@ -91,6 +91,29 @@ func TestParseCommandAsk(t *testing.T) {
 	}
 }
 
+// TestParseCommandNote: a note carries its text. It is a web command, no
+// word command (it needs its text) and no agent command.
+func TestParseCommandNote(t *testing.T) {
+	body := []byte(`{"key":"web-k","task":5,"command":"note","text":"tried X"}`)
+	ev, err := event.Parse(event.Delivery{Source: event.SourceCommand, Body: body, InboxID: 42})
+	if err != nil {
+		t.Fatal(err)
+	}
+	want := &event.Command{Key: "web-k", Task: 5, Name: event.CommandNote, Text: "tried X"}
+	if ev.Kind != event.CommandTask || !reflect.DeepEqual(ev.Command, want) {
+		t.Errorf("event %+v command %+v, want kind %s command %+v", ev, ev.Command, event.CommandTask, want)
+	}
+	for name, list := range map[string][]event.CommandName{"WordCommands": event.WordCommands,
+		"AgentCommands": event.AgentCommands, "MessageCommands": event.MessageCommands} {
+		if slices.Contains(list, event.CommandNote) {
+			t.Errorf("note in %s %v", name, list)
+		}
+	}
+	if !slices.Contains(event.WebCommands, event.CommandNote) || !slices.Contains(event.CommandNames, event.CommandNote) {
+		t.Errorf("note missing from WebCommands %v or CommandNames %v", event.WebCommands, event.CommandNames)
+	}
+}
+
 // TestParseCommandDo: a do carries its text, and its delivery's inbox row
 // is the message's id. Like an ask it is a web command, no word command
 // (it needs its text) and no agent command.
@@ -209,6 +232,10 @@ func TestCommandValidate(t *testing.T) {
 		{"do with a comment", event.Command{Key: "k", Task: 5, Name: event.CommandDo, Text: "x", Comment: 9001}, "only retract takes a comment"},
 		{"do with a message", event.Command{Key: "k", Task: 5, Name: event.CommandDo, Text: "x", Message: 12}, "only retract takes a message"},
 		{"do with a chain", event.Command{Key: "k", Task: 5, Name: event.CommandDo, Text: "x", Chain: 9}, "only start takes a chain"},
+		{"note", event.Command{Key: "k", Task: 5, Name: event.CommandNote, Text: "for the record"}, ""},
+		{"long note", event.Command{Key: "k", Task: 5, Name: event.CommandNote, Text: strings.Repeat("a", event.MaxAskText+1)}, "text is over 16384 bytes"},
+		{"note without text", event.Command{Key: "k", Task: 5, Name: event.CommandNote}, "text is required"},
+		{"note with an agent", event.Command{Key: "k", Task: 5, Name: event.CommandNote, Text: "x", Agent: "claude-opus"}, "note takes only its text"},
 		{"retract of a message", event.Command{Key: "k", Task: 5, Name: event.CommandRetract, Message: 12}, ""},
 		{"negative message", event.Command{Key: "k", Task: 5, Name: event.CommandRetract, Message: -1}, "message must be a positive Gordon message id"},
 		{"message off retract", event.Command{Key: "k", Task: 5, Name: event.CommandCancel, Message: 12}, "only retract takes a message"},

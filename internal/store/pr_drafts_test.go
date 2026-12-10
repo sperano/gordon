@@ -163,6 +163,9 @@ func TestDraftGrants(t *testing.T) {
 	if _, err := ws.ActiveFollowUps(ctx, []string{"vigie"}, 4, ""); err != nil {
 		t.Fatalf("worker ActiveFollowUps: %v", err)
 	}
+	if _, err := ws.StaleDrafts(ctx, []store.RepositoryProject{{Repository: draftRepo, Project: "vigie"}}, time.Minute); err != nil {
+		t.Fatalf("worker StaleDrafts: %v", err)
+	}
 	rconn, err := pgx.Connect(ctx, storetest.WithUser(t, dbURL, receiver, rolePassword))
 	if err != nil {
 		t.Fatal(err)
@@ -170,5 +173,95 @@ func TestDraftGrants(t *testing.T) {
 	defer rconn.Close(ctx)
 	if _, err := rconn.Exec(ctx, `SELECT 1 FROM pull_request_drafts`); !denied(err) {
 		t.Errorf("receiver read = %v, want permission denied", err)
+	}
+}
+
+// staleAge is how long ago a stale draft's follow-up finished and its
+// record was written: past the grace.
+const (
+	staleGrace = 2 * time.Minute
+	staleAge   = time.Hour
+)
+
+// seedEndedFollowUp stores a follow-up run of pull request pr in project
+// in state with its last observed phase, updated age ago.
+func seedEndedFollowUp(t *testing.T, dbURL, name, project string, pr int, state, phase string, age time.Duration) int64 {
+	t.Helper()
+	seedFollowUp(t, dbURL, name, project, pr, state)
+	var inbox int64
+	storetest.QueryRow(t, dbURL, `UPDATE runs SET phase = $2, updated_at = now() - make_interval(secs => $3)
+		WHERE name = $1 RETURNING inbox_id`, []any{name, phase, age.Seconds()}, &inbox)
+	return inbox
+}
+
+// seedDraft records pull request n of repo as Gordon's draft, age ago.
+func seedDraft(t *testing.T, dbURL, repo string, n int, age time.Duration) {
+	t.Helper()
+	storetest.Exec(t, dbURL, `INSERT INTO pull_request_drafts (repository, number, drafted_at)
+		VALUES ($1, $2, now() - make_interval(secs => $3))`, repo, n, age.Seconds())
+}
+
+// TestStaleDrafts: a draft whose follow-ups all finished, the latest not
+// Failed, past the grace, is stale, with its latest run; the run whose
+// Task the succeeded-task cleaner deleted before the observer saw it
+// finish (finished, its last phase Running: sperano/gordon#110) is the
+// regression case. A draft with a follow-up still unfinished, whose
+// latest follow-up failed or finished within the grace, recorded within
+// the grace, with no follow-up, or of a repository not configured, is
+// not.
+func TestStaleDrafts(t *testing.T) {
+	s, dbURL := storetest.Open(t)
+	// 1: the #110 case; its earlier follow-up is not the latest.
+	seedDraft(t, dbURL, draftRepo, 1, staleAge)
+	seedEndedFollowUp(t, dbURL, "pr1-old", "vigie", 1, store.RunFinished, "Succeeded", 2*staleAge)
+	gone := seedEndedFollowUp(t, dbURL, "pr1-gone", "vigie", 1, store.RunFinished, "Running", staleAge)
+	// 2: a cancelled follow-up after one whose mark-ready waited for it.
+	seedDraft(t, dbURL, draftRepo, 2, staleAge)
+	seedEndedFollowUp(t, dbURL, "pr2-first", "vigie", 2, store.RunFinished, "Succeeded", 2*staleAge)
+	cancelled := seedEndedFollowUp(t, dbURL, "pr2-cancelled", "vigie", 2, store.RunFinished, store.PhaseCancelled, staleAge)
+	// 3: another follow-up still queued, finished longer ago than none.
+	seedDraft(t, dbURL, draftRepo, 3, staleAge)
+	seedEndedFollowUp(t, dbURL, "pr3-done", "vigie", 3, store.RunFinished, "Succeeded", staleAge)
+	seedEndedFollowUp(t, dbURL, "pr3-queued", "vigie", 3, "submitting", "", 2*staleAge)
+	// 4: the latest follow-up failed; its notice says the draft stays.
+	seedDraft(t, dbURL, draftRepo, 4, staleAge)
+	seedEndedFollowUp(t, dbURL, "pr4-done", "vigie", 4, store.RunFinished, "Succeeded", 2*staleAge)
+	seedEndedFollowUp(t, dbURL, "pr4-failed", "vigie", 4, store.RunFinished, "Failed", staleAge)
+	// 5: finished within the grace: the observer's own mark-ready's.
+	seedDraft(t, dbURL, draftRepo, 5, staleAge)
+	seedEndedFollowUp(t, dbURL, "pr5-recent", "vigie", 5, store.RunFinished, "Succeeded", 0)
+	// 6: recorded within the grace: a conversion still settling.
+	seedDraft(t, dbURL, draftRepo, 6, 0)
+	seedEndedFollowUp(t, dbURL, "pr6-done", "vigie", 6, store.RunFinished, "Succeeded", staleAge)
+	// 7: no follow-up (a draft the previous release labelled).
+	seedDraft(t, dbURL, draftRepo, 7, staleAge)
+	// 8: the follow-up is another project's, not the repository's.
+	seedDraft(t, dbURL, draftRepo, 8, staleAge)
+	seedEndedFollowUp(t, dbURL, "pr8-elsewhere", "gordon", 8, store.RunFinished, "Succeeded", staleAge)
+	// 9: a repository not configured.
+	seedDraft(t, dbURL, "sperano/other", 9, staleAge)
+	seedEndedFollowUp(t, dbURL, "pr9-other", "other", 9, store.RunFinished, "Succeeded", staleAge)
+
+	got, err := s.StaleDrafts(ctx, []store.RepositoryProject{{Repository: draftRepo, Project: "vigie"},
+		{Repository: "sperano/gordon", Project: "gordon"}}, staleGrace)
+	if err != nil {
+		t.Fatal(err)
+	}
+	want := []store.StaleDraft{{Repository: draftRepo, Number: 1, Run: "pr1-gone", InboxID: gone, Project: "vigie"},
+		{Repository: draftRepo, Number: 2, Run: "pr2-cancelled", InboxID: cancelled, Project: "vigie"}}
+	if len(got) != len(want) {
+		t.Fatalf("stale %+v, want %+v", got, want)
+	}
+	for i, w := range want {
+		at, _ := drafted(t, s, w.Number)
+		w.DraftedAt = at
+		if g := got[i]; g.Repository != w.Repository || g.Number != w.Number || g.Run != w.Run ||
+			g.InboxID != w.InboxID || g.Project != w.Project || !g.DraftedAt.Equal(w.DraftedAt) {
+			t.Errorf("stale[%d] %+v, want %+v", i, g, w)
+		}
+	}
+	none, err := s.StaleDrafts(ctx, nil, staleGrace)
+	if err != nil || len(none) != 0 {
+		t.Errorf("without projects %v %v, want none", none, err)
 	}
 }
