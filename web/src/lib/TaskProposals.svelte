@@ -4,17 +4,20 @@
 	// with its proposal id; on a parent whose agent's proposals wait, the
 	// Agent subtasks panel, deciding the proposals it shows. The outcome
 	// stays under them, focused so the keyboard keeps its place once the
-	// buttons go.
+	// buttons go. A sent decision is only queued: the page's surroundings are
+	// read again until its proposals are decided, as the relation poll does.
 	import { tick } from 'svelte';
 	import ProposalsPanel from './ProposalsPanel.svelte';
 	import {
 		decisionMessage,
+		stillProposed,
 		waiting,
 		type AgentSubtasks,
 		type Decision,
 		type DecisionReceipt,
 		type OwnProposal
 	} from './subtasks';
+	import { RELATION_POLL_LIMIT_MS, RELATION_POLL_MS } from './relations';
 	import { threadHref } from './thread';
 
 	interface Props {
@@ -27,17 +30,48 @@
 		newKey: () => string;
 		/** Reads the page's surroundings again once a decision is stored. */
 		ondecided: () => void;
+		/** How often the surroundings are read again while a sent decision is not shown. */
+		pollMs?: number;
+		/** How long they are: past it, the decision shows at the next visit. */
+		pollLimitMs?: number;
 	}
 
-	let { id, ownProposal, agentSubtasks, decide, newKey, ondecided }: Props = $props();
+	let {
+		id,
+		ownProposal,
+		agentSubtasks,
+		decide,
+		newKey,
+		ondecided,
+		pollMs = RELATION_POLL_MS,
+		pollLimitMs = RELATION_POLL_LIMIT_MS
+	}: Props = $props();
 
 	let deciding = $state(false);
 	let notice = $state<string | undefined>();
 	let error = $state<string | undefined>();
 	let outcome = $state<HTMLElement | undefined>();
+	/** The proposals of the last decision sent. */
+	let sent = $state<string[]>([]);
 
 	const proposed = $derived(ownProposal?.state === 'PROPOSED' ? ownProposal : null);
 	const open = $derived(waiting(agentSubtasks).length > 0);
+	const awaited = $derived(stillProposed(sent, ownProposal, agentSubtasks));
+
+	$effect(() => {
+		if (!awaited) {
+			return;
+		}
+		const until = Date.now() + pollLimitMs;
+		const timer = setInterval(() => {
+			if (Date.now() > until) {
+				clearInterval(timer);
+			} else if (document.visibilityState !== 'hidden') {
+				ondecided();
+			}
+		}, pollMs);
+		return () => clearInterval(timer);
+	});
 
 	/** Sends the owner's go or no-go on parent's proposals, then says what became of it. */
 	async function send(decision: Decision, parent: string, proposals: string[]) {
@@ -49,6 +83,7 @@
 			const receipt = await decide(decision, parent, newKey(), proposals);
 			notice = decisionMessage(decision, proposals.length, receipt.duplicate);
 			error = undefined;
+			sent = proposals;
 		} catch (e) {
 			notice = undefined;
 			error = `Could not send the decision: ${e instanceof Error ? e.message : String(e)}`;

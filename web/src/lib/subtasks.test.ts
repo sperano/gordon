@@ -6,9 +6,11 @@ import {
 	REJECT_MUTATION,
 	rejectable,
 	sendDecision,
+	stillProposed,
 	waiting,
 	wakeText,
 	type AgentSubtasks,
+	type OwnProposal,
 	type SubtaskProposal
 } from './subtasks';
 
@@ -33,6 +35,17 @@ describe('subtasks', () => {
 	it('lists the proposals still waiting for the go', () => {
 		expect(waiting(SUBTASKS).map((p) => p.id)).toEqual(['2']);
 		expect(waiting(undefined)).toEqual([]);
+	});
+
+	it('tells whether a sent proposal still waits for the go', () => {
+		const own: OwnProposal = { id: '8', state: 'PROPOSED', parent: { id: '3', title: 'Epic' } };
+		const none: AgentSubtasks = { proposals: [], wake: null };
+		expect(stillProposed(['8'], own, none)).toBe(true);
+		expect(stillProposed(['8'], { ...own, state: 'APPROVED' }, none)).toBe(false);
+		expect(stillProposed(['8'], null, none)).toBe(false);
+		expect(stillProposed(['1', '2'], null, SUBTASKS)).toBe(true);
+		expect(stillProposed(['1', '3'], null, SUBTASKS)).toBe(false);
+		expect(stillProposed([], own, SUBTASKS)).toBe(false);
 	});
 
 	it('says a proposal’s state, else what happened to it', () => {

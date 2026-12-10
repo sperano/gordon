@@ -34,7 +34,14 @@ function page(from: number, count: number, next: string | null) {
 
 describe('loadThread', () => {
 	it('reads the task with its first transcript page', async () => {
-		const t = thread({ runStreams: [stream('aa')] });
+		const t = thread({
+			runStreams: [stream('aa')],
+			ownProposal: { id: '8', state: 'PROPOSED', parent: { id: '3', title: 'Epic' } },
+			agentSubtasks: {
+				proposals: [{ id: '5', title: 'P5', mode: 'DO', state: 'PROPOSED', task: null, blockedBy: [], outcome: null }],
+				wake: { id: '6', members: ['5'] }
+			}
+		});
 		const { entries, truncated, ...side } = t;
 		void entries;
 		void truncated;

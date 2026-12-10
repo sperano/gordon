@@ -80,7 +80,7 @@
 		decide?: (decision: Decision, id: string, key: string, proposals: string[]) => Promise<DecisionReceipt>;
 		/** Finds the tasks to relate and creates the subtasks branched from a message. */
 		tasks?: NewTaskApi;
-		/** How often the page reads its surroundings again while a relation it sent is not shown. */
+		/** How often the page reads its surroundings again while a relation or a decision it sent is not shown. */
 		relationPollMs?: number;
 		/** How often it asks what became of a command the transcript holds nothing of yet. */
 		outcomePollMs?: number;
@@ -398,6 +398,7 @@
 				{decide}
 				{newKey}
 				ondecided={() => page && void refreshSide(page)}
+				pollMs={relationPollMs}
 			/>
 			{#if page.side.description}
 				<section class="description" aria-label="Description">

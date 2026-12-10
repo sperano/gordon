@@ -2,12 +2,14 @@
 // subtask waiting for it, and the Agent subtasks panel of a parent whose
 // proposals wait.
 import { act, fireEvent, render, screen, within } from '@testing-library/svelte';
-import { describe, expect, it, vi } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import type { AgentSubtasks, Decision, OwnProposal, SubtaskProposal } from './subtasks';
 import TaskProposals from './TaskProposals.svelte';
 
 const PROPOSED: OwnProposal = { id: '8', state: 'PROPOSED', parent: { id: '3', title: 'Epic' } };
 const NONE: AgentSubtasks = { proposals: [], wake: null };
+const POLL_MS = 1_000;
+const POLL_LIMIT_MS = 3_000;
 
 function proposal(id: string, over: Partial<SubtaskProposal> = {}): SubtaskProposal {
 	return { id, title: `P${id}`, mode: 'DO', state: 'PROPOSED', task: null, blockedBy: [], outcome: null, ...over };
@@ -27,15 +29,21 @@ function setup(
 			? over.decide
 			: vi.fn<Decide>(async (d, id) => ({ task: id, command: `${d}-subtasks`, duplicate: false }));
 	const ondecided = vi.fn();
-	render(TaskProposals, {
+	const props = {
 		id: '10',
 		ownProposal: over.ownProposal === undefined ? PROPOSED : over.ownProposal,
 		agentSubtasks: over.agentSubtasks ?? NONE,
 		decide,
 		newKey: () => 'k1',
-		ondecided
-	});
-	return { decide, ondecided };
+		ondecided,
+		pollMs: POLL_MS,
+		pollLimitMs: POLL_LIMIT_MS
+	};
+	const { rerender } = render(TaskProposals, props);
+	/** The page read its surroundings again: the component gets what it read. */
+	const read = (side: { ownProposal?: OwnProposal | null; agentSubtasks?: AgentSubtasks }) =>
+		rerender({ ...props, ...side });
+	return { decide, ondecided, read };
 }
 
 const banner = () => screen.queryByRole('region', { name: 'Waiting for your go' });
@@ -80,7 +88,9 @@ describe('TaskProposals banner', () => {
 		});
 		await fireEvent.click(screen.getByRole('button', { name: 'Reject' }));
 		await settle();
-		expect(screen.getByRole('alert').textContent).toBe('Could not send the decision: HTTP 502');
+		const alert = screen.getByRole('alert');
+		expect(alert.textContent).toBe('Could not send the decision: HTTP 502');
+		expect(document.activeElement).toBe(alert);
 		expect(screen.queryByRole('status')).toBeNull();
 		expect(ondecided).not.toHaveBeenCalled();
 	});
@@ -186,5 +196,73 @@ describe('TaskProposals from the keyboard', () => {
 		await fireEvent.click(buttons[0]);
 		await settle();
 		expect(document.activeElement).toBe(screen.getByRole('status'));
+	});
+});
+
+describe('TaskProposals after a sent decision', () => {
+	beforeEach(() => {
+		vi.useFakeTimers();
+	});
+	afterEach(() => {
+		vi.restoreAllMocks();
+		vi.useRealTimers();
+	});
+
+	async function elapse(ms: number) {
+		await act(() => vi.advanceTimersByTime(ms));
+	}
+
+	it('reads again until the subtask is decided, then stops', async () => {
+		const { ondecided, read } = setup();
+		await fireEvent.click(screen.getByRole('button', { name: 'Approve' }));
+		await settle();
+		expect(ondecided).toHaveBeenCalledTimes(1);
+		await elapse(POLL_MS);
+		expect(ondecided).toHaveBeenCalledTimes(2);
+		await read({ ownProposal: { ...PROPOSED, state: 'APPROVED' } });
+		await elapse(2 * POLL_MS);
+		expect(ondecided).toHaveBeenCalledTimes(2);
+	});
+
+	it('reads again until every proposal the panel sent is decided', async () => {
+		const both: AgentSubtasks = { proposals: [proposal('1'), proposal('5')], wake: null };
+		const { ondecided, read } = setup({ ownProposal: null, agentSubtasks: both });
+		await fireEvent.click(screen.getByRole('button', { name: 'Approve all 2' }));
+		await settle();
+		await read({ agentSubtasks: { ...both, proposals: [proposal('1', { state: 'APPROVED' }), proposal('5')] } });
+		await elapse(POLL_MS);
+		expect(ondecided).toHaveBeenCalledTimes(2);
+		await read({ agentSubtasks: { ...both, proposals: [proposal('1', { state: 'APPROVED' }), proposal('5', { state: 'APPROVED' })] } });
+		await elapse(2 * POLL_MS);
+		expect(ondecided).toHaveBeenCalledTimes(2);
+	});
+
+	it('stops reading once the limit passes', async () => {
+		const { ondecided } = setup();
+		await fireEvent.click(screen.getByRole('button', { name: 'Approve' }));
+		await settle();
+		await elapse(POLL_LIMIT_MS + 3 * POLL_MS);
+		expect(ondecided).toHaveBeenCalledTimes(1 + POLL_LIMIT_MS / POLL_MS);
+	});
+
+	it('does not read while the page is hidden', async () => {
+		vi.spyOn(document, 'visibilityState', 'get').mockReturnValue('hidden');
+		const { ondecided } = setup();
+		await fireEvent.click(screen.getByRole('button', { name: 'Approve' }));
+		await settle();
+		await elapse(2 * POLL_MS);
+		expect(ondecided).toHaveBeenCalledTimes(1);
+	});
+
+	it('does not read again after a failed decision', async () => {
+		const { ondecided } = setup({
+			decide: async () => {
+				throw new Error('HTTP 502');
+			}
+		});
+		await fireEvent.click(screen.getByRole('button', { name: 'Approve' }));
+		await settle();
+		await elapse(2 * POLL_MS);
+		expect(ondecided).not.toHaveBeenCalled();
 	});
 });

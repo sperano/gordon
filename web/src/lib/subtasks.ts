@@ -93,6 +93,16 @@ export function waiting(a: AgentSubtasks | null | undefined): SubtaskProposal[] 
 	return a?.proposals.filter((p) => p.state === 'PROPOSED') ?? [];
 }
 
+/** Whether any of the sent proposals still waits for the owner's go in
+ * what the page last read: the task's own proposal or its agent's. */
+export function stillProposed(sent: string[], own: OwnProposal | null, agentSubtasks: AgentSubtasks): boolean {
+	const open = new Set(waiting(agentSubtasks).map((p) => p.id));
+	if (own?.state === 'PROPOSED') {
+		open.add(own.id);
+	}
+	return sent.some((id) => open.has(id));
+}
+
 /** An approved proposal whose task is not created yet: the owner's no-go
  * still stops it. */
 export function rejectable(p: SubtaskProposal): boolean {
