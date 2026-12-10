@@ -38,15 +38,15 @@ var ErrBadCommand = errors.New("bad command")
 
 // messageCommands are the command each message mode sends.
 var messageCommands = map[MessageMode]event.CommandName{MessageModeAsk: event.CommandAsk,
-	MessageModeFanOut: event.CommandFanOut, MessageModeDo: event.CommandDo}
+	MessageModeFanOut: event.CommandFanOut, MessageModeDo: event.CommandDo, MessageModeNote: event.CommandNote}
 
 // ErrFanOutOff refuses a fan-out on a task whose project has fewer than
 // two ask Sessions: it would be an ask.
 var ErrFanOutOff = errors.New("fan-out needs two ask sessions: the task's project has fewer")
 
 // messageModes are the reply box's responders for a message to a task of
-// project: do in a configured project, and the ask lane first where the
-// project has one. A task of a project the configuration lacks takes
+// project: do then note in a configured project, and the ask lane first
+// where the project has one. A task of a project the configuration lacks takes
 // none: the worker decides no command on it. FAN_OUT, which the reply
 // box does not send, is not among them: sendMessage checks it itself
 // (checkFanOut).
@@ -56,9 +56,9 @@ func (r *Resolver) messageModes(project string) []MessageMode {
 	case !ok:
 		return []MessageMode{}
 	case proj.AskSession == nil:
-		return []MessageMode{MessageModeDo}
+		return []MessageMode{MessageModeDo, MessageModeNote}
 	}
-	return []MessageMode{MessageModeAsk, MessageModeDo}
+	return []MessageMode{MessageModeAsk, MessageModeDo, MessageModeNote}
 }
 
 // relationKinds are the command relation kind of each schema kind.

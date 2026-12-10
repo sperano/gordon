@@ -15,3 +15,8 @@ for (const name of ['ResizeObserver', 'IntersectionObserver'] as const) {
 		Object.defineProperty(globalThis, name, { configurable: true, writable: true, value: InertObserver });
 	}
 }
+
+// Nor scrollIntoView, which the run inspector's event list calls to show the selected row.
+if (!('scrollIntoView' in Element.prototype)) {
+	Object.defineProperty(Element.prototype, 'scrollIntoView', { configurable: true, writable: true, value() {} });
+}
