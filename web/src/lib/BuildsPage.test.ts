@@ -21,7 +21,7 @@ const QUEUED = build({
 const WAITING = build({
 	id: 'pend-2',
 	state: 'waiting',
-	reason: 'missing required checks: ci',
+	reason: 'quiet window until 2026-12-09T12:05:00Z',
 	attempt: 2,
 	startedAt: null,
 	notBefore: '2026-12-09T12:05:00Z',
@@ -88,7 +88,7 @@ describe('BuildsPage', () => {
 		]);
 		expect(rows(within(busy).getByRole('list', { name: 'Pending' }))).toEqual([
 			'queued main 89abcde queued 2m ago push · github:eric Cancel',
-			'waiting main 0123456 queued 10m ago api · eric · due in 5m · attempt 2 · +2 merged missing required checks: ci Cancel'
+			'waiting main 0123456 queued 10m ago api · eric · due in 5m · attempt 2 · +2 merged quiet window until Dec 9, 2026, 12:05 UTC (in 5m) Cancel'
 		]);
 		expect(rows(within(busy).getByRole('list', { name: 'Recent' }))).toEqual([
 			'succeeded main 0123456 finished 2h ago api · eric · took 9m pin PR',
