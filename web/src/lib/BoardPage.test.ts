@@ -119,6 +119,7 @@ describe('BoardPage', () => {
 			'running 1',
 			'waiting on you 0',
 			'review 1',
+			'ready to merge 0',
 			'done 1',
 			"won't do 0"
 		]);
@@ -132,6 +133,15 @@ describe('BoardPage', () => {
 			['gordon', '/board/gordon', 'page'],
 			['vigie', '/board/vigie', null]
 		]);
+	});
+
+	it('shows a task ready to merge in its own column, apart from review', async () => {
+		const ready = summary({ id: '6', vikunjaId: 106, title: 'Merge it', status: 'READY_TO_MERGE' });
+		renderPage({ load: loader(boardPage(board([REVIEW, ready]))) });
+		await settle();
+		const card = within(column('ready to merge')).getByRole('listitem');
+		expect(card.textContent?.replace(/\s+/g, ' ').trim()).toMatch(/^#106 Merge it /);
+		expect(within(column('review')).getAllByRole('listitem')).toHaveLength(1);
 	});
 
 	it('links the list view of its project', async () => {

@@ -93,9 +93,9 @@ func TestEveryProjectBoardLeavesArchivedProjectsOut(t *testing.T) {
 	wantData(t, run(t, s, `{ board { columns { status tasks { id } } } }`),
 		`{"board":{"columns":[{"status":"BACKLOG","tasks":[]},{"status":"QUEUED","tasks":[]},
 		{"status":"RUNNING","tasks":[{"id":"3"},{"id":"1"}]},{"status":"WAITING_ON_YOU","tasks":[]},
-		{"status":"REVIEW","tasks":[]},{"status":"DONE","tasks":[]},{"status":"WONT_DO","tasks":[]}]}}`)
+		{"status":"REVIEW","tasks":[]},{"status":"READY_TO_MERGE","tasks":[]},{"status":"DONE","tasks":[]},{"status":"WONT_DO","tasks":[]}]}}`)
 	wantData(t, run(t, s, `{ board(project: "vigie") { columns { status tasks { id } } } }`),
 		`{"board":{"columns":[{"status":"BACKLOG","tasks":[]},{"status":"QUEUED","tasks":[]},
 		{"status":"RUNNING","tasks":[{"id":"2"}]},{"status":"WAITING_ON_YOU","tasks":[]},
-		{"status":"REVIEW","tasks":[]},{"status":"DONE","tasks":[]},{"status":"WONT_DO","tasks":[]}]}}`)
+		{"status":"REVIEW","tasks":[]},{"status":"READY_TO_MERGE","tasks":[]},{"status":"DONE","tasks":[]},{"status":"WONT_DO","tasks":[]}]}}`)
 }

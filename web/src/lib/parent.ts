@@ -302,7 +302,16 @@ function textOf(nodes: HtmlNode[]): string {
 
 /** The header's counts: subtasks, then each status present, in status order. */
 export function childCounts(subtasks: TaskSummary[]): { status: TaskStatus; count: number }[] {
-	const order: TaskStatus[] = ['RUNNING', 'WAITING_ON_YOU', 'REVIEW', 'QUEUED', 'BACKLOG', 'DONE', 'WONT_DO'];
+	const order: TaskStatus[] = [
+		'RUNNING',
+		'WAITING_ON_YOU',
+		'READY_TO_MERGE',
+		'REVIEW',
+		'QUEUED',
+		'BACKLOG',
+		'DONE',
+		'WONT_DO'
+	];
 	return order
 		.map((status) => ({ status, count: subtasks.filter((t) => t.status === status).length }))
 		.filter((c) => c.count > 0);

@@ -164,6 +164,13 @@
           }
         ]
       }
-    ]
+    ],
+    "status_change": {
+      "task_id": 4401,
+      "status": "ready_to_merge",
+      "from": [
+        "review"
+      ]
+    }
   }
 }

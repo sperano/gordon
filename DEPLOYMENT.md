@@ -342,7 +342,7 @@ visibility and the agent's access) stops the worker at start.
   idempotency key `gordon-push-task`, so once per task), decided as any
   start; the card is not moved. A retry skips the labels and assignments
   already made and a start already queued. A task whose row says its run
-  started (`running`, `review`, `waiting_on_you`) is left alone.
+  started (`running`, `review`, `ready_to_merge`, `waiting_on_you`) is left alone.
   A lost create
   is found again by its mark and finished, never repeated.
 - **Label not visible**: when Gordon's user cannot see one of `labels`,
@@ -479,7 +479,7 @@ at start (`ignoring removed routing fields`).
   the backlog; a `queued` task without blockers (a limit stop) waits for
   its restart. The start is decided from the task row's status and the fresh
   task's labels and assignees, never from its bucket or `in progress`: a
-  row `running`, in `review` or `waiting_on_you` is `in-progress`; a
+  row `running`, in `review`, `ready_to_merge` or `waiting_on_you` is `in-progress`; a
   `queued`, `backlog` or closed row (a task reopened in Vikunja) starts.
 - **Blockers and start notices** (`vikunja-implement`, `vikunja-discuss`): a run
   (an ops, aws-apply or ansible-apply run aside, below) waits, unsubmitted, while a task blocking it (any project) is open,
@@ -542,7 +542,8 @@ at start (`ignoring removed routing fields`).
   `ansible_apply_profile`.
 - **Drag-cancel** (`vikunja-drag-cancel`): a card the last recorded
   update saw in Doing, now in the backlog bucket and in no Doing bucket,
-  is a cancel command: with a live run and the task not in `review`, the
+  is a cancel command: with a live run and the task neither in `review` nor
+  `ready_to_merge`, the
   runs are cancelled under the admission lock (a queued submission is
   never created), the task's live agent Tasks deleted (limit restarts and
   legacy spawners' included), then the stop notice posted; no label
@@ -635,7 +636,8 @@ at start (`ignoring removed routing fields`).
   parent's chain-started notice, in the decision that makes the subtask
   `running`: the notice never lands before the row says it started. A
   subtask is in flight while its pull request is open (`pr open`) or its
-  row says it started (`running`, `review`, `waiting_on_you`); one with
+  row says it started (`running`, `review`, `ready_to_merge`,
+  `waiting_on_you`); one with
   the chain-started notice and not in flight was stopped by the owner and
   holds the chain. A start the subtask refuses posts nothing, and the
   chain's next decision queues it again. Once every subtask is done, the
@@ -701,7 +703,13 @@ at start (`ignoring removed routing fields`).
   steps waiting for the go or failed `waiting_on_you`, all done `done`; an
   agent PR opened (or reopened) puts it in `review`, merged `done` (or
   `waiting_on_you` when it bound post-merge steps), closed unmerged
-  `waiting_on_you`; a Vikunja follow-up run makes an idle or reopened
+  `waiting_on_you`; a readiness decision of its one pull request moves
+  it from `review` to `ready_to_merge` when the ready-to-merge label
+  would go on (the head's ready verdict, or a head already announced
+  ready with no conflict and no agent Task on it), and back to `review`
+  on any other verdict or while an agent Task works on the pull request
+  (a check run deciding several of them changes none: the backstop's
+  decision of each does); a Vikunja follow-up run makes an idle or reopened
   task `running`;
   the close command makes it `wont_do` at once, the complete command
   `done`; a task marked done is
@@ -716,7 +724,8 @@ at start (`ignoring removed routing fields`).
   Vikunja as `done`, or `wont_do` with the `Won't Do` label.
 - **Status label** (`vikunja-projection`): the store projects the row's
   status on the card as one label, `gordon:<status>` (`backlog`, `queued`,
-  `running`, `waiting_on_you`, `review`, `done`, `wont_do`), queued as a
+  `running`, `waiting_on_you`, `review`, `ready_to_merge`, `done`,
+  `wont_do`), queued as a
   `project-status` action apart from the decision's families, whose
   outcomes it does not change: whenever a status changes, and on every
   `task.updated` decision of a configured project whose card does not
@@ -1396,7 +1405,7 @@ server do not change.
   `runEvents(taskUid, after, limit)` (a page of one stream's stored
   events, Lucarne's events as JSON text with their position, 1 to 1000,
   default 500; empty for a stream the store does not hold),
-  `inbox` (`waitingOnYou` and `review`, at most 200 each, most recently
+  `inbox` (`waitingOnYou`, `readyToMerge` and `review`, at most 200 each, most recently
   changed first; neither a snoozed task nor one waiting on you while an
   open task, neither done nor won't do, blocks it), `board(project)` (one column per status in schema
   order, each with its `total` and its 200 most recently changed tasks,
@@ -1920,8 +1929,8 @@ logs go to stderr.
   unarchived. A `cancel` of an archived task with a run still live stops
   that run (nothing else is allowed on it).
 - **Never archived while at work**: a task the import would archive is
-  left live while it has a run not finished, its row is queued, running
-  or in review, or Vikunja shows its pull request open (the
+  left live while it has a run not finished, its row is queued, running,
+  in review or ready to merge, or Vikunja shows its pull request open (the
   `policy.pr_open_label`); the check is made again inside the task's
   write transaction. Every run lists it (`held: task <id>: not archived:
   <why>`, total `tasks left unarchived (at work)`); a verify with any is
@@ -2065,7 +2074,7 @@ decided as the follow-up families decide a `/gordon` comment:
 | Command | Does | Then |
 | --- | --- | --- |
 | `start` | the agent assigned when the task has none (`agent` from the body, else the project's `default_agent`), then the implementation or discuss run dispatched once the assignment is made; with a task blocking it open, only the assignment, the row `queued`. A `chain` parent instead starts its chain: the agent assigned when it has none, the row `running` (`queued` while blocked) and its own decision requeued so its chain steps (unless the start assigned the agent: that update decides it) | the start notice (no label, no move into Doing); a queued start runs once its blockers are done |
-| `cancel` | the live runs cancelled and a stop notice posted that, the card not being moved, says to send `<trigger> start` for a new agent (a drag-cancel's says to move the card back to Doing), the row back in `backlog`; with no live run, a `queued` start dropped back to `backlog`, or a `chain` under way paused (`backlog`); refused with `no-live-agent` otherwise and `pr-open` while the task is in `review` | — |
+| `cancel` | the live runs cancelled and a stop notice posted that, the card not being moved, says to send `<trigger> start` for a new agent (a drag-cancel's says to move the card back to Doing), the row back in `backlog`; with no live run, a `queued` start dropped back to `backlog`, or a `chain` under way paused (`backlog`); refused with `no-live-agent` otherwise and `pr-open` while the task is in `review` or `ready_to_merge` | — |
 | `close` | the live runs cancelled, the `Won't Do` label, the task marked done | the done cleanup |
 | `complete` | the live runs cancelled, the task marked done (no `Won't Do` label: done, as a merged pull request or a finished chain closes it), the row `done`; refused with `task-done` on a done task | the done cleanup |
 | `re-review` | a synthetic `pull_request` `synchronize` of the task's latest linked agent pull request at its fresh head | the review family (a head already reviewed stays a duplicate there) |
@@ -2089,7 +2098,7 @@ decided as the follow-up families decide a `/gordon` comment:
 
 The worker refuses from the task row and the fresh task, and the refusal
 is the decision's reason: `task-done`, `in-progress` (a row `running`,
-in `review` or `waiting_on_you`), `no-agent-label`,
+in `review`, `ready_to_merge` or `waiting_on_you`), `no-agent-label`,
 `no-agent-assignee`, `multiple-agent-assignees`, `other-agent-assigned`,
 `unknown-agent`, `conflicting-label-modes`, `label-mode-needs-owner` (an
 ops, aws-apply or ansible-apply start only starts on its owner's own
