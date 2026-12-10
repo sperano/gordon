@@ -25,7 +25,6 @@
 		doHint,
 		MODE_LABELS,
 		progressOf,
-		moveTargets,
 		rowCommands,
 		sentThroughGordon,
 		type CommandsApi,
@@ -130,7 +129,7 @@
 	const pendingMessages = $derived(tracked.filter((i) => i.slot === MESSAGE_SLOT && !i.inThread));
 	/** The stored commands nothing has decided yet, as a string: the poll restarts only when they change. */
 	const undecidedKeys = $derived(page ? outbox.undecided(page.task.vikunjaId, page.entries).join('\n') : '');
-	const doHintText = $derived(page ? doHint(page.task.status, page.task.mode, page.side.pullRequests) : undefined);
+	const doHintText = $derived(page ? doHint(page.task.status, page.task.mode, page.side.pullRequests, page.task.archived) : undefined);
 	const sentCommands = $derived(tracked.filter((i) => i.slot !== MESSAGE_SLOT && !i.slot.startsWith(RELATION_SLOT)));
 	/** The relation changes sent, each with how far it got; one the page shows is done. */
 	const relationChanges = $derived.by(() => {
@@ -161,8 +160,7 @@
 				.map((i) => i.slot)
 		)
 	);
-	const applicable = $derived(page ? rowCommands(page.task.status, page.side.pullRequests) : []);
-	const moves = $derived(page ? moveTargets(page.task.status, page.task.archived) : []);
+	const applicable = $derived(page ? rowCommands(page.task.status, page.side.pullRequests, page.task.archived) : []);
 	const agentChoices = $derived(
 		page ? agentTargets(page.task.status, page.task.archived, page.side.agents, page.task.agent) : []
 	);
@@ -452,7 +450,6 @@
 				/>
 				<CommandRow
 					commands={applicable}
-					{moves}
 					agents={agentChoices}
 					sent={sentCommands}
 					{busy}

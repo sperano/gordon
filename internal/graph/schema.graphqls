@@ -103,6 +103,8 @@ type Mutation {
   cancelTask(id: ID!, key: String!): CommandReceipt!
   "Queues a close of the task as won't do (the board's drag to done)."
   closeTask(id: ID!, key: String!): CommandReceipt!
+  "Queues a close of the task as done (as a merged pull request or a finished chain closes it): its live runs cancelled, the task marked done."
+  completeTask(id: ID!, key: String!): CommandReceipt!
   "Queues a review of the task's latest agent pull request at its head."
   rereview(id: ID!, key: String!): CommandReceipt!
   "Queues the merge of the task's pull request once it is ready."
