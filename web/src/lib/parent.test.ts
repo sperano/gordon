@@ -162,6 +162,10 @@ describe('excerpt', () => {
 		);
 	});
 
+	it("reduces a Gordon notice's HTML to its text", () => {
+		expect(excerpt({ source: 'gordon', kind: 'notice', body: '<p>MERGED <a href="https://x">#1</a>.</p>' })).toBe('MERGED #1 .');
+	});
+
 	it("keeps GitHub's Markdown as written, on one line", () => {
 		expect(excerpt({ source: 'github', body: '**ok**\n\n<p>x</p>' })).toBe('**ok** <p>x</p>');
 	});

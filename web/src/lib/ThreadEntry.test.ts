@@ -113,11 +113,23 @@ describe('ThreadEntry', () => {
 		expect(screen.queryByRole('button', { name: 'Retract' })).toBeNull();
 	});
 
-	it("keeps Gordon's notice as plain text", () => {
+	it("shows a refused command's notice as its sentence, unformatted", () => {
 		const { container } = render(ThreadEntry, { now: NOW,
 			entry: entry(1, { source: 'gordon', kind: 'notice', author: 'gordon', detail: 'refused task-done', body: 'do was refused: *task-done*' })
 		});
-		expect(container.querySelector('.body pre')?.textContent).toBe('do was refused: *task-done*');
+		expect(container.querySelector('.body')?.textContent?.trim()).toBe('do was refused: *task-done*');
+		expect(container.querySelector('.body em')).toBeNull();
+	});
+
+	it("renders a notice Gordon recorded as its HTML, made safe", () => {
+		const { container } = render(ThreadEntry, { now: NOW,
+			entry: entry(1, { source: 'gordon', kind: 'notice', author: 'gordon', detail: 'merged',
+				body: '<p>MERGED <a href="https://github.com/o/r/pull/1">o/r#1</a>.</p><script>x</script>' })
+		});
+		const link = container.querySelector('.body p a');
+		expect(link?.getAttribute('href')).toBe('https://github.com/o/r/pull/1');
+		expect(link?.textContent).toBe('o/r#1');
+		expect(container.querySelector('.body script')).toBeNull();
 	});
 
 	it('links an event whose ref is a link, and names an unknown kind as it is', () => {

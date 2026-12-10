@@ -14,7 +14,12 @@ import (
 // task's latest comment listing what to do after the merge.
 const MergeSteps = "merge-steps"
 
-const mergeStepsMarker = "<!-- gordon:merge-steps comment="
+// The repost's markers of the steps message it reposts: a Vikunja
+// comment's, or the entry's of a message Gordon recorded.
+const (
+	mergeStepsMarker      = "<!-- gordon:merge-steps comment="
+	mergeStepsEntryMarker = "<!-- gordon:merge-steps entry="
+)
 
 // mergeStepsHeading is how such a comment opens: a heading line ending
 // with a colon ("Once the PR is merged, run:", "After merge:") or the
@@ -58,15 +63,19 @@ func LatestMergeSteps(comments []event.TaskComment, service string) (event.TaskC
 	return event.TaskComment{}, false
 }
 
-// MergeStepsMarker marks Gordon's repost of the steps comment.
-func MergeStepsMarker(comment int64) string {
-	return fmt.Sprintf("%s%d -->", mergeStepsMarker, comment)
+// MergeStepsMarker marks Gordon's repost of the steps message c: by its
+// Vikunja comment, or by its entry when Gordon recorded it.
+func MergeStepsMarker(c event.TaskComment) string {
+	if c.ID == 0 {
+		return fmt.Sprintf("%s%d -->", mergeStepsEntryMarker, c.Entry)
+	}
+	return fmt.Sprintf("%s%d -->", mergeStepsMarker, c.ID)
 }
 
 // MergeStepsReposted reports whether a trusted comment already reposts
-// the steps comment (at an earlier PR's merge, say).
-func MergeStepsReposted(trusted []event.TaskComment, comment int64) bool {
-	m := MergeStepsMarker(comment)
+// the steps message c (at an earlier PR's merge, say).
+func MergeStepsReposted(trusted []event.TaskComment, c event.TaskComment) bool {
+	m := MergeStepsMarker(c)
 	for _, c := range trusted {
 		if strings.Contains(c.Body, m) {
 			return true
@@ -100,11 +109,11 @@ func stripComments(body string) string {
 	return string(out)
 }
 
-// MergeStepsText reposts the steps comment for the merged PR url,
+// MergeStepsText reposts the steps message for the merged PR url,
 // linking the original at commentURL. The original's HTML comments are
 // dropped: posted by Gordon's user, a marker in them would be trusted.
 func MergeStepsText(url, commentURL string, c event.TaskComment) string {
 	body := stripComments(c.Body)
 	return fmt.Sprintf(`<p>MERGED <a href="%s">%s</a>. <a href="%s">THESE STEPS</a> ARE YOURS TO RUN NOW:</p>`,
-		escape(url), escape(prLabel(url)), escape(commentURL)) + body + MergeStepsMarker(c.ID)
+		escape(url), escape(prLabel(url)), escape(commentURL)) + body + MergeStepsMarker(c)
 }

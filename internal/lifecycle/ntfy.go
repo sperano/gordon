@@ -7,23 +7,21 @@ import (
 	"fmt"
 	"net/http"
 	"net/url"
-	"regexp"
-	"strconv"
 	"strings"
 
 	"github.com/sperano/gordon/internal/action"
 	"github.com/sperano/gordon/internal/notice"
-	"github.com/sperano/gordon/internal/route"
+	"github.com/sperano/gordon/internal/store"
 	"github.com/sperano/gordon/internal/worker"
 )
 
-// The ntfy bookkeeping reactions on a task (pr_ready_notify.py): a
-// reservation before each send, its failure, and the delivery. A task has
-// one open PR branch at a time, so the short head SHA is identity enough.
-const (
-	PendingReaction = "⏳"
-	RetryReaction   = "🔁"
-)
+// NtfySends keeps the ntfy sends of a task's heads (store.Store's
+// ntfy_sends): a reservation before each send, then its outcome.
+type NtfySends interface {
+	NtfySends(ctx context.Context, task int64, sha string) ([]store.NtfySend, error)
+	ReserveNtfySend(ctx context.Context, task int64, sha string, attempt int) error
+	SetNtfyOutcome(ctx context.Context, task int64, sha string, attempt int, o store.NtfyOutcome) error
+}
 
 // DeliveredWriteAttempts bounds the tries at recording a send's outcome
 // (its delivery or its failure): the send itself is never repeated for
@@ -92,55 +90,27 @@ func (n *Ntfy) Publish(ctx context.Context, h notice.Head) error {
 	return nil
 }
 
-// sendState is a head's ntfy bookkeeping, from the task's reactions.
+// sendState is a head's ntfy bookkeeping.
 type sendState struct {
-	delivered         bool
-	attempts, retries map[int]bool
-	next              int
-}
-
-func (s sendState) unconfirmed() int {
-	n := 0
-	for a := range s.attempts {
-		if !s.retries[a] {
-			n++
-		}
-	}
-	return n
-}
-
-// attemptNumbers is pr_ready_notify.attempt_numbers.
-func attemptNumbers(values []string, prefix, short string) map[int]bool {
-	re := regexp.MustCompile("^" + regexp.QuoteMeta(prefix+short+"-") + `(\d+)$`)
-	out := map[int]bool{}
-	for _, v := range values {
-		if m := re.FindStringSubmatch(v); m != nil {
-			if n, err := strconv.Atoi(m[1]); err == nil {
-				out[n] = true
-			}
-		}
-	}
-	return out
+	delivered bool
+	// unconfirmed are the sends whose outcome is unknown.
+	unconfirmed int
+	next        int
 }
 
 func (e *Executor) sendState(ctx context.Context, task int64, sha string) (sendState, error) {
-	rs, err := e.W.TaskReactions(ctx, task)
+	sends, err := e.Sends.NtfySends(ctx, task, sha)
 	if err != nil {
 		return sendState{}, err
 	}
-	values := make([]string, 0, len(rs))
-	for v := range rs {
-		values = append(values, v)
+	s := sendState{next: 1}
+	for _, n := range sends {
+		s.delivered = s.delivered || n.Outcome == store.NtfyDelivered
+		if n.Outcome == store.NtfyPending {
+			s.unconfirmed++
+		}
+		s.next = max(s.next, n.Attempt+1)
 	}
-	short := notice.ShortSHA(sha)
-	s := sendState{attempts: attemptNumbers(values, PendingReaction, short), retries: attemptNumbers(values, RetryReaction, short)}
-	for _, v := range values {
-		s.delivered = s.delivered || v == route.DeliveredReaction+short
-	}
-	for a := range s.attempts {
-		s.next = max(s.next, a)
-	}
-	s.next++
 	return s, nil
 }
 
@@ -164,12 +134,12 @@ func (e *Executor) notifyApplied(ctx context.Context, a action.Action) (bool, er
 		return false, err
 	}
 	s, err := e.sendState(ctx, id, a.Value)
-	return s.delivered || s.unconfirmed() >= MaxUnconfirmedSends, err
+	return s.delivered || s.unconfirmed >= MaxUnconfirmedSends, err
 }
 
 // notify is pr_ready_notify.send_attempt, under the task's target lock
 // so two decisions of one head never send it twice: the reservation is
-// reacted first (a send is never made without it), then the send, then
+// recorded first (a send is never made without it), then the send, then
 // the delivery, or the reservation's failure for a later retry. A send
 // whose delivery cannot be recorded fails permanently: a retry would
 // send it again.
@@ -186,34 +156,32 @@ func (e *Executor) notify(ctx context.Context, a action.Action) error {
 	defer cancel()
 	return e.Lock.WithTargetLock(ctx, string(a.Target), func(ctx context.Context) error {
 		s, err := e.sendState(ctx, id, h.SHA)
-		if err != nil || s.delivered || s.unconfirmed() >= MaxUnconfirmedSends {
+		if err != nil || s.delivered || s.unconfirmed >= MaxUnconfirmedSends {
 			return err
 		}
-		short := notice.ShortSHA(h.SHA)
-		attempt := fmt.Sprintf("%s-%d", short, s.next)
-		if err := e.W.ReactTask(ctx, id, PendingReaction+attempt); err != nil {
+		if err := e.Sends.ReserveNtfySend(ctx, id, h.SHA, s.next); err != nil {
 			return err
 		}
 		if err := e.Ntfy.Publish(ctx, h); err != nil {
-			if rerr := e.recordOutcome(ctx, id, RetryReaction+attempt); rerr != nil {
+			if rerr := e.recordOutcome(ctx, id, h.SHA, s.next, store.NtfyFailed); rerr != nil {
 				return errors.Join(err, worker.Permanent(fmt.Errorf("ntfy failed, failure not recorded: %w", rerr)))
 			}
 			return err
 		}
-		if err := e.recordOutcome(ctx, id, route.DeliveredReaction+short); err != nil {
+		if err := e.recordOutcome(ctx, id, h.SHA, s.next, store.NtfyDelivered); err != nil {
 			return worker.Permanent(fmt.Errorf("ntfy sent, delivery not recorded: %w", err))
 		}
 		return nil
 	})
 }
 
-// recordOutcome reacts a send's outcome, up to DeliveredWriteAttempts
+// recordOutcome records a send's outcome, up to DeliveredWriteAttempts
 // times. Left unrecorded, the reservation stops every later send of the
 // head (MaxUnconfirmedSends).
-func (e *Executor) recordOutcome(ctx context.Context, id int64, value string) error {
+func (e *Executor) recordOutcome(ctx context.Context, id int64, sha string, attempt int, o store.NtfyOutcome) error {
 	var err error
 	for range DeliveredWriteAttempts {
-		if err = e.W.ReactTask(ctx, id, value); err == nil {
+		if err = e.Sends.SetNtfyOutcome(ctx, id, sha, attempt, o); err == nil {
 			return nil
 		}
 	}

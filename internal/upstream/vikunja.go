@@ -6,7 +6,6 @@ import (
 	"encoding/json"
 	"fmt"
 	"net/url"
-	"sort"
 	"strconv"
 
 	"github.com/sperano/gordon/internal/event"
@@ -167,23 +166,4 @@ func (v Vikunja) commentsPage(ctx context.Context, id int64, page, limit int) (j
 		return json.Unmarshal(raw, &items)
 	}, limit)
 	return raw, items, err
-}
-
-// TaskReactions reads the reaction values on a task (GET
-// /tasks/{id}/reactions: value -> users), sorted; the ntfy bookkeeping of
-// the readiness notices lives there.
-func (v Vikunja) TaskReactions(ctx context.Context, id int64) ([]string, error) {
-	if id <= 0 {
-		return nil, &Error{Provider: ProviderVikunja, Class: Invalid, Err: fmt.Errorf("task id %d", id)}
-	}
-	var raw map[string]json.RawMessage
-	if err := v.Client.get(ctx, fmt.Sprintf("/tasks/%d/reactions", id), nil, &raw, nil); err != nil {
-		return nil, err
-	}
-	out := make([]string, 0, len(raw))
-	for value := range raw {
-		out = append(out, value)
-	}
-	sort.Strings(out)
-	return out, nil
 }

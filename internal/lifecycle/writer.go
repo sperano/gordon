@@ -17,9 +17,7 @@ import (
 	"net/http"
 	"net/url"
 	"os"
-	"strconv"
 	"strings"
-	"time"
 
 	"github.com/sperano/gordon/internal/worker"
 )
@@ -27,11 +25,8 @@ import (
 // maxResponseBytes caps one Vikunja response.
 const maxResponseBytes = 8 << 20
 
-// commentsPageSize is Vikunja's page size; a shorter page is the last.
-const commentsPageSize = 50
-
-// maxCommentPages bounds one comment listing (2500 comments).
-const maxCommentPages = 50
+// pageSize is Vikunja's page size; a shorter page is the last.
+const pageSize = 50
 
 // Writer is an authenticated Vikunja API client for the lifecycle's
 // reads and writes.
@@ -207,36 +202,4 @@ func (w *Writer) Task(ctx context.Context, id int64) (Task, error) {
 	var t Task
 	err := w.get(ctx, fmt.Sprintf("/tasks/%d", id), url.Values{"expand": {"buckets"}}, &t)
 	return t, err
-}
-
-// Comment is a task comment.
-type Comment struct {
-	ID      int64     `json:"id"`
-	Comment string    `json:"comment"`
-	Author  User      `json:"author"`
-	Created time.Time `json:"created"`
-}
-
-// Comments reads every comment of a task, oldest first.
-func (w *Writer) Comments(ctx context.Context, task int64) ([]Comment, error) {
-	var out []Comment
-	seen := map[int64]bool{}
-	for page := 1; page <= maxCommentPages; page++ {
-		var batch []Comment
-		q := url.Values{"page": {strconv.Itoa(page)}, "per_page": {strconv.Itoa(commentsPageSize)}}
-		if err := w.get(ctx, fmt.Sprintf("/tasks/%d/comments", task), q, &batch); err != nil {
-			return nil, err
-		}
-		fresh := 0
-		for _, c := range batch {
-			if !seen[c.ID] {
-				seen[c.ID], fresh = true, fresh+1
-				out = append(out, c)
-			}
-		}
-		if len(batch) < commentsPageSize || fresh == 0 {
-			return out, nil
-		}
-	}
-	return nil, fmt.Errorf("comments of task %d: more than %d pages", task, maxCommentPages)
 }

@@ -30,11 +30,11 @@ func TestOverlapNoticesArePostedOnce(t *testing.T) {
 			}
 		}
 	}
-	if cs := f.comments[40]; len(cs) != 1 || !strings.Contains(cs[0].Comment, "SIBLING PULL REQUESTS OVERLAP") ||
+	if cs := f.posts(40); len(cs) != 1 || !strings.Contains(cs[0].Comment, "SIBLING PULL REQUESTS OVERLAP") ||
 		strings.Index(cs[0].Comment, "#1 First") > strings.Index(cs[0].Comment, "#2 Second") {
 		t.Fatalf("parent comments %+v, want one pair notice, First first", cs)
 	}
-	if cs := f.comments[42]; len(cs) != 1 || !strings.Contains(cs[0].Comment, "MERGE WHEN GREEN WAITS") ||
+	if cs := f.posts(42); len(cs) != 1 || !strings.Contains(cs[0].Comment, "MERGE WHEN GREEN WAITS") ||
 		!strings.Contains(cs[0].Comment, "<code>01234567</code>") || !strings.Contains(cs[0].Comment, "#1 First") {
 		t.Fatalf("task comments %+v, want one held notice", cs)
 	}

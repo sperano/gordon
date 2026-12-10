@@ -15,6 +15,7 @@ import (
 	"github.com/sperano/gordon/internal/lifecycle"
 	"github.com/sperano/gordon/internal/profile"
 	"github.com/sperano/gordon/internal/route"
+	"github.com/sperano/gordon/internal/store"
 	"github.com/sperano/gordon/internal/upstream"
 	"github.com/sperano/gordon/internal/worker"
 )
@@ -59,8 +60,9 @@ func TestReadinessKindsAreRouted(t *testing.T) {
 
 func TestReadinessReadersAndReconciler(t *testing.T) {
 	cfg := config.Worker{Routing: profile.Defaults(), GitHubAPIURL: "https://api.example"}
-	rd := readinessReaders(cfg, nil, nil, upstream.Vikunja{}, upstream.GitHub{})
-	if rd.GitHub != nil || rd.Kelos != nil || rd.Reactions == nil || rd.Open == nil {
+	sends := &store.Store{}
+	rd := readinessReaders(cfg, nil, nil, sends, upstream.GitHub{})
+	if rd.GitHub != nil || rd.Kelos != nil || rd.Ntfy != worker.NtfyReader(sends) || rd.Open == nil {
 		t.Errorf("readers without App and Kelos %+v", rd)
 	}
 	app, err := githubapp.Load(appDir(t), cfg.GitHubAPIURL, nil)
@@ -73,7 +75,7 @@ func TestReadinessReadersAndReconciler(t *testing.T) {
 		Annotations: map[string]string{route.PRAnnotation: "4"}}, Status: &kelos.Status{Phase: kelos.PhaseRunning}})
 	srv.Put(kelos.Task{Metadata: kelos.Metadata{Name: "b", Labels: map[string]string{route.TaskLabel: "6"}}})
 	k := &kelos.Client{BaseURL: srv.URL, Namespace: route.KelosNamespace, HTTP: srv.Client()}
-	rd = readinessReaders(cfg, k, app, upstream.Vikunja{}, upstream.GitHub{})
+	rd = readinessReaders(cfg, k, app, sends, upstream.GitHub{})
 	if _, ok := rd.GitHub.(ghlife.Reads); !ok || rd.Kelos == nil {
 		t.Fatalf("readers %+v", rd)
 	}

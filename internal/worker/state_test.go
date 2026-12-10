@@ -20,7 +20,7 @@ func TestStateReaderReadsACompleteChainsParents(t *testing.T) {
 		Relations: event.Relations{Subtasks: []event.Related{{ID: 2}}, Parents: []event.Related{{ID: 7}}}}
 	tasks := &fakeTasks{tasks: map[int64]event.Task{1: chain, 2: {ID: 2, Done: true},
 		7: {ID: 7, Labels: []string{"chain"}}}}
-	sr := StateReader{Config: profile.Defaults(), Tasks: tasks}
+	sr := StateReader{Config: profile.Defaults(), Tasks: tasks, Thread: tasks}
 	st, err := sr.Read(context.Background(), chainUpdate(1), replay.Ledger{})
 	if err != nil || st.Task == nil || !st.ParentsRead || len(st.Parents) != 1 || st.Parents[0].ID != 7 ||
 		!st.Parents[0].HasLabel("chain") {
@@ -145,4 +145,38 @@ func TestStateReaderSkipsTheInlineReadOffAnAgentPR(t *testing.T) {
 	if !errors.Is(err, unread) || errors.Is(err, down) || st.ReviewInline != nil || len(reviews.reads) != 0 {
 		t.Errorf("unread PR: state %+v, %v, reads %v; want the PR error alone", st, err, reviews.reads)
 	}
+}
+
+// TestStateReaderWithoutAThreadLeavesTheChainUnread: a chain's notices
+// are read from the task's thread; without a thread reader the chain is
+// left unread (the router retries), as with a failed read.
+func TestStateReaderWithoutAThreadLeavesTheChainUnread(t *testing.T) {
+	chain := event.Task{ID: 1, ProjectID: 3, Labels: []string{"chain"}, Buckets: []string{"Doing"},
+		Relations: event.Relations{Subtasks: []event.Related{{ID: 2}}}}
+	tasks := &fakeTasks{tasks: map[int64]event.Task{1: chain, 2: {ID: 2}}}
+	st, err := StateReader{Config: profile.Defaults(), Tasks: tasks}.Read(context.Background(), chainUpdate(1), replay.Ledger{})
+	if st.Task != nil || !errors.Is(err, errNoThread) {
+		t.Fatalf("state %+v, err %v; want no state and %v", st, err, errNoThread)
+	}
+	tasks.down = true
+	st, err = StateReader{Config: profile.Defaults(), Tasks: noThreadTasks{tasks}, Thread: tasks}.Read(context.Background(),
+		chainUpdate(1), replay.Ledger{})
+	var ue *upstream.Error
+	if st.Task != nil || !errors.As(err, &ue) || ue.Class != upstream.Unavailable {
+		t.Fatalf("thread down: state %+v, err %v; want no state and the unavailable read", st, err)
+	}
+}
+
+// noThreadTasks reads tasks from f whatever its outage, which only its
+// thread reads see.
+type noThreadTasks struct{ f *fakeTasks }
+
+func (n noThreadTasks) Task(ctx context.Context, id int64) (event.Task, error) {
+	n.f.mu.Lock()
+	t, ok := n.f.tasks[id]
+	n.f.mu.Unlock()
+	if !ok {
+		return event.Task{}, &upstream.Error{Provider: upstream.ProviderVikunja, Class: upstream.NotFound, Status: 404}
+	}
+	return t, nil
 }

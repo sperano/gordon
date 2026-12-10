@@ -1,7 +1,6 @@
 package route
 
 import (
-	"slices"
 	"strconv"
 	"time"
 
@@ -18,10 +17,6 @@ const (
 	verdictReady
 	verdictRoundLimit
 )
-
-// DeliveredReaction marks ntfy's delivery of a head on its task
-// (pr_ready_notify.DELIVERED_REACTION).
-const DeliveredReaction = "🔔"
 
 // labels is mark_readiness: the other verdict's label comes off, then
 // the verdict's own label goes on. Nothing without a verdict label
@@ -56,15 +51,9 @@ func (g *gate) labels(v readyVerdict, after *action.Action) {
 // notifies reports ntfy on (prReadiness.notify.enabled).
 func (r Router) notifies() bool { return r.Config.Policy.Readiness.Notify }
 
-// delivered is pr_ready_notify.delivered: the head's delivered reaction
-// is on the task.
-func (g *gate) delivered() bool {
-	return slices.Contains(g.rd.Reactions, DeliveredReaction+notice.ShortSHA(g.head.SHA))
-}
-
 // notify sends the head to ntfy unless it was (notify_newly_ready).
 func (g *gate) notify(after *action.Action) {
-	if !g.r.notifies() || g.delivered() {
+	if !g.r.notifies() || g.rd.NtfyDelivered {
 		return
 	}
 	a := action.New(action.Notify, g.target, g.head.SHA)

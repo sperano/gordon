@@ -9,8 +9,5 @@
  "checks_missing_many": "<p>CHECKS MISSING: <a href=\"https://github.com/sperano/nhl/pull/12\">sperano/nhl#12</a>. HEAD <code>01234567</code>. EXPECTED CI CHECKS STILL ABSENT AFTER 45 MINUTES: <code>Format</code>, <code>Test &lt;default&gt;</code>. THE READY-TO-MERGE NOTICE WAITS FOR THEM. IS THE GITHUB ACTIONS WORKFLOW DISABLED, OUT OF MINUTES OR NOT TRIGGERED? IF A CHECK IS GONE FOR GOOD, DROP IT FROM <code>prReadiness.ciChecks</code>.</p>",
  "checks_missing_signature": "CHECKS MISSING: sperano/vigie#12. HEAD 01234567.",
  "merge_refused": "<p>AUTO-MERGE REFUSED: <a href=\"https://github.com/sperano/gordon/pull/12\">sperano/gordon#12</a>. HEAD <code>01234567</code>. GITHUB SAID: <code>PUT https://api.github.com/repos/sperano/gordon/pulls/12/merge: HTTP 405 Method Not Allowed: {&quot;message&quot;:&quot;Pull Request is not mergeable&quot;,&quot;status&quot;:&quot;405&quot;}</code>. EVERY SCAN TRIES AGAIN; MERGE IT BY HAND OR REMOVE THE LABEL.</p>",
- "merge_refused_signature": "AUTO-MERGE REFUSED: sperano/gordon#12. HEAD 01234567.",
- "ntfy_marker": "🔔01234567",
- "ntfy_pending": "⏳01234567-2",
- "ntfy_retried": "🔁01234567-1"
+ "merge_refused_signature": "AUTO-MERGE REFUSED: sperano/gordon#12. HEAD 01234567."
 }

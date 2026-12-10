@@ -7,24 +7,28 @@ import (
 	"time"
 
 	"github.com/sperano/gordon/internal/action"
+	"github.com/sperano/gordon/internal/event"
 	"github.com/sperano/gordon/internal/notice"
 	"github.com/sperano/gordon/internal/store"
+	"github.com/sperano/gordon/internal/worker"
 )
 
-// NoticeLog is Gordon's record of its notice posts, by action key (the
-// store's): notices carry no action marker, so it is what tells a posted
-// notice, and an ambiguous post, apart.
+// NoticeLog is Gordon's record of the notices it posted on Vikunja, by
+// action key (the store's), before it recorded them on the task's
+// thread: what tells such a notice apart.
 type NoticeLog interface {
 	// NoticePost reads the record of the notice key.
 	NoticePost(ctx context.Context, key string) (store.NoticePost, error)
-	// NoticeAttempt records, committed, that key may be posted on
-	// target now.
-	NoticeAttempt(ctx context.Context, target, key string) error
-	// WithNoticeLock runs fn holding target's lock with key's record and
-	// the comments of target's other notices, and records the comment fn
-	// returns (> 0) as key's post.
-	WithNoticeLock(ctx context.Context, target, key string,
-		fn func(context.Context, store.NoticePost) (int64, error)) error
+}
+
+// Thread is the task's thread in Gordon's transcript: its messages, as
+// comments (transcript.Thread), and the entries Gordon records on it.
+type Thread interface {
+	TaskComments(ctx context.Context, task int64) ([]event.TaskComment, error)
+	// RecordKeyedEntry appends an entry unless one of its key is
+	// recorded.
+	RecordKeyedEntry(ctx context.Context, e store.TranscriptEntry) error
+	TranscriptKeyRecorded(ctx context.Context, key string) (bool, error)
 }
 
 // AttemptSkew is how far a provider's clock may run behind the
@@ -48,36 +52,39 @@ func IsNotice(rec store.NoticePost, text string, id int64, body string, created 
 		!created.Before(rec.Attempted.Add(-AttemptSkew)) && !slices.Contains(rec.Others, id)
 }
 
-// noticeLockTimeout bounds the check and the post held under a notice's
-// target lock, so a slow Vikunja cannot keep the lock's pool connection
-// idle in its transaction for longer. A post cut short is ambiguous and
-// recovered by its text.
-const noticeLockTimeout = time.Minute
-
-// noticeApplied reports a notice already on the task: its recorded
-// comment, or one posted before Gordon recorded them. Only the check
-// under the lock, which has the text, recovers an ambiguous post.
+// noticeApplied reports a notice already on the task's thread: recorded
+// under its key, or found among the thread's notices (posted). An
+// after-merge repost with nothing left to repost is applied too.
 func (e *Executor) noticeApplied(ctx context.Context, a action.Action) (bool, error) {
-	rec, err := e.Notices.NoticePost(ctx, a.Key)
+	if ok, err := e.Thread.TranscriptKeyRecorded(ctx, a.Key); err != nil || ok {
+		return ok, err
+	}
+	id, err := taskTarget(a)
 	if err != nil {
 		return false, err
 	}
-	_, ok, err := e.findNotice(ctx, a, rec, "")
-	return ok, err
-}
-
-// findNotice returns the trusted comment that is the notice (IsNotice,
-// or a comment posted before notices were recorded: its action marker,
-// or the legacy script's notice of the same intent); ok with no comment
-// when an after-merge repost has nothing left to repost.
-func (e *Executor) findNotice(ctx context.Context, a action.Action, rec store.NoticePost, text string) (int64, bool, error) {
-	id, err := taskTarget(a)
-	if err != nil {
-		return 0, false, err
-	}
 	all, err := e.comments(ctx, id)
 	if err != nil {
-		return 0, false, err
+		return false, err
+	}
+	if a.Value == notice.MergeSteps {
+		if _, pending := e.pendingMergeSteps(all); !pending {
+			return true, nil
+		}
+	}
+	return e.posted(ctx, a, all)
+}
+
+// posted reports a notice of Gordon's on the thread that stands for a:
+// one of the same intent, whichever decision recorded it (the legacy
+// script's kinds and links: a chain-started notice of the same subtask),
+// or one Gordon's user posted on Vikunja before notices were recorded on
+// the thread: the comment a's post record names, or one carrying a's
+// action marker.
+func (e *Executor) posted(ctx context.Context, a action.Action, all []event.TaskComment) (bool, error) {
+	rec, err := e.Notices.NoticePost(ctx, a.Key)
+	if err != nil {
+		return false, err
 	}
 	marker := notice.ActionMarker(a.Key)
 	posted := notice.Trusted(all, e.Policy.VikunjaServiceUser)
@@ -85,25 +92,17 @@ func (e *Executor) findNotice(ctx context.Context, a action.Action, rec store.No
 		posted = notice.ByService(all, e.Policy.VikunjaServiceUser)
 	}
 	for _, c := range posted {
-		if IsNotice(rec, text, c.ID, c.Body, c.Created) || strings.Contains(c.Body, marker) || e.legacyPosted(a, c.Body) {
-			return c.ID, true, nil
+		onVikunja := c.ID != 0 && (IsNotice(rec, "", c.ID, c.Body, c.Created) || strings.Contains(c.Body, marker))
+		if onVikunja || e.legacyPosted(a, c.Body) {
+			return true, nil
 		}
 	}
-	if a.Value == notice.MergeSteps { // nothing left to repost is done
-		_, pending := e.pendingMergeSteps(all)
-		return 0, !pending, nil
-	}
-	return 0, false, nil
+	return false, nil
 }
 
-// postNotice renders the notice, records the attempt, then, holding the
-// target lock, checks again that it is missing, posts it and records its
-// comment. The render (the run's row, the subtasks of a done chain) and
-// the attempt happen before the lock: the lock's transaction holds a
-// pool connection, and a write needing a second one while every
-// connection is so held would wait for ever; the attempt must also
-// survive a post whose outcome is lost, which rolls the lock's
-// transaction back.
+// postNotice renders the notice and records it on the task's thread,
+// keyed by the action: a second record of the key (a concurrent decision
+// of the same notice, a retry after a lost answer) adds nothing.
 func (e *Executor) postNotice(ctx context.Context, a action.Action) error {
 	id, _ := taskTarget(a)
 	if a.Value == notice.Queued {
@@ -111,20 +110,24 @@ func (e *Executor) postNotice(ctx context.Context, a action.Action) error {
 			return err
 		}
 	}
+	if a.Value == notice.AgentReply {
+		return e.recordAgentReply(ctx, a, id)
+	}
 	text, err := e.render(ctx, a, id)
 	if err != nil || text == "" { // "": no after-merge steps to repost
 		return err
 	}
-	if err := e.Notices.NoticeAttempt(ctx, string(a.Target), a.Key); err != nil {
-		return err
+	return e.Thread.RecordKeyedEntry(ctx, store.TranscriptEntry{TaskID: id, Key: a.Key, Source: store.SourceGordon,
+		Kind: store.KindNotice, Author: e.Policy.VikunjaServiceUser, Detail: a.Value, Body: text})
+}
+
+// recordAgentReply records an agent's reply (post_comment) as its own,
+// its Markdown as written.
+func (e *Executor) recordAgentReply(ctx context.Context, a action.Action, task int64) error {
+	r, err := notice.ParseAgentReply(a.Detail)
+	if err != nil {
+		return worker.Permanent(err)
 	}
-	ctx, cancel := context.WithTimeout(ctx, noticeLockTimeout)
-	defer cancel()
-	return e.Notices.WithNoticeLock(ctx, string(a.Target), a.Key, func(ctx context.Context, rec store.NoticePost) (int64, error) {
-		if found, ok, err := e.findNotice(ctx, a, rec, text); err != nil || ok {
-			return found, err
-		}
-		c, err := e.W.Comment(ctx, id, text)
-		return c.ID, err
-	})
+	return e.Thread.RecordKeyedEntry(ctx, store.TranscriptEntry{TaskID: task, Key: a.Key, Source: store.SourceGordon,
+		Kind: store.KindAgentReply, Author: r.Agent, Body: r.Text})
 }

@@ -7,6 +7,7 @@ import (
 	"slices"
 	"strconv"
 	"strings"
+	"time"
 
 	"github.com/sperano/gordon/internal/action"
 	"github.com/sperano/gordon/internal/profile"
@@ -31,6 +32,12 @@ type Locker interface {
 	WithTargetLock(ctx context.Context, target string, fn func(context.Context) error) error
 }
 
+// noticeLockTimeout bounds the check and the write held under a target
+// lock, so a slow Vikunja cannot keep the lock's pool connection idle in
+// its transaction for longer. A write cut short is ambiguous and
+// recovered by its check.
+const noticeLockTimeout = time.Minute
+
 // TaskMessages reads a Kelos Task's status message ("" when it is gone);
 // an error is a read that failed and is retried.
 type TaskMessages func(ctx context.Context, name string) (string, error)
@@ -49,8 +56,14 @@ type Executor struct {
 	AutoAssignUsers map[int64]int64
 	Runs            Runs
 	Lock            Locker
-	// Notices records the notices' posts.
+	// Notices reads the records of the notices posted on Vikunja before
+	// Thread kept them.
 	Notices NoticeLog
+	// Thread is where the notices and the agents' replies are recorded,
+	// and the messages they are checked against are read.
+	Thread Thread
+	// Sends keeps the ntfy sends' bookkeeping.
+	Sends NtfySends
 	// Tasks reads the task row whose status a projection writes.
 	Tasks TaskRows
 	Links Links
