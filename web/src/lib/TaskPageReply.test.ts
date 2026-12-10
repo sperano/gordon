@@ -180,9 +180,9 @@ describe('TaskPage command row', () => {
 	it('shows the commands of the task as it stands, and follows its status', async () => {
 		const { status } = setup(thread({ pullRequests: [pr] }));
 		await settle();
-		expect(buttons()).toEqual(['Re-review', 'Merge when green', "Close as won't do", 'Cancel']);
+		expect(buttons()).toEqual(['Re-review', 'Merge when green', 'Close as done', "Close as won't do", 'Cancel']);
 		await status('REVIEW');
-		expect(buttons()).toEqual(['Start', 'Re-review', 'Merge when green', "Close as won't do"]);
+		expect(buttons()).toEqual(['Start', 'Re-review', 'Merge when green', 'Close as done', "Close as won't do"]);
 		await status('WONT_DO');
 		expect(screen.queryByRole('group', { name: 'No-model commands' })).toBeNull();
 	});
@@ -223,6 +223,17 @@ describe('TaskPage command row', () => {
 		await fireEvent.click(within(screen.getByRole('group', { name: 'Confirm' })).getByRole('button', { name: "Close as won't do" }));
 		await settle();
 		expect(commands.command).toHaveBeenCalledWith('closeTask', '1', 'k1');
+	});
+
+	it('asks before closing as done, and sends the complete once confirmed', async () => {
+		const { commands } = setup();
+		await settle();
+		await fireEvent.click(screen.getByRole('button', { name: 'Close as done' }));
+		await settle();
+		expect(commands.command).not.toHaveBeenCalled();
+		await fireEvent.click(within(screen.getByRole('group', { name: 'Confirm' })).getByRole('button', { name: 'Close as done' }));
+		await settle();
+		expect(commands.command).toHaveBeenCalledWith('completeTask', '1', 'k1');
 	});
 
 	it('starts the task from its Start button once confirmed, and offers none once it runs', async () => {

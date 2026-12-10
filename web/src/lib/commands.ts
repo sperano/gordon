@@ -30,7 +30,7 @@ export const SET_AGENT_MUTATION = `mutation SetAgent($id: ID!, $key: String!, $a
 }`;
 
 /** The one-click commands, by the mutation that sends each. */
-export type RowCommand = 'rereview' | 'mergeWhenGreen' | 'closeTask' | 'cancelTask' | 'startTask';
+export type RowCommand = 'rereview' | 'mergeWhenGreen' | 'completeTask' | 'closeTask' | 'cancelTask' | 'startTask';
 
 export function commandMutation(command: RowCommand): string {
 	return `mutation Command($id: ID!, $key: String!) {
@@ -132,6 +132,12 @@ export const ROW_COMMANDS: RowCommandSpec[] = [
 	{ command: 'rereview', label: 'Re-review', hint: "Review the pull request's current head again" },
 	{ command: 'mergeWhenGreen', label: 'Merge when green', hint: 'Merge the pull request once its checks and reviews pass' },
 	{
+		command: 'completeTask',
+		label: 'Close as done',
+		confirm: 'Close this task as done? Its runs are cancelled.',
+		hint: 'Close the task as done, as a merged pull request or a finished chain does'
+	},
+	{
 		command: 'closeTask',
 		label: "Close as won't do",
 		confirm: "Close this task as won't do? Its runs are cancelled.",
@@ -149,7 +155,7 @@ export const ROW_COMMANDS: RowCommandSpec[] = [
  * The commands that apply to a task as the page shows it: a start an open
  * task the board's drag to running would start (dropCommand), but an
  * archived one, read-only; a re-review needs a pull request, a merge when
- * green and a close an open task, a cancel a running or queued one. The worker decides from the fresh task
+ * green and both closes an open task, a cancel a running or queued one. The worker decides from the fresh task
  * and may still refuse; the thread then says why.
  */
 export function rowCommands(
@@ -165,6 +171,7 @@ export function rowCommands(
 			case 'rereview':
 				return open && pullRequests.length > 0;
 			case 'mergeWhenGreen':
+			case 'completeTask':
 			case 'closeTask':
 				return open;
 			case 'cancelTask':

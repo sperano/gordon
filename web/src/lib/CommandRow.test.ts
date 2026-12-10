@@ -62,6 +62,7 @@ describe('CommandRow', () => {
 			'Start',
 			'Re-review',
 			'Merge when green',
+			'Close as done',
 			"Close as won't do"
 		]);
 	});
@@ -85,6 +86,7 @@ describe('CommandRow', () => {
 		expect(row.getAllByRole('button').map((b) => [b.textContent?.trim(), b.classList.contains('primary')])).toEqual([
 			['Start', true],
 			['Merge when green', false],
+			['Close as done', false],
 			["Close as won't do", false]
 		]);
 	});
@@ -105,6 +107,7 @@ describe('CommandRow', () => {
 	});
 
 	it.each([
+		['Close as done', 'completeTask', 'Close this task as done? Its runs are cancelled.'],
 		["Close as won't do", 'closeTask', "Close this task as won't do? Its runs are cancelled."],
 		['Cancel', 'cancelTask', "Cancel this task's run? Its work so far stays on the branch."]
 	])('asks before %s, and sends once confirmed', async (label, command, question) => {

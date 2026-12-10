@@ -20,9 +20,13 @@ type CommandName string
 
 // The commands. Status is no command: it is a read (GET /v2/tasks/{id}).
 const (
-	CommandStart          CommandName = "start"
-	CommandCancel         CommandName = "cancel"
-	CommandClose          CommandName = "close"
+	CommandStart  CommandName = "start"
+	CommandCancel CommandName = "cancel"
+	CommandClose  CommandName = "close"
+	// CommandComplete closes the task as done, as a task whose work is
+	// finished (a merged pull request, a chain's last subtask): its live
+	// runs cancelled, the task marked done without the Won't Do label.
+	CommandComplete       CommandName = "complete"
 	CommandReReview       CommandName = "re-review"
 	CommandMergeWhenGreen CommandName = "merge-when-green"
 	CommandSetRelation    CommandName = "set-relation"
@@ -69,7 +73,7 @@ const (
 )
 
 // CommandNames are every command, in documentation order.
-var CommandNames = []CommandName{CommandStart, CommandCancel, CommandClose, CommandReReview,
+var CommandNames = []CommandName{CommandStart, CommandCancel, CommandClose, CommandComplete, CommandReReview,
 	CommandMergeWhenGreen, CommandSetRelation, CommandRunSteps, CommandRetract, CommandAsk, CommandFanOut, CommandDo,
 	CommandNote, CommandSetFixSuggestions, CommandSetAgent, CommandComment, CommandCreateSubtask, CommandSetFlag,
 	CommandCreateTask, CommandCreateSubtasks, CommandWaitSubtasks, CommandApproveSubtasks, CommandRejectSubtasks, CommandWake}
@@ -116,7 +120,7 @@ const AgentCommandHeader = "X-Gordon-Agent-Command"
 // mutations): every command the owner sends through the /v2/ API, and
 // create-task. Its database role may store no other (store.Grant's row
 // policy): never an agent's.
-var WebCommands = []CommandName{CommandStart, CommandCancel, CommandClose, CommandReReview, CommandMergeWhenGreen,
+var WebCommands = []CommandName{CommandStart, CommandCancel, CommandClose, CommandComplete, CommandReReview, CommandMergeWhenGreen,
 	CommandSetRelation, CommandRunSteps, CommandRetract, CommandAsk, CommandFanOut, CommandDo, CommandNote,
 	CommandSetFixSuggestions, CommandSetAgent, CommandCreateTask, CommandApproveSubtasks, CommandRejectSubtasks}
 
@@ -135,7 +139,7 @@ const WebKeyPrefix = "web-"
 
 // WordCommands are the commands a one-word `/gordon <command>` comment
 // sends: those that take no argument.
-var WordCommands = []CommandName{CommandStart, CommandCancel, CommandClose, CommandReReview, CommandMergeWhenGreen,
+var WordCommands = []CommandName{CommandStart, CommandCancel, CommandClose, CommandComplete, CommandReReview, CommandMergeWhenGreen,
 	CommandRunSteps, CommandRetract, CommandApproveSubtasks, CommandRejectSubtasks}
 
 // RelationKind is how a set-relation command relates its task to the
