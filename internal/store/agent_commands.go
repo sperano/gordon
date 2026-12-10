@@ -62,8 +62,9 @@ const AgentCommandWindow = time.Hour
 // flood the board.
 const MaxAgentProjectCommands = 20
 
-// ErrAgentCommandLimit refuses an agent command past
-// MaxAgentCommandsPerTask.
+// ErrAgentCommandLimit refuses an agent command past its limit:
+// MaxAgentCommandsPerTask on its task, MaxAgentProjectCommands for a
+// command on a project.
 var ErrAgentCommandLimit = errors.New("agent command limit reached")
 
 // AcceptAgentCommand stores the agent command c, unless a command with

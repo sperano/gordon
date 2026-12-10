@@ -4,6 +4,7 @@ import (
 	"encoding/json"
 	"errors"
 	"reflect"
+	"strconv"
 	"testing"
 
 	"github.com/sperano/gordon/internal/event"
@@ -137,5 +138,23 @@ func TestAgentProjectCommandLimit(t *testing.T) {
 	}
 	if _, dup, err := owner.AcceptAgentCommandWithin(ctx, triageTask("sillage", "mcp-file_triage_task-a"), agentLimit); err != nil || !dup {
 		t.Fatalf("repeat past the limit = %t, %v; want a duplicate", dup, err)
+	}
+}
+
+// TestAgentProjectCommandDefaultLimit: AcceptAgentCommand counts a
+// project command against MaxAgentProjectCommands, 20, not the tasks'
+// limit: the 20th is stored and the 21st refused.
+func TestAgentProjectCommandDefaultLimit(t *testing.T) {
+	const projectLimit = 20
+	owner, _ := storetest.Open(t)
+	for i := range projectLimit {
+		c := triageTask("sillage", "mcp-file_triage_task-d"+strconv.Itoa(i))
+		if _, dup, err := owner.AcceptAgentCommand(ctx, c); err != nil || dup {
+			t.Fatalf("command %d = %t, %v; want stored", i+1, dup, err)
+		}
+	}
+	_, dup, err := owner.AcceptAgentCommand(ctx, triageTask("sillage", "mcp-file_triage_task-over"))
+	if !errors.Is(err, store.ErrAgentCommandLimit) || dup {
+		t.Fatalf("command %d = %t, %v; want ErrAgentCommandLimit", projectLimit+1, dup, err)
 	}
 }

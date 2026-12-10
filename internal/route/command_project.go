@@ -60,8 +60,8 @@ type NewTaskSpec struct {
 	Mode   string `json:"mode,omitempty"`
 	Effort string `json:"effort,omitempty"`
 	// Labels are the Vikunja labels the task carries: the discuss label
-	// of a discuss task, its flags' and its origin's, which the task sync
-	// reads back.
+	// of a discuss task and its flags', which the task sync reads back,
+	// and its origin's.
 	Labels    []string          `json:"labels,omitempty"`
 	Relations []NewTaskRelation `json:"relations,omitempty"`
 	// Then is what follows the creation: "", ThenStart or ThenAsk, whose

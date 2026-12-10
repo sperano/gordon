@@ -14,7 +14,8 @@ const (
 )
 
 // ClusterTriageLabel is the label of a task of origin
-// event.OriginClusterTriage, which the task sync reads back as its origin.
+// event.OriginClusterTriage, the one the triage's tasks filed through
+// Vikunja carry; the task sync does not read it.
 const ClusterTriageLabel = "cluster-triage"
 
 // originLabels are the label of each create-task origin.

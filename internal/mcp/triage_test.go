@@ -117,10 +117,63 @@ func TestWithFingerprint(t *testing.T) {
 		{"  \n", "Fingerprint: `a/B/c/D`"},
 		{"Seen in `a/B/c/D`.", "Seen in `a/B/c/D`."},
 		{"Body\n\n", "Body\n\nFingerprint: `a/B/c/D`"},
+		// Only a longer fingerprint holding it: the line is appended.
+		{"Seen in `a/B/c/DE`.", "Seen in `a/B/c/DE`.\n\nFingerprint: `a/B/c/D`"},
 	} {
 		if got := withFingerprint(c.in, "a/B/c/D"); got != c.want {
 			t.Errorf("withFingerprint(%q) = %q, want %q", c.in, got, c.want)
 		}
+	}
+}
+
+// TestHoldsFingerprint: a fingerprint counts only as a whole token, not
+// inside a longer fingerprint's namespace or reason.
+func TestHoldsFingerprint(t *testing.T) {
+	for _, c := range []struct {
+		text string
+		want bool
+	}{
+		{"a/B/c/D", true},
+		{"<code>a/B/c/D</code>", true},
+		{"Fingerprint: `a/B/c/D`", true},
+		{"a/B/c/D\nnext", true},
+		{"ba/B/c/D", false},
+		{"x/a/B/c/D", false},
+		{"a/B/c/DE", false},
+		{"a/B/c/D-x", false},
+		{"a/B/c/D.1", false},
+		{"a/B/c/DE then a/B/c/D", true},
+		{"", false},
+	} {
+		if got := holdsFingerprint(c.text, "a/B/c/D"); got != c.want {
+			t.Errorf("holdsFingerprint(%q) = %t, want %t", c.text, got, c.want)
+		}
+	}
+}
+
+// TestFileTriageTaskLongestDescription: a description at the limit with
+// the longest fingerprint still fits once the fingerprint line is added;
+// one byte more is refused before anything is stored.
+func TestFileTriageTaskLongestDescription(t *testing.T) {
+	f, cmds := triageFixture(t)
+	fp := "a/B/c/" + strings.Repeat("x", MaxFingerprintLength-len("a/B/c/"))
+	args := func(n int, id string) string {
+		return `{"project":"gordon","title":"T","fingerprint":"` + fp + `","request_id":"` + id +
+			`","description":"` + strings.Repeat("d", n) + `"}`
+	}
+	if r := f.call(ToolFileTriageTask, args(MaxTriageDescription, "long")); r.IsError || len(cmds.accepted) != 1 {
+		t.Fatalf("description at the limit: %+v, accepted %d", r, len(cmds.accepted))
+	}
+	if got := len(cmds.accepted[0].NewTask.Description); got != event.MaxSubtaskDescText {
+		t.Errorf("stored description is %d bytes, want %d", got, event.MaxSubtaskDescText)
+	}
+	a := f.rpc("tools/call", `{"name":"file_triage_task","arguments":`+args(MaxTriageDescription+1, "over")+`}`)
+	want := "description is over 15855 bytes (room is kept for the fingerprint line)"
+	if a.Error == nil || a.Error.Code != codeInvalidParams || !strings.Contains(a.Error.Message, want) {
+		t.Errorf("description over the limit: %+v, want invalid params %q", a.Error, want)
+	}
+	if len(cmds.accepted) != 1 {
+		t.Errorf("accepted %d, want 1", len(cmds.accepted))
 	}
 }
 
@@ -225,6 +278,10 @@ func TestFindTriageTasks(t *testing.T) {
 		{ID: 2500, Title: "pr-ready fails", Description: fp, Done: true, Labels: []string{"cluster-triage"}},
 		{ID: 2501, Title: "unlabelled", Description: fp},
 		{ID: 2502, Title: "other fingerprint", Description: "kelos-agents/TaskSpawner/pr-ready/OOMKilled",
+			Labels: []string{"cluster-triage"}},
+		{ID: 2503, Title: "longer reason", Description: "<code>" + triageFP + "Again</code>",
+			Labels: []string{"cluster-triage"}},
+		{ID: 2504, Title: "longer namespace", Description: "<code>old-" + triageFP + "</code>",
 			Labels: []string{"cluster-triage"}},
 	}
 	r := f.call(ToolFindTriageTasks, `{"fingerprint":"`+triageFP+`"}`)

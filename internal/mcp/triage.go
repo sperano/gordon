@@ -39,6 +39,22 @@ const MaxTriageMatches = 20
 // a reason, no space, backtick or HTML.
 var fingerprintPattern = regexp.MustCompile(`^[A-Za-z0-9._-]+(/[A-Za-z0-9._-]+){3}$`)
 
+// fingerprintLinePrefix and fingerprintLineSuffix frame the fingerprint
+// line withFingerprint appends.
+const (
+	fingerprintLinePrefix = "Fingerprint: `"
+	fingerprintLineSuffix = "`"
+)
+
+// fingerprintLineReserve is the room the appended fingerprint line takes
+// at most: its separating blank line, its frame and the longest
+// fingerprint.
+const fingerprintLineReserve = len("\n\n"+fingerprintLinePrefix+fingerprintLineSuffix) + MaxFingerprintLength
+
+// MaxTriageDescription bounds file_triage_task's description, so the
+// fingerprint line still fits in event.MaxSubtaskDescText.
+const MaxTriageDescription = event.MaxSubtaskDescText - fingerprintLineReserve
+
 // triageSearchFilter is the Vikunja filter of the fingerprint search:
 // open and done tasks, so a regression is filed as a new related task.
 const triageSearchFilter = "done = false || done = true"
@@ -68,7 +84,7 @@ var triageToolList = []tool{
 		map[string]any{
 			"project":     map[string]any{"type": "string", "maxLength": event.MaxProjectNameLength, "description": "Gordon project name."},
 			"title":       map[string]any{"type": "string", "maxLength": event.MaxSubtaskTitle},
-			"description": map[string]any{"type": "string", "maxLength": event.MaxSubtaskDescText, "description": "Markdown (GitHub flavour); raw HTML is dropped."},
+			"description": map[string]any{"type": "string", "maxLength": MaxTriageDescription, "description": "Markdown (GitHub flavour); raw HTML is dropped."},
 			"fingerprint": fingerprintProperty,
 			"related_task_ids": map[string]any{"type": "array", "uniqueItems": true, "maxItems": MaxTriageRelations,
 				"description": "Gordon ids of earlier triage tasks (from find_triage_tasks) this one is related to.",
@@ -105,7 +121,29 @@ func checkFingerprint(fp string) *toolError {
 // isTriageTask reports whether a Vikunja task is the cluster triage's
 // task of fingerprint fp ("" for any).
 func isTriageTask(t event.Task, fp string) bool {
-	return slices.Contains(t.Labels, route.ClusterTriageLabel) && strings.Contains(t.Description, fp)
+	return slices.Contains(t.Labels, route.ClusterTriageLabel) && (fp == "" || holdsFingerprint(t.Description, fp))
+}
+
+// holdsFingerprint reports whether text holds fingerprint fp as a whole
+// token: an occurrence with no fingerprint character (nor a slash) right
+// before or after it, so a longer fingerprint holding fp does not count.
+func holdsFingerprint(text, fp string) bool {
+	for from := 0; ; {
+		i := strings.Index(text[from:], fp)
+		if i < 0 {
+			return false
+		}
+		start, end := from+i, from+i+len(fp)
+		if (start == 0 || !isFingerprintByte(text[start-1])) && (end == len(text) || !isFingerprintByte(text[end])) {
+			return true
+		}
+		from = start + 1
+	}
+}
+
+// isFingerprintByte reports whether b can continue a fingerprint.
+func isFingerprintByte(b byte) bool {
+	return b >= 'A' && b <= 'Z' || b >= 'a' && b <= 'z' || b >= '0' && b <= '9' || strings.IndexByte("._-/", b) >= 0
 }
 
 // TriageTask is a task find_triage_tasks found: TaskID is 0 while the
@@ -184,6 +222,9 @@ func (a fileArgs) check() *toolError {
 	if err := checkFingerprint(a.Fingerprint); err != nil {
 		return err
 	}
+	if len(a.Description) > MaxTriageDescription {
+		return invalid("description is over %d bytes (room is kept for the fingerprint line)", MaxTriageDescription)
+	}
 	if len(a.Related) > MaxTriageRelations {
 		return invalid("related_task_ids takes at most %d tasks", MaxTriageRelations)
 	}
@@ -235,10 +276,10 @@ func (s *Server) fileTriageTask(ctx context.Context, _ int64, raw json.RawMessag
 // withFingerprint is description ending with the fingerprint's line,
 // unless it holds the fingerprint already: the search finds it there.
 func withFingerprint(description, fp string) string {
-	if strings.Contains(description, fp) {
+	if holdsFingerprint(description, fp) {
 		return description
 	}
-	line := "Fingerprint: `" + fp + "`"
+	line := fingerprintLinePrefix + fp + fingerprintLineSuffix
 	if strings.TrimSpace(description) == "" {
 		return line
 	}

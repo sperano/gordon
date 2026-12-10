@@ -7,7 +7,8 @@ import (
 
 // OriginClusterTriage is the origin of a task the cluster triage agent
 // filed through Gordon's MCP server: the task carries the cluster-triage
-// label, which the task sync reads back as the task's origin.
+// label, the mark the triage's tasks filed through Vikunja carry too
+// (the task sync does not read it).
 const OriginClusterTriage = "cluster-triage"
 
 // NewTaskOrigins are the origins a create-task may give its task.
