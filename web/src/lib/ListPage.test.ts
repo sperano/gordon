@@ -1,0 +1,260 @@
+import { act, fireEvent, render, screen, within } from '@testing-library/svelte';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import ListPage from './ListPage.svelte';
+import type { BoardPage as Page } from './board';
+import { board, boardPage, summary } from './board.fixture';
+import { LIST_STORAGE_KEY } from './tasklist';
+
+const NOW = Date.parse('2026-12-06T12:00:00Z');
+const REFRESH = 1000;
+const FOLLOW = 100;
+const FOLLOW_READS = 3;
+
+const BACKLOG = summary({ id: '1', vikunjaId: 101, title: 'Plan it', status: 'BACKLOG', updatedAt: '2026-12-06T09:00:00Z' });
+const RUNNING = summary({
+	id: '2',
+	vikunjaId: 102,
+	title: 'Build it',
+	status: 'RUNNING',
+	agent: 'codex',
+	local: true,
+	updatedAt: '2026-12-06T11:00:00Z'
+});
+const DONE = summary({ id: '3', vikunjaId: 103, title: 'Ship it', status: 'DONE', updatedAt: '2026-12-06T10:00:00Z' });
+const EPIC = { id: '13', vikunjaId: 113, title: 'Epic' };
+const FULL = boardPage(board([BACKLOG, RUNNING, DONE], [{ task: '2', parent: EPIC }]));
+const ADDED = boardPage(
+	board([BACKLOG, RUNNING, DONE, summary({ id: '5', vikunjaId: 105, title: 'New one' })], [{ task: '2', parent: EPIC }])
+);
+
+function loader(...answers: (Page | Error)[]) {
+	return vi.fn(async (_project: string | null) => {
+		const next = answers.length > 1 ? answers.shift()! : answers[0];
+		if (next instanceof Error) {
+			throw next;
+		}
+		return next;
+	});
+}
+
+function memory(items: Record<string, string> = {}): Storage {
+	return {
+		getItem: (k: string) => items[k] ?? null,
+		setItem: (k: string, v: string) => void (items[k] = v),
+		removeItem: (k: string) => void delete items[k],
+		clear: () => undefined,
+		key: () => null,
+		length: 0
+	} as Storage;
+}
+
+beforeEach(() => {
+	vi.useFakeTimers();
+	Object.defineProperty(document, 'visibilityState', { configurable: true, get: () => 'visible' });
+});
+
+afterEach(() => {
+	vi.useRealTimers();
+});
+
+async function settle() {
+	await act(() => vi.advanceTimersByTimeAsync(0));
+}
+
+function renderPage(
+	over: Partial<{ load: ReturnType<typeof loader>; project: string | null; items: Record<string, string> }> = {}
+) {
+	const load = over.load ?? loader(FULL);
+	const items = over.items ?? {};
+	const { component } = render(ListPage, {
+		project: over.project === undefined ? 'gordon' : over.project,
+		load,
+		now: () => NOW,
+		store: memory(items),
+		refreshMs: REFRESH,
+		followMs: FOLLOW,
+		followReads: FOLLOW_READS
+	});
+	return { load, items, page: component };
+}
+
+function headers(): string[] {
+	return screen.getAllByRole('columnheader').map((h) => h.textContent!.replace(/\s+/g, ' ').trim());
+}
+
+/** Each body row's cells, as text. */
+function cells(): string[][] {
+	const body = screen.getAllByRole('rowgroup')[1];
+	return within(body)
+		.getAllByRole('row')
+		.map((r) => within(r).getAllByRole('cell').map((c) => c.textContent!.replace(/\s+/g, ' ').trim()));
+}
+
+function titles(): string[] {
+	return cells().map((r) => r[1]);
+}
+
+describe('ListPage', () => {
+	it('lists the open tasks, most recently changed first, in the default columns', async () => {
+		const { load } = renderPage();
+		await settle();
+		expect(load).toHaveBeenCalledWith('gordon');
+		expect(headers()).toEqual(['#', 'Title', 'Project', 'Status', 'Mode', 'Agent', 'Parent', 'Flags', 'Updated ▼']);
+		expect(cells()).toEqual([
+			['#102', 'Build it', 'gordon', 'running', 'do', 'codex', 'Epic', 'local', '1h ago'],
+			['#101', 'Plan it', 'gordon', 'backlog', 'do', '', '', '', '3h ago']
+		]);
+		const row = screen.getByRole('link', { name: 'Build it' }).closest('tr')!;
+		expect(within(row).getByRole('link', { name: 'Epic' }).getAttribute('href')).toBe('/tasks/13');
+		expect(row.querySelector('.stripe')?.className).toContain('parent-2');
+		expect(row.querySelector('time')?.getAttribute('title')).toBe('Dec 6, 2026, 11:00 UTC');
+		expect(screen.getByRole('columnheader', { name: /Updated/ }).getAttribute('aria-sort')).toBe('descending');
+	});
+
+	it("links the projects' lists and both views of this project", async () => {
+		renderPage();
+		await settle();
+		const projects = within(screen.getByRole('navigation', { name: 'Projects' })).getAllByRole('link');
+		expect(projects.map((a) => [a.textContent, a.getAttribute('href'), a.getAttribute('aria-current')])).toEqual([
+			['All projects', '/list', null],
+			['gordon', '/list/gordon', 'page'],
+			['vigie', '/list/vigie', null]
+		]);
+		const views = within(screen.getByRole('navigation', { name: 'Views' })).getAllByRole('link');
+		expect(views.map((a) => [a.textContent, a.getAttribute('href'), a.getAttribute('aria-current')])).toEqual([
+			['Board', '/board/gordon', null],
+			['List', '/list/gordon', 'page']
+		]);
+	});
+
+	it('sorts by a header click, the other way on a second one, and keeps the sort', async () => {
+		const { items } = renderPage();
+		await settle();
+		await fireEvent.click(screen.getByRole('button', { name: 'Title' }));
+		expect(titles()).toEqual(['Build it', 'Plan it']);
+		expect(screen.getByRole('columnheader', { name: /Title/ }).getAttribute('aria-sort')).toBe('ascending');
+		expect(screen.getByRole('columnheader', { name: /Updated/ }).getAttribute('aria-sort')).toBeNull();
+		await fireEvent.click(screen.getByRole('button', { name: /Title/ }));
+		expect(titles()).toEqual(['Plan it', 'Build it']);
+		expect(JSON.parse(items[LIST_STORAGE_KEY]).sort).toEqual({ column: 'title', direction: 'desc' });
+	});
+
+	it('lists closed tasks once asked, and keeps the choice', async () => {
+		const { items } = renderPage();
+		await settle();
+		await fireEvent.click(screen.getByRole('checkbox', { name: 'Show closed tasks' }));
+		expect(titles()).toEqual(['Build it', 'Ship it', 'Plan it']);
+		expect(JSON.parse(items[LIST_STORAGE_KEY]).showClosed).toBe(true);
+	});
+
+	it('filters by title or #id', async () => {
+		renderPage();
+		await settle();
+		const filter = screen.getByRole('searchbox', { name: 'Filter tasks' });
+		await fireEvent.input(filter, { target: { value: 'plan' } });
+		expect(titles()).toEqual(['Plan it']);
+		await fireEvent.input(filter, { target: { value: '#102' } });
+		expect(titles()).toEqual(['Build it']);
+		await fireEvent.input(filter, { target: { value: 'nothing' } });
+		expect(cells()).toEqual([['No task to list.']]);
+	});
+
+	it('shows the columns chosen, never hiding the title, and keeps them', async () => {
+		const { items } = renderPage();
+		await settle();
+		expect(screen.getByRole('checkbox', { name: 'Title' }).hasAttribute('disabled')).toBe(true);
+		await fireEvent.click(screen.getByRole('checkbox', { name: 'Project' }));
+		await fireEvent.click(screen.getByRole('checkbox', { name: 'Effort' }));
+		expect(headers()).toEqual(['#', 'Title', 'Status', 'Mode', 'Agent', 'Effort', 'Parent', 'Flags', 'Updated ▼']);
+		expect(JSON.parse(items[LIST_STORAGE_KEY]).columns).toEqual([
+			'id',
+			'title',
+			'status',
+			'mode',
+			'agent',
+			'effort',
+			'parent',
+			'flags',
+			'updated'
+		]);
+	});
+
+	it('starts from the stored choice', async () => {
+		const stored = { columns: ['title', 'created'], sort: { column: 'id', direction: 'asc' }, showClosed: true };
+		renderPage({ items: { [LIST_STORAGE_KEY]: JSON.stringify(stored) } });
+		await settle();
+		expect(headers()).toEqual(['Title', 'Created']);
+		expect(cells().map((r) => r[0])).toEqual(['Plan it', 'Build it', 'Ship it']);
+	});
+
+	it('marks archived tasks', async () => {
+		const archived = summary({ id: '9', vikunjaId: 109, title: 'Old one', archived: true });
+		renderPage({ load: loader(boardPage(board([archived]))) });
+		await settle();
+		const row = screen.getByRole('link', { name: 'Old one' }).closest('tr')!;
+		expect(row.classList.contains('archived')).toBe(true);
+		expect(within(row).getByText('archived').getAttribute('title')).toBe('Archived from Vikunja: read-only');
+	});
+
+	it.each([
+		[1, '1 older task is not listed: only each status’s most recently changed tasks are read.'],
+		[2, '2 older tasks are not listed: only each status’s most recently changed tasks are read.']
+	])('says when %d open tasks were not read', async (extra, text) => {
+		const b = board([BACKLOG, DONE]);
+		b.columns[0].total += extra;
+		b.columns[5].total += 10;
+		renderPage({ load: loader(boardPage(b)) });
+		await settle();
+		expect(screen.getByText(/not listed/).textContent!.replace(/\s+/g, ' ').trim()).toBe(text);
+	});
+
+	it('counts the closed tasks not read only while closed tasks are listed', async () => {
+		const b = board([BACKLOG, DONE]);
+		b.columns[5].total += 4;
+		renderPage({ load: loader(boardPage(b)) });
+		await settle();
+		expect(screen.queryByText(/not listed/)).toBeNull();
+		await fireEvent.click(screen.getByRole('checkbox', { name: 'Show closed tasks' }));
+		expect(screen.getByText(/not listed/).textContent).toMatch(/^4 older tasks are/);
+	});
+
+	it('says a failed read, keeps the last answer and reads again on its period', async () => {
+		const { load } = renderPage({ load: loader(new Error('down'), FULL, new Error('again')) });
+		await settle();
+		expect(screen.getByRole('alert').textContent).toBe('Could not read the tasks: down');
+		expect(screen.queryByRole('table')).toBeNull();
+		await act(() => vi.advanceTimersByTimeAsync(REFRESH));
+		expect(screen.queryByRole('alert')).toBeNull();
+		expect(titles()).toEqual(['Build it', 'Plan it']);
+		await act(() => vi.advanceTimersByTimeAsync(REFRESH));
+		expect(screen.getByRole('alert').textContent).toBe('Could not read the tasks: again');
+		expect(titles()).toEqual(['Build it', 'Plan it']);
+		expect(load).toHaveBeenCalledTimes(3);
+	});
+
+	it('says it is reading before the first answer', () => {
+		renderPage({ load: vi.fn(() => new Promise<Page>(() => undefined)) });
+		expect(screen.getByText('Reading the tasks…')).toBeTruthy();
+	});
+
+	it('reads until a task created in its project is listed, then stops', async () => {
+		const { load, page } = renderPage({ load: loader(FULL, FULL, FULL, ADDED) });
+		await settle();
+		page.created('gordon');
+		await settle();
+		expect(load).toHaveBeenCalledTimes(2);
+		await act(() => vi.advanceTimersByTimeAsync(2 * FOLLOW));
+		expect(load).toHaveBeenCalledTimes(4);
+		expect(titles()).toContain('New one');
+		await act(() => vi.advanceTimersByTimeAsync(FOLLOW_READS * FOLLOW));
+		expect(load).toHaveBeenCalledTimes(4);
+	});
+
+	it('reads nothing for a task created in another project', async () => {
+		const { load, page } = renderPage();
+		await settle();
+		page.created('vigie');
+		await settle();
+		expect(load).toHaveBeenCalledTimes(1);
+	});
+});

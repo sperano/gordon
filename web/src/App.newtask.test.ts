@@ -87,9 +87,9 @@ describe('App task creation', () => {
 		expect(screen.queryByRole('dialog')).toBeNull();
 	});
 
-	it('saves a line through the API: a parse, typed fields only, then the board read again', async () => {
+	it.each(['/board/wiki', '/list/wiki'])('saves a line on %s through the API: a parse, typed fields only, then the tasks read again', async (pathname) => {
 		const { bodies, fetchFn } = api();
-		mount('/board/wiki', fetchFn);
+		mount(pathname, fetchFn);
 		await settle();
 		bodies.length = 0;
 		await fireEvent.keyDown(document.body, { key: 'n' });

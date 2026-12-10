@@ -62,6 +62,16 @@ describe('routeOf', () => {
 	});
 
 	it.each([
+		['/list', null],
+		['/list/', null],
+		['/list/gordon', 'gordon'],
+		['/list/gordon/', 'gordon'],
+		['/list/a%20b', 'a b']
+	])('shows the task list of %s', (path, project) => {
+		expect(routeOf(path)).toEqual({ page: 'list', project });
+	});
+
+	it.each([
 		['/settings', null],
 		['/settings/', null],
 		['/settings/gordon', 'gordon'],
@@ -86,7 +96,7 @@ describe('routeOf', () => {
 		}
 	);
 
-	it.each(['/tasks/', '/tasks/abc', '/tasks/1/x', '/tasks/abc/graph', '/tasks/1/graph/x', '/tasks/abc/history', '/tasks/1/history/x', '/tasks/abc/cost', '/tasks/1/costs', '/board/a/b', '/board/%E0', '/boards', '/inboxes', '/builds/x', '/build'])('has no page at %s', (path) => {
+	it.each(['/tasks/', '/tasks/abc', '/tasks/1/x', '/tasks/abc/graph', '/tasks/1/graph/x', '/tasks/abc/history', '/tasks/1/history/x', '/tasks/abc/cost', '/tasks/1/costs', '/board/a/b', '/board/%E0', '/list/a/b', '/list/%E0', '/lists', '/boards', '/inboxes', '/builds/x', '/build'])('has no page at %s', (path) => {
 		expect(routeOf(path)).toEqual({ page: 'not-found' });
 	});
 });

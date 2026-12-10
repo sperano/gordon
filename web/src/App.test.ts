@@ -90,7 +90,8 @@ describe('App', () => {
 		render(App, { loadLimits, loadProjects, pathname, load, now: () => 0, fetchFn, newKey: () => 'k' });
 		await act(() => new Promise((r) => setTimeout(r, 0)));
 		expect(screen.getByRole('heading', { level: 1 }).textContent).toBe(heading);
-		expect(screen.getByRole('link', { name: 'Board' }).getAttribute('aria-current')).toBe('page');
+		const nav = screen.getByRole('navigation', { name: 'Gordon' });
+		expect(within(nav).getByRole('link', { name: 'Board' }).getAttribute('aria-current')).toBe('page');
 		expect(screen.getByRole('link', { name: 'Inbox' }).getAttribute('aria-current')).toBeNull();
 		await fireEvent.dragStart(screen.getByRole('link', { name: 'Plan it' }).closest('li')!);
 		await fireEvent.drop(screen.getByRole('region', { name: 'running' }));
@@ -100,7 +101,31 @@ describe('App', () => {
 	});
 
 	it.each([
+		['/list/vigie', 'vigie / List', 'vigie'],
+		['/list', 'All projects / List', null]
+	])("shows %s's task list through the web API", async (pathname, heading, project) => {
+		const load = vi.fn(async () => EMPTY);
+		const bodies: { query: string; variables: Record<string, unknown> }[] = [];
+		const fetchFn: Fetch = async (_input, init) => {
+			bodies.push(JSON.parse(init.body as string));
+			const data = { board: board([summary({ title: 'Plan it' })], [], project), projects: ['vigie'] };
+			return new Response(JSON.stringify({ data }), { status: 200 });
+		};
+		render(App, { loadLimits, loadProjects, pathname, load, now: () => 0, fetchFn });
+		await act(() => new Promise((r) => setTimeout(r, 0)));
+		expect(screen.getByRole('heading', { level: 1 }).textContent).toBe(heading);
+		const nav = screen.getByRole('navigation', { name: 'Gordon' });
+		expect(within(nav).getByRole('link', { name: 'Board' }).getAttribute('aria-current')).toBe('page');
+		const views = screen.getByRole('navigation', { name: 'Views' });
+		expect(within(views).getByRole('link', { name: 'List' }).getAttribute('aria-current')).toBe('page');
+		expect(screen.getByRole('table').querySelector('tbody a')?.textContent).toBe('Plan it');
+		expect(bodies.map((b) => b.variables)).toEqual([{ project }]);
+		expect(load).not.toHaveBeenCalled();
+	});
+
+	it.each([
 		['/board/wiki', 'wiki'],
+		['/list/wiki', 'wiki'],
 		['/', null]
 	])('lists every project in the navigation on %s, its board current there', async (pathname, current) => {
 		const projects = vi.fn(async () => ['gordon', 'wiki']);

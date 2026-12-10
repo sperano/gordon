@@ -10,6 +10,7 @@ export type Route =
 	| { page: 'cost'; id: string }
 	| { page: 'vikunja'; vikunjaId: number }
 	| { page: 'board'; project: string | null }
+	| { page: 'list'; project: string | null }
 	| { page: 'new' }
 	| { page: 'settings'; project: string | null }
 	| { page: 'new-project' }
@@ -27,13 +28,16 @@ const COST_PATH = /^\/tasks\/(\d+)\/cost\/?$/;
 const VIKUNJA_PATH = /^\/vikunja\/tasks\/([1-9]\d*)\/?$/;
 /** /board is every project's board, /board/{project} one project's. */
 const BOARD_PATH = /^\/board(?:\/([^/]+))?\/?$/;
+/** /list is every project's task list, /list/{project} one project's. */
+const LIST_PATH = /^\/list(?:\/([^/]+))?\/?$/;
 /** /settings is the first configured project's settings, /settings/{project} one project's. */
 const SETTINGS_PATH = /^\/settings(?:\/([^/]+))?\/?$/;
 
 /** The page pathname shows: the inbox at / and /inbox, a task at
  * /tasks/{id}, its parent page at /tasks/{id}/graph, its history at
  * /tasks/{id}/history, its cost at /tasks/{id}/cost, an old Vikunja link
- * at /vikunja/tasks/{id}, a board at /board and /board/{project}, the
+ * at /vikunja/tasks/{id}, a board at /board and /board/{project}, a task
+ * list at /list and /list/{project}, the
  * new-task form at /new, a project's settings at /settings and
  * /settings/{project}, the new-project form at /projects/new, fonderie's
  * image builds at /builds. */
@@ -72,6 +76,13 @@ export function routeOf(pathname: string): Route {
 		const project = board[1] === undefined ? null : decodeSegment(board[1]);
 		if (project !== '') {
 			return { page: 'board', project };
+		}
+	}
+	const list = LIST_PATH.exec(pathname);
+	if (list) {
+		const project = list[1] === undefined ? null : decodeSegment(list[1]);
+		if (project !== '') {
+			return { page: 'list', project };
 		}
 	}
 	if (pathname === '/projects/new' || pathname === '/projects/new/') {
