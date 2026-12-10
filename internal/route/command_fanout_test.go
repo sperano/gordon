@@ -59,20 +59,18 @@ func TestCommandFanOut(t *testing.T) {
 }
 
 // TestCommandFanOutRefusals: a project with one Session (or none)
-// refuses a fan-out by its reason, as does a done task; an ask on a
+// refuses a fan-out by its reason, closed task or not; an ask on a
 // project with fan-out sessions still goes to its ask session alone.
 func TestCommandFanOutRefusals(t *testing.T) {
-	done := inBucket("Done", nil)
-	done.Done = true
 	gpt := profile.AskSession{Name: "ask-sillage-gpt", Variant: "gpt-sol"}
 	cases := map[string]struct {
 		r      route.Router
 		task   *event.Task
 		reason string
 	}{
-		"one session": {fanOutRouter(), inBucket("To-Do", nil), route.ReasonFanOutOff},
-		"no session":  {askRouter(nil), inBucket("To-Do", nil), route.ReasonFanOutOff},
-		"task done":   {fanOutRouter(gpt), done, route.ReasonTaskDone},
+		"one session":            {fanOutRouter(), inBucket("To-Do", nil), route.ReasonFanOutOff},
+		"no session":             {askRouter(nil), inBucket("To-Do", nil), route.ReasonFanOutOff},
+		"one session, task done": {fanOutRouter(), closed(), route.ReasonFanOutOff},
 	}
 	for name, c := range cases {
 		t.Run(name, func(t *testing.T) {
@@ -88,5 +86,27 @@ func TestCommandFanOutRefusals(t *testing.T) {
 		route.State{Task: inBucket("To-Do", nil)}, replay.Ledger{})
 	if got := keys(fd.Actions); !slices.Equal(got, []string{"ask-session:kelos-session/kelos-agents/ask-sillage:5/" + cmdKey}) {
 		t.Errorf("ask actions %v, want the ask session alone", got)
+	}
+}
+
+// TestCommandFanOutOnClosedTask: a fan-out on a closed task (done or
+// won't do) goes to every ask Session like an open task's, and leaves
+// the task's status alone.
+func TestCommandFanOutOnClosedTask(t *testing.T) {
+	r := fanOutRouter(profile.AskSession{Name: "ask-sillage-gpt", Variant: "gpt-sol"})
+	for _, c := range closedCases {
+		t.Run(c.name, func(t *testing.T) {
+			d, fd := decideCmd(t, r, event.Command{Name: event.CommandFanOut, Text: "which way?"},
+				route.State{Task: c.task}, rowStatus(c.status))
+			expectFamily(t, fd, run.TaskCommand, route.Act, "")
+			want := []string{"ask-session:kelos-session/kelos-agents/ask-sillage:5/" + cmdKey,
+				"ask-session:kelos-session/kelos-agents/ask-sillage-gpt:5/" + cmdKey}
+			if got := keys(fd.Actions); !slices.Equal(got, want) {
+				t.Fatalf("actions %v, want %v", got, want)
+			}
+			if d.StatusChange != nil {
+				t.Errorf("status change %+v, want none: the task stays closed", *d.StatusChange)
+			}
+		})
 	}
 }
