@@ -1,0 +1,18 @@
+# The owner's snooze of a task: a deferral that leaves the task's status,
+# its board column and Vikunja as they are, and only takes it out of the
+# inbox (store.TaskQuery's Actionable).
+
+extend type Mutation {
+  """
+  Snoozes task id, replacing the snooze it has: exactly one of days (1 to
+  365: until that many days from now), until (a time in the future) or
+  untilUnblocked true (until no open task blocks it; refused when none
+  does). A done or won't-do task is refused. A timed snooze ends early on
+  an owner message, a run's event, or a pull request's event or review;
+  one until unblocked ends when the last open blocker is done, won't do
+  or no longer blocks it.
+  """
+  snoozeTask(id: ID!, days: Int, until: Time, untilUnblocked: Boolean): TaskSummary!
+  "Ends task id's snooze, if it has one."
+  unsnoozeTask(id: ID!): TaskSummary!
+}

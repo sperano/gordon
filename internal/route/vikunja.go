@@ -64,7 +64,7 @@ func (r Router) assignment(t event.Task) (string, *blocked) {
 // happened: a run under way, its pull request in review, or the owner's
 // answer awaited. A start refuses them as in progress; a queued task (a
 // start waiting) and an idle or closed one start.
-var startedStatuses = []string{StatusRunning, StatusReview, StatusWaitingOnYou}
+var startedStatuses = []string{StatusRunning, StatusReview, StatusReadyToMerge, StatusWaitingOnYou}
 
 // startBlocker is why a task cannot start an implementation or discuss
 // run, from its row's status and its fresh labels and assignees

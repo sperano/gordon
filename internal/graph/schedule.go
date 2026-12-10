@@ -10,7 +10,7 @@ import (
 
 // inFlightStatuses are the statuses of a subtask the chain started.
 var inFlightStatuses = []store.TaskStatus{store.StatusQueued, store.StatusRunning, store.StatusReview,
-	store.StatusWaitingOnYou}
+	store.StatusReadyToMerge, store.StatusWaitingOnYou}
 
 // schedule is the scheduler's view of parent's subtasks from the ledger:
 // each finished (closed), in flight (started), on a cycle of blocked-by

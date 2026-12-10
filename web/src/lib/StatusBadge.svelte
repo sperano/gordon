@@ -39,6 +39,10 @@
 		color: var(--color-status-review);
 		background: var(--color-status-review-bg);
 	}
+	.ready-to-merge {
+		color: var(--color-status-ready-to-merge);
+		background: var(--color-status-ready-to-merge-bg);
+	}
 	.done {
 		color: var(--color-status-done);
 		background: var(--color-status-done-bg);

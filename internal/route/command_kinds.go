@@ -152,7 +152,7 @@ func (r Router) cmdCancel(fd *FamilyDecision, t event.Task, led Ledger) {
 	switch live := liveRuns(t, led); {
 	case t.Done:
 		refuse(fd, ReasonTaskDone)
-	case status == StatusReview:
+	case inReview(status):
 		refuse(fd, ReasonPROpen)
 	case len(live) > 0:
 		r.stopRuns(fd, t, live, notice.CancelStop)

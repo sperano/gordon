@@ -49,7 +49,7 @@ func (r Router) cmdWake(res *commanded, proj profile.Project, t event.Task, st S
 	}
 	*fd = r.family(family, proj.Name)
 	status := led.TaskStatus(t.ID)
-	if b := r.followUpBlocker(t, t); b != nil || !slices.Contains(wakeIdleStatuses, status) && status != StatusReview {
+	if b := r.followUpBlocker(t, t); b != nil || !slices.Contains(wakeIdleStatuses, status) && !inReview(status) {
 		fd.Outcome, fd.Reason = Ignore, ReasonWakeNoRun
 		res.status = unwokenStatus(t, led)
 		return

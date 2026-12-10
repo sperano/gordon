@@ -10,7 +10,8 @@ import type { RunStreamData } from '../run/lib/stored';
 export const PAGE_LIMIT = 1000;
 
 const SUMMARY =
-	'id vikunjaId project title status mode agent effort local manualSteps fixSuggestions archived createdAt updatedAt';
+	'id vikunjaId project title status mode agent effort local manualSteps fixSuggestions archived createdAt updatedAt ' +
+	'snoozedUntil snoozedUntilUnblocked openBlockers';
 
 /** The task's fields and what changes around its thread as it goes. */
 const SIDE_FIELDS = `${SUMMARY}
@@ -70,7 +71,15 @@ export const RUN_EVENTS_QUERY = `query RunEvents($uid: String!, $after: ID) {
 /** The most transcript entries the page reads: five full pages. */
 export const MAX_ENTRIES = 5 * PAGE_LIMIT;
 
-export type TaskStatus = 'BACKLOG' | 'QUEUED' | 'RUNNING' | 'WAITING_ON_YOU' | 'REVIEW' | 'DONE' | 'WONT_DO';
+export type TaskStatus =
+	| 'BACKLOG'
+	| 'QUEUED'
+	| 'RUNNING'
+	| 'WAITING_ON_YOU'
+	| 'REVIEW'
+	| 'READY_TO_MERGE'
+	| 'DONE'
+	| 'WONT_DO';
 
 export interface TaskSummary {
 	id: string;
@@ -90,6 +99,12 @@ export interface TaskSummary {
 	archived: boolean;
 	createdAt: string;
 	updatedAt: string;
+	/** When the owner's timed snooze ends; null without one or once over. Read by the task page only. */
+	snoozedUntil?: string | null;
+	/** Whether the task is snoozed until no open task blocks it. Read by the task page only. */
+	snoozedUntilUnblocked?: boolean;
+	/** How many open tasks block it. Read by the task page only. */
+	openBlockers?: number;
 }
 
 export type RelatedTask = Pick<TaskSummary, 'id' | 'vikunjaId' | 'project' | 'title' | 'status'>;
@@ -261,6 +276,8 @@ export function ballOf(status: TaskStatus): Ball {
 			return { holder: 'you', label: 'ball: you' };
 		case 'REVIEW':
 			return { holder: 'you', label: 'ball: you (review)' };
+		case 'READY_TO_MERGE':
+			return { holder: 'you', label: 'ball: you (merge)' };
 		case 'BACKLOG':
 			return { holder: 'nobody', label: 'ball: nobody (not started)' };
 		case 'DONE':

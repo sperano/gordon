@@ -127,7 +127,8 @@ func (e *Executor) pushTaskReady(ctx context.Context, plan pushPlan) (bool, erro
 }
 
 // startedStatuses are the row statuses of a task whose run started.
-var startedStatuses = []store.TaskStatus{store.StatusRunning, store.StatusReview, store.StatusWaitingOnYou}
+var startedStatuses = []store.TaskStatus{store.StatusRunning, store.StatusReview, store.StatusReadyToMerge,
+	store.StatusWaitingOnYou}
 
 // started: the task's run has started (its row says so), so its setup is
 // over and the task is its agent's.

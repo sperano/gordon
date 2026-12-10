@@ -68,3 +68,21 @@ func sameChange(got, want *route.StatusChange) bool {
 	return got.TaskID == want.TaskID && got.Status == want.Status && slices.Equal(got.From, want.From) &&
 		got.Seed == nil && !got.UnlessWaking
 }
+
+// TestWakeInReviewKeepsTheStatus: a wake on a task whose pull request is
+// open, in review or ready to merge, starts its run on the task's branch
+// and leaves the status as it is.
+func TestWakeInReviewKeepsTheStatus(t *testing.T) {
+	wake := event.Command{Key: "gordon-wake-3", Name: event.CommandWake, Wake: 3}
+	for _, status := range []string{route.StatusReview, route.StatusReadyToMerge} {
+		d := router().DecideAuthenticated(gordonCmd(t, wake), wakeState(inBucket("Doing", nil, "claude-opus")),
+			rowStatus(status))
+		expectFamily(t, d.Families[0], run.TaskWake, route.Dispatch, "")
+		if runs := d.Families[0].Runs; len(runs) != 1 || runs[0].Branch != run.LegacyBranchPrefix+"5" {
+			t.Errorf("%s: runs %+v, want one on %s5", status, runs, run.LegacyBranchPrefix)
+		}
+		if d.StatusChange != nil {
+			t.Errorf("%s: status change %+v, want none", status, d.StatusChange)
+		}
+	}
+}

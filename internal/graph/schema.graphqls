@@ -13,7 +13,7 @@ scalar Int64
 type Query {
   "The task thread page: one task, with its relations, pull requests, runs and a page of its transcript; null when there is no such task."
   task(id: ID!): Task
-  "The inbox page: the open tasks waiting on the owner, waiting on you before review, each most recently changed first."
+  "The inbox page: the open tasks waiting on the owner, waiting on you, then ready to merge, then in review, each most recently changed first; neither a snoozed task nor one waiting on you while an open task blocks it."
   inbox: Inbox!
   """
   The agents' subscription accounts (each oauth credential Secret a
@@ -405,6 +405,8 @@ enum TaskStatus {
   RUNNING
   WAITING_ON_YOU
   REVIEW
+  "In review, its pull request's head found ready to merge by the readiness gate."
+  READY_TO_MERGE
   DONE
   WONT_DO
 }
@@ -439,6 +441,12 @@ type TaskSummary {
   archived: Boolean!
   createdAt: Time!
   updatedAt: Time!
+  "When the owner's timed snooze of the task ends; null without one, or once it is over."
+  snoozedUntil: Time
+  "Whether the task is snoozed until no open task blocks it."
+  snoozedUntilUnblocked: Boolean!
+  "How many tasks blocking it are open: neither done nor won't do."
+  openBlockers: Int!
 }
 
 "A task with what the thread page shows around it."
@@ -458,6 +466,12 @@ type Task {
   archived: Boolean!
   createdAt: Time!
   updatedAt: Time!
+  "When the owner's timed snooze of the task ends; null without one, or once it is over."
+  snoozedUntil: Time
+  "Whether the task is snoozed until no open task blocks it."
+  snoozedUntilUnblocked: Boolean!
+  "How many tasks blocking it are open: neither done nor won't do."
+  openBlockers: Int!
   """
   The responders the reply box offers for the task: DO then NOTE, and
   ASK first when the task's project has an ask lane; empty for a task of a project
@@ -705,6 +719,9 @@ type TranscriptEntry {
 
 type Inbox {
   waitingOnYou: [TaskSummary!]!
+  "In review, the pull request's head ready to merge."
+  readyToMerge: [TaskSummary!]!
+  "In review, the pull request's head not ready to merge yet."
   review: [TaskSummary!]!
 }
 
@@ -836,7 +853,7 @@ type ScheduleNode {
 enum ScheduleState {
   "Done or won't do."
   FINISHED
-  "Started: queued, running, in review or waiting on the owner."
+  "Started: queued, running, in review, ready to merge or waiting on the owner."
   IN_FLIGHT
   "Waits for a subtask not finished."
   BLOCKED

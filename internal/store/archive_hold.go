@@ -15,15 +15,17 @@ import (
 // unarchives it, so a task still at work is left live.
 
 // archiveBusyStatuses are the row statuses of a task at work: a start
-// waiting, a run, a pull request in review.
-var archiveBusyStatuses = []string{string(StatusQueued), string(StatusRunning), string(StatusReview)}
+// waiting, a run, a pull request in review or ready to merge.
+var archiveBusyStatuses = []string{string(StatusQueued), string(StatusRunning), string(StatusReview),
+	string(StatusReadyToMerge)}
 
 // ErrNotArchived is an unarchive of a task that is not archived.
 var ErrNotArchived = errors.New("task is not archived")
 
 // archiveHold is why Vikunja task vikunjaID must not be archived: a run
-// of it not finished, or its row queued, running or in review; "" when
-// nothing holds it. It reads its row status before the import closes it.
+// of it not finished, or its row queued, running, in review or ready
+// to merge; "" when nothing holds it. It reads its row status before the
+// import closes it.
 func archiveHold(ctx context.Context, q querier, vikunjaID int64) (string, error) {
 	var hold string
 	err := q.QueryRow(ctx, `SELECT coalesce(

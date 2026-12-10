@@ -115,38 +115,80 @@ func (r Router) readiness(ev event.Event, st State, led Ledger, head string) Dec
 		return Decision{Outcome: Ignore, Reason: ReasonNoPullRequest}
 	}
 	var out []FamilyDecision
+	var changes []*StatusChange
 	for i := range st.Readiness {
-		out = append(out, r.readyPR(proj, &st.Readiness[i], led, head))
+		fd, c := r.readyPR(proj, &st.Readiness[i], led, head)
+		out = append(out, fd)
+		if c != nil {
+			changes = append(changes, c)
+		}
 	}
-	return Decision{Families: out}
+	dec := Decision{Families: out}
+	// A decision changes one task's status: a check run on a head several
+	// pull requests share leaves each task's to its own readiness
+	// backstop decision.
+	if len(changes) == 1 {
+		dec.StatusChange = changes[0]
+	}
+	return dec
 }
 
-// readyPR is reconcile_pr_ready.reconcile_pull for one pull request.
-func (r Router) readyPR(proj profile.Project, rd *Readiness, led Ledger, head string) FamilyDecision {
+// readyPR is reconcile_pr_ready.reconcile_pull for one pull request,
+// with the status change of its task (readyStatus).
+func (r Router) readyPR(proj profile.Project, rd *Readiness, led Ledger, head string) (FamilyDecision, *StatusChange) {
 	fd := r.family(run.PRReadiness, proj.Name)
 	pr := rd.PullRequest
+	ref, _ := run.ParseBranch(pr.HeadRef)
+	linked := ref.Matches(rd.Task.ID, rd.Task.GordonID)
 	if why := r.readinessProblem(pr, head); why != "" {
 		fd.Outcome, fd.Reason = Ignore, why
 		if o, ok := candidateOutcomes[why]; ok {
 			fd.Outcome = o
 		}
-		return fd
+		return fd, r.draftStatus(why, rd, linked)
 	}
 	if _, ok := r.Config.Policy.Readiness.CIChecks[pr.Repository]; !ok {
 		fd.Outcome, fd.Reason = Reject, ReasonReadinessUnconfigured
-		return fd
+		return fd, nil
 	}
-	if ref, _ := run.ParseBranch(pr.HeadRef); !ref.Matches(rd.Task.ID, rd.Task.GordonID) {
+	if !linked {
 		fd.Outcome, fd.Reason = Retry, ReasonStateUnavailable
-		return fd
+		return fd, nil
 	}
 	if len(announcementTasks(rd)) > 0 {
 		fd.Outcome, fd.Reason = Ignore, ReasonAnnouncementActive
-		return fd
+		return fd, readyStatus(rd.Task.ID, verdictNotReady)
 	}
 	g := r.gate(proj, rd, led)
 	g.decide(&fd)
-	return fd
+	return fd, readyStatus(rd.Task.ID, g.shown)
+}
+
+// draftStatus is the status change of a pull request readinessProblem
+// rules out for reason why: a draft that would otherwise be a candidate
+// is not ready to merge, so its task (read, the one its branch names)
+// goes back to review. Any other reason changes nothing: a closed pull
+// request's task follows the link (linkStatus), and a moved head is
+// decided by its own delivery.
+func (r Router) draftStatus(why string, rd *Readiness, linked bool) *StatusChange {
+	undrafted := rd.PullRequest
+	undrafted.Draft = false
+	if why != ReasonDraft || r.readinessProblem(undrafted, "") != "" || !linked {
+		return nil
+	}
+	return readyStatus(rd.Task.ID, verdictNotReady)
+}
+
+// readyStatus is the status change of a task whose pull request got
+// verdict v: ready to merge from review on a ready verdict, back to
+// review from ready to merge on any other (a head not ready, or one an
+// agent Task works on). A task in no review status (a run under way, the
+// owner's answer awaited, closed) stays as it is.
+func readyStatus(task int64, v readyVerdict) *StatusChange {
+	if v == verdictReady {
+		return change(task, StatusReadyToMerge, StatusReview)
+	}
+	return change(task, StatusReview, StatusReadyToMerge)
 }
 
 // gate is one pull request's readiness gate and the writes it decides.
@@ -164,6 +206,9 @@ type gate struct {
 	created *action.Action
 	// found are the sibling pull requests overlapping this one.
 	found []overlap
+	// shown is the verdict the labels follow (labels), which the task's
+	// status follows too.
+	shown readyVerdict
 }
 
 func (r Router) gate(proj profile.Project, rd *Readiness, led Ledger) *gate {

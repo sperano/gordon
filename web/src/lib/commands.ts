@@ -120,7 +120,7 @@ export interface RowCommandSpec {
 	hint: string;
 }
 
-const OPEN: TaskStatus[] = ['BACKLOG', 'QUEUED', 'RUNNING', 'WAITING_ON_YOU', 'REVIEW'];
+const OPEN: TaskStatus[] = ['BACKLOG', 'QUEUED', 'RUNNING', 'WAITING_ON_YOU', 'REVIEW', 'READY_TO_MERGE'];
 
 export const ROW_COMMANDS: RowCommandSpec[] = [
 	{
@@ -184,7 +184,7 @@ export function rowCommands(
 export const AGENT_SLOT = 'setAgent';
 
 /** The statuses in which the task's agent may change: open, and no run of it live (the worker refuses one then). */
-const AGENT_CHANGEABLE: TaskStatus[] = ['BACKLOG', 'QUEUED', 'WAITING_ON_YOU', 'REVIEW'];
+const AGENT_CHANGEABLE: TaskStatus[] = ['BACKLOG', 'QUEUED', 'WAITING_ON_YOU', 'REVIEW', 'READY_TO_MERGE'];
 
 /**
  * The agents the task page's agent select offers: every agent the task
@@ -318,7 +318,7 @@ export function sendProblem(text: string): string | undefined {
 }
 
 /** The statuses in which a do is a follow-up of the task's work (the worker's started statuses). */
-const STARTED: TaskStatus[] = ['RUNNING', 'REVIEW', 'WAITING_ON_YOU'];
+const STARTED: TaskStatus[] = ['RUNNING', 'REVIEW', 'READY_TO_MERGE', 'WAITING_ON_YOU'];
 const CLOSED: TaskStatus[] = ['DONE', 'WONT_DO'];
 
 /** What a do message does, by how the worker decides it (route's followUpMode). */
@@ -328,7 +328,7 @@ export const DO_HINTS = {
 	answer:
 		"Do: the task is not started, so its agent only answers this message and commits nothing. Start it (Commands, below) for its agent to work on it.",
 	maybe: "Do: the task is not started: its agent works on this message only while the task's pull request is open, else it only answers.",
-	closed: 'Do: the task is closed, so Gordon refuses a do on it.',
+	closed: 'Do: the task is closed, so its agent only answers this message, commits nothing and leaves the task closed.',
 	archived: 'Do: the task is archived (read-only), so Gordon refuses a do on it.'
 } as const;
 
@@ -337,9 +337,9 @@ export const DO_HINTS = {
  * decides it as a `/gordon` comment (followUpMode), a follow-up of the
  * task's work once it is started (or its pull request is open), a
  * read-only discuss answer on a discuss task, an answer that commits
- * nothing otherwise; a closed task's is refused. The page cannot see
- * whether a listed pull request is open, so a task not started that has
- * one may go either way. An archived task is read-only: Gordon refuses a
+ * nothing otherwise, and on a closed task an answer that leaves it
+ * closed. The page cannot see whether a listed pull request is open, so
+ * a task not started that has one may go either way. An archived task is read-only: Gordon refuses a
  * do on it (route's ReasonTaskArchived), whatever its status.
  */
 export function doHint(
@@ -348,11 +348,11 @@ export function doHint(
 	pullRequests: Pick<PullRequest, 'number'>[],
 	archived = false
 ): string {
-	if (CLOSED.includes(status)) {
-		return DO_HINTS.closed;
-	}
 	if (archived) {
 		return DO_HINTS.archived;
+	}
+	if (CLOSED.includes(status)) {
+		return DO_HINTS.closed;
 	}
 	if (mode === 'DISCUSS') {
 		return DO_HINTS.discuss;

@@ -10,7 +10,7 @@ import (
 )
 
 // ntfySendsV2Version is 0024_ntfy_sends.sql, the last v2 migration
-// before 0025_vikunja_run_names.sql.
+// before 0028_vikunja_run_names.sql.
 const ntfySendsV2Version = 24
 
 // gordonIDOf is the Gordon id of Vikunja task vikunjaID's row.
@@ -122,7 +122,7 @@ func TestSiblingWakeNamesTheSiblingsBranch(t *testing.T) {
 	}
 }
 
-// TestVikunjaRunNamesMigration: 0025 marks every task row that exists,
+// TestVikunjaRunNamesMigration: 0028 marks every task row that exists,
 // so their runs keep their Vikunja id; a row inserted after is unmarked.
 func TestVikunjaRunNamesMigration(t *testing.T) {
 	dbURL := storetest.Database(t)

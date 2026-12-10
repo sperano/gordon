@@ -83,6 +83,7 @@ describe('rowCommands', () => {
 		expect(names('RUNNING')).toEqual(['mergeWhenGreen', 'completeTask', 'closeTask', 'cancelTask']);
 		expect(names('WAITING_ON_YOU')).toEqual(['startTask', 'mergeWhenGreen', 'completeTask', 'closeTask']);
 		expect(names('REVIEW', 1)).toEqual(['startTask', 'rereview', 'mergeWhenGreen', 'completeTask', 'closeTask']);
+		expect(names('READY_TO_MERGE', 1)).toEqual(['startTask', 'rereview', 'mergeWhenGreen', 'completeTask', 'closeTask']);
 	});
 
 	it('offers no start on an archived task, which is read-only', () => {
@@ -107,7 +108,7 @@ describe('rowCommands', () => {
 describe('agentTargets', () => {
 	const agents = ['claude-opus', 'claude-sonnet', 'gpt-sol'];
 
-	it.each<TaskStatus>(['BACKLOG', 'QUEUED', 'WAITING_ON_YOU', 'REVIEW'])('offers a %s task every agent but its own', (status) => {
+	it.each<TaskStatus>(['BACKLOG', 'QUEUED', 'WAITING_ON_YOU', 'REVIEW', 'READY_TO_MERGE'])('offers a %s task every agent but its own', (status) => {
 		expect(agentTargets(status, false, agents, 'claude-opus')).toEqual(['claude-sonnet', 'gpt-sol']);
 	});
 
@@ -242,7 +243,7 @@ describe('a command\'s stored outcome', () => {
 
 describe('doHint', () => {
 	it('says a do is a follow-up of the work only on a started task', () => {
-		for (const status of ['RUNNING', 'REVIEW', 'WAITING_ON_YOU'] as TaskStatus[]) {
+		for (const status of ['RUNNING', 'REVIEW', 'READY_TO_MERGE', 'WAITING_ON_YOU'] as TaskStatus[]) {
 			expect(doHint(status, 'DO', [])).toBe(DO_HINTS.work);
 		}
 	});
@@ -254,16 +255,17 @@ describe('doHint', () => {
 		}
 	});
 
-	it('says Gordon refuses a do on an archived task, whatever its status, mode or pull requests', () => {
+	it('says Gordon refuses a do on an archived task, closed or not, whatever its mode or pull requests', () => {
 		for (const status of ['BACKLOG', 'QUEUED', 'RUNNING', 'REVIEW', 'WAITING_ON_YOU'] as TaskStatus[]) {
 			expect(doHint(status, 'DO', [], true)).toBe(DO_HINTS.archived);
 			expect(doHint(status, 'DO', [{ number: 4 }], true)).toBe(DO_HINTS.archived);
 			expect(doHint(status, 'DISCUSS', [], true)).toBe(DO_HINTS.archived);
 		}
-		expect(doHint('DONE', 'DO', [], true)).toBe(DO_HINTS.closed);
+		expect(doHint('DONE', 'DO', [], true)).toBe(DO_HINTS.archived);
+		expect(doHint('WONT_DO', 'DO', [], true)).toBe(DO_HINTS.archived);
 	});
 
-	it('says a discuss task answers read-only, and a closed task refuses', () => {
+	it('says a discuss task answers read-only, and a closed task only answers', () => {
 		expect(doHint('RUNNING', 'DISCUSS', [])).toBe(DO_HINTS.discuss);
 		expect(doHint('BACKLOG', 'DISCUSS', [])).toBe(DO_HINTS.discuss);
 		expect(doHint('DONE', 'DO', [])).toBe(DO_HINTS.closed);

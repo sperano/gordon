@@ -7,6 +7,7 @@ import (
 	"fmt"
 	"net/http"
 	"net/http/httptest"
+	"slices"
 	"strings"
 	"testing"
 	"time"
@@ -335,33 +336,35 @@ func TestTranscriptLimitOutOfRangeIsRefused(t *testing.T) {
 		`{"task":{"transcript":{"next":null}}}`)
 }
 
-func TestInboxSplitsWaitingAndReview(t *testing.T) {
+func TestInboxSplitsWaitingReadyAndReview(t *testing.T) {
 	other := view(5, store.StatusWaitingOnYou, 9)
 	other.Row.Project = "vigie"
 	s := &graphtest.Store{Views: []store.TaskView{view(1, store.StatusWaitingOnYou, 1), view(2, store.StatusReview, 5),
-		view(3, store.StatusWaitingOnYou, 3), view(4, store.StatusRunning, 7), other, view(6, store.StatusDone, 8)}}
-	wantData(t, run(t, s, `{ inbox { waitingOnYou { id } review { id } } }`),
-		`{"inbox":{"waitingOnYou":[{"id":"5"},{"id":"3"},{"id":"1"}],"review":[{"id":"2"}]}}`)
+		view(3, store.StatusWaitingOnYou, 3), view(4, store.StatusRunning, 7), other, view(6, store.StatusDone, 8),
+		view(7, store.StatusReadyToMerge, 2), view(8, store.StatusReadyToMerge, 4)}}
+	wantData(t, run(t, s, `{ inbox { waitingOnYou { id } readyToMerge { id } review { id } } }`),
+		`{"inbox":{"waitingOnYou":[{"id":"5"},{"id":"3"},{"id":"1"}],"readyToMerge":[{"id":"8"},{"id":"7"}],"review":[{"id":"2"}]}}`)
 }
 
 func TestEmptyInbox(t *testing.T) {
-	wantData(t, run(t, &graphtest.Store{}, `{ inbox { waitingOnYou { id } review { id } } }`),
-		`{"inbox":{"waitingOnYou":[],"review":[]}}`)
+	wantData(t, run(t, &graphtest.Store{}, `{ inbox { waitingOnYou { id } readyToMerge { id } review { id } } }`),
+		`{"inbox":{"waitingOnYou":[],"readyToMerge":[],"review":[]}}`)
 }
 
 func TestBoardHasAColumnPerStatus(t *testing.T) {
 	other := view(4, store.StatusRunning, 0)
 	other.Row.Project = "vigie"
 	s := &graphtest.Store{Views: []store.TaskView{view(1, store.StatusRunning, 1), view(2, store.StatusRunning, 2),
-		view(3, store.StatusDone, 0), other}}
+		view(3, store.StatusDone, 0), other, view(5, store.StatusReadyToMerge, 0)}}
 	wantData(t, run(t, s, `{ board(project: "gordon") { project columns { status total tasks { id } } } }`),
 		`{"board":{"project":"gordon","columns":[{"status":"BACKLOG","total":0,"tasks":[]},
 		{"status":"QUEUED","total":0,"tasks":[]},{"status":"RUNNING","total":2,"tasks":[{"id":"2"},{"id":"1"}]},
 		{"status":"WAITING_ON_YOU","total":0,"tasks":[]},{"status":"REVIEW","total":0,"tasks":[]},
+		{"status":"READY_TO_MERGE","total":1,"tasks":[{"id":"5"}]},
 		{"status":"DONE","total":1,"tasks":[{"id":"3"}]},{"status":"WONT_DO","total":0,"tasks":[]}]}}`)
 	wantData(t, run(t, s, `{ board { project columns { total } } }`),
 		`{"board":{"project":null,"columns":[{"total":0},{"total":0},{"total":3},{"total":0},{"total":0},
-		{"total":1},{"total":0}]}}`)
+		{"total":1},{"total":1},{"total":0}]}}`)
 }
 
 func TestBoardHasEachTasksFirstParent(t *testing.T) {
@@ -416,7 +419,7 @@ func TestBoardColumnHoldsTheMostRecent(t *testing.T) {
 	if err := json.Unmarshal(a.Data, &got); err != nil || len(a.Errors) > 0 {
 		t.Fatalf("answer %s %q: %v", a.Data, a.messages(), err)
 	}
-	done := got.Board.Columns[5]
+	done := got.Board.Columns[slices.Index(graph.AllTaskStatus, graph.TaskStatusDone)]
 	if done.Total != graph.BoardColumnLimit+1 || len(done.Tasks) != graph.BoardColumnLimit ||
 		done.Tasks[0].ID != "201" || done.Tasks[len(done.Tasks)-1].ID != "2" {
 		t.Fatalf("done column total %d, %d tasks from %v to %v; want total 201, 200 tasks from 201 to 2",

@@ -141,6 +141,8 @@ func TestDragCancelFromTheRow(t *testing.T) {
 	}{
 		{"in review", replay.Ledger{Runs: []route.RunRecord{live}, Doing: wasInDoing,
 			Tasks: []replay.TaskStatus{{TaskID: 5, Status: route.StatusReview}}}, route.Ignore, route.ReasonPROpen, nil},
+		{"ready to merge", replay.Ledger{Runs: []route.RunRecord{live}, Doing: wasInDoing,
+			Tasks: []replay.TaskStatus{{TaskID: 5, Status: route.StatusReadyToMerge}}}, route.Ignore, route.ReasonPROpen, nil},
 		{"pr open label, running", replay.Ledger{Runs: []route.RunRecord{live}, Doing: wasInDoing,
 			Tasks: []replay.TaskStatus{{TaskID: 5, Status: route.StatusRunning}}}, route.Act, "",
 			&route.StatusChange{TaskID: 5, Status: route.StatusBacklog, From: route.OpenStatuses}},

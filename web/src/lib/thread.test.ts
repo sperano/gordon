@@ -47,6 +47,8 @@ describe('loadThread', () => {
 	it("asks for each entry's key and the responders the task takes", async () => {
 		expect(TASK_QUERY).toContain('messageModes');
 		expect(SIDE_QUERY).toContain('messageModes');
+		expect(TASK_QUERY).toContain('snoozedUntil snoozedUntilUnblocked openBlockers');
+		expect(SIDE_QUERY).toContain('snoozedUntil snoozedUntilUnblocked openBlockers');
 		for (const q of [TASK_QUERY, TRANSCRIPT_QUERY]) {
 			expect(q).toContain('entries { id at source kind author reviewer detail ref body key }');
 		}
@@ -130,6 +132,7 @@ describe('ballOf', () => {
 		['QUEUED', 'gordon', 'ball: Gordon (queued)'],
 		['WAITING_ON_YOU', 'you', 'ball: you'],
 		['REVIEW', 'you', 'ball: you (review)'],
+		['READY_TO_MERGE', 'you', 'ball: you (merge)'],
 		['BACKLOG', 'nobody', 'ball: nobody (not started)'],
 		['DONE', 'nobody', 'ball: nobody (closed)'],
 		['WONT_DO', 'nobody', 'ball: nobody (closed)']
@@ -144,6 +147,8 @@ describe('status names', () => {
 		expect(statusLabel('WONT_DO')).toBe("won't do");
 		expect(statusTone('WAITING_ON_YOU')).toBe('waiting-on-you');
 		expect(statusTone('WONT_DO')).toBe('wont-do');
+		expect(statusLabel('READY_TO_MERGE')).toBe('ready to merge');
+		expect(statusTone('READY_TO_MERGE')).toBe('ready-to-merge');
 	});
 });
 
