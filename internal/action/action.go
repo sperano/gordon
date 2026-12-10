@@ -4,7 +4,11 @@
 // key up (and the external marker it leaves) before trying again.
 package action
 
-import "fmt"
+import (
+	"fmt"
+	"strconv"
+	"time"
+)
 
 // Kind is what an action does.
 type Kind string
@@ -21,7 +25,8 @@ const (
 	// MarkReady marks the target pull request ready for review once a
 	// follow-up run on it succeeded, when Gordon drafted it (its draft
 	// record) and no other follow-up on it is active or queued; Detail is
-	// the run, which the key carries too: once per run.
+	// the run, which the key carries too: once per run (StaleReady, the
+	// draft sweep's, also carries the draft record's time).
 	MarkReady     Kind = "mark-ready"
 	SkippedChecks Kind = "post-skipped-checks"
 	// Assign assigns a Vikunja task to the user Value unless an agent
@@ -215,5 +220,15 @@ func Ready(repo string, number int, runName string) Action {
 	a := New(MarkReady, PullRequest(repo, number), "")
 	a.Detail = runName
 	a.Key += ":" + runName
+	return a
+}
+
+// StaleReady is the mark-ready of a draft whose follow-ups all finished
+// without one taking effect (lifecycle.DraftSweep): its key carries the
+// latest run and the draft record's time, so a sweep queues it once per
+// draft, apart from the run's own mark-ready.
+func StaleReady(repo string, number int, runName string, draftedAt time.Time) Action {
+	a := Ready(repo, number, runName)
+	a.Key += ":" + strconv.FormatInt(draftedAt.UnixMicro(), 10)
 	return a
 }

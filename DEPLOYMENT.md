@@ -785,9 +785,19 @@ routing configuration's `policy` carries the round caps
   scope) only if the record is there, the pull request is still an open
   draft and no other follow-up of it is active or queued, then clears the
   record it read. A Failed follow-up leaves the draft and the record, and
-  its failure notice says the pull request is left a draft; a cancelled
-  one (its Task deleted, or deleted before the observer saw it finish) is
-  no finish, so nothing is marked. A draft the
+  its failure notice says the pull request is left a draft. A follow-up
+  that ends unseen (its Task deleted before the observer saw it finish:
+  Hollingsworth's succeeded-task cleaner deletes Succeeded `pr-followup`
+  Tasks every 10 minutes, faster than an observer pass can lag) or
+  stopped (cancelled, retracted, delivered into a live run) queues
+  nothing at its end; the reconciler's draft sweep
+  (`lifecycle.DraftSweep`, each `GORDON_RECONCILE_INTERVAL`) queues the
+  `mark-ready` for those: a draft record whose pull request's latest
+  follow-up finished, its last observed phase not Failed, and has no
+  follow-up unfinished, both the run's end and the record older than
+  `lifecycle.DraftSweepGrace` (2m), gets one `mark-ready` on that run's
+  generation, keyed by the run and the record's time, decided when
+  written as above. A draft the
   owner made has no record and is never marked ready. Every fresh read of
   the pull request (a routed event's, the readiness gate's, the sibling
   reads) clears the record of a merged or closed pull request without a

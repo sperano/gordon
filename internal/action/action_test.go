@@ -1,6 +1,9 @@
 package action
 
-import "testing"
+import (
+	"testing"
+	"time"
+)
 
 func TestKeysAreStableAndDistinct(t *testing.T) {
 	cases := map[string]Action{
@@ -22,5 +25,23 @@ func TestKeysAreStableAndDistinct(t *testing.T) {
 	}
 	if Notice(VikunjaComment(9), "unanswered", "task-done").Key == Notice(VikunjaComment(9), "unanswered", "no-agent-label").Key {
 		t.Error("two notice reasons share a key")
+	}
+}
+
+// TestStaleReady: a sweep's mark-ready names the run, as the run's own
+// does, and the draft record's time, so it is distinct from the run's own
+// and from another draft's of the same run.
+func TestStaleReady(t *testing.T) {
+	at := time.UnixMicro(1765254211000001)
+	a := StaleReady("sperano/gordon", 110, "vik-2297-gordon-followup-110-rev1", at)
+	if a.Kind != MarkReady || a.Target != PullRequest("sperano/gordon", 110) || a.Detail != "vik-2297-gordon-followup-110-rev1" ||
+		a.Key != "mark-ready:github/sperano/gordon/pull/110:vik-2297-gordon-followup-110-rev1:1765254211000001" {
+		t.Errorf("stale ready %+v", a)
+	}
+	if a.Key == Ready("sperano/gordon", 110, "vik-2297-gordon-followup-110-rev1").Key {
+		t.Error("stale ready keyed as the run's own mark-ready")
+	}
+	if StaleReady("sperano/gordon", 110, "vik-2297-gordon-followup-110-rev1", at.Add(time.Microsecond)).Key == a.Key {
+		t.Error("two drafts' stale readies share a key")
 	}
 }
