@@ -29,7 +29,7 @@ func TestCommandComment(t *testing.T) {
 			expectFamily(t, fd, run.TaskCommand, route.Act, "")
 			want := []action.Action{{Key: "post-notice:vikunja/task/5:agent-reply:k1", Kind: action.PostNotice,
 				Target: "vikunja/task/5", Value: notice.AgentReply,
-				Detail: notice.AgentReplyText(c.agent, "Done: **see** the PR.")}}
+				Detail: `{"agent":"` + c.agent + `","text":"Done: **see** the PR."}`}}
 			if !slices.Equal(fd.Actions, want) {
 				t.Errorf("actions %+v, want %+v", fd.Actions, want)
 			}

@@ -8,7 +8,7 @@ import (
 	"github.com/jackc/pgx/v5"
 )
 
-// Snooze is the owner's deferral of a task (v2 migration 0024): it leaves
+// Snooze is the owner's deferral of a task (v2 migration 0025): it leaves
 // the inbox, its status unchanged. Until is a timed snooze's end (nil for
 // none; a read gives nil once it is over), which new activity on the
 // task clears early; ForBlockers lasts

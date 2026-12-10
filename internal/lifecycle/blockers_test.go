@@ -42,14 +42,14 @@ func TestBlockerWaitNotice(t *testing.T) {
 			t.Fatal(err)
 		}
 	}
-	if cs := f.comments[5]; len(cs) != 1 || cs[0].Comment != want {
+	if cs := f.posts(5); len(cs) != 1 || cs[0].Comment != want {
 		t.Fatalf("comments %+v, want one %q", cs, want)
 	}
 	second := action.Notice(action.VikunjaTask(5), notice.BlockerWait, "2")
 	if err := ex.Execute(ctx, second); err != nil {
 		t.Fatal(err)
 	}
-	if cs := f.comments[5]; len(cs) != 2 || cs[1].Comment != want {
+	if cs := f.posts(5); len(cs) != 2 || cs[1].Comment != want {
 		t.Fatalf("comments after a second entry %+v", cs)
 	}
 }
@@ -79,7 +79,7 @@ func TestBlockerWaitNoticeSkips(t *testing.T) {
 			if err := ex.Execute(ctx, action.Notice(action.VikunjaTask(5), notice.BlockerWait, "1")); err != nil {
 				t.Fatal(err)
 			}
-			if cs := f.comments[5]; len(cs) != 0 {
+			if cs := f.posts(5); len(cs) != 0 {
 				t.Fatalf("comments %+v, want none", cs)
 			}
 		})
@@ -94,13 +94,13 @@ func TestBlockerWaitNoticeReadFails(t *testing.T) {
 	err := ex.Execute(ctx, action.Notice(action.VikunjaTask(5), notice.BlockerWait, "1"))
 	var status *ErrStatus
 	if !errors.As(err, &status) || status.Status != http.StatusNotFound || status.Method != http.MethodGet ||
-		len(f.comments[5]) != 0 {
-		t.Fatalf("missing task: %v, %d comments", err, len(f.comments[5]))
+		len(f.posts(5)) != 0 {
+		t.Fatalf("missing task: %v, %d comments", err, len(f.posts(5)))
 	}
 	f.put(blockedTask(false, "Doing"))
 	rows.err = errors.New("db down")
 	if err := ex.Execute(ctx, action.Notice(action.VikunjaTask(5), notice.BlockerWait, "1")); !errors.Is(err, rows.err) ||
-		len(f.comments[5]) != 0 {
-		t.Fatalf("a failed row read: %v, %d comments; want the error and none", err, len(f.comments[5]))
+		len(f.posts(5)) != 0 {
+		t.Fatalf("a failed row read: %v, %d comments; want the error and none", err, len(f.posts(5)))
 	}
 }

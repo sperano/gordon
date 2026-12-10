@@ -91,7 +91,7 @@ func waitForLockWaiter(t *testing.T, dbURL string) {
 		}
 		time.Sleep(admissionPoll)
 	}
-	t.Fatal("no session waits on the admission lock")
+	t.Fatal("no session waits on an advisory lock")
 }
 
 // admissionPoll is how often the test looks for the waiting session.
@@ -118,5 +118,68 @@ func TestWithAdmissionWaiterKeepsNoPoolConnection(t *testing.T) {
 	})
 	if err != nil {
 		t.Fatalf("a pool read while another submission waits for the lock: %v", err)
+	}
+}
+
+// targetLockTarget is the target the target lock tests hold.
+const targetLockTarget = "vikunja/task/7"
+
+// TestWithTargetLockHolderKeepsThePool: fn reads through the pool while
+// it holds the lock, even when the pool has one connection (a lock held
+// on a pool connection would leave fn none).
+func TestWithTargetLockHolderKeepsThePool(t *testing.T) {
+	_, dbURL := storetest.Open(t)
+	s := singleConnStore(t, dbURL)
+	err := s.WithTargetLock(ctx, targetLockTarget, func(context.Context) error {
+		guarded, stop := context.WithTimeout(ctx, lockWaitGuard)
+		defer stop()
+		return s.Ping(guarded)
+	})
+	if err != nil {
+		t.Fatalf("a pool read under the target lock: %v", err)
+	}
+}
+
+// TestWithTargetLockExcludesTheTransactionLock: WithTaskStatus (the
+// target's transaction-scoped lock) waits while WithTargetLock holds the
+// target, and runs once it is released.
+func TestWithTargetLockExcludesTheTransactionLock(t *testing.T) {
+	s, dbURL := storetest.Open(t)
+	done := make(chan error, 1)
+	err := s.WithTargetLock(ctx, targetLockTarget, func(context.Context) error {
+		go func() {
+			done <- s.WithTaskStatus(ctx, targetLockTarget, 0, func(context.Context, store.TaskStatus) error { return nil })
+		}()
+		waitForLockWaiter(t, dbURL)
+		return nil
+	})
+	if err != nil {
+		t.Fatalf("WithTargetLock = %v", err)
+	}
+	if werr := <-done; werr != nil {
+		t.Fatalf("WithTaskStatus after the release = %v, want nil", werr)
+	}
+}
+
+// TestWithTargetLockWaitHonoursContext: a second holder of the target
+// waits, and gives up with its context.
+func TestWithTargetLockWaitHonoursContext(t *testing.T) {
+	s, dbURL := storetest.Open(t)
+	ran := false
+	err := s.WithTargetLock(ctx, targetLockTarget, func(context.Context) error {
+		waiting, cancel := context.WithCancel(ctx)
+		done := make(chan error, 1)
+		go func() {
+			done <- s.WithTargetLock(waiting, targetLockTarget, func(context.Context) error { ran = true; return nil })
+		}()
+		waitForLockWaiter(t, dbURL)
+		cancel()
+		return <-done
+	})
+	if !errors.Is(err, context.Canceled) {
+		t.Fatalf("cancelled waiter = %v, want context.Canceled", err)
+	}
+	if ran {
+		t.Fatal("the waiter ran fn without the lock")
 	}
 }

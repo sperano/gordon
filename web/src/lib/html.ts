@@ -30,6 +30,13 @@ const SAFE_URL = /^(?:https?:|mailto:)/i;
 /** A copied attachment's address on the app's own origin: the only image source and the only relative link kept. */
 const ATTACHMENT_URL = /^\/api\/attachments\/\d+$/;
 
+/** Whether an entry's body is HTML: Vikunja's comments, and the notices
+ * Gordon records (the texts it posted on Vikunja before; a refused
+ * command's sentence is plain text, which reads the same as HTML). */
+export function isHtml(entry: { source: string; kind?: string }): boolean {
+	return entry.source === 'vikunja' || (entry.source === 'gordon' && entry.kind === 'notice');
+}
+
 /** The safe nodes of an HTML fragment. */
 export function sanitize(html: string): HtmlNode[] {
 	const doc = new DOMParser().parseFromString(html, 'text/html');

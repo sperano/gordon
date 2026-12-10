@@ -3,7 +3,7 @@
 // replaces the chain: edges are explicit, anything without one runs in
 // parallel.
 import { graphql, type Fetch } from './api';
-import { sanitize, type HtmlNode } from './html';
+import { isHtml, sanitize, type HtmlNode } from './html';
 import { AGENT_SUBTASKS_FIELDS, type AgentSubtasks } from './subtasks';
 import type { Entry, TaskStatus, TaskSummary } from './thread';
 import { taskNumber } from './tasknumber';
@@ -276,18 +276,28 @@ function waitsFor(from: string, to: string, blockers: Map<string, string[]>): bo
 /** The longest excerpt of a message a card shows, in characters. */
 export const EXCERPT_CHARS = 200;
 
-/** A message's text on one line, cut to EXCERPT_CHARS: Vikunja's HTML
- * reduced to its text, GitHub's Markdown as written. */
-export function excerpt(entry: Pick<Entry, 'source' | 'body'>): string {
-	const raw = entry.source === 'vikunja' ? textOf(sanitize(entry.body)) : entry.body;
+/** A message's text on one line, cut to EXCERPT_CHARS: HTML (isHtml)
+ * reduced to its text, Markdown as written. */
+export function excerpt(entry: Pick<Entry, 'source' | 'body'> & Partial<Pick<Entry, 'kind'>>): string {
+	const raw = isHtml(entry) ? textOf(sanitize(entry.body)) : entry.body;
 	const text = raw.replace(/\s+/g, ' ').trim();
 	const chars = [...text];
 	return chars.length > EXCERPT_CHARS ? `${chars.slice(0, EXCERPT_CHARS - 1).join('').trimEnd()}…` : text;
 }
 
-/** The text of nodes, elements apart by a space (paragraphs, items). */
+/** The inline elements, whose text runs on with their neighbours'. */
+const INLINE = new Set(['a', 'strong', 'b', 'em', 'i', 'u', 's', 'del', 'code']);
+
+/** The text of nodes, block elements apart by a space (paragraphs,
+ * items), inline ones as written. */
 function textOf(nodes: HtmlNode[]): string {
-	return nodes.map((n) => (n.type === 'text' ? n.text : ` ${textOf(n.children)} `)).join('');
+	return nodes
+		.map((n) => {
+			if (n.type === 'text') return n.text;
+			const inner = textOf(n.children);
+			return INLINE.has(n.tag) ? inner : ` ${inner} `;
+		})
+		.join('');
 }
 
 /** The header's counts: subtasks, then each status present, in status order. */

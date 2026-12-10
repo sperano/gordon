@@ -16,39 +16,19 @@ const heldRun = "vik-5-sillage-impl-opus"
 
 // TestHoldActions: a held run's writes are its hold notice alone, keyed
 // by its place among the run's hold notices after the first: no label
-// says the task waits.
+// says the task waits, and a held follow-up's request gets no ⏳.
 func TestHoldActions(t *testing.T) {
 	h := notice.Hold{Run: heldRun, Reason: notice.HoldLimit, Variant: "claude-opus", Running: 2, Limit: 2}
 	want := []action.Action{
 		{Key: "post-notice:vikunja/task/5:queued:" + heldRun + ":limit:claude-opus:2", Kind: action.PostNotice,
 			Target: action.VikunjaTask(5), Value: notice.Queued, Detail: heldRun + ":limit:claude-opus:2:2"},
 	}
-	if got := route.HoldActions(5, 0, h, 0); !reflect.DeepEqual(got, want) {
+	if got := route.HoldActions(5, h, 0); !reflect.DeepEqual(got, want) {
 		t.Fatalf("hold actions\n%+v\nwant\n%+v", got, want)
 	}
 	want[0].Key += ":2"
-	if got := route.HoldActions(5, 0, h, 2); !reflect.DeepEqual(got, want) {
+	if got := route.HoldActions(5, h, 2); !reflect.DeepEqual(got, want) {
 		t.Fatalf("the third hold notice's actions\n%+v\nwant\n%+v", got, want)
-	}
-}
-
-// TestHoldActionsReactOnAFollowUpsRequest: a held follow-up's request
-// gets the ⏳, keyed by the comment alone, so a later hold of the run
-// (another reason, another seq) queues the same reaction.
-func TestHoldActionsReactOnAFollowUpsRequest(t *testing.T) {
-	limit := notice.Hold{Run: heldRun, Reason: notice.HoldLimit, Variant: "claude-opus", Running: 2, Limit: 2}
-	branch := notice.Hold{Run: heldRun, Reason: notice.HoldBranch, Branch: "kelos/vikunja-5", Holder: "other-1"}
-	want := action.Action{Key: "react:vikunja/comment/7:hourglass", Kind: action.React,
-		Target: action.VikunjaComment(7), Value: "hourglass"}
-	for i, s := range []struct {
-		hold notice.Hold
-		seq  int
-	}{{limit, 0}, {branch, 1}} {
-		got := route.HoldActions(5, 7, s.hold, s.seq)
-		if plain := route.HoldActions(5, 0, s.hold, s.seq); len(got) != len(plain)+1 ||
-			!reflect.DeepEqual(got[:len(plain)], plain) || got[len(plain)] != want {
-			t.Fatalf("hold %d of a follow-up\n%+v\nwant\n%+v then %+v", i, got, plain, want)
-		}
 	}
 }
 
