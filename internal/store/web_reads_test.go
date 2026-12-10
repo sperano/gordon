@@ -73,7 +73,7 @@ func setTask(t *testing.T, dbURL string, vikunjaID int64, status store.TaskStatu
 func TestWebTaskView(t *testing.T) {
 	owner, web, dbURL := webStore(t)
 	storetest.Exec(t, dbURL, `UPDATE tasks SET agent = 'claude-opus', effort = 'high', flag_local = true,
-		mode = 'aws-apply', title = 'Deploy' WHERE vikunja_id = 102`)
+		mode = 'aws-apply', title = 'Deploy', origin = 'cluster-triage' WHERE vikunja_id = 102`)
 	setTask(t, dbURL, 102, store.StatusRunning, "courge", 5)
 	id := gordonID(t, owner, 102)
 	v, err := web.TaskView(ctx, id)
@@ -81,7 +81,8 @@ func TestWebTaskView(t *testing.T) {
 		t.Fatal(err)
 	}
 	want := store.TaskRow{VikunjaID: 102, Project: "courge", Title: "Deploy", Status: store.StatusRunning,
-		Mode: store.ModeAWSApply, Agent: "claude-opus", Effort: "high", Local: true, FixSuggestions: true}
+		Mode: store.ModeAWSApply, Agent: "claude-opus", Effort: "high", Local: true, FixSuggestions: true,
+		Origin: store.OriginClusterTriage}
 	if v.ID != id || v.Row != want || !v.UpdatedAt.Equal(time.Date(2026, 12, 6, 12, 5, 0, 0, time.UTC)) ||
 		v.CreatedAt.IsZero() {
 		t.Fatalf("TaskView = %+v, want id %d, %+v, updated 12:05", v, id, want)

@@ -3,14 +3,14 @@
 // whole transcript) and the stored events of a finished run, page by page.
 import { graphql, type Fetch } from './api';
 import type { MessageMode } from './commands';
-import type { TaskMode } from './inbox';
+import type { TaskMode, TaskOrigin } from './inbox';
 import type { RunStreamData } from '../run/lib/stored';
 
 /** The most entries or events one read returns: the API's bound. */
 export const PAGE_LIMIT = 1000;
 
 const SUMMARY =
-	'id vikunjaId project title status mode agent effort local manualSteps fixSuggestions archived createdAt updatedAt';
+	'id vikunjaId project title status mode agent effort local manualSteps fixSuggestions origin archived createdAt updatedAt';
 
 /** The task's fields and what changes around its thread as it goes. */
 const SIDE_FIELDS = `${SUMMARY}
@@ -86,6 +86,8 @@ export interface TaskSummary {
 	manualSteps: boolean;
 	/** Whether review bots' suggestions start follow-ups on the task's pull requests: read by the task page only. */
 	fixSuggestions?: boolean;
+	/** What filed the task; null for the owner or an agent. Read by the board, list and task pages. */
+	origin?: TaskOrigin | null;
 	/** Archived by the Vikunja import: read-only, every command on it refused. */
 	archived: boolean;
 	createdAt: string;

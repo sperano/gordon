@@ -220,13 +220,13 @@ type ImportState struct {
 // ImportStateOf reads what Gordon holds of Vikunja task vikunjaID.
 func (s *Store) ImportStateOf(ctx context.Context, vikunjaID int64) (ImportState, error) {
 	st := ImportState{Bodies: map[string]string{}, Updated: map[string]time.Time{}}
-	var status, mode string
+	var status, mode, origin string
 	err := s.pool.QueryRow(ctx, `SELECT t.id, t.project, t.title, t.status, t.mode, coalesce(t.agent, ''),
-			coalesce(t.effort, ''), t.flag_local, t.flag_manual_steps, t.archived_at IS NOT NULL, t.description,
-			t.created_at, i.snapshot
+			coalesce(t.effort, ''), t.flag_local, t.flag_manual_steps, coalesce(t.origin, ''),
+			t.archived_at IS NOT NULL, t.description, t.created_at, i.snapshot
 		FROM tasks t LEFT JOIN vikunja_imports i ON i.vikunja_id = t.vikunja_id WHERE t.vikunja_id = $1`, vikunjaID).
 		Scan(&st.ID, &st.Row.Project, &st.Row.Title, &status, &mode, &st.Row.Agent, &st.Row.Effort, &st.Row.Local,
-			&st.Row.ManualSteps, &st.Archived, &st.Description, &st.CreatedAt, &st.Snapshot)
+			&st.Row.ManualSteps, &origin, &st.Archived, &st.Description, &st.CreatedAt, &st.Snapshot)
 	if errors.Is(err, pgx.ErrNoRows) {
 		return st, nil
 	}
@@ -234,6 +234,7 @@ func (s *Store) ImportStateOf(ctx context.Context, vikunjaID int64) (ImportState
 		return st, err
 	}
 	st.Exists, st.Row.VikunjaID, st.Row.Status, st.Row.Mode = true, vikunjaID, TaskStatus(status), TaskMode(mode)
+	st.Row.Origin = TaskOrigin(origin)
 	st.Imported = st.Snapshot != nil
 	if st.Unarchived, err = ownerUnarchived(ctx, s.pool, vikunjaID); err != nil {
 		return st, err

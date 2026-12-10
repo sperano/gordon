@@ -70,7 +70,20 @@ type TaskRow struct {
 	// sync never writes it (a new row takes its project's setting, and
 	// the owner's set-fix-suggestions command sets it: SetFixSuggestions).
 	FixSuggestions bool
+	// Origin is what filed the task (OriginClusterTriage), "" for the
+	// owner or an agent. The task sync sets it and never clears it.
+	Origin TaskOrigin
 }
+
+// TaskOrigin is what filed a task, when it is not the owner or an agent.
+type TaskOrigin string
+
+// Task origins: OriginNone for the owner or an agent, OriginClusterTriage
+// for a task the cluster triage agent filed.
+const (
+	OriginNone          TaskOrigin = ""
+	OriginClusterTriage TaskOrigin = "cluster-triage"
+)
 
 // TaskRelation is a relation between two tasks, by Vikunja task id.
 type TaskRelation struct {
@@ -175,12 +188,12 @@ func lastPerTask(rows []TaskRow) []TaskRow {
 }
 
 // taskColumns are the unnest arguments upsertTasks binds, as u(...): an
-// empty status is the backlog. label_ms is the manual-steps label; the
-// flag is also set by post-merge steps left to run on an open task
-// (post_merge_steps_pending).
-const taskColumns = `(SELECT v, p, ti, coalesce(nullif(s, ''), 'backlog') AS s, m, a, e, l, label_ms, ord
+// empty status is the backlog, an empty origin none (NULL). label_ms is
+// the manual-steps label; the flag is also set by post-merge steps left
+// to run on an open task (post_merge_steps_pending).
+const taskColumns = `(SELECT v, p, ti, coalesce(nullif(s, ''), 'backlog') AS s, m, a, e, l, label_ms, nullif(o, '') AS o, ord
 	FROM unnest($1::bigint[], $2::text[], $3::text[], $4::text[], $5::text[], $6::text[], $7::text[],
-		$8::boolean[], $9::boolean[]) WITH ORDINALITY AS x(v, p, ti, s, m, a, e, l, label_ms, ord)) AS u`
+		$8::boolean[], $9::boolean[], $10::text[]) WITH ORDINALITY AS x(v, p, ti, s, m, a, e, l, label_ms, o, ord)) AS u`
 
 // manualSteps is the manual-steps flag of a row in status (an SQL
 // expression) of the unnested u.
@@ -198,9 +211,10 @@ const keptMode = `(CASE WHEN t.mode = 'ask' AND u.m = 'do' THEN t.mode ELSE u.m 
 // and an empty agent or effort inheriting their project's settings (NULL
 // when it has none), the manual-steps flag also set by pending post-merge
 // steps, then updates the existing ones but for their status, which
-// Gordon's decisions own (route.StatusChange): there an empty agent or
-// effort keeps the row's, since Vikunja cannot say "the default", and an
-// ask row stays one while Vikunja says do (keptMode). It returns how
+// Gordon's decisions own (route.StatusChange): there an empty agent,
+// effort or origin keeps the row's, since Vikunja cannot say "the
+// default" and an origin is not undone, and an ask row stays one while
+// Vikunja says do (keptMode). It returns how
 // many rows it inserted or changed.
 func upsertTasks(ctx context.Context, tx pgx.Tx, rows []TaskRow) (int, error) {
 	var (
@@ -208,19 +222,21 @@ func upsertTasks(ctx context.Context, tx pgx.Tx, rows []TaskRow) (int, error) {
 		projects, titles, statuses, modes, ags []string
 		efforts                                []string
 		locals, manuals                        []bool
+		origins                                []string
 	)
 	for _, r := range rows {
 		ids, projects, titles = append(ids, r.VikunjaID), append(projects, r.Project), append(titles, r.Title)
 		statuses, modes = append(statuses, string(r.Status)), append(modes, string(r.Mode))
 		ags, efforts = append(ags, r.Agent), append(efforts, r.Effort)
 		locals, manuals = append(locals, r.Local), append(manuals, r.ManualSteps)
+		origins = append(origins, string(r.Origin))
 	}
-	args := []any{ids, projects, titles, statuses, modes, ags, efforts, locals, manuals}
+	args := []any{ids, projects, titles, statuses, modes, ags, efforts, locals, manuals, origins}
 	inserted, err := tx.Exec(ctx, `INSERT INTO tasks
 			(vikunja_id, project, title, status, mode, agent, effort, flag_local, flag_manual_steps,
-				flag_fix_suggestions)
+				flag_fix_suggestions, origin)
 		SELECT v, p, ti, s, m, coalesce(nullif(a, ''), ps.default_agent), coalesce(nullif(e, ''), ps.default_effort),
-			l, `+manualSteps("u.s")+`, coalesce(ps.fix_suggestions, $10)
+			l, `+manualSteps("u.s")+`, coalesce(ps.fix_suggestions, $11), o
 		FROM `+taskColumns+` LEFT JOIN project_settings ps ON ps.project = u.p
 		ORDER BY ord
 		ON CONFLICT (vikunja_id) DO NOTHING`, append(args, DefaultFixSuggestions)...)
@@ -229,12 +245,15 @@ func upsertTasks(ctx context.Context, tx pgx.Tx, rows []TaskRow) (int, error) {
 	}
 	updated, err := tx.Exec(ctx, `UPDATE tasks t SET project = u.p, title = u.ti, mode = `+keptMode+`,
 			agent = coalesce(nullif(u.a, ''), t.agent), effort = coalesce(nullif(u.e, ''), t.effort),
-			flag_local = u.l, flag_manual_steps = `+manualSteps("t.status")+`, archived_at = NULL, updated_at = now()
+			flag_local = u.l, flag_manual_steps = `+manualSteps("t.status")+`, origin = coalesce(u.o, t.origin),
+			archived_at = NULL, updated_at = now()
 		FROM `+taskColumns+`
 		WHERE t.vikunja_id = u.v
-			AND (t.project, t.title, t.mode, t.agent, t.effort, t.flag_local, t.flag_manual_steps, t.archived_at)
+			AND (t.project, t.title, t.mode, t.agent, t.effort, t.flag_local, t.flag_manual_steps, t.origin,
+				t.archived_at)
 			IS DISTINCT FROM (u.p, u.ti, `+keptMode+`, coalesce(nullif(u.a, ''), t.agent),
-				coalesce(nullif(u.e, ''), t.effort), u.l, `+manualSteps("t.status")+`, NULL::timestamptz)`, args...)
+				coalesce(nullif(u.e, ''), t.effort), u.l, `+manualSteps("t.status")+`, coalesce(u.o, t.origin),
+				NULL::timestamptz)`, args...)
 	if err != nil {
 		return 0, err
 	}
@@ -385,13 +404,13 @@ func (s *Store) OpenTasks(ctx context.Context) ([]int64, error) {
 func (s *Store) TaskByVikunjaID(ctx context.Context, vikunjaID int64) (int64, TaskRow, error) {
 	var id int64
 	r := TaskRow{VikunjaID: vikunjaID}
-	var status, mode string
+	var status, mode, origin string
 	err := s.pool.QueryRow(ctx, `SELECT id, project, title, status, mode, coalesce(agent, ''), coalesce(effort, ''),
-			flag_local, flag_manual_steps, flag_fix_suggestions
+			flag_local, flag_manual_steps, flag_fix_suggestions, coalesce(origin, '')
 		FROM tasks WHERE vikunja_id = $1`, vikunjaID).
 		Scan(&id, &r.Project, &r.Title, &status, &mode, &r.Agent, &r.Effort, &r.Local, &r.ManualSteps,
-			&r.FixSuggestions)
-	r.Status, r.Mode = TaskStatus(status), TaskMode(mode)
+			&r.FixSuggestions, &origin)
+	r.Status, r.Mode, r.Origin = TaskStatus(status), TaskMode(mode), TaskOrigin(origin)
 	return id, r, err
 }
 
@@ -399,16 +418,16 @@ func (s *Store) TaskByVikunjaID(ctx context.Context, vikunjaID int64) (int64, Ta
 // none.
 func (s *Store) TaskByID(ctx context.Context, id int64) (TaskRow, error) {
 	var r TaskRow
-	var status, mode string
+	var status, mode, origin string
 	err := s.pool.QueryRow(ctx, `SELECT coalesce(vikunja_id, 0), project, title, status, mode, coalesce(agent, ''),
-			coalesce(effort, ''), flag_local, flag_manual_steps, flag_fix_suggestions
+			coalesce(effort, ''), flag_local, flag_manual_steps, flag_fix_suggestions, coalesce(origin, '')
 		FROM tasks WHERE id = $1`, id).
 		Scan(&r.VikunjaID, &r.Project, &r.Title, &status, &mode, &r.Agent, &r.Effort, &r.Local, &r.ManualSteps,
-			&r.FixSuggestions)
+			&r.FixSuggestions, &origin)
 	if errors.Is(err, pgx.ErrNoRows) {
 		return TaskRow{}, ErrNoTask
 	}
-	r.Status, r.Mode = TaskStatus(status), TaskMode(mode)
+	r.Status, r.Mode, r.Origin = TaskStatus(status), TaskMode(mode), TaskOrigin(origin)
 	return r, err
 }
 
@@ -438,7 +457,8 @@ type RelatedTask struct {
 // it has none or there is no such task.
 func (s *Store) TaskRelationsOf(ctx context.Context, id int64) ([]RelatedTask, error) {
 	rows, err := s.pool.Query(ctx, `SELECT r.kind, t.id, coalesce(t.vikunja_id, 0), t.project, t.title, t.status, t.mode,
-			coalesce(t.agent, ''), coalesce(t.effort, ''), t.flag_local, t.flag_manual_steps, t.flag_fix_suggestions
+			coalesce(t.agent, ''), coalesce(t.effort, ''), t.flag_local, t.flag_manual_steps, t.flag_fix_suggestions,
+			coalesce(t.origin, '')
 		FROM (
 			SELECT CASE kind WHEN 'parent' THEN 'parent' WHEN 'blocked_by' THEN 'blocked_by' ELSE 'related' END AS kind,
 				other_id AS id
@@ -454,10 +474,11 @@ func (s *Store) TaskRelationsOf(ctx context.Context, id int64) ([]RelatedTask, e
 	}
 	return pgx.CollectRows(rows, func(row pgx.CollectableRow) (RelatedTask, error) {
 		var t RelatedTask
-		var kind, status, mode string
+		var kind, status, mode, origin string
 		err := row.Scan(&kind, &t.ID, &t.Row.VikunjaID, &t.Row.Project, &t.Row.Title, &status, &mode,
-			&t.Row.Agent, &t.Row.Effort, &t.Row.Local, &t.Row.ManualSteps, &t.Row.FixSuggestions)
+			&t.Row.Agent, &t.Row.Effort, &t.Row.Local, &t.Row.ManualSteps, &t.Row.FixSuggestions, &origin)
 		t.Kind, t.Row.Status, t.Row.Mode = RelatedKind(kind), TaskStatus(status), TaskMode(mode)
+		t.Row.Origin = TaskOrigin(origin)
 		return t, err
 	})
 }

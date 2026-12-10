@@ -13,6 +13,7 @@ export function task(over: Partial<InboxTask> = {}): InboxTask {
 		effort: null,
 		local: false,
 		manualSteps: false,
+		origin: null,
 		updatedAt: '2026-12-06T11:00:00Z',
 		...over
 	};

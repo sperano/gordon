@@ -13,7 +13,7 @@ export const BOARD_QUERY = `query Board($project: String) {
   projectList { name favorite archived }
 }
 fragment BoardTask on TaskSummary {
-  id vikunjaId project title status mode agent effort local manualSteps archived createdAt updatedAt
+  id vikunjaId project title status mode agent effort local manualSteps origin archived createdAt updatedAt
 }`;
 
 export const START_MUTATION = `mutation Start($id: ID!, $key: String!) {

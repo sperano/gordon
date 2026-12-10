@@ -73,18 +73,18 @@ type ParentView struct {
 // taskViewColumns are a TaskView's columns of tasks t, in scanTaskView's
 // order.
 const taskViewColumns = `t.id, coalesce(t.vikunja_id, 0), t.project, t.title, t.status, t.mode, coalesce(t.agent, ''),
-	coalesce(t.effort, ''), t.flag_local, t.flag_manual_steps, t.flag_fix_suggestions, t.created_at, t.updated_at,
-	t.archived_at IS NOT NULL`
+	coalesce(t.effort, ''), t.flag_local, t.flag_manual_steps, t.flag_fix_suggestions, coalesce(t.origin, ''),
+	t.created_at, t.updated_at, t.archived_at IS NOT NULL`
 
 // scanTaskView scans taskViewColumns after the leading destinations.
 func scanTaskView(row pgx.Row, leading ...any) (TaskView, error) {
 	var v TaskView
-	var status, mode string
+	var status, mode, origin string
 	dest := append(leading, &v.ID, &v.Row.VikunjaID, &v.Row.Project, &v.Row.Title, &status, &mode,
-		&v.Row.Agent, &v.Row.Effort, &v.Row.Local, &v.Row.ManualSteps, &v.Row.FixSuggestions, &v.CreatedAt,
-		&v.UpdatedAt, &v.Archived)
+		&v.Row.Agent, &v.Row.Effort, &v.Row.Local, &v.Row.ManualSteps, &v.Row.FixSuggestions, &origin,
+		&v.CreatedAt, &v.UpdatedAt, &v.Archived)
 	err := row.Scan(dest...)
-	v.Row.Status, v.Row.Mode = TaskStatus(status), TaskMode(mode)
+	v.Row.Status, v.Row.Mode, v.Row.Origin = TaskStatus(status), TaskMode(mode), TaskOrigin(origin)
 	return v, err
 }
 

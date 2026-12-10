@@ -234,6 +234,21 @@ describe('ListPage', () => {
 		expect(within(row).getByText('manual steps').className).toContain('attention');
 	});
 
+	it('names what filed a task in its flags', async () => {
+		const triaged = summary({ id: '7', vikunjaId: 107, title: 'Fix the crash', origin: 'CLUSTER_TRIAGE' });
+		renderPage({ load: loader(boardPage(board([triaged]))) });
+		await settle();
+		const row = screen.getByRole('link', { name: 'Fix the crash' }).closest('tr')!;
+		expect(within(row).getByText('cluster triage').className).toBe('chip info');
+	});
+
+	it('numbers a task without a Vikunja task by its Gordon id', async () => {
+		const orphan = summary({ id: '208900', vikunjaId: null, title: 'Gordon only' });
+		renderPage({ load: loader(boardPage(board([orphan]))) });
+		await settle();
+		expect(cells()[0][0]).toBe('#208900');
+	});
+
 	it('marks archived tasks', async () => {
 		const archived = summary({ id: '9', vikunjaId: 109, title: 'Old one', archived: true });
 		renderPage({ load: loader(boardPage(board([archived]))) });

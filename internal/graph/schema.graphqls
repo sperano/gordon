@@ -416,6 +416,12 @@ enum TaskMode {
   ANSIBLE_APPLY
 }
 
+"What filed a task, when it is not the owner or an agent."
+enum TaskOrigin {
+  "The cluster triage agent (the task's cluster-triage label)."
+  CLUSTER_TRIAGE
+}
+
 "A task's typed fields, without anything read from another table."
 type TaskSummary {
   id: ID!
@@ -433,6 +439,8 @@ type TaskSummary {
   manualSteps: Boolean!
   "Whether review bots' suggestions, not only their blocking findings, start follow-ups on the task's pull requests."
   fixSuggestions: Boolean!
+  "What filed the task; null for the owner or an agent."
+  origin: TaskOrigin
   "A task the Vikunja import archived (closed in Vikunja, or of a project Gordon does not route): read-only, every command on it refused."
   archived: Boolean!
   createdAt: Time!
@@ -453,6 +461,7 @@ type Task {
   local: Boolean!
   manualSteps: Boolean!
   fixSuggestions: Boolean!
+  origin: TaskOrigin
   archived: Boolean!
   createdAt: Time!
   updatedAt: Time!

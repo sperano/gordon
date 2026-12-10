@@ -11,7 +11,7 @@ const REFRESH = 1000;
 const FULL: InboxData = {
 	waitingOnYou: [
 		task({ id: '7', title: 'Answer me', project: 'hollingsworth', mode: 'DISCUSS', agent: 'codex', local: true }),
-		task({ id: '8', title: 'Second', updatedAt: '2026-12-04T12:00:00Z' })
+		task({ id: '8', title: 'Second', updatedAt: '2026-12-04T12:00:00Z', origin: 'CLUSTER_TRIAGE' })
 	],
 	review: [task({ id: '9', title: 'Merge me', status: 'REVIEW', effort: 'high', manualSteps: true })],
 	accounts: []
@@ -66,6 +66,7 @@ describe('InboxPage', () => {
 		expect(rows[0].querySelector('time')?.getAttribute('datetime')).toBe('2026-12-06T11:00:00Z');
 		expect(rows[0].querySelector('time')?.getAttribute('title')).toBe('Dec 6, 2026, 11:00 UTC');
 		expect(rows[1].querySelector('time')?.textContent).toBe('2d ago');
+		expect([...rows[1].querySelectorAll('.chip')].map((c) => c.textContent)).toEqual(['gordon', 'do', 'cluster triage']);
 
 		const review = screen.getByRole('region', { name: 'In review' });
 		const reviewRow = within(review).getByRole('listitem');

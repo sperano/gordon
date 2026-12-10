@@ -49,8 +49,9 @@ var workerUpdates = map[string]string{
 	// owner's set-fix-suggestions command sets its fix-suggestions flag.
 	// The sync clears the archive mark of a task Vikunja lists open
 	// again, never sets it (only the import does, as the schema owner).
+	// It sets a task's origin from its label, never clears it.
 	"tasks": "project, title, status, mode, agent, effort, flag_local, flag_manual_steps, flag_fix_suggestions, " +
-		"archived_at, updated_at",
+		"origin, archived_at, updated_at",
 	// A merge binds a task's declared steps; their recipe, arguments and
 	// position are fixed once declared.
 	"post_merge_steps": "merge_sha, repository, pr_number, bound_at",
@@ -250,7 +251,7 @@ const receiverSettingsColumns = "default_agent, default_mode, default_effort, re
 // receiverTaskColumns are the tasks columns the receiver's /v2/ API reads:
 // the ids a transcript or a command resolves, and the fields a status
 // read answers.
-const receiverTaskColumns = "id, vikunja_id, project, title, status, mode, agent, effort, flag_local, " +
+const receiverTaskColumns = "id, vikunja_id, project, title, status, mode, agent, effort, flag_local, origin, " +
 	"flag_manual_steps, flag_fix_suggestions"
 
 // receiverColumns are the inbox columns the receiver writes: the verified

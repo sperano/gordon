@@ -14,6 +14,7 @@ import {
 	toggleColumn,
 	unlisted,
 	type ListRow,
+	type ListSort,
 	type SortColumn
 } from './tasklist';
 
@@ -80,6 +81,13 @@ describe('rowShows', () => {
 	])('matches filter %j on the title or #id', (filter, shown) => {
 		expect(rowShows(row({ vikunjaId: 101, title: 'Add retry' }), filter, false)).toBe(shown);
 	});
+
+	it.each([
+		['#2089', true],
+		['null', false]
+	])('matches filter %j on the Gordon id of a task without a Vikunja task', (filter, shown) => {
+		expect(rowShows(row({ id: '208900', vikunjaId: null, title: 'Gordon only' }), filter, false)).toBe(shown);
+	});
 });
 
 describe('sortRows', () => {
@@ -140,6 +148,14 @@ describe('sortRows', () => {
 	] as [SortColumn, number[]][])('sorts by %s ascending, and the reverse descending', (column, ids) => {
 		expect(sortRows([a, b, c], { column, direction: 'asc' }).map((r) => r.task.vikunjaId)).toEqual(ids);
 		expect(sortRows([a, b, c], { column, direction: 'desc' }).map((r) => r.task.vikunjaId)).toEqual([...ids].reverse());
+	});
+
+	it('sorts a task without a Vikunja task by its Gordon id, by id and on ties', () => {
+		const rows = [row({ id: '500', vikunjaId: null, agent: 'x' }), row({ id: '9', vikunjaId: 200, agent: 'x' })];
+		const ids = (sort: ListSort) => sortRows(rows, sort).map((r) => r.task.id);
+		expect(ids({ column: 'id', direction: 'asc' })).toEqual(['9', '500']);
+		expect(ids({ column: 'id', direction: 'desc' })).toEqual(['500', '9']);
+		expect(ids({ column: 'agent', direction: 'desc' })).toEqual(['9', '500']);
 	});
 
 	it('breaks ties by Vikunja id, lowest first, in both directions', () => {

@@ -3,7 +3,9 @@
 	// header click sorting by its column.
 	import { formatTime } from '../run/lib/format';
 	import StatusBadge from './StatusBadge.svelte';
+	import OriginChip from './OriginChip.svelte';
 	import { parentTone } from './board';
+	import { taskNumber } from './tasknumber';
 	import { age, modeLabel, taskHref } from './inbox';
 	import { COLUMN_LABELS, type ListColumn, type ListRow, type ListSort, type SortColumn } from './tasklist';
 
@@ -50,7 +52,7 @@
 					{#each columns as column (column)}
 						<td class={column}>
 							{#if column === 'id'}
-								#{task.vikunjaId}
+								{taskNumber(task)}
 							{:else if column === 'title'}
 								<a href={taskHref(task)}>{task.title}</a>
 							{:else if column === 'project'}
@@ -72,6 +74,7 @@
 								{#if task.archived}<span class="chip" title="Archived from Vikunja: read-only">archived</span>{/if}
 								{#if task.local}<span class="chip warning">local</span>{/if}
 								{#if task.manualSteps}<span class="chip attention">manual steps</span>{/if}
+								<OriginChip origin={task.origin} />
 							{:else if column === 'created'}
 								<time datetime={task.createdAt} title={formatTime(task.createdAt)}>{age(task.createdAt, now)}</time>
 							{:else if column === 'updated'}

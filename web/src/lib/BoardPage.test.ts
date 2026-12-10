@@ -108,6 +108,15 @@ describe('BoardPage', () => {
 		expect(card.querySelector('.stripe')?.getAttribute('title')).toBe('Subtask of #208800 Gordon epic');
 	});
 
+	it('names what filed a card', async () => {
+		const triaged = summary({ id: '5', vikunjaId: 105, title: 'Fix the crash', status: 'BACKLOG', origin: 'CLUSTER_TRIAGE' });
+		renderPage({ load: loader(boardPage(board([triaged, RUNNING]))) });
+		await settle();
+		const card = within(column('backlog')).getByRole('listitem');
+		expect([...card.querySelectorAll('.chip')].map((c) => c.textContent)).toEqual(['cluster triage']);
+		expect(within(column('running')).getByRole('listitem').querySelector('.chip')).toBeNull();
+	});
+
 	it("shows a column per status with its count and cards, the project's links", async () => {
 		const { load } = renderPage();
 		await settle();

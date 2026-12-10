@@ -18,10 +18,27 @@ func Summary(v store.TaskView) (TaskSummary, error) {
 	if !mode.IsValid() {
 		return TaskSummary{}, fmt.Errorf("task %d: unknown mode %q", v.ID, v.Row.Mode)
 	}
+	origin, err := originOf(v)
+	if err != nil {
+		return TaskSummary{}, err
+	}
 	return TaskSummary{ID: ID(v.ID), VikunjaID: vikunjaID(v.Row.VikunjaID), Project: v.Row.Project, Title: v.Row.Title,
 		Status: status, Mode: mode, Agent: optional(v.Row.Agent), Effort: optional(v.Row.Effort),
-		Local: v.Row.Local, ManualSteps: v.Row.ManualSteps, FixSuggestions: v.Row.FixSuggestions,
+		Local: v.Row.Local, ManualSteps: v.Row.ManualSteps, FixSuggestions: v.Row.FixSuggestions, Origin: origin,
 		Archived: v.Archived, CreatedAt: v.CreatedAt, UpdatedAt: v.UpdatedAt}, nil
+}
+
+// originOf is v's origin as the schema's enum, nil for none; an error
+// for a value the schema lacks.
+func originOf(v store.TaskView) (*TaskOrigin, error) {
+	if v.Row.Origin == store.OriginNone {
+		return nil, nil
+	}
+	o := TaskOrigin(enumName(string(v.Row.Origin)))
+	if !o.IsValid() {
+		return nil, fmt.Errorf("task %d: unknown origin %q", v.ID, v.Row.Origin)
+	}
+	return &o, nil
 }
 
 // vikunjaID is a task's Vikunja id as the schema gives it: null for a

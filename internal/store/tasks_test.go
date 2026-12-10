@@ -190,10 +190,44 @@ func TestSyncTasksInheritsProjectSettings(t *testing.T) {
 	}
 }
 
+// TestSyncTasksKeepsTheOrigin: a new row takes its origin (NULL for
+// none), a row synced with one gains it, and a later sync without one
+// (its label removed) keeps it and changes nothing.
+func TestSyncTasksKeepsTheOrigin(t *testing.T) {
+	s, dbURL := storetest.Open(t)
+	triaged, plain := taskRow(1, store.StatusBacklog), taskRow(2, store.StatusBacklog)
+	triaged.Origin = store.OriginClusterTriage
+	if _, err := s.SyncTasks(ctx, []store.TaskRow{triaged, plain}, nil); err != nil {
+		t.Fatal(err)
+	}
+	if n := count(t, dbURL, `SELECT count(*) FROM tasks WHERE vikunja_id = 2 AND origin IS NULL`); n != 1 {
+		t.Fatalf("task without an origin: %d rows with a NULL origin, want 1", n)
+	}
+	if _, got, err := s.TaskByVikunjaID(ctx, 1); err != nil || got != triaged {
+		t.Fatalf("task 1 = %+v, %v; want %+v", got, err, triaged)
+	}
+	labelled := plain
+	labelled.Origin = store.OriginClusterTriage
+	if n, err := s.SyncTasks(ctx, []store.TaskRow{labelled}, nil); n != 1 || err != nil {
+		t.Fatalf("SyncTasks with a new origin = %d, %v; want 1", n, err)
+	}
+	if n, err := s.SyncTasks(ctx, []store.TaskRow{taskRow(1, store.StatusBacklog), plain}, nil); n != 0 || err != nil {
+		t.Fatalf("SyncTasks without the origins = %d, %v; want 0: the rows keep theirs", n, err)
+	}
+	for _, want := range []store.TaskRow{triaged, labelled} {
+		if _, got, err := s.TaskByVikunjaID(ctx, want.VikunjaID); err != nil || got != want {
+			t.Fatalf("task %d = %+v, %v; want %+v", want.VikunjaID, got, err, want)
+		}
+	}
+}
+
 func TestSyncTasksRefusesBadFields(t *testing.T) {
 	s, _ := storetest.Open(t)
 	const checkViolation = "23514"
-	for _, row := range []store.TaskRow{taskRow(1, "blocked"), {VikunjaID: 1, Project: "p", Status: store.StatusDone, Mode: "implement"}} {
+	badOrigin := taskRow(1, store.StatusBacklog)
+	badOrigin.Origin = "renovate"
+	for _, row := range []store.TaskRow{taskRow(1, "blocked"), {VikunjaID: 1, Project: "p", Status: store.StatusDone, Mode: "implement"},
+		badOrigin} {
 		_, err := s.SyncTasks(ctx, []store.TaskRow{row}, nil)
 		var pgErr *pgconn.PgError
 		if !errors.As(err, &pgErr) || pgErr.Code != checkViolation {
@@ -326,7 +360,8 @@ func TestOpenAndCloseTasks(t *testing.T) {
 func TestTaskByID(t *testing.T) {
 	s, _ := storetest.Open(t)
 	row := store.TaskRow{VikunjaID: 2077, Project: "gordon", Title: "M1.4", Status: store.StatusRunning, Mode: store.ModeDo,
-		Agent: "claude-opus", Effort: "high", Local: true, ManualSteps: true, FixSuggestions: store.DefaultFixSuggestions}
+		Agent: "claude-opus", Effort: "high", Local: true, ManualSteps: true, FixSuggestions: store.DefaultFixSuggestions,
+		Origin: store.OriginClusterTriage}
 	if _, err := s.SyncTasks(ctx, []store.TaskRow{row}, nil); err != nil {
 		t.Fatal(err)
 	}
@@ -352,6 +387,7 @@ func TestTaskRelationsOf(t *testing.T) {
 		taskRow(15, store.StatusBacklog), taskRow(16, store.StatusBacklog), taskRow(17, store.StatusBacklog)}
 	rows[1].Agent, rows[1].Effort, rows[1].Local = "claude-opus", "high", true
 	rows[3].ManualSteps = true
+	rows[4].Origin = store.OriginClusterTriage
 	rels := []store.TaskRelation{
 		{Task: 10, Kind: store.RelationParent, Other: 11},    // 10's parent is 11
 		{Task: 12, Kind: store.RelationParent, Other: 10},    // 12 is 10's subtask

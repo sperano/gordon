@@ -22,6 +22,22 @@ describe('TaskHeader', () => {
 		expect(screen.getAllByRole('link').map((l) => l.textContent)).toEqual(['gordon']);
 	});
 
+	it('names what filed a task after its flags, and nothing for none', () => {
+		const t = thread();
+		const triaged = render(TaskHeader, {
+			task: { ...t.task, manualSteps: true, origin: 'CLUSTER_TRIAGE' as const },
+			relations: t.relations,
+			pullRequests: []
+		});
+		const chips = [...triaged.container.querySelectorAll('.fields > *')];
+		expect(chips.map((c) => c.textContent).slice(4, 6)).toEqual(['manual steps', 'cluster triage']);
+		expect(chips[5].getAttribute('title')).toBe('Filed by the cluster triage agent');
+		expect(chips[5].className).toBe('chip info');
+		triaged.unmount();
+		const plain = render(TaskHeader, { task: { ...t.task, origin: null }, relations: t.relations, pullRequests: [] });
+		expect(plain.queryByText('cluster triage')).toBeNull();
+	});
+
 	it('links the project chip to that project\'s board', () => {
 		const t = thread();
 		render(TaskHeader, { task: { ...t.task, project: 'my proj' }, relations: t.relations, pullRequests: [] });

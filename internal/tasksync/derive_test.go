@@ -74,6 +74,8 @@ func TestDerive(t *testing.T) {
 		{"ops", []string{opsLabel}, store.TaskRow{Mode: store.ModeOps}},
 		{"aws-apply", []string{awsLabel}, store.TaskRow{Mode: store.ModeAWSApply}},
 		{"ansible-apply", []string{ansibleLabel}, store.TaskRow{Mode: store.ModeAnsibleApply}},
+		{"cluster triage", []string{"cluster-triage"},
+			store.TaskRow{Mode: store.ModeDo, Origin: store.OriginClusterTriage}},
 	}
 	for _, c := range cases {
 		t.Run(c.name, func(t *testing.T) {

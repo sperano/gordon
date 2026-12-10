@@ -12,7 +12,7 @@ export const INBOX_QUERY = `query Inbox {
   accountLimits { ${ACCOUNT_LIMIT_FIELDS} }
 }
 fragment InboxTask on TaskSummary {
-  id vikunjaId project title status mode agent effort local manualSteps updatedAt
+  id vikunjaId project title status mode agent effort local manualSteps origin updatedAt
 }`;
 
 /** How often the page reads the inbox again while it is visible: the
@@ -20,6 +20,9 @@ fragment InboxTask on TaskSummary {
 export const REFRESH_MS = 30_000;
 
 export type TaskMode = 'ASK' | 'DO' | 'DISCUSS' | 'OPS' | 'AWS_APPLY' | 'ANSIBLE_APPLY';
+
+/** What filed a task, when it is not the owner or an agent. */
+export type TaskOrigin = 'CLUSTER_TRIAGE';
 
 export interface InboxTask {
 	id: string;
@@ -32,6 +35,8 @@ export interface InboxTask {
 	effort: string | null;
 	local: boolean;
 	manualSteps: boolean;
+	/** What filed the task; null for the owner or an agent. */
+	origin: TaskOrigin | null;
 	updatedAt: string;
 }
 
@@ -54,6 +59,11 @@ export async function loadInbox(fetchFn: Fetch): Promise<Inbox> {
 /** The thread page of a task (the app's route; see route.ts). */
 export function taskHref(task: Pick<InboxTask, 'id'>): string {
 	return `/tasks/${encodeURIComponent(task.id)}`;
+}
+
+/** An origin as the chip names it: CLUSTER_TRIAGE is cluster triage. */
+export function originLabel(origin: TaskOrigin): string {
+	return origin.toLowerCase().replaceAll('_', ' ');
 }
 
 /** A mode as the tracker writes it: AWS_APPLY is aws-apply. */

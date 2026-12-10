@@ -87,6 +87,7 @@ func (d *diff) task(st store.ImportState) {
 	check("mode", st.Row.Mode != exp.Row.Mode)
 	check("local", st.Row.Local != exp.Row.Local)
 	check("agent", exp.Row.Agent != "" && st.Row.Agent != exp.Row.Agent)
+	check("origin", exp.Row.Origin != store.OriginNone && st.Row.Origin != exp.Row.Origin)
 	check("status", exp.Close != "" && st.Row.Status != store.StatusDone && st.Row.Status != store.StatusWontDo)
 	check("archived", st.Archived != archive)
 	check("description", st.Description == nil || *st.Description != exp.Description)

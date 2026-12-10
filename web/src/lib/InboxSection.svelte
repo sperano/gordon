@@ -1,6 +1,7 @@
 <script lang="ts">
 	import { formatTime } from '../run/lib/format';
 	import { age, modeLabel, taskHref, type InboxTask } from './inbox';
+	import OriginChip from './OriginChip.svelte';
 
 	interface Props {
 		heading: string;
@@ -35,6 +36,7 @@
 						{#if task.effort}<span class="chip">effort {task.effort}</span>{/if}
 						{#if task.local}<span class="chip warning">local</span>{/if}
 						{#if task.manualSteps}<span class="chip attention">manual steps</span>{/if}
+						<OriginChip origin={task.origin} />
 						<time datetime={task.updatedAt} title={formatTime(task.updatedAt)}>{age(task.updatedAt, now)}</time>
 					</span>
 				</li>
