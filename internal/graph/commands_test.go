@@ -38,6 +38,16 @@ func TestCloseTaskStoresAWebClose(t *testing.T) {
 	}
 }
 
+func TestCompleteTaskStoresAWebComplete(t *testing.T) {
+	s := commandStore()
+	wantData(t, run(t, s, `mutation { completeTask(id: "2", key: "done-2") { task command duplicate } }`),
+		`{"completeTask":{"task":"2","command":"complete","duplicate":false}}`)
+	want := []event.Command{{Key: "web-done-2", Task: 1002, Name: event.CommandComplete}}
+	if !reflect.DeepEqual(s.Commands, want) {
+		t.Fatalf("commands %+v, want %+v", s.Commands, want)
+	}
+}
+
 func TestCommandRecordsTheTokenItWasSentWith(t *testing.T) {
 	s := commandStore()
 	r := &graph.Resolver{Store: s, Routing: testRouting()}
