@@ -30,13 +30,14 @@ const (
 // its project's default and an existing one keeps its own
 // (store.SyncTasks). The description is Vikunja's HTML without the NUL
 // characters PostgreSQL text refuses, which fills the row's only while it
-// has none (store.SyncTasks).
+// has none (store.SyncTasks); nil for an empty one, so a description
+// written in Vikunja later still fills the row.
 func Derive(cfg profile.Config, proj profile.Project, t event.Task) (store.TaskRow, []store.TaskRelation) {
-	description := strings.ReplaceAll(t.Description, "\x00", "")
 	row := store.TaskRow{
 		VikunjaID: t.ID, Project: proj.Name, Title: t.Title,
 		Mode: store.ModeOf(route.Router{Config: cfg}.TaskMode(proj, t)), Agent: Agent(cfg, t),
-		Local: t.HasLabel(LocalLabel), ManualSteps: t.HasLabel(ManualStepsLabel), Description: &description,
+		Local: t.HasLabel(LocalLabel), ManualSteps: t.HasLabel(ManualStepsLabel),
+		Description: store.FillDescription(strings.ReplaceAll(t.Description, "\x00", "")),
 	}
 	return row, Relations(t)
 }

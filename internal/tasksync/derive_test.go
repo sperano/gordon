@@ -124,3 +124,15 @@ func TestDeriveDropsNULs(t *testing.T) {
 		t.Fatalf("description %v, want <p>ab</p>", row.Description)
 	}
 }
+
+// TestDeriveLeavesAnEmptyDescriptionUnset: an empty Vikunja description
+// (or one of NULs only) does not set the row's, so a later one fills it.
+func TestDeriveLeavesAnEmptyDescriptionUnset(t *testing.T) {
+	cfg := config()
+	proj, _ := cfg.Project(hollingsworthID)
+	for _, d := range []string{"", "\x00"} {
+		if row, _ := Derive(cfg, proj, event.Task{ID: taskID, ProjectID: hollingsworthID, Description: d}); row.Description != nil {
+			t.Errorf("description %q: row's %q, want nil", d, *row.Description)
+		}
+	}
+}

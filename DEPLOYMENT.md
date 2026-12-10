@@ -2180,8 +2180,8 @@ message per request answered as `application/json` (no server-sent
 stream, no session id, no batches), MCP revisions `2025-06-18`,
 `2025-03-26` and `2024-11-05`. It lives in the worker because its tools
 read what the worker holds: the task rows, relations and transcript (the
-worker role reads them) and the Vikunja reader (descriptions,
-attachments). Its writes go to Gordon's database only: the post-merge
+worker role reads them, descriptions included) and the Vikunja reader
+(attachments). Its writes go to Gordon's database only: the post-merge
 steps a task declares, and the agent commands its write tools store in
 the inbox, which the worker then decides and writes to Vikunja through
 the outbox like any command. Nothing it does writes to GitHub.

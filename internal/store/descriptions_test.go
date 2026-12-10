@@ -293,3 +293,62 @@ func TestWebRoleWritesOnlyTheDescription(t *testing.T) {
 		}
 	}
 }
+
+// lockWaitTries is how many times the archive race test looks for the
+// edit waiting on the row lock before it gives up (each look is a new
+// connection).
+const lockWaitTries = 1000
+
+// TestEditTaskDescriptionArchivedWhileWaiting: an edit waiting on the
+// row lock of a task that gets archived meanwhile leaves it as it is.
+func TestEditTaskDescriptionArchivedWhileWaiting(t *testing.T) {
+	owner, web, dbURL := webStore(t)
+	id := gordonID(t, owner, 104)
+	conn, err := pgx.Connect(ctx, dbURL)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer conn.Close(ctx)
+	tx, err := conn.Begin(ctx)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer tx.Rollback(ctx) //nolint:errcheck // committed below
+	if _, err := tx.Exec(ctx, `UPDATE tasks SET archived_at = now() WHERE id = $1`, id); err != nil {
+		t.Fatal(err)
+	}
+	type result struct {
+		changed bool
+		err     error
+	}
+	done := make(chan result, 1)
+	go func() {
+		changed, err := web.EditTaskDescription(ctx, id, "late", "eric")
+		done <- result{changed, err}
+	}()
+	waitForLockWait(t, dbURL)
+	if err := tx.Commit(ctx); err != nil {
+		t.Fatal(err)
+	}
+	if r := <-done; r.err != nil || r.changed {
+		t.Fatalf("edit = %v, %v; want unchanged", r.changed, r.err)
+	}
+	if d := description(t, owner, id); d.Set {
+		t.Fatalf("archived task's description %+v, want none", d)
+	}
+}
+
+// waitForLockWait returns once a backend of the test's database waits on
+// a lock.
+func waitForLockWait(t *testing.T, dbURL string) {
+	t.Helper()
+	for range lockWaitTries {
+		var waiting bool
+		storetest.QueryRow(t, dbURL, `SELECT EXISTS (SELECT 1 FROM pg_stat_activity
+			WHERE datname = current_database() AND wait_event_type = 'Lock')`, nil, &waiting)
+		if waiting {
+			return
+		}
+	}
+	t.Fatal("no backend waits on a lock")
+}

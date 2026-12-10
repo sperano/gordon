@@ -68,6 +68,42 @@ describe('TaskDescription', () => {
 		expect(onsave).not.toHaveBeenCalled();
 	});
 
+	it('saves a description exactly at the bound', async () => {
+		const onsave = vi.fn(async () => {});
+		render(TaskDescription, { description: 'x', format: 'MARKDOWN', onsave });
+		await fireEvent.click(screen.getByRole('button', { name: 'Edit description' }));
+		const atBound = 'a'.repeat(MAX_DESCRIPTION_BYTES);
+		await fireEvent.input(editor(), { target: { value: atBound } });
+		await fireEvent.click(screen.getByRole('button', { name: 'Save' }));
+		expect(onsave).toHaveBeenCalledWith(atBound);
+		expect(screen.queryByRole('alert')).toBeNull();
+	});
+
+	it('saves on Ctrl+Enter and Meta+Enter', async () => {
+		const onsave = vi.fn(async () => {});
+		render(TaskDescription, { description: 'x', format: 'MARKDOWN', onsave });
+		for (const modifier of [{ ctrlKey: true }, { metaKey: true }]) {
+			await fireEvent.click(screen.getByRole('button', { name: 'Edit description' }));
+			await fireEvent.input(editor(), { target: { value: 'typed' } });
+			await fireEvent.keyDown(editor(), { key: 'Enter', ...modifier });
+			expect(screen.queryByRole('textbox')).toBeNull();
+		}
+		expect(onsave.mock.calls).toEqual([['typed'], ['typed']]);
+	});
+
+	it('leaves Enter alone and cancels on Escape', async () => {
+		const onsave = vi.fn(async () => {});
+		render(TaskDescription, { description: 'kept', format: 'MARKDOWN', onsave });
+		await fireEvent.click(screen.getByRole('button', { name: 'Edit description' }));
+		await fireEvent.input(editor(), { target: { value: 'changed' } });
+		await fireEvent.keyDown(editor(), { key: 'Enter' });
+		expect(editor().value).toBe('changed');
+		await fireEvent.keyDown(editor(), { key: 'Escape' });
+		expect(screen.queryByRole('textbox')).toBeNull();
+		expect(onsave).not.toHaveBeenCalled();
+		expect(region().textContent).toContain('kept');
+	});
+
 	it('cancels without saving', async () => {
 		const onsave = vi.fn(async () => {});
 		render(TaskDescription, { description: 'kept', format: 'MARKDOWN', onsave });

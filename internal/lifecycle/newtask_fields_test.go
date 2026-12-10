@@ -149,6 +149,20 @@ func TestCreateTaskSetsItsTypedFields(t *testing.T) {
 	}
 }
 
+// TestCreateTaskWithoutADescriptionLeavesItUnset: a task created without
+// a description stamps none, so the task sync can still fill the row.
+func TestCreateTaskWithoutADescriptionLeavesItUnset(t *testing.T) {
+	_, ex, rows, _ := typedWorld(t)
+	spec := typedSpec()
+	spec.Description = ""
+	if err := ex.Execute(ctx, specAction(t, spec)); err != nil {
+		t.Fatal(err)
+	}
+	if len(rows.stamped) != 1 || rows.stamped[0].Description != nil {
+		t.Fatalf("stamped %+v, want one row without a description", rows.stamped)
+	}
+}
+
 // TestCreateTaskQueuesItsFirstMessage: a sent task's start or ask is
 // queued once, after the row is stamped, under a key of its own.
 func TestCreateTaskQueuesItsFirstMessage(t *testing.T) {

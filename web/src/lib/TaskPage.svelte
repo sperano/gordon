@@ -127,8 +127,8 @@
 	const loadingRuns = new Set<string>();
 	let sideReading = false;
 	let sideAgain = false;
-	/** The snooze writes so far: a side read started before the latest one holds the snooze it replaced. */
-	let snoozeWrites = 0;
+	/** The snooze and description writes so far: a side read started before the latest one holds what it replaced. */
+	let localWrites = 0;
 
 	const items = $derived(
 		page ? placeRuns(page.entries, [...page.runs.values()].map((v) => v.header)) : []
@@ -201,6 +201,7 @@
 	/** Writes the edited description and shows what the API stored; a failure is the editor's to show. */
 	async function saveDescription(api: DescriptionsApi, text: string) {
 		const edited = await api.edit(id, text);
+		localWrites++;
 		if (page) {
 			page.setSide({ ...page.side, ...edited });
 		}
@@ -300,7 +301,7 @@
 
 	/** Shows the snooze a write answered. */
 	function snoozed(state: SnoozeState) {
-		snoozeWrites++;
+		localWrites++;
 		page?.setTask({ ...page.task, ...state });
 	}
 
@@ -314,13 +315,13 @@
 		try {
 			do {
 				sideAgain = false;
-				const writes = snoozeWrites;
+				const writes = localWrites;
 				const side = await loadSide(id);
 				if (side === null) {
 					missing = true;
 					return;
 				}
-				if (writes !== snoozeWrites) {
+				if (writes !== localWrites) {
 					sideAgain = true;
 					continue;
 				}

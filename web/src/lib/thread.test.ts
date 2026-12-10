@@ -106,8 +106,21 @@ describe('loadThread', () => {
 describe('loadSide', () => {
 	it('reads what surrounds the thread', async () => {
 		const { task, relations, siblings, pullRequests, runs, runStreams } = thread({ runStreams: [stream('aa')] });
-		const { fetchFn, requests } = api({ task: { ...task, relations, siblings, pullRequests, runs, runStreams } });
-		expect(await loadSide(fetchFn, '1')).toEqual({ task, relations, siblings, pullRequests, runs, runStreams });
+		const description = 'Edited *here*';
+		const descriptionFormat = 'MARKDOWN' as const;
+		const { fetchFn, requests } = api({
+			task: { ...task, description, descriptionFormat, relations, siblings, pullRequests, runs, runStreams }
+		});
+		expect(await loadSide(fetchFn, '1')).toEqual({
+			task,
+			description,
+			descriptionFormat,
+			relations,
+			siblings,
+			pullRequests,
+			runs,
+			runStreams
+		});
 		expect(requests).toEqual([{ query: SIDE_QUERY, variables: { id: '1' } }]);
 		expect(await loadSide(api({ task: null }).fetchFn, '1')).toBeNull();
 	});

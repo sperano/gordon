@@ -45,12 +45,33 @@ const DROPPED = new Set(['script', 'style', 'template', 'iframe', 'object', 'emb
 
 const HEADING = /^h([1-6])$/;
 
+/** The characters of text that inline Markdown would read as syntax. */
+const INLINE_SYNTAX = /[\\`*_[\]<~]/g;
+
+/** The line starts that block Markdown would read as a heading, quote, list item or rule; the marker ($2) is escaped. */
+const BLOCK_MARKER = /^(\s*)(#{1,6}(?=\s|$)|>|[-+](?=\s|$|[-+]))/gm;
+const ORDERED_MARKER = /^(\s*\d{1,9})([.)])(?=\s|$)/gm;
+
+/** An ol's start attribute, as the Markdown renderer bounds it. */
+const LIST_START = /^\d{1,9}$/;
+
 /** Markdown of an HTML fragment: its blocks separated by a blank line, inline formatting kept, any other element's text. */
 export function htmlToMarkdown(html: string): string {
 	const doc = new DOMParser().parseFromString(html, 'text/html');
-	return blocks(doc.body.childNodes)
+	return blocks(doc.body.childNodes).trim();
+}
+
+/** Text with what Markdown would read as inline syntax escaped. */
+function escapeInline(text: string): string {
+	return text.replace(INLINE_SYNTAX, '\\$&');
+}
+
+/** A paragraph's lines with a leading block marker escaped, and runs of blank lines (from br) made one. */
+function prose(text: string): string {
+	return text
 		.replace(/\n{3,}/g, '\n\n')
-		.trim();
+		.replace(BLOCK_MARKER, '$1\\$2')
+		.replace(ORDERED_MARKER, '$1\\$2');
 }
 
 /** The Markdown of nodes, block elements on lines of their own. */
@@ -58,7 +79,7 @@ function blocks(nodes: NodeListOf<ChildNode>): string {
 	let out = '';
 	let inline = '';
 	const flush = () => {
-		const text = inline.trim();
+		const text = prose(inline.trim());
 		if (text !== '') {
 			out += text + '\n\n';
 		}
@@ -115,17 +136,19 @@ function prefixed(text: string, prefix: string): string {
 		.join('\n');
 }
 
-/** A list's items, each on its marker, what follows its first line indented under it. */
+/** A list's items, each on its marker (an ol's numbered from its start), what follows its first line indented under it. */
 function list(el: Element, ordered: boolean): string {
+	const start = el.getAttribute('start')?.trim() ?? '';
+	const first = LIST_START.test(start) ? Number(start) : 1;
 	const items: string[] = [];
 	for (const child of el.children) {
 		if (child.tagName.toLowerCase() !== 'li') {
 			continue;
 		}
-		const marker = ordered ? `${items.length + 1}. ` : '- ';
-		const [first, ...rest] = blocks(child.childNodes).trim().split('\n');
+		const marker = ordered ? `${first + items.length}. ` : '- ';
+		const [head, ...rest] = blocks(child.childNodes).trim().split('\n');
 		const indent = ' '.repeat(marker.length);
-		items.push([marker + (first ?? ''), ...rest.map((line) => (line === '' ? '' : indent + line))].join('\n'));
+		items.push([marker + (head ?? ''), ...rest.map((line) => (line === '' ? '' : indent + line))].join('\n'));
 	}
 	return items.join('\n');
 }
@@ -148,10 +171,10 @@ function inlineText(el: Element): string {
 	return [...el.childNodes].map(inlineOf).join('').trim();
 }
 
-/** The Markdown of an inline node: its text with its whitespace collapsed, and its formatting. */
+/** The Markdown of an inline node: its text with its whitespace collapsed and its syntax escaped, and its formatting. */
 function inlineOf(node: ChildNode): string {
 	if (node.nodeType === Node.TEXT_NODE) {
-		return (node.textContent ?? '').replace(/\s+/g, ' ');
+		return escapeInline((node.textContent ?? '').replace(/\s+/g, ' '));
 	}
 	if (node.nodeType !== Node.ELEMENT_NODE) {
 		return '';
@@ -179,7 +202,7 @@ function inlineOf(node: ChildNode): string {
 		}
 		case 'img': {
 			const src = el.getAttribute('src');
-			return src ? `![${el.getAttribute('alt') ?? ''}](${src})` : '';
+			return src ? `![${escapeInline(el.getAttribute('alt') ?? '')}](${src})` : '';
 		}
 	}
 	if (DROPPED.has(tag)) {
@@ -189,7 +212,7 @@ function inlineOf(node: ChildNode): string {
 	return block === undefined ? inner() : block;
 }
 
-/** text between marker, its surrounding spaces outside them; nothing for blank text. */
+/** text between marker, its surrounding spaces outside them; whitespace-only text as it is, without the marker. */
 function wrap(text: string, marker: string): string {
 	const trimmed = text.trim();
 	if (trimmed === '') {

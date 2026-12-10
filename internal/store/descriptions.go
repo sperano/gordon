@@ -38,6 +38,16 @@ type TaskDescription struct {
 	Set    bool
 }
 
+// FillDescription is what Vikunja's description fills an unset row's
+// with (TaskRow.Description): nil for an empty one, which leaves the row
+// unset, so a description written in Vikunja later still fills it.
+func FillDescription(description string) *string {
+	if description == "" {
+		return nil
+	}
+	return &description
+}
+
 // scanDescription scans a nullable description and its format.
 func scanDescription(text *string, format string) TaskDescription {
 	d := TaskDescription{Format: DescriptionFormat(format), Set: text != nil}
@@ -87,13 +97,15 @@ func (s *Store) TaskBriefByVikunjaID(ctx context.Context, vikunjaID int64) (Task
 // that: the task sync and the import never overwrite it, and the task's
 // transcript records the edit (migration v2 0026's trigger). It reports
 // whether the description changed; ErrNoTask when there is no such task,
-// ErrTaskArchived for an archived one.
+// ErrTaskArchived for an archived one. The update re-checks archived_at
+// on the row it locks, so a task archived while the statement waits for
+// the lock is left as it is (reported unchanged), never edited.
 func (s *Store) EditTaskDescription(ctx context.Context, id int64, text, by string) (bool, error) {
 	var archived, changed bool
 	err := s.pool.QueryRow(ctx, `WITH t AS (SELECT id, archived_at IS NOT NULL AS archived FROM tasks WHERE id = $1),
 		u AS (UPDATE tasks SET description = $2, description_format = $3, description_edited_at = now(),
 				description_edited_by = $4, updated_at = now()
-			FROM t WHERE tasks.id = t.id AND NOT t.archived
+			FROM t WHERE tasks.id = t.id AND NOT t.archived AND tasks.archived_at IS NULL
 				AND (tasks.description, tasks.description_format) IS DISTINCT FROM ($2, $3)
 			RETURNING tasks.id)
 		SELECT t.archived, EXISTS (SELECT 1 FROM u) FROM t`, id, text, string(FormatMarkdown), by).

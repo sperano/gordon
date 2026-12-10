@@ -113,7 +113,28 @@ describe('TaskPage', () => {
 		const t = thread({ description: '<p>old</p>' });
 		setup({ thread: { ...t, task: { ...t.task, archived: true } }, descriptions: { edit: vi.fn() } });
 		await settle();
+		expect(screen.getByRole('region', { name: 'Description' }).textContent).toContain('old');
 		expect(screen.queryByRole('button', { name: 'Edit description' })).toBeNull();
+	});
+
+	it('keeps a saved description over a side read started before the save', async () => {
+		const t = thread({ description: '<p>From Vikunja</p>' });
+		const edit = vi.fn(async () => ({ description: 'Saved', descriptionFormat: 'MARKDOWN' as const }));
+		const { last, loadSide } = setup({ thread: t, descriptions: { edit } });
+		await settle();
+		let release!: () => void;
+		loadSide.mockImplementationOnce(() => new Promise((r) => (release = () => r(sideOf(t)))));
+		await act(() => last().emit('entry', started(2)));
+		expect(loadSide).toHaveBeenCalledTimes(1);
+		await fireEvent.click(screen.getByRole('button', { name: 'Edit description' }));
+		await fireEvent.input(screen.getByRole('textbox', { name: 'Description (Markdown)' }), { target: { value: 'Saved' } });
+		await fireEvent.click(screen.getByRole('button', { name: 'Save' }));
+		await settle();
+		loadSide.mockImplementationOnce(() => new Promise(() => {}));
+		await act(() => release());
+		await settle();
+		expect(screen.getByRole('region', { name: 'Description' }).textContent).toContain('Saved');
+		expect(loadSide).toHaveBeenCalledTimes(2);
 	});
 
 	it('shows the header: the typed fields, the pull requests, the ball and the related tasks', async () => {

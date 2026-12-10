@@ -139,12 +139,11 @@ func TestPassWritesListedAndLeftTasks(t *testing.T) {
 	if want := []int64{2, 3, 4, 5, 6}; !reflect.DeepEqual(v.reads, want) {
 		t.Fatalf("reads %v, want %v (the open rows the listing lacks)", v.reads, want)
 	}
-	empty := ptr("")
 	wantRows := []store.TaskRow{
-		{VikunjaID: 1, Project: "hollingsworth", Title: "open", Mode: store.ModeDo, Description: empty},
-		{VikunjaID: 7, Project: "hollingsworth", Title: "labelled", Mode: store.ModeDo, Description: empty},
-		{VikunjaID: 2, Project: "vigie", Title: "finished", Mode: store.ModeDo, Description: empty},
-		{VikunjaID: 6, Project: "vigie", Title: "dropped", Mode: store.ModeDo, Description: empty},
+		{VikunjaID: 1, Project: "hollingsworth", Title: "open", Mode: store.ModeDo},
+		{VikunjaID: 7, Project: "hollingsworth", Title: "labelled", Mode: store.ModeDo},
+		{VikunjaID: 2, Project: "vigie", Title: "finished", Mode: store.ModeDo},
+		{VikunjaID: 6, Project: "vigie", Title: "dropped", Mode: store.ModeDo},
 	}
 	if !reflect.DeepEqual(st.rows, wantRows) {
 		t.Fatalf("rows %+v, want %+v", st.rows, wantRows)

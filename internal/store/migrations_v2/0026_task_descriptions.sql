@@ -9,8 +9,11 @@
 -- description_edited_by: the last edit in Gordon and who made it (NULL
 -- before one).
 --
--- Additive and safe with older pods: they never read the new columns, and
--- the default makes every description they write (the import's) HTML.
+-- Additive: older pods never read the new columns. Their description
+-- writes (the import's) leave description_format as it is, so while they
+-- run, an import can overwrite a description edited in Gordon with
+-- Vikunja's HTML and leave it marked 'markdown'; the import of this
+-- version keeps an edited one.
 ALTER TABLE tasks ADD COLUMN description_format text NOT NULL DEFAULT 'html'
     CHECK (description_format IN ('html', 'markdown'));
 ALTER TABLE tasks ADD COLUMN description_edited_at timestamptz;
