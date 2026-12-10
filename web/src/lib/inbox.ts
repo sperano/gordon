@@ -21,7 +21,7 @@ export const REFRESH_MS = 30_000;
 
 export type TaskMode = 'ASK' | 'DO' | 'DISCUSS' | 'OPS' | 'AWS_APPLY' | 'ANSIBLE_APPLY';
 
-/** What filed a task, when it is not the owner or an agent. */
+/** What filed a task, when an agent filed it on its own (not the owner, nor an agent run on another task). */
 export type TaskOrigin = 'CLUSTER_TRIAGE';
 
 export interface InboxTask {
@@ -35,7 +35,7 @@ export interface InboxTask {
 	effort: string | null;
 	local: boolean;
 	manualSteps: boolean;
-	/** What filed the task; null for the owner or an agent. */
+	/** What filed the task; null for the owner, or an agent other than the cluster triage agent. */
 	origin: TaskOrigin | null;
 	updatedAt: string;
 }

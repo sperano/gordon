@@ -70,15 +70,17 @@ type TaskRow struct {
 	// sync never writes it (a new row takes its project's setting, and
 	// the owner's set-fix-suggestions command sets it: SetFixSuggestions).
 	FixSuggestions bool
-	// Origin is what filed the task (OriginClusterTriage), "" for the
-	// owner or an agent. The task sync sets it and never clears it.
+	// Origin is what filed the task (OriginClusterTriage), "" for the owner,
+	// or an agent other than the cluster triage agent. The task sync sets it
+	// and never clears it.
 	Origin TaskOrigin
 }
 
-// TaskOrigin is what filed a task, when it is not the owner or an agent.
+// TaskOrigin is what filed a task, when an agent filed it on its own (not
+// the owner, nor an agent run on another task).
 type TaskOrigin string
 
-// Task origins: OriginNone for the owner or an agent, OriginClusterTriage
+// Task origins: OriginNone for the owner or another agent, OriginClusterTriage
 // for a task the cluster triage agent filed.
 const (
 	OriginNone          TaskOrigin = ""

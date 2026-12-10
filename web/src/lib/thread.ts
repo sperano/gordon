@@ -86,7 +86,7 @@ export interface TaskSummary {
 	manualSteps: boolean;
 	/** Whether review bots' suggestions start follow-ups on the task's pull requests: read by the task page only. */
 	fixSuggestions?: boolean;
-	/** What filed the task; null for the owner or an agent. Read by the board, list and task pages. */
+	/** What filed the task; null for the owner, or an agent other than the cluster triage agent. Read by the board, list and task pages. */
 	origin?: TaskOrigin | null;
 	/** Archived by the Vikunja import: read-only, every command on it refused. */
 	archived: boolean;

@@ -15,7 +15,8 @@ import {
 	statusTone,
 	TASK_QUERY,
 	TRANSCRIPT_QUERY,
-	type TaskStatus
+	type TaskStatus,
+	type TaskSummary
 } from './thread';
 
 /** A fetch answering each request with the next of answers (GraphQL data), recording the requests. */
@@ -31,6 +32,39 @@ function api(...answers: unknown[]): { fetchFn: Fetch; requests: { query: string
 function page(from: number, count: number, next: string | null) {
 	return { entries: Array.from({ length: count }, (_, i) => entry(from + i)), next };
 }
+
+describe('task field list', () => {
+	// Every TaskSummary field, named on the first line of the task's
+	// selection in both queries the page reads, so a dropped or misspelt
+	// one (origin's chip) fails here rather than rendering blank.
+	const SUMMARY_FIELDS = [
+		'id',
+		'vikunjaId',
+		'project',
+		'title',
+		'status',
+		'mode',
+		'agent',
+		'effort',
+		'local',
+		'manualSteps',
+		'fixSuggestions',
+		'origin',
+		'archived',
+		'createdAt',
+		'updatedAt'
+	] as const satisfies readonly (keyof TaskSummary)[];
+
+	it.each([
+		['TASK_QUERY', TASK_QUERY],
+		['SIDE_QUERY', SIDE_QUERY]
+	])('%s selects every summary field', (_name, query) => {
+		const line = /task\(id: \$id\) \{\n\s*([^\n]*)\n/.exec(query);
+		expect(line).not.toBeNull();
+		const fields = line![1].trim().split(/\s+/).sort();
+		expect(fields).toEqual([...SUMMARY_FIELDS].sort());
+	});
+});
 
 describe('loadThread', () => {
 	it('reads the task with its first transcript page', async () => {

@@ -699,7 +699,7 @@ type TaskSummary struct {
 	ManualSteps bool    `json:"manualSteps"`
 	// Whether review bots' suggestions, not only their blocking findings, start follow-ups on the task's pull requests.
 	FixSuggestions bool `json:"fixSuggestions"`
-	// What filed the task; null for the owner or an agent.
+	// What filed the task; null for the owner, or an agent other than the cluster triage agent.
 	Origin *TaskOrigin `json:"origin,omitempty"`
 	// A task the Vikunja import archived (closed in Vikunja, or of a project Gordon does not route): read-only, every command on it refused.
 	Archived  bool      `json:"archived"`
@@ -1459,7 +1459,7 @@ func (e TaskMode) MarshalJSON() ([]byte, error) {
 	return buf.Bytes(), nil
 }
 
-// What filed a task, when it is not the owner or an agent.
+// What filed a task, when an agent filed it on its own (not the owner, nor an agent run on another task).
 type TaskOrigin string
 
 const (
