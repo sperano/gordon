@@ -59,7 +59,14 @@ describe("App inbox shortcut", () => {
     },
   );
 
-  it("leaves i typed in a text field, or while the quick-add line is open, as text", async () => {
+  it("leaves i typed in a text field as text", async () => {
+    const go = mount("/new");
+    const title = await screen.findByRole("textbox", { name: "Title" });
+    await fireEvent.keyDown(title, { key: "i" });
+    expect(go).not.toHaveBeenCalled();
+  });
+
+  it("leaves i alone while the quick-add line is open", async () => {
     const go = mount("/nowhere");
     await fireEvent.keyDown(document.body, { key: "n" });
     await act(() => new Promise((r) => setTimeout(r, 0)));
