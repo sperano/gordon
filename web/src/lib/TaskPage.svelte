@@ -25,7 +25,6 @@
 		doHint,
 		MODE_LABELS,
 		progressOf,
-		moveTargets,
 		rowCommands,
 		sentThroughGordon,
 		type CommandsApi,
@@ -161,8 +160,7 @@
 				.map((i) => i.slot)
 		)
 	);
-	const applicable = $derived(page ? rowCommands(page.task.status, page.side.pullRequests) : []);
-	const moves = $derived(page ? moveTargets(page.task.status, page.task.archived) : []);
+	const applicable = $derived(page ? rowCommands(page.task.status, page.side.pullRequests, page.task.archived) : []);
 	const agentChoices = $derived(
 		page ? agentTargets(page.task.status, page.task.archived, page.side.agents, page.task.agent) : []
 	);
@@ -452,7 +450,6 @@
 				/>
 				<CommandRow
 					commands={applicable}
-					{moves}
 					agents={agentChoices}
 					sent={sentCommands}
 					{busy}

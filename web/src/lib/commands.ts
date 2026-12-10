@@ -123,6 +123,12 @@ export interface RowCommandSpec {
 const OPEN: TaskStatus[] = ['BACKLOG', 'QUEUED', 'RUNNING', 'WAITING_ON_YOU', 'REVIEW'];
 
 export const ROW_COMMANDS: RowCommandSpec[] = [
+	{
+		command: 'startTask',
+		label: 'Start',
+		confirm: "Start this task's agent?",
+		hint: "Start the task's agent to work on it (the board's drag to running)"
+	},
 	{ command: 'rereview', label: 'Re-review', hint: "Review the pull request's current head again" },
 	{ command: 'mergeWhenGreen', label: 'Merge when green', hint: 'Merge the pull request once its checks and reviews pass' },
 	{
@@ -140,15 +146,22 @@ export const ROW_COMMANDS: RowCommandSpec[] = [
 ];
 
 /**
- * The commands that apply to a task as the page shows it: a re-review
- * needs a pull request, a merge when green and a close an open task, a
- * cancel a running or queued one. The worker decides from the fresh task
+ * The commands that apply to a task as the page shows it: a start an open
+ * task the board's drag to running would start (dropCommand), but an
+ * archived one, read-only; a re-review needs a pull request, a merge when
+ * green and a close an open task, a cancel a running or queued one. The worker decides from the fresh task
  * and may still refuse; the thread then says why.
  */
-export function rowCommands(status: TaskStatus, pullRequests: Pick<PullRequest, 'number'>[]): RowCommandSpec[] {
+export function rowCommands(
+	status: TaskStatus,
+	pullRequests: Pick<PullRequest, 'number'>[],
+	archived = false
+): RowCommandSpec[] {
 	const open = OPEN.includes(status);
 	return ROW_COMMANDS.filter((c) => {
 		switch (c.command) {
+			case 'startTask':
+				return !archived && dropCommand(status, 'RUNNING') !== null;
 			case 'rereview':
 				return open && pullRequests.length > 0;
 			case 'mergeWhenGreen':
@@ -158,35 +171,6 @@ export function rowCommands(status: TaskStatus, pullRequests: Pick<PullRequest, 
 				return status === 'RUNNING' || status === 'QUEUED';
 		}
 	});
-}
-
-/** A move to another board column: the command the board's drag there sends. */
-export interface MoveSpec extends RowCommandSpec {
-	/** The column the move goes to. */
-	to: TaskStatus;
-}
-
-const CLOSE_SPEC = ROW_COMMANDS.find((c) => c.command === 'closeTask')!;
-
-/** Every move the task page offers, in the board's column order. */
-export const MOVES: MoveSpec[] = [
-	{
-		to: 'RUNNING',
-		command: 'startTask',
-		label: 'Running: start',
-		confirm: "Start this task's agent?",
-		hint: "Start the task's agent (the board's drag to running)"
-	},
-	{ ...CLOSE_SPEC, to: 'DONE', label: "Done: close as won't do" }
-];
-
-/**
- * The columns the task page's move select offers: those the board takes
- * a drag of the task to (dropCommand), none for an archived task, which
- * is read-only.
- */
-export function moveTargets(status: TaskStatus, archived: boolean): MoveSpec[] {
-	return archived ? [] : MOVES.filter((m) => dropCommand(status, m.to) !== null);
 }
 
 /** The outbox slot of an agent change. */
@@ -335,7 +319,7 @@ export const DO_HINTS = {
 	work: "Do: the task's agent runs on this message, after the run answering the task.",
 	discuss: "Do: the task is a discussion, so its agent answers this message read-only and commits nothing.",
 	answer:
-		"Do: the task is not started, so its agent only answers this message and commits nothing. Start the task for its agent to work on it.",
+		"Do: the task is not started, so its agent only answers this message and commits nothing. Start it (Commands, below) for its agent to work on it.",
 	maybe: "Do: the task is not started: its agent works on this message only while the task's pull request is open, else it only answers.",
 	closed: 'Do: the task is closed, so Gordon refuses a do on it.'
 } as const;
