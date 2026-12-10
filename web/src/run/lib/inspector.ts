@@ -41,6 +41,8 @@ export const PAGE_ROWS = 20;
 
 const ROLE_LABELS = { user: 'User', assistant: 'Assistant' } as const;
 const ELLIPSIS = '…';
+/** A result's summary when its output holds nothing but whitespace. */
+const EMPTY_OUTPUT = 'empty output';
 
 /** How a row's status reads: a success, a failure, or neither. */
 export type Tone = 'ok' | 'error' | 'muted';
@@ -64,7 +66,7 @@ export function rowOf(
   if (event.kind === 'tool_result') {
     const r = event.toolResult;
     const name = conversation.calls.get(r.callId)?.call.toolCall.name ?? `call ${r.callId}`;
-    const output = r.output === undefined ? noOutput(r.media) : firstLine(r.output);
+    const output = r.output === undefined ? noOutput(r.media) : outputLine(r.output);
     return {
       kind,
       summary: cut(`${name}: ${output}`),
@@ -178,7 +180,16 @@ function noOutput(media: readonly Media[] | undefined): string {
   return summary === '' ? 'no output' : summary;
 }
 
-/** The first line of text, at most SUMMARY_CHARS of it: a row never holds a whole output. */
+/** The first non-blank line of a result's output, or what says it is empty. */
+function outputLine(output: string): string {
+  const line = firstLine(output.trimStart());
+  return line === '' ? EMPTY_OUTPUT : line;
+}
+
+/**
+ * The first line of text, at most SUMMARY_CHARS + 1 of it: a row never holds a
+ * whole output, and the extra character lets cut see the line was longer.
+ */
 function firstLine(text: string): string {
   const newline = text.indexOf('\n');
   const line = newline === -1 ? text : text.slice(0, newline);

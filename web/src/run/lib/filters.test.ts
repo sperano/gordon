@@ -100,6 +100,30 @@ describe('kinds and tools', () => {
 
   it('names the tools called, sorted', () => {
     expect(toolNames(conversation)).toEqual(['Bash', 'Read']);
+    const make = eventMaker();
+    const calls = ['Write', 'Bash', 'Grep', 'Bash'].map((name, i) =>
+      make({ kind: 'tool_call', toolCall: { callId: `sort-${String(i)}`, name } }),
+    );
+    expect(toolNames(buildConversation(calls, calls[0]?.attempt ?? ''))).toEqual([
+      'Bash',
+      'Grep',
+      'Write',
+    ]);
+  });
+
+  it('counts kinds in the contract order, not the order they first appear', () => {
+    const make = eventMaker();
+    const late = [
+      make({ kind: 'gap', gap: { reason: 'read_interrupted' } }),
+      make({ kind: 'raw', raw: { reason: 'unknown_type', text: '{}', bytes: 2 } }),
+      make({ kind: 'message', message: { role: 'user', type: 'text', text: 'Go' } }),
+      make({ kind: 'gap', gap: { reason: 'read_interrupted' } }),
+    ];
+    expect(kindCounts(late)).toEqual([
+      ['message', 1],
+      ['raw', 1],
+      ['gap', 2],
+    ]);
   });
 
   it('attributes progress to its tool', () => {

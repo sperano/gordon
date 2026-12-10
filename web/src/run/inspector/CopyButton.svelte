@@ -13,22 +13,25 @@
   const OUTCOME_MS = 2000;
 
   let outcome: 'copied' | 'refused' | undefined = $state();
+  let timer: ReturnType<typeof setTimeout> | undefined;
 
-  $effect(() => {
-    if (outcome === undefined) return;
-    const timer = setTimeout(() => (outcome = undefined), OUTCOME_MS);
-    return () => {
-      clearTimeout(timer);
-    };
-  });
+  // The timer goes with the button.
+  $effect(() => () => clearTimeout(timer));
+
+  // Each copy says its outcome for the whole OUTCOME_MS, even when it repeats the last one.
+  function say(next: 'copied' | 'refused'): void {
+    outcome = next;
+    clearTimeout(timer);
+    timer = setTimeout(() => (outcome = undefined), OUTCOME_MS);
+  }
 
   async function copy(): Promise<void> {
     try {
       // The clipboard is missing outside a secure context: the call throws, as a refusal does.
       await navigator.clipboard.writeText(text());
-      outcome = 'copied';
+      say('copied');
     } catch {
-      outcome = 'refused';
+      say('refused');
     }
   }
 </script>

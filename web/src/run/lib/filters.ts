@@ -9,7 +9,7 @@ import { effectiveToolOutcome, isFailedProgressPhase } from './tool-progress';
 export interface EventFilter {
   /** The kinds listed; none listed means every kind. */
   readonly kinds: readonly EventKind[];
-  /** The tool whose calls, results and edits are listed; undefined for every event. */
+  /** The tool whose calls, progress, results and edits are listed; undefined for every event. */
   readonly tool?: string | undefined;
   /** Only the events that report a failure, and the calls whose result failed. */
   readonly failures: boolean;

@@ -244,6 +244,9 @@ describe('Inspector search and filters', () => {
     await fireEvent.keyDown(field, { key: 'Enter' });
     expect(selectedRow()?.dataset.event).toBe(events[2]!.id);
     expect(document.querySelector('.filters')?.textContent).toContain('2 of 2');
+    await fireEvent.keyDown(field, { key: 'Enter', shiftKey: true });
+    expect(selectedRow()?.dataset.event).toBe(events[0]!.id);
+    expect(document.querySelector('.filters')?.textContent).toContain('1 of 2');
   });
 
   it('keeps the selection through filter changes, and says when the filters hide it', async () => {
@@ -263,5 +266,6 @@ describe('Inspector search and filters', () => {
     await inspect(withBodies([message('one')]));
     await fireEvent.click(screen.getByRole('checkbox', { name: 'Failures only' }));
     expect(screen.getByText('No event of this attempt passes the filters.')).toBeTruthy();
+    expect(screen.queryByText('No events yet.')).toBeNull();
   });
 });

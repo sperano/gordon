@@ -105,6 +105,9 @@ describe('callEvidence', () => {
     [{ state: 'expired', reason: 'pod deleted' }, 'the log is gone (pod deleted)'],
     [{ state: 'ended', gaps: 2 }, 'it has 2 gaps, and the result may be in what is missing'],
     [{ state: 'ended', truncatedLines: 1 }, 'it has 1 line cut'],
+    [{ state: 'ended', gaps: 1 }, 'it has 1 gap, and'],
+    [{ state: 'ended', truncatedLines: 4 }, 'it has 4 lines cut, and'],
+    [{ state: 'ended', gaps: 1, truncatedLines: 2 }, 'it has 1 gap and 2 lines cut, and'],
     [{ state: 'ended' }, 'read to its end, with no gap and no line cut, and has no result'],
   ] as const)('says why a call has no result: %o', (coverage, said) => {
     const { events, conversation, attempt } = setup([call('c', 'Bash')]);

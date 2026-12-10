@@ -116,6 +116,19 @@ describe('rowOf', () => {
     expect(rowOf(empty, withMedia, 'ended').summary).toBe('call c6: no output');
   });
 
+  it('summarizes an output by its first non-blank line, or says it is empty', () => {
+    const bash = make({ kind: 'tool_call', toolCall: { callId: 'c7', name: 'Bash' } });
+    const result = (output: string) =>
+      make({ kind: 'tool_result', toolResult: { callId: 'c7', status: 'ok', output } });
+    const blankFirst = result('\n\n  done\nmore');
+    const blank = result(' \n\t');
+    const empty = result('');
+    const outputs = buildConversation([bash, blankFirst, blank, empty], ATTEMPT);
+    expect(rowOf(blankFirst, outputs, 'ended').summary).toBe('Bash: done');
+    expect(rowOf(blank, outputs, 'ended').summary).toBe('Bash: empty output');
+    expect(rowOf(empty, outputs, 'ended').summary).toBe('Bash: empty output');
+  });
+
   it('summarizes a message with the media that came with it', () => {
     const summary = (text: string, media: readonly Media[] = []) =>
       rowOf(
@@ -175,15 +188,20 @@ describe('sessionFacts', () => {
     const facts = sessionFacts([
       make({
         kind: 'lifecycle',
-        lifecycle: { phase: 'session_started', model: 'a', sessionId: 's' },
+        lifecycle: { phase: 'session_started', model: 'a', sessionId: 's', runnerVersion: '1.0' },
       }),
       make({ kind: 'usage', usage: { scope: 'turn', inputTokens: 1 } }),
-      make({ kind: 'lifecycle', lifecycle: { phase: 'turn_started', model: 'b' } }),
+      make({
+        kind: 'lifecycle',
+        lifecycle: { phase: 'turn_started', model: 'b', runnerVersion: '1.1' },
+      }),
+      make({ kind: 'lifecycle', lifecycle: { phase: 'turn_completed' } }),
       make({ kind: 'usage', usage: { scope: 'session', inputTokens: 9 } }),
     ]);
     expect(facts).toEqual({
       model: 'b',
       sessionId: 's',
+      runnerVersion: '1.1',
       usage: { scope: 'session', inputTokens: 9 },
       partialUsages: 1,
     });

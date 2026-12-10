@@ -126,20 +126,21 @@
           >
         </p>
       {/if}
-      {#key `${attempt.id} ${JSON.stringify(filter)}`}
-        <EventList
-          {conversation}
-          events={listed}
-          {matches}
-          coverage={attempt.coverage.state}
-          selected={shownEvent?.id}
-          focusOnMount={!refiltered}
-          onselect={select}
-          onopen={() => detail?.focus()}
-        />
-      {/key}
       {#if filtering(filter) && listed.length === 0}
         <p class="muted">No event of this attempt passes the filters.</p>
+      {:else}
+        {#key `${attempt.id} ${JSON.stringify(filter)}`}
+          <EventList
+            {conversation}
+            events={listed}
+            {matches}
+            coverage={attempt.coverage.state}
+            selected={shownEvent?.id}
+            focusOnMount={!refiltered}
+            onselect={select}
+            onopen={() => detail?.focus()}
+          />
+        {/key}
       {/if}
     </section>
     <!-- svelte-ignore a11y_no_noninteractive_element_interactions -->
