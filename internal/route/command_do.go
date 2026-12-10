@@ -11,7 +11,8 @@ const ReasonNoMessageID = "message-without-id"
 
 // cmdDo routes a do command: the owner's message sent through Gordon
 // instead of as a Vikunja comment. It is decided as a `/gordon` comment
-// on the fresh task is (taskComment): the same blockers, the same mode
+// on the fresh task is (taskComment): the same blockers (a closed task
+// answered), the same mode
 // (followUpMode), the same follow-up run and status change, so it queues
 // behind the task's responder, is retracted and counts against the
 // limits like a comment's. Its inbox row is the message: that row's id
@@ -21,7 +22,7 @@ const ReasonNoMessageID = "message-without-id"
 func (r Router) cmdDo(ev event.Event, proj profile.Project, t event.Task, led Ledger) Decision {
 	family, mode := r.followUpMode(t, led)
 	fd := r.family(family, proj.Name)
-	switch b := r.followUpBlocker(t, t); {
+	switch b := r.requestBlocker(t, t); {
 	case ev.InboxID <= 0:
 		fd.Outcome, fd.Reason = Reject, ReasonNoMessageID
 	case b != nil:

@@ -76,6 +76,8 @@ func TestImplicitTaskCommentModes(t *testing.T) {
 func TestImplicitTaskCommentIgnoredSilently(t *testing.T) {
 	done := fresh(5, 136, nil, "claude-opus")
 	done.Done = true
+	wontDo := fresh(5, 136, []string{route.WontDoLabel}, "claude-opus")
+	wontDo.Done = true
 	cases := []struct {
 		name    string
 		r       route.Router
@@ -99,6 +101,8 @@ func TestImplicitTaskCommentIgnoredSilently(t *testing.T) {
 		{"two agents", implicitRouter(), task(5, 136, nil, "claude-opus", "gpt-sol"), "eric",
 			fresh(5, 136, nil, "claude-opus", "gpt-sol"), replay.Ledger{}, route.Ignore, route.ReasonMultipleAgents},
 		{"done", implicitRouter(), task(5, 136, nil, "claude-opus"), "eric", done, replay.Ledger{},
+			route.Ignore, route.ReasonTaskDone},
+		{"won't do", implicitRouter(), task(5, 136, nil, "claude-opus"), "eric", wontDo, rowStatus(route.StatusWontDo),
 			route.Ignore, route.ReasonTaskDone},
 		{"no-agent", implicitRouter(), task(5, 136, nil, "claude-opus"), "eric", fresh(5, 136, []string{"no-agent"}, "claude-opus"),
 			replay.Ledger{}, route.Ignore, route.ReasonNoAgentLabel},
@@ -184,5 +188,112 @@ func TestImplicitVikunjaRequest(t *testing.T) {
 		if got := c.r.ImplicitVikunjaRequest(c.author, c.body, c.t); got != c.want {
 			t.Errorf("%s: %v, want %v", c.name, got, c.want)
 		}
+	}
+}
+
+// closed is task 5, assigned to claude-opus, closed in Vikunja: done, or
+// won't do with the Won't Do label.
+func closed(labels ...string) *event.Task {
+	t := fresh(5, 136, labels, "claude-opus")
+	t.Done = true
+	return t
+}
+
+// closedCases are the closed tasks an explicit request is answered on,
+// each with its row: done, won't do, and done with the labels that pick
+// another mode on an open task (discuss, pr open).
+var closedCases = []struct {
+	name   string
+	task   *event.Task
+	status string
+}{
+	{"done", closed(), route.StatusDone},
+	{"won't do", closed(route.WontDoLabel), route.StatusWontDo},
+	{"done discuss task", closed("discuss"), route.StatusDone},
+	{"done with the pr open label", closed("pr open"), route.StatusDone},
+}
+
+// TestExplicitTaskCommentOnClosedTask: a `/gordon` comment sent on a
+// closed task (done or won't do) gets a read-only answer without the
+// task's branch, its 👀 and start notice, and leaves the task's status
+// closed.
+func TestExplicitTaskCommentOnClosedTask(t *testing.T) {
+	const runName = "vik-5-sillage-followup-cmt9"
+	for _, c := range closedCases {
+		t.Run(c.name, func(t *testing.T) {
+			sent := task(5, 136, c.task.Labels, "claude-opus")
+			sent["done"] = true
+			d := router().Decide(comment(t, sent, 9, "<p>/gordon why this way?</p>", "eric"),
+				route.State{Task: c.task}, rowStatus(c.status))
+			fd := family(t, d)
+			expectFamily(t, fd, run.VikunjaFollowUpAnswer, route.Dispatch, "")
+			if len(fd.Runs) != 1 || fd.Runs[0].Name != runName || fd.Runs[0].Branch != "" {
+				t.Fatalf("runs %+v, want %s without a branch", fd.Runs, runName)
+			}
+			want := []string{"submit-task:kelos/kelos-agents/" + runName, "react:vikunja/comment/9:eyes",
+				"post-notice:vikunja/task/5:start:" + runName}
+			if got := keys(fd.Actions); !slices.Equal(got, want) {
+				t.Errorf("actions %v, want %v", got, want)
+			}
+			if d.StatusChange != nil {
+				t.Errorf("status change %+v, want none: the task stays closed", d.StatusChange)
+			}
+		})
+	}
+}
+
+// TestCommandDoOnClosedTask: a do message on a closed task is answered
+// as its `/gordon` comment is: read-only, the status left closed.
+func TestCommandDoOnClosedTask(t *testing.T) {
+	const runName = "vik-5-sillage-followup-msg42"
+	for _, c := range closedCases {
+		t.Run(c.name, func(t *testing.T) {
+			d, fd := decideDo(t, router(), messageID, c.task, rowStatus(c.status))
+			expectFamily(t, fd, run.VikunjaFollowUpAnswer, route.Dispatch, "")
+			if len(fd.Runs) != 1 || fd.Runs[0].Name != runName || fd.Runs[0].Branch != "" {
+				t.Fatalf("runs %+v, want %s without a branch", fd.Runs, runName)
+			}
+			if d.StatusChange != nil {
+				t.Errorf("status change %+v, want none: the task stays closed", d.StatusChange)
+			}
+		})
+	}
+}
+
+// TestExplicitRequestOnClosedTaskStillGated: a closed task answers only
+// where an open one would: the no-agent label and the assignees still
+// refuse a `/gordon` comment and a do message.
+func TestExplicitRequestOnClosedTaskStillGated(t *testing.T) {
+	unassigned := closed()
+	unassigned.Assignees = nil
+	twoAgents := closed()
+	twoAgents.Assignees = []string{"claude-opus", "gpt-sol"}
+	cases := []struct {
+		name    string
+		task    *event.Task
+		outcome route.Outcome
+		reason  string
+	}{
+		{"no-agent", closed("no-agent"), route.Ignore, route.ReasonNoAgentLabel},
+		{"unassigned", unassigned, route.Ignore, route.ReasonNoAgentAssignee},
+		{"two agents", twoAgents, route.Conflict, route.ReasonMultipleAgents},
+	}
+	for _, c := range cases {
+		t.Run(c.name, func(t *testing.T) {
+			sent := task(5, 136, c.task.Labels, c.task.Assignees...)
+			sent["done"] = true
+			fd := family(t, router().Decide(comment(t, sent, 9, "<p>/gordon why?</p>", "eric"),
+				route.State{Task: c.task}, rowStatus(route.StatusDone)))
+			expectFamily(t, fd, run.VikunjaFollowUpAnswer, c.outcome, c.reason)
+			want := []string{"react:vikunja/comment/9:eyes", "post-notice:vikunja/task/5:unanswered:9:" + c.reason}
+			if got := keys(fd.Actions); !slices.Equal(got, want) {
+				t.Errorf("comment actions %v, want %v", got, want)
+			}
+			d, do := decideDo(t, router(), messageID, c.task, rowStatus(route.StatusDone))
+			expectFamily(t, do, run.VikunjaFollowUpAnswer, c.outcome, c.reason)
+			if len(do.Actions) != 0 || d.StatusChange != nil {
+				t.Errorf("do actions %v, status %+v; want none", keys(do.Actions), d.StatusChange)
+			}
+		})
 	}
 }
