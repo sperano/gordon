@@ -1,4 +1,5 @@
 <script lang="ts">
+	import { taskNumber } from './tasknumber';
 	// The subtasks as a blocked-by graph: a column per depth, an arrow from
 	// each blocker to the task it holds back. Dropping a node on another
 	// proposes a relation of the dragged task to the other, which the page
@@ -42,7 +43,7 @@
 	function blockedBy(task: TaskSummary): string {
 		const ids = (blockers.get(task.id) ?? []).flatMap((b) => {
 			const t = byId.get(b);
-			return t ? [`#${t.vikunjaId}`] : [];
+			return t ? [taskNumber(t)] : [];
 		});
 		return ids.length > 0 ? `blocked by ${ids.join(', ')}` : 'starts by itself';
 	}
@@ -118,13 +119,13 @@
 					ondrop={(e) => drop(e, n.task)}
 				>
 					<span class="top">
-						<span class="id">#{n.task.vikunjaId}</span>
+						<span class="id">{taskNumber(n.task)}</span>
 						<StatusBadge status={n.task.status} small />
 						{#if onrelate}
 							<button
 								type="button"
 								class="relate"
-								aria-label={`Relate #${n.task.vikunjaId} ${n.task.title} to another subtask`}
+								aria-label={`Relate ${taskNumber(n.task)} ${n.task.title} to another subtask`}
 								onclick={() => onrelate(n.task)}>Relate</button
 							>
 						{/if}

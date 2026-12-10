@@ -74,7 +74,8 @@ export type TaskStatus = 'BACKLOG' | 'QUEUED' | 'RUNNING' | 'WAITING_ON_YOU' | '
 
 export interface TaskSummary {
 	id: string;
-	vikunjaId: number;
+	/** The Vikunja task the task mirrors; null for a task only Gordon holds. */
+	vikunjaId: number | null;
 	project: string;
 	title: string;
 	status: TaskStatus;

@@ -1,4 +1,5 @@
 <script lang="ts">
+	import { taskNumber } from './tasknumber';
 	// The graph page's relation form: the task, the other task and how
 	// they relate, said back as a sentence before anything is saved. A drop
 	// on the graph fills it; it is also the keyboard's way to the same
@@ -57,7 +58,7 @@
 		<label for={`${uid}-task`}>Task</label>
 		<select id={`${uid}-task`} bind:value={proposal.task}>
 			{#each subtasks as t (t.id)}
-				<option value={t.id}>#{t.vikunjaId} {t.title}</option>
+				<option value={t.id}>{taskNumber(t)} {t.title}</option>
 			{/each}
 		</select>
 	</div>
@@ -75,7 +76,7 @@
 			<option value="" disabled>Pick a subtask</option>
 			{#each subtasks as t (t.id)}
 				{#if t.id !== proposal.task}
-					<option value={t.id}>#{t.vikunjaId} {t.title}</option>
+					<option value={t.id}>{taskNumber(t)} {t.title}</option>
 				{/if}
 			{/each}
 		</select>

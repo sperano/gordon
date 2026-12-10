@@ -203,7 +203,7 @@ func (r *Resolver) markProposed(ctx context.Context, t *Task, s *ChainSchedule) 
 	if len(s.Nodes) == 0 {
 		return nil
 	}
-	proposed, err := r.proposedTasks(ctx, int64(t.VikunjaID))
+	proposed, err := r.proposedTasks(ctx, vikunjaOf(t.VikunjaID))
 	if err != nil {
 		return err
 	}
@@ -275,8 +275,8 @@ func (r *Resolver) relations(ctx context.Context, id int64) (*Relations, error) 
 }
 
 // pullRequests reads a Vikunja task's agent pull requests.
-func (r *Resolver) pullRequests(ctx context.Context, vikunjaID int) ([]PullRequest, error) {
-	links, err := r.Store.TaskPullRequests(ctx, int64(vikunjaID))
+func (r *Resolver) pullRequests(ctx context.Context, vikunjaID int64) ([]PullRequest, error) {
+	links, err := r.Store.TaskPullRequests(ctx, vikunjaID)
 	if err != nil {
 		return nil, err
 	}
@@ -289,8 +289,8 @@ func (r *Resolver) pullRequests(ctx context.Context, vikunjaID int) ([]PullReque
 }
 
 // runs reads a Vikunja task's runs.
-func (r *Resolver) runs(ctx context.Context, vikunjaID int) ([]Run, error) {
-	views, err := r.Store.TaskRuns(ctx, int64(vikunjaID))
+func (r *Resolver) runs(ctx context.Context, vikunjaID int64) ([]Run, error) {
+	views, err := r.Store.TaskRuns(ctx, vikunjaID)
 	if err != nil {
 		return nil, err
 	}

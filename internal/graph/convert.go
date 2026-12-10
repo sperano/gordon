@@ -18,10 +18,29 @@ func Summary(v store.TaskView) (TaskSummary, error) {
 	if !mode.IsValid() {
 		return TaskSummary{}, fmt.Errorf("task %d: unknown mode %q", v.ID, v.Row.Mode)
 	}
-	return TaskSummary{ID: ID(v.ID), VikunjaID: int(v.Row.VikunjaID), Project: v.Row.Project, Title: v.Row.Title,
+	return TaskSummary{ID: ID(v.ID), VikunjaID: vikunjaID(v.Row.VikunjaID), Project: v.Row.Project, Title: v.Row.Title,
 		Status: status, Mode: mode, Agent: optional(v.Row.Agent), Effort: optional(v.Row.Effort),
 		Local: v.Row.Local, ManualSteps: v.Row.ManualSteps, FixSuggestions: v.Row.FixSuggestions,
 		Archived: v.Archived, CreatedAt: v.CreatedAt, UpdatedAt: v.UpdatedAt}, nil
+}
+
+// vikunjaID is a task's Vikunja id as the schema gives it: null for a
+// task without a Vikunja task.
+func vikunjaID(id int64) *int {
+	if id == store.NoVikunjaID {
+		return nil
+	}
+	n := int(id)
+	return &n
+}
+
+// vikunjaOf is the Vikunja id the schema gives, store.NoVikunjaID for
+// null: the stores keyed by a Vikunja id hold nothing of such a task.
+func vikunjaOf(id *int) int64 {
+	if id == nil {
+		return store.NoVikunjaID
+	}
+	return int64(*id)
 }
 
 // Entry is the TranscriptEntry of a recorded one.

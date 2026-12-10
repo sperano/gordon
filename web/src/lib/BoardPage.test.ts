@@ -97,6 +97,16 @@ async function followReads(n: number) {
 }
 
 describe('BoardPage', () => {
+	it('numbers a card without a Vikunja task, and its parent, by Gordon id', async () => {
+		const orphan = summary({ id: '208900', vikunjaId: null, title: 'Gordon only', status: 'BACKLOG' });
+		const parent = { id: '208800', vikunjaId: null, title: 'Gordon epic' };
+		renderPage({ load: loader(boardPage(board([orphan], [{ task: '208900', parent }]))) });
+		await settle();
+		const card = within(column('backlog')).getByRole('listitem');
+		expect(card.textContent?.replace(/\s+/g, ' ').trim()).toMatch(/^#208900 Gordon only /);
+		expect(card.querySelector('.stripe')?.getAttribute('title')).toBe('Subtask of #208800 Gordon epic');
+	});
+
 	it("shows a column per status with its count and cards, the project's links", async () => {
 		const { load } = renderPage();
 		await settle();

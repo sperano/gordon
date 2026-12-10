@@ -51,7 +51,7 @@ type TranscriptConfig struct {
 // in recording order. Next, when set, is the after of the following page.
 type TranscriptPage struct {
 	TaskID        int64             `json:"task_id"`
-	VikunjaTaskID int64             `json:"vikunja_task_id"`
+	VikunjaTaskID int64             `json:"vikunja_task_id,omitempty"`
 	Entries       []TranscriptEntry `json:"entries"`
 	Next          int64             `json:"next,omitempty"`
 }

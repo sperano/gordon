@@ -1,4 +1,5 @@
 <script lang="ts">
+	import { taskNumber } from './tasknumber';
 	// A task's cost tab: the total and each run's figures as their runners
 	// reported them, read every REFRESH_MS while the tab is visible. A
 	// failed read keeps the last answer on screen under the error.
@@ -72,7 +73,7 @@
 	{#if page}
 		{@const cost = page.cost}
 		<section class="surface" aria-labelledby="total-heading">
-			<h2 id="total-heading"><span class="id">#{page.vikunjaId}</span> {page.title} <StatusBadge status={page.status} /></h2>
+			<h2 id="total-heading"><span class="id">{taskNumber(page)}</span> {page.title} <StatusBadge status={page.status} /></h2>
 			<p class="total"><strong>{formatCost(cost.costUSD, cost.status)}</strong> for {cost.runs.length}
 				{cost.runs.length === 1 ? 'run' : 'runs'}</p>
 			<p class="hint">

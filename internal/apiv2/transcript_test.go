@@ -33,6 +33,9 @@ func (f *fakeTranscript) TaskTranscript(_ context.Context, id, after int64, limi
 	if f.err != nil {
 		return 0, nil, f.err
 	}
+	if id == gordonOnlyID {
+		return store.NoVikunjaID, nil, nil
+	}
 	if id != 7 {
 		return 0, nil, store.ErrNoTask
 	}
@@ -102,6 +105,15 @@ func TestTranscriptEmptyIsAnEmptyList(t *testing.T) {
 	rec := getTranscript(transcriptAPI(t, &fakeTranscript{}), "/v2/tasks/7/transcript", testOwner)
 	if want := `{"task_id":7,"vikunja_task_id":2077,"entries":[]}` + "\n"; rec.Code != http.StatusOK || rec.Body.String() != want {
 		t.Fatalf("got %d %s, want 200 %s", rec.Code, rec.Body, want)
+	}
+}
+
+// TestTranscriptWithoutVikunja: the transcript of a task without a
+// Vikunja task has no vikunja_task_id.
+func TestTranscriptWithoutVikunja(t *testing.T) {
+	rec := getTranscript(transcriptAPI(t, &fakeTranscript{}), "/v2/tasks/9/transcript", testOwner)
+	if want := `{"task_id":9,"entries":[]}` + "\n"; rec.Code != http.StatusOK || rec.Body.String() != want {
+		t.Fatalf("got %d %q, want 200 %q", rec.Code, rec.Body.String(), want)
 	}
 }
 

@@ -11,6 +11,7 @@ import (
 	"time"
 	"unicode/utf8"
 
+	"github.com/sperano/gordon/internal/store"
 	"github.com/sperano/gordon/internal/upstream"
 )
 
@@ -39,7 +40,7 @@ func (s *Server) listAttachments(ctx context.Context, own int64, raw json.RawMes
 	if err != nil {
 		return nil, err
 	}
-	list, verr := s.reads.Vikunja.Attachments(ctx, t.Row.VikunjaID)
+	list, verr := s.vikunjaAttachments(ctx, t)
 	if verr != nil {
 		return nil, s.vikunjaError("attachments", verr)
 	}
@@ -48,6 +49,15 @@ func (s *Server) listAttachments(ctx context.Context, own int64, raw json.RawMes
 		out.Attachments[i] = attachment(at)
 	}
 	return structured(out), nil
+}
+
+// vikunjaAttachments are the attachments of t's Vikunja task: none for
+// a task without one.
+func (s *Server) vikunjaAttachments(ctx context.Context, t scoped) ([]upstream.Attachment, error) {
+	if t.Row.VikunjaID == store.NoVikunjaID {
+		return nil, nil
+	}
+	return s.reads.Vikunja.Attachments(ctx, t.Row.VikunjaID)
 }
 
 func attachment(a upstream.Attachment) Attachment {
@@ -79,7 +89,7 @@ func (s *Server) getAttachment(ctx context.Context, own int64, raw json.RawMessa
 	if err != nil {
 		return nil, err
 	}
-	list, verr := s.reads.Vikunja.Attachments(ctx, t.Row.VikunjaID)
+	list, verr := s.vikunjaAttachments(ctx, t)
 	if verr != nil {
 		return nil, s.vikunjaError("attachments", verr)
 	}

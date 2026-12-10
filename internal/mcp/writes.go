@@ -263,7 +263,7 @@ func (s *Server) relatable(ctx context.Context, t scoped, id int64) (store.TaskR
 	case err != nil:
 		return store.TaskRow{}, s.unavailable("task row", err)
 	case row.Project == t.Row.Project:
-		return row, nil
+		return vikunjaRelatable(row, id)
 	}
 	related, err := s.reads.Store.TaskRelationsOf(ctx, t.ID)
 	if err != nil {
@@ -271,8 +271,18 @@ func (s *Server) relatable(ctx context.Context, t scoped, id int64) (store.TaskR
 	}
 	for _, r := range related {
 		if r.ID == id {
-			return row, nil
+			return vikunjaRelatable(row, id)
 		}
 	}
 	return store.TaskRow{}, refused
+}
+
+// vikunjaRelatable is row, the task id a relation may reach, unless it
+// has no Vikunja task: a set-relation names the other task by its
+// Vikunja id.
+func vikunjaRelatable(row store.TaskRow, id int64) (store.TaskRow, *toolError) {
+	if row.VikunjaID == store.NoVikunjaID {
+		return store.TaskRow{}, fail(ResultRefused, "task %d has no Vikunja task: relations to it are not supported yet", id)
+	}
+	return row, nil
 }

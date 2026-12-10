@@ -1,4 +1,5 @@
 <script lang="ts">
+	import { taskNumber } from './tasknumber';
 	// A parent task's page: its header, its subtasks' blocked-by graph and
 	// a card per subtask with its last message. Read every REFRESH_MS
 	// while the tab is visible, like the board.
@@ -131,7 +132,7 @@
 {#if graph}
 	<div class="parent-page">
 		<header class="surface head">
-			<h2><span class="id">#{graph.task.vikunjaId}</span> {graph.task.title}</h2>
+			<h2><span class="id">{taskNumber(graph.task)}</span> {graph.task.title}</h2>
 			<p class="facts">
 				<StatusBadge status={graph.task.status} />
 				<span>{graph.task.project}</span>

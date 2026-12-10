@@ -413,7 +413,8 @@ enum TaskMode {
 "A task's typed fields, without anything read from another table."
 type TaskSummary {
   id: ID!
-  vikunjaId: Int!
+  "The Vikunja task the task mirrors (an imported or synced one); null for a task only Gordon holds."
+  vikunjaId: Int
   project: String!
   title: String!
   status: TaskStatus!
@@ -435,7 +436,8 @@ type TaskSummary {
 "A task with what the thread page shows around it."
 type Task {
   id: ID!
-  vikunjaId: Int!
+  "The Vikunja task the task mirrors (an imported or synced one); null for a task only Gordon holds."
+  vikunjaId: Int
   project: String!
   title: String!
   status: TaskStatus!

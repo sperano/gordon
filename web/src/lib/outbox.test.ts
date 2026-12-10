@@ -63,6 +63,15 @@ describe('Outbox', () => {
 		expect(box.busy('rereview', 1001, recorded)).toBe(false);
 	});
 
+	it('reads no transcript outcome for a task without a Vikunja task, only its stored row', async () => {
+		const box = new Outbox(keys());
+		await box.send('rereview', 'Re-review', '', async () => receipt());
+		const recorded = [entry(1, { source: 'gordon', kind: 'command', key: 'command/task/null/web-k1' })];
+		expect(box.tracked(null, recorded).map((i) => [i.outcome, i.inThread])).toEqual([[{ state: 'waiting' }, false]]);
+		box.settle('k1', { state: 'failed', reason: 'dead-lettered' });
+		expect(box.tracked(null, recorded).map((i) => i.outcome)).toEqual([{ state: 'failed', reason: 'dead-lettered' }]);
+	});
+
 	it('is not busy for a failed item', async () => {
 		const box = new Outbox(keys());
 		await box.send('rereview', 'Re-review', '', async () => {

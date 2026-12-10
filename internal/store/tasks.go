@@ -49,7 +49,9 @@ const (
 	RelationRelated   RelationKind = "related"
 )
 
-// TaskRow is a task's typed fields, keyed by its Vikunja task id. An
+// TaskRow is a task's typed fields. The task sync and the create-task
+// executor key it by its Vikunja task id; a read by Gordon id gives 0
+// for a task without a Vikunja task (NoVikunjaID). An
 // empty Agent or Effort is "none given": a new task inherits its
 // project's default (NULL without project settings), an existing one
 // keeps what it has.
@@ -90,6 +92,10 @@ const taskPassLockKey int64 = 0x676f72646f6e2d70
 // lock session, so a database that stopped answering cannot hold the
 // caller.
 const taskPassReleaseTimeout = 5 * time.Second
+
+// NoVikunjaID is TaskRow.VikunjaID of a task without a Vikunja task:
+// Vikunja ids are positive.
+const NoVikunjaID int64 = 0
 
 // closedStatuses are the statuses OpenTasks leaves out.
 var closedStatuses = []string{string(StatusDone), string(StatusWontDo)}
@@ -360,11 +366,13 @@ func syncedIDs(rows []TaskRow) []int64 {
 }
 
 // OpenTasks are the Vikunja ids of the task rows not done nor won't do,
-// ascending, but for the archived ones: the import archives the tasks of
+// ascending, but for the archived ones and those without a Vikunja task
+// (nothing to read back from Vikunja): the import archives the tasks of
 // projects Gordon does not route as they are, which the sync would
 // otherwise close as moved out.
 func (s *Store) OpenTasks(ctx context.Context) ([]int64, error) {
 	rows, err := s.pool.Query(ctx, `SELECT vikunja_id FROM tasks WHERE status <> ALL($1) AND archived_at IS NULL
+			AND vikunja_id IS NOT NULL
 		ORDER BY vikunja_id`, closedStatuses)
 	if err != nil {
 		return nil, err
@@ -392,7 +400,7 @@ func (s *Store) TaskByVikunjaID(ctx context.Context, vikunjaID int64) (int64, Ta
 func (s *Store) TaskByID(ctx context.Context, id int64) (TaskRow, error) {
 	var r TaskRow
 	var status, mode string
-	err := s.pool.QueryRow(ctx, `SELECT vikunja_id, project, title, status, mode, coalesce(agent, ''),
+	err := s.pool.QueryRow(ctx, `SELECT coalesce(vikunja_id, 0), project, title, status, mode, coalesce(agent, ''),
 			coalesce(effort, ''), flag_local, flag_manual_steps, flag_fix_suggestions
 		FROM tasks WHERE id = $1`, id).
 		Scan(&r.VikunjaID, &r.Project, &r.Title, &status, &mode, &r.Agent, &r.Effort, &r.Local, &r.ManualSteps,
@@ -429,7 +437,7 @@ type RelatedTask struct {
 // sides of the stored relations, ordered by kind and then id: none when
 // it has none or there is no such task.
 func (s *Store) TaskRelationsOf(ctx context.Context, id int64) ([]RelatedTask, error) {
-	rows, err := s.pool.Query(ctx, `SELECT r.kind, t.id, t.vikunja_id, t.project, t.title, t.status, t.mode,
+	rows, err := s.pool.Query(ctx, `SELECT r.kind, t.id, coalesce(t.vikunja_id, 0), t.project, t.title, t.status, t.mode,
 			coalesce(t.agent, ''), coalesce(t.effort, ''), t.flag_local, t.flag_manual_steps, t.flag_fix_suggestions
 		FROM (
 			SELECT CASE kind WHEN 'parent' THEN 'parent' WHEN 'blocked_by' THEN 'blocked_by' ELSE 'related' END AS kind,

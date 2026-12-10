@@ -197,7 +197,7 @@ func (s *Server) waitForSubtasks(ctx context.Context, task int64, raw json.RawMe
 	for _, id := range a.TaskIDs {
 		row, err := s.reads.Store.TaskByID(ctx, id)
 		switch {
-		case errors.Is(err, store.ErrNoTask):
+		case errors.Is(err, store.ErrNoTask), err == nil && row.VikunjaID == store.NoVikunjaID:
 			return nil, fail(ResultRefused, "task %d is not a subtask you created", id)
 		case err != nil:
 			return nil, s.unavailable("task row", err)
