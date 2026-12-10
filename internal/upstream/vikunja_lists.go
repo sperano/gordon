@@ -2,7 +2,6 @@ package upstream
 
 import (
 	"context"
-	"encoding/json"
 	"fmt"
 	"net/url"
 	"strconv"
@@ -10,9 +9,6 @@ import (
 
 	"github.com/sperano/gordon/internal/event"
 )
-
-// TaskCommentsMaxBytes caps the comments one TaskComments read takes in.
-const TaskCommentsMaxBytes = 4 << 20
 
 // TaskPageSize is Vikunja's default and maximum page size.
 const TaskPageSize = 50
@@ -44,25 +40,6 @@ func (c vikunjaComment) toComment() event.TaskComment {
 		}
 	}
 	return out
-}
-
-// TaskComments reads every comment of a task, oldest first, with their
-// authors: the comments the lifecycle trusts by author (its own notices,
-// the owner's requests).
-func (v Vikunja) TaskComments(ctx context.Context, id int64) ([]event.TaskComment, error) {
-	raw, err := v.Comments(ctx, id, TaskCommentsMaxBytes)
-	if err != nil {
-		return nil, err
-	}
-	var items []vikunjaComment
-	if err := json.Unmarshal(raw, &items); err != nil {
-		return nil, &Error{Provider: ProviderVikunja, Class: Invalid, Err: err}
-	}
-	out := make([]event.TaskComment, len(items))
-	for i, c := range items {
-		out[i] = c.toComment()
-	}
-	return out, nil
 }
 
 // Tasks lists every task matching a Vikunja filter (GET /tasks, page by

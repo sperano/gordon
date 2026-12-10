@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { MAX_DEPTH, sanitize, type HtmlNode } from './html';
+import { isHtml, MAX_DEPTH, sanitize, type HtmlNode } from './html';
 
 const text = (t: string): HtmlNode => ({ type: 'text', text: t });
 
@@ -103,5 +103,17 @@ describe('sanitize', () => {
 		}
 		expect(depth).toBe(MAX_DEPTH);
 		expect(node).toEqual(text('deep'));
+	});
+});
+
+describe('isHtml', () => {
+	it("reads Vikunja's comments and Gordon's notices as HTML, nothing else", () => {
+		expect(isHtml({ source: 'vikunja', kind: 'comment' })).toBe(true);
+		expect(isHtml({ source: 'vikunja' })).toBe(true);
+		expect(isHtml({ source: 'gordon', kind: 'notice' })).toBe(true);
+		expect(isHtml({ source: 'gordon', kind: 'agent_reply' })).toBe(false);
+		expect(isHtml({ source: 'gordon', kind: 'owner_message' })).toBe(false);
+		expect(isHtml({ source: 'gordon' })).toBe(false);
+		expect(isHtml({ source: 'github', kind: 'notice' })).toBe(false);
 	});
 });

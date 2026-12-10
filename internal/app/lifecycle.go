@@ -17,6 +17,7 @@ import (
 	"github.com/sperano/gordon/internal/store"
 	"github.com/sperano/gordon/internal/submit"
 	"github.com/sperano/gordon/internal/tasksync"
+	"github.com/sperano/gordon/internal/transcript"
 	"github.com/sperano/gordon/internal/upstream"
 	"github.com/sperano/gordon/internal/worker"
 )
@@ -85,7 +86,8 @@ func vikunjaExecutor(cfg config.Worker, s *store.Store, k *kelos.Client, autoAss
 	ex := &lifecycle.Executor{
 		W:      &lifecycle.Writer{BaseURL: cfg.VikunjaURL, TokenFile: l.WriteTokenFile, HTTP: &http.Client{Timeout: cfg.UpstreamTimeout}},
 		Policy: cfg.Routing.Policy, Agents: agentUsers(cfg), AutoAssignUsers: autoAssignUsers,
-		Runs: s, Lock: s, Notices: s, Tasks: s, Namespace: route.KelosNamespace,
+		Runs: s, Lock: s, Notices: s, Thread: thread{transcript.Thread{Store: s, Service: cfg.Routing.Policy.VikunjaServiceUser}, s},
+		Sends: s, Tasks: s, Namespace: route.KelosNamespace,
 		MaxRestarts: cfg.Restart.Max, Ntfy: ntfy(cfg),
 		Links: links(cfg, s), VerboseStart: cfg.Lifecycle.VerboseStart,
 		PushTasks: cfg.Routing.PushTasks, LabelMissing: missing, Starts: s, NewTasks: s, Branches: s, TaskAgents: s,
@@ -96,6 +98,13 @@ func vikunjaExecutor(cfg config.Worker, s *store.Store, k *kelos.Client, autoAss
 		ex.Messages, ex.Limits = taskMessages(k), taskLimits(k)
 	}
 	return ex
+}
+
+// thread is the lifecycle's task thread: its messages read through the
+// transcript, its entries written to the store.
+type thread struct {
+	transcript.Thread
+	*store.Store
 }
 
 // links make the notices' links to the task's page in the web app.

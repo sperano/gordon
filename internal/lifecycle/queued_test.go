@@ -59,9 +59,9 @@ func TestHoldsQueueTheHoldOnItsRun(t *testing.T) {
 	if err := h.Held(ctx, r, limitHold); err != nil {
 		t.Fatal(err)
 	}
-	want := []queuedCall{{9, run.VikunjaQueued, "hollingsworth", route.HoldActions(5, 7, limitHold, 0)}}
-	if acts := want[0].actions; acts[len(acts)-1].Kind != action.React {
-		t.Fatalf("a held follow-up's actions end with %+v, want its request's ⏳", acts[len(acts)-1])
+	want := []queuedCall{{9, run.VikunjaQueued, "hollingsworth", route.HoldActions(5, limitHold, 0)}}
+	if acts := want[0].actions; len(acts) != 1 || acts[0].Kind != action.PostNotice {
+		t.Fatalf("a held follow-up's actions %+v, want its hold notice alone (no ⏳ on its request)", acts)
 	}
 	if !reflect.DeepEqual(q.calls, want) {
 		t.Fatalf("queued %+v, want %+v", q.calls, want)
@@ -94,7 +94,7 @@ func TestHoldsNumberEachChangedHold(t *testing.T) {
 		if err := h.Held(ctx, r, s.hold); err != nil {
 			t.Fatal(err)
 		}
-		if got, want := q.calls[i].actions, route.HoldActions(5, 0, s.hold, s.seq); !reflect.DeepEqual(got, want) {
+		if got, want := q.calls[i].actions, route.HoldActions(5, s.hold, s.seq); !reflect.DeepEqual(got, want) {
 			t.Fatalf("deferral %d queued\n%+v\nwant\n%+v", i, got, want)
 		}
 	}
@@ -125,7 +125,7 @@ func TestChangedHoldPostsANewNotice(t *testing.T) {
 		notice.QueuedText("", limitHold),
 	}
 	var got []string
-	for _, c := range f.comments[5] {
+	for _, c := range f.posts(5) {
 		got = append(got, c.Comment)
 	}
 	if !slices.Equal(got, want) {
@@ -168,22 +168,22 @@ func heldExecutor(t *testing.T, state string) (*Executor, *fakeVikunja) {
 }
 
 func TestHeldNoticeOnlyWhileTheRunIsHeld(t *testing.T) {
-	note := route.HoldActions(5, 0, limitHold, 0)[0]
+	note := route.HoldActions(5, limitHold, 0)[0]
 	ex, f := heldExecutor(t, store.RunSubmitting)
 	if err := ex.Execute(ctx, note); err != nil {
 		t.Fatal(err)
 	}
 	want := notice.QueuedText("", limitHold)
-	if cs := f.comments[5]; len(cs) != 1 || cs[0].Comment != want {
+	if cs := f.posts(5); len(cs) != 1 || cs[0].Comment != want {
 		t.Fatalf("comments %+v, want the one hold notice %q", cs, want)
 	}
-	if err := ex.Execute(ctx, note); err != nil || len(f.comments[5]) != 1 {
-		t.Fatalf("a repeated hold notice: %v, %d comments; want still one", err, len(f.comments[5]))
+	if err := ex.Execute(ctx, note); err != nil || len(f.posts(5)) != 1 {
+		t.Fatalf("a repeated hold notice: %v, %d comments; want still one", err, len(f.posts(5)))
 	}
 	for _, state := range []string{"active", store.RunFinished, ""} { // "": a run Gordon does not know
 		gone, f := heldExecutor(t, state)
-		if err := gone.Execute(ctx, note); err != nil || len(f.comments[5]) != 0 {
-			t.Fatalf("the notice of a run %q: %v, %d comments; want none", state, err, len(f.comments[5]))
+		if err := gone.Execute(ctx, note); err != nil || len(f.posts(5)) != 0 {
+			t.Fatalf("the notice of a run %q: %v, %d comments; want none", state, err, len(f.posts(5)))
 		}
 	}
 	bad := note
@@ -198,7 +198,7 @@ func TestHeldNoticeOnlyWhileTheRunIsHeld(t *testing.T) {
 // retract word.
 func TestHeldFollowUpNoticeNamesTheRetractComment(t *testing.T) {
 	hold := notice.Hold{Run: runName, Reason: notice.HoldTask, Holder: "vik-5-gordon-impl-opus", Retractable: true}
-	note := route.HoldActions(5, 7, hold, 0)[0]
+	note := route.HoldActions(5, hold, 0)[0]
 	ex, f := heldExecutor(t, store.RunSubmitting)
 	ex.Policy.Trigger = "@bot"
 	if err := ex.Execute(ctx, note); err != nil {
@@ -207,7 +207,7 @@ func TestHeldFollowUpNoticeNamesTheRetractComment(t *testing.T) {
 	want := "<p>HOLD YOUR HORSES. KELOS TASK <code>" + runName + "</code> WAITS IN LINE: THIS TASK IS ANSWERED BY " +
 		"KELOS TASK <code>vik-5-gordon-impl-opus</code> FIRST. IT STARTS BY ITSELF ONCE THAT CLEARS. " +
 		"<code>@bot retract</code> TAKES IT BACK UNTIL THEN.</p>"
-	if cs := f.comments[5]; len(cs) != 1 || cs[0].Comment != want {
+	if cs := f.posts(5); len(cs) != 1 || cs[0].Comment != want {
 		t.Fatalf("comments %+v, want the one hold notice %q", cs, want)
 	}
 }

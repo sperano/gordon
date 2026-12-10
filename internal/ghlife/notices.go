@@ -26,6 +26,22 @@ const (
 	maxCommentPages = 100
 )
 
+// NoticeLog is Gordon's record of its notice posts on GitHub, by action
+// key (the store's): notices carry no action marker, so it is what tells
+// a posted notice, and an ambiguous post, apart.
+type NoticeLog interface {
+	// NoticePost reads the record of the notice key.
+	NoticePost(ctx context.Context, key string) (store.NoticePost, error)
+	// NoticeAttempt records, committed, that key may be posted on
+	// target now.
+	NoticeAttempt(ctx context.Context, target, key string) error
+	// WithNoticeLock runs fn holding target's lock with key's record and
+	// the comments of target's other notices, and records the comment fn
+	// returns (> 0) as key's post.
+	WithNoticeLock(ctx context.Context, target, key string,
+		fn func(context.Context, store.NoticePost) (int64, error)) error
+}
+
 // noticeLockTimeout bounds the check and the post held under a notice's
 // target lock (lifecycle's), so a slow GitHub cannot keep the lock's pool
 // connection idle for longer. A post cut short is ambiguous and

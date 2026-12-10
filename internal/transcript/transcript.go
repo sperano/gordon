@@ -15,6 +15,7 @@ import (
 	"fmt"
 	"regexp"
 	"slices"
+	"strconv"
 
 	"github.com/sperano/gordon/internal/event"
 	"github.com/sperano/gordon/internal/notice"
@@ -124,7 +125,10 @@ func TaskCreatedKey(task int64) string { return fmt.Sprintf("vikunja/task.create
 
 // CommentKey is the transcript key of a Vikunja comment: its delivery's
 // request key.
-func CommentKey(id int64) string { return fmt.Sprintf("vikunja/comment/%d", id) }
+func CommentKey(id int64) string { return commentKeyPrefix + strconv.FormatInt(id, 10) }
+
+// commentKeyPrefix starts a Vikunja comment's key, its id follows.
+const commentKeyPrefix = "vikunja/comment/"
 
 // vikunjaKind classifies a Vikunja comment by its author.
 func vikunjaKind(cfg profile.Config, author string) store.TranscriptKind {

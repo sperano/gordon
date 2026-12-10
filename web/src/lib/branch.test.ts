@@ -20,6 +20,8 @@ describe('messageText', () => {
 			'Cover the cap\none\ntwo'
 		);
 		expect(messageText({ source: 'gordon', body: ' **why** <p>\n' })).toBe('**why** <p>');
+		expect(messageText({ source: 'gordon', kind: 'agent_reply', body: '**why** <p>' })).toBe('**why** <p>');
+		expect(messageText({ source: 'gordon', kind: 'notice', body: '<p>HOLD <code>x</code></p>' })).toBe('HOLD x');
 	});
 });
 

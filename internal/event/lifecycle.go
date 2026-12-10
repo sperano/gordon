@@ -39,9 +39,17 @@ func (t Task) OpenBlockers() []Related {
 	return out
 }
 
-// TaskComment is a Vikunja task comment as the comments API lists it.
+// TaskComment is a message on a task's thread, as the router and the
+// lifecycle read it: a Vikunja comment, or a message Gordon recorded
+// itself (transcript.Comments).
 type TaskComment struct {
-	ID      int64     `json:"id"`
+	// ID is the Vikunja comment's id, 0 for a message Gordon recorded
+	// itself (a notice, an agent's reply, the owner's message sent
+	// through Gordon), which Entry names instead.
+	ID int64 `json:"id"`
+	// Entry is the message's transcript entry, 0 when it was read from
+	// Vikunja.
+	Entry   int64     `json:"entry,omitempty"`
 	Author  string    `json:"author"`
 	Body    string    `json:"body"`
 	Created time.Time `json:"created,omitzero"`

@@ -100,7 +100,7 @@ function sortValue(row: ListRow, column: SortColumn): number | string {
 	const t = row.task;
 	switch (column) {
 		case 'id':
-			return numberOf(t);
+			return shownNumber(t);
 		case 'status':
 			return STATUS_ORDER.indexOf(t.status);
 		case 'created':
@@ -129,17 +129,17 @@ function compare(a: number | string, b: number | string): number {
 	return String(a).localeCompare(String(b));
 }
 
-/** A task's number as a value (taskNumber's): its Vikunja task's, else its Gordon id. */
-function numberOf(t: Pick<TaskSummary, 'id' | 'vikunjaId'>): number {
+/** A task's number as taskNumber shows it: its Vikunja id, else its Gordon id. */
+function shownNumber(t: TaskSummary): number {
 	return t.vikunjaId ?? Number(t.id);
 }
 
-/** rows sorted by sort; ties keep the task number order (taskNumber), lowest first, whatever the direction. */
+/** rows sorted by sort; ties keep the shown number's order, lowest first, whatever the direction. */
 export function sortRows(rows: ListRow[], sort: ListSort): ListRow[] {
 	const sign = sort.direction === 'asc' ? 1 : -1;
 	return [...rows].sort(
 		(a, b) =>
-			sign * compare(sortValue(a, sort.column), sortValue(b, sort.column)) || numberOf(a.task) - numberOf(b.task)
+			sign * compare(sortValue(a, sort.column), sortValue(b, sort.column)) || shownNumber(a.task) - shownNumber(b.task)
 	);
 }
 

@@ -68,7 +68,7 @@ func (f *fakeVikunja) listTasks(w http.ResponseWriter, r *http.Request, _ []int6
 	}
 	slices.SortFunc(out, func(a, b Task) int { return int(b.ID - a.ID) })
 	if f.repeatTaskPages {
-		reply(w, out[:min(len(out), commentsPageSize)])
+		reply(w, out[:min(len(out), pageSize)])
 		return
 	}
 	reply(w, paged(r, out))
@@ -491,7 +491,7 @@ func TestCreatePushTaskWithoutAnID(t *testing.T) {
 func TestCreatePushTaskFindsTheDedupePastThePage(t *testing.T) {
 	f := pushFake(t)
 	f.put(marked(10, "agentshared", pushOther, gordon, false))
-	projectTasks(f, 100, commentsPageSize+1, false)
+	projectTasks(f, 100, pageSize+1, false)
 	if err := pushExecutor(f, pushRule()).Execute(ctx, action.PushTask(3, "agentshared", pushSHA)); err != nil {
 		t.Fatal(err)
 	}
@@ -505,7 +505,7 @@ func TestCreatePushTaskFindsTheDedupePastThePage(t *testing.T) {
 // cap are an error and create nothing.
 func TestCreatePushTaskPastThePageCap(t *testing.T) {
 	f := pushFake(t)
-	projectTasks(f, 1, maxSearchPages*commentsPageSize, true)
+	projectTasks(f, 1, maxSearchPages*pageSize, true)
 	a := action.PushTask(3, "agentshared", pushSHA)
 	if err := pushExecutor(f, pushRule()).Execute(ctx, a); err != nil {
 		t.Fatal(err)
@@ -514,7 +514,7 @@ func TestCreatePushTaskPastThePageCap(t *testing.T) {
 		t.Fatalf("writes %v, want the create", f.writes)
 	}
 	g := pushFake(t)
-	projectTasks(g, 1, maxSearchPages*commentsPageSize, false)
+	projectTasks(g, 1, maxSearchPages*pageSize, false)
 	if err := pushExecutor(g, pushRule()).Execute(ctx, a); !errors.Is(err, ErrTaskPages) {
 		t.Fatalf("Execute = %v, want ErrTaskPages", err)
 	}

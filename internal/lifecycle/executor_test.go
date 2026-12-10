@@ -38,13 +38,13 @@ func TestForgedMarkerDoesNotSuppress(t *testing.T) {
 	f.put(Task{ID: 5, ProjectID: 3})
 	ex := executor(f, startRun())
 	a := action.Notice(action.VikunjaTask(5), notice.Start, runName)
-	f.comments[5] = []Comment{{ID: 1, Author: User{Username: "eric"},
-		Comment: notice.ActionMarker(a.Key) + "<!-- kelos:start task=" + runName + " -->"}}
+	f.seed(5, Comment{ID: 1, Author: User{Username: "eric"},
+		Comment: notice.ActionMarker(a.Key) + "<!-- kelos:start task=" + runName + " -->"})
 	if applied, err := ex.Recover(ctx, a); err != nil || applied {
 		t.Fatalf("Recover = %v, %v, want not applied", applied, err)
 	}
-	if err := ex.Execute(ctx, a); err != nil || len(f.comments[5]) != 2 {
-		t.Fatalf("Execute = %v, %d comments, want Gordon's notice posted", err, len(f.comments[5]))
+	if err := ex.Execute(ctx, a); err != nil || len(f.posts(5)) != 2 {
+		t.Fatalf("Execute = %v, %d comments, want Gordon's notice posted", err, len(f.posts(5)))
 	}
 }
 
@@ -54,9 +54,9 @@ func TestLegacyNoticeCounts(t *testing.T) {
 	f := newFake(t)
 	f.put(Task{ID: 5, ProjectID: 3})
 	ex := executor(f, startRun())
-	f.comments[5] = []Comment{{ID: 1, Author: User{Username: gordon}, Comment: "<p>x</p>" + "<!-- kelos:start task=" + runName + " -->"}}
-	if err := ex.Execute(ctx, action.Notice(action.VikunjaTask(5), notice.Start, runName)); err != nil || len(f.comments[5]) != 1 {
-		t.Fatalf("Execute = %v, %d comments, want none added", err, len(f.comments[5]))
+	f.seed(5, Comment{ID: 1, Author: User{Username: gordon}, Comment: "<p>x</p>" + "<!-- kelos:start task=" + runName + " -->"})
+	if err := ex.Execute(ctx, action.Notice(action.VikunjaTask(5), notice.Start, runName)); err != nil || len(f.posts(5)) != 1 {
+		t.Fatalf("Execute = %v, %d comments, want none added", err, len(f.posts(5)))
 	}
 }
 
@@ -75,7 +75,7 @@ func TestDiscussFollowUpStartIsOneComment(t *testing.T) {
 		}
 	}
 	want := "<p><code>" + name + "</code></p>"
-	if cs := f.comments[5]; len(cs) != 1 || cs[0].Comment != want {
+	if cs := f.posts(5); len(cs) != 1 || cs[0].Comment != want {
 		t.Fatalf("comments %+v, want one %q", cs, want)
 	}
 }
@@ -95,8 +95,8 @@ func TestQueuedDiscussStartFailsPermanently(t *testing.T) {
 	if !worker.IsPermanent(err) || err.Error() != want {
 		t.Fatalf("err %v, want permanent %q", err, want)
 	}
-	if len(f.comments[5]) != 0 {
-		t.Fatalf("comments %+v, want none", f.comments[5])
+	if len(f.posts(5)) != 0 {
+		t.Fatalf("comments %+v, want none", f.posts(5))
 	}
 }
 
@@ -287,7 +287,7 @@ func TestUnansweredAndStop(t *testing.T) {
 	if err := ex.Execute(ctx, action.Notice(action.VikunjaTask(5), notice.Stop, "a,b")); err != nil {
 		t.Fatal(err)
 	}
-	cs := f.comments[5]
+	cs := f.posts(5)
 	if len(cs) != 2 || !strings.Contains(cs[0].Comment, `<a href="#comment-9">`) ||
 		!strings.Contains(cs[0].Comment, "(<code>claude-opus</code>, <code>gpt-sol</code>)") ||
 		!strings.Contains(cs[1].Comment, "<code>a</code>, <code>b</code>") ||
@@ -315,7 +315,7 @@ func TestStopNoticeByKind(t *testing.T) {
 		if err := executor(f, nil).Execute(ctx, a); err != nil {
 			t.Fatal(err)
 		}
-		if cs := f.comments[5]; len(cs) != 1 || cs[0].Comment != c.want {
+		if cs := f.posts(5); len(cs) != 1 || cs[0].Comment != c.want {
 			t.Errorf("%s: comments %+v, want %q", c.kind, cs, c.want)
 		}
 	}

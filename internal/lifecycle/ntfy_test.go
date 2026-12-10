@@ -13,12 +13,13 @@ import (
 
 	"github.com/sperano/gordon/internal/action"
 	"github.com/sperano/gordon/internal/notice"
+	"github.com/sperano/gordon/internal/store"
 	"github.com/sperano/gordon/internal/worker"
 )
 
 const ntfyHead = "0123456789abcdef0123456789abcdef01234567"
 
-// readinessTexts are the exact readiness texts and reaction values
+// readinessTexts are the exact readiness texts
 // (internal/notice/testdata).
 func readinessTexts(t *testing.T) map[string]string {
 	t.Helper()
@@ -68,19 +69,10 @@ func notifyAction() action.Action {
 	return a
 }
 
-func reactionValues(f *fakeVikunja, task int64) []string {
-	f.mu.Lock()
-	defer f.mu.Unlock()
-	var out []string
-	for v := range f.taskReactions[task] {
-		out = append(out, v)
-	}
-	slices.Sort(out)
-	return out
-}
+// sends are the sends of ntfyHead on task 5.
+func sends(f *fakeVikunja) []store.NtfySend { return f.sends.of(5, ntfyHead) }
 
 func TestNotifySendsOnceWithItsBookkeeping(t *testing.T) {
-	texts := readinessTexts(t)
 	f, n := newFake(t), newNtfy(t, http.StatusOK)
 	f.put(Task{ID: 5, ProjectID: 3})
 	ex := executor(f, nil)
@@ -102,12 +94,11 @@ func TestNotifySendsOnceWithItsBookkeeping(t *testing.T) {
 	if want := "PR ready: sperano/gordon#12\nHead: " + ntfyHead + "\nhttps://github.com/sperano/gordon/pull/12"; n.bodies[0] != want {
 		t.Errorf("body %q, want %q", n.bodies[0], want)
 	}
-	pending := PendingReaction + "01234567-1"
-	if got := reactionValues(f, 5); !slices.Equal(got, []string{pending, texts["ntfy_marker"]}) {
-		t.Errorf("reactions %v", got)
+	if got, want := sends(f), []store.NtfySend{{Attempt: 1, Outcome: store.NtfyDelivered}}; !slices.Equal(got, want) {
+		t.Errorf("sends %+v, want %+v", got, want)
 	}
-	if texts["ntfy_pending"] != PendingReaction+"01234567-2" || texts["ntfy_retried"] != RetryReaction+"01234567-1" {
-		t.Errorf("bookkeeping values differ from the goldens: %q %q", texts["ntfy_pending"], texts["ntfy_retried"])
+	if len(f.writes) != 0 {
+		t.Errorf("Vikunja writes %v, want none: the bookkeeping is Gordon's", f.writes)
 	}
 }
 
@@ -123,29 +114,51 @@ func TestNotifyFailureIsRecordedAndRetried(t *testing.T) {
 	if err := ex.Execute(ctx, notifyAction()); err != nil {
 		t.Fatal(err)
 	}
-	want := []string{PendingReaction + "01234567-1", PendingReaction + "01234567-2", RetryReaction + "01234567-1", "🔔01234567"}
-	if got := reactionValues(f, 5); !slices.Equal(got, want) || len(n.requests) != 2 {
-		t.Errorf("reactions %v after %d sends, want %v after 2", got, len(n.requests), want)
+	want := []store.NtfySend{{Attempt: 1, Outcome: store.NtfyFailed}, {Attempt: 2, Outcome: store.NtfyDelivered}}
+	if got := sends(f); !slices.Equal(got, want) || len(n.requests) != 2 {
+		t.Errorf("sends %+v after %d sends, want %+v after 2", got, len(n.requests), want)
 	}
 }
 
 func TestNotifyStopsAtTheUnconfirmedLimit(t *testing.T) {
 	f, n := newFake(t), newNtfy(t, http.StatusOK)
 	f.put(Task{ID: 5, ProjectID: 3})
-	me := []User{{Username: gordon}}
-	f.taskReactions[5] = map[string][]User{PendingReaction + "01234567-1": me, PendingReaction + "01234567-2": me,
-		RetryReaction + "01234567-1": me, PendingReaction + "fedcba98-1": me}
+	f.sends.sends[sendKey(5, ntfyHead)] = []store.NtfySend{{Attempt: 1, Outcome: store.NtfyFailed},
+		{Attempt: 2, Outcome: store.NtfyPending}}
+	f.sends.sends[sendKey(5, "fedcba98")] = []store.NtfySend{{Attempt: 1, Outcome: store.NtfyPending}}
 	ex := executor(f, nil)
 	ex.Ntfy = n.publisher()
 	if err := ex.Execute(ctx, notifyAction()); err != nil || len(n.requests) != 0 {
 		t.Fatalf("one reservation without an outcome: %v, %d sends, want none", err, len(n.requests))
 	}
-	f.taskReactions[5][RetryReaction+"01234567-2"] = me
+	if applied, err := ex.Recover(ctx, notifyAction()); err != nil || !applied {
+		t.Fatalf("Recover = %v, %v, want applied: nothing left to send", applied, err)
+	}
+	f.sends.sends[sendKey(5, ntfyHead)][1].Outcome = store.NtfyFailed
 	if err := ex.Execute(ctx, notifyAction()); err != nil || len(n.requests) != 1 {
 		t.Fatalf("a recorded failure frees a send: %v, %d sends", err, len(n.requests))
 	}
-	if got := reactionValues(f, 5); !slices.Contains(got, PendingReaction+"01234567-3") {
-		t.Errorf("next attempt not numbered after the last: %v", got)
+	if got := sends(f); len(got) != 3 || got[2] != (store.NtfySend{Attempt: 3, Outcome: store.NtfyDelivered}) {
+		t.Errorf("next attempt not numbered after the last: %+v", got)
+	}
+}
+
+// TestNotifyBookkeepingErrors: a send state that cannot be read, or a
+// reservation the store refuses, sends nothing and returns the error.
+func TestNotifyBookkeepingErrors(t *testing.T) {
+	boom := errors.New("boom")
+	for name, set := range map[string]func(*fakeSends){
+		"read":    func(s *fakeSends) { s.readErr = boom },
+		"reserve": func(s *fakeSends) { s.reserveErr = boom },
+	} {
+		f, n := newFake(t), newNtfy(t, http.StatusOK)
+		f.put(Task{ID: 5, ProjectID: 3})
+		set(f.sends)
+		ex := executor(f, nil)
+		ex.Ntfy = n.publisher()
+		if err := ex.Execute(ctx, notifyAction()); !errors.Is(err, boom) || len(n.requests) != 0 {
+			t.Errorf("%s: %v after %d sends, want boom and none", name, err, len(n.requests))
+		}
 	}
 }
 
@@ -212,7 +225,7 @@ func TestReadinessNoticesRenderAndDeduplicate(t *testing.T) {
 				t.Fatalf("%s: %v", c.kind, err)
 			}
 		}
-		if cs := f.comments[5]; len(cs) != 1 || cs[0].Comment != c.want {
+		if cs := f.posts(5); len(cs) != 1 || cs[0].Comment != c.want {
 			t.Fatalf("%s comments %+v, want one %q", c.kind, cs, c.want)
 		}
 		// A notice of the head by Gordon's user counts; one by anyone
@@ -220,12 +233,12 @@ func TestReadinessNoticesRenderAndDeduplicate(t *testing.T) {
 		for _, author := range []string{gordon, "eric"} {
 			other := newFake(t)
 			other.put(Task{ID: 5, ProjectID: 3})
-			other.comments[5] = []Comment{{ID: 1, Comment: c.want, Author: User{Username: author}}}
+			other.seed(5, Comment{ID: 1, Comment: c.want, Author: User{Username: author}})
 			if err := executor(other, nil).Execute(ctx, a); err != nil {
 				t.Fatal(err)
 			}
-			if want := map[string]int{gordon: 1, "eric": 2}[author]; len(other.comments[5]) != want {
-				t.Errorf("%s after %s's notice: %d comments, want %d", c.kind, author, len(other.comments[5]), want)
+			if want := map[string]int{gordon: 1, "eric": 2}[author]; len(other.posts(5)) != want {
+				t.Errorf("%s after %s's notice: %d comments, want %d", c.kind, author, len(other.posts(5)), want)
 			}
 		}
 	}
@@ -240,7 +253,6 @@ func TestReadinessNoticesRenderAndDeduplicate(t *testing.T) {
 }
 
 func TestNotifyNeverResendsARecordedSend(t *testing.T) {
-	delivered := "🔔01234567"
 	for _, c := range []struct {
 		name      string
 		refusals  int
@@ -248,15 +260,16 @@ func TestNotifyNeverResendsARecordedSend(t *testing.T) {
 	}{{"recorded on the last try", DeliveredWriteAttempts - 1, false}, {"never recorded", DeliveredWriteAttempts, true}} {
 		f, n := newFake(t), newNtfy(t, http.StatusOK)
 		f.put(Task{ID: 5, ProjectID: 3})
-		f.refuseReactions[delivered] = c.refusals
+		f.sends.outcomeErrs = c.refusals
 		ex := executor(f, nil)
 		ex.Ntfy = n.publisher()
 		err := ex.Execute(ctx, notifyAction())
 		if (err != nil) != c.permanent || worker.IsPermanent(err) != c.permanent || len(n.requests) != 1 {
 			t.Errorf("%s: %v after %d sends, want permanent %v after 1", c.name, err, len(n.requests), c.permanent)
 		}
-		if got := slices.Contains(reactionValues(f, 5), delivered); got == c.permanent {
-			t.Errorf("%s: delivered reaction on %v", c.name, got)
+		want := map[bool]store.NtfyOutcome{false: store.NtfyDelivered, true: store.NtfyPending}[c.permanent]
+		if got := sends(f); len(got) != 1 || got[0].Outcome != want {
+			t.Errorf("%s: sends %+v, want one %s", c.name, got, want)
 		}
 		// A later decision of the head queues a new notify action.
 		if err := ex.Execute(ctx, notifyAction()); err != nil || len(n.requests) != 1 {
@@ -266,7 +279,6 @@ func TestNotifyNeverResendsARecordedSend(t *testing.T) {
 }
 
 func TestNotifyFailureNotRecordedStopsTheHead(t *testing.T) {
-	retry := RetryReaction + "01234567-1"
 	for _, c := range []struct {
 		name      string
 		refusals  int
@@ -275,15 +287,16 @@ func TestNotifyFailureNotRecordedStopsTheHead(t *testing.T) {
 	}{{"recorded on the last try", DeliveredWriteAttempts - 1, false, 2}, {"never recorded", DeliveredWriteAttempts, true, 1}} {
 		f, n := newFake(t), newNtfy(t, http.StatusBadGateway)
 		f.put(Task{ID: 5, ProjectID: 3})
-		f.refuseReactions[retry] = c.refusals
+		f.sends.outcomeErrs = c.refusals
 		ex := executor(f, nil)
 		ex.Ntfy = n.publisher()
 		err := ex.Execute(ctx, notifyAction())
 		if err == nil || worker.IsPermanent(err) != c.permanent {
 			t.Errorf("%s: %v, want an error, permanent %v", c.name, err, c.permanent)
 		}
-		if got := slices.Contains(reactionValues(f, 5), retry); got == c.permanent {
-			t.Errorf("%s: retry reaction on %v", c.name, got)
+		want := map[bool]store.NtfyOutcome{false: store.NtfyFailed, true: store.NtfyPending}[c.permanent]
+		if got := sends(f); len(got) != 1 || got[0].Outcome != want {
+			t.Errorf("%s: sends %+v, want one %s", c.name, got, want)
 		}
 		n.status = http.StatusOK
 		if err := ex.Execute(ctx, notifyAction()); err != nil || len(n.requests) != c.sends {
