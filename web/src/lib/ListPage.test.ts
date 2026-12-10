@@ -3,7 +3,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import ListPage from './ListPage.svelte';
 import type { BoardPage as Page } from './board';
 import { board, boardPage, summary } from './board.fixture';
-import { LIST_STORAGE_KEY } from './tasklist';
+import { DEFAULT_PREFS, LIST_STORAGE_KEY } from './tasklist';
 
 const NOW = Date.parse('2026-12-06T12:00:00Z');
 const REFRESH = 1000;
@@ -209,8 +209,21 @@ describe('ListPage', () => {
 	it("ignores another tab's change to another key", async () => {
 		renderPage();
 		await settle();
-		await act(() => window.dispatchEvent(new StorageEvent('storage', { key: 'gordon.theme', newValue: 'dark' })));
+		const other = { columns: ['title', 'updated'], sort: { column: 'title', direction: 'asc' }, showClosed: false };
+		await act(() =>
+			window.dispatchEvent(new StorageEvent('storage', { key: 'gordon.theme', newValue: JSON.stringify(other) }))
+		);
 		expect(headers()).toEqual(['#', 'Title', 'Project', 'Status', 'Mode', 'Agent', 'Parent', 'Flags', 'Updated ▼']);
+	});
+
+	it('takes another tab clearing the storage, so its next save keeps the defaults', async () => {
+		const stored = { columns: ['title', 'created'], sort: { column: 'id', direction: 'asc' }, showClosed: true };
+		const { items } = renderPage({ items: { [LIST_STORAGE_KEY]: JSON.stringify(stored) } });
+		await settle();
+		await act(() => window.dispatchEvent(new StorageEvent('storage', { key: null, newValue: null })));
+		expect(headers()).toEqual(['#', 'Title', 'Project', 'Status', 'Mode', 'Agent', 'Parent', 'Flags', 'Updated ▼']);
+		await fireEvent.click(screen.getByRole('checkbox', { name: 'Show closed tasks' }));
+		expect(JSON.parse(items[LIST_STORAGE_KEY])).toEqual({ ...DEFAULT_PREFS, showClosed: true });
 	});
 
 	it('flags a task with steps to run after its merge', async () => {

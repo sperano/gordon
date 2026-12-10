@@ -73,10 +73,11 @@
 		savePrefs(store, next);
 	}
 
-	/** Another tab saved its choice: this one takes it, so its next save
-	 * does not write back the copy read at mount. */
+	/** Another tab saved its choice, or cleared the storage (key null):
+	 * this one takes it, so its next save does not write back the copy
+	 * read at mount. */
 	function reload(e: StorageEvent) {
-		if (e.key === LIST_STORAGE_KEY) {
+		if (e.key === LIST_STORAGE_KEY || e.key === null) {
 			prefs = parsePrefs(e.newValue);
 		}
 	}
