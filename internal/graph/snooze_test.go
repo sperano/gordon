@@ -121,3 +121,15 @@ func TestInboxLeavesOutSnoozedAndBlockedTasks(t *testing.T) {
 		t.Errorf("Tasks read %d times, want 1", s.Reads["Tasks"])
 	}
 }
+
+func TestInboxReadyToMergeLeavesOutSnoozedTasksOnly(t *testing.T) {
+	s := snoozeStore()
+	later := snoozeNow.Add(time.Hour)
+	snoozed, blocked := view(4, store.StatusReadyToMerge, 3), view(5, store.StatusReadyToMerge, 4)
+	snoozed.Snooze.Until = &later
+	blocked.OpenBlockers = 1
+	s.Views = append(s.Views, snoozed, blocked)
+	// 4 is snoozed for an hour; 5's open blocker holds back only a task
+	// waiting on the owner.
+	wantData(t, run(t, s, `{ inbox { readyToMerge { id } } }`), `{"inbox":{"readyToMerge":[{"id":"5"}]}}`)
+}
