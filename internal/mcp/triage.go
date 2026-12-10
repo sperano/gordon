@@ -127,6 +127,7 @@ func isTriageTask(t event.Task, fp string) bool {
 // holdsFingerprint reports whether text holds fingerprint fp as a whole
 // token: an occurrence with no fingerprint character (nor a slash) right
 // before or after it, so a longer fingerprint holding fp does not count.
+// A period ending a sentence after it does not continue it.
 func holdsFingerprint(text, fp string) bool {
 	for from := 0; ; {
 		i := strings.Index(text[from:], fp)
@@ -134,11 +135,21 @@ func holdsFingerprint(text, fp string) bool {
 			return false
 		}
 		start, end := from+i, from+i+len(fp)
-		if (start == 0 || !isFingerprintByte(text[start-1])) && (end == len(text) || !isFingerprintByte(text[end])) {
+		if (start == 0 || !isFingerprintByte(text[start-1])) && endsToken(text, end) {
 			return true
 		}
 		from = start + 1
 	}
+}
+
+// endsToken reports whether a fingerprint ending at text[end] ends there:
+// at the end of text, before a byte that cannot continue it, or before a
+// period that is itself followed by one of those (a sentence's end).
+func endsToken(text string, end int) bool {
+	if end < len(text) && text[end] == '.' {
+		end++
+	}
+	return end == len(text) || !isFingerprintByte(text[end])
 }
 
 // isFingerprintByte reports whether b can continue a fingerprint.

@@ -142,6 +142,9 @@ func TestHoldsFingerprint(t *testing.T) {
 		{"a/B/c/DE", false},
 		{"a/B/c/D-x", false},
 		{"a/B/c/D.1", false},
+		{"a/B/c/D.", true},
+		{"triaged as a/B/c/D. Next", true},
+		{"a/B/c/D..", false},
 		{"a/B/c/DE then a/B/c/D", true},
 		{"", false},
 	} {
