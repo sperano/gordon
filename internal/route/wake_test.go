@@ -20,7 +20,7 @@ import (
 func TestWakeNoRunWaitsOnOwner(t *testing.T) {
 	wake := event.Command{Key: "gordon-wake-3", Name: event.CommandWake, Wake: 3}
 	name := "vik-5-sillage-wake-w3"
-	ended := route.RunRecord{Name: name, Exists: true, Family: run.VikunjaWake, TaskID: 5}
+	ended := route.RunRecord{Name: name, Exists: true, Family: run.TaskWake, TaskID: 5}
 	active := ended
 	active.Active = true
 	waiting := &route.StatusChange{TaskID: 5, Status: route.StatusWaitingOnYou,
@@ -49,7 +49,7 @@ func TestWakeNoRunWaitsOnOwner(t *testing.T) {
 			if len(d.Families) != 2 {
 				t.Fatalf("families %+v, want the run's and the notice's", d.Families)
 			}
-			expectFamily(t, d.Families[0], run.VikunjaWake, c.outcome, c.reason)
+			expectFamily(t, d.Families[0], run.TaskWake, c.outcome, c.reason)
 			if note := d.Families[1]; len(note.Actions) != 1 || note.Actions[0].Value != notice.SubtasksSettled {
 				t.Errorf("notice %+v, want the results posted", note.Actions)
 			}

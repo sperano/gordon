@@ -37,7 +37,7 @@ func inBucket(bucket string, labels []string, assignees ...string) *event.Task {
 }
 
 // liveRun is task 5's active implementation run.
-var liveRun = route.RunRecord{Name: "vik-5-sillage-impl-opus", Active: true, Exists: true, Family: run.VikunjaImplement, TaskID: 5}
+var liveRun = route.RunRecord{Name: "vik-5-sillage-impl-opus", Active: true, Exists: true, Family: run.TaskImplement, TaskID: 5}
 
 func decideCmd(t *testing.T, r route.Router, c event.Command, st route.State, led replay.Ledger) (route.Decision, route.FamilyDecision) {
 	t.Helper()
@@ -97,10 +97,10 @@ func TestCommandStart(t *testing.T) {
 			return &b
 		}(), DefaultAgent: "claude-opus"}, replay.Ledger{}, route.Act, route.ReasonBlocked, []string{"assign:vikunja/task/5:claude-opus"}},
 		{"a run that still exists", start, route.State{Task: inBucket("To-Do", nil, "claude-opus")},
-			replay.Ledger{Runs: []route.RunRecord{{Name: liveRun.Name, Exists: true, Family: run.VikunjaImplement, TaskID: 5}}},
+			replay.Ledger{Runs: []route.RunRecord{{Name: liveRun.Name, Exists: true, Family: run.TaskImplement, TaskID: 5}}},
 			route.Duplicate, route.ReasonRunExists, nil},
 		{"a run that still exists is not assigned either", start, route.State{Task: inBucket("To-Do", nil), DefaultAgent: "claude-opus"},
-			replay.Ledger{Runs: []route.RunRecord{{Name: liveRun.Name, Exists: true, Family: run.VikunjaImplement, TaskID: 5}}},
+			replay.Ledger{Runs: []route.RunRecord{{Name: liveRun.Name, Exists: true, Family: run.TaskImplement, TaskID: 5}}},
 			route.Duplicate, route.ReasonRunExists, nil},
 		{"a discuss task starts its discuss run", start, route.State{Task: inBucket("To-Do", []string{"discuss"}, "claude-opus")},
 			replay.Ledger{}, route.Dispatch, "", []string{"submit-task:kelos/kelos-agents/vik-5-sillage-discuss-opus",

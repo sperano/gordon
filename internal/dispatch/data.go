@@ -34,7 +34,10 @@ type Input struct {
 //     repository, variant, short_variant (run.ShortVariant: the variant
 //     without its vendor prefix, as in an implementation or discuss run's
 //     name), reviewer, profile, mode, model, effort, branch (the Task's
-//     spec.branch);
+//     spec.branch), task_branch (the agent branch of the run's task,
+//     kelos/task-<Gordon id> or kelos/vikunja-<Vikunja id>, whether or
+//     not the run clones it: run.Identity.TaskBranch; "" for a run on a
+//     pull request, whose Branch is its head);
 //   - Vikunja families: task, comment, Title (the fresh task title), Body
 //     (the description for implement and discuss, the request comment
 //     for follow-ups), description, author, Context.comments, Branch,
@@ -61,7 +64,7 @@ type Input struct {
 //     session id Gordon chose for the task's conversation (session.ID),
 //     the same for every run of the task, so a run resumes the session
 //     the previous one stored (internal/session);
-//   - vikunja-wake and vikunja-wake-discuss, the fired wake's fields (route.State.Wake): wake
+//   - task-wake and task-wake-discuss, the fired wake's fields (route.State.Wake): wake
 //     (route.WakeText, also the Body) and wake_id;
 //   - post-merge-steps, the step's fields from the task's bound steps
 //     (route.State.Steps), never from the payload: recipe, args (a list)
@@ -77,7 +80,7 @@ func (b Builder) data(in Input, proj profile.Project) (Data, error) {
 		"workspace": proj.Workspace, "repository": proj.Repository, "variant": id.Variant,
 		"short_variant": run.ShortVariant(id.Variant),
 		"reviewer":      id.Reviewer, "profile": prof.Profile, "mode": string(prof.Mode), "model": prof.Model,
-		"effort": prof.Effort, "branch": in.Run.Branch, "Branch": in.Run.Branch,
+		"effort": prof.Effort, "branch": in.Run.Branch, "Branch": in.Run.Branch, "task_branch": id.TaskBranch(),
 	}
 	if b.MCPTokens != nil && id.TaskID > 0 && id.Family != run.PostMergeSteps {
 		d["mcp_token"] = b.MCPTokens.Mint(id.TaskID)
@@ -217,8 +220,8 @@ func githubData(d Data, in Input) {
 // vikunjaFamily reports a family whose Task quotes a Vikunja task.
 func vikunjaFamily(f run.Family) bool {
 	switch f {
-	case run.VikunjaImplement, run.VikunjaDiscuss, run.VikunjaFollowUp, run.VikunjaFollowUpAnswer, run.VikunjaFollowUpDiscuss,
-		run.VikunjaWake, run.VikunjaWakeDiscuss:
+	case run.TaskImplement, run.TaskDiscuss, run.TaskFollowUp, run.TaskFollowUpAnswer, run.TaskFollowUpDiscuss,
+		run.TaskWake, run.TaskWakeDiscuss:
 		return true
 	}
 	return false

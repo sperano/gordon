@@ -62,7 +62,7 @@ func TestChainStartsNoUnapprovedProposal(t *testing.T) {
 // startDecision is an owner's start command dispatching task's
 // implementation run and making it running.
 func startDecision(key string, task int64) route.Decision {
-	id := run.Identity{Family: run.VikunjaImplement, Project: schedProject, Variant: "claude-opus", TaskID: task}
+	id := run.Identity{Family: run.TaskImplement, Project: schedProject, Variant: "claude-opus", TaskID: task}
 	return route.Decision{Outcome: route.Dispatch, DeliveryKey: key,
 		StatusChange: &route.StatusChange{TaskID: task, Status: route.StatusRunning},
 		Families: []route.FamilyDecision{{Family: run.TaskCommand, Outcome: route.Dispatch,

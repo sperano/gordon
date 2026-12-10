@@ -146,8 +146,8 @@ func (e *Executor) blockedText(ctx context.Context, task int64) (string, error) 
 // relationBlocked is Vikunja's relation kind of the tasks blocking one.
 const relationBlocked = "blocked"
 
-var followUps = []run.Family{run.VikunjaFollowUp, run.VikunjaFollowUpAnswer, run.VikunjaFollowUpDiscuss,
-	run.VikunjaWake, run.VikunjaWakeDiscuss}
+var followUps = []run.Family{run.TaskFollowUp, run.TaskFollowUpAnswer, run.TaskFollowUpDiscuss,
+	run.TaskWake, run.TaskWakeDiscuss}
 
 func (e *Executor) startText(ctx context.Context, name string, task int64) (string, error) {
 	r, err := e.Runs.RunInfo(ctx, name)
@@ -160,7 +160,7 @@ func (e *Executor) startText(ctx context.Context, name string, task int64) (stri
 	}
 	s := notice.StartInfo{Task: name, Model: r.Model, Effort: r.Effort,
 		FollowUp: slices.Contains(followUps, r.Family),
-		Discuss:  r.Family == run.VikunjaDiscuss || r.Family == run.VikunjaFollowUpDiscuss || r.Family == run.VikunjaWakeDiscuss,
+		Discuss:  r.Family == run.TaskDiscuss || r.Family == run.TaskFollowUpDiscuss || r.Family == run.TaskWakeDiscuss,
 		TaskURL:  page}
 	if !e.VerboseStart {
 		return notice.StartLinkText(s), nil

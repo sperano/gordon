@@ -307,7 +307,7 @@ func (r *Reconciler) closed(ctx context.Context, repo string) ([]store.Delivery,
 	}
 	var out []store.Delivery
 	for _, pr := range prs {
-		if _, agent := run.TaskIDFromBranch(pr.HeadRef); !agent || !r.author(pr) || !r.window(pr.Closed) {
+		if !run.IsAgentBranch(pr.HeadRef) || !r.author(pr) || !r.window(pr.Closed) {
 			continue
 		}
 		d, err := closedDelivery(pr)

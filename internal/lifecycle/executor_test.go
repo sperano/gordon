@@ -19,8 +19,8 @@ var ctx = context.Background()
 const runName = "vikunja-hollingsworth-claude-opus-5"
 
 func startRun() runs {
-	return runs{runName: {Name: runName, Family: run.VikunjaImplement, Model: "claude-opus-5-5[1m]", Effort: "medium",
-		TaskUID: "u-1", Identity: run.Identity{Family: run.VikunjaImplement, TaskID: 5}}}
+	return runs{runName: {Name: runName, Family: run.TaskImplement, Model: "claude-opus-5-5[1m]", Effort: "medium",
+		TaskUID: "u-1", Identity: run.Identity{Family: run.TaskImplement, TaskID: 5}}}
 }
 
 func labels(t Task) []string {
@@ -66,8 +66,8 @@ func TestDiscussFollowUpStartIsOneComment(t *testing.T) {
 	f := newFake(t)
 	f.put(Task{ID: 5, ProjectID: 3})
 	name := "vikunja-fu-hollingsworth-5-c9"
-	ex := executor(f, runs{name: {Name: name, Family: run.VikunjaFollowUpDiscuss,
-		Identity: run.Identity{Family: run.VikunjaFollowUpDiscuss, TaskID: 5, CommentID: 9}}})
+	ex := executor(f, runs{name: {Name: name, Family: run.TaskFollowUpDiscuss,
+		Identity: run.Identity{Family: run.TaskFollowUpDiscuss, TaskID: 5, CommentID: 9}}})
 	a := action.Notice(action.VikunjaTask(5), notice.Start, name)
 	for range 2 {
 		if err := ex.Execute(ctx, a); err != nil {

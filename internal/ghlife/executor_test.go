@@ -238,6 +238,31 @@ func TestStartNoticeOnAPrivateRepositoryLinks(t *testing.T) {
 	}
 }
 
+// TestStartNoticeLinksAGordonBranchsTask: a run on a kelos/task-<id>
+// branch links the task page of that Gordon id, with no row read; one
+// whose identity keys its task by its Gordon id links that page too.
+func TestStartNoticeLinksAGordonBranchsTask(t *testing.T) {
+	want := notice.PRStartText(notice.PRStartInfo{Task: runName, Model: "claude-opus-5-5", Effort: "high",
+		TaskURL: "https://gordon.example/tasks/900"})
+	for name, set := range map[string]func(*run.Identity){
+		"branch":   func(id *run.Identity) { id.HeadRef = "kelos/task-900" },
+		"identity": func(id *run.Identity) { id.TaskID, id.GordonTaskID, id.HeadRef = 5, 900, "feature/x" },
+	} {
+		t.Run(name, func(t *testing.T) {
+			f := newFake(t)
+			f.private = true
+			rs := runs()
+			r := rs[runName]
+			set(&r.Identity)
+			rs[runName] = r
+			e, _ := executor(f, rs)
+			if err := e.Execute(ctx, start()); err != nil || len(f.comments) != 1 || f.comments[0].Body != want {
+				t.Fatalf("%v, comments %+v; want one %q", err, f.comments, want)
+			}
+		})
+	}
+}
+
 // TestStartNoticeWaitsForTheVisibility: a failed visibility read posts
 // nothing, so the action retries and the retry posts the linked notice.
 func TestStartNoticeWaitsForTheVisibility(t *testing.T) {

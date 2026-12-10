@@ -54,7 +54,7 @@ var limitHold = notice.Hold{Run: runName, Reason: notice.HoldLimit, Variant: "cl
 func TestHoldsQueueTheHoldOnItsRun(t *testing.T) {
 	q := &queueLog{}
 	h := &Holds{Store: q}
-	r := store.SubmitRun{Name: runName, InboxID: 9, Family: run.VikunjaFollowUp, Project: "hollingsworth", TaskID: 5,
+	r := store.SubmitRun{Name: runName, InboxID: 9, Family: run.TaskFollowUp, Project: "hollingsworth", TaskID: 5,
 		CommentID: 7}
 	if err := h.Held(ctx, r, limitHold); err != nil {
 		t.Fatal(err)
@@ -83,7 +83,7 @@ var branchHold = notice.Hold{Run: runName, Reason: notice.HoldBranch, Branch: "k
 func TestHoldsNumberEachChangedHold(t *testing.T) {
 	q := &queueLog{}
 	h := &Holds{Store: q}
-	r := store.SubmitRun{Name: runName, InboxID: 9, Family: run.VikunjaImplement, Project: "hollingsworth", TaskID: 5}
+	r := store.SubmitRun{Name: runName, InboxID: 9, Family: run.TaskImplement, Project: "hollingsworth", TaskID: 5}
 	busier := limitHold
 	busier.Running = 3
 	steps := []struct {
@@ -107,7 +107,7 @@ func TestChangedHoldPostsANewNotice(t *testing.T) {
 	q := &queueLog{}
 	h := &Holds{Store: q}
 	ex, f := heldExecutor(t, store.RunSubmitting)
-	r := store.SubmitRun{Name: runName, InboxID: 9, Family: run.VikunjaImplement, TaskID: 5}
+	r := store.SubmitRun{Name: runName, InboxID: 9, Family: run.TaskImplement, TaskID: 5}
 	var notes []action.Action
 	for _, hold := range []notice.Hold{limitHold, branchHold, branchHold, limitHold} {
 		if err := h.Held(ctx, r, hold); err != nil {
@@ -142,7 +142,7 @@ func TestHoldsSkipRunsOfNoTask(t *testing.T) {
 	q := &queueLog{}
 	runs := []store.SubmitRun{
 		{Name: "review", InboxID: 9, Family: run.PRReview, TaskID: 5},
-		{Name: runName, InboxID: 9, Family: run.VikunjaImplement},
+		{Name: runName, InboxID: 9, Family: run.TaskImplement},
 	}
 	for _, r := range runs {
 		if err := (&Holds{Store: q}).Held(ctx, r, limitHold); err != nil {
@@ -162,7 +162,7 @@ func heldExecutor(t *testing.T, state string) (*Executor, *fakeVikunja) {
 	f.put(Task{ID: 5, ProjectID: 3})
 	rs := runs{}
 	if state != "" {
-		rs[runName] = store.RunInfo{Name: runName, Family: run.VikunjaImplement, State: state}
+		rs[runName] = store.RunInfo{Name: runName, Family: run.TaskImplement, State: state}
 	}
 	return executor(f, rs), f
 }

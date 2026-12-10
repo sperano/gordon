@@ -36,7 +36,7 @@ func awsApplyRouting() profile.Config {
 func awsApplyFixture(t *testing.T) dispatch.Config {
 	t.Helper()
 	cfg := opsFixture(t)
-	impl := cfg.Families[run.VikunjaImplement]
+	impl := cfg.Families[run.TaskImplement]
 	aws := impl
 	aws.Prompt = impl.Prompt + "\n" + awsApplyParagraph + "\n"
 	aws.Pod.LastInitContainers = nil
@@ -59,7 +59,7 @@ func awsApplySample() sample {
 }
 
 func TestAWSApplyTask(t *testing.T) {
-	rn, fd := preparedWith(t, awsApplyRouting(), awsApplyFixture(t), awsApplySample(), run.VikunjaImplement)
+	rn, fd := preparedWith(t, awsApplyRouting(), awsApplyFixture(t), awsApplySample(), run.TaskImplement)
 	if fd.Outcome != route.Dispatch || rn.Task == nil {
 		t.Fatalf("aws-apply run %s %s, task %v", fd.Outcome, fd.Reason, rn.Task)
 	}
@@ -94,7 +94,7 @@ func TestAWSApplyTaskNeedsItsTemplate(t *testing.T) {
 	}
 	dispatch.Preparer{Builder: dispatch.Builder{Routing: routing, Config: cfg}}.
 		Prepare(context.Background(), inboxID, ev, s.state, &dec)
-	if fd := dec.Families[0]; fd.Family != run.VikunjaImplement || fd.Outcome != route.Reject || fd.Reason != dispatch.ReasonPrefix+dispatch.CodeNoTemplate {
+	if fd := dec.Families[0]; fd.Family != run.TaskImplement || fd.Outcome != route.Reject || fd.Reason != dispatch.ReasonPrefix+dispatch.CodeNoTemplate {
 		t.Fatalf("aws-apply run without its template: %s %s", fd.Outcome, fd.Reason)
 	}
 }

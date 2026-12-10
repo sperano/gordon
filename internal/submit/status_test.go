@@ -46,14 +46,14 @@ func TestRunStatus(t *testing.T) {
 		kt     kelos.Task
 		want   []statusCall
 	}{
-		{"implementation succeeded", run.VikunjaImplement, 5, succeeded, []statusCall{{3, waiting}}},
-		{"discuss failed", run.VikunjaDiscuss, 5, failed, []statusCall{{3, waiting}}},
-		{"follow-up succeeded", run.VikunjaFollowUp, 5, succeeded, []statusCall{{3, waiting}}},
-		{"wake succeeded", run.VikunjaWake, 5, succeeded, []statusCall{{3, waiting}}},
-		{"limit stop", run.VikunjaImplement, 5, limited, []statusCall{{3, queued}}},
+		{"implementation succeeded", run.TaskImplement, 5, succeeded, []statusCall{{3, waiting}}},
+		{"discuss failed", run.TaskDiscuss, 5, failed, []statusCall{{3, waiting}}},
+		{"follow-up succeeded", run.TaskFollowUp, 5, succeeded, []statusCall{{3, waiting}}},
+		{"wake succeeded", run.TaskWake, 5, succeeded, []statusCall{{3, waiting}}},
+		{"limit stop", run.TaskImplement, 5, limited, []statusCall{{3, queued}}},
 		{"review", run.PRReview, 5, succeeded, nil},
 		{"post-merge step", run.PostMergeSteps, 5, succeeded, nil},
-		{"no task", run.VikunjaImplement, 0, succeeded, nil},
+		{"no task", run.TaskImplement, 0, succeeded, nil},
 	} {
 		t.Run(c.name, func(t *testing.T) {
 			f := &fakeRunStatus{}
@@ -72,7 +72,7 @@ func TestRunStatus(t *testing.T) {
 // tells the hook again.
 func TestRunStatusFailure(t *testing.T) {
 	boom := errors.New("boom")
-	r := store.ObservedRun{Name: "vik-5-gordon-impl-opus", InboxID: 3, Family: run.VikunjaImplement, TaskID: 5}
+	r := store.ObservedRun{Name: "vik-5-gordon-impl-opus", InboxID: 3, Family: run.TaskImplement, TaskID: 5}
 	err := (&RunStatus{Store: &fakeRunStatus{err: boom}}).Finished(context.Background(), r,
 		kelos.Task{Status: &kelos.Status{Phase: kelos.PhaseSucceeded}})
 	if !errors.Is(err, boom) {

@@ -16,7 +16,7 @@ const closedAction = "closed"
 // taskLink decides the model-free writes that tie an agent PR to its
 // Vikunja task: pr-open on opened/reopened (pr_open.py) and merge-close
 // on closed (merge_close.py), with the task's status change. It applies
-// only to an allowed author's PR on a kelos/vikunja-<id> branch.
+// only to an allowed author's PR on an agent branch (run.ParseBranch).
 func (r Router) taskLink(ev event.Event, proj profile.Project, st State) (FamilyDecision, *StepBinding, *StatusChange, bool) {
 	fd, bind, linked := r.link(ev, proj, st)
 	if !linked || st.Task == nil || st.Task.Done {
@@ -32,12 +32,12 @@ func (r Router) link(ev event.Event, proj profile.Project, st State) (FamilyDeci
 		return FamilyDecision{}, nil, false
 	}
 	sent := ev.GitHub.PullRequest
-	taskID, _ := run.TaskIDFromBranch(sent.HeadRef)
+	ref, _ := run.ParseBranch(sent.HeadRef)
 	fd := r.family(run.MergeClose, proj.Name)
 	if slices.Contains(openActions, ev.Action) {
 		fd = r.family(run.PROpen, proj.Name)
 	}
-	if st.Task == nil || st.Task.ID != taskID {
+	if st.Task == nil || !ref.Matches(st.Task.ID, st.Task.GordonID) {
 		fd.Outcome, fd.Reason = Retry, ReasonStateUnavailable
 		return fd, nil, true
 	}
@@ -49,11 +49,10 @@ func (r Router) link(ev event.Event, proj profile.Project, st State) (FamilyDeci
 }
 
 // linksTask reports whether the delivery is a pr-open or merge-close
-// action on an allowed author's kelos/vikunja-<id> branch.
+// action on an allowed author's agent branch.
 func (r Router) linksTask(ev event.Event) bool {
 	sent := ev.GitHub.PullRequest
-	_, ok := run.TaskIDFromBranch(sent.HeadRef)
-	return ok && slices.Contains(r.Config.Policy.PullRequestAuthors, sent.Author) &&
+	return run.IsAgentBranch(sent.HeadRef) && slices.Contains(r.Config.Policy.PullRequestAuthors, sent.Author) &&
 		(slices.Contains(openActions, ev.Action) || ev.Action == closedAction)
 }
 

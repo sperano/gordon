@@ -67,7 +67,7 @@ type KelosTask struct {
 
 // ReadinessCandidate is reconcile_pr_ready.candidate_problem's none
 // without a head: an open, non-draft pull request of an allowed author,
-// from a kelos/vikunja-<id> branch of the repository itself.
+// from an agent branch (run.ParseBranch) of the repository itself.
 func (r Router) ReadinessCandidate(pr event.PullRequest) bool {
 	return r.readinessProblem(pr, "") == ""
 }
@@ -75,7 +75,7 @@ func (r Router) ReadinessCandidate(pr event.PullRequest) bool {
 // readinessProblem is candidate_problem: why the pull request is no
 // candidate for head (any head for ""), with the reason's outcome.
 func (r Router) readinessProblem(pr event.PullRequest, head string) string {
-	_, task := run.TaskIDFromBranch(pr.HeadRef)
+	task := run.IsAgentBranch(pr.HeadRef)
 	switch {
 	case pr.State != event.PullRequestOpen:
 		return ReasonPullRequestClosed
@@ -136,8 +136,7 @@ func (r Router) readyPR(proj profile.Project, rd *Readiness, led Ledger, head st
 		fd.Outcome, fd.Reason = Reject, ReasonReadinessUnconfigured
 		return fd
 	}
-	taskID, _ := run.TaskIDFromBranch(pr.HeadRef)
-	if rd.Task.ID != taskID {
+	if ref, _ := run.ParseBranch(pr.HeadRef); !ref.Matches(rd.Task.ID, rd.Task.GordonID) {
 		fd.Outcome, fd.Reason = Retry, ReasonStateUnavailable
 		return fd
 	}

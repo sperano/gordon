@@ -26,8 +26,8 @@ var wakeIdleStatuses = []string{StatusQueued, StatusRunning, StatusWaitingOnYou}
 // cmdWake decides Gordon's own wake of t: every subtask its agent
 // waited for is settled. The results notice is posted once per wake in
 // its own family (res.notice), whatever becomes of the run; the run is
-// a follow-up of the task's work (run.VikunjaWake, or
-// run.VikunjaWakeDiscuss answering a discuss task read-only; named after
+// a follow-up of the task's work (run.TaskWake, or
+// run.TaskWakeDiscuss answering a discuss task read-only; named after
 // the wake, so a redelivered wake starts none) that the dispatch config renders
 // with the results. It goes through the router's submit like any
 // follow-up: the one-responder hold, the limits and the session resume
@@ -43,9 +43,9 @@ func (r Router) cmdWake(res *commanded, proj profile.Project, t event.Task, st S
 		return
 	}
 	res.notice = r.wakeNotice(proj, t, *st.Wake)
-	family, mode := run.VikunjaWake, profile.ModeFollowUp
+	family, mode := run.TaskWake, profile.ModeFollowUp
 	if t.HasLabel(r.Config.Policy.DiscussLabel) {
-		family, mode = run.VikunjaWakeDiscuss, profile.ModeDiscuss
+		family, mode = run.TaskWakeDiscuss, profile.ModeDiscuss
 	}
 	*fd = r.family(family, proj.Name)
 	status := led.TaskStatus(t.ID)
@@ -55,7 +55,8 @@ func (r Router) cmdWake(res *commanded, proj profile.Project, t event.Task, st S
 		return
 	}
 	variant, _ := r.assignment(t)
-	id := run.Identity{Family: family, Project: proj.Name, Variant: variant, TaskID: t.ID, Wake: st.Wake.ID}
+	id := run.Identity{Family: family, Project: proj.Name, Variant: variant, TaskID: t.ID,
+		GordonTaskID: led.RunTask(t.ID), Wake: st.Wake.ID}
 	rn, submit, ok := r.submit(fd, led, id, profile.Request{Project: proj.Name, Variant: variant, Mode: mode})
 	if !ok {
 		res.status = unwokenStatus(t, led)

@@ -120,6 +120,35 @@ func TestStateReaderReadsOnePullRequestsReadiness(t *testing.T) {
 	}
 }
 
+// TestStateReaderReadsAGordonBranchsReadiness: a candidate on a
+// kelos/task-<id> branch reads everything of the Vikunja task its Gordon
+// id resolves to, the task carrying that Gordon id; a failed resolution
+// reads nothing past the pull request.
+func TestStateReaderReadsAGordonBranchsReadiness(t *testing.T) {
+	pr := candidatePR(4, rdHead)
+	pr.HeadRef = "kelos/task-900"
+	f := &readinessFakes{}
+	r := readinessReader(f, profile.Defaults(), pr)
+	r.Refs = &fakeRefs{ids: map[int64]int64{900: 54}}
+	st, err := r.Read(context.Background(), readinessEvent(4), replay.Ledger{})
+	if err != nil || len(st.Readiness) != 1 {
+		t.Fatalf("state %+v, %v", st, err)
+	}
+	if rd := st.Readiness[0]; rd.Task.ID != 54 || rd.Task.GordonID != 900 {
+		t.Errorf("task %+v, want task 54 with Gordon id 900", rd.Task)
+	}
+	if !slices.Contains(f.reads, "kelos vikunja.spe.quebec/task=54") || !slices.Contains(f.reads, "linked 54@vigie") {
+		t.Errorf("reads %v, want task 54's", f.reads)
+	}
+	down := errors.New("rows down")
+	f = &readinessFakes{}
+	r = readinessReader(f, profile.Defaults(), pr)
+	r.Refs = &fakeRefs{err: down}
+	if _, err := r.Read(context.Background(), readinessEvent(4), replay.Ledger{}); !errors.Is(err, down) || len(f.reads) != 0 {
+		t.Errorf("failed resolution: %v after reads %v", err, f.reads)
+	}
+}
+
 func TestStateReaderReadsOnlyWhatTheGateNeeds(t *testing.T) {
 	cfg := profile.Defaults()
 	cfg.Policy.Readiness.Notify, cfg.Policy.ReviewBots = false, nil

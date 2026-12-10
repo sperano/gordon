@@ -10,7 +10,6 @@ import (
 	"github.com/jackc/pgx/v5"
 	"github.com/sperano/gordon/internal/event"
 	"github.com/sperano/gordon/internal/route"
-	"github.com/sperano/gordon/internal/run"
 )
 
 // SyntheticWake is Gordon's own wake command (the header's value).
@@ -297,14 +296,9 @@ func agentSubtasks(ctx context.Context, q querier, parent int64) ([]route.AgentS
 	})
 }
 
-// taskFamilyNames are run.TaskFamilies as text.
-func taskFamilyNames() []string {
-	out := make([]string, len(run.TaskFamilies))
-	for i, f := range run.TaskFamilies {
-		out[i] = string(f)
-	}
-	return out
-}
+// taskFamilyNames are run.TaskFamilies' names, legacy ones included
+// (run.FamilyNames).
+func taskFamilyNames() []string { return taskFamilies() }
 
 // runTasks are the Vikunja tasks of the runs a decision recorded.
 func runTasks(dec route.Decision) []int64 {

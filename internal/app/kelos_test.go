@@ -61,7 +61,7 @@ func TestServiceSubmitsToKelos(t *testing.T) {
 		t.Fatalf("receiver answered %d, want 202", code)
 	}
 	// taskBody's implementation run, as the router names it.
-	name := run.Identity{Family: run.VikunjaImplement, Project: "hollingsworth", Variant: "claude-opus", TaskID: 4101}.Name()
+	name := run.Identity{Family: run.TaskImplement, Project: "hollingsworth", Variant: "claude-opus", TaskID: 4101}.Name()
 	eventually(t, "the Task", func() bool { _, ok := srv.Task(name); return ok })
 	task, _ := srv.Task(name)
 	// The prompt quotes the fresh task and its transcript, read from the

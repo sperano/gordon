@@ -1,0 +1,98 @@
+package run
+
+import (
+	"regexp"
+	"strconv"
+)
+
+// BranchPrefix starts the agent branch of a task whose runs are keyed by
+// its Gordon id (kelos/task-<id>); LegacyBranchPrefix the one of a task
+// whose runs are keyed by its Vikunja id (kelos/vikunja-<id>,
+// vikunjaSpawners.branchPrefix), which its runs and pull requests already
+// open keep.
+const (
+	BranchPrefix       = "kelos/task-"
+	LegacyBranchPrefix = "kelos/vikunja-"
+)
+
+// taskNamePrefix leads the name of a run keyed by its task's Gordon id
+// (task-<id>-...); legacyNamePrefix the name of one keyed by its Vikunja
+// id (vik-<id>-..., "vikunja" shortened to save space).
+const (
+	taskNamePrefix   = "task"
+	legacyNamePrefix = "vik"
+)
+
+// TaskRef is the task an agent branch or a task-led run name names: by
+// its Gordon id (Gordon), or by its Vikunja id.
+type TaskRef struct {
+	ID     int64 `json:"id"`
+	Gordon bool  `json:"gordon,omitempty"`
+}
+
+// GordonRef and VikunjaRef name a task by its Gordon or its Vikunja id.
+func GordonRef(id int64) TaskRef  { return TaskRef{ID: id, Gordon: true} }
+func VikunjaRef(id int64) TaskRef { return TaskRef{ID: id} }
+
+// Branch is the task's agent branch.
+func (r TaskRef) Branch() string {
+	if r.Gordon {
+		return BranchPrefix + strconv.FormatInt(r.ID, 10)
+	}
+	return LegacyBranchPrefix + strconv.FormatInt(r.ID, 10)
+}
+
+// lead starts the name of a run of the task: task-<id> or vik-<id>.
+func (r TaskRef) lead() string {
+	if r.Gordon {
+		return taskNamePrefix + "-" + strconv.FormatInt(r.ID, 10)
+	}
+	return legacyNamePrefix + "-" + strconv.FormatInt(r.ID, 10)
+}
+
+// Matches reports whether the ref names the task of this Vikunja and
+// Gordon id (0 for an unknown one, which matches no ref).
+func (r TaskRef) Matches(vikunjaID, gordonID int64) bool {
+	if r.Gordon {
+		return gordonID > 0 && r.ID == gordonID
+	}
+	return vikunjaID > 0 && r.ID == vikunjaID
+}
+
+var (
+	taskBranch   = regexp.MustCompile(`^` + regexp.QuoteMeta(BranchPrefix) + `([0-9]+)$`)
+	legacyBranch = regexp.MustCompile(`^` + regexp.QuoteMeta(LegacyBranchPrefix) + `([0-9]+)$`)
+)
+
+// ParseBranch returns the task of an agent branch, kelos/task-<digits>
+// (its Gordon id) or kelos/vikunja-<digits> (its Vikunja id,
+// merge_close.task_id_from_branch); false for any other branch or a
+// zero id.
+func ParseBranch(branch string) (TaskRef, bool) {
+	for _, b := range []struct {
+		re     *regexp.Regexp
+		gordon bool
+	}{{taskBranch, true}, {legacyBranch, false}} {
+		m := b.re.FindStringSubmatch(branch)
+		if m == nil {
+			continue
+		}
+		id, err := strconv.ParseInt(m[1], 10, 64)
+		if err != nil || id <= 0 {
+			return TaskRef{}, false
+		}
+		return TaskRef{ID: id, Gordon: b.gordon}, true
+	}
+	return TaskRef{}, false
+}
+
+// IsAgentBranch reports whether branch is a task's agent branch, of
+// either form.
+func IsAgentBranch(branch string) bool {
+	_, ok := ParseBranch(branch)
+	return ok
+}
+
+// TaskLeadPattern matches the lead of a task-led run name, task-<id> or
+// vik-<id>, for the name parsers (restart, route, notice).
+const TaskLeadPattern = `(?:` + taskNamePrefix + `|` + legacyNamePrefix + `)-\d+`

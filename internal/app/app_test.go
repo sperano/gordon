@@ -252,7 +252,7 @@ func TestServiceEndToEnd(t *testing.T) {
 	}
 	eventually(t, "worker metrics", func() bool {
 		_, wm := httpGet(t, "http://"+svc.worker[ServerAdmin]+"/metrics")
-		return strings.Contains(wm, `gordon_decisions_total{executed="true",family="vikunja-implement",outcome="dispatch",source="vikunja"} 1`) &&
+		return strings.Contains(wm, `gordon_decisions_total{executed="true",family="task-implement",outcome="dispatch",source="vikunja"} 1`) &&
 			strings.Contains(wm, `gordon_upstream_requests_total{provider="vikunja",result="ok"} 1`) &&
 			strings.Contains(wm, `gordon_reconcile_runs_total{result="ok"}`)
 	})

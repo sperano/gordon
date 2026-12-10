@@ -35,7 +35,7 @@ func woken(t *testing.T, task event.Task, wake *route.FiredWake) sample {
 		t.Fatal(err)
 	}
 	d := event.Delivery{Source: event.SourceCommand, Body: raw, Headers: map[string]string{event.SyntheticHeader: "wake"}}
-	return sample{d, route.State{Task: &task, Wake: wake}}
+	return sample{delivery: d, state: route.State{Task: &task, Wake: wake}}
 }
 
 func firedWake() *route.FiredWake {
@@ -65,7 +65,7 @@ func prepareWake(t *testing.T, b dispatch.Builder, s sample) route.Decision {
 func TestWakeMatchesGolden(t *testing.T) {
 	b := dispatch.Builder{Routing: profile.Defaults(), Config: fixture(t)}
 	dec := prepareWake(t, b, woken(t, vikunjaTask(gordonID), firedWake()))
-	fd := familyOf(t, dec, run.VikunjaWake)
+	fd := familyOf(t, dec, run.TaskWake)
 	if fd.Outcome != route.Dispatch || len(fd.Runs) != 1 || fd.Runs[0].Task == nil {
 		t.Fatalf("wake %s/%s %+v", fd.Outcome, fd.Reason, fd.Runs)
 	}
@@ -77,12 +77,12 @@ func TestWakeMatchesGolden(t *testing.T) {
 }
 
 // TestWakeDiscussMatchesGolden: a discuss task's wake answers
-// read-only (run.VikunjaWakeDiscuss), without the task's branch, under
+// read-only (run.TaskWakeDiscuss), without the task's branch, under
 // the same name.
 func TestWakeDiscussMatchesGolden(t *testing.T) {
 	b := dispatch.Builder{Routing: profile.Defaults(), Config: fixture(t)}
 	dec := prepareWake(t, b, woken(t, vikunjaTask(gordonID, "discuss"), firedWake()))
-	fd := familyOf(t, dec, run.VikunjaWakeDiscuss)
+	fd := familyOf(t, dec, run.TaskWakeDiscuss)
 	if fd.Outcome != route.Dispatch || len(fd.Runs) != 1 || fd.Runs[0].Task.Spec.Branch != "" {
 		t.Fatalf("discuss wake %s/%s %+v", fd.Outcome, fd.Reason, fd.Runs)
 	}
@@ -109,15 +109,15 @@ func matchGolden(t *testing.T, task *kelos.Task, name string) {
 }
 
 // TestWakeWithoutTemplate: an older dispatch configuration with no
-// vikunja-wake template refuses the run loudly (its reason), still
+// task-wake template refuses the run loudly (its reason), still
 // posts the results, and leaves the task waiting on the owner rather
 // than running with no run.
 func TestWakeWithoutTemplate(t *testing.T) {
 	cfg := fixture(t)
-	delete(cfg.Families, run.VikunjaWake)
+	delete(cfg.Families, run.TaskWake)
 	dec := prepareWake(t, dispatch.Builder{Routing: profile.Defaults(), Config: cfg},
 		woken(t, vikunjaTask(gordonID), firedWake()))
-	fd := familyOf(t, dec, run.VikunjaWake)
+	fd := familyOf(t, dec, run.TaskWake)
 	if fd.Outcome != route.Reject || fd.Reason != dispatch.ReasonPrefix+dispatch.CodeNoTemplate || len(fd.Runs) != 0 {
 		t.Errorf("wake %s/%s, want the missing template's reject", fd.Outcome, fd.Reason)
 	}
@@ -140,7 +140,7 @@ func TestWakeNeedsItsResults(t *testing.T) {
 	// The router read wake 4 for a command naming 3: the store never
 	// answers so, but the builder must still refuse it.
 	for i := range dec.Families {
-		if dec.Families[i].Family == run.VikunjaWake {
+		if dec.Families[i].Family == run.TaskWake {
 			dec.Families[i].Runs[0].Identity.Wake = wakeID
 		}
 	}
@@ -149,7 +149,7 @@ func TestWakeNeedsItsResults(t *testing.T) {
 		t.Fatal(err)
 	}
 	dispatch.Preparer{Builder: b}.Prepare(context.Background(), inboxID, ev, s.state, &dec)
-	fd := familyOf(t, dec, run.VikunjaWake)
+	fd := familyOf(t, dec, run.TaskWake)
 	if fd.Outcome != route.Reject || fd.Reason != dispatch.ReasonPrefix+dispatch.CodeUnknownWake {
 		t.Errorf("wake %s/%s, want the unknown wake's reject", fd.Outcome, fd.Reason)
 	}

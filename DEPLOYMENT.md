@@ -141,7 +141,7 @@ settings`, `config.RemovedReceiverVars`).
 | `GORDON_VIKUNJA_WRITE_TOKEN_FILE` | required | the token the Vikunja lifecycle writes with (labels, buckets, assignees, reactions on the owner's comments, and a new task's attachments: `PUT /tasks/{id}/attachments`, `tasks_attachments.create`; never a comment: notices and agent replies are recorded on the task's thread in Gordon), Gordon Cole's (`policy.vikunja_service_user`): of the comments it posted before, only that user's count as Gordon's notices. The worker is also refused with an empty `policy.vikunja_service_user` or `policy.vikunja_web_url`. Re-read per request, so a rotated Secret applies without a restart |
 | `GORDON_VIKUNJA_RECONCILE_INTERVAL` | `0` (off) | pace of the task sync (the name is the deleted Vikunja reconciliation's, which it shared): every pass lists the configured projects' open tasks (`tasks.read_all` on the read token) and writes their typed `tasks` rows and relations from their labels, creators and assignees, never their status (Gordon's decisions set it), and closes the open rows of tasks done in Vikunja (won't do with the `Won't Do` label) (it reads, one by one, at most 25 open rows a pass that the listing no longer has, each pass starting after the last row the previous one read). One replica runs a pass at a time: a replica whose interval comes while another's pass runs skips it. Gordon no longer sweeps Vikunja for task changes or owner requests a webhook missed: a lost `task.updated` or `/gordon` comment is acted on only when the task's next delivery arrives |
 | `GORDON_VIKUNJA_START_NOTICE` | `terse` | the Vikunja task's start notice's form, recorded on the task's thread in Gordon (not posted on Vikunja): `terse` is only the Kelos Task's name, linked to the task's page (plain, without `GORDON_WEB_URL`); `verbose` is the opener, the discuss line, the MODEL / EFFORT / KELOS TASK table, the `gordon` link to the task's page and the closer. Neither carries a marker. Pull request start notices are always verbose. Any other value refuses the worker. sillage, which parsed the verbose form as a start announcement on Vikunja, no longer finds a Vikunja task's start notice there |
-| `GORDON_WEB_URL` | empty | the web app's base URL (`https://gordon.spe.quebec`): the start, restart and failure notices link the task's page, `<web>/tasks/<Gordon id>` (on a pull request, the task its `kelos/vikunja-<id>` branch names, only on a private repository); unset, or a task without a row, no link |
+| `GORDON_WEB_URL` | empty | the web app's base URL (`https://gordon.spe.quebec`): the start, restart and failure notices link the task's page, `<web>/tasks/<Gordon id>` (on a pull request, the task its `kelos/task-<Gordon id>` (or `kelos/vikunja-<Vikunja id>`) branch names, only on a private repository); unset, or a task without a row, no link |
 | `GORDON_RUN_EVENTS` | `off` | `on`: the worker reads each run's output from its pods and stores it ("Run events"); needs `GORDON_RUN_EVENTS_CLUSTER` (the run keys' cluster; its former name `GORDON_LUCARNE_CLUSTER` is still read while it is unset) and the pod RBAC in `kelos-agents`. Any other value refuses the worker. `GORDON_LUCARNE_API_URL`, which pointed the follower at Lucarne's API, is a removed setting: ignored and logged |
 | `GORDON_RUN_EVENTS_FOLLOWERS` | `8` | runs one worker follows at once, each holding up to 64 MiB in memory while followed (its retained events and as much of replay); at least 1 |
 | `GORDON_RUN_EVENTS_RETENTION` | `720h` | how long a stored run stream is kept after its last write (its end, for a finished run) |
@@ -151,7 +151,7 @@ settings`, `config.RemovedReceiverVars`).
 | `GORDON_CONFLICT_RECONCILE_INTERVAL` | `0` (off) | pace of the conflict reconciliation: for each configured Workspace, the repository's open agent PRs based on the Workspace's ref (`base_ref` of its first project, `main` by default) or stacked on another such PR are read one by one, and each GitHub reports in conflict (mergeable `false`, `dirty`) whose episode has no run left is queued, once an hour. A `push` to a Workspace's ref also scans that repository's Workspaces 10 s later, then every 10 s while a candidate's mergeability is not computed yet (GitHub computes it after the base moves) or the scan fails, at most 6 scans per push; this interval is then only the backstop (a dropped kick, a push to a stacked PR's head branch). One read-only GitHub read per candidate PR and pass |
 | `GORDON_LIMIT_RESTART_MAX` | `3` | restarts of one chain after a subscription limit; then the gave-up notice |
 | `GORDON_LIMIT_RESTART_GRACE`, `GORDON_LIMIT_RESTART_FALLBACK` | `2m`, `1h` | a limit stop restarts this long after its reset; without a known reset time, the fallback after its Task's completion |
-| `GORDON_READINESS_RECONCILE_INTERVAL` | required, > 0 | pace of the readiness backstop: every open readiness candidate (an allowed author's non-draft PR from a `kelos/vikunja-<id>` branch of the repository) of each configured repository is queued as a synthetic `pull_request` (action `gordon-readiness`), once per head and interval. It replaced the legacy cron scan and the event waiter's polling: `1m` keeps their latency |
+| `GORDON_READINESS_RECONCILE_INTERVAL` | required, > 0 | pace of the readiness backstop: every open readiness candidate (an allowed author's non-draft PR from a `kelos/task-<Gordon id>` (or `kelos/vikunja-<Vikunja id>`) branch of the repository) of each configured repository is queued as a synthetic `pull_request` (action `gordon-readiness`), once per head and interval. It replaced the legacy cron scan and the event waiter's polling: `1m` keeps their latency |
 | `GORDON_NTFY_URL`, `GORDON_NTFY_TOPIC`, `GORDON_NTFY_TOKEN_FILE` | empty | the private ntfy publisher of a ready head (`prReadiness.notify`): an HTTPS base URL (refused otherwise), the topic and its bearer token; required while `policy.readiness.notify` is on |
 | `GORDON_MCP_KEY_FILE` | empty (no tokens) | the agent MCP server's signing key (at least 32 bytes; see "Agent MCP server"): each run of a task gets its task's token as the `mcp_token` template variable. Read once at start: a rotated key applies on the next rollout and revokes every token minted before |
 | `GORDON_MCP_LISTEN_ADDR` | empty (off) | the agent listener: the MCP server (`POST /v2/mcp`), the session store (`/v2/sessions/`) and, with a dispatch configuration, the live runs' messages (`/v2/runs/`), for example `:8082`; needs `GORDON_MCP_KEY_FILE` |
@@ -204,7 +204,7 @@ hold Gordon's Tasks equal to the golden Tasks in
 | `core_labels` | exact, unpadded Vikunja label names mapped to positive whole-core CPU requests, read on a Vikunja run's task and, for a run on a pull request (follow-up, review, conflict), on its linked task (a pull request's own labels select nothing; one linked to no task selects none); after the family, Workspace, profile and variant pod pieces are composed, a selection replaces only the resulting `resources.requests.cpu`; unconfigured labels are inert, aliases for one value may coexist, and labels selecting different values reject the Task |
 | `arch_labels` | exact, unpadded Vikunja label names mapped to a `kubernetes.io/arch` value (`{"amd64": "amd64"}`), read on the same task as `core_labels` (a pull request's own labels select nothing); every run of a labelled task, of every family, gets the requirement `kubernetes.io/arch In [<arch>]` appended to each required node-affinity term of its composed pod (one term holding only it when there is none; the rest of the affinity is untouched) and, when its runner declares one in the routing configuration's `runners.<name>.arch_images` (`{"amd64": "<image>"}`: architecture to image), that image in place of the runner's `image`; unconfigured labels are inert, aliases for one architecture may coexist, and labels selecting different architectures reject the Task (`arch-label-conflict`); an empty or padded label, architecture or `arch_images` architecture, or an empty `arch_images` image, fails the configuration load |
 | `common_secrets` | Secrets every profile may reference (the admission policy's `commonSecrets`: runner credentials, the variants' Vikunja and Authentik identities, Gordon's own, the run-link token) |
-| `families` | per family (`vikunja-implement`, `vikunja-discuss`, `vikunja-followup`, `vikunja-followup-answer`, `vikunja-followup-discuss`, `pr-followup`, `pr-review`, `vikunja-ops`, the ops runs' template: the `vikunja-ops-*` spawners' `taskTemplate`, `vikunja-aws-apply`, the aws-apply runs' template, `vikunja-ansible-apply`, the ansible-apply runs' template, and `vikunja-wake` and `vikunja-wake-discuss`, the wake runs' templates (see "Agent subtasks"), whose `prompt` must quote `{{.wake}}` or the configuration is refused; each is required once its mode is on, and a run of the mode without it is rejected `task-spec-no-task-template`): `prompt`, `labels`, `annotations`, `agent_configs` (`@project` and `@vikunja` expand to the project's and the variant's), `ttl_seconds_after_finished`, `pod_failure_policy`, `pod` |
+| `families` | per family (`task-implement`, `task-discuss`, `task-followup`, `task-followup-answer`, `task-followup-discuss`, `pr-followup`, `pr-review`, `task-ops`, the ops runs' template: the legacy `vikunja-ops-*` spawners' `taskTemplate`, `task-aws-apply`, the aws-apply runs' template, `task-ansible-apply`, the ansible-apply runs' template, and `task-wake` and `task-wake-discuss`, the wake runs' templates (see "Agent subtasks"), whose `prompt` must quote `{{.wake}}` or the configuration is refused; each is required once its mode is on, and a run of the mode without it is rejected `task-spec-no-task-template`; a family may still be keyed by its name before the rename, `vikunja-` in place of `task-` (`vikunja-implement`, `vikunja-ops`, ...), read as the current one, but not under both names): `prompt`, `labels`, `annotations`, `agent_configs` (`@project` and `@vikunja` expand to the project's and the variant's), `ttl_seconds_after_finished`, `pod_failure_policy`, `pod` |
 | `workspaces`, `profiles`, `variants` | pod pieces per Workspace (keyed by the project's writing Workspace; they apply to its read-only copy too), per execution profile (with the `secrets` it grants and its reserved pod `labels`, which nothing else may set) and per variant (`agent_config_suffix`, `vikunja_agent_config`, `pod`). Every routing variant and profile needs an entry, `{}` at least: a run without one is rejected (`task-spec-unknown-variant`, `task-spec-unknown-profile`) |
 | `pod` (each piece) | `labels` (profiles only), `resources`, `affinity`, `env`, `extraInitContainers`, `lastInitContainers`, `volumes`, `volumeMounts`: `resources` and `affinity` objects, each list entry an object with a `name`. Lists concatenate family, Workspace, profile, variant, then volumes repeated by `name` and volume mounts repeated by `mountPath` collapse to the first when equal and reject the Task (`task-spec-pod-invalid`) when they differ; an `env` entry, top-level or in an init container's `env`, marked `"gordonOmitIfEmpty": true` is dropped when its rendered `value` is empty and it has no `valueFrom` (a kept one loses the key), and the key is refused anywhere else; every piece's `lastInitContainers` come after every piece's `extraInitContainers` (the family's `pr-opener` after the puckdb profile's `test-postgres`, as the spawners order them) |
 | `limits` | `default` and per-`variants` caps on unfinished, non-`Waiting` Tasks per variant (`vikunja.spe.quebec/variant`, legacy Tasks included); a Task still without a phase 15 minutes (`submit.UnstartedGrace`) after its creation was refused by the controller and is not counted, but logged and reported by `gordon_kelos_unstarted_tasks`; `0` is unbounded; a `variants` key not in `variants` is refused |
@@ -257,8 +257,8 @@ which. Every Vikunja run has `.message`: empty for a comment's follow-up
 follow-up has **no** `.comment` (the variable is unset, not empty),
 `.author` is `policy.vikunja_owner` and `.Body` the message's Markdown
 (a comment's is Vikunja's HTML). The three follow-up families
-(`vikunja-followup`, `vikunja-followup-answer`,
-`vikunja-followup-discuss`) must therefore guard every use of `.comment`:
+(`task-followup`, `task-followup-answer`,
+`task-followup-discuss`) must therefore guard every use of `.comment`:
 
 ```
 "vikunja.spe.quebec/comment": "{{if .message}}{{else}}{{.comment}}{{end}}"
@@ -273,6 +273,28 @@ task's thread) rather than render a prompt around an empty comment.
 `internal/dispatch/testdata/hollingsworth.json` holds the guarded
 templates. The agent replies to a message as it does to a comment: with a
 comment on the Vikunja task.
+
+### Run names, branches and the task's branch
+
+A task's runs are named `task-<Gordon id>-...` and push
+`kelos/task-<Gordon id>`, except a task whose runs were keyed by its
+Vikunja id before: every task row the v2 migration
+`0025_vikunja_run_names` found (`tasks.vikunja_run_names`), a task with
+no row yet, and one with a run named `vik-<Vikunja id>-...` already keep
+`vik-<Vikunja id>-...` and `kelos/vikunja-<Vikunja id>`, so a branch or
+pull request they have keeps receiving their runs (`vik-<task>` in this
+document stands for either lead). A run on a pull request takes its lead
+from the head branch. The Kelos Task labels (`vikunja.spe.quebec/task`,
+...) and a prompt's `.task` still carry the Vikunja id.
+
+Every template has `.task_branch`: the task's agent branch, whether or
+not the run clones it (an answer, a discuss follow-up or wake), `""` for
+a run on a pull request (whose `.Branch` is its head). A prompt that
+names the task's branch quotes it rather than spell
+`kelos/vikunja-{{.task}}`. Agent-pod scripts that read the Vikunja id
+from `KELOS_TASK_NAME` (`fetch_attachments.py`, `wait_for_blockers.py`)
+must be given it another way (`.task`) before a task keyed by its Gordon
+id runs.
 
 ## Image builds on push
 
@@ -375,7 +397,7 @@ without `policy.trigger` a request, as if it started with it:
   when the command is processed, is answered;
 - on GitHub, a `github_owner` conversation comment or review on an open
   pull request by a pull-request author that is an agent pull request:
-  one linked to a task, from a `kelos/vikunja-<task>` branch (a
+  one linked to a task, from a `kelos/task-<Gordon id>` (or `kelos/vikunja-<Vikunja id>`) branch (a
   `kelos:<variant>` label makes none). An inline comment that belongs to a
   review is not a request (its `submitted` review is, once per review);
   a review without a body is one only when it has inline comments, which
@@ -471,7 +493,7 @@ at start (`ignoring removed routing fields`).
   each configured username to a project user id at startup and refuses an
   unknown or inaccessible user. The executor rechecks assignment, labels,
   and project before writing, so a retry never adds a second assignee.
-- **Start** (`vikunja-implement`, `vikunja-discuss`): a card moved into
+- **Start** (`task-implement`, `task-discuss`): a card moved into
   Doing is a start command (the Doing state each `task.updated` records,
   below, tells the move apart from a card staying there), and a task
   with blockers whose row is `queued` (a start waiting for them) is
@@ -481,14 +503,14 @@ at start (`ignoring removed routing fields`).
   task's labels and assignees, never from its bucket or `in progress`: a
   row `running`, in `review` or `waiting_on_you` is `in-progress`; a
   `queued`, `backlog` or closed row (a task reopened in Vikunja) starts.
-- **Blockers and start notices** (`vikunja-implement`, `vikunja-discuss`): a run
+- **Blockers and start notices** (`task-implement`, `task-discuss`): a run
   (an ops, aws-apply or ansible-apply run aside, below) waits, unsubmitted, while a task blocking it (any project) is open,
   and says so (`vikunja-blocker-wait`, below); a blocker getting done requeues the tasks it blocked. Once submitted, the
   run is announced: the stale `agent-error` label off and the start
   notice; no label goes on and the card is not moved (its status label
   shows `running`). Follow-ups announce their start the same way. Each
   waits for its run's submission: a refused submission announces nothing.
-- **Ops runs** (`vikunja-implement`): with the routing config's
+- **Ops runs** (`task-implement`): with the routing config's
   `policy.ops_label` set, a task of a `policy.ops_projects` project carrying
   that label gets the ops run `vik-<task>-<project>-ops-<short variant>` (the variant without its vendor prefix: `claude-opus` is `opus`)
   (mode `ops`, profile `ops_profile`) instead of its implementation run,
@@ -497,7 +519,7 @@ at start (`ignoring removed routing fields`).
   `ops-doer-not-owner`). The owner's event is the authorization, so a
   blocked ops task does not wait in Gordon: its run is submitted at once
   and its pod waits for the blockers, as the legacy spawner's did, which
-  is why the `vikunja-ops` family keeps the `wait-for-blockers` init
+  is why the `task-ops` family keeps the `wait-for-blockers` init
   container. A synthetic delivery (a requeue after a blocker) has no
   doer and never starts an ops run: after a missed webhook the owner has
   to touch the task again. `discuss` and `chain`
@@ -511,28 +533,28 @@ at start (`ignoring removed routing fields`).
   and `cluster-write` in any other profile. A set `ops_profile` is
   reserved to ops runs even with the label off: the worker refuses it as
   `review_profile` or a project's profile.
-- **AWS apply runs** (`vikunja-implement`): the same owner-only contract
+- **AWS apply runs** (`task-implement`): the same owner-only contract
   with its own keys: `policy.aws_apply_label`, `policy.aws_apply_owner`,
   `policy.aws_apply_projects` and `aws_apply_profile` give the run
   `vik-<task>-<project>-aws-apply-<short variant>` (mode `aws-apply`,
-  template `vikunja-aws-apply`), refused as `aws-apply-creator-not-owner`
+  template `task-aws-apply`), refused as `aws-apply-creator-not-owner`
   or `aws-apply-doer-not-owner`; a blocked one is submitted at once, its
-  pod waiting for the blockers, so the `vikunja-aws-apply` family needs the
+  pod waiting for the blockers, so the `task-aws-apply` family needs the
   `wait-for-blockers` init container. `discuss` wins over it; a task carrying
   both the ops and the aws-apply labels, in a project both modes cover,
   runs nothing (`conflicting-label-modes`). The worker refuses it as it
   refuses the ops mode (its profile must grant `aws-apply`), and also an
   aws-apply label or profile equal to the ops mode's, on or off, and the `aws-apply` capability in any profile but
   `aws_apply_profile`.
-- **Ansible apply runs** (`vikunja-implement`): the same owner-only
+- **Ansible apply runs** (`task-implement`): the same owner-only
   contract with its own keys: `policy.ansible_apply_label`,
   `policy.ansible_apply_owner`, `policy.ansible_apply_projects` and
   `ansible_apply_profile` give the run
   `vik-<task>-<project>-ansible-apply-<short variant>` (mode
-  `ansible-apply`, template `vikunja-ansible-apply`), refused as
+  `ansible-apply`, template `task-ansible-apply`), refused as
   `ansible-apply-creator-not-owner` or `ansible-apply-doer-not-owner`; a
   blocked one is submitted at once, its pod waiting for the blockers, so
-  the `vikunja-ansible-apply` family needs the `wait-for-blockers` init
+  the `task-ansible-apply` family needs the `wait-for-blockers` init
   container. `discuss` wins over it; a task carrying its label with the
   ops or the aws-apply label, in a project both modes cover, runs nothing
   (`conflicting-label-modes`). The worker refuses it as it refuses the
@@ -734,9 +756,9 @@ at start (`ignoring removed routing fields`).
 | Family | Needs |
 |---|---|
 | `vikunja-auto-assign` | the write token; each configured user must have project access; the `task.created` webhook relay |
-| `vikunja-implement`, `vikunja-discuss` | dispatch config and Task `create`; the write token; Tasks without the `wait-for-blockers`, `announce-start` and `sillage-marker` init containers; the task rows (the start reads the row's status) |
-| `vikunja-followup`, `-answer`, `-discuss` | as above |
-| `vikunja-wake`, `vikunja-wake-discuss` | as above; their dispatch templates (see "Agent subtasks") |
+| `task-implement`, `task-discuss` | dispatch config and Task `create`; the write token; Tasks without the `wait-for-blockers`, `announce-start` and `sillage-marker` init containers; the task rows (the start reads the row's status) |
+| `task-followup`, `-answer`, `-discuss` | as above |
+| `task-wake`, `task-wake-discuss` | as above; their dispatch templates (see "Agent subtasks") |
 | `vikunja-subtasks` | nothing more: its starts are `start` commands, decided like the owner's |
 | `vikunja-drag-cancel` | the write token; `list` and `delete` on `tasks` |
 | `vikunja-done-cleanup`, `vikunja-chain` | the write token |
@@ -876,7 +898,7 @@ routing configuration's `policy` carries the round caps
   with); the router re-reads the pull request and submits
   `vik-<task>-<workspace>-conflict-<PR>-<base8>-<head8>` (past the
   63-character limit, the workspace's 8-hex SHA-256 code in place of the
-  workspace; on a branch other than `kelos/vikunja-<task>`,
+  workspace; on a branch other than `kelos/task-<Gordon id>` (or `kelos/vikunja-<Vikunja id>`),
   `notask-<route hash>-conflict-<PR>-<base8>-<head8>`) while it is still the
   same open agent PR in conflict on the same base and head (a moved
   episode is stale, mergeability still computing a retry), on the head
@@ -887,7 +909,7 @@ routing configuration's `policy` carries the round caps
   once its Task is gone (its TTL), as the legacy Task name allowed.
 - **A run on a pull request takes its linked task's fields**, never the
   pull request's labels: Gordon links an agent pull request to its task by
-  its `kelos/vikunja-<task>` head branch (`task_pull_requests`). After the
+  its `kelos/task-<Gordon id>` (or `kelos/vikunja-<Vikunja id>`) head branch (`task_pull_requests`). After the
   fresh pull request, the worker reads the task's row (`tasks.agent`), its
   project's default agent (`project_settings.default_agent`, the project
   being the repository's, or the conflict Workspace's) and the task's
@@ -1194,7 +1216,7 @@ but for the agent replies it posted for the MCP server's `post_comment`
 before they were recorded in Gordon (`agent_reply`, author the agent its
 marker names), `agent_reply` by an agent variant, `comment` otherwise)
 and, on an agent
-pull request (an allowed author's `kelos/vikunja-<task>` branch), each
+pull request (an allowed author's `kelos/task-<Gordon id>` (or `kelos/vikunja-<Vikunja id>`) branch), each
 posted comment and submitted review (`owner_message` by `github_owner`,
 `review_verdict` for a review bot's review with detail `blocking`,
 `suggestions`, `approve` or `unknown`, `agent_reply` by another allowed
@@ -2312,8 +2334,8 @@ created) and `subtask_wakes` (at most one pending wake per task).
   member is settled: its results are stored and Gordon's own `wake`
   command is queued (header `X-Gordon-Synthetic: wake`, key
   `gordon-wake-<id>`), whose decision posts the `subtasks-settled`
-  notice and starts the parent's next run, `vikunja-wake` (or
-  `vikunja-wake-discuss` on a discuss task), named
+  notice and starts the parent's next run, `task-wake` (or
+  `task-wake-discuss` on a discuss task), named
   `vik-<task>-<project>-wake-w<id>`. It is the only path that starts the
   parent: the scheduler starts children only. A wake that fired on a
   task since closed, put in the backlog, or under a follow-up only posts the results
@@ -2345,11 +2367,11 @@ created) and `subtask_wakes` (at most one pending wake per task).
 
 What a deployment adds:
 
-- The dispatch configuration's `vikunja-wake` and
-  `vikunja-wake-discuss` families: the follow-up families' templates
+- The dispatch configuration's `task-wake` and
+  `task-wake-discuss` families: the follow-up families' templates
   (`role` `task-wake`, the follow-up agent configs), the first on the
   task's branch, the second answering read-only like
-  `vikunja-followup-discuss`, each prompt quoting `{{.wake}}` (the
+  `task-followup-discuss`, each prompt quoting `{{.wake}}` (the
   Markdown list of each subtask's title, mode, Vikunja id and outcome,
   also the run's `Body`) and optionally `{{.wake_id}}`.
   `internal/dispatch/testdata/hollingsworth.json` has both. A

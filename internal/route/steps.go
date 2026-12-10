@@ -219,7 +219,7 @@ func (r Router) stepsDone(fd *FamilyDecision, t event.Task, m StepsMerge) {
 func (r Router) stepRun(fd *FamilyDecision, proj profile.Project, t event.Task, m StepsMerge, i int, led Ledger) {
 	s := m.Steps[i]
 	id := run.Identity{Family: run.PostMergeSteps, Project: proj.Name, Workspace: proj.Workspace, TaskID: t.ID,
-		Step: s.Position, Attempt: s.Run.Attempt + 1, HeadSHA: m.SHA}
+		GordonTaskID: led.RunTask(t.ID), Step: s.Position, Attempt: s.Run.Attempt + 1, HeadSHA: m.SHA}
 	if reason, dup := existing(led, id.Name()); dup {
 		fd.Outcome, fd.Reason = Duplicate, reason
 		return

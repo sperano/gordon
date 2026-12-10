@@ -57,7 +57,7 @@ func TestOpsStartDispatchesTheOpsRun(t *testing.T) {
 	d := r.Decide(startedBy(t, task(opsTask, hollingsworthID, []string{opsLabel}, "claude-opus"), opsOwner),
 		route.State{Task: createdBy(opsOwner, hollingsworthID, opsLabel)}, replay.Ledger{})
 	fd := d.Families[0]
-	expectFamily(t, fd, run.VikunjaImplement, route.Dispatch, "")
+	expectFamily(t, fd, run.TaskImplement, route.Dispatch, "")
 	if len(fd.Runs) != 1 {
 		t.Fatalf("runs %+v", fd.Runs)
 	}
@@ -91,7 +91,7 @@ func TestOpsStartNeedsTheOwner(t *testing.T) {
 				route.State{Task: createdBy(c.creator, hollingsworthID, opsLabel)}, replay.Ledger{})
 			fd := d.Families[0]
 			// Never the implementation run instead: nothing runs.
-			expectFamily(t, fd, run.VikunjaImplement, route.Ignore, c.reason)
+			expectFamily(t, fd, run.TaskImplement, route.Ignore, c.reason)
 			if len(fd.Runs) != 0 || len(fd.Actions) != 0 {
 				t.Fatalf("refused ops start has runs %+v actions %v", fd.Runs, keys(fd.Actions))
 			}
@@ -149,29 +149,29 @@ func TestBlockedOpsStartDispatches(t *testing.T) {
 	d := opsRouter().Decide(startedBy(t, task(opsTask, hollingsworthID, []string{opsLabel}, "claude-opus"), opsOwner),
 		route.State{Task: blocked(opsLabel)}, replay.Ledger{})
 	fd := d.Families[0]
-	expectFamily(t, fd, run.VikunjaImplement, route.Dispatch, "")
+	expectFamily(t, fd, run.TaskImplement, route.Dispatch, "")
 	if len(fd.Runs) != 1 || fd.Runs[0].Name != "vik-5-hollingsworth-ops-opus" {
 		t.Fatalf("blocked ops start runs %+v", fd.Runs)
 	}
 	requeue := synthetic(t, opsTask, hollingsworthID, map[string]any{"requeue": "k", "depth": 1})
 	expectFamily(t, opsRouter().Decide(requeue, route.State{Task: blocked(opsLabel)}, replay.Ledger{}).Families[0],
-		run.VikunjaImplement, route.Ignore, route.ReasonOpsDoer)
+		run.TaskImplement, route.Ignore, route.ReasonOpsDoer)
 	impl := opsRouter().Decide(startedBy(t, task(opsTask, hollingsworthID, nil, "claude-opus"), opsOwner),
 		route.State{Task: blocked()}, replay.Ledger{})
-	expectFamily(t, impl.Families[0], run.VikunjaImplement, route.Ignore, route.ReasonBlocked)
+	expectFamily(t, impl.Families[0], run.TaskImplement, route.Ignore, route.ReasonBlocked)
 }
 
 func TestOpsRunDeduplicates(t *testing.T) {
 	led := replay.Ledger{Runs: []route.RunRecord{{Name: "vik-5-hollingsworth-ops-opus", Active: true,
-		Exists: true, Family: run.VikunjaImplement, TaskID: opsTask}}}
+		Exists: true, Family: run.TaskImplement, TaskID: opsTask}}}
 	d := opsRouter().Decide(startedBy(t, task(opsTask, hollingsworthID, []string{opsLabel}, "claude-opus"), opsOwner),
 		route.State{Task: createdBy(opsOwner, hollingsworthID, opsLabel)}, led)
-	expectFamily(t, d.Families[0], run.VikunjaImplement, route.Duplicate, route.ReasonRunActive)
+	expectFamily(t, d.Families[0], run.TaskImplement, route.Duplicate, route.ReasonRunActive)
 }
 
 func TestDragCancelStopsTheOpsRun(t *testing.T) {
 	led := replay.Ledger{Runs: []route.RunRecord{{Name: "vik-5-hollingsworth-ops-opus", Active: true,
-		Exists: true, Family: run.VikunjaImplement, TaskID: opsTask}},
+		Exists: true, Family: run.TaskImplement, TaskID: opsTask}},
 		Doing: []route.DoingMark{{TaskID: opsTask, Entry: 1, InDoing: true}}}
 	dragged := createdBy(opsOwner, hollingsworthID, opsLabel, "in progress")
 	dragged.Buckets = []string{"To-Do"}
@@ -193,7 +193,7 @@ func TestOpsFollowUpRunsWithTheUsualProfile(t *testing.T) {
 		route.State{Task: createdBy(opsOwner, hollingsworthID, labels...)},
 		replay.Ledger{Tasks: []replay.TaskStatus{{TaskID: opsTask, Status: route.StatusRunning}}})
 	fd := family(t, d)
-	expectFamily(t, fd, run.VikunjaFollowUp, route.Dispatch, "")
+	expectFamily(t, fd, run.TaskFollowUp, route.Dispatch, "")
 	rn := fd.Runs[0]
 	if rn.Name != "vik-5-hollingsworth-followup-cmt9" || rn.Branch != "kelos/vikunja-5" || rn.Identity.Ops ||
 		rn.Profile.Mode != profile.ModeFollowUp || rn.Profile.Profile != profile.ProfileImageBuild ||

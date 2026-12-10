@@ -31,7 +31,7 @@ func TestRecordCompletionRecordsTheRunsCredential(t *testing.T) {
 	id := failedRun(t, s)
 	storetest.Exec(t, dbURL, `UPDATE runs SET profile = profile || '{"credential_secret": "claude-oauth"}'`)
 	for _, name := range []string{runName, "gone"} {
-		if err := s.RecordCompletion(ctx, store.Completion{Name: name, InboxID: id, Family: run.VikunjaFollowUp,
+		if err := s.RecordCompletion(ctx, store.Completion{Name: name, InboxID: id, Family: run.TaskFollowUp,
 			Phase: kelos.PhaseFailed}); err != nil {
 			t.Fatal(err)
 		}

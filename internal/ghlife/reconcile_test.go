@@ -16,6 +16,7 @@ import (
 	"github.com/sperano/gordon/internal/profile"
 	"github.com/sperano/gordon/internal/replay"
 	"github.com/sperano/gordon/internal/route"
+	"github.com/sperano/gordon/internal/run"
 	"github.com/sperano/gordon/internal/store"
 	"github.com/sperano/gordon/internal/upstream"
 )
@@ -213,7 +214,7 @@ func TestRecoveredDeliveriesRouteAsWebhooks(t *testing.T) {
 	r := route.Router{Config: config()}
 	fresh := pr.PullRequest
 	task := event.Task{ID: 5, ProjectID: 1}
-	linked := &route.PRTask{ID: 5}
+	linked := &route.PRTask{Ref: run.VikunjaRef(5), ID: 5}
 	cases := []struct {
 		d       store.Delivery
 		st      route.State

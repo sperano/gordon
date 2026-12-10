@@ -54,14 +54,14 @@
     "request_key": "vikunja/comment/90003",
     "families": [
       {
-        "family": "vikunja-followup-discuss",
+        "family": "task-followup-discuss",
         "project": "hollingsworth",
         "outcome": "dispatch",
         "runs": [
           {
             "name": "vik-4302-hollingsworth-followup-cmt90003",
             "identity": {
-              "family": "vikunja-followup-discuss",
+              "family": "task-followup-discuss",
               "project": "hollingsworth",
               "variant": "claude-opus",
               "task_id": 4302,

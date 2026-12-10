@@ -6,13 +6,16 @@ import (
 )
 
 // PRTask is what a run on a pull request takes from the task the pull
-// request is linked to (its kelos/vikunja-<task> head branch, the link
+// request is linked to (its agent head branch, the link
 // task_pull_requests records) instead of the pull request's labels.
 type PRTask struct {
-	// ID is the linked Vikunja task; 0 when the pull request has none
-	// (one opened by hand on another branch, an image-build pin, an
-	// onboarding pull request).
-	ID int64 `json:"id,omitempty"`
+	// Ref is the task the pull request's head branch names, as read
+	// (run.ParseBranch); zero when the pull request has none (one opened
+	// by hand on another branch, an image-build pin, an onboarding pull
+	// request). ID is that task's Vikunja id; 0 without a task, or when
+	// no task row has the Gordon id a kelos/task-<id> branch names.
+	Ref run.TaskRef `json:"ref,omitzero"`
+	ID  int64       `json:"id,omitempty"`
 	// Agent is the agent of the task's row: "" when the pull request has
 	// no task, the task has no row yet or its row names none.
 	Agent string `json:"agent,omitempty"`
@@ -29,12 +32,11 @@ type PRTask struct {
 	FixSuggestions bool `json:"fix_suggestions,omitempty"`
 }
 
-// LinkedTaskID is the Vikunja task a pull request is linked to: the id
-// its kelos/vikunja-<task> head branch names; false for any other
-// branch.
-func LinkedTaskID(pr event.PullRequest) (int64, bool) {
-	id, ok := run.TaskIDFromBranch(pr.HeadRef)
-	return id, ok && id > 0
+// LinkedTask is the task a pull request is linked to: the one its agent
+// head branch names, kelos/task-<Gordon id> or kelos/vikunja-<Vikunja
+// id> (run.ParseBranch); false for any other branch.
+func LinkedTask(pr event.PullRequest) (run.TaskRef, bool) {
+	return run.ParseBranch(pr.HeadRef)
 }
 
 // PRVariant is the variant a run on a pull request takes: its linked
@@ -54,8 +56,8 @@ func (r Router) PRVariant(t PRTask) string {
 // retrying, when it is unread or was read for another task than the one
 // pr is linked to.
 func prTask(fd *FamilyDecision, pr event.PullRequest, st State) (PRTask, bool) {
-	id, _ := LinkedTaskID(pr)
-	if st.PRTask == nil || st.PRTask.ID != id {
+	ref, _ := LinkedTask(pr)
+	if st.PRTask == nil || st.PRTask.Ref != ref {
 		fd.Outcome, fd.Reason = Retry, ReasonStateUnavailable
 		return PRTask{}, false
 	}
