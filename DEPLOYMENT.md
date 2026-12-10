@@ -1240,7 +1240,8 @@ A Vikunja run's prompt (`implement`, `discuss` and the follow-ups,
 transcript as `.transcript`: the worker reads it from the store when it
 builds the Task, leaving out the entries keyed by the delivery being
 decided (an earlier attempt may have recorded it; the prompt quotes that
-event as `.Body`). Entries are oldest first, separated by a blank line,
+event as `.Body`) and the owner's notes (`owner_message`, detail `note`),
+which no model reads. Entries are oldest first, separated by a blank line,
 each a header line, `[<time, UTC>] <who and what> <<URL>>`, then its body
 (Vikunja HTML, GitHub Markdown) on the next lines: `eric (owner)`,
 `claude-opus (agent)`, `gordon (Gordon notice)`, a plain author for
