@@ -29,6 +29,7 @@
 	import { loadParent } from './lib/parent';
 	import { relationsApi } from './lib/relations';
 	import { routeOf } from './lib/route';
+	import { snoozeApi } from './lib/snooze';
 	import { settingsApi, settingsHref } from './lib/settings';
 	import { boardProject, loadProjects as readProjects } from './lib/sidebar';
 	import { tokensApi } from './lib/apitokens';
@@ -128,6 +129,7 @@
 	const tokens = $derived(tokensApi(fetchFn));
 	const projects = $derived(newProjectApi(fetchFn));
 	const relations = $derived(relationsApi(fetchFn));
+	const snooze = $derived(snoozeApi(fetchFn));
 	let adding = $state(false);
 	/** The board or list on screen, told of each task stored so it reads until the task shows. */
 	let boardPage = $state<{ created: (project: string) => void } | undefined>();
@@ -204,6 +206,7 @@
 					{relations}
 					{tasks}
 					{descriptions}
+					{snooze}
 					{newKey}
 					{now}
 				/>

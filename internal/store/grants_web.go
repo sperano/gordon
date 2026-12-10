@@ -42,6 +42,11 @@ const (
 	webMarkUpdate = "favorite, archived, updated_at, updated_by"
 )
 
+// webSnoozeColumns are the tasks columns the web role updates for the
+// owner's snooze (store.SnoozeTask); webDescriptionColumns are the
+// description editor's, and it updates no other field.
+const webSnoozeColumns = "snoozed_until, snoozed_for_blockers"
+
 // webRunColumns are the runs columns the web role reads: a task's runs
 // (identity holds the task id and the variant) and a project's (its slot
 // use), never the built Task or the profile.
@@ -111,7 +116,8 @@ func sqlList(values []string) string {
 // role's rights, after revoking every other: the reads, the edit of a
 // project's settings (receiverSettingsColumns: never its name, never a
 // new row), the insert of a web command and its row's progress
-// (webInboxColumns), never a stored body, and the API tokens (webTokenInsert,
+// (webInboxColumns), never a stored body, a task's snooze
+// (webSnoozeColumns), and the API tokens (webTokenInsert,
 // webTokenUpdate).
 func webGrants(name, revoke, usage string) []string {
 	if name == "" {
@@ -122,6 +128,7 @@ func webGrants(name, revoke, usage string) []string {
 		"GRANT SELECT ON " + strings.Join(versionTables, ", ") + " TO " + role,
 		"GRANT SELECT ON " + strings.Join(webTables, ", ") + " TO " + role,
 		"GRANT SELECT (" + webRunColumns + ") ON runs TO " + role,
+		"GRANT UPDATE (" + webSnoozeColumns + ") ON tasks TO " + role,
 		"GRANT SELECT (" + webCompletionColumns + ") ON run_completions TO " + role,
 		// The settings page's edit: the columns the /v2/ settings route
 		// writes, through the same code (settings.Apply).

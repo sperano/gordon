@@ -263,7 +263,9 @@ type ComplexityRoot struct {
 		SetProjectArchived    func(childComplexity int, project string, archived bool) int
 		SetProjectFavorite    func(childComplexity int, project string, favorite bool) int
 		SetRelation           func(childComplexity int, id ID, key string, kind RelationKind, other ID, remove *bool) int
+		SnoozeTask            func(childComplexity int, id ID, days *int, until *time.Time, untilUnblocked *bool) int
 		StartTask             func(childComplexity int, id ID, key string, agent *string) int
+		UnsnoozeTask          func(childComplexity int, id ID) int
 		UpdateProjectSettings func(childComplexity int, project string, settings ProjectSettingsInput, ifUpdatedAt *time.Time) int
 	}
 
@@ -466,34 +468,37 @@ type ComplexityRoot struct {
 	}
 
 	Task struct {
-		Agent             func(childComplexity int) int
-		AgentSubtasks     func(childComplexity int) int
-		Agents            func(childComplexity int) int
-		Archived          func(childComplexity int) int
-		Attachments       func(childComplexity int) int
-		Cost              func(childComplexity int) int
-		CreatedAt         func(childComplexity int) int
-		Description       func(childComplexity int) int
-		DescriptionFormat func(childComplexity int) int
-		Effort            func(childComplexity int) int
-		FixSuggestions    func(childComplexity int) int
-		ID                func(childComplexity int) int
-		Local             func(childComplexity int) int
-		ManualSteps       func(childComplexity int) int
-		MessageModes      func(childComplexity int) int
-		Mode              func(childComplexity int) int
-		Project           func(childComplexity int) int
-		ProposalState     func(childComplexity int) int
-		PullRequests      func(childComplexity int) int
-		Relations         func(childComplexity int) int
-		RunStreams        func(childComplexity int) int
-		Runs              func(childComplexity int) int
-		Siblings          func(childComplexity int) int
-		Status            func(childComplexity int) int
-		Title             func(childComplexity int) int
-		Transcript        func(childComplexity int, after *ID, limit *int) int
-		UpdatedAt         func(childComplexity int) int
-		VikunjaID         func(childComplexity int) int
+		Agent                 func(childComplexity int) int
+		AgentSubtasks         func(childComplexity int) int
+		Agents                func(childComplexity int) int
+		Archived              func(childComplexity int) int
+		Attachments           func(childComplexity int) int
+		Cost                  func(childComplexity int) int
+		CreatedAt             func(childComplexity int) int
+		Description           func(childComplexity int) int
+		DescriptionFormat     func(childComplexity int) int
+		Effort                func(childComplexity int) int
+		FixSuggestions        func(childComplexity int) int
+		ID                    func(childComplexity int) int
+		Local                 func(childComplexity int) int
+		ManualSteps           func(childComplexity int) int
+		MessageModes          func(childComplexity int) int
+		Mode                  func(childComplexity int) int
+		OpenBlockers          func(childComplexity int) int
+		Project               func(childComplexity int) int
+		ProposalState         func(childComplexity int) int
+		PullRequests          func(childComplexity int) int
+		Relations             func(childComplexity int) int
+		RunStreams            func(childComplexity int) int
+		Runs                  func(childComplexity int) int
+		Siblings              func(childComplexity int) int
+		SnoozedUntil          func(childComplexity int) int
+		SnoozedUntilUnblocked func(childComplexity int) int
+		Status                func(childComplexity int) int
+		Title                 func(childComplexity int) int
+		Transcript            func(childComplexity int, after *ID, limit *int) int
+		UpdatedAt             func(childComplexity int) int
+		VikunjaID             func(childComplexity int) int
 	}
 
 	TaskCost struct {
@@ -518,20 +523,23 @@ type ComplexityRoot struct {
 	}
 
 	TaskSummary struct {
-		Agent          func(childComplexity int) int
-		Archived       func(childComplexity int) int
-		CreatedAt      func(childComplexity int) int
-		Effort         func(childComplexity int) int
-		FixSuggestions func(childComplexity int) int
-		ID             func(childComplexity int) int
-		Local          func(childComplexity int) int
-		ManualSteps    func(childComplexity int) int
-		Mode           func(childComplexity int) int
-		Project        func(childComplexity int) int
-		Status         func(childComplexity int) int
-		Title          func(childComplexity int) int
-		UpdatedAt      func(childComplexity int) int
-		VikunjaID      func(childComplexity int) int
+		Agent                 func(childComplexity int) int
+		Archived              func(childComplexity int) int
+		CreatedAt             func(childComplexity int) int
+		Effort                func(childComplexity int) int
+		FixSuggestions        func(childComplexity int) int
+		ID                    func(childComplexity int) int
+		Local                 func(childComplexity int) int
+		ManualSteps           func(childComplexity int) int
+		Mode                  func(childComplexity int) int
+		OpenBlockers          func(childComplexity int) int
+		Project               func(childComplexity int) int
+		SnoozedUntil          func(childComplexity int) int
+		SnoozedUntilUnblocked func(childComplexity int) int
+		Status                func(childComplexity int) int
+		Title                 func(childComplexity int) int
+		UpdatedAt             func(childComplexity int) int
+		VikunjaID             func(childComplexity int) int
 	}
 
 	Tokens struct {
@@ -598,6 +606,8 @@ type MutationResolver interface {
 	SetProjectFavorite(ctx context.Context, project string, favorite bool) (*ProjectEntry, error)
 	SetProjectArchived(ctx context.Context, project string, archived bool) (*ProjectEntry, error)
 	CancelBuild(ctx context.Context, id string) (*CancelBuildResult, error)
+	SnoozeTask(ctx context.Context, id ID, days *int, until *time.Time, untilUnblocked *bool) (*TaskSummary, error)
+	UnsnoozeTask(ctx context.Context, id ID) (*TaskSummary, error)
 }
 type QueryResolver interface {
 	Task(ctx context.Context, id ID) (*Task, error)
@@ -1641,6 +1651,17 @@ func (e *executableSchema) Complexity(ctx context.Context, typeName, field strin
 		}
 
 		return e.ComplexityRoot.Mutation.SetRelation(childComplexity, args["id"].(ID), args["key"].(string), args["kind"].(RelationKind), args["other"].(ID), args["remove"].(*bool)), true
+	case "Mutation.snoozeTask":
+		if e.ComplexityRoot.Mutation.SnoozeTask == nil {
+			break
+		}
+
+		args, err := ec.field_Mutation_snoozeTask_args(ctx, rawArgs)
+		if err != nil {
+			return 0, false
+		}
+
+		return e.ComplexityRoot.Mutation.SnoozeTask(childComplexity, args["id"].(ID), args["days"].(*int), args["until"].(*time.Time), args["untilUnblocked"].(*bool)), true
 	case "Mutation.startTask":
 		if e.ComplexityRoot.Mutation.StartTask == nil {
 			break
@@ -1652,6 +1673,17 @@ func (e *executableSchema) Complexity(ctx context.Context, typeName, field strin
 		}
 
 		return e.ComplexityRoot.Mutation.StartTask(childComplexity, args["id"].(ID), args["key"].(string), args["agent"].(*string)), true
+	case "Mutation.unsnoozeTask":
+		if e.ComplexityRoot.Mutation.UnsnoozeTask == nil {
+			break
+		}
+
+		args, err := ec.field_Mutation_unsnoozeTask_args(ctx, rawArgs)
+		if err != nil {
+			return 0, false
+		}
+
+		return e.ComplexityRoot.Mutation.UnsnoozeTask(childComplexity, args["id"].(ID)), true
 	case "Mutation.updateProjectSettings":
 		if e.ComplexityRoot.Mutation.UpdateProjectSettings == nil {
 			break
@@ -2620,6 +2652,12 @@ func (e *executableSchema) Complexity(ctx context.Context, typeName, field strin
 		}
 
 		return e.ComplexityRoot.Task.Mode(childComplexity), true
+	case "Task.openBlockers":
+		if e.ComplexityRoot.Task.OpenBlockers == nil {
+			break
+		}
+
+		return e.ComplexityRoot.Task.OpenBlockers(childComplexity), true
 	case "Task.project":
 		if e.ComplexityRoot.Task.Project == nil {
 			break
@@ -2662,6 +2700,18 @@ func (e *executableSchema) Complexity(ctx context.Context, typeName, field strin
 		}
 
 		return e.ComplexityRoot.Task.Siblings(childComplexity), true
+	case "Task.snoozedUntil":
+		if e.ComplexityRoot.Task.SnoozedUntil == nil {
+			break
+		}
+
+		return e.ComplexityRoot.Task.SnoozedUntil(childComplexity), true
+	case "Task.snoozedUntilUnblocked":
+		if e.ComplexityRoot.Task.SnoozedUntilUnblocked == nil {
+			break
+		}
+
+		return e.ComplexityRoot.Task.SnoozedUntilUnblocked(childComplexity), true
 	case "Task.status":
 		if e.ComplexityRoot.Task.Status == nil {
 			break
@@ -2827,12 +2877,30 @@ func (e *executableSchema) Complexity(ctx context.Context, typeName, field strin
 		}
 
 		return e.ComplexityRoot.TaskSummary.Mode(childComplexity), true
+	case "TaskSummary.openBlockers":
+		if e.ComplexityRoot.TaskSummary.OpenBlockers == nil {
+			break
+		}
+
+		return e.ComplexityRoot.TaskSummary.OpenBlockers(childComplexity), true
 	case "TaskSummary.project":
 		if e.ComplexityRoot.TaskSummary.Project == nil {
 			break
 		}
 
 		return e.ComplexityRoot.TaskSummary.Project(childComplexity), true
+	case "TaskSummary.snoozedUntil":
+		if e.ComplexityRoot.TaskSummary.SnoozedUntil == nil {
+			break
+		}
+
+		return e.ComplexityRoot.TaskSummary.SnoozedUntil(childComplexity), true
+	case "TaskSummary.snoozedUntilUnblocked":
+		if e.ComplexityRoot.TaskSummary.SnoozedUntilUnblocked == nil {
+			break
+		}
+
+		return e.ComplexityRoot.TaskSummary.SnoozedUntilUnblocked(childComplexity), true
 	case "TaskSummary.status":
 		if e.ComplexityRoot.TaskSummary.Status == nil {
 			break
@@ -3087,7 +3155,7 @@ func newExecutionContext(
 	}
 }
 
-//go:embed "schema.graphqls" "tokens.graphqls" "projects.graphqls" "builds.graphqls"
+//go:embed "schema.graphqls" "tokens.graphqls" "projects.graphqls" "builds.graphqls" "snooze.graphqls"
 var sourcesFS embed.FS
 
 func sourceData(filename string) string {
@@ -3103,6 +3171,7 @@ var sources = []*ast.Source{
 	{Name: "tokens.graphqls", Input: sourceData("tokens.graphqls"), BuiltIn: false},
 	{Name: "projects.graphqls", Input: sourceData("projects.graphqls"), BuiltIn: false},
 	{Name: "builds.graphqls", Input: sourceData("builds.graphqls"), BuiltIn: false},
+	{Name: "snooze.graphqls", Input: sourceData("snooze.graphqls"), BuiltIn: false},
 }
 var parsedSchema = gqlparser.MustLoadSchema(sources...)
 
@@ -3888,6 +3957,12 @@ func (ec *executionContext) childFields_Task(ctx context.Context, field graphql.
 		return ec.fieldContext_Task_createdAt(ctx, field)
 	case "updatedAt":
 		return ec.fieldContext_Task_updatedAt(ctx, field)
+	case "snoozedUntil":
+		return ec.fieldContext_Task_snoozedUntil(ctx, field)
+	case "snoozedUntilUnblocked":
+		return ec.fieldContext_Task_snoozedUntilUnblocked(ctx, field)
+	case "openBlockers":
+		return ec.fieldContext_Task_openBlockers(ctx, field)
 	case "messageModes":
 		return ec.fieldContext_Task_messageModes(ctx, field)
 	case "agents":
@@ -3992,6 +4067,12 @@ func (ec *executionContext) childFields_TaskSummary(ctx context.Context, field g
 		return ec.fieldContext_TaskSummary_createdAt(ctx, field)
 	case "updatedAt":
 		return ec.fieldContext_TaskSummary_updatedAt(ctx, field)
+	case "snoozedUntil":
+		return ec.fieldContext_TaskSummary_snoozedUntil(ctx, field)
+	case "snoozedUntilUnblocked":
+		return ec.fieldContext_TaskSummary_snoozedUntilUnblocked(ctx, field)
+	case "openBlockers":
+		return ec.fieldContext_TaskSummary_openBlockers(ctx, field)
 	}
 	return nil, fmt.Errorf("no field named %q was found under type TaskSummary", field.Name)
 }
@@ -4742,6 +4823,44 @@ func (ec *executionContext) field_Mutation_setRelation_args(ctx context.Context,
 	return args, nil
 }
 
+func (ec *executionContext) field_Mutation_snoozeTask_args(ctx context.Context, rawArgs map[string]any) (map[string]any, error) {
+	var err error
+	args := map[string]any{}
+	arg0, err := graphql.ProcessArgField(ctx, rawArgs, "id",
+		func(ctx context.Context, v any) (ID, error) {
+			return ec.unmarshalNID2githubᚗcomᚋsperanoᚋgordonᚋinternalᚋgraphᚐID(ctx, v)
+		})
+	if err != nil {
+		return nil, err
+	}
+	args["id"] = arg0
+	arg1, err := graphql.ProcessArgField(ctx, rawArgs, "days",
+		func(ctx context.Context, v any) (*int, error) {
+			return ec.unmarshalOInt2ᚖint(ctx, v)
+		})
+	if err != nil {
+		return nil, err
+	}
+	args["days"] = arg1
+	arg2, err := graphql.ProcessArgField(ctx, rawArgs, "until",
+		func(ctx context.Context, v any) (*time.Time, error) {
+			return ec.unmarshalOTime2ᚖtimeᚐTime(ctx, v)
+		})
+	if err != nil {
+		return nil, err
+	}
+	args["until"] = arg2
+	arg3, err := graphql.ProcessArgField(ctx, rawArgs, "untilUnblocked",
+		func(ctx context.Context, v any) (*bool, error) {
+			return ec.unmarshalOBoolean2ᚖbool(ctx, v)
+		})
+	if err != nil {
+		return nil, err
+	}
+	args["untilUnblocked"] = arg3
+	return args, nil
+}
+
 func (ec *executionContext) field_Mutation_startTask_args(ctx context.Context, rawArgs map[string]any) (map[string]any, error) {
 	var err error
 	args := map[string]any{}
@@ -4769,6 +4888,20 @@ func (ec *executionContext) field_Mutation_startTask_args(ctx context.Context, r
 		return nil, err
 	}
 	args["agent"] = arg2
+	return args, nil
+}
+
+func (ec *executionContext) field_Mutation_unsnoozeTask_args(ctx context.Context, rawArgs map[string]any) (map[string]any, error) {
+	var err error
+	args := map[string]any{}
+	arg0, err := graphql.ProcessArgField(ctx, rawArgs, "id",
+		func(ctx context.Context, v any) (ID, error) {
+			return ec.unmarshalNID2githubᚗcomᚋsperanoᚋgordonᚋinternalᚋgraphᚐID(ctx, v)
+		})
+	if err != nil {
+		return nil, err
+	}
+	args["id"] = arg0
 	return args, nil
 }
 
@@ -9160,6 +9293,94 @@ func (ec *executionContext) fieldContext_Mutation_cancelBuild(ctx context.Contex
 	return fc, nil
 }
 
+func (ec *executionContext) _Mutation_snoozeTask(ctx context.Context, field graphql.CollectedField) (ret graphql.Marshaler) {
+	return graphql.ResolveField(
+		ctx,
+		ec.OperationContext,
+		field,
+		func(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
+			return ec.fieldContext_Mutation_snoozeTask(ctx, field)
+		},
+		func(ctx context.Context) (any, error) {
+			fc := graphql.GetFieldContext(ctx)
+			return ec.Resolvers.Mutation().SnoozeTask(ctx, fc.Args["id"].(ID), fc.Args["days"].(*int), fc.Args["until"].(*time.Time), fc.Args["untilUnblocked"].(*bool))
+		},
+		nil,
+		func(ctx context.Context, selections ast.SelectionSet, v *TaskSummary) graphql.Marshaler {
+			return ec.marshalNTaskSummary2ᚖgithubᚗcomᚋsperanoᚋgordonᚋinternalᚋgraphᚐTaskSummary(ctx, selections, v)
+		},
+		true,
+		true,
+	)
+}
+func (ec *executionContext) fieldContext_Mutation_snoozeTask(ctx context.Context, field graphql.CollectedField) (fc *graphql.FieldContext, err error) {
+	fc = &graphql.FieldContext{
+		Object:     "Mutation",
+		Field:      field,
+		IsMethod:   true,
+		IsResolver: true,
+		Child: func(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
+			return ec.childFields_TaskSummary(ctx, field)
+		},
+	}
+	defer func() {
+		if r := recover(); r != nil {
+			err = ec.Recover(ctx, r)
+			ec.Error(ctx, err)
+		}
+	}()
+	ctx = graphql.WithFieldContext(ctx, fc)
+	if fc.Args, err = ec.field_Mutation_snoozeTask_args(ctx, field.ArgumentMap(ec.Variables)); err != nil {
+		ec.Error(ctx, err)
+		return fc, err
+	}
+	return fc, nil
+}
+
+func (ec *executionContext) _Mutation_unsnoozeTask(ctx context.Context, field graphql.CollectedField) (ret graphql.Marshaler) {
+	return graphql.ResolveField(
+		ctx,
+		ec.OperationContext,
+		field,
+		func(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
+			return ec.fieldContext_Mutation_unsnoozeTask(ctx, field)
+		},
+		func(ctx context.Context) (any, error) {
+			fc := graphql.GetFieldContext(ctx)
+			return ec.Resolvers.Mutation().UnsnoozeTask(ctx, fc.Args["id"].(ID))
+		},
+		nil,
+		func(ctx context.Context, selections ast.SelectionSet, v *TaskSummary) graphql.Marshaler {
+			return ec.marshalNTaskSummary2ᚖgithubᚗcomᚋsperanoᚋgordonᚋinternalᚋgraphᚐTaskSummary(ctx, selections, v)
+		},
+		true,
+		true,
+	)
+}
+func (ec *executionContext) fieldContext_Mutation_unsnoozeTask(ctx context.Context, field graphql.CollectedField) (fc *graphql.FieldContext, err error) {
+	fc = &graphql.FieldContext{
+		Object:     "Mutation",
+		Field:      field,
+		IsMethod:   true,
+		IsResolver: true,
+		Child: func(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
+			return ec.childFields_TaskSummary(ctx, field)
+		},
+	}
+	defer func() {
+		if r := recover(); r != nil {
+			err = ec.Recover(ctx, r)
+			ec.Error(ctx, err)
+		}
+	}()
+	ctx = graphql.WithFieldContext(ctx, fc)
+	if fc.Args, err = ec.field_Mutation_unsnoozeTask_args(ctx, field.ArgumentMap(ec.Variables)); err != nil {
+		ec.Error(ctx, err)
+		return fc, err
+	}
+	return fc, nil
+}
+
 func (ec *executionContext) _NewProjectOptions_project(ctx context.Context, field graphql.CollectedField, obj *NewProjectOptions) (ret graphql.Marshaler) {
 	return graphql.ResolveField(
 		ctx,
@@ -12994,6 +13215,75 @@ func (ec *executionContext) fieldContext_Task_updatedAt(_ context.Context, field
 	return graphql.NewScalarFieldContext("Task", field, false, false, "Time")
 }
 
+func (ec *executionContext) _Task_snoozedUntil(ctx context.Context, field graphql.CollectedField, obj *Task) (ret graphql.Marshaler) {
+	return graphql.ResolveField(
+		ctx,
+		ec.OperationContext,
+		field,
+		func(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
+			return ec.fieldContext_Task_snoozedUntil(ctx, field)
+		},
+		func(ctx context.Context) (any, error) {
+			return obj.SnoozedUntil, nil
+		},
+		nil,
+		func(ctx context.Context, selections ast.SelectionSet, v *time.Time) graphql.Marshaler {
+			return ec.marshalOTime2ᚖtimeᚐTime(ctx, selections, v)
+		},
+		true,
+		false,
+	)
+}
+func (ec *executionContext) fieldContext_Task_snoozedUntil(_ context.Context, field graphql.CollectedField) (fc *graphql.FieldContext, err error) {
+	return graphql.NewScalarFieldContext("Task", field, false, false, "Time")
+}
+
+func (ec *executionContext) _Task_snoozedUntilUnblocked(ctx context.Context, field graphql.CollectedField, obj *Task) (ret graphql.Marshaler) {
+	return graphql.ResolveField(
+		ctx,
+		ec.OperationContext,
+		field,
+		func(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
+			return ec.fieldContext_Task_snoozedUntilUnblocked(ctx, field)
+		},
+		func(ctx context.Context) (any, error) {
+			return obj.SnoozedUntilUnblocked, nil
+		},
+		nil,
+		func(ctx context.Context, selections ast.SelectionSet, v bool) graphql.Marshaler {
+			return ec.marshalNBoolean2bool(ctx, selections, v)
+		},
+		true,
+		true,
+	)
+}
+func (ec *executionContext) fieldContext_Task_snoozedUntilUnblocked(_ context.Context, field graphql.CollectedField) (fc *graphql.FieldContext, err error) {
+	return graphql.NewScalarFieldContext("Task", field, false, false, "Boolean")
+}
+
+func (ec *executionContext) _Task_openBlockers(ctx context.Context, field graphql.CollectedField, obj *Task) (ret graphql.Marshaler) {
+	return graphql.ResolveField(
+		ctx,
+		ec.OperationContext,
+		field,
+		func(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
+			return ec.fieldContext_Task_openBlockers(ctx, field)
+		},
+		func(ctx context.Context) (any, error) {
+			return obj.OpenBlockers, nil
+		},
+		nil,
+		func(ctx context.Context, selections ast.SelectionSet, v int) graphql.Marshaler {
+			return ec.marshalNInt2int(ctx, selections, v)
+		},
+		true,
+		true,
+	)
+}
+func (ec *executionContext) fieldContext_Task_openBlockers(_ context.Context, field graphql.CollectedField) (fc *graphql.FieldContext, err error) {
+	return graphql.NewScalarFieldContext("Task", field, false, false, "Int")
+}
+
 func (ec *executionContext) _Task_messageModes(ctx context.Context, field graphql.CollectedField, obj *Task) (ret graphql.Marshaler) {
 	return graphql.ResolveField(
 		ctx,
@@ -14077,6 +14367,75 @@ func (ec *executionContext) _TaskSummary_updatedAt(ctx context.Context, field gr
 }
 func (ec *executionContext) fieldContext_TaskSummary_updatedAt(_ context.Context, field graphql.CollectedField) (fc *graphql.FieldContext, err error) {
 	return graphql.NewScalarFieldContext("TaskSummary", field, false, false, "Time")
+}
+
+func (ec *executionContext) _TaskSummary_snoozedUntil(ctx context.Context, field graphql.CollectedField, obj *TaskSummary) (ret graphql.Marshaler) {
+	return graphql.ResolveField(
+		ctx,
+		ec.OperationContext,
+		field,
+		func(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
+			return ec.fieldContext_TaskSummary_snoozedUntil(ctx, field)
+		},
+		func(ctx context.Context) (any, error) {
+			return obj.SnoozedUntil, nil
+		},
+		nil,
+		func(ctx context.Context, selections ast.SelectionSet, v *time.Time) graphql.Marshaler {
+			return ec.marshalOTime2ᚖtimeᚐTime(ctx, selections, v)
+		},
+		true,
+		false,
+	)
+}
+func (ec *executionContext) fieldContext_TaskSummary_snoozedUntil(_ context.Context, field graphql.CollectedField) (fc *graphql.FieldContext, err error) {
+	return graphql.NewScalarFieldContext("TaskSummary", field, false, false, "Time")
+}
+
+func (ec *executionContext) _TaskSummary_snoozedUntilUnblocked(ctx context.Context, field graphql.CollectedField, obj *TaskSummary) (ret graphql.Marshaler) {
+	return graphql.ResolveField(
+		ctx,
+		ec.OperationContext,
+		field,
+		func(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
+			return ec.fieldContext_TaskSummary_snoozedUntilUnblocked(ctx, field)
+		},
+		func(ctx context.Context) (any, error) {
+			return obj.SnoozedUntilUnblocked, nil
+		},
+		nil,
+		func(ctx context.Context, selections ast.SelectionSet, v bool) graphql.Marshaler {
+			return ec.marshalNBoolean2bool(ctx, selections, v)
+		},
+		true,
+		true,
+	)
+}
+func (ec *executionContext) fieldContext_TaskSummary_snoozedUntilUnblocked(_ context.Context, field graphql.CollectedField) (fc *graphql.FieldContext, err error) {
+	return graphql.NewScalarFieldContext("TaskSummary", field, false, false, "Boolean")
+}
+
+func (ec *executionContext) _TaskSummary_openBlockers(ctx context.Context, field graphql.CollectedField, obj *TaskSummary) (ret graphql.Marshaler) {
+	return graphql.ResolveField(
+		ctx,
+		ec.OperationContext,
+		field,
+		func(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
+			return ec.fieldContext_TaskSummary_openBlockers(ctx, field)
+		},
+		func(ctx context.Context) (any, error) {
+			return obj.OpenBlockers, nil
+		},
+		nil,
+		func(ctx context.Context, selections ast.SelectionSet, v int) graphql.Marshaler {
+			return ec.marshalNInt2int(ctx, selections, v)
+		},
+		true,
+		true,
+	)
+}
+func (ec *executionContext) fieldContext_TaskSummary_openBlockers(_ context.Context, field graphql.CollectedField) (fc *graphql.FieldContext, err error) {
+	return graphql.NewScalarFieldContext("TaskSummary", field, false, false, "Int")
 }
 
 func (ec *executionContext) _Tokens_input(ctx context.Context, field graphql.CollectedField, obj *Tokens) (ret graphql.Marshaler) {
@@ -17490,6 +17849,20 @@ func (ec *executionContext) _Mutation(ctx context.Context, sel ast.SelectionSet)
 			if out.Values[i] == graphql.Null {
 				out.Invalids++
 			}
+		case "snoozeTask":
+			out.Values[i] = ec.OperationContext.RootResolverMiddleware(innerCtx, func(ctx context.Context) (res graphql.Marshaler) {
+				return ec._Mutation_snoozeTask(ctx, field)
+			})
+			if out.Values[i] == graphql.Null {
+				out.Invalids++
+			}
+		case "unsnoozeTask":
+			out.Values[i] = ec.OperationContext.RootResolverMiddleware(innerCtx, func(ctx context.Context) (res graphql.Marshaler) {
+				return ec._Mutation_unsnoozeTask(ctx, field)
+			})
+			if out.Values[i] == graphql.Null {
+				out.Invalids++
+			}
 		default:
 			panic("unknown field " + strconv.Quote(field.Name))
 		}
@@ -18890,6 +19263,21 @@ func (ec *executionContext) _Task(ctx context.Context, sel ast.SelectionSet, obj
 			if out.Values[i] == graphql.Null {
 				atomic.AddUint32(&out.Invalids, 1)
 			}
+		case "snoozedUntil":
+			out.Values[i] = ec._Task_snoozedUntil(ctx, field, obj)
+			if out.Values[i] == graphql.RequiredNull {
+				atomic.AddUint32(&out.Invalids, 1)
+			}
+		case "snoozedUntilUnblocked":
+			out.Values[i] = ec._Task_snoozedUntilUnblocked(ctx, field, obj)
+			if out.Values[i] == graphql.Null {
+				atomic.AddUint32(&out.Invalids, 1)
+			}
+		case "openBlockers":
+			out.Values[i] = ec._Task_openBlockers(ctx, field, obj)
+			if out.Values[i] == graphql.Null {
+				atomic.AddUint32(&out.Invalids, 1)
+			}
 		case "messageModes":
 			out.Values[i] = ec._Task_messageModes(ctx, field, obj)
 			if out.Values[i] == graphql.Null {
@@ -19209,6 +19597,21 @@ func (ec *executionContext) _TaskSummary(ctx context.Context, sel ast.SelectionS
 			}
 		case "updatedAt":
 			out.Values[i] = ec._TaskSummary_updatedAt(ctx, field, obj)
+			if out.Values[i] == graphql.Null {
+				out.Invalids++
+			}
+		case "snoozedUntil":
+			out.Values[i] = ec._TaskSummary_snoozedUntil(ctx, field, obj)
+			if out.Values[i] == graphql.RequiredNull {
+				out.Invalids++
+			}
+		case "snoozedUntilUnblocked":
+			out.Values[i] = ec._TaskSummary_snoozedUntilUnblocked(ctx, field, obj)
+			if out.Values[i] == graphql.Null {
+				out.Invalids++
+			}
+		case "openBlockers":
+			out.Values[i] = ec._TaskSummary_openBlockers(ctx, field, obj)
 			if out.Values[i] == graphql.Null {
 				out.Invalids++
 			}

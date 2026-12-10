@@ -26,6 +26,11 @@ type TaskView struct {
 	// (TaskView only; nil while the row has none).
 	Description       *string
 	DescriptionFormat DescriptionFormat
+	// Snooze is the owner's snooze on the task.
+	Snooze Snooze
+	// OpenBlockers counts the tasks blocking it that are neither done nor
+	// won't do.
+	OpenBlockers int
 }
 
 // RelatedView is a task related to another, and how (RelatedKind).
@@ -56,6 +61,11 @@ type TaskQuery struct {
 	// HideArchived leaves out the tasks of the archived projects
 	// (project_marks).
 	HideArchived bool
+	// Actionable leaves out the tasks the owner cannot act on yet (the
+	// inbox's): snoozed ones (a timed snooze not over yet, or one until
+	// the blockers settle) and the ones waiting on the owner while a task
+	// blocking them is open.
+	Actionable bool
 }
 
 // BlockedByEdge is a blocked-by relation by Gordon ids: Task is blocked
@@ -75,7 +85,18 @@ type ParentView struct {
 // order.
 const taskViewColumns = `t.id, coalesce(t.vikunja_id, 0), t.project, t.title, t.status, t.mode, coalesce(t.agent, ''),
 	coalesce(t.effort, ''), t.flag_local, t.flag_manual_steps, t.flag_fix_suggestions, t.created_at, t.updated_at,
-	t.archived_at IS NOT NULL`
+	t.archived_at IS NOT NULL,
+	CASE WHEN t.snoozed_until > now() THEN t.snoozed_until END, t.snoozed_for_blockers, ` + openBlockers + ``
+
+// openBlockers is SQL counting the open tasks blocking task t: neither
+// done nor won't do.
+const openBlockers = `(SELECT count(*) FROM task_relations ob_r JOIN tasks ob_t ON ob_t.id = ob_r.other_id
+	WHERE ob_r.task_id = t.id AND ob_r.kind = 'blocked_by' AND ob_t.status NOT IN ('done', 'wont_do'))`
+
+// notActionable is SQL true for a task t the owner cannot act on yet
+// (TaskQuery.Actionable).
+const notActionable = `(coalesce(t.snoozed_until > now(), false) OR t.snoozed_for_blockers
+	OR (t.status = 'waiting_on_you' AND ` + openBlockers + ` > 0))`
 
 // scanTaskView scans taskViewColumns after the leading destinations.
 func scanTaskView(row pgx.Row, leading ...any) (TaskView, error) {
@@ -83,7 +104,7 @@ func scanTaskView(row pgx.Row, leading ...any) (TaskView, error) {
 	var status, mode string
 	dest := append(leading, &v.ID, &v.Row.VikunjaID, &v.Row.Project, &v.Row.Title, &status, &mode,
 		&v.Row.Agent, &v.Row.Effort, &v.Row.Local, &v.Row.ManualSteps, &v.Row.FixSuggestions, &v.CreatedAt,
-		&v.UpdatedAt, &v.Archived)
+		&v.UpdatedAt, &v.Archived, &v.Snooze.Until, &v.Snooze.ForBlockers, &v.OpenBlockers)
 	err := row.Scan(dest...)
 	v.Row.Status, v.Row.Mode = TaskStatus(status), TaskMode(mode)
 	return v, err
@@ -116,8 +137,9 @@ func (s *Store) Tasks(ctx context.Context, q TaskQuery) ([]TaskView, map[TaskSta
 				row_number() OVER (PARTITION BY t.status ORDER BY t.updated_at DESC, t.id DESC) AS rank
 			FROM tasks t WHERE t.status = ANY($1) AND ($2 = '' OR t.project = $2)
 				AND NOT ($4 AND EXISTS (SELECT 1 FROM project_marks m WHERE m.project = t.project AND m.archived))
+				AND NOT ($5 AND `+notActionable+`)
 		) t WHERE t.rank <= $3
-		ORDER BY t.status, t.updated_at DESC, t.id DESC`, statuses, q.Project, q.Limit, q.HideArchived)
+		ORDER BY t.status, t.updated_at DESC, t.id DESC`, statuses, q.Project, q.Limit, q.HideArchived, q.Actionable)
 	if err != nil {
 		return nil, nil, err
 	}

@@ -60,6 +60,8 @@ type Store interface {
 	TokenStore
 	// ProjectMarkStore is the project marks' (favorite, archived).
 	ProjectMarkStore
+	// SnoozeTask sets a task's snooze (store.Store.SnoozeTask).
+	SnoozeTask(ctx context.Context, id int64, s store.Snooze) (store.Snooze, error)
 	// AgentSubtasksOf are the subtasks the agent of task (its Vikunja id)
 	// created, and its pending wake.
 	AgentSubtasksOf(ctx context.Context, task int64) (route.AgentSubtasks, error)

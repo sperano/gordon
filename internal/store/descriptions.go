@@ -22,7 +22,7 @@ const (
 
 // DescriptionEditDetail is the detail of the transcript entry an edit
 // in Gordon records (a command entry, its body the new Markdown):
-// migration v2 0025's trigger writes it.
+// migration v2 0026's trigger writes it.
 const DescriptionEditDetail = "edit-description"
 
 // ErrTaskArchived refuses an edit of a task the Vikunja import archived:
@@ -85,7 +85,7 @@ func (s *Store) TaskBriefByVikunjaID(ctx context.Context, vikunjaID int64) (Task
 // EditTaskDescription sets the description of Gordon task id to text,
 // Markdown that by wrote in Gordon, unless it already is exactly
 // that: the task sync and the import never overwrite it, and the task's
-// transcript records the edit (migration v2 0025's trigger). It reports
+// transcript records the edit (migration v2 0026's trigger). It reports
 // whether the description changed; ErrNoTask when there is no such task,
 // ErrTaskArchived for an archived one.
 func (s *Store) EditTaskDescription(ctx context.Context, id int64, text, by string) (bool, error) {
