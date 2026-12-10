@@ -36,6 +36,10 @@ CREATE FUNCTION task_snooze_unblock(blocked bigint[]) RETURNS void LANGUAGE sql
         WHERE r.task_id = t.id AND r.kind = 'blocked_by' AND b.status NOT IN ('done', 'wont_do'))
 $$;
 
+-- Only the triggers below call it (as its owner): no role may clear a
+-- snooze through it.
+REVOKE ALL ON FUNCTION task_snooze_unblock(bigint[]) FROM PUBLIC;
+
 CREATE FUNCTION task_snooze_blocker_settled() RETURNS trigger LANGUAGE plpgsql
     SECURITY DEFINER SET search_path FROM CURRENT AS $$
 BEGIN
@@ -48,9 +52,13 @@ CREATE TRIGGER task_snooze_blocker_settled AFTER UPDATE OF status ON tasks
     FOR EACH ROW WHEN (NEW.status IN ('done', 'wont_do') AND OLD.status NOT IN ('done', 'wont_do'))
     EXECUTE FUNCTION task_snooze_blocker_settled();
 
+-- It locks the blocked task first: a snooze being written
+-- (store.SnoozeTask, which locks it too) commits before the check reads
+-- the flag, or reads the relation already gone and is refused.
 CREATE FUNCTION task_snooze_blocker_removed() RETURNS trigger LANGUAGE plpgsql
     SECURITY DEFINER SET search_path FROM CURRENT AS $$
 BEGIN
+    PERFORM 1 FROM tasks WHERE id = OLD.task_id FOR NO KEY UPDATE;
     PERFORM task_snooze_unblock(ARRAY[OLD.task_id]);
     RETURN NULL;
 END $$;

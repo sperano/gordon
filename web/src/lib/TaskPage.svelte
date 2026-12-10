@@ -35,7 +35,7 @@
 	} from './commands';
 	import { APP_TITLE, CLOCK_MS } from './inbox';
 	import type { NewTaskApi, RelationTask } from './newtask';
-	import type { SnoozeApi } from './snooze';
+	import type { SnoozeApi, SnoozeState } from './snooze';
 	import type { ShownChange } from './RelationChanges.svelte';
 	import {
 		changeLabel,
@@ -124,6 +124,8 @@
 	const loadingRuns = new Set<string>();
 	let sideReading = false;
 	let sideAgain = false;
+	/** The snooze writes so far: a side read started before the latest one holds the snooze it replaced. */
+	let snoozeWrites = 0;
 
 	const items = $derived(
 		page ? placeRuns(page.entries, [...page.runs.values()].map((v) => v.header)) : []
@@ -286,6 +288,12 @@
 		);
 	}
 
+	/** Shows the snooze a write answered. */
+	function snoozed(state: SnoozeState) {
+		snoozeWrites++;
+		page?.setTask({ ...page.task, ...state });
+	}
+
 	/** Reads what surrounds the thread again; a read asked for during one runs once after it. */
 	async function refreshSide(s: ThreadState) {
 		if (sideReading) {
@@ -296,10 +304,15 @@
 		try {
 			do {
 				sideAgain = false;
+				const writes = snoozeWrites;
 				const side = await loadSide(id);
 				if (side === null) {
 					missing = true;
 					return;
+				}
+				if (writes !== snoozeWrites) {
+					sideAgain = true;
+					continue;
 				}
 				s.setSide(side);
 			} while (sideAgain);
@@ -381,7 +394,7 @@
 				relations={page.side.relations}
 				pullRequests={page.side.pullRequests}
 				{snooze}
-				onsnooze={(state) => page?.setTask({ ...page.task, ...state })}
+				onsnooze={snoozed}
 				edits={relations && search
 					? {
 							changes: relationChanges.filter((c) => c.state !== 'shown'),

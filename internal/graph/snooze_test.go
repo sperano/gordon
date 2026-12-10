@@ -35,6 +35,18 @@ func TestSnoozeTaskForDaysEndsThatManyDaysFromNow(t *testing.T) {
 		`{"snoozeTask":{"id":"2","snoozedUntil":"2026-12-15T12:00:00Z","snoozedUntilUnblocked":false,"openBlockers":0}}`)
 }
 
+func TestSnoozeTaskDaysBounds(t *testing.T) {
+	for _, c := range []struct {
+		days, want string
+	}{
+		{"1", "2026-12-11T12:00:00Z"},
+		{"365", "2027-12-10T12:00:00Z"},
+	} {
+		wantData(t, runResolver(t, snoozeResolver(snoozeStore()), `mutation { snoozeTask(id: "2", days: `+c.days+`) { snoozedUntil } }`),
+			`{"snoozeTask":{"snoozedUntil":"`+c.want+`"}}`)
+	}
+}
+
 func TestSnoozeTaskUntilADate(t *testing.T) {
 	s := snoozeStore()
 	wantData(t, runResolver(t, snoozeResolver(s),

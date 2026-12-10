@@ -55,7 +55,7 @@ describe('SnoozeControl', () => {
 		setup({ openBlockers: 1, snoozedUntilUnblocked: true });
 		expect(screen.queryByRole('button', { name: 'Snooze until unblocked' })).toBeNull();
 		document.body.innerHTML = '';
-		const { calls } = setup({ openBlockers: 2 });
+		const { calls } = setup({ openBlockers: 1 });
 		await fireEvent.click(screen.getByRole('button', { name: 'Snooze until unblocked' }));
 		expect(calls).toEqual([['snooze', '1', { untilUnblocked: true }]]);
 	});

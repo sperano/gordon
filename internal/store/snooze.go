@@ -29,17 +29,31 @@ var ErrNoOpenBlocker = errors.New("no open task blocks this task: nothing would 
 // inbox never lists.
 var ErrTaskClosed = errors.New("the task is closed: it has nothing to snooze")
 
+// snoozeLockTask locks task $1 against a concurrent removal of its
+// blocked-by relations, whose trigger (task_snooze_blocker_removed) locks
+// it too before reading the snooze.
+const snoozeLockTask = `SELECT 1 FROM tasks WHERE id = $1 FOR UPDATE`
+
+// snoozeLockBlockers locks task $1's blockers against a concurrent status
+// change: one already written waits here for its commit, one not yet
+// written waits for this snooze's, so its trigger
+// (task_snooze_blocker_settled) sees the flag.
+const snoozeLockBlockers = `SELECT 1 FROM task_relations r JOIN tasks b ON b.id = r.other_id
+	WHERE r.task_id = $1 AND r.kind = 'blocked_by' ORDER BY b.id FOR SHARE OF b`
+
 // snoozeUpdate sets task $1's snooze to $2 and $3 when it is open (or
-// the snooze is ended), its
-// timed end is after the database's now and, until the blockers settle,
-// an open task blocks it; it answers the task's snooze, whether the
-// task is open, the end is in the future, and an open blocker exists,
-// so a refusal says why. The checks and the write are one statement, so
-// a blocker settling between them cannot leave a snooze nothing ends.
+// the snooze is ended), its timed end is after the database's now and,
+// until the blockers settle, an open task blocks it; it answers the
+// task's snooze, whether the task is open, the end is in the future, and
+// an open blocker exists, so a refusal says why. It runs after
+// snoozeLockTask and snoozeLockBlockers, in their transaction, so its
+// snapshot holds every blocker change committed before the locks and none
+// can commit before it does: a blocker settling cannot leave a snooze
+// nothing ends.
 const snoozeUpdate = `WITH cur AS (
 		SELECT t.id, t.status NOT IN ('done', 'wont_do') AS open, ($2::timestamptz IS NULL OR $2 > now()) AS future,
 			` + openBlockers + ` > 0 AS blocked
-		FROM tasks t WHERE t.id = $1 FOR UPDATE
+		FROM tasks t WHERE t.id = $1
 	), upd AS (
 		UPDATE tasks t SET snoozed_until = $2, snoozed_for_blockers = $3
 		FROM cur WHERE t.id = cur.id AND (cur.open OR ($2::timestamptz IS NULL AND NOT $3)) AND cur.future AND (cur.blocked OR NOT $3)
@@ -47,6 +61,19 @@ const snoozeUpdate = `WITH cur AS (
 	)
 	SELECT cur.open, cur.future, cur.blocked, upd.snoozed_until, coalesce(upd.snoozed_for_blockers, false)
 	FROM cur LEFT JOIN upd ON true`
+
+// writeSnooze locks task id and its blockers, then writes sn, in tx.
+func writeSnooze(ctx context.Context, tx pgx.Tx, id int64, sn Snooze) (open, future, blocked bool, out Snooze, err error) {
+	if _, err = tx.Exec(ctx, snoozeLockTask, id); err != nil {
+		return
+	}
+	if _, err = tx.Exec(ctx, snoozeLockBlockers, id); err != nil {
+		return
+	}
+	err = tx.QueryRow(ctx, snoozeUpdate, id, sn.Until, sn.ForBlockers).
+		Scan(&open, &future, &blocked, &out.Until, &out.ForBlockers)
+	return
+}
 
 // SnoozeTask sets Gordon task id's snooze to s, replacing the one it has
 // (the zero Snooze ends it), and answers it: ErrNoTask for no such
@@ -58,8 +85,11 @@ const snoozeUpdate = `WITH cur AS (
 func (s *Store) SnoozeTask(ctx context.Context, id int64, sn Snooze) (Snooze, error) {
 	var open, future, blocked bool
 	var out Snooze
-	err := s.pool.QueryRow(ctx, snoozeUpdate, id, sn.Until, sn.ForBlockers).
-		Scan(&open, &future, &blocked, &out.Until, &out.ForBlockers)
+	err := pgx.BeginFunc(ctx, s.pool, func(tx pgx.Tx) error {
+		var err error
+		open, future, blocked, out, err = writeSnooze(ctx, tx, id, sn)
+		return err
+	})
 	switch {
 	case errors.Is(err, pgx.ErrNoRows):
 		return Snooze{}, ErrNoTask
