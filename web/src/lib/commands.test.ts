@@ -254,13 +254,13 @@ describe('doHint', () => {
 		}
 	});
 
-	it('does not point an archived task not started to the Start command it lacks', () => {
-		for (const status of ['BACKLOG', 'QUEUED'] as TaskStatus[]) {
-			expect(doHint(status, 'DO', [], true)).toBe(DO_HINTS.answerArchived);
-			expect(doHint(status, 'DO', [{ number: 4 }], true)).toBe(DO_HINTS.maybe);
+	it('says Gordon refuses a do on an archived task, whatever its status, mode or pull requests', () => {
+		for (const status of ['BACKLOG', 'QUEUED', 'RUNNING', 'REVIEW', 'WAITING_ON_YOU'] as TaskStatus[]) {
+			expect(doHint(status, 'DO', [], true)).toBe(DO_HINTS.archived);
+			expect(doHint(status, 'DO', [{ number: 4 }], true)).toBe(DO_HINTS.archived);
+			expect(doHint(status, 'DISCUSS', [], true)).toBe(DO_HINTS.archived);
 		}
-		expect(doHint('RUNNING', 'DO', [], true)).toBe(DO_HINTS.work);
-		expect(DO_HINTS.answerArchived).not.toContain('Commands');
+		expect(doHint('DONE', 'DO', [], true)).toBe(DO_HINTS.closed);
 	});
 
 	it('says a discuss task answers read-only, and a closed task refuses', () => {

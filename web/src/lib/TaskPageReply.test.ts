@@ -1,8 +1,8 @@
 // The thread page's reply box and command row, end to end: what is sent,
 // and what the page shows as the stream brings the transcript's answer.
-import { act, fireEvent, render, screen, within } from '@testing-library/svelte';
+import { act, cleanup, fireEvent, render, screen, within } from '@testing-library/svelte';
 import { describe, expect, it, vi } from 'vitest';
-import { commandKey, type CommandsApi, type Receipt } from './commands';
+import { commandKey, DO_HINTS, type CommandsApi, type Receipt } from './commands';
 import TaskPage from './TaskPage.svelte';
 import { FakeSource } from './taskstream.fake';
 import type { Thread } from './thread';
@@ -257,6 +257,18 @@ describe('TaskPage command row', () => {
 		setup(thread({ task: { ...thread().task, status: 'BACKLOG', archived: true } }));
 		await settle();
 		expect(screen.queryByRole('button', { name: 'Start' })).toBeNull();
+	});
+
+	it('says a do is refused on an archived task not started, and only answered on the same task live', async () => {
+		const doTitle = () => screen.getByRole('radio', { name: 'do' }).parentElement?.getAttribute('title');
+		const backlog = { ...thread().task, status: 'BACKLOG' as const };
+		setup(thread({ task: { ...backlog, archived: true }, pullRequests: [] }));
+		await settle();
+		expect(doTitle()).toBe(DO_HINTS.archived);
+		cleanup();
+		setup(thread({ task: { ...backlog, archived: false }, pullRequests: [] }));
+		await settle();
+		expect(doTitle()).toBe(DO_HINTS.answer);
 	});
 
 	it('says when Gordon did not store a command, and retries it under its key', async () => {
