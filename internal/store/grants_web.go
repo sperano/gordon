@@ -19,6 +19,11 @@ var webTables = []string{"tasks", "task_relations", "task_pull_requests", "trans
 // them).
 var webOwnTables = []string{"api_tokens", "project_marks"}
 
+// webDescriptionColumns are the task columns the description editor
+// writes (store.EditTaskDescription); the transcript entry of the edit is
+// the trigger's, which runs as its owner.
+const webDescriptionColumns = "description, description_format, description_edited_at, description_edited_by, updated_at"
+
 // API token rights of the web role (store.MintAPIToken and the others):
 // it inserts a token's owner, name, digest and expiry (never its id or
 // creation time), reads every column (no column holds a token: only its
@@ -121,6 +126,7 @@ func webGrants(name, revoke, usage string) []string {
 		// The settings page's edit: the columns the /v2/ settings route
 		// writes, through the same code (settings.Apply).
 		"GRANT UPDATE (" + receiverSettingsColumns + ") ON project_settings TO " + role,
+		"GRANT UPDATE (" + webDescriptionColumns + ") ON tasks TO " + role,
 		"GRANT INSERT (" + workerInboxInsert + ") ON inbox TO " + role,
 		"GRANT SELECT (" + webInboxColumns + ") ON inbox TO " + role,
 		"GRANT SELECT, INSERT (" + webTokenInsert + "), UPDATE (" + webTokenUpdate + ") ON api_tokens TO " + role,

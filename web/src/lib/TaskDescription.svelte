@@ -1,0 +1,142 @@
+<script lang="ts">
+	// The task's description under its header, in its format: Vikunja's
+	// HTML (made safe) or the Markdown of an edit in Gordon. With an editor
+	// (onsave), Edit opens it as Markdown (an HTML one converted) and Save
+	// writes it at once, Gordon's from then on: the task sync and the
+	// import no longer overwrite it.
+	import Markdown from '../run/conversation/Markdown.svelte';
+	import { parseMarkdown } from '../run/lib/markdown';
+	import { byteLength } from './commands';
+	import { editableText, MAX_DESCRIPTION_BYTES, type DescriptionFormat } from './description';
+	import HtmlNodes from './HtmlNodes.svelte';
+	import { sanitize } from './html';
+
+	interface Props {
+		description: string | null;
+		format: DescriptionFormat;
+		/** Writes the edited Markdown; without it the description is only read (an archived task, no API). */
+		onsave?: (text: string) => Promise<void>;
+	}
+
+	let { description, format, onsave }: Props = $props();
+
+	let editing = $state(false);
+	let saving = $state(false);
+	let text = $state('');
+	let problem = $state<string | undefined>();
+	const shown = $derived(description !== null && description.trim() !== '');
+
+	function open() {
+		text = editableText(description, format);
+		problem = undefined;
+		editing = true;
+	}
+
+	async function save() {
+		if (!onsave || saving) {
+			return;
+		}
+		if (byteLength(text) > MAX_DESCRIPTION_BYTES) {
+			problem = `The description is over ${MAX_DESCRIPTION_BYTES / 1024} KiB.`;
+			return;
+		}
+		saving = true;
+		problem = undefined;
+		try {
+			await onsave(text);
+			editing = false;
+		} catch (e) {
+			problem = `Not saved: ${e instanceof Error ? e.message : String(e)}`;
+		} finally {
+			saving = false;
+		}
+	}
+
+	function keydown(e: KeyboardEvent) {
+		if (e.key === 'Enter' && (e.ctrlKey || e.metaKey)) {
+			e.preventDefault();
+			void save();
+		} else if (e.key === 'Escape') {
+			editing = false;
+		}
+	}
+</script>
+
+{#if editing}
+	<form
+		class="description"
+		aria-label="Edit the description"
+		onsubmit={(e) => {
+			e.preventDefault();
+			void save();
+		}}
+	>
+		<textarea aria-label="Description (Markdown)" rows="8" bind:value={text} onkeydown={keydown} disabled={saving}
+		></textarea>
+		<div class="foot">
+			<span class="hint">Markdown. Saved in Gordon: Vikunja's copy is left as it is.</span>
+			<button type="button" onclick={() => (editing = false)} disabled={saving}>Cancel</button>
+			<button type="submit" class="primary" disabled={saving} aria-keyshortcuts="Control+Enter Meta+Enter">
+				{saving ? 'Saving…' : 'Save'}
+			</button>
+		</div>
+		{#if problem}
+			<p class="problem" role="alert">{problem}</p>
+		{/if}
+	</form>
+{:else if shown || onsave}
+	<section class="description" aria-label="Description">
+		{#if shown && description !== null}
+			<div class="body">
+				{#if format === 'MARKDOWN'}
+					<Markdown blocks={parseMarkdown(description)} />
+				{:else}
+					<HtmlNodes nodes={sanitize(description)} />
+				{/if}
+			</div>
+		{/if}
+		{#if onsave}
+			<button type="button" class="edit" onclick={open}>{shown ? 'Edit description' : 'Add a description'}</button>
+		{/if}
+	</section>
+{/if}
+
+<style>
+	.description {
+		display: flex;
+		flex-direction: column;
+		gap: var(--space-2);
+		padding-top: var(--space-3);
+		border-top: 1px solid var(--color-border);
+	}
+	.body {
+		overflow-wrap: anywhere;
+	}
+	.body :global(p) {
+		margin: 0 0 var(--space-2);
+	}
+	.body :global(p:last-child) {
+		margin-bottom: 0;
+	}
+	.edit {
+		align-self: flex-start;
+	}
+	textarea {
+		width: 100%;
+		box-sizing: border-box;
+		resize: vertical;
+	}
+	.foot {
+		display: flex;
+		align-items: center;
+		gap: var(--space-2);
+	}
+	.hint {
+		flex: 1;
+		color: var(--color-muted);
+	}
+	.problem {
+		margin: 0;
+		color: var(--color-danger);
+	}
+</style>

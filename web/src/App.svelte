@@ -19,6 +19,7 @@
 	import { cancelBuild, loadBuildsStatus as readBuildsStatus, type BuildsStatus } from './lib/builds';
 	import { openBuildsStream, type OpenBuildsStream } from './lib/buildsstream';
 	import { commandsApi } from './lib/commands';
+	import { descriptionsApi } from './lib/description';
 	import { loadCost } from './lib/cost';
 	import { isShortcut } from './lib/dialog';
 	import { loadInbox, type Inbox } from './lib/inbox';
@@ -122,6 +123,7 @@
 	const INBOX_HREF = '/';
 	const tasks = $derived(newTaskApi(fetchFn));
 	const commands = $derived(commandsApi(fetchFn));
+	const descriptions = $derived(descriptionsApi(fetchFn));
 	const settings = $derived(settingsApi(fetchFn));
 	const tokens = $derived(tokensApi(fetchFn));
 	const projects = $derived(newProjectApi(fetchFn));
@@ -201,6 +203,7 @@
 					{commands}
 					{relations}
 					{tasks}
+					{descriptions}
 					{newKey}
 					{now}
 				/>

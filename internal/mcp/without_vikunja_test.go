@@ -22,18 +22,20 @@ func withGordonOnly(f *fixture) {
 	f.store.rows[-gordonOnlyID] = gordonRow{gordonOnlyID, gordonOnlyRow}
 	f.store.relations[7] = append(f.store.relations[7],
 		store.RelatedTask{Kind: store.RelatedRelated, ID: gordonOnlyID, Row: gordonOnlyRow})
+	f.store.descriptions[gordonOnlyID] = store.TaskDescription{Text: "Only *here*", Format: store.FormatMarkdown, Set: true}
 	f.vikunja.err = &upstream.Error{Class: upstream.Unauthorized}
 }
 
 // TestGetTaskWithoutVikunja: a related task without a Vikunja task reads
-// without vikunja_id and with no description, and Vikunja is not asked.
+// without vikunja_id and with its row's description, and Vikunja is not
+// asked.
 func TestGetTaskWithoutVikunja(t *testing.T) {
 	f := newFixture(t)
 	withGordonOnly(f)
 	r := f.call(ToolGetTask, `{"task_id":13}`)
 	want := `{"id":13,"project":"gordon","title":"Gordon only","status":"backlog","mode":"do",` +
 		`"agent":"","effort":"","local":false,"manual_steps":false,"fix_suggestions":false,"own":false,` +
-		`"description":""}`
+		`"description":"Only *here*","description_format":"markdown"}`
 	if r.IsError || string(r.StructuredContent) != want {
 		t.Fatalf("%s\nwant %s", r.StructuredContent, want)
 	}

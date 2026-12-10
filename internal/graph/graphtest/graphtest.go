@@ -67,6 +67,8 @@ type Store struct {
 	// Markers records who set each mark, in order.
 	Marks   map[string]store.ProjectMark
 	Markers []string
+	// Editors are who made each description change, in order.
+	Editors []string
 	// Reads counts the calls of each method.
 	Reads map[string]int
 }

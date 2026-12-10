@@ -1,5 +1,6 @@
 import { act, fireEvent, render, screen, within } from '@testing-library/svelte';
 import { afterEach, describe, expect, it, vi } from 'vitest';
+import type { DescriptionsApi } from './description';
 import TaskPage from './TaskPage.svelte';
 import { CLOSED } from './taskstream';
 import { FakeSource } from './taskstream.fake';
@@ -18,6 +19,7 @@ function sideOf(t: Thread): ThreadSide {
 
 interface Setup {
 	thread?: Thread | null | Error;
+	descriptions?: DescriptionsApi;
 	side?: ThreadSide | null;
 	pages?: RunEventPage[];
 	now?: () => number;
@@ -27,7 +29,7 @@ interface Setup {
 /** How often the clock is read in the test of the ages. */
 const CLOCK_TEST_MS = 1000;
 
-function setup({ thread: t = thread(), side, pages = [], now, clockMs }: Setup = {}) {
+function setup({ thread: t = thread(), side, pages = [], now, clockMs, descriptions }: Setup = {}) {
 	const sources: FakeSource[] = [];
 	const load = vi.fn(async () => {
 		if (t instanceof Error) {
@@ -48,6 +50,7 @@ function setup({ thread: t = thread(), side, pages = [], now, clockMs }: Setup =
 			return s;
 		},
 		defer: (render: () => void) => render(),
+		...(descriptions ? { descriptions } : {}),
 		...(now ? { now } : {}),
 		...(clockMs ? { clockMs } : {})
 	});
@@ -90,6 +93,27 @@ describe('TaskPage', () => {
 		expect(within(files).getByRole('link', { name: 'shot.png' }).getAttribute('href')).toBe('/api/attachments/3');
 		expect(within(files).queryByRole('link', { name: 'big.zip' })).toBeNull();
 		expect(files.textContent).toContain('512 B · too large');
+	});
+
+	it('edits the description and shows what the API stored', async () => {
+		const edit = vi.fn(async () => ({ description: 'Now *Markdown*', descriptionFormat: 'MARKDOWN' as const }));
+		setup({ thread: thread({ description: '<p>From Vikunja</p>' }), descriptions: { edit } });
+		await settle();
+		await fireEvent.click(screen.getByRole('button', { name: 'Edit description' }));
+		const box = screen.getByRole('textbox', { name: 'Description (Markdown)' });
+		expect((box as HTMLTextAreaElement).value).toBe('From Vikunja');
+		await fireEvent.input(box, { target: { value: 'Now *Markdown*' } });
+		await fireEvent.click(screen.getByRole('button', { name: 'Save' }));
+		await settle();
+		expect(edit).toHaveBeenCalledWith('1', 'Now *Markdown*');
+		expect(screen.getByRole('region', { name: 'Description' }).querySelector('em')?.textContent).toBe('Markdown');
+	});
+
+	it('offers no edit of an archived task', async () => {
+		const t = thread({ description: '<p>old</p>' });
+		setup({ thread: { ...t, task: { ...t.task, archived: true } }, descriptions: { edit: vi.fn() } });
+		await settle();
+		expect(screen.queryByRole('button', { name: 'Edit description' })).toBeNull();
 	});
 
 	it('shows the header: the typed fields, the pull requests, the ball and the related tasks', async () => {

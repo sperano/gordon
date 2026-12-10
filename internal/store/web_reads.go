@@ -22,9 +22,10 @@ type TaskView struct {
 	UpdatedAt time.Time
 	// Archived is a task the Vikunja import archived: read-only.
 	Archived bool
-	// Description is the task's description as the Vikunja import read
-	// it (TaskView only; nil before an import).
-	Description *string
+	// Description is the task's description in DescriptionFormat
+	// (TaskView only; nil while the row has none).
+	Description       *string
+	DescriptionFormat DescriptionFormat
 }
 
 // RelatedView is a task related to another, and how (RelatedKind).
@@ -92,9 +93,10 @@ func scanTaskView(row pgx.Row, leading ...any) (TaskView, error) {
 // when there is none.
 func (s *Store) TaskView(ctx context.Context, id int64) (TaskView, error) {
 	var desc *string
-	v, err := scanTaskView(s.pool.QueryRow(ctx, `SELECT t.description, `+taskViewColumns+` FROM tasks t WHERE t.id = $1`, id),
-		&desc)
-	v.Description = desc
+	var format string
+	v, err := scanTaskView(s.pool.QueryRow(ctx, `SELECT t.description, t.description_format, `+taskViewColumns+`
+		FROM tasks t WHERE t.id = $1`, id), &desc, &format)
+	v.Description, v.DescriptionFormat = desc, DescriptionFormat(format)
 	if errors.Is(err, pgx.ErrNoRows) {
 		return TaskView{}, ErrNoTask
 	}

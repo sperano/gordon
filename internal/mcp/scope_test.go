@@ -6,7 +6,6 @@ import (
 	"testing"
 
 	"github.com/sperano/gordon/internal/store"
-	"github.com/sperano/gordon/internal/upstream"
 )
 
 func TestToolsRefuseTasksOutsideTheScope(t *testing.T) {
@@ -86,16 +85,12 @@ func TestFailedReadsAreUnavailable(t *testing.T) {
 		t.Errorf("relations: %q", msg)
 	}
 	f.store.relErr = nil
-	f.vikunja.err = &upstream.Error{Provider: upstream.ProviderVikunja, Class: upstream.Unavailable}
+	f.store.descErr = errors.New("db down")
 	if msg := f.callError(ToolGetTask, `{}`); msg != "task description unavailable, retry later" {
-		t.Errorf("vikunja: %q", msg)
-	}
-	f.vikunja.err = &upstream.Error{Provider: upstream.ProviderVikunja, Class: upstream.NotFound}
-	if msg := f.callError(ToolGetTask, `{}`); msg != "task description not found in Vikunja" {
-		t.Errorf("vikunja 404: %q", msg)
+		t.Errorf("description: %q", msg)
 	}
 	want := []string{"get_task/unavailable", "get_task/unavailable", "read_transcript/unavailable",
-		"list_relations/unavailable", "get_task/unavailable", "get_task/not_found"}
+		"list_relations/unavailable", "get_task/unavailable"}
 	if !reflect.DeepEqual(f.observed, want) {
 		t.Fatalf("observed %v", f.observed)
 	}

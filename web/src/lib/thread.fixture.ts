@@ -80,6 +80,7 @@ export function thread(over: Partial<Thread> = {}): Thread {
 		messageModes: ['ASK', 'DO', 'NOTE'],
 		agents: ['claude-opus', 'claude-sonnet', 'gpt-sol'],
 		description: null,
+		descriptionFormat: 'HTML',
 		attachments: [],
 		relations: { parents: [], subtasks: [], blockedBy: [], blocking: [], related: [] },
 		siblings: [],

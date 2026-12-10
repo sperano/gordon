@@ -3,6 +3,7 @@
 // whole transcript) and the stored events of a finished run, page by page.
 import { graphql, type Fetch } from './api';
 import type { MessageMode } from './commands';
+import type { DescriptionFormat } from './description';
 import type { TaskMode } from './inbox';
 import type { RunStreamData } from '../run/lib/stored';
 
@@ -17,6 +18,7 @@ const SIDE_FIELDS = `${SUMMARY}
     messageModes
     agents
     description
+    descriptionFormat
     attachments { id vikunjaId fileName contentType size createdAt author url missing }
     relations {
       parents { ...Related }
@@ -158,8 +160,10 @@ export interface Thread {
 	messageModes: MessageMode[];
 	/** The agents the task may be set to; none in a project Gordon does not route. */
 	agents: string[];
-	/** The task's description (Vikunja HTML) as imported; null before an import. */
+	/** The task's description in descriptionFormat; null while it has none. */
 	description: string | null;
+	/** Vikunja's HTML, or the Markdown of an edit in Gordon. */
+	descriptionFormat: DescriptionFormat;
 	attachments: Attachment[];
 	relations: Relations;
 	siblings: RelatedTask[];
@@ -184,8 +188,20 @@ export async function loadThread(fetchFn: Fetch, id: string): Promise<Thread | n
 	if (!answer.task) {
 		return null;
 	}
-	const { description, attachments, messageModes, agents, relations, siblings, pullRequests, runs, runStreams, transcript, ...task } =
-		answer.task;
+	const {
+		description,
+		descriptionFormat,
+		attachments,
+		messageModes,
+		agents,
+		relations,
+		siblings,
+		pullRequests,
+		runs,
+		runStreams,
+		transcript,
+		...task
+	} = answer.task;
 	const entries = [...transcript.entries];
 	let next = transcript.next;
 	while (next !== null && entries.length < MAX_ENTRIES) {
@@ -202,6 +218,7 @@ export async function loadThread(fetchFn: Fetch, id: string): Promise<Thread | n
 	return {
 		task,
 		description,
+		descriptionFormat,
 		attachments,
 		messageModes,
 		agents,
@@ -226,9 +243,21 @@ export async function loadSide(fetchFn: Fetch, id: string): Promise<ThreadSide |
 	if (!answer.task) {
 		return null;
 	}
-	const { description, attachments, messageModes, agents, relations, siblings, pullRequests, runs, runStreams, ...task } =
+	const { description, descriptionFormat, attachments, messageModes, agents, relations, siblings, pullRequests, runs, runStreams, ...task } =
 		answer.task;
-	return { task, description, attachments, messageModes, agents, relations, siblings, pullRequests, runs, runStreams };
+	return {
+		task,
+		description,
+		descriptionFormat,
+		attachments,
+		messageModes,
+		agents,
+		relations,
+		siblings,
+		pullRequests,
+		runs,
+		runStreams
+	};
 }
 
 export interface RunEventPage {

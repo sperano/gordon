@@ -51,6 +51,9 @@ type Store interface {
 	UpdateProjectSettingsIf(ctx context.Context, p store.ProjectSettings, unchanged time.Time) (store.ProjectSettings, error)
 	// AskActivity is what the transcripts hold of a project's ask lane.
 	AskActivity(ctx context.Context, project, session string) (store.AskActivity, error)
+	// EditTaskDescription is the description editor's write
+	// (store.Store.EditTaskDescription).
+	EditTaskDescription(ctx context.Context, id int64, text, by string) (bool, error)
 	// AcceptWebCommand is the other write: the web app's commands.
 	AcceptWebCommand(ctx context.Context, c event.Command, tokenID int64) (string, bool, error)
 	// TokenStore is the API tokens' (the token settings section).

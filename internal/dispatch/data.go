@@ -11,13 +11,15 @@ import (
 	"github.com/sperano/gordon/internal/route"
 	"github.com/sperano/gordon/internal/run"
 	"github.com/sperano/gordon/internal/session"
+	"github.com/sperano/gordon/internal/store"
 )
 
 // Input is everything one run's Task is built from: the run as routed
 // (identity and resolved profile), the delivery and the fresh state the
 // router decided on, the inbox row that recorded it, and the task's
 // comments ("" when not fetched or the fetch failed) and, for a Vikunja
-// family, the end of its transcript as transcript.Prompt renders it.
+// family, the end of its transcript as transcript.Prompt renders it and
+// its row's title and description (nil: the fresh task's stand in).
 type Input struct {
 	Run        route.Run
 	Event      event.Event
@@ -25,6 +27,7 @@ type Input struct {
 	InboxID    int64
 	Comments   string
 	Transcript string
+	Brief      *store.TaskBrief
 }
 
 // Data is the template data of a run, a map so that templates read the
@@ -35,9 +38,12 @@ type Input struct {
 //     without its vendor prefix, as in an implementation or discuss run's
 //     name), reviewer, profile, mode, model, effort, branch (the Task's
 //     spec.branch);
-//   - Vikunja families: task, comment, Title (the fresh task title), Body
+//   - Vikunja families: task, comment, Title (the task row's title), Body
 //     (the description for implement and discuss, the request comment
-//     for follow-ups), description, author, Context.comments, Branch,
+//     for follow-ups), description (the task row's), description_format
+//     ("HTML", Vikunja's, or "Markdown", edited in Gordon: the fresh
+//     Vikunja task's title and HTML description stand in while the row
+//     has no description or could not be read), author, Context.comments, Branch,
 //     transcript (the end of the task's transcript before this event,
 //     oldest first: transcript.Prompt), message ("" but for the
 //     follow-up of a Gordon-owned message, a do command: then the
@@ -155,18 +161,27 @@ func conflictData(d Data, in Input) {
 	d["base_ref"], d["base_sha"], d["head_sha"] = pr.BaseRef, pr.BaseSHA, pr.HeadSHA
 }
 
+// formatNames name a description's format in a prompt.
+var formatNames = map[store.DescriptionFormat]string{store.FormatHTML: "HTML", store.FormatMarkdown: "Markdown"}
+
 // vikunjaData are a Vikunja family's fields; owner is the author of a
 // Gordon-owned message, which only the owner sends.
 func vikunjaData(d Data, in Input, owner string) {
 	v, id := in.Event.Vikunja, in.Run.Identity
-	// The fresh task is authoritative, an emptied description included;
-	// the delivery's copy stands in only without one.
+	// The task's row is authoritative for its title and description
+	// (in.Brief); without one the fresh task is, an emptied description
+	// included, and the delivery's copy stands in only without that.
 	task := v.Task
 	if in.State.Task != nil {
 		task = *in.State.Task
 	}
+	title, description, format := task.Title, task.Description, store.FormatHTML
+	if b := in.Brief; b != nil {
+		title, description, format = b.Title, b.Description.Text, b.Description.Format
+	}
 	d["task"] = strconv.FormatInt(id.TaskID, 10)
-	d["Title"], d["description"], d["Body"] = task.Title, task.Description, task.Description
+	d["Title"], d["description"], d["Body"] = title, description, description
+	d["description_format"] = formatNames[format]
 	d["comment"], d["author"], d["message"] = "", "", ""
 	if v.Comment != nil {
 		d["comment"] = strconv.FormatInt(v.Comment.ID, 10)

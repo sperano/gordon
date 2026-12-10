@@ -5,7 +5,6 @@ import (
 	"errors"
 
 	"github.com/jackc/pgx/v5"
-	"github.com/sperano/gordon/internal/event"
 	"github.com/sperano/gordon/internal/store"
 	"github.com/sperano/gordon/internal/upstream"
 )
@@ -20,12 +19,13 @@ type Store interface {
 	TaskByID(ctx context.Context, id int64) (store.TaskRow, error)
 	TaskRelationsOf(ctx context.Context, id int64) ([]store.RelatedTask, error)
 	TaskTranscript(ctx context.Context, id, after int64, limit int) (int64, []store.TranscriptRecord, error)
+	// TaskDescription is the description of a Gordon task id.
+	TaskDescription(ctx context.Context, id int64) (store.TaskDescription, error)
 }
 
 // Vikunja is what the tools read from Vikunja: what Gordon's rows do not
-// hold yet (descriptions, attachments).
+// hold yet (attachments).
 type Vikunja interface {
-	Task(ctx context.Context, id int64) (event.Task, error)
 	Attachments(ctx context.Context, task int64) ([]upstream.Attachment, error)
 	AttachmentContent(ctx context.Context, task, id int64, maxBytes int) ([]byte, string, error)
 }

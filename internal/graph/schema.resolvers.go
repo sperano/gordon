@@ -102,6 +102,11 @@ func (r *mutationResolver) RejectSubtasks(ctx context.Context, id ID, key string
 	return r.decideSubtasks(ctx, id, key, false, proposals)
 }
 
+// EditDescription is the resolver for the editDescription field.
+func (r *mutationResolver) EditDescription(ctx context.Context, id ID, description string) (*Task, error) {
+	return r.editDescription(ctx, int64(id), description)
+}
+
 // Task is the resolver for the task field.
 func (r *queryResolver) Task(ctx context.Context, id ID) (*Task, error) {
 	return r.task(ctx, int64(id))

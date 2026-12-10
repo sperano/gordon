@@ -13,7 +13,8 @@
 	import { branchesOf, branchKey, type SentBranch } from './branch';
 	import CommandRow from './CommandRow.svelte';
 	import ReplyBox from './ReplyBox.svelte';
-	import EntryBody from './EntryBody.svelte';
+	import TaskDescription from './TaskDescription.svelte';
+	import type { DescriptionsApi } from './description';
 	import RunBlock from './RunBlock.svelte';
 	import TaskHeader from './TaskHeader.svelte';
 	import TaskSidebar from './TaskSidebar.svelte';
@@ -75,6 +76,8 @@
 		relations?: RelationsApi;
 		/** Finds the tasks to relate and creates the subtasks branched from a message. */
 		tasks?: NewTaskApi;
+		/** Edits the task's description; without it the description is only read. */
+		descriptions?: DescriptionsApi;
 		/** How often the page reads its surroundings again while a relation it sent is not shown. */
 		relationPollMs?: number;
 		/** How often it asks what became of a command the transcript holds nothing of yet. */
@@ -96,6 +99,7 @@
 		newKey = () => crypto.randomUUID(),
 		relations,
 		tasks,
+		descriptions,
 		relationPollMs = RELATION_POLL_MS,
 		outcomePollMs = STORED_OUTCOME_POLL_MS,
 		now = Date.now,
@@ -186,6 +190,14 @@
 
 	function setAgent(api: CommandsApi, agent: string) {
 		void outbox.send(AGENT_SLOT, `Agent: ${agent}`, '', (key) => api.setAgent(id, key, agent));
+	}
+
+	/** Writes the edited description and shows what the API stored; a failure is the editor's to show. */
+	async function saveDescription(api: DescriptionsApi, text: string) {
+		const edited = await api.edit(id, text);
+		if (page) {
+			page.setSide({ ...page.side, ...edited });
+		}
 	}
 
 	function retract(api: CommandsApi, messageId: string) {
@@ -384,11 +396,11 @@
 						}
 					: undefined}
 			/>
-			{#if page.side.description}
-				<section class="description" aria-label="Description">
-					<EntryBody entry={{ source: 'vikunja', body: page.side.description }} />
-				</section>
-			{/if}
+			<TaskDescription
+				description={page.side.description}
+				format={page.side.descriptionFormat}
+				onsave={descriptions && !page.task.archived ? (text) => saveDescription(descriptions, text) : undefined}
+			/>
 			{#if error}
 				<p class="error" role="alert">Could not read the task: {error}</p>
 			{/if}
@@ -501,10 +513,6 @@
 		flex-direction: column;
 		gap: var(--space-4);
 		min-width: 0;
-	}
-	.description {
-		padding-top: var(--space-3);
-		border-top: 1px solid var(--color-border);
 	}
 	.entries {
 		list-style: none;

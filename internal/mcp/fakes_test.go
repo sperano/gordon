@@ -11,7 +11,6 @@ import (
 	"testing"
 
 	"github.com/jackc/pgx/v5"
-	"github.com/sperano/gordon/internal/event"
 	"github.com/sperano/gordon/internal/store"
 	"github.com/sperano/gordon/internal/upstream"
 )
@@ -37,6 +36,20 @@ type fakeStore struct {
 	idErr map[int64]error
 	// read records the last transcript read's id, after and limit.
 	read [3]int64
+	// descriptions are the rows' descriptions, by Gordon id (none: an
+	// unset HTML one); descErr fails their reads.
+	descriptions map[int64]store.TaskDescription
+	descErr      error
+}
+
+func (f *fakeStore) TaskDescription(_ context.Context, id int64) (store.TaskDescription, error) {
+	if f.descErr != nil {
+		return store.TaskDescription{}, f.descErr
+	}
+	if d, ok := f.descriptions[id]; ok {
+		return d, nil
+	}
+	return store.TaskDescription{Format: store.FormatHTML}, nil
 }
 
 func (f *fakeStore) TaskByVikunjaID(_ context.Context, vikunjaID int64) (int64, store.TaskRow, error) {
@@ -83,23 +96,15 @@ func (f *fakeStore) TaskTranscript(_ context.Context, id, after int64, limit int
 	return 0, out, nil
 }
 
-// fakeVikunja serves tasks, attachment lists and contents by task.
+// fakeVikunja serves attachment lists and contents by task.
 type fakeVikunja struct {
-	descriptions map[int64]string
-	attachments  map[int64][]upstream.Attachment
-	contents     map[int64][]byte
-	served       string
-	err          error
-	contentErr   error
+	attachments map[int64][]upstream.Attachment
+	contents    map[int64][]byte
+	served      string
+	err         error
+	contentErr  error
 	// budget is the last content read's maxBytes.
 	budget int
-}
-
-func (f *fakeVikunja) Task(_ context.Context, id int64) (event.Task, error) {
-	if f.err != nil {
-		return event.Task{}, f.err
-	}
-	return event.Task{ID: id, Description: f.descriptions[id]}, nil
 }
 
 func (f *fakeVikunja) Attachments(_ context.Context, task int64) ([]upstream.Attachment, error) {
@@ -147,8 +152,12 @@ func newFixture(t *testing.T) *fixture {
 				8: {{Kind: store.RelatedSubtask, ID: 7, Row: ownRow}, {Kind: store.RelatedSubtask, ID: 11, Row: secondHopRow}},
 				9: {{Kind: store.RelatedParent, ID: 7, Row: ownRow}},
 			},
+			descriptions: map[int64]store.TaskDescription{
+				7: {Text: "<p>Tools</p>", Format: store.FormatHTML, Set: true},
+				8: {Text: "Edited *M1*", Format: store.FormatMarkdown, Set: true},
+			},
 		},
-		vikunja: &fakeVikunja{descriptions: map[int64]string{ownTask: "<p>Tools</p>", 2074: "<p>M1</p>"}},
+		vikunja: &fakeVikunja{},
 	}
 	k := keyring(t)
 	f.token = k.Mint(ownTask)

@@ -4,7 +4,8 @@ package graph
 // relations, pull requests, runs and transcript resolved on demand.
 type Task struct {
 	TaskSummary
-	Description *string
+	Description       *string
+	DescriptionFormat DescriptionFormat
 	// MessageModes are the responders a message to the task may be sent
 	// to (messageModes).
 	MessageModes []MessageMode

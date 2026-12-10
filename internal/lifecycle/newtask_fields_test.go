@@ -131,6 +131,9 @@ func TestCreateTaskSetsItsTypedFields(t *testing.T) {
 	}
 	want := store.TaskRow{VikunjaID: task.ID, Project: "hollingsworth", Title: "Fix the parser", Status: store.StatusBacklog,
 		Mode: store.ModeDiscuss, Agent: "claude-opus", Effort: "high", Local: true}
+	// The row's description is the spec's HTML, without the mark line.
+	description := "<p>Do it.</p>"
+	want.Description = &description
 	if !reflect.DeepEqual(rows.stamped, []store.TaskRow{want}) {
 		t.Fatalf("stamped %+v, want %+v", rows.stamped, want)
 	}
