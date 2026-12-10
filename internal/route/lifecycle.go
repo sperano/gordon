@@ -64,9 +64,10 @@ func (r Router) dragged(t event.Task) bool {
 // dragCancel is the cancel command a card moved from Doing back to the
 // backlog sends (drag_cancel.py): the task's live implementation and
 // discuss runs are cancelled (a queued submission never created, a live
-// Task deleted), then the stop notice is posted. A task in review is finished, not stopped; one with no live run
-// has nothing to stop (a start still waiting for its blockers is dropped
-// by its status: familyStatus). A chain with no live run of its own
+// Task deleted), then the stop notice is posted. A task in review or
+// ready to merge is finished, not stopped; one with no live run has
+// nothing to stop (a start still waiting for its blockers is dropped by
+// its status: familyStatus). A chain with no live run of its own
 // leaves the drag to its chain, which pauses it (Router.chain).
 func (r Router) dragCancel(proj profile.Project, t event.Task, led Ledger, mv move) (FamilyDecision, bool) {
 	live := liveRuns(t, led)

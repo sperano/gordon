@@ -70,6 +70,17 @@ func TestReadinessStatusFollowsTheVerdict(t *testing.T) {
 			rd := readyState()
 			rd.PullRequest.Draft = true
 			return rd
+		}, route.ReasonDraft, toReview},
+		{"draft, task not read", func() route.Readiness {
+			rd := readyState()
+			rd.PullRequest.Draft = true
+			rd.Task = event.Task{}
+			return rd
+		}, route.ReasonDraft, nil},
+		{"draft of an author not allowed", func() route.Readiness {
+			rd := readyState()
+			rd.PullRequest.Draft, rd.PullRequest.Author = true, "mallory"
+			return rd
 		}, route.ReasonDraft, nil},
 		{"task not read", func() route.Readiness {
 			rd := readyState()

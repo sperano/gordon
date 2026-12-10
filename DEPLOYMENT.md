@@ -542,7 +542,8 @@ at start (`ignoring removed routing fields`).
   `ansible_apply_profile`.
 - **Drag-cancel** (`vikunja-drag-cancel`): a card the last recorded
   update saw in Doing, now in the backlog bucket and in no Doing bucket,
-  is a cancel command: with a live run and the task not in `review`, the
+  is a cancel command: with a live run and the task neither in `review` nor
+  `ready_to_merge`, the
   runs are cancelled under the admission lock (a queued submission is
   never created), the task's live agent Tasks deleted (limit restarts and
   legacy spawners' included), then the stop notice posted; no label
@@ -1404,7 +1405,7 @@ server do not change.
   `runEvents(taskUid, after, limit)` (a page of one stream's stored
   events, Lucarne's events as JSON text with their position, 1 to 1000,
   default 500; empty for a stream the store does not hold),
-  `inbox` (`waitingOnYou` and `review`, at most 200 each, most recently
+  `inbox` (`waitingOnYou`, `readyToMerge` and `review`, at most 200 each, most recently
   changed first; neither a snoozed task nor one waiting on you while an
   open task, neither done nor won't do, blocks it), `board(project)` (one column per status in schema
   order, each with its `total` and its 200 most recently changed tasks,
@@ -1928,8 +1929,8 @@ logs go to stderr.
   unarchived. A `cancel` of an archived task with a run still live stops
   that run (nothing else is allowed on it).
 - **Never archived while at work**: a task the import would archive is
-  left live while it has a run not finished, its row is queued, running
-  or in review, or Vikunja shows its pull request open (the
+  left live while it has a run not finished, its row is queued, running,
+  in review or ready to merge, or Vikunja shows its pull request open (the
   `policy.pr_open_label`); the check is made again inside the task's
   write transaction. Every run lists it (`held: task <id>: not archived:
   <why>`, total `tasks left unarchived (at work)`); a verify with any is

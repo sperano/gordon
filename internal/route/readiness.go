@@ -138,18 +138,18 @@ func (r Router) readiness(ev event.Event, st State, led Ledger, head string) Dec
 func (r Router) readyPR(proj profile.Project, rd *Readiness, led Ledger, head string) (FamilyDecision, *StatusChange) {
 	fd := r.family(run.PRReadiness, proj.Name)
 	pr := rd.PullRequest
+	taskID, _ := run.TaskIDFromBranch(pr.HeadRef)
 	if why := r.readinessProblem(pr, head); why != "" {
 		fd.Outcome, fd.Reason = Ignore, why
 		if o, ok := candidateOutcomes[why]; ok {
 			fd.Outcome = o
 		}
-		return fd, nil
+		return fd, r.draftStatus(why, rd, taskID)
 	}
 	if _, ok := r.Config.Policy.Readiness.CIChecks[pr.Repository]; !ok {
 		fd.Outcome, fd.Reason = Reject, ReasonReadinessUnconfigured
 		return fd, nil
 	}
-	taskID, _ := run.TaskIDFromBranch(pr.HeadRef)
 	if rd.Task.ID != taskID {
 		fd.Outcome, fd.Reason = Retry, ReasonStateUnavailable
 		return fd, nil
@@ -161,6 +161,21 @@ func (r Router) readyPR(proj profile.Project, rd *Readiness, led Ledger, head st
 	g := r.gate(proj, rd, led)
 	g.decide(&fd)
 	return fd, readyStatus(taskID, g.shown)
+}
+
+// draftStatus is the status change of a pull request readinessProblem
+// rules out for reason why: a draft that would otherwise be a candidate
+// is not ready to merge, so its task (read, the one its branch names)
+// goes back to review. Any other reason changes nothing: a closed pull
+// request's task follows the link (linkStatus), and a moved head is
+// decided by its own delivery.
+func (r Router) draftStatus(why string, rd *Readiness, taskID int64) *StatusChange {
+	undrafted := rd.PullRequest
+	undrafted.Draft = false
+	if why != ReasonDraft || r.readinessProblem(undrafted, "") != "" || rd.Task.ID != taskID {
+		return nil
+	}
+	return readyStatus(taskID, verdictNotReady)
 }
 
 // readyStatus is the status change of a task whose pull request got
