@@ -94,12 +94,12 @@ export function rowShows(row: ListRow, filter: string, showClosed: boolean): boo
 	return row.task.title.toLowerCase().includes(needle) || `#${row.task.vikunjaId}`.includes(needle);
 }
 
-/** A row's value in column, for comparing: numbers for ids, statuses and times, text otherwise ('' sorts first). */
+/** A row's value in column, for comparing: numbers for ids (0 for a task without a Vikunja id), statuses and times, text otherwise ('' sorts first). */
 function sortValue(row: ListRow, column: SortColumn): number | string {
 	const t = row.task;
 	switch (column) {
 		case 'id':
-			return t.vikunjaId;
+			return t.vikunjaId ?? 0;
 		case 'status':
 			return STATUS_ORDER.indexOf(t.status);
 		case 'created':
@@ -128,12 +128,12 @@ function compare(a: number | string, b: number | string): number {
 	return String(a).localeCompare(String(b));
 }
 
-/** rows sorted by sort; ties keep the Vikunja id order, lowest first, whatever the direction. */
+/** rows sorted by sort; ties keep the Vikunja id order, lowest first (a task without one first), whatever the direction. */
 export function sortRows(rows: ListRow[], sort: ListSort): ListRow[] {
 	const sign = sort.direction === 'asc' ? 1 : -1;
 	return [...rows].sort(
 		(a, b) =>
-			sign * compare(sortValue(a, sort.column), sortValue(b, sort.column)) || a.task.vikunjaId - b.task.vikunjaId
+			sign * compare(sortValue(a, sort.column), sortValue(b, sort.column)) || (a.task.vikunjaId ?? 0) - (b.task.vikunjaId ?? 0)
 	);
 }
 

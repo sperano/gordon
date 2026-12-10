@@ -35,6 +35,7 @@
 	} from './commands';
 	import { APP_TITLE, CLOCK_MS } from './inbox';
 	import type { NewTaskApi, RelationTask } from './newtask';
+	import type { SnoozeApi } from './snooze';
 	import type { ShownChange } from './RelationChanges.svelte';
 	import {
 		changeLabel,
@@ -76,6 +77,8 @@
 		relations?: RelationsApi;
 		/** Finds the tasks to relate and creates the subtasks branched from a message. */
 		tasks?: NewTaskApi;
+		/** Snoozes the task; without it the snooze is only shown. */
+		snooze?: SnoozeApi;
 		/** How often the page reads its surroundings again while a relation it sent is not shown. */
 		relationPollMs?: number;
 		/** How often it asks what became of a command the transcript holds nothing of yet. */
@@ -97,6 +100,7 @@
 		newKey = () => crypto.randomUUID(),
 		relations,
 		tasks,
+		snooze,
 		relationPollMs = RELATION_POLL_MS,
 		outcomePollMs = STORED_OUTCOME_POLL_MS,
 		now = Date.now,
@@ -376,6 +380,8 @@
 				task={page.task}
 				relations={page.side.relations}
 				pullRequests={page.side.pullRequests}
+				{snooze}
+				onsnooze={(state) => page?.setTask({ ...page.task, ...state })}
 				edits={relations && search
 					? {
 							changes: relationChanges.filter((c) => c.state !== 'shown'),

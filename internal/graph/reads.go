@@ -76,10 +76,11 @@ func (r *Resolver) attachments(ctx context.Context, id int64) ([]Attachment, err
 	return out, nil
 }
 
-// inbox reads the open tasks waiting on the owner.
+// inbox reads the open tasks waiting on the owner that the owner can
+// act on: neither snoozed nor blocked (store.TaskQuery's Actionable).
 func (r *Resolver) inbox(ctx context.Context) (*Inbox, error) {
 	views, _, err := r.Store.Tasks(ctx, store.TaskQuery{
-		Statuses: []store.TaskStatus{store.StatusWaitingOnYou, store.StatusReview}, Limit: InboxLimit})
+		Statuses: []store.TaskStatus{store.StatusWaitingOnYou, store.StatusReview}, Limit: InboxLimit, Actionable: true})
 	if err != nil {
 		return nil, err
 	}

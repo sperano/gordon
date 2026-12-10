@@ -148,6 +148,12 @@ describe('sortRows', () => {
 		expect(sortRows(rows, { column: 'agent', direction: 'desc' }).map((r) => r.task.vikunjaId)).toEqual([4, 9]);
 	});
 
+	it('sorts a task without a Vikunja id first by id and on ties', () => {
+		const rows = [row({ vikunjaId: 4, agent: 'x' }), row({ vikunjaId: null, agent: 'x' })];
+		expect(sortRows(rows, { column: 'id', direction: 'asc' }).map((r) => r.task.vikunjaId)).toEqual([null, 4]);
+		expect(sortRows(rows, { column: 'agent', direction: 'desc' }).map((r) => r.task.vikunjaId)).toEqual([null, 4]);
+	});
+
 	it('leaves its input in order', () => {
 		const rows = [a, b];
 		sortRows(rows, { column: 'id', direction: 'asc' });
