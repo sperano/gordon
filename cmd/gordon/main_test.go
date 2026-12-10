@@ -8,10 +8,10 @@ import (
 )
 
 func TestUsage(t *testing.T) {
-	if want := "usage: gordon receiver|worker|web|migrate|import-vikunja [flags]"; usage != want {
+	if want := "usage: gordon receiver|worker|web|migrate|import-vikunja [flags]|mcp-token <identity>"; usage != want {
 		t.Errorf("usage = %q, want %q", usage, want)
 	}
-	for _, args := range [][]string{nil, {"serve"}, {"worker", "extra"}} {
+	for _, args := range [][]string{nil, {"serve"}, {"worker", "extra"}, {"mcp-token"}, {"mcp-token", "a", "b"}} {
 		var out, errOut bytes.Buffer
 		if code := run(context.Background(), args, func(string) string { return "" }, &out, &errOut); code != exitUsage {
 			t.Errorf("run(%v) = %d, want %d", args, code, exitUsage)

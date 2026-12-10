@@ -11,7 +11,7 @@ import (
 	"github.com/jackc/pgx/v5"
 )
 
-// Task attachments (migration v2 0013, 0026): the Vikunja import stores
+// Task attachments (migration v2 0013, 0028): the Vikunja import stores
 // each attachment's metadata, and its content as chunks when it could
 // read it (bounded memory: one chunk at a time), or why not; an upload
 // is copied in whole (CopyUploads). The web role reads them back (the

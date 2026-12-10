@@ -199,7 +199,7 @@ func TestGraphQLBoundsComplexity(t *testing.T) {
 	}{
 		{"full transcripts", aliased(5, `task(id: 1) { transcript(limit: 1000) { next } }`), 5015},
 		{"default transcripts", aliased(25, `task(id: 1) { transcript { next } }`), 5075},
-		{"boards", aliased(2, `board { columns { total } }`), 5606},
+		{"boards", aliased(2, `board { columns { total } }`), 6406},
 		{"inboxes", aliased(13, `inbox { review { id } }`), 5239},
 		{"full run event pages", aliased(5, `runEvents(taskUid: "a", limit: 1000) { next }`), 5010},
 		{"default run event pages", aliased(10, `runEvents(taskUid: "a") { next }`), 5020},

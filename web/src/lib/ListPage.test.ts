@@ -2,7 +2,7 @@ import { act, fireEvent, render, screen, within } from '@testing-library/svelte'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import ListPage from './ListPage.svelte';
 import type { BoardPage as Page } from './board';
-import { board, boardPage, summary } from './board.fixture';
+import { board, boardPage, columnOf, summary } from './board.fixture';
 import { DEFAULT_PREFS, LIST_STORAGE_KEY } from './tasklist';
 
 const NOW = Date.parse('2026-12-06T12:00:00Z');
@@ -249,7 +249,7 @@ describe('ListPage', () => {
 	])('says when %d open tasks were not read', async (extra, text) => {
 		const b = board([BACKLOG, DONE]);
 		b.columns[0].total += extra;
-		b.columns[5].total += 10;
+		columnOf(b, 'DONE').total += 10;
 		renderPage({ load: loader(boardPage(b)) });
 		await settle();
 		expect(screen.getByText(/not listed/).textContent!.replace(/\s+/g, ' ').trim()).toBe(text);
@@ -257,7 +257,7 @@ describe('ListPage', () => {
 
 	it('counts the closed tasks not read only while closed tasks are listed', async () => {
 		const b = board([BACKLOG, DONE]);
-		b.columns[5].total += 4;
+		columnOf(b, 'DONE').total += 4;
 		renderPage({ load: loader(boardPage(b)) });
 		await settle();
 		expect(screen.queryByText(/not listed/)).toBeNull();

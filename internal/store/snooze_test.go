@@ -166,6 +166,25 @@ func TestInboxLeavesOutSnoozedAndBlockedTasks(t *testing.T) {
 	}
 }
 
+func TestInboxReadyToMergeLeavesOutSnoozedTasksOnly(t *testing.T) {
+	_, web, dbURL := snoozeStore(t)
+	for _, id := range []int64{103, 104} {
+		setStatus(t, dbURL, id, store.StatusReadyToMerge)
+	}
+	end := farFuture
+	snooze(t, web, 104, store.Snooze{Until: &end})
+	// 104 is snoozed; 103's open blocker 102 holds back only a task
+	// waiting on the owner.
+	views, _, err := web.Tasks(ctx, store.TaskQuery{
+		Statuses: []store.TaskStatus{store.StatusReadyToMerge}, Limit: 10, Actionable: true})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(views) != 1 || views[0].Row.VikunjaID != 103 {
+		t.Fatalf("ready to merge inbox = %+v, want only 103", views)
+	}
+}
+
 func TestFinalBlockerSettledMakesTasksActionable(t *testing.T) {
 	owner, web, dbURL := snoozeStore(t)
 	// 104 also blocks 101: 102 settling is not 101's final blocker.

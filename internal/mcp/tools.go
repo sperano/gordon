@@ -24,7 +24,8 @@ const (
 // Tools are the tool names, the fixed set of the tool label.
 var Tools = []string{ToolGetTask, ToolReadTranscript, ToolListRelations, ToolListSubtasks,
 	ToolListAttachments, ToolGetAttachment, ToolSetPostMergeSteps, ToolListPostMergeSteps,
-	ToolPostComment, ToolCreateSubtask, ToolSetRelation, ToolSetFlag, ToolCreateSubtasks, ToolWaitSubtasks}
+	ToolPostComment, ToolCreateSubtask, ToolSetRelation, ToolSetFlag, ToolCreateSubtasks, ToolWaitSubtasks,
+	ToolFileTriageTask, ToolFindTriageTasks}
 
 // Tool call results, the fixed set of the result label.
 const (
@@ -33,7 +34,8 @@ const (
 	// unreadable or out-of-range arguments, or an attachment over the
 	// size limit (refused once its size is read).
 	ResultInvalid = "invalid"
-	// ResultRefused is a task outside the token's scope.
+	// ResultRefused is a task outside the token's scope, or a write past
+	// its limit.
 	ResultRefused = "refused"
 	// ResultNotFound is a task without a Gordon row yet, or an
 	// attachment, task or entry Vikunja or the store does not have.
@@ -127,16 +129,16 @@ type callParams struct {
 	Arguments json.RawMessage `json:"arguments"`
 }
 
-// callTool runs one tools/call for the agent of Vikunja task task. An
-// unknown tool or unreadable arguments are protocol errors; a call that
-// ran and failed is a result with isError.
-func (s *Server) callTool(ctx context.Context, task int64, params json.RawMessage) (any, *rpcError) {
+// callTool runs one tools/call of runners for the agent of Vikunja task
+// task (0 for an identity). An unknown tool or unreadable arguments are
+// protocol errors; a call that ran and failed is a result with isError.
+func (s *Server) callTool(ctx context.Context, task int64, runners map[string]runner, params json.RawMessage) (any, *rpcError) {
 	var p callParams
 	if err := json.Unmarshal(params, &p); err != nil || p.Name == "" {
 		s.observe(metrics.Other, ResultInvalid)
 		return nil, &rpcError{codeInvalidParams, "invalid params: want {name, arguments}"}
 	}
-	run, ok := s.runners()[p.Name]
+	run, ok := runners[p.Name]
 	if !ok {
 		s.observe(metrics.Other, ResultInvalid)
 		return nil, &rpcError{codeInvalidParams, "unknown tool: " + p.Name}

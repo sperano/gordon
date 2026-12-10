@@ -1,0 +1,83 @@
+package event_test
+
+import (
+	"encoding/json"
+	"errors"
+	"strings"
+	"testing"
+
+	"github.com/sperano/gordon/internal/event"
+)
+
+func TestCreateTaskOriginShape(t *testing.T) {
+	for _, c := range []struct {
+		origin string
+		want   string
+	}{
+		{"", ""},
+		{event.OriginClusterTriage, ""},
+		{"triage", `origin "triage": a new task takes one of [cluster-triage]`},
+	} {
+		nt := newTask("T", "")
+		nt.Origin = c.origin
+		err := event.Command{Key: "mcp-k", Name: event.CommandCreateTask, Project: "gordon", NewTask: nt}.Validate()
+		switch {
+		case c.want == "" && err != nil:
+			t.Errorf("origin %q refused: %v", c.origin, err)
+		case c.want != "" && (!errors.Is(err, event.ErrMalformed) || !strings.Contains(err.Error(), c.want)):
+			t.Errorf("origin %q: error %v, want %q", c.origin, err, c.want)
+		}
+	}
+}
+
+// TestCreateTaskOriginByRow: only an agent's row sets an origin, and an
+// agent's create-task always has one and takes none of the owner's
+// extras.
+func TestCreateTaskOriginByRow(t *testing.T) {
+	agent := map[string]string{event.AgentCommandHeader: "mcp"}
+	web := map[string]string{event.WebCommandHeader: "web"}
+	synthetic := map[string]string{event.SyntheticHeader: "start"}
+	triage := func(edit func(*event.CommandNewTask)) []byte {
+		nt := event.CommandNewTask{Title: "T", Origin: event.OriginClusterTriage}
+		if edit != nil {
+			edit(&nt)
+		}
+		raw, err := json.Marshal(event.Command{Key: "mcp-k", Name: event.CommandCreateTask, Project: "gordon", NewTask: &nt})
+		if err != nil {
+			t.Fatal(err)
+		}
+		return raw
+	}
+	plain := triage(func(n *event.CommandNewTask) { n.Origin = "" })
+	for _, c := range []struct {
+		name    string
+		body    []byte
+		headers map[string]string
+		want    string
+	}{
+		{"agent's triage task", triage(nil), agent, ""},
+		{"web app's triage task", triage(nil), web, "only an agent's create-task takes an origin"},
+		{"owner's triage task", triage(nil), nil, "only an agent's create-task takes an origin"},
+		{"Gordon's triage task", triage(nil), synthetic, "only an agent's create-task takes an origin"},
+		{"web app's plain task", plain, web, ""},
+		{"agent's plain task", plain, agent, "an agent's create-task takes an origin"},
+		{"agent's sent task", triage(func(n *event.CommandNewTask) { n.Send = true }), agent,
+			"an agent's create-task neither sends, branches nor attaches"},
+		{"agent's branch", triage(func(n *event.CommandNewTask) {
+			n.BranchedFrom = 3
+			n.Relations = []event.CommandRelation{{Kind: event.RelationParent, Other: 4}}
+		}), agent, "an agent's create-task neither sends, branches nor attaches"},
+		{"agent's uploads", triage(func(n *event.CommandNewTask) { n.Attachments = []int64{7} }), agent,
+			"an agent's create-task neither sends, branches nor attaches"},
+	} {
+		t.Run(c.name, func(t *testing.T) {
+			_, err := event.Parse(event.Delivery{Source: event.SourceCommand, Body: c.body, Headers: c.headers})
+			switch {
+			case c.want == "" && err != nil:
+				t.Fatalf("refused: %v", err)
+			case c.want != "" && (!errors.Is(err, event.ErrMalformed) || !strings.Contains(err.Error(), c.want)):
+				t.Fatalf("error %v, want %q", err, c.want)
+			}
+		})
+	}
+}

@@ -69,7 +69,16 @@ export const LIST_STORAGE_KEY = 'gordon.list';
 const CLOSED: TaskStatus[] = ['DONE', 'WONT_DO'];
 
 /** The statuses in their board order, for sorting by status. */
-const STATUS_ORDER: TaskStatus[] = ['BACKLOG', 'QUEUED', 'RUNNING', 'WAITING_ON_YOU', 'REVIEW', 'DONE', 'WONT_DO'];
+const STATUS_ORDER: TaskStatus[] = [
+	'BACKLOG',
+	'QUEUED',
+	'RUNNING',
+	'WAITING_ON_YOU',
+	'REVIEW',
+	'READY_TO_MERGE',
+	'DONE',
+	'WONT_DO'
+];
 
 /** One row of the table: a task and its parent (the board's, the lowest-id one). */
 export interface ListRow {

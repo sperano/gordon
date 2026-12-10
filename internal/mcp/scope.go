@@ -32,6 +32,9 @@ type Store interface {
 // hold yet (descriptions).
 type Vikunja interface {
 	Task(ctx context.Context, id int64) (event.Task, error)
+	// SearchTasks lists the tasks matching filter whose title or
+	// description holds search: the cluster triage's fingerprint search.
+	SearchTasks(ctx context.Context, search, filter string) ([]event.Task, error)
 }
 
 // Reads are the server's sources.
@@ -45,6 +48,10 @@ type Reads struct {
 	// Commands stores the write tools' commands (nil: they answer
 	// unavailable).
 	Commands Commands
+	// Projects reports whether a name is a configured project's: the
+	// projects the cluster triage files in (nil: its tools answer
+	// unavailable).
+	Projects func(name string) bool
 	// Subtasks reads the agent's subtasks (nil: the subtask tools leave
 	// the checks to the worker, and a call without request_id is always
 	// new).

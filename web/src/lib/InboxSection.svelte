@@ -5,7 +5,7 @@
 	interface Props {
 		heading: string;
 		/** The status the section lists: its colour (app.css --color-status-*). */
-		tone: 'waiting-on-you' | 'review';
+		tone: 'waiting-on-you' | 'ready-to-merge' | 'review';
 		tasks: InboxTask[];
 		/** What the section says when tasks is empty. */
 		empty: string;
@@ -50,6 +50,9 @@
 	.waiting-on-you {
 		border-left-color: var(--color-status-waiting-on-you);
 	}
+	.ready-to-merge {
+		border-left-color: var(--color-status-ready-to-merge);
+	}
 	.review {
 		border-left-color: var(--color-status-review);
 	}
@@ -67,6 +70,10 @@
 	.waiting-on-you .count {
 		color: var(--color-status-waiting-on-you);
 		background: var(--color-status-waiting-on-you-bg);
+	}
+	.ready-to-merge .count {
+		color: var(--color-status-ready-to-merge);
+		background: var(--color-status-ready-to-merge-bg);
 	}
 	.review .count {
 		color: var(--color-status-review);

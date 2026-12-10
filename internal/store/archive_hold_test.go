@@ -25,6 +25,10 @@ func TestImportDoesNotArchiveATaskAtWork(t *testing.T) {
 	if res := importOrFail(t, s, it); res.ArchiveHeld != "row queued" {
 		t.Fatalf("held %q, want its queued row", res.ArchiveHeld)
 	}
+	storetest.Exec(t, dbURL, `UPDATE tasks SET status = 'ready_to_merge' WHERE vikunja_id = $1`, importParent)
+	if res := importOrFail(t, s, it); res.ArchiveHeld != "row ready_to_merge" {
+		t.Fatalf("held %q, want its ready-to-merge row", res.ArchiveHeld)
+	}
 	storetest.Exec(t, dbURL, `UPDATE tasks SET status = 'backlog' WHERE vikunja_id = $1`, importParent)
 	it.ArchiveHold = "pull request open"
 	if res := importOrFail(t, s, it); res.ArchiveHeld != "pull request open" {

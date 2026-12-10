@@ -124,14 +124,24 @@ func (f *fakeStore) TaskTranscript(_ context.Context, id, after int64, limit int
 // fakeVikunja serves tasks' descriptions.
 type fakeVikunja struct {
 	descriptions map[int64]string
-	err          error
+	labels       map[int64][]string
+	// tasks are the tasks a search answers, whatever it asks; searched
+	// records its last search and filter.
+	tasks    []event.Task
+	searched [2]string
+	err      error
 }
 
 func (f *fakeVikunja) Task(_ context.Context, id int64) (event.Task, error) {
 	if f.err != nil {
 		return event.Task{}, f.err
 	}
-	return event.Task{ID: id, Description: f.descriptions[id]}, nil
+	return event.Task{ID: id, Description: f.descriptions[id], Labels: f.labels[id]}, nil
+}
+
+func (f *fakeVikunja) SearchTasks(_ context.Context, search, filter string) ([]event.Task, error) {
+	f.searched = [2]string{search, filter}
+	return f.tasks, f.err
 }
 
 // fixture is a server over fakes: own task 2080 is Gordon task 7, whose

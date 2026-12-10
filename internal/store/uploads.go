@@ -11,7 +11,7 @@ import (
 	"github.com/jackc/pgx/v5"
 )
 
-// Uploads (migration v2 0020, 0026): a file the owner attaches to a task
+// Uploads (migration v2 0020, 0028): a file the owner attaches to a task
 // in the web app is stored as it is picked (StoreUpload, the web role),
 // before a new task exists, then copied into the task's attachments
 // (CopyUploads): by the worker for a task it creates, by the web role for
