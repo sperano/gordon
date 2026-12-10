@@ -41,6 +41,15 @@ const (
 	KindCommand TranscriptKind = "command"
 )
 
+// DetailNote is the detail of the owner_message entry of the owner's
+// note (event.CommandNote): a message for the record, which no model
+// reads (TranscriptRecord.Note).
+const DetailNote = "note"
+
+// noteCondition is SQL true for a note's entry (TranscriptRecord.Note) of
+// transcript_entries e.
+const noteCondition = "(e.kind = '" + string(KindOwnerMessage) + "' AND e.detail = '" + DetailNote + "')"
+
 // PRLink ties an agent pull request to its Vikunja task, so a later
 // comment on it, whose delivery names no head branch, finds the task.
 type PRLink struct {
@@ -286,8 +295,9 @@ type RecentTranscript struct {
 
 // RecentTranscript reads the newest limit entries of the Vikunja task
 // vikunjaID's transcript (the last in transcriptOrder), leaving out the entries whose key is in
-// exclude (the delivery being decided, recorded by an earlier attempt).
-// Started looks at every entry, the excluded ones included.
+// exclude (the delivery being decided, recorded by an earlier attempt)
+// and the owner's notes, which no model reads. Started looks at every
+// entry, the excluded ones included.
 func (s *Store) RecentTranscript(ctx context.Context, vikunjaID int64, exclude []string, limit int) (RecentTranscript, error) {
 	var out RecentTranscript
 	if exclude == nil {
@@ -295,7 +305,7 @@ func (s *Store) RecentTranscript(ctx context.Context, vikunjaID int64, exclude [
 	}
 	rows, err := s.pool.Query(ctx, `SELECT `+transcriptColumns+`
 		FROM transcript_entries e `+reviewJoin+`
-		WHERE e.vikunja_id = $1 AND (e.key IS NULL OR NOT e.key = ANY($2))
+		WHERE e.vikunja_id = $1 AND (e.key IS NULL OR NOT e.key = ANY($2)) AND NOT `+noteCondition+`
 		ORDER BY `+transcriptOrderDesc("e.")+` LIMIT $3`, vikunjaID, exclude, limit+1)
 	if err != nil {
 		return out, err
@@ -313,6 +323,10 @@ func (s *Store) RecentTranscript(ctx context.Context, vikunjaID int64, exclude [
 		WHERE vikunja_id = $1 AND kind = $2)`, vikunjaID, string(KindTaskCreated)).Scan(&out.Started)
 	return out, err
 }
+
+// Note reports the entry of the owner's note: the thread shows it, run
+// prompts and agents' reads leave it out.
+func (e TranscriptRecord) Note() bool { return e.Kind == KindOwnerMessage && e.Detail == DetailNote }
 
 func scanTranscriptRecord(r pgx.CollectableRow) (TranscriptRecord, error) {
 	var e TranscriptRecord

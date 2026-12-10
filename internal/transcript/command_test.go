@@ -69,6 +69,22 @@ func TestDoEntry(t *testing.T) {
 	}
 }
 
+// TestNoteEntry: a note is the owner's message, detail note, with no ref
+// (nothing takes it back) even though it has an inbox row.
+func TestNoteEntry(t *testing.T) {
+	ev := commandEvent(t, event.Command{Name: event.CommandNote, Text: "tried *X*"})
+	ev.InboxID = 42
+	cfg := config()
+	acted := route.Decision{Families: []route.FamilyDecision{{Outcome: route.Act}}}
+	got := Of(cfg, ev, route.State{Task: &event.Task{ID: taskID, ProjectID: projectID}}, acted)
+	want := store.Transcript{Entries: []store.TranscriptEntry{{TaskID: taskID, Key: "command/task/2077/k-1",
+		Source: store.SourceGordon, Kind: store.KindOwnerMessage, Author: cfg.Policy.VikunjaOwner, Detail: "note",
+		Body: "tried *X*"}}}
+	if !reflect.DeepEqual(got, want) {
+		t.Fatalf("got %+v\nwant %+v", got, want)
+	}
+}
+
 // TestRefusalNotice: a command the decision did nothing for says why in
 // the thread, after its own entry: refused, or unchanged when the task
 // was already as it asked. One that acted, dispatched or is decided

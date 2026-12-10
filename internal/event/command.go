@@ -61,12 +61,17 @@ const (
 	// comment would start. Its inbox row is the message, and that row's id
 	// the message id its run is named after.
 	CommandDo CommandName = "do"
+	// CommandNote is the owner's note on the task, for the record: its
+	// text joins the transcript as the owner's message and nothing else
+	// happens. No model reads it: no run, no ask, and run prompts and the
+	// MCP server's read_transcript leave it out.
+	CommandNote CommandName = "note"
 )
 
 // CommandNames are every command, in documentation order.
 var CommandNames = []CommandName{CommandStart, CommandCancel, CommandClose, CommandReReview,
 	CommandMergeWhenGreen, CommandSetRelation, CommandRunSteps, CommandRetract, CommandAsk, CommandFanOut, CommandDo,
-	CommandSetFixSuggestions, CommandSetAgent, CommandComment, CommandCreateSubtask, CommandSetFlag,
+	CommandNote, CommandSetFixSuggestions, CommandSetAgent, CommandComment, CommandCreateSubtask, CommandSetFlag,
 	CommandCreateTask, CommandCreateSubtasks, CommandWaitSubtasks, CommandApproveSubtasks, CommandRejectSubtasks, CommandWake}
 
 // SubtaskCommands are the agent-created subtask commands: each takes
@@ -82,8 +87,14 @@ var OwnerSubtaskCommands = []CommandName{CommandApproveSubtasks, CommandRejectSu
 
 // MessageCommands are the commands that post the owner's text to ask
 // Sessions: they take a text and nothing else. A do takes a text and
-// nothing else too, but starts a follow-up run, not an ask.
+// nothing else too, but starts a follow-up run, not an ask; a note only
+// records its text (OwnerMessageCommands).
 var MessageCommands = []CommandName{CommandAsk, CommandFanOut}
+
+// OwnerMessageCommands are the commands whose text is the owner's
+// message: each takes a text and nothing else, and its transcript entry
+// is an owner_message.
+var OwnerMessageCommands = []CommandName{CommandAsk, CommandFanOut, CommandDo, CommandNote}
 
 // AgentCommands are the commands only an agent sends, through Gordon's
 // MCP server: the /v2/ API refuses them (an agent reply sent by anyone
@@ -106,7 +117,7 @@ const AgentCommandHeader = "X-Gordon-Agent-Command"
 // create-task. Its database role may store no other (store.Grant's row
 // policy): never an agent's.
 var WebCommands = []CommandName{CommandStart, CommandCancel, CommandClose, CommandReReview, CommandMergeWhenGreen,
-	CommandSetRelation, CommandRunSteps, CommandRetract, CommandAsk, CommandFanOut, CommandDo,
+	CommandSetRelation, CommandRunSteps, CommandRetract, CommandAsk, CommandFanOut, CommandDo, CommandNote,
 	CommandSetFixSuggestions, CommandSetAgent, CommandCreateTask, CommandApproveSubtasks, CommandRejectSubtasks}
 
 // WebCommandHeader marks an inbox row of a command the web app stored.
@@ -294,7 +305,7 @@ func (c Command) Validate() error {
 		return fmt.Errorf("%w: only set-relation takes a relation", ErrMalformed)
 	case slices.Contains(AgentCommands, c.Name):
 		return c.validAgentCommand()
-	case slices.Contains(MessageCommands, c.Name) || c.Name == CommandDo:
+	case slices.Contains(OwnerMessageCommands, c.Name):
 		return c.validMessage()
 	case c.Text != "" || c.Subtask != nil || c.Flag != nil:
 		return fmt.Errorf("%w: only ask, do, comment, create-subtask and set-flag take a text, a subtask or a flag",

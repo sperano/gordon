@@ -49,6 +49,8 @@ func TestEachMutationStoresItsCommand(t *testing.T) {
 			event.Command{Name: event.CommandSetAgent, Agent: "claude-sonnet"}},
 		{"do", `sendMessage(id: 1, key: "k", mode: DO, text: "wrap the call, *then* go")`, "sendMessage",
 			event.Command{Name: event.CommandDo, Text: "wrap the call, *then* go"}},
+		{"note", `sendMessage(id: 1, key: "k", mode: NOTE, text: "tried *X*, it failed")`, "sendMessage",
+			event.Command{Name: event.CommandNote, Text: "tried *X*, it failed"}},
 	}
 	for _, c := range cases {
 		t.Run(c.name, func(t *testing.T) {
@@ -91,6 +93,7 @@ func TestMutationArgumentsTheCommandRefuses(t *testing.T) {
 			"bad command: a task cannot relate to itself"},
 		"blank message": {`sendMessage(id: 1, key: "k", mode: ASK, text: " ")`, "bad command: text is required"},
 		"blank do":      {`sendMessage(id: 1, key: "k", mode: DO, text: " ")`, "bad command: text is required"},
+		"blank note":    {`sendMessage(id: 1, key: "k", mode: NOTE, text: " ")`, "bad command: text is required"},
 		"long do": {`sendMessage(id: 1, key: "k", mode: DO, text: "` + strings.Repeat("a", event.MaxAskText+1) + `")`,
 			"bad command: text is over 16384 bytes"},
 		"retract of a comment and a message": {`retract(id: 1, key: "k", comment: 9001, message: 12)`,
@@ -134,11 +137,11 @@ func TestSendMessageKeyRepeatedIsOneMessage(t *testing.T) {
 	}
 }
 
-// TestMessageModes: a task takes a do in any configured project, an ask
-// only where the project has an ask lane, and nothing in a project the
-// configuration does not name.
+// TestMessageModes: a task takes a do and a note in any configured
+// project, an ask only where the project has an ask lane, and nothing in
+// a project the configuration does not name.
 func TestMessageModes(t *testing.T) {
-	for project, want := range map[string]string{"gordon": `["ASK","DO"]`, "wiki": `["DO"]`, "gone": `[]`} {
+	for project, want := range map[string]string{"gordon": `["ASK","DO","NOTE"]`, "wiki": `["DO","NOTE"]`, "gone": `[]`} {
 		v := view(1, store.StatusBacklog, 0)
 		v.Row.Project = project
 		s := &graphtest.Store{Views: []store.TaskView{v}}
