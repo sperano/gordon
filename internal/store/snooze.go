@@ -31,7 +31,10 @@ var ErrTaskClosed = errors.New("the task is closed: it has nothing to snooze")
 
 // snoozeLockTask locks task $1 against a concurrent removal of its
 // blocked-by relations, whose trigger (task_snooze_blocker_removed) locks
-// it too before reading the snooze.
+// it too before reading the snooze. It runs after snoozeLockBlockers:
+// a blocker's status change holds the blocker's row when its trigger
+// (task_snooze_blocker_settled) locks the blocked task, so taking the
+// task first could deadlock with it.
 const snoozeLockTask = `SELECT 1 FROM tasks WHERE id = $1 FOR UPDATE`
 
 // snoozeLockBlockers locks task $1's blockers against a concurrent status
@@ -46,7 +49,7 @@ const snoozeLockBlockers = `SELECT 1 FROM task_relations r JOIN tasks b ON b.id 
 // until the blockers settle, an open task blocks it; it answers the
 // task's snooze, whether the task is open, the end is in the future, and
 // an open blocker exists, so a refusal says why. It runs after
-// snoozeLockTask and snoozeLockBlockers, in their transaction, so its
+// snoozeLockBlockers and snoozeLockTask, in their transaction, so its
 // snapshot holds every blocker change committed before the locks and none
 // can commit before it does: a blocker settling cannot leave a snooze
 // nothing ends.
@@ -62,12 +65,13 @@ const snoozeUpdate = `WITH cur AS (
 	SELECT cur.open, cur.future, cur.blocked, upd.snoozed_until, coalesce(upd.snoozed_for_blockers, false)
 	FROM cur LEFT JOIN upd ON true`
 
-// writeSnooze locks task id and its blockers, then writes sn, in tx.
+// writeSnooze locks task id's blockers, then the task, in the order the
+// settle trigger takes them, then writes sn, in tx.
 func writeSnooze(ctx context.Context, tx pgx.Tx, id int64, sn Snooze) (open, future, blocked bool, out Snooze, err error) {
-	if _, err = tx.Exec(ctx, snoozeLockTask, id); err != nil {
+	if _, err = tx.Exec(ctx, snoozeLockBlockers, id); err != nil {
 		return
 	}
-	if _, err = tx.Exec(ctx, snoozeLockBlockers, id); err != nil {
+	if _, err = tx.Exec(ctx, snoozeLockTask, id); err != nil {
 		return
 	}
 	err = tx.QueryRow(ctx, snoozeUpdate, id, sn.Until, sn.ForBlockers).

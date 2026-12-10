@@ -18,8 +18,11 @@ const lockWaitTimeout = 30 * time.Second
 // snoozeBehind starts a snooze until unblocked of Vikunja task id while
 // change, written in an open transaction, is not committed yet; once the
 // snooze waits on that transaction's lock, it commits and answers the
-// snooze's result. A snooze that returns before the commit fails t.
-func snoozeBehind(t *testing.T, web *store.Store, dbURL string, id int64, change string, args ...any) error {
+// snooze's result. whileWaiting, when not nil, runs in that transaction
+// once the snooze waits, before the commit. A snooze that returns before
+// the commit fails t.
+func snoozeBehind(t *testing.T, web *store.Store, dbURL string, id int64, whileWaiting func(pgx.Tx),
+	change string, args ...any) error {
 	t.Helper()
 	conn, err := pgx.Connect(ctx, dbURL)
 	if err != nil {
@@ -41,6 +44,9 @@ func snoozeBehind(t *testing.T, web *store.Store, dbURL string, id int64, change
 		done <- err
 	}()
 	awaitLockWaiter(t, dbURL, done)
+	if whileWaiting != nil {
+		whileWaiting(tx)
+	}
 	if err := tx.Commit(ctx); err != nil {
 		t.Fatal(err)
 	}
@@ -58,11 +64,13 @@ func awaitLockWaiter(t *testing.T, dbURL string, done <-chan error) {
 		t.Fatal(err)
 	}
 	defer conn.Close(ctx)
+	tick := time.NewTicker(lockPollInterval)
+	defer tick.Stop()
 	for {
 		select {
 		case err := <-done:
 			t.Fatalf("snooze returned %v without waiting for the concurrent change", err)
-		default:
+		case <-tick.C:
 		}
 		var waiting bool
 		if err := conn.QueryRow(wctx, `SELECT EXISTS (SELECT 1 FROM pg_stat_activity
@@ -77,7 +85,7 @@ func awaitLockWaiter(t *testing.T, dbURL string, done <-chan error) {
 
 func TestSnoozeUntilUnblockedWaitsForBlockerSettling(t *testing.T) {
 	_, web, dbURL := snoozeStore(t)
-	err := snoozeBehind(t, web, dbURL, 101, `UPDATE tasks SET status = 'done' WHERE vikunja_id = 102`)
+	err := snoozeBehind(t, web, dbURL, 101, nil, `UPDATE tasks SET status = 'done' WHERE vikunja_id = 102`)
 	if !errors.Is(err, store.ErrNoOpenBlocker) {
 		t.Fatalf("err = %v, want ErrNoOpenBlocker: the blocker got done first", err)
 	}
@@ -86,9 +94,24 @@ func TestSnoozeUntilUnblockedWaitsForBlockerSettling(t *testing.T) {
 	}
 }
 
+// A blocker's status change holds the blocker's row when its settle
+// trigger locks the blocked task: a snooze waiting on that blocker must
+// not hold the blocked task, or the two deadlock.
+func TestSnoozeWaitingOnBlockerLeavesBlockedTaskFree(t *testing.T) {
+	_, web, dbURL := snoozeStore(t)
+	err := snoozeBehind(t, web, dbURL, 101, func(tx pgx.Tx) {
+		if _, err := tx.Exec(ctx, `SELECT 1 FROM tasks WHERE vikunja_id = 101 FOR UPDATE NOWAIT`); err != nil {
+			t.Fatalf("locking 101 behind the waiting snooze: %v", err)
+		}
+	}, `UPDATE tasks SET status = 'done' WHERE vikunja_id = 102`)
+	if !errors.Is(err, store.ErrNoOpenBlocker) {
+		t.Fatalf("err = %v, want ErrNoOpenBlocker: the blocker got done first", err)
+	}
+}
+
 func TestSnoozeUntilUnblockedWaitsForRelationRemoval(t *testing.T) {
 	_, web, dbURL := snoozeStore(t)
-	err := snoozeBehind(t, web, dbURL, 101, `DELETE FROM task_relations WHERE kind = 'blocked_by'
+	err := snoozeBehind(t, web, dbURL, 101, nil, `DELETE FROM task_relations WHERE kind = 'blocked_by'
 		AND task_id = (SELECT id FROM tasks WHERE vikunja_id = 101)`)
 	if !errors.Is(err, store.ErrNoOpenBlocker) {
 		t.Fatalf("err = %v, want ErrNoOpenBlocker: the relation went first", err)
