@@ -211,6 +211,9 @@ var closedCases = []struct {
 	{"won't do", closed(route.WontDoLabel), route.StatusWontDo},
 	{"done discuss task", closed("discuss"), route.StatusDone},
 	{"done with the pr open label", closed("pr open"), route.StatusDone},
+	{"done, row still running", closed(), route.StatusRunning},
+	{"done, row still in review", closed(), route.StatusReview},
+	{"won't do, row still waiting on you", closed(route.WontDoLabel), route.StatusWaitingOnYou},
 }
 
 // TestExplicitTaskCommentOnClosedTask: a `/gordon` comment sent on a
@@ -243,7 +246,8 @@ func TestExplicitTaskCommentOnClosedTask(t *testing.T) {
 }
 
 // TestCommandDoOnClosedTask: a do message on a closed task is answered
-// as its `/gordon` comment is: read-only, the status left closed.
+// as its `/gordon` comment is: read-only, its start notice and no
+// reaction, the status left closed.
 func TestCommandDoOnClosedTask(t *testing.T) {
 	const runName = "vik-5-sillage-followup-msg42"
 	for _, c := range closedCases {
@@ -252,6 +256,10 @@ func TestCommandDoOnClosedTask(t *testing.T) {
 			expectFamily(t, fd, run.VikunjaFollowUpAnswer, route.Dispatch, "")
 			if len(fd.Runs) != 1 || fd.Runs[0].Name != runName || fd.Runs[0].Branch != "" {
 				t.Fatalf("runs %+v, want %s without a branch", fd.Runs, runName)
+			}
+			want := []string{"submit-task:kelos/kelos-agents/" + runName, "post-notice:vikunja/task/5:start:" + runName}
+			if got := keys(fd.Actions); !slices.Equal(got, want) {
+				t.Errorf("actions %v, want %v", got, want)
 			}
 			if d.StatusChange != nil {
 				t.Errorf("status change %+v, want none: the task stays closed", d.StatusChange)

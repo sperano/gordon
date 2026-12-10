@@ -370,8 +370,9 @@ without `policy.trigger` a request, as if it started with it:
   `no-agent` (the mode follows the labels, as for `/gordon`). On a closed
   task only a `/gordon` comment or a `do` message is a request: it gets a
   read-only answer without the task's branch and leaves the task's status
-  done or won't do; one sent before the task closed is stale
-  (`task-done`);
+  done or won't do; a `/gordon` comment sent before the task closed is
+  stale (`task-done`), while a `do` message, decided on the task as it is
+  when the command is processed, is answered;
 - on GitHub, a `github_owner` conversation comment or review on an open
   pull request by a pull-request author that is an agent pull request:
   one linked to a task, from a `kelos/vikunja-<task>` branch (a
