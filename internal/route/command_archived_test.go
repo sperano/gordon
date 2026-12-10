@@ -23,7 +23,7 @@ func withArguments(name event.CommandName) event.Command {
 	switch name {
 	case event.CommandSetRelation:
 		c.Relation = &event.CommandRelation{Kind: event.RelationRelated, Other: 7}
-	case event.CommandAsk, event.CommandFanOut, event.CommandComment, event.CommandDo:
+	case event.CommandAsk, event.CommandFanOut, event.CommandComment, event.CommandDo, event.CommandNote:
 		c.Text = "why?"
 	case event.CommandCreateSubtasks:
 		c.Subtasks = &event.CommandSubtasks{Items: []event.CommandNewSubtask{{Title: "sub", Mode: event.SubtaskDo}}}

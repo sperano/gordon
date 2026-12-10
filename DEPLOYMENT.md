@@ -1423,14 +1423,14 @@ server do not change.
   never both) and `sendMessage(id, key, mode, text)`: `ask` for `mode:
   ASK`, `fan-out` for `mode: FAN_OUT` (refused before it is stored on a
   task whose project has fewer than two ask Sessions), `do` for `mode:
-  DO`; `approveSubtasks(id, key, proposals)` `approve-subtasks` and
+  DO`, `note` for `mode: NOTE`; `approveSubtasks(id, key, proposals)` `approve-subtasks` and
   `rejectSubtasks(id, key, proposals)` `reject-subtasks` (`proposals`
   proposal ids, null for every one still proposed);
   `setFixSuggestions(id, key, on)` `set-fix-suggestions`;
   `setAgent(id, key, agent)` `set-agent`, which `Task.agents` (every
   configured agent, sorted; none in a project the routing file lacks)
   offers. `Task.messageModes` lists the modes the reply box offers a task:
-  `DO` in a configured project, `ASK` first where the project has an
+  `DO` then `NOTE` in a configured project, `ASK` first where the project has an
   `ask_session`, none in a project the routing file lacks (the web app's
   reply box defaults to ask, turns ask off with the reason where the
   project has no ask lane, and shows no box for no mode); `FAN_OUT`,
@@ -2015,6 +2015,7 @@ decided as the follow-up families decide a `/gordon` comment:
 | `ask` | the owner's `text` posted to the project's warm Session (see "Ask lane"); refused with `ask-lane-off` when the project has no `ask_session` | the Session's reply joins the transcript when its turn ends |
 | `fan-out` | the owner's `text` posted to every ask Session of the project side by side: its `ask_session` and each `fan_out_sessions` entry (see "Ask lane"), one `ask-session` action each; refused with `fan-out-off` when the project has fewer than two (the web app's `sendMessage(mode: FAN_OUT)` refuses it before storing it) | each Session's reply joins the transcript under its agent when its turn ends |
 | `do` | the owner's `text` (Markdown) as a message to the task's agent, owned by Gordon: the command's inbox row is the message and that row's id its id. Decided as a `/gordon` comment on the task is (same blockers: `task-done`, `no-agent-label`, the assignment's; same mode: a discuss answer, a follow-up on the branch once the task started or its pull request is open, else an answer; same status change to `running`), into the same family's run, named `vik-<task>-<project>-followup-msg<id>` and carrying `message_id` where a comment's carries `comment_id`. It waits behind the run answering the task, counts against the limits and is retracted like a comment's follow-up. No reaction (there is no comment) and, when refused, no unanswered notice on the Vikunja task: the refusal is the decision's reason and a notice in the thread. Nothing is posted to Vikunja for the message itself; the start notice and the agent's reply are | the follow-up run; its start notice on the Vikunja task |
+| `note` | nothing but the owner's `text` (Markdown) recorded in the task's transcript as an `owner_message`, detail `note`: no run, no ask, no status change, nothing posted to Vikunja. It is for the record: no model reads it, as run prompts' transcript and the MCP server's `read_transcript` leave notes out. Refused only on an archived task | — |
 | `comment` (agents only) | the agent's reply posted by `vikunja_service_user` (see "Agent MCP server") | — |
 | `create-subtask` (agents only) | a task created in the task's project, then related as its subtask | the task sync adds its row |
 | `create-task` (web app only) | a task created by `vikunja_service_user` in the named project, titled and described as asked, its description ending in its mark (`gordon:task=<Vikunja project id>/<key>`, by which a retry finds it instead of creating another), with its typed fields (`new_task`: `agent`, `mode` `ask`, `do` or `discuss`, `effort`, `local`, `manual_steps`, `relations`, `send`), each left out taking the project's settings read at the decision (the agent: `default_agent`, else the project's `auto_assign_variant`, else `default_variant`; the effort: `default_effort`, for the default agent only; the mode: `default_mode`, do for ask without an `ask_session`). What Vikunja can carry is written there, where the task sync reads it back: the agent as the task's assignee at its creation, discuss as the `discuss_label`, the flags as their labels, the relations (`parent`, `blocked_by`, `related`, ...) as Vikunja relations, each label, the agent's user and each related task looked up before anything is created. What it cannot (the effort, and the mode ask) the action writes on Gordon's task row itself, and the task sync keeps: an effort as ever, and a row in mode ask while Vikunja reads as do (a `discuss` label added later still makes it discuss). Refused with `project-not-configured` for a project the routing file does not name, `no-default-agent`, `unknown-agent`, `unknown-effort` or `ask-lane-off`; it waits (`retry`) while the settings cannot be read. A command on a project, not a task: inbox kind `command/project`, delivery `command/project/<project>/<key>`, no project scope. A task branched from a message (`new_task.branched_from`, the transcript entry's id, with exactly one `parent` relation, the message's task) is recorded in that parent's thread: the command at the decision, and once the action created the task and wrote its row, the task itself (see "Task transcript"); the action is not applied before that entry is written. With `attachments` (at most 10 ids of `POST /api/uploads`, `createTask` refusing an id no upload has), each upload is attached to the created task as `<upload id>-<file name>` (the prefix finds it again after a lost answer), then copied into Gordon's attachments of the task, before the first message is queued; Vikunja refusing a file, or an upload gone, fails the action for good, leaving the task created with its row and its parent's thread entry but no first message | the task sync keeps its row; with `send`, Gordon's own command on the new task (delivery `command/task/<vikunja id>/gordon-new-task`, header `X-Gordon-Synthetic: new-task`), queued once the task is set up: a `start` (do and discuss: the run reads the description) or, in mode ask, an `ask` of the description (the title without one) |
@@ -2048,7 +2049,7 @@ decision's `dispatch`, one waiting for its blockers `act` with reason
 `A-Z a-z 0-9 . _ -`; `comment` only with `retract`, a positive Vikunja
 comment id; `message` only with `retract`, a positive Gordon message id
 (the `message/<id>` ref of a `do`'s transcript entry), never with
-`comment`; `text` only and always with `ask`, `fan-out` and `do`, Markdown of at most
+`comment`; `text` only and always with `ask`, `fan-out`, `do` and `note`, Markdown of at most
 16 KiB, UTF-8 without NUL and not blank; `proposals` only and always with `approve-subtasks` and `reject-subtasks`, 1 to 64 positive proposal ids; `fix_suggestions` (a boolean)
 only and always with `set-fix-suggestions`; `relation` only and always with `set-relation`, its
 `other_task` a Vikunja task id, not a Gordon one; the agent commands are
@@ -2118,7 +2119,7 @@ task id, defaulting to the token's task; all annotated read-only but
 | Tool | Answer (`structuredContent`, and the same JSON as text) |
 | --- | --- |
 | `get_task` | `{"id","vikunja_id","project","title","status","mode","agent","effort","local","manual_steps","fix_suggestions","own","description"}`, the description read fresh from Vikunja (HTML) |
-| `read_transcript` | `{"task_id","entries":[{"id","at","source","kind","author","detail","ref","body"}],"next"}`: `after` (default 0) and `limit` (default 100, at most 200) page like `GET /v2/tasks/{id}/transcript` |
+| `read_transcript` | `{"task_id","entries":[{"id","at","source","kind","author","detail","ref","body"}],"next"}`: `after` (default 0) and `limit` (default 100, at most 200) page like `GET /v2/tasks/{id}/transcript`; the owner's notes (`owner_message`, detail `note`) are left out, so a page may hold fewer than `limit` entries and still name `next` |
 | `list_relations` | `{"task_id","relations":[{"kind","task":{"id","vikunja_id","project","title","status","mode","agent"}}]}`, `kind` one of `parent`, `subtask`, `blocked_by`, `blocking`, `related`, ordered by kind then id |
 | `list_subtasks` | `{"task_id","subtasks":[{"id","vikunja_id","project","title","status","mode","agent"}]}` |
 | `list_attachments` | `{"task_id","attachments":[{"id","name","mime","size","created"}]}`, from Vikunja |

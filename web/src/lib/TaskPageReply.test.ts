@@ -101,6 +101,21 @@ describe('TaskPage reply box', () => {
 		expect(screen.queryByRole('button', { name: 'Retract' })).toBeNull();
 	});
 
+	it('sends a note, which the thread shows as a note with no progress to follow', async () => {
+		const { commands, emit } = setup();
+		await settle();
+		await fireEvent.click(screen.getByRole('radio', { name: 'note' }));
+		await send('tried X, it failed');
+		expect(commands.sendMessage).toHaveBeenCalledWith('1', 'k1', 'NOTE', 'tried X, it failed');
+		expect(within(pending()!).getByText('note')).toBeTruthy();
+		await emit('entry', entry(10, { source: 'gordon', kind: 'owner_message', detail: 'note', body: 'tried X, it failed', key: commandKey(1001, 'k1') }));
+		expect(pending()).toBeNull();
+		const thread = screen.getByRole('list', { name: 'Thread' });
+		expect(within(thread).getByText('note').className).toBe('chip info');
+		expect(threadText()).toContain('tried X, it failed');
+		expect(threadText()).not.toContain('·');
+	});
+
 	it('shows why Gordon refused a message, in the thread', async () => {
 		const { emit } = setup();
 		await settle();

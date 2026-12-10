@@ -113,7 +113,9 @@ func ownerCommands() []event.Command {
 	approve.Proposals = []int64{3}
 	do := webCommand(event.CommandDo, "do")
 	do.Text = "wrap the call"
-	return []event.Command{do, start, webCommand(event.CommandCancel, "cancel"), webCommand(event.CommandClose, "close"),
+	note := webCommand(event.CommandNote, "note")
+	note.Text = "for the record"
+	return []event.Command{do, note, start, webCommand(event.CommandCancel, "cancel"), webCommand(event.CommandClose, "close"),
 		webCommand(event.CommandReReview, "rr"), webCommand(event.CommandMergeWhenGreen, "mwg"), rel,
 		webCommand(event.CommandRunSteps, "steps"), retract, ask, fanOut, fix, setAgent, webCreate("create"),
 		approve, reject}

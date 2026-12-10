@@ -1,5 +1,5 @@
 // What the thread page sends: a message to the task's responder (ask or
-// do) and the one-click commands no model answers. Each is a mutation that
+// do) or a note no model reads, and the one-click commands no model answers. Each is a mutation that
 // stores a command under an idempotency key; the worker decides it from
 // the fresh task, and the transcript says what became of it: the entry
 // keyed by the command once it is recorded, and a notice keyed by it and
@@ -9,7 +9,13 @@ import { dropCommand } from './board';
 import type { TaskMode } from './inbox';
 import type { Entry, PullRequest, TaskStatus } from './thread';
 
-export type MessageMode = 'ASK' | 'DO';
+export type MessageMode = 'ASK' | 'DO' | 'NOTE';
+
+/** How the reply box and its pending messages name each mode. */
+export const MODE_LABELS: Record<MessageMode, string> = { ASK: 'ask', DO: 'do', NOTE: 'note' };
+
+/** What a note does: nothing but its entry in the thread. */
+export const NOTE_HINT = 'Note: recorded in the thread for the record; no agent or model reads it.';
 
 export const SEND_MUTATION = `mutation SendMessage($id: ID!, $key: String!, $mode: MessageMode!, $text: String!) {
   sendMessage(id: $id, key: $key, mode: $mode, text: $text) { task command duplicate }

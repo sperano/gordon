@@ -23,6 +23,7 @@
 		AGENT_SLOT,
 		agentTargets,
 		doHint,
+		MODE_LABELS,
 		progressOf,
 		moveTargets,
 		rowCommands,
@@ -105,7 +106,6 @@
 	/** The outbox slot of the reply box's messages; a command's is its name. */
 	const MESSAGE_SLOT = 'message';
 	const RETRACT_SLOT = 'retract:';
-	const MODE_LABELS: Record<MessageMode, string> = { ASK: 'ask', DO: 'do' };
 	// svelte-ignore state_referenced_locally
 	const outbox = new Outbox(newKey);
 

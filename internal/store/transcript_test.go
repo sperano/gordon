@@ -373,6 +373,11 @@ func TestRecentTranscriptForPrompt(t *testing.T) {
 	insert(6, string(store.KindComment), key("other"), "other task")
 	insert(transcriptTask, string(store.KindSubtaskEvent), nil, "no key")
 	insert(transcriptTask, string(store.KindComment), key("c2"), "two")
+	// The owner's note is left out; another owner message is not.
+	for _, detail := range []string{store.DetailNote, "do"} {
+		storetest.Exec(t, dbURL, `INSERT INTO transcript_entries (vikunja_id, source, kind, key, detail, body)
+			VALUES ($1, 'gordon', $2, $3, $4, $4)`, transcriptTask, string(store.KindOwnerMessage), "m-"+detail, detail)
+	}
 	bodies := func(rt store.RecentTranscript) []string {
 		var out []string
 		for _, e := range rt.Entries {
@@ -388,10 +393,10 @@ func TestRecentTranscriptForPrompt(t *testing.T) {
 		earlier bool
 		started bool
 	}{
-		"all":                 {transcriptTask, nil, 10, []string{"start", "one", "no key", "two"}, false, true},
-		"exactly the limit":   {transcriptTask, nil, 4, []string{"start", "one", "no key", "two"}, false, true},
-		"newest within limit": {transcriptTask, nil, 2, []string{"no key", "two"}, true, true},
-		"excluded keys":       {transcriptTask, []string{"c2", "created"}, 10, []string{"one", "no key"}, false, true},
+		"all":                 {transcriptTask, nil, 10, []string{"start", "one", "no key", "two", "do"}, false, true},
+		"exactly the limit":   {transcriptTask, nil, 5, []string{"start", "one", "no key", "two", "do"}, false, true},
+		"newest within limit": {transcriptTask, nil, 2, []string{"two", "do"}, true, true},
+		"excluded keys":       {transcriptTask, []string{"c2", "created"}, 10, []string{"one", "no key", "do"}, false, true},
 		"not started":         {6, nil, 10, []string{"other task"}, false, false},
 		"no entries":          {99, nil, 10, nil, false, false},
 	}
