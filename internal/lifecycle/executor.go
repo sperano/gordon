@@ -34,8 +34,8 @@ type Locker interface {
 }
 
 // noticeLockTimeout bounds the check and the write held under a target
-// lock, so a slow Vikunja cannot keep the lock's pool connection idle in
-// its transaction for longer. A write cut short is ambiguous and
+// lock, so a slow Vikunja or store cannot keep the lock's session held
+// for longer. A write cut short is ambiguous and
 // recovered by its check.
 const noticeLockTimeout = time.Minute
 
