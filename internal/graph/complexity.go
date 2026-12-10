@@ -66,8 +66,8 @@ func NewConfig(r *Resolver) Config {
 }
 
 // weighMutations gives every mutation of c CommandCost on top of its
-// selection: each stores a command, or writes a project's settings or an
-// API token.
+// selection: each stores a command, or writes a project's settings, an
+// API token or a task's snooze.
 func weighMutations(c *Config) {
 	m := &c.Complexity.Mutation
 	task := func(child int, _ ID, _ string) int { return child + CommandCost }
@@ -88,6 +88,8 @@ func weighMutations(c *Config) {
 	m.ApproveSubtasks, m.RejectSubtasks = decide, decide
 	mark := func(child int, _ string, _ bool) int { return child + CommandCost }
 	m.SetProjectFavorite, m.SetProjectArchived = mark, mark
+	m.SnoozeTask = func(child int, _ ID, _ *int, _ *time.Time, _ *bool) int { return child + CommandCost }
+	m.UnsnoozeTask = func(child int, _ ID) int { return child + CommandCost }
 }
 
 // TranscriptRows is the most rows a transcript page of limit reads: the

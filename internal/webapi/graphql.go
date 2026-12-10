@@ -65,12 +65,14 @@ func newGraphQL(c Config) (query, stream http.Handler) {
 // onboardProject while the form is off, the token fields' refusals
 // (a token calling them, minting while tokens are off, a bad name or
 // expiry, a name taken, an unknown token), and a cancelBuild while
-// fonderie is off or of a bad build id.
+// fonderie is off or of a bad build id, and a snooze's refusals (its
+// arguments, a past end, no open blocker, a closed task).
 var callerErrors = []error{graph.ErrBadID, graph.ErrBadLimit, graph.ErrBadProject, graph.ErrBadKey, graph.ErrNoTask,
 	graph.ErrNoOtherTask, graph.ErrUnknownProject, graph.ErrBadCommand, settings.ErrInvalid, graph.ErrNoSettings,
 	graph.ErrSettingsChanged, onboard.ErrInvalid, graph.ErrOnboardingOff, graph.ErrForwardAuthOnly, graph.ErrTokensOff,
 	graph.ErrBadTokenName, graph.ErrBadTokenExpiry, graph.ErrTokenNameTaken, graph.ErrNoToken, graph.ErrBuildsOff,
-	graph.ErrBadBuildID}
+	graph.ErrBadBuildID, graph.ErrSnoozeChoice, graph.ErrSnoozeDays, graph.ErrSnoozePast, graph.ErrNoOpenBlocker,
+	graph.ErrTaskClosed}
 
 // presenter shows the caller's own mistakes (callerErrors, a query the
 // schema refuses) as they are, fonderie's failures as

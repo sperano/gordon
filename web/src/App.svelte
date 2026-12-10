@@ -28,6 +28,7 @@
 	import { loadParent } from './lib/parent';
 	import { relationsApi } from './lib/relations';
 	import { routeOf } from './lib/route';
+	import { snoozeApi } from './lib/snooze';
 	import { settingsApi, settingsHref } from './lib/settings';
 	import { boardProject, loadProjects as readProjects } from './lib/sidebar';
 	import { tokensApi } from './lib/apitokens';
@@ -56,6 +57,8 @@
 		loadBuildsStatus?: () => Promise<BuildsStatus>;
 		/** Opens the builds subscription (through fetchFn by default). */
 		subscribeBuilds?: OpenBuildsStream;
+		/** Loads another page (location.assign by default). */
+		go?: (href: string) => void;
 	}
 
 	let {
@@ -68,7 +71,8 @@
 		openSource,
 		newKey,
 		loadBuildsStatus = () => readBuildsStatus((input, init) => fetch(input, init)),
-		subscribeBuilds
+		subscribeBuilds,
+		go = (href) => window.location.assign(href)
 	}: Props = $props();
 
 	/** Whether the builds page has its link: hidden until the API says the builds are on. */
@@ -114,12 +118,16 @@
 
 	/** The key that opens the quick-add line from any page. */
 	const NEW_TASK_KEY = 'n';
+	/** The key that goes to the inbox from any other page. */
+	const INBOX_KEY = 'i';
+	const INBOX_HREF = '/';
 	const tasks = $derived(newTaskApi(fetchFn));
 	const commands = $derived(commandsApi(fetchFn));
 	const settings = $derived(settingsApi(fetchFn));
 	const tokens = $derived(tokensApi(fetchFn));
 	const projects = $derived(newProjectApi(fetchFn));
 	const relations = $derived(relationsApi(fetchFn));
+	const snooze = $derived(snoozeApi(fetchFn));
 	let adding = $state(false);
 	/** The board or list on screen, told of each task stored so it reads until the task shows. */
 	let boardPage = $state<{ created: (project: string) => void } | undefined>();
@@ -128,6 +136,9 @@
 		if (!adding && route.page !== 'new' && isShortcut(e, NEW_TASK_KEY)) {
 			e.preventDefault();
 			adding = true;
+		} else if (!adding && route.page !== 'inbox' && isShortcut(e, INBOX_KEY)) {
+			e.preventDefault();
+			go(INBOX_HREF);
 		}
 	}
 </script>
@@ -143,7 +154,9 @@
 		</div>
 		<ul class="links">
 			<li>
-				<a href="/" aria-current={route.page === 'inbox' ? 'page' : undefined}>Inbox</a>
+				<a href={INBOX_HREF} aria-keyshortcuts={INBOX_KEY} aria-current={route.page === 'inbox' ? 'page' : undefined}
+					>Inbox <kbd aria-hidden="true">{INBOX_KEY}</kbd></a
+				>
 			</li>
 			<li>
 				<a href="/board" aria-current={route.page === 'board' || route.page === 'list' ? 'page' : undefined}
@@ -190,6 +203,7 @@
 					{commands}
 					{relations}
 					{tasks}
+					{snooze}
 					{newKey}
 					{now}
 				/>
@@ -303,6 +317,9 @@
 	}
 	.new button {
 		width: 100%;
+	}
+	.links a kbd {
+		float: right;
 	}
 	.new kbd {
 		margin-left: var(--space-1);
