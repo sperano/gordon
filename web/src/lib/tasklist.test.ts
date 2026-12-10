@@ -24,7 +24,7 @@ function row(over: Parameters<typeof summary>[0] = {}, parent?: ListRow['parent'
 	return { task: summary(over), parent };
 }
 
-/** A fake Storage holding items, or throwing on every call. */
+/** A fake Storage holding items; with throws, getItem and setItem throw. */
 function storage(items: Record<string, string> = {}, throws = false): Storage {
 	const fail = () => {
 		throw new Error('storage disabled');
@@ -198,6 +198,14 @@ describe('toggleColumn', () => {
 });
 
 describe('parsePrefs', () => {
+	it('defaults to the open tasks, most recently changed first, in every column but effort and created', () => {
+		expect(parsePrefs(null)).toEqual({
+			columns: ['id', 'title', 'project', 'status', 'mode', 'agent', 'parent', 'flags', 'updated'],
+			sort: { column: 'updated', direction: 'desc' },
+			showClosed: false
+		});
+	});
+
 	it.each([null, '', 'not json', '42', 'null', '[]'])('takes the defaults from %j', (stored) => {
 		expect(parsePrefs(stored)).toEqual(DEFAULT_PREFS);
 	});
@@ -242,7 +250,9 @@ describe('loadPrefs and savePrefs', () => {
 	it('uses the defaults without a store or where it throws, and saves nothing there', () => {
 		expect(loadPrefs(undefined)).toEqual(DEFAULT_PREFS);
 		expect(loadPrefs(storage({}, true))).toEqual(DEFAULT_PREFS);
-		expect(() => savePrefs(storage({}, true), PREFS)).not.toThrow();
+		const items: Record<string, string> = {};
+		expect(() => savePrefs(storage(items, true), PREFS)).not.toThrow();
+		expect(items).toEqual({});
 		expect(() => savePrefs(undefined, PREFS)).not.toThrow();
 	});
 });

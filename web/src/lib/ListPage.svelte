@@ -12,7 +12,9 @@
 	import {
 		listHref,
 		loadPrefs,
+		LIST_STORAGE_KEY,
 		nextSort,
+		parsePrefs,
 		rowShows,
 		rowsOf,
 		savePrefs,
@@ -71,6 +73,14 @@
 		savePrefs(store, next);
 	}
 
+	/** Another tab saved its choice: this one takes it, so its next save
+	 * does not write back the copy read at mount. */
+	function reload(e: StorageEvent) {
+		if (e.key === LIST_STORAGE_KEY) {
+			prefs = parsePrefs(e.newValue);
+		}
+	}
+
 	function sortBy(column: SortColumn) {
 		change({ ...prefs, sort: nextSort(prefs.sort, column) });
 	}
@@ -86,6 +96,8 @@
 	// A hidden tab skips its reads and catches up when shown again.
 	onMount(() => poll(() => void reader.refresh(), refreshMs));
 </script>
+
+<svelte:window onstorage={reload} />
 
 <div class="list-page">
 	<nav class="projects" aria-label="Projects">

@@ -184,7 +184,41 @@ describe('ListPage', () => {
 		renderPage({ items: { [LIST_STORAGE_KEY]: JSON.stringify(stored) } });
 		await settle();
 		expect(headers()).toEqual(['Title', 'Created']);
-		expect(cells().map((r) => r[0])).toEqual(['Plan it', 'Build it', 'Ship it']);
+		expect(cells()).toEqual([
+			['Plan it', '5d ago'],
+			['Build it', '5d ago'],
+			['Ship it', '5d ago']
+		]);
+		const created = screen.getByRole('link', { name: 'Plan it' }).closest('tr')!.querySelector('time')!;
+		expect(created.getAttribute('datetime')).toBe('2026-12-01T10:00:00Z');
+		expect(created.getAttribute('title')).toBe('Dec 1, 2026, 10:00 UTC');
+	});
+
+	it("takes another tab's choice, so its next save keeps it", async () => {
+		const { items } = renderPage();
+		await settle();
+		const other = { columns: ['title', 'updated'], sort: { column: 'title', direction: 'asc' }, showClosed: false };
+		await act(() =>
+			window.dispatchEvent(new StorageEvent('storage', { key: LIST_STORAGE_KEY, newValue: JSON.stringify(other) }))
+		);
+		expect(headers()).toEqual(['Title ▲', 'Updated']);
+		await fireEvent.click(screen.getByRole('checkbox', { name: 'Show closed tasks' }));
+		expect(JSON.parse(items[LIST_STORAGE_KEY])).toEqual({ ...other, showClosed: true });
+	});
+
+	it("ignores another tab's change to another key", async () => {
+		renderPage();
+		await settle();
+		await act(() => window.dispatchEvent(new StorageEvent('storage', { key: 'gordon.theme', newValue: 'dark' })));
+		expect(headers()).toEqual(['#', 'Title', 'Project', 'Status', 'Mode', 'Agent', 'Parent', 'Flags', 'Updated ▼']);
+	});
+
+	it('flags a task with steps to run after its merge', async () => {
+		const steps = summary({ id: '8', vikunjaId: 108, title: 'Deploy it', manualSteps: true });
+		renderPage({ load: loader(boardPage(board([steps]))) });
+		await settle();
+		const row = screen.getByRole('link', { name: 'Deploy it' }).closest('tr')!;
+		expect(within(row).getByText('manual steps').className).toContain('attention');
 	});
 
 	it('marks archived tasks', async () => {
