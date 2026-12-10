@@ -83,3 +83,28 @@ func TestTrustedLeavesAgentRepliesOut(t *testing.T) {
 		t.Errorf("ByService without a service user %+v, want none", got)
 	}
 }
+
+// TestAgentReplyDetail: the detail carries the agent and its Markdown as
+// written, through JSON; a name no agent user may have is UnnamedAgent,
+// on the way in and out.
+func TestAgentReplyDetail(t *testing.T) {
+	d := NewAgentReply("claude-opus", "Done: **PR** <b>x</b>\n\"q\"")
+	if got, want := d.String(), `{"agent":"claude-opus","text":"Done: **PR** \u003cb\u003ex\u003c/b\u003e\n\"q\""}`; got != want {
+		t.Fatalf("detail %s, want %s", got, want)
+	}
+	back, err := ParseAgentReply(d.String())
+	if err != nil || back != d {
+		t.Fatalf("ParseAgentReply = %+v, %v, want %+v", back, err, d)
+	}
+	for _, agent := range []string{"", "two words", "<b>"} {
+		if got := NewAgentReply(agent, "x").Agent; got != UnnamedAgent {
+			t.Errorf("NewAgentReply(%q) agent %q, want %q", agent, got, UnnamedAgent)
+		}
+		if got, err := ParseAgentReply(`{"agent":"` + agent + `","text":"x"}`); err != nil || got.Agent != UnnamedAgent {
+			t.Errorf("ParseAgentReply of agent %q = %+v, %v, want %q", agent, got, err, UnnamedAgent)
+		}
+	}
+	if _, err := ParseAgentReply(AgentReplyText("claude-opus", "x")); err == nil {
+		t.Fatal("a rendered reply parsed as a detail, want an error")
+	}
+}

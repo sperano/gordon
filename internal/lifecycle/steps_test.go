@@ -22,7 +22,7 @@ func TestStepsNoticesPostTheDecisionsText(t *testing.T) {
 				t.Fatalf("%s: %v", kind, err)
 			}
 		}
-		if cs := f.comments[5]; len(cs) != 1 || cs[0].Comment != a.Detail {
+		if cs := f.posts(5); len(cs) != 1 || cs[0].Comment != a.Detail {
 			t.Fatalf("%s comments %+v, want the decision's text once", kind, cs)
 		}
 	}

@@ -28,7 +28,8 @@ const (
 // the pull request (with its files, mergeability and creation time),
 // its head's check runs, reviews, conversation and review threads, the
 // Kelos Tasks of its repository's Workspaces and of its Vikunja task,
-// that task with its comments and reactions, and when it was all read.
+// that task with its thread's messages and whether ntfy delivered the
+// head, and when it was all read.
 type Readiness struct {
 	PullRequest event.PullRequest    `json:"pull_request"`
 	CheckRuns   []event.CheckRun     `json:"check_runs"`
@@ -41,9 +42,9 @@ type Readiness struct {
 	Tasks         []KelosTask         `json:"tasks"`
 	Task          event.Task          `json:"task"`
 	TaskComments  []event.TaskComment `json:"task_comments"`
-	// Reactions are the reaction values on the task (the ntfy
-	// bookkeeping), read only with ntfy on.
-	Reactions []string `json:"reactions,omitempty"`
+	// NtfyDelivered reports the head delivered to ntfy (Gordon's ntfy
+	// sends), read only with ntfy on.
+	NtfyDelivered bool `json:"ntfy_delivered,omitempty"`
 	// FixSuggestions is the task's fix-suggestions flag (store.LinkedTask),
 	// read only with review bots configured: their suggestions count.
 	FixSuggestions bool      `json:"fix_suggestions,omitempty"`
@@ -244,7 +245,7 @@ func (g *gate) announcedWrites() {
 		return
 	}
 	g.labels(verdictReady, nil)
-	if g.r.notifies() && !g.delivered() && g.verdict().ready() {
+	if g.r.notifies() && !g.rd.NtfyDelivered && g.verdict().ready() {
 		g.notify(nil)
 	}
 	if g.mergeWanted() && g.verdict().ready() {

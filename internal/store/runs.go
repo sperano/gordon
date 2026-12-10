@@ -29,7 +29,7 @@ type SubmitRun struct {
 	Project string
 	TaskID  int64
 	// CommentID is the owner's request a follow-up answers (0 for a run
-	// of none), for the ⏳ of a held submission.
+	// of none): a queued one can be retracted.
 	CommentID int64
 	// MessageID is the Gordon-owned message a follow-up answers in place
 	// of a comment (0 for any other run).

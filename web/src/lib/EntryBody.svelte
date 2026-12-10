@@ -1,12 +1,12 @@
 <script lang="ts">
-	// An entry's body in its source's format: Vikunja's HTML (made safe),
-	// GitHub's Markdown, Gordon's Markdown for a message sent through it
-	// (the owner's, the ask lane's reply) and plain text otherwise (a step's
-	// command and log, a notice).
+	// An entry's body in its source's format: Vikunja's HTML and Gordon's
+	// notices (made safe), GitHub's Markdown, Gordon's Markdown for a
+	// message sent through it (the owner's, an agent's reply) and plain
+	// text otherwise (a step's command and log).
 	import Markdown from '../run/conversation/Markdown.svelte';
 	import { parseMarkdown } from '../run/lib/markdown';
 	import HtmlNodes from './HtmlNodes.svelte';
-	import { sanitize } from './html';
+	import { isHtml, sanitize } from './html';
 	import type { Entry } from './thread';
 
 	let { entry }: { entry: Pick<Entry, 'source' | 'body'> & Partial<Pick<Entry, 'kind'>> } = $props();
@@ -17,7 +17,7 @@
 
 {#if entry.body !== ''}
 	<div class="body">
-		{#if entry.source === 'vikunja'}
+		{#if isHtml(entry)}
 			<HtmlNodes nodes={sanitize(entry.body)} />
 		{:else if markdown}
 			<Markdown blocks={parseMarkdown(entry.body)} />

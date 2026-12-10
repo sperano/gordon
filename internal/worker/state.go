@@ -13,9 +13,14 @@ import (
 	"github.com/sperano/gordon/internal/route"
 )
 
-// TaskReader reads a fresh Vikunja task and its comments.
+// TaskReader reads a fresh Vikunja task.
 type TaskReader interface {
 	Task(ctx context.Context, id int64) (event.Task, error)
+}
+
+// ThreadReader reads the messages on a Vikunja task's thread, Gordon's
+// notices among them (transcript.Thread).
+type ThreadReader interface {
 	TaskComments(ctx context.Context, id int64) ([]event.TaskComment, error)
 }
 
@@ -45,6 +50,17 @@ type ReviewReader interface {
 // errNoReviews is a review read with no reader configured.
 var errNoReviews = errors.New("no review reader")
 
+// errNoThread is a thread read with no reader configured.
+var errNoThread = errors.New("no task thread reader")
+
+// taskComments reads the messages on task id's thread.
+func (s StateReader) taskComments(ctx context.Context, id int64) ([]event.TaskComment, error) {
+	if s.Thread == nil {
+		return nil, errNoThread
+	}
+	return s.Thread.TaskComments(ctx, id)
+}
+
 // errNoHistory is a history read with no reader configured.
 var errNoHistory = errors.New("no pull-request history reader")
 
@@ -55,8 +71,11 @@ var errNoHistory = errors.New("no pull-request history reader")
 // handled costs no API call. A failed read leaves that part of the state
 // nil, which the router answers with retry.
 type StateReader struct {
-	Config  profile.Config
-	Tasks   TaskReader
+	Config profile.Config
+	Tasks  TaskReader
+	// Thread reads a task's messages, for a chain's and a readiness
+	// verdict's notices.
+	Thread  ThreadReader
 	PRs     PullRequestReader
 	History HistoryReader
 	// Readiness reads the PR readiness state.
@@ -249,7 +268,7 @@ func (s StateReader) readChain(ctx context.Context, st *route.State) error {
 		st.Task = nil
 		return err
 	}
-	comments, err := s.Tasks.TaskComments(ctx, t.ID)
+	comments, err := s.taskComments(ctx, t.ID)
 	if err != nil {
 		st.Task = nil
 		return err

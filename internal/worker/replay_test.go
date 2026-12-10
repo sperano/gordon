@@ -206,7 +206,7 @@ func serveReadiness(e *env, rds []route.Readiness) {
 		fr.open = append(fr.open, upstream.ListedPR{PullRequest: pr})
 		fr.now = rd.ReadAt
 	}
-	e.proc.State.Readiness = Readiness{GitHub: fr, Kelos: fr, Reactions: fr, Open: fr, Now: func() time.Time { return fr.now }}
+	e.proc.State.Readiness = Readiness{GitHub: fr, Kelos: fr, Ntfy: fr, Open: fr, Now: func() time.Time { return fr.now }}
 }
 
 // fixtureReadiness serves a fixture's readiness state.
@@ -246,13 +246,13 @@ func (f *fixtureReadiness) Tasks(_ context.Context, selector string) ([]route.Ke
 	return out, nil
 }
 
-func (f *fixtureReadiness) TaskReactions(_ context.Context, id int64) ([]string, error) {
+func (f *fixtureReadiness) NtfyDelivered(_ context.Context, id int64, sha string) (bool, error) {
 	for _, rd := range f.byHead {
-		if rd.Task.ID == id {
-			return rd.Reactions, nil
+		if rd.Task.ID == id && rd.PullRequest.HeadSHA == sha {
+			return rd.NtfyDelivered, nil
 		}
 	}
-	return nil, nil
+	return false, nil
 }
 
 func (f *fixtureReadiness) OpenPullRequests(context.Context, string) ([]upstream.ListedPR, error) {

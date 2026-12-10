@@ -26,6 +26,7 @@ import (
 	"github.com/sperano/gordon/internal/store"
 	"github.com/sperano/gordon/internal/store/storetest"
 	"github.com/sperano/gordon/internal/submit"
+	"github.com/sperano/gordon/internal/transcript"
 	"github.com/sperano/gordon/internal/worker"
 )
 
@@ -102,13 +103,13 @@ func newHeldWorld(t *testing.T) *heldWorld {
 	cfg.Limits = dispatch.Limits{Default: 1}
 	backoff := worker.Backoff{Base: time.Second, Max: time.Minute}
 	w.proc = &worker.Processor{Store: s, Router: route.Router{Config: routing},
-		State: worker.StateReader{Config: routing, Tasks: vikunjaTasks{w.vik}, PRs: noPRs{}},
+		State: worker.StateReader{Config: routing, Tasks: vikunjaTasks{w.vik}, Thread: w.thread(routing), PRs: noPRs{}},
 		Tasks: dispatch.Preparer{Builder: dispatch.Builder{Routing: routing, Config: cfg}, Comments: vikunjaTasks{w.vik}},
 		Owner: "w", Concurrency: 4, LeaseTTL: heldTTL, MaxAttempts: 3, Backoff: backoff,
 		Projects: &worker.Limiter{}, DeferDelay: time.Second, Metrics: w.m, Log: w.log}
 	w.holds = &Holds{Store: s}
 	vik := &Executor{W: w.vik.writer(), Policy: routing.Policy, Agents: []string{"claude-opus"}, Runs: s, Lock: s, Notices: s,
-		Namespace: route.KelosNamespace}
+		Thread: w.thread(routing), Namespace: route.KelosNamespace}
 	ex := map[action.Kind]worker.Executor{
 		action.SubmitTask: &submit.Executor{Runs: s, Kelos: w.api, Limits: cfg.Limits, BusyDelay: heldBusyDelay,
 			Holds: w.holds, Metrics: w.m, Log: w.log},
@@ -202,14 +203,29 @@ func (w *heldWorld) runName() string {
 	return run.Identity{Family: run.VikunjaImplement, Project: "gordon", Variant: "claude-opus", TaskID: heldID}.Name()
 }
 
-// queuedNotices are the task's hold notices.
-func (w *heldWorld) queuedNotices() []string {
-	w.vik.mu.Lock()
-	defer w.vik.mu.Unlock()
+// storeThread is the tasks' threads in the store: read through the
+// transcript, recorded in the store.
+type storeThread struct {
+	transcript.Thread
+	*store.Store
+}
+
+// thread is the world's task threads, in its store.
+func (w *heldWorld) thread(routing profile.Config) storeThread {
+	return storeThread{transcript.Thread{Store: w.store, Service: routing.Policy.VikunjaServiceUser}, w.store}
+}
+
+// queuedNotices are the hold notices on the task's thread.
+func (w *heldWorld) queuedNotices(t *testing.T) []string {
+	t.Helper()
+	rs, err := w.store.TaskThread(context.Background(), heldID)
+	if err != nil {
+		t.Fatal(err)
+	}
 	var out []string
-	for _, c := range w.vik.comments[heldID] {
-		if strings.Contains(c.Comment, "KELOS TASK <code>"+w.runName()+"</code> WAITS IN LINE") {
-			out = append(out, c.Comment)
+	for _, r := range rs {
+		if r.Kind == store.KindNotice && strings.Contains(r.Body, "KELOS TASK <code>"+w.runName()+"</code> WAITS IN LINE") {
+			out = append(out, r.Body)
 		}
 	}
 	return out
@@ -232,7 +248,7 @@ func (w *heldWorld) held(t *testing.T) {
 	}
 	want := notice.QueuedText("", notice.Hold{Run: w.runName(), Reason: notice.HoldLimit, Variant: "claude-opus",
 		Running: 1, Limit: 1})
-	if ns := w.queuedNotices(); len(ns) != 1 || !strings.HasPrefix(ns[0], want) {
+	if ns := w.queuedNotices(t); len(ns) != 1 || !strings.HasPrefix(ns[0], want) {
 		t.Fatalf("hold notices %q, want one starting %q", ns, want)
 	}
 	if st := w.submitState(t); st != store.ActionPending || len(w.kelos.Creates()) != 0 {
@@ -252,7 +268,7 @@ func TestRunDeferredThenSubmitted(t *testing.T) {
 		Spec:   kelos.Spec{Prompt: "x", Worker: &kelos.Worker{Type: "claude-code", WorkspaceRef: &kelos.Ref{Name: "vigie"}}},
 		Status: &kelos.Status{Phase: kelos.PhaseRunning}})
 	w.retry(t) // runs 2 of 1 now: the same hold
-	if ns := w.queuedNotices(); len(ns) != 1 {
+	if ns := w.queuedNotices(t); len(ns) != 1 {
 		t.Fatalf("%d hold notices after three deferrals, want one", len(ns))
 	}
 	w.kelos.SetPhase(otherTask, kelos.PhaseSucceeded)
@@ -264,7 +280,7 @@ func TestRunDeferredThenSubmitted(t *testing.T) {
 	if got := labels(w.vik.get(heldID)); len(got) != 0 {
 		t.Fatalf("labels of the started task %v, want none", got)
 	}
-	if ns := w.queuedNotices(); len(ns) != 1 {
+	if ns := w.queuedNotices(t); len(ns) != 1 {
 		t.Fatalf("%d hold notices after the start, want the one", len(ns))
 	}
 }

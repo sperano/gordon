@@ -7,6 +7,7 @@ import (
 	"slices"
 	"strconv"
 	"strings"
+	"time"
 
 	"github.com/sperano/gordon/internal/action"
 	"github.com/sperano/gordon/internal/profile"
@@ -16,8 +17,9 @@ import (
 )
 
 // reactionEmoji maps the router's reaction names to the emoji Vikunja
-// stores (webhook_enricher.FOLLOWUP_REACTION, the reconciler's ⏳, a
-// discuss follow-up's 💬).
+// stores (webhook_enricher.FOLLOWUP_REACTION, a discuss follow-up's 💬).
+// The router no longer queues the ⏳ of a held request; its name stays
+// for the reactions queued before.
 var reactionEmoji = map[string]string{"eyes": "👀", "hourglass": "⏳", "speech_balloon": "💬"}
 
 // Runs reads the runs a notice names.
@@ -30,6 +32,12 @@ type Runs interface {
 type Locker interface {
 	WithTargetLock(ctx context.Context, target string, fn func(context.Context) error) error
 }
+
+// noticeLockTimeout bounds the check and the write held under a target
+// lock, so a slow Vikunja or store cannot keep the lock's session held
+// for longer. A write cut short is ambiguous and
+// recovered by its check.
+const noticeLockTimeout = time.Minute
 
 // TaskMessages reads a Kelos Task's status message ("" when it is gone);
 // an error is a read that failed and is retried.
@@ -49,8 +57,14 @@ type Executor struct {
 	AutoAssignUsers map[int64]int64
 	Runs            Runs
 	Lock            Locker
-	// Notices records the notices' posts.
+	// Notices reads the records of the notices posted on Vikunja before
+	// Thread kept them.
 	Notices NoticeLog
+	// Thread is where the notices and the agents' replies are recorded,
+	// and the messages they are checked against are read.
+	Thread Thread
+	// Sends keeps the ntfy sends' bookkeeping.
+	Sends NtfySends
 	// Tasks reads the task row whose status a projection writes.
 	Tasks TaskRows
 	Links Links

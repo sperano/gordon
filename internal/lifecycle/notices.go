@@ -25,17 +25,9 @@ func (e *Executor) trusted(ctx context.Context, task int64) ([]event.TaskComment
 	return notice.Trusted(all, e.Policy.VikunjaServiceUser), nil
 }
 
-// comments is every comment on the task, whoever wrote it.
+// comments are the messages on the task's thread, whoever wrote them.
 func (e *Executor) comments(ctx context.Context, task int64) ([]event.TaskComment, error) {
-	cs, err := e.W.Comments(ctx, task)
-	if err != nil {
-		return nil, err
-	}
-	out := make([]event.TaskComment, len(cs))
-	for i, c := range cs {
-		out[i] = event.TaskComment{ID: c.ID, Author: c.Author.Username, Body: c.Comment, Created: c.Created}
-	}
-	return out, nil
+	return e.Thread.TaskComments(ctx, task)
 }
 
 // legacyPosted reports a notice of the same intent already on the task,

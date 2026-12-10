@@ -308,7 +308,6 @@ func announced() route.Readiness {
 }
 
 func TestReadinessAnnouncedHead(t *testing.T) {
-	delivered := route.DeliveredReaction + "01234567"
 	cases := []struct {
 		name   string
 		change func(*route.Readiness)
@@ -318,7 +317,7 @@ func TestReadinessAnnouncedHead(t *testing.T) {
 		{"labels repaired, ntfy retried", func(*route.Readiness) {}, []string{readyLabel, notifyKey}, route.Act},
 		{"all done", func(rd *route.Readiness) {
 			rd.Task.Labels = append(rd.Task.Labels, "ready to merge")
-			rd.Reactions = []string{delivered}
+			rd.NtfyDelivered = true
 		}, nil, route.Duplicate},
 		{"ntfy waits for the full gate", func(rd *route.Readiness) {
 			rd.Task.Labels = append(rd.Task.Labels, "ready to merge")
@@ -327,12 +326,12 @@ func TestReadinessAnnouncedHead(t *testing.T) {
 		{"merge after the full gate", func(rd *route.Readiness) {
 			rd.Task.Labels = append(rd.Task.Labels, "ready to merge", "auto-merge")
 			rd.Task.LabelCreators = map[string][]string{"auto-merge": {"eric"}}
-			rd.Reactions = []string{delivered}
+			rd.NtfyDelivered = true
 		}, []string{mergeKey}, route.Act},
 		{"merge waits for a re-run check", func(rd *route.Readiness) {
 			rd.Task.Labels = append(rd.Task.Labels, "ready to merge", "auto-merge")
 			rd.Task.LabelCreators = map[string][]string{"auto-merge": {"eric"}}
-			rd.Reactions = []string{delivered}
+			rd.NtfyDelivered = true
 			rd.CheckRuns = append(rd.CheckRuns, check(7, "check", "in_progress", "", time.Time{}))
 		}, nil, route.Duplicate},
 		{"conflict since", func(rd *route.Readiness) {

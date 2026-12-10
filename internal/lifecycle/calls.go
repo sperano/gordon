@@ -21,7 +21,7 @@ func find[T any](ctx context.Context, w *Writer, path, s string, match func(T) (
 	seen := map[int64]bool{}
 	for page := 1; page <= maxSearchPages; page++ {
 		var batch []T
-		q := url.Values{"s": {s}, "page": {strconv.Itoa(page)}, "per_page": {strconv.Itoa(commentsPageSize)}}
+		q := url.Values{"s": {s}, "page": {strconv.Itoa(page)}, "per_page": {strconv.Itoa(pageSize)}}
 		if err := w.get(ctx, path, q, &batch); err != nil {
 			return 0, false, err
 		}
@@ -34,7 +34,7 @@ func find[T any](ctx context.Context, w *Writer, path, s string, match func(T) (
 				seen[k], fresh = true, fresh+1
 			}
 		}
-		if len(batch) < commentsPageSize || fresh == 0 {
+		if len(batch) < pageSize || fresh == 0 {
 			return 0, false, nil
 		}
 	}
@@ -106,19 +106,6 @@ func (w *Writer) Assign(ctx context.Context, task, user int64) error {
 	return w.do(ctx, http.MethodPut, fmt.Sprintf("/tasks/%d/assignees", task), nil, map[string]int64{"user_id": user}, nil)
 }
 
-// Comment posts a comment and returns it.
-func (w *Writer) Comment(ctx context.Context, task int64, text string) (Comment, error) {
-	var c Comment
-	err := w.do(ctx, http.MethodPut, fmt.Sprintf("/tasks/%d/comments", task), nil, map[string]string{"comment": text}, &c)
-	return c, err
-}
-
-// UpdateComment replaces a comment's text.
-func (w *Writer) UpdateComment(ctx context.Context, task, comment int64, text string) error {
-	return w.do(ctx, http.MethodPost, fmt.Sprintf("/tasks/%d/comments/%d", task, comment), nil,
-		map[string]string{"comment": text}, nil)
-}
-
 // Reactions reads a comment's reactions: value -> users.
 func (w *Writer) Reactions(ctx context.Context, comment int64) (map[string][]User, error) {
 	out := map[string][]User{}
@@ -142,19 +129,6 @@ func (w *Writer) MarkDone(ctx context.Context, task int64) error {
 	return w.do(ctx, http.MethodPost, fmt.Sprintf("/tasks/%d", task), nil, raw, nil)
 }
 
-// TaskReactions reads a task's reactions: value -> users.
-func (w *Writer) TaskReactions(ctx context.Context, task int64) (map[string][]User, error) {
-	out := map[string][]User{}
-	err := w.get(ctx, fmt.Sprintf("/tasks/%d/reactions", task), nil, &out)
-	return out, err
-}
-
-// ReactTask adds a reaction to a task (Vikunja creates with PUT;
-// repeating one is a no-op).
-func (w *Writer) ReactTask(ctx context.Context, task int64, value string) error {
-	return w.do(ctx, http.MethodPut, fmt.Sprintf("/tasks/%d/reactions", task), nil, map[string]string{"value": value}, nil)
-}
-
 // ErrTaskPages is a project's task listing that ran past maxSearchPages
 // pages without visit stopping it.
 var ErrTaskPages = errors.New("more task pages than Gordon reads")
@@ -175,7 +149,7 @@ func (w *Writer) SearchProjectTasks(ctx context.Context, project int64, done boo
 	for page := 1; page <= maxSearchPages; page++ {
 		var batch []Task
 		q := url.Values{"filter": {filter}, "sort_by": {"id"}, "order_by": {"desc"},
-			"page": {strconv.Itoa(page)}, "per_page": {strconv.Itoa(commentsPageSize)}}
+			"page": {strconv.Itoa(page)}, "per_page": {strconv.Itoa(pageSize)}}
 		if s != "" {
 			q.Set("s", s)
 		}
@@ -192,7 +166,7 @@ func (w *Writer) SearchProjectTasks(ctx context.Context, project int64, done boo
 				return nil
 			}
 		}
-		if len(batch) < commentsPageSize || fresh == 0 {
+		if len(batch) < pageSize || fresh == 0 {
 			return nil
 		}
 	}

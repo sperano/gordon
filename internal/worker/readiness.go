@@ -26,9 +26,10 @@ type KelosLister interface {
 	Tasks(ctx context.Context, selector string) ([]route.KelosTask, error)
 }
 
-// ReactionReader reads the reaction values on a Vikunja task.
-type ReactionReader interface {
-	TaskReactions(ctx context.Context, id int64) ([]string, error)
+// NtfyReader reads whether ntfy delivered a head of a Vikunja task's
+// pull request (store.Store.NtfyDelivered).
+type NtfyReader interface {
+	NtfyDelivered(ctx context.Context, task int64, sha string) (bool, error)
 }
 
 // OpenLister lists a repository's open pull requests.
@@ -39,10 +40,10 @@ type OpenLister interface {
 // Readiness is the StateReader's readiness readers; nil ones fail every
 // readiness read, which the router answers with retry.
 type Readiness struct {
-	GitHub    ReadinessReader
-	Kelos     KelosLister
-	Reactions ReactionReader
-	Open      OpenLister
+	GitHub ReadinessReader
+	Kelos  KelosLister
+	Ntfy   NtfyReader
+	Open   OpenLister
 	// Now is when the state is read; nil is time.Now.
 	Now func() time.Time
 }
@@ -51,7 +52,7 @@ type Readiness struct {
 var errNoReadiness = errors.New("no readiness reader")
 
 func (r Readiness) ok() bool {
-	return r.GitHub != nil && r.Kelos != nil && r.Reactions != nil && r.Open != nil
+	return r.GitHub != nil && r.Kelos != nil && r.Ntfy != nil && r.Open != nil
 }
 
 func (r Readiness) now() time.Time {
@@ -129,13 +130,13 @@ func (s StateReader) readOne(ctx context.Context, repo string, number int) (rout
 		},
 		func() (err error) { rd.Task, err = s.Tasks.Task(ctx, taskID); return err },
 		func() error { return s.readSiblings(ctx, &rd) },
-		func() (err error) { rd.TaskComments, err = s.Tasks.TaskComments(ctx, taskID); return err },
+		func() (err error) { rd.TaskComments, err = s.taskComments(ctx, taskID); return err },
 		func() error { return s.readKelos(ctx, &rd, taskID) },
 		func() error { return s.readReviews(ctx, &rd, taskID) },
 		func() error { return s.readCommitted(ctx, r, &rd) },
 		func() (err error) {
 			if s.Config.Policy.Readiness.Notify {
-				rd.Reactions, err = s.Readiness.Reactions.TaskReactions(ctx, taskID)
+				rd.NtfyDelivered, err = s.Readiness.Ntfy.NtfyDelivered(ctx, taskID, pr.HeadSHA)
 			}
 			return err
 		},

@@ -108,17 +108,3 @@ func TestVikunjaTasksOverTheCap(t *testing.T) {
 		t.Fatalf("Tasks over the cap: %v", err)
 	}
 }
-
-func TestVikunjaTaskComments(t *testing.T) {
-	c, _ := client(t, ProviderVikunja, func(w http.ResponseWriter, r *http.Request) {
-		if r.URL.Query().Get("page") == "1" {
-			fmt.Fprint(w, `[{"id":5,"comment":"hi","author":{"username":"gordon"},"created":"2026-11-20T09:00:00Z"}]`)
-			return
-		}
-		fmt.Fprint(w, `[]`)
-	})
-	cs, err := Vikunja{c}.TaskComments(ctx, 4)
-	if err != nil || len(cs) != 1 || cs[0].Author != "gordon" || cs[0].Body != "hi" {
-		t.Fatalf("TaskComments = %+v, %v", cs, err)
-	}
-}

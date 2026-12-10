@@ -51,32 +51,12 @@ func TestVikunjaTaskLabelCreators(t *testing.T) {
 	}
 }
 
-func TestVikunjaTaskReactions(t *testing.T) {
-	c, _ := client(t, ProviderVikunja, func(w http.ResponseWriter, r *http.Request) {
-		if r.Method != http.MethodGet || r.URL.Path != "/tasks/42/reactions" {
-			t.Errorf("request %s %s", r.Method, r.URL)
-		}
-		fmt.Fprint(w, `{"🔔01234567":[{"username":"gordon"}],"⏳01234567-1":[{"username":"gordon"}]}`)
-	})
-	got, err := Vikunja{c}.TaskReactions(ctx, 42)
-	if err != nil || !slices.Equal(got, []string{"⏳01234567-1", "🔔01234567"}) {
-		t.Errorf("TaskReactions = %v, %v", got, err)
-	}
-	none, _ := client(t, ProviderVikunja, func(w http.ResponseWriter, _ *http.Request) { fmt.Fprint(w, `null`) })
-	if got, err := (Vikunja{none}).TaskReactions(ctx, 42); err != nil || len(got) != 0 {
-		t.Errorf("no reactions: %v, %v", got, err)
-	}
-	if _, err := (Vikunja{none}).TaskReactions(ctx, 0); ClassOf(err) != Invalid {
-		t.Errorf("task 0: %v", err)
-	}
-}
-
-// A token without reactions.read_all is refused only on the reactions
-// route; the error names that route so the missing permission shows in
-// the worker's retry log.
+// A token without tasks_attachments.read_all is refused only on the
+// attachments route; the error names that route so the missing
+// permission shows in the worker's retry log.
 func TestRefusedReadNamesItsRoute(t *testing.T) {
 	c, _ := client(t, ProviderVikunja, func(w http.ResponseWriter, r *http.Request) {
-		if r.URL.Path == "/tasks/42/reactions" {
+		if r.URL.Path == "/tasks/42/attachments" {
 			w.WriteHeader(http.StatusUnauthorized)
 			return
 		}
@@ -85,13 +65,13 @@ func TestRefusedReadNamesItsRoute(t *testing.T) {
 	if _, err := (Vikunja{c}).Task(ctx, 42); err != nil {
 		t.Fatalf("Task = %v, want the task route allowed", err)
 	}
-	_, err := Vikunja{c}.TaskReactions(ctx, 42)
+	_, err := Vikunja{c}.Attachments(ctx, 42)
 	var e *Error
 	if !errors.As(err, &e) || e.Class != Unauthorized || e.Status != http.StatusUnauthorized ||
-		e.Path != "/tasks/42/reactions" {
-		t.Fatalf("TaskReactions = %#v, want unauthorized on /tasks/42/reactions", err)
+		e.Path != "/tasks/42/attachments" {
+		t.Fatalf("Attachments = %#v, want unauthorized on /tasks/42/attachments", err)
 	}
-	if want := "vikunja: unauthorized (HTTP 401) on GET /tasks/42/reactions"; err.Error() != want {
+	if want := "vikunja: unauthorized (HTTP 401) on GET /tasks/42/attachments"; err.Error() != want {
 		t.Fatalf("message %q, want %q", err.Error(), want)
 	}
 }
