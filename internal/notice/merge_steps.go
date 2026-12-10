@@ -131,7 +131,9 @@ func repostedSteps(c event.TaskComment) string {
 	if c.Markdown != "" {
 		return strings.TrimSpace(stripComments(c.Markdown))
 	}
-	return fenced(textLines(stripComments(c.Body)))
+	// textLines unescapes entities, so an escaped marker in a Vikunja
+	// comment forms a comment there: strip again before quoting it.
+	return fenced(stripComments(textLines(stripComments(c.Body))))
 }
 
 // textLines is an HTML body's text: a line per block, blank lines

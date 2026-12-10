@@ -31,8 +31,9 @@ const SAFE_URL = /^(?:https?:|mailto:)/i;
 const ATTACHMENT_URL = /^\/api\/attachments\/\d+$/;
 
 /** Whether an entry's body is HTML: Vikunja's comments, and the notices
- * Gordon recorded before its notices were Markdown, each of which starts
- * with a tag. */
+ * Gordon recorded before its notices were Markdown, which start with a
+ * tag. A refused command's plain sentence recorded then has none: it is
+ * not HTML, and reads as text. */
 export function isHtml(entry: { source: string; kind?: string; body: string }): boolean {
 	return (
 		entry.source === 'vikunja' || (entry.source === 'gordon' && entry.kind === 'notice' && entry.body.startsWith('<'))

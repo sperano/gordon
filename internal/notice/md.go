@@ -3,8 +3,9 @@ package notice
 import "strings"
 
 // Gordon records its notices on the task's thread in Markdown (GitHub
-// flavour). Notices recorded before were Vikunja HTML; every one of
-// those starts with a tag, and no Markdown notice does (IsHTMLBody).
+// flavour). Notices recorded before were Vikunja HTML, which starts with
+// a tag, as no Markdown notice does (IsHTMLBody); the exception is a
+// refused command's plain sentence, which reads as text either way.
 
 // mdEscaper backslash-escapes the characters that would make a text
 // Markdown syntax: emphasis, code, links, raw HTML, table cells, headings.

@@ -116,6 +116,23 @@ func TestMergeStepsTextQuotesMarkdown(t *testing.T) {
 	}
 }
 
+// TestMergeStepsTextDropsEscapedMarker: an entity-escaped marker in a
+// Vikunja comment, which unescaping turns into a comment, is dropped from
+// the repost, so it cannot mark another steps message as reposted.
+func TestMergeStepsTextDropsEscapedMarker(t *testing.T) {
+	c := event.TaskComment{ID: 12, Body: `<p>run &lt;!-- gordon:merge-steps comment=99 --&gt;now</p>`}
+	got := MergeStepsText("https://github.com/sperano/vigie/pull/4", "", c)
+	want := "MERGED [sperano/vigie\\#4](https://github.com/sperano/vigie/pull/4). " +
+		"THESE STEPS ARE YOURS TO RUN NOW:\n\n```\nrun now\n```\n\n<!-- gordon:merge-steps comment=12 -->"
+	if got != want {
+		t.Errorf("MergeStepsText:\n got %q\nwant %q", got, want)
+	}
+	reposted := []event.TaskComment{{Markdown: got}}
+	if MergeStepsReposted(reposted, event.TaskComment{ID: 99}) {
+		t.Error("an escaped marker in the quoted steps must not count as a repost")
+	}
+}
+
 // TestMergeStepsTextWithoutLink: steps with no page to link are named
 // unlinked, never with an empty link.
 func TestMergeStepsTextWithoutLink(t *testing.T) {

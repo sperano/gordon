@@ -22,7 +22,10 @@ describe('messageText', () => {
 		expect(messageText({ source: 'gordon', body: ' **why** <p>\n' })).toBe('**why** <p>');
 		expect(messageText({ source: 'gordon', kind: 'agent_reply', body: '**why** <p>' })).toBe('**why** <p>');
 		expect(messageText({ source: 'gordon', kind: 'notice', body: '<p>HOLD <code>x</code></p>' })).toBe('HOLD x');
-		expect(messageText({ source: 'gordon', kind: 'notice', body: 'HOLD `x`\n\n<!-- m -->' })).toBe('HOLD `x`');
+		expect(messageText({ source: 'gordon', kind: 'notice', body: 'HOLD `x`\n\n<!-- m -->' })).toBe('HOLD x');
+		expect(messageText({ source: 'gordon', kind: 'notice', body: 'MERGED [\\#3 Title](https://x).\n\n- one \\*\n- two' })).toBe(
+			'MERGED #3 Title.\none *\ntwo'
+		);
 	});
 });
 
@@ -39,6 +42,13 @@ describe('branchDraft', () => {
 			relations: [{ kind: 'PARENT', task: '1', title: 'Add retry' }],
 			branchedFrom: { entry: '31', parent: '1' }
 		});
+	});
+
+	it("titles and quotes a Markdown notice by its plain text", () => {
+		const notice = entry(34, { source: 'gordon', author: 'gordon', kind: 'notice', body: 'MERGED [\\#3 Title](https://x).\n\n<!-- m -->' });
+		const draft = branchDraft(OPTIONS, TASK, notice);
+		expect(draft.title).toBe('MERGED #3 Title.');
+		expect(draft.description.startsWith('> MERGED #3 Title.\n\nBranched from')).toBe(true);
 	});
 
 	it('cuts a long first line and names the source of a message without an author', () => {
