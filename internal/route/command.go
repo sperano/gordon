@@ -206,6 +206,8 @@ func (r Router) runCommand(c event.Command, proj profile.Project, t event.Task, 
 		r.cmdCancel(fd, t, led)
 	case event.CommandClose:
 		r.cmdClose(fd, t, led)
+	case event.CommandComplete:
+		r.cmdComplete(fd, t, led)
 	case event.CommandReReview:
 		res.review = r.cmdReReview(fd, st.PullRequest)
 	case event.CommandMergeWhenGreen:

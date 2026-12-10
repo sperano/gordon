@@ -64,7 +64,7 @@ describe('commandsApi', () => {
 		expect(bodies).toEqual([{ query: SET_AGENT_MUTATION, variables: { id: '1', key: 'k4', agent: 'gpt-sol' } }]);
 	});
 
-	it.each<RowCommand>(['rereview', 'mergeWhenGreen', 'closeTask', 'cancelTask', 'startTask'])('sends %s as its mutation', async (command) => {
+	it.each<RowCommand>(['rereview', 'mergeWhenGreen', 'completeTask', 'closeTask', 'cancelTask', 'startTask'])('sends %s as its mutation', async (command) => {
 		const bodies: unknown[] = [];
 		const receipt = { task: '1', command, duplicate: true };
 		expect(await commandsApi(answering({ [command]: receipt }, bodies)).command(command, '1', 'k3')).toEqual(receipt);
@@ -78,15 +78,15 @@ describe('rowCommands', () => {
 		rowCommands(status, Array.from({ length: prs }, (_, i) => ({ number: i + 1 })), archived).map((c) => c.command);
 
 	it('offers what applies to the status', () => {
-		expect(names('BACKLOG')).toEqual(['startTask', 'mergeWhenGreen', 'closeTask']);
-		expect(names('QUEUED')).toEqual(['startTask', 'mergeWhenGreen', 'closeTask', 'cancelTask']);
-		expect(names('RUNNING')).toEqual(['mergeWhenGreen', 'closeTask', 'cancelTask']);
-		expect(names('WAITING_ON_YOU')).toEqual(['startTask', 'mergeWhenGreen', 'closeTask']);
-		expect(names('REVIEW', 1)).toEqual(['startTask', 'rereview', 'mergeWhenGreen', 'closeTask']);
+		expect(names('BACKLOG')).toEqual(['startTask', 'mergeWhenGreen', 'completeTask', 'closeTask']);
+		expect(names('QUEUED')).toEqual(['startTask', 'mergeWhenGreen', 'completeTask', 'closeTask', 'cancelTask']);
+		expect(names('RUNNING')).toEqual(['mergeWhenGreen', 'completeTask', 'closeTask', 'cancelTask']);
+		expect(names('WAITING_ON_YOU')).toEqual(['startTask', 'mergeWhenGreen', 'completeTask', 'closeTask']);
+		expect(names('REVIEW', 1)).toEqual(['startTask', 'rereview', 'mergeWhenGreen', 'completeTask', 'closeTask']);
 	});
 
 	it('offers no start on an archived task, which is read-only', () => {
-		expect(names('BACKLOG', 0, true)).toEqual(['mergeWhenGreen', 'closeTask']);
+		expect(names('BACKLOG', 0, true)).toEqual(['mergeWhenGreen', 'completeTask', 'closeTask']);
 	});
 
 	it('offers a re-review only with a pull request', () => {
@@ -100,7 +100,7 @@ describe('rowCommands', () => {
 	});
 
 	it('confirms only what is hard to undo', () => {
-		expect(ROW_COMMANDS.filter((c) => c.confirm).map((c) => c.command)).toEqual(['startTask', 'closeTask', 'cancelTask']);
+		expect(ROW_COMMANDS.filter((c) => c.confirm).map((c) => c.command)).toEqual(['startTask', 'completeTask', 'closeTask', 'cancelTask']);
 	});
 });
 

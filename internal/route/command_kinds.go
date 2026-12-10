@@ -182,6 +182,37 @@ func (r Router) cmdClose(fd *FamilyDecision, t event.Task, led Ledger) {
 	fd.Actions = append(fd.Actions, label, action.New(action.MarkDone, target, "").WaitFor(label))
 }
 
+// cmdComplete is a close as done: the live runs cancelled as a drag
+// cancels them, then the task marked done, without the Won't Do label:
+// one left from an earlier close as won't do is removed first, or the
+// task would end as won't do.
+func (r Router) cmdComplete(fd *FamilyDecision, t event.Task, led Ledger) {
+	if t.Done {
+		refuse(fd, ReasonTaskDone)
+		return
+	}
+	target := action.VikunjaTask(t.ID)
+	var first *action.Action
+	if live := liveRuns(t, led); len(live) > 0 {
+		cancel := r.cancelRuns(fd, t, live)
+		first = &cancel
+	}
+	if t.HasLabel(WontDoLabel) {
+		unlabel := action.New(action.RemoveLabel, target, WontDoLabel)
+		if first != nil {
+			unlabel = unlabel.WaitFor(*first)
+		}
+		fd.Actions = append(fd.Actions, unlabel)
+		first = &unlabel
+	}
+	done := action.New(action.MarkDone, target, "")
+	if first != nil {
+		done = done.WaitFor(*first)
+	}
+	fd.Outcome = Act
+	fd.Actions = append(fd.Actions, done)
+}
+
 // cmdReReview is a re-review: the task's open pull request at its fresh
 // head, which the review family decides as a synchronize (a review of a
 // head already reviewed stays a duplicate there). It returns that pull
