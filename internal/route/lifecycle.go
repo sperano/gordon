@@ -75,7 +75,7 @@ func (r Router) dragCancel(proj profile.Project, t event.Task, led Ledger, mv mo
 	}
 	fd := r.family(run.VikunjaDragCancel, proj.Name)
 	switch {
-	case mv.status == StatusReview:
+	case inReview(mv.status):
 		fd.Outcome, fd.Reason = Ignore, ReasonPROpen
 	case len(live) == 0:
 		fd.Outcome, fd.Reason = Ignore, ReasonNoLiveAgent

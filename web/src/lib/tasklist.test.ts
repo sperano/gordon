@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { board, summary } from './board.fixture';
+import { board, columnOf, summary } from './board.fixture';
 import {
 	DEFAULT_PREFS,
 	LIST_STORAGE_KEY,
@@ -150,6 +150,17 @@ describe('sortRows', () => {
 		expect(sortRows([a, b, c], { column, direction: 'desc' }).map((r) => r.task.vikunjaId)).toEqual([...ids].reverse());
 	});
 
+	it('sorts ready to merge between review and done', () => {
+		const rows = (['DONE', 'READY_TO_MERGE', 'REVIEW'] as const).map((status, i) =>
+			row({ id: String(i + 1), vikunjaId: 101 + i, status })
+		);
+		expect(sortRows(rows, { column: 'status', direction: 'asc' }).map((r) => r.task.status)).toEqual([
+			'REVIEW',
+			'READY_TO_MERGE',
+			'DONE'
+		]);
+	});
+
 	it('sorts a task without a Vikunja id by its Gordon id, as its number shows', () => {
 		const rows = [row({ id: '7', vikunjaId: 9 }), row({ id: '5', vikunjaId: null }), row({ id: '8', vikunjaId: 2 })];
 		expect(sortRows(rows, { column: 'id', direction: 'asc' }).map((r) => r.task.id)).toEqual(['8', '5', '7']);
@@ -191,7 +202,7 @@ describe('unlisted', () => {
 	it("counts the tasks the board did not read, closed columns' only with closed tasks", () => {
 		const b = board([summary({ status: 'BACKLOG' }), summary({ status: 'DONE' })]);
 		b.columns[0].total = 5;
-		b.columns[5].total = 8;
+		columnOf(b, 'DONE').total = 8;
 		expect(unlisted(b, false)).toBe(4);
 		expect(unlisted(b, true)).toBe(11);
 	});

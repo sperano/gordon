@@ -8,7 +8,7 @@ import { OPTIONS } from './lib/newproject.fixture';
 import { tokens } from './lib/apitokens.fixture';
 import { page, settings } from './lib/settings.fixture';
 
-const EMPTY = { waitingOnYou: [], review: [], accounts: [] };
+const EMPTY = { waitingOnYou: [], readyToMerge: [], review: [], accounts: [] };
 const loadLimits = async () => [];
 const loadProjects = async () => [];
 

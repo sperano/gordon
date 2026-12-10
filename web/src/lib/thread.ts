@@ -70,7 +70,15 @@ export const RUN_EVENTS_QUERY = `query RunEvents($uid: String!, $after: ID) {
 /** The most transcript entries the page reads: five full pages. */
 export const MAX_ENTRIES = 5 * PAGE_LIMIT;
 
-export type TaskStatus = 'BACKLOG' | 'QUEUED' | 'RUNNING' | 'WAITING_ON_YOU' | 'REVIEW' | 'DONE' | 'WONT_DO';
+export type TaskStatus =
+	| 'BACKLOG'
+	| 'QUEUED'
+	| 'RUNNING'
+	| 'WAITING_ON_YOU'
+	| 'REVIEW'
+	| 'READY_TO_MERGE'
+	| 'DONE'
+	| 'WONT_DO';
 
 export interface TaskSummary {
 	id: string;
@@ -261,6 +269,8 @@ export function ballOf(status: TaskStatus): Ball {
 			return { holder: 'you', label: 'ball: you' };
 		case 'REVIEW':
 			return { holder: 'you', label: 'ball: you (review)' };
+		case 'READY_TO_MERGE':
+			return { holder: 'you', label: 'ball: you (merge)' };
 		case 'BACKLOG':
 			return { holder: 'nobody', label: 'ball: nobody (not started)' };
 		case 'DONE':

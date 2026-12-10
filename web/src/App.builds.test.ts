@@ -6,7 +6,7 @@ import { CANCEL_BUILD_MUTATION, type BuildsStatus } from './lib/builds';
 import { build, builds, cancelResult, queue, snapshot } from './lib/builds.fixture';
 import type { BuildsStreamHandlers } from './lib/buildsstream';
 
-const EMPTY = { waitingOnYou: [], review: [], accounts: [] };
+const EMPTY = { waitingOnYou: [], readyToMerge: [], review: [], accounts: [] };
 const loadLimits = async () => [];
 const load = async () => EMPTY;
 const settle = () => act(() => new Promise((r) => setTimeout(r, 0)));

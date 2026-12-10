@@ -16,7 +16,8 @@ import (
 
 // archiveBusyStatuses are the row statuses of a task at work: a start
 // waiting, a run, a pull request in review.
-var archiveBusyStatuses = []string{string(StatusQueued), string(StatusRunning), string(StatusReview)}
+var archiveBusyStatuses = []string{string(StatusQueued), string(StatusRunning), string(StatusReview),
+	string(StatusReadyToMerge)}
 
 // ErrNotArchived is an unarchive of a task that is not archived.
 var ErrNotArchived = errors.New("task is not archived")

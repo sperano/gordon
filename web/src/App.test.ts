@@ -7,7 +7,7 @@ import { account } from './lib/limits.fixture';
 import { FakeSource } from './lib/taskstream.fake';
 import { entry, thread } from './lib/thread.fixture';
 
-const EMPTY = { waitingOnYou: [], review: [], accounts: [] };
+const EMPTY = { waitingOnYou: [], readyToMerge: [], review: [], accounts: [] };
 const loadLimits = async () => [];
 const loadProjects = async () => [];
 

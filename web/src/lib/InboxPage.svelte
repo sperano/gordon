@@ -77,6 +77,13 @@
 			now={readAt}
 		/>
 		<InboxSection
+			heading="Ready to merge"
+			tone="ready-to-merge"
+			tasks={inbox.readyToMerge}
+			empty="No pull request is ready to merge."
+			now={readAt}
+		/>
+		<InboxSection
 			heading="In review"
 			tone="review"
 			tasks={inbox.review}

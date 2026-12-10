@@ -84,7 +84,7 @@ describe('colour tokens', () => {
 });
 
 const TONES = ['neutral', 'info', 'success', 'warning', 'attention', 'danger', 'running', 'merged'];
-const STATUSES = ['backlog', 'queued', 'running', 'waiting-on-you', 'review', 'done', 'wont-do'];
+const STATUSES = ['backlog', 'queued', 'running', 'waiting-on-you', 'review', 'ready-to-merge', 'done', 'wont-do'];
 const PARENTS = Array.from({ length: PARENT_TONES }, (_, i) => i + 1);
 const CHARTS = ['event', 'running', 'waiting', 'review', 'success', 'failure', 'merged', 'unknown', 'selected', 'cursor'];
 

@@ -19,10 +19,12 @@ const (
 )
 
 // labels is mark_readiness: the other verdict's label comes off, then
-// the verdict's own label goes on. Nothing without a verdict label
-// configured. The addition waits for after, the notice the verdict
-// posts, when it posts one.
+// the verdict's own label goes on, and the task's status follows v
+// (readyStatus). No label without a verdict label configured. The
+// addition waits for after, the notice the verdict posts, when it posts
+// one.
 func (g *gate) labels(v readyVerdict, after *action.Action) {
+	g.shown = v
 	p, t := g.r.Config.Policy, g.rd.Task
 	titles := map[readyVerdict]string{verdictReady: p.ReadyToMergeLabel, verdictRoundLimit: p.RoundLimitLabel}
 	if titles[verdictReady] == "" && titles[verdictRoundLimit] == "" {

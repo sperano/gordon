@@ -196,4 +196,13 @@ describe('childCounts', () => {
 			{ status: 'DONE', count: 2 }
 		]);
 	});
+
+	it('counts ready to merge before review', () => {
+		const tasks = [task('1', 'REVIEW'), task('2', 'READY_TO_MERGE'), task('3', 'WAITING_ON_YOU')];
+		expect(childCounts(tasks)).toEqual([
+			{ status: 'WAITING_ON_YOU', count: 1 },
+			{ status: 'READY_TO_MERGE', count: 1 },
+			{ status: 'REVIEW', count: 1 }
+		]);
+	});
 });
