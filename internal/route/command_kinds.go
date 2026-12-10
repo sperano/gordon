@@ -183,15 +183,31 @@ func (r Router) cmdClose(fd *FamilyDecision, t event.Task, led Ledger) {
 }
 
 // cmdComplete is a close as done: the live runs cancelled as a drag
-// cancels them, then the task marked done, without the Won't Do label.
+// cancels them, then the task marked done, without the Won't Do label:
+// one left from an earlier close as won't do is removed first, or the
+// task would end as won't do.
 func (r Router) cmdComplete(fd *FamilyDecision, t event.Task, led Ledger) {
 	if t.Done {
 		refuse(fd, ReasonTaskDone)
 		return
 	}
-	done := action.New(action.MarkDone, action.VikunjaTask(t.ID), "")
+	target := action.VikunjaTask(t.ID)
+	var first *action.Action
 	if live := liveRuns(t, led); len(live) > 0 {
-		done = done.WaitFor(r.cancelRuns(fd, t, live))
+		cancel := r.cancelRuns(fd, t, live)
+		first = &cancel
+	}
+	if t.HasLabel(WontDoLabel) {
+		unlabel := action.New(action.RemoveLabel, target, WontDoLabel)
+		if first != nil {
+			unlabel = unlabel.WaitFor(*first)
+		}
+		fd.Actions = append(fd.Actions, unlabel)
+		first = &unlabel
+	}
+	done := action.New(action.MarkDone, target, "")
+	if first != nil {
+		done = done.WaitFor(*first)
 	}
 	fd.Outcome = Act
 	fd.Actions = append(fd.Actions, done)

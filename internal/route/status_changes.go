@@ -15,6 +15,12 @@ import (
 // is read as done first).
 var closeableStatuses = append(slices.Clone(OpenStatuses), StatusDone)
 
+// completableStatuses are the statuses a complete takes a row from: every
+// open one, and won't do (complete refuses a task done in Vikunja, so a
+// won't-do row is a reopened task's, its Won't Do label removed by
+// cmdComplete).
+var completableStatuses = append(slices.Clone(OpenStatuses), StatusWontDo)
+
 // updateStatus is the status change a task.updated decision makes: a done
 // task closes (won't do with the Won't Do label), an open one takes the
 // change of the first of its families that moves it; nil when none
@@ -168,7 +174,7 @@ func (r Router) commandStatus(c event.Command, proj profile.Project, t event.Tas
 	case c.Name == event.CommandClose:
 		s = change(t.ID, StatusWontDo, closeableStatuses...)
 	case c.Name == event.CommandComplete:
-		s = change(t.ID, StatusDone, OpenStatuses...)
+		s = change(t.ID, StatusDone, completableStatuses...)
 	case c.Name == event.CommandRunSteps && res.steps != nil:
 		s = change(t.ID, StatusRunning)
 	default:
