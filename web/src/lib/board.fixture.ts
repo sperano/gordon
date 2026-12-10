@@ -21,7 +21,16 @@ export function summary(over: Partial<TaskSummary> = {}): TaskSummary {
 	};
 }
 
-const STATUSES: TaskStatus[] = ['BACKLOG', 'QUEUED', 'RUNNING', 'WAITING_ON_YOU', 'REVIEW', 'DONE', 'WONT_DO'];
+const STATUSES: TaskStatus[] = [
+	'BACKLOG',
+	'QUEUED',
+	'RUNNING',
+	'WAITING_ON_YOU',
+	'REVIEW',
+	'READY_TO_MERGE',
+	'DONE',
+	'WONT_DO'
+];
 
 /** A board with tasks in their status's column (totals their count). */
 export function board(tasks: TaskSummary[], parents: Board['parents'] = [], project: string | null = 'gordon'): Board {
@@ -30,6 +39,11 @@ export function board(tasks: TaskSummary[], parents: Board['parents'] = [], proj
 		return { status, total: of.length, tasks: of };
 	});
 	return { project, columns, parents };
+}
+
+/** b's column of status. */
+export function columnOf(b: Board, status: TaskStatus): BoardColumn {
+	return b.columns.find((c) => c.status === status)!;
 }
 
 /** An unmarked project entry, or with the marks given. */

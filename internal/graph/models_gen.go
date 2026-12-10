@@ -274,7 +274,10 @@ type GraphEdge struct {
 
 type Inbox struct {
 	WaitingOnYou []TaskSummary `json:"waitingOnYou"`
-	Review       []TaskSummary `json:"review"`
+	// In review, the pull request's head ready to merge.
+	ReadyToMerge []TaskSummary `json:"readyToMerge"`
+	// In review, the pull request's head not ready to merge yet.
+	Review []TaskSummary `json:"review"`
 }
 
 type LimitWindow struct {
@@ -1345,7 +1348,7 @@ type ScheduleState string
 const (
 	// Done or won't do.
 	ScheduleStateFinished ScheduleState = "FINISHED"
-	// Started: queued, running, in review or waiting on the owner.
+	// Started: queued, running, in review, ready to merge or waiting on the owner.
 	ScheduleStateInFlight ScheduleState = "IN_FLIGHT"
 	// Waits for a subtask not finished.
 	ScheduleStateBlocked ScheduleState = "BLOCKED"
@@ -1480,6 +1483,8 @@ const (
 	TaskStatusRunning      TaskStatus = "RUNNING"
 	TaskStatusWaitingOnYou TaskStatus = "WAITING_ON_YOU"
 	TaskStatusReview       TaskStatus = "REVIEW"
+	// In review, its pull request's head found ready to merge by the readiness gate.
+	TaskStatusReadyToMerge TaskStatus = "READY_TO_MERGE"
 	TaskStatusDone         TaskStatus = "DONE"
 	TaskStatusWontDo       TaskStatus = "WONT_DO"
 )
@@ -1490,13 +1495,14 @@ var AllTaskStatus = []TaskStatus{
 	TaskStatusRunning,
 	TaskStatusWaitingOnYou,
 	TaskStatusReview,
+	TaskStatusReadyToMerge,
 	TaskStatusDone,
 	TaskStatusWontDo,
 }
 
 func (e TaskStatus) IsValid() bool {
 	switch e {
-	case TaskStatusBacklog, TaskStatusQueued, TaskStatusRunning, TaskStatusWaitingOnYou, TaskStatusReview, TaskStatusDone, TaskStatusWontDo:
+	case TaskStatusBacklog, TaskStatusQueued, TaskStatusRunning, TaskStatusWaitingOnYou, TaskStatusReview, TaskStatusReadyToMerge, TaskStatusDone, TaskStatusWontDo:
 		return true
 	}
 	return false

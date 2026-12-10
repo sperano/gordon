@@ -109,6 +109,13 @@
         "outcome": "ignore",
         "reason": "checks-unfinished"
       }
-    ]
+    ],
+    "status_change": {
+      "task_id": 4403,
+      "status": "review",
+      "from": [
+        "ready_to_merge"
+      ]
+    }
   }
 }

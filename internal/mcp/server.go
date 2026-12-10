@@ -43,7 +43,7 @@ const (
 const (
 	errMethod   = "method not allowed: POST JSON-RPC messages"
 	errOrigin   = "requests from a browser origin are refused"
-	errAuth     = "a task token is required: Authorization: Bearer <token>"
+	errAuth     = "a task or identity token is required: Authorization: Bearer <token>"
 	errBusy     = "busy"
 	errTooLarge = "request body too large"
 	errBatch    = "batches are not supported"
@@ -137,7 +137,7 @@ func (s *Server) serve(w http.ResponseWriter, r *http.Request) {
 		http.Error(w, errOrigin, http.StatusForbidden)
 		return
 	}
-	task, ok := s.authenticate(r)
+	who, ok := s.authenticate(r)
 	if !ok {
 		w.Header().Set("WWW-Authenticate", `Bearer realm="gordon-mcp"`)
 		http.Error(w, errAuth, http.StatusUnauthorized)
@@ -157,21 +157,21 @@ func (s *Server) serve(w http.ResponseWriter, r *http.Request) {
 	}
 	ctx, cancel := context.WithTimeout(r.Context(), CallTimeout)
 	defer cancel()
-	s.message(ctx, w, task, body)
+	s.message(ctx, w, who, body)
 }
 
-// authenticate returns the Vikunja task of the request's bearer token.
-func (s *Server) authenticate(r *http.Request) (int64, bool) {
+// authenticate returns the principal of the request's bearer token.
+func (s *Server) authenticate(r *http.Request) (Principal, bool) {
 	token, ok := strings.CutPrefix(r.Header.Get("Authorization"), "Bearer ")
 	if !ok {
-		return 0, false
+		return Principal{}, false
 	}
-	task, err := s.tokens.Verify(strings.TrimSpace(token))
-	return task, err == nil
+	who, err := s.tokens.Authenticate(strings.TrimSpace(token))
+	return who, err == nil
 }
 
-// message answers one JSON-RPC message of the agent of Vikunja task task.
-func (s *Server) message(ctx context.Context, w http.ResponseWriter, task int64, body []byte) {
+// message answers one JSON-RPC message of principal who.
+func (s *Server) message(ctx context.Context, w http.ResponseWriter, who Principal, body []byte) {
 	if b := bytes.TrimSpace(body); len(b) > 0 && b[0] == '[' {
 		writeMessage(w, http.StatusBadRequest, response{ID: nullID, Error: &rpcError{codeInvalidRequest, errBatch}})
 		return
@@ -194,7 +194,7 @@ func (s *Server) message(ctx context.Context, w http.ResponseWriter, task int64,
 		writeMessage(w, http.StatusBadRequest, response{ID: nullID, Error: &rpcError{codeInvalidRequest, "id must be a string or a number"}})
 		return
 	}
-	result, rpcErr := s.dispatch(ctx, task, req)
+	result, rpcErr := s.dispatch(ctx, who, req)
 	writeMessage(w, http.StatusOK, response{ID: req.ID, Result: result, Error: rpcErr})
 }
 
@@ -214,25 +214,33 @@ func validID(id json.RawMessage) bool {
 	return false
 }
 
-// dispatch runs one request's method.
-func (s *Server) dispatch(ctx context.Context, task int64, req request) (any, *rpcError) {
+// dispatch runs one request's method for principal who: a task's agent
+// gets the task tools, the cluster triage identity its own.
+func (s *Server) dispatch(ctx context.Context, who Principal, req request) (any, *rpcError) {
 	switch req.Method {
 	case "initialize":
-		return s.initialize(req.Params), nil
+		return s.initialize(who, req.Params), nil
 	case "ping":
 		return struct{}{}, nil
 	case "tools/list":
+		if who.Identity == IdentityClusterTriage {
+			return map[string]any{"tools": triageToolList}, nil
+		}
 		return map[string]any{"tools": toolList}, nil
 	case "tools/call":
-		return s.callTool(ctx, task, req.Params)
+		if who.Identity == IdentityClusterTriage {
+			return s.callTool(ctx, 0, s.triageRunners(), req.Params)
+		}
+		return s.callTool(ctx, who.Task, s.runners(), req.Params)
 	default:
 		return nil, &rpcError{codeMethodNotFound, "method not found: " + req.Method}
 	}
 }
 
 // initialize answers the handshake: the protocol revision, the tools
-// capability, the server's name and version and its instructions.
-func (s *Server) initialize(params json.RawMessage) any {
+// capability, the server's name and version and the instructions of
+// who's tools.
+func (s *Server) initialize(who Principal, params json.RawMessage) any {
 	var p struct {
 		ProtocolVersion string `json:"protocolVersion"`
 	}
@@ -245,8 +253,16 @@ func (s *Server) initialize(params json.RawMessage) any {
 		"protocolVersion": version,
 		"capabilities":    map[string]any{"tools": map[string]any{"listChanged": false}},
 		"serverInfo":      map[string]any{"name": serverName, "version": s.build},
-		"instructions":    instructions,
+		"instructions":    instructionsOf(who),
 	}
+}
+
+// instructionsOf are the server instructions of who's tools.
+func instructionsOf(who Principal) string {
+	if who.Identity == IdentityClusterTriage {
+		return triageInstructions
+	}
+	return instructions
 }
 
 func writeMessage(w http.ResponseWriter, status int, r response) {

@@ -13,6 +13,14 @@ const (
 	ManualStepsLabel = "manual steps after merge"
 )
 
+// ClusterTriageLabel is the label of a task of origin
+// event.OriginClusterTriage, the one the triage's tasks filed through
+// Vikunja carry; the task sync does not read it.
+const ClusterTriageLabel = "cluster-triage"
+
+// originLabels are the label of each create-task origin.
+var originLabels = map[string]string{event.OriginClusterTriage: ClusterTriageLabel}
+
 // flagLabels are the label of each flag.
 var flagLabels = map[event.FlagName]string{event.FlagLocal: LocalLabel, event.FlagManualSteps: ManualStepsLabel}
 

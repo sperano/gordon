@@ -6,6 +6,7 @@ import (
 	"errors"
 	"fmt"
 	"slices"
+	"strconv"
 	"time"
 
 	"github.com/jackc/pgx/v5"
@@ -18,9 +19,14 @@ const agentCommandHeaderValue = "mcp"
 
 // AgentCommand is the inbox delivery of an agent's command c, which the
 // worker routes like any command: it fails on a command Validate
-// refuses.
+// refuses or an agent's row may not carry, and on any command but event.AgentCommands on a task and
+// event.AgentProjectCommands on a project.
 func AgentCommand(c event.Command) (Delivery, error) {
-	if !slices.Contains(event.AgentCommands, c.Name) {
+	allowed := event.AgentCommands
+	if c.Kind() == event.CommandProject {
+		allowed = event.AgentProjectCommands
+	}
+	if !slices.Contains(allowed, c.Name) {
 		return Delivery{}, fmt.Errorf("%w: %s is no agent command", event.ErrMalformed, c.Name)
 	}
 	if err := c.Validate(); err != nil {
@@ -30,9 +36,15 @@ func AgentCommand(c event.Command) (Delivery, error) {
 	if err != nil {
 		return Delivery{}, fmt.Errorf("agent command: %w", err)
 	}
-	return Delivery{Source: event.SourceCommand, DeliveryKey: c.DeliveryKey(), RequestKey: c.DeliveryKey(),
-		Kind: event.CommandTask, Headers: map[string]string{event.AgentCommandHeader: agentCommandHeaderValue},
-		Body: raw}, nil
+	d := Delivery{Source: event.SourceCommand, DeliveryKey: c.DeliveryKey(), RequestKey: c.DeliveryKey(),
+		Kind: c.Kind(), Headers: map[string]string{event.AgentCommandHeader: agentCommandHeaderValue},
+		Body: raw}
+	// What the router would refuse on an agent's row (a create-task
+	// without an origin) is never stored.
+	if _, err := event.Parse(event.Delivery{Source: d.Source, Headers: d.Headers, Body: d.Body}); err != nil {
+		return Delivery{}, err
+	}
+	return d, nil
 }
 
 // MaxAgentCommandsPerTask bounds the agent commands one task stores
@@ -44,16 +56,29 @@ const MaxAgentCommandsPerTask = 60
 // in, by the rows' received_at.
 const AgentCommandWindow = time.Hour
 
-// ErrAgentCommandLimit refuses an agent command past
-// MaxAgentCommandsPerTask.
+// MaxAgentProjectCommands bounds the agent commands on projects (the
+// cluster triage identity's filed tasks), all projects together, within
+// AgentCommandWindow: a triage run steered by injected log text cannot
+// flood the board.
+const MaxAgentProjectCommands = 20
+
+// ErrAgentCommandLimit refuses an agent command past its limit:
+// MaxAgentCommandsPerTask on its task, MaxAgentProjectCommands for a
+// command on a project.
 var ErrAgentCommandLimit = errors.New("agent command limit reached")
 
 // AcceptAgentCommand stores the agent command c, unless a command with
 // its key is stored already (dup), with the worker's inbox columns; it
-// returns the delivery key. A new command past MaxAgentCommandsPerTask
-// is refused with ErrAgentCommandLimit (a duplicate still answers dup).
+// returns the delivery key. A new command past its limit
+// (MaxAgentCommandsPerTask on its task, MaxAgentProjectCommands for a
+// command on a project) is refused with ErrAgentCommandLimit (a
+// duplicate still answers dup).
 func (s *Store) AcceptAgentCommand(ctx context.Context, c event.Command) (string, bool, error) {
-	return s.acceptAgentCommand(ctx, c, MaxAgentCommandsPerTask)
+	limit := MaxAgentCommandsPerTask
+	if c.Kind() == event.CommandProject {
+		limit = MaxAgentProjectCommands
+	}
+	return s.acceptAgentCommand(ctx, c, limit)
 }
 
 func (s *Store) acceptAgentCommand(ctx context.Context, c event.Command, limit int) (string, bool, error) {
@@ -61,9 +86,10 @@ func (s *Store) acceptAgentCommand(ctx context.Context, c event.Command, limit i
 	if err != nil {
 		return "", false, err
 	}
+	scope, pattern := agentCommandScope(c)
 	inserted := false
 	err = pgx.BeginFunc(ctx, s.pool, func(tx pgx.Tx) error {
-		if err := agentCommandLock(ctx, tx, c.Task); err != nil {
+		if err := agentCommandLock(ctx, tx, scope); err != nil {
 			return err
 		}
 		var id int64
@@ -74,7 +100,7 @@ func (s *Store) acceptAgentCommand(ctx context.Context, c event.Command, limit i
 			       AND received_at > now() - make_interval(secs => $10)) < $11
 			ON CONFLICT DO NOTHING RETURNING id`,
 			string(d.Source), d.DeliveryKey, d.RequestKey, string(d.Kind), d.Scope, d.Headers, d.Body,
-			event.AgentCommandHeader, agentCommandsOf(c.Task), AgentCommandWindow.Seconds(), limit).Scan(&id)
+			event.AgentCommandHeader, pattern, AgentCommandWindow.Seconds(), limit).Scan(&id)
 		if errors.Is(err, pgx.ErrNoRows) {
 			return nil
 		}
@@ -87,25 +113,33 @@ func (s *Store) acceptAgentCommand(ctx context.Context, c event.Command, limit i
 	return s.notInserted(ctx, d.DeliveryKey)
 }
 
-// agentCommandLockPrefix prefixes the per-task advisory lock key that
-// serializes the limit count and the insert of a task's agent commands.
+// agentCommandLockPrefix prefixes the advisory lock key that serializes
+// the limit count and the insert of one limit's agent commands.
 const agentCommandLockPrefix = "gordon-agent-commands:"
 
-// agentCommandLock takes task's agent command lock for tx, so concurrent
-// calls of one task count each other's rows and cannot overshoot the
-// limit together.
-func agentCommandLock(ctx context.Context, tx pgx.Tx, task int64) error {
+// agentProjectScope is the lock scope of the agent commands on projects,
+// counted together: no task id is ever "project".
+const agentProjectScope = "project"
+
+// agentCommandScope is c's limit: its lock scope (its task id, or
+// agentProjectScope) and the LIKE pattern of the delivery keys it counts
+// (a task id, the prefixes and the % hold no other LIKE wildcard).
+func agentCommandScope(c event.Command) (scope, pattern string) {
+	if c.Kind() == event.CommandProject {
+		return agentProjectScope, event.ProjectCommandKey("%", event.AgentKeyPrefix) + "%"
+	}
+	return strconv.FormatInt(c.Task, 10), event.Command{Task: c.Task, Key: event.AgentKeyPrefix}.DeliveryKey() + "%"
+}
+
+// agentCommandLock takes scope's agent command lock for tx, so
+// concurrent calls of one scope count each other's rows and cannot
+// overshoot the limit together.
+func agentCommandLock(ctx context.Context, tx pgx.Tx, scope string) error {
 	if _, err := tx.Exec(ctx, "SELECT pg_advisory_xact_lock(hashtextextended($1, 0))",
-		fmt.Sprintf("%s%d", agentCommandLockPrefix, task)); err != nil {
+		agentCommandLockPrefix+scope); err != nil {
 		return fmt.Errorf("agent command lock: %w", err)
 	}
 	return nil
-}
-
-// agentCommandsOf is the LIKE pattern of task's agent command delivery
-// keys (a task id and the prefix hold no LIKE wildcard).
-func agentCommandsOf(task int64) string {
-	return event.Command{Task: task, Key: event.AgentKeyPrefix}.DeliveryKey() + "%"
 }
 
 // notInserted tells why an agent command's row was not inserted: its key

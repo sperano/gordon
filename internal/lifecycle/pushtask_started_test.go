@@ -9,11 +9,12 @@ import (
 )
 
 // TestCreatePushTaskLeavesAStartedTask: a commit's task whose run
-// started (its row running, in review or waiting on the owner) is
-// applied, and a later catch-up of the same head neither moves its card
-// nor queues another start.
+// started (its row running, in review, ready to merge or waiting on the
+// owner) is applied, and a later catch-up of the same head neither moves
+// its card nor queues another start.
 func TestCreatePushTaskLeavesAStartedTask(t *testing.T) {
-	for _, status := range []store.TaskStatus{store.StatusRunning, store.StatusReview, store.StatusWaitingOnYou} {
+	for _, status := range []store.TaskStatus{store.StatusRunning, store.StatusReview, store.StatusReadyToMerge,
+		store.StatusWaitingOnYou} {
 		t.Run(string(status), func(t *testing.T) {
 			f := pushFake(t)
 			f.put(setUp(70, "Review"))

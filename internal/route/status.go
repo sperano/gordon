@@ -16,6 +16,9 @@ const (
 	StatusRunning      = "running"
 	StatusWaitingOnYou = "waiting_on_you"
 	StatusReview       = "review"
+	// StatusReadyToMerge is a task in review whose pull request's head the
+	// readiness gate found ready to merge (the ready-to-merge verdict).
+	StatusReadyToMerge = "ready_to_merge"
 	StatusDone         = "done"
 	StatusWontDo       = "wont_do"
 )
@@ -31,10 +34,18 @@ func StatusLabel(status string) string { return StatusLabelPrefix + status }
 // statuses are every task status, the only values a projection label
 // carries.
 var statuses = []string{StatusBacklog, StatusQueued, StatusRunning, StatusWaitingOnYou, StatusReview,
-	StatusDone, StatusWontDo}
+	StatusReadyToMerge, StatusDone, StatusWontDo}
 
 // OpenStatuses are the statuses of a task not closed (done or won't do).
-var OpenStatuses = []string{StatusBacklog, StatusQueued, StatusRunning, StatusWaitingOnYou, StatusReview}
+var OpenStatuses = []string{StatusBacklog, StatusQueued, StatusRunning, StatusWaitingOnYou, StatusReview,
+	StatusReadyToMerge}
+
+// reviewStatuses are the statuses of a task whose pull request is open
+// for the owner: in review, or ready to merge.
+var reviewStatuses = []string{StatusReview, StatusReadyToMerge}
+
+// inReview reports a status of reviewStatuses.
+func inReview(status string) bool { return slices.Contains(reviewStatuses, status) }
 
 // idleStatuses are the open statuses with no run of Gordon's under way
 // and no pull request in review: where a follow-up starts.
