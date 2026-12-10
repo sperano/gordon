@@ -9,8 +9,6 @@ import {
 	DO_HINTS,
 	doHint,
 	MAX_MESSAGE_BYTES,
-	MOVES,
-	moveTargets,
 	notDoneText,
 	OUTCOME_QUERY,
 	outcomeFrom,
@@ -76,15 +74,19 @@ describe('commandsApi', () => {
 });
 
 describe('rowCommands', () => {
-	const names = (status: TaskStatus, prs = 0) =>
-		rowCommands(status, Array.from({ length: prs }, (_, i) => ({ number: i + 1 }))).map((c) => c.command);
+	const names = (status: TaskStatus, prs = 0, archived = false) =>
+		rowCommands(status, Array.from({ length: prs }, (_, i) => ({ number: i + 1 })), archived).map((c) => c.command);
 
 	it('offers what applies to the status', () => {
-		expect(names('BACKLOG')).toEqual(['mergeWhenGreen', 'closeTask']);
-		expect(names('QUEUED')).toEqual(['mergeWhenGreen', 'closeTask', 'cancelTask']);
+		expect(names('BACKLOG')).toEqual(['startTask', 'mergeWhenGreen', 'closeTask']);
+		expect(names('QUEUED')).toEqual(['startTask', 'mergeWhenGreen', 'closeTask', 'cancelTask']);
 		expect(names('RUNNING')).toEqual(['mergeWhenGreen', 'closeTask', 'cancelTask']);
-		expect(names('WAITING_ON_YOU')).toEqual(['mergeWhenGreen', 'closeTask']);
-		expect(names('REVIEW', 1)).toEqual(['rereview', 'mergeWhenGreen', 'closeTask']);
+		expect(names('WAITING_ON_YOU')).toEqual(['startTask', 'mergeWhenGreen', 'closeTask']);
+		expect(names('REVIEW', 1)).toEqual(['startTask', 'rereview', 'mergeWhenGreen', 'closeTask']);
+	});
+
+	it('offers no start on an archived task, which is read-only', () => {
+		expect(names('BACKLOG', 0, true)).toEqual(['mergeWhenGreen', 'closeTask']);
 	});
 
 	it('offers a re-review only with a pull request', () => {
@@ -98,7 +100,7 @@ describe('rowCommands', () => {
 	});
 
 	it('confirms only what is hard to undo', () => {
-		expect(ROW_COMMANDS.filter((c) => c.confirm).map((c) => c.command)).toEqual(['closeTask', 'cancelTask']);
+		expect(ROW_COMMANDS.filter((c) => c.confirm).map((c) => c.command)).toEqual(['startTask', 'closeTask', 'cancelTask']);
 	});
 });
 
@@ -119,34 +121,6 @@ describe('agentTargets', () => {
 
 	it('offers none to an archived task', () => {
 		expect(agentTargets('BACKLOG', true, agents, 'claude-opus')).toEqual([]);
-	});
-});
-
-describe('moveTargets', () => {
-	const targets = (status: TaskStatus, archived = false) => moveTargets(status, archived).map((m) => [m.to, m.command]);
-
-	it.each<TaskStatus>(['BACKLOG', 'QUEUED', 'WAITING_ON_YOU', 'REVIEW'])('moves a %s task to running or done', (status) => {
-		expect(targets(status)).toEqual([
-			['RUNNING', 'startTask'],
-			['DONE', 'closeTask']
-		]);
-	});
-
-	it('does not move a running task to running', () => {
-		expect(targets('RUNNING')).toEqual([['DONE', 'closeTask']]);
-	});
-
-	it('moves neither a closed task nor an archived one', () => {
-		expect(targets('DONE')).toEqual([]);
-		expect(targets('WONT_DO')).toEqual([]);
-		expect(targets('BACKLOG', true)).toEqual([]);
-	});
-
-	it("asks before each move, the close as the row's close does", () => {
-		expect(MOVES.map((m) => [m.label, m.confirm])).toEqual([
-			['Running: start', "Start this task's agent?"],
-			["Done: close as won't do", "Close this task as won't do? Its runs are cancelled."]
-		]);
 	});
 });
 
@@ -278,6 +252,15 @@ describe('doHint', () => {
 			expect(doHint(status, 'DO', [])).toBe(DO_HINTS.answer);
 			expect(doHint(status, 'ASK', [{ number: 4 }])).toBe(DO_HINTS.maybe);
 		}
+	});
+
+	it('says Gordon refuses a do on an archived task, whatever its status, mode or pull requests', () => {
+		for (const status of ['BACKLOG', 'QUEUED', 'RUNNING', 'REVIEW', 'WAITING_ON_YOU'] as TaskStatus[]) {
+			expect(doHint(status, 'DO', [], true)).toBe(DO_HINTS.archived);
+			expect(doHint(status, 'DO', [{ number: 4 }], true)).toBe(DO_HINTS.archived);
+			expect(doHint(status, 'DISCUSS', [], true)).toBe(DO_HINTS.archived);
+		}
+		expect(doHint('DONE', 'DO', [], true)).toBe(DO_HINTS.closed);
 	});
 
 	it('says a discuss task answers read-only, and a closed task refuses', () => {
