@@ -4,7 +4,7 @@ import { ApiError } from './api';
 import type { Outcome } from './commands';
 import NewTaskForm from './NewTaskForm.svelte';
 import { emptyDraft, MAX_RELATIONS, SEARCH_DEBOUNCE_MS, type Draft } from './newtask';
-import { CREATE_POLL_MS } from './newtaskoutcome';
+import { CREATE_POLL_MS, CREATED_NOTICE_MS } from './newtaskoutcome';
 import { fakeApi, keys, OPTIONS } from './newtask.fixture';
 
 async function settle() {
@@ -303,6 +303,7 @@ describe('NewTaskForm key and outcome', () => {
 		expect(screen.getByRole('status').textContent).toContain('“Fix it” is on its way to gordon');
 		await act(() => vi.advanceTimersByTimeAsync(CREATE_POLL_MS));
 		expect(outcome).toHaveBeenCalledWith('gordon', 'k1');
+		await act(() => vi.advanceTimersByTimeAsync(CREATED_NOTICE_MS));
 		const alert = screen.getByRole('alert');
 		expect(alert.textContent).toContain('“Fix it” was not created in gordon: refused: unknown-agent.');
 		await fireEvent.click(within(alert).getByRole('button', { name: 'Edit it again' }));
@@ -325,6 +326,36 @@ describe('NewTaskForm key and outcome', () => {
 		expect(screen.getByRole('status').textContent).toContain('“Fix it” was created in gordon: its first message follows.');
 		await act(() => vi.advanceTimersByTimeAsync(CREATE_POLL_MS * 2));
 		expect(outcome).toHaveBeenCalledTimes(2);
+	});
+
+	it('clears the notice of a created task once CREATED_NOTICE_MS passed', async () => {
+		vi.useFakeTimers();
+		const outcome = vi.fn(async (): Promise<Outcome> => ({ state: 'recorded' }));
+		mount(emptyDraft(OPTIONS, 'gordon'), [], outcome);
+		await fireEvent.input(field('Title'), { target: { value: 'Fix it' } });
+		await fireEvent.click(screen.getByRole('button', { name: 'Ask now' }));
+		await act(() => vi.advanceTimersByTimeAsync(CREATE_POLL_MS));
+		expect(screen.getByRole('status').textContent).toContain('“Fix it” was created in gordon');
+		await act(() => vi.advanceTimersByTimeAsync(CREATED_NOTICE_MS - 1));
+		expect(screen.getByRole('status').textContent).toContain('“Fix it” was created in gordon');
+		await act(() => vi.advanceTimersByTimeAsync(1));
+		expect(screen.queryByRole('status')).toBeNull();
+	});
+
+	it('keeps the notice of the next task when the one before it fades', async () => {
+		vi.useFakeTimers();
+		const outcome = vi
+			.fn<(project: string, key: string) => Promise<Outcome>>()
+			.mockImplementation(async (_project, key) => (key === 'k1' ? { state: 'recorded' } : { state: 'waiting' }));
+		mount(emptyDraft(OPTIONS, 'gordon'), [], outcome);
+		await fireEvent.input(field('Title'), { target: { value: 'Fix it' } });
+		await fireEvent.click(screen.getByRole('button', { name: 'Ask now' }));
+		await act(() => vi.advanceTimersByTimeAsync(CREATE_POLL_MS));
+		expect(screen.getByRole('status').textContent).toContain('“Fix it” was created in gordon');
+		await fireEvent.input(field('Title'), { target: { value: 'Fix that' } });
+		await fireEvent.click(screen.getByRole('button', { name: 'Ask now' }));
+		await act(() => vi.advanceTimersByTimeAsync(CREATED_NOTICE_MS));
+		expect(screen.getByRole('status').textContent).toContain('“Fix that” is on its way to gordon');
 	});
 
 	it('keeps the draft the owner edited while it was sent, and says the task that was sent', async () => {

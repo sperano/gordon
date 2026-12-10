@@ -21,6 +21,8 @@
 	import {
 		afterFailure,
 		confirmText,
+		CREATED_NOTICE_MS,
+		fades,
 		keyFor,
 		storedNotice,
 		watchCreate,
@@ -59,6 +61,8 @@
 	/** The task's idempotency key, kept until it is stored, bound to the project it was sent for. */
 	let held: HeldKey | undefined;
 	let stopWatch: (() => void) | undefined;
+	/** Clears the notice of a created task once CREATED_NOTICE_MS passed. */
+	let fade: ReturnType<typeof setTimeout> | undefined;
 	let timer: ReturnType<typeof setTimeout> | undefined;
 	let input: HTMLInputElement;
 
@@ -180,6 +184,14 @@
 				(o) => {
 					if (notice?.key === key) {
 						notice = { ...notice, outcome: o };
+						if (fades(o)) {
+							clearTimeout(fade);
+							fade = setTimeout(() => {
+								if (notice?.key === key) {
+									notice = undefined;
+								}
+							}, CREATED_NOTICE_MS);
+						}
 					}
 				}
 			);
@@ -196,7 +208,10 @@
 		}
 	}
 
-	onDestroy(() => stopWatch?.());
+	onDestroy(() => {
+		stopWatch?.();
+		clearTimeout(fade);
+	});
 
 	/** Tab: the full form with what the line says. A token that names
 	 * nothing is listed there, never carried as text nor dropped unsaid. */
