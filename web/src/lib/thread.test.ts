@@ -45,8 +45,11 @@ describe('loadThread', () => {
 	});
 
 	it("asks for each entry's key and the responders the task takes", async () => {
-		expect(TASK_QUERY).toContain('messageModes');
-		expect(SIDE_QUERY).toContain('messageModes');
+		for (const q of [TASK_QUERY, SIDE_QUERY]) {
+			expect(q).toContain('messageModes');
+			expect(q).toContain('ownProposal { id state parent { id title } }');
+			expect(q).toContain('proposals { id title mode state task blockedBy outcome failure }');
+		}
 		for (const q of [TASK_QUERY, TRANSCRIPT_QUERY]) {
 			expect(q).toContain('entries { id at source kind author reviewer detail ref body key }');
 		}
@@ -103,9 +106,12 @@ describe('loadThread', () => {
 
 describe('loadSide', () => {
 	it('reads what surrounds the thread', async () => {
+		const ownProposal = { id: '8', state: 'PROPOSED' as const, parent: { id: '3', title: 'Epic' } };
+		const agentSubtasks = { proposals: [], wake: null };
 		const { task, relations, siblings, pullRequests, runs, runStreams } = thread({ runStreams: [stream('aa')] });
-		const { fetchFn, requests } = api({ task: { ...task, relations, siblings, pullRequests, runs, runStreams } });
-		expect(await loadSide(fetchFn, '1')).toEqual({ task, relations, siblings, pullRequests, runs, runStreams });
+		const side = { relations, siblings, pullRequests, runs, runStreams, agentSubtasks, ownProposal };
+		const { fetchFn, requests } = api({ task: { ...task, ...side } });
+		expect(await loadSide(fetchFn, '1')).toEqual({ task, ...side });
 		expect(requests).toEqual([{ query: SIDE_QUERY, variables: { id: '1' } }]);
 		expect(await loadSide(api({ task: null }).fetchFn, '1')).toBeNull();
 	});

@@ -1394,7 +1394,8 @@ server do not change.
   on, or `PROPOSED`, an agent's subtask waiting for the owner's go),
   a task's `agentSubtasks` (its agent's proposals, each with its state,
   created task, blockers and outcome once settled, and its pending
-  `wake`), `proposalState` (an agent subtask's own), `commandOutcome(id, key)` (what task `id`'s
+  `wake`), `proposalState` (an agent subtask's own), `ownProposal` (an agent subtask's
+  own proposal id, state and parent, what the task page's go or no-go sends), `commandOutcome(id, key)` (what task `id`'s
   transcript says of the command a mutation stored under `key`:
   `WAITING` before the worker decided it, `RECORDED`, or `REFUSED` with
   the decision's `reason` and `unchanged` for a task already as asked;

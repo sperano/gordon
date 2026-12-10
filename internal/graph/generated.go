@@ -288,6 +288,12 @@ type ComplexityRoot struct {
 		Project       func(childComplexity int) int
 	}
 
+	OwnProposal struct {
+		ID     func(childComplexity int) int
+		Parent func(childComplexity int) int
+		State  func(childComplexity int) int
+	}
+
 	PendingWake struct {
 		ID      func(childComplexity int) int
 		Members func(childComplexity int) int
@@ -479,6 +485,7 @@ type ComplexityRoot struct {
 		ManualSteps    func(childComplexity int) int
 		MessageModes   func(childComplexity int) int
 		Mode           func(childComplexity int) int
+		OwnProposal    func(childComplexity int) int
 		Project        func(childComplexity int) int
 		ProposalState  func(childComplexity int) int
 		PullRequests   func(childComplexity int) int
@@ -627,6 +634,7 @@ type TaskResolver interface {
 	Cost(ctx context.Context, obj *Task) (*TaskCost, error)
 	AgentSubtasks(ctx context.Context, obj *Task) (*AgentSubtasks, error)
 	ProposalState(ctx context.Context, obj *Task) (*ProposalState, error)
+	OwnProposal(ctx context.Context, obj *Task) (*OwnProposal, error)
 }
 
 // endregion ************************** generated!.gotpl **************************
@@ -1724,6 +1732,25 @@ func (e *executableSchema) Complexity(ctx context.Context, typeName, field strin
 
 		return e.ComplexityRoot.NewTaskProject.Project(childComplexity), true
 
+	case "OwnProposal.id":
+		if e.ComplexityRoot.OwnProposal.ID == nil {
+			break
+		}
+
+		return e.ComplexityRoot.OwnProposal.ID(childComplexity), true
+	case "OwnProposal.parent":
+		if e.ComplexityRoot.OwnProposal.Parent == nil {
+			break
+		}
+
+		return e.ComplexityRoot.OwnProposal.Parent(childComplexity), true
+	case "OwnProposal.state":
+		if e.ComplexityRoot.OwnProposal.State == nil {
+			break
+		}
+
+		return e.ComplexityRoot.OwnProposal.State(childComplexity), true
+
 	case "PendingWake.id":
 		if e.ComplexityRoot.PendingWake.ID == nil {
 			break
@@ -2587,6 +2614,12 @@ func (e *executableSchema) Complexity(ctx context.Context, typeName, field strin
 		}
 
 		return e.ComplexityRoot.Task.Mode(childComplexity), true
+	case "Task.ownProposal":
+		if e.ComplexityRoot.Task.OwnProposal == nil {
+			break
+		}
+
+		return e.ComplexityRoot.Task.OwnProposal(childComplexity), true
 	case "Task.project":
 		if e.ComplexityRoot.Task.Project == nil {
 			break
@@ -3523,6 +3556,18 @@ func (ec *executionContext) childFields_NewTaskProject(ctx context.Context, fiel
 	return nil, fmt.Errorf("no field named %q was found under type NewTaskProject", field.Name)
 }
 
+func (ec *executionContext) childFields_OwnProposal(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
+	switch field.Name {
+	case "id":
+		return ec.fieldContext_OwnProposal_id(ctx, field)
+	case "state":
+		return ec.fieldContext_OwnProposal_state(ctx, field)
+	case "parent":
+		return ec.fieldContext_OwnProposal_parent(ctx, field)
+	}
+	return nil, fmt.Errorf("no field named %q was found under type OwnProposal", field.Name)
+}
+
 func (ec *executionContext) childFields_PendingWake(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
 	switch field.Name {
 	case "id":
@@ -3881,6 +3926,8 @@ func (ec *executionContext) childFields_Task(ctx context.Context, field graphql.
 		return ec.fieldContext_Task_agentSubtasks(ctx, field)
 	case "proposalState":
 		return ec.fieldContext_Task_proposalState(ctx, field)
+	case "ownProposal":
+		return ec.fieldContext_Task_ownProposal(ctx, field)
 	}
 	return nil, fmt.Errorf("no field named %q was found under type Task", field.Name)
 }
@@ -9324,6 +9371,84 @@ func (ec *executionContext) fieldContext_NewTaskProject_agents(_ context.Context
 	return fc, nil
 }
 
+func (ec *executionContext) _OwnProposal_id(ctx context.Context, field graphql.CollectedField, obj *OwnProposal) (ret graphql.Marshaler) {
+	return graphql.ResolveField(
+		ctx,
+		ec.OperationContext,
+		field,
+		func(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
+			return ec.fieldContext_OwnProposal_id(ctx, field)
+		},
+		func(ctx context.Context) (any, error) {
+			return obj.ID, nil
+		},
+		nil,
+		func(ctx context.Context, selections ast.SelectionSet, v ID) graphql.Marshaler {
+			return ec.marshalNID2githubᚗcomᚋsperanoᚋgordonᚋinternalᚋgraphᚐID(ctx, selections, v)
+		},
+		true,
+		true,
+	)
+}
+func (ec *executionContext) fieldContext_OwnProposal_id(_ context.Context, field graphql.CollectedField) (fc *graphql.FieldContext, err error) {
+	return graphql.NewScalarFieldContext("OwnProposal", field, false, false, "ID")
+}
+
+func (ec *executionContext) _OwnProposal_state(ctx context.Context, field graphql.CollectedField, obj *OwnProposal) (ret graphql.Marshaler) {
+	return graphql.ResolveField(
+		ctx,
+		ec.OperationContext,
+		field,
+		func(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
+			return ec.fieldContext_OwnProposal_state(ctx, field)
+		},
+		func(ctx context.Context) (any, error) {
+			return obj.State, nil
+		},
+		nil,
+		func(ctx context.Context, selections ast.SelectionSet, v ProposalState) graphql.Marshaler {
+			return ec.marshalNProposalState2githubᚗcomᚋsperanoᚋgordonᚋinternalᚋgraphᚐProposalState(ctx, selections, v)
+		},
+		true,
+		true,
+	)
+}
+func (ec *executionContext) fieldContext_OwnProposal_state(_ context.Context, field graphql.CollectedField) (fc *graphql.FieldContext, err error) {
+	return graphql.NewScalarFieldContext("OwnProposal", field, false, false, "ProposalState")
+}
+
+func (ec *executionContext) _OwnProposal_parent(ctx context.Context, field graphql.CollectedField, obj *OwnProposal) (ret graphql.Marshaler) {
+	return graphql.ResolveField(
+		ctx,
+		ec.OperationContext,
+		field,
+		func(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
+			return ec.fieldContext_OwnProposal_parent(ctx, field)
+		},
+		func(ctx context.Context) (any, error) {
+			return obj.Parent, nil
+		},
+		nil,
+		func(ctx context.Context, selections ast.SelectionSet, v *TaskSummary) graphql.Marshaler {
+			return ec.marshalOTaskSummary2ᚖgithubᚗcomᚋsperanoᚋgordonᚋinternalᚋgraphᚐTaskSummary(ctx, selections, v)
+		},
+		true,
+		false,
+	)
+}
+func (ec *executionContext) fieldContext_OwnProposal_parent(_ context.Context, field graphql.CollectedField) (fc *graphql.FieldContext, err error) {
+	fc = &graphql.FieldContext{
+		Object:     "OwnProposal",
+		Field:      field,
+		IsMethod:   false,
+		IsResolver: false,
+		Child: func(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
+			return ec.childFields_TaskSummary(ctx, field)
+		},
+	}
+	return fc, nil
+}
+
 func (ec *executionContext) _PendingWake_id(ctx context.Context, field graphql.CollectedField, obj *PendingWake) (ret graphql.Marshaler) {
 	return graphql.ResolveField(
 		ctx,
@@ -13217,6 +13342,38 @@ func (ec *executionContext) _Task_proposalState(ctx context.Context, field graph
 }
 func (ec *executionContext) fieldContext_Task_proposalState(_ context.Context, field graphql.CollectedField) (fc *graphql.FieldContext, err error) {
 	return graphql.NewScalarFieldContext("Task", field, true, true, "ProposalState")
+}
+
+func (ec *executionContext) _Task_ownProposal(ctx context.Context, field graphql.CollectedField, obj *Task) (ret graphql.Marshaler) {
+	return graphql.ResolveField(
+		ctx,
+		ec.OperationContext,
+		field,
+		func(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
+			return ec.fieldContext_Task_ownProposal(ctx, field)
+		},
+		func(ctx context.Context) (any, error) {
+			return ec.Resolvers.Task().OwnProposal(ctx, obj)
+		},
+		nil,
+		func(ctx context.Context, selections ast.SelectionSet, v *OwnProposal) graphql.Marshaler {
+			return ec.marshalOOwnProposal2ᚖgithubᚗcomᚋsperanoᚋgordonᚋinternalᚋgraphᚐOwnProposal(ctx, selections, v)
+		},
+		true,
+		false,
+	)
+}
+func (ec *executionContext) fieldContext_Task_ownProposal(_ context.Context, field graphql.CollectedField) (fc *graphql.FieldContext, err error) {
+	fc = &graphql.FieldContext{
+		Object:     "Task",
+		Field:      field,
+		IsMethod:   true,
+		IsResolver: true,
+		Child: func(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
+			return ec.childFields_OwnProposal(ctx, field)
+		},
+	}
+	return fc, nil
 }
 
 func (ec *executionContext) _TaskCost_status(ctx context.Context, field graphql.CollectedField, obj *TaskCost) (ret graphql.Marshaler) {
@@ -17457,6 +17614,49 @@ func (ec *executionContext) _NewTaskProject(ctx context.Context, sel ast.Selecti
 	return out
 }
 
+var ownProposalImplementors = []string{"OwnProposal"}
+
+func (ec *executionContext) _OwnProposal(ctx context.Context, sel ast.SelectionSet, obj *OwnProposal) graphql.Marshaler {
+	fields := graphql.CollectFields(ec.OperationContext, sel, ownProposalImplementors)
+
+	out := graphql.NewFieldSet(fields)
+	deferred := graphql.NewDeferredGroup(ctx)
+	for i, field := range fields {
+		switch field.Name {
+		case "__typename":
+			out.Values[i] = graphql.MarshalString("OwnProposal")
+		case "id":
+			out.Values[i] = ec._OwnProposal_id(ctx, field, obj)
+			if out.Values[i] == graphql.Null {
+				out.Invalids++
+			}
+		case "state":
+			out.Values[i] = ec._OwnProposal_state(ctx, field, obj)
+			if out.Values[i] == graphql.Null {
+				out.Invalids++
+			}
+		case "parent":
+			out.Values[i] = ec._OwnProposal_parent(ctx, field, obj)
+			if out.Values[i] == graphql.RequiredNull {
+				out.Invalids++
+			}
+		default:
+			panic("unknown field " + strconv.Quote(field.Name))
+		}
+	}
+	out.Dispatch(ctx)
+	if out.Invalids > 0 {
+		return graphql.Null
+	}
+
+	if n := len(deferred.Defers); n > 0 {
+		atomic.AddInt32(&ec.Deferred, int32(min(n, math.MaxInt32)))
+		ec.ProcessDeferredGroup(deferred)
+	}
+
+	return out
+}
+
 var pendingWakeImplementors = []string{"PendingWake"}
 
 func (ec *executionContext) _PendingWake(ctx context.Context, sel ast.SelectionSet, obj *PendingWake) graphql.Marshaler {
@@ -18760,6 +18960,12 @@ func (ec *executionContext) _Task(ctx context.Context, sel ast.SelectionSet, obj
 				true, false,
 				func(ctx context.Context) graphql.Marshaler {
 					return ec._Task_proposalState(ctx, field, obj)
+				})
+		case "ownProposal":
+			out.ResolveConcurrently(ec.OperationContext, &deferred, i,
+				true, false,
+				func(ctx context.Context) graphql.Marshaler {
+					return ec._Task_ownProposal(ctx, field, obj)
 				})
 		default:
 			panic("unknown field " + strconv.Quote(field.Name))
@@ -20985,6 +21191,13 @@ func (ec *executionContext) unmarshalONewTaskRelation2ᚕgithubᚗcomᚋsperano�
 		}
 	}
 	return res, nil
+}
+
+func (ec *executionContext) marshalOOwnProposal2ᚖgithubᚗcomᚋsperanoᚋgordonᚋinternalᚋgraphᚐOwnProposal(ctx context.Context, sel ast.SelectionSet, v *OwnProposal) graphql.Marshaler {
+	if v == nil {
+		return graphql.Null
+	}
+	return ec._OwnProposal(ctx, sel, v)
 }
 
 func (ec *executionContext) marshalOPendingWake2ᚖgithubᚗcomᚋsperanoᚋgordonᚋinternalᚋgraphᚐPendingWake(ctx context.Context, sel ast.SelectionSet, v *PendingWake) graphql.Marshaler {

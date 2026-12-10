@@ -16,6 +16,7 @@
 	import EntryBody from './EntryBody.svelte';
 	import RunBlock from './RunBlock.svelte';
 	import TaskHeader from './TaskHeader.svelte';
+	import TaskProposals from './TaskProposals.svelte';
 	import TaskSidebar from './TaskSidebar.svelte';
 	import TaskTabs from './TaskTabs.svelte';
 	import ThreadEntry from './ThreadEntry.svelte';
@@ -51,6 +52,7 @@
 		type RelationChange,
 		type RelationsApi
 	} from './relations';
+	import type { Decision, DecisionReceipt } from './subtasks';
 	import { Outbox, pollStored, STORED_OUTCOME_POLL_MS } from './outbox.svelte';
 	import { openTaskStream, type OpenSource, type StreamStatus } from './taskstream';
 	import { placeRuns, type Entry, type RunEventPage, type Thread, type ThreadSide } from './thread';
@@ -74,6 +76,8 @@
 		newKey?: () => string;
 		/** Sets the task's relations; without it they are only read. */
 		relations?: RelationsApi;
+		/** Sends the owner's go or no-go on agent subtasks (sendDecision bound to fetch). */
+		decide?: (decision: Decision, id: string, key: string, proposals: string[]) => Promise<DecisionReceipt>;
 		/** Finds the tasks to relate and creates the subtasks branched from a message. */
 		tasks?: NewTaskApi;
 		/** How often the page reads its surroundings again while a relation it sent is not shown. */
@@ -96,6 +100,7 @@
 		commands,
 		newKey = () => crypto.randomUUID(),
 		relations,
+		decide,
 		tasks,
 		relationPollMs = RELATION_POLL_MS,
 		outcomePollMs = STORED_OUTCOME_POLL_MS,
@@ -385,6 +390,14 @@
 							ondismiss: (key) => outbox.dismiss(key)
 						}
 					: undefined}
+			/>
+			<TaskProposals
+				{id}
+				ownProposal={page.side.ownProposal}
+				agentSubtasks={page.side.agentSubtasks}
+				{decide}
+				{newKey}
+				ondecided={() => page && void refreshSide(page)}
 			/>
 			{#if page.side.description}
 				<section class="description" aria-label="Description">

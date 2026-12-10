@@ -192,7 +192,7 @@ func TestGraphQLBoundsComplexity(t *testing.T) {
 	// usage), projectSettings 3 and apiTokens 100; a mutation counts
 	// graph.CommandCost; newTaskOptions adds a settings row per project (1
 	// here), parseQuickAdd also the relations a line may set, agentSubtasks
-	// three rows per proposal it can hold.
+	// three rows per proposal it can hold, ownProposal three.
 	cases := []struct {
 		name, query string
 		complexity  int
@@ -224,6 +224,7 @@ func TestGraphQLBoundsComplexity(t *testing.T) {
 		{"new task options", aliased(1800, `newTaskOptions { project }`), 5400},
 		{"quick adds", aliased(280, `parseQuickAdd(line: "T") { ok }`), 5320},
 		{"agent subtasks", aliased(100, `task(id: 1) { agentSubtasks { proposals { id } } }`), 7600},
+		{"own proposals", aliased(834, `task(id: 1) { ownProposal { id } }`), 5004},
 		{"approved subtasks", "mutation " + aliased(5, `approveSubtasks(id: 1, key: "k", proposals: [1]) { task }`), 5005},
 		{"project favorites", "mutation " + aliased(5, `setProjectFavorite(project: "gordon", favorite: true) { name }`), 5005},
 		{"project archives", "mutation " + aliased(5, `setProjectArchived(project: "gordon", archived: true) { name }`), 5005},

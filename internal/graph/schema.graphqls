@@ -487,6 +487,17 @@ type Task {
   agentSubtasks: AgentSubtasks!
   "When the task is an agent's subtask, its proposal's state; null otherwise."
   proposalState: ProposalState
+  "When the task is an agent's subtask, its proposal, what approveSubtasks and rejectSubtasks on its parent take; null otherwise."
+  ownProposal: OwnProposal
+}
+
+"The proposal an agent's subtask was created for."
+type OwnProposal {
+  "Its proposal id, what approveSubtasks and rejectSubtasks take."
+  id: ID!
+  state: ProposalState!
+  "The task whose agent proposed it, the id approveSubtasks and rejectSubtasks take; null when Gordon holds no such task."
+  parent: TaskSummary
 }
 
 """

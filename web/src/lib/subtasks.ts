@@ -9,6 +9,9 @@ export const AGENT_SUBTASKS_FIELDS = `agentSubtasks {
     wake { id members }
   }`;
 
+/** A task's own proposal, when it is an agent's subtask. */
+export const OWN_PROPOSAL_FIELDS = 'ownProposal { id state parent { id title } }';
+
 export const APPROVE_MUTATION = `mutation Approve($id: ID!, $key: String!, $proposals: [ID!]!) {
   approveSubtasks(id: $id, key: $key, proposals: $proposals) { task command duplicate }
 }`;
@@ -34,6 +37,15 @@ export interface SubtaskProposal {
 	outcome: string | null;
 	/** Why a FAILED one could not be created. */
 	failure?: string | null;
+}
+
+/** The proposal an agent's subtask was created for: approveSubtasks and
+ * rejectSubtasks on its parent take its id. */
+export interface OwnProposal {
+	id: string;
+	state: ProposalState;
+	/** The task whose agent proposed it; null when Gordon holds no such task. */
+	parent: { id: string; title: string } | null;
 }
 
 export interface PendingWake {

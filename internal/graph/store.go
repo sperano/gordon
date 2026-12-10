@@ -60,9 +60,9 @@ type Store interface {
 	// AgentSubtasksOf are the subtasks the agent of task (its Vikunja id)
 	// created, and its pending wake.
 	AgentSubtasksOf(ctx context.Context, task int64) (route.AgentSubtasks, error)
-	// ProposalStateOf is the state of the proposal task (its Vikunja id)
-	// was created for, "" when it is no agent's subtask.
-	ProposalStateOf(ctx context.Context, task int64) (string, error)
+	// ProposalOf is the proposal task (its Vikunja id) was created for,
+	// ID 0 when it is no agent's subtask.
+	ProposalOf(ctx context.Context, task int64) (store.OwnProposal, error)
 	// VikunjaTaskID and TaskAttachments read what the Vikunja import
 	// wrote: the task of a former Vikunja id, a task's attachments.
 	VikunjaTaskID(ctx context.Context, vikunjaID int64) (int64, error)

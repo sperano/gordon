@@ -190,6 +190,7 @@
 					{commands}
 					{relations}
 					{tasks}
+					decide={(decision, id, key, proposals) => sendDecision(fetchFn, decision, id, key, proposals)}
 					{newKey}
 					{now}
 				/>
