@@ -705,6 +705,12 @@ type TaskSummary struct {
 	Archived  bool      `json:"archived"`
 	CreatedAt time.Time `json:"createdAt"`
 	UpdatedAt time.Time `json:"updatedAt"`
+	// When the owner's timed snooze of the task ends; null without one, or once it is over.
+	SnoozedUntil *time.Time `json:"snoozedUntil,omitempty"`
+	// Whether the task is snoozed until no open task blocks it.
+	SnoozedUntilUnblocked bool `json:"snoozedUntilUnblocked"`
+	// How many tasks blocking it are open: neither done nor won't do.
+	OpenBlockers int `json:"openBlockers"`
 }
 
 // Token counters as the runners reported them, each summed on its own (runners count cached input and reasoning differently).

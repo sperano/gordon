@@ -5,6 +5,8 @@
 	import { boardHref } from './board';
 	import { modeLabel } from './inbox';
 	import RelationEditor, { type RelationEdits } from './RelationEditor.svelte';
+	import SnoozeControl from './SnoozeControl.svelte';
+	import { snoozable, snoozeLabel, type SnoozeApi, type SnoozeState } from './snooze';
 	import StatusBadge from './StatusBadge.svelte';
 	import OriginChip from './OriginChip.svelte';
 	import {
@@ -19,10 +21,22 @@
 		task,
 		relations,
 		pullRequests,
-		edits
-	}: { task: TaskSummary; relations: Relations; pullRequests: PullRequest[]; edits?: RelationEdits } = $props();
+		edits,
+		snooze,
+		onsnooze = () => {}
+	}: {
+		task: TaskSummary;
+		relations: Relations;
+		pullRequests: PullRequest[];
+		edits?: RelationEdits;
+		/** Snoozes the task; without it the snooze is only shown. */
+		snooze?: SnoozeApi;
+		/** The task's snooze as a write answered it. */
+		onsnooze?: (state: SnoozeState) => void;
+	} = $props();
 
 	const ball = $derived(ballOf(task.status));
+	const snoozed = $derived(snoozeLabel(task));
 </script>
 
 <header class="task-header">
@@ -48,7 +62,11 @@
 			>
 		{/each}
 		<span class="chip ball {ball.holder}">{ball.label}</span>
+		{#if snoozed}<span class="chip info">{snoozed}</span>{/if}
 	</p>
+	{#if snooze && snoozable(task)}
+		<SnoozeControl {task} api={snooze} onchange={onsnooze} />
+	{/if}
 	<RelationEditor task={task.id} {relations} {edits} />
 </header>
 

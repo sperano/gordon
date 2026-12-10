@@ -54,4 +54,19 @@ describe('TaskHeader', () => {
 		const live = render(TaskHeader, { task: t.task, relations: t.relations, pullRequests: [] });
 		expect(live.queryByRole('note')).toBeNull();
 	});
+
+	it('shows the snooze in force, and its control only with an API on an open task', () => {
+		const t = thread();
+		const api = { snooze: async () => ({ id: '1' }), unsnooze: async () => ({ id: '1' }) };
+		const task = { ...t.task, snoozedUntilUnblocked: true };
+		const shown = render(TaskHeader, { task, relations: t.relations, pullRequests: [] });
+		expect(shown.container.querySelector('.fields')?.textContent).toContain('snoozed until unblocked');
+		expect(shown.queryByRole('group', { name: 'Snooze' })).toBeNull();
+		shown.unmount();
+		const open = render(TaskHeader, { task, relations: t.relations, pullRequests: [], snooze: api });
+		expect(open.getByRole('group', { name: 'Snooze' })).toBeTruthy();
+		open.unmount();
+		const done = render(TaskHeader, { task: { ...task, status: 'DONE' as const }, relations: t.relations, pullRequests: [], snooze: api });
+		expect(done.queryByRole('group', { name: 'Snooze' })).toBeNull();
+	});
 });
