@@ -1,8 +1,10 @@
 <script lang="ts">
   // A run's output inline in the task thread: Lucarne's conversation view
   // (conversation/Transcript.svelte and its items) over the events Gordon
-  // stored, one attempt at a time, the latest by default.
+  // stored, one attempt at a time, the latest by default; or Lucarne's
+  // inspector over the same events, one row each, for debugging.
   import Transcript from './conversation/Transcript.svelte';
+  import Inspector from './inspector/Inspector.svelte';
   import type { Attempt } from './lib/contract';
   import { formatCount } from './lib/format';
   import { COVERAGE_LABELS, RUNNER_LABELS } from './lib/labels';
@@ -18,7 +20,12 @@
     live: boolean;
   } = $props();
 
+  const VIEW_LABELS = { conversation: 'Conversation', inspector: 'Inspector' } as const;
+  type View = keyof typeof VIEW_LABELS;
+  const VIEWS = Object.keys(VIEW_LABELS) as View[];
+
   let chosen: string | undefined = $state();
+  let shownView: View = $state('conversation');
   const attempts = $derived(view.header.attempts);
   const selected: Attempt | undefined = $derived(
     attempts.find((a) => a.id === chosen) ?? attempts.at(-1),
@@ -32,6 +39,17 @@
 </script>
 
 <div class="run-output">
+  <div class="views" role="group" aria-label="View">
+    {#each VIEWS as v (v)}
+      <button
+        type="button"
+        aria-pressed={v === shownView}
+        onclick={() => {
+          shownView = v;
+        }}>{VIEW_LABELS[v]}</button
+      >
+    {/each}
+  </div>
   {#if attempts.length > 1}
     <div class="attempts" role="group" aria-label="Attempts">
       {#each attempts as a, i (a.id)}
@@ -62,13 +80,17 @@
       )} lines read
     </p>
     {#key selected.id}
-      <Transcript
-        {conversation}
-        coverage={selected.coverage.state}
-        limits={LIMITS}
-        target={undefined}
-        {live}
-      />
+      {#if shownView === 'inspector'}
+        <Inspector {view} attempt={selected} />
+      {:else}
+        <Transcript
+          {conversation}
+          coverage={selected.coverage.state}
+          limits={LIMITS}
+          target={undefined}
+          {live}
+        />
+      {/if}
     {/key}
   {:else}
     <p class="note">{live ? 'No output yet.' : 'No output was stored for this run.'}</p>
@@ -81,11 +103,13 @@
     flex-direction: column;
     gap: 0.5rem;
   }
+  .views,
   .attempts {
     display: flex;
     flex-wrap: wrap;
     gap: 0.25rem;
   }
+  .views button[aria-pressed='true'],
   .attempts button[aria-pressed='true'] {
     background: var(--color-selected);
   }
