@@ -46,9 +46,10 @@ const scheduleQuery = `{ taskGraph(id: 1) { schedule { parallel slots { slots us
 func TestTaskGraphSchedule(t *testing.T) {
 	s := &graphtest.Store{Views: []store.TaskView{view(1, store.StatusRunning, 0), view(2, store.StatusDone, 0),
 		view(3, store.StatusReview, 0), view(4, store.StatusBacklog, 0), view(5, store.StatusBacklog, 0),
-		view(6, store.StatusBacklog, 0), view(7, store.StatusBacklog, 0), view(8, store.StatusWontDo, 0)},
+		view(6, store.StatusBacklog, 0), view(7, store.StatusBacklog, 0), view(8, store.StatusWontDo, 0),
+		view(9, store.StatusReadyToMerge, 0)},
 		Slots: map[string]store.SlotUse{"gordon": {Slots: 3, Used: 1}}}
-	for id := int64(2); id <= 8; id++ {
+	for id := int64(2); id <= 9; id++ {
 		s.Relations = append(s.Relations, store.TaskRelation{Task: id, Kind: store.RelationParent, Other: 1})
 	}
 	s.Relations = append(s.Relations, store.TaskRelation{Task: 4, Kind: store.RelationBlockedBy, Other: 2},
@@ -60,7 +61,7 @@ func TestTaskGraphSchedule(t *testing.T) {
 		"nodes":[{"task":"2","state":"FINISHED","waitingOn":[]},{"task":"3","state":"IN_FLIGHT","waitingOn":[]},
 		{"task":"4","state":"READY","waitingOn":[]},{"task":"5","state":"BLOCKED","waitingOn":["3"]},
 		{"task":"6","state":"CYCLE","waitingOn":["7"]},{"task":"7","state":"CYCLE","waitingOn":["6"]},
-		{"task":"8","state":"FINISHED","waitingOn":[]}]}}}`)
+		{"task":"8","state":"FINISHED","waitingOn":[]},{"task":"9","state":"IN_FLIGHT","waitingOn":[]}]}}}`)
 }
 
 // TestTaskGraphScheduleOfASequentialProject: a project not parallel

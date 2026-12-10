@@ -200,6 +200,6 @@ func linkStatus(task int64, fd FamilyDecision, bind *StepBinding, merged bool) *
 	case merged:
 		return change(task, StatusDone, OpenStatuses...)
 	default:
-		return change(task, StatusWaitingOnYou, StatusReview)
+		return change(task, StatusWaitingOnYou, reviewStatuses...)
 	}
 }

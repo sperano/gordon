@@ -171,6 +171,8 @@ func TestReadinessAnnouncesTheRoundLimit(t *testing.T) {
 	if len(fd.Actions) != 0 {
 		t.Errorf("announced round limit wrote %v", keys(fd.Actions))
 	}
+	_, got := decideReadyStatus(t, *r, rd)
+	expectStatus(t, "announced round limit", got, toReview)
 }
 
 func TestReadinessRoundLimitCases(t *testing.T) {

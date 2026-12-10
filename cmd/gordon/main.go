@@ -18,6 +18,7 @@ import (
 	"github.com/sperano/gordon/internal/app"
 	"github.com/sperano/gordon/internal/config"
 	"github.com/sperano/gordon/internal/logging"
+	"github.com/sperano/gordon/internal/mcp"
 	"github.com/sperano/gordon/internal/vikunjaimport"
 )
 
@@ -28,10 +29,13 @@ const (
 	exitUsage  = 2
 )
 
-// modeImport is the one mode that takes flags.
-const modeImport = "import-vikunja"
+// modeImport takes flags; modeMCPToken takes the identity.
+const (
+	modeImport   = "import-vikunja"
+	modeMCPToken = "mcp-token"
+)
 
-const usage = "usage: gordon receiver|worker|web|migrate|import-vikunja [flags]"
+const usage = "usage: gordon receiver|worker|web|migrate|import-vikunja [flags]|mcp-token <identity>"
 
 func main() {
 	ctx, stop := signal.NotifyContext(context.Background(), syscall.SIGTERM, syscall.SIGINT)
@@ -41,7 +45,8 @@ func main() {
 }
 
 func run(ctx context.Context, args []string, env config.Getenv, stdout, stderr io.Writer) int {
-	if len(args) == 0 || (len(args) > 1 && args[0] != modeImport) {
+	if len(args) == 0 || (len(args) > 1 && args[0] != modeImport && args[0] != modeMCPToken) ||
+		(args[0] == modeMCPToken && len(args) != 2) {
 		fmt.Fprintln(stderr, usage)
 		return exitUsage
 	}
@@ -69,6 +74,10 @@ func run(ctx context.Context, args []string, env config.Getenv, stdout, stderr i
 			// The report goes to stdout; the logs to stderr.
 			err = app.ImportVikunja(ctx, cfg, logger(stderr, cfg.LogLevel, args[0]), stdout)
 		}
+	case modeMCPToken:
+		// The token goes to stdout; the logs to stderr.
+		boot = logging.New(stderr, slog.LevelInfo).With("mode", args[0])
+		err = mintMCPToken(env, args[1], stdout)
 	case "migrate":
 		var cfg config.Migrate
 		if cfg, err = config.LoadMigrate(env); err == nil {
@@ -83,6 +92,25 @@ func run(ctx context.Context, args []string, env config.Getenv, stdout, stderr i
 		return exitFailed
 	}
 	return exitOK
+}
+
+// mintMCPToken prints identity's MCP token, signed with the configured
+// key, on one line.
+func mintMCPToken(env config.Getenv, identity string, stdout io.Writer) error {
+	key, err := config.LoadMCPKey(env)
+	if err != nil {
+		return err
+	}
+	keys, err := mcp.NewKeyring(key)
+	if err != nil {
+		return err
+	}
+	token, err := keys.MintIdentity(identity)
+	if err != nil {
+		return err
+	}
+	_, err = fmt.Fprintln(stdout, token)
+	return err
 }
 
 func logger(w io.Writer, level slog.Level, mode string) *slog.Logger {

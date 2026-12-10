@@ -70,6 +70,9 @@ type CommandNewTask struct {
 	// Attachments are the uploads (their ids) attached to the task once it
 	// is created, before its first message.
 	Attachments []int64 `json:"attachments,omitempty"`
+	// Origin is who filed the task, one of NewTaskOrigins; "" for the
+	// owner's. Only an agent's row may set it (checkCreateTaskOrigin).
+	Origin string `json:"origin,omitempty"`
 }
 
 // BranchParent is the parent of a task branched from a message (the
@@ -153,6 +156,9 @@ func (n CommandNewTask) validFields() error {
 		return fmt.Errorf("%w: a new task takes at most %d relations", ErrMalformed, MaxNewTaskRelations)
 	}
 	if err := n.validAttachments(); err != nil {
+		return err
+	}
+	if err := n.validOrigin(); err != nil {
 		return err
 	}
 	for i, r := range n.Relations {

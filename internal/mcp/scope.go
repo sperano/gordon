@@ -5,6 +5,7 @@ import (
 	"errors"
 
 	"github.com/jackc/pgx/v5"
+	"github.com/sperano/gordon/internal/event"
 	"github.com/sperano/gordon/internal/store"
 	"github.com/sperano/gordon/internal/upstream"
 )
@@ -24,10 +25,15 @@ type Store interface {
 }
 
 // Vikunja is what the tools read from Vikunja: what Gordon's rows do not
-// hold yet (attachments).
+// hold yet (a task's labels, attachments).
 type Vikunja interface {
+	// Task is a Vikunja task: the cluster triage reads its labels.
+	Task(ctx context.Context, id int64) (event.Task, error)
 	Attachments(ctx context.Context, task int64) ([]upstream.Attachment, error)
 	AttachmentContent(ctx context.Context, task, id int64, maxBytes int) ([]byte, string, error)
+	// SearchTasks lists the tasks matching filter whose title or
+	// description holds search: the cluster triage's fingerprint search.
+	SearchTasks(ctx context.Context, search, filter string) ([]event.Task, error)
 }
 
 // Reads are the server's sources.
@@ -41,6 +47,10 @@ type Reads struct {
 	// Commands stores the write tools' commands (nil: they answer
 	// unavailable).
 	Commands Commands
+	// Projects reports whether a name is a configured project's: the
+	// projects the cluster triage files in (nil: its tools answer
+	// unavailable).
+	Projects func(name string) bool
 	// Subtasks reads the agent's subtasks (nil: the subtask tools leave
 	// the checks to the worker, and a call without request_id is always
 	// new).

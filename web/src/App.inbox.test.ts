@@ -5,7 +5,7 @@ import App from "./App.svelte";
 import type { Fetch } from "./lib/api";
 import { OPTIONS } from "./lib/newtask.fixture";
 
-const EMPTY = { waitingOnYou: [], review: [], accounts: [] };
+const EMPTY = { waitingOnYou: [], readyToMerge: [], review: [], accounts: [] };
 /** A web API answering the quick-add line's options. */
 const fetchFn: Fetch = async () =>
   new Response(JSON.stringify({ data: { newTaskOptions: OPTIONS } }), {

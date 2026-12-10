@@ -51,3 +51,17 @@ func (c MCP) String() string {
 	}
 	return fmt.Sprintf("mcp=%s mcp_signing=%v session_retention=%s", addr, c.Key != nil, c.SessionRetention)
 }
+
+// LoadMCPKey reads the MCP signing key alone (GORDON_MCP_KEY_FILE,
+// required), for minting an identity token.
+func LoadMCPKey(env Getenv) ([]byte, error) {
+	r := &reader{env: env}
+	key := r.requiredSecret("GORDON_MCP_KEY_FILE")
+	if key != "" && len(key) < mcp.MinKeyBytes {
+		r.fail("GORDON_MCP_KEY_FILE: want at least %d bytes", mcp.MinKeyBytes)
+	}
+	if err := r.err(); err != nil {
+		return nil, err
+	}
+	return []byte(key), nil
+}

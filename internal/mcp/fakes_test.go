@@ -11,6 +11,7 @@ import (
 	"testing"
 
 	"github.com/jackc/pgx/v5"
+	"github.com/sperano/gordon/internal/event"
 	"github.com/sperano/gordon/internal/store"
 	"github.com/sperano/gordon/internal/upstream"
 )
@@ -96,15 +97,33 @@ func (f *fakeStore) TaskTranscript(_ context.Context, id, after int64, limit int
 	return 0, out, nil
 }
 
-// fakeVikunja serves attachment lists and contents by task.
+// fakeVikunja serves task labels, searches, attachment lists and contents
+// by task.
 type fakeVikunja struct {
+	labels      map[int64][]string
 	attachments map[int64][]upstream.Attachment
 	contents    map[int64][]byte
 	served      string
-	err         error
-	contentErr  error
+	// tasks are the tasks a search answers, whatever it asks; searched
+	// records its last search and filter.
+	tasks      []event.Task
+	searched   [2]string
+	err        error
+	contentErr error
 	// budget is the last content read's maxBytes.
 	budget int
+}
+
+func (f *fakeVikunja) Task(_ context.Context, id int64) (event.Task, error) {
+	if f.err != nil {
+		return event.Task{}, f.err
+	}
+	return event.Task{ID: id, Labels: f.labels[id]}, nil
+}
+
+func (f *fakeVikunja) SearchTasks(_ context.Context, search, filter string) ([]event.Task, error) {
+	f.searched = [2]string{search, filter}
+	return f.tasks, f.err
 }
 
 func (f *fakeVikunja) Attachments(_ context.Context, task int64) ([]upstream.Attachment, error) {

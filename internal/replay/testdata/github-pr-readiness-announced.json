@@ -134,6 +134,13 @@
         "outcome": "duplicate",
         "reason": "already-announced"
       }
-    ]
+    ],
+    "status_change": {
+      "task_id": 4404,
+      "status": "ready_to_merge",
+      "from": [
+        "review"
+      ]
+    }
   }
 }

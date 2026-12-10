@@ -16,8 +16,8 @@ func TestStatusLabel(t *testing.T) {
 		t.Fatalf("StatusLabel = %q, want gordon:waiting_on_you", got)
 	}
 	for title, want := range map[string]bool{"gordon:running": true, "gordon:waiting_on_you": true,
-		"gordon:wont_do": true, "gordon:": false, "gordon:urgent": false, "gordon": false,
-		"in progress": false, "kelos:gordon:running": false} {
+		"gordon:ready_to_merge": true, "gordon:wont_do": true, "gordon:": false, "gordon:urgent": false,
+		"gordon": false, "in progress": false, "kelos:gordon:running": false} {
 		if got := route.IsStatusLabel(title); got != want {
 			t.Errorf("IsStatusLabel(%q) = %v, want %v", title, got, want)
 		}
@@ -76,7 +76,7 @@ func expectChange(t *testing.T, got, want *route.StatusChange) {
 var sillageSeed = &route.TaskSeed{Project: "sillage", Title: "T", Mode: profile.ModeImplement}
 
 var (
-	openStatuses      = []string{"backlog", "queued", "running", "waiting_on_you", "review"}
+	openStatuses      = []string{"backlog", "queued", "running", "waiting_on_you", "review", "ready_to_merge"}
 	closeableStatuses = append(slices.Clone(openStatuses), "done")
 )
 
@@ -213,7 +213,7 @@ func TestTaskLinkStatus(t *testing.T) {
 			&route.StatusChange{TaskID: 5, Status: "review", From: []string{"backlog", "queued", "running", "waiting_on_you"}}},
 		{"opened on a done task", open, route.State{PullRequest: openPR(), Task: &event.Task{ID: 5, Done: true}}, nil},
 		{"closed unmerged", closed, route.State{PullRequest: shut, Task: tk},
-			&route.StatusChange{TaskID: 5, Status: "waiting_on_you", From: []string{"review"}}},
+			&route.StatusChange{TaskID: 5, Status: "waiting_on_you", From: []string{"review", "ready_to_merge"}}},
 		{"merged since", closed, route.State{PullRequest: merged, Task: tk},
 			&route.StatusChange{TaskID: 5, Status: "done", From: openStatuses}},
 		// The delivery's merged flag alone is a merge, though the fresh

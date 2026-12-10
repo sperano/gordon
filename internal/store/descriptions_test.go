@@ -10,9 +10,9 @@ import (
 	"github.com/sperano/gordon/internal/store/storetest"
 )
 
-// taskSnoozeV2Version is v2 0025_task_snooze, the last migration before
-// Gordon holds the descriptions.
-const taskSnoozeV2Version = 25
+// validateReadyToMergeV2Version is v2 0027_validate_ready_to_merge, the
+// last migration before Gordon holds the descriptions.
+const validateReadyToMergeV2Version = 27
 
 // withDescription is row with Vikunja's description d.
 func withDescription(row store.TaskRow, d string) store.TaskRow {
@@ -66,16 +66,16 @@ func descriptionEdits(t *testing.T, dbURL string, vikunja int64) [][2]string {
 	return out
 }
 
-// TestMigrateDescriptionsAfterTaskSnooze: a database migrated through
-// 0025 applies 0026 on top, its imported description becoming HTML.
-func TestMigrateDescriptionsAfterTaskSnooze(t *testing.T) {
+// TestMigrateDescriptionsAfterReadyToMerge: a database migrated through
+// 0027 applies 0028 on top, its imported description becoming HTML.
+func TestMigrateDescriptionsAfterReadyToMerge(t *testing.T) {
 	dbURL := storetest.Database(t)
 	s, err := store.Open(ctx, dbURL)
 	if err != nil {
 		t.Fatal(err)
 	}
 	defer s.Close()
-	if err := s.MigrateV2To(ctx, taskSnoozeV2Version); err != nil {
+	if err := s.MigrateV2To(ctx, validateReadyToMergeV2Version); err != nil {
 		t.Fatal(err)
 	}
 	id := vikunjaTask(t, dbURL, 42, "Imported", "backlog")
