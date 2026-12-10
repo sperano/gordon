@@ -144,7 +144,8 @@ func (r Router) followUpStatus(proj profile.Project, t event.Task, fd FamilyDeci
 // commandStatus is the status change of a command's decision: a start
 // that dispatched makes the task running from any status (a task Gordon
 // starts is open again), one waiting for its blockers queued; a cancel
-// puts it back in the backlog; a close makes it won't do at once; a
+// puts it back in the backlog; a close makes it won't do at once, a
+// complete done; a
 // run-steps' step run makes it running from any status (run-steps
 // refuses a task done in Vikunja, so a closed row is a reopened task's,
 // open again); a chain's start makes it running from any status, its
@@ -166,6 +167,8 @@ func (r Router) commandStatus(c event.Command, proj profile.Project, t event.Tas
 		s = change(t.ID, StatusBacklog, OpenStatuses...)
 	case c.Name == event.CommandClose:
 		s = change(t.ID, StatusWontDo, closeableStatuses...)
+	case c.Name == event.CommandComplete:
+		s = change(t.ID, StatusDone, OpenStatuses...)
 	case c.Name == event.CommandRunSteps && res.steps != nil:
 		s = change(t.ID, StatusRunning)
 	default:

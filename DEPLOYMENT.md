@@ -701,7 +701,8 @@ at start (`ignoring removed routing fields`).
   `waiting_on_you` when it bound post-merge steps), closed unmerged
   `waiting_on_you`; a Vikunja follow-up run makes an idle or reopened
   task `running`;
-  the close command makes it `wont_do` at once; a task marked done is
+  the close command makes it `wont_do` at once, the complete command
+  `done`; a task marked done is
   `done`, or `wont_do` with the `Won't Do` label; the end of a task's own
   run (its agent run or a follow-up) leaves a queued or running task
   `waiting_on_you`, a limit stop `queued`. Each change applies only from
@@ -1433,7 +1434,7 @@ server do not change.
   characters of `A-Z a-z 0-9 . _ : ~ -`), which the worker decides from
   the fresh task like any command: `startTask(id, key, agent)` `start`
   (the board's drag to running), `cancelTask` `cancel`, `closeTask`
-  `close` (the drag to done), `rereview` `re-review`, `mergeWhenGreen`
+  `close` (the drag to done), `completeTask` `complete`, `rereview` `re-review`, `mergeWhenGreen`
   `merge-when-green`, `setRelation(id, key, kind, other, remove)`
   `set-relation` (`kind` `PARENT`, `SUBTASK`, `BLOCKED_BY`, `BLOCKING`
   or `RELATED`; `other` a Gordon id, stored as its Vikunja id, in any
@@ -2036,6 +2037,7 @@ decided as the follow-up families decide a `/gordon` comment:
 | `start` | the agent assigned when the task has none (`agent` from the body, else the project's `default_agent`), then the implementation or discuss run dispatched once the assignment is made; with a task blocking it open, only the assignment, the row `queued`. A `chain` parent instead starts its chain: the agent assigned when it has none, the row `running` (`queued` while blocked) and its own decision requeued so its chain steps (unless the start assigned the agent: that update decides it) | the start notice (no label, no move into Doing); a queued start runs once its blockers are done |
 | `cancel` | the live runs cancelled and a stop notice posted that, the card not being moved, says to send `<trigger> start` for a new agent (a drag-cancel's says to move the card back to Doing), the row back in `backlog`; with no live run, a `queued` start dropped back to `backlog`, or a `chain` under way paused (`backlog`); refused with `no-live-agent` otherwise and `pr-open` while the task is in `review` | — |
 | `close` | the live runs cancelled, the `Won't Do` label, the task marked done | the done cleanup |
+| `complete` | the live runs cancelled, the task marked done (no `Won't Do` label: done, as a merged pull request or a finished chain closes it), the row `done`; refused with `task-done` on a done task | the done cleanup |
 | `re-review` | a synthetic `pull_request` `synchronize` of the task's latest linked agent pull request at its fresh head | the review family (a head already reviewed stays a duplicate there) |
 | `merge-when-green` | the `auto_merge_label` as its `auto_merge_label_creator` made it | the readiness family merges a ready head |
 | `set-relation` | the Vikunja relation (`parent`, `subtask`, `blocked_by`, `blocking`, `related`) added, or removed with `"remove": true`, between any two tasks, whatever their projects. A parent, subtask, blocker or blocked task that would close a cycle is refused with `relation-cycle`: the fresh task already stands the other way to the other task, or Gordon's stored relations of that kind (`task_relations`, as the last task sync left them) lead back from it. A cycle made in Vikunja itself, or between two syncs, is not seen | the task sync and the requeues: the relation is in Gordon's rows, and so in the web app, only once the sync read it back (`GORDON_VIKUNJA_RECONCILE_INTERVAL`) |
@@ -2106,7 +2108,7 @@ or 403 the identity, 404 an unknown task, 409 a task without a Vikunja task, 405
 fails or four requests are already in flight.
 
 The owner's one-word Vikunja comment `/gordon <command>` (`start`,
-`cancel`, `close`, `re-review`, `merge-when-green`, `run-steps`, `retract`: every queued message,
+`cancel`, `close`, `complete`, `re-review`, `merge-when-green`, `run-steps`, `retract`: every queued message,
 `approve-subtasks` and `reject-subtasks`: every proposal still waiting) sends the same command
 instead of a follow-up: 👀 when it acts or dispatches, 👀 and the unanswered notice naming
 the reason when it is refused.
