@@ -113,12 +113,33 @@ describe('ThreadEntry', () => {
 		expect(screen.queryByRole('button', { name: 'Retract' })).toBeNull();
 	});
 
-	it("shows a refused command's notice as its sentence, unformatted", () => {
+	it("shows a refused command's notice as its sentence, its escaped Markdown literal", () => {
 		const { container } = render(ThreadEntry, { now: NOW,
-			entry: entry(1, { source: 'gordon', kind: 'notice', author: 'gordon', detail: 'refused task-done', body: 'do was refused: *task-done*' })
+			entry: entry(1, { source: 'gordon', kind: 'notice', author: 'gordon', detail: 'refused task-done', body: 'do was refused: \\*task-done\\*' })
 		});
 		expect(container.querySelector('.body')?.textContent?.trim()).toBe('do was refused: *task-done*');
 		expect(container.querySelector('.body em')).toBeNull();
+	});
+
+	it("renders a Markdown notice, its marker hidden", () => {
+		const { container } = render(ThreadEntry, { now: NOW,
+			entry: entry(1, { source: 'gordon', kind: 'notice', author: 'gordon', detail: 'merge-steps',
+				body: 'MERGED [o/r\\#1](https://github.com/o/r/pull/1). RUN `just dns`.\n\n<!-- gordon:merge-steps entry=5 -->' })
+		});
+		const link = container.querySelector('.body a');
+		expect(link?.getAttribute('href')).toBe('https://github.com/o/r/pull/1');
+		expect(link?.textContent).toBe('o/r#1');
+		expect(container.querySelector('.body code')?.textContent).toBe('just dns');
+		expect(container.querySelector('.body')?.textContent).not.toContain('gordon:merge-steps');
+	});
+
+	it('renders a notice recorded in HTML as HTML', () => {
+		const { container } = render(ThreadEntry, { now: NOW,
+			entry: entry(1, { source: 'gordon', kind: 'notice', author: 'gordon', detail: 'stop',
+				body: '<p>THE CARD MOVED TO <code>To-Do</code>.</p>' })
+		});
+		expect(container.querySelector('.body code')?.textContent).toBe('To-Do');
+		expect(container.querySelector('.body')?.textContent?.trim()).toBe('THE CARD MOVED TO To-Do.');
 	});
 
 	it("renders a notice Gordon recorded as its HTML, made safe", () => {

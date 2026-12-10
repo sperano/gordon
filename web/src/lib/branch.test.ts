@@ -22,6 +22,7 @@ describe('messageText', () => {
 		expect(messageText({ source: 'gordon', body: ' **why** <p>\n' })).toBe('**why** <p>');
 		expect(messageText({ source: 'gordon', kind: 'agent_reply', body: '**why** <p>' })).toBe('**why** <p>');
 		expect(messageText({ source: 'gordon', kind: 'notice', body: '<p>HOLD <code>x</code></p>' })).toBe('HOLD x');
+		expect(messageText({ source: 'gordon', kind: 'notice', body: 'HOLD `x`\n\n<!-- m -->' })).toBe('HOLD `x`');
 	});
 });
 

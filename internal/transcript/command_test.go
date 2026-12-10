@@ -117,6 +117,8 @@ func TestRefusalNotice(t *testing.T) {
 			"refused ignore", "close was refused: ignore"},
 		{"fan-out off", event.Command{Name: event.CommandFanOut, Text: "x"}, family(route.Ignore, route.ReasonFanOutOff),
 			"refused fan-out-off", "fan-out was refused: fan-out-off"},
+		{"markdown in the reason", event.Command{Name: event.CommandClose}, family(route.Ignore, "a_b*c"),
+			"refused a_b*c", `close was refused: a\_b\*c`},
 	}
 	for _, c := range cases {
 		t.Run(c.name, func(t *testing.T) {

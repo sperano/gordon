@@ -5,7 +5,7 @@
 // message's entry, and the entry it adds once the task exists names the
 // task.
 import { outcomeOf, refusalText, REFUSED_SUFFIX } from './commands';
-import { isHtml, sanitize, type HtmlNode } from './html';
+import { isHtml, sanitize, withoutComments, type HtmlNode } from './html';
 import { createVariables, emptyDraft, type Draft, type NewTaskProject } from './newtask';
 import { entryAuthor, type Entry, type TaskSummary } from './thread';
 
@@ -39,9 +39,9 @@ function linesOf(nodes: HtmlNode[]): string {
 }
 
 /** A message's text: HTML (isHtml) reduced to its text, a line per
- * paragraph or item; anything else as written. */
+ * paragraph or item; anything else as written but its HTML comments. */
 export function messageText(entry: Pick<Entry, 'source' | 'body'> & Partial<Pick<Entry, 'kind'>>): string {
-	const text = isHtml(entry) ? linesOf(sanitize(entry.body)).replace(/\n{3,}/g, '\n\n') : entry.body;
+	const text = isHtml(entry) ? linesOf(sanitize(entry.body)).replace(/\n{3,}/g, '\n\n') : withoutComments(entry.body);
 	return text.trim();
 }
 

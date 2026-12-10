@@ -7,6 +7,7 @@ import (
 	"github.com/sperano/gordon/internal/action"
 	"github.com/sperano/gordon/internal/event"
 	"github.com/sperano/gordon/internal/notice"
+	"github.com/sperano/gordon/internal/store"
 	"github.com/sperano/gordon/internal/worker"
 )
 
@@ -33,15 +34,15 @@ func TestChainNotices(t *testing.T) {
 	if len(cs) != 2 {
 		t.Fatalf("%d comments on the parent", len(cs))
 	}
-	if !strings.Contains(cs[0].Comment, `<a href="https://vikunja.example/tasks/41">#1 First</a>. AGENT <code>claude-opus</code>`) {
+	if !strings.Contains(cs[0].Comment, "[\\#1 First](https://vikunja.example/tasks/41). AGENT `claude-opus`") {
 		t.Errorf("started notice %s", cs[0].Comment)
 	}
-	if !strings.Contains(cs[1].Comment, `<li><a href="https://github.com/o/r/pull/1">https://github.com/o/r/pull/1</a></li>`+
-		`<li><a href="https://github.com/o/r/pull/2">https://github.com/o/r/pull/2</a></li>`) {
+	if !strings.Contains(cs[1].Comment, "- [https://github.com/o/r/pull/1](https://github.com/o/r/pull/1)\n"+
+		"- [https://github.com/o/r/pull/2](https://github.com/o/r/pull/2)") {
 		t.Errorf("done notice %s", cs[1].Comment)
 	}
 	// A complete chain's card is not moved: the notice promises no move.
-	if !strings.Contains(cs[1].Comment, "<p>CHAIN COMPLETE. EVERY SUBTASK IS DONE. LOOK IT OVER AND CLOSE IT YOURSELF.</p>") {
+	if !strings.HasPrefix(cs[1].Comment, "CHAIN COMPLETE. EVERY SUBTASK IS DONE. LOOK IT OVER AND CLOSE IT YOURSELF.\n\n") {
 		t.Errorf("done notice %s, want no card move promised", cs[1].Comment)
 	}
 	// The legacy chain posted the same notice: notify_once by kind and link.
@@ -74,8 +75,8 @@ func TestClosedChainDoneNotice(t *testing.T) {
 	if len(cs) != 1 {
 		t.Fatalf("%d comments on the parent", len(cs))
 	}
-	want := `<p>CHAIN COMPLETE. EVERY SUBTASK IS DONE. THE CARD IS CLOSED, SO THE CHAIN ABOVE MOVES ON.</p><p>MERGED:</p>` +
-		`<ul><li><a href="https://github.com/o/r/pull/1">https://github.com/o/r/pull/1</a></li></ul>`
+	want := "CHAIN COMPLETE. EVERY SUBTASK IS DONE. THE CARD IS CLOSED, SO THE CHAIN ABOVE MOVES ON.\n\nMERGED:\n\n" +
+		"- [https://github.com/o/r/pull/1](https://github.com/o/r/pull/1)"
 	if cs[0].Comment != want {
 		t.Errorf("closed done notice %s, want %s", cs[0].Comment, want)
 	}
@@ -102,7 +103,7 @@ func TestChainDoneVariantsAreDistinct(t *testing.T) {
 			f := newFake(t)
 			f.board()
 			f.put(Task{ID: 40, ProjectID: 3, Title: "Parent"})
-			f.seed(40, Comment{ID: 1, Author: User{Username: gordon}, Comment: c.earlier})
+			f.seed(40, Comment{ID: 1, Author: User{Username: gordon}, Comment: notice.HTML(c.earlier)})
 			if err := executor(f, nil).Execute(ctx, action.Notice(action.VikunjaTask(40), notice.ChainDone, c.detail)); err != nil {
 				t.Fatal(err)
 			}
@@ -119,17 +120,26 @@ func TestChainDoneVariantsAreDistinct(t *testing.T) {
 
 // TestUnmarkedChainNoAgentIsNotPostedTwice pins that a chain-no-agent
 // notice Gordon already posted without a marker counts by its opening
-// phrase: a re-run under another decision posts nothing.
+// phrase, in HTML on Vikunja or recorded in Markdown on the thread: a
+// re-run under another decision posts nothing.
 func TestUnmarkedChainNoAgentIsNotPostedTwice(t *testing.T) {
-	f := newFake(t)
-	f.board()
-	f.put(Task{ID: 40, ProjectID: 3, Title: "Parent"})
-	f.seed(40, Comment{ID: 1, Author: User{Username: gordon}, Comment: notice.Chain{}.NoAgentText()})
-	if err := executor(f, nil).Execute(ctx, action.Notice(action.VikunjaTask(40), notice.ChainNoAgent, "")); err != nil {
-		t.Fatal(err)
-	}
-	if cs := f.posts(40); len(cs) != 1 {
-		t.Fatalf("%d comments on the parent, want the earlier notice only", len(cs))
+	text := notice.Chain{}.NoAgentText()
+	for name, earlier := range map[string]func(*fakeVikunja){
+		"html on vikunja": func(f *fakeVikunja) {
+			f.seed(40, Comment{ID: 1, Author: User{Username: gordon}, Comment: notice.HTML(text)})
+		},
+		"markdown recorded": func(f *fakeVikunja) { f.thread.message(40, store.KindNotice, gordon, text) },
+	} {
+		f := newFake(t)
+		f.board()
+		f.put(Task{ID: 40, ProjectID: 3, Title: "Parent"})
+		earlier(f)
+		if err := executor(f, nil).Execute(ctx, action.Notice(action.VikunjaTask(40), notice.ChainNoAgent, "")); err != nil {
+			t.Fatal(err)
+		}
+		if cs := f.posts(40); len(cs) != 1 {
+			t.Fatalf("%s: %d comments on the parent, want the earlier notice only", name, len(cs))
+		}
 	}
 }
 
@@ -159,7 +169,7 @@ func TestParallelChainStartedNotice(t *testing.T) {
 			}
 			cs := f.posts(40)
 			if len(cs) != 1 || !strings.Contains(cs[0].Comment, c.want) ||
-				!notice.ChainStartedFor([]event.TaskComment{{Author: gordon, Body: cs[0].Comment}}, gordon, "https://vikunja.example", 41) {
+				!notice.ChainStartedFor([]event.TaskComment{{Author: gordon, Body: notice.HTML(cs[0].Comment)}}, gordon, "https://vikunja.example", 41) {
 				t.Fatalf("comments %+v, want one started notice saying %q", cs, c.want)
 			}
 		})
@@ -182,9 +192,9 @@ func TestChainCycleNotice(t *testing.T) {
 			t.Fatal(err)
 		}
 	}
-	want := `<p>THE CHAIN IS STUCK IN A CYCLE: <a href="https://vikunja.example/tasks/41">#1 First</a>, ` +
-		`<a href="https://vikunja.example/tasks/42">#2 Second</a>. EACH OF THEM WAITS FOR ANOTHER, SO NONE CAN START. ` +
-		`REMOVE ONE OF THEIR BLOCKED-BY RELATIONS AND THE CHAIN MOVES ON.</p>`
+	want := "THE CHAIN IS STUCK IN A CYCLE: [\\#1 First](https://vikunja.example/tasks/41), " +
+		"[\\#2 Second](https://vikunja.example/tasks/42). EACH OF THEM WAITS FOR ANOTHER, SO NONE CAN START. " +
+		"REMOVE ONE OF THEIR BLOCKED-BY RELATIONS AND THE CHAIN MOVES ON."
 	if cs := f.posts(40); len(cs) != 1 || cs[0].Comment != want {
 		t.Fatalf("comments %+v, want one %s", cs, want)
 	}

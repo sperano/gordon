@@ -204,9 +204,9 @@ func TestHeldFollowUpNoticeNamesTheRetractComment(t *testing.T) {
 	if err := ex.Execute(ctx, note); err != nil {
 		t.Fatal(err)
 	}
-	want := "<p>HOLD YOUR HORSES. KELOS TASK <code>" + runName + "</code> WAITS IN LINE: THIS TASK IS ANSWERED BY " +
-		"KELOS TASK <code>vik-5-gordon-impl-opus</code> FIRST. IT STARTS BY ITSELF ONCE THAT CLEARS. " +
-		"<code>@bot retract</code> TAKES IT BACK UNTIL THEN.</p>"
+	want := "HOLD YOUR HORSES. KELOS TASK `" + runName + "` WAITS IN LINE: THIS TASK IS ANSWERED BY " +
+		"KELOS TASK `vik-5-gordon-impl-opus` FIRST. IT STARTS BY ITSELF ONCE THAT CLEARS. " +
+		"`@bot retract` TAKES IT BACK UNTIL THEN."
 	if cs := f.posts(5); len(cs) != 1 || cs[0].Comment != want {
 		t.Fatalf("comments %+v, want the one hold notice %q", cs, want)
 	}

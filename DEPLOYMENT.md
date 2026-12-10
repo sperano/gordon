@@ -1222,12 +1222,13 @@ command of the owner's that did nothing also adds a `notice` (source
 `gordon`, author `vikunja_service_user`, key the command's and
 `/refused`): detail `refused <reason>`, or `unchanged <reason>` when the
 task was already as asked (the duplicates of "Task commands"), body the
-sentence (`re-review was refused: no-open-pull-request`). It is where a
+sentence as literal Markdown (`re-review was refused: no-open-pull-request`). It is where a
 command sent through Gordon learns its refusal, since no Vikunja comment
 exists for an unanswered notice to answer; Gordon's own commands and an
 agent's add none. Gordon's notices (`notice`, source `gordon`, author
-`vikunja_service_user`, detail the notice's kind, body its HTML, key the
-action's) and the agents' `post_comment` replies (`agent_reply`, source
+`vikunja_service_user`, detail the notice's kind, body its Markdown, key
+the action's; notices recorded before were HTML, and every reader takes
+both) and the agents' `post_comment` replies (`agent_reply`, source
 `gordon`, author the agent, body its Markdown, key the action's) are
 recorded by the action that writes them: they are never Vikunja
 comments. The

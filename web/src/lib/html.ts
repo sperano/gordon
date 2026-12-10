@@ -31,10 +31,29 @@ const SAFE_URL = /^(?:https?:|mailto:)/i;
 const ATTACHMENT_URL = /^\/api\/attachments\/\d+$/;
 
 /** Whether an entry's body is HTML: Vikunja's comments, and the notices
- * Gordon records (the texts it posted on Vikunja before; a refused
- * command's sentence is plain text, which reads the same as HTML). */
-export function isHtml(entry: { source: string; kind?: string }): boolean {
-	return entry.source === 'vikunja' || (entry.source === 'gordon' && entry.kind === 'notice');
+ * Gordon recorded before its notices were Markdown, each of which starts
+ * with a tag. */
+export function isHtml(entry: { source: string; kind?: string; body: string }): boolean {
+	return (
+		entry.source === 'vikunja' || (entry.source === 'gordon' && entry.kind === 'notice' && entry.body.startsWith('<'))
+	);
+}
+
+/** The kinds of Gordon's entries written in Markdown: the owner's
+ * messages, the agents' replies and Gordon's notices (but those isHtml
+ * reads as HTML). */
+const GORDON_MARKDOWN: ReadonlySet<string> = new Set(['owner_message', 'agent_reply', 'notice']);
+
+/** Whether an entry's body is Markdown: GitHub's, and Gordon's own. */
+export function isMarkdown(entry: { source: string; kind?: string; body: string }): boolean {
+	if (isHtml(entry)) return false;
+	return entry.source === 'github' || (entry.source === 'gordon' && GORDON_MARKDOWN.has(entry.kind ?? ''));
+}
+
+/** Markdown without its HTML comments (a notice's hidden marker), which
+ * a renderer hides. */
+export function withoutComments(markdown: string): string {
+	return markdown.replace(/<!--[\s\S]*?-->/g, '');
 }
 
 /** The safe nodes of an HTML fragment. */

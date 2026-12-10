@@ -31,21 +31,20 @@ func prLabel(url string) string {
 // PROpenText is pr_open.created_comment: the PR's provisional
 // announcement, promising a ready notice when readiness is enabled.
 func PROpenText(url string, readiness bool) string {
-	text := fmt.Sprintf(`<p>PR CREATED: <a href="%s">%s</a>. %s`, escape(url), escape(prLabel(url)), prCreatedCloser)
+	text := fmt.Sprintf("PR CREATED: %s. %s", mdLink(prLabel(url), url), prCreatedCloser)
 	if readiness {
 		text += prReadyPromise
 	}
-	return text + "</p>"
+	return text
 }
 
 // MergedText is merge_close.merged_comment.
 func MergedText(url string) string {
-	u := escape(url)
-	return fmt.Sprintf(`<p>MERGED: <a href="%s">%s</a>. %s</p>`, u, u, mergedCloser)
+	return fmt.Sprintf("MERGED: %s. %s", mdLink(url, url), mergedCloser)
 }
 
-// PROpenPosted reports whether text announces the PR's creation
-// (pr_open.created_signature, on the HTML the legacy script posts).
+// PROpenPosted reports whether text, a notice's HTML (HTML), announces
+// the PR's creation (pr_open.created_signature).
 func PROpenPosted(text, url string) bool {
 	return strings.Contains(text, fmt.Sprintf(`PR CREATED: <a href="%s">%s</a>.`, escape(url), escape(prLabel(url))))
 }

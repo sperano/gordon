@@ -125,9 +125,9 @@ func TestMergeStepsPostWithoutSteps(t *testing.T) {
 }
 
 // TestMergeStepsRecordedByGordon: steps an agent replied through Gordon
-// (its Markdown, recorded on the thread) are reposted rendered, linking
-// the task's page and marked by their entry; the repost is not made
-// again.
+// (its Markdown, recorded on the thread) are reposted as that Markdown,
+// linking the task's page and marked by their entry; the repost is not
+// made again.
 func TestMergeStepsRecordedByGordon(t *testing.T) {
 	f := newFake(t)
 	f.put(Task{ID: 5, ProjectID: 3})
@@ -140,9 +140,8 @@ func TestMergeStepsRecordedByGordon(t *testing.T) {
 			t.Fatal(err)
 		}
 	}
-	want := `<p>MERGED <a href="https://github.com/sperano/vigie/pull/4">sperano/vigie#4</a>. ` +
-		`<a href="https://gordon.example/tasks/1005">THESE STEPS</a> ARE YOURS TO RUN NOW:</p>` +
-		"<p>Once the PR is merged, run:</p>\n<pre><code class=\"language-sh\">just dns\n</code></pre>" +
+	want := "MERGED [sperano/vigie\\#4](https://github.com/sperano/vigie/pull/4). " +
+		"[THESE STEPS](https://gordon.example/tasks/1005) ARE YOURS TO RUN NOW:\n\n" + md + "\n\n" +
 		fmt.Sprintf("<!-- gordon:merge-steps entry=%d -->", entry)
 	if got := f.thread.bodies(5); len(got) != 1 || got[0] != want {
 		t.Fatalf("recorded %q, want the one repost %q", got, want)

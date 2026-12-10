@@ -73,11 +73,13 @@ func MergeStepsMarker(c event.TaskComment) string {
 }
 
 // MergeStepsReposted reports whether a trusted comment already reposts
-// the steps message c (at an earlier PR's merge, say).
+// the steps message c (at an earlier PR's merge, say): its marker is in
+// an HTML repost's body, or in a Markdown one as written (its rendered
+// HTML drops the marker).
 func MergeStepsReposted(trusted []event.TaskComment, c event.TaskComment) bool {
 	m := MergeStepsMarker(c)
 	for _, c := range trusted {
-		if strings.Contains(c.Body, m) {
+		if strings.Contains(c.Body, m) || strings.Contains(c.Markdown, m) {
 			return true
 		}
 	}
@@ -110,17 +112,58 @@ func stripComments(body string) string {
 }
 
 // MergeStepsText reposts the steps message for the merged PR url,
-// linking the original at commentURL (unlinked when ""). The original's
-// HTML comments are dropped: posted by Gordon's user, a marker in them
-// would be trusted.
+// linking the original at commentURL (unlinked when ""), then the
+// marker naming it. The original's HTML comments are dropped: posted by
+// Gordon's user, a marker in them would be trusted.
 func MergeStepsText(url, commentURL string, c event.TaskComment) string {
 	steps := theseSteps
 	if commentURL != "" {
-		steps = fmt.Sprintf(`<a href="%s">%s</a>`, escape(commentURL), theseSteps)
+		steps = mdLink(theseSteps, commentURL)
 	}
-	body := stripComments(c.Body)
-	return fmt.Sprintf(`<p>MERGED <a href="%s">%s</a>. %s ARE YOURS TO RUN NOW:</p>`,
-		escape(url), escape(prLabel(url)), steps) + body + MergeStepsMarker(c)
+	return paragraphs(fmt.Sprintf("MERGED %s. %s ARE YOURS TO RUN NOW:", mdLink(prLabel(url), url), steps),
+		repostedSteps(c), MergeStepsMarker(c))
+}
+
+// repostedSteps is the steps message c as the repost quotes it: a
+// message Gordon recorded as its Markdown, a Vikunja comment's HTML as
+// its text, line by line, in a fenced block.
+func repostedSteps(c event.TaskComment) string {
+	if c.Markdown != "" {
+		return strings.TrimSpace(stripComments(c.Markdown))
+	}
+	return fenced(textLines(stripComments(c.Body)))
+}
+
+// textLines is an HTML body's text: a line per block, blank lines
+// dropped.
+func textLines(body string) string {
+	text := html.UnescapeString(htmlTag.ReplaceAllString(blockTag.ReplaceAllString(body, "\n"), ""))
+	var lines []string
+	for line := range strings.SplitSeq(text, "\n") {
+		if l := strings.TrimRight(line, " \t\r"); strings.TrimSpace(l) != "" {
+			lines = append(lines, l)
+		}
+	}
+	return strings.Join(lines, "\n")
+}
+
+// minFence is the shortest Markdown code fence.
+const minFence = 3
+
+// fenced is text in a Markdown code block whose fence is longer than any
+// backtick run in it.
+func fenced(text string) string {
+	longest, run := 0, 0
+	for _, r := range text {
+		if r == '`' {
+			run++
+			longest = max(longest, run)
+		} else {
+			run = 0
+		}
+	}
+	fence := strings.Repeat("`", max(minFence, longest+1))
+	return fence + "\n" + text + "\n" + fence
 }
 
 // theseSteps is the repost's words for the steps it carries.

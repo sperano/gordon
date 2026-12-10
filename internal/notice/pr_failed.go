@@ -57,7 +57,3 @@ func prRetry(f PRFailedInfo) string {
 	return fmt.Sprintf("COMMENT AGAIN WITH A REQUEST STARTING WITH %s: A NEW COMMENT STARTS A NEW FOLLOW-UP",
 		mdCode(f.Trigger))
 }
-
-// mdCode is a Markdown code span; a backtick in s, which would end it, is
-// replaced by an apostrophe.
-func mdCode(s string) string { return "`" + strings.ReplaceAll(s, "`", "'") + "`" }

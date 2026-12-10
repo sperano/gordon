@@ -49,10 +49,16 @@ type TaskComment struct {
 	ID int64 `json:"id"`
 	// Entry is the message's transcript entry, 0 when it was read from
 	// Vikunja.
-	Entry   int64     `json:"entry,omitempty"`
-	Author  string    `json:"author"`
-	Body    string    `json:"body"`
-	Created time.Time `json:"created,omitzero"`
+	Entry  int64  `json:"entry,omitempty"`
+	Author string `json:"author"`
+	// Body is the message's HTML: Vikunja's, or a message Gordon
+	// recorded rendered from its Markdown.
+	Body string `json:"body"`
+	// Markdown is a message Gordon recorded as written, "" for a Vikunja
+	// comment and for a notice Gordon recorded in HTML before its
+	// notices were Markdown.
+	Markdown string    `json:"markdown,omitempty"`
+	Created  time.Time `json:"created,omitzero"`
 	// Updated is when Vikunja last saw it changed: only the import reads
 	// it (zero elsewhere).
 	Updated time.Time `json:"updated,omitzero"`

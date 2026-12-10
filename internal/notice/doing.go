@@ -17,7 +17,7 @@ type Unassigned struct {
 // ways out (an agent user, or the no-agent label for the owner's own
 // work).
 func (u Unassigned) Text() string {
-	return fmt.Sprintf("<p>THIS CARD IS IN %s, BUT NO AGENT USER IS ASSIGNED TO IT, SO NO AGENT WILL START. "+
+	return fmt.Sprintf("THIS CARD IS IN %s, BUT NO AGENT USER IS ASSIGNED TO IT, SO NO AGENT WILL START. "+
 		"ASSIGN EXACTLY ONE OF %s AND THE AGENT STARTS ON THAT EDIT. IF THIS ONE IS YOURS, ADD %s AND I'LL "+
-		"STAY OUT OF IT.</p>", code(u.DoingBucket), codes(u.AgentUsers), code(u.NoAgentLabel))
+		"STAY OUT OF IT.", code(u.DoingBucket), codes(u.AgentUsers), code(u.NoAgentLabel))
 }

@@ -705,7 +705,7 @@ type TranscriptEntry {
   detail: String!
   "Where it lives: a URL, a run's name, a subtask's Vikunja id, or message/<id> for a sendMessage DO (the id retract takes)."
   ref: String!
-  "Vikunja's HTML for source vikunja, Markdown for github; for gordon, the owner's Markdown for an owner_message (a sendMessage), the agent's Markdown for an agent_reply, a notice's HTML (the sentence of a refused command's), the declared steps or the run's command line and log for kind step, empty otherwise."
+  "Vikunja's HTML for source vikunja, Markdown for github; for gordon, the owner's Markdown for an owner_message (a sendMessage), the agent's Markdown for an agent_reply, a notice's Markdown (HTML for one recorded before notices were Markdown; a refused command's sentence), the declared steps or the run's command line and log for kind step, empty otherwise."
   body: String!
   """
   What deduplicates the entry; null for one recorded once. A command sent

@@ -224,7 +224,7 @@ func (w *heldWorld) queuedNotices(t *testing.T) []string {
 	}
 	var out []string
 	for _, r := range rs {
-		if r.Kind == store.KindNotice && strings.Contains(r.Body, "KELOS TASK <code>"+w.runName()+"</code> WAITS IN LINE") {
+		if r.Kind == store.KindNotice && strings.Contains(r.Body, "KELOS TASK `"+w.runName()+"` WAITS IN LINE") {
 			out = append(out, r.Body)
 		}
 	}

@@ -74,7 +74,7 @@ func TestDiscussFollowUpStartIsOneComment(t *testing.T) {
 			t.Fatal(err)
 		}
 	}
-	want := "<p><code>" + name + "</code></p>"
+	want := "`" + name + "`"
 	if cs := f.posts(5); len(cs) != 1 || cs[0].Comment != want {
 		t.Fatalf("comments %+v, want one %q", cs, want)
 	}
@@ -288,9 +288,9 @@ func TestUnansweredAndStop(t *testing.T) {
 		t.Fatal(err)
 	}
 	cs := f.posts(5)
-	if len(cs) != 2 || !strings.Contains(cs[0].Comment, `<a href="#comment-9">`) ||
-		!strings.Contains(cs[0].Comment, "(<code>claude-opus</code>, <code>gpt-sol</code>)") ||
-		!strings.Contains(cs[1].Comment, "<code>a</code>, <code>b</code>") ||
+	if len(cs) != 2 || !strings.Contains(cs[0].Comment, "(VIKUNJA COMMENT 9)") ||
+		!strings.Contains(cs[0].Comment, "(`claude-opus`, `gpt-sol`)") ||
+		!strings.Contains(cs[1].Comment, "`a`, `b`") ||
 		strings.Contains(cs[1].Comment, "LABEL COULD NOT BE REMOVED") {
 		t.Fatalf("comments %+v", cs)
 	}

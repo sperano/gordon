@@ -39,7 +39,7 @@ func readyState() route.Readiness {
 			check(2, "review/pr-challenger", "completed", "success", done),
 			check(3, "review/idiomatic-go", "completed", "neutral", done)},
 		Tasks: []route.KelosTask{}, Task: event.Task{ID: 5, ProjectID: 103, Labels: []string{"in progress", "pr open"}},
-		TaskComments: []event.TaskComment{{ID: 1, Author: "gordon", Body: notice.PROpenText(readyURL, true)}}}
+		TaskComments: []event.TaskComment{{ID: 1, Author: "gordon", Body: notice.HTML(notice.PROpenText(readyURL, true))}}}
 }
 
 func readinessDelivery(t *testing.T) event.Delivery {
@@ -303,7 +303,7 @@ func TestReadinessReportsOverdueMissingChecks(t *testing.T) {
 func announced() route.Readiness {
 	rd := readyState()
 	rd.TaskComments = append(rd.TaskComments, event.TaskComment{ID: 2, Author: "gordon",
-		Body: notice.ReadyText(notice.Head{Repo: repo, Number: 4, SHA: readyHead})})
+		Body: notice.HTML(notice.ReadyText(notice.Head{Repo: repo, Number: 4, SHA: readyHead}))})
 	return rd
 }
 
@@ -358,13 +358,13 @@ func TestReadinessAnnouncedHead(t *testing.T) {
 func TestReadinessTrustsOnlyGordonsNotices(t *testing.T) {
 	rd := readyState()
 	rd.TaskComments = append(rd.TaskComments, event.TaskComment{Author: "eric",
-		Body: notice.ReadyText(notice.Head{Repo: repo, Number: 4, SHA: readyHead})})
+		Body: notice.HTML(notice.ReadyText(notice.Head{Repo: repo, Number: 4, SHA: readyHead}))})
 	if fd := decideReady(t, rd, replay.Ledger{}); fd.Reason != route.ReasonReady || !slices.Contains(keys(fd.Actions), readyNotice) {
 		t.Errorf("a pasted READY notice suppressed the announcement: %q %v", fd.Reason, keys(fd.Actions))
 	}
 	old := readyState()
 	old.TaskComments = append(old.TaskComments, event.TaskComment{Author: "gordon",
-		Body: notice.ReadyText(notice.Head{Repo: repo, Number: 4, SHA: "fedcba9876543210"})})
+		Body: notice.HTML(notice.ReadyText(notice.Head{Repo: repo, Number: 4, SHA: "fedcba9876543210"}))})
 	if fd := decideReady(t, old, replay.Ledger{}); fd.Reason != route.ReasonReady {
 		t.Errorf("an older head's notice counted: %q", fd.Reason)
 	}

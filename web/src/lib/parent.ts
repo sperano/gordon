@@ -3,7 +3,7 @@
 // replaces the chain: edges are explicit, anything without one runs in
 // parallel.
 import { graphql, type Fetch } from './api';
-import { isHtml, sanitize, type HtmlNode } from './html';
+import { isHtml, sanitize, withoutComments, type HtmlNode } from './html';
 import { AGENT_SUBTASKS_FIELDS, type AgentSubtasks } from './subtasks';
 import type { Entry, TaskStatus, TaskSummary } from './thread';
 import { taskNumber } from './tasknumber';
@@ -277,9 +277,9 @@ function waitsFor(from: string, to: string, blockers: Map<string, string[]>): bo
 export const EXCERPT_CHARS = 200;
 
 /** A message's text on one line, cut to EXCERPT_CHARS: HTML (isHtml)
- * reduced to its text, Markdown as written. */
+ * reduced to its text, Markdown as written but its HTML comments. */
 export function excerpt(entry: Pick<Entry, 'source' | 'body'> & Partial<Pick<Entry, 'kind'>>): string {
-	const raw = isHtml(entry) ? textOf(sanitize(entry.body)) : entry.body;
+	const raw = isHtml(entry) ? textOf(sanitize(entry.body)) : withoutComments(entry.body);
 	const text = raw.replace(/\s+/g, ' ').trim();
 	const chars = [...text];
 	return chars.length > EXCERPT_CHARS ? `${chars.slice(0, EXCERPT_CHARS - 1).join('').trimEnd()}…` : text;

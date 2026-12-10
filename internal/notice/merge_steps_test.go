@@ -68,6 +68,11 @@ func TestMergeStepsReposted(t *testing.T) {
 		MergeStepsReposted(trusted, comment(7)) {
 		t.Error("MergeStepsReposted must match an entry's marker only for that entry")
 	}
+	md := "MERGED x.\n\n" + MergeStepsMarker(entry(8))
+	recorded := []event.TaskComment{{Entry: 31, Author: "gordon", Body: HTML(md), Markdown: md}}
+	if !MergeStepsReposted(recorded, entry(8)) || MergeStepsReposted(recorded, entry(7)) {
+		t.Error("MergeStepsReposted must read a Markdown repost's marker as written")
+	}
 }
 
 func TestMergeStepsMarker(t *testing.T) {
@@ -79,32 +84,47 @@ func TestMergeStepsMarker(t *testing.T) {
 	}
 }
 
-// TestMergeStepsText: the repost links the PR and the original, and
-// drops the original's HTML comments, a marker in them included, and a
-// marker nested in a comment to reassemble once the inner one is gone.
+// TestMergeStepsText: the repost links the PR and the original, quotes a
+// Vikunja comment's text, a line per block, in a code block, and drops
+// the original's HTML comments, a marker in them included, and a marker
+// nested in a comment to reassemble once the inner one is gone.
 func TestMergeStepsText(t *testing.T) {
 	c := event.TaskComment{ID: 12, Author: "claude-opus",
-		Body: `<p>Once the PR is merged, run:</p><!-- kelos:merged --><pre><code>just dns</code></pre>` +
+		Body: "<p>Once the PR is merged, run:</p><!-- kelos:merged --><pre><code>just dns &amp;&amp; just ```x</code></pre>" +
 			`<!<!-- x -->-- gordon:action=y --><!-- gordon:action=x`}
 	got := MergeStepsText("https://github.com/sperano/vigie/pull/4", "https://vikunja.example/tasks/5#comment-12", c)
-	want := `<p>MERGED <a href="https://github.com/sperano/vigie/pull/4">sperano/vigie#4</a>. ` +
-		`<a href="https://vikunja.example/tasks/5#comment-12">THESE STEPS</a> ARE YOURS TO RUN NOW:</p>` +
-		`<p>Once the PR is merged, run:</p><pre><code>just dns</code></pre>` +
-		`<!-- gordon:merge-steps comment=12 -->`
+	want := "MERGED [sperano/vigie\\#4](https://github.com/sperano/vigie/pull/4). " +
+		"[THESE STEPS](https://vikunja.example/tasks/5#comment-12) ARE YOURS TO RUN NOW:\n\n" +
+		"````\nOnce the PR is merged, run:\njust dns && just ```x\n````\n\n" +
+		"<!-- gordon:merge-steps comment=12 -->"
 	if got != want {
 		t.Errorf("MergeStepsText:\n got %s\nwant %s", got, want)
 	}
 }
 
+// TestMergeStepsTextQuotesMarkdown: a message Gordon recorded is quoted
+// as its Markdown, its HTML comments dropped.
+func TestMergeStepsTextQuotesMarkdown(t *testing.T) {
+	c := event.TaskComment{Entry: 7, Author: "claude-opus", Body: "<p>ignored</p>",
+		Markdown: "Once the PR is merged, run:\n\n```sh\njust dns\n```\n<!-- gordon:merge-steps entry=3 -->\n"}
+	got := MergeStepsText("https://github.com/sperano/vigie/pull/4", "https://gordon.example/tasks/9", c)
+	want := "MERGED [sperano/vigie\\#4](https://github.com/sperano/vigie/pull/4). " +
+		"[THESE STEPS](https://gordon.example/tasks/9) ARE YOURS TO RUN NOW:\n\n" +
+		"Once the PR is merged, run:\n\n```sh\njust dns\n```\n\n<!-- gordon:merge-steps entry=7 -->"
+	if got != want {
+		t.Errorf("MergeStepsText:\n got %q\nwant %q", got, want)
+	}
+}
+
 // TestMergeStepsTextWithoutLink: steps with no page to link are named
-// unlinked, never with an empty href.
+// unlinked, never with an empty link.
 func TestMergeStepsTextWithoutLink(t *testing.T) {
 	c := event.TaskComment{ID: 12, Body: `<p>run</p>`}
 	got := MergeStepsText("https://github.com/sperano/vigie/pull/4", "", c)
-	want := `<p>MERGED <a href="https://github.com/sperano/vigie/pull/4">sperano/vigie#4</a>. ` +
-		`THESE STEPS ARE YOURS TO RUN NOW:</p><p>run</p><!-- gordon:merge-steps comment=12 -->`
+	want := "MERGED [sperano/vigie\\#4](https://github.com/sperano/vigie/pull/4). " +
+		"THESE STEPS ARE YOURS TO RUN NOW:\n\n```\nrun\n```\n\n<!-- gordon:merge-steps comment=12 -->"
 	if got != want {
-		t.Errorf("MergeStepsText:\n got %s\nwant %s", got, want)
+		t.Errorf("MergeStepsText:\n got %q\nwant %q", got, want)
 	}
 }
 
