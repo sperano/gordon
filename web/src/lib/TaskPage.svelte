@@ -34,6 +34,7 @@
 	} from './commands';
 	import { APP_TITLE, CLOCK_MS } from './inbox';
 	import type { NewTaskApi, RelationTask } from './newtask';
+	import type { AttachApi } from './attachments';
 	import type { ShownChange } from './RelationChanges.svelte';
 	import {
 		changeLabel,
@@ -75,6 +76,8 @@
 		relations?: RelationsApi;
 		/** Finds the tasks to relate and creates the subtasks branched from a message. */
 		tasks?: NewTaskApi;
+		/** Attaches files to the task; without it its attachments are only listed. */
+		attach?: AttachApi;
 		/** How often the page reads its surroundings again while a relation it sent is not shown. */
 		relationPollMs?: number;
 		/** How often it asks what became of a command the transcript holds nothing of yet. */
@@ -96,6 +99,7 @@
 		newKey = () => crypto.randomUUID(),
 		relations,
 		tasks,
+		attach,
 		relationPollMs = RELATION_POLL_MS,
 		outcomePollMs = STORED_OUTCOME_POLL_MS,
 		now = Date.now,
@@ -475,7 +479,17 @@
 				onclose={() => (branching = undefined)}
 			/>
 		{/if}
-		<TaskSidebar id={page.task.id} attachments={page.side.attachments} runs={page.side.runs} now={clock} subtasks={page.side.relations.subtasks} siblings={page.side.siblings} />
+		<TaskSidebar
+			id={page.task.id}
+			attachments={page.side.attachments}
+			{attach}
+			archived={page.task.archived}
+			onattached={() => page && refreshSide(page)}
+			runs={page.side.runs}
+			now={clock}
+			subtasks={page.side.relations.subtasks}
+			siblings={page.side.siblings}
+		/>
 	</div>
 {:else if error}
 	<p class="error" role="alert">Could not read the task: {error}</p>

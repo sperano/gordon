@@ -11,15 +11,14 @@ import (
 	"github.com/jackc/pgx/v5"
 )
 
-// Uploads (migration v2 0020): a file the owner attaches to a new task
-// in the web app is stored as it is picked, before its task exists
-// (StoreUpload, the web role); the worker reads it back (UploadContent),
-// attaches it to the task it creates in Vikunja, then copies it into the
-// task's attachments (AttachUpload).
+// Uploads (migration v2 0020, 0025): a file the owner attaches to a task
+// in the web app is stored as it is picked (StoreUpload, the web role),
+// before a new task exists, then copied into the task's attachments
+// (CopyUploads): by the worker for a task it creates, by the web role for
+// an existing one. It is never attached in Vikunja.
 
 // MaxUploadBytes bounds one upload's content: a screenshot, not an
-// archive. The whole content is held in memory while it is stored and
-// while the worker attaches it.
+// archive. The whole content is held in memory while it is stored.
 const MaxUploadBytes = 10 << 20
 
 // MaxUploadNameBytes bounds an upload's file name (the column's check).
@@ -32,6 +31,8 @@ type Upload struct {
 	ContentType string
 	Bytes       int64
 	CreatedAt   time.Time
+	// Author is who stored it: the web mode's owner.
+	Author string
 }
 
 // Refusals of an upload.
@@ -42,13 +43,16 @@ var (
 	// name that is empty or too long.
 	ErrBadUpload = errors.New("bad upload")
 	// ErrUploadTask is an upload copied into the attachments of a task
-	// that has no row yet.
+	// that has no row.
 	ErrUploadTask = errors.New("upload's task has no row")
+	// ErrUploadElsewhere is an upload copied into another task's
+	// attachments already: an upload is one task's.
+	ErrUploadElsewhere = errors.New("upload attached to another task")
 )
 
-// StoreUpload stores content under name and contentType, in
+// StoreUpload stores content under name and contentType, by author, in
 // AttachmentChunkBytes chunks, in one transaction.
-func (s *Store) StoreUpload(ctx context.Context, name, contentType string, content []byte) (Upload, error) {
+func (s *Store) StoreUpload(ctx context.Context, name, contentType, author string, content []byte) (Upload, error) {
 	switch {
 	case name == "" || len(name) > MaxUploadNameBytes:
 		return Upload{}, fmt.Errorf("%w: file name must be 1 to %d bytes", ErrBadUpload, MaxUploadNameBytes)
@@ -58,9 +62,10 @@ func (s *Store) StoreUpload(ctx context.Context, name, contentType string, conte
 	sum := sha256.Sum256(content)
 	var u Upload
 	err := pgx.BeginFunc(ctx, s.pool, func(tx pgx.Tx) error {
-		err := tx.QueryRow(ctx, `INSERT INTO uploads (file_name, content_type, bytes, sha256)
-			VALUES ($1, $2, $3, $4) RETURNING id, file_name, content_type, bytes, created_at`,
-			name, contentType, len(content), sum[:]).Scan(&u.ID, &u.FileName, &u.ContentType, &u.Bytes, &u.CreatedAt)
+		err := tx.QueryRow(ctx, `INSERT INTO uploads (file_name, content_type, bytes, sha256, author)
+			VALUES ($1, $2, $3, $4, $5) RETURNING id, file_name, content_type, bytes, created_at, author`,
+			name, contentType, len(content), sum[:], author).Scan(&u.ID, &u.FileName, &u.ContentType, &u.Bytes,
+			&u.CreatedAt, &u.Author)
 		if err != nil {
 			return err
 		}
@@ -91,8 +96,8 @@ func (s *Store) MissingUploads(ctx context.Context, ids []int64) ([]int64, error
 // ErrNoUpload for an id with no stored upload.
 func (s *Store) UploadContent(ctx context.Context, id int64) (Upload, []byte, error) {
 	var u Upload
-	err := s.pool.QueryRow(ctx, `SELECT id, file_name, content_type, bytes, created_at FROM uploads WHERE id = $1`,
-		id).Scan(&u.ID, &u.FileName, &u.ContentType, &u.Bytes, &u.CreatedAt)
+	err := s.pool.QueryRow(ctx, `SELECT id, file_name, content_type, bytes, created_at, author FROM uploads WHERE id = $1`,
+		id).Scan(&u.ID, &u.FileName, &u.ContentType, &u.Bytes, &u.CreatedAt, &u.Author)
 	if errors.Is(err, pgx.ErrNoRows) {
 		return u, nil, fmt.Errorf("upload %d: %w", id, ErrNoUpload)
 	}
@@ -117,61 +122,75 @@ func (s *Store) UploadContent(ctx context.Context, id int64) (Upload, []byte, er
 	return u, buf.Bytes(), nil
 }
 
-// UploadAttachment names an upload attached to a Vikunja task: the
-// attachment Vikunja made of it.
-type UploadAttachment struct {
-	Upload int64
-	// Task and Attachment are the Vikunja ids of the task and of the
-	// attachment; FileName is the attachment's.
-	Task       int64
-	Attachment int64
-	FileName   string
-	CreatedAt  time.Time
-	Author     string
-}
-
-// AttachUpload copies upload a.Upload into the attachments of task
-// a.Task (its row must exist: ErrUploadTask) as attachment a.Attachment,
-// content included, in one transaction; an attachment already stored
-// under a.Attachment is left as it is.
-func (s *Store) AttachUpload(ctx context.Context, a UploadAttachment) error {
-	return pgx.BeginFunc(ctx, s.pool, func(tx pgx.Tx) error {
-		var id int64
-		err := tx.QueryRow(ctx, `INSERT INTO task_attachments
-				(vikunja_id, task_id, file_name, content_type, size, created_at, author, source_path, bytes, sha256)
-			SELECT $3, t.id, $4, u.content_type, u.bytes, $5, $6, $7, u.bytes, u.sha256
-			FROM uploads u, tasks t WHERE u.id = $1 AND t.vikunja_id = $2
-			ON CONFLICT (vikunja_id) DO NOTHING RETURNING id`,
-			a.Upload, a.Task, a.Attachment, a.FileName, a.CreatedAt, a.Author,
-			fmt.Sprintf("/tasks/%d/attachments/%d", a.Task, a.Attachment)).Scan(&id)
-		if errors.Is(err, pgx.ErrNoRows) {
-			return attachUploadMissing(ctx, tx, a)
-		}
-		if err != nil {
+// CopyUploads copies each of uploads, in order, into the attachments of
+// Gordon task task (its row must exist: ErrUploadTask), content
+// included, in one transaction, and returns them as stored. An upload
+// copied into task already is left as it is and returned too; one
+// copied into another task is refused (ErrUploadElsewhere), as is an
+// unknown one (ErrNoUpload): nothing is copied then.
+func (s *Store) CopyUploads(ctx context.Context, task int64, uploads []int64) ([]StoredAttachment, error) {
+	out := make([]StoredAttachment, 0, len(uploads))
+	err := pgx.BeginFunc(ctx, s.pool, func(tx pgx.Tx) error {
+		var exists bool
+		if err := tx.QueryRow(ctx, `SELECT EXISTS (SELECT 1 FROM tasks WHERE id = $1)`, task).Scan(&exists); err != nil {
 			return err
 		}
-		_, err = tx.Exec(ctx, `INSERT INTO task_attachment_chunks (attachment_id, n, data)
-			SELECT $1, n, data FROM upload_chunks WHERE upload_id = $2`, id, a.Upload)
-		return err
+		if !exists {
+			return fmt.Errorf("task %d: %w", task, ErrUploadTask)
+		}
+		for _, id := range uploads {
+			a, err := copyUpload(ctx, tx, task, id)
+			if err != nil {
+				return err
+			}
+			out = append(out, a)
+		}
+		return nil
 	})
+	if err != nil {
+		return nil, err
+	}
+	return out, nil
 }
 
-// attachUploadMissing is why AttachUpload inserted nothing: nil for an
-// attachment stored already, else the missing upload or task row.
-func attachUploadMissing(ctx context.Context, tx pgx.Tx, a UploadAttachment) error {
-	var stored, upload, task bool
-	err := tx.QueryRow(ctx, `SELECT EXISTS (SELECT 1 FROM task_attachments WHERE vikunja_id = $1),
-			EXISTS (SELECT 1 FROM uploads WHERE id = $2), EXISTS (SELECT 1 FROM tasks WHERE vikunja_id = $3)`,
-		a.Attachment, a.Upload, a.Task).Scan(&stored, &upload, &task)
+// copyUpload copies upload id into task's attachments unless it is
+// copied already, and returns its attachment.
+func copyUpload(ctx context.Context, tx pgx.Tx, task, id int64) (StoredAttachment, error) {
+	var att int64
+	err := tx.QueryRow(ctx, `INSERT INTO task_attachments
+			(upload_id, task_id, file_name, content_type, size, created_at, author, source_path, bytes, sha256)
+		SELECT u.id, $2, u.file_name, u.content_type, u.bytes, now(), u.author, '', u.bytes, u.sha256
+		FROM uploads u WHERE u.id = $1
+		ON CONFLICT (upload_id) DO NOTHING RETURNING id`, id, task).Scan(&att)
 	switch {
-	case err != nil:
-		return err
-	case stored:
-		return nil
-	case !upload:
-		return fmt.Errorf("upload %d: %w", a.Upload, ErrNoUpload)
-	case !task:
-		return fmt.Errorf("upload %d to task %d: %w", a.Upload, a.Task, ErrUploadTask)
+	case err == nil:
+		_, err = tx.Exec(ctx, `INSERT INTO task_attachment_chunks (attachment_id, n, data)
+			SELECT $1, n, data FROM upload_chunks WHERE upload_id = $2`, att, id)
+		if err != nil {
+			return StoredAttachment{}, err
+		}
+	case !errors.Is(err, pgx.ErrNoRows):
+		return StoredAttachment{}, err
 	}
-	return fmt.Errorf("upload %d to task %d: nothing inserted", a.Upload, a.Task)
+	var owner int64
+	a, err := scanAttachmentOf(tx.QueryRow(ctx, `SELECT a.task_id, `+attachmentColumns+` FROM task_attachments a
+		WHERE a.upload_id = $1`, id), &owner)
+	switch {
+	case errors.Is(err, pgx.ErrNoRows):
+		return a, fmt.Errorf("upload %d: %w", id, ErrNoUpload)
+	case err != nil:
+		return a, err
+	case owner != task:
+		return a, fmt.Errorf("upload %d: %w %d", id, ErrUploadElsewhere, owner)
+	}
+	return a, nil
+}
+
+// UploadsCopied reports every one of uploads copied into the
+// attachments of Gordon task task.
+func (s *Store) UploadsCopied(ctx context.Context, task int64, uploads []int64) (bool, error) {
+	var n int
+	err := s.pool.QueryRow(ctx, `SELECT count(*) FROM task_attachments WHERE task_id = $1 AND upload_id = ANY($2)`,
+		task, uploads).Scan(&n)
+	return err == nil && n == len(uploads), err
 }

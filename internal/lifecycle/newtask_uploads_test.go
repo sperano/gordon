@@ -5,6 +5,7 @@ import (
 	"errors"
 	"fmt"
 	"reflect"
+	"slices"
 	"strconv"
 	"strings"
 	"testing"
@@ -14,54 +15,51 @@ import (
 	"github.com/sperano/gordon/internal/worker"
 )
 
-// fakeUploadStore holds uploads 7 (shot.png) and 9 (image.png); copied
-// are the copies into Gordon's attachments, in order.
+// copyWrite is the fake Vikunja's write a copy of uploads records, so
+// the tests see it among the other writes, in order.
+const copyWrite = "COPY uploads"
+
+// fakeUploadStore holds uploads 7 and 9; copied maps an upload copied
+// to the Gordon task it was copied into, the store's idempotence and
+// refusals included.
 type fakeUploadStore struct {
-	uploads map[int64]string
-	copied  []store.UploadAttachment
-	// failCopy fails every copy, failRead every read.
-	failCopy, failRead error
+	f       *fakeVikunja
+	uploads map[int64]bool
+	copied  map[int64]int64
+	// order is the uploads copied, in order.
+	order []int64
+	// failCopy fails every copy.
+	failCopy error
 }
 
-func newUploadStore() *fakeUploadStore {
-	return &fakeUploadStore{uploads: map[int64]string{7: "shot.png", 9: "image.png"}}
+func newUploadStore(f *fakeVikunja) *fakeUploadStore {
+	return &fakeUploadStore{f: f, uploads: map[int64]bool{7: true, 9: true}, copied: map[int64]int64{}}
 }
 
-func (s *fakeUploadStore) UploadContent(_ context.Context, id int64) (store.Upload, []byte, error) {
-	if s.failRead != nil {
-		return store.Upload{}, nil, s.failRead
-	}
-	name, ok := s.uploads[id]
-	if !ok {
-		return store.Upload{}, nil, fmt.Errorf("upload %d: %w", id, store.ErrNoUpload)
-	}
-	content := "content of " + name
-	return store.Upload{ID: id, FileName: name, ContentType: "image/png", Bytes: int64(len(content))}, []byte(content), nil
-}
-
-func (s *fakeUploadStore) AttachUpload(_ context.Context, a store.UploadAttachment) error {
+func (s *fakeUploadStore) CopyUploads(_ context.Context, task int64, uploads []int64) ([]store.StoredAttachment, error) {
 	if s.failCopy != nil {
-		return s.failCopy
+		return nil, s.failCopy
 	}
-	for _, c := range s.copied {
-		if c.Attachment == a.Attachment {
-			return nil
+	for _, id := range uploads {
+		switch other, ok := s.copied[id]; {
+		case !s.uploads[id]:
+			return nil, fmt.Errorf("upload %d: %w", id, store.ErrNoUpload)
+		case ok && other != task:
+			return nil, fmt.Errorf("upload %d: %w %d", id, store.ErrUploadElsewhere, other)
 		}
 	}
-	s.copied = append(s.copied, a)
-	return nil
+	s.f.writes = append(s.f.writes, fmt.Sprintf("%s %v to %d", copyWrite, uploads, task))
+	for _, id := range uploads {
+		if _, ok := s.copied[id]; !ok {
+			s.copied[id] = task
+			s.order = append(s.order, id)
+		}
+	}
+	return nil, nil
 }
 
-func (s *fakeUploadStore) StoredAttachmentIDs(_ context.Context, ids []int64) (map[int64]int64, error) {
-	out := map[int64]int64{}
-	for _, c := range s.copied {
-		for _, id := range ids {
-			if c.Attachment == id {
-				out[id] = 500 + id
-			}
-		}
-	}
-	return out, nil
+func (s *fakeUploadStore) UploadsCopied(_ context.Context, task int64, uploads []int64) (bool, error) {
+	return !slices.ContainsFunc(uploads, func(id int64) bool { return s.copied[id] != task }), nil
 }
 
 // uploadWorld is typedWorld with the upload store, and a spec started at
@@ -69,55 +67,43 @@ func (s *fakeUploadStore) StoredAttachmentIDs(_ context.Context, ids []int64) (m
 func uploadWorld(t *testing.T) (*fakeVikunja, *Executor, *fakeUploadStore, *fakeStarts, route.NewTaskSpec) {
 	t.Helper()
 	f, ex, _, starts := typedWorld(t)
-	uploads := newUploadStore()
+	uploads := newUploadStore(f)
 	ex.Uploads = uploads
 	spec := typedSpec()
 	spec.Then, spec.Attachments = route.ThenStart, []int64{9, 7}
 	return f, ex, uploads, starts, spec
 }
 
-func attachmentNames(t Task) []string {
-	var out []string
-	for _, a := range t.Attachments {
-		out = append(out, a.File.Name)
-	}
-	return out
-}
+// gordonID is the Gordon id newTaskRows gives Vikunja task id's row.
+func gordonID(id int64) int64 { return id + 1000 }
 
-// TestCreateTaskAttachesItsUploads: each upload is attached under its id
-// and copied into Gordon's store, before the first message is queued; a
-// second run writes nothing.
-func TestCreateTaskAttachesItsUploads(t *testing.T) {
+// TestCreateTaskCopiesItsUploads: the uploads are copied into the
+// created task's attachments in Gordon, in order, before the first
+// message is queued, and never attached in Vikunja; a second run copies
+// nothing new.
+func TestCreateTaskCopiesItsUploads(t *testing.T) {
 	f, ex, uploads, starts, spec := uploadWorld(t)
 	a := specAction(t, spec)
 	if err := ex.Execute(ctx, a); err != nil {
 		t.Fatal(err)
 	}
 	task := createdTask(t, f)
-	if got := attachmentNames(task); !reflect.DeepEqual(got, []string{"9-image.png", "7-shot.png"}) {
-		t.Fatalf("attachments %q, want 9-image.png then 7-shot.png", got)
+	if want := map[int64]int64{9: gordonID(task.ID), 7: gordonID(task.ID)}; !reflect.DeepEqual(uploads.copied, want) ||
+		!reflect.DeepEqual(uploads.order, []int64{9, 7}) {
+		t.Fatalf("copied %v in order %v, want 9 then 7 into %d", uploads.copied, uploads.order, gordonID(task.ID))
 	}
-	first := task.Attachments[0]
-	if got := f.files[first.ID]; got != (fakeFile{contentType: "image/png", content: "content of image.png"}) {
-		t.Fatalf("attached %+v", got)
+	if i := indexOf(f.writes, fmt.Sprintf("PUT /tasks/%d/attachments", task.ID)); i >= 0 {
+		t.Fatalf("writes %q: want nothing attached in Vikunja", f.writes)
 	}
-	want := []store.UploadAttachment{
-		{Upload: 9, Task: task.ID, Attachment: first.ID, FileName: "9-image.png", CreatedAt: fakeNow, Author: gordon},
-		{Upload: 7, Task: task.ID, Attachment: task.Attachments[1].ID, FileName: "7-shot.png", CreatedAt: fakeNow, Author: gordon},
+	copied := indexOf(f.writes, copyWrite)
+	if queued := indexOf(f.writes, startQueuedWrite); copied < 0 || queued < copied || len(starts.queued) != 1 {
+		t.Fatalf("writes %q: want the copy before the first message", f.writes)
 	}
-	if !reflect.DeepEqual(uploads.copied, want) {
-		t.Fatalf("copied %+v, want %+v", uploads.copied, want)
-	}
-	attached := indexOf(f.writes, fmt.Sprintf("PUT /tasks/%d/attachments", task.ID))
-	if queued := indexOf(f.writes, startQueuedWrite); attached < 0 || queued < attached || len(starts.queued) != 1 {
-		t.Fatalf("writes %q: want the attachments before the first message", f.writes)
-	}
-	writes := len(f.writes)
 	if applied, err := ex.Recover(ctx, a); err != nil || !applied {
 		t.Fatalf("Recover = %v, %v, want applied", applied, err)
 	}
-	if err := ex.Execute(ctx, a); err != nil || len(f.writes) != writes || len(uploads.copied) != 2 {
-		t.Fatalf("second Execute: %v, writes %v, copies %d; want nothing new", err, f.writes[writes:], len(uploads.copied))
+	if err := ex.Execute(ctx, a); err != nil || len(uploads.order) != 2 || len(starts.queued) != 1 {
+		t.Fatalf("second Execute: %v, copied %v, queued %d; want nothing new", err, uploads.order, len(starts.queued))
 	}
 }
 
@@ -132,67 +118,60 @@ func indexOf(writes []string, prefix string) int {
 	return -1
 }
 
-// TestCreateTaskRecoversALostAttachment: an upload whose answer was lost
-// is found again by its id and not attached twice; until it is copied,
-// the action is not applied.
-func TestCreateTaskRecoversALostAttachment(t *testing.T) {
-	f, ex, uploads, starts, spec := uploadWorld(t)
-	f.failNext["PUT "+`^/tasks/(\d+)/attachments$`] = true
+// TestCreateTaskNotAppliedBeforeItsUploadsAreCopied: a stamped task
+// whose uploads are not copied yet is not applied; once they are, it is
+// (its first message queued).
+func TestCreateTaskNotAppliedBeforeItsUploadsAreCopied(t *testing.T) {
+	_, ex, uploads, starts, spec := uploadWorld(t)
+	uploads.failCopy = errors.New("db down")
 	a := specAction(t, spec)
-	if err := ex.Execute(ctx, a); !worker.IsAmbiguous(err) {
-		t.Fatalf("Execute = %v, want ambiguous", err)
+	if err := ex.Execute(ctx, a); err == nil || worker.IsPermanent(err) {
+		t.Fatalf("Execute = %v, want a transient failure", err)
 	}
 	if applied, err := ex.Recover(ctx, a); err != nil || applied {
 		t.Fatalf("Recover = %v, %v; want not applied", applied, err)
 	}
-	if len(starts.queued) != 0 || len(uploads.copied) != 0 {
-		t.Fatalf("queued %d, copied %d; want nothing before the attachments", len(starts.queued), len(uploads.copied))
-	}
+	uploads.failCopy = nil
 	if err := ex.Execute(ctx, a); err != nil {
 		t.Fatal(err)
 	}
-	if got := attachmentNames(createdTask(t, f)); !reflect.DeepEqual(got, []string{"9-image.png", "7-shot.png"}) {
-		t.Fatalf("attachments %q, want each once", got)
-	}
-	if len(uploads.copied) != 2 || len(starts.queued) != 1 {
-		t.Fatalf("copied %d, queued %d; want 2 and the first message", len(uploads.copied), len(starts.queued))
+	if applied, err := ex.Recover(ctx, a); err != nil || !applied || len(starts.queued) != 1 {
+		t.Fatalf("Recover = %v, %v, queued %d; want applied with the first message", applied, err, len(starts.queued))
 	}
 }
 
-// TestCreateTaskUploadFailures: an upload Vikunja refuses, one gone from
-// the store and a missing store are permanent and queue nothing, but
-// leave the created task stamped and recorded in its parent's thread; a
-// copy that fails is retried with the row stamped and the branch not
-// recorded yet; a read that fails is retried with neither. Once a failed
-// copy or read succeeds, the retry attaches each upload once, records the
-// branch and queues the first message.
+// TestCreateTaskUploadFailures: an upload gone from the store, one
+// copied into another task and a missing store are permanent and queue
+// nothing, but leave the created task stamped and recorded in its
+// parent's thread; a copy that fails, or a task without a row to copy
+// into, is retried with the branch not recorded yet. Once it succeeds,
+// the retry copies each upload once, records the branch and queues the
+// first message.
 func TestCreateTaskUploadFailures(t *testing.T) {
 	cases := map[string]struct {
-		edit      func(*fakeVikunja, *Executor, *fakeUploadStore)
+		edit      func(*Executor, *fakeUploadStore, *route.NewTaskSpec)
 		permanent bool
 		want      string
 		// stamped and branched: the row is stamped, the branch recorded.
 		stamped, branched bool
 	}{
-		"refused by Vikunja": {func(f *fakeVikunja, _ *Executor, _ *fakeUploadStore) { f.attachError = "file too large" },
-			true, "vikunja attached 0 files of 9-image.png to task 1001: file too large", true, true},
-		"refused without a reason": {func(f *fakeVikunja, _ *Executor, _ *fakeUploadStore) { f.attachNothing = true },
-			true, "vikunja attached 0 files of 9-image.png to task 1001: no reason given", true, true},
-		"upload gone": {func(_ *fakeVikunja, _ *Executor, u *fakeUploadStore) { delete(u.uploads, 9) },
+		"upload gone": {func(_ *Executor, u *fakeUploadStore, _ *route.NewTaskSpec) { delete(u.uploads, 9) },
 			true, "upload 9: no such upload", true, true},
-		"no upload store": {func(_ *fakeVikunja, ex *Executor, _ *fakeUploadStore) { ex.Uploads = nil },
+		"upload another task's": {func(_ *Executor, u *fakeUploadStore, _ *route.NewTaskSpec) { u.copied[7] = 5 },
+			true, "upload 7: upload attached to another task 5", true, true},
+		"no upload store": {func(ex *Executor, _ *fakeUploadStore, _ *route.NewTaskSpec) { ex.Uploads = nil },
 			true, errNoUploads.Error(), true, true},
-		"copy fails": {func(_ *fakeVikunja, _ *Executor, u *fakeUploadStore) { u.failCopy = errors.New("db down") },
-			false, "storing upload 9: db down", true, false},
-		"read fails": {func(_ *fakeVikunja, _ *Executor, u *fakeUploadStore) { u.failRead = errors.New("db down") },
-			false, "reading upload 9: db down", false, false},
+		"copy fails": {func(_ *Executor, u *fakeUploadStore, _ *route.NewTaskSpec) { u.failCopy = errors.New("db down") },
+			false, "storing the uploads: db down", true, false},
+		"no row yet": {func(_ *Executor, _ *fakeUploadStore, spec *route.NewTaskSpec) { spec.Project = "" },
+			false, "task 1001 has no row yet: upload's task has no row", false, false},
 	}
 	for name, c := range cases {
 		t.Run(name, func(t *testing.T) {
 			f, ex, uploads, starts, spec := uploadWorld(t)
 			branches := &fakeBranches{}
 			ex.Branches, spec.Branch = branches, 40
-			c.edit(f, ex, uploads)
+			c.edit(ex, uploads, &spec)
 			err := ex.Execute(ctx, specAction(t, spec))
 			if err == nil || worker.IsPermanent(err) != c.permanent || !strings.HasSuffix(err.Error(), c.want) {
 				t.Fatalf("Execute = %v, want permanent %v ending %q", err, c.permanent, c.want)
@@ -203,33 +182,26 @@ func TestCreateTaskUploadFailures(t *testing.T) {
 			task := createdTask(t, f)
 			assertStamped(t, ex.NewTasks.(*newTaskRows).stamped, task.ID, c.stamped)
 			assertBranched(t, branches.recorded, task.ID, c.branched)
-			if !c.permanent {
+			if name == "copy fails" {
 				assertRetrySucceeds(t, f, ex, uploads, starts, branches, spec)
 			}
 		})
 	}
 }
 
-// assertRetrySucceeds clears the injected store failures and runs the
-// action again: each upload is attached and copied once, the row stamped
-// and the branch recorded once, and the first message queued once.
+// assertRetrySucceeds clears the injected copy failure and runs the
+// action again: each upload is copied once, the row stamped and the
+// branch recorded once, and the first message queued once.
 func assertRetrySucceeds(t *testing.T, f *fakeVikunja, ex *Executor, uploads *fakeUploadStore,
 	starts *fakeStarts, branches *fakeBranches, spec route.NewTaskSpec) {
 	t.Helper()
-	uploads.failCopy, uploads.failRead = nil, nil
+	uploads.failCopy = nil
 	if err := ex.Execute(ctx, specAction(t, spec)); err != nil {
 		t.Fatalf("retried Execute = %v", err)
 	}
 	task := createdTask(t, f)
-	if got := attachmentNames(task); !reflect.DeepEqual(got, []string{"9-image.png", "7-shot.png"}) {
-		t.Fatalf("attachments %q, want 9-image.png then 7-shot.png once each", got)
-	}
-	var copied []int64
-	for _, c := range uploads.copied {
-		copied = append(copied, c.Upload)
-	}
-	if !reflect.DeepEqual(copied, []int64{9, 7}) {
-		t.Fatalf("copied uploads %v, want 9 then 7 once each", copied)
+	if !reflect.DeepEqual(uploads.order, []int64{9, 7}) || uploads.copied[9] != gordonID(task.ID) {
+		t.Fatalf("copied %v into %v, want 9 then 7 once each into %d", uploads.order, uploads.copied, gordonID(task.ID))
 	}
 	if len(starts.queued) != 1 {
 		t.Fatalf("queued %+v, want the first message once", starts.queued)
@@ -276,25 +248,11 @@ func TestCreateTaskWithoutUploadsNeedsNoStore(t *testing.T) {
 	if err := ex.Execute(ctx, a); err != nil {
 		t.Fatal(err)
 	}
-	if task := createdTask(t, f); len(task.Attachments) != 0 || len(starts.queued) != 1 {
-		t.Fatalf("task %+v, queued %d", task, len(starts.queued))
+	createdTask(t, f)
+	if len(starts.queued) != 1 {
+		t.Fatalf("queued %d, want the first message", len(starts.queued))
 	}
 	if applied, err := ex.Recover(ctx, a); err != nil || !applied {
 		t.Fatalf("Recover = %v, %v, want applied", applied, err)
-	}
-}
-
-// TestCreateTaskAttachesAnOddFileName: a file name with a double quote,
-// a backslash and a format character reaches Vikunja as it was given.
-func TestCreateTaskAttachesAnOddFileName(t *testing.T) {
-	f, ex, uploads, _, spec := uploadWorld(t)
-	const odd = "a\"b\\c​.png"
-	uploads.uploads[9] = odd
-	spec.Attachments = []int64{9}
-	if err := ex.Execute(ctx, specAction(t, spec)); err != nil {
-		t.Fatal(err)
-	}
-	if got := attachmentNames(createdTask(t, f)); !reflect.DeepEqual(got, []string{"9-" + odd}) {
-		t.Fatalf("attachments %q, want %q", got, "9-"+odd)
 	}
 }

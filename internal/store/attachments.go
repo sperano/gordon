@@ -11,10 +11,12 @@ import (
 	"github.com/jackc/pgx/v5"
 )
 
-// Task attachments (migration v2 0013): the Vikunja import stores each
-// attachment's metadata, and its content as chunks when it could read it
-// (bounded memory: one chunk at a time), or why not; the web role reads
-// them back (the task page's list and GET /api/attachments/{id}).
+// Task attachments (migration v2 0013, 0025): the Vikunja import stores
+// each attachment's metadata, and its content as chunks when it could
+// read it (bounded memory: one chunk at a time), or why not; an upload
+// is copied in whole (CopyUploads). The web role reads them back (the
+// task page's list and GET /api/attachments/{id}), the worker too (the
+// MCP server's attachment tools).
 
 // AttachmentChunkBytes is the size of a stored content chunk.
 const AttachmentChunkBytes = 1 << 20
@@ -43,9 +45,12 @@ type AttachmentMeta struct {
 	SourcePath  string
 }
 
-// StoredAttachment is an imported attachment as Gordon holds it.
+// StoredAttachment is an attachment as Gordon holds it: imported from
+// Vikunja, or copied from an upload.
 type StoredAttachment struct {
-	ID          int64
+	ID int64
+	// VikunjaID is the Vikunja attachment it mirrors, NoVikunjaID for one
+	// only Gordon holds (an upload).
 	VikunjaID   int64
 	FileName    string
 	ContentType string
@@ -173,13 +178,19 @@ func writeChunks(ctx context.Context, tx pgx.Tx, id int64, body io.Reader, maxBy
 
 // attachmentColumns are a StoredAttachment's columns of a, in
 // scanAttachment's order.
-const attachmentColumns = `a.id, a.vikunja_id, a.file_name, a.content_type, a.size, a.created_at, a.author,
+const attachmentColumns = `a.id, coalesce(a.vikunja_id, 0), a.file_name, a.content_type, a.size, a.created_at, a.author,
 	coalesce(a.bytes, 0), a.missing`
 
 func scanAttachment(row pgx.Row) (StoredAttachment, error) {
+	return scanAttachmentOf(row)
+}
+
+// scanAttachmentOf scans the columns before attachmentColumns into
+// first, then a StoredAttachment.
+func scanAttachmentOf(row pgx.Row, first ...any) (StoredAttachment, error) {
 	var a StoredAttachment
-	err := row.Scan(&a.ID, &a.VikunjaID, &a.FileName, &a.ContentType, &a.Size, &a.CreatedAt, &a.Author,
-		&a.Bytes, &a.Missing)
+	err := row.Scan(append(first, &a.ID, &a.VikunjaID, &a.FileName, &a.ContentType, &a.Size, &a.CreatedAt, &a.Author,
+		&a.Bytes, &a.Missing)...)
 	return a, err
 }
 
@@ -188,11 +199,12 @@ func (s *Store) attachmentByVikunjaID(ctx context.Context, vikunjaID int64) (Sto
 		WHERE a.vikunja_id = $1`, vikunjaID))
 }
 
-// AttachmentsOf reads the attachments of Vikunja task vikunjaID, by
-// Vikunja attachment id.
+// AttachmentsOf reads the attachments of Vikunja task vikunjaID that
+// mirror a Vikunja attachment, by Vikunja attachment id; the ones only
+// Gordon holds are not Vikunja's.
 func (s *Store) AttachmentsOf(ctx context.Context, vikunjaID int64) (map[int64]StoredAttachment, error) {
 	rows, err := s.pool.Query(ctx, `SELECT `+attachmentColumns+` FROM task_attachments a
-		JOIN tasks t ON t.id = a.task_id WHERE t.vikunja_id = $1`, vikunjaID)
+		JOIN tasks t ON t.id = a.task_id WHERE t.vikunja_id = $1 AND a.vikunja_id IS NOT NULL`, vikunjaID)
 	if err != nil {
 		return nil, err
 	}
