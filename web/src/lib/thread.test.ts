@@ -47,6 +47,8 @@ describe('loadThread', () => {
 	it("asks for each entry's key and the responders the task takes", async () => {
 		expect(TASK_QUERY).toContain('messageModes');
 		expect(SIDE_QUERY).toContain('messageModes');
+		expect(TASK_QUERY).toContain('snoozedUntil snoozedUntilUnblocked openBlockers');
+		expect(SIDE_QUERY).toContain('snoozedUntil snoozedUntilUnblocked openBlockers');
 		for (const q of [TASK_QUERY, TRANSCRIPT_QUERY]) {
 			expect(q).toContain('entries { id at source kind author reviewer detail ref body key }');
 		}
