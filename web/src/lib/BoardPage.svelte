@@ -2,8 +2,8 @@
 	import { onDestroy, onMount } from 'svelte';
 	import BoardColumn from './BoardColumn.svelte';
 	import ProjectNav from './ProjectNav.svelte';
+	import ViewSwitch from './ViewSwitch.svelte';
 	import {
-		boardShows,
 		commandMessage,
 		dropCommand,
 		FOLLOW_MS,
@@ -12,8 +12,6 @@
 		parentsByTask,
 		REFRESH_MS,
 		statusOf,
-		taskCount,
-		type Board,
 		type BoardColumn as Column,
 		type BoardCommand,
 		type BoardPage,
@@ -21,6 +19,8 @@
 		type ProjectEntry,
 		type ProjectMark
 	} from './board';
+	import { BoardReader, errorMessage } from './boardreader.svelte';
+	import { poll } from './poll';
 	import type { TaskSummary } from './thread';
 
 	interface Props {
@@ -55,102 +55,20 @@
 		followReads = FOLLOW_READS
 	}: Props = $props();
 
-	let page = $state<BoardPage | undefined>();
-	let error = $state<string | undefined>();
+	// The props are read once: the app mounts a new page for another project.
+	// svelte-ignore state_referenced_locally
+	const reader = new BoardReader({ load: () => load(project), now, what: 'the board', followMs, followReads });
 	let notice = $state<string | undefined>();
-	let readAt = $state(0);
 	let dragging = $state<TaskSummary | undefined>();
 	let sending = $state<string | undefined>();
 	let marking = $state(false);
-	let reading: Promise<void> | undefined;
-	let readAgain = false;
 
-	/** A change the page made that the board has not shown yet: shown
-	 * once settled holds, given up after left more reads. */
-	interface Follow {
-		settled: (b: Board) => boolean;
-		left: number;
-	}
-	let follows: Follow[] = [];
-	let followTimer: ReturnType<typeof setInterval> | undefined;
-	/** Set once the page is unmounted: a follow resuming after that
-	 * starts no timer. */
-	let gone = false;
-
-	const parents = $derived(page ? parentsByTask(page.board) : new Map());
-
-	/** Reads the board. While a read is under way, a periodic read is
-	 * skipped, but one that must see a change made since (again) runs
-	 * once more after it, and both settle with the last read. A failed
-	 * read keeps the last answer on screen under the error. */
-	function refresh(again = false): Promise<void> {
-		if (reading) {
-			readAgain ||= again;
-			return reading;
-		}
-		reading = readUntilCurrent();
-		return reading;
-	}
-
-	async function readUntilCurrent() {
-		do {
-			readAgain = false;
-			try {
-				page = await load(project);
-				error = undefined;
-			} catch (e) {
-				error = `Could not read the board: ${message(e)}`;
-			} finally {
-				readAt = now();
-			}
-		} while (readAgain);
-		reading = undefined;
-	}
-
-	/** Reads the board now and, until it shows the change settled
-	 * describes, every followMs for at most followReads reads. */
-	async function follow(settled: (b: Board) => boolean) {
-		if (gone) {
-			return;
-		}
-		await refresh(true);
-		if (gone || (page && settled(page.board))) {
-			return;
-		}
-		follows.push({ settled, left: followReads });
-		followTimer ??= setInterval(followTick, followMs);
-	}
-
-	/** A hidden tab skips the read but still counts the tick, so a
-	 * follow ends within followReads ticks; showing the tab reads it.
-	 * Only the follows there when the tick began count it: one added
-	 * while its read was under way keeps all its reads. */
-	async function followTick() {
-		const ticked = new Set(follows);
-		if (document.visibilityState !== 'hidden') {
-			await refresh(true);
-		}
-		const board = page?.board;
-		follows = follows.filter((f) => !ticked.has(f) || (--f.left > 0 && !(board && f.settled(board))));
-		if (follows.length === 0) {
-			stopFollowing();
-		}
-	}
-
-	function stopFollowing() {
-		clearInterval(followTimer);
-		followTimer = undefined;
-		follows = [];
-	}
+	const parents = $derived(reader.page ? parentsByTask(reader.page.board) : new Map());
 
 	/** A task was stored for creation in taskProject: when this board
 	 * shows that project, it reads until one more task is on it. */
 	export function created(taskProject: string) {
-		if (!boardShows(project, taskProject, page?.projects ?? [])) {
-			return;
-		}
-		const before = page ? taskCount(page.board) : undefined;
-		void follow((b) => before === undefined || taskCount(b) > before);
+		reader.created(project, taskProject);
 	}
 
 	/** Sends the command a drop of task on column means, then, once it is
@@ -168,16 +86,16 @@
 		try {
 			const receipt = await send(command, task.id, newKey());
 			notice = commandMessage(command, task, receipt.duplicate);
-			error = undefined;
+			reader.error = undefined;
 		} catch (e) {
 			notice = undefined;
-			error = `Could not send the ${command} of “${task.title}”: ${message(e)}`;
+			reader.error = `Could not send the ${command} of “${task.title}”: ${errorMessage(e)}`;
 			return;
 		} finally {
 			sending = undefined;
 		}
 		const from = task.status;
-		await follow((b) => statusOf(b, task.id) !== from);
+		await reader.follow((b) => statusOf(b, task.id) !== from);
 	}
 
 	/** Sets mark of p to on, then reads the board again: the project
@@ -189,65 +107,42 @@
 		marking = true;
 		try {
 			await mark(m, p, on);
-			error = undefined;
+			reader.error = undefined;
 		} catch (e) {
-			error = markFailure(m, p, on, message(e));
+			reader.error = markFailure(m, p, on, errorMessage(e));
 			return;
 		} finally {
 			marking = false;
 		}
-		if (gone) {
+		if (reader.stopped) {
 			return;
 		}
-		await refresh(true);
+		await reader.refresh(true);
 	}
 
-	function message(e: unknown): string {
-		return e instanceof Error ? e.message : String(e);
-	}
+	onDestroy(() => reader.stop());
 
-	onDestroy(() => {
-		gone = true;
-		stopFollowing();
-	});
-
-	onMount(() => {
-		refresh();
-		// A hidden tab skips its reads and catches up when shown again.
-		const timer = setInterval(() => {
-			if (document.visibilityState !== 'hidden') {
-				refresh();
-			}
-		}, refreshMs);
-		const onVisible = () => {
-			if (document.visibilityState === 'visible') {
-				refresh();
-			}
-		};
-		document.addEventListener('visibilitychange', onVisible);
-		return () => {
-			clearInterval(timer);
-			document.removeEventListener('visibilitychange', onVisible);
-		};
-	});
+	// A hidden tab skips its reads and catches up when shown again.
+	onMount(() => poll(() => void reader.refresh(), refreshMs));
 </script>
 
 <div class="board-page">
-	<ProjectNav projects={page?.projects ?? []} current={project} busy={marking} onmark={setMark} />
+	<ProjectNav projects={reader.page?.projects ?? []} current={project} busy={marking} onmark={setMark} />
+	<ViewSwitch {project} current="board" />
 	<p class="hint">Drag a task to running to start it, to done to close it; nothing else moves a task.</p>
-	{#if error}
-		<p class="error" role="alert">{error}</p>
+	{#if reader.error}
+		<p class="error" role="alert">{reader.error}</p>
 	{/if}
 	{#if notice}
 		<p class="notice" role="status">{notice}</p>
 	{/if}
-	{#if page}
+	{#if reader.page}
 		<div class="columns">
-			{#each page.board.columns as column (column.status)}
+			{#each reader.page.board.columns as column (column.status)}
 				<BoardColumn
 					{column}
 					{parents}
-					now={readAt}
+					now={reader.readAt}
 					{dragging}
 					{sending}
 					ondragstart={(task) => (dragging = task)}
@@ -256,7 +151,7 @@
 				/>
 			{/each}
 		</div>
-	{:else if !error}
+	{:else if !reader.error}
 		<p class="loading">Reading the board…</p>
 	{/if}
 </div>

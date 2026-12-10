@@ -14,7 +14,6 @@ describe('loadProjects', () => {
 		expect(sent).toEqual({ query: PROJECTS_QUERY, variables: {} });
 		expect(PROJECTS_QUERY).toBe('query Projects { projects }');
 	});
-
 });
 
 describe('boardProject', () => {
@@ -22,10 +21,12 @@ describe('boardProject', () => {
 		['/board/gordon', 'gordon'],
 		['/board/a%20b', 'a b'],
 		['/board', null],
+		['/list/gordon', 'gordon'],
+		['/list', null],
 		['/settings/gordon', null],
 		['/tasks/3', null],
 		['/', null]
-	])('is the board project of %s', (pathname, project) => {
+	])('is the board or list project of %s', (pathname, project) => {
 		expect(boardProject(routeOf(pathname))).toBe(project);
 	});
 });
