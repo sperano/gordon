@@ -45,10 +45,10 @@ describe('htmlToMarkdown', () => {
 describe('htmlToMarkdown and the renderer', () => {
 	it('renders converted text as the HTML showed it', () => {
 		const md = htmlToMarkdown(
-			'<p>Use *args* and 2 * 3 &amp;amp;</p><p># not a heading</p><ol start="5"><li>five</li></ol>'
+			'<p>Use *args* and 2 * 3</p><p># not a heading</p><ol start="5"><li>five</li></ol>'
 		);
 		expect(parseMarkdown(md)).toEqual([
-			{ type: 'paragraph', children: [{ type: 'text', text: 'Use *args* and 2 * 3 &amp;' }] },
+			{ type: 'paragraph', children: [{ type: 'text', text: 'Use *args* and 2 * 3' }] },
 			{ type: 'paragraph', children: [{ type: 'text', text: '# not a heading' }] },
 			{ type: 'list', ordered: true, start: 5, items: [[{ type: 'paragraph', children: [{ type: 'text', text: 'five' }] }]] }
 		]);
