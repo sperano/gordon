@@ -39,6 +39,7 @@ const (
 type SettingsStore interface {
 	ProjectSettings(ctx context.Context, project string) (store.ProjectSettings, error)
 	UpdateProjectSettings(ctx context.Context, p store.ProjectSettings) (store.ProjectSettings, error)
+	UpdateProjectSettingsPreservingColor(ctx context.Context, p store.ProjectSettings) (store.ProjectSettings, error)
 }
 
 // SettingsConfig enables the settings routes: the store and the routing
@@ -115,21 +116,16 @@ func (a *API) putSettings(ctx context.Context, w http.ResponseWriter, r *http.Re
 		return
 	}
 	color := ""
-	if edit.Color == nil {
-		current, readErr := a.settings.Store.ProjectSettings(ctx, name)
-		if readErr != nil {
-			writeSettings(w, store.ProjectSettings{}, readErr)
-			return
-		}
-		color = current.Color
-	} else {
+	update := a.settings.Store.UpdateProjectSettingsPreservingColor
+	if edit.Color != nil {
 		color = *edit.Color
+		update = a.settings.Store.UpdateProjectSettings
 	}
 	p := store.ProjectSettings{Project: name, Color: color, DefaultAgent: *edit.DefaultAgent,
 		DefaultMode: store.TaskMode(*edit.DefaultMode), DefaultEffort: *edit.DefaultEffort,
 		Reviewers: *edit.Reviewers, ConcurrencySlots: *edit.ConcurrencySlots, FixSuggestions: *edit.FixSuggestions,
 		UpdatedBy: Caller(r.Context())}
-	got, err := settings.Apply(ctx, a.settings.Routing, p, a.settings.Store.UpdateProjectSettings)
+	got, err := settings.Apply(ctx, a.settings.Routing, p, update)
 	if errors.Is(err, settings.ErrInvalid) {
 		writeJSON(w, http.StatusBadRequest, Error{Error: err.Error()})
 		return

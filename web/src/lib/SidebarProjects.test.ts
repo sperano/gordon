@@ -22,6 +22,9 @@ describe('SidebarProjects', () => {
 			['a b', '/board/a%20b', 'page'],
 			['wiki', '/board/wiki', null]
 		]);
+		expect(links[0].querySelector('.swatch')?.classList.contains('blue')).toBe(true);
+		expect(links[1].querySelector('.swatch')).toBeNull();
+		expect(links[2].querySelector('.swatch')).toBeNull();
 		expect(load).toHaveBeenCalledTimes(1);
 	});
 

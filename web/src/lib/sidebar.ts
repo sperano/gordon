@@ -6,7 +6,8 @@ import type { Route } from './route';
 
 export const PROJECTS_QUERY = `query Projects { projectList { name favorite archived color } }`;
 
-/** Reads every project with tasks, sorted by name. */
+/** Reads every project with tasks: favorites first, then the others,
+ * archived last, each group sorted by name. */
 export async function loadProjects(fetchFn: Fetch): Promise<ProjectEntry[]> {
 	return (await graphql<{ projectList: ProjectEntry[] }>(fetchFn, PROJECTS_QUERY)).projectList;
 }

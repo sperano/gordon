@@ -89,7 +89,14 @@ func (s *Store) ProjectSettings(ctx context.Context, project string) (ProjectSet
 // without one, ErrNoProjectSettings when the project has none (only the
 // seed creates a row).
 func (s *Store) UpdateProjectSettings(ctx context.Context, p ProjectSettings) (ProjectSettings, error) {
-	return updateProjectSettings(ctx, s.pool, p)
+	return updateProjectSettings(ctx, s.pool, p, false)
+}
+
+// UpdateProjectSettingsPreservingColor is UpdateProjectSettings for a
+// client that predates project colors. The color is kept by the UPDATE,
+// so a concurrent color edit cannot be overwritten by a stale read.
+func (s *Store) UpdateProjectSettingsPreservingColor(ctx context.Context, p ProjectSettings) (ProjectSettings, error) {
+	return updateProjectSettings(ctx, s.pool, p, true)
 }
 
 // UpdateProjectSettingsIf is UpdateProjectSettings for an editor who read
@@ -97,6 +104,16 @@ func (s *Store) UpdateProjectSettings(ctx context.Context, p ProjectSettings) (P
 // row was edited since (the row is locked between the check and the
 // write, so two editors of one reading cannot both win).
 func (s *Store) UpdateProjectSettingsIf(ctx context.Context, p ProjectSettings, unchanged time.Time) (ProjectSettings, error) {
+	return s.updateProjectSettingsIf(ctx, p, unchanged, false)
+}
+
+// UpdateProjectSettingsPreservingColorIf is UpdateProjectSettingsIf for a
+// client that predates project colors.
+func (s *Store) UpdateProjectSettingsPreservingColorIf(ctx context.Context, p ProjectSettings, unchanged time.Time) (ProjectSettings, error) {
+	return s.updateProjectSettingsIf(ctx, p, unchanged, true)
+}
+
+func (s *Store) updateProjectSettingsIf(ctx context.Context, p ProjectSettings, unchanged time.Time, preserveColor bool) (ProjectSettings, error) {
 	var out ProjectSettings
 	err := pgx.BeginFunc(ctx, s.pool, func(tx pgx.Tx) error {
 		var at time.Time
@@ -109,7 +126,7 @@ func (s *Store) UpdateProjectSettingsIf(ctx context.Context, p ProjectSettings, 
 		case !at.Equal(unchanged):
 			return ErrSettingsChanged
 		}
-		out, err = updateProjectSettings(ctx, tx, p)
+		out, err = updateProjectSettings(ctx, tx, p, preserveColor)
 		return err
 	})
 	if err != nil {
@@ -119,16 +136,17 @@ func (s *Store) UpdateProjectSettingsIf(ctx context.Context, p ProjectSettings, 
 }
 
 // updateProjectSettings is UpdateProjectSettings on q.
-func updateProjectSettings(ctx context.Context, q rowQuerier, p ProjectSettings) (ProjectSettings, error) {
+func updateProjectSettings(ctx context.Context, q rowQuerier, p ProjectSettings, preserveColor bool) (ProjectSettings, error) {
 	if p.UpdatedBy == "" {
 		return ProjectSettings{}, ErrNoEditor
 	}
-	return readProjectSettings(q.QueryRow(ctx, `UPDATE project_settings SET color = nullif($2, ''), default_agent = $3,
+	return readProjectSettings(q.QueryRow(ctx, `UPDATE project_settings
+		SET color = CASE WHEN $10 THEN color ELSE nullif($2, '') END, default_agent = $3,
 			default_mode = $4, default_effort = nullif($5, ''), reviewers = $6, concurrency_slots = $7,
 			fix_suggestions = $8, updated_at = now(), updated_by = $9
 		WHERE project = $1 RETURNING `+projectSettingsColumns,
 		p.Project, p.Color, p.DefaultAgent, string(p.DefaultMode), p.DefaultEffort, nonNil(p.Reviewers), p.ConcurrencySlots,
-		p.FixSuggestions, p.UpdatedBy))
+		p.FixSuggestions, p.UpdatedBy, preserveColor))
 }
 
 func readProjectSettings(row pgx.Row) (ProjectSettings, error) {

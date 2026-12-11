@@ -106,6 +106,26 @@ func TestUpdateProjectSettings(t *testing.T) {
 	}
 }
 
+func TestUpdateProjectSettingsPreservingColor(t *testing.T) {
+	s, _ := storetest.Open(t)
+	seed := gordonSettings()
+	seed.Color = "green"
+	if _, err := s.SeedProjectSettings(ctx, []store.ProjectSettings{seed}); err != nil {
+		t.Fatal(err)
+	}
+	edit := gordonEdit()
+	edit.Color = "blue"
+	got, err := s.UpdateProjectSettingsPreservingColor(ctx, edit)
+	if err != nil || got.Color != "green" || got.DefaultAgent != edit.DefaultAgent {
+		t.Fatalf("UpdateProjectSettingsPreservingColor = %+v, %v; want green and agent %q", got, err, edit.DefaultAgent)
+	}
+	edit.DefaultAgent = "claude-opus"
+	got, err = s.UpdateProjectSettingsPreservingColorIf(ctx, edit, got.UpdatedAt)
+	if err != nil || got.Color != "green" || got.DefaultAgent != "claude-opus" {
+		t.Fatalf("UpdateProjectSettingsPreservingColorIf = %+v, %v; want green and claude-opus", got, err)
+	}
+}
+
 func TestProjectColorConstraint(t *testing.T) {
 	s, _ := storetest.Open(t)
 	bad := gordonSettings()

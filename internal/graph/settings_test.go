@@ -109,7 +109,7 @@ const editGordon = `mutation { updateProjectSettings(project: "gordon", settings
 // records the owner and answers the stored row.
 func TestUpdateProjectSettingsReplacesThem(t *testing.T) {
 	s := editStore()
-	s.Settings["gordon"] = store.ProjectSettings{Project: "gordon", DefaultAgent: "gpt-sol", DefaultMode: store.ModeAsk,
+	s.Settings["gordon"] = store.ProjectSettings{Project: "gordon", Color: "blue", DefaultAgent: "gpt-sol", DefaultMode: store.ModeAsk,
 		FixSuggestions: true, UpdatedAt: settingsRead, UpdatedBy: "someone"}
 	wantData(t, asOwner(t, s, editGordon+`) { `+settingsFields+` } }`),
 		`{"updateProjectSettings":{"project":"gordon","color":"teal","defaultAgent":"claude-fable","defaultMode":"DISCUSS",
@@ -127,14 +127,14 @@ func TestUpdateProjectSettingsReplacesThem(t *testing.T) {
 // no reviewer store the empty ones; fix suggestions off are turned on.
 func TestUpdateProjectSettingsNullEffortIsTheAgentsOwn(t *testing.T) {
 	s := editStore()
-	s.Settings["gordon"] = store.ProjectSettings{Project: "gordon", DefaultAgent: "gpt-sol", DefaultMode: store.ModeAsk,
+	s.Settings["gordon"] = store.ProjectSettings{Project: "gordon", Color: "blue", DefaultAgent: "gpt-sol", DefaultMode: store.ModeAsk,
 		UpdatedAt: settingsRead, UpdatedBy: "eric"}
 	wantData(t, asOwner(t, s, `mutation { updateProjectSettings(project: "gordon", settings: {defaultAgent: "deepseek",
 		defaultMode: DO, defaultEffort: null, reviewers: [], concurrencySlots: 0, fixSuggestions: true}) { defaultEffort reviewers concurrencySlots fixSuggestions } }`),
 		`{"updateProjectSettings":{"defaultEffort":null,"reviewers":[],"concurrencySlots":0,"fixSuggestions":true}}`)
-	if got := s.Settings["gordon"]; got.DefaultEffort != "" || len(got.Reviewers) != 0 || got.DefaultMode != store.ModeDo ||
+	if got := s.Settings["gordon"]; got.Color != "blue" || got.DefaultEffort != "" || len(got.Reviewers) != 0 || got.DefaultMode != store.ModeDo ||
 		!got.FixSuggestions {
-		t.Fatalf("stored %+v, want no effort, no reviewer, do and fix suggestions on", got)
+		t.Fatalf("stored %+v, want blue, no effort, no reviewer, do and fix suggestions on", got)
 	}
 }
 

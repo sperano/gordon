@@ -13,7 +13,7 @@ describe('loadProjects', () => {
 		};
 		expect(await loadProjects(fetchFn)).toEqual([projectEntry('gordon', { color: 'blue' }), projectEntry('wiki')]);
 		expect(sent).toEqual({ query: PROJECTS_QUERY, variables: {} });
-		expect(PROJECTS_QUERY).toContain('projectList');
+		expect(PROJECTS_QUERY).toBe('query Projects { projectList { name favorite archived color } }');
 	});
 });
 

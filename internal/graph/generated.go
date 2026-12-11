@@ -16486,10 +16486,6 @@ func (ec *executionContext) unmarshalInputProjectSettingsInput(ctx context.Conte
 		asMap[k] = v
 	}
 
-	if _, present := asMap["color"]; !present {
-		asMap["color"] = ""
-	}
-
 	fieldsInOrder := [...]string{"color", "defaultAgent", "defaultMode", "defaultEffort", "reviewers", "concurrencySlots", "fixSuggestions"}
 	for _, k := range fieldsInOrder {
 		v, ok := asMap[k]
@@ -16499,7 +16495,7 @@ func (ec *executionContext) unmarshalInputProjectSettingsInput(ctx context.Conte
 		switch k {
 		case "color":
 			ctx := graphql.WithPathContext(ctx, graphql.NewPathWithField("color"))
-			data, err := ec.unmarshalNString2string(ctx, v)
+			data, err := ec.unmarshalOString2ᚖstring(ctx, v)
 			if err != nil {
 				return it, err
 			}

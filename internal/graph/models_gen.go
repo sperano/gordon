@@ -449,11 +449,11 @@ type ProjectSettings struct {
 	UpdatedBy *string `json:"updatedBy,omitempty"`
 }
 
-// A project's settings as an edit replaces them: every field, as the /v2/
-// settings route takes them.
+// A project's settings as an edit replaces them. Color is optional for clients
+// that predate project colors; when omitted, the stored color is preserved.
 type ProjectSettingsInput struct {
 	// A named theme color, or an empty string for none.
-	Color string `json:"color"`
+	Color *string `json:"color,omitempty"`
 	// A configured agent.
 	DefaultAgent string `json:"defaultAgent"`
 	// ASK, DO or DISCUSS.

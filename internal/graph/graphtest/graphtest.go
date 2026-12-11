@@ -435,11 +435,30 @@ func (s *Store) UpdateProjectSettings(_ context.Context, p store.ProjectSettings
 	return s.updateSettings(p, nil)
 }
 
+func (s *Store) UpdateProjectSettingsPreservingColor(_ context.Context, p store.ProjectSettings) (store.ProjectSettings, error) {
+	s.Lock()
+	defer s.Unlock()
+	return s.updateSettingsPreservingColor(p, nil)
+}
+
 // UpdateProjectSettingsIf implements graph.Store.
 func (s *Store) UpdateProjectSettingsIf(_ context.Context, p store.ProjectSettings, unchanged time.Time) (store.ProjectSettings, error) {
 	s.Lock()
 	defer s.Unlock()
 	return s.updateSettings(p, &unchanged)
+}
+
+func (s *Store) UpdateProjectSettingsPreservingColorIf(_ context.Context, p store.ProjectSettings, unchanged time.Time) (store.ProjectSettings, error) {
+	s.Lock()
+	defer s.Unlock()
+	return s.updateSettingsPreservingColor(p, &unchanged)
+}
+
+func (s *Store) updateSettingsPreservingColor(p store.ProjectSettings, unchanged *time.Time) (store.ProjectSettings, error) {
+	if have, ok := s.Settings[p.Project]; ok {
+		p.Color = have.Color
+	}
+	return s.updateSettings(p, unchanged)
 }
 
 func (s *Store) updateSettings(p store.ProjectSettings, unchanged *time.Time) (store.ProjectSettings, error) {

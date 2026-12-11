@@ -156,13 +156,21 @@ func (r *Resolver) updateProjectSettings(ctx context.Context, project string, in
 	if _, ok := r.Routing.ProjectNamed(project); !ok {
 		return nil, ErrUnknownProject
 	}
-	p := store.ProjectSettings{Project: project, Color: in.Color, DefaultAgent: in.DefaultAgent, DefaultMode: store.TaskMode(modeName(in.DefaultMode)),
+	p := store.ProjectSettings{Project: project, DefaultAgent: in.DefaultAgent, DefaultMode: store.TaskMode(modeName(in.DefaultMode)),
 		DefaultEffort: deref(in.DefaultEffort), Reviewers: in.Reviewers, ConcurrencySlots: in.ConcurrencySlots,
 		FixSuggestions: in.FixSuggestions, UpdatedBy: r.Owner}
-	update := r.Store.UpdateProjectSettings
-	if ifUpdatedAt != nil {
+	update := r.Store.UpdateProjectSettingsPreservingColor
+	if in.Color != nil {
+		p.Color = *in.Color
+		update = r.Store.UpdateProjectSettings
+	}
+	if ifUpdatedAt != nil && in.Color != nil {
 		update = func(ctx context.Context, p store.ProjectSettings) (store.ProjectSettings, error) {
 			return r.Store.UpdateProjectSettingsIf(ctx, p, *ifUpdatedAt)
+		}
+	} else if ifUpdatedAt != nil {
+		update = func(ctx context.Context, p store.ProjectSettings) (store.ProjectSettings, error) {
+			return r.Store.UpdateProjectSettingsPreservingColorIf(ctx, p, *ifUpdatedAt)
 		}
 	}
 	got, err := settings.Apply(ctx, r.Routing, p, update)

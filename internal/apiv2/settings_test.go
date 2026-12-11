@@ -50,6 +50,11 @@ func (f *fakeSettings) UpdateProjectSettings(_ context.Context, p store.ProjectS
 	return p, nil
 }
 
+func (f *fakeSettings) UpdateProjectSettingsPreservingColor(ctx context.Context, p store.ProjectSettings) (store.ProjectSettings, error) {
+	p.Color = f.row.Color
+	return f.UpdateProjectSettings(ctx, p)
+}
+
 func routing() profile.Config {
 	return profile.Config{
 		Runners:        map[string]profile.Runner{"claude-code": {Efforts: []string{"medium", "high"}}},
@@ -171,6 +176,8 @@ func TestSettingsPutRefusals(t *testing.T) {
 	}{
 		"invalid agent": {strings.Replace(editBody, "claude-fable", "gpt", 1), http.StatusBadRequest,
 			`invalid project settings: default_agent \"gpt\" is not a configured agent`},
+		"invalid color": {strings.Replace(editBody, "{", `{"color":"red",`, 1), http.StatusBadRequest,
+			`invalid project settings: color \"red\": want one of [\"violet\" \"teal\" \"orange\" \"pink\" \"blue\" \"green\"]`},
 		"missing field": {`{"default_agent":"claude-opus","default_mode":"do","default_effort":"","reviewers":[]}`,
 			http.StatusBadRequest, "invalid body: concurrency_slots is required"},
 		"missing flag": {strings.Replace(editBody, `,"fix_suggestions":false`, "", 1),
