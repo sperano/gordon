@@ -7,11 +7,11 @@ import (
 	"github.com/sperano/gordon/internal/store/storetest"
 )
 
-// pullRequestMergesV2Version is v2 0038_pull_request_merges, the last
+// defaultModeAskV2Version is v2 0039_default_mode_ask, the last
 // migration before a project color could be RGB.
-const pullRequestMergesV2Version = 38
+const defaultModeAskV2Version = 39
 
-// TestMigrateProjectColorRGB: 0039 keeps the named colors already stored
+// TestMigrateProjectColorRGB: 0040 keeps the named colors already stored
 // and lets a row take a lowercase #rrggbb, which 0034's check refused.
 func TestMigrateProjectColorRGB(t *testing.T) {
 	dbURL := storetest.Database(t)
@@ -20,7 +20,7 @@ func TestMigrateProjectColorRGB(t *testing.T) {
 		t.Fatal(err)
 	}
 	defer s.Close()
-	if err := s.MigrateV2To(ctx, pullRequestMergesV2Version); err != nil {
+	if err := s.MigrateV2To(ctx, defaultModeAskV2Version); err != nil {
 		t.Fatal(err)
 	}
 	storetest.Exec(t, dbURL, `INSERT INTO project_settings (project, color, default_agent, default_mode, concurrency_slots)
@@ -34,7 +34,7 @@ func TestMigrateProjectColorRGB(t *testing.T) {
 		var color string
 		storetest.QueryRow(t, dbURL, `SELECT color FROM project_settings WHERE project = $1`, []any{c.project}, &color)
 		if color != c.want {
-			t.Errorf("%s color after 0039 = %q, want %q", c.project, color, c.want)
+			t.Errorf("%s color after 0040 = %q, want %q", c.project, color, c.want)
 		}
 	}
 }

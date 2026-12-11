@@ -40,6 +40,12 @@ permissions, database roles, or deployment behaviour.
   Colours live only in `web/src/app.css`, as `light-dark()` tokens; a new
   pair drawn on the page gets a row in `src/lib/tokens.test.ts`.
 
+- `.github/workflows/test.yml` runs `gofmt` and `scripts/test-postgres.sh`
+  on every pull request and every push to `main`; its `test` job is the
+  required check. Before taking a migration number, check `main`'s
+  highest one: a PR that is green alone can still collide with one merged
+  after it was branched.
+
 - Every Go change also requires `scripts/test-postgres.sh`, whatever package
   it touches: without a database `go test ./...` skips the store, worker and
   service tests, and a change to `internal/run`, `internal/route` or
