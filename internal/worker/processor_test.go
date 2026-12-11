@@ -30,13 +30,31 @@ const (
 	unconfiguredProject = 999999
 )
 
-// implementRun is the Task name of implementBody's implementation run.
-var implementRun = implementName(implementTaskID)
+// implementRun is the Task name of implementBody's implementation run,
+// once decided.
+func implementRun(t *testing.T, e *env) string {
+	t.Helper()
+	return implementName(t, e, implementTaskID)
+}
 
 // implementName is the Task name of an implementation run of Hollingsworth
-// task id assigned to claude-opus, as the router names it.
-func implementName(id int64) string {
-	return run.Identity{Family: run.TaskImplement, Project: "hollingsworth", Variant: "claude-opus", TaskID: id}.Name()
+// task id assigned to claude-opus, as the router names it once decided:
+// led by the Gordon id of the task's row, which the decision created.
+func implementName(t *testing.T, e *env, id int64) string {
+	t.Helper()
+	return run.Identity{Family: run.TaskImplement, Project: "hollingsworth", Variant: "claude-opus", TaskID: id}.
+		Keyed(run.TaskKey{GordonID: rowGordonID(t, e, id)}).Name()
+}
+
+// rowGordonID is the Gordon id of the row of Vikunja task id, failing
+// the test without one.
+func rowGordonID(t *testing.T, e *env, id int64) int64 {
+	t.Helper()
+	gordon := e.count(t, `SELECT coalesce((SELECT id FROM tasks WHERE vikunja_id = $1), 0)`, id)
+	if gordon == 0 {
+		t.Fatalf("task %d has no row", id)
+	}
+	return int64(gordon)
 }
 
 func eligible() event.Task {
@@ -69,7 +87,7 @@ func TestDecisionQueuesItsActions(t *testing.T) {
 	if n := e.count(t, `SELECT count(*) FROM actions WHERE inbox_id = $1 AND kind = 'submit-task'`, id); n != 1 {
 		t.Fatalf("%d submit actions, want 1", n)
 	}
-	if n := e.count(t, `SELECT count(*) FROM runs WHERE name = $1`, implementRun); n != 1 {
+	if n := e.count(t, `SELECT count(*) FROM runs WHERE name = $1`, implementRun(t, e)); n != 1 {
 		t.Fatal("run not recorded")
 	}
 	if v := testutil.ToFloat64(e.metric.Decisions.WithLabelValues("vikunja", "task-implement", "dispatch", "true")); v != 1 {
@@ -409,7 +427,7 @@ func TestPreparedTaskIsRecordedWithTheRun(t *testing.T) {
 	e.accept(t, storedDelivery(t, event.SourceVikunja, nil, implementBody))
 	e.tasks.tasks[implementTaskID] = eligible()
 	e.tick(t)
-	if n := e.count(t, `SELECT count(*) FROM runs WHERE name = $1 AND task->'spec'->>'prompt' = 'built'`, implementRun); n != 1 {
+	if n := e.count(t, `SELECT count(*) FROM runs WHERE name = $1 AND task->'spec'->>'prompt' = 'built'`, implementRun(t, e)); n != 1 {
 		t.Fatal("run recorded without its prepared Task")
 	}
 }

@@ -173,7 +173,20 @@ describe('placeRuns', () => {
 			{ taskUid: 'a', runName: 'impl' },
 			{ taskUid: 'b', runName: 'impl' }
 		]);
-		expect(items.map((i) => (i.kind === 'entry' ? i.entry.id : i.uid))).toEqual(['1', '2', 'a', '3', '4', 'b', '5']);
+		expect(items.map((i) => (i.kind === 'entry' ? i.entry.id : i.uid))).toEqual(['1', 'a', 'b', '5']);
+	});
+
+	it('leaves out the run and command events, which the history shows', () => {
+		const entries = [
+			entry(1, { source: 'gordon', kind: 'command', detail: 'start claude-opus' }),
+			entry(2, { kind: 'run_event', detail: 'queued', ref: 'impl' }),
+			entry(3, { kind: 'run_event', detail: 'failed', ref: 'impl' }),
+			entry(4, { kind: 'pr_event', detail: 'opened' }),
+			entry(5, { kind: 'subtask_event', detail: 'created' }),
+			entry(6, { kind: 'step', detail: 'done' }),
+			entry(7, { kind: 'notice', detail: 'started' })
+		];
+		expect(placeRuns(entries, []).map((i) => (i.kind === 'entry' ? i.entry.id : i.uid))).toEqual(['4', '5', '6', '7']);
 	});
 
 	it('puts the runs whose start is not in the transcript after every entry, in order', () => {
@@ -181,7 +194,7 @@ describe('placeRuns', () => {
 			{ taskUid: 'a', runName: 'impl' },
 			{ taskUid: 'b', runName: 'review' }
 		]);
-		expect(items.map((i) => (i.kind === 'entry' ? i.entry.id : i.uid))).toEqual(['1', '2', 'a', 'b']);
+		expect(items.map((i) => (i.kind === 'entry' ? i.entry.id : i.uid))).toEqual(['1', 'a', 'b']);
 	});
 
 	it('does not place a run after another kind or detail naming it', () => {

@@ -1,5 +1,5 @@
 {
-  "description": "An agent PR on a kelos/task-<Gordon id> branch opens: its runs lead with task-<Gordon id>, and its task (read by the Vikunja id the branch's Gordon id resolves to) is labelled, moved to Review and told.",
+  "description": "An agent PR on a kelos/task-<Gordon id> branch opens: its runs lead with grdn-<Gordon id>, and its task (read by the Vikunja id the branch's Gordon id resolves to) is labelled, moved to Review and told.",
   "delivery": {
     "source": "github",
     "headers": {
@@ -66,7 +66,8 @@
         "gordon": true
       },
       "id": 4401,
-      "agent": "claude-opus"
+      "agent": "claude-opus",
+      "gordon_id": 94401
     },
     "task": {
       "id": 4401,
@@ -109,7 +110,7 @@
         "outcome": "dispatch",
         "runs": [
           {
-            "name": "task-94401-lucarne-challenger-7-01234567",
+            "name": "grdn-94401-lucarne-challenger-7-01234567",
             "identity": {
               "family": "pr-review",
               "project": "lucarne",
@@ -118,7 +119,9 @@
               "reviewer": "pr-challenger",
               "pr": 7,
               "head_sha": "0123456789abcdef0123456789abcdef01234567",
-              "head_ref": "kelos/task-94401"
+              "head_ref": "kelos/task-94401",
+              "gordon_task_id": 94401,
+              "gordon_lead": true
             },
             "profile": {
               "config_version": "hollingsworth-bf18aa5",
@@ -141,7 +144,7 @@
             }
           },
           {
-            "name": "task-94401-lucarne-idiomatic-go-7-01234567",
+            "name": "grdn-94401-lucarne-idiomatic-go-7-01234567",
             "identity": {
               "family": "pr-review",
               "project": "lucarne",
@@ -150,7 +153,9 @@
               "reviewer": "idiomatic-go",
               "pr": 7,
               "head_sha": "0123456789abcdef0123456789abcdef01234567",
-              "head_ref": "kelos/task-94401"
+              "head_ref": "kelos/task-94401",
+              "gordon_task_id": 94401,
+              "gordon_lead": true
             },
             "profile": {
               "config_version": "hollingsworth-bf18aa5",
@@ -175,26 +180,26 @@
         ],
         "actions": [
           {
-            "key": "submit-task:kelos/kelos-agents/task-94401-lucarne-challenger-7-01234567",
+            "key": "submit-task:kelos/kelos-agents/grdn-94401-lucarne-challenger-7-01234567",
             "kind": "submit-task",
-            "target": "kelos/kelos-agents/task-94401-lucarne-challenger-7-01234567"
+            "target": "kelos/kelos-agents/grdn-94401-lucarne-challenger-7-01234567"
           },
           {
-            "key": "supersede-reviews:kelos/kelos-agents/task-94401-lucarne-challenger-7-01234567",
+            "key": "supersede-reviews:kelos/kelos-agents/grdn-94401-lucarne-challenger-7-01234567",
             "kind": "supersede-reviews",
-            "target": "kelos/kelos-agents/task-94401-lucarne-challenger-7-01234567",
-            "after": "submit-task:kelos/kelos-agents/task-94401-lucarne-challenger-7-01234567"
+            "target": "kelos/kelos-agents/grdn-94401-lucarne-challenger-7-01234567",
+            "after": "submit-task:kelos/kelos-agents/grdn-94401-lucarne-challenger-7-01234567"
           },
           {
-            "key": "submit-task:kelos/kelos-agents/task-94401-lucarne-idiomatic-go-7-01234567",
+            "key": "submit-task:kelos/kelos-agents/grdn-94401-lucarne-idiomatic-go-7-01234567",
             "kind": "submit-task",
-            "target": "kelos/kelos-agents/task-94401-lucarne-idiomatic-go-7-01234567"
+            "target": "kelos/kelos-agents/grdn-94401-lucarne-idiomatic-go-7-01234567"
           },
           {
-            "key": "supersede-reviews:kelos/kelos-agents/task-94401-lucarne-idiomatic-go-7-01234567",
+            "key": "supersede-reviews:kelos/kelos-agents/grdn-94401-lucarne-idiomatic-go-7-01234567",
             "kind": "supersede-reviews",
-            "target": "kelos/kelos-agents/task-94401-lucarne-idiomatic-go-7-01234567",
-            "after": "submit-task:kelos/kelos-agents/task-94401-lucarne-idiomatic-go-7-01234567"
+            "target": "kelos/kelos-agents/grdn-94401-lucarne-idiomatic-go-7-01234567",
+            "after": "submit-task:kelos/kelos-agents/grdn-94401-lucarne-idiomatic-go-7-01234567"
           }
         ]
       },

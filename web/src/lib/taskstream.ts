@@ -1,7 +1,9 @@
 // The task's event stream (GET /api/tasks/{id}/events): the task's fields,
 // its new transcript entries and its live runs' stored output as they
 // come. The browser's EventSource reconnects by itself with the last
-// cursor it received; a stream the server refuses or ends for good is
+// cursor it received; an interruption is reported only once the retries
+// have not reopened it for RECONNECT_NOTICE_DELAY_MS, so a blip or a
+// deploy goes unnoticed. A stream the server refuses or ends for good is
 // reported closed, and the page may open another from its own cursor.
 import type { RunStreamData } from '../run/lib/stored';
 import type { Entry, TaskSummary } from './thread';
@@ -46,6 +48,13 @@ export interface EventSourceLike {
 
 export type OpenSource = (url: string) => EventSourceLike;
 
+/**
+ * How long an unplanned interruption lasts before it is reported
+ * reconnecting: a few of the server's 3 s retries, enough to ride out a
+ * dropped connection or a rolling deploy.
+ */
+export const RECONNECT_NOTICE_DELAY_MS = 10_000;
+
 /** EventSource's readyState once it gave up. */
 export const CLOSED = 2;
 
@@ -78,24 +87,36 @@ export function openTaskStream(
 	const source = open(streamURL(id, cursor));
 	let closed = false;
 	let plannedReconnect = false;
+	let notice: ReturnType<typeof setTimeout> | undefined;
+	const cancelNotice = () => {
+		clearTimeout(notice);
+		notice = undefined;
+	};
 	const close = () => {
 		closed = true;
+		cancelNotice();
 		source.close();
 	};
 	handlers.status('connecting');
 	source.onopen = () => {
 		plannedReconnect = false;
+		cancelNotice();
 		handlers.status('open');
 	};
 	source.onerror = () => {
-		if (!closed) {
-			if (source.readyState === CLOSED) {
-				handlers.status('closed');
-			} else if (plannedReconnect) {
-				plannedReconnect = false;
-			} else {
+		if (closed) {
+			return;
+		}
+		if (source.readyState === CLOSED) {
+			cancelNotice();
+			handlers.status('closed');
+		} else if (plannedReconnect) {
+			plannedReconnect = false;
+		} else if (notice === undefined) {
+			notice = setTimeout(() => {
+				notice = undefined;
 				handlers.status('reconnecting');
-			}
+			}, RECONNECT_NOTICE_DELAY_MS);
 		}
 	};
 	const listen = <T>(name: string, handle: (data: T) => void) => {

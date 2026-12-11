@@ -1,7 +1,7 @@
 import { act, fireEvent, render, screen, within } from '@testing-library/svelte';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import TaskPage from './TaskPage.svelte';
-import { CLOSED } from './taskstream';
+import { CLOSED, RECONNECT_NOTICE_DELAY_MS } from './taskstream';
 import { FakeSource } from './taskstream.fake';
 import type { RunEventPage, Thread, ThreadSide } from './thread';
 import { entry, related, runMessage, stream, thread } from './thread.fixture';
@@ -159,7 +159,7 @@ describe('TaskPage', () => {
 		expect(items[2].querySelector('.event')?.textContent).toMatch(/pull request\s*opened/);
 	});
 
-	it('streams the live run inline after its start, and new entries after it', async () => {
+	it('streams the live run inline in place of its start, and new entries after it', async () => {
 		const { last } = setup({ thread: thread({ entries: [entry(1), started(2)], runStreams: [stream('aa')] }) });
 		await settle();
 		const source = last();
@@ -175,7 +175,6 @@ describe('TaskPage', () => {
 		const items = threadItems();
 		expect(items.map((i) => (i.querySelector('.run') ? 'run' : i.querySelector('.body')?.textContent))).toEqual([
 			'message 1',
-			undefined,
 			'run',
 			'and Retry-After?'
 		]);
@@ -299,10 +298,13 @@ describe('TaskPage', () => {
 		expect(last().url).toBe('/api/tasks/1/events?after=5');
 	});
 
-	it('says reconnecting while the browser retries', async () => {
+	it('says reconnecting once the browser has retried for the notice delay', async () => {
 		const { last } = setup();
 		await settle();
+		vi.useFakeTimers();
 		await act(() => last().onerror?.(new Event('error')));
+		expect(screen.queryByRole('status')).toBeNull();
+		await act(() => vi.advanceTimersByTime(RECONNECT_NOTICE_DELAY_MS));
 		expect(screen.getByRole('status').textContent).toBe('Live updates interrupted: reconnecting…');
 	});
 

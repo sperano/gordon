@@ -74,10 +74,10 @@
         "id": 4401
       },
       "id": 4401,
-      "agent": "claude-opus"
+      "agent": "claude-opus",
+      "gordon_id": 401
     }
   },
-  "ledger": {},
   "expect": {
     "delivery_key": "github/delivery/gordon-conflict/sperano/lucarne/lucarne/y/1",
     "families": [

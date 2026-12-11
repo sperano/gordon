@@ -46,7 +46,7 @@ const ConflictResolvingLine = "THIS PULL REQUEST HAS MERGE CONFLICTS WITH ITS BA
 	"A KELOS AGENT IS WORKING ON RESOLVING THEM."
 
 // conflictRunName is a conflict run's name: an agent pull request's
-// <lead>-<workspace>-conflict-<pr>-<base8>-<head8> (task-<id> or
+// <lead>-<workspace>-conflict-<pr>-<base8>-<head8> (grdn-<id>, task-<id> or
 // vik-<id>, run.TaskLeadPattern), any other's
 // notask-<hash8>-conflict-<pr>-<base8>-<head8>, or an older
 // pr-<hash8>-conflict-..., vik-<task>-<workspace>-pr-conflict-... or

@@ -178,6 +178,7 @@ func apply(ctx context.Context, conn *pgx.Conn, tr track, m migration) error {
 type querier interface {
 	QueryRow(ctx context.Context, sql string, args ...any) pgx.Row
 	Query(ctx context.Context, sql string, args ...any) (pgx.Rows, error)
+	Exec(ctx context.Context, sql string, args ...any) (pgconn.CommandTag, error)
 }
 
 func version(ctx context.Context, q querier, tr track) (int, error) {

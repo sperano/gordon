@@ -110,20 +110,20 @@ func (r Router) review(ev event.Event, proj profile.Project, st State, led Ledge
 	case pr.Draft:
 		fd.Outcome, fd.Reason = Stale, ReasonDraft
 	default:
-		if _, ok := prTask(&fd, pr, st); ok {
-			r.reviewRuns(&fd, proj, pr, led)
+		if t, ok := prTask(&fd, pr, st); ok {
+			r.reviewRuns(&fd, proj, pr, t.Key(), led)
 		}
 	}
 	return fd
 }
 
-func (r Router) reviewRuns(fd *FamilyDecision, proj profile.Project, pr event.PullRequest, led Ledger) {
+func (r Router) reviewRuns(fd *FamilyDecision, proj profile.Project, pr event.PullRequest, key run.TaskKey, led Ledger) {
 	dups, active := 0, 0
 	reviewers := r.reviewers(proj, pr.Files)
 	for _, rv := range reviewers {
 		id := run.Identity{Family: run.PRReview, Project: proj.Name, Workspace: proj.Workspace,
-			Variant: rv.Variant, Reviewer: rv.Name, PR: pr.Number, HeadSHA: pr.HeadSHA, HeadRef: pr.HeadRef}
-		if reason, dup := existing(led, id.Name()); dup {
+			Variant: rv.Variant, Reviewer: rv.Name, PR: pr.Number, HeadSHA: pr.HeadSHA, HeadRef: pr.HeadRef}.Keyed(key)
+		if reason, _, dup := existing(led, id); dup {
 			dups++
 			if reason == ReasonRunActive {
 				active++

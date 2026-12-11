@@ -277,15 +277,22 @@ comment on the Vikunja task.
 
 ### Run names, branches and the task's branch
 
-A task's runs are named `task-<Gordon id>-...` and push
-`kelos/task-<Gordon id>`, except a task whose runs were keyed by its
-Vikunja id before: every task row the v2 migration
-`0029_vikunja_run_names` found (`tasks.vikunja_run_names`), a task with
-no row yet, and one with a run named `vik-<Vikunja id>-...` already keep
-`vik-<Vikunja id>-...` and `kelos/vikunja-<Vikunja id>`, so a branch or
-pull request they have keeps receiving their runs (`vik-<task>` in this
-document stands for either lead). A run on a pull request takes its lead
-from the head branch. The Kelos Task labels (`vikunja.spe.quebec/task`,
+A task's runs are named `grdn-<Gordon id>-...` (`grdn-<task>` in this
+document), its row's id: a task with no row gets one, in the backlog,
+before its first run is named. They push `kelos/task-<Gordon id>`,
+except a task whose runs pushed `kelos/vikunja-<Vikunja id>` before:
+every task row the v2 migration `0029_vikunja_run_names` found
+(`tasks.vikunja_run_names`), and one with a run named
+`vik-<Vikunja id>-...` (or a `grdn-` run that kept that branch) keep
+that branch, so a branch or pull request they have keeps receiving their
+runs; the name and the branch are keyed apart. A run on a pull request
+leads with the Gordon id of the task its head branch names: a
+`kelos/task-<Gordon id>` head's own id, row or not, and `notask-` for a
+`kelos/vikunja-<Vikunja id>` head without a row. Runs that already exist keep their
+`task-<Gordon id>-...` or `vik-<Vikunja id>-...` names: every name
+parser reads all three leads, and the router finds a request's run
+under its former name too, so it is not started twice. The Kelos Task
+labels (`vikunja.spe.quebec/task`,
 ...) and a prompt's `.task` still carry the Vikunja id.
 
 Every template has `.task_branch`: the task's agent branch, whether or
@@ -514,7 +521,7 @@ at start (`ignoring removed routing fields`).
   waits for its run's submission: a refused submission announces nothing.
 - **Ops runs** (`task-implement`): with the routing config's
   `policy.ops_label` set, a task of a `policy.ops_projects` project carrying
-  that label gets the ops run `vik-<task>-<project>-ops-<short variant>` (the variant without its vendor prefix: `claude-opus` is `opus`)
+  that label gets the ops run `grdn-<task>-<project>-ops-<short variant>` (the variant without its vendor prefix: `claude-opus` is `opus`)
   (mode `ops`, profile `ops_profile`) instead of its implementation run,
   when its creator and the starting event's doer are both
   `policy.ops_owner`; otherwise it runs nothing (`ops-creator-not-owner`,
@@ -538,7 +545,7 @@ at start (`ignoring removed routing fields`).
 - **AWS apply runs** (`task-implement`): the same owner-only contract
   with its own keys: `policy.aws_apply_label`, `policy.aws_apply_owner`,
   `policy.aws_apply_projects` and `aws_apply_profile` give the run
-  `vik-<task>-<project>-aws-apply-<short variant>` (mode `aws-apply`,
+  `grdn-<task>-<project>-aws-apply-<short variant>` (mode `aws-apply`,
   template `task-aws-apply`), refused as `aws-apply-creator-not-owner`
   or `aws-apply-doer-not-owner`; a blocked one is submitted at once, its
   pod waiting for the blockers, so the `task-aws-apply` family needs the
@@ -552,7 +559,7 @@ at start (`ignoring removed routing fields`).
   contract with its own keys: `policy.ansible_apply_label`,
   `policy.ansible_apply_owner`, `policy.ansible_apply_projects` and
   `ansible_apply_profile` give the run
-  `vik-<task>-<project>-ansible-apply-<short variant>` (mode
+  `grdn-<task>-<project>-ansible-apply-<short variant>` (mode
   `ansible-apply`, template `task-ansible-apply`), refused as
   `ansible-apply-creator-not-owner` or `ansible-apply-doer-not-owner`; a
   blocked one is submitted at once, its pod waiting for the blockers, so
@@ -912,7 +919,7 @@ routing configuration's `policy` carries the round caps
   queues each confirmed conflict as a synthetic `pull_request` delivery
   (action `gordon-conflict`, which only a synthetic delivery is routed
   with); the router re-reads the pull request and submits
-  `vik-<task>-<workspace>-conflict-<PR>-<base8>-<head8>` (past the
+  `grdn-<task>-<workspace>-conflict-<PR>-<base8>-<head8>` (past the
   63-character limit, the workspace's 8-hex SHA-256 code in place of the
   workspace; on a branch other than `kelos/task-<Gordon id>` (or `kelos/vikunja-<Vikunja id>`),
   `notask-<route hash>-conflict-<PR>-<base8>-<head8>`) while it is still the
@@ -2148,7 +2155,7 @@ decided as the follow-up families decide a `/gordon` comment:
 | `retract` | the task's queued messages taken back: each follow-up still waiting for its Task (only the one answering the Vikunja comment `comment` or the Gordon message `message`, when one is given) finished under the admission lock, its submission cancelled; one whose Task was created meanwhile is left running. When the retraction leaves no run of the task answering it (none unfinished, and no finished run whose Task Kelos still runs), the row goes from `running` to `waiting_on_you`, decided after the admission lock is released, on the task's locked row; refused with `nothing-queued` when nothing is queued | — |
 | `ask` | the owner's `text` posted to the project's warm Session (see "Ask lane"), on an open or a closed (done or won't do) task alike, whose status it leaves alone; refused with `ask-lane-off` when the project has no `ask_session` | the Session's reply joins the transcript when its turn ends |
 | `fan-out` | the owner's `text` posted to every ask Session of the project side by side: its `ask_session` and each `fan_out_sessions` entry (see "Ask lane"), one `ask-session` action each; refused with `fan-out-off` when the project has fewer than two (the web app's `sendMessage(mode: FAN_OUT)` refuses it before storing it) | each Session's reply joins the transcript under its agent when its turn ends |
-| `do` | the owner's `text` (Markdown) as a message to the task's agent, owned by Gordon: the command's inbox row is the message and that row's id its id. Decided as a `/gordon` comment on the task is (same blockers: `no-agent-label`, the assignment's; same mode: an answer on a task closed (done or won't do), a discuss answer, a follow-up on the branch once the task started or its pull request is open, else an answer; same status change to `running`, none on a closed task), into the same family's run, named `vik-<task>-<project>-followup-msg<id>` and carrying `message_id` where a comment's carries `comment_id`. It waits behind the run answering the task, counts against the limits and is retracted like a comment's follow-up. No reaction (there is no comment) and, when refused, no unanswered notice on the Vikunja task: the refusal is the decision's reason and a notice in the thread. Nothing is posted to Vikunja for the message, its start notice or the agent's reply: all three are on the task's thread | the follow-up run; its start notice on the task's thread |
+| `do` | the owner's `text` (Markdown) as a message to the task's agent, owned by Gordon: the command's inbox row is the message and that row's id its id. Decided as a `/gordon` comment on the task is (same blockers: `no-agent-label`, the assignment's; same mode: an answer on a task closed (done or won't do), a discuss answer, a follow-up on the branch once the task started or its pull request is open, else an answer; same status change to `running`, none on a closed task), into the same family's run, named `grdn-<task>-<project>-followup-msg<id>` and carrying `message_id` where a comment's carries `comment_id`. It waits behind the run answering the task, counts against the limits and is retracted like a comment's follow-up. No reaction (there is no comment) and, when refused, no unanswered notice on the Vikunja task: the refusal is the decision's reason and a notice in the thread. Nothing is posted to Vikunja for the message, its start notice or the agent's reply: all three are on the task's thread | the follow-up run; its start notice on the task's thread |
 | `note` | nothing but the owner's `text` (Markdown) recorded in the task's transcript as an `owner_message`, detail `note`: no run, no ask, no status change, nothing posted to Vikunja. It is for the record: no model reads it, as run prompts' transcript and the MCP server's `read_transcript` leave notes out. Refused only on an archived task | — |
 | `comment` (agents only) | the agent's reply recorded on the task's thread (see "Agent MCP server") | — |
 | `create-subtask` (agents only) | a task created in the task's project, then related as its subtask | the task sync adds its row |
@@ -2438,7 +2445,7 @@ created) and `subtask_wakes` (at most one pending wake per task).
   `gordon-wake-<id>`), whose decision posts the `subtasks-settled`
   notice and starts the parent's next run, `task-wake` (or
   `task-wake-discuss` on a discuss task), named
-  `vik-<task>-<project>-wake-w<id>`. It is the only path that starts the
+  `grdn-<task>-<project>-wake-w<id>`. It is the only path that starts the
   parent: the scheduler starts children only. A wake that fired on a
   task since closed, put in the backlog, or under a follow-up only posts the results
   (`wake-no-run`). A wake that starts no run on a task left queued or
@@ -2735,7 +2742,7 @@ The flow, each step a decision from fresh state:
    the steps and the go command, once the
    first step's Application synced (when it names one).
 3. The owner's `run-steps` command (API or `/gordon run-steps`) submits
-   the first step's Task: `vik-<task>-<project>-step<n>-<merge8>`, mode
+   the first step's Task: `grdn-<task>-<project>-step<n>-<merge8>`, mode
    `model-free`, the recipe's profile, the project's Workspace, no branch,
    no variant (no variant limit counts it), no `mcp_token`.
 4. When a step's Task finishes, the run observer puts its log on the task's
