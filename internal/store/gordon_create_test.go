@@ -118,8 +118,8 @@ func TestPushRuleTasks(t *testing.T) {
 	if want := []store.RuleTask{{Key: 2309, Description: *withMark("aaa"), Legacy: true}}; err != nil || !reflect.DeepEqual(got, want) {
 		t.Fatalf("closed = %+v, %v; want the Vikunja one %+v", got, err, want)
 	}
-	if got, _ := s.PushRuleTasks(ctx, "other", mark, true, 2); len(got) != 0 {
-		t.Fatalf("another project's: %+v", got)
+	if got, err := s.PushRuleTasks(ctx, "other", mark, true, 2); len(got) != 0 || err != nil {
+		t.Fatalf("another project's = %+v, %v; want none", got, err)
 	}
 }
 

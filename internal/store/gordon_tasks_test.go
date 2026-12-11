@@ -20,7 +20,8 @@ import (
 
 // TestWorkerRoleCreatesAGordonOnlyTaskAndQueuesItsFirstMessage: the
 // worker role may create a Gordon-only task with its labels and
-// relations, write them later, and queue the created task's ask.
+// relations, write them later (a trusted label add taking over an
+// untrusted one), and queue the created task's ask.
 func TestWorkerRoleCreatesAGordonOnlyTaskAndQueuesItsFirstMessage(t *testing.T) {
 	owner, dbURL := storetest.Open(t)
 	worker := role(t, dbURL)
@@ -43,6 +44,13 @@ func TestWorkerRoleCreatesAGordonOnlyTaskAndQueuesItsFirstMessage(t *testing.T) 
 	}
 	if err := ws.SetTaskLabel(ctx, id, "local", "gordon-bot", true, false); err != nil {
 		t.Fatalf("worker SetTaskLabel = %v", err)
+	}
+	if err := ws.SetTaskLabel(ctx, id, "local", "eric", true, true); err != nil {
+		t.Fatalf("worker trusted SetTaskLabel = %v", err)
+	}
+	if g, _, err := owner.GordonTaskByKey(ctx, id); err != nil || !reflect.DeepEqual(g.Labels,
+		[]store.TaskLabel{{Title: "discuss"}, {Title: "local", CreatedBy: "eric"}}) {
+		t.Fatalf("labels after a trusted add = %+v, %v; want local taken over by eric", g.Labels, err)
 	}
 	if err := ws.SetTaskLabel(ctx, id, "discuss", "", false, false); err != nil {
 		t.Fatalf("worker SetTaskLabel off = %v", err)
