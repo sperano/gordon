@@ -90,8 +90,8 @@
 	const sendHint = $derived(
 		draft.mode === 'ASK'
 			? `Ask now sends the description (the title without one) to ${draft.project}'s ask session.`
-			: draft.mode === 'DISCUSS'
-				? `Ask now starts ${agentName} to discuss the task; it opens no pull request.`
+			: draft.mode === 'PLAN'
+				? `Ask now starts ${agentName} to plan the task; it opens no pull request.`
 				: `Ask now starts ${agentName} on the task.`
 	);
 

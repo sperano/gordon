@@ -53,6 +53,16 @@ func TestParseQuickAddTakesTheProjectsDefaults(t *testing.T) {
 		`{"parseQuickAdd":{"agent":"claude-opus","mode":"DO","effort":null}}`)
 }
 
+// TestParseQuickAddResolvesPlan: *plan, and *discuss read as plan, give
+// a PLAN task whose chip says plan.
+func TestParseQuickAddResolvesPlan(t *testing.T) {
+	s := settingsStore()
+	for _, token := range []string{"*plan", "*discuss"} {
+		wantData(t, run(t, s, `{ parseQuickAdd(line: "T `+token+`", project: "gordon") { mode ok chips { value } } }`),
+			`{"parseQuickAdd":{"mode":"PLAN","ok":true,"chips":[{"value":"plan"}]}}`)
+	}
+}
+
 func TestParseQuickAddFlagsWhatItCannotSave(t *testing.T) {
 	cases := map[string]struct{ line, want string }{
 		"unknown mode": {"T *dooo", `{"parseQuickAdd":{"title":"T","ok":false,"problems":[],

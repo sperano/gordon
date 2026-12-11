@@ -16,6 +16,10 @@ type GitHub struct {
 	Lookback, Grace time.Duration
 	// ConflictInterval paces the conflict reconciliation (0: off).
 	ConflictInterval time.Duration
+	// ConflictMaxRuns bounds the conflict runs in flight (0: unbounded);
+	// ConflictRateFloor holds them back while the stored core budget has
+	// fewer requests left, until its reset (0: off).
+	ConflictMaxRuns, ConflictRateFloor int
 	// RateLimitInterval paces the reads of the App installation's rate
 	// limits for the web header (internal/ghrate; 0: off).
 	RateLimitInterval time.Duration
@@ -33,12 +37,23 @@ const (
 // last reading, which can then be older than this.
 const DefaultGitHubRateLimitInterval = 5 * time.Minute
 
+// Conflict run bounds: a merge to a Workspace's ref puts every open
+// agent PR based on it in conflict at once, and each run spends the App
+// installation's budget that deploys share. Two at a time, and none
+// while fewer than a thousand core requests are left before the reset.
+const (
+	DefaultConflictMaxRuns   = 2
+	DefaultConflictRateFloor = 1000
+)
+
 func (r *reader) github() GitHub {
 	g := GitHub{AppDir: r.str("GORDON_GITHUB_APP_DIR", ""),
 		ReconcileInterval: r.offDuration("GORDON_GITHUB_RECONCILE_INTERVAL"),
 		Lookback:          r.duration("GORDON_GITHUB_RECONCILE_LOOKBACK", DefaultGitHubLookback),
 		Grace:             r.duration("GORDON_GITHUB_RECONCILE_GRACE", DefaultGitHubGrace),
 		ConflictInterval:  r.offDuration("GORDON_CONFLICT_RECONCILE_INTERVAL"),
+		ConflictMaxRuns:   r.integer("GORDON_CONFLICT_MAX_RUNS", DefaultConflictMaxRuns, 0),
+		ConflictRateFloor: r.integer("GORDON_CONFLICT_RATE_FLOOR", DefaultConflictRateFloor, 0),
 		RateLimitInterval: r.offDurationOr("GORDON_GITHUB_RATE_LIMIT_INTERVAL", DefaultGitHubRateLimitInterval)}
 	if g.Grace >= g.Lookback {
 		r.fail("GORDON_GITHUB_RECONCILE_GRACE %s must be below GORDON_GITHUB_RECONCILE_LOOKBACK %s", g.Grace, g.Lookback)

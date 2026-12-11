@@ -33,7 +33,7 @@ var workerTables = []string{"decisions", "requests", "runs", "actions", "run_com
 	"tasks", "task_relations", "project_settings", "task_pull_requests", "transcript_entries", "post_merge_steps",
 	"notice_posts", "run_streams", "run_attempts", "run_events", "agent_sessions", "pull_request_files",
 	"pull_request_drafts", "agent_subtasks", "subtask_wakes", "run_deliveries", "ntfy_sends",
-	"github_rate_limits"}
+	"github_rate_limits", "github_rate_limit_readings", "pull_request_merges", "task_labels"}
 
 // workerUpdates are the columns the worker may update in each of
 // workerTables; a table it never updates (decisions) has no entry. A
@@ -55,7 +55,7 @@ var workerUpdates = map[string]string{
 	// only the web role edits one (webDescriptionColumns). The owner's
 	// delete command marks a row deleted.
 	"tasks": "project, title, status, mode, agent, effort, flag_local, flag_manual_steps, flag_fix_suggestions, " +
-		"cores, memory, archived_at, deleted_at, description, updated_at",
+		"flag_auto_merge, cores, memory, archived_at, deleted_at, description, updated_at",
 	// A merge binds a task's declared steps; their recipe, arguments and
 	// position are fixed once declared.
 	"post_merge_steps": "merge_sha, repository, pr_number, bound_at",
@@ -89,23 +89,29 @@ var workerUpdates = map[string]string{
 	// A rate limit's row is replaced by each newer reading of its
 	// resource; the resource is fixed.
 	"github_rate_limits": `"limit", remaining, used, resets_at, read_at`,
+	// A Gordon-only task's label changes only its creator, when a trusted
+	// add takes over an untrusted label of its title.
+	"task_labels": "created_by",
 	// project_settings has no entry: the worker seeds and reads them, the
 	// receiver's /v2/ API edits them. task_pull_requests and
 	// transcript_entries have none either: a link and an entry are fixed
 	// once inserted (the worker's own transcript triggers insert too);
 	// neither has run_events. run_deliveries has none: a delivery is
-	// fixed once recorded.
+	// fixed once recorded, nor pull_request_merges: a merge commit is,
+	// nor github_rate_limit_readings: a reading is.
 }
 
 // workerDeletes are the tables of workerTables the worker may delete
-// from: a task relation removed upstream goes, and so do the declared
+// from: a task relation removed upstream goes, so does a label taken off
+// a Gordon-only task, and so do the declared
 // post-merge steps a new declaration replaces, the run events past a
 // stream's caps, the streams and the agent sessions past their
 // retention, and a draft record once the pull request is merged or
 // closed, or ready with the record older than the read's safety margin
-// (or cleared by its mark-ready); the rest is history.
+// (or cleared by its mark-ready), and the rate limit readings past their
+// retention; the rest is history.
 var workerDeletes = []string{"task_relations", "post_merge_steps", "run_streams", "run_attempts", "run_events",
-	"agent_sessions", "pull_request_drafts"}
+	"agent_sessions", "pull_request_drafts", "github_rate_limit_readings", "task_labels"}
 
 // importTables are the tables the Vikunja import writes, as the schema
 // owner (gordon import-vikunja); of the runtime roles, the web role reads
@@ -277,7 +283,7 @@ const receiverSettingsColumns = "color, default_agent, default_mode, default_eff
 // receiverTaskColumns are the tasks columns the receiver's /v2/ API reads:
 // the ids a transcript or a command resolves, and the fields a status
 // read answers.
-const receiverTaskColumns = "id, vikunja_id, project, title, status, mode, agent, effort, flag_local, " +
+const receiverTaskColumns = "id, vikunja_id, task_key, project, title, status, mode, agent, effort, flag_local, " +
 	"flag_manual_steps, flag_fix_suggestions"
 
 // receiverColumns are the inbox columns the receiver writes: the verified

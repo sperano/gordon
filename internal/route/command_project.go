@@ -19,10 +19,10 @@ const (
 	ReasonNoDefaultAgent = "no-default-agent"
 	// ReasonUnknownEffort refuses an effort the task's agent does not take.
 	ReasonUnknownEffort = "unknown-effort"
-	// ReasonUnknownCores and ReasonUnknownMemory refuse resource choice
-	// names absent from the trusted dispatch configuration.
-	ReasonUnknownCores  = "unknown-cores"
-	ReasonUnknownMemory = "unknown-memory"
+	// ReasonUnknownNewTaskCores and ReasonUnknownNewTaskMemory refuse
+	// resource choice names absent from the trusted dispatch configuration.
+	ReasonUnknownNewTaskCores  = "unknown-cores"
+	ReasonUnknownNewTaskMemory = "unknown-memory"
 )
 
 // What a create-task does once its task is created (NewTaskSpec.Then).
@@ -111,10 +111,10 @@ func (r Router) NewTask(proj profile.Project, d ProjectDefaults, n event.Command
 		return spec, ReasonUnknownAgent
 	case spec.Effort != "" && !slices.Contains(r.Config.Runners[variant.Runner].Efforts, spec.Effort):
 		return spec, ReasonUnknownEffort
-	case spec.Cores != "" && !mapHas(r.Cores, spec.Cores):
-		return spec, ReasonUnknownCores
-	case spec.Memory != "" && !mapHas(r.Memory, spec.Memory):
-		return spec, ReasonUnknownMemory
+	case spec.Cores != "" && !slices.Contains(r.Choices.Cores, spec.Cores):
+		return spec, ReasonUnknownNewTaskCores
+	case spec.Memory != "" && !slices.Contains(r.Choices.Memory, spec.Memory):
+		return spec, ReasonUnknownNewTaskMemory
 	case spec.Mode == event.NewTaskAsk && proj.AskSession == nil:
 		return spec, ReasonAskOff
 	case n.AutoMerge && !r.autoMergeOn():
@@ -133,11 +133,6 @@ func (r Router) NewTask(proj profile.Project, d ProjectDefaults, n event.Command
 	spec.Branch = n.BranchParent()
 	spec.Attachments = n.Attachments
 	return spec, ""
-}
-
-func mapHas[V any](values map[string]V, name string) bool {
-	_, ok := values[name]
-	return ok
 }
 
 // newTaskAgent is the task's agent and effort: the command's, else the

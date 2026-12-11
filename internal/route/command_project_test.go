@@ -79,8 +79,7 @@ func TestCommandCreateTask(t *testing.T) {
 // effort, not the default agent's.
 func TestCommandCreateTaskTypedFields(t *testing.T) {
 	r := router()
-	r.Cores = map[string]int{"cores:8": 8}
-	r.Memory = map[string]string{"memory:16": "16Gi"}
+	r.Choices = route.ResourceChoices{Cores: []string{"cores:8"}, Memory: []string{"memory:16"}}
 	nt := event.CommandNewTask{Title: "T", Description: "d", Agent: "gpt-sol", Mode: event.NewTaskDo, Local: true,
 		ManualSteps: true, Send: true, Cores: "cores:8", Memory: "memory:16", Relations: []event.CommandRelation{{Kind: event.RelationParent, Other: 7},
 			{Kind: event.RelationBlockedBy, Other: 9}, {Kind: event.RelationRelated, Other: 11}}}
@@ -178,8 +177,7 @@ func TestCommandCreateTaskRefusals(t *testing.T) {
 	noLabel := router()
 	noLabel.Config.Policy.AutoMergeLabel = ""
 	resources := router()
-	resources.Cores = map[string]int{"cores:8": 8}
-	resources.Memory = map[string]string{"memory:16": "16Gi"}
+	resources.Choices = route.ResourceChoices{Cores: []string{"cores:8"}, Memory: []string{"memory:16"}}
 	cases := []struct {
 		name   string
 		r      route.Router
@@ -196,8 +194,8 @@ func TestCommandCreateTaskRefusals(t *testing.T) {
 			event.CommandNewTask{Title: "T", Agent: "gpt-sol", Effort: "max"}, route.ReasonUnknownEffort},
 		{"an effort for an agent that takes none", router(), sillageDefaults(),
 			event.CommandNewTask{Title: "T", Agent: "deepseek", Effort: "low"}, route.ReasonUnknownEffort},
-		{"unknown cores", resources, sillageDefaults(), event.CommandNewTask{Title: "T", Cores: "cores:2"}, route.ReasonUnknownCores},
-		{"unknown memory", resources, sillageDefaults(), event.CommandNewTask{Title: "T", Memory: "memory:4"}, route.ReasonUnknownMemory},
+		{"unknown cores", resources, sillageDefaults(), event.CommandNewTask{Title: "T", Cores: "cores:2"}, route.ReasonUnknownNewTaskCores},
+		{"unknown memory", resources, sillageDefaults(), event.CommandNewTask{Title: "T", Memory: "memory:4"}, route.ReasonUnknownNewTaskMemory},
 		{"ask without a lane", router(), sillageDefaults(), event.CommandNewTask{Title: "T", Mode: "ask"}, route.ReasonAskOff},
 		{"auto-merge without a trusted creator", noCreator, sillageDefaults(),
 			event.CommandNewTask{Title: "T", AutoMerge: true}, route.ReasonAutoMergeOff},

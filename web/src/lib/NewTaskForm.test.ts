@@ -54,7 +54,7 @@ describe('NewTaskForm', () => {
 		expect(field<HTMLSelectElement>('Project').value).toBe('gordon');
 		expect(field<HTMLSelectElement>('Agent').selectedOptions[0].textContent).toBe('Default (gpt-sol)');
 		expect(field<HTMLSelectElement>('Mode').value).toBe('ASK');
-		expect([...field<HTMLSelectElement>('Mode').options].map((o) => o.textContent)).toEqual(['ask', 'do', 'discuss']);
+		expect([...field<HTMLSelectElement>('Mode').options].map((o) => o.textContent)).toEqual(['ask', 'do', 'plan']);
 		expect([...field<HTMLSelectElement>('Cores').options].map((o) => o.textContent)).toEqual([
 			'Labels decide', 'cores:1 (1 core)', 'cores:2 (2 cores)', 'cores:8 (8 cores)'
 		]);
@@ -79,7 +79,7 @@ describe('NewTaskForm', () => {
 		await choose('Cores', 'cores:8');
 		await choose('Memory', 'memory:16');
 		await choose('Project', 'wiki');
-		expect([...field<HTMLSelectElement>('Mode').options].map((o) => o.value)).toEqual(['DO', 'DISCUSS']);
+		expect([...field<HTMLSelectElement>('Mode').options].map((o) => o.value)).toEqual(['DO', 'PLAN']);
 		expect(field<HTMLSelectElement>('Mode').value).toBe('DO');
 		expect(field<HTMLSelectElement>('Agent').options[0].textContent).toBe('Default (claude-opus)');
 		expect(field<HTMLSelectElement>('Cores').value).toBe('');
@@ -90,7 +90,7 @@ describe('NewTaskForm', () => {
 		const { created, made } = mount();
 		await fireEvent.input(field('Title'), { target: { value: ' Fix it ' } });
 		await fireEvent.input(field('Description'), { target: { value: 'See @eric and *this* +that' } });
-		await choose('Mode', 'DISCUSS');
+		await choose('Mode', 'PLAN');
 		await choose('Cores', 'cores:8');
 		await choose('Memory', 'memory:16');
 		await fireEvent.click(screen.getByRole('checkbox', { name: 'Local' }));
@@ -106,7 +106,7 @@ describe('NewTaskForm', () => {
 					title: ' Fix it ',
 					description: 'See @eric and *this* +that',
 					agent: '',
-					mode: 'DISCUSS',
+					mode: 'PLAN',
 					effort: '',
 					cores: 'cores:8',
 					memory: 'memory:16',
@@ -148,8 +148,8 @@ describe('NewTaskForm', () => {
 		expect(screen.getByText(/Ask now sends the description \(the title without one\) to gordon's ask session\./)).toBeTruthy();
 		await choose('Mode', 'DO');
 		expect(screen.getByText(/Ask now starts gpt-sol on the task\./)).toBeTruthy();
-		await choose('Mode', 'DISCUSS');
-		expect(screen.getByText(/Ask now starts gpt-sol to discuss the task; it opens no pull request\./)).toBeTruthy();
+		await choose('Mode', 'PLAN');
+		expect(screen.getByText(/Ask now starts gpt-sol to plan the task; it opens no pull request\./)).toBeTruthy();
 	});
 
 	it('sends nothing without a title', async () => {

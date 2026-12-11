@@ -10,9 +10,10 @@ import (
 	"github.com/sperano/gordon/internal/run"
 )
 
-// TaskRefs resolves the task an agent branch names to its Vikunja id
-// (store.Store.ResolveTask): 0 when no task row has a kelos/task-<id>
-// branch's Gordon id or that row has no Vikunja task.
+// TaskRefs resolves the task an agent branch names to its task key
+// (store.Store.ResolveTask): the Vikunja id, or the Gordon id of a
+// Gordon-only task; 0 when no task row has a kelos/task-<id> branch's
+// Gordon id.
 type TaskRefs interface {
 	ResolveTask(ctx context.Context, ref run.TaskRef) (int64, error)
 }

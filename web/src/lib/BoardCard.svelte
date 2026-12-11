@@ -6,12 +6,13 @@
 	import { formatTime } from '../run/lib/format';
 	import { draggable, parentTone, type BoardParentTask } from './board';
 	import { age, modeLabel, taskHref } from './inbox';
+	import { isRgbColor } from './settings';
 	import type { TaskSummary } from './thread';
 
 	interface Props {
 		task: TaskSummary;
 		parent: BoardParentTask | undefined;
-		/** One of settings.PROJECT_COLORS; empty keeps the ordinary border. */
+		/** A #rrggbb or one of settings.PROJECT_COLORS; empty keeps the ordinary border. */
 		projectColor: string;
 		/** The time the ages are measured against (ms since the epoch). */
 		now: number;
@@ -42,6 +43,7 @@
 	class:project-pink={projectColor === 'pink'}
 	class:project-blue={projectColor === 'blue'}
 	class:project-green={projectColor === 'green'}
+	style:border-color={isRgbColor(projectColor) ? projectColor : undefined}
 	class:has-parent={parent !== undefined}
 	class:sending
 	class:archived={task.archived}

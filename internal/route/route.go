@@ -38,10 +38,9 @@ const (
 type Router struct {
 	Config profile.Config
 	Keys   auth.Keys
-	// Cores and Memory are the trusted dispatch configuration's choice
-	// names. NewTask refuses a named choice absent from either map.
-	Cores  map[string]int
-	Memory map[string]string
+	// Choices are the cores and memory choices a create-task or
+	// set-resources may name.
+	Choices ResourceChoices
 }
 
 // Decide authenticates, parses and routes one delivery.

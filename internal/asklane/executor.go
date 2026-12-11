@@ -56,9 +56,10 @@ type Store interface {
 	WithTargetLock(ctx context.Context, target string, fn func(context.Context) error) error
 	RecordAskReply(ctx context.Context, e store.TranscriptEntry) error
 	TranscriptKeyRecorded(ctx context.Context, key string) (bool, error)
-	// TaskByVikunjaID is the Gordon id (and row) of a Vikunja task, which
-	// the message names; pgx.ErrNoRows when it has no row yet.
-	TaskByVikunjaID(ctx context.Context, vikunjaID int64) (int64, store.TaskRow, error)
+	// TaskByKey is the Gordon id (and row) of the task keyed key (its
+	// Vikunja id, or a Gordon-only task's Gordon id), which the message
+	// names; pgx.ErrNoRows when it has no row yet.
+	TaskByKey(ctx context.Context, vikunjaID int64) (int64, store.TaskRow, error)
 }
 
 // Executor performs ask-session actions: it resumes the Session when
@@ -152,7 +153,7 @@ func (e *Executor) Execute(ctx context.Context, a action.Action) error {
 // lookup. A task without a row yet fails the attempt, retried: the task
 // sync adds it.
 func (e *Executor) gordonID(ctx context.Context, task int64) (int64, error) {
-	id, _, err := e.Store.TaskByVikunjaID(ctx, task)
+	id, _, err := e.Store.TaskByKey(ctx, task)
 	if errors.Is(err, pgx.ErrNoRows) {
 		return 0, fmt.Errorf("task %d has no Gordon row yet", task)
 	}

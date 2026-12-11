@@ -4,7 +4,7 @@
 //
 //	+project   the project (a configured one)
 //	@agent     the agent (a configured variant)
-//	*value     a mode (ask, do, discuss) or a flag (local, manual-steps,
+//	*value     a mode (ask, do, plan; discuss is plan) or a flag (local, manual-steps,
 //	           auto-merge)
 //	!effort    the effort (one the task's agent takes)
 //	cores:name a configured cores choice
@@ -74,13 +74,15 @@ var kinds = map[rune]Kind{sigilProject: KindProject, sigilAgent: KindAgent, sigi
 
 // Modes a quick-add line may set.
 const (
-	ModeAsk     = "ask"
-	ModeDo      = "do"
-	ModeDiscuss = "discuss"
+	ModeAsk  = "ask"
+	ModeDo   = "do"
+	ModePlan = "plan"
+	// modePlanAlias is plan's former name, still read.
+	modePlanAlias = "discuss"
 )
 
 // Modes are the modes a new task may take, in display order.
-var Modes = []string{ModeAsk, ModeDo, ModeDiscuss}
+var Modes = []string{ModeAsk, ModeDo, ModePlan}
 
 // ownerModes are the modes only a task its owner created in Vikunja
 // runs in: a `*` token naming one is refused with that reason.
@@ -302,6 +304,9 @@ func (p *parser) agent(i int, name string) {
 // value resolves a `*` token: a mode or a flag.
 func (p *parser) value(i int, v string) {
 	c := &p.res.Chips[i]
+	if v == modePlanAlias {
+		v = ModePlan
+	}
 	switch {
 	case slices.Contains(Modes, v):
 		if p.set(i, &p.res.Mode, v, "mode") && v == ModeAsk {

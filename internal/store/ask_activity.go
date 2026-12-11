@@ -39,14 +39,14 @@ func (s *Store) AskActivity(ctx context.Context, project, session string) (AskAc
 	var out AskActivity
 	var err error
 	out.LastAsk, err = s.askTurn(ctx, `SELECT t.id, e.at, e.detail FROM transcript_entries e
-			JOIN tasks t ON t.vikunja_id = e.vikunja_id
+			JOIN tasks t ON t.task_key = e.vikunja_id
 		WHERE t.project = $1 AND e.source = $2 AND e.kind = $3 AND e.detail = $4
 		ORDER BY e.id DESC LIMIT 1`, project, string(SourceGordon), string(KindOwnerMessage), askDetail)
 	if err != nil {
 		return AskActivity{}, err
 	}
 	out.LastReply, err = s.askTurn(ctx, `SELECT t.id, e.at, e.detail FROM transcript_entries e
-			JOIN tasks t ON t.vikunja_id = e.vikunja_id
+			JOIN tasks t ON t.task_key = e.vikunja_id
 		WHERE t.project = $1 AND e.source = $2 AND e.kind = $3 AND e.ref = $4
 			AND (e.detail = $5 OR left(e.detail, $6) = $5 || ' ')
 		ORDER BY e.id DESC LIMIT 1`, project, string(SourceGordon), string(KindAgentReply), session, askDetail,

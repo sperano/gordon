@@ -105,10 +105,6 @@ func (r *Resolver) quickAddRelations(ctx context.Context, res quickadd.Result, o
 			continue
 		case err != nil:
 			return err
-		case v.Row.VikunjaID == store.NoVikunjaID:
-			// createTask refuses it: the chip says so before the save.
-			chip.Value, chip.Error = nil, optional(ErrNoVikunjaTask.Error())
-			continue
 		}
 		chip.Detail = optional(v.Row.Title)
 		out.Relations = append(out.Relations, QuickAddRelation{Kind: quickAddRelations[rel.Kind], Task: ID(rel.Task),
@@ -129,7 +125,7 @@ func (r *Resolver) quickAddDefaults(ctx context.Context, res quickadd.Result, ou
 	if err != nil {
 		return err
 	}
-	spec, reason := r.router().NewTask(proj, d, event.CommandNewTask{Agent: res.Agent, Mode: res.Mode, Effort: res.Effort,
+	spec, reason := r.router().NewTask(proj, d, event.CommandNewTask{Agent: res.Agent, Mode: quickAddMode(res.Mode), Effort: res.Effort,
 		Cores: res.Cores, Memory: res.Memory,
 		AutoMerge: res.AutoMerge})
 	if reason != "" {
@@ -141,7 +137,20 @@ func (r *Resolver) quickAddDefaults(ctx context.Context, res quickadd.Result, ou
 	return nil
 }
 
-// modeName is a new-task mode's name in a create-task: ask, do, discuss.
+// quickAddMode is a quick-add line's mode as a create-task takes it:
+// plan is stored as discuss.
+func quickAddMode(m string) string {
+	if m == quickadd.ModePlan {
+		return storedPlan
+	}
+	return m
+}
+
+// modeName is a mode's stored name, as a create-task and the settings
+// take it: ask, do, discuss for PLAN.
 func modeName(m TaskMode) string {
+	if m == TaskModePlan {
+		return storedPlan
+	}
 	return strings.ReplaceAll(strings.ToLower(string(m)), "_", "-")
 }

@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"maps"
 	"slices"
 	"sort"
 
@@ -15,12 +16,18 @@ import (
 
 // newTaskModes are the schema's mode of each mode a new task may take.
 var newTaskModes = map[string]TaskMode{event.NewTaskAsk: TaskModeAsk, event.NewTaskDo: TaskModeDo,
-	event.NewTaskDiscuss: TaskModeDiscuss}
+	event.NewTaskDiscuss: TaskModePlan}
+
+// newTaskModeOrder are the schema's modes a new task may take, in the
+// order a refusal names them.
+var newTaskModeOrder = []TaskMode{TaskModeAsk, TaskModeDo, TaskModePlan}
 
 // router is the router whose NewTask resolves a new task's fields, the
 // one the worker decides the create-task with.
 func (r *Resolver) router() route.Router {
-	return route.Router{Config: r.Routing, Cores: r.Choices.Cores, Memory: r.Choices.Memory}
+	return route.Router{Config: r.Routing, Choices: route.ResourceChoices{
+		Cores: slices.Sorted(maps.Keys(r.Choices.Cores)), Memory: slices.Sorted(maps.Keys(r.Choices.Memory)),
+	}}
 }
 
 // defaults are the settings of a configured project a new task falls
@@ -46,9 +53,9 @@ func refusal(reason, project string, spec route.NewTaskSpec) string {
 		return fmt.Sprintf("no agent %q", spec.Agent)
 	case route.ReasonUnknownEffort:
 		return fmt.Sprintf("agent %s does not take effort %q", spec.Agent, spec.Effort)
-	case route.ReasonUnknownCores:
+	case route.ReasonUnknownNewTaskCores:
 		return fmt.Sprintf("no cores choice %q", spec.Cores)
-	case route.ReasonUnknownMemory:
+	case route.ReasonUnknownNewTaskMemory:
 		return fmt.Sprintf("no memory choice %q", spec.Memory)
 	case route.ReasonAskOff:
 		return fmt.Sprintf("project %s has no ask lane", project)
@@ -130,9 +137,9 @@ func (r *Resolver) newTaskOptions(ctx context.Context) ([]NewTaskProject, error)
 // projectModes are the modes a new task may take in proj.
 func projectModes(proj profile.Project) []TaskMode {
 	if proj.AskSession == nil {
-		return []TaskMode{TaskModeDo, TaskModeDiscuss}
+		return []TaskMode{TaskModeDo, TaskModePlan}
 	}
-	return []TaskMode{TaskModeAsk, TaskModeDo, TaskModeDiscuss}
+	return []TaskMode{TaskModeAsk, TaskModeDo, TaskModePlan}
 }
 
 // newTask is the command's new task of title, description and fields:
@@ -151,13 +158,16 @@ func (r *Resolver) newTask(ctx context.Context, title string, description *strin
 	nt.Local, nt.ManualSteps, nt.Send = isTrue(f.Local), isTrue(f.ManualSteps), isTrue(f.Send)
 	nt.AutoMerge = isTrue(f.AutoMerge)
 	if f.Mode != nil {
+		if !slices.Contains(newTaskModeOrder, *f.Mode) {
+			return nil, fmt.Errorf("%w: mode %s: a new task takes one of %v", ErrBadCommand, *f.Mode, newTaskModeOrder)
+		}
 		nt.Mode = modeName(*f.Mode)
 	}
 	if len(f.Relations) > event.MaxNewTaskRelations {
 		return nil, fmt.Errorf("%w: a new task takes at most %d relations", ErrBadCommand, event.MaxNewTaskRelations)
 	}
 	for _, rel := range f.Relations {
-		other, err := r.vikunjaID(ctx, rel.Other, ErrNoOtherTask)
+		other, err := r.taskKey(ctx, rel.Other, ErrNoOtherTask)
 		if err != nil {
 			return nil, err
 		}

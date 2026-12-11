@@ -27,7 +27,7 @@ type fakeRows struct {
 	lockedErr error
 }
 
-func (f *fakeRows) TaskByVikunjaID(_ context.Context, id int64) (int64, store.TaskRow, error) {
+func (f *fakeRows) TaskByKey(_ context.Context, id int64) (int64, store.TaskRow, error) {
 	f.reads++
 	if f.err != nil {
 		return 0, store.TaskRow{}, f.err
@@ -324,11 +324,11 @@ type poolCheckedRows struct {
 	lock *heldFlag
 }
 
-func (r poolCheckedRows) TaskByVikunjaID(ctx context.Context, id int64) (int64, store.TaskRow, error) {
+func (r poolCheckedRows) TaskByKey(ctx context.Context, id int64) (int64, store.TaskRow, error) {
 	if r.lock.held {
 		return 0, store.TaskRow{}, errors.New("pool read under the projection lock")
 	}
-	return r.fakeRows.TaskByVikunjaID(ctx, id)
+	return r.fakeRows.TaskByKey(ctx, id)
 }
 
 // TestProjectStatusReadsTheRowOnTheLock: under the projection lock the

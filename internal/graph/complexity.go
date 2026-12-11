@@ -71,6 +71,7 @@ func NewConfig(r *Resolver) Config {
 	}
 	c.Complexity.Query.ProjectSettings = func(child int, _ *string) int { return 1 + child + SettingsRows }
 	c.Complexity.Query.APITokens = func(child int) int { return 1 + child + MaxListedEndedTokens }
+	c.Complexity.Query.SearchTasks = func(child int, _ string, limit *int) int { return 1 + child + SearchRows(limit) }
 	c.Directives.ForwardAuthOnly = forwardAuthOnly
 	weighMutations(&c)
 	return c

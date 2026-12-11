@@ -28,8 +28,8 @@ func settingsStore() *graphtest.Store {
 func TestNewTaskOptions(t *testing.T) {
 	a := run(t, settingsStore(), `{ newTaskOptions { project defaultAgent defaultMode defaultEffort modes } }`)
 	wantData(t, a, `{"newTaskOptions":[
-		{"project":"gordon","defaultAgent":"gpt-sol","defaultMode":"ASK","defaultEffort":"high","modes":["ASK","DO","DISCUSS"]},
-		{"project":"wiki","defaultAgent":"claude-opus","defaultMode":"DO","defaultEffort":null,"modes":["DO","DISCUSS"]}]}`)
+		{"project":"gordon","defaultAgent":"gpt-sol","defaultMode":"ASK","defaultEffort":"high","modes":["ASK","DO","PLAN"]},
+		{"project":"wiki","defaultAgent":"claude-opus","defaultMode":"DO","defaultEffort":null,"modes":["DO","PLAN"]}]}`)
 }
 
 func TestNewTaskOptionsListEveryAgentByName(t *testing.T) {
@@ -71,7 +71,7 @@ func TestNewTaskOptionsOfAProjectWhoseDefaultAgentIsGone(t *testing.T) {
 	s.Settings = map[string]store.ProjectSettings{"wiki": {Project: "wiki", DefaultAgent: "retired", DefaultMode: store.ModeDiscuss}}
 	a := run(t, s, `{ newTaskOptions { project defaultAgent defaultMode } }`)
 	wantData(t, a, `{"newTaskOptions":[{"project":"gordon","defaultAgent":"claude-opus","defaultMode":"DO"},
-		{"project":"wiki","defaultAgent":null,"defaultMode":"DISCUSS"}]}`)
+		{"project":"wiki","defaultAgent":null,"defaultMode":"PLAN"}]}`)
 }
 
 func TestNewTaskOptionsHideADatabaseFailure(t *testing.T) {
@@ -89,7 +89,7 @@ func TestCreateTaskStoresItsTypedFields(t *testing.T) {
 	r := &graph.Resolver{Store: s, Routing: testRouting(), Choices: graph.Choices{
 		Cores: map[string]int{"cores:8": 8}, Memory: map[string]string{"memory:16": "16Gi"}}}
 	wantData(t, runResolver(t, r, `mutation { createTask(project: "gordon", key: "n1", title: "Fix it", description: "*now* @x",
-		fields: {agent: "claude-fable", mode: DISCUSS, effort: "max", local: true, manualSteps: true, autoMerge: true, send: true,
+		fields: {agent: "claude-fable", mode: PLAN, effort: "max", local: true, manualSteps: true, autoMerge: true, send: true,
 			cores: "cores:8", memory: "memory:16",
 			relations: [{kind: PARENT, other: 1}, {kind: BLOCKED_BY, other: "2"}]}) { project command duplicate } }`),
 		`{"createTask":{"project":"gordon","command":"create-task","duplicate":false}}`)
@@ -150,8 +150,8 @@ func TestCreateTaskFieldRefusals(t *testing.T) {
 		"default not taken":  {`{effort: "max"}`, "gordon", `bad command: agent gpt-sol does not take effort "max"`},
 		"unknown cores":      {`{cores: "cores:2"}`, "gordon", `bad command: no cores choice "cores:2"`},
 		"unknown memory":     {`{memory: "memory:4"}`, "gordon", `bad command: no memory choice "memory:4"`},
-		"label mode":         {`{mode: OPS}`, "gordon", `bad command: mode "ops": a new task takes one of [ask do discuss]`},
-		"label mode, dashed": {`{mode: AWS_APPLY}`, "gordon", `bad command: mode "aws-apply": a new task takes one of [ask do discuss]`},
+		"label mode":         {`{mode: OPS}`, "gordon", "bad command: mode OPS: a new task takes one of [ASK DO PLAN]"},
+		"label mode, dashed": {`{mode: AWS_APPLY}`, "gordon", "bad command: mode AWS_APPLY: a new task takes one of [ASK DO PLAN]"},
 		"ask without a lane": {`{mode: ASK}`, "wiki", "bad command: project wiki has no ask lane"},
 		"relation to none":   {`{relations: [{kind: RELATED, other: 9}]}`, "gordon", "no such other task"},
 		"related twice":      {`{relations: [{kind: RELATED, other: 1}, {kind: PARENT, other: 1}]}`, "gordon", "bad command: task 1001 is related twice"},

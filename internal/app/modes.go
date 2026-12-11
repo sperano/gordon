@@ -4,8 +4,10 @@ import (
 	"context"
 	"fmt"
 	"log/slog"
+	"maps"
 	"net"
 	"net/http"
+	"slices"
 	"time"
 
 	"github.com/sperano/gordon/internal/action"
@@ -161,7 +163,7 @@ func Worker(ctx context.Context, cfg config.Worker, log *slog.Logger, onListen O
 		admin.Drain()
 		return nil
 	})
-	reads := mcp.Reads{Store: s, Vikunja: vikunja, Steps: s, Commands: s, Subtasks: s,
+	reads := mcp.Reads{Store: s, Vikunja: vikunja, Steps: s, Commands: s, Subtasks: s, RateLimits: s,
 		StepRules: mcp.StepRules{Allowlist: cfg.Routing.PostMergeSteps, ArgoCD: syncs != nil},
 		Projects:  func(name string) bool { _, ok := cfg.Routing.ProjectNamed(name); return ok }}
 	if err := startMCP(g, log, cfg, reads, s, messageSource(s, k), keys, m, onListen); err != nil {
@@ -248,14 +250,10 @@ func githubReader(cfg config.Worker, m *metrics.Metrics, app *githubapp.App) ups
 
 func processor(cfg config.Worker, s *store.Store, m *metrics.Metrics, log *slog.Logger, projects *worker.Limiter,
 	vikunja upstream.Vikunja, github upstream.GitHub, keys *mcp.Keyring) *worker.Processor {
-	var cores map[string]int
-	var memory map[string]string
-	if cfg.Kelos != nil {
-		cores, memory = cfg.Kelos.Dispatch.CoreLabels, cfg.Kelos.Dispatch.MemoryLabels
-	}
 	p := &worker.Processor{
-		Store: s, Router: route.Router{Config: cfg.Routing, Cores: cores, Memory: memory},
-		State: worker.StateReader{Config: cfg.Routing, Tasks: vikunja, PRs: github, History: github,
+		Store: s, Router: route.Router{Config: cfg.Routing, Choices: resourceChoices(cfg)},
+		State: worker.StateReader{Config: cfg.Routing, Tasks: worker.KeyedTasks{Config: cfg.Routing, Vikunja: vikunja, Gordon: s},
+			PRs: github, History: github,
 			Thread:   transcript.Thread{Store: s, Service: cfg.Routing.Policy.VikunjaServiceUser},
 			Branches: github, Reviews: github, TaskPRs: s, Defaults: s, Linked: s, Relations: s, Steps: s, Refs: s,
 			PRFiles: s, Log: log, Drafts: s, Subtasks: s, Resources: s},
@@ -271,7 +269,8 @@ func processor(cfg config.Worker, s *store.Store, m *metrics.Metrics, log *slog.
 			// A nil *Keyring in the interface would mint with no key.
 			b.MCPTokens = keys
 		}
-		p.Tasks = dispatch.Preparer{Builder: b, Comments: vikunja, Transcripts: s, Briefs: s}
+		p.Tasks = dispatch.Preparer{Builder: b, Comments: dispatch.KeyedComments{Vikunja: vikunja, Gordon: s},
+			Transcripts: s, Briefs: s}
 	}
 	return p
 }
@@ -333,4 +332,16 @@ func warnNoWake(log *slog.Logger, cfg config.Worker) {
 		log.Error("dispatch config lacks wake templates: an agent waiting for its subtasks is not woken, "+
 			"its task waits on the owner", "families", missing)
 	}
+}
+
+// resourceChoices are the names of the dispatch configuration's cores
+// and memory choices, sorted: what a set-resources may name. A worker
+// without Kelos has none.
+func resourceChoices(cfg config.Worker) route.ResourceChoices {
+	if cfg.Kelos == nil {
+		return route.ResourceChoices{}
+	}
+	d := cfg.Kelos.Dispatch
+	return route.ResourceChoices{Cores: slices.Sorted(maps.Keys(d.CoreLabels)),
+		Memory: slices.Sorted(maps.Keys(d.MemoryLabels))}
 }

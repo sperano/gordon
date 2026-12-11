@@ -2,23 +2,33 @@ package lifecycle
 
 import (
 	"encoding/json"
+	"errors"
+	"reflect"
+	"strings"
 	"testing"
 
 	"github.com/sperano/gordon/internal/action"
+	"github.com/sperano/gordon/internal/event"
 	"github.com/sperano/gordon/internal/route"
+	"github.com/sperano/gordon/internal/store"
 	"github.com/sperano/gordon/internal/worker"
 )
 
-// newTaskCmdKey is the command key of the create-task actions here.
-const newTaskCmdKey = "web-new-1"
+// newTaskCmdKey is the command key of the create-task actions.
+const newTaskCmdKey = "web-k1"
 
-// newTaskMarkLine is the last line of the created task's description.
-const newTaskMarkLine = "<p><code>gordon:task=3/" + newTaskCmdKey + "</code></p>"
+// typedSpec is a discuss task for claude-opus, local, at effort high,
+// child of task 40 and blocked by task 41 (both Vikunja's).
+func typedSpec() route.NewTaskSpec {
+	return route.NewTaskSpec{Title: "Fix the parser", Description: "<p>Do it.</p>", Project: "hollingsworth",
+		Agent: "claude-opus", Mode: event.NewTaskDiscuss, Effort: "high", Cores: "cores:8", Memory: "memory:16",
+		Labels:    []string{"discuss", route.LocalLabel},
+		Relations: []route.NewTaskRelation{{Kind: "parenttask", Other: 40}, {Kind: "blocked", Other: 41}}}
+}
 
-// newTaskAction is a create-task in project 3 titled title.
-func newTaskAction(t *testing.T, title string) action.Action {
+func specAction(t *testing.T, spec route.NewTaskSpec) action.Action {
 	t.Helper()
-	raw, err := json.Marshal(route.SubtaskSpec{Title: title, Description: "<p>Do it.</p>"})
+	raw, err := json.Marshal(spec)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -27,98 +37,256 @@ func newTaskAction(t *testing.T, title string) action.Action {
 	return a
 }
 
-// TestCreateTask: the task is created in the project, described with
-// its mark last, unassigned and unrelated; a second run creates none.
+// typedWorld is an executor reading the fake Vikunja (tasks 40 and 41
+// there, with rows) and creating in Gordon, with a first-message queue.
+func typedWorld(t *testing.T) (*fakeVikunja, *Executor, *fakeGordon, *fakeStarts) {
+	t.Helper()
+	f := newFake(t)
+	f.board()
+	f.put(Task{ID: 40, ProjectID: 3, Title: "Parent"})
+	f.put(Task{ID: 41, ProjectID: 3, Title: "Blocker"})
+	g, starts := newGordon(), &fakeStarts{}
+	g.vikunja[40], g.vikunja[41] = store.StatusRunning, store.StatusBacklog
+	return f, withGordon(executor(f, nil), g, starts), g, starts
+}
+
+// onlyCreated is the one Gordon-only task the fake holds.
+func onlyCreated(t *testing.T, g *fakeGordon) int64 {
+	t.Helper()
+	ids := g.ids()
+	if len(ids) != 1 {
+		t.Fatalf("%d created tasks, want 1", len(ids))
+	}
+	return ids[0]
+}
+
+// TestCreateTask: the task is created in Gordon alone, under the
+// action's create key, with its typed fields, its labels as Gordon's
+// user made them and its relations by task key; nothing is written to
+// Vikunja, and once done the action is recovered as applied.
 func TestCreateTask(t *testing.T) {
-	f := pushFake(t)
-	ex := executor(f, nil)
-	a := newTaskAction(t, "Fix the parser")
+	f, ex, g, _ := typedWorld(t)
+	a := specAction(t, typedSpec())
 	if applied, err := ex.Recover(ctx, a); err != nil || applied {
-		t.Fatalf("Recover before = %v, %v, want not applied", applied, err)
+		t.Fatalf("Recover before = %v, %v; want not applied", applied, err)
 	}
 	if err := ex.Execute(ctx, a); err != nil {
 		t.Fatal(err)
 	}
-	tasks := pushTasks(f)
-	if len(tasks) != 1 || tasks[0].Title != "Fix the parser" || tasks[0].Description != "<p>Do it.</p>\n"+newTaskMarkLine ||
-		len(tasks[0].Assignees) != 0 || len(tasks[0].RelatedTasks) != 0 {
-		t.Fatalf("tasks %+v, want the one task, unassigned and unrelated", tasks)
+	id := onlyCreated(t, g)
+	got := g.get(id)
+	want := gordonTask{createKey: "task:3/" + newTaskCmdKey, desc: "<p>Do it.</p>", row: store.TaskRow{Key: id,
+		Project: "hollingsworth", Title: "Fix the parser", Status: store.StatusBacklog, Mode: store.ModeDiscuss,
+		Agent: "claude-opus", Effort: "high", Cores: "cores:8", Memory: "memory:16", Local: true},
+		labels: []store.TaskLabel{{Title: "discuss", CreatedBy: gordon}, {Title: route.LocalLabel, CreatedBy: gordon}}}
+	if !reflect.DeepEqual(got, want) {
+		t.Fatalf("task %+v\nwant %+v", got, want)
+	}
+	gt, _, _ := g.GordonTaskByKey(ctx, id)
+	wantRels := []store.KeyedRelated{{Kind: store.RelatedBlockedBy, Key: 41, GordonID: 41},
+		{Kind: store.RelatedParent, Key: 40, GordonID: 40}}
+	if !reflect.DeepEqual(gt.Relations, wantRels) {
+		t.Fatalf("relations %+v, want %+v", gt.Relations, wantRels)
+	}
+	if len(f.writes) != 0 {
+		t.Fatalf("Vikunja writes %v, want none", f.writes)
 	}
 	if applied, err := ex.Recover(ctx, a); err != nil || !applied {
-		t.Fatalf("Recover after = %v, %v, want applied", applied, err)
+		t.Fatalf("Recover after = %v, %v; want applied", applied, err)
 	}
-	if err := ex.Execute(ctx, a); err != nil || len(pushTasks(f)) != 1 {
-		t.Fatalf("second Execute: %v, %d tasks, want no other", err, len(pushTasks(f)))
+	if err := ex.Execute(ctx, a); err != nil || len(g.ids()) != 1 {
+		t.Fatalf("repeated Execute: %v, %d tasks; want the one", err, len(g.ids()))
 	}
 }
 
-// TestCreateTaskRecoversALostCreate: a create whose answer was lost is
-// found by its mark, so the retry creates nothing.
-func TestCreateTaskRecoversALostCreate(t *testing.T) {
-	f := pushFake(t)
-	ex := executor(f, nil)
-	a := newTaskAction(t, "Fix")
-	f.failNext["PUT "+`^/projects/(\d+)/tasks$`] = true
-	if err := ex.Execute(ctx, a); !worker.IsAmbiguous(err) {
-		t.Fatalf("lost create: %v, want an ambiguous error", err)
+// TestCreateTaskWithoutAProjectNameTakesTheConfigured: a spec without a
+// project's name (an older action's) takes the configured project's.
+func TestCreateTaskWithoutAProjectNameTakesTheConfigured(t *testing.T) {
+	_, ex, g, _ := typedWorld(t)
+	spec := typedSpec()
+	spec.Project, spec.Relations = "", nil
+	if err := ex.Execute(ctx, specAction(t, spec)); err != nil {
+		t.Fatal(err)
 	}
+	if got := g.get(onlyCreated(t, g)).row.Project; got != "gordon" {
+		t.Fatalf("project %q, want gordon", got)
+	}
+}
+
+// TestCreateTaskAddsTheTrustedAutoMergeLabel: an auto-merge task carries
+// the label as its trusted creator made it.
+func TestCreateTaskAddsTheTrustedAutoMergeLabel(t *testing.T) {
+	_, ex, g, _ := typedWorld(t)
+	spec := typedSpec()
+	spec.Labels, spec.Relations, spec.AutoMergeLabel = nil, nil, ex.Policy.AutoMergeLabel
+	if err := ex.Execute(ctx, specAction(t, spec)); err != nil {
+		t.Fatal(err)
+	}
+	want := []store.TaskLabel{{Title: ex.Policy.AutoMergeLabel, CreatedBy: ex.Policy.AutoMergeLabelCreator}}
+	if got := g.get(onlyCreated(t, g)); !reflect.DeepEqual(got.labels, want) || !got.row.AutoMerge {
+		t.Fatalf("labels %+v, auto-merge %v; want %+v, the flag on", got.labels, got.row.AutoMerge, want)
+	}
+}
+
+// TestCreateTaskQueuesItsFirstMessage: a sent task's start or ask is
+// queued once, keyed by the new task's Gordon id; a task saved for later
+// queues nothing; the action is not applied before it is queued.
+func TestCreateTaskQueuesItsFirstMessage(t *testing.T) {
+	for _, c := range []struct {
+		then, message, body string
+	}{
+		{route.ThenStart, "", `{"key":"gordon-new-task","task":5000,"command":"start","agent":"claude-opus"}`},
+		{route.ThenAsk, "why?", `{"key":"gordon-new-task","task":5000,"command":"ask","text":"why?"}`},
+		{"", "", ""},
+	} {
+		t.Run(c.then, func(t *testing.T) {
+			_, ex, _, starts := typedWorld(t)
+			spec := typedSpec()
+			spec.Then, spec.Message = c.then, c.message
+			a := specAction(t, spec)
+			if err := ex.Execute(ctx, a); err != nil {
+				t.Fatal(err)
+			}
+			if c.body == "" {
+				if len(starts.queued) != 0 {
+					t.Fatalf("queued %v, want nothing", starts.keys())
+				}
+				return
+			}
+			if len(starts.queued) != 1 || string(starts.queued[0].Body) != c.body ||
+				starts.queued[0].DeliveryKey != "command/task/5000/gordon-new-task" {
+				t.Fatalf("queued %+v, want %s", starts.queued, c.body)
+			}
+			starts.queued = nil
+			if applied, err := ex.Recover(ctx, a); err != nil || applied {
+				t.Fatalf("Recover without the message = %v, %v; want not applied", applied, err)
+			}
+		})
+	}
+}
+
+// TestCreateTaskResumesAfterALostStep: a create whose relations, or
+// first message, were lost is finished by the retry without a second
+// task.
+func TestCreateTaskResumesAfterALostStep(t *testing.T) {
+	_, ex, g, starts := typedWorld(t)
+	spec := typedSpec()
+	spec.Then = route.ThenStart
+	a := specAction(t, spec)
+	starts.fail = errors.New("inbox down")
+	if err := ex.Execute(ctx, a); !errors.Is(err, starts.fail) {
+		t.Fatalf("first Execute = %v, want the inbox failure", err)
+	}
+	id := onlyCreated(t, g)
+	if _, err := g.SetKeyedRelation(ctx, id, store.VikunjaBlocked, 41, true); err != nil {
+		t.Fatal(err)
+	}
+	starts.fail = nil
+	if applied, err := ex.Recover(ctx, a); err != nil || applied {
+		t.Fatalf("Recover with a relation lost = %v, %v; want not applied", applied, err)
+	}
+	if err := ex.Execute(ctx, a); err != nil {
+		t.Fatal(err)
+	}
+	if has, _ := g.HasKeyedRelation(ctx, id, store.VikunjaBlocked, 41); !has || len(g.ids()) != 1 || len(starts.queued) != 1 {
+		t.Fatalf("blocked %v, %d tasks, %d queued; want related again, one task, its start", has, len(g.ids()),
+			len(starts.queued))
+	}
+}
+
+// TestCreateTaskCreatesNothingForAMissingRelation: a related task that
+// does not exist creates nothing, for good.
+func TestCreateTaskCreatesNothingForAMissingRelation(t *testing.T) {
+	_, ex, g, _ := typedWorld(t)
+	spec := typedSpec()
+	spec.Relations = append(spec.Relations, route.NewTaskRelation{Kind: "related", Other: 99})
+	if err := ex.Execute(ctx, specAction(t, spec)); !worker.IsPermanent(err) {
+		t.Fatalf("Execute = %v, want a permanent failure", err)
+	}
+	if len(g.ids()) != 0 {
+		t.Fatalf("%d tasks created, want none", len(g.ids()))
+	}
+}
+
+// TestCreateTaskLeavesADoneTaskAlone: a task closed between attempts is
+// neither related nor sent its first message, and counts as applied.
+func TestCreateTaskLeavesADoneTaskAlone(t *testing.T) {
+	_, ex, g, starts := typedWorld(t)
+	spec := typedSpec()
+	spec.Then = route.ThenStart
+	a := specAction(t, spec)
+	id := g.add(gordonTask{createKey: "task:3/" + newTaskCmdKey, row: store.TaskRow{Project: "hollingsworth",
+		Title: "Fix the parser", Status: store.StatusDone}})
 	if applied, err := ex.Recover(ctx, a); err != nil || !applied {
-		t.Fatalf("Recover = %v, %v, want applied", applied, err)
+		t.Fatalf("Recover = %v, %v; want applied", applied, err)
 	}
-	if err := ex.Execute(ctx, a); err != nil || len(pushTasks(f)) != 1 {
-		t.Fatalf("retry: %v, %d tasks, want the one", err, len(pushTasks(f)))
-	}
-}
-
-// TestCreateTaskFindsOnlyGordonsMarkedTask: another author's task with
-// the mark, or Gordon's with a subtask's or another key's mark, is not
-// the task; a done one with the mark is.
-func TestCreateTaskFindsOnlyGordonsMarkedTask(t *testing.T) {
-	f := pushFake(t)
-	f.put(Task{ID: 20, ProjectID: 3, Title: "Fix", Description: newTaskMarkLine, CreatedBy: User{Username: "mallory"}})
-	f.put(Task{ID: 21, ProjectID: 3, Title: "Fix", Description: "<p><code>gordon:subtask=3/" + newTaskCmdKey + "</code></p>",
-		CreatedBy: User{Username: gordon}})
-	f.put(Task{ID: 22, ProjectID: 3, Title: "Fix", Description: "<p><code>gordon:task=3/" + newTaskCmdKey + "0</code></p>",
-		CreatedBy: User{Username: gordon}})
-	ex := executor(f, nil)
-	if err := ex.Execute(ctx, newTaskAction(t, "Fix")); err != nil {
+	if err := ex.Execute(ctx, a); err != nil {
 		t.Fatal(err)
 	}
-	if n := len(pushTasks(f)); n != 4 {
-		t.Fatalf("%d tasks, want a new one besides the three", n)
-	}
-	f2 := pushFake(t)
-	f2.put(Task{ID: 23, ProjectID: 3, Title: "Fix", Description: newTaskMarkLine, CreatedBy: User{Username: gordon}, Done: true})
-	if err := executor(f2, nil).Execute(ctx, newTaskAction(t, "Fix")); err != nil {
-		t.Fatal(err)
-	}
-	if n := len(pushTasks(f2)); n != 1 {
-		t.Fatalf("%d tasks, want the done one only", n)
+	if gt, _, _ := g.GordonTaskByKey(ctx, id); len(gt.Relations) != 0 || len(starts.queued) != 0 {
+		t.Fatalf("relations %+v, queued %v; want none", gt.Relations, starts.keys())
 	}
 }
 
-func TestCreateTaskRefusesMalformed(t *testing.T) {
-	f := pushFake(t)
-	ex := executor(f, nil)
-	untitled := newTaskAction(t, " ")
-	noKey := newTaskAction(t, "Fix")
-	noKey.Value = ""
-	garbled := newTaskAction(t, "Fix")
-	garbled.Detail = "{"
-	onTask := newTaskAction(t, "Fix")
-	onTask.Target = action.VikunjaTask(5)
-	for name, a := range map[string]action.Action{"untitled": untitled, "no key": noKey, "garbled": garbled, "task target": onTask} {
-		if err := ex.Execute(ctx, a); !worker.IsPermanent(err) {
-			t.Errorf("%s: %v, want permanent", name, err)
-		}
+// TestCreateTaskNeedsGordonAndItsQueue: without Gordon's task store a
+// create fails for good, as does a sent one without its queue.
+func TestCreateTaskNeedsGordonAndItsQueue(t *testing.T) {
+	_, ex, _, _ := typedWorld(t)
+	ex.Gordon = nil
+	a := specAction(t, typedSpec())
+	if err := ex.Execute(ctx, a); !worker.IsPermanent(err) {
+		t.Fatalf("Execute without Gordon = %v, want permanent", err)
 	}
-	if len(pushTasks(f)) != 0 || len(f.writes) != 0 {
-		t.Errorf("writes %v, want none", f.writes)
+	if _, err := ex.Recover(ctx, a); !worker.IsPermanent(err) {
+		t.Fatalf("Recover without Gordon = %v, want permanent", err)
+	}
+	_, ex, _, _ = typedWorld(t)
+	ex.Starts = nil
+	spec := typedSpec()
+	spec.Then = route.ThenStart
+	if err := ex.Execute(ctx, specAction(t, spec)); !worker.IsPermanent(err) {
+		t.Fatalf("Execute without a queue = %v, want permanent", err)
 	}
 }
 
-func TestTaskMark(t *testing.T) {
-	if got := TaskMark(3, "web-x"); got != "gordon:task=3/web-x" {
-		t.Errorf("mark %q", got)
+// TestCreateTaskRefusesABadAction: an action without a project target,
+// a key or a title fails for good.
+func TestCreateTaskRefusesABadAction(t *testing.T) {
+	_, ex, _, _ := typedWorld(t)
+	a := specAction(t, typedSpec())
+	a.Target = action.VikunjaTask(3)
+	if err := ex.Execute(ctx, a); !worker.IsPermanent(err) {
+		t.Fatalf("task target: %v", err)
+	}
+	a = specAction(t, route.NewTaskSpec{Title: " "})
+	if err := ex.Execute(ctx, a); !worker.IsPermanent(err) {
+		t.Fatalf("no title: %v", err)
+	}
+}
+
+// TestCreateTaskRefusesAnUnknownFirstMessage: a create-task whose then
+// is neither start nor ask fails for good, on Execute and on Recover, and
+// queues nothing.
+func TestCreateTaskRefusesAnUnknownFirstMessage(t *testing.T) {
+	_, ex, _, starts := typedWorld(t)
+	spec := typedSpec()
+	spec.Then = "later"
+	a := specAction(t, spec)
+	want := `create-task then "later"`
+	if err := ex.Execute(ctx, a); !worker.IsPermanent(err) || !strings.Contains(err.Error(), want) {
+		t.Fatalf("Execute = %v, want the permanent %s", err, want)
+	}
+	if _, err := ex.Recover(ctx, a); !worker.IsPermanent(err) || !strings.Contains(err.Error(), want) {
+		t.Fatalf("Recover = %v, want the permanent %s", err, want)
+	}
+	if len(starts.queued) != 0 {
+		t.Fatalf("queued %v, want nothing", starts.keys())
+	}
+}
+
+// TestNewTaskCreateKey names the project and the command key.
+func TestNewTaskCreateKey(t *testing.T) {
+	if got := NewTaskCreateKey(3, "web-k1"); got != "task:3/web-k1" {
+		t.Fatalf("create key %q", got)
 	}
 }

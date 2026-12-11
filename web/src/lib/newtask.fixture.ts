@@ -18,14 +18,14 @@ export const OPTIONS: NewTaskProject[] = [
 		defaultAgent: 'gpt-sol',
 		defaultMode: 'ASK',
 		defaultEffort: 'high',
-		modes: ['ASK', 'DO', 'DISCUSS'],
+		modes: ['ASK', 'DO', 'PLAN'],
 		agents: AGENTS,
 		cores: [{ name: 'cores:1', cores: 1 }, { name: 'cores:2', cores: 2 }, { name: 'cores:8', cores: 8 }],
 		memory: [{ name: 'memory:4', memory: '4Gi' }, { name: 'memory:16', memory: '16Gi' }]
 	},
 	{
 		project: 'wiki', defaultAgent: 'claude-opus', defaultMode: 'DO', defaultEffort: null,
-		modes: ['DO', 'DISCUSS'], agents: AGENTS,
+		modes: ['DO', 'PLAN'], agents: AGENTS,
 		cores: [{ name: 'cores:2', cores: 2 }], memory: [{ name: 'memory:4', memory: '4Gi' }]
 	}
 ];
