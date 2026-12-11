@@ -19,7 +19,7 @@ export const OPTIONS: NewTaskProject[] = [
 		defaultAgent: 'gpt-sol',
 		defaultMode: 'ASK',
 		defaultEffort: 'high',
-		modes: ['ASK', 'DO', 'DISCUSS'],
+		modes: ['ASK', 'DO', 'PLAN'],
 		defaultAutoMerge: true,
 		agents: AGENTS
 	},
@@ -28,7 +28,7 @@ export const OPTIONS: NewTaskProject[] = [
 		defaultAgent: 'claude-opus',
 		defaultMode: 'DO',
 		defaultEffort: null,
-		modes: ['DO', 'DISCUSS'],
+		modes: ['DO', 'PLAN'],
 		defaultAutoMerge: true,
 		agents: AGENTS
 	}

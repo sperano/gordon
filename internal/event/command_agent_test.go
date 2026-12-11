@@ -54,6 +54,22 @@ func TestAgentCommandValidate(t *testing.T) {
 			"comment takes only its own argument"},
 		{"comment with an agent", with(cmd(event.CommandComment), func(c *event.Command) { c.Text, c.Agent = "hi", "x" }),
 			"comment takes only its own argument"},
+		{"comment with an author", with(cmd(event.CommandComment), func(c *event.Command) {
+			c.Text, c.Author = "hi", "workstation-claude"
+		}), ""},
+		{"comment with a longest author", with(cmd(event.CommandComment), func(c *event.Command) {
+			c.Text, c.Author = "hi", strings.Repeat("a", event.MaxAgentLength)
+		}), ""},
+		{"comment with a long author", with(cmd(event.CommandComment), func(c *event.Command) {
+			c.Text, c.Author = "hi", strings.Repeat("a", event.MaxAgentLength+1)
+		}), "author must be 1 to 64 characters"},
+		{"comment with a spaced author", with(cmd(event.CommandComment), func(c *event.Command) {
+			c.Text, c.Author = "hi", "eric (owner)"
+		}), "author must be 1 to 64 characters"},
+		{"flag with an author", with(cmd(event.CommandSetFlag), func(c *event.Command) { c.Flag, c.Author = flag, "codex" }),
+			"only comment takes an author"},
+		{"create-task with an author", event.Command{Key: "k", Name: event.CommandCreateTask, Project: "gordon",
+			NewTask: &event.CommandNewTask{Title: "T"}, Author: "codex"}, "only comment takes an author"},
 		{"subtask", with(cmd(event.CommandCreateSubtask), func(c *event.Command) { c.Subtask = sub("T", "") }), ""},
 		{"subtask without one", cmd(event.CommandCreateSubtask), "create-subtask needs a subtask"},
 		{"untitled subtask", with(cmd(event.CommandCreateSubtask), func(c *event.Command) { c.Subtask = sub(" ", "d") }), "title is required"},

@@ -93,10 +93,17 @@ func (s *Store) read(name string) error {
 func (s *Store) view(id int64) (store.TaskView, bool) {
 	for _, v := range s.Views {
 		if v.ID == id {
-			return v, true
+			return keyed(v), true
 		}
 	}
 	return store.TaskView{}, false
+}
+
+// keyed is v with its task key, as the store's reads give it: its
+// Vikunja id, else its Gordon id.
+func keyed(v store.TaskView) store.TaskView {
+	v.Row.Key = cmp.Or(v.Row.VikunjaID, v.ID)
+	return v
 }
 
 // TaskView implements graph.Store.
@@ -124,7 +131,7 @@ func (s *Store) Tasks(_ context.Context, q store.TaskQuery) ([]store.TaskView, m
 	for _, v := range s.Views {
 		if slices.Contains(q.Statuses, v.Row.Status) && (q.Project == "" || v.Row.Project == q.Project) &&
 			!v.Deleted && !(q.HideArchived && s.Marks[v.Row.Project].Archived) && !(q.Actionable && s.notActionable(v)) {
-			all = append(all, v)
+			all = append(all, keyed(v))
 		}
 	}
 	slices.SortFunc(all, func(a, b store.TaskView) int {

@@ -1,13 +1,17 @@
 <script lang="ts">
+	import { isRgbColor } from './settings';
+
 	interface Props {
-		/** One of settings.PROJECT_COLORS; empty renders nothing. */
+		/** A #rrggbb or one of settings.PROJECT_COLORS; empty renders nothing. */
 		color: string;
 	}
 
 	let { color }: Props = $props();
 </script>
 
-{#if color}
+{#if isRgbColor(color)}
+	<span class="swatch" style:background={color} aria-hidden="true"></span>
+{:else if color}
 	<span class="swatch {color}" aria-hidden="true"></span>
 {/if}
 

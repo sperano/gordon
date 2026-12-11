@@ -2,6 +2,7 @@ package transcript
 
 import (
 	"reflect"
+	"strings"
 	"testing"
 
 	"github.com/sperano/gordon/internal/event"
@@ -193,6 +194,37 @@ func TestPullRequestMergedFreshly(t *testing.T) {
 	got := Of(config(), prEventOf("closed", agentPR()), route.State{PullRequest: &fresh}, route.Decision{})
 	if len(got.Entries) != 1 || got.Entries[0].Detail != PRMerged {
 		t.Fatalf("entries %+v, want merged", got.Entries)
+	}
+}
+
+// TestMergeCommitIsLinked: the link of a pull request the fresh read
+// finds merged carries its merge commit; a merge commit that is no full
+// SHA and one of an unmerged pull request are left out.
+func TestMergeCommitIsLinked(t *testing.T) {
+	sha := strings.Repeat("0123456789", 4)
+	merged := func(sha string, isMerged bool) *event.PullRequest {
+		pr := agentPR()
+		pr.Merged, pr.State, pr.MergeSHA = isMerged, "closed", sha
+		return &pr
+	}
+	cases := []struct {
+		name  string
+		fresh *event.PullRequest
+		want  string
+	}{
+		{"merged", merged(sha, true), sha},
+		{"short", merged(sha[:12], true), ""},
+		{"uppercase", merged(strings.ToUpper(strings.Repeat("abcdef0123", 4)), true), ""},
+		{"unmerged", merged(sha, false), ""},
+	}
+	for _, c := range cases {
+		delivery := agentPR()
+		delivery.Merged = true
+		got := Of(config(), prEventOf("closed", delivery), route.State{PullRequest: c.fresh}, route.Decision{})
+		want := []store.PRLink{{Repository: repo, Number: 52, TaskID: taskID, MergeSHA: c.want}}
+		if !reflect.DeepEqual(got.Links, want) {
+			t.Errorf("%s: links %+v, want %+v", c.name, got.Links, want)
+		}
 	}
 }
 

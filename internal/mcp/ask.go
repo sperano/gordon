@@ -5,10 +5,10 @@ import (
 	"slices"
 )
 
-// askToolNames are an ask token's tools, in Tools order: the read tools
-// only. An ask starts nothing, so it gets no write or steps tool.
+// askToolNames are an ask token's tools, in toolList order: the read
+// tools only. An ask starts nothing, so it gets no write or steps tool.
 var askToolNames = []string{ToolGetTask, ToolReadTranscript, ToolListRelations, ToolListSubtasks,
-	ToolListAttachments, ToolGetAttachment}
+	ToolListAttachments, ToolGetAttachment, ToolGitHubRateLimits}
 
 // askToolList is the answer of tools/list to an ask token.
 var askToolList = slices.DeleteFunc(slices.Clone(toolList), func(t tool) bool {

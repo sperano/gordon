@@ -30,7 +30,7 @@ func (s *Store) WithSetAgent(ctx context.Context, target, key string, vikunjaID 
 			return err
 		}
 		if _, err := tx.Exec(ctx, `UPDATE tasks SET agent = $2, updated_at = now()
-			WHERE vikunja_id = $1 AND agent IS DISTINCT FROM $2`, vikunjaID, agent); err != nil {
+			WHERE task_key = $1 AND agent IS DISTINCT FROM $2`, vikunjaID, agent); err != nil {
 			return fmt.Errorf("set agent of task %d: %w", vikunjaID, err)
 		}
 		return nil
@@ -59,7 +59,7 @@ func laterAction(ctx context.Context, tx pgx.Tx, kind action.Kind, target, key s
 // none); ErrNoTaskRow when it has no row.
 func (s *Store) TaskAgent(ctx context.Context, vikunjaID int64) (string, error) {
 	var agent string
-	err := s.pool.QueryRow(ctx, `SELECT coalesce(agent, '') FROM tasks WHERE vikunja_id = $1`,
+	err := s.pool.QueryRow(ctx, `SELECT coalesce(agent, '') FROM tasks WHERE task_key = $1`,
 		vikunjaID).Scan(&agent)
 	if errors.Is(err, pgx.ErrNoRows) {
 		return "", ErrNoTaskRow

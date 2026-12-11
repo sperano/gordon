@@ -30,7 +30,8 @@ func TestAskTokenListsTheReadToolsOnly(t *testing.T) {
 			t.Errorf("%s: annotations %v", tl.Name, tl.Annotations)
 		}
 	}
-	want := []string{"get_task", "read_transcript", "list_relations", "list_subtasks", "list_attachments", "get_attachment"}
+	want := []string{"get_task", "read_transcript", "list_relations", "list_subtasks", "list_attachments", "get_attachment",
+		"github_rate_limits"}
 	if !reflect.DeepEqual(names, want) {
 		t.Fatalf("tools %v, want %v", names, want)
 	}
@@ -96,6 +97,9 @@ func TestAskTokenRefusesTasksOutsideTheScope(t *testing.T) {
 	withAttachments(f)
 	for _, id := range []string{"10", "11", "99"} {
 		for _, tool := range askToolNames {
+			if tool == ToolGitHubRateLimits {
+				continue // it names no task
+			}
 			msg := f.callError(tool, `{"task_id":`+id+attachmentArg(tool)+`}`)
 			if msg != "task "+id+" is neither your task nor directly related to it" {
 				t.Errorf("%s %s: %q", tool, id, msg)

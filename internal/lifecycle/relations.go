@@ -43,7 +43,14 @@ func (e *Executor) relationApplied(ctx context.Context, a action.Action) (bool, 
 	if err != nil {
 		return false, err
 	}
-	t, err := e.W.Task(ctx, r.task)
+	if gordon, err := e.gordonRelation(ctx, r); err != nil || gordon {
+		if err != nil {
+			return false, err
+		}
+		has, err := e.Gordon.HasKeyedRelation(ctx, r.task, r.kind, r.other)
+		return err == nil && has != r.remove, err
+	}
+	t, err := e.task(ctx, r.task)
 	if err != nil {
 		return false, err
 	}
@@ -56,10 +63,28 @@ func (e *Executor) setRelation(ctx context.Context, a action.Action) error {
 	if err != nil {
 		return err
 	}
+	if gordon, err := e.gordonRelation(ctx, r); err != nil || gordon {
+		if err != nil {
+			return err
+		}
+		_, err = e.Gordon.SetKeyedRelation(ctx, r.task, r.kind, r.other, r.remove)
+		return err
+	}
 	if r.remove {
 		return e.W.RemoveRelation(ctx, r.task, r.other, r.kind)
 	}
 	return e.W.AddRelation(ctx, r.task, r.other, r.kind)
+}
+
+// gordonRelation reports a relation with a Gordon-only task on either
+// side: Vikunja holds no such relation, Gordon's relations alone do.
+func (e *Executor) gordonRelation(ctx context.Context, r relation) (bool, error) {
+	for _, id := range []int64{r.task, r.other} {
+		if only, err := e.gordonOnly(ctx, id); err != nil || only {
+			return only, err
+		}
+	}
+	return false, nil
 }
 
 // AddRelation relates task to other as Vikunja's relation kind says

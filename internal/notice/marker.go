@@ -112,24 +112,27 @@ func Find(comments []event.TaskComment, service string, match func(string) bool)
 	return event.TaskComment{}, false
 }
 
-// taskURL is a Vikunja task's page (subtask_chain.task_href).
+// taskURL is a task's page under web, /tasks/<id> (subtask_chain.task_href).
 func taskURL(web string, id int64) string {
 	return fmt.Sprintf("%s/tasks/%d", strings.TrimRight(web, "/"), id)
 }
 
-// TaskHref is the escaped link to a Vikunja task, as a notice's HTML
-// carries it.
-func TaskHref(web string, id int64) string { return escape(taskURL(web, id)) }
-
 // AboutTask reports whether text is a kind notice linking the task:
-// subtask_chain.carries for a per-subtask chain notice.
-func AboutTask(text, kind, web string, id int64) bool {
-	return IsChain(text, kind) && strings.Contains(text, `<a href="`+TaskHref(web, id)+`"`)
+// subtask_chain.carries for a per-subtask chain notice. Any link ending
+// in /tasks/<id> counts, so the notices that linked Vikunja's page match
+// as well as those linking Gordon's /vikunja/tasks/<id>.
+func AboutTask(text, kind string, id int64) bool {
+	return IsChain(text, kind) && taskHref(id).MatchString(text)
+}
+
+// taskHref matches a link whose URL ends in /tasks/<id>.
+func taskHref(id int64) *regexp.Regexp {
+	return regexp.MustCompile(fmt.Sprintf(`<a href="[^"]*/tasks/%d"`, id))
 }
 
 // ChainStartedFor reports whether a trusted comment announces that the
 // chain started the subtask: the chain then never moves it again.
-func ChainStartedFor(comments []event.TaskComment, service, web string, subtask int64) bool {
-	_, ok := Find(comments, service, func(b string) bool { return AboutTask(b, ChainStarted, web, subtask) })
+func ChainStartedFor(comments []event.TaskComment, service string, subtask int64) bool {
+	_, ok := Find(comments, service, func(b string) bool { return AboutTask(b, ChainStarted, subtask) })
 	return ok
 }

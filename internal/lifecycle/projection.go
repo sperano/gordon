@@ -26,7 +26,7 @@ const projectionLockPrefix = "vikunja/projection/"
 // for the check before the write, and on the projection lock's own
 // transaction under it, so a projection never holds two pool connections.
 type TaskRows interface {
-	TaskByVikunjaID(ctx context.Context, vikunjaID int64) (int64, store.TaskRow, error)
+	TaskByKey(ctx context.Context, vikunjaID int64) (int64, store.TaskRow, error)
 	WithTaskStatus(ctx context.Context, target string, vikunjaID int64,
 		fn func(context.Context, store.TaskStatus) error) error
 }
@@ -49,7 +49,7 @@ func (e *Executor) projectApplied(ctx context.Context, a action.Action) (bool, e
 	if err != nil {
 		return false, err
 	}
-	_, row, err := e.Tasks.TaskByVikunjaID(ctx, id)
+	_, row, err := e.Tasks.TaskByKey(ctx, id)
 	if errors.Is(err, pgx.ErrNoRows) {
 		return true, nil
 	}
@@ -62,7 +62,7 @@ func (e *Executor) projectApplied(ctx context.Context, a action.Action) (bool, e
 
 // rowStatus is the status of the Vikunja task's row, "" when it has none.
 func (e *Executor) rowStatus(ctx context.Context, id int64) (store.TaskStatus, error) {
-	_, row, err := e.Tasks.TaskByVikunjaID(ctx, id)
+	_, row, err := e.Tasks.TaskByKey(ctx, id)
 	switch {
 	case errors.Is(err, pgx.ErrNoRows):
 		return "", nil
@@ -80,7 +80,11 @@ func (e *Executor) projectionState(ctx context.Context, id int64, status string,
 	if string(row) != status {
 		return Task{}, true, nil
 	}
-	t, err := e.W.Task(ctx, id)
+	if only, err := e.gordonOnly(ctx, id); err != nil || only {
+		// Gordon's status is a Gordon-only task's card: nothing to project.
+		return Task{}, only, err
+	}
+	t, err := e.task(ctx, id)
 	if err != nil {
 		return Task{}, false, err
 	}

@@ -44,7 +44,7 @@ describe('SettingsPage', () => {
 		expect(screen.getByRole('heading', { level: 2, name: 'gordon · project settings' })).toBeTruthy();
 		expect(field<HTMLSelectElement>('Agent').value).toBe('gpt-sol');
 		expect(field<HTMLSelectElement>('Mode').value).toBe('DO');
-		expect([...field<HTMLSelectElement>('Mode').options].map((o) => o.textContent)).toEqual(['ask', 'do', 'discuss']);
+		expect([...field<HTMLSelectElement>('Mode').options].map((o) => o.textContent)).toEqual(['ask', 'do', 'plan']);
 		expect(efforts()).toEqual(["The agent's own", 'low', 'medium', 'high', 'xhigh']);
 		expect(screen.getByRole<HTMLInputElement>('radio', { name: 'high' }).checked).toBe(true);
 		expect(field('Parallel slots').value).toBe('2');
@@ -80,7 +80,7 @@ describe('SettingsPage', () => {
 		await mount();
 		expect(button('Save').disabled).toBe(true);
 		expect(button('Reset').disabled).toBe(true);
-		await choose('Mode', 'DISCUSS');
+		await choose('Mode', 'PLAN');
 		expect(button('Save').disabled).toBe(false);
 		await fireEvent.click(button('Reset'));
 		expect(field<HTMLSelectElement>('Mode').value).toBe('DO');
@@ -150,13 +150,13 @@ describe('SettingsPage', () => {
 		vi.mocked(api.update).mockRejectedValueOnce(
 			new ApiError('invalid project settings: default_effort "high": agent gpt-sol takes ["low"]')
 		);
-		await choose('Mode', 'DISCUSS');
+		await choose('Mode', 'PLAN');
 		await fireEvent.click(button('Save'));
 		await settle();
 		const alert = screen.getByRole('alert');
 		expect(alert.textContent).toBe('default_effort "high": agent gpt-sol takes ["low"]');
 		expect(screen.getByRole('group', { name: 'Effort' }).getAttribute('aria-describedby')).toBe(alert.id);
-		expect(field<HTMLSelectElement>('Mode').value).toBe('DISCUSS');
+		expect(field<HTMLSelectElement>('Mode').value).toBe('PLAN');
 	});
 
 	it('offers a reload when the settings were edited elsewhere, and reads them again', async () => {
@@ -164,7 +164,7 @@ describe('SettingsPage', () => {
 		vi.mocked(api.update).mockRejectedValueOnce(
 			new ApiError('the settings were edited since you read them: reload, then edit again')
 		);
-		await choose('Mode', 'DISCUSS');
+		await choose('Mode', 'PLAN');
 		await fireEvent.click(button('Save'));
 		await settle();
 		expect(screen.getByRole('alert').textContent).toContain('Could not save the settings: the settings were edited since you read them');
@@ -180,19 +180,19 @@ describe('SettingsPage', () => {
 	it('shows another failure without a reload, keeping the edit', async () => {
 		const { api } = await mount();
 		vi.mocked(api.update).mockRejectedValueOnce(new ApiError('database unavailable'));
-		await choose('Mode', 'DISCUSS');
+		await choose('Mode', 'PLAN');
 		await fireEvent.click(button('Save'));
 		await settle();
 		expect(screen.getByRole('alert').textContent!.trim()).toBe('Could not save the settings: database unavailable');
 		expect(screen.queryByRole('button', { name: 'Reload the settings' })).toBeNull();
-		expect(field<HTMLSelectElement>('Mode').value).toBe('DISCUSS');
+		expect(field<HTMLSelectElement>('Mode').value).toBe('PLAN');
 		expect(button('Save').disabled).toBe(false);
 	});
 
 	it('keeps an agent the configuration lost on show, and asks for another', async () => {
 		const { saves } = await mount(page({ settings: settings({ defaultAgent: 'retired', defaultEffort: null }) }));
 		expect(field<HTMLSelectElement>('Agent').value).toBe('retired');
-		await choose('Mode', 'DISCUSS');
+		await choose('Mode', 'PLAN');
 		await fireEvent.click(button('Save'));
 		await settle();
 		expect(saves).toEqual([]);

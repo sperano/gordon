@@ -48,6 +48,10 @@ func TestEachMutationStoresItsCommand(t *testing.T) {
 			event.Command{Name: event.CommandSetFixSuggestions, FixSuggestions: new(true)}},
 		{"set agent", `setAgent(id: 1, key: "k", agent: "claude-sonnet")`, "setAgent",
 			event.Command{Name: event.CommandSetAgent, Agent: "claude-sonnet"}},
+		{"set resources", `setResources(id: 1, key: "k", cores: "cores-8", memory: "")`, "setResources",
+			event.Command{Name: event.CommandSetResources, Resources: &event.CommandResources{Cores: "cores-8"}}},
+		{"set memory", `setResources(id: 1, key: "k", cores: "", memory: "16Gi")`, "setResources",
+			event.Command{Name: event.CommandSetResources, Resources: &event.CommandResources{Memory: "16Gi"}}},
 		{"move", `moveTask(id: 1, key: "k", project: "dummy")`, "moveTask",
 			event.Command{Name: event.CommandMove, Project: "dummy"}},
 		{"delete", `deleteTask(id: 1, key: "k")`, "deleteTask", event.Command{Name: event.CommandDelete}},
@@ -122,9 +126,9 @@ func TestMutationArgumentsTheCommandRefuses(t *testing.T) {
 
 func TestUnknownMessageModeIsRefusedByTheSchema(t *testing.T) {
 	s := commandStore()
-	a := run(t, s, `mutation { sendMessage(id: 1, key: "k", mode: DISCUSS, text: "x") { task } }`)
-	if len(a.Errors) != 1 || !strings.Contains(a.Errors[0].Message, "DISCUSS") || len(s.Commands) != 0 {
-		t.Fatalf("answer %+v, commands %+v; want the schema's refusal of DISCUSS", a, s.Commands)
+	a := run(t, s, `mutation { sendMessage(id: 1, key: "k", mode: PLAN, text: "x") { task } }`)
+	if len(a.Errors) != 1 || !strings.Contains(a.Errors[0].Message, "PLAN") || len(s.Commands) != 0 {
+		t.Fatalf("answer %+v, commands %+v; want the schema's refusal of PLAN", a, s.Commands)
 	}
 }
 
@@ -206,9 +210,9 @@ func TestCreateTaskRefusals(t *testing.T) {
 func TestMessageModeWithoutACommandIsRefused(t *testing.T) {
 	s := commandStore()
 	r := &graph.Resolver{Store: s}
-	_, err := r.Mutation().SendMessage(context.Background(), 1, "k", graph.MessageMode("DISCUSS"), "x")
+	_, err := r.Mutation().SendMessage(context.Background(), 1, "k", graph.MessageMode("PLAN"), "x")
 	if !errors.Is(err, graph.ErrBadCommand) || len(s.Commands) != 0 {
-		t.Fatalf("SendMessage(DISCUSS) = %v with commands %+v, want ErrBadCommand and none", err, s.Commands)
+		t.Fatalf("SendMessage(PLAN) = %v with commands %+v, want ErrBadCommand and none", err, s.Commands)
 	}
 }
 

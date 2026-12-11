@@ -86,10 +86,10 @@ const (
 	// the subtask's description carries as its mark); Detail is the
 	// subtask's title and HTML description (route.SubtaskSpec, JSON).
 	CreateSubtask Kind = "create-subtask"
-	// CreateTask creates a task in the target Vikunja project, once per
-	// Value (the create-task command's key, which the task's description
-	// carries as its mark), sets it up (labels, agent, relations, the
-	// row's typed fields) and queues its first message; Detail is the
+	// CreateTask creates a task in Gordon alone (no Vikunja task) in the
+	// target project, once per Value (the create-task command's key, its
+	// create key's), with its labels, agent, relations and the row's
+	// typed fields, and queues its first message; Detail is the
 	// task as decided (route.NewTaskSpec, JSON).
 	CreateTask Kind = "create-task"
 	// AskSession posts an ask-lane message to the target Kelos Session
@@ -107,6 +107,11 @@ const (
 	// task's row's agent set to Value. The owner's set-agent command,
 	// once per command (its key ends the action's).
 	SetAgent Kind = "set-agent"
+	// SetResources sets the target task's row's cores and memory
+	// choices to Detail's (event.CommandResources, JSON; "" for none):
+	// the owner's set-resources command, once per command (its key ends
+	// the action's).
+	SetResources Kind = "set-resources"
 	// MoveTask moves the target task to the Vikunja project whose id is
 	// Value, the configured project Detail names: its Vikunja task's
 	// project, then its row's. A move command, once per command (its

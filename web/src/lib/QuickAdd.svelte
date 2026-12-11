@@ -234,8 +234,15 @@
 		onform({ ...draft, title: line.trim() }, ['The line could not be read: its tokens are in the title as text.']);
 	}
 
+	/** Enter saves, Ctrl or Cmd+Enter asks now, Tab opens the form. While
+	 * a word is composed, a bare Enter or Tab is the input method's (an
+	 * IME confirming its candidate) and left to it; Ctrl or Cmd+Enter
+	 * still asks: no input method takes it, and macOS's inline predictive
+	 * text holds the word being typed as a composition, so the keydown of
+	 * a line ended mid-word says it is composing. */
 	function keydown(e: KeyboardEvent) {
-		if (e.isComposing) {
+		const asks = e.key === 'Enter' && (e.ctrlKey || e.metaKey);
+		if (e.isComposing && !asks) {
 			return;
 		}
 		if (e.key === 'Enter') {

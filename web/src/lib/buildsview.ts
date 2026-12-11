@@ -5,6 +5,27 @@ import type { Build, BuildQueue, Builder, BuildsStatus } from './builds';
 import { formatTime } from '../run/lib/format';
 import { age } from './inbox';
 
+/** Starts the builds page's fragment naming one build: /builds#build-<id>. */
+export const BUILD_FRAGMENT_PREFIX = 'build-';
+
+/** The builds page's link to build id: the page scrolls to it and opens its output. */
+export function buildHref(id: string): string {
+	return `/builds#${BUILD_FRAGMENT_PREFIX}${encodeURIComponent(id)}`;
+}
+
+/** The build id a location hash (`#build-<id>`) names; undefined for any other hash. */
+export function buildTarget(hash: string): string | undefined {
+	const prefix = `#${BUILD_FRAGMENT_PREFIX}`;
+	if (!hash.startsWith(prefix) || hash.length === prefix.length) {
+		return undefined;
+	}
+	try {
+		return decodeURIComponent(hash.slice(prefix.length));
+	} catch {
+		return undefined;
+	}
+}
+
 /** The characters of a commit SHA shown; the full one is in its title. */
 export const SHORT_SHA_LENGTH = 7;
 /** The platform prefix the builder list leaves out. */

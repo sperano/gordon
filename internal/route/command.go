@@ -132,7 +132,7 @@ func (r Router) command(ev event.Event, st State, led Ledger) Decision {
 // commandComment routes a one-word `/gordon <command>` comment of the
 // owner: the command with the comment's 👀, or the unanswered notice
 // naming why it was refused.
-func (r Router) commandComment(ev event.Event, st State, led Ledger, name event.CommandName) Decision {
+func (r Router) commandComment(ev event.Event, st State, led Ledger, cmd event.Command) Decision {
 	if led.HandledRequest(ev.RequestKey) {
 		return Decision{Outcome: Duplicate, Reason: ReasonRequestHandled}
 	}
@@ -150,7 +150,7 @@ func (r Router) commandComment(ev event.Event, st State, led Ledger, name event.
 		unanswered(&fd, o, ReasonProjectNotConfigured, task, c.ID, react)
 		return Decision{Families: []FamilyDecision{fd}}
 	}
-	cmd := event.Command{Task: task, Name: name}
+	cmd.Task = task
 	res := r.runCommand(cmd, proj, *st.Task, st, led)
 	res.status = r.commandStatus(cmd, proj, *st.Task, res)
 	if res.fd.Outcome == Act || res.fd.Outcome == Dispatch {
@@ -230,6 +230,8 @@ func (r Router) runCommand(c event.Command, proj profile.Project, t event.Task, 
 		cmdSetFixSuggestions(fd, c, t)
 	case event.CommandSetAgent:
 		r.cmdSetAgent(fd, c, t, led)
+	case event.CommandSetResources:
+		r.cmdSetResources(fd, c, t)
 	case event.CommandMove:
 		r.cmdMove(fd, c, t, st.PullRequest, led)
 	case event.CommandDelete:

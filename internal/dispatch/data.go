@@ -42,7 +42,10 @@ type Input struct {
 //     not the run clones it: run.Identity.TaskBranch; "" for a run on a
 //     pull request, whose Branch is its head for a follow-up or a
 //     conflict run and "" for a review run);
-//   - Vikunja families: task, comment, Title (the task row's title), Body
+//   - Vikunja families: task (the task key: the Vikunja id, or the Gordon
+//     id of a task only Gordon holds), gordon_only (true for such a task:
+//     Vikunja has no task of its id, so nothing may read Vikunja with
+//     task), comment, Title (the task row's title), Body
 //     (the description for implement and discuss, the request comment
 //     for follow-ups), description (the task row's), description_format
 //     ("HTML", Vikunja's, or "Markdown", edited in Gordon: the fresh
@@ -63,7 +66,13 @@ type Input struct {
 //     Payload.PullRequest.Head.Ref, Payload.PullRequest.Base.Ref;
 //   - pr-conflict, the conflict dispatch's fields: id and ID (the
 //     episode), number, title, url, base_ref, base_sha, head_sha;
-//   - runs of a task (a Vikunja task id in the identity) when the
+//   - runs naming a Gordon task (run.Identity.GordonTaskID: a task's
+//     run, or a pull request's run whose head is a task's): gordon_task,
+//     that Gordon id, which links the task's page
+//     (https://<gordon>/tasks/<gordon_task>) and is the task_id of
+//     Gordon's MCP tools. Unset otherwise, so a template naming it
+//     fails to build rather than render a link to no task;
+//   - runs of a task (the task key in the identity) when the
 //     Builder mints MCP tokens: mcp_token, the task's token for Gordon's
 //     agent MCP server (internal/mcp). Unset otherwise, so a template
 //     naming it fails to build rather than render an empty token;
@@ -88,6 +97,9 @@ func (b Builder) data(in Input, proj profile.Project) (Data, error) {
 		"short_variant": run.ShortVariant(id.Variant),
 		"reviewer":      id.Reviewer, "profile": prof.Profile, "mode": string(prof.Mode), "model": prof.Model,
 		"effort": prof.Effort, "branch": in.Run.Branch, "Branch": in.Run.Branch, "task_branch": id.TaskBranch(),
+	}
+	if id.GordonTaskID > 0 {
+		d["gordon_task"] = strconv.FormatInt(id.GordonTaskID, 10)
 	}
 	if b.MCPTokens != nil && id.TaskID > 0 && id.Family != run.PostMergeSteps {
 		d["mcp_token"] = b.MCPTokens.Mint(id.TaskID)
@@ -183,7 +195,7 @@ func vikunjaData(d Data, in Input, owner string) {
 	if b := in.Brief; b != nil {
 		title, description, format = b.Title, b.Description.Text, b.Description.Format
 	}
-	d["task"] = strconv.FormatInt(id.TaskID, 10)
+	d["task"], d["gordon_only"] = strconv.FormatInt(id.TaskID, 10), task.GordonOnly
 	d["Title"], d["description"], d["Body"] = title, description, description
 	d["description_format"] = formatNames[format]
 	d["comment"], d["author"], d["message"] = "", "", ""

@@ -68,7 +68,7 @@ func projections(t *testing.T, dbURL string, id int64) []string {
 // statusOf is task 5's row status, "" when it has no row.
 func statusOf(t *testing.T, s *store.Store) store.TaskStatus {
 	t.Helper()
-	_, row, err := s.TaskByVikunjaID(ctx, 5)
+	_, row, err := s.TaskByKey(ctx, 5)
 	if errors.Is(err, pgx.ErrNoRows) {
 		return ""
 	}
@@ -199,8 +199,8 @@ func TestStatusChangeSeedsANewRow(t *testing.T) {
 	if _, err := s.Complete(ctx, claimOne(t, s, "w").Lease, seeded); err != nil {
 		t.Fatal(err)
 	}
-	_, row, err := s.TaskByVikunjaID(ctx, 5)
-	want := store.TaskRow{VikunjaID: 5, Project: "gordon", Title: "New", Status: store.StatusRunning,
+	_, row, err := s.TaskByKey(ctx, 5)
+	want := store.TaskRow{VikunjaID: 5, Key: 5, Project: "gordon", Title: "New", Status: store.StatusRunning,
 		Mode: store.ModeDiscuss, Agent: "claude-opus", Effort: "high"}
 	if err != nil || row != want {
 		t.Fatalf("row %+v, %v; want %+v", row, err, want)
@@ -222,8 +222,8 @@ func TestStatusChangeSeedsUnsettledProjectRow(t *testing.T) {
 	if _, err := s.Complete(ctx, claimOne(t, s, "w").Lease, seeded); err != nil {
 		t.Fatal(err)
 	}
-	_, row, err := s.TaskByVikunjaID(ctx, 5)
-	want := store.TaskRow{VikunjaID: 5, Project: "unsettled", Title: "New", Status: store.StatusRunning,
+	_, row, err := s.TaskByKey(ctx, 5)
+	want := store.TaskRow{VikunjaID: 5, Key: 5, Project: "unsettled", Title: "New", Status: store.StatusRunning,
 		Mode: store.ModeDiscuss, FixSuggestions: true}
 	if err != nil || row != want {
 		t.Fatalf("row %+v, %v; want %+v", row, err, want)
@@ -255,7 +255,7 @@ func TestSeededChangeOnAnExistingRow(t *testing.T) {
 		}
 		want := stored
 		want.Status = c.want
-		if _, row, err := s.TaskByVikunjaID(ctx, 5); err != nil || row != want {
+		if _, row, err := s.TaskByKey(ctx, 5); err != nil || row != want {
 			t.Fatalf("from %v: row %+v, %v; want %+v", c.from, row, err, want)
 		}
 	}

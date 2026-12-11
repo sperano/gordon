@@ -138,7 +138,8 @@ var flagValues = map[bool]string{true: "on", false: "off"}
 // CommandDetail is a command entry's detail: the command and its
 // arguments, "start claude-opus", "set-relation blocked_by 12",
 // "set-relation remove related 12", "set-flag local on",
-// "set-fix-suggestions off", "move dummy", a chain step's
+// "set-fix-suggestions off", "move dummy", "set-resources cores 4-cores
+// memory default", a chain step's
 // "start claude-opus chain 12", "retract comment 9001", "retract message
 // 12", "ask", "do". A comment's, an ask's or a do's text and a subtask's
 // title stay out: the reply is its own entry, the subtask its subtask
@@ -172,5 +173,16 @@ func CommandDetail(c event.Command) string {
 	if c.Message != 0 {
 		parts = append(parts, "message", strconv.FormatInt(c.Message, 10))
 	}
+	if r := c.Resources; r != nil {
+		parts = append(parts, "cores", choiceDetail(r.Cores), "memory", choiceDetail(r.Memory))
+	}
 	return strings.Join(parts, " ")
+}
+
+// choiceDetail names a set-resources' choice in its detail.
+func choiceDetail(name string) string {
+	if name == "" {
+		return route.ChoiceDefault
+	}
+	return name
 }

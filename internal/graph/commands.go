@@ -28,11 +28,6 @@ var ErrNoTask = errors.New("no such task")
 // ErrNoOtherTask refuses a setRelation to a task that does not exist.
 var ErrNoOtherTask = errors.New("no such other task")
 
-// ErrNoVikunjaTask refuses a command on, or a relation to, a task
-// without a Vikunja task: the router still reads every task it decides
-// from Vikunja.
-var ErrNoVikunjaTask = errors.New("the task has no Vikunja task: commands on it are not supported yet")
-
 // ErrUnknownProject refuses a createTask in a project the routing
 // configuration does not name.
 var ErrUnknownProject = errors.New("no such project")
@@ -85,19 +80,17 @@ func badCommand(err error) error {
 	return fmt.Errorf("%w: %s", ErrBadCommand, strings.TrimPrefix(err.Error(), event.ErrMalformed.Error()+": "))
 }
 
-// vikunjaID is the Vikunja id of the task id; missing when there is no
-// such task, ErrNoVikunjaTask when it has no Vikunja task.
-func (r *Resolver) vikunjaID(ctx context.Context, id ID, missing error) (int64, error) {
+// taskKey is the task key (store.TaskRow.Key) of the task id, which
+// commands name it by; missing when there is no such task.
+func (r *Resolver) taskKey(ctx context.Context, id ID, missing error) (int64, error) {
 	v, err := r.Store.TaskView(ctx, int64(id))
 	switch {
 	case errors.Is(err, store.ErrNoTask):
 		return 0, missing
 	case err != nil:
 		return 0, err
-	case v.Row.VikunjaID == store.NoVikunjaID:
-		return 0, ErrNoVikunjaTask
 	}
-	return v.Row.VikunjaID, nil
+	return v.Row.Key, nil
 }
 
 // command stores the web app's command c on task id under the client's
@@ -107,7 +100,7 @@ func (r *Resolver) command(ctx context.Context, id ID, key string, c event.Comma
 	if err := checkKey(key); err != nil {
 		return nil, err
 	}
-	task, err := r.vikunjaID(ctx, id, ErrNoTask)
+	task, err := r.taskKey(ctx, id, ErrNoTask)
 	if err != nil {
 		return nil, err
 	}
@@ -143,7 +136,7 @@ func (r *Resolver) setRelation(ctx context.Context, id ID, key string, kind Rela
 	if err := checkKey(key); err != nil {
 		return nil, err
 	}
-	o, err := r.vikunjaID(ctx, other, ErrNoOtherTask)
+	o, err := r.taskKey(ctx, other, ErrNoOtherTask)
 	if err != nil {
 		return nil, err
 	}

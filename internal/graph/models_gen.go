@@ -43,7 +43,7 @@ type AccountUsage struct {
 	Account *string `json:"account,omitempty"`
 }
 
-// The subtasks an agent created on its task: a DISCUSS subtask is approved
+// The subtasks an agent created on its task: a PLAN subtask is approved
 // as it is created, a DO subtask is PROPOSED until the owner's
 // approveSubtasks or rejectSubtasks.
 type AgentSubtasks struct {
@@ -257,7 +257,7 @@ type CommandOutcome struct {
 // A stored command: its outcome lands in the task's status and transcript.
 type CommandReceipt struct {
 	Task ID `json:"task"`
-	// The /v2/ API's name of the command: start, cancel, close, re-review, merge-when-green, set-relation, run-steps, retract, ask, fan-out, do, note, approve-subtasks, reject-subtasks, set-fix-suggestions, set-agent or move.
+	// The /v2/ API's name of the command: start, cancel, close, re-review, merge-when-green, set-relation, run-steps, retract, ask, fan-out, do, note, approve-subtasks, reject-subtasks, set-fix-suggestions, set-agent, set-resources or move.
 	Command string `json:"command"`
 	// The key was already sent for the task: the first command sent with it is the one decided.
 	Duplicate bool `json:"duplicate"`
@@ -395,7 +395,7 @@ type NewTaskAgent struct {
 type NewTaskFields struct {
 	// The agent variant the task is assigned to.
 	Agent *string `json:"agent,omitempty"`
-	// ASK, DO or DISCUSS: the other modes run only on a task their owner created in Vikunja.
+	// ASK, DO or PLAN: the other modes run only on a task their owner created in Vikunja.
 	Mode        *TaskMode `json:"mode,omitempty"`
 	Effort      *string   `json:"effort,omitempty"`
 	Local       *bool     `json:"local,omitempty"`
@@ -406,7 +406,7 @@ type NewTaskFields struct {
 	Relations []NewTaskRelation `json:"relations,omitempty"`
 	// Ask now: once the task is created, send it its first message. In ASK
 	// mode the description (the title without one) goes to the project's ask
-	// lane; in DO or DISCUSS mode the task is started, and its run reads the
+	// lane; in DO or PLAN mode the task is started, and its run reads the
 	// description. False saves the task for later, in the backlog.
 	Send *bool `json:"send,omitempty"`
 	// Branch into subtask: the transcript entry (a message) the task is
@@ -429,7 +429,7 @@ type NewTaskProject struct {
 	DefaultMode  TaskMode `json:"defaultMode"`
 	// The effort a task of the default agent takes when it names none; null for the agent's own.
 	DefaultEffort *string `json:"defaultEffort,omitempty"`
-	// The modes a new task may take: DO and DISCUSS, and ASK when the project has an ask lane.
+	// The modes a new task may take: DO and PLAN, and ASK when the project has an ask lane.
 	Modes []TaskMode `json:"modes"`
 	// Whether a new task takes auto merge unless it turns it off: true when the trusted auto-merge label and its creator are configured.
 	DefaultAutoMerge bool `json:"defaultAutoMerge"`
@@ -469,14 +469,14 @@ type ProjectEntry struct {
 	Name     string `json:"name"`
 	Favorite bool   `json:"favorite"`
 	Archived bool   `json:"archived"`
-	// The project's named theme color, or an empty string when none is assigned.
+	// The project's #rrggbb or named theme color, or an empty string when none is assigned.
 	Color string `json:"color"`
 }
 
 // A project's settings (the project_settings row).
 type ProjectSettings struct {
 	Project string `json:"project"`
-	// The named theme color, or an empty string when none is assigned.
+	// A #rrggbb or named theme color, or an empty string when none is assigned.
 	Color        string   `json:"color"`
 	DefaultAgent string   `json:"defaultAgent"`
 	DefaultMode  TaskMode `json:"defaultMode"`
@@ -496,11 +496,11 @@ type ProjectSettings struct {
 // A project's settings as an edit replaces them. Color is optional for clients
 // that predate project colors; when omitted, the stored color is preserved.
 type ProjectSettingsInput struct {
-	// A named theme color, or an empty string for none.
+	// A lowercase #rrggbb, a named theme color, or an empty string for none.
 	Color *string `json:"color,omitempty"`
 	// A configured agent.
 	DefaultAgent string `json:"defaultAgent"`
-	// ASK, DO or DISCUSS.
+	// ASK, DO or PLAN.
 	DefaultMode TaskMode `json:"defaultMode"`
 	// An effort the default agent takes; null for the agent's own.
 	DefaultEffort *string `json:"defaultEffort,omitempty"`
@@ -524,11 +524,13 @@ type ProjectSettingsPage struct {
 	Settings *ProjectSettings `json:"settings,omitempty"`
 	// Every agent, by name, with the efforts it takes.
 	Agents []NewTaskAgent `json:"agents"`
-	// The modes a default may be: ASK, DO and DISCUSS. A default of ASK in a project without an ask lane gives new tasks DO.
+	// The modes a default may be: ASK, DO and PLAN. A default of ASK in a project without an ask lane gives new tasks DO.
 	Modes []TaskMode `json:"modes"`
 	// The configured reviewers, by name.
 	Reviewers           []string `json:"reviewers"`
 	MaxConcurrencySlots int      `json:"maxConcurrencySlots"`
+	// The #rrggbb colors offered before the free color picker, in order.
+	ColorPresets []string `json:"colorPresets"`
 	// The project's ask lane; null when the configuration gives it none.
 	AskLane *AskLane `json:"askLane,omitempty"`
 }
@@ -537,6 +539,8 @@ type PullRequest struct {
 	Repository string `json:"repository"`
 	Number     int    `json:"number"`
 	URL        string `json:"url"`
+	// The merge commit of a merged pull request, as Gordon recorded it at the merge; null before, and for one merged before Gordon recorded them.
+	MergeSha *string `json:"mergeSha,omitempty"`
 }
 
 type Query struct {
@@ -580,7 +584,7 @@ type QuickAddChip struct {
 	End int `json:"end"`
 	// The token as written, sigil included.
 	Text string `json:"text"`
-	// What it sets, in its canonical spelling: a project or agent name, a mode (ask, do, discuss), a flag (local, manual-steps, auto-merge, no-auto-merge), an effort, or <kind>:<id> for a relation (parent, blocked, related); null when error is set.
+	// What it sets, in its canonical spelling: a project or agent name, a mode (ask, do, plan), a flag (local, manual-steps, auto-merge, no-auto-merge), an effort, or <kind>:<id> for a relation (parent, blocked, related); null when error is set.
 	Value *string `json:"value,omitempty"`
 	// What to show beside the value: a related task's title; null otherwise.
 	Detail *string `json:"detail,omitempty"`
@@ -702,7 +706,7 @@ type SubtaskProposal struct {
 	// Its proposal id, what approveSubtasks and rejectSubtasks take.
 	ID    ID     `json:"id"`
 	Title string `json:"title"`
-	// DO or DISCUSS.
+	// DO or PLAN.
 	Mode  TaskMode      `json:"mode"`
 	State ProposalState `json:"state"`
 	// The created task; null until the worker created it (or for a proposal rejected before, or one that failed).
@@ -771,6 +775,8 @@ type TaskSummary struct {
 	ManualSteps bool    `json:"manualSteps"`
 	// Whether review bots' suggestions, not only their blocking findings, start follow-ups on the task's pull requests.
 	FixSuggestions bool `json:"fixSuggestions"`
+	// Whether the task carries the trusted auto-merge label (mergeWhenGreen), as the task sync last read it: its pull request is merged once its checks and reviews pass.
+	AutoMerge bool `json:"autoMerge"`
 	// A task the Vikunja import archived (closed in Vikunja, or of a project Gordon does not route): read-only, every command on it refused.
 	Archived bool `json:"archived"`
 	// A task the owner deleted (deleteTask): left out of the board, the list and the inbox; its page and transcript stay.
@@ -1535,9 +1541,10 @@ func (e ScheduleState) MarshalJSON() ([]byte, error) {
 type TaskMode string
 
 const (
-	TaskModeAsk          TaskMode = "ASK"
-	TaskModeDo           TaskMode = "DO"
-	TaskModeDiscuss      TaskMode = "DISCUSS"
+	TaskModeAsk TaskMode = "ASK"
+	TaskModeDo  TaskMode = "DO"
+	// Was DISCUSS: a read-only run that plans the task before anything is built.
+	TaskModePlan         TaskMode = "PLAN"
 	TaskModeOps          TaskMode = "OPS"
 	TaskModeAWSApply     TaskMode = "AWS_APPLY"
 	TaskModeAnsibleApply TaskMode = "ANSIBLE_APPLY"
@@ -1546,7 +1553,7 @@ const (
 var AllTaskMode = []TaskMode{
 	TaskModeAsk,
 	TaskModeDo,
-	TaskModeDiscuss,
+	TaskModePlan,
 	TaskModeOps,
 	TaskModeAWSApply,
 	TaskModeAnsibleApply,
@@ -1554,7 +1561,7 @@ var AllTaskMode = []TaskMode{
 
 func (e TaskMode) IsValid() bool {
 	switch e {
-	case TaskModeAsk, TaskModeDo, TaskModeDiscuss, TaskModeOps, TaskModeAWSApply, TaskModeAnsibleApply:
+	case TaskModeAsk, TaskModeDo, TaskModePlan, TaskModeOps, TaskModeAWSApply, TaskModeAnsibleApply:
 		return true
 	}
 	return false
