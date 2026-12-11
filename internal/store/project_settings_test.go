@@ -101,6 +101,14 @@ func TestUpdateProjectSettings(t *testing.T) {
 	if read, err := s.ProjectSettings(ctx, "gordon"); err != nil || !reflect.DeepEqual(read, got) {
 		t.Fatalf("read back %+v, %v; want %+v", read, err, got)
 	}
+	edit.Color = ""
+	cleared, err := s.UpdateProjectSettings(ctx, edit)
+	if err != nil || cleared.Color != "" {
+		t.Fatalf("clear project color = %+v, %v; want empty color", cleared, err)
+	}
+	if read, err := s.ProjectSettings(ctx, "gordon"); err != nil || !reflect.DeepEqual(read, cleared) {
+		t.Fatalf("read cleared settings = %+v, %v; want %+v", read, err, cleared)
+	}
 	if _, err := s.ProjectSettings(ctx, "nope"); !errors.Is(err, store.ErrNoProjectSettings) {
 		t.Fatalf("unknown project = %v, want no settings", err)
 	}
