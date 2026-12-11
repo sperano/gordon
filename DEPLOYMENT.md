@@ -1684,6 +1684,16 @@ server do not change.
   `taskByVikunjaId(vikunjaId)`, the Gordon task of a former Vikunja id
   (`null` when none): the web app's `/vikunja/tasks/<id>` resolves an
   old Vikunja link with it.
+- **Search**: `searchTasks(query, limit)`, the web app's `/search`:
+  every task but the deleted ones (closed and archived included) whose
+  title or description holds every whitespace-separated word of `query`,
+  case-insensitively (an HTML description's tags are not text); a query
+  that is one Gordon id (`12`, `#12`) also finds that task, listed first.
+  Then the tasks whose title holds every word, then the others, each most
+  recently changed first. `query` is at most 200 bytes (a blank one finds
+  nothing, without a read) and `limit` 1 to 200 (50 by default). A
+  sequential scan of `tasks` with no index: fine at a personal tracker's
+  few thousand rows.
 - **`GET /api/attachments/{id}`** (and `HEAD`): a stored attachment's
   content (imported or uploaded), streamed from its chunks with its `Content-Length`. A PNG,
   JPEG, GIF or WebP is served inline under its type (a body's embedded

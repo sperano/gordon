@@ -202,6 +202,11 @@ func (r *queryResolver) TaskByVikunjaID(ctx context.Context, vikunjaID int) (*Ta
 	return r.taskByVikunjaID(ctx, int64(vikunjaID))
 }
 
+// SearchTasks is the resolver for the searchTasks field.
+func (r *queryResolver) SearchTasks(ctx context.Context, query string, limit *int) ([]TaskSummary, error) {
+	return r.searchTasks(ctx, query, limit)
+}
+
 // Attachments is the resolver for the attachments field.
 func (r *taskResolver) Attachments(ctx context.Context, obj *Task) ([]Attachment, error) {
 	return r.attachments(ctx, int64(obj.ID))
