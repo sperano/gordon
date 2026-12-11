@@ -1,4 +1,4 @@
-import { act, render, screen, within } from '@testing-library/svelte';
+import { act, fireEvent, render, screen, within } from '@testing-library/svelte';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import InboxPage from './InboxPage.svelte';
 import { inboxTitle, type Inbox as InboxData } from './inbox';
@@ -139,6 +139,55 @@ describe('InboxPage', () => {
 		await settle();
 		expect(screen.queryByRole('region', { name: 'Limited accounts' })).toBeNull();
 		expect(document.title).toBe('(4) gordon');
+	});
+
+	it('moves the focus across the sections with the arrow keys and j/k', async () => {
+		render(InboxPage, { load: loader(FULL), now: () => NOW, refreshMs: REFRESH });
+		await settle();
+		const focused = () => document.activeElement?.textContent;
+
+		await fireEvent.keyDown(window, { key: 'ArrowDown' });
+		expect(focused()).toBe('Answer me');
+		await fireEvent.keyDown(document.activeElement!, { key: 'j' });
+		expect(focused()).toBe('Second');
+		await fireEvent.keyDown(document.activeElement!, { key: 'ArrowDown' });
+		expect(focused()).toBe('Ready now');
+		await fireEvent.keyDown(document.activeElement!, { key: 'End' });
+		expect(focused()).toBe('Merge me');
+		await fireEvent.keyDown(document.activeElement!, { key: 'k' });
+		expect(focused()).toBe('Ready now');
+		expect(screen.getByText(/move between tasks/).textContent).toBe('↑ ↓ or j k move between tasks, Enter opens one.');
+	});
+
+	it('enters the inbox at its last task with ArrowUp', async () => {
+		render(InboxPage, { load: loader(FULL), now: () => NOW, refreshMs: REFRESH });
+		await settle();
+		await fireEvent.keyDown(window, { key: 'ArrowUp' });
+		expect(document.activeElement?.textContent).toBe('Merge me');
+	});
+
+	it('goes on from the removed task\'s neighbour when a refresh removes the focused one', async () => {
+		const closed = { ...FULL, waitingOnYou: [FULL.waitingOnYou[0]] };
+		render(InboxPage, { load: loader(FULL, closed), now: () => NOW, refreshMs: REFRESH });
+		await settle();
+		screen.getByRole('link', { name: 'Second' }).focus();
+		await act(() => vi.advanceTimersByTimeAsync(REFRESH));
+		expect(screen.queryByRole('link', { name: 'Second' })).toBeNull();
+		await fireEvent.keyDown(window, { key: 'ArrowDown' });
+		expect(document.activeElement?.textContent).toBe('Ready now');
+	});
+
+	it('enters at the first task when the focus left a task before a refresh removed it', async () => {
+		const closed = { ...FULL, waitingOnYou: [FULL.waitingOnYou[0]] };
+		render(InboxPage, { load: loader(FULL, closed), now: () => NOW, refreshMs: REFRESH });
+		await settle();
+		const link = screen.getByRole('link', { name: 'Second' });
+		link.focus();
+		link.blur();
+		await act(() => vi.advanceTimersByTimeAsync(REFRESH));
+		expect(screen.queryByRole('link', { name: 'Second' })).toBeNull();
+		await fireEvent.keyDown(window, { key: 'ArrowDown' });
+		expect(document.activeElement?.textContent).toBe('Answer me');
 	});
 
 	it('says when nothing needs the owner', async () => {
