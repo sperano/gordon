@@ -186,6 +186,12 @@
 	);
 	/** The keys of the auto merges sent from the page: the transcript says, before the task sync, whether one turned it on. */
 	let autoMergeKeys = $state<string[]>([]);
+	// Once the sync reads auto merge into the task, it decides alone: a later pass that clears it turns the button off.
+	$effect(() => {
+		if (page?.task.autoMerge && autoMergeKeys.length > 0) {
+			autoMergeKeys = [];
+		}
+	});
 	const applicable = $derived(
 		page
 			? rowCommands(
