@@ -1207,12 +1207,14 @@ else: a sequential chain and every other run go by the variant limits.
 
 `GET /v2/projects/{name}/settings` reads a project's row, `PUT` replaces it
 with a JSON object of `default_agent`, `default_mode`, `default_effort`,
-`reviewers`, `concurrency_slots` and `fix_suggestions` (all required,
-nothing else, at most
-64 KiB), checked against the routing configuration: a configured variant,
-an effort its runner takes, configured reviewers each once, 0 to 100
-slots. Both need the owner's identity ("The /v2/ listener") and answer
-the stored row: `{"project","default_agent","default_mode",
+`reviewers`, `concurrency_slots` and `fix_suggestions` (all required), plus
+optional `color` (omitting it preserves the stored colour; an empty string
+clears it). It takes nothing else and is at most 64 KiB. The edit is checked
+against the routing configuration: a configured variant, an effort its runner
+takes, configured reviewers each once, 0 to 100 slots, and a colour of
+`violet`, `teal`, `orange`, `pink`, `blue`, `green` or empty. Both routes need
+the owner's identity ("The /v2/ listener") and answer the stored row:
+`{"project","color","default_agent","default_mode",
 "default_effort","reviewers","concurrency_slots","fix_suggestions",
 "updated_at","updated_by"}`,
 where `updated_by` is the Authentik username of the last edit, empty for a
