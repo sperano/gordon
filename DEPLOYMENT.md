@@ -677,8 +677,9 @@ at start (`ignoring removed routing fields`).
   the slots, as before.
 - **Failures** (`vikunja-failure`): a Gordon run whose Task Failed gets the
   failed notice (the Task's status message; the worker reads no pod log)
-  and `agent-error`. Any run's end leaves its task `waiting_on_you`
-  (below), which its status label shows.
+  and `agent-error`. Any run's end leaves its task `waiting_on_you`, or
+  `review` while its agent pull request is open (below), which its status
+  label shows.
 - Every notice is posted once, on the task's thread in Gordon (a
   `notice` transcript entry, source `gordon`, by `vikunja_service_user`,
   detail the notice's kind, key the action's: "Task transcript"), never
