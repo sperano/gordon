@@ -61,7 +61,7 @@ describe('loadThread', () => {
 	it("asks for each entry's key and the responders the task takes", async () => {
 		for (const q of [TASK_QUERY, SIDE_QUERY]) {
 			expect(q).toContain('messageModes');
-			expect(q).toContain('snoozedUntil snoozedUntilUnblocked openBlockers');
+			expect(q).toContain('snoozedUntil snoozedUntilUnblocked openBlockers priority');
 			expect(q).toContain('ownProposal { id state parent { id title } }');
 			expect(q).toContain('proposals { id title mode state task blockedBy outcome failure }');
 			expect(q).toContain('builds { id image environment state result }');
@@ -72,7 +72,8 @@ describe('loadThread', () => {
 		for (const q of [TASK_QUERY, TRANSCRIPT_QUERY]) {
 			expect(q).toContain('entries { id at source kind author reviewer detail ref body key }');
 		}
-		const { task, ...rest } = thread({ messageModes: ['DO'] });
+		const base = thread({ messageModes: ['DO'] });
+		const { task, ...rest } = { ...base, task: { ...base.task, priority: 'HIGH' as const } };
 		const { entries, truncated, ...side } = rest;
 		void entries;
 		void truncated;
@@ -81,6 +82,7 @@ describe('loadThread', () => {
 		expect(got?.messageModes).toEqual(['DO']);
 		expect(got?.entries[0].key).toBe('command/task/1001/web-k');
 		expect(got?.task).toEqual(task);
+		expect(got?.task.priority).toBe('HIGH');
 	});
 
 	it('reads every further page after the last', async () => {
