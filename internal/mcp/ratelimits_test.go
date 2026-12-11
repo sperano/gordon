@@ -91,16 +91,25 @@ func TestGitHubRateLimitsWithoutAReading(t *testing.T) {
 }
 
 // TestUsedPerMinuteRoundsToATenth: a rate that does not end at the
-// tenth is rounded half away from zero, not truncated or left as is.
+// tenth is rounded, not truncated or left as is, and a rate exactly half
+// way between two tenths is rounded half away from zero, not to even.
 func TestUsedPerMinuteRoundsToATenth(t *testing.T) {
 	for _, c := range []struct {
-		used int
-		want float64
-	}{{10, 3.3}, {1, 0.3}, {2, 0.7}} {
+		used    int
+		minutes time.Duration
+		want    float64
+	}{
+		{10, 3, 3.3}, {1, 3, 0.3}, {2, 3, 0.7},
+		// 0.05 and 0.25 per minute: half to even would give 0 and 0.2.
+		{1, 20, 0.1}, {5, 20, 0.3},
+	} {
 		h := []RateLimitReading{{Used: 0, ResetsAt: rateAt, ReadAt: rateAt},
-			{Used: c.used, ResetsAt: rateAt, ReadAt: rateAt.Add(3 * time.Minute)}}
-		if got := usedPerMinute(h); got == nil || *got != c.want {
-			t.Errorf("%d over 3 minutes: used_per_minute %v, want %v", c.used, got, c.want)
+			{Used: c.used, ResetsAt: rateAt, ReadAt: rateAt.Add(c.minutes * time.Minute)}}
+		got := usedPerMinute(h)
+		if got == nil {
+			t.Errorf("%d over %d minutes: used_per_minute nil, want %v", c.used, c.minutes, c.want)
+		} else if *got != c.want {
+			t.Errorf("%d over %d minutes: used_per_minute %v, want %v", c.used, c.minutes, *got, c.want)
 		}
 	}
 }
