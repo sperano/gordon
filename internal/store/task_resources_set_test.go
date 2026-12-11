@@ -97,3 +97,24 @@ func TestSetResourcesSuperseded(t *testing.T) {
 		})
 	}
 }
+
+// TestResourcesOfAGordonOnlyTask: SetResources, TaskResources and
+// LinkedTask find a Gordon-only task by its task key, its Gordon id,
+// which no Vikunja id holds.
+func TestResourcesOfAGordonOnlyTask(t *testing.T) {
+	s, dbURL := storetest.Open(t)
+	id := newGordon(t, s, "task:12/resources")
+	target := string(action.VikunjaTask(id))
+	key := seedAction(t, dbURL, action.SetResources, target, "c1", store.ActionRunning, "")
+	want := route.Resources{Cores: "cores-8", Memory: "16Gi"}
+	if superseded, err := s.SetResources(ctx, target, key, id, want); err != nil || superseded {
+		t.Fatalf("SetResources = %v, %v; want written", superseded, err)
+	}
+	if got, err := s.TaskResources(ctx, id); err != nil || got != want {
+		t.Fatalf("TaskResources = %+v, %v; want %+v", got, err, want)
+	}
+	lt, err := s.LinkedTask(ctx, id, "gordon")
+	if err != nil || lt.GordonID != id || lt.Project != "gordon" || lt.Resources != want {
+		t.Fatalf("LinkedTask = %+v, %v; want Gordon id %d of gordon with %+v", lt, err, id, want)
+	}
+}

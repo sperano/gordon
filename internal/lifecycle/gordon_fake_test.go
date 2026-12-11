@@ -56,8 +56,9 @@ type fakeGordon struct {
 	legacy  map[int64]legacyTask
 	// writes are the writes made, in order.
 	writes []string
-	// fail fails every call; failCreate the creates only.
-	fail, failCreate error
+	// fail fails every call; failCreate the creates only, failSync the
+	// auto-merge syncs only.
+	fail, failCreate, failSync error
 }
 
 func newGordon() *fakeGordon {
@@ -218,6 +219,8 @@ func (g *fakeGordon) SyncGordonAutoMerge(_ context.Context, key int64, title, cr
 	switch {
 	case g.fail != nil:
 		return g.fail
+	case g.failSync != nil:
+		return g.failSync
 	case !ok:
 		return store.ErrNotGordonOnly
 	}

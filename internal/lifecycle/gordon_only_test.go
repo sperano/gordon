@@ -162,6 +162,26 @@ func TestAutoMergeFlagOfAGordonOnlyTask(t *testing.T) {
 	}
 }
 
+// TestFailedAutoMergeSyncOfAGordonOnlyTask: a failed sync of the
+// auto-merge flag fails the label write, the label itself written.
+func TestFailedAutoMergeSyncOfAGordonOnlyTask(t *testing.T) {
+	_, ex, g, _, id := onlyWorld(t)
+	down := errors.New("db down")
+	g.failSync = down
+	if err := ex.putLabel(ctx, id, "auto-merge", "eric", true); !errors.Is(err, down) {
+		t.Fatalf("putLabel = %v, want %v", err, down)
+	}
+	if want := []store.TaskLabel{{Title: "auto-merge", CreatedBy: "eric"}}; !reflect.DeepEqual(g.get(id).labels, want) {
+		t.Fatalf("labels %+v, want %+v", g.get(id).labels, want)
+	}
+	if g.get(id).row.AutoMerge {
+		t.Fatal("auto-merge on after a failed sync")
+	}
+	if err := ex.putLabel(ctx, id, "chain", "", true); err != nil {
+		t.Fatalf("another label's write syncs nothing: %v", err)
+	}
+}
+
 // TestTrustedLabelOverAnUntrustedOne: a trusted add-label on a
 // Gordon-only task carrying an untrusted label of its title makes it the
 // trusted creator's, and is recovered as applied.
