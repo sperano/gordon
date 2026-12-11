@@ -2513,7 +2513,10 @@ count toward 120 an hour across all tasks (`store.MaxWorkstationCommands`,
 under its own advisory lock taken after the task's): the one token
 reaches every task, so a local agent steered by injected text cannot
 flood the board one task at a time; past either limit a write is
-`refused`. A write to a task without a
+`refused`. `set_post_merge_steps` is not a queued command and counts
+toward neither limit, as for a task token: it replaces the named task's
+declared steps rather than adding to them, and a step runs only after
+the owner's go. A write to a task without a
 Vikunja task is refused. A comment's command carries `agent`
 `workstation`, so its reply is recorded as `workstation`'s whatever the
 task's assignee: one token cannot tell Claude from Codex. `get_task`

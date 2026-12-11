@@ -134,7 +134,8 @@ func (s *Server) withCommands(r runner) runner {
 	}
 }
 
-// send stores command c of tool on the token's own task t, keyed by
+// send stores command c of tool on task t (the token's own, or for a
+// workstation call the task it named), keyed by
 // event.AgentKeyPrefix (event.WorkstationKeyPrefix for a workstation
 // call), the tool and the call's request id (a fresh one
 // when it has none).
