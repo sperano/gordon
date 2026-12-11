@@ -74,3 +74,20 @@ func TestRefPage(t *testing.T) {
 		})
 	}
 }
+
+// TestNoticeBase: with a web base (a trailing slash dropped) a notice
+// links its tasks under Gordon's Vikunja pages; without one, under the
+// fallback.
+func TestNoticeBase(t *testing.T) {
+	cases := map[string]struct{ web, want string }{
+		"base":    {"https://gordon.example/", "https://gordon.example/vikunja"},
+		"no base": {"", "https://vikunja.example"},
+	}
+	for name, c := range cases {
+		t.Run(name, func(t *testing.T) {
+			if got := (Links{Web: c.web}).NoticeBase("https://vikunja.example"); got != c.want {
+				t.Fatalf("NoticeBase = %q, want %q", got, c.want)
+			}
+		})
+	}
+}
