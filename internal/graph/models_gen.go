@@ -279,6 +279,10 @@ type Inbox struct {
 	ReadyToMerge []TaskSummary `json:"readyToMerge"`
 	// In review, the pull request's head not ready to merge yet.
 	Review []TaskSummary `json:"review"`
+	// The agent pull requests of the readyToMerge tasks, what the inbox links
+	// on their rows: an entry per task with any, in readyToMerge's order, each
+	// task's highest number first.
+	ReadyToMergePullRequests []TaskPullRequests `json:"readyToMergePullRequests"`
 }
 
 type LimitWindow struct {
@@ -693,6 +697,13 @@ type TaskGraph struct {
 type TaskMessage struct {
 	Task  ID               `json:"task"`
 	Entry *TranscriptEntry `json:"entry"`
+}
+
+// A task's agent pull requests.
+type TaskPullRequests struct {
+	// The task's id.
+	Task         ID            `json:"task"`
+	PullRequests []PullRequest `json:"pullRequests"`
 }
 
 // A task's typed fields, without anything read from another table.

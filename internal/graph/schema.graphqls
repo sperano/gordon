@@ -744,6 +744,19 @@ type Inbox {
   readyToMerge: [TaskSummary!]!
   "In review, the pull request's head not ready to merge yet."
   review: [TaskSummary!]!
+  """
+  The agent pull requests of the readyToMerge tasks, what the inbox links
+  on their rows: an entry per task with any, in readyToMerge's order, each
+  task's highest number first.
+  """
+  readyToMergePullRequests: [TaskPullRequests!]!
+}
+
+"A task's agent pull requests."
+type TaskPullRequests {
+  "The task's id."
+  task: ID!
+  pullRequests: [PullRequest!]!
 }
 
 enum AccountLimitState {

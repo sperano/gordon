@@ -3,12 +3,14 @@
 // GitHub.
 import { graphql, type Fetch } from './api';
 import { ACCOUNT_LIMIT_FIELDS, needingYou, type AccountLimit } from './limits';
+import type { PullRequest } from './thread';
 
 export const INBOX_QUERY = `query Inbox {
   inbox {
     waitingOnYou { ...InboxTask }
     readyToMerge { ...InboxTask }
     review { ...InboxTask }
+    readyToMergePullRequests { task pullRequests { repository number url } }
   }
   accountLimits { ${ACCOUNT_LIMIT_FIELDS} }
 }
@@ -34,6 +36,22 @@ export interface InboxTask {
 	local: boolean;
 	manualSteps: boolean;
 	updatedAt: string;
+	/** The task's agent pull requests, the highest number first: read
+	 * for the ready-to-merge rows only, which link them. */
+	pullRequests?: PullRequest[];
+}
+
+/** A ready task's pull requests, as the inbox query answers them. */
+interface TaskPullRequests {
+	task: string;
+	pullRequests: PullRequest[];
+}
+
+interface InboxAnswer {
+	waitingOnYou: InboxTask[];
+	readyToMerge: InboxTask[];
+	review: InboxTask[];
+	readyToMergePullRequests: TaskPullRequests[];
 }
 
 export interface Inbox {
@@ -45,13 +63,14 @@ export interface Inbox {
 	accounts: AccountLimit[];
 }
 
-/** Reads the inbox and the accounts' limits. */
+/** Reads the inbox and the accounts' limits, each ready task with its
+ * pull requests (none when the answer lists none for it). */
 export async function loadInbox(fetchFn: Fetch): Promise<Inbox> {
-	const data = await graphql<{ inbox: Omit<Inbox, 'accounts'>; accountLimits: AccountLimit[] }>(
-		fetchFn,
-		INBOX_QUERY
-	);
-	return { ...data.inbox, accounts: data.accountLimits };
+	const data = await graphql<{ inbox: InboxAnswer; accountLimits: AccountLimit[] }>(fetchFn, INBOX_QUERY);
+	const { readyToMergePullRequests, ...inbox } = data.inbox;
+	const byTask = new Map(readyToMergePullRequests.map((p) => [p.task, p.pullRequests]));
+	const readyToMerge = inbox.readyToMerge.map((t) => ({ ...t, pullRequests: byTask.get(t.id) ?? [] }));
+	return { ...inbox, readyToMerge, accounts: data.accountLimits };
 }
 
 /** The thread page of a task (the app's route; see route.ts). */
