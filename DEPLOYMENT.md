@@ -334,6 +334,13 @@ from `KELOS_TASK_NAME` (`fetch_attachments.py`, `wait_for_blockers.py`)
 must be given it another way (`.task`) before a task keyed by its Gordon
 id runs.
 
+A run naming a Gordon task (a task's run, or a pull request run whose
+head names a task) has `.gordon_task`: that task's Gordon id, the
+`task_id` of the agent MCP tools, so a prompt links the task's page as
+`https://gordon.spe.quebec/tasks/{{.gordon_task}}` rather than the
+`/vikunja/tasks/{{.task}}` route. Any other run leaves it unset, and a
+template naming it refuses that run.
+
 ## Image builds on push
 
 Push builds are fonderie's (`sperano/fonderie`; Hollingsworth's
