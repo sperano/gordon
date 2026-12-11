@@ -3,6 +3,7 @@ package ghlife
 import (
 	"context"
 	"fmt"
+	"slices"
 
 	"github.com/sperano/gordon/internal/event"
 	"github.com/sperano/gordon/internal/run"
@@ -74,6 +75,24 @@ func (c *ConflictReconciler) belowFloor(ctx context.Context, repo string) (bool,
 		}
 	}
 	return false, nil
+}
+
+// unstored are ds without the deliveries the inbox holds already: one
+// still pending is counted in flight, and Enqueue would not store it
+// again, so it must not take a slot from a new one.
+func (c *ConflictReconciler) unstored(ctx context.Context, ds []store.Delivery) ([]store.Delivery, error) {
+	if len(ds) == 0 {
+		return ds, nil
+	}
+	keys := make([]string, 0, len(ds))
+	for _, d := range ds {
+		keys = append(keys, d.DeliveryKey)
+	}
+	stored, err := c.Store.DeliveriesStored(ctx, keys)
+	if err != nil {
+		return nil, fmt.Errorf("conflict deliveries stored: %w", err)
+	}
+	return slices.DeleteFunc(ds, func(d store.Delivery) bool { return stored[d.DeliveryKey] }), nil
 }
 
 // admit keeps the first room deliveries (all when unbounded); the others

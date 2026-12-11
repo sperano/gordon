@@ -14,11 +14,12 @@ import (
 	"github.com/sperano/gordon/internal/upstream"
 )
 
-// threeConflicts are vigie's PRs 4, 5 and 6, each in conflict on main.
+// threeConflicts are vigie's PRs 4, 5 and 6, each in conflict on main,
+// listed in reverse: only the delivery-key order queues them 4, 5, 6.
 func threeConflicts() (*conflictGitHub, *conflictInbox) {
 	g := &conflictGitHub{open: map[string][]upstream.ListedPR{}, fresh: map[string]event.PullRequest{}}
 	var prs []event.PullRequest
-	for _, n := range []int{4, 5, 6} {
+	for _, n := range []int{6, 5, 4} {
 		pr := conflictPR(vigie, n, "kelos/vikunja-"+string(rune('0'+n)), "main")
 		prs = append(prs, pr)
 		g.fresh[prKey(vigie, n)] = dirty(pr)
@@ -199,5 +200,73 @@ func TestConflictAdmissionReadErrors(t *testing.T) {
 				t.Errorf("error passes %v, want 1", n)
 			}
 		})
+	}
+}
+
+// TestConflictCapSkipsADeliveryAlreadyStored: a conflict whose delivery
+// is still pending in the inbox is counted in flight and takes no slot
+// of its own: the free slot goes to the next conflict.
+func TestConflictCapSkipsADeliveryAlreadyStored(t *testing.T) {
+	g, s := threeConflicts()
+	c := conflictReconciler(g, s, "vigie")
+	if err := c.Once(context.Background()); err != nil {
+		t.Fatal(err)
+	}
+	s.stored = map[string]bool{s.queued[0].DeliveryKey: true}
+	s.queued, s.inFlight = nil, 1
+	c.MaxRuns = 2
+	if err := c.Once(context.Background()); err != nil {
+		t.Fatal(err)
+	}
+	if got := queuedPRs(t, s.queued); !slices.Equal(got, []int{5}) {
+		t.Fatalf("queued PRs %v, want [5]: PR 4's delivery is pending already", got)
+	}
+	if n := deferrals(c, DeferCap); n != 1 {
+		t.Errorf("cap deferrals %v, want 1 (PR 6)", n)
+	}
+}
+
+// TestConflictStoredReadErrorFailsThePass: a failed read of the stored
+// deliveries fails the pass and queues nothing.
+func TestConflictStoredReadErrorFailsThePass(t *testing.T) {
+	g, s := threeConflicts()
+	s.storedErr = errors.New("db down")
+	c := conflictReconciler(g, s, "vigie")
+	c.MaxRuns = 2
+	err := c.Once(context.Background())
+	if want := "conflict deliveries stored: db down"; err == nil || err.Error() != want {
+		t.Fatalf("Once = %v, want %q", err, want)
+	}
+	if len(s.queued) != 0 {
+		t.Errorf("queued %d, want none", len(s.queued))
+	}
+}
+
+// TestConflictRunRescansAKickedRepositoryWhileTheCapHoldsConflicts: a
+// kicked scan that reads nothing (the cap full) or holds conflicts back
+// is run again, and stops once every conflict is queued.
+func TestConflictRunRescansAKickedRepositoryWhileTheCapHoldsConflicts(t *testing.T) {
+	g, s := threeConflicts()
+	s.inFlight = 1
+	c, clock := kickTest(g, s, "vigie")
+	c.MaxRuns = 1
+	c.Kick(vigie, "main")
+	waits, stop := kickedRun(t, c, clock)
+	fire(t, waits, clock, ConflictKickDelay, ConflictKickDelay) // cap full: nothing read, scanned again
+	w := next(t, waits, ConflictKickDelay)
+	if len(g.reads) != 0 {
+		t.Fatalf("reads %v with the cap full, want none", g.reads)
+	}
+	s.inFlight = 0
+	w.fire(clock, 2*ConflictKickDelay) // one slot: PR 4 queued, 5 and 6 held, scanned again
+	w = next(t, waits, ConflictKickDelay)
+	if got := queuedPRs(t, s.queued); !slices.Equal(got, []int{4}) {
+		t.Fatalf("queued PRs %v, want [4]", got)
+	}
+	c.MaxRuns = 0
+	w.fire(clock, 3*ConflictKickDelay) // unbounded: 5 and 6 queued, no further scan
+	stop()
+	if got := queuedPRs(t, s.queued); !slices.Equal(got, []int{4, 5, 6}) {
+		t.Fatalf("queued PRs %v, want [4 5 6]", got)
 	}
 }

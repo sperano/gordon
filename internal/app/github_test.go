@@ -131,8 +131,10 @@ func TestConflictReconcilerIsOptIn(t *testing.T) {
 		t.Fatalf("conflict reconciler %+v with no interval", r)
 	}
 	cfg.GitHub.ConflictInterval = time.Minute
-	if r := conflictReconciler(cfg, nil, upstream.GitHub{}, nil, discardLog()); r == nil || len(r.Config.Projects) == 0 {
-		t.Fatalf("conflict reconciler %+v", r)
+	cfg.GitHub.ConflictMaxRuns, cfg.GitHub.ConflictRateFloor = 3, 7
+	r := conflictReconciler(cfg, nil, upstream.GitHub{}, nil, discardLog())
+	if r == nil || len(r.Config.Projects) == 0 || r.MaxRuns != 3 || r.RateFloor != 7 {
+		t.Fatalf("conflict reconciler %+v, want MaxRuns 3 and RateFloor 7", r)
 	}
 }
 
