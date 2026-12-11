@@ -2,6 +2,8 @@ import { describe, expect, it } from 'vitest';
 import { build, queue } from './builds.fixture';
 import {
 	attemptText,
+	buildHref,
+	buildTarget,
 	builderTone,
 	dueText,
 	durationText,
@@ -208,5 +210,18 @@ describe('isStale', () => {
 		['UP', false, true]
 	] as const)('with status %s and the stream open %s is %s', (status, open, stale) => {
 		expect(isStale(status, open)).toBe(stale);
+	});
+});
+
+describe('buildHref and buildTarget', () => {
+	it('link a build on the builds page and read its id back', () => {
+		expect(buildHref('push-0123456789ab-a1b2c3')).toBe('/builds#build-push-0123456789ab-a1b2c3');
+		expect(buildTarget('#build-push-0123456789ab-a1b2c3')).toBe('push-0123456789ab-a1b2c3');
+		expect(buildHref('a b/c')).toBe('/builds#build-a%20b%2Fc');
+		expect(buildTarget(new URL(buildHref('a b/c'), 'https://gordon.test').hash)).toBe('a b/c');
+	});
+
+	it.each(['', '#', '#build-', '#other-1', '#build-%E0%A4%A'])('names no build for the hash %j', (hash) => {
+		expect(buildTarget(hash)).toBeUndefined();
 	});
 });

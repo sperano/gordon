@@ -18,6 +18,7 @@
 	import type { Fetch } from './lib/api';
 	import { loadBoard, markProject, sendCommand } from './lib/board';
 	import { cancelBuild, loadBuildsStatus as readBuildsStatus, type BuildsStatus } from './lib/builds';
+	import { buildTarget } from './lib/buildsview';
 	import { loadBuildOutput } from './lib/buildoutput';
 	import { openBuildsStream, type OpenBuildsStream } from './lib/buildsstream';
 	import { commandsApi } from './lib/commands';
@@ -48,6 +49,8 @@
 		pathname?: string;
 		/** The address's search part (location.search): the search page's query. */
 		search?: string;
+		/** The page's fragment (location.hash): the builds page's target build. */
+		hash?: string;
 		/** Reads the inbox (the web API through fetch). */
 		load?: () => Promise<Inbox>;
 		/** Reads the accounts' and GitHub's limits the header shows (the web API through fetch). */
@@ -74,6 +77,7 @@
 	let {
 		pathname = window.location.pathname,
 		search = window.location.search,
+		hash = window.location.hash,
 		load = () => loadInbox((input, init) => fetch(input, init)),
 		loadLimits = () => readLimits((input, init) => fetch(input, init)),
 		loadProjects = () => readProjects((input, init) => fetch(input, init)),
@@ -278,6 +282,7 @@
 						events: (uid, after) => loadRunEvents(fetchFn, uid, after)
 					}}
 					{now}
+					linked={buildTarget(hash)}
 				/>
 			{:else if route.page === 'search'}
 				<SearchPage initial={queryOf(search)} search={(q) => searchTasks(fetchFn, q)} replace={replaceURL} {now} />

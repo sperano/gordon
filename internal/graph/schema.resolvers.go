@@ -222,6 +222,11 @@ func (r *taskResolver) PullRequests(ctx context.Context, obj *Task) ([]PullReque
 	return r.pullRequests(ctx, vikunjaOf(obj.VikunjaID))
 }
 
+// Builds is the resolver for the builds field.
+func (r *taskResolver) Builds(ctx context.Context, obj *Task) ([]Build, error) {
+	return r.taskBuilds(ctx, vikunjaOf(obj.VikunjaID))
+}
+
 // Runs is the resolver for the runs field.
 func (r *taskResolver) Runs(ctx context.Context, obj *Task) ([]Run, error) {
 	return r.runs(ctx, vikunjaOf(obj.VikunjaID))

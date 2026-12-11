@@ -365,6 +365,7 @@ type ComplexityRoot struct {
 	}
 
 	PullRequest struct {
+		MergeSha   func(childComplexity int) int
 		Number     func(childComplexity int) int
 		Repository func(childComplexity int) int
 		URL        func(childComplexity int) int
@@ -513,6 +514,7 @@ type ComplexityRoot struct {
 		Agents                func(childComplexity int) int
 		Archived              func(childComplexity int) int
 		Attachments           func(childComplexity int) int
+		Builds                func(childComplexity int) int
 		Cores                 func(childComplexity int) int
 		Cost                  func(childComplexity int) int
 		CreatedAt             func(childComplexity int) int
@@ -695,6 +697,7 @@ type TaskResolver interface {
 	Attachments(ctx context.Context, obj *Task) ([]Attachment, error)
 	Relations(ctx context.Context, obj *Task) (*Relations, error)
 	PullRequests(ctx context.Context, obj *Task) ([]PullRequest, error)
+	Builds(ctx context.Context, obj *Task) ([]Build, error)
 	Runs(ctx context.Context, obj *Task) ([]Run, error)
 	Transcript(ctx context.Context, obj *Task, after *ID, limit *int) (*TranscriptPage, error)
 	Siblings(ctx context.Context, obj *Task) ([]TaskSummary, error)
@@ -2149,6 +2152,12 @@ func (e *executableSchema) Complexity(ctx context.Context, typeName, field strin
 
 		return e.ComplexityRoot.ProjectSettingsPage.Workspace(childComplexity), true
 
+	case "PullRequest.mergeSha":
+		if e.ComplexityRoot.PullRequest.MergeSha == nil {
+			break
+		}
+
+		return e.ComplexityRoot.PullRequest.MergeSha(childComplexity), true
 	case "PullRequest.number":
 		if e.ComplexityRoot.PullRequest.Number == nil {
 			break
@@ -2838,6 +2847,12 @@ func (e *executableSchema) Complexity(ctx context.Context, typeName, field strin
 		}
 
 		return e.ComplexityRoot.Task.Attachments(childComplexity), true
+	case "Task.builds":
+		if e.ComplexityRoot.Task.Builds == nil {
+			break
+		}
+
+		return e.ComplexityRoot.Task.Builds(childComplexity), true
 	case "Task.cores":
 		if e.ComplexityRoot.Task.Cores == nil {
 			break
@@ -4071,6 +4086,8 @@ func (ec *executionContext) childFields_PullRequest(ctx context.Context, field g
 		return ec.fieldContext_PullRequest_number(ctx, field)
 	case "url":
 		return ec.fieldContext_PullRequest_url(ctx, field)
+	case "mergeSha":
+		return ec.fieldContext_PullRequest_mergeSha(ctx, field)
 	}
 	return nil, fmt.Errorf("no field named %q was found under type PullRequest", field.Name)
 }
@@ -4349,6 +4366,8 @@ func (ec *executionContext) childFields_Task(ctx context.Context, field graphql.
 		return ec.fieldContext_Task_relations(ctx, field)
 	case "pullRequests":
 		return ec.fieldContext_Task_pullRequests(ctx, field)
+	case "builds":
+		return ec.fieldContext_Task_builds(ctx, field)
 	case "runs":
 		return ec.fieldContext_Task_runs(ctx, field)
 	case "transcript":
@@ -11497,6 +11516,29 @@ func (ec *executionContext) fieldContext_PullRequest_url(_ context.Context, fiel
 	return graphql.NewScalarFieldContext("PullRequest", field, false, false, "String")
 }
 
+func (ec *executionContext) _PullRequest_mergeSha(ctx context.Context, field graphql.CollectedField, obj *PullRequest) (ret graphql.Marshaler) {
+	return graphql.ResolveField(
+		ctx,
+		ec.OperationContext,
+		field,
+		func(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
+			return ec.fieldContext_PullRequest_mergeSha(ctx, field)
+		},
+		func(ctx context.Context) (any, error) {
+			return obj.MergeSha, nil
+		},
+		nil,
+		func(ctx context.Context, selections ast.SelectionSet, v *string) graphql.Marshaler {
+			return ec.marshalOString2ᚖstring(ctx, selections, v)
+		},
+		true,
+		false,
+	)
+}
+func (ec *executionContext) fieldContext_PullRequest_mergeSha(_ context.Context, field graphql.CollectedField) (fc *graphql.FieldContext, err error) {
+	return graphql.NewScalarFieldContext("PullRequest", field, false, false, "String")
+}
+
 func (ec *executionContext) _Query_task(ctx context.Context, field graphql.CollectedField) (ret graphql.Marshaler) {
 	return graphql.ResolveField(
 		ctx,
@@ -14793,6 +14835,38 @@ func (ec *executionContext) fieldContext_Task_pullRequests(_ context.Context, fi
 		IsResolver: true,
 		Child: func(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
 			return ec.childFields_PullRequest(ctx, field)
+		},
+	}
+	return fc, nil
+}
+
+func (ec *executionContext) _Task_builds(ctx context.Context, field graphql.CollectedField, obj *Task) (ret graphql.Marshaler) {
+	return graphql.ResolveField(
+		ctx,
+		ec.OperationContext,
+		field,
+		func(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
+			return ec.fieldContext_Task_builds(ctx, field)
+		},
+		func(ctx context.Context) (any, error) {
+			return ec.Resolvers.Task().Builds(ctx, obj)
+		},
+		nil,
+		func(ctx context.Context, selections ast.SelectionSet, v []Build) graphql.Marshaler {
+			return ec.marshalNBuild2ᚕgithubᚗcomᚋsperanoᚋgordonᚋinternalᚋgraphᚐBuildᚄ(ctx, selections, v)
+		},
+		true,
+		true,
+	)
+}
+func (ec *executionContext) fieldContext_Task_builds(_ context.Context, field graphql.CollectedField) (fc *graphql.FieldContext, err error) {
+	fc = &graphql.FieldContext{
+		Object:     "Task",
+		Field:      field,
+		IsMethod:   true,
+		IsResolver: true,
+		Child: func(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
+			return ec.childFields_Build(ctx, field)
 		},
 	}
 	return fc, nil
@@ -20025,6 +20099,11 @@ func (ec *executionContext) _PullRequest(ctx context.Context, sel ast.SelectionS
 			if out.Values[i] == graphql.Null {
 				out.Invalids++
 			}
+		case "mergeSha":
+			out.Values[i] = ec._PullRequest_mergeSha(ctx, field, obj)
+			if out.Values[i] == graphql.RequiredNull {
+				out.Invalids++
+			}
 		default:
 			panic("unknown field " + strconv.Quote(field.Name))
 		}
@@ -21081,6 +21160,12 @@ func (ec *executionContext) _Task(ctx context.Context, sel ast.SelectionSet, obj
 				true, true,
 				func(ctx context.Context) graphql.Marshaler {
 					return ec._Task_pullRequests(ctx, field, obj)
+				})
+		case "builds":
+			out.ResolveConcurrently(ec.OperationContext, &deferred, i,
+				true, true,
+				func(ctx context.Context) graphql.Marshaler {
+					return ec._Task_builds(ctx, field, obj)
 				})
 		case "runs":
 			out.ResolveConcurrently(ec.OperationContext, &deferred, i,
