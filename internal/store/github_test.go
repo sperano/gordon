@@ -82,3 +82,28 @@ func TestOlderReviews(t *testing.T) {
 		t.Fatalf("OlderReviews of an unknown run = %v, %v", got, err)
 	}
 }
+
+// TestObservedReviewRun: an observed review run carries its pull
+// request, reviewer and head, for its unfinished check; another run
+// carries no reviewer nor head.
+func TestObservedReviewRun(t *testing.T) {
+	s, _ := storetest.Open(t)
+	review := run.Identity{Family: run.PRReview, Workspace: "vigie", Reviewer: "pr-challenger", PR: 4, HeadSHA: "0123abcd"}
+	follow := run.Identity{Family: run.PRFollowUp, Workspace: "vigie", PR: 4, CommentKind: "c", CommentID: 77}
+	for _, id := range []run.Identity{review, follow} {
+		recorded(t, s, "k"+id.Name(), "", prRun(id))
+	}
+	runs, err := s.ObservedRuns(ctx, 10)
+	if err != nil || len(runs) != 2 {
+		t.Fatalf("ObservedRuns = %+v, %v", runs, err)
+	}
+	for _, r := range runs {
+		want := [3]any{4, "", ""}
+		if r.Name == review.Name() {
+			want = [3]any{4, "pr-challenger", "0123abcd"}
+		}
+		if got := [3]any{r.PR, r.Reviewer, r.HeadSHA}; got != want {
+			t.Errorf("%s: pr, reviewer, head %v, want %v", r.Name, got, want)
+		}
+	}
+}
