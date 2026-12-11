@@ -8,6 +8,8 @@ import (
 	"io"
 	"time"
 
+	"github.com/jackc/pgx/v5"
+
 	"github.com/sperano/gordon/internal/kelos"
 	"github.com/sperano/gordon/internal/store"
 )
@@ -107,6 +109,21 @@ type fakeStore struct {
 	keyErr        error
 	lockErr       error
 	lockWaits     bool
+	// gordonIDs are the tasks' Gordon ids by Vikunja id (a task left out
+	// has no row); rowErr fails their read.
+	gordonIDs map[int64]int64
+	rowErr    error
+}
+
+func (f *fakeStore) TaskByVikunjaID(_ context.Context, vikunjaID int64) (int64, store.TaskRow, error) {
+	if f.rowErr != nil {
+		return 0, store.TaskRow{}, f.rowErr
+	}
+	id, ok := f.gordonIDs[vikunjaID]
+	if !ok {
+		return 0, store.TaskRow{}, pgx.ErrNoRows
+	}
+	return id, store.TaskRow{VikunjaID: vikunjaID}, nil
 }
 
 func (f *fakeStore) WithTargetLock(ctx context.Context, target string, fn func(context.Context) error) error {

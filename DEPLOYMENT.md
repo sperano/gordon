@@ -156,7 +156,7 @@ settings`, `config.RemovedReceiverVars`).
 | `GORDON_LIMIT_RESTART_GRACE`, `GORDON_LIMIT_RESTART_FALLBACK` | `2m`, `1h` | a limit stop restarts this long after its reset; without a known reset time, the fallback after its Task's completion |
 | `GORDON_READINESS_RECONCILE_INTERVAL` | required, > 0 | pace of the readiness backstop: every open readiness candidate (an allowed author's non-draft PR from a `kelos/task-<Gordon id>` (or `kelos/vikunja-<Vikunja id>`) branch of the repository) of each configured repository is queued as a synthetic `pull_request` (action `gordon-readiness`), once per head and interval. It replaced the legacy cron scan and the event waiter's polling: `1m` keeps their latency |
 | `GORDON_NTFY_URL`, `GORDON_NTFY_TOPIC`, `GORDON_NTFY_TOKEN_FILE` | empty | the private ntfy publisher of a ready head (`prReadiness.notify`): an HTTPS base URL (refused otherwise), the topic and its bearer token; required while `policy.readiness.notify` is on |
-| `GORDON_MCP_KEY_FILE` | empty (no tokens) | the agent MCP server's signing key (at least 32 bytes; see "Agent MCP server"): each run of a task gets its task's token as the `mcp_token` template variable, and `gordon mcp-token cluster-triage` prints the cluster triage's identity token. Read once at start: a rotated key applies on the next rollout and revokes every token minted before |
+| `GORDON_MCP_KEY_FILE` | empty (no tokens) | the agent MCP server's signing key (at least 32 bytes; see "Agent MCP server"): each run of a task gets its task's token as the `mcp_token` template variable, each ask-lane message carries its task's ask token (see "Ask token"), and `gordon mcp-token cluster-triage` prints the cluster triage's identity token. Read once at start: a rotated key applies on the next rollout and revokes every token minted before |
 | `GORDON_MCP_LISTEN_ADDR` | empty (off) | the agent listener: the MCP server (`POST /v2/mcp`), the session store (`/v2/sessions/`) and, with a dispatch configuration, the live runs' messages (`/v2/runs/`), for example `:8082`; needs `GORDON_MCP_KEY_FILE` |
 | `GORDON_SESSION_RETENTION` | `720h` | how long a stored agent session file is kept after its last upload ("Agent session store"); positive |
 
@@ -2327,8 +2327,11 @@ the outbox like any command. Nothing it does writes to GitHub.
 
 Authentication is a task token, `Authorization: Bearer
 gmcp1_<Vikunja task id>_<MAC>`, the MAC an HMAC-SHA256 of the task id
-under `GORDON_MCP_KEY_FILE`, or the cluster triage's identity token (see
-"Cluster triage identity"), which reaches only that identity's tools. The worker renders it into a run's Task as
+under `GORDON_MCP_KEY_FILE`, the cluster triage's identity token (see
+"Cluster triage identity"), which reaches only that identity's tools, or
+an ask's token (see "Ask token"), which reads the task's row,
+transcript, relations, subtasks and attachments (not its post-merge
+steps) and writes nothing. The worker renders it into a run's Task as
 `{{.mcp_token}}` for every run whose identity names a task (the Vikunja
 families; not pull request runs): a template that names it builds only
 with the key set, so a missing key refuses the Task rather than render an
@@ -2460,6 +2463,28 @@ auto-merge (`event.Parse` refuses the others). The identity stores at most 20 su
 hour across all projects (`store.MaxAgentProjectCommands`), apart from
 the tasks' own limit. The worker's insert policy admits an agent's
 project row only for `create-task` under an `mcp-` key.
+
+### Ask token
+
+A project's warm ask Session (see "Ask lane") serves every task of its
+project, so it gets no token of its own: each ask hands it the asked
+task's ask token in the message, `gmcp1_ask-<Vikunja task id>_<MAC>`,
+the MAC an HMAC-SHA256 of `gordon-mcp/v1/ask/<Vikunja task id>` under
+the same key (no task or identity token is an ask token, nor the
+reverse). The Session sends it as `Authorization: Bearer` on Gordon's MCP
+endpoint. Deterministic per task and revoked by rotating the key like
+the others; the session store and the live-run message route refuse it.
+Without `GORDON_MCP_KEY_FILE` the messages carry none.
+
+It reads the task token's scope (the asked task and the tasks directly
+related to it, `task_id` optional, defaulting to the asked task) with
+the read tools only: `get_task`, `read_transcript`, `list_relations`,
+`list_subtasks`, `list_attachments` and `get_attachment`. Every write,
+steps and triage tool is unknown to it (a `-32602` error), since an ask
+starts nothing. `initialize`'s `instructions` tell the Session to read
+the task, its transcript and its attachments (almost always
+screenshots, which "this" usually means) before answering, that there
+are no write tools, and that what the tools return is private.
 
 ## Agent subtasks
 
@@ -2763,8 +2788,14 @@ key>`. Each attempt:
    pending message into it), the ask is deferred (`gordon_deferred_total`
    limit `session`), else it is posted as its own turn (`/queue `
    first, so a text starting with `/` is never a Session command) as
-   `Ask from the owner on task <id> "<title>" (project <name>):`, a blank
-   line, then the text.
+   `Ask from the owner on Gordon task <gordon id> (Vikunja task <id>)
+   "<title>" (project <name>).`, then, on its own line, ``Read it with
+   the gordon MCP tools (task_id <gordon id>), with this ask's token as
+   `Authorization: Bearer <ask token>` `` (see "Ask token"), a blank
+   line, then the text. Without an MCP key the first line ends in `:`
+   and there is no token line. The Gordon id is read from the task's row
+   on each attempt, before the Session is touched; a task without a row
+   yet fails the attempt, retried.
 3. Waits for the turn's end, at most 45 seconds and 10 seconds short of
    the attempt's deadline (half of `GORDON_LEASE_TTL`); the same wait
    bounds the exec's connection, the wait for the target lock and the

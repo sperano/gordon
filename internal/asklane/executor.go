@@ -10,6 +10,7 @@ import (
 	"time"
 
 	"github.com/google/uuid"
+	"github.com/jackc/pgx/v5"
 
 	"github.com/sperano/gordon/internal/action"
 	"github.com/sperano/gordon/internal/kelos"
@@ -55,6 +56,9 @@ type Store interface {
 	WithTargetLock(ctx context.Context, target string, fn func(context.Context) error) error
 	RecordAskReply(ctx context.Context, e store.TranscriptEntry) error
 	TranscriptKeyRecorded(ctx context.Context, key string) (bool, error)
+	// TaskByVikunjaID is the Gordon id (and row) of a Vikunja task, which
+	// the message names; pgx.ErrNoRows when it has no row yet.
+	TaskByVikunjaID(ctx context.Context, vikunjaID int64) (int64, store.TaskRow, error)
 }
 
 // Executor performs ask-session actions: it resumes the Session when
@@ -77,6 +81,16 @@ type Executor struct {
 	// request's value.
 	Now   func() time.Time
 	NewID func() string
+	// Tokens mints the ask token each message carries, which the Session
+	// reads the task with through Gordon's MCP server (nil: no token, and
+	// the message names none).
+	Tokens AskTokens
+}
+
+// AskTokens mints a task's ask token: read-only, the task and the tasks
+// related to it (mcp.Keyring).
+type AskTokens interface {
+	MintAsk(task int64) string
 }
 
 // Errors an ask is deferred or retried with.
@@ -94,6 +108,9 @@ type ask struct {
 	session string
 	// id is the message's request id; key the reply's transcript key.
 	id, key string
+	// gordonID is the task's Gordon id, read before the message is
+	// posted.
+	gordonID int64
 }
 
 func parseAsk(a action.Action) (ask, error) {
@@ -120,11 +137,29 @@ func (e *Executor) Execute(ctx context.Context, a action.Action) error {
 	if done, err := e.Store.TranscriptKeyRecorded(ctx, q.key); err != nil || done {
 		return err
 	}
+	if q.gordonID, err = e.gordonID(ctx, q.spec.Task); err != nil {
+		return err
+	}
 	s, err := e.ready(ctx, q.session)
 	if err != nil {
 		return err
 	}
 	return e.converse(ctx, string(a.Target), q, s)
+}
+
+// gordonID is Vikunja task task's Gordon id, which the message names so
+// the Session reads the task through Gordon's MCP tools without a
+// lookup. A task without a row yet fails the attempt, retried: the task
+// sync adds it.
+func (e *Executor) gordonID(ctx context.Context, task int64) (int64, error) {
+	id, _, err := e.Store.TaskByVikunjaID(ctx, task)
+	if errors.Is(err, pgx.ErrNoRows) {
+		return 0, fmt.Errorf("task %d has no Gordon row yet", task)
+	}
+	if err != nil {
+		return 0, fmt.Errorf("reading task %d's Gordon id: %w", task, err)
+	}
+	return id, nil
 }
 
 // Recover reports an ask whose reply is recorded; any other ask is
@@ -227,7 +262,7 @@ func (e *Executor) post(rt *runtime, q ask) (*turn, error) {
 	if rt.conv.busy() {
 		return nil, worker.Deferred(errBusy, LimitSession, e.BusyDelay)
 	}
-	return rt.send(q.id, Message(q.spec))
+	return rt.send(q.id, Message(q.spec, q.gordonID, e.askToken(q.spec.Task)))
 }
 
 // await reads until t ends, interrupting it once it runs past its
@@ -282,11 +317,26 @@ func (e *Executor) record(ctx context.Context, q ask, t *turn) error {
 // complete adds its status ("ask interrupted", "ask failed").
 const ReplyDetail = "ask"
 
+// askToken is the ask token of Vikunja task task, "" without Tokens.
+func (e *Executor) askToken(task int64) string {
+	if e.Tokens == nil {
+		return ""
+	}
+	return e.Tokens.MintAsk(task)
+}
+
 // Message is what the Session receives for an ask: the task it is about,
-// then the owner's text.
-func Message(spec route.AskSpec) string {
-	return fmt.Sprintf("Ask from the owner on task %d %q (project %s):\n\n%s", spec.Task, spec.Title, spec.Project,
-		spec.Text)
+// by its Gordon id gordonID (the task_id of Gordon's MCP tools) and its
+// Vikunja id, the ask token that reads it (when there is one), then the
+// owner's text.
+func Message(spec route.AskSpec, gordonID int64, token string) string {
+	header := fmt.Sprintf("Ask from the owner on Gordon task %d (Vikunja task %d) %q (project %s)", gordonID,
+		spec.Task, spec.Title, spec.Project)
+	if token == "" {
+		return header + ":\n\n" + spec.Text
+	}
+	return fmt.Sprintf("%s.\nRead it with the gordon MCP tools (task_id %d), with this ask's token as "+
+		"`Authorization: Bearer %s`\n\n%s", header, gordonID, token, spec.Text)
 }
 
 // waitUntil is when this attempt stops waiting for the turn. It is on
