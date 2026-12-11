@@ -8,6 +8,7 @@
 	import ViewSwitch from './ViewSwitch.svelte';
 	import { FOLLOW_MS, FOLLOW_READS, REFRESH_MS, type BoardPage } from './board';
 	import { BoardReader } from './boardreader.svelte';
+	import { navigate, ROW_LINK } from './keynav';
 	import { poll } from './poll';
 	import {
 		listHref,
@@ -92,15 +93,24 @@
 		reader.created(project, taskProject);
 	}
 
+	let container = $state<HTMLElement | undefined>();
+
+	/** The arrow keys (and j/k) move between the rows' task links. */
+	function keydown(e: KeyboardEvent) {
+		if (container) {
+			navigate(e, container, ROW_LINK);
+		}
+	}
+
 	onDestroy(() => reader.stop());
 
 	// A hidden tab skips its reads and catches up when shown again.
 	onMount(() => poll(() => void reader.refresh(), refreshMs));
 </script>
 
-<svelte:window onstorage={reload} />
+<svelte:window onstorage={reload} onkeydown={keydown} />
 
-<div class="list-page">
+<div class="list-page" bind:this={container}>
 	<nav class="projects" aria-label="Projects">
 		<a href={listHref(null)} aria-current={project === null ? 'page' : undefined}>All projects</a>
 		{#each reader.page?.projects ?? [] as p (p.name)}

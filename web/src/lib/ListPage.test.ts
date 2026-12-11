@@ -146,6 +146,26 @@ describe('ListPage', () => {
 		expect(JSON.parse(items[LIST_STORAGE_KEY]).sort).toEqual({ column: 'title', direction: 'desc' });
 	});
 
+	it('moves the focus between the rows\' task links with the arrow keys, skipping the parent links', async () => {
+		renderPage();
+		await settle();
+		await fireEvent.keyDown(window, { key: 'ArrowDown' });
+		expect(document.activeElement?.textContent).toBe('Build it');
+		await fireEvent.keyDown(document.activeElement!, { key: 'ArrowDown' });
+		expect(document.activeElement?.textContent).toBe('Plan it');
+		await fireEvent.keyDown(document.activeElement!, { key: 'ArrowUp' });
+		expect(document.activeElement?.textContent).toBe('Build it');
+	});
+
+	it('leaves the arrow keys typed in the filter', async () => {
+		renderPage();
+		await settle();
+		const filter = screen.getByRole('searchbox');
+		filter.focus();
+		await fireEvent.keyDown(filter, { key: 'ArrowDown' });
+		expect(document.activeElement).toBe(filter);
+	});
+
 	it('lists closed tasks once asked, and keeps the choice', async () => {
 		const { items } = renderPage();
 		await settle();

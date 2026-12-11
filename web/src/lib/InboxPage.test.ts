@@ -1,4 +1,4 @@
-import { act, render, screen, within } from '@testing-library/svelte';
+import { act, fireEvent, render, screen, within } from '@testing-library/svelte';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import InboxPage from './InboxPage.svelte';
 import { inboxTitle, type Inbox as InboxData } from './inbox';
@@ -126,6 +126,24 @@ describe('InboxPage', () => {
 		await settle();
 		expect(screen.queryByRole('region', { name: 'Limited accounts' })).toBeNull();
 		expect(document.title).toBe('(4) gordon');
+	});
+
+	it('moves the focus across the sections with the arrow keys and j/k', async () => {
+		render(InboxPage, { load: loader(FULL), now: () => NOW, refreshMs: REFRESH });
+		await settle();
+		const focused = () => document.activeElement?.textContent;
+
+		await fireEvent.keyDown(window, { key: 'ArrowDown' });
+		expect(focused()).toBe('Answer me');
+		await fireEvent.keyDown(document.activeElement!, { key: 'j' });
+		expect(focused()).toBe('Second');
+		await fireEvent.keyDown(document.activeElement!, { key: 'ArrowDown' });
+		expect(focused()).toBe('Ready now');
+		await fireEvent.keyDown(document.activeElement!, { key: 'End' });
+		expect(focused()).toBe('Merge me');
+		await fireEvent.keyDown(document.activeElement!, { key: 'k' });
+		expect(focused()).toBe('Ready now');
+		expect(screen.getByText(/move between tasks/).textContent).toBe('↑ ↓ or j k move between tasks, Enter opens one.');
 	});
 
 	it('says when nothing needs the owner', async () => {
