@@ -71,6 +71,26 @@ type Ledger struct {
 	Tasks []TaskStatus `json:"tasks,omitempty"`
 	// Archived are the tasks whose rows the import archived.
 	Archived []int64 `json:"archived,omitempty"`
+	// GordonIDs are the tasks whose runs are named and branched by their
+	// Gordon id; every other task's keep its Vikunja id.
+	GordonIDs []GordonID `json:"gordon_ids,omitempty"`
+}
+
+// GordonID is the Gordon id a task's runs are keyed by.
+type GordonID struct {
+	TaskID   int64 `json:"task_id"`
+	GordonID int64 `json:"gordon_id"`
+}
+
+// RunTask returns the Gordon id the task's runs are keyed by, 0 when
+// they keep its Vikunja id.
+func (l Ledger) RunTask(taskID int64) int64 {
+	for _, g := range l.GordonIDs {
+		if g.TaskID == taskID {
+			return g.GordonID
+		}
+	}
+	return 0
 }
 
 // TaskStatus is a task row's status in a fixture's ledger.

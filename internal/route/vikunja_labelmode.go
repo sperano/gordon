@@ -34,7 +34,7 @@ var ownerReasons = map[profile.Mode]struct{ creator, doer string }{
 // implementation run, in the implementation family.
 func (r Router) startMode(proj profile.Project, t event.Task) (family run.Family, mode profile.Mode, refused string) {
 	if t.HasLabel(r.Config.Policy.DiscussLabel) {
-		return run.VikunjaDiscuss, profile.ModeDiscuss, ""
+		return run.TaskDiscuss, profile.ModeDiscuss, ""
 	}
 	mode = profile.ModeImplement
 	for _, lm := range r.Config.LabelModes() {
@@ -42,11 +42,11 @@ func (r Router) startMode(proj profile.Project, t event.Task) (family run.Family
 			continue
 		}
 		if mode != profile.ModeImplement {
-			return run.VikunjaImplement, mode, ReasonConflictingModes
+			return run.TaskImplement, mode, ReasonConflictingModes
 		}
 		mode = lm.Mode
 	}
-	return run.VikunjaImplement, mode, ""
+	return run.TaskImplement, mode, ""
 }
 
 // TaskMode is the mode a start of t runs in (startMode's): discuss, a

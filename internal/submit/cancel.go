@@ -39,7 +39,10 @@ type Deleter interface {
 // runs (a queued submission is never created) and deletes every live
 // agent Task of the task, the limit reaper's restarts and a legacy
 // spawner's included: Tasks labelled with the task and no role, named
-// vik-<task>-<project>-(impl|ops|aws-apply|ansible-apply|discuss)-<...>, or in an older shape
+// vik-<task>-<project>-(impl|ops|aws-apply|ansible-apply|discuss)-<...>,
+// or task-<Gordon id>-<project>-(...)-<...> for a task whose runs are
+// keyed by its Gordon id (the label, which carries the Vikunja id, ties
+// it to the task), or in an older shape
 // (a run started before a rename is still stopped):
 // vikunja-[ops-]<task>-<...>, or vikunja-<...>-<task>[-retry<n>] but not
 // vikunja-fu-*.
@@ -50,7 +53,7 @@ type Canceller struct {
 
 func agentTaskName(task string) *regexp.Regexp {
 	t := regexp.QuoteMeta(task)
-	return regexp.MustCompile(`^(?:vik-` + t + `-.+-(?:impl|ops|aws-apply|ansible-apply|discuss)-.+|vikunja-(?:(?:ops-)?` + t + `-.+|(?:[^f]|f[^u]|fu[^-]).*-` + t + `(?:-retry[0-9]+)?))$`)
+	return regexp.MustCompile(`^(?:(?:vik-` + t + `|task-[0-9]+)-.+-(?:impl|ops|aws-apply|ansible-apply|discuss)-.+|vikunja-(?:(?:ops-)?` + t + `-.+|(?:[^f]|f[^u]|fu[^-]).*-` + t + `(?:-retry[0-9]+)?))$`)
 }
 
 func (c *Canceller) task(a action.Action) (string, error) {

@@ -36,7 +36,7 @@ var implementRun = implementName(implementTaskID)
 // implementName is the Task name of an implementation run of Hollingsworth
 // task id assigned to claude-opus, as the router names it.
 func implementName(id int64) string {
-	return run.Identity{Family: run.VikunjaImplement, Project: "hollingsworth", Variant: "claude-opus", TaskID: id}.Name()
+	return run.Identity{Family: run.TaskImplement, Project: "hollingsworth", Variant: "claude-opus", TaskID: id}.Name()
 }
 
 func eligible() event.Task {
@@ -72,7 +72,7 @@ func TestDecisionQueuesItsActions(t *testing.T) {
 	if n := e.count(t, `SELECT count(*) FROM runs WHERE name = $1`, implementRun); n != 1 {
 		t.Fatal("run not recorded")
 	}
-	if v := testutil.ToFloat64(e.metric.Decisions.WithLabelValues("vikunja", "vikunja-implement", "dispatch", "true")); v != 1 {
+	if v := testutil.ToFloat64(e.metric.Decisions.WithLabelValues("vikunja", "task-implement", "dispatch", "true")); v != 1 {
 		t.Fatalf("executed decisions metric = %v, want 1", v)
 	}
 	if !strings.Contains(e.logs.String(), `"executed":true`) {

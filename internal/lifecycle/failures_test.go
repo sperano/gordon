@@ -27,10 +27,10 @@ func (q *queued) QueueRunActions(_ context.Context, inboxID int64, family run.Fa
 }
 
 func TestFailures(t *testing.T) {
-	failed := store.ObservedRun{Name: "vikunja-gordon-claude-opus-5", InboxID: 3, Family: run.VikunjaImplement,
+	failed := store.ObservedRun{Name: "vikunja-gordon-claude-opus-5", InboxID: 3, Family: run.TaskImplement,
 		Project: "gordon", TaskID: 5}
 	discuss := failed
-	discuss.Name, discuss.Family = "vikunja-discuss-gordon-claude-opus-5", run.VikunjaDiscuss
+	discuss.Name, discuss.Family = "vikunja-discuss-gordon-claude-opus-5", run.TaskDiscuss
 	// A review run keeps its task id: only the family guard skips it.
 	review := failed
 	review.Family = run.PRReview
@@ -87,7 +87,7 @@ func (q *familyQueue) QueueRunActions(ctx context.Context, inboxID int64, family
 func TestFailuresSkipLimitStops(t *testing.T) {
 	q := &queued{}
 	f := &Failures{Store: q, Policy: profile.Defaults().Policy}
-	r := store.ObservedRun{Name: "vikunja-gordon-claude-opus-5", InboxID: 3, Family: run.VikunjaImplement, Project: "gordon", TaskID: 5}
+	r := store.ObservedRun{Name: "vikunja-gordon-claude-opus-5", InboxID: 3, Family: run.TaskImplement, Project: "gordon", TaskID: 5}
 	stop := kelos.Task{Status: &kelos.Status{Phase: kelos.PhaseFailed, Results: map[string]string{kelos.ResultLimitType: "weekly"}}}
 	if err := f.Finished(context.Background(), r, stop); err != nil {
 		t.Fatal(err)

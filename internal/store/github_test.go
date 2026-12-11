@@ -27,7 +27,7 @@ func TestLedgerPRRuns(t *testing.T) {
 	review := run.Identity{Family: run.PRReview, Workspace: "vigie", Reviewer: "pr-challenger", PR: 4, HeadSHA: "abc12345"}
 	conflict := run.Identity{Family: run.PRConflict, Workspace: "vigie", PR: 4, Episode: "0123abcd-4-11111111-22222222",
 		HeadRef: "kelos/vikunja-9"}
-	implement := run.Identity{Family: run.VikunjaImplement, Project: "vigie", Workspace: "vigie", PR: 4, Variant: "v", TaskID: 9}
+	implement := run.Identity{Family: run.TaskImplement, Project: "vigie", Workspace: "vigie", PR: 4, Variant: "v", TaskID: 9}
 	for _, id := range []run.Identity{follow(4, "r", 88), follow(4, "c", 77), follow(44, "r", 9), review, conflict, implement} {
 		dec := prRun(id)
 		dec.RequestKey = id.Name()

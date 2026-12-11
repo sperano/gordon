@@ -4,6 +4,7 @@ import (
 	"context"
 
 	"github.com/sperano/gordon/internal/route"
+	"github.com/sperano/gordon/internal/store"
 )
 
 // AgentSubtasksOf implements graph.Store.
@@ -16,17 +17,17 @@ func (s *Store) AgentSubtasksOf(_ context.Context, task int64) (route.AgentSubta
 	return s.Subtasks[task], nil
 }
 
-// ProposalStateOf implements graph.Store.
-func (s *Store) ProposalStateOf(_ context.Context, task int64) (string, error) {
+// ProposalOf implements graph.Store.
+func (s *Store) ProposalOf(_ context.Context, task int64) (store.OwnProposal, error) {
 	s.Lock()
 	defer s.Unlock()
-	if err := s.read("ProposalStateOf"); err != nil {
-		return "", err
+	if err := s.read("ProposalOf"); err != nil {
+		return store.OwnProposal{}, err
 	}
-	for _, have := range s.Subtasks {
+	for parent, have := range s.Subtasks {
 		if p, ok := have.BySubtask(task); ok {
-			return p.State, nil
+			return store.OwnProposal{ID: p.ID, Parent: parent, State: p.State}, nil
 		}
 	}
-	return "", nil
+	return store.OwnProposal{}, nil
 }

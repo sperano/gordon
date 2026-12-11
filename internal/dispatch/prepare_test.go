@@ -49,9 +49,9 @@ func prepareWith(t *testing.T, cfg dispatch.Config, cr dispatch.CommentReader, s
 // withCommentsPrompt is cfg quoting the task comments, as a deployed
 // configuration that still uses Context.comments does.
 func withCommentsPrompt(cfg dispatch.Config) dispatch.Config {
-	f := cfg.Families[run.VikunjaImplement]
+	f := cfg.Families[run.TaskImplement]
 	f.Prompt = "<vikunja-comments>\n{{.Context.comments}}\n</vikunja-comments>"
-	cfg.Families[run.VikunjaImplement] = f
+	cfg.Families[run.TaskImplement] = f
 	cfg.Comments = true
 	return cfg
 }
@@ -237,17 +237,17 @@ func withReviewPod(edit func(*dispatch.Pod), reason string) unbuildable {
 // with no run and no write left, the 👀 included.
 func TestUnbuildableTaskRejectsTheFamily(t *testing.T) {
 	cases := map[string]unbuildable{
-		"no template": {func(c *dispatch.Config) { delete(c.Families, run.VikunjaFollowUp) },
+		"no template": {func(c *dispatch.Config) { delete(c.Families, run.TaskFollowUp) },
 			commentCreated(vikunjaTask(gordonID, "pr open")), "task-spec-no-task-template"},
 		"missing variable": {func(c *dispatch.Config) {
-			f := c.Families[run.VikunjaImplement]
+			f := c.Families[run.TaskImplement]
 			f.Prompt = "Task {{.task}} for {{.nobody}}"
-			c.Families[run.VikunjaImplement] = f
+			c.Families[run.TaskImplement] = f
 		}, taskUpdated(vikunjaTask(gordonID), "claude-opus"), "task-spec-task-template-invalid"},
 		"bad template": {func(c *dispatch.Config) {
-			f := c.Families[run.VikunjaImplement]
+			f := c.Families[run.TaskImplement]
 			f.Labels = map[string]string{"x": "{{.task"}
-			c.Families[run.VikunjaImplement] = f
+			c.Families[run.TaskImplement] = f
 		}, taskUpdated(vikunjaTask(gordonID), "claude-opus"), "task-spec-task-template-invalid"},
 		"secret not granted": {func(c *dispatch.Config) {
 			p := c.Profiles["puckdb"]
@@ -339,7 +339,7 @@ func inTreeVolume(kind, src string) unbuildable {
 
 func TestBuildRefusals(t *testing.T) {
 	b := dispatch.Builder{Routing: profile.Defaults(), Config: fixture(t)}
-	rn, _ := prepared(t, b.Config, taskUpdated(vikunjaTask(gordonID), "claude-opus"), run.VikunjaImplement)
+	rn, _ := prepared(t, b.Config, taskUpdated(vikunjaTask(gordonID), "claude-opus"), run.TaskImplement)
 	rn.Identity.Project = "nowhere"
 	_, err := b.Build(dispatch.Input{Run: rn})
 	var e *dispatch.Error
@@ -350,12 +350,12 @@ func TestBuildRefusals(t *testing.T) {
 
 func TestPodTemplatesRendered(t *testing.T) {
 	cfg := fixture(t)
-	f := cfg.Families[run.VikunjaImplement]
+	f := cfg.Families[run.TaskImplement]
 	// A literal kept byte for byte, a template rendered inside a nested value.
 	f.Pod.Env = []json.RawMessage{json.RawMessage(`{"name": "LITERAL",  "value": "x"}`),
 		json.RawMessage(`{"name":"NESTED","valueFrom":{"secretKeyRef":{"name":"vikunja-agent-{{.variant}}","key":"{{.task}}"}}}`)}
-	cfg.Families[run.VikunjaImplement] = f
-	rn, _ := prepared(t, cfg, taskUpdated(vikunjaTask(gordonID), "claude-opus"), run.VikunjaImplement)
+	cfg.Families[run.TaskImplement] = f
+	rn, _ := prepared(t, cfg, taskUpdated(vikunjaTask(gordonID), "claude-opus"), run.TaskImplement)
 	env := rn.Task.Spec.Worker.PodOverrides.Env
 	if string(env[0]) != `{"name": "LITERAL",  "value": "x"}` ||
 		string(env[1]) != `{"name":"NESTED","valueFrom":{"secretKeyRef":{"key":"1624","name":"vikunja-agent-claude-opus"}}}` {

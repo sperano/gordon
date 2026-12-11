@@ -50,7 +50,7 @@
     "request_key": "vikunja/task/4201",
     "families": [
       {
-        "family": "vikunja-discuss",
+        "family": "task-discuss",
         "project": "puckdb",
         "outcome": "dispatch",
         "runs": [
@@ -58,7 +58,7 @@
             "name": "vik-4201-puckdb-discuss-astra",
             "branch": "kelos/vikunja-4201",
             "identity": {
-              "family": "vikunja-discuss",
+              "family": "task-discuss",
               "project": "puckdb",
               "variant": "gpt-astra",
               "task_id": 4201

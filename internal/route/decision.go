@@ -252,6 +252,11 @@ type Ledger interface {
 	// Vikunja import's read-only tasks): every command on it but a cancel
 	// of a run still live on it is refused.
 	TaskArchived(taskID int64) bool
+	// RunTask is the Gordon id a Vikunja task's runs are named and
+	// branched by (run.Identity.GordonTaskID): 0 when they keep its
+	// Vikunja id (a task without a row, or whose runs were keyed by it
+	// before).
+	RunTask(taskID int64) int64
 }
 
 // overall is the strongest family outcome, by precedence.

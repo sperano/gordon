@@ -24,6 +24,8 @@
 	import {
 		afterFailure,
 		confirmText,
+		CREATED_NOTICE_MS,
+		fades,
 		keyFor,
 		storedNotice,
 		watchCreate,
@@ -74,6 +76,8 @@
 	/** The task's idempotency key, kept until it is stored, bound to the project it was sent for. */
 	let held: HeldKey | undefined;
 	let stopWatch: (() => void) | undefined;
+	/** Clears the notice of a created task once CREATED_NOTICE_MS passed. */
+	let fade: ReturnType<typeof setTimeout> | undefined;
 	let title: HTMLInputElement;
 
 	const project = $derived(projectOptions(options, draft.project));
@@ -226,6 +230,14 @@
 				(o) => {
 					if (notice?.key === key) {
 						notice = { ...notice, outcome: o };
+						if (fades(o)) {
+							clearTimeout(fade);
+							fade = setTimeout(() => {
+								if (notice?.key === key) {
+									notice = undefined;
+								}
+							}, CREATED_NOTICE_MS);
+						}
 					}
 				}
 			);
@@ -241,7 +253,10 @@
 		}
 	}
 
-	onDestroy(() => stopWatch?.());
+	onDestroy(() => {
+		stopWatch?.();
+		clearTimeout(fade);
+	});
 
 	function keydown(e: KeyboardEvent) {
 		if (e.key === 'Enter' && (e.ctrlKey || e.metaKey)) {

@@ -227,6 +227,11 @@ func (r *taskResolver) ProposalState(ctx context.Context, obj *Task) (*ProposalS
 	return r.ownProposalState(ctx, obj)
 }
 
+// OwnProposal is the resolver for the ownProposal field.
+func (r *taskResolver) OwnProposal(ctx context.Context, obj *Task) (*OwnProposal, error) {
+	return r.ownProposal(ctx, obj)
+}
+
 // AccountLimit returns AccountLimitResolver implementation.
 func (r *Resolver) AccountLimit() AccountLimitResolver { return &accountLimitResolver{r} }
 

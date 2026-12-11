@@ -17,6 +17,7 @@ import (
 	"github.com/sperano/gordon/internal/metrics"
 	"github.com/sperano/gordon/internal/profile"
 	"github.com/sperano/gordon/internal/route"
+	"github.com/sperano/gordon/internal/run"
 	"github.com/sperano/gordon/internal/store"
 	"github.com/sperano/gordon/internal/upstream"
 )
@@ -72,11 +73,24 @@ type conflictInbox struct {
 	defaults  map[string]string
 	linked    []string
 	linkedErr error
+	// gordonIDs map the Gordon ids of kelos/task-<id> branches to the
+	// tasks' Vikunja ids.
+	gordonIDs  map[int64]int64
+	resolveErr error
 }
 
 func (s *conflictInbox) LinkedTask(_ context.Context, id int64, project string) (store.LinkedTask, error) {
 	s.linked = append(s.linked, fmt.Sprintf("%d@%s", id, project))
 	return store.LinkedTask{Project: s.projects[id], Agent: s.agents[id], DefaultAgent: s.defaults[project]}, s.linkedErr
+}
+
+// ResolveTask resolves a Gordon ref through gordonIDs (Gordon id to
+// Vikunja id), as the store does through the task rows.
+func (s *conflictInbox) ResolveTask(_ context.Context, ref run.TaskRef) (int64, error) {
+	if !ref.Gordon {
+		return ref.ID, nil
+	}
+	return s.gordonIDs[ref.ID], s.resolveErr
 }
 
 func (s *conflictInbox) Enqueue(_ context.Context, ds []store.Delivery) (int, error) {
@@ -213,6 +227,48 @@ func TestConflictVariantOfLinkedTask(t *testing.T) {
 				t.Errorf("queued %+v, want one delivery keyed %q (variant %s)", s.queued, want, tc.want)
 			}
 		})
+	}
+}
+
+// TestConflictOnAGordonBranch: an agent PR on a kelos/task-<id> branch
+// takes the agent of the task row its Gordon id resolves to, and its run
+// leads with task-<id>; a failed resolution fails the pass's PR, a
+// Gordon id with no row takes the project's default agent.
+func TestConflictOnAGordonBranch(t *testing.T) {
+	pr := conflictPR(vigie, 4, "kelos/task-900", "main")
+	g := &conflictGitHub{open: map[string][]upstream.ListedPR{vigie: openListing(pr)},
+		fresh: map[string]event.PullRequest{prKey(vigie, 4): dirty(pr)}}
+	s := &conflictInbox{agents: map[int64]string{5: "gpt-sol"}, defaults: map[string]string{"vigie": "claude-sonnet"},
+		gordonIDs: map[int64]int64{900: 5}}
+	if err := conflictReconciler(g, s, "vigie").Once(context.Background()); err != nil {
+		t.Fatal(err)
+	}
+	if want := []string{"5@vigie"}; !slices.Equal(s.linked, want) {
+		t.Errorf("linked task reads %v, want %v", s.linked, want)
+	}
+	if want := []string{"task-900-vigie-conflict-4-aaaaaaaa-bbbbbbbb"}; !slices.Equal(s.asked, want) {
+		t.Errorf("asked about runs %v, want %v", s.asked, want)
+	}
+	episode := route.Episode(vigie, "vigie", "gpt-sol", 4, baseA, headA)
+	if len(s.queued) != 1 || s.queued[0].DeliveryKey != "github/delivery/gordon-conflict/sperano/vigie/vigie/"+episode+"/10" {
+		t.Errorf("queued %+v, want the task agent's episode", s.queued)
+	}
+	unknown := &conflictInbox{agents: map[int64]string{5: "gpt-sol"}, defaults: map[string]string{"vigie": "claude-sonnet"}}
+	if err := conflictReconciler(g, unknown, "vigie").Once(context.Background()); err != nil {
+		t.Fatal(err)
+	}
+	if want := []string{"0@vigie"}; !slices.Equal(unknown.linked, want) {
+		t.Errorf("unknown Gordon id: linked task reads %v, want %v", unknown.linked, want)
+	}
+	episode = route.Episode(vigie, "vigie", "claude-sonnet", 4, baseA, headA)
+	if len(unknown.queued) != 1 || unknown.queued[0].DeliveryKey != "github/delivery/gordon-conflict/sperano/vigie/vigie/"+episode+"/10" {
+		t.Errorf("unknown Gordon id: queued %+v, want the project default's episode", unknown.queued)
+	}
+	down := &conflictInbox{resolveErr: errors.New("rows down")}
+	err := conflictReconciler(g, down, "vigie").Once(context.Background())
+	if err == nil || !strings.Contains(err.Error(), "pull request 4: linked task: rows down") || len(down.queued) != 0 ||
+		len(down.linked) != 0 {
+		t.Errorf("failed resolution: %v, queued %d, linked reads %v", err, len(down.queued), down.linked)
 	}
 }
 

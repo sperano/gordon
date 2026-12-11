@@ -5,6 +5,7 @@ import { graphql, type Fetch } from './api';
 import type { MessageMode } from './commands';
 import type { TaskMode } from './inbox';
 import type { RunStreamData } from '../run/lib/stored';
+import { AGENT_SUBTASKS_FIELDS, OWN_PROPOSAL_FIELDS, type AgentSubtasks, type OwnProposal } from './subtasks';
 
 /** The most entries or events one read returns: the API's bound. */
 export const PAGE_LIMIT = 1000;
@@ -32,7 +33,9 @@ const SIDE_FIELDS = `${SUMMARY}
     siblings { ...Related }
     pullRequests { repository number url }
     runs { name family agent state phase generation createdAt updatedAt }
-    runStreams { taskUid runName run attempts events dropped sourceDropped ended createdAt updatedAt }`;
+    runStreams { taskUid runName run attempts events dropped sourceDropped ended createdAt updatedAt }
+    ${AGENT_SUBTASKS_FIELDS}
+    ${OWN_PROPOSAL_FIELDS}`;
 
 const RELATED_FRAGMENT = 'fragment Related on TaskSummary { id vikunjaId project title status }';
 
@@ -184,6 +187,10 @@ export interface Thread {
 	pullRequests: PullRequest[];
 	runs: RunSummary[];
 	runStreams: RunStreamData[];
+	/** The subtasks the task's agent created, its proposals waiting for the owner's go among them. */
+	agentSubtasks: AgentSubtasks;
+	/** When the task is an agent's subtask, its own proposal; null otherwise. */
+	ownProposal: OwnProposal | null;
 	entries: Entry[];
 	/** Whether the transcript holds more than MAX_ENTRIES: the oldest are read, the stream brings the rest. */
 	truncated: boolean;
@@ -202,8 +209,21 @@ export async function loadThread(fetchFn: Fetch, id: string): Promise<Thread | n
 	if (!answer.task) {
 		return null;
 	}
-	const { description, attachments, messageModes, agents, relations, siblings, pullRequests, runs, runStreams, transcript, ...task } =
-		answer.task;
+	const {
+		description,
+		attachments,
+		messageModes,
+		agents,
+		relations,
+		siblings,
+		pullRequests,
+		runs,
+		runStreams,
+		agentSubtasks,
+		ownProposal,
+		transcript,
+		...task
+	} = answer.task;
 	const entries = [...transcript.entries];
 	let next = transcript.next;
 	while (next !== null && entries.length < MAX_ENTRIES) {
@@ -228,6 +248,8 @@ export async function loadThread(fetchFn: Fetch, id: string): Promise<Thread | n
 		pullRequests,
 		runs,
 		runStreams,
+		agentSubtasks,
+		ownProposal,
 		entries,
 		truncated: next !== null
 	};
@@ -244,9 +266,34 @@ export async function loadSide(fetchFn: Fetch, id: string): Promise<ThreadSide |
 	if (!answer.task) {
 		return null;
 	}
-	const { description, attachments, messageModes, agents, relations, siblings, pullRequests, runs, runStreams, ...task } =
-		answer.task;
-	return { task, description, attachments, messageModes, agents, relations, siblings, pullRequests, runs, runStreams };
+	const {
+		description,
+		attachments,
+		messageModes,
+		agents,
+		relations,
+		siblings,
+		pullRequests,
+		runs,
+		runStreams,
+		agentSubtasks,
+		ownProposal,
+		...task
+	} = answer.task;
+	return {
+		task,
+		description,
+		attachments,
+		messageModes,
+		agents,
+		relations,
+		siblings,
+		pullRequests,
+		runs,
+		runStreams,
+		agentSubtasks,
+		ownProposal
+	};
 }
 
 export interface RunEventPage {

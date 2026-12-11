@@ -8,6 +8,7 @@ import (
 	"github.com/sperano/gordon/internal/action"
 	"github.com/sperano/gordon/internal/profile"
 	"github.com/sperano/gordon/internal/route"
+	"github.com/sperano/gordon/internal/run"
 	"github.com/sperano/gordon/internal/store"
 	"github.com/sperano/gordon/internal/store/storetest"
 )
@@ -81,9 +82,12 @@ func TestTaskInboundReadsTheLiveRunAndTheRunsWaiting(t *testing.T) {
 		submit: store.ActionDone}, doProfile)
 	followUp := doProfile
 	followUp.Mode = profile.ModeFollowUp
-	fu := seedInbound(t, dbURL, inboundRun{name: "fu", family: "vikunja-followup", state: "submitting",
+	// Runs stored under the families' current names and under their
+	// legacy vikunja-* ones (before the rename) both wait, read under the
+	// current name.
+	fu := seedInbound(t, dbURL, inboundRun{name: "fu", family: "task-followup", state: "submitting",
 		submit: store.ActionPending, message: "<p>also fix the docs</p>"}, followUp)
-	wake := seedInbound(t, dbURL, inboundRun{name: "wake", family: "vikunja-wake", state: "submitting",
+	wake := seedInbound(t, dbURL, inboundRun{name: "wake", family: "task-wake", state: "submitting",
 		submit: store.ActionPending}, followUp)
 	unread := seedInbound(t, dbURL, inboundRun{name: "unread", family: "vikunja-followup", state: "submitting",
 		submit: store.ActionPending, gordonMessage: true}, followUp)
@@ -104,14 +108,14 @@ func TestTaskInboundReadsTheLiveRunAndTheRunsWaiting(t *testing.T) {
 		t.Fatalf("live = %+v\nwant %+v", live, want)
 	}
 	want := []store.Waiting{
-		{Name: "fu", InboxID: fu, Family: "vikunja-followup", Variant: "claude-opus", Profile: followUp,
+		{Name: "fu", InboxID: fu, Family: run.TaskFollowUp, Variant: "claude-opus", Profile: followUp,
 			State: store.RunSubmitting, Queued: true, FollowUp: true, Found: true, Source: store.SourceVikunja,
 			Ref: "https://v/tasks/7#comment-fu", Body: "<p>also fix the docs</p>"},
-		{Name: "wake", InboxID: wake, Family: "vikunja-wake", Variant: "claude-opus", Profile: followUp,
+		{Name: "wake", InboxID: wake, Family: run.TaskWake, Variant: "claude-opus", Profile: followUp,
 			State: store.RunSubmitting, Queued: true},
-		{Name: "unread", InboxID: unread, Family: "vikunja-followup", Variant: "claude-opus", Profile: followUp,
+		{Name: "unread", InboxID: unread, Family: run.TaskFollowUp, Variant: "claude-opus", Profile: followUp,
 			State: store.RunSubmitting, Queued: true, FollowUp: true},
-		{Name: "asked", InboxID: asked, Family: "vikunja-followup", Variant: "claude-opus", Profile: followUp,
+		{Name: "asked", InboxID: asked, Family: run.TaskFollowUp, Variant: "claude-opus", Profile: followUp,
 			State: store.RunSubmitting, Queued: true, FollowUp: true, Found: true, Source: store.SourceVikunja,
 			Ref: "https://v/tasks/7#comment-asked", Body: "and the tests"},
 	}

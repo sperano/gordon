@@ -81,7 +81,7 @@ func statusOf(t *testing.T, s *store.Store) store.TaskStatus {
 // ignored is a decision of task 5 whose one family ignores the delivery.
 func ignored() route.Decision {
 	return route.Decision{DeliveryKey: "k", RequestKey: "vikunja/task/5",
-		Families: []route.FamilyDecision{{Family: run.VikunjaImplement, Project: "gordon", Outcome: route.Ignore,
+		Families: []route.FamilyDecision{{Family: run.TaskImplement, Project: "gordon", Outcome: route.Ignore,
 			Reason: route.ReasonInProgress}}}
 }
 

@@ -34,7 +34,7 @@ func TestAWSApplyStartDispatchesTheAWSApplyRun(t *testing.T) {
 	d := awsApplyRouter().Decide(startedBy(t, task(opsTask, hollingsworthID, []string{awsApplyLabel}, "claude-opus"), opsOwner),
 		route.State{Task: createdBy(opsOwner, hollingsworthID, awsApplyLabel)}, replay.Ledger{})
 	fd := d.Families[0]
-	expectFamily(t, fd, run.VikunjaImplement, route.Dispatch, "")
+	expectFamily(t, fd, run.TaskImplement, route.Dispatch, "")
 	if len(fd.Runs) != 1 {
 		t.Fatalf("runs %+v", fd.Runs)
 	}
@@ -65,7 +65,7 @@ func TestAWSApplyStartNeedsTheOwner(t *testing.T) {
 			d := awsApplyRouter().Decide(startedBy(t, task(opsTask, hollingsworthID, []string{awsApplyLabel}, "claude-opus"), c.doer),
 				route.State{Task: createdBy(c.creator, hollingsworthID, awsApplyLabel)}, replay.Ledger{})
 			fd := d.Families[0]
-			expectFamily(t, fd, run.VikunjaImplement, route.Ignore, c.reason)
+			expectFamily(t, fd, run.TaskImplement, route.Ignore, c.reason)
 			if len(fd.Runs) != 0 || len(fd.Actions) != 0 {
 				t.Fatalf("refused aws-apply start has runs %+v actions %v", fd.Runs, keys(fd.Actions))
 			}
@@ -122,7 +122,7 @@ func TestBlockedAWSApplyStartDispatches(t *testing.T) {
 	d := awsApplyRouter().Decide(startedBy(t, task(opsTask, hollingsworthID, []string{awsApplyLabel}, "claude-opus"), opsOwner),
 		route.State{Task: tk}, replay.Ledger{})
 	fd := d.Families[0]
-	expectFamily(t, fd, run.VikunjaImplement, route.Dispatch, "")
+	expectFamily(t, fd, run.TaskImplement, route.Dispatch, "")
 	if len(fd.Runs) != 1 || fd.Runs[0].Name != "vik-5-hollingsworth-aws-apply-opus" {
 		t.Fatalf("blocked aws-apply start runs %+v", fd.Runs)
 	}
@@ -176,7 +176,7 @@ func TestStartedRowWinsOverLabelModes(t *testing.T) {
 		t.Run(c.name, func(t *testing.T) {
 			d := c.r.Decide(startedBy(t, task(opsTask, hollingsworthID, c.labels, "claude-opus"), c.creator),
 				route.State{Task: createdBy(c.creator, hollingsworthID, c.labels...)}, running)
-			expectFamily(t, d.Families[0], run.VikunjaImplement, route.Ignore, route.ReasonInProgress)
+			expectFamily(t, d.Families[0], run.TaskImplement, route.Ignore, route.ReasonInProgress)
 		})
 	}
 }

@@ -1,0 +1,239 @@
+{
+  "description": "An agent PR on a kelos/task-<Gordon id> branch opens: its runs lead with task-<Gordon id>, and its task (read by the Vikunja id the branch's Gordon id resolves to) is labelled, moved to Review and told.",
+  "delivery": {
+    "source": "github",
+    "headers": {
+      "X-GitHub-Event": "pull_request",
+      "X-GitHub-Delivery": "66666666-2222-3333-4444-555555555555"
+    },
+    "body": {
+      "action": "opened",
+      "sender": {
+        "login": "sperano"
+      },
+      "repository": {
+        "full_name": "sperano/lucarne"
+      },
+      "pull_request": {
+        "number": 7,
+        "state": "open",
+        "draft": false,
+        "merged": false,
+        "user": {
+          "login": "sperano"
+        },
+        "head": {
+          "ref": "kelos/task-94401",
+          "sha": "0123456789abcdef0123456789abcdef01234567",
+          "repo": {
+            "full_name": "sperano/lucarne"
+          }
+        },
+        "base": {
+          "ref": "main"
+        },
+        "labels": [
+          {
+            "name": "kelos:claude-opus"
+          }
+        ]
+      }
+    }
+  },
+  "state": {
+    "pull_request": {
+      "repository": "sperano/lucarne",
+      "number": 7,
+      "state": "open",
+      "draft": false,
+      "merged": false,
+      "author": "sperano",
+      "head_ref": "kelos/task-94401",
+      "head_sha": "0123456789abcdef0123456789abcdef01234567",
+      "head_repo": "sperano/lucarne",
+      "base_ref": "main",
+      "labels": [
+        "kelos:claude-opus"
+      ],
+      "files": [
+        "internal/run/run.go",
+        "README.md"
+      ]
+    },
+    "pr_task": {
+      "ref": {
+        "id": 94401,
+        "gordon": true
+      },
+      "id": 4401,
+      "agent": "claude-opus"
+    },
+    "task": {
+      "id": 4401,
+      "gordon_id": 94401,
+      "project_id": 139,
+      "done": false,
+      "labels": [
+        "in progress"
+      ],
+      "assignees": [
+        "claude-opus"
+      ],
+      "buckets": [
+        "Doing"
+      ]
+    }
+  },
+  "ledger": {
+    "tasks": [
+      {
+        "task_id": 4401,
+        "status": "running"
+      }
+    ],
+    "gordon_ids": [
+      {
+        "task_id": 4401,
+        "gordon_id": 94401
+      }
+    ]
+  },
+  "expect": {
+    "outcome": "dispatch",
+    "delivery_key": "github/delivery/66666666-2222-3333-4444-555555555555",
+    "request_key": "github/sperano/lucarne/pull/7/opened/0123456789abcdef0123456789abcdef01234567",
+    "families": [
+      {
+        "family": "pr-review",
+        "project": "lucarne",
+        "outcome": "dispatch",
+        "runs": [
+          {
+            "name": "task-94401-lucarne-challenger-7-01234567",
+            "identity": {
+              "family": "pr-review",
+              "project": "lucarne",
+              "workspace": "lucarne",
+              "variant": "claude-opus",
+              "reviewer": "pr-challenger",
+              "pr": 7,
+              "head_sha": "0123456789abcdef0123456789abcdef01234567",
+              "head_ref": "kelos/task-94401"
+            },
+            "profile": {
+              "config_version": "hollingsworth-bf18aa5",
+              "variant": "claude-opus",
+              "agent": "claude-code",
+              "model": "claude-opus-5-5[1m]",
+              "effort": "medium",
+              "image": "ericsperano/kelos-claude-code:0.64.0-20261120-031945-6f37b61",
+              "credential_type": "oauth",
+              "credential_secret": "claude-oauth",
+              "mode": "review",
+              "profile": "review",
+              "service_account": "pr-review",
+              "workspace": "lucarne",
+              "read_only": false,
+              "capabilities": [
+                "github-write",
+                "github-readonly"
+              ]
+            }
+          },
+          {
+            "name": "task-94401-lucarne-idiomatic-go-7-01234567",
+            "identity": {
+              "family": "pr-review",
+              "project": "lucarne",
+              "workspace": "lucarne",
+              "variant": "claude-sonnet",
+              "reviewer": "idiomatic-go",
+              "pr": 7,
+              "head_sha": "0123456789abcdef0123456789abcdef01234567",
+              "head_ref": "kelos/task-94401"
+            },
+            "profile": {
+              "config_version": "hollingsworth-bf18aa5",
+              "variant": "claude-sonnet",
+              "agent": "claude-code",
+              "model": "claude-sonnet-5",
+              "effort": "medium",
+              "image": "ericsperano/kelos-claude-code:0.64.0-20261120-031945-6f37b61",
+              "credential_type": "oauth",
+              "credential_secret": "claude-oauth",
+              "mode": "review",
+              "profile": "review",
+              "service_account": "pr-review",
+              "workspace": "lucarne",
+              "read_only": false,
+              "capabilities": [
+                "github-write",
+                "github-readonly"
+              ]
+            }
+          }
+        ],
+        "actions": [
+          {
+            "key": "submit-task:kelos/kelos-agents/task-94401-lucarne-challenger-7-01234567",
+            "kind": "submit-task",
+            "target": "kelos/kelos-agents/task-94401-lucarne-challenger-7-01234567"
+          },
+          {
+            "key": "supersede-reviews:kelos/kelos-agents/task-94401-lucarne-challenger-7-01234567",
+            "kind": "supersede-reviews",
+            "target": "kelos/kelos-agents/task-94401-lucarne-challenger-7-01234567",
+            "after": "submit-task:kelos/kelos-agents/task-94401-lucarne-challenger-7-01234567"
+          },
+          {
+            "key": "submit-task:kelos/kelos-agents/task-94401-lucarne-idiomatic-go-7-01234567",
+            "kind": "submit-task",
+            "target": "kelos/kelos-agents/task-94401-lucarne-idiomatic-go-7-01234567"
+          },
+          {
+            "key": "supersede-reviews:kelos/kelos-agents/task-94401-lucarne-idiomatic-go-7-01234567",
+            "kind": "supersede-reviews",
+            "target": "kelos/kelos-agents/task-94401-lucarne-idiomatic-go-7-01234567",
+            "after": "submit-task:kelos/kelos-agents/task-94401-lucarne-idiomatic-go-7-01234567"
+          }
+        ]
+      },
+      {
+        "family": "pr-open",
+        "project": "lucarne",
+        "outcome": "act",
+        "actions": [
+          {
+            "key": "add-label:vikunja/task/4401:pr open",
+            "kind": "add-label",
+            "target": "vikunja/task/4401",
+            "value": "pr open"
+          },
+          {
+            "key": "move-bucket:vikunja/task/4401:Review",
+            "kind": "move-bucket",
+            "target": "vikunja/task/4401",
+            "value": "Review"
+          },
+          {
+            "key": "post-notice:vikunja/task/4401:pr-open:sperano/lucarne#7",
+            "kind": "post-notice",
+            "target": "vikunja/task/4401",
+            "value": "pr-open",
+            "detail": "sperano/lucarne#7"
+          }
+        ]
+      }
+    ],
+    "status_change": {
+      "task_id": 4401,
+      "status": "review",
+      "from": [
+        "backlog",
+        "queued",
+        "running",
+        "waiting_on_you"
+      ]
+    }
+  }
+}

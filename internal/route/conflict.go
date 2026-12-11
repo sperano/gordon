@@ -118,7 +118,7 @@ func (r Router) conflictGate(fd *FamilyDecision, gh *event.GitHub, pr event.Pull
 // request (linked to a task) is an agent's to fix, and its run takes the
 // linked task's agent (PRVariant).
 func (r Router) conflictVariant(fd *FamilyDecision, pr event.PullRequest, st State) (string, bool) {
-	if _, ok := LinkedTaskID(pr); !ok {
+	if _, ok := LinkedTask(pr); !ok {
 		fd.Outcome, fd.Reason = Ignore, ReasonNoLinkedTask
 		return "", false
 	}
@@ -133,7 +133,7 @@ func (r Router) conflictVariant(fd *FamilyDecision, pr event.PullRequest, st Sta
 // takes given its linked task t, as the router decides it; false when it
 // would take none (the pull request is linked to no task).
 func (r Router) ConflictVariant(pr event.PullRequest, t PRTask) (string, bool) {
-	if _, ok := LinkedTaskID(pr); !ok {
+	if _, ok := LinkedTask(pr); !ok {
 		return "", false
 	}
 	return r.PRVariant(t), true

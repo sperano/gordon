@@ -17,6 +17,7 @@
 		momentText,
 		parseResult,
 		refText,
+		reasonText,
 		requestText,
 		shortSha,
 		stateTone
@@ -73,7 +74,7 @@
 		{#if facts.length > 0}<span class="facts">{facts.join(FACT_SEP)}</span>{/if}
 		{#if pin}<a href={pin} target="_blank" rel="noopener noreferrer">pin PR</a>{/if}
 	</div>
-	{#if build.reason && !failure}<div class="note">{build.reason}</div>{/if}
+	{#if build.reason && !failure}<div class="note">{reasonText(build.reason, now)}</div>{/if}
 	{#if failure}<div class="failure">{failure}</div>{/if}
 	{#if build.taskName}<div class="note mono">{build.taskName}</div>{/if}
 	{#if cancel}

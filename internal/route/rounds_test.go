@@ -87,6 +87,11 @@ func TestRoundCapCountsAnnouncedBotRounds(t *testing.T) {
 		{"another PR's notask announcements do not count", announcedAs(3, "notask-vigie-followup-44-rev%d"), replay.Ledger{}, route.Dispatch, ""},
 		{"another PR's pr- announcements do not count", announcedAs(3, "pr-vigie-followup-44-rev%d"), replay.Ledger{}, route.Dispatch, ""},
 		{"another PR's task-led announcements do not count", announcedAs(3, "vik-5-vigie-followup-44-rev%d"), replay.Ledger{}, route.Dispatch, ""},
+		{"rounds announced by Gordon-id task-led names count", announcedAs(3, "task-900-vigie-followup-4-rev%d"), replay.Ledger{}, route.Act, route.ReasonRoundCap},
+		{"rounds announced by Gordon-id names with the workspace code count", announcedAs(3, "task-900-2374c080-followup-4-rev%d"), replay.Ledger{}, route.Act, route.ReasonRoundCap},
+		{"a submitted Gordon-id task-led run counts", rounds(2), replay.Ledger{Runs: []route.RunRecord{
+			{Name: "task-900-vigie-followup-4-rev999-retry1", Family: run.PRFollowUp, Workspace: "vigie", PR: 4}}}, route.Act, route.ReasonRoundCap},
+		{"another PR's Gordon-id announcements do not count", announcedAs(3, "task-900-vigie-followup-44-rev%d"), replay.Ledger{}, route.Dispatch, ""},
 	}
 	for _, c := range cases {
 		t.Run(c.name, func(t *testing.T) {

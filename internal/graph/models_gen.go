@@ -403,6 +403,15 @@ type NewTaskRelation struct {
 	Other ID           `json:"other"`
 }
 
+// The proposal an agent's subtask was created for.
+type OwnProposal struct {
+	// Its proposal id, what approveSubtasks and rejectSubtasks take.
+	ID    ID            `json:"id"`
+	State ProposalState `json:"state"`
+	// The task whose agent proposed it, the id approveSubtasks and rejectSubtasks take; null when Gordon holds no such task.
+	Parent *TaskSummary `json:"parent,omitempty"`
+}
+
 // A recorded "wake me when these are done": the agent's next run starts,
 // with what happened to each, once every member is settled.
 type PendingWake struct {

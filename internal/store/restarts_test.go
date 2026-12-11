@@ -51,7 +51,7 @@ func TestFailedUndecided(t *testing.T) {
 	}
 	f := got[0]
 	if f.Name != runName || f.InboxID != id || f.RequestKey != "vikunja/comment/1" || f.Project != "gordon" ||
-		f.Identity.Family != run.VikunjaFollowUp || f.Identity.TaskID != 5 || f.Profile.ConfigVersion != "v1" {
+		f.Identity.Family != run.TaskFollowUp || f.Identity.TaskID != 5 || f.Profile.ConfigVersion != "v1" {
 		t.Errorf("failed run %+v", f)
 	}
 	if got := undecided(t, s, "vigie"); len(got) != 0 {
@@ -91,7 +91,7 @@ func TestDecideFailedRecordsTheRestart(t *testing.T) {
 		t.Errorf("mark %q", mark)
 	}
 	r, err := s.RunToSubmit(ctx, restart.Name)
-	if err != nil || r.InboxID != id || r.State != "submitting" || r.Family != run.VikunjaFollowUp || r.Task == nil {
+	if err != nil || r.InboxID != id || r.State != "submitting" || r.Family != run.TaskFollowUp || r.Task == nil {
 		t.Fatalf("restart run %+v, %v", r, err)
 	}
 	if n := count(t, dbURL, `SELECT count(*) FROM actions WHERE inbox_id = $1 AND family = 'limit-restart'
@@ -163,7 +163,7 @@ func TestRecordCompletionOnce(t *testing.T) {
 	s, dbURL := storetest.Open(t)
 	id := failedRun(t, s)
 	at := time.Date(2026, 11, 20, 10, 0, 0, 0, time.UTC)
-	c := store.Completion{Name: runName, InboxID: id, Family: run.VikunjaFollowUp, Project: "gordon", TaskUID: "uid-1",
+	c := store.Completion{Name: runName, InboxID: id, Family: run.TaskFollowUp, Project: "gordon", TaskUID: "uid-1",
 		Phase: kelos.PhaseFailed, Completed: &at, Results: map[string]string{"cost-usd": "1.5"}}
 	if err := s.RecordCompletion(ctx, c); err != nil {
 		t.Fatal(err)
@@ -178,7 +178,7 @@ func TestRecordCompletionOnce(t *testing.T) {
 	var results map[string]string
 	storetest.QueryRow(t, dbURL, `SELECT phase, family, project, task_uid, completed_at, results FROM run_completions
 		WHERE name = $1 AND inbox_id = $2`, []any{runName, id}, &phase, &family, &project, &uid, &completed, &results)
-	if phase != kelos.PhaseFailed || family != string(run.VikunjaFollowUp) || project != "gordon" || uid != "uid-1" ||
+	if phase != kelos.PhaseFailed || family != string(run.TaskFollowUp) || project != "gordon" || uid != "uid-1" ||
 		!completed.Equal(at) || !maps.Equal(results, c.Results) {
 		t.Errorf("completion %s %s %s %s %v %v: the first record stands", phase, family, project, uid, completed, results)
 	}
@@ -216,7 +216,7 @@ func TestGrantWorkerRestartRights(t *testing.T) {
 	if ok, err := ws.DecideFailed(ctx, f, store.LimitRestarted, &restart, fd); err != nil || !ok {
 		t.Fatalf("worker DecideFailed = %v, %v", ok, err)
 	}
-	if err := ws.RecordCompletion(ctx, store.Completion{Name: runName, InboxID: id, Family: run.VikunjaFollowUp,
+	if err := ws.RecordCompletion(ctx, store.Completion{Name: runName, InboxID: id, Family: run.TaskFollowUp,
 		Phase: kelos.PhaseFailed}); err != nil {
 		t.Fatalf("worker RecordCompletion: %v", err)
 	}

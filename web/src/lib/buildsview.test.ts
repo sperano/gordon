@@ -16,6 +16,7 @@ import {
 	parseResult,
 	platformLabel,
 	queueKey,
+	reasonText,
 	refText,
 	requestText,
 	shortSha,
@@ -155,6 +156,21 @@ describe('ages and facts', () => {
 		expect(dueText({ notBefore: '2026-12-09T12:03:00Z' }, NOW)).toBe('due in 3m');
 		expect(dueText({ notBefore: '2026-12-09T11:59:00Z' }, NOW)).toBe('');
 		expect(dueText({ notBefore: null }, NOW)).toBe('');
+	});
+
+	it('writes the times in a reason for the reader, with the span while ahead', () => {
+		expect(reasonText('quiet window until 2026-12-09T15:30:49Z', NOW)).toBe(
+			'quiet window until Dec 9, 2026, 15:30 UTC (in 3h)'
+		);
+		expect(reasonText('held from 2026-12-09T11:00:00.5+01:00 to 2026-12-09T12:00:30Z', NOW)).toBe(
+			'held from Dec 9, 2026, 10:00 UTC to Dec 9, 2026, 12:00 UTC (in 30s)'
+		);
+		expect(reasonText('quiet window until 2026-12-09T15:30Z', NOW)).toBe(
+			'quiet window until Dec 9, 2026, 15:30 UTC (in 3h)'
+		);
+		expect(reasonText('quiet window until 2026-12-09T12:00:00Z', NOW)).toBe('quiet window until Dec 9, 2026, 12:00 UTC');
+		expect(reasonText('missing required checks: ci', NOW)).toBe('missing required checks: ci');
+		expect(reasonText('pinned on 2026-12-09', NOW)).toBe('pinned on 2026-12-09');
 	});
 
 	it('says how long a build took, only when it started and finished', () => {

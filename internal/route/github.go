@@ -157,8 +157,8 @@ func prCommentOf(ev event.Event) PRComment {
 func (r Router) botRequest(bot profile.Bot, gh *event.GitHub, st State) string {
 	optIn, known := false, false
 	if st.PullRequest != nil && st.PRTask != nil {
-		id, _ := LinkedTaskID(*st.PullRequest)
-		known = st.PRTask.ID == id
+		ref, _ := LinkedTask(*st.PullRequest)
+		known = st.PRTask.Ref == ref
 		optIn = known && st.PRTask.suggestionsOn()
 	}
 	found, err := botFindings(bot, gh.Body, optIn || !known)

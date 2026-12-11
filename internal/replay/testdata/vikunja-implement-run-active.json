@@ -62,7 +62,7 @@
     "request_key": "vikunja/task/4101",
     "families": [
       {
-        "family": "vikunja-implement",
+        "family": "task-implement",
         "project": "hollingsworth",
         "outcome": "duplicate",
         "reason": "run-active"

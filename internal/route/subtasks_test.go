@@ -79,16 +79,16 @@ func TestWake(t *testing.T) {
 		family  run.Family
 	}{
 		{"follow-up", inBucket("Doing", nil, "claude-opus"), rowStatus(route.StatusRunning), route.Dispatch, "",
-			run.BranchPrefix + "5", run.VikunjaWake},
+			run.LegacyBranchPrefix + "5", run.TaskWake},
 		{"discuss", inBucket("Doing", []string{"discuss"}, "claude-opus"), rowStatus(route.StatusWaitingOnYou),
-			route.Dispatch, "", "", run.VikunjaWakeDiscuss},
+			route.Dispatch, "", "", run.TaskWakeDiscuss},
 		{"cancelled", inBucket("To-Do", nil, "claude-opus"), rowStatus(route.StatusBacklog), route.Ignore,
-			route.ReasonWakeNoRun, "", run.VikunjaWake},
+			route.ReasonWakeNoRun, "", run.TaskWake},
 		{"done", &event.Task{ID: 5, ProjectID: 136, Done: true, Assignees: []string{"claude-opus"}},
-			rowStatus(route.StatusDone), route.Ignore, route.ReasonWakeNoRun, "", run.VikunjaWake},
+			rowStatus(route.StatusDone), route.Ignore, route.ReasonWakeNoRun, "", run.TaskWake},
 		{"redelivered", inBucket("Doing", nil, "claude-opus"), rowStatus(route.StatusRunning,
-			route.RunRecord{Name: name, Active: true, Exists: true, Family: run.VikunjaWake, TaskID: 5}),
-			route.Duplicate, route.ReasonRunActive, "", run.VikunjaWake},
+			route.RunRecord{Name: name, Active: true, Exists: true, Family: run.TaskWake, TaskID: 5}),
+			route.Duplicate, route.ReasonRunActive, "", run.TaskWake},
 	} {
 		t.Run(c.name, func(t *testing.T) {
 			d := router().DecideAuthenticated(gordonCmd(t, wake), wakeState(c.task), c.led)

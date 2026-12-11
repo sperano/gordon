@@ -125,17 +125,17 @@ func TestTaskUpdatedEligibility(t *testing.T) {
 		outcome route.Outcome
 		reason  string
 	}{
-		{"chain parent", []string{"chain"}, []string{"chain"}, "", run.VikunjaImplement, route.Ignore, route.ReasonChain},
-		{"chain discuss", []string{"chain", "discuss"}, []string{"chain", "discuss"}, "", run.VikunjaDiscuss, route.Dispatch, ""},
+		{"chain parent", []string{"chain"}, []string{"chain"}, "", run.TaskImplement, route.Ignore, route.ReasonChain},
+		{"chain discuss", []string{"chain", "discuss"}, []string{"chain", "discuss"}, "", run.TaskDiscuss, route.Dispatch, ""},
 		{"the in-progress label is not read", []string{"in progress"}, []string{"in progress"}, route.StatusBacklog,
-			run.VikunjaImplement, route.Dispatch, ""},
-		{"running", nil, nil, route.StatusRunning, run.VikunjaImplement, route.Ignore, route.ReasonInProgress},
-		{"in review", nil, nil, route.StatusReview, run.VikunjaImplement, route.Ignore, route.ReasonInProgress},
-		{"waiting on the owner", nil, nil, route.StatusWaitingOnYou, run.VikunjaImplement, route.Ignore, route.ReasonInProgress},
-		{"queued", nil, nil, route.StatusQueued, run.VikunjaImplement, route.Dispatch, ""},
-		{"reopened", nil, nil, route.StatusDone, run.VikunjaImplement, route.Dispatch, ""},
-		{"no-agent", []string{"no-agent"}, []string{"no-agent"}, "", run.VikunjaImplement, route.Ignore, route.ReasonNoAgentLabel},
-		{"no-agent since", nil, []string{"no-agent"}, "", run.VikunjaImplement, route.Stale, route.ReasonNoAgentLabel},
+			run.TaskImplement, route.Dispatch, ""},
+		{"running", nil, nil, route.StatusRunning, run.TaskImplement, route.Ignore, route.ReasonInProgress},
+		{"in review", nil, nil, route.StatusReview, run.TaskImplement, route.Ignore, route.ReasonInProgress},
+		{"waiting on the owner", nil, nil, route.StatusWaitingOnYou, run.TaskImplement, route.Ignore, route.ReasonInProgress},
+		{"queued", nil, nil, route.StatusQueued, run.TaskImplement, route.Dispatch, ""},
+		{"reopened", nil, nil, route.StatusDone, run.TaskImplement, route.Dispatch, ""},
+		{"no-agent", []string{"no-agent"}, []string{"no-agent"}, "", run.TaskImplement, route.Ignore, route.ReasonNoAgentLabel},
+		{"no-agent since", nil, []string{"no-agent"}, "", run.TaskImplement, route.Stale, route.ReasonNoAgentLabel},
 	}
 	for _, c := range cases {
 		led := replay.Ledger{Tasks: []replay.TaskStatus{{TaskID: 5, Status: c.status}}}
@@ -188,7 +188,7 @@ func TestOnlyAMoveIntoDoingStarts(t *testing.T) {
 	for _, c := range cases {
 		t.Run(c.name, func(t *testing.T) {
 			d := r.Decide(updated(t, task(5, 136, nil, c.tk.Assignees...)), route.State{Task: c.tk}, c.led)
-			expectFamily(t, d.Families[0], run.VikunjaImplement, c.outcome, c.reason)
+			expectFamily(t, d.Families[0], run.TaskImplement, c.outcome, c.reason)
 			if c.outcome != route.Dispatch && slices.ContainsFunc(d.Families, func(fd route.FamilyDecision) bool {
 				return fd.Family == run.VikunjaDoingUnassigned
 			}) {
@@ -222,7 +222,7 @@ func TestFreshProjectWins(t *testing.T) {
 	}
 	between := r.Decide(comment(t, task(5, 99, nil, "claude-opus"), 9, "<p>/gordon go</p>", "eric"),
 		route.State{Task: fresh(5, 98, nil, "claude-opus")}, replay.Ledger{})
-	expectFamily(t, family(t, between), run.VikunjaFollowUpAnswer, route.Ignore, route.ReasonProjectNotConfigured)
+	expectFamily(t, family(t, between), run.TaskFollowUpAnswer, route.Ignore, route.ReasonProjectNotConfigured)
 }
 
 func TestTaskCommentModes(t *testing.T) {
@@ -231,14 +231,14 @@ func TestTaskCommentModes(t *testing.T) {
 	busy := r.Decide(comment(t, task(5, 136, []string{"pr open"}, "claude-opus"), 9, text, "eric"),
 		route.State{Task: fresh(5, 136, []string{"pr open"}, "claude-opus")}, replay.Ledger{})
 	fd := family(t, busy)
-	expectFamily(t, fd, run.VikunjaFollowUp, route.Dispatch, "")
+	expectFamily(t, fd, run.TaskFollowUp, route.Dispatch, "")
 	if fd.Runs[0].Branch != "kelos/vikunja-5" {
 		t.Errorf("pr open follow-up branch %q", fd.Runs[0].Branch)
 	}
 	exists := r.Decide(comment(t, task(5, 136, nil, "claude-opus"), 9, text, "eric"), route.State{Task: fresh(5, 136, nil, "claude-opus")},
 		replay.Ledger{Runs: []route.RunRecord{{Name: "vik-5-sillage-followup-cmt9", Exists: true}}})
 	fd = family(t, exists)
-	expectFamily(t, fd, run.VikunjaFollowUpAnswer, route.Duplicate, route.ReasonRunExists)
+	expectFamily(t, fd, run.TaskFollowUpAnswer, route.Duplicate, route.ReasonRunExists)
 	if len(fd.Actions) != 0 {
 		t.Errorf("duplicate has actions %v", keys(fd.Actions))
 	}
@@ -286,13 +286,13 @@ func TestDiscussRunDeduplicatesByItsOwnName(t *testing.T) {
 	r := router()
 	discuss := []string{"discuss"}
 	decide := func(name string) route.FamilyDecision {
-		led := replay.Ledger{Runs: []route.RunRecord{{Name: name, Exists: true, Family: run.VikunjaDiscuss, TaskID: 5}}}
+		led := replay.Ledger{Runs: []route.RunRecord{{Name: name, Exists: true, Family: run.TaskDiscuss, TaskID: 5}}}
 		return family(t, r.Decide(updated(t, task(5, 136, discuss, "claude-opus")),
 			route.State{Task: fresh(5, 136, discuss, "claude-opus")}, led))
 	}
-	expectFamily(t, decide("vik-5-sillage-discuss-opus"), run.VikunjaDiscuss, route.Duplicate, route.ReasonRunExists)
+	expectFamily(t, decide("vik-5-sillage-discuss-opus"), run.TaskDiscuss, route.Duplicate, route.ReasonRunExists)
 	fd := decide("vik-5-sillage-impl-opus")
-	expectFamily(t, fd, run.VikunjaDiscuss, route.Dispatch, "")
+	expectFamily(t, fd, run.TaskDiscuss, route.Dispatch, "")
 	if len(fd.Runs) != 1 || fd.Runs[0].Name != "vik-5-sillage-discuss-opus" {
 		t.Fatalf("discuss runs %+v", fd.Runs)
 	}

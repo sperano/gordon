@@ -90,7 +90,7 @@ func (s *Store) RunInfo(ctx context.Context, name string) (RunInfo, error) {
 	if errors.Is(err, pgx.ErrNoRows) {
 		return RunInfo{}, ErrUnknownRun
 	}
-	r.Family = run.Family(family)
+	r.Family = run.ParseFamily(family)
 	return r, err
 }
 
