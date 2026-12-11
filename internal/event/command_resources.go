@@ -32,9 +32,9 @@ func (c Command) validResources() error {
 		c.FixSuggestions != nil || c.Comment != 0 || c.Message != 0 || c.Chain != 0 || c.subtaskArgsSet():
 		return fmt.Errorf("%w: set-resources takes only its resources", ErrMalformed)
 	case !validChoice(r.Cores):
-		return fmt.Errorf("%w: cores must be empty or 1 to %d printable characters", ErrMalformed, MaxChoiceLength)
+		return fmt.Errorf("%w: cores must be empty or at most %d bytes of printable UTF-8", ErrMalformed, MaxChoiceLength)
 	case !validChoice(r.Memory):
-		return fmt.Errorf("%w: memory must be empty or 1 to %d printable characters", ErrMalformed, MaxChoiceLength)
+		return fmt.Errorf("%w: memory must be empty or at most %d bytes of printable UTF-8", ErrMalformed, MaxChoiceLength)
 	}
 	return nil
 }

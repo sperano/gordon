@@ -15,7 +15,7 @@ import (
 func TestCommandSetResourcesIsStored(t *testing.T) {
 	f := &fakeTasks{}
 	api := tasksAPI(t, f)
-	body := `{"command":"set-resources","resources":{"cores":"cores-8","memory":""}}`
+	body := `{"command":"set-resources","resources":{"cores":"","memory":"16Gi"}}`
 	if rec := postCommand(api, commandsPath, "k-res", body); rec.Code != http.StatusAccepted {
 		t.Fatalf("status %d %s, want 202", rec.Code, rec.Body)
 	}
@@ -31,7 +31,7 @@ func TestCommandSetResourcesIsStored(t *testing.T) {
 		t.Fatal(err)
 	}
 	if stored.Name != event.CommandSetResources || stored.Resources == nil ||
-		*stored.Resources != (event.CommandResources{Cores: "cores-8"}) {
-		t.Errorf("stored %+v, want set-resources cores-8 and none", stored)
+		*stored.Resources != (event.CommandResources{Memory: "16Gi"}) {
+		t.Errorf("stored %+v, want set-resources none and 16Gi", stored)
 	}
 }

@@ -2258,7 +2258,7 @@ The model-free commands. A start, a cancel and a close decide their
 runs from the task row's status and the ledger, as the Kanban drag does
 (a card moved into Doing is a start, back to the backlog a cancel,
 marked done a close); the others are the writes of a Gordon action (an
-existing one, or `create-subtask`'s, `create-task`'s, `ask`'s, `set-fix-suggestions`'s, `set-agent`'s or `move`'s own), so the family that
+existing one, or `create-subtask`'s, `create-task`'s, `ask`'s, `set-fix-suggestions`'s, `set-agent`'s, `set-resources`'s or `move`'s own), so the family that
 action belongs to, if any, does the rest from the update it causes
 (`ask`'s `ask-session` belongs to none: it records its reply itself, see
 "Ask lane"). A `do` is no write at all but the owner's message: it is

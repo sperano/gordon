@@ -79,6 +79,8 @@ describe('commandsApi', () => {
 		expect(bodies).toEqual([
 			{ query: SET_RESOURCES_MUTATION, variables: { id: '1', key: 'k6', cores: 'cores-8', memory: '' } }
 		]);
+		await api.setResources('1', 'k7', { cores: '', memory: '16Gi' });
+		expect(bodies[1]).toEqual({ query: SET_RESOURCES_MUTATION, variables: { id: '1', key: 'k7', cores: '', memory: '16Gi' } });
 	});
 
 	it('moves the task to the project named', async () => {

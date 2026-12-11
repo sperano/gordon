@@ -65,6 +65,9 @@ describe('loadThread', () => {
 			expect(q).toContain('ownProposal { id state parent { id title } }');
 			expect(q).toContain('proposals { id title mode state task blockedBy outcome failure }');
 			expect(q).toContain('builds { id image environment state result }');
+			expect(q).toContain('effort cores memory local');
+			expect(q).toContain('coreChoices { name cores }');
+			expect(q).toContain('memoryChoices { name memory }');
 		}
 		for (const q of [TASK_QUERY, TRANSCRIPT_QUERY]) {
 			expect(q).toContain('entries { id at source kind author reviewer detail ref body key }');

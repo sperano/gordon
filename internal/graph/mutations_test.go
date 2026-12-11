@@ -50,6 +50,8 @@ func TestEachMutationStoresItsCommand(t *testing.T) {
 			event.Command{Name: event.CommandSetAgent, Agent: "claude-sonnet"}},
 		{"set resources", `setResources(id: 1, key: "k", cores: "cores-8", memory: "")`, "setResources",
 			event.Command{Name: event.CommandSetResources, Resources: &event.CommandResources{Cores: "cores-8"}}},
+		{"set memory", `setResources(id: 1, key: "k", cores: "", memory: "16Gi")`, "setResources",
+			event.Command{Name: event.CommandSetResources, Resources: &event.CommandResources{Memory: "16Gi"}}},
 		{"move", `moveTask(id: 1, key: "k", project: "dummy")`, "moveTask",
 			event.Command{Name: event.CommandMove, Project: "dummy"}},
 		{"delete", `deleteTask(id: 1, key: "k")`, "deleteTask", event.Command{Name: event.CommandDelete}},

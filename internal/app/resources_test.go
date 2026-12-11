@@ -38,7 +38,7 @@ func TestRouterTakesTheResourceChoices(t *testing.T) {
 }
 
 // TestResourcesSetterIsRegistered: the store performs set-resources,
-// with or without Kelos.
+// on a worker without Kelos too.
 func TestResourcesSetterIsRegistered(t *testing.T) {
 	s := &store.Store{}
 	ex := executors(config.Worker{Routing: profile.Defaults()}, s, nil, nil, nil, discardLog(), nil, nil, nil)
