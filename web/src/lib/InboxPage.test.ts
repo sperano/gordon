@@ -13,6 +13,7 @@ const FULL: InboxData = {
 		task({ id: '7', title: 'Answer me', project: 'hollingsworth', mode: 'DISCUSS', agent: 'codex', local: true }),
 		task({ id: '8', title: 'Second', updatedAt: '2026-12-04T12:00:00Z', origin: 'CLUSTER_TRIAGE' })
 	],
+	readyToMerge: [task({ id: '6', title: 'Ready now', status: 'READY_TO_MERGE' })],
 	review: [task({ id: '9', title: 'Merge me', status: 'REVIEW', effort: 'high', manualSteps: true })],
 	accounts: []
 };
@@ -47,7 +48,7 @@ async function settle() {
 }
 
 describe('InboxPage', () => {
-	it('lists the tasks waiting on the owner and in review, with their fields', async () => {
+	it('lists the tasks waiting on the owner, ready to merge and in review, with their fields', async () => {
 		render(InboxPage, { load: loader(FULL), now: () => NOW, refreshMs: REFRESH });
 		await settle();
 
@@ -68,6 +69,13 @@ describe('InboxPage', () => {
 		expect(rows[1].querySelector('time')?.textContent).toBe('2d ago');
 		expect([...rows[1].querySelectorAll('.chip')].map((c) => c.textContent)).toEqual(['gordon', 'do', 'cluster triage']);
 
+		const ready = screen.getByRole('region', { name: 'Ready to merge' });
+		expect(ready.classList.contains('ready-to-merge')).toBe(true);
+		expect(within(ready).getByRole('heading', { level: 2 }).textContent).toMatch(/Ready to merge\s*1/);
+		expect(within(ready).getByRole('listitem').querySelector('a')?.getAttribute('href')).toBe('/tasks/6');
+
+		const regions = screen.getAllByRole('region').map((r) => r.getAttribute('aria-label'));
+		expect(regions).toEqual(['Waiting on you', 'Ready to merge', 'In review']);
 		const review = screen.getByRole('region', { name: 'In review' });
 		const reviewRow = within(review).getByRole('listitem');
 		expect(within(reviewRow).getByRole('link').getAttribute('href')).toBe('/tasks/9');
@@ -77,7 +85,7 @@ describe('InboxPage', () => {
 			'effort high',
 			'manual steps'
 		]);
-		expect(document.title).toBe('(3) gordon');
+		expect(document.title).toBe('(4) gordon');
 	});
 
 	it('lists a limited account in use with its windows still active and what to do', async () => {
@@ -107,7 +115,7 @@ describe('InboxPage', () => {
 		);
 		expect([...rows[1].querySelectorAll('.chip')].map((c) => c.textContent)).toEqual(['weekly until Thu 09:00 UTC']);
 		expect(rows[1].querySelector('.remedy')?.textContent).toBe('Wait for the reset.');
-		expect(document.title).toBe('(5) gordon');
+		expect(document.title).toBe('(6) gordon');
 	});
 
 	it('shows no account section when no account in use is limited', async () => {
@@ -118,14 +126,19 @@ describe('InboxPage', () => {
 		render(InboxPage, { load: loader({ ...FULL, accounts }), now: () => NOW, refreshMs: REFRESH });
 		await settle();
 		expect(screen.queryByRole('region', { name: 'Limited accounts' })).toBeNull();
-		expect(document.title).toBe('(3) gordon');
+		expect(document.title).toBe('(4) gordon');
 	});
 
 	it('says when nothing needs the owner', async () => {
-		render(InboxPage, { load: loader({ waitingOnYou: [], review: [], accounts: [] }), now: () => NOW, refreshMs: REFRESH });
+		render(InboxPage, {
+			load: loader({ waitingOnYou: [], readyToMerge: [], review: [], accounts: [] }),
+			now: () => NOW,
+			refreshMs: REFRESH
+		});
 		expect(screen.getByText('Reading the inbox…')).toBeTruthy();
 		await settle();
 		expect(screen.getByText('Nothing is waiting on you.')).toBeTruthy();
+		expect(screen.getByText('No pull request is ready to merge.')).toBeTruthy();
 		expect(screen.getByText('No pull request waits for your review.')).toBeTruthy();
 		expect(screen.queryByText('Reading the inbox…')).toBeNull();
 		expect(document.title).toBe('gordon');
@@ -140,7 +153,7 @@ describe('InboxPage', () => {
 	});
 
 	it('reads again on each interval, keeps the last answer under an error and clears the error once read', async () => {
-		const updated: InboxData = { waitingOnYou: [], review: FULL.review, accounts: [] };
+		const updated: InboxData = { waitingOnYou: [], readyToMerge: [], review: FULL.review, accounts: [] };
 		const load = loader(FULL, new Error('Gordon is unreachable'), updated);
 		render(InboxPage, { load, now: () => NOW, refreshMs: REFRESH });
 		await settle();
@@ -195,7 +208,7 @@ describe('InboxPage', () => {
 		const load = loader(FULL);
 		const { unmount } = render(InboxPage, { load, now: () => NOW, refreshMs: REFRESH });
 		await settle();
-		expect(document.title).toBe('(3) gordon');
+		expect(document.title).toBe('(4) gordon');
 		unmount();
 		expect(document.title).toBe(inboxTitle(undefined));
 		await vi.advanceTimersByTimeAsync(3 * REFRESH);

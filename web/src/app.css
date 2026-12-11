@@ -78,6 +78,8 @@
 	--color-status-waiting-on-you-bg: var(--color-warning-bg);
 	--color-status-review: var(--color-info);
 	--color-status-review-bg: var(--color-info-bg);
+	--color-status-ready-to-merge: var(--color-merged);
+	--color-status-ready-to-merge-bg: var(--color-merged-bg);
 	--color-status-done: var(--color-neutral);
 	--color-status-done-bg: var(--color-neutral-bg);
 	--color-status-wont-do: var(--color-muted);

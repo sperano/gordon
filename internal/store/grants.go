@@ -140,21 +140,28 @@ const (
 
 // workerInsertCondition is the worker's insert check: a synthetic row
 // that is no agent's, or an agent's command row that is not synthetic
-// and carries one of event.AgentCommands.
+// and carries one of event.AgentCommands on a task or, under an agent's
+// key, one of event.AgentProjectCommands on a project.
 var (
 	workerInsertCondition = "(source IN ('" + string(event.SourceVikunja) + "', '" + string(event.SourceGitHub) +
 		"', '" + string(event.SourceCommand) + "') AND headers ? '" + SyntheticHeader + "' AND NOT headers ? '" +
 		event.AgentCommandHeader + "') OR (source = '" + string(event.SourceCommand) + "' AND headers ? '" +
-		event.AgentCommandHeader + "' AND NOT headers ? '" + SyntheticHeader + "' AND " + webBody +
-		" ->> 'command' IN (" + sqlList(agentCommandNames()) + "))"
+		event.AgentCommandHeader + "' AND NOT headers ? '" + SyntheticHeader + "' AND ((kind = '" +
+		string(event.CommandTask) + "' AND " + webBody + " ->> 'command' IN (" + sqlList(agentCommandNames()) +
+		")) OR (kind = '" + string(event.CommandProject) + "' AND delivery_key LIKE 'command/project/%/" +
+		event.AgentKeyPrefix + "%' AND " + webBody + " ->> 'command' IN (" +
+		sqlList(commandNames(event.AgentProjectCommands)) + "))))"
 )
 
 // agentCommandNames are event.AgentCommands as text: the only commands
-// an agent's row may carry, so no agent row is ever the owner's go on
-// its own proposals (event.OwnerSubtaskCommands).
-func agentCommandNames() []string {
-	out := make([]string, len(event.AgentCommands))
-	for i, c := range event.AgentCommands {
+// an agent's row on a task may carry, so no agent row is ever the
+// owner's go on its own proposals (event.OwnerSubtaskCommands).
+func agentCommandNames() []string { return commandNames(event.AgentCommands) }
+
+// commandNames are names as text.
+func commandNames(names []event.CommandName) []string {
+	out := make([]string, len(names))
+	for i, c := range names {
 		out[i] = string(c)
 	}
 	return out

@@ -108,3 +108,24 @@ func TestVikunjaTasksOverTheCap(t *testing.T) {
 		t.Fatalf("Tasks over the cap: %v", err)
 	}
 }
+
+func TestVikunjaSearchTasks(t *testing.T) {
+	var queries []string
+	c, _ := client(t, ProviderVikunja, func(w http.ResponseWriter, r *http.Request) {
+		queries = append(queries, r.URL.RawQuery)
+		if r.URL.Query().Get("page") == "1" {
+			fmt.Fprint(w, `[{"id":7,"project_id":3,"description":"<p>a/Job/b/Error</p>","labels":[{"title":"cluster-triage"}]}]`)
+			return
+		}
+		fmt.Fprint(w, `[]`)
+	})
+	got, err := Vikunja{c}.SearchTasks(ctx, "a/Job/b/Error", "done = false || done = true")
+	if err != nil || len(got) != 1 || got[0].ID != 7 || got[0].Description != "<p>a/Job/b/Error</p>" ||
+		!reflect.DeepEqual(got[0].Labels, []string{"cluster-triage"}) {
+		t.Fatalf("SearchTasks = %+v, %v", got, err)
+	}
+	want := "expand=buckets&filter=done+%3D+false+%7C%7C+done+%3D+true&page=1&per_page=50&s=a%2FJob%2Fb%2FError"
+	if len(queries) != 2 || queries[0] != want {
+		t.Fatalf("queries %q, want first %q", queries, want)
+	}
+}

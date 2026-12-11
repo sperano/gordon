@@ -13,7 +13,7 @@ scalar Int64
 type Query {
   "The task thread page: one task, with its relations, pull requests, runs and a page of its transcript; null when there is no such task."
   task(id: ID!): Task
-  "The inbox page: the open tasks waiting on the owner, waiting on you before review, each most recently changed first; neither a snoozed task nor one waiting on you while an open task blocks it."
+  "The inbox page: the open tasks waiting on the owner, waiting on you, then ready to merge, then in review, each most recently changed first; neither a snoozed task nor one waiting on you while an open task blocks it."
   inbox: Inbox!
   """
   The agents' subscription accounts (each oauth credential Secret a
@@ -405,6 +405,8 @@ enum TaskStatus {
   RUNNING
   WAITING_ON_YOU
   REVIEW
+  "In review, its pull request's head found ready to merge by the readiness gate."
+  READY_TO_MERGE
   DONE
   WONT_DO
 }
@@ -726,6 +728,9 @@ type TranscriptEntry {
 
 type Inbox {
   waitingOnYou: [TaskSummary!]!
+  "In review, the pull request's head ready to merge."
+  readyToMerge: [TaskSummary!]!
+  "In review, the pull request's head not ready to merge yet."
   review: [TaskSummary!]!
 }
 
@@ -857,7 +862,7 @@ type ScheduleNode {
 enum ScheduleState {
   "Done or won't do."
   FINISHED
-  "Started: queued, running, in review or waiting on the owner."
+  "Started: queued, running, in review, ready to merge or waiting on the owner."
   IN_FLIGHT
   "Waits for a subtask not finished."
   BLOCKED

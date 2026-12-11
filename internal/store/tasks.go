@@ -21,6 +21,7 @@ const (
 	StatusRunning      TaskStatus = "running"
 	StatusWaitingOnYou TaskStatus = "waiting_on_you"
 	StatusReview       TaskStatus = "review"
+	StatusReadyToMerge TaskStatus = "ready_to_merge"
 	StatusDone         TaskStatus = "done"
 	StatusWontDo       TaskStatus = "wont_do"
 )

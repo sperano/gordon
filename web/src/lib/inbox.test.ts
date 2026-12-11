@@ -8,7 +8,7 @@ const NOW = Date.parse('2026-12-06T12:00:00Z');
 
 describe('loadInbox', () => {
 	it('sends the inbox query and returns its inbox with the accounts', async () => {
-		const inbox = { waitingOnYou: [task()], review: [] };
+		const inbox = { waitingOnYou: [task()], readyToMerge: [task({ id: '2', status: 'READY_TO_MERGE' })], review: [] };
 		const accounts = [account()];
 		let sent: unknown;
 		const fetchFn: Fetch = async (_input, init) => {
@@ -102,12 +102,17 @@ describe('taskHref', () => {
 describe('inboxTitle', () => {
 	it('is the app name before the inbox is read or when it is empty', () => {
 		expect(inboxTitle(undefined)).toBe('gordon');
-		expect(inboxTitle({ waitingOnYou: [], review: [], accounts: [] })).toBe('gordon');
+		expect(inboxTitle({ waitingOnYou: [], readyToMerge: [], review: [], accounts: [] })).toBe('gordon');
 	});
 
-	it('counts both lists', () => {
-		const inbox = { waitingOnYou: [task({ id: '1' }), task({ id: '2' })], review: [task({ id: '3' })], accounts: [] };
-		expect(inboxTitle(inbox)).toBe('(3) gordon');
+	it('counts the three lists', () => {
+		const inbox = {
+			waitingOnYou: [task({ id: '1' }), task({ id: '2' })],
+			readyToMerge: [task({ id: '4' })],
+			review: [task({ id: '3' })],
+			accounts: []
+		};
+		expect(inboxTitle(inbox)).toBe('(4) gordon');
 	});
 
 	it('counts a limited account in use, not an inactive or unknown one', () => {
@@ -116,6 +121,6 @@ describe('inboxTitle', () => {
 			account({ credential: 'codex-oauth', runner: 'codex', state: 'INACTIVE' }),
 			account({ credential: 'other', state: 'UNKNOWN', windows: [] })
 		];
-		expect(inboxTitle({ waitingOnYou: [task()], review: [], accounts })).toBe('(2) gordon');
+		expect(inboxTitle({ waitingOnYou: [task()], readyToMerge: [], review: [], accounts })).toBe('(2) gordon');
 	});
 });

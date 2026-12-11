@@ -7,7 +7,7 @@ import type { Fetch } from './lib/api';
 import { board, projectEntry } from './lib/board.fixture';
 import { OPTIONS, parsed } from './lib/newtask.fixture';
 
-const EMPTY = { waitingOnYou: [], review: [], accounts: [] };
+const EMPTY = { waitingOnYou: [], readyToMerge: [], review: [], accounts: [] };
 const loadLimits = async () => [];
 const loadProjects = async () => [];
 

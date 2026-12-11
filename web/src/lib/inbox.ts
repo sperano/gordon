@@ -7,6 +7,7 @@ import { ACCOUNT_LIMIT_FIELDS, needingYou, type AccountLimit } from './limits';
 export const INBOX_QUERY = `query Inbox {
   inbox {
     waitingOnYou { ...InboxTask }
+    readyToMerge { ...InboxTask }
     review { ...InboxTask }
   }
   accountLimits { ${ACCOUNT_LIMIT_FIELDS} }
@@ -42,6 +43,8 @@ export interface InboxTask {
 
 export interface Inbox {
 	waitingOnYou: InboxTask[];
+	/** In review, the pull request's head ready to merge. */
+	readyToMerge: InboxTask[];
 	review: InboxTask[];
 	/** The agents' subscription accounts: a limited one in use needs the owner. */
 	accounts: AccountLimit[];
@@ -101,6 +104,11 @@ export const APP_TITLE = 'gordon';
  * needing the owner in front, as Vigie's tab showed it, so a background
  * tab tells at a glance. */
 export function inboxTitle(inbox: Inbox | undefined): string {
-	const count = inbox ? inbox.waitingOnYou.length + inbox.review.length + needingYou(inbox.accounts).length : 0;
+	const count = inbox
+		? inbox.waitingOnYou.length +
+			inbox.readyToMerge.length +
+			inbox.review.length +
+			needingYou(inbox.accounts).length
+		: 0;
 	return count > 0 ? `(${count}) ${APP_TITLE}` : APP_TITLE;
 }
