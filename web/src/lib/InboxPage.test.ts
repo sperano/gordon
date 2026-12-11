@@ -164,6 +164,19 @@ describe('InboxPage', () => {
 		expect(document.activeElement?.textContent).toBe('Ready now');
 	});
 
+	it('enters at the first task when the focus left a task before a refresh removed it', async () => {
+		const closed = { ...FULL, waitingOnYou: [FULL.waitingOnYou[0]] };
+		render(InboxPage, { load: loader(FULL, closed), now: () => NOW, refreshMs: REFRESH });
+		await settle();
+		const link = screen.getByRole('link', { name: 'Second' });
+		link.focus();
+		link.blur();
+		await act(() => vi.advanceTimersByTimeAsync(REFRESH));
+		expect(screen.queryByRole('link', { name: 'Second' })).toBeNull();
+		await fireEvent.keyDown(window, { key: 'ArrowDown' });
+		expect(document.activeElement?.textContent).toBe('Answer me');
+	});
+
 	it('says when nothing needs the owner', async () => {
 		render(InboxPage, {
 			load: loader({ waitingOnYou: [], readyToMerge: [], review: [], accounts: [] }),

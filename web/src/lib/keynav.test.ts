@@ -194,25 +194,28 @@ describe('navigate', () => {
 
 	it('crosses to the other side when no row is left on the key\'s side of the removed one', () => {
 		const { container, rows } = remembering();
-		rows[1].focus();
-		rows[1].remove();
-		rows[2].remove();
+		removeFocused(rows, 2);
 		key(container, document.body, { key: 'ArrowDown' });
-		expect(document.activeElement).toBe(rows[0]);
+		expect(document.activeElement).toBe(rows[1]);
 	});
 
 	it('enters at the ends again when every row around the removed one is gone', () => {
-		const { container, rows } = remembering();
-		rows[1].focus();
-		for (const row of rows) {
-			row.remove();
+		for (const [k, expected] of [['ArrowDown', 0], ['ArrowUp', 1]] as const) {
+			const { container, rows } = remembering();
+			rows[1].focus();
+			for (const row of rows) {
+				row.remove();
+			}
+			const fresh = ['/fresh', '/fresher'].map((href) => {
+				const a = document.createElement('a');
+				a.href = href;
+				a.setAttribute('data-row-link', '');
+				container.append(a);
+				return a;
+			});
+			key(container, document.body, { key: k });
+			expect(document.activeElement).toBe(fresh[expected]);
 		}
-		const fresh = document.createElement('a');
-		fresh.href = '/fresh';
-		fresh.setAttribute('data-row-link', '');
-		container.append(fresh);
-		key(container, document.body, { key: 'ArrowUp' });
-		expect(document.activeElement).toBe(fresh);
 	});
 
 	it('enters at the first row when the row was left before a refresh removed it', async () => {

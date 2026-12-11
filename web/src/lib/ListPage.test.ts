@@ -1,4 +1,4 @@
-import { act, fireEvent, render, screen, within } from '@testing-library/svelte';
+import { act, cleanup, fireEvent, render, screen, within } from '@testing-library/svelte';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import ListPage from './ListPage.svelte';
 import type { BoardPage as Page } from './board';
@@ -21,6 +21,8 @@ const RUNNING = summary({
 	updatedAt: '2026-12-06T11:00:00Z'
 });
 const DONE = summary({ id: '3', vikunjaId: 103, title: 'Ship it', status: 'DONE', updatedAt: '2026-12-06T10:00:00Z' });
+const MIDDLE = summary({ id: '4', vikunjaId: 104, title: 'Test it', status: 'BACKLOG', updatedAt: '2026-12-06T10:30:00Z' });
+const NEWEST = summary({ id: '6', vikunjaId: 106, title: 'Newest', status: 'BACKLOG', updatedAt: '2026-12-06T11:30:00Z' });
 const EPIC = { id: '13', vikunjaId: 113, title: 'Epic' };
 const FULL = boardPage(board([BACKLOG, RUNNING, DONE], [{ task: '2', parent: EPIC }]));
 const ADDED = boardPage(
@@ -164,15 +166,29 @@ describe('ListPage', () => {
 		expect(document.activeElement?.textContent).toBe('Plan it');
 	});
 
-	it('goes on from the removed task\'s neighbour when a refresh removes the focused one', async () => {
-		const middle = summary({ id: '4', vikunjaId: 104, title: 'Test it', status: 'BACKLOG', updatedAt: '2026-12-06T10:30:00Z' });
-		renderPage({ load: loader(boardPage(board([BACKLOG, RUNNING, middle])), boardPage(board([BACKLOG, RUNNING]))) });
+	it('goes on from the removed task\'s neighbours when a refresh removes the focused one and adds one above', async () => {
+		for (const [k, expected] of [['ArrowDown', 'Plan it'], ['ArrowUp', 'Build it']] as const) {
+			renderPage({ load: loader(boardPage(board([BACKLOG, RUNNING, MIDDLE])), boardPage(board([BACKLOG, RUNNING, NEWEST]))) });
+			await settle();
+			expect(titles()).toEqual(['Build it', 'Test it', 'Plan it']);
+			screen.getByRole('link', { name: 'Test it' }).focus();
+			await act(() => vi.advanceTimersByTimeAsync(REFRESH));
+			expect(titles()).toEqual(['Newest', 'Build it', 'Plan it']);
+			await fireEvent.keyDown(window, { key: k });
+			expect(document.activeElement?.textContent).toBe(expected);
+			cleanup();
+		}
+	});
+
+	it('enters at the first task link when the focus left a task before a refresh removed it', async () => {
+		renderPage({ load: loader(boardPage(board([BACKLOG, RUNNING, MIDDLE])), boardPage(board([BACKLOG, RUNNING]))) });
 		await settle();
-		expect(titles()).toEqual(['Build it', 'Test it', 'Plan it']);
-		screen.getByRole('link', { name: 'Test it' }).focus();
+		const link = screen.getByRole('link', { name: 'Test it' });
+		link.focus();
+		link.blur();
 		await act(() => vi.advanceTimersByTimeAsync(REFRESH));
 		expect(titles()).toEqual(['Build it', 'Plan it']);
-		await fireEvent.keyDown(window, { key: 'ArrowUp' });
+		await fireEvent.keyDown(window, { key: 'ArrowDown' });
 		expect(document.activeElement?.textContent).toBe('Build it');
 	});
 
