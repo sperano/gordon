@@ -84,6 +84,8 @@ type Config struct {
 	// Usage reads the accounts' usage from their providers; nil answers
 	// it null.
 	Usage graph.UsageReader
+	// Choices are the cores and memory choices newTaskOptions lists.
+	Choices graph.Choices
 	// Now is the failure limiter's clock (time.Now when nil).
 	Now func() time.Time
 	Log *slog.Logger

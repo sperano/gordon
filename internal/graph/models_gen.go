@@ -263,6 +263,13 @@ type CommandReceipt struct {
 	Duplicate bool `json:"duplicate"`
 }
 
+// A cores choice a task may name.
+type CoreChoice struct {
+	Name string `json:"name"`
+	// The whole CPU cores its runs request.
+	Cores int `json:"cores"`
+}
+
 // A stored createTask: the task appears in the project once the worker created it.
 type CreateTaskReceipt struct {
 	Project string `json:"project"`
@@ -313,6 +320,13 @@ type LimitWindow struct {
 	ResetKnown bool      `json:"resetKnown"`
 	// No run on the account succeeded since the stop.
 	Active bool `json:"active"`
+}
+
+// A memory limit choice a task may name.
+type MemoryChoice struct {
+	Name string `json:"name"`
+	// The memory limit of its runs, a Kubernetes quantity (8Gi).
+	Memory string `json:"memory"`
 }
 
 // A token just minted: secret is shown this once.
@@ -419,6 +433,10 @@ type NewTaskProject struct {
 	Modes []TaskMode `json:"modes"`
 	// Every agent, by name.
 	Agents []NewTaskAgent `json:"agents"`
+	// The configured cores choices, fewest cores first (then by name); empty when the deployment gives the web app none.
+	Cores []CoreChoice `json:"cores"`
+	// The configured memory limit choices, smallest first (then by name); empty when the deployment gives the web app none.
+	Memory []MemoryChoice `json:"memory"`
 }
 
 // A relation of a new task: it relates to the task other as kind says.

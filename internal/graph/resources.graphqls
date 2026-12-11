@@ -1,0 +1,31 @@
+# A task's choice of cores and memory limit: the name of a choice the
+# trusted dispatch configuration lists (core_labels, memory_labels), which
+# keeps what each means. A run takes its task's choice before its labels.
+
+extend type Task {
+  "The name of the task's cores choice (one of newTaskOptions' cores); null without one, when its runs take their labels'."
+  cores: String
+  "The name of the task's memory limit choice (one of newTaskOptions' memory); null without one, when its runs take their labels'."
+  memory: String
+}
+
+extend type NewTaskProject {
+  "The configured cores choices, fewest cores first (then by name); empty when the deployment gives the web app none."
+  cores: [CoreChoice!]!
+  "The configured memory limit choices, smallest first (then by name); empty when the deployment gives the web app none."
+  memory: [MemoryChoice!]!
+}
+
+"A cores choice a task may name."
+type CoreChoice {
+  name: String!
+  "The whole CPU cores its runs request."
+  cores: Int!
+}
+
+"A memory limit choice a task may name."
+type MemoryChoice {
+  name: String!
+  "The memory limit of its runs, a Kubernetes quantity (8Gi)."
+  memory: String!
+}
