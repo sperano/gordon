@@ -58,7 +58,8 @@ const instructions = "Gordon's task tools. Without task_id a tool reads your own
 	"(post_comment, create_subtasks, create_subtask, wait_for_subtasks, set_relation, set_flag, move_task) act on " +
 	"your own task only (move_task also on a subtask you created) and are queued: Gordon writes them shortly. None of them writes to GitHub. A do subtask you " +
 	"create waits for the owner's go; to continue once your subtasks are settled, ask for a wake " +
-	"(wait_for_subtasks, or wake_when_done) and end your run."
+	"(wait_for_subtasks, or wake_when_done) and end your run. github_rate_limits reads the GitHub App's " +
+	"rate limits that Gordon and every agent's GH_TOKEN share."
 
 // Server serves the MCP endpoint.
 type Server struct {
