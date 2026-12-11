@@ -4,8 +4,9 @@
 // a do says it does, by the task's status.
 import { act, fireEvent, render, screen, within } from '@testing-library/svelte';
 import { afterEach, describe, expect, it, vi } from 'vitest';
-import { commandKey, DO_HINTS, type CommandsApi, type Outcome, type Receipt } from './commands';
+import { commandKey, DO_HINTS, UNKNOWN_OUTCOME_TEXT, type CommandsApi, type Outcome, type Receipt } from './commands';
 import { CREATED_NOTICE_MS } from './newtaskoutcome';
+import { STORED_OUTCOME_POLL_LIMIT_MS } from './outbox.svelte';
 import TaskPage from './TaskPage.svelte';
 import { FakeSource } from './taskstream.fake';
 import type { Thread } from './thread';
@@ -70,9 +71,10 @@ describe('TaskPage stored outcomes', () => {
 	it('clears a done command once CREATED_NOTICE_MS passed, as a created task\'s notice', async () => {
 		await autoMerge({ state: 'recorded' });
 		expect(within(sentList()!).getByRole('status').textContent).toBe('done');
-		await act(() => vi.advanceTimersByTimeAsync(CREATED_NOTICE_MS - POLL_MS - 1));
+		// The fade starts at the tick that read the outcome.
+		await act(() => vi.advanceTimersByTimeAsync(CREATED_NOTICE_MS - 1));
 		expect(sentList()).not.toBeNull();
-		await act(() => vi.advanceTimersByTimeAsync(POLL_MS + 1));
+		await act(() => vi.advanceTimersByTimeAsync(1));
 		expect(sentList()).toBeNull();
 	});
 
@@ -80,6 +82,20 @@ describe('TaskPage stored outcomes', () => {
 		await autoMerge({ state: 'refused', unchanged: false, reason: 'state-mismatch' });
 		await act(() => vi.advanceTimersByTimeAsync(CREATED_NOTICE_MS * 2));
 		expect(within(sentList()!).getByRole('alert').textContent).toBe('refused: state-mismatch');
+	});
+
+	it('keeps a failed command until it is dismissed', async () => {
+		await autoMerge({ state: 'failed', reason: 'state-unavailable: down' });
+		await act(() => vi.advanceTimersByTimeAsync(CREATED_NOTICE_MS * 2));
+		expect(within(sentList()!).getByRole('alert').textContent).toBe('failed: state-unavailable: down');
+	});
+
+	it('keeps a command Gordon gave no answer for until it is dismissed', async () => {
+		await autoMerge({ state: 'waiting' });
+		await act(() => vi.advanceTimersByTimeAsync(STORED_OUTCOME_POLL_LIMIT_MS));
+		expect(within(sentList()!).getByRole('status').textContent).toBe(UNKNOWN_OUTCOME_TEXT);
+		await act(() => vi.advanceTimersByTimeAsync(CREATED_NOTICE_MS * 2));
+		expect(within(sentList()!).getByRole('status').textContent).toBe(UNKNOWN_OUTCOME_TEXT);
 	});
 
 	it('shows a command Gordon gave up on as failed, with why, once its row says so', async () => {
