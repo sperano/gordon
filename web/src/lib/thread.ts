@@ -3,6 +3,7 @@
 // whole transcript) and the stored events of a finished run, page by page.
 import { graphql, type Fetch } from './api';
 import type { MessageMode } from './commands';
+import type { DescriptionFormat } from './description';
 import type { TaskMode } from './inbox';
 import type { RunStreamData } from '../run/lib/stored';
 import { AGENT_SUBTASKS_FIELDS, OWN_PROPOSAL_FIELDS, type AgentSubtasks, type OwnProposal } from './subtasks';
@@ -24,6 +25,7 @@ const SIDE_FIELDS = `${SUMMARY}
     agents
     moveProjects
     description
+    descriptionFormat
     attachments { ${ATTACHMENT_FIELDS} }
     relations {
       parents { ...Related }
@@ -186,8 +188,10 @@ export interface Thread {
 	agents: string[];
 	/** The projects the task may be moved to: every routed one but its own; none in a project Gordon does not route. */
 	moveProjects: string[];
-	/** The task's description as imported, Vikunja HTML or Markdown (isHtml); null before an import. */
+	/** The task's description in descriptionFormat; null while it has none. */
 	description: string | null;
+	/** Vikunja's HTML, or the Markdown of an edit in Gordon. */
+	descriptionFormat: DescriptionFormat;
 	attachments: Attachment[];
 	relations: Relations;
 	siblings: RelatedTask[];
@@ -220,6 +224,7 @@ export async function loadThread(fetchFn: Fetch, id: string): Promise<Thread | n
 	}
 	const {
 		description,
+		descriptionFormat,
 		attachments,
 		messageModes,
 		agents,
@@ -251,6 +256,7 @@ export async function loadThread(fetchFn: Fetch, id: string): Promise<Thread | n
 	return {
 		task,
 		description,
+		descriptionFormat,
 		attachments,
 		messageModes,
 		agents,
@@ -281,6 +287,7 @@ export async function loadSide(fetchFn: Fetch, id: string): Promise<ThreadSide |
 	}
 	const {
 		description,
+		descriptionFormat,
 		attachments,
 		messageModes,
 		agents,
@@ -298,6 +305,7 @@ export async function loadSide(fetchFn: Fetch, id: string): Promise<ThreadSide |
 	return {
 		task,
 		description,
+		descriptionFormat,
 		attachments,
 		messageModes,
 		agents,

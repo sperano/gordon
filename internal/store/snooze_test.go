@@ -285,7 +285,7 @@ func TestGrantWebSnoozeRightsAreExact(t *testing.T) {
 	for _, q := range []string{
 		"UPDATE tasks SET status = 'done'",
 		"UPDATE tasks SET title = 'x'",
-		"UPDATE tasks SET updated_at = now()",
+		"UPDATE tasks SET created_at = now()",
 		"DELETE FROM tasks",
 	} {
 		if _, err := conn.Exec(ctx, q); !denied(err) {

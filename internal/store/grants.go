@@ -50,9 +50,11 @@ var workerUpdates = map[string]string{
 	// owner's set-fix-suggestions command sets its fix-suggestions flag.
 	// The sync clears the archive mark of a task Vikunja lists open
 	// again, never sets it (only the import does, as the schema owner).
-	// The owner's delete command marks a row deleted.
+	// The sync and a create-task's stamp fill a description still unset;
+	// only the web role edits one (webDescriptionColumns). The owner's
+	// delete command marks a row deleted.
 	"tasks": "project, title, status, mode, agent, effort, flag_local, flag_manual_steps, flag_fix_suggestions, " +
-		"archived_at, deleted_at, updated_at",
+		"archived_at, deleted_at, description, updated_at",
 	// A merge binds a task's declared steps; their recipe, arguments and
 	// position are fixed once declared.
 	"post_merge_steps": "merge_sha, repository, pr_number, bound_at",
@@ -290,7 +292,8 @@ const receiverColumns = "source, delivery_key, request_key, kind, scope, headers
 // reads the tasks, their relations, pull requests, transcripts, runs and
 // run streams (webTables, webRunColumns), the accounts' limit stops
 // (webCompletionColumns), edits a project's settings as
-// the receiver does (receiverSettingsColumns), sets the owner's project
+// the receiver does (receiverSettingsColumns), edits a task's
+// description (webDescriptionColumns), sets the owner's project
 // marks (project_marks) and stores only the web app's commands
 // (webGrants). GRANT is
 // idempotent, so every migrate run re-applies it; a new table or a new
