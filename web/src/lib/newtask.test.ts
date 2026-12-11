@@ -46,6 +46,7 @@ const DRAFT: Draft = {
 	effort: '',
 	local: false,
 	manualSteps: true,
+	autoMerge: false,
 	relations: [],
 	attachments: []
 };
@@ -57,7 +58,7 @@ describe('createVariables', () => {
 			key: 'k',
 			title: 'Fix it',
 			description: '*now* @x',
-			fields: { mode: 'DO', local: false, manualSteps: true, send: false }
+			fields: { mode: 'DO', local: false, manualSteps: true, autoMerge: false, send: false }
 		});
 	});
 
@@ -66,6 +67,7 @@ describe('createVariables', () => {
 			...DRAFT,
 			agent: 'claude-opus',
 			effort: 'max',
+			autoMerge: true,
 			relations: [
 				{ kind: 'PARENT', task: '12', title: 'Add retry' },
 				{ kind: 'BLOCKED_BY', task: '13', title: 'Retry the upload' }
@@ -79,6 +81,7 @@ describe('createVariables', () => {
 			mode: 'DO',
 			local: false,
 			manualSteps: true,
+			autoMerge: true,
 			send: true,
 			agent: 'claude-opus',
 			effort: 'max',
@@ -126,14 +129,19 @@ describe('drafts', () => {
 	});
 
 	it('takes from a parsed line what its tokens set, and leaves the defaults default', () => {
-		const p = parsed('Fix @claude-opus *local #parent:12', {
+		const p = parsed('Fix @claude-opus *local *auto-merge #parent:12', {
 			title: 'Fix',
 			agent: 'claude-opus',
 			mode: 'ASK',
 			effort: null,
 			local: true,
+			autoMerge: true,
 			relations: [{ kind: 'PARENT', task: '12', title: 'Add retry' }],
-			chips: [chip({ text: '@claude-opus', value: 'claude-opus' }), chip({ kind: 'FLAG', text: '*local', value: 'local' })]
+			chips: [
+				chip({ text: '@claude-opus', value: 'claude-opus' }),
+				chip({ kind: 'FLAG', text: '*local', value: 'local' }),
+				chip({ kind: 'FLAG', text: '*auto-merge', value: 'auto-merge' })
+			]
 		});
 		expect(draftOf(p, OPTIONS)).toEqual({
 			project: 'gordon',
@@ -144,6 +152,7 @@ describe('drafts', () => {
 			effort: '',
 			local: true,
 			manualSteps: false,
+			autoMerge: true,
 			relations: [{ kind: 'PARENT', task: '12', title: 'Add retry' }],
 			attachments: []
 		});

@@ -364,6 +364,8 @@ type NewTaskFields struct {
 	Effort      *string   `json:"effort,omitempty"`
 	Local       *bool     `json:"local,omitempty"`
 	ManualSteps *bool     `json:"manualSteps,omitempty"`
+	// Auto merge: the task carries the trusted auto-merge label from the start, so its pull request is merged once its checks and reviews pass. Refused when no auto-merge label and its trusted creator are configured.
+	AutoMerge *bool `json:"autoMerge,omitempty"`
 	// Up to 16 relations of the new task to existing ones, each task once.
 	Relations []NewTaskRelation `json:"relations,omitempty"`
 	// Ask now: once the task is created, send it its first message. In ASK
@@ -507,10 +509,12 @@ type QuickAdd struct {
 	// Null without a project.
 	Mode *TaskMode `json:"mode,omitempty"`
 	// Null for the agent's own effort.
-	Effort      *string            `json:"effort,omitempty"`
-	Local       bool               `json:"local"`
-	ManualSteps bool               `json:"manualSteps"`
-	Relations   []QuickAddRelation `json:"relations"`
+	Effort      *string `json:"effort,omitempty"`
+	Local       bool    `json:"local"`
+	ManualSteps bool    `json:"manualSteps"`
+	// Auto merge, set by *auto-merge.
+	AutoMerge bool               `json:"autoMerge"`
+	Relations []QuickAddRelation `json:"relations"`
 	// The line's tokens, in order.
 	Chips []QuickAddChip `json:"chips"`
 	// Why the line cannot be saved besides its chips' errors (no project, no title).
@@ -528,7 +532,7 @@ type QuickAddChip struct {
 	End int `json:"end"`
 	// The token as written, sigil included.
 	Text string `json:"text"`
-	// What it sets, in its canonical spelling: a project or agent name, a mode (ask, do, discuss), a flag (local, manual-steps), an effort, or <kind>:<id> for a relation (parent, blocked, related); null when error is set.
+	// What it sets, in its canonical spelling: a project or agent name, a mode (ask, do, discuss), a flag (local, manual-steps, auto-merge), an effort, or <kind>:<id> for a relation (parent, blocked, related); null when error is set.
 	Value *string `json:"value,omitempty"`
 	// What to show beside the value: a related task's title; null otherwise.
 	Detail *string `json:"detail,omitempty"`

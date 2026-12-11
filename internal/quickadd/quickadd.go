@@ -4,7 +4,8 @@
 //
 //	+project   the project (a configured one)
 //	@agent     the agent (a configured variant)
-//	*value     a mode (ask, do, discuss) or a flag (local, manual-steps)
+//	*value     a mode (ask, do, discuss) or a flag (local, manual-steps,
+//	           auto-merge)
 //	!effort    the effort (one the task's agent takes)
 //	#relation  a related task by Gordon id: #12 (related), #parent:12,
 //	           #blocked:12, #related:12
@@ -81,12 +82,15 @@ var Modes = []string{ModeAsk, ModeDo, ModeDiscuss}
 // runs in: a `*` token naming one is refused with that reason.
 var ownerModes = []string{"ops", "aws-apply", "ansible-apply"}
 
-// Flags a quick-add line may set, and the short form of manual-steps.
+// Flags a quick-add line may set, and the short forms of manual-steps
+// and auto-merge.
 const (
-	FlagLocal        = "local"
-	FlagManualSteps  = "manual-steps"
-	flagManualAlias  = "manual"
-	relationValueSep = ":"
+	FlagLocal          = "local"
+	FlagManualSteps    = "manual-steps"
+	flagManualAlias    = "manual"
+	FlagAutoMerge      = "auto-merge"
+	flagAutoMergeAlias = "automerge"
+	relationValueSep   = ":"
 )
 
 // Relation kinds, as a relation token and a chip's value name them.
@@ -116,6 +120,9 @@ type Catalog struct {
 	Projects []Project
 	// Agents are the efforts each agent takes, by agent name.
 	Agents map[string][]string
+	// AutoMerge reports an auto-merge label configured: without one, a
+	// line cannot set auto-merge.
+	AutoMerge bool
 }
 
 // Chip is a token of the line: the field it sets, or why it sets none.
@@ -156,6 +163,7 @@ type Result struct {
 	Effort      string
 	Local       bool
 	ManualSteps bool
+	AutoMerge   bool
 	Relations   []Relation
 	Chips       []Chip
 	// Problems are why the line cannot be saved besides its chips'
@@ -265,11 +273,24 @@ func (p *parser) value(i int, v string) {
 		c.Kind, c.Value, p.res.Local = KindFlag, FlagLocal, true
 	case v == FlagManualSteps || v == flagManualAlias:
 		c.Kind, c.Value, p.res.ManualSteps = KindFlag, FlagManualSteps, true
+	case v == FlagAutoMerge || v == flagAutoMergeAlias:
+		p.autoMerge(c)
 	case slices.Contains(ownerModes, v):
 		c.Error = fmt.Sprintf("a task runs in mode %s only when its owner created it in Vikunja", v)
 	default:
 		c.Error = fmt.Sprintf("no mode or flag %q", v)
 	}
+}
+
+// autoMerge resolves an auto-merge token: a flag, unless no auto-merge
+// label is configured.
+func (p *parser) autoMerge(c *Chip) {
+	c.Kind = KindFlag
+	if !p.cat.AutoMerge {
+		c.Error = "auto-merge is not configured"
+		return
+	}
+	c.Value, p.res.AutoMerge = FlagAutoMerge, true
 }
 
 // relationSyntax is what a relation token must be.

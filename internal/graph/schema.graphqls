@@ -323,6 +323,8 @@ input NewTaskFields {
   effort: String
   local: Boolean = false
   manualSteps: Boolean = false
+  "Auto merge: the task carries the trusted auto-merge label from the start, so its pull request is merged once its checks and reviews pass. Refused when no auto-merge label and its trusted creator are configured."
+  autoMerge: Boolean = false
   "Up to 16 relations of the new task to existing ones, each task once."
   relations: [NewTaskRelation!] = []
   """
@@ -945,7 +947,7 @@ type QuickAddChip {
   end: Int!
   "The token as written, sigil included."
   text: String!
-  "What it sets, in its canonical spelling: a project or agent name, a mode (ask, do, discuss), a flag (local, manual-steps), an effort, or <kind>:<id> for a relation (parent, blocked, related); null when error is set."
+  "What it sets, in its canonical spelling: a project or agent name, a mode (ask, do, discuss), a flag (local, manual-steps, auto-merge), an effort, or <kind>:<id> for a relation (parent, blocked, related); null when error is set."
   value: String
   "What to show beside the value: a related task's title; null otherwise."
   detail: String
@@ -981,6 +983,8 @@ type QuickAdd {
   effort: String
   local: Boolean!
   manualSteps: Boolean!
+  "Auto merge, set by *auto-merge."
+  autoMerge: Boolean!
   relations: [QuickAddRelation!]!
   "The line's tokens, in order."
   chips: [QuickAddChip!]!

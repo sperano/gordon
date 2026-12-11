@@ -30,7 +30,7 @@ func (n CommandNewTask) validOrigin() error {
 // checkCreateTaskOrigin refuses a create-task its row may not send: an
 // origin on any row but an agent's, and on an agent's row a create-task
 // without an origin or with what only the owner gives a task (a first
-// message, a branch, uploads).
+// message, a branch, uploads, auto-merge).
 func checkCreateTaskOrigin(c Command, agent bool) error {
 	n := c.NewTask
 	if c.Name != CommandCreateTask || n == nil {
@@ -45,6 +45,8 @@ func checkCreateTaskOrigin(c Command, agent bool) error {
 		return fmt.Errorf("%w: an agent's create-task takes an origin", ErrMalformed)
 	case n.Send || n.BranchedFrom != 0 || len(n.Attachments) > 0:
 		return fmt.Errorf("%w: an agent's create-task neither sends, branches nor attaches", ErrMalformed)
+	case n.AutoMerge:
+		return fmt.Errorf("%w: an agent's create-task does not set auto-merge", ErrMalformed)
 	}
 	return nil
 }
