@@ -6,6 +6,7 @@ import type { MessageMode } from './commands';
 import type { DescriptionFormat } from './description';
 import type { TaskMode } from './inbox';
 import type { RunStreamData } from '../run/lib/stored';
+import { prStartRun } from './prstart';
 import { AGENT_SUBTASKS_FIELDS, OWN_PROPOSAL_FIELDS, type AgentSubtasks, type OwnProposal } from './subtasks';
 
 /** The most entries or events one read returns: the API's bound. */
@@ -406,29 +407,30 @@ export function historyOnly(entry: Pick<Entry, 'kind' | 'detail' | 'body'>): boo
 }
 
 /**
- * The thread in order: each entry, and each run stream right after the
- * entry of its run's start (a run_event entry whose ref is the run's name
- * and whose detail is "started"; the n-th stream of a name after its
- * n-th start). A stream whose start is not in the transcript follows
- * every entry, oldest first. Entries historyOnly matches are left out:
- * a run's start still places its stream.
+ * The thread in order: each entry, and each run stream where its run
+ * started: right after the entry of its run's start (a run_event entry
+ * whose ref is the run's name and whose detail is "started"), or in place
+ * of Gordon's start notice on a pull request naming it (prStartRun),
+ * whichever comes first; the n-th stream of a name at its n-th start. A
+ * stream whose start is not in the transcript follows every entry, oldest
+ * first. Entries historyOnly matches are left out, and so is a pull
+ * request start notice whose run has a stream: a run's start still places
+ * its stream.
  */
 export function placeRuns(entries: Entry[], streams: Pick<RunStreamData, 'taskUid' | 'runName'>[]): ThreadItem[] {
-	const pending = new Map<string, string[]>();
-	for (const s of streams) {
-		pending.set(s.runName, [...(pending.get(s.runName) ?? []), s.taskUid]);
-	}
+	const starts = new RunStarts(streams);
 	const items: ThreadItem[] = [];
 	for (const entry of entries) {
+		const announced = prStartRun(entry);
+		if (announced !== null && starts.has(announced)) {
+			starts.count('notice', announced, items);
+			continue;
+		}
 		if (!historyOnly(entry)) {
 			items.push({ kind: 'entry', entry });
 		}
-		if (entry.kind !== 'run_event' || entry.detail !== RUN_STARTED) {
-			continue;
-		}
-		const uid = pending.get(entry.ref)?.shift();
-		if (uid !== undefined) {
-			items.push({ kind: 'run', uid });
+		if (entry.kind === 'run_event' && entry.detail === RUN_STARTED) {
+			starts.count('event', entry.ref, items);
 		}
 	}
 	const placed = new Set(items.flatMap((i) => (i.kind === 'run' ? [i.uid] : [])));
@@ -438,6 +440,41 @@ export function placeRuns(entries: Entry[], streams: Pick<RunStreamData, 'taskUi
 		}
 	}
 	return items;
+}
+
+/**
+ * The starts of each run name seen so far, by what marked them: its
+ * run_event or its pull request start notice. The k-th of either marks
+ * the name's k-th start, so a run announced both ways places one stream.
+ */
+class RunStarts {
+	private readonly pending = new Map<string, string[]>();
+	private readonly seen = { event: new Map<string, number>(), notice: new Map<string, number>() };
+
+	constructor(streams: Pick<RunStreamData, 'taskUid' | 'runName'>[]) {
+		for (const s of streams) {
+			this.pending.set(s.runName, [...(this.pending.get(s.runName) ?? []), s.taskUid]);
+		}
+	}
+
+	/** Whether the task has a stream of run name. */
+	has(name: string): boolean {
+		return this.pending.has(name);
+	}
+
+	/** Counts a start of name marked by mark; places its next stream in items when no other mark counted it. */
+	count(mark: 'event' | 'notice', name: string, items: ThreadItem[]): void {
+		const other = mark === 'event' ? this.seen.notice : this.seen.event;
+		const n = (this.seen[mark].get(name) ?? 0) + 1;
+		this.seen[mark].set(name, n);
+		if (n <= (other.get(name) ?? 0)) {
+			return;
+		}
+		const uid = this.pending.get(name)?.shift();
+		if (uid !== undefined) {
+			items.push({ kind: 'run', uid });
+		}
+	}
 }
 
 /** The thread page of a task (the app's route; see route.ts). */
