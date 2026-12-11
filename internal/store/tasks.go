@@ -61,7 +61,7 @@ type TaskRow struct {
 	// Key is the task's task key, set by reads (writes ignore it): what
 	// every table and key naming a task by its Vikunja id holds. It is
 	// the Vikunja id of a task Vikunja holds and the Gordon id of a task
-	// only Gordon holds (tasks.task_key, migration v2 0042).
+	// only Gordon holds (tasks.task_key, migration v2 0043).
 	Key         int64
 	Project     string
 	Title       string

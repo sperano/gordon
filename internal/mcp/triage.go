@@ -63,7 +63,7 @@ const triageSearchFilter = "done = false || done = true"
 const triageInstructions = "Gordon's cluster triage tools. find_triage_tasks lists the open and done tasks filed " +
 	"for a fingerprint; file_triage_task files a task in a configured project, marked as the cluster triage's, " +
 	"in its backlog (nothing starts it but the owner). Relate a regression to the done tasks of its " +
-	"fingerprint. Everything is private: never put a task id, title or description in a public place."
+	"fingerprint. github_rate_limits reads the GitHub App's shared rate limits. Everything is private: never put a task id, title or description in a public place."
 
 // filedNote tells the agent what file_triage_task queued.
 const filedNote = "Queued: Gordon creates the task in the project's backlog shortly; find_triage_tasks lists it " +
@@ -91,15 +91,17 @@ var triageToolList = []tool{
 				"items":       map[string]any{"type": "integer", "minimum": 1}},
 		}, "project", "title", "fingerprint"),
 	triageMoveTool,
+	rateLimitsTool,
 }
 
 // triageRunners are the cluster triage identity's tools; with no inbox
 // or project list they answer unavailable.
 func (s *Server) triageRunners() map[string]runner {
 	return map[string]runner{
-		ToolFindTriageTasks: s.withTriage(s.findTriageTasks),
-		ToolFileTriageTask:  s.withTriage(s.fileTriageTask),
-		ToolMoveTask:        s.withTriage(s.triageMoveTask),
+		ToolFindTriageTasks:  s.withTriage(s.findTriageTasks),
+		ToolFileTriageTask:   s.withTriage(s.fileTriageTask),
+		ToolMoveTask:         s.withTriage(s.triageMoveTask),
+		ToolGitHubRateLimits: s.githubRateLimits,
 	}
 }
 

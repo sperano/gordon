@@ -2,6 +2,7 @@ import { describe, expect, it } from 'vitest';
 import type { Fetch } from './api';
 import {
 	autoMergeSent,
+	commandDecided,
 	commandKey,
 	commandMutation,
 	agentTargets,
@@ -28,6 +29,8 @@ import {
 	sendProblem,
 	SET_AGENT_MUTATION,
 	STARTED,
+	startRecorded,
+	type Outcome,
 	type RowCommand
 } from './commands';
 import type { TaskStatus } from './thread';
@@ -175,6 +178,14 @@ describe('rowCommands', () => {
 		).toEqual(['completeTask', 'closeTask', 'cancelTask', 'deleteTask']);
 	});
 
+	it('offers no start while an agent run of the task is live, and one once it finished', () => {
+		const starts = (runs: { family: string; state: string }[]) =>
+			rowCommands('QUEUED', [], runs).filter((c) => c.command === 'startTask').length;
+		expect(starts([{ family: 'task-implement', state: 'submitting' }])).toBe(0);
+		expect(starts([{ family: 'task-implement', state: 'finished' }])).toBe(1);
+		expect(starts([{ family: 'pr-review', state: 'active' }])).toBe(1);
+	});
+
 	it('closes at once when no agent run is live', () => {
 		expect(confirmed([])).toEqual(['cancelTask', 'deleteTask']);
 		expect(confirmed([{ family: 'task-implement', state: 'finished' }])).toEqual(['cancelTask', 'deleteTask']);
@@ -242,6 +253,29 @@ describe('autoMergeSent', () => {
 
 	it('is off for a task without a Vikunja id, whose commands have no transcript key', () => {
 		expect(autoMergeSent(null, ['k1'], [command])).toBe(false);
+	});
+});
+
+describe('startRecorded', () => {
+	const recorded: Outcome = { state: 'recorded' };
+	it('holds only a start the transcript recorded', () => {
+		expect(startRecorded([{ slot: 'startTask', outcome: recorded }])).toBe(true);
+		expect(startRecorded([{ slot: 'startTask', outcome: { state: 'waiting' } }])).toBe(false);
+		expect(startRecorded([{ slot: 'startTask', outcome: { state: 'refused', unchanged: true, reason: 'in-progress' } }])).toBe(false);
+		expect(startRecorded([{ slot: 'rereview', outcome: recorded }])).toBe(false);
+		expect(startRecorded([])).toBe(false);
+	});
+});
+
+describe('commandDecided', () => {
+	it.each<[Outcome, boolean]>([
+		[{ state: 'waiting' }, false],
+		[{ state: 'unknown' }, false],
+		[{ state: 'recorded' }, true],
+		[{ state: 'refused', unchanged: false, reason: 'x' }, true],
+		[{ state: 'failed', reason: 'x' }, true]
+	])('decides %o: %s', (outcome, want) => {
+		expect(commandDecided(outcome)).toBe(want);
 	});
 });
 

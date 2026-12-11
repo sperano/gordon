@@ -16,7 +16,10 @@ const POLL_MS = 5;
 
 const receipt = (command: string): Receipt => ({ task: '1', command, duplicate: false });
 
-function setup(t: Thread, outcomes: Record<string, Outcome>) {
+/** What the page reads around the thread: the task as it stands, unless loadSide says otherwise. */
+type LoadSide = (side: Omit<Thread, 'entries' | 'truncated'>) => Promise<Omit<Thread, 'entries' | 'truncated'>>;
+
+function setup(t: Thread, outcomes: Record<string, Outcome>, loadSide: LoadSide = async (side) => side) {
 	const sources: FakeSource[] = [];
 	const commands: CommandsApi = {
 		sendMessage: vi.fn(async () => receipt('do')),
@@ -34,7 +37,7 @@ function setup(t: Thread, outcomes: Record<string, Outcome>) {
 	render(TaskPage, {
 		id: '1',
 		load: async () => t,
-		loadSide: async () => side,
+		loadSide: () => loadSide(side),
 		loadEvents: async () => ({ events: [], next: null }),
 		openSource: (url: string) => {
 			const s = new FakeSource(url);
@@ -68,6 +71,56 @@ describe('TaskPage stored outcomes', () => {
 		await act(() => vi.advanceTimersByTimeAsync(POLL_MS));
 	}
 	const sentList = () => screen.queryByRole('list', { name: 'Commands sent' });
+	const startButton = () => screen.queryByRole('button', { name: 'Start' });
+
+	/** Starts a backlog task whose start Gordon recorded; loadSide answers the page's reads around the thread. */
+	async function start(loadSide?: LoadSide) {
+		vi.useFakeTimers();
+		setup(thread({ task: { ...thread().task, status: 'BACKLOG' } }), { k1: { state: 'recorded' } }, loadSide);
+		await act(() => vi.advanceTimersByTimeAsync(0));
+		await fireEvent.click(startButton()!);
+		await act(() => vi.advanceTimersByTimeAsync(POLL_MS));
+	}
+
+	it('offers no Start once its start is recorded, though the task still reads as not started', async () => {
+		await start();
+		expect(within(sentList()!).getByRole('status').textContent).toBe('done');
+		expect(startButton()).toBeNull();
+		// Its line gone, the page shows the task as it reads: still in the backlog.
+		await act(() => vi.advanceTimersByTimeAsync(CREATED_NOTICE_MS));
+		expect(sentList()).toBeNull();
+		expect(startButton()).not.toBeNull();
+	});
+
+	it('reads the task again once a command is decided, without waiting for the stream', async () => {
+		let started = false;
+		const loadSide = vi.fn<LoadSide>(async (side) => (started ? { ...side, task: { ...side.task, status: 'RUNNING' } } : side));
+		vi.useFakeTimers();
+		setup(thread({ task: { ...thread().task, status: 'BACKLOG' } }), { k1: { state: 'recorded' } }, loadSide);
+		await act(() => vi.advanceTimersByTimeAsync(0));
+		const reads = loadSide.mock.calls.length;
+		await fireEvent.click(startButton()!);
+		started = true;
+		await act(() => vi.advanceTimersByTimeAsync(POLL_MS));
+		expect(loadSide).toHaveBeenCalledTimes(reads + 1);
+		await act(() => vi.advanceTimersByTimeAsync(CREATED_NOTICE_MS));
+		expect(sentList()).toBeNull();
+		expect(startButton()).toBeNull();
+		// A later poll reads nothing again: the command was decided once.
+		await act(() => vi.advanceTimersByTimeAsync(POLL_MS * 4));
+		expect(loadSide).toHaveBeenCalledTimes(reads + 1);
+	});
+
+	it('does not read the task again while a command waits', async () => {
+		const loadSide = vi.fn<LoadSide>(async (side) => side);
+		vi.useFakeTimers();
+		setup(thread({ task: { ...thread().task, status: 'REVIEW' } }), {}, loadSide);
+		await act(() => vi.advanceTimersByTimeAsync(0));
+		const reads = loadSide.mock.calls.length;
+		await fireEvent.click(screen.getByRole('button', { name: 'Auto merge' }));
+		await act(() => vi.advanceTimersByTimeAsync(POLL_MS * 4));
+		expect(loadSide).toHaveBeenCalledTimes(reads);
+	});
 
 	it('clears a done command once CREATED_NOTICE_MS passed, as a created task\'s notice', async () => {
 		await autoMerge({ state: 'recorded' });

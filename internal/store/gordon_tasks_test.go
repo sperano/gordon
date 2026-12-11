@@ -91,7 +91,7 @@ func newGordon(t *testing.T, s *store.Store, key string, rels ...store.KeyedRela
 	return id
 }
 
-// gordonIDFloor is migration 0042's floor of Gordon-only task ids.
+// gordonIDFloor is migration 0043's floor of Gordon-only task ids.
 const gordonIDFloor = 1000000
 
 // TestGordonOnlyIDsAboveTheFloor: Gordon ids drawn one per synced

@@ -163,7 +163,7 @@ func Worker(ctx context.Context, cfg config.Worker, log *slog.Logger, onListen O
 		admin.Drain()
 		return nil
 	})
-	reads := mcp.Reads{Store: s, Vikunja: vikunja, Steps: s, Commands: s, Subtasks: s,
+	reads := mcp.Reads{Store: s, Vikunja: vikunja, Steps: s, Commands: s, Subtasks: s, RateLimits: s,
 		StepRules: mcp.StepRules{Allowlist: cfg.Routing.PostMergeSteps, ArgoCD: syncs != nil},
 		Projects:  func(name string) bool { _, ok := cfg.Routing.ProjectNamed(name); return ok }}
 	if err := startMCP(g, log, cfg, reads, s, messageSource(s, k), keys, m, onListen); err != nil {
