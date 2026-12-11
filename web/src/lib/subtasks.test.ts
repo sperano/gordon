@@ -1,7 +1,6 @@
 import { describe, expect, it, vi } from 'vitest';
 import {
 	APPROVE_MUTATION,
-	decisionMessage,
 	proposalStatus,
 	REJECT_MUTATION,
 	rejectable,
@@ -90,11 +89,5 @@ describe('subtasks', () => {
 		const none = answering({ rejectSubtasks: receipt });
 		await expect(sendDecision(none, 'reject', '10', 'k3', [])).rejects.toThrow('no proposal to decide');
 		expect(none).not.toHaveBeenCalled();
-	});
-
-	it('says what was sent', () => {
-		expect(decisionMessage('approve', 1, false)).toBe('Go for 1 proposal sent.');
-		expect(decisionMessage('reject', 0, true)).toBe('No-go for every proposal was already sent.');
-		expect(decisionMessage('approve', 3, false)).toBe('Go for 3 proposals sent.');
 	});
 });

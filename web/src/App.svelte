@@ -218,6 +218,7 @@
 					id={route.id}
 					load={(id) => loadParent(fetchFn, id)}
 					decide={(decision, id, key, proposals) => sendDecision(fetchFn, decision, id, key, proposals)}
+					outcome={commands.outcome}
 					{now}
 					{relations}
 					{newKey}
