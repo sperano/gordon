@@ -7,13 +7,13 @@ import { graphql, type Fetch } from './api';
  * UP: the snapshot is live; DOWN: fonderie went away, the snapshot is the last one heard. */
 export type BuildsStatus = 'OFF' | 'CONNECTING' | 'UP' | 'DOWN';
 
-/** One build request; state, kind and source are fonderie's strings as sent. */
 /** A build a task's merge started, as the task page shows it (Task.builds). */
 export type TaskBuild = Pick<Build, 'id' | 'image' | 'environment' | 'state' | 'result'>;
 
 /** The fields of Task.builds the task page reads. */
 export const TASK_BUILD_FIELDS = 'id image environment state result';
 
+/** One build request; state, kind and source are fonderie's strings as sent. */
 export interface Build {
 	id: string;
 	image: string;

@@ -1444,7 +1444,9 @@ server do not change.
   `busy`). Introspection is on. The schema is
   `internal/graph/schema.graphqls`, one query per screen: `task(id)` (the
   thread page: fields, `relations`, `siblings` (the other subtasks of
-  its parents), `pullRequests`, `runs`, `runStreams` (the stored output
+  its parents), `pullRequests`, `builds` (fonderie's builds the merges of
+  its pull requests started, from the latest snapshot; see "Builds"),
+  `runs`, `runStreams` (the stored output
   of its runs, see "Run events": the 100 most recently created streams,
   oldest first, Lucarne's run and attempts as JSON text), `cost` (what
   those streams' runners reported in their usage events, per attempt,

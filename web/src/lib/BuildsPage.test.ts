@@ -1,5 +1,5 @@
 import { act, fireEvent, render, screen, within } from '@testing-library/svelte';
-import { describe, expect, it, vi } from 'vitest';
+import { describe, expect, it, onTestFinished, vi } from 'vitest';
 import BuildsPage from './BuildsPage.svelte';
 import type { OutputReaders } from './buildoutput';
 import type { Builds, CancelResult } from './builds';
@@ -332,7 +332,9 @@ describe('BuildsPage cancel', () => {
 		expect(screen.queryByLabelText('Output of image-build-puckdb-run-1')).toBeNull();
 	});
 
-	it("marks the build a link names, opens its recent list and shows its output", async () => {
+	it("marks the build a link names, opens its recent list, scrolls to it and shows its output", async () => {
+		const scroll = vi.spyOn(Element.prototype, 'scrollIntoView');
+		onTestFinished(() => scroll.mockRestore());
 		const done = build({ ...SUCCEEDED, taskName: 'image-build-puckdb-done-1' });
 		const { output, view } = await show(
 			builds({ snapshot: snapshot({ queues: [queue({ running: RUNNING, finished: [done, FAILED] })] }) }),
@@ -342,6 +344,8 @@ describe('BuildsPage cancel', () => {
 		);
 		const marked = view.container.querySelectorAll('li.build.linked');
 		expect([...marked].map((li) => li.getAttribute('data-id'))).toEqual(['done-1']);
+		expect(scroll.mock.calls).toEqual([[{ block: 'center' }]]);
+		expect(scroll.mock.contexts).toEqual([marked[0]]);
 		expect(view.container.querySelector('details')?.open).toBe(true);
 		expect(output.stream).toHaveBeenCalledTimes(1);
 		expect(output.stream).toHaveBeenCalledWith('image-build-puckdb-done-1');
@@ -355,12 +359,15 @@ describe('BuildsPage cancel', () => {
 		expect(output.stream).toHaveBeenCalledWith('image-build-puckdb-run-1');
 	});
 
-	it('marks nothing for a linked build the snapshot does not hold, or without one', async () => {
+	it('marks and scrolls to nothing for a linked build the snapshot does not hold, or without one', async () => {
+		const scroll = vi.spyOn(Element.prototype, 'scrollIntoView');
+		onTestFinished(() => scroll.mockRestore());
 		for (const linked of ['gone-1', undefined]) {
 			const { output, view } = await show(builds({ snapshot: snapshot({ queues: [BUSY] }) }), canceller(), noOutput(), linked);
 			expect(view.container.querySelector('li.build.linked')).toBeNull();
 			expect(view.container.querySelector('details')?.open).toBe(false);
 			expect(output.stream).not.toHaveBeenCalled();
+			expect(scroll).not.toHaveBeenCalled();
 			view.unmount();
 		}
 	});
