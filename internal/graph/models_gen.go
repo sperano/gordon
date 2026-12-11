@@ -771,7 +771,9 @@ type TaskSummary struct {
 	// Whether review bots' suggestions, not only their blocking findings, start follow-ups on the task's pull requests.
 	FixSuggestions bool `json:"fixSuggestions"`
 	// A task the Vikunja import archived (closed in Vikunja, or of a project Gordon does not route): read-only, every command on it refused.
-	Archived  bool      `json:"archived"`
+	Archived bool `json:"archived"`
+	// A task the owner deleted (deleteTask): left out of the board, the list and the inbox; its page and transcript stay.
+	Deleted   bool      `json:"deleted"`
 	CreatedAt time.Time `json:"createdAt"`
 	UpdatedAt time.Time `json:"updatedAt"`
 	// When the owner's timed snooze of the task ends; null without one, or once it is over.

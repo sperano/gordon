@@ -169,3 +169,9 @@ func (l *Ledger) TaskStatus(taskID int64) string {
 func (l *Ledger) TaskArchived(taskID int64) bool {
 	return l.exists(`SELECT EXISTS (SELECT 1 FROM tasks WHERE vikunja_id = $1 AND archived_at IS NOT NULL)`, taskID)
 }
+
+// TaskDeleted reports whether a Vikunja task's row was deleted (the
+// delete command); false for a task without a row.
+func (l *Ledger) TaskDeleted(taskID int64) bool {
+	return l.exists(`SELECT EXISTS (SELECT 1 FROM tasks WHERE vikunja_id = $1 AND deleted_at IS NOT NULL)`, taskID)
+}

@@ -85,6 +85,7 @@ func weighMutations(c *Config) {
 	task := func(child int, _ ID, _ string) int { return child + CommandCost }
 	m.StartTask = func(child int, _ ID, _ string, _ *string) int { return child + CommandCost }
 	m.CancelTask, m.CloseTask, m.CompleteTask, m.Rereview, m.MergeWhenGreen, m.RunSteps = task, task, task, task, task, task
+	m.DeleteTask = task
 	m.SetRelation = func(child int, _ ID, _ string, _ RelationKind, _ ID, _ *bool) int { return child + CommandCost }
 	m.Retract = func(child int, _ ID, _ string, _, _ *ID) int { return child + CommandCost }
 	m.SendMessage = func(child int, _ ID, _ string, _ MessageMode, _ string) int { return child + CommandCost }

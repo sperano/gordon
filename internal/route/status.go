@@ -112,6 +112,9 @@ type StatusChange struct {
 	// of its transcript is an opening (the end of a follow-up run on a
 	// pull request in review).
 	ReviewIfPROpen bool `json:"review_if_pr_open,omitempty"`
+	// Delete marks the row deleted (a delete command), whatever its
+	// status: the board, the list and the inbox leave it out.
+	Delete bool `json:"delete,omitempty"`
 }
 
 // TaskSeed is what a new task row needs besides its status; the task
