@@ -105,7 +105,9 @@ permissions, database roles, or deployment behaviour.
   opener). Keep it byte-exact to the goldens in `internal/notice/testdata`,
   and only recognize Gordon notices authored by the configured Gordon Vikunja
   user. New notices carry no `<!-- kelos:<kind> -->` marker; keep reading
-  the marker on older comments (`legacyPosted`).
+  the marker on older comments (`legacyPosted`). Notices are Markdown;
+  readers recognise them through `notice.HTML`, which also passes the HTML
+  notices recorded before (`internal/notice/testdata/html`) unchanged.
 
 ## Scope boundaries
 

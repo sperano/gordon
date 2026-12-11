@@ -101,12 +101,13 @@ type AskTurn struct {
 	Status *string `json:"status,omitempty"`
 }
 
-// A task attachment copied from Vikunja. url is where its content is
-// served (GET, the web app's session), null when the import did not store
-// it: missing says why (too_large, not_found).
+// A task attachment: copied from Vikunja by the import (vikunjaId is its
+// Vikunja attachment), or uploaded in the web app (vikunjaId null). url is
+// where its content is served (GET, the web app's session), null when the
+// import did not store it: missing says why (too_large, not_found).
 type Attachment struct {
 	ID          ID        `json:"id"`
-	VikunjaID   int       `json:"vikunjaId"`
+	VikunjaID   *int      `json:"vikunjaId,omitempty"`
 	FileName    string    `json:"fileName"`
 	ContentType string    `json:"contentType"`
 	Size        int64     `json:"size"`
@@ -740,7 +741,7 @@ type TranscriptEntry struct {
 	Detail string `json:"detail"`
 	// Where it lives: a URL, a run's name, a subtask's Vikunja id, or message/<id> for a sendMessage DO (the id retract takes).
 	Ref string `json:"ref"`
-	// Vikunja's HTML for source vikunja, Markdown for github; for gordon, the owner's Markdown for an owner_message (a sendMessage), the agent's Markdown for an agent_reply, a notice's HTML (the sentence of a refused command's), the declared steps or the run's command line and log for kind step, empty otherwise.
+	// Vikunja's HTML for source vikunja, Markdown for github; for gordon, the owner's Markdown for an owner_message (a sendMessage), the agent's Markdown for an agent_reply, a notice's Markdown (a refused command's sentence too, escaped; HTML for a notice recorded before notices were Markdown), the declared steps or the run's command line and log for kind step, empty otherwise.
 	Body string `json:"body"`
 	// What deduplicates the entry; null for one recorded once. A command sent
 	// with a mutation's key is command/task/<vikunjaId>/web-<key>, and the

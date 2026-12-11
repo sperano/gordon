@@ -233,7 +233,7 @@ func TestReadinessNoticesRenderAndDeduplicate(t *testing.T) {
 		for _, author := range []string{gordon, "eric"} {
 			other := newFake(t)
 			other.put(Task{ID: 5, ProjectID: 3})
-			other.seed(5, Comment{ID: 1, Comment: c.want, Author: User{Username: author}})
+			other.seed(5, Comment{ID: 1, Comment: notice.HTML(c.want), Author: User{Username: author}})
 			if err := executor(other, nil).Execute(ctx, a); err != nil {
 				t.Fatal(err)
 			}

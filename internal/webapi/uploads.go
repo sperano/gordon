@@ -17,9 +17,9 @@ import (
 	"github.com/sperano/gordon/internal/store"
 )
 
-// PathUploads stores a file attached to a new task (the new-task form's
-// screenshots) before the task exists; createTask names it by the id it
-// answers.
+// PathUploads stores a file to attach to a task (the new-task form's
+// screenshots, before the task exists; the task page's files): createTask
+// or attachUploads names it by the id it answers.
 const PathUploads = Prefix + "uploads"
 
 // FileNameHeader carries an upload's file name, percent-encoded (the
@@ -43,9 +43,9 @@ const (
 	uploadTimeout = 60 * time.Second
 )
 
-// Uploads stores the new-task form's attachments (*store.Store).
+// Uploads stores the files attached in the web app (*store.Store).
 type Uploads interface {
-	StoreUpload(ctx context.Context, name, contentType string, content []byte) (store.Upload, error)
+	StoreUpload(ctx context.Context, name, contentType, author string, content []byte) (store.Upload, error)
 }
 
 // UploadReceipt is the answer of a stored upload.
@@ -57,7 +57,7 @@ type UploadReceipt struct {
 }
 
 // upload stores the request's body as an upload named by FileNameHeader,
-// of the request's content type: 201 with an UploadReceipt.
+// of the request's content type, by the owner: 201 with an UploadReceipt.
 func (a *API) upload(w http.ResponseWriter, r *http.Request) {
 	if r.Method != http.MethodPost {
 		w.Header().Set("Allow", http.MethodPost)
@@ -96,7 +96,7 @@ func (a *API) upload(w http.ResponseWriter, r *http.Request) {
 	}
 	ctx, cancel := context.WithTimeout(r.Context(), uploadTimeout)
 	defer cancel()
-	u, err := a.cfg.Uploads.StoreUpload(ctx, name, uploadType(r.Header.Get("Content-Type")), content)
+	u, err := a.cfg.Uploads.StoreUpload(ctx, name, uploadType(r.Header.Get("Content-Type")), a.cfg.Owner, content)
 	if errors.Is(err, store.ErrBadUpload) {
 		writeError(w, http.StatusBadRequest, err.Error())
 		return

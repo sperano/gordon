@@ -59,12 +59,6 @@ type fakeVikunja struct {
 	refuseTaskLists int
 	// createBodies are the raw bodies of the task creates, in order.
 	createBodies []string
-	// files are the attached files, by attachment id; attachError makes
-	// an upload attach nothing, answering this reason; attachNothing
-	// makes it attach nothing and answer no reason.
-	files         map[int64]fakeFile
-	attachError   string
-	attachNothing bool
 	// thread is the tasks' threads in Gordon, sends its ntfy sends: the
 	// executor writes neither on Vikunja.
 	thread *fakeThread
@@ -74,7 +68,7 @@ type fakeVikunja struct {
 func newFake(t *testing.T) *fakeVikunja {
 	f := &fakeVikunja{tasks: map[int64]*Task{}, views: map[int64][]View{}, buckets: map[int64][]Bucket{},
 		users: map[int64][]User{}, reactions: map[int64]map[string][]User{}, nextID: 1000, failNext: map[string]bool{},
-		refuse: map[string]bool{}, files: map[int64]fakeFile{}, thread: newThread(testPolicy()), sends: newSends()}
+		refuse: map[string]bool{}, thread: newThread(testPolicy()), sends: newSends()}
 	f.Server = httptest.NewServer(http.HandlerFunc(f.serve))
 	t.Cleanup(f.Close)
 	return f
@@ -112,7 +106,6 @@ var routes = []fakeRoute{
 	{"PUT", regexp.MustCompile(`^/comments/(\d+)/reactions$`), (*fakeVikunja).react},
 	{"PUT", regexp.MustCompile(`^/tasks/(\d+)/relations$`), (*fakeVikunja).addRelation},
 	{"DELETE", regexp.MustCompile(`^/tasks/(\d+)/relations/[a-z]+/(\d+)$`), (*fakeVikunja).removeRelation},
-	{"PUT", regexp.MustCompile(`^/tasks/(\d+)/attachments$`), (*fakeVikunja).attach},
 }
 
 func (f *fakeVikunja) serve(w http.ResponseWriter, r *http.Request) {
@@ -335,7 +328,7 @@ func (f *fakeVikunja) get(id int64) Task {
 	defer f.mu.Unlock()
 	t := *f.tasks[id]
 	t.Labels, t.Buckets, t.Assignees = slices.Clone(t.Labels), slices.Clone(t.Buckets), slices.Clone(t.Assignees)
-	t.RelatedTasks, t.Attachments = maps.Clone(t.RelatedTasks), slices.Clone(t.Attachments)
+	t.RelatedTasks = maps.Clone(t.RelatedTasks)
 	return t
 }
 

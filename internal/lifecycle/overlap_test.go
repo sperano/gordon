@@ -35,7 +35,7 @@ func TestOverlapNoticesArePostedOnce(t *testing.T) {
 		t.Fatalf("parent comments %+v, want one pair notice, First first", cs)
 	}
 	if cs := f.posts(42); len(cs) != 1 || !strings.Contains(cs[0].Comment, "MERGE WHEN GREEN WAITS") ||
-		!strings.Contains(cs[0].Comment, "<code>01234567</code>") || !strings.Contains(cs[0].Comment, "#1 First") {
+		!strings.Contains(cs[0].Comment, "`01234567`") || !strings.Contains(cs[0].Comment, "#1 First") {
 		t.Fatalf("task comments %+v, want one held notice", cs)
 	}
 	for _, bad := range []action.Action{action.Notice(action.VikunjaTask(40), notice.PROverlap, "x"),

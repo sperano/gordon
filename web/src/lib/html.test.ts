@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { isHtml, MAX_DEPTH, sanitize, type HtmlNode } from './html';
+import { isHtml, isMarkdown, MAX_DEPTH, sanitize, withoutComments, type HtmlNode } from './html';
 
 const text = (t: string): HtmlNode => ({ type: 'text', text: t });
 
@@ -107,13 +107,34 @@ describe('sanitize', () => {
 });
 
 describe('isHtml', () => {
-	it("reads Vikunja's comments and Gordon's notices as HTML, nothing else", () => {
-		expect(isHtml({ source: 'vikunja', kind: 'comment' })).toBe(true);
-		expect(isHtml({ source: 'vikunja' })).toBe(true);
-		expect(isHtml({ source: 'gordon', kind: 'notice' })).toBe(true);
-		expect(isHtml({ source: 'gordon', kind: 'agent_reply' })).toBe(false);
-		expect(isHtml({ source: 'gordon', kind: 'owner_message' })).toBe(false);
-		expect(isHtml({ source: 'gordon' })).toBe(false);
-		expect(isHtml({ source: 'github', kind: 'notice' })).toBe(false);
+	it("reads Vikunja's comments and Gordon's HTML notices as HTML, nothing else", () => {
+		expect(isHtml({ source: 'vikunja', kind: 'comment', body: 'plain' })).toBe(true);
+		expect(isHtml({ source: 'vikunja', body: '' })).toBe(true);
+		expect(isHtml({ source: 'gordon', kind: 'notice', body: '<p>OLD</p>' })).toBe(true);
+		expect(isHtml({ source: 'gordon', kind: 'notice', body: 'NEW `x` <b>' })).toBe(false);
+		expect(isHtml({ source: 'gordon', kind: 'agent_reply', body: '<p>x</p>' })).toBe(false);
+		expect(isHtml({ source: 'gordon', kind: 'owner_message', body: '<p>x</p>' })).toBe(false);
+		expect(isHtml({ source: 'gordon', body: '<p>x</p>' })).toBe(false);
+		expect(isHtml({ source: 'github', kind: 'notice', body: '<p>x</p>' })).toBe(false);
+	});
+});
+
+describe('isMarkdown', () => {
+	it("reads GitHub's entries and Gordon's messages and Markdown notices as Markdown", () => {
+		expect(isMarkdown({ source: 'github', kind: 'comment', body: 'x' })).toBe(true);
+		expect(isMarkdown({ source: 'gordon', kind: 'notice', body: 'NEW `x`' })).toBe(true);
+		expect(isMarkdown({ source: 'gordon', kind: 'agent_reply', body: 'x' })).toBe(true);
+		expect(isMarkdown({ source: 'gordon', kind: 'owner_message', body: 'x' })).toBe(true);
+		expect(isMarkdown({ source: 'gordon', kind: 'notice', body: '<p>OLD</p>' })).toBe(false);
+		expect(isMarkdown({ source: 'gordon', kind: 'step', body: 'just dns' })).toBe(false);
+		expect(isMarkdown({ source: 'vikunja', kind: 'comment', body: 'x' })).toBe(false);
+	});
+});
+
+describe('withoutComments', () => {
+	it('drops every HTML comment, a multi-line one included', () => {
+		expect(withoutComments('MERGED.\n\n<!-- gordon:merge-steps entry=5 -->')).toBe('MERGED.\n\n');
+		expect(withoutComments('a<!-- x\ny -->b<!-- z -->c')).toBe('abc');
+		expect(withoutComments('no comment')).toBe('no comment');
 	});
 });

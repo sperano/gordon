@@ -170,6 +170,12 @@ describe('excerpt', () => {
 		expect(excerpt({ source: 'gordon', kind: 'notice', body: '<p>MERGED <a href="https://x">#1</a>.</p>' })).toBe('MERGED #1.');
 	});
 
+	it("reduces a Markdown notice to its plain text, without its marker", () => {
+		expect(
+			excerpt({ source: 'gordon', kind: 'notice', body: 'MERGED [\\#1 a\\_b](https://x). Run `x`:\n\n<!-- gordon:merge-steps entry=5 -->' })
+		).toBe('MERGED #1 a_b. Run x:');
+	});
+
 	it("keeps GitHub's Markdown as written, on one line", () => {
 		expect(excerpt({ source: 'github', body: '**ok**\n\n<p>x</p>' })).toBe('**ok** <p>x</p>');
 	});

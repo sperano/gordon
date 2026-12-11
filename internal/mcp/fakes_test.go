@@ -13,7 +13,6 @@ import (
 	"github.com/jackc/pgx/v5"
 	"github.com/sperano/gordon/internal/event"
 	"github.com/sperano/gordon/internal/store"
-	"github.com/sperano/gordon/internal/upstream"
 )
 
 // ownTask is the Vikunja task the test token is minted for.
@@ -37,6 +36,45 @@ type fakeStore struct {
 	idErr map[int64]error
 	// read records the last transcript read's id, after and limit.
 	read [3]int64
+	// attachments are the attachments by Gordon task id, contents their
+	// content by attachment id; attErr fails their listing, contentErr
+	// their content's read.
+	attachments map[int64][]store.StoredAttachment
+	contents    map[int64][]byte
+	attErr      error
+	contentErr  error
+	// contentReads counts the content reads.
+	contentReads int
+}
+
+func (f *fakeStore) TaskAttachments(_ context.Context, id int64) ([]store.StoredAttachment, error) {
+	return f.attachments[id], f.attErr
+}
+
+// contentChunk is the fake's chunk size: small, so a read takes several.
+const contentChunk = 2
+
+func (f *fakeStore) AttachmentContent(_ context.Context, id int64, start func(store.StoredAttachment) error,
+	write func([]byte) error) error {
+	f.contentReads++
+	if f.contentErr != nil {
+		return f.contentErr
+	}
+	data, ok := f.contents[id]
+	if !ok {
+		return store.ErrNoAttachment
+	}
+	if err := start(store.StoredAttachment{ID: id}); err != nil {
+		return err
+	}
+	for len(data) > 0 {
+		n := min(len(data), contentChunk)
+		if err := write(data[:n]); err != nil {
+			return err
+		}
+		data = data[n:]
+	}
+	return nil
 }
 
 func (f *fakeStore) TaskByVikunjaID(_ context.Context, vikunjaID int64) (int64, store.TaskRow, error) {
@@ -83,21 +121,15 @@ func (f *fakeStore) TaskTranscript(_ context.Context, id, after int64, limit int
 	return 0, out, nil
 }
 
-// fakeVikunja serves tasks, attachment lists and contents by task.
+// fakeVikunja serves tasks' descriptions.
 type fakeVikunja struct {
 	descriptions map[int64]string
 	labels       map[int64][]string
-	attachments  map[int64][]upstream.Attachment
-	contents     map[int64][]byte
-	served       string
 	// tasks are the tasks a search answers, whatever it asks; searched
 	// records its last search and filter.
-	tasks      []event.Task
-	searched   [2]string
-	err        error
-	contentErr error
-	// budget is the last content read's maxBytes.
-	budget int
+	tasks    []event.Task
+	searched [2]string
+	err      error
 }
 
 func (f *fakeVikunja) Task(_ context.Context, id int64) (event.Task, error) {
@@ -110,18 +142,6 @@ func (f *fakeVikunja) Task(_ context.Context, id int64) (event.Task, error) {
 func (f *fakeVikunja) SearchTasks(_ context.Context, search, filter string) ([]event.Task, error) {
 	f.searched = [2]string{search, filter}
 	return f.tasks, f.err
-}
-
-func (f *fakeVikunja) Attachments(_ context.Context, task int64) ([]upstream.Attachment, error) {
-	return f.attachments[task], f.err
-}
-
-func (f *fakeVikunja) AttachmentContent(_ context.Context, _, id int64, maxBytes int) ([]byte, string, error) {
-	f.budget = maxBytes
-	if f.contentErr != nil {
-		return nil, "", f.contentErr
-	}
-	return f.contents[id], f.served, nil
 }
 
 // fixture is a server over fakes: own task 2080 is Gordon task 7, whose

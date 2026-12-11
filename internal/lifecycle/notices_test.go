@@ -43,7 +43,7 @@ func TestPullRequestNotices(t *testing.T) {
 		}
 		legacy := newFake(t)
 		legacy.put(Task{ID: 5, ProjectID: 3})
-		legacy.seed(5, Comment{ID: 1, Comment: c.want, Author: User{Username: gordon}})
+		legacy.seed(5, Comment{ID: 1, Comment: notice.HTML(c.want), Author: User{Username: gordon}})
 		if err := executor(legacy, nil).Execute(ctx, a); err != nil || len(legacy.posts(5)) != 1 {
 			t.Fatalf("%s after the legacy notice: %v, %d comments", c.kind, err, len(legacy.posts(5)))
 		}
@@ -140,7 +140,7 @@ func TestRestartNotices(t *testing.T) {
 		}
 		legacy := newFake(t)
 		legacy.put(Task{ID: 5, ProjectID: 3})
-		legacy.seed(5, Comment{ID: 1, Comment: c.want + c.marker, Author: User{Username: gordon}})
+		legacy.seed(5, Comment{ID: 1, Comment: notice.HTML(c.want) + c.marker, Author: User{Username: gordon}})
 		lex := executor(legacy, rs)
 		lex.Limits = limits
 		if err := lex.Execute(ctx, c.a); err != nil || len(legacy.posts(5)) != 1 {
@@ -230,7 +230,7 @@ func TestStartNoticeStyles(t *testing.T) {
 		verbose bool
 		want    string
 	}{
-		"terse":   {false, `<p><a href="` + run + `">` + runName + `</a></p>`},
+		"terse":   {false, "[" + runName + "](" + run + ")"},
 		"verbose": {true, verbose},
 	}
 	for name, c := range cases {
