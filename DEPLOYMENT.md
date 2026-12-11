@@ -1374,7 +1374,12 @@ already stored, or older than one stored, are skipped: those were pruned
 past the caps). The `end` update (`run_finished`, `run_deleted`), a Task
 the namespace no longer holds (`run_not_found`) or a cursor at the end
 (`stream_closed`) ends the stream for good. Runs of no task, and runs
-whose Task was gone before they were followed, are not followed.
+whose Task was gone before they were followed, are not followed, except
+fonderie's image builds: before each claim the worker lists the Tasks
+labelled `fonderie.spe.quebec/build` in the Kelos namespace and records
+a stream for each it does not hold yet (task `0`), claimed and followed
+like a run's, in the same follower slots (the least recently updated
+stream first). The Builds page reads it (`buildOutput`, see "Builds").
 
 Each stream keeps at most the hub's own bounds (20 000 events, 32 MiB of
 events); past them its oldest events are deleted, down to nine tenths,
@@ -1710,6 +1715,15 @@ the page reads. It calls fonderie with `Authorization: Bearer` and
   other mutations. Not an outbox action: the owner's cancel is relayed
   synchronously, as Vigie's was, and fonderie's cancel is idempotent (a
   repeat answers `NOT_CANCELLABLE`).
+- **`buildOutput(taskName)`** (query): the run stream the worker stored
+  from the pods of a build's Kelos Task ("Run events"), by the build's
+  `taskName`, its events then read with `runEvents` by its `taskUid`;
+  null while Gordon holds none (not followed yet, `GORDON_RUN_EVENTS`
+  off, or past its retention). Read from the database, so it does not
+  need fonderie; refused `a build task name must be 1 to 63 bytes` for
+  an empty or longer name. The page shows it under a build's row on
+  demand (*Output*), in the task pages' run view, read again every 3 s
+  until the stream ends.
 - **Network**: the web pod needs egress to fonderie's Service, and
   fonderie's default-deny ingress policy must admit the web pod (it
   admitted vigie's). The token is fonderie's bearer secret

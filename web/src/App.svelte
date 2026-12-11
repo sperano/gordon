@@ -17,6 +17,7 @@
 	import type { Fetch } from './lib/api';
 	import { loadBoard, markProject, sendCommand } from './lib/board';
 	import { cancelBuild, loadBuildsStatus as readBuildsStatus, type BuildsStatus } from './lib/builds';
+	import { loadBuildOutput } from './lib/buildoutput';
 	import { openBuildsStream, type OpenBuildsStream } from './lib/buildsstream';
 	import { commandsApi } from './lib/commands';
 	import { attachApi } from './lib/attachments';
@@ -243,7 +244,15 @@
 			{:else if route.page === 'list'}
 				<ListPage bind:this={boardPage} project={route.project} load={(project) => loadBoard(fetchFn, project)} {now} />
 			{:else if route.page === 'builds'}
-				<BuildsPage subscribe={builds} cancel={(id) => cancelBuild(fetchFn, id)} {now} />
+				<BuildsPage
+					subscribe={builds}
+					cancel={(id) => cancelBuild(fetchFn, id)}
+					output={{
+						stream: (name) => loadBuildOutput(fetchFn, name),
+						events: (uid, after) => loadRunEvents(fetchFn, uid, after)
+					}}
+					{now}
+				/>
 			{:else if route.page === 'settings'}
 				<SettingsPage project={route.project} api={settings} {tokens} {now} />
 			{:else if route.page === 'new-project'}

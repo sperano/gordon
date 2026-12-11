@@ -16,6 +16,8 @@ import (
 
 	"github.com/sperano/gordon/internal/fonderie"
 	"github.com/sperano/gordon/internal/graph"
+	"github.com/sperano/gordon/internal/graph/graphtest"
+	"github.com/sperano/gordon/internal/store"
 )
 
 var (
@@ -254,4 +256,41 @@ func TestCancelBuildWeighsAsACommand(t *testing.T) {
 	if got := c.Complexity.Mutation.CancelBuild(1, "b-1"); got != 1+graph.CommandCost {
 		t.Errorf("cancelBuild weighs %d, want %d", got, 1+graph.CommandCost)
 	}
+}
+
+// buildStreamStore holds the stream of build Task img-puckdb-b-1.
+func buildStreamStore() *graphtest.Store {
+	return &graphtest.Store{BuildStreams: map[string]store.RunStreamView{"img-puckdb-b-1": {
+		TaskUID: "cc", RunName: "img-puckdb-b-1", Run: json.RawMessage(`{"runner":"opencode"}`),
+		Attempts: []store.RunAttempt{{ID: "a1", Body: json.RawMessage(`{"id":"a1"}`)}}, Events: 3, Dropped: 1,
+		SourceDropped: 2, CreatedAt: buildAt, UpdatedAt: snapAt}}}
+}
+
+func TestBuildOutputAnswersTheStoredStream(t *testing.T) {
+	a := run(t, buildStreamStore(), `{ buildOutput(taskName: "img-puckdb-b-1") {
+		taskUid runName run attempts events dropped sourceDropped ended createdAt updatedAt } }`)
+	wantData(t, a, `{"buildOutput":{"taskUid":"cc","runName":"img-puckdb-b-1","run":"{\"runner\":\"opencode\"}",
+		"attempts":["{\"id\":\"a1\"}"],"events":3,"dropped":1,"sourceDropped":2,"ended":"",
+		"createdAt":"2026-12-09T08:00:00Z","updatedAt":"2026-12-09T09:00:00Z"}}`)
+}
+
+func TestBuildOutputIsNullWithoutAStream(t *testing.T) {
+	wantData(t, run(t, buildStreamStore(), `{ buildOutput(taskName: "img-puckdb-b-2") { taskUid } }`),
+		`{"buildOutput":null}`)
+}
+
+func TestBuildOutputRefusesABadTaskName(t *testing.T) {
+	for _, name := range []string{"", strings.Repeat("a", graph.MaxTaskNameBytes+1)} {
+		a := run(t, buildStreamStore(), `{ buildOutput(taskName: "`+name+`") { taskUid } }`)
+		wantError(t, a, graph.ErrBadTaskName.Error(), `{"buildOutput":null}`)
+	}
+	wantData(t, run(t, buildStreamStore(), `{ buildOutput(taskName: "`+strings.Repeat("a", graph.MaxTaskNameBytes)+
+		`") { taskUid } }`), `{"buildOutput":null}`)
+}
+
+func TestBuildOutputFailsWithTheStore(t *testing.T) {
+	s := buildStreamStore()
+	s.Fail = map[string]error{"BuildRunStream": errors.New("connection refused")}
+	wantError(t, run(t, s, `{ buildOutput(taskName: "img-puckdb-b-1") { taskUid } }`), "connection refused",
+		`{"buildOutput":null}`)
 }

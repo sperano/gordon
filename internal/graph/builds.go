@@ -5,6 +5,7 @@ import (
 	"errors"
 
 	"github.com/sperano/gordon/internal/fonderie"
+	"github.com/sperano/gordon/internal/store"
 )
 
 // Fonderie is the web mode's relay of fonderie (*fonderie.Relay): the
@@ -19,13 +20,36 @@ type Fonderie interface {
 // 30 bytes, a merged branch-head's a few more.
 const MaxBuildIDBytes = 100
 
+// MaxTaskNameBytes bounds a build Task's name: a Kubernetes object name,
+// which fonderie cuts to 63 bytes.
+const MaxTaskNameBytes = 63
+
 var (
 	// ErrBuildsOff refuses cancelBuild while the deployment configures no
 	// fonderie.
 	ErrBuildsOff = errors.New("fonderie is not configured")
 	// ErrBadBuildID refuses an empty or oversized build id.
 	ErrBadBuildID = errors.New("a build id must be 1 to 100 bytes")
+	// ErrBadTaskName refuses an empty or oversized build Task name.
+	ErrBadTaskName = errors.New("a build task name must be 1 to 63 bytes")
 )
+
+// buildOutput reads the stored stream of build Task name: nil when the
+// store holds none.
+func (r *Resolver) buildOutput(ctx context.Context, name string) (*RunStream, error) {
+	if name == "" || len(name) > MaxTaskNameBytes {
+		return nil, ErrBadTaskName
+	}
+	v, err := r.Store.BuildRunStream(ctx, name)
+	if errors.Is(err, store.ErrNoRunStream) {
+		return nil, nil
+	}
+	if err != nil {
+		return nil, err
+	}
+	s := Stream(v)
+	return &s, nil
+}
 
 // readBuilds answers the builds query: OFF without a relay.
 func (r *Resolver) readBuilds(ctx context.Context) *Builds {
