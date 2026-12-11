@@ -299,7 +299,10 @@ describe("NotificationBell", () => {
       within(panel).getByRole("button", { name: "Mark all read" }),
     );
     await settle();
-    expect(api.markRead).toHaveBeenCalledTimes(2);
+    expect(api.markRead.mock.calls).toEqual([
+      ["12", "8"],
+      ["12", undefined],
+    ]);
     expect(
       within(panel).queryByText("notifications not marked read"),
     ).toBeNull();
