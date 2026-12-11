@@ -41,8 +41,8 @@ permissions, database roles, or deployment behaviour.
   pair drawn on the page gets a row in `src/lib/tokens.test.ts`.
 
 - `.github/workflows/test.yml` runs `gofmt` and `scripts/test-postgres.sh`
-  on every pull request and every push to `main`; its `test` job is the
-  required check. Before taking a migration number, check `main`'s
+  on every pull request and every push to `main`; its `test` job is meant
+  to be the required check (a branch ruleset the owner applies). Before taking a migration number, check `main`'s
   highest one: a PR that is green alone can still collide with one merged
   after it was branched.
 
