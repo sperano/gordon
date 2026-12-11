@@ -259,10 +259,14 @@ func (e *Executor) labelApplied(ctx context.Context, a action.Action) (bool, err
 	if err != nil {
 		return false, err
 	}
+	has := hasLabel(t, a.Value)
 	if a.Detail == route.DetailTrusted {
-		return hasLabelBy(t, a.Value, e.Policy.AutoMergeLabelCreator), nil
+		has = hasLabelBy(t, a.Value, e.Policy.AutoMergeLabelCreator)
 	}
-	return hasLabel(t, a.Value), nil
+	if !has {
+		return false, nil
+	}
+	return e.autoMergeSynced(ctx, id, a.Value)
 }
 
 // held reports a run still waiting for its Task: a held run's notice is
@@ -312,7 +316,10 @@ func (e *Executor) unlabelApplied(ctx context.Context, a action.Action) (bool, e
 	if err != nil {
 		return false, err
 	}
-	return !hasLabel(t, a.Value), nil
+	if hasLabel(t, a.Value) {
+		return false, nil
+	}
+	return e.autoMergeSynced(ctx, id, a.Value)
 }
 
 // removeLabel removes every label of that title, by the ids on the task

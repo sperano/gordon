@@ -229,7 +229,10 @@ func (e *Executor) syncApplied(ctx context.Context, a action.Action) (bool, erro
 			return false, err
 		}
 		want, has, err := e.gordonSyncState(ctx, a)
-		return err == nil && want == has, err
+		if err != nil || want != has {
+			return false, err
+		}
+		return e.autoMergeSynced(ctx, mustTask(a), a.Value)
 	}
 	p, err := e.syncPlan(ctx, a)
 	return err == nil && len(p.remove) == 0 && p.add == 0, err
@@ -331,17 +334,20 @@ func (e *Executor) gordonSyncState(ctx context.Context, a action.Action) (want, 
 }
 
 // syncGordon makes the Gordon-only target of a sync-label carry its label
-// as the trusted creator made it exactly when its source does. err is
-// the Gordon-only check's.
+// as the trusted creator made it exactly when its source does, and its
+// auto-merge flag follow it. err is the Gordon-only check's.
 func (e *Executor) syncGordon(ctx context.Context, a action.Action, only bool, err error) error {
 	if err != nil || !only {
 		return err
 	}
 	want, has, err := e.gordonSyncState(ctx, a)
-	if err != nil || want == has {
-		return err
-	}
 	id := mustTask(a)
+	switch {
+	case err != nil:
+		return err
+	case want == has:
+		return e.syncAutoMerge(ctx, id, a.Value)
+	}
 	if err := e.putLabel(ctx, id, a.Value, "", false); err != nil {
 		return err
 	}

@@ -164,7 +164,8 @@ func TestAutoMergeFlagOfAGordonOnlyTask(t *testing.T) {
 
 // TestFailedAutoMergeSyncOfAGordonOnlyTask: a failed sync of the
 // auto-merge flag fails the label write, the label itself written and
-// the flag left as the last sync made it, until a retry syncs it.
+// the flag left as the last sync made it; the write is then not
+// recovered as applied, and its retry through Execute syncs the flag.
 func TestFailedAutoMergeSyncOfAGordonOnlyTask(t *testing.T) {
 	_, ex, g, _, id := onlyWorld(t)
 	creator := ex.Policy.AutoMergeLabelCreator
@@ -173,7 +174,8 @@ func TestFailedAutoMergeSyncOfAGordonOnlyTask(t *testing.T) {
 	}
 	down := errors.New("db down")
 	g.failSync = down
-	if err := ex.putLabel(ctx, id, "auto-merge", "", false); !errors.Is(err, down) {
+	remove := action.New(action.RemoveLabel, action.VikunjaTask(id), "auto-merge")
+	if err := ex.Execute(ctx, remove); !errors.Is(err, down) {
 		t.Fatalf("removal = %v, want %v", err, down)
 	}
 	if got := g.get(id); len(got.labels) != 0 || !got.row.AutoMerge {
@@ -182,9 +184,66 @@ func TestFailedAutoMergeSyncOfAGordonOnlyTask(t *testing.T) {
 	if err := ex.putLabel(ctx, id, "chain", "", true); err != nil {
 		t.Fatalf("another label's write syncs nothing: %v", err)
 	}
+	retried(t, ex, g, remove, down, false)
+}
+
+// TestFailedTrustedAddSyncOfAGordonOnlyTask: a trusted add of the
+// auto-merge label whose flag sync failed leaves the flag off and is
+// not recovered as applied until its retry syncs the flag on.
+func TestFailedTrustedAddSyncOfAGordonOnlyTask(t *testing.T) {
+	_, ex, g, _, id := onlyWorld(t)
+	down := errors.New("db down")
+	g.failSync = down
+	add := action.New(action.AddLabel, action.VikunjaTask(id), "auto-merge")
+	add.Detail = route.DetailTrusted
+	if err := ex.Execute(ctx, add); !errors.Is(err, down) {
+		t.Fatalf("trusted add = %v, want %v", err, down)
+	}
+	if got := g.get(id); len(got.labels) != 1 || got.row.AutoMerge {
+		t.Fatalf("labels %+v, auto-merge %v; want the label on, the flag still off", got.labels, got.row.AutoMerge)
+	}
+	retried(t, ex, g, add, down, true)
+}
+
+// TestFailedSyncLabelSyncOfAGordonOnlyTask: a sync-label whose flag sync
+// failed after it took the parent's label off is not recovered as
+// applied until its retry syncs the flag off.
+func TestFailedSyncLabelSyncOfAGordonOnlyTask(t *testing.T) {
+	f, ex, g, _, id := onlyWorld(t)
+	if err := ex.putLabel(ctx, id, "auto-merge", ex.Policy.AutoMergeLabelCreator, true); err != nil {
+		t.Fatal(err)
+	}
+	f.put(Task{ID: 5, ProjectID: 3})
+	sync := action.New(action.SyncLabel, action.VikunjaTask(id), "auto-merge")
+	sync.Detail = "5"
+	down := errors.New("db down")
+	g.failSync = down
+	if err := ex.Execute(ctx, sync); !errors.Is(err, down) {
+		t.Fatalf("sync = %v, want %v", err, down)
+	}
+	if got := g.get(id); len(got.labels) != 0 || !got.row.AutoMerge {
+		t.Fatalf("labels %+v, auto-merge %v; want the label gone, the flag still on", got.labels, got.row.AutoMerge)
+	}
+	retried(t, ex, g, sync, down, false)
+}
+
+// retried fails t unless a, whose flag sync failed with down, is not
+// recovered as applied, its retry fails again while the sync does, and
+// once the sync works its retry leaves the flag want and a applied.
+func retried(t *testing.T, ex *Executor, g *fakeGordon, a action.Action, down error, want bool) {
+	t.Helper()
+	if applied, err := ex.Recover(ctx, a); err != nil || applied {
+		t.Fatalf("Recover = %v, %v; want not applied while the flag is stale", applied, err)
+	}
+	if err := ex.Execute(ctx, a); !errors.Is(err, down) {
+		t.Fatalf("retry while the sync fails = %v, want %v", err, down)
+	}
 	g.failSync = nil
-	if err := ex.putLabel(ctx, id, "auto-merge", "", false); err != nil || g.get(id).row.AutoMerge {
-		t.Fatalf("retried removal = %v, auto-merge %v; want the flag off", err, g.get(id).row.AutoMerge)
+	if err := ex.Execute(ctx, a); err != nil || g.get(mustTask(a)).row.AutoMerge != want {
+		t.Fatalf("retry = %v, auto-merge %v; want the flag %v", err, g.get(mustTask(a)).row.AutoMerge, want)
+	}
+	if applied, err := ex.Recover(ctx, a); err != nil || !applied {
+		t.Fatalf("Recover after the retry = %v, %v; want applied", applied, err)
 	}
 }
 

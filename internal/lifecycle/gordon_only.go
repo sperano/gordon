@@ -154,10 +154,39 @@ func (e *Executor) putLabel(ctx context.Context, id int64, title, creator string
 	if err := e.Gordon.SetTaskLabel(ctx, id, title, creator, on, trusted); err != nil {
 		return err
 	}
-	if p := e.Policy; p.AutoMergeLabel == "" || title != p.AutoMergeLabel {
+	return e.syncAutoMerge(ctx, id, title)
+}
+
+// isAutoMerge reports title the configured auto-merge label.
+func (e *Executor) isAutoMerge(title string) bool {
+	return e.Policy.AutoMergeLabel != "" && title == e.Policy.AutoMergeLabel
+}
+
+// syncAutoMerge sets the Gordon-only task id's auto-merge flag to whether
+// it carries the auto-merge label as its trusted creator made it, when
+// title is that label.
+func (e *Executor) syncAutoMerge(ctx context.Context, id int64, title string) error {
+	if !e.isAutoMerge(title) {
 		return nil
 	}
 	return e.Gordon.SyncGordonAutoMerge(ctx, id, title, e.Policy.AutoMergeLabelCreator)
+}
+
+// autoMergeSynced reports the auto-merge flag of task id as syncAutoMerge
+// leaves it, so a write of the auto-merge label whose flag sync failed is
+// not applied yet and its retry syncs the flag. Always true for any other
+// label and for a task Vikunja holds, whose flag the task sync keeps.
+func (e *Executor) autoMergeSynced(ctx context.Context, id int64, title string) (bool, error) {
+	if e.Gordon == nil || !e.isAutoMerge(title) {
+		return true, nil
+	}
+	g, ok, err := e.Gordon.GordonTaskByKey(ctx, id)
+	if err != nil || !ok {
+		return err == nil, err
+	}
+	creator := e.Policy.AutoMergeLabelCreator
+	want := slices.ContainsFunc(g.Labels, func(l store.TaskLabel) bool { return l.Title == title && l.CreatedBy == creator })
+	return g.Row.AutoMerge == want, nil
 }
 
 // requireGordon fails a write that needs Gordon's task store for good
