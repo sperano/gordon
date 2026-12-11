@@ -924,6 +924,9 @@ routing configuration's `policy` carries the round caps
   (`checks-unfinished`) for good. When the run observer sees a review
   run's Task end, it queues one `complete-review-check` for that run and
   head (its key names both, so a re-observed end queues nothing more).
+  A review the subscription limit stopped is the limit restarts': the
+  restart pass queues the same action when it gives up on the review or
+  cannot name its restart, with the stopped Task's end.
   When written, it reads the pull request and the check's runs on that
   head fresh, as the App: if the pull request is still open on that head
   and the check's latest run is unfinished and started before the Task

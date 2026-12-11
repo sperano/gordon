@@ -34,7 +34,8 @@ var prRunFamilies = []run.Family{run.PRFollowUp, run.PRConflict}
 // the completion of the review check it may have left unfinished, which
 // the GitHub writer decides from the check's fresh state. A Task the subscription limit
 // stopped is the limit restarts' (limit_reaper.py), never reported as
-// failed.
+// failed; a stopped review's check is completed there once no restart
+// follows it (restart.Reaper).
 type Failures struct {
 	Store  FailureStore
 	Policy profile.Policy

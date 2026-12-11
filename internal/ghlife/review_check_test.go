@@ -1,6 +1,8 @@
 package ghlife
 
 import (
+	"errors"
+	"net/http"
 	"slices"
 	"testing"
 	"time"
@@ -94,6 +96,35 @@ func TestReviewCheckPrivateLink(t *testing.T) {
 		Trigger: "/gordon", Namespace: "kelos-agents", TaskURL: "https://gordon.example/tasks/41"})
 	if len(f.comments) != 1 || f.comments[0].Body != want {
 		t.Fatalf("comments %+v, want %q", f.comments, want)
+	}
+}
+
+// TestReviewCheckWaitsForVisibility: on a private repository a failed
+// visibility read posts nothing and leaves the check unfinished, so the
+// retry posts the linked notice once and completes the check.
+func TestReviewCheckWaitsForVisibility(t *testing.T) {
+	f := orphanedFake(t)
+	f.private = true
+	f.failNext["repo"] = true
+	e, _ := executor(f, reviewRuns())
+	a := unfinishedAction()
+	var st *ErrStatus
+	if err := e.Execute(ctx, a); !errors.As(err, &st) || st.Status != http.StatusInternalServerError {
+		t.Fatalf("failed visibility read: %v", err)
+	}
+	if len(f.wrote()) != 0 || f.checks[reviewHead][0]["status"] != "in_progress" {
+		t.Fatalf("writes %v, check %v; want none and the check in progress", f.wrote(), f.checks[reviewHead][0])
+	}
+	if err := e.Execute(ctx, a); err != nil {
+		t.Fatal(err)
+	}
+	want := notice.ReviewUnfinishedText(notice.ReviewUnfinishedInfo{Task: reviewRunName, Check: reviewCheckNm,
+		Trigger: "/gordon", Namespace: "kelos-agents", TaskURL: "https://gordon.example/tasks/41"})
+	if len(f.comments) != 1 || f.comments[0].Body != want {
+		t.Fatalf("comments %+v, want one %q", f.comments, want)
+	}
+	if w := []string{"comment", "complete 7"}; !slices.Equal(f.wrote(), w) {
+		t.Errorf("writes %v, want %v", f.wrote(), w)
 	}
 }
 
