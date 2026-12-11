@@ -66,7 +66,7 @@ func TestAnsibleApplyTask(t *testing.T) {
 	}
 	task := rn.Task
 	labels := task.Metadata.Labels
-	if task.Metadata.Name != "vik-1624-gordon-ansible-apply-opus" || task.Spec.Branch != "kelos/vikunja-1624" ||
+	if task.Metadata.Name != "grdn-2051-gordon-ansible-apply-opus" || task.Spec.Branch != "kelos/vikunja-1624" ||
 		task.WorkspaceName() != "gordon" || task.Spec.Worker.PodOverrides.ServiceAccountName != ansibleApplyServiceAccount ||
 		labels[dispatch.ProfileLabel] != ansibleApplyProfile || labels[dispatch.ModeLabel] != "ansible-apply" {
 		t.Fatalf("ansible-apply Task %s branch %q workspace %q sa %q labels %v", task.Metadata.Name, task.Spec.Branch,

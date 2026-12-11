@@ -39,6 +39,7 @@ export function parsed(line: string, over: Partial<QuickAdd> = {}): QuickAdd {
 		effort: 'high',
 		local: false,
 		manualSteps: false,
+		autoMerge: false,
 		relations: [],
 		chips: [],
 		problems: [],

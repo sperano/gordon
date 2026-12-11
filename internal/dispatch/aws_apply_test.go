@@ -65,7 +65,7 @@ func TestAWSApplyTask(t *testing.T) {
 	}
 	task := rn.Task
 	labels := task.Metadata.Labels
-	if task.Metadata.Name != "vik-1624-gordon-aws-apply-opus" || task.Spec.Branch != "kelos/vikunja-1624" ||
+	if task.Metadata.Name != "grdn-2051-gordon-aws-apply-opus" || task.Spec.Branch != "kelos/vikunja-1624" ||
 		task.WorkspaceName() != "gordon" || task.Spec.Worker.PodOverrides.ServiceAccountName != awsApplyServiceAccount ||
 		labels[dispatch.ProfileLabel] != awsApplyProfile || labels[dispatch.ModeLabel] != "aws-apply" {
 		t.Fatalf("aws-apply Task %s branch %q workspace %q sa %q labels %v", task.Metadata.Name, task.Spec.Branch,

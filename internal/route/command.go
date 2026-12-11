@@ -26,8 +26,9 @@ const (
 	// ReasonOtherAgent refuses a start naming an agent while another one
 	// is assigned.
 	ReasonOtherAgent = "other-agent-assigned"
-	// ReasonAutoMergeOff refuses a merge-when-green without an auto-merge
-	// label and its trusted creator configured.
+	// ReasonAutoMergeOff refuses a merge-when-green, or a create-task
+	// setting auto-merge, without an auto-merge label and its trusted
+	// creator configured.
 	ReasonAutoMergeOff = "auto-merge-not-configured"
 	// ReasonAutoMergeSet is a merge-when-green on a task that already
 	// carries the trusted auto-merge label.

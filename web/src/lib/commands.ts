@@ -147,7 +147,7 @@ export const ROW_COMMANDS: RowCommandSpec[] = [
 		hint: "Start the task's agent to work on it (the board's drag to running)"
 	},
 	{ command: 'rereview', label: 'Re-review', hint: "Review the pull request's current head again" },
-	{ command: 'mergeWhenGreen', label: 'Merge when green', hint: 'Merge the pull request once its checks and reviews pass' },
+	{ command: 'mergeWhenGreen', label: 'Auto merge', hint: 'Merge the pull request once its checks and reviews pass' },
 	{
 		command: 'completeTask',
 		label: 'Close as done',

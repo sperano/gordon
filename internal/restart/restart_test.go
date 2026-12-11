@@ -309,6 +309,8 @@ func TestPullRequestFollowUpsGroupByName(t *testing.T) {
 		"pr- then notask":         {"pr-gordon-followup-7-rev3", "notask-gordon-followup-7-cmt4-retry1"},
 		"Gordon-id lead then pr-": {"task-900-gordon-followup-7-rev3", "pr-gordon-followup-7-cmt4"},
 		"vik- then Gordon-id":     {"vik-5-gordon-followup-7-rev3", "task-900-gordon-followup-7-cmt4-retry1"},
+		"vik- then grdn-":         {"vik-5-gordon-followup-7-rev3", "grdn-7-gordon-followup-7-cmt4"},
+		"grdn- then pr-":          {"grdn-7-gordon-followup-7-rev3", "pr-gordon-followup-7-cmt4-retry1"},
 	}
 	for name, c := range cases {
 		t.Run(name, func(t *testing.T) {
@@ -346,6 +348,7 @@ func TestFollowUpsOfOtherPullRequestsGroupApart(t *testing.T) {
 		// A workspace code with no workspace label to match it.
 		"workspace code":           {"vik-5-gordon-followup-7-cmt3", "vik-5-9fe93417-followup-7-cmt4"},
 		"Gordon-id lead, other PR": {"task-900-gordon-followup-7-cmt3", "task-900-gordon-followup-77-cmt4"},
+		"grdn- lead, other PR":     {"grdn-7-gordon-followup-7-cmt3", "grdn-7-gordon-followup-77-cmt4"},
 	}
 	for name, c := range cases {
 		t.Run(name, func(t *testing.T) {

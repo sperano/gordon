@@ -41,6 +41,22 @@ func TestValidateRefusals(t *testing.T) {
 			`arch label "amd64" has an empty architecture`},
 		"padded arch": {func(c *dispatch.Config) { c.ArchLabels = map[string]string{"amd64": "amd64 "} },
 			`arch label "amd64" has architecture "amd64 " with leading or trailing whitespace`},
+		"empty memory label": {func(c *dispatch.Config) { c.MemoryLabels = map[string]string{" ": "8Gi"} },
+			"memory_labels contains an empty label"},
+		"padded memory label": {func(c *dispatch.Config) { c.MemoryLabels = map[string]string{" ram:8 ": "8Gi"} },
+			`memory label " ram:8 " has leading or trailing whitespace`},
+		"memory not a quantity": {func(c *dispatch.Config) { c.MemoryLabels = map[string]string{"ram:8": "8 GB"} },
+			`memory label "ram:8" has memory "8 GB", want a positive whole number of bytes as a Kubernetes quantity`},
+		"empty memory": {func(c *dispatch.Config) { c.MemoryLabels = map[string]string{"ram:8": ""} },
+			`memory label "ram:8" has memory "", want a positive whole number of bytes as a Kubernetes quantity`},
+		"zero memory": {func(c *dispatch.Config) { c.MemoryLabels = map[string]string{"ram:0": "0Gi"} },
+			`memory label "ram:0" has memory "0Gi", want a positive whole number of bytes as a Kubernetes quantity`},
+		"milli memory": {func(c *dispatch.Config) { c.MemoryLabels = map[string]string{"ram:m": "500m"} },
+			`memory label "ram:m" has memory "500m", want a positive whole number of bytes as a Kubernetes quantity`},
+		"fractional byte memory": {func(c *dispatch.Config) { c.MemoryLabels = map[string]string{"ram:half": "1.5"} },
+			`memory label "ram:half" has memory "1.5", want a positive whole number of bytes as a Kubernetes quantity`},
+		"negative memory": {func(c *dispatch.Config) { c.MemoryLabels = map[string]string{"ram:-8": "-8Gi"} },
+			`memory label "ram:-8" has memory "-8Gi", want a positive whole number of bytes as a Kubernetes quantity`},
 		"family without Task": {func(c *dispatch.Config) { c.Families[run.PROpen] = dispatch.Family{Prompt: "x"} },
 			"family \"pr-open\" submits no Task"},
 		"unknown family": {func(c *dispatch.Config) { c.Families["wiki-followup"] = dispatch.Family{Prompt: "x"} }, `family "wiki-followup"`},
@@ -196,5 +212,18 @@ func TestConfigDecodesArchLabels(t *testing.T) {
 	}
 	if got := cfg.ArchLabels; len(got) != 1 || got["amd64"] != "amd64" {
 		t.Fatalf("arch_labels = %v, want amd64=amd64", got)
+	}
+}
+
+func TestConfigDecodesAndAcceptsMemoryLabels(t *testing.T) {
+	cfg := fixture(t)
+	if err := json.Unmarshal([]byte(`{"memory_labels":{"ram:16":"16Gi","ram:16384":"16384Mi","ram:1.5":"1.5Gi"}}`), &cfg); err != nil {
+		t.Fatal(err)
+	}
+	if got := cfg.MemoryLabels; len(got) != 3 || got["ram:16"] != "16Gi" || got["ram:16384"] != "16384Mi" || got["ram:1.5"] != "1.5Gi" {
+		t.Fatalf("memory_labels = %v, want ram:16=16Gi, ram:16384=16384Mi and ram:1.5=1.5Gi", got)
+	}
+	if err := cfg.Validate(); err != nil {
+		t.Fatalf("Validate = %v, want nil", err)
 	}
 }

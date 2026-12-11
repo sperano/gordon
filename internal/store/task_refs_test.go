@@ -1,9 +1,12 @@
 package store_test
 
 import (
+	"errors"
 	"testing"
 
 	"github.com/sperano/gordon/internal/event"
+	"github.com/sperano/gordon/internal/profile"
+	"github.com/sperano/gordon/internal/route"
 	"github.com/sperano/gordon/internal/run"
 	"github.com/sperano/gordon/internal/store"
 	"github.com/sperano/gordon/internal/store/storetest"
@@ -46,27 +49,74 @@ func TestResolveTask(t *testing.T) {
 	}
 }
 
-// TestLedgerRunTask: a task's runs are keyed by its Gordon id unless it
-// has no row, its row is marked vikunja_run_names, or one of its runs was
-// named by its Vikunja id already; a run named by its Gordon id keeps it.
+// TestLedgerRunTask: a task's runs are keyed by its row's Gordon id;
+// they keep its kelos/vikunja-<id> branch when its row is marked
+// vikunja_run_names, one of its runs was named by its Vikunja id, or one
+// led by its Gordon id kept that branch; a run named task-<id> keeps
+// none.
 func TestLedgerRunTask(t *testing.T) {
 	s, dbURL := storetest.Open(t)
-	for _, id := range []int64{11, 12, 13, 14} {
+	for _, id := range []int64{11, 12, 13, 14, 15} {
 		seedSchedTask(t, dbURL, id, "running", 0)
 	}
 	storetest.Exec(t, dbURL, `UPDATE tasks SET vikunja_run_names = true WHERE vikunja_id = 12`)
 	inbox := seedInboxRow(t, dbURL, "seed/runs")
-	for name, task := range map[string]int64{"vik-13-vigie-impl-opus": 13, "task-99-vigie-impl-opus": 14} {
+	for _, r := range []struct {
+		name     string
+		task     int64
+		identity string
+	}{
+		{"vik-13-vigie-impl-opus", 13, `{"task_id": 13}`},
+		{"task-99-vigie-impl-opus", 14, `{"task_id": 14, "gordon_task_id": 99}`},
+		{"grdn-98-vigie-impl-opus", 15, `{"task_id": 15, "gordon_task_id": 98, "gordon_lead": true, "vikunja_branch": true}`},
+	} {
 		storetest.Exec(t, dbURL, `INSERT INTO runs (name, family, request_key, inbox_id, identity, profile, state)
-			VALUES ($1, 'task-implement', $1, $2, jsonb_build_object('task_id', $3::bigint), '{}', 'finished')`,
-			name, inbox, task)
+			VALUES ($1, 'task-implement', $1, $2, $3::jsonb, '{}', 'finished')`, r.name, inbox, r.identity)
 	}
 	led := s.Ledger(ctx)
-	cases := map[int64]int64{11: gordonIDOf(t, dbURL, 11), 12: 0, 13: 0, 14: gordonIDOf(t, dbURL, 14), 99: 0}
+	cases := map[int64]run.TaskKey{
+		11: {GordonID: gordonIDOf(t, dbURL, 11)},
+		12: {GordonID: gordonIDOf(t, dbURL, 12), VikunjaBranch: true},
+		13: {GordonID: gordonIDOf(t, dbURL, 13), VikunjaBranch: true},
+		14: {GordonID: gordonIDOf(t, dbURL, 14)},
+		15: {GordonID: gordonIDOf(t, dbURL, 15), VikunjaBranch: true},
+	}
 	for task, want := range cases {
-		if got := led.RunTask(task); got != want || led.Err != nil {
-			t.Errorf("RunTask(%d) = %d (%v), want %d", task, got, led.Err, want)
+		if got := led.RunTask(task, route.TaskSeed{Project: "other", Title: "X", Mode: profile.ModeDiscuss}); got != want || led.Err != nil {
+			t.Errorf("RunTask(%d) = %+v (%v), want %+v", task, got, led.Err, want)
 		}
+	}
+	var titles []string
+	storetest.QueryRow(t, dbURL, `SELECT array_agg(DISTINCT project || '/' || title || '/' || mode) FROM tasks`, nil, &titles)
+	if len(titles) != 1 || titles[0] != schedProject+"/T/do" {
+		t.Errorf("rows %v, want every existing row as it was", titles)
+	}
+}
+
+// TestLedgerRunTaskSeedsTheRow: a task without a row gets one from the
+// seed, in the backlog, before its runs are keyed by its Gordon id; a
+// ledger that already failed writes nothing.
+func TestLedgerRunTaskSeedsTheRow(t *testing.T) {
+	s, dbURL := storetest.Open(t)
+	failed := s.Ledger(ctx)
+	failed.Err = errors.New("earlier read failed")
+	seed := route.TaskSeed{Project: schedProject, Title: "New", Mode: profile.ModeDiscuss}
+	if got := failed.RunTask(99, seed); got != (run.TaskKey{}) {
+		t.Errorf("RunTask on a failed ledger = %+v, want the zero key", got)
+	}
+	if n := count(t, dbURL, `SELECT count(*) FROM tasks`); n != 0 {
+		t.Fatalf("a failed ledger wrote %d rows", n)
+	}
+	led := s.Ledger(ctx)
+	got := led.RunTask(99, seed)
+	if led.Err != nil || got != (run.TaskKey{GordonID: gordonIDOf(t, dbURL, 99)}) || got.GordonID == 0 {
+		t.Fatalf("RunTask(99) = %+v (%v), want the new row's Gordon id", got, led.Err)
+	}
+	var row string
+	storetest.QueryRow(t, dbURL, `SELECT project || '/' || title || '/' || status || '/' || mode FROM tasks WHERE vikunja_id = 99`,
+		nil, &row)
+	if want := schedProject + "/New/backlog/discuss"; row != want {
+		t.Errorf("row %q, want %q", row, want)
 	}
 }
 

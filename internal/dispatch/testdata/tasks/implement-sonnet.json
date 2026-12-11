@@ -15,7 +15,7 @@
       "vikunja.spe.quebec/task": "1624",
       "vikunja.spe.quebec/variant": "claude-sonnet"
     },
-    "name": "vik-1624-gordon-impl-sonnet",
+    "name": "grdn-2051-gordon-impl-sonnet",
     "namespace": "kelos-agents"
   },
   "spec": {

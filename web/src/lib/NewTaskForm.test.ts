@@ -82,6 +82,7 @@ describe('NewTaskForm', () => {
 		await fireEvent.input(field('Description'), { target: { value: 'See @eric and *this* +that' } });
 		await choose('Mode', 'DISCUSS');
 		await fireEvent.click(screen.getByRole('checkbox', { name: 'Local' }));
+		await fireEvent.click(screen.getByRole('checkbox', { name: 'Auto merge' }));
 		await fireEvent.click(screen.getByRole('button', { name: 'Save for later' }));
 		await settle();
 		expect(created).toEqual([
@@ -97,6 +98,7 @@ describe('NewTaskForm', () => {
 					effort: '',
 					local: true,
 					manualSteps: false,
+					autoMerge: true,
 					relations: [],
 					attachments: []
 				}
@@ -164,6 +166,7 @@ describe('NewTaskForm', () => {
 			agent: 'gpt-sol',
 			effort: 'xhigh',
 			manualSteps: true,
+			autoMerge: true,
 			relations: [{ kind: 'BLOCKED_BY', task: '12', title: 'Add retry' }]
 		};
 		mount(draft, ['*dooo: no mode or flag "dooo"']);
@@ -172,6 +175,7 @@ describe('NewTaskForm', () => {
 		expect(field<HTMLSelectElement>('Agent').value).toBe('gpt-sol');
 		expect(screen.getByRole<HTMLInputElement>('radio', { name: 'xhigh' }).checked).toBe(true);
 		expect(screen.getByRole<HTMLInputElement>('checkbox', { name: 'Manual steps after merge' }).checked).toBe(true);
+		expect(screen.getByRole<HTMLInputElement>('checkbox', { name: 'Auto merge' }).checked).toBe(true);
 		expect(within(screen.getByRole('list', { name: 'Blocked by: picked' })).getByText('#12 Add retry')).toBeTruthy();
 		expect(screen.getByRole('alert').textContent).toContain('*dooo: no mode or flag "dooo"');
 	});

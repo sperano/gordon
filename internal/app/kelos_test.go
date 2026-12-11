@@ -57,11 +57,15 @@ func TestServiceSubmitsToKelos(t *testing.T) {
 	svc := startService(t, func(c *config.Worker) {
 		c.Kelos = &config.Kelos{Dispatch: d, APIURL: srv.URL, TokenFile: token, BusyDelay: time.Second}
 	})
+	// A legacy task's row: its runs lead with its Gordon id and push
+	// kelos/vikunja-4101.
+	gordon := storetest.LegacyTaskGordonID(t, svc.ownerURL, 4101, "hollingsworth")
 	if code := svc.post(t, taskBody); code != http.StatusAccepted {
 		t.Fatalf("receiver answered %d, want 202", code)
 	}
 	// taskBody's implementation run, as the router names it.
-	name := run.Identity{Family: run.TaskImplement, Project: "hollingsworth", Variant: "claude-opus", TaskID: 4101}.Name()
+	name := run.Identity{Family: run.TaskImplement, Project: "hollingsworth", Variant: "claude-opus", TaskID: 4101}.
+		Keyed(run.TaskKey{GordonID: gordon, VikunjaBranch: true}).Name()
 	eventually(t, "the Task", func() bool { _, ok := srv.Task(name); return ok })
 	task, _ := srv.Task(name)
 	// The prompt quotes the fresh task and its transcript, read from the

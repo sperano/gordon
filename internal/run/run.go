@@ -5,35 +5,41 @@
 // <source>-<subject>-<action>-<detail>[-retry<n>], except review, whose
 // name has no separate action word: the reviewer code takes that slot
 // (<source>-<subject>-<reviewer>-<detail>). A run tied to a task leads
-// with its task, so the task's runs sort together: task-<Gordon id>, or
-// vik-<Vikunja id> for a task whose runs were named by its Vikunja id
-// before (Identity.GordonTaskID, TaskRef); below, vik-<task> stands for
-// either. A run on a pull request with no task leads with notask-. A
+// with its task's Gordon id, grdn-<task>, so the task's runs sort
+// together (Identity.GordonTaskID, Identity.GordonLead). Runs that
+// already exist keep the lead they were named with: task-<Gordon id>, or
+// vik-<Vikunja id> (Identity.FormerNames); the name parsers read all
+// three (TaskLeadPattern). A run on a pull request with no task, or
+// whose head names a Vikunja task Gordon has no row of, leads with
+// notask-; a kelos/task-<id> head names the Gordon id itself, which
+// leads its runs whether or not a row has it. A
 // task-led name that would not fit MaxNameLength keeps its lead and
 // carries the workspace's WorkspaceCode in place of the workspace.
 //
-//   - implementation: vik-<task>-<project>-impl-<short variant>
-//   - ops: vik-<task>-<project>-ops-<short variant>
-//   - aws-apply: vik-<task>-<project>-aws-apply-<short variant>
-//   - ansible-apply: vik-<task>-<project>-ansible-apply-<short variant>
-//   - discuss: vik-<task>-<project>-discuss-<short variant>
+//   - implementation: grdn-<task>-<project>-impl-<short variant>
+//   - ops: grdn-<task>-<project>-ops-<short variant>
+//   - aws-apply: grdn-<task>-<project>-aws-apply-<short variant>
+//   - ansible-apply: grdn-<task>-<project>-ansible-apply-<short variant>
+//   - discuss: grdn-<task>-<project>-discuss-<short variant>
 //   - Vikunja `/gordon` follow-up (any of the four modes):
-//     vik-<task>-<project>-followup-cmt<id>
+//     grdn-<task>-<project>-followup-cmt<id>
 //   - follow-up of a Gordon-owned message (a do command):
-//     vik-<task>-<project>-followup-msg<id>
-//   - PR follow-up: vik-<task>-<workspace>-followup-<pr>-<code><id>, else
+//     grdn-<task>-<project>-followup-msg<id>
+//   - PR follow-up: grdn-<task>-<workspace>-followup-<pr>-<code><id>, else
 //     notask-<workspace>-followup-<pr>-<code><id>
-//   - review: vik-<task>-<workspace>-<reviewer>-<pr>-<sha8>, else
+//   - review: grdn-<task>-<workspace>-<reviewer>-<pr>-<sha8>, else
 //     notask-<workspace>-<reviewer>-<pr>-<sha8>
-//   - conflict: vik-<task>-<workspace>-conflict-<pr>-<base8>-<head8>, else
+//   - conflict: grdn-<task>-<workspace>-conflict-<pr>-<base8>-<head8>, else
 //     notask-<hash8>-conflict-<pr>-<base8>-<head8>
-//   - post-merge step: vik-<task>-<project>-step<n>-<merge8>[-a<attempt>]
+//   - post-merge step: grdn-<task>-<project>-step<n>-<merge8>[-a<attempt>]
 //
 // ShortVariant drops a variant's vendor prefix, FollowUpKindCode names a
 // request kind by three letters, and the common reviewer, pr-challenger,
 // is shortened to challenger. A task's runs push its agent branch,
-// TaskRef.Branch: kelos/task-<Gordon id>, or kelos/vikunja-<Vikunja id>
-// with the vik- lead.
+// Identity.TaskBranch: kelos/task-<Gordon id>, or kelos/vikunja-<Vikunja
+// id> for a task whose runs pushed it before (TaskKey.VikunjaBranch),
+// whose new runs still lead with its Gordon id: the run name and the
+// branch are keyed apart.
 package run
 
 import (
@@ -121,7 +127,7 @@ const (
 	// TaskWake is a task's next run once the subtasks its agent waits
 	// for are settled: a follow-up of the task's work on its branch whose
 	// request is what happened to each subtask, named
-	// vik-<task>-<project>-wake-w<wake id>. TaskWakeDiscuss is a
+	// grdn-<task>-<project>-wake-w<wake id>. TaskWakeDiscuss is a
 	// discuss task's, answering read-only without the branch, under the
 	// same name.
 	TaskWake        Family = "task-wake"
@@ -164,13 +170,20 @@ type Identity struct {
 	Workspace string `json:"workspace,omitempty"`
 	Variant   string `json:"variant,omitempty"`
 	Reviewer  string `json:"reviewer,omitempty"`
-	// TaskID is the run's Vikunja task. GordonTaskID is the task's
-	// Gordon id when its runs are named and branched by it (TaskRef):
-	// 0 for a task whose runs were keyed by its Vikunja id before, and in
-	// every identity stored before this field.
-	TaskID       int64 `json:"task_id,omitempty"`
-	GordonTaskID int64 `json:"gordon_task_id,omitempty"`
-	CommentID    int64 `json:"comment_id,omitempty"`
+	// TaskID is the run's Vikunja task; a pull-request run has none (its
+	// branch is its head). GordonTaskID is its task's Gordon id, and
+	// GordonLead marks an identity whose name leads with it,
+	// grdn-<GordonTaskID> (every identity routed since that lead, Keyed).
+	// An identity stored before keeps the lead its name had (lead):
+	// task-<GordonTaskID> with a GordonTaskID, else vik-<TaskID>, or for
+	// a pull-request run its head branch's. VikunjaBranch keeps the
+	// task's agent branch kelos/vikunja-<TaskID> (TaskBranch); without
+	// it a GordonTaskID branches kelos/task-<GordonTaskID>.
+	TaskID        int64 `json:"task_id,omitempty"`
+	GordonTaskID  int64 `json:"gordon_task_id,omitempty"`
+	GordonLead    bool  `json:"gordon_lead,omitempty"`
+	VikunjaBranch bool  `json:"vikunja_branch,omitempty"`
+	CommentID     int64 `json:"comment_id,omitempty"`
 	// MessageID is the Gordon-owned message a Vikunja follow-up answers
 	// in place of a comment (a do command's inbox row id): such a run has
 	// no CommentID.
@@ -188,15 +201,15 @@ type Identity struct {
 	Retry int `json:"retry,omitempty"`
 	// Ops marks a TaskImplement run in the ops mode (the legacy
 	// vikunja-ops-* spawners): the task's implementation run, named
-	// vik-<task>-<project>-ops-<short variant>.
+	// grdn-<task>-<project>-ops-<short variant>.
 	Ops bool `json:"ops,omitempty"`
 	// AWSApply marks a TaskImplement run in the aws-apply mode: the
 	// task's implementation run, named
-	// vik-<task>-<project>-aws-apply-<short variant>.
+	// grdn-<task>-<project>-aws-apply-<short variant>.
 	AWSApply bool `json:"aws_apply,omitempty"`
 	// AnsibleApply marks a TaskImplement run in the ansible-apply
 	// mode: the task's implementation run, named
-	// vik-<task>-<project>-ansible-apply-<short variant>.
+	// grdn-<task>-<project>-ansible-apply-<short variant>.
 	AnsibleApply bool `json:"ansible_apply,omitempty"`
 	// Step is a PostMergeSteps run's step, from 1, and Attempt its
 	// attempt, from 1 (a step run again after it failed); HeadSHA is the
@@ -318,7 +331,7 @@ func (i Identity) baseName(suffix string) string {
 	}
 }
 
-// stepName is vik-<task>-<project>-step<n>-<merge8>, with -a<attempt>
+// stepName is grdn-<task>-<project>-step<n>-<merge8>, with -a<attempt>
 // from the second attempt on.
 func (i Identity) stepName() string {
 	name := i.taskName(fmt.Sprintf("%s%d", stepNameKind, i.Step), short(i.HeadSHA))
@@ -345,52 +358,11 @@ func (i Identity) implKind() string {
 
 // taskName is a task run's name, <lead>-<project>-<kind>-<detail>.
 func (i Identity) taskName(kind, detail string) string {
-	return fmt.Sprintf("%s-%s-%s-%s", i.Task().lead(), i.Project, kind, detail)
-}
-
-// Task is the task the identity's TaskID names: by its Gordon id when
-// GordonTaskID is set, else by its Vikunja id.
-func (i Identity) Task() TaskRef {
-	if i.GordonTaskID > 0 {
-		return GordonRef(i.GordonTaskID)
+	lead, ok := i.lead()
+	if !ok {
+		lead = VikunjaRef(i.TaskID).formerLead()
 	}
-	return VikunjaRef(i.TaskID)
-}
-
-// TaskBranch is the agent branch of the identity's task, whether or not
-// the run clones it (an answer reads it): "" for a run without a task.
-func (i Identity) TaskBranch() string {
-	if i.TaskID <= 0 && i.GordonTaskID <= 0 {
-		return ""
-	}
-	return i.Task().Branch()
-}
-
-// prRunName names a pull-request run vik-<task>-<workspace>-<kind>-<detail>
-// when its head is an agent branch (taskLedName), else
-// notask-<workspace>-<kind>-<detail>. An empty kind (a review run, which
-// carries no action word) drops its separator.
-func (i Identity) prRunName(kind, detail, suffix string) string {
-	mid := detail
-	if kind != "" {
-		mid = kind + "-" + detail
-	}
-	if task, ok := ParseBranch(i.HeadRef); ok {
-		return taskLedName(task, i.Workspace, mid, suffix)
-	}
-	return fmt.Sprintf("%s-%s-%s", noTaskNamePrefix, i.Workspace, mid)
-}
-
-// taskLedName is <lead>-<workspace>-<rest>, or
-// <lead>-<WorkspaceCode>-<rest> when that name and suffix would not fit
-// MaxNameLength: a run with a task keeps its lead however long its
-// workspace. A name still too long is the router's to refuse.
-func taskLedName(task TaskRef, workspace, rest, suffix string) string {
-	name := fmt.Sprintf("%s-%s-%s", task.lead(), workspace, rest)
-	if len(name)+len(suffix) <= MaxNameLength {
-		return name
-	}
-	return fmt.Sprintf("%s-%s-%s", task.lead(), WorkspaceCode(workspace), rest)
+	return fmt.Sprintf("%s-%s-%s-%s", lead, i.Project, kind, detail)
 }
 
 // Branch is the Task's spec.branch, which Kelos serialises Tasks on; ""
@@ -407,7 +379,7 @@ func (i Identity) Branch() string {
 	}
 }
 
-// reviewName is vik-<task>-<workspace>-<reviewer>-<pr>-<sha8>, or
+// reviewName is grdn-<task>-<workspace>-<reviewer>-<pr>-<sha8>, or
 // notask-<workspace>-<reviewer>-<pr>-<sha8> (prRunName). The head SHA keeps
 // each head's review its own name; the reviewer is shortened
 // (reviewerCode) to save space.
@@ -448,21 +420,21 @@ func FollowUpKindCode(kind string) string {
 	return kind
 }
 
-// followUpName is vik-<task>-<workspace>-followup-<pr>-<code><id>, or
+// followUpName is grdn-<task>-<workspace>-followup-<pr>-<code><id>, or
 // notask-<workspace>-followup-<pr>-<code><id> (prRunName).
 func (i Identity) followUpName(suffix string) string {
 	detail := fmt.Sprintf("%d-%s%d", i.PR, FollowUpKindCode(i.CommentKind), i.CommentID)
 	return i.prRunName(followUpNameKind, detail, suffix)
 }
 
-// conflictName is vik-<task>-<workspace>-conflict-<pr>-<base8>-<head8>
-// (the episode without its route hash, taskLedName) for an agent pull
-// request. Any other is notask-<hash8>-conflict-<pr>-<base8>-<head8>:
+// conflictName is grdn-<task>-<workspace>-conflict-<pr>-<base8>-<head8>
+// (the episode without its route hash, taskLedName) for a run with a
+// task's lead (lead). Any other is notask-<hash8>-conflict-<pr>-<base8>-<head8>:
 // the route hash, not the workspace, keeps it within MaxNameLength.
 func (i Identity) conflictName(suffix string) string {
 	hash, sides, _ := strings.Cut(i.Episode, "-")
-	if task, ok := ParseBranch(i.HeadRef); ok && sides != "" {
-		return taskLedName(task, i.Workspace, conflictNameKind+"-"+sides, suffix)
+	if lead, ok := i.lead(); ok && sides != "" {
+		return taskLedName(lead, i.Workspace, conflictNameKind+"-"+sides, suffix)
 	}
 	name := fmt.Sprintf("%s-%s-%s", noTaskNamePrefix, hash, conflictNameKind)
 	if sides != "" {

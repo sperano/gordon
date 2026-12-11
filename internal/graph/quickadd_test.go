@@ -7,10 +7,12 @@ import (
 	"testing"
 
 	"github.com/sperano/gordon/internal/event"
+	"github.com/sperano/gordon/internal/graph"
+	"github.com/sperano/gordon/internal/profile"
 	"github.com/sperano/gordon/internal/store"
 )
 
-const quickAddFields = `line title project agent mode effort local manualSteps ok problems
+const quickAddFields = `line title project agent mode effort local manualSteps autoMerge ok problems
 	relations { kind task title } chips { kind start end text value detail error }`
 
 // TestParseQuickAddAnswersTheTaskItWouldCreate: the tokens' fields, the
@@ -20,7 +22,7 @@ func TestParseQuickAddAnswersTheTaskItWouldCreate(t *testing.T) {
 	a := run(t, s, `{ parseQuickAdd(line: "Add retry @claude-fable *local !max #parent:2 \\@home", project: "gordon") { `+quickAddFields+` } }`)
 	wantData(t, a, `{"parseQuickAdd":{"line":"Add retry @claude-fable *local !max #parent:2 \\@home",
 		"title":"Add retry @home","project":"gordon","agent":"claude-fable","mode":"ASK","effort":"max",
-		"local":true,"manualSteps":false,"ok":true,"problems":[],
+		"local":true,"manualSteps":false,"autoMerge":false,"ok":true,"problems":[],
 		"relations":[{"kind":"PARENT","task":"2","title":"Task B"}],
 		"chips":[
 			{"kind":"AGENT","start":10,"end":23,"text":"@claude-fable","value":"claude-fable","detail":null,"error":null},
@@ -65,6 +67,27 @@ func TestParseQuickAddFlagsWhatItCannotSave(t *testing.T) {
 		t.Run(name, func(t *testing.T) {
 			a := run(t, settingsStore(), `{ parseQuickAdd(line: "`+c.line+`", project: "gordon") { title ok problems chips { kind value error } } }`)
 			wantData(t, a, c.want)
+		})
+	}
+}
+
+// TestParseQuickAddAutoMerge: *auto-merge sets autoMerge while the
+// policy names an auto-merge label and its trusted creator; without
+// them its chip says why, and the line cannot be saved.
+func TestParseQuickAddAutoMerge(t *testing.T) {
+	const query = `{ parseQuickAdd(line: "T *auto-merge", project: "gordon") { autoMerge ok problems chips { kind value error } } }`
+	wantData(t, run(t, settingsStore(), query), `{"parseQuickAdd":{"autoMerge":true,"ok":true,"problems":[],
+		"chips":[{"kind":"FLAG","value":"auto-merge","error":null}]}}`)
+	for name, edit := range map[string]func(*profile.Policy){
+		"no creator": func(p *profile.Policy) { p.AutoMergeLabelCreator = "" },
+		"no label":   func(p *profile.Policy) { p.AutoMergeLabel = "" },
+	} {
+		t.Run(name, func(t *testing.T) {
+			off := testRouting()
+			edit(&off.Policy)
+			wantData(t, runResolver(t, &graph.Resolver{Store: settingsStore(), Routing: off}, query),
+				`{"parseQuickAdd":{"autoMerge":false,"ok":false,"problems":[],
+				"chips":[{"kind":"FLAG","value":null,"error":"auto-merge is not configured"}]}}`)
 		})
 	}
 }

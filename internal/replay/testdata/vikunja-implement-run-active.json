@@ -1,5 +1,5 @@
 {
-  "description": "A card moved into Doing while its run is still active starts nothing: same Task name.",
+  "description": "A card moved into Doing while its run is still active starts nothing: the run of the same Task, named with the task's former vik- lead.",
   "delivery": {
     "source": "vikunja",
     "body": {
@@ -53,6 +53,19 @@
         "name": "vik-4101-hollingsworth-impl-opus",
         "active": true,
         "exists": true
+      }
+    ],
+    "tasks": [
+      {
+        "task_id": 4101,
+        "status": "backlog"
+      }
+    ],
+    "gordon_ids": [
+      {
+        "task_id": 4101,
+        "gordon_id": 101,
+        "vikunja_branch": true
       }
     ]
   },

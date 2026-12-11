@@ -33,6 +33,9 @@ type LinkedTask struct {
 	// FixSuggestions is the task row's fix-suggestions flag; without a
 	// row the project's setting, DefaultFixSuggestions without settings.
 	FixSuggestions bool
+	// GordonID is the task row's Gordon id: 0 when there is no task or
+	// no row yet.
+	GordonID int64
 }
 
 // LinkedTask reads, in one query, the row of the Vikunja task vikunjaID
@@ -42,12 +45,13 @@ type LinkedTask struct {
 func (s *Store) LinkedTask(ctx context.Context, vikunjaID int64, project string) (LinkedTask, error) {
 	var t LinkedTask
 	err := s.pool.QueryRow(ctx, `SELECT
+			coalesce((SELECT id FROM tasks WHERE vikunja_id = $1), 0),
 			coalesce((SELECT project FROM tasks WHERE vikunja_id = $1), ''),
 			coalesce((SELECT agent FROM tasks WHERE vikunja_id = $1), ''),
 			coalesce((SELECT default_agent FROM project_settings WHERE project = $2), ''),
 			coalesce((SELECT flag_fix_suggestions FROM tasks WHERE vikunja_id = $1),
 				(SELECT fix_suggestions FROM project_settings WHERE project = $2), $3)`,
-		vikunjaID, project, DefaultFixSuggestions).Scan(&t.Project, &t.Agent, &t.DefaultAgent, &t.FixSuggestions)
+		vikunjaID, project, DefaultFixSuggestions).Scan(&t.GordonID, &t.Project, &t.Agent, &t.DefaultAgent, &t.FixSuggestions)
 	return t, err
 }
 
