@@ -155,6 +155,23 @@ func TestRunStreamsRefuseANegativeTask(t *testing.T) {
 	}
 }
 
+// TestBuildStreamsMigrations: the relaxed check ends validated and the
+// build streams' partial index exists, built by its own migration.
+func TestBuildStreamsMigrations(t *testing.T) {
+	_, dbURL := storetest.Open(t)
+	var validated bool
+	storetest.QueryRow(t, dbURL, `SELECT convalidated FROM pg_constraint WHERE conname = 'run_streams_vikunja_id_check'`, nil, &validated)
+	if !validated {
+		t.Error("run_streams_vikunja_id_check not validated")
+	}
+	var def string
+	storetest.QueryRow(t, dbURL, `SELECT indexdef FROM pg_indexes WHERE indexname = 'run_streams_build'`, nil, &def)
+	const want = "CREATE INDEX run_streams_build ON public.run_streams USING btree (run_name) WHERE (vikunja_id = 0)"
+	if def != want {
+		t.Errorf("run_streams_build = %q, want %q", def, want)
+	}
+}
+
 // insertNamedStream stores stream uid of run name for a Vikunja task (0:
 // a build) created minutes after a fixed time.
 func insertNamedStream(t *testing.T, dbURL, uid, name string, vikunjaID int64, minutes int) {
