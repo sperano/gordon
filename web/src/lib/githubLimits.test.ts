@@ -1,4 +1,4 @@
-import { describe, expect, it } from 'vitest';
+import { afterEach, describe, expect, it, vi } from 'vitest';
 import { githubLabel, githubSummary, githubTitle, githubTone } from './githubLimits';
 import { githubLimit } from './limits.fixture';
 
@@ -13,8 +13,14 @@ describe('githubLabel', () => {
 });
 
 describe('githubSummary', () => {
+	afterEach(() => {
+		vi.unstubAllEnvs();
+	});
+
 	it("writes what is left of the limit and the reset in the reader's time zone", () => {
-		expect(githubSummary(githubLimit())).toBe('GitHub: 8000/9300 left (resets Fri 15:00 UTC)');
+		// Not UTC (the suite's zone): 15:00 UTC is 10:00 in Toronto.
+		vi.stubEnv('TZ', 'America/Toronto');
+		expect(githubSummary(githubLimit())).toBe('GitHub: 8000/9300 left (resets Fri 10:00 EST)');
 	});
 });
 
