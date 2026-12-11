@@ -33,6 +33,31 @@ export function step(key: string, current: number, count: number): number | unde
 	return undefined;
 }
 
+/** The row link last focused in each container, and its index then. */
+const places = new WeakMap<HTMLElement, { row: HTMLElement; index: number }>();
+
+/** Records the row of container matching selector that e focused, so a
+ * refresh removing it keeps the list's place (wire it to focusin). */
+export function remember(e: FocusEvent, container: HTMLElement, selector: string): void {
+	const row = e.target as HTMLElement;
+	const index = [...container.querySelectorAll<HTMLElement>(selector)].indexOf(row);
+	if (index >= 0) {
+		places.set(container, { row, index });
+	}
+}
+
+/** The index to step from with nothing focused: -1 (enter at an end)
+ * unless the row last focused was removed since, then just before (going
+ * down) or at (going up) its old index, so the key lands on a neighbour. */
+function resumeFrom(key: string, container: HTMLElement, rows: HTMLElement[]): number {
+	const place = places.get(container);
+	if (place === undefined || rows.includes(place.row)) {
+		return -1;
+	}
+	const index = Math.min(place.index, rows.length);
+	return (PREV_KEYS as readonly string[]).includes(key) ? index : index - 1;
+}
+
 /** Moves the focus among the elements of container matching selector
  * when e is a navigation key typed on the page or inside container (not
  * in a text control, a dialog or another widget), and says whether it
@@ -46,12 +71,14 @@ export function navigate(e: KeyboardEvent, container: HTMLElement, selector: str
 		return false;
 	}
 	const rows = [...container.querySelectorAll<HTMLElement>(selector)];
-	const next = step(e.key, rows.indexOf(at as HTMLElement), rows.length);
+	const current = rows.indexOf(at as HTMLElement);
+	const next = step(e.key, current < 0 ? resumeFrom(e.key, container, rows) : current, rows.length);
 	if (next === undefined) {
 		return false;
 	}
 	e.preventDefault();
 	rows[next].focus();
+	places.set(container, { row: rows[next], index: next });
 	rows[next].scrollIntoView?.({ block: 'nearest' });
 	return true;
 }

@@ -146,6 +146,24 @@ describe('InboxPage', () => {
 		expect(screen.getByText(/move between tasks/).textContent).toBe('↑ ↓ or j k move between tasks, Enter opens one.');
 	});
 
+	it('enters the inbox at its last task with ArrowUp', async () => {
+		render(InboxPage, { load: loader(FULL), now: () => NOW, refreshMs: REFRESH });
+		await settle();
+		await fireEvent.keyDown(window, { key: 'ArrowUp' });
+		expect(document.activeElement?.textContent).toBe('Merge me');
+	});
+
+	it('goes on from the removed task\'s neighbour when a refresh removes the focused one', async () => {
+		const closed = { ...FULL, waitingOnYou: [FULL.waitingOnYou[0]] };
+		render(InboxPage, { load: loader(FULL, closed), now: () => NOW, refreshMs: REFRESH });
+		await settle();
+		screen.getByRole('link', { name: 'Second' }).focus();
+		await act(() => vi.advanceTimersByTimeAsync(REFRESH));
+		expect(screen.queryByRole('link', { name: 'Second' })).toBeNull();
+		await fireEvent.keyDown(window, { key: 'ArrowDown' });
+		expect(document.activeElement?.textContent).toBe('Ready now');
+	});
+
 	it('says when nothing needs the owner', async () => {
 		render(InboxPage, {
 			load: loader({ waitingOnYou: [], readyToMerge: [], review: [], accounts: [] }),

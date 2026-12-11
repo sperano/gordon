@@ -1,5 +1,5 @@
 import { afterEach, describe, expect, it } from 'vitest';
-import { navigate, ROW_LINK, step } from './keynav';
+import { navigate, remember, ROW_LINK, step } from './keynav';
 
 describe('step', () => {
 	it('moves down with ArrowDown and j, stopping at the last row', () => {
@@ -112,5 +112,68 @@ describe('navigate', () => {
 		document.body.innerHTML = '<div id="list"><a href="/x">X</a></div>';
 		const container = document.getElementById('list')!;
 		expect(key(container, document.body, { key: 'ArrowDown' }).moved).toBe(false);
+	});
+
+	/** The page, its container remembering the row link focused in it. */
+	function remembering(): { container: HTMLElement; rows: HTMLAnchorElement[] } {
+		const p = page();
+		p.container.addEventListener('focusin', (e) => remember(e, p.container, ROW_LINK));
+		return p;
+	}
+
+	/** Focuses rows[at], then removes it and leaves the focus on the body, as a refresh does. */
+	function removeFocused(rows: HTMLAnchorElement[], at: number) {
+		rows[at].focus();
+		rows[at].remove();
+		expect(document.activeElement).toBe(document.body);
+	}
+
+	it('goes down to the row after a focused row a refresh removed', () => {
+		const { container, rows } = remembering();
+		removeFocused(rows, 1);
+		expect(key(container, document.body, { key: 'ArrowDown' }).moved).toBe(true);
+		expect(document.activeElement).toBe(rows[2]);
+	});
+
+	it('goes up to the row before a focused row a refresh removed', () => {
+		const { container, rows } = remembering();
+		removeFocused(rows, 1);
+		key(container, document.body, { key: 'k' });
+		expect(document.activeElement).toBe(rows[0]);
+	});
+
+	it('stays at the new last row either way when the removed row was the last', () => {
+		for (const k of ['ArrowDown', 'ArrowUp']) {
+			const { container, rows } = remembering();
+			removeFocused(rows, 2);
+			key(container, document.body, { key: k });
+			expect(document.activeElement).toBe(rows[1]);
+		}
+	});
+
+	it('remembers a row reached with the keys, not only one focused otherwise', () => {
+		const { container, rows } = page();
+		key(container, document.body, { key: 'ArrowDown' });
+		key(container, rows[0], { key: 'j' });
+		rows[1].remove();
+		key(container, document.body, { key: 'ArrowDown' });
+		expect(document.activeElement).toBe(rows[2]);
+	});
+
+	it('enters at the ends again when the last focused row is still there', () => {
+		const { container, rows } = remembering();
+		rows[1].focus();
+		rows[1].blur();
+		key(container, document.body, { key: 'ArrowDown' });
+		expect(document.activeElement).toBe(rows[0]);
+	});
+
+	it('remembers only row links', () => {
+		const { container, rows } = remembering();
+		removeFocused(rows, 1);
+		container.querySelector<HTMLElement>('a[href="/other"]')!.focus();
+		container.querySelector<HTMLElement>('a[href="/other"]')!.blur();
+		key(container, document.body, { key: 'ArrowDown' });
+		expect(document.activeElement).toBe(rows[2]);
 	});
 });

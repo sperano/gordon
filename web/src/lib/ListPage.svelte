@@ -8,7 +8,7 @@
 	import ViewSwitch from './ViewSwitch.svelte';
 	import { FOLLOW_MS, FOLLOW_READS, REFRESH_MS, type BoardPage } from './board';
 	import { BoardReader } from './boardreader.svelte';
-	import { navigate, ROW_LINK } from './keynav';
+	import { navigate, remember, ROW_LINK } from './keynav';
 	import { poll } from './poll';
 	import {
 		listHref,
@@ -102,6 +102,13 @@
 		}
 	}
 
+	/** Keeps the place of a focused row a refresh removes. */
+	function focusin(e: FocusEvent) {
+		if (container) {
+			remember(e, container, ROW_LINK);
+		}
+	}
+
 	onDestroy(() => reader.stop());
 
 	// A hidden tab skips its reads and catches up when shown again.
@@ -110,7 +117,7 @@
 
 <svelte:window onstorage={reload} onkeydown={keydown} />
 
-<div class="list-page" bind:this={container}>
+<div class="list-page" bind:this={container} onfocusin={focusin}>
 	<nav class="projects" aria-label="Projects">
 		<a href={listHref(null)} aria-current={project === null ? 'page' : undefined}>All projects</a>
 		{#each reader.page?.projects ?? [] as p (p.name)}

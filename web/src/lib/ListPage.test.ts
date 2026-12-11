@@ -157,6 +157,13 @@ describe('ListPage', () => {
 		expect(document.activeElement?.textContent).toBe('Build it');
 	});
 
+	it('enters the list at its last task link with ArrowUp', async () => {
+		renderPage();
+		await settle();
+		await fireEvent.keyDown(window, { key: 'ArrowUp' });
+		expect(document.activeElement?.textContent).toBe('Plan it');
+	});
+
 	it('leaves the arrow keys typed in the filter', async () => {
 		renderPage();
 		await settle();

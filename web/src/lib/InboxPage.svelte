@@ -3,7 +3,7 @@
 	import InboxSection from './InboxSection.svelte';
 	import LimitedAccounts from './LimitedAccounts.svelte';
 	import { inboxTitle, REFRESH_MS, type Inbox } from './inbox';
-	import { navigate, ROW_LINK } from './keynav';
+	import { navigate, remember, ROW_LINK } from './keynav';
 
 	interface Props {
 		/** Reads the inbox (loadInbox bound to fetch). */
@@ -24,6 +24,13 @@
 	function keydown(e: KeyboardEvent) {
 		if (container) {
 			navigate(e, container, ROW_LINK);
+		}
+	}
+
+	/** Keeps the place of a focused row a refresh removes. */
+	function focusin(e: FocusEvent) {
+		if (container) {
+			remember(e, container, ROW_LINK);
 		}
 	}
 
@@ -73,7 +80,7 @@
 
 <svelte:window onkeydown={keydown} />
 
-<div class="inbox" bind:this={container}>
+<div class="inbox" bind:this={container} onfocusin={focusin}>
 	{#if error}
 		<p class="error" role="alert">Could not read the inbox: {error}</p>
 	{/if}
