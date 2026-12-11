@@ -44,7 +44,7 @@ func TestDoThroughTheProcessor(t *testing.T) {
 		t.Fatalf("message row %s (%s), want done", state, lastErr)
 	}
 	name := fmt.Sprintf("vik-%d-hollingsworth-followup-msg%d", implementTaskID, id)
-	if n := e.count(t, `SELECT count(*) FROM runs WHERE name = $1 AND inbox_id = $2 AND family = 'vikunja-followup-answer'
+	if n := e.count(t, `SELECT count(*) FROM runs WHERE name = $1 AND inbox_id = $2 AND family = 'task-followup-answer'
 		AND (identity->>'message_id')::bigint = $2 AND NOT identity ? 'comment_id'`, name, id); n != 1 {
 		t.Fatalf("%d runs named %s for message %d, want 1", n, name, id)
 	}

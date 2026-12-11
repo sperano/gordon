@@ -48,7 +48,7 @@
         }
       ]
     },
-    "prompt": "Follow-up request on pull request #7 in sperano/gordon: Add dispatch\n\nPR: https://github.com/sperano/gordon/pull/7\nBranch: kelos/vikunja-1624\nBranch prefix: kelos/vikunja-\nOwner: sperano\nReview bots: cubic-dev-ai[bot], gordon-cole-ai[bot]\nEvent: issue_comment\nRequest: https://github.com/sperano/gordon/pull/7#issuecomment-555\nDraft label: kelos:follow-up\nFix suggestions label: kelos:fix-suggestions\n\n<request>\n/gordon rebase please\n</request>\n\nFollow the PR follow-up procedure in your instructions.\n",
+    "prompt": "Follow-up request on pull request #7 in sperano/gordon: Add dispatch\n\nPR: https://github.com/sperano/gordon/pull/7\nBranch: kelos/vikunja-1624\nBranch prefixes: kelos/task- (a Gordon task id), kelos/vikunja- (a Vikunja task id)\nOwner: sperano\nReview bots: cubic-dev-ai[bot], gordon-cole-ai[bot]\nEvent: issue_comment\nRequest: https://github.com/sperano/gordon/pull/7#issuecomment-555\nDraft label: kelos:follow-up\nFix suggestions label: kelos:fix-suggestions\n\n<request>\n/gordon rebase please\n</request>\n\nFollow the PR follow-up procedure in your instructions.\n",
     "ttlSecondsAfterFinished": 259200,
     "worker": {
       "agentConfigRefs": [

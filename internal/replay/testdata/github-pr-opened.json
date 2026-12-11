@@ -61,6 +61,9 @@
       ]
     },
     "pr_task": {
+      "ref": {
+        "id": 4401
+      },
       "id": 4401,
       "agent": "claude-opus"
     },

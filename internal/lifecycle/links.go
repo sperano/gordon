@@ -8,6 +8,7 @@ import (
 	"strings"
 
 	"github.com/jackc/pgx/v5"
+	"github.com/sperano/gordon/internal/run"
 	"github.com/sperano/gordon/internal/store"
 )
 
@@ -48,5 +49,27 @@ func (l Links) TaskPage(ctx context.Context, vikunjaID int64) (string, error) {
 	case err != nil:
 		return "", fmt.Errorf("reading the task row: %w", err)
 	}
-	return strings.TrimRight(l.Web, "/") + taskPages + strconv.FormatInt(id, 10), nil
+	return l.page(id), nil
+}
+
+// page is the web app's page of Gordon task id.
+func (l Links) page(id int64) string {
+	return strings.TrimRight(l.Web, "/") + taskPages + strconv.FormatInt(id, 10)
+}
+
+// MayLinkRef is MayLink for the task ref names (a run's, run.TaskRef).
+func (l Links) MayLinkRef(ref run.TaskRef) bool {
+	return l.Web != "" && ref.ID != 0
+}
+
+// RefPage is the page of the task ref names: a Gordon ref's without a
+// read, a Vikunja ref's as TaskPage; "" without a base or a task.
+func (l Links) RefPage(ctx context.Context, ref run.TaskRef) (string, error) {
+	switch {
+	case !l.MayLinkRef(ref):
+		return "", nil
+	case ref.Gordon:
+		return l.page(ref.ID), nil
+	}
+	return l.TaskPage(ctx, ref.ID)
 }

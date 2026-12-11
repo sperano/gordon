@@ -50,7 +50,7 @@
     "request_key": "vikunja/task/4101",
     "families": [
       {
-        "family": "vikunja-implement",
+        "family": "task-implement",
         "project": "hollingsworth",
         "outcome": "dispatch",
         "runs": [
@@ -58,7 +58,7 @@
             "name": "vik-4101-hollingsworth-impl-opus",
             "branch": "kelos/vikunja-4101",
             "identity": {
-              "family": "vikunja-implement",
+              "family": "task-implement",
               "project": "hollingsworth",
               "variant": "claude-opus",
               "task_id": 4101

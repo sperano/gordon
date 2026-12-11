@@ -114,6 +114,9 @@ type StateReader struct {
 	// Subtasks reads a task's agent-created subtasks and fired wakes
 	// (nil: a decision that needs them is retried).
 	Subtasks AgentSubtaskReader
+	// Refs resolves a kelos/task-<id> branch's task (nil: a decision
+	// that needs one is retried).
+	Refs TaskRefs
 }
 
 // errNoBranches is a catch-up read with no branch reader configured.
@@ -151,8 +154,8 @@ func (s StateReader) Read(ctx context.Context, ev event.Event, led route.Ledger)
 	if need.Readiness {
 		errs = append(errs, s.readReadiness(ctx, ev, &st))
 	}
-	if need.Task != 0 {
-		if t, err := s.Tasks.Task(ctx, need.Task); err != nil {
+	if need.Task != 0 || need.Branch.ID != 0 {
+		if t, err := s.readTask(ctx, need); err != nil {
 			errs = append(errs, err)
 		} else {
 			st.Task = &t

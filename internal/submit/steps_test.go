@@ -40,7 +40,7 @@ func TestStepLogsRecordsAStepRun(t *testing.T) {
 
 func TestStepLogsIgnoresWhatIsNotAStepOfAKnownTask(t *testing.T) {
 	cases := map[string]store.ObservedRun{
-		"other family":    {Family: run.VikunjaImplement, Project: "hollingsworth", TaskID: 42},
+		"other family":    {Family: run.TaskImplement, Project: "hollingsworth", TaskID: 42},
 		"no task":         {Family: run.PostMergeSteps, Project: "hollingsworth"},
 		"unknown project": {Family: run.PostMergeSteps, Project: "elsewhere", TaskID: 42},
 	}

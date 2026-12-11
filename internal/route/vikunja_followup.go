@@ -36,7 +36,7 @@ func (r Router) taskComment(ev event.Event, st State, led Ledger) Decision {
 		return Decision{Outcome: Retry, Reason: ReasonStateUnavailable}
 	}
 	proj, known, moved := r.projectOf(ev.Vikunja.Task.ProjectID, st.Task)
-	family, mode := run.VikunjaFollowUpAnswer, profile.ModeAnswer
+	family, mode := run.TaskFollowUpAnswer, profile.ModeAnswer
 	if known {
 		family, mode = r.followUpMode(*st.Task, led)
 	}
@@ -97,14 +97,14 @@ type request struct {
 func (r Router) followUp(fd *FamilyDecision, led Ledger, proj profile.Project, t event.Task, req request, mode profile.Mode) {
 	variant, _ := r.assignment(t)
 	id := run.Identity{Family: fd.Family, Project: proj.Name, Variant: variant, TaskID: t.ID,
-		CommentID: req.comment, MessageID: req.message}
+		GordonTaskID: led.RunTask(t.ID), CommentID: req.comment, MessageID: req.message}
 	rn, submit, ok := r.submit(fd, led, id, profile.Request{Project: proj.Name, Variant: variant, Mode: mode})
 	if !ok {
 		return
 	}
 	if req.comment != 0 {
 		fd.Actions = append(fd.Actions, action.New(action.React, action.VikunjaComment(req.comment), reactionEyes))
-		if fd.Family == run.VikunjaFollowUpDiscuss {
+		if fd.Family == run.TaskFollowUpDiscuss {
 			fd.Actions = append(fd.Actions, action.New(action.React, action.VikunjaComment(req.comment), reactionTalk))
 		}
 	}
@@ -120,13 +120,13 @@ func (r Router) followUpMode(t event.Task, led Ledger) (run.Family, profile.Mode
 	p := r.Config.Policy
 	switch {
 	case t.Done:
-		return run.VikunjaFollowUpAnswer, profile.ModeAnswer
+		return run.TaskFollowUpAnswer, profile.ModeAnswer
 	case t.HasLabel(p.DiscussLabel):
-		return run.VikunjaFollowUpDiscuss, profile.ModeDiscuss
+		return run.TaskFollowUpDiscuss, profile.ModeDiscuss
 	case slices.Contains(startedStatuses, led.TaskStatus(t.ID)) || t.HasLabel(p.PROpenLabel):
-		return run.VikunjaFollowUp, profile.ModeFollowUp
+		return run.TaskFollowUp, profile.ModeFollowUp
 	default:
-		return run.VikunjaFollowUpAnswer, profile.ModeAnswer
+		return run.TaskFollowUpAnswer, profile.ModeAnswer
 	}
 }
 

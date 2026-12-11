@@ -42,6 +42,9 @@ type ConflictStore interface {
 	Enqueue(ctx context.Context, ds []store.Delivery) (int, error)
 	RunsTaken(ctx context.Context, names []string) (map[string]bool, error)
 	LinkedTask(ctx context.Context, vikunjaID int64, project string) (store.LinkedTask, error)
+	// ResolveTask is the Vikunja id of the task an agent branch names
+	// (store.Store.ResolveTask).
+	ResolveTask(ctx context.Context, ref run.TaskRef) (int64, error)
 }
 
 // ConflictReconciler is reconcile_conflicts.py, a pass: for each
@@ -244,7 +247,7 @@ func (c *ConflictReconciler) eligible(pr event.PullRequest, s workspaceScope, ba
 	if pr.State != event.PullRequestOpen || pr.Draft || !slices.Contains(bases, pr.BaseRef) || !c.agentPR(pr, s) {
 		return false
 	}
-	_, ok := route.LinkedTaskID(pr)
+	_, ok := route.LinkedTask(pr)
 	return ok
 }
 
@@ -253,7 +256,11 @@ func (c *ConflictReconciler) eligible(pr event.PullRequest, s workspaceScope, ba
 // names no agent here, as the worker's linked-task read ignores it: the
 // conflict takes the project's default agent.
 func (c *ConflictReconciler) variant(ctx context.Context, s workspaceScope, pr event.PullRequest) (string, error) {
-	id, _ := route.LinkedTaskID(pr)
+	ref, _ := route.LinkedTask(pr)
+	id, err := c.Store.ResolveTask(ctx, ref)
+	if err != nil {
+		return "", fmt.Errorf("pull request %d: linked task: %w", pr.Number, err)
+	}
 	lt, err := c.Store.LinkedTask(ctx, id, s.project)
 	if err != nil {
 		return "", fmt.Errorf("pull request %d: linked task: %w", pr.Number, err)
@@ -262,7 +269,7 @@ func (c *ConflictReconciler) variant(ctx context.Context, s workspaceScope, pr e
 		lt.Agent = ""
 	}
 	variant, _ := route.Router{Config: c.Config}.ConflictVariant(pr,
-		route.PRTask{ID: id, Agent: lt.Agent, DefaultAgent: lt.DefaultAgent})
+		route.PRTask{Ref: ref, ID: id, Agent: lt.Agent, DefaultAgent: lt.DefaultAgent})
 	return variant, nil
 }
 

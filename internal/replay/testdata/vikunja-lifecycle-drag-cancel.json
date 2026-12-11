@@ -49,14 +49,14 @@
         "name": "vik-4120-hollingsworth-impl-opus",
         "active": true,
         "exists": true,
-        "family": "vikunja-implement",
+        "family": "task-implement",
         "task_id": 4120
       },
       {
         "name": "vikunja-fu-hollingsworth-4120-c3",
         "active": true,
         "exists": true,
-        "family": "vikunja-followup",
+        "family": "task-followup",
         "task_id": 4120
       }
     ],
@@ -74,7 +74,7 @@
     "request_key": "vikunja/task/4120",
     "families": [
       {
-        "family": "vikunja-implement",
+        "family": "task-implement",
         "project": "hollingsworth",
         "outcome": "ignore",
         "reason": "not-in-doing"

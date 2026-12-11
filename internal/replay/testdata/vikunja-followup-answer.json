@@ -48,14 +48,14 @@
     "request_key": "vikunja/comment/90002",
     "families": [
       {
-        "family": "vikunja-followup-answer",
+        "family": "task-followup-answer",
         "project": "sillage",
         "outcome": "dispatch",
         "runs": [
           {
             "name": "vik-4301-sillage-followup-cmt90002",
             "identity": {
-              "family": "vikunja-followup-answer",
+              "family": "task-followup-answer",
               "project": "sillage",
               "variant": "claude-opus",
               "task_id": 4301,

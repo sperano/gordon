@@ -58,19 +58,22 @@ const (
 )
 
 // OpsFamily is the Families key of the ops runs' taskTemplate (the legacy
-// vikunja-ops-* spawners): ops runs belong to run.VikunjaImplement, but
-// their prompt and PR-opener Task pattern are the ops spawners'.
-const OpsFamily run.Family = "vikunja-ops"
+// vikunja-ops-* spawners): ops runs belong to run.TaskImplement, but
+// their prompt and PR-opener Task pattern are the ops spawners'. This key
+// and its two siblings were vikunja-ops, vikunja-aws-apply and
+// vikunja-ansible-apply, which a configuration may still name
+// (run.ParseFamily).
+const OpsFamily run.Family = "task-ops"
 
 // AWSApplyFamily is the Families key of the aws-apply runs' taskTemplate:
-// like ops runs, they belong to run.VikunjaImplement with their own
+// like ops runs, they belong to run.TaskImplement with their own
 // prompt and PR-opener Task pattern.
-const AWSApplyFamily run.Family = "vikunja-aws-apply"
+const AWSApplyFamily run.Family = "task-aws-apply"
 
 // AnsibleApplyFamily is the Families key of the ansible-apply runs'
-// taskTemplate: like ops runs, they belong to run.VikunjaImplement with
+// taskTemplate: like ops runs, they belong to run.TaskImplement with
 // their own prompt and PR-opener Task pattern.
-const AnsibleApplyFamily run.Family = "vikunja-ansible-apply"
+const AnsibleApplyFamily run.Family = "task-ansible-apply"
 
 // labelModeFamilies are the Families keys that name no run.Family.
 var labelModeFamilies = []run.Family{OpsFamily, AWSApplyFamily, AnsibleApplyFamily}
@@ -78,11 +81,11 @@ var labelModeFamilies = []run.Family{OpsFamily, AWSApplyFamily, AnsibleApplyFami
 // templateFamily is the Families key of a run's taskTemplate.
 func templateFamily(id run.Identity) run.Family {
 	switch {
-	case id.Family == run.VikunjaImplement && id.Ops:
+	case id.Family == run.TaskImplement && id.Ops:
 		return OpsFamily
-	case id.Family == run.VikunjaImplement && id.AWSApply:
+	case id.Family == run.TaskImplement && id.AWSApply:
 		return AWSApplyFamily
-	case id.Family == run.VikunjaImplement && id.AnsibleApply:
+	case id.Family == run.TaskImplement && id.AnsibleApply:
 		return AnsibleApplyFamily
 	default:
 		return id.Family
@@ -131,7 +134,7 @@ type Config struct {
 	// credentials, Vikunja and Authentik identities, ...): the admission
 	// policy's commonSecrets.
 	CommonSecrets []string               `json:"common_secrets"`
-	Families      map[run.Family]Family  `json:"families"`
+	Families      Families               `json:"families"`
 	Workspaces    map[string]Pod         `json:"workspaces,omitempty"`
 	Profiles      map[string]ProfileSpec `json:"profiles"`
 	Variants      map[string]VariantSpec `json:"variants"`

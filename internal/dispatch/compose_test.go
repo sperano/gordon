@@ -25,14 +25,14 @@ const (
 func effortTask(t *testing.T, variant string) *kelos.PodOverrides {
 	t.Helper()
 	cfg := fixture(t)
-	f := cfg.Families[run.VikunjaDiscuss]
+	f := cfg.Families[run.TaskDiscuss]
 	f.Pod.Env = append(f.Pod.Env, json.RawMessage(effortEnv), json.RawMessage(secretEnv))
 	f.Pod.ExtraInitContainers = append(f.Pod.ExtraInitContainers, json.RawMessage(initWithEffort))
-	cfg.Families[run.VikunjaDiscuss] = f
+	cfg.Families[run.TaskDiscuss] = f
 	if _, ok := cfg.Variants[variant]; !ok {
 		cfg.Variants[variant] = dispatch.VariantSpec{}
 	}
-	rn, _ := prepared(t, cfg, taskUpdated(vikunjaTask(gordonID, "discuss"), variant), run.VikunjaDiscuss)
+	rn, _ := prepared(t, cfg, taskUpdated(vikunjaTask(gordonID, "discuss"), variant), run.TaskDiscuss)
 	return rn.Task.Spec.Worker.PodOverrides
 }
 
@@ -105,10 +105,10 @@ func TestOmitIfEmptyKeepsAValueFrom(t *testing.T) {
 func discussPod(t *testing.T, familyVol, profileVol, familyMount, profileMount string) route.FamilyDecision {
 	t.Helper()
 	cfg := fixture(t)
-	f := cfg.Families[run.VikunjaDiscuss]
+	f := cfg.Families[run.TaskDiscuss]
 	f.Pod.Volumes = append(f.Pod.Volumes, json.RawMessage(familyVol))
 	f.Pod.VolumeMounts = append(f.Pod.VolumeMounts, json.RawMessage(familyMount))
-	cfg.Families[run.VikunjaDiscuss] = f
+	cfg.Families[run.TaskDiscuss] = f
 	p := cfg.Profiles["discuss-default"]
 	p.Pod.Volumes = append(p.Pod.Volumes, json.RawMessage(profileVol))
 	p.Pod.VolumeMounts = append(p.Pod.VolumeMounts, json.RawMessage(profileMount))
@@ -167,12 +167,12 @@ func TestConflictingRepeatsRefuseTask(t *testing.T) {
 // an empty entry and is stripped from a kept one.
 func TestOmitIfEmptyFindsAnEscapedKey(t *testing.T) {
 	cfg := fixture(t)
-	f := cfg.Families[run.VikunjaDiscuss]
+	f := cfg.Families[run.TaskDiscuss]
 	f.Pod.Env = append(f.Pod.Env,
 		json.RawMessage(`{"name":"X_EMPTY","value":"","gordon\u004fmitIfEmpty":true}`),
 		json.RawMessage(`{"name":"X_SET","value":"1","gordon\u004fmitIfEmpty":true}`))
-	cfg.Families[run.VikunjaDiscuss] = f
-	rn, _ := prepared(t, cfg, taskUpdated(vikunjaTask(gordonID, "discuss"), "claude-opus"), run.VikunjaDiscuss)
+	cfg.Families[run.TaskDiscuss] = f
+	rn, _ := prepared(t, cfg, taskUpdated(vikunjaTask(gordonID, "discuss"), "claude-opus"), run.TaskDiscuss)
 	po := rn.Task.Spec.Worker.PodOverrides
 	if e, ok := envEntry(po.Env, "X_EMPTY"); ok {
 		t.Fatalf("env X_EMPTY = %v, want it omitted", e)

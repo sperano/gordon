@@ -200,7 +200,7 @@ func (w *heldWorld) retry(t *testing.T) {
 }
 
 func (w *heldWorld) runName() string {
-	return run.Identity{Family: run.VikunjaImplement, Project: "gordon", Variant: "claude-opus", TaskID: heldID}.Name()
+	return run.Identity{Family: run.TaskImplement, Project: "gordon", Variant: "claude-opus", TaskID: heldID}.Name()
 }
 
 // storeThread is the tasks' threads in the store: read through the

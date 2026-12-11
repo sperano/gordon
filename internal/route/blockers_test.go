@@ -30,7 +30,7 @@ func expectNoBlockerWait(t *testing.T, d route.Decision) {
 // an open blocker: the start ignored as blocked, one blocker-wait notice
 // keyed by the Doing entry, and no action-needed (nothing to do but wait).
 func TestBlockerWaitOnBlockedStart(t *testing.T) {
-	starts := map[run.Family][]string{run.VikunjaImplement: nil, run.VikunjaDiscuss: {"discuss"}}
+	starts := map[run.Family][]string{run.TaskImplement: nil, run.TaskDiscuss: {"discuss"}}
 	for family, labels := range starts {
 		d := router().Decide(updated(t, task(5, 136, labels, "claude-opus")),
 			route.State{Task: blockedBy(labels, "claude-opus")}, replay.Ledger{})
@@ -125,6 +125,6 @@ func TestBlockerWaitSkipsLabelModeRuns(t *testing.T) {
 	tk.Relations.BlockedBy = []event.Related{{ID: 9, ProjectID: hollingsworthID}}
 	d := opsRouter().Decide(startedBy(t, task(opsTask, hollingsworthID, []string{opsLabel}, "claude-opus"), opsOwner),
 		route.State{Task: tk}, replay.Ledger{})
-	expectFamily(t, d.Families[0], run.VikunjaImplement, route.Dispatch, "")
+	expectFamily(t, d.Families[0], run.TaskImplement, route.Dispatch, "")
 	expectNoBlockerWait(t, d)
 }

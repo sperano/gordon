@@ -15,12 +15,12 @@ import (
 const runName = "vikunja-fu-gordon-5-c1"
 
 func dispatch() route.Decision {
-	id := run.Identity{Family: run.VikunjaFollowUp, Project: "gordon", TaskID: 5, CommentID: 1}
+	id := run.Identity{Family: run.TaskFollowUp, Project: "gordon", TaskID: 5, CommentID: 1}
 	submit := action.New(action.SubmitTask, action.KelosTask(route.KelosNamespace, runName), "")
 	react := action.New(action.React, action.VikunjaComment(1), "eyes")
 	return route.Decision{Outcome: route.Dispatch, DeliveryKey: "k", RequestKey: "vikunja/comment/1",
 		Families: []route.FamilyDecision{{
-			Family: run.VikunjaFollowUp, Project: "gordon",
+			Family: run.TaskFollowUp, Project: "gordon",
 			Outcome: route.Dispatch,
 			Runs:    []route.Run{{Name: runName, Identity: id, Profile: profile.Resolved{ConfigVersion: "v1"}}},
 			Actions: []action.Action{submit, react},
@@ -169,7 +169,7 @@ func TestCompleteSecondDeliveryOfARequestQueuesNothing(t *testing.T) {
 // reaction and notice.
 func unanswered(actions ...action.Action) route.Decision {
 	return route.Decision{Outcome: route.Ignore, RequestKey: "vikunja/comment/1", Families: []route.FamilyDecision{{
-		Family: run.VikunjaFollowUpAnswer, Project: "gordon",
+		Family: run.TaskFollowUpAnswer, Project: "gordon",
 		Outcome: route.Ignore, Reason: "task-done", Actions: actions}}}
 }
 

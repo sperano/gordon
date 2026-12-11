@@ -25,9 +25,9 @@ func TestFamilyStatus(t *testing.T) {
 		// chainStarted is a drag that starts a chain.
 		chainStarted bool
 	}{
-		{"start dispatched", FamilyDecision{Family: run.VikunjaImplement, Outcome: Dispatch},
+		{"start dispatched", FamilyDecision{Family: run.TaskImplement, Outcome: Dispatch},
 			&StatusChange{TaskID: 5, Status: StatusRunning}, false},
-		{"start ignored", FamilyDecision{Family: run.VikunjaImplement, Outcome: Ignore, Reason: ReasonBlocked}, nil, false},
+		{"start ignored", FamilyDecision{Family: run.TaskImplement, Outcome: Ignore, Reason: ReasonBlocked}, nil, false},
 		{"blocker wait", FamilyDecision{Family: run.VikunjaBlockerWait, Outcome: Act},
 			&StatusChange{TaskID: 5, Status: StatusQueued, From: OpenStatuses}, false},
 		{"drag-cancel", FamilyDecision{Family: run.VikunjaDragCancel, Outcome: Act},
@@ -87,7 +87,7 @@ func TestUpdateStatusTakesTheFirstFamily(t *testing.T) {
 	proj, _ := r.Config.Project(136)
 	tk := event.Task{ID: 5, ProjectID: 136, Title: "T"}
 	got := r.updateStatus(proj, tk, []FamilyDecision{
-		{Family: run.VikunjaImplement, Outcome: Ignore},
+		{Family: run.TaskImplement, Outcome: Ignore},
 		{Family: run.VikunjaBlockerWait, Outcome: Act},
 		{Family: run.VikunjaDragCancel, Outcome: Act},
 	}, false)
@@ -96,7 +96,7 @@ func TestUpdateStatusTakesTheFirstFamily(t *testing.T) {
 	if !reflect.DeepEqual(got, want) {
 		t.Fatalf("updateStatus = %+v, want %+v", got, want)
 	}
-	if got := r.updateStatus(proj, tk, []FamilyDecision{{Family: run.VikunjaImplement, Outcome: Ignore}}, false); got != nil {
+	if got := r.updateStatus(proj, tk, []FamilyDecision{{Family: run.TaskImplement, Outcome: Ignore}}, false); got != nil {
 		t.Fatalf("updateStatus of no moving family = %+v, want nil", got)
 	}
 }

@@ -241,7 +241,7 @@ func bodyless(c PRComment) bool {
 }
 
 // AgentPR is a pull request an agent works on: open, by an allowed
-// author, and linked to a task (its kelos/vikunja-<task> head branch).
+// author, and linked to a task (its agent head branch, run.ParseBranch).
 // One the owner opened by hand on another branch, an image-build pin or
 // an onboarding pull request is not, whatever its labels.
 func (r Router) AgentPR(pr event.PullRequest) bool {
@@ -249,7 +249,7 @@ func (r Router) AgentPR(pr event.PullRequest) bool {
 	if !r.prGate(&fd, pr, pr) {
 		return false
 	}
-	_, ok := LinkedTaskID(pr)
+	_, ok := LinkedTask(pr)
 	return ok
 }
 

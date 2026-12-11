@@ -151,7 +151,7 @@ func (e *env) implement(t *testing.T, id int64, variant string) string {
 	if _, err := e.proc.Tick(ctx, ctx); err != nil {
 		t.Fatal(err)
 	}
-	return run.Identity{Family: run.VikunjaImplement, Project: "gordon", Variant: variant, TaskID: id}.Name()
+	return run.Identity{Family: run.TaskImplement, Project: "gordon", Variant: variant, TaskID: id}.Name()
 }
 
 func (e *env) perform(t *testing.T) {
@@ -260,7 +260,7 @@ func TestWorkerDiedAfterCreatingIsNotRepeated(t *testing.T) {
 
 func TestLegacyTaskOfTheSameNameIsNotDuplicated(t *testing.T) {
 	e := newEnv(t, dispatch.Limits{})
-	name := run.Identity{Family: run.VikunjaImplement, Project: "gordon", Variant: "claude-opus", TaskID: implementID}.Name()
+	name := run.Identity{Family: run.TaskImplement, Project: "gordon", Variant: "claude-opus", TaskID: implementID}.Name()
 	e.kelos.Put(running(name, "claude-opus", "gordon", "kelos/vikunja-1624", kelos.PhaseRunning))
 	e.implement(t, implementID, "claude-opus")
 	e.perform(t)
@@ -440,7 +440,7 @@ type holds struct {
 }
 
 func (h *holds) Held(_ context.Context, r store.SubmitRun, hold notice.Hold) error {
-	if r.Name != hold.Run || r.TaskID != implementID || r.Project != "gordon" || r.Family != run.VikunjaImplement {
+	if r.Name != hold.Run || r.TaskID != implementID || r.Project != "gordon" || r.Family != run.TaskImplement {
 		return errors.New("told of another run: " + r.Name)
 	}
 	h.got = append(h.got, hold)

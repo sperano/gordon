@@ -41,7 +41,7 @@ func conflictedPR(labels ...string) *event.PullRequest {
 // conflictState is the fresh conflicted pr, linked to task 5 whose row
 // names agent.
 func conflictState(pr *event.PullRequest, agent string) route.State {
-	return route.State{PullRequest: pr, PRTask: &route.PRTask{ID: 5, Agent: agent}}
+	return route.State{PullRequest: pr, PRTask: &route.PRTask{Ref: run.VikunjaRef(5), ID: 5, Agent: agent}}
 }
 
 func TestEpisodeIsTheLegacyID(t *testing.T) {
@@ -112,7 +112,7 @@ func TestConflictGates(t *testing.T) {
 			route.Ignore, route.ReasonNoLinkedTask},
 		{"linked task unread", conflictEvent(t, "vigie", false), route.State{PullRequest: conflictedPR()},
 			route.Retry, route.ReasonStateUnavailable},
-		{"another task read", conflictEvent(t, "vigie", false), route.State{PullRequest: conflictedPR(), PRTask: &route.PRTask{ID: 6}},
+		{"another task read", conflictEvent(t, "vigie", false), route.State{PullRequest: conflictedPR(), PRTask: &route.PRTask{Ref: run.VikunjaRef(6), ID: 6}},
 			route.Retry, route.ReasonStateUnavailable},
 	}
 	for _, c := range cases {
@@ -171,10 +171,10 @@ func TestConflictVariant(t *testing.T) {
 		want string
 		ok   bool
 	}{
-		{"task agent", linked, route.PRTask{ID: 5, Agent: "gpt-sol", DefaultAgent: "claude-sonnet"}, "gpt-sol", true},
-		{"project default", linked, route.PRTask{ID: 5, DefaultAgent: "claude-sonnet"}, "claude-sonnet", true},
-		{"unknown agent", linked, route.PRTask{ID: 5, Agent: "retired", DefaultAgent: "claude-sonnet"}, "claude-sonnet", true},
-		{"default variant", linked, route.PRTask{ID: 5}, "claude-opus", true},
+		{"task agent", linked, route.PRTask{Ref: run.VikunjaRef(5), ID: 5, Agent: "gpt-sol", DefaultAgent: "claude-sonnet"}, "gpt-sol", true},
+		{"project default", linked, route.PRTask{Ref: run.VikunjaRef(5), ID: 5, DefaultAgent: "claude-sonnet"}, "claude-sonnet", true},
+		{"unknown agent", linked, route.PRTask{Ref: run.VikunjaRef(5), ID: 5, Agent: "retired", DefaultAgent: "claude-sonnet"}, "claude-sonnet", true},
+		{"default variant", linked, route.PRTask{Ref: run.VikunjaRef(5), ID: 5}, "claude-opus", true},
 		{"no linked task", byHand, route.PRTask{DefaultAgent: "gpt-sol"}, "", false},
 		{"task zero", event.PullRequest{HeadRef: "kelos/vikunja-0"}, route.PRTask{}, "", false},
 	}

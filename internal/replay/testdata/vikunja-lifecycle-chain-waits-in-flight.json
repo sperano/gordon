@@ -96,7 +96,7 @@
     "request_key": "vikunja/task/4320",
     "families": [
       {
-        "family": "vikunja-implement",
+        "family": "task-implement",
         "project": "hollingsworth",
         "outcome": "ignore",
         "reason": "chain-parent"

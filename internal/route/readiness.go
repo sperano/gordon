@@ -67,7 +67,7 @@ type KelosTask struct {
 
 // ReadinessCandidate is reconcile_pr_ready.candidate_problem's none
 // without a head: an open, non-draft pull request of an allowed author,
-// from a kelos/vikunja-<id> branch of the repository itself.
+// from an agent branch (run.ParseBranch) of the repository itself.
 func (r Router) ReadinessCandidate(pr event.PullRequest) bool {
 	return r.readinessProblem(pr, "") == ""
 }
@@ -75,7 +75,7 @@ func (r Router) ReadinessCandidate(pr event.PullRequest) bool {
 // readinessProblem is candidate_problem: why the pull request is no
 // candidate for head (any head for ""), with the reason's outcome.
 func (r Router) readinessProblem(pr event.PullRequest, head string) string {
-	_, task := run.TaskIDFromBranch(pr.HeadRef)
+	task := run.IsAgentBranch(pr.HeadRef)
 	switch {
 	case pr.State != event.PullRequestOpen:
 		return ReasonPullRequestClosed
@@ -138,29 +138,30 @@ func (r Router) readiness(ev event.Event, st State, led Ledger, head string) Dec
 func (r Router) readyPR(proj profile.Project, rd *Readiness, led Ledger, head string) (FamilyDecision, *StatusChange) {
 	fd := r.family(run.PRReadiness, proj.Name)
 	pr := rd.PullRequest
-	taskID, _ := run.TaskIDFromBranch(pr.HeadRef)
+	ref, _ := run.ParseBranch(pr.HeadRef)
+	linked := ref.Matches(rd.Task.ID, rd.Task.GordonID)
 	if why := r.readinessProblem(pr, head); why != "" {
 		fd.Outcome, fd.Reason = Ignore, why
 		if o, ok := candidateOutcomes[why]; ok {
 			fd.Outcome = o
 		}
-		return fd, r.draftStatus(why, rd, taskID)
+		return fd, r.draftStatus(why, rd, linked)
 	}
 	if _, ok := r.Config.Policy.Readiness.CIChecks[pr.Repository]; !ok {
 		fd.Outcome, fd.Reason = Reject, ReasonReadinessUnconfigured
 		return fd, nil
 	}
-	if rd.Task.ID != taskID {
+	if !linked {
 		fd.Outcome, fd.Reason = Retry, ReasonStateUnavailable
 		return fd, nil
 	}
 	if len(announcementTasks(rd)) > 0 {
 		fd.Outcome, fd.Reason = Ignore, ReasonAnnouncementActive
-		return fd, readyStatus(taskID, verdictNotReady)
+		return fd, readyStatus(rd.Task.ID, verdictNotReady)
 	}
 	g := r.gate(proj, rd, led)
 	g.decide(&fd)
-	return fd, readyStatus(taskID, g.shown)
+	return fd, readyStatus(rd.Task.ID, g.shown)
 }
 
 // draftStatus is the status change of a pull request readinessProblem
@@ -169,13 +170,13 @@ func (r Router) readyPR(proj profile.Project, rd *Readiness, led Ledger, head st
 // goes back to review. Any other reason changes nothing: a closed pull
 // request's task follows the link (linkStatus), and a moved head is
 // decided by its own delivery.
-func (r Router) draftStatus(why string, rd *Readiness, taskID int64) *StatusChange {
+func (r Router) draftStatus(why string, rd *Readiness, linked bool) *StatusChange {
 	undrafted := rd.PullRequest
 	undrafted.Draft = false
-	if why != ReasonDraft || r.readinessProblem(undrafted, "") != "" || rd.Task.ID != taskID {
+	if why != ReasonDraft || r.readinessProblem(undrafted, "") != "" || !linked {
 		return nil
 	}
-	return readyStatus(taskID, verdictNotReady)
+	return readyStatus(rd.Task.ID, verdictNotReady)
 }
 
 // readyStatus is the status change of a task whose pull request got

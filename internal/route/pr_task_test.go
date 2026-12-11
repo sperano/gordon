@@ -24,10 +24,10 @@ func TestPRFollowUpTakesTheLinkedTasksAgent(t *testing.T) {
 		want string
 		run  string
 	}{
-		{"task agent", labelled, route.PRTask{ID: 5, Agent: "claude-sonnet", DefaultAgent: "gpt-sol"}, "claude-sonnet",
+		{"task agent", labelled, route.PRTask{Ref: run.VikunjaRef(5), ID: 5, Agent: "claude-sonnet", DefaultAgent: "gpt-sol"}, "claude-sonnet",
 			"vik-5-vigie-followup-4-cmt77"},
-		{"row without an agent", labelled, route.PRTask{ID: 5, DefaultAgent: "gpt-sol"}, "gpt-sol", "vik-5-vigie-followup-4-cmt77"},
-		{"no settings", labelled, route.PRTask{ID: 5}, "claude-opus", "vik-5-vigie-followup-4-cmt77"},
+		{"row without an agent", labelled, route.PRTask{Ref: run.VikunjaRef(5), ID: 5, DefaultAgent: "gpt-sol"}, "gpt-sol", "vik-5-vigie-followup-4-cmt77"},
+		{"no settings", labelled, route.PRTask{Ref: run.VikunjaRef(5), ID: 5}, "claude-opus", "vik-5-vigie-followup-4-cmt77"},
 		{"hand PR takes the project default", byHand, route.PRTask{DefaultAgent: "gpt-sol"}, "gpt-sol",
 			"notask-vigie-followup-4-cmt77"},
 	}
@@ -53,7 +53,7 @@ func TestPRFollowUpWaitsForItsLinkedTask(t *testing.T) {
 	d := ghDelivery(t, "issue_comment", issueComment("created", "sperano", "/gordon go", true))
 	for name, st := range map[string]route.State{
 		"unread":       {PullRequest: openPR()},
-		"another task": {PullRequest: openPR(), PRTask: &route.PRTask{ID: 6, Agent: "gpt-sol"}},
+		"another task": {PullRequest: openPR(), PRTask: &route.PRTask{Ref: run.VikunjaRef(6), ID: 6, Agent: "gpt-sol"}},
 		"none for one": {PullRequest: openPR(), PRTask: &route.PRTask{}},
 	} {
 		t.Run(name, func(t *testing.T) {

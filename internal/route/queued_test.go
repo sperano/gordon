@@ -37,7 +37,7 @@ func TestHoldActions(t *testing.T) {
 // nor writes that label.
 func TestQueuedLabelIsNotRead(t *testing.T) {
 	tk := &event.Task{ID: 5, ProjectID: 136, Labels: []string{"queued"}, Buckets: []string{"Review"}}
-	for _, runs := range [][]route.RunRecord{nil, {{Name: heldRun, Active: true, Family: run.VikunjaImplement, TaskID: 5}}} {
+	for _, runs := range [][]route.RunRecord{nil, {{Name: heldRun, Active: true, Family: run.TaskImplement, TaskID: 5}}} {
 		dec := router().Decide(updated(t, task(5, 136, nil)), route.State{Task: tk}, replay.Ledger{Runs: runs})
 		if fd, ok := familyOf(dec, run.VikunjaQueued); ok {
 			t.Fatalf("runs %+v: queued family %+v, want none", runs, fd)
@@ -49,7 +49,7 @@ func TestQueuedLabelIsNotRead(t *testing.T) {
 // then the stop notice is posted after the cancellation; no label comes
 // off, whatever the task carries.
 func TestDragCancelStopsAHeldRun(t *testing.T) {
-	led := replay.Ledger{Runs: []route.RunRecord{{Name: heldRun, Active: true, Family: run.VikunjaImplement, TaskID: 5}},
+	led := replay.Ledger{Runs: []route.RunRecord{{Name: heldRun, Active: true, Family: run.TaskImplement, TaskID: 5}},
 		Doing: []route.DoingMark{{TaskID: 5, Entry: 1, InDoing: true}}}
 	dragged := &event.Task{ID: 5, ProjectID: 136, Labels: []string{"queued", "in progress"}, Assignees: []string{"claude-opus"},
 		Buckets: []string{"To-Do"}}

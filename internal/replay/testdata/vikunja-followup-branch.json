@@ -61,7 +61,7 @@
     "request_key": "vikunja/comment/90001",
     "families": [
       {
-        "family": "vikunja-followup",
+        "family": "task-followup",
         "project": "sillage",
         "outcome": "dispatch",
         "runs": [
@@ -69,7 +69,7 @@
             "name": "vik-4301-sillage-followup-cmt90001",
             "branch": "kelos/vikunja-4301",
             "identity": {
-              "family": "vikunja-followup",
+              "family": "task-followup",
               "project": "sillage",
               "variant": "claude-opus",
               "task_id": 4301,

@@ -107,8 +107,8 @@ func TestFailedNoticeLinksTheTaskPage(t *testing.T) {
 // stopped Task. Each is posted once, and the legacy reaper's counts.
 func TestRestartNotices(t *testing.T) {
 	const restarted = "vik-5-gordon-impl-opus-retry2"
-	id := run.Identity{Family: run.VikunjaImplement, Project: "gordon", Variant: "claude-opus", TaskID: 5, Retry: 2}
-	rs := runs{restarted: {Name: restarted, Family: run.VikunjaImplement, Identity: id, TaskUID: "uid-7"}}
+	id := run.Identity{Family: run.TaskImplement, Project: "gordon", Variant: "claude-opus", TaskID: 5, Retry: 2}
+	rs := runs{restarted: {Name: restarted, Family: run.TaskImplement, Identity: id, TaskUID: "uid-7"}}
 	var asked []string
 	limits := func(_ context.Context, name string) (string, error) {
 		asked = append(asked, name)
@@ -155,7 +155,7 @@ func TestRestartNotices(t *testing.T) {
 func TestRestartNoticeFailures(t *testing.T) {
 	f := newFake(t)
 	f.put(Task{ID: 5, ProjectID: 3})
-	original := run.Identity{Family: run.VikunjaImplement, Project: "gordon", Variant: "claude-opus", TaskID: 5}
+	original := run.Identity{Family: run.TaskImplement, Project: "gordon", Variant: "claude-opus", TaskID: 5}
 	ex := executor(f, runs{"vik-5-gordon-impl-opus": {Identity: original}})
 	// The notice of a run that restarts nothing is refused for good.
 	a := action.Notice(action.VikunjaTask(5), notice.Restart, "vik-5-gordon-impl-opus")
@@ -183,8 +183,8 @@ func TestRestartNoticeWaitsForTheTaskRow(t *testing.T) {
 	f := newFake(t)
 	f.put(Task{ID: 5, ProjectID: 3})
 	const restarted = "vik-5-gordon-impl-opus-retry1"
-	id := run.Identity{Family: run.VikunjaImplement, Project: "gordon", Variant: "claude-opus", TaskID: 5, Retry: 1}
-	ex := executor(f, runs{restarted: {Name: restarted, Family: run.VikunjaImplement, Identity: id}})
+	id := run.Identity{Family: run.TaskImplement, Project: "gordon", Variant: "claude-opus", TaskID: 5, Retry: 1}
+	ex := executor(f, runs{restarted: {Name: restarted, Family: run.TaskImplement, Identity: id}})
 	readErr := errors.New("db down")
 	ex.Links = Links{Web: "https://gordon.example", Tasks: &fakeRows{err: readErr}}
 	a := action.Notice(action.VikunjaTask(5), notice.Restart, restarted)

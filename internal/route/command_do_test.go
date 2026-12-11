@@ -37,14 +37,14 @@ func TestCommandDoModes(t *testing.T) {
 		family run.Family
 		branch string
 	}{
-		{"answer", nil, "", run.VikunjaFollowUpAnswer, ""},
-		{"answer on a backlog row", nil, route.StatusBacklog, run.VikunjaFollowUpAnswer, ""},
-		{"answer on a done row", nil, route.StatusDone, run.VikunjaFollowUpAnswer, ""},
-		{"follow-up while running", nil, route.StatusRunning, run.VikunjaFollowUp, branch},
-		{"follow-up in review", nil, route.StatusReview, run.VikunjaFollowUp, branch},
-		{"follow-up waiting on the owner", nil, route.StatusWaitingOnYou, run.VikunjaFollowUp, branch},
-		{"follow-up with the pr open label", []string{"pr open"}, route.StatusBacklog, run.VikunjaFollowUp, branch},
-		{"discuss", []string{"discuss"}, route.StatusRunning, run.VikunjaFollowUpDiscuss, ""},
+		{"answer", nil, "", run.TaskFollowUpAnswer, ""},
+		{"answer on a backlog row", nil, route.StatusBacklog, run.TaskFollowUpAnswer, ""},
+		{"answer on a done row", nil, route.StatusDone, run.TaskFollowUpAnswer, ""},
+		{"follow-up while running", nil, route.StatusRunning, run.TaskFollowUp, branch},
+		{"follow-up in review", nil, route.StatusReview, run.TaskFollowUp, branch},
+		{"follow-up waiting on the owner", nil, route.StatusWaitingOnYou, run.TaskFollowUp, branch},
+		{"follow-up with the pr open label", []string{"pr open"}, route.StatusBacklog, run.TaskFollowUp, branch},
+		{"discuss", []string{"discuss"}, route.StatusRunning, run.TaskFollowUpDiscuss, ""},
 	}
 	for _, c := range cases {
 		t.Run(c.name, func(t *testing.T) {
@@ -121,7 +121,7 @@ func TestCommandDoIsDecidedAsItsComment(t *testing.T) {
 // name a run after, and is refused rather than named after zero.
 func TestCommandDoWithoutAnInboxRow(t *testing.T) {
 	d, fd := decideDo(t, router(), 0, fresh(5, 136, nil, "claude-opus"), replay.Ledger{})
-	expectFamily(t, fd, run.VikunjaFollowUpAnswer, route.Reject, route.ReasonNoMessageID)
+	expectFamily(t, fd, run.TaskFollowUpAnswer, route.Reject, route.ReasonNoMessageID)
 	if len(fd.Runs) != 0 || len(fd.Actions) != 0 || d.StatusChange != nil {
 		t.Errorf("decision %+v, want nothing done", d)
 	}
@@ -133,7 +133,7 @@ func TestCommandDoRunsOnce(t *testing.T) {
 	const runName = "vik-5-sillage-followup-msg42"
 	tk := fresh(5, 136, nil, "claude-opus")
 	_, fd := decideDo(t, router(), messageID, tk,
-		replay.Ledger{Runs: []route.RunRecord{{Name: runName, Active: true, Family: run.VikunjaFollowUpAnswer, TaskID: 5, Message: messageID}}})
+		replay.Ledger{Runs: []route.RunRecord{{Name: runName, Active: true, Family: run.TaskFollowUpAnswer, TaskID: 5, Message: messageID}}})
 	if fd.Outcome != route.Duplicate || len(fd.Runs) != 0 || len(fd.Actions) != 0 {
 		t.Errorf("family %+v, want a duplicate of the message's run", fd)
 	}
@@ -167,13 +167,13 @@ func TestCommandDoReads(t *testing.T) {
 // of the message it names, or of every queued message, a comment's and a
 // Gordon message's alike.
 func TestCommandRetractMessage(t *testing.T) {
-	byComment := queuedFollowUp("vik-5-sillage-followup-cmt9001", run.VikunjaFollowUp, 9001)
-	byMessage := route.RunRecord{Name: "vik-5-sillage-followup-msg42", Active: true, Family: run.VikunjaFollowUp,
+	byComment := queuedFollowUp("vik-5-sillage-followup-cmt9001", run.TaskFollowUp, 9001)
+	byMessage := route.RunRecord{Name: "vik-5-sillage-followup-msg42", Active: true, Family: run.TaskFollowUp,
 		TaskID: 5, Message: 42}
-	other := route.RunRecord{Name: "vik-5-sillage-followup-msg43", Active: true, Family: run.VikunjaFollowUpAnswer,
+	other := route.RunRecord{Name: "vik-5-sillage-followup-msg43", Active: true, Family: run.TaskFollowUpAnswer,
 		TaskID: 5, Message: 43}
 	started := route.RunRecord{Name: "vik-5-sillage-followup-msg44", Active: true, Exists: true,
-		Family: run.VikunjaFollowUp, TaskID: 5, Message: 44}
+		Family: run.TaskFollowUp, TaskID: 5, Message: 44}
 	cases := []struct {
 		name   string
 		c      event.Command

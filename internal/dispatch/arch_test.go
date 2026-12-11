@@ -56,7 +56,7 @@ func clearAffinity(cfg *dispatch.Config) {
 
 func archRun(t *testing.T, cfg dispatch.Config, routing profile.Config, labels ...string) route.Run {
 	t.Helper()
-	rn, _ := preparedWith(t, routing, cfg, taskUpdated(vikunjaTask(gordonID, labels...), "claude-opus"), run.VikunjaImplement)
+	rn, _ := preparedWith(t, routing, cfg, taskUpdated(vikunjaTask(gordonID, labels...), "claude-opus"), run.TaskImplement)
 	return rn
 }
 

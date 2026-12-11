@@ -11,6 +11,7 @@ import (
 	"github.com/sperano/gordon/internal/profile"
 	"github.com/sperano/gordon/internal/replay"
 	"github.com/sperano/gordon/internal/route"
+	"github.com/sperano/gordon/internal/run"
 	"github.com/sperano/gordon/internal/store"
 	"github.com/sperano/gordon/internal/upstream"
 )
@@ -59,7 +60,7 @@ func TestStateReaderReadsThePRsLinkedTask(t *testing.T) {
 	linked := &fakeLinked{agents: map[int64]string{5: "gpt-sol"}, defaults: map[string]string{proj: "claude-sonnet"},
 		suggestions: map[int64]bool{5: true}}
 	st, err := StateReader{Config: cfg, PRs: agent, Linked: linked, Tasks: taskFive()}.Read(context.Background(), ev, replay.Ledger{})
-	want := route.PRTask{ID: 5, Agent: "gpt-sol", DefaultAgent: "claude-sonnet", Labels: []string{"cores:4"},
+	want := route.PRTask{Ref: run.VikunjaRef(5), ID: 5, Agent: "gpt-sol", DefaultAgent: "claude-sonnet", Labels: []string{"cores:4"},
 		FixSuggestions: true}
 	if err != nil || st.PRTask == nil || st.PRTask.ID != want.ID || st.PRTask.Agent != want.Agent ||
 		st.PRTask.DefaultAgent != want.DefaultAgent || !slices.Equal(st.PRTask.Labels, want.Labels) ||

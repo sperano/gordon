@@ -1,0 +1,138 @@
+{
+  "description": "A task created since the runs were keyed by Gordon's task id starts its implementation run named task-<Gordon id> on the kelos/task-<Gordon id> branch; its notices and status still target the Vikunja task.",
+  "delivery": {
+    "source": "vikunja",
+    "body": {
+      "event_name": "task.updated",
+      "time": "2026-11-19T08:00:00Z",
+      "data": {
+        "task": {
+          "id": 4101,
+          "project_id": 3,
+          "done": false,
+          "labels": [
+            {
+              "title": "feature"
+            }
+          ],
+          "assignees": [
+            {
+              "username": "claude-opus"
+            }
+          ]
+        },
+        "doer": {
+          "username": "eric"
+        }
+      }
+    }
+  },
+  "state": {
+    "task": {
+      "id": 4101,
+      "project_id": 3,
+      "done": false,
+      "labels": [
+        "feature"
+      ],
+      "assignees": [
+        "claude-opus"
+      ],
+      "buckets": [
+        "Doing"
+      ]
+    }
+  },
+  "ledger": {
+    "tasks": [
+      {
+        "task_id": 4101,
+        "status": "backlog"
+      }
+    ],
+    "gordon_ids": [
+      {
+        "task_id": 4101,
+        "gordon_id": 90101
+      }
+    ]
+  },
+  "expect": {
+    "outcome": "dispatch",
+    "delivery_key": "vikunja/task.updated/4101/3111b25e431d9abc456c45a817b91594",
+    "request_key": "vikunja/task/4101",
+    "families": [
+      {
+        "family": "task-implement",
+        "project": "hollingsworth",
+        "outcome": "dispatch",
+        "runs": [
+          {
+            "name": "task-90101-hollingsworth-impl-opus",
+            "branch": "kelos/task-90101",
+            "identity": {
+              "family": "task-implement",
+              "project": "hollingsworth",
+              "variant": "claude-opus",
+              "task_id": 4101,
+              "gordon_task_id": 90101
+            },
+            "profile": {
+              "config_version": "hollingsworth-bf18aa5",
+              "variant": "claude-opus",
+              "agent": "claude-code",
+              "model": "claude-opus-5-5[1m]",
+              "effort": "medium",
+              "image": "ericsperano/kelos-claude-code:0.64.0-20261120-031945-6f37b61",
+              "credential_type": "oauth",
+              "credential_secret": "claude-oauth",
+              "mode": "implement",
+              "profile": "image-build-submitter",
+              "service_account": "image-build-submitter",
+              "workspace": "hollingsworth",
+              "read_only": false,
+              "capabilities": [
+                "github-write",
+                "github-readonly",
+                "image-build-submit",
+                "cluster-read"
+              ]
+            }
+          }
+        ],
+        "actions": [
+          {
+            "key": "submit-task:kelos/kelos-agents/task-90101-hollingsworth-impl-opus",
+            "kind": "submit-task",
+            "target": "kelos/kelos-agents/task-90101-hollingsworth-impl-opus"
+          },
+          {
+            "key": "post-notice:vikunja/task/4101:start:task-90101-hollingsworth-impl-opus",
+            "kind": "post-notice",
+            "target": "vikunja/task/4101",
+            "value": "start",
+            "detail": "task-90101-hollingsworth-impl-opus",
+            "after": "submit-task:kelos/kelos-agents/task-90101-hollingsworth-impl-opus"
+          }
+        ]
+      }
+    ],
+    "doing": {
+      "task_id": 4101,
+      "entry": 1,
+      "in_doing": true
+    },
+    "status_change": {
+      "task_id": 4101,
+      "status": "running",
+      "seed": {
+        "project": "hollingsworth",
+        "title": "",
+        "mode": "implement"
+      }
+    },
+    "card": {
+      "task_id": 4101
+    }
+  }
+}

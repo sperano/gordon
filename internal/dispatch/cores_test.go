@@ -20,7 +20,7 @@ func TestCoreLabelsOverrideOnlyFreshCPURequest(t *testing.T) {
 	fresh := *vikunja.state.Task
 	fresh.Labels = []string{"cores:8"}
 	vikunja.state.Task = &fresh
-	vikunjaRun, _ := prepared(t, cfg, vikunja, run.VikunjaImplement)
+	vikunjaRun, _ := prepared(t, cfg, vikunja, run.TaskImplement)
 	assertResources(t, vikunjaRun.Task.Spec.Worker.PodOverrides.Resources, "8", "4Gi", "8Gi")
 
 	// A run on a pull request takes its linked task's cores; the pull
@@ -66,14 +66,14 @@ func TestCoreLabelsLeaveDefaultsAndEquivalentLabelsAlone(t *testing.T) {
 	configured.CoreLabels = map[string]int{"cores:4": 4, "kelos:cores:4": 4}
 
 	s := taskUpdated(vikunjaTask(gordonID, "cores:16"), "claude-opus")
-	defaultRun, _ := prepared(t, plain, s, run.VikunjaImplement)
-	configuredRun, _ := prepared(t, configured, s, run.VikunjaImplement)
+	defaultRun, _ := prepared(t, plain, s, run.TaskImplement)
+	configuredRun, _ := prepared(t, configured, s, run.TaskImplement)
 	if got, want := string(configuredRun.Task.Spec.Worker.PodOverrides.Resources), string(defaultRun.Task.Spec.Worker.PodOverrides.Resources); got != want {
 		t.Fatalf("resources without a configured label = %s, want unchanged %s", got, want)
 	}
 
 	s = taskUpdated(vikunjaTask(gordonID, "cores:4", "kelos:cores:4"), "claude-opus")
-	equivalentRun, _ := prepared(t, configured, s, run.VikunjaImplement)
+	equivalentRun, _ := prepared(t, configured, s, run.TaskImplement)
 	assertResources(t, equivalentRun.Task.Spec.Worker.PodOverrides.Resources, "4", "4Gi", "8Gi")
 }
 
@@ -83,7 +83,7 @@ func TestCoreLabelAddsMissingRequests(t *testing.T) {
 	setVariantResources(&cfg, json.RawMessage(`{"limits":{"memory":"8Gi"}}`))
 
 	s := taskUpdated(vikunjaTask(gordonID, "cores:4"), "claude-opus")
-	rn, _ := prepared(t, cfg, s, run.VikunjaImplement)
+	rn, _ := prepared(t, cfg, s, run.TaskImplement)
 	assertResourcesEqual(t, rn.Task.Spec.Worker.PodOverrides.Resources, map[string]map[string]string{
 		"requests": {"cpu": "4"},
 		"limits":   {"memory": "8Gi"},
@@ -99,7 +99,7 @@ func TestCoreLabelPreservesOtherResourceKeys(t *testing.T) {
 	}`))
 
 	s := taskUpdated(vikunjaTask(gordonID, "cores:4"), "claude-opus")
-	rn, _ := prepared(t, cfg, s, run.VikunjaImplement)
+	rn, _ := prepared(t, cfg, s, run.TaskImplement)
 	assertResourcesEqual(t, rn.Task.Spec.Worker.PodOverrides.Resources, map[string]map[string]string{
 		"requests": {
 			"cpu": "4", "memory": "4Gi", "ephemeral-storage": "2Gi", "example.com/gpu": "1",
@@ -120,9 +120,9 @@ func TestConflictingCoreLabelsRefuseTask(t *testing.T) {
 func TestCoreLabelRefusesNonObjectRequests(t *testing.T) {
 	cfg := fixture(t)
 	cfg.CoreLabels = map[string]int{"cores:2": 2}
-	f := cfg.Families[run.VikunjaImplement]
+	f := cfg.Families[run.TaskImplement]
 	f.Pod.Resources = json.RawMessage(`{"requests":"all"}`)
-	cfg.Families[run.VikunjaImplement] = f
+	cfg.Families[run.TaskImplement] = f
 	fd := preparedCoreDecision(t, cfg, taskUpdated(vikunjaTask(gordonID, "cores:2"), "claude-opus"))
 	if fd.Outcome != route.Reject || fd.Reason != "task-spec-"+dispatch.CodePod {
 		t.Fatalf("decision = %s %s, want pod rejection", fd.Outcome, fd.Reason)

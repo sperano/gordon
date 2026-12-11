@@ -35,7 +35,7 @@ func TestAnsibleApplyStartDispatchesTheAnsibleApplyRun(t *testing.T) {
 	d := ansibleApplyRouter().Decide(startedBy(t, task(opsTask, hollingsworthID, []string{ansibleApplyLabel}, "claude-opus"), opsOwner),
 		route.State{Task: createdBy(opsOwner, hollingsworthID, ansibleApplyLabel)}, replay.Ledger{})
 	fd := d.Families[0]
-	expectFamily(t, fd, run.VikunjaImplement, route.Dispatch, "")
+	expectFamily(t, fd, run.TaskImplement, route.Dispatch, "")
 	if len(fd.Runs) != 1 {
 		t.Fatalf("runs %+v", fd.Runs)
 	}
@@ -66,7 +66,7 @@ func TestAnsibleApplyStartNeedsTheOwner(t *testing.T) {
 			d := ansibleApplyRouter().Decide(startedBy(t, task(opsTask, hollingsworthID, []string{ansibleApplyLabel}, "claude-opus"), c.doer),
 				route.State{Task: createdBy(c.creator, hollingsworthID, ansibleApplyLabel)}, replay.Ledger{})
 			fd := d.Families[0]
-			expectFamily(t, fd, run.VikunjaImplement, route.Ignore, c.reason)
+			expectFamily(t, fd, run.TaskImplement, route.Ignore, c.reason)
 			if len(fd.Runs) != 0 || len(fd.Actions) != 0 {
 				t.Fatalf("refused ansible-apply start has runs %+v actions %v", fd.Runs, keys(fd.Actions))
 			}
@@ -125,7 +125,7 @@ func TestBlockedAnsibleApplyStartDispatches(t *testing.T) {
 	d := ansibleApplyRouter().Decide(startedBy(t, task(opsTask, hollingsworthID, []string{ansibleApplyLabel}, "claude-opus"), opsOwner),
 		route.State{Task: tk}, replay.Ledger{})
 	fd := d.Families[0]
-	expectFamily(t, fd, run.VikunjaImplement, route.Dispatch, "")
+	expectFamily(t, fd, run.TaskImplement, route.Dispatch, "")
 	if len(fd.Runs) != 1 || fd.Runs[0].Name != "vik-5-hollingsworth-ansible-apply-opus" {
 		t.Fatalf("blocked ansible-apply start runs %+v", fd.Runs)
 	}
