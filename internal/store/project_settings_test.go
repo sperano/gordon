@@ -119,10 +119,19 @@ func TestUpdateProjectSettingsPreservingColor(t *testing.T) {
 	if err != nil || got.Color != "green" || got.DefaultAgent != edit.DefaultAgent {
 		t.Fatalf("UpdateProjectSettingsPreservingColor = %+v, %v; want green and agent %q", got, err, edit.DefaultAgent)
 	}
+	unchanged := got.UpdatedAt
 	edit.DefaultAgent = "claude-opus"
-	got, err = s.UpdateProjectSettingsPreservingColorIf(ctx, edit, got.UpdatedAt)
+	got, err = s.UpdateProjectSettingsPreservingColorIf(ctx, edit, unchanged)
 	if err != nil || got.Color != "green" || got.DefaultAgent != "claude-opus" {
 		t.Fatalf("UpdateProjectSettingsPreservingColorIf = %+v, %v; want green and claude-opus", got, err)
+	}
+	stale := edit
+	stale.DefaultAgent = "gpt-sol"
+	if _, err := s.UpdateProjectSettingsPreservingColorIf(ctx, stale, unchanged); !errors.Is(err, store.ErrSettingsChanged) {
+		t.Fatalf("stale UpdateProjectSettingsPreservingColorIf = %v, want ErrSettingsChanged", err)
+	}
+	if read, err := s.ProjectSettings(ctx, "gordon"); err != nil || !reflect.DeepEqual(read, got) {
+		t.Fatalf("read after stale preserving update = %+v, %v; want %+v", read, err, got)
 	}
 }
 

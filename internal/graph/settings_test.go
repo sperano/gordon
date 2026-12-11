@@ -123,6 +123,16 @@ func TestUpdateProjectSettingsReplacesThem(t *testing.T) {
 	}
 }
 
+func TestUpdateProjectSettingsClearsColor(t *testing.T) {
+	s := editStore()
+	wantData(t, asOwner(t, s, `mutation { updateProjectSettings(project: "gordon", settings: {color: "", defaultAgent: "gpt-sol",
+		defaultMode: DO, defaultEffort: "high", reviewers: ["pr-challenger"], concurrencySlots: 2, fixSuggestions: true}) { color } }`),
+		`{"updateProjectSettings":{"color":""}}`)
+	if got := s.Settings["gordon"].Color; got != "" {
+		t.Fatalf("stored color %q, want empty", got)
+	}
+}
+
 // TestUpdateProjectSettingsNullEffortIsTheAgentsOwn: a null effort and
 // no reviewer store the empty ones; fix suggestions off are turned on.
 func TestUpdateProjectSettingsNullEffortIsTheAgentsOwn(t *testing.T) {
@@ -142,8 +152,13 @@ func TestUpdateProjectSettingsNullEffortIsTheAgentsOwn(t *testing.T) {
 // written only to the settings as they were read.
 func TestUpdateProjectSettingsIfUnchanged(t *testing.T) {
 	s := editStore()
-	wantData(t, asOwner(t, s, editGordon+`, ifUpdatedAt: "2026-12-07T10:00:00.123456Z") { defaultAgent updatedAt } }`),
-		`{"updateProjectSettings":{"defaultAgent":"claude-fable","updatedAt":"2026-12-07T11:00:00Z"}}`)
+	wantData(t, asOwner(t, s, `mutation { updateProjectSettings(project: "gordon", settings: {defaultAgent: "claude-fable",
+		defaultMode: DISCUSS, defaultEffort: "max", reviewers: ["idiomatic-go", "pr-challenger"], concurrencySlots: 3,
+		fixSuggestions: false}, ifUpdatedAt: "2026-12-07T10:00:00.123456Z") { color defaultAgent updatedAt } }`),
+		`{"updateProjectSettings":{"color":"blue","defaultAgent":"claude-fable","updatedAt":"2026-12-07T11:00:00Z"}}`)
+	if got := s.Settings["gordon"].Color; got != "blue" {
+		t.Fatalf("conditional edit stored color %q, want blue", got)
+	}
 	before := s.Settings["gordon"]
 	wantError(t, asOwner(t, s, `mutation { updateProjectSettings(project: "gordon", settings: {defaultAgent: "gpt-sol",
 		defaultMode: DO, reviewers: [], concurrencySlots: 0, fixSuggestions: true}, ifUpdatedAt: "2026-12-07T10:00:00.123456Z") { project } }`),

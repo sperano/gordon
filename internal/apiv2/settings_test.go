@@ -166,6 +166,14 @@ func TestSettingsPutAssignsAndPreservesColor(t *testing.T) {
 	if rec := send(h, http.MethodPut, settingsPath, testOwner, withColor); rec.Code != http.StatusOK || f.row.Color != "blue" {
 		t.Fatalf("color PUT = %d, stored color %q; want blue", rec.Code, f.row.Color)
 	}
+	clearColor := strings.Replace(editBody, "{", `{"color":"",`, 1)
+	rec := send(h, http.MethodPut, settingsPath, testOwner, clearColor)
+	check(t, rec, http.StatusOK, `{"project":"gordon","color":"","default_agent":"claude-fable","default_mode":"discuss",`+
+		`"default_effort":"","reviewers":["pr-challenger","idiomatic-go"],"concurrency_slots":0,`+
+		`"fix_suggestions":false,"updated_at":"2026-12-06T10:00:00Z","updated_by":"eric"}`+"\n")
+	if f.row.Color != "" {
+		t.Fatalf("clear color PUT stored %q; want empty", f.row.Color)
+	}
 }
 
 func TestSettingsPutRefusals(t *testing.T) {

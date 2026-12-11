@@ -1201,7 +1201,8 @@ with a JSON object of optional `color` and required `default_agent`,
 `fix_suggestions` (an omitted `color` preserves its stored value; at most
 64 KiB), checked against the routing configuration: a configured variant,
 an effort its runner takes, configured reviewers each once, 0 to 100
-slots. Both need the owner's identity ("The /v2/ listener") and answer
+slots, and `color` empty or one of `violet`, `teal`, `orange`, `pink`,
+`blue` and `green`. Both need the owner's identity ("The /v2/ listener") and answer
 the stored row: `{"project","color","default_agent","default_mode",
 "default_effort","reviewers","concurrency_slots","fix_suggestions",
 "updated_at","updated_by"}`,
