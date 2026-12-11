@@ -35,6 +35,8 @@ type TaskView struct {
 	// OpenBlockers counts the tasks blocking it that are neither done nor
 	// won't do.
 	OpenBlockers int
+	// Priority is the owner's priority of the task (PriorityNone for none).
+	Priority TaskPriority
 }
 
 // RelatedView is a task related to another, and how (RelatedKind).
@@ -91,7 +93,8 @@ const taskViewColumns = `t.id, coalesce(t.vikunja_id, 0), t.task_key, t.project,
 	coalesce(t.effort, ''), t.flag_local, t.flag_manual_steps, t.flag_fix_suggestions, coalesce(t.cores, ''),
 	coalesce(t.memory, ''), t.flag_auto_merge, t.created_at, t.updated_at,
 	t.archived_at IS NOT NULL, t.deleted_at IS NOT NULL,
-	CASE WHEN t.snoozed_until > now() THEN t.snoozed_until END, t.snoozed_for_blockers, ` + openBlockers + ``
+	CASE WHEN t.snoozed_until > now() THEN t.snoozed_until END, t.snoozed_for_blockers, ` + openBlockers + `,
+	coalesce(t.priority, '')`
 
 // openBlockers is SQL counting the open tasks blocking task t: neither
 // done nor won't do.
@@ -106,13 +109,13 @@ const notActionable = `(coalesce(t.snoozed_until > now(), false) OR t.snoozed_fo
 // scanTaskView scans taskViewColumns after the leading destinations.
 func scanTaskView(row pgx.Row, leading ...any) (TaskView, error) {
 	var v TaskView
-	var status, mode string
+	var status, mode, priority string
 	dest := append(leading, &v.ID, &v.Row.VikunjaID, &v.Row.Key, &v.Row.Project, &v.Row.Title, &status, &mode,
 		&v.Row.Agent, &v.Row.Effort, &v.Row.Local, &v.Row.ManualSteps, &v.Row.FixSuggestions, &v.Row.Cores,
 		&v.Row.Memory, &v.Row.AutoMerge, &v.CreatedAt,
-		&v.UpdatedAt, &v.Archived, &v.Deleted, &v.Snooze.Until, &v.Snooze.ForBlockers, &v.OpenBlockers)
+		&v.UpdatedAt, &v.Archived, &v.Deleted, &v.Snooze.Until, &v.Snooze.ForBlockers, &v.OpenBlockers, &priority)
 	err := row.Scan(dest...)
-	v.Row.Status, v.Row.Mode = TaskStatus(status), TaskMode(mode)
+	v.Row.Status, v.Row.Mode, v.Priority = TaskStatus(status), TaskMode(mode), TaskPriority(priority)
 	return v, err
 }
 

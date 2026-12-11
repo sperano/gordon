@@ -50,6 +50,7 @@
 	import type { NewTaskApi, RelationTask } from './newtask';
 	import { CREATED_NOTICE_MS } from './newtaskoutcome';
 	import type { AttachApi } from './attachments';
+	import type { PriorityApi, PriorityState } from './priority';
 	import type { SnoozeApi, SnoozeState } from './snooze';
 	import type { ShownChange } from './RelationChanges.svelte';
 	import {
@@ -101,6 +102,8 @@
 		attach?: AttachApi;
 		/** Snoozes the task; without it the snooze is only shown. */
 		snooze?: SnoozeApi;
+		/** Sets the task's priority; without it the priority is only shown. */
+		priority?: PriorityApi;
 		/** How often the page reads its surroundings again while a relation or a decision it sent is not shown. */
 		relationPollMs?: number;
 		/** How often it asks what became of a command the transcript holds nothing of yet. */
@@ -126,6 +129,7 @@
 		descriptions,
 		attach,
 		snooze,
+		priority,
 		relationPollMs = RELATION_POLL_MS,
 		outcomePollMs = STORED_OUTCOME_POLL_MS,
 		now = Date.now,
@@ -149,7 +153,7 @@
 	const loadingRuns = new Set<string>();
 	let sideReading = false;
 	let sideAgain = false;
-	/** The snooze and description writes so far: a side read started before the latest one holds what it replaced. */
+	/** The snooze, priority and description writes so far: a side read started before the latest one holds what it replaced. */
 	let localWrites = 0;
 
 	const items = $derived(
@@ -384,8 +388,8 @@
 		);
 	}
 
-	/** Shows the snooze a write answered. */
-	function snoozed(state: SnoozeState) {
+	/** Shows the snooze or priority a write answered. */
+	function written(state: SnoozeState | PriorityState) {
 		localWrites++;
 		page?.setTask({ ...page.task, ...state });
 	}
@@ -491,7 +495,9 @@
 				pullRequests={page.side.pullRequests}
 				builds={page.side.builds}
 				{snooze}
-				onsnooze={snoozed}
+				onsnooze={written}
+				{priority}
+				onpriority={written}
 				edits={relations && search
 					? {
 							changes: relationChanges.filter((c) => c.state !== 'shown'),

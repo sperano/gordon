@@ -300,7 +300,8 @@ const receiverColumns = "source, delivery_key, request_key, kind, scope, headers
 // run streams (webTables, webRunColumns), the accounts' limit stops
 // (webCompletionColumns), edits a project's settings as
 // the receiver does (receiverSettingsColumns), edits a task's
-// description (webDescriptionColumns), sets the owner's project
+// description (webDescriptionColumns) and priority (webPriorityColumns),
+// sets the owner's project
 // marks (project_marks) and stores only the web app's commands
 // (webGrants). GRANT is
 // idempotent, so every migrate run re-applies it; a new table or a new

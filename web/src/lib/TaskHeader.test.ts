@@ -79,6 +79,30 @@ describe('TaskHeader', () => {
 		expect(done.queryByRole('group', { name: 'Snooze' })).toBeNull();
 	});
 
+	it('shows the priority in force next to the mode, and none without one', () => {
+		const t = thread();
+		const shown = render(TaskHeader, { task: { ...t.task, priority: 'URGENT' as const }, relations: t.relations, pullRequests: [] });
+		const chip = shown.container.querySelectorAll('.fields > *')[2];
+		expect(chip.textContent).toBe('priority urgent');
+		expect(chip.classList.contains('danger')).toBe(true);
+		shown.unmount();
+		const none = render(TaskHeader, { task: { ...t.task, priority: null }, relations: t.relations, pullRequests: [] });
+		expect(none.container.querySelector('.fields')?.textContent).not.toContain('priority');
+	});
+
+	it('offers the priority control only with an API on a task that is not archived', () => {
+		const t = thread();
+		const api = { set: async () => ({ id: '1', priority: null }) };
+		const shown = render(TaskHeader, { task: t.task, relations: t.relations, pullRequests: [] });
+		expect(shown.queryByRole('group', { name: 'Priority' })).toBeNull();
+		shown.unmount();
+		const done = render(TaskHeader, { task: { ...t.task, status: 'DONE' as const }, relations: t.relations, pullRequests: [], priority: api });
+		expect(done.getByRole('group', { name: 'Priority' })).toBeTruthy();
+		done.unmount();
+		const archived = render(TaskHeader, { task: { ...t.task, archived: true }, relations: t.relations, pullRequests: [], priority: api });
+		expect(archived.queryByRole('group', { name: 'Priority' })).toBeNull();
+	});
+
 	it('links each build of its merges on the builds page, with its state', () => {
 		const t = thread();
 		const builds = [

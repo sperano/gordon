@@ -521,6 +521,8 @@ type TaskSummary {
   snoozedUntilUnblocked: Boolean!
   "How many tasks blocking it are open: neither done nor won't do."
   openBlockers: Int!
+  "The owner's priority of the task (setPriority); null without one."
+  priority: TaskPriority
 }
 
 "A task with what the thread page shows around it."
@@ -549,6 +551,8 @@ type Task {
   snoozedUntilUnblocked: Boolean!
   "How many tasks blocking it are open: neither done nor won't do."
   openBlockers: Int!
+  "The owner's priority of the task (setPriority); null without one."
+  priority: TaskPriority
   """
   The responders the reply box offers for the task: DO then NOTE, and
   ASK first when the task's project has an ask lane; empty for a task of a project
