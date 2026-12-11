@@ -25,6 +25,12 @@ type TranscriptReader interface {
 	RecentTranscript(ctx context.Context, vikunjaID int64, exclude []string, limit int) (store.RecentTranscript, error)
 }
 
+// BriefReader reads the title and description of a Vikunja task's row
+// (store.Store.TaskBriefByVikunjaID).
+type BriefReader interface {
+	TaskBriefByVikunjaID(ctx context.Context, vikunjaID int64) (store.TaskBrief, error)
+}
+
 // Preparer builds the Task of every run a decision dispatches.
 type Preparer struct {
 	Builder  Builder
@@ -32,6 +38,10 @@ type Preparer struct {
 	// Transcripts reads the transcript a Vikunja run's prompt quotes;
 	// without it the prompt says the transcript could not be read.
 	Transcripts TranscriptReader
+	// Briefs reads the title and description a Vikunja run's prompt
+	// quotes from the task's row; without it, or without a description
+	// on the row, the prompt quotes the fresh Vikunja task's.
+	Briefs BriefReader
 }
 
 // Prepare sets each run's Task. A family one of whose runs cannot be
@@ -41,6 +51,7 @@ type Preparer struct {
 func (p Preparer) Prepare(ctx context.Context, inboxID int64, ev event.Event, st route.State, dec *route.Decision) {
 	comments, fetched, rejected := "", false, false
 	transcripts := map[int64]string{}
+	briefs := map[int64]*store.TaskBrief{}
 	for i := range dec.Families {
 		fd := &dec.Families[i]
 		for j := range fd.Runs {
@@ -52,9 +63,9 @@ func (p Preparer) Prepare(ctx context.Context, inboxID int64, ev event.Event, st
 				}
 				task := rn.Identity.TaskID
 				if _, ok := transcripts[task]; !ok {
-					transcripts[task] = p.transcript(ctx, task, ev)
+					transcripts[task], briefs[task] = p.transcript(ctx, task, ev), p.brief(ctx, task)
 				}
-				in.Comments, in.Transcript = comments, transcripts[task]
+				in.Comments, in.Transcript, in.Brief = comments, transcripts[task], briefs[task]
 			}
 			t, err := p.Builder.Build(in)
 			if err != nil {
@@ -146,4 +157,18 @@ func reject(fd *route.FamilyDecision, err error) {
 		code = e.Code
 	}
 	fd.Outcome, fd.Reason, fd.Runs, fd.Actions = route.Reject, ReasonPrefix+code, nil, nil
+}
+
+// brief reads the title and description of the task's row; nil without a
+// reader, when the read fails, or while the row has no description: the
+// prompt then quotes the fresh Vikunja task, as before Gordon held them.
+func (p Preparer) brief(ctx context.Context, taskID int64) *store.TaskBrief {
+	if p.Briefs == nil {
+		return nil
+	}
+	b, err := p.Briefs.TaskBriefByVikunjaID(ctx, taskID)
+	if err != nil || !b.Description.Set {
+		return nil
+	}
+	return &b
 }

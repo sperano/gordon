@@ -437,13 +437,18 @@ func TestAPIConfigCarriesTheUsageReader(t *testing.T) {
 	proxies := intake.Proxies{netip.MustParsePrefix("10.0.0.0/8")}
 	log := slog.New(slog.DiscardHandler)
 	c := apiConfig(config.Web{Owner: "eric", Routing: routing, OnboardProject: "onboard",
-		APITrustedProxies: proxies, UsageDir: "/var/run/accounts", UsageEvery: time.Minute}, true, log)
+		APITrustedProxies: proxies, UsageDir: "/var/run/accounts", UsageEvery: time.Minute,
+		CoreChoices: map[string]int{"cores:8": 8}, MemoryChoices: map[string]string{"memory:16": "16Gi"}}, true, log)
 	p, ok := c.Usage.(*usage.Prober)
 	if !ok || p.Dir != "/var/run/accounts" || c.Owner != "eric" || !c.TokensEnabled || c.Log != log {
 		t.Fatalf("apiConfig = %#v, want eric's API with tokens, the log and a Prober of /var/run/accounts", c)
 	}
 	if !reflect.DeepEqual(c.Routing, routing) || c.OnboardProject != "onboard" || !reflect.DeepEqual(c.Proxies, proxies) {
 		t.Fatalf("apiConfig = %#v, want routing %v, project onboard and proxies %v", c, routing.Version, proxies)
+	}
+	if !reflect.DeepEqual(c.Choices.Cores, map[string]int{"cores:8": 8}) ||
+		!reflect.DeepEqual(c.Choices.Memory, map[string]string{"memory:16": "16Gi"}) {
+		t.Fatalf("apiConfig choices = %+v, want cores:8 → 8 and memory:16 → 16Gi", c.Choices)
 	}
 	if c := apiConfig(config.Web{}, false, nil); c.Usage != nil || c.TokensEnabled {
 		t.Fatalf("apiConfig without a usage directory = %#v, want no reader and no tokens", c)

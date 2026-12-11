@@ -4,6 +4,7 @@ import (
 	"log/slog"
 	"time"
 
+	"github.com/sperano/gordon/internal/dispatch"
 	"github.com/sperano/gordon/internal/intake"
 	"github.com/sperano/gordon/internal/profile"
 	"github.com/sperano/gordon/internal/usage"
@@ -51,6 +52,12 @@ type Web struct {
 	// UsageEvery is how long a usage reading is reused
 	// (GORDON_ACCOUNT_USAGE_EVERY), set with UsageDir only.
 	UsageEvery time.Duration
+	// CoreChoices and MemoryChoices are the worker's dispatch
+	// configuration's core_labels and memory_labels
+	// (GORDON_DISPATCH_CONFIG_FILE, optional here): the cores and memory
+	// choices newTaskOptions lists. Empty while the file is unset.
+	CoreChoices   map[string]int
+	MemoryChoices map[string]string
 }
 
 // LoadWeb reads the web mode's configuration.
@@ -69,7 +76,32 @@ func LoadWeb(env Getenv) (Web, error) {
 	c.APIListenAddr, c.APITrustedProxies = r.tokenListener(c)
 	c.FonderieURL, c.FonderieTokenFile = r.fonderie(c)
 	c.UsageDir, c.UsageEvery = r.accountUsage(c)
+	c.CoreChoices, c.MemoryChoices = r.resourceChoices(c)
 	return c, r.err()
+}
+
+// resourceChoices reads the cores and memory choices from the worker's
+// dispatch configuration, checked by the dispatch file's own Validate
+// (its choices among them), not by the worker's step and wake checks; none
+// while GORDON_DISPATCH_CONFIG_FILE is unset. It needs the database: the
+// choices are the API's.
+func (r *reader) resourceChoices(c Web) (map[string]int, map[string]string) {
+	if r.str("GORDON_DISPATCH_CONFIG_FILE", "") == "" {
+		return nil, nil
+	}
+	if c.DatabaseURL == "" {
+		r.fail("GORDON_DISPATCH_CONFIG_FILE needs GORDON_DATABASE_URL_FILE: its choices are the web API's")
+		return nil, nil
+	}
+	var d dispatch.Config
+	if !r.jsonFile("GORDON_DISPATCH_CONFIG_FILE", &d) {
+		return nil, nil
+	}
+	if err := d.Validate(); err != nil {
+		r.fail("GORDON_DISPATCH_CONFIG_FILE: %v", err)
+		return nil, nil
+	}
+	return d.CoreLabels, d.MemoryLabels
 }
 
 // fonderie reads fonderie's URL and token file: both or neither, and

@@ -27,7 +27,6 @@ func triageFixture(t *testing.T) (*fixture, *fakeCommands) {
 	f := newFixture(t)
 	f.store.rows[2500] = gordonRow{20, triageRow}
 	f.vikunja.labels = map[int64][]string{2500: {"cluster-triage"}, ownTask: {"local"}}
-	f.vikunja.descriptions[2500] = "<p>Fingerprint: <code>" + triageFP + "</code></p>"
 	cmds := &fakeCommands{}
 	k := keyring(t)
 	token, err := k.MintIdentity(IdentityClusterTriage)

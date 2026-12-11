@@ -17,7 +17,11 @@ describe('App', () => {
 		render(App, { loadLimits, loadProjects, pathname: '/', load, now: () => 0 });
 		await act(() => Promise.resolve());
 		const nav = screen.getByRole('navigation', { name: 'Gordon' });
-		expect(nav.textContent).toContain('one app, one ledger');
+		const brand = nav.querySelector('.brand');
+		expect([...(brand?.children ?? [])].map((el) => [el.tagName, el.getAttribute('src'), el.textContent])).toEqual([
+			['IMG', 'https://assets.spe.quebec/avatars/gordon-8-bit.png?v=033d2e67386e', ''],
+			['SPAN', null, 'gordon']
+		]);
 		expect(nav.querySelector('fieldset legend')?.textContent).toBe('Theme');
 		const inboxLink = screen.getByRole('link', { name: 'Inbox' });
 		expect(inboxLink.getAttribute('href')).toBe('/');
@@ -65,7 +69,7 @@ describe('App', () => {
 			}
 		});
 		await act(() => new Promise((r) => setTimeout(r, 0)));
-		expect(screen.getByRole('heading', { level: 1 }).textContent).toBe('Task');
+		expect(screen.getByRole('heading', { level: 1 }).textContent).toBe('Task 132');
 		expect(screen.getByRole('heading', { level: 2 }).textContent).toBe('Add retry');
 		expect(bodies.map((b) => b.variables)).toEqual([{ id: '132' }]);
 		expect(sources.map((s) => s.url)).toEqual(['/api/tasks/132/events?after=7']);
@@ -190,6 +194,7 @@ describe('App', () => {
 		expect(bodies[0].variables).toEqual({ vikunjaId: 42 });
 		expect(replaceState).toHaveBeenCalledWith(null, '', '/tasks/9');
 		expect(bodies[1].variables).toEqual({ id: '9' });
+		expect(screen.getByRole('heading', { level: 1 }).textContent).toBe('Task 9');
 		replaceState.mockRestore();
 	});
 
@@ -198,6 +203,7 @@ describe('App', () => {
 		render(App, { loadLimits, loadProjects, pathname: '/vikunja/tasks/42', load: vi.fn(async () => EMPTY), now: () => 0, fetchFn });
 		await act(() => new Promise((r) => setTimeout(r, 0)));
 		expect(screen.getByText(/No Gordon task for Vikunja task 42/)).toBeTruthy();
+		expect(screen.getByRole('heading', { level: 1 }).textContent).toBe('Task');
 	});
 
 	it('says no page has an unknown address', () => {

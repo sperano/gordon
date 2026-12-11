@@ -142,6 +142,8 @@
 	/* The shell. */
 	--nav-width: 13.75rem;
 	--page-narrow: 60rem;
+	/* The sidebar's 8-bit portrait, drawn far smaller than its source. */
+	--brand-portrait: 6rem;
 	--page-wide: 90rem;
 	--board-column-width: 16rem;
 	/* The most a run's output takes in the thread before it scrolls. */

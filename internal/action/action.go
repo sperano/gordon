@@ -59,6 +59,10 @@ const (
 	// Value (auto_merge.py); Detail is the Vikunja task a refusal is
 	// reported on.
 	MergePullRequest Kind = "merge-pull-request"
+	// ClosePullRequest closes the target pull request unmerged (a delete
+	// command's, once per command: its key ends the action's); one merged
+	// or closed already is left as it is.
+	ClosePullRequest Kind = "close-pull-request"
 	// CreatePushTask creates the Vikunja task of the push-trigger rule
 	// Value for the commit Detail in the target project, with its labels
 	// and its agent user, then queues its start command, unless an undone
