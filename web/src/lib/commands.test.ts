@@ -12,6 +12,9 @@ import {
 	MAX_MESSAGE_BYTES,
 	MOVE_MUTATION,
 	moveTargets,
+	resourcesChangeable,
+	resourcesLabel,
+	SET_RESOURCES_MUTATION,
 	notDoneText,
 	OUTCOME_QUERY,
 	outcomeFrom,
@@ -66,6 +69,18 @@ describe('commandsApi', () => {
 		const receipt = { task: '1', command: 'set-agent', duplicate: false };
 		expect(await commandsApi(answering({ setAgent: receipt }, bodies)).setAgent('1', 'k4', 'gpt-sol')).toEqual(receipt);
 		expect(bodies).toEqual([{ query: SET_AGENT_MUTATION, variables: { id: '1', key: 'k4', agent: 'gpt-sol' } }]);
+	});
+
+	it('sets the cores and memory named, none as empty', async () => {
+		const bodies: unknown[] = [];
+		const receipt = { task: '1', command: 'set-resources', duplicate: false };
+		const api = commandsApi(answering({ setResources: receipt }, bodies));
+		expect(await api.setResources('1', 'k6', { cores: 'cores-8', memory: '' })).toEqual(receipt);
+		expect(bodies).toEqual([
+			{ query: SET_RESOURCES_MUTATION, variables: { id: '1', key: 'k6', cores: 'cores-8', memory: '' } }
+		]);
+		await api.setResources('1', 'k7', { cores: '', memory: '16Gi' });
+		expect(bodies[1]).toEqual({ query: SET_RESOURCES_MUTATION, variables: { id: '1', key: 'k7', cores: '', memory: '16Gi' } });
 	});
 
 	it('moves the task to the project named', async () => {
@@ -227,6 +242,30 @@ describe('autoMergeSent', () => {
 
 	it('is off for a task without a Vikunja id, whose commands have no transcript key', () => {
 		expect(autoMergeSent(null, ['k1'], [command])).toBe(false);
+	});
+});
+
+describe('resourcesChangeable', () => {
+	it.each<TaskStatus>(['BACKLOG', 'QUEUED', 'RUNNING', 'WAITING_ON_YOU', 'REVIEW', 'READY_TO_MERGE'])(
+		'offers the selects on a %s task',
+		(status) => {
+			expect(resourcesChangeable(status, false)).toBe(true);
+		}
+	);
+
+	it.each<TaskStatus>(['DONE', 'WONT_DO'])('offers none on a %s task', (status) => {
+		expect(resourcesChangeable(status, false)).toBe(false);
+	});
+
+	it('offers none on an archived task', () => {
+		expect(resourcesChangeable('BACKLOG', true)).toBe(false);
+	});
+});
+
+describe('resourcesLabel', () => {
+	it('names each choice, none as default', () => {
+		expect(resourcesLabel({ cores: 'cores-8', memory: '' })).toBe('Cores: cores-8 · memory: default');
+		expect(resourcesLabel({ cores: '', memory: '16Gi' })).toBe('Cores: default · memory: 16Gi');
 	});
 });
 

@@ -117,10 +117,12 @@ func ownerCommands() []event.Command {
 	note.Text = "for the record"
 	move := webCommand(event.CommandMove, "move")
 	move.Project = "dummy"
+	resources := webCommand(event.CommandSetResources, "resources")
+	resources.Resources = &event.CommandResources{Cores: "cores-8"}
 	return []event.Command{do, note, start, webCommand(event.CommandCancel, "cancel"), webCommand(event.CommandClose, "close"),
 		webCommand(event.CommandComplete, "complete"),
 		webCommand(event.CommandReReview, "rr"), webCommand(event.CommandMergeWhenGreen, "mwg"), rel,
-		webCommand(event.CommandRunSteps, "steps"), retract, ask, fanOut, fix, setAgent, webCreate("create"),
+		webCommand(event.CommandRunSteps, "steps"), retract, ask, fanOut, fix, setAgent, resources, webCreate("create"),
 		approve, reject, move, webCommand(event.CommandDelete, "delete")}
 }
 

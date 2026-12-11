@@ -24,6 +24,11 @@
 	import {
 		AGENT_SLOT,
 		MOVE_SLOT,
+		RESOURCES_SLOT,
+		resourcesChangeable,
+		resourcesLabel,
+		hasLiveRun,
+		type ResourceChoice,
 		moveTargets,
 		agentTargets,
 		doHint,
@@ -207,6 +212,16 @@
 	const agentChoices = $derived(
 		page ? agentTargets(page.task.status, page.task.archived, page.side.agents, page.task.agent) : []
 	);
+	const resourceOptions = $derived(
+		page && resourcesChangeable(page.task.status, page.task.archived)
+			? {
+					cores: page.side.coreChoices,
+					memory: page.side.memoryChoices,
+					current: { cores: page.task.cores ?? '', memory: page.task.memory ?? '' },
+					live: hasLiveRun(page.side.runs)
+				}
+			: undefined
+	);
 	const moveChoices = $derived(
 		page ? moveTargets(page.task.status, page.task.archived, page.side.moveProjects, page.side.runs) : []
 	);
@@ -246,6 +261,10 @@
 		if (page) {
 			page.setSide({ ...page.side, ...edited });
 		}
+	}
+
+	function setResources(api: CommandsApi, choice: ResourceChoice) {
+		void outbox.send(RESOURCES_SLOT, resourcesLabel(choice), '', (key) => api.setResources(id, key, choice));
 	}
 
 	function moveTask(api: CommandsApi, project: string) {
@@ -551,11 +570,13 @@
 					commands={applicable}
 					agents={agentChoices}
 					projects={moveChoices}
+					resources={resourceOptions}
 					sent={sentCommands}
 					{busy}
 					onsend={(spec) => sendCommand(api, spec)}
 					onagent={(agent) => setAgent(api, agent)}
 					onmove={(project) => moveTask(api, project)}
+					onresources={(choice) => setResources(api, choice)}
 					onretry={(key) => void outbox.retry(key)}
 					ondismiss={(key) => outbox.dismiss(key)}
 				/>
