@@ -128,7 +128,7 @@ describe('rowCommands', () => {
 	});
 
 	it('confirms only what is hard to undo', () => {
-		expect(ROW_COMMANDS.filter((c) => c.confirm).map((c) => c.command)).toEqual(['startTask', 'completeTask', 'closeTask', 'cancelTask', 'deleteTask']);
+		expect(ROW_COMMANDS.filter((c) => c.confirm).map((c) => c.command)).toEqual(['completeTask', 'closeTask', 'cancelTask', 'deleteTask']);
 	});
 
 	it('always confirms a delete, whether or not a run is live', () => {

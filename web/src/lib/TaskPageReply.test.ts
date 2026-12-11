@@ -255,11 +255,10 @@ describe('TaskPage command row', () => {
 		expect(commands.command).toHaveBeenCalledWith('completeTask', '1', 'k1');
 	});
 
-	it('starts the task from its Start button once confirmed, and offers none once it runs', async () => {
+	it('starts the task from its Start button at once, and offers none once it runs', async () => {
 		const { commands, status } = setup(thread({ task: { ...thread().task, status: 'BACKLOG' } }));
 		await settle();
 		await fireEvent.click(screen.getByRole('button', { name: 'Start' }));
-		await fireEvent.click(within(screen.getByRole('group', { name: 'Confirm' })).getByRole('button', { name: 'Start' }));
 		await settle();
 		expect(commands.command).toHaveBeenCalledWith('startTask', '1', 'k1');
 		await status('RUNNING');

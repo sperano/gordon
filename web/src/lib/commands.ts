@@ -150,7 +150,6 @@ export const ROW_COMMANDS: RowCommandSpec[] = [
 	{
 		command: 'startTask',
 		label: 'Start',
-		confirm: "Start this task's agent?",
 		hint: "Start the task's agent to work on it (the board's drag to running)"
 	},
 	{ command: 'rereview', label: 'Re-review', hint: "Review the pull request's current head again" },

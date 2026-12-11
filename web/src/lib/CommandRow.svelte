@@ -1,9 +1,9 @@
 <script lang="ts">
 	// The commands no model answers, one click each: only those that apply
-	// to the task as shown. A command hard to undo asks first. Each one's
-	// result stays in the row until dismissed: sent, done, or why Gordon
-	// refused it. Start, highlighted, sends what the board's drag to running
-	// would. The agent select changes the agent (the
+	// to the task as shown. A command hard to undo asks first; Start sends
+	// at once. Each one's result stays in the row until dismissed: sent,
+	// done, or why Gordon refused it. Start, highlighted, sends what the
+	// board's drag to running would. The agent select changes the agent (the
 	// model) the task's next runs take; the project select moves a
 	// misfiled task to another routed project, once confirmed.
 	import { AGENT_SLOT, MOVE_SLOT, notDoneText, UNKNOWN_OUTCOME_TEXT, type RowCommandSpec } from './commands';
