@@ -280,7 +280,7 @@ comment on the Vikunja task.
 A task's runs are named `task-<Gordon id>-...` and push
 `kelos/task-<Gordon id>`, except a task whose runs were keyed by its
 Vikunja id before: every task row the v2 migration
-`0028_vikunja_run_names` found (`tasks.vikunja_run_names`), a task with
+`0029_vikunja_run_names` found (`tasks.vikunja_run_names`), a task with
 no row yet, and one with a run named `vik-<Vikunja id>-...` already keep
 `vik-<Vikunja id>-...` and `kelos/vikunja-<Vikunja id>`, so a branch or
 pull request they have keeps receiving their runs (`vik-<task>` in this
