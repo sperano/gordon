@@ -72,6 +72,17 @@ type Query {
   createTaskOutcome(project: String!, key: String!): CommandOutcome!
   "The task that mirrors Vikunja task vikunjaId (an old Vikunja link's id); null when Gordon has none."
   taskByVikunjaId(vikunjaId: Int!): TaskSummary
+  """
+  The search page: the tasks whose title or description holds every word
+  of query (case-insensitively; an HTML description's tags left out and
+  its common entities, such as &amp; and &nbsp;, read as text), and
+  first the task of a query that is a Gordon id (12 or #12); then the
+  tasks whose title holds every word, then the others, each most recently
+  changed first. Closed and archived tasks included, deleted ones not. Up
+  to limit (1 to 200) tasks; query is at most 200 bytes, and a blank one
+  finds nothing.
+  """
+  searchTasks(query: String!, limit: Int = 50): [TaskSummary!]!
 }
 
 "What the worker made of a command stored on a task."

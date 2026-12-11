@@ -14,6 +14,8 @@ import (
 type Store interface {
 	TaskView(ctx context.Context, id int64) (store.TaskView, error)
 	Tasks(ctx context.Context, q store.TaskQuery) ([]store.TaskView, map[store.TaskStatus]int, error)
+	// SearchTasks are the tasks a search finds (store.Store.SearchTasks).
+	SearchTasks(ctx context.Context, q store.TaskSearch) ([]store.TaskView, error)
 	RelatedViews(ctx context.Context, id int64) ([]store.RelatedView, error)
 	BlockedByAmong(ctx context.Context, ids []int64) ([]store.BlockedByEdge, error)
 	FirstParents(ctx context.Context, ids []int64) ([]store.ParentView, error)

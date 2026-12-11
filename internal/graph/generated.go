@@ -389,6 +389,7 @@ type ComplexityRoot struct {
 		ProjectSettings   func(childComplexity int, project *string) int
 		Projects          func(childComplexity int) int
 		RunEvents         func(childComplexity int, taskUID string, after *ID, limit *int) int
+		SearchTasks       func(childComplexity int, query string, limit *int) int
 		Task              func(childComplexity int, id ID) int
 		TaskByVikunjaID   func(childComplexity int, vikunjaID int) int
 		TaskGraph         func(childComplexity int, id ID) int
@@ -684,6 +685,7 @@ type QueryResolver interface {
 	CommandOutcome(ctx context.Context, id ID, key string) (*CommandOutcome, error)
 	CreateTaskOutcome(ctx context.Context, project string, key string) (*CommandOutcome, error)
 	TaskByVikunjaID(ctx context.Context, vikunjaID int) (*TaskSummary, error)
+	SearchTasks(ctx context.Context, query string, limit *int) ([]TaskSummary, error)
 	APITokens(ctx context.Context) (*APITokens, error)
 	ProjectList(ctx context.Context) ([]ProjectEntry, error)
 	Builds(ctx context.Context) (*Builds, error)
@@ -2314,6 +2316,17 @@ func (e *executableSchema) Complexity(ctx context.Context, typeName, field strin
 		}
 
 		return e.ComplexityRoot.Query.RunEvents(childComplexity, args["taskUid"].(string), args["after"].(*ID), args["limit"].(*int)), true
+	case "Query.searchTasks":
+		if e.ComplexityRoot.Query.SearchTasks == nil {
+			break
+		}
+
+		args, err := ec.field_Query_searchTasks_args(ctx, rawArgs)
+		if err != nil {
+			return 0, false
+		}
+
+		return e.ComplexityRoot.Query.SearchTasks(childComplexity, args["query"].(string), args["limit"].(*int)), true
 	case "Query.task":
 		if e.ComplexityRoot.Query.Task == nil {
 			break
@@ -5563,6 +5576,28 @@ func (ec *executionContext) field_Query_runEvents_args(ctx context.Context, rawA
 		return nil, err
 	}
 	args["limit"] = arg2
+	return args, nil
+}
+
+func (ec *executionContext) field_Query_searchTasks_args(ctx context.Context, rawArgs map[string]any) (map[string]any, error) {
+	var err error
+	args := map[string]any{}
+	arg0, err := graphql.ProcessArgField(ctx, rawArgs, "query",
+		func(ctx context.Context, v any) (string, error) {
+			return ec.unmarshalNString2string(ctx, v)
+		})
+	if err != nil {
+		return nil, err
+	}
+	args["query"] = arg0
+	arg1, err := graphql.ProcessArgField(ctx, rawArgs, "limit",
+		func(ctx context.Context, v any) (*int, error) {
+			return ec.unmarshalOInt2ᚖint(ctx, v)
+		})
+	if err != nil {
+		return nil, err
+	}
+	args["limit"] = arg1
 	return args, nil
 }
 
@@ -12109,6 +12144,50 @@ func (ec *executionContext) fieldContext_Query_taskByVikunjaId(ctx context.Conte
 	}()
 	ctx = graphql.WithFieldContext(ctx, fc)
 	if fc.Args, err = ec.field_Query_taskByVikunjaId_args(ctx, field.ArgumentMap(ec.Variables)); err != nil {
+		ec.Error(ctx, err)
+		return fc, err
+	}
+	return fc, nil
+}
+
+func (ec *executionContext) _Query_searchTasks(ctx context.Context, field graphql.CollectedField) (ret graphql.Marshaler) {
+	return graphql.ResolveField(
+		ctx,
+		ec.OperationContext,
+		field,
+		func(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
+			return ec.fieldContext_Query_searchTasks(ctx, field)
+		},
+		func(ctx context.Context) (any, error) {
+			fc := graphql.GetFieldContext(ctx)
+			return ec.Resolvers.Query().SearchTasks(ctx, fc.Args["query"].(string), fc.Args["limit"].(*int))
+		},
+		nil,
+		func(ctx context.Context, selections ast.SelectionSet, v []TaskSummary) graphql.Marshaler {
+			return ec.marshalNTaskSummary2ᚕgithubᚗcomᚋsperanoᚋgordonᚋinternalᚋgraphᚐTaskSummaryᚄ(ctx, selections, v)
+		},
+		true,
+		true,
+	)
+}
+func (ec *executionContext) fieldContext_Query_searchTasks(ctx context.Context, field graphql.CollectedField) (fc *graphql.FieldContext, err error) {
+	fc = &graphql.FieldContext{
+		Object:     "Query",
+		Field:      field,
+		IsMethod:   true,
+		IsResolver: true,
+		Child: func(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
+			return ec.childFields_TaskSummary(ctx, field)
+		},
+	}
+	defer func() {
+		if r := recover(); r != nil {
+			err = ec.Recover(ctx, r)
+			ec.Error(ctx, err)
+		}
+	}()
+	ctx = graphql.WithFieldContext(ctx, fc)
+	if fc.Args, err = ec.field_Query_searchTasks_args(ctx, field.ArgumentMap(ec.Variables)); err != nil {
 		ec.Error(ctx, err)
 		return fc, err
 	}
@@ -20187,6 +20266,12 @@ func (ec *executionContext) _Query(ctx context.Context, sel ast.SelectionSet) gr
 				true, false,
 				func(ctx context.Context) graphql.Marshaler {
 					return ec._Query_taskByVikunjaId(ctx, field)
+				})
+		case "searchTasks":
+			out.ResolveRootConcurrently(innerCtx, ec.OperationContext, i,
+				true, true,
+				func(ctx context.Context) graphql.Marshaler {
+					return ec._Query_searchTasks(ctx, field)
 				})
 		case "apiTokens":
 			out.ResolveRootConcurrently(innerCtx, ec.OperationContext, i,
