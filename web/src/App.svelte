@@ -17,6 +17,7 @@
 	import type { Fetch } from './lib/api';
 	import { loadBoard, markProject, sendCommand } from './lib/board';
 	import { cancelBuild, loadBuildsStatus as readBuildsStatus, type BuildsStatus } from './lib/builds';
+	import { buildTarget } from './lib/buildsview';
 	import { loadBuildOutput } from './lib/buildoutput';
 	import { openBuildsStream, type OpenBuildsStream } from './lib/buildsstream';
 	import { commandsApi } from './lib/commands';
@@ -44,6 +45,8 @@
 	interface Props {
 		/** The path the page shows (location.pathname). */
 		pathname?: string;
+		/** The page's fragment (location.hash): the builds page's target build. */
+		hash?: string;
 		/** Reads the inbox (the web API through fetch). */
 		load?: () => Promise<Inbox>;
 		/** Reads the accounts' and GitHub's limits the header shows (the web API through fetch). */
@@ -67,6 +70,7 @@
 
 	let {
 		pathname = window.location.pathname,
+		hash = window.location.hash,
 		load = () => loadInbox((input, init) => fetch(input, init)),
 		loadLimits = () => readLimits((input, init) => fetch(input, init)),
 		loadProjects = () => readProjects((input, init) => fetch(input, init)),
@@ -259,6 +263,7 @@
 						events: (uid, after) => loadRunEvents(fetchFn, uid, after)
 					}}
 					{now}
+					linked={buildTarget(hash)}
 				/>
 			{:else if route.page === 'settings'}
 				<SettingsPage project={route.project} api={settings} {tokens} {now} />

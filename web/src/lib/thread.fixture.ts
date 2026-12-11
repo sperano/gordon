@@ -86,6 +86,7 @@ export function thread(over: Partial<Thread> = {}): Thread {
 		relations: { parents: [], subtasks: [], blockedBy: [], blocking: [], related: [] },
 		siblings: [],
 		pullRequests: [],
+		builds: [],
 		runs: [],
 		runStreams: [],
 		agentSubtasks: { proposals: [], wake: null },

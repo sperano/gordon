@@ -25,9 +25,11 @@
 		now: () => number;
 		/** How often the ages are computed again. */
 		clockMs?: number;
+		/** The build id the page's link named (/builds#build-<id>): marked, scrolled to, its output shown. */
+		linked?: string;
 	}
 
-	let { subscribe, cancel, output, now, clockMs = CLOCK_MS }: Props = $props();
+	let { subscribe, cancel, output, now, clockMs = CLOCK_MS, linked }: Props = $props();
 
 	let builds = $state<Builds>();
 	let connection = $state<Connection>({ state: 'connecting' });
@@ -92,7 +94,7 @@
 				<BuildersList builders={snapshot.builders} now={time} />
 				<div class="queues">
 					{#each queues as queue (queueKey(queue))}
-						<BuildQueueCard {queue} now={time} live={!stale} {cancel} {output} />
+						<BuildQueueCard {queue} now={time} live={!stale} {cancel} {output} {linked} />
 					{:else}
 						<p class="note">fonderie lists no queues.</p>
 					{/each}

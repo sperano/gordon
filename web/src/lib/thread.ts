@@ -7,6 +7,7 @@ import type { DescriptionFormat } from './description';
 import type { TaskMode } from './inbox';
 import type { RunStreamData } from '../run/lib/stored';
 import { AGENT_SUBTASKS_FIELDS, OWN_PROPOSAL_FIELDS, type AgentSubtasks, type OwnProposal } from './subtasks';
+import { TASK_BUILD_FIELDS, type TaskBuild } from './builds';
 
 /** The most entries or events one read returns: the API's bound. */
 export const PAGE_LIMIT = 1000;
@@ -35,6 +36,7 @@ const SIDE_FIELDS = `${SUMMARY}
     }
     siblings { ...Related }
     pullRequests { repository number url }
+    builds { ${TASK_BUILD_FIELDS} }
     runs { name family agent state phase generation createdAt updatedAt }
     runStreams { taskUid runName run attempts events dropped sourceDropped ended createdAt updatedAt }
     ${AGENT_SUBTASKS_FIELDS}
@@ -194,6 +196,8 @@ export interface Thread {
 	relations: Relations;
 	siblings: RelatedTask[];
 	pullRequests: PullRequest[];
+	/** The image builds the merges of its pull requests started, as fonderie's latest snapshot holds them. */
+	builds: TaskBuild[];
 	runs: RunSummary[];
 	runStreams: RunStreamData[];
 	/** The subtasks the task's agent created, its proposals waiting for the owner's go among them. */
@@ -228,6 +232,7 @@ export async function loadThread(fetchFn: Fetch, id: string): Promise<Thread | n
 		relations,
 		siblings,
 		pullRequests,
+		builds,
 		runs,
 		runStreams,
 		agentSubtasks,
@@ -259,6 +264,7 @@ export async function loadThread(fetchFn: Fetch, id: string): Promise<Thread | n
 		relations,
 		siblings,
 		pullRequests,
+		builds,
 		runs,
 		runStreams,
 		agentSubtasks,
@@ -289,6 +295,7 @@ export async function loadSide(fetchFn: Fetch, id: string): Promise<ThreadSide |
 		relations,
 		siblings,
 		pullRequests,
+		builds,
 		runs,
 		runStreams,
 		agentSubtasks,
@@ -306,6 +313,7 @@ export async function loadSide(fetchFn: Fetch, id: string): Promise<ThreadSide |
 		relations,
 		siblings,
 		pullRequests,
+		builds,
 		runs,
 		runStreams,
 		agentSubtasks,

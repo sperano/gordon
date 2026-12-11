@@ -337,7 +337,7 @@ func (r *Resolver) readyToMergePullRequests(ctx context.Context, tasks []TaskSum
 // pullRequestOf is the PullRequest of a stored link.
 func pullRequestOf(l store.PRLink) PullRequest {
 	return PullRequest{Repository: l.Repository, Number: l.Number,
-		URL: fmt.Sprintf("%s%s/pull/%d", githubURL, l.Repository, l.Number)}
+		URL: fmt.Sprintf("%s%s/pull/%d", githubURL, l.Repository, l.Number), MergeSha: optional(l.MergeSHA)}
 }
 
 // runs reads a Vikunja task's runs.

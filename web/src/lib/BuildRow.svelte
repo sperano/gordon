@@ -2,7 +2,8 @@
 	// One build of a queue: its state, ref, commit, facts and age; the
 	// pin PR link when the runner opened one; the output of its Kelos Task,
 	// on demand; the cancel of a running or pending build, behind a
-	// confirmation.
+	// confirmation. The build a link named (linked) is marked, scrolled to
+	// and shows its output.
 	import { formatTime } from '../run/lib/format';
 	import BuildOutputPanel from './BuildOutputPanel.svelte';
 	import type { OutputReaders } from './buildoutput';
@@ -34,11 +35,19 @@
 		cancel?: CancelControls;
 		/** Reads the output of the build's Task; absent: no output shown. */
 		output?: OutputReaders;
+		/** Whether the page's link named this build (/builds#build-<id>). */
+		linked?: boolean;
 	}
 
-	let { build, now, cancel, output }: Props = $props();
+	let { build, now, cancel, output, linked = false }: Props = $props();
 
 	let showOutput = $state(false);
+
+	/** Shows the linked build: its output open, scrolled into view. */
+	const reveal = (el: HTMLElement) => {
+		showOutput = true;
+		el.scrollIntoView?.({ block: 'center' });
+	};
 
 	const moment = $derived(momentOf(build));
 	const pin = $derived(parseResult(build.result).pinPullRequest);
@@ -72,7 +81,7 @@
 	}
 </script>
 
-<li class="build" data-id={build.id}>
+<li class="build" class:linked data-id={build.id} {@attach linked ? reveal : undefined}>
 	<div class="what">
 		<span class="chip {stateTone(build)}">{finishedLabel(build)}</span>
 		<span class="ref">{refText(build)}</span>
@@ -118,6 +127,11 @@
 		gap: var(--space-1) var(--space-3);
 		padding: var(--space-2) 0;
 		border-top: 1px solid var(--color-border);
+	}
+	.linked {
+		outline: var(--focus-ring);
+		outline-offset: var(--space-1);
+		border-radius: var(--radius-sm);
 	}
 	.what,
 	.note,
