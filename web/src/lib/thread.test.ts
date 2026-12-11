@@ -189,14 +189,21 @@ describe('placeRuns', () => {
 		expect(placeRuns(entries, []).map((i) => (i.kind === 'entry' ? i.entry.id : i.uid))).toEqual(['4', '5', '6', '7']);
 	});
 
-	it("leaves out Gordon's start notice and keeps its other notices", () => {
+	it("leaves out Gordon's terse start notices and keeps its other notices", () => {
 		const entries = [
 			entry(1, { source: 'gordon', kind: 'notice', detail: 'start', body: '`grdn-1-gordon-impl-opus`' }),
 			entry(2, { source: 'gordon', kind: 'notice', detail: 'failed' }),
 			entry(3, { source: 'gordon', kind: 'notice', detail: 'pr-open' }),
-			entry(4, { kind: 'agent_reply', detail: 'start' })
+			entry(4, { kind: 'agent_reply', detail: 'start' }),
+			entry(5, { source: 'gordon', kind: 'notice', detail: 'start', body: '[grdn-1-gordon-impl-opus](https://gordon.example/tasks/1)\n' })
 		];
 		expect(placeRuns(entries, []).map((i) => (i.kind === 'entry' ? i.entry.id : i.uid))).toEqual(['2', '3', '4']);
+	});
+
+	it('keeps a verbose start notice, whose model and effort the run output does not show', () => {
+		const verbose = 'TASK STARTED.\n\n| | |\n|---|---|\n| MODEL | `opus` |\n| EFFORT | `high` |\n| KELOS TASK | `grdn-1-gordon-impl-opus` |';
+		const entries = [entry(1, { source: 'gordon', kind: 'notice', detail: 'start', body: verbose })];
+		expect(placeRuns(entries, []).map((i) => (i.kind === 'entry' ? i.entry.id : i.uid))).toEqual(['1']);
 	});
 
 	it('puts the runs whose start is not in the transcript after every entry, in order', () => {

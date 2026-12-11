@@ -362,12 +362,26 @@ export const RUN_STARTED = 'started';
 /** The entry kinds the thread leaves out: one line of bookkeeping each, shown on the task's history page. */
 export const HISTORY_ONLY_KINDS: ReadonlySet<string> = new Set(['run_event', 'command']);
 
-/** The detail of Gordon's start notice (internal/notice.Start): the run's name alone, which its inline output already shows. */
+/** The detail of Gordon's start notice (internal/notice.Start). */
 export const START_NOTICE = 'start';
 
-/** Whether the thread leaves an entry out: HISTORY_ONLY_KINDS, and Gordon's start notices. */
-export function historyOnly(entry: Pick<Entry, 'kind' | 'detail'>): boolean {
-	return HISTORY_ONLY_KINDS.has(entry.kind) || (entry.kind === 'notice' && entry.detail === START_NOTICE);
+/**
+ * Whether a start notice is the terse one (notice.StartLinkText): the
+ * run's name alone, on one line, which the run's inline output already
+ * shows. The verbose one (notice.StartText: opener, model, effort) spans
+ * paragraphs and a table, and stays in the thread.
+ */
+function terseStart(body: string): boolean {
+	const text = body.trim();
+	return text !== '' && !text.includes('\n');
+}
+
+/** Whether the thread leaves an entry out: HISTORY_ONLY_KINDS, and Gordon's terse start notices. */
+export function historyOnly(entry: Pick<Entry, 'kind' | 'detail' | 'body'>): boolean {
+	if (HISTORY_ONLY_KINDS.has(entry.kind)) {
+		return true;
+	}
+	return entry.kind === 'notice' && entry.detail === START_NOTICE && terseStart(entry.body);
 }
 
 /**
