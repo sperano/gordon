@@ -80,11 +80,13 @@ func projectStatus(ctx context.Context, tx pgx.Tx, inboxID int64, dec route.Deci
 // seedTaskSQL creates the row of the Vikunja task $1 the task sync has
 // not seen yet from its seed (project $2, title $3, mode $5), in status
 // $4, its agent, effort and fix-suggestions flag its project's defaults
-// ($6 without settings); a task with a row keeps it as it is.
+// ($6 without settings); a task with a row keeps it as it is, and
+// spends no Gordon id (upsertTasks says why).
 const seedTaskSQL = `INSERT INTO tasks
 		(vikunja_id, project, title, status, mode, agent, effort, flag_fix_suggestions)
 	SELECT $1, $2, $3, $4, $5, ps.default_agent, ps.default_effort, coalesce(ps.fix_suggestions, $6)
 	FROM (SELECT $2::text AS project) p LEFT JOIN project_settings ps ON ps.project = p.project
+	WHERE NOT EXISTS (SELECT 1 FROM tasks t WHERE t.vikunja_id = $1)
 	ON CONFLICT (vikunja_id) DO NOTHING`
 
 // applyStatus sets the task row's status to c's when the row's is one of

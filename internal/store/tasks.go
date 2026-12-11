@@ -202,7 +202,11 @@ const keptMode = `(CASE WHEN t.mode = 'ask' AND u.m = 'do' THEN t.mode ELSE u.m 
 // Gordon's decisions own (route.StatusChange): there an empty agent or
 // effort keeps the row's, since Vikunja cannot say "the default", and an
 // ask row stays one while Vikunja says do (keptMode). It returns how
-// many rows it inserted or changed.
+// many rows it inserted or changed. Only the tasks without a row reach
+// the insert: an identity value is drawn for every row offered to it,
+// before ON CONFLICT drops it, so offering every task on each pass would
+// spend Gordon ids on the rows that already have one (ON CONFLICT stays
+// for a row a concurrent insert adds).
 func upsertTasks(ctx context.Context, tx pgx.Tx, rows []TaskRow) (int, error) {
 	var (
 		ids                                    []int64
@@ -223,6 +227,7 @@ func upsertTasks(ctx context.Context, tx pgx.Tx, rows []TaskRow) (int, error) {
 		SELECT v, p, ti, s, m, coalesce(nullif(a, ''), ps.default_agent), coalesce(nullif(e, ''), ps.default_effort),
 			l, `+manualSteps("u.s")+`, coalesce(ps.fix_suggestions, $10)
 		FROM `+taskColumns+` LEFT JOIN project_settings ps ON ps.project = u.p
+		WHERE NOT EXISTS (SELECT 1 FROM tasks t WHERE t.vikunja_id = u.v)
 		ORDER BY ord
 		ON CONFLICT (vikunja_id) DO NOTHING`, append(args, DefaultFixSuggestions)...)
 	if err != nil {

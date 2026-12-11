@@ -403,3 +403,27 @@ func TestTaskRelationsOf(t *testing.T) {
 		t.Fatalf("unknown task: %+v, %v; want none", got, err)
 	}
 }
+
+// resyncPasses is how many times a test re-syncs tasks that already have
+// a row before it syncs a new one.
+const resyncPasses = 3
+
+// TestSyncTasksSpendsNoIDOnExistingRows: re-syncing tasks that have a row
+// draws no Gordon id, so a new task synced with them takes the id right
+// after the last one issued.
+func TestSyncTasksSpendsNoIDOnExistingRows(t *testing.T) {
+	s, dbURL := storetest.Open(t)
+	existing := []store.TaskRow{taskRow(1, store.StatusBacklog), taskRow(2, store.StatusBacklog)}
+	for range resyncPasses + 1 {
+		if _, err := s.SyncTasks(ctx, existing, nil); err != nil {
+			t.Fatal(err)
+		}
+	}
+	last := gordonIDOf(t, dbURL, 2)
+	if _, err := s.SyncTasks(ctx, append(existing, taskRow(3, store.StatusBacklog)), nil); err != nil {
+		t.Fatal(err)
+	}
+	if got, want := gordonIDOf(t, dbURL, 3), last+1; got != want {
+		t.Fatalf("new task's Gordon id %d, want %d", got, want)
+	}
+}
