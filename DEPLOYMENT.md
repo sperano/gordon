@@ -156,7 +156,7 @@ settings`, `config.RemovedReceiverVars`).
 | `GORDON_LIMIT_RESTART_GRACE`, `GORDON_LIMIT_RESTART_FALLBACK` | `2m`, `1h` | a limit stop restarts this long after its reset; without a known reset time, the fallback after its Task's completion |
 | `GORDON_READINESS_RECONCILE_INTERVAL` | required, > 0 | pace of the readiness backstop: every open readiness candidate (an allowed author's non-draft PR from a `kelos/task-<Gordon id>` (or `kelos/vikunja-<Vikunja id>`) branch of the repository) of each configured repository is queued as a synthetic `pull_request` (action `gordon-readiness`), once per head and interval. It replaced the legacy cron scan and the event waiter's polling: `1m` keeps their latency |
 | `GORDON_NTFY_URL`, `GORDON_NTFY_TOPIC`, `GORDON_NTFY_TOKEN_FILE` | empty | the private ntfy publisher of a ready head (`prReadiness.notify`): an HTTPS base URL (refused otherwise), the topic and its bearer token; required while `policy.readiness.notify` is on |
-| `GORDON_MCP_KEY_FILE` | empty (no tokens) | the agent MCP server's signing key (at least 32 bytes; see "Agent MCP server"): each run of a task gets its task's token as the `mcp_token` template variable, each ask-lane message carries its task's ask token (see "Ask token"), and `gordon mcp-token cluster-triage` prints the cluster triage's identity token. Read once at start: a rotated key applies on the next rollout and revokes every token minted before |
+| `GORDON_MCP_KEY_FILE` | empty (no tokens) | the agent MCP server's signing key (at least 32 bytes; see "Agent MCP server"): each run of a task gets its task's token as the `mcp_token` template variable, each ask-lane message carries its task's ask token (see "Ask token"), and `gordon mcp-token cluster-triage` and `gordon mcp-token workstation` print the cluster triage's and the local agents' identity tokens. Read once at start: a rotated key applies on the next rollout and revokes every token minted before |
 | `GORDON_MCP_LISTEN_ADDR` | empty (off) | the agent listener: the MCP server (`POST /v2/mcp`), the session store (`/v2/sessions/`) and, with a dispatch configuration, the live runs' messages (`/v2/runs/`), for example `:8082`; needs `GORDON_MCP_KEY_FILE` |
 | `GORDON_SESSION_RETENTION` | `720h` | how long a stored agent session file is kept after its last upload ("Agent session store"); positive |
 
@@ -2351,7 +2351,8 @@ the outbox like any command. Nothing it does writes to GitHub.
 Authentication is a task token, `Authorization: Bearer
 gmcp1_<Vikunja task id>_<MAC>`, the MAC an HMAC-SHA256 of the task id
 under `GORDON_MCP_KEY_FILE`, the cluster triage's identity token (see
-"Cluster triage identity"), which reaches only that identity's tools, or
+"Cluster triage identity"), which reaches only that identity's tools, the
+local agents' workstation token (see "Workstation identity"), or
 an ask's token (see "Ask token"), which reads the task's row,
 transcript, relations, subtasks and attachments (not its post-merge
 steps) and writes nothing. The worker renders it into a run's Task as
@@ -2419,8 +2420,9 @@ answers `duplicate`. The worker decides the command from the fresh task
 
 - A comment is a post-notice of kind `agent-reply` (detail
   `{"agent","text"}`) recorded on the task's thread, never on Vikunja: an
-  `agent_reply` entry (source `gordon`, author the agent: the task's one
-  agent assignee, else `agent`; body the Markdown as written; key the
+  `agent_reply` entry (source `gordon`, author the agent: the command's
+  `agent` (only the workstation identity's comments carry one:
+  `workstation`), else the task's one agent assignee, else `agent`; body the Markdown as written; key the
   action's, so a retry records nothing more). The web app renders it as
   Markdown; Gordon's notice checks read it rendered with GitHub's
   extensions and its raw HTML dropped, and never as Gordon's user's, so
@@ -2486,6 +2488,31 @@ auto-merge (`event.Parse` refuses the others). The identity stores at most 20 su
 hour across all projects (`store.MaxAgentProjectCommands`), apart from
 the tasks' own limit. The worker's insert policy admits an agent's
 project row only for `create-task` under an `mcp-` key.
+
+### Workstation identity
+
+Local agents (Claude Code, Codex, OpenCode on the owner's machine) share
+one identity token, `gmcp1_workstation_<MAC>`, the MAC an HMAC-SHA256 of
+`gordon-mcp/v1/identity/workstation` under the same key. Print it with
+`gordon mcp-token workstation`; it is deterministic and revoked by
+rotating the key like the others, and the session store and the
+live-run message route refuse it. A local session usually starts before
+it knows its task, so the token names none: it gets the task tools but
+`list_post_merge_steps`, `wait_for_subtasks` and `move_task` (`get_task`,
+`read_transcript`, `list_relations`, `list_subtasks`, `list_attachments`,
+`get_attachment`, `set_post_merge_steps`, `post_comment`,
+`create_subtask`, `create_subtasks`, `set_relation`, `set_flag`), each
+with `task_id` required (a positive Gordon task id; omitted, 0 or
+negative is a `-32602` error) and reaching any task: an unknown id is
+`not_found`. Each tool then answers as the named task's own token would:
+the reads see every relation of it, and the write tools act on it
+(`set_relation` still only to a task of its project or already related
+to it), within its 60 commands an hour. A write to a task without a
+Vikunja task is refused. A comment's command carries `agent`
+`workstation`, so its reply is recorded as `workstation`'s whatever the
+task's assignee: one token cannot tell Claude from Codex. `get_task`
+answers `own` false. `initialize`'s `instructions` say `task_id` is
+required and the writes act on the task named.
 
 ### Ask token
 

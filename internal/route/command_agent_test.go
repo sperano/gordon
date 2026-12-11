@@ -16,15 +16,17 @@ func TestCommandComment(t *testing.T) {
 	cases := []struct {
 		name      string
 		assignees []string
+		sender    string
 		agent     string
 	}{
-		{"names the task's agent", []string{"eric", "claude-opus"}, "claude-opus"},
-		{"names no agent without one", []string{"eric"}, notice.UnnamedAgent},
-		{"names no agent with two", []string{"claude-opus", "gpt-sol"}, notice.UnnamedAgent},
+		{"names the task's agent", []string{"eric", "claude-opus"}, "", "claude-opus"},
+		{"names no agent without one", []string{"eric"}, "", notice.UnnamedAgent},
+		{"names no agent with two", []string{"claude-opus", "gpt-sol"}, "", notice.UnnamedAgent},
+		{"names the command's agent over the task's", []string{"claude-opus"}, "workstation", "workstation"},
 	}
 	for _, c := range cases {
 		t.Run(c.name, func(t *testing.T) {
-			d, fd := decideCmd(t, router(), event.Command{Name: event.CommandComment, Text: "Done: **see** the PR."},
+			d, fd := decideCmd(t, router(), event.Command{Name: event.CommandComment, Text: "Done: **see** the PR.", Agent: c.sender},
 				route.State{Task: inBucket("Doing", nil, c.assignees...)}, replay.Ledger{})
 			expectFamily(t, fd, run.TaskCommand, route.Act, "")
 			want := []action.Action{{Key: "post-notice:vikunja/task/5:agent-reply:k1", Kind: action.PostNotice,

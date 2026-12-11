@@ -3,8 +3,9 @@
 // transcript, its relations and subtasks and its attachments. An agent
 // authenticates with a token minted for its task (Keyring): it reads that
 // task and the tasks directly related to it, nothing else. An agent
-// without a task of its own (the cluster triage) authenticates with an
-// identity token instead, which reaches its identity's tools only. A
+// without a task of its own (the cluster triage, a local agent on the
+// owner's workstation) authenticates with an identity token instead,
+// which reaches its identity's tools only. A
 // project's ask Session reads a task with the ask token minted for that
 // ask (MintAsk): the task token's reads, and no write.
 package mcp
@@ -55,7 +56,7 @@ const IdentityClusterTriage = "cluster-triage"
 
 // Identities are the identities a token may name: never a number (a
 // task token's) nor holding tokenSep.
-var Identities = []string{IdentityClusterTriage}
+var Identities = []string{IdentityClusterTriage, IdentityWorkstation}
 
 // ErrUnknownIdentity refuses minting a token of an identity not in
 // Identities.

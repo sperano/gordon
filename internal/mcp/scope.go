@@ -76,10 +76,14 @@ type scoped struct {
 func (t scoped) within(id int64) bool { return t.Scope == nil || t.Scope[id] }
 
 // target resolves a call's task_id for the agent of Vikunja task own:
-// its own task when taskID is 0, else a task directly related to it. A
+// its own task when taskID is 0, else a task directly related to it; a
+// workstation call's, the task it named (onNamedTask). A
 // task outside that scope is refused the same whether or not it exists,
 // so the answer tells nothing about other tasks.
 func (s *Server) target(ctx context.Context, own, taskID int64) (scoped, *toolError) {
+	if t, ok := pinned(ctx); ok {
+		return t, nil
+	}
 	id, row, err := s.reads.Store.TaskByVikunjaID(ctx, own)
 	if errors.Is(err, pgx.ErrNoRows) {
 		return scoped{}, fail(ResultNotFound, "your task has no Gordon row yet: the task sync adds it within minutes")

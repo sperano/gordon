@@ -80,3 +80,34 @@ func TestAuthenticateRefusesForgedIdentityTokens(t *testing.T) {
 		}
 	}
 }
+
+// TestWorkstationTokenIsAnIdentityToken: the workstation's token is its
+// identity's HMAC, authenticates the identity, and passes neither for a
+// task token (the session store, the message route) nor for the triage.
+func TestWorkstationTokenIsAnIdentityToken(t *testing.T) {
+	k := keyring(t)
+	h := hmac.New(sha256.New, testKey)
+	h.Write([]byte("gordon-mcp/v1/identity/workstation"))
+	want := "gmcp1_workstation_" + base64.RawURLEncoding.EncodeToString(h.Sum(nil))
+	token, err := k.MintIdentity(IdentityWorkstation)
+	if err != nil || token != want {
+		t.Fatalf("MintIdentity = %q, %v; want %q", token, err, want)
+	}
+	if p, err := k.Authenticate(token); err != nil || p != (Principal{Identity: IdentityWorkstation}) {
+		t.Errorf("Authenticate = %+v, %v", p, err)
+	}
+	if task, err := k.Verify(token); !errors.Is(err, errBadToken) || task != 0 {
+		t.Errorf("Verify = %d, %v; want errBadToken", task, err)
+	}
+	triageMAC := strings.SplitN(must(k.MintIdentity(IdentityClusterTriage)), "_", 3)[2]
+	if p, err := k.Authenticate("gmcp1_workstation_" + triageMAC); !errors.Is(err, errBadToken) || p != (Principal{}) {
+		t.Errorf("triage MAC as workstation: %+v, %v", p, err)
+	}
+}
+
+func must(s string, err error) string {
+	if err != nil {
+		panic(err)
+	}
+	return s
+}

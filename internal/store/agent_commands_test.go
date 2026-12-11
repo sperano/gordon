@@ -33,6 +33,16 @@ func TestAgentCommandDelivery(t *testing.T) {
 	if err != nil || !reflect.DeepEqual(ev.Command, &agentFlag) {
 		t.Fatalf("parsed %+v, %v; want the command back", ev.Command, err)
 	}
+	reply := event.Command{Key: "mcp-post_comment-r1", Task: 2080, Name: event.CommandComment, Text: "hi",
+		Agent: "workstation"}
+	d, err = store.AgentCommand(reply)
+	if err != nil {
+		t.Fatalf("workstation reply: %v", err)
+	}
+	if ev, err := event.Parse(event.Delivery{Source: d.Source, Headers: d.Headers, Body: d.Body}); err != nil ||
+		!reflect.DeepEqual(ev.Command, &reply) {
+		t.Fatalf("parsed %+v, %v; want the reply and its agent back", ev.Command, err)
+	}
 	bad := agentFlag
 	bad.Flag = nil
 	if _, err := store.AgentCommand(bad); !errors.Is(err, event.ErrMalformed) {

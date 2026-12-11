@@ -215,8 +215,9 @@ type Command struct {
 	// Markdown and its typed fields; nil for any other command.
 	NewTask *CommandNewTask `json:"new_task,omitempty"`
 	// Agent is the agent user a start assigns when the task has none
-	// ("" takes the project's default agent), or the one a set-agent
-	// makes the task's.
+	// ("" takes the project's default agent), the one a set-agent makes
+	// the task's, or the one a comment is the reply of ("" names the
+	// task's agent).
 	Agent string `json:"agent,omitempty"`
 	// Relation is a set-relation's relation; nil for any other command.
 	Relation *CommandRelation `json:"relation,omitempty"`

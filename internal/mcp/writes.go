@@ -149,6 +149,10 @@ func (s *Server) sendWith(ctx context.Context, tool string, t scoped, w writeArg
 		id = s.newRequestID()
 	}
 	c.Key, c.Task = event.AgentKeyPrefix+tool+"-"+id, t.Row.VikunjaID
+	if _, ok := pinned(ctx); ok && c.Name == event.CommandComment {
+		// One token for every local agent: its reply names the identity.
+		c.Agent = IdentityWorkstation
+	}
 	if err := c.Validate(); err != nil {
 		return nil, invalid("%s", strings.TrimPrefix(err.Error(), event.ErrMalformed.Error()+": "))
 	}

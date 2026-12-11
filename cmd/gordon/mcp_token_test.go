@@ -28,15 +28,17 @@ func keyEnv(t *testing.T, key string) func(string) string {
 
 func TestMCPTokenPrintsTheIdentityToken(t *testing.T) {
 	key := strings.Repeat("k", mcp.MinKeyBytes)
-	var out, errOut bytes.Buffer
-	code := run(context.Background(), []string{"mcp-token", "cluster-triage"}, keyEnv(t, key), &out, &errOut)
 	keys, err := mcp.NewKeyring([]byte(key))
 	if err != nil {
 		t.Fatal(err)
 	}
-	want, _ := keys.MintIdentity(mcp.IdentityClusterTriage)
-	if code != exitOK || out.String() != want+"\n" || errOut.Len() != 0 {
-		t.Fatalf("exit %d, stdout %q, stderr %q; want the token alone", code, out.String(), errOut.String())
+	for _, identity := range []string{mcp.IdentityClusterTriage, mcp.IdentityWorkstation} {
+		var out, errOut bytes.Buffer
+		code := run(context.Background(), []string{"mcp-token", identity}, keyEnv(t, key), &out, &errOut)
+		want, _ := keys.MintIdentity(identity)
+		if code != exitOK || !strings.HasPrefix(want, "gmcp1_"+identity+"_") || out.String() != want+"\n" || errOut.Len() != 0 {
+			t.Fatalf("%s: exit %d, stdout %q, stderr %q; want the token alone", identity, code, out.String(), errOut.String())
+		}
 	}
 }
 

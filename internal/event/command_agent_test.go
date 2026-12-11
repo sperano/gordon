@@ -52,8 +52,14 @@ func TestAgentCommandValidate(t *testing.T) {
 		{"comment not UTF-8", with(cmd(event.CommandComment), func(c *event.Command) { c.Text = "a\xffb" }), "text must be UTF-8 text without NUL"},
 		{"comment with a flag", with(cmd(event.CommandComment), func(c *event.Command) { c.Text, c.Flag = "hi", flag }),
 			"comment takes only its own argument"},
-		{"comment with an agent", with(cmd(event.CommandComment), func(c *event.Command) { c.Text, c.Agent = "hi", "x" }),
-			"comment takes only its own argument"},
+		{"comment with an agent", with(cmd(event.CommandComment), func(c *event.Command) { c.Text, c.Agent = "hi", "workstation" }), ""},
+		{"comment with a bad agent", with(cmd(event.CommandComment), func(c *event.Command) { c.Text, c.Agent = "hi", "work station" }),
+			"agent must be 1 to 64 characters"},
+		{"comment with a long agent", with(cmd(event.CommandComment), func(c *event.Command) {
+			c.Text, c.Agent = "hi", strings.Repeat("a", event.MaxAgentLength+1)
+		}), "agent must be 1 to 64 characters"},
+		{"flag with an agent", with(cmd(event.CommandSetFlag), func(c *event.Command) { c.Flag, c.Agent = flag, "workstation" }),
+			"set-flag takes only its own argument"},
 		{"subtask", with(cmd(event.CommandCreateSubtask), func(c *event.Command) { c.Subtask = sub("T", "") }), ""},
 		{"subtask without one", cmd(event.CommandCreateSubtask), "create-subtask needs a subtask"},
 		{"untitled subtask", with(cmd(event.CommandCreateSubtask), func(c *event.Command) { c.Subtask = sub(" ", "d") }), "title is required"},

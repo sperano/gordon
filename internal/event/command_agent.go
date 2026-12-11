@@ -52,17 +52,19 @@ type CommandRelation struct {
 }
 
 // validAgentCommand checks a comment, create-subtask or set-flag: its
-// one argument, and none of the others.
+// one argument, and none of the others but a comment's agent.
 func (c Command) validAgentCommand() error {
 	var given int
-	for _, set := range []bool{c.Text != "", c.Subtask != nil, c.Flag != nil, c.Agent != ""} {
+	for _, set := range []bool{c.Text != "", c.Subtask != nil, c.Flag != nil} {
 		if set {
 			given++
 		}
 	}
 	switch {
-	case given > 1 || c.Agent != "":
+	case given > 1 || (c.Agent != "" && c.Name != CommandComment):
 		return fmt.Errorf("%w: %s takes only its own argument", ErrMalformed, c.Name)
+	case c.Agent != "" && (len(c.Agent) > MaxAgentLength || !agentName.MatchString(c.Agent)):
+		return fmt.Errorf("%w: agent must be 1 to %d characters of A-Z a-z 0-9 . _ -", ErrMalformed, MaxAgentLength)
 	case c.Name == CommandComment:
 		return checkText("text", c.Text, MaxCommentText, true)
 	case c.Name == CommandCreateSubtask && c.Subtask == nil:
