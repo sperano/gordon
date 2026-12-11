@@ -260,13 +260,13 @@ func processor(cfg config.Worker, s *store.Store, m *metrics.Metrics, log *slog.
 	}
 	if cfg.Kelos != nil {
 		// The task comments a prompt quotes are one more Vikunja read; its
-		// transcript is read from the store.
+		// title, description and transcript are read from the store.
 		b := dispatch.Builder{Routing: cfg.Routing, Config: cfg.Kelos.Dispatch}
 		if keys != nil {
 			// A nil *Keyring in the interface would mint with no key.
 			b.MCPTokens = keys
 		}
-		p.Tasks = dispatch.Preparer{Builder: b, Comments: vikunja, Transcripts: s}
+		p.Tasks = dispatch.Preparer{Builder: b, Comments: vikunja, Transcripts: s, Briefs: s}
 	}
 	return p
 }

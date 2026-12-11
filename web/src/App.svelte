@@ -20,7 +20,9 @@
 	import { loadBuildOutput } from './lib/buildoutput';
 	import { openBuildsStream, type OpenBuildsStream } from './lib/buildsstream';
 	import { commandsApi } from './lib/commands';
+	import { descriptionsApi } from './lib/description';
 	import { attachApi } from './lib/attachments';
+	import { avatarURL } from './lib/avatar';
 	import { loadCost } from './lib/cost';
 	import { isShortcut } from './lib/dialog';
 	import { loadInbox, type Inbox } from './lib/inbox';
@@ -125,6 +127,7 @@
 	const INBOX_HREF = '/';
 	const tasks = $derived(newTaskApi(fetchFn));
 	const commands = $derived(commandsApi(fetchFn));
+	const descriptions = $derived(descriptionsApi(fetchFn));
 	const settings = $derived(settingsApi(fetchFn));
 	const tokens = $derived(tokensApi(fetchFn));
 	const projects = $derived(newProjectApi(fetchFn));
@@ -152,8 +155,8 @@
 <div class="shell">
 	<nav class="nav" aria-label="Gordon">
 		<div class="brand">
+			<img class="portrait" src={avatarURL('gordon')} alt="" />
 			<span class="name">gordon</span>
-			<span class="tagline">one app, one ledger</span>
 		</div>
 		<ul class="links">
 			<li>
@@ -206,6 +209,7 @@
 					{commands}
 					{relations}
 					{tasks}
+					{descriptions}
 					decide={(decision, id, key, proposals) => sendDecision(fetchFn, decision, id, key, proposals)}
 					{attach}
 					{snooze}
@@ -217,6 +221,7 @@
 					id={route.id}
 					load={(id) => loadParent(fetchFn, id)}
 					decide={(decision, id, key, proposals) => sendDecision(fetchFn, decision, id, key, proposals)}
+					outcome={commands.outcome}
 					{now}
 					{relations}
 					{newKey}
@@ -302,6 +307,12 @@
 	.brand {
 		display: flex;
 		flex-direction: column;
+		align-items: center;
+	}
+	.portrait {
+		width: var(--brand-portrait);
+		height: var(--brand-portrait);
+		image-rendering: pixelated;
 	}
 	.links {
 		list-style: none;
@@ -344,10 +355,6 @@
 	.name {
 		font-size: var(--font-size-xl);
 		font-weight: 700;
-	}
-	.tagline {
-		color: var(--color-nav-muted);
-		font-size: var(--font-size-xs);
 	}
 	.page {
 		display: flex;

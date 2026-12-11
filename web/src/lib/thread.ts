@@ -3,6 +3,7 @@
 // whole transcript) and the stored events of a finished run, page by page.
 import { graphql, type Fetch } from './api';
 import type { MessageMode } from './commands';
+import type { DescriptionFormat } from './description';
 import type { TaskMode } from './inbox';
 import type { RunStreamData } from '../run/lib/stored';
 import { AGENT_SUBTASKS_FIELDS, OWN_PROPOSAL_FIELDS, type AgentSubtasks, type OwnProposal } from './subtasks';
@@ -11,7 +12,7 @@ import { AGENT_SUBTASKS_FIELDS, OWN_PROPOSAL_FIELDS, type AgentSubtasks, type Ow
 export const PAGE_LIMIT = 1000;
 
 const SUMMARY =
-	'id vikunjaId project title status mode agent effort local manualSteps fixSuggestions archived createdAt updatedAt ' +
+	'id vikunjaId project title status mode agent effort local manualSteps fixSuggestions archived deleted createdAt updatedAt ' +
 	'snoozedUntil snoozedUntilUnblocked openBlockers';
 
 /** An attachment's fields, as the task query and attachUploads read them. */
@@ -23,6 +24,7 @@ const SIDE_FIELDS = `${SUMMARY}
     agents
     moveProjects
     description
+    descriptionFormat
     attachments { ${ATTACHMENT_FIELDS} }
     relations {
       parents { ...Related }
@@ -104,6 +106,8 @@ export interface TaskSummary {
 	fixSuggestions?: boolean;
 	/** Archived by the Vikunja import: read-only, every command on it refused. */
 	archived: boolean;
+	/** Deleted by the owner (deleteTask): off the board, the list and the inbox. */
+	deleted?: boolean;
 	createdAt: string;
 	updatedAt: string;
 	/** When the owner's timed snooze ends; null without one or once over. Read by the task page only. */
@@ -182,8 +186,10 @@ export interface Thread {
 	agents: string[];
 	/** The projects the task may be moved to: every routed one but its own; none in a project Gordon does not route. */
 	moveProjects: string[];
-	/** The task's description as imported, Vikunja HTML or Markdown (isHtml); null before an import. */
+	/** The task's description in descriptionFormat; null while it has none. */
 	description: string | null;
+	/** Vikunja's HTML, or the Markdown of an edit in Gordon. */
+	descriptionFormat: DescriptionFormat;
 	attachments: Attachment[];
 	relations: Relations;
 	siblings: RelatedTask[];
@@ -214,6 +220,7 @@ export async function loadThread(fetchFn: Fetch, id: string): Promise<Thread | n
 	}
 	const {
 		description,
+		descriptionFormat,
 		attachments,
 		messageModes,
 		agents,
@@ -244,6 +251,7 @@ export async function loadThread(fetchFn: Fetch, id: string): Promise<Thread | n
 	return {
 		task,
 		description,
+		descriptionFormat,
 		attachments,
 		messageModes,
 		agents,
@@ -273,6 +281,7 @@ export async function loadSide(fetchFn: Fetch, id: string): Promise<ThreadSide |
 	}
 	const {
 		description,
+		descriptionFormat,
 		attachments,
 		messageModes,
 		agents,
@@ -289,6 +298,7 @@ export async function loadSide(fetchFn: Fetch, id: string): Promise<ThreadSide |
 	return {
 		task,
 		description,
+		descriptionFormat,
 		attachments,
 		messageModes,
 		agents,
@@ -362,12 +372,45 @@ export const RUN_STARTED = 'started';
 /** The entry kinds the thread leaves out: one line of bookkeeping each, shown on the task's history page. */
 export const HISTORY_ONLY_KINDS: ReadonlySet<string> = new Set(['run_event', 'command']);
 
+/** The detail of Gordon's start notice (internal/notice.Start). */
+export const START_NOTICE = 'start';
+
+/**
+ * A start notice recorded as HTML (before notices became Markdown) with a
+ * single paragraph: the terse form. The verbose HTML one is also one line,
+ * but has several paragraphs and a table.
+ */
+const SINGLE_HTML_PARAGRAPH = /^<p>(?:(?!<\/?p>|<table)[^])*<\/p>$/;
+
+/**
+ * Whether a start notice is the terse one (notice.StartLinkText): the
+ * run's name alone, which the run's inline output already shows. In
+ * Markdown it is one line; recorded as HTML, one paragraph. The verbose
+ * one (notice.StartText: opener, model, effort) spans paragraphs and a
+ * table, and stays in the thread, as does an empty start notice.
+ */
+function terseStart(body: string): boolean {
+	const text = body.trim();
+	if (text === '' || text.includes('\n')) {
+		return false;
+	}
+	return !text.startsWith('<') || SINGLE_HTML_PARAGRAPH.test(text);
+}
+
+/** Whether the thread leaves an entry out: HISTORY_ONLY_KINDS, and Gordon's terse start notices. */
+export function historyOnly(entry: Pick<Entry, 'kind' | 'detail' | 'body'>): boolean {
+	if (HISTORY_ONLY_KINDS.has(entry.kind)) {
+		return true;
+	}
+	return entry.kind === 'notice' && entry.detail === START_NOTICE && terseStart(entry.body);
+}
+
 /**
  * The thread in order: each entry, and each run stream right after the
  * entry of its run's start (a run_event entry whose ref is the run's name
  * and whose detail is "started"; the n-th stream of a name after its
  * n-th start). A stream whose start is not in the transcript follows
- * every entry, oldest first. Entries of HISTORY_ONLY_KINDS are left out:
+ * every entry, oldest first. Entries historyOnly matches are left out:
  * a run's start still places its stream.
  */
 export function placeRuns(entries: Entry[], streams: Pick<RunStreamData, 'taskUid' | 'runName'>[]): ThreadItem[] {
@@ -377,7 +420,7 @@ export function placeRuns(entries: Entry[], streams: Pick<RunStreamData, 'taskUi
 	}
 	const items: ThreadItem[] = [];
 	for (const entry of entries) {
-		if (!HISTORY_ONLY_KINDS.has(entry.kind)) {
+		if (!historyOnly(entry)) {
 			items.push({ kind: 'entry', entry });
 		}
 		if (entry.kind !== 'run_event' || entry.detail !== RUN_STARTED) {

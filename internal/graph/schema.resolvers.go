@@ -87,6 +87,11 @@ func (r *mutationResolver) MoveTask(ctx context.Context, id ID, key string, proj
 	return r.command(ctx, id, key, event.Command{Name: event.CommandMove, Project: project})
 }
 
+// DeleteTask is the resolver for the deleteTask field.
+func (r *mutationResolver) DeleteTask(ctx context.Context, id ID, key string) (*CommandReceipt, error) {
+	return r.command(ctx, id, key, event.Command{Name: event.CommandDelete})
+}
+
 // CreateTask is the resolver for the createTask field.
 func (r *mutationResolver) CreateTask(ctx context.Context, project string, key string, title string, description *string, fields *NewTaskFields) (*CreateTaskReceipt, error) {
 	return r.createTask(ctx, project, key, title, description, fields)
@@ -115,6 +120,11 @@ func (r *mutationResolver) ApproveSubtasks(ctx context.Context, id ID, key strin
 // RejectSubtasks is the resolver for the rejectSubtasks field.
 func (r *mutationResolver) RejectSubtasks(ctx context.Context, id ID, key string, proposals []ID) (*CommandReceipt, error) {
 	return r.decideSubtasks(ctx, id, key, false, proposals)
+}
+
+// EditDescription is the resolver for the editDescription field.
+func (r *mutationResolver) EditDescription(ctx context.Context, id ID, description string) (*Task, error) {
+	return r.editDescription(ctx, int64(id), description)
 }
 
 // Task is the resolver for the task field.

@@ -42,8 +42,18 @@ func (r *Resolver) task(ctx context.Context, id int64) (*Task, error) {
 	if err != nil {
 		return nil, err
 	}
-	return &Task{TaskSummary: s, Description: v.Description, MessageModes: r.messageModes(v.Row.Project),
-		Agents: r.taskAgents(v.Row.Project), MoveProjects: r.moveProjects(v.Row.Project)}, nil
+	return &Task{TaskSummary: s, Description: v.Description, DescriptionFormat: descriptionFormatOf(v.DescriptionFormat),
+		MessageModes: r.messageModes(v.Row.Project), Agents: r.taskAgents(v.Row.Project),
+		MoveProjects: r.moveProjects(v.Row.Project)}, nil
+}
+
+// descriptionFormatOf is the schema's format of a stored one: Markdown,
+// or else Vikunja's HTML (the column's default).
+func descriptionFormatOf(f store.DescriptionFormat) DescriptionFormat {
+	if f == store.FormatMarkdown {
+		return DescriptionFormatMarkdown
+	}
+	return DescriptionFormatHTML
 }
 
 // taskByVikunjaID reads the task mirroring Vikunja task vikunjaID; nil

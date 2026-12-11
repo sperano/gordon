@@ -152,7 +152,7 @@ func TestImportGrants(t *testing.T) {
 	defer conn.Close(ctx)
 	for _, q := range []string{
 		`DELETE FROM vikunja_imports`, `UPDATE task_attachments SET missing = 'x'`,
-		`DELETE FROM task_attachment_chunks`, `UPDATE tasks SET description = 'x'`,
+		`DELETE FROM task_attachment_chunks`, `UPDATE tasks SET description_format = 'markdown'`,
 	} {
 		if _, err := conn.Exec(ctx, q); !denied(err) {
 			t.Errorf("worker %s = %v, want permission denied", q, err)

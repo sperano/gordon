@@ -108,7 +108,8 @@ describe('CommandRow', () => {
 			'Re-review',
 			'Auto merge',
 			'Close as done',
-			"Close as won't do"
+			"Close as won't do",
+			'Delete'
 		]);
 	});
 
@@ -132,7 +133,8 @@ describe('CommandRow', () => {
 			['Start', true],
 			['Auto merge', false],
 			['Close as done', false],
-			["Close as won't do", false]
+			["Close as won't do", false],
+			['Delete', false]
 		]);
 	});
 
@@ -154,7 +156,12 @@ describe('CommandRow', () => {
 	it.each([
 		['Close as done', 'completeTask', 'Close this task as done? Its runs are cancelled.'],
 		["Close as won't do", 'closeTask', "Close this task as won't do? Its runs are cancelled."],
-		['Cancel', 'cancelTask', "Cancel this task's run? Its work so far stays on the branch."]
+		['Cancel', 'cancelTask', "Cancel this task's run? Its work so far stays on the branch."],
+		[
+			'Delete',
+			'deleteTask',
+			"Delete this task? Its runs are cancelled, its pull request closed, and it is closed as won't do and left out of the board, the list and the inbox."
+		]
 	])('asks before %s, and sends once confirmed', async (label, command, question) => {
 		const { onsend } = setup(RUNNING);
 		await fireEvent.click(screen.getByRole('button', { name: label }));

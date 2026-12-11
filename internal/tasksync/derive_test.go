@@ -77,12 +77,14 @@ func TestDerive(t *testing.T) {
 	}
 	for _, c := range cases {
 		t.Run(c.name, func(t *testing.T) {
-			tk := event.Task{ID: taskID, ProjectID: hollingsworthID, Title: "T", Labels: c.labels,
-				Assignees: []string{"claude-opus"}, Relations: event.Relations{Parents: []event.Related{{ID: 1}}}}
+			tk := event.Task{ID: taskID, ProjectID: hollingsworthID, Title: "T", Description: "<p>D</p>",
+				Labels: c.labels, Assignees: []string{"claude-opus"},
+				Relations: event.Relations{Parents: []event.Related{{ID: 1}}}}
 			row, rels := Derive(cfg, proj, tk)
 			want := c.want
 			want.VikunjaID, want.Project, want.Title, want.Agent = taskID, "hollingsworth", "T", "claude-opus"
-			if row != want {
+			want.Description = ptr("<p>D</p>")
+			if !reflect.DeepEqual(row, want) {
 				t.Fatalf("row = %+v, want %+v", row, want)
 			}
 			if wantRels := []store.TaskRelation{{Task: taskID, Kind: store.RelationParent, Other: 1}}; !reflect.DeepEqual(rels, wantRels) {
@@ -106,6 +108,31 @@ func TestDeriveLeavesTheStatus(t *testing.T) {
 		tk.ID, tk.ProjectID = taskID, hollingsworthID
 		if row, _ := Derive(cfg, proj, tk); row.Status != "" {
 			t.Errorf("%s: status %q, want none", name, row.Status)
+		}
+	}
+}
+
+func ptr(s string) *string { return &s }
+
+// TestDeriveDropsNULs: the description fills a text column, which
+// refuses NUL: they are dropped, the rest kept.
+func TestDeriveDropsNULs(t *testing.T) {
+	cfg := config()
+	proj, _ := cfg.Project(hollingsworthID)
+	row, _ := Derive(cfg, proj, event.Task{ID: taskID, ProjectID: hollingsworthID, Description: "<p>a\x00b</p>"})
+	if row.Description == nil || *row.Description != "<p>ab</p>" {
+		t.Fatalf("description %v, want <p>ab</p>", row.Description)
+	}
+}
+
+// TestDeriveLeavesAnEmptyDescriptionUnset: an empty Vikunja description
+// (or one of NULs only) does not set the row's, so a later one fills it.
+func TestDeriveLeavesAnEmptyDescriptionUnset(t *testing.T) {
+	cfg := config()
+	proj, _ := cfg.Project(hollingsworthID)
+	for _, d := range []string{"", "\x00"} {
+		if row, _ := Derive(cfg, proj, event.Task{ID: taskID, ProjectID: hollingsworthID, Description: d}); row.Description != nil {
+			t.Errorf("description %q: row's %q, want nil", d, *row.Description)
 		}
 	}
 }

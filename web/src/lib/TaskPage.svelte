@@ -13,7 +13,8 @@
 	import { branchesOf, branchKey, type SentBranch } from './branch';
 	import CommandRow from './CommandRow.svelte';
 	import ReplyBox from './ReplyBox.svelte';
-	import EntryBody from './EntryBody.svelte';
+	import TaskDescription from './TaskDescription.svelte';
+	import type { DescriptionsApi } from './description';
 	import RunBlock from './RunBlock.svelte';
 	import TaskHeader from './TaskHeader.svelte';
 	import TaskProposals from './TaskProposals.svelte';
@@ -83,6 +84,8 @@
 		decide?: (decision: Decision, id: string, key: string, proposals: string[]) => Promise<DecisionReceipt>;
 		/** Finds the tasks to relate and creates the subtasks branched from a message. */
 		tasks?: NewTaskApi;
+		/** Edits the task's description; without it the description is only read. */
+		descriptions?: DescriptionsApi;
 		/** Attaches files to the task; without it its attachments are only listed. */
 		attach?: AttachApi;
 		/** Snoozes the task; without it the snooze is only shown. */
@@ -109,6 +112,7 @@
 		relations,
 		decide,
 		tasks,
+		descriptions,
 		attach,
 		snooze,
 		relationPollMs = RELATION_POLL_MS,
@@ -134,8 +138,8 @@
 	const loadingRuns = new Set<string>();
 	let sideReading = false;
 	let sideAgain = false;
-	/** The snooze writes so far: a side read started before the latest one holds the snooze it replaced. */
-	let snoozeWrites = 0;
+	/** The snooze and description writes so far: a side read started before the latest one holds what it replaced. */
+	let localWrites = 0;
 
 	const items = $derived(
 		page ? placeRuns(page.entries, [...page.runs.values()].map((v) => v.header)) : []
@@ -177,7 +181,7 @@
 				.map((i) => i.slot)
 		)
 	);
-	const applicable = $derived(page ? rowCommands(page.task.status, page.side.pullRequests, page.side.runs, page.task.archived) : []);
+	const applicable = $derived(page ? rowCommands(page.task.status, page.side.pullRequests, page.side.runs, page.task.archived, page.task.deleted) : []);
 	const agentChoices = $derived(
 		page ? agentTargets(page.task.status, page.task.archived, page.side.agents, page.task.agent) : []
 	);
@@ -206,6 +210,15 @@
 
 	function setAgent(api: CommandsApi, agent: string) {
 		void outbox.send(AGENT_SLOT, `Agent: ${agent}`, '', (key) => api.setAgent(id, key, agent));
+	}
+
+	/** Writes the edited description and shows what the API stored; a failure is the editor's to show. */
+	async function saveDescription(api: DescriptionsApi, text: string) {
+		const edited = await api.edit(id, text);
+		localWrites++;
+		if (page) {
+			page.setSide({ ...page.side, ...edited });
+		}
 	}
 
 	function moveTask(api: CommandsApi, project: string) {
@@ -306,7 +319,7 @@
 
 	/** Shows the snooze a write answered. */
 	function snoozed(state: SnoozeState) {
-		snoozeWrites++;
+		localWrites++;
 		page?.setTask({ ...page.task, ...state });
 	}
 
@@ -320,13 +333,13 @@
 		try {
 			do {
 				sideAgain = false;
-				const writes = snoozeWrites;
+				const writes = localWrites;
 				const side = await loadSide(id);
 				if (side === null) {
 					missing = true;
 					return;
 				}
-				if (writes !== snoozeWrites) {
+				if (writes !== localWrites) {
 					sideAgain = true;
 					continue;
 				}
@@ -426,15 +439,16 @@
 				ownProposal={page.side.ownProposal}
 				agentSubtasks={page.side.agentSubtasks}
 				{decide}
+				outcome={commands?.outcome}
 				{newKey}
 				ondecided={() => page && void refreshSide(page)}
 				pollMs={relationPollMs}
 			/>
-			{#if page.side.description}
-				<section class="description" aria-label="Description">
-					<EntryBody entry={{ source: 'vikunja', body: page.side.description }} />
-				</section>
-			{/if}
+			<TaskDescription
+				description={page.side.description}
+				format={page.side.descriptionFormat}
+				onsave={descriptions && !page.task.archived ? (text) => saveDescription(descriptions, text) : undefined}
+			/>
 			{#if error}
 				<p class="error" role="alert">Could not read the task: {error}</p>
 			{/if}
@@ -559,10 +573,6 @@
 		flex-direction: column;
 		gap: var(--space-4);
 		min-width: 0;
-	}
-	.description {
-		padding-top: var(--space-3);
-		border-top: 1px solid var(--color-border);
 	}
 	.entries {
 		list-style: none;

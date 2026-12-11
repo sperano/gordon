@@ -51,7 +51,7 @@ func (e *Executor) mergeApplied(ctx context.Context, a action.Action, t Target) 
 	if err != nil {
 		return false, err
 	}
-	return p.Merged || p.State != "open" || p.Head.SHA != a.Value, nil
+	return p.Merged || p.State != pullOpen || p.Head.SHA != a.Value, nil
 }
 
 // merge is auto_merge.merge: GitHub's merge API with the head SHA pinned,
