@@ -164,3 +164,32 @@ func TestReadinessOnAGordonBranch(t *testing.T) {
 	fd := decideReady(t, rd, replay.Ledger{})
 	expectFamily(t, fd, run.PRReadiness, route.Retry, route.ReasonStateUnavailable)
 }
+
+// TestReadinessStatusOnAGordonBranch: on a kelos/task-<id> branch, a ready
+// head moves the task to ready to merge and a draft sends it back to
+// review, only when the task read carries that Gordon id.
+func TestReadinessStatusOnAGordonBranch(t *testing.T) {
+	cases := []struct {
+		name     string
+		draft    bool
+		gordonID int64
+		reason   string
+		want     *route.StatusChange
+	}{
+		{"ready head", false, gordonTask, route.ReasonReady, toReady},
+		{"ready head, other Gordon id", false, gordonTask + 1, route.ReasonStateUnavailable, nil},
+		{"draft", true, gordonTask, route.ReasonDraft, toReview},
+		{"draft, other Gordon id", true, gordonTask + 1, route.ReasonDraft, nil},
+	}
+	for _, c := range cases {
+		rd := readyState()
+		rd.PullRequest.HeadRef = run.GordonRef(gordonTask).Branch()
+		rd.PullRequest.Draft = c.draft
+		rd.Task.GordonID = c.gordonID
+		reason, got := decideReadyStatus(t, router(), rd)
+		if reason != c.reason {
+			t.Errorf("%s: reason %q, want %q", c.name, reason, c.reason)
+		}
+		expectStatus(t, c.name, got, c.want)
+	}
+}
