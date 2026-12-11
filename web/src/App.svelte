@@ -10,6 +10,7 @@
 	import NewProjectPage from './lib/NewProjectPage.svelte';
 	import NewTaskPanel from './lib/NewTaskPanel.svelte';
 	import ParentPage from './lib/ParentPage.svelte';
+	import SearchPage from './lib/SearchPage.svelte';
 	import SettingsPage from './lib/SettingsPage.svelte';
 	import SidebarProjects from './lib/SidebarProjects.svelte';
 	import TaskPage from './lib/TaskPage.svelte';
@@ -33,6 +34,7 @@
 	import { loadParent } from './lib/parent';
 	import { relationsApi } from './lib/relations';
 	import { routeOf } from './lib/route';
+	import { queryOf, searchTasks, SEARCH_PATH } from './lib/search';
 	import { snoozeApi } from './lib/snooze';
 	import { settingsApi, settingsHref } from './lib/settings';
 	import { boardProject, loadProjects as readProjects } from './lib/sidebar';
@@ -45,6 +47,8 @@
 	interface Props {
 		/** The path the page shows (location.pathname). */
 		pathname?: string;
+		/** The address's search part (location.search): the search page's query. */
+		search?: string;
 		/** The page's fragment (location.hash): the builds page's target build. */
 		hash?: string;
 		/** Reads the inbox (the web API through fetch). */
@@ -66,10 +70,13 @@
 		subscribeBuilds?: OpenBuildsStream;
 		/** Loads another page (location.assign by default). */
 		go?: (href: string) => void;
+		/** Puts an address in place of the page's without loading it (history.replaceState by default). */
+		replaceURL?: (href: string) => void;
 	}
 
 	let {
 		pathname = window.location.pathname,
+		search = window.location.search,
 		hash = window.location.hash,
 		load = () => loadInbox((input, init) => fetch(input, init)),
 		loadLimits = () => readLimits((input, init) => fetch(input, init)),
@@ -80,7 +87,8 @@
 		newKey,
 		loadBuildsStatus = () => readBuildsStatus((input, init) => fetch(input, init)),
 		subscribeBuilds,
-		go = (href) => window.location.assign(href)
+		go = (href) => window.location.assign(href),
+		replaceURL = (href) => window.history.replaceState(null, '', href)
 	}: Props = $props();
 
 	/** Whether the builds page has its link: hidden until the API says the builds are on. */
@@ -114,6 +122,7 @@
 		settings: 'Settings',
 		'new-project': 'New project',
 		builds: 'Builds',
+		search: 'Search',
 		'not-found': 'Not found'
 	} as const;
 	const heading = $derived(
@@ -131,6 +140,8 @@
 	/** The key that goes to the inbox from any other page. */
 	const INBOX_KEY = 'i';
 	const INBOX_HREF = '/';
+	/** The key that goes to the search page from any other page. */
+	const SEARCH_KEY = '/';
 	const tasks = $derived(newTaskApi(fetchFn));
 	const commands = $derived(commandsApi(fetchFn));
 	const descriptions = $derived(descriptionsApi(fetchFn));
@@ -151,6 +162,9 @@
 		} else if (!adding && route.page !== 'inbox' && isShortcut(e, INBOX_KEY)) {
 			e.preventDefault();
 			go(INBOX_HREF);
+		} else if (!adding && route.page !== 'search' && isShortcut(e, SEARCH_KEY)) {
+			e.preventDefault();
+			go(SEARCH_PATH);
 		}
 	}
 </script>
@@ -168,6 +182,11 @@
 			<li>
 				<a href={INBOX_HREF} aria-keyshortcuts={INBOX_KEY} aria-current={route.page === 'inbox' ? 'page' : undefined}
 					>Inbox <kbd aria-hidden="true">{INBOX_KEY}</kbd></a
+				>
+			</li>
+			<li>
+				<a href={SEARCH_PATH} aria-keyshortcuts={SEARCH_KEY} aria-current={route.page === 'search' ? 'page' : undefined}
+					>Search <kbd aria-hidden="true">{SEARCH_KEY}</kbd></a
 				>
 			</li>
 			<li>
@@ -265,6 +284,8 @@
 					{now}
 					linked={buildTarget(hash)}
 				/>
+			{:else if route.page === 'search'}
+				<SearchPage initial={queryOf(search)} search={(q) => searchTasks(fetchFn, q)} replace={replaceURL} {now} />
 			{:else if route.page === 'settings'}
 				<SettingsPage project={route.project} api={settings} {tokens} {now} />
 			{:else if route.page === 'new-project'}

@@ -8,7 +8,7 @@
 	interface Props {
 		column: BoardColumn;
 		parents: Map<string, BoardParentTask>;
-		/** Each project's named theme color; empty means the ordinary card border. */
+		/** Each project's color (a named theme color or a #rrggbb); empty means the ordinary card border. */
 		projectColors: Map<string, string>;
 		now: number;
 		/** The task being dragged, if any. */

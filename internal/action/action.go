@@ -107,6 +107,11 @@ const (
 	// task's row's agent set to Value. The owner's set-agent command,
 	// once per command (its key ends the action's).
 	SetAgent Kind = "set-agent"
+	// SetResources sets the target task's row's cores and memory
+	// choices to Detail's (event.CommandResources, JSON; "" for none):
+	// the owner's set-resources command, once per command (its key ends
+	// the action's).
+	SetResources Kind = "set-resources"
 	// MoveTask moves the target task to the Vikunja project whose id is
 	// Value, the configured project Detail names: its Vikunja task's
 	// project, then its row's. A move command, once per command (its

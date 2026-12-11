@@ -63,6 +63,12 @@ type Input struct {
 //     Payload.PullRequest.Head.Ref, Payload.PullRequest.Base.Ref;
 //   - pr-conflict, the conflict dispatch's fields: id and ID (the
 //     episode), number, title, url, base_ref, base_sha, head_sha;
+//   - runs naming a Gordon task (run.Identity.GordonTaskID: a task's
+//     run, or a pull request's run whose head is a task's): gordon_task,
+//     that Gordon id, which links the task's page
+//     (https://<gordon>/tasks/<gordon_task>) and is the task_id of
+//     Gordon's MCP tools. Unset otherwise, so a template naming it
+//     fails to build rather than render a link to no task;
 //   - runs of a task (a Vikunja task id in the identity) when the
 //     Builder mints MCP tokens: mcp_token, the task's token for Gordon's
 //     agent MCP server (internal/mcp). Unset otherwise, so a template
@@ -88,6 +94,9 @@ func (b Builder) data(in Input, proj profile.Project) (Data, error) {
 		"short_variant": run.ShortVariant(id.Variant),
 		"reviewer":      id.Reviewer, "profile": prof.Profile, "mode": string(prof.Mode), "model": prof.Model,
 		"effort": prof.Effort, "branch": in.Run.Branch, "Branch": in.Run.Branch, "task_branch": id.TaskBranch(),
+	}
+	if id.GordonTaskID > 0 {
+		d["gordon_task"] = strconv.FormatInt(id.GordonTaskID, 10)
 	}
 	if b.MCPTokens != nil && id.TaskID > 0 && id.Family != run.PostMergeSteps {
 		d["mcp_token"] = b.MCPTokens.Mint(id.TaskID)

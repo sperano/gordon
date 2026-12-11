@@ -144,13 +144,40 @@ func TestUpdateProjectSettingsPreservingColor(t *testing.T) {
 }
 
 func TestProjectColorConstraint(t *testing.T) {
+	for _, color := range []string{"red", "#ABCDEF", "#abc", "#abcdeg", "#abcdef0", "abcdef"} {
+		t.Run(color, func(t *testing.T) {
+			s, _ := storetest.Open(t)
+			bad := gordonSettings()
+			bad.Color = color
+			_, err := s.SeedProjectSettings(ctx, []store.ProjectSettings{bad})
+			var pgErr *pgconn.PgError
+			if !errors.As(err, &pgErr) || pgErr.Code != settingsCheckViolation {
+				t.Fatalf("seeding color %q = %v, want check violation", color, err)
+			}
+		})
+	}
+}
+
+// TestProjectRGBColor: an RGB color is stored and read back as written,
+// by the seed and by an edit.
+func TestProjectRGBColor(t *testing.T) {
 	s, _ := storetest.Open(t)
-	bad := gordonSettings()
-	bad.Color = "red"
-	_, err := s.SeedProjectSettings(ctx, []store.ProjectSettings{bad})
-	var pgErr *pgconn.PgError
-	if !errors.As(err, &pgErr) || pgErr.Code != settingsCheckViolation {
-		t.Fatalf("seeding an unknown color = %v, want check violation", err)
+	seed := gordonSettings()
+	seed.Color = "#1a2b3c"
+	if _, err := s.SeedProjectSettings(ctx, []store.ProjectSettings{seed}); err != nil {
+		t.Fatal(err)
+	}
+	if read, err := s.ProjectSettings(ctx, "gordon"); err != nil || read.Color != "#1a2b3c" {
+		t.Fatalf("seeded RGB color = %q, %v; want #1a2b3c", read.Color, err)
+	}
+	edit := gordonEdit()
+	edit.Color = "#ff00aa"
+	got, err := s.UpdateProjectSettings(ctx, edit)
+	if err != nil || got.Color != "#ff00aa" {
+		t.Fatalf("UpdateProjectSettings RGB color = %+v, %v; want #ff00aa", got, err)
+	}
+	if read, err := s.ProjectSettings(ctx, "gordon"); err != nil || read.Color != "#ff00aa" {
+		t.Fatalf("read back RGB color = %q, %v; want #ff00aa", read.Color, err)
 	}
 }
 

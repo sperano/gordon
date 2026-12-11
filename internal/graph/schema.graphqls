@@ -72,6 +72,17 @@ type Query {
   createTaskOutcome(project: String!, key: String!): CommandOutcome!
   "The task that mirrors Vikunja task vikunjaId (an old Vikunja link's id); null when Gordon has none."
   taskByVikunjaId(vikunjaId: Int!): TaskSummary
+  """
+  The search page: the tasks whose title or description holds every word
+  of query (case-insensitively; an HTML description's tags left out and
+  its common entities, such as &amp; and &nbsp;, read as text), and
+  first the task of a query that is a Gordon id (12 or #12); then the
+  tasks whose title holds every word, then the others, each most recently
+  changed first. Closed and archived tasks included, deleted ones not. Up
+  to limit (1 to 200) tasks; query is at most 200 bytes, and a blank one
+  finds nothing.
+  """
+  searchTasks(query: String!, limit: Int = 50): [TaskSummary!]!
 }
 
 "What the worker made of a command stored on a task."
@@ -230,7 +241,7 @@ A project's settings as an edit replaces them. Color is optional for clients
 that predate project colors; when omitted, the stored color is preserved.
 """
 input ProjectSettingsInput {
-  "A named theme color, or an empty string for none."
+  "A lowercase #rrggbb, a named theme color, or an empty string for none."
   color: String
   "A configured agent."
   defaultAgent: String!
@@ -249,7 +260,7 @@ input ProjectSettingsInput {
 "A project's settings (the project_settings row)."
 type ProjectSettings {
   project: String!
-  "The named theme color, or an empty string when none is assigned."
+  "A #rrggbb or named theme color, or an empty string when none is assigned."
   color: String!
   defaultAgent: String!
   defaultMode: TaskMode!
@@ -283,6 +294,8 @@ type ProjectSettingsPage {
   "The configured reviewers, by name."
   reviewers: [String!]!
   maxConcurrencySlots: Int!
+  "The #rrggbb colors offered before the free color picker, in order."
+  colorPresets: [String!]!
   "The project's ask lane; null when the configuration gives it none."
   askLane: AskLane
 }
@@ -440,7 +453,7 @@ enum MessageMode {
 "A stored command: its outcome lands in the task's status and transcript."
 type CommandReceipt {
   task: ID!
-  "The /v2/ API's name of the command: start, cancel, close, re-review, merge-when-green, set-relation, run-steps, retract, ask, fan-out, do, note, approve-subtasks, reject-subtasks, set-fix-suggestions, set-agent or move."
+  "The /v2/ API's name of the command: start, cancel, close, re-review, merge-when-green, set-relation, run-steps, retract, ask, fan-out, do, note, approve-subtasks, reject-subtasks, set-fix-suggestions, set-agent, set-resources or move."
   command: String!
   "The key was already sent for the task: the first command sent with it is the one decided."
   duplicate: Boolean!
@@ -494,6 +507,8 @@ type TaskSummary {
   manualSteps: Boolean!
   "Whether review bots' suggestions, not only their blocking findings, start follow-ups on the task's pull requests."
   fixSuggestions: Boolean!
+  "Whether the task carries the trusted auto-merge label (mergeWhenGreen), as the task sync last read it: its pull request is merged once its checks and reviews pass."
+  autoMerge: Boolean!
   "A task the Vikunja import archived (closed in Vikunja, or of a project Gordon does not route): read-only, every command on it refused."
   archived: Boolean!
   "A task the owner deleted (deleteTask): left out of the board, the list and the inbox; its page and transcript stay."
@@ -522,6 +537,8 @@ type Task {
   local: Boolean!
   manualSteps: Boolean!
   fixSuggestions: Boolean!
+  "Whether the task carries the trusted auto-merge label (mergeWhenGreen), as the task sync last read it."
+  autoMerge: Boolean!
   archived: Boolean!
   deleted: Boolean!
   createdAt: Time!

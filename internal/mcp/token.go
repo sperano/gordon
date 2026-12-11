@@ -4,9 +4,10 @@
 // authenticates with a token minted for its task (Keyring): it reads that
 // task and the tasks directly related to it, nothing else. An agent
 // without a task of its own (the cluster triage) authenticates with an
-// identity token instead, which reaches its identity's tools only. A
-// project's ask Session reads a task with the ask token minted for that
-// ask (MintAsk): the task token's reads, and no write.
+// identity token instead, which reaches its identity's tools only; the
+// owner's workstation agents' identity tokens name a task in every call.
+// A project's ask Session reads a task with the ask token minted for
+// that ask (MintAsk): the task token's reads, and no write.
 package mcp
 
 import (
@@ -53,9 +54,32 @@ const AskTokenPrefix = "ask-"
 // tasks and finds the ones filed before, and reads no task's thread.
 const IdentityClusterTriage = "cluster-triage"
 
+// IdentityWorkstationPrefix starts a workstation agent's identity,
+// workstation-<agent>: one of the owner's own agents (WorkstationAgents),
+// which names the task of every tool call (workstation.go).
+const IdentityWorkstationPrefix = "workstation-"
+
+// WorkstationAgents are the owner's workstation agents that get an
+// identity.
+var WorkstationAgents = []string{"claude", "codex", "opencode"}
+
 // Identities are the identities a token may name: never a number (a
-// task token's) nor holding tokenSep.
-var Identities = []string{IdentityClusterTriage}
+// task token's), nor starting with AskTokenPrefix, nor holding tokenSep.
+var Identities = append([]string{IdentityClusterTriage}, workstationIdentities()...)
+
+// workstationIdentities are the identities of WorkstationAgents.
+func workstationIdentities() []string {
+	out := make([]string, 0, len(WorkstationAgents))
+	for _, a := range WorkstationAgents {
+		out = append(out, IdentityWorkstationPrefix+a)
+	}
+	return out
+}
+
+// IsWorkstation reports whether identity is a workstation agent's.
+func IsWorkstation(identity string) bool {
+	return strings.HasPrefix(identity, IdentityWorkstationPrefix) && slices.Contains(Identities, identity)
+}
 
 // ErrUnknownIdentity refuses minting a token of an identity not in
 // Identities.

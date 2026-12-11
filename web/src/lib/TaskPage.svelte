@@ -23,14 +23,24 @@
 	import ThreadEntry from './ThreadEntry.svelte';
 	import {
 		AGENT_SLOT,
+		commandDecided,
 		MOVE_SLOT,
+		RESOURCES_SLOT,
+		resourcesChangeable,
+		resourcesLabel,
+		hasLiveRun,
+		type ResourceChoice,
 		moveTargets,
 		agentTargets,
 		doHint,
 		MODE_LABELS,
 		progressOf,
+		autoMergeSent,
+		MERGE_WHEN_GREEN,
 		rowCommands,
 		sentThroughGordon,
+		START_SLOT,
+		startRecorded,
 		type CommandsApi,
 		type MessageMode,
 		type Progress,
@@ -38,6 +48,7 @@
 	} from './commands';
 	import { APP_TITLE, CLOCK_MS } from './inbox';
 	import type { NewTaskApi, RelationTask } from './newtask';
+	import { CREATED_NOTICE_MS } from './newtaskoutcome';
 	import type { AttachApi } from './attachments';
 	import type { SnoozeApi, SnoozeState } from './snooze';
 	import type { ShownChange } from './RelationChanges.svelte';
@@ -181,9 +192,38 @@
 				.map((i) => i.slot)
 		)
 	);
-	const applicable = $derived(page ? rowCommands(page.task.status, page.side.pullRequests, page.side.runs, page.task.archived, page.task.deleted) : []);
+	/** The keys of the auto merges sent from the page: the transcript says, before the task sync, whether one turned it on. */
+	let autoMergeKeys = $state<string[]>([]);
+	// Once the sync reads auto merge into the task, it decides alone: a later pass that clears it turns the button off.
+	$effect(() => {
+		if (page?.task.autoMerge && autoMergeKeys.length > 0) {
+			autoMergeKeys = [];
+		}
+	});
+	const applicable = $derived(
+		page
+			? rowCommands(
+					page.task.status,
+					page.side.pullRequests,
+					page.side.runs,
+					page.task.archived,
+					page.task.deleted,
+					(page.task.autoMerge ?? false) || autoMergeSent(page.task.vikunjaId, autoMergeKeys, page.entries)
+				).filter((c) => c.command !== START_SLOT || !startRecorded(sentCommands))
+			: []
+	);
 	const agentChoices = $derived(
 		page ? agentTargets(page.task.status, page.task.archived, page.side.agents, page.task.agent) : []
+	);
+	const resourceOptions = $derived(
+		page && resourcesChangeable(page.task.status, page.task.archived)
+			? {
+					cores: page.side.coreChoices,
+					memory: page.side.memoryChoices,
+					current: { cores: page.task.cores ?? '', memory: page.task.memory ?? '' },
+					live: hasLiveRun(page.side.runs)
+				}
+			: undefined
 	);
 	const moveChoices = $derived(
 		page ? moveTargets(page.task.status, page.task.archived, page.side.moveProjects, page.side.runs) : []
@@ -205,7 +245,12 @@
 	}
 
 	function sendCommand(api: CommandsApi, spec: RowCommandSpec) {
-		void outbox.send(spec.command, spec.label, '', (key) => api.command(spec.command, id, key));
+		void outbox.send(spec.command, spec.label, '', (key) => {
+			if (spec.command === MERGE_WHEN_GREEN && !autoMergeKeys.includes(key)) {
+				autoMergeKeys = [...autoMergeKeys, key];
+			}
+			return api.command(spec.command, id, key);
+		});
 	}
 
 	function setAgent(api: CommandsApi, agent: string) {
@@ -219,6 +264,10 @@
 		if (page) {
 			page.setSide({ ...page.side, ...edited });
 		}
+	}
+
+	function setResources(api: CommandsApi, choice: ResourceChoice) {
+		void outbox.send(RESOURCES_SLOT, resourcesLabel(choice), '', (key) => api.setResources(id, key, choice));
 	}
 
 	function moveTask(api: CommandsApi, project: string) {
@@ -258,6 +307,24 @@
 		}
 		return pollStored(outbox, undecidedKeys.split('\n'), (key) => api.outcome(id, key), outcomePollMs);
 	});
+
+	// A command done fades as the notice of a created task does; one refused,
+	// failed or unanswered stays until dismissed. Once one is decided, the
+	// page reads the task again: the answer may come from its stored row
+	// before the stream brings the task's new status.
+	const readAfter = new Set<string>();
+	$effect(() => {
+		for (const c of sentCommands) {
+			if (c.outcome.state === 'recorded') {
+				outbox.fade(c.key, CREATED_NOTICE_MS);
+			}
+			if (page && commandDecided(c.outcome) && !readAfter.has(c.key)) {
+				readAfter.add(c.key);
+				void refreshSide(page);
+			}
+		}
+	});
+	$effect(() => () => outbox.stopFading());
 
 	// A change the page now shows is done: its line goes.
 	$effect(() => {
@@ -513,11 +580,13 @@
 					commands={applicable}
 					agents={agentChoices}
 					projects={moveChoices}
+					resources={resourceOptions}
 					sent={sentCommands}
 					{busy}
 					onsend={(spec) => sendCommand(api, spec)}
 					onagent={(agent) => setAgent(api, agent)}
 					onmove={(project) => moveTask(api, project)}
+					onresources={(choice) => setResources(api, choice)}
 					onretry={(key) => void outbox.retry(key)}
 					ondismiss={(key) => outbox.dismiss(key)}
 				/>

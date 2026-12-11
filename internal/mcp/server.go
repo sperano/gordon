@@ -58,7 +58,8 @@ const instructions = "Gordon's task tools. Without task_id a tool reads your own
 	"(post_comment, create_subtasks, create_subtask, wait_for_subtasks, set_relation, set_flag, move_task) act on " +
 	"your own task only (move_task also on a subtask you created) and are queued: Gordon writes them shortly. None of them writes to GitHub. A do subtask you " +
 	"create waits for the owner's go; to continue once your subtasks are settled, ask for a wake " +
-	"(wait_for_subtasks, or wake_when_done) and end your run."
+	"(wait_for_subtasks, or wake_when_done) and end your run. github_rate_limits reads the GitHub App's " +
+	"rate limits that Gordon and every agent's GH_TOKEN share."
 
 // Server serves the MCP endpoint.
 type Server struct {
@@ -215,8 +216,9 @@ func validID(id json.RawMessage) bool {
 }
 
 // dispatch runs one request's method for principal who: a task's agent
-// gets the task tools, the cluster triage identity its own, an ask
-// token the task tools' reads.
+// gets the task tools, the cluster triage identity its own, a
+// workstation agent's identity the task tools on the task each call
+// names, an ask token the task tools' reads.
 func (s *Server) dispatch(ctx context.Context, who Principal, req request) (any, *rpcError) {
 	switch req.Method {
 	case "initialize":
@@ -227,6 +229,8 @@ func (s *Server) dispatch(ctx context.Context, who Principal, req request) (any,
 		switch {
 		case who.Identity == IdentityClusterTriage:
 			return map[string]any{"tools": triageToolList}, nil
+		case IsWorkstation(who.Identity):
+			return map[string]any{"tools": workstationToolList}, nil
 		case who.Ask:
 			return map[string]any{"tools": askToolList}, nil
 		}
@@ -235,6 +239,8 @@ func (s *Server) dispatch(ctx context.Context, who Principal, req request) (any,
 		switch {
 		case who.Identity == IdentityClusterTriage:
 			return s.callTool(ctx, 0, s.triageRunners(), req.Params)
+		case IsWorkstation(who.Identity):
+			return s.callWorkstation(ctx, who.Identity, req.Params)
 		case who.Ask:
 			return s.callTool(ctx, who.Task, s.askRunners(), req.Params)
 		}
@@ -269,6 +275,8 @@ func instructionsOf(who Principal) string {
 	switch {
 	case who.Identity == IdentityClusterTriage:
 		return triageInstructions
+	case IsWorkstation(who.Identity):
+		return workstationInstructions
 	case who.Ask:
 		return askInstructions
 	}

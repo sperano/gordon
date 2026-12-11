@@ -54,3 +54,22 @@ func TestMemoryChoicesNotQuantitiesSortLast(t *testing.T) {
 		`{"newTaskOptions":[{"memory":[{"name":"y"},{"name":"z"},{"name":"x"}]},
 			{"memory":[{"name":"y"},{"name":"z"},{"name":"x"}]}]}`)
 }
+
+// TestTaskChoices: a task of a configured project lists the choices
+// setResources takes, sorted as newTaskOptions sorts them; one of a
+// project the configuration does not name lists none.
+func TestTaskChoices(t *testing.T) {
+	choices := graph.Choices{Cores: map[string]int{"cores:8": 8, "cores:2": 2},
+		Memory: map[string]string{"memory:16": "16Gi", "memory:512": "512Mi"}}
+	for project, want := range map[string]string{
+		"gordon": `{"coreChoices":[{"name":"cores:2","cores":2},{"name":"cores:8","cores":8}],` +
+			`"memoryChoices":[{"name":"memory:512","memory":"512Mi"},{"name":"memory:16","memory":"16Gi"}]}`,
+		"gone": `{"coreChoices":[],"memoryChoices":[]}`,
+	} {
+		v := view(1, store.StatusBacklog, 0)
+		v.Row.Project = project
+		r := &graph.Resolver{Store: &graphtest.Store{Views: []store.TaskView{v}}, Routing: testRouting(), Choices: choices}
+		wantData(t, runResolver(t, r, `{ task(id: 1) { coreChoices { name cores } memoryChoices { name memory } } }`),
+			`{"task":`+want+`}`)
+	}
+}
