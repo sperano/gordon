@@ -52,6 +52,8 @@ func TestFailures(t *testing.T) {
 		// The run's end leaves the task waiting on the owner
 		// (submit.RunStatus): no action-needed label.
 		{"answered discussion", discuss, kelos.PhaseSucceeded, nil},
+		// A review run without a pull request queues nothing here (its
+		// check: TestReviewRunEnds).
 		{"review run", review, kelos.PhaseFailed, nil},
 		{"run without a task", untasked, kelos.PhaseFailed, nil},
 	}
@@ -142,6 +144,54 @@ func TestPRRunFailures(t *testing.T) {
 				t.Errorf("queued %v, want %v", q.actions, c.want)
 			}
 			if c.want != nil && (q.inbox != 4 || !slices.Equal(q.families, []run.Family{c.r.Family})) {
+				t.Errorf("queued on inbox %d as %v", q.inbox, q.families)
+			}
+		})
+	}
+}
+
+// TestReviewRunEnds: a review run that ended, succeeded or failed, queues
+// the completion of the check it may have left unfinished on its head,
+// once per run; one still running, stopped by a limit, or that cannot
+// name its pull request, check or head queues nothing.
+func TestReviewRunEnds(t *testing.T) {
+	review := store.ObservedRun{Name: "grdn-41-gordon-pr-review-chal-7-0123abcd", InboxID: 4, Family: run.PRReview,
+		Project: "gordon", TaskID: 5, PR: 7, Reviewer: "pr-challenger", HeadSHA: "0123abcd"}
+	ended := func(phase, at string) kelos.Task {
+		return kelos.Task{Status: &kelos.Status{Phase: phase, CompletionTime: at}}
+	}
+	const at = "2026-12-11T10:00:00Z"
+	key := "complete-review-check:github/sperano/gordon/pull/7:review/pr-challenger@0123abcd:" + review.Name
+	noPR, noReviewer, noHead, unknown := review, review, review, review
+	noPR.PR, noReviewer.Reviewer, noHead.HeadSHA, unknown.Project = 0, "", "", "elsewhere"
+	cases := []struct {
+		name string
+		r    store.ObservedRun
+		task kelos.Task
+		want []string
+	}{
+		{"succeeded", review, ended(kelos.PhaseSucceeded, at), []string{key + "|" + review.Name + "@" + at}},
+		{"failed", review, ended(kelos.PhaseFailed, at), []string{key + "|" + review.Name + "@" + at}},
+		{"end unknown", review, ended(kelos.PhaseFailed, ""), []string{key + "|" + review.Name + "@"}},
+		{"running", review, ended("Running", ""), nil},
+		{"limit-stopped", review, kelos.Task{Status: &kelos.Status{Phase: kelos.PhaseFailed,
+			Results: map[string]string{kelos.ResultLimitType: "weekly"}}}, nil},
+		{"no pull request", noPR, ended(kelos.PhaseFailed, at), nil},
+		{"no reviewer", noReviewer, ended(kelos.PhaseFailed, at), nil},
+		{"no head", noHead, ended(kelos.PhaseFailed, at), nil},
+		{"project not configured", unknown, ended(kelos.PhaseFailed, at), nil},
+	}
+	for _, c := range cases {
+		t.Run(c.name, func(t *testing.T) {
+			q := &familyQueue{}
+			f := &Failures{Store: q, Policy: profile.Defaults().Policy, Projects: profile.Defaults().Projects}
+			if err := f.Finished(context.Background(), c.r, c.task); err != nil {
+				t.Fatal(err)
+			}
+			if !slices.Equal(q.actions, c.want) {
+				t.Errorf("queued %v, want %v", q.actions, c.want)
+			}
+			if c.want != nil && (q.inbox != 4 || !slices.Equal(q.families, []run.Family{run.PRReview})) {
 				t.Errorf("queued on inbox %d as %v", q.inbox, q.families)
 			}
 		})
