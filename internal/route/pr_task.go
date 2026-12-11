@@ -23,7 +23,8 @@ type PRTask struct {
 	// (its settings row); "" when the project has none.
 	DefaultAgent string `json:"default_agent,omitempty"`
 	// Labels are the linked task's fresh Vikunja labels, which select its
-	// runs' cores (the dispatch configuration's core_labels): none
+	// runs' cores, memory limit and architecture (the dispatch
+	// configuration's core_labels, memory_labels and arch_labels): none
 	// without a task, or when Vikunja no longer has it.
 	Labels []string `json:"labels,omitempty"`
 	// FixSuggestions is the linked task's fix-suggestions flag: its review
