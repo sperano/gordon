@@ -133,6 +133,8 @@ export interface RowCommandSpec {
 	confirm?: string;
 	/** What the button's title says the command does. */
 	hint: string;
+	/** For a command that turns a setting on, whether it is on: its button shows pressed and sends nothing. */
+	on?: boolean;
 }
 
 /**
@@ -181,6 +183,34 @@ export const ROW_COMMANDS: RowCommandSpec[] = [
 	}
 ];
 
+/** The command that turns the task's auto merge on. */
+export const MERGE_WHEN_GREEN: RowCommand = 'mergeWhenGreen';
+
+/** What the auto-merge button says while the task's auto merge is on. */
+export const AUTO_MERGE_ON: Pick<RowCommandSpec, 'label' | 'hint'> = {
+	label: 'Auto merge on',
+	hint: 'Auto merge is on: the pull request is merged once its checks and reviews pass'
+};
+
+/** The reason a merge when green is refused on a task whose auto merge is on already. */
+export const AUTO_MERGE_SET = 'auto-merge-set';
+
+/**
+ * Whether one of the merge when green commands sent under keys turned
+ * the task's auto merge on, as the transcript says: done, or refused as
+ * on already. It shows the label before the task sync reads it into the
+ * task; a refusal recorded later takes it back.
+ */
+export function autoMergeSent(vikunjaId: number | null, keys: string[], entries: Entry[]): boolean {
+	if (vikunjaId === null) {
+		return false;
+	}
+	return keys.some((k) => {
+		const o = outcomeOf(commandKey(vikunjaId, k), entries);
+		return o.state === 'recorded' || (o.state === 'refused' && o.reason === AUTO_MERGE_SET);
+	});
+}
+
 /** The run families a close cancels: the task's agent runs (Go's run.AgentFamilies). */
 const AGENT_FAMILIES = ['task-implement', 'task-discuss'];
 
@@ -204,13 +234,15 @@ export function hasLiveRun(runs: Pick<RunSummary, 'family' | 'state'>[]): boolea
  * deleted one, always asked first. The worker decides from the fresh task
  * and may still refuse; the thread then says why. A close asks first only
  * when it would cancel a live run of the task; otherwise it sends at once.
+ * The merge when green shows whether the task's auto merge is on (autoMerge).
  */
 export function rowCommands(
 	status: TaskStatus,
 	pullRequests: Pick<PullRequest, 'number'>[],
 	runs: Pick<RunSummary, 'family' | 'state'>[],
 	archived = false,
-	deleted = false
+	deleted = false,
+	autoMerge = false
 ): RowCommandSpec[] {
 	const open = OPEN.includes(status);
 	const live = hasLiveRun(runs);
@@ -229,7 +261,12 @@ export function rowCommands(
 			case 'deleteTask':
 				return !archived && !deleted;
 		}
-	}).map((c) => (CLOSES.includes(c.command) && !live ? { ...c, confirm: undefined } : c));
+	}).map((c) => {
+		if (c.command === MERGE_WHEN_GREEN) {
+			return autoMerge ? { ...c, ...AUTO_MERGE_ON, on: true } : { ...c, on: false };
+		}
+		return CLOSES.includes(c.command) && !live ? { ...c, confirm: undefined } : c;
+	});
 }
 
 /** The outbox slot of a start: its command's name. */
