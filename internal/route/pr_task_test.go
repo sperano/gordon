@@ -100,6 +100,7 @@ func TestReviewRunsWaitForTheLinkedTask(t *testing.T) {
 	}
 	fd := family(t, r.Decide(prEvent(t, o), route.State{PullRequest: openPR()}, replay.Ledger{}))
 	expectFamily(t, fd, run.PRReview, route.Retry, route.ReasonStateUnavailable)
-	skipped := family(t, r.Decide(prEvent(t, o), route.State{PullRequest: openPR("kelos:no-review")}, replay.Ledger{}))
-	expectFamily(t, skipped, run.PRReview, route.Ignore, route.ReasonNoReviewLabel)
+	onboard := prOpts{action: "synchronize", author: "sperano", head: "onboard/vigie"}
+	skipped := family(t, r.Decide(prEvent(t, onboard), route.State{PullRequest: openPR()}, replay.Ledger{}))
+	expectFamily(t, skipped, run.PRReview, route.Act, route.ReasonSkipBranch)
 }

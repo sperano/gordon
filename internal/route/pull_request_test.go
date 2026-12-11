@@ -2,6 +2,7 @@ package route_test
 
 import (
 	"slices"
+	"strings"
 	"testing"
 
 	"github.com/sperano/gordon/internal/event"
@@ -53,7 +54,7 @@ var reviewDispatch = []string{"submit-task:kelos/kelos-agents/vik-5-vigie-challe
 func TestReviewGates(t *testing.T) {
 	r := router()
 	open := withLinked(route.State{PullRequest: openPR()})
-	noReview := withLinked(route.State{PullRequest: openPR("kelos:no-review")})
+	labelled := withLinked(route.State{PullRequest: openPR("kelos:no-review")})
 	closed := withLinked(route.State{PullRequest: &event.PullRequest{Repository: repo, Number: 4, State: "closed", Author: "sperano", HeadSHA: "abc12345"}})
 	drafted := withLinked(route.State{PullRequest: &event.PullRequest{Repository: repo, Number: 4, State: "open", Author: "sperano", Draft: true, HeadSHA: "abc12345"}})
 	byStranger, byRenovate := openPR(), openPR()
@@ -76,16 +77,22 @@ func TestReviewGates(t *testing.T) {
 			route.Dispatch, "", reviewDispatch},
 		{"fresh skip author", prOpts{action: "opened", author: "sperano", head: "feature"}, withLinked(route.State{PullRequest: byRenovate}),
 			route.Act, route.ReasonSkipAuthor, skipped},
-		{"no-review other branch", prOpts{action: "opened", author: "sperano", head: "feature", labels: []string{"kelos:no-review"}},
-			noReview, route.Ignore, route.ReasonNoReviewLabel, nil},
-		{"no-review fork image-build", prOpts{action: "opened", author: "sperano", head: "image-build/x", headRepo: "fork/vigie",
-			labels: []string{"kelos:no-review"}}, noReview, route.Ignore, route.ReasonNoReviewLabel, nil},
-		{"no-review image-build", prOpts{action: "ready_for_review", author: "sperano", head: "image-build/x", labels: []string{"kelos:no-review"}},
-			noReview, route.Act, route.ReasonNoReviewLabel, []string{"post-skipped-checks:github/sperano/vigie/pull/4:review/pr-challenger@abc12345"}},
-		{"no-review added since", prOpts{action: "opened", author: "sperano", head: "image-build/x"},
-			noReview, route.Act, route.ReasonNoReviewLabel, []string{"post-skipped-checks:github/sperano/vigie/pull/4:review/pr-challenger@abc12345"}},
-		{"no-review removed since", prOpts{action: "opened", author: "sperano", head: "image-build/x", labels: []string{"kelos:no-review"}},
+		{"image-build", prOpts{action: "ready_for_review", author: "sperano", head: "image-build/x"},
+			open, route.Act, route.ReasonSkipBranch, skipped},
+		{"onboard", prOpts{action: "opened", author: "sperano", head: "onboard/x"},
+			open, route.Act, route.ReasonSkipBranch, skipped},
+		{"onboard, labelled", prOpts{action: "synchronize", author: "sperano", head: "onboard/x", labels: []string{"kelos:no-review"}},
+			labelled, route.Act, route.ReasonSkipBranch, skipped},
+		{"fork image-build", prOpts{action: "opened", author: "sperano", head: "image-build/x", headRepo: "fork/vigie"},
 			open, route.Dispatch, "", reviewDispatch},
+		{"prefix inside the branch", prOpts{action: "opened", author: "sperano", head: "feature/image-build/x"},
+			open, route.Dispatch, "", reviewDispatch},
+		{"labelled other branch", prOpts{action: "opened", author: "sperano", head: "feature", labels: []string{"kelos:no-review"}},
+			labelled, route.Dispatch, "", reviewDispatch},
+		{"stranger on image-build", prOpts{action: "opened", author: "mallory", head: "image-build/x"},
+			withLinked(route.State{PullRequest: byStranger}), route.Reject, route.ReasonAuthorNotAllowed, nil},
+		{"image-build draft", prOpts{action: "opened", author: "sperano", head: "image-build/x", draft: true},
+			open, route.Ignore, route.ReasonDraft, nil},
 		{"closed since", prOpts{action: "synchronize", author: "sperano", head: "feature"}, closed, route.Stale, route.ReasonPullRequestClosed, nil},
 		{"drafted since", prOpts{action: "synchronize", author: "sperano", head: "feature"}, drafted, route.Stale, route.ReasonDraft, nil},
 		{"synchronize pushed over", prOpts{action: "synchronize", author: "sperano", head: "feature", sha: oldHead}, open,
@@ -107,6 +114,20 @@ func TestReviewGates(t *testing.T) {
 				t.Errorf("actions %v, want %v", got, c.actions)
 			}
 		})
+	}
+}
+
+// TestBranchSkipNamesItsPrefix: the skipped checks of an image-build or
+// onboarding PR name the branch prefix their summary shows.
+func TestBranchSkipNamesItsPrefix(t *testing.T) {
+	r := router()
+	for _, head := range []string{"image-build/vigie-1", "onboard/vigie"} {
+		o := prOpts{action: "opened", author: "sperano", head: head}
+		fd := family(t, r.Decide(prEvent(t, o), withLinked(route.State{PullRequest: openPR()}), replay.Ledger{}))
+		want := route.SkipByBranch + head[:strings.Index(head, "/")+1]
+		if len(fd.Actions) != 1 || fd.Actions[0].Detail != want {
+			t.Errorf("%s: actions %+v, want one detailed %q", head, fd.Actions, want)
+		}
 	}
 }
 
