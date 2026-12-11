@@ -467,14 +467,14 @@ type ProjectEntry struct {
 	Name     string `json:"name"`
 	Favorite bool   `json:"favorite"`
 	Archived bool   `json:"archived"`
-	// The project's named theme color, or an empty string when none is assigned.
+	// The project's #rrggbb or named theme color, or an empty string when none is assigned.
 	Color string `json:"color"`
 }
 
 // A project's settings (the project_settings row).
 type ProjectSettings struct {
 	Project string `json:"project"`
-	// The named theme color, or an empty string when none is assigned.
+	// A #rrggbb or named theme color, or an empty string when none is assigned.
 	Color        string   `json:"color"`
 	DefaultAgent string   `json:"defaultAgent"`
 	DefaultMode  TaskMode `json:"defaultMode"`
@@ -494,7 +494,7 @@ type ProjectSettings struct {
 // A project's settings as an edit replaces them. Color is optional for clients
 // that predate project colors; when omitted, the stored color is preserved.
 type ProjectSettingsInput struct {
-	// A named theme color, or an empty string for none.
+	// A lowercase #rrggbb, a named theme color, or an empty string for none.
 	Color *string `json:"color,omitempty"`
 	// A configured agent.
 	DefaultAgent string `json:"defaultAgent"`
@@ -527,6 +527,8 @@ type ProjectSettingsPage struct {
 	// The configured reviewers, by name.
 	Reviewers           []string `json:"reviewers"`
 	MaxConcurrencySlots int      `json:"maxConcurrencySlots"`
+	// The #rrggbb colors offered before the free color picker, in order.
+	ColorPresets []string `json:"colorPresets"`
 	// The project's ask lane; null when the configuration gives it none.
 	AskLane *AskLane `json:"askLane,omitempty"`
 }
