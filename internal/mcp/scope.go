@@ -59,6 +59,9 @@ type Reads struct {
 	// the checks to the worker, and a call without request_id is always
 	// new).
 	Subtasks AgentSubtaskReader
+	// RateLimits reads the GitHub rate limit readings (nil:
+	// github_rate_limits answers unavailable).
+	RateLimits RateLimitReader
 }
 
 // scoped is a task a call may read: its Gordon id and row.
