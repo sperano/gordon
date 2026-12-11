@@ -362,12 +362,20 @@ export const RUN_STARTED = 'started';
 /** The entry kinds the thread leaves out: one line of bookkeeping each, shown on the task's history page. */
 export const HISTORY_ONLY_KINDS: ReadonlySet<string> = new Set(['run_event', 'command']);
 
+/** The detail of Gordon's start notice (internal/notice.Start): the run's name alone, which its inline output already shows. */
+export const START_NOTICE = 'start';
+
+/** Whether the thread leaves an entry out: HISTORY_ONLY_KINDS, and Gordon's start notices. */
+export function historyOnly(entry: Pick<Entry, 'kind' | 'detail'>): boolean {
+	return HISTORY_ONLY_KINDS.has(entry.kind) || (entry.kind === 'notice' && entry.detail === START_NOTICE);
+}
+
 /**
  * The thread in order: each entry, and each run stream right after the
  * entry of its run's start (a run_event entry whose ref is the run's name
  * and whose detail is "started"; the n-th stream of a name after its
  * n-th start). A stream whose start is not in the transcript follows
- * every entry, oldest first. Entries of HISTORY_ONLY_KINDS are left out:
+ * every entry, oldest first. Entries historyOnly matches are left out:
  * a run's start still places its stream.
  */
 export function placeRuns(entries: Entry[], streams: Pick<RunStreamData, 'taskUid' | 'runName'>[]): ThreadItem[] {
@@ -377,7 +385,7 @@ export function placeRuns(entries: Entry[], streams: Pick<RunStreamData, 'taskUi
 	}
 	const items: ThreadItem[] = [];
 	for (const entry of entries) {
-		if (!HISTORY_ONLY_KINDS.has(entry.kind)) {
+		if (!historyOnly(entry)) {
 			items.push({ kind: 'entry', entry });
 		}
 		if (entry.kind !== 'run_event' || entry.detail !== RUN_STARTED) {

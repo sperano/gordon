@@ -189,6 +189,16 @@ describe('placeRuns', () => {
 		expect(placeRuns(entries, []).map((i) => (i.kind === 'entry' ? i.entry.id : i.uid))).toEqual(['4', '5', '6', '7']);
 	});
 
+	it("leaves out Gordon's start notice and keeps its other notices", () => {
+		const entries = [
+			entry(1, { source: 'gordon', kind: 'notice', detail: 'start', body: '`grdn-1-gordon-impl-opus`' }),
+			entry(2, { source: 'gordon', kind: 'notice', detail: 'failed' }),
+			entry(3, { source: 'gordon', kind: 'notice', detail: 'pr-open' }),
+			entry(4, { kind: 'agent_reply', detail: 'start' })
+		];
+		expect(placeRuns(entries, []).map((i) => (i.kind === 'entry' ? i.entry.id : i.uid))).toEqual(['2', '3', '4']);
+	});
+
 	it('puts the runs whose start is not in the transcript after every entry, in order', () => {
 		const items = placeRuns([entry(1), started(2, 'other')], [
 			{ taskUid: 'a', runName: 'impl' },
