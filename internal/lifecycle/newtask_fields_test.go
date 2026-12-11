@@ -131,6 +131,9 @@ func TestCreateTaskSetsItsTypedFields(t *testing.T) {
 	}
 	want := store.TaskRow{VikunjaID: task.ID, Project: "hollingsworth", Title: "Fix the parser", Status: store.StatusBacklog,
 		Mode: store.ModeDiscuss, Agent: "claude-opus", Effort: "high", Local: true}
+	// The row's description is the spec's HTML, without the mark line.
+	description := "<p>Do it.</p>"
+	want.Description = &description
 	if !reflect.DeepEqual(rows.stamped, []store.TaskRow{want}) {
 		t.Fatalf("stamped %+v, want %+v", rows.stamped, want)
 	}
@@ -143,6 +146,20 @@ func TestCreateTaskSetsItsTypedFields(t *testing.T) {
 	}
 	if err := ex.Execute(ctx, a); err != nil || len(f.writes) != writes || len(rows.stamped) != 1 {
 		t.Fatalf("second Execute: %v, writes %v, stamps %d; want nothing new", err, f.writes[writes:], len(rows.stamped))
+	}
+}
+
+// TestCreateTaskWithoutADescriptionLeavesItUnset: a task created without
+// a description stamps none, so the task sync can still fill the row.
+func TestCreateTaskWithoutADescriptionLeavesItUnset(t *testing.T) {
+	_, ex, rows, _ := typedWorld(t)
+	spec := typedSpec()
+	spec.Description = ""
+	if err := ex.Execute(ctx, specAction(t, spec)); err != nil {
+		t.Fatal(err)
+	}
+	if len(rows.stamped) != 1 || rows.stamped[0].Description != nil {
+		t.Fatalf("stamped %+v, want one row without a description", rows.stamped)
 	}
 }
 
