@@ -91,6 +91,10 @@ type StateReader struct {
 	// Linked reads a pull request's linked task row and its project's
 	// default agent, for the runs on a pull request (Reads.LinkedTask).
 	Linked LinkedTasks
+	// Resources reads the fresh task's row's cores and memory choices
+	// whenever the task is read (nil: none are read, and its runs take
+	// their labels alone).
+	Resources TaskResourceReader
 	// Relations reads whether a set-relation's new parent or blocker
 	// would close a cycle.
 	Relations RelationPaths
@@ -160,6 +164,9 @@ func (s StateReader) Read(ctx context.Context, ev event.Event, led route.Ledger)
 		} else {
 			st.Task = &t
 		}
+	}
+	if s.Resources != nil && st.Task != nil {
+		errs = append(errs, s.readTaskResources(ctx, &st))
 	}
 	if (need.TaskPullRequest || need.ProjectDefaults || need.RelationCycle) && st.Task != nil {
 		errs = append(errs, s.readCommand(ctx, need, ev, &st))

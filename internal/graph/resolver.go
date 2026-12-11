@@ -31,6 +31,10 @@ type Resolver struct {
 	// Fonderie relays fonderie's build queues (builds, cancelBuild); nil
 	// while the deployment configures none (status OFF).
 	Fonderie Fonderie
+	// Choices are the cores and memory choices newTaskOptions lists:
+	// none while the deployment gives the web app no dispatch
+	// configuration.
+	Choices Choices
 	// Usage reads an account's usage from its provider; nil answers
 	// every account's usage null.
 	Usage UsageReader

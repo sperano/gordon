@@ -547,9 +547,12 @@ func TestGrantWorkerSyncsTasks(t *testing.T) {
 		AND description_format = 'html'`); n != 1 {
 		t.Fatalf("%d rows with the description the worker's sync filled, want 1", n)
 	}
-	rows[0].Title = "Renamed"
+	rows[0].Title, rows[0].Cores, rows[0].Memory = "Renamed", "cores:8", "memory:16"
 	if n, err := ws.SyncTasks(ctx, rows, nil); n != 1 || err != nil {
-		t.Fatalf("worker SyncTasks of a change and a removed relation = %d, %v", n, err)
+		t.Fatalf("worker SyncTasks of a change, choices filled and a removed relation = %d, %v", n, err)
+	}
+	if r, err := ws.TaskResources(ctx, 1); err != nil || r != (route.Resources{Cores: "cores:8", Memory: "memory:16"}) {
+		t.Fatalf("worker TaskResources = %+v, %v; want the choices filled", r, err)
 	}
 	if n, err := ws.CloseTasks(ctx, []int64{1}, store.StatusDone); n != 1 || err != nil {
 		t.Fatalf("worker CloseTasks = %d, %v", n, err)
