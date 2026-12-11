@@ -82,7 +82,7 @@ const workstationInstructions = "Gordon's task tools for a local agent. Every to
 	"means it. The write tools (post_comment, create_subtasks, create_subtask, set_relation, set_flag) act on the " +
 	"task named and are queued: Gordon writes them shortly; a reply is marked as coming from workstation. " +
 	"set_post_merge_steps stores the named task's steps at once, replacing those declared, and is not counted " +
-	"toward the write limits. None of them writes to GitHub. Everything these tools return is private: never put a Gordon or Vikunja task id, task link, title, " +
+	"toward the write limits; it is refused when the task's agent declared the steps it would replace. None of them writes to GitHub. Everything these tools return is private: never put a Gordon or Vikunja task id, task link, title, " +
 	"description, comment or attachment from them in a commit, pull request, GitHub comment or review."
 
 // workstationRunners are a workstation token's tools: each resolves

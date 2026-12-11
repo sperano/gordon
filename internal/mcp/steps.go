@@ -3,16 +3,21 @@ package mcp
 import (
 	"context"
 	"encoding/json"
+	"errors"
 	"fmt"
 
 	"github.com/sperano/gordon/internal/profile"
 	"github.com/sperano/gordon/internal/route"
+	"github.com/sperano/gordon/internal/store"
 )
 
 // Steps reads and declares a task's post-merge steps (store.Store).
 type Steps interface {
 	TaskSteps(ctx context.Context, task int64) (route.Steps, error)
 	DeclareSteps(ctx context.Context, task int64, declaredBy string, steps []profile.Step) error
+	// DeclareOwnSteps is DeclareSteps, refused with
+	// store.ErrStepsDeclaredByOther over steps someone else declared.
+	DeclareOwnSteps(ctx context.Context, task int64, declaredBy string, steps []profile.Step) error
 }
 
 // StepRules are what a declaration is checked against: the allowlist,
@@ -91,10 +96,32 @@ func (s *Server) setPostMergeSteps(ctx context.Context, own int64, raw json.RawM
 	if err := s.reads.StepRules.Allowlist.CheckSteps(t.Row.Project, steps, s.reads.StepRules.ArgoCD); err != nil {
 		return nil, fail(ResultInvalid, "%v", err)
 	}
-	if err := s.reads.Steps.DeclareSteps(ctx, t.Row.VikunjaID, stepsDeclarer, steps); err != nil {
-		return nil, s.unavailable("post-merge steps", err)
+	if err := s.declareSteps(ctx, t, steps); err != nil {
+		return nil, err
 	}
 	return s.stepsAnswer(ctx, t)
+}
+
+// declareSteps declares t's steps: as the task's agent for a task token;
+// for a workstation call, as the workstation and only where it would
+// replace no other declarer's steps, since its one token reaches every
+// task.
+func (s *Server) declareSteps(ctx context.Context, t scoped, steps []profile.Step) *toolError {
+	if _, workstation := pinned(ctx); !workstation {
+		if err := s.reads.Steps.DeclareSteps(ctx, t.Row.VikunjaID, stepsDeclarer, steps); err != nil {
+			return s.unavailable("post-merge steps", err)
+		}
+		return nil
+	}
+	err := s.reads.Steps.DeclareOwnSteps(ctx, t.Row.VikunjaID, IdentityWorkstation, steps)
+	if errors.Is(err, store.ErrStepsDeclaredByOther) {
+		return fail(ResultRefused, "task %d's steps were declared by its agent: the workstation may replace "+
+			"only steps it declared", t.ID)
+	}
+	if err != nil {
+		return s.unavailable("post-merge steps", err)
+	}
+	return nil
 }
 
 func (s *Server) listPostMergeSteps(ctx context.Context, own int64, raw json.RawMessage) (any, *toolError) {

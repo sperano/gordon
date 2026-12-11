@@ -2516,7 +2516,10 @@ flood the board one task at a time; past either limit a write is
 `refused`. `set_post_merge_steps` is not a queued command and counts
 toward neither limit, as for a task token: it replaces the named task's
 declared steps rather than adding to them, and a step runs only after
-the owner's go. A write to a task without a
+the owner's go. It records the steps as declared by `workstation` and is
+`refused` while the task's next merge has steps another declarer (its
+agent) declared (`store.DeclareOwnSteps`): it may declare steps where
+none are or replace its own, never wipe the agent's. A write to a task without a
 Vikunja task is refused. A comment's command carries `agent`
 `workstation`, so its reply is recorded as `workstation`'s whatever the
 task's assignee: one token cannot tell Claude from Codex. `get_task`

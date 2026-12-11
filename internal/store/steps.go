@@ -30,6 +30,23 @@ const stepsLock = `SELECT pg_advisory_xact_lock(hashtext('gordon/steps'), hashin
 // lock: the order a merge-close decision takes them in (CompleteWith's
 // status change, its transcript, then bindSteps).
 func (s *Store) DeclareSteps(ctx context.Context, task int64, declaredBy string, steps []profile.Step) error {
+	return s.declareSteps(ctx, task, declaredBy, steps, false)
+}
+
+// ErrStepsDeclaredByOther refuses DeclareOwnSteps on a task whose next
+// merge has steps another declarer declared.
+var ErrStepsDeclaredByOther = errors.New("steps declared by another declarer")
+
+// DeclareOwnSteps is DeclareSteps, refused with ErrStepsDeclaredByOther
+// when steps are declared for the task's next merge by anyone but
+// declaredBy: the workstation identity reaches every task, so it may
+// declare steps where none are, or replace its own, never wipe the
+// task agent's.
+func (s *Store) DeclareOwnSteps(ctx context.Context, task int64, declaredBy string, steps []profile.Step) error {
+	return s.declareSteps(ctx, task, declaredBy, steps, true)
+}
+
+func (s *Store) declareSteps(ctx context.Context, task int64, declaredBy string, steps []profile.Step, own bool) error {
 	return pgx.BeginFunc(ctx, s.pool, func(tx pgx.Tx) error {
 		if _, err := tx.Exec(ctx, `SELECT 1 FROM tasks WHERE vikunja_id = $1 FOR NO KEY UPDATE`, task); err != nil {
 			return err
@@ -40,31 +57,60 @@ func (s *Store) DeclareSteps(ctx context.Context, task int64, declaredBy string,
 		if _, err := tx.Exec(ctx, stepsLock, task); err != nil {
 			return err
 		}
+		if own {
+			if err := refuseOthersSteps(ctx, tx, task, declaredBy); err != nil {
+				return err
+			}
+		}
 		if _, err := tx.Exec(ctx, `DELETE FROM post_merge_steps WHERE vikunja_id = $1 AND merge_sha IS NULL`,
 			task); err != nil {
 			return err
 		}
-		lines := make([]string, len(steps))
-		for i, st := range steps {
-			args := st.Args
-			if args == nil {
-				args = []string{}
-			}
-			if _, err := tx.Exec(ctx, `INSERT INTO post_merge_steps
-				(vikunja_id, position, recipe, args, after_argocd_app, declared_by)
-				VALUES ($1, $2, $3, $4, $5, $6)`, task, i+1, st.Recipe, args, st.AfterApp, declaredBy); err != nil {
-				return err
-			}
-			lines[i] = StepLine(st)
+		lines, err := insertSteps(ctx, tx, task, declaredBy, steps)
+		if err != nil {
+			return err
 		}
 		if err := markManualSteps(ctx, tx, task); err != nil {
 			return err
 		}
-		_, err := tx.Exec(ctx, `INSERT INTO transcript_entries (vikunja_id, source, kind, author, detail, body)
+		_, err = tx.Exec(ctx, `INSERT INTO transcript_entries (vikunja_id, source, kind, author, detail, body)
 			VALUES ($1, $2, $3, $4, $5, $6)`, task, string(SourceGordon), string(KindStep), declaredBy,
 			StepDeclared, strings.Join(lines, "\n"))
 		return err
 	})
+}
+
+// refuseOthersSteps answers ErrStepsDeclaredByOther when the task's next
+// merge has a step declared by anyone but declaredBy.
+func refuseOthersSteps(ctx context.Context, tx pgx.Tx, task int64, declaredBy string) error {
+	var others bool
+	if err := tx.QueryRow(ctx, `SELECT EXISTS (SELECT 1 FROM post_merge_steps
+		WHERE vikunja_id = $1 AND merge_sha IS NULL AND declared_by <> $2)`, task, declaredBy).Scan(&others); err != nil {
+		return err
+	}
+	if others {
+		return ErrStepsDeclaredByOther
+	}
+	return nil
+}
+
+// insertSteps stores steps, in order, as the task's next merge's, and
+// returns their transcript lines.
+func insertSteps(ctx context.Context, tx pgx.Tx, task int64, declaredBy string, steps []profile.Step) ([]string, error) {
+	lines := make([]string, len(steps))
+	for i, st := range steps {
+		args := st.Args
+		if args == nil {
+			args = []string{}
+		}
+		if _, err := tx.Exec(ctx, `INSERT INTO post_merge_steps
+			(vikunja_id, position, recipe, args, after_argocd_app, declared_by)
+			VALUES ($1, $2, $3, $4, $5, $6)`, task, i+1, st.Recipe, args, st.AfterApp, declaredBy); err != nil {
+			return nil, err
+		}
+		lines[i] = StepLine(st)
+	}
+	return lines, nil
 }
 
 // StepLine is a step as the transcript lists it: its command line, and

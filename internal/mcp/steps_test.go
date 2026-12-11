@@ -11,12 +11,14 @@ import (
 
 	"github.com/sperano/gordon/internal/profile"
 	"github.com/sperano/gordon/internal/route"
+	"github.com/sperano/gordon/internal/store"
 )
 
-// fakeSteps holds each task's steps; a declaration replaces the
-// declared ones.
+// fakeSteps holds each task's steps and who declared them; a
+// declaration replaces the declared ones.
 type fakeSteps struct {
 	steps    map[int64]route.Steps
+	by       map[int64]string
 	declared []any
 	err      error
 }
@@ -33,7 +35,20 @@ func (f *fakeSteps) DeclareSteps(_ context.Context, task int64, by string, steps
 	s := f.steps[task]
 	s.Declared = steps
 	f.steps[task] = s
+	if f.by == nil {
+		f.by = map[int64]string{}
+	}
+	f.by[task] = by
 	return nil
+}
+
+// DeclareOwnSteps refuses, as the store does, over declared steps of
+// another declarer.
+func (f *fakeSteps) DeclareOwnSteps(ctx context.Context, task int64, by string, steps []profile.Step) error {
+	if f.err == nil && len(f.steps[task].Declared) > 0 && f.by[task] != by {
+		return store.ErrStepsDeclaredByOther
+	}
+	return f.DeclareSteps(ctx, task, by, steps)
 }
 
 // stepsRules allowlist onboard-apply (one argument) for gordon, the own

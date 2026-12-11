@@ -1,6 +1,7 @@
 package store_test
 
 import (
+	"errors"
 	"reflect"
 	"testing"
 	"time"
@@ -88,6 +89,45 @@ func TestDeclareAndBindSteps(t *testing.T) {
 	}
 	if got := entries(t, dbURL); !reflect.DeepEqual(got, declared) {
 		t.Fatalf("entries\n%+v\nwant\n%+v", got, declared)
+	}
+}
+
+// TestDeclareOwnStepsKeepsOthers: DeclareOwnSteps declares where no
+// steps are and replaces its declarer's own, never another's.
+func TestDeclareOwnStepsKeepsOthers(t *testing.T) {
+	s, dbURL := storetest.Open(t)
+	if err := s.DeclareOwnSteps(ctx, stepsTask, "workstation", []profile.Step{planStep}); err != nil {
+		t.Fatal(err)
+	}
+	if err := s.DeclareOwnSteps(ctx, stepsTask, "workstation", []profile.Step{applyStep}); err != nil {
+		t.Fatalf("replace own: %v", err)
+	}
+	if err := s.DeclareSteps(ctx, stepsTask, "agent", []profile.Step{planStep}); err != nil {
+		t.Fatal(err)
+	}
+	err := s.DeclareOwnSteps(ctx, stepsTask, "workstation", nil)
+	if !errors.Is(err, store.ErrStepsDeclaredByOther) {
+		t.Fatalf("over the agent's steps: %v, want ErrStepsDeclaredByOther", err)
+	}
+	if got, err := s.TaskSteps(ctx, stepsTask); err != nil || !reflect.DeepEqual(got.Declared, []profile.Step{planStep}) {
+		t.Fatalf("declared = %+v, %v; want the agent's kept", got.Declared, err)
+	}
+	completeWith(t, s, "merge", bindDecision(), store.Transcript{})
+	if err := s.DeclareOwnSteps(ctx, stepsTask, "workstation", []profile.Step{applyStep}); err != nil {
+		t.Fatalf("after the agent's steps were bound: %v", err)
+	}
+	want := []entry{
+		{Task: stepsTask, Source: "gordon", Kind: "step", Author: "workstation", Detail: "declared",
+			Body: "just onboard-apply plan"},
+		{Task: stepsTask, Source: "gordon", Kind: "step", Author: "workstation", Detail: "declared",
+			Body: "just onboard-apply apply x=1 (after ArgoCD synced gordon)"},
+		{Task: stepsTask, Source: "gordon", Kind: "step", Author: "agent", Detail: "declared",
+			Body: "just onboard-apply plan"},
+		{Task: stepsTask, Source: "gordon", Kind: "step", Author: "workstation", Detail: "declared",
+			Body: "just onboard-apply apply x=1 (after ArgoCD synced gordon)"},
+	}
+	if got := entries(t, dbURL); !reflect.DeepEqual(got, want) {
+		t.Fatalf("entries\n%+v\nwant\n%+v", got, want)
 	}
 }
 

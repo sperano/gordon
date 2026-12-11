@@ -9,6 +9,8 @@ import (
 	"testing"
 
 	"github.com/sperano/gordon/internal/event"
+	"github.com/sperano/gordon/internal/profile"
+	"github.com/sperano/gordon/internal/route"
 	"github.com/sperano/gordon/internal/store"
 )
 
@@ -270,8 +272,33 @@ func TestWorkstationDeclaresTheNamedTasksSteps(t *testing.T) {
 	if err := json.Unmarshal(r.StructuredContent, &got); err != nil || r.IsError {
 		t.Fatalf("answer %+v, %v", r, err)
 	}
-	if got.TaskID != 8 || !reflect.DeepEqual(steps.declared, []any{int64(2074), stepsDeclarer}) {
-		t.Errorf("answer %+v, declared %v; want task 8's (Vikunja 2074)", got, steps.declared)
+	if got.TaskID != 8 || !reflect.DeepEqual(steps.declared, []any{int64(2074), IdentityWorkstation}) {
+		t.Errorf("answer %+v, declared %v; want task 8's (Vikunja 2074) by the workstation", got, steps.declared)
+	}
+	again := f.call(ToolSetPostMergeSteps, `{"task_id":8,"steps":[]}`)
+	if again.IsError || len(steps.steps[2074].Declared) != 0 {
+		t.Errorf("replace own: %+v, declared %v; want its own steps cleared", again, steps.steps[2074].Declared)
+	}
+}
+
+// TestWorkstationKeepsTheAgentsSteps: the workstation token reaches
+// every task, so it cannot replace steps the task's agent declared.
+func TestWorkstationKeepsTheAgentsSteps(t *testing.T) {
+	f, steps := withSteps(t, stepsRules)
+	agents := []profile.Step{{Recipe: "onboard-apply", Args: []string{"plan"}}}
+	steps.steps[2074] = route.Steps{Declared: agents}
+	steps.by = map[int64]string{2074: stepsDeclarer}
+	asWorkstation(t, f)
+	got := f.callError(ToolSetPostMergeSteps, `{"task_id":8,"steps":[]}`)
+	want := "task 8's steps were declared by its agent: the workstation may replace only steps it declared"
+	if got != want {
+		t.Errorf("error %q, want %q", got, want)
+	}
+	if kept := steps.steps[2074].Declared; !reflect.DeepEqual(kept, agents) || len(steps.declared) != 0 {
+		t.Errorf("declared %+v (%v), want the agent's kept", kept, steps.declared)
+	}
+	if !reflect.DeepEqual(f.observed, []string{"set_post_merge_steps/refused"}) {
+		t.Errorf("observed %v", f.observed)
 	}
 }
 
