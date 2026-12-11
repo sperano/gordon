@@ -7,7 +7,8 @@ import type { NewTaskAgent } from './newtask';
 
 /** The settings' own fields, in both the read and the edit's answer. To
  * add a setting: its name here, in Settings, in SettingsDraft with
- * draftOf and inputOf, and its control in SettingsForm. */
+ * draftOf and inputOf, and its control in SettingsForm (a change
+ * event of the form saves). */
 const SETTINGS_FIELDS = 'project color defaultAgent defaultMode defaultEffort reviewers concurrencySlots fixSuggestions updatedAt updatedBy';
 
 export const PROJECT_COLORS = ['violet', 'teal', 'orange', 'pink', 'blue', 'green'] as const;
@@ -149,9 +150,14 @@ export function settle(draft: SettingsDraft, page: SettingsPage): SettingsDraft 
 	return agentEfforts(page, draft.defaultAgent).includes(draft.defaultEffort) ? draft : { ...draft, defaultEffort: '' };
 }
 
+/** Whether two drafts send the same settings. */
+export function sameDraft(a: SettingsDraft, b: SettingsDraft): boolean {
+	return JSON.stringify(inputOf(a)) === JSON.stringify(inputOf(b));
+}
+
 /** Whether draft differs from the settings it was read from. */
 export function changed(draft: SettingsDraft, settings: Settings): boolean {
-	return JSON.stringify(inputOf(draft)) !== JSON.stringify(inputOf(draftOf(settings)));
+	return !sameDraft(draft, draftOf(settings));
 }
 
 /** What the form can tell is wrong before sending, by field. Gordon

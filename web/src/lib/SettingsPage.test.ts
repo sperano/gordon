@@ -76,15 +76,39 @@ describe('SettingsPage', () => {
 		expect(screen.getByRole('form', { name: 'gordon settings' }).textContent).toContain('Never edited: these are the defaults the worker seeded');
 	});
 
-	it('keeps Save and Reset off until something changes, and Reset puts it back', async () => {
-		await mount();
-		expect(button('Save').disabled).toBe(true);
-		expect(button('Reset').disabled).toBe(true);
+	it('saves a change as it is made, with no Save or Reset to press', async () => {
+		const { saves } = await mount();
+		expect(screen.queryByRole('button', { name: 'Save' })).toBeNull();
+		expect(screen.queryByRole('button', { name: 'Reset' })).toBeNull();
+		expect(screen.getByRole('status').textContent).toBe('');
 		await choose('Mode', 'PLAN');
-		expect(button('Save').disabled).toBe(false);
-		await fireEvent.click(button('Reset'));
-		expect(field<HTMLSelectElement>('Mode').value).toBe('DO');
-		expect(button('Save').disabled).toBe(true);
+		await settle();
+		expect(saves.map((s) => s.draft.defaultMode)).toEqual(['PLAN']);
+		expect(screen.getByRole('status').textContent).toBe('Saved gordon settings.');
+	});
+
+	it('saves the slots once the field is left, not while they are typed', async () => {
+		const { saves } = await mount();
+		const slots = field('Parallel slots');
+		await fireEvent.input(slots, { target: { value: '' } });
+		await fireEvent.input(slots, { target: { value: '5' } });
+		await settle();
+		expect(saves).toEqual([]);
+		expect(screen.queryByRole('alert')).toBeNull();
+		await fireEvent.change(slots, { target: { value: '5' } });
+		await settle();
+		expect(saves.map((s) => s.draft.concurrencySlots)).toEqual([5]);
+	});
+
+	it('sends nothing for a change put back before it is committed', async () => {
+		const { saves } = await mount();
+		const slots = field('Parallel slots');
+		await fireEvent.input(slots, { target: { value: '7' } });
+		await fireEvent.input(slots, { target: { value: '2' } });
+		await fireEvent.change(slots, { target: { value: '2' } });
+		await settle();
+		expect(saves).toEqual([]);
+		expect(screen.getByRole('status').textContent).toBe('');
 	});
 
 	it('follows the agent: its efforts, and an effort it does not take is dropped', async () => {
@@ -97,46 +121,46 @@ describe('SettingsPage', () => {
 		expect(screen.getByRole<HTMLInputElement>('radio', { name: "The agent's own" }).checked).toBe(true);
 	});
 
-	it('saves every setting against the time they were read, then shows the new edit', async () => {
+	it('saves each change against the settings the last save returned', async () => {
 		const { saves } = await mount();
 		await choose('Agent', 'claude-opus');
-		await choose('Mode', 'ASK');
-		await fireEvent.click(screen.getByRole('radio', { name: 'max' }));
-		await fireEvent.input(field('Parallel slots'), { target: { value: '5' } });
-		await fireEvent.click(screen.getByRole('checkbox', { name: 'idiomatic-go' }));
-		await fireEvent.click(screen.getByRole('checkbox', { name: 'Fix review suggestions' }));
-		await fireEvent.click(button('Save'));
 		await settle();
-		expect(saves).toEqual([
-			{
-				project: 'gordon',
-				draft: {
-					color: '',
-					defaultAgent: 'claude-opus',
-					defaultMode: 'ASK',
-					defaultEffort: 'max',
-					reviewers: ['pr-challenger', 'idiomatic-go'],
-					concurrencySlots: 5,
-					fixSuggestions: false
-				},
-				readAt: READ_AT
-			}
-		]);
+		await choose('Mode', 'ASK');
+		await settle();
+		await fireEvent.click(screen.getByRole('radio', { name: 'max' }));
+		await settle();
+		await fireEvent.input(field('Parallel slots'), { target: { value: '5' } });
+		await fireEvent.change(field('Parallel slots'), { target: { value: '5' } });
+		await settle();
+		await fireEvent.click(screen.getByRole('checkbox', { name: 'idiomatic-go' }));
+		await settle();
+		await fireEvent.click(screen.getByRole('checkbox', { name: 'Fix review suggestions' }));
+		await settle();
+		expect(saves.map((s) => s.readAt)).toEqual([READ_AT, SAVED_AT, SAVED_AT, SAVED_AT, SAVED_AT, SAVED_AT]);
+		// claude-opus takes high too: the agent's change keeps the effort.
+		expect(saves[0].draft.defaultEffort).toBe('high');
+		expect(saves.at(-1)).toEqual({
+			project: 'gordon',
+			draft: {
+				color: '',
+				defaultAgent: 'claude-opus',
+				defaultMode: 'ASK',
+				defaultEffort: 'max',
+				reviewers: ['pr-challenger', 'idiomatic-go'],
+				concurrencySlots: 5,
+				fixSuggestions: false
+			},
+			readAt: SAVED_AT
+		});
 		expect(screen.getByRole('status').textContent).toBe('Saved gordon settings.');
 		expect(screen.getByRole('form', { name: 'gordon settings' }).querySelector('time')!.getAttribute('datetime')).toBe(SAVED_AT);
-		expect(button('Save').disabled).toBe(true);
-		// The next save is against the settings as just saved.
-		await choose('Mode', 'DO');
-		await fireEvent.click(button('Save'));
-		await settle();
-		expect(saves[1].readAt).toBe(SAVED_AT);
 	});
 
 	it('refuses bad slots beside the field without sending', async () => {
 		const { saves } = await mount();
 		const slots = field('Parallel slots');
 		await fireEvent.input(slots, { target: { value: '101' } });
-		await fireEvent.click(button('Save'));
+		await fireEvent.change(slots, { target: { value: '101' } });
 		await settle();
 		expect(saves).toEqual([]);
 		const alert = screen.getByRole('alert');
@@ -151,7 +175,6 @@ describe('SettingsPage', () => {
 			new ApiError('invalid project settings: default_effort "high": agent gpt-sol takes ["low"]')
 		);
 		await choose('Mode', 'PLAN');
-		await fireEvent.click(button('Save'));
 		await settle();
 		const alert = screen.getByRole('alert');
 		expect(alert.textContent).toBe('default_effort "high": agent gpt-sol takes ["low"]');
@@ -165,7 +188,6 @@ describe('SettingsPage', () => {
 			new ApiError('the settings were edited since you read them: reload, then edit again')
 		);
 		await choose('Mode', 'PLAN');
-		await fireEvent.click(button('Save'));
 		await settle();
 		expect(screen.getByRole('alert').textContent).toContain('Could not save the settings: the settings were edited since you read them');
 		set(page({ settings: settings({ defaultAgent: 'claude-opus', updatedBy: 'someone' }) }));
@@ -177,23 +199,26 @@ describe('SettingsPage', () => {
 		expect(screen.queryByRole('alert')).toBeNull();
 	});
 
-	it('shows another failure without a reload, keeping the edit', async () => {
-		const { api } = await mount();
+	it('shows another failure without a reload, keeping the edit, and saves it again on demand', async () => {
+		const { api, saves } = await mount();
 		vi.mocked(api.update).mockRejectedValueOnce(new ApiError('database unavailable'));
 		await choose('Mode', 'PLAN');
-		await fireEvent.click(button('Save'));
 		await settle();
-		expect(screen.getByRole('alert').textContent!.trim()).toBe('Could not save the settings: database unavailable');
+		expect(screen.getByRole('alert').querySelector('p')!.textContent).toBe('Could not save the settings: database unavailable');
 		expect(screen.queryByRole('button', { name: 'Reload the settings' })).toBeNull();
 		expect(field<HTMLSelectElement>('Mode').value).toBe('PLAN');
-		expect(button('Save').disabled).toBe(false);
+		expect(saves).toEqual([]);
+		await fireEvent.click(button('Retry the save'));
+		await settle();
+		expect(saves.map((s) => [s.draft.defaultMode, s.readAt])).toEqual([['PLAN', READ_AT]]);
+		expect(screen.queryByRole('alert')).toBeNull();
+		expect(screen.getByRole('status').textContent).toBe('Saved gordon settings.');
 	});
 
 	it('keeps an agent the configuration lost on show, and asks for another', async () => {
 		const { saves } = await mount(page({ settings: settings({ defaultAgent: 'retired', defaultEffort: null }) }));
 		expect(field<HTMLSelectElement>('Agent').value).toBe('retired');
 		await choose('Mode', 'PLAN');
-		await fireEvent.click(button('Save'));
 		await settle();
 		expect(saves).toEqual([]);
 		expect(screen.getByRole('alert').textContent).toBe('retired is not a configured agent: pick one.');
