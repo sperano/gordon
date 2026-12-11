@@ -177,8 +177,9 @@ until it is replaced). A deployment may keep setting them until
 its chart drops them (`config.RemovedWorkerVars`). Likewise the routing
 configuration's `image_builds` block (see "Image builds on push") and the
 policy's `in_progress_label`, `action_needed_label`, `queued_label`,
-`cancel_reaction`, `variant_label_prefix`, `fix_suggestions_label` and
-`draft_label` (whose empty value no longer turns follow-up drafting off) are accepted, ignored and logged once at start (`ignoring removed routing fields`,
+`cancel_reaction`, `variant_label_prefix`, `fix_suggestions_label`,
+`draft_label` (whose empty value no longer turns follow-up drafting off) and
+`no_review_label` (see "Reviews") are accepted, ignored and logged once at start (`ignoring removed routing fields`,
 `config.RemovedImageBuildsField`, ...).
 
 ## Dispatch configuration
@@ -864,12 +865,8 @@ routing configuration's `policy` carries the round caps
   conversion, and its end finds no record); and an owner who marks the
   pull request ready and back to a draft within the margin keeps Gordon's
   record, so the next follow-up's success marks it ready.
-  A draft pull request that still carries the retired `kelos:follow-up`
-  label (the previous release drafted it and added the label) is taken as
-  Gordon's draft on its next fresh read: it gets a record, so its next
-  successful follow-up marks it ready. Gordon never adds nor removes the
-  label; once no open pull request carries it, the owner may delete the
-  label from the repositories.
+  The retired `kelos:follow-up` label is no longer read: a draft still
+  carrying it is the owner's, never marked ready by Gordon.
   The agent no longer marks the pull request ready: the pr-followup
   instructions' last step (`followup_ready.py`, run when the prompt has a
   `Draft label` line) and that prompt line are no longer needed, and
@@ -916,7 +913,16 @@ routing configuration's `policy` carries the round caps
   submission is never created) and the unfinished review Tasks of that
   pull request and reviewer created before it are deleted, a legacy
   spawner's included; a limit restart supersedes nothing. A skipped PR's
-  required checks are posted completed `skipped`, once per head.
+  required checks are posted completed `skipped`, once per head. A PR
+  whose author is in `review_skip_authors` is skipped; so is a non-draft
+  PR whose author is in `pull_request_authors` and whose head branch,
+  in the PR's own repository, starts with `image-build/` or `onboard/`
+  (`skip-branch`; a fork's branch of that name is reviewed). The
+  `kelos:no-review` label and `policy.no_review_label` are no longer
+  read: the label adds no trust, since whoever can push such a branch
+  can label its PR, and once this release is deployed the owner may stop
+  adding it and delete it from the repositories. A skip an earlier
+  release queued for the label is still posted with its summary.
 - **Conflicts** (`pr-conflict`, Gordon 08b): the conflict reconciliation
   queues each confirmed conflict as a synthetic `pull_request` delivery
   (action `gordon-conflict`, which only a synthetic delivery is routed

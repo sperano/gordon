@@ -161,8 +161,18 @@ func TestSkippedChecks(t *testing.T) {
 		out["summary"] != "Pull requests opened by `renovate[bot]` are not reviewed. This check is skipped so that the required `review/pr-challenger` check does not hold the merge." {
 		t.Errorf("check run %v", runs[0])
 	}
-	if got := SkippedSummary("review/x", "label", "kelos:no-review"); got != "Pull requests labelled `kelos:no-review` are not reviewed. This check is skipped so that the required `review/x` check does not hold the merge." {
-		t.Errorf("label summary %q", got)
+	// A label skip queued before the switch to branches still posts.
+	legacy := a
+	legacy.Detail = "label:kelos:no-review"
+	legacy.Value = "review/x@0badc0de"
+	if err := e.Execute(ctx, legacy); err != nil {
+		t.Fatal(err)
+	}
+	if lr := f.checks["0badc0de"]; len(lr) != 1 || lr[0]["output"].(map[string]any)["summary"] != "Pull requests labelled `kelos:no-review` are not reviewed. This check is skipped so that the required `review/x` check does not hold the merge." {
+		t.Errorf("label check runs %v", lr)
+	}
+	if got := SkippedSummary("review/x", "branch", "onboard/"); got != "Pull requests from a `onboard/` branch are not reviewed. This check is skipped so that the required `review/x` check does not hold the merge." {
+		t.Errorf("branch summary %q", got)
 	}
 	bad := a
 	bad.Detail = "nothing"
@@ -180,7 +190,7 @@ func TestSkippedCheckPostedOverAFailedRun(t *testing.T) {
 	f.checks["0123abcd"] = []map[string]any{{"name": "review/pr-challenger", "status": "completed", "conclusion": "failure"}}
 	e, _ := executor(f, nil)
 	a := action.New(action.SkippedChecks, pr4, "review/pr-challenger@0123abcd")
-	a.Detail = "label:kelos:no-review"
+	a.Detail = "branch:image-build/"
 	if applied, err := e.Recover(ctx, a); err != nil || applied {
 		t.Fatalf("Recover over a failed run = %v, %v; want not applied", applied, err)
 	}

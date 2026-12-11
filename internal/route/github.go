@@ -241,11 +241,6 @@ func (r Router) recoverWrites(fd *FamilyDecision, owner bool, gh *event.GitHub, 
 	}
 }
 
-// RetiredFollowUpLabel is the label the previous release put on a pull
-// request it drafted for a follow-up. Gordon no longer adds nor removes
-// it; a draft still carrying it is taken as Gordon's draft.
-const RetiredFollowUpLabel = "kelos:follow-up"
-
 // followUpWrites adds the reactor's writes: 👀 on an owner request, and
 // the conversion of the pull request to a draft for the run draftFor
 // ("" drafts nothing) when it is not one already

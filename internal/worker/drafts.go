@@ -25,9 +25,7 @@ type DraftRecords interface {
 // observeDraft applies the pull request just read to its draft record:
 // merged or closed clears it, ready clears one older than the margin (the
 // owner marked it ready by hand, so a later draft of theirs is never
-// undone), and a draft still carrying the retired follow-up label is
-// recorded as Gordon's (the previous release drafted it). Nothing without
-// a record store.
+// undone). Nothing without a record store.
 func (s StateReader) observeDraft(ctx context.Context, pr event.PullRequest) error {
 	if s.Drafts == nil || pr.Repository == "" || pr.Number <= 0 {
 		return nil
@@ -38,5 +36,5 @@ func (s StateReader) observeDraft(ctx context.Context, pr event.PullRequest) err
 	}
 	return s.Drafts.ObserveDraft(ctx, store.DraftObservation{Repository: pr.Repository, Number: pr.Number,
 		Open: route.PRStateOf(pr) == route.PRStateOpen, Draft: pr.Draft,
-		Retired: pr.Draft && pr.HasLabel(route.RetiredFollowUpLabel), ClearBefore: now().Add(-DraftClearMargin)})
+		ClearBefore: now().Add(-DraftClearMargin)})
 }

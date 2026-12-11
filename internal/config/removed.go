@@ -44,7 +44,9 @@ func (r *reader) removed(vars []string) []string {
 // linked task's agent. Its fix_suggestions_label named the label the
 // linked task's fix-suggestions flag replaced, and its draft_label the
 // label a follow-up added before drafting its pull request, which it now
-// drafts directly.
+// drafts directly. Its no_review_label skipped the review of an
+// image-build or onboarding pull request, which its head branch decides
+// alone.
 const (
 	RemovedImageBuildsField    = "image_builds"
 	RemovedInProgressField     = "policy.in_progress_label"
@@ -54,6 +56,7 @@ const (
 	RemovedVariantPrefixField  = "policy.variant_label_prefix"
 	RemovedFixSuggestionsField = "policy.fix_suggestions_label"
 	RemovedDraftLabelField     = "policy.draft_label"
+	RemovedNoReviewLabelField  = "policy.no_review_label"
 )
 
 // removedRouting lists the removed routing fields cfg sets, in a fixed
@@ -76,6 +79,7 @@ func removedRouting(cfg *profile.Config) []string {
 		{RemovedVariantPrefixField, &p.RemovedVariantLabelPrefix},
 		{RemovedFixSuggestionsField, &p.RemovedFixSuggestionsLabel},
 		{RemovedDraftLabelField, &p.RemovedDraftLabel},
+		{RemovedNoReviewLabelField, &p.RemovedNoReviewLabel},
 	} {
 		if *f.value != "" {
 			*f.value = ""
