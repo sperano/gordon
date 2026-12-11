@@ -16,8 +16,7 @@
 	}
 	.small {
 		padding: 0 var(--space-2);
-		font-size: var(--font-size-xs);
-		font-weight: 400;
+		font-size: var(--font-size-sm);
 	}
 	.backlog {
 		color: var(--color-status-backlog);
@@ -46,6 +45,10 @@
 	.done {
 		color: var(--color-status-done);
 		background: var(--color-status-done-bg);
+		font-weight: 700;
+	}
+	.done::before {
+		content: '✓ ';
 	}
 	.wont-do {
 		color: var(--color-status-wont-do);

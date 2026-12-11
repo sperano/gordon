@@ -36,7 +36,8 @@ func (b Builder) selectedCores(in Input) (int, bool, error) {
 	return selected, selected != 0, nil
 }
 
-// sourceLabels are the labels selecting a run's cores: its fresh task's
+// sourceLabels are the labels selecting a run's cores, memory and
+// architecture: its fresh task's
 // for a Vikunja run, and for a run on a pull request its linked task's
 // (route.PRTask), never the pull request's own labels; none for a pull
 // request linked to no task.
@@ -55,28 +56,14 @@ func sourceLabels(in Input) []string {
 }
 
 func resourcesWithCores(raw json.RawMessage, cores int) (json.RawMessage, error) {
-	resources := map[string]json.RawMessage{}
-	if raw != nil {
-		if err := json.Unmarshal(raw, &resources); err != nil || resources == nil {
-			return nil, refuse(CodePod, "resources: want an object")
-		}
-	}
-	requests := map[string]json.RawMessage{}
-	if rawRequests, ok := resources["requests"]; ok {
-		if err := json.Unmarshal(rawRequests, &requests); err != nil || requests == nil {
-			return nil, refuse(CodePod, "resources.requests: want an object")
-		}
-	}
-	cpu, _ := json.Marshal(strconv.Itoa(cores))
-	requests["cpu"] = cpu
-	encoded, err := json.Marshal(requests)
+	resources, err := decodeResources(raw)
 	if err != nil {
-		return nil, refuse(CodePod, "resources.requests: %v", err)
+		return nil, err
 	}
-	resources["requests"] = encoded
-	encoded, err = json.Marshal(resources)
+	requests, err := section(resources, requestsKey)
 	if err != nil {
-		return nil, refuse(CodePod, "resources: %v", err)
+		return nil, err
 	}
-	return encoded, nil
+	requests.set(cpuKey, strconv.Itoa(cores))
+	return encodeResources(resources, map[string]resourceList{requestsKey: requests})
 }

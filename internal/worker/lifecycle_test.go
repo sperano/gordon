@@ -188,7 +188,7 @@ func TestDoneBlockerStartsTheTaskItHeld(t *testing.T) {
 	if n := e.tick(t); n != 1 {
 		t.Fatalf("decided %d deliveries, want the requeue", n)
 	}
-	name := implementName(blocked.ID)
+	name := implementName(t, e, blocked.ID)
 	if n := e.count(t, `SELECT count(*) FROM runs WHERE name = $1`, name); n != 1 {
 		t.Fatalf("run %s not recorded", name)
 	}

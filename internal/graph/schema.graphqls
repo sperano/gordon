@@ -23,6 +23,13 @@ type Query {
   account's token, what its provider says of the share used.
   """
   accountLimits: [AccountLimit!]!
+  """
+  The GitHub App installation's API rate limits, by resource (core: the
+  REST API, graphql), as the worker last read them: the budget Gordon's
+  GitHub reads and writes and every agent's GH_TOKEN share. Empty until
+  the worker read them (or with its reads off).
+  """
+  githubRateLimits: [GitHubRateLimit!]!
   "The board page: the tasks of one project (every project's but the archived ones' when project is null; an empty project is refused), in one column per status."
   board(project: String): Board!
   "The parent page: a task, its subtasks with their last message and the blocked-by edges between them; null when there is no such task."
@@ -327,6 +334,8 @@ input NewTaskFields {
   effort: String
   local: Boolean = false
   manualSteps: Boolean = false
+  "Auto merge: the task carries the trusted auto-merge label from the start, so its pull request is merged once its checks and reviews pass. Refused when no auto-merge label and its trusted creator are configured."
+  autoMerge: Boolean = false
   "Up to 16 relations of the new task to existing ones, each task once."
   relations: [NewTaskRelation!] = []
   """
@@ -748,6 +757,19 @@ type Inbox {
   readyToMerge: [TaskSummary!]!
   "In review, the pull request's head not ready to merge yet."
   review: [TaskSummary!]!
+  """
+  The agent pull requests of the readyToMerge tasks, what the inbox links
+  on their rows: an entry per task with any, in readyToMerge's order, each
+  task's highest number first.
+  """
+  readyToMergePullRequests: [TaskPullRequests!]!
+}
+
+"A task's agent pull requests."
+type TaskPullRequests {
+  "The task's id."
+  task: ID!
+  pullRequests: [PullRequest!]!
 }
 
 enum AccountLimitState {
@@ -779,6 +801,20 @@ type AccountLimit {
   usage: AccountUsage
 }
 
+"One resource of the GitHub App installation's rate limit, as GitHub last reported it."
+type GitHubRateLimit {
+  "GitHub's name for the budget: core (the REST API), graphql."
+  resource: String!
+  "The requests the budget allows per window."
+  limit: Int!
+  remaining: Int!
+  used: Int!
+  "When the window resets (remaining goes back to limit)."
+  resetsAt: Time!
+  "When the worker read it."
+  readAt: Time!
+}
+
 "An account's limit windows as its provider reported them."
 type AccountUsage {
   state: UsageState!
@@ -790,6 +826,12 @@ type AccountUsage {
   readAt: Time!
   "For ERROR: why the token could not be read or the provider not asked; empty otherwise."
   error: String!
+  """
+  The account in use: <account> of the one copy <credential>-<account>
+  (claude-oauth-primary, claude-oauth-secondary) holding the credential's
+  token; null when no copy or several hold it.
+  """
+  account: String
 }
 
 enum UsageState {
@@ -949,7 +991,7 @@ type QuickAddChip {
   end: Int!
   "The token as written, sigil included."
   text: String!
-  "What it sets, in its canonical spelling: a project or agent name, a mode (ask, do, discuss), a flag (local, manual-steps), an effort, or <kind>:<id> for a relation (parent, blocked, related); null when error is set."
+  "What it sets, in its canonical spelling: a project or agent name, a mode (ask, do, discuss), a flag (local, manual-steps, auto-merge), an effort, or <kind>:<id> for a relation (parent, blocked, related); null when error is set."
   value: String
   "What to show beside the value: a related task's title; null otherwise."
   detail: String
@@ -985,6 +1027,8 @@ type QuickAdd {
   effort: String
   local: Boolean!
   manualSteps: Boolean!
+  "Auto merge, set by *auto-merge."
+  autoMerge: Boolean!
   relations: [QuickAddRelation!]!
   "The line's tokens, in order."
   chips: [QuickAddChip!]!

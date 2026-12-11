@@ -21,6 +21,7 @@ import {
 	SEND_MUTATION,
 	sendProblem,
 	SET_AGENT_MUTATION,
+	STARTED,
 	type RowCommand
 } from './commands';
 import type { TaskStatus } from './thread';
@@ -81,9 +82,21 @@ describe('rowCommands', () => {
 		expect(names('BACKLOG')).toEqual(['startTask', 'mergeWhenGreen', 'completeTask', 'closeTask']);
 		expect(names('QUEUED')).toEqual(['startTask', 'mergeWhenGreen', 'completeTask', 'closeTask', 'cancelTask']);
 		expect(names('RUNNING')).toEqual(['mergeWhenGreen', 'completeTask', 'closeTask', 'cancelTask']);
-		expect(names('WAITING_ON_YOU')).toEqual(['startTask', 'mergeWhenGreen', 'completeTask', 'closeTask']);
-		expect(names('REVIEW', 1)).toEqual(['startTask', 'rereview', 'mergeWhenGreen', 'completeTask', 'closeTask']);
-		expect(names('READY_TO_MERGE', 1)).toEqual(['startTask', 'rereview', 'mergeWhenGreen', 'completeTask', 'closeTask']);
+		expect(names('WAITING_ON_YOU')).toEqual(['mergeWhenGreen', 'completeTask', 'closeTask']);
+		expect(names('REVIEW', 1)).toEqual(['rereview', 'mergeWhenGreen', 'completeTask', 'closeTask']);
+		expect(names('READY_TO_MERGE', 1)).toEqual(['rereview', 'mergeWhenGreen', 'completeTask', 'closeTask']);
+	});
+
+	it('counts as started the statuses in which the worker refuses a start', () => {
+		expect(STARTED).toEqual(['RUNNING', 'REVIEW', 'READY_TO_MERGE', 'WAITING_ON_YOU']);
+	});
+
+	it.each<TaskStatus>(['RUNNING', 'REVIEW', 'READY_TO_MERGE', 'WAITING_ON_YOU'])('offers no start once the task is %s', (status) => {
+		expect(names(status, 1)).not.toContain('startTask');
+	});
+
+	it.each<TaskStatus>(['BACKLOG', 'QUEUED'])('offers a start while the task is %s, not yet started', (status) => {
+		expect(names(status, 1)).toContain('startTask');
 	});
 
 	it('offers no start on an archived task, which is read-only', () => {

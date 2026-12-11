@@ -8,6 +8,7 @@ import (
 	"testing"
 
 	"github.com/sperano/gordon/internal/event"
+	"github.com/sperano/gordon/internal/graph"
 	"github.com/sperano/gordon/internal/graph/graphtest"
 	"github.com/sperano/gordon/internal/store"
 )
@@ -86,12 +87,12 @@ func TestNewTaskOptionsHideADatabaseFailure(t *testing.T) {
 func TestCreateTaskStoresItsTypedFields(t *testing.T) {
 	s := settingsStore()
 	wantData(t, run(t, s, `mutation { createTask(project: "gordon", key: "n1", title: "Fix it", description: "*now* @x",
-		fields: {agent: "claude-fable", mode: DISCUSS, effort: "max", local: true, manualSteps: true, send: true,
+		fields: {agent: "claude-fable", mode: DISCUSS, effort: "max", local: true, manualSteps: true, autoMerge: true, send: true,
 			relations: [{kind: PARENT, other: 1}, {kind: BLOCKED_BY, other: "2"}]}) { project command duplicate } }`),
 		`{"createTask":{"project":"gordon","command":"create-task","duplicate":false}}`)
 	want := event.Command{Key: "web-n1", Name: event.CommandCreateTask, Project: "gordon",
 		NewTask: &event.CommandNewTask{Title: "Fix it", Description: "*now* @x", Agent: "claude-fable", Mode: "discuss",
-			Effort: "max", Local: true, ManualSteps: true, Send: true, Relations: []event.CommandRelation{
+			Effort: "max", Local: true, ManualSteps: true, AutoMerge: true, Send: true, Relations: []event.CommandRelation{
 				{Kind: event.RelationParent, Other: 1001}, {Kind: event.RelationBlockedBy, Other: 1002}}}}
 	if !reflect.DeepEqual(s.Commands, []event.Command{want}) {
 		t.Fatalf("commands %+v, want %+v", s.Commands, want)
@@ -161,6 +162,20 @@ func TestCreateTaskFieldRefusals(t *testing.T) {
 				t.Errorf("commands %+v, want none", s.Commands)
 			}
 		})
+	}
+}
+
+// TestCreateTaskRefusesAutoMergeWhenOff: without a trusted auto-merge
+// label creator, an auto-merge task is refused and nothing stored.
+func TestCreateTaskRefusesAutoMergeWhenOff(t *testing.T) {
+	s := settingsStore()
+	off := testRouting()
+	off.Policy.AutoMergeLabelCreator = ""
+	r := &graph.Resolver{Store: s, Routing: off}
+	wantError(t, runResolver(t, r, `mutation { createTask(project: "gordon", key: "k", title: "T", fields: {autoMerge: true}) { project } }`),
+		"bad command: auto-merge is not configured", `null`)
+	if len(s.Commands) != 0 {
+		t.Fatalf("commands %+v, want none", s.Commands)
 	}
 }
 

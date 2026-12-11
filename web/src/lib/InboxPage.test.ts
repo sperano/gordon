@@ -13,7 +13,14 @@ const FULL: InboxData = {
 		task({ id: '7', title: 'Answer me', project: 'hollingsworth', mode: 'DISCUSS', agent: 'codex', local: true }),
 		task({ id: '8', title: 'Second', updatedAt: '2026-12-04T12:00:00Z' })
 	],
-	readyToMerge: [task({ id: '6', title: 'Ready now', status: 'READY_TO_MERGE' })],
+	readyToMerge: [
+		task({
+			id: '6',
+			title: 'Ready now',
+			status: 'READY_TO_MERGE',
+			pullRequests: [{ repository: 'sperano/gordon', number: 66, url: 'https://github.com/sperano/gordon/pull/66' }]
+		})
+	],
 	review: [task({ id: '9', title: 'Merge me', status: 'REVIEW', effort: 'high', manualSteps: true })],
 	accounts: []
 };
@@ -72,6 +79,12 @@ describe('InboxPage', () => {
 		expect(ready.classList.contains('ready-to-merge')).toBe(true);
 		expect(within(ready).getByRole('heading', { level: 2 }).textContent).toMatch(/Ready to merge\s*1/);
 		expect(within(ready).getByRole('listitem').querySelector('a')?.getAttribute('href')).toBe('/tasks/6');
+		const pr = within(ready).getByRole('link', { name: 'sperano/gordon#66' });
+		expect(pr.getAttribute('href')).toBe('https://github.com/sperano/gordon/pull/66');
+		expect(pr.getAttribute('target')).toBe('_blank');
+		expect(pr.getAttribute('rel')).toBe('noopener noreferrer');
+		expect(pr.classList.contains('merged')).toBe(true);
+		expect(screen.getAllByRole('link', { name: /#\d+$/ })).toEqual([pr]);
 
 		const regions = screen.getAllByRole('region').map((r) => r.getAttribute('aria-label'));
 		expect(regions).toEqual(['Waiting on you', 'Ready to merge', 'In review']);

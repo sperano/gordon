@@ -32,7 +32,8 @@ type Roles struct {
 var workerTables = []string{"decisions", "requests", "runs", "actions", "run_completions", "doing_entries",
 	"tasks", "task_relations", "project_settings", "task_pull_requests", "transcript_entries", "post_merge_steps",
 	"notice_posts", "run_streams", "run_attempts", "run_events", "agent_sessions", "pull_request_files",
-	"pull_request_drafts", "agent_subtasks", "subtask_wakes", "run_deliveries", "ntfy_sends"}
+	"pull_request_drafts", "agent_subtasks", "subtask_wakes", "run_deliveries", "ntfy_sends",
+	"github_rate_limits"}
 
 // workerUpdates are the columns the worker may update in each of
 // workerTables; a table it never updates (decisions) has no entry. A
@@ -81,6 +82,9 @@ var workerUpdates = map[string]string{
 	// An ntfy send's reservation gets its outcome; its head and attempt
 	// are fixed.
 	"ntfy_sends": "outcome, updated_at",
+	// A rate limit's row is replaced by each newer reading of its
+	// resource; the resource is fixed.
+	"github_rate_limits": `"limit", remaining, used, resets_at, read_at`,
 	// project_settings has no entry: the worker seeds and reads them, the
 	// receiver's /v2/ API edits them. task_pull_requests and
 	// transcript_entries have none either: a link and an entry are fixed

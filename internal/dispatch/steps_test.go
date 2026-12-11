@@ -70,7 +70,7 @@ func TestPostMergeStepTask(t *testing.T) {
 	}
 	task := rn.Task
 	w := task.Spec.Worker
-	if task.Metadata.Name != "vik-1624-gordon-step2-01234567" || task.Spec.Branch != "" || task.WorkspaceName() != "gordon" ||
+	if task.Metadata.Name != "grdn-2051-gordon-step2-01234567" || task.Spec.Branch != "" || task.WorkspaceName() != "gordon" ||
 		w.Type != "opencode" || w.Image != "ericsperano/kelos-steps:1" || w.Model != "" || w.Effort != "" ||
 		w.Credentials == nil || w.Credentials.Type != "none" || w.Credentials.SecretRef != nil ||
 		w.PodOverrides.ServiceAccountName != stepsServiceAccount || len(w.AgentConfigRefs) != 0 {

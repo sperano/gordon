@@ -56,10 +56,16 @@ func (r *reader) startNotice() bool {
 
 // offDuration is duration for an interval that zero (or unset) turns off.
 func (r *reader) offDuration(name string) time.Duration {
+	return r.offDurationOr(name, 0)
+}
+
+// offDurationOr is name's positive duration, def when unset, 0 for "0"
+// (off).
+func (r *reader) offDurationOr(name string, def time.Duration) time.Duration {
 	if d, err := time.ParseDuration(r.str(name, "")); err == nil && d == 0 {
 		return 0
 	}
-	return r.duration(name, 0)
+	return r.duration(name, def)
 }
 
 // optionalURL is baseURL for a URL that may be unset ("").

@@ -5,7 +5,7 @@ import { describe, expect, it, vi } from 'vitest';
 import { commandKey, DO_HINTS, type CommandsApi, type Receipt } from './commands';
 import TaskPage from './TaskPage.svelte';
 import { FakeSource } from './taskstream.fake';
-import type { Thread } from './thread';
+import type { TaskStatus, Thread } from './thread';
 import { entry, thread } from './thread.fixture';
 
 const receipt = (command: string): Receipt => ({ task: '1', command, duplicate: false });
@@ -180,9 +180,9 @@ describe('TaskPage command row', () => {
 	it('shows the commands of the task as it stands, and follows its status', async () => {
 		const { status } = setup(thread({ pullRequests: [pr] }));
 		await settle();
-		expect(buttons()).toEqual(['Re-review', 'Merge when green', 'Close as done', "Close as won't do", 'Cancel']);
+		expect(buttons()).toEqual(['Re-review', 'Auto merge', 'Close as done', "Close as won't do", 'Cancel']);
 		await status('REVIEW');
-		expect(buttons()).toEqual(['Start', 'Re-review', 'Merge when green', 'Close as done', "Close as won't do"]);
+		expect(buttons()).toEqual(['Re-review', 'Auto merge', 'Close as done', "Close as won't do"]);
 		await status('WONT_DO');
 		expect(screen.queryByRole('group', { name: 'No-model commands' })).toBeNull();
 	});
@@ -206,7 +206,7 @@ describe('TaskPage command row', () => {
 	it('shows a refusal with its reason', async () => {
 		const { emit } = setup(thread({ pullRequests: [pr] }));
 		await settle();
-		await fireEvent.click(screen.getByRole('button', { name: 'Merge when green' }));
+		await fireEvent.click(screen.getByRole('button', { name: 'Auto merge' }));
 		await settle();
 		const key = commandKey(1001, 'k1');
 		await emit('entry', entry(10, { source: 'gordon', kind: 'command', author: '', detail: 'merge-when-green', body: '', key }));
@@ -273,6 +273,19 @@ describe('TaskPage command row', () => {
 		expect(sent.getByRole('status').textContent).toBe('done');
 		await status('RUNNING');
 		expect(screen.queryByRole('combobox', { name: 'Change agent' })).toBeNull();
+	});
+
+	it.each<TaskStatus>(['RUNNING', 'REVIEW', 'READY_TO_MERGE', 'WAITING_ON_YOU'])('renders no Start on a task already started (%s)', async (s) => {
+		setup(thread({ task: { ...thread().task, status: s } }));
+		await settle();
+		expect(screen.getByRole('group', { name: 'No-model commands' })).toBeTruthy();
+		expect(screen.queryByRole('button', { name: 'Start' })).toBeNull();
+	});
+
+	it.each<TaskStatus>(['BACKLOG', 'QUEUED'])('renders Start on a task not yet started (%s)', async (s) => {
+		setup(thread({ task: { ...thread().task, status: s } }));
+		await settle();
+		expect(screen.getByRole('button', { name: 'Start' })).toBeTruthy();
 	});
 
 	it('offers no start on an archived task', async () => {

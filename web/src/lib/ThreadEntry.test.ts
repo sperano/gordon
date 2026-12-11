@@ -176,6 +176,23 @@ describe('ThreadEntry', () => {
 		expect(container.querySelector('details')).toBeNull();
 	});
 
+	it("shows a run event without its Kelos run name", () => {
+		const { container } = render(ThreadEntry, { now: NOW,
+			entry: entry(1, { source: 'gordon', kind: 'run_event', author: 'claude-opus', detail: 'started', ref: 'vik-1-x-impl-opus', body: '' })
+		});
+		expect(container.querySelector('.event .what')?.textContent?.replace(/\s+/g, ' ').trim()).toBe('run claude-opus started');
+		expect(container.textContent).not.toContain('vik-1-x-impl-opus');
+		expect(container.querySelector('.event code')).toBeNull();
+	});
+
+	it('still links a pull request event by its ref', () => {
+		const { container } = render(ThreadEntry, { now: NOW,
+			entry: entry(1, { source: 'github', kind: 'pr_event', author: 'claude-opus', detail: 'opened', ref: 'https://github.com/o/r/pull/7', body: '' })
+		});
+		expect(screen.getByRole('link', { name: 'https://github.com/o/r/pull/7' }).getAttribute('href')).toBe('https://github.com/o/r/pull/7');
+		expect(container.querySelector('.event .what')?.textContent?.replace(/\s+/g, ' ').trim()).toBe('pull request claude-opus opened https://github.com/o/r/pull/7');
+	});
+
 	it('offers the branch on a message only when the page can create one, and lists its branches', async () => {
 		const onbranch = vi.fn();
 		const { container, rerender } = render(ThreadEntry, { now: NOW, entry: entry(1) });

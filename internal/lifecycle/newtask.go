@@ -97,7 +97,7 @@ func (e *Executor) newTaskApplied(ctx context.Context, a action.Action) (bool, e
 	if linked, err := e.proposalLinked(ctx, p, a.Value, id); err != nil || !linked {
 		return false, err
 	}
-	if !t.Done && !vikunjaSetUp(t, p.spec) {
+	if !t.Done && !vikunjaSetUp(t, p.spec, e.Policy.AutoMergeLabelCreator) {
 		return false, nil
 	}
 	if stamped, err := e.newTaskStamped(ctx, t.ID, p.spec); err != nil || !stamped {
@@ -112,9 +112,13 @@ func (e *Executor) newTaskApplied(ctx context.Context, a action.Action) (bool, e
 	return e.firstMessageQueued(ctx, t.ID, p.spec)
 }
 
-// vikunjaSetUp reports t carrying the spec's labels, agent and relations.
-func vikunjaSetUp(t Task, spec route.NewTaskSpec) bool {
+// vikunjaSetUp reports t carrying the spec's labels (its auto-merge
+// label as creator made it), agent and relations.
+func vikunjaSetUp(t Task, spec route.NewTaskSpec, creator string) bool {
 	if slices.ContainsFunc(spec.Labels, func(l string) bool { return !hasLabel(t, l) }) {
+		return false
+	}
+	if spec.AutoMergeLabel != "" && !hasLabelBy(t, spec.AutoMergeLabel, creator) {
 		return false
 	}
 	if spec.Agent != "" && !agentAssigned(t, spec.Agent) {
@@ -185,10 +189,12 @@ func (e *Executor) firstMessageQueued(ctx context.Context, id int64, spec route.
 }
 
 // newTaskRefs are the Vikunja ids a create-task's setup needs: its
-// labels' and its agent user's (0 without an agent).
+// labels', its trusted auto-merge label's (0 without one) and its agent
+// user's (0 without an agent).
 type newTaskRefs struct {
-	labels map[string]int64
-	user   int64
+	labels    map[string]int64
+	autoMerge int64
+	user      int64
 }
 
 // newTaskRefs looks up what the task's setup needs before anything is
@@ -202,6 +208,13 @@ func (e *Executor) newTaskRefs(ctx context.Context, p newTaskPlan) (newTaskRefs,
 			return refs, err
 		}
 		refs.labels[title] = id
+	}
+	if p.spec.AutoMergeLabel != "" {
+		id, err := e.trustedLabelID(ctx, p.spec.AutoMergeLabel)
+		if err != nil {
+			return refs, err
+		}
+		refs.autoMerge = id
 	}
 	if p.spec.Agent != "" {
 		user, ok, err := e.W.ProjectUser(ctx, p.project, p.spec.Agent)
@@ -331,13 +344,19 @@ func (e *Executor) ensureNewTask(ctx context.Context, a action.Action, p newTask
 }
 
 // setUpNewTask adds what the fresh task t lacks of the spec: its labels,
-// its agent user (a create that dropped it) and its relations.
+// its auto-merge label, its agent user (a create that dropped it) and its
+// relations.
 func (e *Executor) setUpNewTask(ctx context.Context, t Task, spec route.NewTaskSpec, refs newTaskRefs) error {
 	for _, title := range spec.Labels {
 		if !hasLabel(t, title) {
 			if err := e.W.AddLabel(ctx, t.ID, refs.labels[title]); err != nil {
 				return err
 			}
+		}
+	}
+	if spec.AutoMergeLabel != "" && !hasLabelBy(t, spec.AutoMergeLabel, e.Policy.AutoMergeLabelCreator) {
+		if err := e.W.AddLabel(ctx, t.ID, refs.autoMerge); err != nil {
+			return err
 		}
 	}
 	if spec.Agent != "" && !agentAssigned(t, spec.Agent) {

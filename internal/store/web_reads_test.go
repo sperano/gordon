@@ -265,6 +265,26 @@ func TestWebTaskPullRequestsAndProjects(t *testing.T) {
 	}
 }
 
+func TestWebPullRequestsOfSeveralTasks(t *testing.T) {
+	_, web, dbURL := webStore(t)
+	storetest.Exec(t, dbURL, `INSERT INTO task_pull_requests (repository, number, vikunja_id) VALUES
+		('sperano/gordon', 7, 103), ('sperano/gordon', 60, 101), ('sperano/vigie', 66, 101),
+		('sperano/gordon', 66, 101), ('sperano/gordon', 9, 102), ('sperano/gordon', 80, 103)`)
+	links, err := web.PullRequestsOf(ctx, []int64{103, 101, 104})
+	if err != nil {
+		t.Fatal(err)
+	}
+	want := []store.PRLink{{Repository: "sperano/gordon", Number: 66, TaskID: 101},
+		{Repository: "sperano/vigie", Number: 66, TaskID: 101}, {Repository: "sperano/gordon", Number: 60, TaskID: 101},
+		{Repository: "sperano/gordon", Number: 80, TaskID: 103}, {Repository: "sperano/gordon", Number: 7, TaskID: 103}}
+	if !reflect.DeepEqual(links, want) {
+		t.Errorf("PullRequestsOf = %v, want %v", links, want)
+	}
+	if links, err := web.PullRequestsOf(ctx, nil); err != nil || len(links) != 0 {
+		t.Errorf("PullRequestsOf(nil) = %v, %v; want none", links, err)
+	}
+}
+
 func TestWebRoleReadsTheTranscript(t *testing.T) {
 	owner, web, dbURL := webStore(t)
 	storetest.Exec(t, dbURL, `INSERT INTO transcript_entries (vikunja_id, source, kind, body) VALUES

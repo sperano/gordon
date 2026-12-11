@@ -15,13 +15,26 @@ const (
 	LegacyBranchPrefix = "kelos/vikunja-"
 )
 
-// taskNamePrefix leads the name of a run keyed by its task's Gordon id
-// (task-<id>-...); legacyNamePrefix the name of one keyed by its Vikunja
-// id (vik-<id>-..., "vikunja" shortened to save space).
+// taskNamePrefix leads the name of every new run of a task, by its
+// Gordon id (grdn-<id>-...). The older leads stay in the names of runs
+// that already exist: gordonNamePrefix by its Gordon id (task-<id>-...),
+// legacyNamePrefix by its Vikunja id (vik-<id>-..., "vikunja" shortened
+// to save space).
 const (
-	taskNamePrefix   = "task"
+	taskNamePrefix   = "grdn"
+	gordonNamePrefix = "task"
 	legacyNamePrefix = "vik"
 )
+
+// TaskKey is how a task's new runs are keyed (route.Ledger.RunTask): by
+// its Gordon id, which leads their names; VikunjaBranch keeps their agent
+// branch kelos/vikunja-<Vikunja id> for a task whose runs pushed it
+// before, so an open pull request keeps receiving them. The zero key is a
+// task Gordon has no row of.
+type TaskKey struct {
+	GordonID      int64 `json:"gordon_id"`
+	VikunjaBranch bool  `json:"vikunja_branch,omitempty"`
+}
 
 // TaskRef is the task an agent branch or a task-led run name names: by
 // its Gordon id (Gordon), or by its Vikunja id.
@@ -42,12 +55,19 @@ func (r TaskRef) Branch() string {
 	return LegacyBranchPrefix + strconv.FormatInt(r.ID, 10)
 }
 
-// lead starts the name of a run of the task: task-<id> or vik-<id>.
-func (r TaskRef) lead() string {
+// formerLead started the name of a run of the task before every run was
+// led by its Gordon id (gordonLead): task-<id> or vik-<id>.
+func (r TaskRef) formerLead() string {
 	if r.Gordon {
-		return taskNamePrefix + "-" + strconv.FormatInt(r.ID, 10)
+		return gordonNamePrefix + "-" + strconv.FormatInt(r.ID, 10)
 	}
 	return legacyNamePrefix + "-" + strconv.FormatInt(r.ID, 10)
+}
+
+// gordonLead starts the name of a run of the task of Gordon id id:
+// grdn-<id>.
+func gordonLead(id int64) string {
+	return taskNamePrefix + "-" + strconv.FormatInt(id, 10)
 }
 
 // Matches reports whether the ref names the task of this Vikunja and
@@ -95,6 +115,7 @@ func IsAgentBranch(branch string) bool {
 	return ok
 }
 
-// TaskLeadPattern matches the lead of a task-led run name, task-<id> or
-// vik-<id>, for the name parsers (restart, route, notice).
-const TaskLeadPattern = `(?:` + taskNamePrefix + `|` + legacyNamePrefix + `)-\d+`
+// TaskLeadPattern matches the lead of a task-led run name, grdn-<id>, or
+// task-<id> or vik-<id> for a run that already exists, for the name
+// parsers (restart, route, notice).
+const TaskLeadPattern = `(?:` + taskNamePrefix + `|` + gordonNamePrefix + `|` + legacyNamePrefix + `)-\d+`

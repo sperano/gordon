@@ -78,23 +78,23 @@ func (f *fakeUsage) Read(_ context.Context, credential, runner string) *usage.Re
 }
 
 const accountUsageQuery = `{ accountLimits { credential
-  usage { state plan readAt error windows { type usedPercent resetsAt } } } }`
+  usage { state plan readAt error account windows { type usedPercent resetsAt } } } }`
 
 func TestAccountLimitsAnswerEachAccountsUsage(t *testing.T) {
 	reset := time.Date(2026, 12, 10, 9, 0, 0, 0, time.UTC)
 	u := &fakeUsage{reports: map[string]*usage.Report{
-		"claude-oauth": {State: usage.Warning, ReadAt: limitsNow, Windows: []usage.Window{
+		"claude-oauth": {State: usage.Warning, ReadAt: limitsNow, Account: "primary", Windows: []usage.Window{
 			{Type: usage.WindowFiveHour, UsedPercent: 12.5}, {Type: usage.WindowWeekly, UsedPercent: 81, ResetsAt: reset}}},
 		"codex-oauth": {State: usage.Failed, ReadAt: limitsNow, Err: errors.New("codex: HTTP Unauthorized")}}}
 	r := limitsResolver(&graphtest.Store{})
 	r.Usage = u
 	a := runResolver(t, r, accountUsageQuery)
 	wantData(t, a, `{"accountLimits":[
-		{"credential":"claude-oauth","usage":{"state":"WARNING","plan":"","readAt":"2026-12-08T18:00:00Z","error":"",
+		{"credential":"claude-oauth","usage":{"state":"WARNING","plan":"","readAt":"2026-12-08T18:00:00Z","error":"","account":"primary",
 		  "windows":[{"type":"five_hour","usedPercent":12.5,"resetsAt":null},
 		    {"type":"weekly","usedPercent":81,"resetsAt":"2026-12-10T09:00:00Z"}]}},
 		{"credential":"codex-oauth","usage":{"state":"ERROR","plan":"","readAt":"2026-12-08T18:00:00Z",
-		  "error":"codex: HTTP Unauthorized","windows":[]}}]}`)
+		  "error":"codex: HTTP Unauthorized","account":null,"windows":[]}}]}`)
 	slices.Sort(u.reads)
 	if want := []string{"claude-oauth/claude-code", "codex-oauth/codex"}; !slices.Equal(u.reads, want) {
 		t.Errorf("reads %v, want %v", u.reads, want)

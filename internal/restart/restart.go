@@ -66,7 +66,7 @@ var followUpSuffix = regexp.MustCompile(`-(?:[clpr]|` +
 	run.FollowUpKindCode("c") + `|` + run.FollowUpKindCode("l") + `|` + run.FollowUpKindCode("r") + `)\d+$`)
 
 // taskLedFollowUp is a PR follow-up's name without its request kind and
-// id: task-led <lead>-<workspace>-followup-<pr> (task-<id> or vik-<id>,
+// id: task-led <lead>-<workspace>-followup-<pr> (grdn-<id>, task-<id> or vik-<id>,
 // run.TaskLeadPattern; the workspace maybe
 // shortened to its run.WorkspaceCode), or notask-<workspace>-followup-<pr>
 // or the older pr-<workspace>-followup-<pr> for a pull request with no
