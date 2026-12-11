@@ -101,12 +101,13 @@ type AskTurn struct {
 	Status *string `json:"status,omitempty"`
 }
 
-// A task attachment copied from Vikunja. url is where its content is
-// served (GET, the web app's session), null when the import did not store
-// it: missing says why (too_large, not_found).
+// A task attachment: copied from Vikunja by the import (vikunjaId is its
+// Vikunja attachment), or uploaded in the web app (vikunjaId null). url is
+// where its content is served (GET, the web app's session), null when the
+// import did not store it: missing says why (too_large, not_found).
 type Attachment struct {
 	ID          ID        `json:"id"`
-	VikunjaID   int       `json:"vikunjaId"`
+	VikunjaID   *int      `json:"vikunjaId,omitempty"`
 	FileName    string    `json:"fileName"`
 	ContentType string    `json:"contentType"`
 	Size        int64     `json:"size"`

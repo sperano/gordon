@@ -185,6 +185,13 @@ type offAPI struct{}
 func (offAPI) Handler() http.Handler      { return webapi.Off() }
 func (offAPI) TokenHandler() http.Handler { return webapi.Off() }
 
+// *store.Store must serve what webAPI asserts it does: a signature that
+// drifts would turn the attachments and uploads off without a word.
+var (
+	_ webapi.Attachments = (*store.Store)(nil)
+	_ webapi.Uploads     = (*store.Store)(nil)
+)
+
 // webAPI is the API of c reading s (offAPI when s is nil): one API for
 // both listeners, so its bounds are shared, its streams ended by either
 // server's shutdown.

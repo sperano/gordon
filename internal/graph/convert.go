@@ -73,10 +73,10 @@ func optional(s string) *string {
 // (webapi.PathAttachment).
 func AttachmentURL(id int64) string { return fmt.Sprintf("/api/attachments/%d", id) }
 
-// AttachmentOf is the Attachment of an imported one: its url when its
+// AttachmentOf is the Attachment of a stored one: its url when its
 // content is stored, else why not.
 func AttachmentOf(a store.StoredAttachment) Attachment {
-	out := Attachment{ID: ID(a.ID), VikunjaID: int(a.VikunjaID), FileName: a.FileName, ContentType: a.ContentType,
+	out := Attachment{ID: ID(a.ID), VikunjaID: vikunjaID(a.VikunjaID), FileName: a.FileName, ContentType: a.ContentType,
 		Size: a.Size, CreatedAt: a.CreatedAt, Author: a.Author, Missing: optional(a.Missing)}
 	if a.Missing == "" {
 		u := AttachmentURL(a.ID)

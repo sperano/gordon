@@ -186,8 +186,6 @@ type Task struct {
 	Buckets     []Bucket `json:"buckets"`
 	// RelatedTasks holds the related tasks by Vikunja relation kind.
 	RelatedTasks map[string][]Related `json:"related_tasks"`
-	// Attachments are the files attached to the task.
-	Attachments []TaskAttachment `json:"attachments"`
 }
 
 // Related is a related task as Vikunja embeds it in related_tasks.

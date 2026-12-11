@@ -13,12 +13,15 @@ const SUMMARY =
 	'id vikunjaId project title status mode agent effort local manualSteps fixSuggestions archived createdAt updatedAt ' +
 	'snoozedUntil snoozedUntilUnblocked openBlockers';
 
+/** An attachment's fields, as the task query and attachUploads read them. */
+export const ATTACHMENT_FIELDS = 'id vikunjaId fileName contentType size createdAt author url missing';
+
 /** The task's fields and what changes around its thread as it goes. */
 const SIDE_FIELDS = `${SUMMARY}
     messageModes
     agents
     description
-    attachments { id vikunjaId fileName contentType size createdAt author url missing }
+    attachments { ${ATTACHMENT_FIELDS} }
     relations {
       parents { ...Related }
       subtasks { ...Related }
@@ -154,10 +157,10 @@ export function entryAuthor(entry: Pick<Entry, 'author' | 'reviewer' | 'source'>
 	return entry.reviewer || entry.author || entry.source;
 }
 
-/** An attachment the import copied: url is where its content is served, null when not stored (missing says why). */
+/** An attachment Gordon holds: imported from Vikunja (vikunjaId), or uploaded in the web app (vikunjaId null). url is where its content is served, null when not stored (missing says why). */
 export interface Attachment {
 	id: string;
-	vikunjaId: number;
+	vikunjaId: number | null;
 	fileName: string;
 	contentType: string;
 	size: number;

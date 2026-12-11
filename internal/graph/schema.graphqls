@@ -153,6 +153,16 @@ type Mutation {
   """
   updateProjectSettings(project: String!, settings: ProjectSettingsInput!, ifUpdatedAt: Time): ProjectSettings!
   """
+  Attaches files to the task: the uploads named (1 to 10 ids POST
+  /api/uploads answered, each once) are copied into its attachments in
+  Gordon, never Vikunja, and answered as stored, in order. Not a
+  command: it is written at once. An upload attached to this task
+  already is answered as it is; an unknown one, or one attached to
+  another task, refuses them all and attaches nothing. Refused on an
+  archived task.
+  """
+  attachUploads(id: ID!, uploads: [ID!]!): [Attachment!]!
+  """
   Queues the creation of the task that onboards a repository as a new
   project, in the onboarding project (newProjectOptions.project), a
   createTask in DO mode whose description carries the answers: its agent
@@ -484,7 +494,7 @@ type Task {
   agents: [String!]!
   "The task's description (Vikunja HTML) as the Vikunja import read it; null before an import."
   description: String
-  "The attachments the Vikunja import copied, oldest first."
+  "The attachments Gordon holds (copied by the Vikunja import, or uploaded in the web app), oldest first."
   attachments: [Attachment!]!
   relations: Relations!
   "The agent pull requests linked to the task, highest number first."
@@ -970,13 +980,14 @@ type QuickAdd {
 }
 
 """
-A task attachment copied from Vikunja. url is where its content is
-served (GET, the web app's session), null when the import did not store
-it: missing says why (too_large, not_found).
+A task attachment: copied from Vikunja by the import (vikunjaId is its
+Vikunja attachment), or uploaded in the web app (vikunjaId null). url is
+where its content is served (GET, the web app's session), null when the
+import did not store it: missing says why (too_large, not_found).
 """
 type Attachment {
   id: ID!
-  vikunjaId: Int!
+  vikunjaId: Int
   fileName: String!
   contentType: String!
   size: Int64!

@@ -1,6 +1,6 @@
-// The new-task form's attachments: each file is stored as it is added
-// (POST /api/uploads), before the task exists; createTask then names the
-// stored uploads by id.
+// Files attached in the web app: each file is stored as it is added
+// (POST /api/uploads), for a new task before it exists; createTask, or
+// attachUploads for an existing task, then names the stored uploads by id.
 import { ApiError, TIMEOUT_MESSAGE, type Fetch } from './api';
 
 export const UPLOAD_PATH = '/api/uploads';
@@ -12,7 +12,7 @@ export const FILE_NAME_HEADER = 'X-Gordon-File-Name';
 /** The largest file the API stores (store.MaxUploadBytes). */
 export const MAX_UPLOAD_BYTES = 10 * 1024 * 1024;
 
-/** The most files a task takes (event.MaxNewTaskAttachments). */
+/** The most files one createTask or attachUploads takes (event.MaxNewTaskAttachments). */
 export const MAX_ATTACHMENTS = 10;
 
 /** How long one upload may take before it is abandoned. */
