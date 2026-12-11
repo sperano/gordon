@@ -51,9 +51,9 @@ describe('AccountLimitsBar', () => {
 		]);
 	});
 
-	it('shows a usage reading, toned by the graver state, its error as the title', async () => {
+	it('shows a usage reading and its account, toned by the graver state, its error as the title', async () => {
 		const accounts = [
-			account({ state: 'CLEAR', windows: [], usage: accountUsage({ state: 'WARNING' }) }),
+			account({ state: 'CLEAR', windows: [], usage: accountUsage({ state: 'WARNING', account: 'primary' }) }),
 			account({
 				credential: 'codex-oauth',
 				runner: 'codex',
@@ -65,7 +65,7 @@ describe('AccountLimitsBar', () => {
 		render(AccountLimitsBar, { load: loader(accounts), refreshMs: REFRESH });
 		await act(() => vi.advanceTimersByTimeAsync(0));
 		expect(chips()).toEqual([
-			['Claude: 5 h 12% (resets Wed 14:00 UTC), weekly 40% (resets Thu 09:00 UTC)', 'chip warning'],
+			['Claude · primary (1): 5 h 12% (resets Wed 14:00 UTC), weekly 40% (resets Thu 09:00 UTC)', 'chip warning'],
 			['ChatGPT: usage not read', 'chip warning']
 		]);
 		const items = within(screen.getByRole('list', { name: 'Account limits' })).getAllByRole('listitem');
