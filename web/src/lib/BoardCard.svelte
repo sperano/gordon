@@ -11,6 +11,8 @@
 	interface Props {
 		task: TaskSummary;
 		parent: BoardParentTask | undefined;
+		/** One of settings.PROJECT_COLORS; empty keeps the ordinary border. */
+		projectColor: string;
 		/** The time the ages are measured against (ms since the epoch). */
 		now: number;
 		/** A command for this task is on its way. */
@@ -19,7 +21,7 @@
 		ondragend: () => void;
 	}
 
-	let { task, parent, now, sending, ondragstart, ondragend }: Props = $props();
+	let { task, parent, projectColor, now, sending, ondragstart, ondragend }: Props = $props();
 
 	const canDrag = $derived(draggable(task.status, task.archived) && !sending);
 
@@ -34,6 +36,12 @@
 
 <li
 	class="card"
+	class:project-violet={projectColor === 'violet'}
+	class:project-teal={projectColor === 'teal'}
+	class:project-orange={projectColor === 'orange'}
+	class:project-pink={projectColor === 'pink'}
+	class:project-blue={projectColor === 'blue'}
+	class:project-green={projectColor === 'green'}
 	class:has-parent={parent !== undefined}
 	class:sending
 	class:archived={task.archived}
@@ -74,6 +82,24 @@
 	}
 	.card[draggable='true'] {
 		cursor: grab;
+	}
+	.project-violet {
+		border-color: var(--color-parent-1);
+	}
+	.project-teal {
+		border-color: var(--color-parent-2);
+	}
+	.project-orange {
+		border-color: var(--color-parent-3);
+	}
+	.project-pink {
+		border-color: var(--color-parent-4);
+	}
+	.project-blue {
+		border-color: var(--color-parent-5);
+	}
+	.project-green {
+		border-color: var(--color-parent-6);
 	}
 	.archived {
 		opacity: 0.7;

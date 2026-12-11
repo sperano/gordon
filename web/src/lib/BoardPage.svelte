@@ -64,6 +64,7 @@
 	let marking = $state(false);
 
 	const parents = $derived(reader.page ? parentsByTask(reader.page.board) : new Map());
+	const projectColors = $derived(new Map(reader.page?.projects.map((p) => [p.name, p.color]) ?? []));
 
 	/** A task was stored for creation in taskProject: when this board
 	 * shows that project, it reads until one more task is on it. */
@@ -142,6 +143,7 @@
 				<BoardColumn
 					{column}
 					{parents}
+					{projectColors}
 					now={reader.readAt}
 					{dragging}
 					{sending}
