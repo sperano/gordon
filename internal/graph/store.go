@@ -82,4 +82,5 @@ type Store interface {
 	TaskAttachments(ctx context.Context, id int64) ([]store.StoredAttachment, error)
 	// UploadStore attaches uploads to an existing task.
 	UploadStore
+	notificationStore
 }

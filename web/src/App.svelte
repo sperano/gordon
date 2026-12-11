@@ -8,6 +8,7 @@
 	import ListPage from './lib/ListPage.svelte';
 	import NewTaskDialog from './lib/NewTaskDialog.svelte';
 	import NewProjectPage from './lib/NewProjectPage.svelte';
+	import NotificationBell from './lib/NotificationBell.svelte';
 	import NewTaskPanel from './lib/NewTaskPanel.svelte';
 	import ParentPage from './lib/ParentPage.svelte';
 	import SettingsPage from './lib/SettingsPage.svelte';
@@ -28,6 +29,7 @@
 	import { loadLimits as readLimits, type HeaderLimits } from './lib/limits';
 	import { newProjectApi } from './lib/newproject';
 	import { newTaskApi } from './lib/newtask';
+	import { browserAlerts, notificationsApi, type Alerts, type NotificationsApi } from './lib/notifications';
 	import { loadParent } from './lib/parent';
 	import { relationsApi } from './lib/relations';
 	import { routeOf } from './lib/route';
@@ -62,6 +64,10 @@
 		subscribeBuilds?: OpenBuildsStream;
 		/** Loads another page (location.assign by default). */
 		go?: (href: string) => void;
+		/** Reads and marks the owner's notifications (the web API through fetch). */
+		notifications?: NotificationsApi;
+		/** Desktop alerts (the browser's Notification API by default). */
+		alerts?: Alerts;
 	}
 
 	let {
@@ -75,7 +81,9 @@
 		newKey,
 		loadBuildsStatus = () => readBuildsStatus((input, init) => fetch(input, init)),
 		subscribeBuilds,
-		go = (href) => window.location.assign(href)
+		go = (href) => window.location.assign(href),
+		notifications = notificationsApi((input, init) => fetch(input, init)),
+		alerts = browserAlerts
 	}: Props = $props();
 
 	/** Whether the builds page has its link: hidden until the API says the builds are on. */
@@ -192,7 +200,16 @@
 	<div class="page">
 		<header class="top">
 			<h1>{heading}</h1>
-			<AccountLimitsBar load={loadLimits} />
+			<div class="top-end">
+				<AccountLimitsBar load={loadLimits} />
+				<NotificationBell
+					api={notifications}
+					{alerts}
+					currentTask={route.page === 'task' ? route.id : null}
+					{now}
+					{go}
+				/>
+			</div>
 		</header>
 		<main class="main">
 			{#if route.page === 'inbox'}
@@ -367,6 +384,11 @@
 		background: var(--color-surface);
 		border-bottom: 1px solid var(--color-border);
 		padding: var(--space-3) var(--space-6);
+	}
+	.top-end {
+		display: flex;
+		align-items: center;
+		gap: var(--space-2);
 	}
 	.top h1 {
 		margin: 0;

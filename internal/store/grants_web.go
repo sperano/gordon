@@ -17,7 +17,7 @@ var webTables = []string{"tasks", "task_relations", "task_pull_requests", "trans
 // webOwnTables are the tables only the web role uses: no other role may
 // touch them (each role's REVOKE covers them, and no other GRANT names
 // them).
-var webOwnTables = []string{"api_tokens", "project_marks"}
+var webOwnTables = []string{"api_tokens", "project_marks", "notifications"}
 
 // API token rights of the web role (store.MintAPIToken and the others):
 // it inserts a token's owner, name, digest and expiry (never its id or
@@ -44,6 +44,11 @@ const (
 	webAttachmentInsert = "upload_id, task_id, file_name, content_type, size, created_at, author, source_path, bytes, sha256"
 	webChunkInsert      = "attachment_id, n, data"
 )
+
+// webNotificationUpdate is the notifications column the web role
+// updates (store.MarkNotificationsRead); it reads every column and
+// inserts nothing: the tasks' status trigger writes the rows.
+const webNotificationUpdate = "read_at"
 
 // webSnoozeColumns are the tasks columns the web role updates: the
 // owner's snooze (store.SnoozeTask), never a task's other fields.
@@ -119,8 +124,9 @@ func sqlList(values []string) string {
 // project's settings (receiverSettingsColumns: never its name, never a
 // new row), the insert of a web command and its row's progress
 // (webInboxColumns), never a stored body, a task's snooze
-// (webSnoozeColumns), and the API tokens (webTokenInsert,
-// webTokenUpdate).
+// (webSnoozeColumns), the API tokens (webTokenInsert,
+// webTokenUpdate) and the notifications' read mark
+// (webNotificationUpdate).
 func webGrants(name, revoke, usage string) []string {
 	if name == "" {
 		return nil
@@ -139,6 +145,7 @@ func webGrants(name, revoke, usage string) []string {
 		"GRANT SELECT (" + webInboxColumns + ") ON inbox TO " + role,
 		"GRANT SELECT, INSERT (" + webTokenInsert + "), UPDATE (" + webTokenUpdate + ") ON api_tokens TO " + role,
 		"GRANT SELECT, INSERT (" + webMarkInsert + "), UPDATE (" + webMarkUpdate + ") ON project_marks TO " + role,
+		"GRANT SELECT, UPDATE (" + webNotificationUpdate + ") ON notifications TO " + role,
 		// The files attached in the web app (store.StoreUpload), copied
 		// into an existing task's attachments (store.CopyUploadsUnarchived).
 		"GRANT SELECT, INSERT ON " + strings.Join(uploadTables, ", ") + " TO " + role,
