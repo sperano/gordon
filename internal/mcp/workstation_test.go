@@ -241,6 +241,18 @@ func TestWorkstationSubtasksGetARandomRequestID(t *testing.T) {
 	}
 }
 
+// TestWorkstationEmptyRequestIDGetsARandomOne: an empty or null
+// request_id is no request id, so it is replaced like a missing one
+// instead of being derived from the task's run.
+func TestWorkstationEmptyRequestIDGetsARandomOne(t *testing.T) {
+	f, cmds := workstationFixture(t)
+	empty := accepted(t, f.call(ToolCreateSubtask, `{"task_id":7,"title":"Split","request_id":""}`))
+	null := accepted(t, f.call(ToolCreateSubtask, `{"task_id":7,"title":"Split","request_id":null}`))
+	if empty.RequestID != "r1" || null.RequestID != "r2" || null.Duplicate || len(cmds.accepted) != 2 {
+		t.Fatalf("answers %+v %+v, commands %+v", empty, null, cmds.accepted)
+	}
+}
+
 // TestTaskTokenCommentHasNoAuthor: a task's agent's reply is attributed
 // to the task's agent by the router, never by the token.
 func TestTaskTokenCommentHasNoAuthor(t *testing.T) {

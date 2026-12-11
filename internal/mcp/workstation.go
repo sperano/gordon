@@ -104,7 +104,9 @@ func (s *Server) callWorkstation(ctx context.Context, identity string, params js
 // workstationTask reads a workstation call's task_id and returns the
 // Vikunja task it names with the arguments the tool reads: without
 // task_id (the named task is the call's own), and with a fresh
-// request_id when the tool takes one and the call has none.
+// request_id when the tool takes one and the call has none (an empty
+// or null one counts as none: the tools would derive it from the
+// named task's latest run, which is not this call's).
 func (s *Server) workstationTask(ctx context.Context, tool string, raw json.RawMessage) (int64, json.RawMessage, *toolError) {
 	args := map[string]json.RawMessage{}
 	if len(raw) > 0 && string(raw) != "null" {
@@ -117,7 +119,7 @@ func (s *Server) workstationTask(ctx context.Context, tool string, raw json.RawM
 		return 0, nil, invalid("task_id is required: the Gordon id of the task the tool acts on")
 	}
 	delete(args, "task_id")
-	if _, ok := args["request_id"]; !ok && takesRequestID[tool] {
+	if takesRequestID[tool] && !hasRequestID(args) {
 		args["request_id"] = json.RawMessage(marshal(s.newRequestID()))
 	}
 	row, err := s.reads.Store.TaskByID(ctx, id)
@@ -130,6 +132,20 @@ func (s *Server) workstationTask(ctx context.Context, tool string, raw json.RawM
 		return 0, nil, fail(ResultNotFound, "task %d has no Vikunja task: the tools reach tasks with one only", id)
 	}
 	return row.VikunjaID, json.RawMessage(marshal(args)), nil
+}
+
+// hasRequestID reports whether args carry a non-empty request_id; a
+// request_id that is not a string is left for the tool to reject.
+func hasRequestID(args map[string]json.RawMessage) bool {
+	v, ok := args["request_id"]
+	if !ok {
+		return false
+	}
+	var id *string
+	if json.Unmarshal(v, &id) != nil {
+		return true
+	}
+	return id != nil && *id != ""
 }
 
 // commentAs is post_comment, its reply attributed to agent instead of
