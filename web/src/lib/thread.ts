@@ -359,12 +359,16 @@ export type ThreadItem = { kind: 'entry'; entry: Entry } | { kind: 'run'; uid: s
 /** The transcript's run_event detail of a run that started. */
 export const RUN_STARTED = 'started';
 
+/** The entry kinds the thread leaves out: one line of bookkeeping each, shown on the task's history page. */
+export const HISTORY_ONLY_KINDS: ReadonlySet<string> = new Set(['run_event', 'command']);
+
 /**
  * The thread in order: each entry, and each run stream right after the
  * entry of its run's start (a run_event entry whose ref is the run's name
  * and whose detail is "started"; the n-th stream of a name after its
  * n-th start). A stream whose start is not in the transcript follows
- * every entry, oldest first.
+ * every entry, oldest first. Entries of HISTORY_ONLY_KINDS are left out:
+ * a run's start still places its stream.
  */
 export function placeRuns(entries: Entry[], streams: Pick<RunStreamData, 'taskUid' | 'runName'>[]): ThreadItem[] {
 	const pending = new Map<string, string[]>();
@@ -373,7 +377,9 @@ export function placeRuns(entries: Entry[], streams: Pick<RunStreamData, 'taskUi
 	}
 	const items: ThreadItem[] = [];
 	for (const entry of entries) {
-		items.push({ kind: 'entry', entry });
+		if (!HISTORY_ONLY_KINDS.has(entry.kind)) {
+			items.push({ kind: 'entry', entry });
+		}
 		if (entry.kind !== 'run_event' || entry.detail !== RUN_STARTED) {
 			continue;
 		}
