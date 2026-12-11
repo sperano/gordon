@@ -114,6 +114,16 @@ describe('rowCommands', () => {
 		expect(confirmed([{ family: 'task-discuss', state: 'submitting' }])).toEqual(['completeTask', 'closeTask', 'cancelTask']);
 	});
 
+	it('confirms a close when any agent run of several is live', () => {
+		expect(
+			confirmed([
+				{ family: 'task-implement', state: 'finished' },
+				{ family: 'pr-review', state: 'active' },
+				{ family: 'task-implement', state: 'active' }
+			])
+		).toEqual(['completeTask', 'closeTask', 'cancelTask']);
+	});
+
 	it('closes at once when no agent run is live', () => {
 		expect(confirmed([])).toEqual(['cancelTask']);
 		expect(confirmed([{ family: 'task-implement', state: 'finished' }])).toEqual(['cancelTask']);
