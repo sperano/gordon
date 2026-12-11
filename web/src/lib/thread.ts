@@ -437,9 +437,19 @@ function terseStart(body: string): boolean {
 	return !text.startsWith('<') || SINGLE_HTML_PARAGRAPH.test(text);
 }
 
-/** Whether the thread leaves an entry out: HISTORY_ONLY_KINDS, and Gordon's terse start notices. */
+/**
+ * The message kinds the thread leaves out when their body is blank: a
+ * GitHub review with no text (an approval, the review GitHub wraps around
+ * an inline reply) is a header with nothing to read.
+ */
+export const BLANK_HIDDEN_KINDS: ReadonlySet<string> = new Set(['owner_message', 'agent_reply', 'comment', 'review_verdict']);
+
+/** Whether the thread leaves an entry out: HISTORY_ONLY_KINDS, blank BLANK_HIDDEN_KINDS messages, and Gordon's terse start notices. */
 export function historyOnly(entry: Pick<Entry, 'kind' | 'detail' | 'body'>): boolean {
 	if (HISTORY_ONLY_KINDS.has(entry.kind)) {
+		return true;
+	}
+	if (BLANK_HIDDEN_KINDS.has(entry.kind) && entry.body.trim() === '') {
 		return true;
 	}
 	return entry.kind === 'notice' && entry.detail === START_NOTICE && terseStart(entry.body);
