@@ -125,7 +125,7 @@ type Config struct {
 	// nothing; two labels selecting different values refuse the Task.
 	CoreLabels map[string]int `json:"core_labels,omitempty"`
 	// MemoryLabels maps trusted Vikunja label names to the memory limit
-	// (a Kubernetes quantity, "16Gi") of the agent container; a composed
+	// (a Kubernetes quantity of whole bytes, "16Gi") of the agent container; a composed
 	// memory request above it is lowered to it. Labels outside this map
 	// do nothing; two labels selecting different quantities refuse the
 	// Task.

@@ -22,12 +22,23 @@ func (c Config) validateMemoryLabels() error {
 			return fmt.Errorf("dispatch config: memory label %q has leading or trailing whitespace", label)
 		}
 		value := c.MemoryLabels[label]
-		q, err := resource.ParseQuantity(value)
-		if err != nil || q.Sign() <= 0 {
-			return fmt.Errorf("dispatch config: memory label %q has memory %q, want a positive Kubernetes quantity", label, value)
+		if !wholePositiveBytes(value) {
+			return fmt.Errorf("dispatch config: memory label %q has memory %q, want a positive whole number of bytes as a Kubernetes quantity", label, value)
 		}
 	}
 	return nil
+}
+
+// wholePositiveBytes reports whether value is a Kubernetes quantity of at
+// least one whole byte: Kubernetes rounds a fractional memory limit ("500m",
+// "0.5") up to one byte, which would OOM-kill the agent at once.
+func wholePositiveBytes(value string) bool {
+	q, err := resource.ParseQuantity(value)
+	if err != nil {
+		return false
+	}
+	bytes := q.Value() // rounded up to a whole byte
+	return bytes > 0 && q.Cmp(*resource.NewQuantity(bytes, resource.BinarySI)) == 0
 }
 
 // applyMemoryLabel sets the worker's memory limit to the one its labels
