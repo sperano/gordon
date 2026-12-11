@@ -306,35 +306,41 @@ func TestTasksMatchGoldens(t *testing.T) {
 		{"pr-followup-task-branch", onTaskBranch(prComment()), run.PRFollowUp, profile.ModeFollowUp},
 	}
 	for _, tc := range cases {
-		t.Run(tc.golden, func(t *testing.T) {
-			rn, _ := prepared(t, cfg, tc.sample, tc.family)
-			if rn.Task == nil {
-				t.Fatal("run has no Task")
-			}
-			want := golden(t, tc.golden)
-			var meta struct {
-				Metadata kelos.Metadata `json:"metadata"`
-			}
-			if err := json.Unmarshal(want, &meta); err != nil {
-				t.Fatal(err)
-			}
-			if rn.Task.Metadata.Name != meta.Metadata.Name || rn.Name != meta.Metadata.Name {
-				t.Fatalf("name %q (run %q), golden %q", rn.Task.Metadata.Name, rn.Name, meta.Metadata.Name)
-			}
-			diff, err := kelostest.Diff(*rn.Task, want, gordonKeys...)
-			if err != nil {
-				t.Fatal(err)
-			}
-			if len(diff) > 0 {
-				t.Fatalf("differs from the golden Task at %v", diff)
-			}
-			labels := rn.Task.Metadata.Labels
-			if labels[dispatch.ModeLabel] != string(tc.mode) || labels[dispatch.ManagedLabel] != "true" ||
-				rn.Task.Metadata.Annotations[dispatch.InboxAnnotation] != "42" ||
-				rn.Task.Metadata.Annotations[dispatch.VersionAnnotation] != profile.LegacyVersion+"/"+cfg.Version {
-				t.Fatalf("Gordon keys %v %v", labels, rn.Task.Metadata.Annotations)
-			}
-		})
+		t.Run(tc.golden, func(t *testing.T) { matchBuiltGolden(t, cfg, tc.golden, tc.sample, tc.family, tc.mode) })
+	}
+}
+
+// matchBuiltGolden builds s's run of family with cfg and compares its Task
+// with the golden name: same name, labels, annotations and spec, the
+// keys that vary per delivery checked apart.
+func matchBuiltGolden(t *testing.T, cfg dispatch.Config, name string, s sample, family run.Family, mode profile.Mode) {
+	t.Helper()
+	rn, _ := prepared(t, cfg, s, family)
+	if rn.Task == nil {
+		t.Fatal("run has no Task")
+	}
+	want := golden(t, name)
+	var meta struct {
+		Metadata kelos.Metadata `json:"metadata"`
+	}
+	if err := json.Unmarshal(want, &meta); err != nil {
+		t.Fatal(err)
+	}
+	if rn.Task.Metadata.Name != meta.Metadata.Name || rn.Name != meta.Metadata.Name {
+		t.Fatalf("name %q (run %q), golden %q", rn.Task.Metadata.Name, rn.Name, meta.Metadata.Name)
+	}
+	diff, err := kelostest.Diff(*rn.Task, want, gordonKeys...)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(diff) > 0 {
+		t.Fatalf("differs from the golden Task at %v", diff)
+	}
+	labels := rn.Task.Metadata.Labels
+	if labels[dispatch.ModeLabel] != string(mode) || labels[dispatch.ManagedLabel] != "true" ||
+		rn.Task.Metadata.Annotations[dispatch.InboxAnnotation] != "42" ||
+		rn.Task.Metadata.Annotations[dispatch.VersionAnnotation] != profile.LegacyVersion+"/"+cfg.Version {
+		t.Fatalf("Gordon keys %v %v", labels, rn.Task.Metadata.Annotations)
 	}
 }
 

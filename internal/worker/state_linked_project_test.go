@@ -15,7 +15,7 @@ import (
 
 // TestStateReaderIgnoresAnotherProjectsTask: a pull request whose
 // kelos/vikunja-<task> branch names a task of a project of another
-// repository takes nothing from that task's row (agent, flag) nor its
+// repository takes nothing from that task's row (agent, flag, choices) nor its
 // Vikunja labels, only its own project's default agent and the Gordon id
 // its runs lead with, and the reason is logged.
 func TestStateReaderIgnoresAnotherProjectsTask(t *testing.T) {
@@ -24,7 +24,8 @@ func TestStateReaderIgnoresAnotherProjectsTask(t *testing.T) {
 	pr := fixedPRs{pr: event.PullRequest{Number: 3, Author: cfg.Policy.GitHubOwner, State: event.PullRequestOpen,
 		HeadRef: "kelos/vikunja-5"}}
 	linked := &fakeLinked{projects: map[int64]string{5: "elsewhere"}, agents: map[int64]string{5: "gpt-sol"},
-		defaults: map[string]string{proj: "claude-sonnet"}, suggestions: map[int64]bool{5: true}, rows: map[int64]int64{5: 7}}
+		defaults: map[string]string{proj: "claude-sonnet"}, suggestions: map[int64]bool{5: true}, rows: map[int64]int64{5: 7},
+		resources: map[int64]route.Resources{5: {Cores: "cores:8", Memory: "memory:16"}}}
 	tasks := taskFive()
 	var logs bytes.Buffer
 	r := StateReader{Config: cfg, PRs: pr, Linked: linked, Tasks: tasks, Log: slog.New(slog.NewTextHandler(&logs, nil))}
@@ -33,7 +34,7 @@ func TestStateReaderIgnoresAnotherProjectsTask(t *testing.T) {
 		t.Fatalf("state %+v, %v", st, err)
 	}
 	if got := *st.PRTask; got.ID != 5 || got.GordonID != 7 || got.Agent != "" || got.DefaultAgent != "claude-sonnet" ||
-		len(got.Labels) != 0 || got.FixSuggestions {
+		len(got.Labels) != 0 || got.FixSuggestions || got.Resources != (route.Resources{}) {
 		t.Errorf("linked task %+v, want task 5's link with only the project's default agent", got)
 	}
 	if tasks.reads != 0 {

@@ -121,7 +121,9 @@
 			? `${route.project ?? 'All projects'} / ${headings[route.page]}`
 			: route.page === 'settings' && route.project !== null
 				? `${route.project} / Settings`
-				: headings[route.page]
+				: route.page === 'task'
+					? `${headings.task} ${route.id}`
+					: headings[route.page]
 	);
 
 	/** The key that opens the quick-add line from any page. */

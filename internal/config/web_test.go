@@ -245,3 +245,56 @@ func TestLoadWebRefusesTheAccountUsageWithoutADatabase(t *testing.T) {
 		t.Fatalf("LoadWeb() error = %v, want %q", err, want)
 	}
 }
+
+// TestLoadWebReadsTheResourceChoices: with the database, the worker's
+// dispatch file gives the API its cores and memory choices; without the
+// file it has none.
+func TestLoadWebReadsTheResourceChoices(t *testing.T) {
+	env := map[string]string{"GORDON_DATABASE_URL_FILE": file(t, "db", "postgres://web@db/g"),
+		"GORDON_ROUTING_CONFIG_FILE": file(t, "routing", `{}`),
+		"GORDON_DISPATCH_CONFIG_FILE": file(t, "dispatch.json", `{"version":"d-1","namespace":"kelos-agents",
+			"core_labels":{"cores:8":8},"memory_labels":{"memory:16":"16Gi"}}`)}
+	c, err := LoadWeb(envOf(env))
+	if err != nil {
+		t.Fatalf("LoadWeb: %v", err)
+	}
+	if !reflect.DeepEqual(c.CoreChoices, map[string]int{"cores:8": 8}) ||
+		!reflect.DeepEqual(c.MemoryChoices, map[string]string{"memory:16": "16Gi"}) {
+		t.Fatalf("LoadWeb() choices %v %v, want cores:8 and memory:16", c.CoreChoices, c.MemoryChoices)
+	}
+	delete(env, "GORDON_DISPATCH_CONFIG_FILE")
+	none, err := LoadWeb(envOf(env))
+	if err != nil || none.CoreChoices != nil || none.MemoryChoices != nil {
+		t.Fatalf("LoadWeb() without the file: choices %v %v, %v; want none", none.CoreChoices, none.MemoryChoices, err)
+	}
+}
+
+// TestLoadWebRefusesABadDispatchFile: the dispatch file is refused as
+// the worker refuses it (unknown fields, a configuration Validate
+// refuses), and without a database.
+func TestLoadWebRefusesABadDispatchFile(t *testing.T) {
+	unknown := file(t, "unknown.json", `{"nope":1}`)
+	cases := map[string]struct {
+		env  map[string]string
+		want string
+	}{
+		"unknown field": {map[string]string{"GORDON_DISPATCH_CONFIG_FILE": unknown},
+			"GORDON_DISPATCH_CONFIG_FILE: " + unknown + `: json: unknown field "nope"`},
+		"invalid choice": {map[string]string{"GORDON_DISPATCH_CONFIG_FILE": file(t, "invalid.json",
+			`{"version":"d-1","namespace":"kelos-agents","memory_labels":{"memory:half":"0.5"}}`)},
+			`GORDON_DISPATCH_CONFIG_FILE: dispatch config: memory label "memory:half" has memory "0.5", ` +
+				"want a positive whole number of bytes as a Kubernetes quantity"},
+	}
+	for name, tc := range cases {
+		tc.env["GORDON_DATABASE_URL_FILE"] = file(t, "db", "postgres://web@db/g")
+		tc.env["GORDON_ROUTING_CONFIG_FILE"] = file(t, "routing", `{}`)
+		if _, err := LoadWeb(envOf(tc.env)); err == nil || err.Error() != tc.want {
+			t.Errorf("%s: LoadWeb() error = %v, want %q", name, err, tc.want)
+		}
+	}
+	_, err := LoadWeb(envOf(map[string]string{"GORDON_DISPATCH_CONFIG_FILE": unknown}))
+	if want := "GORDON_DISPATCH_CONFIG_FILE needs GORDON_DATABASE_URL_FILE: its choices are the web API's"; err == nil ||
+		err.Error() != want {
+		t.Errorf("without a database: LoadWeb() error = %v, want %q", err, want)
+	}
+}
