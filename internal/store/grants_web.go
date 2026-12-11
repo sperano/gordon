@@ -42,6 +42,14 @@ const (
 	webMarkUpdate = "favorite, archived, updated_at, updated_by"
 )
 
+// Attachment rights of the web role (store.CopyUploadsUnarchived): it
+// inserts the columns an upload's copy writes, never a Vikunja
+// attachment's (vikunja_id) nor an id, and the copy's chunks.
+const (
+	webAttachmentInsert = "upload_id, task_id, file_name, content_type, size, created_at, author, source_path, bytes, sha256"
+	webChunkInsert      = "attachment_id, n, data"
+)
+
 // webSnoozeColumns are the tasks columns the web role updates for the
 // owner's snooze (store.SnoozeTask); webDescriptionColumns are the
 // description editor's, and it updates no other field.
@@ -138,7 +146,10 @@ func webGrants(name, revoke, usage string) []string {
 		"GRANT SELECT (" + webInboxColumns + ") ON inbox TO " + role,
 		"GRANT SELECT, INSERT (" + webTokenInsert + "), UPDATE (" + webTokenUpdate + ") ON api_tokens TO " + role,
 		"GRANT SELECT, INSERT (" + webMarkInsert + "), UPDATE (" + webMarkUpdate + ") ON project_marks TO " + role,
-		// The new-task form's attachments (store.StoreUpload).
+		// The files attached in the web app (store.StoreUpload), copied
+		// into an existing task's attachments (store.CopyUploadsUnarchived).
 		"GRANT SELECT, INSERT ON " + strings.Join(uploadTables, ", ") + " TO " + role,
+		"GRANT INSERT (" + webAttachmentInsert + ") ON task_attachments TO " + role,
+		"GRANT INSERT (" + webChunkInsert + ") ON task_attachment_chunks TO " + role,
 	}
 }

@@ -35,6 +35,7 @@
 	} from './commands';
 	import { APP_TITLE, CLOCK_MS } from './inbox';
 	import type { NewTaskApi, RelationTask } from './newtask';
+	import type { AttachApi } from './attachments';
 	import type { SnoozeApi, SnoozeState } from './snooze';
 	import type { ShownChange } from './RelationChanges.svelte';
 	import {
@@ -79,6 +80,8 @@
 		tasks?: NewTaskApi;
 		/** Edits the task's description; without it the description is only read. */
 		descriptions?: DescriptionsApi;
+		/** Attaches files to the task; without it its attachments are only listed. */
+		attach?: AttachApi;
 		/** Snoozes the task; without it the snooze is only shown. */
 		snooze?: SnoozeApi;
 		/** How often the page reads its surroundings again while a relation it sent is not shown. */
@@ -103,6 +106,7 @@
 		relations,
 		tasks,
 		descriptions,
+		attach,
 		snooze,
 		relationPollMs = RELATION_POLL_MS,
 		outcomePollMs = STORED_OUTCOME_POLL_MS,
@@ -507,7 +511,17 @@
 				onclose={() => (branching = undefined)}
 			/>
 		{/if}
-		<TaskSidebar id={page.task.id} attachments={page.side.attachments} runs={page.side.runs} now={clock} subtasks={page.side.relations.subtasks} siblings={page.side.siblings} />
+		<TaskSidebar
+			id={page.task.id}
+			attachments={page.side.attachments}
+			{attach}
+			archived={page.task.archived}
+			onattached={() => page && refreshSide(page)}
+			runs={page.side.runs}
+			now={clock}
+			subtasks={page.side.relations.subtasks}
+			siblings={page.side.siblings}
+		/>
 	</div>
 {:else if error}
 	<p class="error" role="alert">Could not read the task: {error}</p>

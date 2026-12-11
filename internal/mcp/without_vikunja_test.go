@@ -41,14 +41,21 @@ func TestGetTaskWithoutVikunja(t *testing.T) {
 	}
 }
 
-// TestAttachmentsWithoutVikunja: a task without a Vikunja task lists no
-// attachments and has none to get, without asking Vikunja.
+// TestAttachmentsWithoutVikunja: a task without a Vikunja task lists and
+// gets the attachments Gordon holds of it, without asking Vikunja.
 func TestAttachmentsWithoutVikunja(t *testing.T) {
 	f := newFixture(t)
 	withGordonOnly(f)
 	r := f.call(ToolListAttachments, `{"task_id":13}`)
 	if want := `{"task_id":13,"attachments":[]}`; r.IsError || string(r.StructuredContent) != want {
 		t.Fatalf("%s\nwant %s", r.StructuredContent, want)
+	}
+	f.store.attachments = map[int64][]store.StoredAttachment{gordonOnlyID: {{ID: 31, FileName: "a.txt",
+		ContentType: "text/plain", Size: 2, Bytes: 2}}}
+	f.store.contents = map[int64][]byte{31: []byte("hi")}
+	r = f.call(ToolGetAttachment, `{"task_id":13,"attachment_id":31}`)
+	if r.IsError || len(r.Content) != 2 || !reflect.DeepEqual(r.Content[1], map[string]any{"type": "text", "text": "hi"}) {
+		t.Fatalf("%+v", r.Content)
 	}
 	if msg := f.callError(ToolGetAttachment, `{"task_id":13,"attachment_id":3}`); msg != "task 13 has no attachment 3" {
 		t.Fatalf("%q", msg)

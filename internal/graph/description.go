@@ -9,8 +9,9 @@ import (
 	"github.com/sperano/gordon/internal/store"
 )
 
-// ErrTaskArchived refuses an edit of an archived task: it is read-only.
-var ErrTaskArchived = errors.New("the task is archived: it is read-only")
+// ErrDescriptionArchived refuses a description edit of an archived task:
+// it is read-only.
+var ErrDescriptionArchived = errors.New("the task is archived: it is read-only")
 
 // editDescription replaces task id's description with the owner's
 // Markdown, written at once (no command: Vikunja is not written), and
@@ -27,7 +28,7 @@ func (r *Resolver) editDescription(ctx context.Context, id int64, description st
 	case errors.Is(err, store.ErrNoTask):
 		return nil, ErrNoTask
 	case errors.Is(err, store.ErrTaskArchived):
-		return nil, ErrTaskArchived
+		return nil, ErrDescriptionArchived
 	case err != nil:
 		return nil, err
 	}

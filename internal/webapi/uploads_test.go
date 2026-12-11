@@ -21,14 +21,14 @@ type fakeUploads struct {
 }
 
 type fakeUpload struct {
-	name, contentType, content string
+	name, contentType, author, content string
 }
 
-func (f *fakeUploads) StoreUpload(_ context.Context, name, contentType string, content []byte) (store.Upload, error) {
+func (f *fakeUploads) StoreUpload(_ context.Context, name, contentType, author string, content []byte) (store.Upload, error) {
 	if f.err != nil {
 		return store.Upload{}, f.err
 	}
-	f.stored = append(f.stored, fakeUpload{name, contentType, string(content)})
+	f.stored = append(f.stored, fakeUpload{name, contentType, author, string(content)})
 	return store.Upload{ID: int64(40 + len(f.stored)), FileName: name, ContentType: contentType,
 		Bytes: int64(len(content))}, nil
 }
@@ -60,7 +60,7 @@ func TestUploadStoresTheBody(t *testing.T) {
 		strings.TrimSpace(rec.Body.String()) != `{"id":"41","fileName":"Screen Shot é.png","size":3}` {
 		t.Fatalf("answer %d %q", rec.Code, rec.Body.String())
 	}
-	if want := []fakeUpload{{"Screen Shot é.png", "image/png", "png"}}; fmt.Sprint(u.stored) != fmt.Sprint(want) {
+	if want := []fakeUpload{{"Screen Shot é.png", "image/png", owner, "png"}}; fmt.Sprint(u.stored) != fmt.Sprint(want) {
 		t.Fatalf("stored %v, want %v", u.stored, want)
 	}
 	for k, want := range map[string]string{"Content-Type": "application/json", "Cache-Control": "no-store"} {

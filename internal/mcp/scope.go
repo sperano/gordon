@@ -22,15 +22,19 @@ type Store interface {
 	TaskTranscript(ctx context.Context, id, after int64, limit int) (int64, []store.TranscriptRecord, error)
 	// TaskDescription is the description of a Gordon task id.
 	TaskDescription(ctx context.Context, id int64) (store.TaskDescription, error)
+	// TaskAttachments are the attachments Gordon holds of a Gordon task
+	// id, oldest first; AttachmentContent streams one's stored content
+	// (store.ErrNoAttachment for one without).
+	TaskAttachments(ctx context.Context, id int64) ([]store.StoredAttachment, error)
+	AttachmentContent(ctx context.Context, id int64, start func(store.StoredAttachment) error,
+		write func(chunk []byte) error) error
 }
 
 // Vikunja is what the tools read from Vikunja: what Gordon's rows do not
-// hold yet (a task's labels, attachments).
+// hold yet (a task's labels, the cluster triage's search).
 type Vikunja interface {
 	// Task is a Vikunja task: the cluster triage reads its labels.
 	Task(ctx context.Context, id int64) (event.Task, error)
-	Attachments(ctx context.Context, task int64) ([]upstream.Attachment, error)
-	AttachmentContent(ctx context.Context, task, id int64, maxBytes int) ([]byte, string, error)
 	// SearchTasks lists the tasks matching filter whose title or
 	// description holds search: the cluster triage's fingerprint search.
 	SearchTasks(ctx context.Context, search, filter string) ([]event.Task, error)

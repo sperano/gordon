@@ -20,6 +20,7 @@
 	import { openBuildsStream, type OpenBuildsStream } from './lib/buildsstream';
 	import { commandsApi } from './lib/commands';
 	import { descriptionsApi } from './lib/description';
+	import { attachApi } from './lib/attachments';
 	import { loadCost } from './lib/cost';
 	import { isShortcut } from './lib/dialog';
 	import { loadInbox, type Inbox } from './lib/inbox';
@@ -129,6 +130,7 @@
 	const tokens = $derived(tokensApi(fetchFn));
 	const projects = $derived(newProjectApi(fetchFn));
 	const relations = $derived(relationsApi(fetchFn));
+	const attach = $derived(attachApi(fetchFn));
 	const snooze = $derived(snoozeApi(fetchFn));
 	let adding = $state(false);
 	/** The board or list on screen, told of each task stored so it reads until the task shows. */
@@ -206,6 +208,7 @@
 					{relations}
 					{tasks}
 					{descriptions}
+					{attach}
 					{snooze}
 					{newKey}
 					{now}

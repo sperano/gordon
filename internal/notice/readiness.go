@@ -76,8 +76,8 @@ func (h Head) signature(heading string) string {
 
 // opening is the shared start of the readiness notices.
 func (h Head) opening(heading string) string {
-	return fmt.Sprintf(`<p>%s: <a href="%s">%s</a>. HEAD %s. `, heading, escape(h.URL()),
-		escape(fmt.Sprintf("%s#%d", h.Repo, h.Number)), code(ShortSHA(h.SHA)))
+	return fmt.Sprintf("%s: %s. HEAD %s. ", heading, mdLink(fmt.Sprintf("%s#%d", h.Repo, h.Number), h.URL()),
+		code(ShortSHA(h.SHA)))
 }
 
 // The readiness notices' headings, their signatures' start.
@@ -90,7 +90,7 @@ const (
 
 // ReadyText is reconcile_pr_ready.ready_comment.
 func ReadyText(h Head) string {
-	return h.opening(readyHeading) + "CHECKS AND AUTOMATED REVIEW FOLLOW-UPS ARE FINISHED.</p>"
+	return h.opening(readyHeading) + "CHECKS AND AUTOMATED REVIEW FOLLOW-UPS ARE FINISHED."
 }
 
 // Limited is one review whose findings a round limit left unaddressed.
@@ -114,12 +114,12 @@ func RoundLimitText(h Head) (string, error) {
 	}
 	links := make([]string, len(limited))
 	for i, l := range limited {
-		links[i] = fmt.Sprintf(`<a href="%s#pullrequestreview-%d">%s review %d</a>`, escape(h.URL()), l.Review,
-			escape(l.Author), l.Review)
+		links[i] = mdLink(fmt.Sprintf("%s review %d", l.Author, l.Review),
+			fmt.Sprintf("%s#pullrequestreview-%d", h.URL(), l.Review))
 	}
 	return h.opening(roundLimitHeading) + "CHECKS ARE FINISHED, BUT THE REVIEW ROUND LIMIT STOPPED THE AUTOMATED " +
 		"FOLLOW-UPS WITH FINDINGS UNADDRESSED: " + strings.Join(links, ", ") + ". REVIEW THEM, OR ASK FOR A " +
-		"FOLLOW-UP ON THE PULL REQUEST, BEFORE MERGING.</p>", nil
+		"FOLLOW-UP ON THE PULL REQUEST, BEFORE MERGING.", nil
 }
 
 // MissingExtra is a checks-missing notice's payload: the missing names.
@@ -135,21 +135,17 @@ func ChecksMissingText(h Head, minutes int) (string, error) {
 	if err := json.Unmarshal([]byte(h.Extra), &names); err != nil || len(names) == 0 {
 		return "", fmt.Errorf("checks-missing notice checks %q", h.Extra)
 	}
-	coded := make([]string, len(names))
-	for i, n := range names {
-		coded[i] = code(n)
-	}
 	return h.opening(checksMissingHeading) + fmt.Sprintf("EXPECTED CI CHECKS STILL ABSENT AFTER %d MINUTES: %s. ",
-		minutes, strings.Join(coded, ", ")) + "THE READY-TO-MERGE NOTICE WAITS FOR THEM. IS THE GITHUB ACTIONS " +
+		minutes, codes(names)) + "THE READY-TO-MERGE NOTICE WAITS FOR THEM. IS THE GITHUB ACTIONS " +
 		"WORKFLOW DISABLED, OUT OF MINUTES OR NOT TRIGGERED? IF A CHECK IS GONE FOR GOOD, DROP IT FROM " +
-		"<code>prReadiness.ciChecks</code>.</p>", nil
+		code("prReadiness.ciChecks") + ".", nil
 }
 
 // MergeRefusedText is auto_merge.refused_comment for GitHub's answer,
 // the head's payload.
 func MergeRefusedText(h Head) string {
 	return h.opening(mergeRefusedHeading) + "GITHUB SAID: " + code(h.Extra) +
-		". EVERY SCAN TRIES AGAIN; MERGE IT BY HAND OR REMOVE THE LABEL.</p>"
+		". EVERY SCAN TRIES AGAIN; MERGE IT BY HAND OR REMOVE THE LABEL."
 }
 
 // headings maps each readiness kind to its heading.
@@ -158,7 +154,8 @@ var headings = map[string]string{
 	MergeRefused: mergeRefusedHeading,
 }
 
-// HeadPosted reports whether text is the kind's notice of the head: its
+// HeadPosted reports whether text, a notice's HTML (HTML), is the kind's
+// notice of the head: its
 // signature in the visible text, as the legacy scripts deduplicate it
 // (already_announced), so a notice either posted counts.
 func HeadPosted(text, kind string, h Head) bool {

@@ -112,10 +112,14 @@ func Find(comments []event.TaskComment, service string, match func(string) bool)
 	return event.TaskComment{}, false
 }
 
-// TaskHref is the escaped link to a Vikunja task (subtask_chain.task_href).
-func TaskHref(web string, id int64) string {
-	return escape(fmt.Sprintf("%s/tasks/%d", strings.TrimRight(web, "/"), id))
+// taskURL is a Vikunja task's page (subtask_chain.task_href).
+func taskURL(web string, id int64) string {
+	return fmt.Sprintf("%s/tasks/%d", strings.TrimRight(web, "/"), id)
 }
+
+// TaskHref is the escaped link to a Vikunja task, as a notice's HTML
+// carries it.
+func TaskHref(web string, id int64) string { return escape(taskURL(web, id)) }
 
 // AboutTask reports whether text is a kind notice linking the task:
 // subtask_chain.carries for a per-subtask chain notice.

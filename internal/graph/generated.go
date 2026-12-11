@@ -244,6 +244,7 @@ type ComplexityRoot struct {
 
 	Mutation struct {
 		ApproveSubtasks       func(childComplexity int, id ID, key string, proposals []ID) int
+		AttachUploads         func(childComplexity int, id ID, uploads []ID) int
 		CancelBuild           func(childComplexity int, id string) int
 		CancelTask            func(childComplexity int, id ID, key string) int
 		CloseTask             func(childComplexity int, id ID, key string) int
@@ -598,6 +599,7 @@ type MutationResolver interface {
 	SetAgent(ctx context.Context, id ID, key string, agent string) (*CommandReceipt, error)
 	CreateTask(ctx context.Context, project string, key string, title string, description *string, fields *NewTaskFields) (*CreateTaskReceipt, error)
 	UpdateProjectSettings(ctx context.Context, project string, settings ProjectSettingsInput, ifUpdatedAt *time.Time) (*ProjectSettings, error)
+	AttachUploads(ctx context.Context, id ID, uploads []ID) ([]Attachment, error)
 	OnboardProject(ctx context.Context, key string, project NewProjectInput, start *bool) (*CreateTaskReceipt, error)
 	ApproveSubtasks(ctx context.Context, id ID, key string, proposals []ID) (*CommandReceipt, error)
 	RejectSubtasks(ctx context.Context, id ID, key string, proposals []ID) (*CommandReceipt, error)
@@ -1438,6 +1440,17 @@ func (e *executableSchema) Complexity(ctx context.Context, typeName, field strin
 		}
 
 		return e.ComplexityRoot.Mutation.ApproveSubtasks(childComplexity, args["id"].(ID), args["key"].(string), args["proposals"].([]ID)), true
+	case "Mutation.attachUploads":
+		if e.ComplexityRoot.Mutation.AttachUploads == nil {
+			break
+		}
+
+		args, err := ec.field_Mutation_attachUploads_args(ctx, rawArgs)
+		if err != nil {
+			return 0, false
+		}
+
+		return e.ComplexityRoot.Mutation.AttachUploads(childComplexity, args["id"].(ID), args["uploads"].([]ID)), true
 	case "Mutation.cancelBuild":
 		if e.ComplexityRoot.Mutation.CancelBuild == nil {
 			break
@@ -4296,6 +4309,28 @@ func (ec *executionContext) field_Mutation_approveSubtasks_args(ctx context.Cont
 	return args, nil
 }
 
+func (ec *executionContext) field_Mutation_attachUploads_args(ctx context.Context, rawArgs map[string]any) (map[string]any, error) {
+	var err error
+	args := map[string]any{}
+	arg0, err := graphql.ProcessArgField(ctx, rawArgs, "id",
+		func(ctx context.Context, v any) (ID, error) {
+			return ec.unmarshalNID2githubᚗcomᚋsperanoᚋgordonᚋinternalᚋgraphᚐID(ctx, v)
+		})
+	if err != nil {
+		return nil, err
+	}
+	args["id"] = arg0
+	arg1, err := graphql.ProcessArgField(ctx, rawArgs, "uploads",
+		func(ctx context.Context, v any) ([]ID, error) {
+			return ec.unmarshalNID2ᚕgithubᚗcomᚋsperanoᚋgordonᚋinternalᚋgraphᚐIDᚄ(ctx, v)
+		})
+	if err != nil {
+		return nil, err
+	}
+	args["uploads"] = arg1
+	return args, nil
+}
+
 func (ec *executionContext) field_Mutation_cancelBuild_args(ctx context.Context, rawArgs map[string]any) (map[string]any, error) {
 	var err error
 	args := map[string]any{}
@@ -6086,11 +6121,11 @@ func (ec *executionContext) _Attachment_vikunjaId(ctx context.Context, field gra
 			return obj.VikunjaID, nil
 		},
 		nil,
-		func(ctx context.Context, selections ast.SelectionSet, v int) graphql.Marshaler {
-			return ec.marshalNInt2int(ctx, selections, v)
+		func(ctx context.Context, selections ast.SelectionSet, v *int) graphql.Marshaler {
+			return ec.marshalOInt2ᚖint(ctx, selections, v)
 		},
 		true,
-		true,
+		false,
 	)
 }
 func (ec *executionContext) fieldContext_Attachment_vikunjaId(_ context.Context, field graphql.CollectedField) (fc *graphql.FieldContext, err error) {
@@ -8893,6 +8928,50 @@ func (ec *executionContext) fieldContext_Mutation_updateProjectSettings(ctx cont
 	}()
 	ctx = graphql.WithFieldContext(ctx, fc)
 	if fc.Args, err = ec.field_Mutation_updateProjectSettings_args(ctx, field.ArgumentMap(ec.Variables)); err != nil {
+		ec.Error(ctx, err)
+		return fc, err
+	}
+	return fc, nil
+}
+
+func (ec *executionContext) _Mutation_attachUploads(ctx context.Context, field graphql.CollectedField) (ret graphql.Marshaler) {
+	return graphql.ResolveField(
+		ctx,
+		ec.OperationContext,
+		field,
+		func(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
+			return ec.fieldContext_Mutation_attachUploads(ctx, field)
+		},
+		func(ctx context.Context) (any, error) {
+			fc := graphql.GetFieldContext(ctx)
+			return ec.Resolvers.Mutation().AttachUploads(ctx, fc.Args["id"].(ID), fc.Args["uploads"].([]ID))
+		},
+		nil,
+		func(ctx context.Context, selections ast.SelectionSet, v []Attachment) graphql.Marshaler {
+			return ec.marshalNAttachment2ᚕgithubᚗcomᚋsperanoᚋgordonᚋinternalᚋgraphᚐAttachmentᚄ(ctx, selections, v)
+		},
+		true,
+		true,
+	)
+}
+func (ec *executionContext) fieldContext_Mutation_attachUploads(ctx context.Context, field graphql.CollectedField) (fc *graphql.FieldContext, err error) {
+	fc = &graphql.FieldContext{
+		Object:     "Mutation",
+		Field:      field,
+		IsMethod:   true,
+		IsResolver: true,
+		Child: func(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
+			return ec.childFields_Attachment(ctx, field)
+		},
+	}
+	defer func() {
+		if r := recover(); r != nil {
+			err = ec.Recover(ctx, r)
+			ec.Error(ctx, err)
+		}
+	}()
+	ctx = graphql.WithFieldContext(ctx, fc)
+	if fc.Args, err = ec.field_Mutation_attachUploads_args(ctx, field.ArgumentMap(ec.Variables)); err != nil {
 		ec.Error(ctx, err)
 		return fc, err
 	}
@@ -16751,7 +16830,7 @@ func (ec *executionContext) _Attachment(ctx context.Context, sel ast.SelectionSe
 			}
 		case "vikunjaId":
 			out.Values[i] = ec._Attachment_vikunjaId(ctx, field, obj)
-			if out.Values[i] == graphql.Null {
+			if out.Values[i] == graphql.RequiredNull {
 				out.Invalids++
 			}
 		case "fileName":
@@ -17828,6 +17907,13 @@ func (ec *executionContext) _Mutation(ctx context.Context, sel ast.SelectionSet)
 		case "updateProjectSettings":
 			out.Values[i] = ec.OperationContext.RootResolverMiddleware(innerCtx, func(ctx context.Context) (res graphql.Marshaler) {
 				return ec._Mutation_updateProjectSettings(ctx, field)
+			})
+			if out.Values[i] == graphql.Null {
+				out.Invalids++
+			}
+		case "attachUploads":
+			out.Values[i] = ec.OperationContext.RootResolverMiddleware(innerCtx, func(ctx context.Context) (res graphql.Marshaler) {
+				return ec._Mutation_attachUploads(ctx, field)
 			})
 			if out.Values[i] == graphql.Null {
 				out.Invalids++

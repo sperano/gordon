@@ -1,26 +1,25 @@
 <script lang="ts">
-	// An entry's body in its source's format: Vikunja's HTML and Gordon's
-	// notices (made safe), GitHub's Markdown, Gordon's Markdown for a
-	// message sent through it (the owner's, an agent's reply) and plain
-	// text otherwise (a step's command and log).
+	// An entry's body in its source's format: Vikunja's HTML and the
+	// notices Gordon recorded in HTML (made safe), GitHub's Markdown,
+	// Gordon's Markdown (the owner's messages, the agents' replies, its
+	// notices; HTML comments hidden) and plain text otherwise (a step's
+	// command and log).
 	import Markdown from '../run/conversation/Markdown.svelte';
 	import { parseMarkdown } from '../run/lib/markdown';
 	import HtmlNodes from './HtmlNodes.svelte';
-	import { isHtml, sanitize } from './html';
+	import { isHtml, isMarkdown, sanitize, withoutComments } from './html';
 	import type { Entry } from './thread';
 
 	let { entry }: { entry: Pick<Entry, 'source' | 'body'> & Partial<Pick<Entry, 'kind'>> } = $props();
 
-	const GORDON_MARKDOWN = new Set(['owner_message', 'agent_reply']);
-	const markdown = $derived(entry.source === 'github' || (entry.source === 'gordon' && GORDON_MARKDOWN.has(entry.kind ?? '')));
 </script>
 
 {#if entry.body !== ''}
 	<div class="body">
 		{#if isHtml(entry)}
 			<HtmlNodes nodes={sanitize(entry.body)} />
-		{:else if markdown}
-			<Markdown blocks={parseMarkdown(entry.body)} />
+		{:else if isMarkdown(entry)}
+			<Markdown blocks={parseMarkdown(withoutComments(entry.body))} />
 		{:else}
 			<pre>{entry.body}</pre>
 		{/if}

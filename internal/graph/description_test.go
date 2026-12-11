@@ -59,7 +59,7 @@ func TestEditDescription(t *testing.T) {
 func TestEditDescriptionRefusals(t *testing.T) {
 	cases := []struct{ name, args, msg string }{
 		{"no task", `id: 9, description: "x"`, graph.ErrNoTask.Error()},
-		{"archived", `id: 3, description: "x"`, graph.ErrTaskArchived.Error()},
+		{"archived", `id: 3, description: "x"`, graph.ErrDescriptionArchived.Error()},
 		{"bad id", `id: 0, description: "x"`, graph.ErrBadID.Error()},
 		{"too long", `id: 1, description: "` + strings.Repeat("a", event.MaxSubtaskDescText+1) + `"`,
 			"bad command: malformed delivery: description is over 16384 bytes"},

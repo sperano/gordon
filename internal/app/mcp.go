@@ -29,8 +29,8 @@ func mcpKeyring(cfg config.Worker) (*mcp.Keyring, error) {
 // startMCP serves the agent listener when it is configured: the agent
 // MCP server, the session store and, with messages (nil without Kelos),
 // the live run's message route, all authenticated by the task token. It runs in the worker, which holds what the tools read: the
-// task rows, descriptions and transcript (the worker role reads them) and
-// the Vikunja reader for attachments.
+// task rows, descriptions, transcript and attachments (the worker role
+// reads them).
 func startMCP(g *group, log *slog.Logger, cfg config.Worker, reads mcp.Reads, sessions session.Store,
 	messages inject.Source, keys *mcp.Keyring, m *metrics.Metrics, onListen OnListen) error {
 	if cfg.MCP.ListenAddr == "" || keys == nil {

@@ -32,13 +32,13 @@ func ProposedText(agent, trigger string, items []Proposed) string {
 	if len(items) == 1 {
 		verb = "WAITS"
 	}
-	fmt.Fprintf(&b, "<p>SUBTASKS PROPOSED: AGENT %s PROPOSES %d SUBTASK%s THAT %s FOR YOUR GO.</p><ol>",
+	fmt.Fprintf(&b, "SUBTASKS PROPOSED: AGENT %s PROPOSES %d SUBTASK%s THAT %s FOR YOUR GO.\n\n",
 		code(agent), len(items), plural(len(items), "S"), verb)
-	for _, it := range items {
-		fmt.Fprintf(&b, "<li>%s (%s)</li>", escape(it.Title), code(it.Mode))
+	for i, it := range items {
+		fmt.Fprintf(&b, "%d. %s (%s)\n", i+1, mdText(it.Title), code(it.Mode))
 	}
-	fmt.Fprintf(&b, "</ol><p>APPROVE OR REJECT THEM ONE BY ONE ON THE TASK'S PAGE, OR ALL AT ONCE WITH %s OR %s. "+
-		"NOTHING STARTS BEFORE YOUR GO.</p>", code(trigger+" approve-subtasks"), code(trigger+" reject-subtasks"))
+	fmt.Fprintf(&b, "\nAPPROVE OR REJECT THEM ONE BY ONE ON THE TASK'S PAGE, OR ALL AT ONCE WITH %s OR %s. "+
+		"NOTHING STARTS BEFORE YOUR GO.", code(trigger+" approve-subtasks"), code(trigger+" reject-subtasks"))
 	return b.String()
 }
 
@@ -56,15 +56,14 @@ type Settled struct {
 // takes one, starts with its own notice).
 func SettledText(agent string, items []Settled) string {
 	var b strings.Builder
-	fmt.Fprintf(&b, "<p>SUBTASKS SETTLED: EVERY SUBTASK AGENT %s WAITED FOR IS SETTLED.</p><ul>", code(agent))
+	fmt.Fprintf(&b, "SUBTASKS SETTLED: EVERY SUBTASK AGENT %s WAITED FOR IS SETTLED.\n", code(agent))
 	for _, it := range items {
 		id := "PROPOSAL"
 		if it.TaskID > 0 {
 			id = fmt.Sprintf("TASK %d", it.TaskID)
 		}
-		fmt.Fprintf(&b, "<li>%s %s (%s): %s</li>", id, escape(it.Title), code(it.Mode), code(it.Outcome))
+		fmt.Fprintf(&b, "\n- %s %s (%s): %s", id, mdText(it.Title), code(it.Mode), code(it.Outcome))
 	}
-	b.WriteString("</ul>")
 	return b.String()
 }
 
