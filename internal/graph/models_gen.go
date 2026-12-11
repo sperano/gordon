@@ -263,6 +263,13 @@ type CommandReceipt struct {
 	Duplicate bool `json:"duplicate"`
 }
 
+// A cores choice a task may name.
+type CoreChoice struct {
+	Name string `json:"name"`
+	// The whole CPU cores its runs request.
+	Cores int `json:"cores"`
+}
+
 // A stored createTask: the task appears in the project once the worker created it.
 type CreateTaskReceipt struct {
 	Project string `json:"project"`
@@ -313,6 +320,13 @@ type LimitWindow struct {
 	ResetKnown bool      `json:"resetKnown"`
 	// No run on the account succeeded since the stop.
 	Active bool `json:"active"`
+}
+
+// A memory limit choice a task may name.
+type MemoryChoice struct {
+	Name string `json:"name"`
+	// The memory limit of its runs, a Kubernetes quantity (8Gi).
+	Memory string `json:"memory"`
 }
 
 // A token just minted: secret is shown this once.
@@ -419,6 +433,10 @@ type NewTaskProject struct {
 	Modes []TaskMode `json:"modes"`
 	// Every agent, by name.
 	Agents []NewTaskAgent `json:"agents"`
+	// The configured cores choices, fewest cores first (then by name); empty when the deployment gives the web app none.
+	Cores []CoreChoice `json:"cores"`
+	// The configured memory limit choices, smallest first (then by name); empty when the deployment gives the web app none.
+	Memory []MemoryChoice `json:"memory"`
 }
 
 // A relation of a new task: it relates to the task other as kind says.
@@ -1118,6 +1136,64 @@ func (e *CostStatus) UnmarshalJSON(b []byte) error {
 }
 
 func (e CostStatus) MarshalJSON() ([]byte, error) {
+	var buf bytes.Buffer
+	e.MarshalGQL(&buf)
+	return buf.Bytes(), nil
+}
+
+// How a task's description is written.
+type DescriptionFormat string
+
+const (
+	// Vikunja's HTML.
+	DescriptionFormatHTML DescriptionFormat = "HTML"
+	// Markdown written in Gordon.
+	DescriptionFormatMarkdown DescriptionFormat = "MARKDOWN"
+)
+
+var AllDescriptionFormat = []DescriptionFormat{
+	DescriptionFormatHTML,
+	DescriptionFormatMarkdown,
+}
+
+func (e DescriptionFormat) IsValid() bool {
+	switch e {
+	case DescriptionFormatHTML, DescriptionFormatMarkdown:
+		return true
+	}
+	return false
+}
+
+func (e DescriptionFormat) String() string {
+	return string(e)
+}
+
+func (e *DescriptionFormat) UnmarshalGQL(v any) error {
+	str, ok := v.(string)
+	if !ok {
+		return fmt.Errorf("enums must be strings")
+	}
+
+	*e = DescriptionFormat(str)
+	if !e.IsValid() {
+		return fmt.Errorf("%s is not a valid DescriptionFormat", str)
+	}
+	return nil
+}
+
+func (e DescriptionFormat) MarshalGQL(w io.Writer) {
+	_, _ = fmt.Fprint(w, strconv.Quote(e.String()))
+}
+
+func (e *DescriptionFormat) UnmarshalJSON(b []byte) error {
+	s, err := strconv.Unquote(string(b))
+	if err != nil {
+		return err
+	}
+	return e.UnmarshalGQL(s)
+}
+
+func (e DescriptionFormat) MarshalJSON() ([]byte, error) {
 	var buf bytes.Buffer
 	e.MarshalGQL(&buf)
 	return buf.Bytes(), nil

@@ -4,6 +4,7 @@ import (
 	"context"
 	"net/http"
 	"net/http/httptest"
+	"strings"
 	"testing"
 	"time"
 
@@ -11,6 +12,7 @@ import (
 	"github.com/sperano/gordon/internal/asklane"
 	"github.com/sperano/gordon/internal/config"
 	"github.com/sperano/gordon/internal/kelos"
+	"github.com/sperano/gordon/internal/mcp"
 	"github.com/sperano/gordon/internal/profile"
 	"github.com/sperano/gordon/internal/store"
 )
@@ -29,12 +31,15 @@ func TestAskWiring(t *testing.T) {
 	cfg := config.Worker{Routing: profile.Defaults(), Kelos: &config.Kelos{BusyDelay: 9 * time.Second}}
 	s := &store.Store{}
 	k := &kelos.Client{BaseURL: srv.URL, Namespace: "kelos-agents", HTTP: srv.Client()}
-	ex, ok := executors(cfg, s, k, nil, nil, discardLog(), nil, nil)[action.AskSession].(*asklane.Executor)
+	ex, ok := executors(cfg, s, k, nil, nil, discardLog(), nil, nil, nil)[action.AskSession].(*asklane.Executor)
 	if !ok {
 		t.Fatal("no ask executor with Kelos")
 	}
 	if ex.Kelos != k || ex.Store != s || ex.BusyDelay != 9*time.Second || ex.Now == nil {
 		t.Errorf("executor %+v", ex)
+	}
+	if ex.Tokens != nil {
+		t.Errorf("tokens %v without a key, want none", ex.Tokens)
 	}
 	if _, err := ex.Dial(context.Background(), "ask-gordon-0"); !kelos.IsRefused(err) {
 		t.Fatalf("dial: %v, want the server's refusal", err)
@@ -43,7 +48,15 @@ func TestAskWiring(t *testing.T) {
 		query != "command=%2Fkelos%2Fbin%2Fkelos-session-runtime&command=client&container=kelos-agent&stderr=true&stdin=true&stdout=true" {
 		t.Errorf("dialed %s ? %s", path, query)
 	}
-	if _, ok := executors(config.Worker{Routing: profile.Defaults()}, s, nil, nil, nil, discardLog(), nil, nil)[action.AskSession]; ok {
+	keys, err := mcp.NewKeyring([]byte(strings.Repeat("k", mcp.MinKeyBytes)))
+	if err != nil {
+		t.Fatal(err)
+	}
+	keyed, _ := executors(cfg, s, k, nil, nil, discardLog(), nil, nil, keys)[action.AskSession].(*asklane.Executor)
+	if keyed == nil || keyed.Tokens != keys {
+		t.Errorf("keyed executor %+v, want the keyring's tokens", keyed)
+	}
+	if _, ok := executors(config.Worker{Routing: profile.Defaults()}, s, nil, nil, nil, discardLog(), nil, nil, nil)[action.AskSession]; ok {
 		t.Error("an ask executor without Kelos")
 	}
 }

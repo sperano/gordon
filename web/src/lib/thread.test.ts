@@ -117,7 +117,9 @@ describe('loadSide', () => {
 		const ownProposal = { id: '8', state: 'PROPOSED' as const, parent: { id: '3', title: 'Epic' } };
 		const agentSubtasks = { proposals: [], wake: null };
 		const { task, relations, siblings, pullRequests, runs, runStreams } = thread({ runStreams: [stream('aa')] });
-		const side = { relations, siblings, pullRequests, runs, runStreams, agentSubtasks, ownProposal };
+		const description = 'Edited *here*';
+		const descriptionFormat = 'MARKDOWN' as const;
+		const side = { description, descriptionFormat, relations, siblings, pullRequests, runs, runStreams, agentSubtasks, ownProposal };
 		const { fetchFn, requests } = api({ task: { ...task, ...side } });
 		expect(await loadSide(fetchFn, '1')).toEqual({ task, ...side });
 		expect(requests).toEqual([{ query: SIDE_QUERY, variables: { id: '1' } }]);

@@ -183,8 +183,12 @@ func taskSyncer(cfg config.Worker, s *store.Store, vikunja upstream.Vikunja, m *
 	if cfg.Lifecycle.TaskSyncInterval <= 0 {
 		return nil
 	}
-	return &tasksync.Syncer{Vikunja: vikunja, Store: s, Config: cfg.Routing, Metrics: m,
+	ts := &tasksync.Syncer{Vikunja: vikunja, Store: s, Config: cfg.Routing, Metrics: m,
 		Log: log.With("pass", "task-sync")}
+	if cfg.Kelos != nil {
+		ts.Choices = tasksync.Choices{Cores: cfg.Kelos.Dispatch.CoreLabels, Memory: cfg.Kelos.Dispatch.MemoryLabels}
+	}
+	return ts
 }
 
 // startTaskSync runs the task sync in g, on its interval, when it is on.

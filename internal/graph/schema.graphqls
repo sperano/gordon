@@ -206,6 +206,23 @@ type Mutation {
   approveSubtasks(id: ID!, key: String!, proposals: [ID!]!): CommandReceipt!
   "Queues the owner's no-go for the task's agent subtask proposals named in proposals, as approveSubtasks takes them: a rejected subtask never starts (closed as won't do once created)."
   rejectSubtasks(id: ID!, key: String!, proposals: [ID!]!): CommandReceipt!
+  """
+  Replaces the task's description with description (Markdown, at most 16
+  KiB) and answers the task. Not a command: it is written at once, and
+  the task's transcript records it (a command entry, detail
+  edit-description, body the new text) unless it changed nothing. Neither
+  the task sync nor the Vikunja import overwrites it afterwards; Vikunja's
+  copy is left as it is. Refused on an archived task.
+  """
+  editDescription(id: ID!, description: String!): Task!
+}
+
+"How a task's description is written."
+enum DescriptionFormat {
+  "Vikunja's HTML."
+  HTML
+  "Markdown written in Gordon."
+  MARKDOWN
 }
 
 """
@@ -526,8 +543,14 @@ type Task {
   agents: [String!]!
   "The projects moveTask takes: every configured project but the task's own, in the configuration's order; empty for a task of a project the configuration does not name."
   moveProjects: [String!]!
-  "The task's description (Vikunja HTML) as the Vikunja import read it; null before an import."
+  """
+  The task's description, in descriptionFormat: Vikunja's HTML (as the
+  task sync, the import or the task's creation wrote it) or the Markdown
+  of an edit in Gordon (editDescription); null while the task has none.
+  """
   description: String
+  "The format of description."
+  descriptionFormat: DescriptionFormat!
   "The attachments Gordon holds (copied by the Vikunja import, or uploaded in the web app), oldest first."
   attachments: [Attachment!]!
   relations: Relations!

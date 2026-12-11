@@ -48,6 +48,9 @@ type Syncer struct {
 	Vikunja Vikunja
 	Store   Store
 	Config  profile.Config
+	// Choices are the cores and memory choices a task row is filled
+	// from while it has none (none: no row is filled).
+	Choices Choices
 	Metrics *metrics.Metrics
 	Log     *slog.Logger
 
@@ -115,6 +118,7 @@ func (s *Syncer) pass(ctx context.Context) (int, error) {
 			done = append(done, t.ID)
 		}
 		row, r := Derive(s.Config, proj, t)
+		s.Choices.fill(&row, t)
 		rows, rels = append(rows, row), append(rels, r...)
 	}
 	changed, err := s.Store.SyncTasks(ctx, rows, rels)

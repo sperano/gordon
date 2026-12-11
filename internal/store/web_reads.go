@@ -26,9 +26,10 @@ type TaskView struct {
 	// Deleted is a task the owner deleted (the delete command): left out
 	// of Tasks.
 	Deleted bool
-	// Description is the task's description as the Vikunja import read
-	// it (TaskView only; nil before an import).
-	Description *string
+	// Description is the task's description in DescriptionFormat
+	// (TaskView only; nil while the row has none).
+	Description       *string
+	DescriptionFormat DescriptionFormat
 	// Snooze is the owner's snooze on the task.
 	Snooze Snooze
 	// OpenBlockers counts the tasks blocking it that are neither done nor
@@ -87,7 +88,8 @@ type ParentView struct {
 // taskViewColumns are a TaskView's columns of tasks t, in scanTaskView's
 // order.
 const taskViewColumns = `t.id, coalesce(t.vikunja_id, 0), t.project, t.title, t.status, t.mode, coalesce(t.agent, ''),
-	coalesce(t.effort, ''), t.flag_local, t.flag_manual_steps, t.flag_fix_suggestions, t.created_at, t.updated_at,
+	coalesce(t.effort, ''), t.flag_local, t.flag_manual_steps, t.flag_fix_suggestions, coalesce(t.cores, ''),
+	coalesce(t.memory, ''), t.created_at, t.updated_at,
 	t.archived_at IS NOT NULL, t.deleted_at IS NOT NULL,
 	CASE WHEN t.snoozed_until > now() THEN t.snoozed_until END, t.snoozed_for_blockers, ` + openBlockers + ``
 
@@ -106,7 +108,8 @@ func scanTaskView(row pgx.Row, leading ...any) (TaskView, error) {
 	var v TaskView
 	var status, mode string
 	dest := append(leading, &v.ID, &v.Row.VikunjaID, &v.Row.Project, &v.Row.Title, &status, &mode,
-		&v.Row.Agent, &v.Row.Effort, &v.Row.Local, &v.Row.ManualSteps, &v.Row.FixSuggestions, &v.CreatedAt,
+		&v.Row.Agent, &v.Row.Effort, &v.Row.Local, &v.Row.ManualSteps, &v.Row.FixSuggestions, &v.Row.Cores,
+		&v.Row.Memory, &v.CreatedAt,
 		&v.UpdatedAt, &v.Archived, &v.Deleted, &v.Snooze.Until, &v.Snooze.ForBlockers, &v.OpenBlockers)
 	err := row.Scan(dest...)
 	v.Row.Status, v.Row.Mode = TaskStatus(status), TaskMode(mode)
@@ -117,9 +120,10 @@ func scanTaskView(row pgx.Row, leading ...any) (TaskView, error) {
 // when there is none.
 func (s *Store) TaskView(ctx context.Context, id int64) (TaskView, error) {
 	var desc *string
-	v, err := scanTaskView(s.pool.QueryRow(ctx, `SELECT t.description, `+taskViewColumns+` FROM tasks t WHERE t.id = $1`, id),
-		&desc)
-	v.Description = desc
+	var format string
+	v, err := scanTaskView(s.pool.QueryRow(ctx, `SELECT t.description, t.description_format, `+taskViewColumns+`
+		FROM tasks t WHERE t.id = $1`, id), &desc, &format)
+	v.Description, v.DescriptionFormat = desc, DescriptionFormat(format)
 	if errors.Is(err, pgx.ErrNoRows) {
 		return TaskView{}, ErrNoTask
 	}

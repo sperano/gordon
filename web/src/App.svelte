@@ -20,6 +20,7 @@
 	import { loadBuildOutput } from './lib/buildoutput';
 	import { openBuildsStream, type OpenBuildsStream } from './lib/buildsstream';
 	import { commandsApi } from './lib/commands';
+	import { descriptionsApi } from './lib/description';
 	import { attachApi } from './lib/attachments';
 	import { avatarURL } from './lib/avatar';
 	import { loadCost } from './lib/cost';
@@ -116,7 +117,9 @@
 			? `${route.project ?? 'All projects'} / ${headings[route.page]}`
 			: route.page === 'settings' && route.project !== null
 				? `${route.project} / Settings`
-				: headings[route.page]
+				: route.page === 'task'
+					? `${headings.task} ${route.id}`
+					: headings[route.page]
 	);
 
 	/** The key that opens the quick-add line from any page. */
@@ -126,6 +129,7 @@
 	const INBOX_HREF = '/';
 	const tasks = $derived(newTaskApi(fetchFn));
 	const commands = $derived(commandsApi(fetchFn));
+	const descriptions = $derived(descriptionsApi(fetchFn));
 	const settings = $derived(settingsApi(fetchFn));
 	const tokens = $derived(tokensApi(fetchFn));
 	const projects = $derived(newProjectApi(fetchFn));
@@ -207,6 +211,7 @@
 					{commands}
 					{relations}
 					{tasks}
+					{descriptions}
 					decide={(decision, id, key, proposals) => sendDecision(fetchFn, decision, id, key, proposals)}
 					{attach}
 					{snooze}

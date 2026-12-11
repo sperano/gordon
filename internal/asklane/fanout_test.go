@@ -45,7 +45,7 @@ func fanOutAction(t *testing.T, name, variant string) action.Action {
 func TestFanOutAsksEachSessionOnItsOwn(t *testing.T) {
 	rts := map[string]*fakeRuntime{"ask-gordon-0": {onMessage: answer("t-1", StatusCompleted)},
 		"ask-gordon-gpt-0": {onMessage: answer("t-9", StatusCompleted)}}
-	st := &fakeStore{}
+	st := &fakeStore{gordonIDs: map[int64]int64{2077: gordonTask}}
 	var dialed []string
 	ex := &Executor{Kelos: &sessionsByName{}, Store: st, BusyDelay: busyDelay, Now: func() time.Time { return at },
 		Dial: func(ctx context.Context, pod string) (Stream, error) {
