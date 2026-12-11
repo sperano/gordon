@@ -150,9 +150,15 @@ export function settle(draft: SettingsDraft, page: SettingsPage): SettingsDraft 
 	return agentEfforts(page, draft.defaultAgent).includes(draft.defaultEffort) ? draft : { ...draft, defaultEffort: '' };
 }
 
+/** The settings draft sends, its reviewers in a fixed order: they are a
+ * set, so their order alone is no change. */
+function comparable(draft: SettingsDraft): string {
+	return JSON.stringify(inputOf({ ...draft, reviewers: [...draft.reviewers].sort() }));
+}
+
 /** Whether two drafts send the same settings. */
 export function sameDraft(a: SettingsDraft, b: SettingsDraft): boolean {
-	return JSON.stringify(inputOf(a)) === JSON.stringify(inputOf(b));
+	return comparable(a) === comparable(b);
 }
 
 /** Whether draft differs from the settings it was read from. */

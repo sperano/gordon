@@ -45,6 +45,21 @@ describe('SettingsForm', () => {
 		expect(screen.getByRole('status').textContent).toBe('Saved gordon settings.');
 	});
 
+	it('saves the slots typed when Enter submits the form', async () => {
+		const sent: SettingsDraft[] = [];
+		const save = async (draft: SettingsDraft) => {
+			sent.push(draft);
+			return settings({ concurrencySlots: draft.concurrencySlots ?? 0, updatedAt: SAVED_AT });
+		};
+		render(SettingsForm, { page: page(), settings: settings(), save, onreload: () => {}, now: NOW });
+		await fireEvent.input(screen.getByLabelText('Parallel slots'), { target: { value: '5' } });
+		expect(sent).toEqual([]);
+		await fireEvent.submit(screen.getByRole('form', { name: 'gordon settings' }));
+		await settle();
+		expect(sent.map((draft) => draft.concurrencySlots)).toEqual([5]);
+		expect(screen.getByRole('status').textContent).toBe('Saved gordon settings.');
+	});
+
 	it('keeps every field editable while a save is sent, and saves a change made meanwhile after it', async () => {
 		const held = heldSave();
 		render(SettingsForm, { page: page(), settings: settings(), save: held.save, onreload: () => {}, now: NOW });
