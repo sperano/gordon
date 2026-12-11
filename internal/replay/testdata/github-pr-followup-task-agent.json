@@ -111,14 +111,6 @@
             "kind": "convert-to-draft",
             "target": "github/sperano/vigie/pull/42",
             "detail": "grdn-401-vigie-followup-42-cmt700003"
-          },
-          {
-            "key": "post-notice:github/sperano/vigie/pull/42:start:grdn-401-vigie-followup-42-cmt700003",
-            "kind": "post-notice",
-            "target": "github/sperano/vigie/pull/42",
-            "value": "start",
-            "detail": "grdn-401-vigie-followup-42-cmt700003",
-            "after": "submit-task:kelos/kelos-agents/grdn-401-vigie-followup-42-cmt700003"
           }
         ]
       }

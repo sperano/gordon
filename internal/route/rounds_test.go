@@ -251,7 +251,7 @@ func TestSuggestionsCapIsPerPullRequest(t *testing.T) {
 	}
 }
 
-func TestCappedRequestIsNotDraftedOrAnnounced(t *testing.T) {
+func TestCappedRequestIsNotDrafted(t *testing.T) {
 	r := router()
 	r.Config.Policy.MaxRoundsPerPR = 1
 	fd := family(t, r.Decide(botReview(t, cubic, "**1 issue found**", "now"),
@@ -261,17 +261,17 @@ func TestCappedRequestIsNotDraftedOrAnnounced(t *testing.T) {
 			t.Errorf("capped request writes %s", a.Key)
 		}
 	}
-	// The same request dispatched below the cap is drafted and announced.
+	// The same request dispatched below the cap is drafted; no start
+	// notice is posted on the pull request.
 	fd = family(t, r.Decide(botReview(t, cubic, "**1 issue found**", "now"),
 		withLinked(route.State{PullRequest: openPR(), History: rounds(0)}), replay.Ledger{}))
 	want := []string{"submit-task:kelos/kelos-agents/grdn-7-vigie-followup-4-rev88",
-		"convert-to-draft:github/sperano/vigie/pull/4",
-		"post-notice:github/sperano/vigie/pull/4:start:grdn-7-vigie-followup-4-rev88"}
+		"convert-to-draft:github/sperano/vigie/pull/4"}
 	if got := keys(fd.Actions); !slices.Equal(got, want) {
 		t.Errorf("actions %v, want %v", got, want)
 	}
-	if fd.Actions[1].After != "" || fd.Actions[2].After != fd.Actions[0].Key {
-		t.Errorf("draft waits for %q, notice for %q", fd.Actions[1].After, fd.Actions[2].After)
+	if fd.Actions[1].After != "" {
+		t.Errorf("draft waits for %q", fd.Actions[1].After)
 	}
 }
 

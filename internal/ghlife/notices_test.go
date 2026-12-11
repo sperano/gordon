@@ -18,15 +18,16 @@ func TestNoticeListingAtThePageCap(t *testing.T) {
 	for range maxCommentPages * commentsPerPage {
 		f.addComment(appBot, "an earlier notice")
 	}
-	e, _ := executor(f, runs())
-	if err := e.Execute(ctx, start()); err != nil {
+	e, _ := executor(f, failedRuns())
+	a := action.Notice(pr4, notice.Failed, runName)
+	if err := e.Execute(ctx, a); err != nil {
 		t.Fatalf("exactly at the cap: %v, want the notice posted", err)
 	}
 	if want := []string{"comment"}; !slices.Equal(f.writes, want) {
 		t.Fatalf("writes %v, want %v", f.writes, want)
 	}
 	f.addComment(appBot, "one more")
-	_, err := e.Recover(ctx, start())
+	_, err := e.Recover(ctx, a)
 	if !worker.IsPermanent(err) || err.Error() != "permanent: comments of sperano/vigie#4: over 10000, the notice cannot be checked" {
 		t.Errorf("over the cap: %v, want the permanent over-the-cap refusal", err)
 	}

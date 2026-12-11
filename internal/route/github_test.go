@@ -129,8 +129,7 @@ func TestPRCommentGates(t *testing.T) {
 	draft := openPR()
 	draft.Draft = true
 	fd := family(t, r.Decide(body(), linkedState(draft), replay.Ledger{}))
-	want := []string{"submit-task:kelos/kelos-agents/grdn-7-vigie-followup-4-cmt77", "react:github/sperano/vigie/c/77:eyes",
-		"post-notice:github/sperano/vigie/pull/4:start:grdn-7-vigie-followup-4-cmt77"}
+	want := []string{"submit-task:kelos/kelos-agents/grdn-7-vigie-followup-4-cmt77", "react:github/sperano/vigie/c/77:eyes"}
 	if got := keys(fd.Actions); !slices.Equal(got, want) {
 		t.Errorf("draft PR actions %v, want %v", got, want)
 	}
@@ -289,8 +288,7 @@ func TestOwnerReactionTargetsNodeID(t *testing.T) {
 	delete(noNode["comment"].(map[string]any), "node_id")
 	fd = family(t, r.Decide(ghDelivery(t, "issue_comment", noNode), st, replay.Ledger{}))
 	want := []string{"submit-task:kelos/kelos-agents/grdn-7-vigie-followup-4-cmt77",
-		"convert-to-draft:github/sperano/vigie/pull/4",
-		"post-notice:github/sperano/vigie/pull/4:start:grdn-7-vigie-followup-4-cmt77"}
+		"convert-to-draft:github/sperano/vigie/pull/4"}
 	if got := keys(fd.Actions); !slices.Equal(got, want) {
 		t.Errorf("no node id actions %v, want %v", got, want)
 	}

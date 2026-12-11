@@ -7,9 +7,7 @@ import (
 	"slices"
 	"strings"
 
-	"github.com/sperano/gordon/internal/action"
 	"github.com/sperano/gordon/internal/event"
-	"github.com/sperano/gordon/internal/notice"
 	"github.com/sperano/gordon/internal/profile"
 	"github.com/sperano/gordon/internal/run"
 )
@@ -82,10 +80,7 @@ func (r Router) conflict(ev event.Event, st State, led Ledger) Decision {
 		PR: pr.Number, Episode: Episode(gh.Repository, proj.Workspace, variant, pr.Number, pr.BaseSHA, pr.HeadSHA),
 		HeadRef: pr.HeadRef}.Keyed(prKey(st))
 	req := profile.Request{Project: proj.Name, Variant: variant, Mode: profile.ModeFollowUp}
-	if rn, submit, ok := r.submit(&fd, led, id, req); ok {
-		target := action.PullRequest(gh.Repository, pr.Number)
-		fd.Actions = append(fd.Actions, action.Notice(target, notice.Start, rn.Name).WaitFor(submit))
-	}
+	r.submit(&fd, led, id, req)
 	return Decision{Families: []FamilyDecision{fd}}
 }
 

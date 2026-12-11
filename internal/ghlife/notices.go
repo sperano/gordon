@@ -93,12 +93,9 @@ func (e *Executor) trusted(ctx context.Context, t Target) ([]comment, error) {
 }
 
 // legacyPosted reports a notice of the same intent posted by the legacy
-// script it replaces: the start comment of that Task, the PR's one cap
-// notice of each kind.
+// script it replaces: the PR's one cap notice of each kind.
 func legacyPosted(a action.Action, body string) bool {
 	switch a.Value {
-	case notice.Start:
-		return notice.HasKind(body, notice.Start, a.Detail)
 	case notice.ReviewCap:
 		return notice.ReviewCapPosted(body)
 	case notice.SuggestionsCap:
@@ -110,9 +107,14 @@ func legacyPosted(a action.Action, body string) bool {
 // noticeApplied reports a notice already on the pull request: its
 // recorded comment, or one posted before Gordon recorded them. Only the
 // check under the lock, which has the text, recovers an ambiguous post.
+// A start notice is never posted on a pull request any more: one still
+// queued from before counts as done.
 func (e *Executor) noticeApplied(ctx context.Context, a action.Action, t Target) (bool, error) {
 	if err := pullTarget(a, t); err != nil {
 		return false, err
+	}
+	if a.Value == notice.Start {
+		return true, nil
 	}
 	rec, err := e.Notices.NoticePost(ctx, a.Key)
 	if err != nil {
@@ -178,8 +180,6 @@ func (e *Executor) bots() []string {
 func (e *Executor) render(ctx context.Context, a action.Action, t Target) (string, error) {
 	p := e.Policy
 	switch a.Value {
-	case notice.Start:
-		return e.startText(ctx, a.Detail, t)
 	case notice.ReviewCap:
 		return notice.ReviewCapText(e.bots(), p.MaxRoundsPerPR, p.Trigger), nil
 	case notice.SuggestionsCap:
@@ -190,32 +190,6 @@ func (e *Executor) render(ctx context.Context, a action.Action, t Target) (strin
 		return e.gaveUpText(ctx, a.Detail)
 	}
 	return "", worker.Permanent(fmt.Errorf("no GitHub notice %q", a.Value))
-}
-
-// startText is the run's start notice; the task page link only on a
-// private repository (announce_github_start.private_links): it names a
-// private host. A public repository's notice reads no task row.
-func (e *Executor) startText(ctx context.Context, name string, t Target) (string, error) {
-	r, err := e.Runs.RunInfo(ctx, name)
-	if err != nil {
-		return "", err
-	}
-	s := notice.PRStartInfo{Task: name, Model: r.Model, Effort: r.Effort}
-	task := runTask(r)
-	if !e.Links.MayLinkRef(task) {
-		return notice.PRStartText(s), nil
-	}
-	repo, err := e.visibility(ctx, t)
-	if err != nil {
-		return "", err
-	}
-	if !repo.Private {
-		return notice.PRStartText(s), nil
-	}
-	if s.TaskURL, err = e.Links.RefPage(ctx, task); err != nil {
-		return "", err
-	}
-	return notice.PRStartText(s), nil
 }
 
 // runTask is the run's task: its identity's (run.Identity.Task), or the
@@ -249,8 +223,8 @@ func (e *Executor) visibility(ctx context.Context, t Target) (repoVisibility, er
 }
 
 // failedText is a failed PR run's notice: its Task's status message and
-// the task page link on a private repository only, as for the start
-// notice: the message is the agent's or the cluster's text. A follow-up's
+// the task page link on a private repository only, as the link names a
+// private host: the message is the agent's or the cluster's text. A follow-up's
 // says its pull request is left a draft while Gordon's draft record is
 // there.
 func (e *Executor) failedText(ctx context.Context, name string, t Target) (string, error) {

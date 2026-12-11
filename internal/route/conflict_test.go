@@ -71,9 +71,10 @@ func TestConflictDispatch(t *testing.T) {
 		rn.Identity.Project != "vigie" || rn.Profile.Mode != "followup" {
 		t.Errorf("run %+v", rn)
 	}
-	want := []string{"submit-task:kelos/kelos-agents/" + name, "post-notice:github/sperano/vigie/pull/4:start:" + name}
-	if !slices.Equal(keys(fd.Actions), want) || fd.Actions[1].After != fd.Actions[0].Key {
-		t.Errorf("actions %v, want %v, the notice after the submission", keys(fd.Actions), want)
+	// The submission alone: no start notice on the pull request.
+	want := []string{"submit-task:kelos/kelos-agents/" + name}
+	if !slices.Equal(keys(fd.Actions), want) {
+		t.Errorf("actions %v, want %v", keys(fd.Actions), want)
 	}
 	if dec.RequestKey != "github/sperano/vigie/pull/4/gordon-conflict/"+conflictHead {
 		t.Errorf("request key %q", dec.RequestKey)
