@@ -453,7 +453,7 @@ enum MessageMode {
 "A stored command: its outcome lands in the task's status and transcript."
 type CommandReceipt {
   task: ID!
-  "The /v2/ API's name of the command: start, cancel, close, re-review, merge-when-green, set-relation, run-steps, retract, ask, fan-out, do, note, approve-subtasks, reject-subtasks, set-fix-suggestions, set-agent or move."
+  "The /v2/ API's name of the command: start, cancel, close, re-review, merge-when-green, set-relation, run-steps, retract, ask, fan-out, do, note, approve-subtasks, reject-subtasks, set-fix-suggestions, set-agent, set-resources or move."
   command: String!
   "The key was already sent for the task: the first command sent with it is the one decided."
   duplicate: Boolean!
@@ -507,6 +507,8 @@ type TaskSummary {
   manualSteps: Boolean!
   "Whether review bots' suggestions, not only their blocking findings, start follow-ups on the task's pull requests."
   fixSuggestions: Boolean!
+  "Whether the task carries the trusted auto-merge label (mergeWhenGreen), as the task sync last read it: its pull request is merged once its checks and reviews pass."
+  autoMerge: Boolean!
   "A task the Vikunja import archived (closed in Vikunja, or of a project Gordon does not route): read-only, every command on it refused."
   archived: Boolean!
   "A task the owner deleted (deleteTask): left out of the board, the list and the inbox; its page and transcript stay."
@@ -535,6 +537,8 @@ type Task {
   local: Boolean!
   manualSteps: Boolean!
   fixSuggestions: Boolean!
+  "Whether the task carries the trusted auto-merge label (mergeWhenGreen), as the task sync last read it."
+  autoMerge: Boolean!
   archived: Boolean!
   deleted: Boolean!
   createdAt: Time!

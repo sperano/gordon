@@ -58,3 +58,14 @@ func compareMemory(a, b string) int {
 	}
 	return qa.Cmp(qb)
 }
+
+// taskChoices are the cores and memory choices a task of project may be
+// set to: the configured ones, none in a project the routing
+// configuration does not name (the worker decides no command on its
+// tasks).
+func (r *Resolver) taskChoices(project string) ([]CoreChoice, []MemoryChoice) {
+	if _, ok := r.Routing.ProjectNamed(project); !ok {
+		return []CoreChoice{}, []MemoryChoice{}
+	}
+	return r.Choices.coreChoices(), r.Choices.memoryChoices()
+}

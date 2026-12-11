@@ -17,4 +17,8 @@ type Task struct {
 	// choices; nil for none.
 	Cores  *string
 	Memory *string
+	// CoreChoices and MemoryChoices are the choices setResources takes
+	// (taskChoices).
+	CoreChoices   []CoreChoice
+	MemoryChoices []MemoryChoice
 }

@@ -15,17 +15,26 @@ import (
 func TestCommandComment(t *testing.T) {
 	cases := []struct {
 		name      string
+		author    string
 		assignees []string
 		agent     string
 	}{
-		{"names the task's agent", []string{"eric", "claude-opus"}, "claude-opus"},
-		{"names no agent without one", []string{"eric"}, notice.UnnamedAgent},
-		{"names no agent with two", []string{"claude-opus", "gpt-sol"}, notice.UnnamedAgent},
+		{"names the task's agent", "", []string{"eric", "claude-opus"}, "claude-opus"},
+		{"names no agent without one", "", []string{"eric"}, notice.UnnamedAgent},
+		{"names no agent with two", "", []string{"claude-opus", "gpt-sol"}, notice.UnnamedAgent},
+		{"names its author over the task's agent", "workstation-claude", []string{"claude-opus"}, "workstation-claude"},
+		{"names its author without an agent", "workstation-codex", []string{"eric"}, "workstation-codex"},
 	}
 	for _, c := range cases {
 		t.Run(c.name, func(t *testing.T) {
-			d, fd := decideCmd(t, router(), event.Command{Name: event.CommandComment, Text: "Done: **see** the PR."},
-				route.State{Task: inBucket("Doing", nil, c.assignees...)}, replay.Ledger{})
+			// A comment comes from an agent's row: the MCP server's.
+			del := cmd(t, event.Command{Name: event.CommandComment, Text: "Done: **see** the PR.", Author: c.author})
+			del.Headers = map[string]string{event.AgentCommandHeader: "mcp"}
+			d := router().DecideAuthenticated(del, route.State{Task: inBucket("Doing", nil, c.assignees...)}, replay.Ledger{})
+			if len(d.Families) != 1 {
+				t.Fatalf("families %+v, want one", d.Families)
+			}
+			fd := d.Families[0]
 			expectFamily(t, fd, run.TaskCommand, route.Act, "")
 			want := []action.Action{{Key: "post-notice:vikunja/task/5:agent-reply:k1", Kind: action.PostNotice,
 				Target: "vikunja/task/5", Value: notice.AgentReply,

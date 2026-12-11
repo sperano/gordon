@@ -7,7 +7,7 @@
 import { graphql, type Fetch } from './api';
 import { dropCommand } from './board';
 import type { TaskMode } from './inbox';
-import type { Entry, PullRequest, RunSummary, TaskStatus } from './thread';
+import type { CoreChoice, Entry, MemoryChoice, PullRequest, RunSummary, TaskStatus } from './thread';
 
 export type MessageMode = 'ASK' | 'DO' | 'NOTE';
 
@@ -27,6 +27,10 @@ export const RETRACT_MUTATION = `mutation Retract($id: ID!, $key: String!, $mess
 
 export const SET_AGENT_MUTATION = `mutation SetAgent($id: ID!, $key: String!, $agent: String!) {
   setAgent(id: $id, key: $key, agent: $agent) { task command duplicate }
+}`;
+
+export const SET_RESOURCES_MUTATION = `mutation SetResources($id: ID!, $key: String!, $cores: String!, $memory: String!) {
+  setResources(id: $id, key: $key, cores: $cores, memory: $memory) { task command duplicate }
 }`;
 
 export const MOVE_MUTATION = `mutation MoveTask($id: ID!, $key: String!, $project: String!) {
@@ -88,6 +92,8 @@ export interface CommandsApi {
 	command: (command: RowCommand, id: string, key: string) => Promise<Receipt>;
 	/** Makes agent the task's agent, the model its next runs take. */
 	setAgent: (id: string, key: string, agent: string) => Promise<Receipt>;
+	/** Sets the task's cores and memory choices ('' for none: its labels decide), from its next run. */
+	setResources: (id: string, key: string, choice: ResourceChoice) => Promise<Receipt>;
 	/** Moves the task to the routed project project. */
 	moveTask: (id: string, key: string, project: string) => Promise<Receipt>;
 	/** What became of the command sent under key on task id: the transcript's word, else its stored row's. */
@@ -104,6 +110,9 @@ export function commandsApi(fetchFn: Fetch): CommandsApi {
 			(await graphql<Record<RowCommand, Receipt>>(fetchFn, commandMutation(command), { id, key }))[command],
 		setAgent: async (id, key, agent) =>
 			(await graphql<{ setAgent: Receipt }>(fetchFn, SET_AGENT_MUTATION, { id, key, agent })).setAgent,
+		setResources: async (id, key, { cores, memory }) =>
+			(await graphql<{ setResources: Receipt }>(fetchFn, SET_RESOURCES_MUTATION, { id, key, cores, memory }))
+				.setResources,
 		moveTask: async (id, key, project) =>
 			(await graphql<{ moveTask: Receipt }>(fetchFn, MOVE_MUTATION, { id, key, project })).moveTask,
 		outcome: async (id, key) =>
@@ -133,6 +142,8 @@ export interface RowCommandSpec {
 	confirm?: string;
 	/** What the button's title says the command does. */
 	hint: string;
+	/** For a command that turns a setting on, whether it is on: its button shows pressed and sends nothing. */
+	on?: boolean;
 }
 
 /**
@@ -181,6 +192,34 @@ export const ROW_COMMANDS: RowCommandSpec[] = [
 	}
 ];
 
+/** The command that turns the task's auto merge on. */
+export const MERGE_WHEN_GREEN: RowCommand = 'mergeWhenGreen';
+
+/** What the auto-merge button says while the task's auto merge is on. */
+export const AUTO_MERGE_ON: Pick<RowCommandSpec, 'label' | 'hint'> = {
+	label: 'Auto merge on',
+	hint: 'Auto merge is on: the pull request is merged once its checks and reviews pass'
+};
+
+/** The reason a merge when green is refused on a task whose auto merge is on already. */
+export const AUTO_MERGE_SET = 'auto-merge-set';
+
+/**
+ * Whether one of the merge when green commands sent under keys turned
+ * the task's auto merge on, as the transcript says: done, or refused as
+ * on already. It shows the label before the task sync reads it into the
+ * task; a refusal recorded later takes it back.
+ */
+export function autoMergeSent(vikunjaId: number | null, keys: string[], entries: Entry[]): boolean {
+	if (vikunjaId === null) {
+		return false;
+	}
+	return keys.some((k) => {
+		const o = outcomeOf(commandKey(vikunjaId, k), entries);
+		return o.state === 'recorded' || (o.state === 'refused' && o.reason === AUTO_MERGE_SET);
+	});
+}
+
 /** The run families a close cancels: the task's agent runs (Go's run.AgentFamilies). */
 const AGENT_FAMILIES = ['task-implement', 'task-discuss'];
 
@@ -203,13 +242,15 @@ export function hasLiveRun(runs: Pick<RunSummary, 'family' | 'state'>[]): boolea
  * deleted one, always asked first. The worker decides from the fresh task
  * and may still refuse; the thread then says why. A close asks first only
  * when it would cancel a live run of the task; otherwise it sends at once.
+ * The merge when green shows whether the task's auto merge is on (autoMerge).
  */
 export function rowCommands(
 	status: TaskStatus,
 	pullRequests: Pick<PullRequest, 'number'>[],
 	runs: Pick<RunSummary, 'family' | 'state'>[],
 	archived = false,
-	deleted = false
+	deleted = false,
+	autoMerge = false
 ): RowCommandSpec[] {
 	const open = OPEN.includes(status);
 	const live = hasLiveRun(runs);
@@ -228,7 +269,12 @@ export function rowCommands(
 			case 'deleteTask':
 				return !archived && !deleted;
 		}
-	}).map((c) => (CLOSES.includes(c.command) && !live ? { ...c, confirm: undefined } : c));
+	}).map((c) => {
+		if (c.command === MERGE_WHEN_GREEN) {
+			return autoMerge ? { ...c, ...AUTO_MERGE_ON, on: true } : { ...c, on: false };
+		}
+		return CLOSES.includes(c.command) && !live ? { ...c, confirm: undefined } : c;
+	});
 }
 
 /** The outbox slot of an agent change. */
@@ -245,6 +291,43 @@ const AGENT_CHANGEABLE: TaskStatus[] = ['BACKLOG', 'QUEUED', 'WAITING_ON_YOU', '
  */
 export function agentTargets(status: TaskStatus, archived: boolean, agents: string[], current: string | null): string[] {
 	return archived || !AGENT_CHANGEABLE.includes(status) ? [] : agents.filter((a) => a !== current);
+}
+
+/** The outbox slot of a cores or memory change. */
+export const RESOURCES_SLOT = 'setResources';
+
+/** A task's cores and memory choices, by name; '' for none, when its runs take their labels'. */
+export interface ResourceChoice {
+	cores: string;
+	memory: string;
+}
+
+/** What the task page's cores and memory selects offer. */
+export interface ResourceOptions {
+	cores: CoreChoice[];
+	memory: MemoryChoice[];
+	/** The task's choices, '' for none. */
+	current: ResourceChoice;
+	/** Whether a run of the task is live: it keeps what it started with. */
+	live: boolean;
+}
+
+/** How the header and the selects name no choice. */
+export const DEFAULT_CHOICE = 'default';
+
+/** The outbox line of a resources change. */
+export function resourcesLabel(choice: ResourceChoice): string {
+	return `Cores: ${choice.cores || DEFAULT_CHOICE} · memory: ${choice.memory || DEFAULT_CHOICE}`;
+}
+
+/**
+ * Whether the task page offers the cores and memory selects: on an open
+ * task that is not archived, a running one included (the change applies
+ * from its next run). The worker decides from the fresh task and may
+ * still refuse; the row then says why.
+ */
+export function resourcesChangeable(status: TaskStatus, archived: boolean): boolean {
+	return !archived && OPEN.includes(status);
 }
 
 /** The outbox slot of a move. */

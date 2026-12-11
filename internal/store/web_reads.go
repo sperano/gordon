@@ -89,7 +89,7 @@ type ParentView struct {
 // order.
 const taskViewColumns = `t.id, coalesce(t.vikunja_id, 0), t.project, t.title, t.status, t.mode, coalesce(t.agent, ''),
 	coalesce(t.effort, ''), t.flag_local, t.flag_manual_steps, t.flag_fix_suggestions, coalesce(t.cores, ''),
-	coalesce(t.memory, ''), t.created_at, t.updated_at,
+	coalesce(t.memory, ''), t.flag_auto_merge, t.created_at, t.updated_at,
 	t.archived_at IS NOT NULL, t.deleted_at IS NOT NULL,
 	CASE WHEN t.snoozed_until > now() THEN t.snoozed_until END, t.snoozed_for_blockers, ` + openBlockers + ``
 
@@ -109,7 +109,7 @@ func scanTaskView(row pgx.Row, leading ...any) (TaskView, error) {
 	var status, mode string
 	dest := append(leading, &v.ID, &v.Row.VikunjaID, &v.Row.Project, &v.Row.Title, &status, &mode,
 		&v.Row.Agent, &v.Row.Effort, &v.Row.Local, &v.Row.ManualSteps, &v.Row.FixSuggestions, &v.Row.Cores,
-		&v.Row.Memory, &v.CreatedAt,
+		&v.Row.Memory, &v.Row.AutoMerge, &v.CreatedAt,
 		&v.UpdatedAt, &v.Archived, &v.Deleted, &v.Snooze.Until, &v.Snooze.ForBlockers, &v.OpenBlockers)
 	err := row.Scan(dest...)
 	v.Row.Status, v.Row.Mode = TaskStatus(status), TaskMode(mode)

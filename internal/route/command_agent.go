@@ -50,12 +50,16 @@ func (r Router) runAgentCommand(fd *FamilyDecision, c event.Command, t event.Tas
 }
 
 // cmdComment records the agent's reply on its task's thread, named for
-// the task's agent: a post-notice whose key names the command and whose
-// detail is the agent and the text (notice.AgentReplyDetail).
+// the command's author (a workstation agent), else the task's agent: a
+// post-notice whose key names the command and whose detail is the agent
+// and the text (notice.AgentReplyDetail).
 func (r Router) cmdComment(fd *FamilyDecision, c event.Command, t event.Task) {
-	agent := notice.UnnamedAgent
-	if agents := r.agents(t); len(agents) == 1 {
-		agent = agents[0]
+	agent := c.Author
+	if agent == "" {
+		agent = notice.UnnamedAgent
+		if agents := r.agents(t); len(agents) == 1 {
+			agent = agents[0]
+		}
 	}
 	a := action.New(action.PostNotice, action.VikunjaTask(t.ID), notice.AgentReply)
 	a.Key += ":" + c.Key

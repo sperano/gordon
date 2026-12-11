@@ -1,5 +1,6 @@
-// Package taskflag writes the task flags Gordon keeps in its store and
-// not in Vikunja: the owner's fix-suggestions flag.
+// Package taskflag writes the task settings Gordon keeps in its store
+// and not in Vikunja: the owner's fix-suggestions flag and the task's
+// cores and memory choices.
 package taskflag
 
 import (

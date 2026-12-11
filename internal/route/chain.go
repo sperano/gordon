@@ -124,7 +124,7 @@ func (r Router) inFlight(t event.Task, led Ledger) bool {
 func (r Router) startedBy(comments []event.TaskComment) func(event.Task) bool {
 	p := r.Config.Policy
 	return func(t event.Task) bool {
-		return notice.ChainStartedFor(comments, p.VikunjaServiceUser, p.VikunjaWebURL, t.ID)
+		return notice.ChainStartedFor(comments, p.VikunjaServiceUser, t.ID)
 	}
 }
 
