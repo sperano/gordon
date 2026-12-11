@@ -168,7 +168,7 @@ func (n CommandNewTask) validFields() error {
 		case r.Kind.VikunjaKind() == "":
 			return fmt.Errorf("%w: unknown relation kind %q", ErrMalformed, r.Kind)
 		case r.Other <= 0:
-			return fmt.Errorf("%w: other_task must be a positive Vikunja task id", ErrMalformed)
+			return fmt.Errorf("%w: other_task must be a positive task id", ErrMalformed)
 		case r.Remove:
 			return fmt.Errorf("%w: a new task has no relation to remove", ErrMalformed)
 		case slices.ContainsFunc(n.Relations[:i], func(o CommandRelation) bool { return o.Other == r.Other }):
@@ -230,7 +230,7 @@ func (c Command) validMove() error {
 	case !validKey(c.Key):
 		return errBadKey()
 	case c.Task <= 0:
-		return fmt.Errorf("%w: task must be a positive Vikunja task id", ErrMalformed)
+		return fmt.Errorf("%w: task must be a positive task id", ErrMalformed)
 	case c.NewTask != nil || c.Agent != "" || c.Relation != nil || c.Text != "" || c.Subtask != nil ||
 		c.Flag != nil || c.FixSuggestions != nil || c.Comment != 0 || c.Message != 0 || c.Chain != 0 ||
 		c.subtaskArgsSet():

@@ -19,7 +19,7 @@ func (r *Resolver) commandOutcome(ctx context.Context, id ID, key string) (*Comm
 	if err := checkKey(key); err != nil {
 		return nil, err
 	}
-	task, err := r.vikunjaID(ctx, id, ErrNoTask)
+	task, err := r.taskKey(ctx, id, ErrNoTask)
 	if err != nil {
 		return nil, err
 	}

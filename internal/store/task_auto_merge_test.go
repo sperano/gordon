@@ -11,11 +11,11 @@ import (
 // before a task held its auto-merge flag.
 const defaultModeAskV2Version = 40
 
-// autoMergeOf reads the auto-merge flag TaskView answers for Vikunja task
-// vikunjaID, failing the test on an error.
-func autoMergeOf(t *testing.T, s *store.Store, vikunjaID int64) bool {
+// autoMergeOf reads the auto-merge flag TaskView answers for the task
+// keyed key, failing the test on an error.
+func autoMergeOf(t *testing.T, s *store.Store, key int64) bool {
 	t.Helper()
-	id, _, err := s.TaskByVikunjaID(ctx, vikunjaID)
+	id, _, err := s.TaskByKey(ctx, key)
 	if err != nil {
 		t.Fatal(err)
 	}

@@ -2,12 +2,15 @@ package mcp
 
 import (
 	"bytes"
+	"cmp"
 	"context"
 	"encoding/json"
 	"io"
 	"log/slog"
 	"net/http"
 	"net/http/httptest"
+	"slices"
+	"strings"
 	"testing"
 
 	"github.com/jackc/pgx/v5"
@@ -34,6 +37,11 @@ type fakeStore struct {
 	relErr     error
 	// idErr fails TaskByID of these Gordon ids only.
 	idErr map[int64]error
+	// labelled are the Gordon-only tasks carrying a label, by its title,
+	// oldest first.
+	labelled map[string][]store.LabelledTask
+	// labelErr fails the label reads only.
+	labelErr error
 	// read records the last transcript read's id, after and limit.
 	read [3]int64
 	// descriptions are the rows' descriptions, by Gordon id (none: an
@@ -91,14 +99,17 @@ func (f *fakeStore) AttachmentContent(_ context.Context, id int64, start func(st
 	return nil
 }
 
-func (f *fakeStore) TaskByVikunjaID(_ context.Context, vikunjaID int64) (int64, store.TaskRow, error) {
+// TaskByKey reads rows, which are keyed by task key: a row's Key is its
+// map key.
+func (f *fakeStore) TaskByKey(_ context.Context, key int64) (int64, store.TaskRow, error) {
 	if f.err != nil {
 		return 0, store.TaskRow{}, f.err
 	}
-	r, ok := f.rows[vikunjaID]
+	r, ok := f.rows[key]
 	if !ok {
 		return 0, store.TaskRow{}, pgx.ErrNoRows
 	}
+	r.row.Key = key
 	return r.id, r.row, nil
 }
 
@@ -109,16 +120,46 @@ func (f *fakeStore) TaskByID(_ context.Context, id int64) (store.TaskRow, error)
 	if err := f.idErr[id]; err != nil {
 		return store.TaskRow{}, err
 	}
-	for _, r := range f.rows {
+	for key, r := range f.rows {
 		if r.id == id {
+			r.row.Key = key
 			return r.row, nil
 		}
 	}
 	return store.TaskRow{}, store.ErrNoTask
 }
 
+// TaskRelationsOf gives each related row its task key, as the store's
+// read does: its Vikunja id, else its Gordon id.
 func (f *fakeStore) TaskRelationsOf(_ context.Context, id int64) ([]store.RelatedTask, error) {
-	return f.relations[id], f.relErr
+	out := slices.Clone(f.relations[id])
+	for i := range out {
+		out[i].Row.Key = cmp.Or(out[i].Row.VikunjaID, out[i].ID)
+	}
+	return out, f.relErr
+}
+
+// GordonTasksLabelled lists the labelled tasks whose description holds
+// text and that keep accepts, oldest first, at most limit (the newest).
+func (f *fakeStore) GordonTasksLabelled(_ context.Context, title, text string, keep func(string) bool,
+	limit int) ([]store.LabelledTask, error) {
+	if f.err != nil {
+		return nil, f.err
+	}
+	var out []store.LabelledTask
+	for _, t := range f.labelled[title] {
+		if strings.Contains(t.Description, text) && keep(t.Description) {
+			out = append(out, t)
+		}
+	}
+	return out[max(0, len(out)-limit):], nil
+}
+
+func (f *fakeStore) HasTaskLabel(_ context.Context, id int64, title string) (bool, error) {
+	if f.err != nil || f.labelErr != nil {
+		return false, cmp.Or(f.err, f.labelErr)
+	}
+	return slices.ContainsFunc(f.labelled[title], func(t store.LabelledTask) bool { return t.ID == id }), nil
 }
 
 func (f *fakeStore) TaskTranscript(_ context.Context, id, after int64, limit int) (int64, []store.TranscriptRecord, error) {

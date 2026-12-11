@@ -27,7 +27,7 @@ func (s *Store) SetResources(ctx context.Context, target, key string, vikunjaID 
 			return err
 		}
 		if _, err := tx.Exec(ctx, `UPDATE tasks SET cores = NULLIF($2, ''), memory = NULLIF($3, ''), updated_at = now()
-			WHERE vikunja_id = $1 AND (cores IS DISTINCT FROM NULLIF($2, '') OR memory IS DISTINCT FROM NULLIF($3, ''))`,
+			WHERE task_key = $1 AND (cores IS DISTINCT FROM NULLIF($2, '') OR memory IS DISTINCT FROM NULLIF($3, ''))`,
 			vikunjaID, r.Cores, r.Memory); err != nil {
 			return fmt.Errorf("set resources of task %d: %w", vikunjaID, err)
 		}

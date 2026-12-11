@@ -5,7 +5,6 @@ import (
 	"strings"
 
 	"github.com/sperano/gordon/internal/fonderie"
-	"github.com/sperano/gordon/internal/store"
 )
 
 // shortSHALen is how many hex digits of the commit fonderie's push and
@@ -18,13 +17,13 @@ const shortSHALen = 12
 var headBuildIDPrefixes = []string{"push-", "reconcile-"}
 
 // taskBuilds answers Task.builds: the builds of the relay's latest
-// snapshot of the merge commits of the Vikunja task's pull requests.
-func (r *Resolver) taskBuilds(ctx context.Context, vikunjaID int64) ([]Build, error) {
+// snapshot of the merge commits of the pull requests of the task keyed key.
+func (r *Resolver) taskBuilds(ctx context.Context, key int64) ([]Build, error) {
 	out := []Build{}
-	if r.Fonderie == nil || vikunjaID == store.NoVikunjaID {
+	if r.Fonderie == nil {
 		return out, nil
 	}
-	links, err := r.Store.TaskPullRequests(ctx, vikunjaID)
+	links, err := r.Store.TaskPullRequests(ctx, key)
 	if err != nil {
 		return nil, err
 	}

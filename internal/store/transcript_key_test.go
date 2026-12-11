@@ -16,7 +16,7 @@ func TestTranscriptRecordsCarryTheirKey(t *testing.T) {
 	if _, err := s.SyncTasks(ctx, []store.TaskRow{taskRow(transcriptTask, store.StatusBacklog)}, nil); err != nil {
 		t.Fatal(err)
 	}
-	gordonID, _, err := s.TaskByVikunjaID(ctx, transcriptTask)
+	gordonID, _, err := s.TaskByKey(ctx, transcriptTask)
 	if err != nil {
 		t.Fatal(err)
 	}

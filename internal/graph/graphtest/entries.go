@@ -18,7 +18,7 @@ func (s *Store) EntryTask(_ context.Context, id int64) (int64, error) {
 	for task, entries := range s.Entries {
 		v, ok := s.view(task)
 		if ok && slices.ContainsFunc(entries, func(e store.TranscriptRecord) bool { return e.ID == id }) {
-			return v.Row.VikunjaID, nil
+			return v.Row.Key, nil
 		}
 	}
 	return 0, store.ErrNoEntry

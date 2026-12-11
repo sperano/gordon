@@ -70,7 +70,7 @@ type Query {
   creation dead-lettered) with why.
   """
   createTaskOutcome(project: String!, key: String!): CommandOutcome!
-  "The task that mirrors Vikunja task vikunjaId (an old Vikunja link's id); null when Gordon has none."
+  "The task keyed vikunjaId: the task that mirrors Vikunja task vikunjaId (an old Vikunja link's or a notice's id), or the Gordon-only task of that Gordon id (a notice's id for a task without a Vikunja task); null when Gordon has none."
   taskByVikunjaId(vikunjaId: Int!): TaskSummary
   """
   The search page: the tasks whose title or description holds every word

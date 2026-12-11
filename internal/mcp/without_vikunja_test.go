@@ -16,10 +16,10 @@ var gordonOnlyRow = store.TaskRow{Project: "gordon", Title: "Gordon only", Statu
 	Mode: store.ModeDo}
 
 // withGordonOnly adds the task without a Vikunja task to f (its fake
-// store keys rows by Vikunja id: a negative key no lookup asks for), and
-// fails every Vikunja read, which nothing about that task may make.
+// store keys rows by task key: a Gordon-only task's is its Gordon id),
+// and fails every Vikunja read, which nothing about that task may make.
 func withGordonOnly(f *fixture) {
-	f.store.rows[-gordonOnlyID] = gordonRow{gordonOnlyID, gordonOnlyRow}
+	f.store.rows[gordonOnlyID] = gordonRow{gordonOnlyID, gordonOnlyRow}
 	f.store.relations[7] = append(f.store.relations[7],
 		store.RelatedTask{Kind: store.RelatedRelated, ID: gordonOnlyID, Row: gordonOnlyRow})
 	f.store.descriptions[gordonOnlyID] = store.TaskDescription{Text: "Only *here*", Format: store.FormatMarkdown, Set: true}
@@ -62,23 +62,22 @@ func TestAttachmentsWithoutVikunja(t *testing.T) {
 	}
 }
 
-// TestWritesNamingATaskWithoutVikunjaAreRefused: set_relation to, and
-// wait_for_subtasks on, a task without a Vikunja task are refused and
-// queue nothing: their commands name tasks by Vikunja id.
-func TestWritesNamingATaskWithoutVikunjaAreRefused(t *testing.T) {
+// TestWritesNamingATaskWithoutVikunja: set_relation to, and
+// wait_for_subtasks on, a task without a Vikunja task queue their
+// commands naming it by its task key, its Gordon id.
+func TestWritesNamingATaskWithoutVikunja(t *testing.T) {
 	f, cmds := withCommands(t)
 	withGordonOnly(f)
-	if msg := f.callError(ToolSetRelation, `{"kind":"related","other_task_id":13}`); msg !=
-		"task 13 has no Vikunja task: relations to it are not supported yet" {
-		t.Errorf("set_relation: %q", msg)
+	if r := f.call(ToolSetRelation, `{"kind":"related","other_task_id":13,"request_id":"r1"}`); r.IsError {
+		t.Fatalf("set_relation: %s", r.Content)
 	}
-	if msg := f.callError(ToolWaitSubtasks, `{"task_ids":[13]}`); msg != "task 13 is not a subtask you created" {
-		t.Errorf("wait_for_subtasks: %q", msg)
+	if len(cmds.accepted) != 1 || cmds.accepted[0].Relation == nil || cmds.accepted[0].Relation.Other != gordonOnlyID {
+		t.Fatalf("commands %+v, want a set-relation naming task key %d", cmds.accepted, gordonOnlyID)
 	}
-	if len(cmds.accepted) != 0 {
-		t.Errorf("commands %+v, want none", cmds.accepted)
+	if r := f.call(ToolWaitSubtasks, `{"task_ids":[13],"request_id":"r2"}`); r.IsError {
+		t.Fatalf("wait_for_subtasks: %s", r.Content)
 	}
-	if want := []string{"set_relation/refused", "wait_for_subtasks/refused"}; !reflect.DeepEqual(f.observed, want) {
-		t.Errorf("observed %v, want %v", f.observed, want)
+	if len(cmds.accepted) != 2 || !reflect.DeepEqual(cmds.accepted[1].WaitFor, []int64{gordonOnlyID}) {
+		t.Fatalf("commands %+v, want a wait naming task key %d", cmds.accepted, gordonOnlyID)
 	}
 }

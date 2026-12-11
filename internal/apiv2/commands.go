@@ -48,9 +48,6 @@ const (
 	// ErrSyntheticKey refuses an idempotency key starting with
 	// event.SyntheticKeyPrefix, which Gordon's own start commands use.
 	ErrSyntheticKey = "idempotency keys starting with " + event.SyntheticKeyPrefix + " are reserved for Gordon's own commands"
-	// ErrNoVikunjaTask refuses a command on a task without a Vikunja
-	// task: the router still reads every task it decides from Vikunja.
-	ErrNoVikunjaTask = "the task has no Vikunja task: commands on it are not supported yet"
 	// ErrWebKey refuses an idempotency key starting with
 	// event.WebKeyPrefix, which the web app's commands use: one sent here
 	// would share their delivery keys.
@@ -105,7 +102,7 @@ type commandBody struct {
 // stored command).
 type CommandAccepted struct {
 	TaskID        int64             `json:"task_id"`
-	VikunjaTaskID int64             `json:"vikunja_task_id"`
+	VikunjaTaskID int64             `json:"vikunja_task_id,omitempty"`
 	Command       event.CommandName `json:"command,omitempty"`
 	DeliveryKey   string            `json:"delivery_key"`
 	Duplicate     bool              `json:"duplicate"`
@@ -198,11 +195,7 @@ func (a *API) taskCommand(w http.ResponseWriter, r *http.Request) {
 	if writeTaskError(w, err) {
 		return
 	}
-	if row.VikunjaID == store.NoVikunjaID {
-		writeJSON(w, http.StatusConflict, Error{Error: ErrNoVikunjaTask})
-		return
-	}
-	c := event.Command{Key: key, Task: row.VikunjaID, Name: body.Command, Agent: body.Agent, Relation: body.Relation,
+	c := event.Command{Key: key, Task: row.Key, Name: body.Command, Agent: body.Agent, Relation: body.Relation,
 		Comment: body.Comment, Message: body.Message, Text: body.Text, Proposals: body.Proposals,
 		FixSuggestions: body.FixSuggestions, Project: body.Project, Resources: body.Resources}
 	if slices.Contains(event.AgentCommands, c.Name) || slices.Contains(event.GordonCommands, c.Name) {
@@ -225,11 +218,12 @@ func (a *API) taskCommand(w http.ResponseWriter, r *http.Request) {
 		writeJSON(w, http.StatusBadRequest, Error{Error: strings.TrimPrefix(err.Error(), event.ErrMalformed.Error()+": ")})
 		return
 	}
-	a.acceptCommand(ctx, w, id, c)
+	a.acceptCommand(ctx, w, id, row.VikunjaID, c)
 }
 
-// acceptCommand stores c and answers 202, or 503 when the database failed.
-func (a *API) acceptCommand(ctx context.Context, w http.ResponseWriter, id int64, c event.Command) {
+// acceptCommand stores c, on Gordon task id (Vikunja task vikunja, 0 for
+// none), and answers 202, or 503 when the database failed.
+func (a *API) acceptCommand(ctx context.Context, w http.ResponseWriter, id, vikunja int64, c event.Command) {
 	raw, err := json.Marshal(c)
 	if err != nil {
 		panic(err) // a plain struct always marshals
@@ -241,7 +235,7 @@ func (a *API) acceptCommand(ctx context.Context, w http.ResponseWriter, id int64
 		writeJSON(w, http.StatusServiceUnavailable, Error{Error: ReasonDatabase})
 		return
 	}
-	answer := CommandAccepted{TaskID: id, VikunjaTaskID: c.Task, Command: c.Name, DeliveryKey: d.DeliveryKey, Duplicate: dup}
+	answer := CommandAccepted{TaskID: id, VikunjaTaskID: vikunja, Command: c.Name, DeliveryKey: d.DeliveryKey, Duplicate: dup}
 	if dup {
 		answer.Command = ""
 	}

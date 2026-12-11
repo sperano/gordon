@@ -87,7 +87,7 @@ type ParentView struct {
 
 // taskViewColumns are a TaskView's columns of tasks t, in scanTaskView's
 // order.
-const taskViewColumns = `t.id, coalesce(t.vikunja_id, 0), t.project, t.title, t.status, t.mode, coalesce(t.agent, ''),
+const taskViewColumns = `t.id, coalesce(t.vikunja_id, 0), t.task_key, t.project, t.title, t.status, t.mode, coalesce(t.agent, ''),
 	coalesce(t.effort, ''), t.flag_local, t.flag_manual_steps, t.flag_fix_suggestions, coalesce(t.cores, ''),
 	coalesce(t.memory, ''), t.flag_auto_merge, t.created_at, t.updated_at,
 	t.archived_at IS NOT NULL, t.deleted_at IS NOT NULL,
@@ -107,7 +107,7 @@ const notActionable = `(coalesce(t.snoozed_until > now(), false) OR t.snoozed_fo
 func scanTaskView(row pgx.Row, leading ...any) (TaskView, error) {
 	var v TaskView
 	var status, mode string
-	dest := append(leading, &v.ID, &v.Row.VikunjaID, &v.Row.Project, &v.Row.Title, &status, &mode,
+	dest := append(leading, &v.ID, &v.Row.VikunjaID, &v.Row.Key, &v.Row.Project, &v.Row.Title, &status, &mode,
 		&v.Row.Agent, &v.Row.Effort, &v.Row.Local, &v.Row.ManualSteps, &v.Row.FixSuggestions, &v.Row.Cores,
 		&v.Row.Memory, &v.Row.AutoMerge, &v.CreatedAt,
 		&v.UpdatedAt, &v.Archived, &v.Deleted, &v.Snooze.Until, &v.Snooze.ForBlockers, &v.OpenBlockers)
@@ -288,7 +288,7 @@ func (s *Store) LastMessages(ctx context.Context, ids []int64) ([]TaskMessage, e
 	rows, err := s.pool.Query(ctx, `SELECT t.id, `+transcriptColumns+`
 		FROM tasks t CROSS JOIN LATERAL (
 			SELECT * FROM transcript_entries e
-			WHERE e.vikunja_id = t.vikunja_id AND e.kind = ANY($2)
+			WHERE e.vikunja_id = t.task_key AND e.kind = ANY($2)
 			ORDER BY `+transcriptOrderDesc("e.")+` LIMIT 1
 		) e `+reviewJoin+`
 		WHERE t.id = ANY($1)

@@ -123,10 +123,14 @@ type Vikunja struct {
 type Task struct {
 	ID int64 `json:"id"`
 	// GordonID is the task's Gordon id, set by the reader that resolved
-	// an agent branch naming it (run.TaskRef): 0 when unread or the task
-	// has no row.
-	GordonID  int64 `json:"gordon_id,omitempty"`
-	ProjectID int64 `json:"project_id"`
+	// an agent branch naming it (run.TaskRef) and by the read of a
+	// Gordon-only task: 0 when unread or the task has no row.
+	GordonID int64 `json:"gordon_id,omitempty"`
+	// GordonOnly is a task only Gordon holds, read from its row
+	// (worker.KeyedTasks): ID is its Gordon id, and Vikunja has no task of
+	// that id.
+	GordonOnly bool  `json:"gordon_only,omitempty"`
+	ProjectID  int64 `json:"project_id"`
 	// Title and Description (HTML) are Vikunja's: a run's prompt quotes
 	// its task row's instead once the row has a description
 	// (dispatch.Preparer.Briefs).

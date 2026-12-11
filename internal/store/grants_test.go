@@ -270,6 +270,7 @@ func TestGrantWorkerUpdatesOnlyMutableColumns(t *testing.T) {
 		`DELETE FROM runs`,
 		`UPDATE doing_entries SET task_id = task_id`,
 		`DELETE FROM doing_entries`,
+		`UPDATE task_labels SET title = 'x'`,
 	} {
 		if _, err := conn.Exec(ctx, q); !denied(err) {
 			t.Errorf("worker %s = %v, want permission denied", q, err)
@@ -652,7 +653,7 @@ func TestGrantReceiverServesTasks(t *testing.T) {
 	if _, err := owner.SyncTasks(ctx, []store.TaskRow{taskRow(transcriptTask, store.StatusQueued)}, nil); err != nil {
 		t.Fatal(err)
 	}
-	id, _, err := owner.TaskByVikunjaID(ctx, transcriptTask)
+	id, _, err := owner.TaskByKey(ctx, transcriptTask)
 	if err != nil {
 		t.Fatal(err)
 	}

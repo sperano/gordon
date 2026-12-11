@@ -126,7 +126,7 @@ func TestOwnProposalOfAParentGordonLacks(t *testing.T) {
 // TestOwnProposalReadErrors: a failed read, or a state the schema
 // lacks, is an error on the field, not a proposal.
 func TestOwnProposalReadErrors(t *testing.T) {
-	for _, method := range []string{"ProposalOf", "VikunjaTaskID"} {
+	for _, method := range []string{"ProposalOf", "TaskIDByKey"} {
 		s := subtaskStore()
 		s.Fail = map[string]error{method: errors.New("connection refused")}
 		wantError(t, run(t, s, `{ task(id: 3) { ownProposal { id } } }`), "connection refused",

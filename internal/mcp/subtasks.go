@@ -166,7 +166,7 @@ func (s *Server) deriveRequestID(ctx context.Context, t scoped, w *writeArgs, c 
 	if w.RequestID != "" || s.reads.Subtasks == nil {
 		return nil
 	}
-	latest, err := s.reads.Subtasks.LatestTaskRun(ctx, t.Row.VikunjaID)
+	latest, err := s.reads.Subtasks.LatestTaskRun(ctx, t.Row.Key)
 	if err != nil {
 		return s.unavailable("task runs", err)
 	}
@@ -180,7 +180,7 @@ func (s *Server) checkSubtaskRoom(ctx context.Context, t scoped, n int) *toolErr
 	if s.reads.Subtasks == nil {
 		return nil
 	}
-	have, err := s.reads.Subtasks.AgentSubtasksOf(ctx, t.Row.VikunjaID)
+	have, err := s.reads.Subtasks.AgentSubtasksOf(ctx, t.Row.Key)
 	if err != nil {
 		return s.unavailable("agent subtasks", err)
 	}
@@ -207,7 +207,7 @@ func (a waitArgs) check() *toolError {
 }
 
 // waitForSubtasks queues the wake request of the token's own task over
-// its subtasks task_ids (Gordon ids; the command takes Vikunja ids).
+// its subtasks task_ids (Gordon ids; the command takes task keys).
 func (s *Server) waitForSubtasks(ctx context.Context, task int64, raw json.RawMessage) (any, *toolError) {
 	var a waitArgs
 	t, err := s.own(ctx, task, raw, &a)
@@ -218,12 +218,12 @@ func (s *Server) waitForSubtasks(ctx context.Context, task int64, raw json.RawMe
 	for _, id := range a.TaskIDs {
 		row, err := s.reads.Store.TaskByID(ctx, id)
 		switch {
-		case errors.Is(err, store.ErrNoTask), err == nil && row.VikunjaID == store.NoVikunjaID:
+		case errors.Is(err, store.ErrNoTask):
 			return nil, fail(ResultRefused, "task %d is not a subtask you created", id)
 		case err != nil:
 			return nil, s.unavailable("task row", err)
 		}
-		c.WaitFor = append(c.WaitFor, row.VikunjaID)
+		c.WaitFor = append(c.WaitFor, row.Key)
 	}
 	if err := s.deriveRequestID(ctx, t, &a.writeArgs, c); err != nil {
 		return nil, err

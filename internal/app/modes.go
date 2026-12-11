@@ -252,7 +252,8 @@ func processor(cfg config.Worker, s *store.Store, m *metrics.Metrics, log *slog.
 	vikunja upstream.Vikunja, github upstream.GitHub, keys *mcp.Keyring) *worker.Processor {
 	p := &worker.Processor{
 		Store: s, Router: route.Router{Config: cfg.Routing, Choices: resourceChoices(cfg)},
-		State: worker.StateReader{Config: cfg.Routing, Tasks: vikunja, PRs: github, History: github,
+		State: worker.StateReader{Config: cfg.Routing, Tasks: worker.KeyedTasks{Config: cfg.Routing, Vikunja: vikunja, Gordon: s},
+			PRs: github, History: github,
 			Thread:   transcript.Thread{Store: s, Service: cfg.Routing.Policy.VikunjaServiceUser},
 			Branches: github, Reviews: github, TaskPRs: s, Defaults: s, Linked: s, Relations: s, Steps: s, Refs: s,
 			PRFiles: s, Log: log, Drafts: s, Subtasks: s, Resources: s},
@@ -268,7 +269,8 @@ func processor(cfg config.Worker, s *store.Store, m *metrics.Metrics, log *slog.
 			// A nil *Keyring in the interface would mint with no key.
 			b.MCPTokens = keys
 		}
-		p.Tasks = dispatch.Preparer{Builder: b, Comments: vikunja, Transcripts: s, Briefs: s}
+		p.Tasks = dispatch.Preparer{Builder: b, Comments: dispatch.KeyedComments{Vikunja: vikunja, Gordon: s},
+			Transcripts: s, Briefs: s}
 	}
 	return p
 }

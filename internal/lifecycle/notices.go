@@ -127,7 +127,7 @@ func (e *Executor) blockedText(ctx context.Context, task int64) (string, error) 
 	if err != nil || status != store.StatusQueued {
 		return "", err
 	}
-	t, err := e.W.Task(ctx, task)
+	t, err := e.task(ctx, task)
 	if err != nil || t.Done {
 		return "", err
 	}
@@ -174,7 +174,7 @@ func (e *Executor) unansweredText(ctx context.Context, detail string, task int64
 	if !ok || err != nil {
 		return "", worker.Permanent(fmt.Errorf("unanswered detail %q", detail))
 	}
-	t, err := e.W.Task(ctx, task)
+	t, err := e.task(ctx, task)
 	if err != nil {
 		return "", err
 	}
@@ -311,7 +311,7 @@ func (e *Executor) chainText(ctx context.Context, a action.Action, parent int64)
 	if err != nil {
 		return "", worker.Permanent(fmt.Errorf("%s detail %q", a.Value, a.Detail))
 	}
-	t, err := e.W.Task(ctx, sub)
+	t, err := e.task(ctx, sub)
 	if err != nil {
 		return "", err
 	}
@@ -336,7 +336,7 @@ func (e *Executor) startedText(ctx context.Context, c notice.Chain, t Task, pare
 	if len(e.ParallelProjects) == 0 {
 		return c.StartedText(eventTask(t), agent, nested), nil
 	}
-	pt, err := e.W.Task(ctx, parent)
+	pt, err := e.task(ctx, parent)
 	if err != nil {
 		return "", err
 	}
@@ -354,7 +354,7 @@ func (e *Executor) cycleText(ctx context.Context, a action.Action) (string, erro
 	}
 	members := make([]event.Task, len(ids))
 	for i, id := range ids {
-		t, err := e.W.Task(ctx, id)
+		t, err := e.task(ctx, id)
 		if err != nil {
 			return "", err
 		}
@@ -366,13 +366,13 @@ func (e *Executor) cycleText(ctx context.Context, a action.Action) (string, erro
 // doneText lists the PRs the subtasks' merge notices (and nested chains'
 // done notices) name, in chain order.
 func (e *Executor) doneText(ctx context.Context, parent int64, closed bool) (string, error) {
-	pt, err := e.W.Task(ctx, parent)
+	pt, err := e.task(ctx, parent)
 	if err != nil {
 		return "", err
 	}
 	var subs []Task
 	for _, rel := range pt.RelatedTasks["subtask"] {
-		t, err := e.W.Task(ctx, rel.ID)
+		t, err := e.task(ctx, rel.ID)
 		if err != nil {
 			return "", err
 		}

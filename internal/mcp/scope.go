@@ -12,9 +12,9 @@ import (
 
 // Store is what the tools read from Gordon's database.
 type Store interface {
-	// TaskByVikunjaID is the row mirroring a Vikunja task with its Gordon
-	// id; pgx.ErrNoRows when it has none.
-	TaskByVikunjaID(ctx context.Context, vikunjaID int64) (int64, store.TaskRow, error)
+	// TaskByKey is the row of a task key (store.TaskRow.Key) with its
+	// Gordon id; pgx.ErrNoRows when there is none.
+	TaskByKey(ctx context.Context, key int64) (int64, store.TaskRow, error)
 	// TaskByID is the row of a Gordon task id; store.ErrNoTask when
 	// there is none.
 	TaskByID(ctx context.Context, id int64) (store.TaskRow, error)
@@ -28,6 +28,12 @@ type Store interface {
 	TaskAttachments(ctx context.Context, id int64) ([]store.StoredAttachment, error)
 	AttachmentContent(ctx context.Context, id int64, start func(store.StoredAttachment) error,
 		write func(chunk []byte) error) error
+	// GordonTasksLabelled lists the newest Gordon-only tasks carrying a
+	// label whose description holds a text and that keep accepts, and
+	// HasTaskLabel reports one carrying a label: the cluster triage's
+	// tasks Vikunja does not hold.
+	GordonTasksLabelled(ctx context.Context, title, text string, keep func(string) bool, limit int) ([]store.LabelledTask, error)
+	HasTaskLabel(ctx context.Context, id int64, title string) (bool, error)
 }
 
 // Vikunja is what the tools read from Vikunja: what Gordon's rows do not
@@ -78,12 +84,12 @@ type scoped struct {
 // to the scoped one.
 func (t scoped) within(id int64) bool { return t.Scope == nil || t.Scope[id] }
 
-// target resolves a call's task_id for the agent of Vikunja task own:
+// target resolves a call's task_id for the agent of the task keyed own:
 // its own task when taskID is 0, else a task directly related to it. A
 // task outside that scope is refused the same whether or not it exists,
 // so the answer tells nothing about other tasks.
 func (s *Server) target(ctx context.Context, own, taskID int64) (scoped, *toolError) {
-	id, row, err := s.reads.Store.TaskByVikunjaID(ctx, own)
+	id, row, err := s.reads.Store.TaskByKey(ctx, own)
 	if errors.Is(err, pgx.ErrNoRows) {
 		return scoped{}, fail(ResultNotFound, "your task has no Gordon row yet: the task sync adds it within minutes")
 	}
