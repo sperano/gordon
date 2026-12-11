@@ -79,6 +79,10 @@ async function type(line: HTMLInputElement, text: string) {
 	await fireEvent.input(line, { target: { value: text } });
 }
 
+function target() {
+	return document.querySelector('.target')?.textContent?.replace(/\s+/g, ' ').trim();
+}
+
 function chips() {
 	return within(screen.getByRole('list', { name: 'Recognized in the line' })).getAllByRole('listitem');
 }
@@ -94,8 +98,31 @@ describe('QuickAdd', () => {
 		expect(api.parse.mock.calls).toEqual([['Fix @gpt-sol', 'gordon']]);
 		expect(chips().map((c) => c.textContent?.replace(/\s+/g, ' ').trim())).toEqual(['@gpt-sol ×']);
 		expect(screen.getByText('Fix').className).toContain('title');
-		expect(screen.getByText('gordon · gpt-sol · ask · high')).toBeTruthy();
+		expect(screen.getByText('gpt-sol · ask · high')).toBeTruthy();
 		expect(line.getAttribute('aria-invalid')).toBeNull();
+	});
+
+	it('shows the project the task goes to before a word is typed, and the one +project names once read', async () => {
+		const { line } = mount();
+		expect(target()).toBe('Creates in gordon');
+		expect(line.getAttribute('aria-describedby')?.split(' ').map((id) => document.getElementById(id)?.className.split(' ')[0])).toEqual([
+			'target',
+			'hint'
+		]);
+		await type(line, 'Fix it +wiki');
+		await settle(DELAY);
+		expect(target()).toBe('Creates in wiki');
+		expect(screen.getByText('wiki', { selector: 'strong' }).className).toContain('project');
+	});
+
+	it('flags a task with no project yet, in the banner', async () => {
+		const { line } = mount(null);
+		expect(target()).toBe('No project yet: add +project to the line.');
+		expect(screen.getByText(/^No project yet/).className).toContain('missing');
+		await type(line, 'Fix it +gordon');
+		await settle(DELAY);
+		expect(target()).toBe('Creates in gordon');
+		expect(screen.getByText(/^Creates in/).className).not.toContain('missing');
 	});
 
 	it('flags a token that names nothing, on its chip', async () => {
