@@ -33,29 +33,63 @@ export function step(key: string, current: number, count: number): number | unde
 	return undefined;
 }
 
-/** The row link last focused in each container, and its index then. */
-const places = new WeakMap<HTMLElement, { row: HTMLElement; index: number }>();
+/** The row link last focused in each container, and the rows around it then. */
+type Place = { row: HTMLElement; before: HTMLElement[]; after: HTMLElement[] };
+const places = new WeakMap<HTMLElement, Place>();
+
+/** Records row, at index among rows, as container's place. */
+function keep(container: HTMLElement, rows: HTMLElement[], index: number): void {
+	places.set(container, { row: rows[index], before: rows.slice(0, index), after: rows.slice(index + 1) });
+}
 
 /** Records the row of container matching selector that e focused, so a
  * refresh removing it keeps the list's place (wire it to focusin). */
 export function remember(e: FocusEvent, container: HTMLElement, selector: string): void {
-	const row = e.target as HTMLElement;
-	const index = [...container.querySelectorAll<HTMLElement>(selector)].indexOf(row);
+	const rows = [...container.querySelectorAll<HTMLElement>(selector)];
+	const index = rows.indexOf(e.target as HTMLElement);
 	if (index >= 0) {
-		places.set(container, { row, index });
+		keep(container, rows, index);
 	}
 }
 
+/** Drops container's place when the focus leaves its row while the row
+ * stays on the page (wire it to focusout), so only a row still focused
+ * when a refresh removes it is resumed from. A row a refresh removes may
+ * lose the focus first, and a focus moving to another row records that
+ * row, so both are checked once the current change is done. */
+export function forget(container: HTMLElement): void {
+	const place = places.get(container);
+	if (place === undefined) {
+		return;
+	}
+	queueMicrotask(() => {
+		if (place.row.isConnected && places.get(container) === place) {
+			places.delete(container);
+		}
+	});
+}
+
 /** The index to step from with nothing focused: -1 (enter at an end)
- * unless the row last focused was removed since, then just before (going
- * down) or at (going up) its old index, so the key lands on a neighbour. */
+ * unless the row last focused was removed since, then the index that
+ * makes the key land on the nearest row still on the page that followed
+ * it (going down) or preceded it (going up), or on the other side when
+ * none is left on that one. */
 function resumeFrom(key: string, container: HTMLElement, rows: HTMLElement[]): number {
 	const place = places.get(container);
 	if (place === undefined || rows.includes(place.row)) {
 		return -1;
 	}
-	const index = Math.min(place.index, rows.length);
-	return (PREV_KEYS as readonly string[]).includes(key) ? index : index - 1;
+	const after = place.after.map((r) => rows.indexOf(r)).find((i) => i >= 0);
+	const before = place.before
+		.map((r) => rows.indexOf(r))
+		.reverse()
+		.find((i) => i >= 0);
+	const up = (PREV_KEYS as readonly string[]).includes(key);
+	const target = up ? (before ?? after) : (after ?? before);
+	if (target === undefined) {
+		return -1;
+	}
+	return up ? target + 1 : target - 1;
 }
 
 /** Moves the focus among the elements of container matching selector
@@ -78,7 +112,7 @@ export function navigate(e: KeyboardEvent, container: HTMLElement, selector: str
 	}
 	e.preventDefault();
 	rows[next].focus();
-	places.set(container, { row: rows[next], index: next });
+	keep(container, rows, next);
 	rows[next].scrollIntoView?.({ block: 'nearest' });
 	return true;
 }

@@ -164,6 +164,18 @@ describe('ListPage', () => {
 		expect(document.activeElement?.textContent).toBe('Plan it');
 	});
 
+	it('goes on from the removed task\'s neighbour when a refresh removes the focused one', async () => {
+		const middle = summary({ id: '4', vikunjaId: 104, title: 'Test it', status: 'BACKLOG', updatedAt: '2026-12-06T10:30:00Z' });
+		renderPage({ load: loader(boardPage(board([BACKLOG, RUNNING, middle])), boardPage(board([BACKLOG, RUNNING]))) });
+		await settle();
+		expect(titles()).toEqual(['Build it', 'Test it', 'Plan it']);
+		screen.getByRole('link', { name: 'Test it' }).focus();
+		await act(() => vi.advanceTimersByTimeAsync(REFRESH));
+		expect(titles()).toEqual(['Build it', 'Plan it']);
+		await fireEvent.keyDown(window, { key: 'ArrowUp' });
+		expect(document.activeElement?.textContent).toBe('Build it');
+	});
+
 	it('leaves the arrow keys typed in the filter', async () => {
 		renderPage();
 		await settle();

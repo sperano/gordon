@@ -3,7 +3,7 @@
 	import InboxSection from './InboxSection.svelte';
 	import LimitedAccounts from './LimitedAccounts.svelte';
 	import { inboxTitle, REFRESH_MS, type Inbox } from './inbox';
-	import { navigate, remember, ROW_LINK } from './keynav';
+	import { forget, navigate, remember, ROW_LINK } from './keynav';
 
 	interface Props {
 		/** Reads the inbox (loadInbox bound to fetch). */
@@ -31,6 +31,13 @@
 	function focusin(e: FocusEvent) {
 		if (container) {
 			remember(e, container, ROW_LINK);
+		}
+	}
+
+	/** Lets go of that place once the focus leaves the rows by choice. */
+	function focusout() {
+		if (container) {
+			forget(container);
 		}
 	}
 
@@ -80,7 +87,7 @@
 
 <svelte:window onkeydown={keydown} />
 
-<div class="inbox" bind:this={container} onfocusin={focusin}>
+<div class="inbox" bind:this={container} onfocusin={focusin} onfocusout={focusout}>
 	{#if error}
 		<p class="error" role="alert">Could not read the inbox: {error}</p>
 	{/if}

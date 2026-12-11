@@ -8,7 +8,7 @@
 	import ViewSwitch from './ViewSwitch.svelte';
 	import { FOLLOW_MS, FOLLOW_READS, REFRESH_MS, type BoardPage } from './board';
 	import { BoardReader } from './boardreader.svelte';
-	import { navigate, remember, ROW_LINK } from './keynav';
+	import { forget, navigate, remember, ROW_LINK } from './keynav';
 	import { poll } from './poll';
 	import {
 		listHref,
@@ -109,6 +109,13 @@
 		}
 	}
 
+	/** Lets go of that place once the focus leaves the rows by choice. */
+	function focusout() {
+		if (container) {
+			forget(container);
+		}
+	}
+
 	onDestroy(() => reader.stop());
 
 	// A hidden tab skips its reads and catches up when shown again.
@@ -117,7 +124,7 @@
 
 <svelte:window onstorage={reload} onkeydown={keydown} />
 
-<div class="list-page" bind:this={container} onfocusin={focusin}>
+<div class="list-page" bind:this={container} onfocusin={focusin} onfocusout={focusout}>
 	<nav class="projects" aria-label="Projects">
 		<a href={listHref(null)} aria-current={project === null ? 'page' : undefined}>All projects</a>
 		{#each reader.page?.projects ?? [] as p (p.name)}

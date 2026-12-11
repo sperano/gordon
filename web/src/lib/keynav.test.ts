@@ -1,5 +1,5 @@
 import { afterEach, describe, expect, it } from 'vitest';
-import { navigate, remember, ROW_LINK, step } from './keynav';
+import { forget, navigate, remember, ROW_LINK, step } from './keynav';
 
 describe('step', () => {
 	it('moves down with ArrowDown and j, stopping at the last row', () => {
@@ -118,6 +118,7 @@ describe('navigate', () => {
 	function remembering(): { container: HTMLElement; rows: HTMLAnchorElement[] } {
 		const p = page();
 		p.container.addEventListener('focusin', (e) => remember(e, p.container, ROW_LINK));
+		p.container.addEventListener('focusout', () => forget(p.container));
 		return p;
 	}
 
@@ -175,5 +176,72 @@ describe('navigate', () => {
 		container.querySelector<HTMLElement>('a[href="/other"]')!.blur();
 		key(container, document.body, { key: 'ArrowDown' });
 		expect(document.activeElement).toBe(rows[2]);
+	});
+
+	it('goes on from the removed row\'s neighbours when a refresh also added a row above it', () => {
+		for (const [k, expected] of [['ArrowDown', 2], ['ArrowUp', 0]] as const) {
+			const { container, rows } = remembering();
+			rows[1].focus();
+			const added = document.createElement('a');
+			added.href = '/new';
+			added.setAttribute('data-row-link', '');
+			container.prepend(added);
+			rows[1].remove();
+			key(container, document.body, { key: k });
+			expect(document.activeElement).toBe(rows[expected]);
+		}
+	});
+
+	it('crosses to the other side when no row is left on the key\'s side of the removed one', () => {
+		const { container, rows } = remembering();
+		rows[1].focus();
+		rows[1].remove();
+		rows[2].remove();
+		key(container, document.body, { key: 'ArrowDown' });
+		expect(document.activeElement).toBe(rows[0]);
+	});
+
+	it('enters at the ends again when every row around the removed one is gone', () => {
+		const { container, rows } = remembering();
+		rows[1].focus();
+		for (const row of rows) {
+			row.remove();
+		}
+		const fresh = document.createElement('a');
+		fresh.href = '/fresh';
+		fresh.setAttribute('data-row-link', '');
+		container.append(fresh);
+		key(container, document.body, { key: 'ArrowUp' });
+		expect(document.activeElement).toBe(fresh);
+	});
+
+	it('enters at the first row when the row was left before a refresh removed it', async () => {
+		const { container, rows } = remembering();
+		rows[1].focus();
+		rows[1].blur();
+		await Promise.resolve();
+		rows[1].remove();
+		key(container, document.body, { key: 'ArrowDown' });
+		expect(document.activeElement).toBe(rows[0]);
+	});
+
+	it('keeps the place of a row that lost the focus as a refresh removed it', async () => {
+		const { container, rows } = remembering();
+		rows[1].focus();
+		rows[1].blur();
+		rows[1].remove();
+		await Promise.resolve();
+		key(container, document.body, { key: 'ArrowDown' });
+		expect(document.activeElement).toBe(rows[2]);
+	});
+
+	it('keeps the place of a row reached from another one', async () => {
+		const { container, rows } = remembering();
+		rows[0].focus();
+		rows[1].focus();
+		await Promise.resolve();
+		rows[1].remove();
+		key(container, document.body, { key: 'k' });
+		expect(document.activeElement).toBe(rows[0]);
 	});
 });
