@@ -41,8 +41,8 @@ func wholePositiveBytes(value string) bool {
 	return bytes > 0 && q.Cmp(*resource.NewQuantity(bytes, resource.BinarySI)) == 0
 }
 
-// applyMemoryLabel sets the worker's memory limit to the one its labels
-// select, and lowers a composed memory request above it to the limit, which
+// applyMemoryLabel sets the worker's memory limit to the one
+// selectedMemory picks (the task row's choice, else its labels), and lowers a composed memory request above it to the limit, which
 // Kubernetes requires; the rest of the composed resources stay intact, and
 // an unconfigured label stays inert.
 func (b Builder) applyMemoryLabel(in Input, pod *kelos.PodOverrides) (*kelos.PodOverrides, error) {

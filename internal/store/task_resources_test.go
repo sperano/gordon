@@ -58,6 +58,13 @@ func TestSyncTasksFillsChoicesOnlyWhileUnset(t *testing.T) {
 	if got := resourcesOf(t, s, 2); got != (route.Resources{Cores: "cores:4"}) {
 		t.Fatalf("filled row's choices %+v, want cores:4 alone", got)
 	}
+	plain.Memory = "memory:16"
+	if n := syncRows(t, s, plain); n != 1 {
+		t.Fatalf("filling memory alone changed %d rows, want 1", n)
+	}
+	if got := resourcesOf(t, s, 2); got != (route.Resources{Cores: "cores:4", Memory: "memory:16"}) {
+		t.Fatalf("filled row's choices %+v, want cores:4 memory:16", got)
+	}
 
 	// Gordon's choice (as the web app will set it), then labels that
 	// say otherwise, then none at all.

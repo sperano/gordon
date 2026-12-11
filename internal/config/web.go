@@ -81,7 +81,8 @@ func LoadWeb(env Getenv) (Web, error) {
 }
 
 // resourceChoices reads the cores and memory choices from the worker's
-// dispatch configuration, validated as the worker validates it; none
+// dispatch configuration, checked by the dispatch file's own Validate
+// (its choices among them), not by the worker's step and wake checks; none
 // while GORDON_DISPATCH_CONFIG_FILE is unset. It needs the database: the
 // choices are the API's.
 func (r *reader) resourceChoices(c Web) (map[string]int, map[string]string) {
