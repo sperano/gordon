@@ -77,9 +77,9 @@ func golden(t *testing.T, name string) json.RawMessage {
 	return b
 }
 
-// ledger is an empty ledger whose tasks' runs are keyed by gordonID
-// (0: by their Vikunja id).
-type ledger struct{ gordonID int64 }
+// ledger is an empty ledger whose tasks' runs are keyed by key, by
+// legacyKey when zero.
+type ledger struct{ key run.TaskKey }
 
 func (ledger) SeenDelivery(string) bool                       { return false }
 func (ledger) HandledRequest(string) bool                     { return false }
@@ -88,8 +88,13 @@ func (ledger) TaskRuns(int64, []run.Family) []route.RunRecord { return nil }
 func (ledger) DoingEntry(int64) route.DoingMark               { return route.DoingMark{} }
 func (ledger) TaskStatus(int64) string                        { return "" }
 func (ledger) TaskArchived(int64) bool                        { return false }
-func (l ledger) RunTask(int64) int64                          { return l.gordonID }
-func (ledger) PRRuns(string, int) []route.RunRecord           { return nil }
+func (l ledger) RunTask(int64, route.TaskSeed) run.TaskKey {
+	if l.key == (run.TaskKey{}) {
+		return legacyKey
+	}
+	return l.key
+}
+func (ledger) PRRuns(string, int) []route.RunRecord { return nil }
 func (f fakeComments) Comments(context.Context, int64, int) (json.RawMessage, error) {
 	return json.RawMessage(f), nil
 }
@@ -133,9 +138,9 @@ func sampleTranscript() store.RecentTranscript {
 type sample struct {
 	delivery event.Delivery
 	state    route.State
-	// gordonID is the Gordon id the task's runs are keyed by
-	// (route.Ledger.RunTask), 0 for its Vikunja id.
-	gordonID int64
+	// key is how the task's runs are keyed (route.Ledger.RunTask),
+	// legacyKey when zero.
+	key run.TaskKey
 }
 
 func vikunjaTask(project int64, labels ...string) event.Task {
@@ -154,7 +159,7 @@ func taskUpdated(t event.Task, variant string) sample {
 			"labels": labels, "assignees": []map[string]string{{"username": variant}},
 			"buckets": []map[string]string{{"title": "Doing"}}},
 		"doer": map[string]string{"username": "eric"}}})
-	return sample{event.Delivery{Source: event.SourceVikunja, Body: body}, route.State{Task: &t}, 0}
+	return sample{event.Delivery{Source: event.SourceVikunja, Body: body}, route.State{Task: &t}, run.TaskKey{}}
 }
 
 func commentCreated(t event.Task) sample {
@@ -162,7 +167,7 @@ func commentCreated(t event.Task) sample {
 		"task":    map[string]any{"id": t.ID, "project_id": t.ProjectID, "title": t.Title, "description": t.Description},
 		"comment": map[string]any{"id": commentID, "comment": "<p>/gordon please fix</p>"},
 		"doer":    map[string]string{"username": "eric"}}})
-	return sample{event.Delivery{Source: event.SourceVikunja, Body: body}, route.State{Task: &t}, 0}
+	return sample{event.Delivery{Source: event.SourceVikunja, Body: body}, route.State{Task: &t}, run.TaskKey{}}
 }
 
 func freshPR() event.PullRequest {
@@ -175,7 +180,7 @@ func freshPR() event.PullRequest {
 // linkedTask is the sample PR's linked task as the worker reads it: its
 // row's agent, and its Vikunja labels.
 func linkedTask(labels ...string) *route.PRTask {
-	return &route.PRTask{Ref: run.VikunjaRef(1624), ID: 1624, Agent: "claude-opus", Labels: labels}
+	return &route.PRTask{Ref: run.VikunjaRef(1624), ID: 1624, GordonID: legacyGordonID, Agent: "claude-opus", Labels: labels}
 }
 
 func github(kind string, payload map[string]any) event.Delivery {
@@ -194,7 +199,7 @@ func prComment() sample {
 	return sample{github("issue_comment", map[string]any{"action": "created", "sender": map[string]string{"login": "sperano"},
 		"issue": map[string]any{"number": prNumber, "pull_request": map[string]any{}},
 		"comment": map[string]any{"id": 555, "node_id": "IC_555", "body": "/gordon rebase please",
-			"html_url": "https://github.com/sperano/gordon/pull/7#issuecomment-555"}}), route.State{PullRequest: &pr, PRTask: linkedTask()}, 0}
+			"html_url": "https://github.com/sperano/gordon/pull/7#issuecomment-555"}}), route.State{PullRequest: &pr, PRTask: linkedTask()}, run.TaskKey{}}
 }
 
 func prOpened() sample { return prOpenedIn(freshPR().Repository) }
@@ -207,7 +212,7 @@ func prOpenedIn(repo string) sample {
 		"pull_request": map[string]any{"number": prNumber, "title": pr.Title, "html_url": pr.URL, "state": "open",
 			"user": map[string]string{"login": pr.Author},
 			"head": map[string]any{"ref": pr.HeadRef, "sha": headSHA, "repo": map[string]string{"full_name": pr.HeadRepo}},
-			"base": map[string]any{"ref": "main"}}}), route.State{PullRequest: &pr, PRTask: linkedTask()}, 0}
+			"base": map[string]any{"ref": "main"}}}), route.State{PullRequest: &pr, PRTask: linkedTask()}, run.TaskKey{}}
 }
 
 // conflicted is the conflict reconciliation's delivery of a confirmed
@@ -229,7 +234,7 @@ func conflictedTitled(title string) sample {
 			"base":   map[string]any{"ref": "main", "sha": baseSHA},
 			"labels": []map[string]string{{"name": "kelos:claude-opus"}}}})
 	d.Headers[event.SyntheticHeader] = "reconcile"
-	return sample{d, route.State{PullRequest: &pr, PRTask: linkedTask()}, 0}
+	return sample{d, route.State{PullRequest: &pr, PRTask: linkedTask()}, run.TaskKey{}}
 }
 
 // prepared routes and prepares a sample, returning its one run.
@@ -257,7 +262,7 @@ func preparedBy(t *testing.T, b dispatch.Builder, s sample, family run.Family) (
 // decided is the family decision of s with its Tasks built by b.
 func decided(t *testing.T, b dispatch.Builder, s sample, family run.Family) route.FamilyDecision {
 	t.Helper()
-	dec := route.Router{Config: b.Routing}.DecideAuthenticated(s.delivery, s.state, ledger{gordonID: s.gordonID})
+	dec := route.Router{Config: b.Routing}.DecideAuthenticated(s.delivery, s.state, ledger{key: s.key})
 	ev, err := event.Parse(s.delivery)
 	if err != nil {
 		t.Fatal(err)
@@ -413,7 +418,7 @@ func TestNewVariantIsConfiguration(t *testing.T) {
 	for i, r := range w.AgentConfigRefs {
 		refs[i] = r.Name
 	}
-	if rn.Name != "vik-1624-gordon-impl-next" || w.Model != "claude-next-6" || w.Effort != "high" ||
+	if rn.Name != "grdn-2051-gordon-impl-next" || w.Model != "claude-next-6" || w.Effort != "high" ||
 		!slices.Equal(refs, []string{"base", "vikunja-claude-next"}) || !containsEnv(w.PodOverrides.Env, "AGENT_MODEL", "claude-next-6") ||
 		rn.Task.Metadata.Labels[dispatch.VariantLabel] != "claude-next" {
 		t.Fatalf("run %s worker %+v refs %v", rn.Name, w, refs)

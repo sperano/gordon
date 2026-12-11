@@ -17,6 +17,11 @@ func (r *accountLimitResolver) Usage(ctx context.Context, obj *AccountLimit) (*A
 	return r.accountUsage(ctx, obj), nil
 }
 
+// ReadyToMergePullRequests is the resolver for the readyToMergePullRequests field.
+func (r *inboxResolver) ReadyToMergePullRequests(ctx context.Context, obj *Inbox) ([]TaskPullRequests, error) {
+	return r.readyToMergePullRequests(ctx, obj.ReadyToMerge)
+}
+
 // StartTask is the resolver for the startTask field.
 func (r *mutationResolver) StartTask(ctx context.Context, id ID, key string, agent *string) (*CommandReceipt, error) {
 	return r.startTask(ctx, id, key, agent)
@@ -240,6 +245,9 @@ func (r *taskResolver) OwnProposal(ctx context.Context, obj *Task) (*OwnProposal
 // AccountLimit returns AccountLimitResolver implementation.
 func (r *Resolver) AccountLimit() AccountLimitResolver { return &accountLimitResolver{r} }
 
+// Inbox returns InboxResolver implementation.
+func (r *Resolver) Inbox() InboxResolver { return &inboxResolver{r} }
+
 // Mutation returns MutationResolver implementation.
 func (r *Resolver) Mutation() MutationResolver { return &mutationResolver{r} }
 
@@ -251,6 +259,7 @@ func (r *Resolver) Task() TaskResolver { return &taskResolver{r} }
 
 type (
 	accountLimitResolver struct{ *Resolver }
+	inboxResolver        struct{ *Resolver }
 	mutationResolver     struct{ *Resolver }
 	queryResolver        struct{ *Resolver }
 	taskResolver         struct{ *Resolver }

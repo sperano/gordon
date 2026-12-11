@@ -1,5 +1,5 @@
 {
-  "description": "A task created since the runs were keyed by Gordon's task id starts its implementation run named task-<Gordon id> on the kelos/task-<Gordon id> branch; its notices and status still target the Vikunja task.",
+  "description": "A task created since the runs were keyed by Gordon's task id starts its implementation run named grdn-<Gordon id> on the kelos/task-<Gordon id> branch; its notices and status still target the Vikunja task.",
   "delivery": {
     "source": "vikunja",
     "body": {
@@ -68,14 +68,15 @@
         "outcome": "dispatch",
         "runs": [
           {
-            "name": "task-90101-hollingsworth-impl-opus",
+            "name": "grdn-90101-hollingsworth-impl-opus",
             "branch": "kelos/task-90101",
             "identity": {
               "family": "task-implement",
               "project": "hollingsworth",
               "variant": "claude-opus",
               "task_id": 4101,
-              "gordon_task_id": 90101
+              "gordon_task_id": 90101,
+              "gordon_lead": true
             },
             "profile": {
               "config_version": "hollingsworth-bf18aa5",
@@ -102,17 +103,17 @@
         ],
         "actions": [
           {
-            "key": "submit-task:kelos/kelos-agents/task-90101-hollingsworth-impl-opus",
+            "key": "submit-task:kelos/kelos-agents/grdn-90101-hollingsworth-impl-opus",
             "kind": "submit-task",
-            "target": "kelos/kelos-agents/task-90101-hollingsworth-impl-opus"
+            "target": "kelos/kelos-agents/grdn-90101-hollingsworth-impl-opus"
           },
           {
-            "key": "post-notice:vikunja/task/4101:start:task-90101-hollingsworth-impl-opus",
+            "key": "post-notice:vikunja/task/4101:start:grdn-90101-hollingsworth-impl-opus",
             "kind": "post-notice",
             "target": "vikunja/task/4101",
             "value": "start",
-            "detail": "task-90101-hollingsworth-impl-opus",
-            "after": "submit-task:kelos/kelos-agents/task-90101-hollingsworth-impl-opus"
+            "detail": "grdn-90101-hollingsworth-impl-opus",
+            "after": "submit-task:kelos/kelos-agents/grdn-90101-hollingsworth-impl-opus"
           }
         ]
       }

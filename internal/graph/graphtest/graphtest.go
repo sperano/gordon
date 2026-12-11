@@ -300,6 +300,26 @@ func (s *Store) TaskPullRequests(_ context.Context, vikunjaID int64) ([]store.PR
 	return out, nil
 }
 
+// PullRequestsOf implements graph.Store.
+func (s *Store) PullRequestsOf(_ context.Context, ids []int64) ([]store.PRLink, error) {
+	s.Lock()
+	defer s.Unlock()
+	if err := s.read("PullRequestsOf"); err != nil {
+		return nil, err
+	}
+	var out []store.PRLink
+	for _, l := range s.PRs {
+		if slices.Contains(ids, l.TaskID) {
+			out = append(out, l)
+		}
+	}
+	slices.SortFunc(out, func(a, b store.PRLink) int {
+		return cmp.Or(cmp.Compare(a.TaskID, b.TaskID), cmp.Compare(b.Number, a.Number),
+			cmp.Compare(a.Repository, b.Repository))
+	})
+	return out, nil
+}
+
 // TaskTranscript implements graph.Store.
 func (s *Store) TaskTranscript(_ context.Context, id, after int64, limit int) (int64, []store.TranscriptRecord, error) {
 	s.Lock()

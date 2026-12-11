@@ -185,7 +185,7 @@ type fixtureLinked map[int64]route.PRTask
 
 func (f fixtureLinked) LinkedTask(_ context.Context, id int64, _ string) (store.LinkedTask, error) {
 	t := f[id]
-	return store.LinkedTask{Agent: t.Agent, DefaultAgent: t.DefaultAgent, FixSuggestions: t.FixSuggestions}, nil
+	return store.LinkedTask{Agent: t.Agent, DefaultAgent: t.DefaultAgent, FixSuggestions: t.FixSuggestions, GordonID: t.GordonID}, nil
 }
 
 // serveReadiness puts the fixture's readiness state behind the readers.
@@ -379,12 +379,14 @@ func seedLedger(t *testing.T, e *env, l replay.Ledger, project string) {
 		storetest.Exec(t, e.dbURL, `INSERT INTO doing_entries (task_id, entry, in_doing) VALUES ($1, $2, $3)`,
 			m.TaskID, m.Entry, m.InDoing)
 	}
-	// A task row predating the run-name change keeps its runs keyed by
-	// its Vikunja id; one the fixture keys by its Gordon id takes that id.
+	// A task row the fixture keys takes its Gordon id, marked when its
+	// runs keep its kelos/vikunja-<id> branch; any other predates the
+	// run-name change, marked.
 	for _, r := range l.Tasks {
-		if id := l.RunTask(r.TaskID); id > 0 {
-			storetest.Exec(t, e.dbURL, `INSERT INTO tasks (id, vikunja_id, project, title, status, mode) OVERRIDING SYSTEM VALUE
-				VALUES ($1, $2, $3, '', $4, 'do')`, id, r.TaskID, project, r.Status)
+		if key := l.RunTask(r.TaskID, route.TaskSeed{}); key.GordonID > 0 {
+			storetest.Exec(t, e.dbURL, `INSERT INTO tasks (id, vikunja_id, project, title, status, mode, vikunja_run_names)
+				OVERRIDING SYSTEM VALUE VALUES ($1, $2, $3, '', $4, 'do', $5)`,
+				key.GordonID, r.TaskID, project, r.Status, key.VikunjaBranch)
 			continue
 		}
 		storetest.Exec(t, e.dbURL, `INSERT INTO tasks (vikunja_id, project, title, status, mode, vikunja_run_names)

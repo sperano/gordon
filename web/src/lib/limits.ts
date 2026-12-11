@@ -3,8 +3,8 @@
 // limit shows once a run stopped on it) and, for an account whose token
 // the deployment gives Gordon, the share of each window used as its
 // provider reports it.
-import { graphql, type Fetch } from "./api";
-import type { GitHubRateLimit } from "./githubLimits";
+import { graphql, type Fetch } from './api';
+import type { GitHubRateLimit } from './githubLimits';
 
 export const ACCOUNT_LIMIT_FIELDS = `credential runner state lastSuccessAt
     windows { type stoppedAt resetsAt resetKnown active }`;
@@ -13,7 +13,7 @@ export const ACCOUNT_LIMIT_FIELDS = `credential runner state lastSuccessAt
  * leaves the usage out, so only the header asks the providers). */
 export const LIMITS_QUERY = `query AccountLimits {
   accountLimits { ${ACCOUNT_LIMIT_FIELDS}
-    usage { state plan readAt error windows { type usedPercent resetsAt } } }
+    usage { state plan readAt error account windows { type usedPercent resetsAt } } }
 }`;
 
 /** The header's GitHub query, apart from the accounts' so a failed read
@@ -22,104 +22,123 @@ export const GITHUB_LIMITS_QUERY = `query GitHubRateLimits {
   githubRateLimits { resource limit remaining used resetsAt readAt }
 }`;
 
-export type AccountLimitState = "UNKNOWN" | "CLEAR" | "LIMITED" | "INACTIVE";
+export type AccountLimitState = 'UNKNOWN' | 'CLEAR' | 'LIMITED' | 'INACTIVE';
 
 export interface LimitWindow {
-  /** The agent image's limit-type (five_hour, weekly); '' for none. */
-  type: string;
-  stoppedAt: string;
-  resetsAt: string;
-  /** False when resetsAt is an hour after the stop, not a reported reset. */
-  resetKnown: boolean;
-  /** No run on the account succeeded since the stop. */
-  active: boolean;
+	/** The agent image's limit-type (five_hour, weekly); '' for none. */
+	type: string;
+	stoppedAt: string;
+	resetsAt: string;
+	/** False when resetsAt is an hour after the stop, not a reported reset. */
+	resetKnown: boolean;
+	/** No run on the account succeeded since the stop. */
+	active: boolean;
 }
 
-export type UsageState = "OK" | "WARNING" | "LIMITED" | "ERROR";
+export type UsageState = 'OK' | 'WARNING' | 'LIMITED' | 'ERROR';
 
 export interface UsageWindow {
-  /** five_hour, weekly; '' for another length. */
-  type: string;
-  /** The share used, 0 to 100. */
-  usedPercent: number;
-  resetsAt: string | null;
+	/** five_hour, weekly; '' for another length. */
+	type: string;
+	/** The share used, 0 to 100. */
+	usedPercent: number;
+	resetsAt: string | null;
 }
 
 /** What the account's provider says of its windows. */
 export interface AccountUsage {
-  state: UsageState;
-  /** The plan the provider named (ChatGPT: plus, pro); '' for none. */
-  plan: string;
-  windows: UsageWindow[];
-  readAt: string;
-  /** For ERROR: why it was not read; '' otherwise. */
-  error: string;
+	state: UsageState;
+	/** The plan the provider named (ChatGPT: plus, pro); '' for none. */
+	plan: string;
+	windows: UsageWindow[];
+	readAt: string;
+	/** For ERROR: why it was not read; '' otherwise. */
+	error: string;
+	/** The account in use (primary, secondary); null when not known. */
+	account: string | null;
 }
 
 export interface AccountLimit {
-  /** The credential Secret: claude-oauth, codex-oauth. */
-  credential: string;
-  /** The runner type using it: claude-code, codex. */
-  runner: string;
-  state: AccountLimitState;
-  windows: LimitWindow[];
-  lastSuccessAt: string | null;
-  /** Null when Gordon has no token for the account; undefined when the
-   * query did not ask (the inbox's). */
-  usage?: AccountUsage | null;
+	/** The credential Secret: claude-oauth, codex-oauth. */
+	credential: string;
+	/** The runner type using it: claude-code, codex. */
+	runner: string;
+	state: AccountLimitState;
+	windows: LimitWindow[];
+	lastSuccessAt: string | null;
+	/** Null when Gordon has no token for the account; undefined when the
+	 * query did not ask (the inbox's). */
+	usage?: AccountUsage | null;
 }
 
 /** What the header shows: the accounts and the GitHub App's budgets. */
 export interface HeaderLimits {
-  accounts: AccountLimit[];
-  /** Null when the GitHub read failed. */
-  github: GitHubRateLimit[] | null;
+	accounts: AccountLimit[];
+	/** Null when the GitHub read failed. */
+	github: GitHubRateLimit[] | null;
 }
 
 /** Reads the accounts' limits and the GitHub App's rate limits in two
  * queries: a failed accounts read throws, a failed GitHub read answers
  * github null. */
 export async function loadLimits(fetchFn: Fetch): Promise<HeaderLimits> {
-  const [accounts, github] = await Promise.all([
-    graphql<{ accountLimits: AccountLimit[] }>(fetchFn, LIMITS_QUERY).then(
-      (d) => d.accountLimits,
-    ),
-    graphql<{ githubRateLimits: GitHubRateLimit[] }>(
-      fetchFn,
-      GITHUB_LIMITS_QUERY,
-    ).then(
-      (d) => d.githubRateLimits,
-      () => null,
-    ),
-  ]);
-  return { accounts, github };
+	const [accounts, github] = await Promise.all([
+		graphql<{ accountLimits: AccountLimit[] }>(fetchFn, LIMITS_QUERY).then((d) => d.accountLimits),
+		graphql<{ githubRateLimits: GitHubRateLimit[] }>(fetchFn, GITHUB_LIMITS_QUERY).then(
+			(d) => d.githubRateLimits,
+			() => null
+		)
+	]);
+	return { accounts, github };
 }
 
 const PROVIDERS: Record<string, string> = {
-  "claude-code": "Claude",
-  codex: "ChatGPT",
+	'claude-code': 'Claude',
+	codex: 'ChatGPT'
 };
 
 /** The account as the owner names it: its provider, else its credential. */
-export function accountLabel(
-  a: Pick<AccountLimit, "runner" | "credential">,
-): string {
-  return PROVIDERS[a.runner] ?? a.credential;
+export function accountLabel(a: Pick<AccountLimit, 'runner' | 'credential'>): string {
+	return PROVIDERS[a.runner] ?? a.credential;
 }
 
-const WINDOWS: Record<string, string> = { five_hour: "5 h", weekly: "weekly" };
+/** The subscriptions' numbers, as `just kelos-claude-use` names them. */
+const ACCOUNT_NUMBERS: ReadonlyMap<string, number> = new Map([
+	['primary', 1],
+	['secondary', 2]
+]);
+
+/** The account in use as the header names it: `primary (1)`, another
+ * name as is, '' when not known. */
+export function accountName(account: string | null | undefined): string {
+	if (!account) {
+		return '';
+	}
+	const n = ACCOUNT_NUMBERS.get(account);
+	return n === undefined ? account : `${account} (${n})`;
+}
+
+/** The chip's label: the provider, its plan, then the account in use:
+ * `Claude · primary (1)`, `ChatGPT plus`. */
+export function chipLabel(a: AccountLimit): string {
+	const label = a.usage?.plan ? `${accountLabel(a)} ${a.usage.plan}` : accountLabel(a);
+	const name = accountName(a.usage?.account);
+	return name ? `${label} · ${name}` : label;
+}
+
+const WINDOWS: Record<string, string> = { five_hour: '5 h', weekly: 'weekly' };
 
 /** A window's name: 5 h, weekly, the reported type as is, or `limit` for none. */
 export function windowLabel(type: string): string {
-  return WINDOWS[type] ?? (type || "limit");
+	return WINDOWS[type] ?? (type || 'limit');
 }
 
 /** What the header says of an account's state. */
 export const STATE_LABELS: Record<AccountLimitState, string> = {
-  UNKNOWN: "no recent run",
-  CLEAR: "no limit hit",
-  LIMITED: "limited",
-  INACTIVE: "limited, not in use",
+	UNKNOWN: 'no recent run',
+	CLEAR: 'no limit hit',
+	LIMITED: 'limited',
+	INACTIVE: 'limited, not in use'
 };
 
 /** An account in the header: `Claude: limited (weekly until Thu 09:00
@@ -127,118 +146,106 @@ export const STATE_LABELS: Record<AccountLimitState, string> = {
  * one's active windows (as the inbox card), an inactive one's all. With
  * its usage read, a clear or unknown account shows it instead (`Claude:
  * 5 h 12% (resets Wed 14:00 UTC), weekly 40% (...)`), a limited or
- * inactive one after its windows. */
+ * inactive one after its windows. The label names the account in use
+ * when known (chipLabel). */
 export function accountSummary(a: AccountLimit): string {
-  const label = a.usage?.plan
-    ? `${accountLabel(a)} ${a.usage.plan}`
-    : accountLabel(a);
-  const usage = a.usage ? usageSummary(a.usage) : "";
-  if (a.state !== "LIMITED" && a.state !== "INACTIVE") {
-    return `${label}: ${usage || STATE_LABELS[a.state]}`;
-  }
-  const windows =
-    a.state === "LIMITED" ? a.windows.filter((w) => w.active) : a.windows;
-  const text = `${label}: ${STATE_LABELS[a.state]} (${windows.map((w) => `${windowLabel(w.type)} until ${resetLabel(w)}`).join(", ")})`;
-  return usage ? `${text}; ${usage}` : text;
+	const label = chipLabel(a);
+	const usage = a.usage ? usageSummary(a.usage) : '';
+	if (a.state !== 'LIMITED' && a.state !== 'INACTIVE') {
+		return `${label}: ${usage || STATE_LABELS[a.state]}`;
+	}
+	const windows = a.state === 'LIMITED' ? a.windows.filter((w) => w.active) : a.windows;
+	const text = `${label}: ${STATE_LABELS[a.state]} (${windows.map((w) => `${windowLabel(w.type)} until ${resetLabel(w)}`).join(', ')})`;
+	return usage ? `${text}; ${usage}` : text;
 }
 
 /** A usage reading as the header writes it: each window's share used
  * and reset, `usage not read` for ERROR, the state for no window. */
 export function usageSummary(u: AccountUsage): string {
-  if (u.state === "ERROR") {
-    return "usage not read";
-  }
-  if (u.windows.length === 0) {
-    return USAGE_LABELS[u.state];
-  }
-  return u.windows
-    .map((w) => {
-      const used = `${windowLabel(w.type)} ${Math.round(w.usedPercent)}%`;
-      return w.resetsAt
-        ? `${used} (resets ${resetLabel({ resetsAt: w.resetsAt, resetKnown: true })})`
-        : used;
-    })
-    .join(", ");
+	if (u.state === 'ERROR') {
+		return 'usage not read';
+	}
+	if (u.windows.length === 0) {
+		return USAGE_LABELS[u.state];
+	}
+	return u.windows
+		.map((w) => {
+			const used = `${windowLabel(w.type)} ${Math.round(w.usedPercent)}%`;
+			return w.resetsAt ? `${used} (resets ${resetLabel({ resetsAt: w.resetsAt, resetKnown: true })})` : used;
+		})
+		.join(', ');
 }
 
 /** What the header says of a usage reading with no window. */
 const USAGE_LABELS: Record<UsageState, string> = {
-  OK: "under its limits",
-  WARNING: "near a limit",
-  LIMITED: "at a limit",
-  ERROR: "usage not read",
+	OK: 'under its limits',
+	WARNING: 'near a limit',
+	LIMITED: 'at a limit',
+	ERROR: 'usage not read'
 };
 
-export type Tone = "" | "success" | "warning" | "danger";
+export type Tone = '' | 'success' | 'warning' | 'danger';
 
-const TONE_RANK: Tone[] = ["", "success", "warning", "danger"];
+const TONE_RANK: Tone[] = ['', 'success', 'warning', 'danger'];
 const STATE_TONES: Record<AccountLimitState, Tone> = {
-  UNKNOWN: "",
-  CLEAR: "success",
-  LIMITED: "danger",
-  INACTIVE: "warning",
+	UNKNOWN: '',
+	CLEAR: 'success',
+	LIMITED: 'danger',
+	INACTIVE: 'warning'
 };
 const USAGE_TONES: Record<UsageState, Tone> = {
-  OK: "success",
-  WARNING: "warning",
-  LIMITED: "danger",
-  ERROR: "warning",
+	OK: 'success',
+	WARNING: 'warning',
+	LIMITED: 'danger',
+	ERROR: 'warning'
 };
 
 /** An account's chip tone: the graver of its runs' state's and its
  * usage's. */
 export function accountTone(a: AccountLimit): Tone {
-  const tones = [
-    STATE_TONES[a.state],
-    a.usage ? USAGE_TONES[a.usage.state] : "",
-  ];
-  return tones.reduce(
-    (worst, t) => (TONE_RANK.indexOf(t) > TONE_RANK.indexOf(worst) ? t : worst),
-    "",
-  );
+	const tones = [STATE_TONES[a.state], a.usage ? USAGE_TONES[a.usage.state] : ''];
+	return tones.reduce((worst, t) => (TONE_RANK.indexOf(t) > TONE_RANK.indexOf(worst) ? t : worst), '');
 }
 
 /** The chip's tooltip: why the usage was not read, else when it was. */
 export function usageTitle(a: AccountLimit): string | undefined {
-  if (!a.usage) {
-    return undefined;
-  }
-  if (a.usage.state === "ERROR") {
-    return a.usage.error;
-  }
-  return `usage read ${resetLabel({ resetsAt: a.usage.readAt, resetKnown: true })}`;
+	if (!a.usage) {
+		return undefined;
+	}
+	if (a.usage.state === 'ERROR') {
+		return a.usage.error;
+	}
+	return `usage read ${resetLabel({ resetsAt: a.usage.readAt, resetKnown: true })}`;
 }
 
 /** The accounts that need the owner: the ones in use and limited. */
 export function needingYou(accounts: AccountLimit[]): AccountLimit[] {
-  return accounts.filter((a) => a.state === "LIMITED");
+	return accounts.filter((a) => a.state === 'LIMITED');
 }
 
 /** A reset time as the page writes it, in UTC (the agents' limit
  * messages give UTC): `Thu 09:00 UTC`, prefixed `about` when Gordon
  * only assumed it. */
-export function resetLabel(
-  w: Pick<LimitWindow, "resetsAt" | "resetKnown">,
-): string {
-  const at = new Date(w.resetsAt);
-  const day = at.toLocaleDateString("en-US", {
-    weekday: "short",
-    timeZone: "UTC",
-  });
-  const time = at.toLocaleTimeString("en-GB", {
-    hour: "2-digit",
-    minute: "2-digit",
-    timeZone: "UTC",
-  });
-  return `${w.resetKnown ? "" : "about "}${day} ${time} UTC`;
+export function resetLabel(w: Pick<LimitWindow, 'resetsAt' | 'resetKnown'>): string {
+	const at = new Date(w.resetsAt);
+	const day = at.toLocaleDateString('en-US', {
+		weekday: 'short',
+		timeZone: 'UTC'
+	});
+	const time = at.toLocaleTimeString('en-GB', {
+		hour: '2-digit',
+		minute: '2-digit',
+		timeZone: 'UTC'
+	});
+	return `${w.resetKnown ? '' : 'about '}${day} ${time} UTC`;
 }
 
 /** The command that switches the Claude subscription the agents use. */
-export const CLAUDE_SWITCH = "just kelos-claude-use primary|secondary";
+export const CLAUDE_SWITCH = 'just kelos-claude-use primary|secondary';
 
 /** What the owner can do about a limited account in use. */
-export function remedy(a: Pick<AccountLimit, "runner">): string {
-  return a.runner === "claude-code"
-    ? `Switch the Claude subscription (${CLAUDE_SWITCH}) or wait for the reset.`
-    : "Wait for the reset.";
+export function remedy(a: Pick<AccountLimit, 'runner'>): string {
+	return a.runner === 'claude-code'
+		? `Switch the Claude subscription (${CLAUDE_SWITCH}) or wait for the reset.`
+		: 'Wait for the reset.';
 }

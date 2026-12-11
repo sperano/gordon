@@ -57,6 +57,11 @@
 	--color-running-bg: light-dark(#ece8fb, #2a2347);
 	--color-merged: light-dark(#9c2f80, #e486c9);
 	--color-merged-bg: light-dark(#f8e3f2, #3d1a33);
+	--color-pending: light-dark(#0f6b66, #6fd8cc);
+	--color-pending-bg: light-dark(#dcf3f1, #12322f);
+	/* A filled tone: the finished state, a solid pill that stands out. */
+	--color-success-strong: light-dark(#15803d, #4ade80);
+	--color-on-success-strong: light-dark(#ffffff, #052e16);
 
 	/* The board's parent stripes: a parent's subtasks share one, by its id
 	 * (board.ts parentTone); marks on the card's surface. */
@@ -67,21 +72,22 @@
 	--color-parent-5: light-dark(#2563c9, #8db8f5);
 	--color-parent-6: light-dark(#5f7a12, #b5d468);
 
-	/* Gordon's task statuses, each one tone (the board, the inbox, chips). */
+	/* Gordon's task statuses, each its own tone (the board, the inbox,
+	 * chips); done is filled so a finished task stands out. */
 	--color-status-backlog: var(--color-neutral);
 	--color-status-backlog-bg: var(--color-neutral-bg);
-	--color-status-queued: var(--color-info);
-	--color-status-queued-bg: var(--color-info-bg);
-	--color-status-running: var(--color-success);
-	--color-status-running-bg: var(--color-success-bg);
+	--color-status-queued: var(--color-pending);
+	--color-status-queued-bg: var(--color-pending-bg);
+	--color-status-running: var(--color-running);
+	--color-status-running-bg: var(--color-running-bg);
 	--color-status-waiting-on-you: var(--color-warning);
 	--color-status-waiting-on-you-bg: var(--color-warning-bg);
 	--color-status-review: var(--color-info);
 	--color-status-review-bg: var(--color-info-bg);
 	--color-status-ready-to-merge: var(--color-merged);
 	--color-status-ready-to-merge-bg: var(--color-merged-bg);
-	--color-status-done: var(--color-neutral);
-	--color-status-done-bg: var(--color-neutral-bg);
+	--color-status-done: var(--color-on-success-strong);
+	--color-status-done-bg: var(--color-success-strong);
 	--color-status-wont-do: var(--color-muted);
 	--color-status-wont-do-bg: var(--color-neutral-bg);
 

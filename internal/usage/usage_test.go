@@ -209,18 +209,19 @@ func TestReadAnswersAnEndedRequestAndKeepsTheProbe(t *testing.T) {
 	f.hold("tok")
 	p := newProber(t, f, &now)
 	writeToken(t, p.Dir, "claude-oauth", ClaudeTokenKey, "tok")
+	writeToken(t, p.Dir, "claude-oauth-primary", ClaudeTokenKey, "tok")
 	ctx, cancel := context.WithCancel(context.Background())
 	got := make(chan *Report)
 	go func() { got <- p.Read(ctx, "claude-oauth", RunnerClaude) }()
 	<-f.entered
 	cancel()
-	want := &Report{State: Failed, ReadAt: testNow, Err: context.Canceled}
+	want := &Report{State: Failed, ReadAt: testNow, Err: context.Canceled, Account: "primary"}
 	if r := <-got; !reflect.DeepEqual(r, want) {
 		t.Fatalf("Read of an ended request = %+v, want %+v", r, want)
 	}
 	close(f.release)
-	if r := p.Read(context.Background(), "claude-oauth", RunnerClaude); r.State != OK || !r.ReadAt.Equal(testNow) {
-		t.Fatalf("next Read = %+v, want the ended request's probe, OK at %s", r, testNow)
+	if r := p.Read(context.Background(), "claude-oauth", RunnerClaude); r.State != OK || !r.ReadAt.Equal(testNow) || r.Account != "primary" {
+		t.Fatalf("next Read = %+v, want the ended request's probe, OK at %s of primary", r, testNow)
 	}
 	if n := f.count(); n != 1 {
 		t.Fatalf("%d requests, want 1", n)

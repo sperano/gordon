@@ -20,6 +20,9 @@ type Store interface {
 	LastMessages(ctx context.Context, ids []int64) ([]store.TaskMessage, error)
 	TaskRuns(ctx context.Context, vikunjaID int64) ([]store.RunView, error)
 	TaskPullRequests(ctx context.Context, vikunjaID int64) ([]store.PRLink, error)
+	// PullRequestsOf are the pull requests linked to Vikunja tasks ids,
+	// by task, then each task's highest number first.
+	PullRequestsOf(ctx context.Context, ids []int64) ([]store.PRLink, error)
 	TaskTranscript(ctx context.Context, id, after int64, limit int) (int64, []store.TranscriptRecord, error)
 	TaskProjects(ctx context.Context) ([]string, error)
 	TaskRunStreams(ctx context.Context, vikunjaID int64, limit int) ([]store.RunStreamView, error)

@@ -47,7 +47,21 @@
       ]
     }
   },
-  "ledger": {},
+  "ledger": {
+    "tasks": [
+      {
+        "task_id": 4302,
+        "status": "backlog"
+      }
+    ],
+    "gordon_ids": [
+      {
+        "task_id": 4302,
+        "gordon_id": 302,
+        "vikunja_branch": true
+      }
+    ]
+  },
   "expect": {
     "outcome": "dispatch",
     "delivery_key": "vikunja/comment/90003",
@@ -59,13 +73,16 @@
         "outcome": "dispatch",
         "runs": [
           {
-            "name": "vik-4302-hollingsworth-followup-cmt90003",
+            "name": "grdn-302-hollingsworth-followup-cmt90003",
             "identity": {
               "family": "task-followup-discuss",
               "project": "hollingsworth",
               "variant": "claude-opus",
               "task_id": 4302,
-              "comment_id": 90003
+              "comment_id": 90003,
+              "gordon_task_id": 302,
+              "gordon_lead": true,
+              "vikunja_branch": true
             },
             "profile": {
               "config_version": "hollingsworth-bf18aa5",
@@ -90,9 +107,9 @@
         ],
         "actions": [
           {
-            "key": "submit-task:kelos/kelos-agents/vik-4302-hollingsworth-followup-cmt90003",
+            "key": "submit-task:kelos/kelos-agents/grdn-302-hollingsworth-followup-cmt90003",
             "kind": "submit-task",
-            "target": "kelos/kelos-agents/vik-4302-hollingsworth-followup-cmt90003"
+            "target": "kelos/kelos-agents/grdn-302-hollingsworth-followup-cmt90003"
           },
           {
             "key": "react:vikunja/comment/90003:eyes",
@@ -107,12 +124,12 @@
             "value": "speech_balloon"
           },
           {
-            "key": "post-notice:vikunja/task/4302:start:vik-4302-hollingsworth-followup-cmt90003",
+            "key": "post-notice:vikunja/task/4302:start:grdn-302-hollingsworth-followup-cmt90003",
             "kind": "post-notice",
             "target": "vikunja/task/4302",
             "value": "start",
-            "detail": "vik-4302-hollingsworth-followup-cmt90003",
-            "after": "submit-task:kelos/kelos-agents/vik-4302-hollingsworth-followup-cmt90003"
+            "detail": "grdn-302-hollingsworth-followup-cmt90003",
+            "after": "submit-task:kelos/kelos-agents/grdn-302-hollingsworth-followup-cmt90003"
           }
         ]
       }

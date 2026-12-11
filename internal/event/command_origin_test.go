@@ -69,6 +69,16 @@ func TestCreateTaskOriginByRow(t *testing.T) {
 		}), agent, "an agent's create-task neither sends, branches nor attaches"},
 		{"agent's uploads", triage(func(n *event.CommandNewTask) { n.Attachments = []int64{7} }), agent,
 			"an agent's create-task neither sends, branches nor attaches"},
+		{"agent's auto-merge", triage(func(n *event.CommandNewTask) { n.AutoMerge = true }), agent,
+			"an agent's create-task does not set auto-merge"},
+		{"web app's auto-merge", func() []byte {
+			b, err := json.Marshal(event.Command{Key: "web-k", Name: event.CommandCreateTask, Project: "gordon",
+				NewTask: &event.CommandNewTask{Title: "T", AutoMerge: true}})
+			if err != nil {
+				t.Fatal(err)
+			}
+			return b
+		}(), web, ""},
 	} {
 		t.Run(c.name, func(t *testing.T) {
 			_, err := event.Parse(event.Delivery{Source: event.SourceCommand, Body: c.body, Headers: c.headers})

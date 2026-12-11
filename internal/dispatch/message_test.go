@@ -20,7 +20,7 @@ const messageText = "wrap the call, *then* go"
 // whose inbox row, and so whose id, is inboxID.
 func messageSent(t event.Task) sample {
 	body, _ := json.Marshal(event.Command{Key: "web-k1", Task: t.ID, Name: event.CommandDo, Text: messageText})
-	return sample{event.Delivery{Source: event.SourceCommand, Body: body, InboxID: inboxID}, route.State{Task: &t}, 0}
+	return sample{event.Delivery{Source: event.SourceCommand, Body: body, InboxID: inboxID}, route.State{Task: &t}, run.TaskKey{}}
 }
 
 // TestMessageFollowUpIsBuilt renders the follow-up of a Gordon-owned
@@ -41,7 +41,7 @@ func TestMessageFollowUpIsBuilt(t *testing.T) {
 	for _, tc := range cases {
 		t.Run(tc.name, func(t *testing.T) {
 			rn, _ := prepared(t, cfg, messageSent(vikunjaTask(gordonID, tc.labels...)), tc.family)
-			if rn.Name != "vik-1624-gordon-followup-msg42" || rn.Task == nil || rn.Task.Metadata.Name != rn.Name {
+			if rn.Name != "grdn-2051-gordon-followup-msg42" || rn.Task == nil || rn.Task.Metadata.Name != rn.Name {
 				t.Fatalf("run %q, Task %+v", rn.Name, rn.Task)
 			}
 			if rn.Identity.MessageID != inboxID || rn.Identity.CommentID != 0 {

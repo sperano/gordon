@@ -232,8 +232,14 @@ func (s *Store) TaskRuns(ctx context.Context, vikunjaID int64) ([]RunView, error
 // TaskPullRequests reads every agent pull request linked to a Vikunja
 // task, the highest number first.
 func (s *Store) TaskPullRequests(ctx context.Context, vikunjaID int64) ([]PRLink, error) {
+	return s.PullRequestsOf(ctx, []int64{vikunjaID})
+}
+
+// PullRequestsOf reads every agent pull request linked to the Vikunja
+// tasks ids, by task id, then each task's highest number first.
+func (s *Store) PullRequestsOf(ctx context.Context, ids []int64) ([]PRLink, error) {
 	rows, err := s.pool.Query(ctx, `SELECT repository, number, vikunja_id FROM task_pull_requests
-		WHERE vikunja_id = $1 ORDER BY number DESC, repository`, vikunjaID)
+		WHERE vikunja_id = ANY($1) ORDER BY vikunja_id, number DESC, repository`, ids)
 	if err != nil {
 		return nil, err
 	}

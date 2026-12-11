@@ -1,6 +1,13 @@
-import { describe, expect, it } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { FakeSource } from './taskstream.fake';
-import { CLOSED, cursorOf, openTaskStream, streamURL, type StreamHandlers } from './taskstream';
+import {
+	CLOSED,
+	cursorOf,
+	openTaskStream,
+	RECONNECT_NOTICE_DELAY_MS,
+	streamURL,
+	type StreamHandlers
+} from './taskstream';
 
 function recorder() {
 	const calls: [string, unknown][] = [];
@@ -66,50 +73,106 @@ describe('openTaskStream', () => {
 		expect(calls).toEqual([['status', 'connecting']]);
 	});
 
-	it('reports a reconnection, and a stream the browser gave up on as closed', () => {
-		const { calls, source } = opened();
-		source.onerror?.(new Event('error'));
-		source.readyState = CLOSED;
-		source.onerror?.(new Event('error'));
-		expect(calls.slice(1)).toEqual([
-			['status', 'reconnecting'],
-			['status', 'closed']
-		]);
-	});
+	describe('interruptions', () => {
+		beforeEach(() => {
+			vi.useFakeTimers();
+		});
+		afterEach(() => {
+			vi.useRealTimers();
+		});
 
-	it('hides a planned reconnect but reports a retry that also fails', () => {
-		const { calls, source } = opened();
-		source.onopen?.(new Event('open'));
-		source.emit('reconnect', {});
-		source.onerror?.(new Event('error'));
-		source.onerror?.(new Event('error'));
-		expect(calls).toEqual([
-			['status', 'connecting'],
-			['status', 'open'],
-			['status', 'reconnecting']
-		]);
-	});
+		it('reports a retry that has not reopened once the delay passes, then a stream given up on as closed', () => {
+			const { calls, source } = opened();
+			source.onerror?.(new Event('error'));
+			vi.advanceTimersByTime(RECONNECT_NOTICE_DELAY_MS - 1);
+			expect(calls.slice(1)).toEqual([]);
+			vi.advanceTimersByTime(1);
+			source.readyState = CLOSED;
+			source.onerror?.(new Event('error'));
+			expect(calls.slice(1)).toEqual([
+				['status', 'reconnecting'],
+				['status', 'closed']
+			]);
+		});
 
-	it('reports a planned reconnect that the browser cannot retry as closed', () => {
-		const { calls, source } = opened();
-		source.emit('reconnect', {});
-		source.readyState = CLOSED;
-		source.onerror?.(new Event('error'));
-		expect(calls.slice(1)).toEqual([['status', 'closed']]);
-	});
+		it('hides an interruption that reopens within the delay', () => {
+			const { calls, source } = opened();
+			source.onopen?.(new Event('open'));
+			source.onerror?.(new Event('error'));
+			source.onerror?.(new Event('error'));
+			source.onopen?.(new Event('open'));
+			vi.advanceTimersByTime(RECONNECT_NOTICE_DELAY_MS);
+			expect(calls).toEqual([
+				['status', 'connecting'],
+				['status', 'open'],
+				['status', 'open']
+			]);
+		});
 
-	it('reports a later interruption after a planned reconnect succeeds', () => {
-		const { calls, source } = opened();
-		source.onopen?.(new Event('open'));
-		source.emit('reconnect', {});
-		source.onopen?.(new Event('open'));
-		source.onerror?.(new Event('error'));
-		expect(calls).toEqual([
-			['status', 'connecting'],
-			['status', 'open'],
-			['status', 'open'],
-			['status', 'reconnecting']
-		]);
+		it('reports repeated failed retries once, timed from the first', () => {
+			const { calls, source } = opened();
+			source.onerror?.(new Event('error'));
+			vi.advanceTimersByTime(RECONNECT_NOTICE_DELAY_MS - 1);
+			source.onerror?.(new Event('error'));
+			vi.advanceTimersByTime(RECONNECT_NOTICE_DELAY_MS);
+			expect(calls.slice(1)).toEqual([['status', 'reconnecting']]);
+		});
+
+		it('reports a stream given up on as closed at once, without a later reconnecting', () => {
+			const { calls, source } = opened();
+			source.onerror?.(new Event('error'));
+			source.readyState = CLOSED;
+			source.onerror?.(new Event('error'));
+			vi.advanceTimersByTime(RECONNECT_NOTICE_DELAY_MS);
+			expect(calls.slice(1)).toEqual([['status', 'closed']]);
+		});
+
+		it('reports nothing once the page closes the stream during a retry', () => {
+			const { calls, source, close } = opened();
+			source.onerror?.(new Event('error'));
+			close();
+			source.onerror?.(new Event('error'));
+			vi.advanceTimersByTime(RECONNECT_NOTICE_DELAY_MS);
+			expect(calls.slice(1)).toEqual([]);
+		});
+
+		it('skips the planned reconnect but reports a retry that also fails after the delay', () => {
+			const { calls, source } = opened();
+			source.onopen?.(new Event('open'));
+			source.emit('reconnect', {});
+			source.onerror?.(new Event('error'));
+			expect(vi.getTimerCount()).toBe(0);
+			source.onerror?.(new Event('error'));
+			vi.advanceTimersByTime(RECONNECT_NOTICE_DELAY_MS);
+			expect(calls).toEqual([
+				['status', 'connecting'],
+				['status', 'open'],
+				['status', 'reconnecting']
+			]);
+		});
+
+		it('reports a planned reconnect that the browser cannot retry as closed', () => {
+			const { calls, source } = opened();
+			source.emit('reconnect', {});
+			source.readyState = CLOSED;
+			source.onerror?.(new Event('error'));
+			expect(calls.slice(1)).toEqual([['status', 'closed']]);
+		});
+
+		it('reports a later interruption after a planned reconnect succeeds', () => {
+			const { calls, source } = opened();
+			source.onopen?.(new Event('open'));
+			source.emit('reconnect', {});
+			source.onopen?.(new Event('open'));
+			source.onerror?.(new Event('error'));
+			vi.advanceTimersByTime(RECONNECT_NOTICE_DELAY_MS);
+			expect(calls).toEqual([
+				['status', 'connecting'],
+				['status', 'open'],
+				['status', 'open'],
+				['status', 'reconnecting']
+			]);
+		});
 	});
 
 	it('closes on gone and reports it', () => {

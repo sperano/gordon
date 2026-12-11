@@ -83,7 +83,7 @@ describe('colour tokens', () => {
 	});
 });
 
-const TONES = ['neutral', 'info', 'success', 'warning', 'attention', 'danger', 'running', 'merged'];
+const TONES = ['neutral', 'info', 'success', 'warning', 'attention', 'danger', 'running', 'merged', 'pending'];
 const STATUSES = ['backlog', 'queued', 'running', 'waiting-on-you', 'review', 'ready-to-merge', 'done', 'wont-do'];
 const PARENTS = Array.from({ length: PARENT_TONES }, (_, i) => i + 1);
 const CHARTS = ['event', 'running', 'waiting', 'review', 'success', 'failure', 'merged', 'unknown', 'selected', 'cursor'];
@@ -123,6 +123,8 @@ const PAIRS: [string, string, number][] = [
 		[t, 'surface', TEXT]
 	]),
 	...STATUSES.map((s): [string, string, number] => [`status-${s}`, `status-${s}-bg`, TEXT]),
+	// The filled done pill, on the pages and board columns it sits on.
+	...['surface', 'surface-sunken', 'bg'].map((bg): [string, string, number] => ['status-done-bg', bg, GRAPHIC]),
 	...['add', 'del', 'hunk'].map((d): [string, string, number] => [`diff-${d}`, `diff-${d}-bg`, TEXT]),
 	...CHARTS.map((c): [string, string, number] => [`chart-${c}`, 'surface', GRAPHIC]),
 	// The board's parent stripes, on a card.
@@ -133,5 +135,20 @@ describe.each(SCHEMES)('%s scheme contrast', (scheme) => {
 	it.each(PAIRS)('%s on %s reaches %s:1', (fg, bg, min) => {
 		const ratio = contrast(resolve(`--color-${fg}`, scheme), resolve(`--color-${bg}`, scheme));
 		expect(ratio).toBeGreaterThanOrEqual(min);
+	});
+});
+
+describe.each(SCHEMES)('%s scheme status tones', (scheme) => {
+	const tone = (s: string) => [resolve(`--color-status-${s}`, scheme), resolve(`--color-status-${s}-bg`, scheme)];
+
+	it('gives every status its own text and background pair', () => {
+		const pairs = STATUSES.map((s) => tone(s).join(' on '));
+		expect(new Set(pairs).size).toBe(STATUSES.length);
+	});
+
+	it('gives done a background no other status uses', () => {
+		const [, doneBg] = tone('done');
+		const others = STATUSES.filter((s) => s !== 'done').map((s) => tone(s)[1]);
+		expect(others).not.toContain(doneBg);
 	});
 });

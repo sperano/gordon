@@ -56,6 +56,13 @@
         "task_id": 4101,
         "status": "backlog"
       }
+    ],
+    "gordon_ids": [
+      {
+        "task_id": 4101,
+        "gordon_id": 101,
+        "vikunja_branch": true
+      }
     ]
   },
   "expect": {
@@ -69,13 +76,16 @@
         "outcome": "dispatch",
         "runs": [
           {
-            "name": "vik-4101-hollingsworth-impl-opus",
+            "name": "grdn-101-hollingsworth-impl-opus",
             "branch": "kelos/vikunja-4101",
             "identity": {
               "family": "task-implement",
               "project": "hollingsworth",
               "variant": "claude-opus",
-              "task_id": 4101
+              "task_id": 4101,
+              "gordon_task_id": 101,
+              "gordon_lead": true,
+              "vikunja_branch": true
             },
             "profile": {
               "config_version": "hollingsworth-bf18aa5",
@@ -102,17 +112,17 @@
         ],
         "actions": [
           {
-            "key": "submit-task:kelos/kelos-agents/vik-4101-hollingsworth-impl-opus",
+            "key": "submit-task:kelos/kelos-agents/grdn-101-hollingsworth-impl-opus",
             "kind": "submit-task",
-            "target": "kelos/kelos-agents/vik-4101-hollingsworth-impl-opus"
+            "target": "kelos/kelos-agents/grdn-101-hollingsworth-impl-opus"
           },
           {
-            "key": "post-notice:vikunja/task/4101:start:vik-4101-hollingsworth-impl-opus",
+            "key": "post-notice:vikunja/task/4101:start:grdn-101-hollingsworth-impl-opus",
             "kind": "post-notice",
             "target": "vikunja/task/4101",
             "value": "start",
-            "detail": "vik-4101-hollingsworth-impl-opus",
-            "after": "submit-task:kelos/kelos-agents/vik-4101-hollingsworth-impl-opus"
+            "detail": "grdn-101-hollingsworth-impl-opus",
+            "after": "submit-task:kelos/kelos-agents/grdn-101-hollingsworth-impl-opus"
           }
         ]
       }

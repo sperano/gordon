@@ -24,10 +24,10 @@ func TestPRFollowUpTakesTheLinkedTasksAgent(t *testing.T) {
 		want string
 		run  string
 	}{
-		{"task agent", labelled, route.PRTask{Ref: run.VikunjaRef(5), ID: 5, Agent: "claude-sonnet", DefaultAgent: "gpt-sol"}, "claude-sonnet",
-			"vik-5-vigie-followup-4-cmt77"},
-		{"row without an agent", labelled, route.PRTask{Ref: run.VikunjaRef(5), ID: 5, DefaultAgent: "gpt-sol"}, "gpt-sol", "vik-5-vigie-followup-4-cmt77"},
-		{"no settings", labelled, route.PRTask{Ref: run.VikunjaRef(5), ID: 5}, "claude-opus", "vik-5-vigie-followup-4-cmt77"},
+		{"task agent", labelled, route.PRTask{Ref: run.VikunjaRef(5), ID: 5, GordonID: legacyGordonTask, Agent: "claude-sonnet", DefaultAgent: "gpt-sol"}, "claude-sonnet",
+			"grdn-7-vigie-followup-4-cmt77"},
+		{"row without an agent", labelled, route.PRTask{Ref: run.VikunjaRef(5), ID: 5, GordonID: legacyGordonTask, DefaultAgent: "gpt-sol"}, "gpt-sol", "grdn-7-vigie-followup-4-cmt77"},
+		{"no settings", labelled, route.PRTask{Ref: run.VikunjaRef(5), ID: 5, GordonID: legacyGordonTask}, "claude-opus", "grdn-7-vigie-followup-4-cmt77"},
 		{"hand PR takes the project default", byHand, route.PRTask{DefaultAgent: "gpt-sol"}, "gpt-sol",
 			"notask-vigie-followup-4-cmt77"},
 	}

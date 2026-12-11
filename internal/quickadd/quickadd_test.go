@@ -16,6 +16,7 @@ func catalog() quickadd.Catalog {
 		},
 		Agents: map[string][]string{"claude-fable": {"low", "medium", "high", "max"}, "codex": {"low", "high"},
 			"opencode": nil},
+		AutoMerge: true,
 	}
 }
 
@@ -124,6 +125,28 @@ func TestParseFlagsUnknownValues(t *testing.T) {
 		if !reflect.DeepEqual(flagged, []quickadd.Chip{want}) {
 			t.Errorf("Parse(%q) flagged %+v, want %+v", line, flagged, want)
 		}
+	}
+}
+
+func TestParseAutoMerge(t *testing.T) {
+	t.Parallel()
+	for line, text := range map[string]string{"t *auto-merge": "*auto-merge", "t *AutoMerge": "*AutoMerge"} {
+		got := quickadd.Parse(line, "gordon", catalog())
+		want := []quickadd.Chip{chip(quickadd.KindFlag, 2, 2+len(text), text, quickadd.FlagAutoMerge)}
+		if !got.OK() || !got.AutoMerge || got.Title != "t" || !reflect.DeepEqual(got.Chips, want) {
+			t.Errorf("Parse(%q) = %+v, want auto-merge set by chip %+v", line, got, want)
+		}
+	}
+}
+
+func TestParseAutoMergeNotConfigured(t *testing.T) {
+	t.Parallel()
+	cat := catalog()
+	cat.AutoMerge = false
+	got := quickadd.Parse("t *auto-merge", "gordon", cat)
+	want := []quickadd.Chip{bad(quickadd.KindFlag, 2, 13, "*auto-merge", "auto-merge is not configured")}
+	if got.OK() || got.AutoMerge || got.Title != "t" || !reflect.DeepEqual(got.Chips, want) {
+		t.Fatalf("Parse = %+v, want chips %+v and auto-merge unset", got, want)
 	}
 }
 

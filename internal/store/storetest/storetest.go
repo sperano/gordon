@@ -185,6 +185,20 @@ func QueryRow(t testing.TB, dbURL, sql string, args []any, dest ...any) {
 	}
 }
 
+// LegacyTaskGordonID is the Gordon id of the row of Vikunja task
+// vikunjaID, which leads its runs' names: a task without a row first
+// gets one in project, in the backlog, marked as a task whose runs keep
+// its kelos/vikunja-<id> branch (vikunja_run_names). For test setup only.
+func LegacyTaskGordonID(t testing.TB, dbURL string, vikunjaID int64, project string) int64 {
+	t.Helper()
+	var id int64
+	QueryRow(t, dbURL, `INSERT INTO tasks (vikunja_id, project, title, status, mode, vikunja_run_names)
+		VALUES ($1, $2, '', 'backlog', 'do', true)
+		ON CONFLICT (vikunja_id) DO UPDATE SET vikunja_id = EXCLUDED.vikunja_id RETURNING id`,
+		[]any{vikunjaID, project}, &id)
+	return id
+}
+
 // Random is a short random lowercase hex string for unique names.
 func Random(t testing.TB) string {
 	t.Helper()

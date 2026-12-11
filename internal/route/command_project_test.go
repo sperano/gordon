@@ -94,6 +94,21 @@ func TestCommandCreateTaskTypedFields(t *testing.T) {
 	}
 }
 
+// TestCommandCreateTaskAutoMerge: an auto-merge task carries the
+// policy's auto-merge label, apart from its plain labels (the executor
+// adds it as the trusted creator made it); without it, none.
+func TestCommandCreateTaskAutoMerge(t *testing.T) {
+	nt := event.CommandNewTask{Title: "T", Mode: event.NewTaskDo, AutoMerge: true}
+	spec := createSpec(t, router().DecideAuthenticated(createCmd(t, "sillage", nt), sillageDefaults(), replay.Ledger{}))
+	if spec.AutoMergeLabel != "auto-merge" || len(spec.Labels) != 0 {
+		t.Fatalf("spec %+v, want auto-merge label \"auto-merge\" and no plain label", spec)
+	}
+	nt.AutoMerge = false
+	if spec = createSpec(t, router().DecideAuthenticated(createCmd(t, "sillage", nt), sillageDefaults(), replay.Ledger{})); spec.AutoMergeLabel != "" {
+		t.Fatalf("spec %+v, want no auto-merge label", spec)
+	}
+}
+
 // TestCommandCreateTaskSent: a sent ask task is followed by its
 // description as an ask (its title without one), a do or discuss one by
 // its start.
@@ -154,6 +169,10 @@ func TestCommandCreateTaskRefusals(t *testing.T) {
 	for i := range noAgent.Config.Projects {
 		noAgent.Config.Projects[i].AutoAssignVariant = ""
 	}
+	noCreator := router()
+	noCreator.Config.Policy.AutoMergeLabelCreator = ""
+	noLabel := router()
+	noLabel.Config.Policy.AutoMergeLabel = ""
 	cases := []struct {
 		name   string
 		r      route.Router
@@ -171,6 +190,10 @@ func TestCommandCreateTaskRefusals(t *testing.T) {
 		{"an effort for an agent that takes none", router(), sillageDefaults(),
 			event.CommandNewTask{Title: "T", Agent: "deepseek", Effort: "low"}, route.ReasonUnknownEffort},
 		{"ask without a lane", router(), sillageDefaults(), event.CommandNewTask{Title: "T", Mode: "ask"}, route.ReasonAskOff},
+		{"auto-merge without a trusted creator", noCreator, sillageDefaults(),
+			event.CommandNewTask{Title: "T", AutoMerge: true}, route.ReasonAutoMergeOff},
+		{"auto-merge without a label", noLabel, sillageDefaults(),
+			event.CommandNewTask{Title: "T", AutoMerge: true}, route.ReasonAutoMergeOff},
 	}
 	for _, c := range cases {
 		t.Run(c.name, func(t *testing.T) {

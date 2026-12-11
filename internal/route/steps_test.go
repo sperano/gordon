@@ -151,13 +151,13 @@ func TestPostMergeStepsNotices(t *testing.T) {
 func TestPostMergeStepRun(t *testing.T) {
 	r := stepsRouter()
 	st := route.State{Task: fresh(5, 136, nil), Steps: bound(succeeded("s1")), Synced: ptr(true)}
-	fd, _ := stepsFamily(t, r, st, replay.Ledger{})
+	fd, _ := stepsFamily(t, r, st, legacyKeyed(replay.Ledger{}))
 	if len(fd.Runs) != 1 {
 		t.Fatalf("runs %+v", fd.Runs)
 	}
 	got := fd.Runs[0]
-	want := run.Identity{Family: run.PostMergeSteps, Project: "sillage", Workspace: "sillage", TaskID: 5, Step: 2,
-		Attempt: 1, HeadSHA: mergeSHA}
+	want := run.Identity{Family: run.PostMergeSteps, Project: "sillage", Workspace: "sillage", TaskID: 5,
+		GordonTaskID: legacyGordonTask, GordonLead: true, VikunjaBranch: true, Step: 2, Attempt: 1, HeadSHA: mergeSHA}
 	if got.Identity != want || got.Branch != "" {
 		t.Errorf("identity %+v branch %q, want %+v", got.Identity, got.Branch, want)
 	}
