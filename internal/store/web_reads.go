@@ -23,6 +23,9 @@ type TaskView struct {
 	UpdatedAt time.Time
 	// Archived is a task the Vikunja import archived: read-only.
 	Archived bool
+	// Deleted is a task the owner deleted (the delete command): left out
+	// of Tasks.
+	Deleted bool
 	// Description is the task's description as the Vikunja import read
 	// it (TaskView only; nil before an import).
 	Description *string
@@ -85,7 +88,7 @@ type ParentView struct {
 // order.
 const taskViewColumns = `t.id, coalesce(t.vikunja_id, 0), t.project, t.title, t.status, t.mode, coalesce(t.agent, ''),
 	coalesce(t.effort, ''), t.flag_local, t.flag_manual_steps, t.flag_fix_suggestions, t.created_at, t.updated_at,
-	t.archived_at IS NOT NULL,
+	t.archived_at IS NOT NULL, t.deleted_at IS NOT NULL,
 	CASE WHEN t.snoozed_until > now() THEN t.snoozed_until END, t.snoozed_for_blockers, ` + openBlockers + ``
 
 // openBlockers is SQL counting the open tasks blocking task t: neither
@@ -104,7 +107,7 @@ func scanTaskView(row pgx.Row, leading ...any) (TaskView, error) {
 	var status, mode string
 	dest := append(leading, &v.ID, &v.Row.VikunjaID, &v.Row.Project, &v.Row.Title, &status, &mode,
 		&v.Row.Agent, &v.Row.Effort, &v.Row.Local, &v.Row.ManualSteps, &v.Row.FixSuggestions, &v.CreatedAt,
-		&v.UpdatedAt, &v.Archived, &v.Snooze.Until, &v.Snooze.ForBlockers, &v.OpenBlockers)
+		&v.UpdatedAt, &v.Archived, &v.Deleted, &v.Snooze.Until, &v.Snooze.ForBlockers, &v.OpenBlockers)
 	err := row.Scan(dest...)
 	v.Row.Status, v.Row.Mode = TaskStatus(status), TaskMode(mode)
 	return v, err
@@ -123,7 +126,7 @@ func (s *Store) TaskView(ctx context.Context, id int64) (TaskView, error) {
 	return v, err
 }
 
-// Tasks reads the tasks q selects, each status's most recently changed
+// Tasks reads the tasks q selects, but the deleted ones, each status's most recently changed
 // first (then the highest id), and how many tasks each status has in
 // all; a status without tasks has no count.
 func (s *Store) Tasks(ctx context.Context, q TaskQuery) ([]TaskView, map[TaskStatus]int, error) {
@@ -134,7 +137,7 @@ func (s *Store) Tasks(ctx context.Context, q TaskQuery) ([]TaskView, map[TaskSta
 	rows, err := s.pool.Query(ctx, `SELECT total, `+taskViewColumns+` FROM (
 			SELECT t.*, count(*) OVER (PARTITION BY t.status) AS total,
 				row_number() OVER (PARTITION BY t.status ORDER BY t.updated_at DESC, t.id DESC) AS rank
-			FROM tasks t WHERE t.status = ANY($1) AND ($2 = '' OR t.project = $2)
+			FROM tasks t WHERE t.status = ANY($1) AND ($2 = '' OR t.project = $2) AND t.deleted_at IS NULL
 				AND NOT ($4 AND EXISTS (SELECT 1 FROM project_marks m WHERE m.project = t.project AND m.archived))
 				AND NOT ($5 AND `+notActionable+`)
 		) t WHERE t.rank <= $3

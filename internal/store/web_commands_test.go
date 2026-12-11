@@ -121,7 +121,7 @@ func ownerCommands() []event.Command {
 		webCommand(event.CommandComplete, "complete"),
 		webCommand(event.CommandReReview, "rr"), webCommand(event.CommandMergeWhenGreen, "mwg"), rel,
 		webCommand(event.CommandRunSteps, "steps"), retract, ask, fanOut, fix, setAgent, webCreate("create"),
-		approve, reject, move}
+		approve, reject, move, webCommand(event.CommandDelete, "delete")}
 }
 
 // TestWebRoleStoresEveryWebCommand: each command of event.WebCommands

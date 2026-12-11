@@ -39,6 +39,7 @@ type mergeGitHub struct {
 	answerBody string // its body when it is refused
 	limited    bool   // a refusal is a rate limit
 	merges     []map[string]string
+	closes     []map[string]string // the PATCHes of the pull request
 	tokens     []string
 }
 
@@ -67,6 +68,16 @@ func (g *mergeGitHub) serve(w http.ResponseWriter, r *http.Request) {
 	switch {
 	case r.Method == http.MethodGet && r.URL.Path == "/repos/sperano/vigie/pulls/4":
 		reply(w, map[string]any{"state": g.state, "merged": g.merged, "head": map[string]string{"sha": g.head}})
+	case r.Method == http.MethodPatch && r.URL.Path == "/repos/sperano/vigie/pulls/4":
+		var body map[string]string
+		_ = json.NewDecoder(r.Body).Decode(&body)
+		g.closes = append(g.closes, body)
+		if g.answer != 0 {
+			w.WriteHeader(g.answer)
+			return
+		}
+		g.state = body["state"]
+		reply(w, map[string]any{"state": g.state})
 	case r.Method == http.MethodPut && r.URL.Path == "/repos/sperano/vigie/pulls/4/merge":
 		var body map[string]string
 		_ = json.NewDecoder(r.Body).Decode(&body)
