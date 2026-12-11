@@ -120,6 +120,15 @@ export interface RowCommandSpec {
 	hint: string;
 }
 
+/**
+ * The statuses of a task already started (route's startedStatuses): a run
+ * under way, its pull request in review or ready to merge, or the owner's
+ * answer awaited. The worker refuses a start in them, so the page offers
+ * none, and a do there is a follow-up of the task's work. A queued task
+ * (a start waiting) and an idle one are not started.
+ */
+export const STARTED: TaskStatus[] = ['RUNNING', 'REVIEW', 'READY_TO_MERGE', 'WAITING_ON_YOU'];
+
 const OPEN: TaskStatus[] = ['BACKLOG', 'QUEUED', 'RUNNING', 'WAITING_ON_YOU', 'REVIEW', 'READY_TO_MERGE'];
 
 export const ROW_COMMANDS: RowCommandSpec[] = [
@@ -168,7 +177,7 @@ export function hasLiveRun(runs: Pick<RunSummary, 'family' | 'state'>[]): boolea
 /**
  * The commands that apply to a task as the page shows it: a start an open
  * task the board's drag to running would start (dropCommand), but an
- * archived one, read-only; a re-review needs a pull request, a merge when
+ * archived one, read-only, or one already started (STARTED); a re-review needs a pull request, a merge when
  * green and both closes an open task, a cancel a running or queued one. The worker decides from the fresh task
  * and may still refuse; the thread then says why. A close asks first only
  * when it would cancel a live run of the task; otherwise it sends at once.
@@ -184,7 +193,7 @@ export function rowCommands(
 	return ROW_COMMANDS.filter((c) => {
 		switch (c.command) {
 			case 'startTask':
-				return !archived && dropCommand(status, 'RUNNING') !== null;
+				return !archived && !STARTED.includes(status) && dropCommand(status, 'RUNNING') !== null;
 			case 'rereview':
 				return open && pullRequests.length > 0;
 			case 'mergeWhenGreen':
@@ -334,8 +343,6 @@ export function sendProblem(text: string): string | undefined {
 	return undefined;
 }
 
-/** The statuses in which a do is a follow-up of the task's work (the worker's started statuses). */
-const STARTED: TaskStatus[] = ['RUNNING', 'REVIEW', 'READY_TO_MERGE', 'WAITING_ON_YOU'];
 const CLOSED: TaskStatus[] = ['DONE', 'WONT_DO'];
 
 /** What a do message does, by how the worker decides it (route's followUpMode). */

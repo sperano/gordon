@@ -251,13 +251,13 @@ func TestStreamKeepaliveRepeatsEveryInterval(t *testing.T) {
 	}
 }
 
-func TestStreamEndsOnShutdown(t *testing.T) {
+func TestStreamEndsOnShutdownWithAPlannedReconnect(t *testing.T) {
 	a := newAPI(streamStore(), nil)
 	d := open(t, a, "/api/tasks/1/events", "")
 	d.idle()
 	a.Shutdown()
 	a.Shutdown() // a second call is harmless
-	if got, want := d.ended(), retry+taskEvent("RUNNING"); got != want {
+	if got, want := d.ended(), retry+taskEvent("RUNNING")+"event: reconnect\ndata: {}\n\n"; got != want {
 		t.Fatalf("stream %q, want %q", got, want)
 	}
 	if !d.ticker.stopped {

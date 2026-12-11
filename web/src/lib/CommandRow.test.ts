@@ -60,7 +60,6 @@ describe('CommandRow', () => {
 		setup(REVIEW);
 		const row = screen.getByRole('group', { name: 'No-model commands' });
 		expect(within(row).getAllByRole('button').map((b) => b.textContent?.trim())).toEqual([
-			'Start',
 			'Re-review',
 			'Auto merge',
 			'Close as done',

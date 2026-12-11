@@ -75,9 +75,9 @@ var (
 // output (event run for a stream's header, again whenever it changes;
 // event run-event for each event), resumed from the cursor of
 // Last-Event-ID or ?after (each entry and run event's id), until the
-// client goes, StreamLifetime passes (after event reconnect without an
-// id), the database fails, the task disappears (event gone), or the API
-// shuts down.
+// client goes, StreamLifetime passes or the API shuts down (both after
+// event reconnect without an id: a planned close the page does not
+// report), the database fails, or the task disappears (event gone).
 func (a *API) taskEvents(w http.ResponseWriter, r *http.Request) {
 	if r.Method != http.MethodGet {
 		w.Header().Set("Allow", http.MethodGet)
@@ -172,6 +172,7 @@ func (s *stream) run(ctx context.Context, task graph.TaskSummary) {
 		case <-ctx.Done():
 			return
 		case <-s.api.done:
+			s.send(EventReconnect, "", struct{}{}) //nolint:errcheck // closing anyway
 			return
 		case <-t.C():
 		}
