@@ -126,6 +126,21 @@ describe('isHtml', () => {
 		expect(isHtml({ source: 'gordon', body: '<p>x</p>' })).toBe(false);
 		expect(isHtml({ source: 'github', kind: 'notice', body: '<p>x</p>' })).toBe(false);
 	});
+
+	it.each([
+		'<p>x</p>', '<div>x</div>', '<ul><li>x</li></ul>', '<ol><li>x</li></ol>', '<h1>x</h1>', '<h3>x</h3>', '<h6>x</h6>',
+		'<blockquote>x</blockquote>', '<pre>x</pre>', '<table><tr><td>x</td></tr></table>', '<hr>', '<br>', '<br/>',
+		'<img src="/api/attachments/1">', '<figure>x</figure>', '<P>x</P>'
+	])('reads a Vikunja body opening with %s as HTML', (body) => {
+		expect(isHtml({ source: 'vikunja', body })).toBe(true);
+	});
+
+	it.each(['<h7>x</h7>', '<pa>x</pa>', '<span>x</span>', '<divx>', '<imgx>', '<tablet>'])(
+		'reads a Vikunja body opening with %s as Markdown',
+		(body) => {
+			expect(isHtml({ source: 'vikunja', body })).toBe(false);
+		}
+	);
 });
 
 describe('isMarkdown', () => {

@@ -30,20 +30,21 @@ const SAFE_URL = /^(?:https?:|mailto:)/i;
 /** A copied attachment's address on the app's own origin: the only image source and the only relative link kept. */
 const ATTACHMENT_URL = /^\/api\/attachments\/\d+$/;
 
-/** The block elements an HTML body opens with: Vikunja's editor wraps
- * every body in one, and Gordon's HTML notices start with <p>. */
+/** The elements an HTML body opens with: block elements, which Vikunja's
+ * editor wraps every body in (Gordon's HTML notices start with <p>), and
+ * the void <br> and <img>, which open no Markdown line. */
 const HTML_OPENER = /^<(?:p|div|ul|ol|h[1-6]|blockquote|pre|table|hr|br|img|figure)(?:[\s/>]|$)/i;
 
-/** Whether a body opens with a block element. An inline tag or an
- * autolink (<kbd>, <https://x>) can open a Markdown line, so neither
- * counts. */
+/** Whether a body opens with one of HTML_OPENER's elements. Another
+ * inline tag or an autolink (<kbd>, <https://x>) can open a Markdown
+ * line, so neither counts. */
 function startsWithBlockTag(body: string): boolean {
 	return HTML_OPENER.test(body.trimStart());
 }
 
 /** Whether an entry's body is HTML: Vikunja's comments and descriptions,
  * and the notices Gordon recorded before its notices were Markdown, as
- * long as they open with a block element. A Vikunja body without one
+ * long as they open with one of its elements. A Vikunja body without one
  * was written through the API as Markdown (an agent's comment sent
  * without format=markdown), and a refused command's plain sentence
  * Gordon recorded then is text: neither is HTML. */
