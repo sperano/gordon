@@ -1,5 +1,5 @@
 {
-  "description": "The conflict scan's confirmed conflict on an agent PR, still dirty on the same base and head: one conflict run of the episode, announced on the PR once submitted.",
+  "description": "The conflict scan's confirmed conflict on an agent PR, still dirty on the same base and head: one conflict run of the episode, with no start notice on the PR.",
   "delivery": {
     "body": {
       "action": "gordon-conflict",

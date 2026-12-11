@@ -74,7 +74,7 @@ func (r *Reaper) restartWrites(f store.FailedRun, rn route.Run) []action.Action 
 }
 
 // gaveUp is the gave-up notice on the stopped run's Vikunja task and, for
-// a run announced on its pull request, on that pull request (legacy
+// a run of prFamilies, on its pull request (legacy
 // reported a PR run's give-up nowhere); none for a run of neither.
 func (r *Reaper) gaveUp(f store.FailedRun) []action.Action {
 	var out []action.Action

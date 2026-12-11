@@ -21,7 +21,7 @@ Every dispatched run gets its Kelos Task, built from the trusted dispatch
 configuration, and the outbox submits it. The outbox also performs the
 Vikunja lifecycle's writes (start notices, drag-cancel, done cleanup,
 subtask chains, failure notices, the `gordon:<status>` label) with a write token, and the
-GitHub lifecycle's (👀, follow-up drafts, start, round-cap and failure
+GitHub lifecycle's (👀, follow-up drafts, round-cap and failure
 notices, skipped checks, superseded reviews, conflict runs, the pinned
 auto-merge) as the GitHub App; runs a subscription limit stopped are
 restarted once it resets; agent PR heads get their readiness verdict
