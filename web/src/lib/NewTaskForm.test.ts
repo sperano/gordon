@@ -15,7 +15,7 @@ function mount(initial: Draft = emptyDraft(OPTIONS, 'gordon'), notCarried: strin
 	const { api, created } = fakeApi();
 	const made: string[] = [];
 	const stored: unknown[] = [];
-	render(NewTaskForm, {
+	const { unmount } = render(NewTaskForm, {
 		options: OPTIONS,
 		initial,
 		notCarried,
@@ -29,7 +29,7 @@ function mount(initial: Draft = emptyDraft(OPTIONS, 'gordon'), notCarried: strin
 			stored.push(s);
 		}
 	});
-	return { api, created, made, stored };
+	return { api, created, made, stored, unmount };
 }
 
 function field<T extends HTMLElement = HTMLInputElement>(name: string): T {
@@ -340,6 +340,19 @@ describe('NewTaskForm key and outcome', () => {
 		expect(screen.getByRole('status').textContent).toContain('“Fix it” was created in gordon');
 		await act(() => vi.advanceTimersByTimeAsync(1));
 		expect(screen.queryByRole('status')).toBeNull();
+	});
+
+	it('stops the pending fade when it is unmounted before the notice of a created task clears', async () => {
+		vi.useFakeTimers();
+		const outcome = vi.fn(async (): Promise<Outcome> => ({ state: 'recorded' }));
+		const { unmount } = mount(emptyDraft(OPTIONS, 'gordon'), [], outcome);
+		await fireEvent.input(field('Title'), { target: { value: 'Fix it' } });
+		await fireEvent.click(screen.getByRole('button', { name: 'Ask now' }));
+		await act(() => vi.advanceTimersByTimeAsync(CREATE_POLL_MS));
+		expect(screen.getByRole('status').textContent).toContain('“Fix it” was created in gordon');
+		const pending = vi.getTimerCount();
+		unmount();
+		expect(vi.getTimerCount()).toBe(pending - 1);
 	});
 
 	it('keeps the notice of the next task when the one before it fades', async () => {

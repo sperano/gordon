@@ -61,7 +61,7 @@ function mount(project: string | null = 'gordon', outcome?: (project: string, ke
 	const { api, created } = fakeApi(parser);
 	const forms: { draft: Draft; notCarried: string[] }[] = [];
 	const made: string[] = [];
-	render(QuickAdd, {
+	const { unmount } = render(QuickAdd, {
 		options: OPTIONS,
 		project,
 		parse: api.parse,
@@ -72,7 +72,7 @@ function mount(project: string | null = 'gordon', outcome?: (project: string, ke
 		outcome,
 		parseDelayMs: DELAY
 	});
-	return { api, created, forms, made, line: screen.getByRole<HTMLInputElement>('textbox', { name: 'Quick add' }) };
+	return { api, created, forms, made, unmount, line: screen.getByRole<HTMLInputElement>('textbox', { name: 'Quick add' }) };
 }
 
 async function type(line: HTMLInputElement, text: string) {
@@ -292,6 +292,18 @@ describe('QuickAdd key and outcome', () => {
 		expect(screen.getByRole('status').textContent).toBe('“Fix it” was created in gordon: it waits in the backlog.');
 		await settle(1);
 		expect(screen.queryByRole('status')).toBeNull();
+	});
+
+	it('stops the pending fade when it is unmounted before the notice of a created task clears', async () => {
+		const outcome = vi.fn(async (): Promise<Outcome> => ({ state: 'recorded' }));
+		const { line, unmount } = mount('gordon', outcome);
+		await type(line, 'Fix it');
+		await fireEvent.keyDown(line, { key: 'Enter' });
+		await settle(CREATE_POLL_MS);
+		expect(screen.getByRole('status').textContent).toBe('“Fix it” was created in gordon: it waits in the backlog.');
+		const pending = vi.getTimerCount();
+		unmount();
+		expect(vi.getTimerCount()).toBe(pending - 1);
 	});
 
 	it('keeps the notice of the next task when the one before it fades', async () => {
