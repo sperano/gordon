@@ -23,6 +23,7 @@
 	import ThreadEntry from './ThreadEntry.svelte';
 	import {
 		AGENT_SLOT,
+		commandDecided,
 		MOVE_SLOT,
 		RESOURCES_SLOT,
 		resourcesChangeable,
@@ -38,6 +39,8 @@
 		MERGE_WHEN_GREEN,
 		rowCommands,
 		sentThroughGordon,
+		START_SLOT,
+		startRecorded,
 		type CommandsApi,
 		type MessageMode,
 		type Progress,
@@ -206,7 +209,7 @@
 					page.task.archived,
 					page.task.deleted,
 					(page.task.autoMerge ?? false) || autoMergeSent(page.task.vikunjaId, autoMergeKeys, page.entries)
-				)
+				).filter((c) => c.command !== START_SLOT || !startRecorded(sentCommands))
 			: []
 	);
 	const agentChoices = $derived(
@@ -306,11 +309,18 @@
 	});
 
 	// A command done fades as the notice of a created task does; one refused,
-	// failed or unanswered stays until dismissed.
+	// failed or unanswered stays until dismissed. Once one is decided, the
+	// page reads the task again: the answer may come from its stored row
+	// before the stream brings the task's new status.
+	const readAfter = new Set<string>();
 	$effect(() => {
 		for (const c of sentCommands) {
 			if (c.outcome.state === 'recorded') {
 				outbox.fade(c.key, CREATED_NOTICE_MS);
+			}
+			if (page && commandDecided(c.outcome) && !readAfter.has(c.key)) {
+				readAfter.add(c.key);
+				void refreshSide(page);
 			}
 		}
 	});

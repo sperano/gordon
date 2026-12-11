@@ -237,7 +237,8 @@ export function hasLiveRun(runs: Pick<RunSummary, 'family' | 'state'>[]): boolea
 /**
  * The commands that apply to a task as the page shows it: a start an open
  * task the board's drag to running would start (dropCommand), but an
- * archived one, read-only, or one already started (STARTED); a re-review needs a pull request, a merge when
+ * archived one, read-only, one already started (STARTED) or one whose
+ * agent run is live (the worker answers it as a duplicate); a re-review needs a pull request, a merge when
  * green and both closes an open task, a cancel a running or queued one, a delete any task but an archived or
  * deleted one, always asked first. The worker decides from the fresh task
  * and may still refuse; the thread then says why. A close asks first only
@@ -257,7 +258,7 @@ export function rowCommands(
 	return ROW_COMMANDS.filter((c) => {
 		switch (c.command) {
 			case 'startTask':
-				return !archived && !STARTED.includes(status) && dropCommand(status, 'RUNNING') !== null;
+				return !archived && !live && !STARTED.includes(status) && dropCommand(status, 'RUNNING') !== null;
 			case 'rereview':
 				return open && pullRequests.length > 0;
 			case 'mergeWhenGreen':
@@ -275,6 +276,23 @@ export function rowCommands(
 		}
 		return CLOSES.includes(c.command) && !live ? { ...c, confirm: undefined } : c;
 	});
+}
+
+/** The outbox slot of a start: its command's name. */
+export const START_SLOT: RowCommand = 'startTask';
+
+/**
+ * Whether a start sent from the page is recorded: the task is starting
+ * even while the page has yet to read its new status, so it offers no
+ * other start.
+ */
+export function startRecorded(sent: { slot: string; outcome: Outcome }[]): boolean {
+	return sent.some((i) => i.slot === START_SLOT && i.outcome.state === 'recorded');
+}
+
+/** Whether what became of a sent command is decided: the task may have changed. */
+export function commandDecided(outcome: Outcome): boolean {
+	return outcome.state !== 'waiting' && outcome.state !== 'unknown';
 }
 
 /** The outbox slot of an agent change. */
