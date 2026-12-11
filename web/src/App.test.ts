@@ -17,7 +17,11 @@ describe('App', () => {
 		render(App, { loadLimits, loadProjects, pathname: '/', load, now: () => 0 });
 		await act(() => Promise.resolve());
 		const nav = screen.getByRole('navigation', { name: 'Gordon' });
-		expect(nav.textContent).toContain('one app, one ledger');
+		const brand = nav.querySelector('.brand');
+		expect([...(brand?.children ?? [])].map((el) => [el.tagName, el.getAttribute('src'), el.textContent])).toEqual([
+			['IMG', 'https://assets.spe.quebec/avatars/gordon-8-bit.png?v=033d2e67386e', ''],
+			['SPAN', null, 'gordon']
+		]);
 		expect(nav.querySelector('fieldset legend')?.textContent).toBe('Theme');
 		const inboxLink = screen.getByRole('link', { name: 'Inbox' });
 		expect(inboxLink.getAttribute('href')).toBe('/');

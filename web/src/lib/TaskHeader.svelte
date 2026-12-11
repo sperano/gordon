@@ -41,7 +41,7 @@
 <header class="task-header">
 	<div class="title">
 		<h2>{task.title}</h2>
-		<StatusBadge status={task.status} />
+		<StatusBadge status={task.status} large />
 	</div>
 	{#if task.archived}
 		<p class="archived" role="note">Archived from Vikunja: read-only. No command can be sent to this task.</p>

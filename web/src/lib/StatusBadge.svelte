@@ -1,11 +1,21 @@
 <script lang="ts">
-	// A task's status in its colour (app.css --color-status-*).
+	// A task's status in its colour (app.css --color-status-*). The large
+	// badge, the task page's, leads with the status's icon.
+	import { STATUS_ICON_VIEWBOX, statusIcon } from './statusicon';
 	import { statusLabel, statusTone, type TaskStatus } from './thread';
 
-	let { status, small = false }: { status: TaskStatus; small?: boolean } = $props();
+	let {
+		status,
+		small = false,
+		large = false
+	}: { status: TaskStatus; small?: boolean; large?: boolean } = $props();
 </script>
 
-<span class="status {statusTone(status)}" class:small>{statusLabel(status)}</span>
+<span class="status {statusTone(status)}" class:small class:large
+	>{#if large}<svg class="icon" viewBox={STATUS_ICON_VIEWBOX} aria-hidden="true"
+			>{#each statusIcon(status) as d (d)}<path {d} />{/each}</svg
+		>{/if}{statusLabel(status)}</span
+>
 
 <style>
 	.status {
@@ -17,6 +27,23 @@
 	.small {
 		padding: 0 var(--space-2);
 		font-size: var(--font-size-sm);
+	}
+	.large {
+		display: inline-flex;
+		align-items: center;
+		gap: var(--space-2);
+		padding: var(--space-1) var(--space-4);
+		font-size: var(--font-size-lg);
+	}
+	.icon {
+		width: 1em;
+		height: 1em;
+		flex: none;
+		fill: none;
+		stroke: currentColor;
+		stroke-width: 2.5;
+		stroke-linecap: round;
+		stroke-linejoin: round;
 	}
 	.backlog {
 		color: var(--color-status-backlog);
@@ -47,7 +74,7 @@
 		background: var(--color-status-done-bg);
 		font-weight: 700;
 	}
-	.done::before {
+	.done:not(.large)::before {
 		content: '✓ ';
 	}
 	.wont-do {
