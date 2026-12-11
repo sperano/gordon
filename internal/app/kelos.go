@@ -88,7 +88,8 @@ func passes(cfg config.Worker, s *store.Store, k *kelos.Client, syncs *argocd.Sy
 	}
 	slots := &worker.SlotWake{Store: s, Config: cfg.Routing, Interval: cfg.ReconcileInterval, Now: time.Now,
 		Log: log.With("pass", "slot-wake")}
-	return []worker.Pass{&submit.Observer{Store: s, Kelos: k, Finished: finishHooks(cfg, s, checks, m, log), Freed: slots,
+	return []worker.Pass{&submit.Observer{Store: s, Kelos: k, Finished: finishHooks(cfg, s),
+		Ended: endedHooks(cfg, checks, m, log), Freed: slots,
 		Metrics: m, Log: log.With("pass", "observe")}, limitRestarts(cfg, s, k, m, log),
 		stepsWait(cfg, s, syncs, log), slots, &worker.WakeBackstop{Store: s, Log: log.With("pass", "wake-backstop")},
 		&lifecycle.DraftSweep{Store: s, Projects: cfg.Routing.Projects, Log: log.With("pass", "draft-sweep")}}

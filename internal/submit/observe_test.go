@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"log/slog"
+	"strings"
 	"testing"
 
 	"github.com/prometheus/client_golang/prometheus/testutil"
@@ -12,6 +13,7 @@ import (
 	"github.com/sperano/gordon/internal/logging"
 	"github.com/sperano/gordon/internal/metrics"
 	"github.com/sperano/gordon/internal/run"
+	"github.com/sperano/gordon/internal/store"
 	"github.com/sperano/gordon/internal/store/storetest"
 )
 
@@ -119,5 +121,60 @@ func TestObserverWithNoRunsListsNothing(t *testing.T) {
 	o.Kelos = failingList{e.api}
 	if err := o.Once(ctx); err != nil {
 		t.Fatalf("Once without runs = %v, want no list at all", err)
+	}
+}
+
+// failingObserve fails ObserveRun while fail is set.
+type failingObserve struct {
+	ObserverStore
+	fail bool
+}
+
+func (f *failingObserve) ObserveRun(ctx context.Context, name string, inboxID int64, exists bool, phase string) error {
+	if f.fail {
+		return errors.New("db down")
+	}
+	return f.ObserverStore.ObserveRun(ctx, name, inboxID, exists, phase)
+}
+
+// endedCount counts the runs it is told ended, failing with err.
+type endedCount struct {
+	names []string
+	err   error
+}
+
+func (c *endedCount) Finished(_ context.Context, r store.ObservedRun, _ kelos.Task) error {
+	c.names = append(c.names, r.Name)
+	return c.err
+}
+
+// TestEndedHooksToldOnceAfterTheRecord: an Ended hook is told of a
+// finished run only once its observation is recorded, so a failed record
+// retried tells it once, and its failure is logged without failing the
+// observation.
+func TestEndedHooksToldOnceAfterTheRecord(t *testing.T) {
+	e := newEnv(t, dispatch.Limits{})
+	name := e.implement(t, implementID, "claude-opus")
+	e.perform(t)
+	e.kelos.SetPhase(name, kelos.PhaseSucceeded)
+	hook := &endedCount{err: errors.New("github down")}
+	st := &failingObserve{ObserverStore: e.store, fail: true}
+	o := e.observer()
+	o.Store, o.Ended = st, []FinishHook{hook}
+	if err := o.Once(ctx); err == nil || len(hook.names) != 0 {
+		t.Fatalf("failed record: Once = %v, ended told %v; want the error and no hook", err, hook.names)
+	}
+	st.fail = false
+	for range 2 {
+		if err := o.Once(ctx); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if len(hook.names) != 1 || hook.names[0] != name {
+		t.Fatalf("ended told %v, want %s once", hook.names, name)
+	}
+	if logs := e.logs.String(); !strings.Contains(logs, `"msg":"ended run not told"`) ||
+		!strings.Contains(logs, `"error":"github down"`) {
+		t.Errorf("logs %q, want the hook's failure", logs)
 	}
 }

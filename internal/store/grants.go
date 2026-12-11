@@ -299,8 +299,8 @@ const receiverColumns = "source, delivery_key, request_key, kind, scope, headers
 // ids and its transcript (/v2/), nothing else:
 // it cannot read a stored body, a decision or the outbox. The web role
 // reads the tasks, their relations, pull requests, transcripts, runs and
-// run streams (webTables, webRunColumns), the accounts' limit stops
-// (webCompletionColumns), edits a project's settings as
+// run streams (webTables, webRunColumns), the accounts' limit stops and
+// how a task's run ended (webCompletionColumns), edits a project's settings as
 // the receiver does (receiverSettingsColumns), edits a task's
 // description (webDescriptionColumns), sets the owner's project
 // marks (project_marks) and stores only the web app's commands

@@ -31,8 +31,9 @@ type UnfinishedCheck struct {
 
 // RecordUnfinishedChecks replaces the unfinished check runs recorded for
 // a pull request with checks, read on its head now (none: it has none,
-// or it is no readiness candidate any more); of two checks of one name,
-// the first stands.
+// or it is no readiness candidate any more, or its read failed); of two
+// checks of one name, the first stands. Concurrent replaces of one pull
+// request are serialized.
 func (s *Store) RecordUnfinishedChecks(ctx context.Context, repo string, number int, head string,
 	checks []UnfinishedCheck) error {
 	names, starts := make([]string, len(checks)), make([]time.Time, len(checks))
@@ -40,6 +41,12 @@ func (s *Store) RecordUnfinishedChecks(ctx context.Context, repo string, number 
 		names[i], starts[i] = c.Name, c.Started
 	}
 	return pgx.BeginFunc(ctx, s.pool, func(tx pgx.Tx) error {
+		// Two reads of one pull request replace its rows one after the
+		// other, never mixed.
+		if _, err := tx.Exec(ctx, `SELECT pg_advisory_xact_lock(hashtextextended($1::text || '#' || $2::integer, 0))`,
+			repo, number); err != nil {
+			return err
+		}
 		if _, err := tx.Exec(ctx, `DELETE FROM unfinished_check_runs WHERE repository = $1 AND number = $2`,
 			repo, number); err != nil {
 			return err

@@ -133,10 +133,14 @@ func (s StateReader) readOne(ctx context.Context, repo string, number int) (rout
 	}
 	steps := []func() error{
 		func() (err error) {
-			if rd.CheckRuns, err = s.Readiness.GitHub.CheckRuns(ctx, repo, pr.HeadSHA); err == nil {
-				s.recordChecks(ctx, pr, rd.CheckRuns)
+			// A failed read records none: rows of an earlier read may
+			// have completed since, and must not count as open.
+			if rd.CheckRuns, err = s.Readiness.GitHub.CheckRuns(ctx, repo, pr.HeadSHA); err != nil {
+				s.recordChecks(ctx, pr, nil)
+				return err
 			}
-			return err
+			s.recordChecks(ctx, pr, rd.CheckRuns)
+			return nil
 		},
 		func() (err error) { rd.Task, err = s.readRefTask(ctx, ref); return err },
 		func() error { return s.readSiblings(ctx, &rd) },

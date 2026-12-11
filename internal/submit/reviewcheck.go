@@ -34,12 +34,13 @@ type CheckReader interface {
 	CheckRuns(ctx context.Context, repo, sha string) ([]event.CheckRun, error)
 }
 
-// ReviewChecks is the observer's hook that reads, when a review run
+// ReviewChecks is the observer's Ended hook that reads, when a review run
 // ends, its review/<reviewer> check run on the head it reviewed, counts
 // what it finds and logs a review run that ended with its check
 // unfinished or missing: the reviewer exited without posting. It only
 // reads and never fails the observation: a read that fails is counted
-// and logged.
+// and logged. It runs after the observation is recorded, so a retried
+// observation does not count or log a run twice.
 type ReviewChecks struct {
 	GitHub   CheckReader
 	Projects []profile.Project

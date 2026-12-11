@@ -42,6 +42,10 @@ type Observer struct {
 	// Succeeded or Failed), in order: the run's completion record, the
 	// lifecycle's failure notices.
 	Finished []FinishHook
+	// Ended are told of each run this observation recorded finished (its
+	// Task Succeeded or Failed), after the record, so once per run: hooks
+	// that only read and count, whose failure is logged.
+	Ended []FinishHook
 	// Freed, when set, is told of each run this observer records
 	// finished or gone, after the record: the run's slot is free.
 	Freed   FreedHook
@@ -141,8 +145,21 @@ func (o *Observer) record(ctx context.Context, r store.ObservedRun, t *kelos.Tas
 	o.Metrics.RunObservations.WithLabelValues(state).Inc()
 	o.ended(r, state, phase)
 	o.Log.Debug("run observed", "task", r.Name, "state", state, "phase", phase)
+	o.told(ctx, r, t, state)
 	o.freed(ctx, r, state)
 	return nil
+}
+
+// told tells the Ended hooks of a run this observation finished.
+func (o *Observer) told(ctx context.Context, r store.ObservedRun, t *kelos.Task, state string) {
+	if t == nil || state != ObservedFinished || r.State == store.RunFinished {
+		return
+	}
+	for _, h := range o.Ended {
+		if err := h.Finished(ctx, r, *t); err != nil {
+			o.Log.Warn("ended run not told", "task", r.Name, "error", err)
+		}
+	}
 }
 
 // freed tells the Freed hook of a run this observation finished.

@@ -18,8 +18,8 @@ const reviewUID = "0a1b2c3d-4e5f-4a6b-8c7d-9e0f1a2b3c4d"
 // the runs on its pull requests (named by its Gordon id, no task_id),
 // not another task's; each finished generation answers its completion
 // with its last attempt's exit (the attempt that finished last), an
-// older generation's completion is not the current one's, and a run with
-// no completion has no end.
+// older generation's completion is not the current one's (neither the
+// first nor the last attempt id), and a run with no completion has no end.
 func TestWebTaskRunsReadPullRequestRunsAndTheirEnd(t *testing.T) {
 	owner, web, dbURL := webStore(t)
 	inbox, older := accept(t, owner, "k"), accept(t, owner, "k-older")
@@ -40,8 +40,9 @@ func TestWebTaskRunsReadPullRequestRunsAndTheirEnd(t *testing.T) {
 	storetest.Exec(t, dbURL, `INSERT INTO run_streams (task_uid, run_name, vikunja_id) VALUES ($1, 'grdn-r1', 101)`,
 		reviewUID)
 	storetest.Exec(t, dbURL, `INSERT INTO run_attempts (task_uid, attempt_id, body) VALUES
-		($1, 'b', '{"container":{"exitCode":0,"reason":"Completed","finishedAt":"2026-12-06T10:10:00Z"}}'),
-		($1, 'a', '{"container":{"exitCode":1,"reason":"Error","finishedAt":"2026-12-06T10:29:00Z"}}')`, reviewUID)
+		($1, 'a', '{"container":{"exitCode":2,"reason":"OOMKilled","finishedAt":"2026-12-06T10:05:00Z"}}'),
+		($1, 'b', '{"container":{"exitCode":1,"reason":"Error","finishedAt":"2026-12-06T10:29:00Z"}}'),
+		($1, 'c', '{"container":{"exitCode":0,"reason":"Completed","finishedAt":"2026-12-06T10:10:00Z"}}')`, reviewUID)
 	runs, err := web.TaskRuns(ctx, 101)
 	if err != nil {
 		t.Fatal(err)
@@ -60,18 +61,40 @@ func TestWebTaskRunsReadPullRequestRunsAndTheirEnd(t *testing.T) {
 }
 
 // TestWebTaskRunsOfAGordonOnlyTask: a task only Gordon holds is read by
-// its key, its Gordon id.
+// its key, its Gordon id; a finished run whose stream holds no attempt
+// has an end with no exit, and no duration without its start.
 func TestWebTaskRunsOfAGordonOnlyTask(t *testing.T) {
 	owner, web, dbURL := webStore(t)
 	var id int64
 	storetest.QueryRow(t, dbURL, `INSERT INTO tasks (project, title, status, mode) VALUES ('gordon', 'T', 'review', 'do')
 		RETURNING id`, nil, &id)
+	inbox := accept(t, owner, "k")
 	storetest.Exec(t, dbURL, `INSERT INTO runs (name, family, inbox_id, identity, profile, state, phase, generation)
-		VALUES ('grdn-r', 'pr-review', $1, jsonb_build_object('gordon_task_id', $2::bigint), '{}', 'active', '', 1)`,
-		accept(t, owner, "k"), id)
+		VALUES ('grdn-r', 'pr-review', $1, jsonb_build_object('gordon_task_id', $2::bigint), '{}', 'finished',
+			'Failed', 1)`, inbox, id)
+	storetest.Exec(t, dbURL, `INSERT INTO run_completions (name, inbox_id, family, phase, task_uid, completed_at)
+		VALUES ('grdn-r', $1, 'pr-review', 'Failed', $2, '2026-12-06T10:30:00Z')`, inbox, reviewUID)
 	runs, err := web.TaskRuns(ctx, id)
 	if err != nil || len(runs) != 1 || runs[0].Name != "grdn-r" {
 		t.Fatalf("TaskRuns = %+v, %v; want the review run", runs, err)
+	}
+	e := runs[0].End
+	if e == nil || e.Phase != kelos.PhaseFailed || e.ExitCode != nil || e.Reason != "" || e.Started != nil {
+		t.Fatalf("end %+v, want Failed with no exit, reason or start", e)
+	}
+	if d, ok := e.Duration(); ok || d != 0 {
+		t.Errorf("duration %v, %v; want unknown without the start", d, ok)
+	}
+}
+
+// TestRunEndDurationNeedsBothTimes: a duration is known only with the
+// start and the completion.
+func TestRunEndDurationNeedsBothTimes(t *testing.T) {
+	at := time.Date(2026, 12, 6, 10, 0, 0, 0, time.UTC)
+	for _, e := range []store.RunEnd{{Started: &at}, {Completed: &at}, {}} {
+		if d, ok := e.Duration(); ok || d != 0 {
+			t.Errorf("Duration of %+v = %v, %v; want unknown", e, d, ok)
+		}
 	}
 }
 

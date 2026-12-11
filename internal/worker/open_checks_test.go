@@ -76,3 +76,23 @@ func TestReadinessReadSurvivesAFailedCheckRecord(t *testing.T) {
 		t.Errorf("log %q, want the failed record", line)
 	}
 }
+
+// TestReadinessFailedCheckReadClearsUnfinishedChecks: a failed check
+// read records none, so the rows of an earlier read, which may have
+// completed since, stop counting as open.
+func TestReadinessFailedCheckReadClearsUnfinishedChecks(t *testing.T) {
+	started := rdNow.Add(-2 * time.Hour)
+	f := &readinessFakes{runs: []event.CheckRun{{ID: 1, Name: "test", Status: "in_progress", StartedAt: started}},
+		failOn: "checks " + rdRepo + "@" + rdHead}
+	rec := &checkRecords{}
+	r := readinessReader(f, profile.Defaults(), candidatePR(4, rdHead))
+	r.Readiness.Checks = rec
+	if _, err := r.Read(context.Background(), readinessEvent(4), replay.Ledger{}); err == nil ||
+		err.Error() != "readiness of "+rdRepo+"#4: checks "+rdRepo+"@"+rdHead+" down" {
+		t.Fatalf("Read = %v, want the failed check read", err)
+	}
+	want := []string{fmt.Sprintf("%s#4@%s %v", rdRepo, rdHead, []store.UnfinishedCheck(nil))}
+	if !reflect.DeepEqual(rec.got, want) {
+		t.Errorf("recorded %v, want %v", rec.got, want)
+	}
+}

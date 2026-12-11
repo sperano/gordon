@@ -156,7 +156,7 @@ func TestPasses(t *testing.T) {
 		t.Errorf("draft sweep %+v, want the store, the projects and a logger", got[5])
 	}
 	obs, ok := got[0].(*submit.Observer)
-	if !ok || len(obs.Finished) != 5 {
+	if !ok || len(obs.Finished) != 4 || len(obs.Ended) != 1 {
 		t.Fatalf("observer %+v", got[0])
 	}
 	if w, ok := got[3].(*worker.SlotWake); !ok || obs.Freed != w || w.Interval != 2*time.Minute || w.Now == nil ||
@@ -175,9 +175,9 @@ func TestPasses(t *testing.T) {
 	if h, ok := obs.Finished[3].(*submit.RunStatus); !ok || h.Store == nil {
 		t.Errorf("fourth hook %T, want the run status with the store", obs.Finished[3])
 	}
-	if h, ok := obs.Finished[4].(*submit.ReviewChecks); !ok || h.GitHub != checks || h.Metrics != m ||
+	if h, ok := obs.Ended[0].(*submit.ReviewChecks); !ok || h.GitHub != checks || h.Metrics != m ||
 		len(h.Projects) == 0 || h.Log == nil {
-		t.Errorf("fifth hook %+v, want the review checks with the reader, the metrics and the projects", obs.Finished[4])
+		t.Errorf("ended hook %+v, want the review checks with the reader, the metrics and the projects", obs.Ended[0])
 	}
 	r, ok := got[1].(*restart.Reaper)
 	if !ok || r.MaxRestarts != 4 || r.Grace != time.Minute || r.Fallback != time.Hour || len(r.Config.Projects) == 0 {
