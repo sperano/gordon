@@ -77,27 +77,27 @@ func TestParseHoldRefusals(t *testing.T) {
 
 func TestQueuedText(t *testing.T) {
 	limit := QueuedText("/gordon", Hold{Run: "vikunja-7-gordon-sonnet", Reason: HoldLimit, Variant: "claude-sonnet", Running: 2, Limit: 2})
-	want := "<p>HOLD YOUR HORSES. KELOS TASK <code>vikunja-7-gordon-sonnet</code> WAITS IN LINE: " +
-		"<code>claude-sonnet</code> ALREADY RUNS 2 OF ITS 2. IT STARTS BY ITSELF ONCE THAT CLEARS.</p>"
+	want := "HOLD YOUR HORSES. KELOS TASK `vikunja-7-gordon-sonnet` WAITS IN LINE: " +
+		"`claude-sonnet` ALREADY RUNS 2 OF ITS 2. IT STARTS BY ITSELF ONCE THAT CLEARS."
 	if limit != want {
 		t.Fatalf("limit text\n%s\nwant\n%s", limit, want)
 	}
 	branch := QueuedText("/gordon", Hold{Run: "r", Reason: HoldBranch, Branch: "kelos/<x>", Holder: "y"})
-	want = "<p>HOLD YOUR HORSES. KELOS TASK <code>r</code> WAITS IN LINE: BRANCH <code>kelos/&lt;x&gt;</code> " +
-		"IS HELD BY KELOS TASK <code>y</code>. IT STARTS BY ITSELF ONCE THAT CLEARS.</p>"
+	want = "HOLD YOUR HORSES. KELOS TASK `r` WAITS IN LINE: BRANCH `kelos/<x>` " +
+		"IS HELD BY KELOS TASK `y`. IT STARTS BY ITSELF ONCE THAT CLEARS."
 	if branch != want {
 		t.Fatalf("branch text\n%s\nwant\n%s", branch, want)
 	}
 	agent := QueuedText("@bot", Hold{Run: "r", Reason: HoldTask, Holder: "y"})
-	want = "<p>HOLD YOUR HORSES. KELOS TASK <code>r</code> WAITS IN LINE: THIS TASK IS ANSWERED BY KELOS TASK " +
-		"<code>y</code> FIRST. IT STARTS BY ITSELF ONCE THAT CLEARS.</p>"
+	want = "HOLD YOUR HORSES. KELOS TASK `r` WAITS IN LINE: THIS TASK IS ANSWERED BY KELOS TASK " +
+		"`y` FIRST. IT STARTS BY ITSELF ONCE THAT CLEARS."
 	if agent != want {
 		t.Fatalf("held agent run's text\n%s\nwant\n%s", agent, want)
 	}
 	task := QueuedText("@bot", Hold{Run: "r", Reason: HoldTask, Holder: "y<z>", Retractable: true})
-	want = "<p>HOLD YOUR HORSES. KELOS TASK <code>r</code> WAITS IN LINE: THIS TASK IS ANSWERED BY KELOS TASK " +
-		"<code>y&lt;z&gt;</code> FIRST. IT STARTS BY ITSELF ONCE THAT CLEARS. <code>@bot retract</code> TAKES IT " +
-		"BACK UNTIL THEN.</p>"
+	want = "HOLD YOUR HORSES. KELOS TASK `r` WAITS IN LINE: THIS TASK IS ANSWERED BY KELOS TASK " +
+		"`y<z>` FIRST. IT STARTS BY ITSELF ONCE THAT CLEARS. `@bot retract` TAKES IT " +
+		"BACK UNTIL THEN."
 	if task != want {
 		t.Fatalf("task text\n%s\nwant\n%s", task, want)
 	}

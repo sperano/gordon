@@ -23,8 +23,8 @@ func TestToolsRefuseTasksOutsideTheScope(t *testing.T) {
 			}
 		}
 	}
-	if f.observed[0] != "get_task/refused" || f.store.read != [3]int64{} || f.vikunja.budget != 0 {
-		t.Fatalf("observed %v, transcript read %v, content read %d", f.observed, f.store.read, f.vikunja.budget)
+	if f.observed[0] != "get_task/refused" || f.store.read != [3]int64{} || f.store.contentReads != 0 {
+		t.Fatalf("observed %v, transcript read %v, content read %d", f.observed, f.store.read, f.store.contentReads)
 	}
 }
 

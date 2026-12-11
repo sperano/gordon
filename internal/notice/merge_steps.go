@@ -5,6 +5,7 @@ import (
 	"fmt"
 	"html"
 	"regexp"
+	"slices"
 	"strings"
 
 	"github.com/sperano/gordon/internal/event"
@@ -73,11 +74,13 @@ func MergeStepsMarker(c event.TaskComment) string {
 }
 
 // MergeStepsReposted reports whether a trusted comment already reposts
-// the steps message c (at an earlier PR's merge, say).
+// the steps message c (at an earlier PR's merge, say): its marker is in
+// an HTML repost's body, or in a Markdown one as written (its rendered
+// HTML drops the marker).
 func MergeStepsReposted(trusted []event.TaskComment, c event.TaskComment) bool {
 	m := MergeStepsMarker(c)
 	for _, c := range trusted {
-		if strings.Contains(c.Body, m) {
+		if strings.Contains(c.Body, m) || strings.Contains(c.Markdown, m) {
 			return true
 		}
 	}
@@ -88,8 +91,37 @@ func MergeStepsReposted(trusted []event.TaskComment, c event.TaskComment) bool {
 // text kept so far is scanned as it grows, so a comment that only forms
 // once an inner one is gone ("<!<!-- x -->-- m -->") is dropped too: a
 // close drops the text from the latest open still pending, and an open
-// left pending at the end drops the rest. No "<!--" survives.
+// left pending at the end drops the rest, as HTML hides it. No "<!--"
+// survives.
 func stripComments(body string) string {
+	out, opens := dropClosedComments(body)
+	if len(opens) > 0 {
+		out = out[:opens[0]]
+	}
+	return string(out)
+}
+
+// stripTextComments drops every complete comment from text that is not
+// HTML, but only the "<!--" of an open left pending, keeping the text
+// after it: nothing hides that text, so it is part of the steps. Until
+// no "<!--" survives, as dropping an open can form another.
+func stripTextComments(text string) string {
+	for {
+		out, opens := dropClosedComments(text)
+		for _, o := range slices.Backward(opens) {
+			out = slices.Delete(out, o, o+len(commentOpen))
+		}
+		if string(out) == text {
+			return text
+		}
+		text = string(out)
+	}
+}
+
+// dropClosedComments is body with every closed comment dropped, as
+// stripComments scans it, and where each open still pending at the end
+// starts in it, in order.
+func dropClosedComments(body string) ([]byte, []int) {
 	out := make([]byte, 0, len(body))
 	var opens []int // where each pending comment starts in out
 	for i := 0; i < len(body); i++ {
@@ -103,24 +135,65 @@ func stripComments(body string) string {
 			opens = opens[:len(opens)-1]
 		}
 	}
-	if len(opens) > 0 {
-		out = out[:opens[0]]
-	}
-	return string(out)
+	return out, opens
 }
 
 // MergeStepsText reposts the steps message for the merged PR url,
-// linking the original at commentURL (unlinked when ""). The original's
-// HTML comments are dropped: posted by Gordon's user, a marker in them
-// would be trusted.
+// linking the original at commentURL (unlinked when ""), then the
+// marker naming it. The original's HTML comments are dropped: posted by
+// Gordon's user, a marker in them would be trusted.
 func MergeStepsText(url, commentURL string, c event.TaskComment) string {
 	steps := theseSteps
 	if commentURL != "" {
-		steps = fmt.Sprintf(`<a href="%s">%s</a>`, escape(commentURL), theseSteps)
+		steps = mdLink(theseSteps, commentURL)
 	}
-	body := stripComments(c.Body)
-	return fmt.Sprintf(`<p>MERGED <a href="%s">%s</a>. %s ARE YOURS TO RUN NOW:</p>`,
-		escape(url), escape(prLabel(url)), steps) + body + MergeStepsMarker(c)
+	return paragraphs(fmt.Sprintf("MERGED %s. %s ARE YOURS TO RUN NOW:", mdLink(prLabel(url), url), steps),
+		repostedSteps(c), MergeStepsMarker(c))
+}
+
+// repostedSteps is the steps message c as the repost quotes it: a
+// message Gordon recorded as its Markdown, a Vikunja comment's HTML as
+// its text, line by line, in a fenced block.
+func repostedSteps(c event.TaskComment) string {
+	if c.Markdown != "" {
+		return strings.TrimSpace(stripComments(c.Markdown))
+	}
+	// textLines unescapes entities, so an escaped marker in a Vikunja
+	// comment forms a comment there: strip again before quoting it,
+	// keeping the text after an escaped open never closed.
+	return fenced(stripTextComments(textLines(stripComments(c.Body))))
+}
+
+// textLines is an HTML body's text: a line per block, blank lines
+// dropped.
+func textLines(body string) string {
+	text := html.UnescapeString(htmlTag.ReplaceAllString(blockTag.ReplaceAllString(body, "\n"), ""))
+	var lines []string
+	for line := range strings.SplitSeq(text, "\n") {
+		if l := strings.TrimRight(line, " \t\r"); strings.TrimSpace(l) != "" {
+			lines = append(lines, l)
+		}
+	}
+	return strings.Join(lines, "\n")
+}
+
+// minFence is the shortest Markdown code fence.
+const minFence = 3
+
+// fenced is text in a Markdown code block whose fence is longer than any
+// backtick run in it.
+func fenced(text string) string {
+	longest, run := 0, 0
+	for _, r := range text {
+		if r == '`' {
+			run++
+			longest = max(longest, run)
+		} else {
+			run = 0
+		}
+	}
+	fence := strings.Repeat("`", max(minFence, longest+1))
+	return fence + "\n" + text + "\n" + fence
 }
 
 // theseSteps is the repost's words for the steps it carries.

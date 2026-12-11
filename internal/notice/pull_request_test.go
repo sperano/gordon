@@ -30,15 +30,15 @@ func TestPRURLRefusesMalformedReferences(t *testing.T) {
 func TestPullRequestNoticesPosted(t *testing.T) {
 	url := "https://github.com/sperano/vigie/pull/4"
 	other := "https://github.com/sperano/vigie/pull/5"
-	if !PROpenPosted(PROpenText(url, true), url) || PROpenPosted(PROpenText(other, false), url) {
+	if !PROpenPosted(HTML(PROpenText(url, true)), url) || PROpenPosted(HTML(PROpenText(other, false)), url) {
 		t.Error("PROpenPosted must match only the PR's own creation notice")
 	}
 	cases := []struct {
 		text string
 		want bool
 	}{
-		{MergedText(url), true},
-		{MergedText(other), false},
+		{HTML(MergedText(url)), true},
+		{HTML(MergedText(other)), false},
 		{`<p>Merged: <a href="` + url + `">#4</a></p>`, true},
 		{`<p>Ready: <a href="` + url + `">#4</a></p>`, false},
 		{`<p>Merged: <a href="` + url + `">#4</a></p>` + "<!-- kelos:pr-open -->", false},

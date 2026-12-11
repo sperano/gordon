@@ -40,9 +40,13 @@ func (t Thread) TaskComments(ctx context.Context, id int64) ([]event.TaskComment
 //     HTML; an agent reply Gordon's user posted for an agent is Gordon's
 //     user's again, as Vikunja lists it.
 //   - A notice Gordon recorded (source gordon) is by service, whoever
-//     the entry names: only Gordon writes such an entry.
+//     the entry names: only Gordon writes such an entry. A Markdown
+//     notice is rendered to HTML with its raw HTML dropped (Markdown
+//     keeps it as written); an HTML one, recorded before notices were
+//     Markdown, is kept.
 //   - Any other message Gordon recorded (an agent's reply, the owner's
-//     message) is Markdown, rendered to HTML with its raw HTML dropped:
+//     message) is Markdown, rendered to HTML with its raw HTML dropped
+//     (Markdown keeps it as written):
 //     no such text can carry a marker a notice is recognized by. It is
 //     never Gordon's user's (its author is dropped if it names that
 //     user), so no text an agent wrote reads as Gordon's notice.
@@ -67,11 +71,14 @@ func Comments(rs []store.TranscriptRecord, service string) []event.TaskComment {
 			c.Entry = r.ID
 			switch {
 			case r.Kind == store.KindNotice:
-				c.Author = service
+				c.Author, c.Body = service, notice.HTML(r.Body)
+				if !notice.IsHTMLBody(r.Body) {
+					c.Markdown = r.Body
+				}
 			case c.Author == service: // never Gordon's notice
-				c.Author, c.Body = "", notice.Markdown(r.Body)
+				c.Author, c.Body, c.Markdown = "", notice.Markdown(r.Body), r.Body
 			default:
-				c.Body = notice.Markdown(r.Body)
+				c.Body, c.Markdown = notice.Markdown(r.Body), r.Body
 			}
 		default:
 			continue

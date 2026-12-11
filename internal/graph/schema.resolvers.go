@@ -87,6 +87,11 @@ func (r *mutationResolver) UpdateProjectSettings(ctx context.Context, project st
 	return r.updateProjectSettings(ctx, project, settings, ifUpdatedAt)
 }
 
+// AttachUploads is the resolver for the attachUploads field.
+func (r *mutationResolver) AttachUploads(ctx context.Context, id ID, uploads []ID) ([]Attachment, error) {
+	return r.attachUploads(ctx, id, uploads)
+}
+
 // OnboardProject is the resolver for the onboardProject field.
 func (r *mutationResolver) OnboardProject(ctx context.Context, key string, project NewProjectInput, start *bool) (*CreateTaskReceipt, error) {
 	return r.onboardProject(ctx, key, project, start)

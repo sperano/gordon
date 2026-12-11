@@ -5,12 +5,16 @@
 	import { age } from './inbox';
 	import StatusBadge from './StatusBadge.svelte';
 	import { graphHref } from './parent';
-	import { attachmentNote } from './attachments';
+	import AttachmentsCard from './AttachmentsCard.svelte';
+	import type { AttachApi } from './attachments';
 	import { threadHref, type Attachment, type RelatedTask, type RunSummary } from './thread';
 
 	let {
 		id,
 		attachments,
+		attach,
+		archived = false,
+		onattached,
 		runs,
 		now,
 		subtasks,
@@ -18,6 +22,11 @@
 	}: {
 		id: string;
 		attachments: Attachment[];
+		/** Attaches files to the task; without it its attachments are only listed. */
+		attach?: AttachApi;
+		archived?: boolean;
+		/** Called once files were attached. */
+		onattached?: () => void;
 		runs: RunSummary[];
 		/** The time the runs' ages are counted to. */
 		now: number;
@@ -66,23 +75,7 @@
 			<p class="graph"><a href={graphHref(id)}>Dependency graph</a></p>
 		{/if}
 	</section>
-	{#if attachments.length > 0}
-		<section class="surface" aria-label="Attachments">
-			<h3>Attachments</h3>
-			<ul>
-				{#each attachments as a (a.id)}
-					<li>
-						{#if a.url}
-							<a href={a.url}>{a.fileName}</a>
-						{:else}
-							{a.fileName}
-						{/if}
-						<span class="meta">{attachmentNote(a)}</span>
-					</li>
-				{/each}
-			</ul>
-		</section>
-	{/if}
+	<AttachmentsCard task={id} {attachments} api={attach} {archived} {onattached} />
 	<section class="surface" aria-label="Siblings">
 		<h3>Siblings</h3>
 		{@render tasks(siblings, 'No parent, or no other subtask under it.')}

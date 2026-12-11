@@ -2,7 +2,9 @@ package graphtest
 
 import (
 	"context"
+	"fmt"
 	"slices"
+	"time"
 
 	"github.com/sperano/gordon/internal/store"
 )
@@ -82,6 +84,57 @@ func (s *Store) MissingUploads(_ context.Context, ids []int64) ([]int64, error) 
 		if !slices.Contains(s.Uploads, id) {
 			out = append(out, id)
 		}
+	}
+	return out, nil
+}
+
+// UploadAttachmentID is the attachment id CopyUploadsUnarchived gives upload id's
+// copy, and UploadAt its creation time.
+func UploadAttachmentID(id int64) int64 { return 900 + id }
+
+// UploadAt is when CopyUploadsUnarchived copies an upload.
+var UploadAt = time.Date(2026, 12, 10, 9, 0, 0, 0, time.UTC)
+
+// CopyUploadsUnarchived implements graph.Store as
+// store.CopyUploadsUnarchived does: each of uploads joins
+// Attachments[task] as upload-<id>.png once, all or none; an unknown or
+// archived task, an unknown upload or one copied into another task is
+// refused.
+func (s *Store) CopyUploadsUnarchived(_ context.Context, task int64, uploads []int64) ([]store.StoredAttachment, error) {
+	s.Lock()
+	defer s.Unlock()
+	if err := s.read("CopyUploadsUnarchived"); err != nil {
+		return nil, err
+	}
+	v, ok := s.view(task)
+	switch {
+	case !ok:
+		return nil, fmt.Errorf("task %d: %w", task, store.ErrUploadTask)
+	case v.Archived:
+		return nil, fmt.Errorf("task %d: %w", task, store.ErrUploadArchived)
+	}
+	for _, id := range uploads {
+		if other, ok := s.Copied[id]; !slices.Contains(s.Uploads, id) {
+			return nil, fmt.Errorf("upload %d: %w", id, store.ErrNoUpload)
+		} else if ok && other != task {
+			return nil, fmt.Errorf("upload %d: %w %d", id, store.ErrUploadElsewhere, other)
+		}
+	}
+	if s.Copied == nil {
+		s.Copied = map[int64]int64{}
+	}
+	if s.Attachments == nil {
+		s.Attachments = map[int64][]store.StoredAttachment{}
+	}
+	out := make([]store.StoredAttachment, len(uploads))
+	for i, id := range uploads {
+		a := store.StoredAttachment{ID: UploadAttachmentID(id), FileName: fmt.Sprintf("upload-%d.png", id),
+			ContentType: "image/png", Size: 3, CreatedAt: UploadAt, Author: "owner", Bytes: 3}
+		if _, ok := s.Copied[id]; !ok {
+			s.Copied[id] = task
+			s.Attachments[task] = append(s.Attachments[task], a)
+		}
+		out[i] = a
 	}
 	return out, nil
 }

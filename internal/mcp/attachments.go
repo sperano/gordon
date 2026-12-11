@@ -7,12 +7,12 @@ import (
 	"errors"
 	"fmt"
 	"mime"
+	"slices"
 	"strings"
 	"time"
 	"unicode/utf8"
 
 	"github.com/sperano/gordon/internal/store"
-	"github.com/sperano/gordon/internal/upstream"
 )
 
 // MaxAttachmentBytes caps the file get_attachment returns: its base64
@@ -25,13 +25,18 @@ type Attachments struct {
 	Attachments []Attachment `json:"attachments"`
 }
 
-// Attachment is one attachment of a task.
+// Attachment is one attachment of a task, as Gordon holds it: id is
+// Gordon's (get_attachment's attachment_id), vikunja_id the Vikunja
+// attachment it was imported from, if any (the id in an older
+// description's link). Missing says why its content is not stored.
 type Attachment struct {
-	ID      int64     `json:"id"`
-	Name    string    `json:"name"`
-	Mime    string    `json:"mime"`
-	Size    int64     `json:"size"`
-	Created time.Time `json:"created"`
+	ID        int64     `json:"id"`
+	VikunjaID int64     `json:"vikunja_id,omitempty"`
+	Name      string    `json:"name"`
+	Mime      string    `json:"mime"`
+	Size      int64     `json:"size"`
+	Created   time.Time `json:"created"`
+	Missing   string    `json:"missing,omitempty"`
 }
 
 func (s *Server) listAttachments(ctx context.Context, own int64, raw json.RawMessage) (any, *toolError) {
@@ -40,9 +45,9 @@ func (s *Server) listAttachments(ctx context.Context, own int64, raw json.RawMes
 	if err != nil {
 		return nil, err
 	}
-	list, verr := s.vikunjaAttachments(ctx, t)
-	if verr != nil {
-		return nil, s.vikunjaError("attachments", verr)
+	list, serr := s.reads.Store.TaskAttachments(ctx, t.ID)
+	if serr != nil {
+		return nil, s.unavailable("attachments", serr)
 	}
 	out := Attachments{TaskID: t.ID, Attachments: make([]Attachment, len(list))}
 	for i, at := range list {
@@ -51,17 +56,9 @@ func (s *Server) listAttachments(ctx context.Context, own int64, raw json.RawMes
 	return structured(out), nil
 }
 
-// vikunjaAttachments are the attachments of t's Vikunja task: none for
-// a task without one.
-func (s *Server) vikunjaAttachments(ctx context.Context, t scoped) ([]upstream.Attachment, error) {
-	if t.Row.VikunjaID == store.NoVikunjaID {
-		return nil, nil
-	}
-	return s.reads.Vikunja.Attachments(ctx, t.Row.VikunjaID)
-}
-
-func attachment(a upstream.Attachment) Attachment {
-	return Attachment{ID: a.ID, Name: a.Name, Mime: a.Mime, Size: a.Size, Created: a.Created}
+func attachment(a store.StoredAttachment) Attachment {
+	return Attachment{ID: a.ID, VikunjaID: a.VikunjaID, Name: a.FileName, Mime: a.ContentType, Size: a.Size,
+		Created: a.CreatedAt, Missing: a.Missing}
 }
 
 type attachmentArgs struct {
@@ -79,55 +76,72 @@ func (a attachmentArgs) check() *toolError {
 	return nil
 }
 
+// errOverCap stops reading an attachment whose stored content is longer
+// than MaxAttachmentBytes.
+var errOverCap = errors.New("attachment over the cap")
+
 // getAttachment answers the attachment's metadata as text, then its
 // content: text when it is UTF-8 text, an image, else an embedded blob.
 // The attachment must be listed on the task: an id of another task's
-// attachment is not found, whatever Vikunja would serve for it.
+// attachment is not found, as is one whose content Gordon does not hold.
 func (s *Server) getAttachment(ctx context.Context, own int64, raw json.RawMessage) (any, *toolError) {
 	var a attachmentArgs
 	t, err := s.resolve(ctx, own, raw, &a)
 	if err != nil {
 		return nil, err
 	}
-	list, verr := s.vikunjaAttachments(ctx, t)
-	if verr != nil {
-		return nil, s.vikunjaError("attachments", verr)
+	list, serr := s.reads.Store.TaskAttachments(ctx, t.ID)
+	if serr != nil {
+		return nil, s.unavailable("attachments", serr)
 	}
-	var meta *upstream.Attachment
-	for i := range list {
-		if list[i].ID == a.AttachmentID {
-			meta = &list[i]
-		}
-	}
-	if meta == nil {
+	i := slices.IndexFunc(list, func(at store.StoredAttachment) bool { return at.ID == a.AttachmentID })
+	switch {
+	case i < 0:
 		return nil, fail(ResultNotFound, "task %d has no attachment %d", t.ID, a.AttachmentID)
+	case list[i].Missing != "":
+		return nil, fail(ResultNotFound, "attachment %d has no stored content: %s", a.AttachmentID, list[i].Missing)
+	case list[i].Bytes > MaxAttachmentBytes:
+		return nil, fail(ResultInvalid, "attachment %d is %d bytes, over the %d byte limit", a.AttachmentID,
+			list[i].Bytes, MaxAttachmentBytes)
 	}
-	if meta.Size > MaxAttachmentBytes {
-		return nil, fail(ResultInvalid, "attachment %d is %d bytes, over the %d byte limit", meta.ID, meta.Size, MaxAttachmentBytes)
+	body, serr := s.attachmentBody(ctx, a.AttachmentID)
+	switch {
+	case errors.Is(serr, errOverCap):
+		return nil, fail(ResultInvalid, "attachment %d is over the %d byte limit", a.AttachmentID, MaxAttachmentBytes)
+	case errors.Is(serr, store.ErrNoAttachment):
+		return nil, fail(ResultNotFound, "task %d has no attachment %d", t.ID, a.AttachmentID)
+	case serr != nil:
+		return nil, s.unavailable("attachment", serr)
 	}
-	body, served, verr := s.reads.Vikunja.AttachmentContent(ctx, t.Row.VikunjaID, meta.ID, MaxAttachmentBytes)
-	if verr != nil {
-		if errors.Is(verr, upstream.ErrTooLarge) {
-			return nil, fail(ResultInvalid, "attachment %d is over the %d byte limit", meta.ID, MaxAttachmentBytes)
-		}
-		return nil, s.vikunjaError("attachment", verr)
-	}
-	return attachmentResult(t.ID, *meta, mediaType(meta.Mime, served), body), nil
+	return attachmentResult(t.ID, list[i], mediaType(list[i].ContentType), body), nil
 }
 
-// mediaType is the attachment's type without parameters: Vikunja's
-// recorded one, else the one it served, else application/octet-stream.
-func mediaType(recorded, served string) string {
-	for _, v := range []string{recorded, served} {
-		if t, _, err := mime.ParseMediaType(v); err == nil && t != "" {
-			return t
-		}
+// attachmentBody reads attachment id's stored content, up to
+// MaxAttachmentBytes (errOverCap past it).
+func (s *Server) attachmentBody(ctx context.Context, id int64) ([]byte, error) {
+	var body []byte
+	err := s.reads.Store.AttachmentContent(ctx, id, func(store.StoredAttachment) error { return nil },
+		func(chunk []byte) error {
+			if len(body)+len(chunk) > MaxAttachmentBytes {
+				return errOverCap
+			}
+			body = append(body, chunk...)
+			return nil
+		})
+	return body, err
+}
+
+// mediaType is the attachment's recorded type without parameters, else
+// application/octet-stream.
+func mediaType(recorded string) string {
+	if t, _, err := mime.ParseMediaType(recorded); err == nil && t != "" {
+		return t
 	}
 	return "application/octet-stream"
 }
 
 // attachmentResult is get_attachment's tool result.
-func attachmentResult(task int64, meta upstream.Attachment, mediaType string, body []byte) any {
+func attachmentResult(task int64, meta store.StoredAttachment, mediaType string, body []byte) any {
 	info := attachment(meta)
 	info.Mime = mediaType
 	var content map[string]any

@@ -93,14 +93,15 @@ func TestMigrateReadyToMergeLockTimeout(t *testing.T) {
 	}
 }
 
-// execErr runs sql on the database at dbURL and returns its error.
-func execErr(dbURL, sql string) error {
+// execErr runs sql with args on the database at dbURL and returns its
+// error.
+func execErr(dbURL, sql string, args ...any) error {
 	conn, err := pgx.Connect(ctx, dbURL)
 	if err != nil {
 		return err
 	}
 	defer conn.Close(ctx)
-	_, err = conn.Exec(ctx, sql)
+	_, err = conn.Exec(ctx, sql, args...)
 	return err
 }
 

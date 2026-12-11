@@ -81,12 +81,12 @@ func TestReadinessSignaturesGolden(t *testing.T) {
 		if got := c.h.signature(headings[c.kind]); got != want[c.name] {
 			t.Errorf("%s = %q, want %q", c.name, got, want[c.name])
 		}
-		if !HeadPosted(c.text, c.kind, c.h) {
+		if !HeadPosted(HTML(c.text), c.kind, c.h) {
 			t.Errorf("%s: HeadPosted(golden text) = false", c.name)
 		}
 		other := c.h
 		other.SHA = "fedcba9876543210"
-		if HeadPosted(c.text, c.kind, other) {
+		if HeadPosted(HTML(c.text), c.kind, other) {
 			t.Errorf("%s: HeadPosted for another head = true", c.name)
 		}
 	}

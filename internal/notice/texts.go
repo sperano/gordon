@@ -30,20 +30,20 @@ const (
 	startCloser   = "COFFEE TIME! REPORT TO FOLLOW."
 	discussLine   = "DISCUSS MODE. I'M OLD SCHOOL. YOU KNOW THAT. THE AGENT WILL ANSWER HERE; NO CODE CHANGES."
 	setbackCloser = "WE'VE ALL HAD OUR SOCKS TOSSED AROUND."
-	labelCell     = "width: 1%; white-space: nowrap"
 	unansweredMk  = "NO AGENT WILL ANSWER"
 	agentVerdict  = "THAT'S NO BACKEND HICCUP. READ THE LOGS BEFORE YOU RETRY"
 	// maxFailureChars is report_failures.MAX_ERROR_CHARS.
 	maxFailureChars = 300
 )
 
-// escape is Python's html.escape(text, quote=True), so a text matches the
-// legacy one byte for byte.
+// escape is Python's html.escape(text, quote=True): the legacy HTML
+// notices' escaping, which their readers match.
 func escape(s string) string {
 	return strings.NewReplacer("&", "&amp;", "<", "&lt;", ">", "&gt;", `"`, "&quot;", "'", "&#x27;").Replace(s)
 }
 
-func code(s string) string { return "<code>" + escape(s) + "</code>" }
+// htmlCode is s as a legacy HTML notice showed it.
+func htmlCode(s string) string { return "<code>" + escape(s) + "</code>" }
 
 // PickLine is wait_for_blockers.pick_line: the line of lines for the Task
 // name, the same for every retry of it.
@@ -87,31 +87,29 @@ func StartText(s StartInfo) string {
 	if s.FollowUp {
 		lines = FollowUpStartedLines
 	}
-	var b strings.Builder
-	b.WriteString("<p>" + PickLine(lines, s.Task) + "</p>")
+	discuss := ""
 	if s.Discuss {
-		b.WriteString("<p>" + discussLine + "</p>")
+		discuss = discussLine
 	}
-	b.WriteString("<table><tbody>")
+	rows := []string{"| | |", "|---|---|"}
 	for _, row := range [][2]string{{"MODEL", s.Model}, {"EFFORT", s.Effort}, {"KELOS TASK", s.Task}} {
 		if row[1] != "" {
-			fmt.Fprintf(&b, `<tr><td style="%s">%s</td><td>%s</td></tr>`, labelCell, row[0], code(row[1]))
+			rows = append(rows, "| "+row[0]+" | "+tableCell(code(row[1]))+" |")
 		}
 	}
-	b.WriteString("</tbody></table>")
-	b.WriteString(taskLink(s.TaskURL))
-	b.WriteString("<p>" + startCloser + "</p>")
-	return b.String()
+	return paragraphs(PickLine(lines, s.Task), discuss, strings.Join(rows, "\n"), taskLink(s.TaskURL), startCloser)
 }
+
+// tableCell keeps a cell's pipes from splitting it.
+func tableCell(s string) string { return strings.ReplaceAll(s, "|", `\|`) }
 
 // StartLinkText is the terse start notice: only the Task's name, linked
 // to the task's page when there is one.
 func StartLinkText(s StartInfo) string {
-	name := code(s.Task)
 	if s.TaskURL != "" {
-		name = `<a href="` + escape(s.TaskURL) + `">` + escape(s.Task) + `</a>`
+		return mdLink(s.Task, s.TaskURL)
 	}
-	return "<p>" + name + "</p>"
+	return code(s.Task)
 }
 
 // taskLink is the full start notice's link to the task's page, "" for
@@ -120,15 +118,15 @@ func taskLink(page string) string {
 	if page == "" {
 		return ""
 	}
-	return `<p><a href="` + escape(page) + `">` + taskLinkName + `</a></p>`
+	return mdLink(taskLinkName, page)
 }
 
 // stoppedTail is the end every stop notice shares.
-const stoppedTail = "ANYTHING THE STOPPED ONE PUSHED STAYS ON THE TASK'S BRANCH. CATCH YOU LATER.</p>"
+const stoppedTail = "ANYTHING THE STOPPED ONE PUSHED STAYS ON THE TASK'S BRANCH. CATCH YOU LATER."
 
 // StopText is drag_cancel.stopped_comment: the card moved out of Doing.
 func StopText(backlog, start string, names []string) string {
-	return fmt.Sprintf("<p>THE CARD MOVED TO %s. THE AGENT IS OFF THE CASE. KELOS TASKS DELETED: %s. "+
+	return fmt.Sprintf("THE CARD MOVED TO %s. THE AGENT IS OFF THE CASE. KELOS TASKS DELETED: %s. "+
 		"MOVE THE CARD BACK TO %s TO START A NEW AGENT. "+stoppedTail, code(backlog), codes(names), code(start))
 }
 
@@ -136,20 +134,22 @@ func StopText(backlog, start string, names []string) string {
 // card: a start command starts a new agent wherever the card is. It
 // carries the stop notice's closing words.
 func CancelText(trigger string, names []string) string {
-	return fmt.Sprintf("<p>CANCELLED. THE AGENT IS OFF THE CASE. KELOS TASKS DELETED: %s. "+
+	return fmt.Sprintf("CANCELLED. THE AGENT IS OFF THE CASE. KELOS TASKS DELETED: %s. "+
 		"SEND %s TO START A NEW AGENT. "+stoppedTail, codes(names), code(trigger+" start"))
 }
 
-// UnansweredText is unanswered_notice.notice_text with its reasons.
+// UnansweredText is unanswered_notice.notice_text with its reasons: the
+// request it answers is the task's Vikunja comment.
 func UnansweredText(trigger string, comment int64, reasons []string) string {
-	var items strings.Builder
-	for _, r := range reasons {
-		items.WriteString("<li>" + r + "</li>")
+	items := make([]string, len(reasons))
+	for i, r := range reasons {
+		items[i] = "- " + r
 	}
 	t := code(trigger)
-	return fmt.Sprintf(`<p>%s <a href="#comment-%d">THIS %s COMMENT</a>:</p><ul>%s</ul>`+
-		"<p>FIX THAT, THEN SPEAK UP AGAIN: POST THE REQUEST AS A NEW %s COMMENT. EDITING THE OLD "+
-		"COMMENT STARTS NOTHING. I DON'T HEAR EDITS. LONG STORY.</p>", unansweredMk, comment, t, items.String(), t)
+	return paragraphs(fmt.Sprintf("%s THIS %s COMMENT (VIKUNJA COMMENT %d):", unansweredMk, t, comment),
+		strings.Join(items, "\n"),
+		fmt.Sprintf("FIX THAT, THEN SPEAK UP AGAIN: POST THE REQUEST AS A NEW %s COMMENT. EDITING THE OLD "+
+			"COMMENT STARTS NOTHING. I DON'T HEAR EDITS. LONG STORY.", t))
 }
 
 // FailedInfo is what a failure notice shows.
@@ -164,22 +164,20 @@ type FailedInfo struct {
 // the Task's status message stands for the pod log's last error, which
 // the worker cannot read.
 func FailedText(f FailedInfo) string {
-	var b strings.Builder
-	fmt.Fprintf(&b, "<p>KELOS TASK %s FAILED.", code(f.Task))
+	head := fmt.Sprintf("KELOS TASK %s FAILED.", code(f.Task))
 	if f.ErrorLabel != "" {
-		fmt.Fprintf(&b, " LABELLED %s UNTIL THE NEXT ATTEMPT STARTS.", code(f.ErrorLabel))
+		head += fmt.Sprintf(" LABELLED %s UNTIL THE NEXT ATTEMPT STARTS.", code(f.ErrorLabel))
 	}
-	b.WriteString("</p>")
+	last := ""
 	if msg := truncate(f.Message, maxFailureChars); msg != "" {
-		fmt.Fprintf(&b, "<p>THE LAST WORD: %s</p>", code(msg))
+		last = "THE LAST WORD: " + code(msg)
 	}
-	fmt.Fprintf(&b, "<p>%s. TO RETRY: %s.</p>", agentVerdict, retrySteps(f))
+	page := ""
 	if f.TaskURL != "" {
-		fmt.Fprintf(&b, `<p>%s <a href="%s">%s</a>. %s</p>`, taskOn, escape(f.TaskURL), taskPlace, signIn)
+		page = fmt.Sprintf("%s %s. %s", taskOn, mdLink(taskPlace, f.TaskURL), signIn)
 	}
-	return b.String() + "<p>" + setbackCloser + "</p>"
+	return paragraphs(head, last, fmt.Sprintf("%s. TO RETRY: %s.", agentVerdict, retrySteps(f)), page, setbackCloser)
 }
-
 func retrySteps(f FailedInfo) string {
 	if f.FollowUp {
 		return "COMMENT AGAIN: A NEW COMMENT STARTS A NEW FOLLOW-UP"
