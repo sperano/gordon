@@ -60,6 +60,9 @@ func AccountUsageOf(rep usage.Report) *AccountUsage {
 	if rep.Err != nil {
 		out.Error = rep.Err.Error()
 	}
+	if rep.Account != "" {
+		out.Account = &rep.Account
+	}
 	for i, w := range rep.Windows {
 		out.Windows[i] = UsageWindow{Type: w.Type, UsedPercent: w.UsedPercent}
 		if !w.ResetsAt.IsZero() {

@@ -801,6 +801,12 @@ type AccountUsage {
   readAt: Time!
   "For ERROR: why the token could not be read or the provider not asked; empty otherwise."
   error: String!
+  """
+  The account in use: <account> of the one copy <credential>-<account>
+  (claude-oauth-primary, claude-oauth-secondary) holding the credential's
+  token; null when no copy or several hold it.
+  """
+  account: String
 }
 
 enum UsageState {

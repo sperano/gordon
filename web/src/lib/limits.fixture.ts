@@ -34,6 +34,7 @@ export function accountUsage(over: Partial<AccountUsage> = {}): AccountUsage {
 		],
 		readAt: '2026-12-09T12:03:00Z',
 		error: '',
+		account: null,
 		...over
 	};
 }

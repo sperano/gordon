@@ -2,7 +2,9 @@ import { describe, expect, it } from 'vitest';
 import type { Fetch } from './api';
 import {
 	accountLabel,
+	accountName,
 	accountSummary,
+	chipLabel,
 	accountTone,
 	ACCOUNT_LIMIT_FIELDS,
 	LIMITS_QUERY,
@@ -27,7 +29,7 @@ describe('loadLimits', () => {
 		expect(await loadLimits(fetchFn)).toEqual(accounts);
 		expect(sent).toEqual({ query: LIMITS_QUERY, variables: {} });
 		expect(LIMITS_QUERY).toMatch(
-			/\baccountLimits\s*\{\s*credential runner state lastSuccessAt\s*windows \{ type stoppedAt resetsAt resetKnown active \}\s*usage \{ state plan readAt error windows \{ type usedPercent resetsAt \} \}\s*\}/
+			/\baccountLimits\s*\{\s*credential runner state lastSuccessAt\s*windows \{ type stoppedAt resetsAt resetKnown active \}\s*usage \{ state plan readAt error account windows \{ type usedPercent resetsAt \} \}\s*\}/
 		);
 		expect(ACCOUNT_LIMIT_FIELDS).not.toMatch(/usage/);
 	});
@@ -108,6 +110,40 @@ describe('accountSummary with a usage reading', () => {
 			'Claude: limited, not in use (weekly until Thu 09:00 UTC); usage not read'
 		);
 		expect(accountSummary(account({ state: 'CLEAR', windows: [], usage: null }))).toBe('Claude: no limit hit');
+	});
+});
+
+describe('accountName', () => {
+	it.each([
+		['primary', 'primary (1)'],
+		['secondary', 'secondary (2)'],
+		['spare', 'spare'],
+		['constructor', 'constructor'],
+		['toString', 'toString'],
+		[null, ''],
+		[undefined, '']
+	])('names %s as %j', (account, want) => {
+		expect(accountName(account)).toBe(want);
+	});
+});
+
+describe('chipLabel', () => {
+	it('names the account in use after the provider and its plan', () => {
+		expect(chipLabel(account({ usage: accountUsage({ account: 'primary' }) }))).toBe('Claude · primary (1)');
+		const plus = accountUsage({ plan: 'plus', account: 'secondary' });
+		expect(chipLabel(account({ runner: 'codex', usage: plus }))).toBe('ChatGPT plus · secondary (2)');
+	});
+
+	it('leaves the account out when it is not known', () => {
+		expect(chipLabel(account({ usage: accountUsage() }))).toBe('Claude');
+		expect(chipLabel(account({ usage: null }))).toBe('Claude');
+	});
+
+	it('heads the summary', () => {
+		const usage = accountUsage({ account: 'secondary', state: 'ERROR', windows: [] });
+		expect(accountSummary(account({ state: 'CLEAR', windows: [], usage }))).toBe(
+			'Claude · secondary (2): usage not read'
+		);
 	});
 });
 

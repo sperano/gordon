@@ -12,7 +12,7 @@ export const ACCOUNT_LIMIT_FIELDS = `credential runner state lastSuccessAt
  * usage out, so only the header asks the providers). */
 export const LIMITS_QUERY = `query AccountLimits {
   accountLimits { ${ACCOUNT_LIMIT_FIELDS}
-    usage { state plan readAt error windows { type usedPercent resetsAt } } }
+    usage { state plan readAt error account windows { type usedPercent resetsAt } } }
 }`;
 
 export type AccountLimitState = 'UNKNOWN' | 'CLEAR' | 'LIMITED' | 'INACTIVE';
@@ -47,6 +47,8 @@ export interface AccountUsage {
 	readAt: string;
 	/** For ERROR: why it was not read; '' otherwise. */
 	error: string;
+	/** The account in use (primary, secondary); null when not known. */
+	account: string | null;
 }
 
 export interface AccountLimit {
@@ -74,6 +76,30 @@ export function accountLabel(a: Pick<AccountLimit, 'runner' | 'credential'>): st
 	return PROVIDERS[a.runner] ?? a.credential;
 }
 
+/** The subscriptions' numbers, as `just kelos-claude-use` names them. */
+const ACCOUNT_NUMBERS: ReadonlyMap<string, number> = new Map([
+	['primary', 1],
+	['secondary', 2]
+]);
+
+/** The account in use as the header names it: `primary (1)`, another
+ * name as is, '' when not known. */
+export function accountName(account: string | null | undefined): string {
+	if (!account) {
+		return '';
+	}
+	const n = ACCOUNT_NUMBERS.get(account);
+	return n === undefined ? account : `${account} (${n})`;
+}
+
+/** The chip's label: the provider, its plan, then the account in use:
+ * `Claude · primary (1)`, `ChatGPT plus`. */
+export function chipLabel(a: AccountLimit): string {
+	const label = a.usage?.plan ? `${accountLabel(a)} ${a.usage.plan}` : accountLabel(a);
+	const name = accountName(a.usage?.account);
+	return name ? `${label} · ${name}` : label;
+}
+
 const WINDOWS: Record<string, string> = { five_hour: '5 h', weekly: 'weekly' };
 
 /** A window's name: 5 h, weekly, the reported type as is, or `limit` for none. */
@@ -94,9 +120,10 @@ export const STATE_LABELS: Record<AccountLimitState, string> = {
  * one's active windows (as the inbox card), an inactive one's all. With
  * its usage read, a clear or unknown account shows it instead (`Claude:
  * 5 h 12% (resets Wed 14:00 UTC), weekly 40% (...)`), a limited or
- * inactive one after its windows. */
+ * inactive one after its windows. The label names the account in use
+ * when known (chipLabel). */
 export function accountSummary(a: AccountLimit): string {
-	const label = a.usage?.plan ? `${accountLabel(a)} ${a.usage.plan}` : accountLabel(a);
+	const label = chipLabel(a);
 	const usage = a.usage ? usageSummary(a.usage) : '';
 	if (a.state !== 'LIMITED' && a.state !== 'INACTIVE') {
 		return `${label}: ${usage || STATE_LABELS[a.state]}`;

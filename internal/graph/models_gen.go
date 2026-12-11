@@ -37,6 +37,10 @@ type AccountUsage struct {
 	ReadAt time.Time `json:"readAt"`
 	// For ERROR: why the token could not be read or the provider not asked; empty otherwise.
 	Error string `json:"error"`
+	// The account in use: <account> of the one copy <credential>-<account>
+	// (claude-oauth-primary, claude-oauth-secondary) holding the credential's
+	// token; null when no copy or several hold it.
+	Account *string `json:"account,omitempty"`
 }
 
 // The subtasks an agent created on its task: a DISCUSS subtask is approved

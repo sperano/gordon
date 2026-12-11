@@ -52,6 +52,7 @@ type ComplexityRoot struct {
 	}
 
 	AccountUsage struct {
+		Account func(childComplexity int) int
 		Error   func(childComplexity int) int
 		Plan    func(childComplexity int) int
 		ReadAt  func(childComplexity int) int
@@ -718,6 +719,12 @@ func (e *executableSchema) Complexity(ctx context.Context, typeName, field strin
 
 		return e.ComplexityRoot.AccountLimit.Windows(childComplexity), true
 
+	case "AccountUsage.account":
+		if e.ComplexityRoot.AccountUsage.Account == nil {
+			break
+		}
+
+		return e.ComplexityRoot.AccountUsage.Account(childComplexity), true
 	case "AccountUsage.error":
 		if e.ComplexityRoot.AccountUsage.Error == nil {
 			break
@@ -3278,6 +3285,8 @@ func (ec *executionContext) childFields_AccountUsage(ctx context.Context, field 
 		return ec.fieldContext_AccountUsage_readAt(ctx, field)
 	case "error":
 		return ec.fieldContext_AccountUsage_error(ctx, field)
+	case "account":
+		return ec.fieldContext_AccountUsage_account(ctx, field)
 	}
 	return nil, fmt.Errorf("no field named %q was found under type AccountUsage", field.Name)
 }
@@ -5585,6 +5594,29 @@ func (ec *executionContext) _AccountUsage_error(ctx context.Context, field graph
 	)
 }
 func (ec *executionContext) fieldContext_AccountUsage_error(_ context.Context, field graphql.CollectedField) (fc *graphql.FieldContext, err error) {
+	return graphql.NewScalarFieldContext("AccountUsage", field, false, false, "String")
+}
+
+func (ec *executionContext) _AccountUsage_account(ctx context.Context, field graphql.CollectedField, obj *AccountUsage) (ret graphql.Marshaler) {
+	return graphql.ResolveField(
+		ctx,
+		ec.OperationContext,
+		field,
+		func(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
+			return ec.fieldContext_AccountUsage_account(ctx, field)
+		},
+		func(ctx context.Context) (any, error) {
+			return obj.Account, nil
+		},
+		nil,
+		func(ctx context.Context, selections ast.SelectionSet, v *string) graphql.Marshaler {
+			return ec.marshalOString2ᚖstring(ctx, selections, v)
+		},
+		true,
+		false,
+	)
+}
+func (ec *executionContext) fieldContext_AccountUsage_account(_ context.Context, field graphql.CollectedField) (fc *graphql.FieldContext, err error) {
 	return graphql.NewScalarFieldContext("AccountUsage", field, false, false, "String")
 }
 
@@ -16759,6 +16791,11 @@ func (ec *executionContext) _AccountUsage(ctx context.Context, sel ast.Selection
 		case "error":
 			out.Values[i] = ec._AccountUsage_error(ctx, field, obj)
 			if out.Values[i] == graphql.Null {
+				out.Invalids++
+			}
+		case "account":
+			out.Values[i] = ec._AccountUsage_account(ctx, field, obj)
+			if out.Values[i] == graphql.RequiredNull {
 				out.Invalids++
 			}
 		default:
