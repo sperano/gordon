@@ -65,13 +65,16 @@ func TestDeliveriesStoredReadsEveryState(t *testing.T) {
 	}
 	defer ws.Close()
 	seedInboxRow(t, dbURL, conflictPrefix+"pending")
+	done := seedInboxRow(t, dbURL, conflictPrefix+"done")
+	storetest.Exec(t, dbURL, `UPDATE inbox SET state = 'done' WHERE id = $1`, done)
 	failed := seedInboxRow(t, dbURL, conflictPrefix+"failed")
 	storetest.Exec(t, dbURL, `UPDATE inbox SET state = 'failed' WHERE id = $1`, failed)
-	got, err := ws.DeliveriesStored(ctx, []string{conflictPrefix + "pending", conflictPrefix + "failed", conflictPrefix + "absent"})
+	keys := []string{conflictPrefix + "pending", conflictPrefix + "done", conflictPrefix + "failed", conflictPrefix + "absent"}
+	got, err := ws.DeliveriesStored(ctx, keys)
 	if err != nil {
 		t.Fatal(err)
 	}
-	want := map[string]bool{conflictPrefix + "pending": true, conflictPrefix + "failed": true}
+	want := map[string]bool{conflictPrefix + "pending": true, conflictPrefix + "done": true, conflictPrefix + "failed": true}
 	if !maps.Equal(got, want) {
 		t.Fatalf("DeliveriesStored = %v, want %v", got, want)
 	}
