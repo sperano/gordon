@@ -559,6 +559,16 @@ type Task {
   relations: Relations!
   "The agent pull requests linked to the task, highest number first."
   pullRequests: [PullRequest!]!
+  """
+  The image builds the merges of the task's pull requests started:
+  fonderie's builds whose sha is a merge commit of pullRequests, or that
+  absorbed a push or reconcile build of one (mergedIds), as the latest
+  snapshot of fonderie holds them (the running, pending and last 10
+  finished builds of each queue), in its queue order. Empty while
+  fonderie is off or before its first snapshot, and once the build left
+  the snapshot.
+  """
+  builds: [Build!]!
   "The task's runs, most recently created first."
   runs: [Run!]!
   "Up to limit (1 to 1000) transcript entries after the entry after, in recording order."
@@ -711,6 +721,8 @@ type PullRequest {
   repository: String!
   number: Int!
   url: String!
+  "The merge commit of a merged pull request, as Gordon recorded it at the merge; null before, and for one merged before Gordon recorded them."
+  mergeSha: String
 }
 
 "A Kelos run of a task: its current generation's state."

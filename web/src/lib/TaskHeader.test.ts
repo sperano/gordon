@@ -61,4 +61,21 @@ describe('TaskHeader', () => {
 		const done = render(TaskHeader, { task: { ...task, status: 'DONE' as const }, relations: t.relations, pullRequests: [], snooze: api });
 		expect(done.queryByRole('group', { name: 'Snooze' })).toBeNull();
 	});
+
+	it('links each build of its merges on the builds page, with its state', () => {
+		const t = thread();
+		const builds = [
+			{ id: 'push-0123456789ab-a1b2c3', image: 'gordon', environment: 'hollingsworth', state: 'running', result: null },
+			{ id: 'push-0123456789ab-d4e5f6', image: 'gordon-web', environment: 'hollingsworth', state: 'failed', result: null },
+			{ id: 'reconcile-0123456789ab-a1b2c3', image: 'puckdb', environment: 'hollingsworth', state: 'succeeded', result: '{"status":"already-pinned"}' }
+		];
+		render(TaskHeader, { task: t.task, relations: t.relations, pullRequests: [], builds });
+		const links = screen.getAllByRole('link').filter((l) => l.textContent?.startsWith('build '));
+		expect(links.map((l) => [l.textContent, l.getAttribute('href'), l.className.split(' ').filter((c) => c !== 'chip' && !c.startsWith('svelte-'))])).toEqual([
+			['build gordon · running', '/builds#build-push-0123456789ab-a1b2c3', ['running']],
+			['build gordon-web · failed', '/builds#build-push-0123456789ab-d4e5f6', ['danger']],
+			['build puckdb · already-pinned', '/builds#build-reconcile-0123456789ab-a1b2c3', ['success']]
+		]);
+		expect(links[0].getAttribute('title')).toBe('Image build push-0123456789ab-a1b2c3 (hollingsworth) on the builds page');
+	});
 });
