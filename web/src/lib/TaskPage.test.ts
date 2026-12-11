@@ -92,6 +92,15 @@ describe('TaskPage', () => {
 		expect(files.textContent).toContain('512 B · too large');
 	});
 
+	it('renders a description written as Markdown', async () => {
+		setup({ thread: thread({ description: '## Plan\n\n- render `it`' }) });
+		await settle();
+		const description = screen.getByRole('region', { name: 'Description' });
+		expect(description.querySelector('.md-heading')?.textContent).toBe('Plan');
+		expect(description.querySelector('li code')?.textContent).toBe('it');
+		expect(description.textContent).not.toContain('##');
+	});
+
 	it('shows the header: the typed fields, the pull requests, the ball and the related tasks', async () => {
 		setup({
 			thread: thread({

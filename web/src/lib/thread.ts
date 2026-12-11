@@ -179,7 +179,7 @@ export interface Thread {
 	messageModes: MessageMode[];
 	/** The agents the task may be set to; none in a project Gordon does not route. */
 	agents: string[];
-	/** The task's description (Vikunja HTML) as imported; null before an import. */
+	/** The task's description as imported, Vikunja HTML or Markdown (isHtml); null before an import. */
 	description: string | null;
 	attachments: Attachment[];
 	relations: Relations;
