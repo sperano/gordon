@@ -13,7 +13,7 @@ first argument. Nothing here is deployed by this repository.
 | `gordon mcp-token <identity>` | the owner's shell (or `kubectl exec` into the worker), once per key, to fill the identity's Secret; see "Cluster triage identity" | none (no database) | the MCP signing key | none |
 | `gordon receiver` | Deployment behind the webhook ingress | receiver: `INSERT` on `inbox`, `SELECT (id, delivery_key)` on `inbox`, `SELECT` on `schema_migrations` and `schema_migrations_v2`, `SELECT` and `UPDATE` of a project's defaults, display `color` and `updated_by` (never `project` or `created_at`) on `project_settings`, `SELECT` of `id`, `vikunja_id` and the status fields (`project`, `title`, `status`, `mode`, `agent`, `effort`, `flag_local`, `flag_manual_steps`, `flag_fix_suggestions`) on `tasks` (the `/v2/` transcript, status and commands) and `SELECT` on `transcript_entries` (the `/v2/` transcript); a `/v2/` command is an `inbox` row of source `command` | receiver URL, webhook keys, the routing file (the `/v2/` owner and settings checks) | none (no ServiceAccount token: `automountServiceAccountToken: false`) |
 | `gordon worker` | Deployment, no ingress (the agent MCP listener, when on, is reached in-cluster) | worker: `SELECT, INSERT` on `decisions`, `requests`, `runs`, `actions`, `run_completions`, `doing_entries`, `tasks`, `task_relations`, `project_settings` (the seed; never updated), `task_pull_requests` and `transcript_entries` (never updated: the transcript triggers on `runs`, `tasks` and `task_relations` insert as the worker too), `notice_posts`, `ntfy_sends` (an ntfy send's reservation, then its `outcome` and `updated_at` updated, never its task, head or attempt; nothing deleted), `github_rate_limits` (the GitHub App installation's rate limits, for the web header: each resource's latest reading replaces its `limit`, `remaining`, `used`, `resets_at` and `read_at`, never its `resource`; nothing deleted), `pull_request_files` (an agent pull request's state and changed files; every column but its key updated), `pull_request_drafts` (Gordon's record of a pull request it converted to a draft: `UPDATE` of `drafted_at` only, and `DELETE`), `agent_subtasks` and `subtask_wakes` (an agent's subtasks and its wake requests: "Agent subtasks"; a proposal's `state`, `subtask`, `decided_by`, `decided_at` and `failure`, a wake's `state`, `members`, `requests`, `results`, `updated_at`, `fired_at` and `tried_at` updated (a task's status write cancels its wake through a trigger, as the worker), never their parent, key or blockers, nothing deleted), and `UPDATE` of their mutable columns only (a request's outcome and `executed`, a run's state, rerun fields, built Task and observed Task (`task_exists`, `task_uid`, `phase`, `observed_at`), an action's queue columns, a task's Doing state (`entry`, `in_doing`, `updated_at`), a task row's fields (never `id`, `vikunja_id` or `created_at`), a notice record's comment and attempt (never its `key` or `target`); nothing on `decisions` and `run_completions`; `internal/store/grants.go` lists the exact columns); on `inbox` `SELECT`, `UPDATE` of its queue columns and `body`, and `INSERT` of its own synthetic deliveries (requeues, the GitHub reconciliations, its own start commands and agent commands: `source, delivery_key, request_key, kind, scope, headers, body`, never `body_digest`; and the agent commands its MCP server accepts; a row policy refuses any row but `source` `vikunja`, `github` or `command` with the `X-Gordon-Synthetic` header, or `command` with the `X-Gordon-Agent-Command` header and without the synthetic one, whose body's command is an agent command on a task (kind `command/task`) or, under an `mcp-` key, the cluster triage's `create-task` on a project (kind `command/project`): never the owner's `approve-subtasks` or `reject-subtasks`, nor Gordon's own `wake`); `SELECT, INSERT, DELETE` on `run_streams`, `run_attempts` and `run_events` (the run events: "Run events") with `UPDATE` of a stream's position, state, counts and lease and of an attempt's `body` only (never a stream's `task_uid`, `run_name`, `vikunja_id` or `created_at`, nor an event); `SELECT, INSERT, DELETE` on `agent_sessions` with `UPDATE` of a session's file (`session_id`, `body`, `bytes`, `sha256`, `updated_at`) only (never its `task_uid`, `vikunja_id`, `run_name` or `created_at`; "Agent session store"); `SELECT, INSERT` on `run_deliveries` (the messages delivered into a live run, never updated or deleted; "Messages into a live run"); `SELECT` on `uploads` and `upload_chunks` and `SELECT, INSERT` on `task_attachments` and `task_attachment_chunks` (a new task's uploads, copied into its attachments, never attached in Vikunja; the MCP server's `list_attachments` and `get_attachment`; nothing updated or deleted); `DELETE` on `task_relations` (a relation removed in Vikunja) and `post_merge_steps` (declared steps a new declaration replaces), besides the `run_streams`, `run_attempts`, `run_events`, `agent_sessions` and `pull_request_drafts` deletes above, and on no other table; no DDL; a role distinct from the receiver's (`migrate` refuses one role for both) | worker URL, Vikunja read and write tokens, the GitHub App's keys, the ntfy token, the MCP signing key | `get`, `list`, `create` and `delete` (drag-cancel, superseded reviews) on `kelos.dev` `tasks` in `kelos-agents`; once a project has an `ask_session` (see "Ask lane"), also `get` and `patch` on `kelos.dev` `sessions` and `get` and `create` on `pods/exec` there; with `GORDON_RUN_EVENTS=on` (see "Run events"), also `get` on `batch` `jobs`, `get` and `list` on `pods` and `get` on `pods/log` there; nothing else (no Secrets, no other pod access) |
-| `gordon web` | Deployment behind the owner's ingress and its forward auth (the API answers only the owner the forward auth names; see "Web API"), and, with `GORDON_API_LISTEN_ADDR`, a second route without forward auth to its token listener alone (see "API tokens") | web (only with `GORDON_DATABASE_URL_FILE`): `SELECT` on `schema_migrations` and `schema_migrations_v2`, `tasks`, `task_relations`, `task_pull_requests`, `pull_request_files`, `transcript_entries`, `project_settings` (a new task's defaults, the slots and the settings page), `agent_subtasks` and `subtask_wakes` (a parent's proposals and wake on its page and the graph page, and a subtask's own proposal on its page), `run_streams`, `run_attempts`, `run_events`, `task_attachments` and `task_attachment_chunks`, `github_rate_limits` (the GitHub App's rate limits the worker read: `githubRateLimits`), and `SELECT` of `name`, `family`, `project`, `identity`, `state`, `phase`, `generation`, `created_at` and `updated_at` on `runs`, and of `credential`, `phase`, `completed_at` and `results` on `run_completions` (the accounts' limits: `accountLimits`; never which run or task a completion was); `INSERT` of `source`, `delivery_key`, `request_key`, `kind`, `scope`, `headers` and `body` on `inbox` and `SELECT` of its `id`, `delivery_key`, `state` and `last_error` (how far a command it stored got: `commandOutcome`, `createTaskOutcome`; never its body or headers) of its own command rows only (a row policy hides every webhook, synthetic and agent row from it), a row policy admitting only the web app's commands, the owner's commands and `create-task`, never an agent's (see "Web API"); `UPDATE` of a project's defaults and `updated_by` on `project_settings` (the receiver's columns: the settings page; never `project` or `created_at`, no insert or delete); `SELECT` on `api_tokens`, `INSERT` of its `owner`, `name`, `token_hash` and `expires_at` and `UPDATE` of its `last_used_at` and `revoked_at` (no delete; no other role may touch the table); `SELECT, INSERT` on `uploads` and `upload_chunks` (the files attached in the web app, `POST /api/uploads`; no update or delete) and `INSERT` of `upload_id`, `task_id`, `file_name`, `content_type`, `size`, `created_at`, `author`, `source_path`, `bytes` and `sha256` on `task_attachments` (never `vikunja_id`) and of `attachment_id`, `n` and `data` on `task_attachment_chunks` (an upload copied into an existing task's attachments, `attachUploads`; no update or delete); `SELECT` on `project_marks`, `INSERT` of its `project`, `favorite`, `archived` and `updated_by` and `UPDATE` of its `favorite`, `archived`, `updated_at` and `updated_by` (the owner's project marks; no delete; no other role may touch the table); `UPDATE` of `snoozed_until` and `snoozed_for_blockers` on `tasks` (the owner's snooze; no other column); `SELECT` on `notifications` and `UPDATE` of its `read_at` (the owner's notifications, inserted by a trigger on `tasks` as the schema owner; no insert or delete; no other role may touch the table); nothing else (no stored body, no other write); a role distinct from the receiver's and the worker's | its database URL, when the API is on; fonderie's API token, when the builds are on (`GORDON_FONDERIE_TOKEN_FILE`, see "Builds"); with `GORDON_ACCOUNT_USAGE_DIR`, the subscription accounts' tokens (read only, to ask their providers for their usage) | none (`automountServiceAccountToken: false`) |
+| `gordon web` | Deployment behind the owner's ingress and its forward auth (the API answers only the owner the forward auth names; see "Web API"), and, with `GORDON_API_LISTEN_ADDR`, a second route without forward auth to its token listener alone (see "API tokens") | web (only with `GORDON_DATABASE_URL_FILE`): `SELECT` on `schema_migrations` and `schema_migrations_v2`, `tasks`, `task_relations`, `task_pull_requests`, `pull_request_files`, `transcript_entries`, `project_settings` (a new task's defaults, the slots and the settings page), `agent_subtasks` and `subtask_wakes` (a parent's proposals and wake on its page and the graph page, and a subtask's own proposal on its page), `run_streams`, `run_attempts`, `run_events`, `task_attachments` and `task_attachment_chunks`, `github_rate_limits` (the GitHub App's rate limits the worker read: `githubRateLimits`), and `SELECT` of `name`, `family`, `project`, `identity`, `state`, `phase`, `generation`, `created_at` and `updated_at` on `runs`, and of `credential`, `phase`, `completed_at` and `results` on `run_completions` (the accounts' limits: `accountLimits`; never which run or task a completion was); `INSERT` of `source`, `delivery_key`, `request_key`, `kind`, `scope`, `headers` and `body` on `inbox` and `SELECT` of its `id`, `delivery_key`, `state` and `last_error` (how far a command it stored got: `commandOutcome`, `createTaskOutcome`; never its body or headers) of its own command rows only (a row policy hides every webhook, synthetic and agent row from it), a row policy admitting only the web app's commands, the owner's commands and `create-task`, never an agent's (see "Web API"); `UPDATE` of a project's defaults and `updated_by` on `project_settings` (the receiver's columns: the settings page; never `project` or `created_at`, no insert or delete); `UPDATE` of `description`, `description_format`, `description_edited_at`, `description_edited_by` and `updated_at` on `tasks` (the description editor, `editDescription`; its transcript entry is written by a `SECURITY DEFINER` trigger, never by the role, which inserts no transcript entry); `SELECT` on `api_tokens`, `INSERT` of its `owner`, `name`, `token_hash` and `expires_at` and `UPDATE` of its `last_used_at` and `revoked_at` (no delete; no other role may touch the table); `SELECT, INSERT` on `uploads` and `upload_chunks` (the files attached in the web app, `POST /api/uploads`; no update or delete) and `INSERT` of `upload_id`, `task_id`, `file_name`, `content_type`, `size`, `created_at`, `author`, `source_path`, `bytes` and `sha256` on `task_attachments` (never `vikunja_id`) and of `attachment_id`, `n` and `data` on `task_attachment_chunks` (an upload copied into an existing task's attachments, `attachUploads`; no update or delete); `SELECT` on `project_marks`, `INSERT` of its `project`, `favorite`, `archived` and `updated_by` and `UPDATE` of its `favorite`, `archived`, `updated_at` and `updated_by` (the owner's project marks; no delete; no other role may touch the table); `UPDATE` of `snoozed_until` and `snoozed_for_blockers` on `tasks` (the owner's snooze; no other column); `SELECT` on `notifications` and `UPDATE` of its `read_at` (the owner's notifications, inserted by a trigger on `tasks` as the schema owner; no insert or delete; no other role may touch the table); nothing else (no stored body, no other write); a role distinct from the receiver's and the worker's | its database URL, when the API is on; fonderie's API token, when the builds are on (`GORDON_FONDERIE_TOKEN_FILE`, see "Builds"); with `GORDON_ACCOUNT_USAGE_DIR`, the subscription accounts' tokens (read only, to ask their providers for their usage) | none (`automountServiceAccountToken: false`) |
 
 `gordon migrate` grants the receiver, worker and web roles (`GORDON_RECEIVER_ROLE`,
 `GORDON_WORKER_ROLE`, `GORDON_WEB_ROLE`) at every run, revoking first every right a role holds on Gordon's tables, so a role moved
@@ -216,7 +216,7 @@ hold Gordon's Tasks equal to the golden Tasks in
 Prompt, label and annotation values, agent config names and pod strings
 (pod `labels` aside: they are literal, and a `{{` in one is refused)
 holding `{{` are Go templates over the legacy Kelos variables (`.task`,
-`.comment`, `.message`, `.Title`, `.Body`, `.description`, `.author`,
+`.comment`, `.message`, `.Title`, `.Body`, `.description`, `.description_format`, `.author`,
 `.Context.comments`, `.transcript` (Vikunja runs), `.Number`, `.URL`, `.Branch`, `.Event`, `.Action`,
 `.CommentURL`, `.CommentBody`, `.Payload...`) plus `.project`,
 `.project_title`, `.workspace`, `.repository`, `.variant`, `.reviewer`,
@@ -1642,8 +1642,8 @@ server do not change.
 - **Imported tasks**: `Task.archived` and `TaskSummary.archived` (read
   only: the worker refuses every command on it but a cancel of a live
   run, see "Vikunja import"),
-  `Task.description` (the description the import read; `null` before
-  it), `Task.attachments` (imported ones with their `vikunjaId`, uploaded
+  `Task.description` and `Task.descriptionFormat` (see "Task
+  descriptions"), `Task.attachments` (imported ones with their `vikunjaId`, uploaded
   ones with `vikunjaId` null; `url` `/api/attachments/<id>` when the
   content is stored, else `missing` `too_large` or `not_found`) and
   `taskByVikunjaId(vikunjaId)`, the Gordon task of a former Vikunja id
@@ -1759,6 +1759,34 @@ the page reads. It calls fonderie with `Authorization: Bearer` and
   admitted vigie's). The token is fonderie's bearer secret
   (`tofu/fonderie`), mirrored into Gordon's namespace.
 
+### Task descriptions
+
+A task's description is its row's (`tasks.description`, v2 migration
+`0036`), not Vikunja's: the web app, the agent MCP server's `get_task`
+and run prompts (`.Title`, `.description`, `.Body`) read it there.
+
+- **Filled from Vikunja while unset**: the task sync writes Vikunja's
+  HTML into a row without a description (a new row, or one synced before
+  `0036`), a create-task's stamp the HTML it sent (an agent's subtasks
+  included), and the Vikunja import refreshes an HTML one (rewriting its
+  attachment links). Once set, the sync never changes it: a later edit
+  in Vikunja does not reach Gordon.
+- **Edited in Gordon**: **`editDescription(id, description)`** (Markdown,
+  at most 16 KiB, UTF-8 without NUL) writes it at once (no command, no
+  Vikunja write; Vikunja's copy is left as it is) and answers the task.
+  The description becomes `MARKDOWN` (`descriptionFormat`, `HTML`
+  otherwise), which neither the sync nor the import overwrites. The
+  edit joins the task's transcript as a `command` entry (detail
+  `edit-description`, author the owner, body the new text), written by a
+  trigger as its owner; an edit to the same text records nothing, and a
+  task without a Vikunja task has no transcript to record it on yet. An
+  archived task is refused (`the task is archived: it is read-only`).
+  Run `gordon migrate` of this version first, or the edit is refused
+  `permission denied`.
+- **Prompts**: `.description_format` is `HTML` or `Markdown`. While the
+  row has no description, or its read fails, a run quotes the fresh
+  Vikunja task's title and description (`HTML`).
+
 ### Project settings and new projects
 
 Two pages write outside the task commands; both are the owner's only.
@@ -1803,7 +1831,7 @@ Two pages write outside the task commands; both are the owner's only.
   **`markNotificationsRead(upTo,
   task)`** marks read the unread ones whose id is at most `upTo` (only
   `task`'s when given) and answers how many (`notifications`, v2 migration
-  `0036`, written directly: no command; run `gordon migrate` of this
+  `0037`, written directly: no command; run `gordon migrate` of this
   version first, or they are refused `permission denied`). A trigger on
   `tasks` adds one each time a task's status changes to `waiting_on_you`
   or `ready_to_merge`, whoever writes it, and marks that task's earlier
@@ -2008,7 +2036,8 @@ logs go to stderr.
   admits an archived project. Its row and relations
   are derived as the task sync derives them (an existing row keeps its
   status, a new open one starts in the backlog); its description goes in
-  `tasks.description`; its creation (`task_created`) and comments
+  `tasks.description` (HTML), but for one edited in Gordon (Markdown),
+  which it keeps and verify does not count as a difference; its creation (`task_created`) and comments
   (`owner_message`, `notice`, `agent_reply`, `comment`, as the live path
   classifies them) are transcript entries under the live path's keys, at
   their Vikunja times; its attachments are copied (below); the task
@@ -2275,8 +2304,8 @@ message per request answered as `application/json` (no server-sent
 stream, no session id, no batches), MCP revisions `2025-06-18`,
 `2025-03-26` and `2024-11-05`. It lives in the worker because its tools
 read what the worker holds: the task rows, relations and transcript (the
-worker role reads them), Gordon's stored attachments, and the Vikunja
-reader (descriptions). Its writes go to Gordon's database only: the post-merge
+worker role reads them, descriptions included) and Gordon's stored
+attachments. Its writes go to Gordon's database only: the post-merge
 steps a task declares, and the agent commands its write tools store in
 the inbox, which the worker then decides and writes to Vikunja through
 the outbox like any command. Nothing it does writes to GitHub.
@@ -2307,7 +2336,7 @@ task id, defaulting to the token's task; all annotated read-only but
 
 | Tool | Answer (`structuredContent`, and the same JSON as text) |
 | --- | --- |
-| `get_task` | `{"id","vikunja_id","project","title","status","mode","agent","effort","local","manual_steps","fix_suggestions","own","description"}`, the description read fresh from Vikunja (HTML); a task without a Vikunja task has no `vikunja_id` and an empty description |
+| `get_task` | `{"id","vikunja_id","project","title","status","mode","agent","effort","local","manual_steps","fix_suggestions","own","description","description_format"}`, the description the task's row holds (see "Task descriptions"), `description_format` `html` or `markdown`, empty while the row has none; a task without a Vikunja task has no `vikunja_id` |
 | `read_transcript` | `{"task_id","entries":[{"id","at","source","kind","author","detail","ref","body"}],"next"}`: `after` (default 0) and `limit` (default 100, at most 200) page like `GET /v2/tasks/{id}/transcript`; the owner's notes (`owner_message`, detail `note`) are left out, so a page may hold fewer than `limit` entries and still name `next` |
 | `list_relations` | `{"task_id","relations":[{"kind","task":{"id","vikunja_id","project","title","status","mode","agent"}}]}` (no `vikunja_id` for a task without a Vikunja task), `kind` one of `parent`, `subtask`, `blocked_by`, `blocking`, `related`, ordered by kind then id |
 | `list_subtasks` | `{"task_id","subtasks":[{"id","vikunja_id","project","title","status","mode","agent"}]}` |

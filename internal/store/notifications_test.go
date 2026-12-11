@@ -153,12 +153,12 @@ func TestGrantNotifications(t *testing.T) {
 	deniedAs(t, dbURL, receiver, `SELECT 1 FROM notifications`)
 }
 
-// notificationsPrevV2Version is v2 0035_task_deleted, the migration
+// notificationsPrevV2Version is v2 0036_task_descriptions, the migration
 // before the notifications.
-const notificationsPrevV2Version = 35
+const notificationsPrevV2Version = 36
 
 // TestMigrateNotificationsOnAnEarlierDatabase: a database migrated
-// through 0035 applies the notifications on top, and a status change
+// through 0036 applies the notifications on top, and a status change
 // after it notifies.
 func TestMigrateNotificationsOnAnEarlierDatabase(t *testing.T) {
 	dbURL := storetest.Database(t)

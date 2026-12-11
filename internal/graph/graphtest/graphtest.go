@@ -76,6 +76,8 @@ type Store struct {
 	// Notes are the owner's notifications, in any order; Now is
 	// the read time MarkNotificationsRead writes.
 	Notes []store.Notification
+	// Editors are who made each description change, in order.
+	Editors []string
 	// Reads counts the calls of each method.
 	Reads map[string]int
 }

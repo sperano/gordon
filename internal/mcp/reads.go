@@ -36,8 +36,12 @@ type Task struct {
 	FixSuggestions bool `json:"fix_suggestions"`
 	// Own is true for the token's task.
 	Own bool `json:"own"`
-	// Description is the task's Vikunja description (HTML).
+	// Description is the task's description, in DescriptionFormat: ""
+	// while the task has none.
 	Description string `json:"description"`
+	// DescriptionFormat is "html" (Vikunja's) or "markdown" (edited in
+	// Gordon).
+	DescriptionFormat string `json:"description_format"`
 }
 
 // TaskSummary is a task as relation and subtask lists show it.
@@ -81,18 +85,14 @@ func (s *Server) getTask(ctx context.Context, own int64, raw json.RawMessage) (a
 	if err != nil {
 		return nil, err
 	}
-	var description string
-	if t.Row.VikunjaID != store.NoVikunjaID {
-		vt, verr := s.reads.Vikunja.Task(ctx, t.Row.VikunjaID)
-		if verr != nil {
-			return nil, s.vikunjaError("task description", verr)
-		}
-		description = vt.Description
+	d, derr := s.reads.Store.TaskDescription(ctx, t.ID)
+	if derr != nil {
+		return nil, s.unavailable("task description", derr)
 	}
 	// own is never NoVikunjaID: target found the caller's row by it.
 	return structured(Task{TaskSummary: summary(t.ID, t.Row), Effort: t.Row.Effort, Local: t.Row.Local,
 		ManualSteps: t.Row.ManualSteps, FixSuggestions: t.Row.FixSuggestions, Own: t.Row.VikunjaID == own,
-		Description: description}), nil
+		Description: d.Text, DescriptionFormat: string(d.Format)}), nil
 }
 
 type transcriptArgs struct {

@@ -127,7 +127,9 @@ type Task struct {
 	// has no row.
 	GordonID  int64 `json:"gordon_id,omitempty"`
 	ProjectID int64 `json:"project_id"`
-	// Title and Description (HTML) are what a run's prompt quotes.
+	// Title and Description (HTML) are Vikunja's: a run's prompt quotes
+	// its task row's instead once the row has a description
+	// (dispatch.Preparer.Briefs).
 	Title       string   `json:"title,omitempty"`
 	Description string   `json:"description,omitempty"`
 	Done        bool     `json:"done"`
