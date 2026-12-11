@@ -1,13 +1,14 @@
 // The navigation's project list: every project with tasks, each linking
 // to its board, the way Vikunja's sidebar lists its projects.
 import { graphql, type Fetch } from './api';
+import type { ProjectEntry } from './board';
 import type { Route } from './route';
 
-export const PROJECTS_QUERY = `query Projects { projects }`;
+export const PROJECTS_QUERY = `query Projects { projectList { name favorite archived color } }`;
 
 /** Reads every project with tasks, sorted by name. */
-export async function loadProjects(fetchFn: Fetch): Promise<string[]> {
-	return (await graphql<{ projects: string[] }>(fetchFn, PROJECTS_QUERY)).projects;
+export async function loadProjects(fetchFn: Fetch): Promise<ProjectEntry[]> {
+	return (await graphql<{ projectList: ProjectEntry[] }>(fetchFn, PROJECTS_QUERY)).projectList;
 }
 
 /** The project whose board or list route shows; null on every other

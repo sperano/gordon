@@ -44,20 +44,21 @@ describe('settings data', () => {
 		expect((await updateSettings(fetchFn, 'gordon', draft, READ_AT)).defaultAgent).toBe('deepseek');
 		expect(bodies[0].variables).toEqual({
 			project: 'gordon',
-			settings: { defaultAgent: 'deepseek', defaultMode: 'DO', defaultEffort: null, reviewers: ['pr-challenger'], concurrencySlots: 7, fixSuggestions: false },
+			settings: { color: '', defaultAgent: 'deepseek', defaultMode: 'DO', defaultEffort: null, reviewers: ['pr-challenger'], concurrencySlots: 7, fixSuggestions: false },
 			ifUpdatedAt: READ_AT
 		});
 	});
 
 	it('drafts the settings and sends them back unchanged', () => {
 		const draft = draftOf(settings());
-		expect(draft).toEqual({ defaultAgent: 'gpt-sol', defaultMode: 'DO', defaultEffort: 'high', reviewers: ['pr-challenger'], concurrencySlots: 2, fixSuggestions: true });
+		expect(draft).toEqual({ color: '', defaultAgent: 'gpt-sol', defaultMode: 'DO', defaultEffort: 'high', reviewers: ['pr-challenger'], concurrencySlots: 2, fixSuggestions: true });
 		expect(changed(draft, settings())).toBe(false);
 		expect(draftOf(settings({ defaultEffort: null })).defaultEffort).toBe('');
 		expect(inputOf(draftOf(settings({ defaultEffort: null }))).defaultEffort).toBeNull();
 	});
 
 	it.each([
+		['the color', { color: 'teal' }],
 		['the agent', { defaultAgent: 'claude-opus' }],
 		['the mode', { defaultMode: 'ASK' as const }],
 		['the effort', { defaultEffort: '' }],
@@ -84,6 +85,12 @@ describe('settings data', () => {
 		expect(draftProblems(draftOf(settings()), page())).toEqual({});
 	});
 
+	it('refuses a color outside the theme palette', () => {
+		expect(draftProblems({ ...draftOf(settings()), color: 'red' }, page())).toEqual({
+			color: 'red is not an available color: pick one.'
+		});
+	});
+
 	it.each([[-1], [101], [2.5], [null], [Number.NaN]])('refuses %j slots', (slots) => {
 		const problems = draftProblems({ ...draftOf(settings()), concurrencySlots: slots }, page());
 		expect(problems).toEqual({ concurrencySlots: 'Give a whole number from 0 (unbounded) to 100.' });
@@ -105,6 +112,7 @@ describe('settings data', () => {
 	});
 
 	it.each([
+		['invalid project settings: color "red": want one of ["violet"]', 'color', 'color "red": want one of ["violet"]'],
 		['invalid project settings: default_agent "x" is not a configured agent', 'defaultAgent', 'default_agent "x" is not a configured agent'],
 		['invalid project settings: default_mode "ops": want one of [ask do discuss]', 'defaultMode', 'default_mode "ops": want one of [ask do discuss]'],
 		['invalid project settings: default_effort "max": agent gpt-sol takes ["low"]', 'defaultEffort', 'default_effort "max": agent gpt-sol takes ["low"]'],

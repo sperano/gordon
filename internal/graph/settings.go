@@ -117,7 +117,7 @@ func settingsOf(p store.ProjectSettings) (*ProjectSettings, error) {
 	if reviewers == nil {
 		reviewers = []string{}
 	}
-	return &ProjectSettings{Project: p.Project, DefaultAgent: p.DefaultAgent, DefaultMode: mode,
+	return &ProjectSettings{Project: p.Project, Color: p.Color, DefaultAgent: p.DefaultAgent, DefaultMode: mode,
 		DefaultEffort: optional(p.DefaultEffort), Reviewers: reviewers, ConcurrencySlots: p.ConcurrencySlots,
 		FixSuggestions: p.FixSuggestions, UpdatedAt: p.UpdatedAt, UpdatedBy: optional(p.UpdatedBy)}, nil
 }
@@ -156,7 +156,7 @@ func (r *Resolver) updateProjectSettings(ctx context.Context, project string, in
 	if _, ok := r.Routing.ProjectNamed(project); !ok {
 		return nil, ErrUnknownProject
 	}
-	p := store.ProjectSettings{Project: project, DefaultAgent: in.DefaultAgent, DefaultMode: store.TaskMode(modeName(in.DefaultMode)),
+	p := store.ProjectSettings{Project: project, Color: in.Color, DefaultAgent: in.DefaultAgent, DefaultMode: store.TaskMode(modeName(in.DefaultMode)),
 		DefaultEffort: deref(in.DefaultEffort), Reviewers: in.Reviewers, ConcurrencySlots: in.ConcurrencySlots,
 		FixSuggestions: in.FixSuggestions, UpdatedBy: r.Owner}
 	update := r.Store.UpdateProjectSettings

@@ -2,17 +2,18 @@ import { describe, expect, it } from 'vitest';
 import type { Fetch } from './api';
 import { routeOf } from './route';
 import { boardProject, loadProjects, PROJECTS_QUERY } from './sidebar';
+import { projectEntry } from './board.fixture';
 
 describe('loadProjects', () => {
 	it('sends the projects query and returns its names', async () => {
 		let sent: unknown;
 		const fetchFn: Fetch = async (_input, init) => {
 			sent = JSON.parse(init.body as string);
-			return new Response(JSON.stringify({ data: { projects: ['gordon', 'wiki'] } }), { status: 200 });
+			return new Response(JSON.stringify({ data: { projectList: [projectEntry('gordon', { color: 'blue' }), projectEntry('wiki')] } }), { status: 200 });
 		};
-		expect(await loadProjects(fetchFn)).toEqual(['gordon', 'wiki']);
+		expect(await loadProjects(fetchFn)).toEqual([projectEntry('gordon', { color: 'blue' }), projectEntry('wiki')]);
 		expect(sent).toEqual({ query: PROJECTS_QUERY, variables: {} });
-		expect(PROJECTS_QUERY).toBe('query Projects { projects }');
+		expect(PROJECTS_QUERY).toContain('projectList');
 	});
 });
 

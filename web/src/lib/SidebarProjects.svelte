@@ -1,17 +1,19 @@
 <script lang="ts">
 	import { onMount } from 'svelte';
 	import { boardHref } from './board';
+	import type { ProjectEntry } from './board';
+	import ProjectColor from './ProjectColor.svelte';
 
 	interface Props {
 		/** Reads the projects (loadProjects bound to fetch). */
-		load: () => Promise<string[]>;
+		load: () => Promise<ProjectEntry[]>;
 		/** The project whose board is on screen; null for none. */
 		current: string | null;
 	}
 
 	let { load, current }: Props = $props();
 
-	let projects = $state<string[] | undefined>();
+	let projects = $state<ProjectEntry[] | undefined>();
 	let failed = $state(false);
 
 	/** Read once per page: every link is a plain href, so moving to
@@ -33,9 +35,11 @@
 		<p class="note">No project has tasks yet.</p>
 	{:else if projects}
 		<ul>
-			{#each projects as p (p)}
+			{#each projects as p (p.name)}
 				<li>
-					<a href={boardHref(p)} aria-current={current === p ? 'page' : undefined}>{p}</a>
+					<a href={boardHref(p.name)} aria-current={current === p.name ? 'page' : undefined}
+						><ProjectColor color={p.color} /><span>{p.name}</span></a
+					>
 				</li>
 			{/each}
 		</ul>
@@ -60,7 +64,9 @@
 		padding: 0;
 	}
 	a {
-		display: block;
+		display: flex;
+		align-items: center;
+		gap: var(--space-2);
 		padding: var(--space-1) var(--space-2);
 		border-radius: var(--radius-sm);
 		color: var(--color-nav-fg);
@@ -68,6 +74,10 @@
 		overflow: hidden;
 		text-overflow: ellipsis;
 		white-space: nowrap;
+	}
+	a span:last-child {
+		overflow: hidden;
+		text-overflow: ellipsis;
 	}
 	a:hover {
 		background: var(--color-nav-hover);

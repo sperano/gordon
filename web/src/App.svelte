@@ -46,7 +46,7 @@
 		/** Reads the accounts' limits the header shows (the web API through fetch). */
 		loadLimits?: () => Promise<AccountLimit[]>;
 		/** Reads the projects the navigation lists (the web API through fetch). */
-		loadProjects?: () => Promise<string[]>;
+		loadProjects?: () => Promise<import('./lib/board').ProjectEntry[]>;
 		now?: () => number;
 		/** The web API's transport, for the thread page. */
 		fetchFn?: Fetch;

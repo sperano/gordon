@@ -70,6 +70,7 @@ func valid() store.ProjectSettings {
 func TestValidateAccepts(t *testing.T) {
 	cases := map[string]func(*store.ProjectSettings){
 		"full":                        func(*store.ProjectSettings) {},
+		"project color":               func(s *store.ProjectSettings) { s.Color = "blue" },
 		"agent's own effort":          func(s *store.ProjectSettings) { s.DefaultEffort = "" },
 		"no reviewers":                func(s *store.ProjectSettings) { s.Reviewers = nil },
 		"unbounded slots":             func(s *store.ProjectSettings) { s.ConcurrencySlots = 0 },
@@ -93,6 +94,8 @@ func TestValidateRefuses(t *testing.T) {
 	}{
 		"unknown agent": {func(s *store.ProjectSettings) { s.DefaultAgent = "gpt" },
 			`invalid project settings: default_agent "gpt" is not a configured agent`},
+		"unknown color": {func(s *store.ProjectSettings) { s.Color = "red" },
+			`invalid project settings: color "red": want one of ["violet" "teal" "orange" "pink" "blue" "green"]`},
 		"label mode": {func(s *store.ProjectSettings) { s.DefaultMode = store.ModeOps },
 			`invalid project settings: default_mode "ops": want one of [ask do discuss]`},
 		"effort the runner lacks": {func(s *store.ProjectSettings) { s.DefaultEffort = "max" },

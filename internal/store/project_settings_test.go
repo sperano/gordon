@@ -90,7 +90,7 @@ func TestUpdateProjectSettings(t *testing.T) {
 	}
 	storetest.Exec(t, dbURL, `UPDATE project_settings SET updated_at = now() - interval '1 hour'`)
 	before, _ := s.ProjectSettings(ctx, "gordon")
-	edit := store.ProjectSettings{Project: "gordon", DefaultAgent: "claude-opus", DefaultMode: store.ModeDiscuss,
+	edit := store.ProjectSettings{Project: "gordon", Color: "blue", DefaultAgent: "claude-opus", DefaultMode: store.ModeDiscuss,
 		ConcurrencySlots: 0, FixSuggestions: true, UpdatedAt: time.Unix(1, 0), UpdatedBy: settingsEditor}
 	got, err := s.UpdateProjectSettings(ctx, edit)
 	want := edit
@@ -103,6 +103,46 @@ func TestUpdateProjectSettings(t *testing.T) {
 	}
 	if _, err := s.ProjectSettings(ctx, "nope"); !errors.Is(err, store.ErrNoProjectSettings) {
 		t.Fatalf("unknown project = %v, want no settings", err)
+	}
+}
+
+func TestProjectColorConstraint(t *testing.T) {
+	s, _ := storetest.Open(t)
+	bad := gordonSettings()
+	bad.Color = "red"
+	_, err := s.SeedProjectSettings(ctx, []store.ProjectSettings{bad})
+	var pgErr *pgconn.PgError
+	if !errors.As(err, &pgErr) || pgErr.Code != settingsCheckViolation {
+		t.Fatalf("seeding an unknown color = %v, want check violation", err)
+	}
+}
+
+const vikunjaRunNamesV2Version = 29
+
+func TestProjectColorMigration(t *testing.T) {
+	dbURL := storetest.Database(t)
+	s, err := store.Open(ctx, dbURL)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer s.Close()
+	if err := s.MigrateV2To(ctx, vikunjaRunNamesV2Version); err != nil {
+		t.Fatal(err)
+	}
+	const hasColor = `SELECT EXISTS (SELECT 1 FROM information_schema.columns
+		WHERE table_name = 'project_settings' AND column_name = 'color')`
+	var before, after bool
+	storetest.QueryRow(t, dbURL, hasColor, nil, &before)
+	if before {
+		t.Fatal("project_settings.color exists before 0030")
+	}
+	latest := store.LatestVersions()
+	if n, err := s.Migrate(ctx); n != latest.V2-vikunjaRunNamesV2Version || err != nil {
+		t.Fatalf("Migrate = %d, %v; want %d migrations", n, err, latest.V2-vikunjaRunNamesV2Version)
+	}
+	storetest.QueryRow(t, dbURL, hasColor, nil, &after)
+	if !after {
+		t.Fatal("project_settings.color missing after 0030")
 	}
 }
 

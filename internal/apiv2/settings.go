@@ -54,6 +54,7 @@ type SettingsConfig struct {
 // an empty UpdatedBy is a row never edited since its seed.
 type ProjectSettings struct {
 	Project          string    `json:"project"`
+	Color            string    `json:"color"`
 	DefaultAgent     string    `json:"default_agent"`
 	DefaultMode      string    `json:"default_mode"`
 	DefaultEffort    string    `json:"default_effort"`
@@ -64,8 +65,10 @@ type ProjectSettings struct {
 	UpdatedBy        string    `json:"updated_by"`
 }
 
-// settingsEdit is a PUT body: every field is required.
+// settingsEdit is a PUT body. Color is optional for clients written before
+// project colors; when omitted, the existing color is preserved.
 type settingsEdit struct {
+	Color            *string   `json:"color"`
 	DefaultAgent     *string   `json:"default_agent"`
 	DefaultMode      *string   `json:"default_mode"`
 	DefaultEffort    *string   `json:"default_effort"`
@@ -111,7 +114,18 @@ func (a *API) putSettings(ctx context.Context, w http.ResponseWriter, r *http.Re
 		writeJSON(w, status, Error{Error: err.Error()})
 		return
 	}
-	p := store.ProjectSettings{Project: name, DefaultAgent: *edit.DefaultAgent,
+	color := ""
+	if edit.Color == nil {
+		current, readErr := a.settings.Store.ProjectSettings(ctx, name)
+		if readErr != nil {
+			writeSettings(w, store.ProjectSettings{}, readErr)
+			return
+		}
+		color = current.Color
+	} else {
+		color = *edit.Color
+	}
+	p := store.ProjectSettings{Project: name, Color: color, DefaultAgent: *edit.DefaultAgent,
 		DefaultMode: store.TaskMode(*edit.DefaultMode), DefaultEffort: *edit.DefaultEffort,
 		Reviewers: *edit.Reviewers, ConcurrencySlots: *edit.ConcurrencySlots, FixSuggestions: *edit.FixSuggestions,
 		UpdatedBy: Caller(r.Context())}
@@ -191,7 +205,7 @@ func writeSettings(w http.ResponseWriter, p store.ProjectSettings, err error) {
 		if reviewers == nil {
 			reviewers = []string{}
 		}
-		writeJSON(w, http.StatusOK, ProjectSettings{Project: p.Project, DefaultAgent: p.DefaultAgent,
+		writeJSON(w, http.StatusOK, ProjectSettings{Project: p.Project, Color: p.Color, DefaultAgent: p.DefaultAgent,
 			DefaultMode: string(p.DefaultMode), DefaultEffort: p.DefaultEffort, Reviewers: reviewers,
 			ConcurrencySlots: p.ConcurrencySlots, FixSuggestions: p.FixSuggestions, UpdatedAt: p.UpdatedAt,
 			UpdatedBy: p.UpdatedBy})

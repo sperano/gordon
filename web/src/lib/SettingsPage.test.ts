@@ -111,6 +111,7 @@ describe('SettingsPage', () => {
 			{
 				project: 'gordon',
 				draft: {
+					color: '',
 					defaultAgent: 'claude-opus',
 					defaultMode: 'ASK',
 					defaultEffort: 'max',
@@ -121,7 +122,7 @@ describe('SettingsPage', () => {
 				readAt: READ_AT
 			}
 		]);
-		expect(screen.getByRole('status').textContent).toContain('Saved: new tasks of gordon take these defaults');
+		expect(screen.getByRole('status').textContent).toBe('Saved gordon settings.');
 		expect(screen.getByRole('form', { name: 'gordon settings' }).querySelector('time')!.getAttribute('datetime')).toBe(SAVED_AT);
 		expect(button('Save').disabled).toBe(true);
 		// The next save is against the settings as just saved.
