@@ -121,6 +121,24 @@ func TestBuildRunStreamReadsTheNewestOfItsName(t *testing.T) {
 	}
 }
 
+// TestTaskZeroReadsNoBuildStream: a build's stream (task 0) is read by
+// its name only, never as a run of task 0.
+func TestTaskZeroReadsNoBuildStream(t *testing.T) {
+	_, web, dbURL := webStore(t)
+	insertNamedStream(t, dbURL, "aa", "img-a-1", 0, 1)
+	streams, err := web.TaskRunStreams(ctx, 0, 10)
+	if err != nil || len(streams) != 0 {
+		t.Fatalf("TaskRunStreams(0) = %v, %v; want none", streamSummary(streams), err)
+	}
+	usage, err := web.TaskUsage(ctx, 0, 10)
+	if err != nil || len(usage.Streams) != 0 || usage.Total != 0 {
+		t.Fatalf("TaskUsage(0) = %d streams, total %d, %v; want none", len(usage.Streams), usage.Total, err)
+	}
+	if v, err := web.BuildRunStream(ctx, "img-a-1"); err != nil || v.TaskUID != "aa" {
+		t.Fatalf("BuildRunStream = %q, %v; want aa", v.TaskUID, err)
+	}
+}
+
 // TestRunStreamsRefuseANegativeTask: the build streams' task 0 is the
 // one value the constraint gained.
 func TestRunStreamsRefuseANegativeTask(t *testing.T) {
