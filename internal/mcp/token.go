@@ -76,11 +76,12 @@ var ErrShortKey = fmt.Errorf("mcp signing key: want at least %d bytes", MinKeyBy
 
 // Keyring mints and verifies task tokens, gmcp1_<Vikunja task id>_<MAC>,
 // the MAC an HMAC-SHA256 of the task id under the key, and identity
-// tokens, gmcp1_<identity>_<MAC> (MintIdentity, Authenticate), the MAC
-// one under a separate domain so neither kind passes for the other. A
-// token is deterministic (the same task or identity always gets the same
-// token, so a rebuilt Task renders the same spec) and grants its task or
-// identity only; rotating the key revokes every token.
+// tokens, gmcp1_<identity>_<MAC> (MintIdentity, Authenticate), and ask
+// tokens, gmcp1_ask-<task>_<MAC> (MintAsk, Authenticate), each MAC under
+// its own domain so no kind passes for another. A token is deterministic
+// (the same task or identity always gets the same token, so a rebuilt
+// Task renders the same spec) and grants its task or identity only (an
+// ask token, its task's reads); rotating the key revokes every token.
 type Keyring struct{ key []byte }
 
 // NewKeyring returns the keyring of key.

@@ -79,9 +79,13 @@ func TestAskTokenReadsTheAskedTaskAndItsRelations(t *testing.T) {
 	if r.IsError || len(r.Content) != 2 || r.Content[1]["type"] != "image" || r.Content[1]["data"] != "iVBORw==" {
 		t.Fatalf("get_attachment %+v", r)
 	}
-	f.call(ToolReadTranscript, `{"task_id":9,"after":4,"limit":5}`)
-	if f.store.read != [3]int64{9, 4, 5} {
-		t.Fatalf("transcript read %v", f.store.read)
+	f.store.transcript = transcriptEntries(7)
+	r = f.call(ToolReadTranscript, `{"task_id":9,"after":4,"limit":5}`)
+	var transcript Transcript
+	if err := json.Unmarshal(r.StructuredContent, &transcript); r.IsError || err != nil || transcript.TaskID != 9 ||
+		len(transcript.Entries) != 3 || transcript.Entries[0].ID != 5 || transcript.Entries[2].ID != 7 ||
+		f.store.read != [3]int64{9, 4, 5} {
+		t.Fatalf("read_transcript %s, %v, read %v", r.StructuredContent, err, f.store.read)
 	}
 }
 
