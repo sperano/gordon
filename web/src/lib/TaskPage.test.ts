@@ -159,7 +159,7 @@ describe('TaskPage', () => {
 		expect(items[2].querySelector('.event')?.textContent).toMatch(/pull request\s*opened/);
 	});
 
-	it('streams the live run inline after its start, and new entries after it', async () => {
+	it('streams the live run inline in place of its start, and new entries after it', async () => {
 		const { last } = setup({ thread: thread({ entries: [entry(1), started(2)], runStreams: [stream('aa')] }) });
 		await settle();
 		const source = last();
@@ -175,7 +175,6 @@ describe('TaskPage', () => {
 		const items = threadItems();
 		expect(items.map((i) => (i.querySelector('.run') ? 'run' : i.querySelector('.body')?.textContent))).toEqual([
 			'message 1',
-			undefined,
 			'run',
 			'and Retry-After?'
 		]);
