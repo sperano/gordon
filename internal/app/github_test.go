@@ -135,6 +135,27 @@ func TestConflictReconcilerIsOptIn(t *testing.T) {
 	}
 }
 
+// TestRateLimitPollerNeedsAnIntervalAndTheApp: the rate limit reads run
+// as the App, at the configured API, only with an interval.
+func TestRateLimitPollerNeedsAnIntervalAndTheApp(t *testing.T) {
+	app, err := githubapp.Load(appDir(t), "https://api.github.test", nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	cfg := config.Worker{GitHubAPIURL: "https://api.github.test", UpstreamTimeout: time.Second}
+	if p := rateLimitPoller(cfg, nil, app, discardLog()); p != nil {
+		t.Fatalf("poller %+v with no interval", p)
+	}
+	cfg.GitHub.RateLimitInterval = time.Minute
+	if p := rateLimitPoller(cfg, nil, nil, discardLog()); p != nil {
+		t.Fatalf("poller %+v with no App", p)
+	}
+	p := rateLimitPoller(cfg, nil, app, discardLog())
+	if p == nil || p.App != app || p.BaseURL != "https://api.github.test" || p.HTTP.Timeout != time.Second {
+		t.Fatalf("poller %+v", p)
+	}
+}
+
 // TestConflictReconcileHearsPushesWhenOn: the processor kicks the
 // conflict reconciliation only when it runs.
 func TestConflictReconcileHearsPushesWhenOn(t *testing.T) {

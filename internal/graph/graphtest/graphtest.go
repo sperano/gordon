@@ -67,6 +67,8 @@ type Store struct {
 	// whatever its since; ActivitySince records the last since asked.
 	Activity      []store.AccountActivity
 	ActivitySince time.Time
+	// RateLimits are the readings GitHubRateLimits answers.
+	RateLimits []store.GitHubRateLimit
 	// Marks are the projects' marks, by project (none without an entry);
 	// Markers records who set each mark, in order.
 	Marks   map[string]store.ProjectMark
@@ -300,6 +302,26 @@ func (s *Store) TaskPullRequests(_ context.Context, vikunjaID int64) ([]store.PR
 	return out, nil
 }
 
+// PullRequestsOf implements graph.Store.
+func (s *Store) PullRequestsOf(_ context.Context, ids []int64) ([]store.PRLink, error) {
+	s.Lock()
+	defer s.Unlock()
+	if err := s.read("PullRequestsOf"); err != nil {
+		return nil, err
+	}
+	var out []store.PRLink
+	for _, l := range s.PRs {
+		if slices.Contains(ids, l.TaskID) {
+			out = append(out, l)
+		}
+	}
+	slices.SortFunc(out, func(a, b store.PRLink) int {
+		return cmp.Or(cmp.Compare(a.TaskID, b.TaskID), cmp.Compare(b.Number, a.Number),
+			cmp.Compare(a.Repository, b.Repository))
+	})
+	return out, nil
+}
+
 // TaskTranscript implements graph.Store.
 func (s *Store) TaskTranscript(_ context.Context, id, after int64, limit int) (int64, []store.TranscriptRecord, error) {
 	s.Lock()
@@ -398,6 +420,16 @@ func (s *Store) AccountActivitySince(_ context.Context, since time.Time) ([]stor
 	}
 	s.ActivitySince = since
 	return s.Activity, nil
+}
+
+// GitHubRateLimits implements graph.Store.
+func (s *Store) GitHubRateLimits(context.Context) ([]store.GitHubRateLimit, error) {
+	s.Lock()
+	defer s.Unlock()
+	if err := s.read("GitHubRateLimits"); err != nil {
+		return nil, err
+	}
+	return s.RateLimits, nil
 }
 
 func (s *Store) TaskUsage(_ context.Context, vikunjaID int64, limit int) (store.TaskUsageView, error) {

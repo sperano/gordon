@@ -149,9 +149,9 @@ func TestCreateTaskValidate(t *testing.T) {
 		{"with a text", create(func(c *event.Command) { c.Text = "x" }), "takes only its project and its new task"},
 		{"with a chain", create(func(c *event.Command) { c.Chain = 9 }), "takes only its project and its new task"},
 		{"project on a start", event.Command{Key: "k", Task: 5, Name: event.CommandStart, Project: "gordon"},
-			"only create-task takes a project and a new task"},
+			"only create-task and move take a project"},
 		{"new task on an ask", event.Command{Key: "k", Task: 5, Name: event.CommandAsk, Text: "x", NewTask: newTask("T", "")},
-			"only create-task takes a project and a new task"},
+			"only create-task and move take a project"},
 	}
 	for _, c := range cases {
 		t.Run(c.name, func(t *testing.T) {

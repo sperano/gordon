@@ -90,6 +90,7 @@ var triageToolList = []tool{
 				"description": "Gordon ids of earlier triage tasks (from find_triage_tasks) this one is related to.",
 				"items":       map[string]any{"type": "integer", "minimum": 1}},
 		}, "project", "title", "fingerprint"),
+	triageMoveTool,
 }
 
 // triageRunners are the cluster triage identity's tools; with no inbox
@@ -98,6 +99,7 @@ func (s *Server) triageRunners() map[string]runner {
 	return map[string]runner{
 		ToolFindTriageTasks: s.withTriage(s.findTriageTasks),
 		ToolFileTriageTask:  s.withTriage(s.fileTriageTask),
+		ToolMoveTask:        s.withTriage(s.triageMoveTask),
 	}
 }
 

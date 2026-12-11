@@ -9,6 +9,8 @@ import {
 	DO_HINTS,
 	doHint,
 	MAX_MESSAGE_BYTES,
+	MOVE_MUTATION,
+	moveTargets,
 	notDoneText,
 	OUTCOME_QUERY,
 	outcomeFrom,
@@ -63,6 +65,13 @@ describe('commandsApi', () => {
 		const receipt = { task: '1', command: 'set-agent', duplicate: false };
 		expect(await commandsApi(answering({ setAgent: receipt }, bodies)).setAgent('1', 'k4', 'gpt-sol')).toEqual(receipt);
 		expect(bodies).toEqual([{ query: SET_AGENT_MUTATION, variables: { id: '1', key: 'k4', agent: 'gpt-sol' } }]);
+	});
+
+	it('moves the task to the project named', async () => {
+		const bodies: unknown[] = [];
+		const receipt = { task: '1', command: 'move', duplicate: false };
+		expect(await commandsApi(answering({ moveTask: receipt }, bodies)).moveTask('1', 'k5', 'dummy')).toEqual(receipt);
+		expect(bodies).toEqual([{ query: MOVE_MUTATION, variables: { id: '1', key: 'k5', project: 'dummy' } }]);
 	});
 
 	it.each<RowCommand>(['rereview', 'mergeWhenGreen', 'completeTask', 'closeTask', 'cancelTask', 'startTask'])('sends %s as its mutation', async (command) => {
@@ -161,6 +170,32 @@ describe('agentTargets', () => {
 
 	it('offers none to an archived task', () => {
 		expect(agentTargets('BACKLOG', true, agents, 'claude-opus')).toEqual([]);
+	});
+});
+
+describe('moveTargets', () => {
+	const projects = ['dummy', 'sillage'];
+	const finished = [{ family: 'task-implement', state: 'finished' }];
+
+	it.each<TaskStatus>(['BACKLOG', 'QUEUED', 'RUNNING', 'WAITING_ON_YOU'])('offers a %s task with no live run every project', (status) => {
+		expect(moveTargets(status, false, projects, finished)).toEqual(projects);
+	});
+
+	it.each<TaskStatus>(['REVIEW', 'READY_TO_MERGE'])('offers none to a %s task, whose pull request is open', (status) => {
+		expect(moveTargets(status, false, projects, [])).toEqual([]);
+	});
+
+	it.each<TaskStatus>(['DONE', 'WONT_DO'])('offers none to a %s task', (status) => {
+		expect(moveTargets(status, false, projects, [])).toEqual([]);
+	});
+
+	it('offers none while an agent run is live, whatever other runs do', () => {
+		expect(moveTargets('RUNNING', false, projects, [{ family: 'task-discuss', state: 'active' }])).toEqual([]);
+		expect(moveTargets('BACKLOG', false, projects, [{ family: 'pr-review', state: 'active' }])).toEqual(projects);
+	});
+
+	it('offers none to an archived task', () => {
+		expect(moveTargets('BACKLOG', true, projects, [])).toEqual([]);
 	});
 });
 

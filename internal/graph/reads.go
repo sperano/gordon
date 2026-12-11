@@ -43,7 +43,7 @@ func (r *Resolver) task(ctx context.Context, id int64) (*Task, error) {
 		return nil, err
 	}
 	return &Task{TaskSummary: s, Description: v.Description, MessageModes: r.messageModes(v.Row.Project),
-		Agents: r.taskAgents(v.Row.Project)}, nil
+		Agents: r.taskAgents(v.Row.Project), MoveProjects: r.moveProjects(v.Row.Project)}, nil
 }
 
 // taskByVikunjaID reads the task mirroring Vikunja task vikunjaID; nil
@@ -286,10 +286,48 @@ func (r *Resolver) pullRequests(ctx context.Context, vikunjaID int64) ([]PullReq
 	}
 	out := make([]PullRequest, len(links))
 	for i, l := range links {
-		out[i] = PullRequest{Repository: l.Repository, Number: l.Number,
-			URL: fmt.Sprintf("%s%s/pull/%d", githubURL, l.Repository, l.Number)}
+		out[i] = pullRequestOf(l)
 	}
 	return out, nil
+}
+
+// readyToMergePullRequests reads the agent pull requests of tasks in
+// one store read: an entry per task with any, in tasks' order. A task
+// only Gordon holds has none (they are linked by Vikunja id).
+func (r *Resolver) readyToMergePullRequests(ctx context.Context, tasks []TaskSummary) ([]TaskPullRequests, error) {
+	ids := make([]int64, 0, len(tasks))
+	for _, t := range tasks {
+		if t.VikunjaID != nil {
+			ids = append(ids, int64(*t.VikunjaID))
+		}
+	}
+	out := []TaskPullRequests{}
+	if len(ids) == 0 {
+		return out, nil
+	}
+	links, err := r.Store.PullRequestsOf(ctx, ids)
+	if err != nil {
+		return nil, err
+	}
+	byTask := map[int64][]PullRequest{}
+	for _, l := range links {
+		byTask[l.TaskID] = append(byTask[l.TaskID], pullRequestOf(l))
+	}
+	for _, t := range tasks {
+		if t.VikunjaID == nil {
+			continue
+		}
+		if prs := byTask[int64(*t.VikunjaID)]; len(prs) > 0 {
+			out = append(out, TaskPullRequests{Task: t.ID, PullRequests: prs})
+		}
+	}
+	return out, nil
+}
+
+// pullRequestOf is the PullRequest of a stored link.
+func pullRequestOf(l store.PRLink) PullRequest {
+	return PullRequest{Repository: l.Repository, Number: l.Number,
+		URL: fmt.Sprintf("%s%s/pull/%d", githubURL, l.Repository, l.Number)}
 }
 
 // runs reads a Vikunja task's runs.

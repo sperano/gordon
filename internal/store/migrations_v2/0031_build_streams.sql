@@ -9,8 +9,8 @@
 -- lock_timeout bounds how long every later read and write of run_streams
 -- queues behind a request waiting on a long transaction; past it this
 -- migration fails and the pod retries it on its next start. The check is
--- added NOT VALID, so no row is scanned under that lock; 0031 validates
--- it. The build streams' index scans the table, so it is built in 0032,
+-- added NOT VALID, so no row is scanned under that lock; 0032 validates
+-- it. The build streams' index scans the table, so it is built in 0033,
 -- under a SHARE lock only, not under this one.
 SET LOCAL lock_timeout = '500ms';
 ALTER TABLE run_streams DROP CONSTRAINT run_streams_vikunja_id_check;

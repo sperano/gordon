@@ -10,7 +10,7 @@ import { build, builds, cancelResult, queue, snapshot } from './lib/builds.fixtu
 import type { BuildsStreamHandlers } from './lib/buildsstream';
 
 const EMPTY = { waitingOnYou: [], readyToMerge: [], review: [], accounts: [] };
-const loadLimits = async () => [];
+const loadLimits = async () => ({ accounts: [], github: [] });
 const load = async () => EMPTY;
 const settle = () => act(() => new Promise((r) => setTimeout(r, 0)));
 

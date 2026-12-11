@@ -7,7 +7,8 @@
 // <Dir>/<credential Secret>/<key> (CLAUDE_CODE_OAUTH_TOKEN for a Claude
 // account, CODEX_AUTH_JSON for a Codex one), on every probe: the Secrets
 // rotate, and `just kelos-claude-use` swaps the active Claude copy. A
-// missing file turns the account's probe off. Gordon never refreshes a
+// missing file turns the account's probe off. A sibling copy
+// <credential>-<account> holding the same token names the account in use. Gordon never refreshes a
 // token: that would rotate the Codex refresh token from under the agents.
 package usage
 
@@ -93,6 +94,11 @@ type Report struct {
 	ReadAt  time.Time
 	// Err is why the reading failed (State Failed), nil otherwise.
 	Err error
+	// Account names the account whose copy beside the credential holds
+	// the same token (primary for claude-oauth-primary), "" for none or
+	// several. Matched on every read, never cached: a copy may change while
+	// the credential's token does not.
+	Account string
 }
 
 // Prober reads the accounts' usage, reusing a reading younger than Every
@@ -152,8 +158,10 @@ func (p *Prober) Read(ctx context.Context, credential, runner string) *Report {
 		return &Report{State: Failed, ReadAt: now, Err: err}
 	}
 	sum := sha256.Sum256([]byte(token))
+	account := p.account(credential, key, sum)
 	r, c, started := p.join(credential, sum, now)
 	if r != nil {
+		r.Account = account
 		return r
 	}
 	if started {
@@ -165,10 +173,11 @@ func (p *Prober) Read(ctx context.Context, credential, runner string) *Report {
 		select {
 		case <-c.done:
 		default:
-			return &Report{State: Failed, ReadAt: now, Err: ctx.Err()}
+			return &Report{State: Failed, ReadAt: now, Err: ctx.Err(), Account: account}
 		}
 	}
 	out := c.report
+	out.Account = account
 	return &out
 }
 

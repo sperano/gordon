@@ -23,7 +23,7 @@ func (s *Store) WithSetAgent(ctx context.Context, target, key string, vikunjaID 
 		if err := targetLock(ctx, tx, target); err != nil {
 			return err
 		}
-		if superseded, err = laterSetAgent(ctx, tx, target, key); err != nil || superseded {
+		if superseded, err = laterAction(ctx, tx, action.SetAgent, target, key); err != nil || superseded {
 			return err
 		}
 		if err := swap(ctx); err != nil {
@@ -38,19 +38,19 @@ func (s *Store) WithSetAgent(ctx context.Context, target, key string, vikunjaID 
 	return superseded, err
 }
 
-// laterSetAgent says whether a set-agent action of target created after
+// laterAction says whether an action of kind on target created after
 // the latest one keyed key (none: an action not in the outbox, which
 // nothing orders against) is pending, running, ambiguous or made.
-func laterSetAgent(ctx context.Context, tx pgx.Tx, target, key string) (bool, error) {
+func laterAction(ctx context.Context, tx pgx.Tx, kind action.Kind, target, key string) (bool, error) {
 	var later bool
 	err := tx.QueryRow(ctx, `SELECT EXISTS (SELECT 1 FROM actions l
 			WHERE l.kind = $3 AND l.target = $1
 			  AND l.id > (SELECT max(id) FROM actions WHERE kind = $3 AND target = $1 AND key = $2)
 			  AND l.state <> 'failed'
 			  AND NOT (l.state = 'done' AND l.last_error LIKE '`+cancelledPrefix+`%'))`,
-		target, key, string(action.SetAgent)).Scan(&later)
+		target, key, string(kind)).Scan(&later)
 	if err != nil {
-		return false, fmt.Errorf("reading later set-agents: %w", err)
+		return false, fmt.Errorf("reading later %ss: %w", kind, err)
 	}
 	return later, nil
 }

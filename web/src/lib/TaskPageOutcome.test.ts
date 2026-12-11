@@ -21,6 +21,7 @@ function setup(t: Thread, outcomes: Record<string, Outcome>) {
 		retract: vi.fn(async () => receipt('retract')),
 		command: vi.fn(async (c) => receipt(c)),
 		setAgent: vi.fn(async () => receipt('set-agent')),
+		moveTask: vi.fn(async () => receipt('move')),
 		outcome: vi.fn(async (_id: string, key: string) => outcomes[key] ?? { state: 'waiting' })
 	};
 	let n = 0;
@@ -56,14 +57,14 @@ describe('TaskPage stored outcomes', () => {
 			k1: { state: 'failed', reason: 'state-unavailable: down' }
 		});
 		await wait();
-		await fireEvent.click(screen.getByRole('button', { name: 'Merge when green' }));
+		await fireEvent.click(screen.getByRole('button', { name: 'Auto merge' }));
 		await wait();
 		const sent = () => screen.getByRole('list', { name: 'Commands sent' });
 		expect(sent().textContent).toContain('sent · waiting for Gordon to decide');
 		await wait(POLL_MS * 4);
 		expect(commands.outcome).toHaveBeenCalledWith('1', 'k1');
 		expect(within(sent()).getByRole('alert').textContent).toBe('failed: state-unavailable: down');
-		expect(screen.getByRole<HTMLButtonElement>('button', { name: 'Merge when green' }).disabled).toBe(false);
+		expect(screen.getByRole<HTMLButtonElement>('button', { name: 'Auto merge' }).disabled).toBe(false);
 	});
 
 	it('keeps a message its row says was refused in the box, and stops asking', async () => {

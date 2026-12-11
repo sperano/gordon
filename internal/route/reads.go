@@ -45,7 +45,7 @@ type Reads struct {
 	// It is read after the pull request, and only when the fresh one is
 	// an agent pull request (AgentPR).
 	ReviewInline bool
-	// TaskPullRequest reads, for a re-review command, the task's agent
+	// TaskPullRequest reads, for a re-review or a move command, the task's agent
 	// pull request (the latest Gordon linked to it) into
 	// State.PullRequest.
 	TaskPullRequest bool

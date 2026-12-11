@@ -17,6 +17,7 @@ function setup(t: Thread = thread(), api: Partial<CommandsApi> = {}) {
 		retract: vi.fn(async () => receipt('retract')),
 		command: vi.fn(async (c) => receipt(c)),
 		setAgent: vi.fn(async () => receipt('set-agent')),
+		moveTask: vi.fn(async () => receipt('move')),
 		outcome: vi.fn(async () => ({ state: 'waiting' as const })),
 		...api
 	};
@@ -180,9 +181,9 @@ describe('TaskPage command row', () => {
 	it('shows the commands of the task as it stands, and follows its status', async () => {
 		const { status } = setup(thread({ pullRequests: [pr] }));
 		await settle();
-		expect(buttons()).toEqual(['Re-review', 'Merge when green', 'Close as done', "Close as won't do", 'Cancel']);
+		expect(buttons()).toEqual(['Re-review', 'Auto merge', 'Close as done', "Close as won't do", 'Cancel']);
 		await status('REVIEW');
-		expect(buttons()).toEqual(['Re-review', 'Merge when green', 'Close as done', "Close as won't do"]);
+		expect(buttons()).toEqual(['Re-review', 'Auto merge', 'Close as done', "Close as won't do"]);
 		await status('WONT_DO');
 		expect(screen.queryByRole('group', { name: 'No-model commands' })).toBeNull();
 	});
@@ -206,7 +207,7 @@ describe('TaskPage command row', () => {
 	it('shows a refusal with its reason', async () => {
 		const { emit } = setup(thread({ pullRequests: [pr] }));
 		await settle();
-		await fireEvent.click(screen.getByRole('button', { name: 'Merge when green' }));
+		await fireEvent.click(screen.getByRole('button', { name: 'Auto merge' }));
 		await settle();
 		const key = commandKey(1001, 'k1');
 		await emit('entry', entry(10, { source: 'gordon', kind: 'command', author: '', detail: 'merge-when-green', body: '', key }));
@@ -273,6 +274,23 @@ describe('TaskPage command row', () => {
 		expect(sent.getByRole('status').textContent).toBe('done');
 		await status('RUNNING');
 		expect(screen.queryByRole('combobox', { name: 'Change agent' })).toBeNull();
+	});
+
+	it('moves the task from the select once confirmed, and offers none once it is in review', async () => {
+		const { commands, emit, status } = setup(thread({ task: { ...thread().task, status: 'WAITING_ON_YOU' } }));
+		await settle();
+		const select = screen.getByRole('combobox', { name: 'Move to project' });
+		expect(within(select).getAllByRole('option').map((o) => o.textContent)).toEqual(['Move to…', 'dummy', 'sillage']);
+		await fireEvent.change(select, { target: { value: 'dummy' } });
+		await fireEvent.click(within(screen.getByRole('group', { name: 'Confirm move' })).getByRole('button', { name: 'Move' }));
+		await settle();
+		expect(commands.moveTask).toHaveBeenCalledWith('1', 'k1', 'dummy');
+		const sent = within(screen.getByRole('list', { name: 'Commands sent' }));
+		expect(sent.getByText('Move to dummy')).toBeTruthy();
+		await emit('entry', entry(9, { source: 'gordon', kind: 'command', detail: 'move dummy', key: commandKey(1001, 'k1') }));
+		expect(sent.getByRole('status').textContent).toBe('done');
+		await status('REVIEW');
+		expect(screen.queryByRole('combobox', { name: 'Move to project' })).toBeNull();
 	});
 
 	it.each<TaskStatus>(['RUNNING', 'REVIEW', 'READY_TO_MERGE', 'WAITING_ON_YOU'])('renders no Start on a task already started (%s)', async (s) => {

@@ -20,6 +20,9 @@ type Store interface {
 	LastMessages(ctx context.Context, ids []int64) ([]store.TaskMessage, error)
 	TaskRuns(ctx context.Context, vikunjaID int64) ([]store.RunView, error)
 	TaskPullRequests(ctx context.Context, vikunjaID int64) ([]store.PRLink, error)
+	// PullRequestsOf are the pull requests linked to Vikunja tasks ids,
+	// by task, then each task's highest number first.
+	PullRequestsOf(ctx context.Context, ids []int64) ([]store.PRLink, error)
 	TaskTranscript(ctx context.Context, id, after int64, limit int) (int64, []store.TranscriptRecord, error)
 	TaskProjects(ctx context.Context) ([]string, error)
 	TaskRunStreams(ctx context.Context, vikunjaID int64, limit int) ([]store.RunStreamView, error)
@@ -32,6 +35,9 @@ type Store interface {
 	// AccountActivitySince is each account's limit stops and latest
 	// success among the runs completed since a time.
 	AccountActivitySince(ctx context.Context, since time.Time) ([]store.AccountActivity, error)
+	// GitHubRateLimits are the App installation's rate limits the
+	// worker last read, by resource.
+	GitHubRateLimits(ctx context.Context) ([]store.GitHubRateLimit, error)
 	OpenPullRequestFiles(ctx context.Context, vikunjaIDs []int64) (map[int64][]string, error)
 	// EntryTask is the Vikunja task whose transcript holds an entry;
 	// store.ErrNoEntry when there is none.

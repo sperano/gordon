@@ -407,6 +407,7 @@
 		<legend>Flags</legend>
 		<label class="option"><input type="checkbox" bind:checked={draft.local} /> Local</label>
 		<label class="option"><input type="checkbox" bind:checked={draft.manualSteps} /> Manual steps after merge</label>
+		<label class="option"><input type="checkbox" bind:checked={draft.autoMerge} /> Auto merge</label>
 	</fieldset>
 	{#if error}
 		<p class="error" role="alert">{error}</p>

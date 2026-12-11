@@ -4,6 +4,7 @@ import (
 	"context"
 	"encoding/json"
 	"fmt"
+	"io"
 	"maps"
 	"net/http"
 	"net/http/httptest"
@@ -57,8 +58,9 @@ type fakeVikunja struct {
 	searches []string
 	// refuseTaskLists answers that many task listings 500.
 	refuseTaskLists int
-	// createBodies are the raw bodies of the task creates, in order.
-	createBodies []string
+	// createBodies are the raw bodies of the task creates, in order;
+	// updateBodies those of the task updates.
+	createBodies, updateBodies []string
 	// thread is the tasks' threads in Gordon, sends its ntfy sends: the
 	// executor writes neither on Vikunja.
 	thread *fakeThread
@@ -166,8 +168,10 @@ func (f *fakeVikunja) updateTask(w http.ResponseWriter, r *http.Request, ids []i
 	}
 	// Vikunja's update replaces the task with the body: a field left out
 	// is cleared.
+	raw, _ := io.ReadAll(r.Body)
+	f.updateBodies = append(f.updateBodies, string(raw))
 	var body Task
-	json.NewDecoder(r.Body).Decode(&body) //nolint:errcheck // test server
+	json.Unmarshal(raw, &body) //nolint:errcheck // test server
 	body.ID = t.ID
 	*t = body
 	reply(w, t)

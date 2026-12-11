@@ -124,6 +124,12 @@ type Config struct {
 	// cores requested by the agent container. Labels outside this map do
 	// nothing; two labels selecting different values refuse the Task.
 	CoreLabels map[string]int `json:"core_labels,omitempty"`
+	// MemoryLabels maps trusted Vikunja label names to the memory limit
+	// (a Kubernetes quantity of whole bytes, "16Gi") of the agent container; a composed
+	// memory request above it is lowered to it. Labels outside this map
+	// do nothing; two labels selecting different quantities refuse the
+	// Task.
+	MemoryLabels map[string]string `json:"memory_labels,omitempty"`
 	// ArchLabels maps trusted Vikunja label names to a
 	// kubernetes.io/arch value: every run of a task so labelled is pinned
 	// to nodes of that architecture and uses its runner's arch_images

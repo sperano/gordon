@@ -9,7 +9,7 @@ import { tokens } from './lib/apitokens.fixture';
 import { page, settings } from './lib/settings.fixture';
 
 const EMPTY = { waitingOnYou: [], readyToMerge: [], review: [], accounts: [] };
-const loadLimits = async () => [];
+const loadLimits = async () => ({ accounts: [], github: [] });
 const loadProjects = async () => [];
 
 interface Body {

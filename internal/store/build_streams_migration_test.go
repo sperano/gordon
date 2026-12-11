@@ -11,12 +11,12 @@ import (
 	"github.com/sperano/gordon/internal/store/storetest"
 )
 
-// validateBuildStreamsCheckV2Version is v2 0031, the last migration
+// validateBuildStreamsCheckV2Version is v2 0032, the last migration
 // before the build streams' index.
-const validateBuildStreamsCheckV2Version = 31
+const validateBuildStreamsCheckV2Version = 32
 
 // TestMigrateBuildStreamsIndexLockTimeout: while another transaction
-// writes to run_streams, 0032 gives up on CREATE INDEX's SHARE lock with
+// writes to run_streams, 0033 gives up on CREATE INDEX's SHARE lock with
 // lock_not_available instead of waiting, and applies nothing; once the
 // writer ends, it applies.
 func TestMigrateBuildStreamsIndexLockTimeout(t *testing.T) {

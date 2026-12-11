@@ -8,7 +8,7 @@ import { FakeSource } from './lib/taskstream.fake';
 import { entry, thread } from './lib/thread.fixture';
 
 const EMPTY = { waitingOnYou: [], readyToMerge: [], review: [], accounts: [] };
-const loadLimits = async () => [];
+const loadLimits = async () => ({ accounts: [], github: [] });
 const loadProjects = async () => [];
 
 describe('App', () => {
@@ -28,7 +28,7 @@ describe('App', () => {
 	});
 
 	it.each(['/', '/nowhere'])("shows the accounts' limits in the header of %s", async (pathname) => {
-		const limits = vi.fn(async () => [account()]);
+		const limits = vi.fn(async () => ({ accounts: [account()], github: [] }));
 		render(App, { loadLimits: limits, loadProjects, pathname, load: vi.fn(async () => EMPTY), now: () => 0 });
 		await act(() => new Promise((r) => setTimeout(r, 0)));
 		const bar = screen.getByRole('list', { name: 'Account limits' });
