@@ -71,6 +71,10 @@ type Metrics struct {
 	// reconciliation's passes and the conflicts it queued.
 	ConflictReconciles      *prometheus.CounterVec
 	ConflictReconcileQueued prometheus.Counter
+	// ConflictReconcileDeferrals counts the conflict reconciliation's
+	// passes that held conflicts back, by reason (ghlife.DeferCap,
+	// ghlife.DeferRateFloor).
+	ConflictReconcileDeferrals *prometheus.CounterVec
 	// ReadinessReconciles and ReadinessReconcileQueued are the readiness
 	// reconciliation's passes and the heads it queued.
 	ReadinessReconciles      *prometheus.CounterVec
@@ -150,7 +154,7 @@ func New() *Metrics {
 		m.Upstream, m.UpstreamDuration, m.Kelos, m.KelosDuration, m.Submissions,
 		m.RunObservations, m.Reconciles, m.ReconcileDuration, m.ReconcileLastSuccess,
 		m.LeasesExpired, m.BodiesPruned,
-		m.GitHubReconciles, m.GitHubReconcileQueued, m.LimitRestarts, m.ConflictReconciles, m.ConflictReconcileQueued,
+		m.GitHubReconciles, m.GitHubReconcileQueued, m.LimitRestarts, m.ConflictReconciles, m.ConflictReconcileQueued, m.ConflictReconcileDeferrals,
 		m.ReadinessReconciles, m.ReadinessReconcileQueued, m.UnstartedTasks,
 		m.PushTaskLabelMissing, m.TaskSyncs, m.TaskSyncChanged, m.MCPCalls, m.RunStreamFollows, m.RunStreamsPruned,
 		m.SessionRequests, m.SessionsPruned, m.MessageRequests)
@@ -171,6 +175,8 @@ func (m *Metrics) lifecycle() {
 	m.ConflictReconciles = counter("conflict_reconcile_runs_total", "Conflict reconciliation passes by result.", "result")
 	m.ConflictReconcileQueued = prometheus.NewCounter(prometheus.CounterOpts{Namespace: namespace,
 		Name: "conflict_reconcile_queued_total", Help: "Confirmed conflicts the conflict reconciliation queued."})
+	m.ConflictReconcileDeferrals = counter("conflict_reconcile_deferrals_total",
+		"Conflict reconciliation passes that held conflicts back, by reason.", "reason")
 	m.ReadinessReconciles = counter("readiness_reconcile_runs_total", "Readiness reconciliation passes by result.", "result")
 	m.ReadinessReconcileQueued = prometheus.NewCounter(prometheus.CounterOpts{Namespace: namespace,
 		Name: "readiness_reconcile_queued_total", Help: "Pull-request heads the readiness reconciliation queued."})

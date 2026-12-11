@@ -80,6 +80,22 @@ type conflictInbox struct {
 	// rows map the Vikunja ids of the tasks with a row to their Gordon
 	// ids.
 	rows map[int64]int64
+	// inFlight answers RunsInFlight, which records its arguments in
+	// inFlightAsked; limits and limitsErr answer GitHubRateLimits.
+	inFlight      int
+	inFlightErr   error
+	inFlightAsked []string
+	limits        []store.GitHubRateLimit
+	limitsErr     error
+}
+
+func (s *conflictInbox) RunsInFlight(_ context.Context, family, prefix string) (int, error) {
+	s.inFlightAsked = append(s.inFlightAsked, family+" "+prefix)
+	return s.inFlight, s.inFlightErr
+}
+
+func (s *conflictInbox) GitHubRateLimits(context.Context) ([]store.GitHubRateLimit, error) {
+	return s.limits, s.limitsErr
 }
 
 func (s *conflictInbox) LinkedTask(_ context.Context, id int64, project string) (store.LinkedTask, error) {
