@@ -40,6 +40,8 @@ func TestCommandDelete(t *testing.T) {
 		{"a closed pull request", inBucket("To-Do", nil), &event.PullRequest{Repository: "sperano/sillage", Number: 3,
 			State: "closed"}, replay.Ledger{}, []string{label, done}, map[string]string{label: "", done: label}},
 		{"a done task", &event.Task{ID: 5, ProjectID: 136, Done: true}, nil, replay.Ledger{}, nil, nil},
+		{"a done task with an open pull request", &event.Task{ID: 5, ProjectID: 136, Done: true}, deletedPR,
+			replay.Ledger{}, []string{closePR}, map[string]string{closePR: ""}},
 	} {
 		t.Run(c.name, func(t *testing.T) {
 			d, fd := decideCmd(t, router(), deleteCmd, route.State{Task: c.task, PullRequest: c.pr}, c.led)

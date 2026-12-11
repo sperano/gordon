@@ -14,8 +14,9 @@ const ReasonTaskDeleted = "task-deleted"
 // they are, and an open task closed as won't do as cmdClose closes it;
 // the decision's status change then marks its row deleted (commandStatus),
 // which the board, the list and the inbox leave out. A task done already
-// keeps its status and Vikunja card. Each write's key ends with the
-// command's, so a redelivered delete writes once. A task deleted already
+// keeps its status and Vikunja card. Each write but the cancel-run has
+// a key ending with the command's, so a redelivered delete writes it once;
+// the cancel-run is keyed by the task, as every cancel is. A task deleted already
 // is a duplicate; an archived one is refused before (runCommand).
 func (r Router) cmdDelete(fd *FamilyDecision, c event.Command, t event.Task, pr *event.PullRequest, led Ledger) {
 	if led.TaskDeleted(t.ID) {

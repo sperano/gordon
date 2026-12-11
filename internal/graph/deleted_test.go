@@ -8,8 +8,7 @@ import (
 )
 
 // TestTaskSaysItIsDeleted: a deleted task's page still answers, and says
-// it is deleted; the board's and the inbox's summaries say it of the
-// others too.
+// it is deleted; the board's summaries say it of the others too.
 func TestTaskSaysItIsDeleted(t *testing.T) {
 	deleted := view(1, store.StatusWontDo, 0)
 	deleted.Deleted = true
