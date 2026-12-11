@@ -112,13 +112,20 @@ func (r *Resolver) newTaskOptions(ctx context.Context) ([]NewTaskProject, error)
 		}
 		spec, reason := r.router().NewTask(proj, d, event.CommandNewTask{})
 		o := NewTaskProject{Project: proj.Name, DefaultMode: newTaskModes[spec.Mode], Modes: projectModes(proj), Agents: agents,
-			Cores: cores, Memory: memory}
+			DefaultAutoMerge: r.autoMergeOn(), Cores: cores, Memory: memory}
 		if reason == "" {
 			o.DefaultAgent, o.DefaultEffort = optional(spec.Agent), optional(spec.Effort)
 		}
 		out = append(out, o)
 	}
 	return out, nil
+}
+
+// autoMergeOn reports a trusted auto-merge label and its creator
+// configured: a new task then takes auto-merge by default.
+func (r *Resolver) autoMergeOn() bool {
+	p := r.Routing.Policy
+	return p.AutoMergeLabel != "" && p.AutoMergeLabelCreator != ""
 }
 
 // projectModes are the modes a new task may take in proj.

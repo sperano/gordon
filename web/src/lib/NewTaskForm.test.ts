@@ -82,6 +82,7 @@ describe('NewTaskForm', () => {
 		await fireEvent.input(field('Description'), { target: { value: 'See @eric and *this* +that' } });
 		await choose('Mode', 'DISCUSS');
 		await fireEvent.click(screen.getByRole('checkbox', { name: 'Local' }));
+		expect(screen.getByRole<HTMLInputElement>('checkbox', { name: 'Auto merge' }).checked).toBe(true);
 		await fireEvent.click(screen.getByRole('checkbox', { name: 'Auto merge' }));
 		await fireEvent.click(screen.getByRole('button', { name: 'Save for later' }));
 		await settle();
@@ -98,7 +99,7 @@ describe('NewTaskForm', () => {
 					effort: '',
 					local: true,
 					manualSteps: false,
-					autoMerge: true,
+					autoMerge: false,
 					relations: [],
 					attachments: []
 				}

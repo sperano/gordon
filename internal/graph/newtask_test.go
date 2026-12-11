@@ -10,6 +10,7 @@ import (
 	"github.com/sperano/gordon/internal/event"
 	"github.com/sperano/gordon/internal/graph"
 	"github.com/sperano/gordon/internal/graph/graphtest"
+	"github.com/sperano/gordon/internal/profile"
 	"github.com/sperano/gordon/internal/store"
 )
 
@@ -30,6 +31,26 @@ func TestNewTaskOptions(t *testing.T) {
 	wantData(t, a, `{"newTaskOptions":[
 		{"project":"gordon","defaultAgent":"gpt-sol","defaultMode":"ASK","defaultEffort":"high","modes":["ASK","DO","DISCUSS"]},
 		{"project":"wiki","defaultAgent":"claude-opus","defaultMode":"DO","defaultEffort":null,"modes":["DO","DISCUSS"]}]}`)
+}
+
+// TestNewTaskOptionsDefaultAutoMerge: a new task takes auto merge by
+// default while the policy names an auto-merge label and its trusted
+// creator, not without either.
+func TestNewTaskOptionsDefaultAutoMerge(t *testing.T) {
+	const query = `{ newTaskOptions { project defaultAutoMerge } }`
+	wantData(t, run(t, settingsStore(), query),
+		`{"newTaskOptions":[{"project":"gordon","defaultAutoMerge":true},{"project":"wiki","defaultAutoMerge":true}]}`)
+	for name, edit := range map[string]func(*profile.Policy){
+		"no creator": func(p *profile.Policy) { p.AutoMergeLabelCreator = "" },
+		"no label":   func(p *profile.Policy) { p.AutoMergeLabel = "" },
+	} {
+		t.Run(name, func(t *testing.T) {
+			off := testRouting()
+			edit(&off.Policy)
+			wantData(t, runResolver(t, &graph.Resolver{Store: settingsStore(), Routing: off}, query),
+				`{"newTaskOptions":[{"project":"gordon","defaultAutoMerge":false},{"project":"wiki","defaultAutoMerge":false}]}`)
+		})
+	}
 }
 
 func TestNewTaskOptionsListEveryAgentByName(t *testing.T) {

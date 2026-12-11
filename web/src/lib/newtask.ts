@@ -9,7 +9,7 @@ import { uploadFile, type UploadReceipt } from "./uploads";
 
 export const OPTIONS_QUERY = `query NewTaskOptions {
   newTaskOptions {
-    project defaultAgent defaultMode defaultEffort modes
+    project defaultAgent defaultMode defaultEffort modes defaultAutoMerge
     agents { name efforts }
   }
 }`;
@@ -66,6 +66,9 @@ export interface NewTaskProject {
   defaultMode: TaskMode;
   defaultEffort: string | null;
   modes: TaskMode[];
+  /** Whether a new task takes auto merge unless it turns it off (an
+   * auto-merge label is configured). */
+  defaultAutoMerge: boolean;
   agents: NewTaskAgent[];
 }
 
@@ -309,7 +312,7 @@ export function emptyDraft(
     effort: "",
     local: false,
     manualSteps: false,
-    autoMerge: false,
+    autoMerge: o?.defaultAutoMerge ?? false,
     relations: [],
     attachments: [],
   };

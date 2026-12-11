@@ -11,7 +11,8 @@ const AGENTS = [
 	{ name: 'gpt-sol', efforts: ['low', 'medium', 'high', 'xhigh'] }
 ];
 
-/** gordon: gpt-sol at high, ask by default; wiki: claude-opus, no ask lane. */
+/** gordon: gpt-sol at high, ask by default; wiki: claude-opus, no ask
+ * lane; auto-merge configured, so on by default in both. */
 export const OPTIONS: NewTaskProject[] = [
 	{
 		project: 'gordon',
@@ -19,9 +20,18 @@ export const OPTIONS: NewTaskProject[] = [
 		defaultMode: 'ASK',
 		defaultEffort: 'high',
 		modes: ['ASK', 'DO', 'DISCUSS'],
+		defaultAutoMerge: true,
 		agents: AGENTS
 	},
-	{ project: 'wiki', defaultAgent: 'claude-opus', defaultMode: 'DO', defaultEffort: null, modes: ['DO', 'DISCUSS'], agents: AGENTS }
+	{
+		project: 'wiki',
+		defaultAgent: 'claude-opus',
+		defaultMode: 'DO',
+		defaultEffort: null,
+		modes: ['DO', 'DISCUSS'],
+		defaultAutoMerge: true,
+		agents: AGENTS
+	}
 ];
 
 export function chip(over: Partial<Chip> = {}): Chip {

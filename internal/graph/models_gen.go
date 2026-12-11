@@ -431,6 +431,8 @@ type NewTaskProject struct {
 	DefaultEffort *string `json:"defaultEffort,omitempty"`
 	// The modes a new task may take: DO and DISCUSS, and ASK when the project has an ask lane.
 	Modes []TaskMode `json:"modes"`
+	// Whether a new task takes auto merge unless it turns it off: true when the trusted auto-merge label and its creator are configured.
+	DefaultAutoMerge bool `json:"defaultAutoMerge"`
 	// Every agent, by name.
 	Agents []NewTaskAgent `json:"agents"`
 	// The configured cores choices, fewest cores first (then by name); empty when the deployment gives the web app none.
@@ -558,7 +560,7 @@ type QuickAdd struct {
 	Effort      *string `json:"effort,omitempty"`
 	Local       bool    `json:"local"`
 	ManualSteps bool    `json:"manualSteps"`
-	// Auto merge, set by *auto-merge.
+	// Auto merge: on by default when the trusted auto-merge label is configured (newTaskOptions' defaultAutoMerge), off with *no-auto-merge; *auto-merge sets it explicitly.
 	AutoMerge bool               `json:"autoMerge"`
 	Relations []QuickAddRelation `json:"relations"`
 	// The line's tokens, in order.

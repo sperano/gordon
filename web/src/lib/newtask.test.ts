@@ -125,7 +125,13 @@ describe('drafts', () => {
 		expect(emptyDraft(OPTIONS, 'wiki')).toMatchObject({ project: 'wiki', mode: 'DO', agent: '', effort: '' });
 		expect(emptyDraft(OPTIONS, null)).toMatchObject({ project: 'gordon', mode: 'ASK' });
 		expect(emptyDraft(OPTIONS, 'gone')).toMatchObject({ project: 'gordon' });
-		expect(emptyDraft([], null)).toMatchObject({ project: '', mode: 'DO' });
+		expect(emptyDraft([], null)).toMatchObject({ project: '', mode: 'DO', autoMerge: false });
+	});
+
+	it('takes auto merge on by default only where it is configured', () => {
+		expect(emptyDraft(OPTIONS, 'wiki').autoMerge).toBe(true);
+		const off = OPTIONS.map((o) => ({ ...o, defaultAutoMerge: false }));
+		expect(emptyDraft(off, 'wiki').autoMerge).toBe(false);
 	});
 
 	it('takes from a parsed line what its tokens set, and leaves the defaults default', () => {
