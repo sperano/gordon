@@ -123,7 +123,7 @@ describe('rowCommands', () => {
 	});
 
 	it('confirms only what is hard to undo', () => {
-		expect(ROW_COMMANDS.filter((c) => c.confirm).map((c) => c.command)).toEqual(['startTask', 'completeTask', 'closeTask', 'cancelTask']);
+		expect(ROW_COMMANDS.filter((c) => c.confirm).map((c) => c.command)).toEqual(['completeTask', 'closeTask', 'cancelTask']);
 	});
 
 	const confirmed = (runs: { family: string; state: string }[]) =>

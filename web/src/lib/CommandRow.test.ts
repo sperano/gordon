@@ -136,14 +136,11 @@ describe('CommandRow', () => {
 		]);
 	});
 
-	it('asks before Start, and sends startTask once confirmed', async () => {
+	it('sends startTask at once, with no confirmation', async () => {
 		const { onsend } = setup(BACKLOG);
 		await fireEvent.click(screen.getByRole('button', { name: 'Start' }));
-		expect(onsend).not.toHaveBeenCalled();
-		const confirm = screen.getByRole('group', { name: 'Confirm' });
-		expect(within(confirm).getByRole('alert').textContent).toBe("Start this task's agent?");
-		await fireEvent.click(within(confirm).getByRole('button', { name: 'Start' }));
 		expect(onsend.mock.calls.map(([spec]) => spec.command)).toEqual(['startTask']);
+		expect(screen.queryByRole('group', { name: 'Confirm' })).toBeNull();
 	});
 
 	it('holds Start while a start is on its way', () => {
