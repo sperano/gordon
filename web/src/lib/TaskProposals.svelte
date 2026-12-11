@@ -56,7 +56,7 @@
 	let error = $state<string | undefined>();
 	let line = $state<HTMLElement | undefined>();
 	const tracker = new DecisionTracker();
-	onDestroy(() => tracker.clear());
+	onDestroy(() => tracker.close());
 
 	const proposed = $derived(ownProposal?.state === 'PROPOSED' ? ownProposal : null);
 	const open = $derived(waiting(agentSubtasks).length > 0);

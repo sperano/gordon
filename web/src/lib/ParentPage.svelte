@@ -54,7 +54,7 @@
 	}: Props = $props();
 	let deciding = $state(false);
 	const tracker = new DecisionTracker();
-	onDestroy(() => tracker.clear());
+	onDestroy(() => tracker.close());
 
 	let graph = $state<TaskGraph | null | undefined>();
 	let error = $state<string | undefined>();

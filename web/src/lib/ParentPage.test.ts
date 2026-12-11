@@ -285,10 +285,16 @@ describe('ParentPage', () => {
 			agentSubtasks: { proposals: [{ ...proposal, state: 'APPROVED' }], wake: null }
 		};
 
-		function decideWith(load: ReturnType<typeof loader>, answer: Outcome) {
-			const decide = vi.fn(async (_d: string, id: string) => ({ task: id, command: 'approve-subtasks', duplicate: false }));
+		type Receipt = { task: string; command: string; duplicate: boolean };
+		const receipt = (id: string): Receipt => ({ task: id, command: 'approve-subtasks', duplicate: false });
+
+		function decideWith(
+			load: ReturnType<typeof loader>,
+			answer: Outcome,
+			decide = vi.fn(async (_d: string, id: string) => receipt(id))
+		) {
 			const outcome = vi.fn(async () => answer);
-			render(ParentPage, {
+			const r = render(ParentPage, {
 				id: '10',
 				load,
 				now: () => NOW,
@@ -298,11 +304,11 @@ describe('ParentPage', () => {
 				newKey: () => 'k1',
 				outcomePollMs: OUTCOME_POLL
 			});
-			return outcome;
+			return { outcome, unmount: r.unmount };
 		}
 
 		it('asks its command and says why it was refused', async () => {
-			const outcome = decideWith(loader(proposed), { state: 'refused', unchanged: false, reason: 'task-done' });
+			const { outcome } = decideWith(loader(proposed), { state: 'refused', unchanged: false, reason: 'task-done' });
 			await settle();
 			await fireEvent.click(screen.getByRole('button', { name: 'Approve' }));
 			await act(() => vi.advanceTimersByTimeAsync(OUTCOME_POLL));
@@ -320,6 +326,26 @@ describe('ParentPage', () => {
 			await act(() => vi.advanceTimersByTimeAsync(OUTCOME_POLL));
 			expect(load).toHaveBeenCalledTimes(3);
 			expect(screen.getByText('1 proposal approved.')).toBeTruthy();
+		});
+	
+		it('says approved once the graph shows the proposal decided, before its command answers', async () => {
+			decideWith(loader(proposed, approved), { state: 'waiting' });
+			await settle();
+			await fireEvent.click(screen.getByRole('button', { name: 'Approve' }));
+			await settle();
+			expect(screen.getByText('1 proposal approved.')).toBeTruthy();
+		});
+
+		it('starts no poll when the page goes while the decision is sent', async () => {
+			let answer: (r: Receipt) => void = () => undefined;
+			const decide = vi.fn((_d: string, _id: string) => new Promise<Receipt>((r) => (answer = r)));
+			const { outcome, unmount } = decideWith(loader(proposed), { state: 'recorded' }, decide);
+			await settle();
+			await fireEvent.click(screen.getByRole('button', { name: 'Approve' }));
+			unmount();
+			answer(receipt('10'));
+			await act(() => vi.advanceTimersByTimeAsync(OUTCOME_POLL * 4));
+			expect(outcome).not.toHaveBeenCalled();
 		});
 	});
 });

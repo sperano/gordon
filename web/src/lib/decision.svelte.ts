@@ -76,6 +76,7 @@ export class DecisionTracker {
 	sent: SentDecision | undefined = $state.raw();
 	outcome: Outcome = $state.raw({ state: 'waiting' });
 	private stop: (() => void) | undefined;
+	private closed = false;
 
 	/**
 	 * Follows d: asks read every pollMs, in visible time up to limitMs (then
@@ -84,6 +85,9 @@ export class DecisionTracker {
 	 */
 	track(d: SentDecision, read: ReadOutcome | undefined, pollMs: number, limitMs: number, onrecorded: () => void): void {
 		this.clear();
+		if (this.closed) {
+			return;
+		}
 		this.sent = d;
 		this.outcome = { state: 'waiting' };
 		if (!read) {
@@ -107,11 +111,18 @@ export class DecisionTracker {
 		);
 	}
 
-	/** Forgets the decision: a new one is under way, or the page goes. */
+	/** Forgets the decision: a new one is under way. */
 	clear(): void {
 		this.stop?.();
 		this.stop = undefined;
 		this.sent = undefined;
 		this.outcome = { state: 'waiting' };
+	}
+
+	/** Forgets the decision for good: the page went, so a decision whose
+	 * request was still in flight starts no poll. */
+	close(): void {
+		this.closed = true;
+		this.clear();
 	}
 }

@@ -125,4 +125,16 @@ describe('DecisionTracker', () => {
 		expect(read).not.toHaveBeenCalled();
 		expect(t.sent).toBeUndefined();
 	});
+
+	it('starts no poll once closed', async () => {
+		const t = new DecisionTracker();
+		const read = vi.fn(async () => RECORDED);
+		const onrecorded = vi.fn();
+		t.close();
+		t.track(sent(), read, POLL_MS, LIMIT_MS, onrecorded);
+		await vi.advanceTimersByTimeAsync(LIMIT_MS);
+		expect(read).not.toHaveBeenCalled();
+		expect(onrecorded).not.toHaveBeenCalled();
+		expect(t.sent).toBeUndefined();
+	});
 });

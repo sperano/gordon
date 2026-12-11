@@ -47,11 +47,11 @@ function setup(
 		pollMs: POLL_MS,
 		pollLimitMs: POLL_LIMIT_MS
 	};
-	const { rerender } = render(TaskProposals, props);
+	const { rerender, unmount } = render(TaskProposals, props);
 	/** The page read its surroundings again: the component gets what it read. */
 	const read = (side: { ownProposal?: OwnProposal | null; agentSubtasks?: AgentSubtasks }) =>
 		rerender({ ...props, ...side });
-	return { decide, ondecided, read };
+	return { decide, ondecided, read, unmount };
 }
 
 const banner = () => screen.queryByRole('region', { name: 'Waiting for your go' });
@@ -305,6 +305,20 @@ describe('TaskProposals says what became of a sent decision', () => {
 		await elapse(POLL_MS);
 		expect(outcome).toHaveBeenCalledExactlyOnceWith('3', 'k1');
 		expect(screen.getByRole('status').textContent).toBe('Go for 1 proposal sent: waiting for Gordon to apply it.');
+	});
+
+	it('starts no poll when the page goes while the decision is sent', async () => {
+		let answer: () => void = () => undefined;
+		const decide = vi.fn<Decide>(
+			(d, id) => new Promise((r) => (answer = () => r({ task: id, command: `${d}-subtasks`, duplicate: false })))
+		);
+		const outcome = answering({ state: 'recorded' });
+		const { unmount } = setup({ decide, outcome });
+		await fireEvent.click(screen.getByRole('button', { name: 'Approve' }));
+		unmount();
+		answer();
+		await elapse(POLL_LIMIT_MS);
+		expect(outcome).not.toHaveBeenCalled();
 	});
 
 	it('says approved once the command is recorded, and reads the page again', async () => {
