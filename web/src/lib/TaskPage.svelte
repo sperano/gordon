@@ -427,6 +427,7 @@
 				ownProposal={page.side.ownProposal}
 				agentSubtasks={page.side.agentSubtasks}
 				{decide}
+				outcome={commands?.outcome}
 				{newKey}
 				ondecided={() => page && void refreshSide(page)}
 				pollMs={relationPollMs}
