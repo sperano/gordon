@@ -32,6 +32,14 @@ func TestSearchTasksRanksTitleMatchesFirst(t *testing.T) {
 		{"id":"1","title":"Search page","status":"DONE"},{"id":"3","title":"Header","status":"REVIEW"}]}`)
 }
 
+func TestSearchTasksReadsHTMLEntitiesAsText(t *testing.T) {
+	s := searchStore()
+	desc := "<p>R&amp;D&nbsp;plan</p>"
+	s.Views[3].Description = &desc
+	wantData(t, run(t, s, `{ searchTasks(query: "r&d") { id } }`), `{"searchTasks":[{"id":"4"}]}`)
+	wantData(t, run(t, s, `{ searchTasks(query: "amp") { id } }`), `{"searchTasks":[]}`)
+}
+
 func TestSearchTasksPutsATypedIDFirst(t *testing.T) {
 	for _, query := range []string{"4", "#4"} {
 		a := run(t, searchStore(), fmt.Sprintf(`{ searchTasks(query: %q) { id } }`, query))
@@ -70,8 +78,11 @@ func TestSearchTasksBlankFindsNothingWithoutReading(t *testing.T) {
 
 func TestSearchTasksRefusesBadArguments(t *testing.T) {
 	long := strings.Repeat("a", graph.MaxSearchBytes+1)
+	// Fewer runes than the bound, more bytes: the bound counts bytes.
+	wide := strings.Repeat("é", graph.MaxSearchBytes/2+1)
 	for _, c := range []struct{ query, want string }{
 		{fmt.Sprintf(`{ searchTasks(query: %q) { id } }`, long), graph.ErrBadSearch.Error()},
+		{fmt.Sprintf(`{ searchTasks(query: %q) { id } }`, wide), graph.ErrBadSearch.Error()},
 		{`{ searchTasks(query: "a", limit: 0) { id } }`, graph.ErrBadSearchLimit.Error()},
 		{fmt.Sprintf(`{ searchTasks(query: "a", limit: %d) { id } }`, graph.MaxSearchLimit+1), graph.ErrBadSearchLimit.Error()},
 	} {

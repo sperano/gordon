@@ -5,7 +5,7 @@ import { describe, expect, it, vi } from 'vitest';
 import App from './App.svelte';
 import type { Fetch } from './lib/api';
 import { OPTIONS } from './lib/newtask.fixture';
-import { SEARCH_LIMIT } from './lib/search';
+import { SEARCH_ASK } from './lib/search';
 
 const EMPTY = { waitingOnYou: [], readyToMerge: [], review: [], accounts: [] };
 
@@ -69,7 +69,7 @@ describe('App search', () => {
 		};
 		const { replaceURL } = mount('/search', '?q=find%20tasks', fetchFn);
 		await act(() => new Promise((r) => setTimeout(r, 0)));
-		expect(bodies.map((b) => b.variables)).toEqual([{ query: 'find tasks', limit: SEARCH_LIMIT }]);
+		expect(bodies.map((b) => b.variables)).toEqual([{ query: 'find tasks', limit: SEARCH_ASK }]);
 		expect(bodies[0].query).toContain('searchTasks(query: $query, limit: $limit)');
 		expect(screen.getByRole('link', { name: 'Find tasks' }).getAttribute('href')).toBe('/tasks/9');
 		expect(replaceURL).toHaveBeenCalledExactlyOnceWith('/search?q=find+tasks');

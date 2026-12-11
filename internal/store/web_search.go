@@ -2,6 +2,7 @@ package store
 
 import (
 	"context"
+	"strings"
 
 	"github.com/jackc/pgx/v5"
 )
@@ -17,10 +18,33 @@ type TaskSearch struct {
 	Limit int
 }
 
+// HTMLEntities are the entities of an HTML description a search reads as
+// the text they stand for, in the order they are decoded: &amp; last, so
+// "&amp;lt;" reads "&lt;". A no-break space reads as a space, the one
+// typed.
+var HTMLEntities = []struct{ Entity, Text string }{
+	{"&nbsp;", " "}, {"&lt;", "<"}, {"&gt;", ">"}, {"&quot;", `"`}, {"&#39;", "'"}, {"&amp;", "&"},
+}
+
 // searchText is SQL for the text of task t a word is looked for in: its
-// title and its description, the tags of an HTML one stripped.
-const searchText = `lower(t.title || ' ' || CASE WHEN t.description_format = 'html'
-	THEN regexp_replace(coalesce(t.description, ''), '<[^>]*>', ' ', 'g') ELSE coalesce(t.description, '') END)`
+// title and its description, the tags of an HTML one stripped, then its
+// HTMLEntities decoded.
+var searchText = `lower(t.title || ' ' || CASE WHEN t.description_format = 'html'
+	THEN ` + decodeEntities(`regexp_replace(coalesce(t.description, ''), '<[^>]*>', ' ', 'g')`) + `
+	ELSE coalesce(t.description, '') END)`
+
+// decodeEntities is SQL decoding HTMLEntities in the text of SQL expr.
+func decodeEntities(expr string) string {
+	for _, e := range HTMLEntities {
+		expr = "replace(" + expr + ", " + sqlString(e.Entity) + ", " + sqlString(e.Text) + ")"
+	}
+	return expr
+}
+
+// sqlString is s as an SQL string literal.
+func sqlString(s string) string {
+	return "'" + strings.ReplaceAll(s, "'", "''") + "'"
+}
 
 // SearchTasks reads up to q.Limit tasks q finds, but the deleted ones,
 // archived and closed tasks included: task q.ID first, then the tasks

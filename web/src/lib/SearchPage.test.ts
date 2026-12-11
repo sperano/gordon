@@ -64,13 +64,25 @@ describe('SearchPage', () => {
 		expect(screen.getByRole('status').textContent?.replace(/\s+/g, ' ').trim()).toBe('1 task matches “x”.');
 	});
 
-	it('says the list stops at the limit', async () => {
-		const many = Array.from({ length: SEARCH_LIMIT }, (_, i) => task(String(i + 1)));
+	it('says the list stops at the limit when the answer holds more', async () => {
+		const many = Array.from({ length: SEARCH_LIMIT + 1 }, (_, i) => task(String(i + 1)));
 		mount(async () => many, 'task');
 		await settle();
 		expect(screen.getByRole('status').textContent?.replace(/\s+/g, ' ').trim()).toBe(
 			`The first ${SEARCH_LIMIT} tasks match “task”.`
 		);
+		expect(screen.getAllByRole('listitem')).toHaveLength(SEARCH_LIMIT);
+		expect(screen.queryByRole('link', { name: `Task ${SEARCH_LIMIT + 1}` })).toBeNull();
+	});
+
+	it('counts an answer of exactly the limit in full', async () => {
+		const exact = Array.from({ length: SEARCH_LIMIT }, (_, i) => task(String(i + 1)));
+		mount(async () => exact, 'task');
+		await settle();
+		expect(screen.getByRole('status').textContent?.replace(/\s+/g, ' ').trim()).toBe(
+			`${SEARCH_LIMIT} tasks match “task”.`
+		);
+		expect(screen.getAllByRole('listitem')).toHaveLength(SEARCH_LIMIT);
 	});
 
 	it('says when nothing matches', async () => {

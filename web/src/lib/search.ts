@@ -9,8 +9,11 @@ export const SEARCH_PATH = '/search';
 export const SEARCH_PARAM = 'q';
 /** The API's bound on a query, in bytes. */
 export const MAX_SEARCH_BYTES = 200;
-/** How many tasks the page asks for. */
+/** How many tasks the page shows. */
 export const SEARCH_LIMIT = 50;
+/** How many tasks the page asks for: one more than it shows, so an answer
+ * longer than SEARCH_LIMIT says the list was cut. */
+export const SEARCH_ASK = SEARCH_LIMIT + 1;
 /** How long typing pauses before the page searches. */
 export const SEARCH_PAGE_DEBOUNCE_MS = 250;
 
@@ -30,9 +33,9 @@ export interface FoundTask {
 	updatedAt: string;
 }
 
-/** The tasks query (trimmed) finds, best first. */
+/** The first SEARCH_ASK tasks query (trimmed) finds, best first. */
 export async function searchTasks(fetchFn: Fetch, query: string): Promise<FoundTask[]> {
-	return (await graphql<{ searchTasks: FoundTask[] }>(fetchFn, SEARCH_QUERY, { query: query.trim(), limit: SEARCH_LIMIT }))
+	return (await graphql<{ searchTasks: FoundTask[] }>(fetchFn, SEARCH_QUERY, { query: query.trim(), limit: SEARCH_ASK }))
 		.searchTasks;
 }
 

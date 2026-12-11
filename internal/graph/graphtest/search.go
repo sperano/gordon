@@ -47,7 +47,8 @@ func (s *Store) SearchTasks(_ context.Context, q store.TaskSearch) ([]store.Task
 // htmlTag is a tag of an HTML description, which a search skips.
 var htmlTag = regexp.MustCompile(`<[^>]*>`)
 
-// searchDescription is the text of v's description a search reads.
+// searchDescription is the text of v's description a search reads: an
+// HTML one's tags left out and its store.HTMLEntities decoded.
 func searchDescription(v store.TaskView) string {
 	if v.Description == nil {
 		return ""
@@ -55,7 +56,11 @@ func searchDescription(v store.TaskView) string {
 	if v.DescriptionFormat == store.FormatMarkdown {
 		return *v.Description
 	}
-	return htmlTag.ReplaceAllString(*v.Description, " ")
+	text := htmlTag.ReplaceAllString(*v.Description, " ")
+	for _, e := range store.HTMLEntities {
+		text = strings.ReplaceAll(text, e.Entity, e.Text)
+	}
+	return text
 }
 
 // holdsAll is whether text holds every word, case-insensitively.

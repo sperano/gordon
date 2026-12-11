@@ -23,7 +23,7 @@ func searchFixture(t *testing.T) (owner, web *store.Store, dbURL string) {
 		{102, "Board columns", "a SEARCH box on the board", "markdown", 5},
 		{103, "Search box", "", "markdown", 3},
 		{104, "Tag soup", "<p><code>search</code> me</p>", "html", 4},
-		{105, "Paragraphs", "<p>plain text</p>", "html", 6},
+		{105, "Paragraphs", "<p>plain text R&amp;D&nbsp;budget &lt;draft&gt; &quot;q&quot; it&#39;s &amp;lt;kept</p>", "html", 6},
 		{106, "Deleted search", "", "markdown", 7},
 	} {
 		storetest.Exec(t, dbURL, `UPDATE tasks SET title = $2, description = nullif($3, ''), description_format = $4
@@ -67,6 +67,31 @@ func TestWebSearchTasksSkipsHTMLTags(t *testing.T) {
 		}
 		if len(views) != 0 {
 			t.Errorf("SearchTasks(%q) = %v, want none: tags are not text", word, vikunjaIDs(views))
+		}
+	}
+}
+
+func TestWebSearchTasksDecodesHTMLEntities(t *testing.T) {
+	_, web, _ := searchFixture(t)
+	for _, c := range []struct {
+		word string
+		want []int64
+	}{
+		{"r&d", []int64{105}},
+		{"d budget", []int64{105}},
+		{"<draft>", []int64{105}},
+		{`"q"`, []int64{105}},
+		{"it's", []int64{105}},
+		{"&lt;kept", []int64{105}},
+		{"&amp;", []int64{}},
+		{"nbsp", []int64{}},
+	} {
+		views, err := web.SearchTasks(ctx, store.TaskSearch{Words: []string{c.word}, Limit: 10})
+		if err != nil {
+			t.Fatal(err)
+		}
+		if got := vikunjaIDs(views); !reflect.DeepEqual(got, c.want) {
+			t.Errorf("SearchTasks(%q) = %v, want %v", c.word, got, c.want)
 		}
 	}
 }

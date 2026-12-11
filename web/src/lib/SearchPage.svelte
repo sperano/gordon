@@ -32,8 +32,8 @@
 
 	// svelte-ignore state_referenced_locally
 	let query = $state(initial);
-	/** The results shown, and the query they answer. */
-	let found = $state<{ of: string; tasks: FoundTask[] } | undefined>();
+	/** The results shown, the query they answer, and whether it found more. */
+	let found = $state<{ of: string; tasks: FoundTask[]; more: boolean } | undefined>();
 	let error = $state<string | undefined>();
 	let input: HTMLInputElement;
 	let timer: ReturnType<typeof setTimeout> | undefined;
@@ -56,7 +56,7 @@
 		try {
 			const tasks = await search(of);
 			if (of === query) {
-				found = { of: of.trim(), tasks };
+				found = { of: of.trim(), tasks: tasks.slice(0, SEARCH_LIMIT), more: tasks.length > SEARCH_LIMIT };
 				error = undefined;
 			}
 		} catch (e) {
@@ -102,7 +102,7 @@
 			<p class="empty" role="status">No task matches “{found.of}”.</p>
 		{:else}
 			<p class="count" role="status">
-				{found.tasks.length === SEARCH_LIMIT ? `The first ${SEARCH_LIMIT}` : found.tasks.length}
+				{found.more ? `The first ${SEARCH_LIMIT}` : found.tasks.length}
 				{found.tasks.length === 1 ? 'task matches' : 'tasks match'} “{found.of}”.
 			</p>
 			<ul aria-label="Matching tasks">

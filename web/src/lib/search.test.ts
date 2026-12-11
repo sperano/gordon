@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import type { Fetch } from './api';
-import { fitsSearch, MAX_SEARCH_BYTES, queryOf, SEARCH_LIMIT, searchHref, searchTasks } from './search';
+import { fitsSearch, MAX_SEARCH_BYTES, queryOf, SEARCH_ASK, searchHref, searchTasks } from './search';
 
 describe('searchHref', () => {
 	it.each([
@@ -49,7 +49,7 @@ describe('searchTasks', () => {
 			return new Response(JSON.stringify({ data: { searchTasks: [{ id: '3' }] } }), { status: 200 });
 		};
 		expect(await searchTasks(fetchFn, '  box ')).toEqual([{ id: '3' }]);
-		expect(sent).toEqual([{ query: 'box', limit: SEARCH_LIMIT }]);
+		expect(sent).toEqual([{ query: 'box', limit: SEARCH_ASK }]);
 	});
 
 	it('throws the API error', async () => {
