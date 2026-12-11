@@ -38,6 +38,9 @@ function page(from: number, count: number, next: string | null) {
 describe('loadThread', () => {
 	it('reads the task with its first transcript page', async () => {
 		const t = thread({
+			task: { ...thread().task, cores: 'cores-8', memory: null },
+			coreChoices: [{ name: 'cores-8', cores: 8 }],
+			memoryChoices: [{ name: '16Gi', memory: '16Gi' }],
 			runStreams: [stream('aa')],
 			builds: [TASK_BUILD],
 			ownProposal: { id: '8', state: 'PROPOSED', parent: { id: '3', title: 'Epic' } },
@@ -125,7 +128,9 @@ describe('loadSide', () => {
 		const builds = [TASK_BUILD];
 		const description = 'Edited *here*';
 		const descriptionFormat = 'MARKDOWN' as const;
-		const side = { description, descriptionFormat, relations, siblings, pullRequests, builds, runs, runStreams, agentSubtasks, ownProposal };
+		const coreChoices = [{ name: 'cores-2', cores: 2 }];
+		const memoryChoices = [{ name: '8Gi', memory: '8Gi' }];
+		const side = { description, descriptionFormat, relations, siblings, pullRequests, builds, runs, runStreams, agentSubtasks, ownProposal, coreChoices, memoryChoices };
 		const { fetchFn, requests } = api({ task: { ...task, ...side } });
 		expect(await loadSide(fetchFn, '1')).toEqual({ task, ...side });
 		expect(requests).toEqual([{ query: SIDE_QUERY, variables: { id: '1' } }]);

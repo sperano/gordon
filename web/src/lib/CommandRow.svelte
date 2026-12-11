@@ -4,10 +4,21 @@
 	// at once. Each one's result stays in the row until dismissed: sent,
 	// done, or why Gordon refused it. Start, highlighted, sends what the
 	// board's drag to running would. The agent select changes the agent (the
-	// model) the task's next runs take; the project select moves a
-	// misfiled task to another routed project, once confirmed.
-	import { AGENT_SLOT, MOVE_SLOT, notDoneText, UNKNOWN_OUTCOME_TEXT, type RowCommandSpec } from './commands';
+	// model) the task's next runs take, the cores and memory selects the
+	// resources they request; the project select moves a misfiled task to
+	// another routed project, once confirmed.
+	import {
+		AGENT_SLOT,
+		MOVE_SLOT,
+		notDoneText,
+		RESOURCES_SLOT,
+		UNKNOWN_OUTCOME_TEXT,
+		type ResourceChoice,
+		type ResourceOptions,
+		type RowCommandSpec
+	} from './commands';
 	import type { Tracked } from './outbox.svelte';
+	import ResourceSelects from './ResourceSelects.svelte';
 
 	interface Props {
 		commands: RowCommandSpec[];
@@ -15,6 +26,8 @@
 		agents?: string[];
 		/** The projects the task can be moved to. */
 		projects?: string[];
+		/** The cores and memory the task can be set to; none when it cannot change. */
+		resources?: ResourceOptions;
 		/** The row's commands sent, oldest first, with what the transcript says of each. */
 		sent: Tracked[];
 		/** The commands still on their way: their buttons wait. */
@@ -26,10 +39,27 @@
 		onagent?: (agent: string) => void;
 		/** Moves the task to a project. */
 		onmove?: (project: string) => void;
+		/** Sets the task's cores and memory. */
+		onresources?: (choice: ResourceChoice) => void;
 	}
 
-	let { commands, agents = [], projects = [], sent, busy, onsend, onretry, ondismiss, onagent, onmove }: Props =
-		$props();
+	let {
+		commands,
+		agents = [],
+		projects = [],
+		resources,
+		sent,
+		busy,
+		onsend,
+		onretry,
+		ondismiss,
+		onagent,
+		onmove,
+		onresources
+	}: Props = $props();
+
+	const hasResources = $derived(!!resources && (resources.cores.length > 0 || resources.memory.length > 0));
+	const offers = $derived(commands.length > 0 || agents.length > 0 || projects.length > 0 || hasResources);
 
 	let confirming = $state<RowCommandSpec | undefined>();
 	/** The project a move waits for its confirmation to. */
@@ -80,9 +110,9 @@
 	}
 </script>
 
-{#if commands.length > 0 || agents.length > 0 || projects.length > 0 || sent.length > 0}
+{#if offers || sent.length > 0}
 	<section class="commands" aria-label="Commands">
-		{#if commands.length > 0 || agents.length > 0 || projects.length > 0}
+		{#if offers}
 			<div class="row" role="group" aria-label="No-model commands">
 				<span class="lead">Commands</span>
 				{#if agents.length > 0}
@@ -98,6 +128,16 @@
 							<option value={a}>{a}</option>
 						{/each}
 					</select>
+				{/if}
+				{#if resources && hasResources}
+					<ResourceSelects
+						cores={resources.cores}
+						memory={resources.memory}
+						current={resources.current}
+						live={resources.live}
+						disabled={busy.has(RESOURCES_SLOT)}
+						onchoose={(choice) => onresources?.(choice)}
+					/>
 				{/if}
 				{#if projects.length > 0}
 					<select

@@ -12,6 +12,8 @@ describe('TaskHeader', () => {
 			'gordon',
 			'aws-apply',
 			'default agent',
+			'cores default',
+			'memory default',
 			'local',
 			'manual steps',
 			'fix suggestions',
@@ -22,6 +24,21 @@ describe('TaskHeader', () => {
 		expect(container.querySelector('.title .status svg')?.getAttribute('aria-hidden')).toBe('true');
 		expect(container.querySelector('dl')).toBeNull();
 		expect(screen.getAllByRole('link').map((l) => l.textContent)).toEqual(['gordon']);
+	});
+
+	it('shows the task\'s cores and memory choices by name, next to its agent and effort', () => {
+		const t = thread();
+		const { container } = render(TaskHeader, {
+			task: { ...t.task, cores: 'cores-8', memory: '16Gi' },
+			relations: t.relations,
+			pullRequests: []
+		});
+		expect([...container.querySelectorAll('.fields > *')].map((c) => c.textContent).slice(2, 6)).toEqual([
+			'claude-opus',
+			'effort high',
+			'cores cores-8',
+			'memory 16Gi'
+		]);
 	});
 
 	it('links the project chip to that project\'s board', () => {

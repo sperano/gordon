@@ -1,0 +1,48 @@
+package app
+
+import (
+	"log/slog"
+	"reflect"
+	"testing"
+
+	"github.com/sperano/gordon/internal/action"
+	"github.com/sperano/gordon/internal/config"
+	"github.com/sperano/gordon/internal/dispatch"
+	"github.com/sperano/gordon/internal/metrics"
+	"github.com/sperano/gordon/internal/profile"
+	"github.com/sperano/gordon/internal/route"
+	"github.com/sperano/gordon/internal/store"
+	"github.com/sperano/gordon/internal/taskflag"
+	"github.com/sperano/gordon/internal/upstream"
+	"github.com/sperano/gordon/internal/worker"
+)
+
+// TestRouterTakesTheResourceChoices: the worker's router may set the
+// dispatch file's cores and memory choices, by name and sorted; without
+// Kelos, none.
+func TestRouterTakesTheResourceChoices(t *testing.T) {
+	cfg := config.Worker{Routing: profile.Defaults()}
+	p := processor(cfg, &store.Store{}, metrics.New(), slog.New(slog.DiscardHandler), &worker.Limiter{},
+		upstream.Vikunja{}, upstream.GitHub{}, nil)
+	if got := p.Router.Choices; got.Cores != nil || got.Memory != nil {
+		t.Errorf("router choices %+v without Kelos, want none", got)
+	}
+	cfg.Kelos = &config.Kelos{Dispatch: dispatch.Config{CoreLabels: map[string]int{"cores:8": 8, "cores:2": 2},
+		MemoryLabels: map[string]string{"memory:16": "16Gi", "big": "64Gi"}}}
+	p = processor(cfg, &store.Store{}, metrics.New(), slog.New(slog.DiscardHandler), &worker.Limiter{},
+		upstream.Vikunja{}, upstream.GitHub{}, nil)
+	want := route.ResourceChoices{Cores: []string{"cores:2", "cores:8"}, Memory: []string{"big", "memory:16"}}
+	if got := p.Router.Choices; !reflect.DeepEqual(got, want) {
+		t.Errorf("router choices %+v, want %+v", got, want)
+	}
+}
+
+// TestResourcesSetterIsRegistered: the store performs set-resources,
+// with or without Kelos.
+func TestResourcesSetterIsRegistered(t *testing.T) {
+	s := &store.Store{}
+	ex := executors(config.Worker{Routing: profile.Defaults()}, s, nil, nil, nil, discardLog(), nil, nil, nil)
+	if got, ok := ex[action.SetResources].(taskflag.ResourcesSetter); !ok || got.Store != s {
+		t.Errorf("set-resources executor %#v, want the store's ResourcesSetter", ex[action.SetResources])
+	}
+}

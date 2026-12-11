@@ -59,6 +59,10 @@ const (
 	// (model) its next runs take: its Vikunja agent assignee and its row's
 	// agent. Only the owner sends it.
 	CommandSetAgent CommandName = "set-agent"
+	// CommandSetResources sets the task row's cores and memory choices,
+	// which its next runs take before its labels. Only the owner sends
+	// it.
+	CommandSetResources CommandName = "set-resources"
 	// CommandDo is the owner's message sent through Gordon (the web app's
 	// reply box in do mode, the /v2/ API) rather than as a Vikunja comment:
 	// a Gordon-owned message, answered by the follow-up run a `/gordon`
@@ -86,8 +90,8 @@ const (
 // CommandNames are every command, in documentation order.
 var CommandNames = []CommandName{CommandStart, CommandCancel, CommandClose, CommandComplete, CommandReReview,
 	CommandMergeWhenGreen, CommandSetRelation, CommandRunSteps, CommandRetract, CommandAsk, CommandFanOut, CommandDo,
-	CommandNote, CommandSetFixSuggestions, CommandSetAgent, CommandComment, CommandCreateSubtask, CommandSetFlag,
-	CommandCreateTask, CommandCreateSubtasks, CommandWaitSubtasks, CommandApproveSubtasks, CommandRejectSubtasks, CommandWake,
+	CommandNote, CommandSetFixSuggestions, CommandSetAgent, CommandSetResources, CommandComment, CommandCreateSubtask,
+	CommandSetFlag, CommandCreateTask, CommandCreateSubtasks, CommandWaitSubtasks, CommandApproveSubtasks, CommandRejectSubtasks, CommandWake,
 	CommandMove, CommandDelete}
 
 // SubtaskCommands are the agent-created subtask commands: each takes
@@ -139,8 +143,8 @@ const AgentCommandHeader = "X-Gordon-Agent-Command"
 // policy): never an agent's.
 var WebCommands = []CommandName{CommandStart, CommandCancel, CommandClose, CommandComplete, CommandReReview, CommandMergeWhenGreen,
 	CommandSetRelation, CommandRunSteps, CommandRetract, CommandAsk, CommandFanOut, CommandDo, CommandNote,
-	CommandSetFixSuggestions, CommandSetAgent, CommandCreateTask, CommandApproveSubtasks, CommandRejectSubtasks,
-	CommandMove, CommandDelete}
+	CommandSetFixSuggestions, CommandSetAgent, CommandSetResources, CommandCreateTask, CommandApproveSubtasks,
+	CommandRejectSubtasks, CommandMove, CommandDelete}
 
 // WebCommandHeader marks an inbox row of a command the web app stored.
 const WebCommandHeader = "X-Gordon-Web-Command"
@@ -256,6 +260,9 @@ type Command struct {
 	Proposals []int64 `json:"proposals,omitempty"`
 	// Wake is the wake a wake command runs; 0 for any other command.
 	Wake int64 `json:"wake,omitempty"`
+	// Resources are a set-resources' cores and memory choices; nil for
+	// any other command.
+	Resources *CommandResources `json:"resources,omitempty"`
 }
 
 // SyntheticKeyPrefix starts the idempotency key of every start command
@@ -288,6 +295,11 @@ func errBadKey() error {
 // Validate reports why c is not a command the router can route, nil when
 // it is one. The router still checks it against the fresh state.
 func (c Command) Validate() error {
+	if c.Name == CommandSetResources || c.Resources != nil {
+		if err := c.validResources(); err != nil {
+			return err
+		}
+	}
 	if c.Name == CommandCreateTask {
 		return c.validCreateTask()
 	}

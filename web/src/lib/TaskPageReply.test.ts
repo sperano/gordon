@@ -17,6 +17,7 @@ function setup(t: Thread = thread(), api: Partial<CommandsApi> = {}) {
 		retract: vi.fn(async () => receipt('retract')),
 		command: vi.fn(async (c) => receipt(c)),
 		setAgent: vi.fn(async () => receipt('set-agent')),
+		setResources: vi.fn(async () => receipt('set-resources')),
 		moveTask: vi.fn(async () => receipt('move')),
 		outcome: vi.fn(async () => ({ state: 'waiting' as const })),
 		...api

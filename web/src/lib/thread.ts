@@ -13,7 +13,8 @@ import { TASK_BUILD_FIELDS, type TaskBuild } from './builds';
 export const PAGE_LIMIT = 1000;
 
 const SUMMARY =
-	'id vikunjaId project title status mode agent effort local manualSteps fixSuggestions archived deleted createdAt updatedAt ' +
+	'id vikunjaId project title status mode agent effort cores memory local manualSteps fixSuggestions archived deleted ' +
+	'createdAt updatedAt ' +
 	'snoozedUntil snoozedUntilUnblocked openBlockers';
 
 /** An attachment's fields, as the task query and attachUploads read them. */
@@ -23,6 +24,8 @@ export const ATTACHMENT_FIELDS = 'id vikunjaId fileName contentType size created
 const SIDE_FIELDS = `${SUMMARY}
     messageModes
     agents
+    coreChoices { name cores }
+    memoryChoices { name memory }
     moveProjects
     description
     descriptionFormat
@@ -102,6 +105,9 @@ export interface TaskSummary {
 	mode: TaskMode;
 	agent: string | null;
 	effort: string | null;
+	/** The task's cores and memory choices, by name; null for none (its labels decide): read by the task page only. */
+	cores?: string | null;
+	memory?: string | null;
 	local: boolean;
 	manualSteps: boolean;
 	/** Whether review bots' suggestions start follow-ups on the task's pull requests: read by the task page only. */
@@ -180,12 +186,28 @@ export interface Attachment {
 	missing: 'too_large' | 'not_found' | null;
 }
 
+/** A cores choice a task may name: its name and the whole cores its runs request. */
+export interface CoreChoice {
+	name: string;
+	cores: number;
+}
+
+/** A memory limit choice a task may name: its name and the limit, a Kubernetes quantity (8Gi). */
+export interface MemoryChoice {
+	name: string;
+	memory: string;
+}
+
 export interface Thread {
 	task: TaskSummary;
 	/** The responders a message to the task may be sent to; none in a project Gordon does not route. */
 	messageModes: MessageMode[];
 	/** The agents the task may be set to; none in a project Gordon does not route. */
 	agents: string[];
+	/** The cores choices the task may be set to, fewest first; none in a project Gordon does not route. */
+	coreChoices: CoreChoice[];
+	/** The memory limit choices the task may be set to, smallest first; none in a project Gordon does not route. */
+	memoryChoices: MemoryChoice[];
 	/** The projects the task may be moved to: every routed one but its own; none in a project Gordon does not route. */
 	moveProjects: string[];
 	/** The task's description in descriptionFormat; null while it has none. */
@@ -228,6 +250,8 @@ export async function loadThread(fetchFn: Fetch, id: string): Promise<Thread | n
 		attachments,
 		messageModes,
 		agents,
+		coreChoices,
+		memoryChoices,
 		moveProjects,
 		relations,
 		siblings,
@@ -260,6 +284,8 @@ export async function loadThread(fetchFn: Fetch, id: string): Promise<Thread | n
 		attachments,
 		messageModes,
 		agents,
+		coreChoices,
+		memoryChoices,
 		moveProjects,
 		relations,
 		siblings,
@@ -291,6 +317,8 @@ export async function loadSide(fetchFn: Fetch, id: string): Promise<ThreadSide |
 		attachments,
 		messageModes,
 		agents,
+		coreChoices,
+		memoryChoices,
 		moveProjects,
 		relations,
 		siblings,
@@ -309,6 +337,8 @@ export async function loadSide(fetchFn: Fetch, id: string): Promise<ThreadSide |
 		attachments,
 		messageModes,
 		agents,
+		coreChoices,
+		memoryChoices,
 		moveProjects,
 		relations,
 		siblings,
