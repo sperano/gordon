@@ -422,8 +422,7 @@ export function placeRuns(entries: Entry[], streams: Pick<RunStreamData, 'taskUi
 	const items: ThreadItem[] = [];
 	for (const entry of entries) {
 		const announced = prStartRun(entry);
-		if (announced !== null && starts.has(announced)) {
-			starts.count('notice', announced, items);
+		if (announced !== null && starts.count('notice', announced, items)) {
 			continue;
 		}
 		if (!historyOnly(entry)) {
@@ -449,31 +448,32 @@ export function placeRuns(entries: Entry[], streams: Pick<RunStreamData, 'taskUi
  */
 class RunStarts {
 	private readonly pending = new Map<string, string[]>();
+	private readonly total = new Map<string, number>();
 	private readonly seen = { event: new Map<string, number>(), notice: new Map<string, number>() };
 
 	constructor(streams: Pick<RunStreamData, 'taskUid' | 'runName'>[]) {
 		for (const s of streams) {
 			this.pending.set(s.runName, [...(this.pending.get(s.runName) ?? []), s.taskUid]);
+			this.total.set(s.runName, (this.total.get(s.runName) ?? 0) + 1);
 		}
 	}
 
-	/** Whether the task has a stream of run name. */
-	has(name: string): boolean {
-		return this.pending.has(name);
-	}
-
-	/** Counts a start of name marked by mark; places its next stream in items when no other mark counted it. */
-	count(mark: 'event' | 'notice', name: string, items: ThreadItem[]): void {
+	/**
+	 * Counts a start of name marked by mark; places its next stream in items
+	 * when no other mark counted it. Whether that start has a stream: the
+	 * k-th start of a name has one when the task has at least k of them.
+	 */
+	count(mark: 'event' | 'notice', name: string, items: ThreadItem[]): boolean {
 		const other = mark === 'event' ? this.seen.notice : this.seen.event;
 		const n = (this.seen[mark].get(name) ?? 0) + 1;
 		this.seen[mark].set(name, n);
-		if (n <= (other.get(name) ?? 0)) {
-			return;
+		if (n > (other.get(name) ?? 0)) {
+			const uid = this.pending.get(name)?.shift();
+			if (uid !== undefined) {
+				items.push({ kind: 'run', uid });
+			}
 		}
-		const uid = this.pending.get(name)?.shift();
-		if (uid !== undefined) {
-			items.push({ kind: 'run', uid });
-		}
+		return n <= (this.total.get(name) ?? 0);
 	}
 }
 

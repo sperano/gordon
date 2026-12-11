@@ -249,9 +249,14 @@ describe('placeRuns', () => {
 		});
 
 		it('pairs the n-th notice of a name with its n-th start', () => {
-			const entries = [notice(1, 'fix'), started(2, 'fix'), started(3, 'fix'), notice(4, 'fix'), notice(5, 'fix'), started(6, 'fix')];
-			const streams = ['a', 'b', 'c'].map((taskUid) => ({ taskUid, runName: 'fix' }));
-			expect(ids(placeRuns(entries, streams))).toEqual(['a', 'b', 'c']);
+			const entries = [started(1, 'fix'), entry(2), notice(3, 'fix'), entry(4), started(5, 'fix')];
+			const streams = ['a', 'b'].map((taskUid) => ({ taskUid, runName: 'fix' }));
+			expect(ids(placeRuns(entries, streams))).toEqual(['a', '2', '4', 'b']);
+		});
+
+		it('keeps a notice of a start past the last stream of its run', () => {
+			const entries = [notice(1, 'fix'), started(2, 'fix'), entry(3), notice(4, 'fix'), started(5, 'fix')];
+			expect(ids(placeRuns(entries, [{ taskUid: 'a', runName: 'fix' }]))).toEqual(['a', '3', '4']);
 		});
 
 		it("replaces a notice posted with the owner's token, and keeps another run's", () => {
