@@ -95,8 +95,8 @@ func TestOnceRecordsCoreAndGraphQL(t *testing.T) {
 }
 
 // TestOnceFailuresRecordNothing: a refused token, a GitHub error, an
-// undecodable answer, an answer missing a resource or a count, and a
-// store failure are returned and logged, and nothing is recorded.
+// undecodable answer, an answer missing a resource or a count or with a
+// negative count, and a store failure are returned and logged, and nothing is recorded.
 func TestOnceFailuresRecordNothing(t *testing.T) {
 	refused := errors.New("github app token refused for the installation")
 	stored := errors.New("store down")
@@ -118,6 +118,14 @@ func TestOnceFailuresRecordNothing(t *testing.T) {
 		{"no remaining", http.StatusOK, `{"resources":{"core":{"limit":1,"used":0,"reset":1}}}`,
 			nil, nil, "github rate limit: no valid core resource in the answer", false},
 		{"negative used", http.StatusOK, `{"resources":{"core":{"limit":1,"used":-1,"remaining":1,"reset":1}}}`,
+			nil, nil, "github rate limit: no valid core resource in the answer", false},
+		{"negative remaining", http.StatusOK, `{"resources":{"core":{"limit":1,"used":0,"remaining":-1,"reset":1}}}`,
+			nil, nil, "github rate limit: no valid core resource in the answer", false},
+		{"negative limit", http.StatusOK, `{"resources":{"core":{"limit":-1,"used":0,"remaining":1,"reset":1}}}`,
+			nil, nil, "github rate limit: no valid core resource in the answer", false},
+		{"no limit", http.StatusOK, `{"resources":{"core":{"used":0,"remaining":1,"reset":1}}}`,
+			nil, nil, "github rate limit: no valid core resource in the answer", false},
+		{"no used", http.StatusOK, `{"resources":{"core":{"limit":1,"remaining":1,"reset":1}}}`,
 			nil, nil, "github rate limit: no valid core resource in the answer", false},
 		{"no reset", http.StatusOK, `{"resources":{"core":{"limit":1,"used":0,"remaining":1}}}`,
 			nil, nil, "github rate limit: no valid core resource in the answer", false},

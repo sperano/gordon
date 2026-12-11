@@ -14,9 +14,6 @@ export interface GitHubRateLimit {
 	readAt: string;
 }
 
-/** The query's fields, asked beside the accounts' limits. */
-export const GITHUB_LIMIT_FIELDS = 'githubRateLimits { resource limit remaining used resetsAt readAt }';
-
 /** The share of a budget left at or below which its chip warns. */
 export const LOW_SHARE = 0.1;
 

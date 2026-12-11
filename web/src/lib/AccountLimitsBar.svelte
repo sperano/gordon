@@ -16,16 +16,18 @@
 	let failed = $state(false);
 	let loading = false;
 
-	/** Reads the limits unless a read is under way; a failed read keeps
-	 * the last answer and marks it stale. */
+	/** Reads the limits unless a read is under way; a failed read, or a
+	 * failed GitHub read alone, keeps the last answer (of GitHub's budgets
+	 * only, for the latter) and marks it stale. */
 	async function refresh() {
 		if (loading) {
 			return;
 		}
 		loading = true;
 		try {
-			limits = await load();
-			failed = false;
+			const next = await load();
+			limits = { accounts: next.accounts, github: next.github ?? limits?.github ?? [] };
+			failed = next.github === null;
 		} catch {
 			failed = true;
 		} finally {

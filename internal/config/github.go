@@ -28,9 +28,9 @@ const (
 	DefaultGitHubGrace    = 10 * time.Minute
 )
 
-// DefaultGitHubRateLimitInterval paces the rate limit reads: GET
-// /rate_limit does not count against the limit, and a reading is never
-// older than this.
+// DefaultGitHubRateLimitInterval paces the rate limit reads (GET
+// /rate_limit does not count against the limit); a failed read keeps the
+// last reading, which can then be older than this.
 const DefaultGitHubRateLimitInterval = 5 * time.Minute
 
 func (r *reader) github() GitHub {

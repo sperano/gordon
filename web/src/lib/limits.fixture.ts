@@ -1,4 +1,4 @@
-// An account for the tests: every field set, overridable.
+// An account and a GitHub budget for the tests: every field set, overridable.
 import type { GitHubRateLimit } from './githubLimits';
 import type { AccountLimit, AccountUsage, LimitWindow } from './limits';
 
