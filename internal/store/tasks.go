@@ -71,6 +71,12 @@ type TaskRow struct {
 	// sync never writes it (a new row takes its project's setting, and
 	// the owner's set-fix-suggestions command sets it: SetFixSuggestions).
 	FixSuggestions bool
+	// AutoMerge is the auto-merge flag: the task carries the auto-merge
+	// label its trusted creator made, so its pull request is merged once
+	// ready. The task sync writes it from the labels; routing reads the
+	// label itself from the fresh task, never this copy. Only TaskView
+	// reads it.
+	AutoMerge bool
 	// Cores and Memory are the task's choices of cores and memory limit:
 	// each the name of a choice of the dispatch configuration
 	// (core_labels, memory_labels), "" for none. The task sync fills one
@@ -192,10 +198,10 @@ func lastPerTask(rows []TaskRow) []TaskRow {
 // (NULL). label_ms is the manual-steps label; the flag is also set by
 // post-merge steps left to run on an open task (post_merge_steps_pending).
 const taskColumns = `(SELECT v, p, ti, coalesce(nullif(s, ''), 'backlog') AS s, m, a, e, l, label_ms,
-		nullif(c, '') AS c, nullif(mem, '') AS mem, d, ord
+		nullif(c, '') AS c, nullif(mem, '') AS mem, d, am, ord
 	FROM unnest($1::bigint[], $2::text[], $3::text[], $4::text[], $5::text[], $6::text[], $7::text[],
-		$8::boolean[], $9::boolean[], $10::text[], $11::text[], $12::text[])
-		WITH ORDINALITY AS x(v, p, ti, s, m, a, e, l, label_ms, c, mem, d, ord)) AS u`
+		$8::boolean[], $9::boolean[], $10::text[], $11::text[], $12::text[], $13::boolean[])
+		WITH ORDINALITY AS x(v, p, ti, s, m, a, e, l, label_ms, c, mem, d, am, ord)) AS u`
 
 // manualSteps is the manual-steps flag of a row in status (an SQL
 // expression) of the unnested u.
@@ -228,9 +234,9 @@ func upsertTasks(ctx context.Context, tx pgx.Tx, rows []TaskRow) (int, error) {
 	args := taskArgs(rows)
 	inserted, err := tx.Exec(ctx, `INSERT INTO tasks
 			(vikunja_id, project, title, status, mode, agent, effort, flag_local, flag_manual_steps,
-				flag_fix_suggestions, cores, memory, description)
+				flag_fix_suggestions, cores, memory, description, flag_auto_merge)
 		SELECT v, p, ti, s, m, coalesce(nullif(a, ''), ps.default_agent), coalesce(nullif(e, ''), ps.default_effort),
-			l, `+manualSteps("u.s")+`, coalesce(ps.fix_suggestions, $13), c, mem, d
+			l, `+manualSteps("u.s")+`, coalesce(ps.fix_suggestions, $14), c, mem, d, am
 		FROM `+taskColumns+` LEFT JOIN project_settings ps ON ps.project = u.p
 		WHERE NOT EXISTS (SELECT 1 FROM tasks t WHERE t.vikunja_id = u.v)
 		ORDER BY ord
@@ -242,27 +248,27 @@ func upsertTasks(ctx context.Context, tx pgx.Tx, rows []TaskRow) (int, error) {
 			agent = coalesce(nullif(u.a, ''), t.agent), effort = coalesce(nullif(u.e, ''), t.effort),
 			flag_local = u.l, flag_manual_steps = `+manualSteps("t.status")+`,
 			cores = coalesce(t.cores, u.c), memory = coalesce(t.memory, u.mem), archived_at = NULL,
-			description = coalesce(t.description, u.d), updated_at = now()
+			description = coalesce(t.description, u.d), flag_auto_merge = u.am, updated_at = now()
 		FROM `+taskColumns+`
 		WHERE t.vikunja_id = u.v
 			AND (t.project, t.title, t.mode, t.agent, t.effort, t.flag_local, t.flag_manual_steps, t.cores, t.memory,
-				t.archived_at, t.description)
+				t.archived_at, t.description, t.flag_auto_merge)
 			IS DISTINCT FROM (u.p, u.ti, `+keptMode+`, coalesce(nullif(u.a, ''), t.agent),
 				coalesce(nullif(u.e, ''), t.effort), u.l, `+manualSteps("t.status")+`, coalesce(t.cores, u.c),
-				coalesce(t.memory, u.mem), NULL::timestamptz, coalesce(t.description, u.d))`, args...)
+				coalesce(t.memory, u.mem), NULL::timestamptz, coalesce(t.description, u.d), u.am)`, args...)
 	if err != nil {
 		return 0, err
 	}
 	return int(inserted.RowsAffected() + updated.RowsAffected()), nil
 }
 
-// taskArgs are rows as taskColumns' arrays, $1 to $12.
+// taskArgs are rows as taskColumns' arrays, $1 to $13.
 func taskArgs(rows []TaskRow) []any {
 	var (
 		ids                                    []int64
 		projects, titles, statuses, modes, ags []string
 		efforts, cores, memories               []string
-		locals, manuals                        []bool
+		locals, manuals, autoMerges            []bool
 		descriptions                           []*string
 	)
 	for _, r := range rows {
@@ -271,9 +277,10 @@ func taskArgs(rows []TaskRow) []any {
 		ags, efforts = append(ags, r.Agent), append(efforts, r.Effort)
 		locals, manuals = append(locals, r.Local), append(manuals, r.ManualSteps)
 		cores, memories = append(cores, r.Cores), append(memories, r.Memory)
-		descriptions = append(descriptions, r.Description)
+		descriptions, autoMerges = append(descriptions, r.Description), append(autoMerges, r.AutoMerge)
 	}
-	return []any{ids, projects, titles, statuses, modes, ags, efforts, locals, manuals, cores, memories, descriptions}
+	return []any{ids, projects, titles, statuses, modes, ags, efforts, locals, manuals, cores, memories, descriptions,
+		autoMerges}
 }
 
 // edge is a relation by Gordon task id.

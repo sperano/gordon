@@ -13,8 +13,8 @@ import { TASK_BUILD_FIELDS, type TaskBuild } from './builds';
 export const PAGE_LIMIT = 1000;
 
 const SUMMARY =
-	'id vikunjaId project title status mode agent effort cores memory local manualSteps fixSuggestions archived deleted ' +
-	'createdAt updatedAt ' +
+	'id vikunjaId project title status mode agent effort cores memory local manualSteps fixSuggestions autoMerge archived ' +
+	'deleted createdAt updatedAt ' +
 	'snoozedUntil snoozedUntilUnblocked openBlockers';
 
 /** An attachment's fields, as the task query and attachUploads read them. */
@@ -112,6 +112,8 @@ export interface TaskSummary {
 	manualSteps: boolean;
 	/** Whether review bots' suggestions start follow-ups on the task's pull requests: read by the task page only. */
 	fixSuggestions?: boolean;
+	/** Whether the task carries the trusted auto-merge label, as the task sync last read it: read by the task page only. */
+	autoMerge?: boolean;
 	/** Archived by the Vikunja import: read-only, every command on it refused. */
 	archived: boolean;
 	/** Deleted by the owner (deleteTask): off the board, the list and the inbox. */

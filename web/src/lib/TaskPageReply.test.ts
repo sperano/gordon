@@ -223,6 +223,59 @@ describe('TaskPage command row', () => {
 		expect(within(screen.getByRole('list', { name: 'Commands sent' })).getByRole('alert').textContent).toBe('refused: auto-merge-off');
 	});
 
+	const autoMergeButton = () => within(screen.getByRole('group', { name: 'No-model commands' })).getByRole<HTMLButtonElement>('button', { name: /^Auto merge/ });
+
+	it('shows auto merge on for a task that carries it', async () => {
+		const t = thread({ pullRequests: [pr] });
+		setup({ ...t, task: { ...t.task, autoMerge: true } });
+		await settle();
+		expect(autoMergeButton().textContent?.trim()).toBe('✓ Auto merge on');
+		expect(autoMergeButton().getAttribute('aria-pressed')).toBe('true');
+		expect(autoMergeButton().disabled).toBe(true);
+	});
+
+	it('shows auto merge on once the stream says the task carries it', async () => {
+		const t = thread({ pullRequests: [pr] });
+		const { emit } = setup(t);
+		await settle();
+		expect(autoMergeButton().getAttribute('aria-pressed')).toBe('false');
+		await emit('task', { ...t.task, autoMerge: true });
+		await settle();
+		expect(autoMergeButton().getAttribute('aria-pressed')).toBe('true');
+	});
+
+	it('shows an auto merge sent on once the transcript records it, and off again if it is refused', async () => {
+		const { emit } = setup(thread({ pullRequests: [pr] }));
+		await settle();
+		await fireEvent.click(autoMergeButton());
+		await settle();
+		expect(autoMergeButton().getAttribute('aria-pressed')).toBe('false');
+		const key = commandKey(1001, 'k1');
+		await emit('entry', entry(10, { source: 'gordon', kind: 'command', author: '', detail: 'merge-when-green', body: '', key }));
+		expect(autoMergeButton().textContent?.trim()).toBe('✓ Auto merge on');
+		await emit('entry', entry(11, { source: 'gordon', kind: 'notice', author: 'gordon', detail: 'refused auto-merge-off', body: 'merge-when-green was refused: auto-merge-off', key: `${key}/refused` }));
+		expect(autoMergeButton().textContent?.trim()).toBe('Auto merge');
+		expect(autoMergeButton().disabled).toBe(false);
+	});
+
+	it('turns a recorded auto merge off once the sync that read it clears it', async () => {
+		const t = thread({ pullRequests: [pr] });
+		const { emit } = setup(t);
+		await settle();
+		await fireEvent.click(autoMergeButton());
+		await settle();
+		await emit('entry', entry(10, { source: 'gordon', kind: 'command', author: '', detail: 'merge-when-green', body: '', key: commandKey(1001, 'k1') }));
+		expect(autoMergeButton().textContent?.trim()).toBe('✓ Auto merge on');
+		await emit('task', { ...t.task, autoMerge: true });
+		await settle();
+		expect(autoMergeButton().getAttribute('aria-pressed')).toBe('true');
+		await emit('task', { ...t.task, autoMerge: false });
+		await settle();
+		expect(autoMergeButton().textContent?.trim()).toBe('Auto merge');
+		expect(autoMergeButton().getAttribute('aria-pressed')).toBe('false');
+		expect(autoMergeButton().disabled).toBe(false);
+	});
+
 	const live = () => thread({ runs: [{ name: 'vik-1-impl', family: 'task-implement', agent: 'claude-opus', state: 'active', phase: null, generation: 1, createdAt: '2026-12-06T12:00:00Z', updatedAt: '2026-12-06T12:00:00Z' }] });
 
 	it('asks before closing, and sends the close once confirmed', async () => {

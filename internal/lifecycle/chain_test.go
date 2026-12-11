@@ -169,7 +169,7 @@ func TestParallelChainStartedNotice(t *testing.T) {
 			}
 			cs := f.posts(40)
 			if len(cs) != 1 || !strings.Contains(cs[0].Comment, c.want) ||
-				!notice.ChainStartedFor([]event.TaskComment{{Author: gordon, Body: notice.HTML(cs[0].Comment)}}, gordon, "https://vikunja.example", 41) {
+				!notice.ChainStartedFor([]event.TaskComment{{Author: gordon, Body: notice.HTML(cs[0].Comment)}}, gordon, 41) {
 				t.Fatalf("comments %+v, want one started notice saying %q", cs, c.want)
 			}
 		})
