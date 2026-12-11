@@ -204,6 +204,7 @@ func TestCommandDetail(t *testing.T) {
 		"set-fix-suggestions off":       {Name: event.CommandSetFixSuggestions, FixSuggestions: new(false)},
 		"set-fix-suggestions on":        {Name: event.CommandSetFixSuggestions, FixSuggestions: new(true)},
 		"set-agent claude-sonnet":       {Name: event.CommandSetAgent, Agent: "claude-sonnet"},
+		"move dummy":                    {Name: event.CommandMove, Project: "dummy"},
 		"retract":                       {Name: event.CommandRetract},
 		"ask":                           {Name: event.CommandAsk, Text: "why?"},
 		"retract comment 9001":          {Name: event.CommandRetract, Comment: 9001},

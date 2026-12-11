@@ -10,6 +10,7 @@ import (
 	"github.com/sperano/gordon/internal/event"
 	"github.com/sperano/gordon/internal/graph"
 	"github.com/sperano/gordon/internal/graph/graphtest"
+	"github.com/sperano/gordon/internal/profile"
 	"github.com/sperano/gordon/internal/store"
 )
 
@@ -47,6 +48,8 @@ func TestEachMutationStoresItsCommand(t *testing.T) {
 			event.Command{Name: event.CommandSetFixSuggestions, FixSuggestions: new(true)}},
 		{"set agent", `setAgent(id: 1, key: "k", agent: "claude-sonnet")`, "setAgent",
 			event.Command{Name: event.CommandSetAgent, Agent: "claude-sonnet"}},
+		{"move", `moveTask(id: 1, key: "k", project: "dummy")`, "moveTask",
+			event.Command{Name: event.CommandMove, Project: "dummy"}},
 		{"do", `sendMessage(id: 1, key: "k", mode: DO, text: "wrap the call, *then* go")`, "sendMessage",
 			event.Command{Name: event.CommandDo, Text: "wrap the call, *then* go"}},
 		{"note", `sendMessage(id: 1, key: "k", mode: NOTE, text: "tried *X*, it failed")`, "sendMessage",
@@ -100,6 +103,8 @@ func TestMutationArgumentsTheCommandRefuses(t *testing.T) {
 			"bad command: retract takes a comment or a message, not both"},
 		"long message": {`sendMessage(id: 1, key: "k", mode: ASK, text: "` + strings.Repeat("a", event.MaxAskText+1) + `")`,
 			"bad command: text is over 16384 bytes"},
+		"move without a project": {`moveTask(id: 1, key: "k", project: "")`,
+			"bad command: project must be 1 to 64 characters of A-Z a-z 0-9 . _ -"},
 		"bad agent": {`startTask(id: 1, key: "k", agent: "claude opus")`,
 			"bad command: agent must be 1 to 64 characters of A-Z a-z 0-9 . _ -"},
 	}
@@ -203,6 +208,24 @@ func TestMessageModeWithoutACommandIsRefused(t *testing.T) {
 	_, err := r.Mutation().SendMessage(context.Background(), 1, "k", graph.MessageMode("DISCUSS"), "x")
 	if !errors.Is(err, graph.ErrBadCommand) || len(s.Commands) != 0 {
 		t.Fatalf("SendMessage(DISCUSS) = %v with commands %+v, want ErrBadCommand and none", err, s.Commands)
+	}
+}
+
+// TestTaskMoveProjects: a task's move targets are every configured
+// project but its own, in the configuration's order; a task of a project
+// the configuration does not name has none.
+func TestTaskMoveProjects(t *testing.T) {
+	routing := testRouting()
+	routing.Projects = append([]profile.Project{{Name: "dummy", VikunjaID: 3}}, routing.Projects...)
+	for project, want := range map[string]string{
+		"gordon": `["dummy","wiki"]`,
+		"dummy":  `["gordon","wiki"]`,
+		"gone":   `[]`,
+	} {
+		v := view(1, store.StatusBacklog, 0)
+		v.Row.Project = project
+		r := &graph.Resolver{Store: &graphtest.Store{Views: []store.TaskView{v}}, Routing: routing}
+		wantData(t, runResolver(t, r, `{ task(id: 1) { moveProjects } }`), `{"task":{"moveProjects":`+want+`}}`)
 	}
 }
 

@@ -144,6 +144,14 @@ type Mutation {
   """
   setAgent(id: ID!, key: String!, agent: String!): CommandReceipt!
   """
+  Queues the move of the task to the configured project project (its
+  name): its Vikunja task's project and its row's. Refused while an agent
+  run of the task is live, while the task is in review or ready to merge
+  or its pull request is open, and on an archived task; a project that is none of the configured ones is
+  rejected.
+  """
+  moveTask(id: ID!, key: String!, project: String!): CommandReceipt!
+  """
   Queues the creation of a task titled title (at most 250 bytes) in a
   configured project, described by description (Markdown, at most 16 KiB,
   never parsed for quick-add tokens), with its typed fields; it appears
@@ -403,7 +411,7 @@ enum MessageMode {
 "A stored command: its outcome lands in the task's status and transcript."
 type CommandReceipt {
   task: ID!
-  "The /v2/ API's name of the command: start, cancel, close, re-review, merge-when-green, set-relation, run-steps, retract, ask, fan-out, do, note, approve-subtasks, reject-subtasks, set-fix-suggestions or set-agent."
+  "The /v2/ API's name of the command: start, cancel, close, re-review, merge-when-green, set-relation, run-steps, retract, ask, fan-out, do, note, approve-subtasks, reject-subtasks, set-fix-suggestions, set-agent or move."
   command: String!
   "The key was already sent for the task: the first command sent with it is the one decided."
   duplicate: Boolean!
@@ -501,6 +509,8 @@ type Task {
   messageModes: [MessageMode!]!
   "The agents setAgent takes: every configured agent, sorted; empty for a task of a project the configuration does not name."
   agents: [String!]!
+  "The projects moveTask takes: every configured project but the task's own, in the configuration's order; empty for a task of a project the configuration does not name."
+  moveProjects: [String!]!
   "The task's description (Vikunja HTML) as the Vikunja import read it; null before an import."
   description: String
   "The attachments Gordon holds (copied by the Vikunja import, or uploaded in the web app), oldest first."

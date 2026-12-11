@@ -138,7 +138,7 @@ var flagValues = map[bool]string{true: "on", false: "off"}
 // CommandDetail is a command entry's detail: the command and its
 // arguments, "start claude-opus", "set-relation blocked_by 12",
 // "set-relation remove related 12", "set-flag local on",
-// "set-fix-suggestions off", a chain step's
+// "set-fix-suggestions off", "move dummy", a chain step's
 // "start claude-opus chain 12", "retract comment 9001", "retract message
 // 12", "ask", "do". A comment's, an ask's or a do's text and a subtask's
 // title stay out: the reply is its own entry, the subtask its subtask
@@ -147,6 +147,9 @@ func CommandDetail(c event.Command) string {
 	parts := []string{string(c.Name)}
 	if c.Agent != "" {
 		parts = append(parts, c.Agent)
+	}
+	if c.Name == event.CommandMove {
+		parts = append(parts, c.Project)
 	}
 	if c.Chain != 0 {
 		parts = append(parts, "chain", strconv.FormatInt(c.Chain, 10))

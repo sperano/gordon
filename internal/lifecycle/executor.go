@@ -112,6 +112,9 @@ type Executor struct {
 	// TaskAgents writes the agent of a set-agent's task row (nil: a
 	// set-agent fails).
 	TaskAgents TaskAgents
+	// TaskMoves writes the project of a move-task's task row (nil: a
+	// move-task fails).
+	TaskMoves TaskMoves
 	// Uploads reads the files a create-task attaches and copies them into
 	// the task's attachments (nil: a create-task with attachments fails
 	// once its task is set up).
@@ -193,6 +196,8 @@ func (e *Executor) handler(k action.Kind) (handler, bool) {
 		return handler{e.newTaskApplied, e.createNewTask}, true // checks again under the target lock
 	case action.SetAgent:
 		return handler{e.setAgentApplied, e.setAgent}, true
+	case action.MoveTask:
+		return handler{e.moveTaskApplied, e.moveTask}, true
 	}
 	return handler{}, false
 }

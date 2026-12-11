@@ -1519,7 +1519,11 @@ server do not change.
   `setFixSuggestions(id, key, on)` `set-fix-suggestions`;
   `setAgent(id, key, agent)` `set-agent`, which `Task.agents` (every
   configured agent, sorted; none in a project the routing file lacks)
-  offers. `Task.messageModes` lists the modes the reply box offers a task:
+  offers; `moveTask(id, key, project)` `move`, which `Task.moveProjects`
+  (every configured project but the task's own, in the routing file's
+  order; none in a project it lacks) offers, the task page only on an
+  open, unarchived task with no live agent run and not in review, after
+  a confirmation. `Task.messageModes` lists the modes the reply box offers a task:
   `DO` then `NOTE` in a configured project, `ASK` first where the project has an
   `ask_session`, none in a project the routing file lacks (the web app's
   reply box defaults to ask, turns ask off with the reason where the
@@ -2131,7 +2135,7 @@ The model-free commands. A start, a cancel and a close decide their
 runs from the task row's status and the ledger, as the Kanban drag does
 (a card moved into Doing is a start, back to the backlog a cancel,
 marked done a close); the others are the writes of a Gordon action (an
-existing one, or `create-subtask`'s, `create-task`'s, `ask`'s, `set-fix-suggestions`'s or `set-agent`'s own), so the family that
+existing one, or `create-subtask`'s, `create-task`'s, `ask`'s, `set-fix-suggestions`'s, `set-agent`'s or `move`'s own), so the family that
 action belongs to, if any, does the rest from the update it causes
 (`ask`'s `ask-session` belongs to none: it records its reply itself, see
 "Ask lane"). A `do` is no write at all but the owner's message: it is
@@ -2161,6 +2165,7 @@ decided as the follow-up families decide a `/gordon` comment:
 | `set-flag` (agents only) | the flag's label (`local`, or `manual steps after merge` for `manual_steps`) added or removed | the task sync updates the row's flag |
 | `set-fix-suggestions` | the task row's fix-suggestions flag set to `fix_suggestions` (`true` or `false`) in Gordon's store: a `set-fix-suggestions` action on `vikunja/task/<id>`, value `on` or `off`, its key ending in the command's (each command its own write; the last one decided wins). A task without a row has no flag: the action is done without a write | the task's pull requests count review bots' suggestions, or stop, from their next review or readiness pass |
 | `set-agent` | `agent` (a configured agent variant) made the task's one agent: a `set-agent` action on `vikunja/task/<id>`, value the agent, its key ending in the command's, that unassigns the task's other agent users in Vikunja, assigns the agent unless it has it (a user of the task's project, looked up before anything is unassigned), then writes the task row's `agent` on the task lock's transaction; an action a set-agent of the task queued after it supersedes (one not dead-lettered or cancelled) changes nothing, whichever takes the lock first. Rejected with `unknown-agent`; refused with `task-done`, `no-agent-label`, `run-active` while an implementation or discuss run of the task is live (it keeps the agent it started with). A command naming the task's current agent still queues the action, which then writes nothing unless an earlier set-agent still queued changes the agent first, so the last command wins. The row's effort is left as it is | the task's next start, follow-up, conflict run and wake take the agent (its model) |
+| `move` (owner, and agents through `move_task`) | the task moved to `project` (a configured project's name): a `move-task` action on `vikunja/task/<id>`, value the project's Vikunja id, detail its name, its key ending in the command's, that sends the Vikunja task back with its `project_id` changed and no `bucket_id` (Vikunja files it in the new project's default bucket), then writes the task row's `project` on the task lock's transaction, so the task sync, which reads the project from Vikunja, keeps it; an action a move of the task queued after it supersedes changes nothing. Rejected with `unknown-project`; refused with `run-active` while an implementation or discuss run of the task is live, `pr-open` while it is in `review` or `ready_to_merge` or its latest linked agent pull request (read fresh) is open, and `task-archived`; a move to the task's own project is the duplicate `same-project`. Its runs, branch and transcript keep their names (they are keyed by the task's ids, not its project) | the task's next runs take the new project's Workspace, repository and settings |
 
 The worker refuses from the task row and the fresh task, and the refusal
 is the decision's reason: `task-done`, `in-progress` (a row `running`,
@@ -2174,20 +2179,22 @@ move), `no-live-agent`, `pr-open`,
 `waiting-for-argocd`, `nothing-queued`, `ask-lane-off`, `fan-out-off`, `subtask-depth`, `subtask-cap`,
 `not-agent-subtask`, `nothing-to-wait-for`, `unknown-proposal`, `no-proposals`, `owner-only`, `no-wake`,
 `wake-no-run`, `proposal-not-approved` (a start of an agent's subtask the owner has not approved), and the duplicates `run-active`, `run-exists`,
-`auto-merge-set`, `relation-set`, `flag-set` and `proposals-decided`; a `set-relation` also `relation-cycle`. A start that dispatched is the
+`auto-merge-set`, `relation-set`, `flag-set` and `proposals-decided`; a `set-relation` also `relation-cycle`; a `move` also `unknown-project`
+and the duplicate `same-project`. A start that dispatched is the
 decision's `dispatch`, one waiting for its blockers `act` with reason
 `blocked`; a cancel that dropped a waiting start is `act` with reason
 `blocked`.
 
 `POST /v2/tasks/{id}/commands` (the Gordon task id) takes
-`{"command","agent","relation":{"kind","other_task","remove"},"comment","message","text","proposals","fix_suggestions"}` (at most
+`{"command","agent","relation":{"kind","other_task","remove"},"comment","message","text","proposals","fix_suggestions","project"}` (at most
 128 KiB, nothing else; `agent` only with `start` and always with `set-agent`, 1 to 64 of
 `A-Z a-z 0-9 . _ -`; `comment` only with `retract`, a positive Vikunja
 comment id; `message` only with `retract`, a positive Gordon message id
 (the `message/<id>` ref of a `do`'s transcript entry), never with
 `comment`; `text` only and always with `ask`, `fan-out`, `do` and `note`, Markdown of at most
 16 KiB, UTF-8 without NUL and not blank; `proposals` only and always with `approve-subtasks` and `reject-subtasks`, 1 to 64 positive proposal ids; `fix_suggestions` (a boolean)
-only and always with `set-fix-suggestions`; `relation` only and always with `set-relation`, its
+only and always with `set-fix-suggestions`; `project` only and always with `move`, 1 to 64 of
+`A-Z a-z 0-9 . _ -`; `relation` only and always with `set-relation`, its
 `other_task` a Vikunja task id, not a Gordon one; the agent commands are
 refused, 400 naming the MCP server, as is Gordon's own `wake`, and `create-task`, which names a
 project, 400) and an `Idempotency-Key` header (1 to 128 of
@@ -2253,7 +2260,8 @@ any other task id is refused with the same message whether or not it
 exists. `list_relations` and `list_subtasks` of a related task list only
 its relations to tasks in that scope, never a task two relations away. Tools (`tools/list`; each takes an optional `task_id`, a Gordon
 task id, defaulting to the token's task; all annotated read-only but
-`set_post_merge_steps` and the write tools, which take no `task_id`):
+`set_post_merge_steps` and the write tools, which take no `task_id` but
+`move_task`):
 
 | Tool | Answer (`structuredContent`, and the same JSON as text) |
 | --- | --- |
@@ -2271,8 +2279,10 @@ task id, defaulting to the token's task; all annotated read-only but
 | `wait_for_subtasks` | `task_ids` (at most 64 Gordon ids of the task's agent subtasks; none: every one not yet reported): a `wait-for-subtasks` command |
 | `set_relation` | `kind` (`parent`, `subtask`, `blocked_by`, `blocking`, `related`: how the token's task stands to the other), `other_task_id` (a Gordon task id in the token's task's project or already related to it; any other is refused like an out-of-scope read, and one without a Vikunja task is refused), `remove`: a `set-relation` command |
 | `set_flag` | `flag` (`local` or `manual_steps`), `value` (required boolean): a `set-flag` command |
+| `move_task` | `project` (required, a configured project's name; another is refused not found), `task_id` (a Gordon id of a subtask the token's task's agent created, its proposal's task; omitted: the token's own task; any other task is refused the same whether or not it exists): a `move` command on that task |
 
-The write tools act on the token's own task only and each takes an
+The write tools act on the token's own task only (`move_task` also on
+the subtasks its agent created) and each takes an
 optional `request_id` (1 to 64 of `A-Z a-z 0-9 . _ : ~ -`); a call
 without one gets a random one, except `create_subtasks`, `create_subtask`
 and `wait_for_subtasks`, whose request id is then derived (`sha-` and
@@ -2349,6 +2359,7 @@ token:
 | --- | --- |
 | `find_triage_tasks` | `fingerprint` (required, `<namespace>/<owner kind>/<owner name>/<reason>`, at most 512 of `A-Z a-z 0-9 . _ -` and the three slashes): `{"fingerprint","tasks":[{"task_id","project","title","done","status"}]}`, the open and done tasks labelled `cluster-triage` whose description holds it as a whole token, not inside a longer fingerprint (Vikunja's search, filter `done = false \|\| done = true`), oldest first, the newest 20; `task_id` 0 and no `project` or `status` for a task the task sync has not mirrored yet |
 | `file_triage_task` | `project` (required, a configured project's name), `title` (required), `description` (Markdown, at most 15855 bytes: the rest of the 16 KiB is kept for the fingerprint line), `fingerprint` (required, as above; appended to the description as `` Fingerprint: `<fingerprint>` `` unless it holds it already as a whole token), `related_task_ids` (at most 8 Gordon ids of `cluster-triage` tasks: a regression's; any other task is refused the same whether or not it exists), `request_id`: `{"project","request_id","duplicate","note"}` |
+| `move_task` | `project` (required, a configured project's name), `task_id` (required, the Gordon id of a `cluster-triage` task: any other task is refused the same whether or not it exists), `request_id`: a `move` command on that task (`command/task/<vikunja id>/mcp-move_task-<request id>`), answered as the write tools are |
 
 `file_triage_task` stores a `create-task` command on the project
 (`command/project/<project>/mcp-file_triage_task-<request id>`, the

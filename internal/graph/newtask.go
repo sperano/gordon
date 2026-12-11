@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"slices"
 	"sort"
 
 	"github.com/sperano/gordon/internal/event"
@@ -85,6 +86,17 @@ func (r *Resolver) taskAgents(project string) []string {
 		out = append(out, a.Name)
 	}
 	return out
+}
+
+// moveProjects are the projects a task of project may be moved to:
+// every configured one but its own, in the configuration's order, none
+// from a project the configuration does not name (the worker decides no
+// command on its tasks).
+func (r *Resolver) moveProjects(project string) []string {
+	if _, ok := r.Routing.ProjectNamed(project); !ok {
+		return []string{}
+	}
+	return slices.DeleteFunc(r.projectNames(), func(p string) bool { return p == project })
 }
 
 // newTaskOptions are what a new task may take in each configured

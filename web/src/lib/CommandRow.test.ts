@@ -51,6 +51,51 @@ describe('CommandRow', () => {
 		expect(select.value).toBe('');
 	});
 
+	it('moves the task to the project picked once confirmed, then shows its prompt again', async () => {
+		const onmove = vi.fn();
+		render(CommandRow, {
+			commands: [],
+			projects: ['dummy', 'sillage'],
+			sent: [],
+			busy: new Set<string>(),
+			onsend: vi.fn(),
+			onretry: vi.fn(),
+			ondismiss: vi.fn(),
+			onmove
+		});
+		const select = screen.getByRole('combobox', { name: 'Move to project' }) as HTMLSelectElement;
+		expect(within(select).getAllByRole('option').map((o) => o.textContent)).toEqual(['Move to…', 'dummy', 'sillage']);
+		await fireEvent.change(select, { target: { value: 'sillage' } });
+		expect(select.value).toBe('');
+		expect(onmove).not.toHaveBeenCalled();
+		const confirm = screen.getByRole('group', { name: 'Confirm move' });
+		expect(within(confirm).getByRole('alert').textContent).toBe('Move this task to sillage?');
+		await fireEvent.click(within(confirm).getByRole('button', { name: 'Keep as is' }));
+		expect(screen.queryByRole('group', { name: 'Confirm move' })).toBeNull();
+		await fireEvent.change(select, { target: { value: 'dummy' } });
+		await fireEvent.click(within(screen.getByRole('group', { name: 'Confirm move' })).getByRole('button', { name: 'Move' }));
+		expect(onmove.mock.calls).toEqual([['dummy']]);
+		expect(screen.queryByRole('group', { name: 'Confirm move' })).toBeNull();
+	});
+
+	it('waits with the move select while a move is on its way', () => {
+		render(CommandRow, {
+			commands: [],
+			projects: ['dummy'],
+			sent: [],
+			busy: new Set(['moveTask']),
+			onsend: vi.fn(),
+			onretry: vi.fn(),
+			ondismiss: vi.fn()
+		});
+		expect((screen.getByRole('combobox', { name: 'Move to project' }) as HTMLSelectElement).disabled).toBe(true);
+	});
+
+	it('offers no move select without projects', () => {
+		setup(REVIEW);
+		expect(screen.queryByRole('combobox', { name: 'Move to project' })).toBeNull();
+	});
+
 	it('offers no agent select without agents', () => {
 		setup(REVIEW);
 		expect(screen.queryByRole('combobox', { name: 'Change agent' })).toBeNull();

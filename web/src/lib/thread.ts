@@ -21,6 +21,7 @@ export const ATTACHMENT_FIELDS = 'id vikunjaId fileName contentType size created
 const SIDE_FIELDS = `${SUMMARY}
     messageModes
     agents
+    moveProjects
     description
     attachments { ${ATTACHMENT_FIELDS} }
     relations {
@@ -179,6 +180,8 @@ export interface Thread {
 	messageModes: MessageMode[];
 	/** The agents the task may be set to; none in a project Gordon does not route. */
 	agents: string[];
+	/** The projects the task may be moved to: every routed one but its own; none in a project Gordon does not route. */
+	moveProjects: string[];
 	/** The task's description as imported, Vikunja HTML or Markdown (isHtml); null before an import. */
 	description: string | null;
 	attachments: Attachment[];
@@ -214,6 +217,7 @@ export async function loadThread(fetchFn: Fetch, id: string): Promise<Thread | n
 		attachments,
 		messageModes,
 		agents,
+		moveProjects,
 		relations,
 		siblings,
 		pullRequests,
@@ -243,6 +247,7 @@ export async function loadThread(fetchFn: Fetch, id: string): Promise<Thread | n
 		attachments,
 		messageModes,
 		agents,
+		moveProjects,
 		relations,
 		siblings,
 		pullRequests,
@@ -271,6 +276,7 @@ export async function loadSide(fetchFn: Fetch, id: string): Promise<ThreadSide |
 		attachments,
 		messageModes,
 		agents,
+		moveProjects,
 		relations,
 		siblings,
 		pullRequests,
@@ -286,6 +292,7 @@ export async function loadSide(fetchFn: Fetch, id: string): Promise<ThreadSide |
 		attachments,
 		messageModes,
 		agents,
+		moveProjects,
 		relations,
 		siblings,
 		pullRequests,

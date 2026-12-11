@@ -82,6 +82,11 @@ func (r *mutationResolver) SetAgent(ctx context.Context, id ID, key string, agen
 	return r.command(ctx, id, key, event.Command{Name: event.CommandSetAgent, Agent: agent})
 }
 
+// MoveTask is the resolver for the moveTask field.
+func (r *mutationResolver) MoveTask(ctx context.Context, id ID, key string, project string) (*CommandReceipt, error) {
+	return r.command(ctx, id, key, event.Command{Name: event.CommandMove, Project: project})
+}
+
 // CreateTask is the resolver for the createTask field.
 func (r *mutationResolver) CreateTask(ctx context.Context, project string, key string, title string, description *string, fields *NewTaskFields) (*CreateTaskReceipt, error) {
 	return r.createTask(ctx, project, key, title, description, fields)

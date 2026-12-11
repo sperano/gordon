@@ -75,6 +75,10 @@ func TestWorkerAcceptsAgentCommands(t *testing.T) {
 		t.Fatalf("worker insert of an owner's command = %v, want permission denied", err)
 	}
 	assertNoAgentGo(t, conn, ws)
+	move := event.Command{Key: "mcp-move_task-r1", Task: 2080, Name: event.CommandMove, Project: "dummy"}
+	if key, dup, err := ws.AcceptAgentCommand(ctx, move); err != nil || dup || key != "command/task/2080/mcp-move_task-r1" {
+		t.Fatalf("agent move = %q, %t, %v; want stored", key, dup, err)
+	}
 }
 
 // assertNoAgentGo: the worker role (whose connection serves the agents'

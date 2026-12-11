@@ -22,6 +22,8 @@
 	import ThreadEntry from './ThreadEntry.svelte';
 	import {
 		AGENT_SLOT,
+		MOVE_SLOT,
+		moveTargets,
 		agentTargets,
 		doHint,
 		MODE_LABELS,
@@ -179,6 +181,9 @@
 	const agentChoices = $derived(
 		page ? agentTargets(page.task.status, page.task.archived, page.side.agents, page.task.agent) : []
 	);
+	const moveChoices = $derived(
+		page ? moveTargets(page.task.status, page.task.archived, page.side.moveProjects, page.side.runs) : []
+	);
 	const progress = $derived.by(() => {
 		const entries = page?.entries ?? [];
 		const out = new Map<string, Progress>();
@@ -201,6 +206,10 @@
 
 	function setAgent(api: CommandsApi, agent: string) {
 		void outbox.send(AGENT_SLOT, `Agent: ${agent}`, '', (key) => api.setAgent(id, key, agent));
+	}
+
+	function moveTask(api: CommandsApi, project: string) {
+		void outbox.send(MOVE_SLOT, `Move to ${project}`, '', (key) => api.moveTask(id, key, project));
 	}
 
 	function retract(api: CommandsApi, messageId: string) {
@@ -488,10 +497,12 @@
 				<CommandRow
 					commands={applicable}
 					agents={agentChoices}
+					projects={moveChoices}
 					sent={sentCommands}
 					{busy}
 					onsend={(spec) => sendCommand(api, spec)}
 					onagent={(agent) => setAgent(api, agent)}
+					onmove={(project) => moveTask(api, project)}
 					onretry={(key) => void outbox.retry(key)}
 					ondismiss={(key) => outbox.dismiss(key)}
 				/>
