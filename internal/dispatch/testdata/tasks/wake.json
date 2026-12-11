@@ -2,7 +2,7 @@
   "apiVersion": "kelos.dev/v1alpha2",
   "kind": "Task",
   "metadata": {
-    "name": "vik-1624-gordon-wake-w3",
+    "name": "grdn-2051-gordon-wake-w3",
     "namespace": "kelos-agents",
     "labels": {
       "gordon.spe.quebec/managed": "true",

@@ -127,10 +127,20 @@ func doing(id int64, variant string, labels ...string) event.Task {
 		Assignees: []string{variant}, Buckets: []string{"Doing"}}
 }
 
+// implName is the name of the implementation run of legacy task id
+// (its runs on kelos/vikunja-<id>) by variant, its row given first.
+func (e *env) implName(t *testing.T, id int64, variant string) string {
+	t.Helper()
+	gordon := storetest.LegacyTaskGordonID(t, e.dbURL, id, "gordon")
+	return run.Identity{Family: run.TaskImplement, Project: "gordon", Variant: variant, TaskID: id}.
+		Keyed(run.TaskKey{GordonID: gordon, VikunjaBranch: true}).Name()
+}
+
 // implement stores a task.updated for task id (eligible in the fresh
 // state) and decides it; it returns the run name.
 func (e *env) implement(t *testing.T, id int64, variant string) string {
 	t.Helper()
+	name := e.implName(t, id, variant)
 	// Its status label shown, the decision queues the submission alone.
 	task := doing(id, variant, "gordon:running")
 	e.tasks.mu.Lock()
@@ -151,7 +161,7 @@ func (e *env) implement(t *testing.T, id int64, variant string) string {
 	if _, err := e.proc.Tick(ctx, ctx); err != nil {
 		t.Fatal(err)
 	}
-	return run.Identity{Family: run.TaskImplement, Project: "gordon", Variant: variant, TaskID: id}.Name()
+	return name
 }
 
 func (e *env) perform(t *testing.T) {
@@ -260,7 +270,7 @@ func TestWorkerDiedAfterCreatingIsNotRepeated(t *testing.T) {
 
 func TestLegacyTaskOfTheSameNameIsNotDuplicated(t *testing.T) {
 	e := newEnv(t, dispatch.Limits{})
-	name := run.Identity{Family: run.TaskImplement, Project: "gordon", Variant: "claude-opus", TaskID: implementID}.Name()
+	name := e.implName(t, implementID, "claude-opus")
 	e.kelos.Put(running(name, "claude-opus", "gordon", "kelos/vikunja-1624", kelos.PhaseRunning))
 	e.implement(t, implementID, "claude-opus")
 	e.perform(t)

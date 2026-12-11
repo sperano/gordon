@@ -41,7 +41,7 @@ func conflictedPR(labels ...string) *event.PullRequest {
 // conflictState is the fresh conflicted pr, linked to task 5 whose row
 // names agent.
 func conflictState(pr *event.PullRequest, agent string) route.State {
-	return route.State{PullRequest: pr, PRTask: &route.PRTask{Ref: run.VikunjaRef(5), ID: 5, Agent: agent}}
+	return route.State{PullRequest: pr, PRTask: &route.PRTask{Ref: run.VikunjaRef(5), ID: 5, GordonID: legacyGordonTask, Agent: agent}}
 }
 
 func TestEpisodeIsTheLegacyID(t *testing.T) {
@@ -62,7 +62,7 @@ func TestConflictDispatch(t *testing.T) {
 		replay.Ledger{})
 	fd := family(t, dec)
 	expectFamily(t, fd, run.PRConflict, route.Dispatch, "")
-	name := "vik-5-vigie-conflict-4-89abcdef-abc12345"
+	name := "grdn-7-vigie-conflict-4-89abcdef-abc12345"
 	if len(fd.Runs) != 1 {
 		t.Fatalf("runs %+v", fd.Runs)
 	}
@@ -149,7 +149,7 @@ func TestConflictRefusedBeforeTheState(t *testing.T) {
 
 func TestConflictRunDeduplicates(t *testing.T) {
 	r := router()
-	name := "vik-5-vigie-conflict-4-89abcdef-abc12345"
+	name := "grdn-7-vigie-conflict-4-89abcdef-abc12345"
 	st := conflictState(conflictedPR("kelos:follow-up"), "")
 	led := replay.Ledger{Runs: []route.RunRecord{{Name: name, Exists: true}}}
 	expectFamily(t, family(t, r.DecideAuthenticated(conflictEvent(t, "vigie", false), st, led)), run.PRConflict,

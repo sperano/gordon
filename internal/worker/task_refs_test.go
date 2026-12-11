@@ -76,7 +76,7 @@ func TestReadTaskPrefersTheVikunjaID(t *testing.T) {
 
 // TestStateReaderReadsAGordonBranchsLinkedTask: a pull request on a
 // kelos/task-<id> branch reads the linked task its Gordon id resolves
-// to, keeping the branch's ref; a resolution that fails leaves the
+// to, keeping the branch's ref and its Gordon id; a resolution that fails leaves the
 // linked task unread.
 func TestStateReaderReadsAGordonBranchsLinkedTask(t *testing.T) {
 	cfg := profile.Defaults()
@@ -84,10 +84,10 @@ func TestStateReaderReadsAGordonBranchsLinkedTask(t *testing.T) {
 	ev := prCommentEvent(cfg)
 	agent := fixedPRs{pr: event.PullRequest{Number: 3, Author: cfg.Policy.GitHubOwner, State: event.PullRequestOpen,
 		HeadRef: "kelos/task-900"}}
-	linked := &fakeLinked{agents: map[int64]string{5: "gpt-sol"}}
+	linked := &fakeLinked{agents: map[int64]string{5: "gpt-sol"}, rows: map[int64]int64{5: 901}}
 	st, err := StateReader{Config: cfg, PRs: agent, Linked: linked, Tasks: taskFive(), Refs: gordonFive()}.Read(
 		context.Background(), ev, replay.Ledger{})
-	if err != nil || st.PRTask == nil || st.PRTask.Ref != run.GordonRef(900) || st.PRTask.ID != 5 ||
+	if err != nil || st.PRTask == nil || st.PRTask.Ref != run.GordonRef(900) || st.PRTask.ID != 5 || st.PRTask.GordonID != 900 ||
 		st.PRTask.Agent != "gpt-sol" || !slices.Equal(st.PRTask.Labels, []string{"cores:4"}) {
 		t.Fatalf("linked task %+v (%v)", st.PRTask, err)
 	}

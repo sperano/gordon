@@ -43,7 +43,21 @@
       ]
     }
   },
-  "ledger": {},
+  "ledger": {
+    "tasks": [
+      {
+        "task_id": 4201,
+        "status": "backlog"
+      }
+    ],
+    "gordon_ids": [
+      {
+        "task_id": 4201,
+        "gordon_id": 201,
+        "vikunja_branch": true
+      }
+    ]
+  },
   "expect": {
     "outcome": "dispatch",
     "delivery_key": "vikunja/task.updated/4201/d6ceaa4b7573164cf6062d4bc8746a6c",
@@ -55,13 +69,16 @@
         "outcome": "dispatch",
         "runs": [
           {
-            "name": "vik-4201-puckdb-discuss-astra",
+            "name": "grdn-201-puckdb-discuss-astra",
             "branch": "kelos/vikunja-4201",
             "identity": {
               "family": "task-discuss",
               "project": "puckdb",
               "variant": "gpt-astra",
-              "task_id": 4201
+              "task_id": 4201,
+              "gordon_task_id": 201,
+              "gordon_lead": true,
+              "vikunja_branch": true
             },
             "profile": {
               "config_version": "hollingsworth-bf18aa5",
@@ -88,17 +105,17 @@
         ],
         "actions": [
           {
-            "key": "submit-task:kelos/kelos-agents/vik-4201-puckdb-discuss-astra",
+            "key": "submit-task:kelos/kelos-agents/grdn-201-puckdb-discuss-astra",
             "kind": "submit-task",
-            "target": "kelos/kelos-agents/vik-4201-puckdb-discuss-astra"
+            "target": "kelos/kelos-agents/grdn-201-puckdb-discuss-astra"
           },
           {
-            "key": "post-notice:vikunja/task/4201:start:vik-4201-puckdb-discuss-astra",
+            "key": "post-notice:vikunja/task/4201:start:grdn-201-puckdb-discuss-astra",
             "kind": "post-notice",
             "target": "vikunja/task/4201",
             "value": "start",
-            "detail": "vik-4201-puckdb-discuss-astra",
-            "after": "submit-task:kelos/kelos-agents/vik-4201-puckdb-discuss-astra"
+            "detail": "grdn-201-puckdb-discuss-astra",
+            "after": "submit-task:kelos/kelos-agents/grdn-201-puckdb-discuss-astra"
           }
         ]
       }

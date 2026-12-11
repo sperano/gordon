@@ -77,11 +77,15 @@ type conflictInbox struct {
 	// tasks' Vikunja ids.
 	gordonIDs  map[int64]int64
 	resolveErr error
+	// rows map the Vikunja ids of the tasks with a row to their Gordon
+	// ids.
+	rows map[int64]int64
 }
 
 func (s *conflictInbox) LinkedTask(_ context.Context, id int64, project string) (store.LinkedTask, error) {
 	s.linked = append(s.linked, fmt.Sprintf("%d@%s", id, project))
-	return store.LinkedTask{Project: s.projects[id], Agent: s.agents[id], DefaultAgent: s.defaults[project]}, s.linkedErr
+	return store.LinkedTask{Project: s.projects[id], Agent: s.agents[id], DefaultAgent: s.defaults[project],
+		GordonID: s.rows[id]}, s.linkedErr
 }
 
 // ResolveTask resolves a Gordon ref through gordonIDs (Gordon id to
@@ -158,7 +162,8 @@ func TestConflictQueuedOnce(t *testing.T) {
 	pr := conflictPR(vigie, 4, "kelos/vikunja-5", "main", "kelos:deepseek")
 	g := &conflictGitHub{open: map[string][]upstream.ListedPR{vigie: openListing(pr)},
 		fresh: map[string]event.PullRequest{prKey(vigie, 4): dirty(pr)}}
-	s := &conflictInbox{agents: map[int64]string{5: "gpt-sol"}, defaults: map[string]string{"vigie": "claude-sonnet"}}
+	s := &conflictInbox{agents: map[int64]string{5: "gpt-sol"}, defaults: map[string]string{"vigie": "claude-sonnet"},
+		rows: map[int64]int64{5: 7}}
 	c := conflictReconciler(g, s, "vigie")
 	if err := c.Once(context.Background()); err != nil {
 		t.Fatal(err)
@@ -170,7 +175,9 @@ func TestConflictQueuedOnce(t *testing.T) {
 	if want := []string{"5@vigie"}; !slices.Equal(s.linked, want) {
 		t.Errorf("linked task reads %v, want %v", s.linked, want)
 	}
-	if want := []string{"vik-5-vigie-conflict-4-aaaaaaaa-bbbbbbbb"}; !slices.Equal(s.asked, want) {
+	// Its run leads with the task's Gordon id; one started under the
+	// legacy vik- lead takes the episode too.
+	if want := []string{"grdn-7-vigie-conflict-4-aaaaaaaa-bbbbbbbb", "vik-5-vigie-conflict-4-aaaaaaaa-bbbbbbbb"}; !slices.Equal(s.asked, want) {
 		t.Errorf("asked about runs %v, want %v", s.asked, want)
 	}
 	d := s.queued[0]
@@ -189,12 +196,13 @@ func TestConflictQueuedOnce(t *testing.T) {
 	if n := testutil.ToFloat64(c.Metrics.ConflictReconcileQueued); n != 1 {
 		t.Errorf("queued counted %v", n)
 	}
-	// The episode's run is taken: nothing is queued.
-	s = &conflictInbox{agents: map[int64]string{5: "gpt-sol"},
-		taken: map[string]bool{"vik-5-vigie-conflict-4-aaaaaaaa-bbbbbbbb": true}}
-	c = conflictReconciler(g, s, "vigie")
-	if err := c.Once(context.Background()); err != nil || len(s.queued) != 0 {
-		t.Errorf("taken run: %v, queued %+v", err, s.queued)
+	// The episode's run is taken, under either name: nothing is queued.
+	for _, name := range []string{"grdn-7-vigie-conflict-4-aaaaaaaa-bbbbbbbb", "vik-5-vigie-conflict-4-aaaaaaaa-bbbbbbbb"} {
+		s = &conflictInbox{agents: map[int64]string{5: "gpt-sol"}, rows: map[int64]int64{5: 7}, taken: map[string]bool{name: true}}
+		c = conflictReconciler(g, s, "vigie")
+		if err := c.Once(context.Background()); err != nil || len(s.queued) != 0 {
+			t.Errorf("taken run %s: %v, queued %+v", name, err, s.queued)
+		}
 	}
 }
 
@@ -232,7 +240,7 @@ func TestConflictVariantOfLinkedTask(t *testing.T) {
 
 // TestConflictOnAGordonBranch: an agent PR on a kelos/task-<id> branch
 // takes the agent of the task row its Gordon id resolves to, and its run
-// leads with task-<id>; a failed resolution fails the pass's PR, a
+// leads with grdn-<id> (task-<id> read as its former name); a failed resolution fails the pass's PR, a
 // Gordon id with no row takes the project's default agent.
 func TestConflictOnAGordonBranch(t *testing.T) {
 	pr := conflictPR(vigie, 4, "kelos/task-900", "main")
@@ -246,7 +254,7 @@ func TestConflictOnAGordonBranch(t *testing.T) {
 	if want := []string{"5@vigie"}; !slices.Equal(s.linked, want) {
 		t.Errorf("linked task reads %v, want %v", s.linked, want)
 	}
-	if want := []string{"task-900-vigie-conflict-4-aaaaaaaa-bbbbbbbb"}; !slices.Equal(s.asked, want) {
+	if want := []string{"grdn-900-vigie-conflict-4-aaaaaaaa-bbbbbbbb", "task-900-vigie-conflict-4-aaaaaaaa-bbbbbbbb"}; !slices.Equal(s.asked, want) {
 		t.Errorf("asked about runs %v, want %v", s.asked, want)
 	}
 	episode := route.Episode(vigie, "vigie", "gpt-sol", 4, baseA, headA)

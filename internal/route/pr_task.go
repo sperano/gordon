@@ -16,6 +16,11 @@ type PRTask struct {
 	// no task row has the Gordon id a kelos/task-<id> branch names.
 	Ref run.TaskRef `json:"ref,omitzero"`
 	ID  int64       `json:"id,omitempty"`
+	// GordonID is the Gordon id of the task Ref names, which leads its
+	// runs' names (Key): a Gordon ref's own, a Vikunja ref's row's; 0
+	// without a task, or for a Vikunja task with no row (its runs then
+	// lead with notask-).
+	GordonID int64 `json:"gordon_id,omitempty"`
 	// Agent is the agent of the task's row: "" when the pull request has
 	// no task, the task has no row yet or its row names none.
 	Agent string `json:"agent,omitempty"`
@@ -62,6 +67,29 @@ func prTask(fd *FamilyDecision, pr event.PullRequest, st State) (PRTask, bool) {
 		return PRTask{}, false
 	}
 	return *st.PRTask, true
+}
+
+// LinkedGordonID is the Gordon id of the task ref names, given the
+// Gordon id of the row of the Vikunja task it resolves to (0 for none):
+// a Gordon ref's own id, else that row's.
+func LinkedGordonID(ref run.TaskRef, row int64) int64 {
+	if ref.Gordon {
+		return ref.ID
+	}
+	return row
+}
+
+// Key is the run key of the pull request's runs (run.Identity.Keyed):
+// led by its task's Gordon id. Their branch is the pull request's head.
+func (t PRTask) Key() run.TaskKey { return run.TaskKey{GordonID: t.GordonID} }
+
+// prKey is the run key of the fresh pull request's linked task, read
+// (prTask checked it); the zero key when unread.
+func prKey(st State) run.TaskKey {
+	if st.PRTask == nil {
+		return run.TaskKey{}
+	}
+	return st.PRTask.Key()
 }
 
 // suggestionsOn reports whether review bots' suggestions count on the

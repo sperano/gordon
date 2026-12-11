@@ -31,7 +31,7 @@ const reviewKind = `(?:[rp]|` + run.ReviewKindCode + `)`
 
 // followUpRun matches a PR follow-up name up to its pull request number,
 // workspace a pattern: notask-<workspace>-followup, the task-led
-// <lead>-<workspace>-followup (task-<id> or vik-<id>,
+// <lead>-<workspace>-followup (grdn-<id>, task-<id> or vik-<id>,
 // run.TaskLeadPattern), or the older pr-<workspace>-followup
 // and pr-followup-<workspace>.
 func followUpRun(workspace string) string {
