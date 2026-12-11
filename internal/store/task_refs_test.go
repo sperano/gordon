@@ -9,9 +9,9 @@ import (
 	"github.com/sperano/gordon/internal/store/storetest"
 )
 
-// preRunNamesV2Version is 0027_validate_ready_to_merge.sql, the v2
-// migration right before 0028_vikunja_run_names.sql.
-const preRunNamesV2Version = 27
+// preRunNamesV2Version is 0028_gordon_attachments.sql, the v2
+// migration right before 0029_vikunja_run_names.sql.
+const preRunNamesV2Version = 28
 
 // gordonIDOf is the Gordon id of Vikunja task vikunjaID's row.
 func gordonIDOf(t *testing.T, dbURL string, vikunjaID int64) int64 {
