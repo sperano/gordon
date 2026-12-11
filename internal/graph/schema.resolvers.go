@@ -127,6 +127,11 @@ func (r *queryResolver) AccountLimits(ctx context.Context) ([]AccountLimit, erro
 	return r.accountLimits(ctx)
 }
 
+// GithubRateLimits is the resolver for the githubRateLimits field.
+func (r *queryResolver) GithubRateLimits(ctx context.Context) ([]GitHubRateLimit, error) {
+	return r.githubRateLimits(ctx)
+}
+
 // Board is the resolver for the board field.
 func (r *queryResolver) Board(ctx context.Context, project *string) (*Board, error) {
 	return r.board(ctx, project)

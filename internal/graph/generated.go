@@ -220,6 +220,15 @@ type ComplexityRoot struct {
 		Project   func(childComplexity int) int
 	}
 
+	GitHubRateLimit struct {
+		Limit     func(childComplexity int) int
+		ReadAt    func(childComplexity int) int
+		Remaining func(childComplexity int) int
+		ResetsAt  func(childComplexity int) int
+		Resource  func(childComplexity int) int
+		Used      func(childComplexity int) int
+	}
+
 	GraphEdge struct {
 		BlockedBy func(childComplexity int) int
 		Task      func(childComplexity int) int
@@ -351,6 +360,7 @@ type ComplexityRoot struct {
 		Builds            func(childComplexity int) int
 		CommandOutcome    func(childComplexity int, id ID, key string) int
 		CreateTaskOutcome func(childComplexity int, project string, key string) int
+		GithubRateLimits  func(childComplexity int) int
 		Inbox             func(childComplexity int) int
 		NewProjectOptions func(childComplexity int) int
 		NewTaskOptions    func(childComplexity int) int
@@ -632,6 +642,7 @@ type QueryResolver interface {
 	Task(ctx context.Context, id ID) (*Task, error)
 	Inbox(ctx context.Context) (*Inbox, error)
 	AccountLimits(ctx context.Context) ([]AccountLimit, error)
+	GithubRateLimits(ctx context.Context) ([]GitHubRateLimit, error)
 	Board(ctx context.Context, project *string) (*Board, error)
 	TaskGraph(ctx context.Context, id ID) (*TaskGraph, error)
 	Projects(ctx context.Context) ([]string, error)
@@ -1376,6 +1387,43 @@ func (e *executableSchema) Complexity(ctx context.Context, typeName, field strin
 
 		return e.ComplexityRoot.CreateTaskReceipt.Project(childComplexity), true
 
+	case "GitHubRateLimit.limit":
+		if e.ComplexityRoot.GitHubRateLimit.Limit == nil {
+			break
+		}
+
+		return e.ComplexityRoot.GitHubRateLimit.Limit(childComplexity), true
+	case "GitHubRateLimit.readAt":
+		if e.ComplexityRoot.GitHubRateLimit.ReadAt == nil {
+			break
+		}
+
+		return e.ComplexityRoot.GitHubRateLimit.ReadAt(childComplexity), true
+	case "GitHubRateLimit.remaining":
+		if e.ComplexityRoot.GitHubRateLimit.Remaining == nil {
+			break
+		}
+
+		return e.ComplexityRoot.GitHubRateLimit.Remaining(childComplexity), true
+	case "GitHubRateLimit.resetsAt":
+		if e.ComplexityRoot.GitHubRateLimit.ResetsAt == nil {
+			break
+		}
+
+		return e.ComplexityRoot.GitHubRateLimit.ResetsAt(childComplexity), true
+	case "GitHubRateLimit.resource":
+		if e.ComplexityRoot.GitHubRateLimit.Resource == nil {
+			break
+		}
+
+		return e.ComplexityRoot.GitHubRateLimit.Resource(childComplexity), true
+	case "GitHubRateLimit.used":
+		if e.ComplexityRoot.GitHubRateLimit.Used == nil {
+			break
+		}
+
+		return e.ComplexityRoot.GitHubRateLimit.Used(childComplexity), true
+
 	case "GraphEdge.blockedBy":
 		if e.ComplexityRoot.GraphEdge.BlockedBy == nil {
 			break
@@ -2058,6 +2106,12 @@ func (e *executableSchema) Complexity(ctx context.Context, typeName, field strin
 		}
 
 		return e.ComplexityRoot.Query.CreateTaskOutcome(childComplexity, args["project"].(string), args["key"].(string)), true
+	case "Query.githubRateLimits":
+		if e.ComplexityRoot.Query.GithubRateLimits == nil {
+			break
+		}
+
+		return e.ComplexityRoot.Query.GithubRateLimits(childComplexity), true
 	case "Query.inbox":
 		if e.ComplexityRoot.Query.Inbox == nil {
 			break
@@ -3609,6 +3663,24 @@ func (ec *executionContext) childFields_CreateTaskReceipt(ctx context.Context, f
 		return ec.fieldContext_CreateTaskReceipt_duplicate(ctx, field)
 	}
 	return nil, fmt.Errorf("no field named %q was found under type CreateTaskReceipt", field.Name)
+}
+
+func (ec *executionContext) childFields_GitHubRateLimit(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
+	switch field.Name {
+	case "resource":
+		return ec.fieldContext_GitHubRateLimit_resource(ctx, field)
+	case "limit":
+		return ec.fieldContext_GitHubRateLimit_limit(ctx, field)
+	case "remaining":
+		return ec.fieldContext_GitHubRateLimit_remaining(ctx, field)
+	case "used":
+		return ec.fieldContext_GitHubRateLimit_used(ctx, field)
+	case "resetsAt":
+		return ec.fieldContext_GitHubRateLimit_resetsAt(ctx, field)
+	case "readAt":
+		return ec.fieldContext_GitHubRateLimit_readAt(ctx, field)
+	}
+	return nil, fmt.Errorf("no field named %q was found under type GitHubRateLimit", field.Name)
 }
 
 func (ec *executionContext) childFields_GraphEdge(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
@@ -8091,6 +8163,144 @@ func (ec *executionContext) fieldContext_CreateTaskReceipt_duplicate(_ context.C
 	return graphql.NewScalarFieldContext("CreateTaskReceipt", field, false, false, "Boolean")
 }
 
+func (ec *executionContext) _GitHubRateLimit_resource(ctx context.Context, field graphql.CollectedField, obj *GitHubRateLimit) (ret graphql.Marshaler) {
+	return graphql.ResolveField(
+		ctx,
+		ec.OperationContext,
+		field,
+		func(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
+			return ec.fieldContext_GitHubRateLimit_resource(ctx, field)
+		},
+		func(ctx context.Context) (any, error) {
+			return obj.Resource, nil
+		},
+		nil,
+		func(ctx context.Context, selections ast.SelectionSet, v string) graphql.Marshaler {
+			return ec.marshalNString2string(ctx, selections, v)
+		},
+		true,
+		true,
+	)
+}
+func (ec *executionContext) fieldContext_GitHubRateLimit_resource(_ context.Context, field graphql.CollectedField) (fc *graphql.FieldContext, err error) {
+	return graphql.NewScalarFieldContext("GitHubRateLimit", field, false, false, "String")
+}
+
+func (ec *executionContext) _GitHubRateLimit_limit(ctx context.Context, field graphql.CollectedField, obj *GitHubRateLimit) (ret graphql.Marshaler) {
+	return graphql.ResolveField(
+		ctx,
+		ec.OperationContext,
+		field,
+		func(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
+			return ec.fieldContext_GitHubRateLimit_limit(ctx, field)
+		},
+		func(ctx context.Context) (any, error) {
+			return obj.Limit, nil
+		},
+		nil,
+		func(ctx context.Context, selections ast.SelectionSet, v int) graphql.Marshaler {
+			return ec.marshalNInt2int(ctx, selections, v)
+		},
+		true,
+		true,
+	)
+}
+func (ec *executionContext) fieldContext_GitHubRateLimit_limit(_ context.Context, field graphql.CollectedField) (fc *graphql.FieldContext, err error) {
+	return graphql.NewScalarFieldContext("GitHubRateLimit", field, false, false, "Int")
+}
+
+func (ec *executionContext) _GitHubRateLimit_remaining(ctx context.Context, field graphql.CollectedField, obj *GitHubRateLimit) (ret graphql.Marshaler) {
+	return graphql.ResolveField(
+		ctx,
+		ec.OperationContext,
+		field,
+		func(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
+			return ec.fieldContext_GitHubRateLimit_remaining(ctx, field)
+		},
+		func(ctx context.Context) (any, error) {
+			return obj.Remaining, nil
+		},
+		nil,
+		func(ctx context.Context, selections ast.SelectionSet, v int) graphql.Marshaler {
+			return ec.marshalNInt2int(ctx, selections, v)
+		},
+		true,
+		true,
+	)
+}
+func (ec *executionContext) fieldContext_GitHubRateLimit_remaining(_ context.Context, field graphql.CollectedField) (fc *graphql.FieldContext, err error) {
+	return graphql.NewScalarFieldContext("GitHubRateLimit", field, false, false, "Int")
+}
+
+func (ec *executionContext) _GitHubRateLimit_used(ctx context.Context, field graphql.CollectedField, obj *GitHubRateLimit) (ret graphql.Marshaler) {
+	return graphql.ResolveField(
+		ctx,
+		ec.OperationContext,
+		field,
+		func(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
+			return ec.fieldContext_GitHubRateLimit_used(ctx, field)
+		},
+		func(ctx context.Context) (any, error) {
+			return obj.Used, nil
+		},
+		nil,
+		func(ctx context.Context, selections ast.SelectionSet, v int) graphql.Marshaler {
+			return ec.marshalNInt2int(ctx, selections, v)
+		},
+		true,
+		true,
+	)
+}
+func (ec *executionContext) fieldContext_GitHubRateLimit_used(_ context.Context, field graphql.CollectedField) (fc *graphql.FieldContext, err error) {
+	return graphql.NewScalarFieldContext("GitHubRateLimit", field, false, false, "Int")
+}
+
+func (ec *executionContext) _GitHubRateLimit_resetsAt(ctx context.Context, field graphql.CollectedField, obj *GitHubRateLimit) (ret graphql.Marshaler) {
+	return graphql.ResolveField(
+		ctx,
+		ec.OperationContext,
+		field,
+		func(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
+			return ec.fieldContext_GitHubRateLimit_resetsAt(ctx, field)
+		},
+		func(ctx context.Context) (any, error) {
+			return obj.ResetsAt, nil
+		},
+		nil,
+		func(ctx context.Context, selections ast.SelectionSet, v time.Time) graphql.Marshaler {
+			return ec.marshalNTime2timeᚐTime(ctx, selections, v)
+		},
+		true,
+		true,
+	)
+}
+func (ec *executionContext) fieldContext_GitHubRateLimit_resetsAt(_ context.Context, field graphql.CollectedField) (fc *graphql.FieldContext, err error) {
+	return graphql.NewScalarFieldContext("GitHubRateLimit", field, false, false, "Time")
+}
+
+func (ec *executionContext) _GitHubRateLimit_readAt(ctx context.Context, field graphql.CollectedField, obj *GitHubRateLimit) (ret graphql.Marshaler) {
+	return graphql.ResolveField(
+		ctx,
+		ec.OperationContext,
+		field,
+		func(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
+			return ec.fieldContext_GitHubRateLimit_readAt(ctx, field)
+		},
+		func(ctx context.Context) (any, error) {
+			return obj.ReadAt, nil
+		},
+		nil,
+		func(ctx context.Context, selections ast.SelectionSet, v time.Time) graphql.Marshaler {
+			return ec.marshalNTime2timeᚐTime(ctx, selections, v)
+		},
+		true,
+		true,
+	)
+}
+func (ec *executionContext) fieldContext_GitHubRateLimit_readAt(_ context.Context, field graphql.CollectedField) (fc *graphql.FieldContext, err error) {
+	return graphql.NewScalarFieldContext("GitHubRateLimit", field, false, false, "Time")
+}
+
 func (ec *executionContext) _GraphEdge_task(ctx context.Context, field graphql.CollectedField, obj *GraphEdge) (ret graphql.Marshaler) {
 	return graphql.ResolveField(
 		ctx,
@@ -10734,6 +10944,38 @@ func (ec *executionContext) fieldContext_Query_accountLimits(_ context.Context, 
 		IsResolver: true,
 		Child: func(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
 			return ec.childFields_AccountLimit(ctx, field)
+		},
+	}
+	return fc, nil
+}
+
+func (ec *executionContext) _Query_githubRateLimits(ctx context.Context, field graphql.CollectedField) (ret graphql.Marshaler) {
+	return graphql.ResolveField(
+		ctx,
+		ec.OperationContext,
+		field,
+		func(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
+			return ec.fieldContext_Query_githubRateLimits(ctx, field)
+		},
+		func(ctx context.Context) (any, error) {
+			return ec.Resolvers.Query().GithubRateLimits(ctx)
+		},
+		nil,
+		func(ctx context.Context, selections ast.SelectionSet, v []GitHubRateLimit) graphql.Marshaler {
+			return ec.marshalNGitHubRateLimit2ᚕgithubᚗcomᚋsperanoᚋgordonᚋinternalᚋgraphᚐGitHubRateLimitᚄ(ctx, selections, v)
+		},
+		true,
+		true,
+	)
+}
+func (ec *executionContext) fieldContext_Query_githubRateLimits(_ context.Context, field graphql.CollectedField) (fc *graphql.FieldContext, err error) {
+	fc = &graphql.FieldContext{
+		Object:     "Query",
+		Field:      field,
+		IsMethod:   true,
+		IsResolver: true,
+		Child: func(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
+			return ec.childFields_GitHubRateLimit(ctx, field)
 		},
 	}
 	return fc, nil
@@ -17875,6 +18117,64 @@ func (ec *executionContext) _CreateTaskReceipt(ctx context.Context, sel ast.Sele
 	return out
 }
 
+var gitHubRateLimitImplementors = []string{"GitHubRateLimit"}
+
+func (ec *executionContext) _GitHubRateLimit(ctx context.Context, sel ast.SelectionSet, obj *GitHubRateLimit) graphql.Marshaler {
+	fields := graphql.CollectFields(ec.OperationContext, sel, gitHubRateLimitImplementors)
+
+	out := graphql.NewFieldSet(fields)
+	deferred := graphql.NewDeferredGroup(ctx)
+	for i, field := range fields {
+		switch field.Name {
+		case "__typename":
+			out.Values[i] = graphql.MarshalString("GitHubRateLimit")
+		case "resource":
+			out.Values[i] = ec._GitHubRateLimit_resource(ctx, field, obj)
+			if out.Values[i] == graphql.Null {
+				out.Invalids++
+			}
+		case "limit":
+			out.Values[i] = ec._GitHubRateLimit_limit(ctx, field, obj)
+			if out.Values[i] == graphql.Null {
+				out.Invalids++
+			}
+		case "remaining":
+			out.Values[i] = ec._GitHubRateLimit_remaining(ctx, field, obj)
+			if out.Values[i] == graphql.Null {
+				out.Invalids++
+			}
+		case "used":
+			out.Values[i] = ec._GitHubRateLimit_used(ctx, field, obj)
+			if out.Values[i] == graphql.Null {
+				out.Invalids++
+			}
+		case "resetsAt":
+			out.Values[i] = ec._GitHubRateLimit_resetsAt(ctx, field, obj)
+			if out.Values[i] == graphql.Null {
+				out.Invalids++
+			}
+		case "readAt":
+			out.Values[i] = ec._GitHubRateLimit_readAt(ctx, field, obj)
+			if out.Values[i] == graphql.Null {
+				out.Invalids++
+			}
+		default:
+			panic("unknown field " + strconv.Quote(field.Name))
+		}
+	}
+	out.Dispatch(ctx)
+	if out.Invalids > 0 {
+		return graphql.Null
+	}
+
+	if n := len(deferred.Defers); n > 0 {
+		atomic.AddInt32(&ec.Deferred, int32(min(n, math.MaxInt32)))
+		ec.ProcessDeferredGroup(deferred)
+	}
+
+	return out
+}
+
 var graphEdgeImplementors = []string{"GraphEdge"}
 
 func (ec *executionContext) _GraphEdge(ctx context.Context, sel ast.SelectionSet, obj *GraphEdge) graphql.Marshaler {
@@ -18772,6 +19072,12 @@ func (ec *executionContext) _Query(ctx context.Context, sel ast.SelectionSet) gr
 				true, true,
 				func(ctx context.Context) graphql.Marshaler {
 					return ec._Query_accountLimits(ctx, field)
+				})
+		case "githubRateLimits":
+			out.ResolveRootConcurrently(innerCtx, ec.OperationContext, i,
+				true, true,
+				func(ctx context.Context) graphql.Marshaler {
+					return ec._Query_githubRateLimits(ctx, field)
 				})
 		case "board":
 			out.ResolveRootConcurrently(innerCtx, ec.OperationContext, i,
@@ -20997,6 +21303,26 @@ func (ec *executionContext) marshalNFloat2float64(ctx context.Context, sel ast.S
 		graphql.AddInvalidNullFromMarshaler(ctx, "Float!")
 	}
 	return graphql.WrapContextMarshaler(ctx, res)
+}
+
+func (ec *executionContext) marshalNGitHubRateLimit2githubᚗcomᚋsperanoᚋgordonᚋinternalᚋgraphᚐGitHubRateLimit(ctx context.Context, sel ast.SelectionSet, v GitHubRateLimit) graphql.Marshaler {
+	return ec._GitHubRateLimit(ctx, sel, &v)
+}
+
+func (ec *executionContext) marshalNGitHubRateLimit2ᚕgithubᚗcomᚋsperanoᚋgordonᚋinternalᚋgraphᚐGitHubRateLimitᚄ(ctx context.Context, sel ast.SelectionSet, v []GitHubRateLimit) graphql.Marshaler {
+	ret := graphql.MarshalSliceConcurrently(ctx, len(v), 0, false, func(ctx context.Context, i int) graphql.Marshaler {
+		fc := graphql.GetFieldContext(ctx)
+		fc.Result = &v[i]
+		return ec.marshalNGitHubRateLimit2githubᚗcomᚋsperanoᚋgordonᚋinternalᚋgraphᚐGitHubRateLimit(ctx, sel, v[i])
+	})
+
+	for _, e := range ret {
+		if e == graphql.Null {
+			return graphql.Null
+		}
+	}
+
+	return ret
 }
 
 func (ec *executionContext) marshalNGraphEdge2githubᚗcomᚋsperanoᚋgordonᚋinternalᚋgraphᚐGraphEdge(ctx context.Context, sel ast.SelectionSet, v GraphEdge) graphql.Marshaler {

@@ -4,15 +4,22 @@
 // the deployment gives Gordon, the share of each window used as its
 // provider reports it.
 import { graphql, type Fetch } from './api';
+import type { GitHubRateLimit } from './githubLimits';
 
 export const ACCOUNT_LIMIT_FIELDS = `credential runner state lastSuccessAt
     windows { type stoppedAt resetsAt resetKnown active }`;
 
-/** The header's query: the limits and the usage (the inbox's leaves the
- * usage out, so only the header asks the providers). */
+/** The header's accounts query: the limits and the usage (the inbox's
+ * leaves the usage out, so only the header asks the providers). */
 export const LIMITS_QUERY = `query AccountLimits {
   accountLimits { ${ACCOUNT_LIMIT_FIELDS}
     usage { state plan readAt error account windows { type usedPercent resetsAt } } }
+}`;
+
+/** The header's GitHub query, apart from the accounts' so a failed read
+ * of either leaves the other shown. */
+export const GITHUB_LIMITS_QUERY = `query GitHubRateLimits {
+  githubRateLimits { resource limit remaining used resetsAt readAt }
 }`;
 
 export type AccountLimitState = 'UNKNOWN' | 'CLEAR' | 'LIMITED' | 'INACTIVE';
@@ -64,12 +71,31 @@ export interface AccountLimit {
 	usage?: AccountUsage | null;
 }
 
-/** Reads the accounts' limits. */
-export async function loadLimits(fetchFn: Fetch): Promise<AccountLimit[]> {
-	return (await graphql<{ accountLimits: AccountLimit[] }>(fetchFn, LIMITS_QUERY)).accountLimits;
+/** What the header shows: the accounts and the GitHub App's budgets. */
+export interface HeaderLimits {
+	accounts: AccountLimit[];
+	/** Null when the GitHub read failed. */
+	github: GitHubRateLimit[] | null;
 }
 
-const PROVIDERS: Record<string, string> = { 'claude-code': 'Claude', codex: 'ChatGPT' };
+/** Reads the accounts' limits and the GitHub App's rate limits in two
+ * queries: a failed accounts read throws, a failed GitHub read answers
+ * github null. */
+export async function loadLimits(fetchFn: Fetch): Promise<HeaderLimits> {
+	const [accounts, github] = await Promise.all([
+		graphql<{ accountLimits: AccountLimit[] }>(fetchFn, LIMITS_QUERY).then((d) => d.accountLimits),
+		graphql<{ githubRateLimits: GitHubRateLimit[] }>(fetchFn, GITHUB_LIMITS_QUERY).then(
+			(d) => d.githubRateLimits,
+			() => null
+		)
+	]);
+	return { accounts, github };
+}
+
+const PROVIDERS: Record<string, string> = {
+	'claude-code': 'Claude',
+	codex: 'ChatGPT'
+};
 
 /** The account as the owner names it: its provider, else its credential. */
 export function accountLabel(a: Pick<AccountLimit, 'runner' | 'credential'>): string {
@@ -202,8 +228,15 @@ export function needingYou(accounts: AccountLimit[]): AccountLimit[] {
  * only assumed it. */
 export function resetLabel(w: Pick<LimitWindow, 'resetsAt' | 'resetKnown'>): string {
 	const at = new Date(w.resetsAt);
-	const day = at.toLocaleDateString('en-US', { weekday: 'short', timeZone: 'UTC' });
-	const time = at.toLocaleTimeString('en-GB', { hour: '2-digit', minute: '2-digit', timeZone: 'UTC' });
+	const day = at.toLocaleDateString('en-US', {
+		weekday: 'short',
+		timeZone: 'UTC'
+	});
+	const time = at.toLocaleTimeString('en-GB', {
+		hour: '2-digit',
+		minute: '2-digit',
+		timeZone: 'UTC'
+	});
 	return `${w.resetKnown ? '' : 'about '}${day} ${time} UTC`;
 }
 

@@ -22,6 +22,10 @@ const ReadyPullRequestRows = InboxLimit
 // type, and one per account's success; a handful in practice.
 const AccountLimitRows = 20
 
+// GitHubRateLimitRows weighs githubRateLimits: a row per resource the
+// worker reads (ghrate.Resources), with room to spare.
+const GitHubRateLimitRows = 4
+
 // BoardRows is the most rows board reads: one column per status, and
 // a parent for each of its tasks.
 var BoardRows = 2 * BoardColumnLimit * len(AllTaskStatus)
@@ -50,6 +54,7 @@ func NewConfig(r *Resolver) Config {
 	c.Complexity.Query.Inbox = func(child int) int { return 1 + child + InboxRows }
 	c.Complexity.Inbox.ReadyToMergePullRequests = func(child int) int { return 1 + child + ReadyPullRequestRows }
 	c.Complexity.Query.AccountLimits = func(child int) int { return 1 + child + AccountLimitRows }
+	c.Complexity.Query.GithubRateLimits = func(child int) int { return 1 + child + GitHubRateLimitRows }
 	c.Complexity.Query.Board = func(child int, _ *string) int { return 1 + child + BoardRows }
 	c.Complexity.Task.Transcript = func(child int, _ *ID, limit *int) int { return 1 + child + TranscriptRows(limit) }
 	c.Complexity.Task.RunStreams = func(child int) int { return 1 + child + MaxTaskRunStreams }

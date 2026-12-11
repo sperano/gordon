@@ -8,7 +8,7 @@ import { board, projectEntry } from './lib/board.fixture';
 import { OPTIONS, parsed } from './lib/newtask.fixture';
 
 const EMPTY = { waitingOnYou: [], readyToMerge: [], review: [], accounts: [] };
-const loadLimits = async () => [];
+const loadLimits = async () => ({ accounts: [], github: [] });
 const loadProjects = async () => [];
 
 interface Body {

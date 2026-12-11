@@ -272,6 +272,20 @@ type CreateTaskReceipt struct {
 	Duplicate bool `json:"duplicate"`
 }
 
+// One resource of the GitHub App installation's rate limit, as GitHub last reported it.
+type GitHubRateLimit struct {
+	// GitHub's name for the budget: core (the REST API), graphql.
+	Resource string `json:"resource"`
+	// The requests the budget allows per window.
+	Limit     int `json:"limit"`
+	Remaining int `json:"remaining"`
+	Used      int `json:"used"`
+	// When the window resets (remaining goes back to limit).
+	ResetsAt time.Time `json:"resetsAt"`
+	// When the worker read it.
+	ReadAt time.Time `json:"readAt"`
+}
+
 type GraphEdge struct {
 	Task      ID `json:"task"`
 	BlockedBy ID `json:"blockedBy"`

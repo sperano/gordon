@@ -7,6 +7,7 @@ import {
 	chipLabel,
 	accountTone,
 	ACCOUNT_LIMIT_FIELDS,
+	GITHUB_LIMITS_QUERY,
 	LIMITS_QUERY,
 	loadLimits,
 	needingYou,
@@ -16,22 +17,55 @@ import {
 	usageTitle,
 	windowLabel
 } from './limits';
-import { account, accountUsage, limitWindow } from './limits.fixture';
+import { account, accountUsage, githubLimit, limitWindow } from './limits.fixture';
 
 describe('loadLimits', () => {
-	it('sends the limits query and returns its accounts', async () => {
-		const accounts = [account()];
-		let sent: unknown;
+	/** A fetch answering each query by its operation, recording the bodies sent. */
+	function answering(github: Response | undefined) {
+		const sent: unknown[] = [];
 		const fetchFn: Fetch = async (_input, init) => {
-			sent = JSON.parse(init.body as string);
-			return new Response(JSON.stringify({ data: { accountLimits: accounts } }), { status: 200 });
+			const body = JSON.parse(init.body as string);
+			sent.push(body);
+			if (body.query === GITHUB_LIMITS_QUERY) {
+				return github ?? new Response(JSON.stringify({ data: { githubRateLimits: [githubLimit()] } }));
+			}
+			return new Response(JSON.stringify({ data: { accountLimits: [account()] } }), { status: 200 });
 		};
-		expect(await loadLimits(fetchFn)).toEqual(accounts);
-		expect(sent).toEqual({ query: LIMITS_QUERY, variables: {} });
+		return { fetchFn, sent };
+	}
+
+	it('sends the accounts and GitHub queries and returns their answers', async () => {
+		const { fetchFn, sent } = answering(undefined);
+		expect(await loadLimits(fetchFn)).toEqual({
+			accounts: [account()],
+			github: [githubLimit()]
+		});
+		expect(sent).toEqual([
+			{ query: LIMITS_QUERY, variables: {} },
+			{ query: GITHUB_LIMITS_QUERY, variables: {} }
+		]);
 		expect(LIMITS_QUERY).toMatch(
 			/\baccountLimits\s*\{\s*credential runner state lastSuccessAt\s*windows \{ type stoppedAt resetsAt resetKnown active \}\s*usage \{ state plan readAt error account windows \{ type usedPercent resetsAt \} \}\s*\}/
 		);
+		expect(LIMITS_QUERY).not.toMatch(/githubRateLimits/);
+		expect(GITHUB_LIMITS_QUERY).toMatch(/\bgithubRateLimits \{ resource limit remaining used resetsAt readAt \}/);
 		expect(ACCOUNT_LIMIT_FIELDS).not.toMatch(/usage/);
+	});
+
+	it('keeps the accounts when the GitHub read fails, github null', async () => {
+		const { fetchFn } = answering(
+			new Response(JSON.stringify({ errors: [{ message: 'db down' }], data: null }), { status: 200 })
+		);
+		expect(await loadLimits(fetchFn)).toEqual({
+			accounts: [account()],
+			github: null
+		});
+	});
+
+	it('fails when the accounts read fails', async () => {
+		const fetchFn: Fetch = async () =>
+			new Response(JSON.stringify({ errors: [{ message: 'db down' }], data: null }), { status: 200 });
+		await expect(loadLimits(fetchFn)).rejects.toThrow('db down');
 	});
 });
 
@@ -92,19 +126,29 @@ describe('accountSummary with a usage reading', () => {
 		expect(accountSummary(account({ state: 'CLEAR', windows: [], usage: accountUsage() }))).toBe(
 			'Claude: 5 h 12% (resets Wed 14:00 UTC), weekly 40% (resets Thu 09:00 UTC)'
 		);
-		const usage = accountUsage({ plan: 'plus', windows: [{ type: 'weekly', usedPercent: 80.5, resetsAt: null }] });
+		const usage = accountUsage({
+			plan: 'plus',
+			windows: [{ type: 'weekly', usedPercent: 80.5, resetsAt: null }]
+		});
 		expect(accountSummary(account({ runner: 'codex', state: 'UNKNOWN', windows: [], usage }))).toBe(
 			'ChatGPT plus: weekly 81%'
 		);
 	});
 
 	it("adds the usage after a limited account's windows", () => {
-		const usage = accountUsage({ state: 'LIMITED', windows: [{ type: 'weekly', usedPercent: 100, resetsAt: null }] });
+		const usage = accountUsage({
+			state: 'LIMITED',
+			windows: [{ type: 'weekly', usedPercent: 100, resetsAt: null }]
+		});
 		expect(accountSummary(account({ usage }))).toBe('Claude: limited (weekly until Thu 09:00 UTC); weekly 100%');
 	});
 
 	it('says a usage not read, and keeps the state of a clear one with no window', () => {
-		const failed = accountUsage({ state: 'ERROR', windows: [], error: 'claude: HTTP Unauthorized' });
+		const failed = accountUsage({
+			state: 'ERROR',
+			windows: [],
+			error: 'claude: HTTP Unauthorized'
+		});
 		expect(accountSummary(account({ state: 'CLEAR', windows: [], usage: failed }))).toBe('Claude: usage not read');
 		expect(accountSummary(account({ state: 'INACTIVE', usage: failed }))).toBe(
 			'Claude: limited, not in use (weekly until Thu 09:00 UTC); usage not read'
@@ -158,7 +202,13 @@ describe('usageSummary', () => {
 	});
 
 	it('names a window of another length limit', () => {
-		expect(usageSummary(accountUsage({ windows: [{ type: '', usedPercent: 3, resetsAt: null }] }))).toBe('limit 3%');
+		expect(
+			usageSummary(
+				accountUsage({
+					windows: [{ type: '', usedPercent: 3, resetsAt: null }]
+				})
+			)
+		).toBe('limit 3%');
 	});
 });
 
@@ -183,9 +233,16 @@ describe('accountTone', () => {
 describe('usageTitle', () => {
 	it('gives the error of a usage not read, else when it was read', () => {
 		expect(usageTitle(account())).toBeUndefined();
-		expect(usageTitle(account({ usage: accountUsage({ state: 'ERROR', error: 'codex: HTTP Unauthorized' }) }))).toBe(
-			'codex: HTTP Unauthorized'
-		);
+		expect(
+			usageTitle(
+				account({
+					usage: accountUsage({
+						state: 'ERROR',
+						error: 'codex: HTTP Unauthorized'
+					})
+				})
+			)
+		).toBe('codex: HTTP Unauthorized');
 		expect(usageTitle(account({ usage: accountUsage() }))).toBe('usage read Wed 12:03 UTC');
 	});
 });

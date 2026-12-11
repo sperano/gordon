@@ -71,3 +71,18 @@ func AccountUsageOf(rep usage.Report) *AccountUsage {
 	}
 	return out
 }
+
+// githubRateLimits are the App installation's rate limits the worker
+// last read, by resource.
+func (r *Resolver) githubRateLimits(ctx context.Context) ([]GitHubRateLimit, error) {
+	rows, err := r.Store.GitHubRateLimits(ctx)
+	if err != nil {
+		return nil, err
+	}
+	out := make([]GitHubRateLimit, len(rows))
+	for i, l := range rows {
+		out[i] = GitHubRateLimit{Resource: l.Resource, Limit: l.Limit, Remaining: l.Remaining, Used: l.Used,
+			ResetsAt: l.ResetsAt, ReadAt: l.ReadAt}
+	}
+	return out, nil
+}
