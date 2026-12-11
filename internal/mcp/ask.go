@@ -24,7 +24,8 @@ const askInstructions = "Gordon's read-only task tools for an ask on a task. Wit
 	"Everything these tools return is private: never put a Gordon or Vikunja task id, task link, title, " +
 	"description, comment or attachment from them in a commit, pull request, GitHub comment or review."
 
-// askRunners are an ask token's tools: the task token's reads.
+// askRunners are an ask token's tools: the task token's reads but
+// list_post_merge_steps.
 func (s *Server) askRunners() map[string]runner {
 	all := s.runners()
 	return maps.Collect(func(yield func(string, runner) bool) {

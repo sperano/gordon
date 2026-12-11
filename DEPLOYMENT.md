@@ -2297,8 +2297,9 @@ Authentication is a task token, `Authorization: Bearer
 gmcp1_<Vikunja task id>_<MAC>`, the MAC an HMAC-SHA256 of the task id
 under `GORDON_MCP_KEY_FILE`, the cluster triage's identity token (see
 "Cluster triage identity"), which reaches only that identity's tools, or
-an ask's token (see "Ask token"), which reads what its task's token
-reads and writes nothing. The worker renders it into a run's Task as
+an ask's token (see "Ask token"), which reads the task's row,
+transcript, relations, subtasks and attachments (not its post-merge
+steps) and writes nothing. The worker renders it into a run's Task as
 `{{.mcp_token}}` for every run whose identity names a task (the Vikunja
 families; not pull request runs): a template that names it builds only
 with the key set, so a missing key refuses the Task rather than render an
