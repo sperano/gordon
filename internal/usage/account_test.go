@@ -2,6 +2,7 @@ package usage
 
 import (
 	"context"
+	"crypto/sha256"
 	"os"
 	"path/filepath"
 	"testing"
@@ -59,6 +60,10 @@ func TestReadNamesTheAccountWithAnEmptyOrMissingCopy(t *testing.T) {
 	if got := p.Read(context.Background(), "claude-oauth", RunnerClaude).Account; got != "primary" {
 		t.Fatalf("Account = %q, want primary", got)
 	}
+	// Read as "", the empty copy would match the empty token's hash.
+	if got := p.account("claude-oauth", ClaudeTokenKey, sha256.Sum256(nil)); got != "" {
+		t.Fatalf("account of the empty token = %q, want none", got)
+	}
 }
 
 func TestReadSkipsAnUnreadableCopy(t *testing.T) {
@@ -82,6 +87,7 @@ func TestReadIgnoresOtherCredentialsAndTheBarePrefix(t *testing.T) {
 	writeToken(t, p.Dir, "claude-oauth", ClaudeTokenKey, activeToken)
 	writeToken(t, p.Dir, "codex-oauth-primary", ClaudeTokenKey, activeToken)
 	writeToken(t, p.Dir, "claude-oauthx", ClaudeTokenKey, activeToken)
+	writeToken(t, p.Dir, "claude-oauth-", ClaudeTokenKey, activeToken)
 	writeToken(t, p.Dir, "claude-oauth-primary", CodexAuthKey, activeToken)
 	if got := p.Read(context.Background(), "claude-oauth", RunnerClaude).Account; got != "" {
 		t.Fatalf("Account = %q, want none", got)

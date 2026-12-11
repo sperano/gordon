@@ -118,6 +118,8 @@ describe('accountName', () => {
 		['primary', 'primary (1)'],
 		['secondary', 'secondary (2)'],
 		['spare', 'spare'],
+		['constructor', 'constructor'],
+		['toString', 'toString'],
 		[null, ''],
 		[undefined, '']
 	])('names %s as %j', (account, want) => {

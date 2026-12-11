@@ -77,7 +77,10 @@ export function accountLabel(a: Pick<AccountLimit, 'runner' | 'credential'>): st
 }
 
 /** The subscriptions' numbers, as `just kelos-claude-use` names them. */
-const ACCOUNT_NUMBERS: Record<string, number> = { primary: 1, secondary: 2 };
+const ACCOUNT_NUMBERS: ReadonlyMap<string, number> = new Map([
+	['primary', 1],
+	['secondary', 2]
+]);
 
 /** The account in use as the header names it: `primary (1)`, another
  * name as is, '' when not known. */
@@ -85,7 +88,7 @@ export function accountName(account: string | null | undefined): string {
 	if (!account) {
 		return '';
 	}
-	const n = ACCOUNT_NUMBERS[account];
+	const n = ACCOUNT_NUMBERS.get(account);
 	return n === undefined ? account : `${account} (${n})`;
 }
 
