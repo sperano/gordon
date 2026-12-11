@@ -9,9 +9,9 @@ import (
 	"github.com/sperano/gordon/internal/store/storetest"
 )
 
-// ntfySendsV2Version is 0024_ntfy_sends.sql, the last v2 migration
-// before 0028_vikunja_run_names.sql.
-const ntfySendsV2Version = 24
+// preRunNamesV2Version is 0027_validate_ready_to_merge.sql, the v2
+// migration right before 0028_vikunja_run_names.sql.
+const preRunNamesV2Version = 27
 
 // gordonIDOf is the Gordon id of Vikunja task vikunjaID's row.
 func gordonIDOf(t *testing.T, dbURL string, vikunjaID int64) int64 {
@@ -131,14 +131,14 @@ func TestVikunjaRunNamesMigration(t *testing.T) {
 		t.Fatal(err)
 	}
 	defer s.Close()
-	if err := s.MigrateV2To(ctx, ntfySendsV2Version); err != nil {
+	if err := s.MigrateV2To(ctx, preRunNamesV2Version); err != nil {
 		t.Fatal(err)
 	}
 	storetest.Exec(t, dbURL, `INSERT INTO tasks (vikunja_id, project, title, status, mode) VALUES (11, 'p', 'T', 'running', 'do')`)
 	latest := store.LatestVersions()
-	if n, err := s.Migrate(ctx); n != latest.V2-ntfySendsV2Version || err != nil {
-		t.Fatalf("Migrate = %d, %v; want the %d v2 migrations after %04d", n, err, latest.V2-ntfySendsV2Version,
-			ntfySendsV2Version)
+	if n, err := s.Migrate(ctx); n != latest.V2-preRunNamesV2Version || err != nil {
+		t.Fatalf("Migrate = %d, %v; want the %d v2 migrations after %04d", n, err, latest.V2-preRunNamesV2Version,
+			preRunNamesV2Version)
 	}
 	storetest.Exec(t, dbURL, `INSERT INTO tasks (vikunja_id, project, title, status, mode) VALUES (12, 'p', 'T', 'running', 'do')`)
 	var marked []int64
