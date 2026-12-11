@@ -53,7 +53,7 @@ export interface ProjectEntry {
 	name: string;
 	favorite: boolean;
 	archived: boolean;
-	/** A named theme color; empty when none is assigned. */
+	/** A named theme color or a lowercase #rrggbb; empty when none is assigned. */
 	color: string;
 }
 
