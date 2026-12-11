@@ -72,6 +72,8 @@
 	const summary = $derived(parsed && parsed.project ? summaryOf(parsed) : '');
 	/** The project the task goes to: the line's once read, else the panel's; null when none. */
 	const target = $derived(parsed ? parsed.project : project);
+	/** The line's +project token that names no project: the banner says so instead of the target. */
+	const unknownProject = $derived(parsed?.chips.find((c) => c.kind === 'PROJECT' && c.error !== null));
 
 	/** The line's fields but its project, which the target banner shows. */
 	function summaryOf(p: QuickAdd): string {
@@ -252,8 +254,10 @@
 </script>
 
 <div class="quick-add">
-	<p class={['target', target === null && 'missing']} id={`${uid}-target`} aria-live="polite">
-		{#if target === null}
+	<p class={['target', (target === null || unknownProject) && 'missing']} id={`${uid}-target`} aria-live="polite">
+		{#if unknownProject}
+			<code>{unknownProject.text}</code>: {unknownProject.error}.
+		{:else if target === null}
 			No project yet: add <code>+project</code> to the line.
 		{:else}
 			Creates in <strong class="project">{target}</strong>
