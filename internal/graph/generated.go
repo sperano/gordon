@@ -354,6 +354,7 @@ type ComplexityRoot struct {
 	ProjectSettingsPage struct {
 		Agents              func(childComplexity int) int
 		AskLane             func(childComplexity int) int
+		ColorPresets        func(childComplexity int) int
 		MaxConcurrencySlots func(childComplexity int) int
 		Modes               func(childComplexity int) int
 		Project             func(childComplexity int) int
@@ -2101,6 +2102,12 @@ func (e *executableSchema) Complexity(ctx context.Context, typeName, field strin
 		}
 
 		return e.ComplexityRoot.ProjectSettingsPage.AskLane(childComplexity), true
+	case "ProjectSettingsPage.colorPresets":
+		if e.ComplexityRoot.ProjectSettingsPage.ColorPresets == nil {
+			break
+		}
+
+		return e.ComplexityRoot.ProjectSettingsPage.ColorPresets(childComplexity), true
 	case "ProjectSettingsPage.maxConcurrencySlots":
 		if e.ComplexityRoot.ProjectSettingsPage.MaxConcurrencySlots == nil {
 			break
@@ -4059,6 +4066,8 @@ func (ec *executionContext) childFields_ProjectSettingsPage(ctx context.Context,
 		return ec.fieldContext_ProjectSettingsPage_reviewers(ctx, field)
 	case "maxConcurrencySlots":
 		return ec.fieldContext_ProjectSettingsPage_maxConcurrencySlots(ctx, field)
+	case "colorPresets":
+		return ec.fieldContext_ProjectSettingsPage_colorPresets(ctx, field)
 	case "askLane":
 		return ec.fieldContext_ProjectSettingsPage_askLane(ctx, field)
 	}
@@ -11378,6 +11387,29 @@ func (ec *executionContext) _ProjectSettingsPage_maxConcurrencySlots(ctx context
 }
 func (ec *executionContext) fieldContext_ProjectSettingsPage_maxConcurrencySlots(_ context.Context, field graphql.CollectedField) (fc *graphql.FieldContext, err error) {
 	return graphql.NewScalarFieldContext("ProjectSettingsPage", field, false, false, "Int")
+}
+
+func (ec *executionContext) _ProjectSettingsPage_colorPresets(ctx context.Context, field graphql.CollectedField, obj *ProjectSettingsPage) (ret graphql.Marshaler) {
+	return graphql.ResolveField(
+		ctx,
+		ec.OperationContext,
+		field,
+		func(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
+			return ec.fieldContext_ProjectSettingsPage_colorPresets(ctx, field)
+		},
+		func(ctx context.Context) (any, error) {
+			return obj.ColorPresets, nil
+		},
+		nil,
+		func(ctx context.Context, selections ast.SelectionSet, v []string) graphql.Marshaler {
+			return ec.marshalNString2ᚕstringᚄ(ctx, selections, v)
+		},
+		true,
+		true,
+	)
+}
+func (ec *executionContext) fieldContext_ProjectSettingsPage_colorPresets(_ context.Context, field graphql.CollectedField) (fc *graphql.FieldContext, err error) {
+	return graphql.NewScalarFieldContext("ProjectSettingsPage", field, false, false, "String")
 }
 
 func (ec *executionContext) _ProjectSettingsPage_askLane(ctx context.Context, field graphql.CollectedField, obj *ProjectSettingsPage) (ret graphql.Marshaler) {
@@ -19969,6 +20001,11 @@ func (ec *executionContext) _ProjectSettingsPage(ctx context.Context, sel ast.Se
 			}
 		case "maxConcurrencySlots":
 			out.Values[i] = ec._ProjectSettingsPage_maxConcurrencySlots(ctx, field, obj)
+			if out.Values[i] == graphql.Null {
+				out.Invalids++
+			}
+		case "colorPresets":
+			out.Values[i] = ec._ProjectSettingsPage_colorPresets(ctx, field, obj)
 			if out.Values[i] == graphql.Null {
 				out.Invalids++
 			}

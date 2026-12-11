@@ -14,4 +14,11 @@ describe('ProjectColor', () => {
 		const swatch = container.querySelector('.swatch');
 		expect(swatch?.classList.contains(color)).toBe(true);
 	});
+
+	it('paints an RGB color on a classless swatch', () => {
+		const { container } = render(ProjectColor, { color: '#123abc' });
+		const swatch = container.querySelector<HTMLElement>('.swatch');
+		expect(swatch?.style.background).toBe('rgb(18, 58, 188)');
+		expect([...(swatch?.classList ?? [])].filter((c) => !c.startsWith('svelte-'))).toEqual(['swatch']);
+	});
 });

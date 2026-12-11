@@ -230,7 +230,7 @@ A project's settings as an edit replaces them. Color is optional for clients
 that predate project colors; when omitted, the stored color is preserved.
 """
 input ProjectSettingsInput {
-  "A named theme color, or an empty string for none."
+  "A lowercase #rrggbb, a named theme color, or an empty string for none."
   color: String
   "A configured agent."
   defaultAgent: String!
@@ -249,7 +249,7 @@ input ProjectSettingsInput {
 "A project's settings (the project_settings row)."
 type ProjectSettings {
   project: String!
-  "The named theme color, or an empty string when none is assigned."
+  "A #rrggbb or named theme color, or an empty string when none is assigned."
   color: String!
   defaultAgent: String!
   defaultMode: TaskMode!
@@ -283,6 +283,8 @@ type ProjectSettingsPage {
   "The configured reviewers, by name."
   reviewers: [String!]!
   maxConcurrencySlots: Int!
+  "The #rrggbb colors offered before the free color picker, in order."
+  colorPresets: [String!]!
   "The project's ask lane; null when the configuration gives it none."
   askLane: AskLane
 }

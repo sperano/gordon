@@ -10,11 +10,26 @@ import type { NewTaskAgent } from './newtask';
  * draftOf and inputOf, and its control in SettingsForm. */
 const SETTINGS_FIELDS = 'project color defaultAgent defaultMode defaultEffort reviewers concurrencySlots fixSuggestions updatedAt updatedBy';
 
+/** The named theme colors a project may keep: the palette before RGB
+ * colors. New picks are RGB (isRgbColor). */
 export const PROJECT_COLORS = ['violet', 'teal', 'orange', 'pink', 'blue', 'green'] as const;
+
+/** An RGB project color as an HTML color input gives it: lowercase #rrggbb. */
+const RGB_COLOR = /^#[0-9a-f]{6}$/;
+
+/** Whether color is an RGB project color (#rrggbb, lowercase). */
+export function isRgbColor(color: string): boolean {
+	return RGB_COLOR.test(color);
+}
+
+/** Whether color is a named theme color. */
+export function isThemeColor(color: string): boolean {
+	return PROJECT_COLORS.includes(color as (typeof PROJECT_COLORS)[number]);
+}
 
 export const SETTINGS_QUERY = `query ProjectSettings($project: String) {
   projectSettings(project: $project) {
-    project repository workspace projects modes reviewers maxConcurrencySlots
+    project repository workspace projects modes reviewers maxConcurrencySlots colorPresets
     settings { ${SETTINGS_FIELDS} }
     agents { name efforts }
     askLane {
@@ -31,7 +46,7 @@ export const UPDATE_MUTATION = `mutation UpdateProjectSettings($project: String!
 
 export interface Settings {
 	project: string;
-	/** A named theme color; empty when none is assigned. */
+	/** A #rrggbb or named theme color; empty when none is assigned. */
 	color: string;
 	defaultAgent: string;
 	defaultMode: TaskMode;
@@ -75,6 +90,8 @@ export interface SettingsPage {
 	/** The configured reviewers. */
 	reviewers: string[];
 	maxConcurrencySlots: number;
+	/** The #rrggbb colors offered before the free picker, in order. */
+	colorPresets: string[];
 	askLane: AskLane | null;
 }
 
@@ -158,7 +175,7 @@ export function changed(draft: SettingsDraft, settings: Settings): boolean {
  * checks the edit again, against its configuration. */
 export function draftProblems(draft: SettingsDraft, page: SettingsPage): Partial<Record<SettingsField, string>> {
 	const problems: Partial<Record<SettingsField, string>> = {};
-	if (draft.color !== '' && !PROJECT_COLORS.includes(draft.color as (typeof PROJECT_COLORS)[number])) {
+	if (draft.color !== '' && !isThemeColor(draft.color) && !isRgbColor(draft.color)) {
 		problems.color = `${draft.color} is not an available color: pick one.`;
 	}
 	if (!page.agents.some((a) => a.name === draft.defaultAgent)) {
