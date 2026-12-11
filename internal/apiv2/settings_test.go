@@ -50,6 +50,11 @@ func (f *fakeSettings) UpdateProjectSettings(_ context.Context, p store.ProjectS
 	return p, nil
 }
 
+func (f *fakeSettings) UpdateProjectSettingsPreservingColor(ctx context.Context, p store.ProjectSettings) (store.ProjectSettings, error) {
+	p.Color = f.row.Color
+	return f.UpdateProjectSettings(ctx, p)
+}
+
 func routing() profile.Config {
 	return profile.Config{
 		Runners:        map[string]profile.Runner{"claude-code": {Efforts: []string{"medium", "high"}}},
@@ -83,7 +88,7 @@ func send(h http.Handler, method, path, user, body string) *httptest.ResponseRec
 
 const (
 	settingsPath = "/v2/projects/gordon/settings"
-	seededBody   = `{"project":"gordon","default_agent":"claude-opus","default_mode":"do","default_effort":"medium",` +
+	seededBody   = `{"project":"gordon","color":"","default_agent":"claude-opus","default_mode":"do","default_effort":"medium",` +
 		`"reviewers":["pr-challenger"],"concurrency_slots":2,"fix_suggestions":true,"updated_at":"2026-12-06T10:00:00Z",` +
 		`"updated_by":""}` + "\n"
 	editBody = `{"default_agent":"claude-fable","default_mode":"discuss","default_effort":"",` +
@@ -127,7 +132,7 @@ func TestSettingsPut(t *testing.T) {
 	f := &fakeSettings{row: seeded()}
 	h := settingsAPI(t, f).Handler()
 	rec := send(h, http.MethodPut, settingsPath, testOwner, editBody)
-	check(t, rec, http.StatusOK, `{"project":"gordon","default_agent":"claude-fable","default_mode":"discuss",`+
+	check(t, rec, http.StatusOK, `{"project":"gordon","color":"","default_agent":"claude-fable","default_mode":"discuss",`+
 		`"default_effort":"","reviewers":["pr-challenger","idiomatic-go"],"concurrency_slots":0,`+
 		`"fix_suggestions":false,"updated_at":"2026-12-06T10:00:00Z","updated_by":"eric"}`+"\n")
 	want := []store.ProjectSettings{{Project: "gordon", DefaultAgent: "claude-fable", DefaultMode: store.ModeDiscuss,
@@ -138,7 +143,7 @@ func TestSettingsPut(t *testing.T) {
 	// The flag turned off goes back on.
 	on := strings.Replace(editBody, `"fix_suggestions":false`, `"fix_suggestions":true`, 1)
 	check(t, send(h, http.MethodPut, settingsPath, testOwner, on), http.StatusOK,
-		`{"project":"gordon","default_agent":"claude-fable","default_mode":"discuss",`+
+		`{"project":"gordon","color":"","default_agent":"claude-fable","default_mode":"discuss",`+
 			`"default_effort":"","reviewers":["pr-challenger","idiomatic-go"],"concurrency_slots":0,`+
 			`"fix_suggestions":true,"updated_at":"2026-12-06T10:00:00Z","updated_by":"eric"}`+"\n")
 	want[0].FixSuggestions = true
@@ -149,6 +154,28 @@ func TestSettingsPut(t *testing.T) {
 		`{"error":"project has no settings"}`+"\n")
 }
 
+func TestSettingsPutAssignsAndPreservesColor(t *testing.T) {
+	row := seeded()
+	row.Color = "green"
+	f := &fakeSettings{row: row}
+	h := settingsAPI(t, f).Handler()
+	if rec := send(h, http.MethodPut, settingsPath, testOwner, editBody); rec.Code != http.StatusOK || f.row.Color != "green" {
+		t.Fatalf("legacy PUT = %d, stored color %q; want green", rec.Code, f.row.Color)
+	}
+	withColor := strings.Replace(editBody, "{", `{"color":"blue",`, 1)
+	if rec := send(h, http.MethodPut, settingsPath, testOwner, withColor); rec.Code != http.StatusOK || f.row.Color != "blue" {
+		t.Fatalf("color PUT = %d, stored color %q; want blue", rec.Code, f.row.Color)
+	}
+	clearColor := strings.Replace(editBody, "{", `{"color":"",`, 1)
+	rec := send(h, http.MethodPut, settingsPath, testOwner, clearColor)
+	check(t, rec, http.StatusOK, `{"project":"gordon","color":"","default_agent":"claude-fable","default_mode":"discuss",`+
+		`"default_effort":"","reviewers":["pr-challenger","idiomatic-go"],"concurrency_slots":0,`+
+		`"fix_suggestions":false,"updated_at":"2026-12-06T10:00:00Z","updated_by":"eric"}`+"\n")
+	if f.row.Color != "" {
+		t.Fatalf("clear color PUT stored %q; want empty", f.row.Color)
+	}
+}
+
 func TestSettingsPutRefusals(t *testing.T) {
 	cases := map[string]struct {
 		body   string
@@ -157,6 +184,8 @@ func TestSettingsPutRefusals(t *testing.T) {
 	}{
 		"invalid agent": {strings.Replace(editBody, "claude-fable", "gpt", 1), http.StatusBadRequest,
 			`invalid project settings: default_agent \"gpt\" is not a configured agent`},
+		"invalid color": {strings.Replace(editBody, "{", `{"color":"red",`, 1), http.StatusBadRequest,
+			`invalid project settings: color \"red\": want one of [\"violet\" \"teal\" \"orange\" \"pink\" \"blue\" \"green\"]`},
 		"missing field": {`{"default_agent":"claude-opus","default_mode":"do","default_effort":"","reviewers":[]}`,
 			http.StatusBadRequest, "invalid body: concurrency_slots is required"},
 		"missing flag": {strings.Replace(editBody, `,"fix_suggestions":false`, "", 1),

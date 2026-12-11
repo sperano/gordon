@@ -19,4 +19,6 @@ type ProjectEntry {
   name: String!
   favorite: Boolean!
   archived: Boolean!
+  "The project's named theme color, or an empty string when none is assigned."
+  color: String!
 }

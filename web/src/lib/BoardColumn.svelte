@@ -8,6 +8,8 @@
 	interface Props {
 		column: BoardColumn;
 		parents: Map<string, BoardParentTask>;
+		/** Each project's named theme color; empty means the ordinary card border. */
+		projectColors: Map<string, string>;
 		now: number;
 		/** The task being dragged, if any. */
 		dragging: TaskSummary | undefined;
@@ -19,7 +21,7 @@
 		ondrop: (task: TaskSummary, column: BoardColumn) => void;
 	}
 
-	let { column, parents, now, dragging, sending, ondragstart, ondragend, ondrop }: Props = $props();
+	let { column, parents, projectColors, now, dragging, sending, ondragstart, ondragend, ondrop }: Props = $props();
 
 	const label = $derived(statusLabel(column.status));
 	const takes = $derived(dragging !== undefined && dropCommand(dragging.status, column.status) !== null);
@@ -67,6 +69,7 @@
 			<BoardCard
 				{task}
 				parent={parents.get(task.id)}
+				projectColor={projectColors.get(task.project) ?? ''}
 				{now}
 				sending={sending === task.id}
 				{ondragstart}

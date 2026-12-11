@@ -449,11 +449,15 @@ type ProjectEntry struct {
 	Name     string `json:"name"`
 	Favorite bool   `json:"favorite"`
 	Archived bool   `json:"archived"`
+	// The project's named theme color, or an empty string when none is assigned.
+	Color string `json:"color"`
 }
 
 // A project's settings (the project_settings row).
 type ProjectSettings struct {
-	Project      string   `json:"project"`
+	Project string `json:"project"`
+	// The named theme color, or an empty string when none is assigned.
+	Color        string   `json:"color"`
 	DefaultAgent string   `json:"defaultAgent"`
 	DefaultMode  TaskMode `json:"defaultMode"`
 	// Null for the agent's own effort.
@@ -469,9 +473,11 @@ type ProjectSettings struct {
 	UpdatedBy *string `json:"updatedBy,omitempty"`
 }
 
-// A project's settings as an edit replaces them: every field, as the /v2/
-// settings route takes them.
+// A project's settings as an edit replaces them. Color is optional for clients
+// that predate project colors; when omitted, the stored color is preserved.
 type ProjectSettingsInput struct {
+	// A named theme color, or an empty string for none.
+	Color *string `json:"color,omitempty"`
 	// A configured agent.
 	DefaultAgent string `json:"defaultAgent"`
 	// ASK, DO or DISCUSS.

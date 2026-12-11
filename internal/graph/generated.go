@@ -319,11 +319,13 @@ type ComplexityRoot struct {
 
 	ProjectEntry struct {
 		Archived func(childComplexity int) int
+		Color    func(childComplexity int) int
 		Favorite func(childComplexity int) int
 		Name     func(childComplexity int) int
 	}
 
 	ProjectSettings struct {
+		Color            func(childComplexity int) int
 		ConcurrencySlots func(childComplexity int) int
 		DefaultAgent     func(childComplexity int) int
 		DefaultEffort    func(childComplexity int) int
@@ -1923,6 +1925,12 @@ func (e *executableSchema) Complexity(ctx context.Context, typeName, field strin
 		}
 
 		return e.ComplexityRoot.ProjectEntry.Archived(childComplexity), true
+	case "ProjectEntry.color":
+		if e.ComplexityRoot.ProjectEntry.Color == nil {
+			break
+		}
+
+		return e.ComplexityRoot.ProjectEntry.Color(childComplexity), true
 	case "ProjectEntry.favorite":
 		if e.ComplexityRoot.ProjectEntry.Favorite == nil {
 			break
@@ -1936,6 +1944,12 @@ func (e *executableSchema) Complexity(ctx context.Context, typeName, field strin
 
 		return e.ComplexityRoot.ProjectEntry.Name(childComplexity), true
 
+	case "ProjectSettings.color":
+		if e.ComplexityRoot.ProjectSettings.Color == nil {
+			break
+		}
+
+		return e.ComplexityRoot.ProjectSettings.Color(childComplexity), true
 	case "ProjectSettings.concurrencySlots":
 		if e.ComplexityRoot.ProjectSettings.ConcurrencySlots == nil {
 			break
@@ -3842,6 +3856,8 @@ func (ec *executionContext) childFields_ProjectEntry(ctx context.Context, field 
 		return ec.fieldContext_ProjectEntry_favorite(ctx, field)
 	case "archived":
 		return ec.fieldContext_ProjectEntry_archived(ctx, field)
+	case "color":
+		return ec.fieldContext_ProjectEntry_color(ctx, field)
 	}
 	return nil, fmt.Errorf("no field named %q was found under type ProjectEntry", field.Name)
 }
@@ -3850,6 +3866,8 @@ func (ec *executionContext) childFields_ProjectSettings(ctx context.Context, fie
 	switch field.Name {
 	case "project":
 		return ec.fieldContext_ProjectSettings_project(ctx, field)
+	case "color":
+		return ec.fieldContext_ProjectSettings_color(ctx, field)
 	case "defaultAgent":
 		return ec.fieldContext_ProjectSettings_defaultAgent(ctx, field)
 	case "defaultMode":
@@ -10431,6 +10449,29 @@ func (ec *executionContext) fieldContext_ProjectEntry_archived(_ context.Context
 	return graphql.NewScalarFieldContext("ProjectEntry", field, false, false, "Boolean")
 }
 
+func (ec *executionContext) _ProjectEntry_color(ctx context.Context, field graphql.CollectedField, obj *ProjectEntry) (ret graphql.Marshaler) {
+	return graphql.ResolveField(
+		ctx,
+		ec.OperationContext,
+		field,
+		func(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
+			return ec.fieldContext_ProjectEntry_color(ctx, field)
+		},
+		func(ctx context.Context) (any, error) {
+			return obj.Color, nil
+		},
+		nil,
+		func(ctx context.Context, selections ast.SelectionSet, v string) graphql.Marshaler {
+			return ec.marshalNString2string(ctx, selections, v)
+		},
+		true,
+		true,
+	)
+}
+func (ec *executionContext) fieldContext_ProjectEntry_color(_ context.Context, field graphql.CollectedField) (fc *graphql.FieldContext, err error) {
+	return graphql.NewScalarFieldContext("ProjectEntry", field, false, false, "String")
+}
+
 func (ec *executionContext) _ProjectSettings_project(ctx context.Context, field graphql.CollectedField, obj *ProjectSettings) (ret graphql.Marshaler) {
 	return graphql.ResolveField(
 		ctx,
@@ -10451,6 +10492,29 @@ func (ec *executionContext) _ProjectSettings_project(ctx context.Context, field 
 	)
 }
 func (ec *executionContext) fieldContext_ProjectSettings_project(_ context.Context, field graphql.CollectedField) (fc *graphql.FieldContext, err error) {
+	return graphql.NewScalarFieldContext("ProjectSettings", field, false, false, "String")
+}
+
+func (ec *executionContext) _ProjectSettings_color(ctx context.Context, field graphql.CollectedField, obj *ProjectSettings) (ret graphql.Marshaler) {
+	return graphql.ResolveField(
+		ctx,
+		ec.OperationContext,
+		field,
+		func(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
+			return ec.fieldContext_ProjectSettings_color(ctx, field)
+		},
+		func(ctx context.Context) (any, error) {
+			return obj.Color, nil
+		},
+		nil,
+		func(ctx context.Context, selections ast.SelectionSet, v string) graphql.Marshaler {
+			return ec.marshalNString2string(ctx, selections, v)
+		},
+		true,
+		true,
+	)
+}
+func (ec *executionContext) fieldContext_ProjectSettings_color(_ context.Context, field graphql.CollectedField) (fc *graphql.FieldContext, err error) {
 	return graphql.NewScalarFieldContext("ProjectSettings", field, false, false, "String")
 }
 
@@ -17056,13 +17120,20 @@ func (ec *executionContext) unmarshalInputProjectSettingsInput(ctx context.Conte
 		asMap[k] = v
 	}
 
-	fieldsInOrder := [...]string{"defaultAgent", "defaultMode", "defaultEffort", "reviewers", "concurrencySlots", "fixSuggestions"}
+	fieldsInOrder := [...]string{"color", "defaultAgent", "defaultMode", "defaultEffort", "reviewers", "concurrencySlots", "fixSuggestions"}
 	for _, k := range fieldsInOrder {
 		v, ok := asMap[k]
 		if !ok {
 			continue
 		}
 		switch k {
+		case "color":
+			ctx := graphql.WithPathContext(ctx, graphql.NewPathWithField("color"))
+			data, err := ec.unmarshalOString2ᚖstring(ctx, v)
+			if err != nil {
+				return it, err
+			}
+			it.Color = data
 		case "defaultAgent":
 			ctx := graphql.WithPathContext(ctx, graphql.NewPathWithField("defaultAgent"))
 			data, err := ec.unmarshalNString2string(ctx, v)
@@ -19022,6 +19093,11 @@ func (ec *executionContext) _ProjectEntry(ctx context.Context, sel ast.Selection
 			if out.Values[i] == graphql.Null {
 				out.Invalids++
 			}
+		case "color":
+			out.Values[i] = ec._ProjectEntry_color(ctx, field, obj)
+			if out.Values[i] == graphql.Null {
+				out.Invalids++
+			}
 		default:
 			panic("unknown field " + strconv.Quote(field.Name))
 		}
@@ -19052,6 +19128,11 @@ func (ec *executionContext) _ProjectSettings(ctx context.Context, sel ast.Select
 			out.Values[i] = graphql.MarshalString("ProjectSettings")
 		case "project":
 			out.Values[i] = ec._ProjectSettings_project(ctx, field, obj)
+			if out.Values[i] == graphql.Null {
+				out.Invalids++
+			}
+		case "color":
+			out.Values[i] = ec._ProjectSettings_color(ctx, field, obj)
 			if out.Values[i] == graphql.Null {
 				out.Invalids++
 			}

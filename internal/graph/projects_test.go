@@ -23,10 +23,11 @@ func ownerResolver(s graph.Store) *graph.Resolver {
 
 func TestProjectListHasTheMarksInTheStoresOrder(t *testing.T) {
 	s := markStore()
-	s.Marks = map[string]store.ProjectMark{"wiki": {Favorite: true}, "gordon": {Archived: true}}
-	wantData(t, run(t, s, `{ projectList { name favorite archived } }`),
-		`{"projectList":[{"name":"wiki","favorite":true,"archived":false},
-		{"name":"vigie","favorite":false,"archived":false},{"name":"gordon","favorite":false,"archived":true}]}`)
+	s.Marks = map[string]store.ProjectMark{"wiki": {Favorite: true, Color: "teal"}, "gordon": {Archived: true}}
+	wantData(t, run(t, s, `{ projectList { name favorite archived color } }`),
+		`{"projectList":[{"name":"wiki","favorite":true,"archived":false,"color":"teal"},
+		{"name":"vigie","favorite":false,"archived":false,"color":""},
+		{"name":"gordon","favorite":false,"archived":true,"color":""}]}`)
 }
 
 func TestProjectListFailureIsAnError(t *testing.T) {

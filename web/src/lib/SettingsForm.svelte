@@ -8,6 +8,7 @@
 		draftOf,
 		draftProblems,
 		isConflict,
+		PROJECT_COLORS,
 		refusedField,
 		settle,
 		type Settings,
@@ -16,6 +17,7 @@
 		type SettingsPage
 	} from './settings';
 	import { failure } from './newtask';
+	import ProjectColor from './ProjectColor.svelte';
 
 	interface Props {
 		/** The page the settings were read with: the choices an edit takes. */
@@ -82,7 +84,7 @@
 		try {
 			current = await save($state.snapshot(draft), current.updatedAt);
 			draft = draftOf(current);
-			notice = `Saved: new tasks of ${page.project} take these defaults from now on.`;
+			notice = `Saved ${page.project} settings.`;
 		} catch (e) {
 			const message = failure(e);
 			const refused = refusedField(message);
@@ -173,6 +175,22 @@
 			{/if}
 		</div>
 	</div>
+	<fieldset class="field colors" disabled={busy} aria-describedby={errors.color ? errorId('color') : undefined}>
+		<legend>Project color</legend>
+		<label class="option">
+			<input type="radio" name={`${uid}-color`} value="" bind:group={draft.color} />
+			None
+		</label>
+		{#each PROJECT_COLORS as color (color)}
+			<label class="option">
+				<input type="radio" name={`${uid}-color`} value={color} bind:group={draft.color} />
+				<ProjectColor {color} />{color}
+			</label>
+		{/each}
+		{#if errors.color}
+			<p class="field-error" id={errorId('color')} role="alert">{errors.color}</p>
+		{/if}
+	</fieldset>
 	<fieldset
 		class="field efforts"
 		disabled={busy}
@@ -289,14 +307,16 @@
 		border: none;
 	}
 	.efforts,
-	.reviewers {
+	.reviewers,
+	.colors {
 		flex-direction: row;
 		flex-wrap: wrap;
 		align-items: center;
 		gap: var(--space-1) var(--space-3);
 	}
 	.efforts legend,
-	.reviewers legend {
+	.reviewers legend,
+	.colors legend {
 		float: left;
 		width: 100%;
 		margin-bottom: var(--space-1);
@@ -304,7 +324,8 @@
 	.efforts .muted,
 	.reviewers .muted,
 	.efforts .field-error,
-	.reviewers .field-error {
+	.reviewers .field-error,
+	.colors .field-error {
 		width: 100%;
 	}
 	.field > label.option,

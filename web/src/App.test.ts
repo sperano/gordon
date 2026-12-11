@@ -128,7 +128,7 @@ describe('App', () => {
 		['/list/wiki', 'wiki'],
 		['/', null]
 	])('lists every project in the navigation on %s, its board current there', async (pathname, current) => {
-		const projects = vi.fn(async () => ['gordon', 'wiki']);
+		const projects = vi.fn(async () => [projectEntry('gordon'), projectEntry('wiki')]);
 		const fetchFn: Fetch = async () =>
 			new Response(JSON.stringify({ data: { board: board([], [], current), projectList: [] } }), { status: 200 });
 		render(App, { loadLimits, loadProjects: projects, pathname, load: vi.fn(async () => EMPTY), now: () => 0, fetchFn });

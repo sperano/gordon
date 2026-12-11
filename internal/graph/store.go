@@ -57,7 +57,9 @@ type Store interface {
 	// UpdateProjectSettingsIf only those unchanged since unchanged
 	// (store.ErrSettingsChanged otherwise): the settings page's write.
 	UpdateProjectSettings(ctx context.Context, p store.ProjectSettings) (store.ProjectSettings, error)
+	UpdateProjectSettingsPreservingColor(ctx context.Context, p store.ProjectSettings) (store.ProjectSettings, error)
 	UpdateProjectSettingsIf(ctx context.Context, p store.ProjectSettings, unchanged time.Time) (store.ProjectSettings, error)
+	UpdateProjectSettingsPreservingColorIf(ctx context.Context, p store.ProjectSettings, unchanged time.Time) (store.ProjectSettings, error)
 	// AskActivity is what the transcripts hold of a project's ask lane.
 	AskActivity(ctx context.Context, project, session string) (store.AskActivity, error)
 	// AcceptWebCommand is the other write: the web app's commands.

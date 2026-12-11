@@ -267,7 +267,7 @@ var ErrSameRole = errors.New("receiver, worker and web roles must differ")
 // receiverSettingsColumns are the project_settings columns the receiver's
 // /v2/ API may update: a project's defaults and who edited them, never
 // its name.
-const receiverSettingsColumns = "default_agent, default_mode, default_effort, reviewers, concurrency_slots, " +
+const receiverSettingsColumns = "color, default_agent, default_mode, default_effort, reviewers, concurrency_slots, " +
 	"fix_suggestions, updated_at, updated_by"
 
 // receiverTaskColumns are the tasks columns the receiver's /v2/ API reads:

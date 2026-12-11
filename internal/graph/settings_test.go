@@ -23,7 +23,7 @@ var (
 func editStore() *graphtest.Store {
 	s := commandStore()
 	s.Settings = map[string]store.ProjectSettings{"gordon": {Project: "gordon", DefaultAgent: "gpt-sol",
-		DefaultMode: store.ModeAsk, DefaultEffort: "high", Reviewers: []string{"pr-challenger"}, ConcurrencySlots: 2,
+		Color: "blue", DefaultMode: store.ModeAsk, DefaultEffort: "high", Reviewers: []string{"pr-challenger"}, ConcurrencySlots: 2,
 		FixSuggestions: true, UpdatedAt: settingsRead, UpdatedBy: "eric"}}
 	s.SettingsNow = settingsWritten
 	return s
@@ -35,7 +35,7 @@ func asOwner(t *testing.T, s graph.Store, query string) answer {
 	return runResolver(t, &graph.Resolver{Store: s, Routing: testRouting(), Owner: "eric"}, query)
 }
 
-const settingsFields = `project defaultAgent defaultMode defaultEffort reviewers concurrencySlots fixSuggestions updatedAt updatedBy`
+const settingsFields = `project color defaultAgent defaultMode defaultEffort reviewers concurrencySlots fixSuggestions updatedAt updatedBy`
 
 // TestProjectSettingsPage: a configured project's settings, what an
 // edit may take, and its ask lane with what the transcripts hold of it.
@@ -51,7 +51,7 @@ func TestProjectSettingsPage(t *testing.T) {
 		"modes":["ASK","DO","DISCUSS"],
 		"reviewers":["pr-challenger","idiomatic-go","idiomatic-rust","idiomatic-swift","idiomatic-typescript"],
 		"maxConcurrencySlots":100,
-		"settings":{"project":"gordon","defaultAgent":"gpt-sol","defaultMode":"ASK","defaultEffort":"high",
+		"settings":{"project":"gordon","color":"blue","defaultAgent":"gpt-sol","defaultMode":"ASK","defaultEffort":"high",
 			"reviewers":["pr-challenger"],"concurrencySlots":2,"fixSuggestions":true,"updatedAt":"2026-12-07T10:00:00.123456Z","updatedBy":"eric"},
 		"askLane":{"session":"ask-gordon","agent":"claude-fable","turnTimeoutSeconds":1800,
 			"lastAsk":{"task":"2","at":"2026-12-07T10:00:00.123456Z","status":null},
@@ -102,20 +102,20 @@ func TestProjectSettingsPageRefusals(t *testing.T) {
 		`project gordon: unknown default mode "sideways"`, `{"projectSettings":null}`)
 }
 
-const editGordon = `mutation { updateProjectSettings(project: "gordon", settings: {defaultAgent: "claude-fable",
+const editGordon = `mutation { updateProjectSettings(project: "gordon", settings: {color: "teal", defaultAgent: "claude-fable",
 	defaultMode: DISCUSS, defaultEffort: "max", reviewers: ["idiomatic-go", "pr-challenger"], concurrencySlots: 3, fixSuggestions: false}`
 
 // TestUpdateProjectSettingsReplacesThem: the edit replaces every field,
 // records the owner and answers the stored row.
 func TestUpdateProjectSettingsReplacesThem(t *testing.T) {
 	s := editStore()
-	s.Settings["gordon"] = store.ProjectSettings{Project: "gordon", DefaultAgent: "gpt-sol", DefaultMode: store.ModeAsk,
+	s.Settings["gordon"] = store.ProjectSettings{Project: "gordon", Color: "blue", DefaultAgent: "gpt-sol", DefaultMode: store.ModeAsk,
 		FixSuggestions: true, UpdatedAt: settingsRead, UpdatedBy: "someone"}
 	wantData(t, asOwner(t, s, editGordon+`) { `+settingsFields+` } }`),
-		`{"updateProjectSettings":{"project":"gordon","defaultAgent":"claude-fable","defaultMode":"DISCUSS",
+		`{"updateProjectSettings":{"project":"gordon","color":"teal","defaultAgent":"claude-fable","defaultMode":"DISCUSS",
 			"defaultEffort":"max","reviewers":["idiomatic-go","pr-challenger"],"concurrencySlots":3,
 			"fixSuggestions":false,"updatedAt":"2026-12-07T11:00:00Z","updatedBy":"eric"}}`)
-	want := store.ProjectSettings{Project: "gordon", DefaultAgent: "claude-fable", DefaultMode: store.ModeDiscuss,
+	want := store.ProjectSettings{Project: "gordon", Color: "teal", DefaultAgent: "claude-fable", DefaultMode: store.ModeDiscuss,
 		DefaultEffort: "max", Reviewers: []string{"idiomatic-go", "pr-challenger"}, ConcurrencySlots: 3,
 		UpdatedAt: settingsWritten, UpdatedBy: "eric"}
 	if !reflect.DeepEqual(s.Settings["gordon"], want) {
@@ -123,18 +123,28 @@ func TestUpdateProjectSettingsReplacesThem(t *testing.T) {
 	}
 }
 
+func TestUpdateProjectSettingsClearsColor(t *testing.T) {
+	s := editStore()
+	wantData(t, asOwner(t, s, `mutation { updateProjectSettings(project: "gordon", settings: {color: "", defaultAgent: "gpt-sol",
+		defaultMode: DO, defaultEffort: "high", reviewers: ["pr-challenger"], concurrencySlots: 2, fixSuggestions: true}) { color } }`),
+		`{"updateProjectSettings":{"color":""}}`)
+	if got := s.Settings["gordon"].Color; got != "" {
+		t.Fatalf("stored color %q, want empty", got)
+	}
+}
+
 // TestUpdateProjectSettingsNullEffortIsTheAgentsOwn: a null effort and
 // no reviewer store the empty ones; fix suggestions off are turned on.
 func TestUpdateProjectSettingsNullEffortIsTheAgentsOwn(t *testing.T) {
 	s := editStore()
-	s.Settings["gordon"] = store.ProjectSettings{Project: "gordon", DefaultAgent: "gpt-sol", DefaultMode: store.ModeAsk,
+	s.Settings["gordon"] = store.ProjectSettings{Project: "gordon", Color: "blue", DefaultAgent: "gpt-sol", DefaultMode: store.ModeAsk,
 		UpdatedAt: settingsRead, UpdatedBy: "eric"}
 	wantData(t, asOwner(t, s, `mutation { updateProjectSettings(project: "gordon", settings: {defaultAgent: "deepseek",
 		defaultMode: DO, defaultEffort: null, reviewers: [], concurrencySlots: 0, fixSuggestions: true}) { defaultEffort reviewers concurrencySlots fixSuggestions } }`),
 		`{"updateProjectSettings":{"defaultEffort":null,"reviewers":[],"concurrencySlots":0,"fixSuggestions":true}}`)
-	if got := s.Settings["gordon"]; got.DefaultEffort != "" || len(got.Reviewers) != 0 || got.DefaultMode != store.ModeDo ||
+	if got := s.Settings["gordon"]; got.Color != "blue" || got.DefaultEffort != "" || len(got.Reviewers) != 0 || got.DefaultMode != store.ModeDo ||
 		!got.FixSuggestions {
-		t.Fatalf("stored %+v, want no effort, no reviewer, do and fix suggestions on", got)
+		t.Fatalf("stored %+v, want blue, no effort, no reviewer, do and fix suggestions on", got)
 	}
 }
 
@@ -142,8 +152,13 @@ func TestUpdateProjectSettingsNullEffortIsTheAgentsOwn(t *testing.T) {
 // written only to the settings as they were read.
 func TestUpdateProjectSettingsIfUnchanged(t *testing.T) {
 	s := editStore()
-	wantData(t, asOwner(t, s, editGordon+`, ifUpdatedAt: "2026-12-07T10:00:00.123456Z") { defaultAgent updatedAt } }`),
-		`{"updateProjectSettings":{"defaultAgent":"claude-fable","updatedAt":"2026-12-07T11:00:00Z"}}`)
+	wantData(t, asOwner(t, s, `mutation { updateProjectSettings(project: "gordon", settings: {defaultAgent: "claude-fable",
+		defaultMode: DISCUSS, defaultEffort: "max", reviewers: ["idiomatic-go", "pr-challenger"], concurrencySlots: 3,
+		fixSuggestions: false}, ifUpdatedAt: "2026-12-07T10:00:00.123456Z") { color defaultAgent updatedAt } }`),
+		`{"updateProjectSettings":{"color":"blue","defaultAgent":"claude-fable","updatedAt":"2026-12-07T11:00:00Z"}}`)
+	if got := s.Settings["gordon"].Color; got != "blue" {
+		t.Fatalf("conditional edit stored color %q, want blue", got)
+	}
 	before := s.Settings["gordon"]
 	wantError(t, asOwner(t, s, `mutation { updateProjectSettings(project: "gordon", settings: {defaultAgent: "gpt-sol",
 		defaultMode: DO, reviewers: [], concurrencySlots: 0, fixSuggestions: true}, ifUpdatedAt: "2026-12-07T10:00:00.123456Z") { project } }`),

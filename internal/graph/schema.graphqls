@@ -201,10 +201,12 @@ type Mutation {
 }
 
 """
-A project's settings as an edit replaces them: every field, as the /v2/
-settings route takes them.
+A project's settings as an edit replaces them. Color is optional for clients
+that predate project colors; when omitted, the stored color is preserved.
 """
 input ProjectSettingsInput {
+  "A named theme color, or an empty string for none."
+  color: String
   "A configured agent."
   defaultAgent: String!
   "ASK, DO or DISCUSS."
@@ -222,6 +224,8 @@ input ProjectSettingsInput {
 "A project's settings (the project_settings row)."
 type ProjectSettings {
   project: String!
+  "The named theme color, or an empty string when none is assigned."
+  color: String!
   defaultAgent: String!
   defaultMode: TaskMode!
   "Null for the agent's own effort."

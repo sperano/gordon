@@ -14,6 +14,7 @@ type ProjectMark struct {
 	Project  string
 	Favorite bool
 	Archived bool
+	Color    string
 }
 
 // MarkKind names one of a project's marks.
@@ -45,16 +46,19 @@ func markUpsert(column string) string {
 		SELECT $1, $2, $3 WHERE EXISTS (SELECT 1 FROM tasks WHERE project = $1)
 		ON CONFLICT (project) DO UPDATE SET ` + column + ` = EXCLUDED.` + column + `,
 			updated_at = now(), updated_by = EXCLUDED.updated_by
-		RETURNING project, favorite, archived`
+	RETURNING project, favorite, archived,
+		coalesce((SELECT color FROM project_settings WHERE project = $1), '')`
 }
 
 // ProjectMarks reads every project that has tasks with its marks: the
 // favorites first, then the others, the archived ones last (whether
 // favorite or not), each part by name.
 func (s *Store) ProjectMarks(ctx context.Context) ([]ProjectMark, error) {
-	rows, err := s.pool.Query(ctx, `SELECT project, favorite, archived FROM (
-			SELECT p.project, coalesce(m.favorite, false) AS favorite, coalesce(m.archived, false) AS archived
+	rows, err := s.pool.Query(ctx, `SELECT project, favorite, archived, color FROM (
+			SELECT p.project, coalesce(m.favorite, false) AS favorite, coalesce(m.archived, false) AS archived,
+				coalesce(s.color, '') AS color
 			FROM (SELECT DISTINCT project FROM tasks) p LEFT JOIN project_marks m ON m.project = p.project
+			LEFT JOIN project_settings s ON s.project = p.project
 		) p ORDER BY archived, NOT (favorite AND NOT archived), project`)
 	if err != nil {
 		return nil, err
@@ -83,6 +87,6 @@ func (s *Store) MarkProject(ctx context.Context, project string, kind MarkKind, 
 
 func scanProjectMark(row pgx.Row) (ProjectMark, error) {
 	var m ProjectMark
-	err := row.Scan(&m.Project, &m.Favorite, &m.Archived)
+	err := row.Scan(&m.Project, &m.Favorite, &m.Archived, &m.Color)
 	return m, err
 }

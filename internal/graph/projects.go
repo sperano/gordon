@@ -50,5 +50,5 @@ func (r *Resolver) markProject(ctx context.Context, project string, kind store.M
 }
 
 func projectEntry(m store.ProjectMark) ProjectEntry {
-	return ProjectEntry{Name: m.Project, Favorite: m.Favorite, Archived: m.Archived}
+	return ProjectEntry{Name: m.Project, Favorite: m.Favorite, Archived: m.Archived, Color: m.Color}
 }

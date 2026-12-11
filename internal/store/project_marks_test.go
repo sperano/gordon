@@ -15,13 +15,13 @@ const marker = "eric"
 
 // markStore is webStore with tasks in the projects alpha, beta, gamma,
 // delta and gordon.
-func markStore(t *testing.T) (web *store.Store, dbURL string) {
+func markStore(t *testing.T) (owner, web *store.Store, dbURL string) {
 	t.Helper()
-	_, web, dbURL = webStore(t)
+	owner, web, dbURL = webStore(t)
 	for id, p := range map[int64]string{101: "gamma", 102: "alpha", 103: "delta", 104: "beta"} {
 		setTask(t, dbURL, id, store.StatusBacklog, p, 0)
 	}
-	return web, dbURL
+	return owner, web, dbURL
 }
 
 func mark(t *testing.T, s *store.Store, project string, kind store.MarkKind, on bool) store.ProjectMark {
@@ -34,7 +34,12 @@ func mark(t *testing.T, s *store.Store, project string, kind store.MarkKind, on 
 }
 
 func TestProjectMarksListFavoritesFirstAndArchivedLast(t *testing.T) {
-	web, _ := markStore(t)
+	owner, web, _ := markStore(t)
+	seed := gordonSettings()
+	seed.Color = "blue"
+	if _, err := owner.SeedProjectSettings(ctx, []store.ProjectSettings{seed}); err != nil {
+		t.Fatal(err)
+	}
 	mark(t, web, "gordon", store.MarkFavorite, true)
 	mark(t, web, "delta", store.MarkFavorite, true)
 	mark(t, web, "alpha", store.MarkArchived, true)
@@ -44,7 +49,7 @@ func TestProjectMarksListFavoritesFirstAndArchivedLast(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	want := []store.ProjectMark{{Project: "delta", Favorite: true}, {Project: "gordon", Favorite: true},
+	want := []store.ProjectMark{{Project: "delta", Favorite: true}, {Project: "gordon", Favorite: true, Color: "blue"},
 		{Project: "gamma"}, {Project: "alpha", Archived: true}, {Project: "beta", Favorite: true, Archived: true}}
 	if !reflect.DeepEqual(got, want) {
 		t.Fatalf("ProjectMarks = %+v, want %+v", got, want)
@@ -52,12 +57,17 @@ func TestProjectMarksListFavoritesFirstAndArchivedLast(t *testing.T) {
 }
 
 func TestMarkProjectSetsOneMarkAndRecordsWho(t *testing.T) {
-	web, dbURL := markStore(t)
-	if m := mark(t, web, "gamma", store.MarkFavorite, true); m != (store.ProjectMark{Project: "gamma", Favorite: true}) {
+	owner, web, dbURL := markStore(t)
+	seed := gordonSettings()
+	seed.Project, seed.Color = "gamma", "green"
+	if _, err := owner.SeedProjectSettings(ctx, []store.ProjectSettings{seed}); err != nil {
+		t.Fatal(err)
+	}
+	if m := mark(t, web, "gamma", store.MarkFavorite, true); m != (store.ProjectMark{Project: "gamma", Favorite: true, Color: "green"}) {
 		t.Fatalf("first mark = %+v", m)
 	}
 	if m := mark(t, web, "gamma", store.MarkArchived, true); m != (store.ProjectMark{Project: "gamma", Favorite: true,
-		Archived: true}) {
+		Archived: true, Color: "green"}) {
 		t.Fatalf("archive = %+v, want the favorite kept", m)
 	}
 	if _, err := web.MarkProject(ctx, "gamma", store.MarkFavorite, false, "other"); err != nil {
@@ -73,7 +83,7 @@ func TestMarkProjectSetsOneMarkAndRecordsWho(t *testing.T) {
 }
 
 func TestMarkProjectRefusals(t *testing.T) {
-	web, dbURL := markStore(t)
+	_, web, dbURL := markStore(t)
 	if _, err := web.MarkProject(ctx, "courge", store.MarkFavorite, true, marker); !errors.Is(err, store.ErrNoProject) {
 		t.Errorf("project without tasks = %v, want ErrNoProject", err)
 	}
@@ -92,7 +102,7 @@ func TestMarkProjectRefusals(t *testing.T) {
 }
 
 func TestTasksHideArchivedLeavesArchivedProjectsOut(t *testing.T) {
-	web, _ := markStore(t)
+	_, web, _ := markStore(t)
 	mark(t, web, "alpha", store.MarkArchived, true)
 	mark(t, web, "beta", store.MarkFavorite, true)
 	mark(t, web, "gamma", store.MarkArchived, true)
