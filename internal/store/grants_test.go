@@ -586,6 +586,15 @@ func TestGrantWorkerSyncsTasks(t *testing.T) {
 	if project, err := ws.TaskProject(ctx, 2); err != nil || project != "dummy" {
 		t.Fatalf("worker TaskProject = %q, %v; want dummy", project, err)
 	}
+	accept(t, owner, "k-delete")
+	deleted := route.Decision{StatusChange: &route.StatusChange{TaskID: 2, Status: route.StatusWontDo,
+		From: route.OpenStatuses, Delete: true}}
+	if _, err := ws.Complete(ctx, claimOne(t, ws, "w").Lease, deleted); err != nil {
+		t.Fatalf("worker Complete of a delete: %v", err)
+	}
+	if n := count(t, dbURL, `SELECT count(*) FROM tasks WHERE vikunja_id = 2 AND deleted_at IS NOT NULL`); n != 1 {
+		t.Fatalf("%d rows deleted by the worker's delete, want 1", n)
+	}
 	conn, err := pgx.Connect(ctx, storetest.WithUser(t, dbURL, worker, rolePassword))
 	if err != nil {
 		t.Fatal(err)

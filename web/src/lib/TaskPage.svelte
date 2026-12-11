@@ -177,7 +177,7 @@
 				.map((i) => i.slot)
 		)
 	);
-	const applicable = $derived(page ? rowCommands(page.task.status, page.side.pullRequests, page.side.runs, page.task.archived) : []);
+	const applicable = $derived(page ? rowCommands(page.task.status, page.side.pullRequests, page.side.runs, page.task.archived, page.task.deleted) : []);
 	const agentChoices = $derived(
 		page ? agentTargets(page.task.status, page.task.archived, page.side.agents, page.task.agent) : []
 	);
@@ -426,6 +426,7 @@
 				ownProposal={page.side.ownProposal}
 				agentSubtasks={page.side.agentSubtasks}
 				{decide}
+				outcome={commands?.outcome}
 				{newKey}
 				ondecided={() => page && void refreshSide(page)}
 				pollMs={relationPollMs}

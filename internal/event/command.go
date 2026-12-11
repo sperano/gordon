@@ -75,6 +75,12 @@ const (
 	// it, and an agent on its own task or one it created
 	// (AgentSharedCommands).
 	CommandMove CommandName = "move"
+	// CommandDelete deletes a task filed by mistake: its live runs
+	// cancelled, its open agent pull request closed, an open task closed
+	// as won't do, and its row marked deleted, which leaves it out of the
+	// board, the list and the inbox. Nothing is erased: its page and
+	// transcript stay. Only the owner sends it.
+	CommandDelete CommandName = "delete"
 )
 
 // CommandNames are every command, in documentation order.
@@ -82,7 +88,7 @@ var CommandNames = []CommandName{CommandStart, CommandCancel, CommandClose, Comm
 	CommandMergeWhenGreen, CommandSetRelation, CommandRunSteps, CommandRetract, CommandAsk, CommandFanOut, CommandDo,
 	CommandNote, CommandSetFixSuggestions, CommandSetAgent, CommandComment, CommandCreateSubtask, CommandSetFlag,
 	CommandCreateTask, CommandCreateSubtasks, CommandWaitSubtasks, CommandApproveSubtasks, CommandRejectSubtasks, CommandWake,
-	CommandMove}
+	CommandMove, CommandDelete}
 
 // SubtaskCommands are the agent-created subtask commands: each takes
 // only its own argument (validSubtaskCommand).
@@ -134,7 +140,7 @@ const AgentCommandHeader = "X-Gordon-Agent-Command"
 var WebCommands = []CommandName{CommandStart, CommandCancel, CommandClose, CommandComplete, CommandReReview, CommandMergeWhenGreen,
 	CommandSetRelation, CommandRunSteps, CommandRetract, CommandAsk, CommandFanOut, CommandDo, CommandNote,
 	CommandSetFixSuggestions, CommandSetAgent, CommandCreateTask, CommandApproveSubtasks, CommandRejectSubtasks,
-	CommandMove}
+	CommandMove, CommandDelete}
 
 // WebCommandHeader marks an inbox row of a command the web app stored.
 const WebCommandHeader = "X-Gordon-Web-Command"

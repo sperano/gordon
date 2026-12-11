@@ -136,10 +136,3 @@ export function wakeText(a: AgentSubtasks | null | undefined): string | null {
 	}
 	return `The agent waits for ${names.join(', ')}: its next run starts once they are settled.`;
 }
-
-/** What the page says once a decision is stored. */
-export function decisionMessage(decision: Decision, count: number, duplicate: boolean): string {
-	const what = count === 0 ? 'every proposal' : count === 1 ? '1 proposal' : `${count} proposals`;
-	const verb = decision === 'approve' ? 'Go' : 'No-go';
-	return duplicate ? `${verb} for ${what} was already sent.` : `${verb} for ${what} sent.`;
-}

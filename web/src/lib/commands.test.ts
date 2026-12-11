@@ -74,7 +74,7 @@ describe('commandsApi', () => {
 		expect(bodies).toEqual([{ query: MOVE_MUTATION, variables: { id: '1', key: 'k5', project: 'dummy' } }]);
 	});
 
-	it.each<RowCommand>(['rereview', 'mergeWhenGreen', 'completeTask', 'closeTask', 'cancelTask', 'startTask'])('sends %s as its mutation', async (command) => {
+	it.each<RowCommand>(['rereview', 'mergeWhenGreen', 'completeTask', 'closeTask', 'cancelTask', 'startTask', 'deleteTask'])('sends %s as its mutation', async (command) => {
 		const bodies: unknown[] = [];
 		const receipt = { task: '1', command, duplicate: true };
 		expect(await commandsApi(answering({ [command]: receipt }, bodies)).command(command, '1', 'k3')).toEqual(receipt);
@@ -84,16 +84,16 @@ describe('commandsApi', () => {
 });
 
 describe('rowCommands', () => {
-	const names = (status: TaskStatus, prs = 0, archived = false) =>
-		rowCommands(status, Array.from({ length: prs }, (_, i) => ({ number: i + 1 })), [], archived).map((c) => c.command);
+	const names = (status: TaskStatus, prs = 0, archived = false, deleted = false) =>
+		rowCommands(status, Array.from({ length: prs }, (_, i) => ({ number: i + 1 })), [], archived, deleted).map((c) => c.command);
 
 	it('offers what applies to the status', () => {
-		expect(names('BACKLOG')).toEqual(['startTask', 'mergeWhenGreen', 'completeTask', 'closeTask']);
-		expect(names('QUEUED')).toEqual(['startTask', 'mergeWhenGreen', 'completeTask', 'closeTask', 'cancelTask']);
-		expect(names('RUNNING')).toEqual(['mergeWhenGreen', 'completeTask', 'closeTask', 'cancelTask']);
-		expect(names('WAITING_ON_YOU')).toEqual(['mergeWhenGreen', 'completeTask', 'closeTask']);
-		expect(names('REVIEW', 1)).toEqual(['rereview', 'mergeWhenGreen', 'completeTask', 'closeTask']);
-		expect(names('READY_TO_MERGE', 1)).toEqual(['rereview', 'mergeWhenGreen', 'completeTask', 'closeTask']);
+		expect(names('BACKLOG')).toEqual(['startTask', 'mergeWhenGreen', 'completeTask', 'closeTask', 'deleteTask']);
+		expect(names('QUEUED')).toEqual(['startTask', 'mergeWhenGreen', 'completeTask', 'closeTask', 'cancelTask', 'deleteTask']);
+		expect(names('RUNNING')).toEqual(['mergeWhenGreen', 'completeTask', 'closeTask', 'cancelTask', 'deleteTask']);
+		expect(names('WAITING_ON_YOU')).toEqual(['mergeWhenGreen', 'completeTask', 'closeTask', 'deleteTask']);
+		expect(names('REVIEW', 1)).toEqual(['rereview', 'mergeWhenGreen', 'completeTask', 'closeTask', 'deleteTask']);
+		expect(names('READY_TO_MERGE', 1)).toEqual(['rereview', 'mergeWhenGreen', 'completeTask', 'closeTask', 'deleteTask']);
 	});
 
 	it('counts as started the statuses in which the worker refuses a start', () => {
@@ -108,8 +108,13 @@ describe('rowCommands', () => {
 		expect(names(status, 1)).toContain('startTask');
 	});
 
-	it('offers no start on an archived task, which is read-only', () => {
+	it('offers no start and no delete on an archived task, which is read-only', () => {
 		expect(names('BACKLOG', 0, true)).toEqual(['mergeWhenGreen', 'completeTask', 'closeTask']);
+	});
+
+	it('offers no delete on a task deleted already', () => {
+		expect(names('WONT_DO', 1, false, true)).toEqual([]);
+		expect(names('BACKLOG', 0, false, true)).not.toContain('deleteTask');
 	});
 
 	it('offers a re-review only with a pull request', () => {
@@ -117,13 +122,21 @@ describe('rowCommands', () => {
 		expect(names('REVIEW')).not.toContain('rereview');
 	});
 
-	it('offers nothing on a closed task', () => {
-		expect(names('DONE', 1)).toEqual([]);
-		expect(names('WONT_DO', 1)).toEqual([]);
+	it('offers only a delete on a closed task', () => {
+		expect(names('DONE', 1)).toEqual(['deleteTask']);
+		expect(names('WONT_DO', 1)).toEqual(['deleteTask']);
 	});
 
 	it('confirms only what is hard to undo', () => {
-		expect(ROW_COMMANDS.filter((c) => c.confirm).map((c) => c.command)).toEqual(['completeTask', 'closeTask', 'cancelTask']);
+		expect(ROW_COMMANDS.filter((c) => c.confirm).map((c) => c.command)).toEqual(['completeTask', 'closeTask', 'cancelTask', 'deleteTask']);
+	});
+
+	it('always confirms a delete, whether or not a run is live', () => {
+		const del = (runs: { family: string; state: string }[]) => rowCommands('BACKLOG', [], runs).find((c) => c.command === 'deleteTask');
+		expect(del([])?.confirm).toBe(
+			"Delete this task? Its runs are cancelled, its pull request closed, and it is closed as won't do and left out of the board, the list and the inbox."
+		);
+		expect(del([{ family: 'task-implement', state: 'active' }])?.confirm).toBe(del([])?.confirm);
 	});
 
 	const confirmed = (runs: { family: string; state: string }[]) =>
@@ -132,8 +145,8 @@ describe('rowCommands', () => {
 			.map((c) => c.command);
 
 	it('confirms a close when it cancels a live agent run', () => {
-		expect(confirmed([{ family: 'task-implement', state: 'active' }])).toEqual(['completeTask', 'closeTask', 'cancelTask']);
-		expect(confirmed([{ family: 'task-discuss', state: 'submitting' }])).toEqual(['completeTask', 'closeTask', 'cancelTask']);
+		expect(confirmed([{ family: 'task-implement', state: 'active' }])).toEqual(['completeTask', 'closeTask', 'cancelTask', 'deleteTask']);
+		expect(confirmed([{ family: 'task-discuss', state: 'submitting' }])).toEqual(['completeTask', 'closeTask', 'cancelTask', 'deleteTask']);
 	});
 
 	it('confirms a close when any agent run of several is live', () => {
@@ -143,13 +156,13 @@ describe('rowCommands', () => {
 				{ family: 'pr-review', state: 'active' },
 				{ family: 'task-implement', state: 'active' }
 			])
-		).toEqual(['completeTask', 'closeTask', 'cancelTask']);
+		).toEqual(['completeTask', 'closeTask', 'cancelTask', 'deleteTask']);
 	});
 
 	it('closes at once when no agent run is live', () => {
-		expect(confirmed([])).toEqual(['cancelTask']);
-		expect(confirmed([{ family: 'task-implement', state: 'finished' }])).toEqual(['cancelTask']);
-		expect(confirmed([{ family: 'pr-review', state: 'active' }])).toEqual(['cancelTask']);
+		expect(confirmed([])).toEqual(['cancelTask', 'deleteTask']);
+		expect(confirmed([{ family: 'task-implement', state: 'finished' }])).toEqual(['cancelTask', 'deleteTask']);
+		expect(confirmed([{ family: 'pr-review', state: 'active' }])).toEqual(['cancelTask', 'deleteTask']);
 	});
 });
 
