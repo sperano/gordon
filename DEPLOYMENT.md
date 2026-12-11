@@ -1437,7 +1437,9 @@ server do not change.
   default 500; empty for a stream the store does not hold),
   `inbox` (`waitingOnYou`, `readyToMerge` and `review`, at most 200 each, most recently
   changed first; neither a snoozed task nor one waiting on you while an
-  open task, neither done nor won't do, blocks it), `board(project)` (one column per status in schema
+  open task, neither done nor won't do, blocks it; `readyToMergePullRequests`:
+  the ready tasks' agent pull requests, read at once, which the inbox links on
+  their rows), `board(project)` (one column per status in schema
   order, each with its `total` and its 200 most recently changed tasks,
   and `parents`: each of those tasks' parent, the lowest id when it has
   several),
