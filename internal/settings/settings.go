@@ -17,9 +17,10 @@ import (
 	"github.com/sperano/gordon/internal/store"
 )
 
-// DefaultMode is a seeded project's default mode: an implementation run,
-// what a task without a mode label gets.
-const DefaultMode = store.ModeDo
+// DefaultMode is a seeded project's default mode: an ask, answered from
+// the project's warm Session; a project without an ask_session creates
+// the task in do instead (route.newTaskMode).
+const DefaultMode = store.ModeAsk
 
 // MaxConcurrencySlots bounds an edited project's concurrency slots.
 const MaxConcurrencySlots = 100
