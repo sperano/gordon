@@ -188,7 +188,7 @@ func aliased(n int, sel string) string {
 func TestGraphQLBoundsComplexity(t *testing.T) {
 	// Each field counts one; transcript, inbox, board, runEvents and
 	// runStreams add the rows they can read: the limit (200 by default),
-	// 400, 2800, the limit (500 by default) and 100, cost 200 (streams and
+	// 400 (its readyToMergePullRequests 200 more), 2800, the limit (500 by default) and 100, cost 200 (streams and
 	// usage), projectSettings 3 and apiTokens 100; a mutation counts
 	// graph.CommandCost; newTaskOptions adds a settings row per project (1
 	// here), parseQuickAdd also the relations a line may set, agentSubtasks
@@ -201,6 +201,7 @@ func TestGraphQLBoundsComplexity(t *testing.T) {
 		{"default transcripts", aliased(25, `task(id: 1) { transcript { next } }`), 5075},
 		{"boards", aliased(2, `board { columns { total } }`), 6406},
 		{"inboxes", aliased(13, `inbox { review { id } }`), 5239},
+		{"ready pull requests", aliased(9, `inbox { readyToMergePullRequests { task } }`), 5427},
 		{"full run event pages", aliased(5, `runEvents(taskUid: "a", limit: 1000) { next }`), 5010},
 		{"default run event pages", aliased(10, `runEvents(taskUid: "a") { next }`), 5020},
 		{"run streams", aliased(50, `task(id: 1) { runStreams { taskUid } }`), 5150},
