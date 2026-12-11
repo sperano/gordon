@@ -358,6 +358,7 @@ type ComplexityRoot struct {
 		APITokens         func(childComplexity int) int
 		AccountLimits     func(childComplexity int) int
 		Board             func(childComplexity int, project *string) int
+		BuildOutput       func(childComplexity int, taskName string) int
 		Builds            func(childComplexity int) int
 		CommandOutcome    func(childComplexity int, id ID, key string) int
 		CreateTaskOutcome func(childComplexity int, project string, key string) int
@@ -660,6 +661,7 @@ type QueryResolver interface {
 	APITokens(ctx context.Context) (*APITokens, error)
 	ProjectList(ctx context.Context) ([]ProjectEntry, error)
 	Builds(ctx context.Context) (*Builds, error)
+	BuildOutput(ctx context.Context, taskName string) (*RunStream, error)
 }
 type SubscriptionResolver interface {
 	Builds(ctx context.Context) (<-chan *Builds, error)
@@ -2092,6 +2094,17 @@ func (e *executableSchema) Complexity(ctx context.Context, typeName, field strin
 		}
 
 		return e.ComplexityRoot.Query.Board(childComplexity, args["project"].(*string)), true
+	case "Query.buildOutput":
+		if e.ComplexityRoot.Query.BuildOutput == nil {
+			break
+		}
+
+		args, err := ec.field_Query_buildOutput_args(ctx, rawArgs)
+		if err != nil {
+			return 0, false
+		}
+
+		return e.ComplexityRoot.Query.BuildOutput(childComplexity, args["taskName"].(string)), true
 	case "Query.builds":
 		if e.ComplexityRoot.Query.Builds == nil {
 			break
@@ -5190,6 +5203,20 @@ func (ec *executionContext) field_Query_board_args(ctx context.Context, rawArgs 
 		return nil, err
 	}
 	args["project"] = arg0
+	return args, nil
+}
+
+func (ec *executionContext) field_Query_buildOutput_args(ctx context.Context, rawArgs map[string]any) (map[string]any, error) {
+	var err error
+	args := map[string]any{}
+	arg0, err := graphql.ProcessArgField(ctx, rawArgs, "taskName",
+		func(ctx context.Context, v any) (string, error) {
+			return ec.unmarshalNString2string(ctx, v)
+		})
+	if err != nil {
+		return nil, err
+	}
+	args["taskName"] = arg0
 	return args, nil
 }
 
@@ -11621,6 +11648,50 @@ func (ec *executionContext) fieldContext_Query_builds(_ context.Context, field g
 		Child: func(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
 			return ec.childFields_Builds(ctx, field)
 		},
+	}
+	return fc, nil
+}
+
+func (ec *executionContext) _Query_buildOutput(ctx context.Context, field graphql.CollectedField) (ret graphql.Marshaler) {
+	return graphql.ResolveField(
+		ctx,
+		ec.OperationContext,
+		field,
+		func(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
+			return ec.fieldContext_Query_buildOutput(ctx, field)
+		},
+		func(ctx context.Context) (any, error) {
+			fc := graphql.GetFieldContext(ctx)
+			return ec.Resolvers.Query().BuildOutput(ctx, fc.Args["taskName"].(string))
+		},
+		nil,
+		func(ctx context.Context, selections ast.SelectionSet, v *RunStream) graphql.Marshaler {
+			return ec.marshalORunStream2ᚖgithubᚗcomᚋsperanoᚋgordonᚋinternalᚋgraphᚐRunStream(ctx, selections, v)
+		},
+		true,
+		false,
+	)
+}
+func (ec *executionContext) fieldContext_Query_buildOutput(ctx context.Context, field graphql.CollectedField) (fc *graphql.FieldContext, err error) {
+	fc = &graphql.FieldContext{
+		Object:     "Query",
+		Field:      field,
+		IsMethod:   true,
+		IsResolver: true,
+		Child: func(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
+			return ec.childFields_RunStream(ctx, field)
+		},
+	}
+	defer func() {
+		if r := recover(); r != nil {
+			err = ec.Recover(ctx, r)
+			ec.Error(ctx, err)
+		}
+	}()
+	ctx = graphql.WithFieldContext(ctx, fc)
+	if fc.Args, err = ec.field_Query_buildOutput_args(ctx, field.ArgumentMap(ec.Variables)); err != nil {
+		ec.Error(ctx, err)
+		return fc, err
 	}
 	return fc, nil
 }
@@ -19289,6 +19360,12 @@ func (ec *executionContext) _Query(ctx context.Context, sel ast.SelectionSet) gr
 				func(ctx context.Context) graphql.Marshaler {
 					return ec._Query_builds(ctx, field)
 				})
+		case "buildOutput":
+			out.ResolveRootConcurrently(innerCtx, ec.OperationContext, i,
+				true, false,
+				func(ctx context.Context) graphql.Marshaler {
+					return ec._Query_buildOutput(ctx, field)
+				})
 		case "__type":
 			out.Values[i] = ec.OperationContext.RootResolverMiddleware(innerCtx, func(ctx context.Context) (res graphql.Marshaler) {
 				return ec._Query___type(ctx, field)
@@ -22589,6 +22666,13 @@ func (ec *executionContext) marshalOProposalState2ᚖgithubᚗcomᚋsperanoᚋgo
 		return graphql.Null
 	}
 	return v
+}
+
+func (ec *executionContext) marshalORunStream2ᚖgithubᚗcomᚋsperanoᚋgordonᚋinternalᚋgraphᚐRunStream(ctx context.Context, sel ast.SelectionSet, v *RunStream) graphql.Marshaler {
+	if v == nil {
+		return graphql.Null
+	}
+	return ec._RunStream(ctx, sel, v)
 }
 
 func (ec *executionContext) unmarshalOString2ᚕstringᚄ(ctx context.Context, v any) ([]string, error) {

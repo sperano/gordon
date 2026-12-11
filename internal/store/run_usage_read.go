@@ -71,8 +71,8 @@ func (s *Store) TaskUsage(ctx context.Context, vikunjaID int64, limit int) (Task
 			if v.Streams, err = taskRunStreams(ctx, tx, vikunjaID, limit); err != nil {
 				return err
 			}
-			if err = tx.QueryRow(ctx, `SELECT count(*) FROM run_streams WHERE vikunja_id = $1`,
-				vikunjaID).Scan(&v.Total); err != nil {
+			if err = tx.QueryRow(ctx, `SELECT count(*) FROM run_streams WHERE vikunja_id = $1 AND vikunja_id <> $2`,
+				vikunjaID, buildVikunjaID).Scan(&v.Total); err != nil {
 				return err
 			}
 			v.Usage, err = attemptUsage(ctx, tx, v.Streams)

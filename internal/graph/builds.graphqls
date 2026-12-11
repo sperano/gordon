@@ -1,11 +1,19 @@
 # fonderie's image-build queues, relayed by the web mode (Vigie's Builds
 # view): the latest snapshot of fonderie's event stream, a subscription
 # carrying each change, and the cancel of a build. Off unless the
-# deployment sets GORDON_FONDERIE_URL.
+# deployment sets GORDON_FONDERIE_URL. A build's output is read from the
+# store, where the worker keeps it (GORDON_RUN_EVENTS).
 
 extend type Query {
   "fonderie's queues and builders as the relay last heard them; status OFF when the deployment configures no fonderie (the page hides its link)."
   builds: Builds!
+  """
+  The output of fonderie's build Task taskName (a build's taskName, 1 to
+  63 bytes) as Gordon stored it from the Task's pods: its runEvents are
+  read by the stream's taskUid. Null while Gordon holds no stream of that
+  Task (not followed yet, the run events off, or past their retention).
+  """
+  buildOutput(taskName: String!): RunStream
 }
 
 """

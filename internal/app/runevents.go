@@ -20,9 +20,10 @@ import (
 // through, both nil when the run events are off. The hub reads the
 // Kelos namespace's Tasks, Jobs, pods and logs from Kelos's API server,
 // with the worker's credentials, and follows at most one run per
-// follower.
-func runEvents(cfg config.Worker, s *store.Store, m *metrics.Metrics, log *slog.Logger) (*runstream.Manager,
-	*podstream.Hub, error) {
+// follower. Through tasks it also lists fonderie's build Tasks, whose
+// output is followed as a run's is.
+func runEvents(cfg config.Worker, s *store.Store, tasks runstream.TaskLister, m *metrics.Metrics,
+	log *slog.Logger) (*runstream.Manager, *podstream.Hub, error) {
 	c := cfg.RunEvents
 	if !c.On {
 		return nil, nil, nil
@@ -49,14 +50,16 @@ func runEvents(cfg config.Worker, s *store.Store, m *metrics.Metrics, log *slog.
 	return &runstream.Manager{Store: s,
 		Follower: &runstream.Follower{Source: pods, Store: s, TTL: cfg.LeaseTTL, Caps: runstream.DefaultCaps},
 		Owner:    cfg.ID, Max: c.Followers, RetryWait: runstream.DefaultRetryWait, Retention: c.Retention,
+		Builds:  &runstream.Builds{Tasks: tasks, Store: s, Log: log},
 		Metrics: m, Log: log}, hub, nil
 }
 
 // startRunEvents follows the runs' output in g, when it is on; once g
 // ends it waits for the follows to give their leases up, then stops the
 // hub.
-func startRunEvents(g *group, cfg config.Worker, s *store.Store, m *metrics.Metrics, log *slog.Logger) error {
-	re, hub, err := runEvents(cfg, s, m, log)
+func startRunEvents(g *group, cfg config.Worker, s *store.Store, tasks runstream.TaskLister, m *metrics.Metrics,
+	log *slog.Logger) error {
+	re, hub, err := runEvents(cfg, s, tasks, m, log)
 	if err != nil || re == nil {
 		return err
 	}

@@ -27,10 +27,12 @@ type Store struct {
 	PRs       []store.PRLink
 	Entries   map[int64][]store.TranscriptRecord // by Gordon id
 	Streams   map[int64][]store.RunStreamView    // by Vikunja id, oldest first
-	Events    map[string][]store.StoredRunEvent  // by Task UID, in stream order
-	Usage     map[string][]store.AttemptUsage    // by Task UID, by attempt
-	Slots     map[string]store.SlotUse           // by project
-	PRFiles   map[int64][]string                 // open PRs' files, by Vikunja id
+	// BuildStreams are the build Tasks' streams, by Task name.
+	BuildStreams map[string]store.RunStreamView
+	Events       map[string][]store.StoredRunEvent // by Task UID, in stream order
+	Usage        map[string][]store.AttemptUsage   // by Task UID, by attempt
+	Slots        map[string]store.SlotUse          // by project
+	PRFiles      map[int64][]string                // open PRs' files, by Vikunja id
 	// Settings are the projects' settings, by project.
 	Settings map[string]store.ProjectSettings
 	// SettingsNow is the UpdatedAt an edit of a project's settings gets.
@@ -366,6 +368,21 @@ func (s *Store) TaskRunStreams(_ context.Context, vikunjaID int64, limit int) ([
 	}
 	all := s.Streams[vikunjaID]
 	return slices.Clone(all[max(0, len(all)-limit):]), nil
+}
+
+// BuildRunStream implements graph.Store: BuildStreams[name], or
+// store.ErrNoRunStream.
+func (s *Store) BuildRunStream(_ context.Context, name string) (store.RunStreamView, error) {
+	s.Lock()
+	defer s.Unlock()
+	if err := s.read("BuildRunStream"); err != nil {
+		return store.RunStreamView{}, err
+	}
+	v, ok := s.BuildStreams[name]
+	if !ok {
+		return store.RunStreamView{}, store.ErrNoRunStream
+	}
+	return v, nil
 }
 
 // TaskUsage implements graph.Store: the limit last of Streams, the Usage

@@ -189,7 +189,7 @@ func Worker(ctx context.Context, cfg config.Worker, log *slog.Logger, onListen O
 	startGitHubReconcile(g, cfg, s, github, m, log)
 	startRateLimits(g, cfg, s, app, log)
 	startReadinessReconcile(g, cfg, s, github, m, log)
-	if err := startRunEvents(g, cfg, s, m, log); err != nil {
+	if err := startRunEvents(g, cfg, s, k, m, log); err != nil {
 		g.cancel()
 		return err
 	}

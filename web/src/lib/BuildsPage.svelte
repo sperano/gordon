@@ -1,12 +1,13 @@
 <script lang="ts">
 	// The builds page: fonderie's image-build queues and builders, live
 	// from the builds subscription, with the cancel of a pending or running
-	// build. fonderie going down shows a banner and marks the last snapshot
+	// build, and each build's output. fonderie going down shows a banner and marks the last snapshot
 	// stale.
 	import { onMount } from 'svelte';
 	import { formatTime } from '../run/lib/format';
 	import BuildersList from './BuildersList.svelte';
 	import BuildQueueCard from './BuildQueueCard.svelte';
+	import type { OutputReaders } from './buildoutput';
 	import type { Builds, CancelResult } from './builds';
 	import type { Connection, OpenBuildsStream } from './buildsstream';
 	import { isStale, orderQueues, queueKey } from './buildsview';
@@ -18,13 +19,15 @@
 		/** Opens the builds subscription (openBuildsStream bound to fetch). */
 		subscribe: OpenBuildsStream;
 		cancel: (id: string) => Promise<CancelResult>;
+		/** Reads a build's output (loadBuildOutput and loadRunEvents bound to fetch). */
+		output: OutputReaders;
 		/** The clock the ages are measured against. */
 		now: () => number;
 		/** How often the ages are computed again. */
 		clockMs?: number;
 	}
 
-	let { subscribe, cancel, now, clockMs = CLOCK_MS }: Props = $props();
+	let { subscribe, cancel, output, now, clockMs = CLOCK_MS }: Props = $props();
 
 	let builds = $state<Builds>();
 	let connection = $state<Connection>({ state: 'connecting' });
@@ -89,7 +92,7 @@
 				<BuildersList builders={snapshot.builders} now={time} />
 				<div class="queues">
 					{#each queues as queue (queueKey(queue))}
-						<BuildQueueCard {queue} now={time} live={!stale} {cancel} />
+						<BuildQueueCard {queue} now={time} live={!stale} {cancel} {output} />
 					{:else}
 						<p class="note">fonderie lists no queues.</p>
 					{/each}
