@@ -286,8 +286,9 @@ every task row the v2 migration `0029_vikunja_run_names` found
 `vik-<Vikunja id>-...` (or a `grdn-` run that kept that branch) keep
 that branch, so a branch or pull request they have keeps receiving their
 runs; the name and the branch are keyed apart. A run on a pull request
-leads with the Gordon id of the task its head branch names (`notask-`
-when that task has no row). Runs that already exist keep their
+leads with the Gordon id of the task its head branch names: a
+`kelos/task-<Gordon id>` head's own id, row or not, and `notask-` for a
+`kelos/vikunja-<Vikunja id>` head without a row. Runs that already exist keep their
 `task-<Gordon id>-...` or `vik-<Vikunja id>-...` names: every name
 parser reads all three leads, and the router finds a request's run
 under its former name too, so it is not started twice. The Kelos Task
