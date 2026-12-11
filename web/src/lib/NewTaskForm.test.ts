@@ -6,6 +6,7 @@ import NewTaskForm from './NewTaskForm.svelte';
 import { emptyDraft, MAX_RELATIONS, SEARCH_DEBOUNCE_MS, type Draft } from './newtask';
 import { CREATE_POLL_MS, CREATED_NOTICE_MS } from './newtaskoutcome';
 import { fakeApi, keys, OPTIONS } from './newtask.fixture';
+import { NOTICE_OUTRO_MS } from './motion';
 
 async function settle() {
 	await act(() => new Promise((r) => setTimeout(r, SEARCH_DEBOUNCE_MS)));
@@ -332,7 +333,7 @@ describe('NewTaskForm key and outcome', () => {
 		expect(outcome).toHaveBeenCalledTimes(2);
 	});
 
-	it('clears the notice of a created task once CREATED_NOTICE_MS passed', async () => {
+	it('collapses the notice of a created task once CREATED_NOTICE_MS passed', async () => {
 		vi.useFakeTimers();
 		const outcome = vi.fn(async (): Promise<Outcome> => ({ state: 'recorded' }));
 		mount(emptyDraft(OPTIONS, 'gordon'), [], outcome);
@@ -343,6 +344,11 @@ describe('NewTaskForm key and outcome', () => {
 		await act(() => vi.advanceTimersByTimeAsync(CREATED_NOTICE_MS - 1));
 		expect(screen.getByRole('status').textContent).toContain('“Fix it” was created in gordon');
 		await act(() => vi.advanceTimersByTimeAsync(1));
+		expect(screen.getByRole('status').textContent).toContain('“Fix it” was created in gordon');
+		await act(() => vi.advanceTimersByTimeAsync(0));
+		await act(() => vi.advanceTimersByTimeAsync(NOTICE_OUTRO_MS - 1));
+		expect(screen.getByRole('status').textContent).toContain('“Fix it” was created in gordon');
+		await act(() => vi.runOnlyPendingTimersAsync());
 		expect(screen.queryByRole('status')).toBeNull();
 	});
 

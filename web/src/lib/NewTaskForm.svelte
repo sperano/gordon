@@ -4,6 +4,7 @@
 	import { boardHref } from './board';
 	import { isBranch } from './branch';
 	import { modeLabel } from './inbox';
+	import { noticeOutro } from './motion';
 	import RelationPicker from './RelationPicker.svelte';
 	import {
 		draftProblem,
@@ -424,7 +425,7 @@
 			{shown.text} <button type="button" onclick={editAgain}>Edit it again</button>
 		</p>
 	{:else if notice && shown}
-		<p class="notice" role="status">
+		<p class="notice" role="status" out:noticeOutro>
 			{shown.text} <a href={boardHref(notice.project)}>Open {notice.project}'s board</a>
 		</p>
 	{/if}

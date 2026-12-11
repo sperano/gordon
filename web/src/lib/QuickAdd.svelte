@@ -2,6 +2,7 @@
 	import { onDestroy, onMount } from 'svelte';
 	import type { Outcome } from './commands';
 	import { modeLabel } from './inbox';
+	import { noticeOutro } from './motion';
 	import {
 		draftOf,
 		emptyDraft,
@@ -322,7 +323,7 @@
 	{#if shown?.notCreated}
 		<p class="error" role="alert">{shown.text} <button type="button" onclick={editAgain}>Edit the line again</button></p>
 	{:else if shown}
-		<p class="notice" role="status">{shown.text}</p>
+		<p class="notice" role="status" out:noticeOutro>{shown.text}</p>
 	{/if}
 	<p class="hint" id={`${uid}-hint`}>
 		<kbd>Enter</kbd> saves for later, <kbd>Ctrl</kbd>+<kbd>Enter</kbd> asks now, <kbd>Tab</kbd> opens the full form.
