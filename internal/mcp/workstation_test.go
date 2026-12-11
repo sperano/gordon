@@ -302,6 +302,20 @@ func TestWorkstationKeepsTheAgentsSteps(t *testing.T) {
 	}
 }
 
+// TestWorkstationStepsUnavailable: a store failure other than another
+// declarer's steps answers the workstation as unavailable.
+func TestWorkstationStepsUnavailable(t *testing.T) {
+	f, steps := withSteps(t, stepsRules)
+	steps.err = errors.New("db down")
+	asWorkstation(t, f)
+	if got := f.callError(ToolSetPostMergeSteps, `{"task_id":8,"steps":[]}`); got != "post-merge steps unavailable, retry later" {
+		t.Errorf("declare failure %q", got)
+	}
+	if !reflect.DeepEqual(f.observed, []string{"set_post_merge_steps/unavailable"}) {
+		t.Errorf("observed %v", f.observed)
+	}
+}
+
 // TestTaskTokenCommentNamesNoAgent: only the workstation names its
 // reply's agent; a task token's leaves it to the task's agent.
 func TestTaskTokenCommentNamesNoAgent(t *testing.T) {
