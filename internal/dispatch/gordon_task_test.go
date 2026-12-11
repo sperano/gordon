@@ -42,13 +42,21 @@ func TestTaskRunsGetTheirGordonTaskID(t *testing.T) {
 
 func TestPRRunsGetTheirHeadTasksGordonID(t *testing.T) {
 	b := dispatch.Builder{Routing: profile.Defaults(), Config: gordonTaskConfig(t, run.PRReview)}
-	fd := decided(t, b, prOpened(), run.PRReview)
-	if len(fd.Runs) == 0 {
-		t.Fatalf("%s %s", fd.Outcome, fd.Reason)
-	}
-	for _, rn := range fd.Runs {
-		if want := "\ngordon_task=" + strconv.Itoa(legacyGordonID); !strings.HasSuffix(rn.Task.Spec.Prompt, want) {
-			t.Fatalf("prompt %q, want suffix %q", rn.Task.Spec.Prompt, want)
+	for name, tc := range map[string]struct {
+		s    sample
+		want int64
+	}{
+		"vikunja branch": {prOpened(), legacyGordonID},
+		"gordon branch":  {onTaskBranch(prOpened()), taskGordonID},
+	} {
+		fd := decided(t, b, tc.s, run.PRReview)
+		if len(fd.Runs) == 0 {
+			t.Fatalf("%s: %s %s", name, fd.Outcome, fd.Reason)
+		}
+		for _, rn := range fd.Runs {
+			if want := "\ngordon_task=" + strconv.Itoa(int(tc.want)); !strings.HasSuffix(rn.Task.Spec.Prompt, want) {
+				t.Fatalf("%s: prompt %q, want suffix %q", name, rn.Task.Spec.Prompt, want)
+			}
 		}
 	}
 }
