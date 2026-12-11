@@ -588,6 +588,13 @@ func TestGrantWorkerSyncsTasks(t *testing.T) {
 	if agent, err := ws.TaskAgent(ctx, 2); err != nil || agent != "gpt-sol" {
 		t.Fatalf("worker TaskAgent = %q, %v; want gpt-sol", agent, err)
 	}
+	if _, err := ws.SetResources(ctx, "vikunja/task/2", "set-resources:vikunja/task/2:k", 2,
+		route.Resources{Cores: "cores-8", Memory: "16Gi"}); err != nil {
+		t.Fatalf("worker SetResources: %v", err)
+	}
+	if r, err := ws.TaskResources(ctx, 2); err != nil || r != (route.Resources{Cores: "cores-8", Memory: "16Gi"}) {
+		t.Fatalf("worker TaskResources = %+v, %v; want cores-8 16Gi", r, err)
+	}
 	if _, err := ws.WithMoveTask(ctx, "vikunja/task/2", "move-task:vikunja/task/2:142:k", 2, "dummy",
 		func(context.Context) error { return nil }); err != nil {
 		t.Fatalf("worker WithMoveTask: %v", err)

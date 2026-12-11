@@ -42,6 +42,8 @@ func withArguments(name event.CommandName) event.Command {
 		c.Agent = "claude-sonnet"
 	case event.CommandMove:
 		c.Project = "dummy"
+	case event.CommandSetResources:
+		c.Resources = &event.CommandResources{Memory: "16Gi"}
 	}
 	return c
 }
