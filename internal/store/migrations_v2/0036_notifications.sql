@@ -12,9 +12,10 @@
 -- (store.MarkNotificationsRead).
 --
 -- Rows are kept, like the transcript's: a task gets one per change into
--- these two statuses (a handful in its life), and they go with its row
--- (ON DELETE CASCADE), so the table grows far slower than
--- transcript_entries.
+-- these two statuses (a handful in its life), so the table grows far
+-- slower than transcript_entries. Deleting a task only sets deleted_at
+-- and keeps its rows (the reads leave them out); ON DELETE CASCADE
+-- removes them only if a task row is ever hard-deleted.
 CREATE TABLE notifications (
     id      bigint      GENERATED ALWAYS AS IDENTITY PRIMARY KEY,
     task_id bigint      NOT NULL REFERENCES tasks (id) ON DELETE CASCADE,

@@ -294,6 +294,15 @@ describe("NotificationBell", () => {
     expect(
       within(panel).getByText("notifications not marked read"),
     ).toBeTruthy();
+    api.markRead.mockResolvedValue(1);
+    await fireEvent.click(
+      within(panel).getByRole("button", { name: "Mark all read" }),
+    );
+    await settle();
+    expect(api.markRead).toHaveBeenCalledTimes(2);
+    expect(
+      within(panel).queryByText("notifications not marked read"),
+    ).toBeNull();
   });
 
   it("updates the list and alerts the rest when an alert throws", async () => {
