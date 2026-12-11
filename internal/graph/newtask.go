@@ -15,7 +15,11 @@ import (
 
 // newTaskModes are the schema's mode of each mode a new task may take.
 var newTaskModes = map[string]TaskMode{event.NewTaskAsk: TaskModeAsk, event.NewTaskDo: TaskModeDo,
-	event.NewTaskDiscuss: TaskModeDiscuss}
+	event.NewTaskDiscuss: TaskModePlan}
+
+// newTaskModeOrder are the schema's modes a new task may take, in the
+// order a refusal names them.
+var newTaskModeOrder = []TaskMode{TaskModeAsk, TaskModeDo, TaskModePlan}
 
 // router is the router whose NewTask resolves a new task's fields, the
 // one the worker decides the create-task with.
@@ -100,9 +104,10 @@ func (r *Resolver) moveProjects(project string) []string {
 }
 
 // newTaskOptions are what a new task may take in each configured
-// project: its defaults as the router resolves a task naming none.
+// project: its defaults as the router resolves a task naming none, and
+// the configured cores and memory choices.
 func (r *Resolver) newTaskOptions(ctx context.Context) ([]NewTaskProject, error) {
-	agents := r.agents()
+	agents, cores, memory := r.agents(), r.Choices.coreChoices(), r.Choices.memoryChoices()
 	out := make([]NewTaskProject, 0, len(r.Routing.Projects))
 	for _, proj := range r.Routing.Projects {
 		d, err := r.defaults(ctx, proj.Name)
@@ -110,7 +115,8 @@ func (r *Resolver) newTaskOptions(ctx context.Context) ([]NewTaskProject, error)
 			return nil, err
 		}
 		spec, reason := r.router().NewTask(proj, d, event.CommandNewTask{})
-		o := NewTaskProject{Project: proj.Name, DefaultMode: newTaskModes[spec.Mode], Modes: projectModes(proj), Agents: agents}
+		o := NewTaskProject{Project: proj.Name, DefaultMode: newTaskModes[spec.Mode], Modes: projectModes(proj), Agents: agents,
+			Cores: cores, Memory: memory}
 		if reason == "" {
 			o.DefaultAgent, o.DefaultEffort = optional(spec.Agent), optional(spec.Effort)
 		}
@@ -122,9 +128,9 @@ func (r *Resolver) newTaskOptions(ctx context.Context) ([]NewTaskProject, error)
 // projectModes are the modes a new task may take in proj.
 func projectModes(proj profile.Project) []TaskMode {
 	if proj.AskSession == nil {
-		return []TaskMode{TaskModeDo, TaskModeDiscuss}
+		return []TaskMode{TaskModeDo, TaskModePlan}
 	}
-	return []TaskMode{TaskModeAsk, TaskModeDo, TaskModeDiscuss}
+	return []TaskMode{TaskModeAsk, TaskModeDo, TaskModePlan}
 }
 
 // newTask is the command's new task of title, description and fields:
@@ -142,6 +148,9 @@ func (r *Resolver) newTask(ctx context.Context, title string, description *strin
 	nt.Local, nt.ManualSteps, nt.Send = isTrue(f.Local), isTrue(f.ManualSteps), isTrue(f.Send)
 	nt.AutoMerge = isTrue(f.AutoMerge)
 	if f.Mode != nil {
+		if !slices.Contains(newTaskModeOrder, *f.Mode) {
+			return nil, fmt.Errorf("%w: mode %s: a new task takes one of %v", ErrBadCommand, *f.Mode, newTaskModeOrder)
+		}
 		nt.Mode = modeName(*f.Mode)
 	}
 	if len(f.Relations) > event.MaxNewTaskRelations {

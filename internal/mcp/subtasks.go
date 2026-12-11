@@ -6,6 +6,7 @@ import (
 	"encoding/hex"
 	"encoding/json"
 	"errors"
+	"slices"
 
 	"github.com/sperano/gordon/internal/event"
 	"github.com/sperano/gordon/internal/route"
@@ -37,7 +38,7 @@ const derivedKeyHexLength = 32
 const derivedKeyPrefix = "sha-"
 
 // subtasksNote tells the agent what create_subtasks queued.
-const subtasksNote = "Queued: Gordon creates the subtasks under your task shortly. A discuss subtask starts " +
+const subtasksNote = "Queued: Gordon creates the subtasks under your task shortly. A plan subtask starts " +
 	"on its own once its blockers are done; a do subtask is a proposal that waits for the owner's go " +
 	"(they may reject it). Each appears in list_subtasks once created."
 
@@ -46,14 +47,34 @@ const waitNote = "Queued: end your run now. Gordon starts your task's next run o
 	"for is settled (done, won't do, rejected, cancelled, waiting on the owner, not created, or blocked for good), with " +
 	"what happened to each."
 
+// subtaskPlan is the plan mode a subtask may name, Gordon's
+// event.SubtaskDiscuss under its former name.
+const subtaskPlan = "plan"
+
+// subtaskModes are the modes create_subtasks takes: the command's, and
+// plan for discuss.
+var subtaskModes = append([]string{subtaskPlan}, event.SubtaskModes...)
+
+// commandSubtasks are the subtasks as the command takes them, plan named
+// discuss.
+func commandSubtasks(items []event.CommandNewSubtask) []event.CommandNewSubtask {
+	out := slices.Clone(items)
+	for i := range out {
+		if out[i].Mode == subtaskPlan {
+			out[i].Mode = event.SubtaskDiscuss
+		}
+	}
+	return out
+}
+
 var subtaskItemSchema = map[string]any{"type": "object", "additionalProperties": false,
 	"required": []string{"title", "mode"}, "properties": map[string]any{
 		"title": map[string]any{"type": "string", "maxLength": event.MaxSubtaskTitle},
 		"description": map[string]any{"type": "string", "maxLength": event.MaxSubtaskDescText,
 			"description": "Markdown (GitHub flavour); raw HTML is dropped."},
-		"mode": map[string]any{"type": "string", "enum": event.SubtaskModes,
-			"description": "discuss: starts on its own, answers without a branch. do: implements on its " +
-				"own branch, proposed until the owner's go."},
+		"mode": map[string]any{"type": "string", "enum": subtaskModes,
+			"description": "plan (formerly discuss, still read): starts on its own, answers without a " +
+				"branch. do: implements on its own branch, proposed until the owner's go."},
 		"agent":  map[string]any{"type": "string", "description": "Agent variant; omitted: the project's default."},
 		"effort": map[string]any{"type": "string", "description": "Effort; omitted: the project's and agent's."},
 		"blocked_by": map[string]any{"type": "array", "uniqueItems": true, "description": "Positions (from 0) " +
@@ -100,7 +121,7 @@ func (s *Server) createSubtasks(ctx context.Context, task int64, raw json.RawMes
 		return nil, err
 	}
 	c := event.Command{Name: event.CommandCreateSubtasks,
-		Subtasks: &event.CommandSubtasks{Items: a.Subtasks, Wake: a.Wake}}
+		Subtasks: &event.CommandSubtasks{Items: commandSubtasks(a.Subtasks), Wake: a.Wake}}
 	return s.sendSubtasks(ctx, ToolCreateSubtasks, t, a.writeArgs, c, len(a.Subtasks))
 }
 

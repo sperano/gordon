@@ -38,6 +38,9 @@ const (
 type Router struct {
 	Config profile.Config
 	Keys   auth.Keys
+	// Choices are the cores and memory choices a set-resources may
+	// name.
+	Choices ResourceChoices
 }
 
 // Decide authenticates, parses and routes one delivery.

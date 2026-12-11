@@ -32,6 +32,9 @@ type PRTask struct {
 	// configuration's core_labels, memory_labels and arch_labels): none
 	// without a task, or when Vikunja no longer has it.
 	Labels []string `json:"labels,omitempty"`
+	// Resources are the linked task's row's cores and memory choices,
+	// which win over its labels: none without a task or a row.
+	Resources Resources `json:"resources,omitzero"`
 	// FixSuggestions is the linked task's fix-suggestions flag: its review
 	// bots' suggestions, not only their blocking findings, start
 	// follow-ups. Without a linked task suggestions never count.

@@ -43,7 +43,7 @@ const (
 const (
 	errMethod   = "method not allowed: POST JSON-RPC messages"
 	errOrigin   = "requests from a browser origin are refused"
-	errAuth     = "a task or identity token is required: Authorization: Bearer <token>"
+	errAuth     = "a task, identity or ask token is required: Authorization: Bearer <token>"
 	errBusy     = "busy"
 	errTooLarge = "request body too large"
 	errBatch    = "batches are not supported"
@@ -215,7 +215,8 @@ func validID(id json.RawMessage) bool {
 }
 
 // dispatch runs one request's method for principal who: a task's agent
-// gets the task tools, the cluster triage identity its own.
+// gets the task tools, the cluster triage identity its own, an ask
+// token the task tools' reads.
 func (s *Server) dispatch(ctx context.Context, who Principal, req request) (any, *rpcError) {
 	switch req.Method {
 	case "initialize":
@@ -223,13 +224,19 @@ func (s *Server) dispatch(ctx context.Context, who Principal, req request) (any,
 	case "ping":
 		return struct{}{}, nil
 	case "tools/list":
-		if who.Identity == IdentityClusterTriage {
+		switch {
+		case who.Identity == IdentityClusterTriage:
 			return map[string]any{"tools": triageToolList}, nil
+		case who.Ask:
+			return map[string]any{"tools": askToolList}, nil
 		}
 		return map[string]any{"tools": toolList}, nil
 	case "tools/call":
-		if who.Identity == IdentityClusterTriage {
+		switch {
+		case who.Identity == IdentityClusterTriage:
 			return s.callTool(ctx, 0, s.triageRunners(), req.Params)
+		case who.Ask:
+			return s.callTool(ctx, who.Task, s.askRunners(), req.Params)
 		}
 		return s.callTool(ctx, who.Task, s.runners(), req.Params)
 	default:
@@ -259,8 +266,11 @@ func (s *Server) initialize(who Principal, params json.RawMessage) any {
 
 // instructionsOf are the server instructions of who's tools.
 func instructionsOf(who Principal) string {
-	if who.Identity == IdentityClusterTriage {
+	switch {
+	case who.Identity == IdentityClusterTriage:
 		return triageInstructions
+	case who.Ask:
+		return askInstructions
 	}
 	return instructions
 }

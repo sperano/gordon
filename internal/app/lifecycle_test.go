@@ -5,12 +5,14 @@ import (
 	"errors"
 	"net/http"
 	"net/http/httptest"
+	"reflect"
 	"strings"
 	"testing"
 	"time"
 
 	"github.com/sperano/gordon/internal/action"
 	"github.com/sperano/gordon/internal/config"
+	"github.com/sperano/gordon/internal/dispatch"
 	"github.com/sperano/gordon/internal/kelos"
 	"github.com/sperano/gordon/internal/kelos/kelostest"
 	"github.com/sperano/gordon/internal/lifecycle"
@@ -133,7 +135,8 @@ func TestTaskLimits(t *testing.T) {
 }
 
 // TestTaskSyncerFollowsItsInterval: the task sync is off with its
-// interval and otherwise writes the store with the routing configuration.
+// interval and otherwise writes the store with the routing configuration,
+// and the dispatch file's cores and memory choices when there is one.
 func TestTaskSyncerFollowsItsInterval(t *testing.T) {
 	cfg := config.Worker{Routing: profile.Defaults()}
 	s := &store.Store{}
@@ -144,6 +147,15 @@ func TestTaskSyncerFollowsItsInterval(t *testing.T) {
 	ts := taskSyncer(cfg, s, upstream.Vikunja{}, nil, discardLog())
 	if ts == nil || ts.Store != s || ts.Config.Version != cfg.Routing.Version || len(ts.Config.Projects) != len(cfg.Routing.Projects) {
 		t.Fatalf("task syncer %+v, want the store and the routing configuration", ts)
+	}
+	if ts.Choices.Cores != nil || ts.Choices.Memory != nil {
+		t.Fatalf("task syncer choices %+v without a dispatch file, want none", ts.Choices)
+	}
+	cores, memory := map[string]int{"cores:8": 8}, map[string]string{"memory:16": "16Gi"}
+	cfg.Kelos = &config.Kelos{Dispatch: dispatch.Config{CoreLabels: cores, MemoryLabels: memory}}
+	ts = taskSyncer(cfg, s, upstream.Vikunja{}, nil, discardLog())
+	if !reflect.DeepEqual(ts.Choices.Cores, cores) || !reflect.DeepEqual(ts.Choices.Memory, memory) {
+		t.Fatalf("task syncer choices %+v, want the dispatch file's cores:8 and memory:16", ts.Choices)
 	}
 }
 

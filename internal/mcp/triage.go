@@ -267,8 +267,10 @@ func (s *Server) fileTriageTask(ctx context.Context, _ int64, raw json.RawMessag
 	if !s.reads.Projects(a.Project) {
 		return nil, fail(ResultNotFound, "project %q is not configured in Gordon", a.Project)
 	}
+	// A triage task is work to implement: do, whatever the project's
+	// default mode (ask by default, which would only answer it).
 	nt := event.CommandNewTask{Title: a.Title, Description: withFingerprint(a.Description, a.Fingerprint),
-		Origin: event.OriginClusterTriage}
+		Mode: event.NewTaskDo, Origin: event.OriginClusterTriage}
 	for _, id := range a.Related {
 		other, err := s.triageTaskKey(ctx, id)
 		if err != nil {

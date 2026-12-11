@@ -56,6 +56,10 @@ type PRLink struct {
 	Repository string
 	Number     int
 	TaskID     int64
+	// MergeSHA is a merged pull request's merge commit (40 lowercase
+	// hex), "" before the merge or when unknown. Recorded once, with the
+	// link (pull_request_merges); the web reads fill it.
+	MergeSHA string
 }
 
 // TranscriptEntry is one message a delivery adds to a task's transcript.
@@ -100,6 +104,9 @@ func recordTranscript(ctx context.Context, tx pgx.Tx, inboxID int64, t Transcrip
 			VALUES ($1, $2, $3) ON CONFLICT DO NOTHING`, l.Repository, l.Number, l.TaskID); err != nil {
 			return err
 		}
+		if err := recordMerge(ctx, tx, l); err != nil {
+			return err
+		}
 	}
 	for _, e := range t.Entries {
 		if err := recordEntry(ctx, tx, inboxID, withoutNUL(e)); err != nil {
@@ -107,6 +114,17 @@ func recordTranscript(ctx context.Context, tx pgx.Tx, inboxID int64, t Transcrip
 		}
 	}
 	return nil
+}
+
+// recordMerge records the merge commit of link l, once; a link without
+// one records nothing.
+func recordMerge(ctx context.Context, tx pgx.Tx, l PRLink) error {
+	if l.MergeSHA == "" {
+		return nil
+	}
+	_, err := tx.Exec(ctx, `INSERT INTO pull_request_merges (repository, number, merge_sha)
+		VALUES ($1, $2, $3) ON CONFLICT DO NOTHING`, l.Repository, l.Number, l.MergeSHA)
+	return err
 }
 
 // recordTranscriptSavepoint is recordTranscript under a savepoint. A

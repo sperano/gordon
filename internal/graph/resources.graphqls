@@ -1,0 +1,48 @@
+# A task's choice of cores and memory limit: the name of a choice the
+# trusted dispatch configuration lists (core_labels, memory_labels), which
+# keeps what each means. A run takes its task's choice before its labels.
+
+extend type Task {
+  "The name of the task's cores choice (one of newTaskOptions' cores); null without one, when its runs take their labels'."
+  cores: String
+  "The name of the task's memory limit choice (one of newTaskOptions' memory); null without one, when its runs take their labels'."
+  memory: String
+  "The cores choices setResources takes, fewest cores first (then by name); empty for a task of a project the configuration does not name, or when the deployment gives the web app none."
+  coreChoices: [CoreChoice!]!
+  "The memory limit choices setResources takes, smallest first (then by name); empty for a task of a project the configuration does not name, or when the deployment gives the web app none."
+  memoryChoices: [MemoryChoice!]!
+}
+
+extend type Mutation {
+  """
+  Queues the change of the task's cores and memory choices, which its
+  runs take before its labels from the next run on (a live run keeps
+  what it started with): each the name of a configured choice, or "" for
+  none, when the runs take their labels'. Both are set together, so the
+  last change sent is the task's whole choice. Refused on a done or an
+  archived task; a name that is none of the configured choices is
+  rejected.
+  """
+  setResources(id: ID!, key: String!, cores: String!, memory: String!): CommandReceipt!
+}
+
+extend type NewTaskProject {
+  "The configured cores choices, fewest cores first (then by name); empty when the deployment gives the web app none."
+  cores: [CoreChoice!]!
+  "The configured memory limit choices, smallest first (then by name); empty when the deployment gives the web app none."
+  memory: [MemoryChoice!]!
+}
+
+"A cores choice a task may name."
+type CoreChoice {
+  name: String!
+  "The whole CPU cores its runs request."
+  cores: Int!
+}
+
+"A memory limit choice a task may name."
+type MemoryChoice {
+  name: String!
+  "The memory limit of its runs, a Kubernetes quantity (8Gi)."
+  memory: String!
+}

@@ -13,6 +13,7 @@ import (
 	"github.com/sperano/gordon/internal/githubapp"
 	"github.com/sperano/gordon/internal/kelos"
 	"github.com/sperano/gordon/internal/lifecycle"
+	"github.com/sperano/gordon/internal/mcp"
 	"github.com/sperano/gordon/internal/metrics"
 	"github.com/sperano/gordon/internal/restart"
 	"github.com/sperano/gordon/internal/store"
@@ -41,32 +42,39 @@ func newKelos(cfg config.Worker, m *metrics.Metrics) (*kelos.Client, error) {
 }
 
 // executors are the outbox executors of this release: the task flag
-// writes to the store, Kelos Task submission, run cancellation and review
+// and resources writes to the store, Kelos Task submission, run cancellation and review
 // supersede when Kelos is configured, the Vikunja writer with a write
 // token and the GitHub writer with the App. A writer missing leaves its
 // actions queued (deferred), never dropped. prs is the GitHub reader the
 // Vikunja writer reads pull requests through.
 func executors(cfg config.Worker, s *store.Store, k *kelos.Client, app *githubapp.App, m *metrics.Metrics,
-	log *slog.Logger, autoAssignUsers map[int64]int64, prs lifecycle.PullRequests) map[action.Kind]worker.Executor {
+	log *slog.Logger, autoAssignUsers map[int64]int64, prs lifecycle.PullRequests, keys *mcp.Keyring) map[action.Kind]worker.Executor {
 	out := map[action.Kind]worker.Executor{}
 	if k != nil {
 		out[action.SubmitTask] = &submit.Executor{Runs: s, Kelos: k, Limits: cfg.Kelos.Dispatch.Limits,
 			BusyDelay: cfg.Kelos.BusyDelay, Holds: &lifecycle.Holds{Store: s},
 			Metrics: m, Log: log.With("executor", string(action.SubmitTask))}
-		out[action.AskSession] = askExecutor(cfg, s, k)
+		out[action.AskSession] = askExecutor(cfg, s, k, keys)
 	}
 	out[action.SetFixSuggestions] = taskflag.SuggestionsSetter{Store: s}
+	out[action.SetResources] = taskflag.ResourcesSetter{Store: s}
 	lifecycleExecutors(out, cfg, s, k, app, autoAssignUsers, prs)
 	return out
 }
 
 // askExecutor posts ask-lane messages to the projects' warm Sessions
-// through the Kelos API, in the Tasks' namespace.
-func askExecutor(cfg config.Worker, s *store.Store, k *kelos.Client) *asklane.Executor {
-	return &asklane.Executor{Kelos: k, Store: s, BusyDelay: cfg.Kelos.BusyDelay, Now: time.Now,
+// through the Kelos API, in the Tasks' namespace; with keys, each carries
+// its task's ask token.
+func askExecutor(cfg config.Worker, s *store.Store, k *kelos.Client, keys *mcp.Keyring) *asklane.Executor {
+	ex := &asklane.Executor{Kelos: k, Store: s, BusyDelay: cfg.Kelos.BusyDelay, Now: time.Now,
 		Dial: func(ctx context.Context, pod string) (asklane.Stream, error) {
 			return k.Exec(ctx, pod, asklane.AgentContainer, asklane.RuntimeCommand)
 		}}
+	if keys != nil {
+		// A nil *Keyring in the interface would mint with no key.
+		ex.Tokens = keys
+	}
+	return ex
 }
 
 // passes are the reconciler's Kelos passes: the run observer (which wakes

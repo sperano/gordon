@@ -131,6 +131,37 @@ func TestLabelsOnAGordonOnlyTask(t *testing.T) {
 	}
 }
 
+// TestAutoMergeFlagOfAGordonOnlyTask: the row's auto-merge flag follows
+// the auto-merge label as its trusted creator made it: an untrusted one
+// leaves it off, the trusted add sets it, the removal clears it; any
+// other label leaves it alone.
+func TestAutoMergeFlagOfAGordonOnlyTask(t *testing.T) {
+	_, ex, g, _, id := onlyWorld(t)
+	target := action.VikunjaTask(id)
+	untrusted := action.New(action.AddLabel, target, "auto-merge")
+	trusted := untrusted
+	trusted.Key += ":trusted"
+	trusted.Detail = route.DetailTrusted
+	other := action.New(action.AddLabel, target, "chain")
+	for _, c := range []struct {
+		a    action.Action
+		want bool
+	}{{untrusted, false}, {trusted, true}, {other, true},
+		{action.New(action.RemoveLabel, target, "auto-merge"), false}} {
+		if err := ex.Execute(ctx, c.a); err != nil {
+			t.Fatal(err)
+		}
+		if got := g.get(id).row.AutoMerge; got != c.want {
+			t.Fatalf("%s %s %s: auto-merge %v, want %v", c.a.Kind, c.a.Value, c.a.Detail, got, c.want)
+		}
+	}
+	down := errors.New("db down")
+	g.fail = down
+	if err := ex.putLabel(ctx, id, "auto-merge", "", true); !errors.Is(err, down) {
+		t.Fatalf("failed write: %v", err)
+	}
+}
+
 // TestTrustedLabelOverAnUntrustedOne: a trusted add-label on a
 // Gordon-only task carrying an untrusted label of its title makes it the
 // trusted creator's, and is recovered as applied.

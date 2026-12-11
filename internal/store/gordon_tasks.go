@@ -172,6 +172,24 @@ func (s *Store) SetTaskLabel(ctx context.Context, key int64, title, createdBy st
 	})
 }
 
+// SyncGordonAutoMerge sets the Gordon-only task's auto-merge flag to
+// whether it carries the label title as creator made it: the copy of the
+// trusted auto-merge label the web app reads, which the task sync keeps
+// for a Vikunja task. ErrNotGordonOnly when key names no Gordon-only
+// task.
+func (s *Store) SyncGordonAutoMerge(ctx context.Context, key int64, title, creator string) error {
+	return pgx.BeginFunc(ctx, s.pool, func(tx pgx.Tx) error {
+		if err := lockGordonOnly(ctx, tx, key); err != nil {
+			return err
+		}
+		_, err := tx.Exec(ctx, `UPDATE tasks t SET flag_auto_merge = l.has, updated_at = now()
+			FROM (SELECT EXISTS (SELECT 1 FROM task_labels WHERE task_id = $1 AND title = $2 AND created_by = $3)
+				AS has) l
+			WHERE t.id = $1 AND t.flag_auto_merge <> l.has`, key, title, creator)
+		return err
+	})
+}
+
 // lockGordonOnly locks the Gordon-only task's row, ErrNotGordonOnly when
 // there is none.
 func lockGordonOnly(ctx context.Context, tx pgx.Tx, key int64) error {

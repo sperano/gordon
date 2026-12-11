@@ -40,7 +40,7 @@ func (e *Executor) legacyPosted(a action.Action, body string) bool {
 		return notice.HasKind(body, notice.Start, a.Detail)
 	case notice.ChainStarted, notice.ChainWaiting, notice.ChainStopped:
 		sub, err := strconv.ParseInt(a.Detail, 10, 64)
-		return err == nil && notice.AboutTask(body, a.Value, e.Policy.VikunjaWebURL, sub)
+		return err == nil && notice.AboutTask(body, a.Value, sub)
 	case notice.ChainNoAgent:
 		return notice.IsChain(body, a.Value)
 	case notice.ChainDone: // a closed and a Review chain-done are distinct
@@ -140,7 +140,7 @@ func (e *Executor) blockedText(ctx context.Context, task int64) (string, error) 
 	if len(open) == 0 {
 		return "", nil
 	}
-	return notice.Blocked{Web: e.Policy.VikunjaWebURL, DoingBucket: e.Policy.DoingBucket, Blockers: open}.Text(), nil
+	return notice.Blocked{Web: e.Links.NoticeBase(e.Policy.VikunjaWebURL), DoingBucket: e.Policy.DoingBucket, Blockers: open}.Text(), nil
 }
 
 // relationBlocked is Vikunja's relation kind of the tasks blocking one.
@@ -280,12 +280,13 @@ func (e *Executor) restartText(ctx context.Context, name string, task int64) (st
 		Attempt: r.Identity.Retry, Max: e.maxRestarts(), TaskURL: page}), nil
 }
 
-// chain is what the chain notices name. No review bucket: a complete
+// chain is what the chain notices name, each task linked to its page in
+// Gordon's web app (Vikunja's without one). No review bucket: a complete
 // chain's card is not moved (its row goes to review), so its done notice
 // promises no move.
 func (e *Executor) chain() notice.Chain {
 	p := e.Policy
-	return notice.Chain{Web: p.VikunjaWebURL, StartBucket: p.DoingBucket,
+	return notice.Chain{Web: e.Links.NoticeBase(p.VikunjaWebURL), StartBucket: p.DoingBucket,
 		NoAgentLabel: p.NoAgentLabel, AgentUsers: e.Agents}
 }
 

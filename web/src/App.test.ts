@@ -69,7 +69,7 @@ describe('App', () => {
 			}
 		});
 		await act(() => new Promise((r) => setTimeout(r, 0)));
-		expect(screen.getByRole('heading', { level: 1 }).textContent).toBe('Task');
+		expect(screen.getByRole('heading', { level: 1 }).textContent).toBe('Task 132');
 		expect(screen.getByRole('heading', { level: 2 }).textContent).toBe('Add retry');
 		expect(bodies.map((b) => b.variables)).toEqual([{ id: '132' }]);
 		expect(sources.map((s) => s.url)).toEqual(['/api/tasks/132/events?after=7']);
@@ -194,6 +194,7 @@ describe('App', () => {
 		expect(bodies[0].variables).toEqual({ vikunjaId: 42 });
 		expect(replaceState).toHaveBeenCalledWith(null, '', '/tasks/9');
 		expect(bodies[1].variables).toEqual({ id: '9' });
+		expect(screen.getByRole('heading', { level: 1 }).textContent).toBe('Task 9');
 		replaceState.mockRestore();
 	});
 
@@ -202,6 +203,7 @@ describe('App', () => {
 		render(App, { loadLimits, loadProjects, pathname: '/vikunja/tasks/42', load: vi.fn(async () => EMPTY), now: () => 0, fetchFn });
 		await act(() => new Promise((r) => setTimeout(r, 0)));
 		expect(screen.getByText(/No Gordon task for Vikunja task 42/)).toBeTruthy();
+		expect(screen.getByRole('heading', { level: 1 }).textContent).toBe('Task');
 	});
 
 	it('says no page has an unknown address', () => {

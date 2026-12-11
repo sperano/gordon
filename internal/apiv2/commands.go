@@ -90,6 +90,8 @@ type commandBody struct {
 	FixSuggestions *bool `json:"fix_suggestions"`
 	// Project is the configured project a move moves the task to.
 	Project string `json:"project"`
+	// Resources are a set-resources' cores and memory choices.
+	Resources *event.CommandResources `json:"resources"`
 }
 
 // CommandAccepted is the body of an accepted command: the worker decides
@@ -195,7 +197,7 @@ func (a *API) taskCommand(w http.ResponseWriter, r *http.Request) {
 	}
 	c := event.Command{Key: key, Task: row.Key, Name: body.Command, Agent: body.Agent, Relation: body.Relation,
 		Comment: body.Comment, Message: body.Message, Text: body.Text, Proposals: body.Proposals,
-		FixSuggestions: body.FixSuggestions, Project: body.Project}
+		FixSuggestions: body.FixSuggestions, Project: body.Project, Resources: body.Resources}
 	if slices.Contains(event.AgentCommands, c.Name) || slices.Contains(event.GordonCommands, c.Name) {
 		writeJSON(w, http.StatusBadRequest, Error{Error: ErrAgentCommand})
 		return

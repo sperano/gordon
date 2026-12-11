@@ -98,7 +98,8 @@ func projectStatus(ctx context.Context, tx pgx.Tx, inboxID int64, dec route.Deci
 // not seen yet from its seed (project $2, title $3, mode $5), in status
 // $4, its agent, effort and fix-suggestions flag its project's defaults
 // ($6 without settings); a task with a row keeps it as it is, a Gordon-only
-// task (whose task key $1 is) included.
+// task (whose task key $1 is) included, and spends no Gordon id
+// (upsertTasks says why).
 const seedTaskSQL = `INSERT INTO tasks
 		(vikunja_id, project, title, status, mode, agent, effort, flag_fix_suggestions)
 	SELECT $1, $2, $3, $4, $5, ps.default_agent, ps.default_effort, coalesce(ps.fix_suggestions, $6)

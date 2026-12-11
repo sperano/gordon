@@ -1,8 +1,12 @@
 <script lang="ts">
-	// The thread's header: the task's typed fields, its pull requests, who
-	// has the ball, and the tasks related to it (RelationEditor). The
-	// project chip leads back to that project's board.
+	// The thread's header: the task's typed fields, its pull requests and
+	// the image builds their merges started (each linked on the builds
+	// page), who has the ball, and the tasks related to it
+	// (RelationEditor). The project chip leads back to that project's board.
 	import { boardHref } from './board';
+	import { DEFAULT_CHOICE } from './commands';
+	import type { TaskBuild } from './builds';
+	import { buildHref, finishedLabel, stateTone } from './buildsview';
 	import { modeLabel } from './inbox';
 	import RelationEditor, { type RelationEdits } from './RelationEditor.svelte';
 	import SnoozeControl from './SnoozeControl.svelte';
@@ -20,6 +24,7 @@
 		task,
 		relations,
 		pullRequests,
+		builds = [],
 		edits,
 		snooze,
 		onsnooze = () => {}
@@ -27,6 +32,8 @@
 		task: TaskSummary;
 		relations: Relations;
 		pullRequests: PullRequest[];
+		/** The image builds the merges of its pull requests started. */
+		builds?: TaskBuild[];
 		edits?: RelationEdits;
 		/** Snoozes the task; without it the snooze is only shown. */
 		snooze?: SnoozeApi;
@@ -53,12 +60,22 @@
 		<span class="chip info">{modeLabel(task.mode)}</span>
 		<span class="chip">{task.agent ?? 'default agent'}</span>
 		{#if task.effort}<span class="chip">effort {task.effort}</span>{/if}
+		<span class="chip" title="The cores its runs request; default: its labels decide">cores {task.cores || DEFAULT_CHOICE}</span>
+		<span class="chip" title="The memory limit of its runs; default: its labels decide">memory {task.memory || DEFAULT_CHOICE}</span>
 		{#if task.local}<span class="chip warning">local</span>{/if}
 		{#if task.manualSteps}<span class="chip attention">manual steps</span>{/if}
 		{#if task.fixSuggestions}<span class="chip">fix suggestions</span>{/if}
 		{#each pullRequests as pr (pr.url)}
 			<a class="chip merged" href={pr.url} target="_blank" rel="noopener noreferrer"
 				>{pr.repository}#{pr.number}</a
+			>
+		{/each}
+		{#each builds as build (build.id)}
+			<a
+				class="chip {stateTone(build)}"
+				href={buildHref(build.id)}
+				title="Image build {build.id} ({build.environment}) on the builds page"
+				>build {build.image} · {finishedLabel(build)}</a
 			>
 		{/each}
 		<span class="chip ball {ball.holder}">{ball.label}</span>

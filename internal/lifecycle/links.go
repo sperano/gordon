@@ -24,6 +24,11 @@ type Links struct {
 // taskPages is the web app's path of the task pages, /tasks/{id}.
 const taskPages = "/tasks/"
 
+// vikunjaPages is the web app's prefix of a Vikunja task's page,
+// /vikunja/tasks/{Vikunja id}: it opens the task's Gordon page without a
+// read of its Gordon id.
+const vikunjaPages = "/vikunja"
+
 // TaskIDs reads the Gordon id of the task row with a task key (a
 // Vikunja id, or the Gordon id of a Gordon-only task); pgx.ErrNoRows
 // when there is none.
@@ -52,6 +57,16 @@ func (l Links) TaskPage(ctx context.Context, vikunjaID int64) (string, error) {
 		return "", fmt.Errorf("reading the task row: %w", err)
 	}
 	return l.page(id), nil
+}
+
+// NoticeBase is the base a notice links a task under by its Vikunja id
+// (notice.Chain's Web): the web app's Vikunja pages, or fallback (the
+// Vikunja web URL) without a base.
+func (l Links) NoticeBase(fallback string) string {
+	if l.Web == "" {
+		return fallback
+	}
+	return strings.TrimRight(l.Web, "/") + vikunjaPages
 }
 
 // page is the web app's page of Gordon task id.

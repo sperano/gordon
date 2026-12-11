@@ -212,6 +212,21 @@ func (g *fakeGordon) SetTaskLabel(_ context.Context, key int64, title, createdBy
 	return nil
 }
 
+func (g *fakeGordon) SyncGordonAutoMerge(_ context.Context, key int64, title, creator string) error {
+	defer g.lock()()
+	t, ok := g.tasks[key]
+	switch {
+	case g.fail != nil:
+		return g.fail
+	case !ok:
+		return store.ErrNotGordonOnly
+	}
+	t.row.AutoMerge = slices.ContainsFunc(t.labels, func(l store.TaskLabel) bool {
+		return l.Title == title && l.CreatedBy == creator
+	})
+	return nil
+}
+
 // fakeEdge is storedEdge's fold of a Vikunja relation kind.
 func fakeEdge(key int64, kind string, other int64) (gordonEdge, error) {
 	switch kind {

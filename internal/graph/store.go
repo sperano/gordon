@@ -14,6 +14,8 @@ import (
 type Store interface {
 	TaskView(ctx context.Context, id int64) (store.TaskView, error)
 	Tasks(ctx context.Context, q store.TaskQuery) ([]store.TaskView, map[store.TaskStatus]int, error)
+	// SearchTasks are the tasks a search finds (store.Store.SearchTasks).
+	SearchTasks(ctx context.Context, q store.TaskSearch) ([]store.TaskView, error)
 	RelatedViews(ctx context.Context, id int64) ([]store.RelatedView, error)
 	BlockedByAmong(ctx context.Context, ids []int64) ([]store.BlockedByEdge, error)
 	FirstParents(ctx context.Context, ids []int64) ([]store.ParentView, error)
@@ -79,10 +81,9 @@ type Store interface {
 	// ProposalOf is the proposal task (its Vikunja id) was created for,
 	// ID 0 when it is no agent's subtask.
 	ProposalOf(ctx context.Context, task int64) (store.OwnProposal, error)
-	// VikunjaTaskID is the task of a former Vikunja id, as the import
-	// wrote it; TaskIDByKey the task of a task key (store.TaskRow.Key);
-	// TaskAttachments a task's attachments.
-	VikunjaTaskID(ctx context.Context, vikunjaID int64) (int64, error)
+	// TaskIDByKey is the task of a task key (store.TaskRow.Key): a
+	// Vikunja id, or a Gordon-only task's Gordon id; TaskAttachments a
+	// task's attachments.
 	TaskIDByKey(ctx context.Context, key int64) (int64, error)
 	TaskAttachments(ctx context.Context, id int64) ([]store.StoredAttachment, error)
 	// UploadStore attaches uploads to an existing task.

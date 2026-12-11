@@ -42,9 +42,11 @@ func (r *Resolver) task(ctx context.Context, id int64) (*Task, error) {
 	if err != nil {
 		return nil, err
 	}
+	cores, memory := r.taskChoices(v.Row.Project)
 	return &Task{TaskSummary: s, Description: v.Description, DescriptionFormat: descriptionFormatOf(v.DescriptionFormat),
 		MessageModes: r.messageModes(v.Row.Project), Agents: r.taskAgents(v.Row.Project),
-		MoveProjects: r.moveProjects(v.Row.Project)}, nil
+		MoveProjects: r.moveProjects(v.Row.Project), Cores: optional(v.Row.Cores), Memory: optional(v.Row.Memory),
+		CoreChoices: cores, MemoryChoices: memory}, nil
 }
 
 // descriptionFormatOf is the schema's format of a stored one: Markdown,
@@ -54,12 +56,6 @@ func descriptionFormatOf(f store.DescriptionFormat) DescriptionFormat {
 		return DescriptionFormatMarkdown
 	}
 	return DescriptionFormatHTML
-}
-
-// taskByVikunjaID reads the task mirroring Vikunja task vikunjaID; nil
-// when Gordon has none.
-func (r *Resolver) taskByVikunjaID(ctx context.Context, vikunjaID int64) (*TaskSummary, error) {
-	return r.summaryOf(ctx, r.Store.VikunjaTaskID, vikunjaID)
 }
 
 // taskByKey is the task keyed key (store.TaskRow.Key), nil when there is
@@ -345,7 +341,7 @@ func (r *Resolver) readyToMergePullRequests(ctx context.Context, tasks []TaskSum
 // pullRequestOf is the PullRequest of a stored link.
 func pullRequestOf(l store.PRLink) PullRequest {
 	return PullRequest{Repository: l.Repository, Number: l.Number,
-		URL: fmt.Sprintf("%s%s/pull/%d", githubURL, l.Repository, l.Number)}
+		URL: fmt.Sprintf("%s%s/pull/%d", githubURL, l.Repository, l.Number), MergeSha: optional(l.MergeSHA)}
 }
 
 // runs reads a Vikunja task's runs.

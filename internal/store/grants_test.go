@@ -548,9 +548,12 @@ func TestGrantWorkerSyncsTasks(t *testing.T) {
 		AND description_format = 'html'`); n != 1 {
 		t.Fatalf("%d rows with the description the worker's sync filled, want 1", n)
 	}
-	rows[0].Title = "Renamed"
+	rows[0].Title, rows[0].Cores, rows[0].Memory = "Renamed", "cores:8", "memory:16"
 	if n, err := ws.SyncTasks(ctx, rows, nil); n != 1 || err != nil {
-		t.Fatalf("worker SyncTasks of a change and a removed relation = %d, %v", n, err)
+		t.Fatalf("worker SyncTasks of a change, choices filled and a removed relation = %d, %v", n, err)
+	}
+	if r, err := ws.TaskResources(ctx, 1); err != nil || r != (route.Resources{Cores: "cores:8", Memory: "memory:16"}) {
+		t.Fatalf("worker TaskResources = %+v, %v; want the choices filled", r, err)
 	}
 	if n, err := ws.CloseTasks(ctx, []int64{1}, store.StatusDone); n != 1 || err != nil {
 		t.Fatalf("worker CloseTasks = %d, %v", n, err)
@@ -585,6 +588,13 @@ func TestGrantWorkerSyncsTasks(t *testing.T) {
 	}
 	if agent, err := ws.TaskAgent(ctx, 2); err != nil || agent != "gpt-sol" {
 		t.Fatalf("worker TaskAgent = %q, %v; want gpt-sol", agent, err)
+	}
+	if _, err := ws.SetResources(ctx, "vikunja/task/2", "set-resources:vikunja/task/2:k", 2,
+		route.Resources{Cores: "cores-8", Memory: "16Gi"}); err != nil {
+		t.Fatalf("worker SetResources: %v", err)
+	}
+	if r, err := ws.TaskResources(ctx, 2); err != nil || r != (route.Resources{Cores: "cores-8", Memory: "16Gi"}) {
+		t.Fatalf("worker TaskResources = %+v, %v; want cores-8 16Gi", r, err)
 	}
 	if _, err := ws.WithMoveTask(ctx, "vikunja/task/2", "move-task:vikunja/task/2:142:k", 2, "dummy",
 		func(context.Context) error { return nil }); err != nil {

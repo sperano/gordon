@@ -192,6 +192,27 @@ describe('QuickAdd', () => {
 		expect(screen.getByRole('status').textContent).toContain('its first message follows');
 	});
 
+	it.each([{ ctrlKey: true }, { metaKey: true }])('asks now on Enter with %o while the last word is composed', async (modifier) => {
+		const { created, line } = mount();
+		await type(line, 'Why is it slow');
+		await fireEvent.keyDown(line, { key: 'Enter', isComposing: true, ...modifier });
+		await settle();
+		expect(created.map((c) => c.send)).toEqual([true]);
+		expect(created[0].draft.title).toBe('Why is it slow');
+	});
+
+	it('leaves a bare Enter or Tab to the input method while a word is composed', async () => {
+		const { created, forms, line } = mount();
+		await type(line, 'Why is it slow');
+		const enter = await fireEvent.keyDown(line, { key: 'Enter', isComposing: true });
+		const tab = await fireEvent.keyDown(line, { key: 'Tab', isComposing: true });
+		await settle();
+		expect([enter, tab]).toEqual([true, true]);
+		expect(created).toEqual([]);
+		expect(forms).toEqual([]);
+		expect(line.value).toBe('Why is it slow');
+	});
+
 	it('saves nothing while a token is flagged or the line has a problem', async () => {
 		const { created, line } = mount(null);
 		await type(line, 'Fix @nobody');

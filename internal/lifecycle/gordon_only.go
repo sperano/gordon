@@ -20,6 +20,7 @@ type GordonOnlyTasks interface {
 	GordonTaskByKey(ctx context.Context, key int64) (store.GordonTask, bool, error)
 	GordonRelationsOf(ctx context.Context, key int64) ([]store.KeyedRelated, error)
 	SetTaskLabel(ctx context.Context, key int64, title, createdBy string, on, trusted bool) error
+	SyncGordonAutoMerge(ctx context.Context, key int64, title, creator string) error
 	SetKeyedRelation(ctx context.Context, key int64, kind string, other int64, remove bool) (bool, error)
 	HasKeyedRelation(ctx context.Context, key int64, kind string, other int64) (bool, error)
 	SetGordonAgent(ctx context.Context, key int64, agent string) error
@@ -142,13 +143,21 @@ func addRelated(t *Task, rels []store.KeyedRelated) {
 // putLabel puts the label titled title on the Gordon-only task id, as
 // created by creator ("": Gordon's service user), or takes it off; a
 // label put on as the trusted auto-merge creator becomes that creator's
-// even when the task carries an untrusted one of its title.
+// even when the task carries an untrusted one of its title. A write of
+// the auto-merge label also sets the row's auto-merge flag to whether
+// the task carries it as its trusted creator made it.
 func (e *Executor) putLabel(ctx context.Context, id int64, title, creator string, on bool) error {
 	trusted := creator != "" && creator == e.Policy.AutoMergeLabelCreator
 	if creator == "" {
 		creator = e.Policy.VikunjaServiceUser
 	}
-	return e.Gordon.SetTaskLabel(ctx, id, title, creator, on, trusted)
+	if err := e.Gordon.SetTaskLabel(ctx, id, title, creator, on, trusted); err != nil {
+		return err
+	}
+	if p := e.Policy; p.AutoMergeLabel == "" || title != p.AutoMergeLabel {
+		return nil
+	}
+	return e.Gordon.SyncGordonAutoMerge(ctx, id, title, e.Policy.AutoMergeLabelCreator)
 }
 
 // requireGordon fails a write that needs Gordon's task store for good

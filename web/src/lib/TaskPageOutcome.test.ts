@@ -3,8 +3,10 @@
 // configured project holds), so the page stops saying "waiting". And what
 // a do says it does, by the task's status.
 import { act, fireEvent, render, screen, within } from '@testing-library/svelte';
-import { describe, expect, it, vi } from 'vitest';
-import { commandKey, DO_HINTS, type CommandsApi, type Outcome, type Receipt } from './commands';
+import { afterEach, describe, expect, it, vi } from 'vitest';
+import { commandKey, DO_HINTS, UNKNOWN_OUTCOME_TEXT, type CommandsApi, type Outcome, type Receipt } from './commands';
+import { CREATED_NOTICE_MS } from './newtaskoutcome';
+import { STORED_OUTCOME_POLL_LIMIT_MS } from './outbox.svelte';
 import TaskPage from './TaskPage.svelte';
 import { FakeSource } from './taskstream.fake';
 import type { Thread } from './thread';
@@ -21,6 +23,7 @@ function setup(t: Thread, outcomes: Record<string, Outcome>) {
 		retract: vi.fn(async () => receipt('retract')),
 		command: vi.fn(async (c) => receipt(c)),
 		setAgent: vi.fn(async () => receipt('set-agent')),
+		setResources: vi.fn(async () => receipt('set-resources')),
 		moveTask: vi.fn(async () => receipt('move')),
 		outcome: vi.fn(async (_id: string, key: string) => outcomes[key] ?? { state: 'waiting' })
 	};
@@ -52,6 +55,50 @@ async function wait(ms = 0) {
 }
 
 describe('TaskPage stored outcomes', () => {
+	afterEach(() => {
+		vi.useRealTimers();
+	});
+
+	async function autoMerge(outcome: Outcome) {
+		vi.useFakeTimers();
+		setup(thread({ task: { ...thread().task, status: 'REVIEW' } }), { k1: outcome });
+		await act(() => vi.advanceTimersByTimeAsync(0));
+		await fireEvent.click(screen.getByRole('button', { name: 'Auto merge' }));
+		// The poll's first tick reads the outcome.
+		await act(() => vi.advanceTimersByTimeAsync(POLL_MS));
+	}
+	const sentList = () => screen.queryByRole('list', { name: 'Commands sent' });
+
+	it('clears a done command once CREATED_NOTICE_MS passed, as a created task\'s notice', async () => {
+		await autoMerge({ state: 'recorded' });
+		expect(within(sentList()!).getByRole('status').textContent).toBe('done');
+		// The fade starts at the tick that read the outcome.
+		await act(() => vi.advanceTimersByTimeAsync(CREATED_NOTICE_MS - 1));
+		expect(sentList()).not.toBeNull();
+		await act(() => vi.advanceTimersByTimeAsync(1));
+		expect(sentList()).toBeNull();
+	});
+
+	it('keeps a refused command until it is dismissed', async () => {
+		await autoMerge({ state: 'refused', unchanged: false, reason: 'state-mismatch' });
+		await act(() => vi.advanceTimersByTimeAsync(CREATED_NOTICE_MS * 2));
+		expect(within(sentList()!).getByRole('alert').textContent).toBe('refused: state-mismatch');
+	});
+
+	it('keeps a failed command until it is dismissed', async () => {
+		await autoMerge({ state: 'failed', reason: 'state-unavailable: down' });
+		await act(() => vi.advanceTimersByTimeAsync(CREATED_NOTICE_MS * 2));
+		expect(within(sentList()!).getByRole('alert').textContent).toBe('failed: state-unavailable: down');
+	});
+
+	it('keeps a command Gordon gave no answer for until it is dismissed', async () => {
+		await autoMerge({ state: 'waiting' });
+		await act(() => vi.advanceTimersByTimeAsync(STORED_OUTCOME_POLL_LIMIT_MS));
+		expect(within(sentList()!).getByRole('status').textContent).toBe(UNKNOWN_OUTCOME_TEXT);
+		await act(() => vi.advanceTimersByTimeAsync(CREATED_NOTICE_MS * 2));
+		expect(within(sentList()!).getByRole('status').textContent).toBe(UNKNOWN_OUTCOME_TEXT);
+	});
+
 	it('shows a command Gordon gave up on as failed, with why, once its row says so', async () => {
 		const { commands } = setup(thread({ task: { ...thread().task, status: 'REVIEW' } }), {
 			k1: { state: 'failed', reason: 'state-unavailable: down' }

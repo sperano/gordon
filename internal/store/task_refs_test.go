@@ -216,3 +216,19 @@ func TestLedgerTaskRunsReadLegacyFamilies(t *testing.T) {
 		t.Fatalf("TaskRuns = %+v (%v), want new and old, both task-followup", got, led.Err)
 	}
 }
+
+// TestLedgerRunTaskSpendsNoIDOnAnExistingRow: keying the runs of a task
+// that has a row draws no Gordon id, so the next task seeded takes the
+// id right after its row's.
+func TestLedgerRunTaskSpendsNoIDOnAnExistingRow(t *testing.T) {
+	s, dbURL := storetest.Open(t)
+	seed := route.TaskSeed{Project: schedProject, Title: "New", Mode: profile.ModeDiscuss}
+	led := s.Ledger(ctx)
+	for range resyncPasses + 1 {
+		led.RunTask(5, seed)
+	}
+	got := led.RunTask(6, seed)
+	if want := gordonIDOf(t, dbURL, 5) + 1; led.Err != nil || got.GordonID != want {
+		t.Fatalf("RunTask(6) = %+v (%v), want Gordon id %d", got, led.Err, want)
+	}
+}

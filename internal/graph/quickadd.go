@@ -118,7 +118,7 @@ func (r *Resolver) quickAddDefaults(ctx context.Context, res quickadd.Result, ou
 	if err != nil {
 		return err
 	}
-	spec, reason := r.router().NewTask(proj, d, event.CommandNewTask{Agent: res.Agent, Mode: res.Mode, Effort: res.Effort,
+	spec, reason := r.router().NewTask(proj, d, event.CommandNewTask{Agent: res.Agent, Mode: quickAddMode(res.Mode), Effort: res.Effort,
 		AutoMerge: res.AutoMerge})
 	if reason != "" {
 		out.Problems = append(out.Problems, refusal(reason, proj.Name, spec))
@@ -129,7 +129,20 @@ func (r *Resolver) quickAddDefaults(ctx context.Context, res quickadd.Result, ou
 	return nil
 }
 
-// modeName is a new-task mode's name in a create-task: ask, do, discuss.
+// quickAddMode is a quick-add line's mode as a create-task takes it:
+// plan is stored as discuss.
+func quickAddMode(m string) string {
+	if m == quickadd.ModePlan {
+		return storedPlan
+	}
+	return m
+}
+
+// modeName is a mode's stored name, as a create-task and the settings
+// take it: ask, do, discuss for PLAN.
 func modeName(m TaskMode) string {
+	if m == TaskModePlan {
+		return storedPlan
+	}
 	return strings.ReplaceAll(strings.ToLower(string(m)), "_", "-")
 }

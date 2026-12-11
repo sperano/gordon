@@ -115,4 +115,27 @@ describe('App builds', () => {
 		]);
 		expect(screen.getByText('pushed the image')).toBeTruthy();
 	});
+
+	it('passes the build its hash names to the builds page', async () => {
+		let handlers: BuildsStreamHandlers | undefined;
+		const subscribeBuilds = vi.fn((h: BuildsStreamHandlers) => {
+			handlers = h;
+			return () => {};
+		});
+		const { container } = render(App, {
+			loadLimits,
+			load,
+			pathname: '/builds',
+			hash: '#build-b-9',
+			now: () => Date.parse('2026-12-09T12:00:00Z'),
+			subscribeBuilds,
+			loadBuildsStatus: async () => 'UP'
+		});
+		await settle();
+		await act(() => {
+			handlers!.onconnection({ state: 'open' });
+			handlers!.onbuilds(builds({ snapshot: snapshot({ queues: [queue({ running: build({ id: 'b-9' }), pending: [build({ id: 'b-10', state: 'queued' })] })] }) }));
+		});
+		expect([...container.querySelectorAll('li.build.linked')].map((li) => li.getAttribute('data-id'))).toEqual(['b-9']);
+	});
 });

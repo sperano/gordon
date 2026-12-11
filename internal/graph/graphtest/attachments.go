@@ -9,21 +9,6 @@ import (
 	"github.com/sperano/gordon/internal/store"
 )
 
-// VikunjaTaskID finds the view of Vikunja task vikunjaID.
-func (s *Store) VikunjaTaskID(_ context.Context, vikunjaID int64) (int64, error) {
-	s.Lock()
-	defer s.Unlock()
-	if err := s.read("VikunjaTaskID"); err != nil {
-		return 0, err
-	}
-	for _, v := range s.Views {
-		if v.Row.VikunjaID == vikunjaID {
-			return v.ID, nil
-		}
-	}
-	return 0, store.ErrNoTask
-}
-
 // TaskIDByKey is the Gordon id of the view keyed key.
 func (s *Store) TaskIDByKey(_ context.Context, key int64) (int64, error) {
 	s.Lock()

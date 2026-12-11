@@ -33,7 +33,7 @@ var workerTables = []string{"decisions", "requests", "runs", "actions", "run_com
 	"tasks", "task_relations", "project_settings", "task_pull_requests", "transcript_entries", "post_merge_steps",
 	"notice_posts", "run_streams", "run_attempts", "run_events", "agent_sessions", "pull_request_files",
 	"pull_request_drafts", "agent_subtasks", "subtask_wakes", "run_deliveries", "ntfy_sends",
-	"github_rate_limits", "task_labels"}
+	"github_rate_limits", "pull_request_merges", "task_labels"}
 
 // workerUpdates are the columns the worker may update in each of
 // workerTables; a table it never updates (decisions) has no entry. A
@@ -49,12 +49,13 @@ var workerUpdates = map[string]string{
 	// The task sync rewrites a task row's fields, never its ids; the
 	// owner's set-fix-suggestions command sets its fix-suggestions flag.
 	// The sync clears the archive mark of a task Vikunja lists open
-	// again, never sets it (only the import does, as the schema owner).
+	// again, never sets it (only the import does, as the schema owner),
+	// and fills its cores and memory choices while they are unset.
 	// The sync and a create-task's stamp fill a description still unset;
 	// only the web role edits one (webDescriptionColumns). The owner's
 	// delete command marks a row deleted.
 	"tasks": "project, title, status, mode, agent, effort, flag_local, flag_manual_steps, flag_fix_suggestions, " +
-		"archived_at, deleted_at, description, updated_at",
+		"flag_auto_merge, cores, memory, archived_at, deleted_at, description, updated_at",
 	// A merge binds a task's declared steps; their recipe, arguments and
 	// position are fixed once declared.
 	"post_merge_steps": "merge_sha, repository, pr_number, bound_at",
@@ -96,7 +97,7 @@ var workerUpdates = map[string]string{
 	// transcript_entries have none either: a link and an entry are fixed
 	// once inserted (the worker's own transcript triggers insert too);
 	// neither has run_events. run_deliveries has none: a delivery is
-	// fixed once recorded.
+	// fixed once recorded, nor pull_request_merges: a merge commit is.
 }
 
 // workerDeletes are the tables of workerTables the worker may delete

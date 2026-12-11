@@ -122,8 +122,8 @@ func TestCreateTaskAddsTheTrustedAutoMergeLabel(t *testing.T) {
 		t.Fatal(err)
 	}
 	want := []store.TaskLabel{{Title: ex.Policy.AutoMergeLabel, CreatedBy: ex.Policy.AutoMergeLabelCreator}}
-	if got := g.get(onlyCreated(t, g)).labels; !reflect.DeepEqual(got, want) {
-		t.Fatalf("labels %+v, want %+v", got, want)
+	if got := g.get(onlyCreated(t, g)); !reflect.DeepEqual(got.labels, want) || !got.row.AutoMerge {
+		t.Fatalf("labels %+v, auto-merge %v; want %+v, the flag on", got.labels, got.row.AutoMerge, want)
 	}
 }
 

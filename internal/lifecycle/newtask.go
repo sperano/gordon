@@ -149,7 +149,7 @@ func (e *Executor) firstMessageQueued(ctx context.Context, id int64, spec route.
 // newGordonTask is the Gordon-only task the plan creates: its row's
 // fields (the project's name from the configuration when the spec names
 // none), its labels (the trusted auto-merge label as its creator made
-// it), no relation yet.
+// it, and the row's auto-merge flag with it), no relation yet.
 func (e *Executor) newGordonTask(p newTaskPlan) store.NewGordonTask {
 	spec := p.spec
 	project := spec.Project
@@ -165,6 +165,7 @@ func (e *Executor) newGordonTask(p newTaskPlan) store.NewGordonTask {
 	}
 	if spec.AutoMergeLabel != "" {
 		t.Labels = append(t.Labels, store.TaskLabel{Title: spec.AutoMergeLabel, CreatedBy: e.Policy.AutoMergeLabelCreator})
+		t.Row.AutoMerge = true
 	}
 	return t
 }

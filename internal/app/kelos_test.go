@@ -122,7 +122,7 @@ func TestServiceSubmitsToKelos(t *testing.T) {
 func TestHoldWiring(t *testing.T) {
 	cfg := config.Worker{Routing: profile.Defaults(), Kelos: &config.Kelos{}}
 	s := &store.Store{}
-	ex, ok := executors(cfg, s, &kelos.Client{}, nil, nil, discardLog(), nil, nil)[action.SubmitTask].(*submit.Executor)
+	ex, ok := executors(cfg, s, &kelos.Client{}, nil, nil, discardLog(), nil, nil, nil)[action.SubmitTask].(*submit.Executor)
 	if !ok {
 		t.Fatal("no submit executor with Kelos")
 	}

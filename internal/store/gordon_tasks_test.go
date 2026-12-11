@@ -52,6 +52,9 @@ func TestWorkerRoleCreatesAGordonOnlyTaskAndQueuesItsFirstMessage(t *testing.T) 
 		[]store.TaskLabel{{Title: "discuss"}, {Title: "local", CreatedBy: "eric"}}) {
 		t.Fatalf("labels after a trusted add = %+v, %v; want local taken over by eric", g.Labels, err)
 	}
+	if err := ws.SyncGordonAutoMerge(ctx, id, "local", "eric"); err != nil || !autoMergeOf(t, owner, id) {
+		t.Fatalf("worker SyncGordonAutoMerge = %v", err)
+	}
 	if err := ws.SetTaskLabel(ctx, id, "discuss", "", false, false); err != nil {
 		t.Fatalf("worker SetTaskLabel off = %v", err)
 	}
@@ -88,7 +91,7 @@ func newGordon(t *testing.T, s *store.Store, key string, rels ...store.KeyedRela
 	return id
 }
 
-// gordonIDFloor is migration 0037's floor of Gordon-only task ids.
+// gordonIDFloor is migration 0042's floor of Gordon-only task ids.
 const gordonIDFloor = 1000000
 
 // TestGordonOnlyIDsAboveTheFloor: Gordon ids drawn one per synced
@@ -408,5 +411,39 @@ func TestStatusChangeOnAGordonOnlyTask(t *testing.T) {
 	}
 	if n := count(t, dbURL, `SELECT count(*) FROM tasks`); n != 1 {
 		t.Fatalf("%d task rows, want 1", n)
+	}
+}
+
+// TestGordonOnlyAutoMerge: a Gordon-only task created with the flag
+// carries it; SyncGordonAutoMerge sets it to whether the task carries the
+// label as the creator made it; a task Vikunja holds is refused.
+func TestGordonOnlyAutoMerge(t *testing.T) {
+	s, _ := storetest.Open(t)
+	created, _, err := s.CreateGordonTask(ctx, store.NewGordonTask{CreateKey: "task:12/am",
+		Row: store.TaskRow{Project: "gordon", Title: "T", AutoMerge: true}})
+	if err != nil || !autoMergeOf(t, s, created) {
+		t.Fatalf("created with the flag: %v, flag %v", err, autoMergeOf(t, s, created))
+	}
+	id := newGordon(t, s, "task:12/k")
+	for _, c := range []struct {
+		creator string
+		on      bool
+		want    bool
+	}{{"mallory", true, false}, {"eric", true, true}, {"eric", false, false}} {
+		if err := s.SetTaskLabel(ctx, id, "auto-merge", c.creator, c.on, c.creator == "eric"); err != nil {
+			t.Fatal(err)
+		}
+		if err := s.SyncGordonAutoMerge(ctx, id, "auto-merge", "eric"); err != nil {
+			t.Fatal(err)
+		}
+		if got := autoMergeOf(t, s, id); got != c.want {
+			t.Fatalf("label by %s on %v: flag %v, want %v", c.creator, c.on, got, c.want)
+		}
+	}
+	if _, err := s.SyncTasks(ctx, []store.TaskRow{taskRow(2309, store.StatusBacklog)}, nil); err != nil {
+		t.Fatal(err)
+	}
+	if err := s.SyncGordonAutoMerge(ctx, 2309, "auto-merge", "eric"); !errors.Is(err, store.ErrNotGordonOnly) {
+		t.Fatalf("Vikunja task: %v", err)
 	}
 }
