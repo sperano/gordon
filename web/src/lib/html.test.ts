@@ -107,11 +107,17 @@ describe('sanitize', () => {
 });
 
 describe('isHtml', () => {
-	it("reads Vikunja's bodies and Gordon's notices that start with a tag as HTML, nothing else", () => {
+	it("reads Vikunja's bodies and Gordon's notices that open with a block element as HTML, nothing else", () => {
 		expect(isHtml({ source: 'vikunja', kind: 'comment', body: '<p>x</p>' })).toBe(true);
 		expect(isHtml({ source: 'vikunja', body: '\n  <p>x</p>' })).toBe(true);
 		expect(isHtml({ source: 'vikunja', kind: 'comment', body: '**Done**: <b>x</b>' })).toBe(false);
 		expect(isHtml({ source: 'vikunja', body: '' })).toBe(false);
+		expect(isHtml({ source: 'vikunja', body: '<ul><li>x</li></ul>' })).toBe(true);
+		expect(isHtml({ source: 'vikunja', body: '<H2 id="a">x</H2>' })).toBe(true);
+		expect(isHtml({ source: 'vikunja', body: '<hr/>' })).toBe(true);
+		expect(isHtml({ source: 'vikunja', body: '<https://example.com> is the link' })).toBe(false);
+		expect(isHtml({ source: 'vikunja', body: '<kbd>x</kbd> then **bold**' })).toBe(false);
+		expect(isHtml({ source: 'vikunja', body: '<pre-commit> hook' })).toBe(false);
 		expect(isHtml({ source: 'gordon', kind: 'notice', body: '<p>OLD</p>' })).toBe(true);
 		expect(isHtml({ source: 'gordon', kind: 'notice', body: ' <p>OLD</p>' })).toBe(true);
 		expect(isHtml({ source: 'gordon', kind: 'notice', body: 'NEW `x` <b>' })).toBe(false);
@@ -132,6 +138,7 @@ describe('isMarkdown', () => {
 		expect(isMarkdown({ source: 'gordon', kind: 'step', body: 'just dns' })).toBe(false);
 		expect(isMarkdown({ source: 'vikunja', kind: 'comment', body: '- x' })).toBe(true);
 		expect(isMarkdown({ source: 'vikunja', kind: 'comment', body: '<p>x</p>' })).toBe(false);
+		expect(isMarkdown({ source: 'vikunja', kind: 'comment', body: '<kbd>x</kbd> then **bold**' })).toBe(true);
 	});
 });
 

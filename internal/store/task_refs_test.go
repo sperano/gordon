@@ -122,7 +122,7 @@ func TestSiblingWakeNamesTheSiblingsBranch(t *testing.T) {
 	}
 }
 
-// TestVikunjaRunNamesMigration: 0028 marks every task row that exists,
+// TestVikunjaRunNamesMigration: 0029 marks every task row that exists,
 // so their runs keep their Vikunja id; a row inserted after is unmarked.
 func TestVikunjaRunNamesMigration(t *testing.T) {
 	dbURL := storetest.Database(t)

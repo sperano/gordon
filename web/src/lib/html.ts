@@ -30,21 +30,26 @@ const SAFE_URL = /^(?:https?:|mailto:)/i;
 /** A copied attachment's address on the app's own origin: the only image source and the only relative link kept. */
 const ATTACHMENT_URL = /^\/api\/attachments\/\d+$/;
 
-/** Whether a body starts with a tag, as every HTML body Vikunja's editor
- * and Gordon's HTML notices wrote does. */
-function startsWithTag(body: string): boolean {
-	return body.trimStart().startsWith('<');
+/** The block elements an HTML body opens with: Vikunja's editor wraps
+ * every body in one, and Gordon's HTML notices start with <p>. */
+const HTML_OPENER = /^<(?:p|div|ul|ol|h[1-6]|blockquote|pre|table|hr|br|img|figure)(?:[\s/>]|$)/i;
+
+/** Whether a body opens with a block element. An inline tag or an
+ * autolink (<kbd>, <https://x>) can open a Markdown line, so neither
+ * counts. */
+function startsWithBlockTag(body: string): boolean {
+	return HTML_OPENER.test(body.trimStart());
 }
 
 /** Whether an entry's body is HTML: Vikunja's comments and descriptions,
  * and the notices Gordon recorded before its notices were Markdown, as
- * long as they start with a tag. A Vikunja body without one was written
- * through the API as Markdown (an agent's comment sent without
- * format=markdown), and a refused command's plain sentence Gordon
- * recorded then is text: neither is HTML. */
+ * long as they open with a block element. A Vikunja body without one
+ * was written through the API as Markdown (an agent's comment sent
+ * without format=markdown), and a refused command's plain sentence
+ * Gordon recorded then is text: neither is HTML. */
 export function isHtml(entry: { source: string; kind?: string; body: string }): boolean {
 	return (
-		(entry.source === 'vikunja' || (entry.source === 'gordon' && entry.kind === 'notice')) && startsWithTag(entry.body)
+		(entry.source === 'vikunja' || (entry.source === 'gordon' && entry.kind === 'notice')) && startsWithBlockTag(entry.body)
 	);
 }
 
