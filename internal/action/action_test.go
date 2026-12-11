@@ -45,3 +45,23 @@ func TestStaleReady(t *testing.T) {
 		t.Error("two drafts' stale readies share a key")
 	}
 }
+
+// TestUnfinishedReview: the completion names the check, the head and the
+// run in its key, not the end: each run's end on each head is its own
+// intent, and a repeated observation of one is the same.
+func TestUnfinishedReview(t *testing.T) {
+	const run = "grdn-41-gordon-pr-review-chal-7-0123abcd"
+	a := UnfinishedReview("sperano/gordon", 7, "review/pr-challenger", "0123abcd", run, "2026-12-11T10:00:00Z")
+	if a.Kind != ReviewCheck || a.Target != PullRequest("sperano/gordon", 7) || a.Value != "review/pr-challenger@0123abcd" ||
+		a.Detail != run+"@2026-12-11T10:00:00Z" ||
+		a.Key != "complete-review-check:github/sperano/gordon/pull/7:review/pr-challenger@0123abcd:"+run {
+		t.Errorf("unfinished review %+v", a)
+	}
+	if UnfinishedReview("sperano/gordon", 7, "review/pr-challenger", "0123abcd", run, "").Key != a.Key {
+		t.Error("the end changed the key")
+	}
+	other := UnfinishedReview("sperano/gordon", 7, "review/pr-challenger", "89abcdef", run+"-retry1", "")
+	if other.Key == a.Key {
+		t.Error("another run's completion shares the key")
+	}
+}

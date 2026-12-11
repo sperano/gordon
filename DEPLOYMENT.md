@@ -918,6 +918,20 @@ routing configuration's `policy` carries the round caps
   the linked task, so the task's other pull requests (a second one, or a
   replacement) keep their own rounds. A capped request is never drafted.
   The owner's requests are never capped.
+- **A review check left unfinished**: a `pr-review` run can end,
+  Succeeded or Failed, without posting its review or completing its
+  `review/<reviewer>` check run, which then holds the readiness gate
+  (`checks-unfinished`) for good. When the run observer sees a review
+  run's Task end, it queues one `complete-review-check` for that run and
+  head (its key names both, so a re-observed end queues nothing more).
+  When written, it reads the pull request and the check's runs on that
+  head fresh, as the App: if the pull request is still open on that head
+  and the check's latest run is unfinished and started before the Task
+  ended (a later one is a newer review's), it posts a notice on the pull
+  request (kind `review-unfinished`: how to re-review the head) and then
+  completes that run as `failure`; otherwise it writes nothing. A Task
+  deleted before the observer saw it end (Hollingsworth's succeeded-task
+  cleaner) queues nothing.
 - **Marking a follow-up's draft ready**: the conversion records the draft
   as Gordon's (`pull_request_drafts`, written before each attempt of the
   mutation) and drafts nothing once its run has finished. When a

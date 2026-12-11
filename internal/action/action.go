@@ -29,6 +29,12 @@ const (
 	// draft sweep's, also carries the draft record's time).
 	MarkReady     Kind = "mark-ready"
 	SkippedChecks Kind = "post-skipped-checks"
+	// ReviewCheck completes, as failed, the review check its review run
+	// left unfinished on the head it reviewed, and posts the notice
+	// saying so: Value is "<check>@<head SHA>", Detail
+	// "<run>@<the run's end, RFC 3339>" ("" after the @ when unknown).
+	// Its key carries the run, so each run's end is its own intent.
+	ReviewCheck Kind = "complete-review-check"
 	// Assign assigns a Vikunja task to the user Value unless an agent
 	// user already has it.
 	Assign Kind = "assign"
@@ -244,5 +250,16 @@ func Ready(repo string, number int, runName string) Action {
 func StaleReady(repo string, number int, runName string, draftedAt time.Time) Action {
 	a := Ready(repo, number, runName)
 	a.Key += ":" + strconv.FormatInt(draftedAt.UnixMicro(), 10)
+	return a
+}
+
+// UnfinishedReview is the complete-review-check action of a review run
+// that ended at ended (RFC 3339, "" when unknown): its key carries the
+// check, the head and the run, so a repeated observation of the run's
+// end queues nothing more.
+func UnfinishedReview(repo string, number int, check, sha, runName, ended string) Action {
+	a := New(ReviewCheck, PullRequest(repo, number), check+"@"+sha)
+	a.Detail = runName + "@" + ended
+	a.Key += ":" + runName
 	return a
 }

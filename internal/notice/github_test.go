@@ -35,6 +35,11 @@ func TestGitHubTextsGolden(t *testing.T) {
 		"cap_one":          ReviewCapText([]string{"cubic-dev-ai[bot]"}, 1, "/gordon"),
 		"suggestions_many": SuggestionsCapText(4, "/gordon"),
 		"suggestions_one":  SuggestionsCapText(1, "/gordon"),
+		"review_unfinished_public": ReviewUnfinishedText(ReviewUnfinishedInfo{Task: "grdn-41-gordon-pr-review-chal-7-0123abcd",
+			Check: "review/pr-challenger", Trigger: "/gordon", Namespace: "kelos-agents"}),
+		"review_unfinished_private": ReviewUnfinishedText(ReviewUnfinishedInfo{Task: "grdn-41-gordon-pr-review-chal-7-0123abcd",
+			Check: "review/pr-challenger", Trigger: "/gordon", Namespace: "kelos-agents",
+			TaskURL: "https://gordon.example/tasks/41"}),
 	}
 	if len(got) != len(want) {
 		t.Fatalf("%d texts, the goldens have %d", len(got), len(want))

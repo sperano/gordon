@@ -8,6 +8,7 @@ import (
 	"github.com/sperano/gordon/internal/kelos"
 	"github.com/sperano/gordon/internal/notice"
 	"github.com/sperano/gordon/internal/profile"
+	"github.com/sperano/gordon/internal/route"
 	"github.com/sperano/gordon/internal/run"
 	"github.com/sperano/gordon/internal/store"
 )
@@ -29,7 +30,9 @@ var prRunFamilies = []run.Family{run.PRFollowUp, run.PRConflict}
 // agent-error label; the run's end leaves the task waiting on the owner
 // (submit.RunStatus), which its status label shows. A Failed PR follow-up or conflict run gets a
 // failure notice on its pull request; a Succeeded follow-up, the
-// mark-ready of its pull request. A Task the subscription limit
+// mark-ready of its pull request. A review run that ended either way gets
+// the completion of the review check it may have left unfinished, which
+// the GitHub writer decides from the check's fresh state. A Task the subscription limit
 // stopped is the limit restarts' (limit_reaper.py), never reported as
 // failed.
 type Failures struct {
@@ -46,6 +49,9 @@ func (f *Failures) Finished(ctx context.Context, r store.ObservedRun, t kelos.Ta
 	}
 	if slices.Contains(prRunFamilies, r.Family) {
 		return f.prFinished(ctx, r, t.Phase())
+	}
+	if r.Family == run.PRReview {
+		return f.reviewFinished(ctx, r, t)
 	}
 	if r.TaskID <= 0 || !slices.Contains(agentRunFamilies, r.Family) {
 		return nil
@@ -64,14 +70,10 @@ func (f *Failures) Finished(ctx context.Context, r store.ObservedRun, t kelos.Ta
 // cancelled follow-up leaves its draft; a repeated observation of the run
 // queues nothing more (the action's key names the run).
 func (f *Failures) prFinished(ctx context.Context, r store.ObservedRun, phase string) error {
-	if r.PR <= 0 {
+	repo := f.repository(r)
+	if repo == "" {
 		return nil
 	}
-	i := slices.IndexFunc(f.Projects, func(p profile.Project) bool { return p.Name == r.Project })
-	if i < 0 || f.Projects[i].Repository == "" {
-		return nil
-	}
-	repo := f.Projects[i].Repository
 	var a action.Action
 	switch {
 	case phase == kelos.PhaseFailed:
@@ -81,6 +83,37 @@ func (f *Failures) prFinished(ctx context.Context, r store.ObservedRun, phase st
 	default:
 		return nil
 	}
+	return f.Store.QueueRunActions(ctx, r.InboxID, r.Family, r.Project, []action.Action{a})
+}
+
+// repository is the PR run's repository, "" when it has no pull request
+// or its project none.
+func (f *Failures) repository(r store.ObservedRun) string {
+	if r.PR <= 0 {
+		return ""
+	}
+	i := slices.IndexFunc(f.Projects, func(p profile.Project) bool { return p.Name == r.Project })
+	if i < 0 {
+		return ""
+	}
+	return f.Projects[i].Repository
+}
+
+// reviewFinished queues the completion of the check a finished review
+// run may have left unfinished on the head it reviewed (it can end,
+// succeeded or failed, without posting its review). Whether the check is
+// still unfinished, and the head still the pull request's, is read when
+// the action runs; a repeated observation of the run queues nothing more.
+func (f *Failures) reviewFinished(ctx context.Context, r store.ObservedRun, t kelos.Task) error {
+	repo := f.repository(r)
+	if repo == "" || r.Reviewer == "" || r.HeadSHA == "" || !t.Finished() {
+		return nil
+	}
+	ended := ""
+	if t.Status != nil {
+		ended = t.Status.CompletionTime
+	}
+	a := action.UnfinishedReview(repo, r.PR, route.ReviewCheckPrefix+r.Reviewer, r.HeadSHA, r.Name, ended)
 	return f.Store.QueueRunActions(ctx, r.InboxID, r.Family, r.Project, []action.Action{a})
 }
 
