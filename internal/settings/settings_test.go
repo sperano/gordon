@@ -42,11 +42,11 @@ func testConfig() profile.Config {
 func TestSeeds(t *testing.T) {
 	limits := dispatch.Limits{Default: 3, Variants: map[string]int{"claude-fable": 1, "deepseek": -1}}
 	want := []store.ProjectSettings{
-		{Project: "gordon", DefaultAgent: "claude-opus", DefaultMode: store.ModeDo, DefaultEffort: "medium",
+		{Project: "gordon", DefaultAgent: "claude-opus", DefaultMode: store.ModeAsk, DefaultEffort: "medium",
 			Reviewers: []string{"pr-challenger", "idiomatic-go", "idiomatic-typescript"}, ConcurrencySlots: 3, FixSuggestions: true},
-		{Project: "fable", DefaultAgent: "claude-fable", DefaultMode: store.ModeDo, DefaultEffort: "high",
+		{Project: "fable", DefaultAgent: "claude-fable", DefaultMode: store.ModeAsk, DefaultEffort: "high",
 			Reviewers: []string{"pr-challenger"}, ConcurrencySlots: 1, FixSuggestions: true},
-		{Project: "ds", DefaultAgent: "deepseek", DefaultMode: store.ModeDo, DefaultEffort: "",
+		{Project: "ds", DefaultAgent: "deepseek", DefaultMode: store.ModeAsk, DefaultEffort: "",
 			Reviewers: []string{"pr-challenger"}, ConcurrencySlots: 0, FixSuggestions: true},
 	}
 	if got := Seeds(testConfig(), limits); !reflect.DeepEqual(got, want) {

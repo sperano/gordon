@@ -98,6 +98,7 @@ func TestFileTriageTaskQueuesACreateTask(t *testing.T) {
 	want := event.Command{Key: "mcp-file_triage_task-r1", Name: event.CommandCreateTask, Project: "gordon",
 		NewTask: &event.CommandNewTask{Title: "Worker OOM",
 			Description: "Exit 137.\n\nFingerprint: `gordon/Deployment/gordon-worker/OOMKilled`",
+			Mode:        event.NewTaskDo,
 			Origin:      event.OriginClusterTriage,
 			Relations:   []event.CommandRelation{{Kind: event.RelationRelated, Other: 2500}}}}
 	if len(cmds.accepted) != 1 || !reflect.DeepEqual(cmds.accepted[0], want) {
