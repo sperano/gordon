@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import type { Fetch } from './api';
 import {
+	autoMergeSent,
 	commandKey,
 	commandMutation,
 	agentTargets,
@@ -163,6 +164,69 @@ describe('rowCommands', () => {
 		expect(confirmed([])).toEqual(['cancelTask', 'deleteTask']);
 		expect(confirmed([{ family: 'task-implement', state: 'finished' }])).toEqual(['cancelTask', 'deleteTask']);
 		expect(confirmed([{ family: 'pr-review', state: 'active' }])).toEqual(['cancelTask', 'deleteTask']);
+	});
+
+	const merge = (autoMerge?: boolean) =>
+		rowCommands('REVIEW', [{ number: 1 }], [], false, false, autoMerge).find((c) => c.command === 'mergeWhenGreen');
+
+	it('offers an auto merge off by default', () => {
+		expect(merge()).toEqual({
+			command: 'mergeWhenGreen',
+			label: 'Auto merge',
+			hint: 'Merge the pull request once its checks and reviews pass',
+			on: false
+		});
+		expect(merge(false)).toEqual(merge());
+	});
+
+	it('shows the auto merge on while the task has it', () => {
+		expect(merge(true)).toEqual({
+			command: 'mergeWhenGreen',
+			label: 'Auto merge on',
+			hint: 'Auto merge is on: the pull request is merged once its checks and reviews pass',
+			on: true
+		});
+	});
+
+	it('leaves the other commands as they are when auto merge is on', () => {
+		const others = (autoMerge: boolean) =>
+			rowCommands('REVIEW', [{ number: 1 }], [], false, false, autoMerge).filter((c) => c.command !== 'mergeWhenGreen');
+		expect(others(true)).toEqual(others(false));
+	});
+});
+
+describe('autoMergeSent', () => {
+	const key = commandKey(1001, 'k1');
+	const command = entry(1, { source: 'gordon', kind: 'command', detail: 'merge-when-green', body: '', key });
+	const refused = (reason: string, unchanged: boolean) =>
+		entry(2, {
+			source: 'gordon',
+			kind: 'notice',
+			detail: `${unchanged ? 'unchanged' : 'refused'} ${reason}`,
+			body: `merge-when-green was refused: ${reason}`,
+			key: `${key}/refused`
+		});
+
+	it('is off until the transcript holds an auto merge sent', () => {
+		expect(autoMergeSent(1001, [], [command])).toBe(false);
+		expect(autoMergeSent(1001, ['k1'], [])).toBe(false);
+		expect(autoMergeSent(1001, ['k2'], [command])).toBe(false);
+	});
+
+	it('is on once one is recorded', () => {
+		expect(autoMergeSent(1001, ['k0', 'k1'], [command])).toBe(true);
+	});
+
+	it('is on when one is refused because the task has it already', () => {
+		expect(autoMergeSent(1001, ['k1'], [command, refused('auto-merge-set', true)])).toBe(true);
+	});
+
+	it('is off when one is refused for another reason', () => {
+		expect(autoMergeSent(1001, ['k1'], [command, refused('auto-merge-off', false)])).toBe(false);
+	});
+
+	it('is off for a task without a Vikunja id, whose commands have no transcript key', () => {
+		expect(autoMergeSent(null, ['k1'], [command])).toBe(false);
 	});
 });
 

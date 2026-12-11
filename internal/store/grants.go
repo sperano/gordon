@@ -55,7 +55,7 @@ var workerUpdates = map[string]string{
 	// only the web role edits one (webDescriptionColumns). The owner's
 	// delete command marks a row deleted.
 	"tasks": "project, title, status, mode, agent, effort, flag_local, flag_manual_steps, flag_fix_suggestions, " +
-		"cores, memory, archived_at, deleted_at, description, updated_at",
+		"flag_auto_merge, cores, memory, archived_at, deleted_at, description, updated_at",
 	// A merge binds a task's declared steps; their recipe, arguments and
 	// position are fixed once declared.
 	"post_merge_steps": "merge_sha, repository, pr_number, bound_at",

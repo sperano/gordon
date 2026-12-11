@@ -773,6 +773,8 @@ type TaskSummary struct {
 	ManualSteps bool    `json:"manualSteps"`
 	// Whether review bots' suggestions, not only their blocking findings, start follow-ups on the task's pull requests.
 	FixSuggestions bool `json:"fixSuggestions"`
+	// Whether the task carries the trusted auto-merge label (mergeWhenGreen), as the task sync last read it: its pull request is merged once its checks and reviews pass.
+	AutoMerge bool `json:"autoMerge"`
 	// A task the Vikunja import archived (closed in Vikunja, or of a project Gordon does not route): read-only, every command on it refused.
 	Archived bool `json:"archived"`
 	// A task the owner deleted (deleteTask): left out of the board, the list and the inbox; its page and transcript stay.
