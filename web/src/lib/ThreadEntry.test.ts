@@ -30,6 +30,20 @@ describe('ThreadEntry', () => {
 		expect(container.querySelector('.body em')?.textContent).toBe('finding');
 	});
 
+	it("renders a Vikunja comment written as Markdown, and one in HTML as HTML", () => {
+		const md = render(ThreadEntry, { now: NOW,
+			entry: entry(1, { source: 'vikunja', kind: 'agent_reply', body: '**Done**\n\n- one\n- two' })
+		});
+		expect(md.container.querySelector('.body strong')?.textContent).toBe('Done');
+		expect([...md.container.querySelectorAll('.body li')].map((li) => li.textContent)).toEqual(['one', 'two']);
+		md.unmount();
+		const html = render(ThreadEntry, { now: NOW,
+			entry: entry(1, { source: 'vikunja', kind: 'comment', body: '<p>**kept**</p>' })
+		});
+		expect(html.container.querySelector('.body p')?.textContent).toBe('**kept**');
+		expect(html.container.querySelector('.body strong')).toBeNull();
+	});
+
 	it("shows Vikunja's avatar and falls back to the account initial if it cannot load", async () => {
 		const { container } = render(ThreadEntry, { now: NOW, entry: entry(1, { author: 'claude-opus' }) });
 		const image = container.querySelector<HTMLImageElement>('.avatar img');
