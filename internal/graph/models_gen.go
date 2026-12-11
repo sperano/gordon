@@ -1123,6 +1123,64 @@ func (e CostStatus) MarshalJSON() ([]byte, error) {
 	return buf.Bytes(), nil
 }
 
+// How a task's description is written.
+type DescriptionFormat string
+
+const (
+	// Vikunja's HTML.
+	DescriptionFormatHTML DescriptionFormat = "HTML"
+	// Markdown written in Gordon.
+	DescriptionFormatMarkdown DescriptionFormat = "MARKDOWN"
+)
+
+var AllDescriptionFormat = []DescriptionFormat{
+	DescriptionFormatHTML,
+	DescriptionFormatMarkdown,
+}
+
+func (e DescriptionFormat) IsValid() bool {
+	switch e {
+	case DescriptionFormatHTML, DescriptionFormatMarkdown:
+		return true
+	}
+	return false
+}
+
+func (e DescriptionFormat) String() string {
+	return string(e)
+}
+
+func (e *DescriptionFormat) UnmarshalGQL(v any) error {
+	str, ok := v.(string)
+	if !ok {
+		return fmt.Errorf("enums must be strings")
+	}
+
+	*e = DescriptionFormat(str)
+	if !e.IsValid() {
+		return fmt.Errorf("%s is not a valid DescriptionFormat", str)
+	}
+	return nil
+}
+
+func (e DescriptionFormat) MarshalGQL(w io.Writer) {
+	_, _ = fmt.Fprint(w, strconv.Quote(e.String()))
+}
+
+func (e *DescriptionFormat) UnmarshalJSON(b []byte) error {
+	s, err := strconv.Unquote(string(b))
+	if err != nil {
+		return err
+	}
+	return e.UnmarshalGQL(s)
+}
+
+func (e DescriptionFormat) MarshalJSON() ([]byte, error) {
+	var buf bytes.Buffer
+	e.MarshalGQL(&buf)
+	return buf.Bytes(), nil
+}
+
 // Who answers a sendMessage.
 type MessageMode string
 

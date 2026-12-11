@@ -364,3 +364,20 @@ func TestAttachmentListingIsChecked(t *testing.T) {
 		})
 	}
 }
+
+// TestDescriptionEditedInGordonIsKept: a description edited in Gordon
+// after the import is no difference to verify, and a later write keeps
+// it whatever Vikunja's says.
+func TestDescriptionEditedInGordonIsKept(t *testing.T) {
+	s, dbURL := storetest.Open(t)
+	im := testImporter(t, s, world())
+	run(t, im, Options{Write: true})
+	storetest.Exec(t, dbURL, `UPDATE tasks SET description = 'mine', description_format = 'markdown',
+		description_edited_at = now() WHERE vikunja_id = 1`)
+	verifyClean(t, im, Options{})
+	run(t, im, Options{Write: true})
+	if n := count(t, dbURL, `SELECT count(*) FROM tasks WHERE vikunja_id = 1 AND description = 'mine'
+		AND description_format = 'markdown'`); n != 1 {
+		t.Fatal("the import overwrote the description edited in Gordon")
+	}
+}

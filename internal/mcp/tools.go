@@ -85,7 +85,7 @@ func readTool(name, title, description string, props map[string]any, required ..
 // toolList is the answer of tools/list, in Tools order.
 var toolList = append([]tool{
 	readTool(ToolGetTask, "Get task", "A task's typed fields (status, mode, agent, effort, flags) and its "+
-		"description (Vikunja HTML).", nil),
+		"description (description_format: html, Vikunja's, or markdown, edited in Gordon).", nil),
 	readTool(ToolReadTranscript, "Read transcript", "A page of a task's transcript, oldest first: owner "+
 		"messages, agent replies, notices, PR events, review verdicts, run and subtask events. Pass the "+
 		"answer's next as after to read the following page.", map[string]any{

@@ -8,6 +8,8 @@
 package tasksync
 
 import (
+	"strings"
+
 	"github.com/sperano/gordon/internal/event"
 	"github.com/sperano/gordon/internal/profile"
 	"github.com/sperano/gordon/internal/route"
@@ -26,12 +28,16 @@ const (
 // new row starts in the backlog and an existing one keeps its own. Effort
 // is left empty too: Vikunja has no per-task effort, so a new task takes
 // its project's default and an existing one keeps its own
-// (store.SyncTasks).
+// (store.SyncTasks). The description is Vikunja's HTML without the NUL
+// characters PostgreSQL text refuses, which fills the row's only while it
+// has none (store.SyncTasks); nil for an empty one, so a description
+// written in Vikunja later still fills the row.
 func Derive(cfg profile.Config, proj profile.Project, t event.Task) (store.TaskRow, []store.TaskRelation) {
 	row := store.TaskRow{
 		VikunjaID: t.ID, Project: proj.Name, Title: t.Title,
 		Mode: store.ModeOf(route.Router{Config: cfg}.TaskMode(proj, t)), Agent: Agent(cfg, t),
 		Local: t.HasLabel(LocalLabel), ManualSteps: t.HasLabel(ManualStepsLabel),
+		Description: store.FillDescription(strings.ReplaceAll(t.Description, "\x00", "")),
 	}
 	return row, Relations(t)
 }

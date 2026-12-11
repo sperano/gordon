@@ -522,8 +522,9 @@ func waitForLockWaiters(t *testing.T, conn *pgx.Conn, errs <-chan error) {
 }
 
 // TestGrantWorkerSyncsTasks: the worker writes, closes and reads task
-// rows, seeds and changes their status, and replaces their relations, but never changes a row's ids,
-// deletes a task or rewrites a relation; the receiver reads only a task's
+// rows, fills an unset description, seeds and changes their status, and
+// replaces their relations, but never changes a row's ids or a
+// description's edit columns, deletes a task or rewrites a relation; the receiver reads only a task's
 // ids (TestTranscriptGrants), no other column and no relation.
 func TestGrantWorkerSyncsTasks(t *testing.T) {
 	owner, dbURL := storetest.Open(t)
@@ -537,9 +538,14 @@ func TestGrantWorkerSyncsTasks(t *testing.T) {
 	}
 	defer ws.Close()
 	rows := []store.TaskRow{taskRow(1, store.StatusRunning), taskRow(2, store.StatusBacklog)}
+	rows[0].Description = store.FillDescription("<p>Spec</p>")
 	parent := []store.TaskRelation{{Task: 1, Kind: store.RelationParent, Other: 2}}
 	if _, err := ws.SyncTasks(ctx, rows, parent); err != nil {
 		t.Fatalf("worker SyncTasks: %v", err)
+	}
+	if n := count(t, dbURL, `SELECT count(*) FROM tasks WHERE vikunja_id = 1 AND description = '<p>Spec</p>'
+		AND description_format = 'html'`); n != 1 {
+		t.Fatalf("%d rows with the description the worker's sync filled, want 1", n)
 	}
 	rows[0].Title = "Renamed"
 	if n, err := ws.SyncTasks(ctx, rows, nil); n != 1 || err != nil {
@@ -605,6 +611,9 @@ func TestGrantWorkerSyncsTasks(t *testing.T) {
 		`UPDATE tasks SET created_at = now()`,
 		`DELETE FROM tasks`,
 		`UPDATE task_relations SET kind = 'related'`,
+		`UPDATE tasks SET description_format = 'markdown'`,
+		`UPDATE tasks SET description_edited_at = now()`,
+		`UPDATE tasks SET description_edited_by = 'w'`,
 	} {
 		if _, err := conn.Exec(ctx, q); !denied(err) {
 			t.Errorf("worker %s = %v, want permission denied", q, err)
