@@ -10,7 +10,9 @@
 // already exist keep the lead they were named with: task-<Gordon id>, or
 // vik-<Vikunja id> (Identity.FormerNames); the name parsers read all
 // three (TaskLeadPattern). A run on a pull request with no task, or
-// whose head names a task Gordon has no row of, leads with notask-. A
+// whose head names a Vikunja task Gordon has no row of, leads with
+// notask-; a kelos/task-<id> head names the Gordon id itself, which
+// leads its runs whether or not a row has it. A
 // task-led name that would not fit MaxNameLength keeps its lead and
 // carries the workspace's WorkspaceCode in place of the workspace.
 //

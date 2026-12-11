@@ -82,9 +82,9 @@ func TestCancelDeletesTheLiveAgentTasks(t *testing.T) {
 
 // TestAgentTaskNameMatchesEveryShape: the name guard takes the task's
 // implementation, ops, aws-apply, ansible-apply and discuss runs named
-// vik-<task>-... or task-<Gordon id>-..., and in the two shapes before
-// it, never a follow-up,
-// review, conflict or another task's run.
+// grdn-<Gordon id>-..., vik-<task>-... or task-<Gordon id>-..., and in
+// the two shapes before it, never a follow-up, review, conflict or
+// another task's run.
 func TestAgentTaskNameMatchesEveryShape(t *testing.T) {
 	cases := map[string]bool{
 		"vik-7-gordon-impl-opus":                        true,

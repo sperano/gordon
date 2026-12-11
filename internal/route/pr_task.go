@@ -71,7 +71,8 @@ func prTask(fd *FamilyDecision, pr event.PullRequest, st State) (PRTask, bool) {
 
 // LinkedGordonID is the Gordon id of the task ref names, given the
 // Gordon id of the row of the Vikunja task it resolves to (0 for none):
-// a Gordon ref's own id, else that row's.
+// a Gordon ref's own id, whether or not a row has it (the branch names
+// it), else that row's.
 func LinkedGordonID(ref run.TaskRef, row int64) int64 {
 	if ref.Gordon {
 		return ref.ID

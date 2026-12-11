@@ -209,14 +209,17 @@ func TestConflictQueuedOnce(t *testing.T) {
 func TestConflictVariantOfLinkedTask(t *testing.T) {
 	cases := map[string]struct {
 		agent, project, want string
+		// lead is the run's notask- lead, its hash the route's (the
+		// variant's).
+		lead string
 	}{
 		// The row of a project of this repository names the agent.
-		"own project": {agent: "gpt-sol", project: "vigie", want: "gpt-sol"},
+		"own project": {agent: "gpt-sol", project: "vigie", want: "gpt-sol", lead: "notask-4e54f622"},
 		// A row naming no agent takes the project's default agent.
-		"no agent": {project: "vigie", want: "claude-sonnet"},
+		"no agent": {project: "vigie", want: "claude-sonnet", lead: "notask-f0a1f590"},
 		// A row of another repository's project is ignored, as the
 		// worker's linked-task read ignores it.
-		"foreign project": {agent: "gpt-sol", project: "cocovm", want: "claude-sonnet"},
+		"foreign project": {agent: "gpt-sol", project: "cocovm", want: "claude-sonnet", lead: "notask-f0a1f590"},
 	}
 	for name, tc := range cases {
 		t.Run(name, func(t *testing.T) {
@@ -233,6 +236,12 @@ func TestConflictVariantOfLinkedTask(t *testing.T) {
 			want := "github/delivery/gordon-conflict/sperano/vigie/vigie/" + episode + "/10"
 			if len(s.queued) != 1 || s.queued[0].DeliveryKey != want {
 				t.Errorf("queued %+v, want one delivery keyed %q (variant %s)", s.queued, want, tc.want)
+			}
+			// The Vikunja task has no row: its run leads with notask-,
+			// and its former vik- name is still looked for.
+			names := []string{tc.lead + "-conflict-4-aaaaaaaa-bbbbbbbb", "vik-5-vigie-conflict-4-aaaaaaaa-bbbbbbbb"}
+			if !slices.Equal(s.asked, names) {
+				t.Errorf("asked about runs %v, want %v", s.asked, names)
 			}
 		})
 	}
@@ -267,6 +276,11 @@ func TestConflictOnAGordonBranch(t *testing.T) {
 	}
 	if want := []string{"0@vigie"}; !slices.Equal(unknown.linked, want) {
 		t.Errorf("unknown Gordon id: linked task reads %v, want %v", unknown.linked, want)
+	}
+	// The branch names the Gordon id itself: its run leads with it, row
+	// or not.
+	if want := []string{"grdn-900-vigie-conflict-4-aaaaaaaa-bbbbbbbb", "task-900-vigie-conflict-4-aaaaaaaa-bbbbbbbb"}; !slices.Equal(unknown.asked, want) {
+		t.Errorf("unknown Gordon id: asked about runs %v, want %v", unknown.asked, want)
 	}
 	episode = route.Episode(vigie, "vigie", "claude-sonnet", 4, baseA, headA)
 	if len(unknown.queued) != 1 || unknown.queued[0].DeliveryKey != "github/delivery/gordon-conflict/sperano/vigie/vigie/"+episode+"/10" {

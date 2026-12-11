@@ -212,7 +212,7 @@ func TestTaskNameTooLongIsRejected(t *testing.T) {
 }
 
 // TestTaskLedNameShortensTheWorkspace: an agent pull request's run keeps
-// vik-<task> and carries the workspace's code when the workspace is too
+// its grdn-<task> lead and carries the workspace's code when the workspace is too
 // long.
 func TestTaskLedNameShortensTheWorkspace(t *testing.T) {
 	r := router()
