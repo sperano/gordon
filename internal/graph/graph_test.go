@@ -151,6 +151,24 @@ func TestTaskFlagsAreAnsweredApart(t *testing.T) {
 	}
 }
 
+// TestTaskAnswersAutoMerge: the task and its summary answer the stored
+// auto-merge flag.
+func TestTaskAnswersAutoMerge(t *testing.T) {
+	for _, on := range []bool{false, true} {
+		task := view(1, store.StatusReview, 0)
+		task.Row.AutoMerge = on
+		v, err := graph.Summary(task)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if v.AutoMerge != on {
+			t.Fatalf("summary autoMerge = %t, want %t", v.AutoMerge, on)
+		}
+		s := &graphtest.Store{Views: []store.TaskView{task}}
+		wantData(t, run(t, s, `{ task(id: 1) { autoMerge } }`), fmt.Sprintf(`{"task":{"autoMerge":%t}}`, on))
+	}
+}
+
 func TestTaskWithoutAgentOrEffortAnswersNull(t *testing.T) {
 	s := &graphtest.Store{Views: []store.TaskView{view(1, store.StatusBacklog, 0)}}
 	wantData(t, run(t, s, `{ task(id: 1) { status mode agent effort } }`),

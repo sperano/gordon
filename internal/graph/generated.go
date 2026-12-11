@@ -515,6 +515,7 @@ type ComplexityRoot struct {
 		Agents                func(childComplexity int) int
 		Archived              func(childComplexity int) int
 		Attachments           func(childComplexity int) int
+		AutoMerge             func(childComplexity int) int
 		Builds                func(childComplexity int) int
 		Cores                 func(childComplexity int) int
 		Cost                  func(childComplexity int) int
@@ -578,6 +579,7 @@ type ComplexityRoot struct {
 	TaskSummary struct {
 		Agent                 func(childComplexity int) int
 		Archived              func(childComplexity int) int
+		AutoMerge             func(childComplexity int) int
 		CreatedAt             func(childComplexity int) int
 		Deleted               func(childComplexity int) int
 		Effort                func(childComplexity int) int
@@ -2854,6 +2856,12 @@ func (e *executableSchema) Complexity(ctx context.Context, typeName, field strin
 		}
 
 		return e.ComplexityRoot.Task.Attachments(childComplexity), true
+	case "Task.autoMerge":
+		if e.ComplexityRoot.Task.AutoMerge == nil {
+			break
+		}
+
+		return e.ComplexityRoot.Task.AutoMerge(childComplexity), true
 	case "Task.builds":
 		if e.ComplexityRoot.Task.Builds == nil {
 			break
@@ -3152,6 +3160,12 @@ func (e *executableSchema) Complexity(ctx context.Context, typeName, field strin
 		}
 
 		return e.ComplexityRoot.TaskSummary.Archived(childComplexity), true
+	case "TaskSummary.autoMerge":
+		if e.ComplexityRoot.TaskSummary.AutoMerge == nil {
+			break
+		}
+
+		return e.ComplexityRoot.TaskSummary.AutoMerge(childComplexity), true
 	case "TaskSummary.createdAt":
 		if e.ComplexityRoot.TaskSummary.CreatedAt == nil {
 			break
@@ -4345,6 +4359,8 @@ func (ec *executionContext) childFields_Task(ctx context.Context, field graphql.
 		return ec.fieldContext_Task_manualSteps(ctx, field)
 	case "fixSuggestions":
 		return ec.fieldContext_Task_fixSuggestions(ctx, field)
+	case "autoMerge":
+		return ec.fieldContext_Task_autoMerge(ctx, field)
 	case "archived":
 		return ec.fieldContext_Task_archived(ctx, field)
 	case "deleted":
@@ -4477,6 +4493,8 @@ func (ec *executionContext) childFields_TaskSummary(ctx context.Context, field g
 		return ec.fieldContext_TaskSummary_manualSteps(ctx, field)
 	case "fixSuggestions":
 		return ec.fieldContext_TaskSummary_fixSuggestions(ctx, field)
+	case "autoMerge":
+		return ec.fieldContext_TaskSummary_autoMerge(ctx, field)
 	case "archived":
 		return ec.fieldContext_TaskSummary_archived(ctx, field)
 	case "deleted":
@@ -14500,6 +14518,29 @@ func (ec *executionContext) fieldContext_Task_fixSuggestions(_ context.Context, 
 	return graphql.NewScalarFieldContext("Task", field, false, false, "Boolean")
 }
 
+func (ec *executionContext) _Task_autoMerge(ctx context.Context, field graphql.CollectedField, obj *Task) (ret graphql.Marshaler) {
+	return graphql.ResolveField(
+		ctx,
+		ec.OperationContext,
+		field,
+		func(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
+			return ec.fieldContext_Task_autoMerge(ctx, field)
+		},
+		func(ctx context.Context) (any, error) {
+			return obj.AutoMerge, nil
+		},
+		nil,
+		func(ctx context.Context, selections ast.SelectionSet, v bool) graphql.Marshaler {
+			return ec.marshalNBoolean2bool(ctx, selections, v)
+		},
+		true,
+		true,
+	)
+}
+func (ec *executionContext) fieldContext_Task_autoMerge(_ context.Context, field graphql.CollectedField) (fc *graphql.FieldContext, err error) {
+	return graphql.NewScalarFieldContext("Task", field, false, false, "Boolean")
+}
+
 func (ec *executionContext) _Task_archived(ctx context.Context, field graphql.CollectedField, obj *Task) (ret graphql.Marshaler) {
 	return graphql.ResolveField(
 		ctx,
@@ -15862,6 +15903,29 @@ func (ec *executionContext) _TaskSummary_fixSuggestions(ctx context.Context, fie
 	)
 }
 func (ec *executionContext) fieldContext_TaskSummary_fixSuggestions(_ context.Context, field graphql.CollectedField) (fc *graphql.FieldContext, err error) {
+	return graphql.NewScalarFieldContext("TaskSummary", field, false, false, "Boolean")
+}
+
+func (ec *executionContext) _TaskSummary_autoMerge(ctx context.Context, field graphql.CollectedField, obj *TaskSummary) (ret graphql.Marshaler) {
+	return graphql.ResolveField(
+		ctx,
+		ec.OperationContext,
+		field,
+		func(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
+			return ec.fieldContext_TaskSummary_autoMerge(ctx, field)
+		},
+		func(ctx context.Context) (any, error) {
+			return obj.AutoMerge, nil
+		},
+		nil,
+		func(ctx context.Context, selections ast.SelectionSet, v bool) graphql.Marshaler {
+			return ec.marshalNBoolean2bool(ctx, selections, v)
+		},
+		true,
+		true,
+	)
+}
+func (ec *executionContext) fieldContext_TaskSummary_autoMerge(_ context.Context, field graphql.CollectedField) (fc *graphql.FieldContext, err error) {
 	return graphql.NewScalarFieldContext("TaskSummary", field, false, false, "Boolean")
 }
 
@@ -21120,6 +21184,11 @@ func (ec *executionContext) _Task(ctx context.Context, sel ast.SelectionSet, obj
 			if out.Values[i] == graphql.Null {
 				atomic.AddUint32(&out.Invalids, 1)
 			}
+		case "autoMerge":
+			out.Values[i] = ec._Task_autoMerge(ctx, field, obj)
+			if out.Values[i] == graphql.Null {
+				atomic.AddUint32(&out.Invalids, 1)
+			}
 		case "archived":
 			out.Values[i] = ec._Task_archived(ctx, field, obj)
 			if out.Values[i] == graphql.Null {
@@ -21524,6 +21593,11 @@ func (ec *executionContext) _TaskSummary(ctx context.Context, sel ast.SelectionS
 			}
 		case "fixSuggestions":
 			out.Values[i] = ec._TaskSummary_fixSuggestions(ctx, field, obj)
+			if out.Values[i] == graphql.Null {
+				out.Invalids++
+			}
+		case "autoMerge":
+			out.Values[i] = ec._TaskSummary_autoMerge(ctx, field, obj)
 			if out.Values[i] == graphql.Null {
 				out.Invalids++
 			}

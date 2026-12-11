@@ -23,7 +23,10 @@ const (
 	ManualStepsLabel = route.ManualStepsLabel
 )
 
-// Derive is the task row and relations of t, a task of proj. Status is
+// Derive is the task row and relations of t, a task of proj. Its
+// auto-merge flag is the auto-merge label as its trusted creator made it
+// (what route's merge when green and readiness read), off while either is
+// unset. Status is
 // left empty: Gordon's own decisions set it (route.StatusChange), so a
 // new row starts in the backlog and an existing one keeps its own. Effort
 // is left empty too: Vikunja has no per-task effort, so a new task takes
@@ -37,6 +40,7 @@ func Derive(cfg profile.Config, proj profile.Project, t event.Task) (store.TaskR
 		VikunjaID: t.ID, Project: proj.Name, Title: t.Title,
 		Mode: store.ModeOf(route.Router{Config: cfg}.TaskMode(proj, t)), Agent: Agent(cfg, t),
 		Local: t.HasLabel(LocalLabel), ManualSteps: t.HasLabel(ManualStepsLabel),
+		AutoMerge:   t.LabelBy(cfg.Policy.AutoMergeLabel, cfg.Policy.AutoMergeLabelCreator),
 		Description: store.FillDescription(strings.ReplaceAll(t.Description, "\x00", "")),
 	}
 	return row, Relations(t)
