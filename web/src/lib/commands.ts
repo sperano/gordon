@@ -7,7 +7,7 @@
 import { graphql, type Fetch } from './api';
 import { dropCommand } from './board';
 import type { TaskMode } from './inbox';
-import type { Entry, PullRequest, TaskStatus } from './thread';
+import type { Entry, PullRequest, RunSummary, TaskStatus } from './thread';
 
 export type MessageMode = 'ASK' | 'DO' | 'NOTE';
 
@@ -151,19 +151,36 @@ export const ROW_COMMANDS: RowCommandSpec[] = [
 	}
 ];
 
+/** The run families a close cancels: the task's agent runs (Go's run.AgentFamilies). */
+const AGENT_FAMILIES = ['task-implement', 'task-discuss'];
+
+/** The state of a run no longer live; a close cancels a run in any other. */
+const RUN_FINISHED = 'finished';
+
+/** The commands whose confirmation only warns that the task's live runs are cancelled. */
+const CLOSES: RowCommand[] = ['completeTask', 'closeTask'];
+
+/** Whether a close of the task would cancel a run: one of its agent runs is not finished. */
+export function hasLiveRun(runs: Pick<RunSummary, 'family' | 'state'>[]): boolean {
+	return runs.some((r) => AGENT_FAMILIES.includes(r.family) && r.state !== RUN_FINISHED);
+}
+
 /**
  * The commands that apply to a task as the page shows it: a start an open
  * task the board's drag to running would start (dropCommand), but an
  * archived one, read-only; a re-review needs a pull request, a merge when
  * green and both closes an open task, a cancel a running or queued one. The worker decides from the fresh task
- * and may still refuse; the thread then says why.
+ * and may still refuse; the thread then says why. A close asks first only
+ * when it would cancel a live run of the task; otherwise it sends at once.
  */
 export function rowCommands(
 	status: TaskStatus,
 	pullRequests: Pick<PullRequest, 'number'>[],
+	runs: Pick<RunSummary, 'family' | 'state'>[],
 	archived = false
 ): RowCommandSpec[] {
 	const open = OPEN.includes(status);
+	const live = hasLiveRun(runs);
 	return ROW_COMMANDS.filter((c) => {
 		switch (c.command) {
 			case 'startTask':
@@ -177,7 +194,7 @@ export function rowCommands(
 			case 'cancelTask':
 				return status === 'RUNNING' || status === 'QUEUED';
 		}
-	});
+	}).map((c) => (CLOSES.includes(c.command) && !live ? { ...c, confirm: undefined } : c));
 }
 
 /** The outbox slot of an agent change. */

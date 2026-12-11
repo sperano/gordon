@@ -214,8 +214,10 @@ describe('TaskPage command row', () => {
 		expect(within(screen.getByRole('list', { name: 'Commands sent' })).getByRole('alert').textContent).toBe('refused: auto-merge-off');
 	});
 
+	const live = () => thread({ runs: [{ name: 'vik-1-impl', family: 'task-implement', agent: 'claude-opus', state: 'active', phase: null, generation: 1, createdAt: '2026-12-06T12:00:00Z', updatedAt: '2026-12-06T12:00:00Z' }] });
+
 	it('asks before closing, and sends the close once confirmed', async () => {
-		const { commands } = setup();
+		const { commands } = setup(live());
 		await settle();
 		await fireEvent.click(screen.getByRole('button', { name: "Close as won't do" }));
 		await settle();
@@ -226,13 +228,22 @@ describe('TaskPage command row', () => {
 	});
 
 	it('asks before closing as done, and sends the complete once confirmed', async () => {
-		const { commands } = setup();
+		const { commands } = setup(live());
 		await settle();
 		await fireEvent.click(screen.getByRole('button', { name: 'Close as done' }));
 		await settle();
 		expect(commands.command).not.toHaveBeenCalled();
 		await fireEvent.click(within(screen.getByRole('group', { name: 'Confirm' })).getByRole('button', { name: 'Close as done' }));
 		await settle();
+		expect(commands.command).toHaveBeenCalledWith('completeTask', '1', 'k1');
+	});
+
+	it('closes as done at once when no run is live', async () => {
+		const { commands } = setup();
+		await settle();
+		await fireEvent.click(screen.getByRole('button', { name: 'Close as done' }));
+		await settle();
+		expect(screen.queryByRole('group', { name: 'Confirm' })).toBeNull();
 		expect(commands.command).toHaveBeenCalledWith('completeTask', '1', 'k1');
 	});
 

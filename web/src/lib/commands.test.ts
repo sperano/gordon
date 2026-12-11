@@ -75,7 +75,7 @@ describe('commandsApi', () => {
 
 describe('rowCommands', () => {
 	const names = (status: TaskStatus, prs = 0, archived = false) =>
-		rowCommands(status, Array.from({ length: prs }, (_, i) => ({ number: i + 1 })), archived).map((c) => c.command);
+		rowCommands(status, Array.from({ length: prs }, (_, i) => ({ number: i + 1 })), [], archived).map((c) => c.command);
 
 	it('offers what applies to the status', () => {
 		expect(names('BACKLOG')).toEqual(['startTask', 'mergeWhenGreen', 'completeTask', 'closeTask']);
@@ -102,6 +102,32 @@ describe('rowCommands', () => {
 
 	it('confirms only what is hard to undo', () => {
 		expect(ROW_COMMANDS.filter((c) => c.confirm).map((c) => c.command)).toEqual(['startTask', 'completeTask', 'closeTask', 'cancelTask']);
+	});
+
+	const confirmed = (runs: { family: string; state: string }[]) =>
+		rowCommands('RUNNING', [], runs)
+			.filter((c) => c.confirm)
+			.map((c) => c.command);
+
+	it('confirms a close when it cancels a live agent run', () => {
+		expect(confirmed([{ family: 'task-implement', state: 'active' }])).toEqual(['completeTask', 'closeTask', 'cancelTask']);
+		expect(confirmed([{ family: 'task-discuss', state: 'submitting' }])).toEqual(['completeTask', 'closeTask', 'cancelTask']);
+	});
+
+	it('confirms a close when any agent run of several is live', () => {
+		expect(
+			confirmed([
+				{ family: 'task-implement', state: 'finished' },
+				{ family: 'pr-review', state: 'active' },
+				{ family: 'task-implement', state: 'active' }
+			])
+		).toEqual(['completeTask', 'closeTask', 'cancelTask']);
+	});
+
+	it('closes at once when no agent run is live', () => {
+		expect(confirmed([])).toEqual(['cancelTask']);
+		expect(confirmed([{ family: 'task-implement', state: 'finished' }])).toEqual(['cancelTask']);
+		expect(confirmed([{ family: 'pr-review', state: 'active' }])).toEqual(['cancelTask']);
 	});
 });
 

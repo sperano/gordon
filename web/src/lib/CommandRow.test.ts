@@ -27,9 +27,10 @@ function setup(commands: RowCommandSpec[], sent: Tracked[] = [], busy: string[] 
 	return { onsend, onretry, ondismiss };
 }
 
-const REVIEW = rowCommands('REVIEW', [{ number: 72 }]);
-const RUNNING = rowCommands('RUNNING', []);
-const BACKLOG = rowCommands('BACKLOG', []);
+const LIVE = [{ family: 'task-implement', state: 'active' }];
+const REVIEW = rowCommands('REVIEW', [{ number: 72 }], []);
+const RUNNING = rowCommands('RUNNING', [], LIVE);
+const BACKLOG = rowCommands('BACKLOG', [], []);
 
 describe('CommandRow', () => {
 	it('sets the agent picked, then shows its prompt again', async () => {
@@ -117,6 +118,16 @@ describe('CommandRow', () => {
 		const confirm = screen.getByRole('group', { name: 'Confirm' });
 		expect(within(confirm).getByRole('alert').textContent).toBe(question);
 		await fireEvent.click(within(confirm).getByRole('button', { name: label }));
+		expect(onsend.mock.calls.map(([spec]) => spec.command)).toEqual([command]);
+		expect(screen.queryByRole('group', { name: 'Confirm' })).toBeNull();
+	});
+
+	it.each([
+		['Close as done', 'completeTask'],
+		["Close as won't do", 'closeTask']
+	])('sends %s at once when no run is live', async (label, command) => {
+		const { onsend } = setup(BACKLOG);
+		await fireEvent.click(screen.getByRole('button', { name: label }));
 		expect(onsend.mock.calls.map(([spec]) => spec.command)).toEqual([command]);
 		expect(screen.queryByRole('group', { name: 'Confirm' })).toBeNull();
 	});
