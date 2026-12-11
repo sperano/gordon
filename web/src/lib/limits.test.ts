@@ -95,7 +95,7 @@ describe('resetLabel', () => {
 		vi.unstubAllEnvs();
 	});
 
-	it("writes a reported reset in the reader's time zone, an assumed one prefixed about", () => {
+	it("writes a reported reset under the suite's UTC zone, an assumed one prefixed about", () => {
 		expect(resetLabel({ resetsAt: '2026-12-10T09:05:00Z', resetKnown: true })).toBe('Thu 09:05 UTC');
 		expect(resetLabel({ resetsAt: '2026-12-08T20:30:00Z', resetKnown: false })).toBe('about Tue 20:30 UTC');
 	});
