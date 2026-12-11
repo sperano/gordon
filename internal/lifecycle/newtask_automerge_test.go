@@ -1,6 +1,7 @@
 package lifecycle
 
 import (
+	"fmt"
 	"slices"
 	"testing"
 
@@ -71,5 +72,36 @@ func TestCreateTaskWithoutATrustedAutoMergeLabel(t *testing.T) {
 				t.Fatalf("writes %v, stamps %v; want none", f.writes, rows.stamped)
 			}
 		})
+	}
+}
+
+// TestCreateTaskWithOnlyAnUntrustedAutoMergeLabel: a created task that
+// carries another user's label of the auto-merge title, not the trusted
+// one, is not set up: Recover leaves the action unapplied and Execute
+// adds the trusted label.
+func TestCreateTaskWithOnlyAnUntrustedAutoMergeLabel(t *testing.T) {
+	f, ex, _, _ := typedWorld(t)
+	spec := typedSpec()
+	spec.AutoMergeLabel = "auto-merge"
+	a := specAction(t, spec)
+	if err := ex.Execute(ctx, a); err != nil {
+		t.Fatal(err)
+	}
+	task := createdTask(t, f)
+	task.Labels = slices.DeleteFunc(task.Labels, func(l Label) bool { return l.ID == trustedAutoMergeID })
+	task.Labels = append(task.Labels, f.labels[slices.IndexFunc(f.labels, func(l Label) bool { return l.ID == untrustedAutoMergeID })])
+	f.put(task)
+	if applied, err := ex.Recover(ctx, a); err != nil || applied {
+		t.Fatalf("Recover = %v, %v, want not applied", applied, err)
+	}
+	writes := len(f.writes)
+	if err := ex.Execute(ctx, a); err != nil {
+		t.Fatal(err)
+	}
+	if want := []string{fmt.Sprintf("PUT /tasks/%d/labels", task.ID)}; !slices.Equal(f.writes[writes:], want) {
+		t.Fatalf("writes %v, want %v", f.writes[writes:], want)
+	}
+	if ids := labelIDs(f.get(task.ID)); !slices.Contains(ids, trustedAutoMergeID) {
+		t.Fatalf("labels %v, want %d", ids, trustedAutoMergeID)
 	}
 }

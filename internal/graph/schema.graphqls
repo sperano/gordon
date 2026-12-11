@@ -323,7 +323,7 @@ input NewTaskFields {
   effort: String
   local: Boolean = false
   manualSteps: Boolean = false
-  "Auto merge: the task carries the trusted auto-merge label from the start, so its pull request is merged once its checks and reviews pass. Refused when no auto-merge label is configured."
+  "Auto merge: the task carries the trusted auto-merge label from the start, so its pull request is merged once its checks and reviews pass. Refused when no auto-merge label and its trusted creator are configured."
   autoMerge: Boolean = false
   "Up to 16 relations of the new task to existing ones, each task once."
   relations: [NewTaskRelation!] = []

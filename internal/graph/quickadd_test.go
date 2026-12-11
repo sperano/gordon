@@ -8,6 +8,7 @@ import (
 
 	"github.com/sperano/gordon/internal/event"
 	"github.com/sperano/gordon/internal/graph"
+	"github.com/sperano/gordon/internal/profile"
 	"github.com/sperano/gordon/internal/store"
 )
 
@@ -77,11 +78,18 @@ func TestParseQuickAddAutoMerge(t *testing.T) {
 	const query = `{ parseQuickAdd(line: "T *auto-merge", project: "gordon") { autoMerge ok problems chips { kind value error } } }`
 	wantData(t, run(t, settingsStore(), query), `{"parseQuickAdd":{"autoMerge":true,"ok":true,"problems":[],
 		"chips":[{"kind":"FLAG","value":"auto-merge","error":null}]}}`)
-	off := testRouting()
-	off.Policy.AutoMergeLabelCreator = ""
-	wantData(t, runResolver(t, &graph.Resolver{Store: settingsStore(), Routing: off}, query),
-		`{"parseQuickAdd":{"autoMerge":false,"ok":false,"problems":[],
-		"chips":[{"kind":"FLAG","value":null,"error":"auto-merge is not configured"}]}}`)
+	for name, edit := range map[string]func(*profile.Policy){
+		"no creator": func(p *profile.Policy) { p.AutoMergeLabelCreator = "" },
+		"no label":   func(p *profile.Policy) { p.AutoMergeLabel = "" },
+	} {
+		t.Run(name, func(t *testing.T) {
+			off := testRouting()
+			edit(&off.Policy)
+			wantData(t, runResolver(t, &graph.Resolver{Store: settingsStore(), Routing: off}, query),
+				`{"parseQuickAdd":{"autoMerge":false,"ok":false,"problems":[],
+				"chips":[{"kind":"FLAG","value":null,"error":"auto-merge is not configured"}]}}`)
+		})
+	}
 }
 
 func TestParseQuickAddWithoutAProject(t *testing.T) {

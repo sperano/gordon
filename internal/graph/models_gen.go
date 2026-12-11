@@ -364,7 +364,7 @@ type NewTaskFields struct {
 	Effort      *string   `json:"effort,omitempty"`
 	Local       *bool     `json:"local,omitempty"`
 	ManualSteps *bool     `json:"manualSteps,omitempty"`
-	// Auto merge: the task carries the trusted auto-merge label from the start, so its pull request is merged once its checks and reviews pass. Refused when no auto-merge label is configured.
+	// Auto merge: the task carries the trusted auto-merge label from the start, so its pull request is merged once its checks and reviews pass. Refused when no auto-merge label and its trusted creator are configured.
 	AutoMerge *bool `json:"autoMerge,omitempty"`
 	// Up to 16 relations of the new task to existing ones, each task once.
 	Relations []NewTaskRelation `json:"relations,omitempty"`
