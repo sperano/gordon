@@ -90,6 +90,12 @@ export function unreadOf(items: Notification[], task: string): boolean {
   return items.some((n) => n.task === task && n.readAt === null);
 }
 
+/** Whether some unread lie past the list's end: the count holds more
+ * than the list shows. */
+export function unreadPastList(notes: Notifications): boolean {
+  return notes.unread > notes.items.filter((n) => n.readAt === null).length;
+}
+
 /** The bell's accessible name: its unread count when there is one. */
 export function bellLabel(unread: number): string {
   return unread > 0 ? `Notifications, ${unread} unread` : "Notifications";

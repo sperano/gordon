@@ -7,7 +7,7 @@ import (
 	"github.com/jackc/pgx/v5"
 )
 
-// Notification is one of the owner's notifications (v2 migration 0034):
+// Notification is one of the owner's notifications (v2 migration 0036):
 // task entered Kind (StatusWaitingOnYou or StatusReadyToMerge) at At.
 // ReadAt is nil while it is unread.
 type Notification struct {
@@ -21,12 +21,20 @@ type Notification struct {
 }
 
 // notificationsRead reads the latest $1 notifications, newest first,
-// with their task's title and project.
+// with their task's title and project; a deleted task's are left out,
+// as the inbox leaves the task out.
 const notificationsRead = `SELECT n.id, n.task_id, t.title, t.project, n.kind, n.at, n.read_at
-	FROM notifications n JOIN tasks t ON t.id = n.task_id ORDER BY n.id DESC LIMIT $1`
+	FROM notifications n JOIN tasks t ON t.id = n.task_id WHERE t.deleted_at IS NULL
+	ORDER BY n.id DESC LIMIT $1`
+
+// notificationsUnread counts the unread notifications of the tasks not
+// deleted.
+const notificationsUnread = `SELECT count(*) FROM notifications n JOIN tasks t ON t.id = n.task_id
+	WHERE n.read_at IS NULL AND t.deleted_at IS NULL`
 
 // Notifications reads the latest limit notifications, newest first, and
-// how many are unread in all (also those past limit).
+// how many are unread in all (also those past limit), leaving out a
+// deleted task's.
 func (s *Store) Notifications(ctx context.Context, limit int) ([]Notification, int, error) {
 	rows, err := s.pool.Query(ctx, notificationsRead, limit)
 	if err != nil {
@@ -41,7 +49,7 @@ func (s *Store) Notifications(ctx context.Context, limit int) ([]Notification, i
 		return nil, 0, err
 	}
 	var unread int
-	err = s.pool.QueryRow(ctx, `SELECT count(*) FROM notifications WHERE read_at IS NULL`).Scan(&unread)
+	err = s.pool.QueryRow(ctx, notificationsUnread).Scan(&unread)
 	return out, unread, err
 }
 

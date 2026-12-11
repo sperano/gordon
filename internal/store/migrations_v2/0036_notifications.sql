@@ -10,6 +10,11 @@
 -- runs as the function's owner, so no writer role needs an INSERT here;
 -- the web role reads the table and updates read_at
 -- (store.MarkNotificationsRead).
+--
+-- Rows are kept, like the transcript's: a task gets one per change into
+-- these two statuses (a handful in its life), and they go with its row
+-- (ON DELETE CASCADE), so the table grows far slower than
+-- transcript_entries.
 CREATE TABLE notifications (
     id      bigint      GENERATED ALWAYS AS IDENTITY PRIMARY KEY,
     task_id bigint      NOT NULL REFERENCES tasks (id) ON DELETE CASCADE,

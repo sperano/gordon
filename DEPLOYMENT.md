@@ -1799,17 +1799,20 @@ Two pages write outside the task commands; both are the owner's only.
   `TaskSummary` says the snooze (`snoozedUntil`, null once over;
   `snoozedUntilUnblocked`) and `openBlockers`.
 - **`notifications`** lists the owner's latest 50 notifications, newest
-  first, and how many are unread in all; **`markNotificationsRead(upTo,
+  first, and how many are unread in all, leaving out a deleted task's;
+  **`markNotificationsRead(upTo,
   task)`** marks read the unread ones whose id is at most `upTo` (only
   `task`'s when given) and answers how many (`notifications`, v2 migration
-  `0035`, written directly: no command; run `gordon migrate` of this
+  `0036`, written directly: no command; run `gordon migrate` of this
   version first, or they are refused `permission denied`). A trigger on
   `tasks` adds one each time a task's status changes to `waiting_on_you`
   or `ready_to_merge`, whoever writes it, and marks that task's earlier
   unread ones read: at most one per task is unread. A row inserted already
   in one of those statuses (the sync, an import) adds none. The web app's
   bell reads them every 30 seconds while the tab is visible and marks a
-  task's read when its page is open.
+  task's read when its page is open. Rows are kept: a task's are deleted
+  with the task's row, and they grow with its status changes into those
+  two statuses, far slower than its transcript.
 - **`askLane`** is what Gordon knows of the project's warm pod: the
   routing file's `ask_session` (Session name, agent, turn timeout) and,
   from the transcripts, the last ask sent to it and the last reply it gave

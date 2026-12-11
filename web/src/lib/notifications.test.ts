@@ -11,6 +11,7 @@ import {
   notificationsApi,
   NOTIFICATIONS_QUERY,
   unreadOf,
+  unreadPastList,
 } from "./notifications";
 import { note } from "./notifications.fixture";
 
@@ -85,6 +86,13 @@ describe("notification helpers", () => {
     expect(unreadOf(items, "7")).toBe(false);
     expect(unreadOf(items, "8")).toBe(true);
     expect(unreadOf(items, "9")).toBe(false);
+  });
+
+  it("tells whether unread lie past the list's end", () => {
+    const items = [note({ readAt: "2026-12-11T09:00:00Z" }), note()];
+    expect(unreadPastList({ unread: 1, items })).toBe(false);
+    expect(unreadPastList({ unread: 2, items })).toBe(true);
+    expect(unreadPastList({ unread: 0, items: [] })).toBe(false);
   });
 
   it("names the bell with its unread count", () => {

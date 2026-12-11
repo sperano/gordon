@@ -7,6 +7,8 @@
 		kindLabel,
 		latestId,
 		unreadOf,
+		unreadPastList,
+		type Notification,
 		type AlertPermission,
 		type Alerts,
 		type Notifications,
@@ -28,51 +30,84 @@
 	let { api, alerts, currentTask = null, now, go, refreshMs = REFRESH_MS }: Props = $props();
 
 	let notes = $state<Notifications | undefined>();
-	let failed = $state(false);
+	/** The last read failed; cleared by the next read that answers. */
+	let readFailed = $state(false);
+	/** The last mark failed; cleared by the next mark that answers. */
+	let markFailed = $state(false);
 	let open = $state(false);
 	let permission = $state<AlertPermission>('unsupported');
 	/** The highest id this tab has read: only later ones alert. None
 	 * before the first read, which alerts nothing. */
 	let seen: number | undefined;
-	let loading = false;
-	let marking = false;
+	/** The read in flight, if any, and whether one asked to read again
+	 * after it (a mark's, which a read started before it cannot see). */
+	let reading: Promise<void> | undefined;
+	let again = false;
+	/** The marks, one after another: a mark asked while one is in flight
+	 * waits for it, never dropped. */
+	let marks: Promise<void> = Promise.resolve();
 
-	async function refresh() {
-		if (loading) {
+	/** Reads the list; a poll joins a read in flight, while fresh (after
+	 * a mark) reads once more after it. */
+	function refresh(fresh = false): Promise<void> {
+		if (reading) {
+			again ||= fresh;
+			return reading;
+		}
+		reading = readUntilFresh().finally(() => (reading = undefined));
+		return reading;
+	}
+
+	async function readUntilFresh() {
+		do {
+			again = false;
+			await readOnce();
+		} while (again);
+	}
+
+	async function readOnce() {
+		let next: Notifications;
+		try {
+			next = await api.load();
+		} catch {
+			readFailed = true;
 			return;
 		}
-		loading = true;
+		const arrived =
+			seen !== undefined && alerts.permission() === 'granted' ? arrivedAfter(next.items, seen) : [];
+		seen = Math.max(seen ?? 0, latestId(next.items));
+		notes = next;
+		readFailed = false;
+		arrived.forEach(showAlert);
+	}
+
+	function showAlert(n: Notification) {
 		try {
-			const next = await api.load();
-			if (seen !== undefined && alerts.permission() === 'granted') {
-				for (const n of arrivedAfter(next.items, seen)) {
-					alerts.show(n, () => go(taskHref({ id: n.task })));
-				}
-			}
-			seen = Math.max(seen ?? 0, latestId(next.items));
-			notes = next;
-			failed = false;
+			alerts.show(n, () => go(taskHref({ id: n.task })));
 		} catch {
-			failed = true;
-		} finally {
-			loading = false;
+			// A browser that refuses the alert (Chrome on Android throws
+			// even when granted): the bell still counts it.
 		}
 	}
 
-	/** Marks read up to the latest listed, only task's when given, then reads again. */
-	async function markRead(task?: string) {
-		if (marking || !notes) {
+	/** Marks read up to the latest listed, only task's when given, after
+	 * the marks before it, then reads again. */
+	function markRead(task?: string): Promise<void> {
+		marks = marks.then(() => sendMark(task));
+		return marks;
+	}
+
+	async function sendMark(task?: string) {
+		if (!notes) {
 			return;
 		}
-		marking = true;
 		try {
 			await api.markRead(String(latestId(notes.items)), task);
+			markFailed = false;
 		} catch {
-			failed = true;
-		} finally {
-			marking = false;
+			markFailed = true;
 		}
-		await refresh();
+		await refresh(true);
 	}
 
 	/** The open task's last mark, as task/latest id: a task is marked
@@ -81,7 +116,11 @@
 	let markedFor = '';
 
 	$effect(() => {
-		if (currentTask === null || !notes || !unreadOf(notes.items, currentTask)) {
+		if (currentTask === null || !notes) {
+			return;
+		}
+		// An unread past the list's end may be the open task's: mark it too.
+		if (!unreadOf(notes.items, currentTask) && !unreadPastList(notes)) {
 			return;
 		}
 		const key = `${currentTask}/${latestId(notes.items)}`;
@@ -130,8 +169,11 @@
 					<button type="button" onclick={() => markRead()}>Mark all read</button>
 				{/if}
 			</div>
-			{#if failed}
+			{#if readFailed}
 				<p class="chip warning">notifications not read</p>
+			{/if}
+			{#if markFailed}
+				<p class="chip warning">notifications not marked read</p>
 			{/if}
 			{#if notes && notes.items.length > 0}
 				<ul>

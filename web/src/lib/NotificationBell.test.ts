@@ -82,7 +82,7 @@ function setup(
   currentTask: string | null = null,
 ) {
   const go = vi.fn();
-  render(NotificationBell, {
+  const { rerender } = render(NotificationBell, {
     api,
     alerts,
     currentTask,
@@ -90,8 +90,21 @@ function setup(
     go,
     refreshMs: REFRESH,
   });
-  return go;
+  return Object.assign(go, { rerender });
 }
+
+/** A promise settled from outside: an answer held in flight. */
+function deferred<T>() {
+  let resolve!: (v: T) => void;
+  const promise = new Promise<T>((r) => (resolve = r));
+  return { promise, resolve };
+}
+
+/** TWO with task 8's notification read: what a read after its mark answers. */
+const READ: Notifications = {
+  unread: 0,
+  items: TWO.items.map((n) => ({ ...n, readAt: n.readAt ?? "x" })),
+};
 
 describe("NotificationBell", () => {
   it("counts the unread in its name and lists the latest, the unread in bold, when opened", async () => {
@@ -248,8 +261,8 @@ describe("NotificationBell", () => {
     ).toBeNull();
   });
 
-  it("keeps the last list and says a read failed", async () => {
-    setup(fakeApi(TWO, new Error("down")));
+  it("keeps the last list and says a read failed, until a read answers", async () => {
+    setup(fakeApi(TWO, new Error("down"), TWO));
     await settle();
     await act(() => vi.advanceTimersByTimeAsync(REFRESH));
     await fireEvent.click(
@@ -258,6 +271,129 @@ describe("NotificationBell", () => {
     const panel = screen.getByRole("region", { name: "Notifications" });
     expect(within(panel).getByText("notifications not read")).toBeTruthy();
     expect(within(panel).getAllByRole("listitem")).toHaveLength(2);
+    await act(() => vi.advanceTimersByTimeAsync(REFRESH));
+    expect(within(panel).queryByText("notifications not read")).toBeNull();
+  });
+
+  it("says a mark failed, past the read after it, and does not repeat it", async () => {
+    const api = fakeApi(TWO);
+    api.markRead.mockRejectedValue(new Error("down"));
+    setup(api, undefined, "8");
+    await settle();
+    await fireEvent.click(
+      screen.getByRole("button", { name: "Notifications, 1 unread" }),
+    );
+    const panel = screen.getByRole("region", { name: "Notifications" });
+    expect(api.load).toHaveBeenCalledTimes(2);
+    expect(
+      within(panel).getByText("notifications not marked read"),
+    ).toBeTruthy();
+    expect(within(panel).queryByText("notifications not read")).toBeNull();
+    await act(() => vi.advanceTimersByTimeAsync(2 * REFRESH));
+    expect(api.markRead).toHaveBeenCalledTimes(1);
+    expect(
+      within(panel).getByText("notifications not marked read"),
+    ).toBeTruthy();
+  });
+
+  it("updates the list and alerts the rest when an alert throws", async () => {
+    const first = note({ id: "13", task: "9", title: "New" });
+    const second = note({ id: "14", task: "10", title: "Newer" });
+    const api = fakeApi(TWO, {
+      unread: 3,
+      items: [second, first, ...TWO.items],
+    });
+    const alerts = fakeAlerts("granted");
+    alerts.show.mockImplementationOnce(() => {
+      throw new TypeError("Illegal constructor");
+    });
+    setup(api, alerts);
+    await settle();
+    await act(() => vi.advanceTimersByTimeAsync(REFRESH));
+    expect(alerts.show.mock.calls.map((c) => c[0])).toEqual([first, second]);
+    await fireEvent.click(
+      screen.getByRole("button", { name: "Notifications, 3 unread" }),
+    );
+    expect(screen.queryByText("notifications not read")).toBeNull();
+    await act(() => vi.advanceTimersByTimeAsync(REFRESH));
+    expect(alerts.show).toHaveBeenCalledTimes(2);
+  });
+
+  it("sends a mark asked while one is in flight after it", async () => {
+    const api = fakeApi(TWO);
+    const held = deferred<number>();
+    api.markRead.mockReturnValueOnce(held.promise);
+    setup(api, undefined, "8");
+    await settle();
+    await fireEvent.click(
+      screen.getByRole("button", { name: "Notifications, 1 unread" }),
+    );
+    await fireEvent.click(
+      screen.getByRole("button", { name: "Mark all read" }),
+    );
+    await settle();
+    expect(api.markRead.mock.calls).toEqual([["12", "8"]]);
+    held.resolve(1);
+    await settle();
+    expect(api.markRead.mock.calls).toEqual([
+      ["12", "8"],
+      ["12", undefined],
+    ]);
+  });
+
+  it("marks a task opened while another's mark is in flight", async () => {
+    const both: Notifications = {
+      unread: 2,
+      items: [note({ id: "13", task: "9" }), ...TWO.items],
+    };
+    const api = fakeApi(both);
+    const held = deferred<number>();
+    api.markRead.mockReturnValueOnce(held.promise);
+    const { rerender } = setup(api, undefined, "8");
+    await settle();
+    await rerender({ currentTask: "9" });
+    await settle();
+    expect(api.markRead.mock.calls).toEqual([["13", "8"]]);
+    held.resolve(1);
+    await settle();
+    expect(api.markRead.mock.calls).toEqual([
+      ["13", "8"],
+      ["13", "9"],
+    ]);
+  });
+
+  it("reads again after a mark that ended while a poll's read was in flight", async () => {
+    const poll = deferred<Notifications>();
+    const api = fakeApi(TWO);
+    api.load = vi
+      .fn()
+      .mockResolvedValueOnce(TWO)
+      .mockReturnValueOnce(poll.promise)
+      .mockResolvedValue(READ);
+    setup(api);
+    await settle();
+    await act(() => vi.advanceTimersByTimeAsync(REFRESH));
+    expect(api.load).toHaveBeenCalledTimes(2);
+    await fireEvent.click(
+      screen.getByRole("button", { name: "Notifications, 1 unread" }),
+    );
+    await fireEvent.click(
+      screen.getByRole("button", { name: "Mark all read" }),
+    );
+    await settle();
+    expect(api.markRead).toHaveBeenCalledTimes(1);
+    // The poll's answer predates the mark: still unread.
+    poll.resolve(TWO);
+    await settle();
+    expect(api.load).toHaveBeenCalledTimes(3);
+    expect(screen.getByRole("button", { name: "Notifications" })).toBeTruthy();
+  });
+
+  it("marks the open task when unread lie past the list's end", async () => {
+    const api = fakeApi({ unread: 1, items: [TWO.items[1]] }, READ);
+    setup(api, undefined, "8");
+    await settle();
+    expect(api.markRead.mock.calls).toEqual([["11", "8"]]);
   });
 
   it("closes on Escape", async () => {

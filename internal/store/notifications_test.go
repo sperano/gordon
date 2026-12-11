@@ -85,6 +85,20 @@ func TestNotificationsLimitKeepsTheUnreadCount(t *testing.T) {
 	}
 }
 
+// TestNotificationsLeaveOutDeletedTasks: a deleted task's notifications
+// are neither listed nor counted unread.
+func TestNotificationsLeaveOutDeletedTasks(t *testing.T) {
+	_, web, dbURL := webStore(t)
+	setStatus(t, dbURL, 101, store.StatusWaitingOnYou)
+	setStatus(t, dbURL, 102, store.StatusWaitingOnYou)
+	storetest.Exec(t, dbURL, `UPDATE tasks SET deleted_at = now() WHERE vikunja_id = 101`)
+	got, unread := notificationsOf(t, web, dbURL, 10)
+	want := []notification{{102, store.StatusWaitingOnYou, false}}
+	if !slices.Equal(got, want) || unread != 1 {
+		t.Fatalf("notifications = %+v, %d unread; want %+v, 1", got, unread, want)
+	}
+}
+
 // TestMarkNotificationsRead: up to an id, for every task or only one;
 // a later notification stays unread.
 func TestMarkNotificationsRead(t *testing.T) {
@@ -139,12 +153,12 @@ func TestGrantNotifications(t *testing.T) {
 	deniedAs(t, dbURL, receiver, `SELECT 1 FROM notifications`)
 }
 
-// notificationsPrevV2Version is v2 0034_project_color, the migration
+// notificationsPrevV2Version is v2 0035_task_deleted, the migration
 // before the notifications.
-const notificationsPrevV2Version = 34
+const notificationsPrevV2Version = 35
 
 // TestMigrateNotificationsOnAnEarlierDatabase: a database migrated
-// through 0034 applies the notifications on top, and a status change
+// through 0035 applies the notifications on top, and a status change
 // after it notifies.
 func TestMigrateNotificationsOnAnEarlierDatabase(t *testing.T) {
 	dbURL := storetest.Database(t)
