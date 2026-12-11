@@ -96,8 +96,8 @@ type request struct {
 // answer): a Gordon-owned message has no comment to react to.
 func (r Router) followUp(fd *FamilyDecision, led Ledger, proj profile.Project, t event.Task, req request, mode profile.Mode) {
 	variant, _ := r.assignment(t)
-	id := run.Identity{Family: fd.Family, Project: proj.Name, Variant: variant, TaskID: t.ID,
-		GordonTaskID: led.RunTask(t.ID), CommentID: req.comment, MessageID: req.message}
+	id := r.keyed(led, proj, t, run.Identity{Family: fd.Family, Project: proj.Name, Variant: variant, TaskID: t.ID,
+		CommentID: req.comment, MessageID: req.message})
 	rn, submit, ok := r.submit(fd, led, id, profile.Request{Project: proj.Name, Variant: variant, Mode: mode})
 	if !ok {
 		return

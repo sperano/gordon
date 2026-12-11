@@ -55,7 +55,7 @@ func (s *Store) RecordPullRequest(ctx context.Context, pr event.PullRequest, wit
 // wakeSiblingPRs queues a readiness decision of each open pull request
 // of a sibling of task (a subtask of one of its parents), keyed by the
 // closed pull request: queued once per closing. The payload's head
-// branch is the sibling's agent branch (runTaskID): notification data
+// branch is the sibling's agent branch (runTaskKey): notification data
 // only, the readiness read takes the fresh pull request by its number.
 func wakeSiblingPRs(ctx context.Context, tx pgx.Tx, task int64, closed event.PullRequest) error {
 	rows, err := tx.Query(ctx, `SELECT DISTINCT f.repository, f.number, f.vikunja_id, f.head_sha
@@ -181,13 +181,14 @@ func (s *Store) OpenPullRequestFiles(ctx context.Context, ids []int64) (map[int6
 	return out, err
 }
 
-// siblingHead names p's head by the Gordon id its task's runs are keyed
-// by, when they are (runTaskID); p's head names its Vikunja task.
+// siblingHead names p's head by the Gordon id its task's runs are
+// branched by, when they are (runTaskKey: a row not keeping its
+// kelos/vikunja-<id> branch); p's head names its Vikunja task.
 func siblingHead(ctx context.Context, tx pgx.Tx, p *event.PullRequest) error {
 	ref, _ := run.ParseBranch(p.HeadRef)
-	id, err := runTaskID(ctx, tx, ref.ID)
-	if err == nil && id > 0 {
-		p.HeadRef = run.GordonRef(id).Branch()
+	key, ok, err := runTaskKey(ctx, tx, ref.ID)
+	if ok && !key.VikunjaBranch {
+		p.HeadRef = run.GordonRef(key.GordonID).Branch()
 	}
 	return err
 }

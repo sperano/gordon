@@ -175,7 +175,10 @@ func (c *ConflictReconciler) pass(ctx context.Context, repo string) (passResult,
 // conflict is one confirmed conflict and the run its episode names.
 type conflict struct {
 	delivery store.Delivery
-	run      string
+	// runs are its run's name, then the names that run had before every
+	// run was led by its task's Gordon id (run.Identity.FormerNames): a
+	// run taken under any of them takes the conflict.
+	runs []string
 }
 
 // scope finds one Workspace's confirmed conflicts and counts its
@@ -255,22 +258,23 @@ func (c *ConflictReconciler) eligible(pr event.PullRequest, s workspaceScope, ba
 // request's linked task. A row of a project another repository serves
 // names no agent here, as the worker's linked-task read ignores it: the
 // conflict takes the project's default agent.
-func (c *ConflictReconciler) variant(ctx context.Context, s workspaceScope, pr event.PullRequest) (string, error) {
+func (c *ConflictReconciler) variant(ctx context.Context, s workspaceScope, pr event.PullRequest) (string, run.TaskKey, error) {
 	ref, _ := route.LinkedTask(pr)
 	id, err := c.Store.ResolveTask(ctx, ref)
 	if err != nil {
-		return "", fmt.Errorf("pull request %d: linked task: %w", pr.Number, err)
+		return "", run.TaskKey{}, fmt.Errorf("pull request %d: linked task: %w", pr.Number, err)
 	}
 	lt, err := c.Store.LinkedTask(ctx, id, s.project)
 	if err != nil {
-		return "", fmt.Errorf("pull request %d: linked task: %w", pr.Number, err)
+		return "", run.TaskKey{}, fmt.Errorf("pull request %d: linked task: %w", pr.Number, err)
 	}
 	if lt.Project != "" && !c.Config.ServesRepository(lt.Project, pr.Repository) {
 		lt.Agent = ""
 	}
-	variant, _ := route.Router{Config: c.Config}.ConflictVariant(pr,
-		route.PRTask{Ref: ref, ID: id, Agent: lt.Agent, DefaultAgent: lt.DefaultAgent})
-	return variant, nil
+	t := route.PRTask{Ref: ref, ID: id, GordonID: route.LinkedGordonID(ref, lt.GordonID), Agent: lt.Agent,
+		DefaultAgent: lt.DefaultAgent}
+	variant, _ := route.Router{Config: c.Config}.ConflictVariant(pr, t)
+	return variant, t.Key(), nil
 }
 
 func (c *ConflictReconciler) now() time.Time {
@@ -284,7 +288,7 @@ func (c *ConflictReconciler) now() time.Time {
 // the delivery's key names the episode and the requeue window, so one
 // window queues it once.
 func (c *ConflictReconciler) conflict(ctx context.Context, s workspaceScope, pr event.PullRequest) (conflict, error) {
-	variant, err := c.variant(ctx, s, pr)
+	variant, key, err := c.variant(ctx, s, pr)
 	if err != nil {
 		return conflict{}, err
 	}
@@ -298,8 +302,9 @@ func (c *ConflictReconciler) conflict(ctx context.Context, s workspaceScope, pr 
 	if err != nil {
 		return conflict{}, err
 	}
-	return conflict{delivery: d, run: (run.Identity{Family: run.PRConflict, Workspace: s.workspace, PR: pr.Number, Episode: episode,
-		HeadRef: pr.HeadRef}).Name()}, nil
+	id := run.Identity{Family: run.PRConflict, Workspace: s.workspace, PR: pr.Number, Episode: episode,
+		HeadRef: pr.HeadRef}.Keyed(key)
+	return conflict{delivery: d, runs: append([]string{id.Name()}, id.FormerNames()...)}, nil
 }
 
 // untaken are the conflicts' deliveries whose run is not taken: running,
@@ -308,9 +313,9 @@ func (c *ConflictReconciler) untaken(ctx context.Context, cs []conflict) ([]stor
 	if len(cs) == 0 {
 		return nil, nil
 	}
-	names := make([]string, len(cs))
-	for i, cf := range cs {
-		names[i] = cf.run
+	var names []string
+	for _, cf := range cs {
+		names = append(names, cf.runs...)
 	}
 	taken, err := c.Store.RunsTaken(ctx, names)
 	if err != nil {
@@ -318,7 +323,7 @@ func (c *ConflictReconciler) untaken(ctx context.Context, cs []conflict) ([]stor
 	}
 	var out []store.Delivery
 	for _, cf := range cs {
-		if !taken[cf.run] {
+		if !slices.ContainsFunc(cf.runs, func(n string) bool { return taken[n] }) {
 			out = append(out, cf.delivery)
 		}
 	}

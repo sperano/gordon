@@ -50,10 +50,10 @@
         "id": 4401
       },
       "id": 4401,
-      "agent": "claude-opus"
+      "agent": "claude-opus",
+      "gordon_id": 401
     }
   },
-  "ledger": {},
   "expect": {
     "outcome": "dispatch",
     "delivery_key": "github/delivery/11111111-2222-3333-4444-555555555555",
@@ -65,7 +65,7 @@
         "outcome": "dispatch",
         "runs": [
           {
-            "name": "vik-4401-vigie-followup-42-cmt700001",
+            "name": "grdn-401-vigie-followup-42-cmt700001",
             "branch": "kelos/vikunja-4401",
             "identity": {
               "family": "pr-followup",
@@ -75,7 +75,9 @@
               "comment_id": 700001,
               "comment_kind": "c",
               "pr": 42,
-              "head_ref": "kelos/vikunja-4401"
+              "head_ref": "kelos/vikunja-4401",
+              "gordon_task_id": 401,
+              "gordon_lead": true
             },
             "profile": {
               "config_version": "hollingsworth-bf18aa5",
@@ -100,9 +102,9 @@
         ],
         "actions": [
           {
-            "key": "submit-task:kelos/kelos-agents/vik-4401-vigie-followup-42-cmt700001",
+            "key": "submit-task:kelos/kelos-agents/grdn-401-vigie-followup-42-cmt700001",
             "kind": "submit-task",
-            "target": "kelos/kelos-agents/vik-4401-vigie-followup-42-cmt700001"
+            "target": "kelos/kelos-agents/grdn-401-vigie-followup-42-cmt700001"
           },
           {
             "key": "react:github/sperano/vigie/c/700001:eyes",
@@ -115,15 +117,15 @@
             "key": "convert-to-draft:github/sperano/vigie/pull/42",
             "kind": "convert-to-draft",
             "target": "github/sperano/vigie/pull/42",
-            "detail": "vik-4401-vigie-followup-42-cmt700001"
+            "detail": "grdn-401-vigie-followup-42-cmt700001"
           },
           {
-            "key": "post-notice:github/sperano/vigie/pull/42:start:vik-4401-vigie-followup-42-cmt700001",
+            "key": "post-notice:github/sperano/vigie/pull/42:start:grdn-401-vigie-followup-42-cmt700001",
             "kind": "post-notice",
             "target": "github/sperano/vigie/pull/42",
             "value": "start",
-            "detail": "vik-4401-vigie-followup-42-cmt700001",
-            "after": "submit-task:kelos/kelos-agents/vik-4401-vigie-followup-42-cmt700001"
+            "detail": "grdn-401-vigie-followup-42-cmt700001",
+            "after": "submit-task:kelos/kelos-agents/grdn-401-vigie-followup-42-cmt700001"
           }
         ]
       }

@@ -9,13 +9,13 @@ import (
 )
 
 // TestLinkedTaskReadsTheRowAndTheProjectDefault: a pull request's linked
-// task is its row's agent and fix-suggestions flag with its project's
+// task is its row's Gordon id, agent and fix-suggestions flag with its project's
 // default agent; a missing row, a row naming no agent, no task (0) or a
 // project without settings read as empty, never as an error. A new row
 // takes its project's fix-suggestions setting (off for gordon here), on
 // without settings; with no row, the project's setting is the flag.
 func TestLinkedTaskReadsTheRowAndTheProjectDefault(t *testing.T) {
-	s, _ := storetest.Open(t)
+	s, dbURL := storetest.Open(t)
 	if _, err := s.SeedProjectSettings(ctx, []store.ProjectSettings{gordonSettings()}); err != nil {
 		t.Fatal(err)
 	}
@@ -26,17 +26,19 @@ func TestLinkedTaskReadsTheRowAndTheProjectDefault(t *testing.T) {
 	if _, err := s.SyncTasks(ctx, rows, nil); err != nil {
 		t.Fatal(err)
 	}
+	ten, eleven := gordonIDOf(t, dbURL, 10), gordonIDOf(t, dbURL, 11)
 	cases := []struct {
 		name    string
 		id      int64
 		project string
 		want    store.LinkedTask
 	}{
-		{"task and settings", 10, "gordon", store.LinkedTask{Project: "gordon", Agent: "gpt-sol", DefaultAgent: "claude-fable"}},
+		{"task and settings", 10, "gordon", store.LinkedTask{Project: "gordon", Agent: "gpt-sol", DefaultAgent: "claude-fable",
+			GordonID: ten}},
 		{"no task", 0, "gordon", store.LinkedTask{DefaultAgent: "claude-fable"}},
 		{"no row yet", 99, "gordon", store.LinkedTask{DefaultAgent: "claude-fable"}},
-		{"row naming no agent, no settings", 11, "vigie", store.LinkedTask{Project: "vigie", FixSuggestions: true}},
-		{"another project's row", 10, "vigie", store.LinkedTask{Project: "gordon", Agent: "gpt-sol"}},
+		{"row naming no agent, no settings", 11, "vigie", store.LinkedTask{Project: "vigie", FixSuggestions: true, GordonID: eleven}},
+		{"another project's row", 10, "vigie", store.LinkedTask{Project: "gordon", Agent: "gpt-sol", GordonID: ten}},
 		{"no row, no settings", 99, "vigie", store.LinkedTask{FixSuggestions: true}},
 	}
 	for _, c := range cases {

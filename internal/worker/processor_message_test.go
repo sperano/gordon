@@ -43,7 +43,7 @@ func TestDoThroughTheProcessor(t *testing.T) {
 	if state, _, lastErr := e.inboxRow(t, id); state != "done" {
 		t.Fatalf("message row %s (%s), want done", state, lastErr)
 	}
-	name := fmt.Sprintf("vik-%d-hollingsworth-followup-msg%d", implementTaskID, id)
+	name := fmt.Sprintf("grdn-%d-hollingsworth-followup-msg%d", rowGordonID(t, e, implementTaskID), id)
 	if n := e.count(t, `SELECT count(*) FROM runs WHERE name = $1 AND inbox_id = $2 AND family = 'task-followup-answer'
 		AND (identity->>'message_id')::bigint = $2 AND NOT identity ? 'comment_id'`, name, id); n != 1 {
 		t.Fatalf("%d runs named %s for message %d, want 1", n, name, id)
@@ -148,8 +148,9 @@ func TestRetractOfAMessageThroughTheProcessor(t *testing.T) {
 	if state, _, lastErr := e.inboxRow(t, retract); state != "done" {
 		t.Fatalf("retract row %s (%s), want done", state, lastErr)
 	}
-	kept, taken := fmt.Sprintf("vik-%d-hollingsworth-followup-msg%d", implementTaskID, first),
-		fmt.Sprintf("vik-%d-hollingsworth-followup-msg%d", implementTaskID, second)
+	gordon := rowGordonID(t, e, implementTaskID)
+	kept, taken := fmt.Sprintf("grdn-%d-hollingsworth-followup-msg%d", gordon, first),
+		fmt.Sprintf("grdn-%d-hollingsworth-followup-msg%d", gordon, second)
 	if n := e.count(t, `SELECT count(*) FROM actions WHERE inbox_id = $1 AND kind = 'retract-run' AND detail = $2`, retract, taken); n != 1 {
 		t.Fatalf("%d retractions of %s, want 1 (and none of %s)", n, taken, kept)
 	}

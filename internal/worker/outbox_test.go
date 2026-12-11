@@ -115,7 +115,7 @@ func TestAmbiguousWriteThatLandedIsNotRepeated(t *testing.T) {
 	if st, _, _ := e.actionRow(t); st != store.ActionDone || p.executes != 1 || p.recovers != 1 {
 		t.Fatalf("state %s after %d executes, %d recovers; want done by recovery, no second write", st, p.executes, p.recovers)
 	}
-	if p.applied[action.New(action.SubmitTask, action.KelosTask("kelos-agents", implementRun), "").Key] != 1 {
+	if p.applied[action.New(action.SubmitTask, action.KelosTask("kelos-agents", implementRun(t, e)), "").Key] != 1 {
 		t.Fatal("write applied more than once")
 	}
 	if e.results(o, ResultRecovered) != 1 || e.results(o, ResultAmbiguous) != 1 {

@@ -75,8 +75,9 @@ func (r Router) prComment(ev event.Event, st State, led Ledger) Decision {
 	}
 	kind := string(gh.CommentKind)
 	id := run.Identity{Family: run.PRFollowUp, Project: proj.Name, Workspace: proj.Workspace, Variant: variant,
-		PR: pr.Number, CommentKind: kind, CommentID: gh.CommentID, HeadRef: pr.HeadRef}
-	if _, dup := existing(led, id.Name()); !dup && !owner && r.capsOn() {
+		PR: pr.Number, CommentKind: kind, CommentID: gh.CommentID, HeadRef: pr.HeadRef}.Keyed(prKey(st))
+	_, dupName, dup := existing(led, id)
+	if !dup && !owner && r.capsOn() {
 		if st.History == nil {
 			fd.Outcome, fd.Reason = Retry, ReasonStateUnavailable
 			return Decision{Families: []FamilyDecision{fd}}
@@ -89,7 +90,7 @@ func (r Router) prComment(ev event.Event, st State, led Ledger) Decision {
 		r.followUpWrites(&fd, owner, gh, pr, rn.Name)
 		fd.Actions = append(fd.Actions, action.Notice(action.PullRequest(gh.Repository, pr.Number), notice.Start, rn.Name).WaitFor(submit))
 	} else if fd.Outcome == Duplicate {
-		r.recoverWrites(&fd, owner, gh, pr, id.Name())
+		r.recoverWrites(&fd, owner, gh, pr, dupName)
 	}
 	return Decision{Families: []FamilyDecision{fd}}
 }

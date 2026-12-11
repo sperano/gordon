@@ -53,6 +53,13 @@
         "task_id": 4301,
         "status": "running"
       }
+    ],
+    "gordon_ids": [
+      {
+        "task_id": 4301,
+        "gordon_id": 301,
+        "vikunja_branch": true
+      }
     ]
   },
   "expect": {
@@ -66,14 +73,17 @@
         "outcome": "dispatch",
         "runs": [
           {
-            "name": "vik-4301-sillage-followup-cmt90001",
+            "name": "grdn-301-sillage-followup-cmt90001",
             "branch": "kelos/vikunja-4301",
             "identity": {
               "family": "task-followup",
               "project": "sillage",
               "variant": "claude-opus",
               "task_id": 4301,
-              "comment_id": 90001
+              "comment_id": 90001,
+              "gordon_task_id": 301,
+              "gordon_lead": true,
+              "vikunja_branch": true
             },
             "profile": {
               "config_version": "hollingsworth-bf18aa5",
@@ -98,9 +108,9 @@
         ],
         "actions": [
           {
-            "key": "submit-task:kelos/kelos-agents/vik-4301-sillage-followup-cmt90001",
+            "key": "submit-task:kelos/kelos-agents/grdn-301-sillage-followup-cmt90001",
             "kind": "submit-task",
-            "target": "kelos/kelos-agents/vik-4301-sillage-followup-cmt90001"
+            "target": "kelos/kelos-agents/grdn-301-sillage-followup-cmt90001"
           },
           {
             "key": "react:vikunja/comment/90001:eyes",
@@ -109,12 +119,12 @@
             "value": "eyes"
           },
           {
-            "key": "post-notice:vikunja/task/4301:start:vik-4301-sillage-followup-cmt90001",
+            "key": "post-notice:vikunja/task/4301:start:grdn-301-sillage-followup-cmt90001",
             "kind": "post-notice",
             "target": "vikunja/task/4301",
             "value": "start",
-            "detail": "vik-4301-sillage-followup-cmt90001",
-            "after": "submit-task:kelos/kelos-agents/vik-4301-sillage-followup-cmt90001"
+            "detail": "grdn-301-sillage-followup-cmt90001",
+            "after": "submit-task:kelos/kelos-agents/grdn-301-sillage-followup-cmt90001"
           }
         ]
       }
