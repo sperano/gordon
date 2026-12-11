@@ -17,6 +17,10 @@ import (
 var newTaskModes = map[string]TaskMode{event.NewTaskAsk: TaskModeAsk, event.NewTaskDo: TaskModeDo,
 	event.NewTaskDiscuss: TaskModePlan}
 
+// newTaskModeOrder are the schema's modes a new task may take, in the
+// order a refusal names them.
+var newTaskModeOrder = []TaskMode{TaskModeAsk, TaskModeDo, TaskModePlan}
+
 // router is the router whose NewTask resolves a new task's fields, the
 // one the worker decides the create-task with.
 func (r *Resolver) router() route.Router { return route.Router{Config: r.Routing} }
@@ -142,6 +146,9 @@ func (r *Resolver) newTask(ctx context.Context, title string, description *strin
 	nt.Local, nt.ManualSteps, nt.Send = isTrue(f.Local), isTrue(f.ManualSteps), isTrue(f.Send)
 	nt.AutoMerge = isTrue(f.AutoMerge)
 	if f.Mode != nil {
+		if !slices.Contains(newTaskModeOrder, *f.Mode) {
+			return nil, fmt.Errorf("%w: mode %s: a new task takes one of %v", ErrBadCommand, *f.Mode, newTaskModeOrder)
+		}
 		nt.Mode = modeName(*f.Mode)
 	}
 	if len(f.Relations) > event.MaxNewTaskRelations {
