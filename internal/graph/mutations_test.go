@@ -10,6 +10,7 @@ import (
 	"github.com/sperano/gordon/internal/event"
 	"github.com/sperano/gordon/internal/graph"
 	"github.com/sperano/gordon/internal/graph/graphtest"
+	"github.com/sperano/gordon/internal/profile"
 	"github.com/sperano/gordon/internal/store"
 )
 
@@ -207,6 +208,24 @@ func TestMessageModeWithoutACommandIsRefused(t *testing.T) {
 	_, err := r.Mutation().SendMessage(context.Background(), 1, "k", graph.MessageMode("DISCUSS"), "x")
 	if !errors.Is(err, graph.ErrBadCommand) || len(s.Commands) != 0 {
 		t.Fatalf("SendMessage(DISCUSS) = %v with commands %+v, want ErrBadCommand and none", err, s.Commands)
+	}
+}
+
+// TestTaskMoveProjects: a task's move targets are every configured
+// project but its own, in the configuration's order; a task of a project
+// the configuration does not name has none.
+func TestTaskMoveProjects(t *testing.T) {
+	routing := testRouting()
+	routing.Projects = append([]profile.Project{{Name: "dummy", VikunjaID: 3}}, routing.Projects...)
+	for project, want := range map[string]string{
+		"gordon": `["dummy","wiki"]`,
+		"dummy":  `["gordon","wiki"]`,
+		"gone":   `[]`,
+	} {
+		v := view(1, store.StatusBacklog, 0)
+		v.Row.Project = project
+		r := &graph.Resolver{Store: &graphtest.Store{Views: []store.TaskView{v}}, Routing: routing}
+		wantData(t, runResolver(t, r, `{ task(id: 1) { moveProjects } }`), `{"task":{"moveProjects":`+want+`}}`)
 	}
 }
 

@@ -139,8 +139,8 @@ type Mutation {
   """
   Queues the move of the task to the configured project project (its
   name): its Vikunja task's project and its row's. Refused while an agent
-  run of the task is live, while its pull request is open and on an
-  archived task; a project that is none of the configured ones is
+  run of the task is live, while the task is in review or ready to merge
+  or its pull request is open, and on an archived task; a project that is none of the configured ones is
   rejected.
   """
   moveTask(id: ID!, key: String!, project: String!): CommandReceipt!

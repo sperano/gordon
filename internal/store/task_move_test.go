@@ -80,24 +80,28 @@ func TestWithMoveTaskFails(t *testing.T) {
 }
 
 // TestWithMoveTaskSuperseded: a move-task of the task queued after this
-// one and not dead-lettered supersedes it (no move, no row write); a
-// later set-agent of the task does not.
+// one and neither dead-lettered nor cancelled supersedes it, still to run
+// or already made (no move, no row write); a later set-agent of the task
+// does not.
 func TestWithMoveTaskSuperseded(t *testing.T) {
 	for _, tc := range []struct {
-		name  string
-		kind  action.Kind
-		state string
-		want  bool
+		name      string
+		kind      action.Kind
+		state     string
+		lastError string
+		want      bool
 	}{
-		{"later move pending", action.MoveTask, store.ActionPending, true},
-		{"later move failed", action.MoveTask, store.ActionFailed, false},
-		{"later set-agent", action.SetAgent, store.ActionPending, false},
+		{"later move pending", action.MoveTask, store.ActionPending, "", true},
+		{"later move done", action.MoveTask, store.ActionDone, "", true},
+		{"later move cancelled", action.MoveTask, store.ActionDone, "cancelled: run stopped", false},
+		{"later move failed", action.MoveTask, store.ActionFailed, "", false},
+		{"later set-agent", action.SetAgent, store.ActionPending, "", false},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			s, dbURL := storetest.Open(t)
 			syncMoveRow(t, s, "vigie")
 			key := seedAction(t, dbURL, action.MoveTask, moveTarget, "c1", store.ActionRunning, "")
-			seedAction(t, dbURL, tc.kind, moveTarget, "c2", tc.state, "")
+			seedAction(t, dbURL, tc.kind, moveTarget, "c2", tc.state, tc.lastError)
 			superseded, moved := moveTask(t, s, key, 12, "dummy")
 			if superseded != tc.want || moved == tc.want {
 				t.Errorf("superseded %v, moved %v; want superseded %v", superseded, moved, tc.want)
@@ -107,5 +111,38 @@ func TestWithMoveTaskSuperseded(t *testing.T) {
 				t.Errorf("project = %q, %v; want %s", project, err, want)
 			}
 		})
+	}
+}
+
+// TestWithMoveTaskWaitsForTheSyncPass: a move made while a task sync pass
+// runs writes its row once the pass is over, so the pass's old project
+// (listed before the move) does not stay.
+func TestWithMoveTaskWaitsForTheSyncPass(t *testing.T) {
+	s, dbURL := storetest.Open(t)
+	syncMoveRow(t, s, "vigie")
+	key := seedAction(t, dbURL, action.MoveTask, moveTarget, "c1", store.ActionRunning, "")
+	moved := make(chan struct{})
+	done := make(chan error, 1)
+	ran, err := s.WithTaskSyncPass(ctx, func(ctx context.Context) error {
+		go func() {
+			_, err := s.WithMoveTask(ctx, moveTarget, key, 12, "dummy", func(context.Context) error {
+				close(moved)
+				return nil
+			})
+			done <- err
+		}()
+		<-moved
+		waitForLockWaiter(t, dbURL)
+		syncMoveRow(t, s, "vigie")
+		return nil
+	})
+	if err != nil || !ran {
+		t.Fatalf("WithTaskSyncPass = %v, %v", ran, err)
+	}
+	if err := <-done; err != nil {
+		t.Fatalf("WithMoveTask = %v", err)
+	}
+	if project, err := s.TaskProject(ctx, 12); err != nil || project != "dummy" {
+		t.Errorf("project = %q, %v; want dummy", project, err)
 	}
 }

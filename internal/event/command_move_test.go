@@ -65,6 +65,7 @@ func TestValidateMove(t *testing.T) {
 		{"a flag", move(func(c *event.Command) { c.Flag = &event.CommandFlag{Name: event.FlagLocal} }), "move takes only its project"},
 		{"fix suggestions", move(func(c *event.Command) { c.FixSuggestions = &on }), "move takes only its project"},
 		{"a comment", move(func(c *event.Command) { c.Comment = 3 }), "move takes only its project"},
+		{"a message", move(func(c *event.Command) { c.Message = 3 }), "move takes only its project"},
 		{"a chain", move(func(c *event.Command) { c.Chain = 3 }), "move takes only its project"},
 		{"a wake", move(func(c *event.Command) { c.Wake = 3 }), "move takes only its project"},
 	} {

@@ -1,6 +1,7 @@
 package mcp
 
 import (
+	"errors"
 	"io"
 	"log/slog"
 	"reflect"
@@ -83,6 +84,33 @@ func TestMoveTaskRefusals(t *testing.T) {
 			}
 			f.server.reads.Projects = func(name string) bool { return name == "dummy" }
 			if got := f.callError(ToolMoveTask, c.args); got != c.want {
+				t.Errorf("error %q, want %q", got, c.want)
+			}
+			if len(cmds.accepted) != 0 {
+				t.Errorf("accepted %+v, want none", cmds.accepted)
+			}
+		})
+	}
+}
+
+// TestMoveTaskReadFailures: a move of another task whose subtask list or
+// row cannot be read is unavailable, nothing queued.
+func TestMoveTaskReadFailures(t *testing.T) {
+	down := errors.New("db down")
+	for _, c := range []struct {
+		name, want string
+		fail       func(*fixture, *fakeSubtasks)
+	}{
+		{"subtask list", "agent subtasks unavailable, retry later",
+			func(_ *fixture, s *fakeSubtasks) { s.err = down }},
+		{"task row", "task row unavailable, retry later",
+			func(f *fixture, _ *fakeSubtasks) { f.store.idErr = map[int64]error{9: down} }},
+	} {
+		t.Run(c.name, func(t *testing.T) {
+			f, cmds, subs := withSubtasks(t)
+			subs.have = route.AgentSubtasks{Items: []route.AgentSubtask{{ID: 1, Subtask: 2108, TaskID: 9}}}
+			c.fail(f, subs)
+			if got := f.callError(ToolMoveTask, `{"project":"dummy","task_id":9}`); got != c.want {
 				t.Errorf("error %q, want %q", got, c.want)
 			}
 			if len(cmds.accepted) != 0 {
