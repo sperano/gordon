@@ -10,6 +10,8 @@ import (
 	"github.com/sperano/gordon/internal/dispatch"
 	"github.com/sperano/gordon/internal/kelos"
 	"github.com/sperano/gordon/internal/logging"
+	"github.com/sperano/gordon/internal/metrics"
+	"github.com/sperano/gordon/internal/run"
 	"github.com/sperano/gordon/internal/store/storetest"
 )
 
@@ -26,6 +28,11 @@ func (e *env) observe(t *testing.T) {
 
 func (e *env) observations(state string) float64 {
 	return testutil.ToFloat64(e.metrics.RunObservations.WithLabelValues(state))
+}
+
+// ended is the runs ended in phase, of the implementation family.
+func (e *env) ended(phase string) float64 {
+	return testutil.ToFloat64(e.metrics.RunsEnded.WithLabelValues(string(run.TaskImplement), phase))
 }
 
 // TestRunLifecycleFromKelos follows a run from its queued submission to
@@ -63,6 +70,10 @@ func TestRunLifecycleFromKelos(t *testing.T) {
 	if st, exists := e.run(t, name); st != "finished" || exists || e.observations(ObservedGone) != 1 {
 		t.Fatalf("cleaned-up Task: run %s exists %v", st, exists)
 	}
+	if n := e.ended(kelos.PhaseSucceeded); n != 1 || e.ended(metrics.RunGone) != 0 {
+		t.Fatalf("runs ended Succeeded %v, gone %v: want the end counted once, the cleanup not", n,
+			e.ended(metrics.RunGone))
+	}
 	if rec, _ := e.store.Ledger(ctx).Run(name); rec.Active || rec.Exists {
 		t.Fatalf("ledger %+v: the name is not free for a new request", rec)
 	}
@@ -76,6 +87,9 @@ func TestDeletedTaskOfAnActiveRunIsGone(t *testing.T) {
 	e.observe(t)
 	if st, exists := e.run(t, name); st != "finished" || exists {
 		t.Fatalf("deleted Task: run %s exists %v, want finished and gone", st, exists)
+	}
+	if n := e.ended(metrics.RunGone); n != 1 || e.ended(kelos.PhaseSucceeded) != 0 {
+		t.Fatalf("runs ended gone %v: want the deleted active run counted gone", n)
 	}
 }
 

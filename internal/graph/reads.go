@@ -353,9 +353,25 @@ func (r *Resolver) runs(ctx context.Context, vikunjaID int64) ([]Run, error) {
 	out := make([]Run, len(views))
 	for i, v := range views {
 		out[i] = Run{Name: v.Name, Family: v.Family, Agent: optional(v.Variant), State: v.State,
-			Phase: optional(v.Phase), Generation: v.Generation, CreatedAt: v.CreatedAt, UpdatedAt: v.UpdatedAt}
+			Phase: optional(v.Phase), Generation: v.Generation, CreatedAt: v.CreatedAt, UpdatedAt: v.UpdatedAt,
+			End: runEnd(v.End)}
 	}
 	return out, nil
+}
+
+// runEnd is the RunEnd of a stored end, nil for none.
+func runEnd(e *store.RunEnd) *RunEnd {
+	if e == nil {
+		return nil
+	}
+	out := &RunEnd{Phase: e.Phase, Message: optional(e.Message), Response: optional(e.Response),
+		StartedAt: e.Started, CompletedAt: e.Completed, HeadSha: optional(e.HeadSHA), ExitCode: e.ExitCode,
+		Reason: optional(e.Reason)}
+	if d, ok := e.Duration(); ok {
+		secs := int(d.Seconds())
+		out.DurationSeconds = &secs
+	}
+	return out
 }
 
 // transcript reads a page of task id's transcript.

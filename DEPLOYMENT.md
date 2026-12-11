@@ -1245,6 +1245,12 @@ behaviour.
   `gordon_run_stream_follows_total{result}` (`ended`, `error`, `lease_lost`, `stopped`), `gordon_run_streams_pruned_total`,
   `gordon_agent_session_requests_total{op,result}` (`put`, `get`, `latest`; `ok`, `invalid`, `refused`, `not_found`, `unavailable`), `gordon_agent_sessions_pruned_total`,
   `gordon_agent_message_requests_total{result}` (`ok`, `invalid`, `refused`, `not_found`, `unavailable`),
+  `gordon_runs_ended_total{family,phase}` (`Succeeded`, `Failed`, `gone`: its Task deleted before it was seen
+  finish), `gordon_review_run_checks_total{result}` (each ended review run's `review/<reviewer>` check on its
+  head: `completed`, `unfinished`, `missing`, `error` when unread; `unfinished` and `missing` also log
+  `review run ended with its check unfinished` with the run, repository, PR, head and phase),
+  `gordon_check_runs_open_too_long{kind}` (`review`, `other`: check runs the readiness gate last read
+  unfinished on a head within the last hour, started over an hour ago),
   plus the Go and process collectors. `gordon_action_attempts_total`'s
   `kind` includes `assign`, `sync-label`, `cancel-run`, `retract-run`, `supersede-reviews`, `notify`, `merge-pull-request`, `close-pull-request`, `create-push-task` and `create-major-task`.
 
@@ -1257,6 +1263,9 @@ several intervals (`gordon_github_reconcile_runs_total{result="error"}`,
 `gordon_task_sync_runs_total{result="error"}`), a rising
 `gordon_run_stream_follows_total{result="error"}`, `gordon_limit_restart_decisions_total{result="gave-up"}`,
 any `gordon_intake_requests_total{result="unavailable"}`,
+any `gordon_review_run_checks_total{result=~"unfinished|missing"}` or
+`gordon_check_runs_open_too_long{kind="review"}` (a reviewer exited without
+completing its check),
 `gordon_kelos_submissions_total{result="refused"}` (the Kelos API refused
 a submission's request: the lookup or the admission list before the
 create, through RBAC or authentication, or the create, admission included).
@@ -1466,8 +1475,9 @@ web app already use. A hub in the worker follows at most
 worker restart, or a run it dropped, starts another).
 
 Each worker follows at most `GORDON_RUN_EVENTS_FOLLOWERS` runs: every
-10 s it claims the runs of a task whose Kelos Task UID it knows that are
-not finished, or finished with their Task still present (a stream it
+10 s it claims the runs of a task (its own runs, and the runs on its pull
+requests: reviews, follow-ups, conflicts, stored under the task) whose
+Kelos Task UID it knows that are not finished, or finished with their Task still present (a stream it
 already started is claimed even once its Task is gone, so its follow
 records the end), one lease per run (`GORDON_LEASE_TTL`, renewed while it follows;
 every write is fenced by it, so two replicas never follow one run). A run

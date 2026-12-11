@@ -40,7 +40,8 @@ const SIDE_FIELDS = `${SUMMARY}
     siblings { ...Related }
     pullRequests { repository number url }
     builds { ${TASK_BUILD_FIELDS} }
-    runs { name family agent state phase generation createdAt updatedAt }
+    runs { name family agent state phase generation createdAt updatedAt
+      end { phase message response startedAt completedAt durationSeconds headSha exitCode reason } }
     runStreams { taskUid runName run attempts events dropped sourceDropped ended createdAt updatedAt }
     ${AGENT_SUBTASKS_FIELDS}
     ${OWN_PROPOSAL_FIELDS}`;
@@ -153,6 +154,22 @@ export interface RunSummary {
 	generation: number;
 	createdAt: string;
 	updatedAt: string;
+	/** How its current generation ended; null (or absent) before it finished. */
+	end?: RunEnd | null;
+}
+
+/** How a run generation ended, kept after Kelos deletes its Task. */
+export interface RunEnd {
+	phase: string;
+	message: string | null;
+	/** The agent's final answer, its tail. */
+	response: string | null;
+	startedAt: string | null;
+	completedAt: string | null;
+	durationSeconds: number | null;
+	headSha: string | null;
+	exitCode: number | null;
+	reason: string | null;
 }
 
 export interface Entry {

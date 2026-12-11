@@ -181,11 +181,14 @@ func taskMessages(k *kelos.Client) lifecycle.TaskMessages {
 
 // finishHooks are the observer's hooks: the completion record, the
 // lifecycle's failure notices, the post-merge step logs, the task's
-// status.
-func finishHooks(cfg config.Worker, s *store.Store) []submit.FinishHook {
+// status and, last as it only reads, the ended review run's check.
+func finishHooks(cfg config.Worker, s *store.Store, checks submit.CheckReader, m *metrics.Metrics,
+	log *slog.Logger) []submit.FinishHook {
 	return []submit.FinishHook{&submit.Completions{Store: s},
 		&lifecycle.Failures{Store: s, Policy: cfg.Routing.Policy, Projects: cfg.Routing.Projects},
-		&submit.StepLogs{Store: s, Projects: cfg.Routing.Projects}, &submit.RunStatus{Store: s}}
+		&submit.StepLogs{Store: s, Projects: cfg.Routing.Projects}, &submit.RunStatus{Store: s},
+		&submit.ReviewChecks{GitHub: checks, Projects: cfg.Routing.Projects, Metrics: m,
+			Log: log.With("pass", "review-check")}}
 }
 
 // taskSyncer is the task sync, nil when its interval is off.

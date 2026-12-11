@@ -9,6 +9,7 @@ import (
 
 	"github.com/prometheus/client_golang/prometheus"
 	"github.com/prometheus/client_golang/prometheus/collectors"
+	"github.com/sperano/gordon/internal/kelos"
 )
 
 // Other replaces a label value outside its fixed set.
@@ -99,7 +100,35 @@ type Metrics struct {
 	// MessageRequests counts the live runs' message requests by result
 	// (inject.Results).
 	MessageRequests *prometheus.CounterVec
+	// RunsEnded counts the runs the observer saw end, by family and
+	// phase (Succeeded, Failed, or RunGone: its Task gone before a
+	// finished phase was observed).
+	RunsEnded *prometheus.CounterVec
+	// ReviewRunChecks counts the review runs that ended, by what their
+	// review/<reviewer> check run was then (submit.CheckResults).
+	ReviewRunChecks *prometheus.CounterVec
+	// LongOpenChecks is how many check runs the readiness gate last read
+	// unfinished on an open head and started longer than
+	// store.CheckOpenThreshold ago, by kind (CheckKinds).
+	LongOpenChecks *prometheus.GaugeVec
 }
+
+// RunGone is the RunsEnded phase of a run whose Task was gone before
+// the observer saw it finish.
+const RunGone = "gone"
+
+// RunPhases are the RunsEnded phase values.
+var RunPhases = []string{kelos.PhaseSucceeded, kelos.PhaseFailed, RunGone}
+
+// Check kinds, the LongOpenChecks kind label: a reviewer's
+// review/<reviewer> check, or any other (CI).
+const (
+	CheckKindReview = "review"
+	CheckKindOther  = "other"
+)
+
+// CheckKinds are the LongOpenChecks kind values.
+var CheckKinds = []string{CheckKindReview, CheckKindOther}
 
 // New registers Gordon's metrics, with the Go and process collectors, on
 // a new registry.
@@ -154,7 +183,7 @@ func New() *Metrics {
 		m.GitHubReconciles, m.GitHubReconcileQueued, m.LimitRestarts, m.ConflictReconciles, m.ConflictReconcileQueued, m.ConflictReconcileDeferrals,
 		m.ReadinessReconciles, m.ReadinessReconcileQueued, m.UnstartedTasks,
 		m.TaskSyncs, m.TaskSyncChanged, m.MCPCalls, m.RunStreamFollows, m.RunStreamsPruned,
-		m.SessionRequests, m.SessionsPruned, m.MessageRequests)
+		m.SessionRequests, m.SessionsPruned, m.MessageRequests, m.RunsEnded, m.ReviewRunChecks, m.LongOpenChecks)
 	return m
 }
 
@@ -189,6 +218,16 @@ func (m *Metrics) lifecycle() {
 	m.SessionsPruned = prometheus.NewCounter(prometheus.CounterOpts{Namespace: namespace,
 		Name: "agent_sessions_pruned_total", Help: "Stored agent sessions deleted after their retention."})
 	m.MessageRequests = counter("agent_message_requests_total", "Live runs' message requests by result.", "result")
+	m.runEnds()
+}
+
+// runEnds creates the run end metrics.
+func (m *Metrics) runEnds() {
+	m.RunsEnded = counter("runs_ended_total", "Runs the observer saw end, by family and phase.", "family", "phase")
+	m.ReviewRunChecks = counter("review_run_checks_total",
+		"Review runs that ended, by the state of their review check run then.", "result")
+	m.LongOpenChecks = gauge("check_runs_open_too_long",
+		"Check runs last read unfinished on an open head, started longer than the threshold ago, by kind.", "kind")
 }
 
 func counter(name, help string, labels ...string) *prometheus.CounterVec {

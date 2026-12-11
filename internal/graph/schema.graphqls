@@ -753,6 +753,30 @@ type Run {
   generation: Int!
   createdAt: Time!
   updatedAt: Time!
+  "How its current generation ended; null before the observer saw it finish (or when its Task was gone first)."
+  end: RunEnd
+}
+
+"How a run generation ended, kept after Kelos deletes its Task."
+type RunEnd {
+  "The Kelos phase it finished in (Succeeded, Failed)."
+  phase: String!
+  "The Task's status message (the controller's reason); null when empty."
+  message: String
+  "The agent's final answer, its last 4096 bytes at most; null when it gave none."
+  response: String
+  "When its Task was created; null when unknown."
+  startedAt: Time
+  "When its Task completed; null when unknown."
+  completedAt: Time
+  "From startedAt to completedAt, in seconds; null when either is unknown."
+  durationSeconds: Int
+  "The head it ran on; null for a run on none."
+  headSha: String
+  "Its last attempt's container exit code, from its stored stream; null without one."
+  exitCode: Int
+  "Its last attempt's container reason (Completed, Error, OOMKilled, ...); null without one."
+  reason: String
 }
 
 """

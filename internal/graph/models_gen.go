@@ -620,6 +620,8 @@ type Run struct {
 	Generation int       `json:"generation"`
 	CreatedAt  time.Time `json:"createdAt"`
 	UpdatedAt  time.Time `json:"updatedAt"`
+	// How its current generation ended; null before the observer saw it finish (or when its Task was gone first).
+	End *RunEnd `json:"end,omitempty"`
 }
 
 // A run stream's cost: the sum of its attempts'.
@@ -637,6 +639,28 @@ type RunCost struct {
 	Notes     []string      `json:"notes"`
 	Attempts  []AttemptCost `json:"attempts"`
 	CreatedAt time.Time     `json:"createdAt"`
+}
+
+// How a run generation ended, kept after Kelos deletes its Task.
+type RunEnd struct {
+	// The Kelos phase it finished in (Succeeded, Failed).
+	Phase string `json:"phase"`
+	// The Task's status message (the controller's reason); null when empty.
+	Message *string `json:"message,omitempty"`
+	// The agent's final answer, its last 4096 bytes at most; null when it gave none.
+	Response *string `json:"response,omitempty"`
+	// When its Task was created; null when unknown.
+	StartedAt *time.Time `json:"startedAt,omitempty"`
+	// When its Task completed; null when unknown.
+	CompletedAt *time.Time `json:"completedAt,omitempty"`
+	// From startedAt to completedAt, in seconds; null when either is unknown.
+	DurationSeconds *int `json:"durationSeconds,omitempty"`
+	// The head it ran on; null for a run on none.
+	HeadSha *string `json:"headSha,omitempty"`
+	// Its last attempt's container exit code, from its stored stream; null without one.
+	ExitCode *int `json:"exitCode,omitempty"`
+	// Its last attempt's container reason (Completed, Error, OOMKilled, ...); null without one.
+	Reason *string `json:"reason,omitempty"`
 }
 
 // One stored event of a run stream.

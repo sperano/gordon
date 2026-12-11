@@ -33,7 +33,8 @@ var workerTables = []string{"decisions", "requests", "runs", "actions", "run_com
 	"tasks", "task_relations", "project_settings", "task_pull_requests", "transcript_entries", "post_merge_steps",
 	"notice_posts", "run_streams", "run_attempts", "run_events", "agent_sessions", "pull_request_files",
 	"pull_request_drafts", "agent_subtasks", "subtask_wakes", "run_deliveries", "ntfy_sends",
-	"github_rate_limits", "github_rate_limit_readings", "pull_request_merges", "task_labels"}
+	"github_rate_limits", "github_rate_limit_readings", "pull_request_merges", "task_labels",
+	"unfinished_check_runs"}
 
 // workerUpdates are the columns the worker may update in each of
 // workerTables; a table it never updates (decisions) has no entry. A
@@ -109,9 +110,10 @@ var workerUpdates = map[string]string{
 // retention, and a draft record once the pull request is merged or
 // closed, or ready with the record older than the read's safety margin
 // (or cleared by its mark-ready), and the rate limit readings past their
-// retention; the rest is history.
+// retention, and the unfinished check runs a readiness read replaces or
+// that went unread too long; the rest is history.
 var workerDeletes = []string{"task_relations", "post_merge_steps", "run_streams", "run_attempts", "run_events",
-	"agent_sessions", "pull_request_drafts", "github_rate_limit_readings", "task_labels"}
+	"agent_sessions", "pull_request_drafts", "github_rate_limit_readings", "task_labels", "unfinished_check_runs"}
 
 // importTables are the tables the Vikunja import writes, as the schema
 // owner (gordon import-vikunja); of the runtime roles, the web role reads

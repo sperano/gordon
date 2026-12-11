@@ -139,6 +139,7 @@ func (o *Observer) record(ctx context.Context, r store.ObservedRun, t *kelos.Tas
 		return err
 	}
 	o.Metrics.RunObservations.WithLabelValues(state).Inc()
+	o.ended(r, state, phase)
 	o.Log.Debug("run observed", "task", r.Name, "state", state, "phase", phase)
 	o.freed(ctx, r, state)
 	return nil
@@ -152,4 +153,16 @@ func (o *Observer) freed(ctx context.Context, r store.ObservedRun, state string)
 	if err := o.Freed.Freed(ctx, r); err != nil {
 		o.Log.Warn("freed slot not told", "task", r.Name, "error", err)
 	}
+}
+
+// ended counts a run this observation ended: its Task finished in phase,
+// or gone (metrics.RunGone) before it was seen finished.
+func (o *Observer) ended(r store.ObservedRun, state, phase string) {
+	switch {
+	case r.State == store.RunFinished || state == ObservedActive:
+		return
+	case state == ObservedGone:
+		phase = metrics.RunGone
+	}
+	o.Metrics.RunEnded(string(r.Family), phase)
 }

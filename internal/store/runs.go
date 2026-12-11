@@ -107,6 +107,10 @@ type ObservedRun struct {
 	// PR is a PR follow-up's or conflict run's pull request (0 for none),
 	// for their failure notices.
 	PR int
+	// HeadSHA and Reviewer are a review run's head and reviewer ("" for
+	// none), for its check's end.
+	HeadSHA  string
+	Reviewer string
 }
 
 // ObservedRuns takes the runs the observer follows, at most limit, the
@@ -118,10 +122,11 @@ func (s *Store) ObservedRuns(ctx context.Context, limit int) ([]ObservedRun, err
 			WHERE name IN (SELECT name FROM runs WHERE state <> 'finished' OR task_exists
 				ORDER BY observed_at, name LIMIT $1 FOR UPDATE SKIP LOCKED)
 			RETURNING name, inbox_id, state, task_exists, phase, family, project,
-				coalesce((identity->>'task_id')::bigint, 0) AS task_id, coalesce((identity->>'pr')::int, 0) AS pr)
+				coalesce((identity->>'task_id')::bigint, 0) AS task_id, coalesce((identity->>'pr')::int, 0) AS pr,
+				coalesce(identity->>'head_sha', '') AS head_sha, coalesce(identity->>'reviewer', '') AS reviewer)
 		SELECT r.name, r.inbox_id, r.state, r.task_exists, r.phase,
 			coalesce((SELECT a.state FROM actions a WHERE a.inbox_id = r.inbox_id AND a.key = $2 || r.name), ''),
-			r.family, r.project, r.task_id, r.pr
+			r.family, r.project, r.task_id, r.pr, r.head_sha, r.reviewer
 		FROM taken r ORDER BY r.name`, limit, submitKeyPrefix())
 	if err != nil {
 		return nil, err
@@ -129,7 +134,8 @@ func (s *Store) ObservedRuns(ctx context.Context, limit int) ([]ObservedRun, err
 	return pgx.CollectRows(rows, func(r pgx.CollectableRow) (ObservedRun, error) {
 		var o ObservedRun
 		var family string
-		err := r.Scan(&o.Name, &o.InboxID, &o.State, &o.Exists, &o.Phase, &o.SubmitState, &family, &o.Project, &o.TaskID, &o.PR)
+		err := r.Scan(&o.Name, &o.InboxID, &o.State, &o.Exists, &o.Phase, &o.SubmitState, &family, &o.Project, &o.TaskID, &o.PR,
+			&o.HeadSHA, &o.Reviewer)
 		o.Family = run.ParseFamily(family)
 		return o, err
 	})
