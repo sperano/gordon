@@ -11,7 +11,7 @@ import { AGENT_SUBTASKS_FIELDS, OWN_PROPOSAL_FIELDS, type AgentSubtasks, type Ow
 export const PAGE_LIMIT = 1000;
 
 const SUMMARY =
-	'id vikunjaId project title status mode agent effort local manualSteps fixSuggestions archived createdAt updatedAt ' +
+	'id vikunjaId project title status mode agent effort local manualSteps fixSuggestions archived deleted createdAt updatedAt ' +
 	'snoozedUntil snoozedUntilUnblocked openBlockers';
 
 /** An attachment's fields, as the task query and attachUploads read them. */
@@ -104,6 +104,8 @@ export interface TaskSummary {
 	fixSuggestions?: boolean;
 	/** Archived by the Vikunja import: read-only, every command on it refused. */
 	archived: boolean;
+	/** Deleted by the owner (deleteTask): off the board, the list and the inbox. */
+	deleted?: boolean;
 	createdAt: string;
 	updatedAt: string;
 	/** When the owner's timed snooze ends; null without one or once over. Read by the task page only. */

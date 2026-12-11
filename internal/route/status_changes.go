@@ -178,6 +178,10 @@ func (r Router) commandStatus(c event.Command, proj profile.Project, t event.Tas
 		s = change(t.ID, StatusWontDo, closeableStatuses...)
 	case c.Name == event.CommandComplete:
 		s = change(t.ID, StatusDone, completableStatuses...)
+	case c.Name == event.CommandDelete:
+		// An open task closes as won't do; a closed one keeps its status.
+		s = change(t.ID, StatusWontDo, OpenStatuses...)
+		s.Delete = true
 	case c.Name == event.CommandRunSteps && res.steps != nil:
 		s = change(t.ID, StatusRunning)
 	default:
