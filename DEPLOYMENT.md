@@ -67,6 +67,7 @@ at most five tries of a read that failed for a transient reason).
 | `GORDON_DATABASE_URL_FILE` | unset | the web role's URL: turns the web API on. Without it every `/api/` request answers 503 `{"error":"API not configured"}`. The mode starts whether the database answers or not; until it does, the API answers `database unavailable` |
 | `GORDON_FONDERIE_URL` | unset (off) | fonderie's base URL, for example `http://fonderie.fonderie.svc:8080` (no `/api/v1`): the web API relays its image-build queues and cancels (see "Builds"). Needs `GORDON_DATABASE_URL_FILE` and `GORDON_FONDERIE_TOKEN_FILE` (refused at start otherwise). Unset, `builds` answers status `OFF` and the page hides its link |
 | `GORDON_FONDERIE_TOKEN_FILE` | unset | fonderie's API bearer token (the content of fonderie's `FONDERIE_API_TOKEN_FILE`, the one vigie held): read at start (unreadable or empty refuses the start) and again on every call and stream connection, so a rotated Secret applies without a restart. Only with `GORDON_FONDERIE_URL` (refused at start alone) |
+| `GORDON_DISPATCH_CONFIG_FILE` | unset | the worker's dispatch file (mount the same one), checked by its own validation (its choices among them), not by the worker's step and wake checks against the routing file: its `core_labels` and `memory_labels` are the cores and memory choices `newTaskOptions` lists (see "Cores and memory choices"). Needs `GORDON_DATABASE_URL_FILE` (refused at start otherwise). Unset, `newTaskOptions` lists no choice |
 | `GORDON_ROUTING_CONFIG_FILE` | — | required with `GORDON_DATABASE_URL_FILE`: its `policy.vikunja_owner` (the built-in `eric` when the file leaves it out; refused when empty) is the one user the API answers, and its `projects` are the projects `createTask` may name, with their ask sessions, and its agents and their efforts the ones a new task may take (the worker's file: the router decides each `create-task` against its own copy, so mount the same one) |
 | `GORDON_API_LISTEN_ADDR` | unset (off) | the token listener, for example `:8083`: the web API alone (`/api/graphql`, `/api/tasks/{id}/events`; no page of the app, 404), for native clients authenticated by an API token only, never by `X-authentik-*` (see "API tokens"). Needs `GORDON_DATABASE_URL_FILE`, and an address other than `GORDON_LISTEN_ADDR` and `GORDON_ADMIN_ADDR` (refused at start otherwise). Unset, there is no such listener and the settings page mints no token |
 | `GORDON_API_TRUSTED_PROXIES` | empty | comma-separated addresses or CIDRs of the gateway's proxies in front of the token listener, as `GORDON_TRUSTED_PROXIES` for the receiver: a failed authentication from one is charged to the nearest untrusted `X-Forwarded-For` address. Empty behind a gateway, every client shares the gateway's failure budget: the web mode then logs a warning at start (and starts: a listener reached directly needs none) |
@@ -140,7 +141,7 @@ settings`, `config.RemovedReceiverVars`).
 | `GORDON_KELOS_BUSY_DELAY` | `30s` | wait of a submission deferred by a full variant limit, a held branch, a task answered by another run or a timed-out wait for the admission lock |
 | `GORDON_ARGOCD_NAMESPACE` | empty (off) | where the worker reads ArgoCD Applications (`get` on `applications.argoproj.io`), through the Kubernetes API, token and CA above, for the post-merge steps that wait for a sync; off, such a step cannot be declared |
 | `GORDON_VIKUNJA_WRITE_TOKEN_FILE` | required | the token the Vikunja lifecycle writes with (labels, buckets, assignees and reactions on the owner's comments; never a comment nor an attachment: a new task's attachments are Gordon's alone: notices and agent replies are recorded on the task's thread in Gordon), Gordon Cole's (`policy.vikunja_service_user`): of the comments it posted before, only that user's count as Gordon's notices. The worker is also refused with an empty `policy.vikunja_service_user` or `policy.vikunja_web_url`. Re-read per request, so a rotated Secret applies without a restart |
-| `GORDON_VIKUNJA_RECONCILE_INTERVAL` | `0` (off) | pace of the task sync (the name is the deleted Vikunja reconciliation's, which it shared): every pass lists the configured projects' open tasks (`tasks.read_all` on the read token) and writes their typed `tasks` rows and relations from their labels, creators and assignees, never their status (Gordon's decisions set it), and closes the open rows of tasks done in Vikunja (won't do with the `Won't Do` label) (it reads, one by one, at most 25 open rows a pass that the listing no longer has, each pass starting after the last row the previous one read). One replica runs a pass at a time: a replica whose interval comes while another's pass runs skips it. Gordon no longer sweeps Vikunja for task changes or owner requests a webhook missed: a lost `task.updated` or `/gordon` comment is acted on only when the task's next delivery arrives |
+| `GORDON_VIKUNJA_RECONCILE_INTERVAL` | `0` (off) | pace of the task sync (the name is the deleted Vikunja reconciliation's, which it shared): every pass lists the configured projects' open tasks (`tasks.read_all` on the read token) and writes their typed `tasks` rows and relations from their labels, creators and assignees, never their status (Gordon's decisions set it) nor a cores or memory choice a row already has (it fills one from the task's one `core_labels` or `memory_labels` label only while the row has none), and closes the open rows of tasks done in Vikunja (won't do with the `Won't Do` label) (it reads, one by one, at most 25 open rows a pass that the listing no longer has, each pass starting after the last row the previous one read). One replica runs a pass at a time: a replica whose interval comes while another's pass runs skips it. Gordon no longer sweeps Vikunja for task changes or owner requests a webhook missed: a lost `task.updated` or `/gordon` comment is acted on only when the task's next delivery arrives |
 | `GORDON_VIKUNJA_START_NOTICE` | `terse` | the Vikunja task's start notice's form, recorded on the task's thread in Gordon (not posted on Vikunja): `terse` is only the Kelos Task's name, linked to the task's page (plain, without `GORDON_WEB_URL`); `verbose` is the opener, the discuss line, the MODEL / EFFORT / KELOS TASK table, the `gordon` link to the task's page and the closer. Neither carries a marker. Pull request start notices are always verbose. Any other value refuses the worker. sillage, which parsed the verbose form as a start announcement on Vikunja, no longer finds a Vikunja task's start notice there |
 | `GORDON_WEB_URL` | empty | the web app's base URL (`https://gordon.spe.quebec`): the start, restart and failure notices link the task's page, `<web>/tasks/<Gordon id>` (on a pull request, the task its `kelos/task-<Gordon id>` (or `kelos/vikunja-<Vikunja id>`) branch names, only on a private repository); unset, or a task without a row, no link |
 | `GORDON_RUN_EVENTS` | `off` | `on`: the worker reads each run's output from its pods and stores it ("Run events"); needs `GORDON_RUN_EVENTS_CLUSTER` (the run keys' cluster; its former name `GORDON_LUCARNE_CLUSTER` is still read while it is unset) and the pod RBAC in `kelos-agents`. Any other value refuses the worker. `GORDON_LUCARNE_API_URL`, which pointed the follower at Lucarne's API, is a removed setting: ignored and logged |
@@ -204,8 +205,8 @@ hold Gordon's Tasks equal to the golden Tasks in
 | `namespace` | `kelos-agents` (the only value: every submit action names it) |
 | `comments`, `comments_max_bytes` | quote `GET /tasks/{id}/comments` as `Context.comments` (default cap 256 KiB; a failed or larger read is quoted empty, as the legacy `failurePolicy: Ignore`) |
 | `transcript_max_bytes` | cap on `.transcript`, a Vikunja run's quote of its task's transcript (default 128 KiB): see "Prompt transcript" |
-| `core_labels` | exact, unpadded Vikunja label names mapped to positive whole-core CPU requests, read on a Vikunja run's task and, for a run on a pull request (follow-up, review, conflict), on its linked task (a pull request's own labels select nothing; one linked to no task selects none); after the family, Workspace, profile and variant pod pieces are composed, a selection replaces only the resulting `resources.requests.cpu`; unconfigured labels are inert, aliases for one value may coexist, and labels selecting different values reject the Task |
-| `memory_labels` | exact, unpadded Vikunja label names mapped to a Kubernetes memory quantity of at least one whole byte (`{"ram:16": "16Gi"}`), read on the same task as `core_labels` (a pull request's own labels select nothing); after the composed pod and any `core_labels` selection, a selection sets the resulting `resources.limits.memory` and lowers a composed `resources.requests.memory` above it to the same quantity (Kubernetes refuses a request above its limit); every other resource stays as composed; unconfigured labels are inert, aliases for one quantity (`16Gi`, `16384Mi`) may coexist, and labels selecting different quantities reject the Task (`memory-label-conflict`); an empty or padded label, or a value that is no quantity of whole bytes (`500m`, `1.5`), fails the configuration load |
+| `core_labels` | exact, unpadded Vikunja label names mapped to positive whole-core CPU requests, read on a Vikunja run's task and, for a run on a pull request (follow-up, review, conflict), on its linked task (a pull request's own labels select nothing; one linked to no task selects none); its keys are also the cores choices a task row may name (`tasks.cores`, see "Cores and memory choices"), which win over the labels: a row naming a key the file no longer has rejects the Task (`task-spec-unknown-core-choice`) instead of falling back on the labels; after the family, Workspace, profile and variant pod pieces are composed, a selection replaces only the resulting `resources.requests.cpu`; unconfigured labels are inert, aliases for one value may coexist, and labels selecting different values reject the Task |
+| `memory_labels` | exact, unpadded Vikunja label names mapped to a Kubernetes memory quantity of at least one whole byte (`{"ram:16": "16Gi"}`), read on the same task as `core_labels` (a pull request's own labels select nothing); its keys are also the memory choices a task row may name (`tasks.memory`), which win over the labels: a row naming a key the file no longer has rejects the Task (`task-spec-unknown-memory-choice`); after the composed pod and any `core_labels` selection, a selection sets the resulting `resources.limits.memory` and lowers a composed `resources.requests.memory` above it to the same quantity (Kubernetes refuses a request above its limit); every other resource stays as composed; unconfigured labels are inert, aliases for one quantity (`16Gi`, `16384Mi`) may coexist, and labels selecting different quantities reject the Task (`memory-label-conflict`); an empty or padded label, or a value that is no quantity of whole bytes (`500m`, `1.5`), fails the configuration load |
 | `arch_labels` | exact, unpadded Vikunja label names mapped to a `kubernetes.io/arch` value (`{"amd64": "amd64"}`), read on the same task as `core_labels` (a pull request's own labels select nothing); every run of a labelled task, of every family, gets the requirement `kubernetes.io/arch In [<arch>]` appended to each required node-affinity term of its composed pod (one term holding only it when there is none; the rest of the affinity is untouched) and, when its runner declares one in the routing configuration's `runners.<name>.arch_images` (`{"amd64": "<image>"}`: architecture to image), that image in place of the runner's `image`; unconfigured labels are inert, aliases for one architecture may coexist, and labels selecting different architectures reject the Task (`arch-label-conflict`); an empty or padded label, architecture or `arch_images` architecture, or an empty `arch_images` image, fails the configuration load |
 | `common_secrets` | Secrets every profile may reference (the admission policy's `commonSecrets`: runner credentials, the variants' Vikunja and Authentik identities, Gordon's own, the run-link token) |
 | `families` | per family (`task-implement`, `task-discuss`, `task-followup`, `task-followup-answer`, `task-followup-discuss`, `pr-followup`, `pr-review`, `task-ops`, the ops runs' template: the legacy `vikunja-ops-*` spawners' `taskTemplate`, `task-aws-apply`, the aws-apply runs' template, `task-ansible-apply`, the ansible-apply runs' template, and `task-wake` and `task-wake-discuss`, the wake runs' templates (see "Agent subtasks"), whose `prompt` must quote `{{.wake}}` or the configuration is refused; each is required once its mode is on, and a run of the mode without it is rejected `task-spec-no-task-template`; a family may still be keyed by its name before the rename, `vikunja-` in place of `task-` (`vikunja-implement`, `vikunja-ops`, ...), read as the current one, but not under both names): `prompt`, `labels`, `annotations`, `agent_configs` (`@project` and `@vikunja` expand to the project's and the variant's), `ttl_seconds_after_finished`, `pod_failure_policy`, `pod` |
@@ -277,6 +278,31 @@ task's thread) rather than render a prompt around an empty comment.
 `internal/dispatch/testdata/hollingsworth.json` holds the guarded
 templates. The agent replies to a message as it does to a comment: with a
 comment on the Vikunja task.
+
+### Cores and memory choices
+
+A task's cores and memory limit live on its Gordon row: `tasks.cores`
+and `tasks.memory` (v2 `0037_task_resources`) each hold the name of a
+choice the dispatch file lists, a `core_labels` or `memory_labels` key,
+never a value, so the trusted file keeps what a choice means; NULL is no
+choice. A run's Task takes its task row's choice first (for a run on a
+pull request, its linked task's row, read with the row's agent), else
+the task's labels as before, each of the two apart: a row choosing only
+cores leaves the memory limit to the labels. A row naming a key the file
+no longer has rejects the Task (`task-spec-unknown-core-choice`,
+`task-spec-unknown-memory-choice`) rather than fall back on the labels.
+The worker reads the row with the fresh task, by its Vikunja id; a
+failed read retries the delivery.
+
+The task sync fills a NULL column from the task's labels: the one
+`core_labels` (or `memory_labels`) label the task carries; none, or two
+(aliases included), leave it NULL, and the labels then apply as before.
+It never overwrites or clears a choice the row has, so a choice made in
+Gordon stays; removing or changing the label in Vikunja afterwards no
+longer changes the run. The web API answers a task's choices
+(`Task.cores`, `Task.memory`) and lists the file's choices in
+`newTaskOptions`, when the web mode is given the same file
+(`GORDON_DISPATCH_CONFIG_FILE`).
 
 ### Run names, branches and the task's branch
 
@@ -949,12 +975,14 @@ routing configuration's `policy` carries the round caps
   agent, else the project's default agent, else `default_variant` (a name
   that is no configured variant falls through); a follow-up on a pull
   request linked to no task (opened by hand on another branch) takes the
-  project's default agent. The task's labels select the cores and the
-  memory limit of follow-up, review and conflict runs (`core_labels`,
-  `memory_labels`). A branch naming a
+  project's default agent. The task row's cores and memory choices,
+  else its labels, select the cores and the memory limit of follow-up,
+  review and conflict runs (`core_labels`, `memory_labels`; "Cores and
+  memory choices"). A branch naming a
   task whose row belongs to a project of another repository (none of the
   routing projects of the pull request's repository) takes nothing from
-  it: neither its row's agent and fix-suggestions flag nor its labels
+  it: neither its row's agent, fix-suggestions flag and cores and
+  memory choices nor its labels
   (the worker logs `linked task belongs to a project of another
   repository: ignored`), so the run is the project's default agent's, with
   no cores or memory selected and suggestions not counted, as on a pull request
@@ -1621,8 +1649,12 @@ server do not change.
   project with the defaults a task naming nothing takes
   (`defaultAgent`, null when the settings name an agent the
   configuration lacks, `defaultMode`, `defaultEffort`), the `modes` a
-  new task may take there and every configured agent with its
-  `efforts`. `parseQuickAdd(line, project)` parses a quick-add line
+  new task may take there, every configured agent with its
+  `efforts`, and the dispatch file's cores (`cores { name cores }`,
+  fewest first) and memory (`memory { name memory }`, smallest first)
+  choices, ties by name: none without `GORDON_DISPATCH_CONFIG_FILE`.
+  `Task.cores` and `Task.memory` are the names of the task row's
+  choices, null for none ("Cores and memory choices"). `parseQuickAdd(line, project)` parses a quick-add line
   (at most 2048 bytes) and stores nothing: the `title` left once the
   tokens are taken out, the fields they set and, in a project, the
   defaults of the others, the `relations` with their tasks' titles, the
@@ -1831,7 +1863,7 @@ Two pages write outside the task commands; both are the owner's only.
   **`markNotificationsRead(upTo,
   task)`** marks read the unread ones whose id is at most `upTo` (only
   `task`'s when given) and answers how many (`notifications`, v2 migration
-  `0037`, written directly: no command; run `gordon migrate` of this
+  `0038`, written directly: no command; run `gordon migrate` of this
   version first, or they are refused `permission denied`). A trigger on
   `tasks` adds one each time a task's status changes to `waiting_on_you`
   or `ready_to_merge`, whoever writes it, and marks that task's earlier

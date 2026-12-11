@@ -7,7 +7,7 @@ import (
 	"github.com/jackc/pgx/v5"
 )
 
-// Notification is one of the owner's notifications (v2 migration 0037):
+// Notification is one of the owner's notifications (v2 migration 0038):
 // task entered Kind (StatusWaitingOnYou or StatusReadyToMerge) at At.
 // ReadAt is nil while it is unread.
 type Notification struct {
