@@ -136,7 +136,8 @@ func warnSharedFailureBudget(log *slog.Logger, proxies intake.Proxies) {
 // when tokensOn.
 func apiConfig(cfg config.Web, tokensOn bool, log *slog.Logger) webapi.Config {
 	return webapi.Config{Owner: cfg.Owner, Routing: cfg.Routing, OnboardProject: cfg.OnboardProject,
-		TokensEnabled: tokensOn, Proxies: cfg.APITrustedProxies, Usage: usageReader(cfg), Log: log}
+		TokensEnabled: tokensOn, Proxies: cfg.APITrustedProxies, Usage: usageReader(cfg), Log: log,
+		Choices: graph.Choices{Cores: cfg.CoreChoices, Memory: cfg.MemoryChoices}}
 }
 
 // usageReader is the accounts' usage probe of cfg, nil (null usage)

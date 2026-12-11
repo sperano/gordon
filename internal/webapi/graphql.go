@@ -44,7 +44,7 @@ const (
 // Accept: text/event-stream), with a comment every KeepaliveInterval.
 func newGraphQL(c Config) (query, stream http.Handler) {
 	r := &graph.Resolver{Store: c.Store, Routing: c.Routing, Owner: c.Owner, OnboardProject: c.OnboardProject,
-		TokensEnabled: c.TokensEnabled, Fonderie: c.Fonderie, Usage: c.Usage}
+		TokensEnabled: c.TokensEnabled, Fonderie: c.Fonderie, Usage: c.Usage, Choices: c.Choices}
 	schema := graph.NewExecutableSchema(graph.NewConfig(r))
 	serve := func(t graphql.Transport) http.Handler {
 		srv := handler.New(schema)

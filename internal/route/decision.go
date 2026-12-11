@@ -151,6 +151,11 @@ type State struct {
 	// the families that run an agent on the pull request
 	// (Reads.LinkedTask); nil when unread.
 	PRTask *PRTask `json:"pr_task,omitempty"`
+	// TaskResources are the fresh task's row's cores and memory choices
+	// (Task's, by its Vikunja id), which a run on the task takes before
+	// its labels: empty for a task without a row or a choice, nil when
+	// unread.
+	TaskResources *Resources `json:"task_resources,omitempty"`
 	// Subtasks and Comments are a chain task's fresh subtasks (in its
 	// relation order) and comments, read only for a task carrying the
 	// chain label (Reads.Chain).

@@ -43,7 +43,8 @@ func (r *Resolver) task(ctx context.Context, id int64) (*Task, error) {
 		return nil, err
 	}
 	return &Task{TaskSummary: s, Description: v.Description, MessageModes: r.messageModes(v.Row.Project),
-		Agents: r.taskAgents(v.Row.Project), MoveProjects: r.moveProjects(v.Row.Project)}, nil
+		Agents: r.taskAgents(v.Row.Project), MoveProjects: r.moveProjects(v.Row.Project),
+		Cores: optional(v.Row.Cores), Memory: optional(v.Row.Memory)}, nil
 }
 
 // taskByVikunjaID reads the task mirroring Vikunja task vikunjaID; nil

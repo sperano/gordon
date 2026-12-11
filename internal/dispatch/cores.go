@@ -5,6 +5,7 @@ import (
 	"strconv"
 
 	"github.com/sperano/gordon/internal/kelos"
+	"github.com/sperano/gordon/internal/route"
 )
 
 // applyCoreLabel overrides only the worker's CPU request. The rest of the
@@ -21,7 +22,17 @@ func (b Builder) applyCoreLabel(in Input, pod *kelos.PodOverrides) (*kelos.PodOv
 	return pod, err
 }
 
+// selectedCores are the cores the run's task row chooses, else the
+// ones its labels select; a row naming a choice core_labels no longer
+// lists refuses the Task rather than falling back on the labels.
 func (b Builder) selectedCores(in Input) (int, bool, error) {
+	if name := sourceResources(in).Cores; name != "" {
+		cores, ok := b.Config.CoreLabels[name]
+		if !ok {
+			return 0, false, refuse(CodeUnknownCoreChoice, "the task chooses cores %q, which core_labels does not list", name)
+		}
+		return cores, true, nil
+	}
 	selected := 0
 	for _, label := range sourceLabels(in) {
 		cores, ok := b.Config.CoreLabels[label]
@@ -52,6 +63,21 @@ func sourceLabels(in Input) []string {
 		return in.State.PRTask.Labels
 	default:
 		return nil
+	}
+}
+
+// sourceResources are the cores and memory choices of the task row a
+// run's labels come from (sourceLabels): its fresh task's for a Vikunja
+// run, its linked task's for a run on a pull request; none when unread
+// or without a task.
+func sourceResources(in Input) route.Resources {
+	switch {
+	case in.Event.Vikunja != nil && in.State.TaskResources != nil:
+		return *in.State.TaskResources
+	case in.Event.GitHub != nil && in.State.PRTask != nil:
+		return in.State.PRTask.Resources
+	default:
+		return route.Resources{}
 	}
 }
 

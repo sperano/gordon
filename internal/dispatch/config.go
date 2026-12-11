@@ -121,14 +121,19 @@ type Config struct {
 	// prompt quotes as transcript: the newest entries that fit are kept.
 	TranscriptMaxBytes int `json:"transcript_max_bytes,omitempty"`
 	// CoreLabels maps trusted Vikunja or GitHub label names to whole CPU
-	// cores requested by the agent container. Labels outside this map do
-	// nothing; two labels selecting different values refuse the Task.
+	// cores requested by the agent container. Its keys are also the
+	// choices a task row may name (tasks.cores), which win over the
+	// labels; a row naming no key refuses the Task. Labels outside this
+	// map do nothing; two labels selecting different values refuse the
+	// Task.
 	CoreLabels map[string]int `json:"core_labels,omitempty"`
 	// MemoryLabels maps trusted Vikunja label names to the memory limit
 	// (a Kubernetes quantity of whole bytes, "16Gi") of the agent container; a composed
-	// memory request above it is lowered to it. Labels outside this map
-	// do nothing; two labels selecting different quantities refuse the
-	// Task.
+	// memory request above it is lowered to it. Its keys are also the
+	// choices a task row may name (tasks.memory), which win over the
+	// labels; a row naming no key refuses the Task. Labels outside this
+	// map do nothing; two labels selecting different quantities refuse
+	// the Task.
 	MemoryLabels map[string]string `json:"memory_labels,omitempty"`
 	// ArchLabels maps trusted Vikunja label names to a
 	// kubernetes.io/arch value: every run of a task so labelled is pinned

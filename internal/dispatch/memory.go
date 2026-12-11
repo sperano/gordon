@@ -57,9 +57,18 @@ func (b Builder) applyMemoryLabel(in Input, pod *kelos.PodOverrides) (*kelos.Pod
 	return pod, err
 }
 
-// selectedMemory is the memory limit the run's labels select: aliases of
-// one quantity ("1Gi" and "1024Mi") agree, different ones refuse the Task.
+// selectedMemory is the memory limit the run's task row chooses, else
+// the one its labels select: aliases of one quantity ("1Gi" and
+// "1024Mi") agree, different ones refuse the Task, and so does a row
+// naming a choice memory_labels no longer lists.
 func (b Builder) selectedMemory(in Input) (string, bool, error) {
+	if name := sourceResources(in).Memory; name != "" {
+		memory, ok := b.Config.MemoryLabels[name]
+		if !ok {
+			return "", false, refuse(CodeUnknownMemoryChoice, "the task chooses memory %q, which memory_labels does not list", name)
+		}
+		return memory, true, nil
+	}
 	selected := ""
 	for _, label := range sourceLabels(in) {
 		memory, ok := b.Config.MemoryLabels[label]

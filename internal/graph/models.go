@@ -12,4 +12,8 @@ type Task struct {
 	Agents []string
 	// MoveProjects are the projects moveTask takes (moveProjects).
 	MoveProjects []string
+	// Cores and Memory are the names of the task's cores and memory
+	// choices; nil for none.
+	Cores  *string
+	Memory *string
 }
