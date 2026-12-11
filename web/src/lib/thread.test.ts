@@ -191,6 +191,43 @@ describe('placeRuns', () => {
 		expect(placeRuns(entries, []).map((i) => (i.kind === 'entry' ? i.entry.id : i.uid))).toEqual(['4', '5', '6', '7']);
 	});
 
+	it("leaves out Gordon's terse start notices and keeps its other notices", () => {
+		const entries = [
+			entry(1, { source: 'gordon', kind: 'notice', detail: 'start', body: '`grdn-1-gordon-impl-opus`' }),
+			entry(2, { source: 'gordon', kind: 'notice', detail: 'failed' }),
+			entry(3, { source: 'gordon', kind: 'notice', detail: 'pr-open' }),
+			entry(4, { kind: 'agent_reply', detail: 'start' }),
+			entry(5, { source: 'gordon', kind: 'notice', detail: 'start', body: '[grdn-1-gordon-impl-opus](https://gordon.example/tasks/1)\n' })
+		];
+		expect(placeRuns(entries, []).map((i) => (i.kind === 'entry' ? i.entry.id : i.uid))).toEqual(['2', '3', '4']);
+	});
+
+	it('keeps a verbose start notice, whose model and effort the run output does not show', () => {
+		const verbose = 'TASK STARTED.\n\n| | |\n|---|---|\n| MODEL | `opus` |\n| EFFORT | `high` |\n| KELOS TASK | `grdn-1-gordon-impl-opus` |';
+		const entries = [entry(1, { source: 'gordon', kind: 'notice', detail: 'start', body: verbose })];
+		expect(placeRuns(entries, []).map((i) => (i.kind === 'entry' ? i.entry.id : i.uid))).toEqual(['1']);
+	});
+
+	it('leaves out a terse start notice recorded as HTML and keeps a verbose one', () => {
+		const verbose =
+			'<p>THIS IS A JOB FOR A REAL AGENT.</p><table><tbody><tr><td>MODEL</td><td><code>opus</code></td></tr></tbody></table><p><a href="https://gordon.example/tasks/41">grdn-1</a></p>';
+		const entries = [
+			entry(1, { source: 'gordon', kind: 'notice', detail: 'start', body: '<p><a href="https://gordon.example/tasks/41">grdn-1</a></p>' }),
+			entry(2, { source: 'gordon', kind: 'notice', detail: 'start', body: '<p><code>grdn-1</code></p>' }),
+			entry(3, { source: 'gordon', kind: 'notice', detail: 'start', body: verbose }),
+			entry(4, { source: 'gordon', kind: 'notice', detail: 'start', body: '<p>GOT IT!</p><p>DISCUSS MODE.</p>' })
+		];
+		expect(placeRuns(entries, []).map((i) => (i.kind === 'entry' ? i.entry.id : i.uid))).toEqual(['3', '4']);
+	});
+
+	it('keeps an empty or blank start notice', () => {
+		const entries = [
+			entry(1, { source: 'gordon', kind: 'notice', detail: 'start', body: '' }),
+			entry(2, { source: 'gordon', kind: 'notice', detail: 'start', body: '   ' })
+		];
+		expect(placeRuns(entries, []).map((i) => (i.kind === 'entry' ? i.entry.id : i.uid))).toEqual(['1', '2']);
+	});
+
 	it('puts the runs whose start is not in the transcript after every entry, in order', () => {
 		const items = placeRuns([entry(1), started(2, 'other')], [
 			{ taskUid: 'a', runName: 'impl' },

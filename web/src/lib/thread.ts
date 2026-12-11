@@ -370,12 +370,45 @@ export const RUN_STARTED = 'started';
 /** The entry kinds the thread leaves out: one line of bookkeeping each, shown on the task's history page. */
 export const HISTORY_ONLY_KINDS: ReadonlySet<string> = new Set(['run_event', 'command']);
 
+/** The detail of Gordon's start notice (internal/notice.Start). */
+export const START_NOTICE = 'start';
+
+/**
+ * A start notice recorded as HTML (before notices became Markdown) with a
+ * single paragraph: the terse form. The verbose HTML one is also one line,
+ * but has several paragraphs and a table.
+ */
+const SINGLE_HTML_PARAGRAPH = /^<p>(?:(?!<\/?p>|<table)[^])*<\/p>$/;
+
+/**
+ * Whether a start notice is the terse one (notice.StartLinkText): the
+ * run's name alone, which the run's inline output already shows. In
+ * Markdown it is one line; recorded as HTML, one paragraph. The verbose
+ * one (notice.StartText: opener, model, effort) spans paragraphs and a
+ * table, and stays in the thread, as does an empty start notice.
+ */
+function terseStart(body: string): boolean {
+	const text = body.trim();
+	if (text === '' || text.includes('\n')) {
+		return false;
+	}
+	return !text.startsWith('<') || SINGLE_HTML_PARAGRAPH.test(text);
+}
+
+/** Whether the thread leaves an entry out: HISTORY_ONLY_KINDS, and Gordon's terse start notices. */
+export function historyOnly(entry: Pick<Entry, 'kind' | 'detail' | 'body'>): boolean {
+	if (HISTORY_ONLY_KINDS.has(entry.kind)) {
+		return true;
+	}
+	return entry.kind === 'notice' && entry.detail === START_NOTICE && terseStart(entry.body);
+}
+
 /**
  * The thread in order: each entry, and each run stream right after the
  * entry of its run's start (a run_event entry whose ref is the run's name
  * and whose detail is "started"; the n-th stream of a name after its
  * n-th start). A stream whose start is not in the transcript follows
- * every entry, oldest first. Entries of HISTORY_ONLY_KINDS are left out:
+ * every entry, oldest first. Entries historyOnly matches are left out:
  * a run's start still places its stream.
  */
 export function placeRuns(entries: Entry[], streams: Pick<RunStreamData, 'taskUid' | 'runName'>[]): ThreadItem[] {
@@ -385,7 +418,7 @@ export function placeRuns(entries: Entry[], streams: Pick<RunStreamData, 'taskUi
 	}
 	const items: ThreadItem[] = [];
 	for (const entry of entries) {
-		if (!HISTORY_ONLY_KINDS.has(entry.kind)) {
+		if (!historyOnly(entry)) {
 			items.push({ kind: 'entry', entry });
 		}
 		if (entry.kind !== 'run_event' || entry.detail !== RUN_STARTED) {
