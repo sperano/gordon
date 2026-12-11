@@ -395,7 +395,7 @@ const CLOSED: TaskStatus[] = ['DONE', 'WONT_DO'];
 /** What a do message does, by how the worker decides it (route's followUpMode). */
 export const DO_HINTS = {
 	work: "Do: the task's agent runs on this message, after the run answering the task.",
-	discuss: "Do: the task is a discussion, so its agent answers this message read-only and commits nothing.",
+	plan: "Do: the task is in plan mode, so its agent answers this message read-only and commits nothing.",
 	answer:
 		"Do: the task is not started, so its agent only answers this message and commits nothing. Start it (Commands, below) for its agent to work on it.",
 	maybe: "Do: the task is not started: its agent works on this message only while the task's pull request is open, else it only answers.",
@@ -407,7 +407,7 @@ export const DO_HINTS = {
  * What a do message would do on the task as the page shows it: the worker
  * decides it as a `/gordon` comment (followUpMode), a follow-up of the
  * task's work once it is started (or its pull request is open), a
- * read-only discuss answer on a discuss task, an answer that commits
+ * read-only answer on a task in plan mode, an answer that commits
  * nothing otherwise, and on a closed task an answer that leaves it
  * closed. The page cannot see whether a listed pull request is open, so
  * a task not started that has one may go either way. An archived task is read-only: Gordon refuses a
@@ -425,8 +425,8 @@ export function doHint(
 	if (CLOSED.includes(status)) {
 		return DO_HINTS.closed;
 	}
-	if (mode === 'DISCUSS') {
-		return DO_HINTS.discuss;
+	if (mode === 'PLAN') {
+		return DO_HINTS.plan;
 	}
 	if (STARTED.includes(status)) {
 		return DO_HINTS.work;

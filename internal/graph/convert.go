@@ -14,7 +14,7 @@ func Summary(v store.TaskView) (TaskSummary, error) {
 	if !status.IsValid() {
 		return TaskSummary{}, fmt.Errorf("task %d: unknown status %q", v.ID, v.Row.Status)
 	}
-	mode := TaskMode(enumName(string(v.Row.Mode)))
+	mode := modeEnum(string(v.Row.Mode))
 	if !mode.IsValid() {
 		return TaskSummary{}, fmt.Errorf("task %d: unknown mode %q", v.ID, v.Row.Mode)
 	}
@@ -48,6 +48,18 @@ func vikunjaOf(id *int) int64 {
 func Entry(e store.TranscriptRecord) TranscriptEntry {
 	return TranscriptEntry{ID: ID(e.ID), At: e.At, Source: string(e.Source), Kind: string(e.Kind),
 		Author: e.Author, Detail: e.Detail, Ref: e.Ref, Body: e.Body, Key: optional(e.Key), Reviewer: optional(e.Reviewer)}
+}
+
+// storedPlan is the plan mode as Gordon stores it: the mode was named
+// discuss, and its rows, labels, runs and commands still say so.
+const storedPlan = "discuss"
+
+// modeEnum is a stored mode's enum: discuss is PLAN, aws-apply AWS_APPLY.
+func modeEnum(stored string) TaskMode {
+	if stored == storedPlan {
+		return TaskModePlan
+	}
+	return TaskMode(enumName(stored))
 }
 
 // enumName is a stored value's enum name: waiting_on_you is

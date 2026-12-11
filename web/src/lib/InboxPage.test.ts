@@ -10,7 +10,7 @@ const REFRESH = 1000;
 
 const FULL: InboxData = {
 	waitingOnYou: [
-		task({ id: '7', title: 'Answer me', project: 'hollingsworth', mode: 'DISCUSS', agent: 'codex', local: true }),
+		task({ id: '7', title: 'Answer me', project: 'hollingsworth', mode: 'PLAN', agent: 'codex', local: true }),
 		task({ id: '8', title: 'Second', updatedAt: '2026-12-04T12:00:00Z' })
 	],
 	readyToMerge: [
@@ -66,7 +66,7 @@ describe('InboxPage', () => {
 		expect(within(rows[0]).getByRole('link').getAttribute('href')).toBe('/tasks/7');
 		expect([...rows[0].querySelectorAll('.chip')].map((c) => c.textContent)).toEqual([
 			'hollingsworth',
-			'discuss',
+			'plan',
 			'codex',
 			'local'
 		]);

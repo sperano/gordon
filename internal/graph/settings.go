@@ -29,7 +29,7 @@ const SettingsRows = 3
 func settingsModes() []TaskMode {
 	out := make([]TaskMode, len(settings.Modes))
 	for i, m := range settings.Modes {
-		out[i] = TaskMode(enumName(string(m)))
+		out[i] = modeEnum(string(m))
 	}
 	return out
 }
@@ -109,7 +109,7 @@ func (r *Resolver) projectSettings(ctx context.Context, project *string) (*Proje
 // settingsOf is a stored row as the schema's settings; an error for a
 // mode the schema lacks.
 func settingsOf(p store.ProjectSettings) (*ProjectSettings, error) {
-	mode := TaskMode(enumName(string(p.DefaultMode)))
+	mode := modeEnum(string(p.DefaultMode))
 	if !mode.IsValid() {
 		return nil, fmt.Errorf("project %s: unknown default mode %q", p.Project, p.DefaultMode)
 	}

@@ -18,10 +18,10 @@ export const OPTIONS: NewTaskProject[] = [
 		defaultAgent: 'gpt-sol',
 		defaultMode: 'ASK',
 		defaultEffort: 'high',
-		modes: ['ASK', 'DO', 'DISCUSS'],
+		modes: ['ASK', 'DO', 'PLAN'],
 		agents: AGENTS
 	},
-	{ project: 'wiki', defaultAgent: 'claude-opus', defaultMode: 'DO', defaultEffort: null, modes: ['DO', 'DISCUSS'], agents: AGENTS }
+	{ project: 'wiki', defaultAgent: 'claude-opus', defaultMode: 'DO', defaultEffort: null, modes: ['DO', 'PLAN'], agents: AGENTS }
 ];
 
 export function chip(over: Partial<Chip> = {}): Chip {

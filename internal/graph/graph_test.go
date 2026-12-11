@@ -132,6 +132,15 @@ func TestTaskAnswersEveryField(t *testing.T) {
 		"manualSteps":false,"createdAt":"2026-12-01T10:00:00Z","updatedAt":"2026-12-02T11:30:00Z"}}`)
 }
 
+// TestStoredDiscussModeAnswersPlan: a task stored in discuss mode reads
+// PLAN.
+func TestStoredDiscussModeAnswersPlan(t *testing.T) {
+	task := view(1, store.StatusBacklog, 0)
+	task.Row.Mode = store.ModeDiscuss
+	s := &graphtest.Store{Views: []store.TaskView{task}}
+	wantData(t, run(t, s, `{ task(id: 1) { mode } }`), `{"task":{"mode":"PLAN"}}`)
+}
+
 func TestTaskFlagsAreAnsweredApart(t *testing.T) {
 	for _, local := range []bool{false, true} {
 		task := view(1, store.StatusRunning, 0)
