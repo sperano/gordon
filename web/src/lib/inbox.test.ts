@@ -39,7 +39,8 @@ describe('loadInbox', () => {
 describe('INBOX_QUERY', () => {
 	// The fields the rows read (InboxTask), each named in the query's
 	// fragment, so a dropped or misspelt one fails here rather than
-	// rendering blank.
+	// rendering blank. pullRequests is not among them: loadInbox attaches
+	// it from readyToMergePullRequests.
 	const ROW_FIELDS = [
 		'id',
 		'vikunjaId',

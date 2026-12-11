@@ -43,3 +43,12 @@ func TestInboxReadyPullRequestsFailureIsAnError(t *testing.T) {
 		Fail: map[string]error{"PullRequestsOf": errors.New("connection refused")}}
 	wantError(t, run(t, s, readyPullRequestsQuery), "connection refused", `null`)
 }
+
+func TestInboxReadsNoPullRequestUnlessSelected(t *testing.T) {
+	s := &graphtest.Store{Views: []store.TaskView{view(1, store.StatusReadyToMerge, 1)},
+		PRs: []store.PRLink{{Repository: "sperano/gordon", Number: 60, TaskID: 1001}}}
+	wantData(t, run(t, s, `{ inbox { readyToMerge { id } } }`), `{"inbox":{"readyToMerge":[{"id":"1"}]}}`)
+	if n := s.Reads["PullRequestsOf"]; n != 0 {
+		t.Errorf("PullRequestsOf read %d times, want none", n)
+	}
+}
