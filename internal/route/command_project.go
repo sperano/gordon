@@ -19,6 +19,10 @@ const (
 	ReasonNoDefaultAgent = "no-default-agent"
 	// ReasonUnknownEffort refuses an effort the task's agent does not take.
 	ReasonUnknownEffort = "unknown-effort"
+	// ReasonUnknownCores and ReasonUnknownMemory refuse resource choice
+	// names absent from the trusted dispatch configuration.
+	ReasonUnknownCores  = "unknown-cores"
+	ReasonUnknownMemory = "unknown-memory"
 )
 
 // What a create-task does once its task is created (NewTaskSpec.Then).
@@ -59,6 +63,8 @@ type NewTaskSpec struct {
 	Agent  string `json:"agent,omitempty"`
 	Mode   string `json:"mode,omitempty"`
 	Effort string `json:"effort,omitempty"`
+	Cores  string `json:"cores,omitempty"`
+	Memory string `json:"memory,omitempty"`
 	// Labels are the Vikunja labels the task carries: the discuss label
 	// of a discuss task and its flags', which the task sync reads back,
 	// and its origin's (ClusterTriageLabel), which it does not.
@@ -93,7 +99,8 @@ type NewTaskSpec struct {
 // configuration's agent without one). reason is why it is refused, ""
 // for a task that can be created.
 func (r Router) NewTask(proj profile.Project, d ProjectDefaults, n event.CommandNewTask) (spec NewTaskSpec, reason string) {
-	spec = NewTaskSpec{Title: n.Title, Description: notice.Markdown(n.Description), Project: proj.Name}
+	spec = NewTaskSpec{Title: n.Title, Description: notice.Markdown(n.Description), Project: proj.Name,
+		Cores: n.Cores, Memory: n.Memory}
 	spec.Mode = newTaskMode(proj, d, n)
 	spec.Agent, spec.Effort = r.newTaskAgent(proj, d, n)
 	variant, known := r.Config.Variants[spec.Agent]
@@ -104,6 +111,10 @@ func (r Router) NewTask(proj profile.Project, d ProjectDefaults, n event.Command
 		return spec, ReasonUnknownAgent
 	case spec.Effort != "" && !slices.Contains(r.Config.Runners[variant.Runner].Efforts, spec.Effort):
 		return spec, ReasonUnknownEffort
+	case spec.Cores != "" && !mapHas(r.Cores, spec.Cores):
+		return spec, ReasonUnknownCores
+	case spec.Memory != "" && !mapHas(r.Memory, spec.Memory):
+		return spec, ReasonUnknownMemory
 	case spec.Mode == event.NewTaskAsk && proj.AskSession == nil:
 		return spec, ReasonAskOff
 	case n.AutoMerge && !r.autoMergeOn():
@@ -122,6 +133,11 @@ func (r Router) NewTask(proj profile.Project, d ProjectDefaults, n event.Command
 	spec.Branch = n.BranchParent()
 	spec.Attachments = n.Attachments
 	return spec, ""
+}
+
+func mapHas[V any](values map[string]V, name string) bool {
+	_, ok := values[name]
+	return ok
 }
 
 // newTaskAgent is the task's agent and effort: the command's, else the

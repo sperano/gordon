@@ -322,6 +322,24 @@
 				{/each}
 			</select>
 		</div>
+		<div class="field">
+			<label for={`${uid}-cores`}>Cores</label>
+			<select id={`${uid}-cores`} bind:value={draft.cores}>
+				<option value="">Project default</option>
+				{#each project?.cores ?? [] as choice (choice.name)}
+					<option value={choice.name}>{choice.name} ({choice.cores} {choice.cores === 1 ? 'core' : 'cores'})</option>
+				{/each}
+			</select>
+		</div>
+		<div class="field">
+			<label for={`${uid}-memory`}>Memory</label>
+			<select id={`${uid}-memory`} bind:value={draft.memory}>
+				<option value="">Project default</option>
+				{#each project?.memory ?? [] as choice (choice.name)}
+					<option value={choice.name}>{choice.name} ({choice.memory})</option>
+				{/each}
+			</select>
+		</div>
 		<fieldset class="field efforts">
 			<legend>Effort</legend>
 			{#if efforts.length === 0}

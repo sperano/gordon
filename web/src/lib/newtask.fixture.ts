@@ -19,9 +19,15 @@ export const OPTIONS: NewTaskProject[] = [
 		defaultMode: 'ASK',
 		defaultEffort: 'high',
 		modes: ['ASK', 'DO', 'DISCUSS'],
-		agents: AGENTS
+		agents: AGENTS,
+		cores: [{ name: 'cores:2', cores: 2 }, { name: 'cores:8', cores: 8 }],
+		memory: [{ name: 'memory:4', memory: '4Gi' }, { name: 'memory:16', memory: '16Gi' }]
 	},
-	{ project: 'wiki', defaultAgent: 'claude-opus', defaultMode: 'DO', defaultEffort: null, modes: ['DO', 'DISCUSS'], agents: AGENTS }
+	{
+		project: 'wiki', defaultAgent: 'claude-opus', defaultMode: 'DO', defaultEffort: null,
+		modes: ['DO', 'DISCUSS'], agents: AGENTS,
+		cores: [{ name: 'cores:2', cores: 2 }], memory: [{ name: 'memory:4', memory: '4Gi' }]
+	}
 ];
 
 export function chip(over: Partial<Chip> = {}): Chip {
@@ -37,6 +43,8 @@ export function parsed(line: string, over: Partial<QuickAdd> = {}): QuickAdd {
 		agent: 'gpt-sol',
 		mode: 'ASK',
 		effort: 'high',
+		cores: null,
+		memory: null,
 		local: false,
 		manualSteps: false,
 		autoMerge: false,

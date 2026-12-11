@@ -27,6 +27,8 @@ async function settle(ms = 0) {
 function parser(line: string, project: string | null): Parse {
 	const chips = [];
 	let agent: string | null = 'gpt-sol';
+	let cores: string | null = null;
+	let memory: string | null = null;
 	for (const m of line.matchAll(/(?<=^|\s)([@*])(\S+)/g)) {
 		const known = m[1] === '@' ? ['claude-opus', 'gpt-sol'].includes(m[2]) : m[2] === 'do';
 		const kind = m[1] === '@' ? ('AGENT' as const) : ('MODE' as const);
@@ -46,9 +48,26 @@ function parser(line: string, project: string | null): Parse {
 			project = named[1];
 		}
 	}
+	const selected = OPTIONS.find((o) => o.project === project);
+	for (const m of line.matchAll(/(?<=^|\s)(cores:|mem:)(\S+)/g)) {
+		const isCores = m[1] === 'cores:';
+		const choices = isCores ? selected?.cores : selected?.memory;
+		const choice = choices?.find((c) => c.name.toLowerCase() === m[2].toLowerCase());
+		const kind = isCores ? ('CORES' as const) : ('MEMORY' as const);
+		const resource = isCores ? 'cores' : 'memory';
+		chips.push(chip({
+			kind, start: m.index, end: m.index + m[0].length, text: m[0], value: choice?.name ?? null,
+			error: choice ? null : `no ${resource} choice "${m[2]}"`
+		}));
+		if (choice) {
+			if (isCores) cores = choice.name;
+			else memory = choice.name;
+		}
+	}
 	const title = line
 		.replace(/(?<=^|\s)\+\S+/g, '')
 		.replace(/(?<=^|\s)[@*]\S+/g, '')
+		.replace(/(?<=^|\s)(?:cores:|mem:)\S+/g, '')
 		.replace(/\\([@*])/g, '$1')
 		.replace(/\s+/g, ' ')
 		.trim();
@@ -57,6 +76,8 @@ function parser(line: string, project: string | null): Parse {
 		title,
 		project,
 		agent,
+		cores,
+		memory,
 		chips,
 		problems,
 		ok: problems.length === 0 && chips.every((c) => c.error === null)
@@ -156,6 +177,25 @@ describe('QuickAdd', () => {
 		expect(mode.textContent).toContain('no mode or flag "dooo"');
 		expect(agent.textContent).toContain('no agent "nobody"');
 		expect(line.getAttribute('aria-invalid')).toBe('true');
+	});
+
+	it('shows resource chips and refuses an unknown resource without saving', async () => {
+		const { created, line } = mount();
+		await type(line, 'Build cores:cores:8 mem:memory:16');
+		await settle(DELAY);
+		expect(chips().map((c) => c.textContent?.replace(/\s+/g, ' ').trim())).toEqual([
+			'cores:cores:8 ×', 'mem:memory:16 ×'
+		]);
+		await fireEvent.keyDown(line, { key: 'Enter' });
+		await settle();
+		expect(created[0].draft).toMatchObject({ title: 'Build', cores: 'cores:8', memory: 'memory:16' });
+
+		await type(line, 'Build cores:unknown');
+		await fireEvent.keyDown(line, { key: 'Enter' });
+		await settle(DELAY);
+		expect(created).toHaveLength(1);
+		expect(chips()[0].className).toContain('danger');
+		expect(screen.getByRole('alert').textContent).toContain('cores:unknown: no cores choice "unknown"');
 	});
 
 	it('removes a chip by putting its text back in the title', async () => {

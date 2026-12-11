@@ -61,7 +61,8 @@ func (n *newTaskRows) StampNewTask(_ context.Context, r store.TaskRow) error {
 // child of task 40 and blocked by task 41.
 func typedSpec() route.NewTaskSpec {
 	return route.NewTaskSpec{Title: "Fix the parser", Description: "<p>Do it.</p>", Project: "hollingsworth",
-		Agent: "claude-opus", Mode: event.NewTaskDiscuss, Effort: "high", Labels: []string{"discuss", route.LocalLabel},
+		Agent: "claude-opus", Mode: event.NewTaskDiscuss, Effort: "high", Cores: "cores:8", Memory: "memory:16",
+		Labels:    []string{"discuss", route.LocalLabel},
 		Relations: []route.NewTaskRelation{{Kind: "parenttask", Other: 40}, {Kind: "blocked", Other: 41}}}
 }
 
@@ -130,7 +131,7 @@ func TestCreateTaskSetsItsTypedFields(t *testing.T) {
 		t.Fatalf("task %+v, want claude-opus, discuss and local, child of 40, blocked by 41", task)
 	}
 	want := store.TaskRow{VikunjaID: task.ID, Project: "hollingsworth", Title: "Fix the parser", Status: store.StatusBacklog,
-		Mode: store.ModeDiscuss, Agent: "claude-opus", Effort: "high", Local: true}
+		Mode: store.ModeDiscuss, Agent: "claude-opus", Effort: "high", Cores: "cores:8", Memory: "memory:16", Local: true}
 	// The row's description is the spec's HTML, without the mark line.
 	description := "<p>Do it.</p>"
 	want.Description = &description

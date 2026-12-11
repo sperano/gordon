@@ -365,6 +365,10 @@ input NewTaskFields {
   "ASK, DO or DISCUSS: the other modes run only on a task their owner created in Vikunja."
   mode: TaskMode
   effort: String
+  "The name of a configured cores choice; null takes the project default."
+  cores: String
+  "The name of a configured memory limit choice; null takes the project default."
+  memory: String
   local: Boolean = false
   manualSteps: Boolean = false
   "Auto merge: the task carries the trusted auto-merge label from the start, so its pull request is merged once its checks and reviews pass. Refused when no auto-merge label and its trusted creator are configured."
@@ -1023,6 +1027,8 @@ enum QuickAddChipKind {
   MODE
   FLAG
   EFFORT
+  CORES
+  MEMORY
   RELATION
 }
 
@@ -1069,6 +1075,10 @@ type QuickAdd {
   mode: TaskMode
   "Null for the agent's own effort."
   effort: String
+  "The configured cores choice set by cores:<choice>; null takes the project default."
+  cores: String
+  "The configured memory choice set by mem:<choice>; null takes the project default."
+  memory: String
   local: Boolean!
   manualSteps: Boolean!
   "Auto merge, set by *auto-merge."

@@ -384,7 +384,7 @@ func (e *Executor) stampNewTask(ctx context.Context, id int64, spec route.NewTas
 		return worker.Permanent(errNoNewTaskRows)
 	}
 	return e.NewTasks.StampNewTask(ctx, store.TaskRow{VikunjaID: id, Project: spec.Project, Title: spec.Title,
-		Mode: store.TaskMode(spec.Mode), Agent: spec.Agent, Effort: spec.Effort,
+		Mode: store.TaskMode(spec.Mode), Agent: spec.Agent, Effort: spec.Effort, Cores: spec.Cores, Memory: spec.Memory,
 		Local:       slices.Contains(spec.Labels, route.LocalLabel),
 		ManualSteps: slices.Contains(spec.Labels, route.ManualStepsLabel),
 		Description: store.FillDescription(spec.Description)})

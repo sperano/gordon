@@ -55,6 +55,12 @@ describe('NewTaskForm', () => {
 		expect(field<HTMLSelectElement>('Agent').selectedOptions[0].textContent).toBe('Default (gpt-sol)');
 		expect(field<HTMLSelectElement>('Mode').value).toBe('ASK');
 		expect([...field<HTMLSelectElement>('Mode').options].map((o) => o.textContent)).toEqual(['ask', 'do', 'discuss']);
+		expect([...field<HTMLSelectElement>('Cores').options].map((o) => o.textContent)).toEqual([
+			'Project default', 'cores:2 (2 cores)', 'cores:8 (8 cores)'
+		]);
+		expect([...field<HTMLSelectElement>('Memory').options].map((o) => o.textContent)).toEqual([
+			'Project default', 'memory:4 (4Gi)', 'memory:16 (16Gi)'
+		]);
 		expect(efforts()).toEqual(['Default (high)', 'low', 'medium', 'high', 'xhigh']);
 		expect(document.querySelector('input[type="file"]')).toBeNull();
 		expect(screen.getByText('Markdown, saved as written: no token is read here.')).toBeTruthy();
@@ -70,10 +76,14 @@ describe('NewTaskForm', () => {
 		await choose('Agent', 'deepseek');
 		expect(efforts()).toEqual([]);
 		expect(screen.getByText('deepseek takes no effort setting.')).toBeTruthy();
+		await choose('Cores', 'cores:8');
+		await choose('Memory', 'memory:16');
 		await choose('Project', 'wiki');
 		expect([...field<HTMLSelectElement>('Mode').options].map((o) => o.value)).toEqual(['DO', 'DISCUSS']);
 		expect(field<HTMLSelectElement>('Mode').value).toBe('DO');
 		expect(field<HTMLSelectElement>('Agent').options[0].textContent).toBe('Default (claude-opus)');
+		expect(field<HTMLSelectElement>('Cores').value).toBe('');
+		expect(field<HTMLSelectElement>('Memory').value).toBe('');
 	});
 
 	it('saves for later with typed fields, then starts a new task under a new key', async () => {
@@ -81,6 +91,8 @@ describe('NewTaskForm', () => {
 		await fireEvent.input(field('Title'), { target: { value: ' Fix it ' } });
 		await fireEvent.input(field('Description'), { target: { value: 'See @eric and *this* +that' } });
 		await choose('Mode', 'DISCUSS');
+		await choose('Cores', 'cores:8');
+		await choose('Memory', 'memory:16');
 		await fireEvent.click(screen.getByRole('checkbox', { name: 'Local' }));
 		await fireEvent.click(screen.getByRole('checkbox', { name: 'Auto merge' }));
 		await fireEvent.click(screen.getByRole('button', { name: 'Save for later' }));
@@ -96,6 +108,8 @@ describe('NewTaskForm', () => {
 					agent: '',
 					mode: 'DISCUSS',
 					effort: '',
+					cores: 'cores:8',
+					memory: 'memory:16',
 					local: true,
 					manualSteps: false,
 					autoMerge: true,
@@ -165,6 +179,8 @@ describe('NewTaskForm', () => {
 			title: 'Fix it',
 			agent: 'gpt-sol',
 			effort: 'xhigh',
+			cores: 'cores:2',
+			memory: 'memory:4',
 			manualSteps: true,
 			autoMerge: true,
 			relations: [{ kind: 'BLOCKED_BY', task: '12', title: 'Add retry' }]
@@ -174,6 +190,8 @@ describe('NewTaskForm', () => {
 		expect(field<HTMLSelectElement>('Project').value).toBe('wiki');
 		expect(field<HTMLSelectElement>('Agent').value).toBe('gpt-sol');
 		expect(screen.getByRole<HTMLInputElement>('radio', { name: 'xhigh' }).checked).toBe(true);
+		expect(field<HTMLSelectElement>('Cores').value).toBe('cores:2');
+		expect(field<HTMLSelectElement>('Memory').value).toBe('memory:4');
 		expect(screen.getByRole<HTMLInputElement>('checkbox', { name: 'Manual steps after merge' }).checked).toBe(true);
 		expect(screen.getByRole<HTMLInputElement>('checkbox', { name: 'Auto merge' }).checked).toBe(true);
 		expect(within(screen.getByRole('list', { name: 'Blocked by: picked' })).getByText('#12 Add retry')).toBeTruthy();

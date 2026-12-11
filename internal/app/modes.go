@@ -248,8 +248,13 @@ func githubReader(cfg config.Worker, m *metrics.Metrics, app *githubapp.App) ups
 
 func processor(cfg config.Worker, s *store.Store, m *metrics.Metrics, log *slog.Logger, projects *worker.Limiter,
 	vikunja upstream.Vikunja, github upstream.GitHub, keys *mcp.Keyring) *worker.Processor {
+	var cores map[string]int
+	var memory map[string]string
+	if cfg.Kelos != nil {
+		cores, memory = cfg.Kelos.Dispatch.CoreLabels, cfg.Kelos.Dispatch.MemoryLabels
+	}
 	p := &worker.Processor{
-		Store: s, Router: route.Router{Config: cfg.Routing},
+		Store: s, Router: route.Router{Config: cfg.Routing, Cores: cores, Memory: memory},
 		State: worker.StateReader{Config: cfg.Routing, Tasks: vikunja, PRs: github, History: github,
 			Thread:   transcript.Thread{Store: s, Service: cfg.Routing.Policy.VikunjaServiceUser},
 			Branches: github, Reviews: github, TaskPRs: s, Defaults: s, Linked: s, Relations: s, Steps: s, Refs: s,
