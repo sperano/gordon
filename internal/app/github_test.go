@@ -86,7 +86,8 @@ func TestExecutorsRouteGitHubKindsToTheApp(t *testing.T) {
 	for kind, want := range map[action.Kind][]string{
 		action.React: both, action.AddLabel: both, action.RemoveLabel: both, action.PostNotice: both,
 		action.ConvertDraft: {upstream.ProviderGitHub}, action.SkippedChecks: {upstream.ProviderGitHub},
-		action.MoveBucket: {upstream.ProviderVikunja},
+		action.ClosePullRequest: {upstream.ProviderGitHub},
+		action.MoveBucket:       {upstream.ProviderVikunja},
 	} {
 		if got := providers(t, out[kind]); !slices.Equal(got, want) {
 			t.Errorf("%s writes to %v, want %v", kind, got, want)

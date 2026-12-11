@@ -51,6 +51,8 @@
 	</div>
 	{#if task.archived}
 		<p class="archived" role="note">Archived from Vikunja: read-only. No command can be sent to this task.</p>
+	{:else if task.deleted}
+		<p class="archived" role="note">Deleted: left out of the board, the list and the inbox.</p>
 	{/if}
 	<p class="fields">
 		<a class="chip project" href={boardHref(task.project)} title="Back to the {task.project} board">{task.project}</a>

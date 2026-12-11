@@ -181,10 +181,17 @@ describe('TaskPage command row', () => {
 	it('shows the commands of the task as it stands, and follows its status', async () => {
 		const { status } = setup(thread({ pullRequests: [pr] }));
 		await settle();
-		expect(buttons()).toEqual(['Re-review', 'Auto merge', 'Close as done', "Close as won't do", 'Cancel']);
+		expect(buttons()).toEqual(['Re-review', 'Auto merge', 'Close as done', "Close as won't do", 'Cancel', 'Delete']);
 		await status('REVIEW');
-		expect(buttons()).toEqual(['Re-review', 'Auto merge', 'Close as done', "Close as won't do"]);
+		expect(buttons()).toEqual(['Re-review', 'Auto merge', 'Close as done', "Close as won't do", 'Delete']);
 		await status('WONT_DO');
+		expect(buttons()).toEqual(['Delete']);
+	});
+
+	it('offers no delete on a task deleted already', async () => {
+		const t = thread({ pullRequests: [pr] });
+		setup({ ...t, task: { ...t.task, status: 'WONT_DO', deleted: true } });
+		await settle();
 		expect(screen.queryByRole('group', { name: 'No-model commands' })).toBeNull();
 	});
 

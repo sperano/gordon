@@ -88,6 +88,7 @@ func (ledger) TaskRuns(int64, []run.Family) []route.RunRecord { return nil }
 func (ledger) DoingEntry(int64) route.DoingMark               { return route.DoingMark{} }
 func (ledger) TaskStatus(int64) string                        { return "" }
 func (ledger) TaskArchived(int64) bool                        { return false }
+func (ledger) TaskDeleted(int64) bool                         { return false }
 func (l ledger) RunTask(int64, route.TaskSeed) run.TaskKey {
 	if l.key == (run.TaskKey{}) {
 		return legacyKey

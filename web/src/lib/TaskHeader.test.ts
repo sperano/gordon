@@ -41,6 +41,12 @@ describe('TaskHeader', () => {
 		expect(live.queryByRole('note')).toBeNull();
 	});
 
+	it('says a deleted task is off the board, the list and the inbox', () => {
+		const t = thread();
+		render(TaskHeader, { task: { ...t.task, deleted: true }, relations: t.relations, pullRequests: [] });
+		expect(screen.getByRole('note').textContent).toBe('Deleted: left out of the board, the list and the inbox.');
+	});
+
 	it('shows the snooze in force, and its control only with an API on an open task', () => {
 		const t = thread();
 		const api = { snooze: async () => ({ id: '1' }), unsnooze: async () => ({ id: '1' }) };
