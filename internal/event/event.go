@@ -121,7 +121,11 @@ type Vikunja struct {
 
 // Task is a Vikunja task snapshot, from a delivery or a fresh read.
 type Task struct {
-	ID        int64 `json:"id"`
+	ID int64 `json:"id"`
+	// GordonID is the task's Gordon id, set by the reader that resolved
+	// an agent branch naming it (run.TaskRef): 0 when unread or the task
+	// has no row.
+	GordonID  int64 `json:"gordon_id,omitempty"`
 	ProjectID int64 `json:"project_id"`
 	// Title and Description (HTML) are Vikunja's: a run's prompt quotes
 	// its task row's instead once the row has a description

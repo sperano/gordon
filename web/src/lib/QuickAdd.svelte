@@ -21,6 +21,8 @@
 	import {
 		afterFailure,
 		confirmText,
+		CREATED_NOTICE_MS,
+		fades,
 		keyFor,
 		storedNotice,
 		watchCreate,
@@ -59,6 +61,8 @@
 	/** The task's idempotency key, kept until it is stored, bound to the project it was sent for. */
 	let held: HeldKey | undefined;
 	let stopWatch: (() => void) | undefined;
+	/** Clears the notice of a created task once CREATED_NOTICE_MS passed. */
+	let fade: ReturnType<typeof setTimeout> | undefined;
 	let timer: ReturnType<typeof setTimeout> | undefined;
 	let input: HTMLInputElement;
 
@@ -66,9 +70,14 @@
 	/** The parse of the line as it reads now; an older one is shown until the new one arrives. */
 	const current = $derived(parsed?.line === line);
 	const summary = $derived(parsed && parsed.project ? summaryOf(parsed) : '');
+	/** The project the task goes to: the line's once read, else the panel's; null when none. */
+	const target = $derived(parsed ? parsed.project : project);
+	/** The line's +project token that names no project: the banner says so instead of the target. */
+	const unknownProject = $derived(parsed?.chips.find((c) => c.kind === 'PROJECT' && c.error !== null));
 
+	/** The line's fields but its project, which the target banner shows. */
 	function summaryOf(p: QuickAdd): string {
-		const parts = [p.project, p.agent ?? 'no agent', p.mode ? modeLabel(p.mode) : '', p.effort ?? ''];
+		const parts = [p.agent ?? 'no agent', p.mode ? modeLabel(p.mode) : '', p.effort ?? ''];
 		return parts.filter((s) => s !== '' && s !== null).join(' · ');
 	}
 
@@ -180,6 +189,14 @@
 				(o) => {
 					if (notice?.key === key) {
 						notice = { ...notice, outcome: o };
+						if (fades(o)) {
+							clearTimeout(fade);
+							fade = setTimeout(() => {
+								if (notice?.key === key) {
+									notice = undefined;
+								}
+							}, CREATED_NOTICE_MS);
+						}
 					}
 				}
 			);
@@ -196,7 +213,10 @@
 		}
 	}
 
-	onDestroy(() => stopWatch?.());
+	onDestroy(() => {
+		stopWatch?.();
+		clearTimeout(fade);
+	});
 
 	/** Tab: the full form with what the line says. A token that names
 	 * nothing is listed there, never carried as text nor dropped unsaid. */
@@ -234,6 +254,15 @@
 </script>
 
 <div class="quick-add">
+	<p class={['target', (target === null || unknownProject) && 'missing']} id={`${uid}-target`} aria-live="polite">
+		{#if unknownProject}
+			<code>{unknownProject.text}</code>: {unknownProject.error}.
+		{:else if target === null}
+			No project yet: add <code>+project</code> to the line.
+		{:else}
+			Creates in <strong class="project">{target}</strong>
+		{/if}
+	</p>
 	{#if parsed && parsed.chips.length > 0}
 		<ul class="chips" aria-label="Recognized in the line">
 			{#each parsed.chips as chip, i (`${chip.start}:${chip.text}`)}
@@ -262,7 +291,7 @@
 		autocomplete="off"
 		spellcheck="false"
 		placeholder="Fix the flaky retry +gordon @claude-opus *do !high #12"
-		aria-describedby={`${uid}-hint`}
+		aria-describedby={`${uid}-target ${uid}-hint`}
 		aria-invalid={parsed && current && !parsed.ok ? 'true' : undefined}
 		oninput={edited}
 		onkeydown={keydown}
@@ -297,7 +326,7 @@
 	{/if}
 	<p class="hint" id={`${uid}-hint`}>
 		<kbd>Enter</kbd> saves for later, <kbd>Ctrl</kbd>+<kbd>Enter</kbd> asks now, <kbd>Tab</kbd> opens the full form.
-		Tokens: <code>+project</code> <code>@agent</code> <code>*mode</code> or <code>*local</code>
+		Tokens: <code>+project</code> <code>@agent</code> <code>*mode</code>, <code>*local</code> or <code>*auto-merge</code>
 		<code>!effort</code> <code>#task</code> (<code>#parent:12</code>, <code>#blocked:12</code>); write
 		<code>\@word</code> or <code>"@word"</code> for plain text.
 	</p>
@@ -308,6 +337,25 @@
 		display: flex;
 		flex-direction: column;
 		gap: var(--space-2);
+	}
+	.target {
+		display: flex;
+		flex-wrap: wrap;
+		align-items: baseline;
+		gap: var(--space-2);
+		margin: 0;
+		padding: var(--space-2) var(--space-3);
+		border-radius: var(--radius-sm);
+		color: var(--color-info);
+		background: var(--color-info-bg);
+	}
+	.target.missing {
+		color: var(--color-danger);
+		background: var(--color-danger-bg);
+	}
+	.target .project {
+		font-size: var(--font-size-lg);
+		font-family: var(--font-mono);
 	}
 	.label {
 		font-size: var(--font-size-sm);

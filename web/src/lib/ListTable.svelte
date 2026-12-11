@@ -6,6 +6,7 @@
 	import { parentTone } from './board';
 	import { age, modeLabel, taskHref } from './inbox';
 	import { COLUMN_LABELS, type ListColumn, type ListRow, type ListSort, type SortColumn } from './tasklist';
+	import { taskNumber } from './tasknumber';
 
 	interface Props {
 		rows: ListRow[];
@@ -50,7 +51,7 @@
 					{#each columns as column (column)}
 						<td class={column}>
 							{#if column === 'id'}
-								#{task.vikunjaId}
+								{taskNumber(task)}
 							{:else if column === 'title'}
 								<a href={taskHref(task)}>{task.title}</a>
 							{:else if column === 'project'}

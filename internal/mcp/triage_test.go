@@ -55,11 +55,12 @@ func TestTriageIdentitySeesItsOwnTools(t *testing.T) {
 	for _, tl := range list.Tools {
 		names = append(names, tl.Name)
 	}
-	if !reflect.DeepEqual(names, []string{ToolFindTriageTasks, ToolFileTriageTask}) {
+	if !reflect.DeepEqual(names, []string{ToolFindTriageTasks, ToolFileTriageTask, ToolMoveTask}) {
 		t.Fatalf("tools %v", names)
 	}
-	if list.Tools[0].Annotations["readOnlyHint"] != true || list.Tools[1].Annotations["readOnlyHint"] != false {
-		t.Errorf("annotations %v %v", list.Tools[0].Annotations, list.Tools[1].Annotations)
+	if list.Tools[0].Annotations["readOnlyHint"] != true || list.Tools[1].Annotations["readOnlyHint"] != false ||
+		list.Tools[2].Annotations["readOnlyHint"] != false {
+		t.Errorf("annotations %v %v %v", list.Tools[0].Annotations, list.Tools[1].Annotations, list.Tools[2].Annotations)
 	}
 	var init struct {
 		Instructions string `json:"instructions"`

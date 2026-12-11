@@ -32,7 +32,8 @@ type Roles struct {
 var workerTables = []string{"decisions", "requests", "runs", "actions", "run_completions", "doing_entries",
 	"tasks", "task_relations", "project_settings", "task_pull_requests", "transcript_entries", "post_merge_steps",
 	"notice_posts", "run_streams", "run_attempts", "run_events", "agent_sessions", "pull_request_files",
-	"pull_request_drafts", "agent_subtasks", "subtask_wakes", "run_deliveries", "ntfy_sends"}
+	"pull_request_drafts", "agent_subtasks", "subtask_wakes", "run_deliveries", "ntfy_sends",
+	"github_rate_limits"}
 
 // workerUpdates are the columns the worker may update in each of
 // workerTables; a table it never updates (decisions) has no entry. A
@@ -83,6 +84,9 @@ var workerUpdates = map[string]string{
 	// An ntfy send's reservation gets its outcome; its head and attempt
 	// are fixed.
 	"ntfy_sends": "outcome, updated_at",
+	// A rate limit's row is replaced by each newer reading of its
+	// resource; the resource is fixed.
+	"github_rate_limits": `"limit", remaining, used, resets_at, read_at`,
 	// project_settings has no entry: the worker seeds and reads them, the
 	// receiver's /v2/ API edits them. task_pull_requests and
 	// transcript_entries have none either: a link and an entry are fixed
@@ -143,7 +147,8 @@ const (
 
 // workerInsertCondition is the worker's insert check: a synthetic row
 // that is no agent's, or an agent's command row that is not synthetic
-// and carries one of event.AgentCommands on a task or, under an agent's
+// and carries one of event.AgentCommands or event.AgentSharedCommands on
+// a task or, under an agent's
 // key, one of event.AgentProjectCommands on a project.
 var (
 	workerInsertCondition = "(source IN ('" + string(event.SourceVikunja) + "', '" + string(event.SourceGitHub) +
@@ -156,10 +161,16 @@ var (
 		sqlList(commandNames(event.AgentProjectCommands)) + "))))"
 )
 
-// agentCommandNames are event.AgentCommands as text: the only commands
-// an agent's row on a task may carry, so no agent row is ever the
-// owner's go on its own proposals (event.OwnerSubtaskCommands).
-func agentCommandNames() []string { return commandNames(event.AgentCommands) }
+// agentCommandNames are event.AgentCommands and event.AgentSharedCommands
+// as text: the only commands an agent's row on a task may carry, so no
+// agent row is ever the owner's go on its own proposals
+// (event.OwnerSubtaskCommands).
+func agentCommandNames() []string { return commandNames(agentTaskCommands()) }
+
+// agentTaskCommands are the commands an agent's row on a task may carry.
+func agentTaskCommands() []event.CommandName {
+	return slices.Concat(event.AgentCommands, event.AgentSharedCommands)
+}
 
 // commandNames are names as text.
 func commandNames(names []event.CommandName) []string {
@@ -258,7 +269,7 @@ var ErrSameRole = errors.New("receiver, worker and web roles must differ")
 // receiverSettingsColumns are the project_settings columns the receiver's
 // /v2/ API may update: a project's defaults and who edited them, never
 // its name.
-const receiverSettingsColumns = "default_agent, default_mode, default_effort, reviewers, concurrency_slots, " +
+const receiverSettingsColumns = "color, default_agent, default_mode, default_effort, reviewers, concurrency_slots, " +
 	"fix_suggestions, updated_at, updated_by"
 
 // receiverTaskColumns are the tasks columns the receiver's /v2/ API reads:

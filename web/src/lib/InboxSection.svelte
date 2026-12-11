@@ -35,6 +35,11 @@
 						{#if task.effort}<span class="chip">effort {task.effort}</span>{/if}
 						{#if task.local}<span class="chip warning">local</span>{/if}
 						{#if task.manualSteps}<span class="chip attention">manual steps</span>{/if}
+						{#each task.pullRequests ?? [] as pr (pr.url)}
+							<a class="chip merged" href={pr.url} target="_blank" rel="noopener noreferrer"
+								>{pr.repository}#{pr.number}</a
+							>
+						{/each}
 						<time datetime={task.updatedAt} title={formatTime(task.updatedAt)}>{age(task.updatedAt, now)}</time>
 					</span>
 				</li>
@@ -110,6 +115,9 @@
 		flex-wrap: wrap;
 		align-items: baseline;
 		gap: var(--space-1);
+	}
+	a.chip {
+		text-decoration: none;
 	}
 	time {
 		color: var(--color-muted);

@@ -92,6 +92,14 @@ func TestPRStartTextPicksTheConflictOpenerAndLineByName(t *testing.T) {
 		"vik-1809-gordon-pr-conflict-7-89abcdef":                        PRFollowUpStartedLines,
 		"vik-1809-gordon-pr-conflict-7-89abcdef-01234567-extra":         PRFollowUpStartedLines,
 		"xvik-1809-gordon-pr-conflict-7-89abcdef-01234567":              PRFollowUpStartedLines,
+		"task-90-gordon-conflict-7-89abcdef-01234567":                   ConflictStartedLines,
+		"task-90-9ea53e0a-conflict-970-89abcdef-01234567-retry2":        ConflictStartedLines,
+		"task-90-gordon-followup-7-rev9":                                PRFollowUpStartedLines,
+		"xtask-90-gordon-conflict-7-89abcdef-01234567":                  PRFollowUpStartedLines,
+		"grdn-90-gordon-conflict-7-89abcdef-01234567":                   ConflictStartedLines,
+		"grdn-90-9ea53e0a-conflict-970-89abcdef-01234567-retry2":        ConflictStartedLines,
+		"grdn-90-gordon-followup-7-rev9":                                PRFollowUpStartedLines,
+		"xgrdn-90-gordon-conflict-7-89abcdef-01234567":                  PRFollowUpStartedLines,
 	}
 	for name, pool := range cases {
 		paragraphs := strings.Split(PRStartText(PRStartInfo{Task: name}), "\n\n")

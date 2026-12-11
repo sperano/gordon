@@ -46,8 +46,12 @@ func TestGrantWorkerRecordsSubtasksAndWakes(t *testing.T) {
 	if err != nil || len(have.Items) != 2 || have.Wake != nil {
 		t.Fatalf("web AgentSubtasksOf = %+v, %v; want both, the wake fired", have, err)
 	}
-	if st, err := wr.ProposalStateOf(ctx, sub); err != nil || st != route.ProposalApproved {
-		t.Fatalf("web ProposalStateOf = %q, %v", st, err)
+	if p, err := wr.ProposalOf(ctx, sub); err != nil || p.ID == 0 || p.Parent != subtaskParent ||
+		p.State != route.ProposalApproved {
+		t.Fatalf("web ProposalOf = %+v, %v; want the approved proposal of %d", p, err, subtaskParent)
+	}
+	if p, err := wr.ProposalOf(ctx, subtaskParent); err != nil || p != (store.OwnProposal{}) {
+		t.Fatalf("web ProposalOf(parent) = %+v, %v; want none", p, err)
 	}
 	conn := connect(t, storetest.WithUser(t, dbURL, web, rolePassword))
 	for _, q := range []string{`UPDATE agent_subtasks SET state = 'approved'`, `DELETE FROM subtask_wakes`,

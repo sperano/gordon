@@ -30,6 +30,20 @@ describe('ThreadEntry', () => {
 		expect(container.querySelector('.body em')?.textContent).toBe('finding');
 	});
 
+	it("renders a Vikunja comment written as Markdown, and one in HTML as HTML", () => {
+		const md = render(ThreadEntry, { now: NOW,
+			entry: entry(1, { source: 'vikunja', kind: 'agent_reply', body: '**Done**\n\n- one\n- two' })
+		});
+		expect(md.container.querySelector('.body strong')?.textContent).toBe('Done');
+		expect([...md.container.querySelectorAll('.body li')].map((li) => li.textContent)).toEqual(['one', 'two']);
+		md.unmount();
+		const html = render(ThreadEntry, { now: NOW,
+			entry: entry(1, { source: 'vikunja', kind: 'comment', body: '<p>**kept**</p>' })
+		});
+		expect(html.container.querySelector('.body p')?.textContent).toBe('**kept**');
+		expect(html.container.querySelector('.body strong')).toBeNull();
+	});
+
 	it("shows Vikunja's avatar and falls back to the account initial if it cannot load", async () => {
 		const { container } = render(ThreadEntry, { now: NOW, entry: entry(1, { author: 'claude-opus' }) });
 		const image = container.querySelector<HTMLImageElement>('.avatar img');
@@ -160,6 +174,23 @@ describe('ThreadEntry', () => {
 		expect(container.querySelector('.event .chip')?.textContent).toBe('merge_train');
 		expect(screen.getByRole('link', { name: 'https://example.com/x' })).toBeTruthy();
 		expect(container.querySelector('details')).toBeNull();
+	});
+
+	it("shows a run event without its Kelos run name", () => {
+		const { container } = render(ThreadEntry, { now: NOW,
+			entry: entry(1, { source: 'gordon', kind: 'run_event', author: 'claude-opus', detail: 'started', ref: 'vik-1-x-impl-opus', body: '' })
+		});
+		expect(container.querySelector('.event .what')?.textContent?.replace(/\s+/g, ' ').trim()).toBe('run claude-opus started');
+		expect(container.textContent).not.toContain('vik-1-x-impl-opus');
+		expect(container.querySelector('.event code')).toBeNull();
+	});
+
+	it('still links a pull request event by its ref', () => {
+		const { container } = render(ThreadEntry, { now: NOW,
+			entry: entry(1, { source: 'github', kind: 'pr_event', author: 'claude-opus', detail: 'opened', ref: 'https://github.com/o/r/pull/7', body: '' })
+		});
+		expect(screen.getByRole('link', { name: 'https://github.com/o/r/pull/7' }).getAttribute('href')).toBe('https://github.com/o/r/pull/7');
+		expect(container.querySelector('.event .what')?.textContent?.replace(/\s+/g, ' ').trim()).toBe('pull request claude-opus opened https://github.com/o/r/pull/7');
 	});
 
 	it('offers the branch on a message only when the page can create one, and lists its branches', async () => {

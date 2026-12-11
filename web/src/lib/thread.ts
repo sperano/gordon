@@ -6,6 +6,7 @@ import type { MessageMode } from './commands';
 import type { DescriptionFormat } from './description';
 import type { TaskMode } from './inbox';
 import type { RunStreamData } from '../run/lib/stored';
+import { AGENT_SUBTASKS_FIELDS, OWN_PROPOSAL_FIELDS, type AgentSubtasks, type OwnProposal } from './subtasks';
 
 /** The most entries or events one read returns: the API's bound. */
 export const PAGE_LIMIT = 1000;
@@ -21,6 +22,7 @@ export const ATTACHMENT_FIELDS = 'id vikunjaId fileName contentType size created
 const SIDE_FIELDS = `${SUMMARY}
     messageModes
     agents
+    moveProjects
     description
     descriptionFormat
     attachments { ${ATTACHMENT_FIELDS} }
@@ -34,7 +36,9 @@ const SIDE_FIELDS = `${SUMMARY}
     siblings { ...Related }
     pullRequests { repository number url }
     runs { name family agent state phase generation createdAt updatedAt }
-    runStreams { taskUid runName run attempts events dropped sourceDropped ended createdAt updatedAt }`;
+    runStreams { taskUid runName run attempts events dropped sourceDropped ended createdAt updatedAt }
+    ${AGENT_SUBTASKS_FIELDS}
+    ${OWN_PROPOSAL_FIELDS}`;
 
 const RELATED_FRAGMENT = 'fragment Related on TaskSummary { id vikunjaId project title status }';
 
@@ -178,6 +182,8 @@ export interface Thread {
 	messageModes: MessageMode[];
 	/** The agents the task may be set to; none in a project Gordon does not route. */
 	agents: string[];
+	/** The projects the task may be moved to: every routed one but its own; none in a project Gordon does not route. */
+	moveProjects: string[];
 	/** The task's description in descriptionFormat; null while it has none. */
 	description: string | null;
 	/** Vikunja's HTML, or the Markdown of an edit in Gordon. */
@@ -188,6 +194,10 @@ export interface Thread {
 	pullRequests: PullRequest[];
 	runs: RunSummary[];
 	runStreams: RunStreamData[];
+	/** The subtasks the task's agent created, its proposals waiting for the owner's go among them. */
+	agentSubtasks: AgentSubtasks;
+	/** When the task is an agent's subtask, its own proposal; null otherwise. */
+	ownProposal: OwnProposal | null;
 	entries: Entry[];
 	/** Whether the transcript holds more than MAX_ENTRIES: the oldest are read, the stream brings the rest. */
 	truncated: boolean;
@@ -212,11 +222,14 @@ export async function loadThread(fetchFn: Fetch, id: string): Promise<Thread | n
 		attachments,
 		messageModes,
 		agents,
+		moveProjects,
 		relations,
 		siblings,
 		pullRequests,
 		runs,
 		runStreams,
+		agentSubtasks,
+		ownProposal,
 		transcript,
 		...task
 	} = answer.task;
@@ -240,11 +253,14 @@ export async function loadThread(fetchFn: Fetch, id: string): Promise<Thread | n
 		attachments,
 		messageModes,
 		agents,
+		moveProjects,
 		relations,
 		siblings,
 		pullRequests,
 		runs,
 		runStreams,
+		agentSubtasks,
+		ownProposal,
 		entries,
 		truncated: next !== null
 	};
@@ -261,8 +277,22 @@ export async function loadSide(fetchFn: Fetch, id: string): Promise<ThreadSide |
 	if (!answer.task) {
 		return null;
 	}
-	const { description, descriptionFormat, attachments, messageModes, agents, relations, siblings, pullRequests, runs, runStreams, ...task } =
-		answer.task;
+	const {
+		description,
+		descriptionFormat,
+		attachments,
+		messageModes,
+		agents,
+		moveProjects,
+		relations,
+		siblings,
+		pullRequests,
+		runs,
+		runStreams,
+		agentSubtasks,
+		ownProposal,
+		...task
+	} = answer.task;
 	return {
 		task,
 		description,
@@ -270,11 +300,14 @@ export async function loadSide(fetchFn: Fetch, id: string): Promise<ThreadSide |
 		attachments,
 		messageModes,
 		agents,
+		moveProjects,
 		relations,
 		siblings,
 		pullRequests,
 		runs,
-		runStreams
+		runStreams,
+		agentSubtasks,
+		ownProposal
 	};
 }
 
@@ -334,12 +367,16 @@ export type ThreadItem = { kind: 'entry'; entry: Entry } | { kind: 'run'; uid: s
 /** The transcript's run_event detail of a run that started. */
 export const RUN_STARTED = 'started';
 
+/** The entry kinds the thread leaves out: one line of bookkeeping each, shown on the task's history page. */
+export const HISTORY_ONLY_KINDS: ReadonlySet<string> = new Set(['run_event', 'command']);
+
 /**
  * The thread in order: each entry, and each run stream right after the
  * entry of its run's start (a run_event entry whose ref is the run's name
  * and whose detail is "started"; the n-th stream of a name after its
  * n-th start). A stream whose start is not in the transcript follows
- * every entry, oldest first.
+ * every entry, oldest first. Entries of HISTORY_ONLY_KINDS are left out:
+ * a run's start still places its stream.
  */
 export function placeRuns(entries: Entry[], streams: Pick<RunStreamData, 'taskUid' | 'runName'>[]): ThreadItem[] {
 	const pending = new Map<string, string[]>();
@@ -348,7 +385,9 @@ export function placeRuns(entries: Entry[], streams: Pick<RunStreamData, 'taskUi
 	}
 	const items: ThreadItem[] = [];
 	for (const entry of entries) {
-		items.push({ kind: 'entry', entry });
+		if (!HISTORY_ONLY_KINDS.has(entry.kind)) {
+			items.push({ kind: 'entry', entry });
+		}
 		if (entry.kind !== 'run_event' || entry.detail !== RUN_STARTED) {
 			continue;
 		}

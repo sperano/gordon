@@ -187,8 +187,9 @@ func Worker(ctx context.Context, cfg config.Worker, log *slog.Logger, onListen O
 	})
 	startTaskSync(g, cfg, s, vikunja, m, log)
 	startGitHubReconcile(g, cfg, s, github, m, log)
+	startRateLimits(g, cfg, s, app, log)
 	startReadinessReconcile(g, cfg, s, github, m, log)
-	if err := startRunEvents(g, cfg, s, m, log); err != nil {
+	if err := startRunEvents(g, cfg, s, k, m, log); err != nil {
 		g.cancel()
 		return err
 	}
@@ -251,7 +252,7 @@ func processor(cfg config.Worker, s *store.Store, m *metrics.Metrics, log *slog.
 		Store: s, Router: route.Router{Config: cfg.Routing},
 		State: worker.StateReader{Config: cfg.Routing, Tasks: vikunja, PRs: github, History: github,
 			Thread:   transcript.Thread{Store: s, Service: cfg.Routing.Policy.VikunjaServiceUser},
-			Branches: github, Reviews: github, TaskPRs: s, Defaults: s, Linked: s, Relations: s, Steps: s,
+			Branches: github, Reviews: github, TaskPRs: s, Defaults: s, Linked: s, Relations: s, Steps: s, Refs: s,
 			PRFiles: s, Log: log, Drafts: s, Subtasks: s},
 		Owner: cfg.ID, Concurrency: cfg.Concurrency, LeaseTTL: cfg.LeaseTTL,
 		MaxAttempts: cfg.MaxAttempts, Backoff: cfg.Backoff, Projects: projects,

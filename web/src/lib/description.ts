@@ -4,6 +4,7 @@
 // Markdown: the text is only ever shown in a textarea and sent back as
 // Markdown, never rendered as HTML.
 import { graphql, type Fetch } from './api';
+import { isHtml } from './html';
 
 export type DescriptionFormat = 'HTML' | 'MARKDOWN';
 
@@ -32,12 +33,12 @@ export function descriptionsApi(fetchFn: Fetch): DescriptionsApi {
 	};
 }
 
-/** The text the editor opens with: the Markdown as it is, an HTML description converted, none empty. */
+/** The text the editor opens with: Markdown (Gordon's, or a Vikunja body holding no HTML) as it is, an HTML description converted, none empty. */
 export function editableText(description: string | null, format: DescriptionFormat): string {
 	if (description === null) {
 		return '';
 	}
-	return format === 'MARKDOWN' ? description : htmlToMarkdown(description);
+	return format === 'MARKDOWN' || !isHtml({ source: 'vikunja', body: description }) ? description : htmlToMarkdown(description);
 }
 
 /** The elements dropped with everything inside them. */

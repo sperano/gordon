@@ -315,15 +315,24 @@ func (s *Store) LatestTaskRun(ctx context.Context, task int64) (string, error) {
 	return name, err
 }
 
-// ProposalStateOf is the state of the proposal task (a Vikunja id) was
-// created for, "" when it is no agent's subtask.
-func (s *Store) ProposalStateOf(ctx context.Context, task int64) (string, error) {
-	var state string
-	err := s.pool.QueryRow(ctx, `SELECT state FROM agent_subtasks WHERE subtask = $1`, task).Scan(&state)
+// OwnProposal is the proposal a task was created for: its id, its
+// parent (a Vikunja id) and its state (a route.Proposal* state).
+type OwnProposal struct {
+	ID     int64
+	Parent int64
+	State  string
+}
+
+// ProposalOf is the proposal task (a Vikunja id) was created for, ID 0
+// when it is no agent's subtask.
+func (s *Store) ProposalOf(ctx context.Context, task int64) (OwnProposal, error) {
+	var p OwnProposal
+	err := s.pool.QueryRow(ctx, `SELECT id, parent, state FROM agent_subtasks WHERE subtask = $1`, task).
+		Scan(&p.ID, &p.Parent, &p.State)
 	if errors.Is(err, pgx.ErrNoRows) {
-		return "", nil
+		return OwnProposal{}, nil
 	}
-	return state, err
+	return p, err
 }
 
 // FiredWakeOf reads the task's fired wake id with its results; ID 0 when

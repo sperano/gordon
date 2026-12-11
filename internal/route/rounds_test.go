@@ -87,6 +87,16 @@ func TestRoundCapCountsAnnouncedBotRounds(t *testing.T) {
 		{"another PR's notask announcements do not count", announcedAs(3, "notask-vigie-followup-44-rev%d"), replay.Ledger{}, route.Dispatch, ""},
 		{"another PR's pr- announcements do not count", announcedAs(3, "pr-vigie-followup-44-rev%d"), replay.Ledger{}, route.Dispatch, ""},
 		{"another PR's task-led announcements do not count", announcedAs(3, "vik-5-vigie-followup-44-rev%d"), replay.Ledger{}, route.Dispatch, ""},
+		{"rounds announced by Gordon-id task-led names count", announcedAs(3, "task-900-vigie-followup-4-rev%d"), replay.Ledger{}, route.Act, route.ReasonRoundCap},
+		{"rounds announced by Gordon-id names with the workspace code count", announcedAs(3, "task-900-2374c080-followup-4-rev%d"), replay.Ledger{}, route.Act, route.ReasonRoundCap},
+		{"a submitted Gordon-id task-led run counts", rounds(2), replay.Ledger{Runs: []route.RunRecord{
+			{Name: "task-900-vigie-followup-4-rev999-retry1", Family: run.PRFollowUp, Workspace: "vigie", PR: 4}}}, route.Act, route.ReasonRoundCap},
+		{"another PR's Gordon-id announcements do not count", announcedAs(3, "task-900-vigie-followup-44-rev%d"), replay.Ledger{}, route.Dispatch, ""},
+		{"rounds announced by grdn- names count", announcedAs(3, "grdn-7-vigie-followup-4-rev%d"), replay.Ledger{}, route.Act, route.ReasonRoundCap},
+		{"rounds announced by grdn- names with the workspace code count", announcedAs(3, "grdn-7-2374c080-followup-4-rev%d"), replay.Ledger{}, route.Act, route.ReasonRoundCap},
+		{"a submitted grdn- run counts", rounds(2), replay.Ledger{Runs: []route.RunRecord{
+			{Name: "grdn-7-vigie-followup-4-rev999-retry1", Family: run.PRFollowUp, Workspace: "vigie", PR: 4}}}, route.Act, route.ReasonRoundCap},
+		{"another PR's grdn- announcements do not count", announcedAs(3, "grdn-7-vigie-followup-44-rev%d"), replay.Ledger{}, route.Dispatch, ""},
 	}
 	for _, c := range cases {
 		t.Run(c.name, func(t *testing.T) {
@@ -254,9 +264,9 @@ func TestCappedRequestIsNotDraftedOrAnnounced(t *testing.T) {
 	// The same request dispatched below the cap is drafted and announced.
 	fd = family(t, r.Decide(botReview(t, cubic, "**1 issue found**", "now"),
 		withLinked(route.State{PullRequest: openPR(), History: rounds(0)}), replay.Ledger{}))
-	want := []string{"submit-task:kelos/kelos-agents/vik-5-vigie-followup-4-rev88",
+	want := []string{"submit-task:kelos/kelos-agents/grdn-7-vigie-followup-4-rev88",
 		"convert-to-draft:github/sperano/vigie/pull/4",
-		"post-notice:github/sperano/vigie/pull/4:start:vik-5-vigie-followup-4-rev88"}
+		"post-notice:github/sperano/vigie/pull/4:start:grdn-7-vigie-followup-4-rev88"}
 	if got := keys(fd.Actions); !slices.Equal(got, want) {
 		t.Errorf("actions %v, want %v", got, want)
 	}

@@ -1,6 +1,7 @@
 import { act, fireEvent, render, screen, within } from '@testing-library/svelte';
 import { describe, expect, it, vi } from 'vitest';
 import BuildsPage from './BuildsPage.svelte';
+import type { OutputReaders } from './buildoutput';
 import type { Builds, CancelResult } from './builds';
 import { build, builder, builds, cancelResult, queue, snapshot } from './builds.fixture';
 import type { BuildsStreamHandlers, Connection } from './buildsstream';
@@ -21,7 +22,7 @@ const QUEUED = build({
 const WAITING = build({
 	id: 'pend-2',
 	state: 'waiting',
-	reason: 'missing required checks: ci',
+	reason: 'quiet window until 2026-12-09T12:05:00Z',
 	attempt: 2,
 	startedAt: null,
 	notBefore: '2026-12-09T12:05:00Z',
@@ -68,12 +69,17 @@ function canceller(answer: CancelResult | Error = cancelResult()) {
 	});
 }
 
-async function show(value: Builds, cancel = canceller()) {
+/** Output readers holding no stream of any build. */
+function noOutput(): OutputReaders {
+	return { stream: vi.fn(async () => null), events: vi.fn(async () => ({ events: [], next: null })) };
+}
+
+async function show(value: Builds, cancel = canceller(), output = noOutput()) {
 	const sub = subscription();
-	const view = render(BuildsPage, { subscribe: sub.subscribe, cancel, now: () => NOW });
+	const view = render(BuildsPage, { subscribe: sub.subscribe, cancel, output, now: () => NOW });
 	await sub.connect({ state: 'open' });
 	await sub.send(value);
-	return { ...sub, cancel, view };
+	return { ...sub, cancel, output, view };
 }
 
 const card = (name: string) => screen.getByRole('region', { name });
@@ -84,11 +90,11 @@ describe('BuildsPage', () => {
 		await show(builds({ snapshot: snapshot({ queues: [BUSY] }) }));
 		const busy = card('puckdb hollingsworth');
 		expect(rows(within(busy).getByRole('list', { name: 'Running' }))).toEqual([
-			'running main 0123456 started 5m ago api · eric image-build-puckdb-run-1 Cancel'
+			'running main 0123456 started 5m ago api · eric image-build-puckdb-run-1 Output Cancel'
 		]);
 		expect(rows(within(busy).getByRole('list', { name: 'Pending' }))).toEqual([
 			'queued main 89abcde queued 2m ago push · github:eric Cancel',
-			'waiting main 0123456 queued 10m ago api · eric · due in 5m · attempt 2 · +2 merged missing required checks: ci Cancel'
+			'waiting main 0123456 queued 10m ago api · eric · due in 5m · attempt 2 · +2 merged quiet window until Dec 9, 2026, 12:05 UTC (in 5m) Cancel'
 		]);
 		expect(rows(within(busy).getByRole('list', { name: 'Recent' }))).toEqual([
 			'succeeded main 0123456 finished 2h ago api · eric · took 9m pin PR',
@@ -211,7 +217,7 @@ describe('BuildsPage', () => {
 
 	it('waits for the first snapshot while fonderie is connecting', async () => {
 		const sub = subscription();
-		render(BuildsPage, { subscribe: sub.subscribe, cancel: canceller(), now: () => NOW });
+		render(BuildsPage, { subscribe: sub.subscribe, cancel: canceller(), output: noOutput(), now: () => NOW });
 		expect(screen.getByRole('status').textContent).toBe('Connecting…');
 		await sub.connect({ state: 'open' });
 		await sub.send(builds({ status: 'CONNECTING', snapshot: null }));
@@ -309,5 +315,20 @@ describe('BuildsPage cancel', () => {
 		expect(screen.queryByRole('button', { name: 'Confirm' })).toBeNull();
 		expect(document.activeElement).toBe(screen.getByRole('button', { name: 'Cancel build pend-2' }));
 		expect(cancel).not.toHaveBeenCalled();
+	});
+
+	it("opens and hides a build's output, read by its Task name; a build without a Task has none", async () => {
+		const { output } = await show(builds({ snapshot: snapshot({ queues: [BUSY] }) }));
+		const toggle = screen.getByRole('button', { name: 'Output' });
+		expect(screen.getAllByRole('button', { name: 'Output' })).toHaveLength(1);
+		expect(toggle.getAttribute('aria-expanded')).toBe('false');
+		await fireEvent.click(toggle);
+		await act(() => new Promise((r) => setTimeout(r, 0)));
+		expect(output.stream).toHaveBeenCalledWith('image-build-puckdb-run-1');
+		expect(screen.getByLabelText('Output of image-build-puckdb-run-1')).toBeTruthy();
+		const hide = screen.getByRole('button', { name: 'Hide output' });
+		expect(hide.getAttribute('aria-expanded')).toBe('true');
+		await fireEvent.click(hide);
+		expect(screen.queryByLabelText('Output of image-build-puckdb-run-1')).toBeNull();
 	});
 });

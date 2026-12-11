@@ -1,5 +1,6 @@
 <script lang="ts">
 	import { boardHref, markLabel, type ProjectEntry, type ProjectMark } from './board';
+	import ProjectColor from './ProjectColor.svelte';
 
 	interface Props {
 		/** The projects, favorites first and archived last (projectList's order). */
@@ -21,7 +22,7 @@
 
 {#snippet link(p: ProjectEntry)}
 	<a href={boardHref(p.name)} aria-current={current === p.name ? 'page' : undefined}
-		>{#if p.favorite}<span class="star" aria-hidden="true">★</span>{/if}{p.name}</a
+		><ProjectColor color={p.color} />{#if p.favorite}<span class="star" aria-hidden="true">★</span>{/if}{p.name}</a
 	>
 {/snippet}
 
@@ -72,8 +73,13 @@
 		font-weight: 700;
 		text-decoration: none;
 	}
+	.projects a {
+		display: inline-flex;
+		align-items: center;
+		gap: var(--space-1);
+	}
 	.star {
-		margin-right: var(--space-1);
+		margin-right: 0;
 	}
 	.archived summary {
 		cursor: pointer;

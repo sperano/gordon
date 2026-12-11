@@ -16,6 +16,7 @@ import (
 // is unbounded.
 type ProjectSettings struct {
 	Project          string
+	Color            string
 	DefaultAgent     string
 	DefaultMode      TaskMode
 	DefaultEffort    string
@@ -47,7 +48,7 @@ type rowQuerier interface {
 
 // projectSettingsColumns are the columns readProjectSettings scans, in
 // its order.
-const projectSettingsColumns = `project, default_agent, default_mode, coalesce(default_effort, ''), reviewers,
+const projectSettingsColumns = `project, coalesce(color, ''), default_agent, default_mode, coalesce(default_effort, ''), reviewers,
 	concurrency_slots, fix_suggestions, updated_at, coalesce(updated_by, '')`
 
 // SeedProjectSettings inserts each project's settings unless the project
@@ -58,10 +59,10 @@ func (s *Store) SeedProjectSettings(ctx context.Context, seeds []ProjectSettings
 	err := pgx.BeginFunc(ctx, s.pool, func(tx pgx.Tx) error {
 		for _, p := range seeds {
 			tag, err := tx.Exec(ctx, `INSERT INTO project_settings
-					(project, default_agent, default_mode, default_effort, reviewers, concurrency_slots,
+					(project, color, default_agent, default_mode, default_effort, reviewers, concurrency_slots,
 						fix_suggestions)
-				VALUES ($1, $2, $3, nullif($4, ''), $5, $6, $7) ON CONFLICT (project) DO NOTHING`,
-				p.Project, p.DefaultAgent, string(p.DefaultMode), p.DefaultEffort, nonNil(p.Reviewers),
+				VALUES ($1, nullif($2, ''), $3, $4, nullif($5, ''), $6, $7, $8) ON CONFLICT (project) DO NOTHING`,
+				p.Project, p.Color, p.DefaultAgent, string(p.DefaultMode), p.DefaultEffort, nonNil(p.Reviewers),
 				p.ConcurrencySlots, p.FixSuggestions)
 			if err != nil {
 				return fmt.Errorf("seeding project %s: %w", p.Project, err)
@@ -88,7 +89,14 @@ func (s *Store) ProjectSettings(ctx context.Context, project string) (ProjectSet
 // without one, ErrNoProjectSettings when the project has none (only the
 // seed creates a row).
 func (s *Store) UpdateProjectSettings(ctx context.Context, p ProjectSettings) (ProjectSettings, error) {
-	return updateProjectSettings(ctx, s.pool, p)
+	return updateProjectSettings(ctx, s.pool, p, false)
+}
+
+// UpdateProjectSettingsPreservingColor is UpdateProjectSettings for a
+// client that predates project colors. The color is kept by the UPDATE,
+// so a concurrent color edit cannot be overwritten by a stale read.
+func (s *Store) UpdateProjectSettingsPreservingColor(ctx context.Context, p ProjectSettings) (ProjectSettings, error) {
+	return updateProjectSettings(ctx, s.pool, p, true)
 }
 
 // UpdateProjectSettingsIf is UpdateProjectSettings for an editor who read
@@ -96,6 +104,16 @@ func (s *Store) UpdateProjectSettings(ctx context.Context, p ProjectSettings) (P
 // row was edited since (the row is locked between the check and the
 // write, so two editors of one reading cannot both win).
 func (s *Store) UpdateProjectSettingsIf(ctx context.Context, p ProjectSettings, unchanged time.Time) (ProjectSettings, error) {
+	return s.updateProjectSettingsIf(ctx, p, unchanged, false)
+}
+
+// UpdateProjectSettingsPreservingColorIf is UpdateProjectSettingsIf for a
+// client that predates project colors.
+func (s *Store) UpdateProjectSettingsPreservingColorIf(ctx context.Context, p ProjectSettings, unchanged time.Time) (ProjectSettings, error) {
+	return s.updateProjectSettingsIf(ctx, p, unchanged, true)
+}
+
+func (s *Store) updateProjectSettingsIf(ctx context.Context, p ProjectSettings, unchanged time.Time, preserveColor bool) (ProjectSettings, error) {
 	var out ProjectSettings
 	err := pgx.BeginFunc(ctx, s.pool, func(tx pgx.Tx) error {
 		var at time.Time
@@ -108,7 +126,7 @@ func (s *Store) UpdateProjectSettingsIf(ctx context.Context, p ProjectSettings, 
 		case !at.Equal(unchanged):
 			return ErrSettingsChanged
 		}
-		out, err = updateProjectSettings(ctx, tx, p)
+		out, err = updateProjectSettings(ctx, tx, p, preserveColor)
 		return err
 	})
 	if err != nil {
@@ -118,22 +136,23 @@ func (s *Store) UpdateProjectSettingsIf(ctx context.Context, p ProjectSettings, 
 }
 
 // updateProjectSettings is UpdateProjectSettings on q.
-func updateProjectSettings(ctx context.Context, q rowQuerier, p ProjectSettings) (ProjectSettings, error) {
+func updateProjectSettings(ctx context.Context, q rowQuerier, p ProjectSettings, preserveColor bool) (ProjectSettings, error) {
 	if p.UpdatedBy == "" {
 		return ProjectSettings{}, ErrNoEditor
 	}
-	return readProjectSettings(q.QueryRow(ctx, `UPDATE project_settings SET default_agent = $2,
-			default_mode = $3, default_effort = nullif($4, ''), reviewers = $5, concurrency_slots = $6,
-			fix_suggestions = $7, updated_at = now(), updated_by = $8
+	return readProjectSettings(q.QueryRow(ctx, `UPDATE project_settings
+		SET color = CASE WHEN $10 THEN color ELSE nullif($2, '') END, default_agent = $3,
+			default_mode = $4, default_effort = nullif($5, ''), reviewers = $6, concurrency_slots = $7,
+			fix_suggestions = $8, updated_at = now(), updated_by = $9
 		WHERE project = $1 RETURNING `+projectSettingsColumns,
-		p.Project, p.DefaultAgent, string(p.DefaultMode), p.DefaultEffort, nonNil(p.Reviewers), p.ConcurrencySlots,
-		p.FixSuggestions, p.UpdatedBy))
+		p.Project, p.Color, p.DefaultAgent, string(p.DefaultMode), p.DefaultEffort, nonNil(p.Reviewers), p.ConcurrencySlots,
+		p.FixSuggestions, p.UpdatedBy, preserveColor))
 }
 
 func readProjectSettings(row pgx.Row) (ProjectSettings, error) {
 	var p ProjectSettings
 	var mode string
-	err := row.Scan(&p.Project, &p.DefaultAgent, &mode, &p.DefaultEffort, &p.Reviewers, &p.ConcurrencySlots,
+	err := row.Scan(&p.Project, &p.Color, &p.DefaultAgent, &mode, &p.DefaultEffort, &p.Reviewers, &p.ConcurrencySlots,
 		&p.FixSuggestions, &p.UpdatedAt, &p.UpdatedBy)
 	if errors.Is(err, pgx.ErrNoRows) {
 		return ProjectSettings{}, ErrNoProjectSettings

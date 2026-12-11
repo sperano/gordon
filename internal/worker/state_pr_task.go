@@ -27,14 +27,19 @@ var errNoLinkedTasks = errors.New("no linked task reader")
 // which the router answers with retry. A row of a project of another
 // repository is no link (linkedTask): the pull request takes its
 // project's default agent, no cores and no suggestions, as one linked to
-// no task.
+// no task; its runs still lead with the task's Gordon id.
 func (s StateReader) readPRTask(ctx context.Context, project string, st *route.State) error {
-	id, _ := route.LinkedTaskID(*st.PullRequest)
+	ref, _ := route.LinkedTask(*st.PullRequest)
+	id, err := s.resolveTask(ctx, ref)
+	if err != nil {
+		return err
+	}
 	lt, foreign, err := s.linkedTask(ctx, *st.PullRequest, id, project)
 	if err != nil {
 		return err
 	}
-	t := route.PRTask{ID: id, Agent: lt.Agent, DefaultAgent: lt.DefaultAgent, FixSuggestions: lt.FixSuggestions}
+	t := route.PRTask{Ref: ref, ID: id, GordonID: route.LinkedGordonID(ref, lt.GordonID), Agent: lt.Agent,
+		DefaultAgent: lt.DefaultAgent, FixSuggestions: lt.FixSuggestions}
 	if id != 0 && !foreign {
 		task, err := s.Tasks.Task(ctx, id)
 		switch {
@@ -65,7 +70,7 @@ func (s StateReader) linkedTask(ctx context.Context, pr event.PullRequest, id in
 	}
 	s.logger().Warn("linked task belongs to a project of another repository: ignored", "repository", pr.Repository,
 		"pull_request", pr.Number, "task", id, "task_project", lt.Project, "project", project)
-	return store.LinkedTask{DefaultAgent: lt.DefaultAgent}, true, nil
+	return store.LinkedTask{DefaultAgent: lt.DefaultAgent, GordonID: lt.GordonID}, true, nil
 }
 
 // logger is the reader's logger, a discarding one when none is set.

@@ -171,15 +171,15 @@ func TestLedgerTaskRuns(t *testing.T) {
 	s, _ := storetest.Open(t)
 	recorded(t, s, "k1", "vikunja/comment/1", submitOnly())
 	led := s.Ledger(ctx)
-	got := led.TaskRuns(5, []run.Family{run.VikunjaFollowUp})
-	if led.Err != nil || len(got) != 1 || got[0].Name != runName || !got[0].Active || got[0].Family != run.VikunjaFollowUp ||
+	got := led.TaskRuns(5, []run.Family{run.TaskFollowUp})
+	if led.Err != nil || len(got) != 1 || got[0].Name != runName || !got[0].Active || got[0].Family != run.TaskFollowUp ||
 		got[0].Comment != 1 {
 		t.Fatalf("TaskRuns = %+v (%v)", got, led.Err)
 	}
 	if other := led.TaskRuns(5, run.AgentFamilies); len(other) != 0 {
 		t.Fatalf("runs of other families %+v", other)
 	}
-	if none := led.TaskRuns(55, []run.Family{run.VikunjaFollowUp}); len(none) != 0 {
+	if none := led.TaskRuns(55, []run.Family{run.TaskFollowUp}); len(none) != 0 {
 		t.Fatalf("task 55 has runs %+v (task id 5 is a prefix)", none)
 	}
 }
@@ -188,7 +188,7 @@ func TestRunInfo(t *testing.T) {
 	s, _ := storetest.Open(t)
 	recorded(t, s, "k1", "vikunja/comment/1", submitOnly())
 	info, err := s.RunInfo(ctx, runName)
-	if err != nil || info.Family != run.VikunjaFollowUp || info.Identity.CommentID != 1 || info.State != "submitting" {
+	if err != nil || info.Family != run.TaskFollowUp || info.Identity.CommentID != 1 || info.State != "submitting" {
 		t.Fatalf("RunInfo = %+v, %v", info, err)
 	}
 }

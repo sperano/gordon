@@ -36,9 +36,9 @@ const briefSuffix = "\ntitle={{.Title}}\nformat={{.description_format}}\ndescrip
 func briefConfig(t *testing.T) dispatch.Config {
 	t.Helper()
 	cfg := fixture(t)
-	f := cfg.Families[run.VikunjaImplement]
+	f := cfg.Families[run.TaskImplement]
 	f.Prompt += briefSuffix
-	cfg.Families[run.VikunjaImplement] = f
+	cfg.Families[run.TaskImplement] = f
 	return cfg
 }
 
@@ -60,7 +60,7 @@ func briefPrompt(t *testing.T, br *fakeBriefs) string {
 	}
 	p.Prepare(context.Background(), inboxID, ev, s.state, &dec)
 	for _, fd := range dec.Families {
-		if fd.Family == run.VikunjaImplement && len(fd.Runs) == 1 && fd.Runs[0].Task != nil {
+		if fd.Family == run.TaskImplement && len(fd.Runs) == 1 && fd.Runs[0].Task != nil {
 			return fd.Runs[0].Task.Spec.Prompt
 		}
 	}

@@ -75,8 +75,9 @@ func (r Router) prComment(ev event.Event, st State, led Ledger) Decision {
 	}
 	kind := string(gh.CommentKind)
 	id := run.Identity{Family: run.PRFollowUp, Project: proj.Name, Workspace: proj.Workspace, Variant: variant,
-		PR: pr.Number, CommentKind: kind, CommentID: gh.CommentID, HeadRef: pr.HeadRef}
-	if _, dup := existing(led, id.Name()); !dup && !owner && r.capsOn() {
+		PR: pr.Number, CommentKind: kind, CommentID: gh.CommentID, HeadRef: pr.HeadRef}.Keyed(prKey(st))
+	_, dupName, dup := existing(led, id)
+	if !dup && !owner && r.capsOn() {
 		if st.History == nil {
 			fd.Outcome, fd.Reason = Retry, ReasonStateUnavailable
 			return Decision{Families: []FamilyDecision{fd}}
@@ -89,7 +90,7 @@ func (r Router) prComment(ev event.Event, st State, led Ledger) Decision {
 		r.followUpWrites(&fd, owner, gh, pr, rn.Name)
 		fd.Actions = append(fd.Actions, action.Notice(action.PullRequest(gh.Repository, pr.Number), notice.Start, rn.Name).WaitFor(submit))
 	} else if fd.Outcome == Duplicate {
-		r.recoverWrites(&fd, owner, gh, pr, id.Name())
+		r.recoverWrites(&fd, owner, gh, pr, dupName)
 	}
 	return Decision{Families: []FamilyDecision{fd}}
 }
@@ -157,8 +158,8 @@ func prCommentOf(ev event.Event) PRComment {
 func (r Router) botRequest(bot profile.Bot, gh *event.GitHub, st State) string {
 	optIn, known := false, false
 	if st.PullRequest != nil && st.PRTask != nil {
-		id, _ := LinkedTaskID(*st.PullRequest)
-		known = st.PRTask.ID == id
+		ref, _ := LinkedTask(*st.PullRequest)
+		known = st.PRTask.Ref == ref
 		optIn = known && st.PRTask.suggestionsOn()
 	}
 	found, err := botFindings(bot, gh.Body, optIn || !known)
@@ -239,11 +240,6 @@ func (r Router) recoverWrites(fd *FamilyDecision, owner bool, gh *event.GitHub, 
 		fd.Outcome = Act
 	}
 }
-
-// RetiredFollowUpLabel is the label the previous release put on a pull
-// request it drafted for a follow-up. Gordon no longer adds nor removes
-// it; a draft still carrying it is taken as Gordon's draft.
-const RetiredFollowUpLabel = "kelos:follow-up"
 
 // followUpWrites adds the reactor's writes: 👀 on an owner request, and
 // the conversion of the pull request to a draft for the run draftFor

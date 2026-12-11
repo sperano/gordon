@@ -34,16 +34,16 @@ func TestImplicitTaskCommentModes(t *testing.T) {
 		branch string
 		talk   bool
 	}{
-		{"answer", nil, "", run.VikunjaFollowUpAnswer, "", false},
-		{"answer on a backlog row", nil, route.StatusBacklog, run.VikunjaFollowUpAnswer, "", false},
-		{"answer on a queued row", nil, route.StatusQueued, run.VikunjaFollowUpAnswer, "", false},
-		{"answer on a done row", nil, route.StatusDone, run.VikunjaFollowUpAnswer, "", false},
-		{"the in-progress label is not read", []string{"in progress"}, route.StatusBacklog, run.VikunjaFollowUpAnswer, "", false},
-		{"follow-up while running", nil, route.StatusRunning, run.VikunjaFollowUp, branch, false},
-		{"follow-up in review", nil, route.StatusReview, run.VikunjaFollowUp, branch, false},
-		{"follow-up waiting on the owner", nil, route.StatusWaitingOnYou, run.VikunjaFollowUp, branch, false},
-		{"follow-up with the pr open label", []string{"pr open"}, route.StatusBacklog, run.VikunjaFollowUp, branch, false},
-		{"discuss", []string{"discuss"}, route.StatusRunning, run.VikunjaFollowUpDiscuss, "", true},
+		{"answer", nil, "", run.TaskFollowUpAnswer, "", false},
+		{"answer on a backlog row", nil, route.StatusBacklog, run.TaskFollowUpAnswer, "", false},
+		{"answer on a queued row", nil, route.StatusQueued, run.TaskFollowUpAnswer, "", false},
+		{"answer on a done row", nil, route.StatusDone, run.TaskFollowUpAnswer, "", false},
+		{"the in-progress label is not read", []string{"in progress"}, route.StatusBacklog, run.TaskFollowUpAnswer, "", false},
+		{"follow-up while running", nil, route.StatusRunning, run.TaskFollowUp, branch, false},
+		{"follow-up in review", nil, route.StatusReview, run.TaskFollowUp, branch, false},
+		{"follow-up waiting on the owner", nil, route.StatusWaitingOnYou, run.TaskFollowUp, branch, false},
+		{"follow-up with the pr open label", []string{"pr open"}, route.StatusBacklog, run.TaskFollowUp, branch, false},
+		{"discuss", []string{"discuss"}, route.StatusRunning, run.TaskFollowUpDiscuss, "", true},
 	}
 	for _, c := range cases {
 		t.Run(c.name, func(t *testing.T) {
@@ -128,7 +128,7 @@ func TestExplicitTaskCommentUnchangedByImplicit(t *testing.T) {
 	d := implicitRouter().Decide(comment(t, task(5, 136, nil), 9, "<p>/gordon go</p>", "eric"),
 		route.State{Task: fresh(5, 136, nil)}, replay.Ledger{})
 	fd := family(t, d)
-	expectFamily(t, fd, run.VikunjaFollowUpAnswer, route.Ignore, route.ReasonNoAgentAssignee)
+	expectFamily(t, fd, run.TaskFollowUpAnswer, route.Ignore, route.ReasonNoAgentAssignee)
 	want := []string{"react:vikunja/comment/9:eyes", "post-notice:vikunja/task/5:unanswered:9:" + route.ReasonNoAgentAssignee}
 	if got := keys(fd.Actions); !slices.Equal(got, want) {
 		t.Errorf("actions %v, want %v", got, want)
@@ -229,7 +229,7 @@ func TestExplicitTaskCommentOnClosedTask(t *testing.T) {
 			d := router().Decide(comment(t, sent, 9, "<p>/gordon why this way?</p>", "eric"),
 				route.State{Task: c.task}, rowStatus(c.status))
 			fd := family(t, d)
-			expectFamily(t, fd, run.VikunjaFollowUpAnswer, route.Dispatch, "")
+			expectFamily(t, fd, run.TaskFollowUpAnswer, route.Dispatch, "")
 			if len(fd.Runs) != 1 || fd.Runs[0].Name != runName || fd.Runs[0].Branch != "" {
 				t.Fatalf("runs %+v, want %s without a branch", fd.Runs, runName)
 			}
@@ -253,7 +253,7 @@ func TestCommandDoOnClosedTask(t *testing.T) {
 	for _, c := range closedCases {
 		t.Run(c.name, func(t *testing.T) {
 			d, fd := decideDo(t, router(), messageID, c.task, rowStatus(c.status))
-			expectFamily(t, fd, run.VikunjaFollowUpAnswer, route.Dispatch, "")
+			expectFamily(t, fd, run.TaskFollowUpAnswer, route.Dispatch, "")
 			if len(fd.Runs) != 1 || fd.Runs[0].Name != runName || fd.Runs[0].Branch != "" {
 				t.Fatalf("runs %+v, want %s without a branch", fd.Runs, runName)
 			}
@@ -292,16 +292,56 @@ func TestExplicitRequestOnClosedTaskStillGated(t *testing.T) {
 			sent["done"] = true
 			fd := family(t, router().Decide(comment(t, sent, 9, "<p>/gordon why?</p>", "eric"),
 				route.State{Task: c.task}, rowStatus(route.StatusDone)))
-			expectFamily(t, fd, run.VikunjaFollowUpAnswer, c.outcome, c.reason)
+			expectFamily(t, fd, run.TaskFollowUpAnswer, c.outcome, c.reason)
 			want := []string{"react:vikunja/comment/9:eyes", "post-notice:vikunja/task/5:unanswered:9:" + c.reason}
 			if got := keys(fd.Actions); !slices.Equal(got, want) {
 				t.Errorf("comment actions %v, want %v", got, want)
 			}
 			d, do := decideDo(t, router(), messageID, c.task, rowStatus(route.StatusDone))
-			expectFamily(t, do, run.VikunjaFollowUpAnswer, c.outcome, c.reason)
+			expectFamily(t, do, run.TaskFollowUpAnswer, c.outcome, c.reason)
 			if len(do.Actions) != 0 || d.StatusChange != nil {
 				t.Errorf("do actions %v, status %+v; want none", keys(do.Actions), d.StatusChange)
 			}
 		})
+	}
+}
+
+// TestFollowUpStatusFromTheRow: an owner's request on an open task (a
+// `/gordon` comment, an implicit one, a do message) makes it running from
+// an idle row and from a pull request in review or ready to merge (the
+// owner asks for a change); a running row stays as it is.
+func TestFollowUpStatusFromTheRow(t *testing.T) {
+	sent := func() map[string]any { return task(5, 136, nil, "claude-opus") }
+	decide := map[string]func(t *testing.T, led replay.Ledger) route.Decision{
+		"explicit comment": func(t *testing.T, led replay.Ledger) route.Decision {
+			return router().Decide(comment(t, sent(), 9, "<p>/gordon change this</p>", "eric"),
+				route.State{Task: fresh(5, 136, nil, "claude-opus")}, led)
+		},
+		"implicit comment": func(t *testing.T, led replay.Ledger) route.Decision {
+			return implicitRouter().Decide(comment(t, sent(), 9, implicitText, "eric"),
+				route.State{Task: fresh(5, 136, nil, "claude-opus")}, led)
+		},
+		"do message": func(t *testing.T, led replay.Ledger) route.Decision {
+			d, _ := decideDo(t, router(), messageID, fresh(5, 136, nil, "claude-opus"), led)
+			return d
+		},
+	}
+	moves := map[string]bool{
+		route.StatusBacklog: true, route.StatusQueued: true, route.StatusWaitingOnYou: true,
+		route.StatusReview: true, route.StatusReadyToMerge: true, route.StatusRunning: false,
+	}
+	for how, dec := range decide {
+		for status, want := range moves {
+			t.Run(how+" on "+status, func(t *testing.T) {
+				d := dec(t, rowStatus(status))
+				c := d.StatusChange
+				if c == nil || c.Status != route.StatusRunning || c.TaskID != 5 {
+					t.Fatalf("status change %+v, want running of task 5", c)
+				}
+				if got := slices.Contains(c.From, status); got != want {
+					t.Errorf("change applies from %s: %v (from %v), want %v", status, got, c.From, want)
+				}
+			})
+		}
 	}
 }

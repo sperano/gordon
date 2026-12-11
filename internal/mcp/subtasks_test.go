@@ -16,9 +16,14 @@ import (
 type fakeSubtasks struct {
 	have route.AgentSubtasks
 	run  string
+	// err fails AgentSubtasksOf.
+	err error
 }
 
 func (f *fakeSubtasks) AgentSubtasksOf(_ context.Context, task int64) (route.AgentSubtasks, error) {
+	if f.err != nil {
+		return route.AgentSubtasks{}, f.err
+	}
 	if task != ownTask {
 		return route.AgentSubtasks{}, nil
 	}

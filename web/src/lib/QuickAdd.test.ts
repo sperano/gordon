@@ -3,7 +3,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { ApiError } from './api';
 import type { Outcome } from './commands';
 import type { Draft, QuickAdd as Parse } from './newtask';
-import { CREATE_POLL_MS } from './newtaskoutcome';
+import { CREATE_POLL_MS, CREATED_NOTICE_MS } from './newtaskoutcome';
 import { chip, fakeApi, keys, OPTIONS, parsed } from './newtask.fixture';
 import QuickAdd from './QuickAdd.svelte';
 
@@ -22,7 +22,7 @@ async function settle(ms = 0) {
 }
 
 /** Parses as the Go parser would the few lines these tests type: an
- * @agent or *mode token becomes a chip, an unknown one a flagged chip,
+ * @agent, *mode or +project token becomes a chip, an unknown one a flagged chip,
  * and a backslash makes it text. */
 function parser(line: string, project: string | null): Parse {
 	const chips = [];
@@ -38,7 +38,13 @@ function parser(line: string, project: string | null): Parse {
 	}
 	const named = /(?<=^|\s)\+(\S+)/.exec(line);
 	if (named) {
-		project = named[1];
+		const known = OPTIONS.some((o) => o.project === named[1]);
+		const error = known ? null : `no project "${named[1]}"`;
+		const end = named.index + named[0].length;
+		chips.push(chip({ kind: 'PROJECT', start: named.index, end, text: named[0], value: known ? named[1] : null, error }));
+		if (known) {
+			project = named[1];
+		}
 	}
 	const title = line
 		.replace(/(?<=^|\s)\+\S+/g, '')
@@ -61,7 +67,7 @@ function mount(project: string | null = 'gordon', outcome?: (project: string, ke
 	const { api, created } = fakeApi(parser);
 	const forms: { draft: Draft; notCarried: string[] }[] = [];
 	const made: string[] = [];
-	render(QuickAdd, {
+	const { unmount } = render(QuickAdd, {
 		options: OPTIONS,
 		project,
 		parse: api.parse,
@@ -72,11 +78,15 @@ function mount(project: string | null = 'gordon', outcome?: (project: string, ke
 		outcome,
 		parseDelayMs: DELAY
 	});
-	return { api, created, forms, made, line: screen.getByRole<HTMLInputElement>('textbox', { name: 'Quick add' }) };
+	return { api, created, forms, made, unmount, line: screen.getByRole<HTMLInputElement>('textbox', { name: 'Quick add' }) };
 }
 
 async function type(line: HTMLInputElement, text: string) {
 	await fireEvent.input(line, { target: { value: text } });
+}
+
+function target() {
+	return document.querySelector('.target')?.textContent?.replace(/\s+/g, ' ').trim();
 }
 
 function chips() {
@@ -94,8 +104,47 @@ describe('QuickAdd', () => {
 		expect(api.parse.mock.calls).toEqual([['Fix @gpt-sol', 'gordon']]);
 		expect(chips().map((c) => c.textContent?.replace(/\s+/g, ' ').trim())).toEqual(['@gpt-sol ×']);
 		expect(screen.getByText('Fix').className).toContain('title');
-		expect(screen.getByText('gordon · gpt-sol · ask · high')).toBeTruthy();
+		expect(screen.getByText('gpt-sol · ask · high')).toBeTruthy();
 		expect(line.getAttribute('aria-invalid')).toBeNull();
+	});
+
+	it('shows the project the task goes to before a word is typed, and the one +project names once read', async () => {
+		const { line } = mount();
+		expect(target()).toBe('Creates in gordon');
+		expect(line.getAttribute('aria-describedby')?.split(' ').map((id) => document.getElementById(id)?.className.split(' ')[0])).toEqual([
+			'target',
+			'hint'
+		]);
+		await type(line, 'Fix it +wiki');
+		await settle(DELAY);
+		expect(target()).toBe('Creates in wiki');
+		expect(screen.getByText('wiki', { selector: 'strong' }).className).toContain('project');
+	});
+
+	it('flags a task with no project yet, in the banner', async () => {
+		const { line } = mount(null);
+		expect(target()).toBe('No project yet: add +project to the line.');
+		expect(screen.getByText(/^No project yet/).className).toContain('missing');
+		await type(line, 'Fix it +gordon');
+		await settle(DELAY);
+		expect(target()).toBe('Creates in gordon');
+		expect(screen.getByText(/^Creates in/).className).not.toContain('missing');
+	});
+
+	it('keeps flagging a task with no project once a line without +project is read', async () => {
+		const { line } = mount(null);
+		await type(line, 'Fix it');
+		await settle(DELAY);
+		expect(target()).toBe('No project yet: add +project to the line.');
+		expect(screen.getByText(/^No project yet/).className).toContain('missing');
+	});
+
+	it.each([null, 'gordon'])('names the +project that names no project in the banner, with panel project %s', async (project) => {
+		const { line } = mount(project);
+		await type(line, 'Fix +nope');
+		await settle(DELAY);
+		expect(target()).toBe('+nope: no project "nope".');
+		expect(document.querySelector('.target')?.className).toContain('missing');
 	});
 
 	it('flags a token that names nothing, on its chip', async () => {
@@ -281,6 +330,45 @@ describe('QuickAdd key and outcome', () => {
 		]);
 	});
 
+	it('says a stored task was created, and clears that notice once CREATED_NOTICE_MS passed', async () => {
+		const outcome = vi.fn(async (): Promise<Outcome> => ({ state: 'recorded' }));
+		const { line } = mount('gordon', outcome);
+		await type(line, 'Fix it');
+		await fireEvent.keyDown(line, { key: 'Enter' });
+		await settle(CREATE_POLL_MS);
+		expect(screen.getByRole('status').textContent).toBe('“Fix it” was created in gordon: it waits in the backlog.');
+		await settle(CREATED_NOTICE_MS - 1);
+		expect(screen.getByRole('status').textContent).toBe('“Fix it” was created in gordon: it waits in the backlog.');
+		await settle(1);
+		expect(screen.queryByRole('status')).toBeNull();
+	});
+
+	it('stops the pending fade when it is unmounted before the notice of a created task clears', async () => {
+		const outcome = vi.fn(async (): Promise<Outcome> => ({ state: 'recorded' }));
+		const { line, unmount } = mount('gordon', outcome);
+		await type(line, 'Fix it');
+		await fireEvent.keyDown(line, { key: 'Enter' });
+		await settle(CREATE_POLL_MS);
+		expect(screen.getByRole('status').textContent).toBe('“Fix it” was created in gordon: it waits in the backlog.');
+		const pending = vi.getTimerCount();
+		unmount();
+		expect(vi.getTimerCount()).toBe(pending - 1);
+	});
+
+	it('keeps the notice of the next task when the one before it fades', async () => {
+		const outcome = vi
+			.fn<(project: string, key: string) => Promise<Outcome>>()
+			.mockImplementation(async (_project, key) => (key === 'k1' ? { state: 'recorded' } : { state: 'waiting' }));
+		const { line } = mount('gordon', outcome);
+		await type(line, 'Fix it');
+		await fireEvent.keyDown(line, { key: 'Enter' });
+		await settle(CREATE_POLL_MS);
+		await type(line, 'Fix that');
+		await fireEvent.keyDown(line, { key: 'Enter' });
+		await settle(CREATED_NOTICE_MS);
+		expect(screen.getByRole('status').textContent).toContain('“Fix that” is on its way to gordon');
+	});
+
 	it('says a stored task failed, and gives its line back', async () => {
 		const outcome = vi.fn(async (): Promise<Outcome> => ({ state: 'failed', reason: 'no Vikunja user' }));
 		const { line } = mount('gordon', outcome);
@@ -290,6 +378,7 @@ describe('QuickAdd key and outcome', () => {
 		expect(line.value).toBe('');
 		await settle(CREATE_POLL_MS);
 		expect(outcome).toHaveBeenCalledWith('gordon', 'k1');
+		await settle(CREATED_NOTICE_MS);
 		const alert = screen.getByRole('alert');
 		expect(alert.textContent).toContain('“Fix it” was not created in gordon: failed: no Vikunja user.');
 		await fireEvent.click(within(alert).getByRole('button', { name: 'Edit the line again' }));

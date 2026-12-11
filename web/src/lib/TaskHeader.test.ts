@@ -18,6 +18,8 @@ describe('TaskHeader', () => {
 			'ball: you'
 		]);
 		expect(container.querySelector('.title .status')?.textContent).toBe('waiting on you');
+		expect(container.querySelector('.title .status')?.className).toContain('large');
+		expect(container.querySelector('.title .status svg')?.getAttribute('aria-hidden')).toBe('true');
 		expect(container.querySelector('dl')).toBeNull();
 		expect(screen.getAllByRole('link').map((l) => l.textContent)).toEqual(['gordon']);
 	});

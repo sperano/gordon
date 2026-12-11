@@ -17,14 +17,16 @@
 	import type { Fetch } from './lib/api';
 	import { loadBoard, markProject, sendCommand } from './lib/board';
 	import { cancelBuild, loadBuildsStatus as readBuildsStatus, type BuildsStatus } from './lib/builds';
+	import { loadBuildOutput } from './lib/buildoutput';
 	import { openBuildsStream, type OpenBuildsStream } from './lib/buildsstream';
 	import { commandsApi } from './lib/commands';
 	import { descriptionsApi } from './lib/description';
 	import { attachApi } from './lib/attachments';
+	import { avatarURL } from './lib/avatar';
 	import { loadCost } from './lib/cost';
 	import { isShortcut } from './lib/dialog';
 	import { loadInbox, type Inbox } from './lib/inbox';
-	import { loadLimits as readLimits, type AccountLimit } from './lib/limits';
+	import { loadLimits as readLimits, type HeaderLimits } from './lib/limits';
 	import { newProjectApi } from './lib/newproject';
 	import { newTaskApi } from './lib/newtask';
 	import { loadParent } from './lib/parent';
@@ -44,10 +46,10 @@
 		pathname?: string;
 		/** Reads the inbox (the web API through fetch). */
 		load?: () => Promise<Inbox>;
-		/** Reads the accounts' limits the header shows (the web API through fetch). */
-		loadLimits?: () => Promise<AccountLimit[]>;
+		/** Reads the accounts' and GitHub's limits the header shows (the web API through fetch). */
+		loadLimits?: () => Promise<HeaderLimits>;
 		/** Reads the projects the navigation lists (the web API through fetch). */
-		loadProjects?: () => Promise<string[]>;
+		loadProjects?: () => Promise<import('./lib/board').ProjectEntry[]>;
 		now?: () => number;
 		/** The web API's transport, for the thread page. */
 		fetchFn?: Fetch;
@@ -153,8 +155,8 @@
 <div class="shell">
 	<nav class="nav" aria-label="Gordon">
 		<div class="brand">
+			<img class="portrait" src={avatarURL('gordon')} alt="" />
 			<span class="name">gordon</span>
-			<span class="tagline">one app, one ledger</span>
 		</div>
 		<ul class="links">
 			<li>
@@ -208,6 +210,7 @@
 					{relations}
 					{tasks}
 					{descriptions}
+					decide={(decision, id, key, proposals) => sendDecision(fetchFn, decision, id, key, proposals)}
 					{attach}
 					{snooze}
 					{newKey}
@@ -218,6 +221,7 @@
 					id={route.id}
 					load={(id) => loadParent(fetchFn, id)}
 					decide={(decision, id, key, proposals) => sendDecision(fetchFn, decision, id, key, proposals)}
+					outcome={commands.outcome}
 					{now}
 					{relations}
 					{newKey}
@@ -245,7 +249,15 @@
 			{:else if route.page === 'list'}
 				<ListPage bind:this={boardPage} project={route.project} load={(project) => loadBoard(fetchFn, project)} {now} />
 			{:else if route.page === 'builds'}
-				<BuildsPage subscribe={builds} cancel={(id) => cancelBuild(fetchFn, id)} {now} />
+				<BuildsPage
+					subscribe={builds}
+					cancel={(id) => cancelBuild(fetchFn, id)}
+					output={{
+						stream: (name) => loadBuildOutput(fetchFn, name),
+						events: (uid, after) => loadRunEvents(fetchFn, uid, after)
+					}}
+					{now}
+				/>
 			{:else if route.page === 'settings'}
 				<SettingsPage project={route.project} api={settings} {tokens} {now} />
 			{:else if route.page === 'new-project'}
@@ -295,6 +307,12 @@
 	.brand {
 		display: flex;
 		flex-direction: column;
+		align-items: center;
+	}
+	.portrait {
+		width: var(--brand-portrait);
+		height: var(--brand-portrait);
+		image-rendering: pixelated;
 	}
 	.links {
 		list-style: none;
@@ -337,10 +355,6 @@
 	.name {
 		font-size: var(--font-size-xl);
 		font-weight: 700;
-	}
-	.tagline {
-		color: var(--color-nav-muted);
-		font-size: var(--font-size-xs);
 	}
 	.page {
 		display: flex;

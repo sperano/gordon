@@ -107,6 +107,11 @@ type StatusChange struct {
 	// with a pending wake and no proposal waiting for the owner's go
 	// stays running (the end of the run that asked for the wake).
 	UnlessWaking bool `json:"unless_waking,omitempty"`
+	// ReviewIfPROpen makes the change review instead of Status while the
+	// task's agent pull request is open: the newest pull request event
+	// of its transcript is an opening (the end of a follow-up run on a
+	// pull request in review).
+	ReviewIfPROpen bool `json:"review_if_pr_open,omitempty"`
 }
 
 // TaskSeed is what a new task row needs besides its status; the task

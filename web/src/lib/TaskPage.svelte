@@ -17,11 +17,14 @@
 	import type { DescriptionsApi } from './description';
 	import RunBlock from './RunBlock.svelte';
 	import TaskHeader from './TaskHeader.svelte';
+	import TaskProposals from './TaskProposals.svelte';
 	import TaskSidebar from './TaskSidebar.svelte';
 	import TaskTabs from './TaskTabs.svelte';
 	import ThreadEntry from './ThreadEntry.svelte';
 	import {
 		AGENT_SLOT,
+		MOVE_SLOT,
+		moveTargets,
 		agentTargets,
 		doHint,
 		MODE_LABELS,
@@ -53,6 +56,7 @@
 		type RelationChange,
 		type RelationsApi
 	} from './relations';
+	import type { Decision, DecisionReceipt } from './subtasks';
 	import { Outbox, pollStored, STORED_OUTCOME_POLL_MS } from './outbox.svelte';
 	import { openTaskStream, type OpenSource, type StreamStatus } from './taskstream';
 	import { placeRuns, type Entry, type RunEventPage, type Thread, type ThreadSide } from './thread';
@@ -76,6 +80,8 @@
 		newKey?: () => string;
 		/** Sets the task's relations; without it they are only read. */
 		relations?: RelationsApi;
+		/** Sends the owner's go or no-go on agent subtasks (sendDecision bound to fetch). */
+		decide?: (decision: Decision, id: string, key: string, proposals: string[]) => Promise<DecisionReceipt>;
 		/** Finds the tasks to relate and creates the subtasks branched from a message. */
 		tasks?: NewTaskApi;
 		/** Edits the task's description; without it the description is only read. */
@@ -84,7 +90,7 @@
 		attach?: AttachApi;
 		/** Snoozes the task; without it the snooze is only shown. */
 		snooze?: SnoozeApi;
-		/** How often the page reads its surroundings again while a relation it sent is not shown. */
+		/** How often the page reads its surroundings again while a relation or a decision it sent is not shown. */
 		relationPollMs?: number;
 		/** How often it asks what became of a command the transcript holds nothing of yet. */
 		outcomePollMs?: number;
@@ -104,6 +110,7 @@
 		commands,
 		newKey = () => crypto.randomUUID(),
 		relations,
+		decide,
 		tasks,
 		descriptions,
 		attach,
@@ -174,9 +181,12 @@
 				.map((i) => i.slot)
 		)
 	);
-	const applicable = $derived(page ? rowCommands(page.task.status, page.side.pullRequests, page.task.archived) : []);
+	const applicable = $derived(page ? rowCommands(page.task.status, page.side.pullRequests, page.side.runs, page.task.archived) : []);
 	const agentChoices = $derived(
 		page ? agentTargets(page.task.status, page.task.archived, page.side.agents, page.task.agent) : []
+	);
+	const moveChoices = $derived(
+		page ? moveTargets(page.task.status, page.task.archived, page.side.moveProjects, page.side.runs) : []
 	);
 	const progress = $derived.by(() => {
 		const entries = page?.entries ?? [];
@@ -209,6 +219,10 @@
 		if (page) {
 			page.setSide({ ...page.side, ...edited });
 		}
+	}
+
+	function moveTask(api: CommandsApi, project: string) {
+		void outbox.send(MOVE_SLOT, `Move to ${project}`, '', (key) => api.moveTask(id, key, project));
 	}
 
 	function retract(api: CommandsApi, messageId: string) {
@@ -420,6 +434,16 @@
 						}
 					: undefined}
 			/>
+			<TaskProposals
+				{id}
+				ownProposal={page.side.ownProposal}
+				agentSubtasks={page.side.agentSubtasks}
+				{decide}
+				outcome={commands?.outcome}
+				{newKey}
+				ondecided={() => page && void refreshSide(page)}
+				pollMs={relationPollMs}
+			/>
 			<TaskDescription
 				description={page.side.description}
 				format={page.side.descriptionFormat}
@@ -487,10 +511,12 @@
 				<CommandRow
 					commands={applicable}
 					agents={agentChoices}
+					projects={moveChoices}
 					sent={sentCommands}
 					{busy}
 					onsend={(spec) => sendCommand(api, spec)}
 					onagent={(agent) => setAgent(api, agent)}
+					onmove={(project) => moveTask(api, project)}
 					onretry={(key) => void outbox.retry(key)}
 					ondismiss={(key) => outbox.dismiss(key)}
 				/>

@@ -9,6 +9,23 @@ async function settle() {
 }
 
 describe('SettingsForm', () => {
+	it('assigns and clears the project color', async () => {
+		const sent: SettingsDraft[] = [];
+		const save = async (draft: SettingsDraft) => {
+			sent.push(draft);
+			return settings({ color: draft.color, updatedAt: SAVED_AT });
+		};
+		render(SettingsForm, { page: page(), settings: settings(), save, onreload: () => {}, now: () => Date.parse(SAVED_AT) });
+		await fireEvent.click(screen.getByLabelText('blue'));
+		await fireEvent.click(screen.getByRole('button', { name: 'Save' }));
+		await settle();
+		await fireEvent.click(screen.getByLabelText('None'));
+		await fireEvent.click(screen.getByRole('button', { name: 'Save' }));
+		await settle();
+		expect(sent.map((draft) => draft.color)).toEqual(['blue', '']);
+		expect(screen.getByRole('status').textContent).toBe('Saved gordon settings.');
+	});
+
 	it('keeps every field read-only while a save is sent', async () => {
 		let answer!: (s: Settings) => void;
 		const sent: SettingsDraft[] = [];

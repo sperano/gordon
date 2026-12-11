@@ -86,7 +86,7 @@ func depthOf(t *testing.T, d event.Delivery) int {
 func TestDragCancelIsAMoveOutOfDoing(t *testing.T) {
 	r := router()
 	runName := "vik-5-sillage-impl-opus"
-	live := route.RunRecord{Name: runName, Active: true, Exists: true, Family: run.VikunjaImplement, TaskID: 5}
+	live := route.RunRecord{Name: runName, Active: true, Exists: true, Family: run.TaskImplement, TaskID: 5}
 	wasInDoing := []route.DoingMark{{TaskID: 5, Entry: 1, InDoing: true}}
 	led := replay.Ledger{Runs: []route.RunRecord{live}, Doing: wasInDoing}
 	backlog := &event.Task{ID: 5, ProjectID: 136, Assignees: []string{"claude-opus"}, Buckets: []string{"To-Do"}}
@@ -129,7 +129,7 @@ func TestDragCancelIsAMoveOutOfDoing(t *testing.T) {
 // blockers (queued) back to the backlog.
 func TestDragCancelFromTheRow(t *testing.T) {
 	r := router()
-	live := route.RunRecord{Name: "vik-5-sillage-impl-opus", Active: true, Exists: true, Family: run.VikunjaImplement, TaskID: 5}
+	live := route.RunRecord{Name: "vik-5-sillage-impl-opus", Active: true, Exists: true, Family: run.TaskImplement, TaskID: 5}
 	wasInDoing := []route.DoingMark{{TaskID: 5, Entry: 1, InDoing: true}}
 	backlog := &event.Task{ID: 5, ProjectID: 136, Labels: []string{"pr open"}, Assignees: []string{"claude-opus"}, Buckets: []string{"To-Do"}}
 	cases := []struct {
@@ -186,7 +186,7 @@ func TestDoneCloses(t *testing.T) {
 		t.Fatalf("a done task's decision removed labels: %v", keys)
 	}
 
-	live := route.RunRecord{Name: "vik-5-sillage-impl-opus", Active: true, Exists: true, Family: run.VikunjaImplement, TaskID: 5}
+	live := route.RunRecord{Name: "vik-5-sillage-impl-opus", Active: true, Exists: true, Family: run.TaskImplement, TaskID: 5}
 	d = r.Decide(updated(t, task(5, 136, nil)), route.State{Task: done}, replay.Ledger{Runs: []route.RunRecord{live}})
 	fd, _ := familyOf(d, run.VikunjaDoneCleanup)
 	expectFamily(t, fd, run.VikunjaDoneCleanup, route.Act, "")

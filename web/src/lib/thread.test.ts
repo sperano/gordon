@@ -34,7 +34,14 @@ function page(from: number, count: number, next: string | null) {
 
 describe('loadThread', () => {
 	it('reads the task with its first transcript page', async () => {
-		const t = thread({ runStreams: [stream('aa')] });
+		const t = thread({
+			runStreams: [stream('aa')],
+			ownProposal: { id: '8', state: 'PROPOSED', parent: { id: '3', title: 'Epic' } },
+			agentSubtasks: {
+				proposals: [{ id: '5', title: 'P5', mode: 'DO', state: 'PROPOSED', task: null, blockedBy: [], outcome: null }],
+				wake: { id: '6', members: ['5'] }
+			}
+		});
 		const { entries, truncated, ...side } = t;
 		void entries;
 		void truncated;
@@ -45,10 +52,12 @@ describe('loadThread', () => {
 	});
 
 	it("asks for each entry's key and the responders the task takes", async () => {
-		expect(TASK_QUERY).toContain('messageModes');
-		expect(SIDE_QUERY).toContain('messageModes');
-		expect(TASK_QUERY).toContain('snoozedUntil snoozedUntilUnblocked openBlockers');
-		expect(SIDE_QUERY).toContain('snoozedUntil snoozedUntilUnblocked openBlockers');
+		for (const q of [TASK_QUERY, SIDE_QUERY]) {
+			expect(q).toContain('messageModes');
+			expect(q).toContain('snoozedUntil snoozedUntilUnblocked openBlockers');
+			expect(q).toContain('ownProposal { id state parent { id title } }');
+			expect(q).toContain('proposals { id title mode state task blockedBy outcome failure }');
+		}
 		for (const q of [TASK_QUERY, TRANSCRIPT_QUERY]) {
 			expect(q).toContain('entries { id at source kind author reviewer detail ref body key }');
 		}
@@ -105,22 +114,14 @@ describe('loadThread', () => {
 
 describe('loadSide', () => {
 	it('reads what surrounds the thread', async () => {
+		const ownProposal = { id: '8', state: 'PROPOSED' as const, parent: { id: '3', title: 'Epic' } };
+		const agentSubtasks = { proposals: [], wake: null };
 		const { task, relations, siblings, pullRequests, runs, runStreams } = thread({ runStreams: [stream('aa')] });
 		const description = 'Edited *here*';
 		const descriptionFormat = 'MARKDOWN' as const;
-		const { fetchFn, requests } = api({
-			task: { ...task, description, descriptionFormat, relations, siblings, pullRequests, runs, runStreams }
-		});
-		expect(await loadSide(fetchFn, '1')).toEqual({
-			task,
-			description,
-			descriptionFormat,
-			relations,
-			siblings,
-			pullRequests,
-			runs,
-			runStreams
-		});
+		const side = { description, descriptionFormat, relations, siblings, pullRequests, runs, runStreams, agentSubtasks, ownProposal };
+		const { fetchFn, requests } = api({ task: { ...task, ...side } });
+		expect(await loadSide(fetchFn, '1')).toEqual({ task, ...side });
 		expect(requests).toEqual([{ query: SIDE_QUERY, variables: { id: '1' } }]);
 		expect(await loadSide(api({ task: null }).fetchFn, '1')).toBeNull();
 	});
@@ -174,7 +175,20 @@ describe('placeRuns', () => {
 			{ taskUid: 'a', runName: 'impl' },
 			{ taskUid: 'b', runName: 'impl' }
 		]);
-		expect(items.map((i) => (i.kind === 'entry' ? i.entry.id : i.uid))).toEqual(['1', '2', 'a', '3', '4', 'b', '5']);
+		expect(items.map((i) => (i.kind === 'entry' ? i.entry.id : i.uid))).toEqual(['1', 'a', 'b', '5']);
+	});
+
+	it('leaves out the run and command events, which the history shows', () => {
+		const entries = [
+			entry(1, { source: 'gordon', kind: 'command', detail: 'start claude-opus' }),
+			entry(2, { kind: 'run_event', detail: 'queued', ref: 'impl' }),
+			entry(3, { kind: 'run_event', detail: 'failed', ref: 'impl' }),
+			entry(4, { kind: 'pr_event', detail: 'opened' }),
+			entry(5, { kind: 'subtask_event', detail: 'created' }),
+			entry(6, { kind: 'step', detail: 'done' }),
+			entry(7, { kind: 'notice', detail: 'started' })
+		];
+		expect(placeRuns(entries, []).map((i) => (i.kind === 'entry' ? i.entry.id : i.uid))).toEqual(['4', '5', '6', '7']);
 	});
 
 	it('puts the runs whose start is not in the transcript after every entry, in order', () => {
@@ -182,7 +196,7 @@ describe('placeRuns', () => {
 			{ taskUid: 'a', runName: 'impl' },
 			{ taskUid: 'b', runName: 'review' }
 		]);
-		expect(items.map((i) => (i.kind === 'entry' ? i.entry.id : i.uid))).toEqual(['1', '2', 'a', 'b']);
+		expect(items.map((i) => (i.kind === 'entry' ? i.entry.id : i.uid))).toEqual(['1', 'a', 'b']);
 	});
 
 	it('does not place a run after another kind or detail naming it', () => {

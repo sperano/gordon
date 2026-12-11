@@ -19,6 +19,11 @@ func (r *queryResolver) Builds(ctx context.Context) (*Builds, error) {
 	return r.readBuilds(ctx), nil
 }
 
+// BuildOutput is the resolver for the buildOutput field.
+func (r *queryResolver) BuildOutput(ctx context.Context, taskName string) (*RunStream, error) {
+	return r.buildOutput(ctx, taskName)
+}
+
 // Builds is the resolver for the builds field.
 func (r *subscriptionResolver) Builds(ctx context.Context) (<-chan *Builds, error) {
 	return r.watchBuilds(ctx), nil

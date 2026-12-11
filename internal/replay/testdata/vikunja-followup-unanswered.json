@@ -42,7 +42,7 @@
     "request_key": "vikunja/comment/90005",
     "families": [
       {
-        "family": "vikunja-followup-answer",
+        "family": "task-followup-answer",
         "project": "sillage",
         "outcome": "ignore",
         "reason": "no-agent-assignee",

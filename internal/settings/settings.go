@@ -24,6 +24,10 @@ const DefaultMode = store.ModeDo
 // MaxConcurrencySlots bounds an edited project's concurrency slots.
 const MaxConcurrencySlots = 100
 
+// ProjectColors are the named theme colors a project may use. An empty
+// color leaves the project uncolored.
+var ProjectColors = []string{"violet", "teal", "orange", "pink", "blue", "green"}
+
 // Modes are the default modes a project may set. The label modes (ops,
 // aws-apply, ansible-apply) stay gated on their owner and label: never a
 // project's default.
@@ -78,6 +82,9 @@ var ErrInvalid = errors.New("invalid project settings")
 // Validate checks an edit of a project's settings against cfg; every
 // refusal wraps ErrInvalid and names the field.
 func Validate(cfg profile.Config, s store.ProjectSettings) error {
+	if s.Color != "" && !slices.Contains(ProjectColors, s.Color) {
+		return fmt.Errorf("%w: color %q: want one of %q", ErrInvalid, s.Color, ProjectColors)
+	}
 	variant, ok := cfg.Variants[s.DefaultAgent]
 	if !ok {
 		return fmt.Errorf("%w: default_agent %q is not a configured agent", ErrInvalid, s.DefaultAgent)

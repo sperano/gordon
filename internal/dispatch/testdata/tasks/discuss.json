@@ -16,7 +16,7 @@
       "vikunja.spe.quebec/task": "1624",
       "vikunja.spe.quebec/variant": "claude-opus"
     },
-    "name": "vik-1624-gordon-discuss-opus",
+    "name": "grdn-2051-gordon-discuss-opus",
     "namespace": "kelos-agents"
   },
   "spec": {

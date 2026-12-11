@@ -105,7 +105,7 @@ var toolList = append([]tool{
 		"an image, text, or a base64 blob.", MaxAttachmentBytes), map[string]any{
 		"attachment_id": map[string]any{"type": "integer", "minimum": 1, "description": "From list_attachments."},
 	}, "attachment_id"),
-}, slices.Concat(stepTools, writeTools, subtaskTools)...)
+}, slices.Concat(stepTools, writeTools, subtaskTools, []tool{moveTool})...)
 
 // toolError is a failed call, answered as a tool result with isError so
 // the agent reads why.
@@ -177,6 +177,7 @@ func (s *Server) runners() map[string]runner {
 		ToolSetFlag:        s.withCommands(s.setFlag),
 		ToolCreateSubtasks: s.withCommands(s.createSubtasks),
 		ToolWaitSubtasks:   s.withCommands(s.waitForSubtasks),
+		ToolMoveTask:       s.withCommands(s.moveTask),
 	}
 }
 

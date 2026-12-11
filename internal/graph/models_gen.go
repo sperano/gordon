@@ -37,6 +37,10 @@ type AccountUsage struct {
 	ReadAt time.Time `json:"readAt"`
 	// For ERROR: why the token could not be read or the provider not asked; empty otherwise.
 	Error string `json:"error"`
+	// The account in use: <account> of the one copy <credential>-<account>
+	// (claude-oauth-primary, claude-oauth-secondary) holding the credential's
+	// token; null when no copy or several hold it.
+	Account *string `json:"account,omitempty"`
 }
 
 // The subtasks an agent created on its task: a DISCUSS subtask is approved
@@ -253,7 +257,7 @@ type CommandOutcome struct {
 // A stored command: its outcome lands in the task's status and transcript.
 type CommandReceipt struct {
 	Task ID `json:"task"`
-	// The /v2/ API's name of the command: start, cancel, close, re-review, merge-when-green, set-relation, run-steps, retract, ask, fan-out, do, note, approve-subtasks, reject-subtasks, set-fix-suggestions or set-agent.
+	// The /v2/ API's name of the command: start, cancel, close, re-review, merge-when-green, set-relation, run-steps, retract, ask, fan-out, do, note, approve-subtasks, reject-subtasks, set-fix-suggestions, set-agent or move.
 	Command string `json:"command"`
 	// The key was already sent for the task: the first command sent with it is the one decided.
 	Duplicate bool `json:"duplicate"`
@@ -268,6 +272,20 @@ type CreateTaskReceipt struct {
 	Duplicate bool `json:"duplicate"`
 }
 
+// One resource of the GitHub App installation's rate limit, as GitHub last reported it.
+type GitHubRateLimit struct {
+	// GitHub's name for the budget: core (the REST API), graphql.
+	Resource string `json:"resource"`
+	// The requests the budget allows per window.
+	Limit     int `json:"limit"`
+	Remaining int `json:"remaining"`
+	Used      int `json:"used"`
+	// When the window resets (remaining goes back to limit).
+	ResetsAt time.Time `json:"resetsAt"`
+	// When the worker read it.
+	ReadAt time.Time `json:"readAt"`
+}
+
 type GraphEdge struct {
 	Task      ID `json:"task"`
 	BlockedBy ID `json:"blockedBy"`
@@ -279,6 +297,10 @@ type Inbox struct {
 	ReadyToMerge []TaskSummary `json:"readyToMerge"`
 	// In review, the pull request's head not ready to merge yet.
 	Review []TaskSummary `json:"review"`
+	// The agent pull requests of the readyToMerge tasks, what the inbox links
+	// on their rows: an entry per task with any, in readyToMerge's order, each
+	// task's highest number first.
+	ReadyToMergePullRequests []TaskPullRequests `json:"readyToMergePullRequests"`
 }
 
 type LimitWindow struct {
@@ -364,6 +386,8 @@ type NewTaskFields struct {
 	Effort      *string   `json:"effort,omitempty"`
 	Local       *bool     `json:"local,omitempty"`
 	ManualSteps *bool     `json:"manualSteps,omitempty"`
+	// Auto merge: the task carries the trusted auto-merge label from the start, so its pull request is merged once its checks and reviews pass. Refused when no auto-merge label and its trusted creator are configured.
+	AutoMerge *bool `json:"autoMerge,omitempty"`
 	// Up to 16 relations of the new task to existing ones, each task once.
 	Relations []NewTaskRelation `json:"relations,omitempty"`
 	// Ask now: once the task is created, send it its first message. In ASK
@@ -403,6 +427,15 @@ type NewTaskRelation struct {
 	Other ID           `json:"other"`
 }
 
+// The proposal an agent's subtask was created for.
+type OwnProposal struct {
+	// Its proposal id, what approveSubtasks and rejectSubtasks take.
+	ID    ID            `json:"id"`
+	State ProposalState `json:"state"`
+	// The task whose agent proposed it, the id approveSubtasks and rejectSubtasks take; null when Gordon holds no such task.
+	Parent *TaskSummary `json:"parent,omitempty"`
+}
+
 // A recorded "wake me when these are done": the agent's next run starts,
 // with what happened to each, once every member is settled.
 type PendingWake struct {
@@ -416,11 +449,15 @@ type ProjectEntry struct {
 	Name     string `json:"name"`
 	Favorite bool   `json:"favorite"`
 	Archived bool   `json:"archived"`
+	// The project's named theme color, or an empty string when none is assigned.
+	Color string `json:"color"`
 }
 
 // A project's settings (the project_settings row).
 type ProjectSettings struct {
-	Project      string   `json:"project"`
+	Project string `json:"project"`
+	// The named theme color, or an empty string when none is assigned.
+	Color        string   `json:"color"`
 	DefaultAgent string   `json:"defaultAgent"`
 	DefaultMode  TaskMode `json:"defaultMode"`
 	// Null for the agent's own effort.
@@ -436,9 +473,11 @@ type ProjectSettings struct {
 	UpdatedBy *string `json:"updatedBy,omitempty"`
 }
 
-// A project's settings as an edit replaces them: every field, as the /v2/
-// settings route takes them.
+// A project's settings as an edit replaces them. Color is optional for clients
+// that predate project colors; when omitted, the stored color is preserved.
 type ProjectSettingsInput struct {
+	// A named theme color, or an empty string for none.
+	Color *string `json:"color,omitempty"`
 	// A configured agent.
 	DefaultAgent string `json:"defaultAgent"`
 	// ASK, DO or DISCUSS.
@@ -498,10 +537,12 @@ type QuickAdd struct {
 	// Null without a project.
 	Mode *TaskMode `json:"mode,omitempty"`
 	// Null for the agent's own effort.
-	Effort      *string            `json:"effort,omitempty"`
-	Local       bool               `json:"local"`
-	ManualSteps bool               `json:"manualSteps"`
-	Relations   []QuickAddRelation `json:"relations"`
+	Effort      *string `json:"effort,omitempty"`
+	Local       bool    `json:"local"`
+	ManualSteps bool    `json:"manualSteps"`
+	// Auto merge, set by *auto-merge.
+	AutoMerge bool               `json:"autoMerge"`
+	Relations []QuickAddRelation `json:"relations"`
 	// The line's tokens, in order.
 	Chips []QuickAddChip `json:"chips"`
 	// Why the line cannot be saved besides its chips' errors (no project, no title).
@@ -519,7 +560,7 @@ type QuickAddChip struct {
 	End int `json:"end"`
 	// The token as written, sigil included.
 	Text string `json:"text"`
-	// What it sets, in its canonical spelling: a project or agent name, a mode (ask, do, discuss), a flag (local, manual-steps), an effort, or <kind>:<id> for a relation (parent, blocked, related); null when error is set.
+	// What it sets, in its canonical spelling: a project or agent name, a mode (ask, do, discuss), a flag (local, manual-steps, auto-merge), an effort, or <kind>:<id> for a relation (parent, blocked, related); null when error is set.
 	Value *string `json:"value,omitempty"`
 	// What to show beside the value: a related task's title; null otherwise.
 	Detail *string `json:"detail,omitempty"`
@@ -684,6 +725,13 @@ type TaskGraph struct {
 type TaskMessage struct {
 	Task  ID               `json:"task"`
 	Entry *TranscriptEntry `json:"entry"`
+}
+
+// A task's agent pull requests.
+type TaskPullRequests struct {
+	// The task's id.
+	Task         ID            `json:"task"`
+	PullRequests []PullRequest `json:"pullRequests"`
 }
 
 // A task's typed fields, without anything read from another table.

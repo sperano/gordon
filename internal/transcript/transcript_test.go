@@ -8,6 +8,7 @@ import (
 	"github.com/sperano/gordon/internal/notice"
 	"github.com/sperano/gordon/internal/profile"
 	"github.com/sperano/gordon/internal/route"
+	"github.com/sperano/gordon/internal/run"
 	"github.com/sperano/gordon/internal/store"
 )
 
@@ -354,5 +355,43 @@ func TestInlineCommentRecordsItsReview(t *testing.T) {
 		if len(got.Entries) != 1 || got.Entries[0].ReviewKey != c.want {
 			t.Errorf("%s: %+v, want one entry with review key %q", name, got.Entries, c.want)
 		}
+	}
+}
+
+// TestGordonBranchLinksTheTaskRead: a pull request on a kelos/task-<id>
+// branch links the Vikunja task its Gordon id resolved to, once the
+// decision read that task (fresh, or as the pull request's linked task);
+// unread, or read for another Gordon id, it links nothing (its pull
+// request event, which needs the link, records nothing either).
+func TestGordonBranchLinksTheTaskRead(t *testing.T) {
+	const gordonID = 90
+	pr := agentPR()
+	pr.HeadRef = run.GordonRef(gordonID).Branch()
+	ref := run.GordonRef(gordonID)
+	cases := []struct {
+		name   string
+		st     route.State
+		linked bool
+	}{
+		{"fresh task", route.State{Task: &event.Task{ID: taskID, GordonID: gordonID}}, true},
+		{"linked task", route.State{PRTask: &route.PRTask{Ref: ref, ID: taskID}}, true},
+		{"unread", route.State{}, false},
+		{"another Gordon id", route.State{Task: &event.Task{ID: taskID, GordonID: gordonID + 1}}, false},
+		{"linked to another branch", route.State{PRTask: &route.PRTask{Ref: run.VikunjaRef(gordonID), ID: taskID}}, false},
+		{"linked without a Vikunja task", route.State{PRTask: &route.PRTask{Ref: ref}}, false},
+	}
+	for _, c := range cases {
+		t.Run(c.name, func(t *testing.T) {
+			got := Of(config(), prEventOf("opened", pr), c.st, route.Decision{})
+			if !c.linked {
+				if !reflect.DeepEqual(got, store.Transcript{}) {
+					t.Fatalf("%+v, want nothing: a pull request event belongs to a linked task", got)
+				}
+				return
+			}
+			if !reflect.DeepEqual(got.Links, link()) || len(got.Entries) != 1 || got.Entries[0].TaskID != taskID {
+				t.Errorf("links %+v entries %+v, want the link and the opened event of task %d", got.Links, got.Entries, taskID)
+			}
+		})
 	}
 }

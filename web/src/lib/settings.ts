@@ -8,7 +8,9 @@ import type { NewTaskAgent } from './newtask';
 /** The settings' own fields, in both the read and the edit's answer. To
  * add a setting: its name here, in Settings, in SettingsDraft with
  * draftOf and inputOf, and its control in SettingsForm. */
-const SETTINGS_FIELDS = 'project defaultAgent defaultMode defaultEffort reviewers concurrencySlots fixSuggestions updatedAt updatedBy';
+const SETTINGS_FIELDS = 'project color defaultAgent defaultMode defaultEffort reviewers concurrencySlots fixSuggestions updatedAt updatedBy';
+
+export const PROJECT_COLORS = ['violet', 'teal', 'orange', 'pink', 'blue', 'green'] as const;
 
 export const SETTINGS_QUERY = `query ProjectSettings($project: String) {
   projectSettings(project: $project) {
@@ -29,6 +31,8 @@ export const UPDATE_MUTATION = `mutation UpdateProjectSettings($project: String!
 
 export interface Settings {
 	project: string;
+	/** A named theme color; empty when none is assigned. */
+	color: string;
 	defaultAgent: string;
 	defaultMode: TaskMode;
 	/** Null for the agent's own effort. */
@@ -77,6 +81,7 @@ export interface SettingsPage {
 /** The settings as the form edits them: '' is the agent's own effort,
  * and the slots are null while their field is empty. */
 export interface SettingsDraft {
+	color: string;
 	defaultAgent: string;
 	defaultMode: TaskMode;
 	defaultEffort: string;
@@ -96,6 +101,7 @@ export async function loadSettings(fetchFn: Fetch, project: string | null): Prom
 
 export function draftOf(settings: Settings): SettingsDraft {
 	return {
+		color: settings.color,
 		defaultAgent: settings.defaultAgent,
 		defaultMode: settings.defaultMode,
 		defaultEffort: settings.defaultEffort ?? '',
@@ -109,6 +115,7 @@ export function draftOf(settings: Settings): SettingsDraft {
  * replaces them all. */
 export function inputOf(draft: SettingsDraft): Record<string, unknown> {
 	return {
+		color: draft.color,
 		defaultAgent: draft.defaultAgent,
 		defaultMode: draft.defaultMode,
 		defaultEffort: draft.defaultEffort === '' ? null : draft.defaultEffort,
@@ -151,6 +158,9 @@ export function changed(draft: SettingsDraft, settings: Settings): boolean {
  * checks the edit again, against its configuration. */
 export function draftProblems(draft: SettingsDraft, page: SettingsPage): Partial<Record<SettingsField, string>> {
 	const problems: Partial<Record<SettingsField, string>> = {};
+	if (draft.color !== '' && !PROJECT_COLORS.includes(draft.color as (typeof PROJECT_COLORS)[number])) {
+		problems.color = `${draft.color} is not an available color: pick one.`;
+	}
 	if (!page.agents.some((a) => a.name === draft.defaultAgent)) {
 		problems.defaultAgent = `${draft.defaultAgent || 'No agent'} is not a configured agent: pick one.`;
 	}
@@ -167,6 +177,7 @@ export function draftProblems(draft: SettingsDraft, page: SettingsPage): Partial
 
 /** The API names the setting it refuses by its stored name. */
 const REFUSED: [string, SettingsField][] = [
+	['color', 'color'],
 	['default_agent', 'defaultAgent'],
 	['default_mode', 'defaultMode'],
 	['default_effort', 'defaultEffort'],

@@ -14,10 +14,10 @@ import (
 
 // messageRun is the follow-up of Gordon-owned message id on task 5.
 func messageRun(id int64) route.Decision {
-	ident := run.Identity{Family: run.VikunjaFollowUp, Project: "gordon", TaskID: 5, MessageID: id}
+	ident := run.Identity{Family: run.TaskFollowUp, Project: "gordon", TaskID: 5, MessageID: id}
 	name := ident.Name()
 	return route.Decision{Outcome: route.Dispatch, DeliveryKey: "k", RequestKey: "command/task/5/web-k",
-		Families: []route.FamilyDecision{{Family: run.VikunjaFollowUp, Project: "gordon", Outcome: route.Dispatch,
+		Families: []route.FamilyDecision{{Family: run.TaskFollowUp, Project: "gordon", Outcome: route.Dispatch,
 			Runs:    []route.Run{{Name: name, Identity: ident, Profile: profile.Resolved{ConfigVersion: "v1"}}},
 			Actions: []action.Action{action.New(action.SubmitTask, action.KelosTask(route.KelosNamespace, name), "")},
 		}}}
@@ -35,7 +35,7 @@ func TestMessageRunIsReadByItsMessage(t *testing.T) {
 	}
 	recorded(t, s, "k1", dec.RequestKey, dec)
 	led := s.Ledger(ctx)
-	got := led.TaskRuns(5, []run.Family{run.VikunjaFollowUp})
+	got := led.TaskRuns(5, []run.Family{run.TaskFollowUp})
 	if led.Err != nil || len(got) != 1 || got[0].Name != name || got[0].Message != 42 || got[0].Comment != 0 {
 		t.Fatalf("TaskRuns = %+v (%v), want the run of message 42", got, led.Err)
 	}

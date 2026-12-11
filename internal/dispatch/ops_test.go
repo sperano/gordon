@@ -40,7 +40,7 @@ func opsRouting() profile.Config {
 func opsFixture(t *testing.T) dispatch.Config {
 	t.Helper()
 	cfg := fixture(t)
-	impl := cfg.Families[run.VikunjaImplement]
+	impl := cfg.Families[run.TaskImplement]
 	ops := impl
 	ops.Prompt = impl.Prompt + "\n" + opsParagraph + "\n"
 	ops.Pod.LastInitContainers = nil
@@ -64,13 +64,13 @@ func opsSample() sample {
 
 func TestOpsTask(t *testing.T) {
 	cfg := opsFixture(t)
-	rn, fd := preparedWith(t, opsRouting(), cfg, opsSample(), run.VikunjaImplement)
+	rn, fd := preparedWith(t, opsRouting(), cfg, opsSample(), run.TaskImplement)
 	if fd.Outcome != route.Dispatch || rn.Task == nil {
 		t.Fatalf("ops run %s %s, task %v", fd.Outcome, fd.Reason, rn.Task)
 	}
 	task := rn.Task
 	labels := task.Metadata.Labels
-	if task.Metadata.Name != "vik-1624-gordon-ops-opus" || task.Spec.Branch != "kelos/vikunja-1624" ||
+	if task.Metadata.Name != "grdn-2051-gordon-ops-opus" || task.Spec.Branch != "kelos/vikunja-1624" ||
 		task.WorkspaceName() != "gordon" || task.Spec.Worker.PodOverrides.ServiceAccountName != opsServiceAccount ||
 		labels[dispatch.ProfileLabel] != opsProfile || labels[dispatch.ModeLabel] != string(profile.ModeOps) {
 		t.Fatalf("ops Task %s branch %q workspace %q sa %q labels %v", task.Metadata.Name, task.Spec.Branch,
@@ -86,7 +86,7 @@ func TestOpsTask(t *testing.T) {
 		t.Fatalf("the ops Task %s opens its PR from %q, want %q", task.Metadata.Name, got, agentBranch)
 	}
 	// The implementation Task of the same configuration is unchanged.
-	impl, _ := preparedWith(t, opsRouting(), cfg, taskUpdated(vikunjaTask(gordonID), "claude-opus"), run.VikunjaImplement)
+	impl, _ := preparedWith(t, opsRouting(), cfg, taskUpdated(vikunjaTask(gordonID), "claude-opus"), run.TaskImplement)
 	if strings.Contains(impl.Task.Spec.Prompt, opsParagraph) || impl.Task.Metadata.Labels[dispatch.ProfileLabel] != "default" {
 		t.Fatalf("implementation Task took the ops template: %v", impl.Task.Metadata.Labels)
 	}
@@ -99,7 +99,7 @@ func TestOpsTask(t *testing.T) {
 // PR opener takes the Task's branch, whatever its name.
 func TestFollowUpPROpenerTakesTheBranch(t *testing.T) {
 	cfg := fixture(t)
-	rn, _ := prepared(t, cfg, commentCreated(vikunjaTask(gordonID, "pr open")), run.VikunjaFollowUp)
+	rn, _ := prepared(t, cfg, commentCreated(vikunjaTask(gordonID, "pr open")), run.TaskFollowUp)
 	if rn.Task == nil {
 		t.Fatal("run has no Task")
 	}
@@ -122,13 +122,13 @@ func TestOpsTaskNeedsItsTemplate(t *testing.T) {
 	}
 	dispatch.Preparer{Builder: dispatch.Builder{Routing: routing, Config: cfg}}.
 		Prepare(context.Background(), inboxID, ev, s.state, &dec)
-	if fd := dec.Families[0]; fd.Family != run.VikunjaImplement || fd.Outcome != route.Reject || fd.Reason != dispatch.ReasonPrefix+dispatch.CodeNoTemplate {
+	if fd := dec.Families[0]; fd.Family != run.TaskImplement || fd.Outcome != route.Reject || fd.Reason != dispatch.ReasonPrefix+dispatch.CodeNoTemplate {
 		t.Fatalf("ops run without its template: %s %s", fd.Outcome, fd.Reason)
 	}
 }
 
 // agentBranch is the sample task's agent branch.
-var agentBranch = run.BranchPrefix + strconv.Itoa(taskID)
+var agentBranch = run.LegacyBranchPrefix + strconv.Itoa(taskID)
 
 // prOpenerHead is the head branch the pr-opener init container's
 // PR_OPENER_HEAD names.

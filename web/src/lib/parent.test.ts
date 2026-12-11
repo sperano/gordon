@@ -176,6 +176,10 @@ describe('excerpt', () => {
 		).toBe('MERGED #1 a_b. Run x:');
 	});
 
+	it("keeps a Vikunja body written as Markdown as written, on one line", () => {
+		expect(excerpt({ source: 'vikunja', body: '**Done**:\n\n- one\n- <b>two</b>' })).toBe('**Done**: - one - <b>two</b>');
+	});
+
 	it("keeps GitHub's Markdown as written, on one line", () => {
 		expect(excerpt({ source: 'github', body: '**ok**\n\n<p>x</p>' })).toBe('**ok** <p>x</p>');
 	});

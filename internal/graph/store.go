@@ -20,15 +20,24 @@ type Store interface {
 	LastMessages(ctx context.Context, ids []int64) ([]store.TaskMessage, error)
 	TaskRuns(ctx context.Context, vikunjaID int64) ([]store.RunView, error)
 	TaskPullRequests(ctx context.Context, vikunjaID int64) ([]store.PRLink, error)
+	// PullRequestsOf are the pull requests linked to Vikunja tasks ids,
+	// by task, then each task's highest number first.
+	PullRequestsOf(ctx context.Context, ids []int64) ([]store.PRLink, error)
 	TaskTranscript(ctx context.Context, id, after int64, limit int) (int64, []store.TranscriptRecord, error)
 	TaskProjects(ctx context.Context) ([]string, error)
 	TaskRunStreams(ctx context.Context, vikunjaID int64, limit int) ([]store.RunStreamView, error)
+	// BuildRunStream is the stream of a build Task, by name;
+	// store.ErrNoRunStream when there is none.
+	BuildRunStream(ctx context.Context, name string) (store.RunStreamView, error)
 	RunEvents(ctx context.Context, uid string, after int64, limit int) ([]store.StoredRunEvent, error)
 	TaskUsage(ctx context.Context, vikunjaID int64, limit int) (store.TaskUsageView, error)
 	RunSlotUse(ctx context.Context, project string) (store.SlotUse, error)
 	// AccountActivitySince is each account's limit stops and latest
 	// success among the runs completed since a time.
 	AccountActivitySince(ctx context.Context, since time.Time) ([]store.AccountActivity, error)
+	// GitHubRateLimits are the App installation's rate limits the
+	// worker last read, by resource.
+	GitHubRateLimits(ctx context.Context) ([]store.GitHubRateLimit, error)
 	OpenPullRequestFiles(ctx context.Context, vikunjaIDs []int64) (map[int64][]string, error)
 	// EntryTask is the Vikunja task whose transcript holds an entry;
 	// store.ErrNoEntry when there is none.
@@ -48,7 +57,9 @@ type Store interface {
 	// UpdateProjectSettingsIf only those unchanged since unchanged
 	// (store.ErrSettingsChanged otherwise): the settings page's write.
 	UpdateProjectSettings(ctx context.Context, p store.ProjectSettings) (store.ProjectSettings, error)
+	UpdateProjectSettingsPreservingColor(ctx context.Context, p store.ProjectSettings) (store.ProjectSettings, error)
 	UpdateProjectSettingsIf(ctx context.Context, p store.ProjectSettings, unchanged time.Time) (store.ProjectSettings, error)
+	UpdateProjectSettingsPreservingColorIf(ctx context.Context, p store.ProjectSettings, unchanged time.Time) (store.ProjectSettings, error)
 	// AskActivity is what the transcripts hold of a project's ask lane.
 	AskActivity(ctx context.Context, project, session string) (store.AskActivity, error)
 	// EditTaskDescription is the description editor's write
@@ -65,9 +76,9 @@ type Store interface {
 	// AgentSubtasksOf are the subtasks the agent of task (its Vikunja id)
 	// created, and its pending wake.
 	AgentSubtasksOf(ctx context.Context, task int64) (route.AgentSubtasks, error)
-	// ProposalStateOf is the state of the proposal task (its Vikunja id)
-	// was created for, "" when it is no agent's subtask.
-	ProposalStateOf(ctx context.Context, task int64) (string, error)
+	// ProposalOf is the proposal task (its Vikunja id) was created for,
+	// ID 0 when it is no agent's subtask.
+	ProposalOf(ctx context.Context, task int64) (store.OwnProposal, error)
 	// VikunjaTaskID is the task of a former Vikunja id, as the import
 	// wrote it; TaskAttachments a task's attachments.
 	VikunjaTaskID(ctx context.Context, vikunjaID int64) (int64, error)

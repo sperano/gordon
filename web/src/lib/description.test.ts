@@ -59,6 +59,8 @@ describe('editableText', () => {
 	it('opens Markdown as it is, HTML converted and no description empty', () => {
 		expect(editableText('Do *it* <b>raw</b>', 'MARKDOWN')).toBe('Do *it* <b>raw</b>');
 		expect(editableText('<p>Do <em>it</em></p>', 'HTML')).toBe('Do *it*');
+		// A Vikunja body holding no HTML was written as Markdown: it opens as it is.
+		expect(editableText('## Plan\n\n- a_b', 'HTML')).toBe('## Plan\n\n- a_b');
 		expect(editableText(null, 'HTML')).toBe('');
 	});
 });

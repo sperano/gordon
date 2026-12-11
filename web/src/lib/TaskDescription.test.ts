@@ -19,6 +19,11 @@ describe('TaskDescription', () => {
 		expect(screen.queryByRole('button')).toBeNull();
 	});
 
+	it('renders a Vikunja description holding no HTML as Markdown', () => {
+		render(TaskDescription, { description: 'From *the API*', format: 'HTML' });
+		expect(region().querySelector('em')?.textContent).toBe('the API');
+	});
+
 	it('renders Markdown as Markdown', () => {
 		render(TaskDescription, { description: 'Edited *here*', format: 'MARKDOWN' });
 		expect(region().querySelector('em')?.textContent).toBe('here');

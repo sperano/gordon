@@ -114,9 +114,9 @@ func TestLoadRefusesTrailingData(t *testing.T) {
 // cancellation notice lists first.
 func TestLedgerTaskRunsByName(t *testing.T) {
 	l := Ledger{Runs: []route.RunRecord{
-		{Name: "vikunja-sillage-claude-opus-5", TaskID: 5, Family: run.VikunjaImplement},
-		{Name: "vikunja-other-6", TaskID: 6, Family: run.VikunjaImplement},
-		{Name: "vikunja-discuss-sillage-claude-opus-5", TaskID: 5, Family: run.VikunjaDiscuss},
+		{Name: "vikunja-sillage-claude-opus-5", TaskID: 5, Family: run.TaskImplement},
+		{Name: "vikunja-other-6", TaskID: 6, Family: run.TaskImplement},
+		{Name: "vikunja-discuss-sillage-claude-opus-5", TaskID: 5, Family: run.TaskDiscuss},
 	}}
 	var got []string
 	for _, r := range l.TaskRuns(5, run.AgentFamilies) {

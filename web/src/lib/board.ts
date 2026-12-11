@@ -10,7 +10,7 @@ export const BOARD_QUERY = `query Board($project: String) {
     columns { status total tasks { ...BoardTask } }
     parents { task parent { id vikunjaId title } }
   }
-  projectList { name favorite archived }
+  projectList { name favorite archived color }
 }
 fragment BoardTask on TaskSummary {
   id vikunjaId project title status mode agent effort local manualSteps archived createdAt updatedAt
@@ -53,6 +53,8 @@ export interface ProjectEntry {
 	name: string;
 	favorite: boolean;
 	archived: boolean;
+	/** A named theme color; empty when none is assigned. */
+	color: string;
 }
 
 export interface BoardPage {
@@ -70,11 +72,11 @@ export async function loadBoard(fetchFn: Fetch, project: string | null): Promise
 }
 
 export const FAVORITE_MUTATION = `mutation Favorite($project: String!, $on: Boolean!) {
-  setProjectFavorite(project: $project, favorite: $on) { name favorite archived }
+  setProjectFavorite(project: $project, favorite: $on) { name favorite archived color }
 }`;
 
 export const ARCHIVE_MUTATION = `mutation Archive($project: String!, $on: Boolean!) {
-  setProjectArchived(project: $project, archived: $on) { name favorite archived }
+  setProjectArchived(project: $project, archived: $on) { name favorite archived color }
 }`;
 
 /** A mark the owner sets on a project. */

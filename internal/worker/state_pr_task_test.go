@@ -11,13 +11,15 @@ import (
 	"github.com/sperano/gordon/internal/profile"
 	"github.com/sperano/gordon/internal/replay"
 	"github.com/sperano/gordon/internal/route"
+	"github.com/sperano/gordon/internal/run"
 	"github.com/sperano/gordon/internal/store"
 	"github.com/sperano/gordon/internal/upstream"
 )
 
-// fakeLinked serves task rows' agents and projects' default agents, and
-// records each read (task@project).
+// fakeLinked serves task rows' agents, Gordon ids and projects' default
+// agents, and records each read (task@project).
 type fakeLinked struct {
+	rows        map[int64]int64
 	projects    map[int64]string
 	agents      map[int64]string
 	defaults    map[string]string
@@ -29,7 +31,7 @@ type fakeLinked struct {
 func (f *fakeLinked) LinkedTask(_ context.Context, id int64, project string) (store.LinkedTask, error) {
 	f.reads = append(f.reads, fmt.Sprintf("%d@%s", id, project))
 	return store.LinkedTask{Project: f.projects[id], Agent: f.agents[id], DefaultAgent: f.defaults[project],
-		FixSuggestions: f.suggestions[id]}, f.err
+		FixSuggestions: f.suggestions[id], GordonID: f.rows[id]}, f.err
 }
 
 // taskFive serves Vikunja task 5, labelled cores:4.
@@ -47,8 +49,8 @@ func prCommentEvent(cfg profile.Config) event.Event {
 
 // TestStateReaderReadsThePRsLinkedTask: a request on a pull request reads
 // its linked task after the fresh pull request: the task row's agent and
-// fix-suggestions flag, the project's default agent and the task's
-// Vikunja labels; a pull
+// fix-suggestions flag and Gordon id, the project's default agent and
+// the task's Vikunja labels; a pull
 // request on another branch reads only the project's default.
 func TestStateReaderReadsThePRsLinkedTask(t *testing.T) {
 	cfg := profile.Defaults()
@@ -57,11 +59,11 @@ func TestStateReaderReadsThePRsLinkedTask(t *testing.T) {
 	agent := fixedPRs{pr: event.PullRequest{Number: 3, Author: cfg.Policy.GitHubOwner, State: event.PullRequestOpen,
 		HeadRef: "kelos/vikunja-5"}}
 	linked := &fakeLinked{agents: map[int64]string{5: "gpt-sol"}, defaults: map[string]string{proj: "claude-sonnet"},
-		suggestions: map[int64]bool{5: true}}
+		suggestions: map[int64]bool{5: true}, rows: map[int64]int64{5: 7}}
 	st, err := StateReader{Config: cfg, PRs: agent, Linked: linked, Tasks: taskFive()}.Read(context.Background(), ev, replay.Ledger{})
-	want := route.PRTask{ID: 5, Agent: "gpt-sol", DefaultAgent: "claude-sonnet", Labels: []string{"cores:4"},
-		FixSuggestions: true}
-	if err != nil || st.PRTask == nil || st.PRTask.ID != want.ID || st.PRTask.Agent != want.Agent ||
+	want := route.PRTask{Ref: run.VikunjaRef(5), ID: 5, GordonID: 7, Agent: "gpt-sol", DefaultAgent: "claude-sonnet",
+		Labels: []string{"cores:4"}, FixSuggestions: true}
+	if err != nil || st.PRTask == nil || st.PRTask.ID != want.ID || st.PRTask.GordonID != want.GordonID || st.PRTask.Agent != want.Agent ||
 		st.PRTask.DefaultAgent != want.DefaultAgent || !slices.Equal(st.PRTask.Labels, want.Labels) ||
 		st.PRTask.FixSuggestions != want.FixSuggestions {
 		t.Fatalf("linked task %+v (%v), want %+v", st.PRTask, err, want)

@@ -39,6 +39,9 @@ func (c Config) Validate() error {
 	if err := c.validateArchLabels(); err != nil {
 		return err
 	}
+	if err := c.validateMemoryLabels(); err != nil {
+		return err
+	}
 	for _, label := range slices.Sorted(maps.Keys(c.CoreLabels)) {
 		trimmed := strings.TrimSpace(label)
 		if trimmed == "" {

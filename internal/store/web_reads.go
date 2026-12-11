@@ -7,6 +7,7 @@ import (
 	"time"
 
 	"github.com/jackc/pgx/v5"
+	"github.com/sperano/gordon/internal/run"
 )
 
 // The web app's reads (internal/graph): a task's fields with its ids and
@@ -225,6 +226,7 @@ func (s *Store) TaskRuns(ctx context.Context, vikunjaID int64) ([]RunView, error
 	return pgx.CollectRows(rows, func(r pgx.CollectableRow) (RunView, error) {
 		var v RunView
 		err := r.Scan(&v.Name, &v.Family, &v.Variant, &v.State, &v.Phase, &v.Generation, &v.CreatedAt, &v.UpdatedAt)
+		v.Family = string(run.ParseFamily(v.Family))
 		return v, err
 	})
 }
@@ -232,8 +234,14 @@ func (s *Store) TaskRuns(ctx context.Context, vikunjaID int64) ([]RunView, error
 // TaskPullRequests reads every agent pull request linked to a Vikunja
 // task, the highest number first.
 func (s *Store) TaskPullRequests(ctx context.Context, vikunjaID int64) ([]PRLink, error) {
+	return s.PullRequestsOf(ctx, []int64{vikunjaID})
+}
+
+// PullRequestsOf reads every agent pull request linked to the Vikunja
+// tasks ids, by task id, then each task's highest number first.
+func (s *Store) PullRequestsOf(ctx context.Context, ids []int64) ([]PRLink, error) {
 	rows, err := s.pool.Query(ctx, `SELECT repository, number, vikunja_id FROM task_pull_requests
-		WHERE vikunja_id = $1 ORDER BY number DESC, repository`, vikunjaID)
+		WHERE vikunja_id = ANY($1) ORDER BY vikunja_id, number DESC, repository`, ids)
 	if err != nil {
 		return nil, err
 	}

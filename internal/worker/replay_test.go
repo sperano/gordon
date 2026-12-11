@@ -185,7 +185,7 @@ type fixtureLinked map[int64]route.PRTask
 
 func (f fixtureLinked) LinkedTask(_ context.Context, id int64, _ string) (store.LinkedTask, error) {
 	t := f[id]
-	return store.LinkedTask{Agent: t.Agent, DefaultAgent: t.DefaultAgent, FixSuggestions: t.FixSuggestions}, nil
+	return store.LinkedTask{Agent: t.Agent, DefaultAgent: t.DefaultAgent, FixSuggestions: t.FixSuggestions, GordonID: t.GordonID}, nil
 }
 
 // serveReadiness puts the fixture's readiness state behind the readers.
@@ -201,7 +201,7 @@ func serveReadiness(e *env, rds []route.Readiness) {
 		e.prs.history[key] = route.PRHistory{Reviews: rd.Reviews, Comments: rd.Comments}
 		e.tasks.tasks[rd.Task.ID] = rd.Task
 		e.tasks.comments[rd.Task.ID] = rd.TaskComments
-		linked(e)[rd.Task.ID] = route.PRTask{ID: rd.Task.ID, FixSuggestions: rd.FixSuggestions}
+		linked(e)[rd.Task.ID] = route.PRTask{Ref: run.VikunjaRef(rd.Task.ID), ID: rd.Task.ID, FixSuggestions: rd.FixSuggestions}
 		fr.byHead[pr.Repository+"@"+pr.HeadSHA] = rd
 		fr.open = append(fr.open, upstream.ListedPR{PullRequest: pr})
 		fr.now = rd.ReadAt
@@ -379,8 +379,17 @@ func seedLedger(t *testing.T, e *env, l replay.Ledger, project string) {
 		storetest.Exec(t, e.dbURL, `INSERT INTO doing_entries (task_id, entry, in_doing) VALUES ($1, $2, $3)`,
 			m.TaskID, m.Entry, m.InDoing)
 	}
+	// A task row the fixture keys takes its Gordon id, marked when its
+	// runs keep its kelos/vikunja-<id> branch; any other predates the
+	// run-name change, marked.
 	for _, r := range l.Tasks {
-		storetest.Exec(t, e.dbURL, `INSERT INTO tasks (vikunja_id, project, title, status, mode) VALUES ($1, $2, '', $3, 'do')`,
-			r.TaskID, project, r.Status)
+		if key := l.RunTask(r.TaskID, route.TaskSeed{}); key.GordonID > 0 {
+			storetest.Exec(t, e.dbURL, `INSERT INTO tasks (id, vikunja_id, project, title, status, mode, vikunja_run_names)
+				OVERRIDING SYSTEM VALUE VALUES ($1, $2, $3, '', $4, 'do', $5)`,
+				key.GordonID, r.TaskID, project, r.Status, key.VikunjaBranch)
+			continue
+		}
+		storetest.Exec(t, e.dbURL, `INSERT INTO tasks (vikunja_id, project, title, status, mode, vikunja_run_names)
+			VALUES ($1, $2, '', $3, 'do', true)`, r.TaskID, project, r.Status)
 	}
 }

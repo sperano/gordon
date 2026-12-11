@@ -12,12 +12,12 @@ import (
 
 // Pull-request routing reasons.
 const (
-	ReasonDraft         = "draft"
-	ReasonNoReviewLabel = "no-review-label"
-	ReasonSkipAuthor    = "skip-author"
-	ReasonHeadMoved     = "head-moved"
-	ReasonReopened      = "pull-request-reopened"
-	ReasonNoReviewers   = "no-reviewers"
+	ReasonDraft       = "draft"
+	ReasonSkipBranch  = "skip-branch"
+	ReasonSkipAuthor  = "skip-author"
+	ReasonHeadMoved   = "head-moved"
+	ReasonReopened    = "pull-request-reopened"
+	ReasonNoReviewers = "no-reviewers"
 )
 
 // actionReady takes a PR out of draft.
@@ -29,9 +29,10 @@ var reviewActions = []string{"opened", "synchronize", actionReady}
 // openActions link a new agent PR to its task (mergespawners.yaml).
 var openActions = []string{"opened", "reopened"}
 
-// skipLabelBranches are the head-branch prefixes whose `kelos:no-review`
-// PRs get skipped review checks (review_skip.LABEL_BRANCH_PREFIXES).
-var skipLabelBranches = []string{"image-build/", "onboard/"}
+// skipBranches are the head-branch prefixes of the image-build and
+// onboarding PRs, which get skipped review checks when their head is in
+// the PR's own repository.
+var skipBranches = []string{"image-build/", "onboard/"}
 
 // reviewCheckPrefix names a reviewer's required check, review/<reviewer>.
 const reviewCheckPrefix = "review/"
@@ -84,9 +85,8 @@ func (r Router) pullRequest(ev event.Event, st State, led Ledger) Decision {
 
 // review schedules one review run per applicable reviewer
 // (reviewspawners.yaml), or skipped checks for a skipped PR (review_skip.py).
-// The `kelos:no-review` label is read from the fresh PR: a label added or
-// removed since the delivery decides, and so does the fresh author; the
-// head branch and SHA the skipped checks name are the delivery's.
+// The author is read from the fresh PR; the head branch, its repository
+// and the SHA the skipped checks name are the delivery's.
 // A ready_for_review whose head moved reviews the fresh head: the
 // synchronize for that head may have been sent while the PR was a draft,
 // so no other delivery would start its review. The review runs wait for
@@ -101,8 +101,8 @@ func (r Router) review(ev event.Event, proj profile.Project, st State, led Ledge
 		fd.Outcome, fd.Reason = Reject, ReasonAuthorNotAllowed
 	case sent.Draft:
 		fd.Outcome, fd.Reason = Ignore, ReasonDraft
-	case pr.HasLabel(p.NoReviewLabel):
-		r.skipLabelled(&fd, sent)
+	case skipBranch(sent) != "":
+		r.skipChecks(&fd, sent, ReasonSkipBranch, SkipByBranch+skipBranch(sent))
 	case pr.State != event.PullRequestOpen:
 		fd.Outcome, fd.Reason = Stale, ReasonPullRequestClosed
 	case pr.HeadSHA != sent.HeadSHA && (ev.Action != actionReady || pr.Draft):
@@ -110,20 +110,20 @@ func (r Router) review(ev event.Event, proj profile.Project, st State, led Ledge
 	case pr.Draft:
 		fd.Outcome, fd.Reason = Stale, ReasonDraft
 	default:
-		if _, ok := prTask(&fd, pr, st); ok {
-			r.reviewRuns(&fd, proj, pr, led)
+		if t, ok := prTask(&fd, pr, st); ok {
+			r.reviewRuns(&fd, proj, pr, t.Key(), led)
 		}
 	}
 	return fd
 }
 
-func (r Router) reviewRuns(fd *FamilyDecision, proj profile.Project, pr event.PullRequest, led Ledger) {
+func (r Router) reviewRuns(fd *FamilyDecision, proj profile.Project, pr event.PullRequest, key run.TaskKey, led Ledger) {
 	dups, active := 0, 0
 	reviewers := r.reviewers(proj, pr.Files)
 	for _, rv := range reviewers {
 		id := run.Identity{Family: run.PRReview, Project: proj.Name, Workspace: proj.Workspace,
-			Variant: rv.Variant, Reviewer: rv.Name, PR: pr.Number, HeadSHA: pr.HeadSHA, HeadRef: pr.HeadRef}
-		if reason, dup := existing(led, id.Name()); dup {
+			Variant: rv.Variant, Reviewer: rv.Name, PR: pr.Number, HeadSHA: pr.HeadSHA, HeadRef: pr.HeadRef}.Keyed(key)
+		if reason, _, dup := existing(led, id); dup {
 			dups++
 			if reason == ReasonRunActive {
 				active++
@@ -182,7 +182,7 @@ func (r Router) requiredChecks() []string {
 // summary names (review_skip.skip_reason).
 const (
 	SkipByAuthor = "author:"
-	SkipByLabel  = "label:"
+	SkipByBranch = "branch:"
 )
 
 // skipChecks posts each required review check as skipped on the head;
@@ -197,15 +197,17 @@ func (r Router) skipChecks(fd *FamilyDecision, pr event.PullRequest, reason, why
 	}
 }
 
-// skipLabelled skips a `kelos:no-review` PR; only an image-build or
-// onboarding branch of the same repository gets skipped checks, any other
-// fails closed and waits for the owner.
-func (r Router) skipLabelled(fd *FamilyDecision, pr event.PullRequest) {
-	for _, prefix := range skipLabelBranches {
-		if strings.HasPrefix(pr.HeadRef, prefix) && pr.HeadRepo == pr.Repository {
-			r.skipChecks(fd, pr, ReasonNoReviewLabel, SkipByLabel+r.Config.Policy.NoReviewLabel)
-			return
+// skipBranch is the image-build or onboarding prefix of the PR's head
+// branch when that branch is in the PR's own repository, "" otherwise: a
+// fork's branch of that name is reviewed.
+func skipBranch(pr event.PullRequest) string {
+	if pr.HeadRepo != pr.Repository {
+		return ""
+	}
+	for _, prefix := range skipBranches {
+		if strings.HasPrefix(pr.HeadRef, prefix) {
+			return prefix
 		}
 	}
-	fd.Outcome, fd.Reason = Ignore, ReasonNoReviewLabel
+	return ""
 }

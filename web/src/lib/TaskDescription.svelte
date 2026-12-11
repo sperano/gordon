@@ -1,6 +1,6 @@
 <script lang="ts">
 	// The task's description under its header, in its format: Vikunja's
-	// HTML (made safe) or the Markdown of an edit in Gordon. With an editor
+	// (HTML made safe, or Markdown when it holds no HTML: EntryBody) or the Markdown of an edit in Gordon. With an editor
 	// (onsave), Edit opens it as Markdown (an HTML one converted) and Save
 	// writes it at once, Gordon's from then on: the task sync and the
 	// import no longer overwrite it.
@@ -8,8 +8,7 @@
 	import { parseMarkdown } from '../run/lib/markdown';
 	import { byteLength } from './commands';
 	import { editableText, MAX_DESCRIPTION_BYTES, type DescriptionFormat } from './description';
-	import HtmlNodes from './HtmlNodes.svelte';
-	import { sanitize } from './html';
+	import EntryBody from './EntryBody.svelte';
 
 	interface Props {
 		description: string | null;
@@ -91,7 +90,7 @@
 				{#if format === 'MARKDOWN'}
 					<Markdown blocks={parseMarkdown(description)} />
 				{:else}
-					<HtmlNodes nodes={sanitize(description)} />
+					<EntryBody entry={{ source: 'vikunja', body: description }} />
 				{/if}
 			</div>
 		{/if}

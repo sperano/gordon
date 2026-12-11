@@ -1,8 +1,11 @@
 <script lang="ts">
 	// One build of a queue: its state, ref, commit, facts and age; the
-	// pin PR link when the runner opened one; the cancel of a running or
-	// pending build, behind a confirmation.
+	// pin PR link when the runner opened one; the output of its Kelos Task,
+	// on demand; the cancel of a running or pending build, behind a
+	// confirmation.
 	import { formatTime } from '../run/lib/format';
+	import BuildOutputPanel from './BuildOutputPanel.svelte';
+	import type { OutputReaders } from './buildoutput';
 	import type { Build } from './builds';
 	import {
 		attemptText,
@@ -17,6 +20,7 @@
 		momentText,
 		parseResult,
 		refText,
+		reasonText,
 		requestText,
 		shortSha,
 		stateTone
@@ -28,9 +32,13 @@
 		now: number;
 		/** Absent: no cancel (a finished build, or a snapshot that is not live). */
 		cancel?: CancelControls;
+		/** Reads the output of the build's Task; absent: no output shown. */
+		output?: OutputReaders;
 	}
 
-	let { build, now, cancel }: Props = $props();
+	let { build, now, cancel, output }: Props = $props();
+
+	let showOutput = $state(false);
 
 	const moment = $derived(momentOf(build));
 	const pin = $derived(parseResult(build.result).pinPullRequest);
@@ -73,9 +81,19 @@
 		{#if facts.length > 0}<span class="facts">{facts.join(FACT_SEP)}</span>{/if}
 		{#if pin}<a href={pin} target="_blank" rel="noopener noreferrer">pin PR</a>{/if}
 	</div>
-	{#if build.reason && !failure}<div class="note">{build.reason}</div>{/if}
+	{#if build.reason && !failure}<div class="note">{reasonText(build.reason, now)}</div>{/if}
 	{#if failure}<div class="failure">{failure}</div>{/if}
-	{#if build.taskName}<div class="note mono">{build.taskName}</div>{/if}
+	{#if build.taskName}
+		<div class="note task">
+			<span class="mono">{build.taskName}</span>
+			{#if output}
+				<button type="button" aria-expanded={showOutput} onclick={() => (showOutput = !showOutput)}>
+					{showOutput ? 'Hide output' : 'Output'}
+				</button>
+			{/if}
+		</div>
+		{#if output && showOutput}<BuildOutputPanel taskName={build.taskName} read={output} />{/if}
+	{/if}
 	{#if cancel}
 		<div class="act">
 			{#if cancel.cancelling}
@@ -105,6 +123,12 @@
 	.note,
 	.failure {
 		grid-column: 1;
+	}
+	.task {
+		display: flex;
+		flex-wrap: wrap;
+		align-items: center;
+		gap: var(--space-2);
 	}
 	.what {
 		display: flex;

@@ -94,7 +94,7 @@ func implLabels(task string) map[string]string {
 }
 
 func implRun(name string, inbox int64, task int64, retry int) store.FailedRun {
-	id := run.Identity{Family: run.VikunjaImplement, Project: "gordon", Variant: "claude-opus", TaskID: task, Retry: retry}
+	id := run.Identity{Family: run.TaskImplement, Project: "gordon", Variant: "claude-opus", TaskID: task, Retry: retry}
 	return store.FailedRun{Name: name, InboxID: inbox, RequestKey: "req", Project: "gordon", Identity: id,
 		Profile: profile.Resolved{Variant: "claude-opus"}}
 }
@@ -270,7 +270,7 @@ func TestNewestRestartsOlderSuperseded(t *testing.T) {
 	older, newer := "vik-5-gordon-followup-cmt3", "vik-5-gordon-followup-cmt4"
 	fu := func(name string, comment int64) store.FailedRun {
 		f := implRun(name, 9, 5, 0)
-		f.Identity = run.Identity{Family: run.VikunjaFollowUp, Project: "gordon", TaskID: 5, CommentID: comment}
+		f.Identity = run.Identity{Family: run.TaskFollowUp, Project: "gordon", TaskID: 5, CommentID: comment}
 		return f
 	}
 	st := &fakeStore{failed: []store.FailedRun{fu(newer, 4), fu(older, 3)}}
@@ -297,16 +297,20 @@ func TestNewestRestartsOlderSuperseded(t *testing.T) {
 // pull request.
 func TestPullRequestFollowUpsGroupByName(t *testing.T) {
 	cases := map[string][2]string{
-		"task-led codes":         {"vik-5-gordon-followup-7-cmt3", "vik-5-gordon-followup-7-rev4"},
-		"inline restarted":       {"vik-5-gordon-followup-7-inl3-retry1", "vik-5-gordon-followup-7-cmt4"},
-		"pr- code":               {"pr-gordon-followup-7-rev3", "pr-gordon-followup-7-cmt4"},
-		"older pr-followup code": {"pr-followup-gordon-7-rev3", "pr-followup-gordon-7-cmt4"},
-		"older then pr- code":    {"pr-followup-gordon-7-rev3", "pr-gordon-followup-7-cmt4"},
-		"legacy letters":         {"pr-followup-gordon-7-c3", "pr-followup-gordon-7-p4"},
-		"legacy then task-led":   {"pr-followup-gordon-7-c3", "vik-5-gordon-followup-7-cmt4"},
-		"task-led then fallback": {"vik-5-gordon-followup-7-rev3", "pr-gordon-followup-7-rev4-retry1"},
-		"notask code":            {"notask-gordon-followup-7-rev3", "notask-gordon-followup-7-cmt4"},
-		"pr- then notask":        {"pr-gordon-followup-7-rev3", "notask-gordon-followup-7-cmt4-retry1"},
+		"task-led codes":          {"vik-5-gordon-followup-7-cmt3", "vik-5-gordon-followup-7-rev4"},
+		"inline restarted":        {"vik-5-gordon-followup-7-inl3-retry1", "vik-5-gordon-followup-7-cmt4"},
+		"pr- code":                {"pr-gordon-followup-7-rev3", "pr-gordon-followup-7-cmt4"},
+		"older pr-followup code":  {"pr-followup-gordon-7-rev3", "pr-followup-gordon-7-cmt4"},
+		"older then pr- code":     {"pr-followup-gordon-7-rev3", "pr-gordon-followup-7-cmt4"},
+		"legacy letters":          {"pr-followup-gordon-7-c3", "pr-followup-gordon-7-p4"},
+		"legacy then task-led":    {"pr-followup-gordon-7-c3", "vik-5-gordon-followup-7-cmt4"},
+		"task-led then fallback":  {"vik-5-gordon-followup-7-rev3", "pr-gordon-followup-7-rev4-retry1"},
+		"notask code":             {"notask-gordon-followup-7-rev3", "notask-gordon-followup-7-cmt4"},
+		"pr- then notask":         {"pr-gordon-followup-7-rev3", "notask-gordon-followup-7-cmt4-retry1"},
+		"Gordon-id lead then pr-": {"task-900-gordon-followup-7-rev3", "pr-gordon-followup-7-cmt4"},
+		"vik- then Gordon-id":     {"vik-5-gordon-followup-7-rev3", "task-900-gordon-followup-7-cmt4-retry1"},
+		"vik- then grdn-":         {"vik-5-gordon-followup-7-rev3", "grdn-7-gordon-followup-7-cmt4"},
+		"grdn- then pr-":          {"grdn-7-gordon-followup-7-rev3", "pr-gordon-followup-7-cmt4-retry1"},
 	}
 	for name, c := range cases {
 		t.Run(name, func(t *testing.T) {
@@ -342,7 +346,9 @@ func TestFollowUpsOfOtherPullRequestsGroupApart(t *testing.T) {
 		"older, other PR":    {"pr-followup-gordon-7-cmt3", "pr-gordon-followup-77-cmt4"},
 		"notask, other PR":   {"notask-gordon-followup-7-cmt3", "notask-gordon-followup-77-cmt4"},
 		// A workspace code with no workspace label to match it.
-		"workspace code": {"vik-5-gordon-followup-7-cmt3", "vik-5-9fe93417-followup-7-cmt4"},
+		"workspace code":           {"vik-5-gordon-followup-7-cmt3", "vik-5-9fe93417-followup-7-cmt4"},
+		"Gordon-id lead, other PR": {"task-900-gordon-followup-7-cmt3", "task-900-gordon-followup-77-cmt4"},
+		"grdn- lead, other PR":     {"grdn-7-gordon-followup-7-cmt3", "grdn-7-gordon-followup-77-cmt4"},
 	}
 	for name, c := range cases {
 		t.Run(name, func(t *testing.T) {

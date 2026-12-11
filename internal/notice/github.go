@@ -5,6 +5,8 @@ import (
 	"regexp"
 	"sort"
 	"strings"
+
+	"github.com/sperano/gordon/internal/run"
 )
 
 // Kinds of Gordon's GitHub notices (notice_kind.py).
@@ -44,12 +46,13 @@ const ConflictResolvingLine = "THIS PULL REQUEST HAS MERGE CONFLICTS WITH ITS BA
 	"A KELOS AGENT IS WORKING ON RESOLVING THEM."
 
 // conflictRunName is a conflict run's name: an agent pull request's
-// vik-<task>-<workspace>-conflict-<pr>-<base8>-<head8>, any other's
+// <lead>-<workspace>-conflict-<pr>-<base8>-<head8> (grdn-<id>, task-<id> or
+// vik-<id>, run.TaskLeadPattern), any other's
 // notask-<hash8>-conflict-<pr>-<base8>-<head8>, or an older
 // pr-<hash8>-conflict-..., vik-<task>-<workspace>-pr-conflict-... or
 // pr-conflict-<hash8>-...
 // (announce_github_start.CONFLICT_NAME).
-var conflictRunName = regexp.MustCompile(`^(?:pr-conflict-[0-9a-f]{8}|(?:notask|pr)-[0-9a-f]{8}-conflict|vik-\d+-[a-z0-9-]+-(?:pr-)?conflict)-(\d+)-[0-9a-f]{8}-[0-9a-f]{8}(?:-retry\d+)?$`)
+var conflictRunName = regexp.MustCompile(`^(?:pr-conflict-[0-9a-f]{8}|(?:notask|pr)-[0-9a-f]{8}-conflict|` + run.TaskLeadPattern + `-[a-z0-9-]+-(?:pr-)?conflict)-(\d+)-[0-9a-f]{8}-[0-9a-f]{8}(?:-retry\d+)?$`)
 
 // IsKind is notice_kind.is_kind: by the marker when text carries any
 // marker, else by the phrase of a notice posted before the markers.

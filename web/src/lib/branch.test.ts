@@ -19,6 +19,9 @@ describe('messageText', () => {
 		expect(messageText({ source: 'vikunja', body: '<p>Cover the <b>cap</b></p><ul><li>one</li><li>two</li></ul><script>x</script>' })).toBe(
 			'Cover the cap\none\ntwo'
 		);
+		expect(messageText({ source: 'vikunja', body: '**Cover** the cap:\n\n- one\n- <b>two</b>\n<!-- m -->' })).toBe(
+			'**Cover** the cap:\n\n- one\n- <b>two</b>'
+		);
 		expect(messageText({ source: 'gordon', body: ' **why** <p>\n' })).toBe('**why** <p>');
 		expect(messageText({ source: 'gordon', kind: 'agent_reply', body: '**why** <p>' })).toBe('**why** <p>');
 		expect(messageText({ source: 'gordon', kind: 'notice', body: '<p>HOLD <code>x</code></p>' })).toBe('HOLD x');
@@ -49,6 +52,13 @@ describe('branchDraft', () => {
 		const draft = branchDraft(OPTIONS, TASK, notice);
 		expect(draft.title).toBe('MERGED #3 Title.');
 		expect(draft.description.startsWith('> MERGED #3 Title.\n\nBranched from')).toBe(true);
+	});
+
+	it('titles and quotes a Vikunja body written as Markdown as written', () => {
+		const comment = entry(35, { source: 'vikunja', author: 'agent', kind: 'comment', body: '## Cover the cap\n\n- one' });
+		const draft = branchDraft(OPTIONS, TASK, comment);
+		expect(draft.title).toBe('Cover the cap');
+		expect(draft.description.startsWith('> ## Cover the cap\n>\n> - one\n\nBranched from')).toBe(true);
 	});
 
 	it('cuts a long first line and names the source of a message without an author', () => {

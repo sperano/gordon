@@ -79,6 +79,7 @@ export function thread(over: Partial<Thread> = {}): Thread {
 		},
 		messageModes: ['ASK', 'DO', 'NOTE'],
 		agents: ['claude-opus', 'claude-sonnet', 'gpt-sol'],
+		moveProjects: ['dummy', 'sillage'],
 		description: null,
 		descriptionFormat: 'HTML',
 		attachments: [],
@@ -87,6 +88,8 @@ export function thread(over: Partial<Thread> = {}): Thread {
 		pullRequests: [],
 		runs: [],
 		runStreams: [],
+		agentSubtasks: { proposals: [], wake: null },
+		ownProposal: null,
 		entries: [],
 		truncated: false,
 		...over

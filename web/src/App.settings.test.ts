@@ -9,7 +9,7 @@ import { tokens } from './lib/apitokens.fixture';
 import { page, settings } from './lib/settings.fixture';
 
 const EMPTY = { waitingOnYou: [], readyToMerge: [], review: [], accounts: [] };
-const loadLimits = async () => [];
+const loadLimits = async () => ({ accounts: [], github: [] });
 const loadProjects = async () => [];
 
 interface Body {
@@ -104,7 +104,7 @@ describe('App settings', () => {
 		expect(bodies[1].query).toContain('updateProjectSettings');
 		expect(bodies[1].variables).toEqual({
 			project: 'gordon',
-			settings: { defaultAgent: 'gpt-sol', defaultMode: 'DISCUSS', defaultEffort: 'high', reviewers: ['pr-challenger'], concurrencySlots: 2, fixSuggestions: true },
+			settings: { color: '', defaultAgent: 'gpt-sol', defaultMode: 'DISCUSS', defaultEffort: 'high', reviewers: ['pr-challenger'], concurrencySlots: 2, fixSuggestions: true },
 			ifUpdatedAt: '2026-12-07T10:00:00.123456Z'
 		});
 		expect(screen.getByRole('status').textContent).toContain('Saved');

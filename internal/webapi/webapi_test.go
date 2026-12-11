@@ -188,11 +188,11 @@ func aliased(n int, sel string) string {
 func TestGraphQLBoundsComplexity(t *testing.T) {
 	// Each field counts one; transcript, inbox, board, runEvents and
 	// runStreams add the rows they can read: the limit (200 by default),
-	// 400, 2800, the limit (500 by default) and 100, cost 200 (streams and
+	// 400 (its readyToMergePullRequests 200 more), 2800, the limit (500 by default) and 100, cost 200 (streams and
 	// usage), projectSettings 3 and apiTokens 100; a mutation counts
 	// graph.CommandCost; newTaskOptions adds a settings row per project (1
 	// here), parseQuickAdd also the relations a line may set, agentSubtasks
-	// three rows per proposal it can hold.
+	// three rows per proposal it can hold, ownProposal three.
 	cases := []struct {
 		name, query string
 		complexity  int
@@ -201,6 +201,7 @@ func TestGraphQLBoundsComplexity(t *testing.T) {
 		{"default transcripts", aliased(25, `task(id: 1) { transcript { next } }`), 5075},
 		{"boards", aliased(2, `board { columns { total } }`), 6406},
 		{"inboxes", aliased(13, `inbox { review { id } }`), 5239},
+		{"ready pull requests", aliased(9, `inbox { readyToMergePullRequests { task } }`), 5427},
 		{"full run event pages", aliased(5, `runEvents(taskUid: "a", limit: 1000) { next }`), 5010},
 		{"default run event pages", aliased(10, `runEvents(taskUid: "a") { next }`), 5020},
 		{"run streams", aliased(50, `task(id: 1) { runStreams { taskUid } }`), 5150},
@@ -224,6 +225,7 @@ func TestGraphQLBoundsComplexity(t *testing.T) {
 		{"new task options", aliased(1800, `newTaskOptions { project }`), 5400},
 		{"quick adds", aliased(280, `parseQuickAdd(line: "T") { ok }`), 5320},
 		{"agent subtasks", aliased(100, `task(id: 1) { agentSubtasks { proposals { id } } }`), 7600},
+		{"own proposals", aliased(834, `task(id: 1) { ownProposal { id } }`), 5004},
 		{"approved subtasks", "mutation " + aliased(5, `approveSubtasks(id: 1, key: "k", proposals: [1]) { task }`), 5005},
 		{"project favorites", "mutation " + aliased(5, `setProjectFavorite(project: "gordon", favorite: true) { name }`), 5005},
 		{"project archives", "mutation " + aliased(5, `setProjectArchived(project: "gordon", archived: true) { name }`), 5005},

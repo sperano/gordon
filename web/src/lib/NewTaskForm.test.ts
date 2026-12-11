@@ -4,7 +4,7 @@ import { ApiError } from './api';
 import type { Outcome } from './commands';
 import NewTaskForm from './NewTaskForm.svelte';
 import { emptyDraft, MAX_RELATIONS, SEARCH_DEBOUNCE_MS, type Draft } from './newtask';
-import { CREATE_POLL_MS } from './newtaskoutcome';
+import { CREATE_POLL_MS, CREATED_NOTICE_MS } from './newtaskoutcome';
 import { fakeApi, keys, OPTIONS } from './newtask.fixture';
 
 async function settle() {
@@ -15,7 +15,7 @@ function mount(initial: Draft = emptyDraft(OPTIONS, 'gordon'), notCarried: strin
 	const { api, created } = fakeApi();
 	const made: string[] = [];
 	const stored: unknown[] = [];
-	render(NewTaskForm, {
+	const { unmount } = render(NewTaskForm, {
 		options: OPTIONS,
 		initial,
 		notCarried,
@@ -29,7 +29,7 @@ function mount(initial: Draft = emptyDraft(OPTIONS, 'gordon'), notCarried: strin
 			stored.push(s);
 		}
 	});
-	return { api, created, made, stored };
+	return { api, created, made, stored, unmount };
 }
 
 function field<T extends HTMLElement = HTMLInputElement>(name: string): T {
@@ -82,6 +82,7 @@ describe('NewTaskForm', () => {
 		await fireEvent.input(field('Description'), { target: { value: 'See @eric and *this* +that' } });
 		await choose('Mode', 'DISCUSS');
 		await fireEvent.click(screen.getByRole('checkbox', { name: 'Local' }));
+		await fireEvent.click(screen.getByRole('checkbox', { name: 'Auto merge' }));
 		await fireEvent.click(screen.getByRole('button', { name: 'Save for later' }));
 		await settle();
 		expect(created).toEqual([
@@ -97,6 +98,7 @@ describe('NewTaskForm', () => {
 					effort: '',
 					local: true,
 					manualSteps: false,
+					autoMerge: true,
 					relations: [],
 					attachments: []
 				}
@@ -164,6 +166,7 @@ describe('NewTaskForm', () => {
 			agent: 'gpt-sol',
 			effort: 'xhigh',
 			manualSteps: true,
+			autoMerge: true,
 			relations: [{ kind: 'BLOCKED_BY', task: '12', title: 'Add retry' }]
 		};
 		mount(draft, ['*dooo: no mode or flag "dooo"']);
@@ -172,6 +175,7 @@ describe('NewTaskForm', () => {
 		expect(field<HTMLSelectElement>('Agent').value).toBe('gpt-sol');
 		expect(screen.getByRole<HTMLInputElement>('radio', { name: 'xhigh' }).checked).toBe(true);
 		expect(screen.getByRole<HTMLInputElement>('checkbox', { name: 'Manual steps after merge' }).checked).toBe(true);
+		expect(screen.getByRole<HTMLInputElement>('checkbox', { name: 'Auto merge' }).checked).toBe(true);
 		expect(within(screen.getByRole('list', { name: 'Blocked by: picked' })).getByText('#12 Add retry')).toBeTruthy();
 		expect(screen.getByRole('alert').textContent).toContain('*dooo: no mode or flag "dooo"');
 	});
@@ -303,6 +307,7 @@ describe('NewTaskForm key and outcome', () => {
 		expect(screen.getByRole('status').textContent).toContain('“Fix it” is on its way to gordon');
 		await act(() => vi.advanceTimersByTimeAsync(CREATE_POLL_MS));
 		expect(outcome).toHaveBeenCalledWith('gordon', 'k1');
+		await act(() => vi.advanceTimersByTimeAsync(CREATED_NOTICE_MS));
 		const alert = screen.getByRole('alert');
 		expect(alert.textContent).toContain('“Fix it” was not created in gordon: refused: unknown-agent.');
 		await fireEvent.click(within(alert).getByRole('button', { name: 'Edit it again' }));
@@ -325,6 +330,49 @@ describe('NewTaskForm key and outcome', () => {
 		expect(screen.getByRole('status').textContent).toContain('“Fix it” was created in gordon: its first message follows.');
 		await act(() => vi.advanceTimersByTimeAsync(CREATE_POLL_MS * 2));
 		expect(outcome).toHaveBeenCalledTimes(2);
+	});
+
+	it('clears the notice of a created task once CREATED_NOTICE_MS passed', async () => {
+		vi.useFakeTimers();
+		const outcome = vi.fn(async (): Promise<Outcome> => ({ state: 'recorded' }));
+		mount(emptyDraft(OPTIONS, 'gordon'), [], outcome);
+		await fireEvent.input(field('Title'), { target: { value: 'Fix it' } });
+		await fireEvent.click(screen.getByRole('button', { name: 'Ask now' }));
+		await act(() => vi.advanceTimersByTimeAsync(CREATE_POLL_MS));
+		expect(screen.getByRole('status').textContent).toContain('“Fix it” was created in gordon');
+		await act(() => vi.advanceTimersByTimeAsync(CREATED_NOTICE_MS - 1));
+		expect(screen.getByRole('status').textContent).toContain('“Fix it” was created in gordon');
+		await act(() => vi.advanceTimersByTimeAsync(1));
+		expect(screen.queryByRole('status')).toBeNull();
+	});
+
+	it('stops the pending fade when it is unmounted before the notice of a created task clears', async () => {
+		vi.useFakeTimers();
+		const outcome = vi.fn(async (): Promise<Outcome> => ({ state: 'recorded' }));
+		const { unmount } = mount(emptyDraft(OPTIONS, 'gordon'), [], outcome);
+		await fireEvent.input(field('Title'), { target: { value: 'Fix it' } });
+		await fireEvent.click(screen.getByRole('button', { name: 'Ask now' }));
+		await act(() => vi.advanceTimersByTimeAsync(CREATE_POLL_MS));
+		expect(screen.getByRole('status').textContent).toContain('“Fix it” was created in gordon');
+		const pending = vi.getTimerCount();
+		unmount();
+		expect(vi.getTimerCount()).toBe(pending - 1);
+	});
+
+	it('keeps the notice of the next task when the one before it fades', async () => {
+		vi.useFakeTimers();
+		const outcome = vi
+			.fn<(project: string, key: string) => Promise<Outcome>>()
+			.mockImplementation(async (_project, key) => (key === 'k1' ? { state: 'recorded' } : { state: 'waiting' }));
+		mount(emptyDraft(OPTIONS, 'gordon'), [], outcome);
+		await fireEvent.input(field('Title'), { target: { value: 'Fix it' } });
+		await fireEvent.click(screen.getByRole('button', { name: 'Ask now' }));
+		await act(() => vi.advanceTimersByTimeAsync(CREATE_POLL_MS));
+		expect(screen.getByRole('status').textContent).toContain('“Fix it” was created in gordon');
+		await fireEvent.input(field('Title'), { target: { value: 'Fix that' } });
+		await fireEvent.click(screen.getByRole('button', { name: 'Ask now' }));
+		await act(() => vi.advanceTimersByTimeAsync(CREATED_NOTICE_MS));
+		expect(screen.getByRole('status').textContent).toContain('“Fix that” is on its way to gordon');
 	});
 
 	it('keeps the draft the owner edited while it was sent, and says the task that was sent', async () => {
