@@ -89,8 +89,9 @@ func (s *Server) getTask(ctx context.Context, own int64, raw json.RawMessage) (a
 	if derr != nil {
 		return nil, s.unavailable("task description", derr)
 	}
-	// own is never NoVikunjaID: target found the caller's row by it. A
-	// workstation token has no task of its own.
+	// A task token's own is never NoVikunjaID: target found the caller's
+	// row by it. A workstation call's own is the named task's Vikunja id,
+	// NoVikunjaID for a task with none; the token has no task of its own.
 	_, workstation := pinned(ctx)
 	return structured(Task{TaskSummary: summary(t.ID, t.Row), Effort: t.Row.Effort, Local: t.Row.Local,
 		ManualSteps: t.Row.ManualSteps, FixSuggestions: t.Row.FixSuggestions, Own: !workstation && t.Row.VikunjaID == own,

@@ -7,6 +7,7 @@ import (
 	"fmt"
 	"slices"
 	"strconv"
+	"strings"
 	"time"
 
 	"github.com/jackc/pgx/v5"
@@ -63,35 +64,56 @@ const AgentCommandWindow = time.Hour
 // flood the board.
 const MaxAgentProjectCommands = 20
 
+// MaxWorkstationCommands bounds the workstation identity's commands (keys
+// starting with event.WorkstationKeyPrefix), all tasks together, within
+// AgentCommandWindow, on top of each task's MaxAgentCommandsPerTask: the
+// one token reaches every task, so a local agent steered by injected text
+// cannot flood the board one task at a time.
+const MaxWorkstationCommands = 120
+
 // ErrAgentCommandLimit refuses an agent command past its limit:
 // MaxAgentCommandsPerTask on its task, MaxAgentProjectCommands for a
-// command on a project.
+// command on a project, MaxWorkstationCommands for a workstation command.
 var ErrAgentCommandLimit = errors.New("agent command limit reached")
 
 // AcceptAgentCommand stores the agent command c, unless a command with
 // its key is stored already (dup), with the worker's inbox columns; it
 // returns the delivery key. A new command past its limit
 // (MaxAgentCommandsPerTask on its task, MaxAgentProjectCommands for a
-// command on a project) is refused with ErrAgentCommandLimit (a
+// command on a project, and MaxWorkstationCommands besides for a
+// workstation command) is refused with ErrAgentCommandLimit (a
 // duplicate still answers dup).
 func (s *Store) AcceptAgentCommand(ctx context.Context, c event.Command) (string, bool, error) {
 	limit := MaxAgentCommandsPerTask
 	if c.Kind() == event.CommandProject {
 		limit = MaxAgentProjectCommands
 	}
-	return s.acceptAgentCommand(ctx, c, limit)
+	return s.acceptAgentCommand(ctx, c, limit, MaxWorkstationCommands)
 }
 
-func (s *Store) acceptAgentCommand(ctx context.Context, c event.Command, limit int) (string, bool, error) {
+func (s *Store) acceptAgentCommand(ctx context.Context, c event.Command, limit, workstationLimit int) (string, bool, error) {
 	d, err := AgentCommand(c)
 	if err != nil {
 		return "", false, err
 	}
 	scope, pattern := agentCommandScope(c)
+	// wsPattern is empty, and its count skipped, for any command but a
+	// workstation one.
+	wsPattern := ""
+	if isWorkstationCommand(c) {
+		wsPattern = workstationPattern
+	}
 	inserted := false
 	err = pgx.BeginFunc(ctx, s.pool, func(tx pgx.Tx) error {
+		// The task's lock first, then the workstation's: every caller
+		// takes them in this order.
 		if err := agentCommandLock(ctx, tx, scope); err != nil {
 			return err
+		}
+		if wsPattern != "" {
+			if err := agentCommandLock(ctx, tx, workstationScope); err != nil {
+				return err
+			}
 		}
 		var id int64
 		err := tx.QueryRow(ctx, `INSERT INTO inbox (source, delivery_key, request_key, kind, scope, headers, body)
@@ -99,9 +121,12 @@ func (s *Store) acceptAgentCommand(ctx context.Context, c event.Command, limit i
 			WHERE NOT EXISTS (SELECT 1 FROM inbox WHERE delivery_key = $2)
 			  AND (SELECT count(*) FROM inbox WHERE source = $1 AND headers ? $8 AND delivery_key LIKE $9
 			       AND received_at > now() - make_interval(secs => $10)) < $11
+			  AND ($12 = '' OR (SELECT count(*) FROM inbox WHERE source = $1 AND headers ? $8 AND delivery_key LIKE $12
+			       AND received_at > now() - make_interval(secs => $10)) < $13)
 			ON CONFLICT DO NOTHING RETURNING id`,
 			string(d.Source), d.DeliveryKey, d.RequestKey, string(d.Kind), d.Scope, d.Headers, d.Body,
-			event.AgentCommandHeader, pattern, AgentCommandWindow.Seconds(), limit).Scan(&id)
+			event.AgentCommandHeader, pattern, AgentCommandWindow.Seconds(), limit, wsPattern,
+			workstationLimit).Scan(&id)
 		if errors.Is(err, pgx.ErrNoRows) {
 			return nil
 		}
@@ -121,6 +146,21 @@ const agentCommandLockPrefix = "gordon-agent-commands:"
 // agentProjectScope is the lock scope of the agent commands on projects,
 // counted together: no task id is ever "project".
 const agentProjectScope = "project"
+
+// workstationScope is the lock scope of the workstation identity's
+// commands, counted together: no task id is ever "workstation".
+const workstationScope = "workstation"
+
+// workstationPattern is the LIKE pattern of the workstation identity's
+// delivery keys on any task (event.WorkstationKeyPrefix holds no other
+// LIKE wildcard, and no other agent key starts with it).
+const workstationPattern = "command/task/%/" + event.WorkstationKeyPrefix + "%"
+
+// isWorkstationCommand reports a task command of the workstation
+// identity.
+func isWorkstationCommand(c event.Command) bool {
+	return c.Kind() == event.CommandTask && strings.HasPrefix(c.Key, event.WorkstationKeyPrefix)
+}
 
 // agentCommandScope is c's limit: its lock scope (its task id, or
 // agentProjectScope) and the LIKE pattern of the delivery keys it counts

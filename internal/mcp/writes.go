@@ -135,7 +135,8 @@ func (s *Server) withCommands(r runner) runner {
 }
 
 // send stores command c of tool on the token's own task t, keyed by
-// event.AgentKeyPrefix, the tool and the call's request id (a fresh one
+// event.AgentKeyPrefix (event.WorkstationKeyPrefix for a workstation
+// call), the tool and the call's request id (a fresh one
 // when it has none).
 func (s *Server) send(ctx context.Context, tool string, t scoped, w writeArgs, c event.Command) (any, *toolError) {
 	return s.sendWith(ctx, tool, t, w, c, acceptedNote)
@@ -148,8 +149,14 @@ func (s *Server) sendWith(ctx context.Context, tool string, t scoped, w writeArg
 	if id == "" {
 		id = s.newRequestID()
 	}
-	c.Key, c.Task = event.AgentKeyPrefix+tool+"-"+id, t.Row.VikunjaID
-	if _, ok := pinned(ctx); ok && c.Name == event.CommandComment {
+	_, workstation := pinned(ctx)
+	prefix := event.AgentKeyPrefix
+	if workstation {
+		// Counted against the workstation's limit across tasks.
+		prefix = event.WorkstationKeyPrefix
+	}
+	c.Key, c.Task = prefix+tool+"-"+id, t.Row.VikunjaID
+	if workstation && c.Name == event.CommandComment {
 		// One token for every local agent: its reply names the identity.
 		c.Agent = IdentityWorkstation
 	}
@@ -158,13 +165,24 @@ func (s *Server) sendWith(ctx context.Context, tool string, t scoped, w writeArg
 	}
 	_, dup, err := s.reads.Commands.AcceptAgentCommand(ctx, c)
 	if errors.Is(err, store.ErrAgentCommandLimit) {
-		return nil, fail(ResultRefused, "your task reached its limit of %d writes per %s, retry later",
-			store.MaxAgentCommandsPerTask, store.AgentCommandWindow)
+		return nil, limitRefusal(workstation)
 	}
 	if err != nil {
 		return nil, s.unavailable("inbox", err)
 	}
 	return structured(Accepted{TaskID: t.ID, RequestID: id, Duplicate: dup, Note: note}), nil
+}
+
+// limitRefusal answers a write past its limit: the task's, or for a
+// workstation call either the task's or the workstation's across tasks.
+func limitRefusal(workstation bool) *toolError {
+	if workstation {
+		return fail(ResultRefused, "the task reached its limit of %d writes per %s, or the workstation its limit "+
+			"of %d writes per %s across tasks, retry later", store.MaxAgentCommandsPerTask, store.AgentCommandWindow,
+			store.MaxWorkstationCommands, store.AgentCommandWindow)
+	}
+	return fail(ResultRefused, "your task reached its limit of %d writes per %s, retry later",
+		store.MaxAgentCommandsPerTask, store.AgentCommandWindow)
 }
 
 // own decodes a write call's arguments into args (a pointer) and

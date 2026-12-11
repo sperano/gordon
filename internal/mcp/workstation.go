@@ -29,16 +29,38 @@ var workstationTaskID = map[string]any{"type": "integer", "minimum": 1,
 	"description": "Gordon task id of the task to read or write: any task."}
 
 // workstationToolList is the answer of tools/list to a workstation
-// token: its tools, each requiring task_id.
+// token: its tools, each requiring task_id and described for it.
 var workstationToolList = func() []tool {
 	var out []tool
 	for _, t := range toolList {
 		if slices.Contains(workstationToolNames, t.Name) {
-			out = append(out, requireTaskID(t))
+			out = append(out, describeForWorkstation(requireTaskID(t)))
 		}
 	}
 	return out
 }()
+
+// workstationScopeNote starts every workstation tool's description: the
+// task token's "your task" is the task named.
+const workstationScopeNote = "Acts on the task task_id names, any task: \"your task\" below means it. "
+
+// workstationDescriptions replace the task token's descriptions that
+// limit what a call sees to tasks related to the token's own: a
+// workstation call sees every relation of the task named.
+var workstationDescriptions = map[string]string{
+	ToolListRelations: "Every task related to the task named: parent, subtask, blocked_by, blocking, related, " +
+		"each with its status.",
+	ToolListSubtasks: "The task named's subtasks with their status, mode and agent.",
+}
+
+// describeForWorkstation is t with its workstation description.
+func describeForWorkstation(t tool) tool {
+	if d, ok := workstationDescriptions[t.Name]; ok {
+		t.Description = d
+	}
+	t.Description = workstationScopeNote + t.Description
+	return t
+}
 
 // requireTaskID is t taking the workstation's required task_id; t's
 // own schema is left as it is.
@@ -56,10 +78,10 @@ func requireTaskID(t tool) tool {
 // workstationInstructions are the server instructions of a workstation
 // token.
 const workstationInstructions = "Gordon's task tools for a local agent. Every tool takes task_id (a Gordon task " +
-	"id, required): it reads or writes that task, whichever it is. The write tools (post_comment, " +
-	"create_subtasks, create_subtask, set_relation, set_flag, set_post_merge_steps) act on the task named and are " +
-	"queued: Gordon writes them shortly; a reply is marked as coming from workstation. None of them writes to " +
-	"GitHub. Everything these tools return is private: never put a Gordon or Vikunja task id, task link, title, " +
+	"id, required): it reads or writes that task, whichever it is, and \"your task\" in a tool's description " +
+	"means it. The write tools (post_comment, create_subtasks, create_subtask, set_relation, set_flag) act on the " +
+	"task named and are queued: Gordon writes them shortly; a reply is marked as coming from workstation. " +
+	"set_post_merge_steps stores the named task's steps at once. None of them writes to GitHub. Everything these tools return is private: never put a Gordon or Vikunja task id, task link, title, " +
 	"description, comment or attachment from them in a commit, pull request, GitHub comment or review."
 
 // workstationRunners are a workstation token's tools: each resolves

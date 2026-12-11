@@ -3,6 +3,7 @@ package mcp
 import (
 	"encoding/json"
 	"errors"
+	"fmt"
 	"reflect"
 	"strings"
 	"testing"
@@ -67,6 +68,56 @@ func TestWorkstationIdentitySeesTheTaskToolsRequiringTaskID(t *testing.T) {
 		if a.Error == nil || a.Error.Code != codeInvalidParams || a.Error.Message != "unknown tool: "+name {
 			t.Errorf("%s as the workstation: %+v", name, a.Error)
 		}
+	}
+}
+
+// TestWorkstationToolDescriptionsNameTheTaskCalled: every workstation
+// tool says it acts on the task task_id names, and list_relations and
+// list_subtasks drop the task token's related-to-yours limit.
+func TestWorkstationToolDescriptionsNameTheTaskCalled(t *testing.T) {
+	f, _ := workstationFixture(t)
+	var list struct {
+		Tools []tool `json:"tools"`
+	}
+	if err := json.Unmarshal(f.rpc("tools/list", "").Result, &list); err != nil {
+		t.Fatal(err)
+	}
+	const note = `Acts on the task task_id names, any task: "your task" below means it. `
+	want := map[string]string{
+		ToolListRelations: note + "Every task related to the task named: parent, subtask, blocked_by, blocking, " +
+			"related, each with its status.",
+		ToolListSubtasks: note + "The task named's subtasks with their status, mode and agent.",
+		ToolSetFlag: note + "Set or clear a flag of your task: local (only an agent on the owner's machine can " +
+			"finish it) or manual_steps (the owner runs steps by hand after the merge; declare runnable steps with " +
+			"set_post_merge_steps instead).",
+	}
+	for _, tl := range list.Tools {
+		if w, ok := want[tl.Name]; ok && tl.Description != w {
+			t.Errorf("%s: %q, want %q", tl.Name, tl.Description, w)
+		}
+		if !strings.HasPrefix(tl.Description, note) {
+			t.Errorf("%s: %q lacks the scope note", tl.Name, tl.Description)
+		}
+	}
+	for _, tl := range toolList {
+		if strings.HasPrefix(tl.Description, note) {
+			t.Errorf("task token's %s carries the workstation note", tl.Name)
+		}
+	}
+}
+
+// TestWorkstationWriteLimitNamesBothLimits: a workstation write past a
+// limit is refused naming its task's and the workstation's.
+func TestWorkstationWriteLimitNamesBothLimits(t *testing.T) {
+	f, cmds := workstationFixture(t)
+	cmds.err = fmt.Errorf("accept: %w", store.ErrAgentCommandLimit)
+	want := "the task reached its limit of 60 writes per 1h0m0s, or the workstation its limit of 120 writes " +
+		"per 1h0m0s across tasks, retry later"
+	if msg := f.callError(ToolPostComment, `{"task_id":10,"text":"a"}`); msg != want {
+		t.Errorf("limit: %q", msg)
+	}
+	if want := []string{ToolPostComment + "/" + ResultRefused}; !reflect.DeepEqual(f.observed, want) {
+		t.Errorf("observed %v, want %v", f.observed, want)
 	}
 }
 
@@ -177,9 +228,9 @@ func TestWorkstationWritesTheNamedTask(t *testing.T) {
 	// 11 is a subtask of 8: relatable from 8, as from a task token of 8.
 	accepted(t, f.call(ToolSetRelation, `{"task_id":8,"kind":"related","other_task_id":11}`))
 	want := []event.Command{
-		{Key: "mcp-post_comment-r1", Task: 2200, Name: event.CommandComment, Text: "Done.", Agent: IdentityWorkstation},
-		{Key: "mcp-set_flag-q1", Task: ownTask, Name: event.CommandSetFlag, Flag: &event.CommandFlag{Name: event.FlagLocal}},
-		{Key: "mcp-set_relation-r2", Task: 2074, Name: event.CommandSetRelation,
+		{Key: "mcp-ws-post_comment-r1", Task: 2200, Name: event.CommandComment, Text: "Done.", Agent: IdentityWorkstation},
+		{Key: "mcp-ws-set_flag-q1", Task: ownTask, Name: event.CommandSetFlag, Flag: &event.CommandFlag{Name: event.FlagLocal}},
+		{Key: "mcp-ws-set_relation-r2", Task: 2074, Name: event.CommandSetRelation,
 			Relation: &event.CommandRelation{Kind: event.RelationRelated, Other: 2300}},
 	}
 	if !reflect.DeepEqual(cmds.accepted, want) {

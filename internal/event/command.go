@@ -128,6 +128,11 @@ var AgentSharedCommands = []CommandName{CommandMove}
 // command never takes an agent's key on the same task.
 const AgentKeyPrefix = "mcp-"
 
+// WorkstationKeyPrefix starts the idempotency key of every command of the
+// workstation identity (local agents), which its store limit counts
+// across tasks; no task token's tool name starts with "ws-".
+const WorkstationKeyPrefix = AgentKeyPrefix + "ws-"
+
 // AgentCommandHeader marks an inbox row of an agent command, which the
 // worker's MCP server stores: the worker role may insert no other
 // command (store.Grant's row policy).
