@@ -28,8 +28,10 @@ func (f *fakeRunStatus) ChangeRunStatus(_ context.Context, inboxID int64, c rout
 }
 
 // TestRunStatus: a task's run that ended leaves its queued or running
-// task waiting on the owner unless it waits for its subtasks (the store
-// checks UnlessWaking), one a limit stopped queues its running task;
+// task waiting on the owner, or in review while its pull request is open
+// (the store checks ReviewIfPROpen), unless it waits for its subtasks
+// (the store checks UnlessWaking); one a limit stopped queues its
+// running task, whatever its pull request;
 // a run of no task, or of a family that is not the task's own (a review),
 // changes nothing.
 func TestRunStatus(t *testing.T) {
@@ -37,7 +39,7 @@ func TestRunStatus(t *testing.T) {
 	failed := kelos.Task{Status: &kelos.Status{Phase: kelos.PhaseFailed}}
 	limited := kelos.Task{Status: &kelos.Status{Phase: kelos.PhaseFailed, Results: map[string]string{kelos.ResultLimitType: "weekly"}}}
 	waiting := route.StatusChange{TaskID: 5, Status: route.StatusWaitingOnYou,
-		From: []string{route.StatusQueued, route.StatusRunning}, UnlessWaking: true}
+		From: []string{route.StatusQueued, route.StatusRunning}, UnlessWaking: true, ReviewIfPROpen: true}
 	queued := route.StatusChange{TaskID: 5, Status: route.StatusQueued, From: []string{route.StatusRunning}}
 	for _, c := range []struct {
 		name   string

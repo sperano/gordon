@@ -124,6 +124,8 @@
         "backlog",
         "queued",
         "waiting_on_you",
+        "review",
+        "ready_to_merge",
         "done",
         "wont_do"
       ],

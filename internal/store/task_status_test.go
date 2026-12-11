@@ -13,6 +13,7 @@ import (
 	"github.com/sperano/gordon/internal/run"
 	"github.com/sperano/gordon/internal/store"
 	"github.com/sperano/gordon/internal/store/storetest"
+	"github.com/sperano/gordon/internal/transcript"
 )
 
 // TestModeOf: each mode a start can run in has its task mode, and any
@@ -398,5 +399,74 @@ func TestCloseTasksKeepsAClosedStatus(t *testing.T) {
 	}
 	if st := statusOf(t, s); st != store.StatusWontDo {
 		t.Fatalf("status %q, want wont_do", st)
+	}
+}
+
+// TestRunEndReviewIfPROpen: the end of a run that leaves its task in
+// review while its agent pull request is open (ReviewIfPROpen) reads the
+// newest pull request event of the task's transcript: opened or reopened
+// puts the running task back in review, closed or merged since, or no
+// pull request at all, leaves it waiting on the owner; without the flag
+// an open pull request changes nothing.
+func TestRunEndReviewIfPROpen(t *testing.T) {
+	end := route.StatusChange{Status: route.StatusWaitingOnYou,
+		From: []string{route.StatusQueued, route.StatusRunning}, ReviewIfPROpen: true}
+	for i, c := range []struct {
+		name   string
+		events []string
+		flag   bool
+		want   string
+	}{
+		{"opened", []string{transcript.PROpened}, true, route.StatusReview},
+		{"reopened", []string{transcript.PROpened, transcript.PRClosed, transcript.PRReopened}, true, route.StatusReview},
+		{"closed since", []string{transcript.PROpened, transcript.PRClosed}, true, route.StatusWaitingOnYou},
+		{"merged since", []string{transcript.PROpened, transcript.PRMerged}, true, route.StatusWaitingOnYou},
+		{"no pull request", nil, true, route.StatusWaitingOnYou},
+		{"open without the flag", []string{transcript.PROpened}, false, route.StatusWaitingOnYou},
+	} {
+		t.Run(c.name, func(t *testing.T) {
+			s, dbURL := storetest.Open(t)
+			task := int64(700 + i)
+			seedSchedTask(t, dbURL, task, route.StatusRunning, 0)
+			// Another task's open pull request is not this one's.
+			storetest.Exec(t, dbURL, `INSERT INTO transcript_entries (vikunja_id, source, kind, detail)
+				VALUES ($1, 'github', 'pr_event', $2)`, task+100, transcript.PROpened)
+			for _, e := range c.events {
+				storetest.Exec(t, dbURL, `INSERT INTO transcript_entries (vikunja_id, source, kind, detail)
+					VALUES ($1, 'github', 'pr_event', $2)`, task, e)
+			}
+			// A later entry of another kind is no pull request event.
+			storetest.Exec(t, dbURL, `INSERT INTO transcript_entries (vikunja_id, source, kind, detail)
+				VALUES ($1, 'gordon', 'run_event', 'succeeded')`, task)
+			accept(t, s, "obs")
+			inbox := claimOne(t, s, "w").ID
+			change := end
+			change.TaskID, change.ReviewIfPROpen = task, c.flag
+			if err := s.ChangeRunStatus(ctx, inbox, change); err != nil {
+				t.Fatal(err)
+			}
+			if got := taskStatus(t, dbURL, task); got != c.want {
+				t.Errorf("status %s, want %s", got, c.want)
+			}
+		})
+	}
+}
+
+// TestRunEndReviewIfPROpenFrom: the review the flag picks still applies
+// only from the change's statuses: a task closed while its run ran
+// stays closed.
+func TestRunEndReviewIfPROpenFrom(t *testing.T) {
+	s, dbURL := storetest.Open(t)
+	seedSchedTask(t, dbURL, 710, route.StatusDone, 0)
+	storetest.Exec(t, dbURL, `INSERT INTO transcript_entries (vikunja_id, source, kind, detail)
+		VALUES (710, 'github', 'pr_event', $1)`, transcript.PROpened)
+	accept(t, s, "obs")
+	inbox := claimOne(t, s, "w").ID
+	if err := s.ChangeRunStatus(ctx, inbox, route.StatusChange{TaskID: 710, Status: route.StatusWaitingOnYou,
+		From: []string{route.StatusQueued, route.StatusRunning}, ReviewIfPROpen: true}); err != nil {
+		t.Fatal(err)
+	}
+	if got := taskStatus(t, dbURL, 710); got != route.StatusDone {
+		t.Errorf("status %s, want done", got)
 	}
 }
