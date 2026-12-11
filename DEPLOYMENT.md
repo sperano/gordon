@@ -1197,7 +1197,7 @@ new tasks take ("GitHub lifecycle"). At start the worker seeds the
 row of every project of the routing configuration that has none: the
 project's `auto_assign_variant` (else `default_variant`) and that variant's
 effort, mode `ask` (a project without an `ask_session` creates its
-tasks in `do`; v2 0034 moved every row still at its `do` seed, never
+tasks in `do`; v2 0035 moved every row still at its `do` seed, never
 edited, to `ask`), the common reviewers then the project's stack reviewers,
 the agent's variant limit from the dispatch configuration's `limits`, and
 fix suggestions on.
