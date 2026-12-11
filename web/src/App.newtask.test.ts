@@ -106,7 +106,7 @@ describe('App task creation', () => {
 				key: 'key-1',
 				title: 'Write it',
 				description: '',
-				fields: { mode: 'DO', local: false, manualSteps: false, send: true }
+				fields: { mode: 'DO', local: false, manualSteps: false, autoMerge: false, send: true }
 			},
 			// The board reads again until the new task is on it.
 			{ project: 'wiki' }

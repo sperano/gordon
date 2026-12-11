@@ -363,6 +363,7 @@ type ComplexityRoot struct {
 
 	QuickAdd struct {
 		Agent       func(childComplexity int) int
+		AutoMerge   func(childComplexity int) int
 		Chips       func(childComplexity int) int
 		Effort      func(childComplexity int) int
 		Line        func(childComplexity int) int
@@ -2138,6 +2139,12 @@ func (e *executableSchema) Complexity(ctx context.Context, typeName, field strin
 		}
 
 		return e.ComplexityRoot.QuickAdd.Agent(childComplexity), true
+	case "QuickAdd.autoMerge":
+		if e.ComplexityRoot.QuickAdd.AutoMerge == nil {
+			break
+		}
+
+		return e.ComplexityRoot.QuickAdd.AutoMerge(childComplexity), true
 	case "QuickAdd.chips":
 		if e.ComplexityRoot.QuickAdd.Chips == nil {
 			break
@@ -3774,6 +3781,8 @@ func (ec *executionContext) childFields_QuickAdd(ctx context.Context, field grap
 		return ec.fieldContext_QuickAdd_local(ctx, field)
 	case "manualSteps":
 		return ec.fieldContext_QuickAdd_manualSteps(ctx, field)
+	case "autoMerge":
+		return ec.fieldContext_QuickAdd_autoMerge(ctx, field)
 	case "relations":
 		return ec.fieldContext_QuickAdd_relations(ctx, field)
 	case "chips":
@@ -11433,6 +11442,29 @@ func (ec *executionContext) fieldContext_QuickAdd_manualSteps(_ context.Context,
 	return graphql.NewScalarFieldContext("QuickAdd", field, false, false, "Boolean")
 }
 
+func (ec *executionContext) _QuickAdd_autoMerge(ctx context.Context, field graphql.CollectedField, obj *QuickAdd) (ret graphql.Marshaler) {
+	return graphql.ResolveField(
+		ctx,
+		ec.OperationContext,
+		field,
+		func(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
+			return ec.fieldContext_QuickAdd_autoMerge(ctx, field)
+		},
+		func(ctx context.Context) (any, error) {
+			return obj.AutoMerge, nil
+		},
+		nil,
+		func(ctx context.Context, selections ast.SelectionSet, v bool) graphql.Marshaler {
+			return ec.marshalNBoolean2bool(ctx, selections, v)
+		},
+		true,
+		true,
+	)
+}
+func (ec *executionContext) fieldContext_QuickAdd_autoMerge(_ context.Context, field graphql.CollectedField) (fc *graphql.FieldContext, err error) {
+	return graphql.NewScalarFieldContext("QuickAdd", field, false, false, "Boolean")
+}
+
 func (ec *executionContext) _QuickAdd_relations(ctx context.Context, field graphql.CollectedField, obj *QuickAdd) (ret graphql.Marshaler) {
 	return graphql.ResolveField(
 		ctx,
@@ -16265,6 +16297,9 @@ func (ec *executionContext) unmarshalInputNewTaskFields(ctx context.Context, obj
 	if _, present := asMap["manualSteps"]; !present {
 		asMap["manualSteps"] = false
 	}
+	if _, present := asMap["autoMerge"]; !present {
+		asMap["autoMerge"] = false
+	}
 	if _, present := asMap["relations"]; !present {
 		asMap["relations"] = []any{}
 	}
@@ -16275,7 +16310,7 @@ func (ec *executionContext) unmarshalInputNewTaskFields(ctx context.Context, obj
 		asMap["attachments"] = []any{}
 	}
 
-	fieldsInOrder := [...]string{"agent", "mode", "effort", "local", "manualSteps", "relations", "send", "branchedFrom", "attachments"}
+	fieldsInOrder := [...]string{"agent", "mode", "effort", "local", "manualSteps", "autoMerge", "relations", "send", "branchedFrom", "attachments"}
 	for _, k := range fieldsInOrder {
 		v, ok := asMap[k]
 		if !ok {
@@ -16317,6 +16352,13 @@ func (ec *executionContext) unmarshalInputNewTaskFields(ctx context.Context, obj
 				return it, err
 			}
 			it.ManualSteps = data
+		case "autoMerge":
+			ctx := graphql.WithPathContext(ctx, graphql.NewPathWithField("autoMerge"))
+			data, err := ec.unmarshalOBoolean2ᚖbool(ctx, v)
+			if err != nil {
+				return it, err
+			}
+			it.AutoMerge = data
 		case "relations":
 			ctx := graphql.WithPathContext(ctx, graphql.NewPathWithField("relations"))
 			data, err := ec.unmarshalONewTaskRelation2ᚕgithubᚗcomᚋsperanoᚋgordonᚋinternalᚋgraphᚐNewTaskRelationᚄ(ctx, v)
@@ -18723,6 +18765,11 @@ func (ec *executionContext) _QuickAdd(ctx context.Context, sel ast.SelectionSet,
 			}
 		case "manualSteps":
 			out.Values[i] = ec._QuickAdd_manualSteps(ctx, field, obj)
+			if out.Values[i] == graphql.Null {
+				out.Invalids++
+			}
+		case "autoMerge":
+			out.Values[i] = ec._QuickAdd_autoMerge(ctx, field, obj)
 			if out.Values[i] == graphql.Null {
 				out.Invalids++
 			}

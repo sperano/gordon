@@ -180,9 +180,9 @@ describe('TaskPage command row', () => {
 	it('shows the commands of the task as it stands, and follows its status', async () => {
 		const { status } = setup(thread({ pullRequests: [pr] }));
 		await settle();
-		expect(buttons()).toEqual(['Re-review', 'Merge when green', 'Close as done', "Close as won't do", 'Cancel']);
+		expect(buttons()).toEqual(['Re-review', 'Auto merge', 'Close as done', "Close as won't do", 'Cancel']);
 		await status('REVIEW');
-		expect(buttons()).toEqual(['Start', 'Re-review', 'Merge when green', 'Close as done', "Close as won't do"]);
+		expect(buttons()).toEqual(['Start', 'Re-review', 'Auto merge', 'Close as done', "Close as won't do"]);
 		await status('WONT_DO');
 		expect(screen.queryByRole('group', { name: 'No-model commands' })).toBeNull();
 	});
@@ -206,7 +206,7 @@ describe('TaskPage command row', () => {
 	it('shows a refusal with its reason', async () => {
 		const { emit } = setup(thread({ pullRequests: [pr] }));
 		await settle();
-		await fireEvent.click(screen.getByRole('button', { name: 'Merge when green' }));
+		await fireEvent.click(screen.getByRole('button', { name: 'Auto merge' }));
 		await settle();
 		const key = commandKey(1001, 'k1');
 		await emit('entry', entry(10, { source: 'gordon', kind: 'command', author: '', detail: 'merge-when-green', body: '', key }));

@@ -62,7 +62,7 @@ describe('CommandRow', () => {
 		expect(within(row).getAllByRole('button').map((b) => b.textContent?.trim())).toEqual([
 			'Start',
 			'Re-review',
-			'Merge when green',
+			'Auto merge',
 			'Close as done',
 			"Close as won't do"
 		]);
@@ -73,10 +73,10 @@ describe('CommandRow', () => {
 		expect(screen.queryByRole('region', { name: 'Commands' })).toBeNull();
 	});
 
-	it('sends a re-review and a merge when green in one click', async () => {
+	it('sends a re-review and an auto merge in one click', async () => {
 		const { onsend } = setup(REVIEW);
 		await fireEvent.click(screen.getByRole('button', { name: 'Re-review' }));
-		await fireEvent.click(screen.getByRole('button', { name: 'Merge when green' }));
+		await fireEvent.click(screen.getByRole('button', { name: 'Auto merge' }));
 		expect(onsend.mock.calls.map(([spec]) => spec.command)).toEqual(['rereview', 'mergeWhenGreen']);
 		expect(screen.queryByRole('group', { name: 'Confirm' })).toBeNull();
 	});
@@ -86,7 +86,7 @@ describe('CommandRow', () => {
 		const row = within(screen.getByRole('group', { name: 'No-model commands' }));
 		expect(row.getAllByRole('button').map((b) => [b.textContent?.trim(), b.classList.contains('primary')])).toEqual([
 			['Start', true],
-			['Merge when green', false],
+			['Auto merge', false],
 			['Close as done', false],
 			["Close as won't do", false]
 		]);
@@ -143,7 +143,7 @@ describe('CommandRow', () => {
 	it('holds the button of a command still on its way', () => {
 		setup(REVIEW, [item()], ['rereview']);
 		expect(screen.getByRole<HTMLButtonElement>('button', { name: 'Re-review' }).disabled).toBe(true);
-		expect(screen.getByRole<HTMLButtonElement>('button', { name: 'Merge when green' }).disabled).toBe(false);
+		expect(screen.getByRole<HTMLButtonElement>('button', { name: 'Auto merge' }).disabled).toBe(false);
 	});
 
 	it("shows each command's result: sending, waiting, done, refused, unchanged", () => {
@@ -152,7 +152,7 @@ describe('CommandRow', () => {
 			item({ key: 'b' }),
 			item({ key: 'c', outcome: { state: 'recorded' } }),
 			item({ key: 'd', outcome: { state: 'refused', unchanged: false, reason: 'no-open-pull-request' } }),
-			item({ key: 'e', label: 'Merge when green', outcome: { state: 'refused', unchanged: true, reason: 'auto-merge-set' } })
+			item({ key: 'e', label: 'Auto merge', outcome: { state: 'refused', unchanged: true, reason: 'auto-merge-set' } })
 		]);
 		const rows = within(screen.getByRole('list', { name: 'Commands sent' })).getAllByRole('listitem');
 		expect(rows.map((r) => r.querySelector('.chip')?.textContent)).toEqual([

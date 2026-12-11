@@ -56,6 +56,9 @@ type CommandNewTask struct {
 	// Local and ManualSteps are the task's flags.
 	Local       bool `json:"local,omitempty"`
 	ManualSteps bool `json:"manual_steps,omitempty"`
+	// AutoMerge gives the task the trusted auto-merge label, as a merge
+	// when green on it would: its pull request is merged once ready.
+	AutoMerge bool `json:"auto_merge,omitempty"`
 	// Relations relate the new task to existing ones (never Remove).
 	Relations []CommandRelation `json:"relations,omitempty"`
 	// Send sends the task its first message once it is created: in ask

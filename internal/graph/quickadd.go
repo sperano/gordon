@@ -23,10 +23,11 @@ var quickAddRelations = map[string]RelationKind{quickadd.RelationParent: Relatio
 	quickadd.RelationBlockedBy: RelationKindBlockedBy, quickadd.RelationRelated: RelationKindRelated}
 
 // catalog is what a quick-add line is checked against: each configured
-// project with the agent a task takes there by default, and every agent's
-// efforts.
+// project with the agent a task takes there by default, every agent's
+// efforts, and whether auto-merge is configured.
 func (r *Resolver) catalog(ctx context.Context) (quickadd.Catalog, error) {
-	cat := quickadd.Catalog{Agents: map[string][]string{}}
+	p := r.Routing.Policy
+	cat := quickadd.Catalog{Agents: map[string][]string{}, AutoMerge: p.AutoMergeLabel != "" && p.AutoMergeLabelCreator != ""}
 	for name, v := range r.Routing.Variants {
 		cat.Agents[name] = r.efforts(v)
 	}
@@ -55,7 +56,7 @@ func (r *Resolver) parseQuickAdd(ctx context.Context, line string, project *stri
 	}
 	res := quickadd.Parse(line, deref(project), cat)
 	out := &QuickAdd{Line: line, Title: res.Title, Project: optional(res.Project), Local: res.Local,
-		ManualSteps: res.ManualSteps, Relations: []QuickAddRelation{}, Chips: make([]QuickAddChip, len(res.Chips)),
+		ManualSteps: res.ManualSteps, AutoMerge: res.AutoMerge, Relations: []QuickAddRelation{}, Chips: make([]QuickAddChip, len(res.Chips)),
 		Problems: append([]string{}, res.Problems...)}
 	for i, c := range res.Chips {
 		out.Chips[i] = QuickAddChip{Kind: chipKinds[c.Kind], Start: c.Start, End: c.End, Text: c.Text,
@@ -121,7 +122,8 @@ func (r *Resolver) quickAddDefaults(ctx context.Context, res quickadd.Result, ou
 	if err != nil {
 		return err
 	}
-	spec, reason := r.router().NewTask(proj, d, event.CommandNewTask{Agent: res.Agent, Mode: res.Mode, Effort: res.Effort})
+	spec, reason := r.router().NewTask(proj, d, event.CommandNewTask{Agent: res.Agent, Mode: res.Mode, Effort: res.Effort,
+		AutoMerge: res.AutoMerge})
 	if reason != "" {
 		out.Problems = append(out.Problems, refusal(reason, proj.Name, spec))
 		return nil

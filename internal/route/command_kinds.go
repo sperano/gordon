@@ -238,7 +238,7 @@ func (r Router) cmdReReview(fd *FamilyDecision, pr *event.PullRequest) *event.Pu
 func (r Router) cmdMergeWhenGreen(fd *FamilyDecision, t event.Task) {
 	p := r.Config.Policy
 	switch {
-	case p.AutoMergeLabel == "" || p.AutoMergeLabelCreator == "":
+	case !r.autoMergeOn():
 		refuse(fd, ReasonAutoMergeOff)
 	case t.Done:
 		refuse(fd, ReasonTaskDone)
@@ -249,6 +249,13 @@ func (r Router) cmdMergeWhenGreen(fd *FamilyDecision, t event.Task) {
 		label.Detail = DetailTrusted
 		fd.Outcome, fd.Actions = Act, []action.Action{label}
 	}
+}
+
+// autoMergeOn reports an auto-merge label and its trusted creator
+// configured: without both, nothing sets auto-merge.
+func (r Router) autoMergeOn() bool {
+	p := r.Config.Policy
+	return p.AutoMergeLabel != "" && p.AutoMergeLabelCreator != ""
 }
 
 // cmdSetRelation adds or removes a relation of the task in Vikunja, unless
