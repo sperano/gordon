@@ -181,7 +181,7 @@ func TestEndedHooksToldOnceAfterTheRecord(t *testing.T) {
 
 // TestEndedHooksNotRetoldOnAFinishedRun: a run already recorded finished
 // whose Task's phase changes is recorded again, but its Ended hooks are
-// not told a second time.
+// not told a second time, nor its end counted again.
 func TestEndedHooksNotRetoldOnAFinishedRun(t *testing.T) {
 	e := newEnv(t, dispatch.Limits{})
 	name := e.implement(t, implementID, "claude-opus")
@@ -202,5 +202,8 @@ func TestEndedHooksNotRetoldOnAFinishedRun(t *testing.T) {
 	}
 	if len(hook.names) != 1 || hook.names[0] != name {
 		t.Fatalf("ended told %v, want %s once", hook.names, name)
+	}
+	if s, f := e.ended(kelos.PhaseSucceeded), e.ended(kelos.PhaseFailed); s != 1 || f != 0 {
+		t.Fatalf("runs ended succeeded %v failed %v, want 1 and 0: one end, under its first phase", s, f)
 	}
 }
