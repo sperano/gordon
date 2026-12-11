@@ -315,6 +315,7 @@ describe('TaskProposals says what became of a sent decision', () => {
 		const outcome = answering({ state: 'recorded' });
 		const { unmount } = setup({ decide, outcome });
 		await fireEvent.click(screen.getByRole('button', { name: 'Approve' }));
+		expect(decide).toHaveBeenCalledOnce();
 		unmount();
 		answer();
 		await elapse(POLL_LIMIT_MS);

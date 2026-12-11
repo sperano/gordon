@@ -342,6 +342,7 @@ describe('ParentPage', () => {
 			const { outcome, unmount } = decideWith(loader(proposed), { state: 'recorded' }, decide);
 			await settle();
 			await fireEvent.click(screen.getByRole('button', { name: 'Approve' }));
+			expect(decide).toHaveBeenCalledOnce();
 			unmount();
 			answer(receipt('10'));
 			await act(() => vi.advanceTimersByTimeAsync(OUTCOME_POLL * 4));
