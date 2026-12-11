@@ -17,6 +17,7 @@ function setup(t: Thread = thread(), api: Partial<CommandsApi> = {}) {
 		retract: vi.fn(async () => receipt('retract')),
 		command: vi.fn(async (c) => receipt(c)),
 		setAgent: vi.fn(async () => receipt('set-agent')),
+		moveTask: vi.fn(async () => receipt('move')),
 		outcome: vi.fn(async () => ({ state: 'waiting' as const })),
 		...api
 	};
@@ -273,6 +274,23 @@ describe('TaskPage command row', () => {
 		expect(sent.getByRole('status').textContent).toBe('done');
 		await status('RUNNING');
 		expect(screen.queryByRole('combobox', { name: 'Change agent' })).toBeNull();
+	});
+
+	it('moves the task from the select once confirmed, and offers none once it is in review', async () => {
+		const { commands, emit, status } = setup(thread({ task: { ...thread().task, status: 'WAITING_ON_YOU' } }));
+		await settle();
+		const select = screen.getByRole('combobox', { name: 'Move to project' });
+		expect(within(select).getAllByRole('option').map((o) => o.textContent)).toEqual(['Move to…', 'dummy', 'sillage']);
+		await fireEvent.change(select, { target: { value: 'dummy' } });
+		await fireEvent.click(within(screen.getByRole('group', { name: 'Confirm move' })).getByRole('button', { name: 'Move' }));
+		await settle();
+		expect(commands.moveTask).toHaveBeenCalledWith('1', 'k1', 'dummy');
+		const sent = within(screen.getByRole('list', { name: 'Commands sent' }));
+		expect(sent.getByText('Move to dummy')).toBeTruthy();
+		await emit('entry', entry(9, { source: 'gordon', kind: 'command', detail: 'move dummy', key: commandKey(1001, 'k1') }));
+		expect(sent.getByRole('status').textContent).toBe('done');
+		await status('REVIEW');
+		expect(screen.queryByRole('combobox', { name: 'Move to project' })).toBeNull();
 	});
 
 	it('offers no start on an archived task', async () => {

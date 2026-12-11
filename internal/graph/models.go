@@ -10,4 +10,6 @@ type Task struct {
 	MessageModes []MessageMode
 	// Agents are the agents setAgent takes (taskAgents).
 	Agents []string
+	// MoveProjects are the projects moveTask takes (moveProjects).
+	MoveProjects []string
 }

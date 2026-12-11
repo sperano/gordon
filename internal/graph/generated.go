@@ -252,6 +252,7 @@ type ComplexityRoot struct {
 		CreateTask            func(childComplexity int, project string, key string, title string, description *string, fields *NewTaskFields) int
 		MergeWhenGreen        func(childComplexity int, id ID, key string) int
 		MintAPIToken          func(childComplexity int, name string, expiresInDays *int) int
+		MoveTask              func(childComplexity int, id ID, key string, project string) int
 		OnboardProject        func(childComplexity int, key string, project NewProjectInput, start *bool) int
 		RejectSubtasks        func(childComplexity int, id ID, key string, proposals []ID) int
 		Rereview              func(childComplexity int, id ID, key string) int
@@ -490,6 +491,7 @@ type ComplexityRoot struct {
 		ManualSteps           func(childComplexity int) int
 		MessageModes          func(childComplexity int) int
 		Mode                  func(childComplexity int) int
+		MoveProjects          func(childComplexity int) int
 		OpenBlockers          func(childComplexity int) int
 		OwnProposal           func(childComplexity int) int
 		Project               func(childComplexity int) int
@@ -602,6 +604,7 @@ type MutationResolver interface {
 	SendMessage(ctx context.Context, id ID, key string, mode MessageMode, text string) (*CommandReceipt, error)
 	SetFixSuggestions(ctx context.Context, id ID, key string, on bool) (*CommandReceipt, error)
 	SetAgent(ctx context.Context, id ID, key string, agent string) (*CommandReceipt, error)
+	MoveTask(ctx context.Context, id ID, key string, project string) (*CommandReceipt, error)
 	CreateTask(ctx context.Context, project string, key string, title string, description *string, fields *NewTaskFields) (*CreateTaskReceipt, error)
 	UpdateProjectSettings(ctx context.Context, project string, settings ProjectSettingsInput, ifUpdatedAt *time.Time) (*ProjectSettings, error)
 	AttachUploads(ctx context.Context, id ID, uploads []ID) ([]Attachment, error)
@@ -1533,6 +1536,17 @@ func (e *executableSchema) Complexity(ctx context.Context, typeName, field strin
 		}
 
 		return e.ComplexityRoot.Mutation.MintAPIToken(childComplexity, args["name"].(string), args["expiresInDays"].(*int)), true
+	case "Mutation.moveTask":
+		if e.ComplexityRoot.Mutation.MoveTask == nil {
+			break
+		}
+
+		args, err := ec.field_Mutation_moveTask_args(ctx, rawArgs)
+		if err != nil {
+			return 0, false
+		}
+
+		return e.ComplexityRoot.Mutation.MoveTask(childComplexity, args["id"].(ID), args["key"].(string), args["project"].(string)), true
 	case "Mutation.onboardProject":
 		if e.ComplexityRoot.Mutation.OnboardProject == nil {
 			break
@@ -2679,6 +2693,12 @@ func (e *executableSchema) Complexity(ctx context.Context, typeName, field strin
 		}
 
 		return e.ComplexityRoot.Task.Mode(childComplexity), true
+	case "Task.moveProjects":
+		if e.ComplexityRoot.Task.MoveProjects == nil {
+			break
+		}
+
+		return e.ComplexityRoot.Task.MoveProjects(childComplexity), true
 	case "Task.openBlockers":
 		if e.ComplexityRoot.Task.OpenBlockers == nil {
 			break
@@ -4014,6 +4034,8 @@ func (ec *executionContext) childFields_Task(ctx context.Context, field graphql.
 		return ec.fieldContext_Task_messageModes(ctx, field)
 	case "agents":
 		return ec.fieldContext_Task_agents(ctx, field)
+	case "moveProjects":
+		return ec.fieldContext_Task_moveProjects(ctx, field)
 	case "description":
 		return ec.fieldContext_Task_description(ctx, field)
 	case "attachments":
@@ -4523,6 +4545,36 @@ func (ec *executionContext) field_Mutation_mintApiToken_args(ctx context.Context
 		return nil, err
 	}
 	args["expiresInDays"] = arg1
+	return args, nil
+}
+
+func (ec *executionContext) field_Mutation_moveTask_args(ctx context.Context, rawArgs map[string]any) (map[string]any, error) {
+	var err error
+	args := map[string]any{}
+	arg0, err := graphql.ProcessArgField(ctx, rawArgs, "id",
+		func(ctx context.Context, v any) (ID, error) {
+			return ec.unmarshalNID2githubᚗcomᚋsperanoᚋgordonᚋinternalᚋgraphᚐID(ctx, v)
+		})
+	if err != nil {
+		return nil, err
+	}
+	args["id"] = arg0
+	arg1, err := graphql.ProcessArgField(ctx, rawArgs, "key",
+		func(ctx context.Context, v any) (string, error) {
+			return ec.unmarshalNString2string(ctx, v)
+		})
+	if err != nil {
+		return nil, err
+	}
+	args["key"] = arg1
+	arg2, err := graphql.ProcessArgField(ctx, rawArgs, "project",
+		func(ctx context.Context, v any) (string, error) {
+			return ec.unmarshalNString2string(ctx, v)
+		})
+	if err != nil {
+		return nil, err
+	}
+	args["project"] = arg2
 	return args, nil
 }
 
@@ -8843,6 +8895,50 @@ func (ec *executionContext) fieldContext_Mutation_setAgent(ctx context.Context, 
 	}()
 	ctx = graphql.WithFieldContext(ctx, fc)
 	if fc.Args, err = ec.field_Mutation_setAgent_args(ctx, field.ArgumentMap(ec.Variables)); err != nil {
+		ec.Error(ctx, err)
+		return fc, err
+	}
+	return fc, nil
+}
+
+func (ec *executionContext) _Mutation_moveTask(ctx context.Context, field graphql.CollectedField) (ret graphql.Marshaler) {
+	return graphql.ResolveField(
+		ctx,
+		ec.OperationContext,
+		field,
+		func(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
+			return ec.fieldContext_Mutation_moveTask(ctx, field)
+		},
+		func(ctx context.Context) (any, error) {
+			fc := graphql.GetFieldContext(ctx)
+			return ec.Resolvers.Mutation().MoveTask(ctx, fc.Args["id"].(ID), fc.Args["key"].(string), fc.Args["project"].(string))
+		},
+		nil,
+		func(ctx context.Context, selections ast.SelectionSet, v *CommandReceipt) graphql.Marshaler {
+			return ec.marshalNCommandReceipt2ᚖgithubᚗcomᚋsperanoᚋgordonᚋinternalᚋgraphᚐCommandReceipt(ctx, selections, v)
+		},
+		true,
+		true,
+	)
+}
+func (ec *executionContext) fieldContext_Mutation_moveTask(ctx context.Context, field graphql.CollectedField) (fc *graphql.FieldContext, err error) {
+	fc = &graphql.FieldContext{
+		Object:     "Mutation",
+		Field:      field,
+		IsMethod:   true,
+		IsResolver: true,
+		Child: func(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
+			return ec.childFields_CommandReceipt(ctx, field)
+		},
+	}
+	defer func() {
+		if r := recover(); r != nil {
+			err = ec.Recover(ctx, r)
+			ec.Error(ctx, err)
+		}
+	}()
+	ctx = graphql.WithFieldContext(ctx, fc)
+	if fc.Args, err = ec.field_Mutation_moveTask_args(ctx, field.ArgumentMap(ec.Variables)); err != nil {
 		ec.Error(ctx, err)
 		return fc, err
 	}
@@ -13487,6 +13583,29 @@ func (ec *executionContext) fieldContext_Task_agents(_ context.Context, field gr
 	return graphql.NewScalarFieldContext("Task", field, false, false, "String")
 }
 
+func (ec *executionContext) _Task_moveProjects(ctx context.Context, field graphql.CollectedField, obj *Task) (ret graphql.Marshaler) {
+	return graphql.ResolveField(
+		ctx,
+		ec.OperationContext,
+		field,
+		func(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
+			return ec.fieldContext_Task_moveProjects(ctx, field)
+		},
+		func(ctx context.Context) (any, error) {
+			return obj.MoveProjects, nil
+		},
+		nil,
+		func(ctx context.Context, selections ast.SelectionSet, v []string) graphql.Marshaler {
+			return ec.marshalNString2ᚕstringᚄ(ctx, selections, v)
+		},
+		true,
+		true,
+	)
+}
+func (ec *executionContext) fieldContext_Task_moveProjects(_ context.Context, field graphql.CollectedField) (fc *graphql.FieldContext, err error) {
+	return graphql.NewScalarFieldContext("Task", field, false, false, "String")
+}
+
 func (ec *executionContext) _Task_description(ctx context.Context, field graphql.CollectedField, obj *Task) (ret graphql.Marshaler) {
 	return graphql.ResolveField(
 		ctx,
@@ -17943,6 +18062,13 @@ func (ec *executionContext) _Mutation(ctx context.Context, sel ast.SelectionSet)
 			if out.Values[i] == graphql.Null {
 				out.Invalids++
 			}
+		case "moveTask":
+			out.Values[i] = ec.OperationContext.RootResolverMiddleware(innerCtx, func(ctx context.Context) (res graphql.Marshaler) {
+				return ec._Mutation_moveTask(ctx, field)
+			})
+			if out.Values[i] == graphql.Null {
+				out.Invalids++
+			}
 		case "createTask":
 			out.Values[i] = ec.OperationContext.RootResolverMiddleware(innerCtx, func(ctx context.Context) (res graphql.Marshaler) {
 				return ec._Mutation_createTask(ctx, field)
@@ -19499,6 +19625,11 @@ func (ec *executionContext) _Task(ctx context.Context, sel ast.SelectionSet, obj
 			}
 		case "agents":
 			out.Values[i] = ec._Task_agents(ctx, field, obj)
+			if out.Values[i] == graphql.Null {
+				atomic.AddUint32(&out.Invalids, 1)
+			}
+		case "moveProjects":
+			out.Values[i] = ec._Task_moveProjects(ctx, field, obj)
 			if out.Values[i] == graphql.Null {
 				atomic.AddUint32(&out.Invalids, 1)
 			}

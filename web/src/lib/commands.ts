@@ -29,6 +29,10 @@ export const SET_AGENT_MUTATION = `mutation SetAgent($id: ID!, $key: String!, $a
   setAgent(id: $id, key: $key, agent: $agent) { task command duplicate }
 }`;
 
+export const MOVE_MUTATION = `mutation MoveTask($id: ID!, $key: String!, $project: String!) {
+  moveTask(id: $id, key: $key, project: $project) { task command duplicate }
+}`;
+
 /** The one-click commands, by the mutation that sends each. */
 export type RowCommand = 'rereview' | 'mergeWhenGreen' | 'completeTask' | 'closeTask' | 'cancelTask' | 'startTask';
 
@@ -77,6 +81,8 @@ export interface CommandsApi {
 	command: (command: RowCommand, id: string, key: string) => Promise<Receipt>;
 	/** Makes agent the task's agent, the model its next runs take. */
 	setAgent: (id: string, key: string, agent: string) => Promise<Receipt>;
+	/** Moves the task to the routed project project. */
+	moveTask: (id: string, key: string, project: string) => Promise<Receipt>;
 	/** What became of the command sent under key on task id: the transcript's word, else its stored row's. */
 	outcome: (id: string, key: string) => Promise<Outcome>;
 }
@@ -91,6 +97,8 @@ export function commandsApi(fetchFn: Fetch): CommandsApi {
 			(await graphql<Record<RowCommand, Receipt>>(fetchFn, commandMutation(command), { id, key }))[command],
 		setAgent: async (id, key, agent) =>
 			(await graphql<{ setAgent: Receipt }>(fetchFn, SET_AGENT_MUTATION, { id, key, agent })).setAgent,
+		moveTask: async (id, key, project) =>
+			(await graphql<{ moveTask: Receipt }>(fetchFn, MOVE_MUTATION, { id, key, project })).moveTask,
 		outcome: async (id, key) =>
 			outcomeFrom((await graphql<{ commandOutcome: ApiOutcome }>(fetchFn, OUTCOME_QUERY, { id, key })).commandOutcome)
 	};
@@ -211,6 +219,28 @@ const AGENT_CHANGEABLE: TaskStatus[] = ['BACKLOG', 'QUEUED', 'WAITING_ON_YOU', '
  */
 export function agentTargets(status: TaskStatus, archived: boolean, agents: string[], current: string | null): string[] {
 	return archived || !AGENT_CHANGEABLE.includes(status) ? [] : agents.filter((a) => a !== current);
+}
+
+/** The outbox slot of a move. */
+export const MOVE_SLOT = 'moveTask';
+
+/** The statuses in which a pull request of the task is open: the worker refuses a move then. */
+const PR_OPEN: TaskStatus[] = ['REVIEW', 'READY_TO_MERGE'];
+
+/**
+ * The projects the task page's move select offers: every routed project
+ * but the task's own, none for an archived or closed task, one with a
+ * live agent run, or one whose pull request is open (in review). The worker decides
+ * from the fresh task and its pull request, and may still refuse; the
+ * row then says why.
+ */
+export function moveTargets(
+	status: TaskStatus,
+	archived: boolean,
+	projects: string[],
+	runs: Pick<RunSummary, 'family' | 'state'>[]
+): string[] {
+	return archived || !OPEN.includes(status) || PR_OPEN.includes(status) || hasLiveRun(runs) ? [] : projects;
 }
 
 /** What the transcript (or, without an entry, the command's stored row) says of a command sent under an entry key. */

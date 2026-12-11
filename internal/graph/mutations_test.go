@@ -47,6 +47,8 @@ func TestEachMutationStoresItsCommand(t *testing.T) {
 			event.Command{Name: event.CommandSetFixSuggestions, FixSuggestions: new(true)}},
 		{"set agent", `setAgent(id: 1, key: "k", agent: "claude-sonnet")`, "setAgent",
 			event.Command{Name: event.CommandSetAgent, Agent: "claude-sonnet"}},
+		{"move", `moveTask(id: 1, key: "k", project: "dummy")`, "moveTask",
+			event.Command{Name: event.CommandMove, Project: "dummy"}},
 		{"do", `sendMessage(id: 1, key: "k", mode: DO, text: "wrap the call, *then* go")`, "sendMessage",
 			event.Command{Name: event.CommandDo, Text: "wrap the call, *then* go"}},
 		{"note", `sendMessage(id: 1, key: "k", mode: NOTE, text: "tried *X*, it failed")`, "sendMessage",
@@ -100,6 +102,8 @@ func TestMutationArgumentsTheCommandRefuses(t *testing.T) {
 			"bad command: retract takes a comment or a message, not both"},
 		"long message": {`sendMessage(id: 1, key: "k", mode: ASK, text: "` + strings.Repeat("a", event.MaxAskText+1) + `")`,
 			"bad command: text is over 16384 bytes"},
+		"move without a project": {`moveTask(id: 1, key: "k", project: "")`,
+			"bad command: project must be 1 to 64 characters of A-Z a-z 0-9 . _ -"},
 		"bad agent": {`startTask(id: 1, key: "k", agent: "claude opus")`,
 			"bad command: agent must be 1 to 64 characters of A-Z a-z 0-9 . _ -"},
 	}

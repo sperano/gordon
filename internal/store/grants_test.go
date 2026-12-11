@@ -579,6 +579,13 @@ func TestGrantWorkerSyncsTasks(t *testing.T) {
 	if agent, err := ws.TaskAgent(ctx, 2); err != nil || agent != "gpt-sol" {
 		t.Fatalf("worker TaskAgent = %q, %v; want gpt-sol", agent, err)
 	}
+	if _, err := ws.WithMoveTask(ctx, "vikunja/task/2", "move-task:vikunja/task/2:142:k", 2, "dummy",
+		func(context.Context) error { return nil }); err != nil {
+		t.Fatalf("worker WithMoveTask: %v", err)
+	}
+	if project, err := ws.TaskProject(ctx, 2); err != nil || project != "dummy" {
+		t.Fatalf("worker TaskProject = %q, %v; want dummy", project, err)
+	}
 	conn, err := pgx.Connect(ctx, storetest.WithUser(t, dbURL, worker, rolePassword))
 	if err != nil {
 		t.Fatal(err)

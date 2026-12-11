@@ -70,13 +70,19 @@ const (
 	// happens. No model reads it: no run, no ask, and run prompts and the
 	// MCP server's read_transcript leave it out.
 	CommandNote CommandName = "note"
+	// CommandMove moves the task to another configured project, its
+	// Project: its Vikunja task's project and its row's. The owner sends
+	// it, and an agent on its own task or one it created
+	// (AgentSharedCommands).
+	CommandMove CommandName = "move"
 )
 
 // CommandNames are every command, in documentation order.
 var CommandNames = []CommandName{CommandStart, CommandCancel, CommandClose, CommandComplete, CommandReReview,
 	CommandMergeWhenGreen, CommandSetRelation, CommandRunSteps, CommandRetract, CommandAsk, CommandFanOut, CommandDo,
 	CommandNote, CommandSetFixSuggestions, CommandSetAgent, CommandComment, CommandCreateSubtask, CommandSetFlag,
-	CommandCreateTask, CommandCreateSubtasks, CommandWaitSubtasks, CommandApproveSubtasks, CommandRejectSubtasks, CommandWake}
+	CommandCreateTask, CommandCreateSubtasks, CommandWaitSubtasks, CommandApproveSubtasks, CommandRejectSubtasks, CommandWake,
+	CommandMove}
 
 // SubtaskCommands are the agent-created subtask commands: each takes
 // only its own argument (validSubtaskCommand).
@@ -106,6 +112,11 @@ var OwnerMessageCommands = []CommandName{CommandAsk, CommandFanOut, CommandDo, C
 var AgentCommands = []CommandName{CommandComment, CommandCreateSubtask, CommandSetFlag, CommandCreateSubtasks,
 	CommandWaitSubtasks}
 
+// AgentSharedCommands are the commands an agent sends through Gordon's
+// MCP server that the owner sends too (the /v2/ API and the web app take
+// them): unlike AgentCommands, nothing in them is posted as the agent's.
+var AgentSharedCommands = []CommandName{CommandMove}
+
 // AgentKeyPrefix starts the idempotency key of every command an agent's
 // write tool sends; the /v2/ API refuses keys with it, so an API client's
 // command never takes an agent's key on the same task.
@@ -122,7 +133,8 @@ const AgentCommandHeader = "X-Gordon-Agent-Command"
 // policy): never an agent's.
 var WebCommands = []CommandName{CommandStart, CommandCancel, CommandClose, CommandComplete, CommandReReview, CommandMergeWhenGreen,
 	CommandSetRelation, CommandRunSteps, CommandRetract, CommandAsk, CommandFanOut, CommandDo, CommandNote,
-	CommandSetFixSuggestions, CommandSetAgent, CommandCreateTask, CommandApproveSubtasks, CommandRejectSubtasks}
+	CommandSetFixSuggestions, CommandSetAgent, CommandCreateTask, CommandApproveSubtasks, CommandRejectSubtasks,
+	CommandMove}
 
 // WebCommandHeader marks an inbox row of a command the web app stored.
 const WebCommandHeader = "X-Gordon-Web-Command"
@@ -190,7 +202,8 @@ type Command struct {
 	Task int64       `json:"task"`
 	Name CommandName `json:"command"`
 	// Project is a create-task's project (the routing configuration's
-	// name); "" for any other command.
+	// name), or the one a move moves its task to; "" for any other
+	// command.
 	Project string `json:"project,omitempty"`
 	// NewTask is a create-task's task: its title, its description's
 	// Markdown and its typed fields; nil for any other command.
@@ -271,6 +284,9 @@ func errBadKey() error {
 func (c Command) Validate() error {
 	if c.Name == CommandCreateTask {
 		return c.validCreateTask()
+	}
+	if c.Name == CommandMove {
+		return c.validMove()
 	}
 	if err := c.validTaskCommand(); err != nil {
 		return err

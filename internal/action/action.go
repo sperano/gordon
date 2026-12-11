@@ -103,6 +103,11 @@ const (
 	// task's row's agent set to Value. The owner's set-agent command,
 	// once per command (its key ends the action's).
 	SetAgent Kind = "set-agent"
+	// MoveTask moves the target task to the Vikunja project whose id is
+	// Value, the configured project Detail names: its Vikunja task's
+	// project, then its row's. A move command, once per command (its
+	// key ends the action's).
+	MoveTask Kind = "move-task"
 )
 
 // The values of a SetFixSuggestions action.

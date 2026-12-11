@@ -141,7 +141,8 @@ const (
 
 // workerInsertCondition is the worker's insert check: a synthetic row
 // that is no agent's, or an agent's command row that is not synthetic
-// and carries one of event.AgentCommands on a task or, under an agent's
+// and carries one of event.AgentCommands or event.AgentSharedCommands on
+// a task or, under an agent's
 // key, one of event.AgentProjectCommands on a project.
 var (
 	workerInsertCondition = "(source IN ('" + string(event.SourceVikunja) + "', '" + string(event.SourceGitHub) +
@@ -154,10 +155,16 @@ var (
 		sqlList(commandNames(event.AgentProjectCommands)) + "))))"
 )
 
-// agentCommandNames are event.AgentCommands as text: the only commands
-// an agent's row on a task may carry, so no agent row is ever the
-// owner's go on its own proposals (event.OwnerSubtaskCommands).
-func agentCommandNames() []string { return commandNames(event.AgentCommands) }
+// agentCommandNames are event.AgentCommands and event.AgentSharedCommands
+// as text: the only commands an agent's row on a task may carry, so no
+// agent row is ever the owner's go on its own proposals
+// (event.OwnerSubtaskCommands).
+func agentCommandNames() []string { return commandNames(agentTaskCommands()) }
+
+// agentTaskCommands are the commands an agent's row on a task may carry.
+func agentTaskCommands() []event.CommandName {
+	return slices.Concat(event.AgentCommands, event.AgentSharedCommands)
+}
 
 // commandNames are names as text.
 func commandNames(names []event.CommandName) []string {

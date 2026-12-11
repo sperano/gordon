@@ -40,6 +40,8 @@ func withArguments(name event.CommandName) event.Command {
 		c.FixSuggestions = &off
 	case event.CommandSetAgent:
 		c.Agent = "claude-sonnet"
+	case event.CommandMove:
+		c.Project = "dummy"
 	}
 	return c
 }

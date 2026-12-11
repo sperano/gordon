@@ -81,7 +81,7 @@ func commandReads(task int64, c event.Command) Reads {
 	_, cycle := RelationEdge(c)
 	name := c.Name
 	subtasks := slices.Contains(event.SubtaskCommands, name) || name == event.CommandCreateSubtask
-	return Reads{Task: task, OwnerRequest: true, TaskPullRequest: name == event.CommandReReview,
+	return Reads{Task: task, OwnerRequest: true, TaskPullRequest: name == event.CommandReReview || name == event.CommandMove,
 		ProjectDefaults: name == event.CommandStart, Steps: name == event.CommandRunSteps, RelationCycle: cycle,
 		AgentSubtasks: subtasks && name != event.CommandWake || name == event.CommandStart, Wake: name == event.CommandWake,
 		SubtaskDefaults: name == event.CommandCreateSubtasks || name == event.CommandCreateSubtask}
@@ -228,6 +228,8 @@ func (r Router) runCommand(c event.Command, proj profile.Project, t event.Task, 
 		cmdSetFixSuggestions(fd, c, t)
 	case event.CommandSetAgent:
 		r.cmdSetAgent(fd, c, t, led)
+	case event.CommandMove:
+		r.cmdMove(fd, c, t, st.PullRequest, led)
 	}
 	return res
 }

@@ -4,14 +4,17 @@
 	// result stays in the row until dismissed: sent, done, or why Gordon
 	// refused it. Start, highlighted, sends what the board's drag to running
 	// would. The agent select changes the agent (the
-	// model) the task's next runs take.
-	import { AGENT_SLOT, notDoneText, UNKNOWN_OUTCOME_TEXT, type RowCommandSpec } from './commands';
+	// model) the task's next runs take; the project select moves a
+	// misfiled task to another routed project, once confirmed.
+	import { AGENT_SLOT, MOVE_SLOT, notDoneText, UNKNOWN_OUTCOME_TEXT, type RowCommandSpec } from './commands';
 	import type { Tracked } from './outbox.svelte';
 
 	interface Props {
 		commands: RowCommandSpec[];
 		/** The agents the task can be set to. */
 		agents?: string[];
+		/** The projects the task can be moved to. */
+		projects?: string[];
 		/** The row's commands sent, oldest first, with what the transcript says of each. */
 		sent: Tracked[];
 		/** The commands still on their way: their buttons wait. */
@@ -21,14 +24,20 @@
 		ondismiss: (key: string) => void;
 		/** Sets the task's agent. */
 		onagent?: (agent: string) => void;
+		/** Moves the task to a project. */
+		onmove?: (project: string) => void;
 	}
 
-	let { commands, agents = [], sent, busy, onsend, onretry, ondismiss, onagent }: Props = $props();
+	let { commands, agents = [], projects = [], sent, busy, onsend, onretry, ondismiss, onagent, onmove }: Props =
+		$props();
 
 	let confirming = $state<RowCommandSpec | undefined>();
+	/** The project a move waits for its confirmation to. */
+	let moving = $state<string | undefined>();
 
 	function click(spec: RowCommandSpec) {
 		if (spec.confirm) {
+			moving = undefined;
 			confirming = spec;
 		} else {
 			onsend(spec);
@@ -44,6 +53,24 @@
 		}
 	}
 
+	function pickProject(e: Event & { currentTarget: HTMLSelectElement }) {
+		const project = e.currentTarget.value;
+		// The select always shows its prompt: the header shows the task's project.
+		e.currentTarget.value = '';
+		if (project) {
+			confirming = undefined;
+			moving = project;
+		}
+	}
+
+	function confirmMove() {
+		const project = moving;
+		moving = undefined;
+		if (project) {
+			onmove?.(project);
+		}
+	}
+
 	function confirm() {
 		const spec = confirming;
 		confirming = undefined;
@@ -53,9 +80,9 @@
 	}
 </script>
 
-{#if commands.length > 0 || agents.length > 0 || sent.length > 0}
+{#if commands.length > 0 || agents.length > 0 || projects.length > 0 || sent.length > 0}
 	<section class="commands" aria-label="Commands">
-		{#if commands.length > 0 || agents.length > 0}
+		{#if commands.length > 0 || agents.length > 0 || projects.length > 0}
 			<div class="row" role="group" aria-label="No-model commands">
 				<span class="lead">Commands</span>
 				{#if agents.length > 0}
@@ -69,6 +96,20 @@
 						<option value="" disabled>Change agent…</option>
 						{#each agents as a (a)}
 							<option value={a}>{a}</option>
+						{/each}
+					</select>
+				{/if}
+				{#if projects.length > 0}
+					<select
+						aria-label="Move to project"
+						title="Move the task to another project"
+						value=""
+						disabled={busy.has(MOVE_SLOT)}
+						onchange={pickProject}
+					>
+						<option value="" disabled>Move to…</option>
+						{#each projects as p (p)}
+							<option value={p}>{p}</option>
 						{/each}
 					</select>
 				{/if}
@@ -90,6 +131,13 @@
 				<span role="alert">{confirming.confirm}</span>
 				<button type="button" class="primary" onclick={confirm}>{confirming.label}</button>
 				<button type="button" onclick={() => (confirming = undefined)}>Keep as is</button>
+			</div>
+		{/if}
+		{#if moving}
+			<div class="confirm" role="group" aria-label="Confirm move">
+				<span role="alert">Move this task to {moving}?</span>
+				<button type="button" class="primary" onclick={confirmMove}>Move</button>
+				<button type="button" onclick={() => (moving = undefined)}>Keep as is</button>
 			</div>
 		{/if}
 		{#if sent.length > 0}

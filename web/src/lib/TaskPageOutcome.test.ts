@@ -21,6 +21,7 @@ function setup(t: Thread, outcomes: Record<string, Outcome>) {
 		retract: vi.fn(async () => receipt('retract')),
 		command: vi.fn(async (c) => receipt(c)),
 		setAgent: vi.fn(async () => receipt('set-agent')),
+		moveTask: vi.fn(async () => receipt('move')),
 		outcome: vi.fn(async (_id: string, key: string) => outcomes[key] ?? { state: 'waiting' })
 	};
 	let n = 0;
