@@ -67,7 +67,7 @@ export interface NewTaskProject {
   defaultEffort: string | null;
   modes: TaskMode[];
   /** Whether a new task takes auto merge unless it turns it off (an
-   * auto-merge label is configured). */
+   * auto-merge label and its creator are configured). */
   defaultAutoMerge: boolean;
   agents: NewTaskAgent[];
 }

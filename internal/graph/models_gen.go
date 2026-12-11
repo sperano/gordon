@@ -560,7 +560,7 @@ type QuickAdd struct {
 	Effort      *string `json:"effort,omitempty"`
 	Local       bool    `json:"local"`
 	ManualSteps bool    `json:"manualSteps"`
-	// Auto merge: on by default when the trusted auto-merge label is configured (newTaskOptions' defaultAutoMerge), off with *no-auto-merge; *auto-merge sets it explicitly.
+	// Auto merge: on by default when the trusted auto-merge label and its creator are configured (newTaskOptions' defaultAutoMerge), off with *no-auto-merge; *auto-merge sets it explicitly.
 	AutoMerge bool               `json:"autoMerge"`
 	Relations []QuickAddRelation `json:"relations"`
 	// The line's tokens, in order.
@@ -580,7 +580,7 @@ type QuickAddChip struct {
 	End int `json:"end"`
 	// The token as written, sigil included.
 	Text string `json:"text"`
-	// What it sets, in its canonical spelling: a project or agent name, a mode (ask, do, discuss), a flag (local, manual-steps, auto-merge), an effort, or <kind>:<id> for a relation (parent, blocked, related); null when error is set.
+	// What it sets, in its canonical spelling: a project or agent name, a mode (ask, do, discuss), a flag (local, manual-steps, auto-merge, no-auto-merge), an effort, or <kind>:<id> for a relation (parent, blocked, related); null when error is set.
 	Value *string `json:"value,omitempty"`
 	// What to show beside the value: a related task's title; null otherwise.
 	Detail *string `json:"detail,omitempty"`
