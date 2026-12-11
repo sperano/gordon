@@ -56,10 +56,10 @@ describe('NewTaskForm', () => {
 		expect(field<HTMLSelectElement>('Mode').value).toBe('ASK');
 		expect([...field<HTMLSelectElement>('Mode').options].map((o) => o.textContent)).toEqual(['ask', 'do', 'discuss']);
 		expect([...field<HTMLSelectElement>('Cores').options].map((o) => o.textContent)).toEqual([
-			'Project default', 'cores:2 (2 cores)', 'cores:8 (8 cores)'
+			'Labels decide', 'cores:1 (1 core)', 'cores:2 (2 cores)', 'cores:8 (8 cores)'
 		]);
 		expect([...field<HTMLSelectElement>('Memory').options].map((o) => o.textContent)).toEqual([
-			'Project default', 'memory:4 (4Gi)', 'memory:16 (16Gi)'
+			'Labels decide', 'memory:4 (4Gi)', 'memory:16 (16Gi)'
 		]);
 		expect(efforts()).toEqual(['Default (high)', 'low', 'medium', 'high', 'xhigh']);
 		expect(document.querySelector('input[type="file"]')).toBeNull();

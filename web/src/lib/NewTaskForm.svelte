@@ -325,7 +325,7 @@
 		<div class="field">
 			<label for={`${uid}-cores`}>Cores</label>
 			<select id={`${uid}-cores`} bind:value={draft.cores}>
-				<option value="">Project default</option>
+				<option value="">Labels decide</option>
 				{#each project?.cores ?? [] as choice (choice.name)}
 					<option value={choice.name}>{choice.name} ({choice.cores} {choice.cores === 1 ? 'core' : 'cores'})</option>
 				{/each}
@@ -334,7 +334,7 @@
 		<div class="field">
 			<label for={`${uid}-memory`}>Memory</label>
 			<select id={`${uid}-memory`} bind:value={draft.memory}>
-				<option value="">Project default</option>
+				<option value="">Labels decide</option>
 				{#each project?.memory ?? [] as choice (choice.name)}
 					<option value={choice.name}>{choice.name} ({choice.memory})</option>
 				{/each}

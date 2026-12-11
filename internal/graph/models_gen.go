@@ -398,9 +398,9 @@ type NewTaskFields struct {
 	// ASK, DO or DISCUSS: the other modes run only on a task their owner created in Vikunja.
 	Mode   *TaskMode `json:"mode,omitempty"`
 	Effort *string   `json:"effort,omitempty"`
-	// The name of a configured cores choice; null takes the project default.
+	// The name of a configured cores choice; null leaves the task's labels to select.
 	Cores *string `json:"cores,omitempty"`
-	// The name of a configured memory limit choice; null takes the project default.
+	// The name of a configured memory limit choice; null leaves the task's labels to select.
 	Memory      *string `json:"memory,omitempty"`
 	Local       *bool   `json:"local,omitempty"`
 	ManualSteps *bool   `json:"manualSteps,omitempty"`
@@ -560,9 +560,9 @@ type QuickAdd struct {
 	Mode *TaskMode `json:"mode,omitempty"`
 	// Null for the agent's own effort.
 	Effort *string `json:"effort,omitempty"`
-	// The configured cores choice set by cores:<choice>; null takes the project default.
+	// The configured cores choice set by cores:<choice>; null when no choice is named.
 	Cores *string `json:"cores,omitempty"`
-	// The configured memory choice set by mem:<choice>; null takes the project default.
+	// The configured memory choice set by mem:<choice>; null when no choice is named.
 	Memory      *string `json:"memory,omitempty"`
 	Local       bool    `json:"local"`
 	ManualSteps bool    `json:"manualSteps"`

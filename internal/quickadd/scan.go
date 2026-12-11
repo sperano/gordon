@@ -105,11 +105,11 @@ func isSigil(r rune) bool {
 func (s *scanner) wordStart() {
 	r := s.runes[s.i]
 	switch {
-	case s.resourceToken():
-	case r == escape && isSigil(s.peek(1)):
+	case r == escape && (isSigil(s.peek(1)) || s.resourcePrefixAt(s.i+1)):
 		s.next() // the backslash goes, the word stays text
 		s.word.WriteRune(s.runes[s.i])
 		s.next()
+	case s.resourceToken():
 	case r == quote && s.quoted():
 	case isSigil(r) && startsValue(s.peek(1)):
 		s.token()
@@ -117,6 +117,17 @@ func (s *scanner) wordStart() {
 		s.word.WriteRune(r)
 		s.next()
 	}
+}
+
+// resourcePrefixAt reports whether runes[i:] starts a resource token prefix.
+func (s *scanner) resourcePrefixAt(i int) bool {
+	for _, candidate := range resourcePrefixes {
+		pr := []rune(candidate.prefix)
+		if i+len(pr) <= len(s.runes) && string(s.runes[i:i+len(pr)]) == candidate.prefix {
+			return true
+		}
+	}
+	return false
 }
 
 // resourceToken reads a cores:<choice> or mem:<choice> token. It reports

@@ -20,7 +20,7 @@ export const OPTIONS: NewTaskProject[] = [
 		defaultEffort: 'high',
 		modes: ['ASK', 'DO', 'DISCUSS'],
 		agents: AGENTS,
-		cores: [{ name: 'cores:2', cores: 2 }, { name: 'cores:8', cores: 8 }],
+		cores: [{ name: 'cores:1', cores: 1 }, { name: 'cores:2', cores: 2 }, { name: 'cores:8', cores: 8 }],
 		memory: [{ name: 'memory:4', memory: '4Gi' }, { name: 'memory:16', memory: '16Gi' }]
 	},
 	{

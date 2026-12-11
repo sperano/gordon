@@ -11,7 +11,8 @@ import (
 // newTaskRow is the row a create-task stamps: an ask task for gpt-sol at
 // the agent's own effort.
 func newTaskRow(id int64) store.TaskRow {
-	return store.TaskRow{VikunjaID: id, Project: "gordon", Title: "T", Mode: store.ModeAsk, Agent: "gpt-sol", Local: true}
+	return store.TaskRow{VikunjaID: id, Project: "gordon", Title: "T", Mode: store.ModeAsk, Agent: "gpt-sol",
+		Cores: "cores:8", Memory: "memory:16", Local: true}
 }
 
 // TestStampNewTaskInsertsTheRow: the stamp of a task the sync has not
@@ -53,7 +54,7 @@ func TestStampNewTaskFixSuggestionsWithoutSettings(t *testing.T) {
 
 // TestStampNewTaskOverridesTheSyncsRow: a row the sync inserted first
 // (the project's default effort, mode do) takes the stamp's mode, agent
-// and effort and keeps its status; then the sync, which reads the task
+// effort and resource choices and keeps its status; then the sync, which reads the task
 // as do with no effort, keeps the row an ask one at its effort.
 func TestStampNewTaskOverridesTheSyncsRow(t *testing.T) {
 	s, dbURL := storetest.Open(t)

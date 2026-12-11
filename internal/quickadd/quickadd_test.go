@@ -76,6 +76,9 @@ func TestParseTitles(t *testing.T) {
 		`mid"quote @x`:                        `mid"quote`,
 		"keep \"a  \t b\" one":                `keep "a b" one`,
 		"say \"@x \t\t y\"":                   "say @x y",
+		`ordinary \mem:leak and \cores:dump`:  "ordinary mem:leak and cores:dump",
+		"T cores:":                            "T cores:",
+		"T cores:-8":                          "T cores:-8",
 	}
 	for line, title := range cases {
 		got := quickadd.Parse(line, "gordon", catalog())
