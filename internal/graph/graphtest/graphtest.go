@@ -73,6 +73,8 @@ type Store struct {
 	// Markers records who set each mark, in order.
 	Marks   map[string]store.ProjectMark
 	Markers []string
+	// Editors are who made each description change, in order.
+	Editors []string
 	// Reads counts the calls of each method.
 	Reads map[string]int
 }
@@ -121,7 +123,7 @@ func (s *Store) Tasks(_ context.Context, q store.TaskQuery) ([]store.TaskView, m
 	var all []store.TaskView
 	for _, v := range s.Views {
 		if slices.Contains(q.Statuses, v.Row.Status) && (q.Project == "" || v.Row.Project == q.Project) &&
-			!(q.HideArchived && s.Marks[v.Row.Project].Archived) && !(q.Actionable && s.notActionable(v)) {
+			!v.Deleted && !(q.HideArchived && s.Marks[v.Row.Project].Archived) && !(q.Actionable && s.notActionable(v)) {
 			all = append(all, v)
 		}
 	}

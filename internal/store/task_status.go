@@ -3,6 +3,7 @@ package store
 import (
 	"context"
 	"errors"
+	"fmt"
 
 	"github.com/jackc/pgx/v5"
 	"github.com/sperano/gordon/internal/action"
@@ -40,13 +41,29 @@ func recordStatus(ctx context.Context, tx pgx.Tx, inboxID int64, dec route.Decis
 	return projectStatus(ctx, tx, inboxID, dec, changed)
 }
 
-// changeStatus writes the decision's status change, if any, and reports
-// whether the row's status changed.
+// changeStatus writes the decision's status change, if any (with the
+// row marked deleted for a delete's), and reports whether the row's
+// status changed.
 func changeStatus(ctx context.Context, tx pgx.Tx, dec route.Decision) (bool, error) {
 	if dec.StatusChange == nil {
 		return false, nil
 	}
-	return applyStatus(ctx, tx, dec.StatusChange)
+	changed, err := applyStatus(ctx, tx, dec.StatusChange)
+	if err != nil || !dec.StatusChange.Delete {
+		return changed, err
+	}
+	return changed, markDeleted(ctx, tx, dec.StatusChange.TaskID)
+}
+
+// markDeleted marks the Vikunja task's row deleted (a delete command's
+// status change); a row deleted already keeps its first time.
+func markDeleted(ctx context.Context, tx pgx.Tx, vikunjaID int64) error {
+	_, err := tx.Exec(ctx, `UPDATE tasks SET deleted_at = now(), updated_at = now()
+		WHERE vikunja_id = $1 AND deleted_at IS NULL`, vikunjaID)
+	if err != nil {
+		return fmt.Errorf("mark task %d deleted: %w", vikunjaID, err)
+	}
+	return nil
 }
 
 // projectStatus queues the projection of the row's status when it

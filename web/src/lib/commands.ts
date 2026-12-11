@@ -34,7 +34,14 @@ export const MOVE_MUTATION = `mutation MoveTask($id: ID!, $key: String!, $projec
 }`;
 
 /** The one-click commands, by the mutation that sends each. */
-export type RowCommand = 'rereview' | 'mergeWhenGreen' | 'completeTask' | 'closeTask' | 'cancelTask' | 'startTask';
+export type RowCommand =
+	| 'rereview'
+	| 'mergeWhenGreen'
+	| 'completeTask'
+	| 'closeTask'
+	| 'cancelTask'
+	| 'startTask'
+	| 'deleteTask';
 
 export function commandMutation(command: RowCommand): string {
 	return `mutation Command($id: ID!, $key: String!) {
@@ -165,6 +172,13 @@ export const ROW_COMMANDS: RowCommandSpec[] = [
 		label: 'Cancel',
 		confirm: "Cancel this task's run? Its work so far stays on the branch.",
 		hint: 'Stop the running or queued agent'
+	},
+	{
+		command: 'deleteTask',
+		label: 'Delete',
+		confirm:
+			"Delete this task? Its runs are cancelled, its pull request closed, and it is closed as won't do and left out of the board, the list and the inbox.",
+		hint: 'Delete a task filed by mistake: its page and thread stay'
 	}
 ];
 
@@ -186,7 +200,8 @@ export function hasLiveRun(runs: Pick<RunSummary, 'family' | 'state'>[]): boolea
  * The commands that apply to a task as the page shows it: a start an open
  * task the board's drag to running would start (dropCommand), but an
  * archived one, read-only, or one already started (STARTED); a re-review needs a pull request, a merge when
- * green and both closes an open task, a cancel a running or queued one. The worker decides from the fresh task
+ * green and both closes an open task, a cancel a running or queued one, a delete any task but an archived or
+ * deleted one, always asked first. The worker decides from the fresh task
  * and may still refuse; the thread then says why. A close asks first only
  * when it would cancel a live run of the task; otherwise it sends at once.
  */
@@ -194,7 +209,8 @@ export function rowCommands(
 	status: TaskStatus,
 	pullRequests: Pick<PullRequest, 'number'>[],
 	runs: Pick<RunSummary, 'family' | 'state'>[],
-	archived = false
+	archived = false,
+	deleted = false
 ): RowCommandSpec[] {
 	const open = OPEN.includes(status);
 	const live = hasLiveRun(runs);
@@ -210,6 +226,8 @@ export function rowCommands(
 				return open;
 			case 'cancelTask':
 				return status === 'RUNNING' || status === 'QUEUED';
+			case 'deleteTask':
+				return !archived && !deleted;
 		}
 	}).map((c) => (CLOSES.includes(c.command) && !live ? { ...c, confirm: undefined } : c));
 }

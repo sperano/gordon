@@ -3,6 +3,7 @@
 // whole transcript) and the stored events of a finished run, page by page.
 import { graphql, type Fetch } from './api';
 import type { MessageMode } from './commands';
+import type { DescriptionFormat } from './description';
 import type { TaskMode } from './inbox';
 import type { RunStreamData } from '../run/lib/stored';
 import { AGENT_SUBTASKS_FIELDS, OWN_PROPOSAL_FIELDS, type AgentSubtasks, type OwnProposal } from './subtasks';
@@ -11,7 +12,7 @@ import { AGENT_SUBTASKS_FIELDS, OWN_PROPOSAL_FIELDS, type AgentSubtasks, type Ow
 export const PAGE_LIMIT = 1000;
 
 const SUMMARY =
-	'id vikunjaId project title status mode agent effort local manualSteps fixSuggestions archived createdAt updatedAt ' +
+	'id vikunjaId project title status mode agent effort local manualSteps fixSuggestions archived deleted createdAt updatedAt ' +
 	'snoozedUntil snoozedUntilUnblocked openBlockers';
 
 /** An attachment's fields, as the task query and attachUploads read them. */
@@ -23,6 +24,7 @@ const SIDE_FIELDS = `${SUMMARY}
     agents
     moveProjects
     description
+    descriptionFormat
     attachments { ${ATTACHMENT_FIELDS} }
     relations {
       parents { ...Related }
@@ -104,6 +106,8 @@ export interface TaskSummary {
 	fixSuggestions?: boolean;
 	/** Archived by the Vikunja import: read-only, every command on it refused. */
 	archived: boolean;
+	/** Deleted by the owner (deleteTask): off the board, the list and the inbox. */
+	deleted?: boolean;
 	createdAt: string;
 	updatedAt: string;
 	/** When the owner's timed snooze ends; null without one or once over. Read by the task page only. */
@@ -182,8 +186,10 @@ export interface Thread {
 	agents: string[];
 	/** The projects the task may be moved to: every routed one but its own; none in a project Gordon does not route. */
 	moveProjects: string[];
-	/** The task's description as imported, Vikunja HTML or Markdown (isHtml); null before an import. */
+	/** The task's description in descriptionFormat; null while it has none. */
 	description: string | null;
+	/** Vikunja's HTML, or the Markdown of an edit in Gordon. */
+	descriptionFormat: DescriptionFormat;
 	attachments: Attachment[];
 	relations: Relations;
 	siblings: RelatedTask[];
@@ -214,6 +220,7 @@ export async function loadThread(fetchFn: Fetch, id: string): Promise<Thread | n
 	}
 	const {
 		description,
+		descriptionFormat,
 		attachments,
 		messageModes,
 		agents,
@@ -244,6 +251,7 @@ export async function loadThread(fetchFn: Fetch, id: string): Promise<Thread | n
 	return {
 		task,
 		description,
+		descriptionFormat,
 		attachments,
 		messageModes,
 		agents,
@@ -273,6 +281,7 @@ export async function loadSide(fetchFn: Fetch, id: string): Promise<ThreadSide |
 	}
 	const {
 		description,
+		descriptionFormat,
 		attachments,
 		messageModes,
 		agents,
@@ -289,6 +298,7 @@ export async function loadSide(fetchFn: Fetch, id: string): Promise<ThreadSide |
 	return {
 		task,
 		description,
+		descriptionFormat,
 		attachments,
 		messageModes,
 		agents,
