@@ -32,6 +32,8 @@ models:
         resolver: true
       pullRequests:
         resolver: true
+      builds:
+        resolver: true
       runs:
         resolver: true
       transcript:

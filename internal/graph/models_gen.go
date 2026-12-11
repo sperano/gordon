@@ -517,6 +517,8 @@ type PullRequest struct {
 	Repository string `json:"repository"`
 	Number     int    `json:"number"`
 	URL        string `json:"url"`
+	// The merge commit of a merged pull request, as Gordon recorded it at the merge; null before, and for one merged before Gordon recorded them.
+	MergeSha *string `json:"mergeSha,omitempty"`
 }
 
 type Query struct {

@@ -236,16 +236,18 @@ func (s *Store) TaskPullRequests(ctx context.Context, vikunjaID int64) ([]PRLink
 }
 
 // PullRequestsOf reads every agent pull request linked to the Vikunja
-// tasks ids, by task id, then each task's highest number first.
+// tasks ids, with its recorded merge commit, by task id, then each
+// task's highest number first.
 func (s *Store) PullRequestsOf(ctx context.Context, ids []int64) ([]PRLink, error) {
-	rows, err := s.pool.Query(ctx, `SELECT repository, number, vikunja_id FROM task_pull_requests
-		WHERE vikunja_id = ANY($1) ORDER BY vikunja_id, number DESC, repository`, ids)
+	rows, err := s.pool.Query(ctx, `SELECT p.repository, p.number, p.vikunja_id, coalesce(m.merge_sha, '')
+		FROM task_pull_requests p LEFT JOIN pull_request_merges m USING (repository, number)
+		WHERE p.vikunja_id = ANY($1) ORDER BY p.vikunja_id, p.number DESC, p.repository`, ids)
 	if err != nil {
 		return nil, err
 	}
 	return pgx.CollectRows(rows, func(r pgx.CollectableRow) (PRLink, error) {
 		var l PRLink
-		err := r.Scan(&l.Repository, &l.Number, &l.TaskID)
+		err := r.Scan(&l.Repository, &l.Number, &l.TaskID, &l.MergeSHA)
 		return l, err
 	})
 }

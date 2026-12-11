@@ -12,7 +12,7 @@ import (
 // content); it reads only webRunColumns of runs.
 var webTables = []string{"tasks", "task_relations", "task_pull_requests", "transcript_entries",
 	"run_streams", "run_attempts", "run_events", "pull_request_files", "task_attachments", "task_attachment_chunks",
-	"project_settings", "agent_subtasks", "subtask_wakes", "github_rate_limits"}
+	"project_settings", "agent_subtasks", "subtask_wakes", "github_rate_limits", "pull_request_merges"}
 
 // webOwnTables are the tables only the web role uses: no other role may
 // touch them (each role's REVOKE covers them, and no other GRANT names

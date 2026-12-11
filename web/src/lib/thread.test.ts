@@ -28,6 +28,9 @@ function api(...answers: unknown[]): { fetchFn: Fetch; requests: { query: string
 	return { fetchFn, requests };
 }
 
+/** A build a task's merge started. */
+const TASK_BUILD = { id: 'push-0123456789ab-a1b2c3', image: 'gordon', environment: 'hollingsworth', state: 'succeeded', result: null };
+
 function page(from: number, count: number, next: string | null) {
 	return { entries: Array.from({ length: count }, (_, i) => entry(from + i)), next };
 }
@@ -36,6 +39,7 @@ describe('loadThread', () => {
 	it('reads the task with its first transcript page', async () => {
 		const t = thread({
 			runStreams: [stream('aa')],
+			builds: [TASK_BUILD],
 			ownProposal: { id: '8', state: 'PROPOSED', parent: { id: '3', title: 'Epic' } },
 			agentSubtasks: {
 				proposals: [{ id: '5', title: 'P5', mode: 'DO', state: 'PROPOSED', task: null, blockedBy: [], outcome: null }],
@@ -57,6 +61,7 @@ describe('loadThread', () => {
 			expect(q).toContain('snoozedUntil snoozedUntilUnblocked openBlockers');
 			expect(q).toContain('ownProposal { id state parent { id title } }');
 			expect(q).toContain('proposals { id title mode state task blockedBy outcome failure }');
+			expect(q).toContain('builds { id image environment state result }');
 		}
 		for (const q of [TASK_QUERY, TRANSCRIPT_QUERY]) {
 			expect(q).toContain('entries { id at source kind author reviewer detail ref body key }');
@@ -117,7 +122,8 @@ describe('loadSide', () => {
 		const ownProposal = { id: '8', state: 'PROPOSED' as const, parent: { id: '3', title: 'Epic' } };
 		const agentSubtasks = { proposals: [], wake: null };
 		const { task, relations, siblings, pullRequests, runs, runStreams } = thread({ runStreams: [stream('aa')] });
-		const side = { relations, siblings, pullRequests, runs, runStreams, agentSubtasks, ownProposal };
+		const builds = [TASK_BUILD];
+		const side = { relations, siblings, pullRequests, builds, runs, runStreams, agentSubtasks, ownProposal };
 		const { fetchFn, requests } = api({ task: { ...task, ...side } });
 		expect(await loadSide(fetchFn, '1')).toEqual({ task, ...side });
 		expect(requests).toEqual([{ query: SIDE_QUERY, variables: { id: '1' } }]);

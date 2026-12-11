@@ -74,9 +74,9 @@ function noOutput(): OutputReaders {
 	return { stream: vi.fn(async () => null), events: vi.fn(async () => ({ events: [], next: null })) };
 }
 
-async function show(value: Builds, cancel = canceller(), output = noOutput()) {
+async function show(value: Builds, cancel = canceller(), output = noOutput(), linked?: string) {
 	const sub = subscription();
-	const view = render(BuildsPage, { subscribe: sub.subscribe, cancel, output, now: () => NOW });
+	const view = render(BuildsPage, { subscribe: sub.subscribe, cancel, output, now: () => NOW, linked });
 	await sub.connect({ state: 'open' });
 	await sub.send(value);
 	return { ...sub, cancel, output, view };
@@ -330,5 +330,38 @@ describe('BuildsPage cancel', () => {
 		expect(hide.getAttribute('aria-expanded')).toBe('true');
 		await fireEvent.click(hide);
 		expect(screen.queryByLabelText('Output of image-build-puckdb-run-1')).toBeNull();
+	});
+
+	it("marks the build a link names, opens its recent list and shows its output", async () => {
+		const done = build({ ...SUCCEEDED, taskName: 'image-build-puckdb-done-1' });
+		const { output, view } = await show(
+			builds({ snapshot: snapshot({ queues: [queue({ running: RUNNING, finished: [done, FAILED] })] }) }),
+			canceller(),
+			noOutput(),
+			'done-1'
+		);
+		const marked = view.container.querySelectorAll('li.build.linked');
+		expect([...marked].map((li) => li.getAttribute('data-id'))).toEqual(['done-1']);
+		expect(view.container.querySelector('details')?.open).toBe(true);
+		expect(output.stream).toHaveBeenCalledTimes(1);
+		expect(output.stream).toHaveBeenCalledWith('image-build-puckdb-done-1');
+		expect(screen.getByRole('button', { name: 'Hide output' })).toBeTruthy();
+	});
+
+	it('marks a linked running build and leaves the recent list closed', async () => {
+		const { output, view } = await show(builds({ snapshot: snapshot({ queues: [BUSY] }) }), canceller(), noOutput(), 'run-1');
+		expect([...view.container.querySelectorAll('li.build.linked')].map((li) => li.getAttribute('data-id'))).toEqual(['run-1']);
+		expect(view.container.querySelector('details')?.open).toBe(false);
+		expect(output.stream).toHaveBeenCalledWith('image-build-puckdb-run-1');
+	});
+
+	it('marks nothing for a linked build the snapshot does not hold, or without one', async () => {
+		for (const linked of ['gone-1', undefined]) {
+			const { output, view } = await show(builds({ snapshot: snapshot({ queues: [BUSY] }) }), canceller(), noOutput(), linked);
+			expect(view.container.querySelector('li.build.linked')).toBeNull();
+			expect(view.container.querySelector('details')?.open).toBe(false);
+			expect(output.stream).not.toHaveBeenCalled();
+			view.unmount();
+		}
 	});
 });

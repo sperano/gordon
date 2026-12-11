@@ -409,6 +409,7 @@
 				task={page.task}
 				relations={page.side.relations}
 				pullRequests={page.side.pullRequests}
+				builds={page.side.builds}
 				{snooze}
 				onsnooze={snoozed}
 				edits={relations && search
