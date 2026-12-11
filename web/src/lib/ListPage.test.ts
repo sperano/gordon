@@ -95,6 +95,13 @@ function titles(): string[] {
 }
 
 describe('ListPage', () => {
+	it('numbers a task only Gordon holds by its Gordon id', async () => {
+		const only = summary({ id: '7', vikunjaId: null, title: 'Local only', updatedAt: '2026-12-06T11:30:00Z' });
+		renderPage({ load: loader(boardPage(board([only]))) });
+		await settle();
+		expect(cells()[0].slice(0, 2)).toEqual(['#7', 'Local only']);
+	});
+
 	it('lists the open tasks, most recently changed first, in the default columns', async () => {
 		const { load } = renderPage();
 		await settle();

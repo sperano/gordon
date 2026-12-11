@@ -50,6 +50,7 @@ func NewConfig(r *Resolver) Config {
 	c.Complexity.Task.RunStreams = func(child int) int { return 1 + child + MaxTaskRunStreams }
 	c.Complexity.Task.Cost = func(child int) int { return 1 + child + CostRows }
 	c.Complexity.Task.AgentSubtasks = func(child int) int { return 1 + child + AgentSubtaskRows }
+	c.Complexity.Task.OwnProposal = func(child int) int { return 1 + child + OwnProposalRows }
 	c.Complexity.Query.RunEvents = func(child int, _ string, _ *ID, limit *int) int {
 		return 1 + child + RunEventRows(limit)
 	}
