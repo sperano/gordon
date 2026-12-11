@@ -220,6 +220,10 @@ const keptMode = `(CASE WHEN t.mode = 'ask' AND u.m = 'do' THEN t.mode ELSE u.m 
 // description is filled only while it has none: an edit in Gordon, or
 // the import's, is never overwritten. It returns how many rows it
 // inserted or changed.
+// Only the tasks without a row reach the insert: an identity value is
+// drawn for every row offered to it, before ON CONFLICT drops it, so
+// offering every task on each pass would spend Gordon ids on the rows that
+// already have one (ON CONFLICT stays for a row a concurrent insert adds).
 func upsertTasks(ctx context.Context, tx pgx.Tx, rows []TaskRow) (int, error) {
 	args := taskArgs(rows)
 	inserted, err := tx.Exec(ctx, `INSERT INTO tasks
@@ -228,6 +232,7 @@ func upsertTasks(ctx context.Context, tx pgx.Tx, rows []TaskRow) (int, error) {
 		SELECT v, p, ti, s, m, coalesce(nullif(a, ''), ps.default_agent), coalesce(nullif(e, ''), ps.default_effort),
 			l, `+manualSteps("u.s")+`, coalesce(ps.fix_suggestions, $13), c, mem, d
 		FROM `+taskColumns+` LEFT JOIN project_settings ps ON ps.project = u.p
+		WHERE NOT EXISTS (SELECT 1 FROM tasks t WHERE t.vikunja_id = u.v)
 		ORDER BY ord
 		ON CONFLICT (vikunja_id) DO NOTHING`, append(args, DefaultFixSuggestions)...)
 	if err != nil {

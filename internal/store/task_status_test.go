@@ -470,3 +470,22 @@ func TestRunEndReviewIfPROpenFrom(t *testing.T) {
 		t.Errorf("status %s, want done", got)
 	}
 }
+
+// TestSeededChangeSpendsNoIDOnAnExistingRow: a seeded status change of a
+// task that has a row draws no Gordon id, so the next task seeded takes
+// the id right after its row's.
+func TestSeededChangeSpendsNoIDOnAnExistingRow(t *testing.T) {
+	s, dbURL := storetest.Open(t)
+	seed := &route.TaskSeed{Project: "gordon", Title: "New", Mode: profile.ModeDiscuss}
+	for i, task := range []int64{5, 5, 5, 6} {
+		dec := ignored()
+		dec.StatusChange = &route.StatusChange{TaskID: task, Status: route.StatusRunning, Seed: seed}
+		accept(t, s, fmt.Sprintf("k%d", i))
+		if _, err := s.Complete(ctx, claimOne(t, s, "w").Lease, dec); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if got, want := gordonIDOf(t, dbURL, 6), gordonIDOf(t, dbURL, 5)+1; got != want {
+		t.Fatalf("task 6's Gordon id %d, want %d", got, want)
+	}
+}
