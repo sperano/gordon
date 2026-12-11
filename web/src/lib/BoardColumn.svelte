@@ -104,7 +104,8 @@
 	.count {
 		border-radius: var(--radius-pill);
 		padding: 0 var(--space-2);
-		font-size: var(--font-size-xs);
+		font-size: var(--font-size-sm);
+		font-weight: 600;
 	}
 	.backlog .count {
 		color: var(--color-status-backlog);
