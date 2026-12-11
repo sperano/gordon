@@ -163,22 +163,28 @@ func TestAutoMergeFlagOfAGordonOnlyTask(t *testing.T) {
 }
 
 // TestFailedAutoMergeSyncOfAGordonOnlyTask: a failed sync of the
-// auto-merge flag fails the label write, the label itself written.
+// auto-merge flag fails the label write, the label itself written and
+// the flag left as the last sync made it, until a retry syncs it.
 func TestFailedAutoMergeSyncOfAGordonOnlyTask(t *testing.T) {
 	_, ex, g, _, id := onlyWorld(t)
+	creator := ex.Policy.AutoMergeLabelCreator
+	if err := ex.putLabel(ctx, id, "auto-merge", creator, true); err != nil || !g.get(id).row.AutoMerge {
+		t.Fatalf("trusted add = %v, auto-merge %v; want the flag on", err, g.get(id).row.AutoMerge)
+	}
 	down := errors.New("db down")
 	g.failSync = down
-	if err := ex.putLabel(ctx, id, "auto-merge", "eric", true); !errors.Is(err, down) {
-		t.Fatalf("putLabel = %v, want %v", err, down)
+	if err := ex.putLabel(ctx, id, "auto-merge", "", false); !errors.Is(err, down) {
+		t.Fatalf("removal = %v, want %v", err, down)
 	}
-	if want := []store.TaskLabel{{Title: "auto-merge", CreatedBy: "eric"}}; !reflect.DeepEqual(g.get(id).labels, want) {
-		t.Fatalf("labels %+v, want %+v", g.get(id).labels, want)
-	}
-	if g.get(id).row.AutoMerge {
-		t.Fatal("auto-merge on after a failed sync")
+	if got := g.get(id); len(got.labels) != 0 || !got.row.AutoMerge {
+		t.Fatalf("labels %+v, auto-merge %v; want the label gone, the flag still on", got.labels, got.row.AutoMerge)
 	}
 	if err := ex.putLabel(ctx, id, "chain", "", true); err != nil {
 		t.Fatalf("another label's write syncs nothing: %v", err)
+	}
+	g.failSync = nil
+	if err := ex.putLabel(ctx, id, "auto-merge", "", false); err != nil || g.get(id).row.AutoMerge {
+		t.Fatalf("retried removal = %v, auto-merge %v; want the flag off", err, g.get(id).row.AutoMerge)
 	}
 }
 
