@@ -700,8 +700,10 @@ at start (`ignoring removed routing fields`).
   the slots, as before.
 - **Failures** (`vikunja-failure`): a Gordon run whose Task Failed gets the
   failed notice (the Task's status message; the worker reads no pod log)
-  and `agent-error`. Any run's end leaves its task `waiting_on_you`
-  (below), which its status label shows.
+  and `agent-error`. Any run's end leaves its task `waiting_on_you`, or
+  `review` while its agent pull request is open (below), unless it
+  stopped at its subscription limit, which queues it; its status label
+  shows which.
 - Every notice is posted once, on the task's thread in Gordon (a
   `notice` transcript entry, source `gordon`, by `vikunja_service_user`,
   detail the notice's kind, key the action's: "Task transcript"), never
@@ -733,13 +735,16 @@ at start (`ignoring removed routing fields`).
   ready with no conflict and no agent Task on it), and back to `review`
   on any other verdict or while an agent Task works on the pull request
   (a check run deciding several of them changes none: the backstop's
-  decision of each does); a Vikunja follow-up run makes an idle or reopened
-  task `running`;
+  decision of each does); a Vikunja follow-up run makes an idle, in-review
+  (`review` or `ready_to_merge`: the owner asks for a change) or
+  reopened task `running`;
   the close command makes it `wont_do` at once, the complete command
   `done`; a task marked done is
   `done`, or `wont_do` with the `Won't Do` label; the end of a task's own
   run (its agent run or a follow-up) leaves a queued or running task
-  `waiting_on_you`, a limit stop `queued`. Each change applies only from
+  `waiting_on_you`, or `review` while its agent pull request is open
+  (the newest pull request event of its transcript opened it), a limit
+  stop `queued`. Each change applies only from
   the statuses it names (a finished run never takes a task out of review),
   and a decision about a task the task sync has not seen yet creates its
   row. A task reopened in Vikunja keeps its closed status until Gordon

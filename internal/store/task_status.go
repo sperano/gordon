@@ -108,19 +108,44 @@ func applyStatus(ctx context.Context, tx pgx.Tx, c *route.StatusChange) (bool, e
 			return false, err
 		}
 	}
+	status, err := targetStatus(ctx, tx, c)
+	if err != nil {
+		return false, err
+	}
 	from := c.From
 	if from == nil {
 		from = []string{}
 	}
 	tag, err := tx.Exec(ctx, `UPDATE tasks SET status = $2, updated_at = now()
 		WHERE vikunja_id = $1 AND status <> $2 AND (cardinality($3::text[]) = 0 OR status = ANY($3))`,
-		c.TaskID, c.Status, from)
+		c.TaskID, status, from)
 	if err != nil || tag.RowsAffected() == 0 {
 		return false, err
 	}
 	// The new status may settle an agent's subtask: its parent's wake is
 	// tried after the row is written (subtask_wakes.go).
 	return true, fireWakesOf(ctx, tx, []int64{c.TaskID})
+}
+
+// prOpenedEvents are the transcript's pull request events that leave the
+// pull request open (internal/transcript's PROpened and PRReopened).
+var prOpenedEvents = []string{"opened", "reopened"}
+
+// targetStatus is the status c sets: review instead of c.Status when
+// c.ReviewIfPROpen and the newest pull request event of the task's
+// transcript (ids follow the commit order) opened its pull request.
+func targetStatus(ctx context.Context, tx pgx.Tx, c *route.StatusChange) (string, error) {
+	if !c.ReviewIfPROpen {
+		return c.Status, nil
+	}
+	var open bool
+	err := tx.QueryRow(ctx, `SELECT coalesce((SELECT detail = ANY($3) FROM transcript_entries
+		WHERE vikunja_id = $1 AND kind = $2 ORDER BY id DESC LIMIT 1), false)`,
+		c.TaskID, string(KindPREvent), prOpenedEvents).Scan(&open)
+	if err != nil || !open {
+		return c.Status, err
+	}
+	return route.StatusReview, nil
 }
 
 // ChangeRunStatus writes a status change a run's end makes (no decision
