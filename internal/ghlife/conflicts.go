@@ -45,6 +45,14 @@ type ConflictStore interface {
 	// ResolveTask is the Vikunja id of the task an agent branch names
 	// (store.Store.ResolveTask).
 	ResolveTask(ctx context.Context, ref run.TaskRef) (int64, error)
+	// DeliveriesStored are the keys among keys the inbox holds already,
+	// whatever their state (store.Store.DeliveriesStored).
+	DeliveriesStored(ctx context.Context, keys []string) (map[string]bool, error)
+	// RunsInFlight counts a family's unfinished runs and the pending
+	// deliveries of a key prefix (store.Store.RunsInFlight).
+	RunsInFlight(ctx context.Context, family, deliveryPrefix string) (int, error)
+	// GitHubRateLimits are the installation's latest stored budgets.
+	GitHubRateLimits(ctx context.Context) ([]store.GitHubRateLimit, error)
 }
 
 // ConflictReconciler is reconcile_conflicts.py, a pass: for each
@@ -62,7 +70,15 @@ type ConflictReconciler struct {
 	GitHub ConflictLister
 	Store  ConflictStore
 	Config profile.Config
-	Now    func() time.Time
+	// MaxRuns bounds the conflict runs in flight (running, or queued
+	// and not decided yet); a pass queues only as many as are free, the
+	// rest wait for a later pass. <= 0 is unbounded.
+	MaxRuns int
+	// RateFloor holds every conflict back while the stored core budget
+	// of the App installation (internal/ghrate) has fewer requests left,
+	// until its reset; <= 0 is off.
+	RateFloor int
+	Now       func() time.Time
 	// After waits before a kicked scan; time.After when nil.
 	After func(time.Duration) <-chan time.Time
 	// Tick paces Run's periodic pass and returns its stop; a
@@ -94,21 +110,22 @@ func (c *ConflictReconciler) Once(ctx context.Context) error {
 }
 
 // once runs one pass over repo's Workspaces (every Workspace when repo
-// is ""), counted and logged, and returns how many candidate PRs had no
-// computed mergeability.
-func (c *ConflictReconciler) once(ctx context.Context, repo string) (int, error) {
+// is ""), counted and logged, and reports whether a kicked scan should
+// run again: a candidate PR had no computed mergeability, or the pass
+// held conflicts back.
+func (c *ConflictReconciler) once(ctx context.Context, repo string) (bool, error) {
 	r, err := c.pass(ctx, repo)
 	c.Metrics.ConflictReconcileQueued.Add(float64(r.queued))
 	if err != nil {
 		c.Metrics.ConflictReconciles.WithLabelValues(ReconcileError).Inc()
 		c.Log.Warn("conflict reconciliation failed", "repository", repo, "error", err)
-		return r.unknown, err
+		return r.again(), err
 	}
 	c.Metrics.ConflictReconciles.WithLabelValues(ReconcileOK).Inc()
 	if r.queued > 0 {
 		c.Log.Info("conflict reconciliation queued", "repository", repo, "conflicts", r.queued)
 	}
-	return r.unknown, nil
+	return r.again(), nil
 }
 
 // scopes are the Workspaces scanned, once each, in project order.
@@ -133,17 +150,30 @@ func (c *ConflictReconciler) scopes() []workspaceScope {
 	return out
 }
 
-// passResult is what one pass queued, and how many candidate PRs it left
-// for GitHub to compute their mergeability.
+// passResult is what one pass queued, how many candidate PRs it left
+// for GitHub to compute their mergeability, and whether it held
+// conflicts back (or read none, its room being 0).
 type passResult struct {
 	queued, unknown int
+	held            bool
+}
+
+// again is whether a kicked scan should run again: a held-back conflict
+// or an unknown mergeability is only found by a later scan.
+func (r passResult) again() bool {
+	return r.unknown > 0 || r.held
 }
 
 func (c *ConflictReconciler) pass(ctx context.Context, repo string) (passResult, error) {
+	var r passResult
+	room, err := c.room(ctx, repo)
+	if err != nil || room == 0 {
+		r.held = err == nil
+		return r, err
+	}
 	listed := map[string][]upstream.ListedPR{}
 	var found []conflict
 	var errs []error
-	var r passResult
 	for _, s := range c.scopes() {
 		if repo != "" && s.repo != repo {
 			continue
@@ -165,10 +195,15 @@ func (c *ConflictReconciler) pass(ctx context.Context, repo string) (passResult,
 		r.unknown += unknown
 	}
 	ds, err := c.untaken(ctx, found)
+	if err == nil {
+		ds, err = c.unstored(ctx, ds)
+	}
 	if err != nil {
 		return r, errors.Join(append(errs, err)...)
 	}
-	r.queued, err = c.Store.Enqueue(ctx, ds)
+	admitted := c.admit(ds, room, repo)
+	r.held = len(admitted) < len(ds)
+	r.queued, err = c.Store.Enqueue(ctx, admitted)
 	return r, errors.Join(append(errs, err)...)
 }
 
@@ -297,7 +332,7 @@ func (c *ConflictReconciler) conflict(ctx context.Context, s workspaceScope, pr 
 	p.Base.SHA = pr.BaseSHA
 	body := payload{Action: event.ActionConflict, Sender: user{pr.Author}, Repository: repoName{s.repo}, PullRequest: &p,
 		Gordon: &gordonJSON{Workspace: s.workspace}}
-	guid := fmt.Sprintf("gordon-conflict/%s/%s/%s/%d", s.repo, s.workspace, episode, c.now().Unix()/int64(ConflictRequeue/time.Second))
+	guid := fmt.Sprintf("%s%s/%s/%s/%d", conflictGUIDPrefix, s.repo, s.workspace, episode, c.now().Unix()/int64(ConflictRequeue/time.Second))
 	d, err := store.GitHubSynthetic(eventPullRequest, guid, body)
 	if err != nil {
 		return conflict{}, err
