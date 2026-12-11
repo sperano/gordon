@@ -13,7 +13,7 @@ describe('githubLabel', () => {
 });
 
 describe('githubSummary', () => {
-	it('writes what is left of the limit and the reset in UTC', () => {
+	it("writes what is left of the limit and the reset in the reader's time zone", () => {
 		expect(githubSummary(githubLimit())).toBe('GitHub: 8000/9300 left (resets Fri 15:00 UTC)');
 	});
 });

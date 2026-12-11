@@ -1,4 +1,4 @@
-import { describe, expect, it } from 'vitest';
+import { afterEach, describe, expect, it, vi } from 'vitest';
 import type { Fetch } from './api';
 import {
 	accountLabel,
@@ -91,9 +91,24 @@ describe('windowLabel', () => {
 });
 
 describe('resetLabel', () => {
+	afterEach(() => {
+		vi.unstubAllEnvs();
+	});
+
 	it('writes a reported reset in UTC, an assumed one prefixed about', () => {
 		expect(resetLabel({ resetsAt: '2026-12-10T09:05:00Z', resetKnown: true })).toBe('Thu 09:05 UTC');
 		expect(resetLabel({ resetsAt: '2026-12-08T20:30:00Z', resetKnown: false })).toBe('about Tue 20:30 UTC');
+	});
+
+	it("writes the reset in the reader's time zone, its day included", () => {
+		// Not UTC (the suite's zone): 02:05 UTC on Thursday is Wednesday evening in Toronto.
+		vi.stubEnv('TZ', 'America/Toronto');
+		expect(resetLabel({ resetsAt: '2026-12-10T02:05:00Z', resetKnown: true })).toBe('Wed 21:05 EST');
+		expect(resetLabel({ resetsAt: '2026-07-10T02:05:00Z', resetKnown: false })).toBe('about Thu 22:05 EDT');
+	});
+
+	it('writes midnight as 00, not 24', () => {
+		expect(resetLabel({ resetsAt: '2026-12-10T00:05:00Z', resetKnown: true })).toBe('Thu 00:05 UTC');
 	});
 });
 
