@@ -260,6 +260,11 @@ type Command struct {
 	Proposals []int64 `json:"proposals,omitempty"`
 	// Wake is the wake a wake command runs; 0 for any other command.
 	Wake int64 `json:"wake,omitempty"`
+	// Author is the agent a comment's reply is attributed to (a
+	// workstation agent's identity, which has no task of its own); ""
+	// takes the task's agent, and any other command has none. Only an
+	// agent's row (AgentCommandHeader) carries it.
+	Author string `json:"author,omitempty"`
 	// Resources are a set-resources' cores and memory choices; nil for
 	// any other command.
 	Resources *CommandResources `json:"resources,omitempty"`
@@ -295,6 +300,9 @@ func errBadKey() error {
 // Validate reports why c is not a command the router can route, nil when
 // it is one. The router still checks it against the fresh state.
 func (c Command) Validate() error {
+	if err := c.validAuthor(); err != nil {
+		return err
+	}
 	if c.Name == CommandSetResources || c.Resources != nil {
 		if err := c.validResources(); err != nil {
 			return err
@@ -354,6 +362,20 @@ func (c Command) Validate() error {
 		return fmt.Errorf("%w: only start and set-agent take an agent", ErrMalformed)
 	case c.Agent != "" && (len(c.Agent) > MaxAgentLength || !agentName.MatchString(c.Agent)):
 		return fmt.Errorf("%w: agent must be 1 to %d characters of A-Z a-z 0-9 . _ -", ErrMalformed, MaxAgentLength)
+	}
+	return nil
+}
+
+// validAuthor checks a comment's author: an agent name, on a comment
+// only.
+func (c Command) validAuthor() error {
+	switch {
+	case c.Author == "":
+		return nil
+	case c.Name != CommandComment:
+		return fmt.Errorf("%w: only comment takes an author", ErrMalformed)
+	case len(c.Author) > MaxAgentLength || !agentName.MatchString(c.Author):
+		return fmt.Errorf("%w: author must be 1 to %d characters of A-Z a-z 0-9 . _ -", ErrMalformed, MaxAgentLength)
 	}
 	return nil
 }
