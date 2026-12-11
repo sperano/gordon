@@ -366,14 +366,25 @@ export const HISTORY_ONLY_KINDS: ReadonlySet<string> = new Set(['run_event', 'co
 export const START_NOTICE = 'start';
 
 /**
+ * A start notice recorded as HTML (before notices became Markdown) with a
+ * single paragraph: the terse form. The verbose HTML one is also one line,
+ * but has several paragraphs and a table.
+ */
+const SINGLE_HTML_PARAGRAPH = /^<p>(?:(?!<\/?p>|<table)[^])*<\/p>$/;
+
+/**
  * Whether a start notice is the terse one (notice.StartLinkText): the
- * run's name alone, on one line, which the run's inline output already
- * shows. The verbose one (notice.StartText: opener, model, effort) spans
- * paragraphs and a table, and stays in the thread.
+ * run's name alone, which the run's inline output already shows. In
+ * Markdown it is one line; recorded as HTML, one paragraph. The verbose
+ * one (notice.StartText: opener, model, effort) spans paragraphs and a
+ * table, and stays in the thread, as does an empty start notice.
  */
 function terseStart(body: string): boolean {
 	const text = body.trim();
-	return text !== '' && !text.includes('\n');
+	if (text === '' || text.includes('\n')) {
+		return false;
+	}
+	return !text.startsWith('<') || SINGLE_HTML_PARAGRAPH.test(text);
 }
 
 /** Whether the thread leaves an entry out: HISTORY_ONLY_KINDS, and Gordon's terse start notices. */
