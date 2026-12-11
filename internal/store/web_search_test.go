@@ -96,6 +96,26 @@ func TestWebSearchTasksDecodesHTMLEntities(t *testing.T) {
 	}
 }
 
+func TestWebSearchTasksKeepsMarkdownEntitiesLiteral(t *testing.T) {
+	_, web, dbURL := searchFixture(t)
+	storetest.Exec(t, dbURL, `UPDATE tasks SET description = 'R&amp;D' WHERE vikunja_id = 103`)
+	for _, c := range []struct {
+		word string
+		want []int64
+	}{
+		{"&amp;", []int64{103}},
+		{"r&d", []int64{105}},
+	} {
+		views, err := web.SearchTasks(ctx, store.TaskSearch{Words: []string{c.word}, Limit: 10})
+		if err != nil {
+			t.Fatal(err)
+		}
+		if got := vikunjaIDs(views); !reflect.DeepEqual(got, c.want) {
+			t.Errorf("SearchTasks(%q) = %v, want %v", c.word, got, c.want)
+		}
+	}
+}
+
 func TestWebSearchTasksPutsTheTypedIDFirst(t *testing.T) {
 	owner, web, _ := searchFixture(t)
 	id := gordonID(t, owner, 105)

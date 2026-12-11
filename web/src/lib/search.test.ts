@@ -1,6 +1,10 @@
 import { describe, expect, it } from 'vitest';
 import type { Fetch } from './api';
-import { fitsSearch, MAX_SEARCH_BYTES, queryOf, SEARCH_ASK, searchHref, searchTasks } from './search';
+import { fitsSearch, MAX_SEARCH_BYTES, queryOf, searchHref, searchTasks } from './search';
+
+// One more than the 50 tasks the page shows, pinned here rather than read from
+// search.ts so a page asking for only 50 fails.
+const WIRE_LIMIT = 51;
 
 describe('searchHref', () => {
 	it.each([
@@ -49,7 +53,7 @@ describe('searchTasks', () => {
 			return new Response(JSON.stringify({ data: { searchTasks: [{ id: '3' }] } }), { status: 200 });
 		};
 		expect(await searchTasks(fetchFn, '  box ')).toEqual([{ id: '3' }]);
-		expect(sent).toEqual([{ query: 'box', limit: SEARCH_ASK }]);
+		expect(sent).toEqual([{ query: 'box', limit: WIRE_LIMIT }]);
 	});
 
 	it('throws the API error', async () => {
