@@ -3,8 +3,9 @@
 // configured project holds), so the page stops saying "waiting". And what
 // a do says it does, by the task's status.
 import { act, fireEvent, render, screen, within } from '@testing-library/svelte';
-import { describe, expect, it, vi } from 'vitest';
+import { afterEach, describe, expect, it, vi } from 'vitest';
 import { commandKey, DO_HINTS, type CommandsApi, type Outcome, type Receipt } from './commands';
+import { CREATED_NOTICE_MS } from './newtaskoutcome';
 import TaskPage from './TaskPage.svelte';
 import { FakeSource } from './taskstream.fake';
 import type { Thread } from './thread';
@@ -52,6 +53,35 @@ async function wait(ms = 0) {
 }
 
 describe('TaskPage stored outcomes', () => {
+	afterEach(() => {
+		vi.useRealTimers();
+	});
+
+	async function autoMerge(outcome: Outcome) {
+		vi.useFakeTimers();
+		setup(thread({ task: { ...thread().task, status: 'REVIEW' } }), { k1: outcome });
+		await act(() => vi.advanceTimersByTimeAsync(0));
+		await fireEvent.click(screen.getByRole('button', { name: 'Auto merge' }));
+		// The poll's first tick reads the outcome.
+		await act(() => vi.advanceTimersByTimeAsync(POLL_MS));
+	}
+	const sentList = () => screen.queryByRole('list', { name: 'Commands sent' });
+
+	it('clears a done command once CREATED_NOTICE_MS passed, as a created task\'s notice', async () => {
+		await autoMerge({ state: 'recorded' });
+		expect(within(sentList()!).getByRole('status').textContent).toBe('done');
+		await act(() => vi.advanceTimersByTimeAsync(CREATED_NOTICE_MS - POLL_MS - 1));
+		expect(sentList()).not.toBeNull();
+		await act(() => vi.advanceTimersByTimeAsync(POLL_MS + 1));
+		expect(sentList()).toBeNull();
+	});
+
+	it('keeps a refused command until it is dismissed', async () => {
+		await autoMerge({ state: 'refused', unchanged: false, reason: 'state-mismatch' });
+		await act(() => vi.advanceTimersByTimeAsync(CREATED_NOTICE_MS * 2));
+		expect(within(sentList()!).getByRole('alert').textContent).toBe('refused: state-mismatch');
+	});
+
 	it('shows a command Gordon gave up on as failed, with why, once its row says so', async () => {
 		const { commands } = setup(thread({ task: { ...thread().task, status: 'REVIEW' } }), {
 			k1: { state: 'failed', reason: 'state-unavailable: down' }
