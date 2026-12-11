@@ -90,6 +90,35 @@ func TestGitHubRateLimitsWithoutAReading(t *testing.T) {
 	}
 }
 
+// TestUsedPerMinuteRoundsToATenth: a rate that does not end at the
+// tenth is rounded half away from zero, not truncated or left as is.
+func TestUsedPerMinuteRoundsToATenth(t *testing.T) {
+	for _, c := range []struct {
+		used int
+		want float64
+	}{{10, 3.3}, {1, 0.3}, {2, 0.7}} {
+		h := []RateLimitReading{{Used: 0, ResetsAt: rateAt, ReadAt: rateAt},
+			{Used: c.used, ResetsAt: rateAt, ReadAt: rateAt.Add(3 * time.Minute)}}
+		if got := usedPerMinute(h); got == nil || *got != c.want {
+			t.Errorf("%d over 3 minutes: used_per_minute %v, want %v", c.used, got, c.want)
+		}
+	}
+}
+
+// TestGitHubRateLimitsWireJSON: the answer's exact keys, and a resource
+// without a burn rate leaves used_per_minute out rather than null.
+func TestGitHubRateLimitsWireJSON(t *testing.T) {
+	f := withRateLimits(newFixture(t), &fakeRateLimits{readings: []store.GitHubRateLimit{
+		reading("graphql", 10, time.Hour, 0)}})
+	r := f.call(ToolGitHubRateLimits, `{}`)
+	entry := `{"limit":5000,"used":10,"remaining":4990,"resets_at":"2026-12-11T15:00:00Z","read_at":"2026-12-11T14:00:00Z"`
+	want := `{"resources":[{"resource":"graphql",` + entry[1:] + `,"history":[` + entry + `}]}],"note":` +
+		marshal(rateLimitAttribution) + `}`
+	if r.IsError || string(r.StructuredContent) != want {
+		t.Fatalf("github_rate_limits = %s\nwant %s", r.StructuredContent, want)
+	}
+}
+
 func TestUsedPerMinuteNeedsTwoReadTimesInTheWindow(t *testing.T) {
 	sameTime := []RateLimitReading{{Used: 1, ResetsAt: rateAt, ReadAt: rateAt}, {Used: 5, ResetsAt: rateAt, ReadAt: rateAt}}
 	newWindow := []RateLimitReading{{Used: 1, ResetsAt: rateAt, ReadAt: rateAt},

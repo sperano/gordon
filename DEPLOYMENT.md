@@ -1225,7 +1225,7 @@ new tasks take ("GitHub lifecycle"). At start the worker seeds the
 row of every project of the routing configuration that has none: the
 project's `auto_assign_variant` (else `default_variant`) and that variant's
 effort, mode `ask` (a project without an `ask_session` creates its
-tasks in `do`; v2 0039 moved every row still at its `do` seed, never
+tasks in `do`; v2 0040 moved every row still at its `do` seed, never
 edited, to `ask`), the common reviewers then the project's stack reviewers,
 the agent's variant limit from the dispatch configuration's `limits`, and
 fix suggestions on.
@@ -2347,7 +2347,7 @@ under `GORDON_MCP_KEY_FILE`, the cluster triage's identity token (see
 "Cluster triage identity"), which reaches only that identity's tools, or
 an ask's token (see "Ask token"), which reads the task's row,
 transcript, relations, subtasks and attachments (not its post-merge
-steps) and writes nothing. The worker renders it into a run's Task as
+steps) and the GitHub App's rate limits, and writes nothing. The worker renders it into a run's Task as
 `{{.mcp_token}}` for every run whose identity names a task (the Vikunja
 families; not pull request runs): a template that names it builds only
 with the key set, so a missing key refuses the Task rather than render an
@@ -2384,7 +2384,7 @@ write tools, which take no `task_id` but `move_task`):
 | `wait_for_subtasks` | `task_ids` (at most 64 Gordon ids of the task's agent subtasks; none: every one not yet reported): a `wait-for-subtasks` command |
 | `set_relation` | `kind` (`parent`, `subtask`, `blocked_by`, `blocking`, `related`: how the token's task stands to the other), `other_task_id` (a Gordon task id in the token's task's project or already related to it; any other is refused like an out-of-scope read, and one without a Vikunja task is refused), `remove`: a `set-relation` command |
 | `set_flag` | `flag` (`local` or `manual_steps`), `value` (required boolean): a `set-flag` command |
-| `github_rate_limits` | no argument: `{"resources":[{"resource","limit","used","remaining","resets_at","read_at","used_per_minute","history":[{"limit","used","remaining","resets_at","read_at"}]}],"note"}`, the GitHub App installation's rate limits the worker stored (see `GORDON_GITHUB_RATE_LIMIT_INTERVAL`), by resource (`core`, `graphql`): the latest reading, the last 24 readings oldest first (`github_rate_limit_readings`, kept 3 h), and `used_per_minute` (rounded to a tenth) between the oldest and the latest reading of the current window (same `resets_at`), left out without two such readings. `note` says the spend is not attributed per caller (Gordon and every agent's `GH_TOKEN` share the budget, and `/rate_limit` gives only its total) and which worker metrics count Gordon's own calls; without a reading `resources` is empty and `note` also says why. Every token reads it: task, ask and identity tokens |
+| `github_rate_limits` | no argument: `{"resources":[{"resource","limit","used","remaining","resets_at","read_at","used_per_minute","history":[{"limit","used","remaining","resets_at","read_at"}]}],"note"}`, the GitHub App installation's rate limits the worker stored (see `GORDON_GITHUB_RATE_LIMIT_INTERVAL`), by resource (`core`, `graphql`): the latest reading, the last 24 readings oldest first (`github_rate_limit_readings`, kept 3 h; every worker replica records its own readings, so 24 span two hours at the default interval with one replica and about two hours divided by N with N), and `used_per_minute` (rounded to a tenth) between the oldest and the latest reading of the current window (same `resets_at`), left out without two such readings. `note` says the spend is not attributed per caller (Gordon and every agent's `GH_TOKEN` share the budget, and `/rate_limit` gives only its total) and which worker metrics count Gordon's own calls; without a reading `resources` is empty and `note` also says why. Every token reads it: task, ask and identity tokens |
 | `move_task` | `project` (required, a configured project's name; another is refused not found), `task_id` (a Gordon id of a subtask the token's task's agent created, its proposal's task; omitted: the token's own task; any other task is refused the same whether or not it exists): a `move` command on that task |
 
 The write tools act on the token's own task only (`move_task` also on

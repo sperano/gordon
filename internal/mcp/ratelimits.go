@@ -15,7 +15,10 @@ const ToolGitHubRateLimits = "github_rate_limits"
 
 // RateLimitHistory is how many readings of each resource
 // github_rate_limits answers: two hours at the worker's default interval
-// of five minutes.
+// of five minutes with one replica. Every worker replica records its own
+// readings into the shared history, so with N replicas they span about
+// two hours divided by N; the burn rate stays right, since each reading
+// is the installation's total.
 const RateLimitHistory = 24
 
 // burnRateDecimals rounds used_per_minute to a tenth.
