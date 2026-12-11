@@ -50,14 +50,19 @@ const (
 	RelationRelated   RelationKind = "related"
 )
 
-// TaskRow is a task's typed fields. The task sync and the create-task
-// executor key it by its Vikunja task id; a read by Gordon id gives 0
-// for a task without a Vikunja task (NoVikunjaID). An
+// TaskRow is a task's typed fields. The task sync keys it by its Vikunja
+// task id; a read by Gordon id gives 0 for a task without a Vikunja task
+// (NoVikunjaID), and every read gives its task key (Key). An
 // empty Agent or Effort is "none given": a new task inherits its
 // project's default (NULL without project settings), an existing one
 // keeps what it has.
 type TaskRow struct {
-	VikunjaID   int64
+	VikunjaID int64
+	// Key is the task's task key, set by reads (writes ignore it): what
+	// every table and key naming a task by its Vikunja id holds. It is
+	// the Vikunja id of a task Vikunja holds and the Gordon id of a task
+	// only Gordon holds (tasks.task_key, migration v2 0037).
+	Key         int64
 	Project     string
 	Title       string
 	Status      TaskStatus
@@ -196,8 +201,8 @@ func manualSteps(status string) string {
 
 // keptMode is the mode an existing row t takes from the unnested u:
 // Vikunja's, but for an ask row Vikunja reads as do. Vikunja has no
-// label for ask (a create-task stamps it, StampNewTask), so a plain task
-// there keeps its row's ask, as it keeps its effort.
+// label for ask (the create-task that made the task wrote it), so a plain
+// task there keeps its row's ask, as it keeps its effort.
 const keptMode = `(CASE WHEN t.mode = 'ask' AND u.m = 'do' THEN t.mode ELSE u.m END)`
 
 // upsertTasks inserts the rows of new tasks, an empty status the backlog
@@ -261,7 +266,8 @@ type edge struct {
 }
 
 // replaceRelations deletes the relations touching rows' tasks that rels
-// lacks and inserts the ones they lack.
+// lacks and inserts the ones they lack. A relation to a Gordon-only task
+// is never deleted: Vikunja cannot list it, so rels never has it.
 func replaceRelations(ctx context.Context, tx pgx.Tx, rows []TaskRow, rels []TaskRelation) error {
 	scope := make([]int64, len(rows))
 	for i, r := range rows {
@@ -283,6 +289,7 @@ func replaceRelations(ctx context.Context, tx pgx.Tx, rows []TaskRow, rels []Tas
 	}
 	if _, err := tx.Exec(ctx, `DELETE FROM task_relations r
 		WHERE (r.task_id = ANY($1) OR r.other_id = ANY($1))
+			AND NOT EXISTS (SELECT 1 FROM tasks g WHERE g.id IN (r.task_id, r.other_id) AND g.vikunja_id IS NULL)
 			AND (r.task_id, r.kind, r.other_id) NOT IN
 				(SELECT * FROM unnest($2::bigint[], $3::text[], $4::bigint[]))`,
 		scoped, tasks, kinds, others); err != nil {
@@ -392,16 +399,16 @@ func (s *Store) OpenTasks(ctx context.Context) ([]int64, error) {
 	return pgx.CollectRows(rows, pgx.RowTo[int64])
 }
 
-// TaskByVikunjaID reads the task row mirroring a Vikunja task, with its
-// Gordon id; pgx.ErrNoRows when it has none.
-func (s *Store) TaskByVikunjaID(ctx context.Context, vikunjaID int64) (int64, TaskRow, error) {
+// TaskByKey reads the task row whose task key is key (TaskRow.Key), with
+// its Gordon id; pgx.ErrNoRows when it has none.
+func (s *Store) TaskByKey(ctx context.Context, key int64) (int64, TaskRow, error) {
 	var id int64
-	r := TaskRow{VikunjaID: vikunjaID}
+	r := TaskRow{Key: key}
 	var status, mode string
-	err := s.pool.QueryRow(ctx, `SELECT id, project, title, status, mode, coalesce(agent, ''), coalesce(effort, ''),
-			flag_local, flag_manual_steps, flag_fix_suggestions
-		FROM tasks WHERE vikunja_id = $1`, vikunjaID).
-		Scan(&id, &r.Project, &r.Title, &status, &mode, &r.Agent, &r.Effort, &r.Local, &r.ManualSteps,
+	err := s.pool.QueryRow(ctx, `SELECT id, coalesce(vikunja_id, 0), project, title, status, mode, coalesce(agent, ''),
+			coalesce(effort, ''), flag_local, flag_manual_steps, flag_fix_suggestions
+		FROM tasks WHERE task_key = $1`, key).
+		Scan(&id, &r.VikunjaID, &r.Project, &r.Title, &status, &mode, &r.Agent, &r.Effort, &r.Local, &r.ManualSteps,
 			&r.FixSuggestions)
 	r.Status, r.Mode = TaskStatus(status), TaskMode(mode)
 	return id, r, err
@@ -412,10 +419,10 @@ func (s *Store) TaskByVikunjaID(ctx context.Context, vikunjaID int64) (int64, Ta
 func (s *Store) TaskByID(ctx context.Context, id int64) (TaskRow, error) {
 	var r TaskRow
 	var status, mode string
-	err := s.pool.QueryRow(ctx, `SELECT coalesce(vikunja_id, 0), project, title, status, mode, coalesce(agent, ''),
-			coalesce(effort, ''), flag_local, flag_manual_steps, flag_fix_suggestions
+	err := s.pool.QueryRow(ctx, `SELECT coalesce(vikunja_id, 0), task_key, project, title, status, mode,
+			coalesce(agent, ''), coalesce(effort, ''), flag_local, flag_manual_steps, flag_fix_suggestions
 		FROM tasks WHERE id = $1`, id).
-		Scan(&r.VikunjaID, &r.Project, &r.Title, &status, &mode, &r.Agent, &r.Effort, &r.Local, &r.ManualSteps,
+		Scan(&r.VikunjaID, &r.Key, &r.Project, &r.Title, &status, &mode, &r.Agent, &r.Effort, &r.Local, &r.ManualSteps,
 			&r.FixSuggestions)
 	if errors.Is(err, pgx.ErrNoRows) {
 		return TaskRow{}, ErrNoTask
@@ -449,7 +456,7 @@ type RelatedTask struct {
 // sides of the stored relations, ordered by kind and then id: none when
 // it has none or there is no such task.
 func (s *Store) TaskRelationsOf(ctx context.Context, id int64) ([]RelatedTask, error) {
-	rows, err := s.pool.Query(ctx, `SELECT r.kind, t.id, coalesce(t.vikunja_id, 0), t.project, t.title, t.status, t.mode,
+	rows, err := s.pool.Query(ctx, `SELECT r.kind, t.id, coalesce(t.vikunja_id, 0), t.task_key, t.project, t.title, t.status, t.mode,
 			coalesce(t.agent, ''), coalesce(t.effort, ''), t.flag_local, t.flag_manual_steps, t.flag_fix_suggestions
 		FROM (
 			SELECT CASE kind WHEN 'parent' THEN 'parent' WHEN 'blocked_by' THEN 'blocked_by' ELSE 'related' END AS kind,
@@ -467,7 +474,7 @@ func (s *Store) TaskRelationsOf(ctx context.Context, id int64) ([]RelatedTask, e
 	return pgx.CollectRows(rows, func(row pgx.CollectableRow) (RelatedTask, error) {
 		var t RelatedTask
 		var kind, status, mode string
-		err := row.Scan(&kind, &t.ID, &t.Row.VikunjaID, &t.Row.Project, &t.Row.Title, &status, &mode,
+		err := row.Scan(&kind, &t.ID, &t.Row.VikunjaID, &t.Row.Key, &t.Row.Project, &t.Row.Title, &status, &mode,
 			&t.Row.Agent, &t.Row.Effort, &t.Row.Local, &t.Row.ManualSteps, &t.Row.FixSuggestions)
 		t.Kind, t.Row.Status, t.Row.Mode = RelatedKind(kind), TaskStatus(status), TaskMode(mode)
 		return t, err

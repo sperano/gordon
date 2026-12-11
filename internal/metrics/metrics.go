@@ -79,9 +79,6 @@ type Metrics struct {
 	// submit.UnstartedGrace at the last admission check: refused by the
 	// controller, they are not counted against their variant's limit.
 	UnstartedTasks prometheus.Gauge
-	// PushTaskLabelMissing counts push tasks not created because Gordon's
-	// Vikunja user could not see one of their rule's labels.
-	PushTaskLabelMissing prometheus.Counter
 	// MCPCalls counts the agent MCP server's tool calls, by tool
 	// (mcp.Tools, or other) and result (mcp.Results).
 	MCPCalls *prometheus.CounterVec
@@ -152,7 +149,7 @@ func New() *Metrics {
 		m.LeasesExpired, m.BodiesPruned,
 		m.GitHubReconciles, m.GitHubReconcileQueued, m.LimitRestarts, m.ConflictReconciles, m.ConflictReconcileQueued,
 		m.ReadinessReconciles, m.ReadinessReconcileQueued, m.UnstartedTasks,
-		m.PushTaskLabelMissing, m.TaskSyncs, m.TaskSyncChanged, m.MCPCalls, m.RunStreamFollows, m.RunStreamsPruned,
+		m.TaskSyncs, m.TaskSyncChanged, m.MCPCalls, m.RunStreamFollows, m.RunStreamsPruned,
 		m.SessionRequests, m.SessionsPruned, m.MessageRequests)
 	return m
 }
@@ -177,9 +174,6 @@ func (m *Metrics) lifecycle() {
 	m.UnstartedTasks = prometheus.NewGauge(prometheus.GaugeOpts{Namespace: namespace, Name: "kelos_unstarted_tasks",
 		Help: "Unfinished Kelos Tasks without a phase past the unstarted grace at the last admission check."})
 	m.MCPCalls = counter("mcp_tool_calls_total", "Agent MCP tool calls by tool and result.", "tool", "result")
-	m.PushTaskLabelMissing = prometheus.NewCounter(prometheus.CounterOpts{Namespace: namespace,
-		Name: "push_task_label_missing_total",
-		Help: "Push tasks not created because a label of their rule is not visible to Gordon's Vikunja user."})
 	m.RunStreamFollows = counter("run_stream_follows_total", "Run stream follows that returned, by result.",
 		"result")
 	m.RunStreamsPruned = prometheus.NewCounter(prometheus.CounterOpts{Namespace: namespace,

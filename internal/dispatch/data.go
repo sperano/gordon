@@ -42,7 +42,10 @@ type Input struct {
 //     not the run clones it: run.Identity.TaskBranch; "" for a run on a
 //     pull request, whose Branch is its head for a follow-up or a
 //     conflict run and "" for a review run);
-//   - Vikunja families: task, comment, Title (the task row's title), Body
+//   - Vikunja families: task (the task key: the Vikunja id, or the Gordon
+//     id of a task only Gordon holds), gordon_only (true for such a task:
+//     Vikunja has no task of its id, so nothing may read Vikunja with
+//     task), comment, Title (the task row's title), Body
 //     (the description for implement and discuss, the request comment
 //     for follow-ups), description (the task row's), description_format
 //     ("HTML", Vikunja's, or "Markdown", edited in Gordon: the fresh
@@ -183,7 +186,7 @@ func vikunjaData(d Data, in Input, owner string) {
 	if b := in.Brief; b != nil {
 		title, description, format = b.Title, b.Description.Text, b.Description.Format
 	}
-	d["task"] = strconv.FormatInt(id.TaskID, 10)
+	d["task"], d["gordon_only"] = strconv.FormatInt(id.TaskID, 10), task.GordonOnly
 	d["Title"], d["description"], d["Body"] = title, description, description
 	d["description_format"] = formatNames[format]
 	d["comment"], d["author"], d["message"] = "", "", ""

@@ -304,7 +304,7 @@ func (c Command) Validate() error {
 	case !validKey(c.Key):
 		return errBadKey()
 	case c.Task <= 0:
-		return fmt.Errorf("%w: task must be a positive Vikunja task id", ErrMalformed)
+		return fmt.Errorf("%w: task must be a positive task id", ErrMalformed)
 	case !slices.Contains(CommandNames, c.Name):
 		return fmt.Errorf("%w: unknown command %q", ErrMalformed, c.Name)
 	case c.Chain != 0 && (c.Name != CommandStart || c.Chain < 0 || c.Chain == c.Task):
@@ -357,7 +357,7 @@ func (c Command) validRelation() error {
 	case r.Kind.VikunjaKind() == "":
 		return fmt.Errorf("%w: unknown relation kind %q", ErrMalformed, r.Kind)
 	case r.Other <= 0:
-		return fmt.Errorf("%w: other_task must be a positive Vikunja task id", ErrMalformed)
+		return fmt.Errorf("%w: other_task must be a positive task id", ErrMalformed)
 	case r.Other == c.Task:
 		return fmt.Errorf("%w: a task cannot relate to itself", ErrMalformed)
 	}

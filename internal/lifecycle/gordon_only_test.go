@@ -1,0 +1,298 @@
+package lifecycle
+
+import (
+	"errors"
+	"reflect"
+	"slices"
+	"strconv"
+	"testing"
+
+	"github.com/sperano/gordon/internal/action"
+	"github.com/sperano/gordon/internal/event"
+	"github.com/sperano/gordon/internal/route"
+	"github.com/sperano/gordon/internal/store"
+	"github.com/sperano/gordon/internal/worker"
+)
+
+// onlyWorld is the board with Vikunja task 5 of project 3, and a
+// Gordon-only task of project gordon (Vikunja 3) with the agent
+// claude-opus, both with rows; the executor writes Gordon's.
+func onlyWorld(t *testing.T) (*fakeVikunja, *Executor, *fakeGordon, *fakeStarts, int64) {
+	t.Helper()
+	f := newFake(t)
+	f.board()
+	f.put(Task{ID: 5, ProjectID: 3, Title: "Vikunja's"})
+	g, starts := newGordon(), &fakeStarts{}
+	g.vikunja[5] = store.StatusRunning
+	id := g.add(gordonTask{createKey: "task:3/k", desc: "<p>D</p>", row: store.TaskRow{Project: "gordon",
+		Title: "Gordon's", Agent: "claude-opus"}})
+	return f, withGordon(executor(f, nil), g, starts), g, starts, id
+}
+
+// updateKey is the delivery key of the update a's write on task id
+// stands for.
+func updateKey(t *testing.T, id int64, a action.Action) string {
+	t.Helper()
+	d, err := store.TaskUpdate(id, 3, event.Synthetic{Requeue: a.Key})
+	if err != nil {
+		t.Fatal(err)
+	}
+	return d.DeliveryKey
+}
+
+// TestTaskReadsAGordonOnlyTaskFromGordon: the executor reads a
+// Gordon-only task from its row, its labels by title with their
+// creators, its agent its one assignee, no bucket, the configured
+// project's Vikunja id; a task Vikunja holds reads from Vikunja with its
+// relations to Gordon-only tasks added.
+func TestTaskReadsAGordonOnlyTaskFromGordon(t *testing.T) {
+	_, ex, g, _, id := onlyWorld(t)
+	if err := g.SetTaskLabel(ctx, id, "auto-merge", "eric", true); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := g.SetKeyedRelation(ctx, id, store.VikunjaParentTask, 5, false); err != nil {
+		t.Fatal(err)
+	}
+	got, err := ex.task(ctx, id)
+	want := Task{ID: id, ProjectID: 3, Title: "Gordon's", Description: "<p>D</p>", Index: id,
+		Labels: []Label{{Title: "auto-merge", CreatedBy: User{Username: "eric"}}}, Assignees: []User{{Username: "claude-opus"}},
+		Buckets: []Bucket{}, RelatedTasks: map[string][]Related{store.VikunjaParentTask: {{ID: 5, Index: 5}}}}
+	if err != nil || !reflect.DeepEqual(got, want) {
+		t.Fatalf("task %+v, %v\nwant %+v", got, err, want)
+	}
+	parent, err := ex.task(ctx, 5)
+	wantSub := []Related{{ID: id, Title: "Gordon's", Index: id}}
+	if err != nil || parent.Title != "Vikunja's" || !reflect.DeepEqual(parent.RelatedTasks[store.VikunjaSubtask], wantSub) {
+		t.Fatalf("parent %+v, %v; want Vikunja's with subtask %+v", parent, err, wantSub)
+	}
+	g.vikunja = map[int64]store.TaskStatus{}
+	g.tasks[id].createKey = PushCreateKey("r", "abc")
+	if got, _ := ex.task(ctx, id); got.CreatedBy.Username != gordon {
+		t.Fatalf("a push task's creator %q, want Gordon's user", got.CreatedBy.Username)
+	}
+	down := errors.New("db down")
+	g.fail = down
+	if _, err := ex.task(ctx, 5); !errors.Is(err, down) {
+		t.Fatalf("failed read: %v", err)
+	}
+}
+
+// TestLabelsOnAGordonOnlyTask: an add-label puts the label on in Gordon,
+// a trusted one as its trusted creator made it, a remove-label takes it
+// off, and a won't-do label then a mark-done close the task won't do;
+// nothing is written to Vikunja, and each write queues the task's update
+// once, without which it is not recovered as applied.
+func TestLabelsOnAGordonOnlyTask(t *testing.T) {
+	f, ex, g, starts, id := onlyWorld(t)
+	target := action.VikunjaTask(id)
+	add := action.New(action.AddLabel, target, "chain")
+	trusted := action.New(action.AddLabel, target, "auto-merge")
+	trusted.Detail = route.DetailTrusted
+	remove := action.New(action.RemoveLabel, target, "chain")
+	wontDo := action.New(action.AddLabel, target, route.WontDoLabel)
+	done := action.New(action.MarkDone, target, "")
+	for _, a := range []action.Action{add, trusted, remove, wontDo, done} {
+		if applied, err := ex.Recover(ctx, a); err != nil || applied {
+			t.Fatalf("%s %s: Recover before = %v, %v", a.Kind, a.Value, applied, err)
+		}
+		if err := ex.Execute(ctx, a); err != nil {
+			t.Fatalf("%s %s: %v", a.Kind, a.Value, err)
+		}
+		if applied, err := ex.Recover(ctx, a); err != nil || !applied {
+			t.Fatalf("%s %s: Recover after = %v, %v", a.Kind, a.Value, applied, err)
+		}
+		if !slices.Contains(starts.keys(), updateKey(t, id, a)) {
+			t.Fatalf("%s %s: queued %v, want its update", a.Kind, a.Value, starts.keys())
+		}
+	}
+	got := g.get(id)
+	want := []store.TaskLabel{{Title: route.WontDoLabel, CreatedBy: gordon}, {Title: "auto-merge", CreatedBy: "eric"}}
+	if !reflect.DeepEqual(got.labels, want) || got.row.Status != store.StatusWontDo {
+		t.Fatalf("labels %+v, status %s; want %+v, won't do", got.labels, got.row.Status, want)
+	}
+	if len(f.writes) != 0 || len(starts.queued) != 5 {
+		t.Fatalf("Vikunja writes %v, %d updates; want none, 5", f.writes, len(starts.queued))
+	}
+	if err := ex.Execute(ctx, add); err != nil || len(starts.queued) != 5 {
+		t.Fatalf("repeat: %v, %d updates; want its update queued once", err, len(starts.queued))
+	}
+}
+
+// TestAgentsOfAGordonOnlyTask: an assign, an assign-if-unassigned and a
+// set-agent write the Gordon-only task's agent, never Vikunja.
+func TestAgentsOfAGordonOnlyTask(t *testing.T) {
+	f, ex, g, _, id := onlyWorld(t)
+	rows := taskAgents{}
+	ex.TaskAgents = rows
+	g.tasks[id].row.Agent = ""
+	target := action.VikunjaTask(id)
+	ifUnassigned := action.New(action.AssignIfUnassigned, target, "claude-opus")
+	ifUnassigned.Detail = "3"
+	for _, c := range []struct {
+		a    action.Action
+		want string
+	}{
+		{ifUnassigned, "claude-opus"},
+		{action.New(action.Assign, target, "gpt-sol"), "claude-opus"},
+	} {
+		if err := ex.Execute(ctx, c.a); err != nil {
+			t.Fatalf("%s: %v", c.a.Kind, err)
+		}
+		if got := g.get(id).row.Agent; got != c.want {
+			t.Fatalf("%s: agent %q, want %q", c.a.Kind, got, c.want)
+		}
+	}
+	g.tasks[id].row.Agent = ""
+	if err := ex.Execute(ctx, action.New(action.Assign, target, "gpt-sol")); err != nil || g.get(id).row.Agent != "gpt-sol" {
+		t.Fatalf("assign to an unassigned task: %v, agent %q", err, g.get(id).row.Agent)
+	}
+	rows[id] = "gpt-sol"
+	if err := ex.Execute(ctx, action.New(action.SetAgent, target, "claude-opus")); err != nil || rows[id] != "claude-opus" {
+		t.Fatalf("set-agent: %v, row %q", err, rows[id])
+	}
+	if len(f.writes) != 0 {
+		t.Fatalf("Vikunja writes %v, want none", f.writes)
+	}
+}
+
+// TestBoardOfAGordonOnlyTask: a bucket move and a status projection have
+// nothing to write on a Gordon-only task, and a move-task writes its
+// row's project only.
+func TestBoardOfAGordonOnlyTask(t *testing.T) {
+	f, ex, g, _, id := onlyWorld(t)
+	target := action.VikunjaTask(id)
+	moves := &taskProjects{rows: map[int64]string{id: "gordon"}}
+	ex.TaskMoves = moves
+	g.setStatus(id, store.StatusRunning)
+	for _, a := range []action.Action{action.New(action.MoveBucket, target, "Doing"),
+		action.New(action.ProjectStatus, target, string(store.StatusRunning))} {
+		if applied, err := ex.Recover(ctx, a); err != nil || !applied {
+			t.Fatalf("%s: Recover = %v, %v; want applied", a.Kind, applied, err)
+		}
+		if err := ex.Execute(ctx, a); err != nil {
+			t.Fatalf("%s: %v", a.Kind, err)
+		}
+	}
+	move := action.New(action.MoveTask, target, "4")
+	move.Detail = "vigie"
+	if err := ex.Execute(ctx, move); err != nil || moves.rows[id] != "vigie" {
+		t.Fatalf("move-task: %v, rows %v", err, moves.rows)
+	}
+	if len(f.writes) != 0 {
+		t.Fatalf("Vikunja writes %v, want none", f.writes)
+	}
+}
+
+// TestRelationsWithAGordonOnlyTask: a set-relation between a task
+// Vikunja holds and a Gordon-only one, from either side, is written in
+// Gordon alone, and queues the Gordon-only task's update only.
+func TestRelationsWithAGordonOnlyTask(t *testing.T) {
+	f, ex, g, starts, id := onlyWorld(t)
+	for _, a := range []action.Action{
+		action.New(action.SetRelation, action.VikunjaTask(5), route.RelationValue(store.VikunjaSubtask, id)),
+		action.New(action.SetRelation, action.VikunjaTask(id), route.RelationValue(store.VikunjaBlocked, 5)),
+	} {
+		if err := ex.Execute(ctx, a); err != nil {
+			t.Fatal(err)
+		}
+		if applied, err := ex.Recover(ctx, a); err != nil || !applied {
+			t.Fatalf("Recover = %v, %v; want applied", applied, err)
+		}
+	}
+	gt, _, _ := g.GordonTaskByKey(ctx, id)
+	want := []store.KeyedRelated{{Kind: store.RelatedBlockedBy, Key: 5, GordonID: 5}, {Kind: store.RelatedParent, Key: 5, GordonID: 5}}
+	if !reflect.DeepEqual(gt.Relations, want) || len(f.writes) != 0 || len(starts.queued) != 2 {
+		t.Fatalf("relations %+v, Vikunja writes %v, %d updates; want %+v, none, 2", gt.Relations, f.writes,
+			len(starts.queued), want)
+	}
+	remove := action.New(action.SetRelation, action.VikunjaTask(5), route.RelationValue(store.VikunjaSubtask, id))
+	remove.Key += ":" + route.DetailRemove
+	remove.Detail = route.DetailRemove
+	if err := ex.Execute(ctx, remove); err != nil {
+		t.Fatal(err)
+	}
+	if has, _ := g.HasKeyedRelation(ctx, 5, store.VikunjaSubtask, id); has {
+		t.Fatal("the removed relation is still there")
+	}
+}
+
+// TestSyncLabelOnAGordonOnlyTask: a Gordon-only subtask takes its
+// parent's trusted auto-merge label, and loses it with the parent's.
+func TestSyncLabelOnAGordonOnlyTask(t *testing.T) {
+	f, ex, g, _, id := onlyWorld(t)
+	f.put(Task{ID: 5, ProjectID: 3, Labels: []Label{{ID: 5, Title: "auto-merge", CreatedBy: User{Username: "eric"}}}})
+	sync := action.New(action.SyncLabel, action.VikunjaTask(id), "auto-merge")
+	sync.Detail = "5"
+	if err := g.SetTaskLabel(ctx, id, "auto-merge", "mallory", true); err != nil {
+		t.Fatal(err)
+	}
+	if applied, err := ex.Recover(ctx, sync); err != nil || applied {
+		t.Fatalf("Recover = %v, %v; want not applied: mallory's label is not the trusted one", applied, err)
+	}
+	if err := ex.Execute(ctx, sync); err != nil {
+		t.Fatal(err)
+	}
+	if want := []store.TaskLabel{{Title: "auto-merge", CreatedBy: "eric"}}; !reflect.DeepEqual(g.get(id).labels, want) {
+		t.Fatalf("labels %+v, want %+v", g.get(id).labels, want)
+	}
+	f.put(Task{ID: 5, ProjectID: 3})
+	off := sync
+	off.Key += ":off"
+	if err := ex.Execute(ctx, off); err != nil || len(g.get(id).labels) != 0 {
+		t.Fatalf("parent without it: %v, labels %+v; want none", err, g.get(id).labels)
+	}
+	bad := sync
+	bad.Detail = "x"
+	if err := ex.Execute(ctx, bad); !worker.IsPermanent(err) {
+		t.Fatalf("bad source: %v", err)
+	}
+}
+
+// TestSyncLabelFromAGordonOnlyTask: a Vikunja subtask of a Gordon-only
+// parent takes the trusted label of that title from Vikunja.
+func TestSyncLabelFromAGordonOnlyTask(t *testing.T) {
+	f, ex, g, _, id := onlyWorld(t)
+	if err := g.SetTaskLabel(ctx, id, "auto-merge", "eric", true); err != nil {
+		t.Fatal(err)
+	}
+	sync := action.New(action.SyncLabel, action.VikunjaTask(5), "auto-merge")
+	sync.Detail = strconv.FormatInt(id, 10)
+	if err := ex.Execute(ctx, sync); err != nil {
+		t.Fatal(err)
+	}
+	if got := f.get(5).Labels; len(got) != 1 || got[0].ID != 5 {
+		t.Fatalf("labels %+v, want eric's auto-merge (5)", got)
+	}
+}
+
+// TestUpdatesOfGordonOnlyTasks: a write on a task Vikunja holds queues
+// no update; on a Gordon-only one it needs the queue, and a failed
+// Gordon read fails the action.
+func TestUpdatesOfGordonOnlyTasks(t *testing.T) {
+	_, ex, g, starts, id := onlyWorld(t)
+	if err := ex.Execute(ctx, action.New(action.AddLabel, action.VikunjaTask(5), "chain")); err != nil {
+		t.Fatal(err)
+	}
+	if len(starts.queued) != 0 {
+		t.Fatalf("queued %v for a Vikunja task", starts.keys())
+	}
+	ex.Starts = nil
+	a := action.New(action.AddLabel, action.VikunjaTask(id), "chain")
+	if err := ex.Execute(ctx, a); !errors.Is(err, errNoAnnounceQueue) || !worker.IsPermanent(err) {
+		t.Fatalf("no queue: %v", err)
+	}
+	if _, err := ex.Recover(ctx, a); !errors.Is(err, errNoAnnounceQueue) {
+		t.Fatalf("Recover without a queue: %v", err)
+	}
+	ex.Starts = starts
+	down := errors.New("db down")
+	g.fail = down
+	if err := ex.Execute(ctx, a); !errors.Is(err, down) {
+		t.Fatalf("Gordon down: %v", err)
+	}
+	g.fail = nil
+	starts.fail = down
+	if _, err := ex.Recover(ctx, a); !errors.Is(err, down) {
+		t.Fatalf("queue down: %v", err)
+	}
+}

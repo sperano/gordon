@@ -27,7 +27,7 @@ const taskPages = "/tasks/"
 // TaskIDs reads the Gordon id of a Vikunja task's row; pgx.ErrNoRows
 // when it has none.
 type TaskIDs interface {
-	TaskByVikunjaID(ctx context.Context, vikunjaID int64) (int64, store.TaskRow, error)
+	TaskByKey(ctx context.Context, vikunjaID int64) (int64, store.TaskRow, error)
 }
 
 // MayLink is whether a notice of Vikunja task vikunjaID can carry a
@@ -42,7 +42,7 @@ func (l Links) TaskPage(ctx context.Context, vikunjaID int64) (string, error) {
 	if !l.MayLink(vikunjaID) {
 		return "", nil
 	}
-	id, _, err := l.Tasks.TaskByVikunjaID(ctx, vikunjaID)
+	id, _, err := l.Tasks.TaskByKey(ctx, vikunjaID)
 	switch {
 	case errors.Is(err, pgx.ErrNoRows):
 		return "", nil

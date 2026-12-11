@@ -642,7 +642,7 @@ func TestGrantReceiverServesTasks(t *testing.T) {
 	if _, err := owner.SyncTasks(ctx, []store.TaskRow{taskRow(transcriptTask, store.StatusQueued)}, nil); err != nil {
 		t.Fatal(err)
 	}
-	id, _, err := owner.TaskByVikunjaID(ctx, transcriptTask)
+	id, _, err := owner.TaskByKey(ctx, transcriptTask)
 	if err != nil {
 		t.Fatal(err)
 	}

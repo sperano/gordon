@@ -35,13 +35,14 @@ func vikunjaID(id int64) *int {
 	return &n
 }
 
-// vikunjaOf is the Vikunja id the schema gives, store.NoVikunjaID for
-// null: the stores keyed by a Vikunja id hold nothing of such a task.
-func vikunjaOf(id *int) int64 {
-	if id == nil {
-		return store.NoVikunjaID
+// keyOf is the task key (store.TaskRow.Key) of the task the schema gives
+// as Gordon id id and Vikunja id vikunja: its Vikunja id, or its Gordon
+// id when it has none (a Gordon-only task).
+func keyOf(id ID, vikunja *int) int64 {
+	if vikunja == nil {
+		return int64(id)
 	}
-	return int64(*id)
+	return int64(*vikunja)
 }
 
 // Entry is the TranscriptEntry of a recorded one.

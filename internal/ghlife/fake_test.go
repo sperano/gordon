@@ -279,7 +279,7 @@ type taskIDs struct {
 	err error
 }
 
-func (t taskIDs) TaskByVikunjaID(_ context.Context, vikunjaID int64) (int64, store.TaskRow, error) {
+func (t taskIDs) TaskByKey(_ context.Context, vikunjaID int64) (int64, store.TaskRow, error) {
 	if t.err != nil {
 		return 0, store.TaskRow{}, t.err
 	}

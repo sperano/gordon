@@ -35,7 +35,7 @@ func (e *Executor) overlapText(ctx context.Context, a action.Action) (string, er
 }
 
 func (e *Executor) eventTaskOf(ctx context.Context, id int64) (event.Task, error) {
-	t, err := e.W.Task(ctx, id)
+	t, err := e.task(ctx, id)
 	if err != nil {
 		return event.Task{}, fmt.Errorf("task %d: %w", id, err)
 	}

@@ -45,11 +45,11 @@ type LinkedTask struct {
 func (s *Store) LinkedTask(ctx context.Context, vikunjaID int64, project string) (LinkedTask, error) {
 	var t LinkedTask
 	err := s.pool.QueryRow(ctx, `SELECT
-			coalesce((SELECT id FROM tasks WHERE vikunja_id = $1), 0),
-			coalesce((SELECT project FROM tasks WHERE vikunja_id = $1), ''),
-			coalesce((SELECT agent FROM tasks WHERE vikunja_id = $1), ''),
+			coalesce((SELECT id FROM tasks WHERE task_key = $1), 0),
+			coalesce((SELECT project FROM tasks WHERE task_key = $1), ''),
+			coalesce((SELECT agent FROM tasks WHERE task_key = $1), ''),
 			coalesce((SELECT default_agent FROM project_settings WHERE project = $2), ''),
-			coalesce((SELECT flag_fix_suggestions FROM tasks WHERE vikunja_id = $1),
+			coalesce((SELECT flag_fix_suggestions FROM tasks WHERE task_key = $1),
 				(SELECT fix_suggestions FROM project_settings WHERE project = $2), $3)`,
 		vikunjaID, project, DefaultFixSuggestions).Scan(&t.GordonID, &t.Project, &t.Agent, &t.DefaultAgent, &t.FixSuggestions)
 	return t, err
@@ -63,9 +63,9 @@ func (s *Store) SetFixSuggestions(ctx context.Context, vikunjaID int64, on bool)
 	var exists bool
 	err := s.pool.QueryRow(ctx, `WITH set AS (
 			UPDATE tasks SET flag_fix_suggestions = $2, updated_at = now()
-			WHERE vikunja_id = $1 AND flag_fix_suggestions <> $2
+			WHERE task_key = $1 AND flag_fix_suggestions <> $2
 		)
-		SELECT EXISTS (SELECT 1 FROM tasks WHERE vikunja_id = $1)`, vikunjaID, on).Scan(&exists)
+		SELECT EXISTS (SELECT 1 FROM tasks WHERE task_key = $1)`, vikunjaID, on).Scan(&exists)
 	switch {
 	case err != nil:
 		return err
@@ -79,7 +79,7 @@ func (s *Store) SetFixSuggestions(ctx context.Context, vikunjaID int64, on bool)
 // vikunjaID's row; ErrNoTaskRow when it has no row.
 func (s *Store) FixSuggestions(ctx context.Context, vikunjaID int64) (bool, error) {
 	var on bool
-	err := s.pool.QueryRow(ctx, `SELECT flag_fix_suggestions FROM tasks WHERE vikunja_id = $1`,
+	err := s.pool.QueryRow(ctx, `SELECT flag_fix_suggestions FROM tasks WHERE task_key = $1`,
 		vikunjaID).Scan(&on)
 	if errors.Is(err, pgx.ErrNoRows) {
 		return false, ErrNoTaskRow

@@ -32,9 +32,13 @@ func (e *Executor) placement(ctx context.Context, a action.Action) (placement, e
 	if err != nil {
 		return placement{}, err
 	}
-	t, err := e.W.Task(ctx, id)
+	t, err := e.task(ctx, id)
 	if err != nil {
 		return placement{}, err
+	}
+	if only, err := e.gordonOnly(ctx, id); err != nil || only {
+		// A Gordon-only task has no Kanban card: its status is its place.
+		return placement{project: t.ProjectID, stale: true}, err
 	}
 	views, err := e.W.Views(ctx, t.ProjectID)
 	if err != nil {
@@ -96,7 +100,7 @@ func (e *Executor) assignApplied(ctx context.Context, a action.Action) (bool, er
 	if err != nil {
 		return false, err
 	}
-	t, err := e.W.Task(ctx, id)
+	t, err := e.task(ctx, id)
 	if err != nil {
 		return false, err
 	}
@@ -107,7 +111,10 @@ func (e *Executor) assignApplied(ctx context.Context, a action.Action) (bool, er
 
 func (e *Executor) assign(ctx context.Context, a action.Action) error {
 	id, _ := taskTarget(a)
-	t, err := e.W.Task(ctx, id)
+	if only, err := e.gordonOnly(ctx, id); err != nil || only {
+		return e.gordonAgent(ctx, id, a.Value, only, err)
+	}
+	t, err := e.task(ctx, id)
 	if err != nil {
 		return err
 	}
@@ -140,7 +147,7 @@ func (e *Executor) assignIfUnassignedApplied(ctx context.Context, a action.Actio
 	if err != nil || project <= 0 {
 		return false, worker.Permanent(fmt.Errorf("assign-if-unassigned project %q", a.Detail))
 	}
-	t, err := e.W.Task(ctx, id)
+	t, err := e.task(ctx, id)
 	if err != nil {
 		return false, err
 	}
@@ -156,9 +163,12 @@ func (e *Executor) autoAssignable(t Task, project int64) bool {
 func (e *Executor) assignIfUnassigned(ctx context.Context, a action.Action) error {
 	id, _ := taskTarget(a)
 	project, _ := strconv.ParseInt(a.Detail, 10, 64)
-	t, err := e.W.Task(ctx, id)
+	t, err := e.task(ctx, id)
 	if err != nil || !e.autoAssignable(t, project) {
 		return err
+	}
+	if only, err := e.gordonOnly(ctx, id); err != nil || only {
+		return e.gordonAgent(ctx, id, a.Value, only, err)
 	}
 	user, ok := e.AutoAssignUsers[project]
 	if !ok {
@@ -185,20 +195,17 @@ func (e *Executor) syncPlan(ctx context.Context, a action.Action) (syncPlan, err
 	if err != nil {
 		return syncPlan{}, worker.Permanent(fmt.Errorf("sync-label source %q: %w", a.Detail, err))
 	}
-	source, err := e.W.Task(ctx, src)
+	source, err := e.task(ctx, src)
 	if err != nil {
 		return syncPlan{}, err
 	}
-	t, err := e.W.Task(ctx, id)
+	t, err := e.task(ctx, id)
 	if err != nil {
 		return syncPlan{}, err
 	}
-	var want int64
-	for _, l := range source.Labels {
-		if l.Title == a.Value && l.CreatedBy.Username == e.Policy.AutoMergeLabelCreator {
-			want = l.ID
-			break
-		}
+	want, err := e.trustedOn(ctx, source, a.Value)
+	if err != nil {
+		return syncPlan{}, err
 	}
 	plan, has := syncPlan{target: id}, false
 	for _, l := range t.Labels {
@@ -217,11 +224,21 @@ func (e *Executor) syncPlan(ctx context.Context, a action.Action) (syncPlan, err
 }
 
 func (e *Executor) syncApplied(ctx context.Context, a action.Action) (bool, error) {
+	if only, err := e.gordonOnly(ctx, mustTask(a)); err != nil || only {
+		if err != nil {
+			return false, err
+		}
+		want, has, err := e.gordonSyncState(ctx, a)
+		return err == nil && want == has, err
+	}
 	p, err := e.syncPlan(ctx, a)
 	return err == nil && len(p.remove) == 0 && p.add == 0, err
 }
 
 func (e *Executor) sync(ctx context.Context, a action.Action) error {
+	if only, err := e.gordonOnly(ctx, mustTask(a)); err != nil || only {
+		return e.syncGordon(ctx, a, only, err)
+	}
 	p, err := e.syncPlan(ctx, a)
 	if err != nil {
 		return err
@@ -268,4 +285,77 @@ func (e *Executor) reactApplied(ctx context.Context, a action.Action) (bool, err
 func (e *Executor) react(ctx context.Context, a action.Action) error {
 	id, _ := e.commentTarget(a)
 	return e.W.React(ctx, id, emoji(a.Value))
+}
+
+// trustedOn is the Vikunja id of the label titled title t carries as the
+// trusted auto-merge creator made it, 0 for none. A Gordon-only t's
+// label has no Vikunja id: the trusted label of that title's is looked up.
+func (e *Executor) trustedOn(ctx context.Context, t Task, title string) (int64, error) {
+	for _, l := range t.Labels {
+		if l.Title != title || l.CreatedBy.Username != e.Policy.AutoMergeLabelCreator {
+			continue
+		}
+		if l.ID != 0 {
+			return l.ID, nil
+		}
+		return e.trustedLabelID(ctx, title)
+	}
+	return 0, nil
+}
+
+// mustTask is the task of an action whose target its applied check
+// parsed already.
+func mustTask(a action.Action) int64 {
+	id, _ := taskTarget(a)
+	return id
+}
+
+// gordonSyncState reads whether a sync-label's source carries its label
+// as the trusted creator made it (want) and whether its Gordon-only
+// target does (has).
+func (e *Executor) gordonSyncState(ctx context.Context, a action.Action) (want, has bool, err error) {
+	src, err := strconv.ParseInt(a.Detail, 10, 64)
+	if err != nil {
+		return false, false, worker.Permanent(fmt.Errorf("sync-label source %q: %w", a.Detail, err))
+	}
+	source, err := e.task(ctx, src)
+	if err != nil {
+		return false, false, err
+	}
+	t, err := e.task(ctx, mustTask(a))
+	if err != nil {
+		return false, false, err
+	}
+	creator := e.Policy.AutoMergeLabelCreator
+	return hasLabelBy(source, a.Value, creator), hasLabelBy(t, a.Value, creator), nil
+}
+
+// syncGordon makes the Gordon-only target of a sync-label carry its label
+// as the trusted creator made it exactly when its source does. err is
+// the Gordon-only check's.
+func (e *Executor) syncGordon(ctx context.Context, a action.Action, only bool, err error) error {
+	if err != nil || !only {
+		return err
+	}
+	want, has, err := e.gordonSyncState(ctx, a)
+	if err != nil || want == has {
+		return err
+	}
+	id := mustTask(a)
+	if err := e.putLabel(ctx, id, a.Value, "", false); err != nil {
+		return err
+	}
+	if !want {
+		return nil
+	}
+	return e.putLabel(ctx, id, a.Value, e.Policy.AutoMergeLabelCreator, true)
+}
+
+// gordonAgent makes agent the Gordon-only task id's agent. err is the
+// Gordon-only check's.
+func (e *Executor) gordonAgent(ctx context.Context, id int64, agent string, only bool, err error) error {
+	if err != nil || !only {
+		return err
+	}
+	return e.Gordon.SetGordonAgent(ctx, id, agent)
 }

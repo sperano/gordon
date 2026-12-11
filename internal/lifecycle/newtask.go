@@ -8,8 +8,6 @@ import (
 	"slices"
 	"strings"
 
-	"github.com/jackc/pgx/v5"
-
 	"github.com/sperano/gordon/internal/action"
 	"github.com/sperano/gordon/internal/event"
 	"github.com/sperano/gordon/internal/route"
@@ -17,43 +15,29 @@ import (
 	"github.com/sperano/gordon/internal/worker"
 )
 
-// taskMarkPrefix starts a created task's mark: gordon:task=<project>/<key>,
-// the last line of its description, as a subtask's.
-const taskMarkPrefix = "gordon:task="
-
-// TaskMark is the mark of the task a create-task action in project with
-// command key key creates.
-func TaskMark(project int64, key string) string {
-	return fmt.Sprintf("%s%d/%s", taskMarkPrefix, project, key)
-}
-
-// NewTaskRows writes the row of a task a create-task created
-// (store.Store.StampNewTask).
-type NewTaskRows interface {
-	StampNewTask(ctx context.Context, r store.TaskRow) error
-}
-
 // newTaskKey is the idempotency key of a created task's first message:
 // one per task (the command's delivery key names the task).
 const newTaskKey = event.SyntheticKeyPrefix + "new-task"
 
-// Create-task setups with a piece of the executor missing.
-var (
-	errNoNewTaskRows = errors.New("no task row writer")
-	errNoFirstQueue  = errors.New("no first message queue")
-)
+// errNoFirstQueue is a create-task sent at once with no command queue.
+var errNoFirstQueue = errors.New("no first message queue")
 
 // newTaskPlan is what a create-task action names: the Vikunja project,
-// the task as decided and how it is found again.
+// the task as decided and the create key that finds it again.
 type newTaskPlan struct {
 	project int64
 	spec    route.NewTaskSpec
-	sub     subtaskPlan
+	key     string
+}
+
+// NewTaskCreateKey is the create key of the task a create-task action in
+// project (its Vikunja id) with command key key creates.
+func NewTaskCreateKey(project int64, key string) string {
+	return store.CreateKey(store.CreateTask, fmt.Sprintf("%d/%s", project, key))
 }
 
 // newTaskOf is the plan of a create-task action: its project, its task
-// (route.NewTaskSpec) and a subtask's plan with no parent, marked with
-// TaskMark.
+// (route.NewTaskSpec) and its create key.
 func newTaskOf(a action.Action) (newTaskPlan, error) {
 	kind, project, err := target(a)
 	if err == nil && kind != "project" {
@@ -66,16 +50,13 @@ func newTaskOf(a action.Action) (newTaskPlan, error) {
 	if err := json.Unmarshal([]byte(a.Detail), &spec); err != nil || strings.TrimSpace(spec.Title) == "" || a.Value == "" {
 		return newTaskPlan{}, worker.Permanent(fmt.Errorf("%s needs a key and a titled task: %q", a.Kind, a.Detail))
 	}
-	sub := subtaskPlan{spec: route.SubtaskSpec{Title: spec.Title, Description: spec.Description},
-		mark: TaskMark(project, a.Value)}
-	return newTaskPlan{project: project, spec: spec, sub: sub}, nil
+	return newTaskPlan{project: project, spec: spec, key: NewTaskCreateKey(project, a.Value)}, nil
 }
 
-// newTaskApplied: Gordon's user created the task, marked, in the
-// project, and it is done, started, or set up as decided: its labels,
-// its agent, its relations, its row's stamp, its attachments (copied
-// into Gordon's store, never Vikunja), its branch recorded in its
-// parent's thread and its first message queued.
+// newTaskApplied: Gordon holds the task, and it is closed or set up as
+// decided: linked to its proposal, related as its spec says, its
+// attachments copied, its branch recorded in its parent's thread and its
+// first message queued.
 func (e *Executor) newTaskApplied(ctx context.Context, a action.Action) (bool, error) {
 	p, err := newTaskOf(a)
 	if err != nil {
@@ -86,73 +67,50 @@ func (e *Executor) newTaskApplied(ctx context.Context, a action.Action) (bool, e
 			return skip, err
 		}
 	}
-	id, err := e.findSubtask(ctx, p.project, p.sub)
-	if err != nil || id == 0 {
+	if err := e.requireGordon(); err != nil {
 		return false, err
 	}
-	t, err := e.W.Task(ctx, id)
-	if err != nil {
+	id, ok, err := e.Gordon.GordonTaskByCreateKey(ctx, p.key)
+	if err != nil || !ok {
 		return false, err
 	}
 	if linked, err := e.proposalLinked(ctx, p, a.Value, id); err != nil || !linked {
 		return false, err
 	}
-	if !t.Done && !vikunjaSetUp(t, p.spec, e.Policy.AutoMergeLabelCreator) {
-		return false, nil
-	}
-	if stamped, err := e.newTaskStamped(ctx, t.ID, p.spec); err != nil || !stamped {
+	t, err := e.task(ctx, id)
+	if err != nil {
 		return false, err
 	}
-	if stored, err := e.uploadsStored(ctx, t.ID, p.spec); err != nil || !stored {
+	if !t.Done && !relatedAsSpec(t, p.spec) {
+		return false, nil
+	}
+	if stored, err := e.uploadsStored(ctx, id, p.spec); err != nil || !stored {
 		return false, err
 	}
 	if recorded, err := e.branchRecorded(ctx, a, p.spec); err != nil || !recorded || t.Done {
 		return recorded, err
 	}
-	return e.firstMessageQueued(ctx, t.ID, p.spec)
+	return e.firstMessageQueued(ctx, id, p.spec)
 }
 
-// vikunjaSetUp reports t carrying the spec's labels (its auto-merge
-// label as creator made it), agent and relations.
-func vikunjaSetUp(t Task, spec route.NewTaskSpec, creator string) bool {
-	if slices.ContainsFunc(spec.Labels, func(l string) bool { return !hasLabel(t, l) }) {
-		return false
+// relatedAsSpec reports t related to each of the spec's tasks as it says.
+func relatedAsSpec(t Task, spec route.NewTaskSpec) bool {
+	for _, r := range spec.Relations {
+		if !related(t, r) {
+			return false
+		}
 	}
-	if spec.AutoMergeLabel != "" && !hasLabelBy(t, spec.AutoMergeLabel, creator) {
-		return false
-	}
-	if spec.Agent != "" && !agentAssigned(t, spec.Agent) {
-		return false
-	}
-	return !slices.ContainsFunc(spec.Relations, func(r route.NewTaskRelation) bool { return !related(t, r) })
+	return true
 }
 
 // related reports t related to r's other task as r's kind says.
 func related(t Task, r route.NewTaskRelation) bool {
-	return slices.ContainsFunc(t.RelatedTasks[r.Kind], func(o Related) bool { return o.ID == r.Other })
-}
-
-// newTaskStamped reports the task's row carrying what only the stamp
-// writes: the spec's effort and, for an ask task, its mode. A spec
-// without a project (a task with no typed field) has no stamp; a
-// started task's row is its run's, not checked.
-func (e *Executor) newTaskStamped(ctx context.Context, id int64, spec route.NewTaskSpec) (bool, error) {
-	if spec.Project == "" {
-		return true, nil
+	for _, o := range t.RelatedTasks[r.Kind] {
+		if o.ID == r.Other {
+			return true
+		}
 	}
-	if e.Tasks == nil {
-		return false, worker.Permanent(errNoNewTaskRows)
-	}
-	_, row, err := e.Tasks.TaskByVikunjaID(ctx, id)
-	switch {
-	case errors.Is(err, pgx.ErrNoRows):
-		return false, nil
-	case err != nil:
-		return false, fmt.Errorf("reading the task row: %w", err)
-	case slices.Contains(startedStatuses, row.Status):
-		return true, nil
-	}
-	return row.Effort == spec.Effort && (spec.Mode != event.NewTaskAsk || row.Mode == store.ModeAsk), nil
+	return false
 }
 
 // firstMessage is the command a sent task's creation queues: its start,
@@ -188,74 +146,54 @@ func (e *Executor) firstMessageQueued(ctx context.Context, id int64, spec route.
 	return e.Starts.Queued(ctx, d.DeliveryKey)
 }
 
-// newTaskRefs are the Vikunja ids a create-task's setup needs: its
-// labels', its trusted auto-merge label's (0 without one) and its agent
-// user's (0 without an agent).
-type newTaskRefs struct {
-	labels    map[string]int64
-	autoMerge int64
-	user      int64
+// newGordonTask is the Gordon-only task the plan creates: its row's
+// fields (the project's name from the configuration when the spec names
+// none), its labels (the trusted auto-merge label as its creator made
+// it), no relation yet.
+func (e *Executor) newGordonTask(p newTaskPlan) store.NewGordonTask {
+	spec := p.spec
+	project := spec.Project
+	if project == "" {
+		project = e.projectName(p.project)
+	}
+	t := store.NewGordonTask{CreateKey: p.key, Row: store.TaskRow{Project: project, Title: spec.Title,
+		Mode: store.TaskMode(spec.Mode), Agent: spec.Agent, Effort: spec.Effort,
+		Local: slices.Contains(spec.Labels, route.LocalLabel), ManualSteps: slices.Contains(spec.Labels, route.ManualStepsLabel),
+		Description: store.FillDescription(spec.Description)}}
+	for _, l := range spec.Labels {
+		t.Labels = append(t.Labels, store.TaskLabel{Title: l, CreatedBy: e.Policy.VikunjaServiceUser})
+	}
+	if spec.AutoMergeLabel != "" {
+		t.Labels = append(t.Labels, store.TaskLabel{Title: spec.AutoMergeLabel, CreatedBy: e.Policy.AutoMergeLabelCreator})
+	}
+	return t
 }
 
-// newTaskRefs looks up what the task's setup needs before anything is
-// created: a label or an agent user Gordon cannot see, or a related task
-// that does not exist, creates nothing.
-func (e *Executor) newTaskRefs(ctx context.Context, p newTaskPlan) (newTaskRefs, error) {
-	refs := newTaskRefs{labels: map[string]int64{}}
-	for _, title := range p.spec.Labels {
-		id, err := e.labelID(ctx, title)
-		if err != nil {
-			return refs, err
-		}
-		refs.labels[title] = id
-	}
-	if p.spec.AutoMergeLabel != "" {
-		id, err := e.trustedLabelID(ctx, p.spec.AutoMergeLabel)
-		if err != nil {
-			return refs, err
-		}
-		refs.autoMerge = id
-	}
-	if p.spec.Agent != "" {
-		user, ok, err := e.W.ProjectUser(ctx, p.project, p.spec.Agent)
-		switch {
-		case err != nil:
-			return refs, err
-		case !ok:
-			return refs, worker.Permanent(fmt.Errorf("no Vikunja user %q with access to project %d", p.spec.Agent, p.project))
-		}
-		refs.user = user
-	}
-	for _, r := range p.spec.Relations {
-		if _, err := e.W.Task(ctx, r.Other); err != nil {
-			return refs, err // a 404 is permanent
-		}
-	}
-	return refs, nil
-}
-
-// createNewTask finds or creates the task under the project's lock (two
-// attempts never create two), assigned to its agent, then sets it up:
-// its labels, its relations, its row's stamp, its attachments, its
-// branch in its parent's thread and its first message.
-// Every step reads before it writes, so a retry repeats none; a task
-// done meanwhile (between a failed attempt and its retry) is still
-// linked to its proposal, stamped and recorded in its parent's thread,
-// but neither set up in Vikunja nor sent its first message.
+// createNewTask creates the task in Gordon unless its create key names
+// one already (a retry), then sets it up: linked to its proposal before
+// any relation names it a subtask, so whatever schedules its parent knows
+// it for an agent's proposal (one the owner rejected meanwhile is closed
+// as won't do, and nothing more is set up), related as its spec says,
+// its attachments copied, its branch recorded in its parent's thread and
+// its first message queued. Every step reads before it writes, so a
+// retry repeats none; a task done meanwhile is still linked and recorded
+// in its parent's thread, but neither related nor sent its first message.
 func (e *Executor) createNewTask(ctx context.Context, a action.Action) error {
 	p, err := e.newTaskPlanOf(ctx, a)
 	if err != nil || p == nil {
 		return err
 	}
-	refs, err := e.newTaskRefs(ctx, *p)
+	if err := e.requireGordon(); err != nil {
+		return err
+	}
+	if err := e.relationsExist(ctx, p.spec); err != nil {
+		return err
+	}
+	id, _, err := e.Gordon.CreateGordonTask(ctx, e.newGordonTask(*p))
 	if err != nil {
 		return err
 	}
-	id, err := e.ensureNewTask(ctx, a, *p, refs.user)
-	if err != nil {
-		return err
-	}
-	t, err := e.W.Task(ctx, id)
+	t, err := e.task(ctx, id)
 	if err != nil {
 		return err
 	}
@@ -269,23 +207,44 @@ func (e *Executor) createNewTask(ctx context.Context, a action.Action) error {
 		}
 	}
 	if !t.Done {
-		if err := e.setUpNewTask(ctx, t, p.spec, refs); err != nil {
+		if err := e.relateNewTask(ctx, t, p.spec); err != nil {
 			return err
 		}
 	}
 	return e.recordNewTask(ctx, a, t, p.spec)
 }
 
-// recordNewTask stamps the created task's row, copies its attachments
-// into Gordon's store and records it in its parent's thread, then queues
-// its first message unless it is done: the run it starts finds the
-// attachments. An upload that cannot be copied for good (gone, another
-// task's) still leaves the task recorded in its parent's thread, so it
-// stays known, but sends no first message: its run would miss the file.
-func (e *Executor) recordNewTask(ctx context.Context, a action.Action, t Task, spec route.NewTaskSpec) error {
-	if err := e.stampNewTask(ctx, t.ID, spec); err != nil {
-		return err
+// relationsExist checks each task the spec relates the new one to exists
+// before anything is created: one that does not fails for good.
+func (e *Executor) relationsExist(ctx context.Context, spec route.NewTaskSpec) error {
+	for _, r := range spec.Relations {
+		if _, err := e.task(ctx, r.Other); err != nil {
+			return err // a 404 is permanent
+		}
 	}
+	return nil
+}
+
+// relateNewTask adds the spec's relations t lacks, in Gordon.
+func (e *Executor) relateNewTask(ctx context.Context, t Task, spec route.NewTaskSpec) error {
+	for _, r := range spec.Relations {
+		if related(t, r) {
+			continue
+		}
+		if _, err := e.Gordon.SetKeyedRelation(ctx, t.ID, r.Kind, r.Other, false); err != nil {
+			return err
+		}
+	}
+	return nil
+}
+
+// recordNewTask copies the created task's attachments into Gordon's
+// store and records it in its parent's thread, then queues its first
+// message unless it is done: the run it starts finds the attachments. An
+// upload that cannot be copied for good (gone, another task's) still
+// leaves the task recorded in its parent's thread, so it stays known,
+// but sends no first message: its run would miss the file.
+func (e *Executor) recordNewTask(ctx context.Context, a action.Action, t Task, spec route.NewTaskSpec) error {
 	storeErr := e.storeUploads(ctx, t.ID, spec)
 	if storeErr != nil && !worker.IsPermanent(storeErr) {
 		return storeErr
@@ -325,71 +284,6 @@ func (e *Executor) proposalLinked(ctx context.Context, p newTaskPlan, key string
 	return err == nil && link.Subtask == id, err
 }
 
-// ensureNewTask finds or creates the plan's task, assigned to user (0:
-// to nobody), under the project's lock.
-func (e *Executor) ensureNewTask(ctx context.Context, a action.Action, p newTaskPlan, user int64) (int64, error) {
-	ctx, cancel := context.WithTimeout(ctx, noticeLockTimeout)
-	defer cancel()
-	var id int64
-	err := e.Lock.WithTargetLock(ctx, string(a.Target), func(ctx context.Context) error {
-		var err error
-		if id, err = e.findSubtask(ctx, p.project, p.sub); err != nil || id != 0 {
-			return err
-		}
-		t, err := e.W.CreateTask(ctx, p.project, p.spec.Title, p.sub.description(), user)
-		id = t.ID
-		return err
-	})
-	return id, err
-}
-
-// setUpNewTask adds what the fresh task t lacks of the spec: its labels,
-// its auto-merge label, its agent user (a create that dropped it) and its
-// relations.
-func (e *Executor) setUpNewTask(ctx context.Context, t Task, spec route.NewTaskSpec, refs newTaskRefs) error {
-	for _, title := range spec.Labels {
-		if !hasLabel(t, title) {
-			if err := e.W.AddLabel(ctx, t.ID, refs.labels[title]); err != nil {
-				return err
-			}
-		}
-	}
-	if spec.AutoMergeLabel != "" && !hasLabelBy(t, spec.AutoMergeLabel, e.Policy.AutoMergeLabelCreator) {
-		if err := e.W.AddLabel(ctx, t.ID, refs.autoMerge); err != nil {
-			return err
-		}
-	}
-	if spec.Agent != "" && !agentAssigned(t, spec.Agent) {
-		if err := e.W.Assign(ctx, t.ID, refs.user); err != nil {
-			return err
-		}
-	}
-	for _, r := range spec.Relations {
-		if !related(t, r) {
-			if err := e.W.AddRelation(ctx, t.ID, r.Other, r.Kind); err != nil {
-				return err
-			}
-		}
-	}
-	return nil
-}
-
-// stampNewTask writes the task's row unless it already carries the
-// stamp (or the spec has none).
-func (e *Executor) stampNewTask(ctx context.Context, id int64, spec route.NewTaskSpec) error {
-	if stamped, err := e.newTaskStamped(ctx, id, spec); err != nil || stamped {
-		return err
-	}
-	if e.NewTasks == nil {
-		return worker.Permanent(errNoNewTaskRows)
-	}
-	return e.NewTasks.StampNewTask(ctx, store.TaskRow{VikunjaID: id, Project: spec.Project, Title: spec.Title,
-		Mode: store.TaskMode(spec.Mode), Agent: spec.Agent, Effort: spec.Effort,
-		Local:       slices.Contains(spec.Labels, route.LocalLabel),
-		ManualSteps: slices.Contains(spec.Labels, route.ManualStepsLabel),
-		Description: store.FillDescription(spec.Description)})
-}
-
 // queueFirstMessage queues the task's first message, which the router
 // decides as any command, unless there is none or it is queued already.
 func (e *Executor) queueFirstMessage(ctx context.Context, id int64, spec route.NewTaskSpec) error {
@@ -404,4 +298,15 @@ func (e *Executor) queueFirstMessage(ctx context.Context, id int64, spec route.N
 	}
 	_, err = e.Starts.Enqueue(ctx, []store.Delivery{d})
 	return err
+}
+
+// projectName is the name of the configured project of Vikunja id
+// project, "" when none is.
+func (e *Executor) projectName(project int64) string {
+	for _, p := range e.Projects {
+		if p.VikunjaID == project {
+			return p.Name
+		}
+	}
+	return ""
 }

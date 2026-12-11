@@ -244,8 +244,8 @@ func historicalAt(prefix string) string {
 // task. An entry imported as historical after a reader passed its place
 // is not sent to that reader: the import runs once, before the switch.
 func (s *Store) TaskTranscript(ctx context.Context, id, after int64, limit int) (int64, []TranscriptRecord, error) {
-	var vikunja int64
-	err := s.pool.QueryRow(ctx, `SELECT coalesce(vikunja_id, 0) FROM tasks WHERE id = $1`, id).Scan(&vikunja)
+	var vikunja, key int64
+	err := s.pool.QueryRow(ctx, `SELECT coalesce(vikunja_id, 0), task_key FROM tasks WHERE id = $1`, id).Scan(&vikunja, &key)
 	if errors.Is(err, pgx.ErrNoRows) {
 		return 0, nil, ErrNoTask
 	}
@@ -260,7 +260,7 @@ func (s *Store) TaskTranscript(ctx context.Context, id, after int64, limit int) 
 		SELECT `+transcriptColumns+`
 		FROM c, transcript_entries e `+reviewJoin+`
 		WHERE e.vikunja_id = $1 AND (`+transcriptOrder("e.")+`) > (c.live, c.at, $2)
-		ORDER BY `+transcriptOrder("e.")+` LIMIT $3`, vikunja, after, limit)
+		ORDER BY `+transcriptOrder("e.")+` LIMIT $3`, key, after, limit)
 	if err != nil {
 		return 0, nil, err
 	}

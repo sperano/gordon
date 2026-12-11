@@ -85,7 +85,7 @@ func (s *Server) createdSubtask(ctx context.Context, t scoped, id int64) (scoped
 	if s.reads.Subtasks == nil {
 		return scoped{}, refused
 	}
-	have, err := s.reads.Subtasks.AgentSubtasksOf(ctx, t.Row.VikunjaID)
+	have, err := s.reads.Subtasks.AgentSubtasksOf(ctx, t.Row.Key)
 	if err != nil {
 		return scoped{}, s.unavailable("agent subtasks", err)
 	}
@@ -95,7 +95,7 @@ func (s *Server) createdSubtask(ctx context.Context, t scoped, id int64) (scoped
 			if rerr != nil {
 				return scoped{}, s.unavailable("task row", rerr)
 			}
-			if row.VikunjaID != p.Subtask {
+			if row.Key != p.Subtask {
 				return scoped{}, refused
 			}
 			return scoped{ID: id, Row: row}, nil
@@ -119,12 +119,12 @@ func (s *Server) triageMoveTask(ctx context.Context, _ int64, raw json.RawMessag
 	if err := s.configured(a.Project); err != nil {
 		return nil, err
 	}
-	vikunjaID, terr := s.triageTaskVikunjaID(ctx, a.TaskID)
+	key, terr := s.triageTaskKey(ctx, a.TaskID)
 	if terr != nil {
 		return nil, terr
 	}
 	t := scoped{ID: a.TaskID}
-	t.Row.VikunjaID = vikunjaID
+	t.Row.Key = key
 	return s.sendWith(ctx, ToolMoveTask, t, a.writeArgs, event.Command{Name: event.CommandMove, Project: a.Project},
 		moveNote)
 }

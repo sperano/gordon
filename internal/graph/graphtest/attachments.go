@@ -24,6 +24,21 @@ func (s *Store) VikunjaTaskID(_ context.Context, vikunjaID int64) (int64, error)
 	return 0, store.ErrNoTask
 }
 
+// TaskIDByKey is the Gordon id of the view keyed key.
+func (s *Store) TaskIDByKey(_ context.Context, key int64) (int64, error) {
+	s.Lock()
+	defer s.Unlock()
+	if err := s.read("TaskIDByKey"); err != nil {
+		return 0, err
+	}
+	for _, v := range s.Views {
+		if keyed(v).Row.Key == key {
+			return v.ID, nil
+		}
+	}
+	return 0, store.ErrNoTask
+}
+
 // TaskAttachments reads Attachments[id].
 func (s *Store) TaskAttachments(_ context.Context, id int64) ([]store.StoredAttachment, error) {
 	s.Lock()

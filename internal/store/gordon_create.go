@@ -1,0 +1,165 @@
+package store
+
+import (
+	"context"
+	"errors"
+	"fmt"
+	"slices"
+	"strings"
+
+	"github.com/jackc/pgx/v5"
+)
+
+// The creates of Gordon-only tasks, each once per create key, and the
+// reads that find a task created for one purpose.
+
+// NewGordonTask is a task Gordon creates for itself only: its create
+// key (CreateKey), its row's fields, its labels and its relations to
+// other tasks, by Vikunja relation kind and task key.
+type NewGordonTask struct {
+	CreateKey string
+	Row       TaskRow
+	Labels    []TaskLabel
+	Relations []KeyedRelation
+}
+
+// KeyedRelation is a relation a new task has: Kind is Vikunja's kind
+// from the new task's side, Other the other task's task key.
+type KeyedRelation struct {
+	Kind  string
+	Other int64
+}
+
+// The kinds of create keys: what created a Gordon-only task.
+const (
+	CreateTask      = "task"
+	CreateSubtask   = "subtask"
+	CreatePushTask  = "push-task"
+	CreateMajorTask = "major-task"
+)
+
+// CreateKey is the create key of a Gordon-only task: the kind of the
+// action that creates it and the action's command key, which names the
+// task it creates.
+func CreateKey(kind, key string) string { return kind + ":" + key }
+
+// CreatedByGordon reports a task Gordon created on its own (a push
+// rule's, a Renovate major's), not on someone's command: the tasks a
+// Vikunja task created by Gordon's own user stood for.
+func (t GordonTask) CreatedByGordon() bool {
+	kind, _, _ := strings.Cut(t.CreatedKey, ":")
+	return kind == CreatePushTask || kind == CreateMajorTask
+}
+
+// CreateGordonTask inserts the Gordon-only task t unless a task with its
+// create key exists, in one transaction with its labels and relations,
+// and returns its task key (its Gordon id) and whether this call created
+// it. A retried create finds the task its first attempt inserted, with
+// everything that attempt wrote: nothing is created twice. Its agent and
+// effort default to its project's settings, its fix-suggestions flag to
+// the project's (DefaultFixSuggestions without settings); no mode is do.
+func (s *Store) CreateGordonTask(ctx context.Context, t NewGordonTask) (int64, bool, error) {
+	if strings.TrimSpace(t.CreateKey) == "" {
+		return 0, false, ErrNoCreateKey
+	}
+	if t.Row.Mode == "" {
+		t.Row.Mode = ModeDo
+	}
+	var id int64
+	var created bool
+	err := pgx.BeginFunc(ctx, s.pool, func(tx pgx.Tx) error {
+		err := tx.QueryRow(ctx, `INSERT INTO tasks
+				(project, title, status, mode, agent, effort, flag_local, flag_manual_steps, flag_fix_suggestions,
+					description, create_key)
+			SELECT $1, $2, 'backlog', $3, coalesce(nullif($4, ''), ps.default_agent),
+				coalesce(nullif($5, ''), ps.default_effort), $6, $7, coalesce(ps.fix_suggestions, $8), $9, $10
+			FROM (SELECT $1::text AS project) p LEFT JOIN project_settings ps ON ps.project = p.project
+			ON CONFLICT (create_key) DO NOTHING RETURNING id`,
+			t.Row.Project, t.Row.Title, string(t.Row.Mode), t.Row.Agent, t.Row.Effort, t.Row.Local,
+			t.Row.ManualSteps, DefaultFixSuggestions, t.Row.Description, t.CreateKey).Scan(&id)
+		if errors.Is(err, pgx.ErrNoRows) {
+			return tx.QueryRow(ctx, `SELECT id FROM tasks WHERE create_key = $1`, t.CreateKey).Scan(&id)
+		}
+		if err != nil {
+			return fmt.Errorf("creating task %s: %w", t.CreateKey, err)
+		}
+		created = true
+		return insertNewTaskLinks(ctx, tx, id, t)
+	})
+	if err != nil {
+		return 0, false, err
+	}
+	return id, created, nil
+}
+
+// insertNewTaskLinks writes a new Gordon-only task's labels and
+// relations.
+func insertNewTaskLinks(ctx context.Context, tx pgx.Tx, id int64, t NewGordonTask) error {
+	for _, l := range t.Labels {
+		if _, err := tx.Exec(ctx, `INSERT INTO task_labels (task_id, title, created_by) VALUES ($1, $2, $3)
+			ON CONFLICT DO NOTHING`, id, l.Title, l.CreatedBy); err != nil {
+			return fmt.Errorf("label %q on new task %d: %w", l.Title, id, err)
+		}
+	}
+	for _, r := range t.Relations {
+		from, stored, to, ok := storedEdge(id, r.Kind, r.Other)
+		if !ok {
+			return fmt.Errorf("relation kind %q", r.Kind)
+		}
+		if _, err := writeEdge(ctx, tx, from, stored, to, false); err != nil {
+			return err
+		}
+	}
+	return nil
+}
+
+// GordonTaskByCreateKey reads the task key of the Gordon-only task the
+// create key made; ok is false while there is none.
+func (s *Store) GordonTaskByCreateKey(ctx context.Context, createKey string) (int64, bool, error) {
+	var id int64
+	err := s.pool.QueryRow(ctx, `SELECT id FROM tasks WHERE create_key = $1`, createKey).Scan(&id)
+	if errors.Is(err, pgx.ErrNoRows) {
+		return 0, false, nil
+	}
+	return id, err == nil, err
+}
+
+// PushRuleTask reads the newest task of project carrying the push mark
+// prefix markPrefix (pushtask.MarkText's up to its commit) that is closed
+// or not as asked: a Gordon-only one a push-trigger rule created (its
+// create key says so: a mark pasted into another task counts for
+// nothing), or one Vikunja holds from before Gordon created its tasks
+// itself. ok is false when there is none.
+func (s *Store) PushRuleTask(ctx context.Context, project, markPrefix string, closed bool) (key int64,
+	description string, ok bool, err error) {
+	err = s.pool.QueryRow(ctx, `SELECT task_key, description FROM tasks
+		WHERE project = $1 AND description LIKE '%' || $2 || '%'
+			AND (vikunja_id IS NOT NULL OR create_key LIKE $3 || ':%')
+			AND (status IN ('done', 'wont_do')) = $4
+		ORDER BY id DESC LIMIT 1`, project, markPrefix, CreatePushTask, closed).Scan(&key, &description)
+	if errors.Is(err, pgx.ErrNoRows) {
+		return 0, "", false, nil
+	}
+	return key, description, err == nil, err
+}
+
+// MarkedTaskExists reports a task Gordon created for one purpose: the
+// Gordon-only task of the create key, or a task of project Vikunja holds
+// whose description holds mark and that match accepts (a mark's own
+// syntax: one mark may be another's prefix), created before Gordon
+// created its tasks itself.
+func (s *Store) MarkedTaskExists(ctx context.Context, createKey, project, mark string,
+	match func(description string) bool) (bool, error) {
+	var own bool
+	if err := s.pool.QueryRow(ctx, `SELECT EXISTS (SELECT 1 FROM tasks WHERE create_key = $1)`, createKey).
+		Scan(&own); err != nil || own {
+		return own, err
+	}
+	rows, err := s.pool.Query(ctx, `SELECT description FROM tasks WHERE project = $1 AND vikunja_id IS NOT NULL
+		AND position($2 in description) > 0`, project, mark)
+	if err != nil {
+		return false, err
+	}
+	descs, err := pgx.CollectRows(rows, pgx.RowTo[string])
+	return slices.ContainsFunc(descs, match), err
+}

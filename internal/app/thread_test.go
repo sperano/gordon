@@ -29,7 +29,7 @@ func TestThreadsAreReadFromGordon(t *testing.T) {
 	if got := p.State.Thread; got != worker.ThreadReader(want) {
 		t.Errorf("state reader's thread %#v, want %#v", got, want)
 	}
-	vk := vikunjaExecutor(cfg, s, nil, nil, nil, nil)
+	vk := vikunjaExecutor(cfg, s, nil, nil, nil)
 	if got := vk.Thread; got != lifecycle.Thread(thread{want, s}) {
 		t.Errorf("writer's thread %#v, want the transcript's over the store", got)
 	}

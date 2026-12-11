@@ -33,7 +33,7 @@ var workerTables = []string{"decisions", "requests", "runs", "actions", "run_com
 	"tasks", "task_relations", "project_settings", "task_pull_requests", "transcript_entries", "post_merge_steps",
 	"notice_posts", "run_streams", "run_attempts", "run_events", "agent_sessions", "pull_request_files",
 	"pull_request_drafts", "agent_subtasks", "subtask_wakes", "run_deliveries", "ntfy_sends",
-	"github_rate_limits"}
+	"github_rate_limits", "task_labels"}
 
 // workerUpdates are the columns the worker may update in each of
 // workerTables; a table it never updates (decisions) has no entry. A
@@ -93,18 +93,20 @@ var workerUpdates = map[string]string{
 	// transcript_entries have none either: a link and an entry are fixed
 	// once inserted (the worker's own transcript triggers insert too);
 	// neither has run_events. run_deliveries has none: a delivery is
-	// fixed once recorded.
+	// fixed once recorded; task_labels neither: a Gordon-only task's
+	// label is inserted or deleted, never changed.
 }
 
 // workerDeletes are the tables of workerTables the worker may delete
-// from: a task relation removed upstream goes, and so do the declared
+// from: a task relation removed upstream goes, so does a label taken off
+// a Gordon-only task, and so do the declared
 // post-merge steps a new declaration replaces, the run events past a
 // stream's caps, the streams and the agent sessions past their
 // retention, and a draft record once the pull request is merged or
 // closed, or ready with the record older than the read's safety margin
 // (or cleared by its mark-ready); the rest is history.
 var workerDeletes = []string{"task_relations", "post_merge_steps", "run_streams", "run_attempts", "run_events",
-	"agent_sessions", "pull_request_drafts"}
+	"agent_sessions", "pull_request_drafts", "task_labels"}
 
 // importTables are the tables the Vikunja import writes, as the schema
 // owner (gordon import-vikunja); of the runtime roles, the web role reads
@@ -276,7 +278,7 @@ const receiverSettingsColumns = "color, default_agent, default_mode, default_eff
 // receiverTaskColumns are the tasks columns the receiver's /v2/ API reads:
 // the ids a transcript or a command resolves, and the fields a status
 // read answers.
-const receiverTaskColumns = "id, vikunja_id, project, title, status, mode, agent, effort, flag_local, " +
+const receiverTaskColumns = "id, vikunja_id, task_key, project, title, status, mode, agent, effort, flag_local, " +
 	"flag_manual_steps, flag_fix_suggestions"
 
 // receiverColumns are the inbox columns the receiver writes: the verified

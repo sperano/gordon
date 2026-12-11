@@ -59,7 +59,20 @@ func descriptionFormatOf(f store.DescriptionFormat) DescriptionFormat {
 // taskByVikunjaID reads the task mirroring Vikunja task vikunjaID; nil
 // when Gordon has none.
 func (r *Resolver) taskByVikunjaID(ctx context.Context, vikunjaID int64) (*TaskSummary, error) {
-	id, err := r.Store.VikunjaTaskID(ctx, vikunjaID)
+	return r.summaryOf(ctx, r.Store.VikunjaTaskID, vikunjaID)
+}
+
+// taskByKey is the task keyed key (store.TaskRow.Key), nil when there is
+// none.
+func (r *Resolver) taskByKey(ctx context.Context, key int64) (*TaskSummary, error) {
+	return r.summaryOf(ctx, r.Store.TaskIDByKey, key)
+}
+
+// summaryOf is the task whose Gordon id find finds for ref, nil when
+// there is none.
+func (r *Resolver) summaryOf(ctx context.Context, find func(context.Context, int64) (int64, error),
+	ref int64) (*TaskSummary, error) {
+	id, err := find(ctx, ref)
 	if errors.Is(err, store.ErrNoTask) {
 		return nil, nil
 	}
@@ -217,7 +230,7 @@ func (r *Resolver) markProposed(ctx context.Context, t *Task, s *ChainSchedule) 
 	if len(s.Nodes) == 0 {
 		return nil
 	}
-	proposed, err := r.proposedTasks(ctx, vikunjaOf(t.VikunjaID))
+	proposed, err := r.proposedTasks(ctx, keyOf(t.ID, t.VikunjaID))
 	if err != nil {
 		return err
 	}
@@ -302,14 +315,12 @@ func (r *Resolver) pullRequests(ctx context.Context, vikunjaID int64) ([]PullReq
 }
 
 // readyToMergePullRequests reads the agent pull requests of tasks in
-// one store read: an entry per task with any, in tasks' order. A task
-// only Gordon holds has none (they are linked by Vikunja id).
+// one store read: an entry per task with any, in tasks' order (they are
+// linked by task key).
 func (r *Resolver) readyToMergePullRequests(ctx context.Context, tasks []TaskSummary) ([]TaskPullRequests, error) {
 	ids := make([]int64, 0, len(tasks))
 	for _, t := range tasks {
-		if t.VikunjaID != nil {
-			ids = append(ids, int64(*t.VikunjaID))
-		}
+		ids = append(ids, keyOf(t.ID, t.VikunjaID))
 	}
 	out := []TaskPullRequests{}
 	if len(ids) == 0 {
@@ -324,10 +335,7 @@ func (r *Resolver) readyToMergePullRequests(ctx context.Context, tasks []TaskSum
 		byTask[l.TaskID] = append(byTask[l.TaskID], pullRequestOf(l))
 	}
 	for _, t := range tasks {
-		if t.VikunjaID == nil {
-			continue
-		}
-		if prs := byTask[int64(*t.VikunjaID)]; len(prs) > 0 {
+		if prs := byTask[keyOf(t.ID, t.VikunjaID)]; len(prs) > 0 {
 			out = append(out, TaskPullRequests{Task: t.ID, PullRequests: prs})
 		}
 	}

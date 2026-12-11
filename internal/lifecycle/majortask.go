@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"html"
 	"strconv"
 	"strings"
 
@@ -11,6 +12,7 @@ import (
 	"github.com/sperano/gordon/internal/event"
 	"github.com/sperano/gordon/internal/profile"
 	"github.com/sperano/gordon/internal/renovate"
+	"github.com/sperano/gordon/internal/store"
 	"github.com/sperano/gordon/internal/worker"
 )
 
@@ -57,23 +59,33 @@ func (e *Executor) majorPlan(a action.Action) (majorPlan, error) {
 	return majorPlan{rule: rule, project: project, number: number, key: key}, nil
 }
 
-// majorTaskExists reports a task Gordon created in the project, done or
-// not, carrying the update's mark: Vikunja's search by the package's
-// title text finds the candidates, the mark and the author decide.
+// MajorCreateKey is the create key of the task of a Renovate update
+// (its package and target major) in repository repo.
+func MajorCreateKey(repo, key string) string {
+	return store.CreateKey(store.CreateMajorTask, repo+"/"+key)
+}
+
+// MajorTaskRows finds the task of a Renovate update
+// (store.Store.MarkedTaskExists).
+type MajorTaskRows interface {
+	MarkedTaskExists(ctx context.Context, createKey, project, mark string, match func(string) bool) (bool, error)
+}
+
+// errNoMajorRows is a create-major-task with no task rows to find its
+// update's task in.
+var errNoMajorRows = errors.New("no major task rows")
+
+// majorTaskExists reports the update's task in Gordon, done or not: the
+// one its create key names, or one Vikunja holds carrying the update's
+// mark.
 func (e *Executor) majorTaskExists(ctx context.Context, plan majorPlan) (bool, error) {
-	mark := renovate.Mark(plan.rule.Repository, plan.key)
-	search := renovate.SearchText(renovate.PackageOf(plan.key))
-	for _, done := range []bool{false, true} {
-		found := false
-		err := e.W.SearchProjectTasks(ctx, plan.project, done, search, func(t Task) bool {
-			found = t.CreatedBy.Username == e.Policy.VikunjaServiceUser && renovate.HasMark(t.Description, mark)
-			return found
-		})
-		if err != nil || found {
-			return found, err
-		}
+	if e.MajorRows == nil {
+		return false, worker.Permanent(errNoMajorRows)
 	}
-	return false, nil
+	mark := renovate.Mark(plan.rule.Repository, plan.key)
+	// The description holds the mark HTML-escaped (renovate.HasMark).
+	return e.MajorRows.MarkedTaskExists(ctx, MajorCreateKey(plan.rule.Repository, plan.key),
+		e.projectName(plan.project), html.EscapeString(mark), func(d string) bool { return renovate.HasMark(d, mark) })
 }
 
 // majorTaskApplied: the update's task exists.
@@ -86,12 +98,13 @@ func (e *Executor) majorTaskApplied(ctx context.Context, a action.Action) (bool,
 }
 
 // createMajorTask reads the pull request fresh and, when it still
-// proposes the update, creates the update's task unless one exists,
-// under the project's lock (two actions never create two tasks). The task
-// is created unassigned and unlabelled in the project's default bucket;
-// in an auto-assign project vikunja-auto-assign then assigns the agent
-// user, and an agent starts only once the owner moves it to Doing. A pull request retargeted meanwhile
-// creates nothing for the update it dropped.
+// proposes the update, creates the update's task in Gordon unless one
+// exists, under the project's lock (two actions never create two tasks;
+// its create key keeps a retry from creating a second). The task is
+// created unlabelled in the backlog, assigned to its project's
+// auto-assign agent (none without one), and an agent starts only once
+// the owner starts it. A pull request retargeted meanwhile creates
+// nothing for the update it dropped.
 func (e *Executor) createMajorTask(ctx context.Context, a action.Action) error {
 	plan, err := e.majorPlan(a)
 	if err != nil {
@@ -99,6 +112,9 @@ func (e *Executor) createMajorTask(ctx context.Context, a action.Action) error {
 	}
 	if e.PRs == nil {
 		return worker.Permanent(errNoPullRequests)
+	}
+	if err := e.requireGordon(); err != nil {
+		return err
 	}
 	pr, err := e.PRs.PullRequest(ctx, plan.rule.Repository, plan.number, false)
 	if err != nil {
@@ -117,7 +133,10 @@ func (e *Executor) createMajorTask(ctx context.Context, a action.Action) error {
 		}
 		desc := renovate.Description(renovate.PullRequest{Repository: plan.rule.Repository, Number: plan.number,
 			URL: pr.URL, Body: pr.Body}, u)
-		_, err = e.W.CreateTask(ctx, plan.project, renovate.Title(u), desc, 0)
+		_, _, err = e.Gordon.CreateGordonTask(ctx, store.NewGordonTask{
+			CreateKey: MajorCreateKey(plan.rule.Repository, plan.key),
+			Row: store.TaskRow{Project: e.projectName(plan.project), Title: renovate.Title(u), Mode: store.ModeDo,
+				Agent: e.autoAssignVariant(plan.project), Description: store.FillDescription(desc)}})
 		return err
 	})
 }

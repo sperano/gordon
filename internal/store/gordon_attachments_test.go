@@ -25,7 +25,11 @@ func TestGordonAttachmentsMigrateOverVikunjaOnes(t *testing.T) {
 	if err := s.MigrateV2To(ctx, validateReadyToMergeV2Version); err != nil {
 		t.Fatal(err)
 	}
-	task := uploadTaskRow(t, s, uploadTask)
+	// The rows are read by SQL: TaskByKey reads the task key 0037 adds.
+	if _, err := s.SyncTasks(ctx, []store.TaskRow{taskRow(uploadTask, store.StatusBacklog)}, nil); err != nil {
+		t.Fatal(err)
+	}
+	task := gordonIDOf(t, dbURL, uploadTask)
 	storetest.Exec(t, dbURL, `INSERT INTO task_attachments
 		(vikunja_id, task_id, file_name, size, created_at, source_path, missing)
 		VALUES (77, $1, 'old.png', 3, now(), '/tasks/640/attachments/77', 'not_found')`, task)
