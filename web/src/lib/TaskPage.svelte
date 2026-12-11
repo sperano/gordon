@@ -29,6 +29,8 @@
 		doHint,
 		MODE_LABELS,
 		progressOf,
+		autoMergeSent,
+		MERGE_WHEN_GREEN,
 		rowCommands,
 		sentThroughGordon,
 		type CommandsApi,
@@ -182,7 +184,26 @@
 				.map((i) => i.slot)
 		)
 	);
-	const applicable = $derived(page ? rowCommands(page.task.status, page.side.pullRequests, page.side.runs, page.task.archived, page.task.deleted) : []);
+	/** The keys of the auto merges sent from the page: the transcript says, before the task sync, whether one turned it on. */
+	let autoMergeKeys = $state<string[]>([]);
+	// Once the sync reads auto merge into the task, it decides alone: a later pass that clears it turns the button off.
+	$effect(() => {
+		if (page?.task.autoMerge && autoMergeKeys.length > 0) {
+			autoMergeKeys = [];
+		}
+	});
+	const applicable = $derived(
+		page
+			? rowCommands(
+					page.task.status,
+					page.side.pullRequests,
+					page.side.runs,
+					page.task.archived,
+					page.task.deleted,
+					(page.task.autoMerge ?? false) || autoMergeSent(page.task.vikunjaId, autoMergeKeys, page.entries)
+				)
+			: []
+	);
 	const agentChoices = $derived(
 		page ? agentTargets(page.task.status, page.task.archived, page.side.agents, page.task.agent) : []
 	);
@@ -206,7 +227,12 @@
 	}
 
 	function sendCommand(api: CommandsApi, spec: RowCommandSpec) {
-		void outbox.send(spec.command, spec.label, '', (key) => api.command(spec.command, id, key));
+		void outbox.send(spec.command, spec.label, '', (key) => {
+			if (spec.command === MERGE_WHEN_GREEN && !autoMergeKeys.includes(key)) {
+				autoMergeKeys = [...autoMergeKeys, key];
+			}
+			return api.command(spec.command, id, key);
+		});
 	}
 
 	function setAgent(api: CommandsApi, agent: string) {

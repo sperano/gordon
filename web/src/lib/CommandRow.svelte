@@ -5,7 +5,9 @@
 	// done, or why Gordon refused it. Start, highlighted, sends what the
 	// board's drag to running would. The agent select changes the agent (the
 	// model) the task's next runs take; the project select moves a
-	// misfiled task to another routed project, once confirmed.
+	// misfiled task to another routed project, once confirmed. A command
+	// that turns a setting on (auto merge) shows pressed, and sends
+	// nothing, while the setting is on.
 	import { AGENT_SLOT, MOVE_SLOT, notDoneText, UNKNOWN_OUTCOME_TEXT, type RowCommandSpec } from './commands';
 	import type { Tracked } from './outbox.svelte';
 
@@ -36,6 +38,9 @@
 	let moving = $state<string | undefined>();
 
 	function click(spec: RowCommandSpec) {
+		if (spec.on) {
+			return;
+		}
 		if (spec.confirm) {
 			moving = undefined;
 			confirming = spec;
@@ -117,10 +122,13 @@
 					<button
 						type="button"
 						class:primary={spec.command === 'startTask'}
+						class:on={spec.on}
 						title={spec.hint}
-						disabled={busy.has(spec.command)}
+						aria-pressed={spec.on}
+						disabled={spec.on || busy.has(spec.command)}
 						onclick={() => click(spec)}
 					>
+						{#if spec.on}<span aria-hidden="true">✓</span>{/if}
 						{spec.label}
 					</button>
 				{/each}
@@ -194,6 +202,13 @@
 	.row select,
 	.results button {
 		font-size: var(--font-size-sm);
+	}
+	.row button.on:disabled {
+		opacity: 1;
+		cursor: default;
+		color: var(--color-success);
+		background: var(--color-success-bg);
+		border-color: var(--color-success);
 	}
 	.confirm {
 		margin: 0;
