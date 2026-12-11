@@ -13,6 +13,7 @@ import (
 	"log/slog"
 	"os"
 	"os/signal"
+	"strings"
 	"syscall"
 
 	"github.com/sperano/gordon/internal/app"
@@ -29,13 +30,14 @@ const (
 	exitUsage  = 2
 )
 
-// modeImport takes flags; modeMCPToken takes the identity.
+// modeImport takes flags; modeMCPToken takes the identity, or
+// ask-<project> for a project's ask Session.
 const (
 	modeImport   = "import-vikunja"
 	modeMCPToken = "mcp-token"
 )
 
-const usage = "usage: gordon receiver|worker|web|migrate|import-vikunja [flags]|mcp-token <identity>"
+const usage = "usage: gordon receiver|worker|web|migrate|import-vikunja [flags]|mcp-token cluster-triage|ask-<project>"
 
 func main() {
 	ctx, stop := signal.NotifyContext(context.Background(), syscall.SIGTERM, syscall.SIGINT)
@@ -95,7 +97,7 @@ func run(ctx context.Context, args []string, env config.Getenv, stdout, stderr i
 }
 
 // mintMCPToken prints identity's MCP token, signed with the configured
-// key, on one line.
+// key, on one line: ask-<project> is the project's ask Session's.
 func mintMCPToken(env config.Getenv, identity string, stdout io.Writer) error {
 	key, err := config.LoadMCPKey(env)
 	if err != nil {
@@ -105,7 +107,12 @@ func mintMCPToken(env config.Getenv, identity string, stdout io.Writer) error {
 	if err != nil {
 		return err
 	}
-	token, err := keys.MintIdentity(identity)
+	var token string
+	if project, ok := strings.CutPrefix(identity, mcp.AskTokenPrefix); ok {
+		token, err = keys.MintAsk(project)
+	} else {
+		token, err = keys.MintIdentity(identity)
+	}
 	if err != nil {
 		return err
 	}

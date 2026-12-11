@@ -23,6 +23,8 @@ const (
 	requestID   = "gordon/" + askValue
 	replyKey    = "ask/" + sessionName + "/" + askValue
 	busyDelay   = 7 * time.Second
+	// gordonTask is Vikunja task 2077's Gordon id.
+	gordonTask = 512
 )
 
 var spec = route.AskSpec{Task: 2077, Project: "gordon", Title: "Fix it", Text: "/clear why?", Variant: "claude-opus",
@@ -63,7 +65,7 @@ type harness struct {
 }
 
 func newHarness(s kelos.Session, rt *fakeRuntime) *harness {
-	h := &harness{kelos: &fakeKelos{session: s}, store: &fakeStore{}, rt: rt}
+	h := &harness{kelos: &fakeKelos{session: s}, store: &fakeStore{gordonIDs: map[int64]int64{2077: gordonTask}}, rt: rt}
 	h.ex = &Executor{Kelos: h.kelos, Store: h.store, BusyDelay: busyDelay,
 		Now: func() time.Time { return at }, NewID: func() string { return "resume-1" },
 		Dial: func(ctx context.Context, pod string) (Stream, error) {
@@ -116,7 +118,8 @@ func TestAskPostedAndAnswered(t *testing.T) {
 	if err := h.ex.Execute(context.Background(), askAction(t)); err != nil {
 		t.Fatal(err)
 	}
-	wantText := "/queue Ask from the owner on task 2077 \"Fix it\" (project gordon):\n\n/clear why?"
+	wantText := "/queue Ask from the owner on Gordon task 512 (Vikunja task 2077) \"Fix it\" " +
+		"(project gordon; gordon tools: task_id 512):\n\n/clear why?"
 	wantReqs := []request{{Type: reqSubscribe, HistoryBounds: true}, {Type: reqMessage, RequestID: requestID, Text: wantText}}
 	if !reflect.DeepEqual(rt.requests, wantReqs) {
 		t.Errorf("requests %+v\nwant %+v", rt.requests, wantReqs)
@@ -426,5 +429,32 @@ func TestWaitDeadline(t *testing.T) {
 		if got := waitDeadline(at, c.deadline, c.hasDeadline, c.maxWait, c.margin); !got.Equal(c.want) {
 			t.Errorf("%s: %s, want %s", name, got, c.want)
 		}
+	}
+}
+
+// TestAskWaitsForTheTaskRow: the message names the task's Gordon id, so
+// an ask whose task has no row yet (or whose row read fails) fails the
+// attempt, to be retried, before touching the Session.
+func TestAskWaitsForTheTaskRow(t *testing.T) {
+	for name, c := range map[string]struct {
+		ids  map[int64]int64
+		err  error
+		want string
+	}{
+		"no row":      {ids: map[int64]int64{}, want: "task 2077 has no Gordon row yet"},
+		"read failed": {ids: map[int64]int64{2077: gordonTask}, err: errDown, want: "reading task 2077's Gordon id: down"},
+	} {
+		t.Run(name, func(t *testing.T) {
+			rt := &fakeRuntime{onMessage: func(request) []event { panic("posted") }}
+			h := newHarness(readySession(), rt)
+			h.store.gordonIDs, h.store.rowErr = c.ids, c.err
+			err := h.ex.Execute(context.Background(), askAction(t))
+			if err == nil || err.Error() != c.want || worker.IsPermanent(err) {
+				t.Fatalf("err %v, want retryable %q", err, c.want)
+			}
+			if len(h.dialed) != 0 || len(h.kelos.resumes) != 0 {
+				t.Errorf("dialed %v, resumes %v; want the Session untouched", h.dialed, h.kelos.resumes)
+			}
+		})
 	}
 }
