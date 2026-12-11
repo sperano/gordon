@@ -3,6 +3,8 @@
 // proposals wait.
 import { act, fireEvent, render, screen, within } from '@testing-library/svelte';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import type { Outcome } from './commands';
+import type { ReadOutcome } from './decision.svelte';
 import type { AgentSubtasks, Decision, OwnProposal, SubtaskProposal } from './subtasks';
 import TaskProposals from './TaskProposals.svelte';
 
@@ -22,7 +24,12 @@ type Decide = (decision: Decision, id: string, key: string, proposals: string[])
 }>;
 
 function setup(
-	over: Partial<{ ownProposal: OwnProposal | null; agentSubtasks: AgentSubtasks; decide: Decide | undefined }> = {}
+	over: Partial<{
+		ownProposal: OwnProposal | null;
+		agentSubtasks: AgentSubtasks;
+		decide: Decide | undefined;
+		outcome: ReadOutcome;
+	}> = {}
 ) {
 	const decide =
 		'decide' in over
@@ -34,6 +41,7 @@ function setup(
 		ownProposal: over.ownProposal === undefined ? PROPOSED : over.ownProposal,
 		agentSubtasks: over.agentSubtasks ?? NONE,
 		decide,
+		outcome: over.outcome,
 		newKey: () => 'k1',
 		ondecided,
 		pollMs: POLL_MS,
@@ -62,8 +70,8 @@ describe('TaskProposals banner', () => {
 	});
 
 	it.each([
-		['Approve', 'approve', 'Go for 1 proposal sent.'],
-		['Reject', 'reject', 'No-go for 1 proposal sent.']
+		['Approve', 'approve', 'Go for 1 proposal sent: waiting for Gordon to apply it.'],
+		['Reject', 'reject', 'No-go for 1 proposal sent: waiting for Gordon to apply it.']
 	] as const)('%s sends the decision on its parent with its proposal id', async (button, decision, message) => {
 		const { decide, ondecided } = setup();
 		await fireEvent.click(within(banner()!).getByRole('button', { name: button }));
@@ -77,7 +85,7 @@ describe('TaskProposals banner', () => {
 		setup({ decide: async (d, id) => ({ task: id, command: `${d}-subtasks`, duplicate: true }) });
 		await fireEvent.click(screen.getByRole('button', { name: 'Approve' }));
 		await settle();
-		expect(screen.getByRole('status').textContent).toBe('Go for 1 proposal was already sent.');
+		expect(screen.getByRole('status').textContent).toBe('Go for 1 proposal was already sent: waiting for Gordon to apply it.');
 	});
 
 	it('says why a decision could not be sent, and reads nothing again', async () => {
@@ -147,12 +155,12 @@ describe('TaskProposals panel', () => {
 		await fireEvent.click(within(rows[2]).getByRole('button', { name: 'Approve' }));
 		await settle();
 		expect(decide).toHaveBeenCalledExactlyOnceWith('approve', '10', 'k1', ['5']);
-		expect(screen.getByRole('status').textContent).toBe('Go for 1 proposal sent.');
+		expect(screen.getByRole('status').textContent).toBe('Go for 1 proposal sent: waiting for Gordon to apply it.');
 	});
 
 	it.each([
-		['Approve all 2', 'approve', 'Go for 2 proposals sent.'],
-		['Reject all 2', 'reject', 'No-go for 2 proposals sent.']
+		['Approve all 2', 'approve', 'Go for 2 proposals sent: waiting for Gordon to apply it.'],
+		['Reject all 2', 'reject', 'No-go for 2 proposals sent: waiting for Gordon to apply it.']
 	] as const)('%s decides the proposals it shows', async (button, decision, message) => {
 		const { decide } = setup({ ownProposal: null, agentSubtasks: subtasks });
 		await fireEvent.click(screen.getByRole('button', { name: button }));
@@ -264,5 +272,110 @@ describe('TaskProposals after a sent decision', () => {
 		await settle();
 		await elapse(2 * POLL_MS);
 		expect(ondecided).not.toHaveBeenCalled();
+	});
+});
+
+describe('TaskProposals says what became of a sent decision', () => {
+	beforeEach(() => {
+		vi.useFakeTimers();
+	});
+	afterEach(() => {
+		vi.useRealTimers();
+	});
+
+	async function elapse(ms: number) {
+		await act(() => vi.advanceTimersByTimeAsync(ms));
+	}
+
+	/** An outcome reader answering each of answers in turn, then the last. */
+	function answering(...answers: Outcome[]) {
+		let i = 0;
+		return vi.fn<ReadOutcome>(async () => answers[Math.min(i++, answers.length - 1)]);
+	}
+
+	async function approve() {
+		await fireEvent.click(screen.getByRole('button', { name: 'Approve' }));
+		await settle();
+	}
+
+	it("asks the parent's command under the decision's key", async () => {
+		const outcome = answering({ state: 'waiting' });
+		setup({ outcome });
+		await approve();
+		await elapse(POLL_MS);
+		expect(outcome).toHaveBeenCalledExactlyOnceWith('3', 'k1');
+		expect(screen.getByRole('status').textContent).toBe('Go for 1 proposal sent: waiting for Gordon to apply it.');
+	});
+
+	it('says approved once the command is recorded, and reads the page again', async () => {
+		const { ondecided } = setup({ outcome: answering({ state: 'waiting' }, { state: 'recorded' }) });
+		await approve();
+		await elapse(POLL_MS);
+		const before = ondecided.mock.calls.length;
+		await elapse(POLL_MS);
+		expect(screen.getByRole('status').textContent).toBe('1 proposal approved.');
+		// The recorded answer reads the page at once, besides the page's own poll tick.
+		expect(ondecided.mock.calls.length).toBe(before + 2);
+	});
+
+	it('says rejected once the page shows the proposal decided, before the command answers', async () => {
+		const { read } = setup({ outcome: answering({ state: 'waiting' }) });
+		await fireEvent.click(screen.getByRole('button', { name: 'Reject' }));
+		await settle();
+		await read({ ownProposal: { ...PROPOSED, state: 'REJECTED' } });
+		expect(screen.getByRole('status').textContent).toBe('1 proposal rejected.');
+	});
+
+	it('says why it was refused, and stops reading the page', async () => {
+		const { ondecided } = setup({
+			outcome: answering({ state: 'refused', unchanged: false, reason: 'unknown-proposal' })
+		});
+		await approve();
+		await elapse(POLL_MS);
+		const alert = screen.getByRole('alert');
+		expect(alert.textContent).toBe('Go for 1 proposal refused: unknown-proposal.');
+		expect(alert.className).toContain('danger');
+		const calls = ondecided.mock.calls.length;
+		await elapse(3 * POLL_MS);
+		expect(ondecided).toHaveBeenCalledTimes(calls);
+		expect(banner()).toBeTruthy();
+	});
+
+	it('says a decision that changed nothing as a status, not an alert', async () => {
+		setup({ outcome: answering({ state: 'refused', unchanged: true, reason: 'proposals-decided' }) });
+		await approve();
+		await elapse(POLL_MS);
+		expect(screen.queryByRole('alert')).toBeNull();
+		expect(screen.getByRole('status').textContent).toBe('Go for 1 proposal changed nothing: proposals-decided.');
+	});
+
+	it('says why it failed', async () => {
+		setup({ outcome: answering({ state: 'failed', reason: 'dead-lettered' }) });
+		await approve();
+		await elapse(POLL_MS);
+		expect(screen.getByRole('alert').textContent).toBe('Go for 1 proposal failed: dead-lettered.');
+	});
+
+	it('says Gordon has not said once the limit passes', async () => {
+		const outcome = answering({ state: 'waiting' });
+		setup({ outcome });
+		await approve();
+		await elapse(POLL_LIMIT_MS + 2 * POLL_MS);
+		expect(outcome).toHaveBeenCalledTimes(POLL_LIMIT_MS / POLL_MS);
+		expect(screen.getByRole('status').textContent).toBe(
+			'Go for 1 proposal sent, but Gordon has not said what became of it: look at the task.'
+		);
+	});
+
+	it('forgets the last outcome when a new decision is sent', async () => {
+		const outcome = answering({ state: 'refused', unchanged: false, reason: 'task-done' }, { state: 'waiting' });
+		setup({ outcome });
+		await approve();
+		await elapse(POLL_MS);
+		expect(screen.getByRole('alert').textContent).toBe('Go for 1 proposal refused: task-done.');
+		await fireEvent.click(screen.getByRole('button', { name: 'Reject' }));
+		await settle();
+		expect(screen.queryByRole('alert')).toBeNull();
+		expect(screen.getByRole('status').textContent).toBe('No-go for 1 proposal sent: waiting for Gordon to apply it.');
 	});
 });

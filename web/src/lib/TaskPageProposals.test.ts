@@ -1,7 +1,9 @@
 // The task page's go or no-go: a decision reads the page's surroundings
-// again, and the banner or panel goes once the proposals are decided.
+// again, and the banner or panel goes once the proposals are decided; a
+// refusal its command's outcome reports stays on the page.
 import { act, fireEvent, render, screen } from '@testing-library/svelte';
-import { describe, expect, it, vi } from 'vitest';
+import { afterEach, describe, expect, it, vi } from 'vitest';
+import type { CommandsApi, Outcome } from './commands';
 import type { AgentSubtasks, Decision, OwnProposal } from './subtasks';
 import TaskPage from './TaskPage.svelte';
 import { FakeSource } from './taskstream.fake';
@@ -21,7 +23,7 @@ function sideOf(t: Thread): ThreadSide {
 	return side;
 }
 
-function setup(before: Thread, after: Thread) {
+function setup(before: Thread, after: Thread, commands?: CommandsApi) {
 	const decide = vi.fn(async (d: Decision, id: string) => ({ task: id, command: `${d}-subtasks`, duplicate: false }));
 	const loadSide = vi.fn(async () => sideOf(after));
 	render(TaskPage, {
@@ -32,10 +34,14 @@ function setup(before: Thread, after: Thread) {
 		openSource: (url: string) => new FakeSource(url),
 		defer: (r: () => void) => r(),
 		decide,
-		newKey: () => 'k1'
+		commands,
+		newKey: () => 'k1',
+		relationPollMs: POLL_MS
 	});
 	return { decide, loadSide };
 }
+
+const POLL_MS = 1_000;
 
 async function wait() {
 	await act(() => new Promise((r) => setTimeout(r, 0)));
@@ -53,7 +59,7 @@ describe('TaskPage go or no-go', () => {
 		expect(decide).toHaveBeenCalledExactlyOnceWith('approve', '3', 'k1', ['8']);
 		expect(loadSide).toHaveBeenCalledWith('1');
 		expect(screen.queryByRole('region', { name: 'Waiting for your go' })).toBeNull();
-		expect(screen.getByRole('status').textContent).toBe('Go for 1 proposal sent.');
+		expect(screen.getByRole('status').textContent).toBe('1 proposal approved.');
 	});
 
 	it("hides a parent's panel once no proposal waits", async () => {
@@ -64,6 +70,27 @@ describe('TaskPage go or no-go', () => {
 		await wait();
 		expect(decide).toHaveBeenCalledExactlyOnceWith('reject', '1', 'k1', ['1']);
 		expect(screen.queryByRole('region', { name: 'Agent subtasks' })).toBeNull();
-		expect(screen.getByRole('status').textContent).toBe('No-go for 1 proposal sent.');
+		expect(screen.getByRole('status').textContent).toBe('1 proposal rejected.');
+	});
+});
+
+describe('TaskPage go or no-go refused', () => {
+	afterEach(() => {
+		vi.useRealTimers();
+	});
+
+	it("asks the decision's command on the parent and says why it was refused", async () => {
+		const outcome = vi.fn(
+			async (): Promise<Outcome> => ({ state: 'refused', unchanged: false, reason: 'task-done' })
+		);
+		const commands = { outcome } as unknown as CommandsApi;
+		setup(thread({ ownProposal: PROPOSED }), thread({ ownProposal: PROPOSED }), commands);
+		await wait();
+		vi.useFakeTimers();
+		await fireEvent.click(screen.getByRole('button', { name: 'Approve' }));
+		await act(() => vi.advanceTimersByTimeAsync(POLL_MS));
+		expect(outcome).toHaveBeenCalledWith('3', 'k1');
+		expect(screen.getByRole('alert').textContent).toBe('Go for 1 proposal refused: task-done.');
+		expect(screen.getByRole('region', { name: 'Waiting for your go' })).toBeTruthy();
 	});
 });

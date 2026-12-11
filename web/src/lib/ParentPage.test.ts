@@ -2,6 +2,7 @@ import { act, fireEvent, render, screen, within } from '@testing-library/svelte'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import ParentPage from './ParentPage.svelte';
 import { summary } from './board.fixture';
+import type { Outcome } from './commands';
 import type { TaskGraph } from './parent';
 import { entry } from './thread.fixture';
 
@@ -259,15 +260,66 @@ describe('ParentPage', () => {
 		await fireEvent.click(within(panel).getAllByRole('button', { name: 'Approve' })[1]);
 		await settle();
 		expect(decide).toHaveBeenCalledWith('approve', '10', 'k1', ['2']);
-		expect(screen.getByText('Go for 1 proposal sent.')).toBeTruthy();
+		expect(screen.getByText('Go for 1 proposal sent: waiting for Gordon to apply it.')).toBeTruthy();
 		expect(load).toHaveBeenCalledTimes(2);
 		// "All" is the proposals shown: a proposal made since is not decided unseen.
 		await fireEvent.click(within(panel).getByRole('button', { name: 'Reject all 2' }));
 		await settle();
 		expect(decide).toHaveBeenLastCalledWith('reject', '10', 'k1', ['1', '2']);
-		expect(screen.getByText('No-go for 2 proposals sent.')).toBeTruthy();
+		expect(screen.getByText('No-go for 2 proposals sent: waiting for Gordon to apply it.')).toBeTruthy();
 		await fireEvent.click(within(panel).getByRole('button', { name: 'Approve all 2' }));
 		await settle();
 		expect(decide).toHaveBeenLastCalledWith('approve', '10', 'k1', ['1', '2']);
+	});
+
+	describe('after a sent decision', () => {
+		// Shorter than REFRESH: the recorded answer, not the page's refresh, reads the graph again.
+		const OUTCOME_POLL = REFRESH / 4;
+		const proposal = { id: '2', title: 'Alert rule', mode: 'DO' as const, task: null, blockedBy: [], outcome: null };
+		const proposed: TaskGraph = {
+			...GRAPH,
+			agentSubtasks: { proposals: [{ ...proposal, state: 'PROPOSED' }], wake: null }
+		};
+		const approved: TaskGraph = {
+			...GRAPH,
+			agentSubtasks: { proposals: [{ ...proposal, state: 'APPROVED' }], wake: null }
+		};
+
+		function decideWith(load: ReturnType<typeof loader>, answer: Outcome) {
+			const decide = vi.fn(async (_d: string, id: string) => ({ task: id, command: 'approve-subtasks', duplicate: false }));
+			const outcome = vi.fn(async () => answer);
+			render(ParentPage, {
+				id: '10',
+				load,
+				now: () => NOW,
+				refreshMs: REFRESH,
+				decide,
+				outcome,
+				newKey: () => 'k1',
+				outcomePollMs: OUTCOME_POLL
+			});
+			return outcome;
+		}
+
+		it('asks its command and says why it was refused', async () => {
+			const outcome = decideWith(loader(proposed), { state: 'refused', unchanged: false, reason: 'task-done' });
+			await settle();
+			await fireEvent.click(screen.getByRole('button', { name: 'Approve' }));
+			await act(() => vi.advanceTimersByTimeAsync(OUTCOME_POLL));
+			expect(outcome).toHaveBeenCalledWith('10', 'k1');
+			expect(screen.getByRole('alert').textContent).toBe('Go for 1 proposal refused: task-done.');
+		});
+
+		it('reads the graph again once its command is recorded, and says approved', async () => {
+			const load = loader(proposed, proposed, approved);
+			decideWith(load, { state: 'recorded' });
+			await settle();
+			await fireEvent.click(screen.getByRole('button', { name: 'Approve' }));
+			await settle();
+			expect(load).toHaveBeenCalledTimes(2);
+			await act(() => vi.advanceTimersByTimeAsync(OUTCOME_POLL));
+			expect(load).toHaveBeenCalledTimes(3);
+			expect(screen.getByText('1 proposal approved.')).toBeTruthy();
+		});
 	});
 });

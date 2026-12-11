@@ -3,7 +3,7 @@
 	// A parent task's page: its header, its subtasks' blocked-by graph and
 	// a card per subtask with its last message. Read every REFRESH_MS
 	// while the tab is visible, like the board.
-	import { onMount } from 'svelte';
+	import { onDestroy, onMount } from 'svelte';
 	import ChildCard from './ChildCard.svelte';
 	import GraphEditor from './GraphEditor.svelte';
 	import ProposalsPanel from './ProposalsPanel.svelte';
@@ -11,7 +11,10 @@
 	import { APP_TITLE } from './inbox';
 	import { childCounts, overlapText, REFRESH_MS, scheduleText, type TaskGraph } from './parent';
 	import type { RelationsApi } from './relations';
-	import { decisionMessage, type Decision, type DecisionReceipt } from './subtasks';
+	import { DecisionTracker, decisionView, type ReadOutcome } from './decision.svelte';
+	import { OUTCOME_POLL_MS } from './graphedit';
+	import { RELATION_POLL_LIMIT_MS } from './relations';
+	import { stillProposed, type Decision, type DecisionReceipt } from './subtasks';
 	import { statusLabel, threadHref } from './thread';
 
 	interface Props {
@@ -27,9 +30,11 @@
 		newKey?: () => string;
 		/** Sends the owner's decision on the task's proposals (sendDecision bound to fetch). */
 		decide?: (decision: Decision, id: string, key: string, proposals: string[]) => Promise<DecisionReceipt>;
-		/** How often a sent relation's outcome, and then its edge, is read. */
+		/** Asks what became of a sent decision's command (commandOutcome); without it only the graph says. */
+		outcome?: ReadOutcome;
+		/** How often a sent relation's or decision's outcome, and then its edge, is read. */
 		outcomePollMs?: number;
-		/** How long, in visible time, a sent relation's outcome is read before it is shown as unknown. */
+		/** How long, in visible time, a sent relation's or decision's outcome is read before it is shown as unknown. */
 		outcomePollLimitMs?: number;
 		relationPollMs?: number;
 	}
@@ -44,13 +49,23 @@
 		outcomePollMs,
 		outcomePollLimitMs,
 		relationPollMs,
-		decide
+		decide,
+		outcome
 	}: Props = $props();
 	let deciding = $state(false);
+	const tracker = new DecisionTracker();
+	onDestroy(() => tracker.clear());
 
 	let graph = $state<TaskGraph | null | undefined>();
 	let error = $state<string | undefined>();
-	let notice = $state<string | undefined>();
+	const notice = $derived(
+		tracker.sent &&
+			decisionView(
+				tracker.sent,
+				tracker.outcome,
+				graph?.agentSubtasks ? !stillProposed(tracker.sent.proposals, null, graph.agentSubtasks) : false
+			)
+	);
 	let readAt = $state(0);
 	let reading = false;
 
@@ -91,12 +106,20 @@
 			return;
 		}
 		deciding = true;
+		tracker.clear();
 		try {
-			const receipt = await decide(decision, id, newKey(), proposals);
-			notice = decisionMessage(decision, proposals.length, receipt.duplicate);
+			const key = newKey();
+			const receipt = await decide(decision, id, key, proposals);
 			error = undefined;
+			const sent = { decision, task: id, key, proposals, duplicate: receipt.duplicate };
+			tracker.track(
+				sent,
+				outcome,
+				outcomePollMs ?? OUTCOME_POLL_MS,
+				outcomePollLimitMs ?? RELATION_POLL_LIMIT_MS,
+				() => void refresh()
+			);
 		} catch (e) {
-			notice = undefined;
 			error = `Could not send the decision: ${e instanceof Error ? e.message : String(e)}`;
 			return;
 		} finally {
@@ -147,7 +170,7 @@
 			</p>
 		</header>
 		{#if notice}
-			<p class="notice" role="status">{notice}</p>
+			<p class="notice {notice.tone}" role={notice.role}>{notice.text}</p>
 		{/if}
 		{#if graph.agentSubtasks && graph.agentSubtasks.proposals.length > 0}
 			<ProposalsPanel subtasks={graph.agentSubtasks} {ondecide} busy={deciding || !decide} />
@@ -229,7 +252,21 @@
 		margin: 0;
 		padding: var(--space-2) var(--space-4);
 		border-radius: var(--radius-sm);
+	}
+	.info {
 		color: var(--color-info);
 		background: var(--color-info-bg);
+	}
+	.success {
+		color: var(--color-success);
+		background: var(--color-success-bg);
+	}
+	.neutral {
+		color: var(--color-neutral);
+		background: var(--color-neutral-bg);
+	}
+	.danger {
+		color: var(--color-danger);
+		background: var(--color-danger-bg);
 	}
 </style>

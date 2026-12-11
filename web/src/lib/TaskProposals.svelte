@@ -4,12 +4,14 @@
 	// with its proposal id; on a parent whose agent's proposals wait, the
 	// Agent subtasks panel, deciding the proposals it shows. The outcome
 	// stays under them, focused so the keyboard keeps its place once the
-	// buttons go. A sent decision is only queued: the page's surroundings are
-	// read again until its proposals are decided, as the relation poll does.
-	import { tick } from 'svelte';
+	// buttons go. A sent decision is only queued: its command is asked what
+	// the worker made of it (decision.svelte.ts), and the page's
+	// surroundings are read again until its proposals are decided, as the
+	// relation poll does, or until Gordon says it did nothing.
+	import { onDestroy, tick } from 'svelte';
 	import ProposalsPanel from './ProposalsPanel.svelte';
+	import { DecisionTracker, decisionView, didNothing, type ReadOutcome } from './decision.svelte';
 	import {
-		decisionMessage,
 		stillProposed,
 		waiting,
 		type AgentSubtasks,
@@ -27,6 +29,8 @@
 		agentSubtasks: AgentSubtasks;
 		/** Sends the owner's decision (sendDecision bound to fetch); without it the page only reads. */
 		decide?: (decision: Decision, id: string, key: string, proposals: string[]) => Promise<DecisionReceipt>;
+		/** Asks what became of a sent decision's command (commandOutcome); without it only the page's proposals say. */
+		outcome?: ReadOutcome;
 		newKey: () => string;
 		/** Reads the page's surroundings again once a decision is stored. */
 		ondecided: () => void;
@@ -41,6 +45,7 @@
 		ownProposal,
 		agentSubtasks,
 		decide,
+		outcome,
 		newKey,
 		ondecided,
 		pollMs = RELATION_POLL_MS,
@@ -48,15 +53,16 @@
 	}: Props = $props();
 
 	let deciding = $state(false);
-	let notice = $state<string | undefined>();
 	let error = $state<string | undefined>();
-	let outcome = $state<HTMLElement | undefined>();
-	/** The proposals of the last decision sent. */
-	let sent = $state<string[]>([]);
+	let line = $state<HTMLElement | undefined>();
+	const tracker = new DecisionTracker();
+	onDestroy(() => tracker.clear());
 
 	const proposed = $derived(ownProposal?.state === 'PROPOSED' ? ownProposal : null);
 	const open = $derived(waiting(agentSubtasks).length > 0);
-	const awaited = $derived(stillProposed(sent, ownProposal, agentSubtasks));
+	const pending = $derived(stillProposed(tracker.sent?.proposals ?? [], ownProposal, agentSubtasks));
+	const awaited = $derived(pending && !didNothing(tracker.outcome));
+	const view = $derived(tracker.sent && decisionView(tracker.sent, tracker.outcome, !pending));
 
 	$effect(() => {
 		if (!awaited) {
@@ -79,20 +85,21 @@
 			return;
 		}
 		deciding = true;
+		tracker.clear();
 		try {
-			const receipt = await decide(decision, parent, newKey(), proposals);
-			notice = decisionMessage(decision, proposals.length, receipt.duplicate);
+			const key = newKey();
+			const receipt = await decide(decision, parent, key, proposals);
 			error = undefined;
-			sent = proposals;
+			const sent = { decision, task: parent, key, proposals, duplicate: receipt.duplicate };
+			tracker.track(sent, outcome, pollMs, pollLimitMs, ondecided);
 		} catch (e) {
-			notice = undefined;
 			error = `Could not send the decision: ${e instanceof Error ? e.message : String(e)}`;
 		} finally {
 			deciding = false;
 		}
 		await tick();
-		outcome?.focus();
-		if (notice) {
+		line?.focus();
+		if (tracker.sent) {
 			ondecided();
 		}
 	}
@@ -123,10 +130,10 @@
 {#if open}
 	<ProposalsPanel subtasks={agentSubtasks} ondecide={(d, proposals) => send(d, id, proposals)} busy={deciding || !decide} />
 {/if}
-{#if notice}
-	<p class="notice" role="status" tabindex="-1" bind:this={outcome}>{notice}</p>
+{#if view}
+	<p class="line {view.tone}" role={view.role} tabindex="-1" bind:this={line}>{view.text}</p>
 {:else if error}
-	<p class="error" role="alert" tabindex="-1" bind:this={outcome}>{error}</p>
+	<p class="line danger" role="alert" tabindex="-1" bind:this={line}>{error}</p>
 {/if}
 
 <style>
@@ -147,17 +154,24 @@
 		gap: var(--space-2);
 		margin: 0;
 	}
-	.notice,
-	.error {
+	.line {
 		margin: 0;
 		padding: var(--space-2) var(--space-4);
 		border-radius: var(--radius-sm);
 	}
-	.notice {
+	.info {
 		color: var(--color-info);
 		background: var(--color-info-bg);
 	}
-	.error {
+	.success {
+		color: var(--color-success);
+		background: var(--color-success-bg);
+	}
+	.neutral {
+		color: var(--color-neutral);
+		background: var(--color-neutral-bg);
+	}
+	.danger {
 		color: var(--color-danger);
 		background: var(--color-danger-bg);
 	}
