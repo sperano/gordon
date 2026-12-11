@@ -257,6 +257,9 @@ type Ledger interface {
 	// Vikunja import's read-only tasks): every command on it but a cancel
 	// of a run still live on it is refused.
 	TaskArchived(taskID int64) bool
+	// TaskDeleted reports whether a Vikunja task's row was deleted (the
+	// delete command): a second delete changes nothing.
+	TaskDeleted(taskID int64) bool
 	// RunTask is how a Vikunja task's new runs are keyed (run.TaskKey):
 	// by its row's Gordon id, a task without a row given one from seed
 	// first, their branch kept kelos/vikunja-<id> when its runs pushed
