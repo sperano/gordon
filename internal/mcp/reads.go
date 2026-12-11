@@ -9,8 +9,7 @@ import (
 	"github.com/sperano/gordon/internal/store"
 )
 
-// taskArgs is the task_id every tool takes; 0 is the agent's own task
-// (an ask token has none and must name one).
+// taskArgs is the task_id every tool takes; 0 is the agent's own task.
 type taskArgs struct {
 	TaskID int64 `json:"task_id"`
 }
@@ -66,19 +65,19 @@ type scopedArgs interface {
 
 // resolve decodes a call's arguments into args (a pointer), checks them
 // and resolves their task.
-func (s *Server) resolve(ctx context.Context, who Principal, raw json.RawMessage, args scopedArgs) (scoped, *toolError) {
+func (s *Server) resolve(ctx context.Context, own int64, raw json.RawMessage, args scopedArgs) (scoped, *toolError) {
 	if err := decodeArgs(raw, args); err != nil {
 		return scoped{}, err
 	}
 	if err := args.check(); err != nil {
 		return scoped{}, err
 	}
-	return s.targetOf(ctx, who, args.taskID())
+	return s.target(ctx, own, args.taskID())
 }
 
-func (s *Server) getTask(ctx context.Context, who Principal, raw json.RawMessage) (any, *toolError) {
+func (s *Server) getTask(ctx context.Context, own int64, raw json.RawMessage) (any, *toolError) {
 	var a taskArgs
-	t, err := s.resolve(ctx, who, raw, &a)
+	t, err := s.resolve(ctx, own, raw, &a)
 	if err != nil {
 		return nil, err
 	}
@@ -90,11 +89,9 @@ func (s *Server) getTask(ctx context.Context, who Principal, raw json.RawMessage
 		}
 		description = vt.Description
 	}
-	// who.Task is never NoVikunjaID: target found the caller's row by it.
-	// An ask token has no task of its own.
-	own := who.Task != 0 && t.Row.VikunjaID == who.Task
+	// own is never NoVikunjaID: target found the caller's row by it.
 	return structured(Task{TaskSummary: summary(t.ID, t.Row), Effort: t.Row.Effort, Local: t.Row.Local,
-		ManualSteps: t.Row.ManualSteps, FixSuggestions: t.Row.FixSuggestions, Own: own,
+		ManualSteps: t.Row.ManualSteps, FixSuggestions: t.Row.FixSuggestions, Own: t.Row.VikunjaID == own,
 		Description: description}), nil
 }
 
@@ -139,9 +136,9 @@ type TranscriptEntry struct {
 	Body   string    `json:"body,omitempty"`
 }
 
-func (s *Server) readTranscript(ctx context.Context, who Principal, raw json.RawMessage) (any, *toolError) {
+func (s *Server) readTranscript(ctx context.Context, own int64, raw json.RawMessage) (any, *toolError) {
 	var a transcriptArgs
-	t, err := s.resolve(ctx, who, raw, &a)
+	t, err := s.resolve(ctx, own, raw, &a)
 	if err != nil {
 		return nil, err
 	}
@@ -182,9 +179,9 @@ type Relation struct {
 // relatedOf reads the tasks related to the call's task that the token
 // reads: a related task's relations two hops from the token's task are
 // left out.
-func (s *Server) relatedOf(ctx context.Context, who Principal, raw json.RawMessage) (int64, []store.RelatedTask, *toolError) {
+func (s *Server) relatedOf(ctx context.Context, own int64, raw json.RawMessage) (int64, []store.RelatedTask, *toolError) {
 	var a taskArgs
-	t, err := s.resolve(ctx, who, raw, &a)
+	t, err := s.resolve(ctx, own, raw, &a)
 	if err != nil {
 		return 0, nil, err
 	}
@@ -194,15 +191,15 @@ func (s *Server) relatedOf(ctx context.Context, who Principal, raw json.RawMessa
 	}
 	visible := make([]store.RelatedTask, 0, len(related))
 	for _, r := range related {
-		if t.within(r) {
+		if t.within(r.ID) {
 			visible = append(visible, r)
 		}
 	}
 	return t.ID, visible, nil
 }
 
-func (s *Server) listRelations(ctx context.Context, who Principal, raw json.RawMessage) (any, *toolError) {
-	id, related, err := s.relatedOf(ctx, who, raw)
+func (s *Server) listRelations(ctx context.Context, own int64, raw json.RawMessage) (any, *toolError) {
+	id, related, err := s.relatedOf(ctx, own, raw)
 	if err != nil {
 		return nil, err
 	}
@@ -219,8 +216,8 @@ type Subtasks struct {
 	Subtasks []TaskSummary `json:"subtasks"`
 }
 
-func (s *Server) listSubtasks(ctx context.Context, who Principal, raw json.RawMessage) (any, *toolError) {
-	id, related, err := s.relatedOf(ctx, who, raw)
+func (s *Server) listSubtasks(ctx context.Context, own int64, raw json.RawMessage) (any, *toolError) {
+	id, related, err := s.relatedOf(ctx, own, raw)
 	if err != nil {
 		return nil, err
 	}

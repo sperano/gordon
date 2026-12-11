@@ -39,9 +39,9 @@ type Attachment struct {
 	Missing   string    `json:"missing,omitempty"`
 }
 
-func (s *Server) listAttachments(ctx context.Context, who Principal, raw json.RawMessage) (any, *toolError) {
+func (s *Server) listAttachments(ctx context.Context, own int64, raw json.RawMessage) (any, *toolError) {
 	var a taskArgs
-	t, err := s.resolve(ctx, who, raw, &a)
+	t, err := s.resolve(ctx, own, raw, &a)
 	if err != nil {
 		return nil, err
 	}
@@ -84,9 +84,9 @@ var errOverCap = errors.New("attachment over the cap")
 // content: text when it is UTF-8 text, an image, else an embedded blob.
 // The attachment must be listed on the task: an id of another task's
 // attachment is not found, as is one whose content Gordon does not hold.
-func (s *Server) getAttachment(ctx context.Context, who Principal, raw json.RawMessage) (any, *toolError) {
+func (s *Server) getAttachment(ctx context.Context, own int64, raw json.RawMessage) (any, *toolError) {
 	var a attachmentArgs
-	t, err := s.resolve(ctx, who, raw, &a)
+	t, err := s.resolve(ctx, own, raw, &a)
 	if err != nil {
 		return nil, err
 	}

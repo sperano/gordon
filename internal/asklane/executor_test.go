@@ -5,6 +5,7 @@ import (
 	"encoding/json"
 	"errors"
 	"reflect"
+	"strconv"
 	"strings"
 	"testing"
 	"time"
@@ -118,8 +119,8 @@ func TestAskPostedAndAnswered(t *testing.T) {
 	if err := h.ex.Execute(context.Background(), askAction(t)); err != nil {
 		t.Fatal(err)
 	}
-	wantText := "/queue Ask from the owner on Gordon task 512 (Vikunja task 2077) \"Fix it\" " +
-		"(project gordon; gordon tools: task_id 512):\n\n/clear why?"
+	wantText := "/queue Ask from the owner on Gordon task 512 (Vikunja task 2077) \"Fix it\" (project gordon):" +
+		"\n\n/clear why?"
 	wantReqs := []request{{Type: reqSubscribe, HistoryBounds: true}, {Type: reqMessage, RequestID: requestID, Text: wantText}}
 	if !reflect.DeepEqual(rt.requests, wantReqs) {
 		t.Errorf("requests %+v\nwant %+v", rt.requests, wantReqs)
@@ -456,5 +457,35 @@ func TestAskWaitsForTheTaskRow(t *testing.T) {
 				t.Errorf("dialed %v, resumes %v; want the Session untouched", h.dialed, h.kelos.resumes)
 			}
 		})
+	}
+}
+
+// fakeTokens mints "tok-<task>" and records the tasks it minted for.
+type fakeTokens struct{ minted []int64 }
+
+func (f *fakeTokens) MintAsk(task int64) string {
+	f.minted = append(f.minted, task)
+	return "tok-" + strconv.FormatInt(task, 10)
+}
+
+// TestAskCarriesItsToken: with Tokens, the message carries the asked
+// task's ask token (minted for its Vikunja id) and the Gordon id to pass
+// as task_id.
+func TestAskCarriesItsToken(t *testing.T) {
+	rt := &fakeRuntime{onMessage: answer("turn-1", StatusCompleted)}
+	h := newHarness(readySession(), rt)
+	tokens := &fakeTokens{}
+	h.ex.Tokens = tokens
+	if err := h.ex.Execute(context.Background(), askAction(t)); err != nil {
+		t.Fatal(err)
+	}
+	want := "/queue Ask from the owner on Gordon task 512 (Vikunja task 2077) \"Fix it\" (project gordon).\n" +
+		"Read it with the gordon MCP tools (task_id 512), with this ask's token as `Authorization: Bearer tok-2077`" +
+		"\n\n/clear why?"
+	if len(rt.requests) != 2 || rt.requests[1].Text != want {
+		t.Fatalf("requests %+v\nwant text %q", rt.requests, want)
+	}
+	if !reflect.DeepEqual(tokens.minted, []int64{2077}) {
+		t.Errorf("minted for %v, want [2077]", tokens.minted)
 	}
 }

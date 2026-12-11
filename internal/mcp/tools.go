@@ -161,12 +161,12 @@ type runner func(ctx context.Context, task int64, args json.RawMessage) (any, *t
 
 func (s *Server) runners() map[string]runner {
 	return map[string]runner{
-		ToolGetTask:         asTask(s.getTask),
-		ToolReadTranscript:  asTask(s.readTranscript),
-		ToolListRelations:   asTask(s.listRelations),
-		ToolListSubtasks:    asTask(s.listSubtasks),
-		ToolListAttachments: asTask(s.listAttachments),
-		ToolGetAttachment:   asTask(s.getAttachment),
+		ToolGetTask:         s.getTask,
+		ToolReadTranscript:  s.readTranscript,
+		ToolListRelations:   s.listRelations,
+		ToolListSubtasks:    s.listSubtasks,
+		ToolListAttachments: s.listAttachments,
+		ToolGetAttachment:   s.getAttachment,
 		// The steps tools, with no steps store, answer unavailable.
 		ToolSetPostMergeSteps:  s.withSteps(s.setPostMergeSteps),
 		ToolListPostMergeSteps: s.withSteps(s.listPostMergeSteps),
@@ -178,16 +178,6 @@ func (s *Server) runners() map[string]runner {
 		ToolCreateSubtasks: s.withCommands(s.createSubtasks),
 		ToolWaitSubtasks:   s.withCommands(s.waitForSubtasks),
 		ToolMoveTask:       s.withCommands(s.moveTask),
-	}
-}
-
-// read is a read tool: it answers any principal within its scope.
-type read func(ctx context.Context, who Principal, args json.RawMessage) (any, *toolError)
-
-// asTask runs fn for the agent of Vikunja task task.
-func asTask(fn read) runner {
-	return func(ctx context.Context, task int64, args json.RawMessage) (any, *toolError) {
-		return fn(ctx, Principal{Task: task}, args)
 	}
 }
 

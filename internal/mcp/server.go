@@ -216,7 +216,7 @@ func validID(id json.RawMessage) bool {
 
 // dispatch runs one request's method for principal who: a task's agent
 // gets the task tools, the cluster triage identity its own, an ask
-// Session the read tools over its project.
+// token the task tools' reads.
 func (s *Server) dispatch(ctx context.Context, who Principal, req request) (any, *rpcError) {
 	switch req.Method {
 	case "initialize":
@@ -227,7 +227,7 @@ func (s *Server) dispatch(ctx context.Context, who Principal, req request) (any,
 		switch {
 		case who.Identity == IdentityClusterTriage:
 			return map[string]any{"tools": triageToolList}, nil
-		case who.Project != "":
+		case who.Ask:
 			return map[string]any{"tools": askToolList}, nil
 		}
 		return map[string]any{"tools": toolList}, nil
@@ -235,8 +235,8 @@ func (s *Server) dispatch(ctx context.Context, who Principal, req request) (any,
 		switch {
 		case who.Identity == IdentityClusterTriage:
 			return s.callTool(ctx, 0, s.triageRunners(), req.Params)
-		case who.Project != "":
-			return s.callTool(ctx, 0, s.askRunners(who.Project), req.Params)
+		case who.Ask:
+			return s.callTool(ctx, who.Task, s.askRunners(), req.Params)
 		}
 		return s.callTool(ctx, who.Task, s.runners(), req.Params)
 	default:
@@ -269,8 +269,8 @@ func instructionsOf(who Principal) string {
 	switch {
 	case who.Identity == IdentityClusterTriage:
 		return triageInstructions
-	case who.Project != "":
-		return askInstructions(who.Project)
+	case who.Ask:
+		return askInstructions
 	}
 	return instructions
 }

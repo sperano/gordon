@@ -66,46 +66,11 @@ type scoped struct {
 	// related to it) when the task is a related one; nil for the token's
 	// own task, all of whose relations are in scope.
 	Scope map[int64]bool
-	// Project, for an ask token, is the project whose tasks it reads:
-	// Scope is unused.
-	Project string
 }
 
-// within reports whether the token reads r, a task related to the
-// scoped one.
-func (t scoped) within(r store.RelatedTask) bool {
-	if t.Project != "" {
-		return r.Row.Project == t.Project
-	}
-	return t.Scope == nil || t.Scope[r.ID]
-}
-
-// targetOf resolves a read call's task_id for principal who: an ask
-// token's within its project, a task token's within its task's scope.
-func (s *Server) targetOf(ctx context.Context, who Principal, taskID int64) (scoped, *toolError) {
-	if who.Project != "" {
-		return s.projectTarget(ctx, who.Project, taskID)
-	}
-	return s.target(ctx, who.Task, taskID)
-}
-
-// projectTarget resolves an ask token's task_id, which it must name: a
-// task of project. A task of another project is refused the same
-// whether or not it exists.
-func (s *Server) projectTarget(ctx context.Context, project string, taskID int64) (scoped, *toolError) {
-	if taskID == 0 {
-		return scoped{}, &toolError{result: ResultInvalid, rpc: true,
-			msg: "task_id is required: the Gordon task id the ask names"}
-	}
-	row, err := s.reads.Store.TaskByID(ctx, taskID)
-	if err != nil && !errors.Is(err, store.ErrNoTask) {
-		return scoped{}, s.unavailable("task row", err)
-	}
-	if err != nil || row.Project != project {
-		return scoped{}, fail(ResultRefused, "task %d is not a task of project %s", taskID, project)
-	}
-	return scoped{ID: taskID, Row: row, Project: project}, nil
-}
+// within reports whether the token reads Gordon task id, a task related
+// to the scoped one.
+func (t scoped) within(id int64) bool { return t.Scope == nil || t.Scope[id] }
 
 // target resolves a call's task_id for the agent of Vikunja task own:
 // its own task when taskID is 0, else a task directly related to it. A

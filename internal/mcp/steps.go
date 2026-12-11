@@ -99,7 +99,7 @@ func (s *Server) setPostMergeSteps(ctx context.Context, own int64, raw json.RawM
 
 func (s *Server) listPostMergeSteps(ctx context.Context, own int64, raw json.RawMessage) (any, *toolError) {
 	var a taskArgs
-	t, err := s.resolve(ctx, Principal{Task: own}, raw, &a)
+	t, err := s.resolve(ctx, own, raw, &a)
 	if err != nil {
 		return nil, err
 	}
