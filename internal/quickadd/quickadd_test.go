@@ -33,14 +33,14 @@ func TestParseSetsEveryField(t *testing.T) {
 	line := "Add retry +courge @codex *discuss *local *manual !high #12 #parent:7 #blocked-by:9 to the worker"
 	got := quickadd.Parse(line, "gordon", catalog())
 	want := quickadd.Result{
-		Title: "Add retry to the worker", Project: "courge", Agent: "codex", Mode: "discuss", Effort: "high",
+		Title: "Add retry to the worker", Project: "courge", Agent: "codex", Mode: "plan", Effort: "high",
 		Local: true, ManualSteps: true,
 		Relations: []quickadd.Relation{{Kind: "related", Task: 12, Chip: 6}, {Kind: "parent", Task: 7, Chip: 7},
 			{Kind: "blocked", Task: 9, Chip: 8}},
 		Chips: []quickadd.Chip{
 			chip(quickadd.KindProject, 10, 17, "+courge", "courge"),
 			chip(quickadd.KindAgent, 18, 24, "@codex", "codex"),
-			chip(quickadd.KindMode, 25, 33, "*discuss", "discuss"),
+			chip(quickadd.KindMode, 25, 33, "*discuss", "plan"),
 			chip(quickadd.KindFlag, 34, 40, "*local", "local"),
 			chip(quickadd.KindFlag, 41, 48, "*manual", "manual-steps"),
 			chip(quickadd.KindEffort, 49, 54, "!high", "high"),
@@ -54,6 +54,15 @@ func TestParseSetsEveryField(t *testing.T) {
 	}
 	if !got.OK() {
 		t.Fatal("OK() = false for a line without error")
+	}
+}
+
+func TestParseReadsPlanMode(t *testing.T) {
+	t.Parallel()
+	got := quickadd.Parse("Sketch it *plan", "gordon", catalog())
+	want := []quickadd.Chip{chip(quickadd.KindMode, 10, 15, "*plan", "plan")}
+	if got.Mode != quickadd.ModePlan || got.Title != "Sketch it" || !reflect.DeepEqual(got.Chips, want) {
+		t.Fatalf("Parse: mode %q, title %q, chips %+v; want plan, \"Sketch it\", %+v", got.Mode, got.Title, got.Chips, want)
 	}
 }
 
@@ -103,6 +112,7 @@ func TestParseFlagsUnknownValues(t *testing.T) {
 		"t #child:4":        bad(quickadd.KindRelation, 2, 10, "#child:4", "pick a task: #<id>, #parent:<id>, #blocked:<id> or #related:<id>"),
 		"t #0":              bad(quickadd.KindRelation, 2, 4, "#0", "pick a task: #<id>, #parent:<id>, #blocked:<id> or #related:<id>"),
 		"t *do *discuss":    bad(quickadd.KindMode, 6, 14, "*discuss", "the mode is already do"),
+		"t *plan *discuss":  bad(quickadd.KindMode, 8, 16, "*discuss", "the mode is already plan"),
 		"t @codex @codex":   bad(quickadd.KindAgent, 9, 15, "@codex", "the agent is already codex"),
 		"t !low !high":      bad(quickadd.KindEffort, 7, 12, "!high", "the effort is already low"),
 		"t #4 #parent:4":    bad(quickadd.KindRelation, 5, 14, "#parent:4", "task #4 is already related"),

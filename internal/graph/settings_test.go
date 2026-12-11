@@ -48,7 +48,7 @@ func TestProjectSettingsPage(t *testing.T) {
 		reviewers maxConcurrencySlots settings { `+settingsFields+` }
 		askLane { session agent turnTimeoutSeconds lastAsk { task at status } lastReply { task at status } } } }`)
 	wantData(t, a, `{"projectSettings":{"project":"gordon","repository":"","workspace":"","projects":["gordon","wiki"],
-		"modes":["ASK","DO","DISCUSS"],
+		"modes":["ASK","DO","PLAN"],
 		"reviewers":["pr-challenger","idiomatic-go","idiomatic-rust","idiomatic-swift","idiomatic-typescript"],
 		"maxConcurrencySlots":100,
 		"settings":{"project":"gordon","color":"blue","defaultAgent":"gpt-sol","defaultMode":"ASK","defaultEffort":"high",
@@ -103,7 +103,7 @@ func TestProjectSettingsPageRefusals(t *testing.T) {
 }
 
 const editGordon = `mutation { updateProjectSettings(project: "gordon", settings: {color: "teal", defaultAgent: "claude-fable",
-	defaultMode: DISCUSS, defaultEffort: "max", reviewers: ["idiomatic-go", "pr-challenger"], concurrencySlots: 3, fixSuggestions: false}`
+	defaultMode: PLAN, defaultEffort: "max", reviewers: ["idiomatic-go", "pr-challenger"], concurrencySlots: 3, fixSuggestions: false}`
 
 // TestUpdateProjectSettingsReplacesThem: the edit replaces every field,
 // records the owner and answers the stored row.
@@ -112,7 +112,7 @@ func TestUpdateProjectSettingsReplacesThem(t *testing.T) {
 	s.Settings["gordon"] = store.ProjectSettings{Project: "gordon", Color: "blue", DefaultAgent: "gpt-sol", DefaultMode: store.ModeAsk,
 		FixSuggestions: true, UpdatedAt: settingsRead, UpdatedBy: "someone"}
 	wantData(t, asOwner(t, s, editGordon+`) { `+settingsFields+` } }`),
-		`{"updateProjectSettings":{"project":"gordon","color":"teal","defaultAgent":"claude-fable","defaultMode":"DISCUSS",
+		`{"updateProjectSettings":{"project":"gordon","color":"teal","defaultAgent":"claude-fable","defaultMode":"PLAN",
 			"defaultEffort":"max","reviewers":["idiomatic-go","pr-challenger"],"concurrencySlots":3,
 			"fixSuggestions":false,"updatedAt":"2026-12-07T11:00:00Z","updatedBy":"eric"}}`)
 	want := store.ProjectSettings{Project: "gordon", Color: "teal", DefaultAgent: "claude-fable", DefaultMode: store.ModeDiscuss,
@@ -153,7 +153,7 @@ func TestUpdateProjectSettingsNullEffortIsTheAgentsOwn(t *testing.T) {
 func TestUpdateProjectSettingsIfUnchanged(t *testing.T) {
 	s := editStore()
 	wantData(t, asOwner(t, s, `mutation { updateProjectSettings(project: "gordon", settings: {defaultAgent: "claude-fable",
-		defaultMode: DISCUSS, defaultEffort: "max", reviewers: ["idiomatic-go", "pr-challenger"], concurrencySlots: 3,
+		defaultMode: PLAN, defaultEffort: "max", reviewers: ["idiomatic-go", "pr-challenger"], concurrencySlots: 3,
 		fixSuggestions: false}, ifUpdatedAt: "2026-12-07T10:00:00.123456Z") { color defaultAgent updatedAt } }`),
 		`{"updateProjectSettings":{"color":"blue","defaultAgent":"claude-fable","updatedAt":"2026-12-07T11:00:00Z"}}`)
 	if got := s.Settings["gordon"].Color; got != "blue" {

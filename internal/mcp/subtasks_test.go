@@ -65,6 +65,20 @@ func TestCreateSubtasksQueuesTheBatch(t *testing.T) {
 	}
 }
 
+// TestCreateSubtasksReadsPlanAsDiscuss: a plan subtask is queued as the
+// command's discuss one, the same request as the call naming discuss.
+func TestCreateSubtasksReadsPlanAsDiscuss(t *testing.T) {
+	f, cmds, _ := withSubtasks(t)
+	discuss := accepted(t, f.call(ToolCreateSubtasks, batchArgs))
+	plan := accepted(t, f.call(ToolCreateSubtasks, strings.Replace(batchArgs, `"discuss"`, `"plan"`, 1)))
+	if len(cmds.accepted) != 1 || cmds.accepted[0].Subtasks.Items[0].Mode != event.SubtaskDiscuss {
+		t.Fatalf("commands %+v, want one with a discuss subtask", cmds.accepted)
+	}
+	if !plan.Duplicate || plan.RequestID != discuss.RequestID {
+		t.Fatalf("plan call %+v, want the discuss call's duplicate %q", plan, discuss.RequestID)
+	}
+}
+
 // TestDerivedRequestIDIsPerRun: without request_id, the same call in the
 // same run is a duplicate (a retry), in a later run a new request; a
 // request_id given is kept.

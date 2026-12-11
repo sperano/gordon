@@ -47,7 +47,7 @@ export function page(over: Partial<SettingsPage> = {}): SettingsPage {
 		projects: ['gordon', 'wiki'],
 		settings: settings(),
 		agents: AGENTS,
-		modes: ['ASK', 'DO', 'DISCUSS'],
+		modes: ['ASK', 'DO', 'PLAN'],
 		reviewers: ['pr-challenger', 'idiomatic-go'],
 		maxConcurrencySlots: 100,
 		askLane: askLane(),

@@ -28,8 +28,8 @@ func settingsStore() *graphtest.Store {
 func TestNewTaskOptions(t *testing.T) {
 	a := run(t, settingsStore(), `{ newTaskOptions { project defaultAgent defaultMode defaultEffort modes } }`)
 	wantData(t, a, `{"newTaskOptions":[
-		{"project":"gordon","defaultAgent":"gpt-sol","defaultMode":"ASK","defaultEffort":"high","modes":["ASK","DO","DISCUSS"]},
-		{"project":"wiki","defaultAgent":"claude-opus","defaultMode":"DO","defaultEffort":null,"modes":["DO","DISCUSS"]}]}`)
+		{"project":"gordon","defaultAgent":"gpt-sol","defaultMode":"ASK","defaultEffort":"high","modes":["ASK","DO","PLAN"]},
+		{"project":"wiki","defaultAgent":"claude-opus","defaultMode":"DO","defaultEffort":null,"modes":["DO","PLAN"]}]}`)
 }
 
 func TestNewTaskOptionsListEveryAgentByName(t *testing.T) {
@@ -71,7 +71,7 @@ func TestNewTaskOptionsOfAProjectWhoseDefaultAgentIsGone(t *testing.T) {
 	s.Settings = map[string]store.ProjectSettings{"wiki": {Project: "wiki", DefaultAgent: "retired", DefaultMode: store.ModeDiscuss}}
 	a := run(t, s, `{ newTaskOptions { project defaultAgent defaultMode } }`)
 	wantData(t, a, `{"newTaskOptions":[{"project":"gordon","defaultAgent":"claude-opus","defaultMode":"DO"},
-		{"project":"wiki","defaultAgent":null,"defaultMode":"DISCUSS"}]}`)
+		{"project":"wiki","defaultAgent":null,"defaultMode":"PLAN"}]}`)
 }
 
 func TestNewTaskOptionsHideADatabaseFailure(t *testing.T) {
@@ -87,7 +87,7 @@ func TestNewTaskOptionsHideADatabaseFailure(t *testing.T) {
 func TestCreateTaskStoresItsTypedFields(t *testing.T) {
 	s := settingsStore()
 	wantData(t, run(t, s, `mutation { createTask(project: "gordon", key: "n1", title: "Fix it", description: "*now* @x",
-		fields: {agent: "claude-fable", mode: DISCUSS, effort: "max", local: true, manualSteps: true, autoMerge: true, send: true,
+		fields: {agent: "claude-fable", mode: PLAN, effort: "max", local: true, manualSteps: true, autoMerge: true, send: true,
 			relations: [{kind: PARENT, other: 1}, {kind: BLOCKED_BY, other: "2"}]}) { project command duplicate } }`),
 		`{"createTask":{"project":"gordon","command":"create-task","duplicate":false}}`)
 	want := event.Command{Key: "web-n1", Name: event.CommandCreateTask, Project: "gordon",

@@ -333,16 +333,16 @@ describe('doHint', () => {
 		for (const status of ['BACKLOG', 'QUEUED', 'RUNNING', 'REVIEW', 'WAITING_ON_YOU'] as TaskStatus[]) {
 			expect(doHint(status, 'DO', [], true)).toBe(DO_HINTS.archived);
 			expect(doHint(status, 'DO', [{ number: 4 }], true)).toBe(DO_HINTS.archived);
-			expect(doHint(status, 'DISCUSS', [], true)).toBe(DO_HINTS.archived);
+			expect(doHint(status, 'PLAN', [], true)).toBe(DO_HINTS.archived);
 		}
 		expect(doHint('DONE', 'DO', [], true)).toBe(DO_HINTS.archived);
 		expect(doHint('WONT_DO', 'DO', [], true)).toBe(DO_HINTS.archived);
 	});
 
-	it('says a discuss task answers read-only, and a closed task only answers', () => {
-		expect(doHint('RUNNING', 'DISCUSS', [])).toBe(DO_HINTS.discuss);
-		expect(doHint('BACKLOG', 'DISCUSS', [])).toBe(DO_HINTS.discuss);
+	it('says a plan task answers read-only, and a closed task only answers', () => {
+		expect(doHint('RUNNING', 'PLAN', [])).toBe(DO_HINTS.plan);
+		expect(doHint('BACKLOG', 'PLAN', [])).toBe(DO_HINTS.plan);
 		expect(doHint('DONE', 'DO', [])).toBe(DO_HINTS.closed);
-		expect(doHint('WONT_DO', 'DISCUSS', [])).toBe(DO_HINTS.closed);
+		expect(doHint('WONT_DO', 'PLAN', [])).toBe(DO_HINTS.closed);
 	});
 });

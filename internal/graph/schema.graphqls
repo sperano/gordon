@@ -43,7 +43,7 @@ type Query {
   """
   The quick-add line parsed (at most 2048 bytes): a word starting with a
   sigil sets a field of the task createTask would create, the rest is its
-  title. +project, @agent, *mode or *flag (ask, do, discuss; local,
+  title. +project, @agent, *mode or *flag (ask, do, plan; local,
   manual-steps), !effort, and # for a related task by id (#12 related,
   #parent:12, #blocked:12, #related:12). A backslash before a sigil, or
   double quotes, keep a word as text. project is the project of a line
@@ -209,7 +209,7 @@ input ProjectSettingsInput {
   color: String
   "A configured agent."
   defaultAgent: String!
-  "ASK, DO or DISCUSS."
+  "ASK, DO or PLAN."
   defaultMode: TaskMode!
   "An effort the default agent takes; null for the agent's own."
   defaultEffort: String
@@ -253,7 +253,7 @@ type ProjectSettingsPage {
   settings: ProjectSettings
   "Every agent, by name, with the efforts it takes."
   agents: [NewTaskAgent!]!
-  "The modes a default may be: ASK, DO and DISCUSS. A default of ASK in a project without an ask lane gives new tasks DO."
+  "The modes a default may be: ASK, DO and PLAN. A default of ASK in a project without an ask lane gives new tasks DO."
   modes: [TaskMode!]!
   "The configured reviewers, by name."
   reviewers: [String!]!
@@ -337,7 +337,7 @@ without an ask lane) is refused, nothing stored.
 input NewTaskFields {
   "The agent variant the task is assigned to."
   agent: String
-  "ASK, DO or DISCUSS: the other modes run only on a task their owner created in Vikunja."
+  "ASK, DO or PLAN: the other modes run only on a task their owner created in Vikunja."
   mode: TaskMode
   effort: String
   local: Boolean = false
@@ -349,7 +349,7 @@ input NewTaskFields {
   """
   Ask now: once the task is created, send it its first message. In ASK
   mode the description (the title without one) goes to the project's ask
-  lane; in DO or DISCUSS mode the task is started, and its run reads the
+  lane; in DO or PLAN mode the task is started, and its run reads the
   description. False saves the task for later, in the backlog.
   """
   send: Boolean = false
@@ -445,7 +445,8 @@ enum TaskStatus {
 enum TaskMode {
   ASK
   DO
-  DISCUSS
+  "Was DISCUSS: a read-only run that plans the task before anything is built."
+  PLAN
   OPS
   AWS_APPLY
   ANSIBLE_APPLY
@@ -550,7 +551,7 @@ type OwnProposal {
 }
 
 """
-The subtasks an agent created on its task: a DISCUSS subtask is approved
+The subtasks an agent created on its task: a PLAN subtask is approved
 as it is created, a DO subtask is PROPOSED until the owner's
 approveSubtasks or rejectSubtasks.
 """
@@ -566,7 +567,7 @@ type SubtaskProposal {
   "Its proposal id, what approveSubtasks and rejectSubtasks take."
   id: ID!
   title: String!
-  "DO or DISCUSS."
+  "DO or PLAN."
   mode: TaskMode!
   state: ProposalState!
   "The created task; null until the worker created it (or for a proposal rejected before, or one that failed)."
@@ -969,7 +970,7 @@ type NewTaskProject {
   defaultMode: TaskMode!
   "The effort a task of the default agent takes when it names none; null for the agent's own."
   defaultEffort: String
-  "The modes a new task may take: DO and DISCUSS, and ASK when the project has an ask lane."
+  "The modes a new task may take: DO and PLAN, and ASK when the project has an ask lane."
   modes: [TaskMode!]!
   "Every agent, by name."
   agents: [NewTaskAgent!]!
@@ -1001,7 +1002,7 @@ type QuickAddChip {
   end: Int!
   "The token as written, sigil included."
   text: String!
-  "What it sets, in its canonical spelling: a project or agent name, a mode (ask, do, discuss), a flag (local, manual-steps, auto-merge), an effort, or <kind>:<id> for a relation (parent, blocked, related); null when error is set."
+  "What it sets, in its canonical spelling: a project or agent name, a mode (ask, do, plan), a flag (local, manual-steps, auto-merge), an effort, or <kind>:<id> for a relation (parent, blocked, related); null when error is set."
   value: String
   "What to show beside the value: a related task's title; null otherwise."
   detail: String
