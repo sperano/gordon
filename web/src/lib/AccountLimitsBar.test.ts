@@ -1,8 +1,8 @@
 import { act, render, screen, within } from '@testing-library/svelte';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import AccountLimitsBar from './AccountLimitsBar.svelte';
-import type { AccountLimit } from './limits';
-import { account, accountUsage } from './limits.fixture';
+import type { AccountLimit, HeaderLimits } from './limits';
+import { account, accountUsage, githubLimit } from './limits.fixture';
 
 const REFRESH = 1000;
 
@@ -13,14 +13,15 @@ const ACCOUNTS: AccountLimit[] = [
 	account({ credential: 'none', runner: 'none', state: 'UNKNOWN', windows: [], lastSuccessAt: null })
 ];
 
-/** A load answering each of answers in turn, then the last one again. */
-function loader(...answers: (AccountLimit[] | Error)[]) {
-	return vi.fn(async () => {
+/** A load answering each of answers' accounts in turn (no GitHub
+ * budget), then the last one again. */
+function loader(...answers: (AccountLimit[] | HeaderLimits | Error)[]) {
+	return vi.fn(async (): Promise<HeaderLimits> => {
 		const next = answers.length > 1 ? answers.shift()! : answers[0];
 		if (next instanceof Error) {
 			throw next;
 		}
-		return next;
+		return Array.isArray(next) ? { accounts: next, github: [] } : next;
 	});
 }
 
@@ -75,6 +76,27 @@ describe('AccountLimitsBar', () => {
 		]);
 	});
 
+	it("shows GitHub's budgets after the accounts, toned by what is left, the reading as the title", async () => {
+		const limits: HeaderLimits = {
+			accounts: [account({ state: 'CLEAR', windows: [] })],
+			github: [
+				githubLimit(),
+				githubLimit({ resource: 'graphql', limit: 5000, remaining: 500, used: 4500 }),
+				githubLimit({ resource: 'search', limit: 30, remaining: 0, used: 30 })
+			]
+		};
+		render(AccountLimitsBar, { load: loader(limits), refreshMs: REFRESH });
+		await act(() => vi.advanceTimersByTimeAsync(0));
+		expect(chips()).toEqual([
+			['Claude: no limit hit', 'chip success'],
+			['GitHub: 8000/9300 left (resets Fri 15:00 UTC)', 'chip success'],
+			['GitHub GraphQL: 500/5000 left (resets Fri 15:00 UTC)', 'chip warning'],
+			['GitHub search: 0/30 left (resets Fri 15:00 UTC)', 'chip danger']
+		]);
+		const items = within(screen.getByRole('list', { name: 'Account limits' })).getAllByRole('listitem');
+		expect(items[1].getAttribute('title')).toBe('1300 used; read Fri 14:00 UTC');
+	});
+
 	it('keeps the last answer under a failed read and clears the mark once read', async () => {
 		const load = loader(ACCOUNTS.slice(0, 1), new Error('down'), ACCOUNTS.slice(2, 3));
 		render(AccountLimitsBar, { load, refreshMs: REFRESH });
@@ -99,7 +121,7 @@ describe('AccountLimitsBar', () => {
 	});
 
 	it('starts no read while one is under way', async () => {
-		const load = vi.fn(() => new Promise<AccountLimit[]>(() => {}));
+		const load = vi.fn(() => new Promise<HeaderLimits>(() => {}));
 		render(AccountLimitsBar, { load, refreshMs: REFRESH });
 		await act(() => vi.advanceTimersByTimeAsync(3 * REFRESH));
 		expect(load).toHaveBeenCalledTimes(1);

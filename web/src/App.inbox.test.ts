@@ -18,7 +18,7 @@ function mount(pathname: string) {
     pathname,
     go,
     load: async () => EMPTY,
-    loadLimits: async () => [],
+    loadLimits: async () => ({ accounts: [], github: [] }),
     loadProjects: async () => [],
     loadBuildsStatus: async () => "OFF" as const,
     now: () => 0,

@@ -65,6 +65,8 @@ type Store struct {
 	// whatever its since; ActivitySince records the last since asked.
 	Activity      []store.AccountActivity
 	ActivitySince time.Time
+	// RateLimits are the readings GitHubRateLimits answers.
+	RateLimits []store.GitHubRateLimit
 	// Marks are the projects' marks, by project (none without an entry);
 	// Markers records who set each mark, in order.
 	Marks   map[string]store.ProjectMark
@@ -381,6 +383,16 @@ func (s *Store) AccountActivitySince(_ context.Context, since time.Time) ([]stor
 	}
 	s.ActivitySince = since
 	return s.Activity, nil
+}
+
+// GitHubRateLimits implements graph.Store.
+func (s *Store) GitHubRateLimits(context.Context) ([]store.GitHubRateLimit, error) {
+	s.Lock()
+	defer s.Unlock()
+	if err := s.read("GitHubRateLimits"); err != nil {
+		return nil, err
+	}
+	return s.RateLimits, nil
 }
 
 func (s *Store) TaskUsage(_ context.Context, vikunjaID int64, limit int) (store.TaskUsageView, error) {

@@ -14,22 +14,27 @@ import {
 	usageTitle,
 	windowLabel
 } from './limits';
-import { account, accountUsage, limitWindow } from './limits.fixture';
+import { GITHUB_LIMIT_FIELDS } from './githubLimits';
+import { account, accountUsage, githubLimit, limitWindow } from './limits.fixture';
 
 describe('loadLimits', () => {
-	it('sends the limits query and returns its accounts', async () => {
+	it("sends the limits query and returns its accounts and GitHub's budgets", async () => {
 		const accounts = [account()];
+		const github = [githubLimit()];
 		let sent: unknown;
 		const fetchFn: Fetch = async (_input, init) => {
 			sent = JSON.parse(init.body as string);
-			return new Response(JSON.stringify({ data: { accountLimits: accounts } }), { status: 200 });
+			return new Response(JSON.stringify({ data: { accountLimits: accounts, githubRateLimits: github } }), {
+				status: 200
+			});
 		};
-		expect(await loadLimits(fetchFn)).toEqual(accounts);
+		expect(await loadLimits(fetchFn)).toEqual({ accounts, github });
 		expect(sent).toEqual({ query: LIMITS_QUERY, variables: {} });
 		expect(LIMITS_QUERY).toMatch(
 			/\baccountLimits\s*\{\s*credential runner state lastSuccessAt\s*windows \{ type stoppedAt resetsAt resetKnown active \}\s*usage \{ state plan readAt error windows \{ type usedPercent resetsAt \} \}\s*\}/
 		);
 		expect(ACCOUNT_LIMIT_FIELDS).not.toMatch(/usage/);
+		expect(LIMITS_QUERY).toContain(GITHUB_LIMIT_FIELDS);
 	});
 });
 

@@ -1,17 +1,18 @@
 <script lang="ts">
 	import { onMount } from 'svelte';
 	import { REFRESH_MS } from './inbox';
-	import { accountSummary, accountTone, usageTitle, type AccountLimit } from './limits';
+	import { githubSummary, githubTitle, githubTone } from './githubLimits';
+	import { accountSummary, accountTone, usageTitle, type HeaderLimits } from './limits';
 
 	interface Props {
-		/** Reads the accounts' limits (loadLimits bound to fetch). */
-		load: () => Promise<AccountLimit[]>;
+		/** Reads the accounts' and GitHub's limits (loadLimits bound to fetch). */
+		load: () => Promise<HeaderLimits>;
 		refreshMs?: number;
 	}
 
 	let { load, refreshMs = REFRESH_MS }: Props = $props();
 
-	let accounts = $state<AccountLimit[] | undefined>();
+	let limits = $state<HeaderLimits | undefined>();
 	let failed = $state(false);
 	let loading = false;
 
@@ -23,7 +24,7 @@
 		}
 		loading = true;
 		try {
-			accounts = await load();
+			limits = await load();
 			failed = false;
 		} catch {
 			failed = true;
@@ -44,8 +45,11 @@
 </script>
 
 <ul class="limits" aria-label="Account limits">
-	{#each accounts ?? [] as a (a.credential)}
+	{#each limits?.accounts ?? [] as a (a.credential)}
 		<li class="chip {accountTone(a)}" title={usageTitle(a)}>{accountSummary(a)}</li>
+	{/each}
+	{#each limits?.github ?? [] as g (g.resource)}
+		<li class="chip {githubTone(g)}" title={githubTitle(g)}>{githubSummary(g)}</li>
 	{/each}
 	{#if failed}
 		<li class="chip warning">limits not read</li>

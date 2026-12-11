@@ -23,6 +23,13 @@ type Query {
   account's token, what its provider says of the share used.
   """
   accountLimits: [AccountLimit!]!
+  """
+  The GitHub App installation's API rate limits, by resource (core: the
+  REST API, graphql), as the worker last read them: the budget Gordon's
+  GitHub reads and writes and every agent's GH_TOKEN share. Empty until
+  the worker read them (or with its reads off).
+  """
+  githubRateLimits: [GitHubRateLimit!]!
   "The board page: the tasks of one project (every project's but the archived ones' when project is null; an empty project is refused), in one column per status."
   board(project: String): Board!
   "The parent page: a task, its subtasks with their last message and the blocked-by edges between them; null when there is no such task."
@@ -773,6 +780,20 @@ type AccountLimit {
   gives Gordon no token for the account (or its runner has no probe).
   """
   usage: AccountUsage
+}
+
+"One resource of the GitHub App installation's rate limit, as GitHub last reported it."
+type GitHubRateLimit {
+  "GitHub's name for the budget: core (the REST API), graphql."
+  resource: String!
+  "The requests the budget allows per window."
+  limit: Int!
+  remaining: Int!
+  used: Int!
+  "When the window resets (remaining goes back to limit)."
+  resetsAt: Time!
+  "When the worker read it."
+  readAt: Time!
 }
 
 "An account's limit windows as its provider reported them."

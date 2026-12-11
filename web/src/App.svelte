@@ -23,7 +23,7 @@
 	import { loadCost } from './lib/cost';
 	import { isShortcut } from './lib/dialog';
 	import { loadInbox, type Inbox } from './lib/inbox';
-	import { loadLimits as readLimits, type AccountLimit } from './lib/limits';
+	import { loadLimits as readLimits, type HeaderLimits } from './lib/limits';
 	import { newProjectApi } from './lib/newproject';
 	import { newTaskApi } from './lib/newtask';
 	import { loadParent } from './lib/parent';
@@ -43,8 +43,8 @@
 		pathname?: string;
 		/** Reads the inbox (the web API through fetch). */
 		load?: () => Promise<Inbox>;
-		/** Reads the accounts' limits the header shows (the web API through fetch). */
-		loadLimits?: () => Promise<AccountLimit[]>;
+		/** Reads the accounts' and GitHub's limits the header shows (the web API through fetch). */
+		loadLimits?: () => Promise<HeaderLimits>;
 		/** Reads the projects the navigation lists (the web API through fetch). */
 		loadProjects?: () => Promise<string[]>;
 		now?: () => number;

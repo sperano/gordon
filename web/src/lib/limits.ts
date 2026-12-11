@@ -4,15 +4,18 @@
 // the deployment gives Gordon, the share of each window used as its
 // provider reports it.
 import { graphql, type Fetch } from './api';
+import type { GitHubRateLimit } from './githubLimits';
 
 export const ACCOUNT_LIMIT_FIELDS = `credential runner state lastSuccessAt
     windows { type stoppedAt resetsAt resetKnown active }`;
 
 /** The header's query: the limits and the usage (the inbox's leaves the
- * usage out, so only the header asks the providers). */
+ * usage out, so only the header asks the providers), and the GitHub App's
+ * rate limits (githubLimits.ts's GITHUB_LIMIT_FIELDS). */
 export const LIMITS_QUERY = `query AccountLimits {
   accountLimits { ${ACCOUNT_LIMIT_FIELDS}
     usage { state plan readAt error windows { type usedPercent resetsAt } } }
+  githubRateLimits { resource limit remaining used resetsAt readAt }
 }`;
 
 export type AccountLimitState = 'UNKNOWN' | 'CLEAR' | 'LIMITED' | 'INACTIVE';
@@ -62,9 +65,19 @@ export interface AccountLimit {
 	usage?: AccountUsage | null;
 }
 
-/** Reads the accounts' limits. */
-export async function loadLimits(fetchFn: Fetch): Promise<AccountLimit[]> {
-	return (await graphql<{ accountLimits: AccountLimit[] }>(fetchFn, LIMITS_QUERY)).accountLimits;
+/** What the header shows: the accounts and the GitHub App's budgets. */
+export interface HeaderLimits {
+	accounts: AccountLimit[];
+	github: GitHubRateLimit[];
+}
+
+/** Reads the accounts' limits and the GitHub App's rate limits. */
+export async function loadLimits(fetchFn: Fetch): Promise<HeaderLimits> {
+	const data = await graphql<{ accountLimits: AccountLimit[]; githubRateLimits: GitHubRateLimit[] }>(
+		fetchFn,
+		LIMITS_QUERY
+	);
+	return { accounts: data.accountLimits, github: data.githubRateLimits };
 }
 
 const PROVIDERS: Record<string, string> = { 'claude-code': 'Claude', codex: 'ChatGPT' };
