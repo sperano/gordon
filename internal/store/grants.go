@@ -51,9 +51,10 @@ var workerUpdates = map[string]string{
 	// The sync clears the archive mark of a task Vikunja lists open
 	// again, never sets it (only the import does, as the schema owner).
 	// The sync and a create-task's stamp fill a description still unset;
-	// only the web role edits one (webDescriptionColumns).
+	// only the web role edits one (webDescriptionColumns). The owner's
+	// delete command marks a row deleted.
 	"tasks": "project, title, status, mode, agent, effort, flag_local, flag_manual_steps, flag_fix_suggestions, " +
-		"archived_at, description, updated_at",
+		"archived_at, deleted_at, description, updated_at",
 	// A merge binds a task's declared steps; their recipe, arguments and
 	// position are fixed once declared.
 	"post_merge_steps": "merge_sha, repository, pr_number, bound_at",

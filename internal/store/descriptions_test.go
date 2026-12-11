@@ -10,9 +10,9 @@ import (
 	"github.com/sperano/gordon/internal/store/storetest"
 )
 
-// projectColorV2Version is v2 0034_project_color, the last
+// taskDeletedV2Version is v2 0035_task_deleted, the last
 // migration before Gordon holds the descriptions.
-const projectColorV2Version = 34
+const taskDeletedV2Version = 35
 
 // withDescription is row with Vikunja's description d.
 func withDescription(row store.TaskRow, d string) store.TaskRow {
@@ -66,16 +66,16 @@ func descriptionEdits(t *testing.T, dbURL string, vikunja int64) [][2]string {
 	return out
 }
 
-// TestMigrateDescriptionsAfterProjectColor: a database migrated
-// through 0034 applies 0035 on top, its imported description becoming HTML.
-func TestMigrateDescriptionsAfterProjectColor(t *testing.T) {
+// TestMigrateDescriptionsAfterTaskDeleted: a database migrated
+// through 0035 applies 0036 on top, its imported description becoming HTML.
+func TestMigrateDescriptionsAfterTaskDeleted(t *testing.T) {
 	dbURL := storetest.Database(t)
 	s, err := store.Open(ctx, dbURL)
 	if err != nil {
 		t.Fatal(err)
 	}
 	defer s.Close()
-	if err := s.MigrateV2To(ctx, projectColorV2Version); err != nil {
+	if err := s.MigrateV2To(ctx, taskDeletedV2Version); err != nil {
 		t.Fatal(err)
 	}
 	id := vikunjaTask(t, dbURL, 42, "Imported", "backlog")
