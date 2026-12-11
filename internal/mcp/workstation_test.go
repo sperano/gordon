@@ -262,3 +262,17 @@ func TestTaskTokenCommentHasNoAuthor(t *testing.T) {
 		t.Fatalf("commands %+v, want one without an author", cmds.accepted)
 	}
 }
+
+// TestWorkstationNonStringRequestIDIsRejected: a request_id that is not
+// a string is kept for the tool to reject, never replaced by a random one.
+func TestWorkstationNonStringRequestIDIsRejected(t *testing.T) {
+	f, cmds := workstationFixture(t)
+	a := f.rpc("tools/call", `{"name":"create_subtask","arguments":{"task_id":7,"title":"Split","request_id":5}}`)
+	want := "invalid arguments: json: cannot unmarshal number into Go struct field subtaskArgs.request_id of type string"
+	if a.Error == nil || a.Error.Code != codeInvalidParams || a.Error.Message != want {
+		t.Fatalf("error %+v, want %q", a.Error, want)
+	}
+	if len(cmds.accepted) != 0 || !reflect.DeepEqual(f.observed, []string{"create_subtask/invalid"}) {
+		t.Errorf("commands %+v, observed %v", cmds.accepted, f.observed)
+	}
+}
