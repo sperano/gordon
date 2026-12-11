@@ -38,6 +38,7 @@
 	} from './commands';
 	import { APP_TITLE, CLOCK_MS } from './inbox';
 	import type { NewTaskApi, RelationTask } from './newtask';
+	import { CREATED_NOTICE_MS } from './newtaskoutcome';
 	import type { AttachApi } from './attachments';
 	import type { SnoozeApi, SnoozeState } from './snooze';
 	import type { ShownChange } from './RelationChanges.svelte';
@@ -258,6 +259,17 @@
 		}
 		return pollStored(outbox, undecidedKeys.split('\n'), (key) => api.outcome(id, key), outcomePollMs);
 	});
+
+	// A command done fades as the notice of a created task does; one refused,
+	// failed or unanswered stays until dismissed.
+	$effect(() => {
+		for (const c of sentCommands) {
+			if (c.outcome.state === 'recorded') {
+				outbox.fade(c.key, CREATED_NOTICE_MS);
+			}
+		}
+	});
+	$effect(() => () => outbox.stopFading());
 
 	// A change the page now shows is done: its line goes.
 	$effect(() => {

@@ -96,6 +96,63 @@ describe('Outbox', () => {
 	});
 });
 
+describe('Outbox fades', () => {
+	const FADE_MS = 100;
+
+	afterEach(() => {
+		vi.useRealTimers();
+	});
+
+	async function twoItems() {
+		vi.useFakeTimers();
+		const box = new Outbox(keys());
+		await box.send('rereview', 'Re-review', '', async () => receipt());
+		await box.send('closeTask', 'Close', '', async () => receipt());
+		return box;
+	}
+
+	it('dismisses a fading item once ms passed, and only that one', async () => {
+		const box = await twoItems();
+		box.fade('k1', FADE_MS);
+		vi.advanceTimersByTime(FADE_MS - 1);
+		expect(box.items.map((i) => i.key)).toEqual(['k1', 'k2']);
+		vi.advanceTimersByTime(1);
+		expect(box.items.map((i) => i.key)).toEqual(['k2']);
+	});
+
+	it('keeps the first timer when an item already fading is faded again', async () => {
+		const box = await twoItems();
+		box.fade('k1', FADE_MS);
+		vi.advanceTimersByTime(FADE_MS - 1);
+		box.fade('k1', FADE_MS);
+		vi.advanceTimersByTime(1);
+		expect(box.items.map((i) => i.key)).toEqual(['k2']);
+	});
+
+	it('fades no item it does not hold', async () => {
+		const box = await twoItems();
+		box.fade('k9', FADE_MS);
+		expect(vi.getTimerCount()).toBe(0);
+	});
+
+	it('cancels the fade of an item dismissed by hand', async () => {
+		const box = await twoItems();
+		box.fade('k1', FADE_MS);
+		box.dismiss('k1');
+		expect(vi.getTimerCount()).toBe(0);
+	});
+
+	it('leaves every item once its fades are stopped', async () => {
+		const box = await twoItems();
+		box.fade('k1', FADE_MS);
+		box.fade('k2', FADE_MS);
+		box.stopFading();
+		vi.advanceTimersByTime(FADE_MS);
+		expect(box.items.map((i) => i.key)).toEqual(['k1', 'k2']);
+		expect(vi.getTimerCount()).toBe(0);
+	});
+});
+
 describe('Outbox stored outcomes', () => {
 	afterEach(() => {
 		vi.useRealTimers();
