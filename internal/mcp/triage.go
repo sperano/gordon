@@ -209,15 +209,14 @@ func (s *Server) findTriageTasks(ctx context.Context, _ int64, raw json.RawMessa
 		}
 		out.Tasks = append(out.Tasks, m)
 	}
-	own, err := s.reads.Store.GordonTasksLabelled(ctx, route.ClusterTriageLabel, a.Fingerprint, MaxTriageMatches)
+	own, err := s.reads.Store.GordonTasksLabelled(ctx, route.ClusterTriageLabel, a.Fingerprint,
+		func(d string) bool { return holdsFingerprint(d, a.Fingerprint) }, MaxTriageMatches)
 	if err != nil {
 		return nil, s.unavailable("triage tasks", err)
 	}
 	for _, t := range own {
-		if holdsFingerprint(t.Description, a.Fingerprint) {
-			out.Tasks = append(out.Tasks, TriageTask{TaskID: t.ID, Project: t.Project, Title: t.Title,
-				Done: t.Status == store.StatusDone || t.Status == store.StatusWontDo, Status: string(t.Status)})
-		}
+		out.Tasks = append(out.Tasks, TriageTask{TaskID: t.ID, Project: t.Project, Title: t.Title,
+			Done: t.Status == store.StatusDone || t.Status == store.StatusWontDo, Status: string(t.Status)})
 	}
 	out.Tasks = out.Tasks[max(0, len(out.Tasks)-MaxTriageMatches):]
 	return structured(out), nil

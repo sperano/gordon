@@ -60,8 +60,9 @@ type Principal struct {
 // ErrShortKey refuses a key shorter than MinKeyBytes.
 var ErrShortKey = fmt.Errorf("mcp signing key: want at least %d bytes", MinKeyBytes)
 
-// Keyring mints and verifies task tokens, gmcp1_<Vikunja task id>_<MAC>,
-// the MAC an HMAC-SHA256 of the task id under the key, and identity
+// Keyring mints and verifies task tokens, gmcp1_<task key>_<MAC> (the
+// Vikunja id, or the Gordon id of a Gordon-only task), the MAC an
+// HMAC-SHA256 of the task key under the key, and identity
 // tokens, gmcp1_<identity>_<MAC> (MintIdentity, Authenticate), the MAC
 // one under a separate domain so neither kind passes for the other. A
 // token is deterministic (the same task or identity always gets the same

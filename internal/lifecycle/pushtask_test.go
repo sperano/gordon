@@ -82,25 +82,35 @@ func TestCreatePushTask(t *testing.T) {
 }
 
 // TestCreatePushTaskDedupe: an undone task of the rule for another
-// commit, Gordon's or one Vikunja holds, takes the push: nothing is
-// created and the action is applied; a done one does not.
+// commit, Gordon's or one Vikunja holds that Gordon's user created,
+// takes the push: nothing is created and the action is applied; a done
+// one, or one Vikunja holds with a mark pasted by another user, does
+// not, and a pasted one newer than Gordon's does not hide it.
 func TestCreatePushTaskDedupe(t *testing.T) {
+	open := legacyTask{project: "gordon", desc: pushtask.Description(pushRule(), pushOther)}
 	for name, c := range map[string]struct {
-		setup  func(*fakeGordon)
+		setup  func(*fakeVikunja, *fakeGordon)
 		create bool
 	}{
-		"Gordon's open": {func(g *fakeGordon) { g.add(pushOf(pushOther, store.StatusRunning)) }, false},
-		"Vikunja's open": {func(g *fakeGordon) {
-			g.legacy[2300] = legacyTask{project: "gordon", desc: pushtask.Description(pushRule(), pushOther)}
+		"Gordon's open": {func(_ *fakeVikunja, g *fakeGordon) { g.add(pushOf(pushOther, store.StatusRunning)) }, false},
+		"Vikunja's open": {func(f *fakeVikunja, g *fakeGordon) {
+			legacyAt(f, g, 2300, gordon, open)
 		}, false},
-		"Gordon's done": {func(g *fakeGordon) { g.add(pushOf(pushOther, store.StatusDone)) }, true},
-		"another project's": {func(g *fakeGordon) {
-			g.legacy[2300] = legacyTask{project: "other", desc: pushtask.Description(pushRule(), pushOther)}
+		"Vikunja's open, pasted by another user": {func(f *fakeVikunja, g *fakeGordon) {
+			legacyAt(f, g, 2300, "alice", open)
+		}, true},
+		"Vikunja's open under a newer pasted one": {func(f *fakeVikunja, g *fakeGordon) {
+			legacyAt(f, g, 2300, gordon, open)
+			legacyAt(f, g, 2301, "alice", legacyTask{project: "gordon", desc: pushtask.Description(pushRule(), pushSHA)})
+		}, false},
+		"Gordon's done": {func(_ *fakeVikunja, g *fakeGordon) { g.add(pushOf(pushOther, store.StatusDone)) }, true},
+		"another project's": {func(f *fakeVikunja, g *fakeGordon) {
+			legacyAt(f, g, 2300, gordon, legacyTask{project: "other", desc: open.desc})
 		}, true},
 	} {
 		t.Run(name, func(t *testing.T) {
-			_, ex, g, starts := pushWorld(t)
-			c.setup(g)
+			f, ex, g, starts := pushWorld(t)
+			c.setup(f, g)
 			before := len(g.ids())
 			a := action.PushTask(3, "agentshared", pushSHA)
 			if applied, err := ex.Recover(ctx, a); err != nil || applied == c.create {
@@ -115,6 +125,34 @@ func TestCreatePushTaskDedupe(t *testing.T) {
 			}
 		})
 	}
+}
+
+// TestCreatePushTaskLegacyRead: a failed Vikunja read of a task Vikunja
+// holds carrying the rule's mark creates nothing and is retried; one
+// Vikunja no longer has counts for nothing.
+func TestCreatePushTaskLegacyRead(t *testing.T) {
+	f, ex, g, starts := pushWorld(t)
+	legacyAt(f, g, 2300, gordon, legacyTask{project: "gordon", desc: pushtask.Description(pushRule(), pushOther)})
+	f.refuse["GET /tasks/2300"] = true
+	a := action.PushTask(3, "agentshared", pushSHA)
+	if err := ex.Execute(ctx, a); err == nil || worker.IsPermanent(err) || len(g.ids()) != 0 || len(starts.queued) != 0 {
+		t.Fatalf("Execute = %v, %d tasks, queued %d; want a retryable failure creating nothing", err, len(g.ids()),
+			len(starts.queued))
+	}
+	delete(f.refuse, "GET /tasks/2300")
+	f.mu.Lock()
+	delete(f.tasks, 2300)
+	f.mu.Unlock()
+	if err := ex.Execute(ctx, a); err != nil || len(g.ids()) != 1 || len(starts.queued) != 1 {
+		t.Fatalf("Execute = %v, %d tasks, queued %d; want the commit's task", err, len(g.ids()), len(starts.queued))
+	}
+}
+
+// legacyAt is a task Vikunja holds, created by creator, that Gordon's
+// rows know of as l.
+func legacyAt(f *fakeVikunja, g *fakeGordon, key int64, creator string, l legacyTask) {
+	f.put(Task{ID: key, ProjectID: 3, Description: l.desc, Done: l.closed, CreatedBy: User{Username: creator}})
+	g.legacy[key] = l
 }
 
 // TestCreatePushTaskFinishesTheCommitsTask: the commit's task found again
@@ -165,7 +203,7 @@ func TestCreatePushTaskRefusals(t *testing.T) {
 			if err := ex.Execute(ctx, c.a); !worker.IsPermanent(err) {
 				t.Fatalf("Execute = %v, want a permanent failure", err)
 			}
-			if name != "no starts" && len(g.ids()) != 0 {
+			if len(g.ids()) != 0 {
 				t.Fatalf("%d tasks created, want none", len(g.ids()))
 			}
 		})

@@ -88,13 +88,15 @@ var workerUpdates = map[string]string{
 	// A rate limit's row is replaced by each newer reading of its
 	// resource; the resource is fixed.
 	"github_rate_limits": `"limit", remaining, used, resets_at, read_at`,
+	// A Gordon-only task's label changes only its creator, when a trusted
+	// add takes over an untrusted label of its title.
+	"task_labels": "created_by",
 	// project_settings has no entry: the worker seeds and reads them, the
 	// receiver's /v2/ API edits them. task_pull_requests and
 	// transcript_entries have none either: a link and an entry are fixed
 	// once inserted (the worker's own transcript triggers insert too);
 	// neither has run_events. run_deliveries has none: a delivery is
-	// fixed once recorded; task_labels neither: a Gordon-only task's
-	// label is inserted or deleted, never changed.
+	// fixed once recorded.
 }
 
 // workerDeletes are the tables of workerTables the worker may delete

@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"slices"
 
 	"github.com/jackc/pgx/v5"
 
@@ -139,10 +140,13 @@ func (s *Store) taskLabels(ctx context.Context, id int64) ([]TaskLabel, error) {
 var flagLabels = map[string]string{route.LocalLabel: "flag_local", route.ManualStepsLabel: "flag_manual_steps"}
 
 // SetTaskLabel puts the label title on the Gordon-only task keyed key,
-// as created by createdBy (a label it already carries keeps its
-// creator), or takes it off; a flag's label also sets its flag.
-// ErrNotGordonOnly when key names no Gordon-only task.
-func (s *Store) SetTaskLabel(ctx context.Context, key int64, title, createdBy string, on bool) error {
+// as created by createdBy, or takes it off; a flag's label also sets its
+// flag. A label it already carries keeps its creator, unless the add is
+// trusted (createdBy is the trusted creator): then it becomes
+// createdBy's, as Vikunja would add the trusted label beside an
+// untrusted one of the same title. ErrNotGordonOnly when key names no
+// Gordon-only task.
+func (s *Store) SetTaskLabel(ctx context.Context, key int64, title, createdBy string, on, trusted bool) error {
 	return pgx.BeginFunc(ctx, s.pool, func(tx pgx.Tx) error {
 		if err := lockGordonOnly(ctx, tx, key); err != nil {
 			return err
@@ -150,8 +154,10 @@ func (s *Store) SetTaskLabel(ctx context.Context, key int64, title, createdBy st
 		q := `DELETE FROM task_labels WHERE task_id = $1 AND title = $2`
 		args := []any{key, title}
 		if on {
-			q = `INSERT INTO task_labels (task_id, title, created_by) VALUES ($1, $2, $3) ON CONFLICT DO NOTHING`
-			args = append(args, createdBy)
+			q = `INSERT INTO task_labels (task_id, title, created_by) VALUES ($1, $2, $3)
+				ON CONFLICT (task_id, title) DO UPDATE SET created_by = EXCLUDED.created_by
+				WHERE $4 AND task_labels.created_by <> EXCLUDED.created_by`
+			args = append(args, createdBy, trusted)
 		}
 		if _, err := tx.Exec(ctx, q, args...); err != nil {
 			return fmt.Errorf("label %q on task %d: %w", title, key, err)
@@ -335,25 +341,37 @@ type LabelledTask struct {
 }
 
 // GordonTasksLabelled lists the Gordon-only tasks carrying the label
-// title whose description holds text, by Gordon id, at most limit (the
-// newest).
-func (s *Store) GordonTasksLabelled(ctx context.Context, title, text string, limit int) ([]LabelledTask, error) {
-	rows, err := s.pool.Query(ctx, `SELECT id, project, title, status, description FROM (
-			SELECT t.id, t.project, t.title, t.status, coalesce(t.description, '') AS description FROM tasks t
-			WHERE t.vikunja_id IS NULL AND position($2 in coalesce(t.description, '')) > 0
-				AND EXISTS (SELECT 1 FROM task_labels l WHERE l.task_id = t.id AND l.title = $1)
-			ORDER BY t.id DESC LIMIT $3) n
-		ORDER BY id`, title, text, limit)
+// title whose description holds text and that keep accepts (a text's
+// own syntax: one may be another's prefix), by Gordon id, at most limit
+// (the newest kept: a refused one never takes the place of an older one
+// kept).
+func (s *Store) GordonTasksLabelled(ctx context.Context, title, text string, keep func(description string) bool,
+	limit int) ([]LabelledTask, error) {
+	rows, err := s.pool.Query(ctx, `SELECT t.id, t.project, t.title, t.status, coalesce(t.description, '')
+		FROM tasks t
+		WHERE t.vikunja_id IS NULL AND position($2 in coalesce(t.description, '')) > 0
+			AND EXISTS (SELECT 1 FROM task_labels l WHERE l.task_id = t.id AND l.title = $1)
+		ORDER BY t.id DESC`, title, text)
 	if err != nil {
 		return nil, err
 	}
-	return pgx.CollectRows(rows, func(r pgx.CollectableRow) (LabelledTask, error) {
+	defer rows.Close()
+	var out []LabelledTask
+	for len(out) < limit && rows.Next() {
 		var t LabelledTask
 		var status string
-		err := r.Scan(&t.ID, &t.Project, &t.Title, &status, &t.Description)
-		t.Status = TaskStatus(status)
-		return t, err
-	})
+		if err := rows.Scan(&t.ID, &t.Project, &t.Title, &status, &t.Description); err != nil {
+			return nil, err
+		}
+		if t.Status = TaskStatus(status); keep(t.Description) {
+			out = append(out, t)
+		}
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	slices.Reverse(out)
+	return out, nil
 }
 
 // HasTaskLabel reports the Gordon-only task id carrying the label title.

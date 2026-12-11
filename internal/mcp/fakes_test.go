@@ -140,14 +140,15 @@ func (f *fakeStore) TaskRelationsOf(_ context.Context, id int64) ([]store.Relate
 }
 
 // GordonTasksLabelled lists the labelled tasks whose description holds
-// text, oldest first, at most limit (the newest).
-func (f *fakeStore) GordonTasksLabelled(_ context.Context, title, text string, limit int) ([]store.LabelledTask, error) {
+// text and that keep accepts, oldest first, at most limit (the newest).
+func (f *fakeStore) GordonTasksLabelled(_ context.Context, title, text string, keep func(string) bool,
+	limit int) ([]store.LabelledTask, error) {
 	if f.err != nil {
 		return nil, f.err
 	}
 	var out []store.LabelledTask
 	for _, t := range f.labelled[title] {
-		if strings.Contains(t.Description, text) {
+		if strings.Contains(t.Description, text) && keep(t.Description) {
 			out = append(out, t)
 		}
 	}

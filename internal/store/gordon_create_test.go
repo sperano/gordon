@@ -3,6 +3,7 @@ package store_test
 import (
 	"errors"
 	"reflect"
+	"slices"
 	"strings"
 	"testing"
 
@@ -80,10 +81,11 @@ func TestCreateGordonTaskRefusals(t *testing.T) {
 	}
 }
 
-// TestPushRuleTask: a rule's newest task open or closed is a Gordon-only
-// push task carrying its mark, or a task Vikunja holds carrying it;
-// another Gordon-only task carrying the mark counts for nothing.
-func TestPushRuleTask(t *testing.T) {
+// TestPushRuleTasks: a rule's tasks open or closed, newest first and at
+// most the limit, are the Gordon-only push tasks carrying its mark and
+// the tasks Vikunja holds carrying it (Legacy); another Gordon-only task
+// carrying the mark counts for nothing.
+func TestPushRuleTasks(t *testing.T) {
 	s, _ := storetest.Open(t)
 	mark := "gordon:push-task=docs@"
 	withMark := func(sha string) *string { d := "<p><code>" + mark + sha + "</code></p>"; return &d }
@@ -95,47 +97,58 @@ func TestPushRuleTask(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if key, _, ok, err := s.PushRuleTask(ctx, "gordon", mark, false); ok || err != nil {
-		t.Fatalf("open = %d, %v, %v; want none (task %d's mark was pasted)", key, ok, err, pasted)
+	if got, err := s.PushRuleTasks(ctx, "gordon", mark, false, 2); len(got) != 0 || err != nil {
+		t.Fatalf("open = %+v, %v; want none (task %d's mark was pasted)", got, err, pasted)
 	}
-	open, _, err := s.CreateGordonTask(ctx, store.NewGordonTask{CreateKey: "push-task:docs/bbb",
-		Row: store.TaskRow{Project: "gordon", Title: "Push", Description: withMark("bbb")}})
-	if err != nil {
-		t.Fatal(err)
+	var open []int64
+	for _, sha := range []string{"bbb", "ddd", "eee"} {
+		id, _, err := s.CreateGordonTask(ctx, store.NewGordonTask{CreateKey: "push-task:docs/" + sha,
+			Row: store.TaskRow{Project: "gordon", Title: "Push", Description: withMark(sha)}})
+		if err != nil {
+			t.Fatal(err)
+		}
+		open = append(open, id)
 	}
-	if key, desc, ok, err := s.PushRuleTask(ctx, "gordon", mark, false); key != open || !ok || err != nil || desc != *withMark("bbb") {
-		t.Fatalf("open = %d %q, %v, %v; want %d", key, desc, ok, err, open)
+	got, err := s.PushRuleTasks(ctx, "gordon", mark, false, 2)
+	want := []store.RuleTask{{Key: open[2], Description: *withMark("eee")}, {Key: open[1], Description: *withMark("ddd")}}
+	if err != nil || !reflect.DeepEqual(got, want) {
+		t.Fatalf("open = %+v, %v; want %+v", got, err, want)
 	}
-	if key, _, ok, err := s.PushRuleTask(ctx, "gordon", mark, true); key != 2309 || !ok || err != nil {
-		t.Fatalf("closed = %d, %v, %v; want the Vikunja one", key, ok, err)
+	got, err = s.PushRuleTasks(ctx, "gordon", mark, true, 2)
+	if want := []store.RuleTask{{Key: 2309, Description: *withMark("aaa"), Legacy: true}}; err != nil || !reflect.DeepEqual(got, want) {
+		t.Fatalf("closed = %+v, %v; want the Vikunja one %+v", got, err, want)
 	}
-	if _, _, ok, _ := s.PushRuleTask(ctx, "other", mark, true); ok {
-		t.Fatal("another project's: found")
+	if got, _ := s.PushRuleTasks(ctx, "other", mark, true, 2); len(got) != 0 {
+		t.Fatalf("another project's: %+v", got)
 	}
 }
 
-// TestMarkedTaskExists: the task of a purpose is its create key's, or a
-// Vikunja-held task of the project carrying its mark.
-func TestMarkedTaskExists(t *testing.T) {
+// TestMarkedTasks: the task of a purpose is its create key's (own), else
+// the Vikunja-held tasks of the project carrying its mark that the match
+// accepts, newest first.
+func TestMarkedTasks(t *testing.T) {
 	s, _ := storetest.Open(t)
 	d := "<p>gordon:renovate=a/b@3</p>"
-	if _, err := s.SyncTasks(ctx, []store.TaskRow{withDescriptionPtr(taskRow(2309, store.StatusDone), &d)}, nil); err != nil {
+	rows := []store.TaskRow{withDescriptionPtr(taskRow(2309, store.StatusDone), &d), withDescriptionPtr(taskRow(2310, store.StatusBacklog), &d)}
+	if _, err := s.SyncTasks(ctx, rows, nil); err != nil {
 		t.Fatal(err)
 	}
 	newGordon(t, s, "major-task:a/x@2")
 	for _, c := range []struct {
 		key, project, mark string
-		want               bool
+		own                bool
+		legacy             []int64
 	}{
-		{"major-task:a/x@2", "gordon", "none", true},
-		{"major-task:a/b@3", "gordon", "gordon:renovate=a/b@3", true},
-		{"major-task:a/b@3", "other", "gordon:renovate=a/b@3", false},
-		{"major-task:a/c@1", "gordon", "gordon:renovate=a/c@1", false},
-		{"major-task:a/b@3", "gordon", "gordon:renovate=a/b@", false},
+		{"major-task:a/x@2", "gordon", "none", true, nil},
+		{"major-task:a/b@3", "gordon", "gordon:renovate=a/b@3", false, []int64{2310, 2309}},
+		{"major-task:a/b@3", "other", "gordon:renovate=a/b@3", false, nil},
+		{"major-task:a/c@1", "gordon", "gordon:renovate=a/c@1", false, nil},
+		{"major-task:a/b@3", "gordon", "gordon:renovate=a/b@", false, nil},
 	} {
 		exact := func(d string) bool { return strings.Contains(d, c.mark+"</p>") }
-		if got, err := s.MarkedTaskExists(ctx, c.key, c.project, c.mark, exact); got != c.want || err != nil {
-			t.Errorf("%+v: %v, %v", c, got, err)
+		own, legacy, err := s.MarkedTasks(ctx, c.key, c.project, c.mark, exact)
+		if own != c.own || !slices.Equal(legacy, c.legacy) || err != nil {
+			t.Errorf("%+v: %v, %v, %v", c, own, legacy, err)
 		}
 	}
 }

@@ -66,7 +66,7 @@ type Input struct {
 //     Payload.PullRequest.Head.Ref, Payload.PullRequest.Base.Ref;
 //   - pr-conflict, the conflict dispatch's fields: id and ID (the
 //     episode), number, title, url, base_ref, base_sha, head_sha;
-//   - runs of a task (a Vikunja task id in the identity) when the
+//   - runs of a task (the task key in the identity) when the
 //     Builder mints MCP tokens: mcp_token, the task's token for Gordon's
 //     agent MCP server (internal/mcp). Unset otherwise, so a template
 //     naming it fails to build rather than render an empty token;

@@ -92,12 +92,18 @@ func TestCreateSubtaskLostRelationIsRetried(t *testing.T) {
 	}
 }
 
-// TestCreateSubtaskFailures: a bad action and a missing store fail for
-// good; a failed create is retried.
+// TestCreateSubtaskFailures: a bad action (no title, no key, a garbled
+// subtask, a project target) and a missing store fail for good, creating
+// nothing; a failed create is retried.
 func TestCreateSubtaskFailures(t *testing.T) {
 	_, ex, g := subtaskWorld(t)
-	if err := ex.Execute(ctx, subtaskAction(t, " ")); !worker.IsPermanent(err) {
-		t.Fatalf("no title: %v", err)
+	noKey, garbled, project := subtaskAction(t, "Child"), subtaskAction(t, "Child"), subtaskAction(t, "Child")
+	noKey.Value, garbled.Detail, project.Target = "", "{", action.VikunjaProject(3)
+	for name, a := range map[string]action.Action{"no title": subtaskAction(t, " "), "no key": noKey,
+		"garbled": garbled, "project target": project} {
+		if err := ex.Execute(ctx, a); !worker.IsPermanent(err) || len(g.ids()) != 0 {
+			t.Fatalf("%s: %v, %d tasks; want a permanent failure creating nothing", name, err, len(g.ids()))
+		}
 	}
 	down := errors.New("db down")
 	g.failCreate = down

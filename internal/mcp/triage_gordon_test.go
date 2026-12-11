@@ -81,3 +81,27 @@ func TestTriageMovesAndRelatesGordonsOwnFiling(t *testing.T) {
 		t.Fatalf("unlabelled: %q", got)
 	}
 }
+
+// TestFindTriageTasksKeepsAnOlderExactMatch: Gordon's own triage tasks of
+// a longer fingerprint holding this one, however many and however new,
+// never crowd out an older task of the fingerprint itself; a won't-do
+// one is done.
+func TestFindTriageTasksKeepsAnOlderExactMatch(t *testing.T) {
+	f, _ := triageFixture(t)
+	exact := store.LabelledTask{ID: gordonTriageID, Project: "gordon", Title: "again", Status: store.StatusWontDo,
+		Description: "Fingerprint: `" + triageFP + "`"}
+	tasks := []store.LabelledTask{exact}
+	for i := range MaxTriageMatches {
+		tasks = append(tasks, store.LabelledTask{ID: int64(gordonTriageID + 1 + i), Project: "gordon",
+			Title: "longer", Description: triageFP + "Again"})
+	}
+	f.store.labelled = map[string][]store.LabelledTask{"cluster-triage": tasks}
+	var got TriageMatches
+	if err := json.Unmarshal(f.call(ToolFindTriageTasks, `{"fingerprint":"`+triageFP+`"}`).StructuredContent, &got); err != nil {
+		t.Fatal(err)
+	}
+	want := []TriageTask{{TaskID: gordonTriageID, Project: "gordon", Title: "again", Done: true, Status: "wont_do"}}
+	if !reflect.DeepEqual(got.Tasks, want) {
+		t.Fatalf("matches %+v, want %+v", got.Tasks, want)
+	}
+}

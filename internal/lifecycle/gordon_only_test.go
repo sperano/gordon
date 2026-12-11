@@ -1,6 +1,7 @@
 package lifecycle
 
 import (
+	"context"
 	"errors"
 	"reflect"
 	"slices"
@@ -40,6 +41,18 @@ func updateKey(t *testing.T, id int64, a action.Action) string {
 	return d.DeliveryKey
 }
 
+// announced fails t unless a's write on the Gordon-only task id is
+// recovered as applied and has queued the task's update.
+func announced(t *testing.T, ex *Executor, starts *fakeStarts, id int64, a action.Action) {
+	t.Helper()
+	if applied, err := ex.Recover(ctx, a); err != nil || !applied {
+		t.Fatalf("%s: Recover = %v, %v; want applied", a.Kind, applied, err)
+	}
+	if !slices.Contains(starts.keys(), updateKey(t, id, a)) {
+		t.Fatalf("%s: queued %v, want its update", a.Kind, starts.keys())
+	}
+}
+
 // TestTaskReadsAGordonOnlyTaskFromGordon: the executor reads a
 // Gordon-only task from its row, its labels by title with their
 // creators, its agent its one assignee, no bucket, the configured
@@ -47,7 +60,7 @@ func updateKey(t *testing.T, id int64, a action.Action) string {
 // relations to Gordon-only tasks added.
 func TestTaskReadsAGordonOnlyTaskFromGordon(t *testing.T) {
 	_, ex, g, _, id := onlyWorld(t)
-	if err := g.SetTaskLabel(ctx, id, "auto-merge", "eric", true); err != nil {
+	if err := g.SetTaskLabel(ctx, id, "auto-merge", "eric", true, false); err != nil {
 		t.Fatal(err)
 	}
 	if _, err := g.SetKeyedRelation(ctx, id, store.VikunjaParentTask, 5, false); err != nil {
@@ -118,10 +131,33 @@ func TestLabelsOnAGordonOnlyTask(t *testing.T) {
 	}
 }
 
+// TestTrustedLabelOverAnUntrustedOne: a trusted add-label on a
+// Gordon-only task carrying an untrusted label of its title makes it the
+// trusted creator's, and is recovered as applied.
+func TestTrustedLabelOverAnUntrustedOne(t *testing.T) {
+	_, ex, g, starts, id := onlyWorld(t)
+	if err := g.SetTaskLabel(ctx, id, "auto-merge", "mallory", true, false); err != nil {
+		t.Fatal(err)
+	}
+	trusted := action.New(action.AddLabel, action.VikunjaTask(id), "auto-merge")
+	trusted.Detail = route.DetailTrusted
+	if applied, err := ex.Recover(ctx, trusted); err != nil || applied {
+		t.Fatalf("Recover before = %v, %v; want not applied: mallory's label is not the trusted one", applied, err)
+	}
+	if err := ex.Execute(ctx, trusted); err != nil {
+		t.Fatal(err)
+	}
+	if want := []store.TaskLabel{{Title: "auto-merge", CreatedBy: "eric"}}; !reflect.DeepEqual(g.get(id).labels, want) {
+		t.Fatalf("labels %+v, want %+v", g.get(id).labels, want)
+	}
+	announced(t, ex, starts, id, trusted)
+}
+
 // TestAgentsOfAGordonOnlyTask: an assign, an assign-if-unassigned and a
-// set-agent write the Gordon-only task's agent, never Vikunja.
+// set-agent write the Gordon-only task's agent, never Vikunja, and each
+// queues the task's update.
 func TestAgentsOfAGordonOnlyTask(t *testing.T) {
-	f, ex, g, _, id := onlyWorld(t)
+	f, ex, g, starts, id := onlyWorld(t)
 	rows := taskAgents{}
 	ex.TaskAgents = rows
 	g.tasks[id].row.Agent = ""
@@ -142,14 +178,21 @@ func TestAgentsOfAGordonOnlyTask(t *testing.T) {
 			t.Fatalf("%s: agent %q, want %q", c.a.Kind, got, c.want)
 		}
 	}
+	announced(t, ex, starts, id, ifUnassigned)
 	g.tasks[id].row.Agent = ""
-	if err := ex.Execute(ctx, action.New(action.Assign, target, "gpt-sol")); err != nil || g.get(id).row.Agent != "gpt-sol" {
+	assign := action.New(action.Assign, target, "gpt-sol")
+	assign.Key += ":again"
+	if err := ex.Execute(ctx, assign); err != nil || g.get(id).row.Agent != "gpt-sol" {
 		t.Fatalf("assign to an unassigned task: %v, agent %q", err, g.get(id).row.Agent)
 	}
+	announced(t, ex, starts, id, assign)
 	rows[id] = "gpt-sol"
-	if err := ex.Execute(ctx, action.New(action.SetAgent, target, "claude-opus")); err != nil || rows[id] != "claude-opus" {
+	setAgent := action.New(action.SetAgent, target, "claude-opus")
+	if err := ex.Execute(ctx, setAgent); err != nil || rows[id] != "claude-opus" {
 		t.Fatalf("set-agent: %v, row %q", err, rows[id])
 	}
+	g.tasks[id].row.Agent = rows[id] // one row in the store: the agent the task reads
+	announced(t, ex, starts, id, setAgent)
 	if len(f.writes) != 0 {
 		t.Fatalf("Vikunja writes %v, want none", f.writes)
 	}
@@ -157,12 +200,13 @@ func TestAgentsOfAGordonOnlyTask(t *testing.T) {
 
 // TestBoardOfAGordonOnlyTask: a bucket move and a status projection have
 // nothing to write on a Gordon-only task, and a move-task writes its
-// row's project only.
+// row's project only and queues the task's update.
 func TestBoardOfAGordonOnlyTask(t *testing.T) {
-	f, ex, g, _, id := onlyWorld(t)
+	f, ex, g, starts, id := onlyWorld(t)
 	target := action.VikunjaTask(id)
 	moves := &taskProjects{rows: map[int64]string{id: "gordon"}}
-	ex.TaskMoves = moves
+	ex.TaskMoves = movesInGordon{moves, g}
+	ex.Projects = append(ex.Projects, ProjectRef{Name: "vigie", VikunjaID: 4})
 	g.setStatus(id, store.StatusRunning)
 	for _, a := range []action.Action{action.New(action.MoveBucket, target, "Doing"),
 		action.New(action.ProjectStatus, target, string(store.StatusRunning))} {
@@ -178,9 +222,34 @@ func TestBoardOfAGordonOnlyTask(t *testing.T) {
 	if err := ex.Execute(ctx, move); err != nil || moves.rows[id] != "vigie" {
 		t.Fatalf("move-task: %v, rows %v", err, moves.rows)
 	}
+	if applied, err := ex.Recover(ctx, move); err != nil || !applied {
+		t.Fatalf("move-task: Recover = %v, %v; want applied", applied, err)
+	}
+	// The update names the task's new project, as Vikunja's would.
+	d, err := store.TaskUpdate(id, 4, event.Synthetic{Requeue: move.Key})
+	if err != nil || !slices.Contains(starts.keys(), d.DeliveryKey) {
+		t.Fatalf("move-task: queued %v, want its update in project 4 (%v)", starts.keys(), err)
+	}
 	if len(f.writes) != 0 {
 		t.Fatalf("Vikunja writes %v, want none", f.writes)
 	}
+}
+
+// movesInGordon writes a move's project on the Gordon-only task's row
+// too, as the store's one row holds what both read.
+type movesInGordon struct {
+	*taskProjects
+	g *fakeGordon
+}
+
+func (m movesInGordon) WithMoveTask(ctx context.Context, target, key string, id int64, project string,
+	move func(context.Context) error) (bool, error) {
+	done, err := m.taskProjects.WithMoveTask(ctx, target, key, id, project, move)
+	if err == nil {
+		defer m.g.lock()()
+		m.g.tasks[id].row.Project = project
+	}
+	return done, err
 }
 
 // TestRelationsWithAGordonOnlyTask: a set-relation between a task
@@ -217,13 +286,14 @@ func TestRelationsWithAGordonOnlyTask(t *testing.T) {
 }
 
 // TestSyncLabelOnAGordonOnlyTask: a Gordon-only subtask takes its
-// parent's trusted auto-merge label, and loses it with the parent's.
+// parent's trusted auto-merge label, and loses it with the parent's,
+// each sync queueing the task's update.
 func TestSyncLabelOnAGordonOnlyTask(t *testing.T) {
-	f, ex, g, _, id := onlyWorld(t)
+	f, ex, g, starts, id := onlyWorld(t)
 	f.put(Task{ID: 5, ProjectID: 3, Labels: []Label{{ID: 5, Title: "auto-merge", CreatedBy: User{Username: "eric"}}}})
 	sync := action.New(action.SyncLabel, action.VikunjaTask(id), "auto-merge")
 	sync.Detail = "5"
-	if err := g.SetTaskLabel(ctx, id, "auto-merge", "mallory", true); err != nil {
+	if err := g.SetTaskLabel(ctx, id, "auto-merge", "mallory", true, false); err != nil {
 		t.Fatal(err)
 	}
 	if applied, err := ex.Recover(ctx, sync); err != nil || applied {
@@ -235,12 +305,14 @@ func TestSyncLabelOnAGordonOnlyTask(t *testing.T) {
 	if want := []store.TaskLabel{{Title: "auto-merge", CreatedBy: "eric"}}; !reflect.DeepEqual(g.get(id).labels, want) {
 		t.Fatalf("labels %+v, want %+v", g.get(id).labels, want)
 	}
+	announced(t, ex, starts, id, sync)
 	f.put(Task{ID: 5, ProjectID: 3})
 	off := sync
 	off.Key += ":off"
 	if err := ex.Execute(ctx, off); err != nil || len(g.get(id).labels) != 0 {
 		t.Fatalf("parent without it: %v, labels %+v; want none", err, g.get(id).labels)
 	}
+	announced(t, ex, starts, id, off)
 	bad := sync
 	bad.Detail = "x"
 	if err := ex.Execute(ctx, bad); !worker.IsPermanent(err) {
@@ -252,7 +324,7 @@ func TestSyncLabelOnAGordonOnlyTask(t *testing.T) {
 // parent takes the trusted label of that title from Vikunja.
 func TestSyncLabelFromAGordonOnlyTask(t *testing.T) {
 	f, ex, g, _, id := onlyWorld(t)
-	if err := g.SetTaskLabel(ctx, id, "auto-merge", "eric", true); err != nil {
+	if err := g.SetTaskLabel(ctx, id, "auto-merge", "eric", true, false); err != nil {
 		t.Fatal(err)
 	}
 	sync := action.New(action.SyncLabel, action.VikunjaTask(5), "auto-merge")

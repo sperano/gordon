@@ -367,7 +367,10 @@ A rule failing these checks stops the worker at start.
   as the description's last line), in its own rows: one it created for
   the rule (create key `push-task:<rule>/<sha>`; a mark pasted into
   another Gordon-only task counts for nothing), or one Vikunja holds from
-  before Gordon created its tasks itself. An undone one for another
+  before Gordon created its tasks itself and that
+  `policy.vikunja_service_user` created (read from Vikunja: a mark pasted
+  into another Vikunja task counts for nothing either; of the newest 50
+  carrying the mark, the newest that counts). An undone one for another
   commit is the dedupe: nothing is created, since its agent syncs from
   the branch when it runs. Otherwise it creates the task in Gordon, in
   the backlog, with `labels` (as `policy.vikunja_service_user` made
@@ -461,7 +464,8 @@ A rule failing these checks stops the worker at start.
   `major-task:<repository>/<package>@<major>`), or one of the project
   Vikunja holds whose description carries the mark
   `gordon:renovate-major=<repository>:<package>@<major>` (created before
-  Gordon created its tasks itself). One found is the dedupe: a
+  Gordon created its tasks itself) and that `policy.vikunja_service_user`
+  created, read from Vikunja (a pasted mark counts for nothing). One found is the dedupe: a
   redelivery, the `labeled` after `opened`, a rebase or a newer patch of
   the same major target creates nothing; a newer major target has its
   own key and gets its own task. Otherwise it creates the task
@@ -488,10 +492,12 @@ searched in Vikunja.
   keys, the ledger, run identities' `task_id`, `.task`, MCP tokens, the
   transcript, post-merge steps, sessions, run events and deliveries, ntfy
   sends, agent subtasks and wakes) holds the task key, so every existing
-  key stays as it was and a new task's are keyed by its Gordon id. A
-  unique index keeps the two apart: a Vikunja task synced with a
-  Gordon-only task's id (Gordon ids are far above Vikunja's) fails the
-  sync instead of sharing it.
+  key stays as it was and a new task's are keyed by its Gordon id. The
+  migration moves Gordon's id sequence to a floor of 1000000, above
+  every Vikunja id, and a check keeps every Gordon-only task's id at or
+  above it, so the two never meet; the unique index on the key still
+  makes a Vikunja id reaching the floor fail its sync instead of sharing
+  a key.
 - **Reads**: the router reads a Gordon-only task from its row
   (`worker.KeyedTasks`): its labels (`task_labels`, with who made each),
   its agent as its one assignee, its relations from `task_relations`, no
@@ -2389,7 +2395,7 @@ call in a later run is a new request. The token names the task only,
 not the caller's run, so two runs of one task active at once would share
 the newest one's id; pull request runs (follow-ups, reviews) get no
 token. Each stores a command in the inbox as
-`command/task/<vikunja id>/mcp-<tool>-<request id>`, with the
+`command/task/<task key>/mcp-<tool>-<request id>`, with the
 `X-Gordon-Agent-Command` header (the worker role's insert policy admits
 command rows only with it), and answers
 `{"task_id","request_id","duplicate","note"}` before Gordon writes
@@ -2613,7 +2619,8 @@ everything the model saw. A session is a cache behind the transcript: a
 run with none, or whose resume fails, starts fresh.
 
 Gordon chooses the session id: `session.ID`, a name-based UUID
-(version 5) of the Vikunja task id, the same for every run of the task.
+(version 5) of the task key (the Vikunja id, or the Gordon id of a
+Gordon-only task), the same for every run of the task.
 The worker renders it into each run of a task (not post-merge steps) as
 `{{.session_id}}`, for the Task's env (Claude Code's `--session-id`, or
 `--resume` once a session is stored).

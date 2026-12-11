@@ -4,7 +4,6 @@ import (
 	"context"
 	"errors"
 	"fmt"
-	"slices"
 	"strings"
 
 	"github.com/jackc/pgx/v5"
@@ -124,42 +123,65 @@ func (s *Store) GordonTaskByCreateKey(ctx context.Context, createKey string) (in
 	return id, err == nil, err
 }
 
-// PushRuleTask reads the newest task of project carrying the push mark
-// prefix markPrefix (pushtask.MarkText's up to its commit) that is closed
-// or not as asked: a Gordon-only one a push-trigger rule created (its
-// create key says so: a mark pasted into another task counts for
-// nothing), or one Vikunja holds from before Gordon created its tasks
-// itself. ok is false when there is none.
-func (s *Store) PushRuleTask(ctx context.Context, project, markPrefix string, closed bool) (key int64,
-	description string, ok bool, err error) {
-	err = s.pool.QueryRow(ctx, `SELECT task_key, description FROM tasks
+// RuleTask is a task a push-trigger rule's mark search found: its task
+// key, its description, and whether Vikunja holds it (Legacy: created
+// before Gordon created its tasks itself, so only its Vikunja creator
+// says Gordon made it).
+type RuleTask struct {
+	Key         int64
+	Description string
+	Legacy      bool
+}
+
+// PushRuleTasks reads the newest tasks of project carrying the push mark
+// prefix markPrefix (pushtask.MarkText's up to its commit) that are
+// closed or not as asked, newest first, at most limit: the Gordon-only
+// ones a push-trigger rule created (their create key says so: a mark
+// pasted into another Gordon-only task counts for nothing), and the ones
+// Vikunja holds from before Gordon created its tasks itself, whose
+// creator the caller checks.
+func (s *Store) PushRuleTasks(ctx context.Context, project, markPrefix string, closed bool, limit int) ([]RuleTask, error) {
+	rows, err := s.pool.Query(ctx, `SELECT task_key, description, vikunja_id IS NOT NULL FROM tasks
 		WHERE project = $1 AND description LIKE '%' || $2 || '%'
 			AND (vikunja_id IS NOT NULL OR create_key LIKE $3 || ':%')
 			AND (status IN ('done', 'wont_do')) = $4
-		ORDER BY id DESC LIMIT 1`, project, markPrefix, CreatePushTask, closed).Scan(&key, &description)
-	if errors.Is(err, pgx.ErrNoRows) {
-		return 0, "", false, nil
+		ORDER BY id DESC LIMIT $5`, project, markPrefix, CreatePushTask, closed, limit)
+	if err != nil {
+		return nil, err
 	}
-	return key, description, err == nil, err
+	return pgx.CollectRows(rows, func(r pgx.CollectableRow) (RuleTask, error) {
+		var t RuleTask
+		err := r.Scan(&t.Key, &t.Description, &t.Legacy)
+		return t, err
+	})
 }
 
-// MarkedTaskExists reports a task Gordon created for one purpose: the
-// Gordon-only task of the create key, or a task of project Vikunja holds
-// whose description holds mark and that match accepts (a mark's own
-// syntax: one mark may be another's prefix), created before Gordon
-// created its tasks itself.
-func (s *Store) MarkedTaskExists(ctx context.Context, createKey, project, mark string,
-	match func(description string) bool) (bool, error) {
-	var own bool
+// MarkedTasks reports the tasks Gordon created for one purpose: own,
+// the Gordon-only task of the create key, else legacy, the task keys of
+// the tasks of project Vikunja holds whose description holds mark and
+// that match accepts (a mark's own syntax: one mark may be another's
+// prefix), created before Gordon created its tasks itself, newest first;
+// the caller checks their Vikunja creator.
+func (s *Store) MarkedTasks(ctx context.Context, createKey, project, mark string,
+	match func(description string) bool) (own bool, legacy []int64, err error) {
 	if err := s.pool.QueryRow(ctx, `SELECT EXISTS (SELECT 1 FROM tasks WHERE create_key = $1)`, createKey).
 		Scan(&own); err != nil || own {
-		return own, err
+		return own, nil, err
 	}
-	rows, err := s.pool.Query(ctx, `SELECT description FROM tasks WHERE project = $1 AND vikunja_id IS NOT NULL
-		AND position($2 in description) > 0`, project, mark)
+	rows, err := s.pool.Query(ctx, `SELECT task_key, description FROM tasks WHERE project = $1
+		AND vikunja_id IS NOT NULL AND position($2 in description) > 0 ORDER BY id DESC`, project, mark)
 	if err != nil {
-		return false, err
+		return false, nil, err
 	}
-	descs, err := pgx.CollectRows(rows, pgx.RowTo[string])
-	return slices.ContainsFunc(descs, match), err
+	found, err := pgx.CollectRows(rows, func(r pgx.CollectableRow) (RuleTask, error) {
+		var t RuleTask
+		err := r.Scan(&t.Key, &t.Description)
+		return t, err
+	})
+	for _, t := range found {
+		if match(t.Description) {
+			legacy = append(legacy, t.Key)
+		}
+	}
+	return false, legacy, err
 }

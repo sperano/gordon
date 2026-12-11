@@ -5,7 +5,11 @@ import (
 	"fmt"
 	"reflect"
 	"strconv"
+	"strings"
 	"testing"
+
+	"github.com/jackc/pgx/v5"
+	"github.com/jackc/pgx/v5/pgconn"
 
 	"github.com/sperano/gordon/internal/event"
 	"github.com/sperano/gordon/internal/profile"
@@ -37,10 +41,10 @@ func TestWorkerRoleCreatesAGordonOnlyTaskAndQueuesItsFirstMessage(t *testing.T) 
 	if err != nil || !created {
 		t.Fatalf("worker CreateGordonTask = %d, %v, %v", id, created, err)
 	}
-	if err := ws.SetTaskLabel(ctx, id, "local", "gordon-bot", true); err != nil {
+	if err := ws.SetTaskLabel(ctx, id, "local", "gordon-bot", true, false); err != nil {
 		t.Fatalf("worker SetTaskLabel = %v", err)
 	}
-	if err := ws.SetTaskLabel(ctx, id, "discuss", "", false); err != nil {
+	if err := ws.SetTaskLabel(ctx, id, "discuss", "", false, false); err != nil {
 		t.Fatalf("worker SetTaskLabel off = %v", err)
 	}
 	if err := ws.SetGordonAgent(ctx, id, "claude-opus"); err != nil {
@@ -76,6 +80,34 @@ func newGordon(t *testing.T, s *store.Store, key string, rels ...store.KeyedRela
 	return id
 }
 
+// gordonIDFloor is migration 0037's floor of Gordon-only task ids.
+const gordonIDFloor = 1000000
+
+// TestGordonOnlyIDsAboveTheFloor: Gordon ids drawn one per synced
+// Vikunja task run in Vikunja's range, yet a Gordon-only task created
+// after them takes an id at or above the floor, clear of every Vikunja
+// id, and no Gordon-only row can hold one below it.
+func TestGordonOnlyIDsAboveTheFloor(t *testing.T) {
+	s, dbURL := storetest.Open(t)
+	if _, err := s.SyncTasks(ctx, []store.TaskRow{taskRow(1, store.StatusBacklog), taskRow(2, store.StatusBacklog),
+		taskRow(3, store.StatusBacklog), taskRow(4, store.StatusBacklog)}, nil); err != nil {
+		t.Fatal(err)
+	}
+	if id := newGordon(t, s, "task:12/floor"); id < gordonIDFloor {
+		t.Fatalf("Gordon-only id %d, want at least %d", id, gordonIDFloor)
+	}
+	conn, err := pgx.Connect(ctx, dbURL)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer conn.Close(ctx)
+	_, err = conn.Exec(ctx, `INSERT INTO tasks (id, project, title, status, mode) OVERRIDING SYSTEM VALUE
+		VALUES (5, 'gordon', 'T', 'backlog', 'do')`)
+	if pgErr := (*pgconn.PgError)(nil); !errors.As(err, &pgErr) || pgErr.ConstraintName != "tasks_gordon_only_id_floor" {
+		t.Fatalf("a Gordon-only row below the floor: %v, want the floor's check violation", err)
+	}
+}
+
 // TestTaskKeysStayApart: a task Vikunja holds keeps its Vikunja id as its
 // key, and a Vikunja task synced with a Gordon-only task's id fails
 // rather than share its key.
@@ -109,13 +141,14 @@ func TestTaskKeysStayApart(t *testing.T) {
 }
 
 // TestSetTaskLabel: a Gordon-only task's label is put on as created by
-// its creator, kept once, and taken off; a flag's label sets its flag;
-// a task Vikunja holds is refused.
+// its creator, kept once (an untrusted add keeps its creator, a trusted
+// one takes it over), and taken off; a flag's label sets its flag; a
+// task Vikunja holds is refused.
 func TestSetTaskLabel(t *testing.T) {
 	s, _ := storetest.Open(t)
 	id := newGordon(t, s, "task:12/k")
 	for _, l := range []store.TaskLabel{{"auto-merge", "eric"}, {"auto-merge", "other"}, {"manual steps after merge", "g"}} {
-		if err := s.SetTaskLabel(ctx, id, l.Title, l.CreatedBy, true); err != nil {
+		if err := s.SetTaskLabel(ctx, id, l.Title, l.CreatedBy, true, false); err != nil {
 			t.Fatal(err)
 		}
 	}
@@ -123,7 +156,7 @@ func TestSetTaskLabel(t *testing.T) {
 	if want := []store.TaskLabel{{"auto-merge", "eric"}, {"manual steps after merge", "g"}}; !reflect.DeepEqual(g.Labels, want) || !g.Row.ManualSteps {
 		t.Fatalf("labels %+v (manual steps %v), want %+v and the flag", g.Labels, g.Row.ManualSteps, want)
 	}
-	if err := s.SetTaskLabel(ctx, id, "manual steps after merge", "", false); err != nil {
+	if err := s.SetTaskLabel(ctx, id, "manual steps after merge", "", false, false); err != nil {
 		t.Fatal(err)
 	}
 	if g, _, _ = s.GordonTaskByKey(ctx, id); len(g.Labels) != 1 || g.Row.ManualSteps {
@@ -132,10 +165,16 @@ func TestSetTaskLabel(t *testing.T) {
 	if ok, err := s.HasTaskLabel(ctx, id, "auto-merge"); !ok || err != nil {
 		t.Fatalf("HasTaskLabel = %v, %v", ok, err)
 	}
+	if err := s.SetTaskLabel(ctx, id, "auto-merge", "trusted", true, true); err != nil {
+		t.Fatal(err)
+	}
+	if g, _, _ = s.GordonTaskByKey(ctx, id); !reflect.DeepEqual(g.Labels, []store.TaskLabel{{"auto-merge", "trusted"}}) {
+		t.Fatalf("labels %+v after a trusted add, want the trusted creator's", g.Labels)
+	}
 	if _, err := s.SyncTasks(ctx, []store.TaskRow{taskRow(2309, store.StatusBacklog)}, nil); err != nil {
 		t.Fatal(err)
 	}
-	if err := s.SetTaskLabel(ctx, 2309, "auto-merge", "", true); !errors.Is(err, store.ErrNotGordonOnly) {
+	if err := s.SetTaskLabel(ctx, 2309, "auto-merge", "", true, false); !errors.Is(err, store.ErrNotGordonOnly) {
 		t.Fatalf("label on a Vikunja task: %v", err)
 	}
 }
@@ -251,7 +290,7 @@ func TestSetGordonAgentAndClose(t *testing.T) {
 	if g, _, _ := s.GordonTaskByKey(ctx, a); g.Row.Agent != "" {
 		t.Fatalf("agent %q, want none", g.Row.Agent)
 	}
-	if err := s.SetTaskLabel(ctx, b, "Won't Do", "", true); err != nil {
+	if err := s.SetTaskLabel(ctx, b, "Won't Do", "", true, false); err != nil {
 		t.Fatal(err)
 	}
 	for id, want := range map[int64]store.TaskStatus{a: store.StatusDone, b: store.StatusWontDo} {
@@ -264,7 +303,7 @@ func TestSetGordonAgentAndClose(t *testing.T) {
 			t.Fatalf("task %d: status %s, want %s", id, g.Row.Status, want)
 		}
 	}
-	if err := s.SetTaskLabel(ctx, b, "Won't Do", "", false); err != nil {
+	if err := s.SetTaskLabel(ctx, b, "Won't Do", "", false, false); err != nil {
 		t.Fatal(err)
 	}
 	if err := s.CloseGordonTask(ctx, b); err != nil {
@@ -282,11 +321,12 @@ func TestSetGordonAgentAndClose(t *testing.T) {
 }
 
 // TestGordonTasksLabelled: the newest Gordon-only tasks carrying the
-// label whose description holds the text, oldest first.
+// label whose description holds the text and that keep accepts, oldest
+// first: newer refused ones never take the place of older kept ones.
 func TestGordonTasksLabelled(t *testing.T) {
 	s, _ := storetest.Open(t)
 	var ids []int64
-	for i, desc := range []string{"fp a/B/c/D", "fp a/B/c/D", "other", "fp a/B/c/D"} {
+	for i, desc := range []string{"fp a/B/c/D", "fp a/B/c/D", "other", "fp a/B/c/D", "fp a/B/c/DE", "fp a/B/c/DE"} {
 		id, _, err := s.CreateGordonTask(ctx, store.NewGordonTask{CreateKey: fmt.Sprintf("task:12/%d", i),
 			Row: store.TaskRow{Project: "gordon", Title: "T", Description: &desc}, Labels: []store.TaskLabel{{Title: "cluster-triage"}}})
 		if err != nil {
@@ -296,7 +336,8 @@ func TestGordonTasksLabelled(t *testing.T) {
 	}
 	unlabelled := "fp a/B/c/D"
 	newGordonDesc(t, s, "task:12/u", unlabelled)
-	got, err := s.GordonTasksLabelled(ctx, "cluster-triage", "a/B/c/D", 2)
+	keep := func(d string) bool { return !strings.Contains(d, "a/B/c/DE") }
+	got, err := s.GordonTasksLabelled(ctx, "cluster-triage", "a/B/c/D", keep, 2)
 	if err != nil || len(got) != 2 || got[0].ID != ids[1] || got[1].ID != ids[3] || got[1].Status != store.StatusBacklog {
 		t.Fatalf("labelled = %+v, %v; want tasks %d and %d", got, err, ids[1], ids[3])
 	}

@@ -308,7 +308,7 @@ func (c Command) Validate() error {
 	case !slices.Contains(CommandNames, c.Name):
 		return fmt.Errorf("%w: unknown command %q", ErrMalformed, c.Name)
 	case c.Chain != 0 && (c.Name != CommandStart || c.Chain < 0 || c.Chain == c.Task):
-		return fmt.Errorf("%w: only start takes a chain, another positive Vikunja task id", ErrMalformed)
+		return fmt.Errorf("%w: only start takes a chain, another positive task id", ErrMalformed)
 	case c.Comment != 0 && c.Name != CommandRetract:
 		return fmt.Errorf("%w: only retract takes a comment", ErrMalformed)
 	case c.Comment < 0:

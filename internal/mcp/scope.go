@@ -29,9 +29,10 @@ type Store interface {
 	AttachmentContent(ctx context.Context, id int64, start func(store.StoredAttachment) error,
 		write func(chunk []byte) error) error
 	// GordonTasksLabelled lists the newest Gordon-only tasks carrying a
-	// label whose description holds a text, and HasTaskLabel reports one
-	// carrying a label: the cluster triage's tasks Vikunja does not hold.
-	GordonTasksLabelled(ctx context.Context, title, text string, limit int) ([]store.LabelledTask, error)
+	// label whose description holds a text and that keep accepts, and
+	// HasTaskLabel reports one carrying a label: the cluster triage's
+	// tasks Vikunja does not hold.
+	GordonTasksLabelled(ctx context.Context, title, text string, keep func(string) bool, limit int) ([]store.LabelledTask, error)
 	HasTaskLabel(ctx context.Context, id int64, title string) (bool, error)
 }
 

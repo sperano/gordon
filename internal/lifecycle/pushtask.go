@@ -33,11 +33,15 @@ func PushCreateKey(rule, sha string) string {
 }
 
 // PushTaskRows finds the tasks a push-trigger rule created
-// (store.Store.PushRuleTask).
+// (store.Store.PushRuleTasks).
 type PushTaskRows interface {
-	PushRuleTask(ctx context.Context, project, markPrefix string, closed bool) (key int64, description string,
-		ok bool, err error)
+	PushRuleTasks(ctx context.Context, project, markPrefix string, closed bool, limit int) ([]store.RuleTask, error)
 }
+
+// maxPushCandidates bounds the tasks carrying a rule's mark read for one
+// push, newest first: an older one is for a commit the branch has long
+// moved past.
+const maxPushCandidates = 50
 
 // pushRule is the configured rule of the action, in the target project.
 func (e *Executor) pushRule(a action.Action) (profile.PushTask, int64, error) {
@@ -72,22 +76,58 @@ func (e *Executor) pushPlan(ctx context.Context, a action.Action) (pushPlan, err
 	plan := pushPlan{rule: rule, project: project}
 	prefix := pushtask.MarkText(rule.Name, "")
 	for _, closed := range []bool{false, true} {
-		key, desc, ok, err := e.PushRows.PushRuleTask(ctx, e.projectName(project), prefix, closed)
-		if err != nil {
-			return pushPlan{}, err
-		}
-		m, parsed := pushtask.Parse(desc)
+		found, m, err := e.pushRuleTask(ctx, e.projectName(project), prefix, rule.Name, closed)
 		switch {
-		case !ok || !parsed || m.Rule != rule.Name:
+		case err != nil:
+			return pushPlan{}, err
+		case found == 0:
 			continue
 		case m.SHA == a.Detail:
-			plan.task = key
+			plan.task = found
 		case !closed:
 			plan.skip = true
 		}
 		return plan, nil
 	}
 	return plan, nil
+}
+
+// pushRuleTask is the rule's newest task closed or not as asked, and its
+// mark (0: none): a task Vikunja holds counts only when Gordon's user
+// created it, so a mark pasted into another task counts for nothing.
+func (e *Executor) pushRuleTask(ctx context.Context, project, prefix, rule string, closed bool) (int64,
+	pushtask.Mark, error) {
+	found, err := e.PushRows.PushRuleTasks(ctx, project, prefix, closed, maxPushCandidates)
+	if err != nil {
+		return 0, pushtask.Mark{}, err
+	}
+	for _, t := range found {
+		m, parsed := pushtask.Parse(t.Description)
+		if !parsed || m.Rule != rule {
+			continue
+		}
+		if ok, err := e.madeByGordon(ctx, t.Key, t.Legacy); err != nil || ok {
+			return t.Key, m, err
+		}
+	}
+	return 0, pushtask.Mark{}, nil
+}
+
+// madeByGordon reports a task found by its mark Gordon's own: a
+// Gordon-only one (its create key says so), or one Vikunja holds (legacy)
+// that Gordon's user created. One Vikunja no longer has is not.
+func (e *Executor) madeByGordon(ctx context.Context, key int64, legacy bool) (bool, error) {
+	if !legacy {
+		return true, nil
+	}
+	t, err := e.W.Task(ctx, key)
+	switch {
+	case IsNotFound(err):
+		return false, nil
+	case err != nil:
+		return false, err
+	}
+	return t.CreatedBy.Username == e.Policy.VikunjaServiceUser, nil
 }
 
 // errNoPushRows is a create-push-task with no task rows to find its
@@ -176,8 +216,8 @@ func (e *Executor) startPushTask(ctx context.Context, id int64, rule profile.Pus
 
 // createPushTask creates the rule's task for the commit in Gordon,
 // labelled and assigned to the rule's agent, unless an undone one exists,
-// then queues its start command, which the router decides as any start.
-// Only the check and the create hold the project's lock (two actions
+// then queues its start command, which the router decides as any start;
+// without a start queue it creates nothing. Only the check and the create hold the project's lock (two actions
 // never create two tasks; the create key keeps a retry from creating a
 // second one for the commit); a task done or started meanwhile is left
 // alone.
@@ -188,6 +228,9 @@ func (e *Executor) createPushTask(ctx context.Context, a action.Action) error {
 	}
 	if err := e.requireGordon(); err != nil {
 		return err
+	}
+	if e.Starts == nil {
+		return worker.Permanent(errNoStarts)
 	}
 	id, err := e.ensurePushTask(ctx, a, rule, project)
 	if err != nil || id == 0 {

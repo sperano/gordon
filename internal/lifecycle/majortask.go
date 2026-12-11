@@ -66,9 +66,10 @@ func MajorCreateKey(repo, key string) string {
 }
 
 // MajorTaskRows finds the task of a Renovate update
-// (store.Store.MarkedTaskExists).
+// (store.Store.MarkedTasks).
 type MajorTaskRows interface {
-	MarkedTaskExists(ctx context.Context, createKey, project, mark string, match func(string) bool) (bool, error)
+	MarkedTasks(ctx context.Context, createKey, project, mark string, match func(string) bool) (own bool,
+		legacy []int64, err error)
 }
 
 // errNoMajorRows is a create-major-task with no task rows to find its
@@ -77,15 +78,24 @@ var errNoMajorRows = errors.New("no major task rows")
 
 // majorTaskExists reports the update's task in Gordon, done or not: the
 // one its create key names, or one Vikunja holds carrying the update's
-// mark.
+// mark that Gordon's user created (a pasted mark counts for nothing).
 func (e *Executor) majorTaskExists(ctx context.Context, plan majorPlan) (bool, error) {
 	if e.MajorRows == nil {
 		return false, worker.Permanent(errNoMajorRows)
 	}
 	mark := renovate.Mark(plan.rule.Repository, plan.key)
 	// The description holds the mark HTML-escaped (renovate.HasMark).
-	return e.MajorRows.MarkedTaskExists(ctx, MajorCreateKey(plan.rule.Repository, plan.key),
+	own, legacy, err := e.MajorRows.MarkedTasks(ctx, MajorCreateKey(plan.rule.Repository, plan.key),
 		e.projectName(plan.project), html.EscapeString(mark), func(d string) bool { return renovate.HasMark(d, mark) })
+	if err != nil || own {
+		return own, err
+	}
+	for _, key := range legacy {
+		if ok, err := e.madeByGordon(ctx, key, true); err != nil || ok {
+			return ok, err
+		}
+	}
+	return false, nil
 }
 
 // majorTaskApplied: the update's task exists.

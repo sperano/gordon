@@ -1,6 +1,7 @@
 package lifecycle
 
 import (
+	"cmp"
 	"context"
 	"errors"
 	"fmt"
@@ -15,7 +16,8 @@ import (
 )
 
 // firstGordonID is the Gordon id of the fake's first Gordon-only task:
-// far above the fake Vikunja's ids, as Gordon's are above Vikunja's.
+// above the fake Vikunja's ids, as Gordon-only ids are above Vikunja's
+// (the migration's floor).
 const firstGordonID = 5000
 
 // gordonTask is a Gordon-only task of the fake.
@@ -181,7 +183,7 @@ func (g *fakeGordon) related(key int64, gordonOnly bool) []store.KeyedRelated {
 	return out
 }
 
-func (g *fakeGordon) SetTaskLabel(_ context.Context, key int64, title, createdBy string, on bool) error {
+func (g *fakeGordon) SetTaskLabel(_ context.Context, key int64, title, createdBy string, on, trusted bool) error {
 	defer g.lock()()
 	t, ok := g.tasks[key]
 	switch {
@@ -195,6 +197,8 @@ func (g *fakeGordon) SetTaskLabel(_ context.Context, key int64, title, createdBy
 	case on && !has:
 		t.labels = append(t.labels, store.TaskLabel{Title: title, CreatedBy: createdBy})
 		slices.SortFunc(t.labels, func(a, b store.TaskLabel) int { return strings.Compare(a.Title, b.Title) })
+	case on && trusted:
+		t.labels[slices.IndexFunc(t.labels, func(l store.TaskLabel) bool { return l.Title == title })].CreatedBy = createdBy
 	case !on:
 		t.labels = slices.DeleteFunc(t.labels, func(l store.TaskLabel) bool { return l.Title == title })
 	}
@@ -339,46 +343,49 @@ func (g *fakeGordon) GordonTaskByCreateKey(_ context.Context, createKey string) 
 	return 0, false, g.fail
 }
 
-func (g *fakeGordon) PushRuleTask(_ context.Context, project, markPrefix string, closed bool) (int64, string, bool, error) {
+func (g *fakeGordon) PushRuleTasks(_ context.Context, project, markPrefix string, closed bool,
+	limit int) ([]store.RuleTask, error) {
 	defer g.lock()()
 	if g.fail != nil {
-		return 0, "", false, g.fail
+		return nil, g.fail
 	}
-	var best int64
-	var desc string
-	consider := func(key int64, proj, d string, isClosed bool) {
-		if proj == project && strings.Contains(d, markPrefix) && isClosed == closed && key > best {
-			best, desc = key, d
+	var out []store.RuleTask
+	consider := func(key int64, proj, d string, isClosed, legacy bool) {
+		if proj == project && strings.Contains(d, markPrefix) && isClosed == closed {
+			out = append(out, store.RuleTask{Key: key, Description: d, Legacy: legacy})
 		}
 	}
 	for id, t := range g.tasks {
 		if strings.HasPrefix(t.createKey, store.CreatePushTask+":") {
-			consider(id, t.row.Project, t.desc, t.row.Status == store.StatusDone || t.row.Status == store.StatusWontDo)
+			consider(id, t.row.Project, t.desc, t.row.Status == store.StatusDone || t.row.Status == store.StatusWontDo, false)
 		}
 	}
 	for key, l := range g.legacy {
-		consider(key, l.project, l.desc, l.closed)
+		consider(key, l.project, l.desc, l.closed, true)
 	}
-	return best, desc, best != 0, nil
+	slices.SortFunc(out, func(x, y store.RuleTask) int { return cmp.Compare(y.Key, x.Key) })
+	return out[:min(len(out), limit)], nil
 }
 
-func (g *fakeGordon) MarkedTaskExists(_ context.Context, createKey, project, mark string,
-	match func(string) bool) (bool, error) {
+func (g *fakeGordon) MarkedTasks(_ context.Context, createKey, project, mark string,
+	match func(string) bool) (bool, []int64, error) {
 	defer g.lock()()
 	if g.fail != nil {
-		return false, g.fail
+		return false, nil, g.fail
 	}
 	for _, t := range g.tasks {
 		if t.createKey == createKey {
-			return true, nil
+			return true, nil, nil
 		}
 	}
-	for _, l := range g.legacy {
+	var legacy []int64
+	for key, l := range g.legacy {
 		if l.project == project && strings.Contains(l.desc, mark) && match(l.desc) {
-			return true, nil
+			legacy = append(legacy, key)
 		}
 	}
-	return false, nil
+	slices.SortFunc(legacy, func(x, y int64) int { return cmp.Compare(y, x) })
+	return false, legacy, nil
 }
 
 // TaskByKey reads the row of a Gordon-only task or of a task Vikunja

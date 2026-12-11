@@ -3,10 +3,18 @@
 -- task_key is the id every table and key that names a task "by its
 -- Vikunja id" holds: the Vikunja id of a task Vikunja holds (so every
 -- existing key, name and row stays byte-identical), the Gordon id of a
--- task only Gordon holds. Its unique index keeps the two spaces apart: a
--- Gordon-only task whose id is some Vikunja task's id fails its insert
--- (Gordon ids are far above Vikunja's), as does a Vikunja task synced
--- with a Gordon-only task's id.
+-- task only Gordon holds.
+--
+-- The two id spaces are kept apart by a floor: Gordon ids were drawn one
+-- per imported or synced Vikunja task, so they run in Vikunja's range
+-- and would collide with its ids. Gordon ids drawn from here on start at
+-- 1000000 (the floor; Vikunja's ids are four digits), and a Gordon-only
+-- task must have one at or above it. The unique index still refuses a
+-- collision outright (a Vikunja id reaching the floor fails its sync
+-- instead of sharing a key).
+SELECT setval(pg_get_serial_sequence('tasks', 'id'),
+    greatest(1000000, (SELECT coalesce(max(id), 0) + 1 FROM tasks)), false);
+ALTER TABLE tasks ADD CONSTRAINT tasks_gordon_only_id_floor CHECK (vikunja_id IS NOT NULL OR id >= 1000000);
 ALTER TABLE tasks ADD COLUMN task_key bigint GENERATED ALWAYS AS (coalesce(vikunja_id, id)) STORED;
 CREATE UNIQUE INDEX tasks_task_key ON tasks (task_key);
 

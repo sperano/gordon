@@ -4,6 +4,7 @@ import (
 	"encoding/json"
 	"errors"
 	"reflect"
+	"strings"
 	"testing"
 
 	"github.com/sperano/gordon/internal/action"
@@ -259,6 +260,26 @@ func TestCreateTaskRefusesABadAction(t *testing.T) {
 	a = specAction(t, route.NewTaskSpec{Title: " "})
 	if err := ex.Execute(ctx, a); !worker.IsPermanent(err) {
 		t.Fatalf("no title: %v", err)
+	}
+}
+
+// TestCreateTaskRefusesAnUnknownFirstMessage: a create-task whose then
+// is neither start nor ask fails for good, on Execute and on Recover, and
+// queues nothing.
+func TestCreateTaskRefusesAnUnknownFirstMessage(t *testing.T) {
+	_, ex, _, starts := typedWorld(t)
+	spec := typedSpec()
+	spec.Then = "later"
+	a := specAction(t, spec)
+	want := `create-task then "later"`
+	if err := ex.Execute(ctx, a); !worker.IsPermanent(err) || !strings.Contains(err.Error(), want) {
+		t.Fatalf("Execute = %v, want the permanent %s", err, want)
+	}
+	if _, err := ex.Recover(ctx, a); !worker.IsPermanent(err) || !strings.Contains(err.Error(), want) {
+		t.Fatalf("Recover = %v, want the permanent %s", err, want)
+	}
+	if len(starts.queued) != 0 {
+		t.Fatalf("queued %v, want nothing", starts.keys())
 	}
 }
 
