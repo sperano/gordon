@@ -60,6 +60,8 @@ type Store interface {
 	// Vikunja id, or a Gordon-only task's Gordon id), which the message
 	// names; pgx.ErrNoRows when it has no row yet.
 	TaskByKey(ctx context.Context, vikunjaID int64) (int64, store.TaskRow, error)
+	RecordGlobalChatEntry(ctx context.Context, e store.GlobalChatEntry) error
+	GlobalChatKeyRecorded(ctx context.Context, key string) (bool, error)
 }
 
 // Executor performs ask-session actions: it resumes the Session when
@@ -106,6 +108,8 @@ var (
 // ask is a decoded ask-session action.
 type ask struct {
 	spec    route.AskSpec
+	chat    route.ChatSpec
+	global  bool
 	session string
 	// id is the message's request id; key the reply's transcript key.
 	id, key string
@@ -114,7 +118,12 @@ type ask struct {
 	gordonID int64
 }
 
+const globalChatKeyPrefix = "global-chat/"
+
 func parseAsk(a action.Action) (ask, error) {
+	if a.Kind == action.ChatSession {
+		return parseChat(a)
+	}
 	var spec route.AskSpec
 	if err := json.Unmarshal([]byte(a.Detail), &spec); err != nil {
 		return ask{}, fmt.Errorf("ask detail: %w", err)
@@ -126,6 +135,20 @@ func parseAsk(a action.Action) (ask, error) {
 	return ask{spec: spec, session: name, id: "gordon/" + a.Value, key: ReplyKey(name, a.Value)}, nil
 }
 
+func parseChat(a action.Action) (ask, error) {
+	var spec route.ChatSpec
+	if err := json.Unmarshal([]byte(a.Detail), &spec); err != nil {
+		return ask{}, fmt.Errorf("chat detail: %w", err)
+	}
+	_, name, ok := strings.Cut(strings.TrimPrefix(string(a.Target), "kelos-session/"), "/")
+	if !ok || name == "" || spec.Text == "" || spec.Variant == "" || a.Value == "" {
+		return ask{}, fmt.Errorf("chat %q: no session, text, variant or value", a.Key)
+	}
+	base := globalChatKeyPrefix + a.Value
+	return ask{chat: spec, global: true, session: name, id: "gordon/global/" + a.Value,
+		key: base + "/assistant"}, nil
+}
+
 // ReplyKey is the transcript key of an ask's reply.
 func ReplyKey(session, value string) string { return "ask/" + session + "/" + value }
 
@@ -135,11 +158,18 @@ func (e *Executor) Execute(ctx context.Context, a action.Action) error {
 	if err != nil {
 		return worker.Permanent(err)
 	}
-	if done, err := e.Store.TranscriptKeyRecorded(ctx, q.key); err != nil || done {
+	done, err := e.recorded(ctx, q)
+	if err != nil || done {
 		return err
 	}
-	if q.gordonID, err = e.gordonID(ctx, q.spec.Task); err != nil {
-		return err
+	if q.global {
+		if err := e.recordGlobalOwner(ctx, q); err != nil {
+			return err
+		}
+	} else {
+		if q.gordonID, err = e.gordonID(ctx, q.spec.Task); err != nil {
+			return err
+		}
 	}
 	s, err := e.ready(ctx, q.session)
 	if err != nil {
@@ -170,7 +200,19 @@ func (e *Executor) Recover(ctx context.Context, a action.Action) (bool, error) {
 	if err != nil {
 		return false, worker.Permanent(err)
 	}
+	return e.recorded(ctx, q)
+}
+
+func (e *Executor) recorded(ctx context.Context, q ask) (bool, error) {
+	if q.global {
+		return e.Store.GlobalChatKeyRecorded(ctx, q.key)
+	}
 	return e.Store.TranscriptKeyRecorded(ctx, q.key)
+}
+
+func (e *Executor) recordGlobalOwner(ctx context.Context, q ask) error {
+	return e.Store.RecordGlobalChatEntry(ctx, store.GlobalChatEntry{Role: store.GlobalChatOwner,
+		Body: q.chat.Text, Key: globalChatKeyPrefix + strings.TrimPrefix(q.id, "gordon/global/") + "/owner"})
 }
 
 // ready returns the Session once its pod runs: an idle-suspended one is
@@ -263,6 +305,9 @@ func (e *Executor) post(rt *runtime, q ask) (*turn, error) {
 	if rt.conv.busy() {
 		return nil, worker.Deferred(errBusy, LimitSession, e.BusyDelay)
 	}
+	if q.global {
+		return rt.send(q.id, q.chat.Text)
+	}
 	return rt.send(q.id, Message(q.spec, q.gordonID, e.askToken(q.spec.Task)))
 }
 
@@ -271,7 +316,7 @@ func (e *Executor) post(rt *runtime, q ask) (*turn, error) {
 func (e *Executor) await(rt *runtime, t *turn, q ask) error {
 	interrupted := false
 	for !t.completed {
-		if !interrupted && t.started && e.overdue(t, q.spec) {
+		if !interrupted && t.started && e.overdue(t, q.timeoutSeconds()) {
 			if err := rt.interrupt(q.id + "/interrupt"); err != nil {
 				return err
 			}
@@ -285,9 +330,16 @@ func (e *Executor) await(rt *runtime, t *turn, q ask) error {
 }
 
 // overdue reports a turn running past the ask's timeout.
-func (e *Executor) overdue(t *turn, spec route.AskSpec) bool {
-	return t.at != nil && spec.TurnTimeoutSeconds > 0 &&
-		e.now().Sub(*t.at) > time.Duration(spec.TurnTimeoutSeconds)*time.Second
+func (e *Executor) overdue(t *turn, timeoutSeconds int) bool {
+	return t.at != nil && timeoutSeconds > 0 &&
+		e.now().Sub(*t.at) > time.Duration(timeoutSeconds)*time.Second
+}
+
+func (q ask) timeoutSeconds() int {
+	if q.global {
+		return q.chat.TurnTimeoutSeconds
+	}
+	return q.spec.TurnTimeoutSeconds
 }
 
 // waitErr defers an ask whose wait ran out, as reason (its turn still
@@ -308,6 +360,10 @@ func (e *Executor) record(ctx context.Context, q ask, t *turn) error {
 	}
 	if body == "" {
 		body = fmt.Sprintf("(no reply: the session's turn ended %s)", t.status)
+	}
+	if q.global {
+		return e.Store.RecordGlobalChatEntry(ctx, store.GlobalChatEntry{Role: store.GlobalChatAssistant,
+			Author: q.chat.Variant, Body: body, Key: q.key})
 	}
 	return e.Store.RecordAskReply(ctx, store.TranscriptEntry{TaskID: q.spec.Task, Key: q.key,
 		Source: store.SourceGordon, Kind: store.KindAgentReply, Author: q.spec.Variant, Detail: detail,

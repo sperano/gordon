@@ -73,6 +73,11 @@ func (p Project) FansOut() bool { return len(p.FanOut()) >= MinFanOutSessions }
 // past MaxFanOutSessions, or repeating a Session or a variant (each
 // answer is told apart by its agent).
 func (c Config) ValidateAskSessions() error {
+	if c.GlobalSession != nil {
+		if err := c.validAskSession(*c.GlobalSession); err != nil {
+			return fmt.Errorf("global_session %w", err)
+		}
+	}
 	for _, p := range c.Projects {
 		if p.AskSession == nil && len(p.FanOutSessions) > 0 {
 			return fmt.Errorf("project %s: fan_out_sessions without ask_session", p.Name)

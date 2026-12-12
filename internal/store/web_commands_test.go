@@ -119,11 +119,12 @@ func ownerCommands() []event.Command {
 	move.Project = "dummy"
 	resources := webCommand(event.CommandSetResources, "resources")
 	resources.Resources = &event.CommandResources{Cores: "cores-8"}
+	chat := event.Command{Key: event.WebKeyPrefix + "chat", Name: event.CommandChat, Text: "what changed?"}
 	return []event.Command{do, note, start, webCommand(event.CommandCancel, "cancel"), webCommand(event.CommandClose, "close"),
 		webCommand(event.CommandComplete, "complete"),
 		webCommand(event.CommandReReview, "rr"), webCommand(event.CommandMergeWhenGreen, "mwg"), rel,
 		webCommand(event.CommandRunSteps, "steps"), retract, ask, fanOut, fix, setAgent, resources, webCreate("create"),
-		approve, reject, move, webCommand(event.CommandDelete, "delete")}
+		approve, reject, move, webCommand(event.CommandDelete, "delete"), chat}
 }
 
 // TestWebRoleStoresEveryWebCommand: each command of event.WebCommands

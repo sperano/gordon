@@ -57,6 +57,16 @@ type fakeStore struct {
 	contentErr  error
 	// contentReads counts the content reads.
 	contentReads int
+	// search contains the global task search's result; searched records
+	// its query and searchErr fails it.
+	search    []store.TaskView
+	searched  store.TaskSearch
+	searchErr error
+}
+
+func (f *fakeStore) SearchTasks(_ context.Context, q store.TaskSearch) ([]store.TaskView, error) {
+	f.searched = q
+	return f.search, f.searchErr
 }
 
 func (f *fakeStore) TaskDescription(_ context.Context, id int64) (store.TaskDescription, error) {

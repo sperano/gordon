@@ -2932,6 +2932,38 @@ agent. A message delivered to a run that then ends without reading it is
 not queued again: the owner sees it delivered in the thread and sends it
 again.
 
+## Global conversation
+
+Gordon can keep one taskless conversation with one Kelos Session. The
+routing file's top-level `global_session` uses the ask Session contract:
+
+```json
+{"global_session":{"name":"global-chat","variant":"claude-opus","turn_timeout_seconds":1800}}
+```
+
+Without it a `chat` command is refused as `global-chat-off`. With it,
+`POST /v2/chat` takes `Idempotency-Key` and `{"text":"..."}` and stores a
+`command/global/<key>` inbox row. The worker queues one durable
+`chat-session` action against
+`kelos-session/kelos-agents/<name>`, serializes it with every other turn
+of that Session, and recovers an ambiguous write from the Session runtime
+journal. This command names no task or project and carries no per-ask MCP
+token; the Session's deployed AgentConfig supplies its global read-only
+identity.
+
+The owner message is recorded before the Session write and its reply when
+the turn ends in `global_chat_entries`, each once under the command key.
+`GET /v2/chat` returns the latest 200 entries in ascending display order;
+`after=<id>&limit=<1..200>` pages forward. Both routes are on the receiver's
+owner-only `/v2/` listener and the web app's forward-authenticated origin.
+The web route prefixes the caller's idempotency key with `web-`, as its
+other commands do.
+
+The Session itself is deployed by Hollingsworth with its read-only clones,
+wiki and MCP identity. To remain always up it has no idle suspension or
+deletion policy. Gordon still tolerates and resumes an idle-suspended
+Session because the executor is shared with the ask lane.
+
 ## Ask lane
 
 Besides submitting a Kelos Task, the worker can answer a task's `ask`
