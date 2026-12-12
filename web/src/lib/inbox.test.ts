@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import type { Fetch } from './api';
-import { age, inboxTitle, INBOX_QUERY, loadInbox, modeLabel, taskHref, type Inbox, type InboxTask } from './inbox';
+import { age, inboxTitle, INBOX_QUERY, loadInbox, modeLabel, originLabel, taskHref, type Inbox, type InboxTask } from './inbox';
 import { task } from './inbox.fixture';
 import { account } from './limits.fixture';
 
@@ -52,6 +52,7 @@ describe('INBOX_QUERY', () => {
 		'effort',
 		'local',
 		'manualSteps',
+		'origin',
 		'updatedAt'
 	] as const satisfies readonly (keyof InboxTask)[];
 
@@ -106,6 +107,12 @@ describe('modeLabel', () => {
 		['ANSIBLE_APPLY', 'ansible-apply']
 	] as const)('writes %s as %s', (mode, want) => {
 		expect(modeLabel(mode)).toBe(want);
+	});
+});
+
+describe('originLabel', () => {
+	it('writes CLUSTER_TRIAGE as cluster triage', () => {
+		expect(originLabel('CLUSTER_TRIAGE')).toBe('cluster triage');
 	});
 });
 

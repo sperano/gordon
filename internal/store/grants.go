@@ -54,9 +54,10 @@ var workerUpdates = map[string]string{
 	// and fills its cores and memory choices while they are unset.
 	// The sync and a create-task's stamp fill a description still unset;
 	// only the web role edits one (webDescriptionColumns). The owner's
-	// delete command marks a row deleted.
+	// delete command marks a row deleted. It sets a task's origin
+	// from its label, never clears it.
 	"tasks": "project, title, status, mode, agent, effort, flag_local, flag_manual_steps, flag_fix_suggestions, " +
-		"flag_auto_merge, cores, memory, archived_at, deleted_at, description, updated_at",
+		"flag_auto_merge, origin, cores, memory, archived_at, deleted_at, description, updated_at",
 	// A merge binds a task's declared steps; their recipe, arguments and
 	// position are fixed once declared.
 	"post_merge_steps": "merge_sha, repository, pr_number, bound_at",
@@ -285,7 +286,7 @@ const receiverSettingsColumns = "color, default_agent, default_mode, default_eff
 // receiverTaskColumns are the tasks columns the receiver's /v2/ API reads:
 // the ids a transcript or a command resolves, and the fields a status
 // read answers.
-const receiverTaskColumns = "id, vikunja_id, task_key, project, title, status, mode, agent, effort, flag_local, " +
+const receiverTaskColumns = "id, vikunja_id, task_key, project, title, status, mode, agent, effort, flag_local, origin, " +
 	"flag_manual_steps, flag_fix_suggestions"
 
 // receiverColumns are the inbox columns the receiver writes: the verified

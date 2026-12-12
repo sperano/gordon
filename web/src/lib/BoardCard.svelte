@@ -9,6 +9,7 @@
 	import { priorityChip, priorityLabel } from './priority';
 	import { isRgbColor } from './settings';
 	import type { TaskSummary } from './thread';
+	import OriginChip from './OriginChip.svelte';
 
 	interface Props {
 		task: TaskSummary;
@@ -69,6 +70,7 @@
 		{#if task.archived}<span class="chip" title="Archived from Vikunja: read-only">archived</span>{/if}
 		{#if task.local}<span class="chip warning">local</span>{/if}
 		{#if task.manualSteps}<span class="chip attention">manual steps</span>{/if}
+		<OriginChip origin={task.origin} />
 		<time datetime={task.updatedAt} title={formatTime(task.updatedAt)}>{age(task.updatedAt, now)}</time>
 	</span>
 </li>

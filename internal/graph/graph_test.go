@@ -236,6 +236,26 @@ func TestUnknownStoredModeIsAnError(t *testing.T) {
 	wantError(t, run(t, s, `{ task(id: 1) { id } }`), `task 1: unknown mode "yolo"`, `{"task":null}`)
 }
 
+func TestUnknownStoredOriginIsAnError(t *testing.T) {
+	task := view(1, store.StatusBacklog, 0)
+	task.Row.Origin = "renovate"
+	s := &graphtest.Store{Views: []store.TaskView{task}}
+	wantError(t, run(t, s, `{ task(id: 1) { id } }`), `task 1: unknown origin "renovate"`, `{"task":null}`)
+}
+
+// TestTaskOrigin: a task's origin reads as its enum, null for none, on
+// the task and on a summary.
+func TestTaskOrigin(t *testing.T) {
+	triaged := view(1, store.StatusBacklog, 0)
+	triaged.Row.Origin = store.OriginClusterTriage
+	s := &graphtest.Store{Views: []store.TaskView{triaged, view(2, store.StatusBacklog, 0)}}
+	wantData(t, run(t, s, `{ a: task(id: 1) { origin } b: task(id: 2) { origin } }`),
+		`{"a":{"origin":"CLUSTER_TRIAGE"},"b":{"origin":null}}`)
+	wantData(t, run(t, s, `{ board { columns { tasks { id origin } } } }`),
+		`{"board":{"columns":[{"tasks":[{"id":"2","origin":null},{"id":"1","origin":"CLUSTER_TRIAGE"}]}`+
+			`,{"tasks":[]},{"tasks":[]},{"tasks":[]},{"tasks":[]},{"tasks":[]},{"tasks":[]},{"tasks":[]}]}}`)
+}
+
 func TestTaskRelationsByKind(t *testing.T) {
 	s := &graphtest.Store{Views: []store.TaskView{view(1, store.StatusRunning, 0), view(2, store.StatusBacklog, 0),
 		view(3, store.StatusDone, 0), view(4, store.StatusQueued, 0), view(5, store.StatusReview, 0),

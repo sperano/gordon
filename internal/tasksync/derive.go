@@ -17,10 +17,12 @@ import (
 )
 
 // Labels the derivation reads that no routing policy field names: the
-// flags' labels, which a set-flag command writes.
+// flags' labels, which a set-flag command writes, and the label the
+// cluster triage agent files its tasks with.
 const (
-	LocalLabel       = route.LocalLabel
-	ManualStepsLabel = route.ManualStepsLabel
+	LocalLabel         = route.LocalLabel
+	ManualStepsLabel   = route.ManualStepsLabel
+	ClusterTriageLabel = "cluster-triage"
 )
 
 // Derive is the task row and relations of t, a task of proj. Its
@@ -39,11 +41,20 @@ func Derive(cfg profile.Config, proj profile.Project, t event.Task) (store.TaskR
 	row := store.TaskRow{
 		VikunjaID: t.ID, Project: proj.Name, Title: t.Title,
 		Mode: store.ModeOf(route.Router{Config: cfg}.TaskMode(proj, t)), Agent: Agent(cfg, t),
-		Local: t.HasLabel(LocalLabel), ManualSteps: t.HasLabel(ManualStepsLabel),
+		Local: t.HasLabel(LocalLabel), ManualSteps: t.HasLabel(ManualStepsLabel), Origin: Origin(t),
 		AutoMerge:   t.LabelBy(cfg.Policy.AutoMergeLabel, cfg.Policy.AutoMergeLabelCreator),
 		Description: store.FillDescription(strings.ReplaceAll(t.Description, "\x00", "")),
 	}
 	return row, Relations(t)
+}
+
+// Origin is what filed t: OriginClusterTriage for a task with the
+// cluster triage label, OriginNone otherwise.
+func Origin(t event.Task) store.TaskOrigin {
+	if t.HasLabel(ClusterTriageLabel) {
+		return store.OriginClusterTriage
+	}
+	return store.OriginNone
 }
 
 // Agent is t's first assignee that is an agent variant, "" for none.

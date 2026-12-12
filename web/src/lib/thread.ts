@@ -4,7 +4,7 @@
 import { graphql, type Fetch } from './api';
 import type { MessageMode } from './commands';
 import type { DescriptionFormat } from './description';
-import type { TaskMode } from './inbox';
+import type { TaskMode, TaskOrigin } from './inbox';
 import type { TaskPriority } from './priority';
 import type { RunStreamData } from '../run/lib/stored';
 import { prStartRun } from './prstart';
@@ -15,7 +15,7 @@ import { TASK_BUILD_FIELDS, type TaskBuild } from './builds';
 export const PAGE_LIMIT = 1000;
 
 const SUMMARY =
-	'id vikunjaId project title status mode agent effort cores memory local manualSteps fixSuggestions autoMerge archived ' +
+	'id vikunjaId project title status mode agent effort cores memory local manualSteps fixSuggestions origin autoMerge archived ' +
 	'deleted createdAt updatedAt ' +
 	'snoozedUntil snoozedUntilUnblocked openBlockers priority';
 
@@ -115,6 +115,8 @@ export interface TaskSummary {
 	manualSteps: boolean;
 	/** Whether review bots' suggestions start follow-ups on the task's pull requests: read by the task page only. */
 	fixSuggestions?: boolean;
+	/** What filed the task; null for the owner, or an agent other than the cluster triage agent. Read by the board, list and task pages. */
+	origin?: TaskOrigin | null;
 	/** Whether the task carries the trusted auto-merge label, as the task sync last read it: read by the task page only. */
 	autoMerge?: boolean;
 	/** Archived by the Vikunja import: read-only, every command on it refused. */

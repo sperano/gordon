@@ -1,6 +1,7 @@
 package vikunjaimport
 
 import (
+	"slices"
 	"strconv"
 	"strings"
 	"testing"
@@ -8,6 +9,7 @@ import (
 	"github.com/sperano/gordon/internal/route"
 	"github.com/sperano/gordon/internal/store"
 	"github.com/sperano/gordon/internal/store/storetest"
+	"github.com/sperano/gordon/internal/tasksync"
 	"github.com/sperano/gordon/internal/upstream"
 )
 
@@ -176,5 +178,28 @@ func TestProjectFlagKeepsOtherRelations(t *testing.T) {
 	run(t, im, Options{Write: true, Projects: []string{"beta"}})
 	if n := count(t, dbURL, `SELECT count(*) FROM task_relations`); n != before {
 		t.Fatalf("%d relations after a beta-only run, want %d", n, before)
+	}
+}
+
+// TestImportWritesTheOrigin: a task with the cluster triage label is
+// imported with its origin, and a verify reports a row that lost it.
+func TestImportWritesTheOrigin(t *testing.T) {
+	s, dbURL := storetest.Open(t)
+	f := newFake()
+	f.projects = []upstream.Project{{ID: alphaID, Title: "Alpha"}, {ID: betaID, Title: "Beta"}}
+	f.task(1, alphaID, false, tasksync.ClusterTriageLabel).task(2, alphaID, false)
+	im := testImporter(t, s, f)
+	run(t, im, Options{Write: true})
+	verifyClean(t, im, Options{})
+	if n := count(t, dbURL, `SELECT count(*) FROM tasks WHERE vikunja_id = 1 AND origin = 'cluster-triage'`); n != 1 {
+		t.Fatalf("labelled task: %d rows with the cluster-triage origin, want 1", n)
+	}
+	if n := count(t, dbURL, `SELECT count(*) FROM tasks WHERE vikunja_id = 2 AND origin IS NULL`); n != 1 {
+		t.Fatalf("plain task: %d rows without an origin, want 1", n)
+	}
+	storetest.Exec(t, dbURL, `UPDATE tasks SET origin = NULL WHERE vikunja_id = 1`)
+	rep := run(t, im, Options{})
+	if got, want := projectOf(t, rep, "alpha").Differences, []string{"task 1: origin"}; !slices.Equal(got, want) {
+		t.Fatalf("differences %q, want %q", got, want)
 	}
 }

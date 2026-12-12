@@ -495,6 +495,12 @@ enum TaskMode {
   ANSIBLE_APPLY
 }
 
+"What filed a task, when an agent filed it on its own (not the owner, nor an agent run on another task)."
+enum TaskOrigin {
+  "The cluster triage agent (the task's cluster-triage label)."
+  CLUSTER_TRIAGE
+}
+
 "A task's typed fields, without anything read from another table."
 type TaskSummary {
   id: ID!
@@ -512,6 +518,8 @@ type TaskSummary {
   manualSteps: Boolean!
   "Whether review bots' suggestions, not only their blocking findings, start follow-ups on the task's pull requests."
   fixSuggestions: Boolean!
+  "What filed the task; null for the owner, or an agent other than the cluster triage agent."
+  origin: TaskOrigin
   "Whether the task carries the trusted auto-merge label (mergeWhenGreen), as the task sync last read it: its pull request is merged once its checks and reviews pass."
   autoMerge: Boolean!
   "A task the Vikunja import archived (closed in Vikunja, or of a project Gordon does not route): read-only, every command on it refused."
@@ -544,6 +552,7 @@ type Task {
   local: Boolean!
   manualSteps: Boolean!
   fixSuggestions: Boolean!
+  origin: TaskOrigin
   "Whether the task carries the trusted auto-merge label (mergeWhenGreen), as the task sync last read it."
   autoMerge: Boolean!
   archived: Boolean!

@@ -77,7 +77,7 @@ type ParentView struct {
 // order.
 const taskViewColumns = `t.id, coalesce(t.vikunja_id, 0), t.task_key, t.project, t.title, t.status, t.mode, coalesce(t.agent, ''),
 	coalesce(t.effort, ''), t.flag_local, t.flag_manual_steps, t.flag_fix_suggestions, coalesce(t.cores, ''),
-	coalesce(t.memory, ''), t.flag_auto_merge, t.created_at, t.updated_at,
+	coalesce(t.memory, ''), t.flag_auto_merge, coalesce(t.origin, ''), t.created_at, t.updated_at,
 	t.archived_at IS NOT NULL, t.deleted_at IS NOT NULL,
 	CASE WHEN t.snoozed_until > now() THEN t.snoozed_until END, t.snoozed_for_blockers, ` + openBlockers + `,
 	coalesce(t.priority, '')`
@@ -95,13 +95,14 @@ const notActionable = `(coalesce(t.snoozed_until > now(), false) OR t.snoozed_fo
 // scanTaskView scans taskViewColumns after the leading destinations.
 func scanTaskView(row pgx.Row, leading ...any) (TaskView, error) {
 	var v TaskView
-	var status, mode, priority string
+	var status, mode, origin, priority string
 	dest := append(leading, &v.ID, &v.Row.VikunjaID, &v.Row.Key, &v.Row.Project, &v.Row.Title, &status, &mode,
 		&v.Row.Agent, &v.Row.Effort, &v.Row.Local, &v.Row.ManualSteps, &v.Row.FixSuggestions, &v.Row.Cores,
-		&v.Row.Memory, &v.Row.AutoMerge, &v.CreatedAt,
+		&v.Row.Memory, &v.Row.AutoMerge, &origin, &v.CreatedAt,
 		&v.UpdatedAt, &v.Archived, &v.Deleted, &v.Snooze.Until, &v.Snooze.ForBlockers, &v.OpenBlockers, &priority)
 	err := row.Scan(dest...)
-	v.Row.Status, v.Row.Mode, v.Priority = TaskStatus(status), TaskMode(mode), TaskPriority(priority)
+	v.Row.Status, v.Row.Mode, v.Row.Origin, v.Priority = TaskStatus(status), TaskMode(mode), TaskOrigin(origin),
+		TaskPriority(priority)
 	return v, err
 }
 

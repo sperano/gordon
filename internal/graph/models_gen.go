@@ -826,6 +826,8 @@ type TaskSummary struct {
 	ManualSteps bool    `json:"manualSteps"`
 	// Whether review bots' suggestions, not only their blocking findings, start follow-ups on the task's pull requests.
 	FixSuggestions bool `json:"fixSuggestions"`
+	// What filed the task; null for the owner, or an agent other than the cluster triage agent.
+	Origin *TaskOrigin `json:"origin,omitempty"`
 	// Whether the task carries the trusted auto-merge label (mergeWhenGreen), as the task sync last read it: its pull request is merged once its checks and reviews pass.
 	AutoMerge bool `json:"autoMerge"`
 	// A task the Vikunja import archived (closed in Vikunja, or of a project Gordon does not route): read-only, every command on it refused.
@@ -1710,6 +1712,61 @@ func (e *TaskMode) UnmarshalJSON(b []byte) error {
 }
 
 func (e TaskMode) MarshalJSON() ([]byte, error) {
+	var buf bytes.Buffer
+	e.MarshalGQL(&buf)
+	return buf.Bytes(), nil
+}
+
+// What filed a task, when an agent filed it on its own (not the owner, nor an agent run on another task).
+type TaskOrigin string
+
+const (
+	// The cluster triage agent (the task's cluster-triage label).
+	TaskOriginClusterTriage TaskOrigin = "CLUSTER_TRIAGE"
+)
+
+var AllTaskOrigin = []TaskOrigin{
+	TaskOriginClusterTriage,
+}
+
+func (e TaskOrigin) IsValid() bool {
+	switch e {
+	case TaskOriginClusterTriage:
+		return true
+	}
+	return false
+}
+
+func (e TaskOrigin) String() string {
+	return string(e)
+}
+
+func (e *TaskOrigin) UnmarshalGQL(v any) error {
+	str, ok := v.(string)
+	if !ok {
+		return fmt.Errorf("enums must be strings")
+	}
+
+	*e = TaskOrigin(str)
+	if !e.IsValid() {
+		return fmt.Errorf("%s is not a valid TaskOrigin", str)
+	}
+	return nil
+}
+
+func (e TaskOrigin) MarshalGQL(w io.Writer) {
+	_, _ = fmt.Fprint(w, strconv.Quote(e.String()))
+}
+
+func (e *TaskOrigin) UnmarshalJSON(b []byte) error {
+	s, err := strconv.Unquote(string(b))
+	if err != nil {
+		return err
+	}
+	return e.UnmarshalGQL(s)
+}
+
+func (e TaskOrigin) MarshalJSON() ([]byte, error) {
 	var buf bytes.Buffer
 	e.MarshalGQL(&buf)
 	return buf.Bytes(), nil

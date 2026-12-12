@@ -22,7 +22,7 @@ import {
 	taskCount
 } from './board';
 import { board, projectEntry, summary } from './board.fixture';
-import type { TaskStatus } from './thread';
+import type { TaskStatus, TaskSummary } from './thread';
 
 /** A fetch answering data, recording each request's body. */
 function answering(data: unknown, bodies: unknown[]): Fetch {
@@ -31,6 +31,36 @@ function answering(data: unknown, bodies: unknown[]): Fetch {
 		return new Response(JSON.stringify({ data }), { status: 200 });
 	};
 }
+
+describe('BOARD_QUERY', () => {
+	// The fields a card or list row reads, each named in the task
+	// fragment, so a dropped or misspelt one (origin's chip) fails here
+	// rather than rendering blank.
+	const TASK_FIELDS = [
+		'id',
+		'vikunjaId',
+		'project',
+		'title',
+		'status',
+		'mode',
+		'agent',
+		'effort',
+		'local',
+		'manualSteps',
+		'origin',
+		'archived',
+		'createdAt',
+		'updatedAt',
+		'priority'
+	] as const satisfies readonly (keyof TaskSummary)[];
+
+	it('selects every field a card reads, and only those', () => {
+		const fragment = /fragment BoardTask on TaskSummary\s*\{([^}]*)\}/.exec(BOARD_QUERY);
+		expect(fragment).not.toBeNull();
+		const fields = fragment![1].trim().split(/\s+/).sort();
+		expect(fields).toEqual([...TASK_FIELDS].sort());
+	});
+});
 
 describe('loadBoard', () => {
 	it("sends the board query with the project and returns the board and the projects", async () => {

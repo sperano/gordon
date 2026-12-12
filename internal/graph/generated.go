@@ -570,6 +570,7 @@ type ComplexityRoot struct {
 		Mode                  func(childComplexity int) int
 		MoveProjects          func(childComplexity int) int
 		OpenBlockers          func(childComplexity int) int
+		Origin                func(childComplexity int) int
 		OwnProposal           func(childComplexity int) int
 		Priority              func(childComplexity int) int
 		Project               func(childComplexity int) int
@@ -627,6 +628,7 @@ type ComplexityRoot struct {
 		ManualSteps           func(childComplexity int) int
 		Mode                  func(childComplexity int) int
 		OpenBlockers          func(childComplexity int) int
+		Origin                func(childComplexity int) int
 		Priority              func(childComplexity int) int
 		Project               func(childComplexity int) int
 		SnoozedUntil          func(childComplexity int) int
@@ -3193,6 +3195,12 @@ func (e *executableSchema) Complexity(ctx context.Context, typeName, field strin
 		}
 
 		return e.ComplexityRoot.Task.OpenBlockers(childComplexity), true
+	case "Task.origin":
+		if e.ComplexityRoot.Task.Origin == nil {
+			break
+		}
+
+		return e.ComplexityRoot.Task.Origin(childComplexity), true
 	case "Task.ownProposal":
 		if e.ComplexityRoot.Task.OwnProposal == nil {
 			break
@@ -3455,6 +3463,12 @@ func (e *executableSchema) Complexity(ctx context.Context, typeName, field strin
 		}
 
 		return e.ComplexityRoot.TaskSummary.OpenBlockers(childComplexity), true
+	case "TaskSummary.origin":
+		if e.ComplexityRoot.TaskSummary.Origin == nil {
+			break
+		}
+
+		return e.ComplexityRoot.TaskSummary.Origin(childComplexity), true
 	case "TaskSummary.priority":
 		if e.ComplexityRoot.TaskSummary.Priority == nil {
 			break
@@ -4664,6 +4678,8 @@ func (ec *executionContext) childFields_Task(ctx context.Context, field graphql.
 		return ec.fieldContext_Task_manualSteps(ctx, field)
 	case "fixSuggestions":
 		return ec.fieldContext_Task_fixSuggestions(ctx, field)
+	case "origin":
+		return ec.fieldContext_Task_origin(ctx, field)
 	case "autoMerge":
 		return ec.fieldContext_Task_autoMerge(ctx, field)
 	case "archived":
@@ -4804,6 +4820,8 @@ func (ec *executionContext) childFields_TaskSummary(ctx context.Context, field g
 		return ec.fieldContext_TaskSummary_manualSteps(ctx, field)
 	case "fixSuggestions":
 		return ec.fieldContext_TaskSummary_fixSuggestions(ctx, field)
+	case "origin":
+		return ec.fieldContext_TaskSummary_origin(ctx, field)
 	case "autoMerge":
 		return ec.fieldContext_TaskSummary_autoMerge(ctx, field)
 	case "archived":
@@ -15601,6 +15619,29 @@ func (ec *executionContext) fieldContext_Task_fixSuggestions(_ context.Context, 
 	return graphql.NewScalarFieldContext("Task", field, false, false, "Boolean")
 }
 
+func (ec *executionContext) _Task_origin(ctx context.Context, field graphql.CollectedField, obj *Task) (ret graphql.Marshaler) {
+	return graphql.ResolveField(
+		ctx,
+		ec.OperationContext,
+		field,
+		func(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
+			return ec.fieldContext_Task_origin(ctx, field)
+		},
+		func(ctx context.Context) (any, error) {
+			return obj.Origin, nil
+		},
+		nil,
+		func(ctx context.Context, selections ast.SelectionSet, v *TaskOrigin) graphql.Marshaler {
+			return ec.marshalOTaskOrigin2ᚖgithubᚗcomᚋsperanoᚋgordonᚋinternalᚋgraphᚐTaskOrigin(ctx, selections, v)
+		},
+		true,
+		false,
+	)
+}
+func (ec *executionContext) fieldContext_Task_origin(_ context.Context, field graphql.CollectedField) (fc *graphql.FieldContext, err error) {
+	return graphql.NewScalarFieldContext("Task", field, false, false, "TaskOrigin")
+}
+
 func (ec *executionContext) _Task_autoMerge(ctx context.Context, field graphql.CollectedField, obj *Task) (ret graphql.Marshaler) {
 	return graphql.ResolveField(
 		ctx,
@@ -17074,6 +17115,29 @@ func (ec *executionContext) _TaskSummary_fixSuggestions(ctx context.Context, fie
 }
 func (ec *executionContext) fieldContext_TaskSummary_fixSuggestions(_ context.Context, field graphql.CollectedField) (fc *graphql.FieldContext, err error) {
 	return graphql.NewScalarFieldContext("TaskSummary", field, false, false, "Boolean")
+}
+
+func (ec *executionContext) _TaskSummary_origin(ctx context.Context, field graphql.CollectedField, obj *TaskSummary) (ret graphql.Marshaler) {
+	return graphql.ResolveField(
+		ctx,
+		ec.OperationContext,
+		field,
+		func(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
+			return ec.fieldContext_TaskSummary_origin(ctx, field)
+		},
+		func(ctx context.Context) (any, error) {
+			return obj.Origin, nil
+		},
+		nil,
+		func(ctx context.Context, selections ast.SelectionSet, v *TaskOrigin) graphql.Marshaler {
+			return ec.marshalOTaskOrigin2ᚖgithubᚗcomᚋsperanoᚋgordonᚋinternalᚋgraphᚐTaskOrigin(ctx, selections, v)
+		},
+		true,
+		false,
+	)
+}
+func (ec *executionContext) fieldContext_TaskSummary_origin(_ context.Context, field graphql.CollectedField) (fc *graphql.FieldContext, err error) {
+	return graphql.NewScalarFieldContext("TaskSummary", field, false, false, "TaskOrigin")
 }
 
 func (ec *executionContext) _TaskSummary_autoMerge(ctx context.Context, field graphql.CollectedField, obj *TaskSummary) (ret graphql.Marshaler) {
@@ -22612,6 +22676,11 @@ func (ec *executionContext) _Task(ctx context.Context, sel ast.SelectionSet, obj
 			if out.Values[i] == graphql.Null {
 				atomic.AddUint32(&out.Invalids, 1)
 			}
+		case "origin":
+			out.Values[i] = ec._Task_origin(ctx, field, obj)
+			if out.Values[i] == graphql.RequiredNull {
+				atomic.AddUint32(&out.Invalids, 1)
+			}
 		case "autoMerge":
 			out.Values[i] = ec._Task_autoMerge(ctx, field, obj)
 			if out.Values[i] == graphql.Null {
@@ -23037,6 +23106,11 @@ func (ec *executionContext) _TaskSummary(ctx context.Context, sel ast.SelectionS
 		case "fixSuggestions":
 			out.Values[i] = ec._TaskSummary_fixSuggestions(ctx, field, obj)
 			if out.Values[i] == graphql.Null {
+				out.Invalids++
+			}
+		case "origin":
+			out.Values[i] = ec._TaskSummary_origin(ctx, field, obj)
+			if out.Values[i] == graphql.RequiredNull {
 				out.Invalids++
 			}
 		case "autoMerge":
@@ -25339,6 +25413,22 @@ func (ec *executionContext) unmarshalOTaskMode2ᚖgithubᚗcomᚋsperanoᚋgordo
 }
 
 func (ec *executionContext) marshalOTaskMode2ᚖgithubᚗcomᚋsperanoᚋgordonᚋinternalᚋgraphᚐTaskMode(ctx context.Context, sel ast.SelectionSet, v *TaskMode) graphql.Marshaler {
+	if v == nil {
+		return graphql.Null
+	}
+	return v
+}
+
+func (ec *executionContext) unmarshalOTaskOrigin2ᚖgithubᚗcomᚋsperanoᚋgordonᚋinternalᚋgraphᚐTaskOrigin(ctx context.Context, v any) (*TaskOrigin, error) {
+	if v == nil {
+		return nil, nil
+	}
+	var res = new(TaskOrigin)
+	err := res.UnmarshalGQL(v)
+	return res, graphql.ErrorOnPath(ctx, err)
+}
+
+func (ec *executionContext) marshalOTaskOrigin2ᚖgithubᚗcomᚋsperanoᚋgordonᚋinternalᚋgraphᚐTaskOrigin(ctx context.Context, sel ast.SelectionSet, v *TaskOrigin) graphql.Marshaler {
 	if v == nil {
 		return graphql.Null
 	}

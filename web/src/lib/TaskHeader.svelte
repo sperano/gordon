@@ -14,6 +14,7 @@
 	import SnoozeControl from './SnoozeControl.svelte';
 	import { snoozable, snoozeLabel, type SnoozeApi, type SnoozeState } from './snooze';
 	import StatusBadge from './StatusBadge.svelte';
+	import OriginChip from './OriginChip.svelte';
 	import {
 		ballOf,
 		threadHref,
@@ -73,6 +74,7 @@
 		<span class="chip" title="The memory limit of its runs; default: its labels decide">memory {task.memory || DEFAULT_CHOICE}</span>
 		{#if task.local}<span class="chip warning">local</span>{/if}
 		{#if task.manualSteps}<span class="chip attention">manual steps</span>{/if}
+		<OriginChip origin={task.origin} />
 		{#if task.fixSuggestions}<span class="chip">fix suggestions</span>{/if}
 		{#each pullRequests as pr (pr.url)}
 			<a class="chip merged" href={pr.url} target="_blank" rel="noopener noreferrer"
