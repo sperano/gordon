@@ -229,10 +229,20 @@ func manualSteps(status string) string {
 	return `(u.label_ms OR (` + status + ` NOT IN ('done', 'wont_do') AND post_merge_steps_pending(u.v)))`
 }
 
-// keptMode is the mode an existing row t takes from the unnested u:
-// Vikunja's, but for an ask row Vikunja reads as do. Vikunja has no
-// label for ask (the create-task that made the task wrote it), so a plain
-// task there keeps its row's ask, as it keeps its effort.
+// KeptMode is the mode a row in mode row takes when Vikunja reads the
+// task as vikunja: Vikunja's, but for an ask row Vikunja reads as do.
+// Vikunja has no label for ask (the create-task that made the task wrote
+// it), so a plain task there keeps its row's ask, as it keeps its effort.
+// The write applies it in SQL (keptMode); the import's verify, here.
+func KeptMode(row, vikunja TaskMode) TaskMode {
+	if row == ModeAsk && vikunja == ModeDo {
+		return row
+	}
+	return vikunja
+}
+
+// keptMode is KeptMode in SQL, for an existing row t and the unnested u;
+// the two must stay equal (TestKeptModeSQLMirrorsKeptMode).
 const keptMode = `(CASE WHEN t.mode = 'ask' AND u.m = 'do' THEN t.mode ELSE u.m END)`
 
 // upsertTasks inserts the rows of new tasks, an empty status the backlog
