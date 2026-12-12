@@ -139,15 +139,13 @@ describe('ReplyBox', () => {
 		]);
 	});
 
-	it('lists no line for a message its stored row says was recorded', () => {
+	it('keeps a recorded message listed, without a state, until the transcript holds it', () => {
 		setup(['ASK', 'DO'], [item({ state: 'stored', outcome: { state: 'recorded' } }), item({ key: 'k2', text: 'second' })]);
 		const rows = within(screen.getByRole('list', { name: 'Messages being sent' })).getAllByRole('listitem');
-		expect(rows.map((r) => r.textContent?.replace(/\s+/g, ' ').trim())).toEqual(['do second sending…']);
-	});
-
-	it('shows no list when the only message sent was recorded', () => {
-		setup(['ASK', 'DO'], [item({ state: 'stored', outcome: { state: 'recorded' } })]);
-		expect(screen.queryByRole('list', { name: 'Messages being sent' })).toBeNull();
+		expect(rows.map((r) => r.textContent?.replace(/\s+/g, ' ').trim())).toEqual(['do wrap the call', 'do second sending…']);
+		expect(within(rows[0]).queryByRole('status')).toBeNull();
+		expect(within(rows[0]).queryByRole('alert')).toBeNull();
+		expect(within(rows[0]).queryByRole('button')).toBeNull();
 	});
 
 	it('offers a failed message again under its key, or back in the box for editing', async () => {
