@@ -123,6 +123,23 @@ describe('podStats', () => {
 		expect(st.requests).toEqual({ cpuMillis: 6000, memoryBytes: 6 * GIB });
 	});
 
+	it('counts each resource only for the pods that limit it', () => {
+		const cpuOnly = pod({
+			name: 'cpu-only',
+			limits: { cpuMillis: 4000, memoryBytes: 0 },
+			usage: { cpuMillis: 1000, memoryBytes: GIB }
+		});
+		const memoryOnly = pod({
+			name: 'memory-only',
+			limits: { cpuMillis: 0, memoryBytes: 2 * GIB },
+			usage: { cpuMillis: 300, memoryBytes: 512 * MIB }
+		});
+		expect(podStats([cpuOnly, memoryOnly]).limited).toEqual({
+			usage: { cpuMillis: 1000, memoryBytes: 512 * MIB },
+			limits: { cpuMillis: 4000, memoryBytes: 2 * GIB }
+		});
+	});
+
 	it('orders nodes by pods then name, and agents by runs then name', () => {
 		const st = podStats([
 			pod({ name: 'a', node: 'n2', agent: 'claude-opus' }),
