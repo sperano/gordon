@@ -113,6 +113,12 @@ describe('App builds shortcut', () => {
 		expect(go).not.toHaveBeenCalled();
 	});
 
+	it('does nothing on B without Shift (Caps Lock)', async () => {
+		const go = await mount('/nowhere');
+		await fireEvent.keyDown(document.body, { key: 'B' });
+		expect(go).not.toHaveBeenCalled();
+	});
+
 	it('leaves Shift+B with Ctrl to the browser', async () => {
 		const go = await mount('/nowhere');
 		await fireEvent.keyDown(document.body, { key: 'B', shiftKey: true, ctrlKey: true });

@@ -173,12 +173,16 @@
 	/** The board or list on screen, told of each task stored so it reads until the task shows. */
 	let boardPage = $state<{ created: (project: string) => void } | undefined>();
 
-	/** The pages a key goes to, each only where it is not already shown. */
+	/**
+	 * The pages a key goes to, each only where it is not already shown. A key
+	 * with `shift` also needs Shift held, so Caps Lock alone does not turn b
+	 * into B.
+	 */
 	const pageKeys = $derived([
-		{ key: INBOX_KEY, href: INBOX_HREF, on: route.page !== 'inbox' },
-		{ key: SEARCH_KEY, href: SEARCH_PATH, on: route.page !== 'search' },
-		{ key: BOARD_KEY, href: BOARD_HREF, on: route.page !== 'board' },
-		{ key: BUILDS_KEY, href: BUILDS_HREF, on: buildsOn && route.page !== 'builds' }
+		{ key: INBOX_KEY, href: INBOX_HREF, on: route.page !== 'inbox', shift: false },
+		{ key: SEARCH_KEY, href: SEARCH_PATH, on: route.page !== 'search', shift: false },
+		{ key: BOARD_KEY, href: BOARD_HREF, on: route.page !== 'board', shift: false },
+		{ key: BUILDS_KEY, href: BUILDS_HREF, on: buildsOn && route.page !== 'builds', shift: true }
 	]);
 
 	function keydown(e: KeyboardEvent) {
@@ -190,7 +194,7 @@
 			adding = true;
 			return;
 		}
-		const target = pageKeys.find((k) => k.on && isShortcut(e, k.key));
+		const target = pageKeys.find((k) => k.on && (!k.shift || e.shiftKey) && isShortcut(e, k.key));
 		if (target) {
 			e.preventDefault();
 			go(target.href);
