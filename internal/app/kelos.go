@@ -60,6 +60,7 @@ func executors(cfg config.Worker, s *store.Store, k *kelos.Client, app *githubap
 		}
 		out[action.SubmitTask] = submitter
 		out[action.AskSession] = askExecutor(cfg, s, k, keys)
+		out[action.ChatSession] = askExecutor(cfg, s, k, keys)
 	}
 	out[action.SetFixSuggestions] = taskflag.SuggestionsSetter{Store: s}
 	out[action.SetResources] = taskflag.ResourcesSetter{Store: s}

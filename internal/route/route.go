@@ -96,6 +96,8 @@ func (r Router) route(ev event.Event, st State, led Ledger) Decision {
 		return r.command(ev, st, led)
 	case event.CommandProject:
 		return r.projectCommand(ev, st, led)
+	case event.CommandGlobal:
+		return r.globalCommand(ev)
 	default:
 		return Decision{Outcome: Ignore, Reason: ReasonNotRouted}
 	}

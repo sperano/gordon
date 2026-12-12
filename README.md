@@ -35,7 +35,8 @@ labels, ntfy and auto-merge.
   commands the `/v2/` API, the web app and the agent MCP server's write
   tools store (source `command`, delivery and request key
   `command/task/<task key>/<idempotency key>`; the web app's `create-task`,
-  on a project, `command/project/<project>/<idempotency key>`, and the
+  on a project, `command/project/<project>/<idempotency key>`; global chat,
+  `command/global/<idempotency key>`; and the
   cluster triage's through the MCP server's `file_triage_task`,
   `command/project/<project>/mcp-file_triage_task-<request id>`). A
   *delivery key* names one transport delivery (GitHub's `X-GitHub-Delivery`;
@@ -84,7 +85,8 @@ labels, ntfy and auto-merge.
   and both branches, the router's duplicate check and the conflict
   reconciler find a run under its former name (`run.Identity.FormerNames`),
   and the older names of runs started before the scheme, the older `pr-`
-  prefix included. A follow-up of a message sent through Gordon (a `do`
+  prefix included. A follow-up of a message sent through Gordon (a `do` or
+  `plan`
   command) is named `…-followup-msg<id>` after the message, where a
   comment's is `…-followup-cmt<id>`.
 - `internal/profile`: Resolved execution profiles: variant (agent, model,
@@ -144,7 +146,8 @@ labels, ntfy and auto-merge.
   merge when green, set relation (refused with `relation-cycle` when a
   parent or a blocker would close a cycle, from the fresh task and Gordon's
   stored relations: `Store.RelationReaches`), run steps, retract queued
-  messages, ask, fan-out, note (the owner's text recorded in the transcript,
+  messages, ask, fan-out, plan (a do answered read-only in plan mode,
+  `command_do.go`), note (the owner's text recorded in the transcript,
   which no model reads), set the task's fix-suggestions flag, set the task's
   agent, set the task's cores and memory choices, move the task to another
   configured project), from the `/v2/` API, the web app's mutations or an
@@ -260,9 +263,10 @@ labels, ntfy and auto-merge.
   (`X-authentik-username`, passed to handlers in the request context),
   `GET`/`PUT /v2/projects/{name}/settings` (an edit records its caller),
   `GET /v2/tasks/{id}/transcript` (a task's transcript, paged), `GET
-  /v2/tasks/{id}` (a task's status row) and `POST /v2/tasks/{id}/commands`
+  /v2/tasks/{id}` (a task's status row), `POST /v2/tasks/{id}/commands`
   (a model-free command, stored in the inbox under its idempotency key for
-  the worker to decide).
+  the worker to decide), and `GET`/`POST /v2/chat` (the global conversation's
+  bounded entries and an owner message under its idempotency key).
 - `internal/intake`: The receiver: method, declared length against the
   source cap, bounded slots per client address, body read under the request
   deadline, signature, delivery keys, then the stored row; 2xx only once
@@ -460,10 +464,14 @@ labels, ntfy and auto-merge.
   (`gordon mcp-token workstation-<agent>`, for `claude`, `codex` and
   `opencode`) gets the task tools with `task_id` required in every call: the
   named task is the call's own, and its replies are attributed to
-  `workstation-<agent>`. An ask token (`gmcp1_ask-<task>_<MAC>`), which the
+  `workstation-<agent>`. The `global-chat` identity (`gordon mcp-token
+  global-chat`) has read-only task tools with `task_id` required and
+  `search_tasks` across projects. An ask token (`gmcp1_ask-<task>_<MAC>`),
+  which the
   ask lane hands the project's Session with each ask, reads the task's row,
   transcript, relations, subtasks and attachments in its task token's scope
-  (not its post-merge steps) and has no write tool. Every token also reads
+  (not its post-merge steps) and has no write tool. Every token except
+  `global-chat` also reads
   the GitHub App's stored rate limits (`github_rate_limits`).
 - `internal/argocd`: ArgoCD Application reads through the Kubernetes API:
   whether an Application synced a commit of a repository (its revision on
@@ -476,7 +484,8 @@ labels, ntfy and auto-merge.
   repositories. Also the transcript as a prompt quotes it: one header line
   per entry (time, author and kind, URL) and its body, the newest entries
   that fit the cap, with a note when older ones or the task's creation are
-  missing. A `do` is an `owner_message` whose ref names the message, and an
+  missing. A `do` or a `plan` is an `owner_message` whose ref names the
+  message, and an
   owner's command that did nothing adds a `notice` saying why (keyed by the
   command and `/refused`). A `create-task` branched from a message is a
   `command` in its parent's thread, its ref the message's entry

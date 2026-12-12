@@ -2,7 +2,7 @@
 // and what the page shows as the stream brings the transcript's answer.
 import { act, cleanup, fireEvent, render, screen, within } from '@testing-library/svelte';
 import { describe, expect, it, vi } from 'vitest';
-import { commandKey, DO_HINTS, type CommandsApi, type Receipt } from './commands';
+import { commandKey, DO_HINTS, PLAN_HINTS, type CommandsApi, type Receipt } from './commands';
 import TaskPage from './TaskPage.svelte';
 import { FakeSource } from './taskstream.fake';
 import type { TaskStatus, Thread } from './thread';
@@ -101,6 +101,30 @@ describe('TaskPage reply box', () => {
 		await emit('entry', entry(12, { source: 'gordon', kind: 'run_event', author: 'claude-opus', detail: 'stopped', ref: 'vik-1001-gordon-followup-msg42', body: '' }));
 		expect(threadText()).toContain('do · taken back or stopped');
 		expect(screen.queryByRole('button', { name: 'Retract' })).toBeNull();
+	});
+
+	it('sends a plan, and follows its run under its own name, retractable while queued', async () => {
+		const { commands, emit } = setup();
+		await settle();
+		await fireEvent.click(screen.getByRole('radio', { name: 'plan' }));
+		expect(screen.getByText(PLAN_HINTS.open, { exact: false })).toBeTruthy();
+		await send('how would you split it?');
+		expect(commands.sendMessage).toHaveBeenCalledWith('1', 'k1', 'PLAN', 'how would you split it?');
+		expect(within(pending()!).getByText('plan')).toBeTruthy();
+		await emit('entry', entry(10, { source: 'gordon', kind: 'owner_message', detail: 'plan', ref: 'message/43', body: 'how would you split it?', key: commandKey(1001, 'k1') }));
+		await emit('entry', entry(11, { source: 'gordon', kind: 'run_event', author: 'claude-opus', detail: 'queued', ref: 'vik-1001-gordon-followup-msg43', body: '' }));
+		expect(pending()).toBeNull();
+		expect(threadText()).toContain('plan · queued');
+		await fireEvent.click(screen.getByRole('button', { name: 'Retract' }));
+		await settle();
+		expect(commands.retract).toHaveBeenCalledWith('1', 'k2', '43');
+	});
+
+	it('says a plan on a closed task leaves it closed', async () => {
+		setup(thread({ task: { ...thread().task, status: 'DONE' } }));
+		await settle();
+		await fireEvent.click(screen.getByRole('radio', { name: 'plan' }));
+		expect(screen.getByText(PLAN_HINTS.closed, { exact: false })).toBeTruthy();
 	});
 
 	it('sends a note, which the thread shows as a note with no progress to follow', async () => {
@@ -382,6 +406,14 @@ describe('TaskPage command row', () => {
 		setup(thread({ task: { ...backlog, archived: false }, pullRequests: [] }));
 		await settle();
 		expect(doTitle()).toBe(DO_HINTS.answer);
+	});
+
+	it('gives an archived task the refused plan hint', async () => {
+		setup(thread({ task: { ...thread().task, status: 'BACKLOG', archived: true }, pullRequests: [] }));
+		await settle();
+		await fireEvent.click(screen.getByRole('radio', { name: 'plan' }));
+		expect(screen.getByRole('radio', { name: 'plan' }).parentElement?.getAttribute('title')).toBe(PLAN_HINTS.archived);
+		expect(screen.getByText(PLAN_HINTS.archived, { exact: false })).toBeTruthy();
 	});
 
 	it('says when Gordon did not store a command, and retries it under its key', async () => {

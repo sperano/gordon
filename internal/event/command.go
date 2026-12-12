@@ -15,6 +15,9 @@ const SourceCommand Source = "command"
 // CommandTask is the kind of a command on one task.
 const CommandTask Kind = "command/task"
 
+// CommandGlobal is a command on Gordon's one global conversation.
+const CommandGlobal Kind = "command/global"
+
 // CommandName is one model-free command.
 type CommandName string
 
@@ -69,11 +72,19 @@ const (
 	// comment would start. Its inbox row is the message, and that row's id
 	// the message id its run is named after.
 	CommandDo CommandName = "do"
+	// CommandPlan is the owner's message sent through Gordon for the
+	// task's agent to answer in plan mode, whatever the task's mode: a do
+	// (its inbox row the message, the same blockers, queue and retract)
+	// decided as a discuss answer, read-only, committing nothing.
+	CommandPlan CommandName = "plan"
 	// CommandNote is the owner's note on the task, for the record: its
 	// text joins the transcript as the owner's message and nothing else
 	// happens. No model reads it: no run, no ask, and run prompts and the
 	// MCP server's read_transcript leave it out.
 	CommandNote CommandName = "note"
+	// CommandChat sends one message to Gordon's global Session. It names
+	// no task or project; its reply is kept in the global conversation.
+	CommandChat CommandName = "chat"
 	// CommandMove moves the task to another configured project, its
 	// Project: its Vikunja task's project and its row's. The owner sends
 	// it, and an agent on its own task or one it created
@@ -90,9 +101,9 @@ const (
 // CommandNames are every command, in documentation order.
 var CommandNames = []CommandName{CommandStart, CommandCancel, CommandClose, CommandComplete, CommandReReview,
 	CommandMergeWhenGreen, CommandSetRelation, CommandRunSteps, CommandRetract, CommandAsk, CommandFanOut, CommandDo,
-	CommandNote, CommandSetFixSuggestions, CommandSetAgent, CommandSetResources, CommandComment, CommandCreateSubtask,
+	CommandPlan, CommandNote, CommandSetFixSuggestions, CommandSetAgent, CommandSetResources, CommandComment, CommandCreateSubtask,
 	CommandSetFlag, CommandCreateTask, CommandCreateSubtasks, CommandWaitSubtasks, CommandApproveSubtasks, CommandRejectSubtasks, CommandWake,
-	CommandMove, CommandDelete}
+	CommandMove, CommandDelete, CommandChat}
 
 // SubtaskCommands are the agent-created subtask commands: each takes
 // only its own argument (validSubtaskCommand).
@@ -107,14 +118,14 @@ var OwnerSubtaskCommands = []CommandName{CommandApproveSubtasks, CommandRejectSu
 
 // MessageCommands are the commands that post the owner's text to ask
 // Sessions: they take a text and nothing else. A do takes a text and
-// nothing else too, but starts a follow-up run, not an ask; a note only
-// records its text (OwnerMessageCommands).
+// nothing else too, but starts a follow-up run, not an ask (a plan, a
+// read-only one); a note only records its text (OwnerMessageCommands).
 var MessageCommands = []CommandName{CommandAsk, CommandFanOut}
 
 // OwnerMessageCommands are the commands whose text is the owner's
 // message: each takes a text and nothing else, and its transcript entry
 // is an owner_message.
-var OwnerMessageCommands = []CommandName{CommandAsk, CommandFanOut, CommandDo, CommandNote}
+var OwnerMessageCommands = []CommandName{CommandAsk, CommandFanOut, CommandDo, CommandPlan, CommandNote}
 
 // AgentCommands are the commands only an agent sends, through Gordon's
 // MCP server: the /v2/ API refuses them (an agent reply sent by anyone
@@ -137,14 +148,14 @@ const AgentKeyPrefix = "mcp-"
 // command (store.Grant's row policy).
 const AgentCommandHeader = "X-Gordon-Agent-Command"
 
-// WebCommands are the commands the web app sends (its GraphQL
-// mutations): every command the owner sends through the /v2/ API, and
+// WebCommands are the commands the web app sends through GraphQL or
+// /v2/chat: every command the owner sends through the /v2/ API, and
 // create-task. Its database role may store no other (store.Grant's row
 // policy): never an agent's.
 var WebCommands = []CommandName{CommandStart, CommandCancel, CommandClose, CommandComplete, CommandReReview, CommandMergeWhenGreen,
-	CommandSetRelation, CommandRunSteps, CommandRetract, CommandAsk, CommandFanOut, CommandDo, CommandNote,
-	CommandSetFixSuggestions, CommandSetAgent, CommandSetResources, CommandCreateTask, CommandApproveSubtasks,
-	CommandRejectSubtasks, CommandMove, CommandDelete}
+	CommandSetRelation, CommandRunSteps, CommandRetract, CommandAsk, CommandFanOut, CommandDo, CommandPlan,
+	CommandNote, CommandSetFixSuggestions, CommandSetAgent, CommandSetResources, CommandCreateTask, CommandApproveSubtasks,
+	CommandRejectSubtasks, CommandMove, CommandDelete, CommandChat}
 
 // WebCommandHeader marks an inbox row of a command the web app stored.
 const WebCommandHeader = "X-Gordon-Web-Command"
@@ -279,6 +290,9 @@ const SyntheticKeyPrefix = "gordon-"
 // a create-task, in the same project) is one command, however often it
 // is sent.
 func (c Command) DeliveryKey() string {
+	if c.Name == CommandChat {
+		return "command/global/" + c.Key
+	}
 	if c.Name == CommandCreateTask {
 		return c.projectDeliveryKey()
 	}
@@ -310,6 +324,9 @@ func (c Command) Validate() error {
 	}
 	if c.Name == CommandCreateTask {
 		return c.validCreateTask()
+	}
+	if c.Name == CommandChat {
+		return c.validChat()
 	}
 	if c.Name == CommandMove {
 		return c.validMove()
@@ -364,6 +381,20 @@ func (c Command) Validate() error {
 		return fmt.Errorf("%w: agent must be 1 to %d characters of A-Z a-z 0-9 . _ -", ErrMalformed, MaxAgentLength)
 	}
 	return nil
+}
+
+// validChat checks a taskless global-conversation message.
+func (c Command) validChat() error {
+	switch {
+	case !validKey(c.Key):
+		return errBadKey()
+	case c.Task != 0 || c.Project != "":
+		return fmt.Errorf("%w: chat names no task or project", ErrMalformed)
+	case c.Agent != "" || c.Relation != nil || c.Subtask != nil || c.Flag != nil || c.FixSuggestions != nil ||
+		c.Resources != nil || c.Comment != 0 || c.Message != 0 || c.Chain != 0 || len(c.Proposals) != 0 || c.Wake != 0:
+		return fmt.Errorf("%w: chat takes only its text", ErrMalformed)
+	}
+	return checkText("text", c.Text, MaxAskText, true)
 }
 
 // validAuthor checks a comment's author: an agent name, on a comment

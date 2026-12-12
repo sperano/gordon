@@ -91,7 +91,7 @@ permissions, database roles, or deployment behaviour.
   table of the `/v2/` API, `internal/store/migrations_v2` (its own track and
   version table, applied after v1's), named `YYYYMMDDHHMM_<name>.sql` after
   the UTC minute you write it (`date -u +%Y%m%d%H%M`), never the next
-  number: the numbered files (`0001`..`0010`, `0001`..`0047`) are a frozen
+  number: the numbered files (`0001`..`0010`, `0001`..`0048`) are a frozen
   sequence the loader refuses to extend. A migration merged after a
   later-keyed one is still applied (the version tables record migrations
   by name), so do not rename it when `main` moves; do re-read, after

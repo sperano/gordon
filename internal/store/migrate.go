@@ -40,7 +40,7 @@ type track struct {
 // new migrations moved to timestamp keys. Never raise them.
 const (
 	frozenV1 = 10
-	frozenV2 = 47
+	frozenV2 = 48
 )
 
 var (

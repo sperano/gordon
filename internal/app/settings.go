@@ -22,6 +22,7 @@ func v2API(cfg config.Receiver, s *store.Store) *apiv2.API {
 		api.WithSettings(apiv2.SettingsConfig{Store: s, Routing: cfg.Routing})
 		api.WithTranscript(apiv2.TranscriptConfig{Store: s})
 		api.WithTasks(apiv2.TasksConfig{Store: s})
+		api.WithChat(apiv2.ChatConfig{Store: s, Enabled: cfg.Routing.GlobalSession != nil})
 	}
 	return api
 }

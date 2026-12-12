@@ -16,12 +16,13 @@ import (
 // Message details: an owner_message entry of a message sent through
 // Gordon says which responder it was sent to.
 const (
-	DetailAsk = "ask"
-	DetailDo  = "do"
+	DetailAsk  = "ask"
+	DetailDo   = "do"
+	DetailPlan = "plan"
 )
 
 // MessageRefPrefix starts the ref of a Gordon-owned message's entry (a do
-// command's): the message's id follows, which a retract names.
+// or a plan command's): the message's id follows, which a retract names.
 const MessageRefPrefix = "message/"
 
 // MessageRef is the ref of the entry of Gordon-owned message id.
@@ -42,9 +43,9 @@ const RefusalKeySuffix = "/refused"
 // command is a /v2/ API command's entry (or Gordon's own start command's), on a task of a configured
 // project only (the fresh task's: the command names no project). A
 // one-word `/gordon` comment is its comment's entry instead. An ask, a
-// fan-out, a do or a note is the owner's message (owner_message, detail
-// "ask", "fan-out", "do" or "note", body its text; a do's ref names the
-// message),
+// fan-out, a do, a plan or a note is the owner's message (owner_message,
+// detail "ask", "fan-out", "do", "plan" or "note", body its text; a do's
+// or a plan's ref names the message),
 // whatever its outcome. A command that did nothing adds a notice saying
 // why (refusal), and its verdict whatever its task: the inbox row of a
 // command with no entry (a create-task, a command on a task no
@@ -73,7 +74,7 @@ func commandEntries(cfg profile.Config, ev event.Event, st route.State, dec rout
 	if slices.Contains(event.OwnerMessageCommands, ev.Command.Name) {
 		// The owner's message, as the prompt and the thread read it.
 		e.Kind, e.Author, e.Body = store.KindOwnerMessage, cfg.Policy.VikunjaOwner, ev.Command.Text
-		if ev.Command.Name == event.CommandDo && ev.InboxID > 0 {
+		if (ev.Command.Name == event.CommandDo || ev.Command.Name == event.CommandPlan) && ev.InboxID > 0 {
 			e.Ref = MessageRef(ev.InboxID)
 		}
 	}

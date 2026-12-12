@@ -12,7 +12,7 @@ first argument. Nothing here is deployed by this repository.
 | `gordon import-vikunja` | a one-off Job (or the owner's shell), before Vikunja is switched off; see "Vikunja import" | schema owner (it writes the import's tables, which no runtime role writes) | owner URL, the worker's Vikunja read token | none |
 | `gordon mcp-token <identity>` | the owner's shell (or `kubectl exec` into the worker), once per key, to fill the identity's Secret or a workstation agent's MCP configuration; see "Cluster triage identity" and "Workstation agents" | none (no database) | the MCP signing key | none |
 | `gordon receiver` | Deployment behind the webhook ingress | receiver: see "Database rights" below | receiver URL, webhook keys, the routing file (the `/v2/` owner and settings checks) | none (no ServiceAccount token: `automountServiceAccountToken: false`) |
-| `gordon worker` | Deployment, no ingress (the agent MCP listener, when on, is reached in-cluster) | worker: see "Database rights" below | worker URL, Vikunja read and write tokens, the GitHub App's keys, the ntfy token, the MCP signing key | `get`, `list`, `create` and `delete` (drag-cancel, superseded reviews) on `kelos.dev` `tasks` in `kelos-agents`; once a project has an `ask_session` (see "Ask lane"), also `get` and `patch` on `kelos.dev` `sessions` and `get` and `create` on `pods/exec` there; with `GORDON_RUN_EVENTS=on` (see "Run events"), also `get` on `batch` `jobs`, `get` and `list` on `pods` and `get` on `pods/log` there; nothing else (no Secrets, no other pod access) |
+| `gordon worker` | Deployment, no ingress (the agent MCP listener, when on, is reached in-cluster) | worker: see "Database rights" below | worker URL, Vikunja read and write tokens, the GitHub App's keys, the ntfy token, the MCP signing key | `get`, `list`, `create` and `delete` (drag-cancel, superseded reviews) on `kelos.dev` `tasks` in `kelos-agents`; once a project has an `ask_session` or the routing file has a `global_session` (see "Ask lane"), also `get` and `patch` on `kelos.dev` `sessions` and `get` and `create` on `pods/exec` there; with `GORDON_RUN_EVENTS=on` (see "Run events"), also `get` on `batch` `jobs`, `get` and `list` on `pods` and `get` on `pods/log` there; nothing else (no Secrets, no other pod access) |
 | `gordon web` | Deployment behind the owner's ingress and its forward auth (the API answers only the owner the forward auth names; see "Web API"), and, with `GORDON_API_LISTEN_ADDR`, a second route without forward auth to its token listener alone (see "API tokens") | web (only with `GORDON_DATABASE_URL_FILE`): see "Database rights" below | its database URL, when the API is on; fonderie's API token, when the builds are on (`GORDON_FONDERIE_TOKEN_FILE`, see "Builds"); with `GORDON_ACCOUNT_USAGE_DIR`, the subscription accounts' tokens (read only, to ask their providers for their usage) | none (`automountServiceAccountToken: false`) |
 
 ### Database rights
@@ -32,6 +32,7 @@ so that two changes granting different tables edit different lines.
   `flag_manual_steps`, `flag_fix_suggestions`, `origin`) on `tasks` (the
   `/v2/` transcript, status and commands)
 - `SELECT` on `transcript_entries` (the `/v2/` transcript)
+- `SELECT` on `global_chat_entries` (the `/v2/` chat)
 - a `/v2/` command is an `inbox` row of source `command`
 
 `gordon worker`, as worker:
@@ -50,6 +51,8 @@ so that two changes granting different tables edit different lines.
   - `pull_request_merges` (a merged agent pull request's merge commit)
   - `transcript_entries` (never updated: the transcript triggers on `runs`,
     `tasks` and `task_relations` insert as the worker too)
+  - `global_chat_entries` (the global conversation's owner and reply
+    entries, never updated)
   - `notice_posts`
   - `ntfy_sends` (an ntfy send's reservation, then its `outcome` and
     `updated_at` updated, never its task, head or attempt; nothing deleted)
@@ -130,6 +133,7 @@ so that two changes granting different tables edit different lines.
     builds: `Task.builds`)
   - `pull_request_files`
   - `transcript_entries`
+  - `global_chat_entries` (the global conversation)
   - `project_settings` (a new task's defaults, the slots and the settings
     page)
   - `agent_subtasks` and `subtask_wakes` (a parent's proposals and wake on
@@ -194,7 +198,7 @@ provisioned outside Gordon (shared Postgres, `tofu/kelos`). Migrations run
 under an advisory lock, each in its own transaction with its version row,
 on two tracks: v1 (`schema_migrations`), then the `/v2/` API's
 (`schema_migrations_v2`). Each track starts with a frozen numbered
-sequence (v1 `0001`..`0010`, v2 `0001`..`0047`); every later migration is
+sequence (v1 `0001`..`0010`, v2 `0001`..`0048`); every later migration is
 keyed by the UTC minute it was written (`YYYYMMDDHHMM_<name>.sql`). A
 version table records each applied migration by file name (`name`, added
 and filled in for the numbered rows by the first migrator that knows it)
@@ -1830,7 +1834,7 @@ server do not change.
   never both) and `sendMessage(id, key, mode, text)`: `ask` for `mode:
   ASK`, `fan-out` for `mode: FAN_OUT` (refused before it is stored on a
   task whose project has fewer than two ask Sessions), `do` for `mode:
-  DO`, `note` for `mode: NOTE`; `approveSubtasks(id, key, proposals)` `approve-subtasks` and
+  DO`, `plan` for `mode: PLAN`, `note` for `mode: NOTE`; `approveSubtasks(id, key, proposals)` `approve-subtasks` and
   `rejectSubtasks(id, key, proposals)` `reject-subtasks` (`proposals`
   proposal ids, null for every one still proposed);
   `setFixSuggestions(id, key, on)` `set-fix-suggestions`;
@@ -1851,7 +1855,7 @@ server do not change.
   a confirmation; `deleteTask(id, key)` `delete`, which the task page
   offers on any task neither archived nor deleted (`Task.deleted`, also
   on `TaskSummary`), always after a confirmation. `Task.messageModes` lists the modes the reply box offers a task:
-  `DO` then `NOTE` in a configured project, `ASK` first where the project has an
+  `DO`, `PLAN` then `NOTE` in a configured project, `ASK` first where the project has an
   `ask_session`, none in a project the routing file lacks (the web app's
   reply box defaults to ask, turns ask off with the reason where the
   project has no ask lane, and shows no box for no mode); `FAN_OUT`,
@@ -2565,6 +2569,7 @@ decided as the follow-up families decide a `/gordon` comment:
 | `ask` | the owner's `text` posted to the project's warm Session (see "Ask lane"), on an open or a closed (done or won't do) task alike, whose status it leaves alone; refused with `ask-lane-off` when the project has no `ask_session` | the Session's reply joins the transcript when its turn ends |
 | `fan-out` | the owner's `text` posted to every ask Session of the project side by side: its `ask_session` and each `fan_out_sessions` entry (see "Ask lane"), one `ask-session` action each; refused with `fan-out-off` when the project has fewer than two (the web app's `sendMessage(mode: FAN_OUT)` refuses it before storing it) | each Session's reply joins the transcript under its agent when its turn ends |
 | `do` | the owner's `text` (Markdown) as a message to the task's agent, owned by Gordon: the command's inbox row is the message and that row's id its id. Decided as a `/gordon` comment on the task is (same blockers: `no-agent-label`, the assignment's; same mode: an answer on a task closed (done or won't do), a discuss answer, a follow-up on the branch once the task started or its pull request is open, else an answer; same status change to `running`, none on a closed task), into the same family's run, named `grdn-<task>-<project>-followup-msg<id>` and carrying `message_id` where a comment's carries `comment_id`. It waits behind the run answering the task, counts against the limits and is retracted like a comment's follow-up. No reaction (there is no comment) and, when refused, no unanswered notice on the Vikunja task: the refusal is the decision's reason and a notice in the thread. Nothing is posted to Vikunja for the message, its start notice or the agent's reply: all three are on the task's thread | the follow-up run; its start notice on the task's thread |
+| `plan` | a `do` its agent answers in plan mode whatever the task's mode or state: decided as a do (same blockers, the same `message_id`, run name, queue, limits, retract and status change), but always into the discuss follow-up (`task-followup-discuss`, mode `discuss`): read-only, without the task's branch, committing nothing. Its transcript entry is an `owner_message`, detail `plan`, its ref the message's | the discuss answer; its start notice on the task's thread |
 | `note` | nothing but the owner's `text` (Markdown) recorded in the task's transcript as an `owner_message`, detail `note`: no run, no ask, no status change, nothing posted to Vikunja. It is for the record: no model reads it, as run prompts' transcript and the MCP server's `read_transcript` leave notes out. Refused only on an archived task | — |
 | `comment` (agents only) | the agent's reply recorded on the task's thread (see "Agent MCP server") | — |
 | `create-subtask` (agents only) | a task created in the task's project, then related as its subtask | the task sync adds its row |
@@ -2604,7 +2609,7 @@ decision's `dispatch`, one waiting for its blockers `act` with reason
 `A-Z a-z 0-9 . _ -`; `comment` only with `retract`, a positive Vikunja
 comment id; `message` only with `retract`, a positive Gordon message id
 (the `message/<id>` ref of a `do`'s transcript entry), never with
-`comment`; `text` only and always with `ask`, `fan-out`, `do` and `note`, Markdown of at most
+`comment`; `text` only and always with `ask`, `fan-out`, `do`, `plan` and `note`, Markdown of at most
 16 KiB, UTF-8 without NUL and not blank; `proposals` only and always with `approve-subtasks` and `reject-subtasks`, 1 to 64 positive proposal ids; `fix_suggestions` (a boolean)
 only and always with `set-fix-suggestions`; `resources` only and always with `set-resources`, both names,
 each `""` or at most 64 bytes of printable UTF-8; `project` only and always with `move`, 1 to 64 of
@@ -2720,7 +2725,7 @@ write tools, which take no `task_id` but `move_task`):
 | `wait_for_subtasks` | `task_ids` (at most 64 Gordon ids of the task's agent subtasks; none: every one not yet reported): a `wait-for-subtasks` command |
 | `set_relation` | `kind` (`parent`, `subtask`, `blocked_by`, `blocking`, `related`: how the token's task stands to the other), `other_task_id` (a Gordon task id in the token's task's project or already related to it; any other is refused like an out-of-scope read), `remove`: a `set-relation` command naming it by its task key |
 | `set_flag` | `flag` (`local` or `manual_steps`), `value` (required boolean): a `set-flag` command |
-| `github_rate_limits` | no argument: `{"resources":[{"resource","limit","used","remaining","resets_at","read_at","used_per_minute","history":[{"limit","used","remaining","resets_at","read_at"}]}],"note"}`, the GitHub App installation's rate limits the worker stored (see `GORDON_GITHUB_RATE_LIMIT_INTERVAL`), by resource (`core`, `graphql`): the latest reading, the last 24 readings oldest first (`github_rate_limit_readings`, kept 3 h; every worker replica records its own readings, so 24 span two hours at the default interval with one replica and about two hours divided by N with N), and `used_per_minute` (rounded to a tenth) between the oldest and the latest reading of the current window (same `resets_at`), left out without two such readings. `note` says the spend is not attributed per caller (Gordon and every agent's `GH_TOKEN` share the budget, and `/rate_limit` gives only its total) and which worker metrics count Gordon's own calls; without a reading `resources` is empty and `note` also says why. Every token reads it: task, ask and identity tokens |
+| `github_rate_limits` | no argument: `{"resources":[{"resource","limit","used","remaining","resets_at","read_at","used_per_minute","history":[{"limit","used","remaining","resets_at","read_at"}]}],"note"}`, the GitHub App installation's rate limits the worker stored (see `GORDON_GITHUB_RATE_LIMIT_INTERVAL`), by resource (`core`, `graphql`): the latest reading, the last 24 readings oldest first (`github_rate_limit_readings`, kept 3 h; every worker replica records its own readings, so 24 span two hours at the default interval with one replica and about two hours divided by N with N), and `used_per_minute` (rounded to a tenth) between the oldest and the latest reading of the current window (same `resets_at`), left out without two such readings. `note` says the spend is not attributed per caller (Gordon and every agent's `GH_TOKEN` share the budget, and `/rate_limit` gives only its total) and which worker metrics count Gordon's own calls; without a reading `resources` is empty and `note` also says why. Task, ask and identity tokens read it except the `global-chat` identity. |
 | `move_task` | `project` (required, a configured project's name; another is refused not found), `task_id` (a Gordon id of a subtask the token's task's agent created, its proposal's task; omitted: the token's own task; any other task is refused the same whether or not it exists): a `move` command on that task |
 
 The write tools act on the token's own task only (`move_task` also on
@@ -3109,6 +3114,38 @@ Code, a hook between tool calls) asks and hands the messages to the
 agent. A message delivered to a run that then ends without reading it is
 not queued again: the owner sees it delivered in the thread and sends it
 again.
+
+## Global conversation
+
+Gordon can keep one taskless conversation with one Kelos Session. The
+routing file's top-level `global_session` uses the ask Session contract:
+
+```json
+{"global_session":{"name":"global-chat","variant":"claude-opus","turn_timeout_seconds":1800}}
+```
+
+Without it a `chat` command is refused as `global-chat-off`. With it,
+`POST /v2/chat` takes `Idempotency-Key` and `{"text":"..."}` and stores a
+`command/global/<key>` inbox row. The worker queues one durable
+`chat-session` action against
+`kelos-session/kelos-agents/<name>`, serializes it with every other turn
+of that Session, and recovers an ambiguous write from the Session runtime
+journal. This command names no task or project and carries no per-ask MCP
+token; the Session's deployed AgentConfig supplies its global read-only
+identity.
+
+The owner message is recorded before the Session write and its reply when
+the turn ends in `global_chat_entries`, each once under the command key.
+`GET /v2/chat` returns the latest 200 entries in ascending display order;
+`after=<id>&limit=<1..200>` pages forward. Both routes are on the receiver's
+owner-only `/v2/` listener and the web app's forward-authenticated origin.
+The web route prefixes the caller's idempotency key with `web-`, as its
+other commands do.
+
+The Session itself is deployed by Hollingsworth with its read-only clones,
+wiki and MCP identity. To remain always up it has no idle suspension or
+deletion policy. Gordon still tolerates and resumes an idle-suspended
+Session because the executor is shared with the ask lane.
 
 ## Ask lane
 

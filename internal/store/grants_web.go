@@ -13,6 +13,7 @@ import (
 var webTables = []string{
 	"agent_subtasks",
 	"github_rate_limits",
+	"global_chat_entries",
 	"project_settings",
 	"pull_request_files",
 	"pull_request_merges",
@@ -119,7 +120,8 @@ var webReadCondition = "source = '" + string(event.SourceCommand) + "' AND heade
 // row with the web command header and neither the synthetic nor the
 // agent command header, without a chain, under a key starting with
 // event.WebKeyPrefix, and either a task command of event.WebCommands
-// (kind event.CommandTask) or a create-task (kind event.CommandProject):
+// (kind event.CommandTask), a create-task (kind event.CommandProject),
+// or a chat command (kind event.CommandGlobal):
 // never an agent's command.
 var webInsertCondition = "source = '" + string(event.SourceCommand) + "' AND headers ? '" + event.WebCommandHeader +
 	"' AND NOT headers ? '" + SyntheticHeader + "' AND NOT headers ? '" + event.AgentCommandHeader +
@@ -127,7 +129,9 @@ var webInsertCondition = "source = '" + string(event.SourceCommand) + "' AND hea
 	"' AND delivery_key LIKE 'command/task/%/" + event.WebKeyPrefix + "%' AND " + webBody + " ->> 'command' IN (" +
 	sqlList(webTaskCommands()) + ")) OR (kind = '" + string(event.CommandProject) +
 	"' AND delivery_key LIKE 'command/project/%/" + event.WebKeyPrefix + "%' AND " + webBody + " ->> 'command' = '" +
-	string(event.CommandCreateTask) + "'))"
+	string(event.CommandCreateTask) + "') OR (kind = '" + string(event.CommandGlobal) +
+	"' AND delivery_key LIKE 'command/global/" + event.WebKeyPrefix + "%' AND " + webBody + " ->> 'command' = '" +
+	string(event.CommandChat) + "'))"
 
 // webBody is an inbox row's body as JSON, in webInsertCondition.
 const webBody = "convert_from(body, 'UTF8')::jsonb"
@@ -137,7 +141,7 @@ const webBody = "convert_from(body, 'UTF8')::jsonb"
 func webTaskCommands() []string {
 	var out []string
 	for _, c := range event.WebCommands {
-		if c != event.CommandCreateTask {
+		if c != event.CommandCreateTask && c != event.CommandChat {
 			out = append(out, string(c))
 		}
 	}

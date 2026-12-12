@@ -102,7 +102,9 @@ func (f *fakeKelos) AcknowledgeResume(context.Context, kelos.Session) error {
 // elsewhere.
 type fakeStore struct {
 	recorded      map[string]bool
+	chatRecorded  map[string]bool
 	entries       []store.TranscriptEntry
+	chatEntries   []store.GlobalChatEntry
 	locks         []string
 	lockDeadlines []bool
 	recordErr     error
@@ -156,6 +158,24 @@ func (f *fakeStore) RecordAskReply(_ context.Context, e store.TranscriptEntry) e
 
 func (f *fakeStore) TranscriptKeyRecorded(_ context.Context, key string) (bool, error) {
 	return f.recorded[key], f.keyErr
+}
+
+func (f *fakeStore) RecordGlobalChatEntry(_ context.Context, e store.GlobalChatEntry) error {
+	if f.recordErr != nil {
+		return f.recordErr
+	}
+	if f.chatRecorded == nil {
+		f.chatRecorded = map[string]bool{}
+	}
+	if !f.chatRecorded[e.Key] {
+		f.chatRecorded[e.Key] = true
+		f.chatEntries = append(f.chatEntries, e)
+	}
+	return nil
+}
+
+func (f *fakeStore) GlobalChatKeyRecorded(_ context.Context, key string) (bool, error) {
+	return f.chatRecorded[key], f.keyErr
 }
 
 var errDown = errors.New("down")

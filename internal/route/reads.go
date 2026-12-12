@@ -136,6 +136,8 @@ func (r Router) Reads(ev event.Event) Reads {
 	case event.CommandProject:
 		_, ok := r.Config.ProjectNamed(ev.Command.Project)
 		return Reads{NewTaskDefaults: ok}
+	case event.CommandGlobal:
+		return Reads{}
 	case event.GitHubIssueComment, event.GitHubReview, event.GitHubReviewComment:
 		return r.commentReads(ev)
 	case event.GitHubCheckRun:

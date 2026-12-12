@@ -3,6 +3,7 @@
 	import BoardPage from './lib/BoardPage.svelte';
 	import BuildsPage from './lib/BuildsPage.svelte';
 	import CostPage from './lib/CostPage.svelte';
+	import GlobalChatDialog from './lib/GlobalChatDialog.svelte';
 	import HistoryPage from './lib/HistoryPage.svelte';
 	import InboxPage from './lib/InboxPage.svelte';
 	import ListPage from './lib/ListPage.svelte';
@@ -27,6 +28,7 @@
 	import { attachApi } from './lib/attachments';
 	import { avatarURL } from './lib/avatar';
 	import { loadCost } from './lib/cost';
+	import { chatApi } from './lib/chat';
 	import { isShortcut } from './lib/dialog';
 	import { loadInbox, type Inbox } from './lib/inbox';
 	import { loadLimits as readLimits, type HeaderLimits } from './lib/limits';
@@ -151,6 +153,8 @@
 	const INBOX_HREF = '/';
 	/** The key that goes to the search page from any other page. */
 	const SEARCH_KEY = '/';
+	/** The key that opens the one global conversation. */
+	const CHAT_KEY = 'c';
 	/** The key that goes to every project's board from any page but a board. */
 	const BOARD_KEY = 'b';
 	const BOARD_HREF = '/board';
@@ -169,11 +173,21 @@
 	const attach = $derived(attachApi(fetchFn));
 	const snooze = $derived(snoozeApi(fetchFn));
 	const priority = $derived(priorityApi(fetchFn));
+	const chat = $derived(chatApi(fetchFn));
 	let adding = $state(false);
+	let chatting = $state(false);
 	/** Project colors saved since the sidebar made its one page-load read. */
 	let projectColors = $state<ReadonlyMap<string, string>>(new Map());
 	/** The board or list on screen, told of each task stored so it reads until the task shows. */
 	let boardPage = $state<{ created: (project: string) => void } | undefined>();
+	function openChat() {
+		adding = false;
+		chatting = true;
+	}
+	function openNewTask() {
+		chatting = false;
+		adding = true;
+	}
 
 	/**
 	 * The pages a key goes to, each only where it is not already shown. Shift
@@ -204,12 +218,17 @@
 	}
 
 	function keydown(e: KeyboardEvent) {
-		if (adding) {
+		if (adding || chatting) {
+			return;
+		}
+		if (isShortcut(e, CHAT_KEY)) {
+			e.preventDefault();
+			openChat();
 			return;
 		}
 		if (route.page !== 'new' && isShortcut(e, NEW_TASK_KEY)) {
 			e.preventDefault();
-			adding = true;
+			openNewTask();
 			return;
 		}
 		const target = pageKeys.find((k) => k.on && pressed(e, k));
@@ -265,7 +284,12 @@
 				>
 			</li>
 			<li class="new">
-				<button type="button" class="primary" aria-keyshortcuts={NEW_TASK_KEY} onclick={() => (adding = true)}>
+				<button type="button" aria-keyshortcuts={CHAT_KEY} onclick={openChat}>
+					Chat <kbd aria-hidden="true">{CHAT_KEY}</kbd>
+				</button>
+			</li>
+			<li class="new">
+				<button type="button" class="primary" aria-keyshortcuts={NEW_TASK_KEY} onclick={openNewTask}>
 					New task <kbd aria-hidden="true">{NEW_TASK_KEY}</kbd>
 				</button>
 			</li>
@@ -382,6 +406,9 @@
 		onclose={() => (adding = false)}
 		oncreated={(p) => boardPage?.created(p)}
 	/>
+{/if}
+{#if chatting}
+	<GlobalChatDialog api={chat} {newKey} onclose={() => (chatting = false)} />
 {/if}
 
 <style>

@@ -257,7 +257,7 @@ type CommandOutcome struct {
 // A stored command: its outcome lands in the task's status and transcript.
 type CommandReceipt struct {
 	Task ID `json:"task"`
-	// The /v2/ API's name of the command: start, cancel, close, re-review, merge-when-green, set-relation, run-steps, retract, ask, fan-out, do, note, approve-subtasks, reject-subtasks, set-fix-suggestions, set-agent, set-resources or move.
+	// The /v2/ API's name of the command: start, cancel, close, re-review, merge-when-green, set-relation, run-steps, retract, ask, fan-out, do, plan, note, approve-subtasks, reject-subtasks, set-fix-suggestions, set-agent, set-resources or move.
 	Command string `json:"command"`
 	// The key was already sent for the task: the first command sent with it is the one decided.
 	Duplicate bool `json:"duplicate"`
@@ -1276,6 +1276,10 @@ const (
 	// starts: it waits behind the run answering the task, and retract takes
 	// it back until it starts.
 	MessageModeDo MessageMode = "DO"
+	// A follow-up run of the task's agent in plan mode, whatever the task's
+	// mode: as DO, but its agent answers read-only (a discuss answer) and
+	// commits nothing.
+	MessageModePlan MessageMode = "PLAN"
 	// No responder: the owner's note, for the record. It joins the
 	// transcript as the owner's message and nothing else happens; no model
 	// reads it (run prompts and agents' read_transcript leave it out).
@@ -1286,12 +1290,13 @@ var AllMessageMode = []MessageMode{
 	MessageModeAsk,
 	MessageModeFanOut,
 	MessageModeDo,
+	MessageModePlan,
 	MessageModeNote,
 }
 
 func (e MessageMode) IsValid() bool {
 	switch e {
-	case MessageModeAsk, MessageModeFanOut, MessageModeDo, MessageModeNote:
+	case MessageModeAsk, MessageModeFanOut, MessageModeDo, MessageModePlan, MessageModeNote:
 		return true
 	}
 	return false

@@ -37,6 +37,7 @@ var workerTables = []string{
 	"doing_entries",
 	"github_rate_limit_readings",
 	"github_rate_limits",
+	"global_chat_entries",
 	"notice_posts",
 	"ntfy_sends",
 	"post_merge_steps",
@@ -414,6 +415,7 @@ func receiverGrants(name, revoke, usage string) []string {
 		"GRANT SELECT, UPDATE (" + receiverSettingsColumns + ") ON project_settings TO " + role,
 		"GRANT SELECT (" + receiverTaskColumns + ") ON tasks TO " + role,
 		"GRANT SELECT ON transcript_entries TO " + role,
+		"GRANT SELECT ON global_chat_entries TO " + role,
 	}
 }
 

@@ -13,6 +13,8 @@ import {
 	MAX_MESSAGE_BYTES,
 	MOVE_MUTATION,
 	moveTargets,
+	PLAN_HINTS,
+	planHint,
 	resourcesChangeable,
 	resourcesLabel,
 	SET_RESOURCES_MUTATION,
@@ -44,7 +46,7 @@ function answering(data: unknown, bodies: unknown[]): Fetch {
 }
 
 const KEY = commandKey(1001, 'k1');
-const sent = (id: number, mode: 'ask' | 'do', ref = '') =>
+const sent = (id: number, mode: 'ask' | 'do' | 'plan', ref = '') =>
 	entry(id, { source: 'gordon', kind: 'owner_message', detail: mode, ref, body: 'go', key: KEY });
 const runEvent = (id: number, detail: string, ref: string) =>
 	entry(id, { source: 'gordon', kind: 'run_event', author: 'claude-opus', detail, ref, body: '', key: `run/${ref}/${detail}` });
@@ -404,6 +406,26 @@ describe('progressOf', () => {
 		});
 	});
 
+	it("follows a plan through its run's events under its own name, retractable while queued", () => {
+		const run = 'vik-1001-gordon-followup-msg43';
+		const message = sent(1, 'plan', 'message/43');
+		expect(progressOf(message, [message])).toEqual({ label: 'plan · deciding…', tone: 'info' });
+		const queued = runEvent(2, 'queued', run);
+		expect(progressOf(message, [message, queued])).toEqual({ label: 'plan · queued', tone: 'info', retract: '43' });
+		expect(progressOf(message, [message, queued, runEvent(3, 'started', run)])).toEqual({
+			label: 'plan → run started',
+			tone: 'running'
+		});
+		expect(progressOf(message, [message, queued, runEvent(4, 'evicted', run)])).toEqual({
+			label: 'plan · run evicted',
+			tone: 'neutral'
+		});
+		expect(progressOf(message, [message, refusal(5, 'refused no-agent-label')])).toEqual({
+			label: 'plan · refused: no-agent-label',
+			tone: 'danger'
+		});
+	});
+
 	it("reads a retry of the message's run, and no other message's", () => {
 		const message = sent(1, 'do', 'message/42');
 		const others = [runEvent(2, 'started', 'vik-1001-gordon-followup-msg421'), runEvent(3, 'started', 'vik-1001-gordon-followup-cmt42')];
@@ -494,5 +516,23 @@ describe('doHint', () => {
 		expect(doHint('BACKLOG', 'PLAN', [])).toBe(DO_HINTS.plan);
 		expect(doHint('DONE', 'DO', [])).toBe(DO_HINTS.closed);
 		expect(doHint('WONT_DO', 'PLAN', [])).toBe(DO_HINTS.closed);
+	});
+});
+
+describe('planHint', () => {
+	it("says a plan is answered read-only whatever the task's mode, on an open task", () => {
+		for (const status of ['BACKLOG', 'QUEUED', 'RUNNING', 'REVIEW', 'READY_TO_MERGE', 'WAITING_ON_YOU'] as TaskStatus[]) {
+			expect(planHint(status)).toBe(PLAN_HINTS.open);
+		}
+	});
+
+	it('says a closed task stays closed', () => {
+		expect(planHint('DONE')).toBe(PLAN_HINTS.closed);
+		expect(planHint('WONT_DO')).toBe(PLAN_HINTS.closed);
+	});
+
+	it('says Gordon refuses a plan on an archived task, closed or not', () => {
+		expect(planHint('RUNNING', true)).toBe(PLAN_HINTS.archived);
+		expect(planHint('DONE', true)).toBe(PLAN_HINTS.archived);
 	});
 });

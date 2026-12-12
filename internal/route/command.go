@@ -120,8 +120,8 @@ func (r Router) command(ev event.Event, st State, led Ledger) Decision {
 	if !ok {
 		return Decision{Outcome: Ignore, Reason: ReasonProjectNotConfigured}
 	}
-	if ev.Command.Name == event.CommandDo && !led.TaskArchived(st.Task.ID) {
-		// runCommand refuses a do on an archived task.
+	if isMessageRun(ev.Command.Name) && !led.TaskArchived(st.Task.ID) {
+		// runCommand refuses a do or a plan on an archived task.
 		return r.cmdDo(ev, proj, *st.Task, led)
 	}
 	res := r.runCommand(*ev.Command, proj, *st.Task, st, led)
