@@ -158,7 +158,7 @@ settings`, `config.RemovedReceiverVars`).
 | `GORDON_LIMIT_RESTART_GRACE`, `GORDON_LIMIT_RESTART_FALLBACK` | `2m`, `1h` | a limit stop restarts this long after its reset; without a known reset time, the fallback after its Task's completion |
 | `GORDON_READINESS_RECONCILE_INTERVAL` | required, > 0 | pace of the readiness backstop: every open readiness candidate (an allowed author's non-draft PR from a `kelos/task-<Gordon id>` (or `kelos/vikunja-<Vikunja id>`) branch of the repository) of each configured repository is queued as a synthetic `pull_request` (action `gordon-readiness`), once per head and interval. It replaced the legacy cron scan and the event waiter's polling: `1m` keeps their latency |
 | `GORDON_NTFY_URL`, `GORDON_NTFY_TOPIC`, `GORDON_NTFY_TOKEN_FILE` | empty | the private ntfy publisher of a ready head (`prReadiness.notify`): an HTTPS base URL (refused otherwise), the topic and its bearer token; required while `policy.readiness.notify` is on |
-| `GORDON_MCP_KEY_FILE` | empty (no tokens) | the agent MCP server's signing key (at least 32 bytes; see "Agent MCP server"): each run of a task gets its task's token as the `mcp_token` template variable, each ask-lane message carries its task's ask token (see "Ask token"), and `gordon mcp-token cluster-triage` (or `workstation-<agent>`) prints an identity token. Read once at start: a rotated key applies on the next rollout and revokes every token minted before |
+| `GORDON_MCP_KEY_FILE` | empty (no tokens) | the agent MCP server's signing key (at least 32 bytes; see "Agent MCP server"): each run of a task gets its task's token as the `mcp_token` template variable and, in the Secret `mcp_token_secret` names, applied before its Task, each ask-lane message carries its task's ask token (see "Ask token"), and `gordon mcp-token cluster-triage` (or `workstation-<agent>`) prints an identity token. Read once at start: a rotated key applies on the next rollout and revokes every token minted before |
 | `GORDON_MCP_LISTEN_ADDR` | empty (off) | the agent listener: the MCP server (`POST /v2/mcp`), the session store (`/v2/sessions/`) and, with a dispatch configuration, the live runs' messages (`/v2/runs/`), for example `:8082`; needs `GORDON_MCP_KEY_FILE` |
 | `GORDON_SESSION_RETENTION` | `720h` | how long a stored agent session file is kept after its last upload ("Agent session store"); positive |
 
@@ -225,7 +225,8 @@ holding `{{` are Go templates over the legacy Kelos variables (`.task`,
 `.project_title`, `.workspace`, `.repository`, `.variant`, `.reviewer`,
 `.profile`, `.mode`, `.model`, `.effort`, `.branch` and, for the runs of
 a task while `GORDON_MCP_KEY_FILE` is set, `.mcp_token` (the task's agent
-MCP token, see "Agent MCP server"), and for the runs of a task but
+MCP token) and `.mcp_token_secret` (the Secret holding it; see "Agent MCP
+server"), and for the runs of a task but
 post-merge steps, `.session_id` (the task's Claude Code session id, see
 "Agent session store") (`dispatch.Data`); a
 template that does not parse refuses the config at startup, a missing
@@ -2473,7 +2474,25 @@ steps) and the GitHub App's rate limits, and writes nothing. The worker renders 
 `{{.mcp_token}}` for every run whose identity names a task (the Vikunja
 families; not pull request runs): a template that names it builds only
 with the key set, so a missing key refuses the Task rather than render an
-empty token. A token is deterministic (a rebuilt Task renders the same
+empty token. A Task holding the token shows it to whoever reads Tasks or
+pods in its namespace, so a template should read it from a Secret
+instead: `{{.mcp_token_secret}}` (set and unset as `mcp_token` is) is
+`gordon-mcp-task-<task key>` (`dispatch.MCPTokenSecretPrefix`), which a
+pod env entry names in a `secretKeyRef` with the key `token`
+(`dispatch.MCPTokenSecretKey`). Before it creates a Task that references
+such a Secret, the submitter applies it in the Tasks' namespace (a forced
+server-side apply as field manager `gordon`, Opaque, that one key: `create`
+and `patch` on Secrets, no read; `gordon_kelos_requests_total{op="apply-secret"}`),
+on every submission, so the Secret follows a rotated key at the task's next
+run. A refused apply fails the submission like a refused Task (result
+`refused`), any other failure is retried, and a worker without the key
+never submits such a Task. A run's own task's Secret needs no grant in
+its profile's `secrets`; another task's is refused
+(`task-spec-secret-not-granted`). The deployment must hold the worker's
+Secret writes to that prefix and let a Task read only its own task's
+(Hollingsworth: `helm/gordon` `worker.mcp.tokenSecretPrefix`, `helm/kelos`
+`executionProfiles.taskTokenSecretPrefix`). Nothing deletes a task's
+Secret. A token is deterministic (a rebuilt Task renders the same
 spec), names one task and never expires; rotating the key revokes them
 all. Refusals are plain text: 401 without a valid token (with
 `WWW-Authenticate: Bearer`), 403 with an `Origin` header (a browser page,

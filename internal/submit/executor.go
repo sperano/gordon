@@ -77,7 +77,8 @@ var ErrNoTask = errors.New("run has no built Task")
 // of that name is looked for: this generation's (its inbox annotation)
 // means the create already landed (a lost response, a crash), another
 // submitter's (a legacy spawner during the migration) means the run is
-// taken; neither is created twice. A run past its variant's concurrency
+// taken; neither is created twice. The MCP token Secrets the Task reads
+// are applied first, so its pod never waits for one. A run past its variant's concurrency
 // limit, whose branch another unfinished Task holds in the same
 // Workspace (Kelos's branch lock), or whose Vikunja task another run
 // answers first (responders), stays queued instead of waiting in Kelos,
@@ -90,6 +91,10 @@ type Executor struct {
 	BusyDelay time.Duration
 	// Now is the clock the unstarted Tasks are aged by (nil: time.Now).
 	Now func() time.Time
+	// Secrets and MCPTokens apply the MCP token Secrets a Task reads
+	// (tokensecret.go); nil, a Task reading one is never submitted.
+	Secrets   SecretAPI
+	MCPTokens dispatch.TokenMinter
 	// Holds is told of each deferred submission (nil: none): the
 	// lifecycle labels and explains a held run on its Vikunja task.
 	Holds   Holds
@@ -121,6 +126,9 @@ func (e *Executor) Execute(ctx context.Context, a action.Action) error {
 		return err
 	}
 	if found, err := e.existing(ctx, r); found || err != nil {
+		return err
+	}
+	if err := e.applyTokenSecrets(ctx, r); err != nil {
 		return err
 	}
 	if !e.locked(r) {
