@@ -119,6 +119,24 @@ describe('App builds shortcut', () => {
 		expect(go).not.toHaveBeenCalled();
 	});
 
+	it('goes to the builds page on Shift+B with Caps Lock on (a lowercase b)', async () => {
+		const go = await mount('/nowhere');
+		await fireEvent.keyDown(document.body, { key: 'b', shiftKey: true });
+		expect(go).toHaveBeenCalledExactlyOnceWith('/builds');
+	});
+
+	it('does nothing on Shift+B with Caps Lock on at the builds page', async () => {
+		const go = await mount('/builds');
+		await fireEvent.keyDown(document.body, { key: 'b', shiftKey: true });
+		expect(go).not.toHaveBeenCalled();
+	});
+
+	it('does nothing on Shift+B with Caps Lock on while the builds are off', async () => {
+		const go = await mount('/nowhere', 'OFF');
+		await fireEvent.keyDown(document.body, { key: 'b', shiftKey: true });
+		expect(go).not.toHaveBeenCalled();
+	});
+
 	it('leaves Shift+B with Ctrl to the browser', async () => {
 		const go = await mount('/nowhere');
 		await fireEvent.keyDown(document.body, { key: 'B', shiftKey: true, ctrlKey: true });

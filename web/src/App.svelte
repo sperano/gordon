@@ -174,16 +174,28 @@
 	let boardPage = $state<{ created: (project: string) => void } | undefined>();
 
 	/**
-	 * The pages a key goes to, each only where it is not already shown. A key
-	 * with `shift` also needs Shift held, so Caps Lock alone does not turn b
-	 * into B.
+	 * The pages a key goes to, each only where it is not already shown. Shift
+	 * tells b from B, not the letter's case: `shift: false` needs Shift up,
+	 * and `shift: true` needs it held and takes either case, so Caps Lock
+	 * neither turns b into B nor Shift+B (a lowercase b then) into b.
 	 */
 	const pageKeys = $derived([
-		{ key: INBOX_KEY, href: INBOX_HREF, on: route.page !== 'inbox', shift: false },
-		{ key: SEARCH_KEY, href: SEARCH_PATH, on: route.page !== 'search', shift: false },
+		{ key: INBOX_KEY, href: INBOX_HREF, on: route.page !== 'inbox' },
+		{ key: SEARCH_KEY, href: SEARCH_PATH, on: route.page !== 'search' },
 		{ key: BOARD_KEY, href: BOARD_HREF, on: route.page !== 'board', shift: false },
 		{ key: BUILDS_KEY, href: BUILDS_HREF, on: buildsOn && route.page !== 'builds', shift: true }
 	]);
+
+	/** Whether `e` is the page key `k`; without `shift`, Shift is not looked at. */
+	function pressed(e: KeyboardEvent, k: { key: string; shift?: boolean }): boolean {
+		if (k.shift === undefined) {
+			return isShortcut(e, k.key);
+		}
+		if (e.shiftKey !== k.shift) {
+			return false;
+		}
+		return k.shift ? e.key.toLowerCase() === k.key.toLowerCase() && isShortcut(e, e.key) : isShortcut(e, k.key);
+	}
 
 	function keydown(e: KeyboardEvent) {
 		if (adding) {
@@ -194,7 +206,7 @@
 			adding = true;
 			return;
 		}
-		const target = pageKeys.find((k) => k.on && (!k.shift || e.shiftKey) && isShortcut(e, k.key));
+		const target = pageKeys.find((k) => k.on && pressed(e, k));
 		if (target) {
 			e.preventDefault();
 			go(target.href);
