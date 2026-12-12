@@ -19,13 +19,14 @@ const (
 	ToolListSubtasks    = "list_subtasks"
 	ToolListAttachments = "list_attachments"
 	ToolGetAttachment   = "get_attachment"
+	ToolSearchTasks     = "search_tasks"
 )
 
 // Tools are the tool names, the fixed set of the tool label.
 var Tools = []string{ToolGetTask, ToolReadTranscript, ToolListRelations, ToolListSubtasks,
 	ToolListAttachments, ToolGetAttachment, ToolSetPostMergeSteps, ToolListPostMergeSteps,
 	ToolPostComment, ToolCreateSubtask, ToolSetRelation, ToolSetFlag, ToolCreateSubtasks, ToolWaitSubtasks,
-	ToolFileTriageTask, ToolFindTriageTasks, ToolGitHubRateLimits}
+	ToolFileTriageTask, ToolFindTriageTasks, ToolGitHubRateLimits, ToolSearchTasks}
 
 // Tool call results, the fixed set of the result label.
 const (

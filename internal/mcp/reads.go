@@ -80,6 +80,10 @@ func (s *Server) resolve(ctx context.Context, own int64, raw json.RawMessage, ar
 }
 
 func (s *Server) getTask(ctx context.Context, own int64, raw json.RawMessage) (any, *toolError) {
+	return s.readTask(ctx, own, raw, true)
+}
+
+func (s *Server) readTask(ctx context.Context, own int64, raw json.RawMessage, markOwn bool) (any, *toolError) {
 	var a taskArgs
 	t, err := s.resolve(ctx, own, raw, &a)
 	if err != nil {
@@ -91,7 +95,7 @@ func (s *Server) getTask(ctx context.Context, own int64, raw json.RawMessage) (a
 	}
 	// own is the caller's task key: target found its row by it.
 	return structured(Task{TaskSummary: summary(t.ID, t.Row), Effort: t.Row.Effort, Local: t.Row.Local,
-		ManualSteps: t.Row.ManualSteps, FixSuggestions: t.Row.FixSuggestions, Own: t.Row.Key == own,
+		ManualSteps: t.Row.ManualSteps, FixSuggestions: t.Row.FixSuggestions, Own: markOwn && t.Row.Key == own,
 		Description: d.Text, DescriptionFormat: string(d.Format)}), nil
 }
 

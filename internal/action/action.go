@@ -103,6 +103,9 @@ const (
 	// (the ask's "<task>/<command key>"); Detail is the ask
 	// (route.AskSpec, JSON).
 	AskSession Kind = "ask-session"
+	// ChatSession posts a message to Gordon's global Kelos Session and
+	// records the taskless conversation, once per command key.
+	ChatSession Kind = "chat-session"
 	// SetFixSuggestions sets the fix-suggestions flag of the target
 	// task's row in Gordon's store to Value (FlagOn or FlagOff), the
 	// owner's set-fix-suggestions command, once per command (its key

@@ -27,6 +27,18 @@ func TestValidateAskSessions(t *testing.T) {
 	}
 }
 
+func TestValidateGlobalSession(t *testing.T) {
+	c := Defaults()
+	c.GlobalSession = validAsk()
+	if err := c.ValidateAskSessions(); err != nil {
+		t.Fatal(err)
+	}
+	c.GlobalSession.Name = "Global"
+	if err := c.ValidateAskSessions(); err == nil || !strings.Contains(err.Error(), "global_session name") {
+		t.Fatalf("invalid global session = %v", err)
+	}
+}
+
 func TestValidateAskSessionsRefusals(t *testing.T) {
 	edit := func(f func(*AskSession)) *AskSession {
 		a := validAsk()

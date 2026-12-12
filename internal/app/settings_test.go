@@ -109,3 +109,27 @@ func TestV2APIOwnerRoutesAreWired(t *testing.T) {
 		}
 	}
 }
+
+func TestV2APIChatFollowsGlobalSession(t *testing.T) {
+	for _, tc := range []struct {
+		name    string
+		global  *profile.AskSession
+		status  int
+		message string
+	}{
+		{"off", nil, http.StatusServiceUnavailable, "global chat is not configured"},
+		{"on", &profile.AskSession{Name: "global", Variant: "claude-opus"}, http.StatusBadRequest,
+			"after must be non-negative and limit must be from 1 to 200"},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			cfg := config.Receiver{V2Owner: "eric", Routing: profile.Config{GlobalSession: tc.global}}
+			req := httptest.NewRequest(http.MethodGet, "/v2/chat?limit=0", nil)
+			req.Header.Set(apiv2.HeaderUsername, "eric")
+			rec := httptest.NewRecorder()
+			v2API(cfg, nil).Handler().ServeHTTP(rec, req)
+			if rec.Code != tc.status || !strings.Contains(rec.Body.String(), `"error":"`+tc.message+`"`) {
+				t.Fatalf("chat = %d %s, want %d %q", rec.Code, rec.Body, tc.status, tc.message)
+			}
+		})
+	}
+}

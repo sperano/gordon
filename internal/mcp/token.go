@@ -54,6 +54,10 @@ const AskTokenPrefix = "ask-"
 // tasks and finds the ones filed before, and reads no task's thread.
 const IdentityClusterTriage = "cluster-triage"
 
+// IdentityGlobalChat is the owner's always-on global chat Session. It
+// reads tasks across every configured project and has no write tools.
+const IdentityGlobalChat = "global-chat"
+
 // IdentityWorkstationPrefix starts a workstation agent's identity,
 // workstation-<agent>: one of the owner's own agents (WorkstationAgents),
 // which names the task of every tool call (workstation.go).
@@ -65,7 +69,7 @@ var WorkstationAgents = []string{"claude", "codex", "opencode"}
 
 // Identities are the identities a token may name: never a number (a
 // task token's), nor starting with AskTokenPrefix, nor holding tokenSep.
-var Identities = append([]string{IdentityClusterTriage}, workstationIdentities()...)
+var Identities = append([]string{IdentityClusterTriage, IdentityGlobalChat}, workstationIdentities()...)
 
 // workstationIdentities are the identities of WorkstationAgents.
 func workstationIdentities() []string {

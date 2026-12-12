@@ -167,7 +167,10 @@ type Config struct {
 	Variants       map[string]Variant `json:"variants"`
 	Profiles       map[string]Profile `json:"profiles"`
 	Projects       []Project          `json:"projects"`
-	ReviewProfile  string             `json:"review_profile"`
+	// GlobalSession is the one warm Session behind Gordon's global chat;
+	// nil turns the global conversation off.
+	GlobalSession *AskSession `json:"global_session,omitempty"`
+	ReviewProfile string      `json:"review_profile"`
 	// OpsProfile is the ops mode's profile (executionProfiles.system.ops),
 	// "" while the ops mode is off.
 	OpsProfile string `json:"ops_profile,omitempty"`

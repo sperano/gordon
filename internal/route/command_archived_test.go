@@ -75,8 +75,8 @@ func taskCommands(t *testing.T) []event.Command {
 // have done on a live one.
 func TestCommandsRefuseAnArchivedTask(t *testing.T) {
 	commands := taskCommands(t)
-	if len(commands) != len(event.CommandNames)-1 {
-		t.Fatalf("%d task commands of %d, want every one but create-task", len(commands), len(event.CommandNames))
+	if len(commands) != len(event.CommandNames)-2 {
+		t.Fatalf("%d task commands of %d, want every one but create-task and chat", len(commands), len(event.CommandNames))
 	}
 	for _, c := range commands {
 		t.Run(string(c.Name), func(t *testing.T) {
