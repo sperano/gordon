@@ -97,6 +97,29 @@ func TestImportTaskIsIdempotent(t *testing.T) {
 	}
 }
 
+// TestImportStateLeavesOutRelationsToGordonTasks: a relation between an
+// imported task and one created in Gordon, which has no Vikunja id, is
+// not read as the import's, and a later import of the task keeps it.
+func TestImportStateLeavesOutRelationsToGordonTasks(t *testing.T) {
+	s, dbURL := storetest.Open(t)
+	importOrFail(t, s, imported(importParent, "<p>a</p>"))
+	child := importOrFail(t, s, imported(importChild, "<p>b</p>"))
+	var native int64
+	storetest.QueryRow(t, dbURL, `INSERT INTO tasks (project, title, status, mode) VALUES ('gordon', 'T', 'backlog', 'do')
+		RETURNING id`, nil, &native)
+	storetest.Exec(t, dbURL, `INSERT INTO task_relations (task_id, kind, other_id) VALUES ($1, $3, $2), ($2, $3, $1)`,
+		native, child.ID, string(store.RelationParent))
+	want := []store.TaskRelation{{Task: importChild, Kind: store.RelationParent, Other: importParent}}
+	st, err := s.ImportStateOf(ctx, importChild)
+	if err != nil || !reflect.DeepEqual(st.Relations, want) {
+		t.Fatalf("relations %+v, %v; want %+v", st.Relations, err, want)
+	}
+	importOrFail(t, s, imported(importChild, "<p>b</p>"))
+	if n := count(t, dbURL, `SELECT count(*) FROM task_relations WHERE $1 IN (task_id, other_id)`, native); n != 2 {
+		t.Fatalf("%d relations to the Gordon task after an import, want 2", n)
+	}
+}
+
 // TestImportKeepsTheLiveSyncsEntries: a comment the live path recorded
 // is not duplicated; one imported before it reads first.
 func TestImportKeepsTheLiveSyncsEntries(t *testing.T) {
