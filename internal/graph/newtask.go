@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"maps"
 	"slices"
 	"sort"
 
@@ -23,7 +24,11 @@ var newTaskModeOrder = []TaskMode{TaskModeAsk, TaskModeDo, TaskModePlan}
 
 // router is the router whose NewTask resolves a new task's fields, the
 // one the worker decides the create-task with.
-func (r *Resolver) router() route.Router { return route.Router{Config: r.Routing} }
+func (r *Resolver) router() route.Router {
+	return route.Router{Config: r.Routing, Choices: route.ResourceChoices{
+		Cores: slices.Sorted(maps.Keys(r.Choices.Cores)), Memory: slices.Sorted(maps.Keys(r.Choices.Memory)),
+	}}
+}
 
 // defaults are the settings of a configured project a new task falls
 // back on: empty for a project without a settings row.
@@ -48,6 +53,10 @@ func refusal(reason, project string, spec route.NewTaskSpec) string {
 		return fmt.Sprintf("no agent %q", spec.Agent)
 	case route.ReasonUnknownEffort:
 		return fmt.Sprintf("agent %s does not take effort %q", spec.Agent, spec.Effort)
+	case route.ReasonUnknownNewTaskCores:
+		return fmt.Sprintf("no cores choice %q", spec.Cores)
+	case route.ReasonUnknownNewTaskMemory:
+		return fmt.Sprintf("no memory choice %q", spec.Memory)
 	case route.ReasonAskOff:
 		return fmt.Sprintf("project %s has no ask lane", project)
 	case route.ReasonAutoMergeOff:
@@ -116,13 +125,20 @@ func (r *Resolver) newTaskOptions(ctx context.Context) ([]NewTaskProject, error)
 		}
 		spec, reason := r.router().NewTask(proj, d, event.CommandNewTask{})
 		o := NewTaskProject{Project: proj.Name, DefaultMode: newTaskModes[spec.Mode], Modes: projectModes(proj), Agents: agents,
-			Cores: cores, Memory: memory}
+			DefaultAutoMerge: r.autoMergeOn(), Cores: cores, Memory: memory}
 		if reason == "" {
 			o.DefaultAgent, o.DefaultEffort = optional(spec.Agent), optional(spec.Effort)
 		}
 		out = append(out, o)
 	}
 	return out, nil
+}
+
+// autoMergeOn reports a trusted auto-merge label and its creator
+// configured: a new task then takes auto-merge by default.
+func (r *Resolver) autoMergeOn() bool {
+	p := r.Routing.Policy
+	return p.AutoMergeLabel != "" && p.AutoMergeLabelCreator != ""
 }
 
 // projectModes are the modes a new task may take in proj.
@@ -145,6 +161,7 @@ func (r *Resolver) newTask(ctx context.Context, title string, description *strin
 		return nt, nil
 	}
 	nt.Agent, nt.Effort = deref(f.Agent), deref(f.Effort)
+	nt.Cores, nt.Memory = deref(f.Cores), deref(f.Memory)
 	nt.Local, nt.ManualSteps, nt.Send = isTrue(f.Local), isTrue(f.ManualSteps), isTrue(f.Send)
 	nt.AutoMerge = isTrue(f.AutoMerge)
 	if f.Mode != nil {
@@ -157,7 +174,7 @@ func (r *Resolver) newTask(ctx context.Context, title string, description *strin
 		return nil, fmt.Errorf("%w: a new task takes at most %d relations", ErrBadCommand, event.MaxNewTaskRelations)
 	}
 	for _, rel := range f.Relations {
-		other, err := r.vikunjaID(ctx, rel.Other, ErrNoOtherTask)
+		other, err := r.taskKey(ctx, rel.Other, ErrNoOtherTask)
 		if err != nil {
 			return nil, err
 		}

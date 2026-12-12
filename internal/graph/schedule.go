@@ -60,7 +60,7 @@ func (r *Resolver) overlaps(ctx context.Context, subs []store.TaskView) (map[int
 	out := make(map[int64][]ID, len(subs))
 	vik := make([]int64, len(subs))
 	for i, t := range subs {
-		out[t.ID], vik[i] = []ID{}, t.Row.VikunjaID
+		out[t.ID], vik[i] = []ID{}, t.Row.Key
 	}
 	if len(subs) < 2 {
 		return out, nil
@@ -71,7 +71,7 @@ func (r *Resolver) overlaps(ctx context.Context, subs []store.TaskView) (map[int
 	}
 	for _, a := range subs { // subs are ordered by id
 		for _, b := range subs {
-			fa, fb := files[a.Row.VikunjaID], files[b.Row.VikunjaID]
+			fa, fb := files[a.Row.Key], files[b.Row.Key]
 			if a.ID != b.ID && slices.ContainsFunc(fa, func(f string) bool { return slices.Contains(fb, f) }) {
 				out[a.ID] = append(out[a.ID], ID(b.ID))
 			}

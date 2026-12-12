@@ -199,7 +199,12 @@ func (r *queryResolver) CreateTaskOutcome(ctx context.Context, project string, k
 
 // TaskByVikunjaID is the resolver for the taskByVikunjaId field.
 func (r *queryResolver) TaskByVikunjaID(ctx context.Context, vikunjaID int) (*TaskSummary, error) {
-	return r.taskByVikunjaID(ctx, int64(vikunjaID))
+	return r.taskByKey(ctx, int64(vikunjaID))
+}
+
+// SearchTasks is the resolver for the searchTasks field.
+func (r *queryResolver) SearchTasks(ctx context.Context, query string, limit *int) ([]TaskSummary, error) {
+	return r.searchTasks(ctx, query, limit)
 }
 
 // Attachments is the resolver for the attachments field.
@@ -214,12 +219,17 @@ func (r *taskResolver) Relations(ctx context.Context, obj *Task) (*Relations, er
 
 // PullRequests is the resolver for the pullRequests field.
 func (r *taskResolver) PullRequests(ctx context.Context, obj *Task) ([]PullRequest, error) {
-	return r.pullRequests(ctx, vikunjaOf(obj.VikunjaID))
+	return r.pullRequests(ctx, keyOf(obj.ID, obj.VikunjaID))
+}
+
+// Builds is the resolver for the builds field.
+func (r *taskResolver) Builds(ctx context.Context, obj *Task) ([]Build, error) {
+	return r.taskBuilds(ctx, keyOf(obj.ID, obj.VikunjaID))
 }
 
 // Runs is the resolver for the runs field.
 func (r *taskResolver) Runs(ctx context.Context, obj *Task) ([]Run, error) {
-	return r.runs(ctx, vikunjaOf(obj.VikunjaID))
+	return r.runs(ctx, keyOf(obj.ID, obj.VikunjaID))
 }
 
 // Transcript is the resolver for the transcript field.
@@ -234,12 +244,12 @@ func (r *taskResolver) Siblings(ctx context.Context, obj *Task) ([]TaskSummary, 
 
 // RunStreams is the resolver for the runStreams field.
 func (r *taskResolver) RunStreams(ctx context.Context, obj *Task) ([]RunStream, error) {
-	return r.runStreams(ctx, vikunjaOf(obj.VikunjaID))
+	return r.runStreams(ctx, keyOf(obj.ID, obj.VikunjaID))
 }
 
 // Cost is the resolver for the cost field.
 func (r *taskResolver) Cost(ctx context.Context, obj *Task) (*TaskCost, error) {
-	return r.cost(ctx, vikunjaOf(obj.VikunjaID))
+	return r.cost(ctx, keyOf(obj.ID, obj.VikunjaID))
 }
 
 // AgentSubtasks is the resolver for the agentSubtasks field.

@@ -89,7 +89,7 @@ func (r *Resolver) projectSettings(ctx context.Context, project *string) (*Proje
 	}
 	page := &ProjectSettingsPage{Project: proj.Name, Repository: proj.Repository, Workspace: proj.Workspace,
 		Projects: r.projectNames(), Agents: r.agents(), Modes: settingsModes(), Reviewers: reviewerNames(r.Routing),
-		MaxConcurrencySlots: settings.MaxConcurrencySlots}
+		MaxConcurrencySlots: settings.MaxConcurrencySlots, ColorPresets: slices.Clone(settings.ColorPresets)}
 	p, err := r.Store.ProjectSettings(ctx, proj.Name)
 	switch {
 	case errors.Is(err, store.ErrNoProjectSettings):

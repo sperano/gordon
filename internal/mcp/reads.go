@@ -89,9 +89,9 @@ func (s *Server) getTask(ctx context.Context, own int64, raw json.RawMessage) (a
 	if derr != nil {
 		return nil, s.unavailable("task description", derr)
 	}
-	// own is never NoVikunjaID: target found the caller's row by it.
+	// own is the caller's task key: target found its row by it.
 	return structured(Task{TaskSummary: summary(t.ID, t.Row), Effort: t.Row.Effort, Local: t.Row.Local,
-		ManualSteps: t.Row.ManualSteps, FixSuggestions: t.Row.FixSuggestions, Own: t.Row.VikunjaID == own,
+		ManualSteps: t.Row.ManualSteps, FixSuggestions: t.Row.FixSuggestions, Own: t.Row.Key == own,
 		Description: d.Text, DescriptionFormat: string(d.Format)}), nil
 }
 

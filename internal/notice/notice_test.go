@@ -107,18 +107,37 @@ func TestPickLineGolden(t *testing.T) {
 func TestTrustOnlyGordon(t *testing.T) {
 	body := `<p>NEXT UP: <a href="https://vikunja.example/tasks/12">x</a></p>` + "<!-- kelos:chain-started -->"
 	forged := []event.TaskComment{{ID: 1, Author: "eric", Body: body}}
-	if ChainStartedFor(forged, "gordon", "https://vikunja.example", 12) {
+	if ChainStartedFor(forged, "gordon", 12) {
 		t.Error("a chain-started marker by the owner counted")
 	}
 	ours := []event.TaskComment{{ID: 2, Author: "gordon", Body: body}}
-	if !ChainStartedFor(ours, "gordon", "https://vikunja.example", 12) {
+	if !ChainStartedFor(ours, "gordon", 12) {
 		t.Error("Gordon's own chain-started notice was not found")
 	}
-	if ChainStartedFor(ours, "gordon", "https://vikunja.example", 1) {
+	if ChainStartedFor(ours, "gordon", 1) {
 		t.Error("the notice of subtask 12 counted for subtask 1 (prefix of its link)")
 	}
-	if ChainStartedFor(ours, "", "https://vikunja.example", 12) {
+	if ChainStartedFor(ours, "", 12) {
 		t.Error("with no service user configured, a comment was trusted")
+	}
+}
+
+// TestChainStartedForLinks: a started notice counts for the task whose
+// link ends in /tasks/<id>, on Vikunja's page (notices posted before) or
+// Gordon's, and for no task whose id only ends or starts the same.
+func TestChainStartedForLinks(t *testing.T) {
+	for _, web := range []string{"https://vikunja.example", "https://gordon.example/vikunja"} {
+		c := Chain{Web: web, StartBucket: "Doing"}
+		body := HTML(c.StartedText(event.Task{ID: 12, Index: 3, Title: "x"}, "claude-opus", false))
+		ours := []event.TaskComment{{ID: 1, Author: "gordon", Body: body}}
+		if !ChainStartedFor(ours, "gordon", 12) {
+			t.Errorf("%s: the notice of subtask 12 was not found: %s", web, body)
+		}
+		for _, other := range []int64{1, 2, 120} {
+			if ChainStartedFor(ours, "gordon", other) {
+				t.Errorf("%s: the notice of subtask 12 counted for subtask %d", web, other)
+			}
+		}
 	}
 }
 
@@ -128,14 +147,14 @@ func TestTrustOnlyGordon(t *testing.T) {
 func TestChainStartedWithoutMarker(t *testing.T) {
 	c := Chain{Web: "https://vikunja.example", StartBucket: "Doing"}
 	body := HTML(c.StartedText(event.Task{ID: 12, Index: 3, Title: "x"}, "claude-opus", false))
-	if !ChainStartedFor([]event.TaskComment{{ID: 1, Author: "gordon", Body: body}}, "gordon", c.Web, 12) {
+	if !ChainStartedFor([]event.TaskComment{{ID: 1, Author: "gordon", Body: body}}, "gordon", 12) {
 		t.Errorf("Gordon's unmarked chain-started notice was not found: %s", body)
 	}
-	if ChainStartedFor([]event.TaskComment{{ID: 1, Author: "eric", Body: body}}, "gordon", c.Web, 12) {
+	if ChainStartedFor([]event.TaskComment{{ID: 1, Author: "eric", Body: body}}, "gordon", 12) {
 		t.Error("an unmarked chain-started notice by the owner counted")
 	}
 	stopped := HTML(c.StoppedText(event.Task{ID: 12, Title: "next up in the chain"}))
-	if ChainStartedFor([]event.TaskComment{{ID: 1, Author: "gordon", Body: stopped}}, "gordon", c.Web, 12) {
+	if ChainStartedFor([]event.TaskComment{{ID: 1, Author: "gordon", Body: stopped}}, "gordon", 12) {
 		t.Errorf("a chain-stopped notice whose title quotes the phrase counted as started: %s", stopped)
 	}
 }

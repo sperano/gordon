@@ -91,6 +91,16 @@ describe('settings data', () => {
 		expect(draftProblems(draftOf(settings()), page())).toEqual({});
 	});
 
+	it.each([['#0a1b2c'], ['teal']])('takes the color %s', (color) => {
+		expect(draftProblems({ ...draftOf(settings()), color }, page())).toEqual({});
+	});
+
+	it.each([['#0A1B2C'], ['#abc'], ['0a1b2c'], ['#0a1b2c0']])('refuses the malformed RGB color %s', (color) => {
+		expect(draftProblems({ ...draftOf(settings()), color }, page())).toEqual({
+			color: `${color} is not an available color: pick one.`
+		});
+	});
+
 	it('refuses a color outside the theme palette', () => {
 		expect(draftProblems({ ...draftOf(settings()), color: 'red' }, page())).toEqual({
 			color: 'red is not an available color: pick one.'

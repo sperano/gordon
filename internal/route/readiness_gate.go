@@ -203,7 +203,7 @@ func (r Router) expectedChecks(pr event.PullRequest) []string {
 	out := slices.Clone(r.Config.Policy.Readiness.CIChecks[pr.Repository])
 	for _, i := range r.repoProjects(pr.Repository) {
 		for _, rv := range r.reviewers(r.Config.Projects[i], pr.Files) {
-			out = append(out, reviewCheckPrefix+rv.Name)
+			out = append(out, ReviewCheckPrefix+rv.Name)
 		}
 	}
 	slices.Sort(out)
@@ -217,11 +217,11 @@ func (r Router) reviewerChecks(repo string) []string {
 	for _, i := range r.repoProjects(repo) {
 		p := r.Config.Projects[i]
 		for _, rv := range r.Config.CommonReviewer {
-			out = append(out, reviewCheckPrefix+rv.Name)
+			out = append(out, ReviewCheckPrefix+rv.Name)
 		}
 		for _, stack := range p.AgentConfigs {
 			if rv, ok := r.Config.StackReviewers[stack]; ok {
-				out = append(out, reviewCheckPrefix+rv.Name)
+				out = append(out, ReviewCheckPrefix+rv.Name)
 			}
 		}
 	}

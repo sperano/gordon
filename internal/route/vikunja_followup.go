@@ -19,7 +19,7 @@ func (r Router) taskComment(ev event.Event, st State, led Ledger) Decision {
 	p, c := r.Config.Policy, ev.Vikunja.Comment
 	// A word command may start with blanks a follow-up may not
 	// (WordCommand), so it is told apart before the request gate.
-	name, word := WordCommand(c.Body, p.Trigger)
+	cmd, word := CommentCommand(c.Body, p.Trigger, c.ID)
 	if !word && !isRequest(c.Body, p.Trigger, true) {
 		return r.implicitTaskComment(ev, st, led)
 	}
@@ -27,7 +27,7 @@ func (r Router) taskComment(ev event.Event, st State, led Ledger) Decision {
 		return Decision{Outcome: Reject, Reason: ReasonNotOwner}
 	}
 	if word {
-		return r.commandComment(ev, st, led, name)
+		return r.commandComment(ev, st, led, cmd)
 	}
 	if led.HandledRequest(ev.RequestKey) {
 		return Decision{Outcome: Duplicate, Reason: ReasonRequestHandled}

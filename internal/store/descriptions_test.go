@@ -127,30 +127,6 @@ func TestSyncFillsAnUnsetDescriptionOnly(t *testing.T) {
 	}
 }
 
-// TestStampNewTaskFillsAnUnsetDescription: a create-task's stamp writes
-// its HTML into a new row or one without a description, never over one.
-func TestStampNewTaskFillsAnUnsetDescription(t *testing.T) {
-	s, _ := storetest.Open(t)
-	if err := s.StampNewTask(ctx, withDescription(newTaskRow(1), "<p>sent</p>")); err != nil {
-		t.Fatal(err)
-	}
-	if _, err := s.SyncTasks(ctx, []store.TaskRow{taskRow(2, store.StatusBacklog),
-		withDescription(taskRow(3, store.StatusBacklog), "<p>synced</p>")}, nil); err != nil {
-		t.Fatal(err)
-	}
-	for _, id := range []int64{2, 3} {
-		if err := s.StampNewTask(ctx, withDescription(newTaskRow(id), "<p>sent</p>")); err != nil {
-			t.Fatal(err)
-		}
-	}
-	for vikunja, want := range map[int64]store.TaskDescription{1: html("<p>sent</p>"), 2: html("<p>sent</p>"),
-		3: html("<p>synced</p>")} {
-		if d := description(t, s, gordonID(t, s, vikunja)); d != want {
-			t.Errorf("task %d: %+v, want %+v", vikunja, d, want)
-		}
-	}
-}
-
 // TestEditTaskDescription: the web role's edit makes the description its
 // Markdown, records it on the task's transcript as the editor's command
 // entry, and is kept by a later sync and import; the same text again
@@ -238,7 +214,7 @@ func TestEditTaskDescriptionRefusals(t *testing.T) {
 }
 
 // TestEditDescriptionWithoutVikunja: a task without a Vikunja task takes
-// the edit; it has no transcript to record it on yet.
+// the edit, recorded on its transcript, keyed by its Gordon id.
 func TestEditDescriptionWithoutVikunja(t *testing.T) {
 	owner, web, dbURL := webStore(t)
 	id := gordonOnly(t, dbURL, "Gordon only", "backlog")
@@ -249,10 +225,10 @@ func TestEditDescriptionWithoutVikunja(t *testing.T) {
 		t.Fatalf("description %+v", d)
 	}
 	var n int
-	storetest.QueryRow(t, dbURL, `SELECT count(*) FROM transcript_entries WHERE detail = $1`,
-		[]any{store.DescriptionEditDetail}, &n)
-	if n != 0 {
-		t.Fatalf("%d edit entries, want none", n)
+	storetest.QueryRow(t, dbURL, `SELECT count(*) FROM transcript_entries WHERE detail = $1 AND vikunja_id = $2`,
+		[]any{store.DescriptionEditDetail, id}, &n)
+	if n != 1 {
+		t.Fatalf("%d edit entries on task key %d, want 1", n, id)
 	}
 }
 

@@ -148,7 +148,7 @@ func (s *Server) sendWith(ctx context.Context, tool string, t scoped, w writeArg
 	if id == "" {
 		id = s.newRequestID()
 	}
-	c.Key, c.Task = event.AgentKeyPrefix+tool+"-"+id, t.Row.VikunjaID
+	c.Key, c.Task = event.AgentKeyPrefix+tool+"-"+id, t.Row.Key
 	if err := c.Validate(); err != nil {
 		return nil, invalid("%s", strings.TrimPrefix(err.Error(), event.ErrMalformed.Error()+": "))
 	}
@@ -246,7 +246,7 @@ func (s *Server) setRelation(ctx context.Context, task int64, raw json.RawMessag
 		return nil, terr
 	}
 	return s.send(ctx, ToolSetRelation, t, a.writeArgs, event.Command{Name: event.CommandSetRelation,
-		Relation: &event.CommandRelation{Kind: a.Kind, Other: other.VikunjaID, Remove: a.Remove}})
+		Relation: &event.CommandRelation{Kind: a.Kind, Other: other.Key, Remove: a.Remove}})
 }
 
 // relatable is the row of Gordon task id when the token's task t may
@@ -264,7 +264,7 @@ func (s *Server) relatable(ctx context.Context, t scoped, id int64) (store.TaskR
 	case err != nil:
 		return store.TaskRow{}, s.unavailable("task row", err)
 	case row.Project == t.Row.Project:
-		return vikunjaRelatable(row, id)
+		return row, nil
 	}
 	related, err := s.reads.Store.TaskRelationsOf(ctx, t.ID)
 	if err != nil {
@@ -272,18 +272,8 @@ func (s *Server) relatable(ctx context.Context, t scoped, id int64) (store.TaskR
 	}
 	for _, r := range related {
 		if r.ID == id {
-			return vikunjaRelatable(row, id)
+			return row, nil
 		}
 	}
 	return store.TaskRow{}, refused
-}
-
-// vikunjaRelatable is row, the task id a relation may reach, unless it
-// has no Vikunja task: a set-relation names the other task by its
-// Vikunja id.
-func vikunjaRelatable(row store.TaskRow, id int64) (store.TaskRow, *toolError) {
-	if row.VikunjaID == store.NoVikunjaID {
-		return store.TaskRow{}, fail(ResultRefused, "task %d has no Vikunja task: relations to it are not supported yet", id)
-	}
-	return row, nil
 }

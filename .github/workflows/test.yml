@@ -1,0 +1,42 @@
+# Runs the Go checks on every pull request and every push to main, so a
+# change that breaks the build or the tests (two PRs taking the same
+# migration number, TestEmbeddedTracks) is caught before and after it
+# merges. The `test` job is meant to be a required status check on main,
+# with "require branches to be up to date before merging".
+name: test
+
+on:
+  pull_request:
+  push:
+    branches: [main]
+
+permissions:
+  contents: read
+
+concurrency:
+  group: test-${{ github.ref }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
+jobs:
+  test:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/setup-go@v6
+        with:
+          go-version-file: go.mod
+      - name: gofmt
+        run: |
+          unformatted=$(gofmt -l $(git ls-files '*.go'))
+          if [ -n "$unformatted" ]; then
+            echo "gofmt needed on:"; echo "$unformatted"; exit 1
+          fi
+      # The runner image ships PostgreSQL's server binaries; the script
+      # starts a throwaway server from them, then runs go build, go vet
+      # and go test ./... with the database-backed tests included.
+      - name: go build, vet and test (with PostgreSQL)
+        run: |
+          PG_BIN=$(ls -d /usr/lib/postgresql/*/bin | sort -V | tail -n 1)
+          export PG_BIN
+          scripts/test-postgres.sh

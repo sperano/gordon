@@ -83,7 +83,7 @@ func (s *Store) TaskBriefByVikunjaID(ctx context.Context, vikunjaID int64) (Task
 	var b TaskBrief
 	var text *string
 	var format string
-	err := s.pool.QueryRow(ctx, `SELECT title, description, description_format FROM tasks WHERE vikunja_id = $1`,
+	err := s.pool.QueryRow(ctx, `SELECT title, description, description_format FROM tasks WHERE task_key = $1`,
 		vikunjaID).Scan(&b.Title, &text, &format)
 	if errors.Is(err, pgx.ErrNoRows) {
 		return TaskBrief{}, ErrNoTask

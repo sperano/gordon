@@ -85,6 +85,14 @@ describe('routeOf', () => {
 		expect(routeOf(path)).toEqual({ page: 'builds' });
 	});
 
+	it.each(['/search', '/search/'])('shows the search page at %s', (path) => {
+		expect(routeOf(path)).toEqual({ page: 'search' });
+	});
+
+	it('does not route below /search', () => {
+		expect(routeOf('/search/x')).toEqual({ page: 'not-found' });
+	});
+
 	it.each(['/projects/new', '/projects/new/'])('shows the new-project form at %s', (path) => {
 		expect(routeOf(path)).toEqual({ page: 'new-project' });
 	});

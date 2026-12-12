@@ -158,11 +158,15 @@ func (c *completions) RecordCompletion(_ context.Context, rec store.Completion) 
 	return nil
 }
 
-func TestCompletionsRecordTheTaskWithoutItsAnswer(t *testing.T) {
+// TestCompletionsRecordTheTaskWithItsAnswerApart: the answer is the
+// completion's response, decoded, never one of its results; the end
+// keeps the Task's status message and creation time.
+func TestCompletionsRecordTheTaskWithItsAnswerApart(t *testing.T) {
 	c := &completions{}
 	r := store.ObservedRun{Name: "vikunja-gordon-claude-opus-5", InboxID: 7, Family: "vikunja-implement", Project: "gordon"}
-	task := kelos.Task{Metadata: kelos.Metadata{UID: "uid-9"}, Status: &kelos.Status{Phase: kelos.PhaseSucceeded,
-		CompletionTime: "2026-11-20T10:00:00Z", Results: map[string]string{"response": "c2VjcmV0", "cost-usd": "1.25"}}}
+	task := kelos.Task{Metadata: kelos.Metadata{UID: "uid-9", CreationTimestamp: "2026-11-20T09:30:00Z"},
+		Status: &kelos.Status{Phase: kelos.PhaseSucceeded, Message: "Task completed",
+			CompletionTime: "2026-11-20T10:00:00Z", Results: map[string]string{"response": "c2VjcmV0", "cost-usd": "1.25"}}}
 	if err := (&Completions{Store: c}).Finished(context.Background(), r, task); err != nil {
 		t.Fatal(err)
 	}
@@ -178,6 +182,11 @@ func TestCompletionsRecordTheTaskWithoutItsAnswer(t *testing.T) {
 	if want := map[string]string{"cost-usd": "1.25"}; !maps.Equal(got.Results, want) {
 		t.Errorf("results %v, want %v", got.Results, want)
 	}
+	started := time.Date(2026, 11, 20, 9, 30, 0, 0, time.UTC)
+	if got.Response != "secret" || got.Message != "Task completed" || got.Started == nil || !got.Started.Equal(started) {
+		t.Errorf("end %q %q %v, want the decoded answer, the message and the creation time", got.Response,
+			got.Message, got.Started)
+	}
 	if task.Status.Results["response"] != "c2VjcmV0" {
 		t.Error("the hook changed the Task's own results")
 	}
@@ -186,7 +195,8 @@ func TestCompletionsRecordTheTaskWithoutItsAnswer(t *testing.T) {
 	if err := (&Completions{Store: c}).Finished(context.Background(), r, kelos.Task{}); err != nil {
 		t.Fatal(err)
 	}
-	if c.got[0].Completed != nil || c.got[0].Phase != "" || c.got[0].Results != nil {
+	if c.got[0].Completed != nil || c.got[0].Phase != "" || c.got[0].Results != nil || c.got[0].Started != nil ||
+		c.got[0].Message != "" || c.got[0].Response != "" {
 		t.Errorf("completion of a bare Task %+v", c.got[0])
 	}
 }

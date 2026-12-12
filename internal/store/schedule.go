@@ -33,7 +33,7 @@ const runsUsed = `SELECT count(*) FROM runs WHERE project = $1 AND state <> '` +
 // the start commands its chains queued and the worker has not decided
 // yet.
 const slotsUsed = `SELECT (` + runsUsed + `)
-	+ (SELECT count(*) FROM (` + pendingStarts + `) s JOIN tasks p ON p.vikunja_id = s.chain WHERE p.project = $1)`
+	+ (SELECT count(*) FROM (` + pendingStarts + `) s JOIN tasks p ON p.task_key = s.chain WHERE p.project = $1)`
 
 // projectSlots reads a project's concurrency slots, 0 (unbounded)
 // without settings.
@@ -76,21 +76,20 @@ func slotUse(ctx context.Context, q querier, project string) (SlotUse, error) {
 }
 
 // WaitingParents are the parents of a project that may wait for a slot,
-// at most limit, by Vikunja id: a chain parent under way (running or
+// at most limit, by task key: a chain parent under way (running or
 // queued) with a subtask not started yet (backlog), or an open parent
 // with an approved agent subtask in the backlog. Requeuing one that
 // waits for nothing decides nothing new.
 func (s *Store) WaitingParents(ctx context.Context, project string, limit int) ([]int64, error) {
-	rows, err := s.pool.Query(ctx, `SELECT vikunja_id FROM (SELECT p.vikunja_id FROM tasks p
+	rows, err := s.pool.Query(ctx, `SELECT task_key FROM (SELECT p.task_key FROM tasks p
 		JOIN task_relations r ON r.other_id = p.id AND r.kind = 'parent'
 		JOIN tasks c ON c.id = r.task_id
 		WHERE p.project = $1 AND p.status IN ('running', 'queued') AND c.status = 'backlog'
-			AND p.vikunja_id IS NOT NULL
 		UNION SELECT a.parent FROM agent_subtasks a
-		JOIN tasks p ON p.vikunja_id = a.parent JOIN tasks c ON c.vikunja_id = a.subtask
+		JOIN tasks p ON p.task_key = a.parent JOIN tasks c ON c.task_key = a.subtask
 		WHERE p.project = $1 AND p.status NOT IN ('done', 'wont_do') AND a.state = 'approved'
 			AND c.status = 'backlog') w
-		ORDER BY vikunja_id LIMIT $2`, project, limit)
+		ORDER BY task_key LIMIT $2`, project, limit)
 	if err != nil {
 		return nil, err
 	}

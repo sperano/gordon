@@ -6,12 +6,14 @@
 	import { formatTime } from '../run/lib/format';
 	import { draggable, parentTone, type BoardParentTask } from './board';
 	import { age, modeLabel, taskHref } from './inbox';
+	import { priorityChip, priorityLabel } from './priority';
+	import { isRgbColor } from './settings';
 	import type { TaskSummary } from './thread';
 
 	interface Props {
 		task: TaskSummary;
 		parent: BoardParentTask | undefined;
-		/** One of settings.PROJECT_COLORS; empty keeps the ordinary border. */
+		/** A #rrggbb or one of settings.PROJECT_COLORS; empty keeps the ordinary border. */
 		projectColor: string;
 		/** The time the ages are measured against (ms since the epoch). */
 		now: number;
@@ -42,6 +44,7 @@
 	class:project-pink={projectColor === 'pink'}
 	class:project-blue={projectColor === 'blue'}
 	class:project-green={projectColor === 'green'}
+	style:border-color={isRgbColor(projectColor) ? projectColor : undefined}
 	class:has-parent={parent !== undefined}
 	class:sending
 	class:archived={task.archived}
@@ -62,6 +65,7 @@
 	<span class="meta">
 		<span>{modeLabel(task.mode)}</span>
 		{#if task.agent}<span>{task.agent}</span>{/if}
+		{#if task.priority}<span class={priorityChip(task.priority)} title="Priority">{priorityLabel(task.priority)}</span>{/if}
 		{#if task.archived}<span class="chip" title="Archived from Vikunja: read-only">archived</span>{/if}
 		{#if task.local}<span class="chip warning">local</span>{/if}
 		{#if task.manualSteps}<span class="chip attention">manual steps</span>{/if}

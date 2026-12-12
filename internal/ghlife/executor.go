@@ -66,6 +66,8 @@ func (e *Executor) handler(k action.Kind) (handler, bool) {
 		return handler{e.unlabelApplied, e.removeLabel}, true
 	case action.SkippedChecks:
 		return handler{e.checkApplied, e.postCheck}, true
+	case action.ReviewCheck:
+		return handler{e.reviewCheckApplied, e.completeReviewCheck}, true
 	case action.PostNotice:
 		return handler{e.noticeApplied, e.postNotice}, true // checks again under the target lock
 	case action.MergePullRequest:

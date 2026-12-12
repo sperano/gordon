@@ -157,7 +157,7 @@ func (l *Ledger) TaskStatus(taskID int64) string {
 		return ""
 	}
 	var status string
-	err := l.q.QueryRow(l.ctx, `SELECT status FROM tasks WHERE vikunja_id = $1`, taskID).Scan(&status)
+	err := l.q.QueryRow(l.ctx, `SELECT status FROM tasks WHERE task_key = $1`, taskID).Scan(&status)
 	if err != nil && !errors.Is(err, pgx.ErrNoRows) {
 		l.Err = err
 	}
@@ -167,11 +167,11 @@ func (l *Ledger) TaskStatus(taskID int64) string {
 // TaskArchived reports whether a Vikunja task's row is archived (the
 // import's read-only tasks); false for a task without a row.
 func (l *Ledger) TaskArchived(taskID int64) bool {
-	return l.exists(`SELECT EXISTS (SELECT 1 FROM tasks WHERE vikunja_id = $1 AND archived_at IS NOT NULL)`, taskID)
+	return l.exists(`SELECT EXISTS (SELECT 1 FROM tasks WHERE task_key = $1 AND archived_at IS NOT NULL)`, taskID)
 }
 
 // TaskDeleted reports whether a Vikunja task's row was deleted (the
 // delete command); false for a task without a row.
 func (l *Ledger) TaskDeleted(taskID int64) bool {
-	return l.exists(`SELECT EXISTS (SELECT 1 FROM tasks WHERE vikunja_id = $1 AND deleted_at IS NOT NULL)`, taskID)
+	return l.exists(`SELECT EXISTS (SELECT 1 FROM tasks WHERE task_key = $1 AND deleted_at IS NOT NULL)`, taskID)
 }

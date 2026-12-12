@@ -30,19 +30,65 @@ function heldSave() {
 }
 
 describe('SettingsForm', () => {
-	it('assigns and clears the project color as it is picked', async () => {
+	const PRESETS = ['#e53935', '#039be5'];
+
+	function colorForm(color: string) {
 		const sent: SettingsDraft[] = [];
 		const save = async (draft: SettingsDraft) => {
 			sent.push(draft);
 			return settings({ color: draft.color, updatedAt: SAVED_AT });
 		};
-		render(SettingsForm, { page: page(), settings: settings(), save, onreload: () => {}, now: NOW });
-		await fireEvent.click(screen.getByLabelText('blue'));
+		render(SettingsForm, {
+			page: page({ colorPresets: PRESETS }),
+			settings: settings({ color }),
+			save,
+			onreload: () => {},
+			now: NOW
+		});
+		return sent;
+	}
+
+	it('assigns a preset, a free pick, and clears the project color as it is picked', async () => {
+		const sent = colorForm('');
+		await fireEvent.click(screen.getByLabelText('#039be5'));
+		await settle();
+		await fireEvent.input(screen.getByLabelText(/Custom/), { target: { value: '#ABCDEF' } });
+		expect(screen.getByText('#abcdef').tagName).toBe('CODE');
+		expect(screen.getByLabelText(/Custom/).closest('label')?.classList.contains('chosen')).toBe(true);
+		expect(sent.map((draft) => draft.color)).toEqual(['#039be5']);
+		await fireEvent.change(screen.getByLabelText(/Custom/));
 		await settle();
 		await fireEvent.click(screen.getByLabelText('None'));
 		await settle();
-		expect(sent.map((draft) => draft.color)).toEqual(['blue', '']);
+		expect(sent.map((draft) => draft.color)).toEqual(['#039be5', '#abcdef', '']);
 		expect(screen.getByRole('status').textContent).toBe('Saved gordon settings.');
+	});
+
+	it('offers the presets in order and no named theme color to an RGB project', () => {
+		colorForm('#039be5');
+		const radios = screen.getAllByRole('radio').filter((r) => (r as HTMLInputElement).name.endsWith('-color'));
+		expect(radios.map((r) => (r as HTMLInputElement).value)).toEqual(['', ...PRESETS]);
+		expect((screen.getByLabelText('#039be5') as HTMLInputElement).checked).toBe(true);
+		expect((screen.getByLabelText(/Custom/) as HTMLInputElement).value).toBe('#039be5');
+		expect(screen.getByLabelText(/Custom/).closest('label')?.classList.contains('chosen')).toBe(false);
+	});
+
+	it('keeps the named theme color a project has, until another is picked and saved', async () => {
+		const held = heldSave();
+		render(SettingsForm, {
+			page: page({ colorPresets: PRESETS }),
+			settings: settings({ color: 'blue' }),
+			save: held.save,
+			onreload: () => {},
+			now: NOW
+		});
+		expect((screen.getByLabelText('blue') as HTMLInputElement).checked).toBe(true);
+		await fireEvent.click(screen.getByLabelText('#e53935'));
+		expect(held.sent.map((s) => s.draft.color)).toEqual(['#e53935']);
+		expect(screen.getByLabelText('blue')).toBeTruthy();
+		held.answers[0](settings({ color: '#e53935', updatedAt: SAVED_AT }));
+		await settle();
+		expect(screen.queryByLabelText('blue')).toBeNull();
 	});
 
 	it('saves the slots typed when Enter submits the form', async () => {

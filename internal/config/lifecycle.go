@@ -20,7 +20,10 @@ type Lifecycle struct {
 	// Vikunja reconciliation it shared.
 	TaskSyncInterval time.Duration
 	// WebURL is Gordon's web app, whose task pages the start, restart
-	// and failure notices link; "" for no link.
+	// and failure notices link (<web>/tasks/<Gordon id>), and the chain
+	// and blocker notices too, by Vikunja id (<web>/vikunja/tasks/<id>);
+	// "" for no link, the chain and blocker notices then linking
+	// Vikunja's task pages.
 	WebURL string
 	// VerboseStart posts the full Vikunja start notice instead of the
 	// Task's name alone, linked to the task's page when WebURL is set.

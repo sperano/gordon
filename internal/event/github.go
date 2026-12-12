@@ -20,6 +20,10 @@ const (
 // sends no such action, and only a synthetic delivery is routed with it.
 const ActionConflict = "gordon-conflict"
 
+// GitHubDeliveryKeyPrefix leads every GitHub delivery's key, before its
+// delivery id.
+const GitHubDeliveryKeyPrefix = "github/delivery/"
+
 // ActionReadiness is the pull_request action of the readiness
 // reconciliation's synthetic delivery: an open agent pull request whose
 // head is due a readiness verdict. Only a synthetic delivery is routed
@@ -152,7 +156,7 @@ func ParseGitHub(d Delivery) (Event, error) {
 	}
 	ev := Event{
 		Source: SourceGitHub, Kind: kind, Action: raw.Action,
-		DeliveryKey: "github/delivery/" + guid, Actor: raw.Sender.Login, GitHub: gh,
+		DeliveryKey: GitHubDeliveryKeyPrefix + guid, Actor: raw.Sender.Login, GitHub: gh,
 	}
 	if raw.PullRequest != nil {
 		if raw.PullRequest.Number <= 0 {

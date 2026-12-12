@@ -4,9 +4,10 @@
 // authenticates with a token minted for its task (Keyring): it reads that
 // task and the tasks directly related to it, nothing else. An agent
 // without a task of its own (the cluster triage) authenticates with an
-// identity token instead, which reaches its identity's tools only. A
-// project's ask Session reads a task with the ask token minted for that
-// ask (MintAsk): the task token's reads, and no write.
+// identity token instead, which reaches its identity's tools only; the
+// owner's workstation agents' identity tokens name a task in every call.
+// A project's ask Session reads a task with the ask token minted for
+// that ask (MintAsk): the task token's reads, and no write.
 package mcp
 
 import (
@@ -53,9 +54,32 @@ const AskTokenPrefix = "ask-"
 // tasks and finds the ones filed before, and reads no task's thread.
 const IdentityClusterTriage = "cluster-triage"
 
+// IdentityWorkstationPrefix starts a workstation agent's identity,
+// workstation-<agent>: one of the owner's own agents (WorkstationAgents),
+// which names the task of every tool call (workstation.go).
+const IdentityWorkstationPrefix = "workstation-"
+
+// WorkstationAgents are the owner's workstation agents that get an
+// identity.
+var WorkstationAgents = []string{"claude", "codex", "opencode"}
+
 // Identities are the identities a token may name: never a number (a
-// task token's) nor holding tokenSep.
-var Identities = []string{IdentityClusterTriage}
+// task token's), nor starting with AskTokenPrefix, nor holding tokenSep.
+var Identities = append([]string{IdentityClusterTriage}, workstationIdentities()...)
+
+// workstationIdentities are the identities of WorkstationAgents.
+func workstationIdentities() []string {
+	out := make([]string, 0, len(WorkstationAgents))
+	for _, a := range WorkstationAgents {
+		out = append(out, IdentityWorkstationPrefix+a)
+	}
+	return out
+}
+
+// IsWorkstation reports whether identity is a workstation agent's.
+func IsWorkstation(identity string) bool {
+	return strings.HasPrefix(identity, IdentityWorkstationPrefix) && slices.Contains(Identities, identity)
+}
 
 // ErrUnknownIdentity refuses minting a token of an identity not in
 // Identities.
@@ -74,14 +98,15 @@ type Principal struct {
 // ErrShortKey refuses a key shorter than MinKeyBytes.
 var ErrShortKey = fmt.Errorf("mcp signing key: want at least %d bytes", MinKeyBytes)
 
-// Keyring mints and verifies task tokens, gmcp1_<Vikunja task id>_<MAC>,
-// the MAC an HMAC-SHA256 of the task id under the key, and identity
-// tokens, gmcp1_<identity>_<MAC> (MintIdentity, Authenticate), and ask
-// tokens, gmcp1_ask-<task>_<MAC> (MintAsk, Authenticate), each MAC under
-// its own domain so no kind passes for another. A token is deterministic
-// (the same task or identity always gets the same token, so a rebuilt
-// Task renders the same spec) and grants its task or identity only (an
-// ask token, its task's reads); rotating the key revokes every token.
+// Keyring mints and verifies task tokens, gmcp1_<task key>_<MAC> (the
+// Vikunja id, or the Gordon id of a Gordon-only task), the MAC an
+// HMAC-SHA256 of the task key under the key, and identity tokens,
+// gmcp1_<identity>_<MAC> (MintIdentity, Authenticate), and ask tokens,
+// gmcp1_ask-<task>_<MAC> (MintAsk, Authenticate), each MAC under its own
+// domain so no kind passes for another. A token is deterministic (the
+// same task or identity always gets the same token, so a rebuilt Task
+// renders the same spec) and grants its task or identity only (an ask
+// token, its task's reads); rotating the key revokes every token.
 type Keyring struct{ key []byte }
 
 // NewKeyring returns the keyring of key.

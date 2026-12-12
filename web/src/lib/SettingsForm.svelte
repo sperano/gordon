@@ -9,7 +9,8 @@
 		draftOf,
 		draftProblems,
 		isConflict,
-		PROJECT_COLORS,
+		isRgbColor,
+		isThemeColor,
 		refusedField,
 		settle,
 		type Settings,
@@ -56,6 +57,15 @@
 	);
 	const reviewers = $derived([...page.reviewers, ...draft.reviewers.filter((r) => !page.reviewers.includes(r))]);
 	const askOff = $derived(page.askLane === null);
+	/** A free pick: an RGB color the presets lack. */
+	const customColor = $derived(isRgbColor(draft.color) && !page.colorPresets.includes(draft.color));
+	/** The named theme color the project still has: kept as a choice, no
+	 * longer offered once changed. */
+	const themeColor = $derived(isThemeColor(current.color) ? current.color : undefined);
+
+	function pickColor(e: Event & { currentTarget: HTMLInputElement }) {
+		draft.color = e.currentTarget.value.toLowerCase();
+	}
 
 	function agentChanged() {
 		draft = settle(draft, page);
@@ -186,12 +196,22 @@
 			<input type="radio" name={`${uid}-color`} value="" bind:group={draft.color} />
 			None
 		</label>
-		{#each PROJECT_COLORS as color (color)}
+		{#if themeColor}
 			<label class="option">
-				<input type="radio" name={`${uid}-color`} value={color} bind:group={draft.color} />
-				<ProjectColor {color} />{color}
+				<input type="radio" name={`${uid}-color`} value={themeColor} bind:group={draft.color} />
+				<ProjectColor color={themeColor} />{themeColor}
+			</label>
+		{/if}
+		{#each page.colorPresets as color (color)}
+			<label class="option preset" title={color}>
+				<input type="radio" name={`${uid}-color`} value={color} bind:group={draft.color} aria-label={color} />
+				<ProjectColor {color} />
 			</label>
 		{/each}
+		<label class="option" class:chosen={customColor}>
+			<input type="color" value={isRgbColor(draft.color) ? draft.color : undefined} oninput={pickColor} />
+			Custom{#if customColor}&nbsp;<code>{draft.color}</code>{/if}
+		</label>
 		{#if errors.color}
 			<p class="field-error" id={errorId('color')} role="alert">{errors.color}</p>
 		{/if}
@@ -329,6 +349,22 @@
 	.reviewers .field-error,
 	.colors .field-error {
 		width: 100%;
+	}
+	.preset :global(.swatch) {
+		width: 1.25rem;
+		height: 1.25rem;
+	}
+	input[type='color'] {
+		width: 2rem;
+		height: 1.5rem;
+		padding: 0;
+		border: 1px solid var(--color-border);
+		border-radius: var(--radius-sm);
+		background: none;
+	}
+	.chosen input[type='color'] {
+		outline: var(--focus-ring);
+		outline-offset: 1px;
 	}
 	.field > label.option,
 	.option {

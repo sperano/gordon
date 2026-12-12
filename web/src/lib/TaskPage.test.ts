@@ -167,6 +167,8 @@ describe('TaskPage', () => {
 			'do',
 			'claude-opus',
 			'effort high',
+			'cores default',
+			'memory default',
 			'sperano/gordon#72',
 			'ball: agent'
 		]);

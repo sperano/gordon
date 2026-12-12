@@ -106,7 +106,8 @@ func normalize(acts []store.AccountActivity) []store.AccountActivity {
 }
 
 // TestGrantWebReadsAccountActivity: the web role reads the accounts'
-// activity, never which run a completion was.
+// activity; of a completion, never its family or project, nor a run's
+// profile.
 func TestGrantWebReadsAccountActivity(t *testing.T) {
 	owner, dbURL := storetest.Open(t)
 	web := role(t, dbURL)
@@ -128,7 +129,7 @@ func TestGrantWebReadsAccountActivity(t *testing.T) {
 		t.Fatal(err)
 	}
 	defer conn.Close(ctx)
-	for _, q := range []string{`SELECT name FROM run_completions`, `SELECT task_uid FROM run_completions`,
+	for _, q := range []string{`SELECT family FROM run_completions`, `SELECT project FROM run_completions`,
 		`SELECT profile FROM runs`} {
 		if _, err := conn.Exec(ctx, q); !denied(err) {
 			t.Errorf("web %s = %v, want permission denied", q, err)

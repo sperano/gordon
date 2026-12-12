@@ -4,12 +4,16 @@ import (
 	"context"
 	"errors"
 	"log/slog"
+	"strings"
 	"testing"
 
 	"github.com/prometheus/client_golang/prometheus/testutil"
 	"github.com/sperano/gordon/internal/dispatch"
 	"github.com/sperano/gordon/internal/kelos"
 	"github.com/sperano/gordon/internal/logging"
+	"github.com/sperano/gordon/internal/metrics"
+	"github.com/sperano/gordon/internal/run"
+	"github.com/sperano/gordon/internal/store"
 	"github.com/sperano/gordon/internal/store/storetest"
 )
 
@@ -26,6 +30,11 @@ func (e *env) observe(t *testing.T) {
 
 func (e *env) observations(state string) float64 {
 	return testutil.ToFloat64(e.metrics.RunObservations.WithLabelValues(state))
+}
+
+// ended is the runs ended in phase, of the implementation family.
+func (e *env) ended(phase string) float64 {
+	return testutil.ToFloat64(e.metrics.RunsEnded.WithLabelValues(string(run.TaskImplement), phase))
 }
 
 // TestRunLifecycleFromKelos follows a run from its queued submission to
@@ -63,6 +72,10 @@ func TestRunLifecycleFromKelos(t *testing.T) {
 	if st, exists := e.run(t, name); st != "finished" || exists || e.observations(ObservedGone) != 1 {
 		t.Fatalf("cleaned-up Task: run %s exists %v", st, exists)
 	}
+	if n := e.ended(kelos.PhaseSucceeded); n != 1 || e.ended(metrics.RunGone) != 0 {
+		t.Fatalf("runs ended Succeeded %v, gone %v: want the end counted once, the cleanup not", n,
+			e.ended(metrics.RunGone))
+	}
 	if rec, _ := e.store.Ledger(ctx).Run(name); rec.Active || rec.Exists {
 		t.Fatalf("ledger %+v: the name is not free for a new request", rec)
 	}
@@ -76,6 +89,9 @@ func TestDeletedTaskOfAnActiveRunIsGone(t *testing.T) {
 	e.observe(t)
 	if st, exists := e.run(t, name); st != "finished" || exists {
 		t.Fatalf("deleted Task: run %s exists %v, want finished and gone", st, exists)
+	}
+	if n := e.ended(metrics.RunGone); n != 1 || e.ended(kelos.PhaseSucceeded) != 0 {
+		t.Fatalf("runs ended gone %v: want the deleted active run counted gone", n)
 	}
 }
 
@@ -105,5 +121,89 @@ func TestObserverWithNoRunsListsNothing(t *testing.T) {
 	o.Kelos = failingList{e.api}
 	if err := o.Once(ctx); err != nil {
 		t.Fatalf("Once without runs = %v, want no list at all", err)
+	}
+}
+
+// failingObserve fails ObserveRun while fail is set.
+type failingObserve struct {
+	ObserverStore
+	fail bool
+}
+
+func (f *failingObserve) ObserveRun(ctx context.Context, name string, inboxID int64, exists bool, phase string) error {
+	if f.fail {
+		return errors.New("db down")
+	}
+	return f.ObserverStore.ObserveRun(ctx, name, inboxID, exists, phase)
+}
+
+// endedCount counts the runs it is told ended, failing with err.
+type endedCount struct {
+	names []string
+	err   error
+}
+
+func (c *endedCount) Finished(_ context.Context, r store.ObservedRun, _ kelos.Task) error {
+	c.names = append(c.names, r.Name)
+	return c.err
+}
+
+// TestEndedHooksToldOnceAfterTheRecord: an Ended hook is told of a
+// finished run only once its observation is recorded, so a failed record
+// retried tells it once, and its failure is logged without failing the
+// observation.
+func TestEndedHooksToldOnceAfterTheRecord(t *testing.T) {
+	e := newEnv(t, dispatch.Limits{})
+	name := e.implement(t, implementID, "claude-opus")
+	e.perform(t)
+	e.kelos.SetPhase(name, kelos.PhaseSucceeded)
+	hook := &endedCount{err: errors.New("github down")}
+	st := &failingObserve{ObserverStore: e.store, fail: true}
+	o := e.observer()
+	o.Store, o.Ended = st, []FinishHook{hook}
+	if err := o.Once(ctx); err == nil || len(hook.names) != 0 {
+		t.Fatalf("failed record: Once = %v, ended told %v; want the error and no hook", err, hook.names)
+	}
+	st.fail = false
+	for range 2 {
+		if err := o.Once(ctx); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if len(hook.names) != 1 || hook.names[0] != name {
+		t.Fatalf("ended told %v, want %s once", hook.names, name)
+	}
+	if logs := e.logs.String(); !strings.Contains(logs, `"msg":"ended run not told"`) ||
+		!strings.Contains(logs, `"error":"github down"`) {
+		t.Errorf("logs %q, want the hook's failure", logs)
+	}
+}
+
+// TestEndedHooksNotRetoldOnAFinishedRun: a run already recorded finished
+// whose Task's phase changes is recorded again, but its Ended hooks are
+// not told a second time, nor its end counted again.
+func TestEndedHooksNotRetoldOnAFinishedRun(t *testing.T) {
+	e := newEnv(t, dispatch.Limits{})
+	name := e.implement(t, implementID, "claude-opus")
+	e.perform(t)
+	e.kelos.SetPhase(name, kelos.PhaseSucceeded)
+	hook := &endedCount{}
+	o := e.observer()
+	o.Ended = []FinishHook{hook}
+	if err := o.Once(ctx); err != nil {
+		t.Fatal(err)
+	}
+	e.kelos.SetPhase(name, kelos.PhaseFailed)
+	if err := o.Once(ctx); err != nil {
+		t.Fatal(err)
+	}
+	if got := e.observations(ObservedFinished); got != 2 {
+		t.Fatalf("finished observations %v, want 2: the changed phase recorded again", got)
+	}
+	if len(hook.names) != 1 || hook.names[0] != name {
+		t.Fatalf("ended told %v, want %s once", hook.names, name)
+	}
+	if s, f := e.ended(kelos.PhaseSucceeded), e.ended(kelos.PhaseFailed); s != 1 || f != 0 {
+		t.Fatalf("runs ended succeeded %v failed %v, want 1 and 0: one end, under its first phase", s, f)
 	}
 }

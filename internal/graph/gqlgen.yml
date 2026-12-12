@@ -5,6 +5,7 @@ schema:
   - builds.graphqls
   - snooze.graphqls
   - resources.graphqls
+  - priority.graphqls
 exec:
   filename: generated.go
   package: graph
@@ -32,6 +33,8 @@ models:
       relations:
         resolver: true
       pullRequests:
+        resolver: true
+      builds:
         resolver: true
       runs:
         resolver: true

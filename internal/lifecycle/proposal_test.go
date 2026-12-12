@@ -3,11 +3,13 @@ package lifecycle
 import (
 	"context"
 	"errors"
+	"reflect"
 	"slices"
 	"testing"
 
 	"github.com/sperano/gordon/internal/route"
 	"github.com/sperano/gordon/internal/store"
+	"github.com/sperano/gordon/internal/worker"
 )
 
 // proposalLinkCall is one LinkProposal call: the proposal's key and the
@@ -18,9 +20,11 @@ type proposalLinkCall struct {
 }
 
 // fakeProposals holds one proposal per key; LinkProposal records each
-// call, then links it, or fails with linkErr when set.
+// call, then links it, or fails with linkErr when set. linked are the
+// subtasks ProposalSubtasks answers, by key.
 type fakeProposals struct {
 	links   map[string]store.ProposalLink
+	linked  map[string]int64
 	linkErr error
 	calls   []proposalLinkCall
 }
@@ -33,8 +37,14 @@ func (p *fakeProposals) Proposal(_ context.Context, key string) (store.ProposalL
 	return l, nil
 }
 
-func (p *fakeProposals) ProposalSubtasks(context.Context, []string) (map[string]int64, error) {
-	return map[string]int64{}, nil
+func (p *fakeProposals) ProposalSubtasks(_ context.Context, keys []string) (map[string]int64, error) {
+	out := map[string]int64{}
+	for _, k := range keys {
+		if id, ok := p.linked[k]; ok {
+			out[k] = id
+		}
+	}
+	return out, nil
 }
 
 func (p *fakeProposals) LinkProposal(_ context.Context, key string, subtask, _ int64) (store.ProposalLink, error) {
@@ -48,56 +58,120 @@ func (p *fakeProposals) LinkProposal(_ context.Context, key string, subtask, _ i
 	return l, nil
 }
 
-// TestCreateTaskLinksADoneAgentSubtask: an agent's subtask closed
-// between a failed attempt and its retry is still linked to its
-// proposal, without any Vikunja write, and is then applied.
-func TestCreateTaskLinksADoneAgentSubtask(t *testing.T) {
-	f, ex, _, starts := typedWorld(t)
-	spec := typedSpec()
-	spec.Proposal = true
-	proposals := &fakeProposals{links: map[string]store.ProposalLink{
-		newTaskCmdKey: {Parent: 40, State: route.ProposalApproved}}}
+// proposalWorld is typedWorld creating an agent's subtask, proposal key
+// newTaskCmdKey of parent 40 in state, sent at once.
+func proposalWorld(t *testing.T, state string) (*Executor, *fakeGordon, *fakeStarts, *fakeProposals, route.NewTaskSpec) {
+	t.Helper()
+	_, ex, g, starts := typedWorld(t)
+	proposals := &fakeProposals{links: map[string]store.ProposalLink{newTaskCmdKey: {Parent: 40, State: state}}}
 	ex.Proposals = proposals
-	f.put(Task{ID: 50, ProjectID: 3, Title: spec.Title, CreatedBy: User{Username: gordon}, Done: true,
-		Description: "<p>Do it.</p>\n" + newTaskMarkLine})
+	spec := typedSpec()
+	spec.Proposal, spec.Then = true, route.ThenStart
+	return ex, g, starts, proposals, spec
+}
+
+// TestCreateTaskLinksAnAgentSubtask: an approved agent's subtask is
+// created, linked to its proposal, related to the siblings it waits for
+// and started; the action is applied once linked.
+func TestCreateTaskLinksAnAgentSubtask(t *testing.T) {
+	ex, g, starts, proposals, spec := proposalWorld(t, route.ProposalApproved)
+	sibling := g.add(gordonTask{row: store.TaskRow{Project: "hollingsworth", Title: "Sibling"}})
+	proposals.linked = map[string]int64{"web-k0": sibling}
+	spec.SiblingBlockers = []string{"web-k0", "web-rejected"}
 	a := specAction(t, spec)
-	if applied, err := ex.Recover(ctx, a); err != nil || applied {
-		t.Fatalf("Recover before = %v, %v, want not applied", applied, err)
+	if err := ex.Execute(ctx, a); err != nil {
+		t.Fatal(err)
 	}
-	if err := ex.createNewTask(ctx, a); err != nil || len(f.writes) != 0 || len(starts.queued) != 0 {
-		t.Fatalf("createNewTask = %v, writes %v, queued %v; want no write", err, f.writes, starts.queued)
-	}
-	if got := proposals.links[newTaskCmdKey].Subtask; got != 50 {
-		t.Fatalf("proposal linked to %d, want 50", got)
+	id := proposals.links[newTaskCmdKey].Subtask
+	if has, _ := g.HasKeyedRelation(ctx, id, store.VikunjaBlocked, sibling); !has || len(starts.queued) != 1 {
+		t.Fatalf("blocked by the sibling %v, queued %v; want both", has, starts.keys())
 	}
 	if applied, err := ex.Recover(ctx, a); err != nil || !applied {
-		t.Fatalf("Recover after = %v, %v, want applied", applied, err)
+		t.Fatalf("Recover = %v, %v; want applied", applied, err)
+	}
+	proposals.links[newTaskCmdKey] = store.ProposalLink{Parent: 40, State: route.ProposalApproved, Subtask: 1}
+	if applied, err := ex.Recover(ctx, a); err != nil || applied {
+		t.Fatalf("Recover linked elsewhere = %v, %v; want not applied", applied, err)
 	}
 }
 
-// TestCreateTaskDoneAgentSubtaskLinkFails: a failed link of a closed
-// agent subtask is returned, naming the subtask's key and wrapping the
-// cause, and nothing is stamped, written or queued.
-func TestCreateTaskDoneAgentSubtaskLinkFails(t *testing.T) {
-	f, ex, rows, starts := typedWorld(t)
-	spec := typedSpec()
-	spec.Proposal = true
-	down := errors.New("store down")
-	proposals := &fakeProposals{links: map[string]store.ProposalLink{
-		newTaskCmdKey: {Parent: 40, State: route.ProposalApproved}}, linkErr: down}
-	ex.Proposals = proposals
-	f.put(Task{ID: 50, ProjectID: 3, Title: spec.Title, CreatedBy: User{Username: gordon}, Done: true,
-		Description: "<p>Do it.</p>\n" + newTaskMarkLine})
+// TestCreateTaskClosesARejectedAgentSubtask: a proposal rejected once its
+// task was created and linked is closed as won't do, neither related nor
+// started.
+func TestCreateTaskClosesARejectedAgentSubtask(t *testing.T) {
+	ex, g, starts, proposals, spec := proposalWorld(t, route.ProposalApproved)
 	a := specAction(t, spec)
-	err := ex.createNewTask(ctx, a)
-	if !errors.Is(err, down) || err.Error() != "linking agent subtask "+a.Value+": store down" {
-		t.Fatalf("createNewTask = %v, want the wrapped link failure", err)
+	g.add(gordonTask{createKey: NewTaskCreateKey(3, newTaskCmdKey), row: store.TaskRow{Project: "hollingsworth"}})
+	proposals.links[newTaskCmdKey] = store.ProposalLink{Parent: 40, State: route.ProposalRejected, Subtask: firstGordonID}
+	if err := ex.Execute(ctx, a); err != nil {
+		t.Fatal(err)
 	}
-	if len(rows.stamped) != 0 || len(f.writes) != 0 || len(starts.queued) != 0 {
-		t.Fatalf("stamped %v, writes %v, queued %v; want none", rows.stamped, f.writes, starts.queued)
+	got := g.get(firstGordonID)
+	if got.row.Status != store.StatusWontDo || !reflect.DeepEqual(got.labels,
+		[]store.TaskLabel{{Title: route.WontDoLabel, CreatedBy: gordon}}) || len(starts.queued) != 0 {
+		t.Fatalf("task %+v, queued %v; want won't do, labelled, not started", got, starts.keys())
 	}
-	want := []proposalLinkCall{{key: newTaskCmdKey, subtask: 50}}
-	if !slices.Equal(proposals.calls, want) {
-		t.Fatalf("LinkProposal calls = %v, want %v", proposals.calls, want)
+	if gt, _, _ := g.GordonTaskByKey(ctx, firstGordonID); len(gt.Relations) != 0 {
+		t.Fatalf("relations %+v, want none", gt.Relations)
+	}
+}
+
+// TestCreateTaskSkipsAnUncreatedRejectedProposal: a proposal rejected or
+// failed before its task exists creates nothing and is applied; an
+// unknown proposal fails for good.
+func TestCreateTaskSkipsAnUncreatedRejectedProposal(t *testing.T) {
+	for _, state := range []string{route.ProposalRejected, route.ProposalFailed} {
+		ex, g, _, _, spec := proposalWorld(t, state)
+		a := specAction(t, spec)
+		if applied, err := ex.Recover(ctx, a); err != nil || !applied {
+			t.Fatalf("%s: Recover = %v, %v; want applied", state, applied, err)
+		}
+		if err := ex.Execute(ctx, a); err != nil || len(g.ids()) != 0 {
+			t.Fatalf("%s: Execute = %v, %d tasks; want none", state, err, len(g.ids()))
+		}
+	}
+	ex, _, _, proposals, spec := proposalWorld(t, route.ProposalApproved)
+	delete(proposals.links, newTaskCmdKey)
+	if err := ex.Execute(ctx, specAction(t, spec)); !worker.IsPermanent(err) || !errors.Is(err, store.ErrNoProposal) {
+		t.Fatalf("unknown proposal: %v", err)
+	}
+}
+
+// TestCreateTaskLinksADoneAgentSubtask: an agent's subtask closed
+// between a failed attempt and its retry is still linked to its
+// proposal, neither labelled nor started.
+func TestCreateTaskLinksADoneAgentSubtask(t *testing.T) {
+	ex, g, starts, proposals, spec := proposalWorld(t, route.ProposalApproved)
+	id := g.add(gordonTask{createKey: NewTaskCreateKey(3, newTaskCmdKey), row: store.TaskRow{Project: "hollingsworth",
+		Status: store.StatusDone}})
+	a := specAction(t, spec)
+	if err := ex.Execute(ctx, a); err != nil || len(starts.queued) != 0 || len(g.get(id).labels) != 0 {
+		t.Fatalf("Execute = %v, queued %v, labels %v; want only the link", err, starts.keys(), g.get(id).labels)
+	}
+	if got := proposals.links[newTaskCmdKey].Subtask; got != id {
+		t.Fatalf("proposal linked to %d, want %d", got, id)
+	}
+	if applied, err := ex.Recover(ctx, a); err != nil || !applied {
+		t.Fatalf("Recover = %v, %v; want applied", applied, err)
+	}
+}
+
+// TestCreateTaskAgentSubtaskLinkFails: a failed link is returned,
+// naming the subtask's key and wrapping the cause, with nothing started,
+// for an open subtask as for a done one.
+func TestCreateTaskAgentSubtaskLinkFails(t *testing.T) {
+	for _, status := range []store.TaskStatus{store.StatusBacklog, store.StatusDone} {
+		ex, g, starts, proposals, spec := proposalWorld(t, route.ProposalApproved)
+		down := errors.New("store down")
+		proposals.linkErr = down
+		id := g.add(gordonTask{createKey: NewTaskCreateKey(3, newTaskCmdKey), row: store.TaskRow{Status: status}})
+		err := ex.Execute(ctx, specAction(t, spec))
+		if !errors.Is(err, down) || err.Error() != "linking agent subtask "+newTaskCmdKey+": store down" {
+			t.Fatalf("%s: Execute = %v, want the wrapped link failure", status, err)
+		}
+		want := []proposalLinkCall{{key: newTaskCmdKey, subtask: id}}
+		if len(starts.queued) != 0 || !slices.Equal(proposals.calls, want) {
+			t.Fatalf("%s: queued %v, calls %v; want none, %v", status, starts.keys(), proposals.calls, want)
+		}
 	}
 }
