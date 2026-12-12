@@ -53,6 +53,9 @@
 	let { project, modes, pending, onsend, onretry, ondiscard, relate, doHint = DO_HINTS.work, planHint = PLAN_HINTS.open }: Props =
 		$props();
 
+	// A message Gordon recorded needs no line of its own: the thread shows it.
+	const shown = $derived(pending.filter((i) => !(i.state === 'stored' && i.outcome.state === 'recorded')));
+
 	const MODE_HINTS = $derived<Record<MessageMode, string>>({
 		ASK: 'Ask: the ask lane answers in seconds and changes nothing.',
 		DO: doHint,
@@ -145,9 +148,9 @@
 </script>
 
 <section class="reply" aria-label="Reply">
-	{#if pending.length > 0}
+	{#if shown.length > 0}
 		<ul class="pending" aria-label="Messages being sent">
-			{#each pending as item (item.key)}
+			{#each shown as item (item.key)}
 				<li class:failed={item.state === 'failed'}>
 					<span class="chip {item.state === 'failed' ? 'danger' : 'info'}">{item.label}</span>
 					<span class="text">{item.text}</span>
@@ -162,8 +165,6 @@
 					{:else if item.state === 'stored' && item.outcome.state === 'unknown'}
 						<span class="state" role="status">{UNKNOWN_OUTCOME_TEXT}</span>
 						<button type="button" onclick={() => ondiscard(item.key)}>Dismiss</button>
-					{:else if item.state === 'stored'}
-						<span class="state" role="status">sent · recorded</span>
 					{:else}
 						<span class="state" role="alert">not sent: {item.error}</span>
 						<button type="button" onclick={() => onretry(item.key)}>Retry</button>

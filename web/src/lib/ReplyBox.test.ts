@@ -139,6 +139,17 @@ describe('ReplyBox', () => {
 		]);
 	});
 
+	it('lists no line for a message its stored row says was recorded', () => {
+		setup(['ASK', 'DO'], [item({ state: 'stored', outcome: { state: 'recorded' } }), item({ key: 'k2', text: 'second' })]);
+		const rows = within(screen.getByRole('list', { name: 'Messages being sent' })).getAllByRole('listitem');
+		expect(rows.map((r) => r.textContent?.replace(/\s+/g, ' ').trim())).toEqual(['do second sending…']);
+	});
+
+	it('shows no list when the only message sent was recorded', () => {
+		setup(['ASK', 'DO'], [item({ state: 'stored', outcome: { state: 'recorded' } })]);
+		expect(screen.queryByRole('list', { name: 'Messages being sent' })).toBeNull();
+	});
+
 	it('offers a failed message again under its key, or back in the box for editing', async () => {
 		const { onretry, ondiscard, box } = setup(['ASK', 'DO'], [item({ state: 'failed', error: 'Gordon is unreachable' })]);
 		expect(screen.getByRole('alert').textContent).toBe('not sent: Gordon is unreachable');
