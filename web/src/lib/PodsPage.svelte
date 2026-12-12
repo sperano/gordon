@@ -6,7 +6,7 @@
 	import { formatTime } from '../run/lib/format';
 	import { age, APP_TITLE, taskHref } from './inbox';
 	import { poll } from './poll';
-	import { formatCores, formatMemory, percent, podStats, PODS_REFRESH_MS, type Pods } from './pods';
+	import { formatCores, formatMemory, percent, podStats, PODS_REFRESH_MS, type Pods, type PodStats } from './pods';
 
 	interface Props {
 		/** Reads the pods (loadPods bound to fetch). */
@@ -54,6 +54,20 @@
 		const p = percent(used, total);
 		return p === null ? format(used) : `${format(used)} · ${p}% of ${format(total)} ${what}`;
 	}
+
+	/**
+	 * The memory in use and its share of the limits, read over the pods
+	 * that have one: when some pods have none, the share names them.
+	 */
+	function memoryShare(s: PodStats): string {
+		const { usage, limited } = s;
+		if (limited.usage.memoryBytes === usage.memoryBytes) {
+			return share(usage.memoryBytes, limited.limits.memoryBytes, formatMemory, 'limit');
+		}
+		const p = percent(limited.usage.memoryBytes, limited.limits.memoryBytes);
+		const used = formatMemory(usage.memoryBytes);
+		return p === null ? used : `${used} · pods with a limit at ${p}% of ${formatMemory(limited.limits.memoryBytes)}`;
+	}
 </script>
 
 <div class="pods-page">
@@ -76,8 +90,8 @@
 			<dl class="stats">
 				<div><dt>Running</dt><dd>{stats.running}</dd></div>
 				<div><dt>Pending</dt><dd>{stats.pending}</dd></div>
-				<div><dt>CPU in use</dt><dd>{share(stats.usage.cpuMillis, stats.requests.cpuMillis, formatCores, 'requested')}</dd></div>
-				<div><dt>Memory in use</dt><dd>{share(stats.usage.memoryBytes, stats.limits.memoryBytes, formatMemory, 'limit')}</dd></div>
+				<div><dt>CPU in use</dt><dd>{pods.metrics ? share(stats.usage.cpuMillis, stats.meteredRequests.cpuMillis, formatCores, 'requested') : '–'}</dd></div>
+				<div><dt>Memory in use</dt><dd>{pods.metrics ? memoryShare(stats) : '–'}</dd></div>
 				<div><dt>Memory requested</dt><dd>{formatMemory(stats.requests.memoryBytes)}</dd></div>
 				<div><dt>Restarts</dt><dd>{stats.restarts}</dd></div>
 				{#if stats.busiest?.usage}
@@ -88,7 +102,7 @@
 				{/if}
 				{#if stats.oldest}
 					{@const at = stats.oldest.startedAt ?? stats.oldest.createdAt}
-					<div><dt>Oldest</dt><dd><code>{stats.oldest.name}</code>, started <time datetime={at} title={formatTime(at)}>{age(at, readAt)}</time></dd></div>
+					<div><dt>Oldest</dt><dd><code>{stats.oldest.name}</code>, {stats.oldest.startedAt ? 'started' : 'created'} <time datetime={at} title={formatTime(at)}>{age(at, readAt)}</time></dd></div>
 				{/if}
 			</dl>
 			{#if stats.agents.length > 0}

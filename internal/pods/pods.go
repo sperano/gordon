@@ -14,6 +14,7 @@ import (
 
 	corev1 "k8s.io/api/core/v1"
 	metav1 "k8s.io/apimachinery/pkg/apis/meta/v1"
+	"k8s.io/apimachinery/pkg/fields"
 	"k8s.io/client-go/dynamic"
 	"k8s.io/client-go/kubernetes"
 	"k8s.io/client-go/rest"
@@ -33,6 +34,13 @@ const (
 
 // MaxPods is the most pods one read lists.
 const MaxPods = 500
+
+// liveSelector asks the API server for the pods that have not ended, so
+// that ended pods do not use up MaxPods.
+var liveSelector = fields.AndSelectors(
+	fields.OneTermNotEqualSelector("status.phase", string(corev1.PodSucceeded)),
+	fields.OneTermNotEqualSelector("status.phase", string(corev1.PodFailed)),
+).String()
 
 // Runs reads the stored identities of runs by name
 // (store.Store.RunIdentities).
@@ -102,12 +110,14 @@ func (r *Reader) Read(ctx context.Context) (Snapshot, error) {
 
 // read is Read without the log.
 func (r *Reader) read(ctx context.Context) (Snapshot, error) {
-	list, err := r.Kube.CoreV1().Pods(r.Namespace).List(ctx, metav1.ListOptions{Limit: MaxPods})
+	list, err := r.Kube.CoreV1().Pods(r.Namespace).List(ctx, metav1.ListOptions{Limit: MaxPods, FieldSelector: liveSelector})
 	if err != nil {
 		return Snapshot{}, fmt.Errorf("pods: list: %w", err)
 	}
 	snap := Snapshot{Namespace: r.Namespace, Truncated: list.Continue != ""}
 	var live []corev1.Pod
+	// The selector already leaves ended pods out; a pod that ended between
+	// the selection and the answer is still dropped.
 	for _, p := range list.Items {
 		if p.Status.Phase != corev1.PodSucceeded && p.Status.Phase != corev1.PodFailed {
 			live = append(live, p)

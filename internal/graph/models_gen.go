@@ -1447,7 +1447,7 @@ type PodKind string
 const (
 	// A Gordon run's pod (its Kelos Task's).
 	PodKindRun PodKind = "RUN"
-	// A project's warm ask Session's pod.
+	// A warm ask Session's pod: its project's, or named by its Session alone when the routing names no project for it.
 	PodKindSession PodKind = "SESSION"
 	// Any other pod of the namespace.
 	PodKindOther PodKind = "OTHER"

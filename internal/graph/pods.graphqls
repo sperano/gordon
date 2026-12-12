@@ -31,7 +31,7 @@ type Pods {
 enum PodKind {
   "A Gordon run's pod (its Kelos Task's)."
   RUN
-  "A project's warm ask Session's pod."
+  "A warm ask Session's pod: its project's, or named by its Session alone when the routing names no project for it."
   SESSION
   "Any other pod of the namespace."
   OTHER

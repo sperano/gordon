@@ -32,6 +32,8 @@ const (
 	sessionPod    = "session-example-0"
 	otherPod      = "watcher-1"
 	unknownRunPod = "grdn-8-example-impl-opus-fghij"
+	unknownPod    = "unknown-1"
+	noPhasePod    = "nophase-1"
 )
 
 var created = time.Date(2026, 12, 1, 10, 0, 0, 0, time.UTC)
@@ -109,6 +111,8 @@ func TestReadDescribesLivePodsWithTheirUsage(t *testing.T) {
 	kube := kubefake.NewClientset(rp,
 		pod(sessionPod, corev1.PodPending, map[string]string{SessionLabel: "session-example"}, [2]string{"1", "1Gi"}),
 		pod(otherPod, corev1.PodRunning, map[string]string{AppLabel: "watcher"}),
+		pod(unknownPod, corev1.PodUnknown, nil),
+		pod(noPhasePod, "", nil),
 		pod("ended", corev1.PodSucceeded, map[string]string{RunLabel: "grdn-9-example-impl-opus"}),
 		pod("failed", corev1.PodFailed, nil),
 		&corev1.Pod{ObjectMeta: metav1.ObjectMeta{Name: "elsewhere", Namespace: "other"}})
@@ -128,10 +132,12 @@ func TestReadDescribesLivePodsWithTheirUsage(t *testing.T) {
 			Limits:      Resources{MemoryBytes: 16 << 30},
 			Usage:       &Resources{CPUMillis: 1501, MemoryBytes: 201 << 20},
 			Description: Description{Kind: KindRun, Text: "implementation of example task 7 with claude-opus", TaskID: 7, Project: "example", Agent: "claude-opus"}},
+		{Name: noPhasePod, Node: "node-a", Created: created, Description: Description{Kind: KindOther}},
 		{Name: sessionPod, Phase: "Pending", Node: "node-a", Created: created, Containers: 1,
 			Requests:    Resources{CPUMillis: 1000, MemoryBytes: 1 << 30},
 			Limits:      Resources{MemoryBytes: 8 << 30},
 			Description: Description{Kind: KindSession, Text: "example ask chat bot with claude-opus", Project: "example", Agent: "claude-opus"}},
+		{Name: unknownPod, Phase: "Unknown", Node: "node-a", Created: created, Description: Description{Kind: KindOther}},
 		{Name: otherPod, Phase: "Running", Node: "node-a", Created: created,
 			Usage:       &Resources{CPUMillis: 4, MemoryBytes: 32 << 20},
 			Description: Description{Kind: KindOther, Text: "watcher"}},
@@ -229,19 +235,22 @@ func TestSessionsOf(t *testing.T) {
 }
 
 // TestReadMarksATruncatedList: a pod list with more pages (a continue
-// token) is marked truncated, and asks at most MaxPods pods.
+// token) is marked truncated, and asks at most MaxPods pods, ended ones
+// left out by the API server so they do not use up the limit.
 func TestReadMarksATruncatedList(t *testing.T) {
 	kube := kubefake.NewClientset()
-	var limit int64
+	var opts metav1.ListOptions
 	kube.PrependReactor("list", "pods", func(a k8stesting.Action) (bool, runtime.Object, error) {
-		limit = a.(k8stesting.ListActionImpl).ListOptions.Limit
+		opts = a.(k8stesting.ListActionImpl).ListOptions
 		return true, &corev1.PodList{ListMeta: metav1.ListMeta{Continue: "next"}}, nil
 	})
 	snap, err := reader(kube, metricsClient(t), &fakeRuns{}, nil).Read(context.Background())
 	if err != nil {
 		t.Fatal(err)
 	}
-	if !snap.Truncated || limit != MaxPods {
-		t.Fatalf("Read = %+v with limit %d; want truncated, limit %d", snap, limit, MaxPods)
+	const wantSelector = "status.phase!=Succeeded,status.phase!=Failed"
+	if !snap.Truncated || opts.Limit != MaxPods || opts.FieldSelector != wantSelector {
+		t.Fatalf("Read = %+v with limit %d, selector %q; want truncated, limit %d, selector %q",
+			snap, opts.Limit, opts.FieldSelector, MaxPods, wantSelector)
 	}
 }

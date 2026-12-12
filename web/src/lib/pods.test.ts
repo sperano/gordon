@@ -23,7 +23,9 @@ describe('formatMemory', () => {
 	it.each([
 		[0, '0 MiB'],
 		[200 * MIB, '200 MiB'],
-		[GIB - 1, '1024 MiB'],
+		[1023 * MIB, '1023 MiB'],
+		[GIB - MIB / 2, '1.0 GiB'],
+		[GIB - 1, '1.0 GiB'],
 		[GIB, '1.0 GiB'],
 		[8.25 * GIB, '8.3 GiB']
 	])('writes %d bytes as %s', (bytes, want) => {
@@ -72,6 +74,11 @@ describe('podStats', () => {
 			usage: { cpuMillis: 7000, memoryBytes: 1124 * MIB },
 			requests: { cpuMillis: 8000, memoryBytes: 8 * GIB },
 			limits: { cpuMillis: 0, memoryBytes: 32 * GIB },
+			meteredRequests: { cpuMillis: 6000, memoryBytes: 6 * GIB },
+			limited: {
+				usage: { cpuMillis: 0, memoryBytes: 1124 * MIB },
+				limits: { cpuMillis: 0, memoryBytes: 24 * GIB }
+			},
 			restarts: 3,
 			busiest: b,
 			hungriest: a,
@@ -93,6 +100,48 @@ describe('podStats', () => {
 				['codex-sol', 1]
 			]
 		});
+	});
+
+	it('reads the share of the limits over the pods with a reading and a limit', () => {
+		const limited = pod({
+			name: 'limited',
+			limits: { cpuMillis: 4000, memoryBytes: 2 * GIB },
+			usage: { cpuMillis: 1000, memoryBytes: GIB }
+		});
+		const unlimited = pod({
+			name: 'unlimited',
+			limits: { cpuMillis: 0, memoryBytes: 0 },
+			usage: { cpuMillis: 300, memoryBytes: 3 * GIB }
+		});
+		const unread = pod({ name: 'unread', usage: null });
+		const st = podStats([limited, unlimited, unread]);
+		expect(st.limited).toEqual({
+			usage: { cpuMillis: 1000, memoryBytes: GIB },
+			limits: { cpuMillis: 4000, memoryBytes: 2 * GIB }
+		});
+		expect(st.meteredRequests).toEqual({ cpuMillis: 4000, memoryBytes: 4 * GIB });
+		expect(st.requests).toEqual({ cpuMillis: 6000, memoryBytes: 6 * GIB });
+	});
+
+	it('orders nodes by pods then name, and agents by runs then name', () => {
+		const st = podStats([
+			pod({ name: 'a', node: 'n2', agent: 'claude-opus' }),
+			pod({ name: 'b', node: 'n3', agent: 'codex-sol' }),
+			pod({ name: 'c', node: 'n3', agent: 'codex-sol' }),
+			pod({ name: 'd', node: 'n3', agent: 'amp' }),
+			pod({ name: 'e', node: 'n1', agent: 'zed' })
+		]);
+		expect(st.nodes.map((n) => [n.node, n.pods])).toEqual([
+			['n3', 3],
+			['n1', 1],
+			['n2', 1]
+		]);
+		expect(st.agents).toEqual([
+			['codex-sol', 2],
+			['amp', 1],
+			['claude-opus', 1],
+			['zed', 1]
+		]);
 	});
 
 	it('takes a pod not started yet by its creation for the oldest', () => {

@@ -63,7 +63,7 @@ it('lists the pods with their stats, nodes and agents, linking a run to its task
 		Running: '2',
 		Pending: '0',
 		'CPU in use': '1.52 cores · 61% of 2.50 cores requested',
-		'Memory in use': '1.5 GiB · 19% of 8.0 GiB limit',
+		'Memory in use': '1.5 GiB · pods with a limit at 6% of 8.0 GiB',
 		'Memory requested': '2.3 GiB',
 		Restarts: '1',
 		Busiest: 'grdn-7-example-impl-opus-abcde at 1.50 cores',
@@ -119,11 +119,30 @@ it('says when metrics-server did not answer, and shows no usage', async () => {
 	});
 	await settle();
 	expect(screen.getByRole('note').textContent).toBe('metrics-server did not answer: no usage is shown.');
-	expect(stats()['CPU in use']).toBe('0m · 0% of 2.00 cores requested');
+	expect(stats()['CPU in use']).toBe('–');
+	expect(stats()['Memory in use']).toBe('–');
 	expect(stats().Busiest).toBeUndefined();
 	const [nodes, list] = screen.getAllByRole('table');
 	expect(rows(nodes)[1]).toEqual(['node-a', '1', '–', '–']);
 	expect(rows(list)[1].slice(5, 7)).toEqual(['– req 2.00 cores', '– limit 8.0 GiB']);
+});
+
+it('reads usage shares over the pods with a reading, and says an unstarted oldest pod was created', async () => {
+	const limited = pod({ name: 'limited', startedAt: '2026-12-12T10:30:00Z' });
+	const unread = pod({
+		name: 'unread',
+		phase: 'Pending',
+		createdAt: '2026-12-12T10:00:00Z',
+		startedAt: null,
+		usage: null
+	});
+	render(PodsPage, { now: () => NOW, load: loader(podsOf([limited, unread])) });
+	await settle();
+	expect(stats()).toMatchObject({
+		'CPU in use': '1.50 cores · 75% of 2.00 cores requested',
+		'Memory in use': '512 MiB · 6% of 8.0 GiB limit',
+		Oldest: 'unread, created 1h ago'
+	});
 });
 
 it('says when the list is truncated', async () => {
@@ -173,7 +192,7 @@ it.each<[Pods['status'], string]>([
 
 it('reads again every refreshMs and keeps the last answer under a failed read', async () => {
 	vi.useFakeTimers();
-	const load = loader(podsOf([run]), new Error('Gordon is unreachable'));
+	const load = loader(podsOf([run]), new Error('Gordon is unreachable'), podsOf([run, session]));
 	render(PodsPage, { now: () => NOW, load, refreshMs: 1000 });
 	await vi.advanceTimersByTimeAsync(0);
 	expect(screen.queryByRole('alert')).toBeNull();
@@ -181,6 +200,10 @@ it('reads again every refreshMs and keeps the last answer under a failed read', 
 	expect(load).toHaveBeenCalledTimes(2);
 	expect(screen.getByRole('alert').textContent).toBe('Could not read the pods: Gordon is unreachable');
 	expect(screen.getByRole('heading', { level: 2 }).textContent).toBe('1 pod in agents');
+	await vi.advanceTimersByTimeAsync(1000);
+	expect(load).toHaveBeenCalledTimes(3);
+	expect(screen.queryByRole('alert')).toBeNull();
+	expect(screen.getByRole('heading', { level: 2 }).textContent).toBe('2 pods in agents');
 });
 
 it('says it is reading before the first answer', () => {

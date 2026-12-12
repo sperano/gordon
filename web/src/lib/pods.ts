@@ -84,10 +84,11 @@ export function formatCores(millis: number): string {
 	return `${cores} ${millis === MILLIS_PER_CORE ? 'core' : 'cores'}`;
 }
 
-/** A memory figure: whole MiB under a GiB, GiB to a tenth from one. */
+/** A memory figure: whole MiB while it rounds under a GiB, GiB to a tenth from there. */
 export function formatMemory(bytes: number): string {
-	if (bytes < GIB) {
-		return `${Math.round(bytes / MIB)} MiB`;
+	const mib = Math.round(bytes / MIB);
+	if (mib < KIB) {
+		return `${mib} MiB`;
 	}
 	return `${(bytes / GIB).toFixed(GIB_DIGITS)} GiB`;
 }
@@ -113,6 +114,13 @@ export interface PodStats {
 	usage: PodResources;
 	requests: PodResources;
 	limits: PodResources;
+	/** The requests of the pods with a reading: what usage is a share of. */
+	meteredRequests: PodResources;
+	/**
+	 * By resource, the usage and the limits of the pods with a reading and
+	 * a limit on that resource: what a share of the limits is read from.
+	 */
+	limited: { usage: PodResources; limits: PodResources };
 	restarts: number;
 	/** The pods using the most CPU and the most memory; null without a reading. */
 	busiest: Pod | null;
@@ -139,6 +147,26 @@ function add(a: PodResources, b: PodResources): PodResources {
 
 const NONE: PodResources = { cpuMillis: 0, memoryBytes: 0 };
 
+/** l plus, for each resource limits sets, usage and limits. */
+function addLimited(
+	l: PodStats['limited'],
+	usage: PodResources,
+	limits: PodResources
+): PodStats['limited'] {
+	const cpu = limits.cpuMillis > 0;
+	const memory = limits.memoryBytes > 0;
+	return {
+		usage: add(l.usage, {
+			cpuMillis: cpu ? usage.cpuMillis : 0,
+			memoryBytes: memory ? usage.memoryBytes : 0
+		}),
+		limits: add(l.limits, {
+			cpuMillis: cpu ? limits.cpuMillis : 0,
+			memoryBytes: memory ? limits.memoryBytes : 0
+		})
+	};
+}
+
 /** The figures of pods. */
 export function podStats(pods: Pod[]): PodStats {
 	const s: PodStats = {
@@ -148,6 +176,8 @@ export function podStats(pods: Pod[]): PodStats {
 		usage: NONE,
 		requests: NONE,
 		limits: NONE,
+		meteredRequests: NONE,
+		limited: { usage: NONE, limits: NONE },
 		restarts: 0,
 		busiest: null,
 		hungriest: null,
@@ -167,6 +197,8 @@ export function podStats(pods: Pod[]): PodStats {
 		n.pods++;
 		if (p.usage) {
 			s.usage = add(s.usage, p.usage);
+			s.meteredRequests = add(s.meteredRequests, p.requests);
+			s.limited = addLimited(s.limited, p.usage, p.limits);
 			n.usage = add(n.usage, p.usage);
 			if (!s.busiest?.usage || p.usage.cpuMillis > s.busiest.usage.cpuMillis) {
 				s.busiest = p;

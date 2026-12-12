@@ -2045,8 +2045,9 @@ Two pages write outside the task commands; both are the owner's only.
   routing file's `ask_session` (Session name, agent, turn timeout) and,
   from the transcripts, the last ask sent to it and the last reply it gave
   (task, time, and the turn's status when it did not end normally). It is
-  read-only. The web mode has no Kubernetes access, so whether the Session
-  exists, runs, idles or is suspended is not shown, and nothing restarts
+  read-only. The web mode reads no Session object (the pods page lists
+  only pods), so whether the Session exists, idles or is suspended is not
+  shown here, and nothing restarts
   it or refreshes its clone; the Session is the deployment's object and
   `ask_session` the routing file's, changed by a pull request there.
 - **`newProjectOptions`** is what the new-project form (`/projects/new`)
