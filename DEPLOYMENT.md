@@ -23,13 +23,21 @@ the release that adds the migration. The roles themselves (logins and passwords)
 provisioned outside Gordon (shared Postgres, `tofu/kelos`). Migrations run
 under an advisory lock, each in its own transaction with its version row,
 on two tracks: v1 (`schema_migrations`), then the `/v2/` API's
-(`schema_migrations_v2`), each numbered from 1:
-concurrent or interrupted runs are safe, and an already migrated database
-is a no-op. Migrations are additive (`0006` drops the retired
+(`schema_migrations_v2`). Each track starts with a frozen numbered
+sequence (v1 `0001`..`0010`, v2 `0001`..`0047`); every later migration is
+keyed by the UTC minute it was written (`YYYYMMDDHHMM_<name>.sql`). A
+version table records each applied migration by file name (`name`, added
+and filled in for the numbered rows by the first migrator that knows it)
+and its `version` stays a sequence: a stamped migration takes the next
+one, in the order production applies it, so a migration merged after a
+later-keyed one is applied too. Concurrent or interrupted runs are safe,
+and an already migrated database is a no-op. Migrations are additive (`0006` drops the retired
 `shadow_tasks`: a worker of an earlier release still running only fails
 its shadow comparison and that table's retention, logged and retried,
-until it is replaced); readiness requires each track at least at the binary's version and accepts a newer one,
-so the old pods keep serving during a rollout.
+until it is replaced); readiness requires every migration the binary embeds to be applied and
+accepts more (a track's reported version is its highest when all are, how
+many are otherwise), so the old pods, which read the highest version,
+keep serving during a rollout.
 
 The receiver never holds an API token and the worker never holds a webhook
 key: the receiver verifies each signature before storing the delivery, and
