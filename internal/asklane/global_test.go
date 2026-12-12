@@ -67,7 +67,8 @@ func TestGlobalChatRecoveryDoesNotUseTranscriptKeys(t *testing.T) {
 func TestGlobalChatDoesNotRecordAQuestionBeforeItsTurn(t *testing.T) {
 	rt := &fakeRuntime{journal: []event{{Type: evUserMessage, TurnID: "turn-1"}}}
 	h := newHarness(readySession(), rt)
-	expectDeferred(t, h.ex.Execute(context.Background(), chatAction(t)), errBusy, LimitSession)
+	expectDeferred(t, h.ex.Execute(context.Background(), chatAction(t)),
+		reasonError{errBusy, "turn turn-1 (waiting to start)"}, LimitSession)
 	if len(h.store.chatEntries) != 0 {
 		t.Fatalf("entries %+v, want none before the turn is accepted", h.store.chatEntries)
 	}
@@ -80,7 +81,8 @@ func TestGlobalChatRecordsAnAcceptedQuestionWhileItsTurnRuns(t *testing.T) {
 	}}
 	h := newHarness(readySession(), rt)
 	h.ex.MaxWait = time.Nanosecond
-	expectDeferred(t, h.ex.Execute(context.Background(), chatAction(t)), errRunning, "")
+	expectDeferred(t, h.ex.Execute(context.Background(), chatAction(t)), reasonError{errRunning,
+		"turn turn-1 (request gordon/global/web-chat-1, running, message at 2026-12-07T12:00:00Z)"}, "")
 	want := []store.GlobalChatEntry{
 		{Role: store.GlobalChatOwner, Body: "what changed?", Key: "global-chat/web-chat-1/owner"},
 	}

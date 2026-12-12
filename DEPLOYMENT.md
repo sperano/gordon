@@ -1456,6 +1456,9 @@ behaviour.
   `review run ended with its check unfinished` with the run, repository, PR, head and phase),
   `gordon_check_runs_open_too_long{kind}` (`review`, `other`: check runs the readiness gate last read
   unfinished on a head within the last hour, started over an hour ago),
+  `gordon_ask_oldest_open_age_seconds{kind}` (`ask-session`, `chat-session`:
+  the oldest ask still tried, neither answered nor dead-lettered; see "Ask lane"),
+  `gordon_ask_stall_notices_total` (asks whose task got a no-reply notice),
   plus the Go and process collectors. `gordon_action_attempts_total`'s
   `kind` includes `assign`, `sync-label`, `cancel-run`, `retract-run`, `supersede-reviews`, `notify`, `merge-pull-request`, `close-pull-request`, `create-push-task` and `create-major-task`.
 
@@ -1473,7 +1476,9 @@ any `gordon_review_run_checks_total{result=~"unfinished|missing"}` or
 completing its check),
 `gordon_kelos_submissions_total{result="refused"}` (the Kelos API refused
 a submission's request: the lookup or the admission list before the
-create, through RBAC or authentication, or the create, admission included).
+create, through RBAC or authentication, or the create, admission included),
+`gordon_ask_oldest_open_age_seconds{kind="ask-session"}` above the
+Sessions' longest `turn_timeout_seconds` (an ask no turn ever answered).
 
 ## The /v2/ listener
 
@@ -3272,6 +3277,24 @@ key>`. Each attempt:
    (`(no reply: the session's turn ended <status>)` when there is none),
    keyed `ask/<session>/<value>`, once; an action whose reply is
    recorded is done (its recovery checks only that).
+
+A deferral counts no attempt, so an ask whose Session never frees up
+is deferred without end. Its reason, the action's `last_error` (logged
+`action held back` when it changes), names what it waits for:
+`session busy with another turn: turn <id> (request <id>, running` or
+`waiting to start, message at <time>)` for the turn the journal shows
+open, `turn still running: turn <id> (...)` for its own turn, with
+`behind turn <id> (...)` when it has not started, and `session journal
+not read in time` when the replay outlasted the wait. Each reconcile
+pass sets `gordon_ask_oldest_open_age_seconds` (see "Probes and
+metrics") and records, once per ask, a notice on the task of each ask
+queued 15 minutes to a day ago (`asklane.DefaultStallAfter`,
+`asklane.StallLookback`) that has no reply: still tried or
+dead-lettered, it gives the time the ask was sent, the Session, the
+failed attempts and that last reason (transcript key
+`ask-stalled/<session>/<value>`, detail `ask-stalled`, author
+`policy.vikunja_service_user`; logged `ask without a reply`). The
+reply, when it comes, is recorded as before.
 
 An ask changes no task status and is no task responder: it neither holds
 nor waits for the task's runs, and asks of every task of a project take

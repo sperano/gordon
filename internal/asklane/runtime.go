@@ -153,16 +153,57 @@ func (c *conversation) byRequest(id string) *turn {
 	return nil
 }
 
-// busy reports a turn under way or waiting: a new message would join it
-// (the runtime merges pending messages) instead of being its own turn.
-func (c *conversation) busy() bool {
-	for _, t := range c.turns {
-		if !t.completed {
-			return true
+// blocker is the first turn under way or waiting, in the journal's
+// order, nil when there is none: a new message would join it (the
+// runtime merges pending messages) instead of being its own turn.
+func (c *conversation) blocker() *turn {
+	for _, tid := range c.order {
+		if t := c.turns[tid]; !t.completed {
+			return t
 		}
 	}
-	return false
+	return nil
 }
+
+// waiting is why an ask whose turn t has not ended is still waiting:
+// its turn running, or waiting to start behind the turn under way.
+func (c *conversation) waiting(t *turn) error {
+	if !t.started {
+		if b := c.blocker(); b != nil && b != t {
+			return reasonError{errRunning, t.describe() + " behind " + b.describe()}
+		}
+	}
+	return reasonError{errRunning, t.describe()}
+}
+
+// describe names the turn for a deferral reason: its id, the request
+// that posted its message, whether it started, and when the runtime
+// recorded the message. It holds no text of the message.
+func (t *turn) describe() string {
+	parts := []string{}
+	if t.requestID != "" {
+		parts = append(parts, "request "+t.requestID)
+	}
+	state := "waiting to start"
+	if t.started {
+		state = "running"
+	}
+	parts = append(parts, state)
+	if t.at != nil {
+		parts = append(parts, "message at "+t.at.UTC().Format(time.RFC3339))
+	}
+	return "turn " + t.id + " (" + strings.Join(parts, ", ") + ")"
+}
+
+// reasonError is a deferral reason with what it is about: the turn an
+// ask waits for or behind. A value, so two equal reasons compare equal.
+type reasonError struct {
+	reason error
+	detail string
+}
+
+func (e reasonError) Error() string { return e.reason.Error() + ": " + e.detail }
+func (e reasonError) Unwrap() error { return e.reason }
 
 // runtime is a connection to the Session runtime: requests are JSON
 // lines on its stdin, events JSON lines on its stdout.

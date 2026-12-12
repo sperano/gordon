@@ -23,6 +23,9 @@ type fakeRuntime struct {
 	onMessage   func(request) []event
 	onInterrupt func(request) []event
 	block       bool
+	// subscribeHoldsHistoryEnd sends the journal without its
+	// history.end, as a replay the wait runs out on.
+	subscribeHoldsHistoryEnd bool
 
 	ctx      context.Context
 	out      bytes.Buffer
@@ -48,7 +51,9 @@ func (f *fakeRuntime) Write(p []byte) (int, error) {
 	switch {
 	case r.Type == reqSubscribe:
 		f.emit(f.journal...)
-		f.emit(event{Type: evHistoryEnd})
+		if !f.subscribeHoldsHistoryEnd {
+			f.emit(event{Type: evHistoryEnd})
+		}
 	case r.Type == reqMessage && f.onMessage != nil:
 		f.emit(f.onMessage(r)...)
 	case r.Type == reqInterrupt && f.onInterrupt != nil:

@@ -103,6 +103,7 @@ var (
 	errBusy     = errors.New("session busy with another turn")
 	errRunning  = errors.New("turn still running")
 	errNoTime   = errors.New("no time left to reach the session")
+	errNoReplay = errors.New("session journal not read in time")
 )
 
 // ask is a decoded ask-session action.
@@ -271,10 +272,11 @@ func (e *Executor) converse(ctx context.Context, target string, q ask, s kelos.S
 	defer stream.Close() //nolint:errcheck // the turn's outcome is read already
 	rt := newRuntime(stream)
 	locked := false
+	var t *turn
 	err = e.Store.WithTargetLock(waitCtx, target, func(context.Context) error {
 		locked = true
-		t, err := e.post(rt, q)
-		if err != nil {
+		var err error
+		if t, err = e.post(rt, q); err != nil {
 			return err
 		}
 		if q.global {
@@ -290,7 +292,11 @@ func (e *Executor) converse(ctx context.Context, target string, q ask, s kelos.S
 	if err != nil && !locked {
 		return e.waitErr(waitCtx, fmt.Errorf("locking session %s: %w", q.session, err), errNoTime)
 	}
-	return e.waitErr(waitCtx, err, errRunning)
+	if t == nil {
+		// Out of time before the journal told where the ask stands.
+		return e.waitErr(waitCtx, err, errNoReplay)
+	}
+	return e.waitErr(waitCtx, err, rt.conv.waiting(t))
 }
 
 // post finds the message in the runtime's journal, or posts it when the
@@ -302,8 +308,8 @@ func (e *Executor) post(rt *runtime, q ask) (*turn, error) {
 	if t := rt.conv.byRequest(q.id); t != nil {
 		return t, nil
 	}
-	if rt.conv.busy() {
-		return nil, worker.Deferred(errBusy, LimitSession, e.BusyDelay)
+	if b := rt.conv.blocker(); b != nil {
+		return nil, worker.Deferred(reasonError{errBusy, b.describe()}, LimitSession, e.BusyDelay)
 	}
 	if q.global {
 		return rt.send(q.id, q.chat.Text)
