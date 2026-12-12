@@ -29,12 +29,36 @@ type Roles struct {
 // header) and its MCP server's agent
 // commands (a command row with the agent command header), and it updates only the queue
 // bookkeeping and the body (pruning).
-var workerTables = []string{"decisions", "requests", "runs", "actions", "run_completions", "doing_entries",
-	"tasks", "task_relations", "project_settings", "task_pull_requests", "transcript_entries", "post_merge_steps",
-	"notice_posts", "run_streams", "run_attempts", "run_events", "agent_sessions", "pull_request_files",
-	"pull_request_drafts", "agent_subtasks", "subtask_wakes", "run_deliveries", "ntfy_sends",
-	"github_rate_limits", "github_rate_limit_readings", "pull_request_merges", "task_labels",
-	"unfinished_check_runs"}
+var workerTables = []string{
+	"actions",
+	"agent_sessions",
+	"agent_subtasks",
+	"decisions",
+	"doing_entries",
+	"github_rate_limit_readings",
+	"github_rate_limits",
+	"notice_posts",
+	"ntfy_sends",
+	"post_merge_steps",
+	"project_settings",
+	"pull_request_drafts",
+	"pull_request_files",
+	"pull_request_merges",
+	"requests",
+	"run_attempts",
+	"run_completions",
+	"run_deliveries",
+	"run_events",
+	"run_streams",
+	"runs",
+	"subtask_wakes",
+	"task_labels",
+	"task_pull_requests",
+	"task_relations",
+	"tasks",
+	"transcript_entries",
+	"unfinished_check_runs",
+}
 
 // workerUpdates are the columns the worker may update in each of
 // workerTables; a table it never updates (decisions) has no entry. A
@@ -113,15 +137,30 @@ var workerUpdates = map[string]string{
 // (or cleared by its mark-ready), and the rate limit readings past their
 // retention, and the unfinished check runs a readiness read replaces or
 // that went unread too long; the rest is history.
-var workerDeletes = []string{"task_relations", "post_merge_steps", "run_streams", "run_attempts", "run_events",
-	"agent_sessions", "pull_request_drafts", "github_rate_limit_readings", "task_labels", "unfinished_check_runs"}
+var workerDeletes = []string{
+	"agent_sessions",
+	"github_rate_limit_readings",
+	"post_merge_steps",
+	"pull_request_drafts",
+	"run_attempts",
+	"run_events",
+	"run_streams",
+	"task_labels",
+	"task_relations",
+	"unfinished_check_runs",
+}
 
 // importTables are the tables the Vikunja import writes, as the schema
 // owner (gordon import-vikunja); of the runtime roles, the web role reads
 // the attachments (webTables), the worker inserts the uploads it copies
 // into a task's attachments (workerAttachmentTables), and the web role
 // too, on an upload copy's columns only (webAttachmentInsert).
-var importTables = []string{"vikunja_imports", "vikunja_project_imports", "task_attachments", "task_attachment_chunks"}
+var importTables = []string{
+	"task_attachment_chunks",
+	"task_attachments",
+	"vikunja_imports",
+	"vikunja_project_imports",
+}
 
 // uploadTables hold the files the owner attaches to a new task in the
 // web app: the web role stores and reads them, the worker reads them.

@@ -44,6 +44,13 @@ permissions, database roles, or deployment behaviour.
   on every pull request and every push to `main`; its `test` job is meant
   to be the required check (a branch ruleset the owner applies).
 
+- Most pull requests edit `README.md`, `DEPLOYMENT.md` and the grant lists,
+  so keep them merge-friendly: README's package lists and DEPLOYMENT.md's
+  "Database rights" hold one wrapped item per package, clause or table,
+  so add an item on its own lines rather than lengthening a neighbour, and
+  never re-fill a paragraph you did not otherwise change; the table lists
+  in `internal/store/grants*.go` hold one name per line, sorted.
+
 - Every Go change also requires `scripts/test-postgres.sh`, whatever package
   it touches: without a database `go test ./...` skips the store, worker and
   service tests, and a change to `internal/run`, `internal/route` or
