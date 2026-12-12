@@ -6,11 +6,11 @@ import App from './App.svelte';
 import type { Fetch } from './lib/api';
 import { OPTIONS } from './lib/newproject.fixture';
 import { tokens } from './lib/apitokens.fixture';
+import { projectEntry } from './lib/board.fixture';
 import { page, settings } from './lib/settings.fixture';
 
 const EMPTY = { waitingOnYou: [], readyToMerge: [], review: [], accounts: [] };
 const loadLimits = async () => ({ accounts: [], github: [] });
-const loadProjects = async () => [];
 
 interface Body {
 	query: string;
@@ -31,7 +31,12 @@ function api() {
 		bodies.push(body);
 		let data: unknown;
 		if (body.query.includes('updateProjectSettings')) {
-			data = { updateProjectSettings: settings({ defaultMode: 'PLAN', updatedAt: '2026-12-07T12:00:00Z' }) };
+			data = {
+				updateProjectSettings: settings({
+					...(body.variables.settings as Parameters<typeof settings>[0]),
+					updatedAt: '2026-12-07T12:00:00Z'
+				})
+			};
 		} else if (body.query.includes('projectSettings')) {
 			data = { projectSettings: page({ project: (body.variables.project as string | null) ?? 'gordon' }) };
 		} else if (body.query.includes('newProjectOptions')) {
@@ -48,11 +53,11 @@ async function settle() {
 	await act(() => new Promise((r) => setTimeout(r, 0)));
 }
 
-function mount(pathname: string, fetchFn: Fetch) {
+function mount(pathname: string, fetchFn: Fetch, projectEntries = [] as ReturnType<typeof projectEntry>[]) {
 	const load = vi.fn(async () => EMPTY);
 	render(App, {
 		loadLimits,
-		loadProjects,
+		loadProjects: async () => projectEntries,
 		pathname,
 		load,
 		now: () => Date.parse('2026-12-07T13:00:00Z'),
@@ -107,6 +112,29 @@ describe('App settings', () => {
 			ifUpdatedAt: '2026-12-07T10:00:00.123456Z'
 		});
 		expect(screen.getByRole('status').textContent).toContain('Saved');
+	});
+
+	it('updates the sidebar when a project color is added or changed', async () => {
+		const { fetchFn } = api();
+		mount('/settings/gordon', fetchFn, [projectEntry('gordon')]);
+		await settle();
+		const projectLink = screen.getByRole('region', { name: 'Projects' }).querySelector('a')!;
+		expect(projectLink.querySelector('.swatch')).toBeNull();
+
+		const custom = screen.getByLabelText(/Custom/);
+		await fireEvent.input(custom, { target: { value: '#123abc' } });
+		await fireEvent.change(custom);
+		await settle();
+		expect(projectLink.querySelector<HTMLElement>('.swatch')?.style.background).toBe('rgb(18, 58, 188)');
+
+		await fireEvent.input(custom, { target: { value: '#abcdef' } });
+		await fireEvent.change(custom);
+		await settle();
+		expect(projectLink.querySelector<HTMLElement>('.swatch')?.style.background).toBe('rgb(171, 205, 239)');
+
+		await fireEvent.click(screen.getByLabelText('None'));
+		await settle();
+		expect(projectLink.querySelector('.swatch')).toBeNull();
 	});
 
 	it('typing n in a settings field opens no quick add', async () => {

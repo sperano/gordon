@@ -14,9 +14,11 @@
 		/** The API tokens section's, which is no project's. */
 		tokens: TokensApi;
 		now: () => number;
+		/** Reports a successfully saved project color to the shell. */
+		oncolor?: (project: string, color: string) => void;
 	}
 
-	let { project, api, tokens, now }: Props = $props();
+	let { project, api, tokens, now, oncolor }: Props = $props();
 
 	const uid = $props.id();
 	let page = $state<SettingsPage | null | undefined>();
@@ -32,6 +34,12 @@
 		} catch (e) {
 			error = `Could not read the settings: ${failure(e)}`;
 		}
+	}
+
+	async function save(draft: Parameters<SettingsApi['update']>[1], readAt: string) {
+		const saved = await api.update(page!.project, draft, readAt);
+		oncolor?.(page!.project, saved.color);
+		return saved;
 	}
 
 	onMount(() => void read());
@@ -65,7 +73,7 @@
 						<SettingsForm
 							{page}
 							settings={page.settings}
-							save={(draft, readAt) => api.update(page!.project, draft, readAt)}
+							{save}
 							onreload={read}
 							{now}
 						/>

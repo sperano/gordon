@@ -162,8 +162,14 @@
 	const snooze = $derived(snoozeApi(fetchFn));
 	const priority = $derived(priorityApi(fetchFn));
 	let adding = $state(false);
+	/** Project colors saved since the sidebar made its one page-load read. */
+	let projectColors = $state<ReadonlyMap<string, string>>(new Map());
 	/** The board or list on screen, told of each task stored so it reads until the task shows. */
 	let boardPage = $state<{ created: (project: string) => void } | undefined>();
+
+	function projectColorSaved(project: string, color: string) {
+		projectColors = new Map(projectColors).set(project, color);
+	}
 
 	function keydown(e: KeyboardEvent) {
 		if (!adding && route.page !== 'new' && isShortcut(e, NEW_TASK_KEY)) {
@@ -221,7 +227,7 @@
 				</button>
 			</li>
 		</ul>
-		<SidebarProjects load={loadProjects} current={boardProject(route)} />
+		<SidebarProjects load={loadProjects} current={boardProject(route)} colors={projectColors} />
 		<div class="nav-foot">
 			<ThemeToggle />
 		</div>
@@ -307,7 +313,7 @@
 			{:else if route.page === 'search'}
 				<SearchPage initial={queryOf(search)} search={(q) => searchTasks(fetchFn, q)} replace={replaceURL} {now} />
 			{:else if route.page === 'settings'}
-				<SettingsPage project={route.project} api={settings} {tokens} {now} />
+				<SettingsPage project={route.project} api={settings} {tokens} {now} oncolor={projectColorSaved} />
 			{:else if route.page === 'new-project'}
 				<section class="surface new-task">
 					<NewProjectPage api={projects} {newKey} />
