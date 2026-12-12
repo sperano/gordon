@@ -68,13 +68,15 @@ type API struct {
 	// configured.
 	tasks     *TasksConfig
 	taskSlots chan struct{}
+	chat      *ChatConfig
+	chatSlots chan struct{}
 }
 
 // New returns the tree reading s, reporting build as its version.
 func New(s Schema, build string) *API {
 	return &API{store: s, build: build, checks: make(chan struct{}, maxChecks),
 		settingsSlots: make(chan struct{}, maxSettingsRequests), transcriptSlots: make(chan struct{}, maxTranscriptRequests),
-		taskSlots: make(chan struct{}, maxTaskRequests)}
+		taskSlots: make(chan struct{}, maxTaskRequests), chatSlots: make(chan struct{}, maxChatRequests)}
 }
 
 // WithSettings enables the project settings routes; without it they
@@ -110,6 +112,7 @@ func (a *API) Handler() http.Handler {
 	mux.HandleFunc(PathTaskTranscript, a.taskTranscript)
 	mux.HandleFunc(PathTask, a.taskStatus)
 	mux.HandleFunc(PathTaskCommands, a.taskCommand)
+	mux.HandleFunc(PathChat, a.chatRoute)
 	mux.HandleFunc(Prefix, func(w http.ResponseWriter, _ *http.Request) {
 		writeJSON(w, http.StatusNotFound, Error{Error: "not found"})
 	})

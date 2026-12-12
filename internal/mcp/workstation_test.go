@@ -39,7 +39,7 @@ func workstationFixture(t *testing.T) (*fixture, *fakeCommands) {
 }
 
 func TestWorkstationIdentities(t *testing.T) {
-	want := []string{"cluster-triage", "workstation-claude", "workstation-codex", "workstation-opencode"}
+	want := []string{"cluster-triage", "global-chat", "workstation-claude", "workstation-codex", "workstation-opencode"}
 	if !reflect.DeepEqual(Identities, want) {
 		t.Fatalf("Identities %v, want %v", Identities, want)
 	}

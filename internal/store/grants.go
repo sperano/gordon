@@ -34,7 +34,7 @@ var workerTables = []string{"decisions", "requests", "runs", "actions", "run_com
 	"notice_posts", "run_streams", "run_attempts", "run_events", "agent_sessions", "pull_request_files",
 	"pull_request_drafts", "agent_subtasks", "subtask_wakes", "run_deliveries", "ntfy_sends",
 	"github_rate_limits", "github_rate_limit_readings", "pull_request_merges", "task_labels",
-	"unfinished_check_runs"}
+	"unfinished_check_runs", "global_chat_entries"}
 
 // workerUpdates are the columns the worker may update in each of
 // workerTables; a table it never updates (decisions) has no entry. A
@@ -369,6 +369,7 @@ func receiverGrants(name, revoke, usage string) []string {
 		"GRANT SELECT, UPDATE (" + receiverSettingsColumns + ") ON project_settings TO " + role,
 		"GRANT SELECT (" + receiverTaskColumns + ") ON tasks TO " + role,
 		"GRANT SELECT ON transcript_entries TO " + role,
+		"GRANT SELECT ON global_chat_entries TO " + role,
 	}
 }
 

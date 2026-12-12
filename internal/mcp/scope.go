@@ -26,6 +26,9 @@ type Store interface {
 	// id, oldest first; AttachmentContent streams one's stored content
 	// (store.ErrNoAttachment for one without).
 	TaskAttachments(ctx context.Context, id int64) ([]store.StoredAttachment, error)
+	// SearchTasks finds tasks across every project for the global chat
+	// identity.
+	SearchTasks(ctx context.Context, q store.TaskSearch) ([]store.TaskView, error)
 	AttachmentContent(ctx context.Context, id int64, start func(store.StoredAttachment) error,
 		write func(chunk []byte) error) error
 	// GordonTasksLabelled lists the newest Gordon-only tasks carrying a

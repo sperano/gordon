@@ -104,6 +104,9 @@ var projectName = regexp.MustCompile(`^[A-Za-z0-9._-]+$`)
 // Kind is the inbox kind of c: CommandProject for a create-task,
 // CommandTask for every other command.
 func (c Command) Kind() Kind {
+	if c.Name == CommandChat {
+		return CommandGlobal
+	}
 	if c.Name == CommandCreateTask {
 		return CommandProject
 	}

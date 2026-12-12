@@ -201,6 +201,7 @@ func webAPI(s webapi.Store, c webapi.Config, servers ...*http.Server) apiHandler
 		return offAPI{}
 	}
 	c.Store = s
+	c.Chat, _ = s.(webapi.Chat)
 	// *store.Store serves the attachments and stores the uploads too; a
 	// test's store may not.
 	c.Attachments, _ = s.(webapi.Attachments)
@@ -226,5 +227,6 @@ func webMux(app, api http.Handler) http.Handler {
 	mux := http.NewServeMux()
 	mux.Handle("/", app)
 	mux.Handle(webapi.Prefix, api)
+	mux.Handle(webapi.PathChat, api)
 	return mux
 }

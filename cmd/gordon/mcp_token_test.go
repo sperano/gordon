@@ -32,7 +32,7 @@ func TestMCPTokenPrintsTheIdentityToken(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	for _, identity := range []string{"cluster-triage", "workstation-claude", "workstation-codex", "workstation-opencode"} {
+	for _, identity := range []string{"cluster-triage", "global-chat", "workstation-claude", "workstation-codex", "workstation-opencode"} {
 		var out, errOut bytes.Buffer
 		code := run(context.Background(), []string{"mcp-token", identity}, keyEnv(t, key), &out, &errOut)
 		want, err := keys.MintIdentity(identity)

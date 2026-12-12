@@ -229,6 +229,8 @@ func (s *Server) dispatch(ctx context.Context, who Principal, req request) (any,
 		switch {
 		case who.Identity == IdentityClusterTriage:
 			return map[string]any{"tools": triageToolList}, nil
+		case who.Identity == IdentityGlobalChat:
+			return map[string]any{"tools": globalChatToolList}, nil
 		case IsWorkstation(who.Identity):
 			return map[string]any{"tools": workstationToolList}, nil
 		case who.Ask:
@@ -239,6 +241,8 @@ func (s *Server) dispatch(ctx context.Context, who Principal, req request) (any,
 		switch {
 		case who.Identity == IdentityClusterTriage:
 			return s.callTool(ctx, 0, s.triageRunners(), req.Params)
+		case who.Identity == IdentityGlobalChat:
+			return s.callGlobalChat(ctx, req.Params)
 		case IsWorkstation(who.Identity):
 			return s.callWorkstation(ctx, who.Identity, req.Params)
 		case who.Ask:
@@ -275,6 +279,8 @@ func instructionsOf(who Principal) string {
 	switch {
 	case who.Identity == IdentityClusterTriage:
 		return triageInstructions
+	case who.Identity == IdentityGlobalChat:
+		return globalChatInstructions
 	case IsWorkstation(who.Identity):
 		return workstationInstructions
 	case who.Ask:
