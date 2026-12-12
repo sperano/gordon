@@ -142,8 +142,8 @@ settings`, `config.RemovedReceiverVars`).
 | `GORDON_ARGOCD_NAMESPACE` | empty (off) | where the worker reads ArgoCD Applications (`get` on `applications.argoproj.io`), through the Kubernetes API, token and CA above, for the post-merge steps that wait for a sync; off, such a step cannot be declared |
 | `GORDON_VIKUNJA_WRITE_TOKEN_FILE` | required | the token the Vikunja lifecycle writes with (labels, buckets, assignees and reactions on the owner's comments; never a comment nor an attachment: a new task's attachments are Gordon's alone: notices and agent replies are recorded on the task's thread in Gordon), Gordon Cole's (`policy.vikunja_service_user`): of the comments it posted before, only that user's count as Gordon's notices. The worker is also refused with an empty `policy.vikunja_service_user` or `policy.vikunja_web_url`. Re-read per request, so a rotated Secret applies without a restart |
 | `GORDON_VIKUNJA_RECONCILE_INTERVAL` | `0` (off) | pace of the task sync (the name is the deleted Vikunja reconciliation's, which it shared): every pass lists the configured projects' open tasks (`tasks.read_all` on the read token) and writes their typed `tasks` rows and relations from their labels, creators and assignees, never their status (Gordon's decisions set it) nor a cores or memory choice a row already has (it fills one from the task's one `core_labels` or `memory_labels` label only while the row has none), and closes the open rows of tasks done in Vikunja (won't do with the `Won't Do` label) (it reads, one by one, at most 25 open rows a pass that the listing no longer has, each pass starting after the last row the previous one read). One replica runs a pass at a time: a replica whose interval comes while another's pass runs skips it. Gordon no longer sweeps Vikunja for task changes or owner requests a webhook missed: a lost `task.updated` or `/gordon` comment is acted on only when the task's next delivery arrives |
-| `GORDON_VIKUNJA_START_NOTICE` | `terse` | the Vikunja task's start notice's form, recorded on the task's thread in Gordon (not posted on Vikunja): `terse` is only the Kelos Task's name, linked to the task's page (plain, without `GORDON_WEB_URL`); `verbose` is the opener, the plan line (`PLAN MODE.`), the MODEL / EFFORT / KELOS TASK table, the `gordon` link to the task's page and the closer. Neither carries a marker. Pull request start notices are always verbose. Any other value refuses the worker. sillage, which parsed the verbose form as a start announcement on Vikunja, no longer finds a Vikunja task's start notice there |
-| `GORDON_WEB_URL` | empty | the web app's base URL (`https://gordon.spe.quebec`): the start, restart and failure notices link the task's page, `<web>/tasks/<Gordon id>` (on a pull request, the task its `kelos/task-<Gordon id>` (or `kelos/vikunja-<Vikunja id>`) branch names, only on a private repository); unset, or a task without a row, no link. The chain and blocker-wait notices link each task by its task key (its Vikunja id, or a Gordon-only task's Gordon id), `<web>/vikunja/tasks/<key>`, which opens its Gordon page; unset, they link Vikunja's task page (`policy.vikunja_web_url`) |
+| `GORDON_VIKUNJA_START_NOTICE` | `terse` | the Vikunja task's start notice's form, recorded on the task's thread in Gordon (not posted on Vikunja): `terse` is only the Kelos Task's name, linked to the task's page (plain, without `GORDON_WEB_URL`); `verbose` is the opener, the plan line (`PLAN MODE.`), the MODEL / EFFORT / KELOS TASK table, the `gordon` link to the task's page and the closer. Neither carries a marker. Gordon posts no start notice on a pull request. Any other value refuses the worker. sillage, which parsed the verbose form as a start announcement on Vikunja, no longer finds a Vikunja task's start notice there |
+| `GORDON_WEB_URL` | empty | the web app's base URL (`https://gordon.spe.quebec`): the start, restart and failure notices link the task's page, `<web>/tasks/<Gordon id>` (on a pull request, only the failure notice links it: the task its `kelos/task-<Gordon id>` (or `kelos/vikunja-<Vikunja id>`) branch names, only on a private repository); unset, or a task without a row, no link. The chain and blocker-wait notices link each task by its task key (its Vikunja id, or a Gordon-only task's Gordon id), `<web>/vikunja/tasks/<key>`, which opens its Gordon page; unset, they link Vikunja's task page (`policy.vikunja_web_url`) |
 | `GORDON_RUN_EVENTS` | `off` | `on`: the worker reads each run's output from its pods and stores it ("Run events"); needs `GORDON_RUN_EVENTS_CLUSTER` (the run keys' cluster; its former name `GORDON_LUCARNE_CLUSTER` is still read while it is unset) and the pod RBAC in `kelos-agents`. Any other value refuses the worker. `GORDON_LUCARNE_API_URL`, which pointed the follower at Lucarne's API, is a removed setting: ignored and logged |
 | `GORDON_RUN_EVENTS_FOLLOWERS` | `8` | runs one worker follows at once, each holding up to 64 MiB in memory while followed (its retained events and as much of replay); at least 1 |
 | `GORDON_RUN_EVENTS_RETENTION` | `720h` | how long a stored run stream is kept after its last write (its end, for a finished run) |
@@ -900,8 +900,8 @@ routing configuration's `policy` carries the round caps
 
 - **PR follow-ups** (`pr-followup`): an owner request gets 👀 (GraphQL
   `addReaction`), any request the conversion of its pull request to a
-  draft (a draft is left alone), and once the run is submitted the start
-  notice on the pull request. No draft label is added: the
+  draft (a draft is left alone); no start notice is posted on the pull
+  request. No draft label is added: the
   `kelos:follow-up` label and `policy.draft_label` are no longer used, and
   an add-label on a pull request queued by an earlier release is done
   without a write, its draft conversion still made. `policy.draft_label`
@@ -911,8 +911,8 @@ routing configuration's `policy` carries the round caps
   project, and there is no per-project switch, so every follow-up that is
   not capped drafts its pull request. A review bot's request is stopped before it
   is submitted once the pull request took `max_rounds_per_pr` bot rounds
-  (bot reviews named by a start notice from a pull-request author, or by a
-  run of the ledger), or, for a suggestions-only review, once
+  (bot reviews named by a run of the ledger, or by a start notice a
+  pull-request author posted before Gordon stopped posting them), or, for a suggestions-only review, once
   `suggestions_max_rounds` other heads had suggestions rounds; the cap
   notice is posted once per pull request. Both caps are the pull
   request's own, derived from its history: reaching one writes nothing to
@@ -1089,7 +1089,7 @@ routing configuration's `policy` carries the round caps
   restarts the Vikunja task, or the pull request of a PR follow-up or
   conflict (where legacy posted none), gets the gave-up notice. A Vikunja run's
   restart gets the reaper's restart notice and a start notice; a PR
-  follow-up's or conflict's a start notice on the pull request.
+  follow-up's or conflict's nothing on the pull request.
 - **Run completions**: the observer records every run generation it sees
   finish in `run_completions` (family, project, Task uid, phase,
   completion time and the Task's outputs, the agent's `response` left

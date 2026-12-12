@@ -2,8 +2,6 @@ package ghlife
 
 import (
 	"context"
-	"errors"
-	"net/http"
 	"slices"
 	"testing"
 
@@ -214,129 +212,40 @@ func runs() fakeRuns {
 
 func start() action.Action { return action.Notice(pr4, notice.Start, runName) }
 
-func TestStartNoticeOnAPublicRepository(t *testing.T) {
+// TestStartNoticeIsNoLongerPosted: a start notice queued on a pull
+// request before Gordon stopped posting them counts as done: it reads
+// nothing, posts nothing and takes no lock.
+func TestStartNoticeIsNoLongerPosted(t *testing.T) {
 	f := newFake(t)
 	e, _ := executor(f, runs())
-	for range 2 {
-		if err := e.Execute(ctx, start()); err != nil {
-			t.Fatal(err)
-		}
+	if ok, err := e.Recover(ctx, start()); !ok || err != nil {
+		t.Fatalf("Recover = %v, %v; want applied", ok, err)
 	}
-	if len(f.comments) != 1 {
-		t.Fatalf("%d comments, want 1", len(f.comments))
-	}
-	want := notice.PRStartText(notice.PRStartInfo{Task: runName, Model: "claude-opus-5-5", Effort: "high"})
-	if f.comments[0].Body != want {
-		t.Errorf("notice\n%q\nwant\n%q", f.comments[0].Body, want)
-	}
-	if n := e.Notices.(*lifecycletest.NoticeLog); !slices.Equal(n.Targets, []string{string(pr4)}) {
-		t.Errorf("locks %v, want the PR's once", n.Targets)
-	}
-}
-
-func TestStartNoticeOnAPrivateRepositoryLinks(t *testing.T) {
-	f := newFake(t)
-	f.private = true
-	e, _ := executor(f, runs())
 	if err := e.Execute(ctx, start()); err != nil {
 		t.Fatal(err)
 	}
-	want := notice.PRStartText(notice.PRStartInfo{Task: runName, Model: "claude-opus-5-5", Effort: "high",
-		TaskURL: "https://gordon.example/tasks/41"})
-	if len(f.comments) != 1 || f.comments[0].Body != want {
-		t.Errorf("comments %+v\nwant one %q", f.comments, want)
+	if len(f.comments) != 0 || len(f.writes) != 0 || len(f.tokens) != 0 {
+		t.Fatalf("comments %+v, writes %v, tokens %v; want no GitHub call", f.comments, f.writes, f.tokens)
+	}
+	if n := e.Notices.(*lifecycletest.NoticeLog); len(n.Targets) != 0 {
+		t.Errorf("locks %v, want none", n.Targets)
 	}
 }
 
-// TestStartNoticeLinksAGordonBranchsTask: a run on a kelos/task-<id>
-// branch links the task page of that Gordon id, with no row read; one
-// whose identity keys its task by its Gordon id links that page too.
-func TestStartNoticeLinksAGordonBranchsTask(t *testing.T) {
-	want := notice.PRStartText(notice.PRStartInfo{Task: runName, Model: "claude-opus-5-5", Effort: "high",
-		TaskURL: "https://gordon.example/tasks/900"})
-	for name, set := range map[string]func(*run.Identity){
-		"branch":   func(id *run.Identity) { id.HeadRef = "kelos/task-900" },
-		"identity": func(id *run.Identity) { id.TaskID, id.GordonTaskID, id.HeadRef = 5, 900, "feature/x" },
-	} {
-		t.Run(name, func(t *testing.T) {
-			f := newFake(t)
-			f.private = true
-			rs := runs()
-			r := rs[runName]
-			set(&r.Identity)
-			rs[runName] = r
-			e, _ := executor(f, rs)
-			if err := e.Execute(ctx, start()); err != nil || len(f.comments) != 1 || f.comments[0].Body != want {
-				t.Fatalf("%v, comments %+v; want one %q", err, f.comments, want)
-			}
-		})
-	}
-}
-
-// TestStartNoticeWaitsForTheVisibility: a failed visibility read posts
-// nothing, so the action retries and the retry posts the linked notice.
-func TestStartNoticeWaitsForTheVisibility(t *testing.T) {
-	f := newFake(t)
-	f.private = true
-	e, _ := executor(f, runs())
-	f.failNext["repo"] = true
-	var st *ErrStatus
-	if err := e.Execute(ctx, start()); !errors.As(err, &st) || st.Status != http.StatusInternalServerError ||
-		len(f.comments) != 0 {
-		t.Fatalf("failed visibility read: %v, %d comments", err, len(f.comments))
-	}
-	want := notice.PRStartText(notice.PRStartInfo{Task: runName, Model: "claude-opus-5-5", Effort: "high",
-		TaskURL: "https://gordon.example/tasks/41"})
-	if err := e.Execute(ctx, start()); err != nil || len(f.comments) != 1 || f.comments[0].Body != want {
-		t.Fatalf("retry: %v, comments %+v; want one %q", err, f.comments, want)
-	}
-}
-
-// TestStartNoticeLinksOnlyItsTask: on a private repository, a run whose
-// branch names no task, or a task without a row, gets no link; a failed
-// read of the task row posts nothing, so the action retries. A public
-// repository's notice reads no row, so a failing one does not hold it.
-func TestStartNoticeLinksOnlyItsTask(t *testing.T) {
-	bare := notice.PRStartText(notice.PRStartInfo{Task: runName, Model: "claude-opus-5-5", Effort: "high"})
-	for name, ref := range map[string]string{"no task branch": "feature/x", "no task row": "kelos/vikunja-9"} {
-		t.Run(name, func(t *testing.T) {
-			f := newFake(t)
-			f.private = true
-			rs := runs()
-			r := rs[runName]
-			r.Identity.HeadRef = ref
-			rs[runName] = r
-			e, _ := executor(f, rs)
-			if err := e.Execute(ctx, start()); err != nil || len(f.comments) != 1 || f.comments[0].Body != bare {
-				t.Fatalf("%v, comments %+v; want one %q", err, f.comments, bare)
-			}
-		})
-	}
-	f := newFake(t)
-	f.private = true
-	e, _ := executor(f, runs())
-	readErr := errors.New("db down")
-	e.Links.Tasks = taskIDs{err: readErr}
-	if err := e.Execute(ctx, start()); !errors.Is(err, readErr) || len(f.comments) != 0 {
-		t.Fatalf("failed task read: %v, %d comments", err, len(f.comments))
-	}
-	f.private = false
-	if err := e.Execute(ctx, start()); err != nil || len(f.comments) != 1 || f.comments[0].Body != bare {
-		t.Fatalf("public with a failing task read: %v, comments %+v; want one %q", err, f.comments, bare)
-	}
-}
-
+// TestAmbiguousNoticeIsNotRecoveredNorPostedTwice: Recover, without the
+// text, cannot match an ambiguous post; the retry under the lock does.
 func TestAmbiguousNoticeIsNotRecoveredNorPostedTwice(t *testing.T) {
 	f := newFake(t)
-	e, _ := executor(f, runs())
+	e, _ := executor(f, failedRuns())
+	a := action.Notice(pr4, notice.Failed, runName)
 	f.failNext["comment"] = true
-	if err := e.Execute(ctx, start()); !worker.IsAmbiguous(err) {
+	if err := e.Execute(ctx, a); !worker.IsAmbiguous(err) {
 		t.Fatalf("a 500 after posting is %v, want ambiguous", err)
 	}
-	if ok, err := e.Recover(ctx, start()); ok || err != nil {
+	if ok, err := e.Recover(ctx, a); ok || err != nil {
 		t.Fatalf("recover %v %v, want false: only the check under the lock matches the text", ok, err)
 	}
-	if err := e.Execute(ctx, start()); err != nil {
+	if err := e.Execute(ctx, a); err != nil {
 		t.Fatal(err)
 	}
 	if len(f.comments) != 1 {
@@ -344,20 +253,23 @@ func TestAmbiguousNoticeIsNotRecoveredNorPostedTwice(t *testing.T) {
 	}
 }
 
+// TestLegacyNoticeCountsOnlyFromAnAuthor: the legacy script's cap notice
+// suppresses Gordon's only when a pull-request author posted it.
 func TestLegacyNoticeCountsOnlyFromAnAuthor(t *testing.T) {
 	f := newFake(t)
-	legacy := "BACK ON THE CASE!\n\n" + "<!-- kelos:start task=" + runName + " -->"
+	legacy := "This pull request has reached its review-bot round limit: ..."
 	f.addComment("mallory", legacy)
-	e, _ := executor(f, runs())
-	if ok, _ := e.Recover(ctx, start()); ok {
-		t.Fatal("a stranger's copy of the legacy marker suppressed the notice")
+	e, _ := executor(f, nil)
+	a := action.Notice(pr4, notice.ReviewCap, "")
+	if ok, _ := e.Recover(ctx, a); ok {
+		t.Fatal("a stranger's copy of the legacy cap notice suppressed the notice")
 	}
 	f.addComment("sperano", legacy)
-	if ok, err := e.Recover(ctx, start()); !ok || err != nil {
-		t.Errorf("the legacy start comment of the run was not recognised: %v", err)
+	if ok, err := e.Recover(ctx, a); !ok || err != nil {
+		t.Errorf("the legacy cap notice was not recognised: %v", err)
 	}
-	if ok, _ := e.Recover(ctx, action.Notice(pr4, notice.Start, "pr-followup-vigie-4-c78")); ok {
-		t.Error("another run's start comment counted")
+	if ok, _ := e.Recover(ctx, action.Notice(pr4, notice.SuggestionsCap, "")); ok {
+		t.Error("the review cap's legacy notice counted as the suggestions cap's")
 	}
 }
 

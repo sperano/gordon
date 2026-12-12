@@ -107,8 +107,9 @@ func (f *reviewState) followUpExists(review int64) bool {
 }
 
 // announced is review_was_announced: a start notice by a pull-request
-// author names the review's follow-up in any of the repository's
-// Workspaces, by the workspace or its run.WorkspaceCode.
+// author (one posted before Gordon stopped posting them) names the
+// review's follow-up in any of the repository's Workspaces, by the
+// workspace or its run.WorkspaceCode.
 func (f *reviewState) announced(review int64) bool {
 	authors := f.g.r.Config.Policy.PullRequestAuthors
 	for _, w := range f.g.r.workspaces(f.pr.Repository) {

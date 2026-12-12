@@ -195,3 +195,27 @@ func TestGaveUpNotice(t *testing.T) {
 		t.Errorf("without a reader: comments %+v, want %q", f.comments, want)
 	}
 }
+
+// TestFailedNoticeOfARunNamingNoTask: without a Messages reader, a failed
+// run that names no task has nothing private to add, so its notice reads
+// no repository visibility (a failing read would hold it) and links
+// nothing, even on a private repository.
+func TestFailedNoticeOfARunNamingNoTask(t *testing.T) {
+	f := newFake(t)
+	f.private = true
+	f.failNext["repo"] = true
+	rs := failedRuns()
+	r := rs[conflictRun]
+	r.Identity.TaskID, r.Identity.HeadRef = 0, "feature/x"
+	rs[conflictRun] = r
+	e, _ := executor(f, rs)
+	want := notice.PRFailedText(notice.PRFailedInfo{Task: conflictRun, Trigger: "/gordon", Conflict: true,
+		Namespace: "kelos-agents"})
+	if err := e.Execute(ctx, action.Notice(pr4, notice.Failed, conflictRun)); err != nil ||
+		len(f.comments) != 1 || f.comments[0].Body != want {
+		t.Fatalf("%v, comments %+v; want one %q", err, f.comments, want)
+	}
+	if !f.failNext["repo"] {
+		t.Error("the repository visibility was read, want no read")
+	}
+}

@@ -590,9 +590,10 @@ func TestPullRequestRestarts(t *testing.T) {
 	cfRestart.Retry = 1
 	cfSubmit := "submit-task:kelos/kelos-agents/" + cfRestart.Name()
 	want := map[string][]string{
-		conflictName: {cfSubmit + "<", "post-notice:github/sperano/gordon/pull/8:start:" + cfRestart.Name() + "<" + cfSubmit},
-		fuName:       {fuSubmit + "<", "post-notice:github/sperano/gordon/pull/7:start:" + fuName + "-retry1<" + fuSubmit},
-		// A review restart announces nothing and supersedes nothing.
+		// A pull request's restart announces nothing on it.
+		conflictName: {cfSubmit + "<"},
+		fuName:       {fuSubmit + "<"},
+		// A review restart supersedes nothing.
 		// A run named with the older pr- prefix restarts under notask-.
 		reviewName: {"submit-task:kelos/kelos-agents/notask-gordon-challenger-7-01234567-retry1<"},
 	}

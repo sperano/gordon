@@ -54,13 +54,13 @@ func Task(t kelos.Task, name string, attempt int) kelos.Task {
 	}
 }
 
-// prFamilies are the runs announced on their pull request.
+// prFamilies are the runs that report on their pull request.
 var prFamilies = []run.Family{run.PRFollowUp, run.PRConflict}
 
 // restartWrites are the restart's submission and, once it is submitted,
-// its notices: on a Vikunja task the restart notice and the start notice
-// the restarted pod's init container posted in legacy; on a pull request
-// the start notice (a review is announced by neither).
+// its notices on a Vikunja task: the restart notice and the start notice
+// the restarted pod's init container posted in legacy. A pull request
+// gets none: Gordon posts no start notice on GitHub.
 func (r *Reaper) restartWrites(f store.FailedRun, rn route.Run) []action.Action {
 	submit := action.New(action.SubmitTask, action.KelosTask(route.KelosNamespace, rn.Name), "")
 	out := []action.Action{submit}
@@ -70,14 +70,11 @@ func (r *Reaper) restartWrites(f store.FailedRun, rn route.Run) []action.Action 
 		out = append(out, action.Notice(target, notice.Restart, rn.Name).WaitFor(submit),
 			action.Notice(target, notice.Start, rn.Name).WaitFor(submit))
 	}
-	if target, ok := r.pullRequest(f); ok {
-		out = append(out, action.Notice(target, notice.Start, rn.Name).WaitFor(submit))
-	}
 	return out
 }
 
 // gaveUp is the gave-up notice on the stopped run's Vikunja task and, for
-// a run announced on its pull request, on that pull request (legacy
+// a run of prFamilies, on its pull request (legacy
 // reported a PR run's give-up nowhere); none for a run of neither. A
 // review gets the completion of the check it may have left unfinished.
 func (r *Reaper) gaveUp(s stopped) []action.Action {
@@ -111,7 +108,7 @@ func (r *Reaper) unfinishedReview(s stopped) []action.Action {
 	return []action.Action{action.UnfinishedReview(repo, id.PR, route.ReviewCheckPrefix+id.Reviewer, id.HeadSHA, s.run.Name, ended)}
 }
 
-// pullRequest is the pull request a run of prFamilies is announced on.
+// pullRequest is the pull request a run of prFamilies reports on.
 func (r *Reaper) pullRequest(f store.FailedRun) (action.Target, bool) {
 	id := f.Identity
 	repo := r.repository(f.Project)
