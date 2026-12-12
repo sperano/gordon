@@ -71,6 +71,32 @@ type Ledger struct {
 	Tasks []TaskStatus `json:"tasks,omitempty"`
 	// Archived are the tasks whose rows the import archived.
 	Archived []int64 `json:"archived,omitempty"`
+	// Deleted are the tasks whose rows the owner deleted.
+	Deleted []int64 `json:"deleted,omitempty"`
+	// GordonIDs are the Gordon ids of the tasks' rows, which lead their
+	// runs' names, and whether those runs keep the task's
+	// kelos/vikunja-<id> branch. A task not listed has no row, which the
+	// store would create before naming its run: a fixture naming one
+	// lists it.
+	GordonIDs []GordonID `json:"gordon_ids,omitempty"`
+}
+
+// GordonID is how a task's runs are keyed (run.TaskKey).
+type GordonID struct {
+	TaskID        int64 `json:"task_id"`
+	GordonID      int64 `json:"gordon_id"`
+	VikunjaBranch bool  `json:"vikunja_branch,omitempty"`
+}
+
+// RunTask returns how the task's runs are keyed; the zero key for a
+// task the fixture lists no row of.
+func (l Ledger) RunTask(taskID int64, _ route.TaskSeed) run.TaskKey {
+	for _, g := range l.GordonIDs {
+		if g.TaskID == taskID {
+			return run.TaskKey{GordonID: g.GordonID, VikunjaBranch: g.VikunjaBranch}
+		}
+	}
+	return run.TaskKey{}
 }
 
 // TaskStatus is a task row's status in a fixture's ledger.
@@ -91,6 +117,9 @@ func (l Ledger) TaskStatus(taskID int64) string {
 
 // TaskArchived reports whether the task's row is archived.
 func (l Ledger) TaskArchived(taskID int64) bool { return slices.Contains(l.Archived, taskID) }
+
+// TaskDeleted reports whether the task's row was deleted.
+func (l Ledger) TaskDeleted(taskID int64) bool { return slices.Contains(l.Deleted, taskID) }
 
 // DoingEntry returns the task's recorded Doing state, zero when none.
 func (l Ledger) DoingEntry(taskID int64) route.DoingMark {

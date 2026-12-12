@@ -4,6 +4,8 @@ schema:
   - projects.graphqls
   - builds.graphqls
   - snooze.graphqls
+  - resources.graphqls
+  - priority.graphqls
 exec:
   filename: generated.go
   package: graph
@@ -32,6 +34,8 @@ models:
         resolver: true
       pullRequests:
         resolver: true
+      builds:
+        resolver: true
       runs:
         resolver: true
       transcript:
@@ -47,6 +51,10 @@ models:
       proposalState:
         resolver: true
       attachments:
+        resolver: true
+  Inbox:
+    fields:
+      readyToMergePullRequests:
         resolver: true
   AccountLimit:
     fields:

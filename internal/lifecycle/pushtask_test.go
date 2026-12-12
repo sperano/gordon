@@ -1,22 +1,16 @@
 package lifecycle
 
 import (
-	"context"
-	"encoding/json"
 	"errors"
-	"io"
 	"maps"
-	"net/http"
-	"regexp"
-	"slices"
-	"strconv"
-	"strings"
+	"reflect"
 	"testing"
 
 	"github.com/sperano/gordon/internal/action"
 	"github.com/sperano/gordon/internal/event"
 	"github.com/sperano/gordon/internal/profile"
 	"github.com/sperano/gordon/internal/pushtask"
+	"github.com/sperano/gordon/internal/route"
 	"github.com/sperano/gordon/internal/store"
 	"github.com/sperano/gordon/internal/worker"
 )
@@ -24,155 +18,39 @@ import (
 const (
 	pushSHA   = "4f2a9c1e0b7d3a5c8e6f1a2b3c4d5e6f7a8b9c0d"
 	pushOther = "1a2b3c4d5e6f708192a3b4c5d6e7f8091a2b3c4d"
-	// syncLabel is the rule's label in the fake.
-	syncLabel, syncLabelID = "sync", 9
+	// syncLabel is the rule's label.
+	syncLabel = "sync"
 )
-
-// taskFilter is the filter ProjectTasks sends.
-var taskFilter = regexp.MustCompile(`^done = (true|false) && project = (\d+)$`)
-
-func init() {
-	routes = append(routes,
-		fakeRoute{"GET", regexp.MustCompile(`^/tasks$`), (*fakeVikunja).listTasks},
-		fakeRoute{"PUT", regexp.MustCompile(`^/projects/(\d+)/tasks$`), (*fakeVikunja).createTask},
-		fakeRoute{"DELETE", regexp.MustCompile(`^/tasks/(\d+)/assignees/(\d+)$`), (*fakeVikunja).unassign})
-}
-
-// listTasks serves GET /tasks for ProjectTasks's filter, newest first,
-// keeping with a search s only the titles that contain it, case
-// insensitively, as Vikunja's title search does; any other filter or
-// order is refused.
-func (f *fakeVikunja) listTasks(w http.ResponseWriter, r *http.Request, _ []int64) {
-	if f.refuseTaskLists > 0 {
-		f.refuseTaskLists--
-		http.Error(w, "down", http.StatusInternalServerError)
-		return
-	}
-	q := r.URL.Query()
-	m := taskFilter.FindStringSubmatch(q.Get("filter"))
-	if m == nil || q.Get("sort_by") != "id" || q.Get("order_by") != "desc" {
-		http.Error(w, "unsupported filter or order", http.StatusBadRequest)
-		return
-	}
-	project, _ := strconv.ParseInt(m[2], 10, 64)
-	search, searched := q["s"]
-	if searched {
-		f.searches = append(f.searches, search[0])
-	}
-	var out []Task
-	for _, t := range f.tasks {
-		if t.ProjectID == project && t.Done == (m[1] == "true") &&
-			(!searched || strings.Contains(strings.ToLower(t.Title), strings.ToLower(search[0]))) {
-			out = append(out, *t)
-		}
-	}
-	slices.SortFunc(out, func(a, b Task) int { return int(b.ID - a.ID) })
-	if f.repeatTaskPages {
-		reply(w, out[:min(len(out), pageSize)])
-		return
-	}
-	reply(w, paged(r, out))
-}
-
-// unassign takes a user off a task.
-func (f *fakeVikunja) unassign(w http.ResponseWriter, _ *http.Request, ids []int64) {
-	t := f.task(w, ids[0])
-	if t == nil {
-		return
-	}
-	t.Assignees = slices.DeleteFunc(t.Assignees, func(u User) bool { return u.ID == ids[1] })
-	reply(w, map[string]string{})
-}
-
-// createTask creates a task as Gordon, in each manual view's first
-// bucket, assigned to the project users asked for.
-func (f *fakeVikunja) createTask(w http.ResponseWriter, r *http.Request, ids []int64) {
-	var body struct {
-		Title, Description string
-		Assignees          []struct{ ID int64 }
-	}
-	raw, _ := io.ReadAll(r.Body)
-	f.createBodies = append(f.createBodies, string(raw))
-	if err := json.Unmarshal(raw, &body); err != nil {
-		http.Error(w, err.Error(), http.StatusBadRequest)
-		return
-	}
-	f.nextID++
-	t := &Task{ID: f.nextID, ProjectID: ids[0], Title: body.Title, Description: body.Description,
-		CreatedBy: User{ID: 80, Username: gordon}}
-	for _, a := range body.Assignees {
-		for _, u := range f.users[ids[0]] {
-			if u.ID == a.ID && !f.createDropsAssignees {
-				t.Assignees = append(t.Assignees, u)
-			}
-		}
-	}
-	if f.createAddsAssignee != nil {
-		t.Assignees = append(t.Assignees, *f.createAddsAssignee)
-	}
-	for _, v := range f.views[ids[0]] {
-		if v.Manual() && len(f.buckets[v.ID]) > 0 {
-			t.Buckets = append(t.Buckets, f.buckets[v.ID][0])
-		}
-	}
-	f.tasks[t.ID] = t
-	if f.createWithoutID {
-		reply(w, map[string]string{"title": t.Title})
-		return
-	}
-	reply(w, t)
-}
-
-// pushFake is the board of project 3 with the rule's label.
-func pushFake(t *testing.T) *fakeVikunja {
-	f := newFake(t)
-	f.board()
-	f.labels = append(f.labels, Label{ID: syncLabelID, Title: syncLabel})
-	return f
-}
 
 func pushRule() profile.PushTask {
 	return profile.PushTask{Name: "agentshared", Repository: "sperano/hollingsworth", Branch: "main",
 		Paths: []string{"helm/kelos/agentshared/**"}, ProjectID: 3, Title: "Sync agentshared {short_sha}",
-		Description: "<p>Run the sync.</p>", Labels: []string{syncLabel}, Agent: "claude-opus"}
+		Description: "<p>Run the sync.</p>", Labels: []string{syncLabel, route.LocalLabel}, Agent: "claude-opus"}
 }
 
-// pushExecutor is the executor of the rules, with no task row and an
-// empty start queue.
-func pushExecutor(f *fakeVikunja, rules ...profile.PushTask) *Executor {
-	ex, _ := projector(f, map[int64]store.TaskStatus{})
-	ex.PushTasks = rules
-	ex.Starts = &fakeStarts{f: f}
-	return ex
+// pushWorld is an executor of the rule creating in Gordon, with an empty
+// start queue.
+func pushWorld(t *testing.T) (*fakeVikunja, *Executor, *fakeGordon, *fakeStarts) {
+	t.Helper()
+	f := newFake(t)
+	g, starts := newGordon(), &fakeStarts{}
+	ex := withGordon(executor(f, nil), g, starts)
+	ex.PushTasks = []profile.PushTask{pushRule()}
+	return f, ex, g, starts
 }
 
-// pushTasks are the project's tasks created since the fake started.
-func pushTasks(f *fakeVikunja) []Task {
-	f.mu.Lock()
-	defer f.mu.Unlock()
-	var out []Task
-	for _, t := range f.tasks {
-		if t.ProjectID == 3 {
-			out = append(out, *t)
-		}
-	}
-	slices.SortFunc(out, func(a, b Task) int { return int(a.ID - b.ID) })
-	return out
+// pushOf is a Gordon-only task the rule created for sha.
+func pushOf(sha string, status store.TaskStatus) gordonTask {
+	return gordonTask{createKey: PushCreateKey("agentshared", sha), desc: pushtask.Description(pushRule(), sha),
+		row: store.TaskRow{Project: "gordon", Status: status}}
 }
 
-// marked is a task of project 3 carrying the rule's mark for sha.
-func marked(id int64, rule, sha, creator string, done bool) Task {
-	return Task{ID: id, ProjectID: 3, Done: done, CreatedBy: User{Username: creator},
-		Description: "<p>" + pushtask.MarkText(rule, sha) + "</p>"}
-}
-
-// TestCreatePushTask: the task is created as titled and described,
-// assigned in the create, labelled, and its start command queued with
-// the rule's agent, as Gordon's own synthetic command; its card is not
-// moved and it gets no in-progress label.
+// TestCreatePushTask: the task is created in Gordon as titled and
+// described (with its mark), labelled as Gordon's user made the rule's
+// labels, its agent the rule's, and its start command queued with that
+// agent as Gordon's own synthetic command; nothing is written to Vikunja.
 func TestCreatePushTask(t *testing.T) {
-	f := pushFake(t)
-	ex := pushExecutor(f, pushRule())
+	f, ex, g, starts := pushWorld(t)
 	a := action.PushTask(3, "agentshared", pushSHA)
 	if applied, err := ex.Recover(ctx, a); err != nil || applied {
 		t.Fatalf("Recover before = %v, %v, want not applied", applied, err)
@@ -180,345 +58,176 @@ func TestCreatePushTask(t *testing.T) {
 	if err := ex.Execute(ctx, a); err != nil {
 		t.Fatal(err)
 	}
-	tasks := pushTasks(f)
-	if len(tasks) != 1 {
-		t.Fatalf("%d tasks, want 1", len(tasks))
-	}
-	got := f.get(tasks[0].ID)
+	id := onlyCreated(t, g)
 	wantDesc := "<p>Run the sync.</p>\n<p>Created by Gordon for a push to <code>sperano/hollingsworth</code> <code>main</code> at <code>" +
 		pushSHA + "</code>.</p>\n<p><code>gordon:push-task=agentshared@" + pushSHA + "</code></p>"
-	if got.Title != "Sync agentshared 4f2a9c1" || got.Description != wantDesc {
-		t.Fatalf("title %q description %q", got.Title, got.Description)
+	want := gordonTask{createKey: "push-task:agentshared/" + pushSHA, desc: wantDesc, row: store.TaskRow{Key: id,
+		Project: "gordon", Title: "Sync agentshared 4f2a9c1", Status: store.StatusBacklog, Mode: store.ModeDo,
+		Agent: "claude-opus", Local: true},
+		labels: []store.TaskLabel{{Title: syncLabel, CreatedBy: gordon}, {Title: route.LocalLabel, CreatedBy: gordon}}}
+	if got := g.get(id); !reflect.DeepEqual(got, want) {
+		t.Fatalf("task %+v\nwant %+v", got, want)
 	}
-	labels := []string{}
-	for _, l := range got.Labels {
-		labels = append(labels, l.Title)
+	wantBody := `{"key":"gordon-push-task","task":5000,"command":"start","agent":"claude-opus"}`
+	if len(starts.queued) != 1 || starts.queued[0].Source != event.SourceCommand || string(starts.queued[0].Body) != wantBody ||
+		!maps.Equal(starts.queued[0].Headers, map[string]string{store.SyntheticHeader: store.SyntheticStart}) {
+		t.Fatalf("queued %+v, want the start command %s", starts.queued, wantBody)
 	}
-	if !slices.Equal(labels, []string{syncLabel}) {
-		t.Fatalf("labels %v, want only %s", labels, syncLabel)
-	}
-	if len(got.Assignees) != 1 || got.Assignees[0].Username != "claude-opus" {
-		t.Fatalf("assignees %+v", got.Assignees)
-	}
-	if f.inBucket(got.ID, 1) != "To-Do" || f.inBucket(got.ID, 3) != "To-Do" {
-		t.Fatalf("buckets %+v, want the card left in To-Do", got.Buckets)
-	}
-	want := []string{"PUT /projects/3/tasks", "PUT /tasks/1001/labels", queueStart}
-	if !slices.Equal(f.writes, want) {
-		t.Fatalf("writes %v, want %v", f.writes, want)
-	}
-	queued := ex.Starts.(*fakeStarts).queued
-	wantBody := `{"key":"gordon-push-task","task":1001,"command":"start","agent":"claude-opus"}`
-	if len(queued) != 1 || queued[0].Source != event.SourceCommand || queued[0].Kind != event.CommandTask ||
-		queued[0].RequestKey != queued[0].DeliveryKey || string(queued[0].Body) != wantBody ||
-		!maps.Equal(queued[0].Headers, map[string]string{store.SyntheticHeader: store.SyntheticStart}) {
-		t.Fatalf("queued %+v, want the start command %s", queued, wantBody)
+	if len(f.writes) != 0 {
+		t.Fatalf("Vikunja writes %v, want none", f.writes)
 	}
 	if applied, err := ex.Recover(ctx, a); err != nil || !applied {
 		t.Fatalf("Recover after = %v, %v, want applied", applied, err)
 	}
 }
 
-// TestCreatePushTaskAssignsWhenTheCreateDidNot: a Vikunja that ignores
-// the create's assignees gets the agent user assigned before its start is
-// queued.
-func TestCreatePushTaskAssignsWhenTheCreateDidNot(t *testing.T) {
-	f := pushFake(t)
-	f.createDropsAssignees = true
-	if err := pushExecutor(f, pushRule()).Execute(ctx, action.PushTask(3, "agentshared", pushSHA)); err != nil {
-		t.Fatal(err)
-	}
-	got := f.get(1001)
-	if len(got.Assignees) != 1 || got.Assignees[0].Username != "claude-opus" {
-		t.Fatalf("assignees %+v", got.Assignees)
-	}
-	if i := slices.Index(f.writes, "PUT /tasks/1001/assignees"); i < 0 || i > slices.Index(f.writes, queueStart) {
-		t.Fatalf("writes %v, want the assignment before the start", f.writes)
-	}
-}
-
-// TestCreatePushTaskDedupe: an undone task Gordon created for the rule,
-// for another commit, creates nothing; other tasks do not count.
+// TestCreatePushTaskDedupe: an undone task of the rule for another
+// commit, Gordon's or one Vikunja holds that Gordon's user created,
+// takes the push: nothing is created and the action is applied; a done
+// one, or one Vikunja holds with a mark pasted by another user, does
+// not, and a pasted one newer than Gordon's does not hide it.
 func TestCreatePushTaskDedupe(t *testing.T) {
-	cases := []struct {
-		name     string
-		existing Task
-		creates  bool
+	open := legacyTask{project: "gordon", desc: pushtask.Description(pushRule(), pushOther)}
+	for name, c := range map[string]struct {
+		setup  func(*fakeVikunja, *fakeGordon)
+		create bool
 	}{
-		{"undone, same rule", marked(50, "agentshared", pushOther, gordon, false), false},
-		{"undone, by another user", marked(50, "agentshared", pushOther, "eric", false), true},
-		{"done, same rule", marked(50, "agentshared", pushOther, gordon, true), true},
-		{"undone, other rule", marked(50, "other", pushOther, gordon, false), true},
-		{"same commit, done", marked(50, "agentshared", pushSHA, gordon, true), false},
-	}
-	for _, tc := range cases {
-		t.Run(tc.name, func(t *testing.T) {
-			f := pushFake(t)
-			f.put(tc.existing)
-			ex := pushExecutor(f, pushRule())
+		"Gordon's open": {func(_ *fakeVikunja, g *fakeGordon) { g.add(pushOf(pushOther, store.StatusRunning)) }, false},
+		"Vikunja's open": {func(f *fakeVikunja, g *fakeGordon) {
+			legacyAt(f, g, 2300, gordon, open)
+		}, false},
+		"Vikunja's open, pasted by another user": {func(f *fakeVikunja, g *fakeGordon) {
+			legacyAt(f, g, 2300, "alice", open)
+		}, true},
+		"Vikunja's open under a newer pasted one": {func(f *fakeVikunja, g *fakeGordon) {
+			legacyAt(f, g, 2300, gordon, open)
+			legacyAt(f, g, 2301, "alice", legacyTask{project: "gordon", desc: pushtask.Description(pushRule(), pushSHA)})
+		}, false},
+		"Gordon's done": {func(_ *fakeVikunja, g *fakeGordon) { g.add(pushOf(pushOther, store.StatusDone)) }, true},
+		"another project's": {func(f *fakeVikunja, g *fakeGordon) {
+			legacyAt(f, g, 2300, gordon, legacyTask{project: "other", desc: open.desc})
+		}, true},
+	} {
+		t.Run(name, func(t *testing.T) {
+			f, ex, g, starts := pushWorld(t)
+			c.setup(f, g)
+			before := len(g.ids())
 			a := action.PushTask(3, "agentshared", pushSHA)
-			applied, err := ex.Recover(ctx, a)
-			if err != nil || applied == tc.creates {
-				t.Fatalf("Recover = %v, %v, want applied %v", applied, err, !tc.creates)
+			if applied, err := ex.Recover(ctx, a); err != nil || applied == c.create {
+				t.Fatalf("Recover = %v, %v; want applied %v", applied, err, !c.create)
 			}
 			if err := ex.Execute(ctx, a); err != nil {
 				t.Fatal(err)
 			}
-			if n := len(pushTasks(f)); n != 1+map[bool]int{true: 1}[tc.creates] {
-				t.Fatalf("%d tasks, want creates=%v", n, tc.creates)
-			}
-			if !tc.creates && len(f.writes) != 0 {
-				t.Fatalf("writes %v, want none", f.writes)
+			if created := len(g.ids()) - before; created != map[bool]int{true: 1}[c.create] ||
+				len(starts.queued) != created {
+				t.Fatalf("created %d, queued %d; want a task %v", created, len(starts.queued), c.create)
 			}
 		})
 	}
 }
 
-// TestCreatePushTaskRecoversALostCreate: a create whose answer was lost
-// is found again by its mark and set up, never created twice.
-func TestCreatePushTaskRecoversALostCreate(t *testing.T) {
-	f := pushFake(t)
-	f.failNext["PUT ^/projects/(\\d+)/tasks$"] = true
-	ex := pushExecutor(f, pushRule())
+// TestCreatePushTaskLegacyRead: a failed Vikunja read of a task Vikunja
+// holds carrying the rule's mark creates nothing and is retried; one
+// Vikunja no longer has counts for nothing.
+func TestCreatePushTaskLegacyRead(t *testing.T) {
+	f, ex, g, starts := pushWorld(t)
+	legacyAt(f, g, 2300, gordon, legacyTask{project: "gordon", desc: pushtask.Description(pushRule(), pushOther)})
+	f.refuse["GET /tasks/2300"] = true
 	a := action.PushTask(3, "agentshared", pushSHA)
-	if err := ex.Execute(ctx, a); !worker.IsAmbiguous(err) {
-		t.Fatalf("Execute = %v, want ambiguous", err)
+	if err := ex.Execute(ctx, a); err == nil || worker.IsPermanent(err) || len(g.ids()) != 0 || len(starts.queued) != 0 {
+		t.Fatalf("Execute = %v, %d tasks, queued %d; want a retryable failure creating nothing", err, len(g.ids()),
+			len(starts.queued))
 	}
-	if applied, err := ex.Recover(ctx, a); err != nil || applied {
-		t.Fatalf("Recover = %v, %v, want found but not set up", applied, err)
-	}
-	if err := ex.Execute(ctx, a); err != nil {
-		t.Fatal(err)
-	}
-	tasks := pushTasks(f)
-	if len(tasks) != 1 || len(tasks[0].Labels) != 1 || len(ex.Starts.(*fakeStarts).queued) != 1 {
-		t.Fatalf("tasks %+v, want one set up and started", tasks)
-	}
-	if n := strings.Count(strings.Join(f.writes, "\n"), "PUT /projects/3/tasks"); n != 1 {
-		t.Fatalf("%d creates, want 1", n)
+	delete(f.refuse, "GET /tasks/2300")
+	f.mu.Lock()
+	delete(f.tasks, 2300)
+	f.mu.Unlock()
+	if err := ex.Execute(ctx, a); err != nil || len(g.ids()) != 1 || len(starts.queued) != 1 {
+		t.Fatalf("Execute = %v, %d tasks, queued %d; want the commit's task", err, len(g.ids()), len(starts.queued))
 	}
 }
 
-// createOnLock creates the twin task (another worker winning the race)
-// before running fn.
-type createOnLock struct{ f *fakeVikunja }
-
-func (l createOnLock) WithTargetLock(ctx context.Context, target string, fn func(context.Context) error) error {
-	if target != "vikunja/project/3" {
-		return context.Canceled
-	}
-	l.f.put(marked(60, "agentshared", pushOther, gordon, false))
-	return fn(ctx)
+// legacyAt is a task Vikunja holds, created by creator, that Gordon's
+// rows know of as l.
+func legacyAt(f *fakeVikunja, g *fakeGordon, key int64, creator string, l legacyTask) {
+	f.put(Task{ID: key, ProjectID: 3, Description: l.desc, Done: l.closed, CreatedBy: User{Username: creator}})
+	g.legacy[key] = l
 }
 
-// TestCreatePushTaskChecksAgainUnderTheLock: a task another worker
-// created between the first check and the project's lock is the dedupe.
-func TestCreatePushTaskChecksAgainUnderTheLock(t *testing.T) {
-	f := pushFake(t)
-	ex := pushExecutor(f, pushRule())
-	ex.Lock = createOnLock{f}
-	if err := ex.Execute(ctx, action.PushTask(3, "agentshared", pushSHA)); err != nil {
-		t.Fatal(err)
-	}
-	if n := len(pushTasks(f)); n != 1 {
-		t.Fatalf("%d tasks, want only the other worker's", n)
-	}
-}
-
-// TestCreatePushTaskLabelMissing: a label Gordon cannot see is reported
-// and refuses the action before anything is created.
-func TestCreatePushTaskLabelMissing(t *testing.T) {
-	f := pushFake(t)
-	rule := pushRule()
-	rule.Labels = []string{syncLabel, "hidden"}
-	ex := pushExecutor(f, rule)
-	var reported []string
-	ex.LabelMissing = func(rule, label string) { reported = append(reported, rule+"/"+label) }
-	err := ex.Execute(ctx, action.PushTask(3, "agentshared", pushSHA))
-	if !worker.IsPermanent(err) || !strings.Contains(err.Error(), `no label titled "hidden" visible to Gordon`) {
-		t.Fatalf("Execute = %v, want a permanent missing-label error", err)
-	}
-	if !slices.Equal(reported, []string{"agentshared/hidden"}) {
-		t.Fatalf("reported %v", reported)
-	}
-	if len(f.writes) != 0 || len(pushTasks(f)) != 0 {
-		t.Fatalf("writes %v, want none", f.writes)
-	}
-	ex.LabelMissing = nil // unset: still refused
-	if err := ex.Execute(ctx, action.PushTask(3, "agentshared", pushSHA)); !worker.IsPermanent(err) {
-		t.Fatalf("Execute without a reporter = %v, want permanent", err)
+// TestCreatePushTaskFinishesTheCommitsTask: the commit's task found again
+// (a retry) is not created twice: an idle one gets its start queued, a
+// started or done one is left alone and applied.
+func TestCreatePushTaskFinishesTheCommitsTask(t *testing.T) {
+	for _, c := range []struct {
+		status store.TaskStatus
+		start  bool
+	}{{store.StatusBacklog, true}, {store.StatusRunning, false}, {store.StatusWaitingOnYou, false}, {store.StatusDone, false}} {
+		_, ex, g, starts := pushWorld(t)
+		g.add(pushOf(pushSHA, c.status))
+		a := action.PushTask(3, "agentshared", pushSHA)
+		if applied, err := ex.Recover(ctx, a); err != nil || applied == c.start {
+			t.Fatalf("%s: Recover = %v, %v; want applied %v", c.status, applied, err, !c.start)
+		}
+		if err := ex.Execute(ctx, a); err != nil || len(g.ids()) != 1 || (len(starts.queued) == 1) != c.start {
+			t.Fatalf("%s: Execute = %v, %d tasks, queued %v; want one task, start %v", c.status, err, len(g.ids()),
+				starts.keys(), c.start)
+		}
 	}
 }
 
-// TestCreatePushTaskRefusals: an agent without access to the project, an
-// unknown rule, a rule of another project and a task target are refused
-// for good, with nothing written.
+// TestCreatePushTaskRefusals: an action of no rule, of a rule of another
+// project, on no project, and an executor without Gordon's rows, its
+// store or its start queue, fail for good, creating nothing.
 func TestCreatePushTaskRefusals(t *testing.T) {
-	stranger := pushRule()
-	stranger.Agent = "gpt-sol"
-	elsewhere := pushRule()
-	elsewhere.ProjectID = 4
-	cases := map[string]struct {
-		rule profile.PushTask
+	for name, c := range map[string]struct {
 		a    action.Action
-		want string
+		edit func(*Executor)
 	}{
-		"agent without access": {stranger, action.PushTask(3, "agentshared", pushSHA), `no Vikunja user "gpt-sol"`},
-		"unknown rule":         {pushRule(), action.PushTask(3, "gone", pushSHA), `no push task rule "gone"`},
-		"other project":        {elsewhere, action.PushTask(3, "agentshared", pushSHA), "creates in project 4, not 3"},
-		"task target": {pushRule(), action.Action{Kind: action.CreatePushTask, Target: action.VikunjaTask(3),
-			Value: "agentshared", Detail: pushSHA}, "needs a project target"},
-	}
-	for name, tc := range cases {
-		f := pushFake(t)
-		err := pushExecutor(f, tc.rule).Execute(ctx, tc.a)
-		if !worker.IsPermanent(err) || !strings.Contains(err.Error(), tc.want) {
-			t.Errorf("%s: Execute = %v, want permanent %q", name, err, tc.want)
-		}
-		if len(f.writes) != 0 {
-			t.Errorf("%s: writes %v", name, f.writes)
-		}
-	}
-}
-
-// TestCreatePushTaskReadsOnlyTheNewestDoneTask: a done task of the
-// commit behind a newer done task of another commit is not looked for,
-// so the commit gets a new task (an old push redelivered by hand).
-func TestCreatePushTaskReadsOnlyTheNewestDoneTask(t *testing.T) {
-	f := pushFake(t)
-	f.put(marked(70, "agentshared", pushSHA, gordon, true))
-	f.put(marked(71, "agentshared", pushOther, gordon, true))
-	if err := pushExecutor(f, pushRule()).Execute(ctx, action.PushTask(3, "agentshared", pushSHA)); err != nil {
-		t.Fatal(err)
-	}
-	want := []string{"PUT /projects/3/tasks", "PUT /tasks/1001/labels", queueStart}
-	if !slices.Equal(f.writes, want) {
-		t.Fatalf("writes %v, want %v", f.writes, want)
+		"no rule":       {action.PushTask(3, "other", pushSHA), nil},
+		"other project": {action.PushTask(4, "agentshared", pushSHA), nil},
+		"task target": {func() action.Action {
+			a := action.PushTask(3, "agentshared", pushSHA)
+			a.Target = action.VikunjaTask(3)
+			return a
+		}(), nil},
+		"no rows":   {action.PushTask(3, "agentshared", pushSHA), func(ex *Executor) { ex.PushRows = nil }},
+		"no store":  {action.PushTask(3, "agentshared", pushSHA), func(ex *Executor) { ex.Gordon = nil }},
+		"no starts": {action.PushTask(3, "agentshared", pushSHA), func(ex *Executor) { ex.Starts = nil }},
+	} {
+		t.Run(name, func(t *testing.T) {
+			_, ex, g, _ := pushWorld(t)
+			if c.edit != nil {
+				c.edit(ex)
+			}
+			if err := ex.Execute(ctx, c.a); !worker.IsPermanent(err) {
+				t.Fatalf("Execute = %v, want a permanent failure", err)
+			}
+			if len(g.ids()) != 0 {
+				t.Fatalf("%d tasks created, want none", len(g.ids()))
+			}
+		})
 	}
 }
 
-// TestCreatePushTaskLeavesADoneTask: the commit's task done before its
-// setup finished is left as it is.
-func TestCreatePushTaskLeavesADoneTask(t *testing.T) {
-	f := pushFake(t)
-	f.put(marked(70, "agentshared", pushSHA, gordon, true))
-	ex := pushExecutor(f, pushRule())
-	if err := ex.createPushTask(ctx, action.PushTask(3, "agentshared", pushSHA)); err != nil {
-		t.Fatal(err)
-	}
-	if len(f.writes) != 0 {
-		t.Fatalf("writes %v, want none", f.writes)
-	}
-}
-
-// inBuckets is the task's card in a bucket of each manual view of the
-// board: title is To-Do, Doing or Review.
-func inBuckets(title string) []Bucket {
-	i := map[string]int64{"To-Do": 0, "Doing": 1, "Review": 2}[title]
-	return []Bucket{{ID: 10 + i, Title: title, ViewID: 1}, {ID: 30 + i, Title: title, ViewID: 3}}
-}
-
-// setUp is the commit's undone task with the rule's label and agent, its
-// card in bucket.
-func setUp(id int64, bucket string, extra ...Label) Task {
-	t := marked(id, "agentshared", pushSHA, gordon, false)
-	t.Labels = append([]Label{{ID: syncLabelID, Title: syncLabel}}, extra...)
-	t.Assignees = []User{{ID: 7, Username: "claude-opus"}}
-	t.Buckets = inBuckets(bucket)
-	return t
-}
-
-// TestCreatePushTaskReplacesAnotherAgent: an agent user the project's
-// auto-assignment added besides the rule's is taken off before the
-// start, so the rule's agent runs the task alone.
-func TestCreatePushTaskReplacesAnotherAgent(t *testing.T) {
-	f := pushFake(t)
-	sol := User{ID: 9, Username: "gpt-sol"}
-	f.users[3] = append(f.users[3], sol)
-	f.createDropsAssignees, f.createAddsAssignee = true, &sol
-	ex := pushExecutor(f, pushRule())
+// TestCreatePushTaskReadFails: a failed read of the rule's tasks creates
+// nothing and is retried.
+func TestCreatePushTaskReadFails(t *testing.T) {
+	_, ex, g, _ := pushWorld(t)
+	down := errors.New("db down")
+	g.fail = down
 	a := action.PushTask(3, "agentshared", pushSHA)
-	if err := ex.Execute(ctx, a); err != nil {
-		t.Fatal(err)
+	if err := ex.Execute(ctx, a); !errors.Is(err, down) || worker.IsPermanent(err) {
+		t.Fatalf("Execute = %v, want the retryable read failure", err)
 	}
-	got := f.get(1001)
-	if len(got.Assignees) != 1 || got.Assignees[0].Username != "claude-opus" {
-		t.Fatalf("assignees %+v, want only claude-opus", got.Assignees)
-	}
-	want := []string{"PUT /projects/3/tasks", "PUT /tasks/1001/labels", "PUT /tasks/1001/assignees",
-		"DELETE /tasks/1001/assignees/9", queueStart}
-	if !slices.Equal(f.writes, want) {
-		t.Fatalf("writes %v, want %v", f.writes, want)
-	}
-	// Both agents on a set-up task: not applied until the other is off.
-	f.put(setUp(70, "Doing"))
-	twin := f.get(70)
-	twin.Assignees = append(twin.Assignees, sol)
-	f.put(twin)
-	if applied, err := pushExecutor(f, pushRule()).pushTaskReady(ctx, pushPlan{rule: pushRule(), task: twin}); err != nil || applied {
-		t.Fatalf("ready with two agents = %v, %v, want not", applied, err)
-	}
-	sole := setUp(71, "Doing")
-	sole.Assignees = []User{sol}
-	f.put(sole)
-	if applied, err := pushExecutor(f, pushRule()).pushTaskReady(ctx, pushPlan{rule: pushRule(), task: sole}); err != nil || applied {
-		t.Fatalf("ready without the rule agent = %v, %v, want not", applied, err)
+	if _, err := ex.Recover(ctx, a); !errors.Is(err, down) {
+		t.Fatalf("Recover = %v, want the read failure", err)
 	}
 }
 
-// TestCreatePushTaskWithoutAnID: a create answered without an id is
-// ambiguous; the retry finds the task by its mark and creates no other.
-func TestCreatePushTaskWithoutAnID(t *testing.T) {
-	f := pushFake(t)
-	f.createWithoutID = true
-	ex := pushExecutor(f, pushRule())
-	a := action.PushTask(3, "agentshared", pushSHA)
-	err := ex.Execute(ctx, a)
-	if !worker.IsAmbiguous(err) || !strings.Contains(err.Error(), "vikunja created a task in project 3 without an id") {
-		t.Fatalf("Execute = %v, want ambiguous", err)
-	}
-	f.createWithoutID = false
-	if err := ex.Execute(ctx, a); err != nil {
-		t.Fatal(err)
-	}
-	if tasks := pushTasks(f); len(tasks) != 1 || len(ex.Starts.(*fakeStarts).queued) != 1 {
-		t.Fatalf("tasks %+v, want one set up and started", tasks)
-	}
-}
-
-// TestCreatePushTaskFindsTheDedupePastThePage: the rule's undone task
-// past the first page of newer tasks is still the dedupe.
-func TestCreatePushTaskFindsTheDedupePastThePage(t *testing.T) {
-	f := pushFake(t)
-	f.put(marked(10, "agentshared", pushOther, gordon, false))
-	projectTasks(f, 100, pageSize+1, false)
-	if err := pushExecutor(f, pushRule()).Execute(ctx, action.PushTask(3, "agentshared", pushSHA)); err != nil {
-		t.Fatal(err)
-	}
-	if len(f.writes) != 0 {
-		t.Fatalf("writes %v, want none", f.writes)
-	}
-}
-
-// TestCreatePushTaskPastThePageCap: done tasks past the cap with no task
-// of the rule among them create the commit's task; undone ones past the
-// cap are an error and create nothing.
-func TestCreatePushTaskPastThePageCap(t *testing.T) {
-	f := pushFake(t)
-	projectTasks(f, 1, maxSearchPages*pageSize, true)
-	a := action.PushTask(3, "agentshared", pushSHA)
-	if err := pushExecutor(f, pushRule()).Execute(ctx, a); err != nil {
-		t.Fatal(err)
-	}
-	if n := len(f.writes); n == 0 || f.writes[0] != "PUT /projects/3/tasks" {
-		t.Fatalf("writes %v, want the create", f.writes)
-	}
-	g := pushFake(t)
-	projectTasks(g, 1, maxSearchPages*pageSize, false)
-	if err := pushExecutor(g, pushRule()).Execute(ctx, a); !errors.Is(err, ErrTaskPages) {
-		t.Fatalf("Execute = %v, want ErrTaskPages", err)
-	}
-	if len(g.writes) != 0 {
-		t.Fatalf("writes %v, want none", g.writes)
+// TestPushCreateKey names the rule and the commit.
+func TestPushCreateKey(t *testing.T) {
+	if got := PushCreateKey("docs", "abc"); got != "push-task:docs/abc" {
+		t.Fatalf("create key %q", got)
 	}
 }

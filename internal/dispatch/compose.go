@@ -16,8 +16,9 @@ import (
 // env entries: Kubernetes has no such field, so it never reaches a Task.
 const OmitIfEmptyKey = "gordonOmitIfEmpty"
 
-// expandPod renders every pod string that holds a template and drops
-// the env entries OmitIfEmptyKey marks empty.
+// expandPod renders every pod string that holds a template, drops the
+// env entries OmitIfEmptyKey marks empty and the empty "value" of the
+// ones that stay.
 func expandPod(p *kelos.PodOverrides, d Data) error {
 	var err error
 	if p.Resources, err = expandOne(p.Resources, d); err != nil {
@@ -38,27 +39,35 @@ func expandPod(p *kelos.PodOverrides, d Data) error {
 	return nil
 }
 
-// pruner drops the OmitIfEmptyKey entries of one rendered list entry:
-// it reports whether the entry itself goes and whether it found a mark,
-// which changes the entry.
-type pruner func(v any) (drop, marked bool)
+// pruner drops the OmitIfEmptyKey entries of one rendered list entry
+// and the empty "value" of the env entries that stay: it reports whether
+// the entry itself goes and whether it changed the entry.
+type pruner func(v any) (drop, changed bool)
 
 func keepAll(any) (bool, bool) { return false, false }
 
 // pruneEnvEntry handles an env entry: a marked one goes when its value
-// is empty and it has no valueFrom; a kept one loses the key.
+// is empty and it has no valueFrom; a kept one loses the key, and an
+// empty "value". Kubernetes reads an entry without a value as the empty
+// string, and the Kelos controller writes it back that way: it drops an
+// empty "value" from the Task it updates, which the API server refuses
+// as a change to an immutable spec, so the Task never starts.
 func pruneEnvEntry(v any) (bool, bool) {
 	m, ok := v.(map[string]any)
 	if !ok {
 		return false, false
 	}
-	if _, marked := m[OmitIfEmptyKey]; !marked {
-		return false, false
-	}
+	_, marked := m[OmitIfEmptyKey]
 	delete(m, OmitIfEmptyKey)
-	value, _ := m["value"].(string)
-	_, from := m["valueFrom"]
-	return value == "" && !from, true
+	value, valued := m["value"]
+	empty := !valued || value == ""
+	if _, from := m["valueFrom"]; marked && empty && !from {
+		return true, true
+	}
+	if valued && empty {
+		delete(m, "value")
+	}
+	return false, marked || (valued && empty)
 }
 
 // pruneContainerEnv prunes the env entries of an init container; the
@@ -74,8 +83,8 @@ func pruneContainerEnv(v any) (bool, bool) {
 	}
 	out, changed := env[:0], false
 	for _, e := range env {
-		drop, marked := pruneEnvEntry(e)
-		changed = changed || marked
+		drop, entryChanged := pruneEnvEntry(e)
+		changed = changed || entryChanged
 		if !drop {
 			out = append(out, e)
 		}
@@ -110,8 +119,8 @@ func expandList(list []json.RawMessage, d Data, prune pruner) ([]json.RawMessage
 }
 
 // expand renders the template strings of one raw JSON value and reports
-// whether prune drops it; a value with neither a template nor a mark is
-// kept byte for byte. The mark is looked up on the decoded value, so an
+// whether prune drops it; a value that neither holds a template nor is
+// changed by prune is kept byte for byte. The mark is looked up on the decoded value, so an
 // escaped key is found too.
 func expand(raw json.RawMessage, d Data, prune pruner) (json.RawMessage, bool, error) {
 	v, err := decodeAny(raw)
@@ -124,11 +133,11 @@ func expand(raw json.RawMessage, d Data, prune pruner) (json.RawMessage, bool, e
 			return nil, false, err
 		}
 	}
-	drop, marked := prune(v)
+	drop, changed := prune(v)
 	if drop {
 		return nil, true, nil
 	}
-	if !templated && !marked {
+	if !templated && !changed {
 		return raw, false, nil
 	}
 	out, err := json.Marshal(v)

@@ -2,6 +2,7 @@ package route_test
 
 import (
 	"slices"
+	"strings"
 	"testing"
 
 	"github.com/sperano/gordon/internal/event"
@@ -47,13 +48,13 @@ const (
 
 // reviewDispatch is one reviewer's submission and the supersede of the
 // older heads' reviews that waits for it.
-var reviewDispatch = []string{"submit-task:kelos/kelos-agents/vik-5-vigie-challenger-4-abc12345",
-	"supersede-reviews:kelos/kelos-agents/vik-5-vigie-challenger-4-abc12345"}
+var reviewDispatch = []string{"submit-task:kelos/kelos-agents/grdn-7-vigie-challenger-4-abc12345",
+	"supersede-reviews:kelos/kelos-agents/grdn-7-vigie-challenger-4-abc12345"}
 
 func TestReviewGates(t *testing.T) {
 	r := router()
 	open := withLinked(route.State{PullRequest: openPR()})
-	noReview := withLinked(route.State{PullRequest: openPR("kelos:no-review")})
+	labelled := withLinked(route.State{PullRequest: openPR("kelos:no-review")})
 	closed := withLinked(route.State{PullRequest: &event.PullRequest{Repository: repo, Number: 4, State: "closed", Author: "sperano", HeadSHA: "abc12345"}})
 	drafted := withLinked(route.State{PullRequest: &event.PullRequest{Repository: repo, Number: 4, State: "open", Author: "sperano", Draft: true, HeadSHA: "abc12345"}})
 	byStranger, byRenovate := openPR(), openPR()
@@ -76,16 +77,22 @@ func TestReviewGates(t *testing.T) {
 			route.Dispatch, "", reviewDispatch},
 		{"fresh skip author", prOpts{action: "opened", author: "sperano", head: "feature"}, withLinked(route.State{PullRequest: byRenovate}),
 			route.Act, route.ReasonSkipAuthor, skipped},
-		{"no-review other branch", prOpts{action: "opened", author: "sperano", head: "feature", labels: []string{"kelos:no-review"}},
-			noReview, route.Ignore, route.ReasonNoReviewLabel, nil},
-		{"no-review fork image-build", prOpts{action: "opened", author: "sperano", head: "image-build/x", headRepo: "fork/vigie",
-			labels: []string{"kelos:no-review"}}, noReview, route.Ignore, route.ReasonNoReviewLabel, nil},
-		{"no-review image-build", prOpts{action: "ready_for_review", author: "sperano", head: "image-build/x", labels: []string{"kelos:no-review"}},
-			noReview, route.Act, route.ReasonNoReviewLabel, []string{"post-skipped-checks:github/sperano/vigie/pull/4:review/pr-challenger@abc12345"}},
-		{"no-review added since", prOpts{action: "opened", author: "sperano", head: "image-build/x"},
-			noReview, route.Act, route.ReasonNoReviewLabel, []string{"post-skipped-checks:github/sperano/vigie/pull/4:review/pr-challenger@abc12345"}},
-		{"no-review removed since", prOpts{action: "opened", author: "sperano", head: "image-build/x", labels: []string{"kelos:no-review"}},
+		{"image-build", prOpts{action: "ready_for_review", author: "sperano", head: "image-build/x"},
+			open, route.Act, route.ReasonSkipBranch, skipped},
+		{"onboard", prOpts{action: "opened", author: "sperano", head: "onboard/x"},
+			open, route.Act, route.ReasonSkipBranch, skipped},
+		{"onboard, labelled", prOpts{action: "synchronize", author: "sperano", head: "onboard/x", labels: []string{"kelos:no-review"}},
+			labelled, route.Act, route.ReasonSkipBranch, skipped},
+		{"fork image-build", prOpts{action: "opened", author: "sperano", head: "image-build/x", headRepo: "fork/vigie"},
 			open, route.Dispatch, "", reviewDispatch},
+		{"prefix inside the branch", prOpts{action: "opened", author: "sperano", head: "feature/image-build/x"},
+			open, route.Dispatch, "", reviewDispatch},
+		{"labelled other branch", prOpts{action: "opened", author: "sperano", head: "feature", labels: []string{"kelos:no-review"}},
+			labelled, route.Dispatch, "", reviewDispatch},
+		{"stranger on image-build", prOpts{action: "opened", author: "mallory", head: "image-build/x"},
+			withLinked(route.State{PullRequest: byStranger}), route.Reject, route.ReasonAuthorNotAllowed, nil},
+		{"image-build draft", prOpts{action: "opened", author: "sperano", head: "image-build/x", draft: true},
+			open, route.Ignore, route.ReasonDraft, nil},
 		{"closed since", prOpts{action: "synchronize", author: "sperano", head: "feature"}, closed, route.Stale, route.ReasonPullRequestClosed, nil},
 		{"drafted since", prOpts{action: "synchronize", author: "sperano", head: "feature"}, drafted, route.Stale, route.ReasonDraft, nil},
 		{"synchronize pushed over", prOpts{action: "synchronize", author: "sperano", head: "feature", sha: oldHead}, open,
@@ -110,6 +117,20 @@ func TestReviewGates(t *testing.T) {
 	}
 }
 
+// TestBranchSkipNamesItsPrefix: the skipped checks of an image-build or
+// onboarding PR name the branch prefix their summary shows.
+func TestBranchSkipNamesItsPrefix(t *testing.T) {
+	r := router()
+	for _, head := range []string{"image-build/vigie-1", "onboard/vigie"} {
+		o := prOpts{action: "opened", author: "sperano", head: head}
+		fd := family(t, r.Decide(prEvent(t, o), withLinked(route.State{PullRequest: openPR()}), replay.Ledger{}))
+		want := route.SkipByBranch + head[:strings.Index(head, "/")+1]
+		if len(fd.Actions) != 1 || fd.Actions[0].Detail != want {
+			t.Errorf("%s: actions %+v, want one detailed %q", head, fd.Actions, want)
+		}
+	}
+}
+
 // TestReadyForReviewAfterDraftPush: a push and `gh pr ready` landing
 // together send a synchronize built while the PR was a draft and a
 // ready_for_review naming the head before the push. The ready_for_review
@@ -126,7 +147,7 @@ func TestReadyForReviewAfterDraftPush(t *testing.T) {
 	ready := prOpts{action: "ready_for_review", author: "sperano", head: "kelos/vikunja-5", sha: oldHead}
 	fd = family(t, r.Decide(prEvent(t, ready), withLinked(route.State{PullRequest: openPR()}), replay.Ledger{}))
 	expectFamily(t, fd, run.PRReview, route.Dispatch, "")
-	want := "vik-5-vigie-challenger-4-" + freshHead
+	want := "grdn-7-vigie-challenger-4-" + freshHead
 	if len(fd.Runs) != 1 || fd.Runs[0].Name != want || fd.Runs[0].Identity.HeadSHA != freshHead {
 		t.Fatalf("runs %+v, want one named %s on %s", fd.Runs, want, freshHead)
 	}
@@ -157,7 +178,7 @@ func TestReviewRunNameFromFreshBranch(t *testing.T) {
 		want string
 	}{
 		{"agent branch", prOpts{action: "opened", author: "sperano", head: "feature"}, openPR(),
-			"vik-5-vigie-challenger-4-abc12345"},
+			"grdn-7-vigie-challenger-4-abc12345"},
 		{"other branch", prOpts{action: "synchronize", author: "sperano", head: "kelos/vikunja-5"}, other,
 			"notask-vigie-challenger-4-abc12345"},
 	}
@@ -176,14 +197,14 @@ func TestReviewRunsDeduplicateAndRefuse(t *testing.T) {
 	o := prOpts{action: "synchronize", author: "sperano", head: "feature"}
 	pr := openPR()
 	pr.Files = []string{"cmd/main.go"}
-	led := replay.Ledger{Runs: []route.RunRecord{{Name: "vik-5-vigie-challenger-4-abc12345", Active: true}}}
+	led := replay.Ledger{Runs: []route.RunRecord{{Name: "grdn-7-vigie-challenger-4-abc12345", Active: true}}}
 	fd := family(t, r.Decide(prEvent(t, o), withLinked(route.State{PullRequest: pr}), led))
-	if fd.Outcome != route.Dispatch || len(fd.Runs) != 1 || fd.Runs[0].Name != "vik-5-vigie-idiomatic-go-4-abc12345" {
+	if fd.Outcome != route.Dispatch || len(fd.Runs) != 1 || fd.Runs[0].Name != "grdn-7-vigie-idiomatic-go-4-abc12345" {
 		t.Errorf("partial duplicate: %+v", fd)
 	}
-	allActive := replay.Ledger{Runs: append(slices.Clone(led.Runs), route.RunRecord{Name: "vik-5-vigie-idiomatic-go-4-abc12345", Active: true})}
+	allActive := replay.Ledger{Runs: append(slices.Clone(led.Runs), route.RunRecord{Name: "grdn-7-vigie-idiomatic-go-4-abc12345", Active: true})}
 	expectFamily(t, family(t, r.Decide(prEvent(t, o), withLinked(route.State{PullRequest: pr}), allActive)), run.PRReview, route.Duplicate, route.ReasonRunActive)
-	led.Runs = append(led.Runs, route.RunRecord{Name: "vik-5-vigie-idiomatic-go-4-abc12345", Exists: true})
+	led.Runs = append(led.Runs, route.RunRecord{Name: "grdn-7-vigie-idiomatic-go-4-abc12345", Exists: true})
 	expectFamily(t, family(t, r.Decide(prEvent(t, o), withLinked(route.State{PullRequest: pr}), led)), run.PRReview, route.Duplicate, route.ReasonRunExists)
 	none := router()
 	none.Config.CommonReviewer = nil

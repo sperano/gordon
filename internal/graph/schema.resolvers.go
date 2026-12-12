@@ -17,6 +17,11 @@ func (r *accountLimitResolver) Usage(ctx context.Context, obj *AccountLimit) (*A
 	return r.accountUsage(ctx, obj), nil
 }
 
+// ReadyToMergePullRequests is the resolver for the readyToMergePullRequests field.
+func (r *inboxResolver) ReadyToMergePullRequests(ctx context.Context, obj *Inbox) ([]TaskPullRequests, error) {
+	return r.readyToMergePullRequests(ctx, obj.ReadyToMerge)
+}
+
 // StartTask is the resolver for the startTask field.
 func (r *mutationResolver) StartTask(ctx context.Context, id ID, key string, agent *string) (*CommandReceipt, error) {
 	return r.startTask(ctx, id, key, agent)
@@ -77,6 +82,16 @@ func (r *mutationResolver) SetAgent(ctx context.Context, id ID, key string, agen
 	return r.command(ctx, id, key, event.Command{Name: event.CommandSetAgent, Agent: agent})
 }
 
+// MoveTask is the resolver for the moveTask field.
+func (r *mutationResolver) MoveTask(ctx context.Context, id ID, key string, project string) (*CommandReceipt, error) {
+	return r.command(ctx, id, key, event.Command{Name: event.CommandMove, Project: project})
+}
+
+// DeleteTask is the resolver for the deleteTask field.
+func (r *mutationResolver) DeleteTask(ctx context.Context, id ID, key string) (*CommandReceipt, error) {
+	return r.command(ctx, id, key, event.Command{Name: event.CommandDelete})
+}
+
 // CreateTask is the resolver for the createTask field.
 func (r *mutationResolver) CreateTask(ctx context.Context, project string, key string, title string, description *string, fields *NewTaskFields) (*CreateTaskReceipt, error) {
 	return r.createTask(ctx, project, key, title, description, fields)
@@ -107,6 +122,11 @@ func (r *mutationResolver) RejectSubtasks(ctx context.Context, id ID, key string
 	return r.decideSubtasks(ctx, id, key, false, proposals)
 }
 
+// EditDescription is the resolver for the editDescription field.
+func (r *mutationResolver) EditDescription(ctx context.Context, id ID, description string) (*Task, error) {
+	return r.editDescription(ctx, int64(id), description)
+}
+
 // Task is the resolver for the task field.
 func (r *queryResolver) Task(ctx context.Context, id ID) (*Task, error) {
 	return r.task(ctx, int64(id))
@@ -120,6 +140,11 @@ func (r *queryResolver) Inbox(ctx context.Context) (*Inbox, error) {
 // AccountLimits is the resolver for the accountLimits field.
 func (r *queryResolver) AccountLimits(ctx context.Context) ([]AccountLimit, error) {
 	return r.accountLimits(ctx)
+}
+
+// GithubRateLimits is the resolver for the githubRateLimits field.
+func (r *queryResolver) GithubRateLimits(ctx context.Context) ([]GitHubRateLimit, error) {
+	return r.githubRateLimits(ctx)
 }
 
 // Board is the resolver for the board field.
@@ -174,7 +199,12 @@ func (r *queryResolver) CreateTaskOutcome(ctx context.Context, project string, k
 
 // TaskByVikunjaID is the resolver for the taskByVikunjaId field.
 func (r *queryResolver) TaskByVikunjaID(ctx context.Context, vikunjaID int) (*TaskSummary, error) {
-	return r.taskByVikunjaID(ctx, int64(vikunjaID))
+	return r.taskByKey(ctx, int64(vikunjaID))
+}
+
+// SearchTasks is the resolver for the searchTasks field.
+func (r *queryResolver) SearchTasks(ctx context.Context, query string, limit *int) ([]TaskSummary, error) {
+	return r.searchTasks(ctx, query, limit)
 }
 
 // Attachments is the resolver for the attachments field.
@@ -189,12 +219,17 @@ func (r *taskResolver) Relations(ctx context.Context, obj *Task) (*Relations, er
 
 // PullRequests is the resolver for the pullRequests field.
 func (r *taskResolver) PullRequests(ctx context.Context, obj *Task) ([]PullRequest, error) {
-	return r.pullRequests(ctx, vikunjaOf(obj.VikunjaID))
+	return r.pullRequests(ctx, keyOf(obj.ID, obj.VikunjaID))
+}
+
+// Builds is the resolver for the builds field.
+func (r *taskResolver) Builds(ctx context.Context, obj *Task) ([]Build, error) {
+	return r.taskBuilds(ctx, keyOf(obj.ID, obj.VikunjaID))
 }
 
 // Runs is the resolver for the runs field.
 func (r *taskResolver) Runs(ctx context.Context, obj *Task) ([]Run, error) {
-	return r.runs(ctx, vikunjaOf(obj.VikunjaID))
+	return r.runs(ctx, keyOf(obj.ID, obj.VikunjaID))
 }
 
 // Transcript is the resolver for the transcript field.
@@ -209,12 +244,12 @@ func (r *taskResolver) Siblings(ctx context.Context, obj *Task) ([]TaskSummary, 
 
 // RunStreams is the resolver for the runStreams field.
 func (r *taskResolver) RunStreams(ctx context.Context, obj *Task) ([]RunStream, error) {
-	return r.runStreams(ctx, vikunjaOf(obj.VikunjaID))
+	return r.runStreams(ctx, keyOf(obj.ID, obj.VikunjaID))
 }
 
 // Cost is the resolver for the cost field.
 func (r *taskResolver) Cost(ctx context.Context, obj *Task) (*TaskCost, error) {
-	return r.cost(ctx, vikunjaOf(obj.VikunjaID))
+	return r.cost(ctx, keyOf(obj.ID, obj.VikunjaID))
 }
 
 // AgentSubtasks is the resolver for the agentSubtasks field.
@@ -227,8 +262,16 @@ func (r *taskResolver) ProposalState(ctx context.Context, obj *Task) (*ProposalS
 	return r.ownProposalState(ctx, obj)
 }
 
+// OwnProposal is the resolver for the ownProposal field.
+func (r *taskResolver) OwnProposal(ctx context.Context, obj *Task) (*OwnProposal, error) {
+	return r.ownProposal(ctx, obj)
+}
+
 // AccountLimit returns AccountLimitResolver implementation.
 func (r *Resolver) AccountLimit() AccountLimitResolver { return &accountLimitResolver{r} }
+
+// Inbox returns InboxResolver implementation.
+func (r *Resolver) Inbox() InboxResolver { return &inboxResolver{r} }
 
 // Mutation returns MutationResolver implementation.
 func (r *Resolver) Mutation() MutationResolver { return &mutationResolver{r} }
@@ -241,6 +284,7 @@ func (r *Resolver) Task() TaskResolver { return &taskResolver{r} }
 
 type (
 	accountLimitResolver struct{ *Resolver }
+	inboxResolver        struct{ *Resolver }
 	mutationResolver     struct{ *Resolver }
 	queryResolver        struct{ *Resolver }
 	taskResolver         struct{ *Resolver }

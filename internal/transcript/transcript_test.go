@@ -2,12 +2,14 @@ package transcript
 
 import (
 	"reflect"
+	"strings"
 	"testing"
 
 	"github.com/sperano/gordon/internal/event"
 	"github.com/sperano/gordon/internal/notice"
 	"github.com/sperano/gordon/internal/profile"
 	"github.com/sperano/gordon/internal/route"
+	"github.com/sperano/gordon/internal/run"
 	"github.com/sperano/gordon/internal/store"
 )
 
@@ -195,6 +197,37 @@ func TestPullRequestMergedFreshly(t *testing.T) {
 	}
 }
 
+// TestMergeCommitIsLinked: the link of a pull request the fresh read
+// finds merged carries its merge commit; a merge commit that is no full
+// SHA and one of an unmerged pull request are left out.
+func TestMergeCommitIsLinked(t *testing.T) {
+	sha := strings.Repeat("0123456789", 4)
+	merged := func(sha string, isMerged bool) *event.PullRequest {
+		pr := agentPR()
+		pr.Merged, pr.State, pr.MergeSHA = isMerged, "closed", sha
+		return &pr
+	}
+	cases := []struct {
+		name  string
+		fresh *event.PullRequest
+		want  string
+	}{
+		{"merged", merged(sha, true), sha},
+		{"short", merged(sha[:12], true), ""},
+		{"uppercase", merged(strings.ToUpper(strings.Repeat("abcdef0123", 4)), true), ""},
+		{"unmerged", merged(sha, false), ""},
+	}
+	for _, c := range cases {
+		delivery := agentPR()
+		delivery.Merged = true
+		got := Of(config(), prEventOf("closed", delivery), route.State{PullRequest: c.fresh}, route.Decision{})
+		want := []store.PRLink{{Repository: repo, Number: 52, TaskID: taskID, MergeSHA: c.want}}
+		if !reflect.DeepEqual(got.Links, want) {
+			t.Errorf("%s: links %+v, want %+v", c.name, got.Links, want)
+		}
+	}
+}
+
 func TestPullRequestOtherActionLinksOnly(t *testing.T) {
 	got := Of(config(), prEventOf("synchronize", agentPR()), route.State{}, route.Decision{})
 	if want := (store.Transcript{Links: link()}); !reflect.DeepEqual(got, want) {
@@ -354,5 +387,43 @@ func TestInlineCommentRecordsItsReview(t *testing.T) {
 		if len(got.Entries) != 1 || got.Entries[0].ReviewKey != c.want {
 			t.Errorf("%s: %+v, want one entry with review key %q", name, got.Entries, c.want)
 		}
+	}
+}
+
+// TestGordonBranchLinksTheTaskRead: a pull request on a kelos/task-<id>
+// branch links the Vikunja task its Gordon id resolved to, once the
+// decision read that task (fresh, or as the pull request's linked task);
+// unread, or read for another Gordon id, it links nothing (its pull
+// request event, which needs the link, records nothing either).
+func TestGordonBranchLinksTheTaskRead(t *testing.T) {
+	const gordonID = 90
+	pr := agentPR()
+	pr.HeadRef = run.GordonRef(gordonID).Branch()
+	ref := run.GordonRef(gordonID)
+	cases := []struct {
+		name   string
+		st     route.State
+		linked bool
+	}{
+		{"fresh task", route.State{Task: &event.Task{ID: taskID, GordonID: gordonID}}, true},
+		{"linked task", route.State{PRTask: &route.PRTask{Ref: ref, ID: taskID}}, true},
+		{"unread", route.State{}, false},
+		{"another Gordon id", route.State{Task: &event.Task{ID: taskID, GordonID: gordonID + 1}}, false},
+		{"linked to another branch", route.State{PRTask: &route.PRTask{Ref: run.VikunjaRef(gordonID), ID: taskID}}, false},
+		{"linked without a Vikunja task", route.State{PRTask: &route.PRTask{Ref: ref}}, false},
+	}
+	for _, c := range cases {
+		t.Run(c.name, func(t *testing.T) {
+			got := Of(config(), prEventOf("opened", pr), c.st, route.Decision{})
+			if !c.linked {
+				if !reflect.DeepEqual(got, store.Transcript{}) {
+					t.Fatalf("%+v, want nothing: a pull request event belongs to a linked task", got)
+				}
+				return
+			}
+			if !reflect.DeepEqual(got.Links, link()) || len(got.Entries) != 1 || got.Entries[0].TaskID != taskID {
+				t.Errorf("links %+v entries %+v, want the link and the opened event of task %d", got.Links, got.Entries, taskID)
+			}
+		})
 	}
 }

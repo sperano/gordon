@@ -90,7 +90,7 @@ func (d *diff) task(st store.ImportState) {
 	check("origin", exp.Row.Origin != store.OriginNone && st.Row.Origin != exp.Row.Origin)
 	check("status", exp.Close != "" && st.Row.Status != store.StatusDone && st.Row.Status != store.StatusWontDo)
 	check("archived", st.Archived != archive)
-	check("description", st.Description == nil || *st.Description != exp.Description)
+	check("description", !st.DescriptionEdited && (st.Description == nil || *st.Description != exp.Description))
 	check("created", !exp.CreatedAt.IsZero() && !st.CreatedAt.Equal(exp.CreatedAt))
 	check("import record", !st.Imported)
 	// The fields Gordon does not model live only in the snapshot.

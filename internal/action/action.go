@@ -29,6 +29,12 @@ const (
 	// draft sweep's, also carries the draft record's time).
 	MarkReady     Kind = "mark-ready"
 	SkippedChecks Kind = "post-skipped-checks"
+	// ReviewCheck completes, as failed, the review check its review run
+	// left unfinished on the head it reviewed, and posts the notice
+	// saying so: Value is "<check>@<head SHA>", Detail
+	// "<run>@<the run's end, RFC 3339>" ("" after the @ when unknown).
+	// Its key carries the run, so each run's end is its own intent.
+	ReviewCheck Kind = "complete-review-check"
 	// Assign assigns a Vikunja task to the user Value unless an agent
 	// user already has it.
 	Assign Kind = "assign"
@@ -59,6 +65,10 @@ const (
 	// Value (auto_merge.py); Detail is the Vikunja task a refusal is
 	// reported on.
 	MergePullRequest Kind = "merge-pull-request"
+	// ClosePullRequest closes the target pull request unmerged (a delete
+	// command's, once per command: its key ends the action's); one merged
+	// or closed already is left as it is.
+	ClosePullRequest Kind = "close-pull-request"
 	// CreatePushTask creates the Vikunja task of the push-trigger rule
 	// Value for the commit Detail in the target project, with its labels
 	// and its agent user, then queues its start command, unless an undone
@@ -82,10 +92,10 @@ const (
 	// the subtask's description carries as its mark); Detail is the
 	// subtask's title and HTML description (route.SubtaskSpec, JSON).
 	CreateSubtask Kind = "create-subtask"
-	// CreateTask creates a task in the target Vikunja project, once per
-	// Value (the create-task command's key, which the task's description
-	// carries as its mark), sets it up (labels, agent, relations, the
-	// row's typed fields) and queues its first message; Detail is the
+	// CreateTask creates a task in Gordon alone (no Vikunja task) in the
+	// target project, once per Value (the create-task command's key, its
+	// create key's), with its labels, agent, relations and the row's
+	// typed fields, and queues its first message; Detail is the
 	// task as decided (route.NewTaskSpec, JSON).
 	CreateTask Kind = "create-task"
 	// AskSession posts an ask-lane message to the target Kelos Session
@@ -103,6 +113,16 @@ const (
 	// task's row's agent set to Value. The owner's set-agent command,
 	// once per command (its key ends the action's).
 	SetAgent Kind = "set-agent"
+	// SetResources sets the target task's row's cores and memory
+	// choices to Detail's (event.CommandResources, JSON; "" for none):
+	// the owner's set-resources command, once per command (its key ends
+	// the action's).
+	SetResources Kind = "set-resources"
+	// MoveTask moves the target task to the Vikunja project whose id is
+	// Value, the configured project Detail names: its Vikunja task's
+	// project, then its row's. A move command, once per command (its
+	// key ends the action's).
+	MoveTask Kind = "move-task"
 )
 
 // The values of a SetFixSuggestions action.
@@ -230,5 +250,16 @@ func Ready(repo string, number int, runName string) Action {
 func StaleReady(repo string, number int, runName string, draftedAt time.Time) Action {
 	a := Ready(repo, number, runName)
 	a.Key += ":" + strconv.FormatInt(draftedAt.UnixMicro(), 10)
+	return a
+}
+
+// UnfinishedReview is the complete-review-check action of a review run
+// that ended at ended (RFC 3339, "" when unknown): its key carries the
+// check, the head and the run, so a repeated observation of the run's
+// end queues nothing more.
+func UnfinishedReview(repo string, number int, check, sha, runName, ended string) Action {
+	a := New(ReviewCheck, PullRequest(repo, number), check+"@"+sha)
+	a.Detail = runName + "@" + ended
+	a.Key += ":" + runName
 	return a
 }

@@ -70,25 +70,28 @@
       "url": "https://github.com/sperano/lucarne/pull/7"
     },
     "pr_task": {
+      "ref": {
+        "id": 4401
+      },
       "id": 4401,
-      "agent": "claude-opus"
+      "agent": "claude-opus",
+      "gordon_id": 401
     }
   },
-  "ledger": {},
   "expect": {
     "delivery_key": "github/delivery/gordon-conflict/sperano/lucarne/lucarne/x/1",
     "families": [
       {
         "actions": [
           {
-            "key": "submit-task:kelos/kelos-agents/vik-4401-lucarne-conflict-7-11111111-01234567",
+            "key": "submit-task:kelos/kelos-agents/grdn-401-lucarne-conflict-7-11111111-01234567",
             "kind": "submit-task",
-            "target": "kelos/kelos-agents/vik-4401-lucarne-conflict-7-11111111-01234567"
+            "target": "kelos/kelos-agents/grdn-401-lucarne-conflict-7-11111111-01234567"
           },
           {
-            "after": "submit-task:kelos/kelos-agents/vik-4401-lucarne-conflict-7-11111111-01234567",
-            "detail": "vik-4401-lucarne-conflict-7-11111111-01234567",
-            "key": "post-notice:github/sperano/lucarne/pull/7:start:vik-4401-lucarne-conflict-7-11111111-01234567",
+            "after": "submit-task:kelos/kelos-agents/grdn-401-lucarne-conflict-7-11111111-01234567",
+            "detail": "grdn-401-lucarne-conflict-7-11111111-01234567",
+            "key": "post-notice:github/sperano/lucarne/pull/7:start:grdn-401-lucarne-conflict-7-11111111-01234567",
             "kind": "post-notice",
             "target": "github/sperano/lucarne/pull/7",
             "value": "start"
@@ -107,9 +110,11 @@
               "pr": 7,
               "project": "lucarne",
               "variant": "claude-opus",
-              "workspace": "lucarne"
+              "workspace": "lucarne",
+              "gordon_task_id": 401,
+              "gordon_lead": true
             },
-            "name": "vik-4401-lucarne-conflict-7-11111111-01234567",
+            "name": "grdn-401-lucarne-conflict-7-11111111-01234567",
             "profile": {
               "agent": "claude-code",
               "capabilities": [

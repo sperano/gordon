@@ -30,6 +30,7 @@ type Config = graphql.Config[ResolverRoot, DirectiveRoot, ComplexityRoot]
 
 type ResolverRoot interface {
 	AccountLimit() AccountLimitResolver
+	Inbox() InboxResolver
 	Mutation() MutationResolver
 	Query() QueryResolver
 	Subscription() SubscriptionResolver
@@ -51,6 +52,7 @@ type ComplexityRoot struct {
 	}
 
 	AccountUsage struct {
+		Account func(childComplexity int) int
 		Error   func(childComplexity int) int
 		Plan    func(childComplexity int) int
 		ReadAt  func(childComplexity int) int
@@ -212,10 +214,24 @@ type ComplexityRoot struct {
 		Task      func(childComplexity int) int
 	}
 
+	CoreChoice struct {
+		Cores func(childComplexity int) int
+		Name  func(childComplexity int) int
+	}
+
 	CreateTaskReceipt struct {
 		Command   func(childComplexity int) int
 		Duplicate func(childComplexity int) int
 		Project   func(childComplexity int) int
+	}
+
+	GitHubRateLimit struct {
+		Limit     func(childComplexity int) int
+		ReadAt    func(childComplexity int) int
+		Remaining func(childComplexity int) int
+		ResetsAt  func(childComplexity int) int
+		Resource  func(childComplexity int) int
+		Used      func(childComplexity int) int
 	}
 
 	GraphEdge struct {
@@ -224,9 +240,10 @@ type ComplexityRoot struct {
 	}
 
 	Inbox struct {
-		ReadyToMerge func(childComplexity int) int
-		Review       func(childComplexity int) int
-		WaitingOnYou func(childComplexity int) int
+		ReadyToMerge             func(childComplexity int) int
+		ReadyToMergePullRequests func(childComplexity int) int
+		Review                   func(childComplexity int) int
+		WaitingOnYou             func(childComplexity int) int
 	}
 
 	LimitWindow struct {
@@ -235,6 +252,11 @@ type ComplexityRoot struct {
 		ResetsAt   func(childComplexity int) int
 		StoppedAt  func(childComplexity int) int
 		Type       func(childComplexity int) int
+	}
+
+	MemoryChoice struct {
+		Memory func(childComplexity int) int
+		Name   func(childComplexity int) int
 	}
 
 	MintedApiToken struct {
@@ -250,8 +272,11 @@ type ComplexityRoot struct {
 		CloseTask             func(childComplexity int, id ID, key string) int
 		CompleteTask          func(childComplexity int, id ID, key string) int
 		CreateTask            func(childComplexity int, project string, key string, title string, description *string, fields *NewTaskFields) int
+		DeleteTask            func(childComplexity int, id ID, key string) int
+		EditDescription       func(childComplexity int, id ID, description string) int
 		MergeWhenGreen        func(childComplexity int, id ID, key string) int
 		MintAPIToken          func(childComplexity int, name string, expiresInDays *int) int
+		MoveTask              func(childComplexity int, id ID, key string, project string) int
 		OnboardProject        func(childComplexity int, key string, project NewProjectInput, start *bool) int
 		RejectSubtasks        func(childComplexity int, id ID, key string, proposals []ID) int
 		Rereview              func(childComplexity int, id ID, key string) int
@@ -261,9 +286,11 @@ type ComplexityRoot struct {
 		SendMessage           func(childComplexity int, id ID, key string, mode MessageMode, text string) int
 		SetAgent              func(childComplexity int, id ID, key string, agent string) int
 		SetFixSuggestions     func(childComplexity int, id ID, key string, on bool) int
+		SetPriority           func(childComplexity int, id ID, priority *TaskPriority) int
 		SetProjectArchived    func(childComplexity int, project string, archived bool) int
 		SetProjectFavorite    func(childComplexity int, project string, favorite bool) int
 		SetRelation           func(childComplexity int, id ID, key string, kind RelationKind, other ID, remove *bool) int
+		SetResources          func(childComplexity int, id ID, key string, cores string, memory string) int
 		SnoozeTask            func(childComplexity int, id ID, days *int, until *time.Time, untilUnblocked *bool) int
 		StartTask             func(childComplexity int, id ID, key string, agent *string) int
 		UnsnoozeTask          func(childComplexity int, id ID) int
@@ -285,12 +312,21 @@ type ComplexityRoot struct {
 	}
 
 	NewTaskProject struct {
-		Agents        func(childComplexity int) int
-		DefaultAgent  func(childComplexity int) int
-		DefaultEffort func(childComplexity int) int
-		DefaultMode   func(childComplexity int) int
-		Modes         func(childComplexity int) int
-		Project       func(childComplexity int) int
+		Agents           func(childComplexity int) int
+		Cores            func(childComplexity int) int
+		DefaultAgent     func(childComplexity int) int
+		DefaultAutoMerge func(childComplexity int) int
+		DefaultEffort    func(childComplexity int) int
+		DefaultMode      func(childComplexity int) int
+		Memory           func(childComplexity int) int
+		Modes            func(childComplexity int) int
+		Project          func(childComplexity int) int
+	}
+
+	OwnProposal struct {
+		ID     func(childComplexity int) int
+		Parent func(childComplexity int) int
+		State  func(childComplexity int) int
 	}
 
 	PendingWake struct {
@@ -300,11 +336,13 @@ type ComplexityRoot struct {
 
 	ProjectEntry struct {
 		Archived func(childComplexity int) int
+		Color    func(childComplexity int) int
 		Favorite func(childComplexity int) int
 		Name     func(childComplexity int) int
 	}
 
 	ProjectSettings struct {
+		Color            func(childComplexity int) int
 		ConcurrencySlots func(childComplexity int) int
 		DefaultAgent     func(childComplexity int) int
 		DefaultEffort    func(childComplexity int) int
@@ -319,6 +357,7 @@ type ComplexityRoot struct {
 	ProjectSettingsPage struct {
 		Agents              func(childComplexity int) int
 		AskLane             func(childComplexity int) int
+		ColorPresets        func(childComplexity int) int
 		MaxConcurrencySlots func(childComplexity int) int
 		Modes               func(childComplexity int) int
 		Project             func(childComplexity int) int
@@ -330,6 +369,7 @@ type ComplexityRoot struct {
 	}
 
 	PullRequest struct {
+		MergeSha   func(childComplexity int) int
 		Number     func(childComplexity int) int
 		Repository func(childComplexity int) int
 		URL        func(childComplexity int) int
@@ -339,9 +379,11 @@ type ComplexityRoot struct {
 		APITokens         func(childComplexity int) int
 		AccountLimits     func(childComplexity int) int
 		Board             func(childComplexity int, project *string) int
+		BuildOutput       func(childComplexity int, taskName string) int
 		Builds            func(childComplexity int) int
 		CommandOutcome    func(childComplexity int, id ID, key string) int
 		CreateTaskOutcome func(childComplexity int, project string, key string) int
+		GithubRateLimits  func(childComplexity int) int
 		Inbox             func(childComplexity int) int
 		NewProjectOptions func(childComplexity int) int
 		NewTaskOptions    func(childComplexity int) int
@@ -350,6 +392,7 @@ type ComplexityRoot struct {
 		ProjectSettings   func(childComplexity int, project *string) int
 		Projects          func(childComplexity int) int
 		RunEvents         func(childComplexity int, taskUID string, after *ID, limit *int) int
+		SearchTasks       func(childComplexity int, query string, limit *int) int
 		Task              func(childComplexity int, id ID) int
 		TaskByVikunjaID   func(childComplexity int, vikunjaID int) int
 		TaskGraph         func(childComplexity int, id ID) int
@@ -357,11 +400,14 @@ type ComplexityRoot struct {
 
 	QuickAdd struct {
 		Agent       func(childComplexity int) int
+		AutoMerge   func(childComplexity int) int
 		Chips       func(childComplexity int) int
+		Cores       func(childComplexity int) int
 		Effort      func(childComplexity int) int
 		Line        func(childComplexity int) int
 		Local       func(childComplexity int) int
 		ManualSteps func(childComplexity int) int
+		Memory      func(childComplexity int) int
 		Mode        func(childComplexity int) int
 		Ok          func(childComplexity int) int
 		Problems    func(childComplexity int) int
@@ -397,6 +443,7 @@ type ComplexityRoot struct {
 	Run struct {
 		Agent      func(childComplexity int) int
 		CreatedAt  func(childComplexity int) int
+		End        func(childComplexity int) int
 		Family     func(childComplexity int) int
 		Generation func(childComplexity int) int
 		Name       func(childComplexity int) int
@@ -416,6 +463,18 @@ type ComplexityRoot struct {
 		Status    func(childComplexity int) int
 		TaskUID   func(childComplexity int) int
 		Tokens    func(childComplexity int) int
+	}
+
+	RunEnd struct {
+		CompletedAt     func(childComplexity int) int
+		DurationSeconds func(childComplexity int) int
+		ExitCode        func(childComplexity int) int
+		HeadSha         func(childComplexity int) int
+		Message         func(childComplexity int) int
+		Phase           func(childComplexity int) int
+		Reason          func(childComplexity int) int
+		Response        func(childComplexity int) int
+		StartedAt       func(childComplexity int) int
 	}
 
 	RunEvent struct {
@@ -474,18 +533,29 @@ type ComplexityRoot struct {
 		Agents                func(childComplexity int) int
 		Archived              func(childComplexity int) int
 		Attachments           func(childComplexity int) int
+		AutoMerge             func(childComplexity int) int
+		Builds                func(childComplexity int) int
+		CoreChoices           func(childComplexity int) int
+		Cores                 func(childComplexity int) int
 		Cost                  func(childComplexity int) int
 		CreatedAt             func(childComplexity int) int
+		Deleted               func(childComplexity int) int
 		Description           func(childComplexity int) int
+		DescriptionFormat     func(childComplexity int) int
 		Effort                func(childComplexity int) int
 		FixSuggestions        func(childComplexity int) int
 		ID                    func(childComplexity int) int
 		Local                 func(childComplexity int) int
 		ManualSteps           func(childComplexity int) int
+		Memory                func(childComplexity int) int
+		MemoryChoices         func(childComplexity int) int
 		MessageModes          func(childComplexity int) int
 		Mode                  func(childComplexity int) int
+		MoveProjects          func(childComplexity int) int
 		OpenBlockers          func(childComplexity int) int
 		Origin                func(childComplexity int) int
+		OwnProposal           func(childComplexity int) int
+		Priority              func(childComplexity int) int
 		Project               func(childComplexity int) int
 		ProposalState         func(childComplexity int) int
 		PullRequests          func(childComplexity int) int
@@ -523,10 +593,17 @@ type ComplexityRoot struct {
 		Task  func(childComplexity int) int
 	}
 
+	TaskPullRequests struct {
+		PullRequests func(childComplexity int) int
+		Task         func(childComplexity int) int
+	}
+
 	TaskSummary struct {
 		Agent                 func(childComplexity int) int
 		Archived              func(childComplexity int) int
+		AutoMerge             func(childComplexity int) int
 		CreatedAt             func(childComplexity int) int
+		Deleted               func(childComplexity int) int
 		Effort                func(childComplexity int) int
 		FixSuggestions        func(childComplexity int) int
 		ID                    func(childComplexity int) int
@@ -535,6 +612,7 @@ type ComplexityRoot struct {
 		Mode                  func(childComplexity int) int
 		OpenBlockers          func(childComplexity int) int
 		Origin                func(childComplexity int) int
+		Priority              func(childComplexity int) int
 		Project               func(childComplexity int) int
 		SnoozedUntil          func(childComplexity int) int
 		SnoozedUntilUnblocked func(childComplexity int) int
@@ -584,6 +662,9 @@ type ComplexityRoot struct {
 type AccountLimitResolver interface {
 	Usage(ctx context.Context, obj *AccountLimit) (*AccountUsage, error)
 }
+type InboxResolver interface {
+	ReadyToMergePullRequests(ctx context.Context, obj *Inbox) ([]TaskPullRequests, error)
+}
 type MutationResolver interface {
 	StartTask(ctx context.Context, id ID, key string, agent *string) (*CommandReceipt, error)
 	CancelTask(ctx context.Context, id ID, key string) (*CommandReceipt, error)
@@ -597,12 +678,15 @@ type MutationResolver interface {
 	SendMessage(ctx context.Context, id ID, key string, mode MessageMode, text string) (*CommandReceipt, error)
 	SetFixSuggestions(ctx context.Context, id ID, key string, on bool) (*CommandReceipt, error)
 	SetAgent(ctx context.Context, id ID, key string, agent string) (*CommandReceipt, error)
+	MoveTask(ctx context.Context, id ID, key string, project string) (*CommandReceipt, error)
+	DeleteTask(ctx context.Context, id ID, key string) (*CommandReceipt, error)
 	CreateTask(ctx context.Context, project string, key string, title string, description *string, fields *NewTaskFields) (*CreateTaskReceipt, error)
 	UpdateProjectSettings(ctx context.Context, project string, settings ProjectSettingsInput, ifUpdatedAt *time.Time) (*ProjectSettings, error)
 	AttachUploads(ctx context.Context, id ID, uploads []ID) ([]Attachment, error)
 	OnboardProject(ctx context.Context, key string, project NewProjectInput, start *bool) (*CreateTaskReceipt, error)
 	ApproveSubtasks(ctx context.Context, id ID, key string, proposals []ID) (*CommandReceipt, error)
 	RejectSubtasks(ctx context.Context, id ID, key string, proposals []ID) (*CommandReceipt, error)
+	EditDescription(ctx context.Context, id ID, description string) (*Task, error)
 	MintAPIToken(ctx context.Context, name string, expiresInDays *int) (*MintedAPIToken, error)
 	RevokeAPIToken(ctx context.Context, id ID) (*APIToken, error)
 	SetProjectFavorite(ctx context.Context, project string, favorite bool) (*ProjectEntry, error)
@@ -610,11 +694,14 @@ type MutationResolver interface {
 	CancelBuild(ctx context.Context, id string) (*CancelBuildResult, error)
 	SnoozeTask(ctx context.Context, id ID, days *int, until *time.Time, untilUnblocked *bool) (*TaskSummary, error)
 	UnsnoozeTask(ctx context.Context, id ID) (*TaskSummary, error)
+	SetResources(ctx context.Context, id ID, key string, cores string, memory string) (*CommandReceipt, error)
+	SetPriority(ctx context.Context, id ID, priority *TaskPriority) (*TaskSummary, error)
 }
 type QueryResolver interface {
 	Task(ctx context.Context, id ID) (*Task, error)
 	Inbox(ctx context.Context) (*Inbox, error)
 	AccountLimits(ctx context.Context) ([]AccountLimit, error)
+	GithubRateLimits(ctx context.Context) ([]GitHubRateLimit, error)
 	Board(ctx context.Context, project *string) (*Board, error)
 	TaskGraph(ctx context.Context, id ID) (*TaskGraph, error)
 	Projects(ctx context.Context) ([]string, error)
@@ -626,9 +713,11 @@ type QueryResolver interface {
 	CommandOutcome(ctx context.Context, id ID, key string) (*CommandOutcome, error)
 	CreateTaskOutcome(ctx context.Context, project string, key string) (*CommandOutcome, error)
 	TaskByVikunjaID(ctx context.Context, vikunjaID int) (*TaskSummary, error)
+	SearchTasks(ctx context.Context, query string, limit *int) ([]TaskSummary, error)
 	APITokens(ctx context.Context) (*APITokens, error)
 	ProjectList(ctx context.Context) ([]ProjectEntry, error)
 	Builds(ctx context.Context) (*Builds, error)
+	BuildOutput(ctx context.Context, taskName string) (*RunStream, error)
 }
 type SubscriptionResolver interface {
 	Builds(ctx context.Context) (<-chan *Builds, error)
@@ -637,6 +726,7 @@ type TaskResolver interface {
 	Attachments(ctx context.Context, obj *Task) ([]Attachment, error)
 	Relations(ctx context.Context, obj *Task) (*Relations, error)
 	PullRequests(ctx context.Context, obj *Task) ([]PullRequest, error)
+	Builds(ctx context.Context, obj *Task) ([]Build, error)
 	Runs(ctx context.Context, obj *Task) ([]Run, error)
 	Transcript(ctx context.Context, obj *Task, after *ID, limit *int) (*TranscriptPage, error)
 	Siblings(ctx context.Context, obj *Task) ([]TaskSummary, error)
@@ -644,6 +734,7 @@ type TaskResolver interface {
 	Cost(ctx context.Context, obj *Task) (*TaskCost, error)
 	AgentSubtasks(ctx context.Context, obj *Task) (*AgentSubtasks, error)
 	ProposalState(ctx context.Context, obj *Task) (*ProposalState, error)
+	OwnProposal(ctx context.Context, obj *Task) (*OwnProposal, error)
 }
 
 // endregion ************************** generated!.gotpl **************************
@@ -701,6 +792,12 @@ func (e *executableSchema) Complexity(ctx context.Context, typeName, field strin
 
 		return e.ComplexityRoot.AccountLimit.Windows(childComplexity), true
 
+	case "AccountUsage.account":
+		if e.ComplexityRoot.AccountUsage.Account == nil {
+			break
+		}
+
+		return e.ComplexityRoot.AccountUsage.Account(childComplexity), true
 	case "AccountUsage.error":
 		if e.ComplexityRoot.AccountUsage.Error == nil {
 			break
@@ -1333,6 +1430,19 @@ func (e *executableSchema) Complexity(ctx context.Context, typeName, field strin
 
 		return e.ComplexityRoot.CommandReceipt.Task(childComplexity), true
 
+	case "CoreChoice.cores":
+		if e.ComplexityRoot.CoreChoice.Cores == nil {
+			break
+		}
+
+		return e.ComplexityRoot.CoreChoice.Cores(childComplexity), true
+	case "CoreChoice.name":
+		if e.ComplexityRoot.CoreChoice.Name == nil {
+			break
+		}
+
+		return e.ComplexityRoot.CoreChoice.Name(childComplexity), true
+
 	case "CreateTaskReceipt.command":
 		if e.ComplexityRoot.CreateTaskReceipt.Command == nil {
 			break
@@ -1351,6 +1461,43 @@ func (e *executableSchema) Complexity(ctx context.Context, typeName, field strin
 		}
 
 		return e.ComplexityRoot.CreateTaskReceipt.Project(childComplexity), true
+
+	case "GitHubRateLimit.limit":
+		if e.ComplexityRoot.GitHubRateLimit.Limit == nil {
+			break
+		}
+
+		return e.ComplexityRoot.GitHubRateLimit.Limit(childComplexity), true
+	case "GitHubRateLimit.readAt":
+		if e.ComplexityRoot.GitHubRateLimit.ReadAt == nil {
+			break
+		}
+
+		return e.ComplexityRoot.GitHubRateLimit.ReadAt(childComplexity), true
+	case "GitHubRateLimit.remaining":
+		if e.ComplexityRoot.GitHubRateLimit.Remaining == nil {
+			break
+		}
+
+		return e.ComplexityRoot.GitHubRateLimit.Remaining(childComplexity), true
+	case "GitHubRateLimit.resetsAt":
+		if e.ComplexityRoot.GitHubRateLimit.ResetsAt == nil {
+			break
+		}
+
+		return e.ComplexityRoot.GitHubRateLimit.ResetsAt(childComplexity), true
+	case "GitHubRateLimit.resource":
+		if e.ComplexityRoot.GitHubRateLimit.Resource == nil {
+			break
+		}
+
+		return e.ComplexityRoot.GitHubRateLimit.Resource(childComplexity), true
+	case "GitHubRateLimit.used":
+		if e.ComplexityRoot.GitHubRateLimit.Used == nil {
+			break
+		}
+
+		return e.ComplexityRoot.GitHubRateLimit.Used(childComplexity), true
 
 	case "GraphEdge.blockedBy":
 		if e.ComplexityRoot.GraphEdge.BlockedBy == nil {
@@ -1371,6 +1518,12 @@ func (e *executableSchema) Complexity(ctx context.Context, typeName, field strin
 		}
 
 		return e.ComplexityRoot.Inbox.ReadyToMerge(childComplexity), true
+	case "Inbox.readyToMergePullRequests":
+		if e.ComplexityRoot.Inbox.ReadyToMergePullRequests == nil {
+			break
+		}
+
+		return e.ComplexityRoot.Inbox.ReadyToMergePullRequests(childComplexity), true
 	case "Inbox.review":
 		if e.ComplexityRoot.Inbox.Review == nil {
 			break
@@ -1414,6 +1567,19 @@ func (e *executableSchema) Complexity(ctx context.Context, typeName, field strin
 		}
 
 		return e.ComplexityRoot.LimitWindow.Type(childComplexity), true
+
+	case "MemoryChoice.memory":
+		if e.ComplexityRoot.MemoryChoice.Memory == nil {
+			break
+		}
+
+		return e.ComplexityRoot.MemoryChoice.Memory(childComplexity), true
+	case "MemoryChoice.name":
+		if e.ComplexityRoot.MemoryChoice.Name == nil {
+			break
+		}
+
+		return e.ComplexityRoot.MemoryChoice.Name(childComplexity), true
 
 	case "MintedApiToken.secret":
 		if e.ComplexityRoot.MintedApiToken.Secret == nil {
@@ -1505,6 +1671,28 @@ func (e *executableSchema) Complexity(ctx context.Context, typeName, field strin
 		}
 
 		return e.ComplexityRoot.Mutation.CreateTask(childComplexity, args["project"].(string), args["key"].(string), args["title"].(string), args["description"].(*string), args["fields"].(*NewTaskFields)), true
+	case "Mutation.deleteTask":
+		if e.ComplexityRoot.Mutation.DeleteTask == nil {
+			break
+		}
+
+		args, err := ec.field_Mutation_deleteTask_args(ctx, rawArgs)
+		if err != nil {
+			return 0, false
+		}
+
+		return e.ComplexityRoot.Mutation.DeleteTask(childComplexity, args["id"].(ID), args["key"].(string)), true
+	case "Mutation.editDescription":
+		if e.ComplexityRoot.Mutation.EditDescription == nil {
+			break
+		}
+
+		args, err := ec.field_Mutation_editDescription_args(ctx, rawArgs)
+		if err != nil {
+			return 0, false
+		}
+
+		return e.ComplexityRoot.Mutation.EditDescription(childComplexity, args["id"].(ID), args["description"].(string)), true
 	case "Mutation.mergeWhenGreen":
 		if e.ComplexityRoot.Mutation.MergeWhenGreen == nil {
 			break
@@ -1527,6 +1715,17 @@ func (e *executableSchema) Complexity(ctx context.Context, typeName, field strin
 		}
 
 		return e.ComplexityRoot.Mutation.MintAPIToken(childComplexity, args["name"].(string), args["expiresInDays"].(*int)), true
+	case "Mutation.moveTask":
+		if e.ComplexityRoot.Mutation.MoveTask == nil {
+			break
+		}
+
+		args, err := ec.field_Mutation_moveTask_args(ctx, rawArgs)
+		if err != nil {
+			return 0, false
+		}
+
+		return e.ComplexityRoot.Mutation.MoveTask(childComplexity, args["id"].(ID), args["key"].(string), args["project"].(string)), true
 	case "Mutation.onboardProject":
 		if e.ComplexityRoot.Mutation.OnboardProject == nil {
 			break
@@ -1626,6 +1825,17 @@ func (e *executableSchema) Complexity(ctx context.Context, typeName, field strin
 		}
 
 		return e.ComplexityRoot.Mutation.SetFixSuggestions(childComplexity, args["id"].(ID), args["key"].(string), args["on"].(bool)), true
+	case "Mutation.setPriority":
+		if e.ComplexityRoot.Mutation.SetPriority == nil {
+			break
+		}
+
+		args, err := ec.field_Mutation_setPriority_args(ctx, rawArgs)
+		if err != nil {
+			return 0, false
+		}
+
+		return e.ComplexityRoot.Mutation.SetPriority(childComplexity, args["id"].(ID), args["priority"].(*TaskPriority)), true
 	case "Mutation.setProjectArchived":
 		if e.ComplexityRoot.Mutation.SetProjectArchived == nil {
 			break
@@ -1659,6 +1869,17 @@ func (e *executableSchema) Complexity(ctx context.Context, typeName, field strin
 		}
 
 		return e.ComplexityRoot.Mutation.SetRelation(childComplexity, args["id"].(ID), args["key"].(string), args["kind"].(RelationKind), args["other"].(ID), args["remove"].(*bool)), true
+	case "Mutation.setResources":
+		if e.ComplexityRoot.Mutation.SetResources == nil {
+			break
+		}
+
+		args, err := ec.field_Mutation_setResources_args(ctx, rawArgs)
+		if err != nil {
+			return 0, false
+		}
+
+		return e.ComplexityRoot.Mutation.SetResources(childComplexity, args["id"].(ID), args["key"].(string), args["cores"].(string), args["memory"].(string)), true
 	case "Mutation.snoozeTask":
 		if e.ComplexityRoot.Mutation.SnoozeTask == nil {
 			break
@@ -1760,12 +1981,24 @@ func (e *executableSchema) Complexity(ctx context.Context, typeName, field strin
 		}
 
 		return e.ComplexityRoot.NewTaskProject.Agents(childComplexity), true
+	case "NewTaskProject.cores":
+		if e.ComplexityRoot.NewTaskProject.Cores == nil {
+			break
+		}
+
+		return e.ComplexityRoot.NewTaskProject.Cores(childComplexity), true
 	case "NewTaskProject.defaultAgent":
 		if e.ComplexityRoot.NewTaskProject.DefaultAgent == nil {
 			break
 		}
 
 		return e.ComplexityRoot.NewTaskProject.DefaultAgent(childComplexity), true
+	case "NewTaskProject.defaultAutoMerge":
+		if e.ComplexityRoot.NewTaskProject.DefaultAutoMerge == nil {
+			break
+		}
+
+		return e.ComplexityRoot.NewTaskProject.DefaultAutoMerge(childComplexity), true
 	case "NewTaskProject.defaultEffort":
 		if e.ComplexityRoot.NewTaskProject.DefaultEffort == nil {
 			break
@@ -1778,6 +2011,12 @@ func (e *executableSchema) Complexity(ctx context.Context, typeName, field strin
 		}
 
 		return e.ComplexityRoot.NewTaskProject.DefaultMode(childComplexity), true
+	case "NewTaskProject.memory":
+		if e.ComplexityRoot.NewTaskProject.Memory == nil {
+			break
+		}
+
+		return e.ComplexityRoot.NewTaskProject.Memory(childComplexity), true
 	case "NewTaskProject.modes":
 		if e.ComplexityRoot.NewTaskProject.Modes == nil {
 			break
@@ -1790,6 +2029,25 @@ func (e *executableSchema) Complexity(ctx context.Context, typeName, field strin
 		}
 
 		return e.ComplexityRoot.NewTaskProject.Project(childComplexity), true
+
+	case "OwnProposal.id":
+		if e.ComplexityRoot.OwnProposal.ID == nil {
+			break
+		}
+
+		return e.ComplexityRoot.OwnProposal.ID(childComplexity), true
+	case "OwnProposal.parent":
+		if e.ComplexityRoot.OwnProposal.Parent == nil {
+			break
+		}
+
+		return e.ComplexityRoot.OwnProposal.Parent(childComplexity), true
+	case "OwnProposal.state":
+		if e.ComplexityRoot.OwnProposal.State == nil {
+			break
+		}
+
+		return e.ComplexityRoot.OwnProposal.State(childComplexity), true
 
 	case "PendingWake.id":
 		if e.ComplexityRoot.PendingWake.ID == nil {
@@ -1810,6 +2068,12 @@ func (e *executableSchema) Complexity(ctx context.Context, typeName, field strin
 		}
 
 		return e.ComplexityRoot.ProjectEntry.Archived(childComplexity), true
+	case "ProjectEntry.color":
+		if e.ComplexityRoot.ProjectEntry.Color == nil {
+			break
+		}
+
+		return e.ComplexityRoot.ProjectEntry.Color(childComplexity), true
 	case "ProjectEntry.favorite":
 		if e.ComplexityRoot.ProjectEntry.Favorite == nil {
 			break
@@ -1823,6 +2087,12 @@ func (e *executableSchema) Complexity(ctx context.Context, typeName, field strin
 
 		return e.ComplexityRoot.ProjectEntry.Name(childComplexity), true
 
+	case "ProjectSettings.color":
+		if e.ComplexityRoot.ProjectSettings.Color == nil {
+			break
+		}
+
+		return e.ComplexityRoot.ProjectSettings.Color(childComplexity), true
 	case "ProjectSettings.concurrencySlots":
 		if e.ComplexityRoot.ProjectSettings.ConcurrencySlots == nil {
 			break
@@ -1890,6 +2160,12 @@ func (e *executableSchema) Complexity(ctx context.Context, typeName, field strin
 		}
 
 		return e.ComplexityRoot.ProjectSettingsPage.AskLane(childComplexity), true
+	case "ProjectSettingsPage.colorPresets":
+		if e.ComplexityRoot.ProjectSettingsPage.ColorPresets == nil {
+			break
+		}
+
+		return e.ComplexityRoot.ProjectSettingsPage.ColorPresets(childComplexity), true
 	case "ProjectSettingsPage.maxConcurrencySlots":
 		if e.ComplexityRoot.ProjectSettingsPage.MaxConcurrencySlots == nil {
 			break
@@ -1939,6 +2215,12 @@ func (e *executableSchema) Complexity(ctx context.Context, typeName, field strin
 
 		return e.ComplexityRoot.ProjectSettingsPage.Workspace(childComplexity), true
 
+	case "PullRequest.mergeSha":
+		if e.ComplexityRoot.PullRequest.MergeSha == nil {
+			break
+		}
+
+		return e.ComplexityRoot.PullRequest.MergeSha(childComplexity), true
 	case "PullRequest.number":
 		if e.ComplexityRoot.PullRequest.Number == nil {
 			break
@@ -1981,6 +2263,17 @@ func (e *executableSchema) Complexity(ctx context.Context, typeName, field strin
 		}
 
 		return e.ComplexityRoot.Query.Board(childComplexity, args["project"].(*string)), true
+	case "Query.buildOutput":
+		if e.ComplexityRoot.Query.BuildOutput == nil {
+			break
+		}
+
+		args, err := ec.field_Query_buildOutput_args(ctx, rawArgs)
+		if err != nil {
+			return 0, false
+		}
+
+		return e.ComplexityRoot.Query.BuildOutput(childComplexity, args["taskName"].(string)), true
 	case "Query.builds":
 		if e.ComplexityRoot.Query.Builds == nil {
 			break
@@ -2009,6 +2302,12 @@ func (e *executableSchema) Complexity(ctx context.Context, typeName, field strin
 		}
 
 		return e.ComplexityRoot.Query.CreateTaskOutcome(childComplexity, args["project"].(string), args["key"].(string)), true
+	case "Query.githubRateLimits":
+		if e.ComplexityRoot.Query.GithubRateLimits == nil {
+			break
+		}
+
+		return e.ComplexityRoot.Query.GithubRateLimits(childComplexity), true
 	case "Query.inbox":
 		if e.ComplexityRoot.Query.Inbox == nil {
 			break
@@ -2073,6 +2372,17 @@ func (e *executableSchema) Complexity(ctx context.Context, typeName, field strin
 		}
 
 		return e.ComplexityRoot.Query.RunEvents(childComplexity, args["taskUid"].(string), args["after"].(*ID), args["limit"].(*int)), true
+	case "Query.searchTasks":
+		if e.ComplexityRoot.Query.SearchTasks == nil {
+			break
+		}
+
+		args, err := ec.field_Query_searchTasks_args(ctx, rawArgs)
+		if err != nil {
+			return 0, false
+		}
+
+		return e.ComplexityRoot.Query.SearchTasks(childComplexity, args["query"].(string), args["limit"].(*int)), true
 	case "Query.task":
 		if e.ComplexityRoot.Query.Task == nil {
 			break
@@ -2113,12 +2423,24 @@ func (e *executableSchema) Complexity(ctx context.Context, typeName, field strin
 		}
 
 		return e.ComplexityRoot.QuickAdd.Agent(childComplexity), true
+	case "QuickAdd.autoMerge":
+		if e.ComplexityRoot.QuickAdd.AutoMerge == nil {
+			break
+		}
+
+		return e.ComplexityRoot.QuickAdd.AutoMerge(childComplexity), true
 	case "QuickAdd.chips":
 		if e.ComplexityRoot.QuickAdd.Chips == nil {
 			break
 		}
 
 		return e.ComplexityRoot.QuickAdd.Chips(childComplexity), true
+	case "QuickAdd.cores":
+		if e.ComplexityRoot.QuickAdd.Cores == nil {
+			break
+		}
+
+		return e.ComplexityRoot.QuickAdd.Cores(childComplexity), true
 	case "QuickAdd.effort":
 		if e.ComplexityRoot.QuickAdd.Effort == nil {
 			break
@@ -2143,6 +2465,12 @@ func (e *executableSchema) Complexity(ctx context.Context, typeName, field strin
 		}
 
 		return e.ComplexityRoot.QuickAdd.ManualSteps(childComplexity), true
+	case "QuickAdd.memory":
+		if e.ComplexityRoot.QuickAdd.Memory == nil {
+			break
+		}
+
+		return e.ComplexityRoot.QuickAdd.Memory(childComplexity), true
 	case "QuickAdd.mode":
 		if e.ComplexityRoot.QuickAdd.Mode == nil {
 			break
@@ -2285,6 +2613,12 @@ func (e *executableSchema) Complexity(ctx context.Context, typeName, field strin
 		}
 
 		return e.ComplexityRoot.Run.CreatedAt(childComplexity), true
+	case "Run.end":
+		if e.ComplexityRoot.Run.End == nil {
+			break
+		}
+
+		return e.ComplexityRoot.Run.End(childComplexity), true
 	case "Run.family":
 		if e.ComplexityRoot.Run.Family == nil {
 			break
@@ -2382,6 +2716,61 @@ func (e *executableSchema) Complexity(ctx context.Context, typeName, field strin
 		}
 
 		return e.ComplexityRoot.RunCost.Tokens(childComplexity), true
+
+	case "RunEnd.completedAt":
+		if e.ComplexityRoot.RunEnd.CompletedAt == nil {
+			break
+		}
+
+		return e.ComplexityRoot.RunEnd.CompletedAt(childComplexity), true
+	case "RunEnd.durationSeconds":
+		if e.ComplexityRoot.RunEnd.DurationSeconds == nil {
+			break
+		}
+
+		return e.ComplexityRoot.RunEnd.DurationSeconds(childComplexity), true
+	case "RunEnd.exitCode":
+		if e.ComplexityRoot.RunEnd.ExitCode == nil {
+			break
+		}
+
+		return e.ComplexityRoot.RunEnd.ExitCode(childComplexity), true
+	case "RunEnd.headSha":
+		if e.ComplexityRoot.RunEnd.HeadSha == nil {
+			break
+		}
+
+		return e.ComplexityRoot.RunEnd.HeadSha(childComplexity), true
+	case "RunEnd.message":
+		if e.ComplexityRoot.RunEnd.Message == nil {
+			break
+		}
+
+		return e.ComplexityRoot.RunEnd.Message(childComplexity), true
+	case "RunEnd.phase":
+		if e.ComplexityRoot.RunEnd.Phase == nil {
+			break
+		}
+
+		return e.ComplexityRoot.RunEnd.Phase(childComplexity), true
+	case "RunEnd.reason":
+		if e.ComplexityRoot.RunEnd.Reason == nil {
+			break
+		}
+
+		return e.ComplexityRoot.RunEnd.Reason(childComplexity), true
+	case "RunEnd.response":
+		if e.ComplexityRoot.RunEnd.Response == nil {
+			break
+		}
+
+		return e.ComplexityRoot.RunEnd.Response(childComplexity), true
+	case "RunEnd.startedAt":
+		if e.ComplexityRoot.RunEnd.StartedAt == nil {
+			break
+		}
+
+		return e.ComplexityRoot.RunEnd.StartedAt(childComplexity), true
 
 	case "RunEvent.event":
 		if e.ComplexityRoot.RunEvent.Event == nil {
@@ -2594,6 +2983,30 @@ func (e *executableSchema) Complexity(ctx context.Context, typeName, field strin
 		}
 
 		return e.ComplexityRoot.Task.Attachments(childComplexity), true
+	case "Task.autoMerge":
+		if e.ComplexityRoot.Task.AutoMerge == nil {
+			break
+		}
+
+		return e.ComplexityRoot.Task.AutoMerge(childComplexity), true
+	case "Task.builds":
+		if e.ComplexityRoot.Task.Builds == nil {
+			break
+		}
+
+		return e.ComplexityRoot.Task.Builds(childComplexity), true
+	case "Task.coreChoices":
+		if e.ComplexityRoot.Task.CoreChoices == nil {
+			break
+		}
+
+		return e.ComplexityRoot.Task.CoreChoices(childComplexity), true
+	case "Task.cores":
+		if e.ComplexityRoot.Task.Cores == nil {
+			break
+		}
+
+		return e.ComplexityRoot.Task.Cores(childComplexity), true
 	case "Task.cost":
 		if e.ComplexityRoot.Task.Cost == nil {
 			break
@@ -2606,12 +3019,24 @@ func (e *executableSchema) Complexity(ctx context.Context, typeName, field strin
 		}
 
 		return e.ComplexityRoot.Task.CreatedAt(childComplexity), true
+	case "Task.deleted":
+		if e.ComplexityRoot.Task.Deleted == nil {
+			break
+		}
+
+		return e.ComplexityRoot.Task.Deleted(childComplexity), true
 	case "Task.description":
 		if e.ComplexityRoot.Task.Description == nil {
 			break
 		}
 
 		return e.ComplexityRoot.Task.Description(childComplexity), true
+	case "Task.descriptionFormat":
+		if e.ComplexityRoot.Task.DescriptionFormat == nil {
+			break
+		}
+
+		return e.ComplexityRoot.Task.DescriptionFormat(childComplexity), true
 	case "Task.effort":
 		if e.ComplexityRoot.Task.Effort == nil {
 			break
@@ -2642,6 +3067,18 @@ func (e *executableSchema) Complexity(ctx context.Context, typeName, field strin
 		}
 
 		return e.ComplexityRoot.Task.ManualSteps(childComplexity), true
+	case "Task.memory":
+		if e.ComplexityRoot.Task.Memory == nil {
+			break
+		}
+
+		return e.ComplexityRoot.Task.Memory(childComplexity), true
+	case "Task.memoryChoices":
+		if e.ComplexityRoot.Task.MemoryChoices == nil {
+			break
+		}
+
+		return e.ComplexityRoot.Task.MemoryChoices(childComplexity), true
 	case "Task.messageModes":
 		if e.ComplexityRoot.Task.MessageModes == nil {
 			break
@@ -2654,6 +3091,12 @@ func (e *executableSchema) Complexity(ctx context.Context, typeName, field strin
 		}
 
 		return e.ComplexityRoot.Task.Mode(childComplexity), true
+	case "Task.moveProjects":
+		if e.ComplexityRoot.Task.MoveProjects == nil {
+			break
+		}
+
+		return e.ComplexityRoot.Task.MoveProjects(childComplexity), true
 	case "Task.openBlockers":
 		if e.ComplexityRoot.Task.OpenBlockers == nil {
 			break
@@ -2666,6 +3109,18 @@ func (e *executableSchema) Complexity(ctx context.Context, typeName, field strin
 		}
 
 		return e.ComplexityRoot.Task.Origin(childComplexity), true
+	case "Task.ownProposal":
+		if e.ComplexityRoot.Task.OwnProposal == nil {
+			break
+		}
+
+		return e.ComplexityRoot.Task.OwnProposal(childComplexity), true
+	case "Task.priority":
+		if e.ComplexityRoot.Task.Priority == nil {
+			break
+		}
+
+		return e.ComplexityRoot.Task.Priority(childComplexity), true
 	case "Task.project":
 		if e.ComplexityRoot.Task.Project == nil {
 			break
@@ -2831,6 +3286,19 @@ func (e *executableSchema) Complexity(ctx context.Context, typeName, field strin
 
 		return e.ComplexityRoot.TaskMessage.Task(childComplexity), true
 
+	case "TaskPullRequests.pullRequests":
+		if e.ComplexityRoot.TaskPullRequests.PullRequests == nil {
+			break
+		}
+
+		return e.ComplexityRoot.TaskPullRequests.PullRequests(childComplexity), true
+	case "TaskPullRequests.task":
+		if e.ComplexityRoot.TaskPullRequests.Task == nil {
+			break
+		}
+
+		return e.ComplexityRoot.TaskPullRequests.Task(childComplexity), true
+
 	case "TaskSummary.agent":
 		if e.ComplexityRoot.TaskSummary.Agent == nil {
 			break
@@ -2843,12 +3311,24 @@ func (e *executableSchema) Complexity(ctx context.Context, typeName, field strin
 		}
 
 		return e.ComplexityRoot.TaskSummary.Archived(childComplexity), true
+	case "TaskSummary.autoMerge":
+		if e.ComplexityRoot.TaskSummary.AutoMerge == nil {
+			break
+		}
+
+		return e.ComplexityRoot.TaskSummary.AutoMerge(childComplexity), true
 	case "TaskSummary.createdAt":
 		if e.ComplexityRoot.TaskSummary.CreatedAt == nil {
 			break
 		}
 
 		return e.ComplexityRoot.TaskSummary.CreatedAt(childComplexity), true
+	case "TaskSummary.deleted":
+		if e.ComplexityRoot.TaskSummary.Deleted == nil {
+			break
+		}
+
+		return e.ComplexityRoot.TaskSummary.Deleted(childComplexity), true
 	case "TaskSummary.effort":
 		if e.ComplexityRoot.TaskSummary.Effort == nil {
 			break
@@ -2897,6 +3377,12 @@ func (e *executableSchema) Complexity(ctx context.Context, typeName, field strin
 		}
 
 		return e.ComplexityRoot.TaskSummary.Origin(childComplexity), true
+	case "TaskSummary.priority":
+		if e.ComplexityRoot.TaskSummary.Priority == nil {
+			break
+		}
+
+		return e.ComplexityRoot.TaskSummary.Priority(childComplexity), true
 	case "TaskSummary.project":
 		if e.ComplexityRoot.TaskSummary.Project == nil {
 			break
@@ -3169,7 +3655,7 @@ func newExecutionContext(
 	}
 }
 
-//go:embed "schema.graphqls" "tokens.graphqls" "projects.graphqls" "builds.graphqls" "snooze.graphqls"
+//go:embed "schema.graphqls" "tokens.graphqls" "projects.graphqls" "builds.graphqls" "snooze.graphqls" "resources.graphqls" "priority.graphqls"
 var sourcesFS embed.FS
 
 func sourceData(filename string) string {
@@ -3186,6 +3672,8 @@ var sources = []*ast.Source{
 	{Name: "projects.graphqls", Input: sourceData("projects.graphqls"), BuiltIn: false},
 	{Name: "builds.graphqls", Input: sourceData("builds.graphqls"), BuiltIn: false},
 	{Name: "snooze.graphqls", Input: sourceData("snooze.graphqls"), BuiltIn: false},
+	{Name: "resources.graphqls", Input: sourceData("resources.graphqls"), BuiltIn: false},
+	{Name: "priority.graphqls", Input: sourceData("priority.graphqls"), BuiltIn: false},
 }
 var parsedSchema = gqlparser.MustLoadSchema(sources...)
 
@@ -3223,6 +3711,8 @@ func (ec *executionContext) childFields_AccountUsage(ctx context.Context, field 
 		return ec.fieldContext_AccountUsage_readAt(ctx, field)
 	case "error":
 		return ec.fieldContext_AccountUsage_error(ctx, field)
+	case "account":
+		return ec.fieldContext_AccountUsage_account(ctx, field)
 	}
 	return nil, fmt.Errorf("no field named %q was found under type AccountUsage", field.Name)
 }
@@ -3535,6 +4025,16 @@ func (ec *executionContext) childFields_CommandReceipt(ctx context.Context, fiel
 	return nil, fmt.Errorf("no field named %q was found under type CommandReceipt", field.Name)
 }
 
+func (ec *executionContext) childFields_CoreChoice(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
+	switch field.Name {
+	case "name":
+		return ec.fieldContext_CoreChoice_name(ctx, field)
+	case "cores":
+		return ec.fieldContext_CoreChoice_cores(ctx, field)
+	}
+	return nil, fmt.Errorf("no field named %q was found under type CoreChoice", field.Name)
+}
+
 func (ec *executionContext) childFields_CreateTaskReceipt(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
 	switch field.Name {
 	case "project":
@@ -3545,6 +4045,24 @@ func (ec *executionContext) childFields_CreateTaskReceipt(ctx context.Context, f
 		return ec.fieldContext_CreateTaskReceipt_duplicate(ctx, field)
 	}
 	return nil, fmt.Errorf("no field named %q was found under type CreateTaskReceipt", field.Name)
+}
+
+func (ec *executionContext) childFields_GitHubRateLimit(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
+	switch field.Name {
+	case "resource":
+		return ec.fieldContext_GitHubRateLimit_resource(ctx, field)
+	case "limit":
+		return ec.fieldContext_GitHubRateLimit_limit(ctx, field)
+	case "remaining":
+		return ec.fieldContext_GitHubRateLimit_remaining(ctx, field)
+	case "used":
+		return ec.fieldContext_GitHubRateLimit_used(ctx, field)
+	case "resetsAt":
+		return ec.fieldContext_GitHubRateLimit_resetsAt(ctx, field)
+	case "readAt":
+		return ec.fieldContext_GitHubRateLimit_readAt(ctx, field)
+	}
+	return nil, fmt.Errorf("no field named %q was found under type GitHubRateLimit", field.Name)
 }
 
 func (ec *executionContext) childFields_GraphEdge(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
@@ -3565,6 +4083,8 @@ func (ec *executionContext) childFields_Inbox(ctx context.Context, field graphql
 		return ec.fieldContext_Inbox_readyToMerge(ctx, field)
 	case "review":
 		return ec.fieldContext_Inbox_review(ctx, field)
+	case "readyToMergePullRequests":
+		return ec.fieldContext_Inbox_readyToMergePullRequests(ctx, field)
 	}
 	return nil, fmt.Errorf("no field named %q was found under type Inbox", field.Name)
 }
@@ -3583,6 +4103,16 @@ func (ec *executionContext) childFields_LimitWindow(ctx context.Context, field g
 		return ec.fieldContext_LimitWindow_active(ctx, field)
 	}
 	return nil, fmt.Errorf("no field named %q was found under type LimitWindow", field.Name)
+}
+
+func (ec *executionContext) childFields_MemoryChoice(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
+	switch field.Name {
+	case "name":
+		return ec.fieldContext_MemoryChoice_name(ctx, field)
+	case "memory":
+		return ec.fieldContext_MemoryChoice_memory(ctx, field)
+	}
+	return nil, fmt.Errorf("no field named %q was found under type MemoryChoice", field.Name)
 }
 
 func (ec *executionContext) childFields_MintedApiToken(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
@@ -3635,10 +4165,28 @@ func (ec *executionContext) childFields_NewTaskProject(ctx context.Context, fiel
 		return ec.fieldContext_NewTaskProject_defaultEffort(ctx, field)
 	case "modes":
 		return ec.fieldContext_NewTaskProject_modes(ctx, field)
+	case "defaultAutoMerge":
+		return ec.fieldContext_NewTaskProject_defaultAutoMerge(ctx, field)
 	case "agents":
 		return ec.fieldContext_NewTaskProject_agents(ctx, field)
+	case "cores":
+		return ec.fieldContext_NewTaskProject_cores(ctx, field)
+	case "memory":
+		return ec.fieldContext_NewTaskProject_memory(ctx, field)
 	}
 	return nil, fmt.Errorf("no field named %q was found under type NewTaskProject", field.Name)
+}
+
+func (ec *executionContext) childFields_OwnProposal(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
+	switch field.Name {
+	case "id":
+		return ec.fieldContext_OwnProposal_id(ctx, field)
+	case "state":
+		return ec.fieldContext_OwnProposal_state(ctx, field)
+	case "parent":
+		return ec.fieldContext_OwnProposal_parent(ctx, field)
+	}
+	return nil, fmt.Errorf("no field named %q was found under type OwnProposal", field.Name)
 }
 
 func (ec *executionContext) childFields_PendingWake(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
@@ -3659,6 +4207,8 @@ func (ec *executionContext) childFields_ProjectEntry(ctx context.Context, field 
 		return ec.fieldContext_ProjectEntry_favorite(ctx, field)
 	case "archived":
 		return ec.fieldContext_ProjectEntry_archived(ctx, field)
+	case "color":
+		return ec.fieldContext_ProjectEntry_color(ctx, field)
 	}
 	return nil, fmt.Errorf("no field named %q was found under type ProjectEntry", field.Name)
 }
@@ -3667,6 +4217,8 @@ func (ec *executionContext) childFields_ProjectSettings(ctx context.Context, fie
 	switch field.Name {
 	case "project":
 		return ec.fieldContext_ProjectSettings_project(ctx, field)
+	case "color":
+		return ec.fieldContext_ProjectSettings_color(ctx, field)
 	case "defaultAgent":
 		return ec.fieldContext_ProjectSettings_defaultAgent(ctx, field)
 	case "defaultMode":
@@ -3707,6 +4259,8 @@ func (ec *executionContext) childFields_ProjectSettingsPage(ctx context.Context,
 		return ec.fieldContext_ProjectSettingsPage_reviewers(ctx, field)
 	case "maxConcurrencySlots":
 		return ec.fieldContext_ProjectSettingsPage_maxConcurrencySlots(ctx, field)
+	case "colorPresets":
+		return ec.fieldContext_ProjectSettingsPage_colorPresets(ctx, field)
 	case "askLane":
 		return ec.fieldContext_ProjectSettingsPage_askLane(ctx, field)
 	}
@@ -3721,6 +4275,8 @@ func (ec *executionContext) childFields_PullRequest(ctx context.Context, field g
 		return ec.fieldContext_PullRequest_number(ctx, field)
 	case "url":
 		return ec.fieldContext_PullRequest_url(ctx, field)
+	case "mergeSha":
+		return ec.fieldContext_PullRequest_mergeSha(ctx, field)
 	}
 	return nil, fmt.Errorf("no field named %q was found under type PullRequest", field.Name)
 }
@@ -3739,10 +4295,16 @@ func (ec *executionContext) childFields_QuickAdd(ctx context.Context, field grap
 		return ec.fieldContext_QuickAdd_mode(ctx, field)
 	case "effort":
 		return ec.fieldContext_QuickAdd_effort(ctx, field)
+	case "cores":
+		return ec.fieldContext_QuickAdd_cores(ctx, field)
+	case "memory":
+		return ec.fieldContext_QuickAdd_memory(ctx, field)
 	case "local":
 		return ec.fieldContext_QuickAdd_local(ctx, field)
 	case "manualSteps":
 		return ec.fieldContext_QuickAdd_manualSteps(ctx, field)
+	case "autoMerge":
+		return ec.fieldContext_QuickAdd_autoMerge(ctx, field)
 	case "relations":
 		return ec.fieldContext_QuickAdd_relations(ctx, field)
 	case "chips":
@@ -3821,6 +4383,8 @@ func (ec *executionContext) childFields_Run(ctx context.Context, field graphql.C
 		return ec.fieldContext_Run_createdAt(ctx, field)
 	case "updatedAt":
 		return ec.fieldContext_Run_updatedAt(ctx, field)
+	case "end":
+		return ec.fieldContext_Run_end(ctx, field)
 	}
 	return nil, fmt.Errorf("no field named %q was found under type Run", field.Name)
 }
@@ -3849,6 +4413,30 @@ func (ec *executionContext) childFields_RunCost(ctx context.Context, field graph
 		return ec.fieldContext_RunCost_createdAt(ctx, field)
 	}
 	return nil, fmt.Errorf("no field named %q was found under type RunCost", field.Name)
+}
+
+func (ec *executionContext) childFields_RunEnd(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
+	switch field.Name {
+	case "phase":
+		return ec.fieldContext_RunEnd_phase(ctx, field)
+	case "message":
+		return ec.fieldContext_RunEnd_message(ctx, field)
+	case "response":
+		return ec.fieldContext_RunEnd_response(ctx, field)
+	case "startedAt":
+		return ec.fieldContext_RunEnd_startedAt(ctx, field)
+	case "completedAt":
+		return ec.fieldContext_RunEnd_completedAt(ctx, field)
+	case "durationSeconds":
+		return ec.fieldContext_RunEnd_durationSeconds(ctx, field)
+	case "headSha":
+		return ec.fieldContext_RunEnd_headSha(ctx, field)
+	case "exitCode":
+		return ec.fieldContext_RunEnd_exitCode(ctx, field)
+	case "reason":
+		return ec.fieldContext_RunEnd_reason(ctx, field)
+	}
+	return nil, fmt.Errorf("no field named %q was found under type RunEnd", field.Name)
 }
 
 func (ec *executionContext) childFields_RunEvent(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
@@ -3969,8 +4557,12 @@ func (ec *executionContext) childFields_Task(ctx context.Context, field graphql.
 		return ec.fieldContext_Task_fixSuggestions(ctx, field)
 	case "origin":
 		return ec.fieldContext_Task_origin(ctx, field)
+	case "autoMerge":
+		return ec.fieldContext_Task_autoMerge(ctx, field)
 	case "archived":
 		return ec.fieldContext_Task_archived(ctx, field)
+	case "deleted":
+		return ec.fieldContext_Task_deleted(ctx, field)
 	case "createdAt":
 		return ec.fieldContext_Task_createdAt(ctx, field)
 	case "updatedAt":
@@ -3981,18 +4573,26 @@ func (ec *executionContext) childFields_Task(ctx context.Context, field graphql.
 		return ec.fieldContext_Task_snoozedUntilUnblocked(ctx, field)
 	case "openBlockers":
 		return ec.fieldContext_Task_openBlockers(ctx, field)
+	case "priority":
+		return ec.fieldContext_Task_priority(ctx, field)
 	case "messageModes":
 		return ec.fieldContext_Task_messageModes(ctx, field)
 	case "agents":
 		return ec.fieldContext_Task_agents(ctx, field)
+	case "moveProjects":
+		return ec.fieldContext_Task_moveProjects(ctx, field)
 	case "description":
 		return ec.fieldContext_Task_description(ctx, field)
+	case "descriptionFormat":
+		return ec.fieldContext_Task_descriptionFormat(ctx, field)
 	case "attachments":
 		return ec.fieldContext_Task_attachments(ctx, field)
 	case "relations":
 		return ec.fieldContext_Task_relations(ctx, field)
 	case "pullRequests":
 		return ec.fieldContext_Task_pullRequests(ctx, field)
+	case "builds":
+		return ec.fieldContext_Task_builds(ctx, field)
 	case "runs":
 		return ec.fieldContext_Task_runs(ctx, field)
 	case "transcript":
@@ -4007,6 +4607,16 @@ func (ec *executionContext) childFields_Task(ctx context.Context, field graphql.
 		return ec.fieldContext_Task_agentSubtasks(ctx, field)
 	case "proposalState":
 		return ec.fieldContext_Task_proposalState(ctx, field)
+	case "ownProposal":
+		return ec.fieldContext_Task_ownProposal(ctx, field)
+	case "cores":
+		return ec.fieldContext_Task_cores(ctx, field)
+	case "memory":
+		return ec.fieldContext_Task_memory(ctx, field)
+	case "coreChoices":
+		return ec.fieldContext_Task_coreChoices(ctx, field)
+	case "memoryChoices":
+		return ec.fieldContext_Task_memoryChoices(ctx, field)
 	}
 	return nil, fmt.Errorf("no field named %q was found under type Task", field.Name)
 }
@@ -4053,6 +4663,16 @@ func (ec *executionContext) childFields_TaskMessage(ctx context.Context, field g
 	return nil, fmt.Errorf("no field named %q was found under type TaskMessage", field.Name)
 }
 
+func (ec *executionContext) childFields_TaskPullRequests(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
+	switch field.Name {
+	case "task":
+		return ec.fieldContext_TaskPullRequests_task(ctx, field)
+	case "pullRequests":
+		return ec.fieldContext_TaskPullRequests_pullRequests(ctx, field)
+	}
+	return nil, fmt.Errorf("no field named %q was found under type TaskPullRequests", field.Name)
+}
+
 func (ec *executionContext) childFields_TaskSummary(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
 	switch field.Name {
 	case "id":
@@ -4079,8 +4699,12 @@ func (ec *executionContext) childFields_TaskSummary(ctx context.Context, field g
 		return ec.fieldContext_TaskSummary_fixSuggestions(ctx, field)
 	case "origin":
 		return ec.fieldContext_TaskSummary_origin(ctx, field)
+	case "autoMerge":
+		return ec.fieldContext_TaskSummary_autoMerge(ctx, field)
 	case "archived":
 		return ec.fieldContext_TaskSummary_archived(ctx, field)
+	case "deleted":
+		return ec.fieldContext_TaskSummary_deleted(ctx, field)
 	case "createdAt":
 		return ec.fieldContext_TaskSummary_createdAt(ctx, field)
 	case "updatedAt":
@@ -4091,6 +4715,8 @@ func (ec *executionContext) childFields_TaskSummary(ctx context.Context, field g
 		return ec.fieldContext_TaskSummary_snoozedUntilUnblocked(ctx, field)
 	case "openBlockers":
 		return ec.fieldContext_TaskSummary_openBlockers(ctx, field)
+	case "priority":
+		return ec.fieldContext_TaskSummary_priority(ctx, field)
 	}
 	return nil, fmt.Errorf("no field named %q was found under type TaskSummary", field.Name)
 }
@@ -4453,6 +5079,50 @@ func (ec *executionContext) field_Mutation_createTask_args(ctx context.Context, 
 	return args, nil
 }
 
+func (ec *executionContext) field_Mutation_deleteTask_args(ctx context.Context, rawArgs map[string]any) (map[string]any, error) {
+	var err error
+	args := map[string]any{}
+	arg0, err := graphql.ProcessArgField(ctx, rawArgs, "id",
+		func(ctx context.Context, v any) (ID, error) {
+			return ec.unmarshalNID2githubᚗcomᚋsperanoᚋgordonᚋinternalᚋgraphᚐID(ctx, v)
+		})
+	if err != nil {
+		return nil, err
+	}
+	args["id"] = arg0
+	arg1, err := graphql.ProcessArgField(ctx, rawArgs, "key",
+		func(ctx context.Context, v any) (string, error) {
+			return ec.unmarshalNString2string(ctx, v)
+		})
+	if err != nil {
+		return nil, err
+	}
+	args["key"] = arg1
+	return args, nil
+}
+
+func (ec *executionContext) field_Mutation_editDescription_args(ctx context.Context, rawArgs map[string]any) (map[string]any, error) {
+	var err error
+	args := map[string]any{}
+	arg0, err := graphql.ProcessArgField(ctx, rawArgs, "id",
+		func(ctx context.Context, v any) (ID, error) {
+			return ec.unmarshalNID2githubᚗcomᚋsperanoᚋgordonᚋinternalᚋgraphᚐID(ctx, v)
+		})
+	if err != nil {
+		return nil, err
+	}
+	args["id"] = arg0
+	arg1, err := graphql.ProcessArgField(ctx, rawArgs, "description",
+		func(ctx context.Context, v any) (string, error) {
+			return ec.unmarshalNString2string(ctx, v)
+		})
+	if err != nil {
+		return nil, err
+	}
+	args["description"] = arg1
+	return args, nil
+}
+
 func (ec *executionContext) field_Mutation_mergeWhenGreen_args(ctx context.Context, rawArgs map[string]any) (map[string]any, error) {
 	var err error
 	args := map[string]any{}
@@ -4494,6 +5164,36 @@ func (ec *executionContext) field_Mutation_mintApiToken_args(ctx context.Context
 		return nil, err
 	}
 	args["expiresInDays"] = arg1
+	return args, nil
+}
+
+func (ec *executionContext) field_Mutation_moveTask_args(ctx context.Context, rawArgs map[string]any) (map[string]any, error) {
+	var err error
+	args := map[string]any{}
+	arg0, err := graphql.ProcessArgField(ctx, rawArgs, "id",
+		func(ctx context.Context, v any) (ID, error) {
+			return ec.unmarshalNID2githubᚗcomᚋsperanoᚋgordonᚋinternalᚋgraphᚐID(ctx, v)
+		})
+	if err != nil {
+		return nil, err
+	}
+	args["id"] = arg0
+	arg1, err := graphql.ProcessArgField(ctx, rawArgs, "key",
+		func(ctx context.Context, v any) (string, error) {
+			return ec.unmarshalNString2string(ctx, v)
+		})
+	if err != nil {
+		return nil, err
+	}
+	args["key"] = arg1
+	arg2, err := graphql.ProcessArgField(ctx, rawArgs, "project",
+		func(ctx context.Context, v any) (string, error) {
+			return ec.unmarshalNString2string(ctx, v)
+		})
+	if err != nil {
+		return nil, err
+	}
+	args["project"] = arg2
 	return args, nil
 }
 
@@ -4751,6 +5451,28 @@ func (ec *executionContext) field_Mutation_setFixSuggestions_args(ctx context.Co
 	return args, nil
 }
 
+func (ec *executionContext) field_Mutation_setPriority_args(ctx context.Context, rawArgs map[string]any) (map[string]any, error) {
+	var err error
+	args := map[string]any{}
+	arg0, err := graphql.ProcessArgField(ctx, rawArgs, "id",
+		func(ctx context.Context, v any) (ID, error) {
+			return ec.unmarshalNID2githubᚗcomᚋsperanoᚋgordonᚋinternalᚋgraphᚐID(ctx, v)
+		})
+	if err != nil {
+		return nil, err
+	}
+	args["id"] = arg0
+	arg1, err := graphql.ProcessArgField(ctx, rawArgs, "priority",
+		func(ctx context.Context, v any) (*TaskPriority, error) {
+			return ec.unmarshalOTaskPriority2ᚖgithubᚗcomᚋsperanoᚋgordonᚋinternalᚋgraphᚐTaskPriority(ctx, v)
+		})
+	if err != nil {
+		return nil, err
+	}
+	args["priority"] = arg1
+	return args, nil
+}
+
 func (ec *executionContext) field_Mutation_setProjectArchived_args(ctx context.Context, rawArgs map[string]any) (map[string]any, error) {
 	var err error
 	args := map[string]any{}
@@ -4838,6 +5560,44 @@ func (ec *executionContext) field_Mutation_setRelation_args(ctx context.Context,
 		return nil, err
 	}
 	args["remove"] = arg4
+	return args, nil
+}
+
+func (ec *executionContext) field_Mutation_setResources_args(ctx context.Context, rawArgs map[string]any) (map[string]any, error) {
+	var err error
+	args := map[string]any{}
+	arg0, err := graphql.ProcessArgField(ctx, rawArgs, "id",
+		func(ctx context.Context, v any) (ID, error) {
+			return ec.unmarshalNID2githubᚗcomᚋsperanoᚋgordonᚋinternalᚋgraphᚐID(ctx, v)
+		})
+	if err != nil {
+		return nil, err
+	}
+	args["id"] = arg0
+	arg1, err := graphql.ProcessArgField(ctx, rawArgs, "key",
+		func(ctx context.Context, v any) (string, error) {
+			return ec.unmarshalNString2string(ctx, v)
+		})
+	if err != nil {
+		return nil, err
+	}
+	args["key"] = arg1
+	arg2, err := graphql.ProcessArgField(ctx, rawArgs, "cores",
+		func(ctx context.Context, v any) (string, error) {
+			return ec.unmarshalNString2string(ctx, v)
+		})
+	if err != nil {
+		return nil, err
+	}
+	args["cores"] = arg2
+	arg3, err := graphql.ProcessArgField(ctx, rawArgs, "memory",
+		func(ctx context.Context, v any) (string, error) {
+			return ec.unmarshalNString2string(ctx, v)
+		})
+	if err != nil {
+		return nil, err
+	}
+	args["memory"] = arg3
 	return args, nil
 }
 
@@ -4981,6 +5741,20 @@ func (ec *executionContext) field_Query_board_args(ctx context.Context, rawArgs 
 	return args, nil
 }
 
+func (ec *executionContext) field_Query_buildOutput_args(ctx context.Context, rawArgs map[string]any) (map[string]any, error) {
+	var err error
+	args := map[string]any{}
+	arg0, err := graphql.ProcessArgField(ctx, rawArgs, "taskName",
+		func(ctx context.Context, v any) (string, error) {
+			return ec.unmarshalNString2string(ctx, v)
+		})
+	if err != nil {
+		return nil, err
+	}
+	args["taskName"] = arg0
+	return args, nil
+}
+
 func (ec *executionContext) field_Query_commandOutcome_args(ctx context.Context, rawArgs map[string]any) (map[string]any, error) {
 	var err error
 	args := map[string]any{}
@@ -5088,6 +5862,28 @@ func (ec *executionContext) field_Query_runEvents_args(ctx context.Context, rawA
 		return nil, err
 	}
 	args["limit"] = arg2
+	return args, nil
+}
+
+func (ec *executionContext) field_Query_searchTasks_args(ctx context.Context, rawArgs map[string]any) (map[string]any, error) {
+	var err error
+	args := map[string]any{}
+	arg0, err := graphql.ProcessArgField(ctx, rawArgs, "query",
+		func(ctx context.Context, v any) (string, error) {
+			return ec.unmarshalNString2string(ctx, v)
+		})
+	if err != nil {
+		return nil, err
+	}
+	args["query"] = arg0
+	arg1, err := graphql.ProcessArgField(ctx, rawArgs, "limit",
+		func(ctx context.Context, v any) (*int, error) {
+			return ec.unmarshalOInt2ᚖint(ctx, v)
+		})
+	if err != nil {
+		return nil, err
+	}
+	args["limit"] = arg1
 	return args, nil
 }
 
@@ -5506,6 +6302,29 @@ func (ec *executionContext) _AccountUsage_error(ctx context.Context, field graph
 	)
 }
 func (ec *executionContext) fieldContext_AccountUsage_error(_ context.Context, field graphql.CollectedField) (fc *graphql.FieldContext, err error) {
+	return graphql.NewScalarFieldContext("AccountUsage", field, false, false, "String")
+}
+
+func (ec *executionContext) _AccountUsage_account(ctx context.Context, field graphql.CollectedField, obj *AccountUsage) (ret graphql.Marshaler) {
+	return graphql.ResolveField(
+		ctx,
+		ec.OperationContext,
+		field,
+		func(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
+			return ec.fieldContext_AccountUsage_account(ctx, field)
+		},
+		func(ctx context.Context) (any, error) {
+			return obj.Account, nil
+		},
+		nil,
+		func(ctx context.Context, selections ast.SelectionSet, v *string) graphql.Marshaler {
+			return ec.marshalOString2ᚖstring(ctx, selections, v)
+		},
+		true,
+		false,
+	)
+}
+func (ec *executionContext) fieldContext_AccountUsage_account(_ context.Context, field graphql.CollectedField) (fc *graphql.FieldContext, err error) {
 	return graphql.NewScalarFieldContext("AccountUsage", field, false, false, "String")
 }
 
@@ -7911,6 +8730,52 @@ func (ec *executionContext) fieldContext_CommandReceipt_duplicate(_ context.Cont
 	return graphql.NewScalarFieldContext("CommandReceipt", field, false, false, "Boolean")
 }
 
+func (ec *executionContext) _CoreChoice_name(ctx context.Context, field graphql.CollectedField, obj *CoreChoice) (ret graphql.Marshaler) {
+	return graphql.ResolveField(
+		ctx,
+		ec.OperationContext,
+		field,
+		func(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
+			return ec.fieldContext_CoreChoice_name(ctx, field)
+		},
+		func(ctx context.Context) (any, error) {
+			return obj.Name, nil
+		},
+		nil,
+		func(ctx context.Context, selections ast.SelectionSet, v string) graphql.Marshaler {
+			return ec.marshalNString2string(ctx, selections, v)
+		},
+		true,
+		true,
+	)
+}
+func (ec *executionContext) fieldContext_CoreChoice_name(_ context.Context, field graphql.CollectedField) (fc *graphql.FieldContext, err error) {
+	return graphql.NewScalarFieldContext("CoreChoice", field, false, false, "String")
+}
+
+func (ec *executionContext) _CoreChoice_cores(ctx context.Context, field graphql.CollectedField, obj *CoreChoice) (ret graphql.Marshaler) {
+	return graphql.ResolveField(
+		ctx,
+		ec.OperationContext,
+		field,
+		func(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
+			return ec.fieldContext_CoreChoice_cores(ctx, field)
+		},
+		func(ctx context.Context) (any, error) {
+			return obj.Cores, nil
+		},
+		nil,
+		func(ctx context.Context, selections ast.SelectionSet, v int) graphql.Marshaler {
+			return ec.marshalNInt2int(ctx, selections, v)
+		},
+		true,
+		true,
+	)
+}
+func (ec *executionContext) fieldContext_CoreChoice_cores(_ context.Context, field graphql.CollectedField) (fc *graphql.FieldContext, err error) {
+	return graphql.NewScalarFieldContext("CoreChoice", field, false, false, "Int")
+}
+
 func (ec *executionContext) _CreateTaskReceipt_project(ctx context.Context, field graphql.CollectedField, obj *CreateTaskReceipt) (ret graphql.Marshaler) {
 	return graphql.ResolveField(
 		ctx,
@@ -7978,6 +8843,144 @@ func (ec *executionContext) _CreateTaskReceipt_duplicate(ctx context.Context, fi
 }
 func (ec *executionContext) fieldContext_CreateTaskReceipt_duplicate(_ context.Context, field graphql.CollectedField) (fc *graphql.FieldContext, err error) {
 	return graphql.NewScalarFieldContext("CreateTaskReceipt", field, false, false, "Boolean")
+}
+
+func (ec *executionContext) _GitHubRateLimit_resource(ctx context.Context, field graphql.CollectedField, obj *GitHubRateLimit) (ret graphql.Marshaler) {
+	return graphql.ResolveField(
+		ctx,
+		ec.OperationContext,
+		field,
+		func(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
+			return ec.fieldContext_GitHubRateLimit_resource(ctx, field)
+		},
+		func(ctx context.Context) (any, error) {
+			return obj.Resource, nil
+		},
+		nil,
+		func(ctx context.Context, selections ast.SelectionSet, v string) graphql.Marshaler {
+			return ec.marshalNString2string(ctx, selections, v)
+		},
+		true,
+		true,
+	)
+}
+func (ec *executionContext) fieldContext_GitHubRateLimit_resource(_ context.Context, field graphql.CollectedField) (fc *graphql.FieldContext, err error) {
+	return graphql.NewScalarFieldContext("GitHubRateLimit", field, false, false, "String")
+}
+
+func (ec *executionContext) _GitHubRateLimit_limit(ctx context.Context, field graphql.CollectedField, obj *GitHubRateLimit) (ret graphql.Marshaler) {
+	return graphql.ResolveField(
+		ctx,
+		ec.OperationContext,
+		field,
+		func(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
+			return ec.fieldContext_GitHubRateLimit_limit(ctx, field)
+		},
+		func(ctx context.Context) (any, error) {
+			return obj.Limit, nil
+		},
+		nil,
+		func(ctx context.Context, selections ast.SelectionSet, v int) graphql.Marshaler {
+			return ec.marshalNInt2int(ctx, selections, v)
+		},
+		true,
+		true,
+	)
+}
+func (ec *executionContext) fieldContext_GitHubRateLimit_limit(_ context.Context, field graphql.CollectedField) (fc *graphql.FieldContext, err error) {
+	return graphql.NewScalarFieldContext("GitHubRateLimit", field, false, false, "Int")
+}
+
+func (ec *executionContext) _GitHubRateLimit_remaining(ctx context.Context, field graphql.CollectedField, obj *GitHubRateLimit) (ret graphql.Marshaler) {
+	return graphql.ResolveField(
+		ctx,
+		ec.OperationContext,
+		field,
+		func(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
+			return ec.fieldContext_GitHubRateLimit_remaining(ctx, field)
+		},
+		func(ctx context.Context) (any, error) {
+			return obj.Remaining, nil
+		},
+		nil,
+		func(ctx context.Context, selections ast.SelectionSet, v int) graphql.Marshaler {
+			return ec.marshalNInt2int(ctx, selections, v)
+		},
+		true,
+		true,
+	)
+}
+func (ec *executionContext) fieldContext_GitHubRateLimit_remaining(_ context.Context, field graphql.CollectedField) (fc *graphql.FieldContext, err error) {
+	return graphql.NewScalarFieldContext("GitHubRateLimit", field, false, false, "Int")
+}
+
+func (ec *executionContext) _GitHubRateLimit_used(ctx context.Context, field graphql.CollectedField, obj *GitHubRateLimit) (ret graphql.Marshaler) {
+	return graphql.ResolveField(
+		ctx,
+		ec.OperationContext,
+		field,
+		func(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
+			return ec.fieldContext_GitHubRateLimit_used(ctx, field)
+		},
+		func(ctx context.Context) (any, error) {
+			return obj.Used, nil
+		},
+		nil,
+		func(ctx context.Context, selections ast.SelectionSet, v int) graphql.Marshaler {
+			return ec.marshalNInt2int(ctx, selections, v)
+		},
+		true,
+		true,
+	)
+}
+func (ec *executionContext) fieldContext_GitHubRateLimit_used(_ context.Context, field graphql.CollectedField) (fc *graphql.FieldContext, err error) {
+	return graphql.NewScalarFieldContext("GitHubRateLimit", field, false, false, "Int")
+}
+
+func (ec *executionContext) _GitHubRateLimit_resetsAt(ctx context.Context, field graphql.CollectedField, obj *GitHubRateLimit) (ret graphql.Marshaler) {
+	return graphql.ResolveField(
+		ctx,
+		ec.OperationContext,
+		field,
+		func(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
+			return ec.fieldContext_GitHubRateLimit_resetsAt(ctx, field)
+		},
+		func(ctx context.Context) (any, error) {
+			return obj.ResetsAt, nil
+		},
+		nil,
+		func(ctx context.Context, selections ast.SelectionSet, v time.Time) graphql.Marshaler {
+			return ec.marshalNTime2timeᚐTime(ctx, selections, v)
+		},
+		true,
+		true,
+	)
+}
+func (ec *executionContext) fieldContext_GitHubRateLimit_resetsAt(_ context.Context, field graphql.CollectedField) (fc *graphql.FieldContext, err error) {
+	return graphql.NewScalarFieldContext("GitHubRateLimit", field, false, false, "Time")
+}
+
+func (ec *executionContext) _GitHubRateLimit_readAt(ctx context.Context, field graphql.CollectedField, obj *GitHubRateLimit) (ret graphql.Marshaler) {
+	return graphql.ResolveField(
+		ctx,
+		ec.OperationContext,
+		field,
+		func(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
+			return ec.fieldContext_GitHubRateLimit_readAt(ctx, field)
+		},
+		func(ctx context.Context) (any, error) {
+			return obj.ReadAt, nil
+		},
+		nil,
+		func(ctx context.Context, selections ast.SelectionSet, v time.Time) graphql.Marshaler {
+			return ec.marshalNTime2timeᚐTime(ctx, selections, v)
+		},
+		true,
+		true,
+	)
+}
+func (ec *executionContext) fieldContext_GitHubRateLimit_readAt(_ context.Context, field graphql.CollectedField) (fc *graphql.FieldContext, err error) {
+	return graphql.NewScalarFieldContext("GitHubRateLimit", field, false, false, "Time")
 }
 
 func (ec *executionContext) _GraphEdge_task(ctx context.Context, field graphql.CollectedField, obj *GraphEdge) (ret graphql.Marshaler) {
@@ -8122,6 +9125,38 @@ func (ec *executionContext) fieldContext_Inbox_review(_ context.Context, field g
 	return fc, nil
 }
 
+func (ec *executionContext) _Inbox_readyToMergePullRequests(ctx context.Context, field graphql.CollectedField, obj *Inbox) (ret graphql.Marshaler) {
+	return graphql.ResolveField(
+		ctx,
+		ec.OperationContext,
+		field,
+		func(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
+			return ec.fieldContext_Inbox_readyToMergePullRequests(ctx, field)
+		},
+		func(ctx context.Context) (any, error) {
+			return ec.Resolvers.Inbox().ReadyToMergePullRequests(ctx, obj)
+		},
+		nil,
+		func(ctx context.Context, selections ast.SelectionSet, v []TaskPullRequests) graphql.Marshaler {
+			return ec.marshalNTaskPullRequests2ᚕgithubᚗcomᚋsperanoᚋgordonᚋinternalᚋgraphᚐTaskPullRequestsᚄ(ctx, selections, v)
+		},
+		true,
+		true,
+	)
+}
+func (ec *executionContext) fieldContext_Inbox_readyToMergePullRequests(_ context.Context, field graphql.CollectedField) (fc *graphql.FieldContext, err error) {
+	fc = &graphql.FieldContext{
+		Object:     "Inbox",
+		Field:      field,
+		IsMethod:   true,
+		IsResolver: true,
+		Child: func(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
+			return ec.childFields_TaskPullRequests(ctx, field)
+		},
+	}
+	return fc, nil
+}
+
 func (ec *executionContext) _LimitWindow_type(ctx context.Context, field graphql.CollectedField, obj *LimitWindow) (ret graphql.Marshaler) {
 	return graphql.ResolveField(
 		ctx,
@@ -8235,6 +9270,52 @@ func (ec *executionContext) _LimitWindow_active(ctx context.Context, field graph
 }
 func (ec *executionContext) fieldContext_LimitWindow_active(_ context.Context, field graphql.CollectedField) (fc *graphql.FieldContext, err error) {
 	return graphql.NewScalarFieldContext("LimitWindow", field, false, false, "Boolean")
+}
+
+func (ec *executionContext) _MemoryChoice_name(ctx context.Context, field graphql.CollectedField, obj *MemoryChoice) (ret graphql.Marshaler) {
+	return graphql.ResolveField(
+		ctx,
+		ec.OperationContext,
+		field,
+		func(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
+			return ec.fieldContext_MemoryChoice_name(ctx, field)
+		},
+		func(ctx context.Context) (any, error) {
+			return obj.Name, nil
+		},
+		nil,
+		func(ctx context.Context, selections ast.SelectionSet, v string) graphql.Marshaler {
+			return ec.marshalNString2string(ctx, selections, v)
+		},
+		true,
+		true,
+	)
+}
+func (ec *executionContext) fieldContext_MemoryChoice_name(_ context.Context, field graphql.CollectedField) (fc *graphql.FieldContext, err error) {
+	return graphql.NewScalarFieldContext("MemoryChoice", field, false, false, "String")
+}
+
+func (ec *executionContext) _MemoryChoice_memory(ctx context.Context, field graphql.CollectedField, obj *MemoryChoice) (ret graphql.Marshaler) {
+	return graphql.ResolveField(
+		ctx,
+		ec.OperationContext,
+		field,
+		func(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
+			return ec.fieldContext_MemoryChoice_memory(ctx, field)
+		},
+		func(ctx context.Context) (any, error) {
+			return obj.Memory, nil
+		},
+		nil,
+		func(ctx context.Context, selections ast.SelectionSet, v string) graphql.Marshaler {
+			return ec.marshalNString2string(ctx, selections, v)
+		},
+		true,
+		true,
+	)
+}
+func (ec *executionContext) fieldContext_MemoryChoice_memory(_ context.Context, field graphql.CollectedField) (fc *graphql.FieldContext, err error) {
+	return graphql.NewScalarFieldContext("MemoryChoice", field, false, false, "String")
 }
 
 func (ec *executionContext) _MintedApiToken_token(ctx context.Context, field graphql.CollectedField, obj *MintedAPIToken) (ret graphql.Marshaler) {
@@ -8820,6 +9901,94 @@ func (ec *executionContext) fieldContext_Mutation_setAgent(ctx context.Context, 
 	return fc, nil
 }
 
+func (ec *executionContext) _Mutation_moveTask(ctx context.Context, field graphql.CollectedField) (ret graphql.Marshaler) {
+	return graphql.ResolveField(
+		ctx,
+		ec.OperationContext,
+		field,
+		func(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
+			return ec.fieldContext_Mutation_moveTask(ctx, field)
+		},
+		func(ctx context.Context) (any, error) {
+			fc := graphql.GetFieldContext(ctx)
+			return ec.Resolvers.Mutation().MoveTask(ctx, fc.Args["id"].(ID), fc.Args["key"].(string), fc.Args["project"].(string))
+		},
+		nil,
+		func(ctx context.Context, selections ast.SelectionSet, v *CommandReceipt) graphql.Marshaler {
+			return ec.marshalNCommandReceipt2ᚖgithubᚗcomᚋsperanoᚋgordonᚋinternalᚋgraphᚐCommandReceipt(ctx, selections, v)
+		},
+		true,
+		true,
+	)
+}
+func (ec *executionContext) fieldContext_Mutation_moveTask(ctx context.Context, field graphql.CollectedField) (fc *graphql.FieldContext, err error) {
+	fc = &graphql.FieldContext{
+		Object:     "Mutation",
+		Field:      field,
+		IsMethod:   true,
+		IsResolver: true,
+		Child: func(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
+			return ec.childFields_CommandReceipt(ctx, field)
+		},
+	}
+	defer func() {
+		if r := recover(); r != nil {
+			err = ec.Recover(ctx, r)
+			ec.Error(ctx, err)
+		}
+	}()
+	ctx = graphql.WithFieldContext(ctx, fc)
+	if fc.Args, err = ec.field_Mutation_moveTask_args(ctx, field.ArgumentMap(ec.Variables)); err != nil {
+		ec.Error(ctx, err)
+		return fc, err
+	}
+	return fc, nil
+}
+
+func (ec *executionContext) _Mutation_deleteTask(ctx context.Context, field graphql.CollectedField) (ret graphql.Marshaler) {
+	return graphql.ResolveField(
+		ctx,
+		ec.OperationContext,
+		field,
+		func(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
+			return ec.fieldContext_Mutation_deleteTask(ctx, field)
+		},
+		func(ctx context.Context) (any, error) {
+			fc := graphql.GetFieldContext(ctx)
+			return ec.Resolvers.Mutation().DeleteTask(ctx, fc.Args["id"].(ID), fc.Args["key"].(string))
+		},
+		nil,
+		func(ctx context.Context, selections ast.SelectionSet, v *CommandReceipt) graphql.Marshaler {
+			return ec.marshalNCommandReceipt2ᚖgithubᚗcomᚋsperanoᚋgordonᚋinternalᚋgraphᚐCommandReceipt(ctx, selections, v)
+		},
+		true,
+		true,
+	)
+}
+func (ec *executionContext) fieldContext_Mutation_deleteTask(ctx context.Context, field graphql.CollectedField) (fc *graphql.FieldContext, err error) {
+	fc = &graphql.FieldContext{
+		Object:     "Mutation",
+		Field:      field,
+		IsMethod:   true,
+		IsResolver: true,
+		Child: func(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
+			return ec.childFields_CommandReceipt(ctx, field)
+		},
+	}
+	defer func() {
+		if r := recover(); r != nil {
+			err = ec.Recover(ctx, r)
+			ec.Error(ctx, err)
+		}
+	}()
+	ctx = graphql.WithFieldContext(ctx, fc)
+	if fc.Args, err = ec.field_Mutation_deleteTask_args(ctx, field.ArgumentMap(ec.Variables)); err != nil {
+		ec.Error(ctx, err)
+		return fc, err
+	}
+	return fc, nil
+}
+
 func (ec *executionContext) _Mutation_createTask(ctx context.Context, field graphql.CollectedField) (ret graphql.Marshaler) {
 	return graphql.ResolveField(
 		ctx,
@@ -9078,6 +10247,50 @@ func (ec *executionContext) fieldContext_Mutation_rejectSubtasks(ctx context.Con
 	}()
 	ctx = graphql.WithFieldContext(ctx, fc)
 	if fc.Args, err = ec.field_Mutation_rejectSubtasks_args(ctx, field.ArgumentMap(ec.Variables)); err != nil {
+		ec.Error(ctx, err)
+		return fc, err
+	}
+	return fc, nil
+}
+
+func (ec *executionContext) _Mutation_editDescription(ctx context.Context, field graphql.CollectedField) (ret graphql.Marshaler) {
+	return graphql.ResolveField(
+		ctx,
+		ec.OperationContext,
+		field,
+		func(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
+			return ec.fieldContext_Mutation_editDescription(ctx, field)
+		},
+		func(ctx context.Context) (any, error) {
+			fc := graphql.GetFieldContext(ctx)
+			return ec.Resolvers.Mutation().EditDescription(ctx, fc.Args["id"].(ID), fc.Args["description"].(string))
+		},
+		nil,
+		func(ctx context.Context, selections ast.SelectionSet, v *Task) graphql.Marshaler {
+			return ec.marshalNTask2ᚖgithubᚗcomᚋsperanoᚋgordonᚋinternalᚋgraphᚐTask(ctx, selections, v)
+		},
+		true,
+		true,
+	)
+}
+func (ec *executionContext) fieldContext_Mutation_editDescription(ctx context.Context, field graphql.CollectedField) (fc *graphql.FieldContext, err error) {
+	fc = &graphql.FieldContext{
+		Object:     "Mutation",
+		Field:      field,
+		IsMethod:   true,
+		IsResolver: true,
+		Child: func(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
+			return ec.childFields_Task(ctx, field)
+		},
+	}
+	defer func() {
+		if r := recover(); r != nil {
+			err = ec.Recover(ctx, r)
+			ec.Error(ctx, err)
+		}
+	}()
+	ctx = graphql.WithFieldContext(ctx, fc)
+	if fc.Args, err = ec.field_Mutation_editDescription_args(ctx, field.ArgumentMap(ec.Variables)); err != nil {
 		ec.Error(ctx, err)
 		return fc, err
 	}
@@ -9431,6 +10644,94 @@ func (ec *executionContext) fieldContext_Mutation_unsnoozeTask(ctx context.Conte
 	return fc, nil
 }
 
+func (ec *executionContext) _Mutation_setResources(ctx context.Context, field graphql.CollectedField) (ret graphql.Marshaler) {
+	return graphql.ResolveField(
+		ctx,
+		ec.OperationContext,
+		field,
+		func(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
+			return ec.fieldContext_Mutation_setResources(ctx, field)
+		},
+		func(ctx context.Context) (any, error) {
+			fc := graphql.GetFieldContext(ctx)
+			return ec.Resolvers.Mutation().SetResources(ctx, fc.Args["id"].(ID), fc.Args["key"].(string), fc.Args["cores"].(string), fc.Args["memory"].(string))
+		},
+		nil,
+		func(ctx context.Context, selections ast.SelectionSet, v *CommandReceipt) graphql.Marshaler {
+			return ec.marshalNCommandReceipt2ᚖgithubᚗcomᚋsperanoᚋgordonᚋinternalᚋgraphᚐCommandReceipt(ctx, selections, v)
+		},
+		true,
+		true,
+	)
+}
+func (ec *executionContext) fieldContext_Mutation_setResources(ctx context.Context, field graphql.CollectedField) (fc *graphql.FieldContext, err error) {
+	fc = &graphql.FieldContext{
+		Object:     "Mutation",
+		Field:      field,
+		IsMethod:   true,
+		IsResolver: true,
+		Child: func(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
+			return ec.childFields_CommandReceipt(ctx, field)
+		},
+	}
+	defer func() {
+		if r := recover(); r != nil {
+			err = ec.Recover(ctx, r)
+			ec.Error(ctx, err)
+		}
+	}()
+	ctx = graphql.WithFieldContext(ctx, fc)
+	if fc.Args, err = ec.field_Mutation_setResources_args(ctx, field.ArgumentMap(ec.Variables)); err != nil {
+		ec.Error(ctx, err)
+		return fc, err
+	}
+	return fc, nil
+}
+
+func (ec *executionContext) _Mutation_setPriority(ctx context.Context, field graphql.CollectedField) (ret graphql.Marshaler) {
+	return graphql.ResolveField(
+		ctx,
+		ec.OperationContext,
+		field,
+		func(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
+			return ec.fieldContext_Mutation_setPriority(ctx, field)
+		},
+		func(ctx context.Context) (any, error) {
+			fc := graphql.GetFieldContext(ctx)
+			return ec.Resolvers.Mutation().SetPriority(ctx, fc.Args["id"].(ID), fc.Args["priority"].(*TaskPriority))
+		},
+		nil,
+		func(ctx context.Context, selections ast.SelectionSet, v *TaskSummary) graphql.Marshaler {
+			return ec.marshalNTaskSummary2ᚖgithubᚗcomᚋsperanoᚋgordonᚋinternalᚋgraphᚐTaskSummary(ctx, selections, v)
+		},
+		true,
+		true,
+	)
+}
+func (ec *executionContext) fieldContext_Mutation_setPriority(ctx context.Context, field graphql.CollectedField) (fc *graphql.FieldContext, err error) {
+	fc = &graphql.FieldContext{
+		Object:     "Mutation",
+		Field:      field,
+		IsMethod:   true,
+		IsResolver: true,
+		Child: func(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
+			return ec.childFields_TaskSummary(ctx, field)
+		},
+	}
+	defer func() {
+		if r := recover(); r != nil {
+			err = ec.Recover(ctx, r)
+			ec.Error(ctx, err)
+		}
+	}()
+	ctx = graphql.WithFieldContext(ctx, fc)
+	if fc.Args, err = ec.field_Mutation_setPriority_args(ctx, field.ArgumentMap(ec.Variables)); err != nil {
+		ec.Error(ctx, err)
+		return fc, err
+	}
+	return fc, nil
+}
+
 func (ec *executionContext) _NewProjectOptions_project(ctx context.Context, field graphql.CollectedField, obj *NewProjectOptions) (ret graphql.Marshaler) {
 	return graphql.ResolveField(
 		ctx,
@@ -9730,6 +11031,29 @@ func (ec *executionContext) fieldContext_NewTaskProject_modes(_ context.Context,
 	return graphql.NewScalarFieldContext("NewTaskProject", field, false, false, "TaskMode")
 }
 
+func (ec *executionContext) _NewTaskProject_defaultAutoMerge(ctx context.Context, field graphql.CollectedField, obj *NewTaskProject) (ret graphql.Marshaler) {
+	return graphql.ResolveField(
+		ctx,
+		ec.OperationContext,
+		field,
+		func(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
+			return ec.fieldContext_NewTaskProject_defaultAutoMerge(ctx, field)
+		},
+		func(ctx context.Context) (any, error) {
+			return obj.DefaultAutoMerge, nil
+		},
+		nil,
+		func(ctx context.Context, selections ast.SelectionSet, v bool) graphql.Marshaler {
+			return ec.marshalNBoolean2bool(ctx, selections, v)
+		},
+		true,
+		true,
+	)
+}
+func (ec *executionContext) fieldContext_NewTaskProject_defaultAutoMerge(_ context.Context, field graphql.CollectedField) (fc *graphql.FieldContext, err error) {
+	return graphql.NewScalarFieldContext("NewTaskProject", field, false, false, "Boolean")
+}
+
 func (ec *executionContext) _NewTaskProject_agents(ctx context.Context, field graphql.CollectedField, obj *NewTaskProject) (ret graphql.Marshaler) {
 	return graphql.ResolveField(
 		ctx,
@@ -9757,6 +11081,148 @@ func (ec *executionContext) fieldContext_NewTaskProject_agents(_ context.Context
 		IsResolver: false,
 		Child: func(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
 			return ec.childFields_NewTaskAgent(ctx, field)
+		},
+	}
+	return fc, nil
+}
+
+func (ec *executionContext) _NewTaskProject_cores(ctx context.Context, field graphql.CollectedField, obj *NewTaskProject) (ret graphql.Marshaler) {
+	return graphql.ResolveField(
+		ctx,
+		ec.OperationContext,
+		field,
+		func(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
+			return ec.fieldContext_NewTaskProject_cores(ctx, field)
+		},
+		func(ctx context.Context) (any, error) {
+			return obj.Cores, nil
+		},
+		nil,
+		func(ctx context.Context, selections ast.SelectionSet, v []CoreChoice) graphql.Marshaler {
+			return ec.marshalNCoreChoice2ᚕgithubᚗcomᚋsperanoᚋgordonᚋinternalᚋgraphᚐCoreChoiceᚄ(ctx, selections, v)
+		},
+		true,
+		true,
+	)
+}
+func (ec *executionContext) fieldContext_NewTaskProject_cores(_ context.Context, field graphql.CollectedField) (fc *graphql.FieldContext, err error) {
+	fc = &graphql.FieldContext{
+		Object:     "NewTaskProject",
+		Field:      field,
+		IsMethod:   false,
+		IsResolver: false,
+		Child: func(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
+			return ec.childFields_CoreChoice(ctx, field)
+		},
+	}
+	return fc, nil
+}
+
+func (ec *executionContext) _NewTaskProject_memory(ctx context.Context, field graphql.CollectedField, obj *NewTaskProject) (ret graphql.Marshaler) {
+	return graphql.ResolveField(
+		ctx,
+		ec.OperationContext,
+		field,
+		func(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
+			return ec.fieldContext_NewTaskProject_memory(ctx, field)
+		},
+		func(ctx context.Context) (any, error) {
+			return obj.Memory, nil
+		},
+		nil,
+		func(ctx context.Context, selections ast.SelectionSet, v []MemoryChoice) graphql.Marshaler {
+			return ec.marshalNMemoryChoice2ᚕgithubᚗcomᚋsperanoᚋgordonᚋinternalᚋgraphᚐMemoryChoiceᚄ(ctx, selections, v)
+		},
+		true,
+		true,
+	)
+}
+func (ec *executionContext) fieldContext_NewTaskProject_memory(_ context.Context, field graphql.CollectedField) (fc *graphql.FieldContext, err error) {
+	fc = &graphql.FieldContext{
+		Object:     "NewTaskProject",
+		Field:      field,
+		IsMethod:   false,
+		IsResolver: false,
+		Child: func(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
+			return ec.childFields_MemoryChoice(ctx, field)
+		},
+	}
+	return fc, nil
+}
+
+func (ec *executionContext) _OwnProposal_id(ctx context.Context, field graphql.CollectedField, obj *OwnProposal) (ret graphql.Marshaler) {
+	return graphql.ResolveField(
+		ctx,
+		ec.OperationContext,
+		field,
+		func(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
+			return ec.fieldContext_OwnProposal_id(ctx, field)
+		},
+		func(ctx context.Context) (any, error) {
+			return obj.ID, nil
+		},
+		nil,
+		func(ctx context.Context, selections ast.SelectionSet, v ID) graphql.Marshaler {
+			return ec.marshalNID2githubᚗcomᚋsperanoᚋgordonᚋinternalᚋgraphᚐID(ctx, selections, v)
+		},
+		true,
+		true,
+	)
+}
+func (ec *executionContext) fieldContext_OwnProposal_id(_ context.Context, field graphql.CollectedField) (fc *graphql.FieldContext, err error) {
+	return graphql.NewScalarFieldContext("OwnProposal", field, false, false, "ID")
+}
+
+func (ec *executionContext) _OwnProposal_state(ctx context.Context, field graphql.CollectedField, obj *OwnProposal) (ret graphql.Marshaler) {
+	return graphql.ResolveField(
+		ctx,
+		ec.OperationContext,
+		field,
+		func(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
+			return ec.fieldContext_OwnProposal_state(ctx, field)
+		},
+		func(ctx context.Context) (any, error) {
+			return obj.State, nil
+		},
+		nil,
+		func(ctx context.Context, selections ast.SelectionSet, v ProposalState) graphql.Marshaler {
+			return ec.marshalNProposalState2githubᚗcomᚋsperanoᚋgordonᚋinternalᚋgraphᚐProposalState(ctx, selections, v)
+		},
+		true,
+		true,
+	)
+}
+func (ec *executionContext) fieldContext_OwnProposal_state(_ context.Context, field graphql.CollectedField) (fc *graphql.FieldContext, err error) {
+	return graphql.NewScalarFieldContext("OwnProposal", field, false, false, "ProposalState")
+}
+
+func (ec *executionContext) _OwnProposal_parent(ctx context.Context, field graphql.CollectedField, obj *OwnProposal) (ret graphql.Marshaler) {
+	return graphql.ResolveField(
+		ctx,
+		ec.OperationContext,
+		field,
+		func(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
+			return ec.fieldContext_OwnProposal_parent(ctx, field)
+		},
+		func(ctx context.Context) (any, error) {
+			return obj.Parent, nil
+		},
+		nil,
+		func(ctx context.Context, selections ast.SelectionSet, v *TaskSummary) graphql.Marshaler {
+			return ec.marshalOTaskSummary2ᚖgithubᚗcomᚋsperanoᚋgordonᚋinternalᚋgraphᚐTaskSummary(ctx, selections, v)
+		},
+		true,
+		false,
+	)
+}
+func (ec *executionContext) fieldContext_OwnProposal_parent(_ context.Context, field graphql.CollectedField) (fc *graphql.FieldContext, err error) {
+	fc = &graphql.FieldContext{
+		Object:     "OwnProposal",
+		Field:      field,
+		IsMethod:   false,
+		IsResolver: false,
+		Child: func(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
+			return ec.childFields_TaskSummary(ctx, field)
 		},
 	}
 	return fc, nil
@@ -9877,6 +11343,29 @@ func (ec *executionContext) fieldContext_ProjectEntry_archived(_ context.Context
 	return graphql.NewScalarFieldContext("ProjectEntry", field, false, false, "Boolean")
 }
 
+func (ec *executionContext) _ProjectEntry_color(ctx context.Context, field graphql.CollectedField, obj *ProjectEntry) (ret graphql.Marshaler) {
+	return graphql.ResolveField(
+		ctx,
+		ec.OperationContext,
+		field,
+		func(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
+			return ec.fieldContext_ProjectEntry_color(ctx, field)
+		},
+		func(ctx context.Context) (any, error) {
+			return obj.Color, nil
+		},
+		nil,
+		func(ctx context.Context, selections ast.SelectionSet, v string) graphql.Marshaler {
+			return ec.marshalNString2string(ctx, selections, v)
+		},
+		true,
+		true,
+	)
+}
+func (ec *executionContext) fieldContext_ProjectEntry_color(_ context.Context, field graphql.CollectedField) (fc *graphql.FieldContext, err error) {
+	return graphql.NewScalarFieldContext("ProjectEntry", field, false, false, "String")
+}
+
 func (ec *executionContext) _ProjectSettings_project(ctx context.Context, field graphql.CollectedField, obj *ProjectSettings) (ret graphql.Marshaler) {
 	return graphql.ResolveField(
 		ctx,
@@ -9897,6 +11386,29 @@ func (ec *executionContext) _ProjectSettings_project(ctx context.Context, field 
 	)
 }
 func (ec *executionContext) fieldContext_ProjectSettings_project(_ context.Context, field graphql.CollectedField) (fc *graphql.FieldContext, err error) {
+	return graphql.NewScalarFieldContext("ProjectSettings", field, false, false, "String")
+}
+
+func (ec *executionContext) _ProjectSettings_color(ctx context.Context, field graphql.CollectedField, obj *ProjectSettings) (ret graphql.Marshaler) {
+	return graphql.ResolveField(
+		ctx,
+		ec.OperationContext,
+		field,
+		func(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
+			return ec.fieldContext_ProjectSettings_color(ctx, field)
+		},
+		func(ctx context.Context) (any, error) {
+			return obj.Color, nil
+		},
+		nil,
+		func(ctx context.Context, selections ast.SelectionSet, v string) graphql.Marshaler {
+			return ec.marshalNString2string(ctx, selections, v)
+		},
+		true,
+		true,
+	)
+}
+func (ec *executionContext) fieldContext_ProjectSettings_color(_ context.Context, field graphql.CollectedField) (fc *graphql.FieldContext, err error) {
 	return graphql.NewScalarFieldContext("ProjectSettings", field, false, false, "String")
 }
 
@@ -10309,6 +11821,29 @@ func (ec *executionContext) fieldContext_ProjectSettingsPage_maxConcurrencySlots
 	return graphql.NewScalarFieldContext("ProjectSettingsPage", field, false, false, "Int")
 }
 
+func (ec *executionContext) _ProjectSettingsPage_colorPresets(ctx context.Context, field graphql.CollectedField, obj *ProjectSettingsPage) (ret graphql.Marshaler) {
+	return graphql.ResolveField(
+		ctx,
+		ec.OperationContext,
+		field,
+		func(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
+			return ec.fieldContext_ProjectSettingsPage_colorPresets(ctx, field)
+		},
+		func(ctx context.Context) (any, error) {
+			return obj.ColorPresets, nil
+		},
+		nil,
+		func(ctx context.Context, selections ast.SelectionSet, v []string) graphql.Marshaler {
+			return ec.marshalNString2ᚕstringᚄ(ctx, selections, v)
+		},
+		true,
+		true,
+	)
+}
+func (ec *executionContext) fieldContext_ProjectSettingsPage_colorPresets(_ context.Context, field graphql.CollectedField) (fc *graphql.FieldContext, err error) {
+	return graphql.NewScalarFieldContext("ProjectSettingsPage", field, false, false, "String")
+}
+
 func (ec *executionContext) _ProjectSettingsPage_askLane(ctx context.Context, field graphql.CollectedField, obj *ProjectSettingsPage) (ret graphql.Marshaler) {
 	return graphql.ResolveField(
 		ctx,
@@ -10407,6 +11942,29 @@ func (ec *executionContext) _PullRequest_url(ctx context.Context, field graphql.
 	)
 }
 func (ec *executionContext) fieldContext_PullRequest_url(_ context.Context, field graphql.CollectedField) (fc *graphql.FieldContext, err error) {
+	return graphql.NewScalarFieldContext("PullRequest", field, false, false, "String")
+}
+
+func (ec *executionContext) _PullRequest_mergeSha(ctx context.Context, field graphql.CollectedField, obj *PullRequest) (ret graphql.Marshaler) {
+	return graphql.ResolveField(
+		ctx,
+		ec.OperationContext,
+		field,
+		func(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
+			return ec.fieldContext_PullRequest_mergeSha(ctx, field)
+		},
+		func(ctx context.Context) (any, error) {
+			return obj.MergeSha, nil
+		},
+		nil,
+		func(ctx context.Context, selections ast.SelectionSet, v *string) graphql.Marshaler {
+			return ec.marshalOString2ᚖstring(ctx, selections, v)
+		},
+		true,
+		false,
+	)
+}
+func (ec *executionContext) fieldContext_PullRequest_mergeSha(_ context.Context, field graphql.CollectedField) (fc *graphql.FieldContext, err error) {
 	return graphql.NewScalarFieldContext("PullRequest", field, false, false, "String")
 }
 
@@ -10513,6 +12071,38 @@ func (ec *executionContext) fieldContext_Query_accountLimits(_ context.Context, 
 		IsResolver: true,
 		Child: func(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
 			return ec.childFields_AccountLimit(ctx, field)
+		},
+	}
+	return fc, nil
+}
+
+func (ec *executionContext) _Query_githubRateLimits(ctx context.Context, field graphql.CollectedField) (ret graphql.Marshaler) {
+	return graphql.ResolveField(
+		ctx,
+		ec.OperationContext,
+		field,
+		func(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
+			return ec.fieldContext_Query_githubRateLimits(ctx, field)
+		},
+		func(ctx context.Context) (any, error) {
+			return ec.Resolvers.Query().GithubRateLimits(ctx)
+		},
+		nil,
+		func(ctx context.Context, selections ast.SelectionSet, v []GitHubRateLimit) graphql.Marshaler {
+			return ec.marshalNGitHubRateLimit2ᚕgithubᚗcomᚋsperanoᚋgordonᚋinternalᚋgraphᚐGitHubRateLimitᚄ(ctx, selections, v)
+		},
+		true,
+		true,
+	)
+}
+func (ec *executionContext) fieldContext_Query_githubRateLimits(_ context.Context, field graphql.CollectedField) (fc *graphql.FieldContext, err error) {
+	fc = &graphql.FieldContext{
+		Object:     "Query",
+		Field:      field,
+		IsMethod:   true,
+		IsResolver: true,
+		Child: func(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
+			return ec.childFields_GitHubRateLimit(ctx, field)
 		},
 	}
 	return fc, nil
@@ -10957,6 +12547,50 @@ func (ec *executionContext) fieldContext_Query_taskByVikunjaId(ctx context.Conte
 	return fc, nil
 }
 
+func (ec *executionContext) _Query_searchTasks(ctx context.Context, field graphql.CollectedField) (ret graphql.Marshaler) {
+	return graphql.ResolveField(
+		ctx,
+		ec.OperationContext,
+		field,
+		func(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
+			return ec.fieldContext_Query_searchTasks(ctx, field)
+		},
+		func(ctx context.Context) (any, error) {
+			fc := graphql.GetFieldContext(ctx)
+			return ec.Resolvers.Query().SearchTasks(ctx, fc.Args["query"].(string), fc.Args["limit"].(*int))
+		},
+		nil,
+		func(ctx context.Context, selections ast.SelectionSet, v []TaskSummary) graphql.Marshaler {
+			return ec.marshalNTaskSummary2ᚕgithubᚗcomᚋsperanoᚋgordonᚋinternalᚋgraphᚐTaskSummaryᚄ(ctx, selections, v)
+		},
+		true,
+		true,
+	)
+}
+func (ec *executionContext) fieldContext_Query_searchTasks(ctx context.Context, field graphql.CollectedField) (fc *graphql.FieldContext, err error) {
+	fc = &graphql.FieldContext{
+		Object:     "Query",
+		Field:      field,
+		IsMethod:   true,
+		IsResolver: true,
+		Child: func(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
+			return ec.childFields_TaskSummary(ctx, field)
+		},
+	}
+	defer func() {
+		if r := recover(); r != nil {
+			err = ec.Recover(ctx, r)
+			ec.Error(ctx, err)
+		}
+	}()
+	ctx = graphql.WithFieldContext(ctx, fc)
+	if fc.Args, err = ec.field_Query_searchTasks_args(ctx, field.ArgumentMap(ec.Variables)); err != nil {
+		ec.Error(ctx, err)
+		return fc, err
+	}
+	return fc, nil
+}
+
 func (ec *executionContext) _Query_apiTokens(ctx context.Context, field graphql.CollectedField) (ret graphql.Marshaler) {
 	return graphql.ResolveField(
 		ctx,
@@ -11062,6 +12696,50 @@ func (ec *executionContext) fieldContext_Query_builds(_ context.Context, field g
 		Child: func(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
 			return ec.childFields_Builds(ctx, field)
 		},
+	}
+	return fc, nil
+}
+
+func (ec *executionContext) _Query_buildOutput(ctx context.Context, field graphql.CollectedField) (ret graphql.Marshaler) {
+	return graphql.ResolveField(
+		ctx,
+		ec.OperationContext,
+		field,
+		func(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
+			return ec.fieldContext_Query_buildOutput(ctx, field)
+		},
+		func(ctx context.Context) (any, error) {
+			fc := graphql.GetFieldContext(ctx)
+			return ec.Resolvers.Query().BuildOutput(ctx, fc.Args["taskName"].(string))
+		},
+		nil,
+		func(ctx context.Context, selections ast.SelectionSet, v *RunStream) graphql.Marshaler {
+			return ec.marshalORunStream2ᚖgithubᚗcomᚋsperanoᚋgordonᚋinternalᚋgraphᚐRunStream(ctx, selections, v)
+		},
+		true,
+		false,
+	)
+}
+func (ec *executionContext) fieldContext_Query_buildOutput(ctx context.Context, field graphql.CollectedField) (fc *graphql.FieldContext, err error) {
+	fc = &graphql.FieldContext{
+		Object:     "Query",
+		Field:      field,
+		IsMethod:   true,
+		IsResolver: true,
+		Child: func(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
+			return ec.childFields_RunStream(ctx, field)
+		},
+	}
+	defer func() {
+		if r := recover(); r != nil {
+			err = ec.Recover(ctx, r)
+			ec.Error(ctx, err)
+		}
+	}()
+	ctx = graphql.WithFieldContext(ctx, fc)
+	if fc.Args, err = ec.field_Query_buildOutput_args(ctx, field.ArgumentMap(ec.Variables)); err != nil {
+		ec.Error(ctx, err)
+		return fc, err
 	}
 	return fc, nil
 }
@@ -11280,6 +12958,52 @@ func (ec *executionContext) fieldContext_QuickAdd_effort(_ context.Context, fiel
 	return graphql.NewScalarFieldContext("QuickAdd", field, false, false, "String")
 }
 
+func (ec *executionContext) _QuickAdd_cores(ctx context.Context, field graphql.CollectedField, obj *QuickAdd) (ret graphql.Marshaler) {
+	return graphql.ResolveField(
+		ctx,
+		ec.OperationContext,
+		field,
+		func(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
+			return ec.fieldContext_QuickAdd_cores(ctx, field)
+		},
+		func(ctx context.Context) (any, error) {
+			return obj.Cores, nil
+		},
+		nil,
+		func(ctx context.Context, selections ast.SelectionSet, v *string) graphql.Marshaler {
+			return ec.marshalOString2ᚖstring(ctx, selections, v)
+		},
+		true,
+		false,
+	)
+}
+func (ec *executionContext) fieldContext_QuickAdd_cores(_ context.Context, field graphql.CollectedField) (fc *graphql.FieldContext, err error) {
+	return graphql.NewScalarFieldContext("QuickAdd", field, false, false, "String")
+}
+
+func (ec *executionContext) _QuickAdd_memory(ctx context.Context, field graphql.CollectedField, obj *QuickAdd) (ret graphql.Marshaler) {
+	return graphql.ResolveField(
+		ctx,
+		ec.OperationContext,
+		field,
+		func(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
+			return ec.fieldContext_QuickAdd_memory(ctx, field)
+		},
+		func(ctx context.Context) (any, error) {
+			return obj.Memory, nil
+		},
+		nil,
+		func(ctx context.Context, selections ast.SelectionSet, v *string) graphql.Marshaler {
+			return ec.marshalOString2ᚖstring(ctx, selections, v)
+		},
+		true,
+		false,
+	)
+}
+func (ec *executionContext) fieldContext_QuickAdd_memory(_ context.Context, field graphql.CollectedField) (fc *graphql.FieldContext, err error) {
+	return graphql.NewScalarFieldContext("QuickAdd", field, false, false, "String")
+}
+
 func (ec *executionContext) _QuickAdd_local(ctx context.Context, field graphql.CollectedField, obj *QuickAdd) (ret graphql.Marshaler) {
 	return graphql.ResolveField(
 		ctx,
@@ -11323,6 +13047,29 @@ func (ec *executionContext) _QuickAdd_manualSteps(ctx context.Context, field gra
 	)
 }
 func (ec *executionContext) fieldContext_QuickAdd_manualSteps(_ context.Context, field graphql.CollectedField) (fc *graphql.FieldContext, err error) {
+	return graphql.NewScalarFieldContext("QuickAdd", field, false, false, "Boolean")
+}
+
+func (ec *executionContext) _QuickAdd_autoMerge(ctx context.Context, field graphql.CollectedField, obj *QuickAdd) (ret graphql.Marshaler) {
+	return graphql.ResolveField(
+		ctx,
+		ec.OperationContext,
+		field,
+		func(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
+			return ec.fieldContext_QuickAdd_autoMerge(ctx, field)
+		},
+		func(ctx context.Context) (any, error) {
+			return obj.AutoMerge, nil
+		},
+		nil,
+		func(ctx context.Context, selections ast.SelectionSet, v bool) graphql.Marshaler {
+			return ec.marshalNBoolean2bool(ctx, selections, v)
+		},
+		true,
+		true,
+	)
+}
+func (ec *executionContext) fieldContext_QuickAdd_autoMerge(_ context.Context, field graphql.CollectedField) (fc *graphql.FieldContext, err error) {
 	return graphql.NewScalarFieldContext("QuickAdd", field, false, false, "Boolean")
 }
 
@@ -12010,6 +13757,38 @@ func (ec *executionContext) fieldContext_Run_updatedAt(_ context.Context, field 
 	return graphql.NewScalarFieldContext("Run", field, false, false, "Time")
 }
 
+func (ec *executionContext) _Run_end(ctx context.Context, field graphql.CollectedField, obj *Run) (ret graphql.Marshaler) {
+	return graphql.ResolveField(
+		ctx,
+		ec.OperationContext,
+		field,
+		func(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
+			return ec.fieldContext_Run_end(ctx, field)
+		},
+		func(ctx context.Context) (any, error) {
+			return obj.End, nil
+		},
+		nil,
+		func(ctx context.Context, selections ast.SelectionSet, v *RunEnd) graphql.Marshaler {
+			return ec.marshalORunEnd2ᚖgithubᚗcomᚋsperanoᚋgordonᚋinternalᚋgraphᚐRunEnd(ctx, selections, v)
+		},
+		true,
+		false,
+	)
+}
+func (ec *executionContext) fieldContext_Run_end(_ context.Context, field graphql.CollectedField) (fc *graphql.FieldContext, err error) {
+	fc = &graphql.FieldContext{
+		Object:     "Run",
+		Field:      field,
+		IsMethod:   false,
+		IsResolver: false,
+		Child: func(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
+			return ec.childFields_RunEnd(ctx, field)
+		},
+	}
+	return fc, nil
+}
+
 func (ec *executionContext) _RunCost_taskUid(ctx context.Context, field graphql.CollectedField, obj *RunCost) (ret graphql.Marshaler) {
 	return graphql.ResolveField(
 		ctx,
@@ -12256,6 +14035,213 @@ func (ec *executionContext) _RunCost_createdAt(ctx context.Context, field graphq
 }
 func (ec *executionContext) fieldContext_RunCost_createdAt(_ context.Context, field graphql.CollectedField) (fc *graphql.FieldContext, err error) {
 	return graphql.NewScalarFieldContext("RunCost", field, false, false, "Time")
+}
+
+func (ec *executionContext) _RunEnd_phase(ctx context.Context, field graphql.CollectedField, obj *RunEnd) (ret graphql.Marshaler) {
+	return graphql.ResolveField(
+		ctx,
+		ec.OperationContext,
+		field,
+		func(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
+			return ec.fieldContext_RunEnd_phase(ctx, field)
+		},
+		func(ctx context.Context) (any, error) {
+			return obj.Phase, nil
+		},
+		nil,
+		func(ctx context.Context, selections ast.SelectionSet, v string) graphql.Marshaler {
+			return ec.marshalNString2string(ctx, selections, v)
+		},
+		true,
+		true,
+	)
+}
+func (ec *executionContext) fieldContext_RunEnd_phase(_ context.Context, field graphql.CollectedField) (fc *graphql.FieldContext, err error) {
+	return graphql.NewScalarFieldContext("RunEnd", field, false, false, "String")
+}
+
+func (ec *executionContext) _RunEnd_message(ctx context.Context, field graphql.CollectedField, obj *RunEnd) (ret graphql.Marshaler) {
+	return graphql.ResolveField(
+		ctx,
+		ec.OperationContext,
+		field,
+		func(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
+			return ec.fieldContext_RunEnd_message(ctx, field)
+		},
+		func(ctx context.Context) (any, error) {
+			return obj.Message, nil
+		},
+		nil,
+		func(ctx context.Context, selections ast.SelectionSet, v *string) graphql.Marshaler {
+			return ec.marshalOString2ᚖstring(ctx, selections, v)
+		},
+		true,
+		false,
+	)
+}
+func (ec *executionContext) fieldContext_RunEnd_message(_ context.Context, field graphql.CollectedField) (fc *graphql.FieldContext, err error) {
+	return graphql.NewScalarFieldContext("RunEnd", field, false, false, "String")
+}
+
+func (ec *executionContext) _RunEnd_response(ctx context.Context, field graphql.CollectedField, obj *RunEnd) (ret graphql.Marshaler) {
+	return graphql.ResolveField(
+		ctx,
+		ec.OperationContext,
+		field,
+		func(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
+			return ec.fieldContext_RunEnd_response(ctx, field)
+		},
+		func(ctx context.Context) (any, error) {
+			return obj.Response, nil
+		},
+		nil,
+		func(ctx context.Context, selections ast.SelectionSet, v *string) graphql.Marshaler {
+			return ec.marshalOString2ᚖstring(ctx, selections, v)
+		},
+		true,
+		false,
+	)
+}
+func (ec *executionContext) fieldContext_RunEnd_response(_ context.Context, field graphql.CollectedField) (fc *graphql.FieldContext, err error) {
+	return graphql.NewScalarFieldContext("RunEnd", field, false, false, "String")
+}
+
+func (ec *executionContext) _RunEnd_startedAt(ctx context.Context, field graphql.CollectedField, obj *RunEnd) (ret graphql.Marshaler) {
+	return graphql.ResolveField(
+		ctx,
+		ec.OperationContext,
+		field,
+		func(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
+			return ec.fieldContext_RunEnd_startedAt(ctx, field)
+		},
+		func(ctx context.Context) (any, error) {
+			return obj.StartedAt, nil
+		},
+		nil,
+		func(ctx context.Context, selections ast.SelectionSet, v *time.Time) graphql.Marshaler {
+			return ec.marshalOTime2ᚖtimeᚐTime(ctx, selections, v)
+		},
+		true,
+		false,
+	)
+}
+func (ec *executionContext) fieldContext_RunEnd_startedAt(_ context.Context, field graphql.CollectedField) (fc *graphql.FieldContext, err error) {
+	return graphql.NewScalarFieldContext("RunEnd", field, false, false, "Time")
+}
+
+func (ec *executionContext) _RunEnd_completedAt(ctx context.Context, field graphql.CollectedField, obj *RunEnd) (ret graphql.Marshaler) {
+	return graphql.ResolveField(
+		ctx,
+		ec.OperationContext,
+		field,
+		func(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
+			return ec.fieldContext_RunEnd_completedAt(ctx, field)
+		},
+		func(ctx context.Context) (any, error) {
+			return obj.CompletedAt, nil
+		},
+		nil,
+		func(ctx context.Context, selections ast.SelectionSet, v *time.Time) graphql.Marshaler {
+			return ec.marshalOTime2ᚖtimeᚐTime(ctx, selections, v)
+		},
+		true,
+		false,
+	)
+}
+func (ec *executionContext) fieldContext_RunEnd_completedAt(_ context.Context, field graphql.CollectedField) (fc *graphql.FieldContext, err error) {
+	return graphql.NewScalarFieldContext("RunEnd", field, false, false, "Time")
+}
+
+func (ec *executionContext) _RunEnd_durationSeconds(ctx context.Context, field graphql.CollectedField, obj *RunEnd) (ret graphql.Marshaler) {
+	return graphql.ResolveField(
+		ctx,
+		ec.OperationContext,
+		field,
+		func(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
+			return ec.fieldContext_RunEnd_durationSeconds(ctx, field)
+		},
+		func(ctx context.Context) (any, error) {
+			return obj.DurationSeconds, nil
+		},
+		nil,
+		func(ctx context.Context, selections ast.SelectionSet, v *int) graphql.Marshaler {
+			return ec.marshalOInt2ᚖint(ctx, selections, v)
+		},
+		true,
+		false,
+	)
+}
+func (ec *executionContext) fieldContext_RunEnd_durationSeconds(_ context.Context, field graphql.CollectedField) (fc *graphql.FieldContext, err error) {
+	return graphql.NewScalarFieldContext("RunEnd", field, false, false, "Int")
+}
+
+func (ec *executionContext) _RunEnd_headSha(ctx context.Context, field graphql.CollectedField, obj *RunEnd) (ret graphql.Marshaler) {
+	return graphql.ResolveField(
+		ctx,
+		ec.OperationContext,
+		field,
+		func(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
+			return ec.fieldContext_RunEnd_headSha(ctx, field)
+		},
+		func(ctx context.Context) (any, error) {
+			return obj.HeadSha, nil
+		},
+		nil,
+		func(ctx context.Context, selections ast.SelectionSet, v *string) graphql.Marshaler {
+			return ec.marshalOString2ᚖstring(ctx, selections, v)
+		},
+		true,
+		false,
+	)
+}
+func (ec *executionContext) fieldContext_RunEnd_headSha(_ context.Context, field graphql.CollectedField) (fc *graphql.FieldContext, err error) {
+	return graphql.NewScalarFieldContext("RunEnd", field, false, false, "String")
+}
+
+func (ec *executionContext) _RunEnd_exitCode(ctx context.Context, field graphql.CollectedField, obj *RunEnd) (ret graphql.Marshaler) {
+	return graphql.ResolveField(
+		ctx,
+		ec.OperationContext,
+		field,
+		func(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
+			return ec.fieldContext_RunEnd_exitCode(ctx, field)
+		},
+		func(ctx context.Context) (any, error) {
+			return obj.ExitCode, nil
+		},
+		nil,
+		func(ctx context.Context, selections ast.SelectionSet, v *int) graphql.Marshaler {
+			return ec.marshalOInt2ᚖint(ctx, selections, v)
+		},
+		true,
+		false,
+	)
+}
+func (ec *executionContext) fieldContext_RunEnd_exitCode(_ context.Context, field graphql.CollectedField) (fc *graphql.FieldContext, err error) {
+	return graphql.NewScalarFieldContext("RunEnd", field, false, false, "Int")
+}
+
+func (ec *executionContext) _RunEnd_reason(ctx context.Context, field graphql.CollectedField, obj *RunEnd) (ret graphql.Marshaler) {
+	return graphql.ResolveField(
+		ctx,
+		ec.OperationContext,
+		field,
+		func(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
+			return ec.fieldContext_RunEnd_reason(ctx, field)
+		},
+		func(ctx context.Context) (any, error) {
+			return obj.Reason, nil
+		},
+		nil,
+		func(ctx context.Context, selections ast.SelectionSet, v *string) graphql.Marshaler {
+			return ec.marshalOString2ᚖstring(ctx, selections, v)
+		},
+		true,
+		false,
+	)
+}
+func (ec *executionContext) fieldContext_RunEnd_reason(_ context.Context, field graphql.CollectedField) (fc *graphql.FieldContext, err error) {
+	return graphql.NewScalarFieldContext("RunEnd", field, false, false, "String")
 }
 
 func (ec *executionContext) _RunEvent_pos(ctx context.Context, field graphql.CollectedField, obj *RunEvent) (ret graphql.Marshaler) {
@@ -13219,6 +15205,29 @@ func (ec *executionContext) fieldContext_Task_origin(_ context.Context, field gr
 	return graphql.NewScalarFieldContext("Task", field, false, false, "TaskOrigin")
 }
 
+func (ec *executionContext) _Task_autoMerge(ctx context.Context, field graphql.CollectedField, obj *Task) (ret graphql.Marshaler) {
+	return graphql.ResolveField(
+		ctx,
+		ec.OperationContext,
+		field,
+		func(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
+			return ec.fieldContext_Task_autoMerge(ctx, field)
+		},
+		func(ctx context.Context) (any, error) {
+			return obj.AutoMerge, nil
+		},
+		nil,
+		func(ctx context.Context, selections ast.SelectionSet, v bool) graphql.Marshaler {
+			return ec.marshalNBoolean2bool(ctx, selections, v)
+		},
+		true,
+		true,
+	)
+}
+func (ec *executionContext) fieldContext_Task_autoMerge(_ context.Context, field graphql.CollectedField) (fc *graphql.FieldContext, err error) {
+	return graphql.NewScalarFieldContext("Task", field, false, false, "Boolean")
+}
+
 func (ec *executionContext) _Task_archived(ctx context.Context, field graphql.CollectedField, obj *Task) (ret graphql.Marshaler) {
 	return graphql.ResolveField(
 		ctx,
@@ -13239,6 +15248,29 @@ func (ec *executionContext) _Task_archived(ctx context.Context, field graphql.Co
 	)
 }
 func (ec *executionContext) fieldContext_Task_archived(_ context.Context, field graphql.CollectedField) (fc *graphql.FieldContext, err error) {
+	return graphql.NewScalarFieldContext("Task", field, false, false, "Boolean")
+}
+
+func (ec *executionContext) _Task_deleted(ctx context.Context, field graphql.CollectedField, obj *Task) (ret graphql.Marshaler) {
+	return graphql.ResolveField(
+		ctx,
+		ec.OperationContext,
+		field,
+		func(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
+			return ec.fieldContext_Task_deleted(ctx, field)
+		},
+		func(ctx context.Context) (any, error) {
+			return obj.Deleted, nil
+		},
+		nil,
+		func(ctx context.Context, selections ast.SelectionSet, v bool) graphql.Marshaler {
+			return ec.marshalNBoolean2bool(ctx, selections, v)
+		},
+		true,
+		true,
+	)
+}
+func (ec *executionContext) fieldContext_Task_deleted(_ context.Context, field graphql.CollectedField) (fc *graphql.FieldContext, err error) {
 	return graphql.NewScalarFieldContext("Task", field, false, false, "Boolean")
 }
 
@@ -13357,6 +15389,29 @@ func (ec *executionContext) fieldContext_Task_openBlockers(_ context.Context, fi
 	return graphql.NewScalarFieldContext("Task", field, false, false, "Int")
 }
 
+func (ec *executionContext) _Task_priority(ctx context.Context, field graphql.CollectedField, obj *Task) (ret graphql.Marshaler) {
+	return graphql.ResolveField(
+		ctx,
+		ec.OperationContext,
+		field,
+		func(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
+			return ec.fieldContext_Task_priority(ctx, field)
+		},
+		func(ctx context.Context) (any, error) {
+			return obj.Priority, nil
+		},
+		nil,
+		func(ctx context.Context, selections ast.SelectionSet, v *TaskPriority) graphql.Marshaler {
+			return ec.marshalOTaskPriority2ᚖgithubᚗcomᚋsperanoᚋgordonᚋinternalᚋgraphᚐTaskPriority(ctx, selections, v)
+		},
+		true,
+		false,
+	)
+}
+func (ec *executionContext) fieldContext_Task_priority(_ context.Context, field graphql.CollectedField) (fc *graphql.FieldContext, err error) {
+	return graphql.NewScalarFieldContext("Task", field, false, false, "TaskPriority")
+}
+
 func (ec *executionContext) _Task_messageModes(ctx context.Context, field graphql.CollectedField, obj *Task) (ret graphql.Marshaler) {
 	return graphql.ResolveField(
 		ctx,
@@ -13403,6 +15458,29 @@ func (ec *executionContext) fieldContext_Task_agents(_ context.Context, field gr
 	return graphql.NewScalarFieldContext("Task", field, false, false, "String")
 }
 
+func (ec *executionContext) _Task_moveProjects(ctx context.Context, field graphql.CollectedField, obj *Task) (ret graphql.Marshaler) {
+	return graphql.ResolveField(
+		ctx,
+		ec.OperationContext,
+		field,
+		func(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
+			return ec.fieldContext_Task_moveProjects(ctx, field)
+		},
+		func(ctx context.Context) (any, error) {
+			return obj.MoveProjects, nil
+		},
+		nil,
+		func(ctx context.Context, selections ast.SelectionSet, v []string) graphql.Marshaler {
+			return ec.marshalNString2ᚕstringᚄ(ctx, selections, v)
+		},
+		true,
+		true,
+	)
+}
+func (ec *executionContext) fieldContext_Task_moveProjects(_ context.Context, field graphql.CollectedField) (fc *graphql.FieldContext, err error) {
+	return graphql.NewScalarFieldContext("Task", field, false, false, "String")
+}
+
 func (ec *executionContext) _Task_description(ctx context.Context, field graphql.CollectedField, obj *Task) (ret graphql.Marshaler) {
 	return graphql.ResolveField(
 		ctx,
@@ -13424,6 +15502,29 @@ func (ec *executionContext) _Task_description(ctx context.Context, field graphql
 }
 func (ec *executionContext) fieldContext_Task_description(_ context.Context, field graphql.CollectedField) (fc *graphql.FieldContext, err error) {
 	return graphql.NewScalarFieldContext("Task", field, false, false, "String")
+}
+
+func (ec *executionContext) _Task_descriptionFormat(ctx context.Context, field graphql.CollectedField, obj *Task) (ret graphql.Marshaler) {
+	return graphql.ResolveField(
+		ctx,
+		ec.OperationContext,
+		field,
+		func(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
+			return ec.fieldContext_Task_descriptionFormat(ctx, field)
+		},
+		func(ctx context.Context) (any, error) {
+			return obj.DescriptionFormat, nil
+		},
+		nil,
+		func(ctx context.Context, selections ast.SelectionSet, v DescriptionFormat) graphql.Marshaler {
+			return ec.marshalNDescriptionFormat2githubᚗcomᚋsperanoᚋgordonᚋinternalᚋgraphᚐDescriptionFormat(ctx, selections, v)
+		},
+		true,
+		true,
+	)
+}
+func (ec *executionContext) fieldContext_Task_descriptionFormat(_ context.Context, field graphql.CollectedField) (fc *graphql.FieldContext, err error) {
+	return graphql.NewScalarFieldContext("Task", field, false, false, "DescriptionFormat")
 }
 
 func (ec *executionContext) _Task_attachments(ctx context.Context, field graphql.CollectedField, obj *Task) (ret graphql.Marshaler) {
@@ -13517,6 +15618,38 @@ func (ec *executionContext) fieldContext_Task_pullRequests(_ context.Context, fi
 		IsResolver: true,
 		Child: func(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
 			return ec.childFields_PullRequest(ctx, field)
+		},
+	}
+	return fc, nil
+}
+
+func (ec *executionContext) _Task_builds(ctx context.Context, field graphql.CollectedField, obj *Task) (ret graphql.Marshaler) {
+	return graphql.ResolveField(
+		ctx,
+		ec.OperationContext,
+		field,
+		func(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
+			return ec.fieldContext_Task_builds(ctx, field)
+		},
+		func(ctx context.Context) (any, error) {
+			return ec.Resolvers.Task().Builds(ctx, obj)
+		},
+		nil,
+		func(ctx context.Context, selections ast.SelectionSet, v []Build) graphql.Marshaler {
+			return ec.marshalNBuild2ᚕgithubᚗcomᚋsperanoᚋgordonᚋinternalᚋgraphᚐBuildᚄ(ctx, selections, v)
+		},
+		true,
+		true,
+	)
+}
+func (ec *executionContext) fieldContext_Task_builds(_ context.Context, field graphql.CollectedField) (fc *graphql.FieldContext, err error) {
+	fc = &graphql.FieldContext{
+		Object:     "Task",
+		Field:      field,
+		IsMethod:   true,
+		IsResolver: true,
+		Child: func(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
+			return ec.childFields_Build(ctx, field)
 		},
 	}
 	return fc, nil
@@ -13747,6 +15880,148 @@ func (ec *executionContext) _Task_proposalState(ctx context.Context, field graph
 }
 func (ec *executionContext) fieldContext_Task_proposalState(_ context.Context, field graphql.CollectedField) (fc *graphql.FieldContext, err error) {
 	return graphql.NewScalarFieldContext("Task", field, true, true, "ProposalState")
+}
+
+func (ec *executionContext) _Task_ownProposal(ctx context.Context, field graphql.CollectedField, obj *Task) (ret graphql.Marshaler) {
+	return graphql.ResolveField(
+		ctx,
+		ec.OperationContext,
+		field,
+		func(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
+			return ec.fieldContext_Task_ownProposal(ctx, field)
+		},
+		func(ctx context.Context) (any, error) {
+			return ec.Resolvers.Task().OwnProposal(ctx, obj)
+		},
+		nil,
+		func(ctx context.Context, selections ast.SelectionSet, v *OwnProposal) graphql.Marshaler {
+			return ec.marshalOOwnProposal2ᚖgithubᚗcomᚋsperanoᚋgordonᚋinternalᚋgraphᚐOwnProposal(ctx, selections, v)
+		},
+		true,
+		false,
+	)
+}
+func (ec *executionContext) fieldContext_Task_ownProposal(_ context.Context, field graphql.CollectedField) (fc *graphql.FieldContext, err error) {
+	fc = &graphql.FieldContext{
+		Object:     "Task",
+		Field:      field,
+		IsMethod:   true,
+		IsResolver: true,
+		Child: func(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
+			return ec.childFields_OwnProposal(ctx, field)
+		},
+	}
+	return fc, nil
+}
+
+func (ec *executionContext) _Task_cores(ctx context.Context, field graphql.CollectedField, obj *Task) (ret graphql.Marshaler) {
+	return graphql.ResolveField(
+		ctx,
+		ec.OperationContext,
+		field,
+		func(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
+			return ec.fieldContext_Task_cores(ctx, field)
+		},
+		func(ctx context.Context) (any, error) {
+			return obj.Cores, nil
+		},
+		nil,
+		func(ctx context.Context, selections ast.SelectionSet, v *string) graphql.Marshaler {
+			return ec.marshalOString2ᚖstring(ctx, selections, v)
+		},
+		true,
+		false,
+	)
+}
+func (ec *executionContext) fieldContext_Task_cores(_ context.Context, field graphql.CollectedField) (fc *graphql.FieldContext, err error) {
+	return graphql.NewScalarFieldContext("Task", field, false, false, "String")
+}
+
+func (ec *executionContext) _Task_memory(ctx context.Context, field graphql.CollectedField, obj *Task) (ret graphql.Marshaler) {
+	return graphql.ResolveField(
+		ctx,
+		ec.OperationContext,
+		field,
+		func(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
+			return ec.fieldContext_Task_memory(ctx, field)
+		},
+		func(ctx context.Context) (any, error) {
+			return obj.Memory, nil
+		},
+		nil,
+		func(ctx context.Context, selections ast.SelectionSet, v *string) graphql.Marshaler {
+			return ec.marshalOString2ᚖstring(ctx, selections, v)
+		},
+		true,
+		false,
+	)
+}
+func (ec *executionContext) fieldContext_Task_memory(_ context.Context, field graphql.CollectedField) (fc *graphql.FieldContext, err error) {
+	return graphql.NewScalarFieldContext("Task", field, false, false, "String")
+}
+
+func (ec *executionContext) _Task_coreChoices(ctx context.Context, field graphql.CollectedField, obj *Task) (ret graphql.Marshaler) {
+	return graphql.ResolveField(
+		ctx,
+		ec.OperationContext,
+		field,
+		func(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
+			return ec.fieldContext_Task_coreChoices(ctx, field)
+		},
+		func(ctx context.Context) (any, error) {
+			return obj.CoreChoices, nil
+		},
+		nil,
+		func(ctx context.Context, selections ast.SelectionSet, v []CoreChoice) graphql.Marshaler {
+			return ec.marshalNCoreChoice2ᚕgithubᚗcomᚋsperanoᚋgordonᚋinternalᚋgraphᚐCoreChoiceᚄ(ctx, selections, v)
+		},
+		true,
+		true,
+	)
+}
+func (ec *executionContext) fieldContext_Task_coreChoices(_ context.Context, field graphql.CollectedField) (fc *graphql.FieldContext, err error) {
+	fc = &graphql.FieldContext{
+		Object:     "Task",
+		Field:      field,
+		IsMethod:   false,
+		IsResolver: false,
+		Child: func(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
+			return ec.childFields_CoreChoice(ctx, field)
+		},
+	}
+	return fc, nil
+}
+
+func (ec *executionContext) _Task_memoryChoices(ctx context.Context, field graphql.CollectedField, obj *Task) (ret graphql.Marshaler) {
+	return graphql.ResolveField(
+		ctx,
+		ec.OperationContext,
+		field,
+		func(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
+			return ec.fieldContext_Task_memoryChoices(ctx, field)
+		},
+		func(ctx context.Context) (any, error) {
+			return obj.MemoryChoices, nil
+		},
+		nil,
+		func(ctx context.Context, selections ast.SelectionSet, v []MemoryChoice) graphql.Marshaler {
+			return ec.marshalNMemoryChoice2ᚕgithubᚗcomᚋsperanoᚋgordonᚋinternalᚋgraphᚐMemoryChoiceᚄ(ctx, selections, v)
+		},
+		true,
+		true,
+	)
+}
+func (ec *executionContext) fieldContext_Task_memoryChoices(_ context.Context, field graphql.CollectedField) (fc *graphql.FieldContext, err error) {
+	fc = &graphql.FieldContext{
+		Object:     "Task",
+		Field:      field,
+		IsMethod:   false,
+		IsResolver: false,
+		Child: func(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
+			return ec.childFields_MemoryChoice(ctx, field)
+		},
+	}
+	return fc, nil
 }
 
 func (ec *executionContext) _TaskCost_status(ctx context.Context, field graphql.CollectedField, obj *TaskCost) (ret graphql.Marshaler) {
@@ -14097,6 +16372,61 @@ func (ec *executionContext) fieldContext_TaskMessage_entry(_ context.Context, fi
 	return fc, nil
 }
 
+func (ec *executionContext) _TaskPullRequests_task(ctx context.Context, field graphql.CollectedField, obj *TaskPullRequests) (ret graphql.Marshaler) {
+	return graphql.ResolveField(
+		ctx,
+		ec.OperationContext,
+		field,
+		func(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
+			return ec.fieldContext_TaskPullRequests_task(ctx, field)
+		},
+		func(ctx context.Context) (any, error) {
+			return obj.Task, nil
+		},
+		nil,
+		func(ctx context.Context, selections ast.SelectionSet, v ID) graphql.Marshaler {
+			return ec.marshalNID2githubᚗcomᚋsperanoᚋgordonᚋinternalᚋgraphᚐID(ctx, selections, v)
+		},
+		true,
+		true,
+	)
+}
+func (ec *executionContext) fieldContext_TaskPullRequests_task(_ context.Context, field graphql.CollectedField) (fc *graphql.FieldContext, err error) {
+	return graphql.NewScalarFieldContext("TaskPullRequests", field, false, false, "ID")
+}
+
+func (ec *executionContext) _TaskPullRequests_pullRequests(ctx context.Context, field graphql.CollectedField, obj *TaskPullRequests) (ret graphql.Marshaler) {
+	return graphql.ResolveField(
+		ctx,
+		ec.OperationContext,
+		field,
+		func(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
+			return ec.fieldContext_TaskPullRequests_pullRequests(ctx, field)
+		},
+		func(ctx context.Context) (any, error) {
+			return obj.PullRequests, nil
+		},
+		nil,
+		func(ctx context.Context, selections ast.SelectionSet, v []PullRequest) graphql.Marshaler {
+			return ec.marshalNPullRequest2ᚕgithubᚗcomᚋsperanoᚋgordonᚋinternalᚋgraphᚐPullRequestᚄ(ctx, selections, v)
+		},
+		true,
+		true,
+	)
+}
+func (ec *executionContext) fieldContext_TaskPullRequests_pullRequests(_ context.Context, field graphql.CollectedField) (fc *graphql.FieldContext, err error) {
+	fc = &graphql.FieldContext{
+		Object:     "TaskPullRequests",
+		Field:      field,
+		IsMethod:   false,
+		IsResolver: false,
+		Child: func(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
+			return ec.childFields_PullRequest(ctx, field)
+		},
+	}
+	return fc, nil
+}
+
 func (ec *executionContext) _TaskSummary_id(ctx context.Context, field graphql.CollectedField, obj *TaskSummary) (ret graphql.Marshaler) {
 	return graphql.ResolveField(
 		ctx,
@@ -14373,6 +16703,29 @@ func (ec *executionContext) fieldContext_TaskSummary_origin(_ context.Context, f
 	return graphql.NewScalarFieldContext("TaskSummary", field, false, false, "TaskOrigin")
 }
 
+func (ec *executionContext) _TaskSummary_autoMerge(ctx context.Context, field graphql.CollectedField, obj *TaskSummary) (ret graphql.Marshaler) {
+	return graphql.ResolveField(
+		ctx,
+		ec.OperationContext,
+		field,
+		func(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
+			return ec.fieldContext_TaskSummary_autoMerge(ctx, field)
+		},
+		func(ctx context.Context) (any, error) {
+			return obj.AutoMerge, nil
+		},
+		nil,
+		func(ctx context.Context, selections ast.SelectionSet, v bool) graphql.Marshaler {
+			return ec.marshalNBoolean2bool(ctx, selections, v)
+		},
+		true,
+		true,
+	)
+}
+func (ec *executionContext) fieldContext_TaskSummary_autoMerge(_ context.Context, field graphql.CollectedField) (fc *graphql.FieldContext, err error) {
+	return graphql.NewScalarFieldContext("TaskSummary", field, false, false, "Boolean")
+}
+
 func (ec *executionContext) _TaskSummary_archived(ctx context.Context, field graphql.CollectedField, obj *TaskSummary) (ret graphql.Marshaler) {
 	return graphql.ResolveField(
 		ctx,
@@ -14393,6 +16746,29 @@ func (ec *executionContext) _TaskSummary_archived(ctx context.Context, field gra
 	)
 }
 func (ec *executionContext) fieldContext_TaskSummary_archived(_ context.Context, field graphql.CollectedField) (fc *graphql.FieldContext, err error) {
+	return graphql.NewScalarFieldContext("TaskSummary", field, false, false, "Boolean")
+}
+
+func (ec *executionContext) _TaskSummary_deleted(ctx context.Context, field graphql.CollectedField, obj *TaskSummary) (ret graphql.Marshaler) {
+	return graphql.ResolveField(
+		ctx,
+		ec.OperationContext,
+		field,
+		func(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
+			return ec.fieldContext_TaskSummary_deleted(ctx, field)
+		},
+		func(ctx context.Context) (any, error) {
+			return obj.Deleted, nil
+		},
+		nil,
+		func(ctx context.Context, selections ast.SelectionSet, v bool) graphql.Marshaler {
+			return ec.marshalNBoolean2bool(ctx, selections, v)
+		},
+		true,
+		true,
+	)
+}
+func (ec *executionContext) fieldContext_TaskSummary_deleted(_ context.Context, field graphql.CollectedField) (fc *graphql.FieldContext, err error) {
 	return graphql.NewScalarFieldContext("TaskSummary", field, false, false, "Boolean")
 }
 
@@ -14509,6 +16885,29 @@ func (ec *executionContext) _TaskSummary_openBlockers(ctx context.Context, field
 }
 func (ec *executionContext) fieldContext_TaskSummary_openBlockers(_ context.Context, field graphql.CollectedField) (fc *graphql.FieldContext, err error) {
 	return graphql.NewScalarFieldContext("TaskSummary", field, false, false, "Int")
+}
+
+func (ec *executionContext) _TaskSummary_priority(ctx context.Context, field graphql.CollectedField, obj *TaskSummary) (ret graphql.Marshaler) {
+	return graphql.ResolveField(
+		ctx,
+		ec.OperationContext,
+		field,
+		func(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
+			return ec.fieldContext_TaskSummary_priority(ctx, field)
+		},
+		func(ctx context.Context) (any, error) {
+			return obj.Priority, nil
+		},
+		nil,
+		func(ctx context.Context, selections ast.SelectionSet, v *TaskPriority) graphql.Marshaler {
+			return ec.marshalOTaskPriority2ᚖgithubᚗcomᚋsperanoᚋgordonᚋinternalᚋgraphᚐTaskPriority(ctx, selections, v)
+		},
+		true,
+		false,
+	)
+}
+func (ec *executionContext) fieldContext_TaskSummary_priority(_ context.Context, field graphql.CollectedField) (fc *graphql.FieldContext, err error) {
+	return graphql.NewScalarFieldContext("TaskSummary", field, false, false, "TaskPriority")
 }
 
 func (ec *executionContext) _Tokens_input(ctx context.Context, field graphql.CollectedField, obj *Tokens) (ret graphql.Marshaler) {
@@ -16172,6 +18571,9 @@ func (ec *executionContext) unmarshalInputNewTaskFields(ctx context.Context, obj
 	if _, present := asMap["manualSteps"]; !present {
 		asMap["manualSteps"] = false
 	}
+	if _, present := asMap["autoMerge"]; !present {
+		asMap["autoMerge"] = false
+	}
 	if _, present := asMap["relations"]; !present {
 		asMap["relations"] = []any{}
 	}
@@ -16182,7 +18584,7 @@ func (ec *executionContext) unmarshalInputNewTaskFields(ctx context.Context, obj
 		asMap["attachments"] = []any{}
 	}
 
-	fieldsInOrder := [...]string{"agent", "mode", "effort", "local", "manualSteps", "relations", "send", "branchedFrom", "attachments"}
+	fieldsInOrder := [...]string{"agent", "mode", "effort", "cores", "memory", "local", "manualSteps", "autoMerge", "relations", "send", "branchedFrom", "attachments"}
 	for _, k := range fieldsInOrder {
 		v, ok := asMap[k]
 		if !ok {
@@ -16210,6 +18612,20 @@ func (ec *executionContext) unmarshalInputNewTaskFields(ctx context.Context, obj
 				return it, err
 			}
 			it.Effort = data
+		case "cores":
+			ctx := graphql.WithPathContext(ctx, graphql.NewPathWithField("cores"))
+			data, err := ec.unmarshalOString2ᚖstring(ctx, v)
+			if err != nil {
+				return it, err
+			}
+			it.Cores = data
+		case "memory":
+			ctx := graphql.WithPathContext(ctx, graphql.NewPathWithField("memory"))
+			data, err := ec.unmarshalOString2ᚖstring(ctx, v)
+			if err != nil {
+				return it, err
+			}
+			it.Memory = data
 		case "local":
 			ctx := graphql.WithPathContext(ctx, graphql.NewPathWithField("local"))
 			data, err := ec.unmarshalOBoolean2ᚖbool(ctx, v)
@@ -16224,6 +18640,13 @@ func (ec *executionContext) unmarshalInputNewTaskFields(ctx context.Context, obj
 				return it, err
 			}
 			it.ManualSteps = data
+		case "autoMerge":
+			ctx := graphql.WithPathContext(ctx, graphql.NewPathWithField("autoMerge"))
+			data, err := ec.unmarshalOBoolean2ᚖbool(ctx, v)
+			if err != nil {
+				return it, err
+			}
+			it.AutoMerge = data
 		case "relations":
 			ctx := graphql.WithPathContext(ctx, graphql.NewPathWithField("relations"))
 			data, err := ec.unmarshalONewTaskRelation2ᚕgithubᚗcomᚋsperanoᚋgordonᚋinternalᚋgraphᚐNewTaskRelationᚄ(ctx, v)
@@ -16329,13 +18752,20 @@ func (ec *executionContext) unmarshalInputProjectSettingsInput(ctx context.Conte
 		asMap[k] = v
 	}
 
-	fieldsInOrder := [...]string{"defaultAgent", "defaultMode", "defaultEffort", "reviewers", "concurrencySlots", "fixSuggestions"}
+	fieldsInOrder := [...]string{"color", "defaultAgent", "defaultMode", "defaultEffort", "reviewers", "concurrencySlots", "fixSuggestions"}
 	for _, k := range fieldsInOrder {
 		v, ok := asMap[k]
 		if !ok {
 			continue
 		}
 		switch k {
+		case "color":
+			ctx := graphql.WithPathContext(ctx, graphql.NewPathWithField("color"))
+			data, err := ec.unmarshalOString2ᚖstring(ctx, v)
+			if err != nil {
+				return it, err
+			}
+			it.Color = data
 		case "defaultAgent":
 			ctx := graphql.WithPathContext(ctx, graphql.NewPathWithField("defaultAgent"))
 			data, err := ec.unmarshalNString2string(ctx, v)
@@ -16496,6 +18926,11 @@ func (ec *executionContext) _AccountUsage(ctx context.Context, sel ast.Selection
 		case "error":
 			out.Values[i] = ec._AccountUsage_error(ctx, field, obj)
 			if out.Values[i] == graphql.Null {
+				out.Invalids++
+			}
+		case "account":
+			out.Values[i] = ec._AccountUsage_account(ctx, field, obj)
+			if out.Values[i] == graphql.RequiredNull {
 				out.Invalids++
 			}
 		default:
@@ -17532,6 +19967,44 @@ func (ec *executionContext) _CommandReceipt(ctx context.Context, sel ast.Selecti
 	return out
 }
 
+var coreChoiceImplementors = []string{"CoreChoice"}
+
+func (ec *executionContext) _CoreChoice(ctx context.Context, sel ast.SelectionSet, obj *CoreChoice) graphql.Marshaler {
+	fields := graphql.CollectFields(ec.OperationContext, sel, coreChoiceImplementors)
+
+	out := graphql.NewFieldSet(fields)
+	deferred := graphql.NewDeferredGroup(ctx)
+	for i, field := range fields {
+		switch field.Name {
+		case "__typename":
+			out.Values[i] = graphql.MarshalString("CoreChoice")
+		case "name":
+			out.Values[i] = ec._CoreChoice_name(ctx, field, obj)
+			if out.Values[i] == graphql.Null {
+				out.Invalids++
+			}
+		case "cores":
+			out.Values[i] = ec._CoreChoice_cores(ctx, field, obj)
+			if out.Values[i] == graphql.Null {
+				out.Invalids++
+			}
+		default:
+			panic("unknown field " + strconv.Quote(field.Name))
+		}
+	}
+	out.Dispatch(ctx)
+	if out.Invalids > 0 {
+		return graphql.Null
+	}
+
+	if n := len(deferred.Defers); n > 0 {
+		atomic.AddInt32(&ec.Deferred, int32(min(n, math.MaxInt32)))
+		ec.ProcessDeferredGroup(deferred)
+	}
+
+	return out
+}
+
 var createTaskReceiptImplementors = []string{"CreateTaskReceipt"}
 
 func (ec *executionContext) _CreateTaskReceipt(ctx context.Context, sel ast.SelectionSet, obj *CreateTaskReceipt) graphql.Marshaler {
@@ -17555,6 +20028,64 @@ func (ec *executionContext) _CreateTaskReceipt(ctx context.Context, sel ast.Sele
 			}
 		case "duplicate":
 			out.Values[i] = ec._CreateTaskReceipt_duplicate(ctx, field, obj)
+			if out.Values[i] == graphql.Null {
+				out.Invalids++
+			}
+		default:
+			panic("unknown field " + strconv.Quote(field.Name))
+		}
+	}
+	out.Dispatch(ctx)
+	if out.Invalids > 0 {
+		return graphql.Null
+	}
+
+	if n := len(deferred.Defers); n > 0 {
+		atomic.AddInt32(&ec.Deferred, int32(min(n, math.MaxInt32)))
+		ec.ProcessDeferredGroup(deferred)
+	}
+
+	return out
+}
+
+var gitHubRateLimitImplementors = []string{"GitHubRateLimit"}
+
+func (ec *executionContext) _GitHubRateLimit(ctx context.Context, sel ast.SelectionSet, obj *GitHubRateLimit) graphql.Marshaler {
+	fields := graphql.CollectFields(ec.OperationContext, sel, gitHubRateLimitImplementors)
+
+	out := graphql.NewFieldSet(fields)
+	deferred := graphql.NewDeferredGroup(ctx)
+	for i, field := range fields {
+		switch field.Name {
+		case "__typename":
+			out.Values[i] = graphql.MarshalString("GitHubRateLimit")
+		case "resource":
+			out.Values[i] = ec._GitHubRateLimit_resource(ctx, field, obj)
+			if out.Values[i] == graphql.Null {
+				out.Invalids++
+			}
+		case "limit":
+			out.Values[i] = ec._GitHubRateLimit_limit(ctx, field, obj)
+			if out.Values[i] == graphql.Null {
+				out.Invalids++
+			}
+		case "remaining":
+			out.Values[i] = ec._GitHubRateLimit_remaining(ctx, field, obj)
+			if out.Values[i] == graphql.Null {
+				out.Invalids++
+			}
+		case "used":
+			out.Values[i] = ec._GitHubRateLimit_used(ctx, field, obj)
+			if out.Values[i] == graphql.Null {
+				out.Invalids++
+			}
+		case "resetsAt":
+			out.Values[i] = ec._GitHubRateLimit_resetsAt(ctx, field, obj)
+			if out.Values[i] == graphql.Null {
+				out.Invalids++
+			}
+		case "readAt":
+			out.Values[i] = ec._GitHubRateLimit_readAt(ctx, field, obj)
 			if out.Values[i] == graphql.Null {
 				out.Invalids++
 			}
@@ -17627,18 +20158,24 @@ func (ec *executionContext) _Inbox(ctx context.Context, sel ast.SelectionSet, ob
 		case "waitingOnYou":
 			out.Values[i] = ec._Inbox_waitingOnYou(ctx, field, obj)
 			if out.Values[i] == graphql.Null {
-				out.Invalids++
+				atomic.AddUint32(&out.Invalids, 1)
 			}
 		case "readyToMerge":
 			out.Values[i] = ec._Inbox_readyToMerge(ctx, field, obj)
 			if out.Values[i] == graphql.Null {
-				out.Invalids++
+				atomic.AddUint32(&out.Invalids, 1)
 			}
 		case "review":
 			out.Values[i] = ec._Inbox_review(ctx, field, obj)
 			if out.Values[i] == graphql.Null {
-				out.Invalids++
+				atomic.AddUint32(&out.Invalids, 1)
 			}
+		case "readyToMergePullRequests":
+			out.ResolveConcurrently(ec.OperationContext, &deferred, i,
+				true, true,
+				func(ctx context.Context) graphql.Marshaler {
+					return ec._Inbox_readyToMergePullRequests(ctx, field, obj)
+				})
 		default:
 			panic("unknown field " + strconv.Quote(field.Name))
 		}
@@ -17689,6 +20226,44 @@ func (ec *executionContext) _LimitWindow(ctx context.Context, sel ast.SelectionS
 			}
 		case "active":
 			out.Values[i] = ec._LimitWindow_active(ctx, field, obj)
+			if out.Values[i] == graphql.Null {
+				out.Invalids++
+			}
+		default:
+			panic("unknown field " + strconv.Quote(field.Name))
+		}
+	}
+	out.Dispatch(ctx)
+	if out.Invalids > 0 {
+		return graphql.Null
+	}
+
+	if n := len(deferred.Defers); n > 0 {
+		atomic.AddInt32(&ec.Deferred, int32(min(n, math.MaxInt32)))
+		ec.ProcessDeferredGroup(deferred)
+	}
+
+	return out
+}
+
+var memoryChoiceImplementors = []string{"MemoryChoice"}
+
+func (ec *executionContext) _MemoryChoice(ctx context.Context, sel ast.SelectionSet, obj *MemoryChoice) graphql.Marshaler {
+	fields := graphql.CollectFields(ec.OperationContext, sel, memoryChoiceImplementors)
+
+	out := graphql.NewFieldSet(fields)
+	deferred := graphql.NewDeferredGroup(ctx)
+	for i, field := range fields {
+		switch field.Name {
+		case "__typename":
+			out.Values[i] = graphql.MarshalString("MemoryChoice")
+		case "name":
+			out.Values[i] = ec._MemoryChoice_name(ctx, field, obj)
+			if out.Values[i] == graphql.Null {
+				out.Invalids++
+			}
+		case "memory":
+			out.Values[i] = ec._MemoryChoice_memory(ctx, field, obj)
 			if out.Values[i] == graphql.Null {
 				out.Invalids++
 			}
@@ -17850,6 +20425,20 @@ func (ec *executionContext) _Mutation(ctx context.Context, sel ast.SelectionSet)
 			if out.Values[i] == graphql.Null {
 				out.Invalids++
 			}
+		case "moveTask":
+			out.Values[i] = ec.OperationContext.RootResolverMiddleware(innerCtx, func(ctx context.Context) (res graphql.Marshaler) {
+				return ec._Mutation_moveTask(ctx, field)
+			})
+			if out.Values[i] == graphql.Null {
+				out.Invalids++
+			}
+		case "deleteTask":
+			out.Values[i] = ec.OperationContext.RootResolverMiddleware(innerCtx, func(ctx context.Context) (res graphql.Marshaler) {
+				return ec._Mutation_deleteTask(ctx, field)
+			})
+			if out.Values[i] == graphql.Null {
+				out.Invalids++
+			}
 		case "createTask":
 			out.Values[i] = ec.OperationContext.RootResolverMiddleware(innerCtx, func(ctx context.Context) (res graphql.Marshaler) {
 				return ec._Mutation_createTask(ctx, field)
@@ -17888,6 +20477,13 @@ func (ec *executionContext) _Mutation(ctx context.Context, sel ast.SelectionSet)
 		case "rejectSubtasks":
 			out.Values[i] = ec.OperationContext.RootResolverMiddleware(innerCtx, func(ctx context.Context) (res graphql.Marshaler) {
 				return ec._Mutation_rejectSubtasks(ctx, field)
+			})
+			if out.Values[i] == graphql.Null {
+				out.Invalids++
+			}
+		case "editDescription":
+			out.Values[i] = ec.OperationContext.RootResolverMiddleware(innerCtx, func(ctx context.Context) (res graphql.Marshaler) {
+				return ec._Mutation_editDescription(ctx, field)
 			})
 			if out.Values[i] == graphql.Null {
 				out.Invalids++
@@ -17937,6 +20533,20 @@ func (ec *executionContext) _Mutation(ctx context.Context, sel ast.SelectionSet)
 		case "unsnoozeTask":
 			out.Values[i] = ec.OperationContext.RootResolverMiddleware(innerCtx, func(ctx context.Context) (res graphql.Marshaler) {
 				return ec._Mutation_unsnoozeTask(ctx, field)
+			})
+			if out.Values[i] == graphql.Null {
+				out.Invalids++
+			}
+		case "setResources":
+			out.Values[i] = ec.OperationContext.RootResolverMiddleware(innerCtx, func(ctx context.Context) (res graphql.Marshaler) {
+				return ec._Mutation_setResources(ctx, field)
+			})
+			if out.Values[i] == graphql.Null {
+				out.Invalids++
+			}
+		case "setPriority":
+			out.Values[i] = ec.OperationContext.RootResolverMiddleware(innerCtx, func(ctx context.Context) (res graphql.Marshaler) {
+				return ec._Mutation_setPriority(ctx, field)
 			})
 			if out.Values[i] == graphql.Null {
 				out.Invalids++
@@ -18090,9 +20700,67 @@ func (ec *executionContext) _NewTaskProject(ctx context.Context, sel ast.Selecti
 			if out.Values[i] == graphql.Null {
 				out.Invalids++
 			}
+		case "defaultAutoMerge":
+			out.Values[i] = ec._NewTaskProject_defaultAutoMerge(ctx, field, obj)
+			if out.Values[i] == graphql.Null {
+				out.Invalids++
+			}
 		case "agents":
 			out.Values[i] = ec._NewTaskProject_agents(ctx, field, obj)
 			if out.Values[i] == graphql.Null {
+				out.Invalids++
+			}
+		case "cores":
+			out.Values[i] = ec._NewTaskProject_cores(ctx, field, obj)
+			if out.Values[i] == graphql.Null {
+				out.Invalids++
+			}
+		case "memory":
+			out.Values[i] = ec._NewTaskProject_memory(ctx, field, obj)
+			if out.Values[i] == graphql.Null {
+				out.Invalids++
+			}
+		default:
+			panic("unknown field " + strconv.Quote(field.Name))
+		}
+	}
+	out.Dispatch(ctx)
+	if out.Invalids > 0 {
+		return graphql.Null
+	}
+
+	if n := len(deferred.Defers); n > 0 {
+		atomic.AddInt32(&ec.Deferred, int32(min(n, math.MaxInt32)))
+		ec.ProcessDeferredGroup(deferred)
+	}
+
+	return out
+}
+
+var ownProposalImplementors = []string{"OwnProposal"}
+
+func (ec *executionContext) _OwnProposal(ctx context.Context, sel ast.SelectionSet, obj *OwnProposal) graphql.Marshaler {
+	fields := graphql.CollectFields(ec.OperationContext, sel, ownProposalImplementors)
+
+	out := graphql.NewFieldSet(fields)
+	deferred := graphql.NewDeferredGroup(ctx)
+	for i, field := range fields {
+		switch field.Name {
+		case "__typename":
+			out.Values[i] = graphql.MarshalString("OwnProposal")
+		case "id":
+			out.Values[i] = ec._OwnProposal_id(ctx, field, obj)
+			if out.Values[i] == graphql.Null {
+				out.Invalids++
+			}
+		case "state":
+			out.Values[i] = ec._OwnProposal_state(ctx, field, obj)
+			if out.Values[i] == graphql.Null {
+				out.Invalids++
+			}
+		case "parent":
+			out.Values[i] = ec._OwnProposal_parent(ctx, field, obj)
+			if out.Values[i] == graphql.RequiredNull {
 				out.Invalids++
 			}
 		default:
@@ -18176,6 +20844,11 @@ func (ec *executionContext) _ProjectEntry(ctx context.Context, sel ast.Selection
 			if out.Values[i] == graphql.Null {
 				out.Invalids++
 			}
+		case "color":
+			out.Values[i] = ec._ProjectEntry_color(ctx, field, obj)
+			if out.Values[i] == graphql.Null {
+				out.Invalids++
+			}
 		default:
 			panic("unknown field " + strconv.Quote(field.Name))
 		}
@@ -18206,6 +20879,11 @@ func (ec *executionContext) _ProjectSettings(ctx context.Context, sel ast.Select
 			out.Values[i] = graphql.MarshalString("ProjectSettings")
 		case "project":
 			out.Values[i] = ec._ProjectSettings_project(ctx, field, obj)
+			if out.Values[i] == graphql.Null {
+				out.Invalids++
+			}
+		case "color":
+			out.Values[i] = ec._ProjectSettings_color(ctx, field, obj)
 			if out.Values[i] == graphql.Null {
 				out.Invalids++
 			}
@@ -18322,6 +21000,11 @@ func (ec *executionContext) _ProjectSettingsPage(ctx context.Context, sel ast.Se
 			if out.Values[i] == graphql.Null {
 				out.Invalids++
 			}
+		case "colorPresets":
+			out.Values[i] = ec._ProjectSettingsPage_colorPresets(ctx, field, obj)
+			if out.Values[i] == graphql.Null {
+				out.Invalids++
+			}
 		case "askLane":
 			out.Values[i] = ec._ProjectSettingsPage_askLane(ctx, field, obj)
 			if out.Values[i] == graphql.RequiredNull {
@@ -18368,6 +21051,11 @@ func (ec *executionContext) _PullRequest(ctx context.Context, sel ast.SelectionS
 		case "url":
 			out.Values[i] = ec._PullRequest_url(ctx, field, obj)
 			if out.Values[i] == graphql.Null {
+				out.Invalids++
+			}
+		case "mergeSha":
+			out.Values[i] = ec._PullRequest_mergeSha(ctx, field, obj)
+			if out.Values[i] == graphql.RequiredNull {
 				out.Invalids++
 			}
 		default:
@@ -18423,6 +21111,12 @@ func (ec *executionContext) _Query(ctx context.Context, sel ast.SelectionSet) gr
 				true, true,
 				func(ctx context.Context) graphql.Marshaler {
 					return ec._Query_accountLimits(ctx, field)
+				})
+		case "githubRateLimits":
+			out.ResolveRootConcurrently(innerCtx, ec.OperationContext, i,
+				true, true,
+				func(ctx context.Context) graphql.Marshaler {
+					return ec._Query_githubRateLimits(ctx, field)
 				})
 		case "board":
 			out.ResolveRootConcurrently(innerCtx, ec.OperationContext, i,
@@ -18490,6 +21184,12 @@ func (ec *executionContext) _Query(ctx context.Context, sel ast.SelectionSet) gr
 				func(ctx context.Context) graphql.Marshaler {
 					return ec._Query_taskByVikunjaId(ctx, field)
 				})
+		case "searchTasks":
+			out.ResolveRootConcurrently(innerCtx, ec.OperationContext, i,
+				true, true,
+				func(ctx context.Context) graphql.Marshaler {
+					return ec._Query_searchTasks(ctx, field)
+				})
 		case "apiTokens":
 			out.ResolveRootConcurrently(innerCtx, ec.OperationContext, i,
 				true, true,
@@ -18507,6 +21207,12 @@ func (ec *executionContext) _Query(ctx context.Context, sel ast.SelectionSet) gr
 				true, true,
 				func(ctx context.Context) graphql.Marshaler {
 					return ec._Query_builds(ctx, field)
+				})
+		case "buildOutput":
+			out.ResolveRootConcurrently(innerCtx, ec.OperationContext, i,
+				true, false,
+				func(ctx context.Context) graphql.Marshaler {
+					return ec._Query_buildOutput(ctx, field)
 				})
 		case "__type":
 			out.Values[i] = ec.OperationContext.RootResolverMiddleware(innerCtx, func(ctx context.Context) (res graphql.Marshaler) {
@@ -18580,6 +21286,16 @@ func (ec *executionContext) _QuickAdd(ctx context.Context, sel ast.SelectionSet,
 			if out.Values[i] == graphql.RequiredNull {
 				out.Invalids++
 			}
+		case "cores":
+			out.Values[i] = ec._QuickAdd_cores(ctx, field, obj)
+			if out.Values[i] == graphql.RequiredNull {
+				out.Invalids++
+			}
+		case "memory":
+			out.Values[i] = ec._QuickAdd_memory(ctx, field, obj)
+			if out.Values[i] == graphql.RequiredNull {
+				out.Invalids++
+			}
 		case "local":
 			out.Values[i] = ec._QuickAdd_local(ctx, field, obj)
 			if out.Values[i] == graphql.Null {
@@ -18587,6 +21303,11 @@ func (ec *executionContext) _QuickAdd(ctx context.Context, sel ast.SelectionSet,
 			}
 		case "manualSteps":
 			out.Values[i] = ec._QuickAdd_manualSteps(ctx, field, obj)
+			if out.Values[i] == graphql.Null {
+				out.Invalids++
+			}
+		case "autoMerge":
+			out.Values[i] = ec._QuickAdd_autoMerge(ctx, field, obj)
 			if out.Values[i] == graphql.Null {
 				out.Invalids++
 			}
@@ -18837,6 +21558,11 @@ func (ec *executionContext) _Run(ctx context.Context, sel ast.SelectionSet, obj 
 			if out.Values[i] == graphql.Null {
 				out.Invalids++
 			}
+		case "end":
+			out.Values[i] = ec._Run_end(ctx, field, obj)
+			if out.Values[i] == graphql.RequiredNull {
+				out.Invalids++
+			}
 		default:
 			panic("unknown field " + strconv.Quote(field.Name))
 		}
@@ -18913,6 +21639,79 @@ func (ec *executionContext) _RunCost(ctx context.Context, sel ast.SelectionSet, 
 		case "createdAt":
 			out.Values[i] = ec._RunCost_createdAt(ctx, field, obj)
 			if out.Values[i] == graphql.Null {
+				out.Invalids++
+			}
+		default:
+			panic("unknown field " + strconv.Quote(field.Name))
+		}
+	}
+	out.Dispatch(ctx)
+	if out.Invalids > 0 {
+		return graphql.Null
+	}
+
+	if n := len(deferred.Defers); n > 0 {
+		atomic.AddInt32(&ec.Deferred, int32(min(n, math.MaxInt32)))
+		ec.ProcessDeferredGroup(deferred)
+	}
+
+	return out
+}
+
+var runEndImplementors = []string{"RunEnd"}
+
+func (ec *executionContext) _RunEnd(ctx context.Context, sel ast.SelectionSet, obj *RunEnd) graphql.Marshaler {
+	fields := graphql.CollectFields(ec.OperationContext, sel, runEndImplementors)
+
+	out := graphql.NewFieldSet(fields)
+	deferred := graphql.NewDeferredGroup(ctx)
+	for i, field := range fields {
+		switch field.Name {
+		case "__typename":
+			out.Values[i] = graphql.MarshalString("RunEnd")
+		case "phase":
+			out.Values[i] = ec._RunEnd_phase(ctx, field, obj)
+			if out.Values[i] == graphql.Null {
+				out.Invalids++
+			}
+		case "message":
+			out.Values[i] = ec._RunEnd_message(ctx, field, obj)
+			if out.Values[i] == graphql.RequiredNull {
+				out.Invalids++
+			}
+		case "response":
+			out.Values[i] = ec._RunEnd_response(ctx, field, obj)
+			if out.Values[i] == graphql.RequiredNull {
+				out.Invalids++
+			}
+		case "startedAt":
+			out.Values[i] = ec._RunEnd_startedAt(ctx, field, obj)
+			if out.Values[i] == graphql.RequiredNull {
+				out.Invalids++
+			}
+		case "completedAt":
+			out.Values[i] = ec._RunEnd_completedAt(ctx, field, obj)
+			if out.Values[i] == graphql.RequiredNull {
+				out.Invalids++
+			}
+		case "durationSeconds":
+			out.Values[i] = ec._RunEnd_durationSeconds(ctx, field, obj)
+			if out.Values[i] == graphql.RequiredNull {
+				out.Invalids++
+			}
+		case "headSha":
+			out.Values[i] = ec._RunEnd_headSha(ctx, field, obj)
+			if out.Values[i] == graphql.RequiredNull {
+				out.Invalids++
+			}
+		case "exitCode":
+			out.Values[i] = ec._RunEnd_exitCode(ctx, field, obj)
+			if out.Values[i] == graphql.RequiredNull {
+				out.Invalids++
+			}
+		case "reason":
+			out.Values[i] = ec._RunEnd_reason(ctx, field, obj)
+			if out.Values[i] == graphql.RequiredNull {
 				out.Invalids++
 			}
 		default:
@@ -19331,8 +22130,18 @@ func (ec *executionContext) _Task(ctx context.Context, sel ast.SelectionSet, obj
 			if out.Values[i] == graphql.RequiredNull {
 				atomic.AddUint32(&out.Invalids, 1)
 			}
+		case "autoMerge":
+			out.Values[i] = ec._Task_autoMerge(ctx, field, obj)
+			if out.Values[i] == graphql.Null {
+				atomic.AddUint32(&out.Invalids, 1)
+			}
 		case "archived":
 			out.Values[i] = ec._Task_archived(ctx, field, obj)
+			if out.Values[i] == graphql.Null {
+				atomic.AddUint32(&out.Invalids, 1)
+			}
+		case "deleted":
+			out.Values[i] = ec._Task_deleted(ctx, field, obj)
 			if out.Values[i] == graphql.Null {
 				atomic.AddUint32(&out.Invalids, 1)
 			}
@@ -19361,6 +22170,11 @@ func (ec *executionContext) _Task(ctx context.Context, sel ast.SelectionSet, obj
 			if out.Values[i] == graphql.Null {
 				atomic.AddUint32(&out.Invalids, 1)
 			}
+		case "priority":
+			out.Values[i] = ec._Task_priority(ctx, field, obj)
+			if out.Values[i] == graphql.RequiredNull {
+				atomic.AddUint32(&out.Invalids, 1)
+			}
 		case "messageModes":
 			out.Values[i] = ec._Task_messageModes(ctx, field, obj)
 			if out.Values[i] == graphql.Null {
@@ -19371,9 +22185,19 @@ func (ec *executionContext) _Task(ctx context.Context, sel ast.SelectionSet, obj
 			if out.Values[i] == graphql.Null {
 				atomic.AddUint32(&out.Invalids, 1)
 			}
+		case "moveProjects":
+			out.Values[i] = ec._Task_moveProjects(ctx, field, obj)
+			if out.Values[i] == graphql.Null {
+				atomic.AddUint32(&out.Invalids, 1)
+			}
 		case "description":
 			out.Values[i] = ec._Task_description(ctx, field, obj)
 			if out.Values[i] == graphql.RequiredNull {
+				atomic.AddUint32(&out.Invalids, 1)
+			}
+		case "descriptionFormat":
+			out.Values[i] = ec._Task_descriptionFormat(ctx, field, obj)
+			if out.Values[i] == graphql.Null {
 				atomic.AddUint32(&out.Invalids, 1)
 			}
 		case "attachments":
@@ -19393,6 +22217,12 @@ func (ec *executionContext) _Task(ctx context.Context, sel ast.SelectionSet, obj
 				true, true,
 				func(ctx context.Context) graphql.Marshaler {
 					return ec._Task_pullRequests(ctx, field, obj)
+				})
+		case "builds":
+			out.ResolveConcurrently(ec.OperationContext, &deferred, i,
+				true, true,
+				func(ctx context.Context) graphql.Marshaler {
+					return ec._Task_builds(ctx, field, obj)
 				})
 		case "runs":
 			out.ResolveConcurrently(ec.OperationContext, &deferred, i,
@@ -19436,6 +22266,32 @@ func (ec *executionContext) _Task(ctx context.Context, sel ast.SelectionSet, obj
 				func(ctx context.Context) graphql.Marshaler {
 					return ec._Task_proposalState(ctx, field, obj)
 				})
+		case "ownProposal":
+			out.ResolveConcurrently(ec.OperationContext, &deferred, i,
+				true, false,
+				func(ctx context.Context) graphql.Marshaler {
+					return ec._Task_ownProposal(ctx, field, obj)
+				})
+		case "cores":
+			out.Values[i] = ec._Task_cores(ctx, field, obj)
+			if out.Values[i] == graphql.RequiredNull {
+				atomic.AddUint32(&out.Invalids, 1)
+			}
+		case "memory":
+			out.Values[i] = ec._Task_memory(ctx, field, obj)
+			if out.Values[i] == graphql.RequiredNull {
+				atomic.AddUint32(&out.Invalids, 1)
+			}
+		case "coreChoices":
+			out.Values[i] = ec._Task_coreChoices(ctx, field, obj)
+			if out.Values[i] == graphql.Null {
+				atomic.AddUint32(&out.Invalids, 1)
+			}
+		case "memoryChoices":
+			out.Values[i] = ec._Task_memoryChoices(ctx, field, obj)
+			if out.Values[i] == graphql.Null {
+				atomic.AddUint32(&out.Invalids, 1)
+			}
 		default:
 			panic("unknown field " + strconv.Quote(field.Name))
 		}
@@ -19597,6 +22453,44 @@ func (ec *executionContext) _TaskMessage(ctx context.Context, sel ast.SelectionS
 	return out
 }
 
+var taskPullRequestsImplementors = []string{"TaskPullRequests"}
+
+func (ec *executionContext) _TaskPullRequests(ctx context.Context, sel ast.SelectionSet, obj *TaskPullRequests) graphql.Marshaler {
+	fields := graphql.CollectFields(ec.OperationContext, sel, taskPullRequestsImplementors)
+
+	out := graphql.NewFieldSet(fields)
+	deferred := graphql.NewDeferredGroup(ctx)
+	for i, field := range fields {
+		switch field.Name {
+		case "__typename":
+			out.Values[i] = graphql.MarshalString("TaskPullRequests")
+		case "task":
+			out.Values[i] = ec._TaskPullRequests_task(ctx, field, obj)
+			if out.Values[i] == graphql.Null {
+				out.Invalids++
+			}
+		case "pullRequests":
+			out.Values[i] = ec._TaskPullRequests_pullRequests(ctx, field, obj)
+			if out.Values[i] == graphql.Null {
+				out.Invalids++
+			}
+		default:
+			panic("unknown field " + strconv.Quote(field.Name))
+		}
+	}
+	out.Dispatch(ctx)
+	if out.Invalids > 0 {
+		return graphql.Null
+	}
+
+	if n := len(deferred.Defers); n > 0 {
+		atomic.AddInt32(&ec.Deferred, int32(min(n, math.MaxInt32)))
+		ec.ProcessDeferredGroup(deferred)
+	}
+
+	return out
+}
+
 var taskSummaryImplementors = []string{"TaskSummary"}
 
 func (ec *executionContext) _TaskSummary(ctx context.Context, sel ast.SelectionSet, obj *TaskSummary) graphql.Marshaler {
@@ -19668,8 +22562,18 @@ func (ec *executionContext) _TaskSummary(ctx context.Context, sel ast.SelectionS
 			if out.Values[i] == graphql.RequiredNull {
 				out.Invalids++
 			}
+		case "autoMerge":
+			out.Values[i] = ec._TaskSummary_autoMerge(ctx, field, obj)
+			if out.Values[i] == graphql.Null {
+				out.Invalids++
+			}
 		case "archived":
 			out.Values[i] = ec._TaskSummary_archived(ctx, field, obj)
+			if out.Values[i] == graphql.Null {
+				out.Invalids++
+			}
+		case "deleted":
+			out.Values[i] = ec._TaskSummary_deleted(ctx, field, obj)
 			if out.Values[i] == graphql.Null {
 				out.Invalids++
 			}
@@ -19696,6 +22600,11 @@ func (ec *executionContext) _TaskSummary(ctx context.Context, sel ast.SelectionS
 		case "openBlockers":
 			out.Values[i] = ec._TaskSummary_openBlockers(ctx, field, obj)
 			if out.Values[i] == graphql.Null {
+				out.Invalids++
+			}
+		case "priority":
+			out.Values[i] = ec._TaskSummary_priority(ctx, field, obj)
+			if out.Values[i] == graphql.RequiredNull {
 				out.Invalids++
 			}
 		default:
@@ -20579,6 +23488,26 @@ func (ec *executionContext) marshalNCommandState2githubᚗcomᚋsperanoᚋgordon
 	return v
 }
 
+func (ec *executionContext) marshalNCoreChoice2githubᚗcomᚋsperanoᚋgordonᚋinternalᚋgraphᚐCoreChoice(ctx context.Context, sel ast.SelectionSet, v CoreChoice) graphql.Marshaler {
+	return ec._CoreChoice(ctx, sel, &v)
+}
+
+func (ec *executionContext) marshalNCoreChoice2ᚕgithubᚗcomᚋsperanoᚋgordonᚋinternalᚋgraphᚐCoreChoiceᚄ(ctx context.Context, sel ast.SelectionSet, v []CoreChoice) graphql.Marshaler {
+	ret := graphql.MarshalSliceConcurrently(ctx, len(v), 0, false, func(ctx context.Context, i int) graphql.Marshaler {
+		fc := graphql.GetFieldContext(ctx)
+		fc.Result = &v[i]
+		return ec.marshalNCoreChoice2githubᚗcomᚋsperanoᚋgordonᚋinternalᚋgraphᚐCoreChoice(ctx, sel, v[i])
+	})
+
+	for _, e := range ret {
+		if e == graphql.Null {
+			return graphql.Null
+		}
+	}
+
+	return ret
+}
+
 func (ec *executionContext) unmarshalNCostStatus2githubᚗcomᚋsperanoᚋgordonᚋinternalᚋgraphᚐCostStatus(ctx context.Context, v any) (CostStatus, error) {
 	var res CostStatus
 	err := res.UnmarshalGQL(v)
@@ -20597,6 +23526,16 @@ func (ec *executionContext) marshalNCreateTaskReceipt2ᚖgithubᚗcomᚋsperano�
 	return ec._CreateTaskReceipt(ctx, sel, v)
 }
 
+func (ec *executionContext) unmarshalNDescriptionFormat2githubᚗcomᚋsperanoᚋgordonᚋinternalᚋgraphᚐDescriptionFormat(ctx context.Context, v any) (DescriptionFormat, error) {
+	var res DescriptionFormat
+	err := res.UnmarshalGQL(v)
+	return res, graphql.ErrorOnPath(ctx, err)
+}
+
+func (ec *executionContext) marshalNDescriptionFormat2githubᚗcomᚋsperanoᚋgordonᚋinternalᚋgraphᚐDescriptionFormat(ctx context.Context, sel ast.SelectionSet, v DescriptionFormat) graphql.Marshaler {
+	return v
+}
+
 func (ec *executionContext) unmarshalNFloat2float64(ctx context.Context, v any) (float64, error) {
 	res, err := graphql.UnmarshalFloatContext(ctx, v)
 	return res, graphql.ErrorOnPath(ctx, err)
@@ -20609,6 +23548,26 @@ func (ec *executionContext) marshalNFloat2float64(ctx context.Context, sel ast.S
 		graphql.AddInvalidNullFromMarshaler(ctx, "Float!")
 	}
 	return graphql.WrapContextMarshaler(ctx, res)
+}
+
+func (ec *executionContext) marshalNGitHubRateLimit2githubᚗcomᚋsperanoᚋgordonᚋinternalᚋgraphᚐGitHubRateLimit(ctx context.Context, sel ast.SelectionSet, v GitHubRateLimit) graphql.Marshaler {
+	return ec._GitHubRateLimit(ctx, sel, &v)
+}
+
+func (ec *executionContext) marshalNGitHubRateLimit2ᚕgithubᚗcomᚋsperanoᚋgordonᚋinternalᚋgraphᚐGitHubRateLimitᚄ(ctx context.Context, sel ast.SelectionSet, v []GitHubRateLimit) graphql.Marshaler {
+	ret := graphql.MarshalSliceConcurrently(ctx, len(v), 0, false, func(ctx context.Context, i int) graphql.Marshaler {
+		fc := graphql.GetFieldContext(ctx)
+		fc.Result = &v[i]
+		return ec.marshalNGitHubRateLimit2githubᚗcomᚋsperanoᚋgordonᚋinternalᚋgraphᚐGitHubRateLimit(ctx, sel, v[i])
+	})
+
+	for _, e := range ret {
+		if e == graphql.Null {
+			return graphql.Null
+		}
+	}
+
+	return ret
 }
 
 func (ec *executionContext) marshalNGraphEdge2githubᚗcomᚋsperanoᚋgordonᚋinternalᚋgraphᚐGraphEdge(ctx context.Context, sel ast.SelectionSet, v GraphEdge) graphql.Marshaler {
@@ -20715,6 +23674,26 @@ func (ec *executionContext) marshalNLimitWindow2ᚕgithubᚗcomᚋsperanoᚋgord
 		fc := graphql.GetFieldContext(ctx)
 		fc.Result = &v[i]
 		return ec.marshalNLimitWindow2githubᚗcomᚋsperanoᚋgordonᚋinternalᚋgraphᚐLimitWindow(ctx, sel, v[i])
+	})
+
+	for _, e := range ret {
+		if e == graphql.Null {
+			return graphql.Null
+		}
+	}
+
+	return ret
+}
+
+func (ec *executionContext) marshalNMemoryChoice2githubᚗcomᚋsperanoᚋgordonᚋinternalᚋgraphᚐMemoryChoice(ctx context.Context, sel ast.SelectionSet, v MemoryChoice) graphql.Marshaler {
+	return ec._MemoryChoice(ctx, sel, &v)
+}
+
+func (ec *executionContext) marshalNMemoryChoice2ᚕgithubᚗcomᚋsperanoᚋgordonᚋinternalᚋgraphᚐMemoryChoiceᚄ(ctx context.Context, sel ast.SelectionSet, v []MemoryChoice) graphql.Marshaler {
+	ret := graphql.MarshalSliceConcurrently(ctx, len(v), 0, false, func(ctx context.Context, i int) graphql.Marshaler {
+		fc := graphql.GetFieldContext(ctx)
+		fc.Result = &v[i]
+		return ec.marshalNMemoryChoice2githubᚗcomᚋsperanoᚋgordonᚋinternalᚋgraphᚐMemoryChoice(ctx, sel, v[i])
 	})
 
 	for _, e := range ret {
@@ -21168,6 +24147,14 @@ func (ec *executionContext) marshalNSubtaskProposal2ᚕgithubᚗcomᚋsperanoᚋ
 	return ret
 }
 
+func (ec *executionContext) marshalNTask2ᚖgithubᚗcomᚋsperanoᚋgordonᚋinternalᚋgraphᚐTask(ctx context.Context, sel ast.SelectionSet, v *Task) graphql.Marshaler {
+	if v == nil {
+		graphql.AddInvalidNullError(ctx, "Task!")
+		return graphql.Null
+	}
+	return ec._Task(ctx, sel, v)
+}
+
 func (ec *executionContext) marshalNTaskCost2ᚖgithubᚗcomᚋsperanoᚋgordonᚋinternalᚋgraphᚐTaskCost(ctx context.Context, sel ast.SelectionSet, v *TaskCost) graphql.Marshaler {
 	if v == nil {
 		graphql.AddInvalidNullError(ctx, "TaskCost!")
@@ -21225,6 +24212,26 @@ func (ec *executionContext) marshalNTaskMode2ᚕgithubᚗcomᚋsperanoᚋgordon�
 		fc := graphql.GetFieldContext(ctx)
 		fc.Result = &v[i]
 		return ec.marshalNTaskMode2githubᚗcomᚋsperanoᚋgordonᚋinternalᚋgraphᚐTaskMode(ctx, sel, v[i])
+	})
+
+	for _, e := range ret {
+		if e == graphql.Null {
+			return graphql.Null
+		}
+	}
+
+	return ret
+}
+
+func (ec *executionContext) marshalNTaskPullRequests2githubᚗcomᚋsperanoᚋgordonᚋinternalᚋgraphᚐTaskPullRequests(ctx context.Context, sel ast.SelectionSet, v TaskPullRequests) graphql.Marshaler {
+	return ec._TaskPullRequests(ctx, sel, &v)
+}
+
+func (ec *executionContext) marshalNTaskPullRequests2ᚕgithubᚗcomᚋsperanoᚋgordonᚋinternalᚋgraphᚐTaskPullRequestsᚄ(ctx context.Context, sel ast.SelectionSet, v []TaskPullRequests) graphql.Marshaler {
+	ret := graphql.MarshalSliceConcurrently(ctx, len(v), 0, false, func(ctx context.Context, i int) graphql.Marshaler {
+		fc := graphql.GetFieldContext(ctx)
+		fc.Result = &v[i]
+		return ec.marshalNTaskPullRequests2githubᚗcomᚋsperanoᚋgordonᚋinternalᚋgraphᚐTaskPullRequests(ctx, sel, v[i])
 	})
 
 	for _, e := range ret {
@@ -21682,6 +24689,13 @@ func (ec *executionContext) unmarshalONewTaskRelation2ᚕgithubᚗcomᚋsperano�
 	return res, nil
 }
 
+func (ec *executionContext) marshalOOwnProposal2ᚖgithubᚗcomᚋsperanoᚋgordonᚋinternalᚋgraphᚐOwnProposal(ctx context.Context, sel ast.SelectionSet, v *OwnProposal) graphql.Marshaler {
+	if v == nil {
+		return graphql.Null
+	}
+	return ec._OwnProposal(ctx, sel, v)
+}
+
 func (ec *executionContext) marshalOPendingWake2ᚖgithubᚗcomᚋsperanoᚋgordonᚋinternalᚋgraphᚐPendingWake(ctx context.Context, sel ast.SelectionSet, v *PendingWake) graphql.Marshaler {
 	if v == nil {
 		return graphql.Null
@@ -21717,6 +24731,20 @@ func (ec *executionContext) marshalOProposalState2ᚖgithubᚗcomᚋsperanoᚋgo
 		return graphql.Null
 	}
 	return v
+}
+
+func (ec *executionContext) marshalORunEnd2ᚖgithubᚗcomᚋsperanoᚋgordonᚋinternalᚋgraphᚐRunEnd(ctx context.Context, sel ast.SelectionSet, v *RunEnd) graphql.Marshaler {
+	if v == nil {
+		return graphql.Null
+	}
+	return ec._RunEnd(ctx, sel, v)
+}
+
+func (ec *executionContext) marshalORunStream2ᚖgithubᚗcomᚋsperanoᚋgordonᚋinternalᚋgraphᚐRunStream(ctx context.Context, sel ast.SelectionSet, v *RunStream) graphql.Marshaler {
+	if v == nil {
+		return graphql.Null
+	}
+	return ec._RunStream(ctx, sel, v)
 }
 
 func (ec *executionContext) unmarshalOString2ᚕstringᚄ(ctx context.Context, v any) ([]string, error) {
@@ -21812,6 +24840,22 @@ func (ec *executionContext) unmarshalOTaskOrigin2ᚖgithubᚗcomᚋsperanoᚋgor
 }
 
 func (ec *executionContext) marshalOTaskOrigin2ᚖgithubᚗcomᚋsperanoᚋgordonᚋinternalᚋgraphᚐTaskOrigin(ctx context.Context, sel ast.SelectionSet, v *TaskOrigin) graphql.Marshaler {
+	if v == nil {
+		return graphql.Null
+	}
+	return v
+}
+
+func (ec *executionContext) unmarshalOTaskPriority2ᚖgithubᚗcomᚋsperanoᚋgordonᚋinternalᚋgraphᚐTaskPriority(ctx context.Context, v any) (*TaskPriority, error) {
+	if v == nil {
+		return nil, nil
+	}
+	var res = new(TaskPriority)
+	err := res.UnmarshalGQL(v)
+	return res, graphql.ErrorOnPath(ctx, err)
+}
+
+func (ec *executionContext) marshalOTaskPriority2ᚖgithubᚗcomᚋsperanoᚋgordonᚋinternalᚋgraphᚐTaskPriority(ctx context.Context, sel ast.SelectionSet, v *TaskPriority) graphql.Marshaler {
 	if v == nil {
 		return graphql.Null
 	}

@@ -188,6 +188,8 @@ func (e *Executor) render(ctx context.Context, a action.Action, t Target) (strin
 		return e.failedText(ctx, a.Detail, t)
 	case notice.RestartGaveUp:
 		return e.gaveUpText(ctx, a.Detail)
+	case notice.ReviewUnfinished:
+		return e.unfinishedText(ctx, a.Detail, t)
 	}
 	return "", worker.Permanent(fmt.Errorf("no GitHub notice %q", a.Value))
 }
@@ -202,7 +204,7 @@ func (e *Executor) startText(ctx context.Context, name string, t Target) (string
 	}
 	s := notice.PRStartInfo{Task: name, Model: r.Model, Effort: r.Effort}
 	task := runTask(r)
-	if !e.Links.MayLink(task) {
+	if !e.Links.MayLinkRef(task) {
 		return notice.PRStartText(s), nil
 	}
 	repo, err := e.visibility(ctx, t)
@@ -212,20 +214,20 @@ func (e *Executor) startText(ctx context.Context, name string, t Target) (string
 	if !repo.Private {
 		return notice.PRStartText(s), nil
 	}
-	if s.TaskURL, err = e.Links.TaskPage(ctx, task); err != nil {
+	if s.TaskURL, err = e.Links.RefPage(ctx, task); err != nil {
 		return "", err
 	}
 	return notice.PRStartText(s), nil
 }
 
-// runTask is the run's Vikunja task: its identity's, or its pull
-// request's kelos/vikunja-<id> branch's; 0 for none.
-func runTask(r store.RunInfo) int64 {
+// runTask is the run's task: its identity's (run.Identity.Task), or the
+// one its pull request's agent branch names; the zero ref for none.
+func runTask(r store.RunInfo) run.TaskRef {
 	if r.Identity.TaskID != 0 {
-		return r.Identity.TaskID
+		return r.Identity.Task()
 	}
-	task, _ := run.TaskIDFromBranch(r.Identity.HeadRef)
-	return task
+	ref, _ := run.ParseBranch(r.Identity.HeadRef)
+	return ref
 }
 
 // repoVisibility is the part of a repository its notices' links need.
@@ -266,14 +268,14 @@ func (e *Executor) failedText(ctx context.Context, name string, t Target) (strin
 		}
 	}
 	task := runTask(r)
-	if e.Messages == nil && !e.Links.MayLink(task) {
+	if e.Messages == nil && !e.Links.MayLinkRef(task) {
 		return notice.PRFailedText(f), nil
 	}
 	repo, err := e.visibility(ctx, t)
 	if err != nil || !repo.Private {
 		return notice.PRFailedText(f), err
 	}
-	if f.TaskURL, err = e.Links.TaskPage(ctx, task); err != nil {
+	if f.TaskURL, err = e.Links.RefPage(ctx, task); err != nil {
 		return "", err
 	}
 	if e.Messages != nil {

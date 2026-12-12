@@ -56,6 +56,7 @@ func (s *Store) RunToSubmit(ctx context.Context, name string) (SubmitRun, error)
 	if errors.Is(err, pgx.ErrNoRows) {
 		return SubmitRun{}, ErrNoRun
 	}
+	r.Family = run.ParseFamily(string(r.Family))
 	return r, err
 }
 
@@ -103,9 +104,12 @@ type ObservedRun struct {
 	Family  run.Family
 	Project string
 	TaskID  int64
-	// PR is a PR follow-up's or conflict run's pull request (0 for none),
-	// for their failure notices.
+	// PR is a PR follow-up's, review's or conflict run's pull request (0
+	// for none), for their failure notices.
 	PR int
+	// Reviewer and HeadSHA are a review run's reviewer and the head it
+	// reviews ("" for any other run), for its unfinished check.
+	Reviewer, HeadSHA string
 }
 
 // ObservedRuns takes the runs the observer follows, at most limit, the
@@ -117,10 +121,11 @@ func (s *Store) ObservedRuns(ctx context.Context, limit int) ([]ObservedRun, err
 			WHERE name IN (SELECT name FROM runs WHERE state <> 'finished' OR task_exists
 				ORDER BY observed_at, name LIMIT $1 FOR UPDATE SKIP LOCKED)
 			RETURNING name, inbox_id, state, task_exists, phase, family, project,
-				coalesce((identity->>'task_id')::bigint, 0) AS task_id, coalesce((identity->>'pr')::int, 0) AS pr)
+				coalesce((identity->>'task_id')::bigint, 0) AS task_id, coalesce((identity->>'pr')::int, 0) AS pr,
+				coalesce(identity->>'reviewer', '') AS reviewer, coalesce(identity->>'head_sha', '') AS head_sha)
 		SELECT r.name, r.inbox_id, r.state, r.task_exists, r.phase,
 			coalesce((SELECT a.state FROM actions a WHERE a.inbox_id = r.inbox_id AND a.key = $2 || r.name), ''),
-			r.family, r.project, r.task_id, r.pr
+			r.family, r.project, r.task_id, r.pr, r.reviewer, r.head_sha
 		FROM taken r ORDER BY r.name`, limit, submitKeyPrefix())
 	if err != nil {
 		return nil, err
@@ -128,8 +133,9 @@ func (s *Store) ObservedRuns(ctx context.Context, limit int) ([]ObservedRun, err
 	return pgx.CollectRows(rows, func(r pgx.CollectableRow) (ObservedRun, error) {
 		var o ObservedRun
 		var family string
-		err := r.Scan(&o.Name, &o.InboxID, &o.State, &o.Exists, &o.Phase, &o.SubmitState, &family, &o.Project, &o.TaskID, &o.PR)
-		o.Family = run.Family(family)
+		err := r.Scan(&o.Name, &o.InboxID, &o.State, &o.Exists, &o.Phase, &o.SubmitState, &family, &o.Project, &o.TaskID, &o.PR,
+			&o.Reviewer, &o.HeadSHA)
+		o.Family = run.ParseFamily(family)
 		return o, err
 	})
 }

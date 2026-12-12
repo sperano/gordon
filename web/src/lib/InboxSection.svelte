@@ -28,7 +28,7 @@
 		<ul>
 			{#each tasks as task (task.id)}
 				<li>
-					<a class="title" href={taskHref(task)}>{task.title}</a>
+					<a class="title" href={taskHref(task)} data-row-link>{task.title}</a>
 					<span class="meta">
 						<span class="chip">{task.project}</span>
 						<span class="chip info">{modeLabel(task.mode)}</span>
@@ -37,6 +37,11 @@
 						{#if task.local}<span class="chip warning">local</span>{/if}
 						{#if task.manualSteps}<span class="chip attention">manual steps</span>{/if}
 						<OriginChip origin={task.origin} />
+						{#each task.pullRequests ?? [] as pr (pr.url)}
+							<a class="chip merged" href={pr.url} target="_blank" rel="noopener noreferrer"
+								>{pr.repository}#{pr.number}</a
+							>
+						{/each}
 						<time datetime={task.updatedAt} title={formatTime(task.updatedAt)}>{age(task.updatedAt, now)}</time>
 					</span>
 				</li>
@@ -112,6 +117,9 @@
 		flex-wrap: wrap;
 		align-items: baseline;
 		gap: var(--space-1);
+	}
+	a.chip {
+		text-decoration: none;
 	}
 	time {
 		color: var(--color-muted);

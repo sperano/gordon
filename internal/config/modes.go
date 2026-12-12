@@ -269,12 +269,12 @@ func (c Worker) String() string {
 	}
 	return fmt.Sprintf("id=%s concurrency=%d lease=%s poll=%s attempts=%d backoff=%s..%s project_limit=%d "+
 		"upstream=%v reconcile=%s retention=%s config=%s dispatch=%s kelos=%s vikunja_writer=%v "+
-		"task_sync=%s github_writer=%v github_reconcile=%s conflict_reconcile=%s readiness_reconcile=%s ntfy=%v "+
+		"task_sync=%s github_writer=%v github_reconcile=%s conflict_reconcile=%s conflict_max_runs=%d conflict_rate_floor=%d github_rate_limit=%s readiness_reconcile=%s ntfy=%v "+
 		"run_events=%v run_event_followers=%d run_event_retention=%s %s",
 		c.ID, c.Concurrency,
 		c.LeaseTTL, c.PollInterval, c.MaxAttempts, c.Backoff.Base, c.Backoff.Max, c.ProjectLimit, c.UpstreamLimit,
 		c.ReconcileInterval, c.BodyRetention, c.Routing.Version, dispatchVersion, kelosURL,
 		c.Lifecycle.WriteTokenFile != "", c.Lifecycle.TaskSyncInterval, c.GitHub.AppDir != "", c.GitHub.ReconcileInterval,
-		c.GitHub.ConflictInterval, c.Readiness.ReconcileInterval, c.Readiness.NtfyToken != "",
+		c.GitHub.ConflictInterval, c.GitHub.ConflictMaxRuns, c.GitHub.ConflictRateFloor, c.GitHub.RateLimitInterval, c.Readiness.ReconcileInterval, c.Readiness.NtfyToken != "",
 		c.RunEvents.On, c.RunEvents.Followers, c.RunEvents.Retention, c.MCP)
 }

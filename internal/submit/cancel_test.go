@@ -82,8 +82,9 @@ func TestCancelDeletesTheLiveAgentTasks(t *testing.T) {
 
 // TestAgentTaskNameMatchesEveryShape: the name guard takes the task's
 // implementation, ops, aws-apply, ansible-apply and discuss runs named
-// vik-<task>-..., and in the two shapes before it, never a follow-up,
-// review, conflict or another task's run.
+// grdn-<Gordon id>-..., vik-<task>-... or task-<Gordon id>-..., and in
+// the two shapes before it, never a follow-up, review, conflict or
+// another task's run.
 func TestAgentTaskNameMatchesEveryShape(t *testing.T) {
 	cases := map[string]bool{
 		"vik-7-gordon-impl-opus":                        true,
@@ -103,20 +104,35 @@ func TestAgentTaskNameMatchesEveryShape(t *testing.T) {
 		"vik-17-gordon-impl-opus":                       false,
 		"vik-7-gordon-impl-":                            false,
 		"vik-7-impl-opus":                               false,
-		"vikunja-7-gordon-opus":                         true,
-		"vikunja-7-gordon-opus-retry2":                  true,
-		"vikunja-7-gordon-sol-discuss":                  true,
-		"vikunja-ops-7-hollingsworth-opus":              true,
-		"vikunja-gordon-claude-opus-7":                  true,
-		"vikunja-gordon-claude-opus-7-retry1":           true,
-		"vikunja-discuss-gordon-gpt-sol-7":              true,
-		"vikunja-ops-hollingsworth-claude-opus-7":       true,
-		"vikunja-fu-gordon-7-c1":                        false,
-		"vikunja-fu-gordon-7":                           false,
-		"vikunja-17-gordon-opus":                        false,
-		"vikunja-gordon-claude-opus-17":                 false,
-		"vikunja-7":                                     false,
-		"vikunja-7-":                                    false,
+		// Keyed by the task's Gordon id: the task label ties it.
+		"task-900-gordon-impl-opus":                        true,
+		"task-900-gordon-discuss-sol-retry1":               true,
+		"task-900-hollingsworth-ops-opus":                  true,
+		"task-900-gordon-followup-cmt9":                    false,
+		"task-900-gordon-followup-4-rev9":                  false,
+		"task-900-gordon-conflict-4-89abcdef-01234567":     false,
+		"task-900-impl-opus":                               false,
+		"task-x-gordon-impl-opus":                          false,
+		"grdn-900-gordon-impl-opus":                        true,
+		"grdn-900-hollingsworth-ansible-apply-opus-retry1": true,
+		"grdn-900-gordon-followup-cmt9":                    false,
+		"grdn-900-gordon-challenger-4-01234567":            false,
+		"grdn-x-gordon-impl-opus":                          false,
+		"xgrdn-900-gordon-impl-opus":                       false,
+		"vikunja-7-gordon-opus":                            true,
+		"vikunja-7-gordon-opus-retry2":                     true,
+		"vikunja-7-gordon-sol-discuss":                     true,
+		"vikunja-ops-7-hollingsworth-opus":                 true,
+		"vikunja-gordon-claude-opus-7":                     true,
+		"vikunja-gordon-claude-opus-7-retry1":              true,
+		"vikunja-discuss-gordon-gpt-sol-7":                 true,
+		"vikunja-ops-hollingsworth-claude-opus-7":          true,
+		"vikunja-fu-gordon-7-c1":                           false,
+		"vikunja-fu-gordon-7":                              false,
+		"vikunja-17-gordon-opus":                           false,
+		"vikunja-gordon-claude-opus-17":                    false,
+		"vikunja-7":                                        false,
+		"vikunja-7-":                                       false,
 	}
 	re := agentTaskName("7")
 	for name, want := range cases {

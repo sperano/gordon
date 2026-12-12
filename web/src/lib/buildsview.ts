@@ -2,7 +2,29 @@
 // short forms and the tones, carried over from Vigie's Builds view. The
 // states are fonderie's words: the page only picks each one's tone.
 import type { Build, BuildQueue, Builder, BuildsStatus } from './builds';
+import { formatTime } from '../run/lib/format';
 import { age } from './inbox';
+
+/** Starts the builds page's fragment naming one build: /builds#build-<id>. */
+export const BUILD_FRAGMENT_PREFIX = 'build-';
+
+/** The builds page's link to build id: the page scrolls to it and opens its output. */
+export function buildHref(id: string): string {
+	return `/builds#${BUILD_FRAGMENT_PREFIX}${encodeURIComponent(id)}`;
+}
+
+/** The build id a location hash (`#build-<id>`) names; undefined for any other hash. */
+export function buildTarget(hash: string): string | undefined {
+	const prefix = `#${BUILD_FRAGMENT_PREFIX}`;
+	if (!hash.startsWith(prefix) || hash.length === prefix.length) {
+		return undefined;
+	}
+	try {
+		return decodeURIComponent(hash.slice(prefix.length));
+	} catch {
+		return undefined;
+	}
+}
 
 /** The characters of a commit SHA shown; the full one is in its title. */
 export const SHORT_SHA_LENGTH = 7;
@@ -174,6 +196,20 @@ export function dueText(b: Pick<Build, 'notBefore'>, now: number): string {
 	}
 	const ahead = Date.parse(b.notBefore) - now;
 	return ahead > 0 ? `due in ${formatSpan(ahead)}` : '';
+}
+
+/** An RFC 3339 time with its zone, as fonderie writes one into a reason. */
+const REASON_TIME = /\d{4}-\d{2}-\d{2}T\d{2}:\d{2}(?::\d{2}(?:\.\d+)?)?(?:Z|[+-]\d{2}:\d{2})/g;
+
+/** A reason with each RFC 3339 time in it written for the reader:
+ * `quiet window until Dec 10, 2026, 23:55 UTC (in 3h)`, the span only
+ * while the time is ahead of now. */
+export function reasonText(reason: string, now: number): string {
+	return reason.replace(REASON_TIME, (time) => {
+		const ahead = Date.parse(time) - now;
+		const at = formatTime(time);
+		return ahead > 0 ? `${at} (in ${formatSpan(ahead)})` : at;
+	});
 }
 
 /** `took 9m`, empty unless the build both started and finished. */

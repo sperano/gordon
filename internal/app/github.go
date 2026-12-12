@@ -8,6 +8,7 @@ import (
 	"github.com/sperano/gordon/internal/action"
 	"github.com/sperano/gordon/internal/config"
 	"github.com/sperano/gordon/internal/ghlife"
+	"github.com/sperano/gordon/internal/ghrate"
 	"github.com/sperano/gordon/internal/githubapp"
 	"github.com/sperano/gordon/internal/kelos"
 	"github.com/sperano/gordon/internal/metrics"
@@ -19,7 +20,7 @@ import (
 
 // githubKinds are the action kinds the GitHub writer performs.
 var githubKinds = []action.Kind{action.React, action.AddLabel, action.RemoveLabel, action.ConvertDraft, action.MarkReady,
-	action.SkippedChecks, action.PostNotice, action.MergePullRequest}
+	action.SkippedChecks, action.ReviewCheck, action.PostNotice, action.MergePullRequest, action.ClosePullRequest}
 
 // newGitHubApp loads the GitHub App the writes act as, nil without
 // GORDON_GITHUB_APP_DIR: GitHub actions then stay queued (deferred).
@@ -76,7 +77,7 @@ func conflictReconciler(cfg config.Worker, s *store.Store, github upstream.GitHu
 		return nil
 	}
 	return &ghlife.ConflictReconciler{GitHub: github, Store: s, Config: cfg.Routing,
-		Metrics: m, Log: log.With("pass", "conflict-reconcile")}
+		MaxRuns: cfg.GitHub.ConflictMaxRuns, RateFloor: cfg.GitHub.ConflictRateFloor, Metrics: m, Log: log.With("pass", "conflict-reconcile")}
 }
 
 // startConflictReconcile runs the conflict reconciliation in g, when it is
@@ -90,6 +91,28 @@ func startConflictReconcile(g *group, cfg config.Worker, s *store.Store, github 
 	proc.Pushed = cr.Kick
 	g.Go(func(ctx context.Context) error {
 		cr.Run(ctx, cfg.GitHub.ConflictInterval)
+		return nil
+	})
+}
+
+// rateLimitPoller reads the App installation's rate limits into the
+// store for the web header, nil when it is off or there is no App.
+func rateLimitPoller(cfg config.Worker, s *store.Store, app *githubapp.App, log *slog.Logger) *ghrate.Poller {
+	if cfg.GitHub.RateLimitInterval <= 0 || app == nil {
+		return nil
+	}
+	return &ghrate.Poller{App: app, BaseURL: cfg.GitHubAPIURL, HTTP: &http.Client{Timeout: cfg.UpstreamTimeout},
+		Store: s, Log: log.With("pass", "github-rate-limit")}
+}
+
+// startRateLimits runs the rate limit reads in g, when they are on.
+func startRateLimits(g *group, cfg config.Worker, s *store.Store, app *githubapp.App, log *slog.Logger) {
+	p := rateLimitPoller(cfg, s, app, log)
+	if p == nil {
+		return
+	}
+	g.Go(func(ctx context.Context) error {
+		worker.Every(ctx, cfg.GitHub.RateLimitInterval, func(ctx context.Context) { p.Once(ctx) }) //nolint:errcheck // logged
 		return nil
 	})
 }

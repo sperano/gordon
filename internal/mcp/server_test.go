@@ -182,7 +182,8 @@ func TestToolsListNamesEveryTool(t *testing.T) {
 	for _, tl := range got.Tools {
 		names = append(names, tl.Name)
 		steps := tl.Name == ToolSetPostMergeSteps
-		queued := slices.ContainsFunc(slices.Concat(writeTools, subtaskTools), func(w tool) bool { return w.Name == tl.Name })
+		queued := slices.ContainsFunc(slices.Concat(writeTools, subtaskTools, []tool{moveTool}),
+			func(w tool) bool { return w.Name == tl.Name })
 		write := steps || queued
 		if tl.Annotations["readOnlyHint"] != !write || (steps && tl.Annotations["idempotentHint"] != true) ||
 			(queued && tl.Annotations["idempotentHint"] != false) ||
@@ -193,7 +194,7 @@ func TestToolsListNamesEveryTool(t *testing.T) {
 	}
 	want := []string{"get_task", "read_transcript", "list_relations", "list_subtasks", "list_attachments", "get_attachment",
 		"set_post_merge_steps", "list_post_merge_steps", "post_comment", "create_subtask", "set_relation", "set_flag",
-		"create_subtasks", "wait_for_subtasks"}
+		"create_subtasks", "wait_for_subtasks", "move_task", "github_rate_limits"}
 	if !reflect.DeepEqual(names, want) {
 		t.Fatalf("tools %v, want %v", names, want)
 	}

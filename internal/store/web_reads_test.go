@@ -55,7 +55,7 @@ func roleConn(t *testing.T, dbURL, name string) *pgx.Conn {
 // gordonID is the Gordon id of a Vikunja task.
 func gordonID(t *testing.T, s *store.Store, vikunjaID int64) int64 {
 	t.Helper()
-	id, _, err := s.TaskByVikunjaID(ctx, vikunjaID)
+	id, _, err := s.TaskByKey(ctx, vikunjaID)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -80,7 +80,7 @@ func TestWebTaskView(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	want := store.TaskRow{VikunjaID: 102, Project: "courge", Title: "Deploy", Status: store.StatusRunning,
+	want := store.TaskRow{VikunjaID: 102, Key: 102, Project: "courge", Title: "Deploy", Status: store.StatusRunning,
 		Mode: store.ModeAWSApply, Agent: "claude-opus", Effort: "high", Local: true, FixSuggestions: true,
 		Origin: store.OriginClusterTriage}
 	if v.ID != id || v.Row != want || !v.UpdatedAt.Equal(time.Date(2026, 12, 6, 12, 5, 0, 0, time.UTC)) ||
@@ -263,6 +263,26 @@ func TestWebTaskPullRequestsAndProjects(t *testing.T) {
 	}
 	if want := []string{"courge", "gordon"}; !reflect.DeepEqual(projects, want) {
 		t.Errorf("TaskProjects = %v, want %v", projects, want)
+	}
+}
+
+func TestWebPullRequestsOfSeveralTasks(t *testing.T) {
+	_, web, dbURL := webStore(t)
+	storetest.Exec(t, dbURL, `INSERT INTO task_pull_requests (repository, number, vikunja_id) VALUES
+		('sperano/gordon', 7, 103), ('sperano/gordon', 60, 101), ('sperano/vigie', 66, 101),
+		('sperano/gordon', 66, 101), ('sperano/gordon', 9, 102), ('sperano/gordon', 80, 103)`)
+	links, err := web.PullRequestsOf(ctx, []int64{103, 101, 104})
+	if err != nil {
+		t.Fatal(err)
+	}
+	want := []store.PRLink{{Repository: "sperano/gordon", Number: 66, TaskID: 101},
+		{Repository: "sperano/vigie", Number: 66, TaskID: 101}, {Repository: "sperano/gordon", Number: 60, TaskID: 101},
+		{Repository: "sperano/gordon", Number: 80, TaskID: 103}, {Repository: "sperano/gordon", Number: 7, TaskID: 103}}
+	if !reflect.DeepEqual(links, want) {
+		t.Errorf("PullRequestsOf = %v, want %v", links, want)
+	}
+	if links, err := web.PullRequestsOf(ctx, nil); err != nil || len(links) != 0 {
+		t.Errorf("PullRequestsOf(nil) = %v, %v; want none", links, err)
 	}
 }
 

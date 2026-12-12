@@ -8,7 +8,7 @@ import { FakeSource } from './lib/taskstream.fake';
 import { entry, thread } from './lib/thread.fixture';
 
 const EMPTY = { waitingOnYou: [], readyToMerge: [], review: [], accounts: [] };
-const loadLimits = async () => [];
+const loadLimits = async () => ({ accounts: [], github: [] });
 const loadProjects = async () => [];
 
 describe('App', () => {
@@ -17,7 +17,11 @@ describe('App', () => {
 		render(App, { loadLimits, loadProjects, pathname: '/', load, now: () => 0 });
 		await act(() => Promise.resolve());
 		const nav = screen.getByRole('navigation', { name: 'Gordon' });
-		expect(nav.textContent).toContain('one app, one ledger');
+		const brand = nav.querySelector('.brand');
+		expect([...(brand?.children ?? [])].map((el) => [el.tagName, el.getAttribute('src'), el.textContent])).toEqual([
+			['IMG', 'https://assets.spe.quebec/avatars/gordon-8-bit.png?v=033d2e67386e', ''],
+			['SPAN', null, 'gordon']
+		]);
 		expect(nav.querySelector('fieldset legend')?.textContent).toBe('Theme');
 		const inboxLink = screen.getByRole('link', { name: 'Inbox' });
 		expect(inboxLink.getAttribute('href')).toBe('/');
@@ -28,7 +32,7 @@ describe('App', () => {
 	});
 
 	it.each(['/', '/nowhere'])("shows the accounts' limits in the header of %s", async (pathname) => {
-		const limits = vi.fn(async () => [account()]);
+		const limits = vi.fn(async () => ({ accounts: [account()], github: [] }));
 		render(App, { loadLimits: limits, loadProjects, pathname, load: vi.fn(async () => EMPTY), now: () => 0 });
 		await act(() => new Promise((r) => setTimeout(r, 0)));
 		const bar = screen.getByRole('list', { name: 'Account limits' });
@@ -65,7 +69,7 @@ describe('App', () => {
 			}
 		});
 		await act(() => new Promise((r) => setTimeout(r, 0)));
-		expect(screen.getByRole('heading', { level: 1 }).textContent).toBe('Task');
+		expect(screen.getByRole('heading', { level: 1 }).textContent).toBe('Task 132');
 		expect(screen.getByRole('heading', { level: 2 }).textContent).toBe('Add retry');
 		expect(bodies.map((b) => b.variables)).toEqual([{ id: '132' }]);
 		expect(sources.map((s) => s.url)).toEqual(['/api/tasks/132/events?after=7']);
@@ -128,7 +132,7 @@ describe('App', () => {
 		['/list/wiki', 'wiki'],
 		['/', null]
 	])('lists every project in the navigation on %s, its board current there', async (pathname, current) => {
-		const projects = vi.fn(async () => ['gordon', 'wiki']);
+		const projects = vi.fn(async () => [projectEntry('gordon'), projectEntry('wiki')]);
 		const fetchFn: Fetch = async () =>
 			new Response(JSON.stringify({ data: { board: board([], [], current), projectList: [] } }), { status: 200 });
 		render(App, { loadLimits, loadProjects: projects, pathname, load: vi.fn(async () => EMPTY), now: () => 0, fetchFn });
@@ -190,6 +194,7 @@ describe('App', () => {
 		expect(bodies[0].variables).toEqual({ vikunjaId: 42 });
 		expect(replaceState).toHaveBeenCalledWith(null, '', '/tasks/9');
 		expect(bodies[1].variables).toEqual({ id: '9' });
+		expect(screen.getByRole('heading', { level: 1 }).textContent).toBe('Task 9');
 		replaceState.mockRestore();
 	});
 
@@ -198,6 +203,7 @@ describe('App', () => {
 		render(App, { loadLimits, loadProjects, pathname: '/vikunja/tasks/42', load: vi.fn(async () => EMPTY), now: () => 0, fetchFn });
 		await act(() => new Promise((r) => setTimeout(r, 0)));
 		expect(screen.getByText(/No Gordon task for Vikunja task 42/)).toBeTruthy();
+		expect(screen.getByRole('heading', { level: 1 }).textContent).toBe('Task');
 	});
 
 	it('says no page has an unknown address', () => {

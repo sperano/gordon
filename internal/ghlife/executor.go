@@ -66,10 +66,14 @@ func (e *Executor) handler(k action.Kind) (handler, bool) {
 		return handler{e.unlabelApplied, e.removeLabel}, true
 	case action.SkippedChecks:
 		return handler{e.checkApplied, e.postCheck}, true
+	case action.ReviewCheck:
+		return handler{e.reviewCheckApplied, e.completeReviewCheck}, true
 	case action.PostNotice:
 		return handler{e.noticeApplied, e.postNotice}, true // checks again under the target lock
 	case action.MergePullRequest:
 		return handler{e.mergeApplied, e.merge}, true
+	case action.ClosePullRequest:
+		return handler{e.closeApplied, e.closePull}, true
 	}
 	return handler{}, false
 }
@@ -290,11 +294,15 @@ func (e *Executor) postCheck(ctx context.Context, a action.Action, t Target) err
 	return e.W.REST(ctx, t.Repo, githubapp.Checks, http.MethodPost, path("repos", t.Owner, t.Name, "check-runs"), body, nil)
 }
 
-// SkippedSummary is review_skip.check_run_body's summary.
+// SkippedSummary is review_skip.check_run_body's summary. A "label" kind
+// is a skip an earlier release queued for a `kelos:no-review` PR.
 func SkippedSummary(check, kind, value string) string {
 	which := fmt.Sprintf("labelled `%s`", value)
-	if kind == "author" {
+	switch kind {
+	case "author":
 		which = fmt.Sprintf("opened by `%s`", value)
+	case "branch":
+		which = fmt.Sprintf("from a `%s` branch", value)
 	}
 	return fmt.Sprintf("Pull requests %s are not reviewed. This check is skipped so that the required `%s` check does not hold the merge.",
 		which, check)

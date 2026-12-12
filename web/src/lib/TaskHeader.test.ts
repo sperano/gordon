@@ -12,12 +12,16 @@ describe('TaskHeader', () => {
 			'gordon',
 			'aws-apply',
 			'default agent',
+			'cores default',
+			'memory default',
 			'local',
 			'manual steps',
 			'fix suggestions',
 			'ball: you'
 		]);
 		expect(container.querySelector('.title .status')?.textContent).toBe('waiting on you');
+		expect(container.querySelector('.title .status')?.className).toContain('large');
+		expect(container.querySelector('.title .status svg')?.getAttribute('aria-hidden')).toBe('true');
 		expect(container.querySelector('dl')).toBeNull();
 		expect(screen.getAllByRole('link').map((l) => l.textContent)).toEqual(['gordon']);
 	});
@@ -30,12 +34,27 @@ describe('TaskHeader', () => {
 			pullRequests: []
 		});
 		const chips = [...triaged.container.querySelectorAll('.fields > *')];
-		expect(chips.map((c) => c.textContent).slice(4, 6)).toEqual(['manual steps', 'cluster triage']);
-		expect(chips[5].getAttribute('title')).toBe('Filed by the cluster triage agent');
-		expect(chips[5].className).toBe('chip info');
+		expect(chips.map((c) => c.textContent).slice(6, 8)).toEqual(['manual steps', 'cluster triage']);
+		expect(chips[7].getAttribute('title')).toBe('Filed by the cluster triage agent');
+		expect(chips[7].className).toBe('chip info');
 		triaged.unmount();
 		const plain = render(TaskHeader, { task: { ...t.task, origin: null }, relations: t.relations, pullRequests: [] });
 		expect(plain.queryByText('cluster triage')).toBeNull();
+	});
+
+	it('shows the task\'s cores and memory choices by name, next to its agent and effort', () => {
+		const t = thread();
+		const { container } = render(TaskHeader, {
+			task: { ...t.task, cores: 'cores-8', memory: '16Gi' },
+			relations: t.relations,
+			pullRequests: []
+		});
+		expect([...container.querySelectorAll('.fields > *')].map((c) => c.textContent).slice(2, 6)).toEqual([
+			'claude-opus',
+			'effort high',
+			'cores cores-8',
+			'memory 16Gi'
+		]);
 	});
 
 	it('links the project chip to that project\'s board', () => {
@@ -55,6 +74,12 @@ describe('TaskHeader', () => {
 		expect(live.queryByRole('note')).toBeNull();
 	});
 
+	it('says a deleted task is off the board, the list and the inbox', () => {
+		const t = thread();
+		render(TaskHeader, { task: { ...t.task, deleted: true }, relations: t.relations, pullRequests: [] });
+		expect(screen.getByRole('note').textContent).toBe('Deleted: left out of the board, the list and the inbox.');
+	});
+
 	it('shows the snooze in force, and its control only with an API on an open task', () => {
 		const t = thread();
 		const api = { snooze: async () => ({ id: '1' }), unsnooze: async () => ({ id: '1' }) };
@@ -68,5 +93,46 @@ describe('TaskHeader', () => {
 		open.unmount();
 		const done = render(TaskHeader, { task: { ...task, status: 'DONE' as const }, relations: t.relations, pullRequests: [], snooze: api });
 		expect(done.queryByRole('group', { name: 'Snooze' })).toBeNull();
+	});
+
+	it('shows the priority in force next to the mode, and none without one', () => {
+		const t = thread();
+		const shown = render(TaskHeader, { task: { ...t.task, priority: 'URGENT' as const }, relations: t.relations, pullRequests: [] });
+		const chip = shown.container.querySelectorAll('.fields > *')[2];
+		expect(chip.textContent).toBe('priority urgent');
+		expect(chip.classList.contains('danger')).toBe(true);
+		shown.unmount();
+		const none = render(TaskHeader, { task: { ...t.task, priority: null }, relations: t.relations, pullRequests: [] });
+		expect(none.container.querySelector('.fields')?.textContent).not.toContain('priority');
+	});
+
+	it('offers the priority control only with an API on a task that is not archived', () => {
+		const t = thread();
+		const api = { set: async () => ({ id: '1', priority: null }) };
+		const shown = render(TaskHeader, { task: t.task, relations: t.relations, pullRequests: [] });
+		expect(shown.queryByRole('group', { name: 'Priority' })).toBeNull();
+		shown.unmount();
+		const done = render(TaskHeader, { task: { ...t.task, status: 'DONE' as const }, relations: t.relations, pullRequests: [], priority: api });
+		expect(done.getByRole('group', { name: 'Priority' })).toBeTruthy();
+		done.unmount();
+		const archived = render(TaskHeader, { task: { ...t.task, archived: true }, relations: t.relations, pullRequests: [], priority: api });
+		expect(archived.queryByRole('group', { name: 'Priority' })).toBeNull();
+	});
+
+	it('links each build of its merges on the builds page, with its state', () => {
+		const t = thread();
+		const builds = [
+			{ id: 'push-0123456789ab-a1b2c3', image: 'gordon', environment: 'hollingsworth', state: 'running', result: null },
+			{ id: 'push-0123456789ab-d4e5f6', image: 'gordon-web', environment: 'hollingsworth', state: 'failed', result: null },
+			{ id: 'reconcile-0123456789ab-a1b2c3', image: 'puckdb', environment: 'hollingsworth', state: 'succeeded', result: '{"status":"already-pinned"}' }
+		];
+		render(TaskHeader, { task: t.task, relations: t.relations, pullRequests: [], builds });
+		const links = screen.getAllByRole('link').filter((l) => l.textContent?.startsWith('build '));
+		expect(links.map((l) => [l.textContent, l.getAttribute('href'), l.className.split(' ').filter((c) => c !== 'chip' && !c.startsWith('svelte-'))])).toEqual([
+			['build gordon · running', '/builds#build-push-0123456789ab-a1b2c3', ['running']],
+			['build gordon-web · failed', '/builds#build-push-0123456789ab-d4e5f6', ['danger']],
+			['build puckdb · already-pinned', '/builds#build-reconcile-0123456789ab-a1b2c3', ['success']]
+		]);
+		expect(links[0].getAttribute('title')).toBe('Image build push-0123456789ab-a1b2c3 (hollingsworth) on the builds page');
 	});
 });

@@ -22,6 +22,14 @@ const (
 	CodePod               = "pod-invalid"
 	CodeSecretNotGranted  = "secret-not-granted"
 	CodeCoreLabelConflict = "core-label-conflict"
+	// CodeMemoryLabelConflict: labels select different memory limits.
+	CodeMemoryLabelConflict = "memory-label-conflict"
+	// CodeUnknownCoreChoice: the task row chooses cores core_labels no
+	// longer lists.
+	CodeUnknownCoreChoice = "unknown-core-choice"
+	// CodeUnknownMemoryChoice: the task row chooses a memory limit
+	// memory_labels no longer lists.
+	CodeUnknownMemoryChoice = "unknown-memory-choice"
 	// CodeArchLabelConflict: labels select different architectures.
 	CodeArchLabelConflict = "arch-label-conflict"
 	// CodeUnknownStep is a post-merge step run whose step the task's
@@ -101,6 +109,10 @@ func (b Builder) Build(in Input) (kelos.Task, error) {
 		return kelos.Task{}, err
 	}
 	pod, err = b.applyCoreLabel(in, pod)
+	if err != nil {
+		return kelos.Task{}, err
+	}
+	pod, err = b.applyMemoryLabel(in, pod)
 	if err != nil {
 		return kelos.Task{}, err
 	}

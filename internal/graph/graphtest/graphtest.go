@@ -27,10 +27,12 @@ type Store struct {
 	PRs       []store.PRLink
 	Entries   map[int64][]store.TranscriptRecord // by Gordon id
 	Streams   map[int64][]store.RunStreamView    // by Vikunja id, oldest first
-	Events    map[string][]store.StoredRunEvent  // by Task UID, in stream order
-	Usage     map[string][]store.AttemptUsage    // by Task UID, by attempt
-	Slots     map[string]store.SlotUse           // by project
-	PRFiles   map[int64][]string                 // open PRs' files, by Vikunja id
+	// BuildStreams are the build Tasks' streams, by Task name.
+	BuildStreams map[string]store.RunStreamView
+	Events       map[string][]store.StoredRunEvent // by Task UID, in stream order
+	Usage        map[string][]store.AttemptUsage   // by Task UID, by attempt
+	Slots        map[string]store.SlotUse          // by project
+	PRFiles      map[int64][]string                // open PRs' files, by Vikunja id
 	// Settings are the projects' settings, by project.
 	Settings map[string]store.ProjectSettings
 	// SettingsNow is the UpdatedAt an edit of a project's settings gets.
@@ -65,10 +67,14 @@ type Store struct {
 	// whatever its since; ActivitySince records the last since asked.
 	Activity      []store.AccountActivity
 	ActivitySince time.Time
+	// RateLimits are the readings GitHubRateLimits answers.
+	RateLimits []store.GitHubRateLimit
 	// Marks are the projects' marks, by project (none without an entry);
 	// Markers records who set each mark, in order.
 	Marks   map[string]store.ProjectMark
 	Markers []string
+	// Editors are who made each description change, in order.
+	Editors []string
 	// Reads counts the calls of each method.
 	Reads map[string]int
 }
@@ -87,10 +93,17 @@ func (s *Store) read(name string) error {
 func (s *Store) view(id int64) (store.TaskView, bool) {
 	for _, v := range s.Views {
 		if v.ID == id {
-			return v, true
+			return keyed(v), true
 		}
 	}
 	return store.TaskView{}, false
+}
+
+// keyed is v with its task key, as the store's reads give it: its
+// Vikunja id, else its Gordon id.
+func keyed(v store.TaskView) store.TaskView {
+	v.Row.Key = cmp.Or(v.Row.VikunjaID, v.ID)
+	return v
 }
 
 // TaskView implements graph.Store.
@@ -117,8 +130,8 @@ func (s *Store) Tasks(_ context.Context, q store.TaskQuery) ([]store.TaskView, m
 	var all []store.TaskView
 	for _, v := range s.Views {
 		if slices.Contains(q.Statuses, v.Row.Status) && (q.Project == "" || v.Row.Project == q.Project) &&
-			!(q.HideArchived && s.Marks[v.Row.Project].Archived) && !(q.Actionable && s.notActionable(v)) {
-			all = append(all, v)
+			!v.Deleted && !(q.HideArchived && s.Marks[v.Row.Project].Archived) && !(q.Actionable && s.notActionable(v)) {
+			all = append(all, keyed(v))
 		}
 	}
 	slices.SortFunc(all, func(a, b store.TaskView) int {
@@ -298,6 +311,26 @@ func (s *Store) TaskPullRequests(_ context.Context, vikunjaID int64) ([]store.PR
 	return out, nil
 }
 
+// PullRequestsOf implements graph.Store.
+func (s *Store) PullRequestsOf(_ context.Context, ids []int64) ([]store.PRLink, error) {
+	s.Lock()
+	defer s.Unlock()
+	if err := s.read("PullRequestsOf"); err != nil {
+		return nil, err
+	}
+	var out []store.PRLink
+	for _, l := range s.PRs {
+		if slices.Contains(ids, l.TaskID) {
+			out = append(out, l)
+		}
+	}
+	slices.SortFunc(out, func(a, b store.PRLink) int {
+		return cmp.Or(cmp.Compare(a.TaskID, b.TaskID), cmp.Compare(b.Number, a.Number),
+			cmp.Compare(a.Repository, b.Repository))
+	})
+	return out, nil
+}
+
 // TaskTranscript implements graph.Store.
 func (s *Store) TaskTranscript(_ context.Context, id, after int64, limit int) (int64, []store.TranscriptRecord, error) {
 	s.Lock()
@@ -346,6 +379,21 @@ func (s *Store) TaskRunStreams(_ context.Context, vikunjaID int64, limit int) ([
 	return slices.Clone(all[max(0, len(all)-limit):]), nil
 }
 
+// BuildRunStream implements graph.Store: BuildStreams[name], or
+// store.ErrNoRunStream.
+func (s *Store) BuildRunStream(_ context.Context, name string) (store.RunStreamView, error) {
+	s.Lock()
+	defer s.Unlock()
+	if err := s.read("BuildRunStream"); err != nil {
+		return store.RunStreamView{}, err
+	}
+	v, ok := s.BuildStreams[name]
+	if !ok {
+		return store.RunStreamView{}, store.ErrNoRunStream
+	}
+	return v, nil
+}
+
 // TaskUsage implements graph.Store: the limit last of Streams, the Usage
 // of those, and the count of all.
 func (s *Store) OpenPullRequestFiles(_ context.Context, ids []int64) (map[int64][]string, error) {
@@ -381,6 +429,16 @@ func (s *Store) AccountActivitySince(_ context.Context, since time.Time) ([]stor
 	}
 	s.ActivitySince = since
 	return s.Activity, nil
+}
+
+// GitHubRateLimits implements graph.Store.
+func (s *Store) GitHubRateLimits(context.Context) ([]store.GitHubRateLimit, error) {
+	s.Lock()
+	defer s.Unlock()
+	if err := s.read("GitHubRateLimits"); err != nil {
+		return nil, err
+	}
+	return s.RateLimits, nil
 }
 
 func (s *Store) TaskUsage(_ context.Context, vikunjaID int64, limit int) (store.TaskUsageView, error) {
@@ -435,11 +493,30 @@ func (s *Store) UpdateProjectSettings(_ context.Context, p store.ProjectSettings
 	return s.updateSettings(p, nil)
 }
 
+func (s *Store) UpdateProjectSettingsPreservingColor(_ context.Context, p store.ProjectSettings) (store.ProjectSettings, error) {
+	s.Lock()
+	defer s.Unlock()
+	return s.updateSettingsPreservingColor(p, nil)
+}
+
 // UpdateProjectSettingsIf implements graph.Store.
 func (s *Store) UpdateProjectSettingsIf(_ context.Context, p store.ProjectSettings, unchanged time.Time) (store.ProjectSettings, error) {
 	s.Lock()
 	defer s.Unlock()
 	return s.updateSettings(p, &unchanged)
+}
+
+func (s *Store) UpdateProjectSettingsPreservingColorIf(_ context.Context, p store.ProjectSettings, unchanged time.Time) (store.ProjectSettings, error) {
+	s.Lock()
+	defer s.Unlock()
+	return s.updateSettingsPreservingColor(p, &unchanged)
+}
+
+func (s *Store) updateSettingsPreservingColor(p store.ProjectSettings, unchanged *time.Time) (store.ProjectSettings, error) {
+	if have, ok := s.Settings[p.Project]; ok {
+		p.Color = have.Color
+	}
+	return s.updateSettings(p, unchanged)
 }
 
 func (s *Store) updateSettings(p store.ProjectSettings, unchanged *time.Time) (store.ProjectSettings, error) {

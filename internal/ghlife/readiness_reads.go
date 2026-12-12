@@ -56,6 +56,7 @@ type checkRunJSON struct {
 	Name        string    `json:"name"`
 	Status      string    `json:"status"`
 	Conclusion  *string   `json:"conclusion"`
+	StartedAt   time.Time `json:"started_at"`
 	CompletedAt time.Time `json:"completed_at"`
 }
 
@@ -78,7 +79,8 @@ func (r Reads) CheckRuns(ctx context.Context, repo, commit string) ([]event.Chec
 			return nil, err
 		}
 		for _, c := range answer.Runs {
-			run := event.CheckRun{ID: c.ID, Name: c.Name, Status: c.Status, CompletedAt: c.CompletedAt}
+			run := event.CheckRun{ID: c.ID, Name: c.Name, Status: c.Status, StartedAt: c.StartedAt,
+				CompletedAt: c.CompletedAt}
 			if c.Conclusion != nil {
 				run.Conclusion = *c.Conclusion
 			}

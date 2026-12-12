@@ -10,6 +10,7 @@ import (
 	"github.com/sperano/gordon/internal/event"
 	"github.com/sperano/gordon/internal/graph"
 	"github.com/sperano/gordon/internal/graph/graphtest"
+	"github.com/sperano/gordon/internal/profile"
 	"github.com/sperano/gordon/internal/store"
 )
 
@@ -47,6 +48,13 @@ func TestEachMutationStoresItsCommand(t *testing.T) {
 			event.Command{Name: event.CommandSetFixSuggestions, FixSuggestions: new(true)}},
 		{"set agent", `setAgent(id: 1, key: "k", agent: "claude-sonnet")`, "setAgent",
 			event.Command{Name: event.CommandSetAgent, Agent: "claude-sonnet"}},
+		{"set resources", `setResources(id: 1, key: "k", cores: "cores-8", memory: "")`, "setResources",
+			event.Command{Name: event.CommandSetResources, Resources: &event.CommandResources{Cores: "cores-8"}}},
+		{"set memory", `setResources(id: 1, key: "k", cores: "", memory: "16Gi")`, "setResources",
+			event.Command{Name: event.CommandSetResources, Resources: &event.CommandResources{Memory: "16Gi"}}},
+		{"move", `moveTask(id: 1, key: "k", project: "dummy")`, "moveTask",
+			event.Command{Name: event.CommandMove, Project: "dummy"}},
+		{"delete", `deleteTask(id: 1, key: "k")`, "deleteTask", event.Command{Name: event.CommandDelete}},
 		{"do", `sendMessage(id: 1, key: "k", mode: DO, text: "wrap the call, *then* go")`, "sendMessage",
 			event.Command{Name: event.CommandDo, Text: "wrap the call, *then* go"}},
 		{"note", `sendMessage(id: 1, key: "k", mode: NOTE, text: "tried *X*, it failed")`, "sendMessage",
@@ -100,6 +108,8 @@ func TestMutationArgumentsTheCommandRefuses(t *testing.T) {
 			"bad command: retract takes a comment or a message, not both"},
 		"long message": {`sendMessage(id: 1, key: "k", mode: ASK, text: "` + strings.Repeat("a", event.MaxAskText+1) + `")`,
 			"bad command: text is over 16384 bytes"},
+		"move without a project": {`moveTask(id: 1, key: "k", project: "")`,
+			"bad command: project must be 1 to 64 characters of A-Z a-z 0-9 . _ -"},
 		"bad agent": {`startTask(id: 1, key: "k", agent: "claude opus")`,
 			"bad command: agent must be 1 to 64 characters of A-Z a-z 0-9 . _ -"},
 	}
@@ -116,9 +126,9 @@ func TestMutationArgumentsTheCommandRefuses(t *testing.T) {
 
 func TestUnknownMessageModeIsRefusedByTheSchema(t *testing.T) {
 	s := commandStore()
-	a := run(t, s, `mutation { sendMessage(id: 1, key: "k", mode: DISCUSS, text: "x") { task } }`)
-	if len(a.Errors) != 1 || !strings.Contains(a.Errors[0].Message, "DISCUSS") || len(s.Commands) != 0 {
-		t.Fatalf("answer %+v, commands %+v; want the schema's refusal of DISCUSS", a, s.Commands)
+	a := run(t, s, `mutation { sendMessage(id: 1, key: "k", mode: PLAN, text: "x") { task } }`)
+	if len(a.Errors) != 1 || !strings.Contains(a.Errors[0].Message, "PLAN") || len(s.Commands) != 0 {
+		t.Fatalf("answer %+v, commands %+v; want the schema's refusal of PLAN", a, s.Commands)
 	}
 }
 
@@ -200,9 +210,27 @@ func TestCreateTaskRefusals(t *testing.T) {
 func TestMessageModeWithoutACommandIsRefused(t *testing.T) {
 	s := commandStore()
 	r := &graph.Resolver{Store: s}
-	_, err := r.Mutation().SendMessage(context.Background(), 1, "k", graph.MessageMode("DISCUSS"), "x")
+	_, err := r.Mutation().SendMessage(context.Background(), 1, "k", graph.MessageMode("PLAN"), "x")
 	if !errors.Is(err, graph.ErrBadCommand) || len(s.Commands) != 0 {
-		t.Fatalf("SendMessage(DISCUSS) = %v with commands %+v, want ErrBadCommand and none", err, s.Commands)
+		t.Fatalf("SendMessage(PLAN) = %v with commands %+v, want ErrBadCommand and none", err, s.Commands)
+	}
+}
+
+// TestTaskMoveProjects: a task's move targets are every configured
+// project but its own, in the configuration's order; a task of a project
+// the configuration does not name has none.
+func TestTaskMoveProjects(t *testing.T) {
+	routing := testRouting()
+	routing.Projects = append([]profile.Project{{Name: "dummy", VikunjaID: 3}}, routing.Projects...)
+	for project, want := range map[string]string{
+		"gordon": `["dummy","wiki"]`,
+		"dummy":  `["gordon","wiki"]`,
+		"gone":   `[]`,
+	} {
+		v := view(1, store.StatusBacklog, 0)
+		v.Row.Project = project
+		r := &graph.Resolver{Store: &graphtest.Store{Views: []store.TaskView{v}}, Routing: routing}
+		wantData(t, runResolver(t, r, `{ task(id: 1) { moveProjects } }`), `{"task":{"moveProjects":`+want+`}}`)
 	}
 }
 

@@ -90,7 +90,7 @@ func TestUpdateProjectSettings(t *testing.T) {
 	}
 	storetest.Exec(t, dbURL, `UPDATE project_settings SET updated_at = now() - interval '1 hour'`)
 	before, _ := s.ProjectSettings(ctx, "gordon")
-	edit := store.ProjectSettings{Project: "gordon", DefaultAgent: "claude-opus", DefaultMode: store.ModeDiscuss,
+	edit := store.ProjectSettings{Project: "gordon", Color: "blue", DefaultAgent: "claude-opus", DefaultMode: store.ModeDiscuss,
 		ConcurrencySlots: 0, FixSuggestions: true, UpdatedAt: time.Unix(1, 0), UpdatedBy: settingsEditor}
 	got, err := s.UpdateProjectSettings(ctx, edit)
 	want := edit
@@ -101,8 +101,112 @@ func TestUpdateProjectSettings(t *testing.T) {
 	if read, err := s.ProjectSettings(ctx, "gordon"); err != nil || !reflect.DeepEqual(read, got) {
 		t.Fatalf("read back %+v, %v; want %+v", read, err, got)
 	}
+	edit.Color = ""
+	cleared, err := s.UpdateProjectSettings(ctx, edit)
+	if err != nil || cleared.Color != "" {
+		t.Fatalf("clear project color = %+v, %v; want empty color", cleared, err)
+	}
+	if read, err := s.ProjectSettings(ctx, "gordon"); err != nil || !reflect.DeepEqual(read, cleared) {
+		t.Fatalf("read cleared settings = %+v, %v; want %+v", read, err, cleared)
+	}
 	if _, err := s.ProjectSettings(ctx, "nope"); !errors.Is(err, store.ErrNoProjectSettings) {
 		t.Fatalf("unknown project = %v, want no settings", err)
+	}
+}
+
+func TestUpdateProjectSettingsPreservingColor(t *testing.T) {
+	s, _ := storetest.Open(t)
+	seed := gordonSettings()
+	seed.Color = "green"
+	if _, err := s.SeedProjectSettings(ctx, []store.ProjectSettings{seed}); err != nil {
+		t.Fatal(err)
+	}
+	edit := gordonEdit()
+	edit.Color = "blue"
+	got, err := s.UpdateProjectSettingsPreservingColor(ctx, edit)
+	if err != nil || got.Color != "green" || got.DefaultAgent != edit.DefaultAgent {
+		t.Fatalf("UpdateProjectSettingsPreservingColor = %+v, %v; want green and agent %q", got, err, edit.DefaultAgent)
+	}
+	unchanged := got.UpdatedAt
+	edit.DefaultAgent = "claude-opus"
+	got, err = s.UpdateProjectSettingsPreservingColorIf(ctx, edit, unchanged)
+	if err != nil || got.Color != "green" || got.DefaultAgent != "claude-opus" {
+		t.Fatalf("UpdateProjectSettingsPreservingColorIf = %+v, %v; want green and claude-opus", got, err)
+	}
+	stale := edit
+	stale.DefaultAgent = "gpt-sol"
+	if _, err := s.UpdateProjectSettingsPreservingColorIf(ctx, stale, unchanged); !errors.Is(err, store.ErrSettingsChanged) {
+		t.Fatalf("stale UpdateProjectSettingsPreservingColorIf = %v, want ErrSettingsChanged", err)
+	}
+	if read, err := s.ProjectSettings(ctx, "gordon"); err != nil || !reflect.DeepEqual(read, got) {
+		t.Fatalf("read after stale preserving update = %+v, %v; want %+v", read, err, got)
+	}
+}
+
+func TestProjectColorConstraint(t *testing.T) {
+	for _, color := range []string{"red", "#ABCDEF", "#abc", "#abcdeg", "#abcdef0", "abcdef"} {
+		t.Run(color, func(t *testing.T) {
+			s, _ := storetest.Open(t)
+			bad := gordonSettings()
+			bad.Color = color
+			_, err := s.SeedProjectSettings(ctx, []store.ProjectSettings{bad})
+			var pgErr *pgconn.PgError
+			if !errors.As(err, &pgErr) || pgErr.Code != settingsCheckViolation {
+				t.Fatalf("seeding color %q = %v, want check violation", color, err)
+			}
+		})
+	}
+}
+
+// TestProjectRGBColor: an RGB color is stored and read back as written,
+// by the seed and by an edit.
+func TestProjectRGBColor(t *testing.T) {
+	s, _ := storetest.Open(t)
+	seed := gordonSettings()
+	seed.Color = "#1a2b3c"
+	if _, err := s.SeedProjectSettings(ctx, []store.ProjectSettings{seed}); err != nil {
+		t.Fatal(err)
+	}
+	if read, err := s.ProjectSettings(ctx, "gordon"); err != nil || read.Color != "#1a2b3c" {
+		t.Fatalf("seeded RGB color = %q, %v; want #1a2b3c", read.Color, err)
+	}
+	edit := gordonEdit()
+	edit.Color = "#ff00aa"
+	got, err := s.UpdateProjectSettings(ctx, edit)
+	if err != nil || got.Color != "#ff00aa" {
+		t.Fatalf("UpdateProjectSettings RGB color = %+v, %v; want #ff00aa", got, err)
+	}
+	if read, err := s.ProjectSettings(ctx, "gordon"); err != nil || read.Color != "#ff00aa" {
+		t.Fatalf("read back RGB color = %q, %v; want #ff00aa", read.Color, err)
+	}
+}
+
+const vikunjaRunNamesV2Version = 29
+
+func TestProjectColorMigration(t *testing.T) {
+	dbURL := storetest.Database(t)
+	s, err := store.Open(ctx, dbURL)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer s.Close()
+	if err := s.MigrateV2To(ctx, vikunjaRunNamesV2Version); err != nil {
+		t.Fatal(err)
+	}
+	const hasColor = `SELECT EXISTS (SELECT 1 FROM information_schema.columns
+		WHERE table_name = 'project_settings' AND column_name = 'color')`
+	var before, after bool
+	storetest.QueryRow(t, dbURL, hasColor, nil, &before)
+	if before {
+		t.Fatal("project_settings.color exists before 0030")
+	}
+	latest := store.LatestVersions()
+	if n, err := s.Migrate(ctx); n != latest.V2-vikunjaRunNamesV2Version || err != nil {
+		t.Fatalf("Migrate = %d, %v; want %d migrations", n, err, latest.V2-vikunjaRunNamesV2Version)
+	}
+	storetest.QueryRow(t, dbURL, hasColor, nil, &after)
+	if !after {
+		t.Fatal("project_settings.color missing after 0030")
 	}
 }
 

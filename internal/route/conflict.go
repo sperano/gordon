@@ -80,7 +80,7 @@ func (r Router) conflict(ev event.Event, st State, led Ledger) Decision {
 	}
 	id := run.Identity{Family: run.PRConflict, Project: proj.Name, Workspace: proj.Workspace, Variant: variant,
 		PR: pr.Number, Episode: Episode(gh.Repository, proj.Workspace, variant, pr.Number, pr.BaseSHA, pr.HeadSHA),
-		HeadRef: pr.HeadRef}
+		HeadRef: pr.HeadRef}.Keyed(prKey(st))
 	req := profile.Request{Project: proj.Name, Variant: variant, Mode: profile.ModeFollowUp}
 	if rn, submit, ok := r.submit(&fd, led, id, req); ok {
 		target := action.PullRequest(gh.Repository, pr.Number)
@@ -118,7 +118,7 @@ func (r Router) conflictGate(fd *FamilyDecision, gh *event.GitHub, pr event.Pull
 // request (linked to a task) is an agent's to fix, and its run takes the
 // linked task's agent (PRVariant).
 func (r Router) conflictVariant(fd *FamilyDecision, pr event.PullRequest, st State) (string, bool) {
-	if _, ok := LinkedTaskID(pr); !ok {
+	if _, ok := LinkedTask(pr); !ok {
 		fd.Outcome, fd.Reason = Ignore, ReasonNoLinkedTask
 		return "", false
 	}
@@ -133,7 +133,7 @@ func (r Router) conflictVariant(fd *FamilyDecision, pr event.PullRequest, st Sta
 // takes given its linked task t, as the router decides it; false when it
 // would take none (the pull request is linked to no task).
 func (r Router) ConflictVariant(pr event.PullRequest, t PRTask) (string, bool) {
-	if _, ok := LinkedTaskID(pr); !ok {
+	if _, ok := LinkedTask(pr); !ok {
 		return "", false
 	}
 	return r.PRVariant(t), true

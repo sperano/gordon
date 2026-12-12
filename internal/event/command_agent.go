@@ -101,6 +101,13 @@ func (c Command) validMessage() error {
 	return checkText("text", c.Text, MaxAskText, true)
 }
 
+// CheckDescription refuses a task description over MaxSubtaskDescText
+// bytes, or one that is not UTF-8 or holds a NUL, as a created task's;
+// an empty one is fine.
+func CheckDescription(s string) error {
+	return checkText("description", s, MaxSubtaskDescText, false)
+}
+
 // checkText refuses a text over max bytes, one that is not UTF-8 or holds
 // a NUL (PostgreSQL text refuses it), and an empty or blank one when it
 // is required.

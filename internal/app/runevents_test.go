@@ -8,6 +8,7 @@ import (
 	"time"
 
 	"github.com/sperano/gordon/internal/config"
+	"github.com/sperano/gordon/internal/kelos"
 	"github.com/sperano/gordon/internal/metrics"
 	"github.com/sperano/gordon/internal/route"
 	"github.com/sperano/gordon/internal/runstream"
@@ -26,16 +27,17 @@ func runEventsConfig(t *testing.T) config.Worker {
 
 // TestRunEventsReadThePodsWhenOn: no follower while the run events are
 // off; on, one reading the run links' cluster and namespace through a
-// hub, bounded by the configuration.
+// hub, bounded by the configuration, that lists the build Tasks too.
 func TestRunEventsReadThePodsWhenOn(t *testing.T) {
 	s, m := &store.Store{}, metrics.New()
 	cfg := runEventsConfig(t)
 	cfg.RunEvents.On = false
-	if re, hub, err := runEvents(cfg, s, m, discardLog()); re != nil || hub != nil || err != nil {
+	if re, hub, err := runEvents(cfg, s, nil, m, discardLog()); re != nil || hub != nil || err != nil {
 		t.Fatalf("runEvents = %+v, %v, %v while off", re, hub, err)
 	}
 	cfg.RunEvents.On = true
-	re, hub, err := runEvents(cfg, s, m, discardLog())
+	tasks := &kelos.Client{}
+	re, hub, err := runEvents(cfg, s, tasks, m, discardLog())
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -43,6 +45,9 @@ func TestRunEventsReadThePodsWhenOn(t *testing.T) {
 	if re.Store != s || re.Owner != "w1" || re.Max != 3 || re.Retention != time.Hour ||
 		re.RetryWait != runstream.DefaultRetryWait || re.Metrics != m {
 		t.Fatalf("run events %+v", re)
+	}
+	if b := re.Builds; b == nil || b.Tasks != tasks || b.Store != s {
+		t.Fatalf("builds %+v, want the Kelos client and the store", b)
 	}
 	f := re.Follower
 	pods, ok := f.Source.(*runstream.Pods)
@@ -55,19 +60,19 @@ func TestRunEventsReadThePodsWhenOn(t *testing.T) {
 func TestRunEventsRefusals(t *testing.T) {
 	cfg := runEventsConfig(t)
 	cfg.Kelos = nil
-	if _, _, err := runEvents(cfg, &store.Store{}, metrics.New(), discardLog()); err == nil ||
+	if _, _, err := runEvents(cfg, &store.Store{}, nil, metrics.New(), discardLog()); err == nil ||
 		err.Error() != "run events: no Kelos API configuration" {
 		t.Fatalf("runEvents = %v, want the missing Kelos configuration", err)
 	}
 	cfg = runEventsConfig(t)
 	cfg.Kelos.CAFile = "/nonexistent/ca.crt"
-	if _, _, err := runEvents(cfg, &store.Store{}, metrics.New(), discardLog()); err == nil ||
+	if _, _, err := runEvents(cfg, &store.Store{}, nil, metrics.New(), discardLog()); err == nil ||
 		!strings.HasPrefix(err.Error(), "run events: kube: dynamic client: ") {
 		t.Fatalf("runEvents = %v, want the CA file refused", err)
 	}
 	cfg = runEventsConfig(t)
 	cfg.RunEvents.Cluster = "Not A Label"
-	if _, _, err := runEvents(cfg, &store.Store{}, metrics.New(), discardLog()); err == nil ||
+	if _, _, err := runEvents(cfg, &store.Store{}, nil, metrics.New(), discardLog()); err == nil ||
 		!strings.HasPrefix(err.Error(), "run events: kube: config: ") {
 		t.Fatalf("runEvents = %v, want the cluster refused", err)
 	}

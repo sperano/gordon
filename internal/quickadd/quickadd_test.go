@@ -16,6 +16,8 @@ func catalog() quickadd.Catalog {
 		},
 		Agents: map[string][]string{"claude-fable": {"low", "medium", "high", "max"}, "codex": {"low", "high"},
 			"opencode": nil},
+		Cores: []string{"cores:2", "cores:8"}, Memory: []string{"memory:4", "memory:16"},
+		AutoMerge: true,
 	}
 }
 
@@ -32,14 +34,14 @@ func TestParseSetsEveryField(t *testing.T) {
 	line := "Add retry +courge @codex *discuss *local *manual !high #12 #parent:7 #blocked-by:9 to the worker"
 	got := quickadd.Parse(line, "gordon", catalog())
 	want := quickadd.Result{
-		Title: "Add retry to the worker", Project: "courge", Agent: "codex", Mode: "discuss", Effort: "high",
-		Local: true, ManualSteps: true,
+		Title: "Add retry to the worker", Project: "courge", Agent: "codex", Mode: "plan", Effort: "high",
+		Local: true, ManualSteps: true, AutoMerge: true,
 		Relations: []quickadd.Relation{{Kind: "related", Task: 12, Chip: 6}, {Kind: "parent", Task: 7, Chip: 7},
 			{Kind: "blocked", Task: 9, Chip: 8}},
 		Chips: []quickadd.Chip{
 			chip(quickadd.KindProject, 10, 17, "+courge", "courge"),
 			chip(quickadd.KindAgent, 18, 24, "@codex", "codex"),
-			chip(quickadd.KindMode, 25, 33, "*discuss", "discuss"),
+			chip(quickadd.KindMode, 25, 33, "*discuss", "plan"),
 			chip(quickadd.KindFlag, 34, 40, "*local", "local"),
 			chip(quickadd.KindFlag, 41, 48, "*manual", "manual-steps"),
 			chip(quickadd.KindEffort, 49, 54, "!high", "high"),
@@ -53,6 +55,15 @@ func TestParseSetsEveryField(t *testing.T) {
 	}
 	if !got.OK() {
 		t.Fatal("OK() = false for a line without error")
+	}
+}
+
+func TestParseReadsPlanMode(t *testing.T) {
+	t.Parallel()
+	got := quickadd.Parse("Sketch it *plan", "gordon", catalog())
+	want := []quickadd.Chip{chip(quickadd.KindMode, 10, 15, "*plan", "plan")}
+	if got.Mode != quickadd.ModePlan || got.Title != "Sketch it" || !reflect.DeepEqual(got.Chips, want) {
+		t.Fatalf("Parse: mode %q, title %q, chips %+v; want plan, \"Sketch it\", %+v", got.Mode, got.Title, got.Chips, want)
 	}
 }
 
@@ -74,6 +85,9 @@ func TestParseTitles(t *testing.T) {
 		`mid"quote @x`:                        `mid"quote`,
 		"keep \"a  \t b\" one":                `keep "a b" one`,
 		"say \"@x \t\t y\"":                   "say @x y",
+		`ordinary \mem:leak and \cores:dump`:  "ordinary mem:leak and cores:dump",
+		"T cores:":                            "T cores:",
+		"T cores:-8":                          "T cores:-8",
 	}
 	for line, title := range cases {
 		got := quickadd.Parse(line, "gordon", catalog())
@@ -89,9 +103,13 @@ func TestParseTitles(t *testing.T) {
 func TestParseFlagsUnknownValues(t *testing.T) {
 	t.Parallel()
 	cases := map[string]quickadd.Chip{
-		"t *dooo":           bad(quickadd.KindMode, 2, 7, "*dooo", `no mode or flag "dooo"`),
-		"t @nobody":         bad(quickadd.KindAgent, 2, 9, "@nobody", `no agent "nobody"`),
-		"t +nowhere":        bad(quickadd.KindProject, 2, 10, "+nowhere", `no project "nowhere"`),
+		"t *dooo":      bad(quickadd.KindMode, 2, 7, "*dooo", `no mode or flag "dooo"`),
+		"t @nobody":    bad(quickadd.KindAgent, 2, 9, "@nobody", `no agent "nobody"`),
+		"t +nowhere":   bad(quickadd.KindProject, 2, 10, "+nowhere", `no project "nowhere"`),
+		"t cores:huge": bad(quickadd.KindCores, 2, 12, "cores:huge", `no cores choice "huge"`),
+		"t mem:tiny":   bad(quickadd.KindMemory, 2, 10, "mem:tiny", `no memory choice "tiny"`),
+		"t cores:cores:2 cores:cores:8": bad(quickadd.KindCores, 16, 29, "cores:cores:8",
+			"the cores choice is already cores:2"),
 		"t !extreme":        bad(quickadd.KindEffort, 2, 10, "!extreme", "agent claude-fable takes low, medium, high, max"),
 		"t @codex !max":     bad(quickadd.KindEffort, 9, 13, "!max", "agent codex takes low, high"),
 		"t !max +courge":    bad(quickadd.KindEffort, 2, 6, "!max", "agent codex takes low, high"),
@@ -102,6 +120,7 @@ func TestParseFlagsUnknownValues(t *testing.T) {
 		"t #child:4":        bad(quickadd.KindRelation, 2, 10, "#child:4", "pick a task: #<id>, #parent:<id>, #blocked:<id> or #related:<id>"),
 		"t #0":              bad(quickadd.KindRelation, 2, 4, "#0", "pick a task: #<id>, #parent:<id>, #blocked:<id> or #related:<id>"),
 		"t *do *discuss":    bad(quickadd.KindMode, 6, 14, "*discuss", "the mode is already do"),
+		"t *plan *discuss":  bad(quickadd.KindMode, 8, 16, "*discuss", "the mode is already plan"),
 		"t @codex @codex":   bad(quickadd.KindAgent, 9, 15, "@codex", "the agent is already codex"),
 		"t !low !high":      bad(quickadd.KindEffort, 7, 12, "!high", "the effort is already low"),
 		"t #4 #parent:4":    bad(quickadd.KindRelation, 5, 14, "#parent:4", "task #4 is already related"),
@@ -127,10 +146,98 @@ func TestParseFlagsUnknownValues(t *testing.T) {
 	}
 }
 
+func TestParseResourceChoices(t *testing.T) {
+	t.Parallel()
+	got := quickadd.Parse("Build it cores:CORES:8 mem:memory:16", "gordon", catalog())
+	want := []quickadd.Chip{
+		chip(quickadd.KindCores, 9, 22, "cores:CORES:8", "cores:8"),
+		chip(quickadd.KindMemory, 23, 36, "mem:memory:16", "memory:16"),
+	}
+	if !got.OK() || got.Title != "Build it" || got.Cores != "cores:8" || got.Memory != "memory:16" ||
+		!reflect.DeepEqual(got.Chips, want) {
+		t.Fatalf("Parse = %+v, want both resource choices and chips %+v", got, want)
+	}
+}
+
+func TestParseAutoMerge(t *testing.T) {
+	t.Parallel()
+	for line, text := range map[string]string{"t *auto-merge": "*auto-merge", "t *AutoMerge": "*AutoMerge"} {
+		got := quickadd.Parse(line, "gordon", catalog())
+		want := []quickadd.Chip{chip(quickadd.KindFlag, 2, 2+len(text), text, quickadd.FlagAutoMerge)}
+		if !got.OK() || !got.AutoMerge || got.Title != "t" || !reflect.DeepEqual(got.Chips, want) {
+			t.Errorf("Parse(%q) = %+v, want auto-merge set by chip %+v", line, got, want)
+		}
+	}
+}
+
+func TestParseAutoMergeOnByDefault(t *testing.T) {
+	t.Parallel()
+	got := quickadd.Parse("t", "gordon", catalog())
+	if !got.OK() || !got.AutoMerge || len(got.Chips) != 0 {
+		t.Fatalf("Parse = %+v, want auto-merge on with no chip", got)
+	}
+}
+
+func TestParseNoAutoMerge(t *testing.T) {
+	t.Parallel()
+	for line, text := range map[string]string{"t *no-auto-merge": "*no-auto-merge", "t *NoAutoMerge": "*NoAutoMerge"} {
+		got := quickadd.Parse(line, "gordon", catalog())
+		want := []quickadd.Chip{chip(quickadd.KindFlag, 2, 2+len(text), text, quickadd.FlagNoAutoMerge)}
+		if !got.OK() || got.AutoMerge || got.Title != "t" || !reflect.DeepEqual(got.Chips, want) {
+			t.Errorf("Parse(%q) = %+v, want auto-merge off by chip %+v", line, got, want)
+		}
+	}
+}
+
+// TestParseNoAutoMergeNotConfigured: turning off what is not configured
+// is a valid flag that leaves auto-merge off.
+func TestParseNoAutoMergeNotConfigured(t *testing.T) {
+	t.Parallel()
+	cat := catalog()
+	cat.AutoMerge = false
+	got := quickadd.Parse("t *no-auto-merge", "gordon", cat)
+	want := []quickadd.Chip{chip(quickadd.KindFlag, 2, 16, "*no-auto-merge", quickadd.FlagNoAutoMerge)}
+	if !got.OK() || got.AutoMerge || !reflect.DeepEqual(got.Chips, want) {
+		t.Fatalf("Parse = %+v, want chips %+v and auto-merge off", got, want)
+	}
+}
+
+func TestParseAutoMergeTwice(t *testing.T) {
+	t.Parallel()
+	for _, tc := range []struct {
+		line string
+		on   bool
+		want []quickadd.Chip
+	}{
+		{"t *no-auto-merge *auto-merge", false, []quickadd.Chip{
+			chip(quickadd.KindFlag, 2, 16, "*no-auto-merge", quickadd.FlagNoAutoMerge),
+			bad(quickadd.KindFlag, 17, 28, "*auto-merge", "auto-merge is already set by *no-auto-merge")}},
+		{"t *auto-merge *noautomerge", true, []quickadd.Chip{
+			chip(quickadd.KindFlag, 2, 13, "*auto-merge", quickadd.FlagAutoMerge),
+			bad(quickadd.KindFlag, 14, 26, "*noautomerge", "auto-merge is already set by *auto-merge")}},
+	} {
+		got := quickadd.Parse(tc.line, "gordon", catalog())
+		if got.OK() || got.AutoMerge != tc.on || !reflect.DeepEqual(got.Chips, tc.want) {
+			t.Errorf("Parse(%q) = %+v, want auto-merge %v and chips %+v", tc.line, got, tc.on, tc.want)
+		}
+	}
+}
+
+func TestParseAutoMergeNotConfigured(t *testing.T) {
+	t.Parallel()
+	cat := catalog()
+	cat.AutoMerge = false
+	got := quickadd.Parse("t *auto-merge", "gordon", cat)
+	want := []quickadd.Chip{bad(quickadd.KindFlag, 2, 13, "*auto-merge", "auto-merge is not configured")}
+	if got.OK() || got.AutoMerge || got.Title != "t" || !reflect.DeepEqual(got.Chips, want) {
+		t.Fatalf("Parse = %+v, want chips %+v and auto-merge unset", got, want)
+	}
+}
+
 func TestParseFlaggedTokenSetsNothing(t *testing.T) {
 	t.Parallel()
-	got := quickadd.Parse("t !extreme *ask +courge #x", "", catalog())
-	if got.Effort != "" || got.Mode != "" || len(got.Relations) != 0 {
+	got := quickadd.Parse("t !extreme *ask +courge #x cores:none mem:none", "", catalog())
+	if got.Effort != "" || got.Mode != "" || got.Cores != "" || got.Memory != "" || len(got.Relations) != 0 {
 		t.Fatalf("flagged tokens set fields: %+v", got)
 	}
 }

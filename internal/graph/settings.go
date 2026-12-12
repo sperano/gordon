@@ -29,7 +29,7 @@ const SettingsRows = 3
 func settingsModes() []TaskMode {
 	out := make([]TaskMode, len(settings.Modes))
 	for i, m := range settings.Modes {
-		out[i] = TaskMode(enumName(string(m)))
+		out[i] = modeEnum(string(m))
 	}
 	return out
 }
@@ -89,7 +89,7 @@ func (r *Resolver) projectSettings(ctx context.Context, project *string) (*Proje
 	}
 	page := &ProjectSettingsPage{Project: proj.Name, Repository: proj.Repository, Workspace: proj.Workspace,
 		Projects: r.projectNames(), Agents: r.agents(), Modes: settingsModes(), Reviewers: reviewerNames(r.Routing),
-		MaxConcurrencySlots: settings.MaxConcurrencySlots}
+		MaxConcurrencySlots: settings.MaxConcurrencySlots, ColorPresets: slices.Clone(settings.ColorPresets)}
 	p, err := r.Store.ProjectSettings(ctx, proj.Name)
 	switch {
 	case errors.Is(err, store.ErrNoProjectSettings):
@@ -109,7 +109,7 @@ func (r *Resolver) projectSettings(ctx context.Context, project *string) (*Proje
 // settingsOf is a stored row as the schema's settings; an error for a
 // mode the schema lacks.
 func settingsOf(p store.ProjectSettings) (*ProjectSettings, error) {
-	mode := TaskMode(enumName(string(p.DefaultMode)))
+	mode := modeEnum(string(p.DefaultMode))
 	if !mode.IsValid() {
 		return nil, fmt.Errorf("project %s: unknown default mode %q", p.Project, p.DefaultMode)
 	}
@@ -117,7 +117,7 @@ func settingsOf(p store.ProjectSettings) (*ProjectSettings, error) {
 	if reviewers == nil {
 		reviewers = []string{}
 	}
-	return &ProjectSettings{Project: p.Project, DefaultAgent: p.DefaultAgent, DefaultMode: mode,
+	return &ProjectSettings{Project: p.Project, Color: p.Color, DefaultAgent: p.DefaultAgent, DefaultMode: mode,
 		DefaultEffort: optional(p.DefaultEffort), Reviewers: reviewers, ConcurrencySlots: p.ConcurrencySlots,
 		FixSuggestions: p.FixSuggestions, UpdatedAt: p.UpdatedAt, UpdatedBy: optional(p.UpdatedBy)}, nil
 }
@@ -159,10 +159,18 @@ func (r *Resolver) updateProjectSettings(ctx context.Context, project string, in
 	p := store.ProjectSettings{Project: project, DefaultAgent: in.DefaultAgent, DefaultMode: store.TaskMode(modeName(in.DefaultMode)),
 		DefaultEffort: deref(in.DefaultEffort), Reviewers: in.Reviewers, ConcurrencySlots: in.ConcurrencySlots,
 		FixSuggestions: in.FixSuggestions, UpdatedBy: r.Owner}
-	update := r.Store.UpdateProjectSettings
-	if ifUpdatedAt != nil {
+	update := r.Store.UpdateProjectSettingsPreservingColor
+	if in.Color != nil {
+		p.Color = *in.Color
+		update = r.Store.UpdateProjectSettings
+	}
+	if ifUpdatedAt != nil && in.Color != nil {
 		update = func(ctx context.Context, p store.ProjectSettings) (store.ProjectSettings, error) {
 			return r.Store.UpdateProjectSettingsIf(ctx, p, *ifUpdatedAt)
+		}
+	} else if ifUpdatedAt != nil {
+		update = func(ctx context.Context, p store.ProjectSettings) (store.ProjectSettings, error) {
+			return r.Store.UpdateProjectSettingsPreservingColorIf(ctx, p, *ifUpdatedAt)
 		}
 	}
 	got, err := settings.Apply(ctx, r.Routing, p, update)

@@ -58,19 +58,22 @@ const (
 )
 
 // OpsFamily is the Families key of the ops runs' taskTemplate (the legacy
-// vikunja-ops-* spawners): ops runs belong to run.VikunjaImplement, but
-// their prompt and PR-opener Task pattern are the ops spawners'.
-const OpsFamily run.Family = "vikunja-ops"
+// vikunja-ops-* spawners): ops runs belong to run.TaskImplement, but
+// their prompt and PR-opener Task pattern are the ops spawners'. This key
+// and its two siblings were vikunja-ops, vikunja-aws-apply and
+// vikunja-ansible-apply, which a configuration may still name
+// (run.ParseFamily).
+const OpsFamily run.Family = "task-ops"
 
 // AWSApplyFamily is the Families key of the aws-apply runs' taskTemplate:
-// like ops runs, they belong to run.VikunjaImplement with their own
+// like ops runs, they belong to run.TaskImplement with their own
 // prompt and PR-opener Task pattern.
-const AWSApplyFamily run.Family = "vikunja-aws-apply"
+const AWSApplyFamily run.Family = "task-aws-apply"
 
 // AnsibleApplyFamily is the Families key of the ansible-apply runs'
-// taskTemplate: like ops runs, they belong to run.VikunjaImplement with
+// taskTemplate: like ops runs, they belong to run.TaskImplement with
 // their own prompt and PR-opener Task pattern.
-const AnsibleApplyFamily run.Family = "vikunja-ansible-apply"
+const AnsibleApplyFamily run.Family = "task-ansible-apply"
 
 // labelModeFamilies are the Families keys that name no run.Family.
 var labelModeFamilies = []run.Family{OpsFamily, AWSApplyFamily, AnsibleApplyFamily}
@@ -78,11 +81,11 @@ var labelModeFamilies = []run.Family{OpsFamily, AWSApplyFamily, AnsibleApplyFami
 // templateFamily is the Families key of a run's taskTemplate.
 func templateFamily(id run.Identity) run.Family {
 	switch {
-	case id.Family == run.VikunjaImplement && id.Ops:
+	case id.Family == run.TaskImplement && id.Ops:
 		return OpsFamily
-	case id.Family == run.VikunjaImplement && id.AWSApply:
+	case id.Family == run.TaskImplement && id.AWSApply:
 		return AWSApplyFamily
-	case id.Family == run.VikunjaImplement && id.AnsibleApply:
+	case id.Family == run.TaskImplement && id.AnsibleApply:
 		return AnsibleApplyFamily
 	default:
 		return id.Family
@@ -118,9 +121,20 @@ type Config struct {
 	// prompt quotes as transcript: the newest entries that fit are kept.
 	TranscriptMaxBytes int `json:"transcript_max_bytes,omitempty"`
 	// CoreLabels maps trusted Vikunja or GitHub label names to whole CPU
-	// cores requested by the agent container. Labels outside this map do
-	// nothing; two labels selecting different values refuse the Task.
+	// cores requested by the agent container. Its keys are also the
+	// choices a task row may name (tasks.cores), which win over the
+	// labels; a row naming no key refuses the Task. Labels outside this
+	// map do nothing; two labels selecting different values refuse the
+	// Task.
 	CoreLabels map[string]int `json:"core_labels,omitempty"`
+	// MemoryLabels maps trusted Vikunja label names to the memory limit
+	// (a Kubernetes quantity of whole bytes, "16Gi") of the agent container; a composed
+	// memory request above it is lowered to it. Its keys are also the
+	// choices a task row may name (tasks.memory), which win over the
+	// labels; a row naming no key refuses the Task. Labels outside this
+	// map do nothing; two labels selecting different quantities refuse
+	// the Task.
+	MemoryLabels map[string]string `json:"memory_labels,omitempty"`
 	// ArchLabels maps trusted Vikunja label names to a
 	// kubernetes.io/arch value: every run of a task so labelled is pinned
 	// to nodes of that architecture and uses its runner's arch_images
@@ -131,7 +145,7 @@ type Config struct {
 	// credentials, Vikunja and Authentik identities, ...): the admission
 	// policy's commonSecrets.
 	CommonSecrets []string               `json:"common_secrets"`
-	Families      map[run.Family]Family  `json:"families"`
+	Families      Families               `json:"families"`
 	Workspaces    map[string]Pod         `json:"workspaces,omitempty"`
 	Profiles      map[string]ProfileSpec `json:"profiles"`
 	Variants      map[string]VariantSpec `json:"variants"`

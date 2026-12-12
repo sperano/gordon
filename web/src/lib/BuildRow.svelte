@@ -1,8 +1,12 @@
 <script lang="ts">
 	// One build of a queue: its state, ref, commit, facts and age; the
-	// pin PR link when the runner opened one; the cancel of a running or
-	// pending build, behind a confirmation.
+	// pin PR link when the runner opened one; the output of its Kelos Task,
+	// on demand; the cancel of a running or pending build, behind a
+	// confirmation. The build a link named (linked) is marked, scrolled to
+	// and shows its output.
 	import { formatTime } from '../run/lib/format';
+	import BuildOutputPanel from './BuildOutputPanel.svelte';
+	import type { OutputReaders } from './buildoutput';
 	import type { Build } from './builds';
 	import {
 		attemptText,
@@ -17,6 +21,7 @@
 		momentText,
 		parseResult,
 		refText,
+		reasonText,
 		requestText,
 		shortSha,
 		stateTone
@@ -28,9 +33,21 @@
 		now: number;
 		/** Absent: no cancel (a finished build, or a snapshot that is not live). */
 		cancel?: CancelControls;
+		/** Reads the output of the build's Task; absent: no output shown. */
+		output?: OutputReaders;
+		/** Whether the page's link named this build (/builds#build-<id>). */
+		linked?: boolean;
 	}
 
-	let { build, now, cancel }: Props = $props();
+	let { build, now, cancel, output, linked = false }: Props = $props();
+
+	let showOutput = $state(false);
+
+	/** Shows the linked build: its output open, scrolled into view. */
+	const reveal = (el: HTMLElement) => {
+		showOutput = true;
+		el.scrollIntoView?.({ block: 'center' });
+	};
 
 	const moment = $derived(momentOf(build));
 	const pin = $derived(parseResult(build.result).pinPullRequest);
@@ -64,7 +81,7 @@
 	}
 </script>
 
-<li class="build" data-id={build.id}>
+<li class="build" class:linked data-id={build.id} {@attach linked ? reveal : undefined}>
 	<div class="what">
 		<span class="chip {stateTone(build)}">{finishedLabel(build)}</span>
 		<span class="ref">{refText(build)}</span>
@@ -73,9 +90,19 @@
 		{#if facts.length > 0}<span class="facts">{facts.join(FACT_SEP)}</span>{/if}
 		{#if pin}<a href={pin} target="_blank" rel="noopener noreferrer">pin PR</a>{/if}
 	</div>
-	{#if build.reason && !failure}<div class="note">{build.reason}</div>{/if}
+	{#if build.reason && !failure}<div class="note">{reasonText(build.reason, now)}</div>{/if}
 	{#if failure}<div class="failure">{failure}</div>{/if}
-	{#if build.taskName}<div class="note mono">{build.taskName}</div>{/if}
+	{#if build.taskName}
+		<div class="note task">
+			<span class="mono">{build.taskName}</span>
+			{#if output}
+				<button type="button" aria-expanded={showOutput} onclick={() => (showOutput = !showOutput)}>
+					{showOutput ? 'Hide output' : 'Output'}
+				</button>
+			{/if}
+		</div>
+		{#if output && showOutput}<BuildOutputPanel taskName={build.taskName} read={output} />{/if}
+	{/if}
 	{#if cancel}
 		<div class="act">
 			{#if cancel.cancelling}
@@ -101,10 +128,21 @@
 		padding: var(--space-2) 0;
 		border-top: 1px solid var(--color-border);
 	}
+	.linked {
+		outline: var(--focus-ring);
+		outline-offset: var(--space-1);
+		border-radius: var(--radius-sm);
+	}
 	.what,
 	.note,
 	.failure {
 		grid-column: 1;
+	}
+	.task {
+		display: flex;
+		flex-wrap: wrap;
+		align-items: center;
+		gap: var(--space-2);
 	}
 	.what {
 		display: flex;

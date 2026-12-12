@@ -27,7 +27,6 @@ func triageFixture(t *testing.T) (*fixture, *fakeCommands) {
 	f := newFixture(t)
 	f.store.rows[2500] = gordonRow{20, triageRow}
 	f.vikunja.labels = map[int64][]string{2500: {"cluster-triage"}, ownTask: {"local"}}
-	f.vikunja.descriptions[2500] = "<p>Fingerprint: <code>" + triageFP + "</code></p>"
 	cmds := &fakeCommands{}
 	k := keyring(t)
 	token, err := k.MintIdentity(IdentityClusterTriage)
@@ -56,11 +55,13 @@ func TestTriageIdentitySeesItsOwnTools(t *testing.T) {
 	for _, tl := range list.Tools {
 		names = append(names, tl.Name)
 	}
-	if !reflect.DeepEqual(names, []string{ToolFindTriageTasks, ToolFileTriageTask}) {
+	if !reflect.DeepEqual(names, []string{ToolFindTriageTasks, ToolFileTriageTask, ToolMoveTask,
+		ToolGitHubRateLimits}) {
 		t.Fatalf("tools %v", names)
 	}
-	if list.Tools[0].Annotations["readOnlyHint"] != true || list.Tools[1].Annotations["readOnlyHint"] != false {
-		t.Errorf("annotations %v %v", list.Tools[0].Annotations, list.Tools[1].Annotations)
+	if list.Tools[0].Annotations["readOnlyHint"] != true || list.Tools[1].Annotations["readOnlyHint"] != false ||
+		list.Tools[2].Annotations["readOnlyHint"] != false || list.Tools[3].Annotations["readOnlyHint"] != true {
+		t.Errorf("annotations %v %v %v", list.Tools[0].Annotations, list.Tools[1].Annotations, list.Tools[2].Annotations)
 	}
 	var init struct {
 		Instructions string `json:"instructions"`
@@ -97,6 +98,7 @@ func TestFileTriageTaskQueuesACreateTask(t *testing.T) {
 	want := event.Command{Key: "mcp-file_triage_task-r1", Name: event.CommandCreateTask, Project: "gordon",
 		NewTask: &event.CommandNewTask{Title: "Worker OOM",
 			Description: "Exit 137.\n\nFingerprint: `gordon/Deployment/gordon-worker/OOMKilled`",
+			Mode:        event.NewTaskDo,
 			Origin:      event.OriginClusterTriage,
 			Relations:   []event.CommandRelation{{Kind: event.RelationRelated, Other: 2500}}}}
 	if len(cmds.accepted) != 1 || !reflect.DeepEqual(cmds.accepted[0], want) {

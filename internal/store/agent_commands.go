@@ -19,10 +19,11 @@ const agentCommandHeaderValue = "mcp"
 
 // AgentCommand is the inbox delivery of an agent's command c, which the
 // worker routes like any command: it fails on a command Validate
-// refuses or an agent's row may not carry, and on any command but event.AgentCommands on a task and
+// refuses or an agent's row may not carry, and on any command but
+// event.AgentCommands and event.AgentSharedCommands on a task and
 // event.AgentProjectCommands on a project.
 func AgentCommand(c event.Command) (Delivery, error) {
-	allowed := event.AgentCommands
+	allowed := agentTaskCommands()
 	if c.Kind() == event.CommandProject {
 		allowed = event.AgentProjectCommands
 	}

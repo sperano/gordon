@@ -37,9 +37,13 @@ type AccountUsage struct {
 	ReadAt time.Time `json:"readAt"`
 	// For ERROR: why the token could not be read or the provider not asked; empty otherwise.
 	Error string `json:"error"`
+	// The account in use: <account> of the one copy <credential>-<account>
+	// (claude-oauth-primary, claude-oauth-secondary) holding the credential's
+	// token; null when no copy or several hold it.
+	Account *string `json:"account,omitempty"`
 }
 
-// The subtasks an agent created on its task: a DISCUSS subtask is approved
+// The subtasks an agent created on its task: a PLAN subtask is approved
 // as it is created, a DO subtask is PROPOSED until the owner's
 // approveSubtasks or rejectSubtasks.
 type AgentSubtasks struct {
@@ -253,10 +257,17 @@ type CommandOutcome struct {
 // A stored command: its outcome lands in the task's status and transcript.
 type CommandReceipt struct {
 	Task ID `json:"task"`
-	// The /v2/ API's name of the command: start, cancel, close, re-review, merge-when-green, set-relation, run-steps, retract, ask, fan-out, do, note, approve-subtasks, reject-subtasks, set-fix-suggestions or set-agent.
+	// The /v2/ API's name of the command: start, cancel, close, re-review, merge-when-green, set-relation, run-steps, retract, ask, fan-out, do, note, approve-subtasks, reject-subtasks, set-fix-suggestions, set-agent, set-resources or move.
 	Command string `json:"command"`
 	// The key was already sent for the task: the first command sent with it is the one decided.
 	Duplicate bool `json:"duplicate"`
+}
+
+// A cores choice a task may name.
+type CoreChoice struct {
+	Name string `json:"name"`
+	// The whole CPU cores its runs request.
+	Cores int `json:"cores"`
 }
 
 // A stored createTask: the task appears in the project once the worker created it.
@@ -266,6 +277,20 @@ type CreateTaskReceipt struct {
 	Command string `json:"command"`
 	// The key was already sent for the project: the first createTask sent with it is the one decided.
 	Duplicate bool `json:"duplicate"`
+}
+
+// One resource of the GitHub App installation's rate limit, as GitHub last reported it.
+type GitHubRateLimit struct {
+	// GitHub's name for the budget: core (the REST API), graphql.
+	Resource string `json:"resource"`
+	// The requests the budget allows per window.
+	Limit     int `json:"limit"`
+	Remaining int `json:"remaining"`
+	Used      int `json:"used"`
+	// When the window resets (remaining goes back to limit).
+	ResetsAt time.Time `json:"resetsAt"`
+	// When the worker read it.
+	ReadAt time.Time `json:"readAt"`
 }
 
 type GraphEdge struct {
@@ -279,6 +304,10 @@ type Inbox struct {
 	ReadyToMerge []TaskSummary `json:"readyToMerge"`
 	// In review, the pull request's head not ready to merge yet.
 	Review []TaskSummary `json:"review"`
+	// The agent pull requests of the readyToMerge tasks, what the inbox links
+	// on their rows: an entry per task with any, in readyToMerge's order, each
+	// task's highest number first.
+	ReadyToMergePullRequests []TaskPullRequests `json:"readyToMergePullRequests"`
 }
 
 type LimitWindow struct {
@@ -291,6 +320,13 @@ type LimitWindow struct {
 	ResetKnown bool      `json:"resetKnown"`
 	// No run on the account succeeded since the stop.
 	Active bool `json:"active"`
+}
+
+// A memory limit choice a task may name.
+type MemoryChoice struct {
+	Name string `json:"name"`
+	// The memory limit of its runs, a Kubernetes quantity (8Gi).
+	Memory string `json:"memory"`
 }
 
 // A token just minted: secret is shown this once.
@@ -359,16 +395,22 @@ type NewTaskAgent struct {
 type NewTaskFields struct {
 	// The agent variant the task is assigned to.
 	Agent *string `json:"agent,omitempty"`
-	// ASK, DO or DISCUSS: the other modes run only on a task their owner created in Vikunja.
-	Mode        *TaskMode `json:"mode,omitempty"`
-	Effort      *string   `json:"effort,omitempty"`
-	Local       *bool     `json:"local,omitempty"`
-	ManualSteps *bool     `json:"manualSteps,omitempty"`
+	// ASK, DO or PLAN: the other modes run only on a task their owner created in Vikunja.
+	Mode   *TaskMode `json:"mode,omitempty"`
+	Effort *string   `json:"effort,omitempty"`
+	// The name of a configured cores choice; null leaves the task's labels to select.
+	Cores *string `json:"cores,omitempty"`
+	// The name of a configured memory limit choice; null leaves the task's labels to select.
+	Memory      *string `json:"memory,omitempty"`
+	Local       *bool   `json:"local,omitempty"`
+	ManualSteps *bool   `json:"manualSteps,omitempty"`
+	// Auto merge: the task carries the trusted auto-merge label from the start, so its pull request is merged once its checks and reviews pass. Refused when no auto-merge label and its trusted creator are configured.
+	AutoMerge *bool `json:"autoMerge,omitempty"`
 	// Up to 16 relations of the new task to existing ones, each task once.
 	Relations []NewTaskRelation `json:"relations,omitempty"`
 	// Ask now: once the task is created, send it its first message. In ASK
 	// mode the description (the title without one) goes to the project's ask
-	// lane; in DO or DISCUSS mode the task is started, and its run reads the
+	// lane; in DO or PLAN mode the task is started, and its run reads the
 	// description. False saves the task for later, in the backlog.
 	Send *bool `json:"send,omitempty"`
 	// Branch into subtask: the transcript entry (a message) the task is
@@ -391,16 +433,31 @@ type NewTaskProject struct {
 	DefaultMode  TaskMode `json:"defaultMode"`
 	// The effort a task of the default agent takes when it names none; null for the agent's own.
 	DefaultEffort *string `json:"defaultEffort,omitempty"`
-	// The modes a new task may take: DO and DISCUSS, and ASK when the project has an ask lane.
+	// The modes a new task may take: DO and PLAN, and ASK when the project has an ask lane.
 	Modes []TaskMode `json:"modes"`
+	// Whether a new task takes auto merge unless it turns it off: true when the trusted auto-merge label and its creator are configured.
+	DefaultAutoMerge bool `json:"defaultAutoMerge"`
 	// Every agent, by name.
 	Agents []NewTaskAgent `json:"agents"`
+	// The configured cores choices, fewest cores first (then by name); empty when the deployment gives the web app none.
+	Cores []CoreChoice `json:"cores"`
+	// The configured memory limit choices, smallest first (then by name); empty when the deployment gives the web app none.
+	Memory []MemoryChoice `json:"memory"`
 }
 
 // A relation of a new task: it relates to the task other as kind says.
 type NewTaskRelation struct {
 	Kind  RelationKind `json:"kind"`
 	Other ID           `json:"other"`
+}
+
+// The proposal an agent's subtask was created for.
+type OwnProposal struct {
+	// Its proposal id, what approveSubtasks and rejectSubtasks take.
+	ID    ID            `json:"id"`
+	State ProposalState `json:"state"`
+	// The task whose agent proposed it, the id approveSubtasks and rejectSubtasks take; null when Gordon holds no such task.
+	Parent *TaskSummary `json:"parent,omitempty"`
 }
 
 // A recorded "wake me when these are done": the agent's next run starts,
@@ -416,11 +473,15 @@ type ProjectEntry struct {
 	Name     string `json:"name"`
 	Favorite bool   `json:"favorite"`
 	Archived bool   `json:"archived"`
+	// The project's #rrggbb or named theme color, or an empty string when none is assigned.
+	Color string `json:"color"`
 }
 
 // A project's settings (the project_settings row).
 type ProjectSettings struct {
-	Project      string   `json:"project"`
+	Project string `json:"project"`
+	// A #rrggbb or named theme color, or an empty string when none is assigned.
+	Color        string   `json:"color"`
 	DefaultAgent string   `json:"defaultAgent"`
 	DefaultMode  TaskMode `json:"defaultMode"`
 	// Null for the agent's own effort.
@@ -436,12 +497,14 @@ type ProjectSettings struct {
 	UpdatedBy *string `json:"updatedBy,omitempty"`
 }
 
-// A project's settings as an edit replaces them: every field, as the /v2/
-// settings route takes them.
+// A project's settings as an edit replaces them. Color is optional for clients
+// that predate project colors; when omitted, the stored color is preserved.
 type ProjectSettingsInput struct {
+	// A lowercase #rrggbb, a named theme color, or an empty string for none.
+	Color *string `json:"color,omitempty"`
 	// A configured agent.
 	DefaultAgent string `json:"defaultAgent"`
-	// ASK, DO or DISCUSS.
+	// ASK, DO or PLAN.
 	DefaultMode TaskMode `json:"defaultMode"`
 	// An effort the default agent takes; null for the agent's own.
 	DefaultEffort *string `json:"defaultEffort,omitempty"`
@@ -465,11 +528,13 @@ type ProjectSettingsPage struct {
 	Settings *ProjectSettings `json:"settings,omitempty"`
 	// Every agent, by name, with the efforts it takes.
 	Agents []NewTaskAgent `json:"agents"`
-	// The modes a default may be: ASK, DO and DISCUSS. A default of ASK in a project without an ask lane gives new tasks DO.
+	// The modes a default may be: ASK, DO and PLAN. A default of ASK in a project without an ask lane gives new tasks DO.
 	Modes []TaskMode `json:"modes"`
 	// The configured reviewers, by name.
 	Reviewers           []string `json:"reviewers"`
 	MaxConcurrencySlots int      `json:"maxConcurrencySlots"`
+	// The #rrggbb colors offered before the free color picker, in order.
+	ColorPresets []string `json:"colorPresets"`
 	// The project's ask lane; null when the configuration gives it none.
 	AskLane *AskLane `json:"askLane,omitempty"`
 }
@@ -478,6 +543,8 @@ type PullRequest struct {
 	Repository string `json:"repository"`
 	Number     int    `json:"number"`
 	URL        string `json:"url"`
+	// The merge commit of a merged pull request, as Gordon recorded it at the merge; null before, and for one merged before Gordon recorded them.
+	MergeSha *string `json:"mergeSha,omitempty"`
 }
 
 type Query struct {
@@ -498,10 +565,16 @@ type QuickAdd struct {
 	// Null without a project.
 	Mode *TaskMode `json:"mode,omitempty"`
 	// Null for the agent's own effort.
-	Effort      *string            `json:"effort,omitempty"`
-	Local       bool               `json:"local"`
-	ManualSteps bool               `json:"manualSteps"`
-	Relations   []QuickAddRelation `json:"relations"`
+	Effort *string `json:"effort,omitempty"`
+	// The configured cores choice set by cores:<choice>; null when no choice is named.
+	Cores *string `json:"cores,omitempty"`
+	// The configured memory choice set by mem:<choice>; null when no choice is named.
+	Memory      *string `json:"memory,omitempty"`
+	Local       bool    `json:"local"`
+	ManualSteps bool    `json:"manualSteps"`
+	// Auto merge: on by default when the trusted auto-merge label and its creator are configured (newTaskOptions' defaultAutoMerge), off with *no-auto-merge; *auto-merge sets it explicitly.
+	AutoMerge bool               `json:"autoMerge"`
+	Relations []QuickAddRelation `json:"relations"`
 	// The line's tokens, in order.
 	Chips []QuickAddChip `json:"chips"`
 	// Why the line cannot be saved besides its chips' errors (no project, no title).
@@ -519,7 +592,7 @@ type QuickAddChip struct {
 	End int `json:"end"`
 	// The token as written, sigil included.
 	Text string `json:"text"`
-	// What it sets, in its canonical spelling: a project or agent name, a mode (ask, do, discuss), a flag (local, manual-steps), an effort, or <kind>:<id> for a relation (parent, blocked, related); null when error is set.
+	// What it sets, in its canonical spelling: a project or agent name, a mode (ask, do, plan), a flag (local, manual-steps, auto-merge, no-auto-merge), an effort, or <kind>:<id> for a relation (parent, blocked, related); null when error is set.
 	Value *string `json:"value,omitempty"`
 	// What to show beside the value: a related task's title; null otherwise.
 	Detail *string `json:"detail,omitempty"`
@@ -557,6 +630,8 @@ type Run struct {
 	Generation int       `json:"generation"`
 	CreatedAt  time.Time `json:"createdAt"`
 	UpdatedAt  time.Time `json:"updatedAt"`
+	// How its current generation ended; null before the observer saw it finish (or when its Task was gone first).
+	End *RunEnd `json:"end,omitempty"`
 }
 
 // A run stream's cost: the sum of its attempts'.
@@ -574,6 +649,28 @@ type RunCost struct {
 	Notes     []string      `json:"notes"`
 	Attempts  []AttemptCost `json:"attempts"`
 	CreatedAt time.Time     `json:"createdAt"`
+}
+
+// How a run generation ended, kept after Kelos deletes its Task.
+type RunEnd struct {
+	// The Kelos phase it finished in (Succeeded, Failed).
+	Phase string `json:"phase"`
+	// The Task's status message (the controller's reason); null when empty.
+	Message *string `json:"message,omitempty"`
+	// The agent's final answer, its last 4096 bytes at most; null when it gave none.
+	Response *string `json:"response,omitempty"`
+	// When its Task was created; null when unknown.
+	StartedAt *time.Time `json:"startedAt,omitempty"`
+	// When its Task completed; null when unknown.
+	CompletedAt *time.Time `json:"completedAt,omitempty"`
+	// From startedAt to completedAt, in seconds; null when either is unknown.
+	DurationSeconds *int `json:"durationSeconds,omitempty"`
+	// The head it ran on; null for a run on none.
+	HeadSha *string `json:"headSha,omitempty"`
+	// Its last attempt's container exit code, from its stored stream; null without one.
+	ExitCode *int `json:"exitCode,omitempty"`
+	// Its last attempt's container reason (Completed, Error, OOMKilled, ...); null without one.
+	Reason *string `json:"reason,omitempty"`
 }
 
 // One stored event of a run stream.
@@ -641,7 +738,7 @@ type SubtaskProposal struct {
 	// Its proposal id, what approveSubtasks and rejectSubtasks take.
 	ID    ID     `json:"id"`
 	Title string `json:"title"`
-	// DO or DISCUSS.
+	// DO or PLAN.
 	Mode  TaskMode      `json:"mode"`
 	State ProposalState `json:"state"`
 	// The created task; null until the worker created it (or for a proposal rejected before, or one that failed).
@@ -686,6 +783,13 @@ type TaskMessage struct {
 	Entry *TranscriptEntry `json:"entry"`
 }
 
+// A task's agent pull requests.
+type TaskPullRequests struct {
+	// The task's id.
+	Task         ID            `json:"task"`
+	PullRequests []PullRequest `json:"pullRequests"`
+}
+
 // A task's typed fields, without anything read from another table.
 type TaskSummary struct {
 	ID ID `json:"id"`
@@ -705,8 +809,12 @@ type TaskSummary struct {
 	FixSuggestions bool `json:"fixSuggestions"`
 	// What filed the task; null for the owner, or an agent other than the cluster triage agent.
 	Origin *TaskOrigin `json:"origin,omitempty"`
+	// Whether the task carries the trusted auto-merge label (mergeWhenGreen), as the task sync last read it: its pull request is merged once its checks and reviews pass.
+	AutoMerge bool `json:"autoMerge"`
 	// A task the Vikunja import archived (closed in Vikunja, or of a project Gordon does not route): read-only, every command on it refused.
-	Archived  bool      `json:"archived"`
+	Archived bool `json:"archived"`
+	// A task the owner deleted (deleteTask): left out of the board, the list and the inbox; its page and transcript stay.
+	Deleted   bool      `json:"deleted"`
 	CreatedAt time.Time `json:"createdAt"`
 	UpdatedAt time.Time `json:"updatedAt"`
 	// When the owner's timed snooze of the task ends; null without one, or once it is over.
@@ -715,6 +823,8 @@ type TaskSummary struct {
 	SnoozedUntilUnblocked bool `json:"snoozedUntilUnblocked"`
 	// How many tasks blocking it are open: neither done nor won't do.
 	OpenBlockers int `json:"openBlockers"`
+	// The owner's priority of the task (setPriority); null without one.
+	Priority *TaskPriority `json:"priority,omitempty"`
 }
 
 // Token counters as the runners reported them, each summed on its own (runners count cached input and reasoning differently).
@@ -1075,6 +1185,64 @@ func (e CostStatus) MarshalJSON() ([]byte, error) {
 	return buf.Bytes(), nil
 }
 
+// How a task's description is written.
+type DescriptionFormat string
+
+const (
+	// Vikunja's HTML.
+	DescriptionFormatHTML DescriptionFormat = "HTML"
+	// Markdown written in Gordon.
+	DescriptionFormatMarkdown DescriptionFormat = "MARKDOWN"
+)
+
+var AllDescriptionFormat = []DescriptionFormat{
+	DescriptionFormatHTML,
+	DescriptionFormatMarkdown,
+}
+
+func (e DescriptionFormat) IsValid() bool {
+	switch e {
+	case DescriptionFormatHTML, DescriptionFormatMarkdown:
+		return true
+	}
+	return false
+}
+
+func (e DescriptionFormat) String() string {
+	return string(e)
+}
+
+func (e *DescriptionFormat) UnmarshalGQL(v any) error {
+	str, ok := v.(string)
+	if !ok {
+		return fmt.Errorf("enums must be strings")
+	}
+
+	*e = DescriptionFormat(str)
+	if !e.IsValid() {
+		return fmt.Errorf("%s is not a valid DescriptionFormat", str)
+	}
+	return nil
+}
+
+func (e DescriptionFormat) MarshalGQL(w io.Writer) {
+	_, _ = fmt.Fprint(w, strconv.Quote(e.String()))
+}
+
+func (e *DescriptionFormat) UnmarshalJSON(b []byte) error {
+	s, err := strconv.Unquote(string(b))
+	if err != nil {
+		return err
+	}
+	return e.UnmarshalGQL(s)
+}
+
+func (e DescriptionFormat) MarshalJSON() ([]byte, error) {
+	var buf bytes.Buffer
+	e.MarshalGQL(&buf)
+	return buf.Bytes(), nil
+}
+
 // Who answers a sendMessage.
 type MessageMode string
 
@@ -1216,6 +1384,8 @@ const (
 	QuickAddChipKindMode     QuickAddChipKind = "MODE"
 	QuickAddChipKindFlag     QuickAddChipKind = "FLAG"
 	QuickAddChipKindEffort   QuickAddChipKind = "EFFORT"
+	QuickAddChipKindCores    QuickAddChipKind = "CORES"
+	QuickAddChipKindMemory   QuickAddChipKind = "MEMORY"
 	QuickAddChipKindRelation QuickAddChipKind = "RELATION"
 )
 
@@ -1225,12 +1395,14 @@ var AllQuickAddChipKind = []QuickAddChipKind{
 	QuickAddChipKindMode,
 	QuickAddChipKindFlag,
 	QuickAddChipKindEffort,
+	QuickAddChipKindCores,
+	QuickAddChipKindMemory,
 	QuickAddChipKindRelation,
 }
 
 func (e QuickAddChipKind) IsValid() bool {
 	switch e {
-	case QuickAddChipKindProject, QuickAddChipKindAgent, QuickAddChipKindMode, QuickAddChipKindFlag, QuickAddChipKindEffort, QuickAddChipKindRelation:
+	case QuickAddChipKindProject, QuickAddChipKindAgent, QuickAddChipKindMode, QuickAddChipKindFlag, QuickAddChipKindEffort, QuickAddChipKindCores, QuickAddChipKindMemory, QuickAddChipKindRelation:
 		return true
 	}
 	return false
@@ -1409,9 +1581,10 @@ func (e ScheduleState) MarshalJSON() ([]byte, error) {
 type TaskMode string
 
 const (
-	TaskModeAsk          TaskMode = "ASK"
-	TaskModeDo           TaskMode = "DO"
-	TaskModeDiscuss      TaskMode = "DISCUSS"
+	TaskModeAsk TaskMode = "ASK"
+	TaskModeDo  TaskMode = "DO"
+	// Was DISCUSS: a read-only run that plans the task before anything is built.
+	TaskModePlan         TaskMode = "PLAN"
 	TaskModeOps          TaskMode = "OPS"
 	TaskModeAWSApply     TaskMode = "AWS_APPLY"
 	TaskModeAnsibleApply TaskMode = "ANSIBLE_APPLY"
@@ -1420,7 +1593,7 @@ const (
 var AllTaskMode = []TaskMode{
 	TaskModeAsk,
 	TaskModeDo,
-	TaskModeDiscuss,
+	TaskModePlan,
 	TaskModeOps,
 	TaskModeAWSApply,
 	TaskModeAnsibleApply,
@@ -1428,7 +1601,7 @@ var AllTaskMode = []TaskMode{
 
 func (e TaskMode) IsValid() bool {
 	switch e {
-	case TaskModeAsk, TaskModeDo, TaskModeDiscuss, TaskModeOps, TaskModeAWSApply, TaskModeAnsibleApply:
+	case TaskModeAsk, TaskModeDo, TaskModePlan, TaskModeOps, TaskModeAWSApply, TaskModeAnsibleApply:
 		return true
 	}
 	return false
@@ -1519,6 +1692,66 @@ func (e *TaskOrigin) UnmarshalJSON(b []byte) error {
 }
 
 func (e TaskOrigin) MarshalJSON() ([]byte, error) {
+	var buf bytes.Buffer
+	e.MarshalGQL(&buf)
+	return buf.Bytes(), nil
+}
+
+// A task's priority, lowest first.
+type TaskPriority string
+
+const (
+	TaskPriorityLow    TaskPriority = "LOW"
+	TaskPriorityMedium TaskPriority = "MEDIUM"
+	TaskPriorityHigh   TaskPriority = "HIGH"
+	TaskPriorityUrgent TaskPriority = "URGENT"
+)
+
+var AllTaskPriority = []TaskPriority{
+	TaskPriorityLow,
+	TaskPriorityMedium,
+	TaskPriorityHigh,
+	TaskPriorityUrgent,
+}
+
+func (e TaskPriority) IsValid() bool {
+	switch e {
+	case TaskPriorityLow, TaskPriorityMedium, TaskPriorityHigh, TaskPriorityUrgent:
+		return true
+	}
+	return false
+}
+
+func (e TaskPriority) String() string {
+	return string(e)
+}
+
+func (e *TaskPriority) UnmarshalGQL(v any) error {
+	str, ok := v.(string)
+	if !ok {
+		return fmt.Errorf("enums must be strings")
+	}
+
+	*e = TaskPriority(str)
+	if !e.IsValid() {
+		return fmt.Errorf("%s is not a valid TaskPriority", str)
+	}
+	return nil
+}
+
+func (e TaskPriority) MarshalGQL(w io.Writer) {
+	_, _ = fmt.Fprint(w, strconv.Quote(e.String()))
+}
+
+func (e *TaskPriority) UnmarshalJSON(b []byte) error {
+	s, err := strconv.Unquote(string(b))
+	if err != nil {
+		return err
+	}
+	return e.UnmarshalGQL(s)
+}
+
+func (e TaskPriority) MarshalJSON() ([]byte, error) {
 	var buf bytes.Buffer
 	e.MarshalGQL(&buf)
 	return buf.Bytes(), nil

@@ -28,7 +28,7 @@ var (
 
 const (
 	startCloser   = "COFFEE TIME! REPORT TO FOLLOW."
-	discussLine   = "DISCUSS MODE. I'M OLD SCHOOL. YOU KNOW THAT. THE AGENT WILL ANSWER HERE; NO CODE CHANGES."
+	planLine      = "PLAN MODE. I'M OLD SCHOOL. YOU KNOW THAT. THE AGENT WILL ANSWER HERE; NO CODE CHANGES."
 	setbackCloser = "WE'VE ALL HAD OUR SOCKS TOSSED AROUND."
 	unansweredMk  = "NO AGENT WILL ANSWER"
 	agentVerdict  = "THAT'S NO BACKEND HICCUP. READ THE LOGS BEFORE YOU RETRY"
@@ -89,7 +89,7 @@ func StartText(s StartInfo) string {
 	}
 	discuss := ""
 	if s.Discuss {
-		discuss = discussLine
+		discuss = planLine
 	}
 	rows := []string{"| | |", "|---|---|"}
 	for _, row := range [][2]string{{"MODEL", s.Model}, {"EFFORT", s.Effort}, {"KELOS TASK", s.Task}} {

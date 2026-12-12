@@ -1,6 +1,7 @@
 import { act, render, screen, within } from '@testing-library/svelte';
 import { describe, expect, it, vi } from 'vitest';
 import SidebarProjects from './SidebarProjects.svelte';
+import { projectEntry } from './board.fixture';
 
 async function settle() {
 	await act(() => new Promise((r) => setTimeout(r, 0)));
@@ -12,7 +13,7 @@ function section() {
 
 describe('SidebarProjects', () => {
 	it("links every project to its board and marks the current one's", async () => {
-		const load = vi.fn(async () => ['gordon', 'a b', 'wiki']);
+		const load = vi.fn(async () => [projectEntry('gordon', { color: 'blue' }), projectEntry('a b'), projectEntry('wiki')]);
 		render(SidebarProjects, { load, current: 'a b' });
 		await settle();
 		const links = within(section()).getAllByRole('link');
@@ -21,11 +22,14 @@ describe('SidebarProjects', () => {
 			['a b', '/board/a%20b', 'page'],
 			['wiki', '/board/wiki', null]
 		]);
+		expect(links[0].querySelector('.swatch')?.classList.contains('blue')).toBe(true);
+		expect(links[1].querySelector('.swatch')).toBeNull();
+		expect(links[2].querySelector('.swatch')).toBeNull();
 		expect(load).toHaveBeenCalledTimes(1);
 	});
 
 	it('marks no project current off a project board', async () => {
-		render(SidebarProjects, { load: async () => ['gordon'], current: null });
+		render(SidebarProjects, { load: async () => [projectEntry('gordon')], current: null });
 		await settle();
 		expect(within(section()).getByRole('link', { name: 'gordon' }).getAttribute('aria-current')).toBeNull();
 	});
@@ -50,7 +54,7 @@ describe('SidebarProjects', () => {
 	});
 
 	it('shows only its heading while the read is under way', () => {
-		render(SidebarProjects, { load: () => new Promise<string[]>(() => {}), current: null });
+		render(SidebarProjects, { load: () => new Promise<ReturnType<typeof projectEntry>[]>(() => {}), current: null });
 		expect(section().textContent?.trim()).toBe('Projects');
 	});
 });

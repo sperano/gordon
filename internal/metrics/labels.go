@@ -21,12 +21,14 @@ var Outcomes = []string{string(route.Dispatch), string(route.Act), string(route.
 // ActionKinds are the kind label values.
 var ActionKinds = []string{string(action.SubmitTask), string(action.React), string(action.AddLabel),
 	string(action.RemoveLabel), string(action.MoveBucket), string(action.MarkDone), string(action.PostNotice),
-	string(action.ConvertDraft), string(action.MarkReady), string(action.SkippedChecks), string(action.Assign), string(action.SyncLabel),
+	string(action.ConvertDraft), string(action.MarkReady), string(action.SkippedChecks), string(action.ReviewCheck), string(action.Assign), string(action.SyncLabel),
 	string(action.AssignIfUnassigned),
 	string(action.CancelRun), string(action.RetractRun), string(action.SupersedeReviews), string(action.Notify), string(action.MergePullRequest),
 	string(action.CreatePushTask), string(action.CreateMajorTask), string(action.SetRelation),
 	string(action.ProjectStatus), string(action.CreateSubtask), string(action.AskSession), string(action.CreateTask),
-	string(action.SetFixSuggestions), string(action.SetAgent)}
+	string(action.SetFixSuggestions), string(action.SetAgent), string(action.SetResources),
+	string(action.MoveTask),
+	string(action.ClosePullRequest)}
 
 // QueueStates are the states each queue reports, zero when empty; any
 // other state is summed under Other.
@@ -73,4 +75,17 @@ func (m *Metrics) SetQueues(stats []store.QueueStat) {
 		m.QueueDepth.WithLabelValues(k[0], k[1]).Set(float64(g.count))
 		m.QueueOldest.WithLabelValues(k[0], k[1]).Set(g.oldest.Seconds())
 	}
+}
+
+// RunEnded counts a run of family that ended in phase, each label
+// bounded to its fixed set.
+func (m *Metrics) RunEnded(family, phase string) {
+	m.RunsEnded.WithLabelValues(Bound(family, Families()), Bound(phase, RunPhases)).Inc()
+}
+
+// SetLongOpenChecks sets the gauge of check runs open too long: review
+// checks and the others.
+func (m *Metrics) SetLongOpenChecks(review, other int64) {
+	m.LongOpenChecks.WithLabelValues(CheckKindReview).Set(float64(review))
+	m.LongOpenChecks.WithLabelValues(CheckKindOther).Set(float64(other))
 }

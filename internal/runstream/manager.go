@@ -52,22 +52,28 @@ type Manager struct {
 	// is claimed again.
 	RetryWait time.Duration
 	Retention time.Duration
-	Metrics   *metrics.Metrics
-	Log       *slog.Logger
+	// Builds, when set, records fonderie's build Tasks before each claim.
+	Builds  *Builds
+	Metrics *metrics.Metrics
+	Log     *slog.Logger
 
 	mu     sync.Mutex
 	active int
 	wg     sync.WaitGroup
 }
 
-// Tick prunes the streams past their retention, then claims streams for
-// the free follower slots and follows each until it ends, fails or ctx
+// Tick prunes the streams past their retention, records the build
+// Tasks (when Builds is set), then claims streams for the free follower
+// slots and follows each until it ends, fails or ctx
 // ends. Wait waits for the follows Tick started.
 func (m *Manager) Tick(ctx context.Context) {
 	if n, err := m.Store.PruneRunStreams(ctx, m.Retention); err != nil {
 		m.Log.Warn("run stream prune failed", "error", err)
 	} else {
 		m.Metrics.RunStreamsPruned.Add(float64(n))
+	}
+	if m.Builds != nil {
+		m.Builds.Discover(ctx)
 	}
 	free := m.reserve()
 	if free == 0 {

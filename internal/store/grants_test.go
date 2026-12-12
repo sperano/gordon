@@ -270,6 +270,7 @@ func TestGrantWorkerUpdatesOnlyMutableColumns(t *testing.T) {
 		`DELETE FROM runs`,
 		`UPDATE doing_entries SET task_id = task_id`,
 		`DELETE FROM doing_entries`,
+		`UPDATE task_labels SET title = 'x'`,
 	} {
 		if _, err := conn.Exec(ctx, q); !denied(err) {
 			t.Errorf("worker %s = %v, want permission denied", q, err)
@@ -522,8 +523,9 @@ func waitForLockWaiters(t *testing.T, conn *pgx.Conn, errs <-chan error) {
 }
 
 // TestGrantWorkerSyncsTasks: the worker writes, closes and reads task
-// rows, seeds and changes their status, and replaces their relations, but never changes a row's ids,
-// deletes a task or rewrites a relation; the receiver reads only a task's
+// rows, fills an unset description, seeds and changes their status, and
+// replaces their relations, but never changes a row's ids or a
+// description's edit columns, deletes a task or rewrites a relation; the receiver reads only a task's
 // ids (TestTranscriptGrants), no other column and no relation.
 func TestGrantWorkerSyncsTasks(t *testing.T) {
 	owner, dbURL := storetest.Open(t)
@@ -537,13 +539,21 @@ func TestGrantWorkerSyncsTasks(t *testing.T) {
 	}
 	defer ws.Close()
 	rows := []store.TaskRow{taskRow(1, store.StatusRunning), taskRow(2, store.StatusBacklog)}
+	rows[0].Description = store.FillDescription("<p>Spec</p>")
 	parent := []store.TaskRelation{{Task: 1, Kind: store.RelationParent, Other: 2}}
 	if _, err := ws.SyncTasks(ctx, rows, parent); err != nil {
 		t.Fatalf("worker SyncTasks: %v", err)
 	}
-	rows[0].Title = "Renamed"
+	if n := count(t, dbURL, `SELECT count(*) FROM tasks WHERE vikunja_id = 1 AND description = '<p>Spec</p>'
+		AND description_format = 'html'`); n != 1 {
+		t.Fatalf("%d rows with the description the worker's sync filled, want 1", n)
+	}
+	rows[0].Title, rows[0].Cores, rows[0].Memory = "Renamed", "cores:8", "memory:16"
 	if n, err := ws.SyncTasks(ctx, rows, nil); n != 1 || err != nil {
-		t.Fatalf("worker SyncTasks of a change and a removed relation = %d, %v", n, err)
+		t.Fatalf("worker SyncTasks of a change, choices filled and a removed relation = %d, %v", n, err)
+	}
+	if r, err := ws.TaskResources(ctx, 1); err != nil || r != (route.Resources{Cores: "cores:8", Memory: "memory:16"}) {
+		t.Fatalf("worker TaskResources = %+v, %v; want the choices filled", r, err)
 	}
 	if n, err := ws.CloseTasks(ctx, []int64{1}, store.StatusDone); n != 1 || err != nil {
 		t.Fatalf("worker CloseTasks = %d, %v", n, err)
@@ -579,6 +589,29 @@ func TestGrantWorkerSyncsTasks(t *testing.T) {
 	if agent, err := ws.TaskAgent(ctx, 2); err != nil || agent != "gpt-sol" {
 		t.Fatalf("worker TaskAgent = %q, %v; want gpt-sol", agent, err)
 	}
+	if _, err := ws.SetResources(ctx, "vikunja/task/2", "set-resources:vikunja/task/2:k", 2,
+		route.Resources{Cores: "cores-8", Memory: "16Gi"}); err != nil {
+		t.Fatalf("worker SetResources: %v", err)
+	}
+	if r, err := ws.TaskResources(ctx, 2); err != nil || r != (route.Resources{Cores: "cores-8", Memory: "16Gi"}) {
+		t.Fatalf("worker TaskResources = %+v, %v; want cores-8 16Gi", r, err)
+	}
+	if _, err := ws.WithMoveTask(ctx, "vikunja/task/2", "move-task:vikunja/task/2:142:k", 2, "dummy",
+		func(context.Context) error { return nil }); err != nil {
+		t.Fatalf("worker WithMoveTask: %v", err)
+	}
+	if project, err := ws.TaskProject(ctx, 2); err != nil || project != "dummy" {
+		t.Fatalf("worker TaskProject = %q, %v; want dummy", project, err)
+	}
+	accept(t, owner, "k-delete")
+	deleted := route.Decision{StatusChange: &route.StatusChange{TaskID: 2, Status: route.StatusWontDo,
+		From: route.OpenStatuses, Delete: true}}
+	if _, err := ws.Complete(ctx, claimOne(t, ws, "w").Lease, deleted); err != nil {
+		t.Fatalf("worker Complete of a delete: %v", err)
+	}
+	if n := count(t, dbURL, `SELECT count(*) FROM tasks WHERE vikunja_id = 2 AND deleted_at IS NOT NULL`); n != 1 {
+		t.Fatalf("%d rows deleted by the worker's delete, want 1", n)
+	}
 	conn, err := pgx.Connect(ctx, storetest.WithUser(t, dbURL, worker, rolePassword))
 	if err != nil {
 		t.Fatal(err)
@@ -589,6 +622,9 @@ func TestGrantWorkerSyncsTasks(t *testing.T) {
 		`UPDATE tasks SET created_at = now()`,
 		`DELETE FROM tasks`,
 		`UPDATE task_relations SET kind = 'related'`,
+		`UPDATE tasks SET description_format = 'markdown'`,
+		`UPDATE tasks SET description_edited_at = now()`,
+		`UPDATE tasks SET description_edited_by = 'w'`,
 	} {
 		if _, err := conn.Exec(ctx, q); !denied(err) {
 			t.Errorf("worker %s = %v, want permission denied", q, err)
@@ -617,7 +653,7 @@ func TestGrantReceiverServesTasks(t *testing.T) {
 	if _, err := owner.SyncTasks(ctx, []store.TaskRow{taskRow(transcriptTask, store.StatusQueued)}, nil); err != nil {
 		t.Fatal(err)
 	}
-	id, _, err := owner.TaskByVikunjaID(ctx, transcriptTask)
+	id, _, err := owner.TaskByKey(ctx, transcriptTask)
 	if err != nil {
 		t.Fatal(err)
 	}

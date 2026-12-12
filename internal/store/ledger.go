@@ -83,10 +83,7 @@ func (l *Ledger) TaskRuns(taskID int64, families []run.Family) []route.RunRecord
 	if l.Err != nil {
 		return nil
 	}
-	names := make([]string, len(families))
-	for i, f := range families {
-		names[i] = string(f)
-	}
+	names := run.FamilyNames(families)
 	rows, err := l.q.Query(l.ctx, `SELECT name, state, task_exists, family,
 			coalesce((identity->>'comment_id')::bigint, 0), coalesce((identity->>'message_id')::bigint, 0) FROM runs
 		WHERE identity->>'task_id' = $1 AND family = ANY($2) ORDER BY name`, strconv.FormatInt(taskID, 10), names)
@@ -98,7 +95,7 @@ func (l *Ledger) TaskRuns(taskID int64, families []run.Family) []route.RunRecord
 		rec := route.RunRecord{TaskID: taskID}
 		var state, family string
 		err := r.Scan(&rec.Name, &state, &rec.Exists, &family, &rec.Comment, &rec.Message)
-		rec.Active, rec.Family = state != runFinished, run.Family(family)
+		rec.Active, rec.Family = state != runFinished, run.ParseFamily(family)
 		return rec, err
 	})
 	if err != nil {
@@ -129,7 +126,7 @@ func (l *Ledger) PRRuns(workspace string, pr int) []route.RunRecord {
 		rec := route.RunRecord{Workspace: workspace, PR: pr}
 		var state, family string
 		err := r.Scan(&rec.Name, &state, &rec.Exists, &family)
-		rec.Active, rec.Family = state != runFinished, run.Family(family)
+		rec.Active, rec.Family = state != runFinished, run.ParseFamily(family)
 		return rec, err
 	})
 	if err != nil {
@@ -160,7 +157,7 @@ func (l *Ledger) TaskStatus(taskID int64) string {
 		return ""
 	}
 	var status string
-	err := l.q.QueryRow(l.ctx, `SELECT status FROM tasks WHERE vikunja_id = $1`, taskID).Scan(&status)
+	err := l.q.QueryRow(l.ctx, `SELECT status FROM tasks WHERE task_key = $1`, taskID).Scan(&status)
 	if err != nil && !errors.Is(err, pgx.ErrNoRows) {
 		l.Err = err
 	}
@@ -170,5 +167,11 @@ func (l *Ledger) TaskStatus(taskID int64) string {
 // TaskArchived reports whether a Vikunja task's row is archived (the
 // import's read-only tasks); false for a task without a row.
 func (l *Ledger) TaskArchived(taskID int64) bool {
-	return l.exists(`SELECT EXISTS (SELECT 1 FROM tasks WHERE vikunja_id = $1 AND archived_at IS NOT NULL)`, taskID)
+	return l.exists(`SELECT EXISTS (SELECT 1 FROM tasks WHERE task_key = $1 AND archived_at IS NOT NULL)`, taskID)
+}
+
+// TaskDeleted reports whether a Vikunja task's row was deleted (the
+// delete command); false for a task without a row.
+func (l *Ledger) TaskDeleted(taskID int64) bool {
+	return l.exists(`SELECT EXISTS (SELECT 1 FROM tasks WHERE task_key = $1 AND deleted_at IS NOT NULL)`, taskID)
 }

@@ -67,9 +67,13 @@
       "files": []
     },
     "pr_task": {
+      "ref": {
+        "id": 4401
+      },
       "id": 4401,
       "agent": "claude-sonnet",
-      "fix_suggestions": true
+      "fix_suggestions": true,
+      "gordon_id": 401
     },
     "history": {
       "reviews": [
@@ -128,7 +132,6 @@
       ]
     }
   },
-  "ledger": {},
   "expect": {
     "outcome": "act",
     "delivery_key": "github/delivery/33333333-2222-3333-4444-000000000004",

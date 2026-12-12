@@ -81,12 +81,13 @@ func TestExecutorsRouteGitHubKindsToTheApp(t *testing.T) {
 		t.Fatal(err)
 	}
 	out := map[action.Kind]worker.Executor{}
-	lifecycleExecutors(out, cfg, nil, &kelos.Client{}, app, nil, nil, nil)
+	lifecycleExecutors(out, cfg, nil, &kelos.Client{}, app, nil, nil)
 	both := []string{upstream.ProviderGitHub, upstream.ProviderVikunja}
 	for kind, want := range map[action.Kind][]string{
 		action.React: both, action.AddLabel: both, action.RemoveLabel: both, action.PostNotice: both,
 		action.ConvertDraft: {upstream.ProviderGitHub}, action.SkippedChecks: {upstream.ProviderGitHub},
-		action.MoveBucket: {upstream.ProviderVikunja},
+		action.ClosePullRequest: {upstream.ProviderGitHub},
+		action.MoveBucket:       {upstream.ProviderVikunja},
 	} {
 		if got := providers(t, out[kind]); !slices.Equal(got, want) {
 			t.Errorf("%s writes to %v, want %v", kind, got, want)
@@ -98,7 +99,7 @@ func TestExecutorsRouteGitHubKindsToTheApp(t *testing.T) {
 	// Without the App the GitHub kinds stay queued; without Kelos there is
 	// no supersede.
 	out = map[action.Kind]worker.Executor{}
-	lifecycleExecutors(out, cfg, nil, nil, nil, nil, nil, nil)
+	lifecycleExecutors(out, cfg, nil, nil, nil, nil, nil)
 	if _, ok := out[action.ConvertDraft]; ok {
 		t.Error("a draft executor without the App")
 	}
@@ -130,8 +131,31 @@ func TestConflictReconcilerIsOptIn(t *testing.T) {
 		t.Fatalf("conflict reconciler %+v with no interval", r)
 	}
 	cfg.GitHub.ConflictInterval = time.Minute
-	if r := conflictReconciler(cfg, nil, upstream.GitHub{}, nil, discardLog()); r == nil || len(r.Config.Projects) == 0 {
-		t.Fatalf("conflict reconciler %+v", r)
+	cfg.GitHub.ConflictMaxRuns, cfg.GitHub.ConflictRateFloor = 3, 7
+	r := conflictReconciler(cfg, nil, upstream.GitHub{}, nil, discardLog())
+	if r == nil || len(r.Config.Projects) == 0 || r.MaxRuns != 3 || r.RateFloor != 7 {
+		t.Fatalf("conflict reconciler %+v, want MaxRuns 3 and RateFloor 7", r)
+	}
+}
+
+// TestRateLimitPollerNeedsAnIntervalAndTheApp: the rate limit reads run
+// as the App, at the configured API, only with an interval.
+func TestRateLimitPollerNeedsAnIntervalAndTheApp(t *testing.T) {
+	app, err := githubapp.Load(appDir(t), "https://api.github.test", nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	cfg := config.Worker{GitHubAPIURL: "https://api.github.test", UpstreamTimeout: time.Second}
+	if p := rateLimitPoller(cfg, nil, app, discardLog()); p != nil {
+		t.Fatalf("poller %+v with no interval", p)
+	}
+	cfg.GitHub.RateLimitInterval = time.Minute
+	if p := rateLimitPoller(cfg, nil, nil, discardLog()); p != nil {
+		t.Fatalf("poller %+v with no App", p)
+	}
+	p := rateLimitPoller(cfg, nil, app, discardLog())
+	if p == nil || p.App != app || p.BaseURL != "https://api.github.test" || p.HTTP.Timeout != time.Second {
+		t.Fatalf("poller %+v", p)
 	}
 }
 
@@ -178,7 +202,7 @@ func TestWritersGetTheirReaders(t *testing.T) {
 	k := &kelos.Client{BaseURL: srv.URL, Namespace: route.KelosNamespace, HTTP: srv.Client()}
 	gh := githubExecutor(cfg, nil, k, app)
 	checkReaders(t, "GitHub writer", gh.Messages, gh.Limits, gh.MaxRestarts)
-	vk := vikunjaExecutor(cfg, nil, k, nil, nil, nil)
+	vk := vikunjaExecutor(cfg, nil, k, nil, nil)
 	checkReaders(t, "Vikunja writer", vk.Messages, vk.Limits, vk.MaxRestarts)
 	if ex := githubExecutor(cfg, nil, nil, app); ex.Messages != nil || ex.Limits != nil {
 		t.Error("GitHub writer reads Tasks without Kelos")

@@ -25,7 +25,7 @@ const (
 var Tools = []string{ToolGetTask, ToolReadTranscript, ToolListRelations, ToolListSubtasks,
 	ToolListAttachments, ToolGetAttachment, ToolSetPostMergeSteps, ToolListPostMergeSteps,
 	ToolPostComment, ToolCreateSubtask, ToolSetRelation, ToolSetFlag, ToolCreateSubtasks, ToolWaitSubtasks,
-	ToolFileTriageTask, ToolFindTriageTasks}
+	ToolFileTriageTask, ToolFindTriageTasks, ToolGitHubRateLimits}
 
 // Tool call results, the fixed set of the result label.
 const (
@@ -85,7 +85,7 @@ func readTool(name, title, description string, props map[string]any, required ..
 // toolList is the answer of tools/list, in Tools order.
 var toolList = append([]tool{
 	readTool(ToolGetTask, "Get task", "A task's typed fields (status, mode, agent, effort, flags) and its "+
-		"description (Vikunja HTML).", nil),
+		"description (description_format: html, Vikunja's, or markdown, edited in Gordon).", nil),
 	readTool(ToolReadTranscript, "Read transcript", "A page of a task's transcript, oldest first: owner "+
 		"messages, agent replies, notices, PR events, review verdicts, run and subtask events. Pass the "+
 		"answer's next as after to read the following page.", map[string]any{
@@ -105,7 +105,7 @@ var toolList = append([]tool{
 		"an image, text, or a base64 blob.", MaxAttachmentBytes), map[string]any{
 		"attachment_id": map[string]any{"type": "integer", "minimum": 1, "description": "From list_attachments."},
 	}, "attachment_id"),
-}, slices.Concat(stepTools, writeTools, subtaskTools)...)
+}, slices.Concat(stepTools, writeTools, subtaskTools, []tool{moveTool, rateLimitsTool})...)
 
 // toolError is a failed call, answered as a tool result with isError so
 // the agent reads why.
@@ -177,6 +177,9 @@ func (s *Server) runners() map[string]runner {
 		ToolSetFlag:        s.withCommands(s.setFlag),
 		ToolCreateSubtasks: s.withCommands(s.createSubtasks),
 		ToolWaitSubtasks:   s.withCommands(s.waitForSubtasks),
+		ToolMoveTask:       s.withCommands(s.moveTask),
+		// Every token reads the rate limits: they name no task.
+		ToolGitHubRateLimits: s.githubRateLimits,
 	}
 }
 

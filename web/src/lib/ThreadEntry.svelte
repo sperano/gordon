@@ -48,6 +48,8 @@
 	const link = $derived(/^https:\/\//.test(entry.ref) ? entry.ref : undefined);
 	/** The task an event names (a subtask branched from a message). */
 	const task = $derived(refTask(entry.ref));
+	/** A run's ref is its Kelos run name: kept for matching streams and search, not shown. */
+	const shownRef = $derived(entry.kind === 'run_event' ? '' : entry.ref);
 </script>
 
 {#if message}
@@ -107,8 +109,8 @@
 			{entry.detail}
 			{#if link}<a href={link} target="_blank" rel="noopener noreferrer">{entry.ref}</a>{:else if task}<a href={threadHref(task)}
 					>{entry.body || `task ${task}`}</a
-				>{:else if entry.ref}<code
-					>{entry.ref}</code
+				>{:else if shownRef}<code
+					>{shownRef}</code
 				>{/if}
 		</span>
 		{#if entry.body !== '' && !task}

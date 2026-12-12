@@ -123,7 +123,7 @@ func TestImportKeepsTheLiveSyncsEntries(t *testing.T) {
 	if !reflect.DeepEqual(historical, []bool{true, false}) {
 		t.Fatalf("historical %v, want the creation before the live comment only", historical)
 	}
-	id, _, err := s.TaskByVikunjaID(ctx, importParent)
+	id, _, err := s.TaskByKey(ctx, importParent)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -283,7 +283,7 @@ func TestCommandEntriesReadAfterTheImportedHistory(t *testing.T) {
 	completeWith(t, s, "f", route.Decision{Outcome: route.Act}, store.Transcript{Entries: []store.TranscriptEntry{fanOut}})
 	completeWith(t, s, "s", route.Decision{Outcome: route.Act}, store.Transcript{Entries: []store.TranscriptEntry{start}})
 	importOrFail(t, s, imported(importParent, "<p>old</p>"))
-	id, _, err := s.TaskByVikunjaID(ctx, importParent)
+	id, _, err := s.TaskByKey(ctx, importParent)
 	if err != nil {
 		t.Fatal(err)
 	}

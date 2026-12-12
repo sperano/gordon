@@ -1,14 +1,15 @@
 import { describe, expect, it, vi } from 'vitest';
 import {
 	APPROVE_MUTATION,
-	decisionMessage,
 	proposalStatus,
 	REJECT_MUTATION,
 	rejectable,
 	sendDecision,
+	stillProposed,
 	waiting,
 	wakeText,
 	type AgentSubtasks,
+	type OwnProposal,
 	type SubtaskProposal
 } from './subtasks';
 
@@ -18,7 +19,7 @@ function proposal(id: string, over: Partial<SubtaskProposal> = {}): SubtaskPropo
 
 const SUBTASKS: AgentSubtasks = {
 	proposals: [
-		proposal('1', { mode: 'DISCUSS', state: 'APPROVED', task: '21', outcome: 'done' }),
+		proposal('1', { mode: 'PLAN', state: 'APPROVED', task: '21', outcome: 'done' }),
 		proposal('2', { task: '22', blockedBy: ['1'] }),
 		proposal('3', { state: 'REJECTED', outcome: 'rejected' })
 	],
@@ -33,6 +34,17 @@ describe('subtasks', () => {
 	it('lists the proposals still waiting for the go', () => {
 		expect(waiting(SUBTASKS).map((p) => p.id)).toEqual(['2']);
 		expect(waiting(undefined)).toEqual([]);
+	});
+
+	it('tells whether a sent proposal still waits for the go', () => {
+		const own: OwnProposal = { id: '8', state: 'PROPOSED', parent: { id: '3', title: 'Epic' } };
+		const none: AgentSubtasks = { proposals: [], wake: null };
+		expect(stillProposed(['8'], own, none)).toBe(true);
+		expect(stillProposed(['8'], { ...own, state: 'APPROVED' }, none)).toBe(false);
+		expect(stillProposed(['8'], null, none)).toBe(false);
+		expect(stillProposed(['1', '2'], null, SUBTASKS)).toBe(true);
+		expect(stillProposed(['1', '3'], null, SUBTASKS)).toBe(false);
+		expect(stillProposed([], own, SUBTASKS)).toBe(false);
 	});
 
 	it('says a proposal’s state, else what happened to it', () => {
@@ -77,11 +89,5 @@ describe('subtasks', () => {
 		const none = answering({ rejectSubtasks: receipt });
 		await expect(sendDecision(none, 'reject', '10', 'k3', [])).rejects.toThrow('no proposal to decide');
 		expect(none).not.toHaveBeenCalled();
-	});
-
-	it('says what was sent', () => {
-		expect(decisionMessage('approve', 1, false)).toBe('Go for 1 proposal sent.');
-		expect(decisionMessage('reject', 0, true)).toBe('No-go for every proposal was already sent.');
-		expect(decisionMessage('approve', 3, false)).toBe('Go for 3 proposals sent.');
 	});
 });

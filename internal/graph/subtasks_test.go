@@ -1,6 +1,7 @@
 package graph_test
 
 import (
+	"errors"
 	"reflect"
 	"testing"
 
@@ -39,7 +40,7 @@ func TestAgentSubtasksOnTheParent(t *testing.T) {
 	wantData(t, run(t, subtaskStore(), `{ task(id: 1) { agentSubtasks {
 		proposals { id title mode state task blockedBy outcome } wake { id members } } proposalState } }`),
 		`{"task":{"agentSubtasks":{"proposals":[
-		{"id":"7","title":"Ask","mode":"DISCUSS","state":"APPROVED","task":"2","blockedBy":[],"outcome":"done"},
+		{"id":"7","title":"Ask","mode":"PLAN","state":"APPROVED","task":"2","blockedBy":[],"outcome":"done"},
 		{"id":"8","title":"Do","mode":"DO","state":"PROPOSED","task":"3","blockedBy":["7"],"outcome":null},
 		{"id":"9","title":"Later","mode":"DO","state":"PROPOSED","task":null,"blockedBy":[],"outcome":null}],
 		"wake":{"id":"4","members":["7","8"]}},"proposalState":null}}`)
@@ -101,4 +102,39 @@ func TestDecideSubtasksRefusesBadProposals(t *testing.T) {
 			t.Errorf("%s: errors %q, commands %+v; want [%q], nothing stored", c.query, got, s.Commands, c.want)
 		}
 	}
+}
+
+// TestOwnProposalNamesItsParent: a subtask waiting for the owner's go
+// names its proposal and the parent approveSubtasks takes; a task that
+// is no agent's subtask has none.
+func TestOwnProposalNamesItsParent(t *testing.T) {
+	s := subtaskStore()
+	wantData(t, run(t, s, `{ task(id: 3) { ownProposal { id state parent { id title } } } }`),
+		`{"task":{"ownProposal":{"id":"8","state":"PROPOSED","parent":{"id":"1","title":"Task A"}}}}`)
+	wantData(t, run(t, s, `{ task(id: 1) { ownProposal { id } } }`), `{"task":{"ownProposal":null}}`)
+}
+
+// TestOwnProposalOfAParentGordonLacks: a proposal whose parent Gordon
+// holds no row for names no parent.
+func TestOwnProposalOfAParentGordonLacks(t *testing.T) {
+	s := subtaskStore()
+	s.Views = s.Views[1:]
+	wantData(t, run(t, s, `{ task(id: 3) { ownProposal { id state parent { id } } } }`),
+		`{"task":{"ownProposal":{"id":"8","state":"PROPOSED","parent":null}}}`)
+}
+
+// TestOwnProposalReadErrors: a failed read, or a state the schema
+// lacks, is an error on the field, not a proposal.
+func TestOwnProposalReadErrors(t *testing.T) {
+	for _, method := range []string{"ProposalOf", "TaskIDByKey"} {
+		s := subtaskStore()
+		s.Fail = map[string]error{method: errors.New("connection refused")}
+		wantError(t, run(t, s, `{ task(id: 3) { ownProposal { id } } }`), "connection refused",
+			`{"task":{"ownProposal":null}}`)
+	}
+	s := subtaskStore()
+	have := s.Subtasks[1001]
+	have.Items[1].State = "pending"
+	wantError(t, run(t, s, `{ task(id: 3) { ownProposal { id } } }`), `unknown proposal state "pending"`,
+		`{"task":{"ownProposal":null}}`)
 }

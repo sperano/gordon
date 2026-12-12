@@ -42,6 +42,17 @@ type ConflictStore interface {
 	Enqueue(ctx context.Context, ds []store.Delivery) (int, error)
 	RunsTaken(ctx context.Context, names []string) (map[string]bool, error)
 	LinkedTask(ctx context.Context, vikunjaID int64, project string) (store.LinkedTask, error)
+	// ResolveTask is the Vikunja id of the task an agent branch names
+	// (store.Store.ResolveTask).
+	ResolveTask(ctx context.Context, ref run.TaskRef) (int64, error)
+	// DeliveriesStored are the keys among keys the inbox holds already,
+	// whatever their state (store.Store.DeliveriesStored).
+	DeliveriesStored(ctx context.Context, keys []string) (map[string]bool, error)
+	// RunsInFlight counts a family's unfinished runs and the pending
+	// deliveries of a key prefix (store.Store.RunsInFlight).
+	RunsInFlight(ctx context.Context, family, deliveryPrefix string) (int, error)
+	// GitHubRateLimits are the installation's latest stored budgets.
+	GitHubRateLimits(ctx context.Context) ([]store.GitHubRateLimit, error)
 }
 
 // ConflictReconciler is reconcile_conflicts.py, a pass: for each
@@ -59,7 +70,15 @@ type ConflictReconciler struct {
 	GitHub ConflictLister
 	Store  ConflictStore
 	Config profile.Config
-	Now    func() time.Time
+	// MaxRuns bounds the conflict runs in flight (running, or queued
+	// and not decided yet); a pass queues only as many as are free, the
+	// rest wait for a later pass. <= 0 is unbounded.
+	MaxRuns int
+	// RateFloor holds every conflict back while the stored core budget
+	// of the App installation (internal/ghrate) has fewer requests left,
+	// until its reset; <= 0 is off.
+	RateFloor int
+	Now       func() time.Time
 	// After waits before a kicked scan; time.After when nil.
 	After func(time.Duration) <-chan time.Time
 	// Tick paces Run's periodic pass and returns its stop; a
@@ -91,21 +110,22 @@ func (c *ConflictReconciler) Once(ctx context.Context) error {
 }
 
 // once runs one pass over repo's Workspaces (every Workspace when repo
-// is ""), counted and logged, and returns how many candidate PRs had no
-// computed mergeability.
-func (c *ConflictReconciler) once(ctx context.Context, repo string) (int, error) {
+// is ""), counted and logged, and reports whether a kicked scan should
+// run again: a candidate PR had no computed mergeability, or the pass
+// held conflicts back.
+func (c *ConflictReconciler) once(ctx context.Context, repo string) (bool, error) {
 	r, err := c.pass(ctx, repo)
 	c.Metrics.ConflictReconcileQueued.Add(float64(r.queued))
 	if err != nil {
 		c.Metrics.ConflictReconciles.WithLabelValues(ReconcileError).Inc()
 		c.Log.Warn("conflict reconciliation failed", "repository", repo, "error", err)
-		return r.unknown, err
+		return r.again(), err
 	}
 	c.Metrics.ConflictReconciles.WithLabelValues(ReconcileOK).Inc()
 	if r.queued > 0 {
 		c.Log.Info("conflict reconciliation queued", "repository", repo, "conflicts", r.queued)
 	}
-	return r.unknown, nil
+	return r.again(), nil
 }
 
 // scopes are the Workspaces scanned, once each, in project order.
@@ -130,17 +150,30 @@ func (c *ConflictReconciler) scopes() []workspaceScope {
 	return out
 }
 
-// passResult is what one pass queued, and how many candidate PRs it left
-// for GitHub to compute their mergeability.
+// passResult is what one pass queued, how many candidate PRs it left
+// for GitHub to compute their mergeability, and whether it held
+// conflicts back (or read none, its room being 0).
 type passResult struct {
 	queued, unknown int
+	held            bool
+}
+
+// again is whether a kicked scan should run again: a held-back conflict
+// or an unknown mergeability is only found by a later scan.
+func (r passResult) again() bool {
+	return r.unknown > 0 || r.held
 }
 
 func (c *ConflictReconciler) pass(ctx context.Context, repo string) (passResult, error) {
+	var r passResult
+	room, err := c.room(ctx, repo)
+	if err != nil || room == 0 {
+		r.held = err == nil
+		return r, err
+	}
 	listed := map[string][]upstream.ListedPR{}
 	var found []conflict
 	var errs []error
-	var r passResult
 	for _, s := range c.scopes() {
 		if repo != "" && s.repo != repo {
 			continue
@@ -162,17 +195,25 @@ func (c *ConflictReconciler) pass(ctx context.Context, repo string) (passResult,
 		r.unknown += unknown
 	}
 	ds, err := c.untaken(ctx, found)
+	if err == nil {
+		ds, err = c.unstored(ctx, ds)
+	}
 	if err != nil {
 		return r, errors.Join(append(errs, err)...)
 	}
-	r.queued, err = c.Store.Enqueue(ctx, ds)
+	admitted := c.admit(ds, room, repo)
+	r.held = len(admitted) < len(ds)
+	r.queued, err = c.Store.Enqueue(ctx, admitted)
 	return r, errors.Join(append(errs, err)...)
 }
 
 // conflict is one confirmed conflict and the run its episode names.
 type conflict struct {
 	delivery store.Delivery
-	run      string
+	// runs are its run's name, then the names that run had before every
+	// run was led by its task's Gordon id (run.Identity.FormerNames): a
+	// run taken under any of them takes the conflict.
+	runs []string
 }
 
 // scope finds one Workspace's confirmed conflicts and counts its
@@ -244,7 +285,7 @@ func (c *ConflictReconciler) eligible(pr event.PullRequest, s workspaceScope, ba
 	if pr.State != event.PullRequestOpen || pr.Draft || !slices.Contains(bases, pr.BaseRef) || !c.agentPR(pr, s) {
 		return false
 	}
-	_, ok := route.LinkedTaskID(pr)
+	_, ok := route.LinkedTask(pr)
 	return ok
 }
 
@@ -252,18 +293,23 @@ func (c *ConflictReconciler) eligible(pr event.PullRequest, s workspaceScope, ba
 // request's linked task. A row of a project another repository serves
 // names no agent here, as the worker's linked-task read ignores it: the
 // conflict takes the project's default agent.
-func (c *ConflictReconciler) variant(ctx context.Context, s workspaceScope, pr event.PullRequest) (string, error) {
-	id, _ := route.LinkedTaskID(pr)
+func (c *ConflictReconciler) variant(ctx context.Context, s workspaceScope, pr event.PullRequest) (string, run.TaskKey, error) {
+	ref, _ := route.LinkedTask(pr)
+	id, err := c.Store.ResolveTask(ctx, ref)
+	if err != nil {
+		return "", run.TaskKey{}, fmt.Errorf("pull request %d: linked task: %w", pr.Number, err)
+	}
 	lt, err := c.Store.LinkedTask(ctx, id, s.project)
 	if err != nil {
-		return "", fmt.Errorf("pull request %d: linked task: %w", pr.Number, err)
+		return "", run.TaskKey{}, fmt.Errorf("pull request %d: linked task: %w", pr.Number, err)
 	}
 	if lt.Project != "" && !c.Config.ServesRepository(lt.Project, pr.Repository) {
 		lt.Agent = ""
 	}
-	variant, _ := route.Router{Config: c.Config}.ConflictVariant(pr,
-		route.PRTask{ID: id, Agent: lt.Agent, DefaultAgent: lt.DefaultAgent})
-	return variant, nil
+	t := route.PRTask{Ref: ref, ID: id, GordonID: route.LinkedGordonID(ref, lt.GordonID), Agent: lt.Agent,
+		DefaultAgent: lt.DefaultAgent}
+	variant, _ := route.Router{Config: c.Config}.ConflictVariant(pr, t)
+	return variant, t.Key(), nil
 }
 
 func (c *ConflictReconciler) now() time.Time {
@@ -277,7 +323,7 @@ func (c *ConflictReconciler) now() time.Time {
 // the delivery's key names the episode and the requeue window, so one
 // window queues it once.
 func (c *ConflictReconciler) conflict(ctx context.Context, s workspaceScope, pr event.PullRequest) (conflict, error) {
-	variant, err := c.variant(ctx, s, pr)
+	variant, key, err := c.variant(ctx, s, pr)
 	if err != nil {
 		return conflict{}, err
 	}
@@ -286,13 +332,14 @@ func (c *ConflictReconciler) conflict(ctx context.Context, s workspaceScope, pr 
 	p.Base.SHA = pr.BaseSHA
 	body := payload{Action: event.ActionConflict, Sender: user{pr.Author}, Repository: repoName{s.repo}, PullRequest: &p,
 		Gordon: &gordonJSON{Workspace: s.workspace}}
-	guid := fmt.Sprintf("gordon-conflict/%s/%s/%s/%d", s.repo, s.workspace, episode, c.now().Unix()/int64(ConflictRequeue/time.Second))
+	guid := fmt.Sprintf("%s%s/%s/%s/%d", conflictGUIDPrefix, s.repo, s.workspace, episode, c.now().Unix()/int64(ConflictRequeue/time.Second))
 	d, err := store.GitHubSynthetic(eventPullRequest, guid, body)
 	if err != nil {
 		return conflict{}, err
 	}
-	return conflict{delivery: d, run: (run.Identity{Family: run.PRConflict, Workspace: s.workspace, PR: pr.Number, Episode: episode,
-		HeadRef: pr.HeadRef}).Name()}, nil
+	id := run.Identity{Family: run.PRConflict, Workspace: s.workspace, PR: pr.Number, Episode: episode,
+		HeadRef: pr.HeadRef}.Keyed(key)
+	return conflict{delivery: d, runs: append([]string{id.Name()}, id.FormerNames()...)}, nil
 }
 
 // untaken are the conflicts' deliveries whose run is not taken: running,
@@ -301,9 +348,9 @@ func (c *ConflictReconciler) untaken(ctx context.Context, cs []conflict) ([]stor
 	if len(cs) == 0 {
 		return nil, nil
 	}
-	names := make([]string, len(cs))
-	for i, cf := range cs {
-		names[i] = cf.run
+	var names []string
+	for _, cf := range cs {
+		names = append(names, cf.runs...)
 	}
 	taken, err := c.Store.RunsTaken(ctx, names)
 	if err != nil {
@@ -311,7 +358,7 @@ func (c *ConflictReconciler) untaken(ctx context.Context, cs []conflict) ([]stor
 	}
 	var out []store.Delivery
 	for _, cf := range cs {
-		if !taken[cf.run] {
+		if !slices.ContainsFunc(cf.runs, func(n string) bool { return taken[n] }) {
 			out = append(out, cf.delivery)
 		}
 	}

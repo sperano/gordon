@@ -4,8 +4,9 @@ import { ApiError } from './api';
 import type { Outcome } from './commands';
 import NewTaskForm from './NewTaskForm.svelte';
 import { emptyDraft, MAX_RELATIONS, SEARCH_DEBOUNCE_MS, type Draft } from './newtask';
-import { CREATE_POLL_MS } from './newtaskoutcome';
+import { CREATE_POLL_MS, CREATED_NOTICE_MS } from './newtaskoutcome';
 import { fakeApi, keys, OPTIONS } from './newtask.fixture';
+import { NOTICE_OUTRO_MS } from './motion';
 
 async function settle() {
 	await act(() => new Promise((r) => setTimeout(r, SEARCH_DEBOUNCE_MS)));
@@ -15,7 +16,7 @@ function mount(initial: Draft = emptyDraft(OPTIONS, 'gordon'), notCarried: strin
 	const { api, created } = fakeApi();
 	const made: string[] = [];
 	const stored: unknown[] = [];
-	render(NewTaskForm, {
+	const { unmount } = render(NewTaskForm, {
 		options: OPTIONS,
 		initial,
 		notCarried,
@@ -29,7 +30,7 @@ function mount(initial: Draft = emptyDraft(OPTIONS, 'gordon'), notCarried: strin
 			stored.push(s);
 		}
 	});
-	return { api, created, made, stored };
+	return { api, created, made, stored, unmount };
 }
 
 function field<T extends HTMLElement = HTMLInputElement>(name: string): T {
@@ -54,7 +55,13 @@ describe('NewTaskForm', () => {
 		expect(field<HTMLSelectElement>('Project').value).toBe('gordon');
 		expect(field<HTMLSelectElement>('Agent').selectedOptions[0].textContent).toBe('Default (gpt-sol)');
 		expect(field<HTMLSelectElement>('Mode').value).toBe('ASK');
-		expect([...field<HTMLSelectElement>('Mode').options].map((o) => o.textContent)).toEqual(['ask', 'do', 'discuss']);
+		expect([...field<HTMLSelectElement>('Mode').options].map((o) => o.textContent)).toEqual(['ask', 'do', 'plan']);
+		expect([...field<HTMLSelectElement>('Cores').options].map((o) => o.textContent)).toEqual([
+			'Labels decide', 'cores:1 (1 core)', 'cores:2 (2 cores)', 'cores:8 (8 cores)'
+		]);
+		expect([...field<HTMLSelectElement>('Memory').options].map((o) => o.textContent)).toEqual([
+			'Labels decide', 'memory:4 (4Gi)', 'memory:16 (16Gi)'
+		]);
 		expect(efforts()).toEqual(['Default (high)', 'low', 'medium', 'high', 'xhigh']);
 		expect(document.querySelector('input[type="file"]')).toBeNull();
 		expect(screen.getByText('Markdown, saved as written: no token is read here.')).toBeTruthy();
@@ -70,18 +77,26 @@ describe('NewTaskForm', () => {
 		await choose('Agent', 'deepseek');
 		expect(efforts()).toEqual([]);
 		expect(screen.getByText('deepseek takes no effort setting.')).toBeTruthy();
+		await choose('Cores', 'cores:8');
+		await choose('Memory', 'memory:16');
 		await choose('Project', 'wiki');
-		expect([...field<HTMLSelectElement>('Mode').options].map((o) => o.value)).toEqual(['DO', 'DISCUSS']);
+		expect([...field<HTMLSelectElement>('Mode').options].map((o) => o.value)).toEqual(['DO', 'PLAN']);
 		expect(field<HTMLSelectElement>('Mode').value).toBe('DO');
 		expect(field<HTMLSelectElement>('Agent').options[0].textContent).toBe('Default (claude-opus)');
+		expect(field<HTMLSelectElement>('Cores').value).toBe('');
+		expect(field<HTMLSelectElement>('Memory').value).toBe('');
 	});
 
 	it('saves for later with typed fields, then starts a new task under a new key', async () => {
 		const { created, made } = mount();
 		await fireEvent.input(field('Title'), { target: { value: ' Fix it ' } });
 		await fireEvent.input(field('Description'), { target: { value: 'See @eric and *this* +that' } });
-		await choose('Mode', 'DISCUSS');
+		await choose('Mode', 'PLAN');
+		await choose('Cores', 'cores:8');
+		await choose('Memory', 'memory:16');
 		await fireEvent.click(screen.getByRole('checkbox', { name: 'Local' }));
+		expect(screen.getByRole<HTMLInputElement>('checkbox', { name: 'Auto merge' }).checked).toBe(true);
+		await fireEvent.click(screen.getByRole('checkbox', { name: 'Auto merge' }));
 		await fireEvent.click(screen.getByRole('button', { name: 'Save for later' }));
 		await settle();
 		expect(created).toEqual([
@@ -93,10 +108,13 @@ describe('NewTaskForm', () => {
 					title: ' Fix it ',
 					description: 'See @eric and *this* +that',
 					agent: '',
-					mode: 'DISCUSS',
+					mode: 'PLAN',
 					effort: '',
+					cores: 'cores:8',
+					memory: 'memory:16',
 					local: true,
 					manualSteps: false,
+					autoMerge: false,
 					relations: [],
 					attachments: []
 				}
@@ -132,8 +150,8 @@ describe('NewTaskForm', () => {
 		expect(screen.getByText(/Ask now sends the description \(the title without one\) to gordon's ask session\./)).toBeTruthy();
 		await choose('Mode', 'DO');
 		expect(screen.getByText(/Ask now starts gpt-sol on the task\./)).toBeTruthy();
-		await choose('Mode', 'DISCUSS');
-		expect(screen.getByText(/Ask now starts gpt-sol to discuss the task; it opens no pull request\./)).toBeTruthy();
+		await choose('Mode', 'PLAN');
+		expect(screen.getByText(/Ask now starts gpt-sol to plan the task; it opens no pull request\./)).toBeTruthy();
 	});
 
 	it('sends nothing without a title', async () => {
@@ -163,7 +181,10 @@ describe('NewTaskForm', () => {
 			title: 'Fix it',
 			agent: 'gpt-sol',
 			effort: 'xhigh',
+			cores: 'cores:2',
+			memory: 'memory:4',
 			manualSteps: true,
+			autoMerge: true,
 			relations: [{ kind: 'BLOCKED_BY', task: '12', title: 'Add retry' }]
 		};
 		mount(draft, ['*dooo: no mode or flag "dooo"']);
@@ -171,7 +192,10 @@ describe('NewTaskForm', () => {
 		expect(field<HTMLSelectElement>('Project').value).toBe('wiki');
 		expect(field<HTMLSelectElement>('Agent').value).toBe('gpt-sol');
 		expect(screen.getByRole<HTMLInputElement>('radio', { name: 'xhigh' }).checked).toBe(true);
+		expect(field<HTMLSelectElement>('Cores').value).toBe('cores:2');
+		expect(field<HTMLSelectElement>('Memory').value).toBe('memory:4');
 		expect(screen.getByRole<HTMLInputElement>('checkbox', { name: 'Manual steps after merge' }).checked).toBe(true);
+		expect(screen.getByRole<HTMLInputElement>('checkbox', { name: 'Auto merge' }).checked).toBe(true);
 		expect(within(screen.getByRole('list', { name: 'Blocked by: picked' })).getByText('#12 Add retry')).toBeTruthy();
 		expect(screen.getByRole('alert').textContent).toContain('*dooo: no mode or flag "dooo"');
 	});
@@ -303,6 +327,7 @@ describe('NewTaskForm key and outcome', () => {
 		expect(screen.getByRole('status').textContent).toContain('“Fix it” is on its way to gordon');
 		await act(() => vi.advanceTimersByTimeAsync(CREATE_POLL_MS));
 		expect(outcome).toHaveBeenCalledWith('gordon', 'k1');
+		await act(() => vi.advanceTimersByTimeAsync(CREATED_NOTICE_MS));
 		const alert = screen.getByRole('alert');
 		expect(alert.textContent).toContain('“Fix it” was not created in gordon: refused: unknown-agent.');
 		await fireEvent.click(within(alert).getByRole('button', { name: 'Edit it again' }));
@@ -325,6 +350,54 @@ describe('NewTaskForm key and outcome', () => {
 		expect(screen.getByRole('status').textContent).toContain('“Fix it” was created in gordon: its first message follows.');
 		await act(() => vi.advanceTimersByTimeAsync(CREATE_POLL_MS * 2));
 		expect(outcome).toHaveBeenCalledTimes(2);
+	});
+
+	it('collapses the notice of a created task once CREATED_NOTICE_MS passed', async () => {
+		vi.useFakeTimers();
+		const outcome = vi.fn(async (): Promise<Outcome> => ({ state: 'recorded' }));
+		mount(emptyDraft(OPTIONS, 'gordon'), [], outcome);
+		await fireEvent.input(field('Title'), { target: { value: 'Fix it' } });
+		await fireEvent.click(screen.getByRole('button', { name: 'Ask now' }));
+		await act(() => vi.advanceTimersByTimeAsync(CREATE_POLL_MS));
+		expect(screen.getByRole('status').textContent).toContain('“Fix it” was created in gordon');
+		await act(() => vi.advanceTimersByTimeAsync(CREATED_NOTICE_MS - 1));
+		expect(screen.getByRole('status').textContent).toContain('“Fix it” was created in gordon');
+		await act(() => vi.advanceTimersByTimeAsync(1));
+		expect(screen.getByRole('status').textContent).toContain('“Fix it” was created in gordon');
+		await act(() => vi.advanceTimersByTimeAsync(0));
+		await act(() => vi.advanceTimersByTimeAsync(NOTICE_OUTRO_MS - 1));
+		expect(screen.getByRole('status').textContent).toContain('“Fix it” was created in gordon');
+		await act(() => vi.runOnlyPendingTimersAsync());
+		expect(screen.queryByRole('status')).toBeNull();
+	});
+
+	it('stops the pending fade when it is unmounted before the notice of a created task clears', async () => {
+		vi.useFakeTimers();
+		const outcome = vi.fn(async (): Promise<Outcome> => ({ state: 'recorded' }));
+		const { unmount } = mount(emptyDraft(OPTIONS, 'gordon'), [], outcome);
+		await fireEvent.input(field('Title'), { target: { value: 'Fix it' } });
+		await fireEvent.click(screen.getByRole('button', { name: 'Ask now' }));
+		await act(() => vi.advanceTimersByTimeAsync(CREATE_POLL_MS));
+		expect(screen.getByRole('status').textContent).toContain('“Fix it” was created in gordon');
+		const pending = vi.getTimerCount();
+		unmount();
+		expect(vi.getTimerCount()).toBe(pending - 1);
+	});
+
+	it('keeps the notice of the next task when the one before it fades', async () => {
+		vi.useFakeTimers();
+		const outcome = vi
+			.fn<(project: string, key: string) => Promise<Outcome>>()
+			.mockImplementation(async (_project, key) => (key === 'k1' ? { state: 'recorded' } : { state: 'waiting' }));
+		mount(emptyDraft(OPTIONS, 'gordon'), [], outcome);
+		await fireEvent.input(field('Title'), { target: { value: 'Fix it' } });
+		await fireEvent.click(screen.getByRole('button', { name: 'Ask now' }));
+		await act(() => vi.advanceTimersByTimeAsync(CREATE_POLL_MS));
+		expect(screen.getByRole('status').textContent).toContain('“Fix it” was created in gordon');
+		await fireEvent.input(field('Title'), { target: { value: 'Fix that' } });
+		await fireEvent.click(screen.getByRole('button', { name: 'Ask now' }));
+		await act(() => vi.advanceTimersByTimeAsync(CREATED_NOTICE_MS));
+		expect(screen.getByRole('status').textContent).toContain('“Fix that” is on its way to gordon');
 	});
 
 	it('keeps the draft the owner edited while it was sent, and says the task that was sent', async () => {

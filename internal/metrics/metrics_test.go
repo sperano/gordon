@@ -6,6 +6,7 @@ import (
 	"time"
 
 	"github.com/prometheus/client_golang/prometheus/testutil"
+	"github.com/sperano/gordon/internal/run"
 	"github.com/sperano/gordon/internal/store"
 )
 
@@ -70,13 +71,27 @@ func depthTotal(m *Metrics) float64 {
 }
 
 // TestReadinessKindsAreLabelled: the readiness, push-task, major-task,
-// status projection, ask-session, set-fix-suggestions and mark-ready actions keep their own kind label
+// status projection, ask-session, set-fix-suggestions, mark-ready and close-pull-request actions keep their own kind label
 // instead of falling into Other.
 func TestReadinessKindsAreLabelled(t *testing.T) {
 	for _, k := range []action.Kind{action.Notify, action.MergePullRequest, action.CreatePushTask, action.CreateMajorTask,
-		action.ProjectStatus, action.AskSession, action.SetFixSuggestions, action.MarkReady} {
+		action.ProjectStatus, action.AskSession, action.SetFixSuggestions, action.MarkReady, action.ClosePullRequest} {
 		if got := Bound(string(k), ActionKinds); got != string(k) {
 			t.Errorf("Bound(%q) = %q", k, got)
 		}
+	}
+}
+
+// TestRunEndedBoundsItsLabels: a family or phase outside its fixed set
+// is counted under other.
+func TestRunEndedBoundsItsLabels(t *testing.T) {
+	m := New()
+	m.RunEnded(string(run.PRReview), "Failed")
+	m.RunEnded("made-up", "Exploded")
+	if v := testutil.ToFloat64(m.RunsEnded.WithLabelValues(string(run.PRReview), "Failed")); v != 1 {
+		t.Errorf("pr-review Failed = %v, want 1", v)
+	}
+	if v := testutil.ToFloat64(m.RunsEnded.WithLabelValues(Other, Other)); v != 1 {
+		t.Errorf("other other = %v, want 1", v)
 	}
 }

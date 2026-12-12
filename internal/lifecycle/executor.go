@@ -82,26 +82,24 @@ type Executor struct {
 	// Ntfy sends ready heads (nil: a notify action fails).
 	Ntfy *Ntfy
 	// PushTasks are the push-trigger rules a create-push-task action
-	// names; LabelMissing (nil: none) is told about a rule's label
-	// Gordon's user cannot see.
-	PushTasks    []profile.PushTask
-	LabelMissing LabelMissing
+	// names; PushRows finds the tasks a rule created (nil: the action
+	// fails).
+	PushTasks []profile.PushTask
+	PushRows  PushTaskRows
 	// Starts queues a push task's start command and a created task's
 	// first message (nil: a create-push-task action, or a create-task
 	// sent at once, fails once its task is set up).
 	Starts Starts
-	// NewTasks writes a created task's row (nil: a create-task with
-	// typed fields fails once its task is set up).
-	NewTasks NewTaskRows
 	// Branches records a created task branched from a message in its
 	// parent's thread (nil: such a create-task fails once its task is
 	// set up).
 	Branches Branches
 	// MajorTasks are the repositories a create-major-task action may
-	// name; PRs reads the pull request its task describes (nil: the
-	// action fails).
+	// name; PRs reads the pull request its task describes and MajorRows
+	// finds the task of its update (nil: the action fails).
 	MajorTasks []profile.MajorTask
 	PRs        PullRequests
+	MajorRows  MajorTaskRows
 	// ParallelProjects are the Vikunja ids of the projects whose chains
 	// run their subtasks in parallel (profile.Project.ParallelSubtasks):
 	// a chain-started notice on a parent of one says so.
@@ -112,6 +110,16 @@ type Executor struct {
 	// TaskAgents writes the agent of a set-agent's task row (nil: a
 	// set-agent fails).
 	TaskAgents TaskAgents
+	// TaskMoves writes the project of a move-task's task row (nil: a
+	// move-task fails).
+	TaskMoves TaskMoves
+	// Gordon reads and writes the Gordon-only tasks: every task Gordon
+	// creates is one, and every write on one goes there instead of
+	// Vikunja (nil: tasks are read from Vikunja alone, and a create
+	// fails). Projects are the configured projects, whose Vikunja ids a
+	// Gordon-only task's read shows.
+	Gordon   GordonOnlyTasks
+	Projects []ProjectRef
 	// Uploads reads the files a create-task attaches and copies them into
 	// the task's attachments (nil: a create-task with attachments fails
 	// once its task is set up).
@@ -193,6 +201,8 @@ func (e *Executor) handler(k action.Kind) (handler, bool) {
 		return handler{e.newTaskApplied, e.createNewTask}, true // checks again under the target lock
 	case action.SetAgent:
 		return handler{e.setAgentApplied, e.setAgent}, true
+	case action.MoveTask:
+		return handler{e.moveTaskApplied, e.moveTask}, true
 	}
 	return handler{}, false
 }
@@ -206,21 +216,34 @@ func (e *Executor) Execute(ctx context.Context, a action.Action) error {
 	return e.once(ctx, h, a)
 }
 
+// once makes the write unless it is there, then queues the update of
+// each Gordon-only task it changed (announce), which a retry after a
+// write that landed queues too.
 func (e *Executor) once(ctx context.Context, h handler, a action.Action) error {
 	done, err := h.applied(ctx, a)
-	if err != nil || done {
+	if err != nil {
 		return err
 	}
-	return h.write(ctx, a)
+	if !done {
+		if err := h.write(ctx, a); err != nil {
+			return err
+		}
+	}
+	return e.announce(ctx, a)
 }
 
-// Recover reports whether the write is there.
+// Recover reports whether the write is there, with the updates of the
+// Gordon-only tasks it changed queued.
 func (e *Executor) Recover(ctx context.Context, a action.Action) (bool, error) {
 	h, ok := e.handler(a.Kind)
 	if !ok {
 		return false, nil
 	}
-	return h.applied(ctx, a)
+	done, err := h.applied(ctx, a)
+	if err != nil || !done {
+		return false, err
+	}
+	return e.announced(ctx, a)
 }
 
 func hasLabel(t Task, title string) bool {
@@ -232,14 +255,18 @@ func (e *Executor) labelApplied(ctx context.Context, a action.Action) (bool, err
 	if err != nil {
 		return false, err
 	}
-	t, err := e.W.Task(ctx, id)
+	t, err := e.task(ctx, id)
 	if err != nil {
 		return false, err
 	}
+	has := hasLabel(t, a.Value)
 	if a.Detail == route.DetailTrusted {
-		return hasLabelBy(t, a.Value, e.Policy.AutoMergeLabelCreator), nil
+		has = hasLabelBy(t, a.Value, e.Policy.AutoMergeLabelCreator)
 	}
-	return hasLabel(t, a.Value), nil
+	if !has {
+		return false, nil
+	}
+	return e.autoMergeSynced(ctx, id, a.Value)
 }
 
 // held reports a run still waiting for its Task: a held run's notice is
@@ -266,6 +293,9 @@ func (e *Executor) labelID(ctx context.Context, title string) (int64, error) {
 
 func (e *Executor) addLabel(ctx context.Context, a action.Action) error {
 	id, _ := taskTarget(a)
+	if only, err := e.gordonOnly(ctx, id); err != nil || only {
+		return e.putGordonLabel(ctx, a, id, only, err)
+	}
 	find := e.labelID
 	if a.Detail == route.DetailTrusted {
 		find = e.trustedLabelID
@@ -282,18 +312,24 @@ func (e *Executor) unlabelApplied(ctx context.Context, a action.Action) (bool, e
 	if err != nil {
 		return false, err
 	}
-	t, err := e.W.Task(ctx, id)
+	t, err := e.task(ctx, id)
 	if err != nil {
 		return false, err
 	}
-	return !hasLabel(t, a.Value), nil
+	if hasLabel(t, a.Value) {
+		return false, nil
+	}
+	return e.autoMergeSynced(ctx, id, a.Value)
 }
 
 // removeLabel removes every label of that title, by the ids on the task
 // (Gordon may not see a label by title it did not create).
 func (e *Executor) removeLabel(ctx context.Context, a action.Action) error {
 	id, _ := taskTarget(a)
-	t, err := e.W.Task(ctx, id)
+	if only, err := e.gordonOnly(ctx, id); err != nil || only {
+		return e.putGordonLabel(ctx, a, id, only, err)
+	}
+	t, err := e.task(ctx, id)
 	if err != nil {
 		return err
 	}
@@ -312,11 +348,31 @@ func (e *Executor) doneApplied(ctx context.Context, a action.Action) (bool, erro
 	if err != nil {
 		return false, err
 	}
-	t, err := e.W.Task(ctx, id)
+	t, err := e.task(ctx, id)
 	return err == nil && t.Done, err
 }
 
 func (e *Executor) markDone(ctx context.Context, a action.Action) error {
 	id, _ := taskTarget(a)
+	if only, err := e.gordonOnly(ctx, id); err != nil || only {
+		if err != nil {
+			return err
+		}
+		return e.Gordon.CloseGordonTask(ctx, id)
+	}
 	return e.W.MarkDone(ctx, id)
+}
+
+// putGordonLabel puts an add-label's label on the Gordon-only task id, or
+// takes a remove-label's off: as its trusted creator made it for a
+// trusted add (route.DetailTrusted). err is the Gordon-only check's.
+func (e *Executor) putGordonLabel(ctx context.Context, a action.Action, id int64, only bool, err error) error {
+	if err != nil || !only {
+		return err
+	}
+	creator := ""
+	if a.Detail == route.DetailTrusted {
+		creator = e.Policy.AutoMergeLabelCreator
+	}
+	return e.putLabel(ctx, id, a.Value, creator, a.Kind == action.AddLabel)
 }

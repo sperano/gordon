@@ -25,9 +25,12 @@ func TestGordonAttachmentsMigrateOverVikunjaOnes(t *testing.T) {
 	if err := s.MigrateV2To(ctx, validateReadyToMergeV2Version); err != nil {
 		t.Fatal(err)
 	}
+	// The row as the schema at 0027 holds it: today's task sync writes
+	// columns added since.
+	storetest.Exec(t, dbURL, `INSERT INTO tasks (vikunja_id, project, title, status, mode)
+		VALUES ($1, 'gordon', 'T', 'backlog', 'do')`, uploadTask)
 	var task int64
-	storetest.QueryRow(t, dbURL, `INSERT INTO tasks (vikunja_id, project, title, status, mode)
-		VALUES ($1, 'gordon', 'T', 'backlog', 'do') RETURNING id`, []any{uploadTask}, &task)
+	storetest.QueryRow(t, dbURL, `SELECT id FROM tasks WHERE vikunja_id = $1`, []any{uploadTask}, &task)
 	storetest.Exec(t, dbURL, `INSERT INTO task_attachments
 		(vikunja_id, task_id, file_name, size, created_at, source_path, missing)
 		VALUES (77, $1, 'old.png', 3, now(), '/tasks/640/attachments/77', 'not_found')`, task)

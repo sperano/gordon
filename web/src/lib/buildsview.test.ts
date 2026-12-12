@@ -2,6 +2,8 @@ import { describe, expect, it } from 'vitest';
 import { build, queue } from './builds.fixture';
 import {
 	attemptText,
+	buildHref,
+	buildTarget,
 	builderTone,
 	dueText,
 	durationText,
@@ -16,6 +18,7 @@ import {
 	parseResult,
 	platformLabel,
 	queueKey,
+	reasonText,
 	refText,
 	requestText,
 	shortSha,
@@ -157,6 +160,21 @@ describe('ages and facts', () => {
 		expect(dueText({ notBefore: null }, NOW)).toBe('');
 	});
 
+	it('writes the times in a reason for the reader, with the span while ahead', () => {
+		expect(reasonText('quiet window until 2026-12-09T15:30:49Z', NOW)).toBe(
+			'quiet window until Dec 9, 2026, 15:30 UTC (in 3h)'
+		);
+		expect(reasonText('held from 2026-12-09T11:00:00.5+01:00 to 2026-12-09T12:00:30Z', NOW)).toBe(
+			'held from Dec 9, 2026, 10:00 UTC to Dec 9, 2026, 12:00 UTC (in 30s)'
+		);
+		expect(reasonText('quiet window until 2026-12-09T15:30Z', NOW)).toBe(
+			'quiet window until Dec 9, 2026, 15:30 UTC (in 3h)'
+		);
+		expect(reasonText('quiet window until 2026-12-09T12:00:00Z', NOW)).toBe('quiet window until Dec 9, 2026, 12:00 UTC');
+		expect(reasonText('missing required checks: ci', NOW)).toBe('missing required checks: ci');
+		expect(reasonText('pinned on 2026-12-09', NOW)).toBe('pinned on 2026-12-09');
+	});
+
 	it('says how long a build took, only when it started and finished', () => {
 		expect(durationText({ startedAt: '2026-12-09T11:00:00Z', finishedAt: '2026-12-09T11:09:30Z' })).toBe('took 9m');
 		expect(durationText({ startedAt: null, finishedAt: '2026-12-09T11:09:30Z' })).toBe('');
@@ -192,5 +210,18 @@ describe('isStale', () => {
 		['UP', false, true]
 	] as const)('with status %s and the stream open %s is %s', (status, open, stale) => {
 		expect(isStale(status, open)).toBe(stale);
+	});
+});
+
+describe('buildHref and buildTarget', () => {
+	it('link a build on the builds page and read its id back', () => {
+		expect(buildHref('push-0123456789ab-a1b2c3')).toBe('/builds#build-push-0123456789ab-a1b2c3');
+		expect(buildTarget('#build-push-0123456789ab-a1b2c3')).toBe('push-0123456789ab-a1b2c3');
+		expect(buildHref('a b/c')).toBe('/builds#build-a%20b%2Fc');
+		expect(buildTarget(new URL(buildHref('a b/c'), 'https://gordon.test').hash)).toBe('a b/c');
+	});
+
+	it.each(['', '#', '#build-', '#other-1', '#build-%E0%A4%A'])('names no build for the hash %j', (hash) => {
+		expect(buildTarget(hash)).toBeUndefined();
 	});
 });

@@ -13,7 +13,7 @@ import (
 
 func TestValidateRefusals(t *testing.T) {
 	family := func(f dispatch.Family) func(*dispatch.Config) {
-		return func(c *dispatch.Config) { c.Families[run.VikunjaImplement] = f }
+		return func(c *dispatch.Config) { c.Families[run.TaskImplement] = f }
 	}
 	cases := map[string]struct {
 		edit func(*dispatch.Config)
@@ -41,16 +41,32 @@ func TestValidateRefusals(t *testing.T) {
 			`arch label "amd64" has an empty architecture`},
 		"padded arch": {func(c *dispatch.Config) { c.ArchLabels = map[string]string{"amd64": "amd64 "} },
 			`arch label "amd64" has architecture "amd64 " with leading or trailing whitespace`},
+		"empty memory label": {func(c *dispatch.Config) { c.MemoryLabels = map[string]string{" ": "8Gi"} },
+			"memory_labels contains an empty label"},
+		"padded memory label": {func(c *dispatch.Config) { c.MemoryLabels = map[string]string{" ram:8 ": "8Gi"} },
+			`memory label " ram:8 " has leading or trailing whitespace`},
+		"memory not a quantity": {func(c *dispatch.Config) { c.MemoryLabels = map[string]string{"ram:8": "8 GB"} },
+			`memory label "ram:8" has memory "8 GB", want a positive whole number of bytes as a Kubernetes quantity`},
+		"empty memory": {func(c *dispatch.Config) { c.MemoryLabels = map[string]string{"ram:8": ""} },
+			`memory label "ram:8" has memory "", want a positive whole number of bytes as a Kubernetes quantity`},
+		"zero memory": {func(c *dispatch.Config) { c.MemoryLabels = map[string]string{"ram:0": "0Gi"} },
+			`memory label "ram:0" has memory "0Gi", want a positive whole number of bytes as a Kubernetes quantity`},
+		"milli memory": {func(c *dispatch.Config) { c.MemoryLabels = map[string]string{"ram:m": "500m"} },
+			`memory label "ram:m" has memory "500m", want a positive whole number of bytes as a Kubernetes quantity`},
+		"fractional byte memory": {func(c *dispatch.Config) { c.MemoryLabels = map[string]string{"ram:half": "1.5"} },
+			`memory label "ram:half" has memory "1.5", want a positive whole number of bytes as a Kubernetes quantity`},
+		"negative memory": {func(c *dispatch.Config) { c.MemoryLabels = map[string]string{"ram:-8": "-8Gi"} },
+			`memory label "ram:-8" has memory "-8Gi", want a positive whole number of bytes as a Kubernetes quantity`},
 		"family without Task": {func(c *dispatch.Config) { c.Families[run.PROpen] = dispatch.Family{Prompt: "x"} },
 			"family \"pr-open\" submits no Task"},
 		"unknown family": {func(c *dispatch.Config) { c.Families["wiki-followup"] = dispatch.Family{Prompt: "x"} }, `family "wiki-followup"`},
-		"empty prompt":   {family(dispatch.Family{Prompt: " \n"}), "family vikunja-implement: prompt is required"},
+		"empty prompt":   {family(dispatch.Family{Prompt: " \n"}), "family task-implement: prompt is required"},
 		"reserved label": {family(dispatch.Family{Prompt: "x", Labels: map[string]string{dispatch.ModeLabel: "implement"}}), dispatch.ModeLabel + " is set by Gordon"},
 		"variant label":  {family(dispatch.Family{Prompt: "x", Labels: map[string]string{dispatch.VariantLabel: "x"}}), dispatch.VariantLabel + " is set by Gordon"},
 		"reserved annotation": {family(dispatch.Family{Prompt: "x", Annotations: map[string]string{dispatch.InboxAnnotation: "1"}}),
 			dispatch.InboxAnnotation + " is set by Gordon"},
 		"family pod label": {family(dispatch.Family{Prompt: "x", Pod: dispatch.Pod{Labels: map[string]string{"a": "b"}}}),
-			"family vikunja-implement: pod labels are granted by profiles only"},
+			"family task-implement: pod labels are granted by profiles only"},
 		"workspace pod label": {func(c *dispatch.Config) {
 			c.Workspaces = map[string]dispatch.Pod{"gordon": {Labels: map[string]string{"a": "b"}}}
 		}, "workspace gordon: pod labels"},
@@ -120,9 +136,9 @@ func TestLimitsFor(t *testing.T) {
 func TestValidateRefusesUnreadableEntries(t *testing.T) {
 	family := func(edit func(*dispatch.Family)) func(*dispatch.Config) {
 		return func(c *dispatch.Config) {
-			f := c.Families[run.VikunjaImplement]
+			f := c.Families[run.TaskImplement]
 			edit(&f)
-			c.Families[run.VikunjaImplement] = f
+			c.Families[run.TaskImplement] = f
 		}
 	}
 	raw := func(s string) json.RawMessage { return json.RawMessage(s) }
@@ -134,16 +150,16 @@ func TestValidateRefusesUnreadableEntries(t *testing.T) {
 		"unknown limit variant": {func(c *dispatch.Config) { c.Limits.Variants = map[string]int{"claude-opsu": 1} },
 			`dispatch config: limits: variant "claude-opsu" is not in variants`},
 		"prompt template": {family(func(f *dispatch.Family) { f.Prompt = "{{.task" }),
-			"family vikunja-implement: prompt: template: prompt:1: unclosed action"},
+			"family task-implement: prompt: template: prompt:1: unclosed action"},
 		"label template": {family(func(f *dispatch.Family) { f.Labels = map[string]string{"a": "{{end}}"} }),
-			"family vikunja-implement: label a: template: label a:1: unexpected {{end}}"},
+			"family task-implement: label a: template: label a:1: unexpected {{end}}"},
 		"annotation template": {family(func(f *dispatch.Family) { f.Annotations = map[string]string{"a": "{{"} }),
-			"family vikunja-implement: annotation a: template: annotation a:1: unclosed action"},
+			"family task-implement: annotation a: template: annotation a:1: unclosed action"},
 		"agent config template": {family(func(f *dispatch.Family) { f.AgentConfigs = []string{"x-{{.y"} }),
-			"family vikunja-implement: agent config: template: agent config:1: unclosed action"},
+			"family task-implement: agent config: template: agent config:1: unclosed action"},
 		"pod value template": {family(func(f *dispatch.Family) {
 			f.Pod.Env = []json.RawMessage{raw(`{"name":"A","value":"{{.x"}`)}
-		}), "family vikunja-implement: pod env[0]: template: pod env[0]:1: unclosed action"},
+		}), "family task-implement: pod env[0]: template: pod env[0]:1: unclosed action"},
 		"resources not an object": {func(c *dispatch.Config) {
 			c.Workspaces = map[string]dispatch.Pod{"gordon": {Resources: raw(`["cpu"]`)}}
 		}, "dispatch config: workspace gordon: pod resources: want an object"},
@@ -161,7 +177,7 @@ func TestValidateRefusesUnreadableEntries(t *testing.T) {
 		}, "dispatch config: profile default: pod volumes[0]: want a name"},
 		"init container not an object": {family(func(f *dispatch.Family) {
 			f.Pod.LastInitContainers = []json.RawMessage{raw(`"pr-opener"`)}
-		}), "family vikunja-implement: pod lastInitContainers[0]: want an object"},
+		}), "family task-implement: pod lastInitContainers[0]: want an object"},
 	}
 	for name, tc := range cases {
 		t.Run(name, func(t *testing.T) {
@@ -196,5 +212,18 @@ func TestConfigDecodesArchLabels(t *testing.T) {
 	}
 	if got := cfg.ArchLabels; len(got) != 1 || got["amd64"] != "amd64" {
 		t.Fatalf("arch_labels = %v, want amd64=amd64", got)
+	}
+}
+
+func TestConfigDecodesAndAcceptsMemoryLabels(t *testing.T) {
+	cfg := fixture(t)
+	if err := json.Unmarshal([]byte(`{"memory_labels":{"ram:16":"16Gi","ram:16384":"16384Mi","ram:1.5":"1.5Gi"}}`), &cfg); err != nil {
+		t.Fatal(err)
+	}
+	if got := cfg.MemoryLabels; len(got) != 3 || got["ram:16"] != "16Gi" || got["ram:16384"] != "16384Mi" || got["ram:1.5"] != "1.5Gi" {
+		t.Fatalf("memory_labels = %v, want ram:16=16Gi, ram:16384=16384Mi and ram:1.5=1.5Gi", got)
+	}
+	if err := cfg.Validate(); err != nil {
+		t.Fatalf("Validate = %v, want nil", err)
 	}
 }

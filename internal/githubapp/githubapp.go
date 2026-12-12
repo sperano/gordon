@@ -76,6 +76,10 @@ var (
 	// reviews and comments): read-only, so a leaked read token can neither
 	// push nor comment.
 	Read = map[string]string{"contents": "read", "pull_requests": "read", "checks": "read", "metadata": "read"}
+	// Metadata is the installation's rate limit read (GET /rate_limit,
+	// internal/ghrate): the least a token can hold, minted for no one
+	// repository (Token with repo "").
+	Metadata = map[string]string{"metadata": "read"}
 )
 
 // App mints and caches the installation tokens of one App installation.
@@ -210,6 +214,8 @@ func cacheKey(repo string, perms map[string]string) string {
 // Token returns an installation token narrowed to the repository (its
 // name, not owner/name, as the access_tokens API takes it) and the
 // permissions, from the cache while it is valid for renewBefore more.
+// repo "" narrows it to no one repository: it spans the installation's,
+// so it is only ever minted with Metadata.
 func (a *App) Token(ctx context.Context, repo string, perms map[string]string) (string, error) {
 	key := cacheKey(repo, perms)
 	if t, ok, err := a.remembered(key); ok {
@@ -296,16 +302,20 @@ func (a *App) mint(ctx context.Context, repo string, perms map[string]string) (t
 	if err != nil {
 		return token{}, err
 	}
-	body, _ := json.Marshal(map[string]any{"repositories": []string{repo}, "permissions": perms}) //nolint:errcheck // plain map
+	req := map[string]any{"permissions": perms}
+	if repo != "" {
+		req["repositories"] = []string{repo}
+	}
+	body, _ := json.Marshal(req) //nolint:errcheck // plain map
 	u := fmt.Sprintf("%s/app/installations/%s/access_tokens", a.BaseURL, a.InstallationID)
-	req, err := http.NewRequestWithContext(ctx, http.MethodPost, u, bytes.NewReader(body))
+	hr, err := http.NewRequestWithContext(ctx, http.MethodPost, u, bytes.NewReader(body))
 	if err != nil {
 		return token{}, err
 	}
-	req.Header.Set("Authorization", "Bearer "+jwt)
-	req.Header.Set("Accept", "application/vnd.github+json")
-	req.Header.Set("Content-Type", "application/json")
-	resp, err := a.HTTP.Do(req)
+	hr.Header.Set("Authorization", "Bearer "+jwt)
+	hr.Header.Set("Accept", "application/vnd.github+json")
+	hr.Header.Set("Content-Type", "application/json")
+	resp, err := a.HTTP.Do(hr)
 	if err != nil {
 		return token{}, fmt.Errorf("github app token: %w", err)
 	}
@@ -314,7 +324,16 @@ func (a *App) mint(ctx context.Context, repo string, perms map[string]string) (t
 	if err != nil {
 		return token{}, fmt.Errorf("github app token: %w", err)
 	}
-	return parseToken(resp, data, repo)
+	return parseToken(resp, data, scopeName(repo))
+}
+
+// scopeName names a mint's repository in its errors: the installation
+// for repo "".
+func scopeName(repo string) string {
+	if repo == "" {
+		return "the installation"
+	}
+	return repo
 }
 
 // parseToken reads the access_tokens answer; GitHub's message is kept,

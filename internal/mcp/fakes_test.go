@@ -2,12 +2,15 @@ package mcp
 
 import (
 	"bytes"
+	"cmp"
 	"context"
 	"encoding/json"
 	"io"
 	"log/slog"
 	"net/http"
 	"net/http/httptest"
+	"slices"
+	"strings"
 	"testing"
 
 	"github.com/jackc/pgx/v5"
@@ -34,8 +37,17 @@ type fakeStore struct {
 	relErr     error
 	// idErr fails TaskByID of these Gordon ids only.
 	idErr map[int64]error
+	// labelled are the Gordon-only tasks carrying a label, by its title,
+	// oldest first.
+	labelled map[string][]store.LabelledTask
+	// labelErr fails the label reads only.
+	labelErr error
 	// read records the last transcript read's id, after and limit.
 	read [3]int64
+	// descriptions are the rows' descriptions, by Gordon id (none: an
+	// unset HTML one); descErr fails their reads.
+	descriptions map[int64]store.TaskDescription
+	descErr      error
 	// attachments are the attachments by Gordon task id, contents their
 	// content by attachment id; attErr fails their listing, contentErr
 	// their content's read.
@@ -45,6 +57,16 @@ type fakeStore struct {
 	contentErr  error
 	// contentReads counts the content reads.
 	contentReads int
+}
+
+func (f *fakeStore) TaskDescription(_ context.Context, id int64) (store.TaskDescription, error) {
+	if f.descErr != nil {
+		return store.TaskDescription{}, f.descErr
+	}
+	if d, ok := f.descriptions[id]; ok {
+		return d, nil
+	}
+	return store.TaskDescription{Format: store.FormatHTML}, nil
 }
 
 func (f *fakeStore) TaskAttachments(_ context.Context, id int64) ([]store.StoredAttachment, error) {
@@ -77,14 +99,17 @@ func (f *fakeStore) AttachmentContent(_ context.Context, id int64, start func(st
 	return nil
 }
 
-func (f *fakeStore) TaskByVikunjaID(_ context.Context, vikunjaID int64) (int64, store.TaskRow, error) {
+// TaskByKey reads rows, which are keyed by task key: a row's Key is its
+// map key.
+func (f *fakeStore) TaskByKey(_ context.Context, key int64) (int64, store.TaskRow, error) {
 	if f.err != nil {
 		return 0, store.TaskRow{}, f.err
 	}
-	r, ok := f.rows[vikunjaID]
+	r, ok := f.rows[key]
 	if !ok {
 		return 0, store.TaskRow{}, pgx.ErrNoRows
 	}
+	r.row.Key = key
 	return r.id, r.row, nil
 }
 
@@ -95,16 +120,46 @@ func (f *fakeStore) TaskByID(_ context.Context, id int64) (store.TaskRow, error)
 	if err := f.idErr[id]; err != nil {
 		return store.TaskRow{}, err
 	}
-	for _, r := range f.rows {
+	for key, r := range f.rows {
 		if r.id == id {
+			r.row.Key = key
 			return r.row, nil
 		}
 	}
 	return store.TaskRow{}, store.ErrNoTask
 }
 
+// TaskRelationsOf gives each related row its task key, as the store's
+// read does: its Vikunja id, else its Gordon id.
 func (f *fakeStore) TaskRelationsOf(_ context.Context, id int64) ([]store.RelatedTask, error) {
-	return f.relations[id], f.relErr
+	out := slices.Clone(f.relations[id])
+	for i := range out {
+		out[i].Row.Key = cmp.Or(out[i].Row.VikunjaID, out[i].ID)
+	}
+	return out, f.relErr
+}
+
+// GordonTasksLabelled lists the labelled tasks whose description holds
+// text and that keep accepts, oldest first, at most limit (the newest).
+func (f *fakeStore) GordonTasksLabelled(_ context.Context, title, text string, keep func(string) bool,
+	limit int) ([]store.LabelledTask, error) {
+	if f.err != nil {
+		return nil, f.err
+	}
+	var out []store.LabelledTask
+	for _, t := range f.labelled[title] {
+		if strings.Contains(t.Description, text) && keep(t.Description) {
+			out = append(out, t)
+		}
+	}
+	return out[max(0, len(out)-limit):], nil
+}
+
+func (f *fakeStore) HasTaskLabel(_ context.Context, id int64, title string) (bool, error) {
+	if f.err != nil || f.labelErr != nil {
+		return false, cmp.Or(f.err, f.labelErr)
+	}
+	return slices.ContainsFunc(f.labelled[title], func(t store.LabelledTask) bool { return t.ID == id }), nil
 }
 
 func (f *fakeStore) TaskTranscript(_ context.Context, id, after int64, limit int) (int64, []store.TranscriptRecord, error) {
@@ -121,10 +176,9 @@ func (f *fakeStore) TaskTranscript(_ context.Context, id, after int64, limit int
 	return 0, out, nil
 }
 
-// fakeVikunja serves tasks' descriptions.
+// fakeVikunja serves task labels and searches.
 type fakeVikunja struct {
-	descriptions map[int64]string
-	labels       map[int64][]string
+	labels map[int64][]string
 	// tasks are the tasks a search answers, whatever it asks; searched
 	// records its last search and filter.
 	tasks    []event.Task
@@ -136,7 +190,7 @@ func (f *fakeVikunja) Task(_ context.Context, id int64) (event.Task, error) {
 	if f.err != nil {
 		return event.Task{}, f.err
 	}
-	return event.Task{ID: id, Description: f.descriptions[id], Labels: f.labels[id]}, nil
+	return event.Task{ID: id, Labels: f.labels[id]}, nil
 }
 
 func (f *fakeVikunja) SearchTasks(_ context.Context, search, filter string) ([]event.Task, error) {
@@ -177,8 +231,12 @@ func newFixture(t *testing.T) *fixture {
 				8: {{Kind: store.RelatedSubtask, ID: 7, Row: ownRow}, {Kind: store.RelatedSubtask, ID: 11, Row: secondHopRow}},
 				9: {{Kind: store.RelatedParent, ID: 7, Row: ownRow}},
 			},
+			descriptions: map[int64]store.TaskDescription{
+				7: {Text: "<p>Tools</p>", Format: store.FormatHTML, Set: true},
+				8: {Text: "Edited *M1*", Format: store.FormatMarkdown, Set: true},
+			},
 		},
-		vikunja: &fakeVikunja{descriptions: map[int64]string{ownTask: "<p>Tools</p>", 2074: "<p>M1</p>"}},
+		vikunja: &fakeVikunja{},
 	}
 	k := keyring(t)
 	f.token = k.Mint(ownTask)

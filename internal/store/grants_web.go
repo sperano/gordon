@@ -12,12 +12,17 @@ import (
 // content); it reads only webRunColumns of runs.
 var webTables = []string{"tasks", "task_relations", "task_pull_requests", "transcript_entries",
 	"run_streams", "run_attempts", "run_events", "pull_request_files", "task_attachments", "task_attachment_chunks",
-	"project_settings", "agent_subtasks", "subtask_wakes"}
+	"project_settings", "agent_subtasks", "subtask_wakes", "github_rate_limits", "pull_request_merges"}
 
 // webOwnTables are the tables only the web role uses: no other role may
 // touch them (each role's REVOKE covers them, and no other GRANT names
 // them).
 var webOwnTables = []string{"api_tokens", "project_marks"}
+
+// webDescriptionColumns are the task columns the description editor
+// writes (store.EditTaskDescription); the transcript entry of the edit is
+// the trigger's, which runs as its owner.
+const webDescriptionColumns = "description, description_format, description_edited_at, description_edited_by, updated_at"
 
 // API token rights of the web role (store.MintAPIToken and the others):
 // it inserts a token's owner, name, digest and expiry (never its id or
@@ -45,20 +50,28 @@ const (
 	webChunkInsert      = "attachment_id, n, data"
 )
 
-// webSnoozeColumns are the tasks columns the web role updates: the
-// owner's snooze (store.SnoozeTask), never a task's other fields.
+// webPriorityColumns are the tasks columns the web role updates for the
+// owner's priority (store.SetTaskPriority).
+const webPriorityColumns = "priority, updated_at"
+
+// webSnoozeColumns are the tasks columns the web role updates for the
+// owner's snooze (store.SnoozeTask); webDescriptionColumns are the
+// description editor's, and it updates no other field.
 const webSnoozeColumns = "snoozed_until, snoozed_for_blockers"
 
 // webRunColumns are the runs columns the web role reads: a task's runs
 // (identity holds the task id and the variant) and a project's (its slot
-// use), never the built Task or the profile.
-const webRunColumns = "name, family, project, identity, state, phase, generation, created_at, updated_at"
+// use), never the built Task or the profile; its inbox_id, the
+// generation its completion is recorded under (a run's end).
+const webRunColumns = "name, family, project, identity, state, phase, generation, created_at, updated_at, inbox_id"
 
 // webCompletionColumns are the run_completions columns the web role
 // reads: each account's limit stops and successes (AccountActivitySince),
-// (recorded_at standing in for a missing completion time), never which
-// run or task a completion was.
-const webCompletionColumns = "credential, phase, completed_at, recorded_at, results"
+// (recorded_at standing in for a missing completion time), and how a
+// task's run ended (its name and generation, the Task's UID, message,
+// final answer, start and head), shown on its task page.
+const webCompletionColumns = "credential, phase, completed_at, recorded_at, results, name, inbox_id, task_uid, " +
+	"message, response, started_at, head_sha"
 
 // webInboxColumns are the inbox columns the web role reads: a stored
 // command's id (RETURNING) and, by its delivery key, how far it got
@@ -119,7 +132,7 @@ func sqlList(values []string) string {
 // project's settings (receiverSettingsColumns: never its name, never a
 // new row), the insert of a web command and its row's progress
 // (webInboxColumns), never a stored body, a task's snooze
-// (webSnoozeColumns), and the API tokens (webTokenInsert,
+// (webSnoozeColumns) and priority (webPriorityColumns), and the API tokens (webTokenInsert,
 // webTokenUpdate).
 func webGrants(name, revoke, usage string) []string {
 	if name == "" {
@@ -135,6 +148,8 @@ func webGrants(name, revoke, usage string) []string {
 		// The settings page's edit: the columns the /v2/ settings route
 		// writes, through the same code (settings.Apply).
 		"GRANT UPDATE (" + receiverSettingsColumns + ") ON project_settings TO " + role,
+		"GRANT UPDATE (" + webDescriptionColumns + ") ON tasks TO " + role,
+		"GRANT UPDATE (" + webPriorityColumns + ") ON tasks TO " + role,
 		"GRANT INSERT (" + workerInboxInsert + ") ON inbox TO " + role,
 		"GRANT SELECT (" + webInboxColumns + ") ON inbox TO " + role,
 		"GRANT SELECT, INSERT (" + webTokenInsert + "), UPDATE (" + webTokenUpdate + ") ON api_tokens TO " + role,

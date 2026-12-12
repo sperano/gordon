@@ -129,8 +129,9 @@ func importTask(ctx context.Context, tx pgx.Tx, t ImportedTask) (ImportResult, e
 }
 
 // importFields closes the row when t closes it, then sets its archive
-// mark (archivedAt kept when it was archived already), description and
-// creation time, and returns its Gordon id.
+// mark (archivedAt kept when it was archived already), description (but
+// one edited in Gordon, which it keeps) and creation time, and returns
+// its Gordon id.
 func importFields(ctx context.Context, tx pgx.Tx, t ImportedTask, archivedAt *time.Time) (int64, error) {
 	if t.Close != "" {
 		if _, err := tx.Exec(ctx, `UPDATE tasks SET status = $2, updated_at = now()
@@ -144,10 +145,11 @@ func importFields(ctx context.Context, tx pgx.Tx, t ImportedTask, archivedAt *ti
 	}
 	var id int64
 	err := tx.QueryRow(ctx, `UPDATE tasks SET
-			archived_at = CASE WHEN $2 THEN coalesce($3, now()) END, description = $4,
+			archived_at = CASE WHEN $2 THEN coalesce($3, now()) END,
+			description = CASE WHEN description_format = $6 THEN description ELSE $4 END,
 			created_at = coalesce($5, created_at)
 		WHERE vikunja_id = $1 RETURNING id`,
-		t.Row.VikunjaID, t.Archived, archivedAt, t.Description, created).Scan(&id)
+		t.Row.VikunjaID, t.Archived, archivedAt, t.Description, created, string(FormatMarkdown)).Scan(&id)
 	return id, err
 }
 
@@ -200,7 +202,10 @@ type ImportState struct {
 	Row         TaskRow
 	Archived    bool
 	Description *string
-	CreatedAt   time.Time
+	// DescriptionEdited is a description edited in Gordon (Markdown),
+	// which the import keeps.
+	DescriptionEdited bool
+	CreatedAt         time.Time
 	// Imported reports the import's record of the task; Snapshot is its
 	// task object as recorded (jsonb's rendering), nil without one.
 	Imported bool
@@ -223,10 +228,11 @@ func (s *Store) ImportStateOf(ctx context.Context, vikunjaID int64) (ImportState
 	var status, mode, origin string
 	err := s.pool.QueryRow(ctx, `SELECT t.id, t.project, t.title, t.status, t.mode, coalesce(t.agent, ''),
 			coalesce(t.effort, ''), t.flag_local, t.flag_manual_steps, coalesce(t.origin, ''),
-			t.archived_at IS NOT NULL, t.description, t.created_at, i.snapshot
-		FROM tasks t LEFT JOIN vikunja_imports i ON i.vikunja_id = t.vikunja_id WHERE t.vikunja_id = $1`, vikunjaID).
+			t.archived_at IS NOT NULL, t.description, t.description_format = $2, t.created_at, i.snapshot
+		FROM tasks t LEFT JOIN vikunja_imports i ON i.vikunja_id = t.vikunja_id WHERE t.vikunja_id = $1`, vikunjaID,
+		string(FormatMarkdown)).
 		Scan(&st.ID, &st.Row.Project, &st.Row.Title, &status, &mode, &st.Row.Agent, &st.Row.Effort, &st.Row.Local,
-			&st.Row.ManualSteps, &origin, &st.Archived, &st.Description, &st.CreatedAt, &st.Snapshot)
+			&st.Row.ManualSteps, &origin, &st.Archived, &st.Description, &st.DescriptionEdited, &st.CreatedAt, &st.Snapshot)
 	if errors.Is(err, pgx.ErrNoRows) {
 		return st, nil
 	}

@@ -11,13 +11,15 @@ import (
 	"github.com/sperano/gordon/internal/route"
 	"github.com/sperano/gordon/internal/run"
 	"github.com/sperano/gordon/internal/session"
+	"github.com/sperano/gordon/internal/store"
 )
 
 // Input is everything one run's Task is built from: the run as routed
 // (identity and resolved profile), the delivery and the fresh state the
 // router decided on, the inbox row that recorded it, and the task's
 // comments ("" when not fetched or the fetch failed) and, for a Vikunja
-// family, the end of its transcript as transcript.Prompt renders it.
+// family, the end of its transcript as transcript.Prompt renders it and
+// its row's title and description (nil: the fresh task's stand in).
 type Input struct {
 	Run        route.Run
 	Event      event.Event
@@ -25,6 +27,7 @@ type Input struct {
 	InboxID    int64
 	Comments   string
 	Transcript string
+	Brief      *store.TaskBrief
 }
 
 // Data is the template data of a run, a map so that templates read the
@@ -34,10 +37,20 @@ type Input struct {
 //     repository, variant, short_variant (run.ShortVariant: the variant
 //     without its vendor prefix, as in an implementation or discuss run's
 //     name), reviewer, profile, mode, model, effort, branch (the Task's
-//     spec.branch);
-//   - Vikunja families: task, comment, Title (the fresh task title), Body
+//     spec.branch), task_branch (the agent branch of the run's task,
+//     kelos/task-<Gordon id> or kelos/vikunja-<Vikunja id>, whether or
+//     not the run clones it: run.Identity.TaskBranch; "" for a run on a
+//     pull request, whose Branch is its head for a follow-up or a
+//     conflict run and "" for a review run);
+//   - Vikunja families: task (the task key: the Vikunja id, or the Gordon
+//     id of a task only Gordon holds), gordon_only (true for such a task:
+//     Vikunja has no task of its id, so nothing may read Vikunja with
+//     task), comment, Title (the task row's title), Body
 //     (the description for implement and discuss, the request comment
-//     for follow-ups), description, author, Context.comments, Branch,
+//     for follow-ups), description (the task row's), description_format
+//     ("HTML", Vikunja's, or "Markdown", edited in Gordon: the fresh
+//     Vikunja task's title and HTML description stand in while the row
+//     has no description or could not be read), author, Context.comments, Branch,
 //     transcript (the end of the task's transcript before this event,
 //     oldest first: transcript.Prompt), message ("" but for the
 //     follow-up of a Gordon-owned message, a do command: then the
@@ -53,7 +66,13 @@ type Input struct {
 //     Payload.PullRequest.Head.Ref, Payload.PullRequest.Base.Ref;
 //   - pr-conflict, the conflict dispatch's fields: id and ID (the
 //     episode), number, title, url, base_ref, base_sha, head_sha;
-//   - runs of a task (a Vikunja task id in the identity) when the
+//   - runs naming a Gordon task (run.Identity.GordonTaskID: a task's
+//     run, or a pull request's run whose head is a task's): gordon_task,
+//     that Gordon id, which links the task's page
+//     (https://<gordon>/tasks/<gordon_task>) and is the task_id of
+//     Gordon's MCP tools. Unset otherwise, so a template naming it
+//     fails to build rather than render a link to no task;
+//   - runs of a task (the task key in the identity) when the
 //     Builder mints MCP tokens: mcp_token, the task's token for Gordon's
 //     agent MCP server (internal/mcp). Unset otherwise, so a template
 //     naming it fails to build rather than render an empty token;
@@ -61,7 +80,7 @@ type Input struct {
 //     session id Gordon chose for the task's conversation (session.ID),
 //     the same for every run of the task, so a run resumes the session
 //     the previous one stored (internal/session);
-//   - vikunja-wake and vikunja-wake-discuss, the fired wake's fields (route.State.Wake): wake
+//   - task-wake and task-wake-discuss, the fired wake's fields (route.State.Wake): wake
 //     (route.WakeText, also the Body) and wake_id;
 //   - post-merge-steps, the step's fields from the task's bound steps
 //     (route.State.Steps), never from the payload: recipe, args (a list)
@@ -77,7 +96,10 @@ func (b Builder) data(in Input, proj profile.Project) (Data, error) {
 		"workspace": proj.Workspace, "repository": proj.Repository, "variant": id.Variant,
 		"short_variant": run.ShortVariant(id.Variant),
 		"reviewer":      id.Reviewer, "profile": prof.Profile, "mode": string(prof.Mode), "model": prof.Model,
-		"effort": prof.Effort, "branch": in.Run.Branch, "Branch": in.Run.Branch,
+		"effort": prof.Effort, "branch": in.Run.Branch, "Branch": in.Run.Branch, "task_branch": id.TaskBranch(),
+	}
+	if id.GordonTaskID > 0 {
+		d["gordon_task"] = strconv.FormatInt(id.GordonTaskID, 10)
 	}
 	if b.MCPTokens != nil && id.TaskID > 0 && id.Family != run.PostMergeSteps {
 		d["mcp_token"] = b.MCPTokens.Mint(id.TaskID)
@@ -155,18 +177,27 @@ func conflictData(d Data, in Input) {
 	d["base_ref"], d["base_sha"], d["head_sha"] = pr.BaseRef, pr.BaseSHA, pr.HeadSHA
 }
 
+// formatNames name a description's format in a prompt.
+var formatNames = map[store.DescriptionFormat]string{store.FormatHTML: "HTML", store.FormatMarkdown: "Markdown"}
+
 // vikunjaData are a Vikunja family's fields; owner is the author of a
 // Gordon-owned message, which only the owner sends.
 func vikunjaData(d Data, in Input, owner string) {
 	v, id := in.Event.Vikunja, in.Run.Identity
-	// The fresh task is authoritative, an emptied description included;
-	// the delivery's copy stands in only without one.
+	// The task's row is authoritative for its title and description
+	// (in.Brief); without one the fresh task is, an emptied description
+	// included, and the delivery's copy stands in only without that.
 	task := v.Task
 	if in.State.Task != nil {
 		task = *in.State.Task
 	}
-	d["task"] = strconv.FormatInt(id.TaskID, 10)
-	d["Title"], d["description"], d["Body"] = task.Title, task.Description, task.Description
+	title, description, format := task.Title, task.Description, store.FormatHTML
+	if b := in.Brief; b != nil {
+		title, description, format = b.Title, b.Description.Text, b.Description.Format
+	}
+	d["task"], d["gordon_only"] = strconv.FormatInt(id.TaskID, 10), task.GordonOnly
+	d["Title"], d["description"], d["Body"] = title, description, description
+	d["description_format"] = formatNames[format]
 	d["comment"], d["author"], d["message"] = "", "", ""
 	if v.Comment != nil {
 		d["comment"] = strconv.FormatInt(v.Comment.ID, 10)
@@ -217,8 +248,8 @@ func githubData(d Data, in Input) {
 // vikunjaFamily reports a family whose Task quotes a Vikunja task.
 func vikunjaFamily(f run.Family) bool {
 	switch f {
-	case run.VikunjaImplement, run.VikunjaDiscuss, run.VikunjaFollowUp, run.VikunjaFollowUpAnswer, run.VikunjaFollowUpDiscuss,
-		run.VikunjaWake, run.VikunjaWakeDiscuss:
+	case run.TaskImplement, run.TaskDiscuss, run.TaskFollowUp, run.TaskFollowUpAnswer, run.TaskFollowUpDiscuss,
+		run.TaskWake, run.TaskWakeDiscuss:
 		return true
 	}
 	return false

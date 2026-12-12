@@ -75,9 +75,9 @@ var (
 // output (event run for a stream's header, again whenever it changes;
 // event run-event for each event), resumed from the cursor of
 // Last-Event-ID or ?after (each entry and run event's id), until the
-// client goes, StreamLifetime passes (after event reconnect without an
-// id), the database fails, the task disappears (event gone), or the API
-// shuts down.
+// client goes, StreamLifetime passes or the API shuts down (both after
+// event reconnect without an id: a planned close the page does not
+// report), the database fails, or the task disappears (event gone).
 func (a *API) taskEvents(w http.ResponseWriter, r *http.Request) {
 	if r.Method != http.MethodGet {
 		w.Header().Set("Allow", http.MethodGet)
@@ -136,8 +136,8 @@ type stream struct {
 	after int64
 	// task is the JSON of the task summary last sent.
 	task []byte
-	// vikunjaID is the task's, whose runs the stream follows.
-	vikunjaID int64
+	// key is the task's task key (store.TaskRow.Key), which its runs name.
+	key int64
 	// runs are the followed run streams' positions, by Task UID.
 	runs map[string]int64
 	// headers are the JSON of each followed stream's header last sent.
@@ -172,6 +172,7 @@ func (s *stream) run(ctx context.Context, task graph.TaskSummary) {
 		case <-ctx.Done():
 			return
 		case <-s.api.done:
+			s.send(EventReconnect, "", struct{}{}) //nolint:errcheck // closing anyway
 			return
 		case <-t.C():
 		}
@@ -249,7 +250,7 @@ func (s *stream) readTask(ctx context.Context) (graph.TaskSummary, error) {
 	if err != nil {
 		return graph.TaskSummary{}, err
 	}
-	s.vikunjaID = v.Row.VikunjaID
+	s.key = v.Row.Key
 	return graph.Summary(v)
 }
 

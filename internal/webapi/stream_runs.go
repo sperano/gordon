@@ -120,7 +120,7 @@ func (s *stream) followRuns(ctx context.Context) (int, error) {
 func (s *stream) readStreams(ctx context.Context) ([]store.RunStreamView, error) {
 	ctx, cancel := context.WithTimeout(ctx, streamReadTimeout)
 	defer cancel()
-	return s.api.cfg.Store.TaskRunStreams(ctx, s.vikunjaID, graph.MaxTaskRunStreams)
+	return s.api.cfg.Store.TaskRunStreams(ctx, s.key, graph.MaxTaskRunStreams)
 }
 
 // pick returns the streams to follow, oldest first, and forgets the

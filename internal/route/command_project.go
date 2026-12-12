@@ -11,14 +11,18 @@ import (
 	"github.com/sperano/gordon/internal/run"
 )
 
-// Refusals of a create-task's typed fields (ReasonUnknownAgent and
-// ReasonAskOff are the others).
+// Refusals of a create-task's typed fields (ReasonUnknownAgent,
+// ReasonAskOff and ReasonAutoMergeOff are the others).
 const (
 	// ReasonNoDefaultAgent refuses a create-task naming no agent in a
 	// project that has no default one.
 	ReasonNoDefaultAgent = "no-default-agent"
 	// ReasonUnknownEffort refuses an effort the task's agent does not take.
 	ReasonUnknownEffort = "unknown-effort"
+	// ReasonUnknownNewTaskCores and ReasonUnknownNewTaskMemory refuse
+	// resource choice names absent from the trusted dispatch configuration.
+	ReasonUnknownNewTaskCores  = "unknown-cores"
+	ReasonUnknownNewTaskMemory = "unknown-memory"
 )
 
 // What a create-task does once its task is created (NewTaskSpec.Then).
@@ -59,11 +63,16 @@ type NewTaskSpec struct {
 	Agent  string `json:"agent,omitempty"`
 	Mode   string `json:"mode,omitempty"`
 	Effort string `json:"effort,omitempty"`
+	Cores  string `json:"cores,omitempty"`
+	Memory string `json:"memory,omitempty"`
 	// Labels are the Vikunja labels the task carries: the discuss label
 	// of a discuss task and its flags', which the task sync reads back,
 	// and its origin's (ClusterTriageLabel), which it does not.
-	Labels    []string          `json:"labels,omitempty"`
-	Relations []NewTaskRelation `json:"relations,omitempty"`
+	Labels []string `json:"labels,omitempty"`
+	// AutoMergeLabel is the trusted auto-merge label (the policy's, as its
+	// creator made it) the task carries from the start; "" for none.
+	AutoMergeLabel string            `json:"auto_merge_label,omitempty"`
+	Relations      []NewTaskRelation `json:"relations,omitempty"`
 	// Then is what follows the creation: "", ThenStart or ThenAsk, whose
 	// message is Message (Markdown).
 	Then    string `json:"then,omitempty"`
@@ -90,7 +99,8 @@ type NewTaskSpec struct {
 // configuration's agent without one). reason is why it is refused, ""
 // for a task that can be created.
 func (r Router) NewTask(proj profile.Project, d ProjectDefaults, n event.CommandNewTask) (spec NewTaskSpec, reason string) {
-	spec = NewTaskSpec{Title: n.Title, Description: notice.Markdown(n.Description), Project: proj.Name}
+	spec = NewTaskSpec{Title: n.Title, Description: notice.Markdown(n.Description), Project: proj.Name,
+		Cores: n.Cores, Memory: n.Memory}
 	spec.Mode = newTaskMode(proj, d, n)
 	spec.Agent, spec.Effort = r.newTaskAgent(proj, d, n)
 	variant, known := r.Config.Variants[spec.Agent]
@@ -101,10 +111,19 @@ func (r Router) NewTask(proj profile.Project, d ProjectDefaults, n event.Command
 		return spec, ReasonUnknownAgent
 	case spec.Effort != "" && !slices.Contains(r.Config.Runners[variant.Runner].Efforts, spec.Effort):
 		return spec, ReasonUnknownEffort
+	case spec.Cores != "" && !slices.Contains(r.Choices.Cores, spec.Cores):
+		return spec, ReasonUnknownNewTaskCores
+	case spec.Memory != "" && !slices.Contains(r.Choices.Memory, spec.Memory):
+		return spec, ReasonUnknownNewTaskMemory
 	case spec.Mode == event.NewTaskAsk && proj.AskSession == nil:
 		return spec, ReasonAskOff
+	case n.AutoMerge && !r.autoMergeOn():
+		return spec, ReasonAutoMergeOff
 	}
 	spec.Labels = r.newTaskLabels(spec.Mode, n)
+	if n.AutoMerge {
+		spec.AutoMergeLabel = r.Config.Policy.AutoMergeLabel
+	}
 	for _, rel := range n.Relations {
 		spec.Relations = append(spec.Relations, NewTaskRelation{Kind: rel.Kind.VikunjaKind(), Other: rel.Other})
 	}

@@ -7,15 +7,30 @@ import { account } from './limits.fixture';
 const NOW = Date.parse('2026-12-06T12:00:00Z');
 
 describe('loadInbox', () => {
-	it('sends the inbox query and returns its inbox with the accounts', async () => {
-		const inbox = { waitingOnYou: [task()], readyToMerge: [task({ id: '2', status: 'READY_TO_MERGE' })], review: [] };
+	it('sends the inbox query and returns its inbox with the accounts and each ready task its pull requests', async () => {
+		const pr = { repository: 'sperano/gordon', number: 66, url: 'https://github.com/sperano/gordon/pull/66' };
+		const ready = [task({ id: '2', status: 'READY_TO_MERGE' }), task({ id: '3', status: 'READY_TO_MERGE' })];
+		const inbox = {
+			waitingOnYou: [task()],
+			readyToMerge: ready,
+			review: [],
+			readyToMergePullRequests: [{ task: '2', pullRequests: [pr] }]
+		};
 		const accounts = [account()];
 		let sent: unknown;
 		const fetchFn: Fetch = async (_input, init) => {
 			sent = JSON.parse(init.body as string);
 			return new Response(JSON.stringify({ data: { inbox, accountLimits: accounts } }), { status: 200 });
 		};
-		const want: Inbox = { ...inbox, accounts };
+		const want: Inbox = {
+			waitingOnYou: [task()],
+			readyToMerge: [
+				{ ...ready[0], pullRequests: [pr] },
+				{ ...ready[1], pullRequests: [] }
+			],
+			review: [],
+			accounts
+		};
 		expect(await loadInbox(fetchFn)).toEqual(want);
 		expect(sent).toEqual({ query: INBOX_QUERY, variables: {} });
 	});
@@ -24,7 +39,8 @@ describe('loadInbox', () => {
 describe('INBOX_QUERY', () => {
 	// The fields the rows read (InboxTask), each named in the query's
 	// fragment, so a dropped or misspelt one fails here rather than
-	// rendering blank.
+	// rendering blank. pullRequests is not among them: loadInbox attaches
+	// it from readyToMergePullRequests.
 	const ROW_FIELDS = [
 		'id',
 		'vikunjaId',
@@ -44,6 +60,13 @@ describe('INBOX_QUERY', () => {
 		expect(INBOX_QUERY).toMatch(/\binbox\s*\{/);
 		expect(INBOX_QUERY).toMatch(/\bwaitingOnYou\s*\{\s*\.\.\.InboxTask\s*\}/);
 		expect(INBOX_QUERY).toMatch(/\breview\s*\{\s*\.\.\.InboxTask\s*\}/);
+	});
+
+	it('selects the ready tasks with their pull requests', () => {
+		expect(INBOX_QUERY).toMatch(/\breadyToMerge\s*\{\s*\.\.\.InboxTask\s*\}/);
+		expect(INBOX_QUERY).toMatch(
+			/\breadyToMergePullRequests\s*\{\s*task pullRequests \{ repository number url \}\s*\}/
+		);
 	});
 
 	it('selects the accounts with every field the inbox reads', () => {
@@ -79,7 +102,7 @@ describe('age', () => {
 describe('modeLabel', () => {
 	it.each([
 		['DO', 'do'],
-		['DISCUSS', 'discuss'],
+		['PLAN', 'plan'],
 		['AWS_APPLY', 'aws-apply'],
 		['ANSIBLE_APPLY', 'ansible-apply']
 	] as const)('writes %s as %s', (mode, want) => {

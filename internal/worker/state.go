@@ -91,6 +91,10 @@ type StateReader struct {
 	// Linked reads a pull request's linked task row and its project's
 	// default agent, for the runs on a pull request (Reads.LinkedTask).
 	Linked LinkedTasks
+	// Resources reads the fresh task's row's cores and memory choices
+	// whenever the task is read (nil: none are read, and its runs take
+	// their labels alone).
+	Resources TaskResourceReader
 	// Relations reads whether a set-relation's new parent or blocker
 	// would close a cycle.
 	Relations RelationPaths
@@ -114,6 +118,9 @@ type StateReader struct {
 	// Subtasks reads a task's agent-created subtasks and fired wakes
 	// (nil: a decision that needs them is retried).
 	Subtasks AgentSubtaskReader
+	// Refs resolves a kelos/task-<id> branch's task (nil: a decision
+	// that needs one is retried).
+	Refs TaskRefs
 }
 
 // errNoBranches is a catch-up read with no branch reader configured.
@@ -151,12 +158,15 @@ func (s StateReader) Read(ctx context.Context, ev event.Event, led route.Ledger)
 	if need.Readiness {
 		errs = append(errs, s.readReadiness(ctx, ev, &st))
 	}
-	if need.Task != 0 {
-		if t, err := s.Tasks.Task(ctx, need.Task); err != nil {
+	if need.Task != 0 || need.Branch.ID != 0 {
+		if t, err := s.readTask(ctx, need); err != nil {
 			errs = append(errs, err)
 		} else {
 			st.Task = &t
 		}
+	}
+	if s.Resources != nil && st.Task != nil {
+		errs = append(errs, s.readTaskResources(ctx, &st))
 	}
 	if (need.TaskPullRequest || need.ProjectDefaults || need.RelationCycle) && st.Task != nil {
 		errs = append(errs, s.readCommand(ctx, need, ev, &st))

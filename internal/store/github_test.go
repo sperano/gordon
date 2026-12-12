@@ -27,7 +27,7 @@ func TestLedgerPRRuns(t *testing.T) {
 	review := run.Identity{Family: run.PRReview, Workspace: "vigie", Reviewer: "pr-challenger", PR: 4, HeadSHA: "abc12345"}
 	conflict := run.Identity{Family: run.PRConflict, Workspace: "vigie", PR: 4, Episode: "0123abcd-4-11111111-22222222",
 		HeadRef: "kelos/vikunja-9"}
-	implement := run.Identity{Family: run.VikunjaImplement, Project: "vigie", Workspace: "vigie", PR: 4, Variant: "v", TaskID: 9}
+	implement := run.Identity{Family: run.TaskImplement, Project: "vigie", Workspace: "vigie", PR: 4, Variant: "v", TaskID: 9}
 	for _, id := range []run.Identity{follow(4, "r", 88), follow(4, "c", 77), follow(44, "r", 9), review, conflict, implement} {
 		dec := prRun(id)
 		dec.RequestKey = id.Name()
@@ -80,5 +80,30 @@ func TestOlderReviews(t *testing.T) {
 	}
 	if got, err := s.OlderReviews(ctx, "review-unknown"); err != nil || len(got) != 0 {
 		t.Fatalf("OlderReviews of an unknown run = %v, %v", got, err)
+	}
+}
+
+// TestObservedReviewRun: an observed review run carries its pull
+// request, reviewer and head, for its unfinished check; another run
+// carries no reviewer nor head.
+func TestObservedReviewRun(t *testing.T) {
+	s, _ := storetest.Open(t)
+	review := run.Identity{Family: run.PRReview, Workspace: "vigie", Reviewer: "pr-challenger", PR: 4, HeadSHA: "0123abcd"}
+	follow := run.Identity{Family: run.PRFollowUp, Workspace: "vigie", PR: 4, CommentKind: "c", CommentID: 77}
+	for _, id := range []run.Identity{review, follow} {
+		recorded(t, s, "k"+id.Name(), "", prRun(id))
+	}
+	runs, err := s.ObservedRuns(ctx, 10)
+	if err != nil || len(runs) != 2 {
+		t.Fatalf("ObservedRuns = %+v, %v", runs, err)
+	}
+	for _, r := range runs {
+		want := [3]any{4, "", ""}
+		if r.Name == review.Name() {
+			want = [3]any{4, "pr-challenger", "0123abcd"}
+		}
+		if got := [3]any{r.PR, r.Reviewer, r.HeadSHA}; got != want {
+			t.Errorf("%s: pr, reviewer, head %v, want %v", r.Name, got, want)
+		}
 	}
 }

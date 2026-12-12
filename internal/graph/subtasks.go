@@ -12,10 +12,14 @@ import (
 // weighed: its proposals, with a task row and a run lookup each.
 const AgentSubtaskRows = 3 * route.MaxAgentSubtasksPerTask
 
+// OwnProposalRows is the most rows a task's ownProposal reads: its
+// proposal, its parent's Gordon id and the parent's task row.
+const OwnProposalRows = 3
+
 // agentSubtasks are the subtasks task's agent created, with their
 // outcome once settled, and its pending wake.
 func (r *Resolver) agentSubtasks(ctx context.Context, task *Task) (*AgentSubtasks, error) {
-	have, err := r.Store.AgentSubtasksOf(ctx, vikunjaOf(task.VikunjaID))
+	have, err := r.Store.AgentSubtasksOf(ctx, keyOf(task.ID, task.VikunjaID))
 	if err != nil {
 		return nil, err
 	}
@@ -40,7 +44,7 @@ func proposal(s route.AgentSubtask, o route.SubtaskOutcome) (SubtaskProposal, er
 	if err != nil {
 		return SubtaskProposal{}, err
 	}
-	p := SubtaskProposal{ID: ID(s.ID), Title: s.Title, Mode: TaskMode(enumName(s.Mode)), State: state,
+	p := SubtaskProposal{ID: ID(s.ID), Title: s.Title, Mode: modeEnum(s.Mode), State: state,
 		BlockedBy: ids(s.BlockedBy), Outcome: optional(string(o)), Failure: optional(s.Failure)}
 	if s.TaskID != 0 {
 		id := ID(s.TaskID)
@@ -59,14 +63,32 @@ func proposalState(stored string) (ProposalState, error) {
 	return s, nil
 }
 
+// ownProposal is task's own proposal when it is an agent's subtask, nil
+// otherwise.
+func (r *Resolver) ownProposal(ctx context.Context, task *Task) (*OwnProposal, error) {
+	stored, err := r.Store.ProposalOf(ctx, keyOf(task.ID, task.VikunjaID))
+	if err != nil || stored.ID == 0 {
+		return nil, err
+	}
+	state, err := proposalState(stored.State)
+	if err != nil {
+		return nil, err
+	}
+	parent, err := r.taskByKey(ctx, stored.Parent)
+	if err != nil {
+		return nil, err
+	}
+	return &OwnProposal{ID: ID(stored.ID), State: state, Parent: parent}, nil
+}
+
 // ownProposalState is the state of task's own proposal when it is an
 // agent's subtask, nil otherwise.
 func (r *Resolver) ownProposalState(ctx context.Context, task *Task) (*ProposalState, error) {
-	stored, err := r.Store.ProposalStateOf(ctx, vikunjaOf(task.VikunjaID))
-	if err != nil || stored == "" {
+	stored, err := r.Store.ProposalOf(ctx, keyOf(task.ID, task.VikunjaID))
+	if err != nil || stored.ID == 0 {
 		return nil, err
 	}
-	s, err := proposalState(stored)
+	s, err := proposalState(stored.State)
 	return &s, err
 }
 

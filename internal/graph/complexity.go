@@ -14,9 +14,17 @@ const (
 	InboxRows = 2 * InboxLimit
 )
 
+// ReadyPullRequestRows weighs the inbox's readyToMergePullRequests: a
+// pull request per ready task, as most have one.
+const ReadyPullRequestRows = InboxLimit
+
 // AccountLimitRows weighs accountLimits: a row per account and limit
 // type, and one per account's success; a handful in practice.
 const AccountLimitRows = 20
+
+// GitHubRateLimitRows weighs githubRateLimits: a row per resource the
+// worker reads (ghrate.Resources), with room to spare.
+const GitHubRateLimitRows = 4
 
 // BoardRows is the most rows board reads: one column per status, and
 // a parent for each of its tasks.
@@ -44,12 +52,15 @@ const CommandCost = 1000
 func NewConfig(r *Resolver) Config {
 	c := Config{Resolvers: r}
 	c.Complexity.Query.Inbox = func(child int) int { return 1 + child + InboxRows }
+	c.Complexity.Inbox.ReadyToMergePullRequests = func(child int) int { return 1 + child + ReadyPullRequestRows }
 	c.Complexity.Query.AccountLimits = func(child int) int { return 1 + child + AccountLimitRows }
+	c.Complexity.Query.GithubRateLimits = func(child int) int { return 1 + child + GitHubRateLimitRows }
 	c.Complexity.Query.Board = func(child int, _ *string) int { return 1 + child + BoardRows }
 	c.Complexity.Task.Transcript = func(child int, _ *ID, limit *int) int { return 1 + child + TranscriptRows(limit) }
 	c.Complexity.Task.RunStreams = func(child int) int { return 1 + child + MaxTaskRunStreams }
 	c.Complexity.Task.Cost = func(child int) int { return 1 + child + CostRows }
 	c.Complexity.Task.AgentSubtasks = func(child int) int { return 1 + child + AgentSubtaskRows }
+	c.Complexity.Task.OwnProposal = func(child int) int { return 1 + child + OwnProposalRows }
 	c.Complexity.Query.RunEvents = func(child int, _ string, _ *ID, limit *int) int {
 		return 1 + child + RunEventRows(limit)
 	}
@@ -60,6 +71,7 @@ func NewConfig(r *Resolver) Config {
 	}
 	c.Complexity.Query.ProjectSettings = func(child int, _ *string) int { return 1 + child + SettingsRows }
 	c.Complexity.Query.APITokens = func(child int) int { return 1 + child + MaxListedEndedTokens }
+	c.Complexity.Query.SearchTasks = func(child int, _ string, limit *int) int { return 1 + child + SearchRows(limit) }
 	c.Directives.ForwardAuthOnly = forwardAuthOnly
 	weighMutations(&c)
 	return c
@@ -67,15 +79,17 @@ func NewConfig(r *Resolver) Config {
 
 // weighMutations gives every mutation of c CommandCost on top of its
 // selection: each stores a command, or writes a project's settings, an
-// API token or a task's snooze.
+// API token or a task's snooze or priority.
 func weighMutations(c *Config) {
 	m := &c.Complexity.Mutation
 	task := func(child int, _ ID, _ string) int { return child + CommandCost }
 	m.StartTask = func(child int, _ ID, _ string, _ *string) int { return child + CommandCost }
 	m.CancelTask, m.CloseTask, m.CompleteTask, m.Rereview, m.MergeWhenGreen, m.RunSteps = task, task, task, task, task, task
+	m.DeleteTask = task
 	m.SetRelation = func(child int, _ ID, _ string, _ RelationKind, _ ID, _ *bool) int { return child + CommandCost }
 	m.Retract = func(child int, _ ID, _ string, _, _ *ID) int { return child + CommandCost }
 	m.SendMessage = func(child int, _ ID, _ string, _ MessageMode, _ string) int { return child + CommandCost }
+	m.MoveTask = func(child int, _ ID, _, _ string) int { return child + CommandCost }
 	m.CreateTask = func(child int, _, _, _ string, _ *string, _ *NewTaskFields) int { return child + CommandCost }
 	m.UpdateProjectSettings = func(child int, _ string, _ ProjectSettingsInput, _ *time.Time) int {
 		return child + CommandCost
@@ -90,6 +104,7 @@ func weighMutations(c *Config) {
 	m.SetProjectFavorite, m.SetProjectArchived = mark, mark
 	m.SnoozeTask = func(child int, _ ID, _ *int, _ *time.Time, _ *bool) int { return child + CommandCost }
 	m.UnsnoozeTask = func(child int, _ ID) int { return child + CommandCost }
+	m.SetPriority = func(child int, _ ID, _ *TaskPriority) int { return child + CommandCost }
 }
 
 // TranscriptRows is the most rows a transcript page of limit reads: the

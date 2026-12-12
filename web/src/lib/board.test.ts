@@ -50,7 +50,8 @@ describe('BOARD_QUERY', () => {
 		'origin',
 		'archived',
 		'createdAt',
-		'updatedAt'
+		'updatedAt',
+		'priority'
 	] as const satisfies readonly (keyof TaskSummary)[];
 
 	it('selects every field a card reads, and only those', () => {
@@ -71,6 +72,7 @@ describe('loadBoard', () => {
 			projects: projectList
 		});
 		expect(bodies).toEqual([{ query: BOARD_QUERY, variables: { project: 'gordon' } }]);
+		expect(BOARD_QUERY).toContain('projectList { name favorite archived color }');
 	});
 
 	it('sends a null project for every project', async () => {
@@ -86,6 +88,7 @@ describe('markProject', () => {
 		const answer = projectEntry('vigie', { favorite: on });
 		expect(await markProject(answering({ setProjectFavorite: answer }, bodies), 'favorite', 'vigie', on)).toEqual(answer);
 		expect(bodies).toEqual([{ query: FAVORITE_MUTATION, variables: { project: 'vigie', on } }]);
+		expect(FAVORITE_MUTATION).toContain('{ name favorite archived color }');
 	});
 
 	it.each([true, false])('sends an archive mark (%s) as setProjectArchived', async (on) => {
@@ -93,6 +96,7 @@ describe('markProject', () => {
 		const answer = projectEntry('vigie', { archived: on });
 		expect(await markProject(answering({ setProjectArchived: answer }, bodies), 'archived', 'vigie', on)).toEqual(answer);
 		expect(bodies).toEqual([{ query: ARCHIVE_MUTATION, variables: { project: 'vigie', on } }]);
+		expect(ARCHIVE_MUTATION).toContain('{ name favorite archived color }');
 	});
 });
 

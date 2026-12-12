@@ -5,9 +5,9 @@
 	import StatusBadge from './StatusBadge.svelte';
 	import OriginChip from './OriginChip.svelte';
 	import { parentTone } from './board';
-	import { taskNumber } from './tasknumber';
 	import { age, modeLabel, taskHref } from './inbox';
 	import { COLUMN_LABELS, type ListColumn, type ListRow, type ListSort, type SortColumn } from './tasklist';
+	import { taskNumber } from './tasknumber';
 
 	interface Props {
 		rows: ListRow[];
@@ -54,7 +54,7 @@
 							{#if column === 'id'}
 								{taskNumber(task)}
 							{:else if column === 'title'}
-								<a href={taskHref(task)}>{task.title}</a>
+								<a href={taskHref(task)} data-row-link>{task.title}</a>
 							{:else if column === 'project'}
 								{task.project}
 							{:else if column === 'status'}

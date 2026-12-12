@@ -8,11 +8,28 @@ import type { NewTaskAgent } from './newtask';
 /** The settings' own fields, in both the read and the edit's answer. To
  * add a setting: its name here, in Settings, in SettingsDraft with
  * draftOf and inputOf, and its control in SettingsForm. */
-const SETTINGS_FIELDS = 'project defaultAgent defaultMode defaultEffort reviewers concurrencySlots fixSuggestions updatedAt updatedBy';
+const SETTINGS_FIELDS = 'project color defaultAgent defaultMode defaultEffort reviewers concurrencySlots fixSuggestions updatedAt updatedBy';
+
+/** The named theme colors a project may keep: the palette before RGB
+ * colors. New picks are RGB (isRgbColor). */
+export const PROJECT_COLORS = ['violet', 'teal', 'orange', 'pink', 'blue', 'green'] as const;
+
+/** An RGB project color as an HTML color input gives it: lowercase #rrggbb. */
+const RGB_COLOR = /^#[0-9a-f]{6}$/;
+
+/** Whether color is an RGB project color (#rrggbb, lowercase). */
+export function isRgbColor(color: string): boolean {
+	return RGB_COLOR.test(color);
+}
+
+/** Whether color is a named theme color. */
+export function isThemeColor(color: string): boolean {
+	return PROJECT_COLORS.includes(color as (typeof PROJECT_COLORS)[number]);
+}
 
 export const SETTINGS_QUERY = `query ProjectSettings($project: String) {
   projectSettings(project: $project) {
-    project repository workspace projects modes reviewers maxConcurrencySlots
+    project repository workspace projects modes reviewers maxConcurrencySlots colorPresets
     settings { ${SETTINGS_FIELDS} }
     agents { name efforts }
     askLane {
@@ -29,6 +46,8 @@ export const UPDATE_MUTATION = `mutation UpdateProjectSettings($project: String!
 
 export interface Settings {
 	project: string;
+	/** A #rrggbb or named theme color; empty when none is assigned. */
+	color: string;
 	defaultAgent: string;
 	defaultMode: TaskMode;
 	/** Null for the agent's own effort. */
@@ -71,12 +90,15 @@ export interface SettingsPage {
 	/** The configured reviewers. */
 	reviewers: string[];
 	maxConcurrencySlots: number;
+	/** The #rrggbb colors offered before the free picker, in order. */
+	colorPresets: string[];
 	askLane: AskLane | null;
 }
 
 /** The settings as the form edits them: '' is the agent's own effort,
  * and the slots are null while their field is empty. */
 export interface SettingsDraft {
+	color: string;
 	defaultAgent: string;
 	defaultMode: TaskMode;
 	defaultEffort: string;
@@ -96,6 +118,7 @@ export async function loadSettings(fetchFn: Fetch, project: string | null): Prom
 
 export function draftOf(settings: Settings): SettingsDraft {
 	return {
+		color: settings.color,
 		defaultAgent: settings.defaultAgent,
 		defaultMode: settings.defaultMode,
 		defaultEffort: settings.defaultEffort ?? '',
@@ -109,6 +132,7 @@ export function draftOf(settings: Settings): SettingsDraft {
  * replaces them all. */
 export function inputOf(draft: SettingsDraft): Record<string, unknown> {
 	return {
+		color: draft.color,
 		defaultAgent: draft.defaultAgent,
 		defaultMode: draft.defaultMode,
 		defaultEffort: draft.defaultEffort === '' ? null : draft.defaultEffort,
@@ -151,6 +175,9 @@ export function changed(draft: SettingsDraft, settings: Settings): boolean {
  * checks the edit again, against its configuration. */
 export function draftProblems(draft: SettingsDraft, page: SettingsPage): Partial<Record<SettingsField, string>> {
 	const problems: Partial<Record<SettingsField, string>> = {};
+	if (draft.color !== '' && !isThemeColor(draft.color) && !isRgbColor(draft.color)) {
+		problems.color = `${draft.color} is not an available color: pick one.`;
+	}
 	if (!page.agents.some((a) => a.name === draft.defaultAgent)) {
 		problems.defaultAgent = `${draft.defaultAgent || 'No agent'} is not a configured agent: pick one.`;
 	}
@@ -167,6 +194,7 @@ export function draftProblems(draft: SettingsDraft, page: SettingsPage): Partial
 
 /** The API names the setting it refuses by its stored name. */
 const REFUSED: [string, SettingsField][] = [
+	['color', 'color'],
 	['default_agent', 'defaultAgent'],
 	['default_mode', 'defaultMode'],
 	['default_effort', 'defaultEffort'],

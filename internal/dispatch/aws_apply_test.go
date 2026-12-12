@@ -36,7 +36,7 @@ func awsApplyRouting() profile.Config {
 func awsApplyFixture(t *testing.T) dispatch.Config {
 	t.Helper()
 	cfg := opsFixture(t)
-	impl := cfg.Families[run.VikunjaImplement]
+	impl := cfg.Families[run.TaskImplement]
 	aws := impl
 	aws.Prompt = impl.Prompt + "\n" + awsApplyParagraph + "\n"
 	aws.Pod.LastInitContainers = nil
@@ -59,13 +59,13 @@ func awsApplySample() sample {
 }
 
 func TestAWSApplyTask(t *testing.T) {
-	rn, fd := preparedWith(t, awsApplyRouting(), awsApplyFixture(t), awsApplySample(), run.VikunjaImplement)
+	rn, fd := preparedWith(t, awsApplyRouting(), awsApplyFixture(t), awsApplySample(), run.TaskImplement)
 	if fd.Outcome != route.Dispatch || rn.Task == nil {
 		t.Fatalf("aws-apply run %s %s, task %v", fd.Outcome, fd.Reason, rn.Task)
 	}
 	task := rn.Task
 	labels := task.Metadata.Labels
-	if task.Metadata.Name != "vik-1624-gordon-aws-apply-opus" || task.Spec.Branch != "kelos/vikunja-1624" ||
+	if task.Metadata.Name != "grdn-2051-gordon-aws-apply-opus" || task.Spec.Branch != "kelos/vikunja-1624" ||
 		task.WorkspaceName() != "gordon" || task.Spec.Worker.PodOverrides.ServiceAccountName != awsApplyServiceAccount ||
 		labels[dispatch.ProfileLabel] != awsApplyProfile || labels[dispatch.ModeLabel] != "aws-apply" {
 		t.Fatalf("aws-apply Task %s branch %q workspace %q sa %q labels %v", task.Metadata.Name, task.Spec.Branch,
@@ -94,7 +94,7 @@ func TestAWSApplyTaskNeedsItsTemplate(t *testing.T) {
 	}
 	dispatch.Preparer{Builder: dispatch.Builder{Routing: routing, Config: cfg}}.
 		Prepare(context.Background(), inboxID, ev, s.state, &dec)
-	if fd := dec.Families[0]; fd.Family != run.VikunjaImplement || fd.Outcome != route.Reject || fd.Reason != dispatch.ReasonPrefix+dispatch.CodeNoTemplate {
+	if fd := dec.Families[0]; fd.Family != run.TaskImplement || fd.Outcome != route.Reject || fd.Reason != dispatch.ReasonPrefix+dispatch.CodeNoTemplate {
 		t.Fatalf("aws-apply run without its template: %s %s", fd.Outcome, fd.Reason)
 	}
 }

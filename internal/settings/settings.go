@@ -10,6 +10,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"regexp"
 	"slices"
 
 	"github.com/sperano/gordon/internal/dispatch"
@@ -17,12 +18,36 @@ import (
 	"github.com/sperano/gordon/internal/store"
 )
 
-// DefaultMode is a seeded project's default mode: an implementation run,
-// what a task without a mode label gets.
-const DefaultMode = store.ModeDo
+// DefaultMode is a seeded project's default mode: an ask, answered from
+// the project's warm Session; a project without an ask_session creates
+// the task in do instead (route.newTaskMode).
+const DefaultMode = store.ModeAsk
 
 // MaxConcurrencySlots bounds an edited project's concurrency slots.
 const MaxConcurrencySlots = 100
+
+// ProjectColors are the named theme colors a project may use besides an
+// RGB color (#rrggbb, see ColorPresets): the palette before RGB colors,
+// kept so stored names stay valid. An empty color leaves the project
+// uncolored.
+var ProjectColors = []string{"violet", "teal", "orange", "pink", "blue", "green"}
+
+// ColorPresets are the RGB colors the settings page offers before its
+// free picker, in the order it shows them.
+var ColorPresets = []string{
+	"#e53935", "#f4511e", "#fb8c00", "#f6bf26", "#7cb342", "#33b679",
+	"#0b8043", "#039be5", "#3f51b5", "#7986cb", "#8e24aa", "#d81b60",
+	"#795548", "#616161",
+}
+
+// rgbColor is an RGB project color as an HTML color input gives it.
+var rgbColor = regexp.MustCompile(`^#[0-9a-f]{6}$`)
+
+// ValidColor reports whether c is a project color: empty, a named theme
+// color or a lowercase #rrggbb.
+func ValidColor(c string) bool {
+	return c == "" || slices.Contains(ProjectColors, c) || rgbColor.MatchString(c)
+}
 
 // Modes are the default modes a project may set. The label modes (ops,
 // aws-apply, ansible-apply) stay gated on their owner and label: never a
@@ -78,6 +103,9 @@ var ErrInvalid = errors.New("invalid project settings")
 // Validate checks an edit of a project's settings against cfg; every
 // refusal wraps ErrInvalid and names the field.
 func Validate(cfg profile.Config, s store.ProjectSettings) error {
+	if !ValidColor(s.Color) {
+		return fmt.Errorf("%w: color %q: want a lowercase #rrggbb or one of %q", ErrInvalid, s.Color, ProjectColors)
+	}
 	variant, ok := cfg.Variants[s.DefaultAgent]
 	if !ok {
 		return fmt.Errorf("%w: default_agent %q is not a configured agent", ErrInvalid, s.DefaultAgent)

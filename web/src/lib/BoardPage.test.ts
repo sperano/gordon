@@ -3,6 +3,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import BoardPage from './BoardPage.svelte';
 import type { BoardCommand, BoardPage as Page, CommandReceipt } from './board';
 import { board, boardPage, projectEntry, summary } from './board.fixture';
+import { PROJECT_COLORS } from './settings';
 
 const NOW = Date.parse('2026-12-06T12:00:00Z');
 const REFRESH = 1000;
@@ -171,6 +172,32 @@ describe('BoardPage', () => {
 		expect(stripe.className).toContain('parent-2');
 		expect(stripe.getAttribute('title')).toBe('Subtask of #113 Epic');
 		expect(card('Plan it').querySelector('.stripe')).toBeNull();
+	});
+
+	it("uses each project's assigned color for its cards' borders", async () => {
+		const tasks = PROJECT_COLORS.map((color, i) =>
+			summary({ id: `${i + 20}`, vikunjaId: i + 120, project: color, title: `${color} task` })
+		);
+		tasks.push(summary({ id: '30', vikunjaId: 130, project: 'plain', title: 'plain task' }));
+		const projects = [...PROJECT_COLORS.map((color) => projectEntry(color, { color })), projectEntry('plain')];
+		renderPage({ load: loader(boardPage(board(tasks, [], null), projects)), project: null });
+		await settle();
+		for (const color of PROJECT_COLORS) {
+			expect(card(`${color} task`).classList.contains(`project-${color}`)).toBe(true);
+		}
+		for (const color of PROJECT_COLORS) {
+			expect(card('plain task').classList.contains(`project-${color}`)).toBe(false);
+		}
+	});
+
+	it("draws an RGB project color as its cards' border", async () => {
+		const tasks = [summary({ id: '40', vikunjaId: 140, project: 'rgb', title: 'rgb task' })];
+		tasks.push(summary({ id: '41', vikunjaId: 141, project: 'plain', title: 'plain task' }));
+		const projects = [projectEntry('rgb', { color: '#123abc' }), projectEntry('plain')];
+		renderPage({ load: loader(boardPage(board(tasks, [], null), projects)), project: null });
+		await settle();
+		expect(card('rgb task').style.borderColor).toBe('rgb(18, 58, 188)');
+		expect(card('plain task').style.borderColor).toBe('');
 	});
 
 	it('says when a column holds fewer tasks than its total', async () => {

@@ -18,7 +18,7 @@ func settingsStore() *graphtest.Store {
 }
 
 const editSettings = `mutation { updateProjectSettings(project: "gordon", settings: {defaultAgent: "gpt-sol",
-	defaultMode: DISCUSS, reviewers: [], concurrencySlots: 4, fixSuggestions: true}) { defaultAgent updatedBy } }`
+	defaultMode: PLAN, reviewers: [], concurrencySlots: 4, fixSuggestions: true}) { defaultAgent updatedBy } }`
 
 // TestSettingsEditRecordsTheOwner: the API's owner, the one caller it
 // answers, is the editor an edit of a project's settings records.

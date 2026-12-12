@@ -10,8 +10,12 @@ import (
 
 // Reads is the fresh upstream state the router reads to decide an event.
 type Reads struct {
-	// Task is the Vikunja task to read; 0 for none.
-	Task int64
+	// Task is the Vikunja task to read; 0 for none. Branch is, in its
+	// place, the task a kelos/task-<Gordon id> agent branch names, which
+	// the reader resolves to its Vikunja id and reads as Task (the zero
+	// ref for none: a kelos/vikunja-<id> branch sets Task).
+	Task   int64
+	Branch run.TaskRef
 	// PullRequest reads the event's pull request, Files its changed files.
 	PullRequest, Files bool
 	// OwnerRequest marks an owner request (`/gordon` or implicit), whose
@@ -41,7 +45,7 @@ type Reads struct {
 	// It is read after the pull request, and only when the fresh one is
 	// an agent pull request (AgentPR).
 	ReviewInline bool
-	// TaskPullRequest reads, for a re-review command, the task's agent
+	// TaskPullRequest reads, for a re-review, a move or a delete command, the task's agent
 	// pull request (the latest Gordon linked to it) into
 	// State.PullRequest.
 	TaskPullRequest bool
@@ -121,8 +125,8 @@ func (r Router) Reads(ev event.Event) Reads {
 		if c == nil || ev.Actor != p.VikunjaOwner {
 			break
 		}
-		if name, ok := WordCommand(c.Body, p.Trigger); ok {
-			return commandReads(ev.Vikunja.Task.ID, event.Command{Name: name})
+		if cmd, ok := CommentCommand(c.Body, p.Trigger, c.ID); ok {
+			return commandReads(ev.Vikunja.Task.ID, cmd)
 		}
 		if isRequest(c.Body, p.Trigger, true) || r.implicitTask(ev) {
 			return Reads{Task: ev.Vikunja.Task.ID, OwnerRequest: true}
@@ -154,8 +158,11 @@ func (r Router) Reads(ev event.Event) Reads {
 		if reviews {
 			out.LinkedTask = proj.Name
 		}
-		if id, ok := run.TaskIDFromBranch(ev.GitHub.PullRequest.HeadRef); ok && links {
-			out.Task, out.Steps = id, ev.Action == closedAction
+		if ref, ok := run.ParseBranch(ev.GitHub.PullRequest.HeadRef); ok && links {
+			out.Steps = ev.Action == closedAction
+			if out.Task = ref.ID; ref.Gordon {
+				out.Task, out.Branch = 0, ref
+			}
 		}
 		return out
 	}

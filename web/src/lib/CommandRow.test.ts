@@ -27,9 +27,10 @@ function setup(commands: RowCommandSpec[], sent: Tracked[] = [], busy: string[] 
 	return { onsend, onretry, ondismiss };
 }
 
-const REVIEW = rowCommands('REVIEW', [{ number: 72 }]);
-const RUNNING = rowCommands('RUNNING', []);
-const BACKLOG = rowCommands('BACKLOG', []);
+const LIVE = [{ family: 'task-implement', state: 'active' }];
+const REVIEW = rowCommands('REVIEW', [{ number: 72 }], []);
+const RUNNING = rowCommands('RUNNING', [], LIVE);
+const BACKLOG = rowCommands('BACKLOG', [], []);
 
 describe('CommandRow', () => {
 	it('sets the agent picked, then shows its prompt again', async () => {
@@ -50,6 +51,51 @@ describe('CommandRow', () => {
 		expect(select.value).toBe('');
 	});
 
+	it('moves the task to the project picked once confirmed, then shows its prompt again', async () => {
+		const onmove = vi.fn();
+		render(CommandRow, {
+			commands: [],
+			projects: ['dummy', 'sillage'],
+			sent: [],
+			busy: new Set<string>(),
+			onsend: vi.fn(),
+			onretry: vi.fn(),
+			ondismiss: vi.fn(),
+			onmove
+		});
+		const select = screen.getByRole('combobox', { name: 'Move to project' }) as HTMLSelectElement;
+		expect(within(select).getAllByRole('option').map((o) => o.textContent)).toEqual(['Move to…', 'dummy', 'sillage']);
+		await fireEvent.change(select, { target: { value: 'sillage' } });
+		expect(select.value).toBe('');
+		expect(onmove).not.toHaveBeenCalled();
+		const confirm = screen.getByRole('group', { name: 'Confirm move' });
+		expect(within(confirm).getByRole('alert').textContent).toBe('Move this task to sillage?');
+		await fireEvent.click(within(confirm).getByRole('button', { name: 'Keep as is' }));
+		expect(screen.queryByRole('group', { name: 'Confirm move' })).toBeNull();
+		await fireEvent.change(select, { target: { value: 'dummy' } });
+		await fireEvent.click(within(screen.getByRole('group', { name: 'Confirm move' })).getByRole('button', { name: 'Move' }));
+		expect(onmove.mock.calls).toEqual([['dummy']]);
+		expect(screen.queryByRole('group', { name: 'Confirm move' })).toBeNull();
+	});
+
+	it('waits with the move select while a move is on its way', () => {
+		render(CommandRow, {
+			commands: [],
+			projects: ['dummy'],
+			sent: [],
+			busy: new Set(['moveTask']),
+			onsend: vi.fn(),
+			onretry: vi.fn(),
+			ondismiss: vi.fn()
+		});
+		expect((screen.getByRole('combobox', { name: 'Move to project' }) as HTMLSelectElement).disabled).toBe(true);
+	});
+
+	it('offers no move select without projects', () => {
+		setup(REVIEW);
+		expect(screen.queryByRole('combobox', { name: 'Move to project' })).toBeNull();
+	});
+
 	it('offers no agent select without agents', () => {
 		setup(REVIEW);
 		expect(screen.queryByRole('combobox', { name: 'Change agent' })).toBeNull();
@@ -59,11 +105,11 @@ describe('CommandRow', () => {
 		setup(REVIEW);
 		const row = screen.getByRole('group', { name: 'No-model commands' });
 		expect(within(row).getAllByRole('button').map((b) => b.textContent?.trim())).toEqual([
-			'Start',
 			'Re-review',
-			'Merge when green',
+			'Auto merge',
 			'Close as done',
-			"Close as won't do"
+			"Close as won't do",
+			'Delete'
 		]);
 	});
 
@@ -72,10 +118,34 @@ describe('CommandRow', () => {
 		expect(screen.queryByRole('region', { name: 'Commands' })).toBeNull();
 	});
 
-	it('sends a re-review and a merge when green in one click', async () => {
+	it('shows auto merge off as an unpressed button', () => {
+		setup(REVIEW);
+		const button = screen.getByRole<HTMLButtonElement>('button', { name: 'Auto merge' });
+		expect(button.getAttribute('aria-pressed')).toBe('false');
+		expect(button.classList.contains('on')).toBe(false);
+		expect(button.disabled).toBe(false);
+	});
+
+	it('shows auto merge on as a pressed button that sends nothing', async () => {
+		const { onsend } = setup(rowCommands('REVIEW', [{ number: 72 }], [], false, false, true));
+		const button = screen.getByRole<HTMLButtonElement>('button', { name: 'Auto merge on' });
+		expect(button.getAttribute('aria-pressed')).toBe('true');
+		expect(button.classList.contains('on')).toBe(true);
+		expect(button.title).toBe('Auto merge is on: the pull request is merged once its checks and reviews pass');
+		expect(button.disabled).toBe(true);
+		await fireEvent.click(button);
+		expect(onsend).not.toHaveBeenCalled();
+	});
+
+	it('marks no other command as a toggle', () => {
+		setup(REVIEW);
+		expect(screen.getByRole('button', { name: 'Re-review' }).hasAttribute('aria-pressed')).toBe(false);
+	});
+
+	it('sends a re-review and an auto merge in one click', async () => {
 		const { onsend } = setup(REVIEW);
 		await fireEvent.click(screen.getByRole('button', { name: 'Re-review' }));
-		await fireEvent.click(screen.getByRole('button', { name: 'Merge when green' }));
+		await fireEvent.click(screen.getByRole('button', { name: 'Auto merge' }));
 		expect(onsend.mock.calls.map(([spec]) => spec.command)).toEqual(['rereview', 'mergeWhenGreen']);
 		expect(screen.queryByRole('group', { name: 'Confirm' })).toBeNull();
 	});
@@ -85,20 +155,18 @@ describe('CommandRow', () => {
 		const row = within(screen.getByRole('group', { name: 'No-model commands' }));
 		expect(row.getAllByRole('button').map((b) => [b.textContent?.trim(), b.classList.contains('primary')])).toEqual([
 			['Start', true],
-			['Merge when green', false],
+			['Auto merge', false],
 			['Close as done', false],
-			["Close as won't do", false]
+			["Close as won't do", false],
+			['Delete', false]
 		]);
 	});
 
-	it('asks before Start, and sends startTask once confirmed', async () => {
+	it('sends startTask at once, with no confirmation', async () => {
 		const { onsend } = setup(BACKLOG);
 		await fireEvent.click(screen.getByRole('button', { name: 'Start' }));
-		expect(onsend).not.toHaveBeenCalled();
-		const confirm = screen.getByRole('group', { name: 'Confirm' });
-		expect(within(confirm).getByRole('alert').textContent).toBe("Start this task's agent?");
-		await fireEvent.click(within(confirm).getByRole('button', { name: 'Start' }));
 		expect(onsend.mock.calls.map(([spec]) => spec.command)).toEqual(['startTask']);
+		expect(screen.queryByRole('group', { name: 'Confirm' })).toBeNull();
 	});
 
 	it('holds Start while a start is on its way', () => {
@@ -109,7 +177,12 @@ describe('CommandRow', () => {
 	it.each([
 		['Close as done', 'completeTask', 'Close this task as done? Its runs are cancelled.'],
 		["Close as won't do", 'closeTask', "Close this task as won't do? Its runs are cancelled."],
-		['Cancel', 'cancelTask', "Cancel this task's run? Its work so far stays on the branch."]
+		['Cancel', 'cancelTask', "Cancel this task's run? Its work so far stays on the branch."],
+		[
+			'Delete',
+			'deleteTask',
+			"Delete this task? Its runs are cancelled, its pull request closed, and it is closed as won't do and left out of the board, the list and the inbox."
+		]
 	])('asks before %s, and sends once confirmed', async (label, command, question) => {
 		const { onsend } = setup(RUNNING);
 		await fireEvent.click(screen.getByRole('button', { name: label }));
@@ -117,6 +190,16 @@ describe('CommandRow', () => {
 		const confirm = screen.getByRole('group', { name: 'Confirm' });
 		expect(within(confirm).getByRole('alert').textContent).toBe(question);
 		await fireEvent.click(within(confirm).getByRole('button', { name: label }));
+		expect(onsend.mock.calls.map(([spec]) => spec.command)).toEqual([command]);
+		expect(screen.queryByRole('group', { name: 'Confirm' })).toBeNull();
+	});
+
+	it.each([
+		['Close as done', 'completeTask'],
+		["Close as won't do", 'closeTask']
+	])('sends %s at once when no run is live', async (label, command) => {
+		const { onsend } = setup(BACKLOG);
+		await fireEvent.click(screen.getByRole('button', { name: label }));
 		expect(onsend.mock.calls.map(([spec]) => spec.command)).toEqual([command]);
 		expect(screen.queryByRole('group', { name: 'Confirm' })).toBeNull();
 	});
@@ -132,7 +215,7 @@ describe('CommandRow', () => {
 	it('holds the button of a command still on its way', () => {
 		setup(REVIEW, [item()], ['rereview']);
 		expect(screen.getByRole<HTMLButtonElement>('button', { name: 'Re-review' }).disabled).toBe(true);
-		expect(screen.getByRole<HTMLButtonElement>('button', { name: 'Merge when green' }).disabled).toBe(false);
+		expect(screen.getByRole<HTMLButtonElement>('button', { name: 'Auto merge' }).disabled).toBe(false);
 	});
 
 	it("shows each command's result: sending, waiting, done, refused, unchanged", () => {
@@ -141,7 +224,7 @@ describe('CommandRow', () => {
 			item({ key: 'b' }),
 			item({ key: 'c', outcome: { state: 'recorded' } }),
 			item({ key: 'd', outcome: { state: 'refused', unchanged: false, reason: 'no-open-pull-request' } }),
-			item({ key: 'e', label: 'Merge when green', outcome: { state: 'refused', unchanged: true, reason: 'auto-merge-set' } })
+			item({ key: 'e', label: 'Auto merge', outcome: { state: 'refused', unchanged: true, reason: 'auto-merge-set' } })
 		]);
 		const rows = within(screen.getByRole('list', { name: 'Commands sent' })).getAllByRole('listitem');
 		expect(rows.map((r) => r.querySelector('.chip')?.textContent)).toEqual([

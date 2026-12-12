@@ -76,14 +76,10 @@ func (e *Executor) linkProposal(ctx context.Context, project int64, key string, 
 	if p.State != route.ProposalRejected {
 		return false, nil
 	}
-	label, err := e.labelID(ctx, route.WontDoLabel)
-	if err != nil {
-		return false, err
-	}
 	if !hasLabel(t, route.WontDoLabel) {
-		if err := e.W.AddLabel(ctx, t.ID, label); err != nil {
+		if err := e.putLabel(ctx, t.ID, route.WontDoLabel, "", true); err != nil {
 			return false, err
 		}
 	}
-	return true, e.W.MarkDone(ctx, t.ID)
+	return true, e.Gordon.CloseGordonTask(ctx, t.ID)
 }

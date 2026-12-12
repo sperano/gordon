@@ -78,11 +78,14 @@ func TestCommandCreateTask(t *testing.T) {
 // project's defaults; another agent than the default takes its own
 // effort, not the default agent's.
 func TestCommandCreateTaskTypedFields(t *testing.T) {
+	r := router()
+	r.Choices = route.ResourceChoices{Cores: []string{"cores:8"}, Memory: []string{"memory:16"}}
 	nt := event.CommandNewTask{Title: "T", Description: "d", Agent: "gpt-sol", Mode: event.NewTaskDo, Local: true,
-		ManualSteps: true, Send: true, Relations: []event.CommandRelation{{Kind: event.RelationParent, Other: 7},
+		ManualSteps: true, Send: true, Cores: "cores:8", Memory: "memory:16", Relations: []event.CommandRelation{{Kind: event.RelationParent, Other: 7},
 			{Kind: event.RelationBlockedBy, Other: 9}, {Kind: event.RelationRelated, Other: 11}}}
-	spec := createSpec(t, router().DecideAuthenticated(createCmd(t, "sillage", nt), sillageDefaults(), replay.Ledger{}))
+	spec := createSpec(t, r.DecideAuthenticated(createCmd(t, "sillage", nt), sillageDefaults(), replay.Ledger{}))
 	want := route.NewTaskSpec{Title: "T", Description: "<p>d</p>", Project: "sillage", Agent: "gpt-sol", Mode: "do",
+		Cores: "cores:8", Memory: "memory:16",
 		Labels: []string{route.LocalLabel, route.ManualStepsLabel}, Then: route.ThenStart,
 		Relations: []route.NewTaskRelation{{Kind: "parenttask", Other: 7}, {Kind: "blocked", Other: 9}, {Kind: "related", Other: 11}}}
 	if !reflect.DeepEqual(spec, want) {
@@ -91,6 +94,21 @@ func TestCommandCreateTaskTypedFields(t *testing.T) {
 	nt = event.CommandNewTask{Title: "T", Agent: "gpt-sol", Effort: "xhigh"}
 	if spec = createSpec(t, router().DecideAuthenticated(createCmd(t, "sillage", nt), sillageDefaults(), replay.Ledger{})); spec.Effort != "xhigh" || spec.Then != "" {
 		t.Fatalf("spec %+v, want effort xhigh and nothing after the creation", spec)
+	}
+}
+
+// TestCommandCreateTaskAutoMerge: an auto-merge task carries the
+// policy's auto-merge label, apart from its plain labels (the executor
+// adds it as the trusted creator made it); without it, none.
+func TestCommandCreateTaskAutoMerge(t *testing.T) {
+	nt := event.CommandNewTask{Title: "T", Mode: event.NewTaskDo, AutoMerge: true}
+	spec := createSpec(t, router().DecideAuthenticated(createCmd(t, "sillage", nt), sillageDefaults(), replay.Ledger{}))
+	if spec.AutoMergeLabel != "auto-merge" || len(spec.Labels) != 0 {
+		t.Fatalf("spec %+v, want auto-merge label \"auto-merge\" and no plain label", spec)
+	}
+	nt.AutoMerge = false
+	if spec = createSpec(t, router().DecideAuthenticated(createCmd(t, "sillage", nt), sillageDefaults(), replay.Ledger{})); spec.AutoMergeLabel != "" {
+		t.Fatalf("spec %+v, want no auto-merge label", spec)
 	}
 }
 
@@ -154,6 +172,12 @@ func TestCommandCreateTaskRefusals(t *testing.T) {
 	for i := range noAgent.Config.Projects {
 		noAgent.Config.Projects[i].AutoAssignVariant = ""
 	}
+	noCreator := router()
+	noCreator.Config.Policy.AutoMergeLabelCreator = ""
+	noLabel := router()
+	noLabel.Config.Policy.AutoMergeLabel = ""
+	resources := router()
+	resources.Choices = route.ResourceChoices{Cores: []string{"cores:8"}, Memory: []string{"memory:16"}}
 	cases := []struct {
 		name   string
 		r      route.Router
@@ -170,7 +194,13 @@ func TestCommandCreateTaskRefusals(t *testing.T) {
 			event.CommandNewTask{Title: "T", Agent: "gpt-sol", Effort: "max"}, route.ReasonUnknownEffort},
 		{"an effort for an agent that takes none", router(), sillageDefaults(),
 			event.CommandNewTask{Title: "T", Agent: "deepseek", Effort: "low"}, route.ReasonUnknownEffort},
+		{"unknown cores", resources, sillageDefaults(), event.CommandNewTask{Title: "T", Cores: "cores:2"}, route.ReasonUnknownNewTaskCores},
+		{"unknown memory", resources, sillageDefaults(), event.CommandNewTask{Title: "T", Memory: "memory:4"}, route.ReasonUnknownNewTaskMemory},
 		{"ask without a lane", router(), sillageDefaults(), event.CommandNewTask{Title: "T", Mode: "ask"}, route.ReasonAskOff},
+		{"auto-merge without a trusted creator", noCreator, sillageDefaults(),
+			event.CommandNewTask{Title: "T", AutoMerge: true}, route.ReasonAutoMergeOff},
+		{"auto-merge without a label", noLabel, sillageDefaults(),
+			event.CommandNewTask{Title: "T", AutoMerge: true}, route.ReasonAutoMergeOff},
 	}
 	for _, c := range cases {
 		t.Run(c.name, func(t *testing.T) {

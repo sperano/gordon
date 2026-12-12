@@ -10,6 +10,7 @@
 	import NewProjectPage from './lib/NewProjectPage.svelte';
 	import NewTaskPanel from './lib/NewTaskPanel.svelte';
 	import ParentPage from './lib/ParentPage.svelte';
+	import SearchPage from './lib/SearchPage.svelte';
 	import SettingsPage from './lib/SettingsPage.svelte';
 	import SidebarProjects from './lib/SidebarProjects.svelte';
 	import TaskPage from './lib/TaskPage.svelte';
@@ -17,18 +18,24 @@
 	import type { Fetch } from './lib/api';
 	import { loadBoard, markProject, sendCommand } from './lib/board';
 	import { cancelBuild, loadBuildsStatus as readBuildsStatus, type BuildsStatus } from './lib/builds';
+	import { buildTarget } from './lib/buildsview';
+	import { loadBuildOutput } from './lib/buildoutput';
 	import { openBuildsStream, type OpenBuildsStream } from './lib/buildsstream';
 	import { commandsApi } from './lib/commands';
+	import { descriptionsApi } from './lib/description';
 	import { attachApi } from './lib/attachments';
+	import { avatarURL } from './lib/avatar';
 	import { loadCost } from './lib/cost';
 	import { isShortcut } from './lib/dialog';
 	import { loadInbox, type Inbox } from './lib/inbox';
-	import { loadLimits as readLimits, type AccountLimit } from './lib/limits';
+	import { loadLimits as readLimits, type HeaderLimits } from './lib/limits';
 	import { newProjectApi } from './lib/newproject';
 	import { newTaskApi } from './lib/newtask';
 	import { loadParent } from './lib/parent';
 	import { relationsApi } from './lib/relations';
 	import { routeOf } from './lib/route';
+	import { queryOf, searchTasks, SEARCH_PATH } from './lib/search';
+	import { priorityApi } from './lib/priority';
 	import { snoozeApi } from './lib/snooze';
 	import { settingsApi, settingsHref } from './lib/settings';
 	import { boardProject, loadProjects as readProjects } from './lib/sidebar';
@@ -41,12 +48,16 @@
 	interface Props {
 		/** The path the page shows (location.pathname). */
 		pathname?: string;
+		/** The address's search part (location.search): the search page's query. */
+		search?: string;
+		/** The page's fragment (location.hash): the builds page's target build. */
+		hash?: string;
 		/** Reads the inbox (the web API through fetch). */
 		load?: () => Promise<Inbox>;
-		/** Reads the accounts' limits the header shows (the web API through fetch). */
-		loadLimits?: () => Promise<AccountLimit[]>;
+		/** Reads the accounts' and GitHub's limits the header shows (the web API through fetch). */
+		loadLimits?: () => Promise<HeaderLimits>;
 		/** Reads the projects the navigation lists (the web API through fetch). */
-		loadProjects?: () => Promise<string[]>;
+		loadProjects?: () => Promise<import('./lib/board').ProjectEntry[]>;
 		now?: () => number;
 		/** The web API's transport, for the thread page. */
 		fetchFn?: Fetch;
@@ -60,10 +71,14 @@
 		subscribeBuilds?: OpenBuildsStream;
 		/** Loads another page (location.assign by default). */
 		go?: (href: string) => void;
+		/** Puts an address in place of the page's without loading it (history.replaceState by default). */
+		replaceURL?: (href: string) => void;
 	}
 
 	let {
 		pathname = window.location.pathname,
+		search = window.location.search,
+		hash = window.location.hash,
 		load = () => loadInbox((input, init) => fetch(input, init)),
 		loadLimits = () => readLimits((input, init) => fetch(input, init)),
 		loadProjects = () => readProjects((input, init) => fetch(input, init)),
@@ -73,7 +88,8 @@
 		newKey,
 		loadBuildsStatus = () => readBuildsStatus((input, init) => fetch(input, init)),
 		subscribeBuilds,
-		go = (href) => window.location.assign(href)
+		go = (href) => window.location.assign(href),
+		replaceURL = (href) => window.history.replaceState(null, '', href)
 	}: Props = $props();
 
 	/** Whether the builds page has its link: hidden until the API says the builds are on. */
@@ -107,6 +123,7 @@
 		settings: 'Settings',
 		'new-project': 'New project',
 		builds: 'Builds',
+		search: 'Search',
 		'not-found': 'Not found'
 	} as const;
 	const heading = $derived(
@@ -114,7 +131,9 @@
 			? `${route.project ?? 'All projects'} / ${headings[route.page]}`
 			: route.page === 'settings' && route.project !== null
 				? `${route.project} / Settings`
-				: headings[route.page]
+				: route.page === 'task'
+					? `${headings.task} ${route.id}`
+					: headings[route.page]
 	);
 
 	/** The key that opens the quick-add line from any page. */
@@ -122,14 +141,18 @@
 	/** The key that goes to the inbox from any other page. */
 	const INBOX_KEY = 'i';
 	const INBOX_HREF = '/';
+	/** The key that goes to the search page from any other page. */
+	const SEARCH_KEY = '/';
 	const tasks = $derived(newTaskApi(fetchFn));
 	const commands = $derived(commandsApi(fetchFn));
+	const descriptions = $derived(descriptionsApi(fetchFn));
 	const settings = $derived(settingsApi(fetchFn));
 	const tokens = $derived(tokensApi(fetchFn));
 	const projects = $derived(newProjectApi(fetchFn));
 	const relations = $derived(relationsApi(fetchFn));
 	const attach = $derived(attachApi(fetchFn));
 	const snooze = $derived(snoozeApi(fetchFn));
+	const priority = $derived(priorityApi(fetchFn));
 	let adding = $state(false);
 	/** The board or list on screen, told of each task stored so it reads until the task shows. */
 	let boardPage = $state<{ created: (project: string) => void } | undefined>();
@@ -141,6 +164,9 @@
 		} else if (!adding && route.page !== 'inbox' && isShortcut(e, INBOX_KEY)) {
 			e.preventDefault();
 			go(INBOX_HREF);
+		} else if (!adding && route.page !== 'search' && isShortcut(e, SEARCH_KEY)) {
+			e.preventDefault();
+			go(SEARCH_PATH);
 		}
 	}
 </script>
@@ -151,13 +177,18 @@
 <div class="shell">
 	<nav class="nav" aria-label="Gordon">
 		<div class="brand">
+			<img class="portrait" src={avatarURL('gordon')} alt="" />
 			<span class="name">gordon</span>
-			<span class="tagline">one app, one ledger</span>
 		</div>
 		<ul class="links">
 			<li>
 				<a href={INBOX_HREF} aria-keyshortcuts={INBOX_KEY} aria-current={route.page === 'inbox' ? 'page' : undefined}
 					>Inbox <kbd aria-hidden="true">{INBOX_KEY}</kbd></a
+				>
+			</li>
+			<li>
+				<a href={SEARCH_PATH} aria-keyshortcuts={SEARCH_KEY} aria-current={route.page === 'search' ? 'page' : undefined}
+					>Search <kbd aria-hidden="true">{SEARCH_KEY}</kbd></a
 				>
 			</li>
 			<li>
@@ -205,8 +236,11 @@
 					{commands}
 					{relations}
 					{tasks}
+					{descriptions}
+					decide={(decision, id, key, proposals) => sendDecision(fetchFn, decision, id, key, proposals)}
 					{attach}
 					{snooze}
+					{priority}
 					{newKey}
 					{now}
 				/>
@@ -215,6 +249,7 @@
 					id={route.id}
 					load={(id) => loadParent(fetchFn, id)}
 					decide={(decision, id, key, proposals) => sendDecision(fetchFn, decision, id, key, proposals)}
+					outcome={commands.outcome}
 					{now}
 					{relations}
 					{newKey}
@@ -242,7 +277,18 @@
 			{:else if route.page === 'list'}
 				<ListPage bind:this={boardPage} project={route.project} load={(project) => loadBoard(fetchFn, project)} {now} />
 			{:else if route.page === 'builds'}
-				<BuildsPage subscribe={builds} cancel={(id) => cancelBuild(fetchFn, id)} {now} />
+				<BuildsPage
+					subscribe={builds}
+					cancel={(id) => cancelBuild(fetchFn, id)}
+					output={{
+						stream: (name) => loadBuildOutput(fetchFn, name),
+						events: (uid, after) => loadRunEvents(fetchFn, uid, after)
+					}}
+					{now}
+					linked={buildTarget(hash)}
+				/>
+			{:else if route.page === 'search'}
+				<SearchPage initial={queryOf(search)} search={(q) => searchTasks(fetchFn, q)} replace={replaceURL} {now} />
 			{:else if route.page === 'settings'}
 				<SettingsPage project={route.project} api={settings} {tokens} {now} />
 			{:else if route.page === 'new-project'}
@@ -292,6 +338,12 @@
 	.brand {
 		display: flex;
 		flex-direction: column;
+		align-items: center;
+	}
+	.portrait {
+		width: var(--brand-portrait);
+		height: var(--brand-portrait);
+		image-rendering: pixelated;
 	}
 	.links {
 		list-style: none;
@@ -334,10 +386,6 @@
 	.name {
 		font-size: var(--font-size-xl);
 		font-weight: 700;
-	}
-	.tagline {
-		color: var(--color-nav-muted);
-		font-size: var(--font-size-xs);
 	}
 	.page {
 		display: flex;

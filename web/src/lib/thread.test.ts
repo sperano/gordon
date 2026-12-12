@@ -29,6 +29,9 @@ function api(...answers: unknown[]): { fetchFn: Fetch; requests: { query: string
 	return { fetchFn, requests };
 }
 
+/** A build a task's merge started. */
+const TASK_BUILD = { id: 'push-0123456789ab-a1b2c3', image: 'gordon', environment: 'hollingsworth', state: 'succeeded', result: null };
+
 function page(from: number, count: number, next: string | null) {
 	return { entries: Array.from({ length: count }, (_, i) => entry(from + i)), next };
 }
@@ -57,7 +60,12 @@ describe('task field list', () => {
 		updatedAt: true,
 		snoozedUntil: true,
 		snoozedUntilUnblocked: true,
-		openBlockers: true
+		openBlockers: true,
+		cores: true,
+		memory: true,
+		autoMerge: true,
+		deleted: true,
+		priority: true
 	};
 
 	it.each([
@@ -73,7 +81,18 @@ describe('task field list', () => {
 
 describe('loadThread', () => {
 	it('reads the task with its first transcript page', async () => {
-		const t = thread({ runStreams: [stream('aa')] });
+		const t = thread({
+			task: { ...thread().task, cores: 'cores-8', memory: null },
+			coreChoices: [{ name: 'cores-8', cores: 8 }],
+			memoryChoices: [{ name: '16Gi', memory: '16Gi' }],
+			runStreams: [stream('aa')],
+			builds: [TASK_BUILD],
+			ownProposal: { id: '8', state: 'PROPOSED', parent: { id: '3', title: 'Epic' } },
+			agentSubtasks: {
+				proposals: [{ id: '5', title: 'P5', mode: 'DO', state: 'PROPOSED', task: null, blockedBy: [], outcome: null }],
+				wake: { id: '6', members: ['5'] }
+			}
+		});
 		const { entries, truncated, ...side } = t;
 		void entries;
 		void truncated;
@@ -84,14 +103,21 @@ describe('loadThread', () => {
 	});
 
 	it("asks for each entry's key and the responders the task takes", async () => {
-		expect(TASK_QUERY).toContain('messageModes');
-		expect(SIDE_QUERY).toContain('messageModes');
-		expect(TASK_QUERY).toContain('snoozedUntil snoozedUntilUnblocked openBlockers');
-		expect(SIDE_QUERY).toContain('snoozedUntil snoozedUntilUnblocked openBlockers');
+		for (const q of [TASK_QUERY, SIDE_QUERY]) {
+			expect(q).toContain('messageModes');
+			expect(q).toContain('snoozedUntil snoozedUntilUnblocked openBlockers priority');
+			expect(q).toContain('ownProposal { id state parent { id title } }');
+			expect(q).toContain('proposals { id title mode state task blockedBy outcome failure }');
+			expect(q).toContain('builds { id image environment state result }');
+			expect(q).toContain('effort cores memory local');
+			expect(q).toContain('coreChoices { name cores }');
+			expect(q).toContain('memoryChoices { name memory }');
+		}
 		for (const q of [TASK_QUERY, TRANSCRIPT_QUERY]) {
 			expect(q).toContain('entries { id at source kind author reviewer detail ref body key }');
 		}
-		const { task, ...rest } = thread({ messageModes: ['DO'] });
+		const base = thread({ messageModes: ['DO'] });
+		const { task, ...rest } = { ...base, task: { ...base.task, priority: 'HIGH' as const } };
 		const { entries, truncated, ...side } = rest;
 		void entries;
 		void truncated;
@@ -100,6 +126,7 @@ describe('loadThread', () => {
 		expect(got?.messageModes).toEqual(['DO']);
 		expect(got?.entries[0].key).toBe('command/task/1001/web-k');
 		expect(got?.task).toEqual(task);
+		expect(got?.task.priority).toBe('HIGH');
 	});
 
 	it('reads every further page after the last', async () => {
@@ -144,9 +171,17 @@ describe('loadThread', () => {
 
 describe('loadSide', () => {
 	it('reads what surrounds the thread', async () => {
+		const ownProposal = { id: '8', state: 'PROPOSED' as const, parent: { id: '3', title: 'Epic' } };
+		const agentSubtasks = { proposals: [], wake: null };
 		const { task, relations, siblings, pullRequests, runs, runStreams } = thread({ runStreams: [stream('aa')] });
-		const { fetchFn, requests } = api({ task: { ...task, relations, siblings, pullRequests, runs, runStreams } });
-		expect(await loadSide(fetchFn, '1')).toEqual({ task, relations, siblings, pullRequests, runs, runStreams });
+		const builds = [TASK_BUILD];
+		const description = 'Edited *here*';
+		const descriptionFormat = 'MARKDOWN' as const;
+		const coreChoices = [{ name: 'cores-2', cores: 2 }];
+		const memoryChoices = [{ name: '8Gi', memory: '8Gi' }];
+		const side = { description, descriptionFormat, relations, siblings, pullRequests, builds, runs, runStreams, agentSubtasks, ownProposal, coreChoices, memoryChoices };
+		const { fetchFn, requests } = api({ task: { ...task, ...side } });
+		expect(await loadSide(fetchFn, '1')).toEqual({ task, ...side });
 		expect(requests).toEqual([{ query: SIDE_QUERY, variables: { id: '1' } }]);
 		expect(await loadSide(api({ task: null }).fetchFn, '1')).toBeNull();
 	});
@@ -200,7 +235,70 @@ describe('placeRuns', () => {
 			{ taskUid: 'a', runName: 'impl' },
 			{ taskUid: 'b', runName: 'impl' }
 		]);
-		expect(items.map((i) => (i.kind === 'entry' ? i.entry.id : i.uid))).toEqual(['1', '2', 'a', '3', '4', 'b', '5']);
+		expect(items.map((i) => (i.kind === 'entry' ? i.entry.id : i.uid))).toEqual(['1', 'a', 'b', '5']);
+	});
+
+	it('leaves out the run and command events, which the history shows', () => {
+		const entries = [
+			entry(1, { source: 'gordon', kind: 'command', detail: 'start claude-opus' }),
+			entry(2, { kind: 'run_event', detail: 'queued', ref: 'impl' }),
+			entry(3, { kind: 'run_event', detail: 'failed', ref: 'impl' }),
+			entry(4, { kind: 'pr_event', detail: 'opened' }),
+			entry(5, { kind: 'subtask_event', detail: 'created' }),
+			entry(6, { kind: 'step', detail: 'done' }),
+			entry(7, { kind: 'notice', detail: 'started' })
+		];
+		expect(placeRuns(entries, []).map((i) => (i.kind === 'entry' ? i.entry.id : i.uid))).toEqual(['4', '5', '6', '7']);
+	});
+
+	it("leaves out Gordon's terse start notices and keeps its other notices", () => {
+		const entries = [
+			entry(1, { source: 'gordon', kind: 'notice', detail: 'start', body: '`grdn-1-gordon-impl-opus`' }),
+			entry(2, { source: 'gordon', kind: 'notice', detail: 'failed' }),
+			entry(3, { source: 'gordon', kind: 'notice', detail: 'pr-open' }),
+			entry(4, { kind: 'agent_reply', detail: 'start' }),
+			entry(5, { source: 'gordon', kind: 'notice', detail: 'start', body: '[grdn-1-gordon-impl-opus](https://gordon.example/tasks/1)\n' })
+		];
+		expect(placeRuns(entries, []).map((i) => (i.kind === 'entry' ? i.entry.id : i.uid))).toEqual(['2', '3', '4']);
+	});
+
+	it('keeps a verbose start notice, whose model and effort the run output does not show', () => {
+		const verbose = 'TASK STARTED.\n\n| | |\n|---|---|\n| MODEL | `opus` |\n| EFFORT | `high` |\n| KELOS TASK | `grdn-1-gordon-impl-opus` |';
+		const entries = [entry(1, { source: 'gordon', kind: 'notice', detail: 'start', body: verbose })];
+		expect(placeRuns(entries, []).map((i) => (i.kind === 'entry' ? i.entry.id : i.uid))).toEqual(['1']);
+	});
+
+	it('leaves out a terse start notice recorded as HTML and keeps a verbose one', () => {
+		const verbose =
+			'<p>THIS IS A JOB FOR A REAL AGENT.</p><table><tbody><tr><td>MODEL</td><td><code>opus</code></td></tr></tbody></table><p><a href="https://gordon.example/tasks/41">grdn-1</a></p>';
+		const entries = [
+			entry(1, { source: 'gordon', kind: 'notice', detail: 'start', body: '<p><a href="https://gordon.example/tasks/41">grdn-1</a></p>' }),
+			entry(2, { source: 'gordon', kind: 'notice', detail: 'start', body: '<p><code>grdn-1</code></p>' }),
+			entry(3, { source: 'gordon', kind: 'notice', detail: 'start', body: verbose }),
+			entry(4, { source: 'gordon', kind: 'notice', detail: 'start', body: '<p>GOT IT!</p><p>DISCUSS MODE.</p>' })
+		];
+		expect(placeRuns(entries, []).map((i) => (i.kind === 'entry' ? i.entry.id : i.uid))).toEqual(['3', '4']);
+	});
+
+	it('keeps an empty or blank start notice', () => {
+		const entries = [
+			entry(1, { source: 'gordon', kind: 'notice', detail: 'start', body: '' }),
+			entry(2, { source: 'gordon', kind: 'notice', detail: 'start', body: '   ' })
+		];
+		expect(placeRuns(entries, []).map((i) => (i.kind === 'entry' ? i.entry.id : i.uid))).toEqual(['1', '2']);
+	});
+
+	it('leaves out blank messages and reviews, keeps blank notices and task creations', () => {
+		const entries = [
+			entry(1, { source: 'github', kind: 'review_verdict', author: 'gordon-cole-ai[bot]', detail: 'approve', body: '' }),
+			entry(2, { source: 'github', kind: 'agent_reply', author: 'gordon-cole-ai[bot]', body: '\n ' }),
+			entry(3, { source: 'github', kind: 'comment', body: '' }),
+			entry(4, { kind: 'owner_message', body: ' ' }),
+			entry(5, { source: 'github', kind: 'review_verdict', detail: 'approve', body: 'Looks good.' }),
+			entry(6, { source: 'gordon', kind: 'notice', detail: 'failed', body: '' }),
+			entry(7, { kind: 'task_created', body: '' })
+		];
+		expect(placeRuns(entries, []).map((i) => (i.kind === 'entry' ? i.entry.id : i.uid))).toEqual(['5', '6', '7']);
 	});
 
 	it('puts the runs whose start is not in the transcript after every entry, in order', () => {
@@ -208,7 +306,7 @@ describe('placeRuns', () => {
 			{ taskUid: 'a', runName: 'impl' },
 			{ taskUid: 'b', runName: 'review' }
 		]);
-		expect(items.map((i) => (i.kind === 'entry' ? i.entry.id : i.uid))).toEqual(['1', '2', 'a', 'b']);
+		expect(items.map((i) => (i.kind === 'entry' ? i.entry.id : i.uid))).toEqual(['1', 'a', 'b']);
 	});
 
 	it('does not place a run after another kind or detail naming it', () => {

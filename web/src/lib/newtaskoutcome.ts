@@ -14,6 +14,9 @@ export const CREATE_POLL_MS = 2_000;
 /** How long it keeps asking: past it, the board says the rest. */
 export const CREATE_POLL_LIMIT_MS = 2 * 60_000;
 
+/** How long the notice of a task Gordon created stays: the board shows the task from then on. */
+export const CREATED_NOTICE_MS = 5_000;
+
 /** An outcome as the form shows it: unknown once it stopped asking without one. */
 export type Watched = Outcome | { state: 'unknown' };
 
@@ -48,6 +51,12 @@ export function watchCreate(read: () => Promise<Outcome>, onoutcome: (o: Watched
 		);
 	}, pollMs);
 	return stop;
+}
+
+/** Whether the notice of a task with outcome o clears itself after CREATED_NOTICE_MS: only once
+ * Gordon created it; a refusal, a failure or no answer stays until the owner acts on it. */
+export function fades(o: Watched): boolean {
+	return o.state === 'recorded';
 }
 
 /** A stored task as its notice tells it. */

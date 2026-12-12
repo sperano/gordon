@@ -1,7 +1,8 @@
 import { act, fireEvent, render, screen, within } from '@testing-library/svelte';
 import { afterEach, describe, expect, it, vi } from 'vitest';
+import type { DescriptionsApi } from './description';
 import TaskPage from './TaskPage.svelte';
-import { CLOSED } from './taskstream';
+import { CLOSED, RECONNECT_NOTICE_DELAY_MS } from './taskstream';
 import { FakeSource } from './taskstream.fake';
 import type { RunEventPage, Thread, ThreadSide } from './thread';
 import { entry, related, runMessage, stream, thread } from './thread.fixture';
@@ -18,6 +19,7 @@ function sideOf(t: Thread): ThreadSide {
 
 interface Setup {
 	thread?: Thread | null | Error;
+	descriptions?: DescriptionsApi;
 	side?: ThreadSide | null;
 	pages?: RunEventPage[];
 	now?: () => number;
@@ -27,7 +29,7 @@ interface Setup {
 /** How often the clock is read in the test of the ages. */
 const CLOCK_TEST_MS = 1000;
 
-function setup({ thread: t = thread(), side, pages = [], now, clockMs }: Setup = {}) {
+function setup({ thread: t = thread(), side, pages = [], now, clockMs, descriptions }: Setup = {}) {
 	const sources: FakeSource[] = [];
 	const load = vi.fn(async () => {
 		if (t instanceof Error) {
@@ -48,6 +50,7 @@ function setup({ thread: t = thread(), side, pages = [], now, clockMs }: Setup =
 			return s;
 		},
 		defer: (render: () => void) => render(),
+		...(descriptions ? { descriptions } : {}),
 		...(now ? { now } : {}),
 		...(clockMs ? { clockMs } : {})
 	});
@@ -92,6 +95,57 @@ describe('TaskPage', () => {
 		expect(files.textContent).toContain('512 B · too large');
 	});
 
+	it('edits the description and shows what the API stored', async () => {
+		const edit = vi.fn(async () => ({ description: 'Now *Markdown*', descriptionFormat: 'MARKDOWN' as const }));
+		setup({ thread: thread({ description: '<p>From Vikunja</p>' }), descriptions: { edit } });
+		await settle();
+		await fireEvent.click(screen.getByRole('button', { name: 'Edit description' }));
+		const box = screen.getByRole('textbox', { name: 'Description (Markdown)' });
+		expect((box as HTMLTextAreaElement).value).toBe('From Vikunja');
+		await fireEvent.input(box, { target: { value: 'Now *Markdown*' } });
+		await fireEvent.click(screen.getByRole('button', { name: 'Save' }));
+		await settle();
+		expect(edit).toHaveBeenCalledWith('1', 'Now *Markdown*');
+		expect(screen.getByRole('region', { name: 'Description' }).querySelector('em')?.textContent).toBe('Markdown');
+	});
+
+	it('offers no edit of an archived task', async () => {
+		const t = thread({ description: '<p>old</p>' });
+		setup({ thread: { ...t, task: { ...t.task, archived: true } }, descriptions: { edit: vi.fn() } });
+		await settle();
+		expect(screen.getByRole('region', { name: 'Description' }).textContent).toContain('old');
+		expect(screen.queryByRole('button', { name: 'Edit description' })).toBeNull();
+	});
+
+	it('keeps a saved description over a side read started before the save', async () => {
+		const t = thread({ description: '<p>From Vikunja</p>' });
+		const edit = vi.fn(async () => ({ description: 'Saved', descriptionFormat: 'MARKDOWN' as const }));
+		const { last, loadSide } = setup({ thread: t, descriptions: { edit } });
+		await settle();
+		let release!: () => void;
+		loadSide.mockImplementationOnce(() => new Promise((r) => (release = () => r(sideOf(t)))));
+		await act(() => last().emit('entry', started(2)));
+		expect(loadSide).toHaveBeenCalledTimes(1);
+		await fireEvent.click(screen.getByRole('button', { name: 'Edit description' }));
+		await fireEvent.input(screen.getByRole('textbox', { name: 'Description (Markdown)' }), { target: { value: 'Saved' } });
+		await fireEvent.click(screen.getByRole('button', { name: 'Save' }));
+		await settle();
+		loadSide.mockImplementationOnce(() => new Promise(() => {}));
+		await act(() => release());
+		await settle();
+		expect(screen.getByRole('region', { name: 'Description' }).textContent).toContain('Saved');
+		expect(loadSide).toHaveBeenCalledTimes(2);
+	});
+
+	it('renders a description written as Markdown', async () => {
+		setup({ thread: thread({ description: '## Plan\n\n- render `it`' }) });
+		await settle();
+		const description = screen.getByRole('region', { name: 'Description' });
+		expect(description.querySelector('.md-heading')?.textContent).toBe('Plan');
+		expect(description.querySelector('li code')?.textContent).toBe('it');
+		expect(description.textContent).not.toContain('##');
+	});
+
 	it('shows the header: the typed fields, the pull requests, the ball and the related tasks', async () => {
 		setup({
 			thread: thread({
@@ -113,6 +167,8 @@ describe('TaskPage', () => {
 			'do',
 			'claude-opus',
 			'effort high',
+			'cores default',
+			'memory default',
 			'sperano/gordon#72',
 			'ball: agent'
 		]);
@@ -150,7 +206,7 @@ describe('TaskPage', () => {
 		expect(items[2].querySelector('.event')?.textContent).toMatch(/pull request\s*opened/);
 	});
 
-	it('streams the live run inline after its start, and new entries after it', async () => {
+	it('streams the live run inline in place of its start, and new entries after it', async () => {
 		const { last } = setup({ thread: thread({ entries: [entry(1), started(2)], runStreams: [stream('aa')] }) });
 		await settle();
 		const source = last();
@@ -166,7 +222,6 @@ describe('TaskPage', () => {
 		const items = threadItems();
 		expect(items.map((i) => (i.querySelector('.run') ? 'run' : i.querySelector('.body')?.textContent))).toEqual([
 			'message 1',
-			undefined,
 			'run',
 			'and Retry-After?'
 		]);
@@ -290,10 +345,13 @@ describe('TaskPage', () => {
 		expect(last().url).toBe('/api/tasks/1/events?after=5');
 	});
 
-	it('says reconnecting while the browser retries', async () => {
+	it('says reconnecting once the browser has retried for the notice delay', async () => {
 		const { last } = setup();
 		await settle();
+		vi.useFakeTimers();
 		await act(() => last().onerror?.(new Event('error')));
+		expect(screen.queryByRole('status')).toBeNull();
+		await act(() => vi.advanceTimersByTime(RECONNECT_NOTICE_DELAY_MS));
 		expect(screen.getByRole('status').textContent).toBe('Live updates interrupted: reconnecting…');
 	});
 

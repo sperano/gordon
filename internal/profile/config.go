@@ -216,7 +216,6 @@ type Policy struct {
 	CloseLabels       []string `json:"close_labels"`
 	DoingBucket       string   `json:"doing_bucket"`
 	ReviewBucket      string   `json:"review_bucket"`
-	NoReviewLabel     string   `json:"no_review_label"`
 	ReviewBots        []Bot    `json:"review_bots"`
 	// The ops mode (clusterOperator): a task of an OpsProjects project
 	// carrying OpsLabel, created by OpsOwner and started by OpsOwner,
@@ -274,6 +273,11 @@ type Policy struct {
 	// it directly now. Decoded, so a routing file that still sets it loads,
 	// and never read.
 	RemovedDraftLabel string `json:"draft_label,omitempty"`
+	// RemovedNoReviewLabel named the label that skipped the review of an
+	// image-build or onboarding pull request: its head branch alone does
+	// now. Decoded, so a routing file that still sets it loads, and never
+	// read.
+	RemovedNoReviewLabel string `json:"no_review_label,omitempty"`
 	// PRReadiness is pr_open's PR_READINESS_ENABLED: the pr-open notice
 	// promises a ready-to-merge notice.
 	PRReadiness bool `json:"pr_readiness,omitempty"`

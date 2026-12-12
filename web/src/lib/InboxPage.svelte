@@ -3,6 +3,7 @@
 	import InboxSection from './InboxSection.svelte';
 	import LimitedAccounts from './LimitedAccounts.svelte';
 	import { inboxTitle, REFRESH_MS, type Inbox } from './inbox';
+	import { forget, navigate, remember, ROW_LINK } from './keynav';
 
 	interface Props {
 		/** Reads the inbox (loadInbox bound to fetch). */
@@ -18,6 +19,27 @@
 	let error = $state<string | undefined>();
 	let readAt = $state(0);
 	let loading = false;
+	let container = $state<HTMLElement | undefined>();
+
+	function keydown(e: KeyboardEvent) {
+		if (container) {
+			navigate(e, container, ROW_LINK);
+		}
+	}
+
+	/** Keeps the place of a focused row a refresh removes. */
+	function focusin(e: FocusEvent) {
+		if (container) {
+			remember(e, container, ROW_LINK);
+		}
+	}
+
+	/** Lets go of that place once the focus leaves the rows by choice. */
+	function focusout() {
+		if (container) {
+			forget(container);
+		}
+	}
 
 	/** Reads the inbox unless a read is under way; a failed read keeps the
 	 * last answer on screen under the error. */
@@ -63,7 +85,9 @@
 	});
 </script>
 
-<div class="inbox">
+<svelte:window onkeydown={keydown} />
+
+<div class="inbox" bind:this={container} onfocusin={focusin} onfocusout={focusout}>
 	{#if error}
 		<p class="error" role="alert">Could not read the inbox: {error}</p>
 	{/if}
@@ -90,6 +114,7 @@
 			empty="No pull request waits for your review."
 			now={readAt}
 		/>
+		<p class="hint"><kbd>↑</kbd> <kbd>↓</kbd> or <kbd>j</kbd> <kbd>k</kbd> move between tasks, <kbd>Enter</kbd> opens one.</p>
 	{:else if !error}
 		<p class="loading">Reading the inbox…</p>
 	{/if}
@@ -109,7 +134,12 @@
 		color: var(--color-danger);
 		background: var(--color-danger-bg);
 	}
-	.loading {
+	.loading,
+	.hint {
 		color: var(--color-muted);
+	}
+	.hint {
+		margin: 0;
+		font-size: var(--font-size-sm);
 	}
 </style>

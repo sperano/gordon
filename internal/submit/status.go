@@ -17,7 +17,9 @@ type RunStatusStore interface {
 
 // RunStatus is the observer's hook that moves a task's status once its
 // run finished: a run of the task (its agent run or a follow-up) that
-// ended leaves the task waiting on the owner, unless a limit stopped it,
+// ended leaves the task waiting on the owner, or in review while its
+// agent pull request is open (a follow-up asked for a change on it),
+// unless a limit stopped it,
 // which queues it until its restart, or it waits for its subtasks (a
 // pending wake and no proposal waiting for the owner's go), which
 // leaves it running until the wake starts its next run. Only a queued or running task
@@ -32,7 +34,7 @@ func (s *RunStatus) Finished(ctx context.Context, r store.ObservedRun, t kelos.T
 		return nil
 	}
 	c := route.StatusChange{TaskID: r.TaskID, Status: route.StatusWaitingOnYou,
-		From: []string{route.StatusQueued, route.StatusRunning}, UnlessWaking: true}
+		From: []string{route.StatusQueued, route.StatusRunning}, UnlessWaking: true, ReviewIfPROpen: true}
 	if t.LimitStop() {
 		c = route.StatusChange{TaskID: r.TaskID, Status: route.StatusQueued, From: []string{route.StatusRunning}}
 	}

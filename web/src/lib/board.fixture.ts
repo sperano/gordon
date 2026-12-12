@@ -48,7 +48,7 @@ export function columnOf(b: Board, status: TaskStatus): BoardColumn {
 
 /** An unmarked project entry, or with the marks given. */
 export function projectEntry(name: string, marks: Partial<Omit<ProjectEntry, 'name'>> = {}): ProjectEntry {
-	return { name, favorite: false, archived: false, ...marks };
+	return { name, favorite: false, archived: false, color: '', ...marks };
 }
 
 export function boardPage(b: Board, projects: ProjectEntry[] = [projectEntry('gordon'), projectEntry('vigie')]): BoardPage {

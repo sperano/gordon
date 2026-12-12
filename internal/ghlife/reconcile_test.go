@@ -16,6 +16,7 @@ import (
 	"github.com/sperano/gordon/internal/profile"
 	"github.com/sperano/gordon/internal/replay"
 	"github.com/sperano/gordon/internal/route"
+	"github.com/sperano/gordon/internal/run"
 	"github.com/sperano/gordon/internal/store"
 	"github.com/sperano/gordon/internal/upstream"
 )
@@ -139,12 +140,16 @@ func TestReconcileRecoversMissedRequests(t *testing.T) {
 	merged.State, merged.Merged, merged.Closed = "closed", true, ago(time.Hour)
 	feature := agentPR(10, "sperano", "feature")
 	feature.State, feature.Closed = "closed", ago(time.Hour)
+	gordonBranch := agentPR(11, "sperano", "kelos/task-900")
+	gordonBranch.State, gordonBranch.Closed = "closed", ago(time.Hour)
+	strangerBranch := agentPR(12, "mallory", "kelos/task-901")
+	strangerBranch.State, strangerBranch.Closed = "closed", ago(time.Hour)
 	stale := agentPR(6, "sperano", "kelos/vikunja-7")
 	stale.Updated = ago(25 * time.Hour)
 	l := &fakeLister{
 		open: map[string][]upstream.ListedPR{"sperano/vigie": {agentPR(4, "sperano", "kelos/vikunja-5"),
 			agentPR(5, "mallory", "kelos/vikunja-6"), stale}},
-		closed: map[string][]upstream.ListedPR{"sperano/vigie": {merged, feature}},
+		closed: map[string][]upstream.ListedPR{"sperano/vigie": {merged, feature, gordonBranch, strangerBranch}},
 		reviews: map[int][]upstream.ListedReview{
 			4: {listed(1, "cubic-dev-ai[bot]", "**2 issues found**", ago(3*time.Hour)),
 				listed(2, "cubic-dev-ai[bot]", "**1 issue found**", ago(2*time.Hour)),
@@ -174,6 +179,7 @@ func TestReconcileRecoversMissedRequests(t *testing.T) {
 		"github/delivery/gordon-reconcile/sperano/vigie/c/70",
 		"github/delivery/gordon-reconcile/sperano/vigie/l/80",
 		"github/delivery/gordon-reconcile/sperano/vigie/closed/9",
+		"github/delivery/gordon-reconcile/sperano/vigie/closed/11",
 	}
 	if got := keysOf(in.stored); !slices.Equal(got, want) {
 		t.Fatalf("queued %v, want %v", got, want)
@@ -213,7 +219,7 @@ func TestRecoveredDeliveriesRouteAsWebhooks(t *testing.T) {
 	r := route.Router{Config: config()}
 	fresh := pr.PullRequest
 	task := event.Task{ID: 5, ProjectID: 1}
-	linked := &route.PRTask{ID: 5}
+	linked := &route.PRTask{Ref: run.VikunjaRef(5), ID: 5}
 	cases := []struct {
 		d       store.Delivery
 		st      route.State

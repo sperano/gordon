@@ -9,7 +9,7 @@ import { tokens } from './lib/apitokens.fixture';
 import { page, settings } from './lib/settings.fixture';
 
 const EMPTY = { waitingOnYou: [], readyToMerge: [], review: [], accounts: [] };
-const loadLimits = async () => [];
+const loadLimits = async () => ({ accounts: [], github: [] });
 const loadProjects = async () => [];
 
 interface Body {
@@ -31,7 +31,7 @@ function api() {
 		bodies.push(body);
 		let data: unknown;
 		if (body.query.includes('updateProjectSettings')) {
-			data = { updateProjectSettings: settings({ defaultMode: 'DISCUSS', updatedAt: '2026-12-07T12:00:00Z' }) };
+			data = { updateProjectSettings: settings({ defaultMode: 'PLAN', updatedAt: '2026-12-07T12:00:00Z' }) };
 		} else if (body.query.includes('projectSettings')) {
 			data = { projectSettings: page({ project: (body.variables.project as string | null) ?? 'gordon' }) };
 		} else if (body.query.includes('newProjectOptions')) {
@@ -98,13 +98,13 @@ describe('App settings', () => {
 		const { bodies, fetchFn } = api();
 		mount('/settings/gordon', fetchFn);
 		await settle();
-		await fireEvent.change(screen.getByLabelText('Mode'), { target: { value: 'DISCUSS' } });
+		await fireEvent.change(screen.getByLabelText('Mode'), { target: { value: 'PLAN' } });
 		await fireEvent.click(screen.getByRole('button', { name: 'Save' }));
 		await settle();
 		expect(bodies[1].query).toContain('updateProjectSettings');
 		expect(bodies[1].variables).toEqual({
 			project: 'gordon',
-			settings: { defaultAgent: 'gpt-sol', defaultMode: 'DISCUSS', defaultEffort: 'high', reviewers: ['pr-challenger'], concurrencySlots: 2, fixSuggestions: true },
+			settings: { color: '', defaultAgent: 'gpt-sol', defaultMode: 'PLAN', defaultEffort: 'high', reviewers: ['pr-challenger'], concurrencySlots: 2, fixSuggestions: true },
 			ifUpdatedAt: '2026-12-07T10:00:00.123456Z'
 		});
 		expect(screen.getByRole('status').textContent).toContain('Saved');

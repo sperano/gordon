@@ -30,13 +30,27 @@ const SAFE_URL = /^(?:https?:|mailto:)/i;
 /** A copied attachment's address on the app's own origin: the only image source and the only relative link kept. */
 const ATTACHMENT_URL = /^\/api\/attachments\/\d+$/;
 
-/** Whether an entry's body is HTML: Vikunja's comments, and the notices
- * Gordon recorded before its notices were Markdown, which start with a
- * tag. A refused command's plain sentence recorded then has none: it is
- * not HTML, and reads as text. */
+/** The elements an HTML body opens with: block elements, which Vikunja's
+ * editor wraps every body in (Gordon's HTML notices start with <p>), and
+ * the void <br> and <img>, which open no Markdown line. */
+const HTML_OPENER = /^<(?:p|div|ul|ol|h[1-6]|blockquote|pre|table|hr|br|img|figure)(?:[\s/>]|$)/i;
+
+/** Whether a body opens with one of HTML_OPENER's elements. Another
+ * inline tag or an autolink (<kbd>, <https://x>) can open a Markdown
+ * line, so neither counts. */
+function startsWithBlockTag(body: string): boolean {
+	return HTML_OPENER.test(body.trimStart());
+}
+
+/** Whether an entry's body is HTML: Vikunja's comments and descriptions,
+ * and the notices Gordon recorded before its notices were Markdown, as
+ * long as they open with one of its elements. A Vikunja body without one
+ * was written through the API as Markdown (an agent's comment sent
+ * without format=markdown), and a refused command's plain sentence
+ * Gordon recorded then is text: neither is HTML. */
 export function isHtml(entry: { source: string; kind?: string; body: string }): boolean {
 	return (
-		entry.source === 'vikunja' || (entry.source === 'gordon' && entry.kind === 'notice' && entry.body.startsWith('<'))
+		(entry.source === 'vikunja' || (entry.source === 'gordon' && entry.kind === 'notice')) && startsWithBlockTag(entry.body)
 	);
 }
 
@@ -45,10 +59,15 @@ export function isHtml(entry: { source: string; kind?: string; body: string }): 
  * reads as HTML). */
 const GORDON_MARKDOWN: ReadonlySet<string> = new Set(['owner_message', 'agent_reply', 'notice']);
 
-/** Whether an entry's body is Markdown: GitHub's, and Gordon's own. */
+/** Whether an entry's body is Markdown: GitHub's, Gordon's own, and
+ * Vikunja's that is not HTML (isHtml). */
 export function isMarkdown(entry: { source: string; kind?: string; body: string }): boolean {
 	if (isHtml(entry)) return false;
-	return entry.source === 'github' || (entry.source === 'gordon' && GORDON_MARKDOWN.has(entry.kind ?? ''));
+	return (
+		entry.source === 'github' ||
+		entry.source === 'vikunja' ||
+		(entry.source === 'gordon' && GORDON_MARKDOWN.has(entry.kind ?? ''))
+	);
 }
 
 /** Markdown without its HTML comments (a notice's hidden marker), which

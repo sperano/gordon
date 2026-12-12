@@ -121,9 +121,19 @@ type Vikunja struct {
 
 // Task is a Vikunja task snapshot, from a delivery or a fresh read.
 type Task struct {
-	ID        int64 `json:"id"`
-	ProjectID int64 `json:"project_id"`
-	// Title and Description (HTML) are what a run's prompt quotes.
+	ID int64 `json:"id"`
+	// GordonID is the task's Gordon id, set by the reader that resolved
+	// an agent branch naming it (run.TaskRef) and by the read of a
+	// Gordon-only task: 0 when unread or the task has no row.
+	GordonID int64 `json:"gordon_id,omitempty"`
+	// GordonOnly is a task only Gordon holds, read from its row
+	// (worker.KeyedTasks): ID is its Gordon id, and Vikunja has no task of
+	// that id.
+	GordonOnly bool  `json:"gordon_only,omitempty"`
+	ProjectID  int64 `json:"project_id"`
+	// Title and Description (HTML) are Vikunja's: a run's prompt quotes
+	// its task row's instead once the row has a description
+	// (dispatch.Preparer.Briefs).
 	Title       string   `json:"title,omitempty"`
 	Description string   `json:"description,omitempty"`
 	Done        bool     `json:"done"`
@@ -313,8 +323,9 @@ func Parse(d Delivery) (Event, error) {
 // checkCommandOrigin refuses a command its row's origin may not send:
 // a chain or a wake on any row but Gordon's own (SyntheticHeader), and
 // the owner's go or no-go on an agent's proposals from an agent's
-// (AgentCommandHeader) or Gordon's own row, and a create-task's origin
-// from any row but an agent's (checkCreateTaskOrigin).
+// (AgentCommandHeader) or Gordon's own row, a comment's author from any
+// row but an agent's, and a create-task's origin from any row but an
+// agent's (checkCreateTaskOrigin).
 func checkCommandOrigin(d Delivery, c Command) error {
 	synthetic, agent := d.Header(SyntheticHeader) != "", d.Header(AgentCommandHeader) != ""
 	switch {
@@ -324,6 +335,8 @@ func checkCommandOrigin(d Delivery, c Command) error {
 		return fmt.Errorf("%w: only Gordon sends a wake", ErrMalformed)
 	case slices.Contains(OwnerSubtaskCommands, c.Name) && (synthetic || agent):
 		return fmt.Errorf("%w: only the owner decides an agent's proposals", ErrMalformed)
+	case c.Author != "" && (synthetic || !agent):
+		return fmt.Errorf("%w: only an agent's comment takes an author", ErrMalformed)
 	}
 	return checkCreateTaskOrigin(c, agent)
 }

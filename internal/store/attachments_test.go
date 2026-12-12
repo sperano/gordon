@@ -130,7 +130,7 @@ func TestImportGrants(t *testing.T) {
 	if _, got := content(t, webStore, a.ID); string(got) != "png" {
 		t.Fatalf("web read %q", got)
 	}
-	gordonID, _, err := owner.TaskByVikunjaID(ctx, importParent)
+	gordonID, _, err := owner.TaskByKey(ctx, importParent)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -152,7 +152,7 @@ func TestImportGrants(t *testing.T) {
 	defer conn.Close(ctx)
 	for _, q := range []string{
 		`DELETE FROM vikunja_imports`, `UPDATE task_attachments SET missing = 'x'`,
-		`DELETE FROM task_attachment_chunks`, `UPDATE tasks SET description = 'x'`,
+		`DELETE FROM task_attachment_chunks`, `UPDATE tasks SET description_format = 'markdown'`,
 	} {
 		if _, err := conn.Exec(ctx, q); !denied(err) {
 			t.Errorf("worker %s = %v, want permission denied", q, err)

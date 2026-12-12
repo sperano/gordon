@@ -3,7 +3,6 @@ package store
 import (
 	"context"
 	"errors"
-	"strconv"
 	"time"
 
 	"github.com/jackc/pgx/v5"
@@ -22,32 +21,26 @@ type TaskView struct {
 	UpdatedAt time.Time
 	// Archived is a task the Vikunja import archived: read-only.
 	Archived bool
-	// Description is the task's description as the Vikunja import read
-	// it (TaskView only; nil before an import).
-	Description *string
+	// Deleted is a task the owner deleted (the delete command): left out
+	// of Tasks.
+	Deleted bool
+	// Description is the task's description in DescriptionFormat
+	// (TaskView only; nil while the row has none).
+	Description       *string
+	DescriptionFormat DescriptionFormat
 	// Snooze is the owner's snooze on the task.
 	Snooze Snooze
 	// OpenBlockers counts the tasks blocking it that are neither done nor
 	// won't do.
 	OpenBlockers int
+	// Priority is the owner's priority of the task (PriorityNone for none).
+	Priority TaskPriority
 }
 
 // RelatedView is a task related to another, and how (RelatedKind).
 type RelatedView struct {
 	Kind RelatedKind
 	Task TaskView
-}
-
-// RunView is the current generation of a task's run.
-type RunView struct {
-	Name       string
-	Family     string
-	Variant    string
-	State      string
-	Phase      string
-	Generation int
-	CreatedAt  time.Time
-	UpdatedAt  time.Time
 }
 
 // TaskQuery selects tasks by status: the tasks of Project ("" for every
@@ -82,11 +75,12 @@ type ParentView struct {
 
 // taskViewColumns are a TaskView's columns of tasks t, in scanTaskView's
 // order.
-const taskViewColumns = `t.id, coalesce(t.vikunja_id, 0), t.project, t.title, t.status, t.mode, coalesce(t.agent, ''),
-	coalesce(t.effort, ''), t.flag_local, t.flag_manual_steps, t.flag_fix_suggestions, coalesce(t.origin, ''),
-	t.created_at, t.updated_at,
-	t.archived_at IS NOT NULL,
-	CASE WHEN t.snoozed_until > now() THEN t.snoozed_until END, t.snoozed_for_blockers, ` + openBlockers + ``
+const taskViewColumns = `t.id, coalesce(t.vikunja_id, 0), t.task_key, t.project, t.title, t.status, t.mode, coalesce(t.agent, ''),
+	coalesce(t.effort, ''), t.flag_local, t.flag_manual_steps, t.flag_fix_suggestions, coalesce(t.cores, ''),
+	coalesce(t.memory, ''), t.flag_auto_merge, coalesce(t.origin, ''), t.created_at, t.updated_at,
+	t.archived_at IS NOT NULL, t.deleted_at IS NOT NULL,
+	CASE WHEN t.snoozed_until > now() THEN t.snoozed_until END, t.snoozed_for_blockers, ` + openBlockers + `,
+	coalesce(t.priority, '')`
 
 // openBlockers is SQL counting the open tasks blocking task t: neither
 // done nor won't do.
@@ -101,12 +95,14 @@ const notActionable = `(coalesce(t.snoozed_until > now(), false) OR t.snoozed_fo
 // scanTaskView scans taskViewColumns after the leading destinations.
 func scanTaskView(row pgx.Row, leading ...any) (TaskView, error) {
 	var v TaskView
-	var status, mode, origin string
-	dest := append(leading, &v.ID, &v.Row.VikunjaID, &v.Row.Project, &v.Row.Title, &status, &mode,
-		&v.Row.Agent, &v.Row.Effort, &v.Row.Local, &v.Row.ManualSteps, &v.Row.FixSuggestions, &origin,
-		&v.CreatedAt, &v.UpdatedAt, &v.Archived, &v.Snooze.Until, &v.Snooze.ForBlockers, &v.OpenBlockers)
+	var status, mode, origin, priority string
+	dest := append(leading, &v.ID, &v.Row.VikunjaID, &v.Row.Key, &v.Row.Project, &v.Row.Title, &status, &mode,
+		&v.Row.Agent, &v.Row.Effort, &v.Row.Local, &v.Row.ManualSteps, &v.Row.FixSuggestions, &v.Row.Cores,
+		&v.Row.Memory, &v.Row.AutoMerge, &origin, &v.CreatedAt,
+		&v.UpdatedAt, &v.Archived, &v.Deleted, &v.Snooze.Until, &v.Snooze.ForBlockers, &v.OpenBlockers, &priority)
 	err := row.Scan(dest...)
-	v.Row.Status, v.Row.Mode, v.Row.Origin = TaskStatus(status), TaskMode(mode), TaskOrigin(origin)
+	v.Row.Status, v.Row.Mode, v.Row.Origin, v.Priority = TaskStatus(status), TaskMode(mode), TaskOrigin(origin),
+		TaskPriority(priority)
 	return v, err
 }
 
@@ -114,16 +110,17 @@ func scanTaskView(row pgx.Row, leading ...any) (TaskView, error) {
 // when there is none.
 func (s *Store) TaskView(ctx context.Context, id int64) (TaskView, error) {
 	var desc *string
-	v, err := scanTaskView(s.pool.QueryRow(ctx, `SELECT t.description, `+taskViewColumns+` FROM tasks t WHERE t.id = $1`, id),
-		&desc)
-	v.Description = desc
+	var format string
+	v, err := scanTaskView(s.pool.QueryRow(ctx, `SELECT t.description, t.description_format, `+taskViewColumns+`
+		FROM tasks t WHERE t.id = $1`, id), &desc, &format)
+	v.Description, v.DescriptionFormat = desc, DescriptionFormat(format)
 	if errors.Is(err, pgx.ErrNoRows) {
 		return TaskView{}, ErrNoTask
 	}
 	return v, err
 }
 
-// Tasks reads the tasks q selects, each status's most recently changed
+// Tasks reads the tasks q selects, but the deleted ones, each status's most recently changed
 // first (then the highest id), and how many tasks each status has in
 // all; a status without tasks has no count.
 func (s *Store) Tasks(ctx context.Context, q TaskQuery) ([]TaskView, map[TaskStatus]int, error) {
@@ -134,7 +131,7 @@ func (s *Store) Tasks(ctx context.Context, q TaskQuery) ([]TaskView, map[TaskSta
 	rows, err := s.pool.Query(ctx, `SELECT total, `+taskViewColumns+` FROM (
 			SELECT t.*, count(*) OVER (PARTITION BY t.status) AS total,
 				row_number() OVER (PARTITION BY t.status ORDER BY t.updated_at DESC, t.id DESC) AS rank
-			FROM tasks t WHERE t.status = ANY($1) AND ($2 = '' OR t.project = $2)
+			FROM tasks t WHERE t.status = ANY($1) AND ($2 = '' OR t.project = $2) AND t.deleted_at IS NULL
 				AND NOT ($4 AND EXISTS (SELECT 1 FROM project_marks m WHERE m.project = t.project AND m.archived))
 				AND NOT ($5 AND `+notActionable+`)
 		) t WHERE t.rank <= $3
@@ -211,34 +208,25 @@ func (s *Store) FirstParents(ctx context.Context, ids []int64) ([]ParentView, er
 	})
 }
 
-// TaskRuns reads the runs of a Vikunja task (runs.identity's task_id),
-// the most recently created first.
-func (s *Store) TaskRuns(ctx context.Context, vikunjaID int64) ([]RunView, error) {
-	rows, err := s.pool.Query(ctx, `SELECT name, family, coalesce(identity->>'variant', ''), state, phase,
-			generation, created_at, updated_at
-		FROM runs WHERE identity->>'task_id' = $1
-		ORDER BY created_at DESC, name`, strconv.FormatInt(vikunjaID, 10))
-	if err != nil {
-		return nil, err
-	}
-	return pgx.CollectRows(rows, func(r pgx.CollectableRow) (RunView, error) {
-		var v RunView
-		err := r.Scan(&v.Name, &v.Family, &v.Variant, &v.State, &v.Phase, &v.Generation, &v.CreatedAt, &v.UpdatedAt)
-		return v, err
-	})
-}
-
 // TaskPullRequests reads every agent pull request linked to a Vikunja
 // task, the highest number first.
 func (s *Store) TaskPullRequests(ctx context.Context, vikunjaID int64) ([]PRLink, error) {
-	rows, err := s.pool.Query(ctx, `SELECT repository, number, vikunja_id FROM task_pull_requests
-		WHERE vikunja_id = $1 ORDER BY number DESC, repository`, vikunjaID)
+	return s.PullRequestsOf(ctx, []int64{vikunjaID})
+}
+
+// PullRequestsOf reads every agent pull request linked to the Vikunja
+// tasks ids, with its recorded merge commit, by task id, then each
+// task's highest number first.
+func (s *Store) PullRequestsOf(ctx context.Context, ids []int64) ([]PRLink, error) {
+	rows, err := s.pool.Query(ctx, `SELECT p.repository, p.number, p.vikunja_id, coalesce(m.merge_sha, '')
+		FROM task_pull_requests p LEFT JOIN pull_request_merges m USING (repository, number)
+		WHERE p.vikunja_id = ANY($1) ORDER BY p.vikunja_id, p.number DESC, p.repository`, ids)
 	if err != nil {
 		return nil, err
 	}
 	return pgx.CollectRows(rows, func(r pgx.CollectableRow) (PRLink, error) {
 		var l PRLink
-		err := r.Scan(&l.Repository, &l.Number, &l.TaskID)
+		err := r.Scan(&l.Repository, &l.Number, &l.TaskID, &l.MergeSHA)
 		return l, err
 	})
 }
@@ -272,7 +260,7 @@ func (s *Store) LastMessages(ctx context.Context, ids []int64) ([]TaskMessage, e
 	rows, err := s.pool.Query(ctx, `SELECT t.id, `+transcriptColumns+`
 		FROM tasks t CROSS JOIN LATERAL (
 			SELECT * FROM transcript_entries e
-			WHERE e.vikunja_id = t.vikunja_id AND e.kind = ANY($2)
+			WHERE e.vikunja_id = t.task_key AND e.kind = ANY($2)
 			ORDER BY `+transcriptOrderDesc("e.")+` LIMIT 1
 		) e `+reviewJoin+`
 		WHERE t.id = ANY($1)

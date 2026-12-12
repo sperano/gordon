@@ -191,8 +191,8 @@ func (r Router) agentStart(proj profile.Project, ev event.Event, fresh event.Tas
 		return fd
 	}
 	variant, _ := r.assignment(fresh)
-	id := run.Identity{Family: family, Project: proj.Name, Variant: variant, TaskID: fresh.ID,
-		Ops: mode == profile.ModeOps, AWSApply: mode == profile.ModeAWSApply, AnsibleApply: mode == profile.ModeAnsibleApply}
+	id := r.keyed(led, proj, fresh, run.Identity{Family: family, Project: proj.Name, Variant: variant, TaskID: fresh.ID,
+		Ops: mode == profile.ModeOps, AWSApply: mode == profile.ModeAWSApply, AnsibleApply: mode == profile.ModeAnsibleApply})
 	if rn, submit, ok := r.submit(&fd, led, id, profile.Request{Project: proj.Name, Variant: variant, Mode: mode}); ok {
 		r.announce(&fd, fresh, rn, submit)
 	}
@@ -224,7 +224,7 @@ func (r Router) projectOf(sent int64, fresh *event.Task) (p profile.Project, ok,
 // submit resolves and deduplicates one run; on success fd dispatches it
 // and submit is its submission, which the run's start notice waits for.
 func (r Router) submit(fd *FamilyDecision, led Ledger, id run.Identity, req profile.Request) (Run, action.Action, bool) {
-	if reason, dup := existing(led, id.Name()); dup {
+	if reason, _, dup := existing(led, id); dup {
 		fd.Outcome, fd.Reason = Duplicate, reason
 		return Run{}, action.Action{}, false
 	}

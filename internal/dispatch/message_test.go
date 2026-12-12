@@ -20,7 +20,7 @@ const messageText = "wrap the call, *then* go"
 // whose inbox row, and so whose id, is inboxID.
 func messageSent(t event.Task) sample {
 	body, _ := json.Marshal(event.Command{Key: "web-k1", Task: t.ID, Name: event.CommandDo, Text: messageText})
-	return sample{event.Delivery{Source: event.SourceCommand, Body: body, InboxID: inboxID}, route.State{Task: &t}}
+	return sample{event.Delivery{Source: event.SourceCommand, Body: body, InboxID: inboxID}, route.State{Task: &t}, run.TaskKey{}}
 }
 
 // TestMessageFollowUpIsBuilt renders the follow-up of a Gordon-owned
@@ -34,14 +34,14 @@ func TestMessageFollowUpIsBuilt(t *testing.T) {
 		family run.Family
 		mode   profile.Mode
 	}{
-		{"follow-up", []string{"pr open"}, run.VikunjaFollowUp, profile.ModeFollowUp},
-		{"answer", nil, run.VikunjaFollowUpAnswer, profile.ModeAnswer},
-		{"discuss", []string{"discuss"}, run.VikunjaFollowUpDiscuss, profile.ModeDiscuss},
+		{"follow-up", []string{"pr open"}, run.TaskFollowUp, profile.ModeFollowUp},
+		{"answer", nil, run.TaskFollowUpAnswer, profile.ModeAnswer},
+		{"discuss", []string{"discuss"}, run.TaskFollowUpDiscuss, profile.ModeDiscuss},
 	}
 	for _, tc := range cases {
 		t.Run(tc.name, func(t *testing.T) {
 			rn, _ := prepared(t, cfg, messageSent(vikunjaTask(gordonID, tc.labels...)), tc.family)
-			if rn.Name != "vik-1624-gordon-followup-msg42" || rn.Task == nil || rn.Task.Metadata.Name != rn.Name {
+			if rn.Name != "grdn-2051-gordon-followup-msg42" || rn.Task == nil || rn.Task.Metadata.Name != rn.Name {
 				t.Fatalf("run %q, Task %+v", rn.Name, rn.Task)
 			}
 			if rn.Identity.MessageID != inboxID || rn.Identity.CommentID != 0 {
@@ -73,7 +73,7 @@ func TestMessageFollowUpIsBuilt(t *testing.T) {
 // TestCommentFollowUpHasNoMessage keeps a comment's follow-up as it was:
 // the comment named, the message empty.
 func TestCommentFollowUpHasNoMessage(t *testing.T) {
-	rn, _ := prepared(t, fixture(t), commentCreated(vikunjaTask(gordonID, "pr open")), run.VikunjaFollowUp)
+	rn, _ := prepared(t, fixture(t), commentCreated(vikunjaTask(gordonID, "pr open")), run.TaskFollowUp)
 	prompt := rn.Task.Spec.Prompt
 	if !strings.Contains(prompt, "Owner: eric\nComment: 9001\n") || strings.Contains(prompt, "Message:") {
 		t.Fatalf("prompt:\n%s", prompt)
@@ -92,21 +92,21 @@ func TestMessageFollowUpRefusesACommentOnlyTemplate(t *testing.T) {
 	for _, where := range []string{"prompt", "annotation"} {
 		t.Run(where, func(t *testing.T) {
 			cfg := fixture(t)
-			fam := cfg.Families[run.VikunjaFollowUp]
+			fam := cfg.Families[run.TaskFollowUp]
 			if where == "prompt" {
 				fam.Prompt = "Comment: {{.comment}}\n\n{{.Body}}"
 			} else {
 				fam.Annotations = map[string]string{"vikunja.spe.quebec/comment": "{{.comment}}"}
 			}
-			cfg.Families[run.VikunjaFollowUp] = fam
+			cfg.Families[run.TaskFollowUp] = fam
 			b := dispatch.Builder{Routing: profile.Defaults(), Config: cfg}
-			fd := decided(t, b, messageSent(vikunjaTask(gordonID, "pr open")), run.VikunjaFollowUp)
+			fd := decided(t, b, messageSent(vikunjaTask(gordonID, "pr open")), run.TaskFollowUp)
 			if fd.Outcome != route.Reject || fd.Reason != dispatch.ReasonPrefix+dispatch.CodeTemplate ||
 				len(fd.Runs) != 0 || len(fd.Actions) != 0 {
 				t.Fatalf("decision %+v", fd)
 			}
 			// The same configuration still builds a comment's follow-up.
-			rn, _ := preparedBy(t, b, commentCreated(vikunjaTask(gordonID, "pr open")), run.VikunjaFollowUp)
+			rn, _ := preparedBy(t, b, commentCreated(vikunjaTask(gordonID, "pr open")), run.TaskFollowUp)
 			if rn.Task == nil {
 				t.Fatal("a comment's follow-up was not built")
 			}
@@ -123,9 +123,9 @@ func TestRefusedBuildLeavesTheTaskNotRunning(t *testing.T) {
 		t.Run(name, func(t *testing.T) {
 			cfg := fixture(t)
 			if broken {
-				fam := cfg.Families[run.VikunjaFollowUp]
+				fam := cfg.Families[run.TaskFollowUp]
 				fam.Prompt = "Comment: {{.comment}}"
-				cfg.Families[run.VikunjaFollowUp] = fam
+				cfg.Families[run.TaskFollowUp] = fam
 			}
 			s := messageSent(vikunjaTask(gordonID, "pr open"))
 			b := dispatch.Builder{Routing: profile.Defaults(), Config: cfg}

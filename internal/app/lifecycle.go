@@ -13,6 +13,7 @@ import (
 	"github.com/sperano/gordon/internal/kelos"
 	"github.com/sperano/gordon/internal/lifecycle"
 	"github.com/sperano/gordon/internal/metrics"
+	"github.com/sperano/gordon/internal/profile"
 	"github.com/sperano/gordon/internal/route"
 	"github.com/sperano/gordon/internal/store"
 	"github.com/sperano/gordon/internal/submit"
@@ -26,7 +27,7 @@ import (
 var vikunjaKinds = []action.Kind{action.React, action.AddLabel, action.RemoveLabel, action.MoveBucket,
 	action.MarkDone, action.PostNotice, action.Assign, action.AssignIfUnassigned, action.SyncLabel, action.Notify,
 	action.CreatePushTask, action.CreateMajorTask, action.SetRelation, action.ProjectStatus, action.CreateSubtask,
-	action.CreateTask, action.SetAgent}
+	action.CreateTask, action.SetAgent, action.MoveTask}
 
 // agentUsers are the routing configuration's agent variants, sorted.
 func agentUsers(cfg config.Worker) []string {
@@ -44,7 +45,7 @@ func agentUsers(cfg config.Worker) []string {
 // the target's provider: a provider without its writer defers the
 // action, which stays queued.
 func lifecycleExecutors(out map[action.Kind]worker.Executor, cfg config.Worker, s *store.Store, k *kelos.Client,
-	app *githubapp.App, autoAssignUsers map[int64]int64, missing lifecycle.LabelMissing, prs lifecycle.PullRequests) {
+	app *githubapp.App, autoAssignUsers map[int64]int64, prs lifecycle.PullRequests) {
 	if k != nil {
 		out[action.CancelRun] = &submit.Canceller{Store: s, Kelos: k}
 		out[action.RetractRun] = &submit.Retractor{Store: s, Kelos: k}
@@ -59,7 +60,7 @@ func lifecycleExecutors(out map[action.Kind]worker.Executor, cfg config.Worker, 
 			providers[kind][provider] = ex
 		}
 	}
-	vex := vikunjaExecutor(cfg, s, k, autoAssignUsers, missing, prs)
+	vex := vikunjaExecutor(cfg, s, k, autoAssignUsers, prs)
 	if vex != nil {
 		register(upstream.ProviderVikunja, vex, vikunjaKinds)
 	}
@@ -78,7 +79,7 @@ func lifecycleExecutors(out map[action.Kind]worker.Executor, cfg config.Worker, 
 // vikunjaExecutor is the Vikunja writer's executor, nil without a write
 // token; prs reads the pull requests its major-upgrade tasks describe.
 func vikunjaExecutor(cfg config.Worker, s *store.Store, k *kelos.Client, autoAssignUsers map[int64]int64,
-	missing lifecycle.LabelMissing, prs lifecycle.PullRequests) *lifecycle.Executor {
+	prs lifecycle.PullRequests) *lifecycle.Executor {
 	l := cfg.Lifecycle
 	if l.WriteTokenFile == "" {
 		return nil
@@ -90,14 +91,24 @@ func vikunjaExecutor(cfg config.Worker, s *store.Store, k *kelos.Client, autoAss
 		Sends: s, Tasks: s, Namespace: route.KelosNamespace,
 		MaxRestarts: cfg.Restart.Max, Ntfy: ntfy(cfg),
 		Links: links(cfg, s), VerboseStart: cfg.Lifecycle.VerboseStart,
-		PushTasks: cfg.Routing.PushTasks, LabelMissing: missing, Starts: s, NewTasks: s, Branches: s, TaskAgents: s,
-		Proposals: s, Uploads: s,
-		MajorTasks: cfg.Routing.MajorTasks, PRs: prs, ParallelProjects: cfg.Routing.ParallelProjects(),
+		PushTasks: cfg.Routing.PushTasks, PushRows: s, Starts: s, Branches: s, TaskAgents: s, TaskMoves: s,
+		Proposals: s, Uploads: s, Gordon: s, Projects: projectRefs(cfg.Routing),
+		MajorTasks: cfg.Routing.MajorTasks, PRs: prs, MajorRows: s, ParallelProjects: cfg.Routing.ParallelProjects(),
 	}
 	if k != nil {
 		ex.Messages, ex.Limits = taskMessages(k), taskLimits(k)
 	}
 	return ex
+}
+
+// projectRefs are the configured projects' names, Vikunja ids and
+// auto-assign agents.
+func projectRefs(c profile.Config) []lifecycle.ProjectRef {
+	out := make([]lifecycle.ProjectRef, len(c.Projects))
+	for i, p := range c.Projects {
+		out[i] = lifecycle.ProjectRef{Name: p.Name, VikunjaID: p.VikunjaID, AutoAssignVariant: p.AutoAssignVariant}
+	}
+	return out
 }
 
 // thread is the lifecycle's task thread: its messages read through the
@@ -177,14 +188,26 @@ func finishHooks(cfg config.Worker, s *store.Store) []submit.FinishHook {
 		&submit.StepLogs{Store: s, Projects: cfg.Routing.Projects}, &submit.RunStatus{Store: s}}
 }
 
+// endedHooks are the observer's hooks told once a finished run is
+// recorded: the ended review run's check, which only reads and counts.
+func endedHooks(cfg config.Worker, checks submit.CheckReader, m *metrics.Metrics,
+	log *slog.Logger) []submit.FinishHook {
+	return []submit.FinishHook{&submit.ReviewChecks{GitHub: checks, Projects: cfg.Routing.Projects, Metrics: m,
+		Log: log.With("pass", "review-check")}}
+}
+
 // taskSyncer is the task sync, nil when its interval is off.
 func taskSyncer(cfg config.Worker, s *store.Store, vikunja upstream.Vikunja, m *metrics.Metrics,
 	log *slog.Logger) *tasksync.Syncer {
 	if cfg.Lifecycle.TaskSyncInterval <= 0 {
 		return nil
 	}
-	return &tasksync.Syncer{Vikunja: vikunja, Store: s, Config: cfg.Routing, Metrics: m,
+	ts := &tasksync.Syncer{Vikunja: vikunja, Store: s, Config: cfg.Routing, Metrics: m,
 		Log: log.With("pass", "task-sync")}
+	if cfg.Kelos != nil {
+		ts.Choices = tasksync.Choices{Cores: cfg.Kelos.Dispatch.CoreLabels, Memory: cfg.Kelos.Dispatch.MemoryLabels}
+	}
+	return ts
 }
 
 // startTaskSync runs the task sync in g, on its interval, when it is on.
@@ -198,15 +221,4 @@ func startTaskSync(g *group, cfg config.Worker, s *store.Store, vikunja upstream
 		worker.Every(ctx, cfg.Lifecycle.TaskSyncInterval, func(ctx context.Context) { ts.Once(ctx) }) //nolint:errcheck // logged and counted
 		return nil
 	})
-}
-
-// labelMissing logs at error and counts a push task held back by a label
-// Gordon's Vikunja user cannot see; m nil only counts nothing.
-func labelMissing(m *metrics.Metrics, log *slog.Logger) lifecycle.LabelMissing {
-	return func(rule, label string) {
-		log.Error("push task not created: label not visible to Gordon's Vikunja user", "rule", rule, "label", label)
-		if m != nil {
-			m.PushTaskLabelMissing.Inc()
-		}
-	}
 }

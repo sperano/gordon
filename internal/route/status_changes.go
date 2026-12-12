@@ -129,15 +129,18 @@ func stepsStatus(task int64, fd FamilyDecision) *StatusChange {
 }
 
 // followUpStatuses are the statuses a follow-up's run makes running: the
-// idle ones, and the closed ones of a task reopened in Vikunja, which
-// Gordon's run opens again. A follow-up on a task still closed there
-// changes no status (followUpStatus).
-var followUpStatuses = append(slices.Clone(idleStatuses), StatusDone, StatusWontDo)
+// idle ones, the review ones (the owner asks for a change on a pull
+// request in review or ready to merge; the run's end puts it back in
+// review while the pull request is open: submit.RunStatus), and the
+// closed ones of a task reopened in Vikunja, which Gordon's run opens
+// again. A follow-up on a task still closed there changes no status
+// (followUpStatus).
+var followUpStatuses = slices.Concat(idleStatuses, reviewStatuses, []string{StatusDone, StatusWontDo})
 
 // followUpStatus is the status change of a Vikunja follow-up's family: a
-// run started on an idle or reopened task makes it running; a task in
-// review or already running stays as it is, and so does one closed (done
-// or won't do) in Vikunja: its answer leaves it closed.
+// run started on an idle, in-review or reopened task makes it running; a
+// task already running stays as it is, and so does one closed (done or
+// won't do) in Vikunja: its answer leaves it closed.
 func (r Router) followUpStatus(proj profile.Project, t event.Task, fd FamilyDecision) *StatusChange {
 	if fd.Outcome != Dispatch || t.Done {
 		return nil
@@ -175,6 +178,10 @@ func (r Router) commandStatus(c event.Command, proj profile.Project, t event.Tas
 		s = change(t.ID, StatusWontDo, closeableStatuses...)
 	case c.Name == event.CommandComplete:
 		s = change(t.ID, StatusDone, completableStatuses...)
+	case c.Name == event.CommandDelete:
+		// An open task closes as won't do; a closed one keeps its status.
+		s = change(t.ID, StatusWontDo, OpenStatuses...)
+		s.Delete = true
 	case c.Name == event.CommandRunSteps && res.steps != nil:
 		s = change(t.ID, StatusRunning)
 	default:

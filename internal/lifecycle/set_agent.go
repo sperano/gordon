@@ -36,7 +36,7 @@ func (e *Executor) setAgentApplied(ctx context.Context, a action.Action) (bool, 
 	if e.TaskAgents == nil {
 		return false, worker.Permanent(errNoTaskAgents)
 	}
-	t, err := e.W.Task(ctx, id)
+	t, err := e.task(ctx, id)
 	if err != nil || !slices.Equal(e.agentAssignees(t), []string{a.Value}) {
 		return false, err
 	}
@@ -82,7 +82,11 @@ func (e *Executor) setAgent(ctx context.Context, a action.Action) error {
 // action's agent unless it has it. An agent that is no user of the
 // task's project fails before anything is unassigned.
 func (e *Executor) swapAgent(ctx context.Context, a action.Action, id int64) error {
-	t, err := e.W.Task(ctx, id)
+	if only, err := e.gordonOnly(ctx, id); err != nil || only {
+		// The row write after it is all a Gordon-only task's agent is.
+		return err
+	}
+	t, err := e.task(ctx, id)
 	if err != nil {
 		return err
 	}

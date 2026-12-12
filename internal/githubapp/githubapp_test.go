@@ -76,7 +76,7 @@ func newMint(t *testing.T) *mintServer {
 		}
 		w.WriteHeader(m.status)
 		if m.status == http.StatusCreated {
-			_ = json.NewEncoder(w).Encode(map[string]any{"token": "ghs_" + body["repositories"].([]any)[0].(string),
+			_ = json.NewEncoder(w).Encode(map[string]any{"token": "ghs_" + tokenScope(body),
 				"expires_at": m.expiry.Format(time.RFC3339)})
 			return
 		}
@@ -84,6 +84,15 @@ func newMint(t *testing.T) *mintServer {
 	}))
 	t.Cleanup(m.Close)
 	return m
+}
+
+// tokenScope is the repository a mint names, "installation" for none.
+func tokenScope(body map[string]any) string {
+	repos, ok := body["repositories"].([]any)
+	if !ok {
+		return "installation"
+	}
+	return repos[0].(string)
 }
 
 // hold makes the first mint wait for release when the server is held.
@@ -170,6 +179,37 @@ func TestTokenIsNarrowedAndCached(t *testing.T) {
 	}
 	if got, _ := json.Marshal(m.bodies[2]); string(got) != `{"permissions":{"pull_requests":"write"},"repositories":["vigie"]}` {
 		t.Errorf("another repository's scope %s", got)
+	}
+}
+
+// TestInstallationTokenNamesNoRepository: repo "" mints a token for the
+// installation, cached apart from every repository's, and names the
+// installation in its refusal.
+func TestInstallationTokenNamesNoRepository(t *testing.T) {
+	m := newMint(t)
+	now := epoch
+	a := m.app(t, &now)
+	ctx := context.Background()
+	tok, err := a.Token(ctx, "", Metadata)
+	if err != nil || tok != "ghs_installation" {
+		t.Fatalf("token %q, %v", tok, err)
+	}
+	if got, _ := json.Marshal(m.bodies[0]); string(got) != `{"permissions":{"metadata":"read"}}` {
+		t.Errorf("scope %s", got)
+	}
+	if tok, err := a.Token(ctx, "gordon", Metadata); err != nil || tok != "ghs_gordon" {
+		t.Fatalf("a repository's token %q, %v; want its own", tok, err)
+	}
+	if _, err := a.Token(ctx, "", Metadata); err != nil || len(m.bodies) != 2 {
+		t.Fatalf("minted %d tokens, want the installation's cached (%v)", len(m.bodies), err)
+	}
+
+	refused := newMint(t)
+	refused.status = http.StatusUnprocessableEntity
+	_, err = refused.app(t, &now).Token(ctx, "", Metadata)
+	want := "github app token refused for the installation: HTTP 422 Resource not accessible by integration"
+	if !errors.Is(err, ErrRefused) || err.Error() != want {
+		t.Errorf("refusal %v, want %q", err, want)
 	}
 }
 
@@ -313,6 +353,7 @@ func TestPermissionSetsAreNarrow(t *testing.T) {
 		{"checks", Checks, `{"checks":"write"}`},
 		{"comments", Comments, `{"metadata":"read","pull_requests":"write"}`},
 		{"read", Read, `{"checks":"read","contents":"read","metadata":"read","pull_requests":"read"}`},
+		{"metadata", Metadata, `{"metadata":"read"}`},
 	} {
 		if got, _ := json.Marshal(c.perms); string(got) != c.want {
 			t.Errorf("%s permissions %s, want %s", c.name, got, c.want)

@@ -4,15 +4,22 @@
 // the deployment gives Gordon, the share of each window used as its
 // provider reports it.
 import { graphql, type Fetch } from './api';
+import type { GitHubRateLimit } from './githubLimits';
 
 export const ACCOUNT_LIMIT_FIELDS = `credential runner state lastSuccessAt
     windows { type stoppedAt resetsAt resetKnown active }`;
 
-/** The header's query: the limits and the usage (the inbox's leaves the
- * usage out, so only the header asks the providers). */
+/** The header's accounts query: the limits and the usage (the inbox's
+ * leaves the usage out, so only the header asks the providers). */
 export const LIMITS_QUERY = `query AccountLimits {
   accountLimits { ${ACCOUNT_LIMIT_FIELDS}
-    usage { state plan readAt error windows { type usedPercent resetsAt } } }
+    usage { state plan readAt error account windows { type usedPercent resetsAt } } }
+}`;
+
+/** The header's GitHub query, apart from the accounts' so a failed read
+ * of either leaves the other shown. */
+export const GITHUB_LIMITS_QUERY = `query GitHubRateLimits {
+  githubRateLimits { resource limit remaining used resetsAt readAt }
 }`;
 
 export type AccountLimitState = 'UNKNOWN' | 'CLEAR' | 'LIMITED' | 'INACTIVE';
@@ -47,6 +54,8 @@ export interface AccountUsage {
 	readAt: string;
 	/** For ERROR: why it was not read; '' otherwise. */
 	error: string;
+	/** The account in use (primary, secondary); null when not known. */
+	account: string | null;
 }
 
 export interface AccountLimit {
@@ -62,16 +71,59 @@ export interface AccountLimit {
 	usage?: AccountUsage | null;
 }
 
-/** Reads the accounts' limits. */
-export async function loadLimits(fetchFn: Fetch): Promise<AccountLimit[]> {
-	return (await graphql<{ accountLimits: AccountLimit[] }>(fetchFn, LIMITS_QUERY)).accountLimits;
+/** What the header shows: the accounts and the GitHub App's budgets. */
+export interface HeaderLimits {
+	accounts: AccountLimit[];
+	/** Null when the GitHub read failed. */
+	github: GitHubRateLimit[] | null;
 }
 
-const PROVIDERS: Record<string, string> = { 'claude-code': 'Claude', codex: 'ChatGPT' };
+/** Reads the accounts' limits and the GitHub App's rate limits in two
+ * queries: a failed accounts read throws, a failed GitHub read answers
+ * github null. */
+export async function loadLimits(fetchFn: Fetch): Promise<HeaderLimits> {
+	const [accounts, github] = await Promise.all([
+		graphql<{ accountLimits: AccountLimit[] }>(fetchFn, LIMITS_QUERY).then((d) => d.accountLimits),
+		graphql<{ githubRateLimits: GitHubRateLimit[] }>(fetchFn, GITHUB_LIMITS_QUERY).then(
+			(d) => d.githubRateLimits,
+			() => null
+		)
+	]);
+	return { accounts, github };
+}
+
+const PROVIDERS: Record<string, string> = {
+	'claude-code': 'Claude',
+	codex: 'ChatGPT'
+};
 
 /** The account as the owner names it: its provider, else its credential. */
 export function accountLabel(a: Pick<AccountLimit, 'runner' | 'credential'>): string {
 	return PROVIDERS[a.runner] ?? a.credential;
+}
+
+/** The subscriptions' numbers, as `just kelos-claude-use` names them. */
+const ACCOUNT_NUMBERS: ReadonlyMap<string, number> = new Map([
+	['primary', 1],
+	['secondary', 2]
+]);
+
+/** The account in use as the header names it: `primary (1)`, another
+ * name as is, '' when not known. */
+export function accountName(account: string | null | undefined): string {
+	if (!account) {
+		return '';
+	}
+	const n = ACCOUNT_NUMBERS.get(account);
+	return n === undefined ? account : `${account} (${n})`;
+}
+
+/** The chip's label: the provider, its plan, then the account in use:
+ * `Claude · primary (1)`, `ChatGPT plus`. */
+export function chipLabel(a: AccountLimit): string {
+	const label = a.usage?.plan ? `${accountLabel(a)} ${a.usage.plan}` : accountLabel(a);
+	const name = accountName(a.usage?.account);
+	return name ? `${label} · ${name}` : label;
 }
 
 const WINDOWS: Record<string, string> = { five_hour: '5 h', weekly: 'weekly' };
@@ -90,13 +142,14 @@ export const STATE_LABELS: Record<AccountLimitState, string> = {
 };
 
 /** An account in the header: `Claude: limited (weekly until Thu 09:00
- * UTC)`; the windows only for a limited or inactive account: a limited
+ * UTC)`, in the reader's time zone; the windows only for a limited or inactive account: a limited
  * one's active windows (as the inbox card), an inactive one's all. With
  * its usage read, a clear or unknown account shows it instead (`Claude:
  * 5 h 12% (resets Wed 14:00 UTC), weekly 40% (...)`), a limited or
- * inactive one after its windows. */
+ * inactive one after its windows. The label names the account in use
+ * when known (chipLabel). */
 export function accountSummary(a: AccountLimit): string {
-	const label = a.usage?.plan ? `${accountLabel(a)} ${a.usage.plan}` : accountLabel(a);
+	const label = chipLabel(a);
 	const usage = a.usage ? usageSummary(a.usage) : '';
 	if (a.state !== 'LIMITED' && a.state !== 'INACTIVE') {
 		return `${label}: ${usage || STATE_LABELS[a.state]}`;
@@ -170,14 +223,24 @@ export function needingYou(accounts: AccountLimit[]): AccountLimit[] {
 	return accounts.filter((a) => a.state === 'LIMITED');
 }
 
-/** A reset time as the page writes it, in UTC (the agents' limit
- * messages give UTC): `Thu 09:00 UTC`, prefixed `about` when Gordon
- * only assumed it. */
+/** A time's weekday, its hour and minute (24 h) and its zone's short
+ * name, in the reader's time zone. */
+const RESET_FORMAT: Intl.DateTimeFormatOptions = {
+	weekday: 'short',
+	hour: '2-digit',
+	minute: '2-digit',
+	hourCycle: 'h23',
+	timeZoneName: 'short'
+};
+
+/** A reset time as the page writes it, in the reader's time zone:
+ * `Thu 09:00 UTC`, `Thu 04:00 EST`, prefixed `about` when Gordon only
+ * assumed it. */
 export function resetLabel(w: Pick<LimitWindow, 'resetsAt' | 'resetKnown'>): string {
-	const at = new Date(w.resetsAt);
-	const day = at.toLocaleDateString('en-US', { weekday: 'short', timeZone: 'UTC' });
-	const time = at.toLocaleTimeString('en-GB', { hour: '2-digit', minute: '2-digit', timeZone: 'UTC' });
-	return `${w.resetKnown ? '' : 'about '}${day} ${time} UTC`;
+	// Built per call: a formatter keeps the zone it was made in.
+	const parts = new Intl.DateTimeFormat('en-US', RESET_FORMAT).formatToParts(new Date(w.resetsAt));
+	const part = (type: Intl.DateTimeFormatPartTypes) => parts.find((p) => p.type === type)?.value ?? '';
+	return `${w.resetKnown ? '' : 'about '}${part('weekday')} ${part('hour')}:${part('minute')} ${part('timeZoneName')}`;
 }
 
 /** The command that switches the Claude subscription the agents use. */

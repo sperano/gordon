@@ -8,7 +8,9 @@ import (
 	"testing"
 
 	"github.com/sperano/gordon/internal/event"
+	"github.com/sperano/gordon/internal/graph"
 	"github.com/sperano/gordon/internal/graph/graphtest"
+	"github.com/sperano/gordon/internal/profile"
 	"github.com/sperano/gordon/internal/store"
 )
 
@@ -27,8 +29,28 @@ func settingsStore() *graphtest.Store {
 func TestNewTaskOptions(t *testing.T) {
 	a := run(t, settingsStore(), `{ newTaskOptions { project defaultAgent defaultMode defaultEffort modes } }`)
 	wantData(t, a, `{"newTaskOptions":[
-		{"project":"gordon","defaultAgent":"gpt-sol","defaultMode":"ASK","defaultEffort":"high","modes":["ASK","DO","DISCUSS"]},
-		{"project":"wiki","defaultAgent":"claude-opus","defaultMode":"DO","defaultEffort":null,"modes":["DO","DISCUSS"]}]}`)
+		{"project":"gordon","defaultAgent":"gpt-sol","defaultMode":"ASK","defaultEffort":"high","modes":["ASK","DO","PLAN"]},
+		{"project":"wiki","defaultAgent":"claude-opus","defaultMode":"DO","defaultEffort":null,"modes":["DO","PLAN"]}]}`)
+}
+
+// TestNewTaskOptionsDefaultAutoMerge: a new task takes auto merge by
+// default while the policy names an auto-merge label and its trusted
+// creator, not without either.
+func TestNewTaskOptionsDefaultAutoMerge(t *testing.T) {
+	const query = `{ newTaskOptions { project defaultAutoMerge } }`
+	wantData(t, run(t, settingsStore(), query),
+		`{"newTaskOptions":[{"project":"gordon","defaultAutoMerge":true},{"project":"wiki","defaultAutoMerge":true}]}`)
+	for name, edit := range map[string]func(*profile.Policy){
+		"no creator": func(p *profile.Policy) { p.AutoMergeLabelCreator = "" },
+		"no label":   func(p *profile.Policy) { p.AutoMergeLabel = "" },
+	} {
+		t.Run(name, func(t *testing.T) {
+			off := testRouting()
+			edit(&off.Policy)
+			wantData(t, runResolver(t, &graph.Resolver{Store: settingsStore(), Routing: off}, query),
+				`{"newTaskOptions":[{"project":"gordon","defaultAutoMerge":false},{"project":"wiki","defaultAutoMerge":false}]}`)
+		})
+	}
 }
 
 func TestNewTaskOptionsListEveryAgentByName(t *testing.T) {
@@ -70,7 +92,7 @@ func TestNewTaskOptionsOfAProjectWhoseDefaultAgentIsGone(t *testing.T) {
 	s.Settings = map[string]store.ProjectSettings{"wiki": {Project: "wiki", DefaultAgent: "retired", DefaultMode: store.ModeDiscuss}}
 	a := run(t, s, `{ newTaskOptions { project defaultAgent defaultMode } }`)
 	wantData(t, a, `{"newTaskOptions":[{"project":"gordon","defaultAgent":"claude-opus","defaultMode":"DO"},
-		{"project":"wiki","defaultAgent":null,"defaultMode":"DISCUSS"}]}`)
+		{"project":"wiki","defaultAgent":null,"defaultMode":"PLAN"}]}`)
 }
 
 func TestNewTaskOptionsHideADatabaseFailure(t *testing.T) {
@@ -85,13 +107,16 @@ func TestNewTaskOptionsHideADatabaseFailure(t *testing.T) {
 // worker resolves the defaults), relations by Vikunja id.
 func TestCreateTaskStoresItsTypedFields(t *testing.T) {
 	s := settingsStore()
-	wantData(t, run(t, s, `mutation { createTask(project: "gordon", key: "n1", title: "Fix it", description: "*now* @x",
-		fields: {agent: "claude-fable", mode: DISCUSS, effort: "max", local: true, manualSteps: true, send: true,
+	r := &graph.Resolver{Store: s, Routing: testRouting(), Choices: graph.Choices{
+		Cores: map[string]int{"cores:8": 8}, Memory: map[string]string{"memory:16": "16Gi"}}}
+	wantData(t, runResolver(t, r, `mutation { createTask(project: "gordon", key: "n1", title: "Fix it", description: "*now* @x",
+		fields: {agent: "claude-fable", mode: PLAN, effort: "max", local: true, manualSteps: true, autoMerge: true, send: true,
+			cores: "cores:8", memory: "memory:16",
 			relations: [{kind: PARENT, other: 1}, {kind: BLOCKED_BY, other: "2"}]}) { project command duplicate } }`),
 		`{"createTask":{"project":"gordon","command":"create-task","duplicate":false}}`)
 	want := event.Command{Key: "web-n1", Name: event.CommandCreateTask, Project: "gordon",
 		NewTask: &event.CommandNewTask{Title: "Fix it", Description: "*now* @x", Agent: "claude-fable", Mode: "discuss",
-			Effort: "max", Local: true, ManualSteps: true, Send: true, Relations: []event.CommandRelation{
+			Effort: "max", Cores: "cores:8", Memory: "memory:16", Local: true, ManualSteps: true, AutoMerge: true, Send: true, Relations: []event.CommandRelation{
 				{Kind: event.RelationParent, Other: 1001}, {Kind: event.RelationBlockedBy, Other: 1002}}}}
 	if !reflect.DeepEqual(s.Commands, []event.Command{want}) {
 		t.Fatalf("commands %+v, want %+v", s.Commands, want)
@@ -144,8 +169,10 @@ func TestCreateTaskFieldRefusals(t *testing.T) {
 		"bad agent":          {`{agent: "a b"}`, "gordon", "bad command: agent must be 1 to 64 characters of A-Z a-z 0-9 . _ -"},
 		"effort not taken":   {`{agent: "gpt-sol", effort: "max"}`, "gordon", `bad command: agent gpt-sol does not take effort "max"`},
 		"default not taken":  {`{effort: "max"}`, "gordon", `bad command: agent gpt-sol does not take effort "max"`},
-		"label mode":         {`{mode: OPS}`, "gordon", `bad command: mode "ops": a new task takes one of [ask do discuss]`},
-		"label mode, dashed": {`{mode: AWS_APPLY}`, "gordon", `bad command: mode "aws-apply": a new task takes one of [ask do discuss]`},
+		"unknown cores":      {`{cores: "cores:2"}`, "gordon", `bad command: no cores choice "cores:2"`},
+		"unknown memory":     {`{memory: "memory:4"}`, "gordon", `bad command: no memory choice "memory:4"`},
+		"label mode":         {`{mode: OPS}`, "gordon", "bad command: mode OPS: a new task takes one of [ASK DO PLAN]"},
+		"label mode, dashed": {`{mode: AWS_APPLY}`, "gordon", "bad command: mode AWS_APPLY: a new task takes one of [ASK DO PLAN]"},
 		"ask without a lane": {`{mode: ASK}`, "wiki", "bad command: project wiki has no ask lane"},
 		"relation to none":   {`{relations: [{kind: RELATED, other: 9}]}`, "gordon", "no such other task"},
 		"related twice":      {`{relations: [{kind: RELATED, other: 1}, {kind: PARENT, other: 1}]}`, "gordon", "bad command: task 1001 is related twice"},
@@ -161,6 +188,20 @@ func TestCreateTaskFieldRefusals(t *testing.T) {
 				t.Errorf("commands %+v, want none", s.Commands)
 			}
 		})
+	}
+}
+
+// TestCreateTaskRefusesAutoMergeWhenOff: without a trusted auto-merge
+// label creator, an auto-merge task is refused and nothing stored.
+func TestCreateTaskRefusesAutoMergeWhenOff(t *testing.T) {
+	s := settingsStore()
+	off := testRouting()
+	off.Policy.AutoMergeLabelCreator = ""
+	r := &graph.Resolver{Store: s, Routing: off}
+	wantError(t, runResolver(t, r, `mutation { createTask(project: "gordon", key: "k", title: "T", fields: {autoMerge: true}) { project } }`),
+		"bad command: auto-merge is not configured", `null`)
+	if len(s.Commands) != 0 {
+		t.Fatalf("commands %+v, want none", s.Commands)
 	}
 }
 

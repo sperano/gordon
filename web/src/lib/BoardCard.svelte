@@ -6,12 +6,16 @@
 	import { formatTime } from '../run/lib/format';
 	import { draggable, parentTone, type BoardParentTask } from './board';
 	import { age, modeLabel, taskHref } from './inbox';
+	import { priorityChip, priorityLabel } from './priority';
+	import { isRgbColor } from './settings';
 	import type { TaskSummary } from './thread';
 	import OriginChip from './OriginChip.svelte';
 
 	interface Props {
 		task: TaskSummary;
 		parent: BoardParentTask | undefined;
+		/** A #rrggbb or one of settings.PROJECT_COLORS; empty keeps the ordinary border. */
+		projectColor: string;
 		/** The time the ages are measured against (ms since the epoch). */
 		now: number;
 		/** A command for this task is on its way. */
@@ -20,7 +24,7 @@
 		ondragend: () => void;
 	}
 
-	let { task, parent, now, sending, ondragstart, ondragend }: Props = $props();
+	let { task, parent, projectColor, now, sending, ondragstart, ondragend }: Props = $props();
 
 	const canDrag = $derived(draggable(task.status, task.archived) && !sending);
 
@@ -35,6 +39,13 @@
 
 <li
 	class="card"
+	class:project-violet={projectColor === 'violet'}
+	class:project-teal={projectColor === 'teal'}
+	class:project-orange={projectColor === 'orange'}
+	class:project-pink={projectColor === 'pink'}
+	class:project-blue={projectColor === 'blue'}
+	class:project-green={projectColor === 'green'}
+	style:border-color={isRgbColor(projectColor) ? projectColor : undefined}
 	class:has-parent={parent !== undefined}
 	class:sending
 	class:archived={task.archived}
@@ -55,6 +66,7 @@
 	<span class="meta">
 		<span>{modeLabel(task.mode)}</span>
 		{#if task.agent}<span>{task.agent}</span>{/if}
+		{#if task.priority}<span class={priorityChip(task.priority)} title="Priority">{priorityLabel(task.priority)}</span>{/if}
 		{#if task.archived}<span class="chip" title="Archived from Vikunja: read-only">archived</span>{/if}
 		{#if task.local}<span class="chip warning">local</span>{/if}
 		{#if task.manualSteps}<span class="chip attention">manual steps</span>{/if}
@@ -76,6 +88,24 @@
 	}
 	.card[draggable='true'] {
 		cursor: grab;
+	}
+	.project-violet {
+		border-color: var(--color-parent-1);
+	}
+	.project-teal {
+		border-color: var(--color-parent-2);
+	}
+	.project-orange {
+		border-color: var(--color-parent-3);
+	}
+	.project-pink {
+		border-color: var(--color-parent-4);
+	}
+	.project-blue {
+		border-color: var(--color-parent-5);
+	}
+	.project-green {
+		border-color: var(--color-parent-6);
 	}
 	.archived {
 		opacity: 0.7;

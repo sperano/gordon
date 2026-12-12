@@ -3,6 +3,7 @@
 	// and the recent finished ones, and the outcome of each cancel sent from it.
 	import { SvelteMap, SvelteSet } from 'svelte/reactivity';
 	import BuildRow from './BuildRow.svelte';
+	import type { OutputReaders } from './buildoutput';
 	import { cancelText, cancelTone, type Build, type BuildQueue, type CancelResult } from './builds';
 	import { finishedLabel, queueActive, type CancelControls } from './buildsview';
 	import { age } from './inbox';
@@ -14,9 +15,16 @@
 		/** False while the snapshot is not live: nothing can be cancelled from it. */
 		live: boolean;
 		cancel: (id: string) => Promise<CancelResult>;
+		/** Reads a build's output. */
+		output: OutputReaders;
+		/** The build id the page's link named, if any. */
+		linked?: string;
 	}
 
-	let { queue, now, live, cancel }: Props = $props();
+	let { queue, now, live, cancel, output, linked }: Props = $props();
+
+	/** Whether the linked build is a recent one: its list starts open. */
+	const linkedFinished = $derived(linked !== undefined && queue.finished.some((b) => b.id === linked));
 
 	/** The builds a cancel was sent for and not answered yet. */
 	const cancelling = new SvelteSet<string>();
@@ -74,23 +82,23 @@
 	{#if queue.running}
 		<h3>Running</h3>
 		<ul aria-label="Running">
-			<BuildRow build={queue.running} {now} cancel={controls(queue.running)} />
+			<BuildRow build={queue.running} {now} cancel={controls(queue.running)} {output} linked={queue.running.id === linked} />
 		</ul>
 	{/if}
 	{#if queue.pending.length > 0}
 		<h3>Pending</h3>
 		<ul aria-label="Pending">
 			{#each queue.pending as build (build.id)}
-				<BuildRow {build} {now} cancel={controls(build)} />
+				<BuildRow {build} {now} cancel={controls(build)} {output} linked={build.id === linked} />
 			{/each}
 		</ul>
 	{/if}
 	{#if queue.finished.length > 0}
-		<details>
+		<details open={linkedFinished}>
 			<summary>Recent ({queue.finished.length})</summary>
 			<ul aria-label="Recent">
 				{#each queue.finished as build (build.id)}
-					<BuildRow {build} {now} />
+					<BuildRow {build} {now} {output} linked={build.id === linked} />
 				{/each}
 			</ul>
 		</details>

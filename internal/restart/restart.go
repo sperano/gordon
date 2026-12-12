@@ -66,13 +66,14 @@ var followUpSuffix = regexp.MustCompile(`-(?:[clpr]|` +
 	run.FollowUpKindCode("c") + `|` + run.FollowUpKindCode("l") + `|` + run.FollowUpKindCode("r") + `)\d+$`)
 
 // taskLedFollowUp is a PR follow-up's name without its request kind and
-// id: task-led vik-<task>-<workspace>-followup-<pr> (the workspace maybe
+// id: task-led <lead>-<workspace>-followup-<pr> (grdn-<id>, task-<id> or vik-<id>,
+// run.TaskLeadPattern; the workspace maybe
 // shortened to its run.WorkspaceCode), or notask-<workspace>-followup-<pr>
 // or the older pr-<workspace>-followup-<pr> for a pull request with no
 // task. followUpGroupName rewrites it to the older
 // pr-followup-<workspace>-<pr>, so every form of one pull request's
 // follow-ups shares a group.
-var taskLedFollowUp = regexp.MustCompile(`^(?:vik-\d+|notask|pr)-(.+)-followup-(\d+)$`)
+var taskLedFollowUp = regexp.MustCompile(`^(?:` + run.TaskLeadPattern + `|notask|pr)-(.+)-followup-(\d+)$`)
 
 // followUpGroupPrefix starts the name a follow-up groups on.
 const followUpGroupPrefix = "pr-followup-"
@@ -244,7 +245,7 @@ func (r *Reaper) newest(ctx context.Context, s stopped) error {
 	attempt := s.run.Identity.Retry + 1
 	if attempt > r.maxRestarts() {
 		r.Log.Info("limit stop gave up", "task", s.run.Name, "restarts", r.maxRestarts())
-		return r.decide(ctx, s.run, store.LimitGaveUp, nil, r.gaveUp(s.run))
+		return r.decide(ctx, s.run, store.LimitGaveUp, nil, r.gaveUp(s))
 	}
 	if reset, ok := s.task.LimitReset(cmp.Or(r.Fallback, DefaultFallback)); ok {
 		if due := reset.Add(cmp.Or(r.Grace, DefaultGrace)); r.now().Before(due) {
@@ -256,7 +257,7 @@ func (r *Reaper) newest(ctx context.Context, s stopped) error {
 	id.Retry = attempt
 	if name := id.Name(); len(name) > run.MaxNameLength {
 		r.Log.Warn("limit restart name too long", "task", s.run.Name, "restart", name)
-		return r.decide(ctx, s.run, store.LimitNameTooLong, nil, nil)
+		return r.decide(ctx, s.run, store.LimitNameTooLong, nil, r.unfinishedReview(s))
 	}
 	rn := route.Run{Name: id.Name(), Branch: id.Branch(), Identity: id, Profile: s.run.Profile}
 	task := Task(s.task, rn.Name, attempt)

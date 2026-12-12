@@ -1,0 +1,75 @@
+package graph_test
+
+import (
+	"testing"
+
+	"github.com/sperano/gordon/internal/graph"
+	"github.com/sperano/gordon/internal/graph/graphtest"
+	"github.com/sperano/gordon/internal/store"
+)
+
+// TestTaskAnswersItsChoices: a task answers its row's cores and memory
+// choices by name, null for none.
+func TestTaskAnswersItsChoices(t *testing.T) {
+	chosen := view(1, store.StatusBacklog, 0)
+	chosen.Row.Cores, chosen.Row.Memory = "cores:8", "memory:16"
+	coresOnly := view(2, store.StatusBacklog, 0)
+	coresOnly.Row.Cores = "cores:4"
+	s := &graphtest.Store{Views: []store.TaskView{chosen, coresOnly, view(3, store.StatusBacklog, 0)}}
+	wantData(t, run(t, s, `{ a: task(id: 1) { cores memory } b: task(id: 2) { cores memory } c: task(id: 3) { cores memory } }`),
+		`{"a":{"cores":"cores:8","memory":"memory:16"},"b":{"cores":"cores:4","memory":null},
+			"c":{"cores":null,"memory":null}}`)
+}
+
+// TestNewTaskOptionsListTheChoices: every project lists the configured
+// cores choices, fewest cores first, and the memory choices, smallest
+// first, ties (aliases) by name; a quantity in another unit sorts by its
+// size, not its text.
+func TestNewTaskOptionsListTheChoices(t *testing.T) {
+	r := &graph.Resolver{Store: settingsStore(), Routing: testRouting(), Choices: graph.Choices{
+		Cores:  map[string]int{"cores:16": 16, "cores:4": 4, "big": 16, "cores:2": 2},
+		Memory: map[string]string{"memory:16": "16Gi", "memory:2048M": "2048Mi", "memory:2": "2Gi", "memory:512": "512Mi"}}}
+	choices := `"cores":[{"name":"cores:2","cores":2},{"name":"cores:4","cores":4},{"name":"big","cores":16},
+		{"name":"cores:16","cores":16}],
+		"memory":[{"name":"memory:512","memory":"512Mi"},{"name":"memory:2","memory":"2Gi"},
+		{"name":"memory:2048M","memory":"2048Mi"},{"name":"memory:16","memory":"16Gi"}]`
+	wantData(t, runResolver(t, r, `{ newTaskOptions { project cores { name cores } memory { name memory } } }`),
+		`{"newTaskOptions":[{"project":"gordon",`+choices+`},{"project":"wiki",`+choices+`}]}`)
+}
+
+// TestNewTaskOptionsWithoutChoices: a deployment that gives the web app
+// no choices lists none (empty, not null).
+func TestNewTaskOptionsWithoutChoices(t *testing.T) {
+	wantData(t, run(t, settingsStore(), `{ newTaskOptions { cores { name } memory { name } } }`),
+		`{"newTaskOptions":[{"cores":[],"memory":[]},{"cores":[],"memory":[]}]}`)
+}
+
+// TestMemoryChoicesNotQuantitiesSortLast: a limit that is no quantity
+// (the configuration's validation refuses one) sorts after every
+// quantity, two such by their text.
+func TestMemoryChoicesNotQuantitiesSortLast(t *testing.T) {
+	r := &graph.Resolver{Store: settingsStore(), Routing: testRouting(), Choices: graph.Choices{
+		Memory: map[string]string{"x": "lots", "y": "1Gi", "z": "also"}}}
+	wantData(t, runResolver(t, r, `{ newTaskOptions { memory { name } } }`),
+		`{"newTaskOptions":[{"memory":[{"name":"y"},{"name":"z"},{"name":"x"}]},
+			{"memory":[{"name":"y"},{"name":"z"},{"name":"x"}]}]}`)
+}
+
+// TestTaskChoices: a task of a configured project lists the choices
+// setResources takes, sorted as newTaskOptions sorts them; one of a
+// project the configuration does not name lists none.
+func TestTaskChoices(t *testing.T) {
+	choices := graph.Choices{Cores: map[string]int{"cores:8": 8, "cores:2": 2},
+		Memory: map[string]string{"memory:16": "16Gi", "memory:512": "512Mi"}}
+	for project, want := range map[string]string{
+		"gordon": `{"coreChoices":[{"name":"cores:2","cores":2},{"name":"cores:8","cores":8}],` +
+			`"memoryChoices":[{"name":"memory:512","memory":"512Mi"},{"name":"memory:16","memory":"16Gi"}]}`,
+		"gone": `{"coreChoices":[],"memoryChoices":[]}`,
+	} {
+		v := view(1, store.StatusBacklog, 0)
+		v.Row.Project = project
+		r := &graph.Resolver{Store: &graphtest.Store{Views: []store.TaskView{v}}, Routing: testRouting(), Choices: choices}
+		wantData(t, runResolver(t, r, `{ task(id: 1) { coreChoices { name cores } memoryChoices { name memory } } }`),
+			`{"task":`+want+`}`)
+	}
+}

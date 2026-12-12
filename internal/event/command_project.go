@@ -53,9 +53,15 @@ type CommandNewTask struct {
 	// Mode is one of NewTaskModes.
 	Mode   string `json:"mode,omitempty"`
 	Effort string `json:"effort,omitempty"`
+	// Cores and Memory name choices in the trusted dispatch configuration.
+	Cores  string `json:"cores,omitempty"`
+	Memory string `json:"memory,omitempty"`
 	// Local and ManualSteps are the task's flags.
 	Local       bool `json:"local,omitempty"`
 	ManualSteps bool `json:"manual_steps,omitempty"`
+	// AutoMerge gives the task the trusted auto-merge label, as a merge
+	// when green on it would: its pull request is merged once ready.
+	AutoMerge bool `json:"auto_merge,omitempty"`
 	// Relations relate the new task to existing ones (never Remove).
 	Relations []CommandRelation `json:"relations,omitempty"`
 	// Send sends the task its first message once it is created: in ask
@@ -124,9 +130,8 @@ func (c Command) validCreateTask() error {
 		return errBadKey()
 	case c.Task != 0:
 		return fmt.Errorf("%w: create-task names a project, not a task", ErrMalformed)
-	case c.Project == "" || len(c.Project) > MaxProjectNameLength || !projectName.MatchString(c.Project):
-		return fmt.Errorf("%w: project must be 1 to %d characters of A-Z a-z 0-9 . _ -", ErrMalformed,
-			MaxProjectNameLength)
+	case validProjectName(c.Project) != nil:
+		return validProjectName(c.Project)
 	case c.NewTask == nil:
 		return fmt.Errorf("%w: create-task needs a new task", ErrMalformed)
 	case c.Agent != "" || c.Relation != nil || c.Text != "" || c.Subtask != nil || c.Flag != nil ||
@@ -166,7 +171,7 @@ func (n CommandNewTask) validFields() error {
 		case r.Kind.VikunjaKind() == "":
 			return fmt.Errorf("%w: unknown relation kind %q", ErrMalformed, r.Kind)
 		case r.Other <= 0:
-			return fmt.Errorf("%w: other_task must be a positive Vikunja task id", ErrMalformed)
+			return fmt.Errorf("%w: other_task must be a positive task id", ErrMalformed)
 		case r.Remove:
 			return fmt.Errorf("%w: a new task has no relation to remove", ErrMalformed)
 		case slices.ContainsFunc(n.Relations[:i], func(o CommandRelation) bool { return o.Other == r.Other }):
@@ -211,11 +216,38 @@ func (n CommandNewTask) validBranch() error {
 	return nil
 }
 
+// validProjectName checks a create-task's or a move's project's shape;
+// the router checks it names a configured project.
+func validProjectName(project string) error {
+	if project == "" || len(project) > MaxProjectNameLength || !projectName.MatchString(project) {
+		return fmt.Errorf("%w: project must be 1 to %d characters of A-Z a-z 0-9 . _ -", ErrMalformed,
+			MaxProjectNameLength)
+	}
+	return nil
+}
+
+// validMove checks a move: its key, task and project, and none of the
+// other commands' arguments.
+func (c Command) validMove() error {
+	switch {
+	case !validKey(c.Key):
+		return errBadKey()
+	case c.Task <= 0:
+		return fmt.Errorf("%w: task must be a positive task id", ErrMalformed)
+	case c.NewTask != nil || c.Agent != "" || c.Relation != nil || c.Text != "" || c.Subtask != nil ||
+		c.Flag != nil || c.FixSuggestions != nil || c.Comment != 0 || c.Message != 0 || c.Chain != 0 ||
+		c.subtaskArgsSet():
+		return fmt.Errorf("%w: move takes only its project", ErrMalformed)
+	}
+	return validProjectName(c.Project)
+}
+
 // validTaskCommand refuses a task command carrying a create-task's
-// project or new task.
+// project or new task (a move, which takes a project, is checked by
+// validMove).
 func (c Command) validTaskCommand() error {
 	if c.Project != "" || c.NewTask != nil {
-		return fmt.Errorf("%w: only create-task takes a project and a new task", ErrMalformed)
+		return fmt.Errorf("%w: only create-task and move take a project, only create-task a new task", ErrMalformed)
 	}
 	return nil
 }

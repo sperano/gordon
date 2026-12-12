@@ -1,9 +1,9 @@
 <script lang="ts">
 	// An entry's body in its source's format: Vikunja's HTML and the
-	// notices Gordon recorded in HTML (made safe), GitHub's Markdown,
-	// Gordon's Markdown (the owner's messages, the agents' replies, its
-	// notices; HTML comments hidden) and plain text otherwise (a step's
-	// command and log).
+	// notices Gordon recorded in HTML (made safe, isHtml), Markdown for
+	// GitHub's, Vikunja's bodies that are not HTML and Gordon's own (the
+	// owner's messages, the agents' replies, its notices; HTML comments
+	// hidden), and plain text otherwise (a step's command and log).
 	import Markdown from '../run/conversation/Markdown.svelte';
 	import { parseMarkdown } from '../run/lib/markdown';
 	import HtmlNodes from './HtmlNodes.svelte';

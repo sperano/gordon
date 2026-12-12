@@ -16,9 +16,14 @@ import (
 type fakeSubtasks struct {
 	have route.AgentSubtasks
 	run  string
+	// err fails AgentSubtasksOf.
+	err error
 }
 
 func (f *fakeSubtasks) AgentSubtasksOf(_ context.Context, task int64) (route.AgentSubtasks, error) {
+	if f.err != nil {
+		return route.AgentSubtasks{}, f.err
+	}
 	if task != ownTask {
 		return route.AgentSubtasks{}, nil
 	}
@@ -57,6 +62,20 @@ func TestCreateSubtasksQueuesTheBatch(t *testing.T) {
 	if !reflect.DeepEqual(got, want) || got.Key != event.AgentKeyPrefix+ToolCreateSubtasks+"-"+a.RequestID ||
 		!strings.HasPrefix(a.RequestID, derivedKeyPrefix) || a.Note != subtasksNote {
 		t.Fatalf("command %+v, answer %+v; want %+v under a derived id", got, a, want)
+	}
+}
+
+// TestCreateSubtasksReadsPlanAsDiscuss: a plan subtask is queued as the
+// command's discuss one, the same request as the call naming discuss.
+func TestCreateSubtasksReadsPlanAsDiscuss(t *testing.T) {
+	f, cmds, _ := withSubtasks(t)
+	discuss := accepted(t, f.call(ToolCreateSubtasks, batchArgs))
+	plan := accepted(t, f.call(ToolCreateSubtasks, strings.Replace(batchArgs, `"discuss"`, `"plan"`, 1)))
+	if len(cmds.accepted) != 1 || cmds.accepted[0].Subtasks.Items[0].Mode != event.SubtaskDiscuss {
+		t.Fatalf("commands %+v, want one with a discuss subtask", cmds.accepted)
+	}
+	if !plan.Duplicate || plan.RequestID != discuss.RequestID {
+		t.Fatalf("plan call %+v, want the discuss call's duplicate %q", plan, discuss.RequestID)
 	}
 }
 

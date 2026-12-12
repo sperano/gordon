@@ -151,6 +151,11 @@ type State struct {
 	// the families that run an agent on the pull request
 	// (Reads.LinkedTask); nil when unread.
 	PRTask *PRTask `json:"pr_task,omitempty"`
+	// TaskResources are the fresh task's row's cores and memory choices
+	// (Task's, by its Vikunja id), which a run on the task takes before
+	// its labels: empty for a task without a row or a choice, nil when
+	// unread.
+	TaskResources *Resources `json:"task_resources,omitempty"`
 	// Subtasks and Comments are a chain task's fresh subtasks (in its
 	// relation order) and comments, read only for a task carrying the
 	// chain label (Reads.Chain).
@@ -252,6 +257,14 @@ type Ledger interface {
 	// Vikunja import's read-only tasks): every command on it but a cancel
 	// of a run still live on it is refused.
 	TaskArchived(taskID int64) bool
+	// TaskDeleted reports whether a Vikunja task's row was deleted (the
+	// delete command): a second delete changes nothing.
+	TaskDeleted(taskID int64) bool
+	// RunTask is how a Vikunja task's new runs are keyed (run.TaskKey):
+	// by its row's Gordon id, a task without a row given one from seed
+	// first, their branch kept kelos/vikunja-<id> when its runs pushed
+	// it before.
+	RunTask(taskID int64, seed TaskSeed) run.TaskKey
 }
 
 // overall is the strongest family outcome, by precedence.

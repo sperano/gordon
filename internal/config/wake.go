@@ -6,7 +6,7 @@ import (
 	"github.com/sperano/gordon/internal/run"
 )
 
-// WakeDataKey is the template datum a vikunja-wake Task template must
+// WakeDataKey is the template datum a task-wake Task template must
 // quote: what happened to each subtask the agent waited for.
 const WakeDataKey = ".wake"
 
@@ -14,8 +14,8 @@ const WakeDataKey = ".wake"
 // (.wake_id, .wakeup).
 var wakeDatum = regexp.MustCompile(regexp.QuoteMeta(WakeDataKey) + `($|[^\pL\pN_])`)
 
-// checkWake refuses a wake Task template (vikunja-wake,
-// vikunja-wake-discuss) whose prompt does not quote the wake's results
+// checkWake refuses a wake Task template (task-wake,
+// task-wake-discuss) whose prompt does not quote the wake's results
 // (.wake itself: .wake_id alone does not count): its run would wake the
 // agent without telling it what happened. A dispatch configuration without the template is
 // still accepted (an older one): each wake then posts its results and

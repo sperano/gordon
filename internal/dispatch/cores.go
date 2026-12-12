@@ -5,6 +5,7 @@ import (
 	"strconv"
 
 	"github.com/sperano/gordon/internal/kelos"
+	"github.com/sperano/gordon/internal/route"
 )
 
 // applyCoreLabel overrides only the worker's CPU request. The rest of the
@@ -21,7 +22,17 @@ func (b Builder) applyCoreLabel(in Input, pod *kelos.PodOverrides) (*kelos.PodOv
 	return pod, err
 }
 
+// selectedCores are the cores the run's task row chooses, else the
+// ones its labels select; a row naming a choice core_labels no longer
+// lists refuses the Task rather than falling back on the labels.
 func (b Builder) selectedCores(in Input) (int, bool, error) {
+	if name := sourceResources(in).Cores; name != "" {
+		cores, ok := b.Config.CoreLabels[name]
+		if !ok {
+			return 0, false, refuse(CodeUnknownCoreChoice, "the task chooses cores %q, which core_labels does not list", name)
+		}
+		return cores, true, nil
+	}
 	selected := 0
 	for _, label := range sourceLabels(in) {
 		cores, ok := b.Config.CoreLabels[label]
@@ -36,7 +47,8 @@ func (b Builder) selectedCores(in Input) (int, bool, error) {
 	return selected, selected != 0, nil
 }
 
-// sourceLabels are the labels selecting a run's cores: its fresh task's
+// sourceLabels are the labels selecting a run's cores, memory and
+// architecture: its fresh task's
 // for a Vikunja run, and for a run on a pull request its linked task's
 // (route.PRTask), never the pull request's own labels; none for a pull
 // request linked to no task.
@@ -54,29 +66,30 @@ func sourceLabels(in Input) []string {
 	}
 }
 
+// sourceResources are the cores and memory choices of the task row a
+// run's labels come from (sourceLabels): its fresh task's for a Vikunja
+// run, its linked task's for a run on a pull request; none when unread
+// or without a task.
+func sourceResources(in Input) route.Resources {
+	switch {
+	case in.Event.Vikunja != nil && in.State.TaskResources != nil:
+		return *in.State.TaskResources
+	case in.Event.GitHub != nil && in.State.PRTask != nil:
+		return in.State.PRTask.Resources
+	default:
+		return route.Resources{}
+	}
+}
+
 func resourcesWithCores(raw json.RawMessage, cores int) (json.RawMessage, error) {
-	resources := map[string]json.RawMessage{}
-	if raw != nil {
-		if err := json.Unmarshal(raw, &resources); err != nil || resources == nil {
-			return nil, refuse(CodePod, "resources: want an object")
-		}
-	}
-	requests := map[string]json.RawMessage{}
-	if rawRequests, ok := resources["requests"]; ok {
-		if err := json.Unmarshal(rawRequests, &requests); err != nil || requests == nil {
-			return nil, refuse(CodePod, "resources.requests: want an object")
-		}
-	}
-	cpu, _ := json.Marshal(strconv.Itoa(cores))
-	requests["cpu"] = cpu
-	encoded, err := json.Marshal(requests)
+	resources, err := decodeResources(raw)
 	if err != nil {
-		return nil, refuse(CodePod, "resources.requests: %v", err)
+		return nil, err
 	}
-	resources["requests"] = encoded
-	encoded, err = json.Marshal(resources)
+	requests, err := section(resources, requestsKey)
 	if err != nil {
-		return nil, refuse(CodePod, "resources: %v", err)
+		return nil, err
 	}
-	return encoded, nil
+	requests.set(cpuKey, strconv.Itoa(cores))
+	return encodeResources(resources, map[string]resourceList{requestsKey: requests})
 }

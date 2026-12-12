@@ -6,6 +6,7 @@ import {
 	confirmText,
 	CREATE_POLL_LIMIT_MS,
 	CREATE_POLL_MS,
+	fades,
 	keyFor,
 	storedNotice,
 	watchCreate,
@@ -100,6 +101,18 @@ describe('storedNotice', () => {
 		expect(storedNotice(task({ state: 'unknown' })).text).toBe(
 			'“Fix it” is on its way to gordon, but Gordon has not said yet whether it created it: look on the board.'
 		);
+	});
+});
+
+describe('fades', () => {
+	it.each<[Watched, boolean]>([
+		[{ state: 'recorded' }, true],
+		[{ state: 'waiting' }, false],
+		[{ state: 'refused', unchanged: false, reason: 'unknown-agent' }, false],
+		[{ state: 'failed', reason: 'no Vikunja user' }, false],
+		[{ state: 'unknown' }, false]
+	])('clears the notice of %o by itself: %s', (o, want) => {
+		expect(fades(o)).toBe(want);
 	});
 });
 

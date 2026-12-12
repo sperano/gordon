@@ -94,7 +94,7 @@ func implLabels(task string) map[string]string {
 }
 
 func implRun(name string, inbox int64, task int64, retry int) store.FailedRun {
-	id := run.Identity{Family: run.VikunjaImplement, Project: "gordon", Variant: "claude-opus", TaskID: task, Retry: retry}
+	id := run.Identity{Family: run.TaskImplement, Project: "gordon", Variant: "claude-opus", TaskID: task, Retry: retry}
 	return store.FailedRun{Name: name, InboxID: inbox, RequestKey: "req", Project: "gordon", Identity: id,
 		Profile: profile.Resolved{Variant: "claude-opus"}}
 }
@@ -270,7 +270,7 @@ func TestNewestRestartsOlderSuperseded(t *testing.T) {
 	older, newer := "vik-5-gordon-followup-cmt3", "vik-5-gordon-followup-cmt4"
 	fu := func(name string, comment int64) store.FailedRun {
 		f := implRun(name, 9, 5, 0)
-		f.Identity = run.Identity{Family: run.VikunjaFollowUp, Project: "gordon", TaskID: 5, CommentID: comment}
+		f.Identity = run.Identity{Family: run.TaskFollowUp, Project: "gordon", TaskID: 5, CommentID: comment}
 		return f
 	}
 	st := &fakeStore{failed: []store.FailedRun{fu(newer, 4), fu(older, 3)}}
@@ -297,16 +297,20 @@ func TestNewestRestartsOlderSuperseded(t *testing.T) {
 // pull request.
 func TestPullRequestFollowUpsGroupByName(t *testing.T) {
 	cases := map[string][2]string{
-		"task-led codes":         {"vik-5-gordon-followup-7-cmt3", "vik-5-gordon-followup-7-rev4"},
-		"inline restarted":       {"vik-5-gordon-followup-7-inl3-retry1", "vik-5-gordon-followup-7-cmt4"},
-		"pr- code":               {"pr-gordon-followup-7-rev3", "pr-gordon-followup-7-cmt4"},
-		"older pr-followup code": {"pr-followup-gordon-7-rev3", "pr-followup-gordon-7-cmt4"},
-		"older then pr- code":    {"pr-followup-gordon-7-rev3", "pr-gordon-followup-7-cmt4"},
-		"legacy letters":         {"pr-followup-gordon-7-c3", "pr-followup-gordon-7-p4"},
-		"legacy then task-led":   {"pr-followup-gordon-7-c3", "vik-5-gordon-followup-7-cmt4"},
-		"task-led then fallback": {"vik-5-gordon-followup-7-rev3", "pr-gordon-followup-7-rev4-retry1"},
-		"notask code":            {"notask-gordon-followup-7-rev3", "notask-gordon-followup-7-cmt4"},
-		"pr- then notask":        {"pr-gordon-followup-7-rev3", "notask-gordon-followup-7-cmt4-retry1"},
+		"task-led codes":          {"vik-5-gordon-followup-7-cmt3", "vik-5-gordon-followup-7-rev4"},
+		"inline restarted":        {"vik-5-gordon-followup-7-inl3-retry1", "vik-5-gordon-followup-7-cmt4"},
+		"pr- code":                {"pr-gordon-followup-7-rev3", "pr-gordon-followup-7-cmt4"},
+		"older pr-followup code":  {"pr-followup-gordon-7-rev3", "pr-followup-gordon-7-cmt4"},
+		"older then pr- code":     {"pr-followup-gordon-7-rev3", "pr-gordon-followup-7-cmt4"},
+		"legacy letters":          {"pr-followup-gordon-7-c3", "pr-followup-gordon-7-p4"},
+		"legacy then task-led":    {"pr-followup-gordon-7-c3", "vik-5-gordon-followup-7-cmt4"},
+		"task-led then fallback":  {"vik-5-gordon-followup-7-rev3", "pr-gordon-followup-7-rev4-retry1"},
+		"notask code":             {"notask-gordon-followup-7-rev3", "notask-gordon-followup-7-cmt4"},
+		"pr- then notask":         {"pr-gordon-followup-7-rev3", "notask-gordon-followup-7-cmt4-retry1"},
+		"Gordon-id lead then pr-": {"task-900-gordon-followup-7-rev3", "pr-gordon-followup-7-cmt4"},
+		"vik- then Gordon-id":     {"vik-5-gordon-followup-7-rev3", "task-900-gordon-followup-7-cmt4-retry1"},
+		"vik- then grdn-":         {"vik-5-gordon-followup-7-rev3", "grdn-7-gordon-followup-7-cmt4"},
+		"grdn- then pr-":          {"grdn-7-gordon-followup-7-rev3", "pr-gordon-followup-7-cmt4-retry1"},
 	}
 	for name, c := range cases {
 		t.Run(name, func(t *testing.T) {
@@ -342,7 +346,9 @@ func TestFollowUpsOfOtherPullRequestsGroupApart(t *testing.T) {
 		"older, other PR":    {"pr-followup-gordon-7-cmt3", "pr-gordon-followup-77-cmt4"},
 		"notask, other PR":   {"notask-gordon-followup-7-cmt3", "notask-gordon-followup-77-cmt4"},
 		// A workspace code with no workspace label to match it.
-		"workspace code": {"vik-5-gordon-followup-7-cmt3", "vik-5-9fe93417-followup-7-cmt4"},
+		"workspace code":           {"vik-5-gordon-followup-7-cmt3", "vik-5-9fe93417-followup-7-cmt4"},
+		"Gordon-id lead, other PR": {"task-900-gordon-followup-7-cmt3", "task-900-gordon-followup-77-cmt4"},
+		"grdn- lead, other PR":     {"grdn-7-gordon-followup-7-cmt3", "grdn-7-gordon-followup-77-cmt4"},
 	}
 	for name, c := range cases {
 		t.Run(name, func(t *testing.T) {
@@ -397,22 +403,30 @@ func TestGiveUpAfterTheLastRestart(t *testing.T) {
 }
 
 // TestPullRequestGiveUp: a PR follow-up or conflict run gives up on its
-// pull request; a review, announced nowhere, gives up silently.
+// pull request; a review, announced nowhere, gets the completion of the
+// check it may have left unfinished, or nothing without a head or
+// reviewer to name it.
 func TestPullRequestGiveUp(t *testing.T) {
 	cases := []struct {
-		name string
-		id   run.Identity
-		want []string
+		name    string
+		project string
+		id      run.Identity
+		want    []string
 	}{
-		{"follow-up", run.Identity{Family: run.PRFollowUp, Workspace: "gordon", PR: 7, CommentKind: "r", CommentID: 9, Retry: 3},
+		{"follow-up", "gordon", run.Identity{Family: run.PRFollowUp, Workspace: "gordon", PR: 7, CommentKind: "r", CommentID: 9, Retry: 3},
 			[]string{"post-notice:github/sperano/gordon/pull/7:restart-gave-up:stopped<"}},
-		{"conflict", run.Identity{Family: run.PRConflict, Workspace: "gordon", PR: 7, Retry: 3},
+		{"conflict", "gordon", run.Identity{Family: run.PRConflict, Workspace: "gordon", PR: 7, Retry: 3},
 			[]string{"post-notice:github/sperano/gordon/pull/7:restart-gave-up:stopped<"}},
-		{"review", run.Identity{Family: run.PRReview, Workspace: "gordon", Reviewer: "pr-challenger", PR: 7, Retry: 3}, nil},
+		{"review", "gordon", run.Identity{Family: run.PRReview, Workspace: "gordon", Reviewer: "pr-challenger", PR: 7, HeadSHA: "0123abcd", Retry: 3},
+			[]string{"complete-review-check:github/sperano/gordon/pull/7:review/pr-challenger@0123abcd:stopped<"}},
+		{"review without a head", "gordon", run.Identity{Family: run.PRReview, Workspace: "gordon", Reviewer: "pr-challenger", PR: 7, Retry: 3}, nil},
+		{"review without a reviewer", "gordon", run.Identity{Family: run.PRReview, Workspace: "gordon", PR: 7, HeadSHA: "0123abcd", Retry: 3}, nil},
+		{"review of an unconfigured project", "elsewhere", run.Identity{Family: run.PRReview, Workspace: "gordon", Reviewer: "pr-challenger", PR: 7, HeadSHA: "0123abcd", Retry: 3}, nil},
+		{"review without a pull request", "gordon", run.Identity{Family: run.PRReview, Workspace: "gordon", Reviewer: "pr-challenger", HeadSHA: "0123abcd", Retry: 3}, nil},
 	}
 	for _, c := range cases {
 		t.Run(c.name, func(t *testing.T) {
-			st := &fakeStore{failed: []store.FailedRun{{Name: "stopped", InboxID: 3, Project: "gordon", Identity: c.id}}}
+			st := &fakeStore{failed: []store.FailedRun{{Name: "stopped", InboxID: 3, Project: c.project, Identity: c.id}}}
 			task := stopTask("stopped", 3, map[string]string{"vikunja.spe.quebec/role": "pr-followup"}, "", now.Add(-time.Hour))
 			r, _ := reaper(st, []kelos.Task{task})
 			if err := r.Once(context.Background()); err != nil {
@@ -425,6 +439,50 @@ func TestPullRequestGiveUp(t *testing.T) {
 				t.Errorf("actions %v, want %v", got, c.want)
 			}
 		})
+	}
+}
+
+// TestReviewGiveUpCarriesItsEnd: the check completion of a review that
+// gave up carries the stopped Task's completion time, so a newer
+// review's check started after it is left alone.
+func TestReviewGiveUpCarriesItsEnd(t *testing.T) {
+	id := run.Identity{Family: run.PRReview, Workspace: "gordon", Reviewer: "pr-challenger", PR: 7, HeadSHA: "0123abcd", Retry: 3}
+	st := &fakeStore{failed: []store.FailedRun{{Name: "stopped", InboxID: 3, Project: "gordon", Identity: id}}}
+	task := stopTask("stopped", 3, map[string]string{"vikunja.spe.quebec/role": "pr-review"}, "", now.Add(-time.Hour))
+	r, _ := reaper(st, []kelos.Task{task})
+	if err := r.Once(context.Background()); err != nil {
+		t.Fatal(err)
+	}
+	if len(st.decisions) != 1 || len(st.decisions[0].fd.Actions) != 1 {
+		t.Fatalf("decisions %+v", st.decisions)
+	}
+	a := st.decisions[0].fd.Actions[0]
+	if a.Kind != action.ReviewCheck || a.Detail != "stopped@2026-11-20T09:00:00Z" {
+		t.Errorf("action %+v, want the review check completion of stopped at its completion time", a)
+	}
+	// A Task with no status gives an unknown end.
+	task.Status = nil
+	if got := r.unfinishedReview(stopped{st.failed[0], task}); len(got) != 1 || got[0].Detail != "stopped@" {
+		t.Errorf("without a status: %+v", got)
+	}
+}
+
+// TestReviewNameTooLong: a review whose restart's name is too long
+// restarts no more, so its unfinished check is completed.
+func TestReviewNameTooLong(t *testing.T) {
+	id := run.Identity{Family: run.PRReview, Workspace: strings.Repeat("w", run.MaxNameLength), Reviewer: "pr-challenger", PR: 7, HeadSHA: "0123abcd"}
+	f := store.FailedRun{Name: "stopped", InboxID: 3, Project: "gordon", Identity: id}
+	st := &fakeStore{failed: []store.FailedRun{f}}
+	r, _ := reaper(st, []kelos.Task{stopTask("stopped", 3, map[string]string{"vikunja.spe.quebec/role": "pr-review"}, "", now.Add(-time.Hour))})
+	if err := r.Once(context.Background()); err != nil {
+		t.Fatal(err)
+	}
+	if len(st.decisions) != 1 || st.decisions[0].mark != store.LimitNameTooLong {
+		t.Fatalf("decisions %+v", st.decisions)
+	}
+	want := []string{"complete-review-check:github/sperano/gordon/pull/7:review/pr-challenger@0123abcd:stopped<"}
+	if got := keys(st.decisions[0].fd.Actions); !slices.Equal(got, want) {
+		t.Errorf("actions %v, want %v", got, want)
 	}
 }
 

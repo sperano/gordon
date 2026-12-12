@@ -4,8 +4,11 @@
 //
 //	+project   the project (a configured one)
 //	@agent     the agent (a configured variant)
-//	*value     a mode (ask, do, discuss) or a flag (local, manual-steps)
+//	*value     a mode (ask, do, plan; discuss is plan) or a flag (local, manual-steps,
+//	           auto-merge)
 //	!effort    the effort (one the task's agent takes)
+//	cores:name a configured cores choice
+//	mem:name   a configured memory limit choice
 //	#relation  a related task by Gordon id: #12 (related), #parent:12,
 //	           #blocked:12, #related:12
 //
@@ -59,6 +62,8 @@ const (
 	KindMode     Kind = "mode"
 	KindFlag     Kind = "flag"
 	KindEffort   Kind = "effort"
+	KindCores    Kind = "cores"
+	KindMemory   Kind = "memory"
 	KindRelation Kind = "relation"
 )
 
@@ -69,24 +74,33 @@ var kinds = map[rune]Kind{sigilProject: KindProject, sigilAgent: KindAgent, sigi
 
 // Modes a quick-add line may set.
 const (
-	ModeAsk     = "ask"
-	ModeDo      = "do"
-	ModeDiscuss = "discuss"
+	ModeAsk  = "ask"
+	ModeDo   = "do"
+	ModePlan = "plan"
+	// modePlanAlias is plan's former name, still read.
+	modePlanAlias = "discuss"
 )
 
 // Modes are the modes a new task may take, in display order.
-var Modes = []string{ModeAsk, ModeDo, ModeDiscuss}
+var Modes = []string{ModeAsk, ModeDo, ModePlan}
 
 // ownerModes are the modes only a task its owner created in Vikunja
 // runs in: a `*` token naming one is refused with that reason.
 var ownerModes = []string{"ops", "aws-apply", "ansible-apply"}
 
-// Flags a quick-add line may set, and the short form of manual-steps.
+// Flags a quick-add line may set, and the short forms of manual-steps
+// and auto-merge and of its opt-out.
 const (
-	FlagLocal        = "local"
-	FlagManualSteps  = "manual-steps"
-	flagManualAlias  = "manual"
-	relationValueSep = ":"
+	FlagLocal            = "local"
+	FlagManualSteps      = "manual-steps"
+	flagManualAlias      = "manual"
+	FlagAutoMerge        = "auto-merge"
+	flagAutoMergeAlias   = "automerge"
+	FlagNoAutoMerge      = "no-auto-merge"
+	flagNoAutoMergeAlias = "noautomerge"
+	relationValueSep     = ":"
+	coresField           = "cores choice"
+	memoryField          = "memory choice"
 )
 
 // Relation kinds, as a relation token and a chip's value name them.
@@ -116,6 +130,12 @@ type Catalog struct {
 	Projects []Project
 	// Agents are the efforts each agent takes, by agent name.
 	Agents map[string][]string
+	// Cores and Memory are configured choice names.
+	Cores  []string
+	Memory []string
+	// AutoMerge reports an auto-merge label configured: a line then sets
+	// auto-merge unless it turns it off; without one, it cannot set it.
+	AutoMerge bool
 }
 
 // Chip is a token of the line: the field it sets, or why it sets none.
@@ -154,10 +174,15 @@ type Result struct {
 	Agent       string
 	Mode        string
 	Effort      string
+	Cores       string
+	Memory      string
 	Local       bool
 	ManualSteps bool
-	Relations   []Relation
-	Chips       []Chip
+	// AutoMerge is on by default when the catalog has auto-merge
+	// configured; *no-auto-merge turns it off.
+	AutoMerge bool
+	Relations []Relation
+	Chips     []Chip
 	// Problems are why the line cannot be saved besides its chips'
 	// errors: no project, no title.
 	Problems []string
@@ -176,8 +201,8 @@ func Parse(line, project string, cat Catalog) Result {
 		return Result{Problems: []string{fmt.Sprintf("the line must be valid text of at most %d bytes", MaxLineBytes)}}
 	}
 	s := scan(line)
-	res := Result{Title: strings.Join(s.words, " ")}
-	p := &parser{cat: cat, res: &res}
+	res := Result{Title: strings.Join(s.words, " "), AutoMerge: cat.AutoMerge}
+	p := &parser{cat: cat, res: &res, autoMergeChip: noChip}
 	for _, t := range s.tokens {
 		p.token(t)
 	}
@@ -195,11 +220,17 @@ type parser struct {
 	// asks are the chips of the ask mode tokens, checked once the
 	// project is known.
 	asks []int
+	// autoMergeChip is the chip of the auto-merge or no-auto-merge token
+	// that set auto-merge, noChip before one did.
+	autoMergeChip int
 }
+
+// noChip is a chip index no token has.
+const noChip = -1
 
 // chip adds t's chip of kind and returns its index.
 func (p *parser) chip(t token, kind Kind) int {
-	p.res.Chips = append(p.res.Chips, Chip{Kind: kind, Start: t.start, End: t.end, Text: string(t.sigil) + t.value})
+	p.res.Chips = append(p.res.Chips, Chip{Kind: kind, Start: t.start, End: t.end, Text: t.text()})
 	return len(p.res.Chips) - 1
 }
 
@@ -217,7 +248,15 @@ func (p *parser) set(i int, field *string, value, name string) bool {
 }
 
 func (p *parser) token(t token) {
-	i := p.chip(t, kinds[t.sigil])
+	kind := t.kind
+	if kind == "" {
+		kind = kinds[t.sigil]
+	}
+	i := p.chip(t, kind)
+	if t.kind != "" {
+		p.resource(i, t.kind, t.value)
+		return
+	}
 	switch t.sigil {
 	case sigilProject:
 		p.project(i, t.value)
@@ -232,6 +271,25 @@ func (p *parser) token(t token) {
 	case sigilRelation:
 		p.relation(i, strings.ToLower(t.value))
 	}
+}
+
+// resource resolves a cores:<choice> or mem:<choice> token.
+func (p *parser) resource(i int, kind Kind, name string) {
+	choices, field := p.cat.Cores, &p.res.Cores
+	if kind == KindMemory {
+		choices, field = p.cat.Memory, &p.res.Memory
+	}
+	label := coresField
+	if kind == KindMemory {
+		label = memoryField
+	}
+	for _, choice := range choices {
+		if strings.EqualFold(choice, name) {
+			p.set(i, field, choice, label)
+			return
+		}
+	}
+	p.res.Chips[i].Error = fmt.Sprintf("no %s %q", label, name)
 }
 
 func (p *parser) project(i int, name string) {
@@ -256,6 +314,9 @@ func (p *parser) agent(i int, name string) {
 // value resolves a `*` token: a mode or a flag.
 func (p *parser) value(i int, v string) {
 	c := &p.res.Chips[i]
+	if v == modePlanAlias {
+		v = ModePlan
+	}
 	switch {
 	case slices.Contains(Modes, v):
 		if p.set(i, &p.res.Mode, v, "mode") && v == ModeAsk {
@@ -265,10 +326,35 @@ func (p *parser) value(i int, v string) {
 		c.Kind, c.Value, p.res.Local = KindFlag, FlagLocal, true
 	case v == FlagManualSteps || v == flagManualAlias:
 		c.Kind, c.Value, p.res.ManualSteps = KindFlag, FlagManualSteps, true
+	case v == FlagAutoMerge || v == flagAutoMergeAlias:
+		p.autoMerge(i, true)
+	case v == FlagNoAutoMerge || v == flagNoAutoMergeAlias:
+		p.autoMerge(i, false)
 	case slices.Contains(ownerModes, v):
 		c.Error = fmt.Sprintf("a task runs in mode %s only when its owner created it in Vikunja", v)
 	default:
 		c.Error = fmt.Sprintf("no mode or flag %q", v)
+	}
+}
+
+// autoMerge resolves chip i, an auto-merge (on) or no-auto-merge token:
+// a flag, unless an earlier one set auto-merge already or, to turn it
+// on, no auto-merge label is configured.
+func (p *parser) autoMerge(i int, on bool) {
+	c := &p.res.Chips[i]
+	c.Kind = KindFlag
+	switch {
+	case p.autoMergeChip != noChip:
+		c.Error = fmt.Sprintf("auto-merge is already set by %s", p.res.Chips[p.autoMergeChip].Text)
+		return
+	case on && !p.cat.AutoMerge:
+		c.Error = "auto-merge is not configured"
+		return
+	}
+	p.autoMergeChip, p.res.AutoMerge = i, on
+	c.Value = FlagNoAutoMerge
+	if on {
+		c.Value = FlagAutoMerge
 	}
 }
 

@@ -117,7 +117,7 @@ func (d *driven) ended() string {
 }
 
 const taskData = `{"id":"1","vikunjaId":2001,"project":"gordon","title":"T","status":"%s","mode":"DO",` +
-	`"local":false,"manualSteps":false,"fixSuggestions":false,"archived":false,"createdAt":"2026-12-06T12:00:00Z",` +
+	`"local":false,"manualSteps":false,"fixSuggestions":false,"autoMerge":false,"archived":false,"deleted":false,"createdAt":"2026-12-06T12:00:00Z",` +
 	`"updatedAt":"2026-12-06T12:00:00Z","snoozedUntilUnblocked":false,"openBlockers":0}`
 
 func taskEvent(status string) string {
@@ -251,13 +251,13 @@ func TestStreamKeepaliveRepeatsEveryInterval(t *testing.T) {
 	}
 }
 
-func TestStreamEndsOnShutdown(t *testing.T) {
+func TestStreamEndsOnShutdownWithAPlannedReconnect(t *testing.T) {
 	a := newAPI(streamStore(), nil)
 	d := open(t, a, "/api/tasks/1/events", "")
 	d.idle()
 	a.Shutdown()
 	a.Shutdown() // a second call is harmless
-	if got, want := d.ended(), retry+taskEvent("RUNNING"); got != want {
+	if got, want := d.ended(), retry+taskEvent("RUNNING")+"event: reconnect\ndata: {}\n\n"; got != want {
 		t.Fatalf("stream %q, want %q", got, want)
 	}
 	if !d.ticker.stopped {

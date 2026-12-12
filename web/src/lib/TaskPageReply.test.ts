@@ -5,7 +5,7 @@ import { describe, expect, it, vi } from 'vitest';
 import { commandKey, DO_HINTS, type CommandsApi, type Receipt } from './commands';
 import TaskPage from './TaskPage.svelte';
 import { FakeSource } from './taskstream.fake';
-import type { Thread } from './thread';
+import type { TaskStatus, Thread } from './thread';
 import { entry, thread } from './thread.fixture';
 
 const receipt = (command: string): Receipt => ({ task: '1', command, duplicate: false });
@@ -17,6 +17,8 @@ function setup(t: Thread = thread(), api: Partial<CommandsApi> = {}) {
 		retract: vi.fn(async () => receipt('retract')),
 		command: vi.fn(async (c) => receipt(c)),
 		setAgent: vi.fn(async () => receipt('set-agent')),
+		setResources: vi.fn(async () => receipt('set-resources')),
+		moveTask: vi.fn(async () => receipt('move')),
 		outcome: vi.fn(async () => ({ state: 'waiting' as const })),
 		...api
 	};
@@ -180,10 +182,17 @@ describe('TaskPage command row', () => {
 	it('shows the commands of the task as it stands, and follows its status', async () => {
 		const { status } = setup(thread({ pullRequests: [pr] }));
 		await settle();
-		expect(buttons()).toEqual(['Re-review', 'Merge when green', 'Close as done', "Close as won't do", 'Cancel']);
+		expect(buttons()).toEqual(['Re-review', 'Auto merge', 'Close as done', "Close as won't do", 'Cancel', 'Delete']);
 		await status('REVIEW');
-		expect(buttons()).toEqual(['Start', 'Re-review', 'Merge when green', 'Close as done', "Close as won't do"]);
+		expect(buttons()).toEqual(['Re-review', 'Auto merge', 'Close as done', "Close as won't do", 'Delete']);
 		await status('WONT_DO');
+		expect(buttons()).toEqual(['Delete']);
+	});
+
+	it('offers no delete on a task deleted already', async () => {
+		const t = thread({ pullRequests: [pr] });
+		setup({ ...t, task: { ...t.task, status: 'WONT_DO', deleted: true } });
+		await settle();
 		expect(screen.queryByRole('group', { name: 'No-model commands' })).toBeNull();
 	});
 
@@ -206,7 +215,7 @@ describe('TaskPage command row', () => {
 	it('shows a refusal with its reason', async () => {
 		const { emit } = setup(thread({ pullRequests: [pr] }));
 		await settle();
-		await fireEvent.click(screen.getByRole('button', { name: 'Merge when green' }));
+		await fireEvent.click(screen.getByRole('button', { name: 'Auto merge' }));
 		await settle();
 		const key = commandKey(1001, 'k1');
 		await emit('entry', entry(10, { source: 'gordon', kind: 'command', author: '', detail: 'merge-when-green', body: '', key }));
@@ -214,8 +223,63 @@ describe('TaskPage command row', () => {
 		expect(within(screen.getByRole('list', { name: 'Commands sent' })).getByRole('alert').textContent).toBe('refused: auto-merge-off');
 	});
 
+	const autoMergeButton = () => within(screen.getByRole('group', { name: 'No-model commands' })).getByRole<HTMLButtonElement>('button', { name: /^Auto merge/ });
+
+	it('shows auto merge on for a task that carries it', async () => {
+		const t = thread({ pullRequests: [pr] });
+		setup({ ...t, task: { ...t.task, autoMerge: true } });
+		await settle();
+		expect(autoMergeButton().textContent?.trim()).toBe('✓ Auto merge on');
+		expect(autoMergeButton().getAttribute('aria-pressed')).toBe('true');
+		expect(autoMergeButton().disabled).toBe(true);
+	});
+
+	it('shows auto merge on once the stream says the task carries it', async () => {
+		const t = thread({ pullRequests: [pr] });
+		const { emit } = setup(t);
+		await settle();
+		expect(autoMergeButton().getAttribute('aria-pressed')).toBe('false');
+		await emit('task', { ...t.task, autoMerge: true });
+		await settle();
+		expect(autoMergeButton().getAttribute('aria-pressed')).toBe('true');
+	});
+
+	it('shows an auto merge sent on once the transcript records it, and off again if it is refused', async () => {
+		const { emit } = setup(thread({ pullRequests: [pr] }));
+		await settle();
+		await fireEvent.click(autoMergeButton());
+		await settle();
+		expect(autoMergeButton().getAttribute('aria-pressed')).toBe('false');
+		const key = commandKey(1001, 'k1');
+		await emit('entry', entry(10, { source: 'gordon', kind: 'command', author: '', detail: 'merge-when-green', body: '', key }));
+		expect(autoMergeButton().textContent?.trim()).toBe('✓ Auto merge on');
+		await emit('entry', entry(11, { source: 'gordon', kind: 'notice', author: 'gordon', detail: 'refused auto-merge-off', body: 'merge-when-green was refused: auto-merge-off', key: `${key}/refused` }));
+		expect(autoMergeButton().textContent?.trim()).toBe('Auto merge');
+		expect(autoMergeButton().disabled).toBe(false);
+	});
+
+	it('turns a recorded auto merge off once the sync that read it clears it', async () => {
+		const t = thread({ pullRequests: [pr] });
+		const { emit } = setup(t);
+		await settle();
+		await fireEvent.click(autoMergeButton());
+		await settle();
+		await emit('entry', entry(10, { source: 'gordon', kind: 'command', author: '', detail: 'merge-when-green', body: '', key: commandKey(1001, 'k1') }));
+		expect(autoMergeButton().textContent?.trim()).toBe('✓ Auto merge on');
+		await emit('task', { ...t.task, autoMerge: true });
+		await settle();
+		expect(autoMergeButton().getAttribute('aria-pressed')).toBe('true');
+		await emit('task', { ...t.task, autoMerge: false });
+		await settle();
+		expect(autoMergeButton().textContent?.trim()).toBe('Auto merge');
+		expect(autoMergeButton().getAttribute('aria-pressed')).toBe('false');
+		expect(autoMergeButton().disabled).toBe(false);
+	});
+
+	const live = () => thread({ runs: [{ name: 'vik-1-impl', family: 'task-implement', agent: 'claude-opus', state: 'active', phase: null, generation: 1, createdAt: '2026-12-06T12:00:00Z', updatedAt: '2026-12-06T12:00:00Z' }] });
+
 	it('asks before closing, and sends the close once confirmed', async () => {
-		const { commands } = setup();
+		const { commands } = setup(live());
 		await settle();
 		await fireEvent.click(screen.getByRole('button', { name: "Close as won't do" }));
 		await settle();
@@ -226,7 +290,7 @@ describe('TaskPage command row', () => {
 	});
 
 	it('asks before closing as done, and sends the complete once confirmed', async () => {
-		const { commands } = setup();
+		const { commands } = setup(live());
 		await settle();
 		await fireEvent.click(screen.getByRole('button', { name: 'Close as done' }));
 		await settle();
@@ -236,11 +300,19 @@ describe('TaskPage command row', () => {
 		expect(commands.command).toHaveBeenCalledWith('completeTask', '1', 'k1');
 	});
 
-	it('starts the task from its Start button once confirmed, and offers none once it runs', async () => {
+	it('closes as done at once when no run is live', async () => {
+		const { commands } = setup();
+		await settle();
+		await fireEvent.click(screen.getByRole('button', { name: 'Close as done' }));
+		await settle();
+		expect(screen.queryByRole('group', { name: 'Confirm' })).toBeNull();
+		expect(commands.command).toHaveBeenCalledWith('completeTask', '1', 'k1');
+	});
+
+	it('starts the task from its Start button at once, and offers none once it runs', async () => {
 		const { commands, status } = setup(thread({ task: { ...thread().task, status: 'BACKLOG' } }));
 		await settle();
 		await fireEvent.click(screen.getByRole('button', { name: 'Start' }));
-		await fireEvent.click(within(screen.getByRole('group', { name: 'Confirm' })).getByRole('button', { name: 'Start' }));
 		await settle();
 		expect(commands.command).toHaveBeenCalledWith('startTask', '1', 'k1');
 		await status('RUNNING');
@@ -262,6 +334,36 @@ describe('TaskPage command row', () => {
 		expect(sent.getByRole('status').textContent).toBe('done');
 		await status('RUNNING');
 		expect(screen.queryByRole('combobox', { name: 'Change agent' })).toBeNull();
+	});
+
+	it('moves the task from the select once confirmed, and offers none once it is in review', async () => {
+		const { commands, emit, status } = setup(thread({ task: { ...thread().task, status: 'WAITING_ON_YOU' } }));
+		await settle();
+		const select = screen.getByRole('combobox', { name: 'Move to project' });
+		expect(within(select).getAllByRole('option').map((o) => o.textContent)).toEqual(['Move to…', 'dummy', 'sillage']);
+		await fireEvent.change(select, { target: { value: 'dummy' } });
+		await fireEvent.click(within(screen.getByRole('group', { name: 'Confirm move' })).getByRole('button', { name: 'Move' }));
+		await settle();
+		expect(commands.moveTask).toHaveBeenCalledWith('1', 'k1', 'dummy');
+		const sent = within(screen.getByRole('list', { name: 'Commands sent' }));
+		expect(sent.getByText('Move to dummy')).toBeTruthy();
+		await emit('entry', entry(9, { source: 'gordon', kind: 'command', detail: 'move dummy', key: commandKey(1001, 'k1') }));
+		expect(sent.getByRole('status').textContent).toBe('done');
+		await status('REVIEW');
+		expect(screen.queryByRole('combobox', { name: 'Move to project' })).toBeNull();
+	});
+
+	it.each<TaskStatus>(['RUNNING', 'REVIEW', 'READY_TO_MERGE', 'WAITING_ON_YOU'])('renders no Start on a task already started (%s)', async (s) => {
+		setup(thread({ task: { ...thread().task, status: s } }));
+		await settle();
+		expect(screen.getByRole('group', { name: 'No-model commands' })).toBeTruthy();
+		expect(screen.queryByRole('button', { name: 'Start' })).toBeNull();
+	});
+
+	it.each<TaskStatus>(['BACKLOG', 'QUEUED'])('renders Start on a task not yet started (%s)', async (s) => {
+		setup(thread({ task: { ...thread().task, status: s } }));
+		await settle();
+		expect(screen.getByRole('button', { name: 'Start' })).toBeTruthy();
 	});
 
 	it('offers no start on an archived task', async () => {

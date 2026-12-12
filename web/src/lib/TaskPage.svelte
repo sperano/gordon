@@ -13,20 +13,34 @@
 	import { branchesOf, branchKey, type SentBranch } from './branch';
 	import CommandRow from './CommandRow.svelte';
 	import ReplyBox from './ReplyBox.svelte';
-	import EntryBody from './EntryBody.svelte';
+	import TaskDescription from './TaskDescription.svelte';
+	import type { DescriptionsApi } from './description';
 	import RunBlock from './RunBlock.svelte';
 	import TaskHeader from './TaskHeader.svelte';
+	import TaskProposals from './TaskProposals.svelte';
 	import TaskSidebar from './TaskSidebar.svelte';
 	import TaskTabs from './TaskTabs.svelte';
 	import ThreadEntry from './ThreadEntry.svelte';
 	import {
 		AGENT_SLOT,
+		commandDecided,
+		MOVE_SLOT,
+		RESOURCES_SLOT,
+		resourcesChangeable,
+		resourcesLabel,
+		hasLiveRun,
+		type ResourceChoice,
+		moveTargets,
 		agentTargets,
 		doHint,
 		MODE_LABELS,
 		progressOf,
+		autoMergeSent,
+		MERGE_WHEN_GREEN,
 		rowCommands,
 		sentThroughGordon,
+		START_SLOT,
+		startRecorded,
 		type CommandsApi,
 		type MessageMode,
 		type Progress,
@@ -34,7 +48,9 @@
 	} from './commands';
 	import { APP_TITLE, CLOCK_MS } from './inbox';
 	import type { NewTaskApi, RelationTask } from './newtask';
+	import { CREATED_NOTICE_MS } from './newtaskoutcome';
 	import type { AttachApi } from './attachments';
+	import type { PriorityApi, PriorityState } from './priority';
 	import type { SnoozeApi, SnoozeState } from './snooze';
 	import type { ShownChange } from './RelationChanges.svelte';
 	import {
@@ -52,6 +68,7 @@
 		type RelationChange,
 		type RelationsApi
 	} from './relations';
+	import type { Decision, DecisionReceipt } from './subtasks';
 	import { Outbox, pollStored, STORED_OUTCOME_POLL_MS } from './outbox.svelte';
 	import { openTaskStream, type OpenSource, type StreamStatus } from './taskstream';
 	import { placeRuns, type Entry, type RunEventPage, type Thread, type ThreadSide } from './thread';
@@ -75,13 +92,19 @@
 		newKey?: () => string;
 		/** Sets the task's relations; without it they are only read. */
 		relations?: RelationsApi;
+		/** Sends the owner's go or no-go on agent subtasks (sendDecision bound to fetch). */
+		decide?: (decision: Decision, id: string, key: string, proposals: string[]) => Promise<DecisionReceipt>;
 		/** Finds the tasks to relate and creates the subtasks branched from a message. */
 		tasks?: NewTaskApi;
+		/** Edits the task's description; without it the description is only read. */
+		descriptions?: DescriptionsApi;
 		/** Attaches files to the task; without it its attachments are only listed. */
 		attach?: AttachApi;
 		/** Snoozes the task; without it the snooze is only shown. */
 		snooze?: SnoozeApi;
-		/** How often the page reads its surroundings again while a relation it sent is not shown. */
+		/** Sets the task's priority; without it the priority is only shown. */
+		priority?: PriorityApi;
+		/** How often the page reads its surroundings again while a relation or a decision it sent is not shown. */
 		relationPollMs?: number;
 		/** How often it asks what became of a command the transcript holds nothing of yet. */
 		outcomePollMs?: number;
@@ -101,9 +124,12 @@
 		commands,
 		newKey = () => crypto.randomUUID(),
 		relations,
+		decide,
 		tasks,
+		descriptions,
 		attach,
 		snooze,
+		priority,
 		relationPollMs = RELATION_POLL_MS,
 		outcomePollMs = STORED_OUTCOME_POLL_MS,
 		now = Date.now,
@@ -127,8 +153,8 @@
 	const loadingRuns = new Set<string>();
 	let sideReading = false;
 	let sideAgain = false;
-	/** The snooze writes so far: a side read started before the latest one holds the snooze it replaced. */
-	let snoozeWrites = 0;
+	/** The snooze, priority and description writes so far: a side read started before the latest one holds what it replaced. */
+	let localWrites = 0;
 
 	const items = $derived(
 		page ? placeRuns(page.entries, [...page.runs.values()].map((v) => v.header)) : []
@@ -170,9 +196,41 @@
 				.map((i) => i.slot)
 		)
 	);
-	const applicable = $derived(page ? rowCommands(page.task.status, page.side.pullRequests, page.task.archived) : []);
+	/** The keys of the auto merges sent from the page: the transcript says, before the task sync, whether one turned it on. */
+	let autoMergeKeys = $state<string[]>([]);
+	// Once the sync reads auto merge into the task, it decides alone: a later pass that clears it turns the button off.
+	$effect(() => {
+		if (page?.task.autoMerge && autoMergeKeys.length > 0) {
+			autoMergeKeys = [];
+		}
+	});
+	const applicable = $derived(
+		page
+			? rowCommands(
+					page.task.status,
+					page.side.pullRequests,
+					page.side.runs,
+					page.task.archived,
+					page.task.deleted,
+					(page.task.autoMerge ?? false) || autoMergeSent(page.task.vikunjaId, autoMergeKeys, page.entries)
+				).filter((c) => c.command !== START_SLOT || !startRecorded(sentCommands))
+			: []
+	);
 	const agentChoices = $derived(
 		page ? agentTargets(page.task.status, page.task.archived, page.side.agents, page.task.agent) : []
+	);
+	const resourceOptions = $derived(
+		page && resourcesChangeable(page.task.status, page.task.archived)
+			? {
+					cores: page.side.coreChoices,
+					memory: page.side.memoryChoices,
+					current: { cores: page.task.cores ?? '', memory: page.task.memory ?? '' },
+					live: hasLiveRun(page.side.runs)
+				}
+			: undefined
+	);
+	const moveChoices = $derived(
+		page ? moveTargets(page.task.status, page.task.archived, page.side.moveProjects, page.side.runs) : []
 	);
 	const progress = $derived.by(() => {
 		const entries = page?.entries ?? [];
@@ -191,11 +249,33 @@
 	}
 
 	function sendCommand(api: CommandsApi, spec: RowCommandSpec) {
-		void outbox.send(spec.command, spec.label, '', (key) => api.command(spec.command, id, key));
+		void outbox.send(spec.command, spec.label, '', (key) => {
+			if (spec.command === MERGE_WHEN_GREEN && !autoMergeKeys.includes(key)) {
+				autoMergeKeys = [...autoMergeKeys, key];
+			}
+			return api.command(spec.command, id, key);
+		});
 	}
 
 	function setAgent(api: CommandsApi, agent: string) {
 		void outbox.send(AGENT_SLOT, `Agent: ${agent}`, '', (key) => api.setAgent(id, key, agent));
+	}
+
+	/** Writes the edited description and shows what the API stored; a failure is the editor's to show. */
+	async function saveDescription(api: DescriptionsApi, text: string) {
+		const edited = await api.edit(id, text);
+		localWrites++;
+		if (page) {
+			page.setSide({ ...page.side, ...edited });
+		}
+	}
+
+	function setResources(api: CommandsApi, choice: ResourceChoice) {
+		void outbox.send(RESOURCES_SLOT, resourcesLabel(choice), '', (key) => api.setResources(id, key, choice));
+	}
+
+	function moveTask(api: CommandsApi, project: string) {
+		void outbox.send(MOVE_SLOT, `Move to ${project}`, '', (key) => api.moveTask(id, key, project));
 	}
 
 	function retract(api: CommandsApi, messageId: string) {
@@ -231,6 +311,24 @@
 		}
 		return pollStored(outbox, undecidedKeys.split('\n'), (key) => api.outcome(id, key), outcomePollMs);
 	});
+
+	// A command done fades as the notice of a created task does; one refused,
+	// failed or unanswered stays until dismissed. Once one is decided, the
+	// page reads the task again: the answer may come from its stored row
+	// before the stream brings the task's new status.
+	const readAfter = new Set<string>();
+	$effect(() => {
+		for (const c of sentCommands) {
+			if (c.outcome.state === 'recorded') {
+				outbox.fade(c.key, CREATED_NOTICE_MS);
+			}
+			if (page && commandDecided(c.outcome) && !readAfter.has(c.key)) {
+				readAfter.add(c.key);
+				void refreshSide(page);
+			}
+		}
+	});
+	$effect(() => () => outbox.stopFading());
 
 	// A change the page now shows is done: its line goes.
 	$effect(() => {
@@ -290,9 +388,9 @@
 		);
 	}
 
-	/** Shows the snooze a write answered. */
-	function snoozed(state: SnoozeState) {
-		snoozeWrites++;
+	/** Shows the snooze or priority a write answered. */
+	function written(state: SnoozeState | PriorityState) {
+		localWrites++;
 		page?.setTask({ ...page.task, ...state });
 	}
 
@@ -306,13 +404,13 @@
 		try {
 			do {
 				sideAgain = false;
-				const writes = snoozeWrites;
+				const writes = localWrites;
 				const side = await loadSide(id);
 				if (side === null) {
 					missing = true;
 					return;
 				}
-				if (writes !== snoozeWrites) {
+				if (writes !== localWrites) {
 					sideAgain = true;
 					continue;
 				}
@@ -395,8 +493,11 @@
 				task={page.task}
 				relations={page.side.relations}
 				pullRequests={page.side.pullRequests}
+				builds={page.side.builds}
 				{snooze}
-				onsnooze={snoozed}
+				onsnooze={written}
+				{priority}
+				onpriority={written}
 				edits={relations && search
 					? {
 							changes: relationChanges.filter((c) => c.state !== 'shown'),
@@ -407,11 +508,21 @@
 						}
 					: undefined}
 			/>
-			{#if page.side.description}
-				<section class="description" aria-label="Description">
-					<EntryBody entry={{ source: 'vikunja', body: page.side.description }} />
-				</section>
-			{/if}
+			<TaskProposals
+				{id}
+				ownProposal={page.side.ownProposal}
+				agentSubtasks={page.side.agentSubtasks}
+				{decide}
+				outcome={commands?.outcome}
+				{newKey}
+				ondecided={() => page && void refreshSide(page)}
+				pollMs={relationPollMs}
+			/>
+			<TaskDescription
+				description={page.side.description}
+				format={page.side.descriptionFormat}
+				onsave={descriptions && !page.task.archived ? (text) => saveDescription(descriptions, text) : undefined}
+			/>
 			{#if error}
 				<p class="error" role="alert">Could not read the task: {error}</p>
 			{/if}
@@ -474,10 +585,14 @@
 				<CommandRow
 					commands={applicable}
 					agents={agentChoices}
+					projects={moveChoices}
+					resources={resourceOptions}
 					sent={sentCommands}
 					{busy}
 					onsend={(spec) => sendCommand(api, spec)}
 					onagent={(agent) => setAgent(api, agent)}
+					onmove={(project) => moveTask(api, project)}
+					onresources={(choice) => setResources(api, choice)}
 					onretry={(key) => void outbox.retry(key)}
 					ondismiss={(key) => outbox.dismiss(key)}
 				/>
@@ -534,10 +649,6 @@
 		flex-direction: column;
 		gap: var(--space-4);
 		min-width: 0;
-	}
-	.description {
-		padding-top: var(--space-3);
-		border-top: 1px solid var(--color-border);
 	}
 	.entries {
 		list-style: none;

@@ -9,6 +9,9 @@ export const AGENT_SUBTASKS_FIELDS = `agentSubtasks {
     wake { id members }
   }`;
 
+/** A task's own proposal, when it is an agent's subtask. */
+export const OWN_PROPOSAL_FIELDS = 'ownProposal { id state parent { id title } }';
+
 export const APPROVE_MUTATION = `mutation Approve($id: ID!, $key: String!, $proposals: [ID!]!) {
   approveSubtasks(id: $id, key: $key, proposals: $proposals) { task command duplicate }
 }`;
@@ -34,6 +37,15 @@ export interface SubtaskProposal {
 	outcome: string | null;
 	/** Why a FAILED one could not be created. */
 	failure?: string | null;
+}
+
+/** The proposal an agent's subtask was created for: approveSubtasks and
+ * rejectSubtasks on its parent take its id. */
+export interface OwnProposal {
+	id: string;
+	state: ProposalState;
+	/** The task whose agent proposed it; null when Gordon holds no such task. */
+	parent: { id: string; title: string } | null;
 }
 
 export interface PendingWake {
@@ -81,6 +93,16 @@ export function waiting(a: AgentSubtasks | null | undefined): SubtaskProposal[] 
 	return a?.proposals.filter((p) => p.state === 'PROPOSED') ?? [];
 }
 
+/** Whether any of the sent proposals still waits for the owner's go in
+ * what the page last read: the task's own proposal or its agent's. */
+export function stillProposed(sent: string[], own: OwnProposal | null, agentSubtasks: AgentSubtasks): boolean {
+	const open = new Set(waiting(agentSubtasks).map((p) => p.id));
+	if (own?.state === 'PROPOSED') {
+		open.add(own.id);
+	}
+	return sent.some((id) => open.has(id));
+}
+
 /** An approved proposal whose task is not created yet: the owner's no-go
  * still stops it. */
 export function rejectable(p: SubtaskProposal): boolean {
@@ -113,11 +135,4 @@ export function wakeText(a: AgentSubtasks | null | undefined): string | null {
 		return 'The agent is woken now: every subtask it waits for is settled.';
 	}
 	return `The agent waits for ${names.join(', ')}: its next run starts once they are settled.`;
-}
-
-/** What the page says once a decision is stored. */
-export function decisionMessage(decision: Decision, count: number, duplicate: boolean): string {
-	const what = count === 0 ? 'every proposal' : count === 1 ? '1 proposal' : `${count} proposals`;
-	const verb = decision === 'approve' ? 'Go' : 'No-go';
-	return duplicate ? `${verb} for ${what} was already sent.` : `${verb} for ${what} sent.`;
 }

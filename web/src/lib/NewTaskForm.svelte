@@ -4,6 +4,7 @@
 	import { boardHref } from './board';
 	import { isBranch } from './branch';
 	import { modeLabel } from './inbox';
+	import { noticeOutro } from './motion';
 	import RelationPicker from './RelationPicker.svelte';
 	import {
 		draftProblem,
@@ -24,6 +25,8 @@
 	import {
 		afterFailure,
 		confirmText,
+		CREATED_NOTICE_MS,
+		fades,
 		keyFor,
 		storedNotice,
 		watchCreate,
@@ -74,6 +77,8 @@
 	/** The task's idempotency key, kept until it is stored, bound to the project it was sent for. */
 	let held: HeldKey | undefined;
 	let stopWatch: (() => void) | undefined;
+	/** Clears the notice of a created task once CREATED_NOTICE_MS passed. */
+	let fade: ReturnType<typeof setTimeout> | undefined;
 	let title: HTMLInputElement;
 
 	const project = $derived(projectOptions(options, draft.project));
@@ -86,8 +91,8 @@
 	const sendHint = $derived(
 		draft.mode === 'ASK'
 			? `Ask now sends the description (the title without one) to ${draft.project}'s ask session.`
-			: draft.mode === 'DISCUSS'
-				? `Ask now starts ${agentName} to discuss the task; it opens no pull request.`
+			: draft.mode === 'PLAN'
+				? `Ask now starts ${agentName} to plan the task; it opens no pull request.`
 				: `Ask now starts ${agentName} on the task.`
 	);
 
@@ -226,6 +231,14 @@
 				(o) => {
 					if (notice?.key === key) {
 						notice = { ...notice, outcome: o };
+						if (fades(o)) {
+							clearTimeout(fade);
+							fade = setTimeout(() => {
+								if (notice?.key === key) {
+									notice = undefined;
+								}
+							}, CREATED_NOTICE_MS);
+						}
 					}
 				}
 			);
@@ -241,7 +254,10 @@
 		}
 	}
 
-	onDestroy(() => stopWatch?.());
+	onDestroy(() => {
+		stopWatch?.();
+		clearTimeout(fade);
+	});
 
 	function keydown(e: KeyboardEvent) {
 		if (e.key === 'Enter' && (e.ctrlKey || e.metaKey)) {
@@ -304,6 +320,24 @@
 			<select id={`${uid}-mode`} bind:value={draft.mode}>
 				{#each project?.modes ?? [] as m (m)}
 					<option value={m}>{modeLabel(m)}</option>
+				{/each}
+			</select>
+		</div>
+		<div class="field">
+			<label for={`${uid}-cores`}>Cores</label>
+			<select id={`${uid}-cores`} bind:value={draft.cores}>
+				<option value="">Labels decide</option>
+				{#each project?.cores ?? [] as choice (choice.name)}
+					<option value={choice.name}>{choice.name} ({choice.cores} {choice.cores === 1 ? 'core' : 'cores'})</option>
+				{/each}
+			</select>
+		</div>
+		<div class="field">
+			<label for={`${uid}-memory`}>Memory</label>
+			<select id={`${uid}-memory`} bind:value={draft.memory}>
+				<option value="">Labels decide</option>
+				{#each project?.memory ?? [] as choice (choice.name)}
+					<option value={choice.name}>{choice.name} ({choice.memory})</option>
 				{/each}
 			</select>
 		</div>
@@ -392,6 +426,7 @@
 		<legend>Flags</legend>
 		<label class="option"><input type="checkbox" bind:checked={draft.local} /> Local</label>
 		<label class="option"><input type="checkbox" bind:checked={draft.manualSteps} /> Manual steps after merge</label>
+		<label class="option"><input type="checkbox" bind:checked={draft.autoMerge} /> Auto merge</label>
 	</fieldset>
 	{#if error}
 		<p class="error" role="alert">{error}</p>
@@ -408,7 +443,7 @@
 			{shown.text} <button type="button" onclick={editAgain}>Edit it again</button>
 		</p>
 	{:else if notice && shown}
-		<p class="notice" role="status">
+		<p class="notice" role="status" out:noticeOutro>
 			{shown.text} <a href={boardHref(notice.project)}>Open {notice.project}'s board</a>
 		</p>
 	{/if}

@@ -4,6 +4,7 @@ import (
 	"context"
 	"encoding/json"
 	"fmt"
+	"io"
 	"maps"
 	"net/http"
 	"net/http/httptest"
@@ -57,8 +58,9 @@ type fakeVikunja struct {
 	searches []string
 	// refuseTaskLists answers that many task listings 500.
 	refuseTaskLists int
-	// createBodies are the raw bodies of the task creates, in order.
-	createBodies []string
+	// createBodies are the raw bodies of the task creates, in order;
+	// updateBodies those of the task updates.
+	createBodies, updateBodies []string
 	// thread is the tasks' threads in Gordon, sends its ntfy sends: the
 	// executor writes neither on Vikunja.
 	thread *fakeThread
@@ -96,6 +98,7 @@ var routes = []fakeRoute{
 	{"PUT", regexp.MustCompile(`^/tasks/(\d+)/labels$`), (*fakeVikunja).addLabel},
 	{"DELETE", regexp.MustCompile(`^/tasks/(\d+)/labels/(\d+)$`), (*fakeVikunja).removeLabel},
 	{"PUT", regexp.MustCompile(`^/tasks/(\d+)/assignees$`), (*fakeVikunja).assign},
+	{"DELETE", regexp.MustCompile(`^/tasks/(\d+)/assignees/(\d+)$`), (*fakeVikunja).unassign},
 	{"GET", regexp.MustCompile(`^/labels$`), (*fakeVikunja).listLabels},
 	{"PUT", regexp.MustCompile(`^/labels$`), (*fakeVikunja).createLabel},
 	{"GET", regexp.MustCompile(`^/projects/(\d+)/views$`), (*fakeVikunja).listViews},
@@ -166,8 +169,10 @@ func (f *fakeVikunja) updateTask(w http.ResponseWriter, r *http.Request, ids []i
 	}
 	// Vikunja's update replaces the task with the body: a field left out
 	// is cleared.
+	raw, _ := io.ReadAll(r.Body)
+	f.updateBodies = append(f.updateBodies, string(raw))
 	var body Task
-	json.NewDecoder(r.Body).Decode(&body) //nolint:errcheck // test server
+	json.Unmarshal(raw, &body) //nolint:errcheck // test server
 	body.ID = t.ID
 	*t = body
 	reply(w, t)
@@ -212,6 +217,16 @@ func (f *fakeVikunja) removeLabel(w http.ResponseWriter, _ *http.Request, ids []
 		t.Labels = slices.DeleteFunc(t.Labels, func(l Label) bool { return l.ID == ids[1] })
 		reply(w, map[string]string{})
 	}
+}
+
+// unassign takes a user off a task.
+func (f *fakeVikunja) unassign(w http.ResponseWriter, _ *http.Request, ids []int64) {
+	t := f.task(w, ids[0])
+	if t == nil {
+		return
+	}
+	t.Assignees = slices.DeleteFunc(t.Assignees, func(u User) bool { return u.ID == ids[1] })
+	reply(w, map[string]string{})
 }
 
 func (f *fakeVikunja) assign(w http.ResponseWriter, r *http.Request, ids []int64) {

@@ -59,6 +59,10 @@ const (
 	// (model) its next runs take: its Vikunja agent assignee and its row's
 	// agent. Only the owner sends it.
 	CommandSetAgent CommandName = "set-agent"
+	// CommandSetResources sets the task row's cores and memory choices,
+	// which its next runs take before its labels. Only the owner sends
+	// it.
+	CommandSetResources CommandName = "set-resources"
 	// CommandDo is the owner's message sent through Gordon (the web app's
 	// reply box in do mode, the /v2/ API) rather than as a Vikunja comment:
 	// a Gordon-owned message, answered by the follow-up run a `/gordon`
@@ -70,13 +74,25 @@ const (
 	// happens. No model reads it: no run, no ask, and run prompts and the
 	// MCP server's read_transcript leave it out.
 	CommandNote CommandName = "note"
+	// CommandMove moves the task to another configured project, its
+	// Project: its Vikunja task's project and its row's. The owner sends
+	// it, and an agent on its own task or one it created
+	// (AgentSharedCommands).
+	CommandMove CommandName = "move"
+	// CommandDelete deletes a task filed by mistake: its live runs
+	// cancelled, its open agent pull request closed, an open task closed
+	// as won't do, and its row marked deleted, which leaves it out of the
+	// board, the list and the inbox. Nothing is erased: its page and
+	// transcript stay. Only the owner sends it.
+	CommandDelete CommandName = "delete"
 )
 
 // CommandNames are every command, in documentation order.
 var CommandNames = []CommandName{CommandStart, CommandCancel, CommandClose, CommandComplete, CommandReReview,
 	CommandMergeWhenGreen, CommandSetRelation, CommandRunSteps, CommandRetract, CommandAsk, CommandFanOut, CommandDo,
-	CommandNote, CommandSetFixSuggestions, CommandSetAgent, CommandComment, CommandCreateSubtask, CommandSetFlag,
-	CommandCreateTask, CommandCreateSubtasks, CommandWaitSubtasks, CommandApproveSubtasks, CommandRejectSubtasks, CommandWake}
+	CommandNote, CommandSetFixSuggestions, CommandSetAgent, CommandSetResources, CommandComment, CommandCreateSubtask,
+	CommandSetFlag, CommandCreateTask, CommandCreateSubtasks, CommandWaitSubtasks, CommandApproveSubtasks, CommandRejectSubtasks, CommandWake,
+	CommandMove, CommandDelete}
 
 // SubtaskCommands are the agent-created subtask commands: each takes
 // only its own argument (validSubtaskCommand).
@@ -106,6 +122,11 @@ var OwnerMessageCommands = []CommandName{CommandAsk, CommandFanOut, CommandDo, C
 var AgentCommands = []CommandName{CommandComment, CommandCreateSubtask, CommandSetFlag, CommandCreateSubtasks,
 	CommandWaitSubtasks}
 
+// AgentSharedCommands are the commands an agent sends through Gordon's
+// MCP server that the owner sends too (the /v2/ API and the web app take
+// them): unlike AgentCommands, nothing in them is posted as the agent's.
+var AgentSharedCommands = []CommandName{CommandMove}
+
 // AgentKeyPrefix starts the idempotency key of every command an agent's
 // write tool sends; the /v2/ API refuses keys with it, so an API client's
 // command never takes an agent's key on the same task.
@@ -122,7 +143,8 @@ const AgentCommandHeader = "X-Gordon-Agent-Command"
 // policy): never an agent's.
 var WebCommands = []CommandName{CommandStart, CommandCancel, CommandClose, CommandComplete, CommandReReview, CommandMergeWhenGreen,
 	CommandSetRelation, CommandRunSteps, CommandRetract, CommandAsk, CommandFanOut, CommandDo, CommandNote,
-	CommandSetFixSuggestions, CommandSetAgent, CommandCreateTask, CommandApproveSubtasks, CommandRejectSubtasks}
+	CommandSetFixSuggestions, CommandSetAgent, CommandSetResources, CommandCreateTask, CommandApproveSubtasks,
+	CommandRejectSubtasks, CommandMove, CommandDelete}
 
 // WebCommandHeader marks an inbox row of a command the web app stored.
 const WebCommandHeader = "X-Gordon-Web-Command"
@@ -190,7 +212,8 @@ type Command struct {
 	Task int64       `json:"task"`
 	Name CommandName `json:"command"`
 	// Project is a create-task's project (the routing configuration's
-	// name); "" for any other command.
+	// name), or the one a move moves its task to; "" for any other
+	// command.
 	Project string `json:"project,omitempty"`
 	// NewTask is a create-task's task: its title, its description's
 	// Markdown and its typed fields; nil for any other command.
@@ -237,6 +260,14 @@ type Command struct {
 	Proposals []int64 `json:"proposals,omitempty"`
 	// Wake is the wake a wake command runs; 0 for any other command.
 	Wake int64 `json:"wake,omitempty"`
+	// Author is the agent a comment's reply is attributed to (a
+	// workstation agent's identity, which has no task of its own); ""
+	// takes the task's agent, and any other command has none. Only an
+	// agent's row (AgentCommandHeader) carries it.
+	Author string `json:"author,omitempty"`
+	// Resources are a set-resources' cores and memory choices; nil for
+	// any other command.
+	Resources *CommandResources `json:"resources,omitempty"`
 }
 
 // SyntheticKeyPrefix starts the idempotency key of every start command
@@ -269,8 +300,19 @@ func errBadKey() error {
 // Validate reports why c is not a command the router can route, nil when
 // it is one. The router still checks it against the fresh state.
 func (c Command) Validate() error {
+	if err := c.validAuthor(); err != nil {
+		return err
+	}
+	if c.Name == CommandSetResources || c.Resources != nil {
+		if err := c.validResources(); err != nil {
+			return err
+		}
+	}
 	if c.Name == CommandCreateTask {
 		return c.validCreateTask()
+	}
+	if c.Name == CommandMove {
+		return c.validMove()
 	}
 	if err := c.validTaskCommand(); err != nil {
 		return err
@@ -282,11 +324,11 @@ func (c Command) Validate() error {
 	case !validKey(c.Key):
 		return errBadKey()
 	case c.Task <= 0:
-		return fmt.Errorf("%w: task must be a positive Vikunja task id", ErrMalformed)
+		return fmt.Errorf("%w: task must be a positive task id", ErrMalformed)
 	case !slices.Contains(CommandNames, c.Name):
 		return fmt.Errorf("%w: unknown command %q", ErrMalformed, c.Name)
 	case c.Chain != 0 && (c.Name != CommandStart || c.Chain < 0 || c.Chain == c.Task):
-		return fmt.Errorf("%w: only start takes a chain, another positive Vikunja task id", ErrMalformed)
+		return fmt.Errorf("%w: only start takes a chain, another positive task id", ErrMalformed)
 	case c.Comment != 0 && c.Name != CommandRetract:
 		return fmt.Errorf("%w: only retract takes a comment", ErrMalformed)
 	case c.Comment < 0:
@@ -324,6 +366,20 @@ func (c Command) Validate() error {
 	return nil
 }
 
+// validAuthor checks a comment's author: an agent name, on a comment
+// only.
+func (c Command) validAuthor() error {
+	switch {
+	case c.Author == "":
+		return nil
+	case c.Name != CommandComment:
+		return fmt.Errorf("%w: only comment takes an author", ErrMalformed)
+	case len(c.Author) > MaxAgentLength || !agentName.MatchString(c.Author):
+		return fmt.Errorf("%w: author must be 1 to %d characters of A-Z a-z 0-9 . _ -", ErrMalformed, MaxAgentLength)
+	}
+	return nil
+}
+
 func (c Command) validRelation() error {
 	switch r := c.Relation; {
 	case r == nil:
@@ -335,7 +391,7 @@ func (c Command) validRelation() error {
 	case r.Kind.VikunjaKind() == "":
 		return fmt.Errorf("%w: unknown relation kind %q", ErrMalformed, r.Kind)
 	case r.Other <= 0:
-		return fmt.Errorf("%w: other_task must be a positive Vikunja task id", ErrMalformed)
+		return fmt.Errorf("%w: other_task must be a positive task id", ErrMalformed)
 	case r.Other == c.Task:
 		return fmt.Errorf("%w: a task cannot relate to itself", ErrMalformed)
 	}

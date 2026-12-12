@@ -83,23 +83,33 @@ type RunStreamUpdate struct {
 }
 
 // ClaimRunStreams leases at most limit streams to follow for ttl: the
-// runs of a task whose Task UID is known (a UID's form) whose stream has
+// runs of a task (named by its key, task_id, or, for a run on its pull
+// request, by its Gordon id, gordon_task_id: the stream is the task's
+// key's) whose Task UID is known (a UID's form) whose stream has
 // not ended and is not leased (or its lease, or the wait after a failed
-// follow, expired). A run seen for the first time gets its stream row
+// follow, expired), and the build streams RecordBuildStreams recorded
+// in the same state. A run seen for the first time gets its stream row
 // only while its Task is not gone (not finished, or finished with its
 // Task still present); a stream already started is claimed even once its
 // Task is gone, so its follow records how it ended. Each stream gets a
 // token of its own.
 func (s *Store) ClaimRunStreams(ctx context.Context, owner string, limit int, ttl time.Duration) ([]RunStream, error) {
 	rows, err := s.pool.Query(ctx, `WITH candidates AS (
-			SELECT DISTINCT ON (r.task_uid) r.task_uid, r.name, (r.identity->>'task_id')::bigint AS vikunja_id, r.updated_at
+			SELECT DISTINCT ON (r.task_uid) r.task_uid, r.name,
+				coalesce(nullif((r.identity->>'task_id')::bigint, 0), t.task_key) AS vikunja_id, r.updated_at
 			FROM runs r LEFT JOIN run_streams rs ON rs.task_uid = r.task_uid
-			WHERE r.task_uid ~ '^[0-9a-f-]+$' AND coalesce((r.identity->>'task_id')::bigint, 0) > 0
+				LEFT JOIN tasks t ON t.id = (r.identity->>'gordon_task_id')::bigint
+			WHERE r.task_uid ~ '^[0-9a-f-]+$'
+				AND coalesce(nullif((r.identity->>'task_id')::bigint, 0), t.task_key, 0) > 0
 				AND (r.state <> 'finished' OR r.task_exists OR rs.task_uid IS NOT NULL)
 				AND (rs.task_uid IS NULL OR (rs.ended = '' AND (rs.lease_until IS NULL OR rs.lease_until < now())))
 			ORDER BY r.task_uid, r.updated_at
+		), builds AS (
+			SELECT task_uid, run_name AS name, vikunja_id, updated_at FROM run_streams
+			WHERE vikunja_id = $4 AND ended = '' AND (lease_until IS NULL OR lease_until < now())
 		), picked AS (
-			SELECT * FROM candidates ORDER BY updated_at, task_uid LIMIT $2
+			SELECT * FROM (SELECT * FROM candidates UNION ALL SELECT * FROM builds) c
+			ORDER BY updated_at, task_uid LIMIT $2
 		)
 		INSERT INTO run_streams AS rs (task_uid, run_name, vikunja_id, lease_token, lease_owner, lease_until)
 		SELECT task_uid, name, vikunja_id, gen_random_uuid(), $1, now() + make_interval(secs => $3) FROM picked
@@ -107,7 +117,7 @@ func (s *Store) ClaimRunStreams(ctx context.Context, owner string, limit int, tt
 			lease_until = EXCLUDED.lease_until
 			WHERE rs.ended = '' AND (rs.lease_until IS NULL OR rs.lease_until < now())
 		RETURNING task_uid, lease_token::text, run_name, vikunja_id, epoch, last_seq`,
-		owner, limit, ttl.Seconds())
+		owner, limit, ttl.Seconds(), buildVikunjaID)
 	if err != nil {
 		return nil, err
 	}

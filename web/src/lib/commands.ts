@@ -7,7 +7,7 @@
 import { graphql, type Fetch } from './api';
 import { dropCommand } from './board';
 import type { TaskMode } from './inbox';
-import type { Entry, PullRequest, TaskStatus } from './thread';
+import type { CoreChoice, Entry, MemoryChoice, PullRequest, RunSummary, TaskStatus } from './thread';
 
 export type MessageMode = 'ASK' | 'DO' | 'NOTE';
 
@@ -29,8 +29,23 @@ export const SET_AGENT_MUTATION = `mutation SetAgent($id: ID!, $key: String!, $a
   setAgent(id: $id, key: $key, agent: $agent) { task command duplicate }
 }`;
 
+export const SET_RESOURCES_MUTATION = `mutation SetResources($id: ID!, $key: String!, $cores: String!, $memory: String!) {
+  setResources(id: $id, key: $key, cores: $cores, memory: $memory) { task command duplicate }
+}`;
+
+export const MOVE_MUTATION = `mutation MoveTask($id: ID!, $key: String!, $project: String!) {
+  moveTask(id: $id, key: $key, project: $project) { task command duplicate }
+}`;
+
 /** The one-click commands, by the mutation that sends each. */
-export type RowCommand = 'rereview' | 'mergeWhenGreen' | 'completeTask' | 'closeTask' | 'cancelTask' | 'startTask';
+export type RowCommand =
+	| 'rereview'
+	| 'mergeWhenGreen'
+	| 'completeTask'
+	| 'closeTask'
+	| 'cancelTask'
+	| 'startTask'
+	| 'deleteTask';
 
 export function commandMutation(command: RowCommand): string {
 	return `mutation Command($id: ID!, $key: String!) {
@@ -77,6 +92,10 @@ export interface CommandsApi {
 	command: (command: RowCommand, id: string, key: string) => Promise<Receipt>;
 	/** Makes agent the task's agent, the model its next runs take. */
 	setAgent: (id: string, key: string, agent: string) => Promise<Receipt>;
+	/** Sets the task's cores and memory choices ('' for none: its labels decide), from its next run. */
+	setResources: (id: string, key: string, choice: ResourceChoice) => Promise<Receipt>;
+	/** Moves the task to the routed project project. */
+	moveTask: (id: string, key: string, project: string) => Promise<Receipt>;
 	/** What became of the command sent under key on task id: the transcript's word, else its stored row's. */
 	outcome: (id: string, key: string) => Promise<Outcome>;
 }
@@ -91,6 +110,11 @@ export function commandsApi(fetchFn: Fetch): CommandsApi {
 			(await graphql<Record<RowCommand, Receipt>>(fetchFn, commandMutation(command), { id, key }))[command],
 		setAgent: async (id, key, agent) =>
 			(await graphql<{ setAgent: Receipt }>(fetchFn, SET_AGENT_MUTATION, { id, key, agent })).setAgent,
+		setResources: async (id, key, { cores, memory }) =>
+			(await graphql<{ setResources: Receipt }>(fetchFn, SET_RESOURCES_MUTATION, { id, key, cores, memory }))
+				.setResources,
+		moveTask: async (id, key, project) =>
+			(await graphql<{ moveTask: Receipt }>(fetchFn, MOVE_MUTATION, { id, key, project })).moveTask,
 		outcome: async (id, key) =>
 			outcomeFrom((await graphql<{ commandOutcome: ApiOutcome }>(fetchFn, OUTCOME_QUERY, { id, key })).commandOutcome)
 	};
@@ -118,7 +142,18 @@ export interface RowCommandSpec {
 	confirm?: string;
 	/** What the button's title says the command does. */
 	hint: string;
+	/** For a command that turns a setting on, whether it is on: its button shows pressed and sends nothing. */
+	on?: boolean;
 }
+
+/**
+ * The statuses of a task already started (route's startedStatuses): a run
+ * under way, its pull request in review or ready to merge, or the owner's
+ * answer awaited. The worker refuses a start in them, so the page offers
+ * none, and a do there is a follow-up of the task's work. A queued task
+ * (a start waiting) and an idle one are not started.
+ */
+export const STARTED: TaskStatus[] = ['RUNNING', 'REVIEW', 'READY_TO_MERGE', 'WAITING_ON_YOU'];
 
 const OPEN: TaskStatus[] = ['BACKLOG', 'QUEUED', 'RUNNING', 'WAITING_ON_YOU', 'REVIEW', 'READY_TO_MERGE'];
 
@@ -126,11 +161,10 @@ export const ROW_COMMANDS: RowCommandSpec[] = [
 	{
 		command: 'startTask',
 		label: 'Start',
-		confirm: "Start this task's agent?",
 		hint: "Start the task's agent to work on it (the board's drag to running)"
 	},
 	{ command: 'rereview', label: 'Re-review', hint: "Review the pull request's current head again" },
-	{ command: 'mergeWhenGreen', label: 'Merge when green', hint: 'Merge the pull request once its checks and reviews pass' },
+	{ command: 'mergeWhenGreen', label: 'Auto merge', hint: 'Merge the pull request once its checks and reviews pass' },
 	{
 		command: 'completeTask',
 		label: 'Close as done',
@@ -148,26 +182,83 @@ export const ROW_COMMANDS: RowCommandSpec[] = [
 		label: 'Cancel',
 		confirm: "Cancel this task's run? Its work so far stays on the branch.",
 		hint: 'Stop the running or queued agent'
+	},
+	{
+		command: 'deleteTask',
+		label: 'Delete',
+		confirm:
+			"Delete this task? Its runs are cancelled, its pull request closed, and it is closed as won't do and left out of the board, the list and the inbox.",
+		hint: 'Delete a task filed by mistake: its page and thread stay'
 	}
 ];
+
+/** The command that turns the task's auto merge on. */
+export const MERGE_WHEN_GREEN: RowCommand = 'mergeWhenGreen';
+
+/** What the auto-merge button says while the task's auto merge is on. */
+export const AUTO_MERGE_ON: Pick<RowCommandSpec, 'label' | 'hint'> = {
+	label: 'Auto merge on',
+	hint: 'Auto merge is on: the pull request is merged once its checks and reviews pass'
+};
+
+/** The reason a merge when green is refused on a task whose auto merge is on already. */
+export const AUTO_MERGE_SET = 'auto-merge-set';
+
+/**
+ * Whether one of the merge when green commands sent under keys turned
+ * the task's auto merge on, as the transcript says: done, or refused as
+ * on already. It shows the label before the task sync reads it into the
+ * task; a refusal recorded later takes it back.
+ */
+export function autoMergeSent(vikunjaId: number | null, keys: string[], entries: Entry[]): boolean {
+	if (vikunjaId === null) {
+		return false;
+	}
+	return keys.some((k) => {
+		const o = outcomeOf(commandKey(vikunjaId, k), entries);
+		return o.state === 'recorded' || (o.state === 'refused' && o.reason === AUTO_MERGE_SET);
+	});
+}
+
+/** The run families a close cancels: the task's agent runs (Go's run.AgentFamilies). */
+const AGENT_FAMILIES = ['task-implement', 'task-discuss'];
+
+/** The state of a run no longer live; a close cancels a run in any other. */
+const RUN_FINISHED = 'finished';
+
+/** The commands whose confirmation only warns that the task's live runs are cancelled. */
+const CLOSES: RowCommand[] = ['completeTask', 'closeTask'];
+
+/** Whether a close of the task would cancel a run: one of its agent runs is not finished. */
+export function hasLiveRun(runs: Pick<RunSummary, 'family' | 'state'>[]): boolean {
+	return runs.some((r) => AGENT_FAMILIES.includes(r.family) && r.state !== RUN_FINISHED);
+}
 
 /**
  * The commands that apply to a task as the page shows it: a start an open
  * task the board's drag to running would start (dropCommand), but an
- * archived one, read-only; a re-review needs a pull request, a merge when
- * green and both closes an open task, a cancel a running or queued one. The worker decides from the fresh task
- * and may still refuse; the thread then says why.
+ * archived one, read-only, one already started (STARTED) or one whose
+ * agent run is live (the worker answers it as a duplicate); a re-review needs a pull request, a merge when
+ * green and both closes an open task, a cancel a running or queued one, a delete any task but an archived or
+ * deleted one, always asked first. The worker decides from the fresh task
+ * and may still refuse; the thread then says why. A close asks first only
+ * when it would cancel a live run of the task; otherwise it sends at once.
+ * The merge when green shows whether the task's auto merge is on (autoMerge).
  */
 export function rowCommands(
 	status: TaskStatus,
 	pullRequests: Pick<PullRequest, 'number'>[],
-	archived = false
+	runs: Pick<RunSummary, 'family' | 'state'>[],
+	archived = false,
+	deleted = false,
+	autoMerge = false
 ): RowCommandSpec[] {
 	const open = OPEN.includes(status);
+	const live = hasLiveRun(runs);
 	return ROW_COMMANDS.filter((c) => {
 		switch (c.command) {
 			case 'startTask':
-				return !archived && dropCommand(status, 'RUNNING') !== null;
+				return !archived && !live && !STARTED.includes(status) && dropCommand(status, 'RUNNING') !== null;
 			case 'rereview':
 				return open && pullRequests.length > 0;
 			case 'mergeWhenGreen':
@@ -176,8 +267,32 @@ export function rowCommands(
 				return open;
 			case 'cancelTask':
 				return status === 'RUNNING' || status === 'QUEUED';
+			case 'deleteTask':
+				return !archived && !deleted;
 		}
+	}).map((c) => {
+		if (c.command === MERGE_WHEN_GREEN) {
+			return autoMerge ? { ...c, ...AUTO_MERGE_ON, on: true } : { ...c, on: false };
+		}
+		return CLOSES.includes(c.command) && !live ? { ...c, confirm: undefined } : c;
 	});
+}
+
+/** The outbox slot of a start: its command's name. */
+export const START_SLOT: RowCommand = 'startTask';
+
+/**
+ * Whether a start sent from the page is recorded: the task is starting
+ * even while the page has yet to read its new status, so it offers no
+ * other start.
+ */
+export function startRecorded(sent: { slot: string; outcome: Outcome }[]): boolean {
+	return sent.some((i) => i.slot === START_SLOT && i.outcome.state === 'recorded');
+}
+
+/** Whether what became of a sent command is decided: the task may have changed. */
+export function commandDecided(outcome: Outcome): boolean {
+	return outcome.state !== 'waiting' && outcome.state !== 'unknown';
 }
 
 /** The outbox slot of an agent change. */
@@ -194,6 +309,65 @@ const AGENT_CHANGEABLE: TaskStatus[] = ['BACKLOG', 'QUEUED', 'WAITING_ON_YOU', '
  */
 export function agentTargets(status: TaskStatus, archived: boolean, agents: string[], current: string | null): string[] {
 	return archived || !AGENT_CHANGEABLE.includes(status) ? [] : agents.filter((a) => a !== current);
+}
+
+/** The outbox slot of a cores or memory change. */
+export const RESOURCES_SLOT = 'setResources';
+
+/** A task's cores and memory choices, by name; '' for none, when its runs take their labels'. */
+export interface ResourceChoice {
+	cores: string;
+	memory: string;
+}
+
+/** What the task page's cores and memory selects offer. */
+export interface ResourceOptions {
+	cores: CoreChoice[];
+	memory: MemoryChoice[];
+	/** The task's choices, '' for none. */
+	current: ResourceChoice;
+	/** Whether a run of the task is live: it keeps what it started with. */
+	live: boolean;
+}
+
+/** How the header and the selects name no choice. */
+export const DEFAULT_CHOICE = 'default';
+
+/** The outbox line of a resources change. */
+export function resourcesLabel(choice: ResourceChoice): string {
+	return `Cores: ${choice.cores || DEFAULT_CHOICE} · memory: ${choice.memory || DEFAULT_CHOICE}`;
+}
+
+/**
+ * Whether the task page offers the cores and memory selects: on an open
+ * task that is not archived, a running one included (the change applies
+ * from its next run). The worker decides from the fresh task and may
+ * still refuse; the row then says why.
+ */
+export function resourcesChangeable(status: TaskStatus, archived: boolean): boolean {
+	return !archived && OPEN.includes(status);
+}
+
+/** The outbox slot of a move. */
+export const MOVE_SLOT = 'moveTask';
+
+/** The statuses in which a pull request of the task is open: the worker refuses a move then. */
+const PR_OPEN: TaskStatus[] = ['REVIEW', 'READY_TO_MERGE'];
+
+/**
+ * The projects the task page's move select offers: every routed project
+ * but the task's own, none for an archived or closed task, one with a
+ * live agent run, or one whose pull request is open (in review). The worker decides
+ * from the fresh task and its pull request, and may still refuse; the
+ * row then says why.
+ */
+export function moveTargets(
+	status: TaskStatus,
+	archived: boolean,
+	projects: string[],
+	runs: Pick<RunSummary, 'family' | 'state'>[]
+): string[] {
+	return archived || !OPEN.includes(status) || PR_OPEN.includes(status) || hasLiveRun(runs) ? [] : projects;
 }
 
 /** What the transcript (or, without an entry, the command's stored row) says of a command sent under an entry key. */
@@ -317,14 +491,12 @@ export function sendProblem(text: string): string | undefined {
 	return undefined;
 }
 
-/** The statuses in which a do is a follow-up of the task's work (the worker's started statuses). */
-const STARTED: TaskStatus[] = ['RUNNING', 'REVIEW', 'READY_TO_MERGE', 'WAITING_ON_YOU'];
 const CLOSED: TaskStatus[] = ['DONE', 'WONT_DO'];
 
 /** What a do message does, by how the worker decides it (route's followUpMode). */
 export const DO_HINTS = {
 	work: "Do: the task's agent runs on this message, after the run answering the task.",
-	discuss: "Do: the task is a discussion, so its agent answers this message read-only and commits nothing.",
+	plan: "Do: the task is in plan mode, so its agent answers this message read-only and commits nothing.",
 	answer:
 		"Do: the task is not started, so its agent only answers this message and commits nothing. Start it (Commands, below) for its agent to work on it.",
 	maybe: "Do: the task is not started: its agent works on this message only while the task's pull request is open, else it only answers.",
@@ -336,7 +508,7 @@ export const DO_HINTS = {
  * What a do message would do on the task as the page shows it: the worker
  * decides it as a `/gordon` comment (followUpMode), a follow-up of the
  * task's work once it is started (or its pull request is open), a
- * read-only discuss answer on a discuss task, an answer that commits
+ * read-only answer on a task in plan mode, an answer that commits
  * nothing otherwise, and on a closed task an answer that leaves it
  * closed. The page cannot see whether a listed pull request is open, so
  * a task not started that has one may go either way. An archived task is read-only: Gordon refuses a
@@ -354,8 +526,8 @@ export function doHint(
 	if (CLOSED.includes(status)) {
 		return DO_HINTS.closed;
 	}
-	if (mode === 'DISCUSS') {
-		return DO_HINTS.discuss;
+	if (mode === 'PLAN') {
+		return DO_HINTS.plan;
 	}
 	if (STARTED.includes(status)) {
 		return DO_HINTS.work;

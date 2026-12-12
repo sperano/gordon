@@ -1,6 +1,8 @@
 import { describe, expect, it } from 'vitest';
 import type { Fetch } from './api';
 import {
+	autoMergeSent,
+	commandDecided,
 	commandKey,
 	commandMutation,
 	agentTargets,
@@ -9,6 +11,11 @@ import {
 	DO_HINTS,
 	doHint,
 	MAX_MESSAGE_BYTES,
+	MOVE_MUTATION,
+	moveTargets,
+	resourcesChangeable,
+	resourcesLabel,
+	SET_RESOURCES_MUTATION,
 	notDoneText,
 	OUTCOME_QUERY,
 	outcomeFrom,
@@ -21,6 +28,9 @@ import {
 	SEND_MUTATION,
 	sendProblem,
 	SET_AGENT_MUTATION,
+	STARTED,
+	startRecorded,
+	type Outcome,
 	type RowCommand
 } from './commands';
 import type { TaskStatus } from './thread';
@@ -64,7 +74,26 @@ describe('commandsApi', () => {
 		expect(bodies).toEqual([{ query: SET_AGENT_MUTATION, variables: { id: '1', key: 'k4', agent: 'gpt-sol' } }]);
 	});
 
-	it.each<RowCommand>(['rereview', 'mergeWhenGreen', 'completeTask', 'closeTask', 'cancelTask', 'startTask'])('sends %s as its mutation', async (command) => {
+	it('sets the cores and memory named, none as empty', async () => {
+		const bodies: unknown[] = [];
+		const receipt = { task: '1', command: 'set-resources', duplicate: false };
+		const api = commandsApi(answering({ setResources: receipt }, bodies));
+		expect(await api.setResources('1', 'k6', { cores: 'cores-8', memory: '' })).toEqual(receipt);
+		expect(bodies).toEqual([
+			{ query: SET_RESOURCES_MUTATION, variables: { id: '1', key: 'k6', cores: 'cores-8', memory: '' } }
+		]);
+		await api.setResources('1', 'k7', { cores: '', memory: '16Gi' });
+		expect(bodies[1]).toEqual({ query: SET_RESOURCES_MUTATION, variables: { id: '1', key: 'k7', cores: '', memory: '16Gi' } });
+	});
+
+	it('moves the task to the project named', async () => {
+		const bodies: unknown[] = [];
+		const receipt = { task: '1', command: 'move', duplicate: false };
+		expect(await commandsApi(answering({ moveTask: receipt }, bodies)).moveTask('1', 'k5', 'dummy')).toEqual(receipt);
+		expect(bodies).toEqual([{ query: MOVE_MUTATION, variables: { id: '1', key: 'k5', project: 'dummy' } }]);
+	});
+
+	it.each<RowCommand>(['rereview', 'mergeWhenGreen', 'completeTask', 'closeTask', 'cancelTask', 'startTask', 'deleteTask'])('sends %s as its mutation', async (command) => {
 		const bodies: unknown[] = [];
 		const receipt = { task: '1', command, duplicate: true };
 		expect(await commandsApi(answering({ [command]: receipt }, bodies)).command(command, '1', 'k3')).toEqual(receipt);
@@ -74,20 +103,37 @@ describe('commandsApi', () => {
 });
 
 describe('rowCommands', () => {
-	const names = (status: TaskStatus, prs = 0, archived = false) =>
-		rowCommands(status, Array.from({ length: prs }, (_, i) => ({ number: i + 1 })), archived).map((c) => c.command);
+	const names = (status: TaskStatus, prs = 0, archived = false, deleted = false) =>
+		rowCommands(status, Array.from({ length: prs }, (_, i) => ({ number: i + 1 })), [], archived, deleted).map((c) => c.command);
 
 	it('offers what applies to the status', () => {
-		expect(names('BACKLOG')).toEqual(['startTask', 'mergeWhenGreen', 'completeTask', 'closeTask']);
-		expect(names('QUEUED')).toEqual(['startTask', 'mergeWhenGreen', 'completeTask', 'closeTask', 'cancelTask']);
-		expect(names('RUNNING')).toEqual(['mergeWhenGreen', 'completeTask', 'closeTask', 'cancelTask']);
-		expect(names('WAITING_ON_YOU')).toEqual(['startTask', 'mergeWhenGreen', 'completeTask', 'closeTask']);
-		expect(names('REVIEW', 1)).toEqual(['startTask', 'rereview', 'mergeWhenGreen', 'completeTask', 'closeTask']);
-		expect(names('READY_TO_MERGE', 1)).toEqual(['startTask', 'rereview', 'mergeWhenGreen', 'completeTask', 'closeTask']);
+		expect(names('BACKLOG')).toEqual(['startTask', 'mergeWhenGreen', 'completeTask', 'closeTask', 'deleteTask']);
+		expect(names('QUEUED')).toEqual(['startTask', 'mergeWhenGreen', 'completeTask', 'closeTask', 'cancelTask', 'deleteTask']);
+		expect(names('RUNNING')).toEqual(['mergeWhenGreen', 'completeTask', 'closeTask', 'cancelTask', 'deleteTask']);
+		expect(names('WAITING_ON_YOU')).toEqual(['mergeWhenGreen', 'completeTask', 'closeTask', 'deleteTask']);
+		expect(names('REVIEW', 1)).toEqual(['rereview', 'mergeWhenGreen', 'completeTask', 'closeTask', 'deleteTask']);
+		expect(names('READY_TO_MERGE', 1)).toEqual(['rereview', 'mergeWhenGreen', 'completeTask', 'closeTask', 'deleteTask']);
 	});
 
-	it('offers no start on an archived task, which is read-only', () => {
+	it('counts as started the statuses in which the worker refuses a start', () => {
+		expect(STARTED).toEqual(['RUNNING', 'REVIEW', 'READY_TO_MERGE', 'WAITING_ON_YOU']);
+	});
+
+	it.each<TaskStatus>(['RUNNING', 'REVIEW', 'READY_TO_MERGE', 'WAITING_ON_YOU'])('offers no start once the task is %s', (status) => {
+		expect(names(status, 1)).not.toContain('startTask');
+	});
+
+	it.each<TaskStatus>(['BACKLOG', 'QUEUED'])('offers a start while the task is %s, not yet started', (status) => {
+		expect(names(status, 1)).toContain('startTask');
+	});
+
+	it('offers no start and no delete on an archived task, which is read-only', () => {
 		expect(names('BACKLOG', 0, true)).toEqual(['mergeWhenGreen', 'completeTask', 'closeTask']);
+	});
+
+	it('offers no delete on a task deleted already', () => {
+		expect(names('WONT_DO', 1, false, true)).toEqual([]);
+		expect(names('BACKLOG', 0, false, true)).not.toContain('deleteTask');
 	});
 
 	it('offers a re-review only with a pull request', () => {
@@ -95,13 +141,165 @@ describe('rowCommands', () => {
 		expect(names('REVIEW')).not.toContain('rereview');
 	});
 
-	it('offers nothing on a closed task', () => {
-		expect(names('DONE', 1)).toEqual([]);
-		expect(names('WONT_DO', 1)).toEqual([]);
+	it('offers only a delete on a closed task', () => {
+		expect(names('DONE', 1)).toEqual(['deleteTask']);
+		expect(names('WONT_DO', 1)).toEqual(['deleteTask']);
 	});
 
 	it('confirms only what is hard to undo', () => {
-		expect(ROW_COMMANDS.filter((c) => c.confirm).map((c) => c.command)).toEqual(['startTask', 'completeTask', 'closeTask', 'cancelTask']);
+		expect(ROW_COMMANDS.filter((c) => c.confirm).map((c) => c.command)).toEqual(['completeTask', 'closeTask', 'cancelTask', 'deleteTask']);
+	});
+
+	it('always confirms a delete, whether or not a run is live', () => {
+		const del = (runs: { family: string; state: string }[]) => rowCommands('BACKLOG', [], runs).find((c) => c.command === 'deleteTask');
+		expect(del([])?.confirm).toBe(
+			"Delete this task? Its runs are cancelled, its pull request closed, and it is closed as won't do and left out of the board, the list and the inbox."
+		);
+		expect(del([{ family: 'task-implement', state: 'active' }])?.confirm).toBe(del([])?.confirm);
+	});
+
+	const confirmed = (runs: { family: string; state: string }[]) =>
+		rowCommands('RUNNING', [], runs)
+			.filter((c) => c.confirm)
+			.map((c) => c.command);
+
+	it('confirms a close when it cancels a live agent run', () => {
+		expect(confirmed([{ family: 'task-implement', state: 'active' }])).toEqual(['completeTask', 'closeTask', 'cancelTask', 'deleteTask']);
+		expect(confirmed([{ family: 'task-discuss', state: 'submitting' }])).toEqual(['completeTask', 'closeTask', 'cancelTask', 'deleteTask']);
+	});
+
+	it('confirms a close when any agent run of several is live', () => {
+		expect(
+			confirmed([
+				{ family: 'task-implement', state: 'finished' },
+				{ family: 'pr-review', state: 'active' },
+				{ family: 'task-implement', state: 'active' }
+			])
+		).toEqual(['completeTask', 'closeTask', 'cancelTask', 'deleteTask']);
+	});
+
+	it('offers no start while an agent run of the task is live, and one once it finished', () => {
+		const starts = (runs: { family: string; state: string }[]) =>
+			rowCommands('QUEUED', [], runs).filter((c) => c.command === 'startTask').length;
+		expect(starts([{ family: 'task-implement', state: 'submitting' }])).toBe(0);
+		expect(starts([{ family: 'task-implement', state: 'finished' }])).toBe(1);
+		expect(starts([{ family: 'pr-review', state: 'active' }])).toBe(1);
+	});
+
+	it('closes at once when no agent run is live', () => {
+		expect(confirmed([])).toEqual(['cancelTask', 'deleteTask']);
+		expect(confirmed([{ family: 'task-implement', state: 'finished' }])).toEqual(['cancelTask', 'deleteTask']);
+		expect(confirmed([{ family: 'pr-review', state: 'active' }])).toEqual(['cancelTask', 'deleteTask']);
+	});
+
+	const merge = (autoMerge?: boolean) =>
+		rowCommands('REVIEW', [{ number: 1 }], [], false, false, autoMerge).find((c) => c.command === 'mergeWhenGreen');
+
+	it('offers an auto merge off by default', () => {
+		expect(merge()).toEqual({
+			command: 'mergeWhenGreen',
+			label: 'Auto merge',
+			hint: 'Merge the pull request once its checks and reviews pass',
+			on: false
+		});
+		expect(merge(false)).toEqual(merge());
+	});
+
+	it('shows the auto merge on while the task has it', () => {
+		expect(merge(true)).toEqual({
+			command: 'mergeWhenGreen',
+			label: 'Auto merge on',
+			hint: 'Auto merge is on: the pull request is merged once its checks and reviews pass',
+			on: true
+		});
+	});
+
+	it('leaves the other commands as they are when auto merge is on', () => {
+		const others = (autoMerge: boolean) =>
+			rowCommands('REVIEW', [{ number: 1 }], [], false, false, autoMerge).filter((c) => c.command !== 'mergeWhenGreen');
+		expect(others(true)).toEqual(others(false));
+	});
+});
+
+describe('autoMergeSent', () => {
+	const key = commandKey(1001, 'k1');
+	const command = entry(1, { source: 'gordon', kind: 'command', detail: 'merge-when-green', body: '', key });
+	const refused = (reason: string, unchanged: boolean) =>
+		entry(2, {
+			source: 'gordon',
+			kind: 'notice',
+			detail: `${unchanged ? 'unchanged' : 'refused'} ${reason}`,
+			body: `merge-when-green was refused: ${reason}`,
+			key: `${key}/refused`
+		});
+
+	it('is off until the transcript holds an auto merge sent', () => {
+		expect(autoMergeSent(1001, [], [command])).toBe(false);
+		expect(autoMergeSent(1001, ['k1'], [])).toBe(false);
+		expect(autoMergeSent(1001, ['k2'], [command])).toBe(false);
+	});
+
+	it('is on once one is recorded', () => {
+		expect(autoMergeSent(1001, ['k0', 'k1'], [command])).toBe(true);
+	});
+
+	it('is on when one is refused because the task has it already', () => {
+		expect(autoMergeSent(1001, ['k1'], [command, refused('auto-merge-set', true)])).toBe(true);
+	});
+
+	it('is off when one is refused for another reason', () => {
+		expect(autoMergeSent(1001, ['k1'], [command, refused('auto-merge-off', false)])).toBe(false);
+	});
+
+	it('is off for a task without a Vikunja id, whose commands have no transcript key', () => {
+		expect(autoMergeSent(null, ['k1'], [command])).toBe(false);
+	});
+});
+
+describe('startRecorded', () => {
+	const recorded: Outcome = { state: 'recorded' };
+	it('holds only a start the transcript recorded', () => {
+		expect(startRecorded([{ slot: 'startTask', outcome: recorded }])).toBe(true);
+		expect(startRecorded([{ slot: 'startTask', outcome: { state: 'waiting' } }])).toBe(false);
+		expect(startRecorded([{ slot: 'startTask', outcome: { state: 'refused', unchanged: true, reason: 'in-progress' } }])).toBe(false);
+		expect(startRecorded([{ slot: 'rereview', outcome: recorded }])).toBe(false);
+		expect(startRecorded([])).toBe(false);
+	});
+});
+
+describe('commandDecided', () => {
+	it.each<[Outcome, boolean]>([
+		[{ state: 'waiting' }, false],
+		[{ state: 'unknown' }, false],
+		[{ state: 'recorded' }, true],
+		[{ state: 'refused', unchanged: false, reason: 'x' }, true],
+		[{ state: 'failed', reason: 'x' }, true]
+	])('decides %o: %s', (outcome, want) => {
+		expect(commandDecided(outcome)).toBe(want);
+	});
+});
+
+describe('resourcesChangeable', () => {
+	it.each<TaskStatus>(['BACKLOG', 'QUEUED', 'RUNNING', 'WAITING_ON_YOU', 'REVIEW', 'READY_TO_MERGE'])(
+		'offers the selects on a %s task',
+		(status) => {
+			expect(resourcesChangeable(status, false)).toBe(true);
+		}
+	);
+
+	it.each<TaskStatus>(['DONE', 'WONT_DO'])('offers none on a %s task', (status) => {
+		expect(resourcesChangeable(status, false)).toBe(false);
+	});
+
+	it('offers none on an archived task', () => {
+		expect(resourcesChangeable('BACKLOG', true)).toBe(false);
+	});
+});
+
+describe('resourcesLabel', () => {
+	it('names each choice, none as default', () => {
+		expect(resourcesLabel({ cores: 'cores-8', memory: '' })).toBe('Cores: cores-8 · memory: default');
+		expect(resourcesLabel({ cores: '', memory: '16Gi' })).toBe('Cores: default · memory: 16Gi');
 	});
 });
 
@@ -122,6 +320,32 @@ describe('agentTargets', () => {
 
 	it('offers none to an archived task', () => {
 		expect(agentTargets('BACKLOG', true, agents, 'claude-opus')).toEqual([]);
+	});
+});
+
+describe('moveTargets', () => {
+	const projects = ['dummy', 'sillage'];
+	const finished = [{ family: 'task-implement', state: 'finished' }];
+
+	it.each<TaskStatus>(['BACKLOG', 'QUEUED', 'RUNNING', 'WAITING_ON_YOU'])('offers a %s task with no live run every project', (status) => {
+		expect(moveTargets(status, false, projects, finished)).toEqual(projects);
+	});
+
+	it.each<TaskStatus>(['REVIEW', 'READY_TO_MERGE'])('offers none to a %s task, whose pull request is open', (status) => {
+		expect(moveTargets(status, false, projects, [])).toEqual([]);
+	});
+
+	it.each<TaskStatus>(['DONE', 'WONT_DO'])('offers none to a %s task', (status) => {
+		expect(moveTargets(status, false, projects, [])).toEqual([]);
+	});
+
+	it('offers none while an agent run is live, whatever other runs do', () => {
+		expect(moveTargets('RUNNING', false, projects, [{ family: 'task-discuss', state: 'active' }])).toEqual([]);
+		expect(moveTargets('BACKLOG', false, projects, [{ family: 'pr-review', state: 'active' }])).toEqual(projects);
+	});
+
+	it('offers none to an archived task', () => {
+		expect(moveTargets('BACKLOG', true, projects, [])).toEqual([]);
 	});
 });
 
@@ -259,16 +483,16 @@ describe('doHint', () => {
 		for (const status of ['BACKLOG', 'QUEUED', 'RUNNING', 'REVIEW', 'WAITING_ON_YOU'] as TaskStatus[]) {
 			expect(doHint(status, 'DO', [], true)).toBe(DO_HINTS.archived);
 			expect(doHint(status, 'DO', [{ number: 4 }], true)).toBe(DO_HINTS.archived);
-			expect(doHint(status, 'DISCUSS', [], true)).toBe(DO_HINTS.archived);
+			expect(doHint(status, 'PLAN', [], true)).toBe(DO_HINTS.archived);
 		}
 		expect(doHint('DONE', 'DO', [], true)).toBe(DO_HINTS.archived);
 		expect(doHint('WONT_DO', 'DO', [], true)).toBe(DO_HINTS.archived);
 	});
 
-	it('says a discuss task answers read-only, and a closed task only answers', () => {
-		expect(doHint('RUNNING', 'DISCUSS', [])).toBe(DO_HINTS.discuss);
-		expect(doHint('BACKLOG', 'DISCUSS', [])).toBe(DO_HINTS.discuss);
+	it('says a plan task answers read-only, and a closed task only answers', () => {
+		expect(doHint('RUNNING', 'PLAN', [])).toBe(DO_HINTS.plan);
+		expect(doHint('BACKLOG', 'PLAN', [])).toBe(DO_HINTS.plan);
 		expect(doHint('DONE', 'DO', [])).toBe(DO_HINTS.closed);
-		expect(doHint('WONT_DO', 'DISCUSS', [])).toBe(DO_HINTS.closed);
+		expect(doHint('WONT_DO', 'PLAN', [])).toBe(DO_HINTS.closed);
 	});
 });

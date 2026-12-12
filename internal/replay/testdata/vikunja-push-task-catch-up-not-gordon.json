@@ -71,7 +71,7 @@
     "request_key": "vikunja/task/5004",
     "families": [
       {
-        "family": "vikunja-implement",
+        "family": "task-implement",
         "project": "dotfiles",
         "outcome": "ignore",
         "reason": "task-done"

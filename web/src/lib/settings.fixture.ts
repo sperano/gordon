@@ -15,6 +15,7 @@ export const SAVED_AT = '2026-12-07T12:00:00Z';
 export function settings(over: Partial<Settings> = {}): Settings {
 	return {
 		project: 'gordon',
+		color: '',
 		defaultAgent: 'gpt-sol',
 		defaultMode: 'DO',
 		defaultEffort: 'high',
@@ -46,9 +47,11 @@ export function page(over: Partial<SettingsPage> = {}): SettingsPage {
 		projects: ['gordon', 'wiki'],
 		settings: settings(),
 		agents: AGENTS,
-		modes: ['ASK', 'DO', 'DISCUSS'],
+		modes: ['ASK', 'DO', 'PLAN'],
 		reviewers: ['pr-challenger', 'idiomatic-go'],
 		maxConcurrencySlots: 100,
+		// Tests give their presets: a colour here would fail the colour lint.
+		colorPresets: [],
 		askLane: askLane(),
 		...over
 	};
@@ -64,6 +67,7 @@ export function fakeApi(first: SettingsPage | null = page()) {
 		update: vi.fn(async (project, draft, readAt) => {
 			saves.push({ project, draft, readAt });
 			const saved = settings({
+				color: draft.color,
 				defaultAgent: draft.defaultAgent,
 				defaultMode: draft.defaultMode,
 				defaultEffort: draft.defaultEffort === '' ? null : draft.defaultEffort,

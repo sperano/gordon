@@ -25,6 +25,8 @@ type CheckRun struct {
 	Name       string `json:"name"`
 	Status     string `json:"status"`
 	Conclusion string `json:"conclusion,omitempty"`
+	// StartedAt is when the run started, zero when unknown.
+	StartedAt time.Time `json:"started_at,omitzero"`
 	// CompletedAt is zero until the run completed.
 	CompletedAt time.Time `json:"completed_at,omitzero"`
 }

@@ -5,7 +5,7 @@
 //
 // Only configured projects get entries: a Vikunja task of a configured
 // project, or an agent pull request (an allowed author's
-// kelos/vikunja-<task> branch) of a configured repository. Message bodies
+// agent branch, run.ParseBranch) of a configured repository. Message bodies
 // come from the delivery: a comment's text is what was posted, which no
 // fresh read would make more current. A task's title and description come
 // from the fresh task when the decision read it.
@@ -169,9 +169,10 @@ func github(cfg profile.Config, ev event.Event, st route.State) store.Transcript
 		pr = *st.PullRequest
 	}
 	var out store.Transcript
-	taskID, linked := agentTask(cfg, pr)
+	taskID, linked := agentTask(cfg, pr, st)
 	if linked {
-		out.Links = []store.PRLink{{Repository: gh.Repository, Number: pr.Number, TaskID: taskID}}
+		out.Links = []store.PRLink{{Repository: gh.Repository, Number: pr.Number, TaskID: taskID,
+			MergeSHA: mergeSHA(pr)}}
 	}
 	e := store.TranscriptEntry{TaskID: taskID, Repository: gh.Repository, Number: pr.Number,
 		Source: store.SourceGitHub, Author: ev.Actor, Key: ev.RequestKey}
@@ -191,6 +192,18 @@ func github(cfg profile.Config, ev event.Event, st route.State) store.Transcript
 	return out
 }
 
+// mergeSHA is the merge commit of pr when merged and the fresh read gave
+// a full commit SHA, else "": what pull_request_merges takes.
+func mergeSHA(pr event.PullRequest) string {
+	if !pr.Merged || !mergeCommit.MatchString(pr.MergeSHA) {
+		return ""
+	}
+	return pr.MergeSHA
+}
+
+// mergeCommit is a full commit SHA, as pull_request_merges.merge_sha holds.
+var mergeCommit = regexp.MustCompile(`^[0-9a-f]{40}$`)
+
 // reviewKey is the request key of the review an inline comment was
 // posted in, "" for any other comment.
 func reviewKey(gh *event.GitHub) string {
@@ -200,16 +213,27 @@ func reviewKey(gh *event.GitHub) string {
 	return event.CommentRequestKey(gh.Repository, event.CommentKindReview, gh.ReviewID)
 }
 
-// agentTask is the task of an agent pull request: an allowed author's on
-// a kelos/vikunja-<task> branch, as the router links them (pr-open,
-// merge-close). A delivery without the head branch (an issue comment)
+// agentTask is the Vikunja task of an agent pull request: an allowed
+// author's on an agent branch, as the router links them (pr-open,
+// merge-close). A kelos/task-<id> branch names the task's Gordon id: it
+// links only once the decision read that task (the fresh task or the
+// pull request's linked task), whose Vikunja id it gives. A delivery
+// without the head branch (an issue comment), or whose task is unread,
 // links nothing; its entry finds the task through an earlier link.
-func agentTask(cfg profile.Config, pr event.PullRequest) (int64, bool) {
-	id, ok := run.TaskIDFromBranch(pr.HeadRef)
-	if !ok || id < 1 || !slices.Contains(cfg.Policy.PullRequestAuthors, pr.Author) {
+func agentTask(cfg profile.Config, pr event.PullRequest, st route.State) (int64, bool) {
+	ref, ok := run.ParseBranch(pr.HeadRef)
+	if !ok || !slices.Contains(cfg.Policy.PullRequestAuthors, pr.Author) {
 		return 0, false
 	}
-	return id, true
+	switch {
+	case !ref.Gordon:
+		return ref.ID, true
+	case st.Task != nil && ref.Matches(st.Task.ID, st.Task.GordonID):
+		return st.Task.ID, true
+	case st.PRTask != nil && st.PRTask.Ref == ref && st.PRTask.ID > 0:
+		return st.PRTask.ID, true
+	}
+	return 0, false
 }
 
 // prEvent fills a pull request event's kind and detail; false for an

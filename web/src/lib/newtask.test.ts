@@ -44,8 +44,11 @@ const DRAFT: Draft = {
 	agent: '',
 	mode: 'DO',
 	effort: '',
+	cores: '',
+	memory: '',
 	local: false,
 	manualSteps: true,
+	autoMerge: false,
 	relations: [],
 	attachments: []
 };
@@ -57,7 +60,7 @@ describe('createVariables', () => {
 			key: 'k',
 			title: 'Fix it',
 			description: '*now* @x',
-			fields: { mode: 'DO', local: false, manualSteps: true, send: false }
+			fields: { mode: 'DO', local: false, manualSteps: true, autoMerge: false, send: false }
 		});
 	});
 
@@ -66,6 +69,9 @@ describe('createVariables', () => {
 			...DRAFT,
 			agent: 'claude-opus',
 			effort: 'max',
+			cores: 'cores:8',
+			memory: 'memory:16',
+			autoMerge: true,
 			relations: [
 				{ kind: 'PARENT', task: '12', title: 'Add retry' },
 				{ kind: 'BLOCKED_BY', task: '13', title: 'Retry the upload' }
@@ -79,9 +85,12 @@ describe('createVariables', () => {
 			mode: 'DO',
 			local: false,
 			manualSteps: true,
+			autoMerge: true,
 			send: true,
 			agent: 'claude-opus',
 			effort: 'max',
+			cores: 'cores:8',
+			memory: 'memory:16',
 			relations: [
 				{ kind: 'PARENT', other: '12' },
 				{ kind: 'BLOCKED_BY', other: '13' }
@@ -122,18 +131,33 @@ describe('drafts', () => {
 		expect(emptyDraft(OPTIONS, 'wiki')).toMatchObject({ project: 'wiki', mode: 'DO', agent: '', effort: '' });
 		expect(emptyDraft(OPTIONS, null)).toMatchObject({ project: 'gordon', mode: 'ASK' });
 		expect(emptyDraft(OPTIONS, 'gone')).toMatchObject({ project: 'gordon' });
-		expect(emptyDraft([], null)).toMatchObject({ project: '', mode: 'DO' });
+		expect(emptyDraft([], null)).toMatchObject({ project: '', mode: 'DO', autoMerge: false });
+	});
+
+	it('takes auto merge on by default only where it is configured', () => {
+		expect(emptyDraft(OPTIONS, 'wiki').autoMerge).toBe(true);
+		const off = OPTIONS.map((o) => ({ ...o, defaultAutoMerge: false }));
+		expect(emptyDraft(off, 'wiki').autoMerge).toBe(false);
 	});
 
 	it('takes from a parsed line what its tokens set, and leaves the defaults default', () => {
-		const p = parsed('Fix @claude-opus *local #parent:12', {
+		const p = parsed('Fix @claude-opus *local *auto-merge cores:cores:8 mem:memory:16 #parent:12', {
 			title: 'Fix',
 			agent: 'claude-opus',
 			mode: 'ASK',
 			effort: null,
+			cores: 'cores:8',
+			memory: 'memory:16',
 			local: true,
+			autoMerge: true,
 			relations: [{ kind: 'PARENT', task: '12', title: 'Add retry' }],
-			chips: [chip({ text: '@claude-opus', value: 'claude-opus' }), chip({ kind: 'FLAG', text: '*local', value: 'local' })]
+			chips: [
+				chip({ text: '@claude-opus', value: 'claude-opus' }),
+				chip({ kind: 'FLAG', text: '*local', value: 'local' }),
+				chip({ kind: 'FLAG', text: '*auto-merge', value: 'auto-merge' })
+				, chip({ kind: 'CORES', text: 'cores:cores:8', value: 'cores:8' })
+				, chip({ kind: 'MEMORY', text: 'mem:memory:16', value: 'memory:16' })
+			]
 		});
 		expect(draftOf(p, OPTIONS)).toEqual({
 			project: 'gordon',
@@ -142,8 +166,11 @@ describe('drafts', () => {
 			agent: 'claude-opus',
 			mode: 'ASK',
 			effort: '',
+			cores: 'cores:8',
+			memory: 'memory:16',
 			local: true,
 			manualSteps: false,
+			autoMerge: true,
 			relations: [{ kind: 'PARENT', task: '12', title: 'Add retry' }],
 			attachments: []
 		});
@@ -159,8 +186,10 @@ describe('drafts', () => {
 	});
 
 	it('settles a mode the project lacks and an effort the agent lacks', () => {
-		const draft: Draft = { ...DRAFT, mode: 'ASK', agent: 'gpt-sol', effort: 'xhigh' };
-		expect(settle({ ...draft, project: 'wiki' }, OPTIONS)).toMatchObject({ mode: 'DO', effort: 'xhigh' });
+		const draft: Draft = {
+			...DRAFT, mode: 'ASK', agent: 'gpt-sol', effort: 'xhigh', cores: 'cores:8', memory: 'memory:16'
+		};
+		expect(settle({ ...draft, project: 'wiki' }, OPTIONS)).toMatchObject({ mode: 'DO', effort: 'xhigh', cores: '', memory: '' });
 		expect(settle({ ...draft, agent: 'deepseek' }, OPTIONS)).toMatchObject({ mode: 'ASK', effort: '' });
 		// The default agent of wiki is claude-opus, which takes max.
 		expect(settle({ ...draft, project: 'wiki', agent: '', effort: 'max' }, OPTIONS).effort).toBe('max');
