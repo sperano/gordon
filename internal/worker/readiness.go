@@ -44,6 +44,9 @@ type Readiness struct {
 	Kelos  KelosLister
 	Ntfy   NtfyReader
 	Open   OpenLister
+	// Checks records the check runs each read finds unfinished (nil:
+	// none recorded).
+	Checks CheckRecorder
 	// Now is when the state is read; nil is time.Now.
 	Now func() time.Time
 }
@@ -120,6 +123,7 @@ func (s StateReader) readOne(ctx context.Context, repo string, number int) (rout
 	}
 	r := route.Router{Config: s.Config}
 	if !r.ReadinessCandidate(pr) {
+		s.recordChecks(ctx, pr, nil)
 		return rd, nil
 	}
 	ref, _ := run.ParseBranch(pr.HeadRef)
@@ -129,8 +133,14 @@ func (s StateReader) readOne(ctx context.Context, repo string, number int) (rout
 	}
 	steps := []func() error{
 		func() (err error) {
-			rd.CheckRuns, err = s.Readiness.GitHub.CheckRuns(ctx, repo, pr.HeadSHA)
-			return err
+			// A failed read records none: rows of an earlier read may
+			// have completed since, and must not count as open.
+			if rd.CheckRuns, err = s.Readiness.GitHub.CheckRuns(ctx, repo, pr.HeadSHA); err != nil {
+				s.recordChecks(ctx, pr, nil)
+				return err
+			}
+			s.recordChecks(ctx, pr, rd.CheckRuns)
+			return nil
 		},
 		func() (err error) { rd.Task, err = s.readRefTask(ctx, ref); return err },
 		func() error { return s.readSiblings(ctx, &rd) },

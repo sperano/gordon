@@ -28,6 +28,9 @@ function api(...answers: unknown[]): { fetchFn: Fetch; requests: { query: string
 	return { fetchFn, requests };
 }
 
+/** A build a task's merge started. */
+const TASK_BUILD = { id: 'push-0123456789ab-a1b2c3', image: 'gordon', environment: 'hollingsworth', state: 'succeeded', result: null };
+
 function page(from: number, count: number, next: string | null) {
 	return { entries: Array.from({ length: count }, (_, i) => entry(from + i)), next };
 }
@@ -35,7 +38,11 @@ function page(from: number, count: number, next: string | null) {
 describe('loadThread', () => {
 	it('reads the task with its first transcript page', async () => {
 		const t = thread({
+			task: { ...thread().task, cores: 'cores-8', memory: null },
+			coreChoices: [{ name: 'cores-8', cores: 8 }],
+			memoryChoices: [{ name: '16Gi', memory: '16Gi' }],
 			runStreams: [stream('aa')],
+			builds: [TASK_BUILD],
 			ownProposal: { id: '8', state: 'PROPOSED', parent: { id: '3', title: 'Epic' } },
 			agentSubtasks: {
 				proposals: [{ id: '5', title: 'P5', mode: 'DO', state: 'PROPOSED', task: null, blockedBy: [], outcome: null }],
@@ -54,14 +61,19 @@ describe('loadThread', () => {
 	it("asks for each entry's key and the responders the task takes", async () => {
 		for (const q of [TASK_QUERY, SIDE_QUERY]) {
 			expect(q).toContain('messageModes');
-			expect(q).toContain('snoozedUntil snoozedUntilUnblocked openBlockers');
+			expect(q).toContain('snoozedUntil snoozedUntilUnblocked openBlockers priority');
 			expect(q).toContain('ownProposal { id state parent { id title } }');
 			expect(q).toContain('proposals { id title mode state task blockedBy outcome failure }');
+			expect(q).toContain('builds { id image environment state result }');
+			expect(q).toContain('effort cores memory local');
+			expect(q).toContain('coreChoices { name cores }');
+			expect(q).toContain('memoryChoices { name memory }');
 		}
 		for (const q of [TASK_QUERY, TRANSCRIPT_QUERY]) {
 			expect(q).toContain('entries { id at source kind author reviewer detail ref body key }');
 		}
-		const { task, ...rest } = thread({ messageModes: ['DO'] });
+		const base = thread({ messageModes: ['DO'] });
+		const { task, ...rest } = { ...base, task: { ...base.task, priority: 'HIGH' as const } };
 		const { entries, truncated, ...side } = rest;
 		void entries;
 		void truncated;
@@ -70,6 +82,7 @@ describe('loadThread', () => {
 		expect(got?.messageModes).toEqual(['DO']);
 		expect(got?.entries[0].key).toBe('command/task/1001/web-k');
 		expect(got?.task).toEqual(task);
+		expect(got?.task.priority).toBe('HIGH');
 	});
 
 	it('reads every further page after the last', async () => {
@@ -117,9 +130,12 @@ describe('loadSide', () => {
 		const ownProposal = { id: '8', state: 'PROPOSED' as const, parent: { id: '3', title: 'Epic' } };
 		const agentSubtasks = { proposals: [], wake: null };
 		const { task, relations, siblings, pullRequests, runs, runStreams } = thread({ runStreams: [stream('aa')] });
+		const builds = [TASK_BUILD];
 		const description = 'Edited *here*';
 		const descriptionFormat = 'MARKDOWN' as const;
-		const side = { description, descriptionFormat, relations, siblings, pullRequests, runs, runStreams, agentSubtasks, ownProposal };
+		const coreChoices = [{ name: 'cores-2', cores: 2 }];
+		const memoryChoices = [{ name: '8Gi', memory: '8Gi' }];
+		const side = { description, descriptionFormat, relations, siblings, pullRequests, builds, runs, runStreams, agentSubtasks, ownProposal, coreChoices, memoryChoices };
 		const { fetchFn, requests } = api({ task: { ...task, ...side } });
 		expect(await loadSide(fetchFn, '1')).toEqual({ task, ...side });
 		expect(requests).toEqual([{ query: SIDE_QUERY, variables: { id: '1' } }]);
@@ -226,6 +242,60 @@ describe('placeRuns', () => {
 			entry(2, { source: 'gordon', kind: 'notice', detail: 'start', body: '   ' })
 		];
 		expect(placeRuns(entries, []).map((i) => (i.kind === 'entry' ? i.entry.id : i.uid))).toEqual(['1', '2']);
+	});
+
+	describe("Gordon's start notice on a pull request", () => {
+		const notice = (id: number, run: string, kind = 'agent_reply') =>
+			entry(id, {
+				source: 'github',
+				kind,
+				author: 'gordon-cole-ai[bot]',
+				body: `MAIN MOVED ON US. TIME TO CATCH UP!\n\n| | |\n|---|---|\n| KELOS TASK | \`${run}\` |\n\nCOFFEE TIME! REPORT TO FOLLOW.`
+			});
+		const ids = (items: ReturnType<typeof placeRuns>) => items.map((i) => (i.kind === 'entry' ? i.entry.id : i.uid));
+
+		it("shows the run's output in its place when it comes before the run's start", () => {
+			const entries = [entry(1), notice(2, 'conflict'), entry(3), started(4, 'conflict'), entry(5)];
+			expect(ids(placeRuns(entries, [{ taskUid: 'a', runName: 'conflict' }]))).toEqual(['1', 'a', '3', '5']);
+		});
+
+		it("leaves it out after the run's start, which already shows the output", () => {
+			const entries = [entry(1), started(2, 'conflict'), entry(3), notice(4, 'conflict'), entry(5)];
+			expect(ids(placeRuns(entries, [{ taskUid: 'a', runName: 'conflict' }]))).toEqual(['1', 'a', '3', '5']);
+		});
+
+		it('pairs the n-th notice of a name with its n-th start', () => {
+			const entries = [started(1, 'fix'), entry(2), notice(3, 'fix'), entry(4), started(5, 'fix')];
+			const streams = ['a', 'b'].map((taskUid) => ({ taskUid, runName: 'fix' }));
+			expect(ids(placeRuns(entries, streams))).toEqual(['a', '2', '4', 'b']);
+		});
+
+		it('keeps a notice of a start past the last stream of its run', () => {
+			const entries = [notice(1, 'fix'), started(2, 'fix'), entry(3), notice(4, 'fix'), started(5, 'fix')];
+			expect(ids(placeRuns(entries, [{ taskUid: 'a', runName: 'fix' }]))).toEqual(['a', '3', '4']);
+		});
+
+		it("replaces a notice posted with the owner's token, and keeps another run's", () => {
+			const entries = [notice(1, 'fix', 'owner_message'), notice(2, 'other')];
+			expect(ids(placeRuns(entries, [{ taskUid: 'a', runName: 'fix' }]))).toEqual(['a', '2']);
+		});
+
+		it('keeps a notice whose run has no stream on the task', () => {
+			expect(ids(placeRuns([notice(1, 'conflict'), started(2, 'conflict')], []))).toEqual(['1']);
+		});
+	});
+
+	it('leaves out blank messages and reviews, keeps blank notices and task creations', () => {
+		const entries = [
+			entry(1, { source: 'github', kind: 'review_verdict', author: 'gordon-cole-ai[bot]', detail: 'approve', body: '' }),
+			entry(2, { source: 'github', kind: 'agent_reply', author: 'gordon-cole-ai[bot]', body: '\n ' }),
+			entry(3, { source: 'github', kind: 'comment', body: '' }),
+			entry(4, { kind: 'owner_message', body: ' ' }),
+			entry(5, { source: 'github', kind: 'review_verdict', detail: 'approve', body: 'Looks good.' }),
+			entry(6, { source: 'gordon', kind: 'notice', detail: 'failed', body: '' }),
+			entry(7, { kind: 'task_created', body: '' })
+		];
+		expect(placeRuns(entries, []).map((i) => (i.kind === 'entry' ? i.entry.id : i.uid))).toEqual(['5', '6', '7']);
 	});
 
 	it('puts the runs whose start is not in the transcript after every entry, in order', () => {

@@ -125,8 +125,8 @@ func (r Router) Reads(ev event.Event) Reads {
 		if c == nil || ev.Actor != p.VikunjaOwner {
 			break
 		}
-		if name, ok := WordCommand(c.Body, p.Trigger); ok {
-			return commandReads(ev.Vikunja.Task.ID, event.Command{Name: name})
+		if cmd, ok := CommentCommand(c.Body, p.Trigger, c.ID); ok {
+			return commandReads(ev.Vikunja.Task.ID, cmd)
 		}
 		if isRequest(c.Body, p.Trigger, true) || r.implicitTask(ev) {
 			return Reads{Task: ev.Vikunja.Task.ID, OwnerRequest: true}

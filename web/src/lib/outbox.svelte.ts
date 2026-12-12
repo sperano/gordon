@@ -45,6 +45,8 @@ export class Outbox {
 	private readonly newKey: () => string;
 	/** Visible outcome-poll ticks each key has used, kept across pollStored calls. */
 	readonly polled: PollBudget = new Map();
+	/** The dismissal each fading item waits for, by key. */
+	private readonly fading = new Map<string, ReturnType<typeof setTimeout>>();
 
 	constructor(newKey: () => string) {
 		this.newKey = newKey;
@@ -70,11 +72,29 @@ export class Outbox {
 
 	/** Forgets an item: a failed one given up, or a result read. */
 	dismiss(key: string): void {
+		clearTimeout(this.fading.get(key));
+		this.fading.delete(key);
 		this.items = this.items.filter((i) => i.key !== key);
 		if (key in this.read) {
 			const { [key]: _, ...rest } = this.read;
 			this.read = rest;
 		}
+	}
+
+	/** Dismisses the item once ms passed; a later call for an item already fading keeps its first timer. */
+	fade(key: string, ms: number): void {
+		if (this.fading.has(key) || !this.items.some((i) => i.key === key)) {
+			return;
+		}
+		this.fading.set(key, setTimeout(() => this.dismiss(key), ms));
+	}
+
+	/** Cancels every pending fade: the items stay until dismissed. */
+	stopFading(): void {
+		for (const timer of this.fading.values()) {
+			clearTimeout(timer);
+		}
+		this.fading.clear();
 	}
 
 	/** Records what the item's stored row says (commandOutcome): it stands until the transcript says otherwise. */

@@ -403,22 +403,30 @@ func TestGiveUpAfterTheLastRestart(t *testing.T) {
 }
 
 // TestPullRequestGiveUp: a PR follow-up or conflict run gives up on its
-// pull request; a review, announced nowhere, gives up silently.
+// pull request; a review, announced nowhere, gets the completion of the
+// check it may have left unfinished, or nothing without a head or
+// reviewer to name it.
 func TestPullRequestGiveUp(t *testing.T) {
 	cases := []struct {
-		name string
-		id   run.Identity
-		want []string
+		name    string
+		project string
+		id      run.Identity
+		want    []string
 	}{
-		{"follow-up", run.Identity{Family: run.PRFollowUp, Workspace: "gordon", PR: 7, CommentKind: "r", CommentID: 9, Retry: 3},
+		{"follow-up", "gordon", run.Identity{Family: run.PRFollowUp, Workspace: "gordon", PR: 7, CommentKind: "r", CommentID: 9, Retry: 3},
 			[]string{"post-notice:github/sperano/gordon/pull/7:restart-gave-up:stopped<"}},
-		{"conflict", run.Identity{Family: run.PRConflict, Workspace: "gordon", PR: 7, Retry: 3},
+		{"conflict", "gordon", run.Identity{Family: run.PRConflict, Workspace: "gordon", PR: 7, Retry: 3},
 			[]string{"post-notice:github/sperano/gordon/pull/7:restart-gave-up:stopped<"}},
-		{"review", run.Identity{Family: run.PRReview, Workspace: "gordon", Reviewer: "pr-challenger", PR: 7, Retry: 3}, nil},
+		{"review", "gordon", run.Identity{Family: run.PRReview, Workspace: "gordon", Reviewer: "pr-challenger", PR: 7, HeadSHA: "0123abcd", Retry: 3},
+			[]string{"complete-review-check:github/sperano/gordon/pull/7:review/pr-challenger@0123abcd:stopped<"}},
+		{"review without a head", "gordon", run.Identity{Family: run.PRReview, Workspace: "gordon", Reviewer: "pr-challenger", PR: 7, Retry: 3}, nil},
+		{"review without a reviewer", "gordon", run.Identity{Family: run.PRReview, Workspace: "gordon", PR: 7, HeadSHA: "0123abcd", Retry: 3}, nil},
+		{"review of an unconfigured project", "elsewhere", run.Identity{Family: run.PRReview, Workspace: "gordon", Reviewer: "pr-challenger", PR: 7, HeadSHA: "0123abcd", Retry: 3}, nil},
+		{"review without a pull request", "gordon", run.Identity{Family: run.PRReview, Workspace: "gordon", Reviewer: "pr-challenger", HeadSHA: "0123abcd", Retry: 3}, nil},
 	}
 	for _, c := range cases {
 		t.Run(c.name, func(t *testing.T) {
-			st := &fakeStore{failed: []store.FailedRun{{Name: "stopped", InboxID: 3, Project: "gordon", Identity: c.id}}}
+			st := &fakeStore{failed: []store.FailedRun{{Name: "stopped", InboxID: 3, Project: c.project, Identity: c.id}}}
 			task := stopTask("stopped", 3, map[string]string{"vikunja.spe.quebec/role": "pr-followup"}, "", now.Add(-time.Hour))
 			r, _ := reaper(st, []kelos.Task{task})
 			if err := r.Once(context.Background()); err != nil {
@@ -431,6 +439,50 @@ func TestPullRequestGiveUp(t *testing.T) {
 				t.Errorf("actions %v, want %v", got, c.want)
 			}
 		})
+	}
+}
+
+// TestReviewGiveUpCarriesItsEnd: the check completion of a review that
+// gave up carries the stopped Task's completion time, so a newer
+// review's check started after it is left alone.
+func TestReviewGiveUpCarriesItsEnd(t *testing.T) {
+	id := run.Identity{Family: run.PRReview, Workspace: "gordon", Reviewer: "pr-challenger", PR: 7, HeadSHA: "0123abcd", Retry: 3}
+	st := &fakeStore{failed: []store.FailedRun{{Name: "stopped", InboxID: 3, Project: "gordon", Identity: id}}}
+	task := stopTask("stopped", 3, map[string]string{"vikunja.spe.quebec/role": "pr-review"}, "", now.Add(-time.Hour))
+	r, _ := reaper(st, []kelos.Task{task})
+	if err := r.Once(context.Background()); err != nil {
+		t.Fatal(err)
+	}
+	if len(st.decisions) != 1 || len(st.decisions[0].fd.Actions) != 1 {
+		t.Fatalf("decisions %+v", st.decisions)
+	}
+	a := st.decisions[0].fd.Actions[0]
+	if a.Kind != action.ReviewCheck || a.Detail != "stopped@2026-11-20T09:00:00Z" {
+		t.Errorf("action %+v, want the review check completion of stopped at its completion time", a)
+	}
+	// A Task with no status gives an unknown end.
+	task.Status = nil
+	if got := r.unfinishedReview(stopped{st.failed[0], task}); len(got) != 1 || got[0].Detail != "stopped@" {
+		t.Errorf("without a status: %+v", got)
+	}
+}
+
+// TestReviewNameTooLong: a review whose restart's name is too long
+// restarts no more, so its unfinished check is completed.
+func TestReviewNameTooLong(t *testing.T) {
+	id := run.Identity{Family: run.PRReview, Workspace: strings.Repeat("w", run.MaxNameLength), Reviewer: "pr-challenger", PR: 7, HeadSHA: "0123abcd"}
+	f := store.FailedRun{Name: "stopped", InboxID: 3, Project: "gordon", Identity: id}
+	st := &fakeStore{failed: []store.FailedRun{f}}
+	r, _ := reaper(st, []kelos.Task{stopTask("stopped", 3, map[string]string{"vikunja.spe.quebec/role": "pr-review"}, "", now.Add(-time.Hour))})
+	if err := r.Once(context.Background()); err != nil {
+		t.Fatal(err)
+	}
+	if len(st.decisions) != 1 || st.decisions[0].mark != store.LimitNameTooLong {
+		t.Fatalf("decisions %+v", st.decisions)
+	}
+	want := []string{"complete-review-check:github/sperano/gordon/pull/7:review/pr-challenger@0123abcd:stopped<"}
+	if got := keys(st.decisions[0].fd.Actions); !slices.Equal(got, want) {
+		t.Errorf("actions %v, want %v", got, want)
 	}
 }
 

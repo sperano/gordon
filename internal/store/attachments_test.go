@@ -130,7 +130,7 @@ func TestImportGrants(t *testing.T) {
 	if _, got := content(t, webStore, a.ID); string(got) != "png" {
 		t.Fatalf("web read %q", got)
 	}
-	gordonID, _, err := owner.TaskByVikunjaID(ctx, importParent)
+	gordonID, _, err := owner.TaskByKey(ctx, importParent)
 	if err != nil {
 		t.Fatal(err)
 	}

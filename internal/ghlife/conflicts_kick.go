@@ -15,8 +15,8 @@ const ConflictKickDelay = 10 * time.Second
 
 // ConflictKickScans is how many scans one push starts at most: the first,
 // then one more after each ConflictKickDelay while a candidate's
-// mergeability is unknown or the scan failed. The periodic pass takes
-// over after the last.
+// mergeability is unknown, the scan held conflicts back or it failed.
+// The periodic pass takes over after the last.
 const ConflictKickScans = 6
 
 // conflictKickBuffer is how many pushes wait for the loop at most; a push
@@ -79,7 +79,8 @@ func (c *ConflictReconciler) ticker(d time.Duration) (<-chan time.Time, func()) 
 // Run runs a pass now and every interval until ctx ends (nothing when it
 // already has), and scans a kicked repository ConflictKickDelay after its
 // push, again ConflictKickDelay after each scan that leaves a candidate's
-// mergeability unknown or fails, up to ConflictKickScans times. A new
+// mergeability unknown, holds conflicts back or fails, up to
+// ConflictKickScans times. A new
 // push to a repository already waiting restarts its delay and budget.
 // A kick due before the armed wait (heard during a slow scan that
 // rescheduled another repository later) re-arms it.
@@ -140,8 +141,8 @@ func (c *ConflictReconciler) kicked(ctx context.Context, waiting map[string]kick
 		if k.due.After(c.now()) {
 			continue
 		}
-		unknown, err := c.once(ctx, repo)
-		if (err == nil && unknown == 0) || k.left <= 1 {
+		again, err := c.once(ctx, repo)
+		if (err == nil && !again) || k.left <= 1 {
 			delete(waiting, repo)
 			continue
 		}

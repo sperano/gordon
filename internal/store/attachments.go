@@ -124,7 +124,7 @@ func claimAttachment(ctx context.Context, tx pgx.Tx, m AttachmentMeta, missing s
 	var id int64
 	err := tx.QueryRow(ctx, `INSERT INTO task_attachments
 			(vikunja_id, task_id, file_name, content_type, size, created_at, author, source_path, missing)
-		SELECT $1, t.id, $3, $4, $5, $6, $7, $8, $9 FROM tasks t WHERE t.vikunja_id = $2
+		SELECT $1, t.id, $3, $4, $5, $6, $7, $8, $9 FROM tasks t WHERE t.task_key = $2
 		ON CONFLICT (vikunja_id) DO NOTHING RETURNING id`,
 		m.VikunjaID, m.Task, m.FileName, m.ContentType, m.Size, m.CreatedAt, m.Author, m.SourcePath, missing).Scan(&id)
 	if !errors.Is(err, pgx.ErrNoRows) {
@@ -132,7 +132,7 @@ func claimAttachment(ctx context.Context, tx pgx.Tx, m AttachmentMeta, missing s
 	}
 	err = tx.QueryRow(ctx, `UPDATE task_attachments a SET file_name = $3, content_type = $4, size = $5,
 			created_at = $6, author = $7, source_path = $8, missing = $9, imported_at = now()
-		FROM tasks t WHERE a.vikunja_id = $1 AND a.bytes IS NULL AND t.id = a.task_id AND t.vikunja_id = $2
+		FROM tasks t WHERE a.vikunja_id = $1 AND a.bytes IS NULL AND t.id = a.task_id AND t.task_key = $2
 		RETURNING a.id`,
 		m.VikunjaID, m.Task, m.FileName, m.ContentType, m.Size, m.CreatedAt, m.Author, m.SourcePath, missing).Scan(&id)
 	if !errors.Is(err, pgx.ErrNoRows) {
@@ -204,7 +204,7 @@ func (s *Store) attachmentByVikunjaID(ctx context.Context, vikunjaID int64) (Sto
 // Gordon holds are not Vikunja's.
 func (s *Store) AttachmentsOf(ctx context.Context, vikunjaID int64) (map[int64]StoredAttachment, error) {
 	rows, err := s.pool.Query(ctx, `SELECT `+attachmentColumns+` FROM task_attachments a
-		JOIN tasks t ON t.id = a.task_id WHERE t.vikunja_id = $1 AND a.vikunja_id IS NOT NULL`, vikunjaID)
+		JOIN tasks t ON t.id = a.task_id WHERE t.task_key = $1 AND a.vikunja_id IS NOT NULL`, vikunjaID)
 	if err != nil {
 		return nil, err
 	}

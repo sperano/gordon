@@ -24,7 +24,8 @@ export function githubLabel(resource: string): string {
 	return RESOURCES[resource] ?? `GitHub ${resource}`;
 }
 
-/** A budget in the header: `GitHub: 8000/9300 left (resets Fri 15:00 UTC)`. */
+/** A budget in the header, its reset in the reader's time zone:
+ * `GitHub: 8000/9300 left (resets Fri 10:00 EST)`. */
 export function githubSummary(l: GitHubRateLimit): string {
 	return `${githubLabel(l.resource)}: ${l.remaining}/${l.limit} left (resets ${resetLabel({ resetsAt: l.resetsAt, resetKnown: true })})`;
 }

@@ -10,7 +10,7 @@ function proposal(id: string, over: Partial<SubtaskProposal> = {}): SubtaskPropo
 const SUBTASKS: AgentSubtasks = {
 	proposals: [
 		proposal('1'),
-		proposal('2', { mode: 'DISCUSS', state: 'APPROVED' }),
+		proposal('2', { mode: 'PLAN', state: 'APPROVED' }),
 		proposal('3', { state: 'APPROVED', task: '23' }),
 		proposal('4', { state: 'FAILED', outcome: 'not_created', failure: 'vikunja answered 500' }),
 		proposal('5')

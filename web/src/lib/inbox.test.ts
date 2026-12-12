@@ -101,7 +101,7 @@ describe('age', () => {
 describe('modeLabel', () => {
 	it.each([
 		['DO', 'do'],
-		['DISCUSS', 'discuss'],
+		['PLAN', 'plan'],
 		['AWS_APPLY', 'aws-apply'],
 		['ANSIBLE_APPLY', 'ansible-apply']
 	] as const)('writes %s as %s', (mode, want) => {

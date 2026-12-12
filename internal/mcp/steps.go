@@ -91,7 +91,7 @@ func (s *Server) setPostMergeSteps(ctx context.Context, own int64, raw json.RawM
 	if err := s.reads.StepRules.Allowlist.CheckSteps(t.Row.Project, steps, s.reads.StepRules.ArgoCD); err != nil {
 		return nil, fail(ResultInvalid, "%v", err)
 	}
-	if err := s.reads.Steps.DeclareSteps(ctx, t.Row.VikunjaID, stepsDeclarer, steps); err != nil {
+	if err := s.reads.Steps.DeclareSteps(ctx, t.Row.Key, stepsDeclarer, steps); err != nil {
 		return nil, s.unavailable("post-merge steps", err)
 	}
 	return s.stepsAnswer(ctx, t)
@@ -123,7 +123,7 @@ type StepsMerge struct {
 }
 
 func (s *Server) stepsAnswer(ctx context.Context, t scoped) (any, *toolError) {
-	steps, err := s.reads.Steps.TaskSteps(ctx, t.Row.VikunjaID)
+	steps, err := s.reads.Steps.TaskSteps(ctx, t.Row.Key)
 	if err != nil {
 		return nil, s.unavailable("post-merge steps", err)
 	}

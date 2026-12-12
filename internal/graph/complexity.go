@@ -71,6 +71,7 @@ func NewConfig(r *Resolver) Config {
 	}
 	c.Complexity.Query.ProjectSettings = func(child int, _ *string) int { return 1 + child + SettingsRows }
 	c.Complexity.Query.APITokens = func(child int) int { return 1 + child + MaxListedEndedTokens }
+	c.Complexity.Query.SearchTasks = func(child int, _ string, limit *int) int { return 1 + child + SearchRows(limit) }
 	c.Directives.ForwardAuthOnly = forwardAuthOnly
 	weighMutations(&c)
 	return c
@@ -78,7 +79,7 @@ func NewConfig(r *Resolver) Config {
 
 // weighMutations gives every mutation of c CommandCost on top of its
 // selection: each stores a command, or writes a project's settings, an
-// API token or a task's snooze.
+// API token or a task's snooze or priority.
 func weighMutations(c *Config) {
 	m := &c.Complexity.Mutation
 	task := func(child int, _ ID, _ string) int { return child + CommandCost }
@@ -103,6 +104,7 @@ func weighMutations(c *Config) {
 	m.SetProjectFavorite, m.SetProjectArchived = mark, mark
 	m.SnoozeTask = func(child int, _ ID, _ *int, _ *time.Time, _ *bool) int { return child + CommandCost }
 	m.UnsnoozeTask = func(child int, _ ID) int { return child + CommandCost }
+	m.SetPriority = func(child int, _ ID, _ *TaskPriority) int { return child + CommandCost }
 }
 
 // TranscriptRows is the most rows a transcript page of limit reads: the

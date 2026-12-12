@@ -31,10 +31,14 @@ func TestImportedTask(t *testing.T) {
 		`{"task":{"archived":false,"description":null,"attachments":[]}}`)
 }
 
-// TestTaskByVikunjaID resolves an old Vikunja id to its Gordon task.
+// TestTaskByVikunjaID resolves an old Vikunja id to its Gordon task, and
+// a Gordon-only task's Gordon id (its task key) to it.
 func TestTaskByVikunjaID(t *testing.T) {
 	s := &graphtest.Store{Views: []store.TaskView{view(1, store.StatusBacklog, 0), view(2, store.StatusDone, 0)}}
 	wantData(t, run(t, s, `{ taskByVikunjaId(vikunjaId: 1002) { id vikunjaId archived } }`),
 		`{"taskByVikunjaId":{"id":"2","vikunjaId":1002,"archived":false}}`)
 	wantData(t, run(t, s, `{ taskByVikunjaId(vikunjaId: 5) { id } }`), `{"taskByVikunjaId":null}`)
+	s.Views = append(s.Views, gordonOnlyView())
+	wantData(t, run(t, s, `{ taskByVikunjaId(vikunjaId: 3) { id vikunjaId } }`),
+		`{"taskByVikunjaId":{"id":"3","vikunjaId":null}}`)
 }

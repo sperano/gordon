@@ -15,6 +15,7 @@ import (
 var chipKinds = map[quickadd.Kind]QuickAddChipKind{quickadd.KindProject: QuickAddChipKindProject,
 	quickadd.KindAgent: QuickAddChipKindAgent, quickadd.KindMode: QuickAddChipKindMode,
 	quickadd.KindFlag: QuickAddChipKindFlag, quickadd.KindEffort: QuickAddChipKindEffort,
+	quickadd.KindCores: QuickAddChipKindCores, quickadd.KindMemory: QuickAddChipKindMemory,
 	quickadd.KindRelation: QuickAddChipKindRelation}
 
 // quickAddRelations are the schema's and the command's kind of each
@@ -26,8 +27,13 @@ var quickAddRelations = map[string]RelationKind{quickadd.RelationParent: Relatio
 // project with the agent a task takes there by default, every agent's
 // efforts, and whether auto-merge is configured.
 func (r *Resolver) catalog(ctx context.Context) (quickadd.Catalog, error) {
-	p := r.Routing.Policy
-	cat := quickadd.Catalog{Agents: map[string][]string{}, AutoMerge: p.AutoMergeLabel != "" && p.AutoMergeLabelCreator != ""}
+	cat := quickadd.Catalog{Agents: map[string][]string{}, AutoMerge: r.autoMergeOn()}
+	for _, choice := range r.Choices.coreChoices() {
+		cat.Cores = append(cat.Cores, choice.Name)
+	}
+	for _, choice := range r.Choices.memoryChoices() {
+		cat.Memory = append(cat.Memory, choice.Name)
+	}
 	for name, v := range r.Routing.Variants {
 		cat.Agents[name] = r.efforts(v)
 	}
@@ -55,7 +61,7 @@ func (r *Resolver) parseQuickAdd(ctx context.Context, line string, project *stri
 		return nil, err
 	}
 	res := quickadd.Parse(line, deref(project), cat)
-	out := &QuickAdd{Line: line, Title: res.Title, Project: optional(res.Project), Local: res.Local,
+	out := &QuickAdd{Line: line, Title: res.Title, Project: optional(res.Project), Cores: optional(res.Cores), Memory: optional(res.Memory), Local: res.Local,
 		ManualSteps: res.ManualSteps, AutoMerge: res.AutoMerge, Relations: []QuickAddRelation{}, Chips: make([]QuickAddChip, len(res.Chips)),
 		Problems: append([]string{}, res.Problems...)}
 	for i, c := range res.Chips {
@@ -98,10 +104,6 @@ func (r *Resolver) quickAddRelations(ctx context.Context, res quickadd.Result, o
 			continue
 		case err != nil:
 			return err
-		case v.Row.VikunjaID == store.NoVikunjaID:
-			// createTask refuses it: the chip says so before the save.
-			chip.Value, chip.Error = nil, optional(ErrNoVikunjaTask.Error())
-			continue
 		}
 		chip.Detail = optional(v.Row.Title)
 		out.Relations = append(out.Relations, QuickAddRelation{Kind: quickAddRelations[rel.Kind], Task: ID(rel.Task),
@@ -122,7 +124,8 @@ func (r *Resolver) quickAddDefaults(ctx context.Context, res quickadd.Result, ou
 	if err != nil {
 		return err
 	}
-	spec, reason := r.router().NewTask(proj, d, event.CommandNewTask{Agent: res.Agent, Mode: res.Mode, Effort: res.Effort,
+	spec, reason := r.router().NewTask(proj, d, event.CommandNewTask{Agent: res.Agent, Mode: quickAddMode(res.Mode), Effort: res.Effort,
+		Cores: res.Cores, Memory: res.Memory,
 		AutoMerge: res.AutoMerge})
 	if reason != "" {
 		out.Problems = append(out.Problems, refusal(reason, proj.Name, spec))
@@ -133,7 +136,20 @@ func (r *Resolver) quickAddDefaults(ctx context.Context, res quickadd.Result, ou
 	return nil
 }
 
-// modeName is a new-task mode's name in a create-task: ask, do, discuss.
+// quickAddMode is a quick-add line's mode as a create-task takes it:
+// plan is stored as discuss.
+func quickAddMode(m string) string {
+	if m == quickadd.ModePlan {
+		return storedPlan
+	}
+	return m
+}
+
+// modeName is a mode's stored name, as a create-task and the settings
+// take it: ask, do, discuss for PLAN.
 func modeName(m TaskMode) string {
+	if m == TaskModePlan {
+		return storedPlan
+	}
 	return strings.ReplaceAll(strings.ToLower(string(m)), "_", "-")
 }

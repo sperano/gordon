@@ -80,6 +80,36 @@ type conflictInbox struct {
 	// rows map the Vikunja ids of the tasks with a row to their Gordon
 	// ids.
 	rows map[int64]int64
+	// inFlight answers RunsInFlight, which records its arguments in
+	// inFlightAsked; limits and limitsErr answer GitHubRateLimits.
+	inFlight      int
+	inFlightErr   error
+	inFlightAsked []string
+	limits        []store.GitHubRateLimit
+	limitsErr     error
+	// stored are the delivery keys in the inbox: Enqueue adds to them
+	// and, as the store's ON CONFLICT, skips those already there.
+	stored    map[string]bool
+	storedErr error
+}
+
+func (s *conflictInbox) DeliveriesStored(_ context.Context, keys []string) (map[string]bool, error) {
+	out := map[string]bool{}
+	for _, k := range keys {
+		if s.stored[k] {
+			out[k] = true
+		}
+	}
+	return out, s.storedErr
+}
+
+func (s *conflictInbox) RunsInFlight(_ context.Context, family, prefix string) (int, error) {
+	s.inFlightAsked = append(s.inFlightAsked, family+" "+prefix)
+	return s.inFlight, s.inFlightErr
+}
+
+func (s *conflictInbox) GitHubRateLimits(context.Context) ([]store.GitHubRateLimit, error) {
+	return s.limits, s.limitsErr
 }
 
 func (s *conflictInbox) LinkedTask(_ context.Context, id int64, project string) (store.LinkedTask, error) {
@@ -98,8 +128,18 @@ func (s *conflictInbox) ResolveTask(_ context.Context, ref run.TaskRef) (int64, 
 }
 
 func (s *conflictInbox) Enqueue(_ context.Context, ds []store.Delivery) (int, error) {
-	s.queued = append(s.queued, ds...)
-	return len(ds), nil
+	if s.stored == nil {
+		s.stored = map[string]bool{}
+	}
+	n := 0
+	for _, d := range ds {
+		if !s.stored[d.DeliveryKey] {
+			s.stored[d.DeliveryKey] = true
+			s.queued = append(s.queued, d)
+			n++
+		}
+	}
+	return n, nil
 }
 
 func (s *conflictInbox) RunsTaken(_ context.Context, names []string) (map[string]bool, error) {

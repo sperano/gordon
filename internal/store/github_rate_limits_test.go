@@ -90,3 +90,77 @@ func TestGrantGitHubRateLimits(t *testing.T) {
 		}
 	}
 }
+
+// TestGitHubRateLimitHistory: every reading joins its resource's history
+// (an older one too, and a repeated one once), a reading drops the ones
+// older than the retention before it, and the read gives each resource's
+// latest perResource readings, oldest first.
+func TestGitHubRateLimitHistory(t *testing.T) {
+	s, _ := storetest.Open(t)
+	if got, err := s.GitHubRateLimitHistory(ctx, 2); err != nil || len(got) != 0 {
+		t.Fatalf("GitHubRateLimitHistory before a reading = %+v, %v; want none", got, err)
+	}
+	expired := rateLimit("core", 9200, rateBase.Add(-store.GitHubRateLimitRetention-time.Second))
+	kept := rateLimit("core", 9100, rateBase.Add(-store.GitHubRateLimitRetention))
+	graphql := rateLimit("graphql", 4000, rateBase.Add(-store.GitHubRateLimitRetention-time.Hour))
+	for _, batch := range [][]store.GitHubRateLimit{{expired, kept, graphql}, {rateLimit("core", 9000, rateBase)},
+		{rateLimit("core", 9000, rateBase)}, {rateLimit("core", 8900, rateBase.Add(-time.Minute))}} {
+		if err := s.RecordGitHubRateLimits(ctx, batch); err != nil {
+			t.Fatal(err)
+		}
+	}
+	got, err := s.GitHubRateLimitHistory(ctx, 10)
+	want := []store.GitHubRateLimit{kept, rateLimit("core", 8900, rateBase.Add(-time.Minute)),
+		rateLimit("core", 9000, rateBase), graphql}
+	if err != nil || !reflect.DeepEqual(got, want) {
+		t.Fatalf("GitHubRateLimitHistory(10) = %+v, %v; want %+v", got, err, want)
+	}
+	got, err = s.GitHubRateLimitHistory(ctx, 2)
+	if err != nil || !reflect.DeepEqual(got, want[1:]) {
+		t.Fatalf("GitHubRateLimitHistory(2) = %+v, %v; want %+v", got, err, want[1:])
+	}
+}
+
+// TestGrantGitHubRateLimitReadings: the worker records, prunes and reads
+// the history; the web role does not reach it, and no role rewrites a
+// reading.
+func TestGrantGitHubRateLimitReadings(t *testing.T) {
+	owner, dbURL := storetest.Open(t)
+	worker, web := role(t, dbURL), role(t, dbURL)
+	if err := owner.Grant(ctx, store.Roles{Worker: worker, Web: web}); err != nil {
+		t.Fatal(err)
+	}
+	ws, err := store.Open(ctx, storetest.WithUser(t, dbURL, worker, rolePassword))
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer ws.Close()
+	later := rateBase.Add(store.GitHubRateLimitRetention + time.Minute)
+	for _, read := range []time.Time{rateBase, later} {
+		if err := ws.RecordGitHubRateLimits(ctx, []store.GitHubRateLimit{rateLimit("core", 9000, read)}); err != nil {
+			t.Fatalf("worker RecordGitHubRateLimits: %v", err)
+		}
+	}
+	if got, err := ws.GitHubRateLimitHistory(ctx, 10); err != nil || len(got) != 1 || !got[0].ReadAt.Equal(later) {
+		t.Fatalf("worker GitHubRateLimitHistory = %+v, %v; want the later reading only", got, err)
+	}
+	wconn, err := pgx.Connect(ctx, storetest.WithUser(t, dbURL, worker, rolePassword))
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer wconn.Close(ctx)
+	if _, err := wconn.Exec(ctx, `UPDATE github_rate_limit_readings SET used = 0`); !denied(err) {
+		t.Errorf("worker UPDATE = %v, want permission denied", err)
+	}
+	conn, err := pgx.Connect(ctx, storetest.WithUser(t, dbURL, web, rolePassword))
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer conn.Close(ctx)
+	for _, q := range []string{`SELECT 1 FROM github_rate_limit_readings`, `DELETE FROM github_rate_limit_readings`,
+		`INSERT INTO github_rate_limit_readings VALUES ('core', now(), 1, 1, 0, now())`} {
+		if _, err := conn.Exec(ctx, q); !denied(err) {
+			t.Errorf("web %s = %v, want permission denied", q, err)
+		}
+	}
+}

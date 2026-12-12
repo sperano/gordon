@@ -5,8 +5,6 @@ import (
 	"errors"
 	"fmt"
 
-	"github.com/jackc/pgx/v5"
-
 	"github.com/sperano/gordon/internal/action"
 	"github.com/sperano/gordon/internal/event"
 	"github.com/sperano/gordon/internal/route"
@@ -25,10 +23,6 @@ type Branches interface {
 
 // errNoBranches is a branch's create-task with no thread writer.
 var errNoBranches = errors.New("no branch recorder")
-
-// errNoBranchRow is a branch whose task row is not written yet: the
-// record names the row, so it waits for it.
-var errNoBranchRow = errors.New("the created task has no row yet")
 
 // branchCommand is the request key of the create-task action a created.
 func branchCommand(a action.Action, spec route.NewTaskSpec) string {
@@ -51,22 +45,12 @@ func (e *Executor) branchRecorded(ctx context.Context, a action.Action, spec rou
 	return recorded, nil
 }
 
-// recordBranch records the created Vikunja task id in the thread of the
-// parent it was branched from, by its row's Gordon id (the stamp wrote
-// the row), unless it is recorded already.
+// recordBranch records the created task (Gordon-only: its task key is
+// its Gordon id) in the thread of the parent it was branched from,
+// unless it is recorded already.
 func (e *Executor) recordBranch(ctx context.Context, a action.Action, id int64, spec route.NewTaskSpec) error {
 	if recorded, err := e.branchRecorded(ctx, a, spec); err != nil || recorded {
 		return err
 	}
-	if e.Tasks == nil {
-		return worker.Permanent(errNoNewTaskRows)
-	}
-	gordon, _, err := e.Tasks.TaskByVikunjaID(ctx, id)
-	switch {
-	case errors.Is(err, pgx.ErrNoRows):
-		return errNoBranchRow
-	case err != nil:
-		return fmt.Errorf("reading the task row: %w", err)
-	}
-	return e.Branches.RecordKeyedEntry(ctx, transcript.CreatedBranch(spec.Branch, branchCommand(a, spec), gordon, spec.Title))
+	return e.Branches.RecordKeyedEntry(ctx, transcript.CreatedBranch(spec.Branch, branchCommand(a, spec), id, spec.Title))
 }

@@ -2,6 +2,7 @@
 	import { onDestroy, onMount } from 'svelte';
 	import type { Outcome } from './commands';
 	import { modeLabel } from './inbox';
+	import { noticeOutro } from './motion';
 	import {
 		draftOf,
 		emptyDraft,
@@ -234,8 +235,15 @@
 		onform({ ...draft, title: line.trim() }, ['The line could not be read: its tokens are in the title as text.']);
 	}
 
+	/** Enter saves, Ctrl or Cmd+Enter asks now, Tab opens the form. While
+	 * a word is composed, a bare Enter or Tab is the input method's (an
+	 * IME confirming its candidate) and left to it; Ctrl or Cmd+Enter
+	 * still asks: no input method takes it, and macOS's inline predictive
+	 * text holds the word being typed as a composition, so the keydown of
+	 * a line ended mid-word says it is composing. */
 	function keydown(e: KeyboardEvent) {
-		if (e.isComposing) {
+		const asks = e.key === 'Enter' && (e.ctrlKey || e.metaKey);
+		if (e.isComposing && !asks) {
 			return;
 		}
 		if (e.key === 'Enter') {
@@ -322,12 +330,12 @@
 	{#if shown?.notCreated}
 		<p class="error" role="alert">{shown.text} <button type="button" onclick={editAgain}>Edit the line again</button></p>
 	{:else if shown}
-		<p class="notice" role="status">{shown.text}</p>
+		<p class="notice" role="status" out:noticeOutro>{shown.text}</p>
 	{/if}
 	<p class="hint" id={`${uid}-hint`}>
 		<kbd>Enter</kbd> saves for later, <kbd>Ctrl</kbd>+<kbd>Enter</kbd> asks now, <kbd>Tab</kbd> opens the full form.
-		Tokens: <code>+project</code> <code>@agent</code> <code>*mode</code>, <code>*local</code> or <code>*auto-merge</code>
-		<code>!effort</code> <code>#task</code> (<code>#parent:12</code>, <code>#blocked:12</code>); write
+		Tokens: <code>+project</code> <code>@agent</code> <code>*mode</code>, <code>*local</code> or <code>*no-auto-merge</code>
+		<code>!effort</code> <code>cores:choice</code> <code>mem:choice</code> <code>#task</code> (<code>#parent:12</code>, <code>#blocked:12</code>); write
 		<code>\@word</code> or <code>"@word"</code> for plain text.
 	</p>
 </div>

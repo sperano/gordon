@@ -201,7 +201,7 @@ func TestCommandValidate(t *testing.T) {
 		{"chain step", event.Command{Key: "k", Task: 5, Name: event.CommandStart, Agent: "claude-opus", Chain: 9}, ""},
 		{"chain off start", event.Command{Key: "k", Task: 5, Name: event.CommandCancel, Chain: 9}, "only start takes a chain"},
 		{"chain on an agent command", event.Command{Key: "k", Task: 5, Name: event.CommandComment, Text: "x", Chain: 9}, "only start takes a chain"},
-		{"negative chain", event.Command{Key: "k", Task: 5, Name: event.CommandStart, Chain: -9}, "only start takes a chain"},
+		{"negative chain", event.Command{Key: "k", Task: 5, Name: event.CommandStart, Chain: -9}, "only start takes a chain, another positive task id"},
 		{"chain of itself", event.Command{Key: "k", Task: 5, Name: event.CommandStart, Chain: 5}, "only start takes a chain"},
 		{"retract", event.Command{Key: "k", Task: 5, Name: event.CommandRetract}, ""},
 		{"retract of a comment", event.Command{Key: "k", Task: 5, Name: event.CommandRetract, Comment: 9001}, ""},

@@ -75,8 +75,10 @@ func (r *Reaper) restartWrites(f store.FailedRun, rn route.Run) []action.Action 
 
 // gaveUp is the gave-up notice on the stopped run's Vikunja task and, for
 // a run of prFamilies, on its pull request (legacy
-// reported a PR run's give-up nowhere); none for a run of neither.
-func (r *Reaper) gaveUp(f store.FailedRun) []action.Action {
+// reported a PR run's give-up nowhere); none for a run of neither. A
+// review gets the completion of the check it may have left unfinished.
+func (r *Reaper) gaveUp(s stopped) []action.Action {
+	f := s.run
 	var out []action.Action
 	if f.Identity.TaskID > 0 {
 		out = append(out, action.Notice(action.VikunjaTask(f.Identity.TaskID), notice.RestartGaveUp, f.Name))
@@ -84,7 +86,26 @@ func (r *Reaper) gaveUp(f store.FailedRun) []action.Action {
 	if target, ok := r.pullRequest(f); ok {
 		out = append(out, action.Notice(target, notice.RestartGaveUp, f.Name))
 	}
-	return out
+	return append(out, r.unfinishedReview(s)...)
+}
+
+// unfinishedReview is, for a stopped review run no restart follows (it
+// gave up, or its restart's name is too long), the completion of the
+// review check it may have left unfinished: the observer leaves a limit
+// stop to this pass (lifecycle.Failures), so nothing else completes it.
+// The GitHub writer decides from the check's fresh state; none for any
+// other run.
+func (r *Reaper) unfinishedReview(s stopped) []action.Action {
+	id := s.run.Identity
+	repo := r.repository(s.run.Project)
+	if id.Family != run.PRReview || repo == "" || id.PR <= 0 || id.Reviewer == "" || id.HeadSHA == "" {
+		return nil
+	}
+	ended := ""
+	if s.task.Status != nil {
+		ended = s.task.Status.CompletionTime
+	}
+	return []action.Action{action.UnfinishedReview(repo, id.PR, route.ReviewCheckPrefix+id.Reviewer, id.HeadSHA, s.run.Name, ended)}
 }
 
 // pullRequest is the pull request a run of prFamilies reports on.

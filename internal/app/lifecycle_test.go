@@ -164,7 +164,7 @@ func TestTaskSyncerFollowsItsInterval(t *testing.T) {
 func TestVikunjaExecutorTakesTheStatusProjection(t *testing.T) {
 	cfg := config.Worker{Routing: profile.Defaults(), Lifecycle: config.Lifecycle{WriteTokenFile: "/token"}}
 	out := map[action.Kind]worker.Executor{}
-	lifecycleExecutors(out, cfg, nil, nil, nil, nil, nil, nil)
+	lifecycleExecutors(out, cfg, nil, nil, nil, nil, nil)
 	byProvider, ok := out[action.ProjectStatus].(worker.ByProvider)
 	if !ok || len(byProvider.Executors) != 1 {
 		t.Fatalf("project-status executors %+v, want the Vikunja writer alone", out[action.ProjectStatus])

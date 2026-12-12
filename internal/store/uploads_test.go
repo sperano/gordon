@@ -96,7 +96,7 @@ func uploadTaskRow(t *testing.T, s *store.Store, vikunjaID int64) int64 {
 	if _, err := s.SyncTasks(ctx, []store.TaskRow{taskRow(vikunjaID, store.StatusBacklog)}, nil); err != nil {
 		t.Fatal(err)
 	}
-	id, _, err := s.TaskByVikunjaID(ctx, vikunjaID)
+	id, _, err := s.TaskByKey(ctx, vikunjaID)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -268,7 +268,7 @@ func TestUploadGrants(t *testing.T) {
 	if _, data, err := ws.UploadContent(ctx, u.ID); err != nil || string(data) != "png" {
 		t.Fatalf("worker UploadContent = %q, %v", data, err)
 	}
-	task, _, err := ws.TaskByVikunjaID(ctx, uploadTask)
+	task, _, err := ws.TaskByKey(ctx, uploadTask)
 	if err != nil {
 		t.Fatal(err)
 	}

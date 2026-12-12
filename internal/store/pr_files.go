@@ -60,11 +60,11 @@ func (s *Store) RecordPullRequest(ctx context.Context, pr event.PullRequest, wit
 func wakeSiblingPRs(ctx context.Context, tx pgx.Tx, task int64, closed event.PullRequest) error {
 	rows, err := tx.Query(ctx, `SELECT DISTINCT f.repository, f.number, f.vikunja_id, f.head_sha
 		FROM pull_request_files f
-		JOIN tasks c ON c.vikunja_id = f.vikunja_id
+		JOIN tasks c ON c.task_key = f.vikunja_id
 		JOIN task_relations r ON r.task_id = c.id AND r.kind = 'parent'
 		WHERE f.state = 'open' AND f.vikunja_id <> $1 AND r.other_id IN (
 			SELECT pr.other_id FROM task_relations pr JOIN tasks me ON me.id = pr.task_id
-			WHERE me.vikunja_id = $1 AND pr.kind = 'parent')
+			WHERE me.task_key = $1 AND pr.kind = 'parent')
 		ORDER BY 1, 2`, task)
 	if err != nil {
 		return err
@@ -116,7 +116,7 @@ func (s *Store) Siblings(ctx context.Context, ids []int64) ([]route.Sibling, err
 }
 
 func (s *Store) siblingStatuses(ctx context.Context, ids []int64, byID map[int64]*route.Sibling) error {
-	rows, err := s.pool.Query(ctx, `SELECT vikunja_id, status FROM tasks WHERE vikunja_id = ANY($1)`, ids)
+	rows, err := s.pool.Query(ctx, `SELECT task_key, status FROM tasks WHERE task_key = ANY($1)`, ids)
 	if err != nil {
 		return err
 	}
@@ -130,9 +130,9 @@ func (s *Store) siblingStatuses(ctx context.Context, ids []int64, byID map[int64
 }
 
 func (s *Store) siblingEdges(ctx context.Context, ids []int64, byID map[int64]*route.Sibling) error {
-	rows, err := s.pool.Query(ctx, `SELECT c.vikunja_id, b.vikunja_id FROM task_relations r
+	rows, err := s.pool.Query(ctx, `SELECT c.task_key, b.task_key FROM task_relations r
 		JOIN tasks c ON c.id = r.task_id JOIN tasks b ON b.id = r.other_id
-		WHERE r.kind = 'blocked_by' AND c.vikunja_id = ANY($1) AND b.vikunja_id = ANY($1)
+		WHERE r.kind = 'blocked_by' AND c.task_key = ANY($1) AND b.task_key = ANY($1)
 		ORDER BY 1, 2`, ids)
 	if err != nil {
 		return err

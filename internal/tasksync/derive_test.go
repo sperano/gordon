@@ -136,3 +136,39 @@ func TestDeriveLeavesAnEmptyDescriptionUnset(t *testing.T) {
 		}
 	}
 }
+
+// TestDeriveAutoMerge: the auto-merge flag is the policy's auto-merge
+// label as its trusted creator made it; the label by anyone else, or with
+// no label or creator configured, leaves it off.
+func TestDeriveAutoMerge(t *testing.T) {
+	trusted := config()
+	label, creator := trusted.Policy.AutoMergeLabel, trusted.Policy.AutoMergeLabelCreator
+	noLabel, noCreator := config(), config()
+	noLabel.Policy.AutoMergeLabel = ""
+	noCreator.Policy.AutoMergeLabelCreator = ""
+	cases := []struct {
+		name     string
+		cfg      profile.Config
+		creators []string
+		want     bool
+	}{
+		{"trusted creator", trusted, []string{creator}, true},
+		{"trusted among others", trusted, []string{"mallory", creator}, true},
+		{"another creator", trusted, []string{"mallory"}, false},
+		{"no label", trusted, nil, false},
+		{"no label configured", noLabel, []string{creator}, false},
+		{"no creator configured", noCreator, []string{creator}, false},
+	}
+	for _, c := range cases {
+		t.Run(c.name, func(t *testing.T) {
+			proj, _ := c.cfg.Project(hollingsworthID)
+			tk := event.Task{ID: taskID, ProjectID: hollingsworthID, Title: "T"}
+			if c.creators != nil {
+				tk.Labels, tk.LabelCreators = []string{label}, map[string][]string{label: c.creators}
+			}
+			if row, _ := Derive(c.cfg, proj, tk); row.AutoMerge != c.want {
+				t.Fatalf("AutoMerge = %t, want %t", row.AutoMerge, c.want)
+			}
+		})
+	}
+}

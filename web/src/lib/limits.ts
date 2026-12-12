@@ -142,7 +142,7 @@ export const STATE_LABELS: Record<AccountLimitState, string> = {
 };
 
 /** An account in the header: `Claude: limited (weekly until Thu 09:00
- * UTC)`; the windows only for a limited or inactive account: a limited
+ * UTC)`, in the reader's time zone; the windows only for a limited or inactive account: a limited
  * one's active windows (as the inbox card), an inactive one's all. With
  * its usage read, a clear or unknown account shows it instead (`Claude:
  * 5 h 12% (resets Wed 14:00 UTC), weekly 40% (...)`), a limited or
@@ -223,21 +223,24 @@ export function needingYou(accounts: AccountLimit[]): AccountLimit[] {
 	return accounts.filter((a) => a.state === 'LIMITED');
 }
 
-/** A reset time as the page writes it, in UTC (the agents' limit
- * messages give UTC): `Thu 09:00 UTC`, prefixed `about` when Gordon
- * only assumed it. */
+/** A time's weekday, its hour and minute (24 h) and its zone's short
+ * name, in the reader's time zone. */
+const RESET_FORMAT: Intl.DateTimeFormatOptions = {
+	weekday: 'short',
+	hour: '2-digit',
+	minute: '2-digit',
+	hourCycle: 'h23',
+	timeZoneName: 'short'
+};
+
+/** A reset time as the page writes it, in the reader's time zone:
+ * `Thu 09:00 UTC`, `Thu 04:00 EST`, prefixed `about` when Gordon only
+ * assumed it. */
 export function resetLabel(w: Pick<LimitWindow, 'resetsAt' | 'resetKnown'>): string {
-	const at = new Date(w.resetsAt);
-	const day = at.toLocaleDateString('en-US', {
-		weekday: 'short',
-		timeZone: 'UTC'
-	});
-	const time = at.toLocaleTimeString('en-GB', {
-		hour: '2-digit',
-		minute: '2-digit',
-		timeZone: 'UTC'
-	});
-	return `${w.resetKnown ? '' : 'about '}${day} ${time} UTC`;
+	// Built per call: a formatter keeps the zone it was made in.
+	const parts = new Intl.DateTimeFormat('en-US', RESET_FORMAT).formatToParts(new Date(w.resetsAt));
+	const part = (type: Intl.DateTimeFormatPartTypes) => parts.find((p) => p.type === type)?.value ?? '';
+	return `${w.resetKnown ? '' : 'about '}${part('weekday')} ${part('hour')}:${part('minute')} ${part('timeZoneName')}`;
 }
 
 /** The command that switches the Claude subscription the agents use. */

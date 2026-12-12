@@ -12,23 +12,28 @@ import (
 	"github.com/sperano/gordon/internal/store"
 )
 
-const quickAddFields = `line title project agent mode effort local manualSteps autoMerge ok problems
+const quickAddFields = `line title project agent mode effort cores memory local manualSteps autoMerge ok problems
 	relations { kind task title } chips { kind start end text value detail error }`
 
 // TestParseQuickAddAnswersTheTaskItWouldCreate: the tokens' fields, the
 // project's defaults for the others, the related tasks' titles.
 func TestParseQuickAddAnswersTheTaskItWouldCreate(t *testing.T) {
 	s := settingsStore()
-	a := run(t, s, `{ parseQuickAdd(line: "Add retry @claude-fable *local !max #parent:2 \\@home", project: "gordon") { `+quickAddFields+` } }`)
-	wantData(t, a, `{"parseQuickAdd":{"line":"Add retry @claude-fable *local !max #parent:2 \\@home",
+	r := &graph.Resolver{Store: s, Routing: testRouting(), Choices: graph.Choices{
+		Cores: map[string]int{"cores:8": 8}, Memory: map[string]string{"memory:16": "16Gi"}}}
+	a := runResolver(t, r, `{ parseQuickAdd(line: "Add retry @claude-fable *local !max cores:cores:8 mem:memory:16 #parent:2 \\@home", project: "gordon") { `+quickAddFields+` } }`)
+	wantData(t, a, `{"parseQuickAdd":{"line":"Add retry @claude-fable *local !max cores:cores:8 mem:memory:16 #parent:2 \\@home",
 		"title":"Add retry @home","project":"gordon","agent":"claude-fable","mode":"ASK","effort":"max",
-		"local":true,"manualSteps":false,"autoMerge":false,"ok":true,"problems":[],
+		"cores":"cores:8","memory":"memory:16",
+		"local":true,"manualSteps":false,"autoMerge":true,"ok":true,"problems":[],
 		"relations":[{"kind":"PARENT","task":"2","title":"Task B"}],
 		"chips":[
 			{"kind":"AGENT","start":10,"end":23,"text":"@claude-fable","value":"claude-fable","detail":null,"error":null},
 			{"kind":"FLAG","start":24,"end":30,"text":"*local","value":"local","detail":null,"error":null},
 			{"kind":"EFFORT","start":31,"end":35,"text":"!max","value":"max","detail":null,"error":null},
-			{"kind":"RELATION","start":36,"end":45,"text":"#parent:2","value":"parent:2","detail":"Task B","error":null}]}}`)
+			{"kind":"CORES","start":36,"end":49,"text":"cores:cores:8","value":"cores:8","detail":null,"error":null},
+			{"kind":"MEMORY","start":50,"end":63,"text":"mem:memory:16","value":"memory:16","detail":null,"error":null},
+			{"kind":"RELATION","start":64,"end":73,"text":"#parent:2","value":"parent:2","detail":"Task B","error":null}]}}`)
 	if len(s.Commands) != 0 {
 		t.Fatalf("commands %+v: a parse stores nothing", s.Commands)
 	}
@@ -48,12 +53,26 @@ func TestParseQuickAddTakesTheProjectsDefaults(t *testing.T) {
 		`{"parseQuickAdd":{"agent":"claude-opus","mode":"DO","effort":null}}`)
 }
 
+// TestParseQuickAddResolvesPlan: *plan, and *discuss read as plan, give
+// a PLAN task whose chip says plan.
+func TestParseQuickAddResolvesPlan(t *testing.T) {
+	s := settingsStore()
+	for _, token := range []string{"*plan", "*discuss"} {
+		wantData(t, run(t, s, `{ parseQuickAdd(line: "T `+token+`", project: "gordon") { mode ok chips { value } } }`),
+			`{"parseQuickAdd":{"mode":"PLAN","ok":true,"chips":[{"value":"plan"}]}}`)
+	}
+}
+
 func TestParseQuickAddFlagsWhatItCannotSave(t *testing.T) {
 	cases := map[string]struct{ line, want string }{
 		"unknown mode": {"T *dooo", `{"parseQuickAdd":{"title":"T","ok":false,"problems":[],
 			"chips":[{"kind":"MODE","value":null,"error":"no mode or flag \"dooo\""}]}}`},
 		"unknown agent": {"T @nobody", `{"parseQuickAdd":{"title":"T","ok":false,"problems":[],
 			"chips":[{"kind":"AGENT","value":null,"error":"no agent \"nobody\""}]}}`},
+		"unknown cores": {"T cores:wide", `{"parseQuickAdd":{"title":"T","ok":false,"problems":[],
+			"chips":[{"kind":"CORES","value":null,"error":"no cores choice \"wide\""}]}}`},
+		"unknown memory": {"T mem:huge", `{"parseQuickAdd":{"title":"T","ok":false,"problems":[],
+			"chips":[{"kind":"MEMORY","value":null,"error":"no memory choice \"huge\""}]}}`},
 		"effort of the default agent": {"T !max", `{"parseQuickAdd":{"title":"T","ok":false,"problems":[],
 			"chips":[{"kind":"EFFORT","value":null,"error":"agent gpt-sol takes low, medium, high, xhigh"}]}}`},
 		"no such task": {"T #9", `{"parseQuickAdd":{"title":"T","ok":false,"problems":[],
@@ -90,6 +109,21 @@ func TestParseQuickAddAutoMerge(t *testing.T) {
 				"chips":[{"kind":"FLAG","value":null,"error":"auto-merge is not configured"}]}}`)
 		})
 	}
+}
+
+// TestParseQuickAddAutoMergeByDefault: a line without an auto-merge
+// token takes auto-merge while it is configured, *no-auto-merge turns it
+// off, and without the configuration it stays off.
+func TestParseQuickAddAutoMergeByDefault(t *testing.T) {
+	const fields = `{ autoMerge ok chips { value error } } }`
+	wantData(t, run(t, settingsStore(), `{ parseQuickAdd(line: "T", project: "gordon") `+fields),
+		`{"parseQuickAdd":{"autoMerge":true,"ok":true,"chips":[]}}`)
+	wantData(t, run(t, settingsStore(), `{ parseQuickAdd(line: "T *no-auto-merge", project: "gordon") `+fields),
+		`{"parseQuickAdd":{"autoMerge":false,"ok":true,"chips":[{"value":"no-auto-merge","error":null}]}}`)
+	off := testRouting()
+	off.Policy.AutoMergeLabel = ""
+	wantData(t, runResolver(t, &graph.Resolver{Store: settingsStore(), Routing: off}, `{ parseQuickAdd(line: "T", project: "gordon") `+fields),
+		`{"parseQuickAdd":{"autoMerge":false,"ok":true,"chips":[]}}`)
 }
 
 func TestParseQuickAddWithoutAProject(t *testing.T) {
