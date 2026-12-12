@@ -4,6 +4,7 @@
 	import { boardHref } from './board';
 	import { isBranch } from './branch';
 	import { modeLabel } from './inbox';
+	import { noticeOutro } from './motion';
 	import RelationPicker from './RelationPicker.svelte';
 	import {
 		draftProblem,
@@ -90,8 +91,8 @@
 	const sendHint = $derived(
 		draft.mode === 'ASK'
 			? `Ask now sends the description (the title without one) to ${draft.project}'s ask session.`
-			: draft.mode === 'DISCUSS'
-				? `Ask now starts ${agentName} to discuss the task; it opens no pull request.`
+			: draft.mode === 'PLAN'
+				? `Ask now starts ${agentName} to plan the task; it opens no pull request.`
 				: `Ask now starts ${agentName} on the task.`
 	);
 
@@ -322,6 +323,24 @@
 				{/each}
 			</select>
 		</div>
+		<div class="field">
+			<label for={`${uid}-cores`}>Cores</label>
+			<select id={`${uid}-cores`} bind:value={draft.cores}>
+				<option value="">Labels decide</option>
+				{#each project?.cores ?? [] as choice (choice.name)}
+					<option value={choice.name}>{choice.name} ({choice.cores} {choice.cores === 1 ? 'core' : 'cores'})</option>
+				{/each}
+			</select>
+		</div>
+		<div class="field">
+			<label for={`${uid}-memory`}>Memory</label>
+			<select id={`${uid}-memory`} bind:value={draft.memory}>
+				<option value="">Labels decide</option>
+				{#each project?.memory ?? [] as choice (choice.name)}
+					<option value={choice.name}>{choice.name} ({choice.memory})</option>
+				{/each}
+			</select>
+		</div>
 		<fieldset class="field efforts">
 			<legend>Effort</legend>
 			{#if efforts.length === 0}
@@ -424,7 +443,7 @@
 			{shown.text} <button type="button" onclick={editAgain}>Edit it again</button>
 		</p>
 	{:else if notice && shown}
-		<p class="notice" role="status">
+		<p class="notice" role="status" out:noticeOutro>
 			{shown.text} <a href={boardHref(notice.project)}>Open {notice.project}'s board</a>
 		</p>
 	{/if}

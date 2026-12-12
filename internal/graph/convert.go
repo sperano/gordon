@@ -14,15 +14,19 @@ func Summary(v store.TaskView) (TaskSummary, error) {
 	if !status.IsValid() {
 		return TaskSummary{}, fmt.Errorf("task %d: unknown status %q", v.ID, v.Row.Status)
 	}
-	mode := TaskMode(enumName(string(v.Row.Mode)))
+	mode := modeEnum(string(v.Row.Mode))
 	if !mode.IsValid() {
 		return TaskSummary{}, fmt.Errorf("task %d: unknown mode %q", v.ID, v.Row.Mode)
+	}
+	priority, err := priorityEnum(v.Priority)
+	if err != nil {
+		return TaskSummary{}, fmt.Errorf("task %d: %w", v.ID, err)
 	}
 	return TaskSummary{ID: ID(v.ID), VikunjaID: vikunjaID(v.Row.VikunjaID), Project: v.Row.Project, Title: v.Row.Title,
 		Status: status, Mode: mode, Agent: optional(v.Row.Agent), Effort: optional(v.Row.Effort),
 		Local: v.Row.Local, ManualSteps: v.Row.ManualSteps, FixSuggestions: v.Row.FixSuggestions,
-		Archived: v.Archived, Deleted: v.Deleted, CreatedAt: v.CreatedAt, UpdatedAt: v.UpdatedAt, SnoozedUntil: v.Snooze.Until,
-		SnoozedUntilUnblocked: v.Snooze.ForBlockers, OpenBlockers: v.OpenBlockers}, nil
+		AutoMerge: v.Row.AutoMerge, Archived: v.Archived, Deleted: v.Deleted, CreatedAt: v.CreatedAt, UpdatedAt: v.UpdatedAt, SnoozedUntil: v.Snooze.Until,
+		SnoozedUntilUnblocked: v.Snooze.ForBlockers, OpenBlockers: v.OpenBlockers, Priority: priority}, nil
 }
 
 // vikunjaID is a task's Vikunja id as the schema gives it: null for a
@@ -35,19 +39,32 @@ func vikunjaID(id int64) *int {
 	return &n
 }
 
-// vikunjaOf is the Vikunja id the schema gives, store.NoVikunjaID for
-// null: the stores keyed by a Vikunja id hold nothing of such a task.
-func vikunjaOf(id *int) int64 {
-	if id == nil {
-		return store.NoVikunjaID
+// keyOf is the task key (store.TaskRow.Key) of the task the schema gives
+// as Gordon id id and Vikunja id vikunja: its Vikunja id, or its Gordon
+// id when it has none (a Gordon-only task).
+func keyOf(id ID, vikunja *int) int64 {
+	if vikunja == nil {
+		return int64(id)
 	}
-	return int64(*id)
+	return int64(*vikunja)
 }
 
 // Entry is the TranscriptEntry of a recorded one.
 func Entry(e store.TranscriptRecord) TranscriptEntry {
 	return TranscriptEntry{ID: ID(e.ID), At: e.At, Source: string(e.Source), Kind: string(e.Kind),
 		Author: e.Author, Detail: e.Detail, Ref: e.Ref, Body: e.Body, Key: optional(e.Key), Reviewer: optional(e.Reviewer)}
+}
+
+// storedPlan is the plan mode as Gordon stores it: the mode was named
+// discuss, and its rows, labels, runs and commands still say so.
+const storedPlan = "discuss"
+
+// modeEnum is a stored mode's enum: discuss is PLAN, aws-apply AWS_APPLY.
+func modeEnum(stored string) TaskMode {
+	if stored == storedPlan {
+		return TaskModePlan
+	}
+	return TaskMode(enumName(stored))
 }
 
 // enumName is a stored value's enum name: waiting_on_you is

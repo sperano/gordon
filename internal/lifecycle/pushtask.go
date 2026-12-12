@@ -10,24 +10,38 @@ import (
 	"github.com/sperano/gordon/internal/event"
 	"github.com/sperano/gordon/internal/profile"
 	"github.com/sperano/gordon/internal/pushtask"
+	"github.com/sperano/gordon/internal/route"
 	"github.com/sperano/gordon/internal/store"
 	"github.com/sperano/gordon/internal/worker"
 )
-
-// LabelMissing is told about a push task's label Gordon's Vikunja user
-// cannot see: the task is not created until the owner fixes it.
-type LabelMissing func(rule, label string)
 
 // pushPlan is what a create-push-task action still has to do.
 type pushPlan struct {
 	rule    profile.PushTask
 	project int64
 	// task is the rule's task for the commit (0: not created yet).
-	task Task
+	task int64
 	// skip is an undone task of the rule for another commit: it syncs
 	// from the branch when it runs, so no other is created.
 	skip bool
 }
+
+// PushCreateKey is the create key of the task a push-trigger rule
+// creates for a commit.
+func PushCreateKey(rule, sha string) string {
+	return store.CreateKey(store.CreatePushTask, rule+"/"+sha)
+}
+
+// PushTaskRows finds the tasks a push-trigger rule created
+// (store.Store.PushRuleTasks).
+type PushTaskRows interface {
+	PushRuleTasks(ctx context.Context, project, markPrefix string, closed bool, limit int) ([]store.RuleTask, error)
+}
+
+// maxPushCandidates bounds the tasks carrying a rule's mark read for one
+// push, newest first: an older one is for a commit the branch has long
+// moved past.
+const maxPushCandidates = 50
 
 // pushRule is the configured rule of the action, in the target project.
 func (e *Executor) pushRule(a action.Action) (profile.PushTask, int64, error) {
@@ -48,40 +62,29 @@ func (e *Executor) pushRule(a action.Action) (profile.PushTask, int64, error) {
 	return rule, project, nil
 }
 
-// pushPlan reads the rule's newest task Gordon created in the project:
-// the undone one, else the done one. When it is the commit's task, that
-// is the plan's task; an undone one of another commit is the dedupe. A
-// rule without a task among the done listing's first maxSearchPages
-// pages has none for the commit: an older one would be for a commit the
-// branch has long moved past.
+// pushPlan reads the rule's newest task in Gordon's tasks: the undone
+// one, else the done one. When it is the commit's task, that is the
+// plan's task; an undone one of another commit is the dedupe.
 func (e *Executor) pushPlan(ctx context.Context, a action.Action) (pushPlan, error) {
 	rule, project, err := e.pushRule(a)
 	if err != nil {
 		return pushPlan{}, err
 	}
+	if e.PushRows == nil {
+		return pushPlan{}, worker.Permanent(errNoPushRows)
+	}
 	plan := pushPlan{rule: rule, project: project}
-	for _, done := range []bool{false, true} {
-		var found Task
-		var mark pushtask.Mark
-		err := e.W.ProjectTasks(ctx, project, done, func(t Task) bool {
-			m, ok := pushtask.Parse(t.Description)
-			if !ok || m.Rule != rule.Name || t.CreatedBy.Username != e.Policy.VikunjaServiceUser {
-				return false
-			}
-			found, mark = t, m
-			return true
-		})
+	prefix := pushtask.MarkText(rule.Name, "")
+	for _, closed := range []bool{false, true} {
+		found, m, err := e.pushRuleTask(ctx, e.projectName(project), prefix, rule.Name, closed)
 		switch {
-		case done && errors.Is(err, ErrTaskPages):
 		case err != nil:
 			return pushPlan{}, err
-		}
-		switch {
-		case found.ID == 0:
+		case found == 0:
 			continue
-		case mark.SHA == a.Detail:
+		case m.SHA == a.Detail:
 			plan.task = found
-		case !done:
+		case !closed:
 			plan.skip = true
 		}
 		return plan, nil
@@ -89,9 +92,51 @@ func (e *Executor) pushPlan(ctx context.Context, a action.Action) (pushPlan, err
 	return plan, nil
 }
 
+// pushRuleTask is the rule's newest task closed or not as asked, and its
+// mark (0: none): a task Vikunja holds counts only when Gordon's user
+// created it, so a mark pasted into another task counts for nothing.
+func (e *Executor) pushRuleTask(ctx context.Context, project, prefix, rule string, closed bool) (int64,
+	pushtask.Mark, error) {
+	found, err := e.PushRows.PushRuleTasks(ctx, project, prefix, closed, maxPushCandidates)
+	if err != nil {
+		return 0, pushtask.Mark{}, err
+	}
+	for _, t := range found {
+		m, parsed := pushtask.Parse(t.Description)
+		if !parsed || m.Rule != rule {
+			continue
+		}
+		if ok, err := e.madeByGordon(ctx, t.Key, t.Legacy); err != nil || ok {
+			return t.Key, m, err
+		}
+	}
+	return 0, pushtask.Mark{}, nil
+}
+
+// madeByGordon reports a task found by its mark Gordon's own: a
+// Gordon-only one (its create key says so), or one Vikunja holds (legacy)
+// that Gordon's user created. One Vikunja no longer has is not.
+func (e *Executor) madeByGordon(ctx context.Context, key int64, legacy bool) (bool, error) {
+	if !legacy {
+		return true, nil
+	}
+	t, err := e.W.Task(ctx, key)
+	switch {
+	case IsNotFound(err):
+		return false, nil
+	case err != nil:
+		return false, err
+	}
+	return t.CreatedBy.Username == e.Policy.VikunjaServiceUser, nil
+}
+
+// errNoPushRows is a create-push-task with no task rows to find its
+// rule's tasks in.
+var errNoPushRows = errors.New("no push task rows")
+
 // pushTaskApplied: an undone task of the rule exists for another commit,
-// or the commit's task is done, started, or carries its labels, only its
-// agent user and its start command queued.
+// or the commit's task is done, started, or has its start command
+// queued.
 func (e *Executor) pushTaskApplied(ctx context.Context, a action.Action) (bool, error) {
 	plan, err := e.pushPlan(ctx, a)
 	switch {
@@ -99,31 +144,24 @@ func (e *Executor) pushTaskApplied(ctx context.Context, a action.Action) (bool, 
 		return false, err
 	case plan.skip:
 		return true, nil
-	case plan.task.ID == 0:
+	case plan.task == 0:
 		return false, nil
 	}
-	return e.pushTaskReady(ctx, plan)
-}
-
-// pushTaskReady reports the commit's task done, started, or set up with
-// its start command queued.
-func (e *Executor) pushTaskReady(ctx context.Context, plan pushPlan) (bool, error) {
-	t, err := e.W.Task(ctx, plan.task.ID)
-	if err != nil || t.Done {
+	if idle, err := e.pushTaskIdle(ctx, plan.task); err != nil || !idle {
 		return err == nil, err
 	}
-	if started, err := e.started(ctx, t.ID); err != nil || started {
-		return started, err
+	return e.startQueued(ctx, plan.task, plan.rule)
+}
+
+// pushTaskIdle reports the push task neither done nor started: its start
+// command is still to queue.
+func (e *Executor) pushTaskIdle(ctx context.Context, id int64) (bool, error) {
+	t, err := e.task(ctx, id)
+	if err != nil || t.Done {
+		return false, err
 	}
-	for _, l := range plan.rule.Labels {
-		if !hasLabel(t, l) {
-			return false, nil
-		}
-	}
-	if !agentAssigned(t, plan.rule.Agent) || len(e.otherAgents(t, plan.rule.Agent)) > 0 {
-		return false, nil
-	}
-	return e.startQueued(ctx, t.ID, plan.rule)
+	started, err := e.started(ctx, id)
+	return !started, err
 }
 
 // startedStatuses are the row statuses of a task whose run started.
@@ -135,24 +173,6 @@ var startedStatuses = []store.TaskStatus{store.StatusRunning, store.StatusReview
 func (e *Executor) started(ctx context.Context, task int64) (bool, error) {
 	status, err := e.rowStatus(ctx, task)
 	return slices.Contains(startedStatuses, status), err
-}
-
-// agentAssigned: the rule's agent user has the task.
-func agentAssigned(t Task, agent string) bool {
-	return slices.ContainsFunc(t.Assignees, func(u User) bool { return u.Username == agent })
-}
-
-// otherAgents are the agent users on the task besides the rule's (one a
-// project's auto-assignment added): with two agents the task would not
-// start.
-func (e *Executor) otherAgents(t Task, agent string) []User {
-	var out []User
-	for _, u := range t.Assignees {
-		if u.Username != agent && slices.Contains(e.Agents, u.Username) {
-			out = append(out, u)
-		}
-	}
-	return out
 }
 
 // pushStartKey is the idempotency key of a push task's start command:
@@ -194,38 +214,37 @@ func (e *Executor) startPushTask(ctx context.Context, id int64, rule profile.Pus
 	return err
 }
 
-// createPushTask creates the rule's task for the commit unless an undone
-// one exists, then labels it, assigns its agent user and queues its start
-// command, which the router decides as any start. The labels and the user are looked
-// up first, so a label Gordon cannot see creates nothing. Only the check
-// and the create hold the project's lock (two actions never create two
-// tasks); the setup after it is idempotent.
+// createPushTask creates the rule's task for the commit in Gordon,
+// labelled and assigned to the rule's agent, unless an undone one exists,
+// then queues its start command, which the router decides as any start;
+// without a start queue it creates nothing. Only the check and the create hold the project's lock (two actions
+// never create two tasks; the create key keeps a retry from creating a
+// second one for the commit); a task done or started meanwhile is left
+// alone.
 func (e *Executor) createPushTask(ctx context.Context, a action.Action) error {
 	rule, project, err := e.pushRule(a)
 	if err != nil {
 		return err
 	}
-	labels, err := e.pushLabels(ctx, rule)
-	if err != nil {
+	if err := e.requireGordon(); err != nil {
 		return err
 	}
-	user, ok, err := e.W.ProjectUser(ctx, project, rule.Agent)
-	switch {
-	case err != nil:
-		return err
-	case !ok:
-		return worker.Permanent(fmt.Errorf("no Vikunja user %q with access to project %d", rule.Agent, project))
+	if e.Starts == nil {
+		return worker.Permanent(errNoStarts)
 	}
-	id, err := e.ensurePushTask(ctx, a, rule, project, user)
+	id, err := e.ensurePushTask(ctx, a, rule, project)
 	if err != nil || id == 0 {
 		return err
 	}
-	return e.setUpPushTask(ctx, id, rule, labels, user)
+	if idle, err := e.pushTaskIdle(ctx, id); err != nil || !idle {
+		return err
+	}
+	return e.startPushTask(ctx, id, rule)
 }
 
 // ensurePushTask finds or creates the commit's task under the project's
 // lock: 0 when an undone task of the rule for another commit exists.
-func (e *Executor) ensurePushTask(ctx context.Context, a action.Action, rule profile.PushTask, project, user int64) (int64, error) {
+func (e *Executor) ensurePushTask(ctx context.Context, a action.Action, rule profile.PushTask, project int64) (int64, error) {
 	ctx, cancel := context.WithTimeout(ctx, noticeLockTimeout)
 	defer cancel()
 	var id int64
@@ -234,65 +253,24 @@ func (e *Executor) ensurePushTask(ctx context.Context, a action.Action, rule pro
 		if err != nil || plan.skip {
 			return err
 		}
-		if plan.task.ID == 0 {
-			if plan.task, err = e.W.CreateTask(ctx, project, pushtask.Title(rule, a.Detail),
-				pushtask.Description(rule, a.Detail), user); err != nil {
-				return err
-			}
+		if id = plan.task; id == 0 {
+			id, _, err = e.Gordon.CreateGordonTask(ctx, e.newPushTask(rule, project, a.Detail))
 		}
-		id = plan.task.ID
-		return nil
+		return err
 	})
 	return id, err
 }
 
-// pushLabels are the ids of the rule's labels; one Gordon's user cannot
-// see is reported to LabelMissing and refuses the action.
-func (e *Executor) pushLabels(ctx context.Context, rule profile.PushTask) (map[string]int64, error) {
-	out := map[string]int64{}
-	for _, title := range rule.Labels {
-		id, ok, err := e.W.LabelID(ctx, title)
-		switch {
-		case err != nil:
-			return nil, err
-		case !ok:
-			if e.LabelMissing != nil {
-				e.LabelMissing(rule.Name, title)
-			}
-			return nil, worker.Permanent(fmt.Errorf("push task rule %q: no label titled %q visible to Gordon", rule.Name, title))
-		}
-		out[title] = id
+// newPushTask is the Gordon-only task rule creates for commit sha in
+// project: its title and description (with its mark), its labels and
+// its agent.
+func (e *Executor) newPushTask(rule profile.PushTask, project int64, sha string) store.NewGordonTask {
+	t := store.NewGordonTask{CreateKey: PushCreateKey(rule.Name, sha), Row: store.TaskRow{Project: e.projectName(project),
+		Title: pushtask.Title(rule, sha), Mode: store.ModeDo, Agent: rule.Agent,
+		Local: slices.Contains(rule.Labels, route.LocalLabel), ManualSteps: slices.Contains(rule.Labels, route.ManualStepsLabel),
+		Description: store.FillDescription(pushtask.Description(rule, sha))}}
+	for _, l := range rule.Labels {
+		t.Labels = append(t.Labels, store.TaskLabel{Title: l, CreatedBy: e.Policy.VikunjaServiceUser})
 	}
-	return out, nil
-}
-
-// setUpPushTask adds the missing labels and the agent user, takes any
-// other agent user off, then queues the task's start command; a task
-// done or started meanwhile is left alone.
-func (e *Executor) setUpPushTask(ctx context.Context, id int64, rule profile.PushTask, labels map[string]int64, user int64) error {
-	t, err := e.W.Task(ctx, id)
-	if err != nil || t.Done {
-		return err
-	}
-	if started, err := e.started(ctx, id); err != nil || started {
-		return err
-	}
-	for _, title := range rule.Labels {
-		if !hasLabel(t, title) {
-			if err := e.W.AddLabel(ctx, id, labels[title]); err != nil {
-				return err
-			}
-		}
-	}
-	if !agentAssigned(t, rule.Agent) {
-		if err := e.W.Assign(ctx, id, user); err != nil {
-			return err
-		}
-	}
-	for _, u := range e.otherAgents(t, rule.Agent) {
-		if err := e.W.Unassign(ctx, id, u.ID); err != nil {
-			return err
-		}
-	}
-	return e.startPushTask(ctx, id, rule)
+	return t
 }

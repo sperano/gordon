@@ -37,7 +37,7 @@ func TestSeedProjectSettingsUsesTheDispatchLimits(t *testing.T) {
 	if err := seedProjectSettings(context.Background(), seedConfig(k), f, discardLog()); err != nil {
 		t.Fatal(err)
 	}
-	want := []store.ProjectSettings{{Project: "gordon", DefaultAgent: "claude-opus", DefaultMode: store.ModeDo,
+	want := []store.ProjectSettings{{Project: "gordon", DefaultAgent: "claude-opus", DefaultMode: store.ModeAsk,
 		Reviewers: []string{}, ConcurrencySlots: 5, FixSuggestions: true}}
 	if !reflect.DeepEqual(f.seeds, want) {
 		t.Fatalf("seeds %+v, want %+v", f.seeds, want)

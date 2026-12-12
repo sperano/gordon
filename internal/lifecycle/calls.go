@@ -2,13 +2,10 @@ package lifecycle
 
 import (
 	"context"
-	"errors"
 	"fmt"
 	"net/http"
 	"net/url"
 	"strconv"
-
-	"github.com/sperano/gordon/internal/worker"
 )
 
 // maxSearchPages bounds one search listing (2500 matches).
@@ -129,50 +126,6 @@ func (w *Writer) MarkDone(ctx context.Context, task int64) error {
 	return w.do(ctx, http.MethodPost, fmt.Sprintf("/tasks/%d", task), nil, raw, nil)
 }
 
-// ErrTaskPages is a project's task listing that ran past maxSearchPages
-// pages without visit stopping it.
-var ErrTaskPages = errors.New("more task pages than Gordon reads")
-
-// ProjectTasks visits a project's tasks that are done, or not, newest
-// first (GET /tasks with a filter, sorted by id descending), page by page
-// until visit returns true, a short page or one with nothing new. A
-// listing still going after maxSearchPages pages is ErrTaskPages.
-func (w *Writer) ProjectTasks(ctx context.Context, project int64, done bool, visit func(Task) bool) error {
-	return w.SearchProjectTasks(ctx, project, done, "", visit)
-}
-
-// SearchProjectTasks is ProjectTasks restricted to the tasks Vikunja's
-// search s matches ("" for every task).
-func (w *Writer) SearchProjectTasks(ctx context.Context, project int64, done bool, s string, visit func(Task) bool) error {
-	filter := fmt.Sprintf("done = %t && project = %d", done, project)
-	seen := map[int64]bool{}
-	for page := 1; page <= maxSearchPages; page++ {
-		var batch []Task
-		q := url.Values{"filter": {filter}, "sort_by": {"id"}, "order_by": {"desc"},
-			"page": {strconv.Itoa(page)}, "per_page": {strconv.Itoa(pageSize)}}
-		if s != "" {
-			q.Set("s", s)
-		}
-		if err := w.get(ctx, "/tasks", q, &batch); err != nil {
-			return err
-		}
-		fresh := 0
-		for _, t := range batch {
-			if seen[t.ID] {
-				continue
-			}
-			seen[t.ID], fresh = true, fresh+1
-			if visit(t) {
-				return nil
-			}
-		}
-		if len(batch) < pageSize || fresh == 0 {
-			return nil
-		}
-	}
-	return fmt.Errorf("tasks of project %d: %w (%d)", project, ErrTaskPages, maxSearchPages)
-}
-
 // Unassign takes a user off a task; one already gone is taken off.
 func (w *Writer) Unassign(ctx context.Context, task, user int64) error {
 	err := w.do(ctx, http.MethodDelete, fmt.Sprintf("/tasks/%d/assignees/%d", task, user), nil, nil, nil)
@@ -180,21 +133,6 @@ func (w *Writer) Unassign(ctx context.Context, task, user int64) error {
 		return nil
 	}
 	return err
-}
-
-// CreateTask creates a task in a project, assigned to the user (0: to
-// nobody), and returns it (Vikunja creates with PUT).
-func (w *Writer) CreateTask(ctx context.Context, project int64, title, description string, assignee int64) (Task, error) {
-	body := map[string]any{"title": title, "description": description}
-	if assignee != 0 {
-		body["assignees"] = []map[string]int64{{"id": assignee}}
-	}
-	var t Task
-	err := w.do(ctx, http.MethodPut, fmt.Sprintf("/projects/%d/tasks", project), nil, body, &t)
-	if err == nil && t.ID <= 0 {
-		err = worker.Ambiguous(fmt.Errorf("vikunja created a task in project %d without an id", project))
-	}
-	return t, err
 }
 
 // CreateLabel creates a label titled title, owned by Gordon's user

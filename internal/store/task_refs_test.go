@@ -40,7 +40,7 @@ func TestResolveTask(t *testing.T) {
 		{"Vikunja ref", run.VikunjaRef(77), 77},
 		{"Gordon ref", run.GordonRef(gordonIDOf(t, dbURL, 11)), 11},
 		{"no row", run.GordonRef(gordonOnly + 100), 0},
-		{"no Vikunja task", run.GordonRef(gordonOnly), 0},
+		{"no Vikunja task: its Gordon id is its key", run.GordonRef(gordonOnly), gordonOnly},
 	}
 	for _, c := range cases {
 		if got, err := s.ResolveTask(ctx, c.ref); err != nil || got != c.want {
@@ -214,5 +214,21 @@ func TestLedgerTaskRunsReadLegacyFamilies(t *testing.T) {
 	if led.Err != nil || len(got) != 2 || got[0].Name != "new" || got[1].Name != "old" ||
 		got[0].Family != run.TaskFollowUp || got[1].Family != run.TaskFollowUp {
 		t.Fatalf("TaskRuns = %+v (%v), want new and old, both task-followup", got, led.Err)
+	}
+}
+
+// TestLedgerRunTaskSpendsNoIDOnAnExistingRow: keying the runs of a task
+// that has a row draws no Gordon id, so the next task seeded takes the
+// id right after its row's.
+func TestLedgerRunTaskSpendsNoIDOnAnExistingRow(t *testing.T) {
+	s, dbURL := storetest.Open(t)
+	seed := route.TaskSeed{Project: schedProject, Title: "New", Mode: profile.ModeDiscuss}
+	led := s.Ledger(ctx)
+	for range resyncPasses + 1 {
+		led.RunTask(5, seed)
+	}
+	got := led.RunTask(6, seed)
+	if want := gordonIDOf(t, dbURL, 5) + 1; led.Err != nil || got.GordonID != want {
+		t.Fatalf("RunTask(6) = %+v (%v), want Gordon id %d", got, led.Err, want)
 	}
 }

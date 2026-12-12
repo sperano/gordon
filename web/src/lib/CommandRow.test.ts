@@ -118,6 +118,30 @@ describe('CommandRow', () => {
 		expect(screen.queryByRole('region', { name: 'Commands' })).toBeNull();
 	});
 
+	it('shows auto merge off as an unpressed button', () => {
+		setup(REVIEW);
+		const button = screen.getByRole<HTMLButtonElement>('button', { name: 'Auto merge' });
+		expect(button.getAttribute('aria-pressed')).toBe('false');
+		expect(button.classList.contains('on')).toBe(false);
+		expect(button.disabled).toBe(false);
+	});
+
+	it('shows auto merge on as a pressed button that sends nothing', async () => {
+		const { onsend } = setup(rowCommands('REVIEW', [{ number: 72 }], [], false, false, true));
+		const button = screen.getByRole<HTMLButtonElement>('button', { name: 'Auto merge on' });
+		expect(button.getAttribute('aria-pressed')).toBe('true');
+		expect(button.classList.contains('on')).toBe(true);
+		expect(button.title).toBe('Auto merge is on: the pull request is merged once its checks and reviews pass');
+		expect(button.disabled).toBe(true);
+		await fireEvent.click(button);
+		expect(onsend).not.toHaveBeenCalled();
+	});
+
+	it('marks no other command as a toggle', () => {
+		setup(REVIEW);
+		expect(screen.getByRole('button', { name: 'Re-review' }).hasAttribute('aria-pressed')).toBe(false);
+	});
+
 	it('sends a re-review and an auto merge in one click', async () => {
 		const { onsend } = setup(REVIEW);
 		await fireEvent.click(screen.getByRole('button', { name: 'Re-review' }));
@@ -138,14 +162,11 @@ describe('CommandRow', () => {
 		]);
 	});
 
-	it('asks before Start, and sends startTask once confirmed', async () => {
+	it('sends startTask at once, with no confirmation', async () => {
 		const { onsend } = setup(BACKLOG);
 		await fireEvent.click(screen.getByRole('button', { name: 'Start' }));
-		expect(onsend).not.toHaveBeenCalled();
-		const confirm = screen.getByRole('group', { name: 'Confirm' });
-		expect(within(confirm).getByRole('alert').textContent).toBe("Start this task's agent?");
-		await fireEvent.click(within(confirm).getByRole('button', { name: 'Start' }));
 		expect(onsend.mock.calls.map(([spec]) => spec.command)).toEqual(['startTask']);
+		expect(screen.queryByRole('group', { name: 'Confirm' })).toBeNull();
 	});
 
 	it('holds Start while a start is on its way', () => {

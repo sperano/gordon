@@ -6,6 +6,7 @@
 	import StatusBadge from './StatusBadge.svelte';
 	import { graphHref } from './parent';
 	import AttachmentsCard from './AttachmentsCard.svelte';
+	import { runEndText } from './runend';
 	import type { AttachApi } from './attachments';
 	import { threadHref, type Attachment, type RelatedTask, type RunSummary } from './thread';
 
@@ -63,6 +64,17 @@
 							{#if run.generation > 1}· generation {run.generation}{/if}
 						</span>
 						<time class="meta" datetime={run.createdAt} title={formatTime(run.createdAt)}>{age(run.createdAt, now)}</time>
+						{#if run.end}
+							{@const summary = runEndText(run.end)}
+							{#if summary}<span class="meta">{summary}</span>{/if}
+							{#if run.end.message}<span class="meta">{run.end.message}</span>{/if}
+							{#if run.end.response}
+								<details class="meta">
+									<summary>Final message</summary>
+									<pre>{run.end.response}</pre>
+								</details>
+							{/if}
+						{/if}
 					</li>
 				{/each}
 			</ul>
@@ -120,6 +132,12 @@
 		display: block;
 		color: var(--color-muted);
 		font-size: var(--font-size-xs);
+	}
+	pre {
+		margin: var(--space-1) 0 0;
+		white-space: pre-wrap;
+		max-height: 12rem;
+		overflow: auto;
 	}
 	.graph {
 		margin: var(--space-2) 0 0;

@@ -142,7 +142,7 @@ func TestManualStepsFlagFollowsPendingSteps(t *testing.T) {
 	sync := func(status store.TaskStatus) bool {
 		t.Helper()
 		syncAs(t, s, dbURL, taskRow(stepsTask, status))
-		_, row, err := s.TaskByVikunjaID(ctx, stepsTask)
+		_, row, err := s.TaskByKey(ctx, stepsTask)
 		if err != nil {
 			t.Fatal(err)
 		}
@@ -180,7 +180,7 @@ func TestDeclaringStepsSetsTheManualStepsFlag(t *testing.T) {
 	s, dbURL := storetest.Open(t)
 	flag := func() bool {
 		t.Helper()
-		_, row, err := s.TaskByVikunjaID(ctx, stepsTask)
+		_, row, err := s.TaskByKey(ctx, stepsTask)
 		if err != nil {
 			t.Fatal(err)
 		}

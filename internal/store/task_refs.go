@@ -10,9 +10,9 @@ import (
 	"github.com/sperano/gordon/internal/run"
 )
 
-// ResolveTask is the Vikunja id of the task ref names: a Vikunja ref's
-// own id; for a Gordon ref, its row's Vikunja id, 0 when there is no such
-// row or it has no Vikunja task.
+// ResolveTask is the task key (TaskKey) of the task ref names: a Vikunja
+// ref's own id; for a Gordon ref, its row's task key, 0 when there is no
+// such row.
 func (s *Store) ResolveTask(ctx context.Context, ref run.TaskRef) (int64, error) {
 	return resolveTask(ctx, s.pool, ref)
 }
@@ -22,7 +22,7 @@ func resolveTask(ctx context.Context, q querier, ref run.TaskRef) (int64, error)
 		return ref.ID, nil
 	}
 	var id int64
-	err := q.QueryRow(ctx, `SELECT coalesce(vikunja_id, 0) FROM tasks WHERE id = $1`, ref.ID).Scan(&id)
+	err := q.QueryRow(ctx, `SELECT task_key FROM tasks WHERE id = $1`, ref.ID).Scan(&id)
 	if errors.Is(err, pgx.ErrNoRows) {
 		return 0, nil
 	}
@@ -37,7 +37,7 @@ func resolveTask(ctx context.Context, q querier, ref run.TaskRef) (int64, error)
 // or one led by its Gordon id that kept the branch). No row: none.
 const runTaskSQL = `SELECT t.id, t.vikunja_run_names OR EXISTS (SELECT 1 FROM runs r
 		WHERE r.identity->>'task_id' = $2 AND (r.name LIKE 'vik-%' OR r.identity->>'vikunja_branch' = 'true'))
-	FROM tasks t WHERE t.vikunja_id = $1`
+	FROM tasks t WHERE t.task_key = $1`
 
 // runTaskKey is how the runs of Vikunja task vikunjaID are keyed
 // (runTaskSQL); false when the task has no row.

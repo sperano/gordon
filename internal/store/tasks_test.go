@@ -15,7 +15,7 @@ import (
 // taskRow is a row of project gordon in status, with the fix-suggestions
 // flag a new row takes when its project has no settings.
 func taskRow(id int64, status store.TaskStatus) store.TaskRow {
-	return store.TaskRow{VikunjaID: id, Project: "gordon", Title: "T", Status: status, Mode: store.ModeDo,
+	return store.TaskRow{VikunjaID: id, Key: id, Project: "gordon", Title: "T", Status: status, Mode: store.ModeDo,
 		FixSuggestions: store.DefaultFixSuggestions}
 }
 
@@ -59,7 +59,7 @@ func relations(t *testing.T, dbURL string) []store.TaskRelation {
 }
 
 // agentEffortNull reports whether a task row's agent and effort columns
-// are NULL in the database (TaskByVikunjaID reads NULL as "").
+// are NULL in the database (TaskByKey reads NULL as "").
 func agentEffortNull(t *testing.T, dbURL string, vikunjaID int64) (agent, effort bool) {
 	t.Helper()
 	conn, err := pgx.Connect(ctx, dbURL)
@@ -81,7 +81,7 @@ func agentEffortNull(t *testing.T, dbURL string, vikunjaID int64) (agent, effort
 // agent or effort keeps the row's, changed or not.
 func TestSyncTasksUpserts(t *testing.T) {
 	s, dbURL := storetest.Open(t)
-	full := store.TaskRow{VikunjaID: 1, Project: "gordon", Title: "Full", Status: store.StatusRunning,
+	full := store.TaskRow{VikunjaID: 1, Key: 1, Project: "gordon", Title: "Full", Status: store.StatusRunning,
 		Mode: store.ModeDiscuss, Agent: "claude-opus", Effort: "high", Local: true, ManualSteps: true,
 		FixSuggestions: store.DefaultFixSuggestions}
 	if n, err := s.SyncTasks(ctx, []store.TaskRow{taskRow(1, store.StatusBacklog), full, taskRow(2, store.StatusBacklog)}, nil); n != 2 || err != nil {
@@ -93,7 +93,7 @@ func TestSyncTasksUpserts(t *testing.T) {
 	if a, e := agentEffortNull(t, dbURL, 1); a || e {
 		t.Fatalf("task 1 agent NULL %v, effort NULL %v; want both set", a, e)
 	}
-	if _, got, err := s.TaskByVikunjaID(ctx, 1); err != nil || got != full {
+	if _, got, err := s.TaskByKey(ctx, 1); err != nil || got != full {
 		t.Fatalf("task 1 = %+v, %v; want the last row %+v", got, err, full)
 	}
 	if n, err := s.SyncTasks(ctx, []store.TaskRow{full, taskRow(2, store.StatusBacklog)}, nil); n != 0 || err != nil {
@@ -111,7 +111,7 @@ func TestSyncTasksUpserts(t *testing.T) {
 	}
 	want := changed
 	want.Status, want.Effort = full.Status, full.Effort
-	if _, got, err := s.TaskByVikunjaID(ctx, 1); err != nil || got != want {
+	if _, got, err := s.TaskByKey(ctx, 1); err != nil || got != want {
 		t.Fatalf("task 1 = %+v, %v; want %+v: the row keeps its status", got, err, want)
 	}
 	reopened := changed
@@ -119,7 +119,7 @@ func TestSyncTasksUpserts(t *testing.T) {
 	if n, err := s.SyncTasks(ctx, []store.TaskRow{reopened}, nil); n != 0 || err != nil {
 		t.Fatalf("SyncTasks of a status alone = %d, %v; want 0: Gordon's decisions own it", n, err)
 	}
-	if _, got, err := s.TaskByVikunjaID(ctx, 1); err != nil || got != want {
+	if _, got, err := s.TaskByKey(ctx, 1); err != nil || got != want {
 		t.Fatalf("task 1 = %+v, %v; want %+v: a changed row keeps its agent and status", got, err, want)
 	}
 	retitled := reopened
@@ -128,17 +128,17 @@ func TestSyncTasksUpserts(t *testing.T) {
 		t.Fatalf("retitled SyncTasks = %d, %v; want 1", n, err)
 	}
 	want.Title = "renamed"
-	if _, got, err := s.TaskByVikunjaID(ctx, 1); err != nil || got != want {
+	if _, got, err := s.TaskByKey(ctx, 1); err != nil || got != want {
 		t.Fatalf("task 1 = %+v, %v; want %+v: a row changed with no agent nor effort keeps its own", got, err, want)
 	}
 	unset := taskRow(4, "")
 	if _, err := s.SyncTasks(ctx, []store.TaskRow{unset}, nil); err != nil {
 		t.Fatal(err)
 	}
-	if _, got, err := s.TaskByVikunjaID(ctx, 4); err != nil || got.Status != store.StatusBacklog {
+	if _, got, err := s.TaskByKey(ctx, 4); err != nil || got.Status != store.StatusBacklog {
 		t.Fatalf("task 4 = %+v, %v; want a new row without a status in the backlog", got, err)
 	}
-	if _, _, err := s.TaskByVikunjaID(ctx, 3); !errors.Is(err, pgx.ErrNoRows) {
+	if _, _, err := s.TaskByKey(ctx, 3); !errors.Is(err, pgx.ErrNoRows) {
 		t.Fatalf("missing task read = %v, want no rows", err)
 	}
 	if n, err := s.SyncTasks(ctx, nil, []store.TaskRelation{{Task: 1, Kind: store.RelationParent, Other: 2}}); n != 0 || err != nil {
@@ -181,7 +181,7 @@ func TestSyncTasksInheritsProjectSettings(t *testing.T) {
 	assignedWant := assigned
 	assignedWant.Effort, assignedWant.FixSuggestions = "low", false
 	for _, want := range []store.TaskRow{before, inherited, assignedWant, elsewhere} {
-		if _, got, err := s.TaskByVikunjaID(ctx, want.VikunjaID); err != nil || got != want {
+		if _, got, err := s.TaskByKey(ctx, want.VikunjaID); err != nil || got != want {
 			t.Errorf("task %d = %+v, %v; want %+v", want.VikunjaID, got, err, want)
 		}
 	}
@@ -308,7 +308,7 @@ func TestOpenAndCloseTasks(t *testing.T) {
 	if n, err := s.CloseTasks(ctx, []int64{3, 4, 99}, store.StatusWontDo); n != 1 || err != nil {
 		t.Fatalf("CloseTasks = %d, %v; want only task 3 changed", n, err)
 	}
-	if _, got, _ := s.TaskByVikunjaID(ctx, 3); got.Status != store.StatusWontDo {
+	if _, got, _ := s.TaskByKey(ctx, 3); got.Status != store.StatusWontDo {
 		t.Fatalf("task 3 status %q, want wont_do", got.Status)
 	}
 	if n, err := s.CloseTasks(ctx, nil, store.StatusDone); n != 0 || err != nil {
@@ -325,12 +325,12 @@ func TestOpenAndCloseTasks(t *testing.T) {
 
 func TestTaskByID(t *testing.T) {
 	s, _ := storetest.Open(t)
-	row := store.TaskRow{VikunjaID: 2077, Project: "gordon", Title: "M1.4", Status: store.StatusRunning, Mode: store.ModeDo,
+	row := store.TaskRow{VikunjaID: 2077, Key: 2077, Project: "gordon", Title: "M1.4", Status: store.StatusRunning, Mode: store.ModeDo,
 		Agent: "claude-opus", Effort: "high", Local: true, ManualSteps: true, FixSuggestions: store.DefaultFixSuggestions}
 	if _, err := s.SyncTasks(ctx, []store.TaskRow{row}, nil); err != nil {
 		t.Fatal(err)
 	}
-	id, _, err := s.TaskByVikunjaID(ctx, 2077)
+	id, _, err := s.TaskByKey(ctx, 2077)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -373,7 +373,7 @@ func TestTaskRelationsOf(t *testing.T) {
 	}
 	ids := map[int64]int64{}
 	for _, r := range rows {
-		id, _, err := s.TaskByVikunjaID(ctx, r.VikunjaID)
+		id, _, err := s.TaskByKey(ctx, r.VikunjaID)
 		if err != nil {
 			t.Fatal(err)
 		}
@@ -401,5 +401,51 @@ func TestTaskRelationsOf(t *testing.T) {
 	}
 	if got, err := s.TaskRelationsOf(ctx, ids[16]+100); err != nil || len(got) != 0 {
 		t.Fatalf("unknown task: %+v, %v; want none", got, err)
+	}
+}
+
+// TestSyncTasksKeepsAskOnlyWhileVikunjaSaysDo: a mode Vikunja can say
+// (discuss, by its label) replaces an ask row's, and a later do does not
+// bring ask back.
+func TestSyncTasksKeepsAskOnlyWhileVikunjaSaysDo(t *testing.T) {
+	s, dbURL := storetest.Open(t)
+	read := store.TaskRow{VikunjaID: 1, Project: "gordon", Title: "T", Mode: store.ModeDo}
+	if _, err := s.SyncTasks(ctx, []store.TaskRow{read}, nil); err != nil {
+		t.Fatal(err)
+	}
+	storetest.Exec(t, dbURL, `UPDATE tasks SET mode = 'ask' WHERE vikunja_id = 1`)
+	for _, c := range []struct{ vikunja, want store.TaskMode }{{store.ModeDo, store.ModeAsk},
+		{store.ModeDiscuss, store.ModeDiscuss}, {store.ModeDo, store.ModeDo}} {
+		read.Mode = c.vikunja
+		if _, err := s.SyncTasks(ctx, []store.TaskRow{read}, nil); err != nil {
+			t.Fatal(err)
+		}
+		if _, got, err := s.TaskByKey(ctx, 1); err != nil || got.Mode != c.want {
+			t.Fatalf("Vikunja says %s: mode %s, %v; want %s", c.vikunja, got.Mode, err, c.want)
+		}
+	}
+}
+
+// resyncPasses is how many times a test re-syncs tasks that already have
+// a row before it syncs a new one.
+const resyncPasses = 3
+
+// TestSyncTasksSpendsNoIDOnExistingRows: re-syncing tasks that have a row
+// draws no Gordon id, so a new task synced with them takes the id right
+// after the last one issued.
+func TestSyncTasksSpendsNoIDOnExistingRows(t *testing.T) {
+	s, dbURL := storetest.Open(t)
+	existing := []store.TaskRow{taskRow(1, store.StatusBacklog), taskRow(2, store.StatusBacklog)}
+	for range resyncPasses + 1 {
+		if _, err := s.SyncTasks(ctx, existing, nil); err != nil {
+			t.Fatal(err)
+		}
+	}
+	last := gordonIDOf(t, dbURL, 2)
+	if _, err := s.SyncTasks(ctx, append(existing, taskRow(3, store.StatusBacklog)), nil); err != nil {
+		t.Fatal(err)
+	}
+	if got, want := gordonIDOf(t, dbURL, 3), last+1; got != want {
+		t.Fatalf("new task's Gordon id %d, want %d", got, want)
 	}
 }

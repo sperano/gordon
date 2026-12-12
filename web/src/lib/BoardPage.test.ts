@@ -181,6 +181,16 @@ describe('BoardPage', () => {
 		}
 	});
 
+	it("draws an RGB project color as its cards' border", async () => {
+		const tasks = [summary({ id: '40', vikunjaId: 140, project: 'rgb', title: 'rgb task' })];
+		tasks.push(summary({ id: '41', vikunjaId: 141, project: 'plain', title: 'plain task' }));
+		const projects = [projectEntry('rgb', { color: '#123abc' }), projectEntry('plain')];
+		renderPage({ load: loader(boardPage(board(tasks, [], null), projects)), project: null });
+		await settle();
+		expect(card('rgb task').style.borderColor).toBe('rgb(18, 58, 188)');
+		expect(card('plain task').style.borderColor).toBe('');
+	});
+
 	it('says when a column holds fewer tasks than its total', async () => {
 		const b = board([BACKLOG]);
 		b.columns[0].total = 250;

@@ -51,7 +51,7 @@ func (e *Executor) moveTaskApplied(ctx context.Context, a action.Action) (bool, 
 	if e.TaskMoves == nil {
 		return false, worker.Permanent(errNoTaskMoves)
 	}
-	t, err := e.W.Task(ctx, id)
+	t, err := e.task(ctx, id)
 	if err != nil || t.ProjectID != project {
 		return false, err
 	}
@@ -75,6 +75,10 @@ func (e *Executor) moveTask(ctx context.Context, a action.Action) error {
 	ctx, cancel := context.WithTimeout(ctx, noticeLockTimeout)
 	defer cancel()
 	_, err = e.TaskMoves.WithMoveTask(ctx, string(a.Target), a.Key, id, a.Detail, func(ctx context.Context) error {
+		if only, err := e.gordonOnly(ctx, id); err != nil || only {
+			// The row write after it is all a Gordon-only task's move is.
+			return err
+		}
 		return e.W.MoveTask(ctx, id, project)
 	})
 	return err

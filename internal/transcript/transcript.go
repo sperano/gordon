@@ -171,7 +171,8 @@ func github(cfg profile.Config, ev event.Event, st route.State) store.Transcript
 	var out store.Transcript
 	taskID, linked := agentTask(cfg, pr, st)
 	if linked {
-		out.Links = []store.PRLink{{Repository: gh.Repository, Number: pr.Number, TaskID: taskID}}
+		out.Links = []store.PRLink{{Repository: gh.Repository, Number: pr.Number, TaskID: taskID,
+			MergeSHA: mergeSHA(pr)}}
 	}
 	e := store.TranscriptEntry{TaskID: taskID, Repository: gh.Repository, Number: pr.Number,
 		Source: store.SourceGitHub, Author: ev.Actor, Key: ev.RequestKey}
@@ -190,6 +191,18 @@ func github(cfg profile.Config, ev event.Event, st route.State) store.Transcript
 	out.Entries = []store.TranscriptEntry{e}
 	return out
 }
+
+// mergeSHA is the merge commit of pr when merged and the fresh read gave
+// a full commit SHA, else "": what pull_request_merges takes.
+func mergeSHA(pr event.PullRequest) string {
+	if !pr.Merged || !mergeCommit.MatchString(pr.MergeSHA) {
+		return ""
+	}
+	return pr.MergeSHA
+}
+
+// mergeCommit is a full commit SHA, as pull_request_merges.merge_sha holds.
+var mergeCommit = regexp.MustCompile(`^[0-9a-f]{40}$`)
 
 // reviewKey is the request key of the review an inline comment was
 // posted in, "" for any other comment.
