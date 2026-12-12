@@ -6,11 +6,11 @@ import App from './App.svelte';
 import type { Fetch } from './lib/api';
 import { OPTIONS } from './lib/newproject.fixture';
 import { tokens } from './lib/apitokens.fixture';
+import { projectEntry } from './lib/board.fixture';
 import { page, settings } from './lib/settings.fixture';
 
 const EMPTY = { waitingOnYou: [], readyToMerge: [], review: [], accounts: [] };
 const loadLimits = async () => ({ accounts: [], github: [] });
-const loadProjects = async () => [];
 
 interface Body {
 	query: string;
@@ -19,7 +19,7 @@ interface Body {
 
 /** A web API answering the settings and new-project queries, recording
  * each body, and the API tokens section's, recording those apart. */
-function api() {
+function api(savedColor: (draft: string) => string = (draft) => draft) {
 	const bodies: Body[] = [];
 	const tokenBodies: Body[] = [];
 	const fetchFn: Fetch = async (_input, init) => {
@@ -31,7 +31,14 @@ function api() {
 		bodies.push(body);
 		let data: unknown;
 		if (body.query.includes('updateProjectSettings')) {
-			data = { updateProjectSettings: settings({ defaultMode: 'PLAN', updatedAt: '2026-12-07T12:00:00Z' }) };
+			const draft = (body.variables.settings as Parameters<typeof settings>[0]) ?? {};
+			data = {
+				updateProjectSettings: settings({
+					...draft,
+					color: savedColor(draft.color ?? ''),
+					updatedAt: '2026-12-07T12:00:00Z'
+				})
+			};
 		} else if (body.query.includes('projectSettings')) {
 			data = { projectSettings: page({ project: (body.variables.project as string | null) ?? 'gordon' }) };
 		} else if (body.query.includes('newProjectOptions')) {
@@ -48,11 +55,11 @@ async function settle() {
 	await act(() => new Promise((r) => setTimeout(r, 0)));
 }
 
-function mount(pathname: string, fetchFn: Fetch) {
+function mount(pathname: string, fetchFn: Fetch, projectEntries = [] as ReturnType<typeof projectEntry>[]) {
 	const load = vi.fn(async () => EMPTY);
 	render(App, {
 		loadLimits,
-		loadProjects,
+		loadProjects: async () => projectEntries,
 		pathname,
 		load,
 		now: () => Date.parse('2026-12-07T13:00:00Z'),
@@ -107,6 +114,43 @@ describe('App settings', () => {
 			ifUpdatedAt: '2026-12-07T10:00:00.123456Z'
 		});
 		expect(screen.getByRole('status').textContent).toContain('Saved');
+	});
+
+	it('updates the sidebar when a project color is added or changed', async () => {
+		const draftAddedColor = '#123abc';
+		const savedAddedColor = '#abcdef';
+		const draftChangedColor = '#456789';
+		const savedChangedColor = '#fedcba';
+		const savedColors = new Map([
+			[draftAddedColor, savedAddedColor],
+			[draftChangedColor, savedChangedColor]
+		]);
+		const { fetchFn } = api((draft) => savedColors.get(draft) ?? draft);
+		mount('/settings/gordon', fetchFn, [projectEntry('gordon'), projectEntry('vigie')]);
+		await settle();
+		const projectRegion = screen.getByRole('region', { name: 'Projects' });
+		const gordonLink = projectRegion.querySelector<HTMLAnchorElement>('a[href="/board/gordon"]')!;
+		const vigieLink = projectRegion.querySelector<HTMLAnchorElement>('a[href="/board/vigie"]')!;
+		expect(gordonLink.querySelector('.swatch')).toBeNull();
+		expect(vigieLink.querySelector('.swatch')).toBeNull();
+
+		const custom = screen.getByLabelText(/Custom/);
+		await fireEvent.input(custom, { target: { value: draftAddedColor } });
+		await fireEvent.change(custom);
+		await settle();
+		expect(gordonLink.querySelector<HTMLElement>('.swatch')?.style.background).toBe('rgb(171, 205, 239)');
+		expect(vigieLink.querySelector('.swatch')).toBeNull();
+
+		await fireEvent.input(custom, { target: { value: draftChangedColor } });
+		await fireEvent.change(custom);
+		await settle();
+		expect(gordonLink.querySelector<HTMLElement>('.swatch')?.style.background).toBe('rgb(254, 220, 186)');
+		expect(vigieLink.querySelector('.swatch')).toBeNull();
+
+		await fireEvent.click(screen.getByLabelText('None'));
+		await settle();
+		expect(gordonLink.querySelector('.swatch')).toBeNull();
+		expect(vigieLink.querySelector('.swatch')).toBeNull();
 	});
 
 	it('typing n in a settings field opens no quick add', async () => {

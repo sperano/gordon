@@ -711,11 +711,16 @@ labels, ntfy and auto-merge.
   failed read): fonderie's queues live from the `builds` subscription, read
   with `fetch` (`src/lib/buildsstream.ts`: reconnects with backoff, drops a
   stream silent past 45 s), a card per queue (the running build, the pending
-  ones, the recent finished ones), the builders' health, a banner while
+  ones, the recent finished ones) or, with the Queues / List switch (kept in
+  `localStorage`, `gordon.builds.view`), one table of every build
+  (`BuildsTable.svelte`, `buildslist.ts`: running, then pending, then the
+  recent ones newest first), the builders' health, a banner while
   fonderie is down with the last snapshot marked stale (also while Gordon's
   own stream is lost; no cancel then), the cancel of a pending or running
   build after a confirmation (`cancelBuild`: cancelled, already finished,
-  not found or refused), and each build's output on demand
+  not found or refused; one cancel state for both views,
+  `buildcancel.svelte.ts`, so a cancel in flight or its answer survives a
+  switch of view), and each build's output on demand
   (`BuildOutputPanel.svelte`, `buildoutput.ts`: the `buildOutput` stream and
   its `runEvents` in the run view, read again until it ends). `src/run/` is
   Lucarne's conversation view folded in (its transcript contract types,
