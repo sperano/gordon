@@ -151,6 +151,14 @@
 	const INBOX_HREF = '/';
 	/** The key that goes to the search page from any other page. */
 	const SEARCH_KEY = '/';
+	/** The key that goes to every project's board from any page but a board. */
+	const BOARD_KEY = 'b';
+	const BOARD_HREF = '/board';
+	/** The key (Shift+b) that goes to the builds page, while its link shows. */
+	const BUILDS_KEY = 'B';
+	const BUILDS_HREF = '/builds';
+	/** BUILDS_KEY as aria-keyshortcuts names it. */
+	const BUILDS_SHORTCUT = 'Shift+B';
 	const tasks = $derived(newTaskApi(fetchFn));
 	const commands = $derived(commandsApi(fetchFn));
 	const descriptions = $derived(descriptionsApi(fetchFn));
@@ -165,16 +173,27 @@
 	/** The board or list on screen, told of each task stored so it reads until the task shows. */
 	let boardPage = $state<{ created: (project: string) => void } | undefined>();
 
+	/** The pages a key goes to, each only where it is not already shown. */
+	const pageKeys = $derived([
+		{ key: INBOX_KEY, href: INBOX_HREF, on: route.page !== 'inbox' },
+		{ key: SEARCH_KEY, href: SEARCH_PATH, on: route.page !== 'search' },
+		{ key: BOARD_KEY, href: BOARD_HREF, on: route.page !== 'board' },
+		{ key: BUILDS_KEY, href: BUILDS_HREF, on: buildsOn && route.page !== 'builds' }
+	]);
+
 	function keydown(e: KeyboardEvent) {
-		if (!adding && route.page !== 'new' && isShortcut(e, NEW_TASK_KEY)) {
+		if (adding) {
+			return;
+		}
+		if (route.page !== 'new' && isShortcut(e, NEW_TASK_KEY)) {
 			e.preventDefault();
 			adding = true;
-		} else if (!adding && route.page !== 'inbox' && isShortcut(e, INBOX_KEY)) {
+			return;
+		}
+		const target = pageKeys.find((k) => k.on && isShortcut(e, k.key));
+		if (target) {
 			e.preventDefault();
-			go(INBOX_HREF);
-		} else if (!adding && route.page !== 'search' && isShortcut(e, SEARCH_KEY)) {
-			e.preventDefault();
-			go(SEARCH_PATH);
+			go(target.href);
 		}
 	}
 </script>
@@ -200,13 +219,21 @@
 				>
 			</li>
 			<li>
-				<a href="/board" aria-current={route.page === 'board' || route.page === 'list' ? 'page' : undefined}
-					>Board</a
+				<a
+					href={BOARD_HREF}
+					aria-keyshortcuts={BOARD_KEY}
+					aria-current={route.page === 'board' || route.page === 'list' ? 'page' : undefined}
+					>Board <kbd aria-hidden="true">{BOARD_KEY}</kbd></a
 				>
 			</li>
 			{#if buildsOn}
 				<li>
-					<a href="/builds" aria-current={route.page === 'builds' ? 'page' : undefined}>Builds</a>
+					<a
+						href={BUILDS_HREF}
+						aria-keyshortcuts={BUILDS_SHORTCUT}
+						aria-current={route.page === 'builds' ? 'page' : undefined}
+						>Builds <kbd aria-hidden="true">{BUILDS_KEY}</kbd></a
+					>
 				</li>
 			{/if}
 			<li>
