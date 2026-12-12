@@ -84,7 +84,8 @@ func (d *diff) task(st store.ImportState) {
 	}
 	check("project", st.Row.Project != exp.Row.Project)
 	check("title", st.Row.Title != exp.Row.Title)
-	check("mode", st.Row.Mode != exp.Row.Mode)
+	// A write keeps an ask row Vikunja reads as do (store.KeptMode).
+	check("mode", st.Row.Mode != store.KeptMode(st.Row.Mode, exp.Row.Mode))
 	check("local", st.Row.Local != exp.Row.Local)
 	check("agent", exp.Row.Agent != "" && st.Row.Agent != exp.Row.Agent)
 	check("origin", exp.Row.Origin != store.OriginNone && st.Row.Origin != exp.Row.Origin)
