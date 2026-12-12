@@ -12,6 +12,7 @@
 	import NotificationBell from './lib/NotificationBell.svelte';
 	import NewTaskPanel from './lib/NewTaskPanel.svelte';
 	import ParentPage from './lib/ParentPage.svelte';
+	import PodsPage from './lib/PodsPage.svelte';
 	import SearchPage from './lib/SearchPage.svelte';
 	import SettingsPage from './lib/SettingsPage.svelte';
 	import SidebarProjects from './lib/SidebarProjects.svelte';
@@ -36,6 +37,7 @@
 	import { newTaskApi } from './lib/newtask';
 	import { browserAlerts, notificationsApi, type Alerts, type NotificationsApi } from './lib/notifications';
 	import { loadParent } from './lib/parent';
+	import { loadPods as readPods, loadPodsStatus as readPodsStatus, PODS_HREF, type Pods, type PodsStatus } from './lib/pods';
 	import { relationsApi } from './lib/relations';
 	import { routeOf } from './lib/route';
 	import { queryOf, searchTasks, SEARCH_PATH } from './lib/search';
@@ -73,6 +75,10 @@
 		loadBuildsStatus?: () => Promise<BuildsStatus>;
 		/** Opens the builds subscription (through fetchFn by default). */
 		subscribeBuilds?: OpenBuildsStream;
+		/** Reads whether the pods page is on (OFF hides its link). */
+		loadPodsStatus?: () => Promise<PodsStatus>;
+		/** Reads the pods (through fetchFn by default). */
+		loadPods?: () => Promise<Pods>;
 		/** Loads another page (location.assign by default). */
 		go?: (href: string) => void;
 		/** Reads and marks the owner's notifications (the web API through fetch). */
@@ -96,6 +102,8 @@
 		newKey,
 		loadBuildsStatus = () => readBuildsStatus((input, init) => fetch(input, init)),
 		subscribeBuilds,
+		loadPodsStatus = () => readPodsStatus((input, init) => fetch(input, init)),
+		loadPods,
 		go = (href) => window.location.assign(href),
 		notifications = notificationsApi((input, init) => fetch(input, init)),
 		alerts = browserAlerts,
@@ -111,6 +119,16 @@
 		);
 	});
 	const builds = $derived(subscribeBuilds ?? ((handlers) => openBuildsStream(fetchFn, handlers)));
+
+	/** Whether the pods page has its link: hidden until the API says the pods are on. */
+	let podsOn = $state(false);
+	$effect(() => {
+		loadPodsStatus().then(
+			(status) => (podsOn = status !== 'OFF'),
+			() => (podsOn = false)
+		);
+	});
+	const pods = $derived(loadPods ?? (() => readPods(fetchFn)));
 
 	/** The path an old Vikunja link was replaced with; none until then. */
 	let replaced = $state<string | undefined>();
@@ -133,6 +151,7 @@
 		settings: 'Settings',
 		'new-project': 'New project',
 		builds: 'Builds',
+		pods: 'Pods',
 		search: 'Search',
 		'not-found': 'Not found'
 	} as const;
@@ -277,6 +296,11 @@
 					>
 				</li>
 			{/if}
+			{#if podsOn}
+				<li>
+					<a href={PODS_HREF} aria-current={route.page === 'pods' ? 'page' : undefined}>Pods</a>
+				</li>
+			{/if}
 			<li>
 				<a
 					href={settingsHref(null)}
@@ -366,6 +390,8 @@
 				/>
 			{:else if route.page === 'list'}
 				<ListPage bind:this={boardPage} project={route.project} load={(project) => loadBoard(fetchFn, project)} {now} />
+			{:else if route.page === 'pods'}
+				<PodsPage load={pods} {now} />
 			{:else if route.page === 'builds'}
 				<BuildsPage
 					subscribe={builds}
