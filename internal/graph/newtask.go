@@ -102,14 +102,16 @@ func (r *Resolver) taskAgents(project string) []string {
 }
 
 // moveProjects are the projects a task of project may be moved to:
-// every configured one but its own, in the configuration's order, none
-// from a project the configuration does not name (the worker decides no
-// command on its tasks).
+// every configured one but its own, sorted by name, none from a project
+// the configuration does not name (the worker decides no command on its
+// tasks).
 func (r *Resolver) moveProjects(project string) []string {
 	if _, ok := r.Routing.ProjectNamed(project); !ok {
 		return []string{}
 	}
-	return slices.DeleteFunc(r.projectNames(), func(p string) bool { return p == project })
+	out := slices.DeleteFunc(r.projectNames(), func(p string) bool { return p == project })
+	sort.Strings(out)
+	return out
 }
 
 // newTaskOptions are what a new task may take in each configured

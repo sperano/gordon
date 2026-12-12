@@ -220,14 +220,14 @@ func TestMessageModeWithoutACommandIsRefused(t *testing.T) {
 }
 
 // TestTaskMoveProjects: a task's move targets are every configured
-// project but its own, in the configuration's order; a task of a project
-// the configuration does not name has none.
+// project but its own, sorted by name regardless of the configuration's
+// order; a task of a project the configuration does not name has none.
 func TestTaskMoveProjects(t *testing.T) {
 	routing := testRouting()
-	routing.Projects = append([]profile.Project{{Name: "dummy", VikunjaID: 3}}, routing.Projects...)
+	routing.Projects = append([]profile.Project{{Name: "dummy", VikunjaID: 3}, {Name: "alpha", VikunjaID: 4}}, routing.Projects...)
 	for project, want := range map[string]string{
-		"gordon": `["dummy","wiki"]`,
-		"dummy":  `["gordon","wiki"]`,
+		"gordon": `["alpha","dummy","wiki"]`,
+		"dummy":  `["alpha","gordon","wiki"]`,
 		"gone":   `[]`,
 	} {
 		v := view(1, store.StatusBacklog, 0)
