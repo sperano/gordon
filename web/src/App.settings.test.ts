@@ -19,7 +19,7 @@ interface Body {
 
 /** A web API answering the settings and new-project queries, recording
  * each body, and the API tokens section's, recording those apart. */
-function api() {
+function api(savedColor: (draft: string) => string = (draft) => draft) {
 	const bodies: Body[] = [];
 	const tokenBodies: Body[] = [];
 	const fetchFn: Fetch = async (_input, init) => {
@@ -31,9 +31,11 @@ function api() {
 		bodies.push(body);
 		let data: unknown;
 		if (body.query.includes('updateProjectSettings')) {
+			const draft = (body.variables.settings as Parameters<typeof settings>[0]) ?? {};
 			data = {
 				updateProjectSettings: settings({
-					...(body.variables.settings as Parameters<typeof settings>[0]),
+					...draft,
+					color: savedColor(draft.color ?? ''),
 					updatedAt: '2026-12-07T12:00:00Z'
 				})
 			};
@@ -115,26 +117,40 @@ describe('App settings', () => {
 	});
 
 	it('updates the sidebar when a project color is added or changed', async () => {
-		const { fetchFn } = api();
-		mount('/settings/gordon', fetchFn, [projectEntry('gordon')]);
+		const draftAddedColor = '#123abc';
+		const savedAddedColor = '#abcdef';
+		const draftChangedColor = '#456789';
+		const savedChangedColor = '#fedcba';
+		const savedColors = new Map([
+			[draftAddedColor, savedAddedColor],
+			[draftChangedColor, savedChangedColor]
+		]);
+		const { fetchFn } = api((draft) => savedColors.get(draft) ?? draft);
+		mount('/settings/gordon', fetchFn, [projectEntry('gordon'), projectEntry('vigie')]);
 		await settle();
-		const projectLink = screen.getByRole('region', { name: 'Projects' }).querySelector('a')!;
-		expect(projectLink.querySelector('.swatch')).toBeNull();
+		const projectRegion = screen.getByRole('region', { name: 'Projects' });
+		const gordonLink = projectRegion.querySelector<HTMLAnchorElement>('a[href="/board/gordon"]')!;
+		const vigieLink = projectRegion.querySelector<HTMLAnchorElement>('a[href="/board/vigie"]')!;
+		expect(gordonLink.querySelector('.swatch')).toBeNull();
+		expect(vigieLink.querySelector('.swatch')).toBeNull();
 
 		const custom = screen.getByLabelText(/Custom/);
-		await fireEvent.input(custom, { target: { value: '#123abc' } });
+		await fireEvent.input(custom, { target: { value: draftAddedColor } });
 		await fireEvent.change(custom);
 		await settle();
-		expect(projectLink.querySelector<HTMLElement>('.swatch')?.style.background).toBe('rgb(18, 58, 188)');
+		expect(gordonLink.querySelector<HTMLElement>('.swatch')?.style.background).toBe('rgb(171, 205, 239)');
+		expect(vigieLink.querySelector('.swatch')).toBeNull();
 
-		await fireEvent.input(custom, { target: { value: '#abcdef' } });
+		await fireEvent.input(custom, { target: { value: draftChangedColor } });
 		await fireEvent.change(custom);
 		await settle();
-		expect(projectLink.querySelector<HTMLElement>('.swatch')?.style.background).toBe('rgb(171, 205, 239)');
+		expect(gordonLink.querySelector<HTMLElement>('.swatch')?.style.background).toBe('rgb(254, 220, 186)');
+		expect(vigieLink.querySelector('.swatch')).toBeNull();
 
 		await fireEvent.click(screen.getByLabelText('None'));
 		await settle();
-		expect(projectLink.querySelector('.swatch')).toBeNull();
+		expect(gordonLink.querySelector('.swatch')).toBeNull();
+		expect(vigieLink.querySelector('.swatch')).toBeNull();
 	});
 
 	it('typing n in a settings field opens no quick add', async () => {
