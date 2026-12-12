@@ -98,6 +98,7 @@ var routes = []fakeRoute{
 	{"PUT", regexp.MustCompile(`^/tasks/(\d+)/labels$`), (*fakeVikunja).addLabel},
 	{"DELETE", regexp.MustCompile(`^/tasks/(\d+)/labels/(\d+)$`), (*fakeVikunja).removeLabel},
 	{"PUT", regexp.MustCompile(`^/tasks/(\d+)/assignees$`), (*fakeVikunja).assign},
+	{"DELETE", regexp.MustCompile(`^/tasks/(\d+)/assignees/(\d+)$`), (*fakeVikunja).unassign},
 	{"GET", regexp.MustCompile(`^/labels$`), (*fakeVikunja).listLabels},
 	{"PUT", regexp.MustCompile(`^/labels$`), (*fakeVikunja).createLabel},
 	{"GET", regexp.MustCompile(`^/projects/(\d+)/views$`), (*fakeVikunja).listViews},
@@ -216,6 +217,16 @@ func (f *fakeVikunja) removeLabel(w http.ResponseWriter, _ *http.Request, ids []
 		t.Labels = slices.DeleteFunc(t.Labels, func(l Label) bool { return l.ID == ids[1] })
 		reply(w, map[string]string{})
 	}
+}
+
+// unassign takes a user off a task.
+func (f *fakeVikunja) unassign(w http.ResponseWriter, _ *http.Request, ids []int64) {
+	t := f.task(w, ids[0])
+	if t == nil {
+		return
+	}
+	t.Assignees = slices.DeleteFunc(t.Assignees, func(u User) bool { return u.ID == ids[1] })
+	reply(w, map[string]string{})
 }
 
 func (f *fakeVikunja) assign(w http.ResponseWriter, r *http.Request, ids []int64) {

@@ -20,7 +20,7 @@ import (
 
 // githubKinds are the action kinds the GitHub writer performs.
 var githubKinds = []action.Kind{action.React, action.AddLabel, action.RemoveLabel, action.ConvertDraft, action.MarkReady,
-	action.SkippedChecks, action.PostNotice, action.MergePullRequest, action.ClosePullRequest}
+	action.SkippedChecks, action.ReviewCheck, action.PostNotice, action.MergePullRequest, action.ClosePullRequest}
 
 // newGitHubApp loads the GitHub App the writes act as, nil without
 // GORDON_GITHUB_APP_DIR: GitHub actions then stay queued (deferred).
@@ -77,7 +77,7 @@ func conflictReconciler(cfg config.Worker, s *store.Store, github upstream.GitHu
 		return nil
 	}
 	return &ghlife.ConflictReconciler{GitHub: github, Store: s, Config: cfg.Routing,
-		Metrics: m, Log: log.With("pass", "conflict-reconcile")}
+		MaxRuns: cfg.GitHub.ConflictMaxRuns, RateFloor: cfg.GitHub.ConflictRateFloor, Metrics: m, Log: log.With("pass", "conflict-reconcile")}
 }
 
 // startConflictReconcile runs the conflict reconciliation in g, when it is

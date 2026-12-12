@@ -115,7 +115,7 @@ type fakeStore struct {
 	rowErr    error
 }
 
-func (f *fakeStore) TaskByVikunjaID(_ context.Context, vikunjaID int64) (int64, store.TaskRow, error) {
+func (f *fakeStore) TaskByKey(_ context.Context, vikunjaID int64) (int64, store.TaskRow, error) {
 	if f.rowErr != nil {
 		return 0, store.TaskRow{}, f.rowErr
 	}

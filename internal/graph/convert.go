@@ -21,7 +21,7 @@ func Summary(v store.TaskView) (TaskSummary, error) {
 	return TaskSummary{ID: ID(v.ID), VikunjaID: vikunjaID(v.Row.VikunjaID), Project: v.Row.Project, Title: v.Row.Title,
 		Status: status, Mode: mode, Agent: optional(v.Row.Agent), Effort: optional(v.Row.Effort),
 		Local: v.Row.Local, ManualSteps: v.Row.ManualSteps, FixSuggestions: v.Row.FixSuggestions,
-		Archived: v.Archived, Deleted: v.Deleted, CreatedAt: v.CreatedAt, UpdatedAt: v.UpdatedAt, SnoozedUntil: v.Snooze.Until,
+		AutoMerge: v.Row.AutoMerge, Archived: v.Archived, Deleted: v.Deleted, CreatedAt: v.CreatedAt, UpdatedAt: v.UpdatedAt, SnoozedUntil: v.Snooze.Until,
 		SnoozedUntilUnblocked: v.Snooze.ForBlockers, OpenBlockers: v.OpenBlockers}, nil
 }
 
@@ -35,13 +35,14 @@ func vikunjaID(id int64) *int {
 	return &n
 }
 
-// vikunjaOf is the Vikunja id the schema gives, store.NoVikunjaID for
-// null: the stores keyed by a Vikunja id hold nothing of such a task.
-func vikunjaOf(id *int) int64 {
-	if id == nil {
-		return store.NoVikunjaID
+// keyOf is the task key (store.TaskRow.Key) of the task the schema gives
+// as Gordon id id and Vikunja id vikunja: its Vikunja id, or its Gordon
+// id when it has none (a Gordon-only task).
+func keyOf(id ID, vikunja *int) int64 {
+	if vikunja == nil {
+		return int64(id)
 	}
-	return int64(*id)
+	return int64(*vikunja)
 }
 
 // Entry is the TranscriptEntry of a recorded one.

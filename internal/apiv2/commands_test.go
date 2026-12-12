@@ -22,7 +22,7 @@ type fakeTasks struct {
 	accepted           []store.Delivery
 }
 
-var testRow = store.TaskRow{VikunjaID: testVikunjaID, Project: "gordon", Title: "M1.4", Status: store.StatusRunning,
+var testRow = store.TaskRow{VikunjaID: testVikunjaID, Key: testVikunjaID, Project: "gordon", Title: "M1.4", Status: store.StatusRunning,
 	Mode: store.ModeDo, Agent: "claude-opus", Effort: "high", Local: true, ManualSteps: true,
 	FixSuggestions: true}
 
@@ -41,8 +41,8 @@ func (f *fakeTasks) TaskByID(_ context.Context, id int64) (store.TaskRow, error)
 // gordonOnlyID is the fake's task without a Vikunja task.
 const gordonOnlyID = 9
 
-var gordonOnlyRow = store.TaskRow{Project: "gordon", Title: "Gordon only", Status: store.StatusBacklog,
-	Mode: store.ModeDo}
+var gordonOnlyRow = store.TaskRow{Key: gordonOnlyID, Project: "gordon", Title: "Gordon only",
+	Status: store.StatusBacklog, Mode: store.ModeDo}
 
 func (f *fakeTasks) Accept(_ context.Context, d store.Delivery) (int64, bool, error) {
 	if f.acceptErr != nil {
@@ -91,15 +91,20 @@ func TestTaskStatusWithoutVikunja(t *testing.T) {
 		`"fix_suggestions":false}`+"\n")
 }
 
-// TestCommandWithoutVikunjaIsRefused: a command on a task without a
-// Vikunja task is refused 409 and nothing is stored: the router could
-// not read the task it names.
-func TestCommandWithoutVikunjaIsRefused(t *testing.T) {
+// TestCommandWithoutVikunja: a command on a task without a Vikunja task
+// is stored naming it by its task key, its Gordon id, keyed by it, and
+// answered without a Vikunja id.
+func TestCommandWithoutVikunja(t *testing.T) {
 	f := &fakeTasks{}
 	rec := postCommand(tasksAPI(t, f), "/v2/tasks/9/commands", "k-1", `{"command":"start"}`)
-	check(t, rec, http.StatusConflict, `{"error":"`+ErrNoVikunjaTask+`"}`+"\n")
-	if len(f.accepted) != 0 {
-		t.Fatalf("stored %+v, want nothing", f.accepted)
+	check(t, rec, http.StatusAccepted, `{"task_id":9,"command":"start",`+
+		`"delivery_key":"command/task/9/k-1","duplicate":false}`+"\n")
+	if len(f.accepted) != 1 {
+		t.Fatalf("%d deliveries stored, want 1", len(f.accepted))
+	}
+	ev, err := event.Parse(event.Delivery{Source: f.accepted[0].Source, Body: f.accepted[0].Body})
+	if err != nil || ev.Command.Task != gordonOnlyID {
+		t.Fatalf("stored command %+v, %v; want task %d", ev.Command, err, gordonOnlyID)
 	}
 }
 

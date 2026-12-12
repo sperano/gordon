@@ -83,7 +83,9 @@ type RunStreamUpdate struct {
 }
 
 // ClaimRunStreams leases at most limit streams to follow for ttl: the
-// runs of a task whose Task UID is known (a UID's form) whose stream has
+// runs of a task (named by its key, task_id, or, for a run on its pull
+// request, by its Gordon id, gordon_task_id: the stream is the task's
+// key's) whose Task UID is known (a UID's form) whose stream has
 // not ended and is not leased (or its lease, or the wait after a failed
 // follow, expired), and the build streams RecordBuildStreams recorded
 // in the same state. A run seen for the first time gets its stream row
@@ -93,9 +95,12 @@ type RunStreamUpdate struct {
 // token of its own.
 func (s *Store) ClaimRunStreams(ctx context.Context, owner string, limit int, ttl time.Duration) ([]RunStream, error) {
 	rows, err := s.pool.Query(ctx, `WITH candidates AS (
-			SELECT DISTINCT ON (r.task_uid) r.task_uid, r.name, (r.identity->>'task_id')::bigint AS vikunja_id, r.updated_at
+			SELECT DISTINCT ON (r.task_uid) r.task_uid, r.name,
+				coalesce(nullif((r.identity->>'task_id')::bigint, 0), t.task_key) AS vikunja_id, r.updated_at
 			FROM runs r LEFT JOIN run_streams rs ON rs.task_uid = r.task_uid
-			WHERE r.task_uid ~ '^[0-9a-f-]+$' AND coalesce((r.identity->>'task_id')::bigint, 0) > 0
+				LEFT JOIN tasks t ON t.id = (r.identity->>'gordon_task_id')::bigint
+			WHERE r.task_uid ~ '^[0-9a-f-]+$'
+				AND coalesce(nullif((r.identity->>'task_id')::bigint, 0), t.task_key, 0) > 0
 				AND (r.state <> 'finished' OR r.task_exists OR rs.task_uid IS NOT NULL)
 				AND (rs.task_uid IS NULL OR (rs.ended = '' AND (rs.lease_until IS NULL OR rs.lease_until < now())))
 			ORDER BY r.task_uid, r.updated_at

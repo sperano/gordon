@@ -12,7 +12,7 @@ import (
 // content); it reads only webRunColumns of runs.
 var webTables = []string{"tasks", "task_relations", "task_pull_requests", "transcript_entries",
 	"run_streams", "run_attempts", "run_events", "pull_request_files", "task_attachments", "task_attachment_chunks",
-	"project_settings", "agent_subtasks", "subtask_wakes", "github_rate_limits"}
+	"project_settings", "agent_subtasks", "subtask_wakes", "github_rate_limits", "pull_request_merges"}
 
 // webOwnTables are the tables only the web role uses: no other role may
 // touch them (each role's REVOKE covers them, and no other GRANT names
@@ -57,14 +57,17 @@ const webSnoozeColumns = "snoozed_until, snoozed_for_blockers"
 
 // webRunColumns are the runs columns the web role reads: a task's runs
 // (identity holds the task id and the variant) and a project's (its slot
-// use), never the built Task or the profile.
-const webRunColumns = "name, family, project, identity, state, phase, generation, created_at, updated_at"
+// use), never the built Task or the profile; its inbox_id, the
+// generation its completion is recorded under (a run's end).
+const webRunColumns = "name, family, project, identity, state, phase, generation, created_at, updated_at, inbox_id"
 
 // webCompletionColumns are the run_completions columns the web role
 // reads: each account's limit stops and successes (AccountActivitySince),
-// (recorded_at standing in for a missing completion time), never which
-// run or task a completion was.
-const webCompletionColumns = "credential, phase, completed_at, recorded_at, results"
+// (recorded_at standing in for a missing completion time), and how a
+// task's run ended (its name and generation, the Task's UID, message,
+// final answer, start and head), shown on its task page.
+const webCompletionColumns = "credential, phase, completed_at, recorded_at, results, name, inbox_id, task_uid, " +
+	"message, response, started_at, head_sha"
 
 // webInboxColumns are the inbox columns the web role reads: a stored
 // command's id (RETURNING) and, by its delivery key, how far it got

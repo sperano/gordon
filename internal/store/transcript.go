@@ -56,6 +56,10 @@ type PRLink struct {
 	Repository string
 	Number     int
 	TaskID     int64
+	// MergeSHA is a merged pull request's merge commit (40 lowercase
+	// hex), "" before the merge or when unknown. Recorded once, with the
+	// link (pull_request_merges); the web reads fill it.
+	MergeSHA string
 }
 
 // TranscriptEntry is one message a delivery adds to a task's transcript.
@@ -100,6 +104,9 @@ func recordTranscript(ctx context.Context, tx pgx.Tx, inboxID int64, t Transcrip
 			VALUES ($1, $2, $3) ON CONFLICT DO NOTHING`, l.Repository, l.Number, l.TaskID); err != nil {
 			return err
 		}
+		if err := recordMerge(ctx, tx, l); err != nil {
+			return err
+		}
 	}
 	for _, e := range t.Entries {
 		if err := recordEntry(ctx, tx, inboxID, withoutNUL(e)); err != nil {
@@ -107,6 +114,17 @@ func recordTranscript(ctx context.Context, tx pgx.Tx, inboxID int64, t Transcrip
 		}
 	}
 	return nil
+}
+
+// recordMerge records the merge commit of link l, once; a link without
+// one records nothing.
+func recordMerge(ctx context.Context, tx pgx.Tx, l PRLink) error {
+	if l.MergeSHA == "" {
+		return nil
+	}
+	_, err := tx.Exec(ctx, `INSERT INTO pull_request_merges (repository, number, merge_sha)
+		VALUES ($1, $2, $3) ON CONFLICT DO NOTHING`, l.Repository, l.Number, l.MergeSHA)
+	return err
 }
 
 // recordTranscriptSavepoint is recordTranscript under a savepoint. A
@@ -244,8 +262,8 @@ func historicalAt(prefix string) string {
 // task. An entry imported as historical after a reader passed its place
 // is not sent to that reader: the import runs once, before the switch.
 func (s *Store) TaskTranscript(ctx context.Context, id, after int64, limit int) (int64, []TranscriptRecord, error) {
-	var vikunja int64
-	err := s.pool.QueryRow(ctx, `SELECT coalesce(vikunja_id, 0) FROM tasks WHERE id = $1`, id).Scan(&vikunja)
+	var vikunja, key int64
+	err := s.pool.QueryRow(ctx, `SELECT coalesce(vikunja_id, 0), task_key FROM tasks WHERE id = $1`, id).Scan(&vikunja, &key)
 	if errors.Is(err, pgx.ErrNoRows) {
 		return 0, nil, ErrNoTask
 	}
@@ -260,7 +278,7 @@ func (s *Store) TaskTranscript(ctx context.Context, id, after int64, limit int) 
 		SELECT `+transcriptColumns+`
 		FROM c, transcript_entries e `+reviewJoin+`
 		WHERE e.vikunja_id = $1 AND (`+transcriptOrder("e.")+`) > (c.live, c.at, $2)
-		ORDER BY `+transcriptOrder("e.")+` LIMIT $3`, vikunja, after, limit)
+		ORDER BY `+transcriptOrder("e.")+` LIMIT $3`, key, after, limit)
 	if err != nil {
 		return 0, nil, err
 	}

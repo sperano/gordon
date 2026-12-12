@@ -45,12 +45,14 @@ func TestProjectSettingsPage(t *testing.T) {
 		LastAsk:   &store.AskTurn{Task: 2, At: settingsRead, Detail: "ask"},
 		LastReply: &store.AskTurn{Task: 1, At: settingsRead.Add(-time.Hour), Detail: "ask interrupted"}}}
 	a := run(t, s, `{ projectSettings(project: "gordon") { project repository workspace projects modes
-		reviewers maxConcurrencySlots settings { `+settingsFields+` }
+		reviewers maxConcurrencySlots colorPresets settings { `+settingsFields+` }
 		askLane { session agent turnTimeoutSeconds lastAsk { task at status } lastReply { task at status } } } }`)
 	wantData(t, a, `{"projectSettings":{"project":"gordon","repository":"","workspace":"","projects":["gordon","wiki"],
 		"modes":["ASK","DO","PLAN"],
 		"reviewers":["pr-challenger","idiomatic-go","idiomatic-rust","idiomatic-swift","idiomatic-typescript"],
 		"maxConcurrencySlots":100,
+		"colorPresets":["#e53935","#f4511e","#fb8c00","#f6bf26","#7cb342","#33b679","#0b8043","#039be5","#3f51b5",
+			"#7986cb","#8e24aa","#d81b60","#795548","#616161"],
 		"settings":{"project":"gordon","color":"blue","defaultAgent":"gpt-sol","defaultMode":"ASK","defaultEffort":"high",
 			"reviewers":["pr-challenger"],"concurrencySlots":2,"fixSuggestions":true,"updatedAt":"2026-12-07T10:00:00.123456Z","updatedBy":"eric"},
 		"askLane":{"session":"ask-gordon","agent":"claude-fable","turnTimeoutSeconds":1800,

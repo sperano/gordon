@@ -51,21 +51,24 @@ func branchSpec() route.NewTaskSpec {
 	return spec
 }
 
-// TestCreateTaskRecordsItsBranch: once the task is created and its row
-// stamped, its parent's thread gets the branch, by the row's Gordon id;
-// a second run records nothing more.
+// branched is the record of Gordon task id branched from task 40.
+func branched(id int64) []store.TranscriptEntry {
+	return []store.TranscriptEntry{{TaskID: 40, Key: branchCmdKey + "/created", Source: store.SourceGordon,
+		Kind: store.KindSubtaskEvent, Detail: "branched", Ref: "task/" + strconv.FormatInt(id, 10), Body: "Fix the parser"}}
+}
+
+// TestCreateTaskRecordsItsBranch: once the task is created, its parent's
+// thread gets the branch, by the new task's Gordon id; a second run
+// records nothing more.
 func TestCreateTaskRecordsItsBranch(t *testing.T) {
-	f, ex, _, _ := typedWorld(t)
+	_, ex, g, _ := typedWorld(t)
 	branches := &fakeBranches{}
 	ex.Branches = branches
 	a := specAction(t, branchSpec())
 	if err := ex.Execute(ctx, a); err != nil {
 		t.Fatal(err)
 	}
-	task := createdTask(t, f)
-	want := []store.TranscriptEntry{{TaskID: 40, Key: branchCmdKey + "/created", Source: store.SourceGordon,
-		Kind: store.KindSubtaskEvent, Detail: "branched", Ref: "task/" + strconv.FormatInt(task.ID+1000, 10), Body: "Fix the parser"}}
-	if !reflect.DeepEqual(branches.recorded, want) {
+	if want := branched(onlyCreated(t, g)); !reflect.DeepEqual(branches.recorded, want) {
 		t.Fatalf("recorded %+v, want %+v", branches.recorded, want)
 	}
 	if applied, err := ex.Recover(ctx, a); err != nil || !applied {
@@ -98,8 +101,8 @@ func TestCreateTaskIsNotAppliedBeforeItsBranchIsRecorded(t *testing.T) {
 }
 
 // TestCreateTaskBranchNeedsItsRecorder: without a recorder a branch
-// fails for good once its task is set up; a task that is no branch needs
-// none.
+// fails for good once its task is created; a task that is no branch
+// needs none.
 func TestCreateTaskBranchNeedsItsRecorder(t *testing.T) {
 	_, ex, _, _ := typedWorld(t)
 	if err := ex.Execute(ctx, specAction(t, branchSpec())); !errors.Is(err, errNoBranches) || !worker.IsPermanent(err) {
@@ -108,25 +111,5 @@ func TestCreateTaskBranchNeedsItsRecorder(t *testing.T) {
 	_, ex, _, _ = typedWorld(t)
 	if err := ex.Execute(ctx, specAction(t, typedSpec())); err != nil {
 		t.Fatalf("no branch: %v", err)
-	}
-}
-
-// TestRecordBranchWaitsForTheRow: the record names the task's row, so a
-// row not written yet is retried, and a failed read too.
-func TestRecordBranchWaitsForTheRow(t *testing.T) {
-	_, ex, rows, _ := typedWorld(t)
-	ex.Branches = &fakeBranches{}
-	a := specAction(t, branchSpec())
-	if err := ex.recordBranch(ctx, a, 77, branchSpec()); !errors.Is(err, errNoBranchRow) || worker.IsPermanent(err) {
-		t.Fatalf("no row: %v, want the retryable %v", err, errNoBranchRow)
-	}
-	down := errors.New("database down")
-	rows.fail = down
-	if err := ex.recordBranch(ctx, a, 77, branchSpec()); !errors.Is(err, down) {
-		t.Fatalf("row read down: %v", err)
-	}
-	ex.Tasks = nil
-	if err := ex.recordBranch(ctx, a, 77, branchSpec()); !errors.Is(err, errNoNewTaskRows) || !worker.IsPermanent(err) {
-		t.Fatalf("no row reader: %v", err)
 	}
 }

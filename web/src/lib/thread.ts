@@ -7,12 +7,14 @@ import type { DescriptionFormat } from './description';
 import type { TaskMode } from './inbox';
 import type { RunStreamData } from '../run/lib/stored';
 import { AGENT_SUBTASKS_FIELDS, OWN_PROPOSAL_FIELDS, type AgentSubtasks, type OwnProposal } from './subtasks';
+import { TASK_BUILD_FIELDS, type TaskBuild } from './builds';
 
 /** The most entries or events one read returns: the API's bound. */
 export const PAGE_LIMIT = 1000;
 
 const SUMMARY =
-	'id vikunjaId project title status mode agent effort local manualSteps fixSuggestions archived deleted createdAt updatedAt ' +
+	'id vikunjaId project title status mode agent effort cores memory local manualSteps fixSuggestions autoMerge archived ' +
+	'deleted createdAt updatedAt ' +
 	'snoozedUntil snoozedUntilUnblocked openBlockers';
 
 /** An attachment's fields, as the task query and attachUploads read them. */
@@ -22,6 +24,8 @@ export const ATTACHMENT_FIELDS = 'id vikunjaId fileName contentType size created
 const SIDE_FIELDS = `${SUMMARY}
     messageModes
     agents
+    coreChoices { name cores }
+    memoryChoices { name memory }
     moveProjects
     description
     descriptionFormat
@@ -35,7 +39,9 @@ const SIDE_FIELDS = `${SUMMARY}
     }
     siblings { ...Related }
     pullRequests { repository number url }
-    runs { name family agent state phase generation createdAt updatedAt }
+    builds { ${TASK_BUILD_FIELDS} }
+    runs { name family agent state phase generation createdAt updatedAt
+      end { phase message response startedAt completedAt durationSeconds headSha exitCode reason } }
     runStreams { taskUid runName run attempts events dropped sourceDropped ended createdAt updatedAt }
     ${AGENT_SUBTASKS_FIELDS}
     ${OWN_PROPOSAL_FIELDS}`;
@@ -100,10 +106,15 @@ export interface TaskSummary {
 	mode: TaskMode;
 	agent: string | null;
 	effort: string | null;
+	/** The task's cores and memory choices, by name; null for none (its labels decide): read by the task page only. */
+	cores?: string | null;
+	memory?: string | null;
 	local: boolean;
 	manualSteps: boolean;
 	/** Whether review bots' suggestions start follow-ups on the task's pull requests: read by the task page only. */
 	fixSuggestions?: boolean;
+	/** Whether the task carries the trusted auto-merge label, as the task sync last read it: read by the task page only. */
+	autoMerge?: boolean;
 	/** Archived by the Vikunja import: read-only, every command on it refused. */
 	archived: boolean;
 	/** Deleted by the owner (deleteTask): off the board, the list and the inbox. */
@@ -143,6 +154,22 @@ export interface RunSummary {
 	generation: number;
 	createdAt: string;
 	updatedAt: string;
+	/** How its current generation ended; null (or absent) before it finished. */
+	end?: RunEnd | null;
+}
+
+/** How a run generation ended, kept after Kelos deletes its Task. */
+export interface RunEnd {
+	phase: string;
+	message: string | null;
+	/** The agent's final answer, its tail. */
+	response: string | null;
+	startedAt: string | null;
+	completedAt: string | null;
+	durationSeconds: number | null;
+	headSha: string | null;
+	exitCode: number | null;
+	reason: string | null;
 }
 
 export interface Entry {
@@ -178,12 +205,28 @@ export interface Attachment {
 	missing: 'too_large' | 'not_found' | null;
 }
 
+/** A cores choice a task may name: its name and the whole cores its runs request. */
+export interface CoreChoice {
+	name: string;
+	cores: number;
+}
+
+/** A memory limit choice a task may name: its name and the limit, a Kubernetes quantity (8Gi). */
+export interface MemoryChoice {
+	name: string;
+	memory: string;
+}
+
 export interface Thread {
 	task: TaskSummary;
 	/** The responders a message to the task may be sent to; none in a project Gordon does not route. */
 	messageModes: MessageMode[];
 	/** The agents the task may be set to; none in a project Gordon does not route. */
 	agents: string[];
+	/** The cores choices the task may be set to, fewest first; none in a project Gordon does not route. */
+	coreChoices: CoreChoice[];
+	/** The memory limit choices the task may be set to, smallest first; none in a project Gordon does not route. */
+	memoryChoices: MemoryChoice[];
 	/** The projects the task may be moved to: every routed one but its own; none in a project Gordon does not route. */
 	moveProjects: string[];
 	/** The task's description in descriptionFormat; null while it has none. */
@@ -194,6 +237,8 @@ export interface Thread {
 	relations: Relations;
 	siblings: RelatedTask[];
 	pullRequests: PullRequest[];
+	/** The image builds the merges of its pull requests started, as fonderie's latest snapshot holds them. */
+	builds: TaskBuild[];
 	runs: RunSummary[];
 	runStreams: RunStreamData[];
 	/** The subtasks the task's agent created, its proposals waiting for the owner's go among them. */
@@ -224,10 +269,13 @@ export async function loadThread(fetchFn: Fetch, id: string): Promise<Thread | n
 		attachments,
 		messageModes,
 		agents,
+		coreChoices,
+		memoryChoices,
 		moveProjects,
 		relations,
 		siblings,
 		pullRequests,
+		builds,
 		runs,
 		runStreams,
 		agentSubtasks,
@@ -255,10 +303,13 @@ export async function loadThread(fetchFn: Fetch, id: string): Promise<Thread | n
 		attachments,
 		messageModes,
 		agents,
+		coreChoices,
+		memoryChoices,
 		moveProjects,
 		relations,
 		siblings,
 		pullRequests,
+		builds,
 		runs,
 		runStreams,
 		agentSubtasks,
@@ -285,10 +336,13 @@ export async function loadSide(fetchFn: Fetch, id: string): Promise<ThreadSide |
 		attachments,
 		messageModes,
 		agents,
+		coreChoices,
+		memoryChoices,
 		moveProjects,
 		relations,
 		siblings,
 		pullRequests,
+		builds,
 		runs,
 		runStreams,
 		agentSubtasks,
@@ -302,10 +356,13 @@ export async function loadSide(fetchFn: Fetch, id: string): Promise<ThreadSide |
 		attachments,
 		messageModes,
 		agents,
+		coreChoices,
+		memoryChoices,
 		moveProjects,
 		relations,
 		siblings,
 		pullRequests,
+		builds,
 		runs,
 		runStreams,
 		agentSubtasks,
@@ -397,9 +454,19 @@ function terseStart(body: string): boolean {
 	return !text.startsWith('<') || SINGLE_HTML_PARAGRAPH.test(text);
 }
 
-/** Whether the thread leaves an entry out: HISTORY_ONLY_KINDS, and Gordon's terse start notices. */
+/**
+ * The message kinds the thread leaves out when their body is blank: a
+ * GitHub review with no text (an approval, the review GitHub wraps around
+ * an inline reply) is a header with nothing to read.
+ */
+export const BLANK_HIDDEN_KINDS: ReadonlySet<string> = new Set(['owner_message', 'agent_reply', 'comment', 'review_verdict']);
+
+/** Whether the thread leaves an entry out: HISTORY_ONLY_KINDS, blank BLANK_HIDDEN_KINDS messages, and Gordon's terse start notices. */
 export function historyOnly(entry: Pick<Entry, 'kind' | 'detail' | 'body'>): boolean {
 	if (HISTORY_ONLY_KINDS.has(entry.kind)) {
+		return true;
+	}
+	if (BLANK_HIDDEN_KINDS.has(entry.kind) && entry.body.trim() === '') {
 		return true;
 	}
 	return entry.kind === 'notice' && entry.detail === START_NOTICE && terseStart(entry.body);

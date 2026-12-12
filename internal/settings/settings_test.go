@@ -70,7 +70,8 @@ func valid() store.ProjectSettings {
 func TestValidateAccepts(t *testing.T) {
 	cases := map[string]func(*store.ProjectSettings){
 		"full":                        func(*store.ProjectSettings) {},
-		"project color":               func(s *store.ProjectSettings) { s.Color = "blue" },
+		"named project color":         func(s *store.ProjectSettings) { s.Color = "blue" },
+		"rgb project color":           func(s *store.ProjectSettings) { s.Color = "#0a1b2c" },
 		"agent's own effort":          func(s *store.ProjectSettings) { s.DefaultEffort = "" },
 		"no reviewers":                func(s *store.ProjectSettings) { s.Reviewers = nil },
 		"unbounded slots":             func(s *store.ProjectSettings) { s.ConcurrencySlots = 0 },
@@ -87,6 +88,16 @@ func TestValidateAccepts(t *testing.T) {
 	}
 }
 
+func TestColorPresetsAreValidAndDistinct(t *testing.T) {
+	seen := map[string]bool{}
+	for _, c := range ColorPresets {
+		if !ValidColor(c) || seen[c] {
+			t.Errorf("preset %q: valid %v, seen before %v", c, ValidColor(c), seen[c])
+		}
+		seen[c] = true
+	}
+}
+
 func TestValidateRefuses(t *testing.T) {
 	cases := map[string]struct {
 		edit func(*store.ProjectSettings)
@@ -95,7 +106,13 @@ func TestValidateRefuses(t *testing.T) {
 		"unknown agent": {func(s *store.ProjectSettings) { s.DefaultAgent = "gpt" },
 			`invalid project settings: default_agent "gpt" is not a configured agent`},
 		"unknown color": {func(s *store.ProjectSettings) { s.Color = "red" },
-			`invalid project settings: color "red": want one of ["violet" "teal" "orange" "pink" "blue" "green"]`},
+			`invalid project settings: color "red": want a lowercase #rrggbb or one of ["violet" "teal" "orange" "pink" "blue" "green"]`},
+		"uppercase rgb color": {func(s *store.ProjectSettings) { s.Color = "#0A1B2C" },
+			`invalid project settings: color "#0A1B2C": want a lowercase #rrggbb or one of ["violet" "teal" "orange" "pink" "blue" "green"]`},
+		"short rgb color": {func(s *store.ProjectSettings) { s.Color = "#abc" },
+			`invalid project settings: color "#abc": want a lowercase #rrggbb or one of ["violet" "teal" "orange" "pink" "blue" "green"]`},
+		"rgb color with trailing text": {func(s *store.ProjectSettings) { s.Color = "#0a1b2c;x" },
+			`invalid project settings: color "#0a1b2c;x": want a lowercase #rrggbb or one of ["violet" "teal" "orange" "pink" "blue" "green"]`},
 		"label mode": {func(s *store.ProjectSettings) { s.DefaultMode = store.ModeOps },
 			`invalid project settings: default_mode "ops": want one of [ask do discuss]`},
 		"effort the runner lacks": {func(s *store.ProjectSettings) { s.DefaultEffort = "max" },

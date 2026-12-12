@@ -185,7 +185,7 @@ func TestSettingsPutRefusals(t *testing.T) {
 		"invalid agent": {strings.Replace(editBody, "claude-fable", "gpt", 1), http.StatusBadRequest,
 			`invalid project settings: default_agent \"gpt\" is not a configured agent`},
 		"invalid color": {strings.Replace(editBody, "{", `{"color":"red",`, 1), http.StatusBadRequest,
-			`invalid project settings: color \"red\": want one of [\"violet\" \"teal\" \"orange\" \"pink\" \"blue\" \"green\"]`},
+			`invalid project settings: color \"red\": want a lowercase #rrggbb or one of [\"violet\" \"teal\" \"orange\" \"pink\" \"blue\" \"green\"]`},
 		"missing field": {`{"default_agent":"claude-opus","default_mode":"do","default_effort":"","reviewers":[]}`,
 			http.StatusBadRequest, "invalid body: concurrency_slots is required"},
 		"missing flag": {strings.Replace(editBody, `,"fix_suggestions":false`, "", 1),

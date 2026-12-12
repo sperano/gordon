@@ -31,7 +31,7 @@ const stepsLock = `SELECT pg_advisory_xact_lock(hashtext('gordon/steps'), hashin
 // status change, its transcript, then bindSteps).
 func (s *Store) DeclareSteps(ctx context.Context, task int64, declaredBy string, steps []profile.Step) error {
 	return pgx.BeginFunc(ctx, s.pool, func(tx pgx.Tx) error {
-		if _, err := tx.Exec(ctx, `SELECT 1 FROM tasks WHERE vikunja_id = $1 FOR NO KEY UPDATE`, task); err != nil {
+		if _, err := tx.Exec(ctx, `SELECT 1 FROM tasks WHERE task_key = $1 FOR NO KEY UPDATE`, task); err != nil {
 			return err
 		}
 		if _, err := tx.Exec(ctx, `SELECT transcript_lock($1)`, task); err != nil {
@@ -155,8 +155,8 @@ func bindSteps(ctx context.Context, tx pgx.Tx, b *route.StepBinding) error {
 // cleared or done drop it at the next task sync (upsertTasks).
 func markManualSteps(ctx context.Context, tx pgx.Tx, task int64) error {
 	_, err := tx.Exec(ctx, `UPDATE tasks SET flag_manual_steps = true, updated_at = now()
-		WHERE vikunja_id = $1 AND NOT flag_manual_steps AND status NOT IN ('done', 'wont_do')
-			AND post_merge_steps_pending(vikunja_id)`, task)
+		WHERE task_key = $1 AND NOT flag_manual_steps AND status NOT IN ('done', 'wont_do')
+			AND post_merge_steps_pending(task_key)`, task)
 	return err
 }
 
@@ -232,17 +232,17 @@ type StepTask struct {
 // on. A task whose next step runs, or failed and waits for the owner's
 // go, takes no room in the window.
 func (s *Store) PendingStepTasks(ctx context.Context, limit int) ([]StepTask, error) {
-	rows, err := s.pool.Query(ctx, `SELECT t.vikunja_id, t.project
+	rows, err := s.pool.Query(ctx, `SELECT t.task_key, t.project
 		FROM tasks t
 		JOIN LATERAL (
 			SELECT s.merge_sha, s.position, s.after_argocd_app FROM post_merge_steps s
-			WHERE s.vikunja_id = t.vikunja_id AND s.merge_sha IS NOT NULL
-				AND s.bound_at = (SELECT max(bound_at) FROM post_merge_steps WHERE vikunja_id = t.vikunja_id)
+			WHERE s.vikunja_id = t.task_key AND s.merge_sha IS NOT NULL
+				AND s.bound_at = (SELECT max(bound_at) FROM post_merge_steps WHERE vikunja_id = t.task_key)
 				AND coalesce((post_merge_step_run(s.vikunja_id, s.merge_sha, s.position)).phase, '') <> 'Succeeded'
 			ORDER BY s.position LIMIT 1) n ON true
 		WHERE t.status NOT IN ('done', 'wont_do') AND n.after_argocd_app <> ''
-			AND (post_merge_step_run(t.vikunja_id, n.merge_sha, n.position)).name IS NULL
-		ORDER BY t.vikunja_id LIMIT $1`, limit)
+			AND (post_merge_step_run(t.task_key, n.merge_sha, n.position)).name IS NULL
+		ORDER BY t.task_key LIMIT $1`, limit)
 	if err != nil {
 		return nil, err
 	}

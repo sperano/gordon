@@ -3,11 +3,9 @@ package store
 import (
 	"context"
 	"errors"
-	"strconv"
 	"time"
 
 	"github.com/jackc/pgx/v5"
-	"github.com/sperano/gordon/internal/run"
 )
 
 // The web app's reads (internal/graph): a task's fields with its ids and
@@ -43,18 +41,6 @@ type RelatedView struct {
 	Task TaskView
 }
 
-// RunView is the current generation of a task's run.
-type RunView struct {
-	Name       string
-	Family     string
-	Variant    string
-	State      string
-	Phase      string
-	Generation int
-	CreatedAt  time.Time
-	UpdatedAt  time.Time
-}
-
 // TaskQuery selects tasks by status: the tasks of Project ("" for every
 // project) whose status is one of Statuses, at most Limit of each status,
 // the most recently changed.
@@ -87,9 +73,9 @@ type ParentView struct {
 
 // taskViewColumns are a TaskView's columns of tasks t, in scanTaskView's
 // order.
-const taskViewColumns = `t.id, coalesce(t.vikunja_id, 0), t.project, t.title, t.status, t.mode, coalesce(t.agent, ''),
+const taskViewColumns = `t.id, coalesce(t.vikunja_id, 0), t.task_key, t.project, t.title, t.status, t.mode, coalesce(t.agent, ''),
 	coalesce(t.effort, ''), t.flag_local, t.flag_manual_steps, t.flag_fix_suggestions, coalesce(t.cores, ''),
-	coalesce(t.memory, ''), t.created_at, t.updated_at,
+	coalesce(t.memory, ''), t.flag_auto_merge, t.created_at, t.updated_at,
 	t.archived_at IS NOT NULL, t.deleted_at IS NOT NULL,
 	CASE WHEN t.snoozed_until > now() THEN t.snoozed_until END, t.snoozed_for_blockers, ` + openBlockers + ``
 
@@ -107,9 +93,9 @@ const notActionable = `(coalesce(t.snoozed_until > now(), false) OR t.snoozed_fo
 func scanTaskView(row pgx.Row, leading ...any) (TaskView, error) {
 	var v TaskView
 	var status, mode string
-	dest := append(leading, &v.ID, &v.Row.VikunjaID, &v.Row.Project, &v.Row.Title, &status, &mode,
+	dest := append(leading, &v.ID, &v.Row.VikunjaID, &v.Row.Key, &v.Row.Project, &v.Row.Title, &status, &mode,
 		&v.Row.Agent, &v.Row.Effort, &v.Row.Local, &v.Row.ManualSteps, &v.Row.FixSuggestions, &v.Row.Cores,
-		&v.Row.Memory, &v.CreatedAt,
+		&v.Row.Memory, &v.Row.AutoMerge, &v.CreatedAt,
 		&v.UpdatedAt, &v.Archived, &v.Deleted, &v.Snooze.Until, &v.Snooze.ForBlockers, &v.OpenBlockers)
 	err := row.Scan(dest...)
 	v.Row.Status, v.Row.Mode = TaskStatus(status), TaskMode(mode)
@@ -218,24 +204,6 @@ func (s *Store) FirstParents(ctx context.Context, ids []int64) ([]ParentView, er
 	})
 }
 
-// TaskRuns reads the runs of a Vikunja task (runs.identity's task_id),
-// the most recently created first.
-func (s *Store) TaskRuns(ctx context.Context, vikunjaID int64) ([]RunView, error) {
-	rows, err := s.pool.Query(ctx, `SELECT name, family, coalesce(identity->>'variant', ''), state, phase,
-			generation, created_at, updated_at
-		FROM runs WHERE identity->>'task_id' = $1
-		ORDER BY created_at DESC, name`, strconv.FormatInt(vikunjaID, 10))
-	if err != nil {
-		return nil, err
-	}
-	return pgx.CollectRows(rows, func(r pgx.CollectableRow) (RunView, error) {
-		var v RunView
-		err := r.Scan(&v.Name, &v.Family, &v.Variant, &v.State, &v.Phase, &v.Generation, &v.CreatedAt, &v.UpdatedAt)
-		v.Family = string(run.ParseFamily(v.Family))
-		return v, err
-	})
-}
-
 // TaskPullRequests reads every agent pull request linked to a Vikunja
 // task, the highest number first.
 func (s *Store) TaskPullRequests(ctx context.Context, vikunjaID int64) ([]PRLink, error) {
@@ -243,16 +211,18 @@ func (s *Store) TaskPullRequests(ctx context.Context, vikunjaID int64) ([]PRLink
 }
 
 // PullRequestsOf reads every agent pull request linked to the Vikunja
-// tasks ids, by task id, then each task's highest number first.
+// tasks ids, with its recorded merge commit, by task id, then each
+// task's highest number first.
 func (s *Store) PullRequestsOf(ctx context.Context, ids []int64) ([]PRLink, error) {
-	rows, err := s.pool.Query(ctx, `SELECT repository, number, vikunja_id FROM task_pull_requests
-		WHERE vikunja_id = ANY($1) ORDER BY vikunja_id, number DESC, repository`, ids)
+	rows, err := s.pool.Query(ctx, `SELECT p.repository, p.number, p.vikunja_id, coalesce(m.merge_sha, '')
+		FROM task_pull_requests p LEFT JOIN pull_request_merges m USING (repository, number)
+		WHERE p.vikunja_id = ANY($1) ORDER BY p.vikunja_id, p.number DESC, p.repository`, ids)
 	if err != nil {
 		return nil, err
 	}
 	return pgx.CollectRows(rows, func(r pgx.CollectableRow) (PRLink, error) {
 		var l PRLink
-		err := r.Scan(&l.Repository, &l.Number, &l.TaskID)
+		err := r.Scan(&l.Repository, &l.Number, &l.TaskID, &l.MergeSHA)
 		return l, err
 	})
 }
@@ -286,7 +256,7 @@ func (s *Store) LastMessages(ctx context.Context, ids []int64) ([]TaskMessage, e
 	rows, err := s.pool.Query(ctx, `SELECT t.id, `+transcriptColumns+`
 		FROM tasks t CROSS JOIN LATERAL (
 			SELECT * FROM transcript_entries e
-			WHERE e.vikunja_id = t.vikunja_id AND e.kind = ANY($2)
+			WHERE e.vikunja_id = t.task_key AND e.kind = ANY($2)
 			ORDER BY `+transcriptOrderDesc("e.")+` LIMIT 1
 		) e `+reviewJoin+`
 		WHERE t.id = ANY($1)

@@ -307,7 +307,7 @@ func TestTaskTranscriptOrdersAndPages(t *testing.T) {
 	if _, err := s.SyncTasks(ctx, []store.TaskRow{taskRow(transcriptTask, store.StatusRunning), taskRow(6, store.StatusRunning)}, nil); err != nil {
 		t.Fatal(err)
 	}
-	gordonID, _, err := s.TaskByVikunjaID(ctx, transcriptTask)
+	gordonID, _, err := s.TaskByKey(ctx, transcriptTask)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -545,7 +545,7 @@ func TestTranscriptGrants(t *testing.T) {
 		t.Fatal(err)
 	}
 	defer rs.Close()
-	gordonID, _, err := owner.TaskByVikunjaID(ctx, transcriptTask)
+	gordonID, _, err := owner.TaskByKey(ctx, transcriptTask)
 	if err != nil {
 		t.Fatal(err)
 	}
