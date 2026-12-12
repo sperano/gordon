@@ -11,12 +11,18 @@ import (
 	"github.com/sperano/gordon/internal/profile"
 )
 
-// admit refuses a Task referencing a Secret its profile does not grant,
+// admit refuses a Task referencing a Secret its profile does not grant
+// (its own task's MCP token Secret aside, d's mcp_token_secret),
 // the check Hollingsworth's execution-profile admission makes: building
 // it here turns a Task Kelos would refuse into an explicit reject at
 // decision time instead of a dead-lettered submission.
-func (b Builder) admit(t kelos.Task, prof profile.Resolved) error {
+func (b Builder) admit(t kelos.Task, prof profile.Resolved, d Data) error {
 	granted := append(slices.Clone(b.Config.CommonSecrets), b.Config.Profiles[prof.Profile].Secrets...)
+	// The run's own task's MCP token Secret, which no profile lists: the
+	// admission policy grants a Task its task's alone, as here.
+	if own, ok := d["mcp_token_secret"].(string); ok {
+		granted = append(granted, own)
+	}
 	referenced, err := referencedSecrets(t)
 	if err != nil {
 		return err
