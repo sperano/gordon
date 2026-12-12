@@ -13,7 +13,7 @@ first argument. Nothing here is deployed by this repository.
 | `gordon mcp-token <identity>` | the owner's shell (or `kubectl exec` into the worker), once per key, to fill the identity's Secret or a workstation agent's MCP configuration; see "Cluster triage identity" and "Workstation agents" | none (no database) | the MCP signing key | none |
 | `gordon receiver` | Deployment behind the webhook ingress | receiver: see "Database rights" below | receiver URL, webhook keys, the routing file (the `/v2/` owner and settings checks) | none (no ServiceAccount token: `automountServiceAccountToken: false`) |
 | `gordon worker` | Deployment, no ingress (the agent MCP listener, when on, is reached in-cluster) | worker: see "Database rights" below | worker URL, Vikunja read and write tokens, the GitHub App's keys, the ntfy token, the MCP signing key | `get`, `list`, `create` and `delete` (drag-cancel, superseded reviews) on `kelos.dev` `tasks` in `kelos-agents`; once a project has an `ask_session` or the routing file has a `global_session` (see "Ask lane"), also `get` and `patch` on `kelos.dev` `sessions` and `get` and `create` on `pods/exec` there; with `GORDON_RUN_EVENTS=on` (see "Run events"), also `get` on `batch` `jobs`, `get` and `list` on `pods` and `get` on `pods/log` there; nothing else (no Secrets, no other pod access) |
-| `gordon web` | Deployment behind the owner's ingress and its forward auth (the API answers only the owner the forward auth names; see "Web API"), and, with `GORDON_API_LISTEN_ADDR`, a second route without forward auth to its token listener alone (see "API tokens") | web (only with `GORDON_DATABASE_URL_FILE`): see "Database rights" below | its database URL, when the API is on; fonderie's API token, when the builds are on (`GORDON_FONDERIE_TOKEN_FILE`, see "Builds"); with `GORDON_ACCOUNT_USAGE_DIR`, the subscription accounts' tokens (read only, to ask their providers for their usage) | none (`automountServiceAccountToken: false`) |
+| `gordon web` | Deployment behind the owner's ingress and its forward auth (the API answers only the owner the forward auth names; see "Web API"), and, with `GORDON_API_LISTEN_ADDR`, a second route without forward auth to its token listener alone (see "API tokens") | web (only with `GORDON_DATABASE_URL_FILE`): see "Database rights" below | its database URL, when the API is on; fonderie's API token, when the builds are on (`GORDON_FONDERIE_TOKEN_FILE`, see "Builds"); with `GORDON_ACCOUNT_USAGE_DIR`, the subscription accounts' tokens (read only, to ask their providers for their usage) | none (`automountServiceAccountToken: false`), unless `GORDON_PODS_NAMESPACE` is set: then its ServiceAccount token, with `list` on `pods` and `pods.metrics.k8s.io` in that namespace alone (see "Pods") |
 
 ### Database rights
 
@@ -249,6 +249,7 @@ at most five tries of a read that failed for a transient reason).
 | `GORDON_DATABASE_URL_FILE` | unset | the web role's URL: turns the web API on. Without it every `/api/` request answers 503 `{"error":"API not configured"}`. The mode starts whether the database answers or not; until it does, the API answers `database unavailable` |
 | `GORDON_FONDERIE_URL` | unset (off) | fonderie's base URL, for example `http://fonderie.fonderie.svc:8080` (no `/api/v1`): the web API relays its image-build queues and cancels (see "Builds"). Needs `GORDON_DATABASE_URL_FILE` and `GORDON_FONDERIE_TOKEN_FILE` (refused at start otherwise). Unset, `builds` answers status `OFF` and the page hides its link |
 | `GORDON_FONDERIE_TOKEN_FILE` | unset | fonderie's API bearer token (the content of fonderie's `FONDERIE_API_TOKEN_FILE`, the one vigie held): read at start (unreadable or empty refuses the start) and again on every call and stream connection, so a rotated Secret applies without a restart. Only with `GORDON_FONDERIE_URL` (refused at start alone) |
+| `GORDON_PODS_NAMESPACE` | unset (off) | web mode: the namespace whose live pods the pods page lists (the agents', `kelos-agents`; see "Pods"), read through `GORDON_KELOS_API_URL`, `GORDON_KELOS_TOKEN_FILE` and `GORDON_KELOS_CA_FILE` (in-cluster by default). Needs `GORDON_DATABASE_URL_FILE` (refused at start otherwise). Unset, `pods` answers status `OFF` and the page hides its link |
 | `GORDON_DISPATCH_CONFIG_FILE` | unset | the worker's dispatch file (mount the same one), checked by its own validation (its choices among them), not by the worker's step and wake checks against the routing file: its `core_labels` and `memory_labels` are the cores and memory choices `newTaskOptions`, `Task.coreChoices` and `Task.memoryChoices` list (see "Cores and memory choices"). Needs `GORDON_DATABASE_URL_FILE` (refused at start otherwise). Unset, they list no choice |
 | `GORDON_ROUTING_CONFIG_FILE` | — | required with `GORDON_DATABASE_URL_FILE`: its `policy.vikunja_owner` (the built-in `eric` when the file leaves it out; refused when empty) is the one user the API answers, and its `projects` are the projects `createTask` may name, with their ask sessions, and its agents and their efforts the ones a new task may take (the worker's file: the router decides each `create-task` against its own copy, so mount the same one) |
 | `GORDON_API_LISTEN_ADDR` | unset (off) | the token listener, for example `:8083`: the web API alone (`/api/graphql`, `/api/tasks/{id}/events`; no page of the app, 404), for native clients authenticated by an API token only, never by `X-authentik-*` (see "API tokens"). Needs `GORDON_DATABASE_URL_FILE`, and an address other than `GORDON_LISTEN_ADDR` and `GORDON_ADMIN_ADDR` (refused at start otherwise). Unset, there is no such listener and the settings page mints no token |
@@ -2096,6 +2097,41 @@ the page reads. It calls fonderie with `Authorization: Bearer` and
   admitted vigie's). The token is fonderie's bearer secret
   (`tofu/fonderie`), mirrored into Gordon's namespace.
 
+### Pods
+
+The pods page lists the live pods of the agents' namespace, when
+`GORDON_PODS_NAMESPACE` is set: what each is for, what it asks for and
+what metrics-server says it uses. The web mode reads them itself, when
+the page asks (no cache, no watch; the page reads again every 10 s).
+
+- **`pods`** (query): `status` (`OFF` without `GORDON_PODS_NAMESPACE`,
+  `UP`, or `DOWN` when the pod list or the run lookup failed, the cause
+  logged as `pods unavailable`, never shown), `namespace`, `metrics`
+  (false when metrics-server did not answer: every `usage` is null, the
+  cause logged as `pod metrics unavailable`), `truncated` (the namespace
+  held more than 500 pods: one list asks for 500) and `pods`, the
+  pending, running and unknown ones by name (never those that ended).
+  Each pod has its `phase`, `node`, `createdAt`, `startedAt`, ready
+  containers, restarts, its containers' summed `requests` and `limits`
+  and its `usage` (CPU in millicores, memory in bytes), and what it is
+  for: a run's pod (label `kelos.dev/task`) by its stored identity
+  (`kind: RUN`, a sentence such as "implementation of gordon task 7
+  with claude-opus", `taskId` the Gordon id, `project`, `agent` the
+  variant; a run Gordon has no row of is named "run <name>"); a warm
+  ask Session's (label `kelos.dev/session`) by the routing project
+  naming it (`SESSION`, "gordon ask chat bot with <variant>"); any
+  other by its `app.kubernetes.io/name` (`OTHER`). Weighs 1000 (a pod
+  and its run's row each).
+- **Kubernetes**: through `GORDON_KELOS_API_URL`, `GORDON_KELOS_TOKEN_FILE`
+  and `GORDON_KELOS_CA_FILE` (the worker's names, in-cluster by
+  default), so the web pod mounts its ServiceAccount token
+  (`automountServiceAccountToken: true`) and its ServiceAccount needs,
+  in that namespace only, `list` on `pods` and `list` on
+  `pods.metrics.k8s.io`: nothing else (no `get`, `watch`, logs, exec or
+  Secrets). The web pod needs egress to the API server.
+- **Database**: the run lookup reads `runs`' `name` and `identity`,
+  which the web role already reads.
+
 ### Task descriptions
 
 A task's description is its row's (`tasks.description`, v2 migration
@@ -2191,8 +2227,9 @@ Two pages write outside the task commands; both are the owner's only.
   routing file's `ask_session` (Session name, agent, turn timeout) and,
   from the transcripts, the last ask sent to it and the last reply it gave
   (task, time, and the turn's status when it did not end normally). It is
-  read-only. The web mode has no Kubernetes access, so whether the Session
-  exists, runs, idles or is suspended is not shown, and nothing restarts
+  read-only. The web mode reads no Session object (the pods page lists
+  only pods), so whether the Session exists, idles or is suspended is not
+  shown here, and nothing restarts
   it or refreshes its clone; the Session is the deployment's object and
   `ask_session` the routing file's, changed by a pull request there.
 - **`newProjectOptions`** is what the new-project form (`/projects/new`)

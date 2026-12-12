@@ -203,3 +203,26 @@ func TestImportWritesTheOrigin(t *testing.T) {
 		t.Fatalf("differences %q, want %q", got, want)
 	}
 }
+
+// TestVerifyAcceptsAKeptAskMode: a write keeps an ask row Vikunja reads
+// as do, and the verify passes on it; an ask row Vikunja reads as discuss
+// and a discuss row Vikunja reads as do are still differences.
+func TestVerifyAcceptsAKeptAskMode(t *testing.T) {
+	s, dbURL := storetest.Open(t)
+	f := newFake()
+	f.projects = []upstream.Project{{ID: alphaID, Title: "Alpha"}, {ID: betaID, Title: "Beta"}}
+	f.task(1, alphaID, false).task(2, alphaID, false, testConfig().Policy.DiscussLabel)
+	im := testImporter(t, s, f)
+	run(t, im, Options{Write: true})
+	storetest.Exec(t, dbURL, `UPDATE tasks SET mode = 'ask' WHERE vikunja_id = 1`)
+	run(t, im, Options{Write: true})
+	verifyClean(t, im, Options{})
+	if n := count(t, dbURL, `SELECT count(*) FROM tasks WHERE vikunja_id = 1 AND mode = 'ask'`); n != 1 {
+		t.Fatalf("plain task: %d ask rows after a write, want 1", n)
+	}
+	storetest.Exec(t, dbURL, `UPDATE tasks SET mode = CASE vikunja_id WHEN 1 THEN 'discuss' ELSE 'ask' END`)
+	rep := run(t, im, Options{})
+	if got, want := projectOf(t, rep, "alpha").Differences, []string{"task 1: mode", "task 2: mode"}; !slices.Equal(got, want) {
+		t.Fatalf("differences %q, want %q", got, want)
+	}
+}

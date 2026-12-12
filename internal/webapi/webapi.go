@@ -95,6 +95,9 @@ type Config struct {
 	Usage graph.UsageReader
 	// Choices are the cores and memory choices newTaskOptions lists.
 	Choices graph.Choices
+	// Pods reads the agents' namespace's pods (the pods query); nil
+	// while the deployment names none.
+	Pods graph.PodReader
 	// Now is the failure limiter's clock (time.Now when nil).
 	Now func() time.Time
 	Log *slog.Logger

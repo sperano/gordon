@@ -38,6 +38,9 @@ type Resolver struct {
 	// Usage reads an account's usage from its provider; nil answers
 	// every account's usage null.
 	Usage UsageReader
+	// Pods reads the agents' namespace's pods; nil while the deployment
+	// names none (status OFF).
+	Pods PodReader
 	// Now is the clock accountLimits assesses the limits against;
 	// nil is time.Now.
 	Now func() time.Time

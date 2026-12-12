@@ -59,7 +59,7 @@ func runWebConfig(t *testing.T, cfg config.Web, files fstest.MapFS, s webapi.Sto
 	ctx, cancel := context.WithCancel(context.Background())
 	a := newAddrs(listeners)
 	done := make(chan error, 1)
-	go func() { done <- serveWeb(ctx, cfg, files, s, log, a.on) }()
+	go func() { done <- serveWeb(ctx, cfg, files, s, nil, log, a.on) }()
 	stop := sync.OnceValue(func() error {
 		cancel()
 		return <-done
@@ -172,7 +172,7 @@ func TestWebReportsABusyAddress(t *testing.T) {
 		"admin listener: ": {ListenAddr: "127.0.0.1:0", AdminAddr: ln.Addr().String(), ShutdownGrace: testGrace},
 		"web listener: ":   {ListenAddr: ln.Addr().String(), AdminAddr: "127.0.0.1:0", ShutdownGrace: testGrace},
 	} {
-		err := serveWeb(context.Background(), cfg, fstest.MapFS{}, nil, slog.New(slog.DiscardHandler), nil)
+		err := serveWeb(context.Background(), cfg, fstest.MapFS{}, nil, nil, slog.New(slog.DiscardHandler), nil)
 		if err == nil || !strings.HasPrefix(err.Error(), name) {
 			t.Errorf("busy %s: %v, want an error starting with it", name, err)
 		}

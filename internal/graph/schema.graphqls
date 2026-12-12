@@ -583,7 +583,7 @@ type Task {
   messageModes: [MessageMode!]!
   "The agents setAgent takes: every configured agent, sorted; empty for a task of a project the configuration does not name."
   agents: [String!]!
-  "The projects moveTask takes: every configured project but the task's own, in the configuration's order; empty for a task of a project the configuration does not name."
+  "The projects moveTask takes: every configured project but the task's own, sorted by name; empty for a task of a project the configuration does not name."
   moveProjects: [String!]!
   """
   The task's description, in descriptionFormat: Vikunja's HTML (as the

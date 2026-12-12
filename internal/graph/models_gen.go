@@ -487,6 +487,55 @@ type PendingWake struct {
 	Members []ID `json:"members"`
 }
 
+type Pod struct {
+	Name string  `json:"name"`
+	Kind PodKind `json:"kind"`
+	// What the pod is for ("implementation of gordon task 7 with claude-opus"); empty for another pod with no app name.
+	Description string `json:"description"`
+	// The Gordon task a run works on; null for none.
+	TaskID *ID `json:"taskId,omitempty"`
+	// The run's or Session's project; null for none.
+	Project *string `json:"project,omitempty"`
+	// The run's or Session's agent variant; null for none.
+	Agent *string `json:"agent,omitempty"`
+	// Kubernetes' pod phase: Pending, Running or Unknown.
+	Phase string `json:"phase"`
+	// The node it is scheduled on; empty while unscheduled.
+	Node      string    `json:"node"`
+	CreatedAt time.Time `json:"createdAt"`
+	// When the kubelet started it; null before.
+	StartedAt *time.Time `json:"startedAt,omitempty"`
+	// Its ready containers, of containers.
+	Ready      int `json:"ready"`
+	Containers int `json:"containers"`
+	// Its containers' restarts.
+	Restarts int `json:"restarts"`
+	// Its containers' requests, summed.
+	Requests *PodResources `json:"requests"`
+	// Its containers' limits, summed (0 for one none sets).
+	Limits *PodResources `json:"limits"`
+	// What metrics-server says it uses now; null without a reading.
+	Usage *PodResources `json:"usage,omitempty"`
+}
+
+type PodResources struct {
+	// CPU in millicores.
+	CPUMillis   int64 `json:"cpuMillis"`
+	MemoryBytes int64 `json:"memoryBytes"`
+}
+
+type Pods struct {
+	Status PodsStatus `json:"status"`
+	// The namespace read; empty while OFF.
+	Namespace string `json:"namespace"`
+	// Whether metrics-server answered: without it every usage is null.
+	Metrics bool `json:"metrics"`
+	// Whether the namespace held more pods than one read lists.
+	Truncated bool `json:"truncated"`
+	// The live pods (pending, running or unknown), by name; empty unless UP.
+	Pods []Pod `json:"pods"`
+}
+
 // A project that has tasks, with the owner's marks on it.
 type ProjectEntry struct {
 	Name     string `json:"name"`
@@ -1388,6 +1437,126 @@ func (e *NotificationKind) UnmarshalJSON(b []byte) error {
 }
 
 func (e NotificationKind) MarshalJSON() ([]byte, error) {
+	var buf bytes.Buffer
+	e.MarshalGQL(&buf)
+	return buf.Bytes(), nil
+}
+
+type PodKind string
+
+const (
+	// A Gordon run's pod (its Kelos Task's).
+	PodKindRun PodKind = "RUN"
+	// A warm ask Session's pod: its project's, or named by its Session alone when the routing names no project for it.
+	PodKindSession PodKind = "SESSION"
+	// Any other pod of the namespace.
+	PodKindOther PodKind = "OTHER"
+)
+
+var AllPodKind = []PodKind{
+	PodKindRun,
+	PodKindSession,
+	PodKindOther,
+}
+
+func (e PodKind) IsValid() bool {
+	switch e {
+	case PodKindRun, PodKindSession, PodKindOther:
+		return true
+	}
+	return false
+}
+
+func (e PodKind) String() string {
+	return string(e)
+}
+
+func (e *PodKind) UnmarshalGQL(v any) error {
+	str, ok := v.(string)
+	if !ok {
+		return fmt.Errorf("enums must be strings")
+	}
+
+	*e = PodKind(str)
+	if !e.IsValid() {
+		return fmt.Errorf("%s is not a valid PodKind", str)
+	}
+	return nil
+}
+
+func (e PodKind) MarshalGQL(w io.Writer) {
+	_, _ = fmt.Fprint(w, strconv.Quote(e.String()))
+}
+
+func (e *PodKind) UnmarshalJSON(b []byte) error {
+	s, err := strconv.Unquote(string(b))
+	if err != nil {
+		return err
+	}
+	return e.UnmarshalGQL(s)
+}
+
+func (e PodKind) MarshalJSON() ([]byte, error) {
+	var buf bytes.Buffer
+	e.MarshalGQL(&buf)
+	return buf.Bytes(), nil
+}
+
+type PodsStatus string
+
+const (
+	// The deployment names no namespace.
+	PodsStatusOff PodsStatus = "OFF"
+	// The pods were read.
+	PodsStatusUp PodsStatus = "UP"
+	// Kubernetes or the database did not answer: no pod is listed.
+	PodsStatusDown PodsStatus = "DOWN"
+)
+
+var AllPodsStatus = []PodsStatus{
+	PodsStatusOff,
+	PodsStatusUp,
+	PodsStatusDown,
+}
+
+func (e PodsStatus) IsValid() bool {
+	switch e {
+	case PodsStatusOff, PodsStatusUp, PodsStatusDown:
+		return true
+	}
+	return false
+}
+
+func (e PodsStatus) String() string {
+	return string(e)
+}
+
+func (e *PodsStatus) UnmarshalGQL(v any) error {
+	str, ok := v.(string)
+	if !ok {
+		return fmt.Errorf("enums must be strings")
+	}
+
+	*e = PodsStatus(str)
+	if !e.IsValid() {
+		return fmt.Errorf("%s is not a valid PodsStatus", str)
+	}
+	return nil
+}
+
+func (e PodsStatus) MarshalGQL(w io.Writer) {
+	_, _ = fmt.Fprint(w, strconv.Quote(e.String()))
+}
+
+func (e *PodsStatus) UnmarshalJSON(b []byte) error {
+	s, err := strconv.Unquote(string(b))
+	if err != nil {
+		return err
+	}
+	return e.UnmarshalGQL(s)
+}
+
+func (e PodsStatus) MarshalJSON() ([]byte, error) {
 	var buf bytes.Buffer
 	e.MarshalGQL(&buf)
 	return buf.Bytes(), nil

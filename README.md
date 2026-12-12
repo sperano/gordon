@@ -328,6 +328,11 @@ labels, ntfy and auto-merge.
   `stream` (a hub following each run read: attempts, log readers, numbered
   updates, bounded replay and retained events, snapshots and subscriptions),
   `privacy` (the scan keeping private data out of the fixtures).
+- `internal/pods`: The web mode's read of the agents' namespace's live
+  pods for the pods page: `list` on pods and on metrics-server's pod usage
+  (a metrics failure leaves the usage out), each pod described from its
+  run's stored identity (`kelos.dev/task`), its warm ask Session's project
+  (`kelos.dev/session`) or its app name.
 - `internal/runstream`: The run events: each run's snapshot and updates,
   read in process from the `internal/podlog` hub, followed by the worker for
   every run of a task whose Kelos Task UID is known, and every fonderie
@@ -524,7 +529,9 @@ labels, ntfy and auto-merge.
   `tokens.graphqls`, `projects.graphqls`, `builds.graphqls`,
   `snooze.graphqls`, `priority.graphqls`, `resources.graphqls` (a task's
   `cores` and `memory` choices, and the dispatch file's choices in
-  `newTaskOptions`) and `notifications.graphqls`, gqlgen; `go generate
+  `newTaskOptions`), `notifications.graphqls` and `pods.graphqls`
+  (`pods`: the agents' live pods through `internal/pods`; status `OFF`
+  without one), gqlgen; `go generate
   ./internal/graph` rewrites `generated.go`, `models_gen.go` and the
   resolver stubs after a schema change) and its resolvers over the store's
   web reads: one query per screen (`task`, with its runs' `cost`; `inbox`,
@@ -717,7 +724,13 @@ labels, ntfy and auto-merge.
   `MintTokenForm.svelte`: minted with a name and an expiry, shown once,
   listed with their state and last use, revoked after a confirmation);
   `/projects/new` the new-project form (`src/lib/newproject.ts`,
-  `NewProjectForm.svelte`), which creates the onboarding task. `/builds` the
+  `NewProjectForm.svelte`), which creates the onboarding task. `/pods` the
+  pods page (`src/lib/PodsPage.svelte`, `src/lib/pods.ts`, linked from the
+  navigation once `pods` answers something other than `OFF`): the agents'
+  namespace's live pods, each described by what it is for, with its phase,
+  node, age, readiness, restarts, requests, limits and usage, under the
+  namespace's totals, read every few seconds while the tab is visible.
+  `/builds` the
   builds page (`src/lib/BuildsPage.svelte`, linked from the navigation once
   `builds` answers something other than `OFF`, hidden before that and on a
   failed read): fonderie's queues live from the `builds` subscription, read

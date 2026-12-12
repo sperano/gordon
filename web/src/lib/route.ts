@@ -15,6 +15,7 @@ export type Route =
 	| { page: 'settings'; project: string | null }
 	| { page: 'new-project' }
 	| { page: 'builds' }
+	| { page: 'pods' }
 	| { page: 'search' }
 	| { page: 'not-found' };
 
@@ -41,7 +42,7 @@ const SETTINGS_PATH = /^\/settings(?:\/([^/]+))?\/?$/;
  * list at /list and /list/{project}, the
  * new-task form at /new, a project's settings at /settings and
  * /settings/{project}, the new-project form at /projects/new, fonderie's
- * image builds at /builds, the task search at /search (its query in the
+ * image builds at /builds, the agents' pods at /pods, the task search at /search (its query in the
  * address's search part, search.ts queryOf). */
 export function routeOf(pathname: string): Route {
 	if (pathname === '/' || pathname === '/inbox' || pathname === '/inbox/') {
@@ -52,6 +53,9 @@ export function routeOf(pathname: string): Route {
 	}
 	if (pathname === '/builds' || pathname === '/builds/') {
 		return { page: 'builds' };
+	}
+	if (pathname === '/pods' || pathname === '/pods/') {
+		return { page: 'pods' };
 	}
 	if (pathname === '/search' || pathname === '/search/') {
 		return { page: 'search' };

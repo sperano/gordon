@@ -440,24 +440,55 @@ func TestTaskRelationsOf(t *testing.T) {
 	}
 }
 
-// TestSyncTasksKeepsAskOnlyWhileVikunjaSaysDo: a mode Vikunja can say
-// (discuss, by its label) replaces an ask row's, and a later do does not
-// bring ask back.
-func TestSyncTasksKeepsAskOnlyWhileVikunjaSaysDo(t *testing.T) {
-	s, dbURL := storetest.Open(t)
-	read := store.TaskRow{VikunjaID: 1, Project: "gordon", Title: "T", Mode: store.ModeDo}
-	if _, err := s.SyncTasks(ctx, []store.TaskRow{read}, nil); err != nil {
+// TestKeptMode: only an ask row Vikunja reads as do keeps its mode;
+// every other pair takes Vikunja's.
+func TestKeptMode(t *testing.T) {
+	for _, c := range []struct{ row, vikunja, want store.TaskMode }{
+		{store.ModeAsk, store.ModeDo, store.ModeAsk},
+		{store.ModeAsk, store.ModeDiscuss, store.ModeDiscuss},
+		{store.ModeAsk, store.ModeOps, store.ModeOps},
+		{store.ModeDo, store.ModeAsk, store.ModeAsk},
+		{store.ModeDo, store.ModeDiscuss, store.ModeDiscuss},
+		{store.ModeDiscuss, store.ModeDo, store.ModeDo},
+		{store.ModeDo, store.ModeDo, store.ModeDo},
+	} {
+		if got := store.KeptMode(c.row, c.vikunja); got != c.want {
+			t.Errorf("KeptMode(%s, %s) = %s, want %s", c.row, c.vikunja, got, c.want)
+		}
+	}
+}
+
+// allModes is every task mode, for the row and Vikunja's side of a pair.
+var allModes = []store.TaskMode{store.ModeAsk, store.ModeDo, store.ModeDiscuss, store.ModeOps,
+	store.ModeAWSApply, store.ModeAnsibleApply}
+
+// TestKeptModeSQLMirrorsKeptMode: for every pair of a row's mode and the
+// mode Vikunja reads, the sync's SQL leaves the row in KeptMode's mode.
+func TestKeptModeSQLMirrorsKeptMode(t *testing.T) {
+	s, _ := storetest.Open(t)
+	type pair struct{ row, vikunja store.TaskMode }
+	var pairs []pair
+	var rows []store.TaskRow
+	for _, r := range allModes {
+		for _, v := range allModes {
+			id := int64(len(pairs) + 1)
+			pairs = append(pairs, pair{r, v})
+			rows = append(rows, store.TaskRow{VikunjaID: id, Project: "gordon", Title: "T", Mode: r})
+		}
+	}
+	if _, err := s.SyncTasks(ctx, rows, nil); err != nil {
 		t.Fatal(err)
 	}
-	storetest.Exec(t, dbURL, `UPDATE tasks SET mode = 'ask' WHERE vikunja_id = 1`)
-	for _, c := range []struct{ vikunja, want store.TaskMode }{{store.ModeDo, store.ModeAsk},
-		{store.ModeDiscuss, store.ModeDiscuss}, {store.ModeDo, store.ModeDo}} {
-		read.Mode = c.vikunja
-		if _, err := s.SyncTasks(ctx, []store.TaskRow{read}, nil); err != nil {
-			t.Fatal(err)
-		}
-		if _, got, err := s.TaskByKey(ctx, 1); err != nil || got.Mode != c.want {
-			t.Fatalf("Vikunja says %s: mode %s, %v; want %s", c.vikunja, got.Mode, err, c.want)
+	for i := range rows {
+		rows[i].Mode = pairs[i].vikunja
+	}
+	if _, err := s.SyncTasks(ctx, rows, nil); err != nil {
+		t.Fatal(err)
+	}
+	for i, p := range pairs {
+		_, got, err := s.TaskByKey(ctx, rows[i].VikunjaID)
+		if want := store.KeptMode(p.row, p.vikunja); err != nil || got.Mode != want {
+			t.Errorf("row %s, Vikunja %s: mode %s, %v; want %s", p.row, p.vikunja, got.Mode, err, want)
 		}
 	}
 }
