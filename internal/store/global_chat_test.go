@@ -24,6 +24,10 @@ func TestGlobalChatEntriesAreIdempotentAndLatestFirst(t *testing.T) {
 		t.Fatal(err)
 	}
 	defer web.Close()
+	empty, err := web.GlobalChatEntries(ctx, -1, 2)
+	if err != nil || empty == nil || len(empty) != 0 {
+		t.Fatalf("empty GlobalChatEntries = %+v, %v; want non-nil empty slice", empty, err)
+	}
 	for _, e := range []store.GlobalChatEntry{
 		{Role: store.GlobalChatOwner, Body: "one", Key: "one"},
 		{Role: store.GlobalChatAssistant, Author: "claude-opus", Body: "two", Key: "two"},

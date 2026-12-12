@@ -1,5 +1,5 @@
 import { describe, expect, it, vi } from 'vitest';
-import { CHAT_PATH, chatApi } from './chat';
+import { CHAT_PATH, CHAT_READ_TIMEOUT_MS, chatApi } from './chat';
 import type { Fetch } from './api';
 
 describe('chatApi', () => {
@@ -7,7 +7,28 @@ describe('chatApi', () => {
 		const page = { entries: [{ id: 1, role: 'owner' as const, body: 'Hi', at: '2026-12-12T00:00:00Z' }] };
 		const fetchFn = vi.fn<Fetch>(async () => new Response(JSON.stringify(page), { status: 200 }));
 		expect(await chatApi(fetchFn).load()).toEqual(page);
-		expect(fetchFn).toHaveBeenCalledWith(CHAT_PATH, { method: 'GET', headers: { Accept: 'application/json' } });
+		expect(fetchFn).toHaveBeenCalledWith(CHAT_PATH, {
+			method: 'GET',
+			headers: { Accept: 'application/json' },
+			signal: expect.any(AbortSignal)
+		});
+	});
+
+	it('bounds a stalled conversation read', async () => {
+		vi.useFakeTimers();
+		try {
+			const fetchFn = vi.fn<Fetch>(async (_input, init) => {
+				return await new Promise<Response>((_resolve, reject) => {
+					init?.signal?.addEventListener('abort', () => reject(new Error('aborted')));
+				});
+			});
+			const load = chatApi(fetchFn).load();
+			const refusal = expect(load).rejects.toThrow('Gordon is unreachable');
+			await vi.advanceTimersByTimeAsync(CHAT_READ_TIMEOUT_MS);
+			await refusal;
+		} finally {
+			vi.useRealTimers();
+		}
 	});
 
 	it('sends an idempotent JSON message', async () => {

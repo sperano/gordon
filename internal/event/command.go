@@ -143,8 +143,8 @@ const AgentKeyPrefix = "mcp-"
 // command (store.Grant's row policy).
 const AgentCommandHeader = "X-Gordon-Agent-Command"
 
-// WebCommands are the commands the web app sends (its GraphQL
-// mutations): every command the owner sends through the /v2/ API, and
+// WebCommands are the commands the web app sends through GraphQL or
+// /v2/chat: every command the owner sends through the /v2/ API, and
 // create-task. Its database role may store no other (store.Grant's row
 // policy): never an agent's.
 var WebCommands = []CommandName{CommandStart, CommandCancel, CommandClose, CommandComplete, CommandReReview, CommandMergeWhenGreen,

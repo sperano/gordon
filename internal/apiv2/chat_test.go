@@ -30,7 +30,7 @@ func (f *fakeChat) Accept(_ context.Context, d store.Delivery) (int64, bool, err
 }
 
 func chatAPI(f *fakeChat) http.Handler {
-	return New(&fakeSchema{}, testBuild).WithOwner(testOwner).WithChat(ChatConfig{Store: f}).Handler()
+	return New(&fakeSchema{}, testBuild).WithOwner(testOwner).WithChat(ChatConfig{Store: f, Enabled: true}).Handler()
 }
 
 func TestChatReadsLatestSnapshot(t *testing.T) {
@@ -58,5 +58,31 @@ func TestChatStoresGlobalCommand(t *testing.T) {
 	var body map[string]any
 	if err := json.Unmarshal(f.d.Body, &body); err != nil || body["command"] != "chat" || body["text"] != "what changed?" {
 		t.Fatalf("body %s, %v", f.d.Body, err)
+	}
+}
+
+func TestChatRefusesPostsWhenGlobalSessionIsOff(t *testing.T) {
+	f := &fakeChat{}
+	h := New(&fakeSchema{}, testBuild).WithOwner(testOwner).WithChat(ChatConfig{Store: f}).Handler()
+	req := httptest.NewRequest(http.MethodPost, PathChat, strings.NewReader(`{"text":"what changed?"}`))
+	req.Header.Set(HeaderUsername, testOwner)
+	req.Header.Set(IdempotencyKeyHeader, "chat-1")
+	rec := httptest.NewRecorder()
+	h.ServeHTTP(rec, req)
+	if rec.Code != http.StatusServiceUnavailable || !strings.Contains(rec.Body.String(), "global chat is not configured") || f.d.DeliveryKey != "" {
+		t.Fatalf("answer %d %s, delivery %+v", rec.Code, rec.Body.String(), f.d)
+	}
+}
+
+func TestChatDuplicateReturnsNoCommand(t *testing.T) {
+	f := &fakeChat{dup: true}
+	req := httptest.NewRequest(http.MethodPost, PathChat, strings.NewReader(`{"text":"what changed?"}`))
+	req.Header.Set(HeaderUsername, testOwner)
+	req.Header.Set(IdempotencyKeyHeader, "chat-1")
+	rec := httptest.NewRecorder()
+	chatAPI(f).ServeHTTP(rec, req)
+	want := `{"delivery_key":"command/global/chat-1","duplicate":true}`
+	if rec.Code != http.StatusAccepted || strings.TrimSpace(rec.Body.String()) != want {
+		t.Fatalf("answer %d %s, want 202 %s", rec.Code, rec.Body.String(), want)
 	}
 }

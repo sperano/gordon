@@ -29,6 +29,7 @@
 	let entries = $state<ChatEntry[]>([]);
 	let loaded = $state(false);
 	let reading = false;
+	let readQueued = false;
 	let readError = $state<string | undefined>();
 	let text = $state('');
 	let sendError = $state<string | undefined>();
@@ -52,6 +53,7 @@
 
 	async function read() {
 		if (reading) {
+			readQueued = true;
 			return;
 		}
 		reading = true;
@@ -65,6 +67,10 @@
 			readError = e instanceof Error ? e.message : String(e);
 		} finally {
 			reading = false;
+			if (readQueued) {
+				readQueued = false;
+				void read();
+			}
 		}
 	}
 

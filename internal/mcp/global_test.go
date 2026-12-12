@@ -97,7 +97,7 @@ func TestGlobalChatReadsAnyTaskIncludingGordonOnly(t *testing.T) {
 		if err := json.Unmarshal(f.call(ToolGetTask, args).StructuredContent, &got); err != nil {
 			t.Fatal(err)
 		}
-		if got.ID != c.id || got.Project != c.project || got.Title != c.title || !got.Own {
+		if got.ID != c.id || got.Project != c.project || got.Title != c.title || got.Own {
 			t.Errorf("get_task(%d) = %+v", c.id, got)
 		}
 	}
@@ -145,9 +145,15 @@ func TestGlobalChatSearchesTasks(t *testing.T) {
 	if got := f.callError(ToolSearchTasks, `{"query":"task","limit":2}`); got != "task search unavailable, retry later" {
 		t.Errorf("failure %q", got)
 	}
-	for _, args := range []string{`{"query":""}`, `{"query":"x","limit":201}`} {
-		if a := f.rpc("tools/call", `{"name":"search_tasks","arguments":`+args+`}`); a.Error == nil {
-			t.Errorf("%s: want invalid params", args)
+	for _, c := range []struct{ args, want string }{
+		{`{"query":""}`, "query must be from 1 to 200 bytes"},
+		{`{"query":"   "}`, "query must be from 1 to 200 bytes"},
+		{`{"query":"x","limit":0}`, "limit must be from 1 to 200"},
+		{`{"query":"x","limit":201}`, "limit must be from 1 to 200"},
+	} {
+		a := f.rpc("tools/call", `{"name":"search_tasks","arguments":`+c.args+`}`)
+		if a.Error == nil || a.Error.Code != codeInvalidParams || a.Error.Message != c.want {
+			t.Errorf("%s: %+v, want invalid params %q", c.args, a.Error, c.want)
 		}
 	}
 }

@@ -53,6 +53,23 @@ describe('GlobalChatDialog', () => {
 		expect(area.value).toBe('');
 	});
 
+	it('queues the post-send read behind an in-flight poll', async () => {
+		let resolve!: (page: ChatPage) => void;
+		const first = new Promise<ChatPage>((done) => {
+			resolve = done;
+		});
+		const api = fakeApi(PAGE);
+		vi.mocked(api.load).mockImplementationOnce(() => first);
+		render(GlobalChatDialog, { api, newKey: () => 'key-1', onclose: () => {} });
+		const area = screen.getByRole<HTMLTextAreaElement>('textbox', { name: 'Message' });
+		await fireEvent.input(area, { target: { value: 'What next?' } });
+		await fireEvent.click(screen.getByRole('button', { name: 'Send' }));
+		expect(api.load).toHaveBeenCalledTimes(1);
+		resolve({ entries: [] });
+		await settle();
+		expect(api.load).toHaveBeenCalledTimes(2);
+	});
+
 	it('validates blank text and retries an uncertain send under the same key', async () => {
 		const api = fakeApi({ entries: [] });
 		vi.mocked(api.send).mockRejectedValueOnce(new Error('offline'));

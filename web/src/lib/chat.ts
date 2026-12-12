@@ -4,6 +4,7 @@ import { ApiError, type Fetch } from './api';
 
 export const CHAT_PATH = '/v2/chat';
 export const CHAT_POLL_MS = 2_000;
+export const CHAT_READ_TIMEOUT_MS = 5_000;
 
 export type ChatRole = 'owner' | 'assistant';
 
@@ -42,10 +43,18 @@ export function chatApi(fetchFn: Fetch): ChatApi {
 	return {
 		load: async () => {
 			let res: Response;
+			const controller = new AbortController();
+			const timeout = setTimeout(() => controller.abort(), CHAT_READ_TIMEOUT_MS);
 			try {
-				res = await fetchFn(CHAT_PATH, { method: 'GET', headers: { Accept: 'application/json' } });
+				res = await fetchFn(CHAT_PATH, {
+					method: 'GET',
+					headers: { Accept: 'application/json' },
+					signal: controller.signal
+				});
 			} catch {
 				throw new ApiError('Gordon is unreachable');
+			} finally {
+				clearTimeout(timeout);
 			}
 			if (!res.ok) {
 				throw new ApiError(await failure(res));

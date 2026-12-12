@@ -39,7 +39,7 @@ func (s *Store) GlobalChatEntries(ctx context.Context, after int64, limit int) (
 		return nil, err
 	}
 	defer rows.Close()
-	var out []GlobalChatEntry
+	out := []GlobalChatEntry{}
 	for rows.Next() {
 		var e GlobalChatEntry
 		if err := rows.Scan(&e.ID, &e.At, &e.Role, &e.Author, &e.Body, &e.Key); err != nil {

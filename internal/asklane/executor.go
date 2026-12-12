@@ -111,7 +111,8 @@ type ask struct {
 	chat    route.ChatSpec
 	global  bool
 	session string
-	// id is the message's request id; key the reply's transcript key.
+	// id is the message's request id; key is the reply's transcript key
+	// for an ask or global chat entry key for a chat.
 	id, key string
 	// gordonID is the task's Gordon id, read before the message is
 	// posted.
@@ -162,11 +163,7 @@ func (e *Executor) Execute(ctx context.Context, a action.Action) error {
 	if err != nil || done {
 		return err
 	}
-	if q.global {
-		if err := e.recordGlobalOwner(ctx, q); err != nil {
-			return err
-		}
-	} else {
+	if !q.global {
 		if q.gordonID, err = e.gordonID(ctx, q.spec.Task); err != nil {
 			return err
 		}
@@ -273,24 +270,22 @@ func (e *Executor) converse(ctx context.Context, target string, q ask, s kelos.S
 	}
 	defer stream.Close() //nolint:errcheck // the turn's outcome is read already
 	rt := newRuntime(stream)
-	var t *turn
 	locked := false
 	err = e.Store.WithTargetLock(waitCtx, target, func(context.Context) error {
 		locked = true
-		var err error
-		t, err = e.post(rt, q)
-		return err
+		t, err := e.post(rt, q)
+		if err != nil {
+			return err
+		}
+		if err := e.await(rt, t, q); err != nil {
+			return err
+		}
+		return e.record(ctx, q, t)
 	})
 	if err != nil && !locked {
 		return e.waitErr(waitCtx, fmt.Errorf("locking session %s: %w", q.session, err), errNoTime)
 	}
-	if err != nil {
-		return e.waitErr(waitCtx, err, errRunning)
-	}
-	if err := e.await(rt, t, q); err != nil {
-		return e.waitErr(waitCtx, err, errRunning)
-	}
-	return e.record(ctx, q, t)
+	return e.waitErr(waitCtx, err, errRunning)
 }
 
 // post finds the message in the runtime's journal, or posts it when the
@@ -362,6 +357,9 @@ func (e *Executor) record(ctx context.Context, q ask, t *turn) error {
 		body = fmt.Sprintf("(no reply: the session's turn ended %s)", t.status)
 	}
 	if q.global {
+		if err := e.recordGlobalOwner(ctx, q); err != nil {
+			return err
+		}
 		return e.Store.RecordGlobalChatEntry(ctx, store.GlobalChatEntry{Role: store.GlobalChatAssistant,
 			Author: q.chat.Variant, Body: body, Key: q.key})
 	}

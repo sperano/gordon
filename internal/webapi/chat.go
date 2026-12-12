@@ -28,7 +28,7 @@ func (a *API) chat(w http.ResponseWriter, r *http.Request) {
 		writeError(w, http.StatusMethodNotAllowed, ErrMethodNotAllowed)
 		return
 	}
-	if a.cfg.Chat == nil {
+	if a.cfg.Chat == nil || a.cfg.Routing.GlobalSession == nil {
 		writeError(w, http.StatusServiceUnavailable, ErrNotConfigured)
 		return
 	}

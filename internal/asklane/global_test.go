@@ -47,9 +47,27 @@ func TestGlobalChatPostedAndRecorded(t *testing.T) {
 
 func TestGlobalChatRecoveryUsesReplyKey(t *testing.T) {
 	h := newHarness(readySession(), &fakeRuntime{})
-	h.store.recorded = map[string]bool{"global-chat/web-chat-1/assistant": true}
+	h.store.chatRecorded = map[string]bool{"global-chat/web-chat-1/assistant": true}
 	done, err := h.ex.Recover(context.Background(), chatAction(t))
 	if err != nil || !done {
 		t.Fatalf("Recover = %v, %v; want done", done, err)
+	}
+}
+
+func TestGlobalChatRecoveryDoesNotUseTranscriptKeys(t *testing.T) {
+	h := newHarness(readySession(), &fakeRuntime{})
+	h.store.recorded = map[string]bool{"global-chat/web-chat-1/assistant": true}
+	done, err := h.ex.Recover(context.Background(), chatAction(t))
+	if err != nil || done {
+		t.Fatalf("Recover = %v, %v; want unrecorded", done, err)
+	}
+}
+
+func TestGlobalChatDoesNotRecordAQuestionBeforeItsTurn(t *testing.T) {
+	rt := &fakeRuntime{journal: []event{{Type: evUserMessage, TurnID: "turn-1"}}}
+	h := newHarness(readySession(), rt)
+	expectDeferred(t, h.ex.Execute(context.Background(), chatAction(t)), errBusy, LimitSession)
+	if len(h.store.chatEntries) != 0 {
+		t.Fatalf("entries %+v, want none before the turn is accepted", h.store.chatEntries)
 	}
 }

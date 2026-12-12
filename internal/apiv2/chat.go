@@ -26,7 +26,10 @@ type ChatStore interface {
 	Accept(ctx context.Context, d store.Delivery) (int64, bool, error)
 }
 
-type ChatConfig struct{ Store ChatStore }
+type ChatConfig struct {
+	Store   ChatStore
+	Enabled bool
+}
 
 func (a *API) WithChat(c ChatConfig) *API { a.chat = &c; return a }
 
@@ -49,6 +52,10 @@ func (a *API) chatRoute(w http.ResponseWriter, r *http.Request) {
 	}
 	if a.chat == nil {
 		writeJSON(w, http.StatusServiceUnavailable, Error{Error: "chat API not configured"})
+		return
+	}
+	if !a.chat.Enabled {
+		writeJSON(w, http.StatusServiceUnavailable, Error{Error: "global chat is not configured"})
 		return
 	}
 	select {

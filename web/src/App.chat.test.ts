@@ -40,15 +40,19 @@ describe('App global chat', () => {
 		expect(document.activeElement).toBe(screen.getByRole('textbox', { name: 'Message' }));
 	});
 
-	it('opens on bare c, leaves c typed in its text box alone, and hides on Escape', async () => {
+	it('opens on bare c, ignores c in an editable field, and hides on Escape', async () => {
 		mount();
 		await fireEvent.keyDown(document.body, { key: 'c' });
 		await settle();
 		const area = screen.getByRole('textbox', { name: 'Message' });
-		await fireEvent.keyDown(area, { key: 'c' });
-		expect(screen.getAllByRole('dialog')).toHaveLength(1);
 		await fireEvent.keyDown(area, { key: 'Escape' });
 		expect(screen.queryByRole('dialog')).toBeNull();
+		const editable = document.createElement('textarea');
+		document.body.append(editable);
+		editable.focus();
+		await fireEvent.keyDown(editable, { key: 'c' });
+		expect(screen.queryByRole('dialog')).toBeNull();
+		editable.remove();
 	});
 
 	it.each([{ ctrlKey: true }, { metaKey: true }, { altKey: true }])('leaves c with %o to the browser', async (modifier) => {
