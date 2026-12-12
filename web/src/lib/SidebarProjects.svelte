@@ -9,9 +9,11 @@
 		load: () => Promise<ProjectEntry[]>;
 		/** The project whose board is on screen; null for none. */
 		current: string | null;
+		/** Colors saved on this page since the project list was read. */
+		colors?: ReadonlyMap<string, string>;
 	}
 
-	let { load, current }: Props = $props();
+	let { load, current, colors = new Map() }: Props = $props();
 
 	let projects = $state<ProjectEntry[] | undefined>();
 	let failed = $state(false);
@@ -38,7 +40,7 @@
 			{#each projects as p (p.name)}
 				<li>
 					<a href={boardHref(p.name)} aria-current={current === p.name ? 'page' : undefined}
-						><ProjectColor color={p.color} /><span>{p.name}</span></a
+						><ProjectColor color={colors.has(p.name) ? colors.get(p.name)! : p.color} /><span>{p.name}</span></a
 					>
 				</li>
 			{/each}
