@@ -6,6 +6,7 @@
 	import { formatTime } from '../run/lib/format';
 	import { draggable, parentTone, type BoardParentTask } from './board';
 	import { age, modeLabel, taskHref } from './inbox';
+	import { priorityChip, priorityLabel } from './priority';
 	import { isRgbColor } from './settings';
 	import type { TaskSummary } from './thread';
 
@@ -64,6 +65,7 @@
 	<span class="meta">
 		<span>{modeLabel(task.mode)}</span>
 		{#if task.agent}<span>{task.agent}</span>{/if}
+		{#if task.priority}<span class={priorityChip(task.priority)} title="Priority">{priorityLabel(task.priority)}</span>{/if}
 		{#if task.archived}<span class="chip" title="Archived from Vikunja: read-only">archived</span>{/if}
 		{#if task.local}<span class="chip warning">local</span>{/if}
 		{#if task.manualSteps}<span class="chip attention">manual steps</span>{/if}

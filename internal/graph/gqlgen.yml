@@ -5,6 +5,7 @@ schema:
   - builds.graphqls
   - snooze.graphqls
   - resources.graphqls
+  - priority.graphqls
 exec:
   filename: generated.go
   package: graph

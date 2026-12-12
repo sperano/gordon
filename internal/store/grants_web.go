@@ -50,6 +50,10 @@ const (
 	webChunkInsert      = "attachment_id, n, data"
 )
 
+// webPriorityColumns are the tasks columns the web role updates for the
+// owner's priority (store.SetTaskPriority).
+const webPriorityColumns = "priority, updated_at"
+
 // webSnoozeColumns are the tasks columns the web role updates for the
 // owner's snooze (store.SnoozeTask); webDescriptionColumns are the
 // description editor's, and it updates no other field.
@@ -128,7 +132,7 @@ func sqlList(values []string) string {
 // project's settings (receiverSettingsColumns: never its name, never a
 // new row), the insert of a web command and its row's progress
 // (webInboxColumns), never a stored body, a task's snooze
-// (webSnoozeColumns), and the API tokens (webTokenInsert,
+// (webSnoozeColumns) and priority (webPriorityColumns), and the API tokens (webTokenInsert,
 // webTokenUpdate).
 func webGrants(name, revoke, usage string) []string {
 	if name == "" {
@@ -145,6 +149,7 @@ func webGrants(name, revoke, usage string) []string {
 		// writes, through the same code (settings.Apply).
 		"GRANT UPDATE (" + receiverSettingsColumns + ") ON project_settings TO " + role,
 		"GRANT UPDATE (" + webDescriptionColumns + ") ON tasks TO " + role,
+		"GRANT UPDATE (" + webPriorityColumns + ") ON tasks TO " + role,
 		"GRANT INSERT (" + workerInboxInsert + ") ON inbox TO " + role,
 		"GRANT SELECT (" + webInboxColumns + ") ON inbox TO " + role,
 		"GRANT SELECT, INSERT (" + webTokenInsert + "), UPDATE (" + webTokenUpdate + ") ON api_tokens TO " + role,

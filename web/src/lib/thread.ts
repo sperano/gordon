@@ -5,6 +5,7 @@ import { graphql, type Fetch } from './api';
 import type { MessageMode } from './commands';
 import type { DescriptionFormat } from './description';
 import type { TaskMode } from './inbox';
+import type { TaskPriority } from './priority';
 import type { RunStreamData } from '../run/lib/stored';
 import { AGENT_SUBTASKS_FIELDS, OWN_PROPOSAL_FIELDS, type AgentSubtasks, type OwnProposal } from './subtasks';
 import { TASK_BUILD_FIELDS, type TaskBuild } from './builds';
@@ -15,7 +16,7 @@ export const PAGE_LIMIT = 1000;
 const SUMMARY =
 	'id vikunjaId project title status mode agent effort cores memory local manualSteps fixSuggestions autoMerge archived ' +
 	'deleted createdAt updatedAt ' +
-	'snoozedUntil snoozedUntilUnblocked openBlockers';
+	'snoozedUntil snoozedUntilUnblocked openBlockers priority';
 
 /** An attachment's fields, as the task query and attachUploads read them. */
 export const ATTACHMENT_FIELDS = 'id vikunjaId fileName contentType size createdAt author url missing';
@@ -127,6 +128,8 @@ export interface TaskSummary {
 	snoozedUntilUnblocked?: boolean;
 	/** How many open tasks block it. Read by the task page only. */
 	openBlockers?: number;
+	/** The owner's priority of the task; null without one. Read by the task page and the board. */
+	priority?: TaskPriority | null;
 }
 
 export type RelatedTask = Pick<TaskSummary, 'id' | 'vikunjaId' | 'project' | 'title' | 'status'>;

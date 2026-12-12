@@ -8,6 +8,8 @@
 	import type { TaskBuild } from './builds';
 	import { buildHref, finishedLabel, stateTone } from './buildsview';
 	import { modeLabel } from './inbox';
+	import PriorityControl from './PriorityControl.svelte';
+	import { priorityChip, priorityLabel, type PriorityApi, type PriorityState } from './priority';
 	import RelationEditor, { type RelationEdits } from './RelationEditor.svelte';
 	import SnoozeControl from './SnoozeControl.svelte';
 	import { snoozable, snoozeLabel, type SnoozeApi, type SnoozeState } from './snooze';
@@ -27,7 +29,9 @@
 		builds = [],
 		edits,
 		snooze,
-		onsnooze = () => {}
+		onsnooze = () => {},
+		priority,
+		onpriority = () => {}
 	}: {
 		task: TaskSummary;
 		relations: Relations;
@@ -39,6 +43,10 @@
 		snooze?: SnoozeApi;
 		/** The task's snooze as a write answered it. */
 		onsnooze?: (state: SnoozeState) => void;
+		/** Sets the task's priority; without it the priority is only shown. */
+		priority?: PriorityApi;
+		/** The task's priority as a write answered it. */
+		onpriority?: (state: PriorityState) => void;
 	} = $props();
 
 	const ball = $derived(ballOf(task.status));
@@ -58,6 +66,7 @@
 	<p class="fields">
 		<a class="chip project" href={boardHref(task.project)} title="Back to the {task.project} board">{task.project}</a>
 		<span class="chip info">{modeLabel(task.mode)}</span>
+		{#if task.priority}<span class={priorityChip(task.priority)} title="Priority">priority {priorityLabel(task.priority)}</span>{/if}
 		<span class="chip">{task.agent ?? 'default agent'}</span>
 		{#if task.effort}<span class="chip">effort {task.effort}</span>{/if}
 		<span class="chip" title="The cores its runs request; default: its labels decide">cores {task.cores || DEFAULT_CHOICE}</span>
@@ -81,6 +90,9 @@
 		<span class="chip ball {ball.holder}">{ball.label}</span>
 		{#if snoozed}<span class="chip info">{snoozed}</span>{/if}
 	</p>
+	{#if priority && !task.archived}
+		<PriorityControl {task} api={priority} onchange={onpriority} />
+	{/if}
 	{#if snooze && snoozable(task)}
 		<SnoozeControl {task} api={snooze} onchange={onsnooze} />
 	{/if}

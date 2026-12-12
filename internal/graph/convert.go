@@ -18,11 +18,15 @@ func Summary(v store.TaskView) (TaskSummary, error) {
 	if !mode.IsValid() {
 		return TaskSummary{}, fmt.Errorf("task %d: unknown mode %q", v.ID, v.Row.Mode)
 	}
+	priority, err := priorityEnum(v.Priority)
+	if err != nil {
+		return TaskSummary{}, fmt.Errorf("task %d: %w", v.ID, err)
+	}
 	return TaskSummary{ID: ID(v.ID), VikunjaID: vikunjaID(v.Row.VikunjaID), Project: v.Row.Project, Title: v.Row.Title,
 		Status: status, Mode: mode, Agent: optional(v.Row.Agent), Effort: optional(v.Row.Effort),
 		Local: v.Row.Local, ManualSteps: v.Row.ManualSteps, FixSuggestions: v.Row.FixSuggestions,
 		AutoMerge: v.Row.AutoMerge, Archived: v.Archived, Deleted: v.Deleted, CreatedAt: v.CreatedAt, UpdatedAt: v.UpdatedAt, SnoozedUntil: v.Snooze.Until,
-		SnoozedUntilUnblocked: v.Snooze.ForBlockers, OpenBlockers: v.OpenBlockers}, nil
+		SnoozedUntilUnblocked: v.Snooze.ForBlockers, OpenBlockers: v.OpenBlockers, Priority: priority}, nil
 }
 
 // vikunjaID is a task's Vikunja id as the schema gives it: null for a

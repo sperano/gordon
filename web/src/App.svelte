@@ -35,6 +35,7 @@
 	import { relationsApi } from './lib/relations';
 	import { routeOf } from './lib/route';
 	import { queryOf, searchTasks, SEARCH_PATH } from './lib/search';
+	import { priorityApi } from './lib/priority';
 	import { snoozeApi } from './lib/snooze';
 	import { settingsApi, settingsHref } from './lib/settings';
 	import { boardProject, loadProjects as readProjects } from './lib/sidebar';
@@ -151,6 +152,7 @@
 	const relations = $derived(relationsApi(fetchFn));
 	const attach = $derived(attachApi(fetchFn));
 	const snooze = $derived(snoozeApi(fetchFn));
+	const priority = $derived(priorityApi(fetchFn));
 	let adding = $state(false);
 	/** The board or list on screen, told of each task stored so it reads until the task shows. */
 	let boardPage = $state<{ created: (project: string) => void } | undefined>();
@@ -238,6 +240,7 @@
 					decide={(decision, id, key, proposals) => sendDecision(fetchFn, decision, id, key, proposals)}
 					{attach}
 					{snooze}
+					{priority}
 					{newKey}
 					{now}
 				/>

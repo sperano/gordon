@@ -73,6 +73,8 @@ type Store interface {
 	TokenStore
 	// ProjectMarkStore is the project marks' (favorite, archived).
 	ProjectMarkStore
+	// SetTaskPriority sets a task's priority (store.Store.SetTaskPriority).
+	SetTaskPriority(ctx context.Context, id int64, p store.TaskPriority) (bool, error)
 	// SnoozeTask sets a task's snooze (store.Store.SnoozeTask).
 	SnoozeTask(ctx context.Context, id int64, s store.Snooze) (store.Snooze, error)
 	// AgentSubtasksOf are the subtasks the agent of task (its Vikunja id)
