@@ -1,0 +1,147 @@
+import { describe, expect, it } from 'vitest';
+import type { Fetch } from './api';
+import { formatCores, formatMemory, loadPods, loadPodsStatus, percent, podStats, PODS_QUERY } from './pods';
+import { pod, podsOf } from './pods.fixture';
+
+const MIB = 1024 ** 2;
+const GIB = 1024 ** 3;
+
+describe('formatCores', () => {
+	it.each([
+		[0, '0m'],
+		[250, '250m'],
+		[999, '999m'],
+		[1000, '1.00 core'],
+		[1500, '1.50 cores'],
+		[12_345, '12.35 cores']
+	])('writes %d millicores as %s', (millis, want) => {
+		expect(formatCores(millis)).toBe(want);
+	});
+});
+
+describe('formatMemory', () => {
+	it.each([
+		[0, '0 MiB'],
+		[200 * MIB, '200 MiB'],
+		[GIB - 1, '1024 MiB'],
+		[GIB, '1.0 GiB'],
+		[8.25 * GIB, '8.3 GiB']
+	])('writes %d bytes as %s', (bytes, want) => {
+		expect(formatMemory(bytes)).toBe(want);
+	});
+});
+
+describe('percent', () => {
+	it('is the whole share, null of nothing', () => {
+		expect(percent(1500, 4000)).toBe(38);
+		expect(percent(5, 0)).toBeNull();
+	});
+});
+
+describe('podStats', () => {
+	it('sums the pods, finds the busiest, hungriest and oldest, and groups by node and agent', () => {
+		const a = pod({ name: 'a', agent: 'claude-opus', node: 'n2', restarts: 1 });
+		const b = pod({
+			name: 'b',
+			agent: 'codex-sol',
+			node: 'n1',
+			startedAt: '2026-12-12T09:00:00Z',
+			usage: { cpuMillis: 4000, memoryBytes: 100 * MIB }
+		});
+		const c = pod({
+			name: 'c',
+			agent: 'claude-opus',
+			node: 'n2',
+			phase: 'Pending',
+			startedAt: null,
+			usage: null
+		});
+		const s = pod({
+			name: 's',
+			kind: 'SESSION',
+			agent: 'claude-opus',
+			node: 'n1',
+			taskId: null,
+			restarts: 2
+		});
+		const st = podStats([a, b, c, s]);
+		expect(st).toEqual({
+			pods: 4,
+			running: 3,
+			pending: 1,
+			usage: { cpuMillis: 7000, memoryBytes: 1124 * MIB },
+			requests: { cpuMillis: 8000, memoryBytes: 8 * GIB },
+			limits: { cpuMillis: 0, memoryBytes: 32 * GIB },
+			restarts: 3,
+			busiest: b,
+			hungriest: a,
+			oldest: b,
+			nodes: [
+				{
+					node: 'n1',
+					pods: 2,
+					usage: { cpuMillis: 5500, memoryBytes: 612 * MIB }
+				},
+				{
+					node: 'n2',
+					pods: 2,
+					usage: { cpuMillis: 1500, memoryBytes: 512 * MIB }
+				}
+			],
+			agents: [
+				['claude-opus', 2],
+				['codex-sol', 1]
+			]
+		});
+	});
+
+	it('takes a pod not started yet by its creation for the oldest', () => {
+		const late = pod({ name: 'late', startedAt: '2026-12-12T11:00:00Z' });
+		const unstarted = pod({
+			name: 'unstarted',
+			createdAt: '2026-12-12T10:30:00Z',
+			startedAt: null
+		});
+		expect(podStats([late, unstarted]).oldest).toBe(unstarted);
+	});
+
+	it('has no busiest, hungriest or oldest without pods or readings', () => {
+		expect(podStats([])).toMatchObject({
+			pods: 0,
+			busiest: null,
+			hungriest: null,
+			oldest: null,
+			nodes: [],
+			agents: []
+		});
+		const st = podStats([pod({ usage: null })]);
+		expect(st.busiest).toBeNull();
+		expect(st.hungriest).toBeNull();
+		expect(st.usage).toEqual({ cpuMillis: 0, memoryBytes: 0 });
+	});
+});
+
+describe('loadPods', () => {
+	it('sends the pods query and answers its pods', async () => {
+		const answer = podsOf([pod()]);
+		const bodies: unknown[] = [];
+		const fetchFn: Fetch = async (_input, init) => {
+			bodies.push(JSON.parse(init.body as string));
+			return new Response(JSON.stringify({ data: { pods: answer } }), {
+				status: 200
+			});
+		};
+		expect(await loadPods(fetchFn)).toEqual(answer);
+		expect(bodies).toEqual([{ query: PODS_QUERY, variables: {} }]);
+	});
+
+	it('reads the status alone', async () => {
+		const bodies: unknown[] = [];
+		const fetchFn: Fetch = async (_input, init) => {
+			bodies.push(JSON.parse(init.body as string));
+			return new Response(JSON.stringify({ data: { pods: { status: 'OFF' } } }), { status: 200 });
+		};
+		expect(await loadPodsStatus(fetchFn)).toBe('OFF');
+		expect(bodies).toEqual([{ query: '{ pods { status } }', variables: {} }]);
+	});
+});

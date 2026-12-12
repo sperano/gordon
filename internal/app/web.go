@@ -12,6 +12,8 @@ import (
 	"github.com/sperano/gordon/internal/graph"
 	"github.com/sperano/gordon/internal/intake"
 	"github.com/sperano/gordon/internal/metrics"
+	"github.com/sperano/gordon/internal/podlog/kube"
+	"github.com/sperano/gordon/internal/pods"
 	"github.com/sperano/gordon/internal/store"
 	"github.com/sperano/gordon/internal/usage"
 	"github.com/sperano/gordon/internal/web"
@@ -39,28 +41,50 @@ const (
 func Web(ctx context.Context, cfg config.Web, log *slog.Logger, onListen OnListen) error {
 	if cfg.DatabaseURL == "" {
 		log.Info("web API off: no database URL")
-		return serveWeb(ctx, cfg, web.Dist(), nil, log, onListen)
+		return serveWeb(ctx, cfg, web.Dist(), nil, nil, log, onListen)
 	}
 	s, err := store.Connect(ctx, cfg.DatabaseURL)
 	if err != nil {
 		return err
 	}
 	defer s.Close()
-	return serveWeb(ctx, cfg, web.Dist(), s, log, onListen)
+	pr, err := podReader(cfg, s, log)
+	if err != nil {
+		return err
+	}
+	return serveWeb(ctx, cfg, web.Dist(), s, pr, log, onListen)
+}
+
+// podReader is the pods page's reader of cfg.Pods, describing the pods
+// from runs: nil (the page off) without cfg.Pods. It only builds the
+// clients: nothing is read before the page asks.
+func podReader(cfg config.Web, runs pods.Runs, log *slog.Logger) (graph.PodReader, error) {
+	if cfg.Pods == nil {
+		return nil, nil
+	}
+	rc := kube.RESTConfig(cfg.Pods.APIURL, cfg.Pods.TokenFile, cfg.Pods.CAFile)
+	r, err := pods.New(rc, cfg.Pods.Namespace, runs, pods.SessionsOf(cfg.Routing.Projects), log)
+	if err != nil {
+		return nil, err
+	}
+	return r, nil
 }
 
 // serveWeb serves files as the web app and, when s is not nil, the API
-// reading s: both on the public listener, probes and metrics on the
+// reading s (and the pods through pr, when not nil): both on the public listener, probes and metrics on the
 // admin one, and with cfg.APIListenAddr the API alone on the token
 // listener; its shutdown ends the API's event streams. With
 // cfg.FonderieURL and the API it follows fonderie's build queues
-// (buildsRelay) until ctx ends. It holds no Kubernetes right, and no
-// token but fonderie's and the subscription accounts' it reads from
+// (buildsRelay) until ctx ends. Its only Kubernetes rights are pr's
+// reads (the pods page, when configured, with the ServiceAccount token
+// cfg.Pods names), and it holds no other token but fonderie's and the
+// subscription accounts' it reads from
 // cfg.UsageDir to ask their providers for their usage; readiness needs
 // the app's entry page (not the database: the app still loads without
 // it, and the API answers 503 meanwhile; nor fonderie: the builds say
 // it is down).
-func serveWeb(ctx context.Context, cfg config.Web, files fs.FS, s webapi.Store, log *slog.Logger, onListen OnListen) error {
+func serveWeb(ctx context.Context, cfg config.Web, files fs.FS, s webapi.Store, pr graph.PodReader, log *slog.Logger,
+	onListen OnListen) error {
 	h, err := web.New(files)
 	if err != nil {
 		return err
@@ -74,6 +98,7 @@ func serveWeb(ctx context.Context, cfg config.Web, files fs.FS, s webapi.Store, 
 	relay := buildsRelay(cfg, s, log)
 	ac := apiConfig(cfg, tokensOn, log)
 	ac.Fonderie = fonderieOf(relay)
+	ac.Pods = pr
 	api := webAPI(s, ac, public, tokens)
 	public.Handler = webMux(h, api.Handler())
 	tokens.Handler = tokenMux(api.TokenHandler())

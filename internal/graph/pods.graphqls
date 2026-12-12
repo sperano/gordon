@@ -1,0 +1,75 @@
+# The live pods of the agents' namespace (the pods page): what each is
+# for, what it asked for and what metrics-server says it uses. Off unless
+# the deployment sets GORDON_PODS_NAMESPACE.
+
+extend type Query {
+  "The agents' namespace's live pods now; status OFF when the deployment names no namespace (the page hides its link)."
+  pods: Pods!
+}
+
+enum PodsStatus {
+  "The deployment names no namespace."
+  OFF
+  "The pods were read."
+  UP
+  "Kubernetes or the database did not answer: no pod is listed."
+  DOWN
+}
+
+type Pods {
+  status: PodsStatus!
+  "The namespace read; empty while OFF."
+  namespace: String!
+  "Whether metrics-server answered: without it every usage is null."
+  metrics: Boolean!
+  "Whether the namespace held more pods than one read lists."
+  truncated: Boolean!
+  "The live pods (pending, running or unknown), by name; empty unless UP."
+  pods: [Pod!]!
+}
+
+enum PodKind {
+  "A Gordon run's pod (its Kelos Task's)."
+  RUN
+  "A project's warm ask Session's pod."
+  SESSION
+  "Any other pod of the namespace."
+  OTHER
+}
+
+type Pod {
+  name: String!
+  kind: PodKind!
+  "What the pod is for (\"implementation of gordon task 7 with claude-opus\"); empty for another pod with no app name."
+  description: String!
+  "The Gordon task a run works on; null for none."
+  taskId: ID
+  "The run's or Session's project; null for none."
+  project: String
+  "The run's or Session's agent variant; null for none."
+  agent: String
+  "Kubernetes' pod phase: Pending, Running or Unknown."
+  phase: String!
+  "The node it is scheduled on; empty while unscheduled."
+  node: String!
+  createdAt: Time!
+  "When the kubelet started it; null before."
+  startedAt: Time
+  "Its ready containers, of containers."
+  ready: Int!
+  containers: Int!
+  "Its containers' restarts."
+  restarts: Int!
+  "Its containers' requests, summed."
+  requests: PodResources!
+  "Its containers' limits, summed (0 for one none sets)."
+  limits: PodResources!
+  "What metrics-server says it uses now; null without a reading."
+  usage: PodResources
+}
+
+type PodResources {
+  "CPU in millicores."
+  cpuMillis: Int64!
+  memoryBytes: Int64!
+}

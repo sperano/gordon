@@ -6,6 +6,7 @@ import (
 
 	"github.com/sperano/gordon/internal/dispatch"
 	"github.com/sperano/gordon/internal/intake"
+	"github.com/sperano/gordon/internal/kelos"
 	"github.com/sperano/gordon/internal/profile"
 	"github.com/sperano/gordon/internal/usage"
 )
@@ -58,6 +59,19 @@ type Web struct {
 	// choices newTaskOptions lists. Empty while the file is unset.
 	CoreChoices   map[string]int
 	MemoryChoices map[string]string
+	// Pods is where the pods page reads the agents' pods; nil (the
+	// default) turns the page off.
+	Pods *Pods
+}
+
+// Pods is the pods page's Kubernetes read: the namespace, and the API
+// server (GORDON_KELOS_API_URL, _TOKEN_FILE and _CA_FILE, the worker's
+// names, in-cluster by default).
+type Pods struct {
+	Namespace string
+	APIURL    string
+	TokenFile string
+	CAFile    string
 }
 
 // LoadWeb reads the web mode's configuration.
@@ -77,6 +91,7 @@ func LoadWeb(env Getenv) (Web, error) {
 	c.FonderieURL, c.FonderieTokenFile = r.fonderie(c)
 	c.UsageDir, c.UsageEvery = r.accountUsage(c)
 	c.CoreChoices, c.MemoryChoices = r.resourceChoices(c)
+	c.Pods = r.pods(c)
 	return c, r.err()
 }
 
@@ -102,6 +117,23 @@ func (r *reader) resourceChoices(c Web) (map[string]int, map[string]string) {
 		return nil, nil
 	}
 	return d.CoreLabels, d.MemoryLabels
+}
+
+// pods reads the pods page's namespace and API server: nil without
+// GORDON_PODS_NAMESPACE. It needs the database: the pods are described
+// from their runs' rows.
+func (r *reader) pods(c Web) *Pods {
+	ns := r.str("GORDON_PODS_NAMESPACE", "")
+	if ns == "" {
+		return nil
+	}
+	if c.DatabaseURL == "" {
+		r.fail("GORDON_PODS_NAMESPACE needs GORDON_DATABASE_URL_FILE: the pods are served by the web API")
+		return nil
+	}
+	return &Pods{Namespace: ns, APIURL: r.baseURL("GORDON_KELOS_API_URL", kelos.InClusterURL),
+		TokenFile: r.str("GORDON_KELOS_TOKEN_FILE", kelos.InClusterTokenFile),
+		CAFile:    r.str("GORDON_KELOS_CA_FILE", kelos.InClusterCAFile)}
 }
 
 // fonderie reads fonderie's URL and token file: both or neither, and

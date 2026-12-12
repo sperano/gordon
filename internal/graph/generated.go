@@ -350,6 +350,38 @@ type ComplexityRoot struct {
 		Members func(childComplexity int) int
 	}
 
+	Pod struct {
+		Agent       func(childComplexity int) int
+		Containers  func(childComplexity int) int
+		CreatedAt   func(childComplexity int) int
+		Description func(childComplexity int) int
+		Kind        func(childComplexity int) int
+		Limits      func(childComplexity int) int
+		Name        func(childComplexity int) int
+		Node        func(childComplexity int) int
+		Phase       func(childComplexity int) int
+		Project     func(childComplexity int) int
+		Ready       func(childComplexity int) int
+		Requests    func(childComplexity int) int
+		Restarts    func(childComplexity int) int
+		StartedAt   func(childComplexity int) int
+		TaskID      func(childComplexity int) int
+		Usage       func(childComplexity int) int
+	}
+
+	PodResources struct {
+		CPUMillis   func(childComplexity int) int
+		MemoryBytes func(childComplexity int) int
+	}
+
+	Pods struct {
+		Metrics   func(childComplexity int) int
+		Namespace func(childComplexity int) int
+		Pods      func(childComplexity int) int
+		Status    func(childComplexity int) int
+		Truncated func(childComplexity int) int
+	}
+
 	ProjectEntry struct {
 		Archived func(childComplexity int) int
 		Color    func(childComplexity int) int
@@ -405,6 +437,7 @@ type ComplexityRoot struct {
 		NewTaskOptions    func(childComplexity int) int
 		Notifications     func(childComplexity int) int
 		ParseQuickAdd     func(childComplexity int, line string, project *string) int
+		Pods              func(childComplexity int) int
 		ProjectList       func(childComplexity int) int
 		ProjectSettings   func(childComplexity int, project *string) int
 		Projects          func(childComplexity int) int
@@ -737,6 +770,7 @@ type QueryResolver interface {
 	Builds(ctx context.Context) (*Builds, error)
 	BuildOutput(ctx context.Context, taskName string) (*RunStream, error)
 	Notifications(ctx context.Context) (*Notifications, error)
+	Pods(ctx context.Context) (*Pods, error)
 }
 type SubscriptionResolver interface {
 	Builds(ctx context.Context) (<-chan *Builds, error)
@@ -2148,6 +2182,147 @@ func (e *executableSchema) Complexity(ctx context.Context, typeName, field strin
 
 		return e.ComplexityRoot.PendingWake.Members(childComplexity), true
 
+	case "Pod.agent":
+		if e.ComplexityRoot.Pod.Agent == nil {
+			break
+		}
+
+		return e.ComplexityRoot.Pod.Agent(childComplexity), true
+	case "Pod.containers":
+		if e.ComplexityRoot.Pod.Containers == nil {
+			break
+		}
+
+		return e.ComplexityRoot.Pod.Containers(childComplexity), true
+	case "Pod.createdAt":
+		if e.ComplexityRoot.Pod.CreatedAt == nil {
+			break
+		}
+
+		return e.ComplexityRoot.Pod.CreatedAt(childComplexity), true
+	case "Pod.description":
+		if e.ComplexityRoot.Pod.Description == nil {
+			break
+		}
+
+		return e.ComplexityRoot.Pod.Description(childComplexity), true
+	case "Pod.kind":
+		if e.ComplexityRoot.Pod.Kind == nil {
+			break
+		}
+
+		return e.ComplexityRoot.Pod.Kind(childComplexity), true
+	case "Pod.limits":
+		if e.ComplexityRoot.Pod.Limits == nil {
+			break
+		}
+
+		return e.ComplexityRoot.Pod.Limits(childComplexity), true
+	case "Pod.name":
+		if e.ComplexityRoot.Pod.Name == nil {
+			break
+		}
+
+		return e.ComplexityRoot.Pod.Name(childComplexity), true
+	case "Pod.node":
+		if e.ComplexityRoot.Pod.Node == nil {
+			break
+		}
+
+		return e.ComplexityRoot.Pod.Node(childComplexity), true
+	case "Pod.phase":
+		if e.ComplexityRoot.Pod.Phase == nil {
+			break
+		}
+
+		return e.ComplexityRoot.Pod.Phase(childComplexity), true
+	case "Pod.project":
+		if e.ComplexityRoot.Pod.Project == nil {
+			break
+		}
+
+		return e.ComplexityRoot.Pod.Project(childComplexity), true
+	case "Pod.ready":
+		if e.ComplexityRoot.Pod.Ready == nil {
+			break
+		}
+
+		return e.ComplexityRoot.Pod.Ready(childComplexity), true
+	case "Pod.requests":
+		if e.ComplexityRoot.Pod.Requests == nil {
+			break
+		}
+
+		return e.ComplexityRoot.Pod.Requests(childComplexity), true
+	case "Pod.restarts":
+		if e.ComplexityRoot.Pod.Restarts == nil {
+			break
+		}
+
+		return e.ComplexityRoot.Pod.Restarts(childComplexity), true
+	case "Pod.startedAt":
+		if e.ComplexityRoot.Pod.StartedAt == nil {
+			break
+		}
+
+		return e.ComplexityRoot.Pod.StartedAt(childComplexity), true
+	case "Pod.taskId":
+		if e.ComplexityRoot.Pod.TaskID == nil {
+			break
+		}
+
+		return e.ComplexityRoot.Pod.TaskID(childComplexity), true
+	case "Pod.usage":
+		if e.ComplexityRoot.Pod.Usage == nil {
+			break
+		}
+
+		return e.ComplexityRoot.Pod.Usage(childComplexity), true
+
+	case "PodResources.cpuMillis":
+		if e.ComplexityRoot.PodResources.CPUMillis == nil {
+			break
+		}
+
+		return e.ComplexityRoot.PodResources.CPUMillis(childComplexity), true
+	case "PodResources.memoryBytes":
+		if e.ComplexityRoot.PodResources.MemoryBytes == nil {
+			break
+		}
+
+		return e.ComplexityRoot.PodResources.MemoryBytes(childComplexity), true
+
+	case "Pods.metrics":
+		if e.ComplexityRoot.Pods.Metrics == nil {
+			break
+		}
+
+		return e.ComplexityRoot.Pods.Metrics(childComplexity), true
+	case "Pods.namespace":
+		if e.ComplexityRoot.Pods.Namespace == nil {
+			break
+		}
+
+		return e.ComplexityRoot.Pods.Namespace(childComplexity), true
+	case "Pods.pods":
+		if e.ComplexityRoot.Pods.Pods == nil {
+			break
+		}
+
+		return e.ComplexityRoot.Pods.Pods(childComplexity), true
+	case "Pods.status":
+		if e.ComplexityRoot.Pods.Status == nil {
+			break
+		}
+
+		return e.ComplexityRoot.Pods.Status(childComplexity), true
+	case "Pods.truncated":
+		if e.ComplexityRoot.Pods.Truncated == nil {
+			break
+		}
+
+		return e.ComplexityRoot.Pods.Truncated(childComplexity), true
+
 	case "ProjectEntry.archived":
 		if e.ComplexityRoot.ProjectEntry.Archived == nil {
 			break
@@ -2430,6 +2605,12 @@ func (e *executableSchema) Complexity(ctx context.Context, typeName, field strin
 		}
 
 		return e.ComplexityRoot.Query.ParseQuickAdd(childComplexity, args["line"].(string), args["project"].(*string)), true
+	case "Query.pods":
+		if e.ComplexityRoot.Query.Pods == nil {
+			break
+		}
+
+		return e.ComplexityRoot.Query.Pods(childComplexity), true
 	case "Query.projectList":
 		if e.ComplexityRoot.Query.ProjectList == nil {
 			break
@@ -3747,7 +3928,7 @@ func newExecutionContext(
 	}
 }
 
-//go:embed "schema.graphqls" "tokens.graphqls" "projects.graphqls" "builds.graphqls" "snooze.graphqls" "notifications.graphqls" "resources.graphqls" "priority.graphqls"
+//go:embed "schema.graphqls" "tokens.graphqls" "projects.graphqls" "builds.graphqls" "snooze.graphqls" "notifications.graphqls" "resources.graphqls" "priority.graphqls" "pods.graphqls"
 var sourcesFS embed.FS
 
 func sourceData(filename string) string {
@@ -3767,6 +3948,7 @@ var sources = []*ast.Source{
 	{Name: "notifications.graphqls", Input: sourceData("notifications.graphqls"), BuiltIn: false},
 	{Name: "resources.graphqls", Input: sourceData("resources.graphqls"), BuiltIn: false},
 	{Name: "priority.graphqls", Input: sourceData("priority.graphqls"), BuiltIn: false},
+	{Name: "pods.graphqls", Input: sourceData("pods.graphqls"), BuiltIn: false},
 }
 var parsedSchema = gqlparser.MustLoadSchema(sources...)
 
@@ -4320,6 +4502,70 @@ func (ec *executionContext) childFields_PendingWake(ctx context.Context, field g
 		return ec.fieldContext_PendingWake_members(ctx, field)
 	}
 	return nil, fmt.Errorf("no field named %q was found under type PendingWake", field.Name)
+}
+
+func (ec *executionContext) childFields_Pod(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
+	switch field.Name {
+	case "name":
+		return ec.fieldContext_Pod_name(ctx, field)
+	case "kind":
+		return ec.fieldContext_Pod_kind(ctx, field)
+	case "description":
+		return ec.fieldContext_Pod_description(ctx, field)
+	case "taskId":
+		return ec.fieldContext_Pod_taskId(ctx, field)
+	case "project":
+		return ec.fieldContext_Pod_project(ctx, field)
+	case "agent":
+		return ec.fieldContext_Pod_agent(ctx, field)
+	case "phase":
+		return ec.fieldContext_Pod_phase(ctx, field)
+	case "node":
+		return ec.fieldContext_Pod_node(ctx, field)
+	case "createdAt":
+		return ec.fieldContext_Pod_createdAt(ctx, field)
+	case "startedAt":
+		return ec.fieldContext_Pod_startedAt(ctx, field)
+	case "ready":
+		return ec.fieldContext_Pod_ready(ctx, field)
+	case "containers":
+		return ec.fieldContext_Pod_containers(ctx, field)
+	case "restarts":
+		return ec.fieldContext_Pod_restarts(ctx, field)
+	case "requests":
+		return ec.fieldContext_Pod_requests(ctx, field)
+	case "limits":
+		return ec.fieldContext_Pod_limits(ctx, field)
+	case "usage":
+		return ec.fieldContext_Pod_usage(ctx, field)
+	}
+	return nil, fmt.Errorf("no field named %q was found under type Pod", field.Name)
+}
+
+func (ec *executionContext) childFields_PodResources(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
+	switch field.Name {
+	case "cpuMillis":
+		return ec.fieldContext_PodResources_cpuMillis(ctx, field)
+	case "memoryBytes":
+		return ec.fieldContext_PodResources_memoryBytes(ctx, field)
+	}
+	return nil, fmt.Errorf("no field named %q was found under type PodResources", field.Name)
+}
+
+func (ec *executionContext) childFields_Pods(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
+	switch field.Name {
+	case "status":
+		return ec.fieldContext_Pods_status(ctx, field)
+	case "namespace":
+		return ec.fieldContext_Pods_namespace(ctx, field)
+	case "metrics":
+		return ec.fieldContext_Pods_metrics(ctx, field)
+	case "truncated":
+		return ec.fieldContext_Pods_truncated(ctx, field)
+	case "pods":
+		return ec.fieldContext_Pods_pods(ctx, field)
+	}
+	return nil, fmt.Errorf("no field named %q was found under type Pods", field.Name)
 }
 
 func (ec *executionContext) childFields_ProjectEntry(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
@@ -11679,6 +11925,571 @@ func (ec *executionContext) fieldContext_PendingWake_members(_ context.Context, 
 	return graphql.NewScalarFieldContext("PendingWake", field, false, false, "ID")
 }
 
+func (ec *executionContext) _Pod_name(ctx context.Context, field graphql.CollectedField, obj *Pod) (ret graphql.Marshaler) {
+	return graphql.ResolveField(
+		ctx,
+		ec.OperationContext,
+		field,
+		func(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
+			return ec.fieldContext_Pod_name(ctx, field)
+		},
+		func(ctx context.Context) (any, error) {
+			return obj.Name, nil
+		},
+		nil,
+		func(ctx context.Context, selections ast.SelectionSet, v string) graphql.Marshaler {
+			return ec.marshalNString2string(ctx, selections, v)
+		},
+		true,
+		true,
+	)
+}
+func (ec *executionContext) fieldContext_Pod_name(_ context.Context, field graphql.CollectedField) (fc *graphql.FieldContext, err error) {
+	return graphql.NewScalarFieldContext("Pod", field, false, false, "String")
+}
+
+func (ec *executionContext) _Pod_kind(ctx context.Context, field graphql.CollectedField, obj *Pod) (ret graphql.Marshaler) {
+	return graphql.ResolveField(
+		ctx,
+		ec.OperationContext,
+		field,
+		func(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
+			return ec.fieldContext_Pod_kind(ctx, field)
+		},
+		func(ctx context.Context) (any, error) {
+			return obj.Kind, nil
+		},
+		nil,
+		func(ctx context.Context, selections ast.SelectionSet, v PodKind) graphql.Marshaler {
+			return ec.marshalNPodKind2githubᚗcomᚋsperanoᚋgordonᚋinternalᚋgraphᚐPodKind(ctx, selections, v)
+		},
+		true,
+		true,
+	)
+}
+func (ec *executionContext) fieldContext_Pod_kind(_ context.Context, field graphql.CollectedField) (fc *graphql.FieldContext, err error) {
+	return graphql.NewScalarFieldContext("Pod", field, false, false, "PodKind")
+}
+
+func (ec *executionContext) _Pod_description(ctx context.Context, field graphql.CollectedField, obj *Pod) (ret graphql.Marshaler) {
+	return graphql.ResolveField(
+		ctx,
+		ec.OperationContext,
+		field,
+		func(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
+			return ec.fieldContext_Pod_description(ctx, field)
+		},
+		func(ctx context.Context) (any, error) {
+			return obj.Description, nil
+		},
+		nil,
+		func(ctx context.Context, selections ast.SelectionSet, v string) graphql.Marshaler {
+			return ec.marshalNString2string(ctx, selections, v)
+		},
+		true,
+		true,
+	)
+}
+func (ec *executionContext) fieldContext_Pod_description(_ context.Context, field graphql.CollectedField) (fc *graphql.FieldContext, err error) {
+	return graphql.NewScalarFieldContext("Pod", field, false, false, "String")
+}
+
+func (ec *executionContext) _Pod_taskId(ctx context.Context, field graphql.CollectedField, obj *Pod) (ret graphql.Marshaler) {
+	return graphql.ResolveField(
+		ctx,
+		ec.OperationContext,
+		field,
+		func(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
+			return ec.fieldContext_Pod_taskId(ctx, field)
+		},
+		func(ctx context.Context) (any, error) {
+			return obj.TaskID, nil
+		},
+		nil,
+		func(ctx context.Context, selections ast.SelectionSet, v *ID) graphql.Marshaler {
+			return ec.marshalOID2ᚖgithubᚗcomᚋsperanoᚋgordonᚋinternalᚋgraphᚐID(ctx, selections, v)
+		},
+		true,
+		false,
+	)
+}
+func (ec *executionContext) fieldContext_Pod_taskId(_ context.Context, field graphql.CollectedField) (fc *graphql.FieldContext, err error) {
+	return graphql.NewScalarFieldContext("Pod", field, false, false, "ID")
+}
+
+func (ec *executionContext) _Pod_project(ctx context.Context, field graphql.CollectedField, obj *Pod) (ret graphql.Marshaler) {
+	return graphql.ResolveField(
+		ctx,
+		ec.OperationContext,
+		field,
+		func(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
+			return ec.fieldContext_Pod_project(ctx, field)
+		},
+		func(ctx context.Context) (any, error) {
+			return obj.Project, nil
+		},
+		nil,
+		func(ctx context.Context, selections ast.SelectionSet, v *string) graphql.Marshaler {
+			return ec.marshalOString2ᚖstring(ctx, selections, v)
+		},
+		true,
+		false,
+	)
+}
+func (ec *executionContext) fieldContext_Pod_project(_ context.Context, field graphql.CollectedField) (fc *graphql.FieldContext, err error) {
+	return graphql.NewScalarFieldContext("Pod", field, false, false, "String")
+}
+
+func (ec *executionContext) _Pod_agent(ctx context.Context, field graphql.CollectedField, obj *Pod) (ret graphql.Marshaler) {
+	return graphql.ResolveField(
+		ctx,
+		ec.OperationContext,
+		field,
+		func(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
+			return ec.fieldContext_Pod_agent(ctx, field)
+		},
+		func(ctx context.Context) (any, error) {
+			return obj.Agent, nil
+		},
+		nil,
+		func(ctx context.Context, selections ast.SelectionSet, v *string) graphql.Marshaler {
+			return ec.marshalOString2ᚖstring(ctx, selections, v)
+		},
+		true,
+		false,
+	)
+}
+func (ec *executionContext) fieldContext_Pod_agent(_ context.Context, field graphql.CollectedField) (fc *graphql.FieldContext, err error) {
+	return graphql.NewScalarFieldContext("Pod", field, false, false, "String")
+}
+
+func (ec *executionContext) _Pod_phase(ctx context.Context, field graphql.CollectedField, obj *Pod) (ret graphql.Marshaler) {
+	return graphql.ResolveField(
+		ctx,
+		ec.OperationContext,
+		field,
+		func(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
+			return ec.fieldContext_Pod_phase(ctx, field)
+		},
+		func(ctx context.Context) (any, error) {
+			return obj.Phase, nil
+		},
+		nil,
+		func(ctx context.Context, selections ast.SelectionSet, v string) graphql.Marshaler {
+			return ec.marshalNString2string(ctx, selections, v)
+		},
+		true,
+		true,
+	)
+}
+func (ec *executionContext) fieldContext_Pod_phase(_ context.Context, field graphql.CollectedField) (fc *graphql.FieldContext, err error) {
+	return graphql.NewScalarFieldContext("Pod", field, false, false, "String")
+}
+
+func (ec *executionContext) _Pod_node(ctx context.Context, field graphql.CollectedField, obj *Pod) (ret graphql.Marshaler) {
+	return graphql.ResolveField(
+		ctx,
+		ec.OperationContext,
+		field,
+		func(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
+			return ec.fieldContext_Pod_node(ctx, field)
+		},
+		func(ctx context.Context) (any, error) {
+			return obj.Node, nil
+		},
+		nil,
+		func(ctx context.Context, selections ast.SelectionSet, v string) graphql.Marshaler {
+			return ec.marshalNString2string(ctx, selections, v)
+		},
+		true,
+		true,
+	)
+}
+func (ec *executionContext) fieldContext_Pod_node(_ context.Context, field graphql.CollectedField) (fc *graphql.FieldContext, err error) {
+	return graphql.NewScalarFieldContext("Pod", field, false, false, "String")
+}
+
+func (ec *executionContext) _Pod_createdAt(ctx context.Context, field graphql.CollectedField, obj *Pod) (ret graphql.Marshaler) {
+	return graphql.ResolveField(
+		ctx,
+		ec.OperationContext,
+		field,
+		func(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
+			return ec.fieldContext_Pod_createdAt(ctx, field)
+		},
+		func(ctx context.Context) (any, error) {
+			return obj.CreatedAt, nil
+		},
+		nil,
+		func(ctx context.Context, selections ast.SelectionSet, v time.Time) graphql.Marshaler {
+			return ec.marshalNTime2timeᚐTime(ctx, selections, v)
+		},
+		true,
+		true,
+	)
+}
+func (ec *executionContext) fieldContext_Pod_createdAt(_ context.Context, field graphql.CollectedField) (fc *graphql.FieldContext, err error) {
+	return graphql.NewScalarFieldContext("Pod", field, false, false, "Time")
+}
+
+func (ec *executionContext) _Pod_startedAt(ctx context.Context, field graphql.CollectedField, obj *Pod) (ret graphql.Marshaler) {
+	return graphql.ResolveField(
+		ctx,
+		ec.OperationContext,
+		field,
+		func(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
+			return ec.fieldContext_Pod_startedAt(ctx, field)
+		},
+		func(ctx context.Context) (any, error) {
+			return obj.StartedAt, nil
+		},
+		nil,
+		func(ctx context.Context, selections ast.SelectionSet, v *time.Time) graphql.Marshaler {
+			return ec.marshalOTime2ᚖtimeᚐTime(ctx, selections, v)
+		},
+		true,
+		false,
+	)
+}
+func (ec *executionContext) fieldContext_Pod_startedAt(_ context.Context, field graphql.CollectedField) (fc *graphql.FieldContext, err error) {
+	return graphql.NewScalarFieldContext("Pod", field, false, false, "Time")
+}
+
+func (ec *executionContext) _Pod_ready(ctx context.Context, field graphql.CollectedField, obj *Pod) (ret graphql.Marshaler) {
+	return graphql.ResolveField(
+		ctx,
+		ec.OperationContext,
+		field,
+		func(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
+			return ec.fieldContext_Pod_ready(ctx, field)
+		},
+		func(ctx context.Context) (any, error) {
+			return obj.Ready, nil
+		},
+		nil,
+		func(ctx context.Context, selections ast.SelectionSet, v int) graphql.Marshaler {
+			return ec.marshalNInt2int(ctx, selections, v)
+		},
+		true,
+		true,
+	)
+}
+func (ec *executionContext) fieldContext_Pod_ready(_ context.Context, field graphql.CollectedField) (fc *graphql.FieldContext, err error) {
+	return graphql.NewScalarFieldContext("Pod", field, false, false, "Int")
+}
+
+func (ec *executionContext) _Pod_containers(ctx context.Context, field graphql.CollectedField, obj *Pod) (ret graphql.Marshaler) {
+	return graphql.ResolveField(
+		ctx,
+		ec.OperationContext,
+		field,
+		func(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
+			return ec.fieldContext_Pod_containers(ctx, field)
+		},
+		func(ctx context.Context) (any, error) {
+			return obj.Containers, nil
+		},
+		nil,
+		func(ctx context.Context, selections ast.SelectionSet, v int) graphql.Marshaler {
+			return ec.marshalNInt2int(ctx, selections, v)
+		},
+		true,
+		true,
+	)
+}
+func (ec *executionContext) fieldContext_Pod_containers(_ context.Context, field graphql.CollectedField) (fc *graphql.FieldContext, err error) {
+	return graphql.NewScalarFieldContext("Pod", field, false, false, "Int")
+}
+
+func (ec *executionContext) _Pod_restarts(ctx context.Context, field graphql.CollectedField, obj *Pod) (ret graphql.Marshaler) {
+	return graphql.ResolveField(
+		ctx,
+		ec.OperationContext,
+		field,
+		func(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
+			return ec.fieldContext_Pod_restarts(ctx, field)
+		},
+		func(ctx context.Context) (any, error) {
+			return obj.Restarts, nil
+		},
+		nil,
+		func(ctx context.Context, selections ast.SelectionSet, v int) graphql.Marshaler {
+			return ec.marshalNInt2int(ctx, selections, v)
+		},
+		true,
+		true,
+	)
+}
+func (ec *executionContext) fieldContext_Pod_restarts(_ context.Context, field graphql.CollectedField) (fc *graphql.FieldContext, err error) {
+	return graphql.NewScalarFieldContext("Pod", field, false, false, "Int")
+}
+
+func (ec *executionContext) _Pod_requests(ctx context.Context, field graphql.CollectedField, obj *Pod) (ret graphql.Marshaler) {
+	return graphql.ResolveField(
+		ctx,
+		ec.OperationContext,
+		field,
+		func(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
+			return ec.fieldContext_Pod_requests(ctx, field)
+		},
+		func(ctx context.Context) (any, error) {
+			return obj.Requests, nil
+		},
+		nil,
+		func(ctx context.Context, selections ast.SelectionSet, v *PodResources) graphql.Marshaler {
+			return ec.marshalNPodResources2ᚖgithubᚗcomᚋsperanoᚋgordonᚋinternalᚋgraphᚐPodResources(ctx, selections, v)
+		},
+		true,
+		true,
+	)
+}
+func (ec *executionContext) fieldContext_Pod_requests(_ context.Context, field graphql.CollectedField) (fc *graphql.FieldContext, err error) {
+	fc = &graphql.FieldContext{
+		Object:     "Pod",
+		Field:      field,
+		IsMethod:   false,
+		IsResolver: false,
+		Child: func(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
+			return ec.childFields_PodResources(ctx, field)
+		},
+	}
+	return fc, nil
+}
+
+func (ec *executionContext) _Pod_limits(ctx context.Context, field graphql.CollectedField, obj *Pod) (ret graphql.Marshaler) {
+	return graphql.ResolveField(
+		ctx,
+		ec.OperationContext,
+		field,
+		func(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
+			return ec.fieldContext_Pod_limits(ctx, field)
+		},
+		func(ctx context.Context) (any, error) {
+			return obj.Limits, nil
+		},
+		nil,
+		func(ctx context.Context, selections ast.SelectionSet, v *PodResources) graphql.Marshaler {
+			return ec.marshalNPodResources2ᚖgithubᚗcomᚋsperanoᚋgordonᚋinternalᚋgraphᚐPodResources(ctx, selections, v)
+		},
+		true,
+		true,
+	)
+}
+func (ec *executionContext) fieldContext_Pod_limits(_ context.Context, field graphql.CollectedField) (fc *graphql.FieldContext, err error) {
+	fc = &graphql.FieldContext{
+		Object:     "Pod",
+		Field:      field,
+		IsMethod:   false,
+		IsResolver: false,
+		Child: func(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
+			return ec.childFields_PodResources(ctx, field)
+		},
+	}
+	return fc, nil
+}
+
+func (ec *executionContext) _Pod_usage(ctx context.Context, field graphql.CollectedField, obj *Pod) (ret graphql.Marshaler) {
+	return graphql.ResolveField(
+		ctx,
+		ec.OperationContext,
+		field,
+		func(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
+			return ec.fieldContext_Pod_usage(ctx, field)
+		},
+		func(ctx context.Context) (any, error) {
+			return obj.Usage, nil
+		},
+		nil,
+		func(ctx context.Context, selections ast.SelectionSet, v *PodResources) graphql.Marshaler {
+			return ec.marshalOPodResources2ᚖgithubᚗcomᚋsperanoᚋgordonᚋinternalᚋgraphᚐPodResources(ctx, selections, v)
+		},
+		true,
+		false,
+	)
+}
+func (ec *executionContext) fieldContext_Pod_usage(_ context.Context, field graphql.CollectedField) (fc *graphql.FieldContext, err error) {
+	fc = &graphql.FieldContext{
+		Object:     "Pod",
+		Field:      field,
+		IsMethod:   false,
+		IsResolver: false,
+		Child: func(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
+			return ec.childFields_PodResources(ctx, field)
+		},
+	}
+	return fc, nil
+}
+
+func (ec *executionContext) _PodResources_cpuMillis(ctx context.Context, field graphql.CollectedField, obj *PodResources) (ret graphql.Marshaler) {
+	return graphql.ResolveField(
+		ctx,
+		ec.OperationContext,
+		field,
+		func(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
+			return ec.fieldContext_PodResources_cpuMillis(ctx, field)
+		},
+		func(ctx context.Context) (any, error) {
+			return obj.CPUMillis, nil
+		},
+		nil,
+		func(ctx context.Context, selections ast.SelectionSet, v int64) graphql.Marshaler {
+			return ec.marshalNInt642int64(ctx, selections, v)
+		},
+		true,
+		true,
+	)
+}
+func (ec *executionContext) fieldContext_PodResources_cpuMillis(_ context.Context, field graphql.CollectedField) (fc *graphql.FieldContext, err error) {
+	return graphql.NewScalarFieldContext("PodResources", field, false, false, "Int64")
+}
+
+func (ec *executionContext) _PodResources_memoryBytes(ctx context.Context, field graphql.CollectedField, obj *PodResources) (ret graphql.Marshaler) {
+	return graphql.ResolveField(
+		ctx,
+		ec.OperationContext,
+		field,
+		func(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
+			return ec.fieldContext_PodResources_memoryBytes(ctx, field)
+		},
+		func(ctx context.Context) (any, error) {
+			return obj.MemoryBytes, nil
+		},
+		nil,
+		func(ctx context.Context, selections ast.SelectionSet, v int64) graphql.Marshaler {
+			return ec.marshalNInt642int64(ctx, selections, v)
+		},
+		true,
+		true,
+	)
+}
+func (ec *executionContext) fieldContext_PodResources_memoryBytes(_ context.Context, field graphql.CollectedField) (fc *graphql.FieldContext, err error) {
+	return graphql.NewScalarFieldContext("PodResources", field, false, false, "Int64")
+}
+
+func (ec *executionContext) _Pods_status(ctx context.Context, field graphql.CollectedField, obj *Pods) (ret graphql.Marshaler) {
+	return graphql.ResolveField(
+		ctx,
+		ec.OperationContext,
+		field,
+		func(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
+			return ec.fieldContext_Pods_status(ctx, field)
+		},
+		func(ctx context.Context) (any, error) {
+			return obj.Status, nil
+		},
+		nil,
+		func(ctx context.Context, selections ast.SelectionSet, v PodsStatus) graphql.Marshaler {
+			return ec.marshalNPodsStatus2githubᚗcomᚋsperanoᚋgordonᚋinternalᚋgraphᚐPodsStatus(ctx, selections, v)
+		},
+		true,
+		true,
+	)
+}
+func (ec *executionContext) fieldContext_Pods_status(_ context.Context, field graphql.CollectedField) (fc *graphql.FieldContext, err error) {
+	return graphql.NewScalarFieldContext("Pods", field, false, false, "PodsStatus")
+}
+
+func (ec *executionContext) _Pods_namespace(ctx context.Context, field graphql.CollectedField, obj *Pods) (ret graphql.Marshaler) {
+	return graphql.ResolveField(
+		ctx,
+		ec.OperationContext,
+		field,
+		func(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
+			return ec.fieldContext_Pods_namespace(ctx, field)
+		},
+		func(ctx context.Context) (any, error) {
+			return obj.Namespace, nil
+		},
+		nil,
+		func(ctx context.Context, selections ast.SelectionSet, v string) graphql.Marshaler {
+			return ec.marshalNString2string(ctx, selections, v)
+		},
+		true,
+		true,
+	)
+}
+func (ec *executionContext) fieldContext_Pods_namespace(_ context.Context, field graphql.CollectedField) (fc *graphql.FieldContext, err error) {
+	return graphql.NewScalarFieldContext("Pods", field, false, false, "String")
+}
+
+func (ec *executionContext) _Pods_metrics(ctx context.Context, field graphql.CollectedField, obj *Pods) (ret graphql.Marshaler) {
+	return graphql.ResolveField(
+		ctx,
+		ec.OperationContext,
+		field,
+		func(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
+			return ec.fieldContext_Pods_metrics(ctx, field)
+		},
+		func(ctx context.Context) (any, error) {
+			return obj.Metrics, nil
+		},
+		nil,
+		func(ctx context.Context, selections ast.SelectionSet, v bool) graphql.Marshaler {
+			return ec.marshalNBoolean2bool(ctx, selections, v)
+		},
+		true,
+		true,
+	)
+}
+func (ec *executionContext) fieldContext_Pods_metrics(_ context.Context, field graphql.CollectedField) (fc *graphql.FieldContext, err error) {
+	return graphql.NewScalarFieldContext("Pods", field, false, false, "Boolean")
+}
+
+func (ec *executionContext) _Pods_truncated(ctx context.Context, field graphql.CollectedField, obj *Pods) (ret graphql.Marshaler) {
+	return graphql.ResolveField(
+		ctx,
+		ec.OperationContext,
+		field,
+		func(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
+			return ec.fieldContext_Pods_truncated(ctx, field)
+		},
+		func(ctx context.Context) (any, error) {
+			return obj.Truncated, nil
+		},
+		nil,
+		func(ctx context.Context, selections ast.SelectionSet, v bool) graphql.Marshaler {
+			return ec.marshalNBoolean2bool(ctx, selections, v)
+		},
+		true,
+		true,
+	)
+}
+func (ec *executionContext) fieldContext_Pods_truncated(_ context.Context, field graphql.CollectedField) (fc *graphql.FieldContext, err error) {
+	return graphql.NewScalarFieldContext("Pods", field, false, false, "Boolean")
+}
+
+func (ec *executionContext) _Pods_pods(ctx context.Context, field graphql.CollectedField, obj *Pods) (ret graphql.Marshaler) {
+	return graphql.ResolveField(
+		ctx,
+		ec.OperationContext,
+		field,
+		func(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
+			return ec.fieldContext_Pods_pods(ctx, field)
+		},
+		func(ctx context.Context) (any, error) {
+			return obj.Pods, nil
+		},
+		nil,
+		func(ctx context.Context, selections ast.SelectionSet, v []Pod) graphql.Marshaler {
+			return ec.marshalNPod2ᚕgithubᚗcomᚋsperanoᚋgordonᚋinternalᚋgraphᚐPodᚄ(ctx, selections, v)
+		},
+		true,
+		true,
+	)
+}
+func (ec *executionContext) fieldContext_Pods_pods(_ context.Context, field graphql.CollectedField) (fc *graphql.FieldContext, err error) {
+	fc = &graphql.FieldContext{
+		Object:     "Pods",
+		Field:      field,
+		IsMethod:   false,
+		IsResolver: false,
+		Child: func(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
+			return ec.childFields_Pod(ctx, field)
+		},
+	}
+	return fc, nil
+}
+
 func (ec *executionContext) _ProjectEntry_name(ctx context.Context, field graphql.CollectedField, obj *ProjectEntry) (ret graphql.Marshaler) {
 	return graphql.ResolveField(
 		ctx,
@@ -13176,6 +13987,38 @@ func (ec *executionContext) fieldContext_Query_notifications(_ context.Context, 
 		IsResolver: true,
 		Child: func(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
 			return ec.childFields_Notifications(ctx, field)
+		},
+	}
+	return fc, nil
+}
+
+func (ec *executionContext) _Query_pods(ctx context.Context, field graphql.CollectedField) (ret graphql.Marshaler) {
+	return graphql.ResolveField(
+		ctx,
+		ec.OperationContext,
+		field,
+		func(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
+			return ec.fieldContext_Query_pods(ctx, field)
+		},
+		func(ctx context.Context) (any, error) {
+			return ec.Resolvers.Query().Pods(ctx)
+		},
+		nil,
+		func(ctx context.Context, selections ast.SelectionSet, v *Pods) graphql.Marshaler {
+			return ec.marshalNPods2ᚖgithubᚗcomᚋsperanoᚋgordonᚋinternalᚋgraphᚐPods(ctx, selections, v)
+		},
+		true,
+		true,
+	)
+}
+func (ec *executionContext) fieldContext_Query_pods(_ context.Context, field graphql.CollectedField) (fc *graphql.FieldContext, err error) {
+	fc = &graphql.FieldContext{
+		Object:     "Query",
+		Field:      field,
+		IsMethod:   true,
+		IsResolver: true,
+		Child: func(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
+			return ec.childFields_Pods(ctx, field)
 		},
 	}
 	return fc, nil
@@ -21363,6 +22206,205 @@ func (ec *executionContext) _PendingWake(ctx context.Context, sel ast.SelectionS
 	return out
 }
 
+var podImplementors = []string{"Pod"}
+
+func (ec *executionContext) _Pod(ctx context.Context, sel ast.SelectionSet, obj *Pod) graphql.Marshaler {
+	fields := graphql.CollectFields(ec.OperationContext, sel, podImplementors)
+
+	out := graphql.NewFieldSet(fields)
+	deferred := graphql.NewDeferredGroup(ctx)
+	for i, field := range fields {
+		switch field.Name {
+		case "__typename":
+			out.Values[i] = graphql.MarshalString("Pod")
+		case "name":
+			out.Values[i] = ec._Pod_name(ctx, field, obj)
+			if out.Values[i] == graphql.Null {
+				out.Invalids++
+			}
+		case "kind":
+			out.Values[i] = ec._Pod_kind(ctx, field, obj)
+			if out.Values[i] == graphql.Null {
+				out.Invalids++
+			}
+		case "description":
+			out.Values[i] = ec._Pod_description(ctx, field, obj)
+			if out.Values[i] == graphql.Null {
+				out.Invalids++
+			}
+		case "taskId":
+			out.Values[i] = ec._Pod_taskId(ctx, field, obj)
+			if out.Values[i] == graphql.RequiredNull {
+				out.Invalids++
+			}
+		case "project":
+			out.Values[i] = ec._Pod_project(ctx, field, obj)
+			if out.Values[i] == graphql.RequiredNull {
+				out.Invalids++
+			}
+		case "agent":
+			out.Values[i] = ec._Pod_agent(ctx, field, obj)
+			if out.Values[i] == graphql.RequiredNull {
+				out.Invalids++
+			}
+		case "phase":
+			out.Values[i] = ec._Pod_phase(ctx, field, obj)
+			if out.Values[i] == graphql.Null {
+				out.Invalids++
+			}
+		case "node":
+			out.Values[i] = ec._Pod_node(ctx, field, obj)
+			if out.Values[i] == graphql.Null {
+				out.Invalids++
+			}
+		case "createdAt":
+			out.Values[i] = ec._Pod_createdAt(ctx, field, obj)
+			if out.Values[i] == graphql.Null {
+				out.Invalids++
+			}
+		case "startedAt":
+			out.Values[i] = ec._Pod_startedAt(ctx, field, obj)
+			if out.Values[i] == graphql.RequiredNull {
+				out.Invalids++
+			}
+		case "ready":
+			out.Values[i] = ec._Pod_ready(ctx, field, obj)
+			if out.Values[i] == graphql.Null {
+				out.Invalids++
+			}
+		case "containers":
+			out.Values[i] = ec._Pod_containers(ctx, field, obj)
+			if out.Values[i] == graphql.Null {
+				out.Invalids++
+			}
+		case "restarts":
+			out.Values[i] = ec._Pod_restarts(ctx, field, obj)
+			if out.Values[i] == graphql.Null {
+				out.Invalids++
+			}
+		case "requests":
+			out.Values[i] = ec._Pod_requests(ctx, field, obj)
+			if out.Values[i] == graphql.Null {
+				out.Invalids++
+			}
+		case "limits":
+			out.Values[i] = ec._Pod_limits(ctx, field, obj)
+			if out.Values[i] == graphql.Null {
+				out.Invalids++
+			}
+		case "usage":
+			out.Values[i] = ec._Pod_usage(ctx, field, obj)
+			if out.Values[i] == graphql.RequiredNull {
+				out.Invalids++
+			}
+		default:
+			panic("unknown field " + strconv.Quote(field.Name))
+		}
+	}
+	out.Dispatch(ctx)
+	if out.Invalids > 0 {
+		return graphql.Null
+	}
+
+	if n := len(deferred.Defers); n > 0 {
+		atomic.AddInt32(&ec.Deferred, int32(min(n, math.MaxInt32)))
+		ec.ProcessDeferredGroup(deferred)
+	}
+
+	return out
+}
+
+var podResourcesImplementors = []string{"PodResources"}
+
+func (ec *executionContext) _PodResources(ctx context.Context, sel ast.SelectionSet, obj *PodResources) graphql.Marshaler {
+	fields := graphql.CollectFields(ec.OperationContext, sel, podResourcesImplementors)
+
+	out := graphql.NewFieldSet(fields)
+	deferred := graphql.NewDeferredGroup(ctx)
+	for i, field := range fields {
+		switch field.Name {
+		case "__typename":
+			out.Values[i] = graphql.MarshalString("PodResources")
+		case "cpuMillis":
+			out.Values[i] = ec._PodResources_cpuMillis(ctx, field, obj)
+			if out.Values[i] == graphql.Null {
+				out.Invalids++
+			}
+		case "memoryBytes":
+			out.Values[i] = ec._PodResources_memoryBytes(ctx, field, obj)
+			if out.Values[i] == graphql.Null {
+				out.Invalids++
+			}
+		default:
+			panic("unknown field " + strconv.Quote(field.Name))
+		}
+	}
+	out.Dispatch(ctx)
+	if out.Invalids > 0 {
+		return graphql.Null
+	}
+
+	if n := len(deferred.Defers); n > 0 {
+		atomic.AddInt32(&ec.Deferred, int32(min(n, math.MaxInt32)))
+		ec.ProcessDeferredGroup(deferred)
+	}
+
+	return out
+}
+
+var podsImplementors = []string{"Pods"}
+
+func (ec *executionContext) _Pods(ctx context.Context, sel ast.SelectionSet, obj *Pods) graphql.Marshaler {
+	fields := graphql.CollectFields(ec.OperationContext, sel, podsImplementors)
+
+	out := graphql.NewFieldSet(fields)
+	deferred := graphql.NewDeferredGroup(ctx)
+	for i, field := range fields {
+		switch field.Name {
+		case "__typename":
+			out.Values[i] = graphql.MarshalString("Pods")
+		case "status":
+			out.Values[i] = ec._Pods_status(ctx, field, obj)
+			if out.Values[i] == graphql.Null {
+				out.Invalids++
+			}
+		case "namespace":
+			out.Values[i] = ec._Pods_namespace(ctx, field, obj)
+			if out.Values[i] == graphql.Null {
+				out.Invalids++
+			}
+		case "metrics":
+			out.Values[i] = ec._Pods_metrics(ctx, field, obj)
+			if out.Values[i] == graphql.Null {
+				out.Invalids++
+			}
+		case "truncated":
+			out.Values[i] = ec._Pods_truncated(ctx, field, obj)
+			if out.Values[i] == graphql.Null {
+				out.Invalids++
+			}
+		case "pods":
+			out.Values[i] = ec._Pods_pods(ctx, field, obj)
+			if out.Values[i] == graphql.Null {
+				out.Invalids++
+			}
+		default:
+			panic("unknown field " + strconv.Quote(field.Name))
+		}
+	}
+	out.Dispatch(ctx)
+	if out.Invalids > 0 {
+		return graphql.Null
+	}
+
+	if n := len(deferred.Defers); n > 0 {
+		atomic.AddInt32(&ec.Deferred, int32(min(n, math.MaxInt32)))
+		ec.ProcessDeferredGroup(deferred)
+	}
+
+	return out
+}
+
 var projectEntryImplementors = []string{"ProjectEntry"}
 
 func (ec *executionContext) _ProjectEntry(ctx context.Context, sel ast.SelectionSet, obj *ProjectEntry) graphql.Marshaler {
@@ -21764,6 +22806,12 @@ func (ec *executionContext) _Query(ctx context.Context, sel ast.SelectionSet) gr
 				true, true,
 				func(ctx context.Context) graphql.Marshaler {
 					return ec._Query_notifications(ctx, field)
+				})
+		case "pods":
+			out.ResolveRootConcurrently(innerCtx, ec.OperationContext, i,
+				true, true,
+				func(ctx context.Context) graphql.Marshaler {
+					return ec._Query_pods(ctx, field)
 				})
 		case "__type":
 			out.Values[i] = ec.OperationContext.RootResolverMiddleware(innerCtx, func(ctx context.Context) (res graphql.Marshaler) {
@@ -24400,6 +25448,62 @@ func (ec *executionContext) marshalNNotifications2ᚖgithubᚗcomᚋsperanoᚋgo
 	return ec._Notifications(ctx, sel, v)
 }
 
+func (ec *executionContext) marshalNPod2githubᚗcomᚋsperanoᚋgordonᚋinternalᚋgraphᚐPod(ctx context.Context, sel ast.SelectionSet, v Pod) graphql.Marshaler {
+	return ec._Pod(ctx, sel, &v)
+}
+
+func (ec *executionContext) marshalNPod2ᚕgithubᚗcomᚋsperanoᚋgordonᚋinternalᚋgraphᚐPodᚄ(ctx context.Context, sel ast.SelectionSet, v []Pod) graphql.Marshaler {
+	ret := graphql.MarshalSliceConcurrently(ctx, len(v), 0, false, func(ctx context.Context, i int) graphql.Marshaler {
+		fc := graphql.GetFieldContext(ctx)
+		fc.Result = &v[i]
+		return ec.marshalNPod2githubᚗcomᚋsperanoᚋgordonᚋinternalᚋgraphᚐPod(ctx, sel, v[i])
+	})
+
+	for _, e := range ret {
+		if e == graphql.Null {
+			return graphql.Null
+		}
+	}
+
+	return ret
+}
+
+func (ec *executionContext) unmarshalNPodKind2githubᚗcomᚋsperanoᚋgordonᚋinternalᚋgraphᚐPodKind(ctx context.Context, v any) (PodKind, error) {
+	var res PodKind
+	err := res.UnmarshalGQL(v)
+	return res, graphql.ErrorOnPath(ctx, err)
+}
+
+func (ec *executionContext) marshalNPodKind2githubᚗcomᚋsperanoᚋgordonᚋinternalᚋgraphᚐPodKind(ctx context.Context, sel ast.SelectionSet, v PodKind) graphql.Marshaler {
+	return v
+}
+
+func (ec *executionContext) marshalNPodResources2ᚖgithubᚗcomᚋsperanoᚋgordonᚋinternalᚋgraphᚐPodResources(ctx context.Context, sel ast.SelectionSet, v *PodResources) graphql.Marshaler {
+	if v == nil {
+		graphql.AddInvalidNullError(ctx, "PodResources!")
+		return graphql.Null
+	}
+	return ec._PodResources(ctx, sel, v)
+}
+
+func (ec *executionContext) marshalNPods2ᚖgithubᚗcomᚋsperanoᚋgordonᚋinternalᚋgraphᚐPods(ctx context.Context, sel ast.SelectionSet, v *Pods) graphql.Marshaler {
+	if v == nil {
+		graphql.AddInvalidNullError(ctx, "Pods!")
+		return graphql.Null
+	}
+	return ec._Pods(ctx, sel, v)
+}
+
+func (ec *executionContext) unmarshalNPodsStatus2githubᚗcomᚋsperanoᚋgordonᚋinternalᚋgraphᚐPodsStatus(ctx context.Context, v any) (PodsStatus, error) {
+	var res PodsStatus
+	err := res.UnmarshalGQL(v)
+	return res, graphql.ErrorOnPath(ctx, err)
+}
+
+func (ec *executionContext) marshalNPodsStatus2githubᚗcomᚋsperanoᚋgordonᚋinternalᚋgraphᚐPodsStatus(ctx context.Context, sel ast.SelectionSet, v PodsStatus) graphql.Marshaler {
+	return v
+}
+
 func (ec *executionContext) marshalNProjectEntry2githubᚗcomᚋsperanoᚋgordonᚋinternalᚋgraphᚐProjectEntry(ctx context.Context, sel ast.SelectionSet, v ProjectEntry) graphql.Marshaler {
 	return ec._ProjectEntry(ctx, sel, &v)
 }
@@ -25290,6 +26394,13 @@ func (ec *executionContext) marshalOPendingWake2ᚖgithubᚗcomᚋsperanoᚋgord
 		return graphql.Null
 	}
 	return ec._PendingWake(ctx, sel, v)
+}
+
+func (ec *executionContext) marshalOPodResources2ᚖgithubᚗcomᚋsperanoᚋgordonᚋinternalᚋgraphᚐPodResources(ctx context.Context, sel ast.SelectionSet, v *PodResources) graphql.Marshaler {
+	if v == nil {
+		return graphql.Null
+	}
+	return ec._PodResources(ctx, sel, v)
 }
 
 func (ec *executionContext) marshalOProjectSettings2ᚖgithubᚗcomᚋsperanoᚋgordonᚋinternalᚋgraphᚐProjectSettings(ctx context.Context, sel ast.SelectionSet, v *ProjectSettings) graphql.Marshaler {

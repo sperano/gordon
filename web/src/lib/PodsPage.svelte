@@ -1,0 +1,256 @@
+<script lang="ts">
+	// The pods page: the agents' namespace's live pods, what each is for,
+	// and what they ask for and use, read every refreshMs while the tab is
+	// visible. A failed read keeps the last answer on screen under the error.
+	import { onMount } from 'svelte';
+	import { formatTime } from '../run/lib/format';
+	import { age, APP_TITLE, taskHref } from './inbox';
+	import { poll } from './poll';
+	import { formatCores, formatMemory, percent, podStats, PODS_REFRESH_MS, type Pods } from './pods';
+
+	interface Props {
+		/** Reads the pods (loadPods bound to fetch). */
+		load: () => Promise<Pods>;
+		/** The clock the pods' ages are read from, at each read. */
+		now: () => number;
+		refreshMs?: number;
+	}
+
+	let { load, now, refreshMs = PODS_REFRESH_MS }: Props = $props();
+
+	let pods = $state<Pods | undefined>();
+	let error = $state<string | undefined>();
+	let readAt = $state(0);
+	let reading = false;
+	const stats = $derived(pods ? podStats(pods.pods) : undefined);
+
+	async function refresh() {
+		if (reading) {
+			return;
+		}
+		reading = true;
+		try {
+			pods = await load();
+			readAt = now();
+			error = undefined;
+		} catch (e) {
+			error = `Could not read the pods: ${e instanceof Error ? e.message : String(e)}`;
+		} finally {
+			reading = false;
+		}
+	}
+
+	onMount(() => {
+		document.title = `pods · ${APP_TITLE}`;
+		const stop = poll(refresh, refreshMs);
+		return () => {
+			stop();
+			document.title = APP_TITLE;
+		};
+	});
+
+	/** "used · n% of total what", or used alone when total is 0. */
+	function share(used: number, total: number, format: (n: number) => string, what: string): string {
+		const p = percent(used, total);
+		return p === null ? format(used) : `${format(used)} · ${p}% of ${format(total)} ${what}`;
+	}
+</script>
+
+<div class="pods-page">
+	{#if error}
+		<p class="error" role="alert">{error}</p>
+	{/if}
+	{#if pods?.status === 'OFF'}
+		<section class="surface"><p>The pods page is off: the deployment names no namespace.</p></section>
+	{:else if pods?.status === 'DOWN'}
+		<section class="surface"><p class="notice" role="note">The pods are unavailable: Kubernetes or the database did not answer.</p></section>
+	{:else if pods && stats}
+		<section class="surface" aria-labelledby="stats-heading">
+			<h2 id="stats-heading">{stats.pods} {stats.pods === 1 ? 'pod' : 'pods'} in <code>{pods.namespace}</code></h2>
+			{#if pods.truncated}
+				<p class="notice" role="note">The namespace holds more pods than one read lists: the figures are a lower bound.</p>
+			{/if}
+			{#if !pods.metrics}
+				<p class="notice" role="note">metrics-server did not answer: no usage is shown.</p>
+			{/if}
+			<dl class="stats">
+				<div><dt>Running</dt><dd>{stats.running}</dd></div>
+				<div><dt>Pending</dt><dd>{stats.pending}</dd></div>
+				<div><dt>CPU in use</dt><dd>{share(stats.usage.cpuMillis, stats.requests.cpuMillis, formatCores, 'requested')}</dd></div>
+				<div><dt>Memory in use</dt><dd>{share(stats.usage.memoryBytes, stats.limits.memoryBytes, formatMemory, 'limit')}</dd></div>
+				<div><dt>Memory requested</dt><dd>{formatMemory(stats.requests.memoryBytes)}</dd></div>
+				<div><dt>Restarts</dt><dd>{stats.restarts}</dd></div>
+				{#if stats.busiest?.usage}
+					<div><dt>Busiest</dt><dd><code>{stats.busiest.name}</code> at {formatCores(stats.busiest.usage.cpuMillis)}</dd></div>
+				{/if}
+				{#if stats.hungriest?.usage}
+					<div><dt>Hungriest</dt><dd><code>{stats.hungriest.name}</code> at {formatMemory(stats.hungriest.usage.memoryBytes)}</dd></div>
+				{/if}
+				{#if stats.oldest}
+					{@const at = stats.oldest.startedAt ?? stats.oldest.createdAt}
+					<div><dt>Oldest</dt><dd><code>{stats.oldest.name}</code>, started <time datetime={at} title={formatTime(at)}>{age(at, readAt)}</time></dd></div>
+				{/if}
+			</dl>
+			{#if stats.agents.length > 0}
+				<h3>Runs by agent</h3>
+				<ul class="chips">
+					{#each stats.agents as [agent, n] (agent)}<li>{agent} <strong>{n}</strong></li>{/each}
+				</ul>
+			{/if}
+		</section>
+		{#if stats.nodes.length > 0}
+			<section class="surface" aria-labelledby="nodes-heading">
+				<h3 id="nodes-heading">Nodes</h3>
+				<table>
+					<thead>
+						<tr><th scope="col">Node</th><th scope="col" class="num">Pods</th><th scope="col" class="num">CPU</th><th scope="col" class="num">Memory</th></tr>
+					</thead>
+					<tbody>
+						{#each stats.nodes as n (n.node)}
+							<tr>
+								<th scope="row">{n.node || 'unscheduled'}</th>
+								<td class="num">{n.pods}</td>
+								<td class="num">{pods.metrics ? formatCores(n.usage.cpuMillis) : '–'}</td>
+								<td class="num">{pods.metrics ? formatMemory(n.usage.memoryBytes) : '–'}</td>
+							</tr>
+						{/each}
+					</tbody>
+				</table>
+			</section>
+		{/if}
+		<section class="surface" aria-labelledby="pods-heading">
+			<h3 id="pods-heading">Pods</h3>
+			{#if pods.pods.length === 0}
+				<p class="hint">No pod is running.</p>
+			{:else}
+				<table>
+					<thead>
+						<tr>
+							<th scope="col">Name</th>
+							<th scope="col">Description</th>
+							<th scope="col">Phase</th>
+							<th scope="col">Node</th>
+							<th scope="col">Age</th>
+							<th scope="col" class="num">CPU</th>
+							<th scope="col" class="num">Memory</th>
+							<th scope="col" class="num">Ready</th>
+							<th scope="col" class="num">Restarts</th>
+						</tr>
+					</thead>
+					<tbody>
+						{#each pods.pods as p (p.name)}
+							{@const at = p.startedAt ?? p.createdAt}
+							<tr>
+								<th scope="row"><code>{p.name}</code></th>
+								<td>
+									{#if p.taskId}
+										<a href={taskHref({ id: p.taskId })}>{p.description}</a>
+									{:else}
+										{p.description}
+									{/if}
+								</td>
+								<td>{p.phase}</td>
+								<td>{p.node}</td>
+								<td><time datetime={at} title={formatTime(at)}>{age(at, readAt)}</time></td>
+								<td class="num">{p.usage ? formatCores(p.usage.cpuMillis) : '–'}
+									<span class="muted block">req {formatCores(p.requests.cpuMillis)}</span></td>
+								<td class="num">{p.usage ? formatMemory(p.usage.memoryBytes) : '–'}
+									{#if p.limits.memoryBytes > 0}<span class="muted block">limit {formatMemory(p.limits.memoryBytes)}</span>{/if}</td>
+								<td class="num">{p.ready}/{p.containers}</td>
+								<td class="num">{p.restarts}</td>
+							</tr>
+						{/each}
+					</tbody>
+				</table>
+			{/if}
+		</section>
+	{:else if !error}
+		<p class="hint">Reading the pods…</p>
+	{/if}
+</div>
+
+<style>
+	.pods-page {
+		display: flex;
+		flex-direction: column;
+		gap: var(--space-4);
+		max-width: var(--page-wide);
+	}
+	.surface {
+		padding: var(--space-4);
+		overflow-x: auto;
+	}
+	h2,
+	h3 {
+		margin: 0 0 var(--space-2);
+	}
+	.stats {
+		display: grid;
+		grid-template-columns: repeat(auto-fill, minmax(14rem, 1fr));
+		gap: var(--space-2) var(--space-4);
+		margin: var(--space-2) 0;
+	}
+	dt {
+		color: var(--color-muted);
+		font-size: var(--font-size-sm);
+	}
+	dd {
+		margin: 0;
+	}
+	.chips {
+		display: flex;
+		flex-wrap: wrap;
+		gap: var(--space-2);
+		margin: 0;
+		padding: 0;
+		list-style: none;
+	}
+	.chips li {
+		padding: var(--space-1) var(--space-2);
+		border: 1px solid var(--color-border);
+		border-radius: var(--radius-sm);
+		font-size: var(--font-size-sm);
+	}
+	.muted {
+		color: var(--color-muted);
+	}
+	.block {
+		display: block;
+		font-size: var(--font-size-sm);
+	}
+	table {
+		width: 100%;
+		border-collapse: collapse;
+		font-size: var(--font-size-sm);
+	}
+	th,
+	td {
+		text-align: left;
+		padding: var(--space-1) var(--space-2);
+		border-bottom: 1px solid var(--color-border);
+		vertical-align: top;
+	}
+	.num {
+		text-align: right;
+		font-variant-numeric: tabular-nums;
+	}
+	.hint {
+		margin: var(--space-2) 0 0;
+		color: var(--color-muted);
+		font-size: var(--font-size-sm);
+	}
+	.error,
+	.notice {
+		margin: var(--space-2) 0 0;
+		padding: var(--space-2) var(--space-4);
+		border-radius: var(--radius-sm);
+	}
+	.error {
+		color: var(--color-danger);
+		background: var(--color-danger-bg);
+	}
+	.notice {
+		color: var(--color-warning);
+		background: var(--color-warning-bg);
+	}
+</style>

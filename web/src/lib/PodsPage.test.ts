@@ -1,0 +1,192 @@
+import { act, render, screen, within } from '@testing-library/svelte';
+import { afterEach, expect, it, vi } from 'vitest';
+import PodsPage from './PodsPage.svelte';
+import type { Pods } from './pods';
+import { pod, podsOf } from './pods.fixture';
+
+const MIB = 1024 ** 2;
+/** An hour after the fixture's pods started. */
+const NOW = Date.parse('2026-12-12T11:01:00Z');
+
+function loader(...answers: (Pods | Error)[]) {
+	return vi.fn(async () => {
+		const next = answers.length > 1 ? answers.shift()! : answers[0];
+		if (next instanceof Error) {
+			throw next;
+		}
+		return next;
+	});
+}
+
+async function settle() {
+	await act(() => new Promise((r) => setTimeout(r, 0)));
+}
+
+function rows(table: HTMLElement): string[][] {
+	return [...table.querySelectorAll('tr')].map((r) =>
+		[...r.querySelectorAll('th, td')].map((c) => c.textContent?.replace(/\s+/g, ' ').trim() ?? '')
+	);
+}
+
+/** The stats, by their term. */
+function stats(): Record<string, string> {
+	const out: Record<string, string> = {};
+	for (const div of document.querySelectorAll('.stats > div')) {
+		out[div.querySelector('dt')!.textContent!] = div.querySelector('dd')!.textContent!.replace(/\s+/g, ' ').trim();
+	}
+	return out;
+}
+
+afterEach(() => {
+	vi.useRealTimers();
+	document.title = '';
+});
+
+const run = pod();
+const session = pod({
+	name: 'session-example-0',
+	kind: 'SESSION',
+	description: 'example ask chat bot with claude-opus',
+	taskId: null,
+	node: 'node-b',
+	restarts: 1,
+	requests: { cpuMillis: 500, memoryBytes: 256 * MIB },
+	limits: { cpuMillis: 0, memoryBytes: 0 },
+	usage: { cpuMillis: 20, memoryBytes: 1024 * MIB }
+});
+
+it('lists the pods with their stats, nodes and agents, linking a run to its task', async () => {
+	render(PodsPage, { now: () => NOW, load: loader(podsOf([run, session])) });
+	await settle();
+	expect(screen.getByRole('heading', { level: 2 }).textContent).toBe('2 pods in agents');
+	expect(stats()).toEqual({
+		Running: '2',
+		Pending: '0',
+		'CPU in use': '1.52 cores · 61% of 2.50 cores requested',
+		'Memory in use': '1.5 GiB · 19% of 8.0 GiB limit',
+		'Memory requested': '2.3 GiB',
+		Restarts: '1',
+		Busiest: 'grdn-7-example-impl-opus-abcde at 1.50 cores',
+		Hungriest: 'session-example-0 at 1.0 GiB',
+		Oldest: 'grdn-7-example-impl-opus-abcde, started 1h ago'
+	});
+	expect([...document.querySelectorAll('.chips li')].map((li) => li.textContent)).toEqual(['claude-opus 1']);
+	const [nodes, list] = screen.getAllByRole('table');
+	expect(rows(nodes)).toEqual([
+		['Node', 'Pods', 'CPU', 'Memory'],
+		['node-a', '1', '1.50 cores', '512 MiB'],
+		['node-b', '1', '20m', '1.0 GiB']
+	]);
+	expect(rows(list)).toEqual([
+		['Name', 'Description', 'Phase', 'Node', 'Age', 'CPU', 'Memory', 'Ready', 'Restarts'],
+		[
+			'grdn-7-example-impl-opus-abcde',
+			'implementation of example task 7 with claude-opus',
+			'Running',
+			'node-a',
+			'1h ago',
+			'1.50 cores req 2.00 cores',
+			'512 MiB limit 8.0 GiB',
+			'2/2',
+			'0'
+		],
+		[
+			'session-example-0',
+			'example ask chat bot with claude-opus',
+			'Running',
+			'node-b',
+			'1h ago',
+			'20m req 500m',
+			'1.0 GiB',
+			'2/2',
+			'1'
+		]
+	]);
+	const link = within(list).getByRole('link', {
+		name: 'implementation of example task 7 with claude-opus'
+	});
+	expect(link.getAttribute('href')).toBe('/tasks/7');
+	expect(within(list).queryAllByRole('link')).toHaveLength(1);
+	expect(screen.queryByRole('note')).toBeNull();
+	expect(document.title).toBe('pods · gordon');
+});
+
+it('says when metrics-server did not answer, and shows no usage', async () => {
+	const p = pod({ usage: null });
+	render(PodsPage, {
+		now: () => NOW,
+		load: loader(podsOf([p], { metrics: false }))
+	});
+	await settle();
+	expect(screen.getByRole('note').textContent).toBe('metrics-server did not answer: no usage is shown.');
+	expect(stats()['CPU in use']).toBe('0m · 0% of 2.00 cores requested');
+	expect(stats().Busiest).toBeUndefined();
+	const [nodes, list] = screen.getAllByRole('table');
+	expect(rows(nodes)[1]).toEqual(['node-a', '1', '–', '–']);
+	expect(rows(list)[1].slice(5, 7)).toEqual(['– req 2.00 cores', '– limit 8.0 GiB']);
+});
+
+it('says when the list is truncated', async () => {
+	render(PodsPage, {
+		now: () => NOW,
+		load: loader(podsOf([run], { truncated: true }))
+	});
+	await settle();
+	expect(screen.getByRole('note').textContent).toBe(
+		'The namespace holds more pods than one read lists: the figures are a lower bound.'
+	);
+});
+
+it("names an unscheduled pod's node and shows usage without requests alone", async () => {
+	const p = pod({
+		node: '',
+		phase: 'Pending',
+		requests: { cpuMillis: 0, memoryBytes: 0 },
+		limits: { cpuMillis: 0, memoryBytes: 0 }
+	});
+	render(PodsPage, { now: () => NOW, load: loader(podsOf([p])) });
+	await settle();
+	expect(stats()['CPU in use']).toBe('1.50 cores');
+	expect(stats()['Memory in use']).toBe('512 MiB');
+	expect(rows(screen.getAllByRole('table')[0])[1][0]).toBe('unscheduled');
+});
+
+it('says when no pod runs', async () => {
+	render(PodsPage, { now: () => NOW, load: loader(podsOf([])) });
+	await settle();
+	expect(screen.getByText('No pod is running.')).toBeTruthy();
+	expect(screen.queryByRole('table')).toBeNull();
+});
+
+it.each<[Pods['status'], string]>([
+	['OFF', 'The pods page is off: the deployment names no namespace.'],
+	['DOWN', 'The pods are unavailable: Kubernetes or the database did not answer.']
+])('says the pods are %s', async (status, text) => {
+	render(PodsPage, {
+		now: () => NOW,
+		load: loader(podsOf([], { status, namespace: '' }))
+	});
+	await settle();
+	expect(screen.getByText(text)).toBeTruthy();
+	expect(screen.queryByRole('table')).toBeNull();
+});
+
+it('reads again every refreshMs and keeps the last answer under a failed read', async () => {
+	vi.useFakeTimers();
+	const load = loader(podsOf([run]), new Error('Gordon is unreachable'));
+	render(PodsPage, { now: () => NOW, load, refreshMs: 1000 });
+	await vi.advanceTimersByTimeAsync(0);
+	expect(screen.queryByRole('alert')).toBeNull();
+	await vi.advanceTimersByTimeAsync(1000);
+	expect(load).toHaveBeenCalledTimes(2);
+	expect(screen.getByRole('alert').textContent).toBe('Could not read the pods: Gordon is unreachable');
+	expect(screen.getByRole('heading', { level: 2 }).textContent).toBe('1 pod in agents');
+});
+
+it('says it is reading before the first answer', () => {
+	render(PodsPage, {
+		now: () => NOW,
+		load: vi.fn(() => new Promise<Pods>(() => {}))
+	});
+	expect(screen.getByText('Reading the pods…')).toBeTruthy();
+});
