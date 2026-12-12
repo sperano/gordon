@@ -31,7 +31,11 @@ var webTables = []string{
 // webOwnTables are the tables only the web role uses: no other role may
 // touch them (each role's REVOKE covers them, and no other GRANT names
 // them).
-var webOwnTables = []string{"api_tokens", "project_marks", "notifications"}
+var webOwnTables = []string{
+	"api_tokens",
+	"notifications",
+	"project_marks",
+}
 
 // webDescriptionColumns are the task columns the description editor
 // writes (store.EditTaskDescription); the transcript entry of the edit is

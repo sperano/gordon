@@ -22,14 +22,16 @@ so that two changes granting different tables edit different lines.
 
 `gordon receiver`, as receiver:
 
-- `INSERT` on `inbox`, `SELECT (id, delivery_key)` on `inbox`, `SELECT` on
-  `schema_migrations` and `schema_migrations_v2`, `SELECT` and `UPDATE` of a
-  project's defaults, display `color` and `updated_by` (never `project` or
-  `created_at`) on `project_settings`, `SELECT` of `id`, `vikunja_id` and
-  the status fields (`project`, `title`, `status`, `mode`, `agent`,
-  `effort`, `flag_local`, `flag_manual_steps`, `flag_fix_suggestions`,
-  `origin`) on `tasks` (the `/v2/` transcript, status and commands) and
-  `SELECT` on `transcript_entries` (the `/v2/` transcript)
+- `INSERT` on `inbox`
+- `SELECT (id, delivery_key)` on `inbox`
+- `SELECT` on `schema_migrations` and `schema_migrations_v2`
+- `SELECT` and `UPDATE` of a project's defaults, display `color` and
+  `updated_by` (never `project` or `created_at`) on `project_settings`
+- `SELECT` of `id`, `vikunja_id` and the status fields (`project`,
+  `title`, `status`, `mode`, `agent`, `effort`, `flag_local`,
+  `flag_manual_steps`, `flag_fix_suggestions`, `origin`) on `tasks` (the
+  `/v2/` transcript, status and commands)
+- `SELECT` on `transcript_entries` (the `/v2/` transcript)
 - a `/v2/` command is an `inbox` row of source `command`
 
 `gordon worker`, as worker:
@@ -45,8 +47,8 @@ so that two changes granting different tables edit different lines.
   - `task_relations`
   - `project_settings` (the seed; never updated)
   - `task_pull_requests`
-  - `pull_request_merges` (a merged agent pull request's merge commit) and
-    `transcript_entries` (never updated: the transcript triggers on `runs`,
+  - `pull_request_merges` (a merged agent pull request's merge commit)
+  - `transcript_entries` (never updated: the transcript triggers on `runs`,
     `tasks` and `task_relations` insert as the worker too)
   - `notice_posts`
   - `ntfy_sends` (an ntfy send's reservation, then its `outcome` and
@@ -69,6 +71,8 @@ so that two changes granting different tables edit different lines.
     `requests`, `results`, `updated_at`, `fired_at` and `tried_at` updated
     (a task's status write cancels its wake through a trigger, as the
     worker), never their parent, key or blockers, nothing deleted)
+  - `task_labels` (a Gordon-only task's labels: `UPDATE` of `created_by`
+    only, when a trusted add takes over an untrusted label, and `DELETE`)
 
   and `UPDATE` of their mutable columns only (a request's outcome and
   `executed`, a run's state, rerun fields, built Task and observed Task
@@ -110,7 +114,7 @@ so that two changes granting different tables edit different lines.
 - `DELETE` on `task_relations` (a relation removed in Vikunja) and
   `post_merge_steps` (declared steps a new declaration replaces), besides
   the `run_streams`, `run_attempts`, `run_events`, `agent_sessions`,
-  `pull_request_drafts`, `github_rate_limit_readings` and
+  `pull_request_drafts`, `github_rate_limit_readings`, `task_labels` and
   `unfinished_check_runs` deletes above, and on no other table
 - no DDL
 - a role distinct from the receiver's (`migrate` refuses one role for both)

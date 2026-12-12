@@ -108,6 +108,25 @@ func TestTrackVersionReadsAnUnnamedRowAsItsNumberedMigration(t *testing.T) {
 	}
 }
 
+// TestTrackVersionReadsAnEarlierReleasesTable: a version table an
+// earlier release created (no name column) reads its rows as their
+// numbered migrations, so a binary with a migration more reads it as
+// behind rather than failing on the missing column.
+func TestTrackVersionReadsAnEarlierReleasesTable(t *testing.T) {
+	s, dbURL := emptyDatabase(t)
+	storetest.Exec(t, dbURL, `CREATE TABLE `+stampedTable+` (
+		version integer PRIMARY KEY, applied_at timestamptz NOT NULL DEFAULT now())`)
+	storetest.Exec(t, dbURL, `INSERT INTO `+stampedTable+` (version) VALUES (1)`)
+	fsys := fstest.MapFS{"m/0001_a.sql": frozenA, "m/202612121530_z.sql": lateZ}
+	if v, err := s.TrackVersionFS(ctx, fsys, stampedTable, stampedFrozen); v != 1 || err != nil {
+		t.Fatalf("version = %d, %v; want 1 (one of two applied)", v, err)
+	}
+	frozenOnly := fstest.MapFS{"m/0001_a.sql": frozenA}
+	if v, err := s.TrackVersionFS(ctx, frozenOnly, stampedTable, stampedFrozen); v != 1 || err != nil {
+		t.Fatalf("version with the numbered migration only = %d, %v; want 1", v, err)
+	}
+}
+
 // TestSchemaVersionsCountsAMissingMigration: a v2 track whose highest
 // version is past this binary's but that lacks one of its migrations
 // reads as behind (how many of them it has), not as ahead.

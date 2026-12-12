@@ -165,12 +165,18 @@ var importTables = []string{
 // uploadTables hold the files the owner attaches to a new task in the
 // web app: the web role stores and reads them, the worker reads them.
 // No role updates or deletes them.
-var uploadTables = []string{"uploads", "upload_chunks"}
+var uploadTables = []string{
+	"upload_chunks",
+	"uploads",
+}
 
 // workerAttachmentTables are the attachments the worker reads and
 // inserts into: an upload copied into a task's attachments
 // (store.CopyUploads).
-var workerAttachmentTables = []string{"task_attachments", "task_attachment_chunks"}
+var workerAttachmentTables = []string{
+	"task_attachment_chunks",
+	"task_attachments",
+}
 
 // gordonTables are every table the schema has: a role's grants on them
 // are revoked before its mode's are applied.

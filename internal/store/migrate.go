@@ -218,9 +218,14 @@ type applied struct {
 	names map[string]bool
 }
 
+// undefinedColumn is PostgreSQL's SQLSTATE for a column that does not
+// exist.
+const undefinedColumn = "42703"
+
 // readApplied reads tr's version table; a row an earlier release
-// recorded without a name is named after the frozen migration of its
-// version in ms.
+// recorded without a name, or in a table it created without the name
+// column (one the migrator has not upgraded yet), is named after the
+// frozen migration of its version in ms.
 func readApplied(ctx context.Context, q querier, tr track, ms []migration) (applied, error) {
 	frozen := make(map[int]string, tr.frozen)
 	for _, m := range ms {
@@ -228,7 +233,18 @@ func readApplied(ctx context.Context, q querier, tr track, ms []migration) (appl
 			frozen[m.version] = m.name
 		}
 	}
-	rows, err := q.Query(ctx, "SELECT version, coalesce(name, '') FROM "+tr.table)
+	a, err := readVersionRows(ctx, q, "SELECT version, coalesce(name, '') FROM "+tr.table, frozen)
+	var pgErr *pgconn.PgError
+	if errors.As(err, &pgErr) && pgErr.Code == undefinedColumn {
+		return readVersionRows(ctx, q, "SELECT version, '' FROM "+tr.table, frozen)
+	}
+	return a, err
+}
+
+// readVersionRows runs query, which selects a version table's version
+// and name, naming an unnamed row from frozen.
+func readVersionRows(ctx context.Context, q querier, query string, frozen map[int]string) (applied, error) {
+	rows, err := q.Query(ctx, query)
 	if err != nil {
 		return applied{}, err
 	}
