@@ -408,6 +408,14 @@ describe('TaskPage command row', () => {
 		expect(doTitle()).toBe(DO_HINTS.answer);
 	});
 
+	it('gives an archived task the refused plan hint', async () => {
+		setup(thread({ task: { ...thread().task, status: 'BACKLOG', archived: true }, pullRequests: [] }));
+		await settle();
+		await fireEvent.click(screen.getByRole('radio', { name: 'plan' }));
+		expect(screen.getByRole('radio', { name: 'plan' }).parentElement?.getAttribute('title')).toBe(PLAN_HINTS.archived);
+		expect(screen.getByText(PLAN_HINTS.archived, { exact: false })).toBeTruthy();
+	});
+
 	it('says when Gordon did not store a command, and retries it under its key', async () => {
 		const command = vi
 			.fn<CommandsApi['command']>()

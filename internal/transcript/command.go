@@ -43,9 +43,9 @@ const RefusalKeySuffix = "/refused"
 // command is a /v2/ API command's entry (or Gordon's own start command's), on a task of a configured
 // project only (the fresh task's: the command names no project). A
 // one-word `/gordon` comment is its comment's entry instead. An ask, a
-// fan-out, a do or a note is the owner's message (owner_message, detail
-// "ask", "fan-out", "do" or "note", body its text; a do's ref names the
-// message),
+// fan-out, a do, a plan or a note is the owner's message (owner_message,
+// detail "ask", "fan-out", "do", "plan" or "note", body its text; a do's
+// or a plan's ref names the message),
 // whatever its outcome. A command that did nothing adds a notice saying
 // why (refusal), and its verdict whatever its task: the inbox row of a
 // command with no entry (a create-task, a command on a task no

@@ -574,7 +574,7 @@ type Task {
   "The owner's priority of the task (setPriority); null without one."
   priority: TaskPriority
   """
-  The responders the reply box offers for the task: DO then NOTE, and
+  The responders the reply box offers for the task: DO, PLAN then NOTE, and
   ASK first when the task's project has an ask lane; empty for a task of a project
   the configuration does not name, where the worker would decide no
   message. FAN_OUT is not listed: sendMessage refuses it on a task whose
