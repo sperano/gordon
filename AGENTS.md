@@ -42,9 +42,14 @@ permissions, database roles, or deployment behaviour.
 
 - `.github/workflows/test.yml` runs `gofmt` and `scripts/test-postgres.sh`
   on every pull request and every push to `main`; its `test` job is meant
-  to be the required check (a branch ruleset the owner applies). Before taking a migration number, check `main`'s
-  highest one: a PR that is green alone can still collide with one merged
-  after it was branched.
+  to be the required check (a branch ruleset the owner applies).
+
+- Most pull requests edit `README.md`, `DEPLOYMENT.md` and the grant lists,
+  so keep them merge-friendly: README's package lists and DEPLOYMENT.md's
+  "Database rights" hold one wrapped item per package, clause or table,
+  so add an item on its own lines rather than lengthening a neighbour, and
+  never re-fill a paragraph you did not otherwise change; the table lists
+  in `internal/store/grants*.go` hold one name per line, sorted.
 
 - Every Go change also requires `scripts/test-postgres.sh`, whatever package
   it touches: without a database `go test ./...` skips the store, worker and
@@ -82,10 +87,19 @@ permissions, database roles, or deployment behaviour.
 
 ## Database changes
 
-- Add a new numbered migration in `internal/store/migrations` (v1) or, for a
+- Add a new migration in `internal/store/migrations` (v1) or, for a
   table of the `/v2/` API, `internal/store/migrations_v2` (its own track and
-  version table, applied after v1's); never rewrite an applied migration. Migrations must be additive and safe with old application
-  pods during a rolling deployment.
+  version table, applied after v1's), named `YYYYMMDDHHMM_<name>.sql` after
+  the UTC minute you write it (`date -u +%Y%m%d%H%M`), never the next
+  number: the numbered files (`0001`..`0010`, `0001`..`0048`) are a frozen
+  sequence the loader refuses to extend. A migration merged after a
+  later-keyed one is still applied (the version tables record migrations
+  by name), so do not rename it when `main` moves; do re-read, after
+  merging `main`, any function or trigger your migration redefines, in
+  case a migration merged meanwhile redefines it too. Name a migration by
+  its file name in docs and tests (`MigrateV2Before`), never by a number.
+  Never rewrite an applied migration. Migrations must be additive and safe
+  with old application pods during a rolling deployment.
 - Update `internal/store/grants.go` whenever a migration adds a table or a
   column a runtime role needs. Grant only the exact operations and columns used
   by the receiver or worker.

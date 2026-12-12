@@ -2,6 +2,8 @@ package store
 
 import (
 	"context"
+	"fmt"
+	"io/fs"
 
 	"github.com/sperano/gordon/internal/event"
 )
@@ -15,14 +17,14 @@ var GordonTables = gordonTables
 // TaskPassLockKey exposes the task sync pass lock key to the external tests.
 const TaskPassLockKey = taskPassLockKey
 
-// MigrateTo applies the v1 migrations up to version, for the tests of a
+// MigrateTo applies the v1 migrations up to version (a numbered one), for the tests of a
 // later migration's effect on rows of an earlier schema.
 func (s *Store) MigrateTo(ctx context.Context, version int) error {
 	return s.migrateTrackTo(ctx, trackV1, version)
 }
 
 // MigrateV2To applies every v1 migration, then the v2 migrations up to
-// version: a database an earlier release migrated.
+// version, a numbered one: a database an earlier release migrated.
 func (s *Store) MigrateV2To(ctx context.Context, version int) error {
 	if err := s.migrateTrackTo(ctx, trackV1, len(trackV1.embedded())); err != nil {
 		return err
@@ -30,23 +32,69 @@ func (s *Store) MigrateV2To(ctx context.Context, version int) error {
 	return s.migrateTrackTo(ctx, trackV2, version)
 }
 
-// migrateTrackTo applies tr's migrations up to version.
-func (s *Store) migrateTrackTo(ctx context.Context, tr track, version int) error {
+// MigrateV2Before applies every v1 migration, then the v2 migrations
+// that come before the one named name (its file name): a database an
+// earlier release migrated, for the test of a stamped migration.
+func (s *Store) MigrateV2Before(ctx context.Context, name string) error {
+	ms := trackV2.embedded()
+	for i, m := range ms {
+		if m.name == name {
+			return s.MigrateV2To(ctx, i)
+		}
+	}
+	return fmt.Errorf("no v2 migration %s", name)
+}
+
+// migrateTrackTo applies tr's first n migrations.
+func (s *Store) migrateTrackTo(ctx context.Context, tr track, n int) error {
 	ms := tr.embedded()
 	conn, err := s.pool.Acquire(ctx)
 	if err != nil {
 		return err
 	}
 	defer conn.Release()
-	if _, err := conn.Exec(ctx, createVersions(tr)); err != nil {
+	if err := prepareVersions(ctx, conn.Conn(), tr, ms); err != nil {
 		return err
 	}
-	for _, m := range ms[:version] {
+	for _, m := range ms[:n] {
 		if err := apply(ctx, conn.Conn(), tr, m); err != nil {
 			return err
 		}
 	}
 	return nil
+}
+
+// testTrack is a track of the migrations in fsys's directory m, recorded
+// in table, its first frozen ones numbered.
+func testTrack(fsys fs.FS, table string, frozen int) (track, []migration, error) {
+	tr := track{name: "test", dir: "m", table: table, frozen: frozen}
+	ms, err := loadMigrations(fsys, tr.dir, frozen)
+	return tr, ms, err
+}
+
+// MigrateFS applies the migrations of fsys's directory m that table does
+// not record, as Migrate does a track's.
+func (s *Store) MigrateFS(ctx context.Context, fsys fs.FS, table string, frozen int) (int, error) {
+	tr, ms, err := testTrack(fsys, table, frozen)
+	if err != nil {
+		return 0, err
+	}
+	conn, err := s.pool.Acquire(ctx)
+	if err != nil {
+		return 0, err
+	}
+	defer conn.Release()
+	return migrateTrack(ctx, conn.Conn(), tr, ms)
+}
+
+// TrackVersionFS is table's schema version for a binary embedding the
+// migrations of fsys's directory m, as SchemaVersions reads a track's.
+func (s *Store) TrackVersionFS(ctx context.Context, fsys fs.FS, table string, frozen int) (int, error) {
+	tr, ms, err := testTrack(fsys, table, frozen)
+	if err != nil {
+		return 0, err
+	}
+	return trackVersion(ctx, s.pool, tr, ms)
 }
 
 // MigrationNamesV2 are the file names of the v2 migrations, in order.

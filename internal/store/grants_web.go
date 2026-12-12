@@ -10,15 +10,33 @@ import (
 // webTables are the tables the web role reads whole (the web app's API,
 // internal/store's web reads, the imported attachments' list and
 // content); it reads only webRunColumns of runs.
-var webTables = []string{"tasks", "task_relations", "task_pull_requests", "transcript_entries",
-	"run_streams", "run_attempts", "run_events", "pull_request_files", "task_attachments", "task_attachment_chunks",
-	"project_settings", "agent_subtasks", "subtask_wakes", "github_rate_limits", "pull_request_merges",
-	"global_chat_entries"}
+var webTables = []string{
+	"agent_subtasks",
+	"github_rate_limits",
+	"global_chat_entries",
+	"project_settings",
+	"pull_request_files",
+	"pull_request_merges",
+	"run_attempts",
+	"run_events",
+	"run_streams",
+	"subtask_wakes",
+	"task_attachment_chunks",
+	"task_attachments",
+	"task_pull_requests",
+	"task_relations",
+	"tasks",
+	"transcript_entries",
+}
 
 // webOwnTables are the tables only the web role uses: no other role may
 // touch them (each role's REVOKE covers them, and no other GRANT names
 // them).
-var webOwnTables = []string{"api_tokens", "project_marks", "notifications"}
+var webOwnTables = []string{
+	"api_tokens",
+	"notifications",
+	"project_marks",
+}
 
 // webDescriptionColumns are the task columns the description editor
 // writes (store.EditTaskDescription); the transcript entry of the edit is
