@@ -9,14 +9,16 @@ import { uploadFile, type UploadReceipt } from "./uploads";
 
 export const OPTIONS_QUERY = `query NewTaskOptions {
   newTaskOptions {
-    project defaultAgent defaultMode defaultEffort modes
+    project defaultAgent defaultMode defaultEffort modes defaultAutoMerge
     agents { name efforts }
+    cores { name cores }
+    memory { name memory }
   }
 }`;
 
 export const PARSE_QUERY = `query ParseQuickAdd($line: String!, $project: String) {
   parseQuickAdd(line: $line, project: $project) {
-    line title project agent mode effort local manualSteps autoMerge ok problems
+    line title project agent mode effort cores memory local manualSteps autoMerge ok problems
     relations { kind task title }
     chips { kind start end text value detail error }
   }
@@ -66,11 +68,16 @@ export interface NewTaskProject {
   defaultMode: TaskMode;
   defaultEffort: string | null;
   modes: TaskMode[];
+  /** Whether a new task takes auto merge unless it turns it off (an
+   * auto-merge label and its creator are configured). */
+  defaultAutoMerge: boolean;
   agents: NewTaskAgent[];
+  cores: { name: string; cores: number }[];
+  memory: { name: string; memory: string }[];
 }
 
 export type ChipKind =
-  "PROJECT" | "AGENT" | "MODE" | "FLAG" | "EFFORT" | "RELATION";
+  "PROJECT" | "AGENT" | "MODE" | "FLAG" | "EFFORT" | "CORES" | "MEMORY" | "RELATION";
 export type RelationKind = "PARENT" | "BLOCKED_BY" | "RELATED";
 export const RELATION_KINDS: RelationKind[] = [
   "PARENT",
@@ -104,6 +111,8 @@ export interface QuickAdd {
   agent: string | null;
   mode: TaskMode | null;
   effort: string | null;
+  cores: string | null;
+  memory: string | null;
   local: boolean;
   manualSteps: boolean;
   /** Auto merge: its pull request is merged once its checks and reviews pass. */
@@ -136,6 +145,9 @@ export interface Draft {
   agent: string;
   mode: TaskMode;
   effort: string;
+  /** Empty takes the project's default resource choice. */
+  cores: string;
+  memory: string;
   local: boolean;
   manualSteps: boolean;
   /** Auto merge: its pull request is merged once its checks and reviews pass. */
@@ -218,6 +230,12 @@ export function createVariables(
   }
   if (draft.effort !== "") {
     fields.effort = draft.effort;
+  }
+  if (draft.cores !== "") {
+    fields.cores = draft.cores;
+  }
+  if (draft.memory !== "") {
+    fields.memory = draft.memory;
   }
   if (draft.relations.length > 0) {
     fields.relations = draft.relations.map((r) => ({
@@ -307,9 +325,11 @@ export function emptyDraft(
     agent: "",
     mode: o?.defaultMode ?? "DO",
     effort: "",
+    cores: "",
+    memory: "",
     local: false,
     manualSteps: false,
-    autoMerge: false,
+    autoMerge: o?.defaultAutoMerge ?? false,
     relations: [],
     attachments: [],
   };
@@ -334,6 +354,8 @@ export function draftOf(parse: QuickAdd, options: NewTaskProject[]): Draft {
     agent: chipValue(parse, "AGENT") ?? "",
     mode: parse.mode ?? draft.mode,
     effort: chipValue(parse, "EFFORT") ?? "",
+    cores: chipValue(parse, "CORES") ?? "",
+    memory: chipValue(parse, "MEMORY") ?? "",
     local: parse.local,
     manualSteps: parse.manualSteps,
     autoMerge: parse.autoMerge,
@@ -357,7 +379,9 @@ export function settle(draft: Draft, options: NewTaskProject[]): Draft {
   const effort = effortsOf(o, draft.agent).includes(draft.effort)
     ? draft.effort
     : "";
-  return { ...draft, mode, effort };
+  const cores = o.cores.some((choice) => choice.name === draft.cores) ? draft.cores : "";
+  const memory = o.memory.some((choice) => choice.name === draft.memory) ? draft.memory : "";
+  return { ...draft, mode, effort, cores, memory };
 }
 
 /** Why draft cannot be sent yet; '' when it can. */

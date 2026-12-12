@@ -244,6 +244,19 @@ describe('placeRuns', () => {
 		expect(placeRuns(entries, []).map((i) => (i.kind === 'entry' ? i.entry.id : i.uid))).toEqual(['1', '2']);
 	});
 
+	it('leaves out blank messages and reviews, keeps blank notices and task creations', () => {
+		const entries = [
+			entry(1, { source: 'github', kind: 'review_verdict', author: 'gordon-cole-ai[bot]', detail: 'approve', body: '' }),
+			entry(2, { source: 'github', kind: 'agent_reply', author: 'gordon-cole-ai[bot]', body: '\n ' }),
+			entry(3, { source: 'github', kind: 'comment', body: '' }),
+			entry(4, { kind: 'owner_message', body: ' ' }),
+			entry(5, { source: 'github', kind: 'review_verdict', detail: 'approve', body: 'Looks good.' }),
+			entry(6, { source: 'gordon', kind: 'notice', detail: 'failed', body: '' }),
+			entry(7, { kind: 'task_created', body: '' })
+		];
+		expect(placeRuns(entries, []).map((i) => (i.kind === 'entry' ? i.entry.id : i.uid))).toEqual(['5', '6', '7']);
+	});
+
 	it('puts the runs whose start is not in the transcript after every entry, in order', () => {
 		const items = placeRuns([entry(1), started(2, 'other')], [
 			{ taskUid: 'a', runName: 'impl' },

@@ -9,7 +9,7 @@ import (
 	"github.com/jackc/pgx/v5"
 )
 
-// TaskPriority is the owner's priority of a task (v2 migration 0044's
+// TaskPriority is the owner's priority of a task (v2 migration 0045's
 // tasks.priority); PriorityNone is a task without one.
 type TaskPriority string
 

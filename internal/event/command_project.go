@@ -53,6 +53,9 @@ type CommandNewTask struct {
 	// Mode is one of NewTaskModes.
 	Mode   string `json:"mode,omitempty"`
 	Effort string `json:"effort,omitempty"`
+	// Cores and Memory name choices in the trusted dispatch configuration.
+	Cores  string `json:"cores,omitempty"`
+	Memory string `json:"memory,omitempty"`
 	// Local and ManualSteps are the task's flags.
 	Local       bool `json:"local,omitempty"`
 	ManualSteps bool `json:"manual_steps,omitempty"`

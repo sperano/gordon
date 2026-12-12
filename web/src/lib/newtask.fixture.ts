@@ -11,7 +11,8 @@ const AGENTS = [
 	{ name: 'gpt-sol', efforts: ['low', 'medium', 'high', 'xhigh'] }
 ];
 
-/** gordon: gpt-sol at high, ask by default; wiki: claude-opus, no ask lane. */
+/** gordon: gpt-sol at high, ask by default; wiki: claude-opus, no ask
+ * lane; auto-merge configured, so on by default in both. */
 export const OPTIONS: NewTaskProject[] = [
 	{
 		project: 'gordon',
@@ -19,9 +20,16 @@ export const OPTIONS: NewTaskProject[] = [
 		defaultMode: 'ASK',
 		defaultEffort: 'high',
 		modes: ['ASK', 'DO', 'PLAN'],
-		agents: AGENTS
+		defaultAutoMerge: true,
+		agents: AGENTS,
+		cores: [{ name: 'cores:1', cores: 1 }, { name: 'cores:2', cores: 2 }, { name: 'cores:8', cores: 8 }],
+		memory: [{ name: 'memory:4', memory: '4Gi' }, { name: 'memory:16', memory: '16Gi' }]
 	},
-	{ project: 'wiki', defaultAgent: 'claude-opus', defaultMode: 'DO', defaultEffort: null, modes: ['DO', 'PLAN'], agents: AGENTS }
+	{
+		project: 'wiki', defaultAgent: 'claude-opus', defaultMode: 'DO', defaultEffort: null,
+		modes: ['DO', 'PLAN'], defaultAutoMerge: true, agents: AGENTS,
+		cores: [{ name: 'cores:2', cores: 2 }], memory: [{ name: 'memory:4', memory: '4Gi' }]
+	}
 ];
 
 export function chip(over: Partial<Chip> = {}): Chip {
@@ -37,6 +45,8 @@ export function parsed(line: string, over: Partial<QuickAdd> = {}): QuickAdd {
 		agent: 'gpt-sol',
 		mode: 'ASK',
 		effort: 'high',
+		cores: null,
+		memory: null,
 		local: false,
 		manualSteps: false,
 		autoMerge: false,

@@ -61,8 +61,9 @@ func TestReadinessKindsAreRouted(t *testing.T) {
 func TestReadinessReadersAndReconciler(t *testing.T) {
 	cfg := config.Worker{Routing: profile.Defaults(), GitHubAPIURL: "https://api.example"}
 	sends := &store.Store{}
-	rd := readinessReaders(cfg, nil, nil, sends, upstream.GitHub{})
-	if rd.GitHub != nil || rd.Kelos != nil || rd.Ntfy != worker.NtfyReader(sends) || rd.Open == nil {
+	rd := readinessReaders(cfg, nil, nil, sends, upstream.GitHub{}, sends)
+	if rd.GitHub != nil || rd.Kelos != nil || rd.Ntfy != worker.NtfyReader(sends) || rd.Open == nil ||
+		rd.Checks != worker.CheckRecorder(sends) {
 		t.Errorf("readers without App and Kelos %+v", rd)
 	}
 	app, err := githubapp.Load(appDir(t), cfg.GitHubAPIURL, nil)
@@ -75,7 +76,7 @@ func TestReadinessReadersAndReconciler(t *testing.T) {
 		Annotations: map[string]string{route.PRAnnotation: "4"}}, Status: &kelos.Status{Phase: kelos.PhaseRunning}})
 	srv.Put(kelos.Task{Metadata: kelos.Metadata{Name: "b", Labels: map[string]string{route.TaskLabel: "6"}}})
 	k := &kelos.Client{BaseURL: srv.URL, Namespace: route.KelosNamespace, HTTP: srv.Client()}
-	rd = readinessReaders(cfg, k, app, sends, upstream.GitHub{})
+	rd = readinessReaders(cfg, k, app, sends, upstream.GitHub{}, sends)
 	if _, ok := rd.GitHub.(ghlife.Reads); !ok || rd.Kelos == nil {
 		t.Fatalf("readers %+v", rd)
 	}

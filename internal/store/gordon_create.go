@@ -69,13 +69,15 @@ func (s *Store) CreateGordonTask(ctx context.Context, t NewGordonTask) (int64, b
 	err := pgx.BeginFunc(ctx, s.pool, func(tx pgx.Tx) error {
 		err := tx.QueryRow(ctx, `INSERT INTO tasks
 				(project, title, status, mode, agent, effort, flag_local, flag_manual_steps, flag_fix_suggestions,
-					description, create_key, flag_auto_merge)
+					description, create_key, flag_auto_merge, cores, memory)
 			SELECT $1, $2, 'backlog', $3, coalesce(nullif($4, ''), ps.default_agent),
-				coalesce(nullif($5, ''), ps.default_effort), $6, $7, coalesce(ps.fix_suggestions, $8), $9, $10, $11
+				coalesce(nullif($5, ''), ps.default_effort), $6, $7, coalesce(ps.fix_suggestions, $8), $9, $10, $11,
+				nullif($12, ''), nullif($13, '')
 			FROM (SELECT $1::text AS project) p LEFT JOIN project_settings ps ON ps.project = p.project
 			ON CONFLICT (create_key) DO NOTHING RETURNING id`,
 			t.Row.Project, t.Row.Title, string(t.Row.Mode), t.Row.Agent, t.Row.Effort, t.Row.Local,
-			t.Row.ManualSteps, DefaultFixSuggestions, t.Row.Description, t.CreateKey, t.Row.AutoMerge).Scan(&id)
+			t.Row.ManualSteps, DefaultFixSuggestions, t.Row.Description, t.CreateKey, t.Row.AutoMerge,
+			t.Row.Cores, t.Row.Memory).Scan(&id)
 		if errors.Is(err, pgx.ErrNoRows) {
 			return tx.QueryRow(ctx, `SELECT id FROM tasks WHERE create_key = $1`, t.CreateKey).Scan(&id)
 		}

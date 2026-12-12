@@ -3,11 +3,9 @@ package store
 import (
 	"context"
 	"errors"
-	"strconv"
 	"time"
 
 	"github.com/jackc/pgx/v5"
-	"github.com/sperano/gordon/internal/run"
 )
 
 // The web app's reads (internal/graph): a task's fields with its ids and
@@ -43,18 +41,6 @@ type TaskView struct {
 type RelatedView struct {
 	Kind RelatedKind
 	Task TaskView
-}
-
-// RunView is the current generation of a task's run.
-type RunView struct {
-	Name       string
-	Family     string
-	Variant    string
-	State      string
-	Phase      string
-	Generation int
-	CreatedAt  time.Time
-	UpdatedAt  time.Time
 }
 
 // TaskQuery selects tasks by status: the tasks of Project ("" for every
@@ -218,24 +204,6 @@ func (s *Store) FirstParents(ctx context.Context, ids []int64) ([]ParentView, er
 		v, err := scanTaskView(r, &p.Task)
 		p.Parent = v
 		return p, err
-	})
-}
-
-// TaskRuns reads the runs of a Vikunja task (runs.identity's task_id),
-// the most recently created first.
-func (s *Store) TaskRuns(ctx context.Context, vikunjaID int64) ([]RunView, error) {
-	rows, err := s.pool.Query(ctx, `SELECT name, family, coalesce(identity->>'variant', ''), state, phase,
-			generation, created_at, updated_at
-		FROM runs WHERE identity->>'task_id' = $1
-		ORDER BY created_at DESC, name`, strconv.FormatInt(vikunjaID, 10))
-	if err != nil {
-		return nil, err
-	}
-	return pgx.CollectRows(rows, func(r pgx.CollectableRow) (RunView, error) {
-		var v RunView
-		err := r.Scan(&v.Name, &v.Family, &v.Variant, &v.State, &v.Phase, &v.Generation, &v.CreatedAt, &v.UpdatedAt)
-		v.Family = string(run.ParseFamily(v.Family))
-		return v, err
 	})
 }
 

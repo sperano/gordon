@@ -100,6 +100,42 @@ func TestOmitIfEmptyKeepsAValueFrom(t *testing.T) {
 	}
 }
 
+// TestEmptyEnvValueIsLeftOut: an env entry whose value is empty, rendered
+// or written so, stays without a "value", in the pod's env and in an
+// init container's: the Kelos controller drops an empty one when it
+// updates the Task, a spec change the API server refuses.
+func TestEmptyEnvValueIsLeftOut(t *testing.T) {
+	const (
+		renderedEnv = `{"name":"X_RENDERED","value":"{{.effort}}"}`
+		staticEnv   = `{"name":"X_STATIC","value":""}`
+		initName    = "x-empty"
+	)
+	cfg := fixture(t)
+	f := cfg.Families[run.TaskDiscuss]
+	f.Pod.Env = append(f.Pod.Env, json.RawMessage(renderedEnv), json.RawMessage(staticEnv), json.RawMessage(secretEnv))
+	f.Pod.ExtraInitContainers = append(f.Pod.ExtraInitContainers,
+		json.RawMessage(`{"name":"`+initName+`","env":[{"name":"KEEP","value":"1"},`+renderedEnv+`,`+staticEnv+`]}`))
+	cfg.Families[run.TaskDiscuss] = f
+	cfg.Variants[noEffortVariant] = dispatch.VariantSpec{}
+	rn, _ := prepared(t, cfg, taskUpdated(vikunjaTask(gordonID, "discuss"), noEffortVariant), run.TaskDiscuss)
+	po := rn.Task.Spec.Worker.PodOverrides
+	init := initEnv(t, po, initName)
+	for where, env := range map[string][]json.RawMessage{"env": po.Env, "init env": init} {
+		for _, name := range []string{"X_RENDERED", "X_STATIC"} {
+			e, ok := envEntry(env, name)
+			if _, valued := e["value"]; !ok || valued || len(e) != 1 {
+				t.Fatalf("%s %s = %v (found %v), want only its name", where, name, e, ok)
+			}
+		}
+	}
+	if e, ok := envEntry(po.Env, "X_SECRET"); !ok || e["valueFrom"] == nil || len(e) != 2 {
+		t.Fatalf("env X_SECRET = %v, want only name and valueFrom", e)
+	}
+	if e, ok := envEntry(init, "KEEP"); !ok || e["value"] != "1" {
+		t.Fatalf("init env KEEP = %v, want 1", e)
+	}
+}
+
 // discussPod builds the discuss Task with the family's and the profile's
 // volumes and mounts.
 func discussPod(t *testing.T, familyVol, profileVol, familyMount, profileMount string) route.FamilyDecision {

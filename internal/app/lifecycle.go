@@ -188,6 +188,14 @@ func finishHooks(cfg config.Worker, s *store.Store) []submit.FinishHook {
 		&submit.StepLogs{Store: s, Projects: cfg.Routing.Projects}, &submit.RunStatus{Store: s}}
 }
 
+// endedHooks are the observer's hooks told once a finished run is
+// recorded: the ended review run's check, which only reads and counts.
+func endedHooks(cfg config.Worker, checks submit.CheckReader, m *metrics.Metrics,
+	log *slog.Logger) []submit.FinishHook {
+	return []submit.FinishHook{&submit.ReviewChecks{GitHub: checks, Projects: cfg.Routing.Projects, Metrics: m,
+		Log: log.With("pass", "review-check")}}
+}
+
 // taskSyncer is the task sync, nil when its interval is off.
 func taskSyncer(cfg config.Worker, s *store.Store, vikunja upstream.Vikunja, m *metrics.Metrics,
 	log *slog.Logger) *tasksync.Syncer {

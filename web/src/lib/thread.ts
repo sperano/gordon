@@ -41,7 +41,8 @@ const SIDE_FIELDS = `${SUMMARY}
     siblings { ...Related }
     pullRequests { repository number url }
     builds { ${TASK_BUILD_FIELDS} }
-    runs { name family agent state phase generation createdAt updatedAt }
+    runs { name family agent state phase generation createdAt updatedAt
+      end { phase message response startedAt completedAt durationSeconds headSha exitCode reason } }
     runStreams { taskUid runName run attempts events dropped sourceDropped ended createdAt updatedAt }
     ${AGENT_SUBTASKS_FIELDS}
     ${OWN_PROPOSAL_FIELDS}`;
@@ -156,6 +157,22 @@ export interface RunSummary {
 	generation: number;
 	createdAt: string;
 	updatedAt: string;
+	/** How its current generation ended; null (or absent) before it finished. */
+	end?: RunEnd | null;
+}
+
+/** How a run generation ended, kept after Kelos deletes its Task. */
+export interface RunEnd {
+	phase: string;
+	message: string | null;
+	/** The agent's final answer, its tail. */
+	response: string | null;
+	startedAt: string | null;
+	completedAt: string | null;
+	durationSeconds: number | null;
+	headSha: string | null;
+	exitCode: number | null;
+	reason: string | null;
 }
 
 export interface Entry {
@@ -440,9 +457,19 @@ function terseStart(body: string): boolean {
 	return !text.startsWith('<') || SINGLE_HTML_PARAGRAPH.test(text);
 }
 
-/** Whether the thread leaves an entry out: HISTORY_ONLY_KINDS, and Gordon's terse start notices. */
+/**
+ * The message kinds the thread leaves out when their body is blank: a
+ * GitHub review with no text (an approval, the review GitHub wraps around
+ * an inline reply) is a header with nothing to read.
+ */
+export const BLANK_HIDDEN_KINDS: ReadonlySet<string> = new Set(['owner_message', 'agent_reply', 'comment', 'review_verdict']);
+
+/** Whether the thread leaves an entry out: HISTORY_ONLY_KINDS, blank BLANK_HIDDEN_KINDS messages, and Gordon's terse start notices. */
 export function historyOnly(entry: Pick<Entry, 'kind' | 'detail' | 'body'>): boolean {
 	if (HISTORY_ONLY_KINDS.has(entry.kind)) {
+		return true;
+	}
+	if (BLANK_HIDDEN_KINDS.has(entry.kind) && entry.body.trim() === '') {
 		return true;
 	}
 	return entry.kind === 'notice' && entry.detail === START_NOTICE && terseStart(entry.body);

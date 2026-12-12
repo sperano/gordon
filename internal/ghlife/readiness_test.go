@@ -278,7 +278,8 @@ func TestReadsCheckRunsEveryPage(t *testing.T) {
 	r, seen := readsGitHub(t, map[string][]any{
 		path + "?page=1": {map[string]any{"total_count": readPageSize + 1, "check_runs": first}},
 		path + "?page=2": {map[string]any{"total_count": readPageSize + 1, "check_runs": []map[string]any{
-			{"id": 900, "name": "check", "status": "completed", "conclusion": "success", "completed_at": "2026-11-22T11:00:00Z"}}}},
+			{"id": 900, "name": "check", "status": "completed", "conclusion": "success",
+				"started_at": "2026-11-22T10:00:00Z", "completed_at": "2026-11-22T11:00:00Z"}}}},
 	})
 	runs, err := r.CheckRuns(ctx, "sperano/vigie", mergeHead)
 	if err != nil || len(runs) != readPageSize+1 || len(*seen) != 2 {
@@ -286,7 +287,7 @@ func TestReadsCheckRunsEveryPage(t *testing.T) {
 	}
 	last := runs[len(runs)-1]
 	want := event.CheckRun{ID: 900, Name: "check", Status: "completed", Conclusion: "success",
-		CompletedAt: time.Date(2026, 11, 22, 11, 0, 0, 0, time.UTC)}
+		StartedAt: time.Date(2026, 11, 22, 10, 0, 0, 0, time.UTC), CompletedAt: time.Date(2026, 11, 22, 11, 0, 0, 0, time.UTC)}
 	if last != want || runs[0].Conclusion != "" {
 		t.Errorf("runs %+v ... %+v", runs[0], last)
 	}

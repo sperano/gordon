@@ -396,10 +396,14 @@ type NewTaskFields struct {
 	// The agent variant the task is assigned to.
 	Agent *string `json:"agent,omitempty"`
 	// ASK, DO or PLAN: the other modes run only on a task their owner created in Vikunja.
-	Mode        *TaskMode `json:"mode,omitempty"`
-	Effort      *string   `json:"effort,omitempty"`
-	Local       *bool     `json:"local,omitempty"`
-	ManualSteps *bool     `json:"manualSteps,omitempty"`
+	Mode   *TaskMode `json:"mode,omitempty"`
+	Effort *string   `json:"effort,omitempty"`
+	// The name of a configured cores choice; null leaves the task's labels to select.
+	Cores *string `json:"cores,omitempty"`
+	// The name of a configured memory limit choice; null leaves the task's labels to select.
+	Memory      *string `json:"memory,omitempty"`
+	Local       *bool   `json:"local,omitempty"`
+	ManualSteps *bool   `json:"manualSteps,omitempty"`
 	// Auto merge: the task carries the trusted auto-merge label from the start, so its pull request is merged once its checks and reviews pass. Refused when no auto-merge label and its trusted creator are configured.
 	AutoMerge *bool `json:"autoMerge,omitempty"`
 	// Up to 16 relations of the new task to existing ones, each task once.
@@ -431,6 +435,8 @@ type NewTaskProject struct {
 	DefaultEffort *string `json:"defaultEffort,omitempty"`
 	// The modes a new task may take: DO and PLAN, and ASK when the project has an ask lane.
 	Modes []TaskMode `json:"modes"`
+	// Whether a new task takes auto merge unless it turns it off: true when the trusted auto-merge label and its creator are configured.
+	DefaultAutoMerge bool `json:"defaultAutoMerge"`
 	// Every agent, by name.
 	Agents []NewTaskAgent `json:"agents"`
 	// The configured cores choices, fewest cores first (then by name); empty when the deployment gives the web app none.
@@ -559,10 +565,14 @@ type QuickAdd struct {
 	// Null without a project.
 	Mode *TaskMode `json:"mode,omitempty"`
 	// Null for the agent's own effort.
-	Effort      *string `json:"effort,omitempty"`
+	Effort *string `json:"effort,omitempty"`
+	// The configured cores choice set by cores:<choice>; null when no choice is named.
+	Cores *string `json:"cores,omitempty"`
+	// The configured memory choice set by mem:<choice>; null when no choice is named.
+	Memory      *string `json:"memory,omitempty"`
 	Local       bool    `json:"local"`
 	ManualSteps bool    `json:"manualSteps"`
-	// Auto merge, set by *auto-merge.
+	// Auto merge: on by default when the trusted auto-merge label and its creator are configured (newTaskOptions' defaultAutoMerge), off with *no-auto-merge; *auto-merge sets it explicitly.
 	AutoMerge bool               `json:"autoMerge"`
 	Relations []QuickAddRelation `json:"relations"`
 	// The line's tokens, in order.
@@ -582,7 +592,7 @@ type QuickAddChip struct {
 	End int `json:"end"`
 	// The token as written, sigil included.
 	Text string `json:"text"`
-	// What it sets, in its canonical spelling: a project or agent name, a mode (ask, do, plan), a flag (local, manual-steps, auto-merge), an effort, or <kind>:<id> for a relation (parent, blocked, related); null when error is set.
+	// What it sets, in its canonical spelling: a project or agent name, a mode (ask, do, plan), a flag (local, manual-steps, auto-merge, no-auto-merge), an effort, or <kind>:<id> for a relation (parent, blocked, related); null when error is set.
 	Value *string `json:"value,omitempty"`
 	// What to show beside the value: a related task's title; null otherwise.
 	Detail *string `json:"detail,omitempty"`
@@ -620,6 +630,8 @@ type Run struct {
 	Generation int       `json:"generation"`
 	CreatedAt  time.Time `json:"createdAt"`
 	UpdatedAt  time.Time `json:"updatedAt"`
+	// How its current generation ended; null before the observer saw it finish (or when its Task was gone first).
+	End *RunEnd `json:"end,omitempty"`
 }
 
 // A run stream's cost: the sum of its attempts'.
@@ -637,6 +649,28 @@ type RunCost struct {
 	Notes     []string      `json:"notes"`
 	Attempts  []AttemptCost `json:"attempts"`
 	CreatedAt time.Time     `json:"createdAt"`
+}
+
+// How a run generation ended, kept after Kelos deletes its Task.
+type RunEnd struct {
+	// The Kelos phase it finished in (Succeeded, Failed).
+	Phase string `json:"phase"`
+	// The Task's status message (the controller's reason); null when empty.
+	Message *string `json:"message,omitempty"`
+	// The agent's final answer, its last 4096 bytes at most; null when it gave none.
+	Response *string `json:"response,omitempty"`
+	// When its Task was created; null when unknown.
+	StartedAt *time.Time `json:"startedAt,omitempty"`
+	// When its Task completed; null when unknown.
+	CompletedAt *time.Time `json:"completedAt,omitempty"`
+	// From startedAt to completedAt, in seconds; null when either is unknown.
+	DurationSeconds *int `json:"durationSeconds,omitempty"`
+	// The head it ran on; null for a run on none.
+	HeadSha *string `json:"headSha,omitempty"`
+	// Its last attempt's container exit code, from its stored stream; null without one.
+	ExitCode *int `json:"exitCode,omitempty"`
+	// Its last attempt's container reason (Completed, Error, OOMKilled, ...); null without one.
+	Reason *string `json:"reason,omitempty"`
 }
 
 // One stored event of a run stream.
@@ -1348,6 +1382,8 @@ const (
 	QuickAddChipKindMode     QuickAddChipKind = "MODE"
 	QuickAddChipKindFlag     QuickAddChipKind = "FLAG"
 	QuickAddChipKindEffort   QuickAddChipKind = "EFFORT"
+	QuickAddChipKindCores    QuickAddChipKind = "CORES"
+	QuickAddChipKindMemory   QuickAddChipKind = "MEMORY"
 	QuickAddChipKindRelation QuickAddChipKind = "RELATION"
 )
 
@@ -1357,12 +1393,14 @@ var AllQuickAddChipKind = []QuickAddChipKind{
 	QuickAddChipKindMode,
 	QuickAddChipKindFlag,
 	QuickAddChipKindEffort,
+	QuickAddChipKindCores,
+	QuickAddChipKindMemory,
 	QuickAddChipKindRelation,
 }
 
 func (e QuickAddChipKind) IsValid() bool {
 	switch e {
-	case QuickAddChipKindProject, QuickAddChipKindAgent, QuickAddChipKindMode, QuickAddChipKindFlag, QuickAddChipKindEffort, QuickAddChipKindRelation:
+	case QuickAddChipKindProject, QuickAddChipKindAgent, QuickAddChipKindMode, QuickAddChipKindFlag, QuickAddChipKindEffort, QuickAddChipKindCores, QuickAddChipKindMemory, QuickAddChipKindRelation:
 		return true
 	}
 	return false

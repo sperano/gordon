@@ -144,7 +144,7 @@ func Worker(ctx context.Context, cfg config.Worker, log *slog.Logger, onListen O
 		return err
 	}
 	proc := processor(cfg, s, m, log, projects, vikunja, github, keys)
-	proc.State.Readiness = readinessReaders(cfg, k, app, s, github)
+	proc.State.Readiness = readinessReaders(cfg, k, app, s, github, s)
 	syncs, err := argoCDSyncs(cfg, github)
 	if err != nil {
 		return err
@@ -182,7 +182,7 @@ func Worker(ctx context.Context, cfg config.Worker, log *slog.Logger, onListen O
 		return nil
 	})
 	rec := &worker.Reconciler{Store: s, BodyRetention: cfg.BodyRetention, SessionRetention: cfg.MCP.SessionRetention,
-		Passes: passes(cfg, s, k, syncs, m, log), Metrics: m, Log: log}
+		Passes: passes(cfg, s, k, syncs, proc.State.Readiness.GitHub, m, log), Metrics: m, Log: log}
 	g.Go(func(ctx context.Context) error {
 		worker.Every(ctx, cfg.ReconcileInterval, func(ctx context.Context) { rec.Once(ctx) }) //nolint:errcheck // logged and counted
 		return nil
