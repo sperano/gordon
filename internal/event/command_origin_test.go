@@ -91,3 +91,36 @@ func TestCreateTaskOriginByRow(t *testing.T) {
 		})
 	}
 }
+
+// TestCommentAuthorByRow: only an agent's row names a comment's author;
+// the owner's, the web app's or Gordon's own row cannot attribute a
+// reply to an agent.
+func TestCommentAuthorByRow(t *testing.T) {
+	body, err := json.Marshal(event.Command{Key: "mcp-post_comment-1", Task: 5, Name: event.CommandComment, Text: "hi",
+		Author: "workstation-codex"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, c := range []struct {
+		name    string
+		headers map[string]string
+		want    string
+	}{
+		{"agent's", map[string]string{event.AgentCommandHeader: "mcp"}, ""},
+		{"web app's", map[string]string{event.WebCommandHeader: "web"}, "only an agent's comment takes an author"},
+		{"owner's", nil, "only an agent's comment takes an author"},
+		{"Gordon's", map[string]string{event.SyntheticHeader: "start"}, "only an agent's comment takes an author"},
+		{"Gordon's as an agent's", map[string]string{event.SyntheticHeader: "start", event.AgentCommandHeader: "mcp"},
+			"only an agent's comment takes an author"},
+	} {
+		t.Run(c.name, func(t *testing.T) {
+			ev, err := event.Parse(event.Delivery{Source: event.SourceCommand, Body: body, Headers: c.headers})
+			switch {
+			case c.want == "" && (err != nil || ev.Command.Author != "workstation-codex"):
+				t.Fatalf("event %+v, %v; want the author kept", ev.Command, err)
+			case c.want != "" && (!errors.Is(err, event.ErrMalformed) || !strings.Contains(err.Error(), c.want)):
+				t.Fatalf("error %v, want %q", err, c.want)
+			}
+		})
+	}
+}

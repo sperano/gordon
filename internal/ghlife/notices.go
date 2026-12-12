@@ -188,6 +188,8 @@ func (e *Executor) render(ctx context.Context, a action.Action, t Target) (strin
 		return e.failedText(ctx, a.Detail, t)
 	case notice.RestartGaveUp:
 		return e.gaveUpText(ctx, a.Detail)
+	case notice.ReviewUnfinished:
+		return e.unfinishedText(ctx, a.Detail, t)
 	}
 	return "", worker.Permanent(fmt.Errorf("no GitHub notice %q", a.Value))
 }

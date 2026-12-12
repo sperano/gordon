@@ -28,15 +28,18 @@ func keyEnv(t *testing.T, key string) func(string) string {
 
 func TestMCPTokenPrintsTheIdentityToken(t *testing.T) {
 	key := strings.Repeat("k", mcp.MinKeyBytes)
-	var out, errOut bytes.Buffer
-	code := run(context.Background(), []string{"mcp-token", "cluster-triage"}, keyEnv(t, key), &out, &errOut)
 	keys, err := mcp.NewKeyring([]byte(key))
 	if err != nil {
 		t.Fatal(err)
 	}
-	want, _ := keys.MintIdentity(mcp.IdentityClusterTriage)
-	if code != exitOK || out.String() != want+"\n" || errOut.Len() != 0 {
-		t.Fatalf("exit %d, stdout %q, stderr %q; want the token alone", code, out.String(), errOut.String())
+	for _, identity := range []string{"cluster-triage", "workstation-claude", "workstation-codex", "workstation-opencode"} {
+		var out, errOut bytes.Buffer
+		code := run(context.Background(), []string{"mcp-token", identity}, keyEnv(t, key), &out, &errOut)
+		want, err := keys.MintIdentity(identity)
+		if err != nil || code != exitOK || out.String() != want+"\n" || errOut.Len() != 0 {
+			t.Errorf("%s: exit %d, stdout %q, stderr %q, %v; want the token alone", identity, code, out.String(),
+				errOut.String(), err)
+		}
 	}
 }
 
@@ -50,6 +53,8 @@ func TestMCPTokenFailures(t *testing.T) {
 		{"no key", "cluster-triage", func(string) string { return "" }, "GORDON_MCP_KEY_FILE is required"},
 		{"short key", "cluster-triage", keyEnv(t, "short"), "GORDON_MCP_KEY_FILE: want at least 32 bytes"},
 		{"unknown identity", "root", keyEnv(t, long), `unknown MCP identity \"root\"`},
+		{"unknown workstation agent", "workstation-root", keyEnv(t, long), `unknown MCP identity \"workstation-root\"`},
+		{"bare workstation agent", "claude", keyEnv(t, long), `unknown MCP identity \"claude\"`},
 	} {
 		var out, errOut bytes.Buffer
 		code := run(context.Background(), []string{"mcp-token", c.identity}, c.env, &out, &errOut)

@@ -60,7 +60,7 @@ func (s *Store) SettleTaskStatus(ctx context.Context, inboxID int64, c route.Sta
 // lockTaskRow locks Vikunja task task's row, when it has one, until tx
 // ends: status changes of one task take it one at a time.
 func lockTaskRow(ctx context.Context, tx pgx.Tx, task int64) error {
-	_, err := tx.Exec(ctx, `SELECT 1 FROM tasks WHERE vikunja_id = $1 FOR NO KEY UPDATE`, task)
+	_, err := tx.Exec(ctx, `SELECT 1 FROM tasks WHERE task_key = $1 FOR NO KEY UPDATE`, task)
 	return err
 }
 

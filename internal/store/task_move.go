@@ -37,7 +37,7 @@ func (s *Store) WithMoveTask(ctx context.Context, target, key string, vikunjaID 
 			return fmt.Errorf("task sync pass lock: %w", err)
 		}
 		if _, err := tx.Exec(ctx, `UPDATE tasks SET project = $2, updated_at = now()
-			WHERE vikunja_id = $1 AND project <> $2`, vikunjaID, project); err != nil {
+			WHERE task_key = $1 AND project <> $2`, vikunjaID, project); err != nil {
 			return fmt.Errorf("set project of task %d: %w", vikunjaID, err)
 		}
 		return nil
@@ -49,7 +49,7 @@ func (s *Store) WithMoveTask(ctx context.Context, target, key string, vikunjaID 
 // ErrNoTaskRow when it has no row.
 func (s *Store) TaskProject(ctx context.Context, vikunjaID int64) (string, error) {
 	var project string
-	err := s.pool.QueryRow(ctx, `SELECT project FROM tasks WHERE vikunja_id = $1`, vikunjaID).Scan(&project)
+	err := s.pool.QueryRow(ctx, `SELECT project FROM tasks WHERE task_key = $1`, vikunjaID).Scan(&project)
 	if errors.Is(err, pgx.ErrNoRows) {
 		return "", ErrNoTaskRow
 	}

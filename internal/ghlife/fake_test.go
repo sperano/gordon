@@ -1,6 +1,7 @@
 package ghlife
 
 import (
+	"cmp"
 	"context"
 	"encoding/json"
 	"fmt"
@@ -52,6 +53,11 @@ type fakeGitHub struct {
 	tokens     []string
 	failNext   map[string]bool
 	nextID     int64
+	// head is pull request 4's head SHA, pullState its REST state ("open"
+	// when empty), merged whether it merged.
+	head      string
+	pullState string
+	merged    bool
 }
 
 func newFake(t *testing.T) *fakeGitHub {
@@ -168,6 +174,7 @@ func (f *fakeGitHub) prState(w http.ResponseWriter, vars map[string]any) {
 var (
 	labelPath    = regexp.MustCompile(`^/repos/sperano/vigie/issues/4/labels/(.+)$`)
 	checksPath   = regexp.MustCompile(`^/repos/sperano/vigie/commits/([0-9a-f]+)/check-runs$`)
+	checkRunPath = regexp.MustCompile(`^/repos/sperano/vigie/check-runs/(\d+)$`)
 	commentsPath = "/repos/sperano/vigie/issues/4/comments"
 )
 
@@ -199,6 +206,11 @@ func (f *fakeGitHub) rest(w http.ResponseWriter, r *http.Request) {
 		f.checks[sha] = append(f.checks[sha], body)
 		f.writes = append(f.writes, "check "+body["name"].(string)+"@"+sha)
 		reply(w, body)
+	case r.Method == http.MethodPatch && checkRunPath.MatchString(p):
+		f.patchCheck(w, r, checkRunPath.FindStringSubmatch(p)[1])
+	case r.Method == http.MethodGet && p == "/repos/sperano/vigie/pulls/4":
+		reply(w, map[string]any{"state": cmp.Or(f.pullState, pullOpen), "merged": f.merged,
+			"head": map[string]string{"sha": f.head}})
 	case p == commentsPath:
 		f.issueComments(w, r)
 	case r.Method == http.MethodGet && p == "/repos/sperano/vigie":
@@ -209,6 +221,25 @@ func (f *fakeGitHub) rest(w http.ResponseWriter, r *http.Request) {
 	default:
 		w.WriteHeader(http.StatusNotFound)
 	}
+}
+
+// patchCheck updates the check run id with the request's fields.
+func (f *fakeGitHub) patchCheck(w http.ResponseWriter, r *http.Request, id string) {
+	var body map[string]any
+	_ = json.NewDecoder(r.Body).Decode(&body)
+	for _, runs := range f.checks {
+		for _, c := range runs {
+			if fmt.Sprint(c["id"]) == id {
+				maps.Copy(c, body)
+				f.writes = append(f.writes, "complete "+id)
+				if !f.fail(w, "complete") {
+					reply(w, c)
+				}
+				return
+			}
+		}
+	}
+	w.WriteHeader(http.StatusNotFound)
 }
 
 func (f *fakeGitHub) issueComments(w http.ResponseWriter, r *http.Request) {
@@ -279,7 +310,7 @@ type taskIDs struct {
 	err error
 }
 
-func (t taskIDs) TaskByVikunjaID(_ context.Context, vikunjaID int64) (int64, store.TaskRow, error) {
+func (t taskIDs) TaskByKey(_ context.Context, vikunjaID int64) (int64, store.TaskRow, error) {
 	if t.err != nil {
 		return 0, store.TaskRow{}, t.err
 	}

@@ -66,7 +66,7 @@ func (r *Reconciler) run(ctx context.Context) error {
 // failing query skips neither the metrics nor retention; it returns every
 // step's error.
 func (r *Reconciler) upkeep(ctx context.Context) error {
-	return errors.Join(r.expireLeases(ctx), r.cancelOrphans(ctx), r.queueStats(ctx), r.prune(ctx))
+	return errors.Join(r.expireLeases(ctx), r.cancelOrphans(ctx), r.queueStats(ctx), r.checkStats(ctx), r.prune(ctx))
 }
 
 func (r *Reconciler) expireLeases(ctx context.Context) error {
@@ -101,9 +101,26 @@ func (r *Reconciler) queueStats(ctx context.Context) error {
 	return nil
 }
 
+// checkStats sets the gauge of check runs open too long.
+func (r *Reconciler) checkStats(ctx context.Context) error {
+	review, other, err := r.Store.LongOpenChecks(ctx)
+	if err != nil {
+		return err
+	}
+	r.Metrics.SetLongOpenChecks(review, other)
+	return nil
+}
+
 // prune runs each retention whatever another's outcome.
 func (r *Reconciler) prune(ctx context.Context) error {
-	return errors.Join(r.pruneBodies(ctx), r.pruneSessions(ctx))
+	return errors.Join(r.pruneBodies(ctx), r.pruneSessions(ctx), r.pruneChecks(ctx))
+}
+
+// pruneChecks deletes the unfinished check runs no readiness read
+// renewed lately.
+func (r *Reconciler) pruneChecks(ctx context.Context) error {
+	_, err := r.Store.PruneUnfinishedChecks(ctx)
+	return err
 }
 
 func (r *Reconciler) pruneBodies(ctx context.Context) error {

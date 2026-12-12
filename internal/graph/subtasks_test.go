@@ -40,7 +40,7 @@ func TestAgentSubtasksOnTheParent(t *testing.T) {
 	wantData(t, run(t, subtaskStore(), `{ task(id: 1) { agentSubtasks {
 		proposals { id title mode state task blockedBy outcome } wake { id members } } proposalState } }`),
 		`{"task":{"agentSubtasks":{"proposals":[
-		{"id":"7","title":"Ask","mode":"DISCUSS","state":"APPROVED","task":"2","blockedBy":[],"outcome":"done"},
+		{"id":"7","title":"Ask","mode":"PLAN","state":"APPROVED","task":"2","blockedBy":[],"outcome":"done"},
 		{"id":"8","title":"Do","mode":"DO","state":"PROPOSED","task":"3","blockedBy":["7"],"outcome":null},
 		{"id":"9","title":"Later","mode":"DO","state":"PROPOSED","task":null,"blockedBy":[],"outcome":null}],
 		"wake":{"id":"4","members":["7","8"]}},"proposalState":null}}`)
@@ -126,7 +126,7 @@ func TestOwnProposalOfAParentGordonLacks(t *testing.T) {
 // TestOwnProposalReadErrors: a failed read, or a state the schema
 // lacks, is an error on the field, not a proposal.
 func TestOwnProposalReadErrors(t *testing.T) {
-	for _, method := range []string{"ProposalOf", "VikunjaTaskID"} {
+	for _, method := range []string{"ProposalOf", "TaskIDByKey"} {
 		s := subtaskStore()
 		s.Fail = map[string]error{method: errors.New("connection refused")}
 		wantError(t, run(t, s, `{ task(id: 3) { ownProposal { id } } }`), "connection refused",

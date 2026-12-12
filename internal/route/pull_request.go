@@ -34,8 +34,8 @@ var openActions = []string{"opened", "reopened"}
 // the PR's own repository.
 var skipBranches = []string{"image-build/", "onboard/"}
 
-// reviewCheckPrefix names a reviewer's required check, review/<reviewer>.
-const reviewCheckPrefix = "review/"
+// ReviewCheckPrefix names a reviewer's required check, review/<reviewer>.
+const ReviewCheckPrefix = "review/"
 
 func (r Router) pullRequest(ev event.Event, st State, led Ledger) Decision {
 	proj, ok := r.Config.PRProject(ev.GitHub.Repository)
@@ -172,7 +172,7 @@ func (r Router) requiredChecks() []string {
 	var out []string
 	for _, rv := range r.Config.CommonReviewer {
 		if len(rv.FilePatterns) == 0 {
-			out = append(out, reviewCheckPrefix+rv.Name)
+			out = append(out, ReviewCheckPrefix+rv.Name)
 		}
 	}
 	return out

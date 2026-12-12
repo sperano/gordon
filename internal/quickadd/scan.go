@@ -7,12 +7,31 @@ import (
 	"unicode/utf16"
 )
 
+const (
+	coresPrefix  = "cores:"
+	memoryPrefix = "mem:"
+)
+
+var resourcePrefixes = []struct {
+	prefix string
+	kind   Kind
+}{{coresPrefix, KindCores}, {memoryPrefix, KindMemory}}
+
 // token is a token of the line as scanned: its sigil, the value after it
 // and where it sits.
 type token struct {
 	sigil      rune
+	kind       Kind
+	prefix     string
 	value      string
 	start, end int
+}
+
+func (t token) text() string {
+	if t.prefix != "" {
+		return t.prefix + t.value
+	}
+	return string(t.sigil) + t.value
 }
 
 // scanned is a line split into its title words and its tokens.
@@ -86,10 +105,11 @@ func isSigil(r rune) bool {
 func (s *scanner) wordStart() {
 	r := s.runes[s.i]
 	switch {
-	case r == escape && isSigil(s.peek(1)):
+	case r == escape && (isSigil(s.peek(1)) || s.resourcePrefixAt(s.i+1)):
 		s.next() // the backslash goes, the word stays text
 		s.word.WriteRune(s.runes[s.i])
 		s.next()
+	case s.resourceToken():
 	case r == quote && s.quoted():
 	case isSigil(r) && startsValue(s.peek(1)):
 		s.token()
@@ -97,6 +117,41 @@ func (s *scanner) wordStart() {
 		s.word.WriteRune(r)
 		s.next()
 	}
+}
+
+// resourcePrefixAt reports whether runes[i:] starts a resource token prefix.
+func (s *scanner) resourcePrefixAt(i int) bool {
+	for _, candidate := range resourcePrefixes {
+		pr := []rune(candidate.prefix)
+		if i+len(pr) <= len(s.runes) && string(s.runes[i:i+len(pr)]) == candidate.prefix {
+			return true
+		}
+	}
+	return false
+}
+
+// resourceToken reads a cores:<choice> or mem:<choice> token. It reports
+// false for an ordinary word or an empty/non-word choice.
+func (s *scanner) resourceToken() bool {
+	for _, candidate := range resourcePrefixes {
+		pr := []rune(candidate.prefix)
+		if s.i+len(pr) >= len(s.runes) || string(s.runes[s.i:s.i+len(pr)]) != candidate.prefix ||
+			!startsValue(s.runes[s.i+len(pr)]) {
+			continue
+		}
+		t := token{kind: candidate.kind, prefix: candidate.prefix, start: s.unit}
+		for range pr {
+			s.next()
+		}
+		from := s.i
+		for s.i < len(s.runes) && !unicode.IsSpace(s.runes[s.i]) {
+			s.next()
+		}
+		t.value, t.end = string(s.runes[from:s.i]), s.unit
+		s.out.tokens = append(s.out.tokens, t)
+		return true
+	}
+	return false
 }
 
 // startsValue reports a rune a token's value may start with.

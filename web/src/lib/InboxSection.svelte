@@ -27,7 +27,7 @@
 		<ul>
 			{#each tasks as task (task.id)}
 				<li>
-					<a class="title" href={taskHref(task)}>{task.title}</a>
+					<a class="title" href={taskHref(task)} data-row-link>{task.title}</a>
 					<span class="meta">
 						<span class="chip">{task.project}</span>
 						<span class="chip info">{modeLabel(task.mode)}</span>

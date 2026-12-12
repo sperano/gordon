@@ -63,7 +63,7 @@ const triageSearchFilter = "done = false || done = true"
 const triageInstructions = "Gordon's cluster triage tools. find_triage_tasks lists the open and done tasks filed " +
 	"for a fingerprint; file_triage_task files a task in a configured project, marked as the cluster triage's, " +
 	"in its backlog (nothing starts it but the owner). Relate a regression to the done tasks of its " +
-	"fingerprint. Everything is private: never put a task id, title or description in a public place."
+	"fingerprint. github_rate_limits reads the GitHub App's shared rate limits. Everything is private: never put a task id, title or description in a public place."
 
 // filedNote tells the agent what file_triage_task queued.
 const filedNote = "Queued: Gordon creates the task in the project's backlog shortly; find_triage_tasks lists it " +
@@ -91,15 +91,17 @@ var triageToolList = []tool{
 				"items":       map[string]any{"type": "integer", "minimum": 1}},
 		}, "project", "title", "fingerprint"),
 	triageMoveTool,
+	rateLimitsTool,
 }
 
 // triageRunners are the cluster triage identity's tools; with no inbox
 // or project list they answer unavailable.
 func (s *Server) triageRunners() map[string]runner {
 	return map[string]runner{
-		ToolFindTriageTasks: s.withTriage(s.findTriageTasks),
-		ToolFileTriageTask:  s.withTriage(s.fileTriageTask),
-		ToolMoveTask:        s.withTriage(s.triageMoveTask),
+		ToolFindTriageTasks:  s.withTriage(s.findTriageTasks),
+		ToolFileTriageTask:   s.withTriage(s.fileTriageTask),
+		ToolMoveTask:         s.withTriage(s.triageMoveTask),
+		ToolGitHubRateLimits: s.githubRateLimits,
 	}
 }
 
@@ -179,9 +181,10 @@ type findArgs struct {
 	Fingerprint string `json:"fingerprint"`
 }
 
-// findTriageTasks lists the cluster triage's tasks of a fingerprint:
-// Vikunja's search, kept to the tasks labelled cluster-triage whose
-// description holds the fingerprint.
+// findTriageTasks lists the cluster triage's tasks of a fingerprint, the
+// tasks labelled cluster-triage whose description holds it: Vikunja's
+// search for the ones it holds (filed before Gordon created its tasks
+// itself), then Gordon's own, newer.
 func (s *Server) findTriageTasks(ctx context.Context, _ int64, raw json.RawMessage) (any, *toolError) {
 	var a findArgs
 	if err := decodeArgs(raw, &a); err != nil {
@@ -196,11 +199,10 @@ func (s *Server) findTriageTasks(ctx context.Context, _ int64, raw json.RawMessa
 	}
 	found = slices.DeleteFunc(found, func(t event.Task) bool { return !isTriageTask(t, a.Fingerprint) })
 	slices.SortFunc(found, func(x, y event.Task) int { return cmp.Compare(x.ID, y.ID) })
-	found = found[max(0, len(found)-MaxTriageMatches):]
 	out := TriageMatches{Fingerprint: a.Fingerprint, Tasks: []TriageTask{}}
 	for _, t := range found {
 		m := TriageTask{Title: t.Title, Done: t.Done}
-		id, row, err := s.reads.Store.TaskByVikunjaID(ctx, t.ID)
+		id, row, err := s.reads.Store.TaskByKey(ctx, t.ID)
 		switch {
 		case err == nil:
 			m.TaskID, m.Project, m.Status = id, row.Project, string(row.Status)
@@ -209,6 +211,16 @@ func (s *Server) findTriageTasks(ctx context.Context, _ int64, raw json.RawMessa
 		}
 		out.Tasks = append(out.Tasks, m)
 	}
+	own, err := s.reads.Store.GordonTasksLabelled(ctx, route.ClusterTriageLabel, a.Fingerprint,
+		func(d string) bool { return holdsFingerprint(d, a.Fingerprint) }, MaxTriageMatches)
+	if err != nil {
+		return nil, s.unavailable("triage tasks", err)
+	}
+	for _, t := range own {
+		out.Tasks = append(out.Tasks, TriageTask{TaskID: t.ID, Project: t.Project, Title: t.Title,
+			Done: t.Status == store.StatusDone || t.Status == store.StatusWontDo, Status: string(t.Status)})
+	}
+	out.Tasks = out.Tasks[max(0, len(out.Tasks)-MaxTriageMatches):]
 	return structured(out), nil
 }
 
@@ -257,10 +269,12 @@ func (s *Server) fileTriageTask(ctx context.Context, _ int64, raw json.RawMessag
 	if !s.reads.Projects(a.Project) {
 		return nil, fail(ResultNotFound, "project %q is not configured in Gordon", a.Project)
 	}
+	// A triage task is work to implement: do, whatever the project's
+	// default mode (ask by default, which would only answer it).
 	nt := event.CommandNewTask{Title: a.Title, Description: withFingerprint(a.Description, a.Fingerprint),
-		Origin: event.OriginClusterTriage}
+		Mode: event.NewTaskDo, Origin: event.OriginClusterTriage}
 	for _, id := range a.Related {
-		other, err := s.triageTaskVikunjaID(ctx, id)
+		other, err := s.triageTaskKey(ctx, id)
 		if err != nil {
 			return nil, err
 		}
@@ -299,10 +313,11 @@ func withFingerprint(description, fp string) string {
 	return strings.TrimRight(description, "\n") + "\n\n" + line
 }
 
-// triageTaskVikunjaID is the Vikunja id of Gordon task id when it is a
-// cluster triage task; any other task is refused the same whether or not
-// it exists, so the identity learns nothing of other tasks.
-func (s *Server) triageTaskVikunjaID(ctx context.Context, id int64) (int64, *toolError) {
+// triageTaskKey is the task key of Gordon task id when it is a cluster
+// triage task (its label read from Gordon for a Gordon-only task, from
+// Vikunja for any other); any other task is refused the same whether or
+// not it exists, so the identity learns nothing of other tasks.
+func (s *Server) triageTaskKey(ctx context.Context, id int64) (int64, *toolError) {
 	refused := fail(ResultRefused, "task %d is no cluster triage task", id)
 	row, err := s.reads.Store.TaskByID(ctx, id)
 	switch {
@@ -311,7 +326,14 @@ func (s *Server) triageTaskVikunjaID(ctx context.Context, id int64) (int64, *too
 	case err != nil:
 		return 0, s.unavailable("task row", err)
 	case row.VikunjaID == store.NoVikunjaID:
-		return 0, refused
+		labelled, err := s.reads.Store.HasTaskLabel(ctx, id, route.ClusterTriageLabel)
+		switch {
+		case err != nil:
+			return 0, s.unavailable("task labels", err)
+		case !labelled:
+			return 0, refused
+		}
+		return row.Key, nil
 	}
 	t, err := s.reads.Vikunja.Task(ctx, row.VikunjaID)
 	switch {

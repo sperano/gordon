@@ -270,6 +270,7 @@ func TestGrantWorkerUpdatesOnlyMutableColumns(t *testing.T) {
 		`DELETE FROM runs`,
 		`UPDATE doing_entries SET task_id = task_id`,
 		`DELETE FROM doing_entries`,
+		`UPDATE task_labels SET title = 'x'`,
 	} {
 		if _, err := conn.Exec(ctx, q); !denied(err) {
 			t.Errorf("worker %s = %v, want permission denied", q, err)
@@ -588,6 +589,13 @@ func TestGrantWorkerSyncsTasks(t *testing.T) {
 	if agent, err := ws.TaskAgent(ctx, 2); err != nil || agent != "gpt-sol" {
 		t.Fatalf("worker TaskAgent = %q, %v; want gpt-sol", agent, err)
 	}
+	if _, err := ws.SetResources(ctx, "vikunja/task/2", "set-resources:vikunja/task/2:k", 2,
+		route.Resources{Cores: "cores-8", Memory: "16Gi"}); err != nil {
+		t.Fatalf("worker SetResources: %v", err)
+	}
+	if r, err := ws.TaskResources(ctx, 2); err != nil || r != (route.Resources{Cores: "cores-8", Memory: "16Gi"}) {
+		t.Fatalf("worker TaskResources = %+v, %v; want cores-8 16Gi", r, err)
+	}
 	if _, err := ws.WithMoveTask(ctx, "vikunja/task/2", "move-task:vikunja/task/2:142:k", 2, "dummy",
 		func(context.Context) error { return nil }); err != nil {
 		t.Fatalf("worker WithMoveTask: %v", err)
@@ -645,7 +653,7 @@ func TestGrantReceiverServesTasks(t *testing.T) {
 	if _, err := owner.SyncTasks(ctx, []store.TaskRow{taskRow(transcriptTask, store.StatusQueued)}, nil); err != nil {
 		t.Fatal(err)
 	}
-	id, _, err := owner.TaskByVikunjaID(ctx, transcriptTask)
+	id, _, err := owner.TaskByKey(ctx, transcriptTask)
 	if err != nil {
 		t.Fatal(err)
 	}

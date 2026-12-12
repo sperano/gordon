@@ -4,8 +4,10 @@ import (
 	"context"
 	"fmt"
 	"log/slog"
+	"maps"
 	"net"
 	"net/http"
+	"slices"
 	"time"
 
 	"github.com/sperano/gordon/internal/action"
@@ -142,7 +144,7 @@ func Worker(ctx context.Context, cfg config.Worker, log *slog.Logger, onListen O
 		return err
 	}
 	proc := processor(cfg, s, m, log, projects, vikunja, github, keys)
-	proc.State.Readiness = readinessReaders(cfg, k, app, s, github)
+	proc.State.Readiness = readinessReaders(cfg, k, app, s, github, s)
 	syncs, err := argoCDSyncs(cfg, github)
 	if err != nil {
 		return err
@@ -161,7 +163,7 @@ func Worker(ctx context.Context, cfg config.Worker, log *slog.Logger, onListen O
 		admin.Drain()
 		return nil
 	})
-	reads := mcp.Reads{Store: s, Vikunja: vikunja, Steps: s, Commands: s, Subtasks: s,
+	reads := mcp.Reads{Store: s, Vikunja: vikunja, Steps: s, Commands: s, Subtasks: s, RateLimits: s,
 		StepRules: mcp.StepRules{Allowlist: cfg.Routing.PostMergeSteps, ArgoCD: syncs != nil},
 		Projects:  func(name string) bool { _, ok := cfg.Routing.ProjectNamed(name); return ok }}
 	if err := startMCP(g, log, cfg, reads, s, messageSource(s, k), keys, m, onListen); err != nil {
@@ -174,13 +176,13 @@ func Worker(ctx context.Context, cfg config.Worker, log *slog.Logger, onListen O
 		worker.Loop(ctx, store.QueueInbox, cfg.ShutdownGrace, cfg.PollInterval, log, proc.Tick)
 		return nil
 	})
-	out := outbox(cfg, s, m, log, projects, executors(cfg, s, k, app, m, log, autoAssignUsers, github))
+	out := outbox(cfg, s, m, log, projects, executors(cfg, s, k, app, m, log, autoAssignUsers, github, keys))
 	g.Go(func(ctx context.Context) error {
 		worker.Loop(ctx, store.QueueActions, cfg.ShutdownGrace, cfg.PollInterval, log, out.Tick)
 		return nil
 	})
 	rec := &worker.Reconciler{Store: s, BodyRetention: cfg.BodyRetention, SessionRetention: cfg.MCP.SessionRetention,
-		Passes: passes(cfg, s, k, syncs, m, log), Metrics: m, Log: log}
+		Passes: passes(cfg, s, k, syncs, proc.State.Readiness.GitHub, m, log), Metrics: m, Log: log}
 	g.Go(func(ctx context.Context) error {
 		worker.Every(ctx, cfg.ReconcileInterval, func(ctx context.Context) { rec.Once(ctx) }) //nolint:errcheck // logged and counted
 		return nil
@@ -249,8 +251,9 @@ func githubReader(cfg config.Worker, m *metrics.Metrics, app *githubapp.App) ups
 func processor(cfg config.Worker, s *store.Store, m *metrics.Metrics, log *slog.Logger, projects *worker.Limiter,
 	vikunja upstream.Vikunja, github upstream.GitHub, keys *mcp.Keyring) *worker.Processor {
 	p := &worker.Processor{
-		Store: s, Router: route.Router{Config: cfg.Routing},
-		State: worker.StateReader{Config: cfg.Routing, Tasks: vikunja, PRs: github, History: github,
+		Store: s, Router: route.Router{Config: cfg.Routing, Choices: resourceChoices(cfg)},
+		State: worker.StateReader{Config: cfg.Routing, Tasks: worker.KeyedTasks{Config: cfg.Routing, Vikunja: vikunja, Gordon: s},
+			PRs: github, History: github,
 			Thread:   transcript.Thread{Store: s, Service: cfg.Routing.Policy.VikunjaServiceUser},
 			Branches: github, Reviews: github, TaskPRs: s, Defaults: s, Linked: s, Relations: s, Steps: s, Refs: s,
 			PRFiles: s, Log: log, Drafts: s, Subtasks: s, Resources: s},
@@ -266,7 +269,8 @@ func processor(cfg config.Worker, s *store.Store, m *metrics.Metrics, log *slog.
 			// A nil *Keyring in the interface would mint with no key.
 			b.MCPTokens = keys
 		}
-		p.Tasks = dispatch.Preparer{Builder: b, Comments: vikunja, Transcripts: s, Briefs: s}
+		p.Tasks = dispatch.Preparer{Builder: b, Comments: dispatch.KeyedComments{Vikunja: vikunja, Gordon: s},
+			Transcripts: s, Briefs: s}
 	}
 	return p
 }
@@ -328,4 +332,16 @@ func warnNoWake(log *slog.Logger, cfg config.Worker) {
 		log.Error("dispatch config lacks wake templates: an agent waiting for its subtasks is not woken, "+
 			"its task waits on the owner", "families", missing)
 	}
+}
+
+// resourceChoices are the names of the dispatch configuration's cores
+// and memory choices, sorted: what a set-resources may name. A worker
+// without Kelos has none.
+func resourceChoices(cfg config.Worker) route.ResourceChoices {
+	if cfg.Kelos == nil {
+		return route.ResourceChoices{}
+	}
+	d := cfg.Kelos.Dispatch
+	return route.ResourceChoices{Cores: slices.Sorted(maps.Keys(d.CoreLabels)),
+		Memory: slices.Sorted(maps.Keys(d.MemoryLabels))}
 }

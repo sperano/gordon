@@ -238,7 +238,7 @@ describe('ParentPage', () => {
 				proposals: [
 					{ id: '1', title: 'Grafana panel', mode: 'DO', state: 'PROPOSED', task: '13', blockedBy: [], outcome: null },
 					{ id: '2', title: 'Alert rule', mode: 'DO', state: 'PROPOSED', task: null, blockedBy: ['1'], outcome: null },
-					{ id: '3', title: 'Ask ops', mode: 'DISCUSS', state: 'APPROVED', task: '11', blockedBy: [], outcome: 'done' }
+					{ id: '3', title: 'Ask ops', mode: 'PLAN', state: 'APPROVED', task: '11', blockedBy: [], outcome: 'done' }
 				],
 				wake: { id: '7', members: ['1', '3'] }
 			}
@@ -254,7 +254,7 @@ describe('ParentPage', () => {
 		expect(within(panel).getAllByRole('listitem').map((li) => li.querySelector('.meta')?.textContent)).toEqual([
 			'do · Waits for your go',
 			'do · Waits for your go',
-			'discuss · done'
+			'plan · done'
 		]);
 		expect(childCard('Grafana panel').querySelector('.state')?.textContent).toBe('Proposed: waits for your go');
 		await fireEvent.click(within(panel).getAllByRole('button', { name: 'Approve' })[1]);

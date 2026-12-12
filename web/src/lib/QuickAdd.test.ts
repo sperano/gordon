@@ -5,6 +5,7 @@ import type { Outcome } from './commands';
 import type { Draft, QuickAdd as Parse } from './newtask';
 import { CREATE_POLL_MS, CREATED_NOTICE_MS } from './newtaskoutcome';
 import { chip, fakeApi, keys, OPTIONS, parsed } from './newtask.fixture';
+import { NOTICE_OUTRO_MS } from './motion';
 import QuickAdd from './QuickAdd.svelte';
 
 const DELAY = 100;
@@ -27,6 +28,8 @@ async function settle(ms = 0) {
 function parser(line: string, project: string | null): Parse {
 	const chips = [];
 	let agent: string | null = 'gpt-sol';
+	let cores: string | null = null;
+	let memory: string | null = null;
 	for (const m of line.matchAll(/(?<=^|\s)([@*])(\S+)/g)) {
 		const known = m[1] === '@' ? ['claude-opus', 'gpt-sol'].includes(m[2]) : m[2] === 'do';
 		const kind = m[1] === '@' ? ('AGENT' as const) : ('MODE' as const);
@@ -46,9 +49,26 @@ function parser(line: string, project: string | null): Parse {
 			project = named[1];
 		}
 	}
+	const selected = OPTIONS.find((o) => o.project === project);
+	for (const m of line.matchAll(/(?<=^|\s)(cores:|mem:)(\S+)/g)) {
+		const isCores = m[1] === 'cores:';
+		const choices = isCores ? selected?.cores : selected?.memory;
+		const choice = choices?.find((c) => c.name.toLowerCase() === m[2].toLowerCase());
+		const kind = isCores ? ('CORES' as const) : ('MEMORY' as const);
+		const resource = isCores ? 'cores' : 'memory';
+		chips.push(chip({
+			kind, start: m.index, end: m.index + m[0].length, text: m[0], value: choice?.name ?? null,
+			error: choice ? null : `no ${resource} choice "${m[2]}"`
+		}));
+		if (choice) {
+			if (isCores) cores = choice.name;
+			else memory = choice.name;
+		}
+	}
 	const title = line
 		.replace(/(?<=^|\s)\+\S+/g, '')
 		.replace(/(?<=^|\s)[@*]\S+/g, '')
+		.replace(/(?<=^|\s)(?:cores:|mem:)\S+/g, '')
 		.replace(/\\([@*])/g, '$1')
 		.replace(/\s+/g, ' ')
 		.trim();
@@ -57,6 +77,8 @@ function parser(line: string, project: string | null): Parse {
 		title,
 		project,
 		agent,
+		cores,
+		memory,
 		chips,
 		problems,
 		ok: problems.length === 0 && chips.every((c) => c.error === null)
@@ -158,6 +180,25 @@ describe('QuickAdd', () => {
 		expect(line.getAttribute('aria-invalid')).toBe('true');
 	});
 
+	it('shows resource chips and refuses an unknown resource without saving', async () => {
+		const { created, line } = mount();
+		await type(line, 'Build cores:cores:8 mem:memory:16');
+		await settle(DELAY);
+		expect(chips().map((c) => c.textContent?.replace(/\s+/g, ' ').trim())).toEqual([
+			'cores:cores:8 ×', 'mem:memory:16 ×'
+		]);
+		await fireEvent.keyDown(line, { key: 'Enter' });
+		await settle();
+		expect(created[0].draft).toMatchObject({ title: 'Build', cores: 'cores:8', memory: 'memory:16' });
+
+		await type(line, 'Build cores:unknown');
+		await fireEvent.keyDown(line, { key: 'Enter' });
+		await settle(DELAY);
+		expect(created).toHaveLength(1);
+		expect(chips()[0].className).toContain('danger');
+		expect(screen.getByRole('alert').textContent).toContain('cores:unknown: no cores choice "unknown"');
+	});
+
 	it('removes a chip by putting its text back in the title', async () => {
 		const { line } = mount();
 		await type(line, 'Fix @gpt-sol now');
@@ -190,6 +231,27 @@ describe('QuickAdd', () => {
 		await settle();
 		expect(created.map((c) => c.send)).toEqual([true]);
 		expect(screen.getByRole('status').textContent).toContain('its first message follows');
+	});
+
+	it.each([{ ctrlKey: true }, { metaKey: true }])('asks now on Enter with %o while the last word is composed', async (modifier) => {
+		const { created, line } = mount();
+		await type(line, 'Why is it slow');
+		await fireEvent.keyDown(line, { key: 'Enter', isComposing: true, ...modifier });
+		await settle();
+		expect(created.map((c) => c.send)).toEqual([true]);
+		expect(created[0].draft.title).toBe('Why is it slow');
+	});
+
+	it('leaves a bare Enter or Tab to the input method while a word is composed', async () => {
+		const { created, forms, line } = mount();
+		await type(line, 'Why is it slow');
+		const enter = await fireEvent.keyDown(line, { key: 'Enter', isComposing: true });
+		const tab = await fireEvent.keyDown(line, { key: 'Tab', isComposing: true });
+		await settle();
+		expect([enter, tab]).toEqual([true, true]);
+		expect(created).toEqual([]);
+		expect(forms).toEqual([]);
+		expect(line.value).toBe('Why is it slow');
 	});
 
 	it('saves nothing while a token is flagged or the line has a problem', async () => {
@@ -330,7 +392,7 @@ describe('QuickAdd key and outcome', () => {
 		]);
 	});
 
-	it('says a stored task was created, and clears that notice once CREATED_NOTICE_MS passed', async () => {
+	it('says a stored task was created, then collapses the notice after CREATED_NOTICE_MS', async () => {
 		const outcome = vi.fn(async (): Promise<Outcome> => ({ state: 'recorded' }));
 		const { line } = mount('gordon', outcome);
 		await type(line, 'Fix it');
@@ -340,6 +402,11 @@ describe('QuickAdd key and outcome', () => {
 		await settle(CREATED_NOTICE_MS - 1);
 		expect(screen.getByRole('status').textContent).toBe('“Fix it” was created in gordon: it waits in the backlog.');
 		await settle(1);
+		expect(screen.getByRole('status').textContent).toBe('“Fix it” was created in gordon: it waits in the backlog.');
+		await settle();
+		await settle(NOTICE_OUTRO_MS - 1);
+		expect(screen.getByRole('status').textContent).toBe('“Fix it” was created in gordon: it waits in the backlog.');
+		await act(() => vi.runOnlyPendingTimersAsync());
 		expect(screen.queryByRole('status')).toBeNull();
 	});
 

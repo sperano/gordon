@@ -53,7 +53,7 @@
 							{#if column === 'id'}
 								{taskNumber(task)}
 							{:else if column === 'title'}
-								<a href={taskHref(task)}>{task.title}</a>
+								<a href={taskHref(task)} data-row-link>{task.title}</a>
 							{:else if column === 'project'}
 								{task.project}
 							{:else if column === 'status'}

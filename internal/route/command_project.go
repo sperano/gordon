@@ -19,6 +19,10 @@ const (
 	ReasonNoDefaultAgent = "no-default-agent"
 	// ReasonUnknownEffort refuses an effort the task's agent does not take.
 	ReasonUnknownEffort = "unknown-effort"
+	// ReasonUnknownNewTaskCores and ReasonUnknownNewTaskMemory refuse
+	// resource choice names absent from the trusted dispatch configuration.
+	ReasonUnknownNewTaskCores  = "unknown-cores"
+	ReasonUnknownNewTaskMemory = "unknown-memory"
 )
 
 // What a create-task does once its task is created (NewTaskSpec.Then).
@@ -59,6 +63,8 @@ type NewTaskSpec struct {
 	Agent  string `json:"agent,omitempty"`
 	Mode   string `json:"mode,omitempty"`
 	Effort string `json:"effort,omitempty"`
+	Cores  string `json:"cores,omitempty"`
+	Memory string `json:"memory,omitempty"`
 	// Labels are the Vikunja labels the task carries: the discuss label
 	// of a discuss task and its flags', which the task sync reads back,
 	// and its origin's (ClusterTriageLabel), which it does not.
@@ -93,7 +99,8 @@ type NewTaskSpec struct {
 // configuration's agent without one). reason is why it is refused, ""
 // for a task that can be created.
 func (r Router) NewTask(proj profile.Project, d ProjectDefaults, n event.CommandNewTask) (spec NewTaskSpec, reason string) {
-	spec = NewTaskSpec{Title: n.Title, Description: notice.Markdown(n.Description), Project: proj.Name}
+	spec = NewTaskSpec{Title: n.Title, Description: notice.Markdown(n.Description), Project: proj.Name,
+		Cores: n.Cores, Memory: n.Memory}
 	spec.Mode = newTaskMode(proj, d, n)
 	spec.Agent, spec.Effort = r.newTaskAgent(proj, d, n)
 	variant, known := r.Config.Variants[spec.Agent]
@@ -104,6 +111,10 @@ func (r Router) NewTask(proj profile.Project, d ProjectDefaults, n event.Command
 		return spec, ReasonUnknownAgent
 	case spec.Effort != "" && !slices.Contains(r.Config.Runners[variant.Runner].Efforts, spec.Effort):
 		return spec, ReasonUnknownEffort
+	case spec.Cores != "" && !slices.Contains(r.Choices.Cores, spec.Cores):
+		return spec, ReasonUnknownNewTaskCores
+	case spec.Memory != "" && !slices.Contains(r.Choices.Memory, spec.Memory):
+		return spec, ReasonUnknownNewTaskMemory
 	case spec.Mode == event.NewTaskAsk && proj.AskSession == nil:
 		return spec, ReasonAskOff
 	case n.AutoMerge && !r.autoMergeOn():

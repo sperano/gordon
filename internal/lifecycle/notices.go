@@ -40,7 +40,7 @@ func (e *Executor) legacyPosted(a action.Action, body string) bool {
 		return notice.HasKind(body, notice.Start, a.Detail)
 	case notice.ChainStarted, notice.ChainWaiting, notice.ChainStopped:
 		sub, err := strconv.ParseInt(a.Detail, 10, 64)
-		return err == nil && notice.AboutTask(body, a.Value, e.Policy.VikunjaWebURL, sub)
+		return err == nil && notice.AboutTask(body, a.Value, sub)
 	case notice.ChainNoAgent:
 		return notice.IsChain(body, a.Value)
 	case notice.ChainDone: // a closed and a Review chain-done are distinct
@@ -127,7 +127,7 @@ func (e *Executor) blockedText(ctx context.Context, task int64) (string, error) 
 	if err != nil || status != store.StatusQueued {
 		return "", err
 	}
-	t, err := e.W.Task(ctx, task)
+	t, err := e.task(ctx, task)
 	if err != nil || t.Done {
 		return "", err
 	}
@@ -140,7 +140,7 @@ func (e *Executor) blockedText(ctx context.Context, task int64) (string, error) 
 	if len(open) == 0 {
 		return "", nil
 	}
-	return notice.Blocked{Web: e.Policy.VikunjaWebURL, DoingBucket: e.Policy.DoingBucket, Blockers: open}.Text(), nil
+	return notice.Blocked{Web: e.Links.NoticeBase(e.Policy.VikunjaWebURL), DoingBucket: e.Policy.DoingBucket, Blockers: open}.Text(), nil
 }
 
 // relationBlocked is Vikunja's relation kind of the tasks blocking one.
@@ -174,7 +174,7 @@ func (e *Executor) unansweredText(ctx context.Context, detail string, task int64
 	if !ok || err != nil {
 		return "", worker.Permanent(fmt.Errorf("unanswered detail %q", detail))
 	}
-	t, err := e.W.Task(ctx, task)
+	t, err := e.task(ctx, task)
 	if err != nil {
 		return "", err
 	}
@@ -280,12 +280,13 @@ func (e *Executor) restartText(ctx context.Context, name string, task int64) (st
 		Attempt: r.Identity.Retry, Max: e.maxRestarts(), TaskURL: page}), nil
 }
 
-// chain is what the chain notices name. No review bucket: a complete
+// chain is what the chain notices name, each task linked to its page in
+// Gordon's web app (Vikunja's without one). No review bucket: a complete
 // chain's card is not moved (its row goes to review), so its done notice
 // promises no move.
 func (e *Executor) chain() notice.Chain {
 	p := e.Policy
-	return notice.Chain{Web: p.VikunjaWebURL, StartBucket: p.DoingBucket,
+	return notice.Chain{Web: e.Links.NoticeBase(p.VikunjaWebURL), StartBucket: p.DoingBucket,
 		NoAgentLabel: p.NoAgentLabel, AgentUsers: e.Agents}
 }
 
@@ -310,7 +311,7 @@ func (e *Executor) chainText(ctx context.Context, a action.Action, parent int64)
 	if err != nil {
 		return "", worker.Permanent(fmt.Errorf("%s detail %q", a.Value, a.Detail))
 	}
-	t, err := e.W.Task(ctx, sub)
+	t, err := e.task(ctx, sub)
 	if err != nil {
 		return "", err
 	}
@@ -335,7 +336,7 @@ func (e *Executor) startedText(ctx context.Context, c notice.Chain, t Task, pare
 	if len(e.ParallelProjects) == 0 {
 		return c.StartedText(eventTask(t), agent, nested), nil
 	}
-	pt, err := e.W.Task(ctx, parent)
+	pt, err := e.task(ctx, parent)
 	if err != nil {
 		return "", err
 	}
@@ -353,7 +354,7 @@ func (e *Executor) cycleText(ctx context.Context, a action.Action) (string, erro
 	}
 	members := make([]event.Task, len(ids))
 	for i, id := range ids {
-		t, err := e.W.Task(ctx, id)
+		t, err := e.task(ctx, id)
 		if err != nil {
 			return "", err
 		}
@@ -365,13 +366,13 @@ func (e *Executor) cycleText(ctx context.Context, a action.Action) (string, erro
 // doneText lists the PRs the subtasks' merge notices (and nested chains'
 // done notices) name, in chain order.
 func (e *Executor) doneText(ctx context.Context, parent int64, closed bool) (string, error) {
-	pt, err := e.W.Task(ctx, parent)
+	pt, err := e.task(ctx, parent)
 	if err != nil {
 		return "", err
 	}
 	var subs []Task
 	for _, rel := range pt.RelatedTasks["subtask"] {
-		t, err := e.W.Task(ctx, rel.ID)
+		t, err := e.task(ctx, rel.ID)
 		if err != nil {
 			return "", err
 		}
