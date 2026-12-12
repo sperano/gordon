@@ -677,9 +677,12 @@ labels, ntfy and auto-merge.
   mutation): the quick-add line (`src/lib/QuickAdd.svelte`) in a dialog the
   navigation's *New task* button or `n` opens from any page
   (`src/lib/NewTaskDialog.svelte`); `i` goes to the inbox from any other
-  page (outside a text field and the open quick-add line), parsed by the API
-  as it is typed, never in the browser, each token a chip whose × makes it
-  text again and a token that names nothing flagged on its chip and never
+  page (outside a text field and the open quick-add line, `b` to every
+  project's board from any page but a board, and Shift+B to the builds page
+  from any other page while its link shows (Shift held: Caps Lock alone does
+  not count)), parsed by the API as it is typed, never in the browser, each
+  token a chip whose × makes it text again and a token that names nothing
+  flagged on its chip and never
   saved, Enter saving for later, Ctrl+Enter asking now and Tab opening the
   full form prefilled; the form (`src/lib/NewTaskForm.svelte`, also the page
   `/new`): project, title, agent, mode, effort, description (Markdown, never
