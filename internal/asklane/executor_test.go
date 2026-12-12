@@ -202,6 +202,19 @@ func TestAskWaitsForABusySession(t *testing.T) {
 	}
 }
 
+// TestAskBusyWhenTheWaitRunsOut: a busy Session found in the journal
+// keeps its reason when the wait has run out by the time the attempt
+// returns; it is not reported as a journal not read in time.
+func TestAskBusyWhenTheWaitRunsOut(t *testing.T) {
+	rt := &fakeRuntime{journal: []event{{Type: evTurnStarted, TurnID: "turn-1"}},
+		onMessage: func(request) []event { panic("posted") }}
+	h := newHarness(readySession(), rt)
+	h.ex.MaxWait = time.Nanosecond
+	expectDeferred(t, h.ex.Execute(context.Background(), askAction(t)), reasonError{errBusy, "turn turn-1 (running)"},
+		LimitSession)
+	expectEntries(t, h.store)
+}
+
 // TestBusyReasonText: the deferral reason recorded as the action's last
 // error names the turn after the sentence.
 func TestBusyReasonText(t *testing.T) {

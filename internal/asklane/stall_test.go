@@ -1,6 +1,7 @@
 package asklane
 
 import (
+	"bytes"
 	"context"
 	"errors"
 	"io"
@@ -41,12 +42,17 @@ func (f *fakeStallStore) OldestOpenAsks(context.Context) (map[string]time.Durati
 	return f.ages, f.agesErr
 }
 
-func (f *fakeStallStore) RecordKeyedEntry(_ context.Context, e store.TranscriptEntry) error {
+// AddKeyedEntry adds e unless an entry of its key is recorded, as the
+// store does.
+func (f *fakeStallStore) AddKeyedEntry(_ context.Context, e store.TranscriptEntry) (bool, error) {
 	if f.recordErr != nil {
-		return f.recordErr
+		return false, f.recordErr
+	}
+	if slices.ContainsFunc(f.entries, func(r store.TranscriptEntry) bool { return r.Key == e.Key }) {
+		return false, nil
 	}
 	f.entries = append(f.entries, e)
-	return nil
+	return true, nil
 }
 
 var sentAt = time.Date(2026, 12, 12, 5, 34, 36, 0, time.UTC)
@@ -81,6 +87,30 @@ func TestStallNoticeRecorded(t *testing.T) {
 	}
 	if got := testutil.ToFloat64(w.Metrics.AsksStalled); got != 1 {
 		t.Errorf("stall notices %v, want 1", got)
+	}
+}
+
+// TestStallNoticeRecordedAlready: a notice another replica recorded
+// meanwhile is neither counted nor logged again.
+func TestStallNoticeRecordedAlready(t *testing.T) {
+	a := store.StalledAsk{Session: "session-hollingsworth", Value: "2445/k1", State: store.ActionPending,
+		CreatedAt: sentAt}
+	recorded := store.TranscriptEntry{TaskID: 2445, Key: store.AskStallKey(a.Session, a.Value), Body: "by another replica"}
+	s := &fakeStallStore{asks: []store.StalledAsk{a}, entries: []store.TranscriptEntry{recorded}}
+	w := newStallWatch(s)
+	var logged bytes.Buffer
+	w.Log = slog.New(slog.NewTextHandler(&logged, nil))
+	if err := w.Once(context.Background()); err != nil {
+		t.Fatal(err)
+	}
+	if !reflect.DeepEqual(s.entries, []store.TranscriptEntry{recorded}) {
+		t.Errorf("entries %+v, want the other replica's only", s.entries)
+	}
+	if got := testutil.ToFloat64(w.Metrics.AsksStalled); got != 0 {
+		t.Errorf("stall notices %v, want none counted", got)
+	}
+	if logged.Len() != 0 {
+		t.Errorf("logged %q, want nothing", logged.String())
 	}
 }
 

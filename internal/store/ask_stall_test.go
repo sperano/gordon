@@ -60,10 +60,14 @@ func TestStalledAsks(t *testing.T) {
 		t.Fatalf("stalled %+v\nwant %+v", got, want)
 	}
 
-	if err := ws.RecordKeyedEntry(ctx, store.TranscriptEntry{TaskID: 2445, Source: store.SourceGordon,
+	notice := store.TranscriptEntry{TaskID: 2445, Source: store.SourceGordon,
 		Kind: store.KindNotice, Detail: "ask-stalled", Key: store.AskStallKey("session-hollingsworth", "2445/old"),
-		Body: "stalled"}); err != nil {
-		t.Fatal(err)
+		Body: "stalled"}
+	if added, err := ws.AddKeyedEntry(ctx, notice); err != nil || !added {
+		t.Fatalf("first notice: added %t, %v; want added", added, err)
+	}
+	if added, err := ws.AddKeyedEntry(ctx, notice); err != nil || added {
+		t.Fatalf("same notice again: added %t, %v; want not added", added, err)
 	}
 	got, err = ws.StalledAsks(ctx, 15*time.Minute, 24*time.Hour, 2)
 	if err != nil {
@@ -111,19 +115,30 @@ func TestOldestOpenAsks(t *testing.T) {
 	seedAsk(t, dbURL, action.AskSession, stallTarget, "1/d", "done", "", 0, 6*time.Hour)
 	seedAsk(t, dbURL, action.ChatSession, stallTarget, "chat", store.ActionRunning, "", 0, 2*time.Minute)
 	seedAsk(t, dbURL, action.SubmitTask, "kelos/kelos-agents", "x", store.ActionPending, "", 0, 9*time.Hour)
-	got, err = ws.OldestOpenAsks(ctx)
+	// The ambiguous ask is the oldest open one.
+	expectOldest(t, ws, map[string]time.Duration{string(action.AskSession): 30 * time.Minute,
+		string(action.ChatSession): 2 * time.Minute})
+
+	// A pending ask older than it is now the oldest.
+	seedAsk(t, dbURL, action.AskSession, stallTarget, "1/e", store.ActionPending, "", 0, 40*time.Minute)
+	expectOldest(t, ws, map[string]time.Duration{string(action.AskSession): 40 * time.Minute,
+		string(action.ChatSession): 2 * time.Minute})
+}
+
+// expectOldest checks the ages read, on the server's clock a moment
+// after the seed: within a minute of want, for want's kinds only.
+func expectOldest(t *testing.T, ws *store.Store, want map[string]time.Duration) {
+	t.Helper()
+	got, err := ws.OldestOpenAsks(ctx)
 	if err != nil {
 		t.Fatal(err)
 	}
-	// The ages are read on the server's clock a moment after the seed:
-	// within a minute of it.
-	for kind, want := range map[string]time.Duration{string(action.AskSession): 30 * time.Minute,
-		string(action.ChatSession): 2 * time.Minute} {
-		if d := got[kind] - want; d < 0 || d > time.Minute {
-			t.Errorf("%s age %s, want %s", kind, got[kind], want)
+	for kind, age := range want {
+		if d := got[kind] - age; d < 0 || d > time.Minute {
+			t.Errorf("%s age %s, want %s", kind, got[kind], age)
 		}
 	}
-	if len(got) != 2 {
-		t.Errorf("ages %v, want the two ask kinds only", got)
+	if len(got) != len(want) {
+		t.Errorf("ages %v, want the kinds of %v only", got, want)
 	}
 }

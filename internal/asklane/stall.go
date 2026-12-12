@@ -34,7 +34,9 @@ const StallDetail = "ask-stalled"
 type StallStore interface {
 	StalledAsks(ctx context.Context, olderThan, lookback time.Duration, limit int) ([]store.StalledAsk, error)
 	OldestOpenAsks(ctx context.Context) (map[string]time.Duration, error)
-	RecordKeyedEntry(ctx context.Context, e store.TranscriptEntry) error
+	// AddKeyedEntry records e unless its key is recorded already, and
+	// reports whether it did.
+	AddKeyedEntry(ctx context.Context, e store.TranscriptEntry) (bool, error)
 }
 
 // StallWatch is the reconcile pass that makes a stuck ask visible: it
@@ -77,8 +79,13 @@ func (w *StallWatch) notify(ctx context.Context) error {
 		e := store.TranscriptEntry{TaskID: task, Source: store.SourceGordon, Kind: store.KindNotice,
 			Author: w.Author, Detail: StallDetail, Key: store.AskStallKey(a.Session, a.Value),
 			Body: StallNotice(a, w.now())}
-		if err := w.Store.RecordKeyedEntry(ctx, e); err != nil {
+		added, err := w.Store.AddKeyedEntry(ctx, e)
+		if err != nil {
 			errs = append(errs, err)
+			continue
+		}
+		if !added {
+			// Another replica's pass recorded it meanwhile.
 			continue
 		}
 		w.Metrics.AsksStalled.Inc()

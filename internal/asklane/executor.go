@@ -293,6 +293,10 @@ func (e *Executor) converse(ctx context.Context, target string, q ask, s kelos.S
 		return e.waitErr(waitCtx, fmt.Errorf("locking session %s: %w", q.session, err), errNoTime)
 	}
 	if t == nil {
+		if errors.Is(err, errBusy) {
+			// The journal was read: another turn holds the ask back.
+			return err
+		}
 		// Out of time before the journal told where the ask stands.
 		return e.waitErr(waitCtx, err, errNoReplay)
 	}
