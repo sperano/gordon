@@ -218,7 +218,8 @@ type ImportState struct {
 	// Updated their source_updated_at (absent when NULL).
 	Bodies  map[string]string
 	Updated map[string]time.Time
-	// Relations are the relations touching the task, by Vikunja ids.
+	// Relations are the relations touching the task, by Vikunja ids;
+	// those to a task created in Gordon are left out.
 	Relations []TaskRelation
 }
 
@@ -282,10 +283,13 @@ func optionalTime(t time.Time) *time.Time {
 	return &t
 }
 
+// relationsByVikunjaID reads the relations touching task id whose two
+// tasks are Vikunja's. One to a task created in Gordon has no Vikunja id
+// to name it by and is none of the import's: replaceRelations keeps it.
 func relationsByVikunjaID(ctx context.Context, q querier, id int64) ([]TaskRelation, error) {
 	rows, err := q.Query(ctx, `SELECT a.vikunja_id, r.kind, b.vikunja_id
 		FROM task_relations r JOIN tasks a ON a.id = r.task_id JOIN tasks b ON b.id = r.other_id
-		WHERE r.task_id = $1 OR r.other_id = $1
+		WHERE (r.task_id = $1 OR r.other_id = $1) AND a.vikunja_id IS NOT NULL AND b.vikunja_id IS NOT NULL
 		ORDER BY a.vikunja_id, r.kind, b.vikunja_id`, id)
 	if err != nil {
 		return nil, err
