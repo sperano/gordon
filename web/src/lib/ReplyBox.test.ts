@@ -1,6 +1,6 @@
 import { fireEvent, render, screen, within } from '@testing-library/svelte';
 import { describe, expect, it, vi } from 'vitest';
-import { DO_HINTS, NOTE_HINT, UNKNOWN_OUTCOME_TEXT, type MessageMode } from './commands';
+import { DO_HINTS, NOTE_HINT, PLAN_HINTS, UNKNOWN_OUTCOME_TEXT, type MessageMode } from './commands';
 import type { Tracked } from './outbox.svelte';
 import ReplyBox from './ReplyBox.svelte';
 
@@ -19,11 +19,11 @@ function item(over: Partial<Tracked> = {}): Tracked {
 	};
 }
 
-function setup(modes: MessageMode[] = ['ASK', 'DO'], pending: Tracked[] = [], doHint?: string) {
+function setup(modes: MessageMode[] = ['ASK', 'DO'], pending: Tracked[] = [], doHint?: string, planHint?: string) {
 	const onsend = vi.fn();
 	const onretry = vi.fn();
 	const ondiscard = vi.fn();
-	render(ReplyBox, { project: 'gordon', modes, pending, onsend, onretry, ondiscard, doHint });
+	render(ReplyBox, { project: 'gordon', modes, pending, onsend, onretry, ondiscard, doHint, planHint });
 	const box = () => screen.getByRole<HTMLTextAreaElement>('textbox', { name: 'Message' });
 	const radio = (name: string) => screen.getByRole<HTMLInputElement>('radio', { name });
 	return { onsend, onretry, ondiscard, box, radio };
@@ -56,6 +56,32 @@ describe('ReplyBox', () => {
 		await fireEvent.input(box(), { target: { value: 'tried X, it failed' } });
 		await fireEvent.click(screen.getByRole('button', { name: 'Send' }));
 		expect(onsend.mock.calls).toEqual([['NOTE', 'tried X, it failed']]);
+	});
+
+	it('lists the modes in order: ask, do, plan, note', () => {
+		setup(['ASK', 'DO', 'PLAN', 'NOTE']);
+		expect(screen.getAllByRole('radio').map((r) => r.parentElement?.textContent?.trim())).toEqual(['ask', 'do', 'plan', 'note']);
+	});
+
+	it('sends as a plan once plan is chosen, and says its agent answers read-only', async () => {
+		const { onsend, box, radio } = setup(['ASK', 'DO', 'PLAN', 'NOTE']);
+		expect(radio('plan').checked).toBe(false);
+		await fireEvent.click(radio('plan'));
+		expect(screen.getByText(PLAN_HINTS.open, { exact: false })).toBeTruthy();
+		await fireEvent.input(box(), { target: { value: 'how would you split it?' } });
+		await fireEvent.click(screen.getByRole('button', { name: 'Send' }));
+		expect(onsend.mock.calls).toEqual([['PLAN', 'how would you split it?']]);
+	});
+
+	it("shows the page's plan hint", async () => {
+		const { radio } = setup(['DO', 'PLAN'], [], undefined, PLAN_HINTS.closed);
+		await fireEvent.click(radio('plan'));
+		expect(screen.getByText(PLAN_HINTS.closed, { exact: false })).toBeTruthy();
+	});
+
+	it('turns plan off where the task does not take one', () => {
+		const { radio } = setup(['ASK', 'DO']);
+		expect(radio('plan').disabled).toBe(true);
 	});
 
 	it('turns note off where the task does not take one', () => {

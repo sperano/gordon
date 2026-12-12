@@ -16,12 +16,13 @@ import (
 // Message details: an owner_message entry of a message sent through
 // Gordon says which responder it was sent to.
 const (
-	DetailAsk = "ask"
-	DetailDo  = "do"
+	DetailAsk  = "ask"
+	DetailDo   = "do"
+	DetailPlan = "plan"
 )
 
 // MessageRefPrefix starts the ref of a Gordon-owned message's entry (a do
-// command's): the message's id follows, which a retract names.
+// or a plan command's): the message's id follows, which a retract names.
 const MessageRefPrefix = "message/"
 
 // MessageRef is the ref of the entry of Gordon-owned message id.
@@ -73,7 +74,7 @@ func commandEntries(cfg profile.Config, ev event.Event, st route.State, dec rout
 	if slices.Contains(event.OwnerMessageCommands, ev.Command.Name) {
 		// The owner's message, as the prompt and the thread read it.
 		e.Kind, e.Author, e.Body = store.KindOwnerMessage, cfg.Policy.VikunjaOwner, ev.Command.Text
-		if ev.Command.Name == event.CommandDo && ev.InboxID > 0 {
+		if (ev.Command.Name == event.CommandDo || ev.Command.Name == event.CommandPlan) && ev.InboxID > 0 {
 			e.Ref = MessageRef(ev.InboxID)
 		}
 	}
