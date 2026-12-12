@@ -648,11 +648,11 @@ labels, ntfy and auto-merge.
   `/builds#build-<id>`, which marks that build, opens its recent list and
   shows its output) and who has the ball, the transcript with each run's
   stored output inline where it started (its run and command events,
-  Gordon's terse start notices (the run's name alone) and messages and
-  reviews with a blank body (an approval with no text) left to the history
-  tab; Gordon's start notice on a pull request (`src/lib/prstart.ts`)
-  replaced by the output of the run it names when the task has that run's
-  stream, kept otherwise), the live one streaming and finished ones
+  Gordon's start notices and messages and reviews with a blank body (an
+  approval with no text) left to the history tab; Gordon's start notice on
+  a pull request (`src/lib/prstart.ts`) left out too, the output of the run
+  it names shown in its place when the task has that run's stream), the
+  live one streaming and finished ones
   collapsed, the runs, subtasks and siblings on the side; the description
   under the header, Vikunja's HTML or Gordon's Markdown, edited in place as
   Markdown (`TaskDescription.svelte`, `description.ts`: an HTML one

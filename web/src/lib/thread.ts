@@ -439,35 +439,17 @@ export const HISTORY_ONLY_KINDS: ReadonlySet<string> = new Set(['run_event', 'co
 export const START_NOTICE = 'start';
 
 /**
- * A start notice recorded as HTML (before notices became Markdown) with a
- * single paragraph: the terse form. The verbose HTML one is also one line,
- * but has several paragraphs and a table.
- */
-const SINGLE_HTML_PARAGRAPH = /^<p>(?:(?!<\/?p>|<table)[^])*<\/p>$/;
-
-/**
- * Whether a start notice is the terse one (notice.StartLinkText): the
- * run's name alone, which the run's inline output already shows. In
- * Markdown it is one line; recorded as HTML, one paragraph. The verbose
- * one (notice.StartText: opener, model, effort) spans paragraphs and a
- * table, and stays in the thread, as does an empty start notice.
- */
-function terseStart(body: string): boolean {
-	const text = body.trim();
-	if (text === '' || text.includes('\n')) {
-		return false;
-	}
-	return !text.startsWith('<') || SINGLE_HTML_PARAGRAPH.test(text);
-}
-
-/**
  * The message kinds the thread leaves out when their body is blank: a
  * GitHub review with no text (an approval, the review GitHub wraps around
  * an inline reply) is a header with nothing to read.
  */
 export const BLANK_HIDDEN_KINDS: ReadonlySet<string> = new Set(['owner_message', 'agent_reply', 'comment', 'review_verdict']);
 
-/** Whether the thread leaves an entry out: HISTORY_ONLY_KINDS, blank BLANK_HIDDEN_KINDS messages, and Gordon's terse start notices. */
+/**
+ * Whether the thread leaves an entry out: HISTORY_ONLY_KINDS, blank
+ * BLANK_HIDDEN_KINDS messages, and every start notice of Gordon's: the
+ * run's output shows where it started.
+ */
 export function historyOnly(entry: Pick<Entry, 'kind' | 'detail' | 'body'>): boolean {
 	if (HISTORY_ONLY_KINDS.has(entry.kind)) {
 		return true;
@@ -475,7 +457,7 @@ export function historyOnly(entry: Pick<Entry, 'kind' | 'detail' | 'body'>): boo
 	if (BLANK_HIDDEN_KINDS.has(entry.kind) && entry.body.trim() === '') {
 		return true;
 	}
-	return entry.kind === 'notice' && entry.detail === START_NOTICE && terseStart(entry.body);
+	return entry.kind === 'notice' && entry.detail === START_NOTICE;
 }
 
 /**
@@ -485,16 +467,16 @@ export function historyOnly(entry: Pick<Entry, 'kind' | 'detail' | 'body'>): boo
  * of Gordon's start notice on a pull request naming it (prStartRun),
  * whichever comes first; the n-th stream of a name at its n-th start. A
  * stream whose start is not in the transcript follows every entry, oldest
- * first. Entries historyOnly matches are left out, and so is a pull
- * request start notice whose run has a stream: a run's start still places
- * its stream.
+ * first. Entries historyOnly matches are left out, and so is every pull
+ * request start notice, which still places its run's stream.
  */
 export function placeRuns(entries: Entry[], streams: Pick<RunStreamData, 'taskUid' | 'runName'>[]): ThreadItem[] {
 	const starts = new RunStarts(streams);
 	const items: ThreadItem[] = [];
 	for (const entry of entries) {
 		const announced = prStartRun(entry);
-		if (announced !== null && starts.count('notice', announced, items)) {
+		if (announced !== null) {
+			starts.count('notice', announced, items);
 			continue;
 		}
 		if (!historyOnly(entry)) {
@@ -520,22 +502,16 @@ export function placeRuns(entries: Entry[], streams: Pick<RunStreamData, 'taskUi
  */
 class RunStarts {
 	private readonly pending = new Map<string, string[]>();
-	private readonly total = new Map<string, number>();
 	private readonly seen = { event: new Map<string, number>(), notice: new Map<string, number>() };
 
 	constructor(streams: Pick<RunStreamData, 'taskUid' | 'runName'>[]) {
 		for (const s of streams) {
 			this.pending.set(s.runName, [...(this.pending.get(s.runName) ?? []), s.taskUid]);
-			this.total.set(s.runName, (this.total.get(s.runName) ?? 0) + 1);
 		}
 	}
 
-	/**
-	 * Counts a start of name marked by mark; places its next stream in items
-	 * when no other mark counted it. Whether that start has a stream: the
-	 * k-th start of a name has one when the task has at least k of them.
-	 */
-	count(mark: 'event' | 'notice', name: string, items: ThreadItem[]): boolean {
+	/** Counts a start of name marked by mark; places its next stream in items when no other mark counted it. */
+	count(mark: 'event' | 'notice', name: string, items: ThreadItem[]): void {
 		const other = mark === 'event' ? this.seen.notice : this.seen.event;
 		const n = (this.seen[mark].get(name) ?? 0) + 1;
 		this.seen[mark].set(name, n);
@@ -545,7 +521,6 @@ class RunStarts {
 				items.push({ kind: 'run', uid });
 			}
 		}
-		return n <= (this.total.get(name) ?? 0);
 	}
 }
 

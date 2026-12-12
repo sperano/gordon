@@ -6,8 +6,9 @@
 	// plan starts that follow-up in plan mode, read-only, whatever the
 	// task's mode;
 	// note only records the text in the thread, and no model reads it.
-	// A sent message stays listed here until the transcript holds it, or
-	// its stored row says it was refused or failed.
+	// A sent message stays listed here until the transcript holds it; once
+	// its stored row says Gordon recorded it, its line shows no state, as
+	// the thread is about to show the message itself.
 	// Typing # at the start of a word opens the relation picker: a task and
 	// how it relates are picked there and sent at once as their own command,
 	// whether or not the message is sent. The text itself is never read for
@@ -163,7 +164,7 @@
 						<span class="state" role="status">{UNKNOWN_OUTCOME_TEXT}</span>
 						<button type="button" onclick={() => ondiscard(item.key)}>Dismiss</button>
 					{:else if item.state === 'stored'}
-						<span class="state" role="status">sent · recorded</span>
+						<!-- Recorded: the message itself is the line until the thread holds it. -->
 					{:else}
 						<span class="state" role="alert">not sent: {item.error}</span>
 						<button type="button" onclick={() => onretry(item.key)}>Retry</button>
