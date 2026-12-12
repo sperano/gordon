@@ -1,7 +1,6 @@
 <script lang="ts">
 	// The builds page's list view: every build of every queue in one
-	// table (listBuilds' order), the answers of the cancels sent from it
-	// above.
+	// table (listBuilds' order), the answers of every cancel above.
 	import BuildTableRow from './BuildTableRow.svelte';
 	import CancelNotices from './CancelNotices.svelte';
 	import type { BuildCancels } from './buildcancel.svelte';
@@ -16,7 +15,7 @@
 		now: number;
 		/** False while the snapshot is not live: nothing can be cancelled from it. */
 		live: boolean;
-		/** The list's cancels, kept by the page across a switch of view. */
+		/** The page's cancels, shared with the queue cards and kept across a switch of view. */
 		cancels: BuildCancels;
 		output: OutputReaders;
 		/** The build id the page's link named, if any. */

@@ -48,10 +48,10 @@
 	// svelte-ignore state_referenced_locally
 	let view = $state<BuildsView>(loadBuildsView(store));
 
-	/** The list view's cancels, kept while the queues are shown. The page
+	/** The cancels of both views, kept across a switch of view. The page
 	 * keeps its cancel function: the app passes one for its life. */
 	// svelte-ignore state_referenced_locally
-	const listCancels = new BuildCancels(cancel);
+	const cancels = new BuildCancels(cancel);
 
 	function pick(next: BuildsView) {
 		view = next;
@@ -125,11 +125,11 @@
 					{/each}
 				</div>
 				{#if view === 'list'}
-					<BuildsTable {queues} now={time} live={!stale} cancels={listCancels} {output} {linked} />
+					<BuildsTable {queues} now={time} live={!stale} {cancels} {output} {linked} />
 				{:else}
 					<div class="queues">
 						{#each queues as queue (queueKey(queue))}
-							<BuildQueueCard {queue} now={time} live={!stale} {cancel} {output} {linked} />
+							<BuildQueueCard {queue} now={time} live={!stale} {cancels} {output} {linked} />
 						{:else}
 							<p class="note">fonderie lists no queues.</p>
 						{/each}

@@ -180,7 +180,19 @@ describe('BuildsPage list view', () => {
 		expect(screen.queryByText('Build pend-1 cancelled.')).toBeNull();
 	});
 
-	it("keeps the list's cancel answers across a switch of view", async () => {
+	it('says the cancel is on its way until fonderie answers', async () => {
+		let answer!: (r: CancelResult) => void;
+		await show(PAGE, { cancel: () => new Promise<CancelResult>((r) => (answer = r)) });
+		await fireEvent.click(screen.getByRole('button', { name: 'Cancel build pend-1' }));
+		await fireEvent.click(screen.getByRole('button', { name: 'Confirm' }));
+		expect(screen.getByText('Cancelling…')).toBeTruthy();
+		expect(screen.queryByRole('button', { name: 'Cancel build pend-1' })).toBeNull();
+		await act(() => answer(cancelResult()));
+		expect(screen.queryByText('Cancelling…')).toBeNull();
+		expect(screen.getByText('Build pend-1 cancelled.')).toBeTruthy();
+	});
+
+	it("shows a list cancel's answer on its queue's card only after a switch of view, and back in the list", async () => {
 		await show(PAGE, {
 			cancel: async () => {
 				throw new Error('fonderie unavailable');
@@ -190,9 +202,46 @@ describe('BuildsPage list view', () => {
 		await fireEvent.click(screen.getByRole('button', { name: 'Confirm' }));
 		await act(() => Promise.resolve());
 		await fireEvent.click(viewButton('Queues'));
-		expect(screen.queryByText('Could not cancel build run-1: fonderie unavailable')).toBeNull();
+		const message = 'Could not cancel build run-1: fonderie unavailable';
+		expect(within(screen.getByRole('region', { name: 'puckdb hollingsworth' })).getByText(message).className).toContain('danger');
+		expect(within(screen.getByRole('region', { name: 'vigie hollingsworth' })).queryByText(message)).toBeNull();
 		await fireEvent.click(viewButton('List'));
-		expect(screen.getByText('Could not cancel build run-1: fonderie unavailable').className).toContain('danger');
+		expect(screen.getByText(message).className).toContain('danger');
+	});
+
+	it('keeps a cancel sent from a queue in flight in the list, and shows its answer there', async () => {
+		let answer!: (r: CancelResult) => void;
+		const { cancel } = await show(PAGE, {
+			items: {},
+			cancel: () => new Promise<CancelResult>((r) => (answer = r))
+		});
+		await fireEvent.click(screen.getByRole('button', { name: 'Cancel build pend-1' }));
+		await fireEvent.click(screen.getByRole('button', { name: 'Confirm' }));
+		await fireEvent.click(viewButton('List'));
+		expect(screen.getByText('Cancelling…')).toBeTruthy();
+		expect(screen.queryByRole('button', { name: 'Cancel build pend-1' })).toBeNull();
+		await act(() => answer(cancelResult()));
+		expect(cancel.mock.calls).toEqual([['pend-1']]);
+		expect(within(screen.getByRole('region', { name: 'Builds' })).getByText('Build pend-1 cancelled.')).toBeTruthy();
+		await fireEvent.click(viewButton('Queues'));
+		expect(within(screen.getByRole('region', { name: 'puckdb hollingsworth' })).getByText('Build pend-1 cancelled.')).toBeTruthy();
+	});
+
+	it("shows a build's reason under its details, but not a failed one's twice", async () => {
+		const waiting = build({ id: 'pend-2', state: 'queued', startedAt: null, reason: 'waiting for a builder' });
+		const failed = build({
+			id: 'done-3',
+			state: 'failed',
+			startedAt: null,
+			finishedAt: '2026-12-09T08:00:00Z',
+			reason: 'builder lost',
+			result: null
+		});
+		const { view } = await show(builds({ snapshot: snapshot({ queues: [queue({ pending: [waiting], finished: [failed] })] }) }));
+		const details = (id: string) => view.container.querySelector(`tr[data-id="${id}"] td.details`)!;
+		expect([...details('pend-2').querySelectorAll('.note')].map(text)).toEqual(['waiting for a builder']);
+		expect(details('done-3').querySelectorAll('.note')).toHaveLength(0);
+		expect([...details('done-3').querySelectorAll('.failure')].map(text)).toEqual(['builder lost']);
 	});
 
 	it('offers no cancel on a stale snapshot', async () => {

@@ -1,12 +1,12 @@
 <script lang="ts">
 	// One (image, environment) queue: its running build, the pending ones
-	// and the recent finished ones, and the outcome of each cancel sent from it.
+	// and the recent finished ones, and the answer of each cancel of its builds.
 	import BuildRow from './BuildRow.svelte';
 	import CancelNotices from './CancelNotices.svelte';
-	import { BuildCancels } from './buildcancel.svelte';
+	import type { BuildCancels } from './buildcancel.svelte';
 	import type { OutputReaders } from './buildoutput';
-	import type { BuildQueue, CancelResult } from './builds';
-	import { finishedLabel, queueActive } from './buildsview';
+	import type { BuildQueue } from './builds';
+	import { finishedLabel, queueActive, queueKey } from './buildsview';
 	import { age } from './inbox';
 
 	interface Props {
@@ -15,21 +15,18 @@
 		now: number;
 		/** False while the snapshot is not live: nothing can be cancelled from it. */
 		live: boolean;
-		cancel: (id: string) => Promise<CancelResult>;
+		/** The page's cancels, shared with the list and kept across a switch of view. */
+		cancels: BuildCancels;
 		/** Reads a build's output. */
 		output: OutputReaders;
 		/** The build id the page's link named, if any. */
 		linked?: string;
 	}
 
-	let { queue, now, live, cancel, output, linked }: Props = $props();
+	let { queue, now, live, cancels, output, linked }: Props = $props();
 
 	/** Whether the linked build is a recent one: its list starts open. */
 	const linkedFinished = $derived(linked !== undefined && queue.finished.some((b) => b.id === linked));
-
-	// The card keeps its cancel function: the page passes one for its life.
-	// svelte-ignore state_referenced_locally
-	const cancels = new BuildCancels(cancel);
 
 	const idle = $derived(!queueActive(queue));
 	const last = $derived(queue.finished[0]);
@@ -37,7 +34,7 @@
 
 <section class="surface queue" aria-label="{queue.image} {queue.environment}">
 	<h2><span class="image">{queue.image}</span> <span class="env">{queue.environment}</span></h2>
-	<CancelNotices {cancels} />
+	<CancelNotices {cancels} queue={queueKey(queue)} />
 	{#if idle}
 		<p class="note">
 			Idle{#if last}{' · '}last {finishedLabel(last)}{#if last.finishedAt}{' '}{age(last.finishedAt, now)}{/if}{/if}
