@@ -1,0 +1,44 @@
+# The owner's notifications: one each time a task enters a status that
+# needs the owner, the inbox's waiting-on-you and ready-to-merge
+# sections (store.Notifications). A task's new notification marks its
+# unread ones read, so at most one per task is unread.
+
+extend type Query {
+  "The latest notifications, newest first (at most 50), and how many are unread in all."
+  notifications: Notifications!
+}
+
+type Notifications {
+  "How many notifications are unread, also those past the list's end."
+  unread: Int!
+  items: [Notification!]!
+}
+
+"The status a notification's task entered."
+enum NotificationKind {
+  WAITING_ON_YOU
+  READY_TO_MERGE
+}
+
+type Notification {
+  id: ID!
+  "The task's Gordon id."
+  task: ID!
+  "The task's title and project as they are now."
+  title: String!
+  project: String!
+  kind: NotificationKind!
+  at: Time!
+  "When the owner read it; null while unread."
+  readAt: Time
+}
+
+extend type Mutation {
+  """
+  Marks read the unread notifications whose id is at most upTo, only
+  those of task (a Gordon id) when given, and answers how many it
+  marked. A notification after upTo stays unread: the caller has not
+  seen it.
+  """
+  markNotificationsRead(upTo: ID!, task: ID): Int!
+}

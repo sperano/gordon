@@ -74,8 +74,13 @@ type Input struct {
 //     fails to build rather than render a link to no task;
 //   - runs of a task (the task key in the identity) when the
 //     Builder mints MCP tokens: mcp_token, the task's token for Gordon's
-//     agent MCP server (internal/mcp). Unset otherwise, so a template
-//     naming it fails to build rather than render an empty token;
+//     agent MCP server (internal/mcp), and mcp_token_secret, the name
+//     of the Secret holding it under MCPTokenSecretKey, which the
+//     submitter applies before the run's Task: a template names the
+//     Secret in a secretKeyRef rather than render the token into the
+//     Task, where whoever reads Tasks or pods reads it. Unset otherwise,
+//     so a template naming either fails to build rather than render an
+//     empty token or a Secret nobody applies;
 //   - runs of a task but post-merge steps: session_id, the Claude Code
 //     session id Gordon chose for the task's conversation (session.ID),
 //     the same for every run of the task, so a run resumes the session
@@ -103,6 +108,7 @@ func (b Builder) data(in Input, proj profile.Project) (Data, error) {
 	}
 	if b.MCPTokens != nil && id.TaskID > 0 && id.Family != run.PostMergeSteps {
 		d["mcp_token"] = b.MCPTokens.Mint(id.TaskID)
+		d["mcp_token_secret"] = MCPTokenSecret(id.TaskID)
 	}
 	if id.TaskID > 0 && id.Family != run.PostMergeSteps {
 		d["session_id"] = session.ID(id.TaskID)

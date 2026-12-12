@@ -1,5 +1,5 @@
 {
-  "description": "The conflict scan's confirmed conflict on an agent PR, still dirty on the same base and head: one conflict run of the episode, announced on the PR once submitted.",
+  "description": "The conflict scan's confirmed conflict on an agent PR, still dirty on the same base and head: one conflict run of the episode, with no start notice on the PR.",
   "delivery": {
     "body": {
       "action": "gordon-conflict",
@@ -87,14 +87,6 @@
             "key": "submit-task:kelos/kelos-agents/grdn-401-lucarne-conflict-7-11111111-01234567",
             "kind": "submit-task",
             "target": "kelos/kelos-agents/grdn-401-lucarne-conflict-7-11111111-01234567"
-          },
-          {
-            "after": "submit-task:kelos/kelos-agents/grdn-401-lucarne-conflict-7-11111111-01234567",
-            "detail": "grdn-401-lucarne-conflict-7-11111111-01234567",
-            "key": "post-notice:github/sperano/lucarne/pull/7:start:grdn-401-lucarne-conflict-7-11111111-01234567",
-            "kind": "post-notice",
-            "target": "github/sperano/lucarne/pull/7",
-            "value": "start"
           }
         ],
         "family": "pr-conflict",

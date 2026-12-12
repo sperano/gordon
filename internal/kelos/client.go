@@ -408,7 +408,7 @@ const (
 var Results = []string{ResultOK, ResultNotFound, ResultRefused, ResultError, ResultTooLarge}
 
 // Ops lists every observed operation.
-var Ops = []string{"create", "get", "list", "delete", opGetSession, opPatchSession, opExec}
+var Ops = []string{"create", "get", "list", "delete", opGetSession, opPatchSession, opExec, opApplySecret}
 
 func (c *Client) observe(op string, err error, d time.Duration) {
 	if c.Observe == nil {

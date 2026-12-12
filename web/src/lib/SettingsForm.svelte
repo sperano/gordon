@@ -5,6 +5,7 @@
 	import {
 		agentEfforts,
 		changed,
+		sameDraft,
 		draftOf,
 		draftProblems,
 		isConflict,
@@ -42,10 +43,11 @@
 	let error = $state<string | undefined>();
 	let conflict = $state(false);
 	let notice = $state<string | undefined>();
+	/** A save is on its way: a change made meanwhile is saved after it. */
 	let busy = $state(false);
+	let queued = false;
 
 	const efforts = $derived(agentEfforts(page, draft.defaultAgent));
-	const dirty = $derived(changed(draft, current));
 	/** The agents on offer: the configured ones, and the stored one when
 	 * the configuration no longer has it, so the form shows what is set. */
 	const agents = $derived(
@@ -69,31 +71,31 @@
 		draft = settle(draft, page);
 	}
 
-	function reset() {
-		draft = draftOf(current);
-		errors = {};
-		error = undefined;
-		conflict = false;
-		notice = undefined;
-	}
-
+	/** Saves the draft when it differs from the saved settings: every
+	 * committed change (a pick, a tick, the slots once left) calls it. */
 	async function submit() {
 		if (busy) {
+			queued = true;
 			return;
 		}
 		notice = undefined;
 		error = undefined;
 		conflict = false;
 		errors = draftProblems(draft, page);
-		if (Object.keys(errors).length > 0) {
+		if (Object.keys(errors).length > 0 || !changed(draft, current)) {
 			return;
 		}
-		// The fields are disabled while busy, so the draft reset on success
-		// is the one sent: no edit lands during the request.
+		// The fields stay editable: a change made during the request is
+		// kept, and saved against the settings this one returns.
+		const sent = $state.snapshot(draft);
 		busy = true;
+		let saved = false;
 		try {
-			current = await save($state.snapshot(draft), current.updatedAt);
-			draft = draftOf(current);
+			current = await save(sent, current.updatedAt);
+			saved = true;
+			if (sameDraft(draft, sent)) {
+				draft = draftOf(current);
+			}
 			notice = `Saved ${page.project} settings.`;
 		} catch (e) {
 			const message = failure(e);
@@ -107,6 +109,11 @@
 		} finally {
 			busy = false;
 		}
+		const again = queued;
+		queued = false;
+		if (saved && again) {
+			await submit();
+		}
 	}
 
 	/** The id of a field's error, for aria-describedby. */
@@ -119,6 +126,7 @@
 	class="settings"
 	aria-label={`${page.project} settings`}
 	novalidate
+	onchange={() => void submit()}
 	onsubmit={(e) => {
 		e.preventDefault();
 		void submit();
@@ -131,7 +139,6 @@
 				id={`${uid}-agent`}
 				bind:value={draft.defaultAgent}
 				onchange={agentChanged}
-				disabled={busy}
 				aria-invalid={errors.defaultAgent ? 'true' : undefined}
 				aria-describedby={errors.defaultAgent ? errorId('defaultAgent') : undefined}
 			>
@@ -148,7 +155,6 @@
 			<select
 				id={`${uid}-mode`}
 				bind:value={draft.defaultMode}
-				disabled={busy}
 				aria-invalid={errors.defaultMode ? 'true' : undefined}
 				aria-describedby={errors.defaultMode ? errorId('defaultMode') : askOff ? `${uid}-mode-hint` : undefined}
 			>
@@ -172,7 +178,6 @@
 				max={page.maxConcurrencySlots}
 				step="1"
 				bind:value={draft.concurrencySlots}
-				disabled={busy}
 				aria-invalid={errors.concurrencySlots ? 'true' : undefined}
 				aria-describedby={errors.concurrencySlots ? errorId('concurrencySlots') : `${uid}-slots-hint`}
 			/>
@@ -185,7 +190,7 @@
 			{/if}
 		</div>
 	</div>
-	<fieldset class="field colors" disabled={busy} aria-describedby={errors.color ? errorId('color') : undefined}>
+	<fieldset class="field colors" aria-describedby={errors.color ? errorId('color') : undefined}>
 		<legend>Project color</legend>
 		<label class="option">
 			<input type="radio" name={`${uid}-color`} value="" bind:group={draft.color} />
@@ -213,7 +218,6 @@
 	</fieldset>
 	<fieldset
 		class="field efforts"
-		disabled={busy}
 		aria-describedby={errors.defaultEffort ? errorId('defaultEffort') : undefined}
 	>
 		<legend>Effort</legend>
@@ -235,7 +239,7 @@
 			<p class="field-error" id={errorId('defaultEffort')} role="alert">{errors.defaultEffort}</p>
 		{/if}
 	</fieldset>
-	<fieldset class="field reviewers" disabled={busy} aria-describedby={errors.reviewers ? errorId('reviewers') : `${uid}-reviewers-hint`}>
+	<fieldset class="field reviewers" aria-describedby={errors.reviewers ? errorId('reviewers') : `${uid}-reviewers-hint`}>
 		<legend>Reviewers on every pull request</legend>
 		{#each reviewers as r (r)}
 			<label class="option">
@@ -255,7 +259,7 @@
 	</fieldset>
 	<div class="field">
 		<label class="option">
-			<input type="checkbox" bind:checked={draft.fixSuggestions} disabled={busy} aria-describedby={`${uid}-fix-hint`} />
+			<input type="checkbox" bind:checked={draft.fixSuggestions} aria-describedby={`${uid}-fix-hint`} />
 			Fix review suggestions
 		</label>
 		<p class="muted" id={`${uid}-fix-hint`}>
@@ -268,11 +272,10 @@
 			<p>{error}</p>
 			{#if conflict}
 				<button type="button" onclick={onreload}>Reload the settings</button>
+			{:else}
+				<button type="button" onclick={() => void submit()}>Retry the save</button>
 			{/if}
 		</div>
-	{/if}
-	{#if notice}
-		<p class="notice" role="status">{notice}</p>
 	{/if}
 	<div class="actions">
 		<p class="muted">
@@ -283,11 +286,10 @@
 				Never edited: these are the defaults the worker seeded
 				<time datetime={current.updatedAt} title={formatTime(current.updatedAt)}>{age(current.updatedAt, now())}</time>.
 			{/if}
-			Saving replaces every setting at once; if they were edited elsewhere since this page read them, the save is
-			refused and nothing is written.
+			Every change is saved as you make it, replacing every setting at once; if they were edited elsewhere since this
+			page read them, the save is refused and nothing is written.
 		</p>
-		<button type="button" disabled={busy || !dirty} onclick={reset}>Reset</button>
-		<button type="submit" class="primary" disabled={busy || !dirty}>Save</button>
+		<p class="notice" role="status">{busy ? 'Saving…' : (notice ?? '')}</p>
 	</div>
 </form>
 
@@ -388,12 +390,9 @@
 		color: var(--color-danger);
 		font-size: var(--font-size-sm);
 	}
-	.error,
-	.notice {
+	.error {
 		padding: var(--space-2) var(--space-4);
 		border-radius: var(--radius-sm);
-	}
-	.error {
 		display: flex;
 		flex-wrap: wrap;
 		align-items: center;
@@ -402,8 +401,16 @@
 		background: var(--color-danger-bg);
 	}
 	.notice {
+		padding: var(--space-1) var(--space-2);
+		border-radius: var(--radius-sm);
 		color: var(--color-info);
 		background: var(--color-info-bg);
+		font-size: var(--font-size-sm);
+	}
+	/* The live region stays in the page, so a later status is announced. */
+	.notice:empty {
+		padding: 0;
+		background: none;
 	}
 	.actions {
 		display: flex;

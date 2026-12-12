@@ -4,6 +4,7 @@ import App from './App.svelte';
 import type { Fetch } from './lib/api';
 import { board, projectEntry, summary } from './lib/board.fixture';
 import { account } from './lib/limits.fixture';
+import { note } from './lib/notifications.fixture';
 import { FakeSource } from './lib/taskstream.fake';
 import { entry, thread } from './lib/thread.fixture';
 
@@ -41,6 +42,28 @@ describe('App', () => {
 			'Claude: limited (weekly until Thu 09:00 UTC)'
 		]);
 		expect(limits).toHaveBeenCalledTimes(1);
+	});
+
+	it("puts the notification bell in the header, and marks the open task's notifications read", async () => {
+		const notifications = {
+			load: vi.fn(async () => ({ unread: 1, items: [note({ id: '5', task: '132' })] })),
+			markRead: vi.fn(async () => 1)
+		};
+		const alerts = { permission: () => 'unsupported' as const, request: vi.fn(), show: vi.fn() };
+		const fetchFn: Fetch = async () => new Response(JSON.stringify({ data: null }), { status: 200 });
+		render(App, {
+			loadLimits,
+			loadProjects,
+			pathname: '/tasks/132',
+			load: vi.fn(async () => EMPTY),
+			now: () => 0,
+			fetchFn,
+			notifications,
+			alerts
+		});
+		await act(() => new Promise((r) => setTimeout(r, 0)));
+		expect(screen.getByRole('button', { name: 'Notifications, 1 unread' }).closest('header')).not.toBeNull();
+		expect(notifications.markRead.mock.calls).toEqual([['5', '132']]);
 	});
 
 	it("shows a task's thread through the web API and its stream, without reading the inbox", async () => {

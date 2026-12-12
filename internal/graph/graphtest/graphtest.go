@@ -73,6 +73,9 @@ type Store struct {
 	// Markers records who set each mark, in order.
 	Marks   map[string]store.ProjectMark
 	Markers []string
+	// Notes are the owner's notifications, in any order; Now is
+	// the read time MarkNotificationsRead writes.
+	Notes []store.Notification
 	// Editors are who made each description change, in order.
 	Editors []string
 	// Reads counts the calls of each method.

@@ -7,7 +7,6 @@ import (
 
 	"github.com/sperano/gordon/internal/action"
 	"github.com/sperano/gordon/internal/event"
-	"github.com/sperano/gordon/internal/notice"
 	"github.com/sperano/gordon/internal/profile"
 	"github.com/sperano/gordon/internal/run"
 )
@@ -86,9 +85,8 @@ func (r Router) prComment(ev event.Event, st State, led Ledger) Decision {
 			return Decision{Families: []FamilyDecision{fd}}
 		}
 	}
-	if rn, submit, ok := r.submit(&fd, led, id, profile.Request{Project: proj.Name, Variant: variant, Mode: profile.ModeFollowUp}); ok {
+	if rn, _, ok := r.submit(&fd, led, id, profile.Request{Project: proj.Name, Variant: variant, Mode: profile.ModeFollowUp}); ok {
 		r.followUpWrites(&fd, owner, gh, pr, rn.Name)
-		fd.Actions = append(fd.Actions, action.Notice(action.PullRequest(gh.Repository, pr.Number), notice.Start, rn.Name).WaitFor(submit))
 	} else if fd.Outcome == Duplicate {
 		r.recoverWrites(&fd, owner, gh, pr, dupName)
 	}

@@ -135,7 +135,7 @@ func (b Builder) Build(in Input) (kelos.Task, error) {
 			AgentConfigRefs: configs, PodOverrides: pod,
 		},
 	}}
-	return t, b.admit(t, prof)
+	return t, b.admit(t, prof, d)
 }
 
 func (b Builder) project(name string) (profile.Project, bool) {

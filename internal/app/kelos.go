@@ -51,9 +51,14 @@ func executors(cfg config.Worker, s *store.Store, k *kelos.Client, app *githubap
 	log *slog.Logger, autoAssignUsers map[int64]int64, prs lifecycle.PullRequests, keys *mcp.Keyring) map[action.Kind]worker.Executor {
 	out := map[action.Kind]worker.Executor{}
 	if k != nil {
-		out[action.SubmitTask] = &submit.Executor{Runs: s, Kelos: k, Limits: cfg.Kelos.Dispatch.Limits,
-			BusyDelay: cfg.Kelos.BusyDelay, Holds: &lifecycle.Holds{Store: s},
+		submitter := &submit.Executor{Runs: s, Kelos: k, Limits: cfg.Kelos.Dispatch.Limits,
+			BusyDelay: cfg.Kelos.BusyDelay, Holds: &lifecycle.Holds{Store: s}, Secrets: k,
 			Metrics: m, Log: log.With("executor", string(action.SubmitTask))}
+		if keys != nil {
+			// A nil *Keyring in the interface would mint with no key.
+			submitter.MCPTokens = keys
+		}
+		out[action.SubmitTask] = submitter
 		out[action.AskSession] = askExecutor(cfg, s, k, keys)
 	}
 	out[action.SetFixSuggestions] = taskflag.SuggestionsSetter{Store: s}

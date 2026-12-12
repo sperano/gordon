@@ -288,6 +288,47 @@ describe('placeRuns', () => {
 		expect(placeRuns(entries, []).map((i) => (i.kind === 'entry' ? i.entry.id : i.uid))).toEqual(['1', '2']);
 	});
 
+	describe("Gordon's start notice on a pull request", () => {
+		const notice = (id: number, run: string, kind = 'agent_reply') =>
+			entry(id, {
+				source: 'github',
+				kind,
+				author: 'gordon-cole-ai[bot]',
+				body: `MAIN MOVED ON US. TIME TO CATCH UP!\n\n| | |\n|---|---|\n| KELOS TASK | \`${run}\` |\n\nCOFFEE TIME! REPORT TO FOLLOW.`
+			});
+		const ids = (items: ReturnType<typeof placeRuns>) => items.map((i) => (i.kind === 'entry' ? i.entry.id : i.uid));
+
+		it("shows the run's output in its place when it comes before the run's start", () => {
+			const entries = [entry(1), notice(2, 'conflict'), entry(3), started(4, 'conflict'), entry(5)];
+			expect(ids(placeRuns(entries, [{ taskUid: 'a', runName: 'conflict' }]))).toEqual(['1', 'a', '3', '5']);
+		});
+
+		it("leaves it out after the run's start, which already shows the output", () => {
+			const entries = [entry(1), started(2, 'conflict'), entry(3), notice(4, 'conflict'), entry(5)];
+			expect(ids(placeRuns(entries, [{ taskUid: 'a', runName: 'conflict' }]))).toEqual(['1', 'a', '3', '5']);
+		});
+
+		it('pairs the n-th notice of a name with its n-th start', () => {
+			const entries = [started(1, 'fix'), entry(2), notice(3, 'fix'), entry(4), started(5, 'fix')];
+			const streams = ['a', 'b'].map((taskUid) => ({ taskUid, runName: 'fix' }));
+			expect(ids(placeRuns(entries, streams))).toEqual(['a', '2', '4', 'b']);
+		});
+
+		it('keeps a notice of a start past the last stream of its run', () => {
+			const entries = [notice(1, 'fix'), started(2, 'fix'), entry(3), notice(4, 'fix'), started(5, 'fix')];
+			expect(ids(placeRuns(entries, [{ taskUid: 'a', runName: 'fix' }]))).toEqual(['a', '3', '4']);
+		});
+
+		it("replaces a notice posted with the owner's token, and keeps another run's", () => {
+			const entries = [notice(1, 'fix', 'owner_message'), notice(2, 'other')];
+			expect(ids(placeRuns(entries, [{ taskUid: 'a', runName: 'fix' }]))).toEqual(['a', '2']);
+		});
+
+		it('keeps a notice whose run has no stream on the task', () => {
+			expect(ids(placeRuns([notice(1, 'conflict'), started(2, 'conflict')], []))).toEqual(['1']);
+		});
+	});
+
 	it('leaves out blank messages and reviews, keeps blank notices and task creations', () => {
 		const entries = [
 			entry(1, { source: 'github', kind: 'review_verdict', author: 'gordon-cole-ai[bot]', detail: 'approve', body: '' }),

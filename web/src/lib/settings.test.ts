@@ -69,6 +69,12 @@ describe('settings data', () => {
 		expect(changed({ ...draftOf(settings()), ...over }, settings())).toBe(true);
 	});
 
+	it('sees no change in the reviewers ticked again in another order', () => {
+		const read = settings({ reviewers: ['pr-challenger', 'idiomatic-go'] });
+		expect(changed({ ...draftOf(read), reviewers: ['idiomatic-go', 'pr-challenger'] }, read)).toBe(false);
+		expect(changed({ ...draftOf(read), reviewers: ['idiomatic-go'] }, read)).toBe(true);
+	});
+
 	it('gives an agent its efforts, and none to an unknown one', () => {
 		expect(agentEfforts(page(), 'gpt-sol')).toEqual(['low', 'medium', 'high', 'xhigh']);
 		expect(agentEfforts(page(), 'deepseek')).toEqual([]);
