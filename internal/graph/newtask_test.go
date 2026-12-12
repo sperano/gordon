@@ -86,13 +86,16 @@ func TestNewTaskOptionsHideADatabaseFailure(t *testing.T) {
 // worker resolves the defaults), relations by Vikunja id.
 func TestCreateTaskStoresItsTypedFields(t *testing.T) {
 	s := settingsStore()
-	wantData(t, run(t, s, `mutation { createTask(project: "gordon", key: "n1", title: "Fix it", description: "*now* @x",
+	r := &graph.Resolver{Store: s, Routing: testRouting(), Choices: graph.Choices{
+		Cores: map[string]int{"cores:8": 8}, Memory: map[string]string{"memory:16": "16Gi"}}}
+	wantData(t, runResolver(t, r, `mutation { createTask(project: "gordon", key: "n1", title: "Fix it", description: "*now* @x",
 		fields: {agent: "claude-fable", mode: PLAN, effort: "max", local: true, manualSteps: true, autoMerge: true, send: true,
+			cores: "cores:8", memory: "memory:16",
 			relations: [{kind: PARENT, other: 1}, {kind: BLOCKED_BY, other: "2"}]}) { project command duplicate } }`),
 		`{"createTask":{"project":"gordon","command":"create-task","duplicate":false}}`)
 	want := event.Command{Key: "web-n1", Name: event.CommandCreateTask, Project: "gordon",
 		NewTask: &event.CommandNewTask{Title: "Fix it", Description: "*now* @x", Agent: "claude-fable", Mode: "discuss",
-			Effort: "max", Local: true, ManualSteps: true, AutoMerge: true, Send: true, Relations: []event.CommandRelation{
+			Effort: "max", Cores: "cores:8", Memory: "memory:16", Local: true, ManualSteps: true, AutoMerge: true, Send: true, Relations: []event.CommandRelation{
 				{Kind: event.RelationParent, Other: 1001}, {Kind: event.RelationBlockedBy, Other: 1002}}}}
 	if !reflect.DeepEqual(s.Commands, []event.Command{want}) {
 		t.Fatalf("commands %+v, want %+v", s.Commands, want)
@@ -145,6 +148,8 @@ func TestCreateTaskFieldRefusals(t *testing.T) {
 		"bad agent":          {`{agent: "a b"}`, "gordon", "bad command: agent must be 1 to 64 characters of A-Z a-z 0-9 . _ -"},
 		"effort not taken":   {`{agent: "gpt-sol", effort: "max"}`, "gordon", `bad command: agent gpt-sol does not take effort "max"`},
 		"default not taken":  {`{effort: "max"}`, "gordon", `bad command: agent gpt-sol does not take effort "max"`},
+		"unknown cores":      {`{cores: "cores:2"}`, "gordon", `bad command: no cores choice "cores:2"`},
+		"unknown memory":     {`{memory: "memory:4"}`, "gordon", `bad command: no memory choice "memory:4"`},
 		"label mode":         {`{mode: OPS}`, "gordon", "bad command: mode OPS: a new task takes one of [ASK DO PLAN]"},
 		"label mode, dashed": {`{mode: AWS_APPLY}`, "gordon", "bad command: mode AWS_APPLY: a new task takes one of [ASK DO PLAN]"},
 		"ask without a lane": {`{mode: ASK}`, "wiki", "bad command: project wiki has no ask lane"},

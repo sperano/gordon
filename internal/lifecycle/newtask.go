@@ -157,7 +157,7 @@ func (e *Executor) newGordonTask(p newTaskPlan) store.NewGordonTask {
 		project = e.projectName(p.project)
 	}
 	t := store.NewGordonTask{CreateKey: p.key, Row: store.TaskRow{Project: project, Title: spec.Title,
-		Mode: store.TaskMode(spec.Mode), Agent: spec.Agent, Effort: spec.Effort,
+		Mode: store.TaskMode(spec.Mode), Agent: spec.Agent, Effort: spec.Effort, Cores: spec.Cores, Memory: spec.Memory,
 		Local: slices.Contains(spec.Labels, route.LocalLabel), ManualSteps: slices.Contains(spec.Labels, route.ManualStepsLabel),
 		Description: store.FillDescription(spec.Description)}}
 	for _, l := range spec.Labels {

@@ -400,10 +400,12 @@ type ComplexityRoot struct {
 		Agent       func(childComplexity int) int
 		AutoMerge   func(childComplexity int) int
 		Chips       func(childComplexity int) int
+		Cores       func(childComplexity int) int
 		Effort      func(childComplexity int) int
 		Line        func(childComplexity int) int
 		Local       func(childComplexity int) int
 		ManualSteps func(childComplexity int) int
+		Memory      func(childComplexity int) int
 		Mode        func(childComplexity int) int
 		Ok          func(childComplexity int) int
 		Problems    func(childComplexity int) int
@@ -2396,6 +2398,12 @@ func (e *executableSchema) Complexity(ctx context.Context, typeName, field strin
 		}
 
 		return e.ComplexityRoot.QuickAdd.Chips(childComplexity), true
+	case "QuickAdd.cores":
+		if e.ComplexityRoot.QuickAdd.Cores == nil {
+			break
+		}
+
+		return e.ComplexityRoot.QuickAdd.Cores(childComplexity), true
 	case "QuickAdd.effort":
 		if e.ComplexityRoot.QuickAdd.Effort == nil {
 			break
@@ -2420,6 +2428,12 @@ func (e *executableSchema) Complexity(ctx context.Context, typeName, field strin
 		}
 
 		return e.ComplexityRoot.QuickAdd.ManualSteps(childComplexity), true
+	case "QuickAdd.memory":
+		if e.ComplexityRoot.QuickAdd.Memory == nil {
+			break
+		}
+
+		return e.ComplexityRoot.QuickAdd.Memory(childComplexity), true
 	case "QuickAdd.mode":
 		if e.ComplexityRoot.QuickAdd.Mode == nil {
 			break
@@ -4156,6 +4170,10 @@ func (ec *executionContext) childFields_QuickAdd(ctx context.Context, field grap
 		return ec.fieldContext_QuickAdd_mode(ctx, field)
 	case "effort":
 		return ec.fieldContext_QuickAdd_effort(ctx, field)
+	case "cores":
+		return ec.fieldContext_QuickAdd_cores(ctx, field)
+	case "memory":
+		return ec.fieldContext_QuickAdd_memory(ctx, field)
 	case "local":
 		return ec.fieldContext_QuickAdd_local(ctx, field)
 	case "manualSteps":
@@ -12692,6 +12710,52 @@ func (ec *executionContext) fieldContext_QuickAdd_effort(_ context.Context, fiel
 	return graphql.NewScalarFieldContext("QuickAdd", field, false, false, "String")
 }
 
+func (ec *executionContext) _QuickAdd_cores(ctx context.Context, field graphql.CollectedField, obj *QuickAdd) (ret graphql.Marshaler) {
+	return graphql.ResolveField(
+		ctx,
+		ec.OperationContext,
+		field,
+		func(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
+			return ec.fieldContext_QuickAdd_cores(ctx, field)
+		},
+		func(ctx context.Context) (any, error) {
+			return obj.Cores, nil
+		},
+		nil,
+		func(ctx context.Context, selections ast.SelectionSet, v *string) graphql.Marshaler {
+			return ec.marshalOString2ᚖstring(ctx, selections, v)
+		},
+		true,
+		false,
+	)
+}
+func (ec *executionContext) fieldContext_QuickAdd_cores(_ context.Context, field graphql.CollectedField) (fc *graphql.FieldContext, err error) {
+	return graphql.NewScalarFieldContext("QuickAdd", field, false, false, "String")
+}
+
+func (ec *executionContext) _QuickAdd_memory(ctx context.Context, field graphql.CollectedField, obj *QuickAdd) (ret graphql.Marshaler) {
+	return graphql.ResolveField(
+		ctx,
+		ec.OperationContext,
+		field,
+		func(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
+			return ec.fieldContext_QuickAdd_memory(ctx, field)
+		},
+		func(ctx context.Context) (any, error) {
+			return obj.Memory, nil
+		},
+		nil,
+		func(ctx context.Context, selections ast.SelectionSet, v *string) graphql.Marshaler {
+			return ec.marshalOString2ᚖstring(ctx, selections, v)
+		},
+		true,
+		false,
+	)
+}
+func (ec *executionContext) fieldContext_QuickAdd_memory(_ context.Context, field graphql.CollectedField) (fc *graphql.FieldContext, err error) {
+	return graphql.NewScalarFieldContext("QuickAdd", field, false, false, "String")
+}
+
 func (ec *executionContext) _QuickAdd_local(ctx context.Context, field graphql.CollectedField, obj *QuickAdd) (ret graphql.Marshaler) {
 	return graphql.ResolveField(
 		ctx,
@@ -17941,7 +18005,7 @@ func (ec *executionContext) unmarshalInputNewTaskFields(ctx context.Context, obj
 		asMap["attachments"] = []any{}
 	}
 
-	fieldsInOrder := [...]string{"agent", "mode", "effort", "local", "manualSteps", "autoMerge", "relations", "send", "branchedFrom", "attachments"}
+	fieldsInOrder := [...]string{"agent", "mode", "effort", "cores", "memory", "local", "manualSteps", "autoMerge", "relations", "send", "branchedFrom", "attachments"}
 	for _, k := range fieldsInOrder {
 		v, ok := asMap[k]
 		if !ok {
@@ -17969,6 +18033,20 @@ func (ec *executionContext) unmarshalInputNewTaskFields(ctx context.Context, obj
 				return it, err
 			}
 			it.Effort = data
+		case "cores":
+			ctx := graphql.WithPathContext(ctx, graphql.NewPathWithField("cores"))
+			data, err := ec.unmarshalOString2ᚖstring(ctx, v)
+			if err != nil {
+				return it, err
+			}
+			it.Cores = data
+		case "memory":
+			ctx := graphql.WithPathContext(ctx, graphql.NewPathWithField("memory"))
+			data, err := ec.unmarshalOString2ᚖstring(ctx, v)
+			if err != nil {
+				return it, err
+			}
+			it.Memory = data
 		case "local":
 			ctx := graphql.WithPathContext(ctx, graphql.NewPathWithField("local"))
 			data, err := ec.unmarshalOBoolean2ᚖbool(ctx, v)
@@ -20614,6 +20692,16 @@ func (ec *executionContext) _QuickAdd(ctx context.Context, sel ast.SelectionSet,
 			}
 		case "effort":
 			out.Values[i] = ec._QuickAdd_effort(ctx, field, obj)
+			if out.Values[i] == graphql.RequiredNull {
+				out.Invalids++
+			}
+		case "cores":
+			out.Values[i] = ec._QuickAdd_cores(ctx, field, obj)
+			if out.Values[i] == graphql.RequiredNull {
+				out.Invalids++
+			}
+		case "memory":
+			out.Values[i] = ec._QuickAdd_memory(ctx, field, obj)
 			if out.Values[i] == graphql.RequiredNull {
 				out.Invalids++
 			}

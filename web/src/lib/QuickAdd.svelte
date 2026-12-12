@@ -334,7 +334,7 @@
 	<p class="hint" id={`${uid}-hint`}>
 		<kbd>Enter</kbd> saves for later, <kbd>Ctrl</kbd>+<kbd>Enter</kbd> asks now, <kbd>Tab</kbd> opens the full form.
 		Tokens: <code>+project</code> <code>@agent</code> <code>*mode</code>, <code>*local</code> or <code>*auto-merge</code>
-		<code>!effort</code> <code>#task</code> (<code>#parent:12</code>, <code>#blocked:12</code>); write
+		<code>!effort</code> <code>cores:choice</code> <code>mem:choice</code> <code>#task</code> (<code>#parent:12</code>, <code>#blocked:12</code>); write
 		<code>\@word</code> or <code>"@word"</code> for plain text.
 	</p>
 </div>

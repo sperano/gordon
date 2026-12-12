@@ -38,8 +38,8 @@ const (
 type Router struct {
 	Config profile.Config
 	Keys   auth.Keys
-	// Choices are the cores and memory choices a set-resources may
-	// name.
+	// Choices are the cores and memory choices a create-task or
+	// set-resources may name.
 	Choices ResourceChoices
 }
 
