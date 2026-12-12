@@ -5,6 +5,7 @@ import type { Outcome } from './commands';
 import type { Draft, QuickAdd as Parse } from './newtask';
 import { CREATE_POLL_MS, CREATED_NOTICE_MS } from './newtaskoutcome';
 import { chip, fakeApi, keys, OPTIONS, parsed } from './newtask.fixture';
+import { NOTICE_OUTRO_MS } from './motion';
 import QuickAdd from './QuickAdd.svelte';
 
 const DELAY = 100;
@@ -391,7 +392,7 @@ describe('QuickAdd key and outcome', () => {
 		]);
 	});
 
-	it('says a stored task was created, and clears that notice once CREATED_NOTICE_MS passed', async () => {
+	it('says a stored task was created, then collapses the notice after CREATED_NOTICE_MS', async () => {
 		const outcome = vi.fn(async (): Promise<Outcome> => ({ state: 'recorded' }));
 		const { line } = mount('gordon', outcome);
 		await type(line, 'Fix it');
@@ -401,6 +402,11 @@ describe('QuickAdd key and outcome', () => {
 		await settle(CREATED_NOTICE_MS - 1);
 		expect(screen.getByRole('status').textContent).toBe('“Fix it” was created in gordon: it waits in the backlog.');
 		await settle(1);
+		expect(screen.getByRole('status').textContent).toBe('“Fix it” was created in gordon: it waits in the backlog.');
+		await settle();
+		await settle(NOTICE_OUTRO_MS - 1);
+		expect(screen.getByRole('status').textContent).toBe('“Fix it” was created in gordon: it waits in the backlog.');
+		await act(() => vi.runOnlyPendingTimersAsync());
 		expect(screen.queryByRole('status')).toBeNull();
 	});
 
