@@ -76,3 +76,16 @@ func (m *Metrics) SetQueues(stats []store.QueueStat) {
 		m.QueueOldest.WithLabelValues(k[0], k[1]).Set(g.oldest.Seconds())
 	}
 }
+
+// RunEnded counts a run of family that ended in phase, each label
+// bounded to its fixed set.
+func (m *Metrics) RunEnded(family, phase string) {
+	m.RunsEnded.WithLabelValues(Bound(family, Families()), Bound(phase, RunPhases)).Inc()
+}
+
+// SetLongOpenChecks sets the gauge of check runs open too long: review
+// checks and the others.
+func (m *Metrics) SetLongOpenChecks(review, other int64) {
+	m.LongOpenChecks.WithLabelValues(CheckKindReview).Set(float64(review))
+	m.LongOpenChecks.WithLabelValues(CheckKindOther).Set(float64(other))
+}

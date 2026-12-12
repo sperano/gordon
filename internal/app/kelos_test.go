@@ -1,6 +1,7 @@
 package app
 
 import (
+	"context"
 	"encoding/json"
 	"net/http"
 	"os"
@@ -13,9 +14,11 @@ import (
 	"github.com/sperano/gordon/internal/argocd"
 	"github.com/sperano/gordon/internal/config"
 	"github.com/sperano/gordon/internal/dispatch"
+	"github.com/sperano/gordon/internal/event"
 	"github.com/sperano/gordon/internal/kelos"
 	"github.com/sperano/gordon/internal/kelos/kelostest"
 	"github.com/sperano/gordon/internal/lifecycle"
+	"github.com/sperano/gordon/internal/metrics"
 	"github.com/sperano/gordon/internal/profile"
 	"github.com/sperano/gordon/internal/restart"
 	"github.com/sperano/gordon/internal/route"
@@ -139,11 +142,13 @@ func TestPasses(t *testing.T) {
 	cfg := config.Worker{Routing: profile.Defaults(), Kelos: &config.Kelos{}, Restart: config.Restart{Max: 4, Grace: time.Minute,
 		Fallback: time.Hour}, ReconcileInterval: 2 * time.Minute}
 	k := &kelos.Client{}
-	if got := passes(cfg, nil, nil, nil, nil, discardLog()); got != nil {
+	if got := passes(cfg, nil, nil, nil, nil, nil, discardLog()); got != nil {
 		t.Fatalf("passes without Kelos %v", got)
 	}
 	syncs := &argocd.Syncs{}
-	got := passes(cfg, nil, k, syncs, nil, discardLog())
+	checks := checkReaderStub{}
+	m := metrics.New()
+	got := passes(cfg, nil, k, syncs, checks, m, discardLog())
 	if len(got) != 6 {
 		t.Fatalf("passes %v", got)
 	}
@@ -151,7 +156,7 @@ func TestPasses(t *testing.T) {
 		t.Errorf("draft sweep %+v, want the store, the projects and a logger", got[5])
 	}
 	obs, ok := got[0].(*submit.Observer)
-	if !ok || len(obs.Finished) != 4 {
+	if !ok || len(obs.Finished) != 4 || len(obs.Ended) != 1 {
 		t.Fatalf("observer %+v", got[0])
 	}
 	if w, ok := got[3].(*worker.SlotWake); !ok || obs.Freed != w || w.Interval != 2*time.Minute || w.Now == nil ||
@@ -170,6 +175,10 @@ func TestPasses(t *testing.T) {
 	if h, ok := obs.Finished[3].(*submit.RunStatus); !ok || h.Store == nil {
 		t.Errorf("fourth hook %T, want the run status with the store", obs.Finished[3])
 	}
+	if h, ok := obs.Ended[0].(*submit.ReviewChecks); !ok || h.GitHub != checks || h.Metrics != m ||
+		len(h.Projects) == 0 || h.Log == nil {
+		t.Errorf("ended hook %+v, want the review checks with the reader, the metrics and the projects", obs.Ended[0])
+	}
 	r, ok := got[1].(*restart.Reaper)
 	if !ok || r.MaxRestarts != 4 || r.Grace != time.Minute || r.Fallback != time.Hour || len(r.Config.Projects) == 0 {
 		t.Errorf("limit restarts %+v", got[1])
@@ -178,7 +187,14 @@ func TestPasses(t *testing.T) {
 		w.Now == nil || w.Syncs != syncs {
 		t.Errorf("steps wait %+v, want the ArgoCD reader", got[2])
 	}
-	if w := passes(cfg, nil, k, nil, nil, discardLog())[2].(*worker.StepsWait); w.Syncs != nil {
+	if w := passes(cfg, nil, k, nil, nil, nil, discardLog())[2].(*worker.StepsWait); w.Syncs != nil {
 		t.Errorf("steps wait without ArgoCD reads %v", w.Syncs)
 	}
+}
+
+// checkReaderStub is a check-run reader the wiring passes through.
+type checkReaderStub struct{}
+
+func (checkReaderStub) CheckRuns(context.Context, string, string) ([]event.CheckRun, error) {
+	return nil, nil
 }

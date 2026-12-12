@@ -3,6 +3,7 @@ package store
 import (
 	"context"
 	"time"
+	"unicode/utf8"
 
 	"github.com/jackc/pgx/v5"
 	"github.com/sperano/gordon/internal/action"
@@ -95,22 +96,52 @@ type Completion struct {
 	Completed *time.Time
 	// Results are the Task's outputs, the agent's answer left out.
 	Results map[string]string
+	// Message is the Task's status message (the controller's reason),
+	// Response the agent's final answer, kept to its last
+	// MaxCompletionResponse bytes, and Started the Task's creation time
+	// (nil when unknown).
+	Message  string
+	Response string
+	Started  *time.Time
+}
+
+// MaxCompletionResponse is the most bytes of an agent's final answer a
+// completion keeps: its tail, where the agent's conclusion is.
+const MaxCompletionResponse = 4096
+
+// responseTail is s's last MaxCompletionResponse bytes at most, cut on a
+// rune boundary.
+func responseTail(s string) string {
+	if len(s) <= MaxCompletionResponse {
+		return s
+	}
+	s = s[len(s)-MaxCompletionResponse:]
+	for i := range len(s) {
+		if utf8.RuneStart(s[i]) {
+			return s[i:]
+		}
+	}
+	return ""
 }
 
 // RecordCompletion records a finished run generation once, with the
 // credential Secret its run's profile names (empty for none, or when the run
-// is gone): the account a limit stop hit (AccountActivitySince).
+// is gone): the account a limit stop hit (AccountActivitySince), and the
+// head its identity names (” for none): the head it ran on.
 func (s *Store) RecordCompletion(ctx context.Context, c Completion) error {
 	results := c.Results
 	if results == nil {
 		results = map[string]string{}
 	}
 	_, err := s.pool.Exec(ctx, `INSERT INTO run_completions
-			(name, inbox_id, family, project, task_uid, phase, completed_at, results, credential)
+			(name, inbox_id, family, project, task_uid, phase, completed_at, results, credential,
+			message, response, started_at, head_sha)
 		VALUES ($1, $2, $3, $4, $5, $6, $7, $8,
-			coalesce((SELECT profile ->> 'credential_secret' FROM runs WHERE name = $1), ''))
+			coalesce((SELECT profile ->> 'credential_secret' FROM runs WHERE name = $1), ''),
+			$9, $10, $11, coalesce((SELECT identity ->> 'head_sha' FROM runs WHERE name = $1), ''))
 		ON CONFLICT (name, inbox_id) DO NOTHING`,
-		c.Name, c.InboxID, string(c.Family), c.Project, c.TaskUID, c.Phase, c.Completed, results)
+		c.Name, c.InboxID, string(c.Family), c.Project, c.TaskUID, c.Phase, c.Completed, results,
+		c.Message, responseTail(c.Response), c.Started)
 	return err
 }
 
