@@ -189,7 +189,7 @@ func TestGraphQLBoundsComplexity(t *testing.T) {
 	// Each field counts one; transcript, inbox, board, runEvents and
 	// runStreams add the rows they can read: the limit (200 by default),
 	// 400 (its readyToMergePullRequests 200 more), 2800, the limit (500 by default) and 100, cost 200 (streams and
-	// usage), projectSettings 3 and apiTokens 100; a mutation counts
+	// usage), projectSettings 3, apiTokens 100 and notifications 50; a mutation counts
 	// graph.CommandCost; newTaskOptions adds a settings row per project (1
 	// here), parseQuickAdd also the relations a line may set, agentSubtasks
 	// three rows per proposal it can hold, ownProposal three.
@@ -229,6 +229,8 @@ func TestGraphQLBoundsComplexity(t *testing.T) {
 		{"approved subtasks", "mutation " + aliased(5, `approveSubtasks(id: 1, key: "k", proposals: [1]) { task }`), 5005},
 		{"project favorites", "mutation " + aliased(5, `setProjectFavorite(project: "gordon", favorite: true) { name }`), 5005},
 		{"project archives", "mutation " + aliased(5, `setProjectArchived(project: "gordon", archived: true) { name }`), 5005},
+		{"notification lists", aliased(93, `notifications { unread items { id } }`), 5022},
+		{"notification marks", "mutation " + aliased(6, `markNotificationsRead(upTo: "1")`), 6000},
 		{"rejected subtasks", "mutation " + aliased(5, `rejectSubtasks(id: 1, key: "k", proposals: [1]) { task }`), 5005},
 	}
 	for _, c := range cases {

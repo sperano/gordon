@@ -451,6 +451,25 @@ type NewTaskRelation struct {
 	Other ID           `json:"other"`
 }
 
+type Notification struct {
+	ID ID `json:"id"`
+	// The task's Gordon id.
+	Task ID `json:"task"`
+	// The task's title and project as they are now.
+	Title   string           `json:"title"`
+	Project string           `json:"project"`
+	Kind    NotificationKind `json:"kind"`
+	At      time.Time        `json:"at"`
+	// When the owner read it; null while unread.
+	ReadAt *time.Time `json:"readAt,omitempty"`
+}
+
+type Notifications struct {
+	// How many notifications are unread, also those past the list's end.
+	Unread int            `json:"unread"`
+	Items  []Notification `json:"items"`
+}
+
 // The proposal an agent's subtask was created for.
 type OwnProposal struct {
 	// Its proposal id, what approveSubtasks and rejectSubtasks take.
@@ -1306,6 +1325,62 @@ func (e *MessageMode) UnmarshalJSON(b []byte) error {
 }
 
 func (e MessageMode) MarshalJSON() ([]byte, error) {
+	var buf bytes.Buffer
+	e.MarshalGQL(&buf)
+	return buf.Bytes(), nil
+}
+
+// The status a notification's task entered.
+type NotificationKind string
+
+const (
+	NotificationKindWaitingOnYou NotificationKind = "WAITING_ON_YOU"
+	NotificationKindReadyToMerge NotificationKind = "READY_TO_MERGE"
+)
+
+var AllNotificationKind = []NotificationKind{
+	NotificationKindWaitingOnYou,
+	NotificationKindReadyToMerge,
+}
+
+func (e NotificationKind) IsValid() bool {
+	switch e {
+	case NotificationKindWaitingOnYou, NotificationKindReadyToMerge:
+		return true
+	}
+	return false
+}
+
+func (e NotificationKind) String() string {
+	return string(e)
+}
+
+func (e *NotificationKind) UnmarshalGQL(v any) error {
+	str, ok := v.(string)
+	if !ok {
+		return fmt.Errorf("enums must be strings")
+	}
+
+	*e = NotificationKind(str)
+	if !e.IsValid() {
+		return fmt.Errorf("%s is not a valid NotificationKind", str)
+	}
+	return nil
+}
+
+func (e NotificationKind) MarshalGQL(w io.Writer) {
+	_, _ = fmt.Fprint(w, strconv.Quote(e.String()))
+}
+
+func (e *NotificationKind) UnmarshalJSON(b []byte) error {
+	s, err := strconv.Unquote(string(b))
+	if err != nil {
+		return err
+	}
+	return e.UnmarshalGQL(s)
+}
+
+func (e NotificationKind) MarshalJSON() ([]byte, error) {
 	var buf bytes.Buffer
 	e.MarshalGQL(&buf)
 	return buf.Bytes(), nil

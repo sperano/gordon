@@ -4,6 +4,7 @@ schema:
   - projects.graphqls
   - builds.graphqls
   - snooze.graphqls
+  - notifications.graphqls
   - resources.graphqls
   - priority.graphqls
 exec:
