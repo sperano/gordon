@@ -1652,7 +1652,7 @@ server do not change.
   never both) and `sendMessage(id, key, mode, text)`: `ask` for `mode:
   ASK`, `fan-out` for `mode: FAN_OUT` (refused before it is stored on a
   task whose project has fewer than two ask Sessions), `do` for `mode:
-  DO`, `note` for `mode: NOTE`; `approveSubtasks(id, key, proposals)` `approve-subtasks` and
+  DO`, `plan` for `mode: PLAN`, `note` for `mode: NOTE`; `approveSubtasks(id, key, proposals)` `approve-subtasks` and
   `rejectSubtasks(id, key, proposals)` `reject-subtasks` (`proposals`
   proposal ids, null for every one still proposed);
   `setFixSuggestions(id, key, on)` `set-fix-suggestions`;
@@ -1673,7 +1673,7 @@ server do not change.
   a confirmation; `deleteTask(id, key)` `delete`, which the task page
   offers on any task neither archived nor deleted (`Task.deleted`, also
   on `TaskSummary`), always after a confirmation. `Task.messageModes` lists the modes the reply box offers a task:
-  `DO` then `NOTE` in a configured project, `ASK` first where the project has an
+  `DO`, `PLAN` then `NOTE` in a configured project, `ASK` first where the project has an
   `ask_session`, none in a project the routing file lacks (the web app's
   reply box defaults to ask, turns ask off with the reason where the
   project has no ask lane, and shows no box for no mode); `FAN_OUT`,
@@ -2387,6 +2387,7 @@ decided as the follow-up families decide a `/gordon` comment:
 | `ask` | the owner's `text` posted to the project's warm Session (see "Ask lane"), on an open or a closed (done or won't do) task alike, whose status it leaves alone; refused with `ask-lane-off` when the project has no `ask_session` | the Session's reply joins the transcript when its turn ends |
 | `fan-out` | the owner's `text` posted to every ask Session of the project side by side: its `ask_session` and each `fan_out_sessions` entry (see "Ask lane"), one `ask-session` action each; refused with `fan-out-off` when the project has fewer than two (the web app's `sendMessage(mode: FAN_OUT)` refuses it before storing it) | each Session's reply joins the transcript under its agent when its turn ends |
 | `do` | the owner's `text` (Markdown) as a message to the task's agent, owned by Gordon: the command's inbox row is the message and that row's id its id. Decided as a `/gordon` comment on the task is (same blockers: `no-agent-label`, the assignment's; same mode: an answer on a task closed (done or won't do), a discuss answer, a follow-up on the branch once the task started or its pull request is open, else an answer; same status change to `running`, none on a closed task), into the same family's run, named `grdn-<task>-<project>-followup-msg<id>` and carrying `message_id` where a comment's carries `comment_id`. It waits behind the run answering the task, counts against the limits and is retracted like a comment's follow-up. No reaction (there is no comment) and, when refused, no unanswered notice on the Vikunja task: the refusal is the decision's reason and a notice in the thread. Nothing is posted to Vikunja for the message, its start notice or the agent's reply: all three are on the task's thread | the follow-up run; its start notice on the task's thread |
+| `plan` | a `do` its agent answers in plan mode whatever the task's mode or state: decided as a do (same blockers, the same `message_id`, run name, queue, limits, retract and status change), but always into the discuss follow-up (`task-followup-discuss`, mode `discuss`): read-only, without the task's branch, committing nothing. Its transcript entry is an `owner_message`, detail `plan`, its ref the message's | the discuss answer; its start notice on the task's thread |
 | `note` | nothing but the owner's `text` (Markdown) recorded in the task's transcript as an `owner_message`, detail `note`: no run, no ask, no status change, nothing posted to Vikunja. It is for the record: no model reads it, as run prompts' transcript and the MCP server's `read_transcript` leave notes out. Refused only on an archived task | — |
 | `comment` (agents only) | the agent's reply recorded on the task's thread (see "Agent MCP server") | — |
 | `create-subtask` (agents only) | a task created in the task's project, then related as its subtask | the task sync adds its row |
@@ -2426,7 +2427,7 @@ decision's `dispatch`, one waiting for its blockers `act` with reason
 `A-Z a-z 0-9 . _ -`; `comment` only with `retract`, a positive Vikunja
 comment id; `message` only with `retract`, a positive Gordon message id
 (the `message/<id>` ref of a `do`'s transcript entry), never with
-`comment`; `text` only and always with `ask`, `fan-out`, `do` and `note`, Markdown of at most
+`comment`; `text` only and always with `ask`, `fan-out`, `do`, `plan` and `note`, Markdown of at most
 16 KiB, UTF-8 without NUL and not blank; `proposals` only and always with `approve-subtasks` and `reject-subtasks`, 1 to 64 positive proposal ids; `fix_suggestions` (a boolean)
 only and always with `set-fix-suggestions`; `resources` only and always with `set-resources`, both names,
 each `""` or at most 64 bytes of printable UTF-8; `project` only and always with `move`, 1 to 64 of

@@ -57,6 +57,8 @@ func TestEachMutationStoresItsCommand(t *testing.T) {
 		{"delete", `deleteTask(id: 1, key: "k")`, "deleteTask", event.Command{Name: event.CommandDelete}},
 		{"do", `sendMessage(id: 1, key: "k", mode: DO, text: "wrap the call, *then* go")`, "sendMessage",
 			event.Command{Name: event.CommandDo, Text: "wrap the call, *then* go"}},
+		{"plan", `sendMessage(id: 1, key: "k", mode: PLAN, text: "how would you *split* it?")`, "sendMessage",
+			event.Command{Name: event.CommandPlan, Text: "how would you *split* it?"}},
 		{"note", `sendMessage(id: 1, key: "k", mode: NOTE, text: "tried *X*, it failed")`, "sendMessage",
 			event.Command{Name: event.CommandNote, Text: "tried *X*, it failed"}},
 	}
@@ -101,6 +103,7 @@ func TestMutationArgumentsTheCommandRefuses(t *testing.T) {
 			"bad command: a task cannot relate to itself"},
 		"blank message": {`sendMessage(id: 1, key: "k", mode: ASK, text: " ")`, "bad command: text is required"},
 		"blank do":      {`sendMessage(id: 1, key: "k", mode: DO, text: " ")`, "bad command: text is required"},
+		"blank plan":    {`sendMessage(id: 1, key: "k", mode: PLAN, text: " ")`, "bad command: text is required"},
 		"blank note":    {`sendMessage(id: 1, key: "k", mode: NOTE, text: " ")`, "bad command: text is required"},
 		"long do": {`sendMessage(id: 1, key: "k", mode: DO, text: "` + strings.Repeat("a", event.MaxAskText+1) + `")`,
 			"bad command: text is over 16384 bytes"},
@@ -126,9 +129,9 @@ func TestMutationArgumentsTheCommandRefuses(t *testing.T) {
 
 func TestUnknownMessageModeIsRefusedByTheSchema(t *testing.T) {
 	s := commandStore()
-	a := run(t, s, `mutation { sendMessage(id: 1, key: "k", mode: PLAN, text: "x") { task } }`)
-	if len(a.Errors) != 1 || !strings.Contains(a.Errors[0].Message, "PLAN") || len(s.Commands) != 0 {
-		t.Fatalf("answer %+v, commands %+v; want the schema's refusal of PLAN", a, s.Commands)
+	a := run(t, s, `mutation { sendMessage(id: 1, key: "k", mode: REVIEW, text: "x") { task } }`)
+	if len(a.Errors) != 1 || !strings.Contains(a.Errors[0].Message, "REVIEW") || len(s.Commands) != 0 {
+		t.Fatalf("answer %+v, commands %+v; want the schema's refusal of REVIEW", a, s.Commands)
 	}
 }
 
@@ -147,11 +150,11 @@ func TestSendMessageKeyRepeatedIsOneMessage(t *testing.T) {
 	}
 }
 
-// TestMessageModes: a task takes a do and a note in any configured
+// TestMessageModes: a task takes a do, a plan and a note in any configured
 // project, an ask only where the project has an ask lane, and nothing in
 // a project the configuration does not name.
 func TestMessageModes(t *testing.T) {
-	for project, want := range map[string]string{"gordon": `["ASK","DO","NOTE"]`, "wiki": `["DO","NOTE"]`, "gone": `[]`} {
+	for project, want := range map[string]string{"gordon": `["ASK","DO","PLAN","NOTE"]`, "wiki": `["DO","PLAN","NOTE"]`, "gone": `[]`} {
 		v := view(1, store.StatusBacklog, 0)
 		v.Row.Project = project
 		s := &graphtest.Store{Views: []store.TaskView{v}}
@@ -210,9 +213,9 @@ func TestCreateTaskRefusals(t *testing.T) {
 func TestMessageModeWithoutACommandIsRefused(t *testing.T) {
 	s := commandStore()
 	r := &graph.Resolver{Store: s}
-	_, err := r.Mutation().SendMessage(context.Background(), 1, "k", graph.MessageMode("PLAN"), "x")
+	_, err := r.Mutation().SendMessage(context.Background(), 1, "k", graph.MessageMode("REVIEW"), "x")
 	if !errors.Is(err, graph.ErrBadCommand) || len(s.Commands) != 0 {
-		t.Fatalf("SendMessage(PLAN) = %v with commands %+v, want ErrBadCommand and none", err, s.Commands)
+		t.Fatalf("SendMessage(REVIEW) = %v with commands %+v, want ErrBadCommand and none", err, s.Commands)
 	}
 }
 

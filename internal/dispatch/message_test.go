@@ -19,7 +19,13 @@ const messageText = "wrap the call, *then* go"
 // messageSent is a do command on the sample task: a Gordon-owned message
 // whose inbox row, and so whose id, is inboxID.
 func messageSent(t event.Task) sample {
-	body, _ := json.Marshal(event.Command{Key: "web-k1", Task: t.ID, Name: event.CommandDo, Text: messageText})
+	return messageSentAs(event.CommandDo, t)
+}
+
+// messageSentAs is messageSent with the message command name: a do or
+// a plan.
+func messageSentAs(name event.CommandName, t event.Task) sample {
+	body, _ := json.Marshal(event.Command{Key: "web-k1", Task: t.ID, Name: name, Text: messageText})
 	return sample{event.Delivery{Source: event.SourceCommand, Body: body, InboxID: inboxID}, route.State{Task: &t}, run.TaskKey{}}
 }
 
@@ -29,18 +35,21 @@ func messageSent(t event.Task) sample {
 func TestMessageFollowUpIsBuilt(t *testing.T) {
 	cfg := fixture(t)
 	cases := []struct {
-		name   string
-		labels []string
-		family run.Family
-		mode   profile.Mode
+		name    string
+		command event.CommandName
+		labels  []string
+		family  run.Family
+		mode    profile.Mode
 	}{
-		{"follow-up", []string{"pr open"}, run.TaskFollowUp, profile.ModeFollowUp},
-		{"answer", nil, run.TaskFollowUpAnswer, profile.ModeAnswer},
-		{"discuss", []string{"discuss"}, run.TaskFollowUpDiscuss, profile.ModeDiscuss},
+		{"follow-up", event.CommandDo, []string{"pr open"}, run.TaskFollowUp, profile.ModeFollowUp},
+		{"answer", event.CommandDo, nil, run.TaskFollowUpAnswer, profile.ModeAnswer},
+		{"discuss", event.CommandDo, []string{"discuss"}, run.TaskFollowUpDiscuss, profile.ModeDiscuss},
+		// A plan is a discuss answer on a task in do mode with its pull request open.
+		{"plan", event.CommandPlan, []string{"pr open"}, run.TaskFollowUpDiscuss, profile.ModeDiscuss},
 	}
 	for _, tc := range cases {
 		t.Run(tc.name, func(t *testing.T) {
-			rn, _ := prepared(t, cfg, messageSent(vikunjaTask(gordonID, tc.labels...)), tc.family)
+			rn, _ := prepared(t, cfg, messageSentAs(tc.command, vikunjaTask(gordonID, tc.labels...)), tc.family)
 			if rn.Name != "grdn-2051-gordon-followup-msg42" || rn.Task == nil || rn.Task.Metadata.Name != rn.Name {
 				t.Fatalf("run %q, Task %+v", rn.Name, rn.Task)
 			}

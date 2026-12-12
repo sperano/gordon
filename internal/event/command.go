@@ -69,6 +69,11 @@ const (
 	// comment would start. Its inbox row is the message, and that row's id
 	// the message id its run is named after.
 	CommandDo CommandName = "do"
+	// CommandPlan is the owner's message sent through Gordon for the
+	// task's agent to answer in plan mode, whatever the task's mode: a do
+	// (its inbox row the message, the same blockers, queue and retract)
+	// decided as a discuss answer, read-only, committing nothing.
+	CommandPlan CommandName = "plan"
 	// CommandNote is the owner's note on the task, for the record: its
 	// text joins the transcript as the owner's message and nothing else
 	// happens. No model reads it: no run, no ask, and run prompts and the
@@ -90,7 +95,7 @@ const (
 // CommandNames are every command, in documentation order.
 var CommandNames = []CommandName{CommandStart, CommandCancel, CommandClose, CommandComplete, CommandReReview,
 	CommandMergeWhenGreen, CommandSetRelation, CommandRunSteps, CommandRetract, CommandAsk, CommandFanOut, CommandDo,
-	CommandNote, CommandSetFixSuggestions, CommandSetAgent, CommandSetResources, CommandComment, CommandCreateSubtask,
+	CommandPlan, CommandNote, CommandSetFixSuggestions, CommandSetAgent, CommandSetResources, CommandComment, CommandCreateSubtask,
 	CommandSetFlag, CommandCreateTask, CommandCreateSubtasks, CommandWaitSubtasks, CommandApproveSubtasks, CommandRejectSubtasks, CommandWake,
 	CommandMove, CommandDelete}
 
@@ -107,14 +112,14 @@ var OwnerSubtaskCommands = []CommandName{CommandApproveSubtasks, CommandRejectSu
 
 // MessageCommands are the commands that post the owner's text to ask
 // Sessions: they take a text and nothing else. A do takes a text and
-// nothing else too, but starts a follow-up run, not an ask; a note only
-// records its text (OwnerMessageCommands).
+// nothing else too, but starts a follow-up run, not an ask (a plan, a
+// read-only one); a note only records its text (OwnerMessageCommands).
 var MessageCommands = []CommandName{CommandAsk, CommandFanOut}
 
 // OwnerMessageCommands are the commands whose text is the owner's
 // message: each takes a text and nothing else, and its transcript entry
 // is an owner_message.
-var OwnerMessageCommands = []CommandName{CommandAsk, CommandFanOut, CommandDo, CommandNote}
+var OwnerMessageCommands = []CommandName{CommandAsk, CommandFanOut, CommandDo, CommandPlan, CommandNote}
 
 // AgentCommands are the commands only an agent sends, through Gordon's
 // MCP server: the /v2/ API refuses them (an agent reply sent by anyone
@@ -142,8 +147,8 @@ const AgentCommandHeader = "X-Gordon-Agent-Command"
 // create-task. Its database role may store no other (store.Grant's row
 // policy): never an agent's.
 var WebCommands = []CommandName{CommandStart, CommandCancel, CommandClose, CommandComplete, CommandReReview, CommandMergeWhenGreen,
-	CommandSetRelation, CommandRunSteps, CommandRetract, CommandAsk, CommandFanOut, CommandDo, CommandNote,
-	CommandSetFixSuggestions, CommandSetAgent, CommandSetResources, CommandCreateTask, CommandApproveSubtasks,
+	CommandSetRelation, CommandRunSteps, CommandRetract, CommandAsk, CommandFanOut, CommandDo, CommandPlan,
+	CommandNote, CommandSetFixSuggestions, CommandSetAgent, CommandSetResources, CommandCreateTask, CommandApproveSubtasks,
 	CommandRejectSubtasks, CommandMove, CommandDelete}
 
 // WebCommandHeader marks an inbox row of a command the web app stored.

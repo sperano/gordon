@@ -3,6 +3,8 @@
 	// project's read-only ask lane, an answer in seconds) is the default;
 	// do starts a follow-up run of the task's agent, as a `/gordon` comment
 	// does: on a task not started, one that only answers (doHint says so);
+	// plan starts that follow-up in plan mode, read-only, whatever the
+	// task's mode;
 	// note only records the text in the thread, and no model reads it.
 	// A sent message stays listed here until the transcript holds it, or
 	// its stored row says it was refused or failed.
@@ -11,7 +13,7 @@
 	// whether or not the message is sent. The text itself is never read for
 	// tokens: without a pick, the # stays plain text.
 	import { tick } from 'svelte';
-	import { defaultMode, DO_HINTS, MODE_LABELS, NOTE_HINT, notDoneText, sendProblem, UNKNOWN_OUTCOME_TEXT, type MessageMode } from './commands';
+	import { defaultMode, DO_HINTS, MODE_LABELS, NOTE_HINT, notDoneText, PLAN_HINTS, sendProblem, UNKNOWN_OUTCOME_TEXT, type MessageMode } from './commands';
 	import type { RelationTask } from './newtask';
 	import type { Tracked } from './outbox.svelte';
 	import RelationAdder from './RelationAdder.svelte';
@@ -44,16 +46,20 @@
 		relate?: ReplyRelations;
 		/** What a do does on this task (doHint): a task not started only gets an answer. */
 		doHint?: string;
+		/** What a plan does on this task (planHint). */
+		planHint?: string;
 	}
 
-	let { project, modes, pending, onsend, onretry, ondiscard, relate, doHint = DO_HINTS.work }: Props = $props();
+	let { project, modes, pending, onsend, onretry, ondiscard, relate, doHint = DO_HINTS.work, planHint = PLAN_HINTS.open }: Props =
+		$props();
 
 	const MODE_HINTS = $derived<Record<MessageMode, string>>({
 		ASK: 'Ask: the ask lane answers in seconds and changes nothing.',
 		DO: doHint,
+		PLAN: planHint,
 		NOTE: NOTE_HINT
 	});
-	const ALL_MODES: MessageMode[] = ['ASK', 'DO', 'NOTE'];
+	const ALL_MODES: MessageMode[] = ['ASK', 'DO', 'PLAN', 'NOTE'];
 
 	let text = $state('');
 	let chosen = $state<MessageMode | undefined>();

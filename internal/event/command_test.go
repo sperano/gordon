@@ -141,6 +141,35 @@ func TestParseCommandDo(t *testing.T) {
 	}
 }
 
+// TestParseCommandPlan: a plan carries its text and its delivery's inbox
+// row, as a do; a web command, no word command and no agent command.
+func TestParseCommandPlan(t *testing.T) {
+	body := []byte(`{"key":"web-k","task":5,"command":"plan","text":"how would you split it?"}`)
+	ev, err := event.Parse(event.Delivery{Source: event.SourceCommand, Body: body, InboxID: 42})
+	if err != nil {
+		t.Fatal(err)
+	}
+	want := event.Event{Source: event.SourceCommand, Kind: event.CommandTask, Action: "plan", InboxID: 42,
+		DeliveryKey: "command/task/5/web-k", RequestKey: "command/task/5/web-k",
+		Vikunja: &event.Vikunja{Task: event.Task{ID: 5}},
+		Command: &event.Command{Key: "web-k", Task: 5, Name: event.CommandPlan, Text: "how would you split it?"}}
+	if !reflect.DeepEqual(ev, want) {
+		t.Errorf("event %+v, want %+v", ev, want)
+	}
+	for name, list := range map[string][]event.CommandName{"WordCommands": event.WordCommands,
+		"AgentCommands": event.AgentCommands} {
+		if slices.Contains(list, event.CommandPlan) {
+			t.Errorf("plan in %s %v", name, list)
+		}
+	}
+	for name, list := range map[string][]event.CommandName{"WebCommands": event.WebCommands,
+		"CommandNames": event.CommandNames, "OwnerMessageCommands": event.OwnerMessageCommands} {
+		if !slices.Contains(list, event.CommandPlan) {
+			t.Errorf("plan missing from %s %v", name, list)
+		}
+	}
+}
+
 // TestParseCommandRetractMessage: a retract may name the Gordon message
 // whose follow-up it takes back.
 func TestParseCommandRetractMessage(t *testing.T) {
@@ -232,6 +261,10 @@ func TestCommandValidate(t *testing.T) {
 		{"do with a comment", event.Command{Key: "k", Task: 5, Name: event.CommandDo, Text: "x", Comment: 9001}, "only retract takes a comment"},
 		{"do with a message", event.Command{Key: "k", Task: 5, Name: event.CommandDo, Text: "x", Message: 12}, "only retract takes a message"},
 		{"do with a chain", event.Command{Key: "k", Task: 5, Name: event.CommandDo, Text: "x", Chain: 9}, "only start takes a chain"},
+		{"plan", event.Command{Key: "k", Task: 5, Name: event.CommandPlan, Text: "split it?"}, ""},
+		{"plan without text", event.Command{Key: "k", Task: 5, Name: event.CommandPlan}, "text is required"},
+		{"long plan", event.Command{Key: "k", Task: 5, Name: event.CommandPlan, Text: strings.Repeat("a", event.MaxAskText+1)}, "text is over 16384 bytes"},
+		{"plan with an agent", event.Command{Key: "k", Task: 5, Name: event.CommandPlan, Text: "x", Agent: "claude-opus"}, "plan takes only its text"},
 		{"note", event.Command{Key: "k", Task: 5, Name: event.CommandNote, Text: "for the record"}, ""},
 		{"long note", event.Command{Key: "k", Task: 5, Name: event.CommandNote, Text: strings.Repeat("a", event.MaxAskText+1)}, "text is over 16384 bytes"},
 		{"note without text", event.Command{Key: "k", Task: 5, Name: event.CommandNote}, "text is required"},

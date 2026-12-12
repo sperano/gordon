@@ -1,5 +1,5 @@
-// What the thread page sends: a message to the task's responder (ask or
-// do) or a note no model reads, and the one-click commands no model answers. Each is a mutation that
+// What the thread page sends: a message to the task's responder (ask, do
+// or plan) or a note no model reads, and the one-click commands no model answers. Each is a mutation that
 // stores a command under an idempotency key; the worker decides it from
 // the fresh task, and the transcript says what became of it: the entry
 // keyed by the command once it is recorded, and a notice keyed by it and
@@ -9,10 +9,10 @@ import { dropCommand } from './board';
 import type { TaskMode } from './inbox';
 import type { CoreChoice, Entry, MemoryChoice, PullRequest, RunSummary, TaskStatus } from './thread';
 
-export type MessageMode = 'ASK' | 'DO' | 'NOTE';
+export type MessageMode = 'ASK' | 'DO' | 'PLAN' | 'NOTE';
 
 /** How the reply box and its pending messages name each mode. */
-export const MODE_LABELS: Record<MessageMode, string> = { ASK: 'ask', DO: 'do', NOTE: 'note' };
+export const MODE_LABELS: Record<MessageMode, string> = { ASK: 'ask', DO: 'do', PLAN: 'plan', NOTE: 'note' };
 
 /** What a note does: nothing but its entry in the thread. */
 export const NOTE_HINT = 'Note: recorded in the thread for the record; no agent or model reads it.';
@@ -411,7 +411,7 @@ export function notDoneText(o: Extract<Outcome, { state: 'refused' | 'failed' }>
 	return o.state === 'failed' ? `failed: ${o.reason}` : refusalText(o);
 }
 
-/** The ref of the entry of a message sent with mode DO: its id follows. */
+/** The ref of the entry of a message sent with mode DO or PLAN: its id follows. */
 export const MESSAGE_REF = 'message/';
 
 /** How far a message sent through Gordon got. */
@@ -424,7 +424,7 @@ export interface Progress {
 
 /** Whether entry is a message the owner sent through Gordon (sendMessage). */
 export function sentThroughGordon(entry: Entry): boolean {
-	return entry.source === 'gordon' && entry.kind === 'owner_message' && (entry.detail === 'ask' || entry.detail === 'do');
+	return entry.source === 'gordon' && entry.kind === 'owner_message' && (entry.detail === 'ask' || entry.detail === 'do' || entry.detail === 'plan');
 }
 
 /** The run events of the follow-up of Gordon message id: its run is named
@@ -434,21 +434,22 @@ function followUpEvents(id: string, entries: Entry[]): Entry[] {
 	return entries.filter((e) => e.kind === 'run_event' && name.test(e.ref));
 }
 
+/** A message's follow-up run progress, by its run event; the label follows the message's mode (do, plan). */
 const RUN_PROGRESS: Record<string, Pick<Progress, 'label' | 'tone'>> = {
-	queued: { label: 'do · queued', tone: 'info' },
-	started: { label: 'do → run started', tone: 'running' },
-	succeeded: { label: 'do · run finished', tone: 'success' },
-	failed: { label: 'do · run failed', tone: 'danger' },
-	stopped: { label: 'do · taken back or stopped', tone: 'neutral' },
+	queued: { label: '· queued', tone: 'info' },
+	started: { label: '→ run started', tone: 'running' },
+	succeeded: { label: '· run finished', tone: 'success' },
+	failed: { label: '· run failed', tone: 'danger' },
+	stopped: { label: '· taken back or stopped', tone: 'neutral' },
 	// Taken by the run answering the task while it ran (its queued run stopped first).
-	delivered: { label: 'do → delivered to the running agent', tone: 'running' }
+	delivered: { label: '→ delivered to the running agent', tone: 'running' }
 };
 
 /**
  * How far the message of entry got, from the entries after it: refused
  * (the notice keyed by it), an ask answered or still answering (its reply
- * is keyed ask/<session>/<task>/<key>), a do's follow-up run queued,
- * started or ended. A queued do can be retracted until it starts.
+ * is keyed ask/<session>/<task>/<key>), a do's or a plan's follow-up run
+ * queued, started or ended. A queued one can be retracted until it starts.
  */
 export function progressOf(entry: Entry, entries: Entry[]): Progress | undefined {
 	if (!sentThroughGordon(entry) || !entry.key) {
@@ -469,9 +470,12 @@ export function progressOf(entry: Entry, entries: Entry[]): Progress | undefined
 	const id = entry.ref.slice(MESSAGE_REF.length);
 	const last = followUpEvents(id, entries).at(-1);
 	if (!last) {
-		return { label: 'do · deciding…', tone: 'info' };
+		return { label: `${entry.detail} · deciding…`, tone: 'info' };
 	}
-	const p = RUN_PROGRESS[last.detail] ?? { label: `do · run ${last.detail}`, tone: 'neutral' as const };
+	const known = RUN_PROGRESS[last.detail];
+	const p = known
+		? { ...known, label: `${entry.detail} ${known.label}` }
+		: { label: `${entry.detail} · run ${last.detail}`, tone: 'neutral' as const };
 	return last.detail === 'queued' ? { ...p, retract: id } : p;
 }
 
@@ -503,6 +507,21 @@ export const DO_HINTS = {
 	closed: 'Do: the task is closed, so its agent only answers this message, commits nothing and leaves the task closed.',
 	archived: 'Do: the task is archived (read-only), so Gordon refuses a do on it.'
 } as const;
+
+/** What a plan message does: route's cmdDo answers it in plan mode whatever the task's mode. */
+export const PLAN_HINTS = {
+	open: "Plan: the task's agent answers this message in plan mode, read-only, and commits nothing, whatever the task's mode.",
+	closed: "Plan: the task's agent answers this message in plan mode, read-only, commits nothing and leaves the task closed.",
+	archived: 'Plan: the task is archived (read-only), so Gordon refuses a plan on it.'
+} as const;
+
+/** What a plan message would do on the task as the page shows it (PLAN_HINTS). */
+export function planHint(status: TaskStatus, archived = false): string {
+	if (archived) {
+		return PLAN_HINTS.archived;
+	}
+	return CLOSED.includes(status) ? PLAN_HINTS.closed : PLAN_HINTS.open;
+}
 
 /**
  * What a do message would do on the task as the page shows it: the worker
