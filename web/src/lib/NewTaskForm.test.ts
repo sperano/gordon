@@ -1,4 +1,5 @@
 import { act, fireEvent, render, screen, within } from '@testing-library/svelte';
+import { tick } from 'svelte';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { ApiError } from './api';
 import type { Outcome } from './commands';
@@ -364,10 +365,11 @@ describe('NewTaskForm key and outcome', () => {
 		expect(screen.getByRole('status').textContent).toContain('“Fix it” was created in gordon');
 		await act(() => vi.advanceTimersByTimeAsync(1));
 		expect(screen.getByRole('status').textContent).toContain('“Fix it” was created in gordon');
-		await act(() => vi.advanceTimersByTimeAsync(0));
+		await act(() => tick());
+		await act(() => vi.advanceTimersToNextTimerAsync());
 		await act(() => vi.advanceTimersByTimeAsync(NOTICE_OUTRO_MS - 1));
 		expect(screen.getByRole('status').textContent).toContain('“Fix it” was created in gordon');
-		await act(() => vi.runOnlyPendingTimersAsync());
+		await act(() => vi.advanceTimersByTimeAsync(1));
 		expect(screen.queryByRole('status')).toBeNull();
 	});
 

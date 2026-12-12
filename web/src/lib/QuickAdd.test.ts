@@ -1,4 +1,5 @@
 import { act, fireEvent, render, screen, within } from '@testing-library/svelte';
+import { tick } from 'svelte';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { ApiError } from './api';
 import type { Outcome } from './commands';
@@ -403,10 +404,11 @@ describe('QuickAdd key and outcome', () => {
 		expect(screen.getByRole('status').textContent).toBe('“Fix it” was created in gordon: it waits in the backlog.');
 		await settle(1);
 		expect(screen.getByRole('status').textContent).toBe('“Fix it” was created in gordon: it waits in the backlog.');
-		await settle();
+		await act(() => tick());
+		await act(() => vi.advanceTimersToNextTimerAsync());
 		await settle(NOTICE_OUTRO_MS - 1);
 		expect(screen.getByRole('status').textContent).toBe('“Fix it” was created in gordon: it waits in the backlog.');
-		await act(() => vi.runOnlyPendingTimersAsync());
+		await settle(1);
 		expect(screen.queryByRole('status')).toBeNull();
 	});
 
