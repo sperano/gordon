@@ -209,7 +209,7 @@ func vikunjaData(d Data, in Input, owner string) {
 		d["comment"] = strconv.FormatInt(v.Comment.ID, 10)
 		d["author"], d["Body"] = in.Event.Actor, v.Comment.Body
 	}
-	if c := in.Event.Command; c != nil && c.Name == event.CommandDo {
+	if c := in.Event.Command; c != nil && (c.Name == event.CommandDo || c.Name == event.CommandPlan) {
 		delete(d, "comment")
 		d["message"] = strconv.FormatInt(id.MessageID, 10)
 		d["author"], d["Body"] = owner, c.Text

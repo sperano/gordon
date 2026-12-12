@@ -155,6 +155,14 @@
 	const SEARCH_KEY = '/';
 	/** The key that opens the one global conversation. */
 	const CHAT_KEY = 'c';
+	/** The key that goes to every project's board from any page but a board. */
+	const BOARD_KEY = 'b';
+	const BOARD_HREF = '/board';
+	/** The key (Shift+b) that goes to the builds page, while its link shows. */
+	const BUILDS_KEY = 'B';
+	const BUILDS_HREF = '/builds';
+	/** BUILDS_KEY as aria-keyshortcuts names it. */
+	const BUILDS_SHORTCUT = 'Shift+B';
 	const tasks = $derived(newTaskApi(fetchFn));
 	const commands = $derived(commandsApi(fetchFn));
 	const descriptions = $derived(descriptionsApi(fetchFn));
@@ -181,23 +189,52 @@
 		adding = true;
 	}
 
+	/**
+	 * The pages a key goes to, each only where it is not already shown. Shift
+	 * tells b from B, not the letter's case: `shift: false` needs Shift up,
+	 * and `shift: true` needs it held and takes either case, so Caps Lock
+	 * neither turns b into B nor Shift+B (a lowercase b then) into b.
+	 */
+	const pageKeys = $derived([
+		{ key: INBOX_KEY, href: INBOX_HREF, on: route.page !== 'inbox' },
+		{ key: SEARCH_KEY, href: SEARCH_PATH, on: route.page !== 'search' },
+		{ key: BOARD_KEY, href: BOARD_HREF, on: route.page !== 'board', shift: false },
+		{ key: BUILDS_KEY, href: BUILDS_HREF, on: buildsOn && route.page !== 'builds', shift: true }
+	]);
+
+	/** Whether `e` is the page key `k`; without `shift`, Shift is not looked at. */
+	function pressed(e: KeyboardEvent, k: { key: string; shift?: boolean }): boolean {
+		if (k.shift === undefined) {
+			return isShortcut(e, k.key);
+		}
+		if (e.shiftKey !== k.shift) {
+			return false;
+		}
+		return k.shift ? e.key.toLowerCase() === k.key.toLowerCase() && isShortcut(e, e.key) : isShortcut(e, k.key);
+	}
+
 	function projectColorSaved(project: string, color: string) {
 		projectColors = new Map(projectColors).set(project, color);
 	}
 
 	function keydown(e: KeyboardEvent) {
-		if (!adding && !chatting && isShortcut(e, CHAT_KEY)) {
+		if (adding || chatting) {
+			return;
+		}
+		if (isShortcut(e, CHAT_KEY)) {
 			e.preventDefault();
 			openChat();
-		} else if (!adding && !chatting && route.page !== 'new' && isShortcut(e, NEW_TASK_KEY)) {
+			return;
+		}
+		if (route.page !== 'new' && isShortcut(e, NEW_TASK_KEY)) {
 			e.preventDefault();
 			openNewTask();
-		} else if (!adding && !chatting && route.page !== 'inbox' && isShortcut(e, INBOX_KEY)) {
+			return;
+		}
+		const target = pageKeys.find((k) => k.on && pressed(e, k));
+		if (target) {
 			e.preventDefault();
-			go(INBOX_HREF);
-		} else if (!adding && !chatting && route.page !== 'search' && isShortcut(e, SEARCH_KEY)) {
-			e.preventDefault();
-			go(SEARCH_PATH);
+			go(target.href);
 		}
 	}
 </script>
@@ -223,13 +260,21 @@
 				>
 			</li>
 			<li>
-				<a href="/board" aria-current={route.page === 'board' || route.page === 'list' ? 'page' : undefined}
-					>Board</a
+				<a
+					href={BOARD_HREF}
+					aria-keyshortcuts={BOARD_KEY}
+					aria-current={route.page === 'board' || route.page === 'list' ? 'page' : undefined}
+					>Board <kbd aria-hidden="true">{BOARD_KEY}</kbd></a
 				>
 			</li>
 			{#if buildsOn}
 				<li>
-					<a href="/builds" aria-current={route.page === 'builds' ? 'page' : undefined}>Builds</a>
+					<a
+						href={BUILDS_HREF}
+						aria-keyshortcuts={BUILDS_SHORTCUT}
+						aria-current={route.page === 'builds' ? 'page' : undefined}
+						>Builds <kbd aria-hidden="true">{BUILDS_KEY}</kbd></a
+					>
 				</li>
 			{/if}
 			<li>

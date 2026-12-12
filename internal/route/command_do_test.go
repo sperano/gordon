@@ -5,6 +5,7 @@ import (
 	"testing"
 
 	"github.com/sperano/gordon/internal/event"
+	"github.com/sperano/gordon/internal/profile"
 	"github.com/sperano/gordon/internal/replay"
 	"github.com/sperano/gordon/internal/route"
 	"github.com/sperano/gordon/internal/run"
@@ -18,7 +19,15 @@ const messageID = 42
 // task t.
 func decideDo(t *testing.T, r route.Router, id int64, tk *event.Task, led replay.Ledger) (route.Decision, route.FamilyDecision) {
 	t.Helper()
-	d := cmd(t, event.Command{Name: event.CommandDo, Text: "also cover the README"})
+	return decideMessage(t, r, event.CommandDo, id, tk, led)
+}
+
+// decideMessage decides message command name (a do or a plan) stored as
+// inbox row id on the fresh task t.
+func decideMessage(t *testing.T, r route.Router, name event.CommandName, id int64, tk *event.Task,
+	led replay.Ledger) (route.Decision, route.FamilyDecision) {
+	t.Helper()
+	d := cmd(t, event.Command{Name: name, Text: "also cover the README"})
 	d.InboxID = id
 	dec := r.DecideAuthenticated(d, route.State{Task: tk}, led)
 	return dec, family(t, dec)
@@ -200,6 +209,77 @@ func TestCommandRetractMessage(t *testing.T) {
 			expectFamily(t, fd, run.TaskCommand, route.Act, "")
 			if len(fd.Actions) != 1 || fd.Actions[0].Detail != c.detail {
 				t.Fatalf("actions %+v, want a retraction of %s", fd.Actions, c.detail)
+			}
+		})
+	}
+}
+
+// TestCommandPlanIsADiscussAnswer: a plan is answered read-only in plan
+// mode whatever the task's mode or state, named after its message, with
+// its start notice, no reaction and the do's status change.
+func TestCommandPlanIsADiscussAnswer(t *testing.T) {
+	const runName = "vik-5-sillage-followup-msg42"
+	done := fresh(5, 136, nil, "claude-opus")
+	done.Done = true
+	cases := []struct {
+		name   string
+		task   *event.Task
+		status string
+		want   string
+	}{
+		{"not started", fresh(5, 136, nil, "claude-opus"), "", route.StatusRunning},
+		{"running", fresh(5, 136, nil, "claude-opus"), route.StatusRunning, route.StatusRunning},
+		{"in review", fresh(5, 136, []string{"pr open"}, "claude-opus"), route.StatusReview, route.StatusRunning},
+		{"discuss", fresh(5, 136, []string{"discuss"}, "claude-opus"), route.StatusWaitingOnYou, route.StatusRunning},
+		{"closed", done, route.StatusDone, ""},
+	}
+	for _, c := range cases {
+		t.Run(c.name, func(t *testing.T) {
+			led := replay.Ledger{}
+			if c.status != "" {
+				led = rowStatus(c.status)
+			}
+			d, fd := decideMessage(t, router(), event.CommandPlan, messageID, c.task, led)
+			expectFamily(t, fd, run.TaskFollowUpDiscuss, route.Dispatch, "")
+			if len(fd.Runs) != 1 || fd.Runs[0].Name != runName || fd.Runs[0].Branch != "" {
+				t.Fatalf("runs %+v, want %s without a branch", fd.Runs, runName)
+			}
+			if r := fd.Runs[0]; r.Identity.MessageID != messageID || r.Identity.CommentID != 0 ||
+				r.Profile.Mode != profile.ModeDiscuss {
+				t.Errorf("run %+v, want message %d, no comment, mode discuss", r, messageID)
+			}
+			want := []string{"submit-task:kelos/kelos-agents/" + runName, "post-notice:vikunja/task/5:start:" + runName}
+			if got := keys(fd.Actions); !slices.Equal(got, want) {
+				t.Errorf("actions %v, want %v", got, want)
+			}
+			switch {
+			case c.want == "" && d.StatusChange != nil:
+				t.Errorf("status change %+v, want none", d.StatusChange)
+			case c.want != "" && (d.StatusChange == nil || d.StatusChange.Status != c.want):
+				t.Errorf("status change %+v, want %s", d.StatusChange, c.want)
+			}
+		})
+	}
+}
+
+// TestCommandPlanBlockers: a plan is refused as a do is, writing nothing.
+func TestCommandPlanBlockers(t *testing.T) {
+	cases := []struct {
+		name    string
+		task    *event.Task
+		id      int64
+		outcome route.Outcome
+		reason  string
+	}{
+		{"no inbox row", fresh(5, 136, nil, "claude-opus"), 0, route.Reject, route.ReasonNoMessageID},
+		{"no agent label", fresh(5, 136, []string{"no-agent"}, "claude-opus"), messageID, route.Ignore, route.ReasonNoAgentLabel},
+	}
+	for _, c := range cases {
+		t.Run(c.name, func(t *testing.T) {
+			d, fd := decideMessage(t, router(), event.CommandPlan, c.id, c.task, replay.Ledger{})
+			expectFamily(t, fd, run.TaskFollowUpDiscuss, c.outcome, c.reason)
+			if len(fd.Runs) != 0 || len(fd.Actions) != 0 || d.StatusChange != nil {
+				t.Errorf("decision %+v, want nothing done", d)
 			}
 		})
 	}

@@ -113,6 +113,8 @@ func ownerCommands() []event.Command {
 	approve.Proposals = []int64{3}
 	do := webCommand(event.CommandDo, "do")
 	do.Text = "wrap the call"
+	plan := webCommand(event.CommandPlan, "plan")
+	plan.Text = "how would you split it?"
 	note := webCommand(event.CommandNote, "note")
 	note.Text = "for the record"
 	move := webCommand(event.CommandMove, "move")
@@ -120,7 +122,7 @@ func ownerCommands() []event.Command {
 	resources := webCommand(event.CommandSetResources, "resources")
 	resources.Resources = &event.CommandResources{Cores: "cores-8"}
 	chat := event.Command{Key: event.WebKeyPrefix + "chat", Name: event.CommandChat, Text: "what changed?"}
-	return []event.Command{do, note, start, webCommand(event.CommandCancel, "cancel"), webCommand(event.CommandClose, "close"),
+	return []event.Command{do, plan, note, start, webCommand(event.CommandCancel, "cancel"), webCommand(event.CommandClose, "close"),
 		webCommand(event.CommandComplete, "complete"),
 		webCommand(event.CommandReReview, "rr"), webCommand(event.CommandMergeWhenGreen, "mwg"), rel,
 		webCommand(event.CommandRunSteps, "steps"), retract, ask, fanOut, fix, setAgent, resources, webCreate("create"),

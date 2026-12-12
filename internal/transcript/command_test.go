@@ -69,6 +69,22 @@ func TestDoEntry(t *testing.T) {
 	}
 }
 
+// TestPlanEntry: a plan is the owner's message, detail plan, its ref
+// naming the message as a do's does.
+func TestPlanEntry(t *testing.T) {
+	ev := commandEvent(t, event.Command{Name: event.CommandPlan, Text: "how would you *split* it?"})
+	ev.InboxID = 43
+	cfg := config()
+	dispatched := route.Decision{Families: []route.FamilyDecision{{Outcome: route.Dispatch}}}
+	got := Of(cfg, ev, route.State{Task: &event.Task{ID: taskID, ProjectID: projectID}}, dispatched)
+	want := store.Transcript{Entries: []store.TranscriptEntry{{TaskID: taskID, Key: "command/task/2077/k-1",
+		Source: store.SourceGordon, Kind: store.KindOwnerMessage, Author: cfg.Policy.VikunjaOwner, Detail: DetailPlan,
+		Ref: "message/43", Body: "how would you *split* it?"}}}
+	if !reflect.DeepEqual(got, want) {
+		t.Fatalf("got %+v\nwant %+v", got, want)
+	}
+}
+
 // TestNoteEntry: a note is the owner's message, detail note, with no ref
 // (nothing takes it back) even though it has an inbox row.
 func TestNoteEntry(t *testing.T) {
