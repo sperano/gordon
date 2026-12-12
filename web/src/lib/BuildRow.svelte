@@ -5,6 +5,7 @@
 	// confirmation. The build a link named (linked) is marked, scrolled to
 	// and shows its output.
 	import { formatTime } from '../run/lib/format';
+	import BuildCancel from './BuildCancel.svelte';
 	import BuildOutputPanel from './BuildOutputPanel.svelte';
 	import type { OutputReaders } from './buildoutput';
 	import type { Build } from './builds';
@@ -57,28 +58,6 @@
 			(f) => f !== ''
 		)
 	);
-
-	const focus = (el: HTMLElement) => el.focus();
-	/** Set by Keep, so the Cancel button it brings back takes the focus. */
-	let refocus = false;
-	const focusAfterKeep = (el: HTMLElement) => {
-		if (refocus) {
-			refocus = false;
-			el.focus();
-		}
-	};
-
-	function keep() {
-		refocus = true;
-		cancel?.onkeep();
-	}
-
-	function keydown(e: KeyboardEvent) {
-		if (e.key === 'Escape') {
-			e.preventDefault();
-			keep();
-		}
-	}
 </script>
 
 <li class="build" class:linked data-id={build.id} {@attach linked ? reveal : undefined}>
@@ -104,19 +83,7 @@
 		{#if output && showOutput}<BuildOutputPanel taskName={build.taskName} read={output} />{/if}
 	{/if}
 	{#if cancel}
-		<div class="act">
-			{#if cancel.cancelling}
-				<span class="note" role="status">Cancelling…</span>
-			{:else if cancel.confirming}
-				<span class="confirm" role="group" aria-label="Cancel build {build.id}?">
-					<span>Cancel build <code>{build.id}</code>?</span>
-					<button type="button" class="danger" {@attach focus} onclick={cancel.onconfirm} onkeydown={keydown}>Confirm</button>
-					<button type="button" onclick={keep} onkeydown={keydown}>Keep</button>
-				</span>
-			{:else}
-				<button type="button" aria-label="Cancel build {build.id}" {@attach focusAfterKeep} onclick={cancel.onask}>Cancel</button>
-			{/if}
-		</div>
+		<div class="act"><BuildCancel id={build.id} {cancel} /></div>
 	{/if}
 </li>
 
@@ -173,15 +140,5 @@
 		grid-column: 2;
 		grid-row: 1 / span 4;
 		align-self: start;
-	}
-	.confirm {
-		display: flex;
-		flex-wrap: wrap;
-		align-items: center;
-		gap: var(--space-2);
-	}
-	.danger {
-		border-color: var(--color-danger);
-		color: var(--color-danger);
 	}
 </style>
