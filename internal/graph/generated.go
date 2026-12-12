@@ -311,14 +311,15 @@ type ComplexityRoot struct {
 	}
 
 	NewTaskProject struct {
-		Agents        func(childComplexity int) int
-		Cores         func(childComplexity int) int
-		DefaultAgent  func(childComplexity int) int
-		DefaultEffort func(childComplexity int) int
-		DefaultMode   func(childComplexity int) int
-		Memory        func(childComplexity int) int
-		Modes         func(childComplexity int) int
-		Project       func(childComplexity int) int
+		Agents           func(childComplexity int) int
+		Cores            func(childComplexity int) int
+		DefaultAgent     func(childComplexity int) int
+		DefaultAutoMerge func(childComplexity int) int
+		DefaultEffort    func(childComplexity int) int
+		DefaultMode      func(childComplexity int) int
+		Memory           func(childComplexity int) int
+		Modes            func(childComplexity int) int
+		Project          func(childComplexity int) int
 	}
 
 	OwnProposal struct {
@@ -1962,6 +1963,12 @@ func (e *executableSchema) Complexity(ctx context.Context, typeName, field strin
 		}
 
 		return e.ComplexityRoot.NewTaskProject.DefaultAgent(childComplexity), true
+	case "NewTaskProject.defaultAutoMerge":
+		if e.ComplexityRoot.NewTaskProject.DefaultAutoMerge == nil {
+			break
+		}
+
+		return e.ComplexityRoot.NewTaskProject.DefaultAutoMerge(childComplexity), true
 	case "NewTaskProject.defaultEffort":
 		if e.ComplexityRoot.NewTaskProject.DefaultEffort == nil {
 			break
@@ -4042,6 +4049,8 @@ func (ec *executionContext) childFields_NewTaskProject(ctx context.Context, fiel
 		return ec.fieldContext_NewTaskProject_defaultEffort(ctx, field)
 	case "modes":
 		return ec.fieldContext_NewTaskProject_modes(ctx, field)
+	case "defaultAutoMerge":
+		return ec.fieldContext_NewTaskProject_defaultAutoMerge(ctx, field)
 	case "agents":
 		return ec.fieldContext_NewTaskProject_agents(ctx, field)
 	case "cores":
@@ -10804,6 +10813,29 @@ func (ec *executionContext) _NewTaskProject_modes(ctx context.Context, field gra
 }
 func (ec *executionContext) fieldContext_NewTaskProject_modes(_ context.Context, field graphql.CollectedField) (fc *graphql.FieldContext, err error) {
 	return graphql.NewScalarFieldContext("NewTaskProject", field, false, false, "TaskMode")
+}
+
+func (ec *executionContext) _NewTaskProject_defaultAutoMerge(ctx context.Context, field graphql.CollectedField, obj *NewTaskProject) (ret graphql.Marshaler) {
+	return graphql.ResolveField(
+		ctx,
+		ec.OperationContext,
+		field,
+		func(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
+			return ec.fieldContext_NewTaskProject_defaultAutoMerge(ctx, field)
+		},
+		func(ctx context.Context) (any, error) {
+			return obj.DefaultAutoMerge, nil
+		},
+		nil,
+		func(ctx context.Context, selections ast.SelectionSet, v bool) graphql.Marshaler {
+			return ec.marshalNBoolean2bool(ctx, selections, v)
+		},
+		true,
+		true,
+	)
+}
+func (ec *executionContext) fieldContext_NewTaskProject_defaultAutoMerge(_ context.Context, field graphql.CollectedField) (fc *graphql.FieldContext, err error) {
+	return graphql.NewScalarFieldContext("NewTaskProject", field, false, false, "Boolean")
 }
 
 func (ec *executionContext) _NewTaskProject_agents(ctx context.Context, field graphql.CollectedField, obj *NewTaskProject) (ret graphql.Marshaler) {
@@ -20111,6 +20143,11 @@ func (ec *executionContext) _NewTaskProject(ctx context.Context, sel ast.Selecti
 			}
 		case "modes":
 			out.Values[i] = ec._NewTaskProject_modes(ctx, field, obj)
+			if out.Values[i] == graphql.Null {
+				out.Invalids++
+			}
+		case "defaultAutoMerge":
+			out.Values[i] = ec._NewTaskProject_defaultAutoMerge(ctx, field, obj)
 			if out.Values[i] == graphql.Null {
 				out.Invalids++
 			}

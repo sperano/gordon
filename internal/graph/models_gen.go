@@ -435,6 +435,8 @@ type NewTaskProject struct {
 	DefaultEffort *string `json:"defaultEffort,omitempty"`
 	// The modes a new task may take: DO and PLAN, and ASK when the project has an ask lane.
 	Modes []TaskMode `json:"modes"`
+	// Whether a new task takes auto merge unless it turns it off: true when the trusted auto-merge label and its creator are configured.
+	DefaultAutoMerge bool `json:"defaultAutoMerge"`
 	// Every agent, by name.
 	Agents []NewTaskAgent `json:"agents"`
 	// The configured cores choices, fewest cores first (then by name); empty when the deployment gives the web app none.
@@ -570,7 +572,7 @@ type QuickAdd struct {
 	Memory      *string `json:"memory,omitempty"`
 	Local       bool    `json:"local"`
 	ManualSteps bool    `json:"manualSteps"`
-	// Auto merge, set by *auto-merge.
+	// Auto merge: on by default when the trusted auto-merge label and its creator are configured (newTaskOptions' defaultAutoMerge), off with *no-auto-merge; *auto-merge sets it explicitly.
 	AutoMerge bool               `json:"autoMerge"`
 	Relations []QuickAddRelation `json:"relations"`
 	// The line's tokens, in order.
@@ -590,7 +592,7 @@ type QuickAddChip struct {
 	End int `json:"end"`
 	// The token as written, sigil included.
 	Text string `json:"text"`
-	// What it sets, in its canonical spelling: a project or agent name, a mode (ask, do, plan), a flag (local, manual-steps, auto-merge), an effort, or <kind>:<id> for a relation (parent, blocked, related); null when error is set.
+	// What it sets, in its canonical spelling: a project or agent name, a mode (ask, do, plan), a flag (local, manual-steps, auto-merge, no-auto-merge), an effort, or <kind>:<id> for a relation (parent, blocked, related); null when error is set.
 	Value *string `json:"value,omitempty"`
 	// What to show beside the value: a related task's title; null otherwise.
 	Detail *string `json:"detail,omitempty"`

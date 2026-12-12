@@ -35,7 +35,7 @@ func TestParseSetsEveryField(t *testing.T) {
 	got := quickadd.Parse(line, "gordon", catalog())
 	want := quickadd.Result{
 		Title: "Add retry to the worker", Project: "courge", Agent: "codex", Mode: "plan", Effort: "high",
-		Local: true, ManualSteps: true,
+		Local: true, ManualSteps: true, AutoMerge: true,
 		Relations: []quickadd.Relation{{Kind: "related", Task: 12, Chip: 6}, {Kind: "parent", Task: 7, Chip: 7},
 			{Kind: "blocked", Task: 9, Chip: 8}},
 		Chips: []quickadd.Chip{
@@ -166,6 +166,59 @@ func TestParseAutoMerge(t *testing.T) {
 		want := []quickadd.Chip{chip(quickadd.KindFlag, 2, 2+len(text), text, quickadd.FlagAutoMerge)}
 		if !got.OK() || !got.AutoMerge || got.Title != "t" || !reflect.DeepEqual(got.Chips, want) {
 			t.Errorf("Parse(%q) = %+v, want auto-merge set by chip %+v", line, got, want)
+		}
+	}
+}
+
+func TestParseAutoMergeOnByDefault(t *testing.T) {
+	t.Parallel()
+	got := quickadd.Parse("t", "gordon", catalog())
+	if !got.OK() || !got.AutoMerge || len(got.Chips) != 0 {
+		t.Fatalf("Parse = %+v, want auto-merge on with no chip", got)
+	}
+}
+
+func TestParseNoAutoMerge(t *testing.T) {
+	t.Parallel()
+	for line, text := range map[string]string{"t *no-auto-merge": "*no-auto-merge", "t *NoAutoMerge": "*NoAutoMerge"} {
+		got := quickadd.Parse(line, "gordon", catalog())
+		want := []quickadd.Chip{chip(quickadd.KindFlag, 2, 2+len(text), text, quickadd.FlagNoAutoMerge)}
+		if !got.OK() || got.AutoMerge || got.Title != "t" || !reflect.DeepEqual(got.Chips, want) {
+			t.Errorf("Parse(%q) = %+v, want auto-merge off by chip %+v", line, got, want)
+		}
+	}
+}
+
+// TestParseNoAutoMergeNotConfigured: turning off what is not configured
+// is a valid flag that leaves auto-merge off.
+func TestParseNoAutoMergeNotConfigured(t *testing.T) {
+	t.Parallel()
+	cat := catalog()
+	cat.AutoMerge = false
+	got := quickadd.Parse("t *no-auto-merge", "gordon", cat)
+	want := []quickadd.Chip{chip(quickadd.KindFlag, 2, 16, "*no-auto-merge", quickadd.FlagNoAutoMerge)}
+	if !got.OK() || got.AutoMerge || !reflect.DeepEqual(got.Chips, want) {
+		t.Fatalf("Parse = %+v, want chips %+v and auto-merge off", got, want)
+	}
+}
+
+func TestParseAutoMergeTwice(t *testing.T) {
+	t.Parallel()
+	for _, tc := range []struct {
+		line string
+		on   bool
+		want []quickadd.Chip
+	}{
+		{"t *no-auto-merge *auto-merge", false, []quickadd.Chip{
+			chip(quickadd.KindFlag, 2, 16, "*no-auto-merge", quickadd.FlagNoAutoMerge),
+			bad(quickadd.KindFlag, 17, 28, "*auto-merge", "auto-merge is already set by *no-auto-merge")}},
+		{"t *auto-merge *noautomerge", true, []quickadd.Chip{
+			chip(quickadd.KindFlag, 2, 13, "*auto-merge", quickadd.FlagAutoMerge),
+			bad(quickadd.KindFlag, 14, 26, "*noautomerge", "auto-merge is already set by *auto-merge")}},
+	} {
+		got := quickadd.Parse(tc.line, "gordon", catalog())
+		if got.OK() || got.AutoMerge != tc.on || !reflect.DeepEqual(got.Chips, tc.want) {
+			t.Errorf("Parse(%q) = %+v, want auto-merge %v and chips %+v", tc.line, got, tc.on, tc.want)
 		}
 	}
 }

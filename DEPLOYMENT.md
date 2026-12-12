@@ -1755,10 +1755,14 @@ server do not change.
   in the line in UTF-16 code units, end exclusive, and its `error` when
   it names nothing: `no agent "nobody"`), the `problems` no chip
   carries (no project, an empty title) and `ok`, whether the line can
-  be saved. Tokens start a word: `+project`, `@agent`, `*mode` or
+  be saved. `autoMerge` is on by default while auto-merge is
+  configured, as `newTaskOptions`' `defaultAutoMerge` says (the new-task
+  form's checkbox starts from it); `*no-auto-merge` turns it off.
+  Tokens start a word: `+project`, `@agent`, `*mode` or
   `*flag` (`ask`, `do`, `plan`, or `discuss` read as `plan`; `local`, `manual-steps`,
   `auto-merge` or `automerge`, an error chip while auto-merge is not
-  configured), `!effort`, `cores:<choice>`, `mem:<choice>`,
+  configured; `no-auto-merge` or `noautomerge`; a second of these is an
+  error chip), `!effort`, `cores:<choice>`, `mem:<choice>`,
   `#<id>` (related), `#parent:<id>`, `#blocked:<id>`, `#related:<id>`
   (Gordon ids); `\@word` and a `"quoted span"` are text. `project` is
   the project of a line without a `+project`. The web

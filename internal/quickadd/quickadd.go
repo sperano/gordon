@@ -89,16 +89,18 @@ var Modes = []string{ModeAsk, ModeDo, ModePlan}
 var ownerModes = []string{"ops", "aws-apply", "ansible-apply"}
 
 // Flags a quick-add line may set, and the short forms of manual-steps
-// and auto-merge.
+// and auto-merge and of its opt-out.
 const (
-	FlagLocal          = "local"
-	FlagManualSteps    = "manual-steps"
-	flagManualAlias    = "manual"
-	FlagAutoMerge      = "auto-merge"
-	flagAutoMergeAlias = "automerge"
-	relationValueSep   = ":"
-	coresField         = "cores choice"
-	memoryField        = "memory choice"
+	FlagLocal            = "local"
+	FlagManualSteps      = "manual-steps"
+	flagManualAlias      = "manual"
+	FlagAutoMerge        = "auto-merge"
+	flagAutoMergeAlias   = "automerge"
+	FlagNoAutoMerge      = "no-auto-merge"
+	flagNoAutoMergeAlias = "noautomerge"
+	relationValueSep     = ":"
+	coresField           = "cores choice"
+	memoryField          = "memory choice"
 )
 
 // Relation kinds, as a relation token and a chip's value name them.
@@ -131,8 +133,8 @@ type Catalog struct {
 	// Cores and Memory are configured choice names.
 	Cores  []string
 	Memory []string
-	// AutoMerge reports an auto-merge label configured: without one, a
-	// line cannot set auto-merge.
+	// AutoMerge reports an auto-merge label configured: a line then sets
+	// auto-merge unless it turns it off; without one, it cannot set it.
 	AutoMerge bool
 }
 
@@ -176,9 +178,11 @@ type Result struct {
 	Memory      string
 	Local       bool
 	ManualSteps bool
-	AutoMerge   bool
-	Relations   []Relation
-	Chips       []Chip
+	// AutoMerge is on by default when the catalog has auto-merge
+	// configured; *no-auto-merge turns it off.
+	AutoMerge bool
+	Relations []Relation
+	Chips     []Chip
 	// Problems are why the line cannot be saved besides its chips'
 	// errors: no project, no title.
 	Problems []string
@@ -197,8 +201,8 @@ func Parse(line, project string, cat Catalog) Result {
 		return Result{Problems: []string{fmt.Sprintf("the line must be valid text of at most %d bytes", MaxLineBytes)}}
 	}
 	s := scan(line)
-	res := Result{Title: strings.Join(s.words, " ")}
-	p := &parser{cat: cat, res: &res}
+	res := Result{Title: strings.Join(s.words, " "), AutoMerge: cat.AutoMerge}
+	p := &parser{cat: cat, res: &res, autoMergeChip: noChip}
 	for _, t := range s.tokens {
 		p.token(t)
 	}
@@ -216,7 +220,13 @@ type parser struct {
 	// asks are the chips of the ask mode tokens, checked once the
 	// project is known.
 	asks []int
+	// autoMergeChip is the chip of the auto-merge or no-auto-merge token
+	// that set auto-merge, noChip before one did.
+	autoMergeChip int
 }
+
+// noChip is a chip index no token has.
+const noChip = -1
 
 // chip adds t's chip of kind and returns its index.
 func (p *parser) chip(t token, kind Kind) int {
@@ -317,7 +327,9 @@ func (p *parser) value(i int, v string) {
 	case v == FlagManualSteps || v == flagManualAlias:
 		c.Kind, c.Value, p.res.ManualSteps = KindFlag, FlagManualSteps, true
 	case v == FlagAutoMerge || v == flagAutoMergeAlias:
-		p.autoMerge(c)
+		p.autoMerge(i, true)
+	case v == FlagNoAutoMerge || v == flagNoAutoMergeAlias:
+		p.autoMerge(i, false)
 	case slices.Contains(ownerModes, v):
 		c.Error = fmt.Sprintf("a task runs in mode %s only when its owner created it in Vikunja", v)
 	default:
@@ -325,15 +337,25 @@ func (p *parser) value(i int, v string) {
 	}
 }
 
-// autoMerge resolves an auto-merge token: a flag, unless no auto-merge
-// label is configured.
-func (p *parser) autoMerge(c *Chip) {
+// autoMerge resolves chip i, an auto-merge (on) or no-auto-merge token:
+// a flag, unless an earlier one set auto-merge already or, to turn it
+// on, no auto-merge label is configured.
+func (p *parser) autoMerge(i int, on bool) {
+	c := &p.res.Chips[i]
 	c.Kind = KindFlag
-	if !p.cat.AutoMerge {
+	switch {
+	case p.autoMergeChip != noChip:
+		c.Error = fmt.Sprintf("auto-merge is already set by %s", p.res.Chips[p.autoMergeChip].Text)
+		return
+	case on && !p.cat.AutoMerge:
 		c.Error = "auto-merge is not configured"
 		return
 	}
-	c.Value, p.res.AutoMerge = FlagAutoMerge, true
+	p.autoMergeChip, p.res.AutoMerge = i, on
+	c.Value = FlagNoAutoMerge
+	if on {
+		c.Value = FlagAutoMerge
+	}
 }
 
 // relationSyntax is what a relation token must be.

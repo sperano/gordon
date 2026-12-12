@@ -27,8 +27,7 @@ var quickAddRelations = map[string]RelationKind{quickadd.RelationParent: Relatio
 // project with the agent a task takes there by default, every agent's
 // efforts, and whether auto-merge is configured.
 func (r *Resolver) catalog(ctx context.Context) (quickadd.Catalog, error) {
-	p := r.Routing.Policy
-	cat := quickadd.Catalog{Agents: map[string][]string{}, AutoMerge: p.AutoMergeLabel != "" && p.AutoMergeLabelCreator != ""}
+	cat := quickadd.Catalog{Agents: map[string][]string{}, AutoMerge: r.autoMergeOn()}
 	for _, choice := range r.Choices.coreChoices() {
 		cat.Cores = append(cat.Cores, choice.Name)
 	}

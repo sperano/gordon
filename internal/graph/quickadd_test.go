@@ -25,7 +25,7 @@ func TestParseQuickAddAnswersTheTaskItWouldCreate(t *testing.T) {
 	wantData(t, a, `{"parseQuickAdd":{"line":"Add retry @claude-fable *local !max cores:cores:8 mem:memory:16 #parent:2 \\@home",
 		"title":"Add retry @home","project":"gordon","agent":"claude-fable","mode":"ASK","effort":"max",
 		"cores":"cores:8","memory":"memory:16",
-		"local":true,"manualSteps":false,"autoMerge":false,"ok":true,"problems":[],
+		"local":true,"manualSteps":false,"autoMerge":true,"ok":true,"problems":[],
 		"relations":[{"kind":"PARENT","task":"2","title":"Task B"}],
 		"chips":[
 			{"kind":"AGENT","start":10,"end":23,"text":"@claude-fable","value":"claude-fable","detail":null,"error":null},
@@ -109,6 +109,21 @@ func TestParseQuickAddAutoMerge(t *testing.T) {
 				"chips":[{"kind":"FLAG","value":null,"error":"auto-merge is not configured"}]}}`)
 		})
 	}
+}
+
+// TestParseQuickAddAutoMergeByDefault: a line without an auto-merge
+// token takes auto-merge while it is configured, *no-auto-merge turns it
+// off, and without the configuration it stays off.
+func TestParseQuickAddAutoMergeByDefault(t *testing.T) {
+	const fields = `{ autoMerge ok chips { value error } } }`
+	wantData(t, run(t, settingsStore(), `{ parseQuickAdd(line: "T", project: "gordon") `+fields),
+		`{"parseQuickAdd":{"autoMerge":true,"ok":true,"chips":[]}}`)
+	wantData(t, run(t, settingsStore(), `{ parseQuickAdd(line: "T *no-auto-merge", project: "gordon") `+fields),
+		`{"parseQuickAdd":{"autoMerge":false,"ok":true,"chips":[{"value":"no-auto-merge","error":null}]}}`)
+	off := testRouting()
+	off.Policy.AutoMergeLabel = ""
+	wantData(t, runResolver(t, &graph.Resolver{Store: settingsStore(), Routing: off}, `{ parseQuickAdd(line: "T", project: "gordon") `+fields),
+		`{"parseQuickAdd":{"autoMerge":false,"ok":true,"chips":[]}}`)
 }
 
 func TestParseQuickAddWithoutAProject(t *testing.T) {

@@ -94,6 +94,7 @@ describe('NewTaskForm', () => {
 		await choose('Cores', 'cores:8');
 		await choose('Memory', 'memory:16');
 		await fireEvent.click(screen.getByRole('checkbox', { name: 'Local' }));
+		expect(screen.getByRole<HTMLInputElement>('checkbox', { name: 'Auto merge' }).checked).toBe(true);
 		await fireEvent.click(screen.getByRole('checkbox', { name: 'Auto merge' }));
 		await fireEvent.click(screen.getByRole('button', { name: 'Save for later' }));
 		await settle();
@@ -112,7 +113,7 @@ describe('NewTaskForm', () => {
 					memory: 'memory:16',
 					local: true,
 					manualSteps: false,
-					autoMerge: true,
+					autoMerge: false,
 					relations: [],
 					attachments: []
 				}

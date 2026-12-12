@@ -44,7 +44,8 @@ type Query {
   The quick-add line parsed (at most 2048 bytes): a word starting with a
   sigil sets a field of the task createTask would create, the rest is its
   title. +project, @agent, *mode or *flag (ask, do, plan; local,
-  manual-steps), !effort, and # for a related task by id (#12 related,
+  manual-steps, auto-merge, no-auto-merge), !effort, and # for a related
+  task by id (#12 related,
   #parent:12, #blocked:12, #related:12). A backslash before a sigil, or
   double quotes, keep a word as text. project is the project of a line
   that names none. Nothing is stored.
@@ -1039,6 +1040,8 @@ type NewTaskProject {
   defaultEffort: String
   "The modes a new task may take: DO and PLAN, and ASK when the project has an ask lane."
   modes: [TaskMode!]!
+  "Whether a new task takes auto merge unless it turns it off: true when the trusted auto-merge label and its creator are configured."
+  defaultAutoMerge: Boolean!
   "Every agent, by name."
   agents: [NewTaskAgent!]!
 }
@@ -1071,7 +1074,7 @@ type QuickAddChip {
   end: Int!
   "The token as written, sigil included."
   text: String!
-  "What it sets, in its canonical spelling: a project or agent name, a mode (ask, do, plan), a flag (local, manual-steps, auto-merge), an effort, or <kind>:<id> for a relation (parent, blocked, related); null when error is set."
+  "What it sets, in its canonical spelling: a project or agent name, a mode (ask, do, plan), a flag (local, manual-steps, auto-merge, no-auto-merge), an effort, or <kind>:<id> for a relation (parent, blocked, related); null when error is set."
   value: String
   "What to show beside the value: a related task's title; null otherwise."
   detail: String
@@ -1111,7 +1114,7 @@ type QuickAdd {
   memory: String
   local: Boolean!
   manualSteps: Boolean!
-  "Auto merge, set by *auto-merge."
+  "Auto merge: on by default when the trusted auto-merge label and its creator are configured (newTaskOptions' defaultAutoMerge), off with *no-auto-merge; *auto-merge sets it explicitly."
   autoMerge: Boolean!
   relations: [QuickAddRelation!]!
   "The line's tokens, in order."
